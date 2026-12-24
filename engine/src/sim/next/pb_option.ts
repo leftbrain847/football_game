@@ -82,6 +82,9 @@ export function optionKeyOf(state: Pick<PlayState, 'disks' | 'call' | 'spotX' | 
   return near('LB') ?? near('S') ?? null;
 }
 
+/** A receiver on a called route: never the back, who has the run whatever route he was given at the line. */
+const onRoute = (d: Stone): boolean => isReceiver(d) && d.role !== 'RB' && d.routeId !== null;
+
 /**
  * At the snap: pick the key and his choice, and block the run around him. `snapRun` and `startLine` are the engine's
  * own (passed in, so this file and theirs don't import each other); routed receivers keep their routes.
@@ -96,8 +99,14 @@ export function snapOption(
   if (!o || !play) return state;
   const C = config.next.pb.option;
   const ran = snapRun(state, play, o.dir, config);
-  const routed = new Map(state.disks.filter((d) => isReceiver(d) && d.routeId !== null).map((d) => [d.id, d.path]));
-  const disks = ran.disks.map((d) => (routed.get(d.id) ? { ...d, path: routed.get(d.id)! } : d));
+  const routed = new Map(state.disks.filter(onRoute).map((d) => [d.id, d.path]));
+  const disks = ran.disks.map((d): Stone => {
+    const route = routed.get(d.id);
+    if (route) return { ...d, path: route };
+    // A back motioned off his spot has another way to come: he runs to the mesh and waits there for the ball.
+    if (d.side === 'offense' && d.role === 'RB' && d.path && distance(d.pos, d.home) > C.lateBackYds) return { ...d, path: { ...d.path, waypoints: d.path.waypoints.slice(1, 2).map((w) => ({ ...w, speed: 1 })), end: 'stop' } };
+    return d;
+  });
   const key = optionKeyOf(state);
   const target = o.targetId ? diskOf(disks, o.targetId) : undefined;
   const away = key ? Math.sign(key.pos.x - state.spotX) || 1 : 1;
@@ -115,7 +124,7 @@ export function optionLine(state: PlayState, config: ResolvedConfig, startLine: 
   const o = optionCallOf(state);
   if (!o || !state.option) return startLine(state, config);
   const keyId = state.option.keyId;
-  const disks = state.disks.filter((d) => d.id !== keyId && !(isReceiver(d) && d.path?.kind === 'route' && d.routeId !== null));
+  const disks = state.disks.filter((d) => d.id !== keyId && !(onRoute(d) && d.path?.kind === 'route'));
   return startLine({ ...state, disks, call: { type: 'run', runId: o.runId, dir: o.dir } }, config);
 }
 
@@ -127,6 +136,10 @@ export const riding = (state: PlayState): boolean => state.option?.stage === 'ri
 /** A read option has no throw: a throw input does nothing. */
 export const noThrow = (state: PlayState): boolean => state.option?.kind === 'read';
 
+/** Just after a pull nobody is looking for a pitch. */
+export const noPitch = (state: PlayState, config: ResolvedConfig): boolean =>
+  state.option !== undefined && state.option.stage !== 'gave' && (state.option.decidedMs === null || state.timeMs - state.option.decidedMs < config.next.pb.option.noPitchMs);
+
 /** An engine-run QB's read: a pull off a crash, a give off a sit, wrong `misread` of the time (less with awareness). */
 function readsPull(state: PlayState, qb: Stone, key: Stone, plan: OptionState['plan'], config: ResolvedConfig): boolean {
   const wrong = config.next.pb.option.misread / Math.max(0.5, ratingFactor(qb, 'awareness', config.ratings.effects.awareness, config.ratings));
@@ -135,8 +148,8 @@ function readsPull(state: PlayState, qb: Stone, key: Stone, plan: OptionState['p
 
 /**
  * One tick of the ride, before anyone moves: a pull (a person's stick, or the engine's QB at the end of the ride), or
- * the give once `rideMs` is up. `keep` makes the QB a runner (the engine's `scrambleNow`); `passLine` sets the
- * protection an RPO needs once the ball is pulled to throw.
+ * the give once `rideMs` is up. `keep` makes the QB a runner (the engine's `scrambleNow`); `startLine` sets
+ * the protection an RPO needs once the ball is pulled to throw.
  */
 export function optionTick(
   state: PlayState,
@@ -217,7 +230,7 @@ export function optionCommands(state: PlayState, config: ResolvedConfig): Record
   const key = keyCommand(state, config);
   const o = state.option;
   // A keep freezes the secondary a moment: they were reading the back.
-  if (state.yac && o.kind === 'read' && o.stage === 'pulled' && state.timeMs - (o.decidedMs ?? 0) < config.next.pb.option.freezeMs) {
+  if (state.yac && holder(state) && o.kind === 'read' && o.stage === 'pulled' && state.timeMs - (o.decidedMs ?? 0) < config.next.pb.option.freezeMs) {
     const F = config.next.pb.option.freezeBreakYds;
     const at = diskOf(state.disks, state.yac.carrierId)?.pos;
     const frozen = state.disks.filter((d) => d.side === 'defense' && d.id !== o.keyId && (d.role === 'CB' || d.role === 'S') && (!at || distance(d.pos, at) > F));

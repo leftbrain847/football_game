@@ -27,6 +27,8 @@ export type PbPlayDef = PlayDef & {
 export interface PbOptionConfig {
   /** The ball is given this long after the snap unless it has been pulled or thrown, ms: the time there is to read the key. */
   rideMs: number;
+  /** A back this far off his spot at the snap (motion) runs to the mesh (his path's second point) and waits, yards. */
+  lateBackYds: number;
   /** A pull counts from this long after the snap, ms (a thumb already on the stick at the snap doesn't pull it blind). */
   pullFromMs: number;
   /** Stick share that pulls the ball. */
@@ -42,6 +44,8 @@ export interface PbOptionConfig {
   freezeBreakYds: number;
   /** A crashing key aims this far ahead of the back, seconds of his run. */
   crashLeadS: number;
+  /** After a pull the back is still carrying out his fake: no pitch to anyone for this long, ms. */
+  noPitchMs: number;
   /** Where a sitting end waits, yards outside his own spot and past the line. */
   sit: { outYds: number; pastYds: number };
   /** Where a sitting RPO key drops to: this share of the way across to the target, this deep past the line in yards. */
@@ -75,19 +79,9 @@ export const PB_RUNS: RunPlayDef[] = [
     reads: [0, -3.2, 3.2],
     qbPath: [{ x: 0.2, y: -4.9, speed: 0.3 }, { x: -0.6, y: -4.4, speed: 0.4 }],
     backPath: [{ x: 0.8, y: -4.8, speed: 0.45 }, { x: 0.3, y: -4.2, speed: 0.3 }, { x: 1.6, y: 0 }, { x: 1.6, y: 4 }],
-    handoffAfterMs: 0,
+    // The mesh window opens `meshLateMs` before the ride ends, so a back who is a step off still gets it.
+    handoffAfterMs: 700,
     pullers: [],
-  },
-  {
-    id: 'powerRide',
-    label: 'Power (ride)',
-    scheme: 'gap',
-    hole: { x: 2.4, y: 1 },
-    reads: [0, 1.6],
-    qbPath: [{ x: 0.2, y: -4.9, speed: 0.3 }, { x: -0.6, y: -4.4, speed: 0.4 }],
-    backPath: [{ x: 0.8, y: -4.8, speed: 0.45 }, { x: 0.3, y: -4.2, speed: 0.3 }, { x: 2.4, y: -1 }, { x: 2.4, y: 4 }],
-    handoffAfterMs: 0,
-    pullers: ['backsideGuard'],
   },
 ];
 
@@ -95,7 +89,6 @@ export const PB_PLAYS: PbPlayDef[] = [
   { id: 'readOption', label: 'Read option', type: 'run', runId: 'zoneRide', side: 'strong', option: { kind: 'read' } },
   { id: 'rpoSlant', depth: 'short', label: 'RPO slant', type: 'pass', routes: { X: 'slant', Z: 'hitch' }, qbSlideId: 'hold', fake: null, reads: ['X', 'Z'], option: { kind: 'rpo', target: 'X' }, optionRunId: 'zoneRide' },
   { id: 'rpoStick', depth: 'short', label: 'RPO stick', type: 'pass', routes: { Y: 'hitch', H: 'flat', Z: 'go' }, qbSlideId: 'hold', fake: null, reads: ['Y', 'H', 'Z'], option: { kind: 'rpo', target: 'Y' }, optionRunId: 'zoneRide' },
-  { id: 'rpoGlance', depth: 'medium', label: 'RPO glance', type: 'pass', routes: { Z: 'in', H: 'flat', X: 'hitch' }, qbSlideId: 'hold', fake: null, reads: ['Z', 'H', 'X'], option: { kind: 'rpo', target: 'Z' }, optionRunId: 'powerRide' },
 ];
 
 export const DEFAULT_NEXT_PB: NextPbConfig = {
@@ -104,6 +97,7 @@ export const DEFAULT_NEXT_PB: NextPbConfig = {
   runs: PB_RUNS,
   option: {
     rideMs: 950,
+    lateBackYds: 0.5,
     pullFromMs: 200,
     pullShare: 0.3,
     crash: { read: 0.5, rpo: 0.5 },
@@ -112,6 +106,7 @@ export const DEFAULT_NEXT_PB: NextPbConfig = {
     freezeMs: 1700,
     freezeBreakYds: 7,
     crashLeadS: 0.35,
+    noPitchMs: 900,
     sit: { outYds: 1, pastYds: -0.3 },
     drop: { share: 0.6, depthYds: 5 },
     readMs: 650,

@@ -20,6 +20,8 @@ export interface OptionCueConfig {
   tag: { text: string; back: string; edge: string; font: string };
   goTag: { text: string; back: string; edge: string; font: string };
   aboveYds: number;
+  /** What the hints call the man to read: with the tag over him, and without it. */
+  key: { tagged: string; read: string; rpo: string };
   hints: { read: string; rpo: string; liveRead: string; liveRpo: string };
 }
 
@@ -33,9 +35,10 @@ export const OPTION_CUE: OptionCueConfig = {
   tag: { text: '#101215', back: 'rgba(255,255,255,0.92)', edge: 'rgba(0,0,0,0.35)', font: '700 11px system-ui, sans-serif' },
   goTag: { text: '#06210f', back: 'rgba(92,232,138,0.96)', edge: 'rgba(0,0,0,0.35)', font: '800 12px system-ui, sans-serif' },
   aboveYds: 2.6,
+  key: { tagged: 'the man marked READ', read: 'the end on the back side', rpo: 'the linebacker by your receiver' },
   hints: {
-    read: 'Tap HIKE · watch the man marked READ · he crashes: push the stick to keep it · he waits: let it go',
-    rpo: 'Tap HIKE · watch the man marked READ · he comes up: tap a dot to throw · he drops: let it go',
+    read: 'Tap HIKE · watch {key} · he crashes: push the stick to keep it · he waits: let it go',
+    rpo: 'Tap HIKE · watch {key} · he comes up: tap a dot to throw · he drops: let it go',
     liveRead: 'He crashes: push the stick · he waits: hands off',
     liveRpo: 'He comes up: tap a dot · he drops: hands off',
   },
@@ -61,9 +64,16 @@ export function optionCue(state: PlayState, config: ResolvedConfig, guide: numbe
   return { id: o.keyId, text: o.plan === 'sit' ? c.give : o.kind === 'read' ? c.keep : c.throwIt, go: true };
 }
 
-/** The hint for an option play lined up or live (`null`: the screen's own). */
-export function optionHint(state: PlayState, c: OptionCueConfig = OPTION_CUE): string | null {
+/** The hint for an option play lined up or live at a guide opacity (`null`: the screen's own). */
+export function optionHint(state: PlayState, guide: number, c: OptionCueConfig = OPTION_CUE): string | null {
   const o = optionCallOf(state);
   if (!o) return null;
-  return state.phase === 'presnap' ? (o.kind === 'read' ? c.hints.read : c.hints.rpo) : o.kind === 'read' ? c.hints.liveRead : c.hints.liveRpo;
+  if (state.phase !== 'presnap') return o.kind === 'read' ? c.hints.liveRead : c.hints.liveRpo;
+  return (o.kind === 'read' ? c.hints.read : c.hints.rpo).replace('{key}', guide < c.cueFrom ? c.key[o.kind] : c.key.tagged);
+}
+
+/** An RPO is a run or a pass by what you do with it, so the harder of your two settings applies (`edge`: each one's). */
+export function pbAxis(id: string, edge: (kind: PlayDef['type']) => number): PlayDef['type'] | undefined {
+  const e = DEFAULT_NEXT_PB.entries.find((x) => x.id === id);
+  return e?.option?.kind === 'rpo' ? (edge('run') > edge('pass') ? 'run' : 'pass') : e?.type;
 }

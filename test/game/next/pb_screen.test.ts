@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { applyPresnapInputs, createPlay, DEFAULT_GAME_CONFIG, resolveConfig, step } from '../../../engine/src';
 import { DEFAULT_NEXT_PB } from '../../../engine/src/config/next/pb';
 import { nextLayers } from '../../../src/game/next';
-import { optionCue, optionHint, OPTION_CUE, pbKind, pickerBook } from '../../../src/game/next/pb_screen';
+import { optionCue, optionHint, OPTION_CUE, pbAxis, pbKind, pickerBook } from '../../../src/game/next/pb_screen';
 import { catchDots } from '../../../src/game/controls';
 import { DEFAULT_PAD_PLAYS, playFacts } from '../../../src/game/pad_plays';
 import { DEFAULT_CONTROLS } from '../../../src/game';
@@ -24,6 +24,14 @@ describe('new plays in the picker', () => {
     expect(pbKind('readOption')).toBe('run');
     expect(pbKind('rpoSlant')).toBe('pass');
     expect(pbKind('slants')).toBeUndefined();
+  });
+
+  it('an RPO plays at the harder of your run and pass settings', () => {
+    const edge = (run: number, pass: number) => (k: 'run' | 'pass') => (k === 'run' ? run : pass);
+    expect(pbAxis('rpoSlant', edge(2, -1))).toBe('run');
+    expect(pbAxis('rpoSlant', edge(-1, 2))).toBe('pass');
+    expect(pbAxis('readOption', edge(-1, 2))).toBe('run');
+    expect(pbAxis('power', edge(1, 2))).toBeUndefined();
   });
 
   it('cards draw the run and the routes; the d-pad reads a read option as the run it is', () => {
@@ -55,10 +63,13 @@ describe('the read cue', () => {
   });
 
   it('hints say what to do; other plays keep the screen\'s own', () => {
-    expect(optionHint(lined('readOption'))).toBe(OPTION_CUE.hints.read);
-    expect(optionHint(lined('rpoSlant'))).toBe(OPTION_CUE.hints.rpo);
-    expect(optionHint(lined('slants'))).toBeNull();
-    expect(optionHint(lined('power'))).toBeNull();
+    expect(optionHint(lined('readOption'), 1)).toContain('the man marked READ');
+    expect(optionHint(lined('rpoSlant'), 1)).toContain('the man marked READ');
+    // Hall of Fame has no tag, so the words say who.
+    expect(optionHint(lined('readOption'), 0)).toContain(OPTION_CUE.key.read);
+    expect(optionHint(lined('rpoSlant'), 0)).toContain(OPTION_CUE.key.rpo);
+    expect(optionHint(lined('slants'), 1)).toBeNull();
+    expect(optionHint(lined('power'), 1)).toBeNull();
   });
 
   it('dots: none on a read option, only the men on routes on an RPO', () => {
