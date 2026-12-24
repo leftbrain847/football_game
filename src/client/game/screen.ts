@@ -1679,7 +1679,15 @@ export function runGame(
   const duTouches = new Map<number, { start: Vec; onPad: boolean; action: DefenderAction | null; fired: boolean; acted: boolean }>();
   let duBlocks = 0;
   // What a tap on the pad is for now; blocked, a rush move even while the next one isn't ready (it will be when the ring closes).
-  const duAction = (): DefenderAction | null => (duRushCue(curr, cfg()) ? 'rushMove' : defenderAction(curr, cfg()));
+  // A switch waits in `pending` for the next tick (`takeDefender`), so a press right after one is read for the man just taken.
+  const duNow = (): PlayState => {
+    const took = pending.filter((i) => i.type === 'controlDefender');
+    return took.length ? applyHumanInputs(curr, took, cfg()) : curr;
+  };
+  const duAction = (): DefenderAction | null => {
+    const s = duNow();
+    return duRushCue(s, cfg()) ? 'rushMove' : defenderAction(s, cfg());
+  };
   const dpr = () => Math.min(window.devicePixelRatio || 1, C.stage.maxPixelRatio);
   // The field's box: the 3D canvas (the overlay matches it). On a phone held sideways the play picker docks beside the
   // field and the canvas narrows to the rest (game.css), so the camera frames the play in what's left uncovered.
@@ -2622,7 +2630,7 @@ export function runGame(
   /** A way on the d-pad (a swipe, a flick or a key): his move for the moment, sent at once. */
   function duWay(way: PadArm): void {
     if (!duOn() || pending.some((i) => (i.type === 'defMove' && i.move !== 'getOff') || i.type === 'defAction')) return;
-    const input = duInput(way, duChoices(curr, cfg(), DU), yawNow());
+    const input = duInput(way, duChoices(duNow(), cfg(), DU), yawNow());
     if (!input) return;
     pending.push(input);
     padLast = { arm: way, at: performance.now() };
@@ -4279,7 +4287,7 @@ export function runGame(
         // The first moments of a rush, a tap is off the ball at once; the same finger can still swipe a move.
         const off = onPad && canGo();
         if (off) getOff();
-        const now1 = off || (onPad && !duRushCue(curr, cfg()) && Object.keys(duChoices(curr, cfg(), DU)).length === 0);
+        const mine = duNow(), now1 = off || (onPad && !duRushCue(mine, cfg()) && Object.keys(duChoices(mine, cfg(), DU)).length === 0);
         if (now1 && !off) defAct();
         duTouches.set(e.pointerId, { start: { ...p }, onPad, action: duAction(), fired: false, acted: now1 });
       } else if (e.pointerType === 'mouse') mouseSteer = fieldAt(p);
