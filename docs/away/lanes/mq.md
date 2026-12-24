@@ -6,8 +6,9 @@
 - 22:37 ET | Spy review: FAIL, he could reach the passer but never sack him. Fixed (he joins the rush), with a test; second review next.
 - 22:42 ET | Spy passes review. QB draw and sneak built on `mq-designed_runs` (engine and the quick-game picker). PRs open one at a time after #469.
 - 22:56 ET | Runs reviewed (pass with nits): the pile no longer saves a loss or a safety, and a play whose feature is switched off is refused, with your call left standing. Checked on the real page, both ways up.
-- 22:56 ET | Everything of MQ's settled for IN on `mq-for_all_features` (merged onto `in-all_features` 76431bc7). With every feature on, 1,200 pass plays, a 90-speed passer: scrambles from -1.9 to +4.5 yd each, 6.07 to 6.72 yd a play. Fuzz, 120 snaps a feature: no error.
+- 23:13 ET | Everything of MQ's settled for IN on `mq-for_all_features` (on `in-all_features` b8337318; take it whole, not the separate branches). With every feature on, 1,200 pass plays: a 90-speed passer's scrambles go from -1.3 to +3.4 yd each and a play from 5.23 to 5.73 yd; an average passer barely changes (5.10 to 5.14). Fuzz, 80 snaps: no error.
 - 23:09 ET | #464 and #461 put a conflict on #469: cleared with a merge of `main`, pushed once.
+- 23:14 ET | Waiting on CI for #469. The spy's PR opens when it merges, then the runs'. No new item after this.
 
 ## For the guide
 
@@ -16,4 +17,4 @@
 
 ## Questions for J
 
-None yet.
+1. Order of the last two PRs. Recommendation and default taken: spy first, then the draw and sneak, each opened only once the one before is on `main`.
