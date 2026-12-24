@@ -108,10 +108,11 @@ export function catchEdge(state: PlayState, plan: CatchPlan, to: Vec, config: Re
   // A tip is anyone's: no call, no position, just whoever gets a hand to it.
   if (state.ball.status === 'inFlight' && state.ball.tip) return { id: plan.receiverId, bonus: 0, reachScale: 1, ground: 0, contested };
   const inside = contested && me && state.ball.status === 'inFlight' ? C.position.score * bodyPosition(me.pos, near.d.pos, state.ball.from, to, C.position.fullYds) : 0;
+  const alone = contested && plan.by === 'auto' && plan.call === 'high' ? C.auto.highEdge : 0;
   // A ball he can't reach is no easier or harder for anyone else.
   const reachScale = spec.reachScale * C.track.reachScale;
   const reaches = !!me && distance(me.pos, to) <= Math.min(diskParams(config, me).catchRadiusYds, config.resolution.incompleteRadiusYds) * reachScale;
-  return { id: plan.receiverId, bonus: (contested ? spec.contested : spec.open) + height + inside, reachScale, ground: reaches ? spec.ground + C.track.ground : 0, contested };
+  return { id: plan.receiverId, bonus: (contested ? spec.contested : spec.open) + height + inside + alone, reachScale, ground: reaches ? spec.ground + C.track.ground : 0, contested };
 }
 
 /** Just caught by the planned receiver: he gathers himself as the call has it (his speed now, and his top speed for a while). */
