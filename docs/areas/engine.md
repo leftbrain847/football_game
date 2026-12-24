@@ -63,7 +63,9 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Blitz pickup (`next.ol.pickup`, `sim/next/ol_pickup.ts`; run in `trenchTick`): a defender off the snap's count who heads at the passer (`LineState.coming`) is taken by a spare lineman (free, or second on a double team), else a back who can get there in time. Against a four-man rush, straight in, a steered linebacker is blocked 97% and sacks 4% (16% before); bent wide of the tackle, still 11%. With five coming at the snap there is no spare lineman: a back takes a slot man (70% blocked) but stays the outlet against a linebacker he can't reach, who gets home 18%. Pull out and the blocker lets you go (`graceMs`). He joins `rushers` once blocked. No false alarms in 800 plain snaps. Test: `engine/test/next_ol_pickup.test.ts`.
 
 ### CV
-- Nothing merged yet.
+- Zones that match (`next.cv.match`, `sim/next/cv_match.ts`, off by default): on a called pass, until a catch or a scramble, `coverageDefense` asks `planZones` once a tick and `zoneCommand` steers each zone man who isn't breaking on the ball. The break on the ball, runs and after the catch are the old code. Deep zones take one deep man each (deep crossers too, the old hole); a vertical they can't take is run with underneath, and a free deep zone gets over the top of him; the rest is shared out at least total cost; a man with nobody slides up to `squeezeYds` toward the nearest threat. Who has whom is `state.defense.cv`, absent while off. Poach safeties keep their own rules; a man a person steers gets no receiver.
+- It also plays the leftover safeties behind man, hybrid and cover1 (yards level there: 6.0 to 6.2).
+- Measured (8 book passes x 7 zone calls, 5,600 snaps each way, seeds not used for tuning): yards a pass play 6.9 to 5.2, two deep 8.2 to 5.1, sink 5.1 to 5.8 (the one call it doesn't help), completions 65% both, picks 2.5% to 3.3% of throws.
 
 ### MN
 - Nothing merged yet.
