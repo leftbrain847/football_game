@@ -35,11 +35,30 @@ export type FigureInput = Omit<PoseInput, 'phase'> & {
   catchAt?: CatchAt;
   eye?: { x: number; y: number; z: number };
   /** A contact's action for him this frame (his half of a pair, lying, getting up), over what his own picker would play. */
-  force?: { action: string; rate?: number } | null;
+  force?: { action: string; rate?: number; from?: number } | null;
 };
+
+/** Lane AN: an extra man's clip on a pair (3d_engine's `joinContact` / `pileContact`), on the pair's clock. */
+export interface ContactExtra {
+  /** The kit's pair: two men never take the same place. */
+  pair?: string;
+  action: string;
+  duration: number;
+  delay: number;
+  /** He starts his clip this far in, s (he came late to it: in step with the carrier's fall). */
+  from?: number;
+  contactAt: number;
+  place(t: number, from: Root2): Root2;
+  rest(): { x: number; z: number } | null;
+}
 
 /** Two players' halves of one collision (3d_engine's paired contact), placed in world metres (heading = rotation.y). */
 export interface ContactPair {
+  /** The ground speed (m/s) a loop's steps are drawn at (a drag): it plays at his speed over this. */
+  loopMps?: number;
+  /** Lane AN: a third body in the same run, or a man landing on the pile; null when the kit has no such clip. */
+  join?(c: Root2, angle: number, scale: number): ContactExtra | null;
+  pile?(c: Root2, scale: number): ContactExtra | null;
   /** Seconds the pair plays (its longer half). */
   duration: number;
   /** A loop (two blockers locked up): it lasts while the engagement does. */
@@ -132,6 +151,10 @@ export interface PlayerKit {
   disposeTeam(team: unknown): void;
   /** Do the slow part of building this player ahead (the kit's caches: a body's sewn gear), so `player` is quick later. Kits without caches leave it out. */
   warm?(team: unknown, opts: PlayerOptions): void;
+  /** The first half of `warm` (his body's shape), so the two halves can run in different frames. `warm` alone does both. */
+  warmBody?(team: unknown, opts: PlayerOptions): void;
+  /** After `warm`: the rest a first `player` of this body would build (his helmet), so the line-up builds nothing. */
+  warmPieces?(team: unknown, opts: PlayerOptions): void;
   /** The paired clips for a collision (kits with contact animation): a and b where each is shown now; `scale`: each body's size (default 1). */
   contact?(c: Contact, a: Root2, b: Root2, scale?: { a: number; b: number }, o?: { lungeMps?: number; lungeMaxS?: number }): ContactPair | null;
 }

@@ -6,6 +6,7 @@ import type { PlayState, Stone } from './state';
 import { speedScale } from './yac';
 import { lineCommands } from './trenches';
 import { moveSteer, paceFactor } from './moves';
+import { paceSpeed } from './next/bc_chain';
 import { stumbleSpeed, stumbleTurn } from './next/bc_stumble';
 import { humanCommand } from './human';
 import { pocketCommand } from './pocket';
@@ -37,7 +38,7 @@ export function moveDisks(state: PlayState, config: ResolvedConfig, advanceMs = 
     // A carrier's move (sim/moves.ts) changes his speed and turn, and a juke steps him across.
     const mv = moveSteer(state, d, config);
     // A person's carrier at the pace he chose (`moves.pace`): 1 for anyone else, or during a move.
-    const slow = speedScale(d, state.timeMs, config, state.yac) * (mv?.speed ?? 1) * trafficFactor(state, d, config) * paceFactor(state, d, config) * fatigueFactor(state, d, config) * stumbleSpeed(state, d.id, config);
+    const slow = speedScale(d, state.timeMs, config, state.yac) * (mv?.speed ?? 1) * trafficFactor(state, d, config) * paceFactor(state, d, config) * fatigueFactor(state, d, config) * stumbleSpeed(state, d.id, config) * paceSpeed(state, d.id, config);
     const mine = d.id === humanId ? human : null;
     // An engine-run defender on the carrier breaks down as he closes (`defense.breakdown`; not one in the trenches).
     // A waiting drill tackler (`config/drill.ts`) stands until he wakes.

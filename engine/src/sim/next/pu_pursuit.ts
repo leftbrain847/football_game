@@ -78,7 +78,9 @@ function readOf(d: Stone, carrier: Stone, state: PlayState, config: ResolvedConf
   const R = config.next.pu.read;
   const seen = observedAt(state, pursuitReactMs(d, state, config));
   const c = seen.offense.find((o) => o.id === carrier.id) ?? carrier;
-  const late = ((state.timeMs - seen.timeMs) / 1000) * reckonShare(d, config);
+  // The nearer he is the surer he is of it: right on him he goes for where the run he saw puts the carrier now.
+  const far = R.liveYds > 0 ? Math.min(1, distance(d.pos, carrier.pos) / R.liveYds) : 1;
+  const late = ((state.timeMs - seen.timeMs) / 1000) * (1 - (1 - reckonShare(d, config)) * far);
   const pos = { x: c.pos.x + c.vel.x * late, y: c.pos.y + c.vel.y * late };
   const speed = diskParams(config, d).maxSpeed * config.defense.speedMultiplier;
   const meet = meetS(d.pos, pos, c.vel, speed, tackleReach(config, carrier, d));
