@@ -67,7 +67,9 @@ export function arriveBall(state: PlayState, config: ResolvedConfig): PlayState 
   const missYds = target ? Math.max(0, distance(target.pos, ball.to) - diskParams(config, target).catchRadiusYds) : null;
   if (caught && winnerId && config.yac.enabled) {
     const carry = startYac(throughCatch({ ...state, rng }, winnerId, ball.tip ? undefined : ball.place, config), winnerId, ball.targetId, odds, ball.to.y, config);
-    return plan && !ball.tip ? gather(carry, plan, config) : carry;
+    // Caught: that flight is done being drawn, so nothing of it is left for a lateral.
+    const done = plan ? { ...carry, catchDraw: undefined } : carry;
+    return plan && !ball.tip ? gather(done, plan, config) : done;
   }
   return endPlay({ ...state, rng }, kind, 'arrival', config, {
     yards: caught ? ball.to.y - state.losY : 0,

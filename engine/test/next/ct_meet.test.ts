@@ -1,6 +1,6 @@
 /** The real catch point (`next.ct.meet`): where the ball meets him, in the event and at the end of the drawn arc. */
 import { describe, expect, it } from 'vitest';
-import { createPlay, DEFAULT_GAME_CONFIG, drawnMeetYds, popUp, renderView, step, type CatchCall, type PlayerInput, type PlayState, type SimEvent } from '../../src';
+import { ballPosition, createPlay, DEFAULT_GAME_CONFIG, drawnMeetYds, popUp, renderView, step, type CatchCall, type PlayerInput, type PlayState, type SimEvent } from '../../src';
 import { fullConfig } from '../helpers';
 
 const ON = fullConfig({ next: { ct: { enabled: true } } });
@@ -67,17 +67,62 @@ describe('where the ball meets him', () => {
     expect(moved).toBeGreaterThan(20);
     expect(flown).toBeGreaterThan(moved);
   });
-  it('is drawn coming to his hands when it is in his reach, by a smooth bend; out of it, off, or early, it flies true', () => {
-    const at = (off: number, leftMs: number, cfg = ON) => { const s = up({ off, leftMs }); return { drawn: renderView(s, cfg).ball.pos, me: s.disks.find((d) => d.id === s.ball.targetId)!.pos, to: s.ball.to }; };
-    const near = at(1.2, 0);
-    expect(near.drawn).toEqual(near.me);
-    expect(at(1.2, 0, OFF).drawn).toEqual(near.to);
-    expect(at(6, 0).drawn).toEqual(near.to);
-    expect(at(1.2, M.handsMs).drawn).toEqual(at(1.2, M.handsMs, OFF).drawn);
-    // Out at the edge of his reach it bends less and less: nothing snaps as he comes into it.
-    let last = at(1, 0).drawn.x - near.to.x;
-    for (let off = 1; off < 4; off += 0.05) { const x = at(off, 0).drawn.x - near.to.x; expect(Math.abs(x - last)).toBeLessThan(0.4); last = x; }
-    expect(last).toBeCloseTo(0);
+  it('is drawn coming to his hands when it is in his reach; out of it, off, or early, it flies true', () => {
+    const last = (off: number) => fly(up({ off, leftMs: 700 }), { 600: 'secure' }).states.filter((x) => x.ball.status === 'inFlight' && !x.ball.tip) as (PlayState & { ball: Air })[];
+    const offLine = (s: PlayState & { ball: Air }, cfg = ON) => { const v = renderView(s, cfg).ball.pos, p = ballPosition(s)!; return { x: v.x - p.x, y: v.y - p.y }; };
+    // Hands still (he stands there): at the end it is all but in them.
+    const states = last(1.2), end = states.at(-1)!, me = end.disks.find((d) => d.id === end.ball.targetId)!.pos;
+    expect(Math.hypot(me.x - end.ball.to.x, me.y - end.ball.to.y)).toBeGreaterThan(0.3);
+    expect(offLine(end).x / (me.x - end.ball.to.x)).toBeGreaterThan(0.85);
+    for (const s of states) if (s.ball.arriveMs - s.timeMs >= M.handsMs) expect(offLine(s)).toEqual({ x: 0, y: 0 });
+    for (const s of last(12)) expect(offLine(s)).toEqual({ x: 0, y: 0 });
+  });
+  it('never hops: tick by tick the drawing leaves the true flight only as fast as it may, through a drop and a tip too', () => {
+    const most = (M.handsYps * ON.sim.tickMs) / 1000 + 1e-9;
+    const TIPS = fullConfig({ next: { ct: { enabled: true, tip: { chance: 0.7 } } } });
+    const passes = DEFAULT_GAME_CONFIG.plays.entries.filter((p) => p.type === 'pass').map((p) => p.id);
+    const seen = { bent: 0, drops: 0, bentDrops: 0, tips: 0, bentTips: 0, picks: 0, caught: 0 }; let fastest = 0;
+    for (const cfg of [ON, TIPS]) for (let seed = 1; seed <= 90; seed++) {
+      let s = createPlay(cfg, { seed, down: 1, distance: 10, yardsToGoal: 60 }), was: { x: number; y: number } | null = null, wasTip = false;
+      for (let i = 0; i < 1500 && s.phase !== 'resolved' && !s.yac; i++) {
+        const air = s.ball.status === 'inFlight' ? s.ball : null;
+        s = step(s, i === 0 ? [{ type: 'callPlay', playId: passes[seed % passes.length]! }, { type: 'snap' }] : air && air.arriveMs - s.timeMs === 150 ? say((['high', 'secure', 'run'] as const)[seed % 3]!) : [], cfg);
+        if (s.yac) { seen.caught++; expect(s.catchDraw).toBeUndefined(); }
+        if (s.ball.status === 'held') { was = null; continue; }
+        const v = renderView(s, cfg).ball.pos, p = ballPosition(s)!, off = { x: v.x - p.x, y: v.y - p.y };
+        if (was) {
+          const by = Math.hypot(off.x - was.x, off.y - was.y), bent = Math.hypot(was.x, was.y) > 0.3;
+          if (s.result?.kind !== 'defenderWins') expect(by).toBeLessThanOrEqual(most);
+          fastest = Math.max(fastest, by);
+          if (bent) seen.bent++;
+          // It lands, or is knocked up, exactly where that flight was drawn coming down.
+          if (s.ball.status === 'dead' && s.result?.kind === 'defenderWins') {
+            // Picked off: it is in the hands of the man who took it.
+            seen.picks++; expect(v).toEqual(s.disks.find((d) => d.id === s.result!.winnerId)!.pos);
+          } else if (s.ball.status === 'dead') { seen.drops++; if (bent) seen.bentDrops++; expect(by).toBeLessThan(1e-9); }
+          else if (s.ball.tip && !wasTip) { seen.tips++; if (bent) seen.bentTips++; expect(by).toBeLessThan(1e-9); }
+        }
+        was = off; wasTip = s.ball.status === 'inFlight' && !!s.ball.tip;
+      }
+    }
+    expect(seen.bent).toBeGreaterThan(50);
+    expect(seen.bentDrops).toBeGreaterThan(5);
+    expect(seen.bentTips).toBeGreaterThan(3);
+    expect(seen.picks).toBeGreaterThan(0);
+    expect(seen.caught).toBeGreaterThan(20);
+    expect(fastest).toBeGreaterThan(0.1);
+  });
+  it('a tip lets go of the bend and flies true again', () => {
+    const s = up({ off: 1.2, leftMs: 0 }), bend = { x: -1.1, y: 0 };
+    let t: PlayState = popUp({ ...s, catchDraw: { launchMs: s.ball.launchMs, yds: 2, bend, reach: 'high' } }, fullConfig({ next: { ct: { enabled: true, tip: { chance: 1 } } } })).state;
+    expect(t.catchDraw!.bend).toEqual(bend);
+    for (let i = 0; i < 4; i++) t = go(t);
+    expect(t.catchDraw!.bend.x).toBeCloseTo(0);
+  });
+  it('no share of a yard or a moment is a hole in the maths', () => {
+    const none = fullConfig({ next: { ct: { enabled: true, meet: { handsMs: 0, handsYds: 0 } } } });
+    let s: PlayState = up({ off: 1.2, leftMs: 300 });
+    while (s.ball.status === 'inFlight') { const v = renderView(s, none).ball.pos; expect(Number.isFinite(v.x + v.y)).toBe(true); s = step(s, [], none); }
   });
   it('a giant’s hands go further, and the arc keeps up with them', () => {
     const at = (heightIn: number) => caughtAt(fly(up({ heightIn, leftMs: 700 }), { 200: 'high' }).states.at(-1)!).heightYds / (heightIn / 36);
