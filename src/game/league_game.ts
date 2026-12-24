@@ -168,7 +168,7 @@ export interface YourSnap { play?: string; flip?: boolean; defense?: DefenseCall
  * The screen's own layers on a snap you play, by the kind of play the offense runs and your side of the ball: your
  * difficulty (src/game/difficulty.ts), auto pace, run realism. Empty layers are dropped (they change nothing).
  */
-export type LayersFor = (playType: PlayDef['type'] | undefined, side: 'offense' | 'defense') => readonly DeepPartial<LayeredConfig>[];
+export type LayersFor = (playType: PlayDef['type'] | undefined, side: 'offense' | 'defense', peeked?: PeekedStep) => readonly DeepPartial<LayeredConfig>[];
 
 /** A snap of yours lined up (`LeagueGame.lineUp`): the override the step will take, and the snap as it will run. */
 export interface YourLineup {
@@ -332,7 +332,7 @@ export class LeagueGame {
     const called = this.tryPeek(ov);
     if (!called || isRefused(called) || called.kind !== 'snap') return called;
     const type = called.snap.config.plays.entries.find((p) => p.id === called.snap.playId)?.type;
-    const layers = [...(offense ? [YOU_PLAY, ...flipLayers(!!you.flip)] : []), ...layersFor(type, offense ? 'offense' : 'defense')].filter((l) => Object.keys(l).length > 0);
+    const layers = [...(offense ? [YOU_PLAY, ...flipLayers(!!you.flip)] : []), ...layersFor(type, offense ? 'offense' : 'defense', called)].filter((l) => Object.keys(l).length > 0);
     if (layers.length) ov.layers = layers;
     const p = layers.length ? this.tryPeek(ov) : called;
     if (!p || isRefused(p) || p.kind !== 'snap') return p;

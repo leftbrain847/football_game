@@ -1,5 +1,6 @@
 import type { DuRushMove } from '../config/next/du';
 import type { DuRush } from './next/du_rush';
+import type { Fight } from './next/ru_lanes';
 import type { RuLine } from './next/ru_second_level';
 import type { OptionState } from './next/pb_option';
 import { isReceiverRole, type DiskRole } from '../config/disk';
@@ -341,6 +342,9 @@ export interface Engagement {
   sinceMs: number;
   /** Run blocks: the way the blocker drives the defender (unit vector); `null` on pass blocks (toward the passer). */
   drive: Vec | null;
+  /** Run blocks with `next.ru.lanes`: how the lineman plays this snap, and the side of the hole he was met on (+1 past it as the play runs). */
+  fight?: Fight;
+  holeSide?: 1 | -1;
   /** A double team: the side of the first blocker the second goes to (+1 along (-u.y, u.x) of the block's line), picked when he joins (`line.double`). */
   side?: 1 | -1;
   /** A double team: where the second man stands now, −1 to 1 of a full place beside the first; slides toward `side`. */
@@ -367,6 +371,8 @@ export interface LineState {
   freeUntil: Record<string, number>;
   /** Run fits (`run.fit`): box defender id → the x of the gap he plays until the ball declares. Absent on a pass. */
   fits?: Record<string, number>;
+  /** The edge rushers (`next.ol.pocket`), fixed at the snap. Absent with the feature off. */
+  edges?: string[];
   /** A gap scheme's pulling linemen (`run.plays[].pullers`), fixed at the snap. Absent when none pull. */
   pullers?: string[];
   /** Run blocking past the line (`next.ru`, sim/next/ru_second_level.ts). Absent with it off. */
@@ -384,6 +390,8 @@ export interface HumanDefender {
   moveReadyMs: number;
   /** The blocker he is working against (`next.du`, sim/next/du_rush.ts); absent with the feature off. */
   rush?: DuRush;
+  /** The same for the other men you have rushed with this play, by id. */
+  rushes?: Record<string, DuRush>;
 }
 
 /** The whole simulation state. Plain JSON: no classes, no functions. */

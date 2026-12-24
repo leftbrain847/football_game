@@ -40,7 +40,7 @@ const deep = (d: Stone, losY: number, config: ResolvedConfig): boolean => d.pos.
  * Who has whom, read across the line (`next.ru.match`): the down linemen to the blockers left to right with nobody
  * crossing a teammate, at the least total distance (each blocker looks `reachYds` to the side the scheme steps to), so
  * the men left over are next to a man they can help on. With two or more men leading a gap run, the last lineman on the
- * play side is left for the first of them to kick out. The linebackers, nearest the hole first, go to the nearest
+ * play side, if nobody lines up outside him, is left for the first of them to kick out. The linebackers, nearest the hole first, go to the nearest
  * helper, then to the men who lead.
  */
 function matchUp(state: PlayState, line: LineState, scheme: RunScheme, holeX: number, dir: 1 | -1, config: ResolvedConfig): LineState['assignments'] {
@@ -52,7 +52,7 @@ function matchUp(state: PlayState, line: LineState, scheme: RunScheme, holeX: nu
   const front = line.rushers.map((id) => diskOf(state.disks, id)).filter((d): d is Stone => !!d);
   const onBall = front.filter((d) => !deep(d, state.losY, config)).sort(byX);
   const end = dir > 0 ? onBall[onBall.length - 1] : onBall[0];
-  const kicked = M.kickOut && scheme === 'gap' && leads.length > 1 && end && (end.pos.x - holeX) * dir > 0 ? end : undefined;
+  const kicked = M.kickOut && scheme === 'gap' && leads.length > 1 && end && (end.pos.x - holeX) * dir > 0 && row.every((b) => (b.pos.x - end.pos.x) * dir < 0) ? end : undefined;
   const down = onBall.filter((d) => d !== kicked);
   const backers = front.filter((d) => deep(d, state.losY, config)).sort((a, b) => Math.abs(a.pos.x - holeX) - Math.abs(b.pos.x - holeX) || compareIds(a.id, b.id));
   const step = (scheme === 'gap' ? -M.reachYds : M.reachYds) * dir;
@@ -83,7 +83,7 @@ function matchUp(state: PlayState, line: LineState, scheme: RunScheme, holeX: nu
   };
   if (kicked) give(leads, kicked);
   for (const d of open) if (!give(leads, d)) give(free, d);
-  for (const d of backers) if (!give(free, d)) give(leads, d);
+  for (const d of backers) if (!(M.leadFirst && give(leads, d)) && !give(free, d)) give(leads, d);
   return out;
 }
 
@@ -165,6 +165,9 @@ function rowHas(line: LineState, b: Stone, r: Stone, state: PlayState): boolean 
 export function leadTarget(state: PlayState, line: LineState, b: Stone, spot: Vec, engagements: readonly Engagement[], freeUntil: Readonly<Record<string, number>>, now: number, rushers: readonly Stone[], config: ResolvedConfig): Stone | null | undefined {
   const L = config.next.ru.lead;
   if (!L.enabled || !(b.role === 'RB' || line.pullers?.includes(b.id))) return undefined;
+  // A lineman he was drawn to kick out stays his while he is there to be blocked.
+  const drawn = rushers.find((r) => r.id === line.assignments[b.id]);
+  if (drawn?.role === 'DL' && (freeUntil[drawn.id] ?? -Infinity) <= now && !engagements.some((e) => e.rusherId === drawn.id)) return drawn;
   let pick: Stone | null = null, best = L.rangeYds;
   for (const r of rushers) {
     if ((freeUntil[r.id] ?? -Infinity) > now || engagements.some((e) => e.rusherId === r.id)) continue;
@@ -193,8 +196,8 @@ export const isCombo = (line: LineState, e: Engagement): boolean => !!line.ru?.c
 
 /** The pull: a lead step along the line on the first tick, toward the hole. */
 export function pullStep(state: PlayState, holeX: number, config: ResolvedConfig): PlayState {
-  const v = config.next.ru.lead.stepYdsPerS, line = state.line;
-  if (!line?.pullers || v <= 0 || state.timeMs - (state.snapTimeMs ?? state.timeMs) !== config.sim.tickMs) return state;
+  const L = config.next.ru.lead, v = L.stepYdsPerS, line = state.line;
+  if (!L.enabled || !line?.pullers || v <= 0 || state.timeMs - (state.snapTimeMs ?? state.timeMs) !== config.sim.tickMs) return state;
   return { ...state, disks: state.disks.map((d) => (line.pullers!.includes(d.id) ? { ...d, vel: { x: Math.sign(holeX - d.pos.x) * v, y: 0 } } : d)) };
 }
 
@@ -259,8 +262,9 @@ export function stalkCommands(state: PlayState, aim: Vec, config: ResolvedConfig
   if (!stalks || state.phase !== 'live') return out;
   for (const id in stalks) {
     const b = diskOf(state.disks, id), d = diskOf(state.disks, stalks[id]!);
-    // His man is out of the play or somebody else has him: the next threat (the after-catch policy picks it).
-    if (!b || !d || b.id === state.yac?.carrierId || d.pos.y < aim.y - S.behindYds || (d.block && d.block.withId !== id)) continue;
+    // His man is out of the play or somebody else has him, he is blocking another man, or a lateral is on its way to
+    // him: the after-catch policy's order stands.
+    if (!b || !d || b.id === state.yac?.carrierId || (state.ball.status === 'inFlight' && state.ball.targetId === id) || (b.block && b.block.withId !== d.id) || d.pos.y < aim.y - S.behindYds || (d.block && d.block.withId !== id)) continue;
     const gap = distance(b.pos, d.pos);
     const dx = aim.x - d.pos.x, dy = aim.y - d.pos.y, len = Math.sqrt(dx * dx + dy * dy) || 1;
     const lead = Math.min(config.yac.block.leadYds, len);

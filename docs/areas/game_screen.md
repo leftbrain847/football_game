@@ -107,7 +107,8 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Nothing merged yet.
 
 ### DU
-- Nothing merged yet.
+- The d-pad on defense (`src/game/next/du_pad.ts` rules and words, `src/client/game/next/du_draw.ts` the ring; `duWay`, `drawDu`, `duTouches` in screen.ts): only while `cfg().next.du.enabled` and the ball is live. A swipe fires before the lift; a tap on the pad is the action (the big button is not drawn); a tap elsewhere still switches man. Tests: `test/game/next/du_pad.test.ts`.
+- Next: swat or pick, hit stick, strafe. Gap: the rusher's spin plays the swim clip until 3D_engine has one.
 
 ### PB
 - Option plays (`src/game/next/pb_screen.ts`): `pickerBook` adds them to quick games' picker while New plays is on (never a league, lesson or rep); `optionCue` tags the man to read (READ, then GIVE / KEEP / THROW on Rookie and the next level; READ only below that; nothing at Hall of Fame), drawn by `drawOptionCue` in screen.ts with `Hud.drawTags`; `optionHint` is the hint line. Tests: `test/game/next/pb_screen.test.ts`, `pb_play.test.ts` (the real screen, headless).
@@ -122,16 +123,19 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Smarter offense (`next.ao`; docs/decisions/next_offense.md): `src/game/next/ao_calls.ts` `smartPlay` reads this game's log (`aoHistory`) and picks the AI's play; the screen's `theirPlay` calls it when the switch is on, else `aiPlayOf`. League games run by the stepper (`opts.run`) don't use it yet. Test: `test/game/next/ao_calls.test.ts`.
 
 ### KI
+- Kicks on the screen (`next/ki.ts`, quick games only: the league's stepper keeps its own fourth downs): on your fourth down, or late in a half, the picker offers a field goal or a punt (`src/game/next/ki_offer.ts`); `KickPlay` (`src/client/game/next/kick.ts`) then has the field, the camera and the thumb until `onDone`. Press → `ki_meter.ts`; flight, from what the engine decided → `ki_flight.ts`; men and camera as `RenderView`s → `ki_scene.ts`. A team with no staff kicks by the engine's chart (`ENGINE_FOURTH`). Anything that moves the game under a kick must call `kick.settle()` first (the pause menu does). No kick clip exists: the kicker strides through it. Tests: `test/game/next/ki_kick_screen.test.ts`, `ki_screen_run.test.ts`; dev hooks `spot`, `callKick`.
 - `kickDown` (session.ts) kicks on any down, for you or an AI staff (`aiKick` calls it); it, `aiKick` and `kickTry` take `layers` (your press, `next.ki`), kept on the kick's log row, and hand back the kick, its seed and where it was kicked from. Test: `test/game/next/ki_session.test.ts`.
 
 ### WX
-- Nothing merged yet.
+- Stamina (`src/game/next/wx_stamina.ts`): pool of energy per man, tallied in `tick`, settled at the whistle, sent as a layer (league snaps: `LayersFor`'s `peeked`). Simmed drives tire nobody; a watched league snap's rest lands one snap late. "winded" shows on the receiver's route chips only.
 
 ### AN
 - Nothing merged yet.
 
 ### MO
-- Nothing merged yet.
+- **Movement** (`src/game/next/mo_move.ts`, item 21): a drawing feature, so its switch is `NEXT_DRAWING` (`src/game/next/drawing.ts`, `drawHas(settings, 'mo')`), not `NEXT_FEATURES`; the panel lists both. On: `FieldPlay.setMovement` keeps a `MoveDrawState` per man; `watchOf` says what he watches, `wayOf` picks still / forward / back / left / right, and his body faces the way that gait's feet go (`facingFor`), so `movedAction` can swap the run (or the pass set) for the backpedal or a shuffle. Ball carriers, one-shots, paired contact and anyone engaged are untouched. Watch in 3D reads the same stored switch. Applies at once, not from the next snap. Tests: `test/game/next/mo_move.test.ts`, `mo_lean.test.ts` (the real figure).
+- Gotcha: 3d_engine leans a body into the turn of `fig.root`, but the field turns the group outside it, so no runner ever leaned into a cut. On, `engine_kit.ts` puts the turn of his run (`leanTo`) on the inner root and takes it off the group round it. Off, still no lean.
+- Gotcha: use `p.vel` as it is for speed and direction: the drawn body moves at exactly that between ticks, and a blended velocity makes the feet slide.
 
 ### AU
 - Big hits (`feel-impact`) and Vibration (`feel-haptics`), off with the master switch: `src/game/feel/impact.ts` (pure, `DEFAULT_IMPACT`), `src/client/game/feel_impact.ts`; hooks in `screen.ts` (tick, frame, draw, the press handlers). Turn off: the gear sheet's two rows, or the master switch.
@@ -228,3 +232,7 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - In-game depth: never call `relineup`/change `lineups` while a snap is lined up and not yet whistled (`lgMine`): `playYours` would run the step with other men than the peek drew, so the row wouldn't match. `applyDepth` runs only at the boundaries named above.
 - Pause menu frames: anything that sets `curr` must go through `tick` (which pushes it) or be pushed before the next step, and every snap end must `frames.close(row)` (or `drop`), or that snap keeps no frames (it still replays from its row). A played league snap is kept only when `matched`. While a replay loads or is up (`replay: ReplayGate`, one at a time) the screen takes no keys; while it is up the field isn't drawn. Opening the menu runs `blur()` (held controls released; mid-snap a zero steer, logged at the first tick after Resume).
 - Known, not fixed (seen 2026-12-21): `Hud.coveredTop` and `placeBugEl` read `pad.firstElementChild` as the top row, but that is the HIKE hit layer (`hikeSpotEls` is inserted first, full screen), so `freeBand`'s top is always 0.5 and the sideways bug ignores the safe-area inset. There is no audible row at the line since 2026-12-21 (digit keys only).
+
+### PT
+- Switch: `NEXT_PT` (`src/game/next/pt.ts`), not in `NEXT_FEATURES` (no engine layer): `ptOn()` in screen.ts, and the settings row through `nextPanel`'s `features`. Turn it off there or with the master switch.
+- Quick replay: rules in `src/game/presentation/quick_replay.ts` (what earns one, the stretch and speeds, its own camera), drawn by `src/client/game/presentation/quick_replay.ts` on the live field from `frames` (`FieldPlay.replayFrom` sets the same men up again under a full-screen wipe). It holds the result up; every way on goes through `goOn`, which stops it. Never in the hurry-up or the last 2:00 of a half. Tests: `test/game/presentation/`. Gotcha: the headless window has no `localStorage`; assign it or the switch reads as off.

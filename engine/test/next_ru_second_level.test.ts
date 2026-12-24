@@ -1,7 +1,7 @@
 /** Run blocking past the line (`next.ru`, lane RU): off changes nothing; on, double teams climb, pullers kick out and receivers block. */
 import { describe, expect, it } from 'vitest';
 import { distance, runPlay, step, type DeepPartial, type GameConfig, type PlayState, type ResolvedConfig, type Stone } from '../src';
-import { downfieldBlock } from '../src/sim/next/ru_second_level';
+import { climbPoint, downfieldBlock, pullStep, stalkCommands } from '../src/sim/next/ru_second_level';
 import { SETUP, feed, fullConfig, play } from './helpers';
 
 const RUNS = ['insideZone', 'outsideZone', 'sweep', 'toss', 'power', 'counter', 'draw'];
@@ -82,15 +82,62 @@ describe('on', () => {
     expect(leftAt(99)).toBeLessThan(leftAt(5));
   });
 
-  it('counter: the end man on the play side is left for the first puller to kick out, and the second leads', () => {
+  it('counter: with nobody lined up outside him the end man on the play side is left for the first puller; a tight end there takes him himself', () => {
     for (const dir of [1, -1] as const) {
       const s = ticks(on, 'counter', 3, dir)[0]!;
       const line = s.line!;
-      const down = line.rushers.map((id) => man(s, id)).filter((d) => d.role === 'DL').sort((a, b) => (b.pos.x - a.pos.x) * dir);
-      const who = Object.entries(line.assignments).find(([, r]) => r === down[0]!.id)?.[0];
+      const end = line.rushers.map((id) => man(s, id)).filter((d) => d.role === 'DL').sort((a, b) => (b.pos.x - a.pos.x) * dir)[0]!;
+      const covered = s.disks.some((d) => line.assignments[d.id] !== undefined && (d.pos.x - end.pos.x) * dir > 0);
+      // The tight end lines up on the right.
+      expect(covered).toBe(dir === 1);
+      const who = Object.entries(line.assignments).find(([, r]) => r === end.id)?.[0];
       expect(line.pullers).toHaveLength(2);
-      expect(line.pullers).toContain(who);
+      if (covered) expect(man(s, who!).role).toBe('TE');
+      else expect(line.pullers).toContain(who);
     }
+  });
+
+  it('counter: a puller gets to that end man in most plays, and the pull starts with a step', () => {
+    const kicked = (cfg: ResolvedConfig): number => {
+      let n = 0;
+      for (let seed = 1; seed <= 24; seed++) {
+        const all = ticks(cfg, 'counter', seed, -1);
+        const line = all[0]!.line!;
+        const end = line.rushers.map((id) => man(all[0]!, id)).filter((d) => d.role === 'DL').sort((a, b) => a.pos.x - b.pos.x)[0]!;
+        if (all.some((s) => s.line?.engagements.some((e) => e.rusherId === end.id && e.blockerIds.some((b) => line.pullers!.includes(b))))) n++;
+      }
+      return n;
+    };
+    expect(kicked(on)).toBeGreaterThan(12);
+    const [snap] = ticks(on, 'counter', 1);
+    const first: PlayState = { ...snap!, timeMs: snap!.snapTimeMs! + on.sim.tickMs };
+    for (const id of snap!.line!.pullers!) expect(man(pullStep(first, snap!.spotX + 20, on), id).vel).toEqual({ x: on.next.ru.lead.stepYdsPerS, y: 0 });
+    expect(pullStep(first, 0, fullConfig({ next: { ru: { enabled: true, lead: { enabled: false } } } }))).toBe(first);
+  });
+
+  it('a climbing blocker aims ahead of a linebacker on the move, on the ball side of him', () => {
+    const s = play(on);
+    const b: Stone = { ...man(s, 'o8'), pos: { x: 20, y: 30 } }, lb: Stone = { ...s.disks.find((d) => d.role === 'LB')!, pos: { x: 20, y: 35 } };
+    const open: PlayState = { ...s, disks: [b, lb] };
+    const still = climbPoint(b, { ...lb, vel: { x: 0, y: 0 } }, { x: 20, y: 25 }, 1, open, on);
+    const running = climbPoint(b, { ...lb, vel: { x: 5, y: 0 } }, { x: 20, y: 25 }, 1, open, on);
+    expect(still.x).toBeCloseTo(20, 6);
+    expect(still.y).toBeCloseTo(34, 6);
+    expect(running.x).toBeGreaterThan(21);
+    expect(running.x - 20).toBeLessThanOrEqual(on.next.ru.climb.maxLeadYds);
+    expect(running.y).toBeLessThan(35);
+  });
+
+  it('a receiver leaves his man alone while a lateral is on its way to him, or while he blocks another', () => {
+    const s = ticks(on, 'insideZone', 2).find((x) => x.yac)!;
+    const aim = { x: s.spotX, y: s.losY };
+    const id = Object.keys(s.line!.ru!.stalks)[0]!;
+    expect(stalkCommands(s, aim, on)[id]).toBeDefined();
+    const inFlight = { ...s, yac: null, ball: { ...s.ball, status: 'inFlight', targetId: id } } as unknown as PlayState;
+    expect(stalkCommands(inFlight, aim, on)[id]).toBeUndefined();
+    const other = s.disks.find((d) => d.side === 'defense' && d.id !== s.line!.ru!.stalks[id])!;
+    const busy: PlayState = { ...s, disks: s.disks.map((d) => (d.id === id ? { ...d, block: { withId: other.id, untilMs: s.timeMs + 100 } } : d)) };
+    expect(stalkCommands(busy, aim, on)[id]).toBeUndefined();
   });
 
   it('a blocker steps into his place: nobody on the line jumps', () => {

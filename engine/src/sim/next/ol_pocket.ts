@@ -18,18 +18,23 @@ export const pocketOn = (state: Pick<PlayState, 'line' | 'yac'>, config: Resolve
 /** The side a man lined up on: −1 left of the ball, +1 right. */
 export const sideOf = (d: Pick<Stone, 'home'>, spotX: number): 1 | -1 => (d.home.x < spotX ? -1 : 1);
 
-/** An edge rusher: the widest rusher on his side, lined up at least `edgeFromYds` from the ball. */
-export function isEdge(r: Stone, state: Pick<PlayState, 'disks' | 'spotX' | 'line'>, config: ResolvedConfig): boolean {
-  const wide = Math.abs(r.home.x - state.spotX);
-  if (!state.line || wide < config.next.ol.pocket.edgeFromYds) return false;
-  const side = sideOf(r, state.spotX);
-  for (const id of state.line.rushers) {
-    if (id === r.id) continue;
-    const d = diskOf(state.disks, id);
-    if (d && sideOf(d, state.spotX) === side && Math.abs(d.home.x - state.spotX) > wide) return false;
+/** The edge rushers, fixed at the snap: the widest rusher on each side, lined up at least `edgeFromYds` from the ball. */
+export function edgesOf(rushers: readonly Stone[], spotX: number, config: ResolvedConfig): string[] {
+  const out: string[] = [];
+  for (const side of [-1, 1] as const) {
+    let best: Stone | null = null;
+    for (const r of rushers) {
+      if (sideOf(r, spotX) !== side) continue;
+      const wide = Math.abs(r.home.x - spotX), top = best ? Math.abs(best.home.x - spotX) : 0;
+      if (!best || wide > top || (wide === top && compareIds(r.id, best.id) < 0)) best = r;
+    }
+    if (best && Math.abs(best.home.x - spotX) >= config.next.ol.pocket.edgeFromYds) out.push(best.id);
   }
-  return true;
+  return out;
 }
+
+/** An edge on this play (`LineState.edges`): a man who joins the rush later (a person's blitz) changes nobody else's job. */
+export const isEdge = (r: Pick<Stone, 'id'>, state: Pick<PlayState, 'line'>): boolean => !!state.line?.edges?.includes(r.id);
 
 /**
  * The line slides to its rushers: who blocks whom, left to right with nobody crossing (a man outside goes to the tackle,
@@ -56,7 +61,7 @@ export function slideProtection(rushers: readonly Stone[], protectors: readonly 
 export function edgeRushPoint(r: Stone, passer: Stone, state: PlayState, config: ResolvedConfig): Vec | null {
   const P = config.next.ol.pocket;
   if (!pocketOn(state, config)) return null;
-  if (!isEdge(r, state, config)) {
+  if (!isEdge(r, state)) {
     // An end with a blitzer outside him crashes the gap inside the tackle, so the blitzer has the corner.
     const wide = Math.abs(r.home.x - state.spotX);
     if (wide < P.edgeFromYds || r.pos.y <= state.losY - P.rush.crashDepthYds) return null;
@@ -84,7 +89,7 @@ function blockerFor(r: Stone, state: PlayState): Stone | undefined {
  */
 export function kickSetPoint(b: Stone, target: Stone, state: PlayState, config: ResolvedConfig): Vec | null {
   const S = config.next.ol.pocket.set;
-  if (!pocketOn(state, config) || !isEdge(target, state, config)) return null;
+  if (!pocketOn(state, config) || !isEdge(target, state)) return null;
   if (det.hypot(target.pos.x - b.pos.x, target.pos.y - b.pos.y) <= S.punchYds) return null;
   const passer = passerOf(state);
   // His man where he's heading; still short of the line, the blocker is only getting to his set.
@@ -108,7 +113,7 @@ export function pocketMove(e: Engagement, r: Stone, passer: Stone, diff: number,
   const dx = passer.pos.x - e.contact.x, dy = passer.pos.y - e.contact.y;
   const d = det.hypot(dx, dy);
   const at = d === 0 ? { x: 0, y: -1 } : { x: dx / d, y: dy / d };
-  if (!isEdge(r, state, config)) {
+  if (!isEdge(r, state)) {
     // The wall: slower, and mostly straight back, so the lanes between the blocks stay.
     const v = push > 0 ? push * P.inside.pushFactor : push;
     const go = v > 0 ? Math.min(v * dt, Math.max(0, room)) : v * dt;
@@ -137,10 +142,15 @@ export function pocketMove(e: Engagement, r: Stone, passer: Stone, diff: number,
   return { step: { x: (ax / left) * go, y: (-ay / left) * go }, shedFactor };
 }
 
+/** How near a free rusher is before the engine's own passer feels him: an edge comes from the side (`edge.feelYds`). A person's passer: `yds`, as before. */
+export function feltWithin(r: Stone, yds: number, state: PlayState, config: ResolvedConfig): number {
+  return config.qb.policy !== 'player' && pocketOn(state, config) && isEdge(r, state) ? Math.min(yds, config.next.ol.pocket.edge.feelYds) : yds;
+}
+
 /** What a still-blocked rusher's chance to reach round for the passer is multiplied by (`reach`). */
 export function heldReachFactor(r: Stone, passer: Stone, state: PlayState, config: ResolvedConfig): number {
   const P = config.next.ol.pocket;
-  if (!isEdge(r, state, config)) return P.reach.insideFactor;
+  if (!isEdge(r, state)) return P.reach.insideFactor;
   return passer.pos.y - r.pos.y > P.depth.slackYds ? P.reach.pastFactor : 1;
 }
 
@@ -150,8 +160,11 @@ export function heldReachFactor(r: Stone, passer: Stone, state: PlayState, confi
  */
 export function climbPocket(state: PlayState, passer: Stone, line: LineState, config: ResolvedConfig): PlayState {
   const C = config.next.ol.pocket.climb;
-  if (!C.enabled || !pocketOn(state, config) || config.qb.policy === 'player' || state.call.type !== 'pass' || state.qb.windup) return state;
-  if (state.timeMs - (state.snapTimeMs ?? state.timeMs) < C.afterMs || Math.abs(passer.pos.x - state.spotX) > config.qb.pocket.boxYds) return state;
+  if (!C.enabled || !pocketOn(state, config) || config.qb.policy === 'player' || state.call.type !== 'pass') return state;
+  const settle = (): PlayState => (state.qb.move && state.qb.move.y !== 0 ? { ...state, qb: { ...state.qb, move: { x: 0, y: 0 } } } : state);
+  // Throwing, or out of the pocket: he sets his feet.
+  if (state.qb.windup || Math.abs(passer.pos.x - state.spotX) > config.qb.pocket.boxYds) return settle();
+  if (state.timeMs - (state.snapTimeMs ?? state.timeMs) < C.afterMs) return state;
   const depth = state.losY - passer.pos.y;
   let edge = false, clear = Number.POSITIVE_INFINITY;
   for (const id of line.rushers) {
@@ -159,10 +172,10 @@ export function climbPocket(state: PlayState, passer: Stone, line: LineState, co
     if (!r) continue;
     const ahead = r.pos.y - passer.pos.y;
     const near = det.hypot(r.pos.x - passer.pos.x, ahead);
-    if (isEdge(r, state, config)) edge = edge || (near <= C.edgeYds && ahead <= C.levelYds);
+    if (isEdge(r, state)) edge = edge || (near <= C.edgeYds && ahead <= C.levelYds);
     else if (ahead > 0) clear = Math.min(clear, near);
   }
   const go = edge && clear > C.roomYds && depth > C.toDepthYds;
-  if (!go) return state.qb.move && state.qb.move.y !== 0 ? { ...state, qb: { ...state.qb, move: { x: 0, y: 0 } } } : state;
+  if (!go) return settle();
   return state.qb.move?.y === C.share ? state : { ...state, qb: { ...state.qb, move: { x: 0, y: C.share } } };
 }

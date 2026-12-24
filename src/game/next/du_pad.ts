@@ -38,7 +38,7 @@ export const DEFAULT_DU_PAD: DuPadConfig = {
     downLeft: { move: 'spin', label: 'Spin' },
     downRight: { move: 'spin', label: 'Spin' },
   },
-  keys: { a: 'left', d: 'right', e: 'upRight', r: 'upLeft', w: 'up', z: 'downLeft', c: 'downRight' },
+  keys: { a: 'left', d: 'right', e: 'upLeft', r: 'upRight', w: 'up', z: 'downLeft', x: 'downRight' },
   tap: { playBall: 'Play ball', tackle: 'Dive', sack: 'Sack', rushMove: 'Rip' },
   words: {
     won: { swim: 'Swam past him!', rip: 'Ripped through!', bull: 'Driving him back!', spin: 'Spun him!' },
@@ -50,7 +50,7 @@ export const DEFAULT_DU_PAD: DuPadConfig = {
   },
   hint: {
     touch: 'Swipe the pad as the ring closes · lean him with the stick, then go the other way',
-    keys: 'A D swim · E R rip · W bull · Z C spin, as the ring closes',
+    keys: 'A D swim · E R rip · W bull · Z X spin, as the ring closes',
     times: 2,
   },
 };

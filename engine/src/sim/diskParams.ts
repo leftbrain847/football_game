@@ -6,6 +6,7 @@ import { hasRatings, ratingDelta, ratingFactor } from './ratings';
 import { heightMovesParams, withHeight } from './height';
 import type { Body } from '../config/body';
 import { weatheredParams } from './next/wx_weather';
+import { staminaParams } from './next/wx_stamina';
 
 /** Params for unrated players, per resolved config and player (a resolved config is never mutated). */
 const memo = new WeakMap<ResolvedConfig, Map<string, Map<string, Readonly<DiskParams>>>>();
@@ -78,6 +79,6 @@ function cached(byRole: Map<string, Map<string, Readonly<DiskParams>>>, config: 
   let byId = byRole.get(stone.role);
   if (!byId) byRole.set(stone.role, (byId = new Map()));
   let p = byId.get(stone.id);
-  if (!p) byId.set(stone.id, (p = Object.freeze(weatheredParams(compute(config, stone), config))));
+  if (!p) byId.set(stone.id, (p = Object.freeze(staminaParams(weatheredParams(compute(config, stone), config), config, stone.id))));
   return p;
 }
