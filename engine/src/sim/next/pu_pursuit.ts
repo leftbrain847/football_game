@@ -79,7 +79,9 @@ function readOf(d: Stone, carrier: Stone, state: PlayState, config: ResolvedConf
   const R = config.next.pu.read;
   const seen = observedAt(state, pursuitReactMs(d, state, config));
   const c = seen.offense.find((o) => o.id === carrier.id) ?? carrier;
-  const late = ((state.timeMs - seen.timeMs) / 1000) * reckonShare(d, config);
+  // The nearer he is the surer he is of it: right on him he goes for where the carrier is now.
+  const far = R.liveYds > 0 ? Math.min(1, distance(d.pos, carrier.pos) / R.liveYds) : 1;
+  const late = ((state.timeMs - seen.timeMs) / 1000) * (1 - (1 - reckonShare(d, config)) * far);
   const pos = { x: c.pos.x + c.vel.x * late, y: c.pos.y + c.vel.y * late };
   const speed = diskParams(config, d).maxSpeed * config.defense.speedMultiplier;
   const meet = meetS(d.pos, pos, c.vel, speed, tackleReach(config, carrier, d));
@@ -108,7 +110,7 @@ function best(from: readonly Read[], cost: (r: Read) => number): Read | undefine
   return pick;
 }
 
-/** The defenders free to chase: not blocked, not the front while the ball is still behind the line, not still reading the run or playing a fit, not waiting in a drill. */
+/** The defenders free to chase: not blocked, not the front of a run or a scramble until the ball is past the line, not still reading the run or playing a fit, not waiting in a drill. */
 export function chasersOf(state: PlayState, config: ResolvedConfig): Stone[] {
   const carrier = state.yac && diskOf(state.disks, state.yac.carrierId);
   // Drills that hold men in their lanes (`defense.pursuitRangeYds`) keep them there.
@@ -119,7 +121,7 @@ export function chasersOf(state: PlayState, config: ResolvedConfig): Stone[] {
     if (d.side !== 'defense' || d.dormant || (d.block && d.block.untilMs > state.timeMs)) return false;
     // Run fits that hold (`next.rf`): a man with a job in them does it first.
     if (line?.rf && rfCommand(state, d, config)) return false;
-    // The front plays the run its own way until he is past the line; behind it there is no open field to share out.
+    // On a run or a scramble (`lineActive`) the front plays it its own way until he is past the line; behind it there is no open field to share out.
     if (line?.rushers.includes(d.id)) return carrier.pos.y > state.losY && !engagementOf(line, d.id) && (line.mode !== 'run' || ((d.role === 'DL' || since >= config.run.lbReadMs) && fitPoint(d, carrier, state, config) === null));
     return !stillReadingRun(d, state.defense.assignments?.[d.id], state, config);
   });
@@ -145,7 +147,7 @@ export function pursuitPlan(state: PlayState, chasing: readonly Stone[], personI
   // The last man: the deepest free one in front of the carrier (a man a little deeper, `last.keepYds`, doesn't take the job from him).
   const front = up.filter((r) => r.d.pos.y > carrier.pos.y);
   const deepest = best(front, (r) => -(r.d.pos.y + (was[r.d.id] === 'last' ? P.last.keepYds : 0)));
-  // Nobody is last while a teammate still reading the run (or playing his fit) stands behind him.
+  // Nobody is last while a teammate with no job yet (still reading the run, in his fit or in a block at the line) stands behind him.
   const behind = deepest && state.disks.some((d) => d.side === 'defense' && !d.dormant && !d.block && d.pos.y > deepest.d.pos.y && !chasing.some((c) => c.id === d.id));
   const last = behind ? undefined : deepest;
   const others = up.filter((r) => r !== last);

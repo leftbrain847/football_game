@@ -24,6 +24,7 @@ export function overTheTop(state: PlayState, commands: Readonly<Record<string, S
   if (!receiver) return out;
   const left = Math.max(0, ball.arriveMs - state.timeMs) / 1000;
   // Running on as he is would take him well away from the ball: he has a break left, so his run now says nothing.
+  // (Judged on the play as it is, for the whole defense at once; each man's angle below is from his own late view.)
   if (distance({ x: receiver.pos.x + receiver.vel.x * left, y: receiver.pos.y + receiver.vel.y * left }, ball.to) > A.breakYds) return out;
   const late: { d: Stone; cmd: Extract<SteerCommand, { type: 'seek' }>; t: number; x: number; y: number }[] = [];
   for (const d of state.disks) {
@@ -39,9 +40,10 @@ export function overTheTop(state: PlayState, commands: Readonly<Record<string, S
     const t = Math.max(left, meetS(d.pos, from, vel, speed, tackleReach(config, receiver, d)) ?? config.next.pu.read.horizonS);
     late.push({ d, cmd, t, x: from.x + vel.x * t, y: from.y + vel.y * t });
   }
+  // Never underneath the catch: a receiver coming back for the ball turns upfield with it.
   late.sort((a, b) => a.t - b.t || compareIds(a.d.id, b.d.id));
   late.forEach(({ d, cmd, x, y }, i) => {
-    out[d.id] = { ...cmd, arrive: false, point: { x: clamp(x, 1, config.sport.field.widthYds - 1), y: Math.min(goal, y + (i === 0 ? A.overYds : 0)) } };
+    out[d.id] = { ...cmd, arrive: false, point: { x: clamp(x, 1, config.sport.field.widthYds - 1), y: Math.min(goal, Math.max(ball.to.y, y) + (i === 0 ? A.overYds : 0)) } };
   });
   return out;
 }
