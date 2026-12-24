@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AO_MODES, aoBook, aoCall, aoMode, aoWeights, callOffense, DEFAULT_GAME_CONFIG, habitEdges, matchupEdges, openingScript, readDefense, type AoMan, type AoPlay, type AoSnap, type AoView, type CoverageType, type ReceiverSlot, aoKickNow } from '../../src';
+import { AO_MODES, aoBite, aoBook, aoCall, aoMode, aoWeights, callOffense, DEFAULT_GAME_CONFIG, habitEdges, matchupEdges, openingScript, readDefense, type AoMan, type AoPlay, type AoSnap, type AoView, type CoverageType, type ReceiverSlot, aoKickNow } from '../../src';
 import { DEFAULT_NEXT_AO as C } from '../../src/config/next/ao';
 
 const base = DEFAULT_GAME_CONFIG, D = base.defenseCaller;
@@ -138,5 +138,13 @@ describe('smarter offense: the caller', () => {
     // Late in the game only when three points help; before halftime always.
     for (const lead of [-4, 1]) expect(aoKickNow(v(6, { lead }), 0.9, 4, C)).toBe(false);
     for (const lead of [-14, 14]) expect(aoKickNow(v(6, { lead, clock: clock(6, { secondHalf: false }) }), 0.9, 4, C)).toBe(true);
+  });
+  it('a fake is bitten on as hard as the runs before it earned, and the next one starts over', () => {
+    const runs = (yards: number, n: number): AoSnap[] => Array.from({ length: n }, () => snap('outsideZone', 'zone', { yards }));
+    expect(aoBite([snap('slants', 'zone')], C)).toBe(C.bite.cold);
+    expect(aoBite(runs(6, 3), C)).toBeGreaterThan(aoBite(runs(2, 3), C));
+    expect(aoBite(runs(2, 3), C)).toBeGreaterThan(aoBite(runs(0, 3), C));
+    expect(aoBite(runs(9, 30), C)).toBe(C.bite.most);
+    expect(aoBite([...runs(9, 9), snap('paBoot', 'zone')], C)).toBe(C.bite.cold);
   });
 });

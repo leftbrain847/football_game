@@ -235,7 +235,7 @@ import { controlAt, DEFAULT_CONTROL_PLACES, dropControl, picksUpOnLongPress, res
 import { loadRunRealism, runRealismPanel, saveRunRealism } from '../run_realism';
 import { runRealismLayer } from '../../game/run_realism';
 import { DEFAULT_NEXT_SETTINGS, nextHas, nextLayers } from '../../game/next';
-import { leagueKickNow, smartLeaguePlay, theirKicks, theirPlayOf } from '../../game/next/ao_calls';
+import { biteLayer, leagueKickNow, smartLeaguePlay, theirKicks, theirPlayOf } from '../../game/next/ao_calls';
 import { loadNext, nextPanel, saveNext } from './next/panel';
 import { sharedLevel, sharedLevelWords } from '../../game/shared_level';
 import { DEFAULT_STICK_PACE, autoPaceLayer, paceStep, paceZone, type PaceZone } from '../../game/pace';
@@ -1341,6 +1341,9 @@ export function runGame(
   const theirPlay = (): AiPlay => theirPlayOf(tut ? DEFAULT_NEXT_SETTINGS : nextGame, game, base, ai, opts.staff && !opts.rep ? opts.staff : null, liveLog?.wh ?? null, lineups);
   if (lg) lg.theirCaller = (p) => (nextHas(nextGame, 'ao') ? smartLeaguePlay(lg.view(), p) : null);
   if (lg) lg.theirKicker = (p) => nextHas(nextGame, 'ao') && leagueKickNow(lg.view(), p);
+  if (lg) lg.theirLayers = (s) => (nextHas(nextGame, 'ao') ? biteLayer(s.playId, s.config, lg.view().base, lg.view().log, s.offense) : []);
+  /** The same on a snap of the screen's own loop: their play action, bitten on as hard as their runs have earned. */
+  const theirBite = (id: string): DeepPartial<LayeredConfig>[] => (nextHas(nextGame, 'ao') && !repRun && !game.try ? biteLayer(id, aiPlay?.layer ? resolveConfig(base, aiPlay.layer) : base, base, game.series.plays ? liveLog?.wh ?? null : null, 1) : []);
   /** Who calls each side of this snap: your staff only while watching (you call your own snaps), theirs always. */
   const callers = (): AiCallers => [watching ? yourCaller : null, ai];
   // The AI's play for the snap on its ball (its staff's program and layer, or an engine play); watching, your staff's on yours.
@@ -2442,7 +2445,7 @@ export function runGame(
     if (repRun) repDefId = id;
     // Their call sets which difficulty applies (the setting for their kind of play, from your side: defending).
     playId = repRun ? repPlayId(repRun.play) : (aiPlay ?? (aiPlay = forcedPlay ? { playId: forcedPlay } : theirPlay())).playId;
-    newSnap(yourDefenseCall(p, np.setup, base, defSeed()), difficultyFor(playId, 'defense'));
+    newSnap(yourDefenseCall(p, np.setup, base, defSeed()), [...difficultyFor(playId, 'defense'), ...theirBite(playId)]);
     callNow(playId);
     coverage = coverageLines(curr, cfg(), C.defense.marks);
     takeDefender(lastPick && curr.disks.some((d) => d.id === lastPick && d.side === 'defense') ? lastPick : defaultDefender(curr, cfg()));

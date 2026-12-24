@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_GAME_CONFIG, createPlay, resolveConfig, runPlay, type AoMan, type DefenseCall, type SimEvent } from '../../../engine/src';
 import { DEFAULT_DEFENSE_CALLS, yourDefenseCall } from '../../../src/game/defense';
 import { LiveLog } from '../../../src/game/live_log';
-import { aoConfig, aoHistory, menOf, shapeOfProgram, smartPlay, staffBook, theirPlayOf, theirKicks } from '../../../src/game/next/ao_calls';
+import { aoConfig, aoHistory, biteLayer, menOf, shapeOfProgram, smartPlay, staffBook, theirPlayOf, theirKicks } from '../../../src/game/next/ao_calls';
 import { NEXT_AO } from '../../../src/game/next/ao';
 import { DEFAULT_SCREEN } from '../../../src/game';
 import { aiPlayOf, aiSnapOf, finishPlay, newGame, nextPlay, playSeed, simTheirDrive, theirCall, type GameState, type Lineups, aiKick } from '../../../src/game/session';
@@ -64,6 +64,26 @@ describe('smarter offense: your weak man', () => {
     const { log } = play(21, 24, () => 'cover3'), h = aoHistory(log.wh, 1, base);
     expect(h.some((x) => x.target !== undefined)).toBe(true);
     expect(h.filter((x) => x.kind === 'run').every((x) => x.target === undefined)).toBe(true);
+  });
+});
+
+describe('smarter offense: play action', () => {
+  it('its snap carries the bite its runs earned, and replays; no other play carries anything', () => {
+    let g = newGame(8, base, true);
+    const log = new LiveLog({ seed: 8, home: 'a', away: 'b', engine: [] }), bites: number[] = [];
+    for (const id of ['paBoot', 'outsideZone', 'outsideZone', 'outsideZone', 'paBoot']) {
+      g = { ...g, series: { ...g.series, drive: { offense: 1, down: 1, distance: 10, yardsToGoal: 70, spotX: 26, plays: 1 } } };
+      const layers = biteLayer(id, base, base, log.wh, 1), np = nextPlay(g, base, null, null, [NEXT_AO.layer, ...layers], true);
+      expect(layers).toHaveLength(id === 'paBoot' ? 1 : 0);
+      if (id === 'paBoot') bites.push(np.config.plays.biteMs); else expect(np.config.plays.biteMs).toBe(base.plays.biteMs);
+      log.begin();
+      const r = runPlay({ config: np.config, setup: np.setup, inputs: [{ tick: 0, input: { type: 'callPlay', playId: id } }, { tick: 1, input: { type: 'snap' } }], log: false }), done = finishPlay(g, r.state, id, np.config, F);
+      const row = log.snap(g, np, id, r.state, r.state.events, done.game);
+      expect(stateCheck(replayPlay(log.wh, row).state)).toBe(stateCheck(r.state));
+      g = done.game;
+    }
+    expect(bites[0]).toBeLessThan(base.plays.biteMs);
+    expect(bites[1]).toBeGreaterThan(bites[0]!);
   });
 });
 

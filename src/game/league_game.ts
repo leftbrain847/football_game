@@ -218,6 +218,8 @@ export class LeagueGame {
    * is put on the snap, and never told it. Absent (the default): their staff's, as in the sim.
    */
   theirCaller: ((game: PeekedStep) => string | null) | null = null;
+  /** Layers of the screen's on their snap by the play they called (Smarter offense: how hard a fake is bitten on), after `lineUp`'s. */
+  theirLayers: ((snap: PreparedSnap) => readonly DeepPartial<LayeredConfig>[]) | null = null;
   /** Whether they kick a field goal now, before the last down, with the half running out: asked and set as `theirCaller` is. */
   theirKicker: ((game: PeekedStep) => boolean) | null = null;
   /** `lineUp` handed back a kick `theirKicker` asked for: the next step takes it. */
@@ -356,7 +358,7 @@ export class LeagueGame {
     const called = this.tryPeek(ov);
     if (!called || isRefused(called) || called.kind !== 'snap') return called;
     const type = called.snap.config.plays.entries.find((p) => p.id === called.snap.playId)?.type;
-    const layers = [...(offense ? [YOU_PLAY, ...flipLayers(!!you.flip)] : []), ...layersFor(type, offense ? 'offense' : 'defense')].filter((l) => Object.keys(l).length > 0);
+    const layers = [...(offense ? [YOU_PLAY, ...flipLayers(!!you.flip)] : []), ...layersFor(type, offense ? 'offense' : 'defense'), ...(offense ? [] : this.theirLayers?.(called.snap) ?? [])].filter((l) => Object.keys(l).length > 0);
     if (layers.length) ov.layers = layers;
     const p = layers.length ? this.tryPeek(ov) : called;
     if (!p || isRefused(p) || p.kind !== 'snap') return p;

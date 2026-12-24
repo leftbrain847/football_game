@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { applyPresnapInputs, createPlay, step, type DefenseCall, type PlayerInput, type PlayState } from '../../../engine/src';
 import { COL, PLAY_KINDS, playJob, recomputeKick, replayPlay, startJob, stateCheck } from '../../../src/league';
 import { isRefused, LeagueGame, TakenInputs, type YourLineup } from '../../../src/game/league_game';
-import { smartLeaguePlay } from '../../../src/game/next/ao_calls';
+import { biteLayer, smartLeaguePlay } from '../../../src/game/next/ao_calls';
 import { NEXT_AO } from '../../../src/game/next/ao';
 import { parityGames, type ParityGame } from '../../league/stepper_fixtures';
 
@@ -11,7 +11,9 @@ const games = parityGames();
 const byName = (n: string): ParityGame => games.find((g) => g.name === n)!;
 const start = (g: ParityGame, seat: 0 | 1, smart: boolean): LeagueGame => {
   const lg = new LeagueGame(startJob(g.ctx, g.job), ['A', 'B'], seat);
-  if (smart) lg.theirCaller = (p) => smartLeaguePlay(lg.view(), p);
+  if (!smart) return lg;
+  lg.theirCaller = (p) => smartLeaguePlay(lg.view(), p);
+  lg.theirLayers = (s) => biteLayer(s.playId, s.config, lg.view().base, lg.view().log, s.offense);
   return lg;
 };
 const COVER3: DefenseCall = { packageId: 'nickel', coverage: 'cover3', blitzers: 0 }, MAN: DefenseCall = { packageId: 'base43', coverage: 'man', blitzers: 2 };
@@ -61,6 +63,19 @@ describe('smarter offense in a league game', () => {
       expect(theirs).not.toEqual(staffPlays);
     });
   }
+  it('their play action carries its bite into the row', () => {
+    const lg = start(byName('standard full length'), 0, true), pa = lg.view().base.plays.entries.find((p) => p.type === 'pass' && p.fake)!.id;
+    lg.theirCaller = () => pa;
+    let l = lined(lg, COVER3);
+    while (!l && !lg.done) { lg.step(); l = lined(lg, COVER3); }
+    expect(l!.snap.config.plays.biteMs).toBeLessThan(lg.view().base.plays.biteMs);
+    const local = playIt(l!), r = lg.playYours(l!, local.taken.all, local.state);
+    if (isRefused(r)) throw new Error(r.refused);
+    expect(r.matched).toBe(true);
+    const wh = lg.view().log!;
+    expect(wh.layers[wh.plays[r.row!]![COL.layer]!]).toContain('biteMs');
+    expect(stateCheck(replayPlay(wh, r.row!).state)).toBe(stateCheck(local.state));
+  });
   it('off, or watched, the game is the sim’s', () => {
     const g = byName('adaptive 2'), want = JSON.stringify(playJob(g.ctx, g.job));
     for (const smart of [false, true]) {

@@ -3,7 +3,7 @@
  * game's own log by the engine's game-long caller (engine/src/sim/next/ao_caller.ts). It reads finished snaps only:
  * your call for the snap to come is not an argument here, so it cannot be used.
  */
-import { aoBook, aoCall, aoMen, createPlay, secondsLeftInGame, secondsLeftInHalf, resolveConfig, type AoDecision, type AoMan, type AoPlay, type AoSnap, type AoView, type CoverageType, type GameConfig, type SeriesState, type GameClock, type PlaySetup, type ResolvedConfig, type Team, aoKickNow, callContext, fieldGoalDistance, fourthDownCall, kickChance, type Kicker } from '../../../engine/src';
+import { aoBite, aoBook, aoCall, aoMen, createPlay, secondsLeftInGame, secondsLeftInHalf, resolveConfig, type AoDecision, type AoMan, type AoPlay, type AoSnap, type AoView, type CoverageType, type DeepPartial, type GameConfig, type LayeredConfig, type SeriesState, type GameClock, type PlaySetup, type ResolvedConfig, type Team, aoKickNow, callContext, fieldGoalDistance, fourthDownCall, kickChance, type Kicker } from '../../../engine/src';
 import type { NextAoConfig } from '../../../engine/src/config/next/ao';
 import { compileProgram, type PlayProgram } from '../../league/adapt/program';
 import { DEFAULT_CALLER_CONFIG, playWeights, type TeamStaff } from '../../league/adapt/staff';
@@ -107,6 +107,17 @@ export function smartLeaguePlay(v: GameView, p: PeekedStep): string | null {
  */
 export const theirPlayOf = (next: NextSettings, g: GameState, base: GameConfig, ai: AiCaller | null, staff: LiveStaff | null, log: Warehouse | null, lineups: Lineups = null): AiPlay =>
   nextHas(next, 'ao') && !g.try ? smartPlay(g, base, staff, log, lineups) : aiPlayOf(g, base, ai);
+
+/**
+ * The layer a play-action snap of theirs carries: the bite its runs today have earned (`aoBite`). Nothing on any other
+ * play. A layer like the difficulty's, so the snap is logged with it and replays. `config`: the snap's own, whose
+ * playbook holds the play called.
+ */
+export function biteLayer(playId: string, config: Pick<GameConfig, 'plays'>, base: GameConfig, log: Warehouse | null, offense: Team): DeepPartial<LayeredConfig>[] {
+  const p = config.plays.entries.find((e) => e.id === playId);
+  if (p?.type !== 'pass' || !p.fake) return [];
+  return [{ plays: { biteMs: Math.round(config.plays.biteMs * aoBite(aoHistory(log, offense, base), aoConfig(base))) } }];
+}
 
 /** Whether the computer kicks a field goal now, before the last down, with the half running out. */
 export function kickNow(g: Pick<GameState, 'series' | 'clock' | 'seed'>, base: GameConfig, kicker: Kicker = {}): boolean {

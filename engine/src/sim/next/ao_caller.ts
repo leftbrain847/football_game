@@ -239,6 +239,18 @@ function setupFactor(p: AoPlay, v: AoView, c: NextAoConfig): number {
   return 1;
 }
 
+/** How hard the linebackers bite on play action, times the usual: what the runs since the last fake have earned. */
+export function aoBite(history: readonly AoSnap[], c: NextAoConfig): number {
+  const B = c.bite;
+  let runs = 0;
+  for (let i = history.length - 1; i >= 0; i--) {
+    const h = history[i]!;
+    if (h.key === c.playAction) break;
+    if (h.kind === 'run') runs += h.yards >= B.goodYds ? B.good : h.yards <= B.stuffedYds ? B.stuffed : 1;
+  }
+  return Math.min(B.most, B.cold + B.perRun * runs);
+}
+
 /** Each play's odds here, and the mode they come from. */
 export function aoWeights(v: AoView, plays: readonly AoPlay[], c: NextAoConfig, d: DefenseCallerConfig): { mode: AoMode; weights: number[] } {
   const mode = aoMode(v, c), habits = habitEdges(plays, readDefense(v, c, d), c), men = matchupEdges(plays, v, c), script = mode === 'script' ? openingScript(v.gameSeed, c)[v.history.length % c.script.lines.length]! : null;

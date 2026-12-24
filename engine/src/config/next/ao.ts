@@ -41,8 +41,16 @@ export interface NextAoConfig {
   surprise: number;
   /** A play called on the last snap, or the one before it, is this likely to come straight back. */
   repeat: { last: number; before: number };
+  /** The table row every play-action pass reads. */
+  playAction: string;
   /** Plays that work off earlier ones: after `need` of the calls in `after` since it was last used, `ready`; after none, `cold`. */
   setups: { plays: string[]; after: string[]; need: number; ready: number; cold: number }[];
+  /**
+   * Play action works as well as the run it fakes: the linebackers' bite (`plays.biteMs`) is times `cold` with no run
+   * shown since the last fake, and grows by `perRun` a run (a run of `goodYds` or more counts `good`, one stuffed for
+   * `stuffedYds` or less counts `stuffed`), up to `most`.
+   */
+  bite: { cold: number; perRun: number; goodYds: number; good: number; stuffedYds: number; stuffed: number; most: number };
   /** The opening script: its lines (shuffled by the game's seed), and when it holds. */
   script: {
     snaps: number;
@@ -146,12 +154,14 @@ export const DEFAULT_NEXT_AO: NextAoConfig = {
   maxTilt: 5,
   surprise: 0.1,
   repeat: { last: 0.4, before: 0.7 },
+  playAction: 'paBoot',
   setups: [
     { plays: ['paBoot'], after: ['insideZone', 'outsideZone', 'sweep', 'toss', 'power', 'counter'], need: 2, ready: 2, cold: 0.4 },
     { plays: ['counter'], after: ['outsideZone', 'sweep', 'toss', 'power'], need: 2, ready: 1.8, cold: 0.6 },
     { plays: ['draw'], after: ['slants', 'stick', 'curlFlat', 'mesh', 'smash', 'drive', 'fourVerticals'], need: 3, ready: 1.6, cold: 0.5 },
     { plays: ['fourVerticals'], after: ['slants', 'stick', 'curlFlat', 'smash'], need: 2, ready: 1.5, cold: 0.8 },
   ],
+  bite: { cold: 0.6, perRun: 0.3, goodYds: 4, good: 1.5, stuffedYds: 1, stuffed: 0.5, most: 2 },
   script: {
     snaps: 8,
     lines: ['insideRun', 'short', 'outsideRun', 'medium', 'insideRun', 'short', 'outsideRun', 'deep'],
