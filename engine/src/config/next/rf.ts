@@ -6,6 +6,10 @@ export interface NextRfConfig {
    * defender on the line stands within `plugYds` of it across the field. The rest of the run support takes the open gaps.
    */
   plugYds: number;
+  /** The line ends where the next blocker is more than this far off, in yards: a tight end split wide has no gap beside him. */
+  wallSplitYds: number;
+  /** Playing a linebacker or the filling safety yourself: while he is within `acrossYds` of his gap and no deeper than `deepYds` past the line, the rest leave it to you. (A lineman's gap is his by standing in it: `plugYds`.) */
+  trust: { acrossYds: number; deepYds: number };
   /** Reading run: a man's read time × (1 − `perAwareness` × awareness Δ). A blitzer doesn't wait. */
   read: { perAwareness: number; /** Safeties and corners: `run.secondaryReadMs` (which difficulty moves) × this. */ secondaryFactor: number; /** Linebackers: `run.lbReadMs` × this. */ backerFactor: number; /** How late a linebacker or safety sees the carrier cut: his reaction delay × this (the engine keeps about 700 ms of what was seen, so no later than that). */ lagFactor: number };
   /**
@@ -28,7 +32,9 @@ export interface NextRfConfig {
 export const DEFAULT_NEXT_RF: NextRfConfig = {
   enabled: false,
   plugYds: 1.1,
-  read: { perAwareness: 0.4, secondaryFactor: 1.15, backerFactor: 1, lagFactor: 1.3 },
+  wallSplitYds: 6,
+  trust: { acrossYds: 3, deepYds: 8 },
+  read: { perAwareness: 0.4, secondaryFactor: 1.5, backerFactor: 1, lagFactor: 1.3 },
   key: { pullShare: 0.35, pullPerAwareness: 0.65 },
   sort: { everyMs: 100, keepS: 0.4, awayS: 0.35 },
   fill: { patientYds: 5, safetyYds: 7, fillYds: 3.5, lateS: 0.6, nowS: 0.2 },

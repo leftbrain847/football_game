@@ -66,10 +66,19 @@ const deepSafeties = (state: PlayState): Stone[] =>
     .filter((d) => { const a = state.defense.assignments?.[d.id]; return d.side === 'defense' && d.role === 'S' && a?.type === 'zone' && !!a.deep; })
     .sort((a, b) => b.home.y - a.home.y || compareIds(a.id, b.id));
 
+/** The blockers who stand together, out from the one nearest the ball: a tight end split wide is no part of the line, so there is no gap beside him to fit. */
+export function lineOf(across: readonly Stone[], spotX: number, splitYds: number): Stone[] {
+  if (across.length === 0) return [];
+  let lo = across.reduce((m, b, i) => (Math.abs(b.pos.x - spotX) < Math.abs(across[m]!.pos.x - spotX) ? i : m), 0), hi = lo;
+  while (lo > 0 && across[lo]!.pos.x - across[lo - 1]!.pos.x <= splitYds) lo--;
+  while (hi < across.length - 1 && across[hi + 1]!.pos.x - across[hi]!.pos.x <= splitYds) hi++;
+  return across.slice(lo, hi + 1);
+}
+
 /** At the snap of a run (or a draw's handoff): who has which gap, who reads what, who stays deep. */
 export function rfStart(state: PlayState, line: LineState, play: RunPlayDef, dir: 1 | -1, front: readonly Stone[], blockers: readonly Stone[], blitzers: readonly string[], backId: string | null, config: ResolvedConfig): LineState {
   const C = config.next.rf, R = config.run;
-  const wall = blockers.filter((b) => b.pos.y - state.losY > -R.secondLevelYds && !line.pullers?.includes(b.id)).sort(byX);
+  const wall = lineOf(blockers.filter((b) => b.pos.y - state.losY > -R.secondLevelYds && !line.pullers?.includes(b.id)).sort(byX), state.spotX, C.wallSplitYds);
   if (wall.length === 0) return line;
   const out = R.fit.outsideGapYds;
   const gaps: RfGap[] = [{ left: null, right: wall[0]!.id, x: wall[0]!.pos.x - out }];
@@ -158,20 +167,15 @@ const engagedIn = (line: LineState, id: string): Engagement | undefined => line.
 /** Has the ball declared: carried past the line? Then everyone pursues. */
 const declared = (state: PlayState, ball: Vec, config: ResolvedConfig): boolean => state.yac?.kind === 'run' && ball.y > state.losY + config.run.fit.declareYds;
 
-/** The run support sorts out the open gaps (every `sort.everyMs`): the most urgent gap first, to whoever gets there soonest. */
-export function rfSort(state: PlayState, config: ResolvedConfig): PlayState {
-  const line = state.line;
-  if (!line?.rf || state.phase !== 'live') return state;
-  const rf = settle(state, line.rf, config);
-  if (state.timeMs < rf.sortAtMs) return rf === line.rf ? state : { ...state, line: { ...line, rf } };
+/** The open gaps shared out among the run support (`without`: a man who is on his own), most urgent first, left to right. */
+function shareOut(state: PlayState, line: LineState, rf: RfLine, without: string | null, config: ResolvedConfig): Record<string, number> {
   const C = config.next.rf;
-  const human = state.human && isSteering(state, config) ? state.human.id : null;
   const men = Object.keys(rf.readAt).flatMap((id) => {
     const d = diskOf(state.disks, id);
-    return d && id !== rf.post && !rf.corners.includes(id) && id !== human && rf.readAt[id]! <= state.timeMs && !engagedIn(line, id) ? [d] : [];
+    return d && id !== rf.post && !rf.corners.includes(id) && id !== without && rf.readAt[id]! <= state.timeMs && !engagedIn(line, id) ? [d] : [];
   });
   const xs = rf.gaps.map((g) => gapX(state, g, config));
-  const onLine = state.disks.filter((d) => d.side === 'defense' && (rf.front[d.id] !== undefined || d.id === human) && Math.abs(d.pos.y - state.losY) <= config.run.secondLevelYds);
+  const onLine = state.disks.filter((d) => d.side === 'defense' && (rf.front[d.id] !== undefined || d.id === without) && Math.abs(d.pos.y - state.losY) <= config.run.secondLevelYds);
   const plugged = xs.map((x) => onLine.some((d) => Math.abs(d.pos.x - x) <= C.plugYds));
   const support: Record<string, number> = {};
   const keys = men.flatMap((d) => keyOf(state, line, d, config) ?? []);
@@ -189,6 +193,22 @@ export function rfSort(state: PlayState, config: ResolvedConfig): PlayState {
     const at = gapsInOrder(take.length < across.length ? take.map((g) => g.x) : across.map((d) => d.pos.x), take.length < across.length ? across.map((d) => d.pos.x) : take.map((g) => g.x));
     at.forEach((to, from) => { if (take.length < across.length) support[across[to]!.id] = take[from]!.i; else support[across[from]!.id] = take[to]!.i; });
   }
+  return support;
+}
+
+/** The run support sorts out the open gaps (every `sort.everyMs`): the most urgent gap first, to whoever gets there soonest. */
+export function rfSort(state: PlayState, config: ResolvedConfig): PlayState {
+  const line = state.line;
+  if (!line?.rf || state.phase !== 'live') return state;
+  const rf = settle(state, line.rf, config);
+  if (state.timeMs < rf.sortAtMs) return rf === line.rf ? state : { ...state, line: { ...line, rf } };
+  const C = config.next.rf;
+  const me = state.human ? diskOf(state.disks, state.human.id) : undefined;
+  const all = shareOut(state, line, rf, null, config);
+  const yours = me && (rf.front[me.id] ?? all[me.id]);
+  // A person steering a linebacker or the filling safety is trusted with his gap while he is near it; once he leaves it, across or too deep, the rest cover without him.
+  const away = me !== undefined && isSteering(state, config) && (yours === undefined || Math.abs(me.pos.x - gapX(state, rf.gaps[yours]!, config)) > C.trust.acrossYds || me.pos.y - state.losY > C.trust.deepYds);
+  const support = away ? shareOut(state, line, rf, me!.id, config) : all;
   return { ...state, line: { ...line, rf: { ...rf, support, sortAtMs: state.timeMs + C.sort.everyMs } } };
 }
 
