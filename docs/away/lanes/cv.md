@@ -12,6 +12,7 @@
 - Tried and dropped: the man who has the target chasing the ball past his range (no measurable change once the rest was in).
 - 22:33 Pushed `cv-for_all_features`: this lane's finished work as one commit on lane IN's branch, for the test page.
 - 22:52 Third review of `cv-plaster` FAIL (men let go of a deep receiver with the ball in the air), fixed; the goal line leaked with the switch on (two deep 42% touchdowns against 37%), fixed.
+- 23:10 Last review of `cv-plaster`: PASS WITH NITS, nits fixed. It carries item 14 and boots as one PR, because the last fixes run through both; it opens when #445 is on main.
 - Watched it in the real page (390x844, quick play): no errors, the safeties move 3 to 4 yards with the drift.
 - Can't cancel superseded CI runs from here (403).
 

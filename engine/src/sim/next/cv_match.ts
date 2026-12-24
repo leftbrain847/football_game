@@ -247,20 +247,20 @@ function run(d: Stone, spot: Vec, vel: Vec, speed: number, config: ResolvedConfi
  */
 function deepCommand(d: Stone, a: ZoneAssignment, plan: ZonePlan, seen: Observation, state: PlayState, speed: number, config: ResolvedConfig): SteerCommand {
   const M = config.next.cv.match, z = config.defense.zone;
-  // Never past the end line's edge: nobody can catch it behind him there, so near the goal he sits in front of it.
-  const last = fieldLength(config.sport) - M.endLineYds;
+  // Near the goal he stops short of the end line (a trade: less room behind him than in front) and waits there.
+  const last = fieldLength(config.sport) - Math.min(M.endLineYds, config.sport.field.endZoneYds / 2);
   const top = (r: Seen): number => Math.min(last, now(r, seen, state).y + z.deepCushionYds + Math.max(0, r.vel.y) * z.deepBailS);
   const find = (id: string): Seen | undefined => seen.offense.find((o) => o.id === id);
   const id = plan.has.get(d.id), mine = id ? find(id) : undefined;
   const loose = (plan.loose.get(d.id) ?? []).map(find).filter((r): r is Seen => r !== undefined);
   if (mine) {
     const p = now(mine, seen, state);
-    let y = Math.max(a.landmark.y, top(mine)), vy = top(mine) >= a.landmark.y ? mine.vel.y : 0, x = p.x;
+    let y = Math.max(a.landmark.y, top(mine)), vy = top(mine) >= a.landmark.y && top(mine) < last ? mine.vel.y : 0, x = p.x;
     // Between the outermost of them, however many there are.
     const xs = loose.map((r) => now(r, seen, state).x);
     if (xs.length > 0) x += ((Math.min(...xs) + Math.max(...xs)) / 2 - p.x) * M.looseShade;
     for (const r of loose) {
-      if (top(r) > y) { y = top(r); vy = r.vel.y; }
+      if (top(r) > y) { y = top(r); vy = y < last ? r.vel.y : 0; }
     }
     return run(d, { x, y }, { x: mine.vel.x, y: vy }, speed, config);
   }
