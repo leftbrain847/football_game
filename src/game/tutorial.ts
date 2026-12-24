@@ -26,7 +26,7 @@ import { DEFAULT_TWO_THUMBS, type TwoThumbsConfig } from './two_thumbs';
 
 export type LessonId = 'throw' | 'in' | 'read' | 'run' | DrillId;
 /** The Next gameplay drills (src/game/next_drills.ts). */
-export type DrillId = 'stumble' | 'pocket' | 'chain' | 'freeze' | 'highBall' | 'breakFree' | 'reach';
+export type DrillId = 'stumble' | 'pocket' | 'chain' | 'freeze' | 'highBall' | 'breakFree' | 'reach' | 'hotRoute';
 
 export interface LessonConfig {
   id: LessonId;
@@ -70,7 +70,9 @@ export interface LessonConfig {
    * A drill on a Next control (src/game/next_drills.ts): passed when this says so of the play's events. `thrownFromYds`:
    * how far behind the line the passer let the ball go (null: no throw).
    */
-  passWhen?: (events: readonly SimEvent[], thrownFromYds: number | null) => boolean;
+  passWhen?: (events: readonly SimEvent[], thrownFromYds: number | null, play: Partial<Pick<PlayState, 'disks'>>) => boolean;
+  /** Before HIKE his route can be changed with a flick (`next.ps`); no lesson but this one allows a call at the line. */
+  hotRoute?: true;
   /** The demo throws before the first try (src/game/throw_demo.ts, once a run of the tutorial), then the ghost thumb until the first attempt. */
   ghost: boolean;
   /** Before this lesson's first snap (touch only): the two-thumbs card (src/game/two_thumbs.ts), tapped away to snap. */
@@ -326,9 +328,9 @@ export function manCovered(play: Partial<Pick<PlayState, 'defense'>>): Set<strin
  * passes only on a completed forward pass (a read, `leaveCovered`: to a man nobody covers; `play.defense` holds the
  * coverage); the carry needs a juke or `passYds`.
  */
-export function lessonVerdict(lesson: LessonConfig, play: Pick<PlayState, 'result'> & Partial<Pick<PlayState, 'defense'>>, events: readonly SimEvent[], juked: boolean, thrownFromYds: number | null = null): LessonVerdict {
+export function lessonVerdict(lesson: LessonConfig, play: Pick<PlayState, 'result'> & Partial<Pick<PlayState, 'defense' | 'disks'>>, events: readonly SimEvent[], juked: boolean, thrownFromYds: number | null = null): LessonVerdict {
   const ranIt = lesson.throwDrill && events.some((e) => e.type === 'scramble') && !events.some((e) => e.type === 'throw');
-  if (lesson.passWhen) return lesson.passWhen(events, thrownFromYds) ? 'pass' : ranIt ? 'qbRun' : 'miss';
+  if (lesson.passWhen) return lesson.passWhen(events, thrownFromYds, play) ? 'pass' : ranIt ? 'qbRun' : 'miss';
   const r = play.result;
   if (lesson.throwDrill) {
     if (completedPass(events)) return lesson.leaveCovered && manCovered(play).has(thrownTo(events) ?? '') ? 'covered' : 'pass';

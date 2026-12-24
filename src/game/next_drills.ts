@@ -3,7 +3,7 @@
  * screen, one idea and a few seconds long, tried again at once after a miss. A drill shows only while its feature is
  * in force, so with Next gameplay off there are none. Pure.
  */
-import { DEFAULT_GAME_CONFIG, type SimEvent } from '../../engine/src';
+import { DEFAULT_GAME_CONFIG, type PlayState, type SimEvent } from '../../engine/src';
 import { nextHas, type NextSettings } from './next';
 import { completedPass, DEFAULT_TUTORIAL, type DrillId, type LessonConfig, type TutorialConfig } from './tutorial';
 
@@ -46,6 +46,14 @@ export const brokeFree = (events: readonly SimEvent[]): boolean => {
 export const reachedIt = (events: readonly SimEvent[]): boolean => events.some((e) => e.type === 'reach' && e.line === 'goal') && !events.some((e) => e.type === 'tackle' || e.type === 'fumble');
 /** No glancing hits: the hit in these drills is the one they are about. */
 const NO_STUMBLE = { glance: 0, chance: 0, chanceBehind: 0, chanceDive: 0, minChance: 0, maxChance: 0 };
+
+/** The route the play gives him in the hot-route drill. */
+const CALLED = 'hitch';
+/** He ran another route than the one called, and caught it. */
+export const changedHisRoute = (events: readonly SimEvent[], _from: number | null, play: Partial<Pick<PlayState, 'disks'>>): boolean => {
+  const him = play.disks?.find((d) => d.id === 'o1');
+  return completedPass(events) && !!him?.routeId && him.routeId !== CALLED;
+};
 
 /** A move that always beats the man closing on him: these drills teach the timing of the second one. */
 const SURE = { minChance: 1, maxChance: 1, window: { fromMs: 0, toMs: 900, slackMs: 1 } };
@@ -228,6 +236,29 @@ export const NEXT_DRILLS: readonly NextDrill[] = [
       },
       onlyDot: null, passYds: null, jukePasses: false, throwDrill: false,
       passWhen: reachedIt,
+      ghost: false, thumbs: false, frameYds: null,
+    },
+  },
+  {
+    feature: 'ps',
+    lesson: {
+      id: 'hotRoute',
+      title: 'Hot route',
+      step: 'Change a route at the line',
+      hike: 'Before the snap: flick your receiver up the field to send him deep. Then tap HIKE and hit him',
+      hint: { touch: 'Now throw to him: tap his dot', keys: 'Now throw to him (A)' },
+      retry: 'Again. Before HIKE, put your thumb on him and flick, then throw to him',
+      carryHint: null,
+      playId: 'drillHot',
+      layer: {
+        // You and one man, called on a short hitch, nobody covering.
+        formation: { offenseCount: 2, defenseCount: 0 },
+        plays: { entries: [...DEFAULT_GAME_CONFIG.plays.entries, { id: 'drillHot', label: 'Hitch', type: 'pass', depth: 'short', routes: { X: CALLED }, qbSlideId: null, fake: null, reads: ['X'] }] },
+        next: { ps: { enabled: true } },
+      },
+      onlyDot: 'o1', passYds: null, jukePasses: false, throwDrill: true,
+      hotRoute: true,
+      passWhen: changedHisRoute,
       ghost: false, thumbs: false, frameYds: null,
     },
   },

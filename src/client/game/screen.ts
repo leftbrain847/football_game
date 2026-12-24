@@ -2772,6 +2772,7 @@ export function runGame(
     const why = whyRefused(lineCtx(), { type: 'setRoute', diskId: id, routeId });
     if (why) return callout(why);
     applyNow({ type: 'setRoute', diskId: id, routeId });
+    if (tut) return lessonPresnap();
     presnapControls();
   }
 
@@ -2783,8 +2784,8 @@ export function runGame(
     presnapControls();
   }
 
-  /** Calls at the line are on for this snap (`next.ps`, logged with it): not in a lesson, a drill or while watching. */
-  const lineCallsOn = (): boolean => cfg().next.ps.enabled && !tut && !drillRun && !watching && !placing && curr.phase === 'presnap' && !pending.some((i) => i.type === 'snap');
+  /** Calls at the line are on for this snap (`next.ps`, logged with it): not in a drill, while watching, or in a lesson (but one that teaches the hot route). */
+  const lineCallsOn = (): boolean => cfg().next.ps.enabled && (!tut || !!lesson()?.hotRoute) && !drillRun && !watching && !placing && curr.phase === 'presnap' && !pending.some((i) => i.type === 'snap');
   /** Make a call at the line and say it; on their ball the snap waits for you to see it. */
   function lineMove(m: LineMove | null): void {
     if (!m || !lineCallsOn()) return;
@@ -2821,6 +2822,8 @@ export function runGame(
     const man = curr.disks.find((x) => x.id === t.man);
     if (!man || stage.kind !== 'presnap' || !lineCallsOn()) return;
     const far = Math.hypot(d.x, d.y), flicked = far >= LC.flickPx;
+    // The hot-route lesson: only the flick on a receiver.
+    if (tut && (t.kind !== 'receiver' || !flicked)) return swallowClick();
     // Between a tap and a flick: on a receiver still a tap (his card), on anyone else nothing.
     if (!flicked && far > LC.tapPx && t.kind !== 'receiver') return;
     // The field's own ways (y up the field), whatever the camera's turn.
@@ -4893,7 +4896,7 @@ export function runGame(
     }
     if (defending() && curr.phase === 'presnap' && D.action.includes(key)) earlyPress = performance.now();
     // Calls at the line on the keys (`LC.keys`).
-    if (lineCallsOn() && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    if (lineCallsOn() && !tut && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {
       const m = lineKey(curr, key, defending(), yours(), flipDeg() !== 0, cfg(), LC);
       if (m) {
         e.preventDefault();

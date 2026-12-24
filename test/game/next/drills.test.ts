@@ -9,12 +9,12 @@ const LEVELS = DEFAULT_DIFFICULTY.levels.map((l) => l.id);
 /** Every ready Next feature, as the screen lays them over a drill when they are all on. */
 const allOn = nextLayers(ON);
 /** A drill alone, as the screen runs it (your difficulty on top), with a hand on the controls. */
-function play(id: string, hand: (s: PlayState) => PlayerInput[], opt: { seed?: number; level?: (typeof LEVELS)[number] } = {}, more = allOn) {
+function play(id: string, hand: (s: PlayState) => PlayerInput[], opt: { seed?: number; level?: (typeof LEVELS)[number] } = {}, more = allOn, before: PlayerInput[] = []) {
   const t = { ...DEFAULT_TUTORIAL, lessons: NEXT_DRILLS.filter((d) => d.lesson.id === id).map((d) => d.lesson) };
   const axis = t.lessons[0]!.throwDrill ? 'pass' : 'run';
   const { config, setup, lesson } = lessonPlay(t, 0, opt.level ? [difficultyLayer(lessonBase(t, 0), { run: opt.level, pass: opt.level }, axis, 'offense'), ...more] : more);
   let s = createPlay(config, opt.seed === undefined ? setup : { ...setup, seed: opt.seed });
-  s = step(s, [{ type: 'callPlay', playId: lesson.playId }, { type: 'snap' }], config);
+  s = step(s, [{ type: 'callPlay', playId: lesson.playId }, ...before, { type: 'snap' }], config);
   const tape: SimEvent[] = [...s.events];
   let from: number | null = null;
   while (s.phase !== 'resolved' && s.timeMs < 30000) {
@@ -157,6 +157,16 @@ describe('the Next gameplay drills', () => {
       for (const from of [0.8, 1.2]) expect([level, more.length, from, play('reach', hand(from), { level }, more).verdict]).toEqual([level, more.length, from, 'pass']);
       expect(play('reach', hand(null), { level }, more).verdict).toBe('miss');
     }
+  });
+
+  it('hot route: any route but the called one passes, the called one does not; only this lesson allows it', () => {
+    const hand = (s: PlayState): PlayerInput[] => (s.timeMs >= 1800 ? [{ type: 'throw', receiverId: 'o1' }] : []);
+    for (const level of LEVELS) for (const more of [[], allOn]) {
+      // Every route a flick can ask of the man on the left: up, in and out.
+      for (const routeId of ['go', 'post', 'slant', 'corner', 'out']) expect([level, routeId, play('hotRoute', hand, { level }, more, [{ type: 'setRoute', diskId: 'o1', routeId }]).verdict]).toEqual([level, routeId, 'pass']);
+      expect(play('hotRoute', hand, { level }, more).verdict).toBe('miss');
+    }
+    expect([...DEFAULT_TUTORIAL.lessons, ...NEXT_DRILLS.map((d) => d.lesson)].filter((l) => l.hotRoute).map((l) => l.id)).toEqual(['hotRoute']);
   });
 
   it('is deterministic: the same hand, the same play', () => {
