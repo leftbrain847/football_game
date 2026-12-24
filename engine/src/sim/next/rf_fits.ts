@@ -197,8 +197,8 @@ export function rfSort(state: PlayState, config: ResolvedConfig): PlayState {
   const me = state.human ? diskOf(state.disks, state.human.id) : undefined;
   const all = shareOut(state, line, rf, null, config);
   const yours = me && (rf.front[me.id] ?? all[me.id]);
-  // A person steering his man is trusted with his gap while he is near it; once he leaves it, the rest cover without him.
-  const away = me !== undefined && isSteering(state, config) && (yours === undefined || Math.abs(me.pos.x - gapX(state, rf.gaps[yours]!, config)) > C.trustYds);
+  // A person steering a linebacker or the filling safety is trusted with his gap while he is near it; once he leaves it, across or too deep, the rest cover without him.
+  const away = me !== undefined && isSteering(state, config) && (yours === undefined || Math.abs(me.pos.x - gapX(state, rf.gaps[yours]!, config)) > C.trust.acrossYds || me.pos.y - state.losY > C.trust.deepYds);
   const support = away ? shareOut(state, line, rf, me!.id, config) : all;
   return { ...state, line: { ...line, rf: { ...rf, support, sortAtMs: state.timeMs + C.sort.everyMs } } };
 }

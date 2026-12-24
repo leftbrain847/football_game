@@ -152,20 +152,26 @@ describe('on', () => {
     expect(seen('LB')).not.toBe(-9);
   });
 
-  it('your teammates leave you your gap while you are near it, and cover for you once you leave', () => {
-    const s = ticks(on, 'insideZone', 2).find((x) => Object.keys(x.line?.rf?.support ?? {}).length > 1)!, id = Object.keys(s.line!.rf!.support)[0]!;
-    const due = (stick: number, away = 0): Record<string, number> => {
-      const st: PlayState = { ...s, human: { id, steer: { x: stick, y: 0 }, jump: null, moveReadyMs: 0 }, disks: s.disks.map((d) => (d.id === id ? { ...d, pos: { x: d.pos.x + away, y: d.pos.y } } : d)), line: { ...s.line!, rf: { ...s.line!.rf!, sortAtMs: 0 } } };
-      return rfSort(st, on).line!.rf!.support;
-    };
-    const his = due(0.03)[id]!;
-    expect(his).toBeDefined();
-    // Move him to his gap, then well away from it: the same press of the stick.
-    const gap = gapX(s, s.line!.rf!.gaps[his]!, on), at = gap - man(s, id).pos.x;
-    expect(due(1, at)[id]).toBeDefined();
-    const covered = due(1, at + (gap > s.spotX ? 20 : -20));
-    expect(covered).not.toHaveProperty(id);
-    expect(Object.keys(covered).length).toBeGreaterThan(0);
+  it('playing a linebacker: your teammates leave you your gap while you are near it, and take it once you leave', () => {
+    const s = ticks(on, 'insideZone', 2).find((x) => Object.keys(x.line?.rf?.support ?? {}).length > 1)!, T = on.next.rf.trust;
+    const id = Object.keys(s.line!.rf!.support).find((k) => man(s, k).role === 'LB')!;
+    // The same tick with him `x` yards across from his gap and `deep` past the line, the stick pressed or at rest.
+    const sorted = (stick: number, x: number, deep: number): Record<string, number> =>
+      rfSort({ ...s, human: { id, steer: { x: stick, y: 0 }, jump: null, moveReadyMs: 0 }, disks: s.disks.map((d) => (d.id === id ? { ...d, pos: { x, y: s.losY + deep } } : d)), line: { ...s.line!, rf: { ...s.line!.rf!, sortAtMs: 0 } } }, on).line!.rf!.support;
+    const his = sorted(0, man(s, id).pos.x, 4)[id]!, at = gapX(s, s.line!.rf!.gaps[his]!, on);
+    // A stick at rest is not steering, wherever he is.
+    expect(sorted(0.03, at, T.deepYds + 2)).toHaveProperty(id);
+    expect(sorted(1, at, 4)[id]).toBe(his);
+    expect(sorted(1, at, T.deepYds - 0.1)).toHaveProperty(id);
+    const dropped = sorted(1, at, T.deepYds + 0.1);
+    expect(dropped).not.toHaveProperty(id);
+    expect(Object.values(dropped)).toContain(his);
+    // Across the field: he is let go the moment the gap they would give him is out of reach.
+    for (let off = 0; off <= 12; off += 0.5) {
+      const mine = sorted(0, at + off, 4)[id], held = sorted(1, at + off, 4);
+      const near = mine !== undefined && Math.abs(at + off - gapX(s, s.line!.rf!.gaps[mine]!, on)) <= T.acrossYds;
+      expect(held[id] !== undefined).toBe(near);
+    }
   });
 
   it('a blocked man sheds sooner with the ball at him, more so a good shedder', () => {
