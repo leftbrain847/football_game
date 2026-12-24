@@ -118,7 +118,8 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Option plays (`src/game/next/pb_screen.ts`): `pickerBook` adds them to quick games' picker while New plays is on (never a league, lesson or rep); `optionCue` tags the man to read (READ, then GIVE / KEEP / THROW on Rookie and the next level; READ only below that; nothing at Hall of Fame), drawn by `drawOptionCue` in screen.ts with `Hud.drawTags`; `pbHint` is the hint line, `guidedRun` the run whose hole the dots mark (a reverse's second half). Tests: `test/game/next/pb_screen.test.ts`, `pb_play.test.ts` (the real screen, headless).
 
 ### PS
-- Nothing merged yet.
+- Calls at the line (`src/game/next/ps_controls.ts` pure, `lineMove`/`lineManAt`/`lineLift` in screen.ts; engine half in docs/areas/engine.md): on only when the snap's own config has `next.ps` (`lineCallsOn`), never in a lesson, a drill or while watching. Your ball: a press on a man waits for its lift (`lineTouch`): flick a receiver (or his edge arrow) = hot route, a back or tight end straight back = he blocks, the line left or right = slide, tap a linebacker = Mike, tap your QB = hard count. Their ball: the d-pad (`linePad`) shifts, presses or backs off, its middle shows blitz; their snap waits `settleMs` after a call (`theirSnapDue` bounds it). J's d-pad play map is untouched. No button added: Block is one more chip on the route card.
+- Gotcha: a card opened on a lift sits under the finger, so the browser's click right after it picked a chip; `swallowClick` eats it. Dev hooks `__game.at(id)`, `__game.markers()`. Tests: `test/game/next/ps_controls.test.ts`, `ps_league.test.ts`, `ps_log.test.ts`. Checked in Chrome at 390x844, 844x390 and 360x640.
 
 ### AD
 - Nothing merged yet.
@@ -147,7 +148,8 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Next: feel the hold and buzz on a real phone; `hitsOf` rates many sacks 0, so sacks rarely hold.
 
 ### PF
-- Nothing merged yet.
+- Building the players (docs/decisions/smoothness.md, `SPREAD_WARM`): a kit's `warmBody`, `warm` and `warmPieces` are one man's three jobs (`warmSteps` in world.ts), run by `sliceDue`; `preBuildEarly` starts the other units once the real players are in. New work that builds figures goes through these, never in one go at a line-up. `precompile` paints its figures and keeps the paint (`heldPaint`): three drops a shader with its last material.
+- Frame cost (docs/decisions/smoothness.md, `src/client/game/shadow_cost.ts`): `trimShadows` runs on every figure built and after every level built late; a new way of adding meshes to a figure must call it too, or three works a shader out again per mesh per frame. `Stage.drawOffscreen`'s target must be the kind frames are drawn to (`warmTarget`): on phones it carries three's `isXRRenderTarget` flag (three 0.160: re-check on an upgrade), with post effects (desktop) it is an ordinary one. Measure with `tools/smoothness/measure.mjs`. Known, left: the toy paint is one material on skinned and rigid meshes, which costs the same way in the main pass (`paint_levels.test.ts` pins one material per man).
 
 ### PT
 - Nothing merged yet.
@@ -159,7 +161,7 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Nothing merged yet.
 
 ### RF
-- Nothing merged yet.
+- `src/game/next/rf.ts` is ready: the settings row "Run defense" turns on `next.rf` (engine notes, RF). No drawing or control of its own.
 
 ### MQ
 - Nothing merged yet.

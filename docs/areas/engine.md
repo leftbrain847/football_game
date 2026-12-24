@@ -71,7 +71,9 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - No rolls added. The edges are fixed at the snap (`LineState.edges`): a stunt, or a man you send late yourself, doesn't change who is one. Test: `engine/test/next_ol_pocket.test.ts`.
 
 ### CV
-- Nothing merged yet.
+- Zones that match (`next.cv.match`, `sim/next/cv_match.ts`, off by default): on a called pass, until a catch or a scramble, `coverageDefense` asks `planZones` once a tick and `zoneCommand` steers each zone man who isn't breaking on the ball. The break on the ball, runs and after the catch are the old code. Deep zones take one deep man each (deep crossers too, the old hole); a vertical they can't take is run with underneath, and a free deep zone gets over the top of him; the rest is shared out at least total cost; a man with nobody slides up to `squeezeYds` toward the nearest threat. Who has whom is `state.defense.cv`, absent while off. Poach safeties keep their own rules; a man a person steers gets no receiver.
+- It also plays the leftover safeties behind man, hybrid and cover1 (yards level there: 6.0 to 6.2).
+- Measured (8 book passes x 7 zone calls, 5,600 snaps each way, seeds not used for tuning): yards a pass play 6.9 to 5.2, two deep 8.2 to 5.1, sink 5.1 to 5.8 (the one call it doesn't help), completions 65% both, picks 2.5% to 3.3% of throws.
 
 ### MN
 - Nothing merged yet.
@@ -92,8 +94,9 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Gotcha: `sim/next/pb_option.ts` is imported by `state.ts` (types only), `trenches.ts` and `playbook.ts`; it takes `snapRun`, `startLine` and `scrambleNow` as arguments so nothing loops. Tests: `engine/test/next/pb_option.test.ts`.
 
 ### PS
-- Calls at the line (`sim/next/ps_line.ts`, numbers `config/next/ps.ts`): the `lineCall` input (`slide`, `keepIn`, `mike`, `shift`, `corners`, `showBlitz`) lives in `PlayState.atLine`, absent until the first call; every hook gives the engine's own answer without it, so a snap with no call plays as off (tested over the whole book). The one exception: against a person's passer (`qb.policy` 'player') blitzing linebackers may walk up (`tell`).
-- `canLineCall` is what the screen asks. Press hands (`press`) stand down while `next.mn` is on. Measured (nickel, neutral men, five rushers, passer holding it): pressure inside 3 s 38% with no call, 26% with the right Mike, 54% with a wrong one; six rushers reach him at about 1.9 s, 3.3 s with a back kept in. Pressing in man gives up the quick stick and slant and helps against the deeper game.
+- Calls at the line (`sim/next/ps_line.ts`, numbers `config/next/ps.ts`): the `lineCall` input (`slide`, `keepIn`, `mike`, `shift`, `corners`, `showBlitz`, `hardCount`) lives in `PlayState.atLine`, absent until the first call; every hook gives the engine's own answer without it, so a snap with no call plays as off (tested over the whole book). The one exception: against a person's passer (`qb.policy` 'player') blitzing linebackers may walk up (`tell`).
+- `hardCount` (config `count`): its `id` is which count of the snap it is, so the screen's own copy of an input and the step's never count twice. A man who jumps is really over the line (`jumping` lifts the pre-snap line for him), so lane WX's flags see offside at the snap with no link between the two.
+- `canLineCall` is what the screen asks. Press hands (`press`) stand down while `next.mn` is on. Measured (nickel, neutral men, five rushers, passer holding it): pressure inside 3 s 38% with no call, 26% with the right Mike, 62% with a wrong one (four rushers and a Mike named anyway: 28% to 37%); six rushers reach him at about 1.9 s, 3.3 s with a back kept in. Pressing in man gave up yards on stick, slants and curl-flat and saved them on verticals, drive and smash (cover 1, small samples).
 
 ### AD
 - Nothing merged yet.
@@ -127,10 +130,11 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Nothing merged yet.
 
 ### PU
-- Nothing merged yet.
+- Team pursuit (`next.pu`, `sim/next/pu_pursuit.ts`, off by default; docs/decisions/team_pursuit.md). Hook: `moveDisks` calls `pursuitPlan` after the policy and writes its commands over the line's, so they win and skip `breakdownCommand` (the force and the last man call it themselves). `chasersOf` says who is free: change it there when a new state (a wrap, a loose ball) should keep a man out. Jobs live in `DefenseMemory.pursuit` (absent when off), only so they don't flicker. Test: `engine/test/next/pu_pursuit.test.ts`.
 
 ### RF
-- Nothing merged yet.
+- Run fits that hold (`next.rf`; `config/next/rf.ts`, `sim/next/rf_fits.ts`): on a run `rfStart` puts `LineState.rf` on the line: gaps are the spaces between blockers and move with them (`gapX`), one down lineman each, nobody crossing (`gapsInOrder`). Every `sort.everyMs` `rfSort` gives the open gaps, most urgent first (`threatS`), to the linebackers and the filling safety, left to right (everyone bumps over when the ball goes wide). They see the ball late (`keyOf`, `reactionDelayOf` × `read.lagFactor`), before the handoff they read the back or, if aware, the pullers. `rfCommand` moves them; corners force; one deep safety stays over the top (`settle`, one tick after the snap: coverage jobs are frozen then); a blocked man sheds sooner with the ball at him. No roll is spent; passes untouched. Once the ball is past the line the usual pursuit takes over. Hooks: `runLine`, `lineCommands`, `trenchTick`, `moveDisks`. Test: `engine/test/next_rf_fits.test.ts`.
+- With `next.ru` also in: `rfStart` takes the line `ruStart` returns, `rfSort` runs after `comboTick`.
 
 ### MQ
 - Nothing merged yet.
