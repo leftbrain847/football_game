@@ -26,7 +26,7 @@ export function duRing(cue: Pick<DuRushCue, 'bestInMs' | 'timing'>, look = DU_LO
   return { r: look.nearPx + (look.farPx - look.nearPx) * t, now: cue.timing >= look.nowAt };
 }
 
-/** `at`: the blocker's hands on the screen; `aside`: a point one yard to the field's right of him (which way the lean reads). */
+/** `at`: the blocker's hands on the screen; `aside`: a point one yard along `cue.across` from him (which way + lean is). */
 export function drawDuCue(c: HTMLCanvasElement, at: Vec, aside: Vec, cue: DuRushCue, look = DU_LOOK): void {
   const x = c.getContext('2d');
   if (!x) return;

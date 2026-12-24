@@ -2509,7 +2509,7 @@ export function runGame(
     if (!cue || !man) return;
     const was = prevV.players.find((q) => q.id === cue.blockerId)?.pos ?? man.pos;
     const pos = { x: was.x + (man.pos.x - was.x) * alpha, y: was.y + (man.pos.y - was.y) * alpha };
-    const at = field.screenPoint(venue.camera, pos, 1.2, w, h), aside = field.screenPoint(venue.camera, { x: pos.x + 1, y: pos.y }, 1.2, w, h);
+    const at = field.screenPoint(venue.camera, pos, 1.2, w, h), aside = field.screenPoint(venue.camera, { x: pos.x + cue.across.x, y: pos.y + cue.across.y }, 1.2, w, h);
     // The ring closes between ticks too.
     if (!at.behind && !aside.behind) drawDuCue(hud.overlay, at.at, aside.at, { ...cue, bestInMs: cue.bestInMs + (1 - alpha) * cfg().sim.tickMs });
   }
@@ -3841,7 +3841,11 @@ export function runGame(
         thumb = defenseDial(p, c, T);
         sendSteer();
       } else if (duOn() && camTouch?.id !== e.pointerId && (e.pointerType !== 'mouse' || within(p, padCentre(), PL.radiusPx.moves))) {
-        duTouches.set(e.pointerId, { start: { ...p }, onPad: within(p, padCentre(), PL.radiusPx.moves), fired: false });
+        const onPad = within(p, padCentre(), PL.radiusPx.moves);
+        // Nothing to choose between (he isn't blocked): the action goes as the finger lands, as the big button's did.
+        const now1 = onPad && !duRushCue(curr, cfg());
+        if (now1) defAct();
+        duTouches.set(e.pointerId, { start: { ...p }, onPad, fired: now1 });
       } else if (e.pointerType === 'mouse') mouseSteer = fieldAt(p);
       return;
     }
@@ -4070,8 +4074,10 @@ export function runGame(
       if (du.fired || !defending()) return;
       const way = duSwipe(du.start, p, du.onPad, DU);
       if (way) return duWay(way);
-      if (!t || now - t.at > T.tapMaxMs || t.moved > T.tapMaxMovePx) return;
-      return du.onPad ? defAct() : switchNearest();
+      // On the pad any lift that wasn't a swipe is the action, however slow; off it only a tap switches.
+      if (du.onPad) return defAct();
+      if (t && now - t.at <= T.tapMaxMs && t.moved <= T.tapMaxMovePx) switchNearest();
+      return;
     }
     if (camTouch && e.pointerId === camTouch.id) {
       const { on } = camTouch;
