@@ -66,8 +66,11 @@ export interface LessonConfig {
    * drill teaches the read, not the odds. Absent = any completed pass.
    */
   leaveCovered?: boolean;
-  /** A drill on a Next control (src/game/next_drills.ts): passed when this says so of the play's events, whatever else happened. */
-  passWhen?: (events: readonly SimEvent[]) => boolean;
+  /**
+   * A drill on a Next control (src/game/next_drills.ts): passed when this says so of the play's events. `thrownFromYds`:
+   * how far behind the line the passer let the ball go (null: no throw).
+   */
+  passWhen?: (events: readonly SimEvent[], thrownFromYds: number | null) => boolean;
   /** The demo throws before the first try (src/game/throw_demo.ts, once a run of the tutorial), then the ghost thumb until the first attempt. */
   ghost: boolean;
   /** Before this lesson's first snap (touch only): the two-thumbs card (src/game/two_thumbs.ts), tapped away to snap. */
@@ -323,12 +326,13 @@ export function manCovered(play: Partial<Pick<PlayState, 'defense'>>): Set<strin
  * passes only on a completed forward pass (a read, `leaveCovered`: to a man nobody covers; `play.defense` holds the
  * coverage); the carry needs a juke or `passYds`.
  */
-export function lessonVerdict(lesson: LessonConfig, play: Pick<PlayState, 'result'> & Partial<Pick<PlayState, 'defense'>>, events: readonly SimEvent[], juked: boolean): LessonVerdict {
-  if (lesson.passWhen) return lesson.passWhen(events) ? 'pass' : 'miss';
+export function lessonVerdict(lesson: LessonConfig, play: Pick<PlayState, 'result'> & Partial<Pick<PlayState, 'defense'>>, events: readonly SimEvent[], juked: boolean, thrownFromYds: number | null = null): LessonVerdict {
+  const ranIt = lesson.throwDrill && events.some((e) => e.type === 'scramble') && !events.some((e) => e.type === 'throw');
+  if (lesson.passWhen) return lesson.passWhen(events, thrownFromYds) ? 'pass' : ranIt ? 'qbRun' : 'miss';
   const r = play.result;
   if (lesson.throwDrill) {
     if (completedPass(events)) return lesson.leaveCovered && manCovered(play).has(thrownTo(events) ?? '') ? 'covered' : 'pass';
-    return events.some((e) => e.type === 'scramble') && !events.some((e) => e.type === 'throw') ? 'qbRun' : 'miss';
+    return ranIt ? 'qbRun' : 'miss';
   }
   if (!r || (r.outcome !== 'catch' && r.outcome !== 'touchdown' && r.outcome !== 'run')) return 'miss';
   if (lesson.passYds === null && !lesson.jukePasses) return 'pass';

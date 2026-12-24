@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createPlay, step, type PlayerInput, type PlayState, type SimEvent } from '../../../engine/src';
-import { boughtTime, DEFAULT_TUTORIAL, drillsFor, drillsTile, lessonBase, lessonPlay, lessonVerdict, NEXT_DRILLS } from '../../../src/game';
+import { DEFAULT_TUTORIAL, drillsFor, drillsTile, lessonBase, lessonPlay, lessonVerdict, NEXT_DRILLS } from '../../../src/game';
 import { DEFAULT_DIFFICULTY, difficultyLayer } from '../../../src/game/difficulty';
 import { DEFAULT_NEXT_SETTINGS, NEXT_FEATURES } from '../../../src/game/next';
 
@@ -14,11 +14,13 @@ function play(id: string, hand: (s: PlayState) => PlayerInput[], opt: { seed?: n
   let s = createPlay(config, opt.seed === undefined ? setup : { ...setup, seed: opt.seed });
   s = step(s, [{ type: 'callPlay', playId: lesson.playId }, { type: 'snap' }], config);
   const tape: SimEvent[] = [...s.events];
+  let from: number | null = null;
   while (s.phase !== 'resolved' && s.timeMs < 30000) {
     s = step(s, hand(s), config);
+    if (from === null && s.events.some((e) => e.type === 'throw')) from = s.losY - s.disks.find((d) => d.id === 'o0')!.pos.y;
     tape.push(...s.events.filter((e) => !tape.includes(e)));
   }
-  return { s, tape, verdict: lessonVerdict(lesson, s, tape, false) };
+  return { s, tape, verdict: lessonVerdict(lesson, s, tape, false, from) };
 }
 const steer = (f: (s: PlayState) => { x: number; y: number } | null) => (s: PlayState): PlayerInput[] => [{ type: 'steer', ...(f(s) ?? { x: 0, y: 0 }) }];
 const up = () => ({ x: 0, y: 1 });
@@ -72,7 +74,13 @@ describe('the Next gameplay drills', () => {
       // Getting rid of it at once is a catch, but not the lesson.
       const quick = play('pocket', throwAt(1500, null), { level });
       expect(quick.verdict).toBe('miss');
-      expect(boughtTime(quick.tape)).toBe(false);
+      // Nor is drifting back or sliding across: whatever becomes of the throw, he didn't step up.
+      for (const way of [{ x: 0, y: -1 }, { x: 1, y: 0 }, { x: -1, y: 0 }]) for (const from of [0, 400, 800, 1200]) {
+        const drift = play('pocket', (s) => [...(s.timeMs >= from ? [{ type: 'qbMove' as const, ...way }] : []), ...(s.timeMs >= 2700 ? [{ type: 'throw' as const, receiverId: 'o1' }] : [])], { level });
+        expect(drift.verdict).not.toBe('pass');
+      }
+      // Holding it all the way up makes him a runner, and the screen says so.
+      expect(play('pocket', (s) => (s.timeMs >= 300 ? [{ type: 'qbMove', x: 0, y: 1 }] : []), { level }).verdict).toBe('qbRun');
     }
   });
 
