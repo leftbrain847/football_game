@@ -52,7 +52,8 @@ export function snapWide(state: PlayState, config: ResolvedConfig): PlayState | 
   const spec = wideOf(state, config), call = state.call;
   if (!spec || call.type !== 'run' || !call.wideId) return null;
   const play = runDefOf(config, call.runId), who = diskOf(state.disks, call.wideId);
-  if (!play || !who) return null;
+  // Another man named to carry it: a plain run.
+  if (!play || !who || (call.carrierId !== undefined && call.carrierId !== who.id)) return null;
   const ran = snapRun(state, play, call.dir, config);
   // The receiver runs the way his carry goes: against the call on a reverse (it opens as the back's run).
   const dir = spec.reverse ? (call.dir === 1 ? -1 : 1) : call.dir;
@@ -104,6 +105,17 @@ function exchange(state: PlayState, from: Stone, to: Stone, spec: PbWideSpec, co
   };
 }
 
+/** The defender who sets the edge against a receiver carry: off the line, not blocked, lined up nearest the edge he runs for. */
+function forceOf(state: PlayState, w: WideState, config: ResolvedConfig): Stone | undefined {
+  const x = state.spotX + w.dir * config.next.pb.wide.force.edgeYds;
+  const gap = (d: Stone) => Math.abs(d.home.x - x) + Math.max(0, d.home.y - state.losY) * 0.5;
+  return state.disks.filter((d) => d.side === 'defense' && (d.role === 'S' || d.role === 'LB' || d.role === 'CB') && !d.block && !engagedIn(state.line, d.id))
+    .sort((a, b) => gap(a) - gap(b) || compareIds(a.id, b.id))[0];
+}
+
+/** On a reverse the first man has one job: no pitch until he has handed it on. */
+export const noWidePitch = (state: PlayState, config: ResolvedConfig): boolean => state.wide?.gotMs === null && !!wideOf(state, config)?.reverse;
+
 /** Orders until the receiver has it and the fake has worn off: the stalk blocks, the two men of a reverse, the men who bite. */
 export function wideCommands(state: PlayState, config: ResolvedConfig): Record<string, SteerCommand> | null {
   const w = state.wide, spec = wideOf(state, config);
@@ -118,13 +130,18 @@ export function wideCommands(state: PlayState, config: ResolvedConfig): Record<s
     out[fake.id] = { type: 'seek', point: { x: fake.pos.x - w.dir * 6, y: state.losY + C.reverseY }, speed: full(fake), arrive: false };
     out[who.id] = { type: 'seek', point: { x: fake.pos.x + fake.vel.x * 0.1, y: fake.pos.y - 0.6 }, speed: full(who), arrive: false };
   }
-  // The linebackers go with the fake until they see who has it.
-  if (fake && (spec.fakePath || spec.reverse) && w.gotMs !== -1 && (w.gotMs === null || state.timeMs - w.gotMs < C.biteMs)) {
-    const t = state.timeMs - (state.snapTimeMs ?? state.timeMs);
+  const t = state.timeMs - (state.snapTimeMs ?? state.timeMs);
+  const at = (d: Stone, point: Vec, share = 1): SteerCommand => ({ type: 'seek', point, speed: diskParams(config, d).maxSpeed * config.defense.speedMultiplier * share, arrive: true });
+  // The force: the man nearest the edge he is running for reads him and sets it, outside in.
+  const behind = !!spec.fakePath || !!spec.reverse;
+  const force = w.gotMs !== -1 && (w.gotMs !== null || t >= (behind ? C.force.fooledMs : C.force.jetMs)) ? forceOf(state, w, config) : undefined;
+  if (force && who && who.pos.y < state.losY + 1) out[force.id] = at(force, { x: state.spotX + w.dir * C.force.edgeYds, y: state.losY + C.force.pastYds });
+  // The linebackers go with the fake while the ball could still be his.
+  const has = state.ball.carrierId;
+  if (fake && behind && w.gotMs === null && (has === fake.id || state.disks.some((d) => d.id === has && d.role === 'QB'))) {
     for (const d of state.disks) {
-      if (d.side !== 'defense' || d.role !== 'LB' || t < config.run.lbReadMs || engagedIn(state.line, d.id)) continue;
-      const point: Vec = { x: fake.pos.x, y: Math.max(state.losY + 0.8, fake.pos.y) };
-      out[d.id] = { type: 'seek', point, speed: diskParams(config, d).maxSpeed * C.biteSpeed, arrive: true };
+      if (d.side !== 'defense' || d.role !== 'LB' || d.id === force?.id || t < config.run.lbReadMs || engagedIn(state.line, d.id)) continue;
+      out[d.id] = at(d, { x: fake.pos.x, y: Math.max(state.losY + 0.8, fake.pos.y) }, C.biteSpeed);
     }
   }
   return out;

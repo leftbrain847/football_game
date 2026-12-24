@@ -21,7 +21,7 @@ import { handoffTick, rereadLane } from './run';
 import type { PlayState } from './state';
 import { noPitch, noThrow, optionTick, riding } from './next/pb_option';
 import { screenTick, setting } from './next/pb_screen';
-import { wideTick } from './next/pb_wide';
+import { noWidePitch, wideTick } from './next/pb_wide';
 import { applyHumanInputs, joinRush } from './human';
 import { pocketCross, setQbMove } from './pocket';
 
@@ -61,7 +61,7 @@ function stepTick(state: PlayState, inputs: PlayerInput[], config: ResolvedConfi
     if (s.qb.decision !== null) s = { ...s, qb: { ...s.qb, decision: null } };
     for (const input of inputs) {
       if (input.type === 'steer') s = { ...s, control: { x: input.x, y: input.y } };
-      else if (input.type === 'lateral' && noPitch(s, config)) continue;
+      else if (input.type === 'lateral' && (noPitch(s, config) || noWidePitch(s, config))) continue;
       else if (input.type === 'lateral') s = lateral(s, input.receiverId, config);
       else if (input.type === 'move') s = startMove(s, input.move, input.dir, config);
       else if (input.type === 'pace') s = setPace(s, input.share);

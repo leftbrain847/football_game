@@ -63,8 +63,8 @@ describe('the read', () => {
     };
     expect(at(1, 'readOption').across).toBeLessThan(-1);
     expect(at(0, 'readOption').across).toBeGreaterThan(-0.5);
-    expect(at(1, 'rpoSlant').deep).toBeLessThan(-1.5);
-    expect(at(0, 'rpoSlant').deep).toBeGreaterThan(-1);
+    expect(at(1, 'rpoGlance').deep).toBeLessThan(-1.5);
+    expect(at(0, 'rpoGlance').deep).toBeGreaterThan(-1);
   });
 });
 
@@ -130,7 +130,7 @@ describe('give, keep, throw (a person)', () => {
 
   it('nobody can sit on a pulled RPO: held, it is a pass rush like any other', () => {
     const c = mine(1);
-    const ends = [1, 2, 3, 4, 5, 6].map((seed) => run(c, 'rpoSlant', seed, (s) => (s.phase === 'live' && s.option?.stage === 'ride' && since(s) >= 300 ? [{ type: 'qbMove', x: 0.4, y: 0 }] : [])).state.result!);
+    const ends = [1, 2, 3, 4, 5, 6].map((seed) => run(c, 'rpoGlance', seed, (s) => (s.phase === 'live' && s.option?.stage === 'ride' && since(s) >= 300 ? [{ type: 'qbMove', x: 0.4, y: 0 }] : [])).state.result!);
     expect(ends.filter((e) => e.kind === 'sack').length).toBeGreaterThan(2);
   });
 });

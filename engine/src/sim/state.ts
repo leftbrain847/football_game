@@ -309,7 +309,7 @@ export interface Engagement {
 
 /** What the offense is running: a pass (routes) or a designed run (`dir` +1 = to the right, −1 = to the left). */
 /** `option` (`config/next/pb.ts`): a pass that may be given as this run instead. */
-export type PlayCall = { type: 'pass'; fake?: { runId: string; dir: 1 | -1 }; option?: { kind: 'read' | 'rpo'; runId: string; dir: 1 | -1; targetId?: string } } | { type: 'run'; runId: string; dir: 1 | -1; carrierId?: string; wideId?: string };
+export type PlayCall = { type: 'pass'; fake?: { runId: string; dir: 1 | -1 }; option?: { kind: 'read' | 'rpo'; runId: string; dir: 1 | -1; targetId?: string }; screen?: { targetId: string; dir: 1 | -1 } } | { type: 'run'; runId: string; dir: 1 | -1; carrierId?: string; wideId?: string };
 
 /** The trenches on a pass play: who rushes, who blocks whom, who is locked up. */
 export interface LineState {

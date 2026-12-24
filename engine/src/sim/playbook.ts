@@ -1,7 +1,9 @@
 import type { ResolvedConfig } from '../config/game';
+import type { PbPlayDef } from '../config/next/pb';
 import type { PlayDef, ReceiverSlot } from '../config/plays';
 import type { PlayerInput } from './inputs';
 import { bookOf, expandOption } from './next/pb_option';
+import { screenCallOf } from './next/pb_screen';
 import { expandWide } from './next/pb_wide';
 import { compareIds, isReceiver, type PlayCall, type PlayState, type Stone } from './state';
 
@@ -63,6 +65,6 @@ export function expandPlay(state: PlayState, playId: string, config: ResolvedCon
   const boot = (toStrong: boolean) => ((toStrong ? drawnStrong : -drawnStrong) === 1 ? 'bootRight' : 'bootLeft');
   const slide = def.qbSlideId === 'bootWeak' ? boot(false) : def.qbSlideId === 'bootStrong' ? boot(true) : def.qbSlideId;
   inputs.push({ type: 'setQbSlide', slideId: slide });
-  const call: PlayCall = def.fake ? { type: 'pass', fake: { runId: def.fake.runId, dir: strong } } : { type: 'pass' };
+  const call: PlayCall = { type: 'pass', ...(def.fake ? { fake: { runId: def.fake.runId, dir: strong } } : {}), ...screenCallOf(state, (def as PbPlayDef).screen, slots, strong) };
   return { inputs, call };
 }

@@ -10,8 +10,6 @@ import {
   optionCallOf,
   runDefOf,
   screenLines,
-  slotsOf,
-  strongSideOf,
   wideLines,
   pathFor,
   type PlayState,
@@ -42,7 +40,7 @@ export const DEFAULT_DIAGRAM: DiagramConfig = {
 /** Each receiver's route as it would run from where he stands (with a tail on routes that keep going). */
 export function routeLines(state: PlayState, config: ResolvedConfig, tailYds: number): { id: string; points: Vec[] }[] {
   // A screen's target has a path of his own (engine/src/sim/next/pb_screen.ts), not a library route.
-  const own = state.playId ? screenLines(state, config, slotsOf(state), strongSideOf(state)) : [];
+  const own = state.playId ? screenLines(state, config) : [];
   return state.disks.filter(isReceiver).flatMap((d) => {
     const mine = own.find((l) => l.id === d.id);
     if (mine) return [mine];
