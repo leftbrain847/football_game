@@ -32,6 +32,8 @@ export interface ZonePlan {
   has: ReadonlyMap<string, string | null>;
   /** The passer has left the pocket: stay with your man. */
   plaster: boolean;
+  /** Where they see the passer (their reaction time ago). */
+  passer: Vec | undefined;
   /** The deep zones' threats: receivers running deep, or already past the underneath zones. */
   threats: ReadonlySet<string>;
   /** Which of them no deep zone has, by the deep defender nearest across. */
@@ -192,7 +194,7 @@ export function planZones(state: PlayState, seen: Observation, assignments: Reco
     memory.has[d.id] = id;
     if (carry.has(id)) memory.carry.push(id);
   });
-  return { has, plaster, threats: new Set(deepMen.map((r) => r.id)), loose, carry, owned: taken, shift, lean: eyes?.lean ?? new Map(), memory };
+  return { has, plaster, passer: qbAt, threats: new Set(deepMen.map((r) => r.id)), loose, carry, owned: taken, shift, lean: eyes?.lean ?? new Map(), memory };
 }
 
 /** The free underneath man (nobody to cover) nearest `p`. */
@@ -295,7 +297,8 @@ function matchCommand(d: Stone, a: ZoneAssignment, plan: ZonePlan, id: string | 
       if (far < best) { best = far; threat = p; }
     }
     const X = config.next.cv.plaster;
-    if (plan.plaster && qb && state.ball.status === 'held' && state.losY - qb.pos.y <= X.attackYds && nearestFree(plan, state, qb.pos) === d.id) return { type: 'seek', point: qb.pos, speed, arrive: false };
+    const him = plan.passer;
+    if (plan.plaster && him && state.ball.status === 'held' && state.losY - him.y <= X.attackYds && nearestFree(plan, state, him) === d.id) return { type: 'seek', point: him, speed, arrive: false };
     if (!threat || !qb) return { type: 'seek', point: at, speed, arrive: true };
     const lane = { x: threat.x + (qb.pos.x - threat.x) * M.laneShare, y: threat.y + (qb.pos.y - threat.y) * M.laneShare };
     const off = { x: lane.x - at.x, y: lane.y - at.y };
