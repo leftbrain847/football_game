@@ -119,6 +119,8 @@ export interface PlayerFigure {
     set(d: FigureDetail, o?: { build?: boolean }): boolean | void;
     /** Every built level's visibility roots (body meshes and rigid pieces), to show all at once when warming them up. Read it fresh: a lazy kit's list grows as levels are built. */
     readonly parts: readonly any[];
+    /** What each built level draws, for a kit whose painted men can be one draw (one_draw.ts). Read it fresh too. */
+    readonly sets?: readonly { skinned: any[]; pieces: any[] }[];
   };
   dispose(): void;
 }

@@ -57,7 +57,8 @@ export function levelTris(fig: { levels?: readonly (readonly any[])[]; pieces?: 
   const count = (o: any): number => {
     let n = 0;
     o?.traverse?.((m: any) => {
-      if (!m.isMesh) return;
+      // (A mesh another draws for, one_draw.ts, is counted there.)
+      if (!m.isMesh || m.layers?.mask === 0) return;
       const g = m.geometry;
       n += (g.index ? g.index.count : (g.attributes?.position?.count ?? 0)) / 3;
     });
@@ -167,6 +168,13 @@ export async function loadEngineKit(): Promise<PlayerKit> {
             sewn.add(gearKey(body.spec, outfit, k));
           }
           return ok;
+        },
+        // Each built level's own meshes, the gear last; the eyes serve several levels, so they stay their own.
+        get sets() {
+          return (fig.levels ?? []).flatMap((ms: any[], k: number) => {
+            const skinned = ms.filter((m) => m.isSkinnedMesh && m !== fig.meshes?.eyes);
+            return built(k) && /_gear$/.test(skinned.at(-1)?.name ?? '') ? [{ skinned, pieces: fig.pieces?.[k] ?? [] }] : [];
+          });
         },
         // The built levels' meshes and pieces (a lazy figure's grow as levels are built).
         get parts() {
