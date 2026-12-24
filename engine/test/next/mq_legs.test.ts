@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_GAME_CONFIG, createPlay, deepMerge, defenseLayer, resolveConfig, runPlay, step, type DeepPartial, type GameConfig, type PlayState } from '../../src';
-import { escapeLane, fights, legsChance, slideSafe } from '../../src/sim/next/mq_legs';
+import { escapeLane, fights, legsChance, legsTick, slideSafe } from '../../src/sim/next/mq_legs';
 
 const PLAYS = ['fourVerticals', 'curlFlat', 'mesh', 'smash', 'drive', 'slants', 'stick', 'paBoot'];
 const SHELLS = ['zone', 'cover3', 'man', 'cover1', 'quarters'] as const;
@@ -129,7 +129,22 @@ describe("the quarterback's legs (next.mq)", () => {
     expect(pitched.events.some((e) => e.type === 'lateral')).toBe(false);
   });
 
-  it('he sets his feet to throw, and does not chase a lane that has shut', () => {
+  it('a lane that shuts with nobody on his heels makes him a passer again', () => {
+    const cfg = cfgOf(true);
+    let s = snapOf(cfg, 2, FAST);
+    while (s.timeMs < 1500) s = step(s, [], cfg);
+    const qb = qbOf(s), wall = (y: number) => s.disks.map((d) => (d.side === 'defense' ? { ...d, pos: { x: 3 + 5 * Number(d.id.slice(1)), y: s.losY + y }, vel: { x: 0, y: 0 } } : d));
+    const run: PlayState = { ...s, line: null, disks: wall(1), qb: { ...s.qb, windup: null, move: { x: 0, y: 1 } }, mq: { runs: true, lane: s.spotX, holdMs: null } };
+    expect(escapeLane(run, qb, cfg)).toBeNull();
+    const shut = legsTick(run, cfg);
+    expect(shut.mq!.lane).toBeNull();
+    expect(shut.qb.move).toEqual({ x: 0, y: 0 });
+    // The same with a free man on his heels: he runs on.
+    const chased = legsTick({ ...run, disks: run.disks.map((d) => (d.id === 'd0' ? { ...d, pos: { x: qb.pos.x + 1.5, y: qb.pos.y - 1 } } : d)) }, cfg);
+    expect(chased.mq!.lane).toBe(s.spotX);
+  });
+
+  it('he sets his feet to throw', () => {
     let windups = 0;
     for (let seed = 1; seed <= 200; seed++) {
       const cfg = cfgOf(true, seed);
