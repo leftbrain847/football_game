@@ -72,14 +72,15 @@ export function throwBody(state: PlayState, qb: Stone, aim: Vec, releaseMs: numb
   const vx = moving ? qb.vel.x : 0, vy = moving ? qb.vel.y : 0;
   const side = Math.abs(vx);
   const against = vx * u.x < 0 ? side * Math.abs(u.x) : 0;
-  // His own drop is footwork, not a drift: only a passer a person moves (`qb.move`) backs away from the throw.
-  const back = state.qb.move ? Math.max(0, -vy) * Math.max(0, u.y) : 0;
+  // Moving back always widens it; only a passer a person is backing up (`qb.move`) throws off his back foot. His own drop, or its last steps, is footwork.
+  const back = Math.max(0, -vy) * Math.max(0, u.y);
+  const drifting = (state.qb.move?.y ?? 0) < 0;
   const charge = Math.max(0, vy - B.run.stepUpYdsPerS);
   const hit = qbHitShare(state, qb, releaseMs, config);
   const parts: [Platform, number][] = [
     ['run', (side + charge) * B.run.perYdPerS + (vx < 0 ? side * B.run.offHandPerYdPerS : 0)],
     ['across', against * B.across.perYdPerS],
-    ['backFoot', back * B.backFoot.perYdPerS],
+    [drifting ? 'backFoot' : 'moving', back * B.backFoot.perYdPerS],
     ['hit', hit * B.hit.error],
   ];
   let added = 0;
@@ -90,7 +91,7 @@ export function throwBody(state: PlayState, qb: Stone, aim: Vec, releaseMs: numb
   }
   const set = qbFooting(state, qb, config);
   const poise = ratingFactor(qb, 'awareness', B.poise, config.ratings);
-  const along = back * B.backFoot.longPerYdPerS - against * B.across.shortPerYdPerS - hit * B.hit.short;
+  const along = (drifting ? back * B.backFoot.longPerYdPerS : 0) - against * B.across.shortPerYdPerS - hit * B.hit.short;
   let lean = { x: u.x * along + vx * B.run.driftPerYdPerS, y: u.y * along };
   const len = det.hypot(lean.x, lean.y);
   if (len > B.maxLean) lean = { x: (lean.x * B.maxLean) / len, y: (lean.y * B.maxLean) / len };
