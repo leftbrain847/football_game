@@ -1,0 +1,5 @@
+/* The kicks on offer over the play cards (lane KI): the try's cards, side by side and lower. */
+.kick-offers { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 7px; margin: 0 0 8px; }
+.game .kick-offers .try-opt { min-height: 52px; padding: 4px 8px; background: rgba(255, 210, 31, 0.14); border: 1px solid rgba(255, 210, 31, 0.55); color: var(--g-ink); }
+.game .kick-offers .try-opt b { font-size: 1rem; }
+.game .kick-offers .try-opt span { font-size: 0.8rem; }
