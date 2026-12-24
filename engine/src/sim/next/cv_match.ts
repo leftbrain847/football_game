@@ -47,7 +47,7 @@ export interface ZonePlan {
 /** Heading upfield at the deep zones, not across (`zone.laneVerticalRatio`), and past the underneath zones within `zone.deepBailS`. */
 function runsDeep(r: Seen, losY: number, config: ResolvedConfig): boolean {
   const z = config.defense.zone;
-  return r.vel.y >= z.laneVerticalRatio * Math.abs(r.vel.x) && r.vel.y > 0 && r.pos.y + r.vel.y * z.deepBailS >= losY + z.underneathDepthYds;
+  return r.vel.y >= z.laneVerticalRatio * Math.abs(r.vel.x) && r.vel.y > 0 && r.pos.y + r.vel.y * z.deepBailS >= losY + depthScale(losY, config) * z.underneathDepthYds;
 }
 
 /**
@@ -90,7 +90,7 @@ export function shareOut(cost: readonly (readonly number[])[], receivers: number
 }
 
 /** This tick's plan for the underneath zones (`null` = the feature is off, or nobody plays zone underneath). */
-export function planZones(state: PlayState, seen: Observation, assignments: Record<string, Assignment>, shift: number, config: ResolvedConfig): ZonePlan | null {
+export function planZones(state: PlayState, seen: Observation, assignments: Record<string, Assignment>, shift: number, config: ResolvedConfig, steered?: (id: string) => boolean): ZonePlan | null {
   if (!config.next.cv.enabled) return null;
   const M = config.next.cv.match;
   const under: { d: Stone; at: Vec }[] = [];
@@ -98,7 +98,8 @@ export function planZones(state: PlayState, seen: Observation, assignments: Reco
   const manned = new Set<string>();
   for (const d of state.disks) {
     const a = assignments[d.id];
-    if (!a || !isActiveDefender(d)) continue;
+    // A man somebody else steers (a person) is nobody's help: he gets no receiver, so his teammates cover for him.
+    if (!a || !isActiveDefender(d) || steered?.(d.id)) continue;
     if (a.type === 'man') manned.add(a.targetId);
     else if (a.deep) deep.push({ d, at: a.landmark });
     else under.push({ d, at: slide(a.landmark, shift, config) });
@@ -115,32 +116,35 @@ export function planZones(state: PlayState, seen: Observation, assignments: Reco
   const z = config.defense.zone;
   // The deep zones first: one man each, nearest across, who runs deep or is already past the underneath zones (a deep crosser).
   const past = state.losY + depthScale(state.losY, config) * z.underneathDepthYds + z.carryYds;
-  const deepMen = seen.offense.filter((r) => !ran.includes(r.id) && (runsDeep(r, state.losY, config) || r.pos.y + r.vel.y * M.leadS >= past)).sort((a, b) => compareIds(a.id, b.id));
+  const deepMen = seen.offense.filter((r) => runsDeep(r, state.losY, config) || r.pos.y + r.vel.y * M.leadS >= past).sort((a, b) => compareIds(a.id, b.id));
+  // A vertical an underneath zone is running with goes to whoever is still free, over the top of the two of them.
+  const isRan = (r: Seen): boolean => ran.includes(r.id) && runsDeep(r, state.losY, config);
   const deepShare = shareOut(
     deep.map(({ d, at }) =>
       deepMen.map((r) => {
         const x = r.pos.x + r.vel.x * M.leadS;
-        return Math.max(0, M.deepLandmarkShare * Math.abs(x - at.x) + (1 - M.deepLandmarkShare) * Math.abs(x - d.pos.x) - (had[d.id] === r.id ? M.stickYds : 0));
+        return (isRan(r) ? M.deepReachYds : 0) + Math.max(0, M.deepLandmarkShare * Math.abs(x - at.x) + (1 - M.deepLandmarkShare) * Math.abs(x - d.pos.x) - (had[d.id] === r.id ? M.stickYds : 0));
       }),
     ),
     deepMen.length,
-    deepMen.map(() => M.deepReachYds),
-    M.deepReachYds,
+    deepMen.map((r) => (isRan(r) ? 2 : 1) * M.deepReachYds),
+    2 * M.deepReachYds,
   );
   const taken = new Set<string>();
   deep.forEach(({ d }, i) => {
     const r = deepShare[i], id = r === null || r === undefined ? null : deepMen[r]!.id;
     has.set(d.id, id);
     if (!id) return;
-    taken.add(id);
+    if (!isRan(deepMen[r!]!)) taken.add(id);
     memory.has[d.id] = id;
   });
   // A vertical they can't take is run with underneath, and stays so until he breaks it off.
   const carry = new Set<string>();
-  for (const r of seen.offense) if (deep.length > 0 && !manned.has(r.id) && !taken.has(r.id) && runsDeep(r, state.losY, config)) carry.add(r.id);
+  for (const r of seen.offense) if (!manned.has(r.id) && !taken.has(r.id) && runsDeep(r, state.losY, config)) carry.add(r.id);
   const loose = new Map<string, string[]>();
+  const over = new Set(deep.map(({ d }) => has.get(d.id)));
   for (const r of deepMen) {
-    if (taken.has(r.id) || deep.length === 0) continue;
+    if (over.has(r.id) || deep.length === 0) continue;
     const near = deep.reduce((b, e) => (Math.abs(e.d.pos.x - r.pos.x) < Math.abs(b.d.pos.x - r.pos.x) ? e : b));
     loose.set(near.d.id, [...(loose.get(near.d.id) ?? []), r.id]);
   }
@@ -158,9 +162,11 @@ export function planZones(state: PlayState, seen: Observation, assignments: Reco
       return Math.max(0, M.landmarkShare * spot + (1 - M.landmarkShare) * near - (had[d.id] === r.id ? M.stickYds : 0));
     }),
   );
-  const front = state.losY + config.defense.zone.underneathDepthYds / 2;
+  const front = state.losY + (depthScale(state.losY, config) * z.underneathDepthYds) / 2;
   const left = men.map((r) => (carry.has(r.id) ? M.reachYds : taken.has(r.id) ? M.uncoveredDeepYds : r.pos.y + r.vel.y * M.leadS < front ? M.uncoveredFrontYds : M.uncoveredYds));
-  const share = shareOut(cost, men.length, left, M.reachYds);
+  // A call that keeps its zones small and carries nobody across (sink, tampa) keeps doing so.
+  const reach = Math.min(M.reachYds, z.radiusYds + config.defense.match.carryYds);
+  const share = shareOut(cost, men.length, left, reach);
   under.forEach(({ d }, i) => {
     const r = share[i];
     const id = r === null || r === undefined ? null : men[r]!.id;
@@ -202,9 +208,10 @@ function deepCommand(d: Stone, a: ZoneAssignment, plan: ZonePlan, seen: Observat
   if (mine) {
     const p = now(mine, seen, state);
     let y = Math.max(a.landmark.y, top(mine)), vy = top(mine) >= a.landmark.y ? mine.vel.y : 0, x = p.x;
+    // Between the outermost of them, however many there are.
+    const xs = loose.map((r) => now(r, seen, state).x);
+    if (xs.length > 0) x += ((Math.min(...xs) + Math.max(...xs)) / 2 - p.x) * M.looseShade;
     for (const r of loose) {
-      const q = now(r, seen, state);
-      x += (q.x - p.x) * M.looseShade;
       if (top(r) > y) { y = top(r); vy = r.vel.y; }
     }
     return run(d, { x, y }, { x: mine.vel.x, y: vy }, speed, config);
