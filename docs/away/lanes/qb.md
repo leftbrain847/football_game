@@ -10,6 +10,8 @@
 - 21:36 | `qb-for_all_features`: my final work merged cleanly onto `in-all_features` for IN (350 next-gameplay tests pass together). Five plays photographed with everything on: the fake, the throw and CT's catch pad follow each other cleanly.
 - 21:44 | Review of the pump fake: pass with nits, fixed (a scrambling QB keeps his juke swipe; deep men bite on their real clock; a resting finger does nothing; the league log round trip is tested).
 - 21:44 | `qb-slow_frame_events`: one-off motions survive a late frame. Ready, waits its turn.
+- 22:00 | Took PD's worst thing 2, "every sack loses exactly 7 yards" (MQ has no branch yet). Cause: every pass in the book has one drop, 5 to 7.1 yards, and the passer then stands still.
+- 22:15 | Fixed on `qb-pocket_feet`, behind `next.qb`: the computer's drop fits the play and he moves off the rush. Sacks at 7 yards: 94% to 36%, box score level. Tried and dropped: holding the ball while he slides clear (7 sacks a game). MQ still has item 34 whole.
 
 ## For the guide
 - **One-off motions got lost on slow frames** (fixed on `qb-slow_frame_events`, so nobody else needs to). `tick()` in screen.ts replaces `currV` each tick, and the figures read `events` only from the view that is drawn. When two ticks fall in one frame (any hitch over 50 ms), the first tick's events never play: a throw, a hit or a catch with no motion. Seen in a browser with the pump fake.
