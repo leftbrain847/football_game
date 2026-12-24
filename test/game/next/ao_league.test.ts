@@ -19,7 +19,7 @@ const start = (g: ParityGame, seat: 0 | 1, smart: boolean): LeagueGame => {
 };
 const COVER3: DefenseCall = { packageId: 'nickel', coverage: 'cover3', blitzers: 0 }, MAN: DefenseCall = { packageId: 'base43', coverage: 'man', blitzers: 2 };
 const lined = (lg: LeagueGame, defense: DefenseCall): YourLineup | null => {
-  const l = lg.lineUp({ defense }, () => [NEXT_AO.layer]);
+  const l = lg.lineUp({ defense, card: true }, () => [NEXT_AO.layer]);
   return l && !isRefused(l) && 'ov' in l && l.snap.offense === 1 ? l : null;
 };
 
@@ -87,7 +87,7 @@ describe('smarter offense in a league game', () => {
         const card = lined(lg, RUN_BLITZ);
         if (!card) { lg.step(); continue; }
         expect(card.checked).toBeUndefined();
-        const l = lg.lineUp({ defense: RUN_BLITZ, check: true }, () => [NEXT_AO.layer]) as YourLineup;
+        const l = lg.lineUp({ defense: RUN_BLITZ }, () => [NEXT_AO.layer]) as YourLineup;
         if (!l.checked) { expect(l.snap.playId).toBe(card.snap.playId); lg.step(); continue; }
         checks++;
         expect(l.snap.playId).not.toBe(card.snap.playId);
@@ -103,12 +103,18 @@ describe('smarter offense in a league game', () => {
   it('changing your defense after they have looked gets a fresh call, the same on every card until they look again', () => {
     const RUN_BLITZ: DefenseCall = { packageId: 'base43', coverage: 'runBlitz', blitzers: 0 };
     const lg = start(byName('standard full length'), 0, true), asked: number[] = [];
+    let looked = 0;
     lg.theirCaller = (p, again) => { asked.push(again); return smartLeaguePlay(lg.view(), p, again); };
-    lg.theirChecker = (p, again) => leagueCheck(lg.view(), p, again);
+    lg.theirChecker = (p, again) => { looked++; return leagueCheck(lg.view(), p, again); };
     while (!lined(lg, COVER3)) lg.step();
-    const line = (d: DefenseCall, check = false): string => { asked.length = 0; const l = lg.lineUp({ defense: d, check }) as YourLineup; return l.ov.theirPlay!; };
+    const line = (d: DefenseCall, check = false): string => { asked.length = 0; const l = lg.lineUp({ defense: d, card: !check }) as YourLineup; return l.ov.theirPlay!; };
     expect(line(COVER3, true)).toBe(line(COVER3));
     expect(asked).toEqual([0]);
+    // Nothing seen by the picker's own look at the snap, before any defense is on it.
+    looked = 0;
+    lg.lineUp({}, () => [NEXT_AO.layer]);
+    lined(lg, RUN_BLITZ);
+    expect(looked).toBe(0);
     line(RUN_BLITZ, true);
     const next = line(COVER3);
     expect(asked).toEqual([1]);

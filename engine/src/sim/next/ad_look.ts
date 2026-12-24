@@ -4,9 +4,10 @@
  * starts where he is shown and runs to his job. Pure and seeded; plain JSON, so a logged snap replays with it.
  * It never reads the offense's play: only the call, the formation on the field, the situation and `passShare`.
  */
-import { DEFAULT_AD_LOOK, type AdLookConfig } from '../../config/next/ad_look';
+import type { AdLookConfig } from '../../config/next/ad_look';
 import { techniquesOf } from '../../config/defense';
 import type { LayeredConfig, ResolvedConfig } from '../../config/game';
+import * as det from '../../math/det';
 import { deepMerge, type DeepPartial } from '../../math/merge';
 import { pickWeighted } from '../../math/pickWeighted';
 import { drawer } from '../../math/rng';
@@ -59,9 +60,6 @@ const LABELS: Record<LookId, string> = {
   oneHigh: 'One-high look, two-deep play',
 };
 
-/** The settings in force: `next.ad.look` when the lane's config carries it, else the defaults. */
-export const adLookConfig = (config: ResolvedConfig): AdLookConfig =>
-  (config.next.ad as { look?: AdLookConfig }).look ?? DEFAULT_AD_LOOK;
 
 /** The men of a role, the nearest the ball first. */
 const nearestBall = (c: Ctx, role: Stone['role']): Stone[] =>
@@ -73,6 +71,9 @@ const leftToRight = (a: Stone, b: Stone): number => a.home.x - b.home.x || compa
 
 /** The call's rushers who only rush because of their linebacker blitz or a job: the linemen rush anyway. */
 const blitzing = (c: Ctx): Stone[] => c.defense.filter((d) => c.rushers.includes(d.id) && !c.config.defense.rush.roles.includes(d.role as never));
+
+/** The called blitz, named man by man: a plan with jobs turns the count off (`layerOf`), so it has to say who comes. */
+const pressures = (c: Ctx): Duties => Object.fromEntries(blitzing(c).map((d) => [d.id, { kind: 'pressure' as const }]));
 
 function mug(c: Ctx): Plan | null {
   // With a blitz called, a mugged man would be the blitzer and rush from the line: not a disguise, a free upgrade.
@@ -102,8 +103,7 @@ function creeper(c: Ctx): Plan | null {
   const want = c.other < c.cfg.creeper.sameSideChance ? c.side : -c.side;
   const rusher = pool.find((d) => (d.home.x - c.state.spotX) * want >= 0) ?? pool[0]!;
   const at = c.variant < c.cfg.creeper.flatChance ? c.cfg.creeper.flat : c.cfg.creeper.hook;
-  const duties: Duties = { [end.id]: { kind: 'cover', area: 'adDrop' }, [rusher.id]: { kind: 'pressure' } };
-  for (const d of blitzing(c)) duties[d.id] = { kind: 'pressure' };
+  const duties: Duties = { [end.id]: { kind: 'cover', area: 'adDrop' }, [rusher.id]: { kind: 'pressure' }, ...pressures(c) };
   const walk = c.cfg.creeper.walkUp;
   const spots: Record<string, Spot> = {};
   if (walk) {
@@ -148,7 +148,7 @@ function oneHigh(c: Ctx): Plan | null {
   const half = (side: number) => ({ x: (side < 0 ? z.deepSidelineMarginYds : width - z.deepSidelineMarginYds) - c.state.spotX, y: z.deepDepthYds, deep: true });
   return {
     spots: { [high.id]: { x: 0, y: k * O.middleDepthYds }, [down.id]: { x: c.side * O.downXYds, y: k * O.downDepthYds } },
-    duties: { [down.id]: { kind: 'cover', area: 'adDownHalf' }, [high.id]: { kind: 'cover', area: 'adHighHalf' } },
+    duties: { [down.id]: { kind: 'cover', area: 'adDownHalf' }, [high.id]: { kind: 'cover', area: 'adHighHalf' }, ...pressures(c) },
     areas: { adDownHalf: half(c.side), adHighHalf: half(-c.side) },
   };
 }
@@ -167,7 +167,7 @@ function layerOf(c: Ctx, setup: PlaySetup, plan: Plan): DeepPartial<LayeredConfi
   }
   const defense: NonNullable<DeepPartial<LayeredConfig>['defense']> = {};
   if (plan.duties) {
-    // Every linebacker who was blitzing is named above, so the count rule picks nobody else.
+    // Every plan with jobs names the blitzers (`pressures`), so the count rule must pick nobody else.
     defense.duties = plan.duties;
     defense.areas = plan.areas ?? {};
     defense.rush = { blitzers: 0 };
@@ -183,19 +183,21 @@ function layerOf(c: Ctx, setup: PlaySetup, plan: Plan): DeepPartial<LayeredConfi
     .every(
       (m) =>
         m.pos.x > 0 && m.pos.x < width && m.pos.y > losY &&
-        all.every((o) => o.id === m.id || Math.hypot(o.pos.x - m.pos.x, o.pos.y - m.pos.y) >= c.cfg.minSpacingYds),
+        all.every((o) => o.id === m.id || det.hypot(o.pos.x - m.pos.x, o.pos.y - m.pos.y) >= c.cfg.minSpacingYds),
     );
   return ok ? layer : null;
 }
 
 /** The look the defense shows on this snap, or null to line up as the call does. */
 export function adLook({ config, setup, seed, passShare }: AdLookInput): AdLook | null {
-  const cfg = adLookConfig(config);
+  const cfg = config.next.ad.look;
   if (!config.next.ad.enabled || !cfg.enabled) return null;
   // A designed defense is the coach's: leave it alone.
   if (config.formation.defenseSpots !== null || Object.keys(config.defense.duties).length > 0) return null;
   if (setup.yardsToGoal < cfg.minYardsToGoal) return null;
-  if (techniquesOf(config, config.defense.coverage).runBlitz) return null;
+  const t = techniquesOf(config, config.defense.coverage);
+  // Zone shells only: `holdLook` stops the men following motion, which a man call can't afford.
+  if (t.runBlitz || !cfg.shells.includes(t.shell)) return null;
 
   const rand = drawer((seed ^ cfg.salt) >>> 0);
   const share = Number.isFinite(passShare) ? Math.max(0, Math.min(1, passShare)) : 0;

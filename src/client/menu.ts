@@ -9,9 +9,9 @@ import { startGameFlow } from './game/pick';
 import { oklahomaTile, startOklahoma } from './oklahoma';
 import { showLicences } from './licences';
 import { DIFFICULTY_COPY, showSettings } from './difficulty';
-import { startTutorial } from './tutorial';
+import { drillsNow, startDrills, startTutorial } from './tutorial';
 import { GAUNTLET_UI, showGauntlet } from './gauntlet/screen';
-import { DEFAULT_TUTORIAL } from '../game';
+import { DEFAULT_TUTORIAL, DRILL_COPY, drillsTile } from '../game';
 import { stadiumBackdrop } from './stadium';
 import { markRoute } from './shell/shell';
 import { el, render } from './ui';
@@ -23,6 +23,7 @@ const menuTile = (title: string, sub: string, onClick: () => void): HTMLElement 
 /** The title screen: the game's name over a stadium at night, Play first, then the quick modes. */
 export function showMenu(): void {
   markRoute('play');
+  const drills = drillsNow();
   render(el('main', { className: 'menu title' }, [
     stadiumBackdrop(),
     el('header', { className: 'title-head' }, [
@@ -36,6 +37,8 @@ export function showMenu(): void {
         menuTile('Daily Gauntlet', GAUNTLET_UI.words.tile, () => showGauntlet(showMenu, 'daily')),
         menuTile(oklahomaTile().title, oklahomaTile().sub, () => void startOklahoma(showMenu)),
         menuTile(DEFAULT_TUTORIAL.words.learn, DEFAULT_TUTORIAL.words.tile, () => startTutorial(showMenu, () => startGameFlow(showMenu))),
+        // Next gameplay on (the gear sheet): its drills. Off, the menu is as it always was.
+        ...(drills ? [menuTile(DRILL_COPY.title, drillsTile(drills), () => startDrills(showMenu, drills))] : []),
       ]),
     ]),
     el('footer', { className: 'title-foot' }, [
