@@ -43,4 +43,4 @@
   | Anything, at random | 0.194 to 0.170 | 2.57 to 2.61 |
   | Cover 2 | 0.253 to 0.171 | 3.59 to 3.13 |
 
-  Run blitz and Cover 3 are clear of noise; zero blitz and Quarters lean the same way; at random is even. **Cover 2 is its weak spot:** worse here, a little better in an earlier run of 100 other games (0.267 to 0.321, 3.59 to 3.67), so at best even. Cover 2 is still the call it scores most against, so sitting in it is no way to beat it. Next: find out why.
+  Run blitz and Cover 3 are clear of noise; zero blitz and Quarters lean the same way; at random is even. **Cover 2 is a draw:** the run in the table was worse, one before it a little better, and 300 other games came out at 0.287 to 0.332 (0.025) and 3.57 to 3.54 (0.09). It is also the call it scores most against, so sitting in it is no way to beat it.
