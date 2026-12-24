@@ -17,7 +17,6 @@ import * as det from '../math/det';
 import { DECISIONS } from '../config/learning';
 import type { RushMove } from '../config/line';
 import { decisionOf, learnedOdds, pickOption, sideDraw } from './learning';
-import { jobsNow } from './next/ps_jobs';
 import { protection, shedScale } from './next/ps_line';
 import { climbPocket, edgesOf, edgeRushPoint, feltWithin, heldReachFactor, isEdge, kickSetPoint, pocketMove, pocketOn, slideProtection } from './next/ol_pocket';
 
@@ -58,21 +57,28 @@ export function lineActive(state: PlayState): boolean {
  * `blitzers` linebackers, nearest the ball first.
  */
 export function rushersOf(state: Pick<PlayState, 'disks' | 'spotX'>, config: ResolvedConfig): string[] {
+  if (!state.disks.some((d) => d.job)) return calledRushers(state, config);
+  // Jobs given at the line (`next.ps`): whoever the call sends, less the men told to drop, plus the men told to come.
+  // A blitzer keeps his place in the call's count, so nobody extra comes with him and nobody comes for him.
+  const called = calledRushers({ ...state, disks: state.disks.map(({ job: _, ...d }) => d) }, config);
+  const told = (id: string): string | undefined => state.disks.find((d) => d.id === id)?.job?.kind;
+  return [...called.filter((id) => told(id) === undefined || told(id) === 'pressure'), ...state.disks.filter((d) => d.job?.kind === 'pressure' && !called.includes(d.id)).map((d) => d.id)];
+}
+
+/** Who the call and the coach's jobs send. */
+function calledRushers(state: Pick<PlayState, 'disks' | 'spotX'>, config: ResolvedConfig): string[] {
   const r = config.defense.rush;
   // The coach's jobs (`defense.duties`): a man told to `pressure` rushes; a man in a rushing role (a lineman) or a linebacker with a valid guard, cover or watch drops out of the rush and plays it (J, 2026-12-13).
-  const jobs = jobsNow(state.disks, config);
-  const job = (id: string) => (Object.hasOwn(jobs, id) ? jobs[id]?.kind : undefined);
+  const job = (id: string) => (Object.hasOwn(config.defense.duties, id) ? config.defense.duties[id]?.kind : undefined);
   const linemen = state.disks.filter((d) => d.side === 'defense' && hasRole(r.roles, d) && job(d.id) !== 'pressure');
   const dropped = dutiesOf(state.disks, linemen, config);
   const front = state.disks.filter((d) => d.side === 'defense' && (hasRole(r.roles, d) || job(d.id) === 'pressure') && !dropped.has(d.id)).map((d) => d.id);
-  const lbPool = state.disks.filter((d) => d.side === 'defense' && d.role === 'LB' && (!!d.job || (!front.includes(d.id) && !dropped.has(d.id))));
+  const lbPool = state.disks.filter((d) => d.side === 'defense' && d.role === 'LB' && !front.includes(d.id) && !dropped.has(d.id));
   const dutied = dutiesOf(state.disks, lbPool, config);
   const lbs = lbPool
-    .filter((d) => !!d.job || !dutied.has(d.id))
+    .filter((d) => !dutied.has(d.id))
     .sort((a, b) => Math.abs(a.home.x - state.spotX) - Math.abs(b.home.x - state.spotX) || compareIds(a.id, b.id))
     .slice(0, Math.max(0, r.blitzers + (techniquesOf(config, config.defense.coverage).runBlitz ? config.defense.runBlitz.extraRushers : 0)))
-    // A blitzer given a job at the line (`next.ps`) keeps his place in the count: told to come he is no extra man, told to drop nobody comes for him.
-    .filter((d) => !d.job)
     .map((d) => d.id);
   return [...front, ...lbs];
 }
