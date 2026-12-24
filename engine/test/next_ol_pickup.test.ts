@@ -121,7 +121,8 @@ describe('blitz pickup (next.ol.pickup)', () => {
       for (let seed = 1; seed <= 80; seed++) {
         let s = step(createPlay(cfg, { seed, down: 1, distance: 10, yardsToGoal: 60 }), [{ type: 'callPlay', playId: PLAYS[seed % PLAYS.length]! }, { type: 'snap' }], cfg);
         expect(s.line!.rushers).toHaveLength(6);
-        expect(s.line!.chips).toBeUndefined();
+        // The back is needed for the sixth man; a tight end may still chip him.
+        expect(Object.keys(s.line!.chips ?? {})).not.toContain('o5');
         const met = new Set<string>();
         while (s.phase === 'live') {
           s = step(s, [], cfg);
