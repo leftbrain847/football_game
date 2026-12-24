@@ -8,6 +8,7 @@
 - 22:40 mn-for_all_features pushed for IN: press, breaks, adjusting receivers, rubs, recovery on the gathered build; 382 next tests and the fuzz pass there. With everything on, passes gain 5.0 yds in man with MN and 5.6 without it; Cover 1 4.7 and 5.0; Cover 2 4.0 and 5.4; Cover 3 4.9 and 3.8.
 - 22:48 review: sharper routes pass with nits (fixed); rubs and recovery failed once (a defender in front of his man ran past the ball), fixed, then passed.
 - Found for other lanes: `defense.ballBreak.arrive` makes defenders wait where a deep ball lands (zone still does); zones that match cost about 6 yds a throw against a deep first read (both on #445).
+- 23:50 item 16 reviewed again at f07cf2bb: pass with nits, fixed. Open: quarters with `next.mn` and `next.cv` both on is soft on rollouts (7.1 yards a snap). Once #481 and item 16 are both in: `plasterOn` returns `null` when `next.cv` and its plaster are on (measured: 4.6). `plasterBall` stays.
 
 ## Questions
 - Q-MN1: should the scramble drill help you as much as it does? Rolling out and tapping gains about 4 to 5 yds on average against 3 to 4 with it off, at best about 13 (the boot). Recommended and taken: yes, with the defense's answer on; you gave up the pocket for it.

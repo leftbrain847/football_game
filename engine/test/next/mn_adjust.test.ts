@@ -222,6 +222,10 @@ describe('on, a logged snap', () => {
       expect(plasterOn(s, job)!.has(id)).toBe(false);
       expect(plasterOn({ ...s, human: { id, steer: { x: 1, y: 0 }, jump: null, moveReadyMs: 0 } }, cfg)!.has(id)).toBe(false);
       expect(plasterOn({ ...s, human: { id, steer: { x: 0, y: 0 }, jump: null, moveReadyMs: 0 } }, cfg)!.has(id)).toBe(true);
+      // A thumb resting inside the dead zone steers nobody, and a job the rules drop (no such area) is no job.
+      expect(plasterOn({ ...s, human: { id, steer: { x: cfg.defender.deadZone / 2, y: 0 }, jump: null, moveReadyMs: 0 } }, cfg)!.has(id)).toBe(true);
+      const dropped = fullConfig({ ...ON, defense: { coverage: 'zone', duties: { [id]: { kind: 'cover', area: 'nowhere' } } }, qb: { policy: 'player' } });
+      expect(plasterOn(s, dropped)!.has(id)).toBe(true);
     });
     it('goes to a ball thrown in the drill from further than his usual break, never to one thrown before it', () => {
       const { s, cfg } = [1, 2, 3, 4, 5, 6, 7, 8].map((seed) => rolled(2700, {}, seed)).find((x) => x.s.phase === 'live' && x.s.scrambleDrill)!;
