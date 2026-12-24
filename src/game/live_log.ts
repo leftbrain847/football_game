@@ -8,7 +8,7 @@
  * gets `wh` at the final whistle (no storage here). Pure: no DOM, no clock.
  */
 import { houseRuling, ruledEvents, type DeepPartial, type GameConfig, type PlayerInput, type PlayState, type SimEvent } from '../../engine/src';
-import type { KickResult, SeriesState } from '../../engine/src';
+import type { KickResult, LayeredConfig, SeriesState } from '../../engine/src';
 import type { LineupPlayer } from '../franchise';
 import { familyOf } from '../league/adapt/family';
 import { snapEpa, type EpModel } from '../league/adapt/epa';
@@ -90,13 +90,16 @@ export class LiveLog {
     return k;
   }
 
-  /** A kick (an AI staff's punt or field goal, the kickoff after a good one): a kick row as a league game writes it (`recomputeKick` kicks it again). */
-  kick(g: GameState, kind: PlayKind, seed: number, who: LineupPlayer | undefined, k: { series: SeriesState; kick: KickResult }): number {
+  /**
+   * A kick (an AI staff's punt or field goal, one you struck, the kickoff after a good one): a kick row as a league game
+   * writes it (`recomputeKick` kicks it again). `layers`: what it was kicked under on top of the game's rules (your press).
+   */
+  kick(g: GameState, kind: PlayKind, seed: number, who: LineupPlayer | undefined, k: { series: SeriesState; kick: KickResult }, layers: readonly DeepPartial<LayeredConfig>[] = []): number {
     const w = this.w, d = g.series.drive, off = d.offense;
     return w.play({
       game: 0, n: g.series.plays + 1, kind: PLAY_KINDS.indexOf(kind), quarter: g.clock?.quarter ?? 0, clock: g.clock ? Math.round(g.clock.secondsLeft * 10) : 0, offense: off,
       scoreOff: g.series.score[off], scoreDef: g.series.score[off === 0 ? 1 : 0], down: d.down, distance: d.distance, yardsToGoal: d.yardsToGoal, spotX: d.spotX, seed,
-      program: -1, family: -1, ctx: -1, call: -1, layer: -1, unitO: -1, unitD: -1, outcome: kickFlags(k.kick), carrier: -1, check: kickCheck(k.kick, k.series),
+      program: -1, family: -1, ctx: -1, call: -1, layer: layers.length ? w.layer(JSON.stringify(layers)) : -1, unitO: -1, unitD: -1, outcome: kickFlags(k.kick), carrier: -1, check: kickCheck(k.kick, k.series),
       kicker: who && kind !== 'kickoff' ? w.player({ id: who.id, ratings: who.ratings, ...(who.body ? { body: who.body } : {}) }, who) : -1,
       kickYds: Math.round(k.kick.distanceYds * 100), returnYds: Math.round(k.kick.returnYds * 100),
     });

@@ -94,7 +94,9 @@ export function recomputeKick(wh: Warehouse, i: number, o: { allowOtherEngine?: 
   if (!r) throw new Error(`no play ${i}`);
   if (!isKickRow(r)) throw new Error(`play ${i} is a snap: replayPlay plays it again`);
   const at = (c: keyof typeof COL): number => r[COL[c]]!;
-  const config = resolveConfig(gameBase(wh, i, o));
+  // A kick you struck on the game screen carries its press as a layer (`next.ki`); a league game's kicks have none.
+  const layers = at('layer') >= 0 ? (JSON.parse(wh.layers[at('layer')]!) as DeepPartial<LayeredConfig>[]) : [];
+  const config = resolveConfig(gameBase(wh, i, o), ...layers);
   const offense = at('offense') as Team, defense: Team = offense === 0 ? 1 : 0;
   const score: [number, number] = [0, 0];
   score[offense] = at('scoreOff'); score[defense] = at('scoreDef');
