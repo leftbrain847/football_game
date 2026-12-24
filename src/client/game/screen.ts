@@ -4832,6 +4832,8 @@ export function runGame(
     e.preventDefault();
   };
   function down(e: PointerEvent): void {
+    // A second finger landing meanwhile doesn't change what the first one's click is.
+    if (e.isPrimary !== false) wentOn = false;
     feel.release();
     // A second finger landing meanwhile doesn't change what the first one's click is.
     if (e.isPrimary !== false) wentOn = false;
