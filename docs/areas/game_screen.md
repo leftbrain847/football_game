@@ -115,7 +115,7 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Nothing merged yet.
 
 ### AD
-- Nothing merged yet.
+- Smarter defense: `src/game/next/ad_plan.ts` `AdMemory` lives in screen.ts (`adMemory`): `saw` at the whistle of your own snap (both loops), `lineUp` in `newSnap` and `call`, `words` in the line's hint. A league snap carries the call as `YourSnap.against` and the keys as `last`. Tests: `test/game/next/ad_plan.test.ts`. Gap: the film is lost when you leave a game and come back.
 
 ### AO
 - Nothing merged yet.
@@ -139,6 +139,39 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Nothing merged yet.
 
 ### PT
+- Nothing merged yet.
+
+### BL
+- Nothing merged yet.
+
+### PU
+- Nothing merged yet.
+
+### RF
+- Nothing merged yet.
+
+### MQ
+- Nothing merged yet.
+
+### ST
+- Nothing merged yet.
+
+### BZ
+- Nothing merged yet.
+
+### FX
+- Nothing merged yet.
+
+### RD
+- Nothing merged yet.
+
+### TR
+- Nothing merged yet.
+
+### PL
+- Nothing merged yet.
+
+### PD
 - Nothing merged yet.
 
 ## Next

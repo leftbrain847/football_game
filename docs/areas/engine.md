@@ -73,7 +73,9 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Nothing merged yet.
 
 ### AD
-- Nothing merged yet.
+- Learns your calls (`next.ad`, docs/decisions/next_ad.md): `sim/next/ad_learn.ts` `adSnapOf` (a finished snap as film), `adRead`, `adCall` (the call, maybe swapped), `adLayer` (what it keys on, as a layer of moved numbers; paths in `keys`, a test holds each to a number). Exported from `series/index.ts`. Nothing in the engine calls it: the screen does.
+- Gotcha: `adCall` takes the **base** config for "what anyone calls"; a snap's config would leak the play (a design's layer replaces the book).
+- Next: `next.ad.look` (disguise, simulated pressure): branch `ad-disguise`, built and measured.
 
 ### AO
 - Nothing merged yet.
@@ -97,6 +99,39 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Nothing merged yet.
 
 ### PT
+- Nothing merged yet.
+
+### BL
+- Nothing merged yet.
+
+### PU
+- Nothing merged yet.
+
+### RF
+- Nothing merged yet.
+
+### MQ
+- Nothing merged yet.
+
+### ST
+- Nothing merged yet.
+
+### BZ
+- Nothing merged yet.
+
+### FX
+- Nothing merged yet.
+
+### RD
+- Nothing merged yet.
+
+### TR
+- Nothing merged yet.
+
+### PL
+- Nothing merged yet.
+
+### PD
 - Nothing merged yet.
 
 ## Next

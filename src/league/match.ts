@@ -362,6 +362,12 @@ export interface SnapOverride {
   play?: string;
   /** On defense: the call. */
   defense?: DefenseCall;
+  /**
+   * On offense: the call the other team makes against you, in place of its staff's (the game screen's Next gameplay
+   * defense, which has read your calls this game: src/game/next/ad_plan.ts). It is the snap's call like any other: run,
+   * logged and filmed as the one played.
+   */
+  against?: DefenseCall;
   /** On offense, on the last down: go, punt or kick. Ignored on any other down. */
   fourth?: FourthDownCall;
   /** After its touchdown: `kick` or `two`; with XFL tries (`specialTeams.tries.mode`) the option's index in `tryOptions`. */
@@ -776,6 +782,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
       if (!Number.isInteger(d.blitzers) || d.blitzers < 0 || d.blitzers > 11) throw new Error(`${what}: ${d.blitzers} blitzers`);
     };
     call(ov.defense, 'defense');
+    call(ov.against, 'against');
     call(ov.tryDefense, 'tryDefense');
     if (ov.fourth !== undefined && !['go', 'punt', 'fieldGoal'].includes(ov.fourth)) throw new Error(`fourth: ${String(ov.fourth)}`);
     if (ov.try !== undefined) {
@@ -915,6 +922,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
         strong = d.strong;
       }
       dcall = callCounter(def.staff, sit, base, pcall.layer, def.opponentMix, s * 7, DEFAULT_CALLER_CONFIG, counters[offense === 0 ? 1 : 0], undefined, pkgNote);
+      if (mine?.against) { dcall = mine.against; used.push('against'); }
       if (theirs?.defense) { dcall = theirs.defense; used.push('defense'); }
       // The defense's lean on the side this offense favours (its own call only; a player's call is played as he made it).
       else if (def.opponentSides) {
@@ -934,6 +942,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
       pc = resolveConfig(base, pcall.layer, defenseLayer(dcall), famL, ...(latLayer ? [latLayer] : []), ...(flipLayer ? [flipLayer] : []), ...(leanLayer ? [leanLayer] : []), ...(designLayer ? [designLayer] : []), ...own);
     } else {
       dcall = callDefense(raw, base, s * 7);
+      if (mine?.against) { dcall = mine.against; used.push('against'); }
       if (theirs?.defense) { dcall = theirs.defense; used.push('defense'); }
       playId = callOffense(raw, callBase[offense]!, s * 13);
       if (mine?.play !== undefined) { playId = mine.play; used.push('play'); }

@@ -64,6 +64,10 @@ describe('adLook switches and rules', () => {
     expect(look(called(call('zone'), 'mug'), { ...SETUP, yardsToGoal: 11 })).not.toBeNull();
   });
 
+  it('never hides a man call: its men follow motion', () => {
+    for (const coverage of ['man', 'hybrid', 'cover1'] as const) for (const id of ['mug', 'creeper', 'twoHigh', 'oneHigh'] as const) expect(look(called(call(coverage), id)), `${coverage} ${id}`).toBeNull();
+  });
+
   it('shows up more on long yardage and when a pass is likelier', () => {
     const cfg = called(call('zone'));
     const count = (distance: number, share: number) => Array.from({ length: 600 }, (_, i) => look(cfg, { ...SETUP, distance }, i, share)).filter(Boolean).length;
@@ -110,7 +114,7 @@ describe('the looks', () => {
   });
 
   it('mug: both backers are on the line before the snap and end up in coverage, deeper', () => {
-    for (const pkg of ['base43', 'nickel']) for (const coverage of ['zone', 'cover3', 'man', 'tampa'] as const) {
+    for (const pkg of ['base43', 'nickel']) for (const coverage of ['zone', 'cover3', 'tampa'] as const) {
       const cfg = called(call(coverage, pkg), 'mug');
       const after = withLook(cfg, look(cfg)!);
       let s = createPlay(after, SETUP);
@@ -121,13 +125,13 @@ describe('the looks', () => {
       s = snapAt(after, SETUP, 'curlFlat', 25);
       expect(rushersOf(s, after)).toEqual(rushersOf(createPlay(cfg, SETUP), cfg));
       for (const d of mugged) expect(s.defense.assignments?.[d.id]).toBeDefined();
-      if (coverage !== 'man') expect(mugged.some((d) => man(s, d.id).pos.y > d.home.y + 1)).toBe(true);
+      expect(mugged.some((d) => man(s, d.id).pos.y > d.home.y + 1)).toBe(true);
     }
   });
 
   it('rotations: two level before a one-high call, one before a two-deep call, and the call deep count after', () => {
     for (const pkg of PACKAGES) for (let seed = 0; seed < 8; seed++) {
-      for (const [coverage, id, deep] of [['cover3', 'twoHigh', 3], ['cover1', 'twoHigh', 1], ['zone', 'oneHigh', 2], ['sink', 'oneHigh', 2], ['hybrid', 'oneHigh', 2], ['tampa', 'oneHigh', 3]] as const) {
+      for (const [coverage, id, deep] of [['cover3', 'twoHigh', 3], ['zone', 'oneHigh', 2], ['sink', 'oneHigh', 2], ['tampa', 'oneHigh', 3]] as const) {
         const cfg = called(call(coverage, pkg), id);
         const setup = { ...SETUP, seed };
         const l = look(cfg, setup);
@@ -176,7 +180,7 @@ describe('the looks', () => {
         for (const b of d) if (a.id < b.id && (moved(a) || moved(b))) expect(Math.hypot(a.pos.x - b.pos.x, a.pos.y - b.pos.y), `${key} ${seed} ${l.id} ${a.id}${a.role} ${b.id}${b.role}`).toBeGreaterThanOrEqual(1);
       }
     }
-    expect(hits).toBeGreaterThan(200);
+    expect(hits).toBeGreaterThan(120);
     expect([...seen].sort()).toEqual(['creeper', 'mug', 'oneHigh', 'twoHigh']);
   });
 
