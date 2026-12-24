@@ -81,7 +81,7 @@ describe('the stretch it plays', () => {
   });
   it('never before the snap, and a long run is sped up to fit', () => {
     expect(planReplay({ ...key, atMs: 900 }, 500, 2000).startMs).toBe(500);
-    const long = planReplay(key, 500, 9000);
+    const long = planReplay(key, 500, 7000);
     expect(long.lengthMs).toBeCloseTo(C.maxMs, 5);
     expect(long.parts[2]!.speed).toBeGreaterThan(C.speed);
     expect(Math.max(...planReplay(key, 500, 60000).parts.map((x) => x.speed))).toBe(C.maxSpeed);

@@ -67,12 +67,12 @@ export const DEFAULT_QUICK_REPLAY: QuickReplayConfig = {
   speed: 1, maxSpeed: 2.2, maxMs: 5200,
   shots: {
     sideline: {
-      landscape: { distM: 19, heightM: 4.2, lookM: 1.1, fovDeg: 26 },
-      portrait: { distM: 25, heightM: 6, lookM: 1.1, fovDeg: 34 },
+      landscape: { distM: 19, heightM: 6.2, lookM: 1.1, fovDeg: 26 },
+      portrait: { distM: 25, heightM: 9, lookM: 1.1, fovDeg: 34 },
     },
     front: {
-      landscape: { distM: 20, heightM: 4.6, lookM: 1.1, fovDeg: 26 },
-      portrait: { distM: 25, heightM: 6.4, lookM: 1.1, fovDeg: 34 },
+      landscape: { distM: 20, heightM: 6.4, lookM: 1.1, fovDeg: 26 },
+      portrait: { distM: 25, heightM: 9, lookM: 1.1, fovDeg: 34 },
     },
   },
   turnDeg: { sideline: 32, front: 24 },
