@@ -1,5 +1,6 @@
 import type { DuRushMove } from '../config/next/du';
 import type { DuRush } from './next/du_rush';
+import type { DuBody } from './next/du_ball';
 import { isReceiverRole, type DiskRole } from '../config/disk';
 import type { AfterCatch, PathEnd } from '../config/path';
 import type { Ratings } from '../config/ratings';
@@ -172,9 +173,11 @@ export type SimEvent =
   | { type: 'lateral'; fromId: string; toId: string; timeMs: number; arriveMs: number }
   | { type: 'ball_down'; timeMs: number; result: PlayResult }
   /** The person's defender went up for the ball (`quality` 0–1: his timing; 0 = too soon). */
-  | { type: 'jump'; defenderId: string; timeMs: number; quality: number }
+  | { type: 'jump'; defenderId: string; timeMs: number; quality: number; how?: 'pick' | 'swat' }
+  /** The person's man got a hand on a throw at the line (`next.du`). */
+  | { type: 'bat'; defenderId: string; timeMs: number }
   /** The person's defender dove at the carrier (`made` = brought him down). */
-  | { type: 'dive'; defenderId: string; carrierId: string; timeMs: number; made: boolean }
+  | { type: 'dive'; defenderId: string; carrierId: string; timeMs: number; made: boolean; how?: 'hit' | 'bigHit' }
   /** The person's rusher tried a move on his blocker (`made` = he's free). */
   | { type: 'rushMove'; defenderId: string; timeMs: number; made: boolean; move?: DuRushMove; dir?: -1 | 1; quality?: number }
   /** The carrier made a move (`sim/moves.ts`): whom it was on and how it went, with its timing share (0–1). */
@@ -335,11 +338,13 @@ export interface HumanDefender {
   /** The dial (x across, y downfield); 0,0 = let go: the AI plays him. */
   steer: Vec;
   /** He went up for the ball in the air: when, and which throw (its launch time). */
-  jump: { atMs: number; launchMs: number } | null;
+  jump: { atMs: number; launchMs: number; /** Chosen (`next.du`): for the pick, or to knock it down. */ how?: 'pick' | 'swat' } | null;
   /** His next pass-rush move can't come before this, ms. */
   moveReadyMs: number;
   /** The blocker he is working against (`next.du`, sim/next/du_rush.ts); absent with the feature off. */
   rush?: DuRush;
+  /** Launched into a hit, or hands up (`next.du`, sim/next/du_ball.ts); absent until he has done either. */
+  du?: DuBody;
 }
 
 /** The whole simulation state. Plain JSON: no classes, no functions. */

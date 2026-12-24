@@ -20,6 +20,7 @@ import { releaseTick } from './release';
 import { handoffTick, rereadLane } from './run';
 import type { PlayState } from './state';
 import { applyHumanInputs, joinRush } from './human';
+import { duCatchTick, duHitTick } from './next/du_ball';
 import { duRushTick } from './next/du_rush';
 import { pocketCross, setQbMove } from './pocket';
 
@@ -88,7 +89,8 @@ function stepTick(state: PlayState, inputs: PlayerInput[], config: ResolvedConfi
   if (s.phase === 'live') s = releaseTick(s, config);
   // Drill rows (`config/drill.ts`): wake, spawn and drop before the tackles are tried.
   if (s.phase === 'live' && s.drill) s = drillTick(s, config);
-  if (s.phase === 'live') s = s.yac ? yacTick(s, config) : arriveBall(s, config);
+  if (s.phase === 'live') s = duHitTick(s, config);
+  if (s.phase === 'live') s = s.yac ? yacTick(s, config) : duCatchTick(s, arriveBall(s, config), config);
   if (s.phase === 'live') s = moveTick(s, config);
   const overtime = s.timeMs - (s.snapTimeMs ?? s.timeMs) >= config.sim.maxPlayDurationMs;
   if (s.phase === 'live' && !s.yac && s.ball.status !== 'inFlight' && overtime) s = endPlay(s, 'noContest', 'timeout', config);

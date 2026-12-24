@@ -6,6 +6,7 @@ import { clamp, distance, type Vec } from '../../math/vec';
 import { sideDraw } from '../learning';
 import { ratingDelta } from '../ratings';
 import type { Engagement, HumanDefender, PlayState, Stone } from '../state';
+import { handsUp } from './du_ball';
 import { ballHolder, engagementDiff, engagementOf, lineActive } from '../trenches';
 
 /**
@@ -209,6 +210,8 @@ export function duRushTick(state: PlayState, config: ResolvedConfig): PlayState 
   }
   const s = rush === b.human.rush ? state : { ...state, human: { ...b.human, rush } };
   // A bull stops short of the ball, as the pocket push does.
+  const H = config.next.du.hands;
+  if (handsUp(b.human, now)) return moveContact(s, b.e, toward, -H.giveYdsPerS * dt);
   const room = Math.max(0, distance(b.e.contact, b.ball.pos) - R.bull.shortYds);
   const on = rush.driveUntilMs > now ? Math.min(R.bull.ydsPerS * dt, room) : 0;
   const aside = steer * R.setUp.workYdsPerS * dt;

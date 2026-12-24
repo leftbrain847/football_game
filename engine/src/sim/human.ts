@@ -5,6 +5,7 @@ import type { ContestBoost } from './contest';
 import { diskParams } from './diskParams';
 import type { PlayerInput } from './inputs';
 import { ratingDelta } from './ratings';
+import { duBallMove, duBodyCommand, duContestBoost, duWhiff } from './next/du_ball';
 import { duRushMove } from './next/du_rush';
 import { compareIds, holder, type PlayState, type Stone } from './state';
 import type { SteerCommand } from './steering';
@@ -112,7 +113,7 @@ function act(state: PlayState, config: ResolvedConfig): PlayState {
   const action = defenderAction(state, config);
   const me = humanOf(state);
   const human = state.human;
-  if (!action || !me || !human) return state;
+  if (!action || !me || !human || human.du?.hit) return state;
   const now = state.timeMs;
   if (action === 'playBall' && state.ball.status === 'inFlight') {
     const quality = jumpQuality(state.ball.arriveMs - now, config) ?? 0;
@@ -160,6 +161,7 @@ export function applyHumanInputs(state: PlayState, inputs: readonly PlayerInput[
   let s = state;
   for (const input of inputs) {
     if (input.type === 'controlDefender') {
+      if (input.defenderId !== s.human?.id) s = duWhiff(s, config);
       if (input.defenderId === null) s = { ...s, human: null };
       else if (isDefender(s.disks.find((d) => d.id === input.defenderId))) {
         s = { ...s, human: { id: input.defenderId, steer: { x: 0, y: 0 }, jump: null, moveReadyMs: s.human?.moveReadyMs ?? 0 } };
@@ -169,7 +171,7 @@ export function applyHumanInputs(state: PlayState, inputs: readonly PlayerInput[
     } else if (input.type === 'defAction' && s.phase === 'live') {
       s = act(s, config);
     } else if (input.type === 'defMove' && s.phase === 'live') {
-      s = duRushMove(s, input.move, input.dir, config);
+      s = duRushMove(duBallMove(s, input.move, config), input.move, input.dir, config);
     }
   }
   return s;
@@ -189,6 +191,8 @@ export function humanCommand(state: PlayState, config: ResolvedConfig): SteerCom
   if (!me || !human || state.phase !== 'live') return null;
   const speed = diskParams(config, me).maxSpeed * config.defense.speedMultiplier;
   const ball = state.ball;
+  const body = duBodyCommand(state, me, config);
+  if (body && !(lineActive(state) && engagementOf(state.line, me.id))) return body;
   if (ball.status === 'inFlight' && human.jump?.launchMs === ball.launchMs) return { type: 'seek', point: ball.to, speed, arrive: false };
   if (!isSteering(state, config) || (lineActive(state) && engagementOf(state.line, me.id))) return null;
   const len = length(human.steer);
@@ -214,6 +218,8 @@ export function contestBoost(state: PlayState, config: ResolvedConfig): ContestB
   const ball = state.ball;
   const jump = state.human?.jump;
   if (!me || !jump || ball.status !== 'inFlight' || jump.launchMs !== ball.launchMs) return null;
+  const chosen = duContestBoost(state, me, config);
+  if (chosen) return chosen;
   const P = config.defender.playBall;
   const q = jumpQuality(ball.arriveMs - jump.atMs, config);
   if (q === null) return { id: me.id, bonus: -P.earlyPenalty, reachScale: 1, interceptChance: null };
