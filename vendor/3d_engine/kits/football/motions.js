@@ -121,6 +121,14 @@ export const FOOTBALL_ACTIONS = {
   block_lock: { clip: 'block_lock', fade: 0.15, turn: false },
   block_shove: { clip: 'block_shove', once: true, next: 'block_drive', fade: 0.08, turn: false },
   block_shoved: { clip: 'block_shoved', once: true, next: 'block', fade: 0.08, turn: false },
+  bk_drive: { clip: 'bk_drive', fade: 0.08, turn: false },
+  bk_driven: { clip: 'bk_driven', fade: 0.08, turn: false },
+  bk_shed_l: { clip: 'bk_shed_l', once: true, fade: 0.08, turn: false },
+  bk_shed_r: { clip: 'bk_shed_r', once: true, fade: 0.08, turn: false },
+  bk_shedder_l: { clip: 'bk_shedder_l', once: true, fade: 0.08, turn: false },
+  bk_shedder_r: { clip: 'bk_shedder_r', once: true, fade: 0.08, turn: false },
+  bk_pancake: { clip: 'bk_pancake', once: true, fade: 0.08, turn: false },
+  bk_pancaked: { clip: 'bk_pancaked', once: true, fade: 0.08, turn: false },
   down: { clip: 'getup', fade: 0.2, rate: 0, turn: false },               // lying face down (the get-up's first frame)
   down_back: { clip: 'getup_back', fade: 0.2, rate: 0, turn: false },     // lying on the back (where a slide ends)
   get_up: { clip: 'getup', once: true, next: 'idle', fade: 0.15, turn: false },
@@ -149,6 +157,8 @@ export const FOOTBALL_ACTION_LABELS = {
   jn_behind_r: 'Second man: tackle from behind, from his right (paired)', jn_side_l: 'Second man: tackle from his left, from behind (paired)', jn_side_r: 'Second man: tackle from his right, from behind (paired)', pile_on: 'Land on the pile',
   block_lock: 'Block: locked up', block_shove: 'Block: shove',
   block_shoved: 'Block: shoved back',
+  bk_drive: 'Block: drive a man (paired)', bk_driven: 'Block: driven back (paired)', bk_shed_l: 'Block: shed to the right side (paired)', bk_shed_r: 'Block: shed to the left side (paired)',
+  bk_shedder_l: 'Shed: throw him left (paired)', bk_shedder_r: 'Shed: throw him right (paired)', bk_pancake: 'Block: pancake (paired)', bk_pancaked: 'Pancaked (paired)',
 };
 
 /**
@@ -157,9 +167,9 @@ export const FOOTBALL_ACTION_LABELS = {
  */
 export const FOOTBALL_BALL_HAND = Object.fromEntries(Object.entries(FOOTBALL_ACTIONS).filter(([, a]) => a.ik?.at === MOTION_POINTS.tuck || a.ik?.at === MOTION_POINTS.tuckR).map(([n, a]) => [n, a.ik.hand]));
 
-/** The motion table for src/motion_state.js, given the clip facts from motions.json ({ clips: { name: { frames, fps, speed, loop, contact } } }; contact: the feet's windows, for planting). */
+/** The motion table for src/motion_state.js, given the clip facts from motions.json ({ clips: { name: { frames, fps, speed, loop, contact, mirrorOf } } }; contact: the feet's windows, for planting; mirrorOf: the clip the library builds it from). */
 export function footballMotionTable(meta) {
   const clips = {};
-  for (const [n, c] of Object.entries(meta.clips)) clips[n] = { duration: c.frames / c.fps, speed: c.speed, loop: c.loop !== false, ...(c.contact ? { contact: c.contact } : {}) };
+  for (const [n, c] of Object.entries(meta.clips)) clips[n] = { duration: c.frames / c.fps, speed: c.speed, loop: c.loop !== false, ...(c.contact ? { contact: c.contact } : {}), ...(c.mirrorOf ? { mirrorOf: c.mirrorOf } : {}) };
   return { clips, actions: FOOTBALL_ACTIONS };
 }

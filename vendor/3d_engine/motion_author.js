@@ -136,6 +136,20 @@ export function sampleTracks(tracks, t, o = {}) {
   return out;
 }
 
+/**
+ * A keyed clip whose feet are functions of time ({ keys, feet: [L, R], rate }; each foot t -> { foot, sole }) written out
+ * as dense keys, `rate` a second: the body from its sparse keys, the feet from their footwork.
+ */
+export function withFeet({ feet, rate, ...k }) {
+  const round = (v) => (Array.isArray(v) ? v.map(round) : typeof v === 'number' ? Math.round(v * 1e4) / 1e4 : v);
+  const n = Math.round(k.duration * rate), tracks = keyTracks(k.keys), keys = [];
+  for (let i = 0; i <= n; i++) {
+    const t = (i / n) * k.duration, at = k.loop && i === n ? 0 : t, ch = sampleTracks(tracks, at, { loop: !!k.loop, period: k.duration }), [L, R] = feet.map((f) => f(at));
+    keys.push({ t: Math.round(t * 1e5) / 1e5, ...Object.fromEntries(Object.entries({ legs: 1, ankleL: [0, 0], ankleR: [0, 0], ...ch, footL: L.foot, footR: R.foot, soleL: L.sole, soleR: R.sole }).map(([c, v]) => [c, round(v)])) });
+  }
+  return { ...k, keys };
+}
+
 /** Channels of a keyed clip at time t (keys: [{ t, ...channels }], base: the pose before the first key). */
 export function sampleKeys(keys, t, o = {}) { return sampleTracks(keyTracks(keys, o.base), t, o); }
 
