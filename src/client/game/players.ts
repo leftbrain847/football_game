@@ -35,21 +35,27 @@ export type FigureInput = Omit<PoseInput, 'phase'> & {
   catchAt?: CatchAt;
   eye?: { x: number; y: number; z: number };
   /** A contact's action for him this frame (his half of a pair, lying, getting up), over what his own picker would play. */
-  force?: { action: string; rate?: number } | null;
+  force?: { action: string; rate?: number; from?: number } | null;
 };
 
-/** Two players' halves of one collision (3d_engine's paired contact), placed in world metres (heading = rotation.y). */
 /** Lane AN: an extra man's clip on a pair (3d_engine's `joinContact` / `pileContact`), on the pair's clock. */
 export interface ContactExtra {
+  /** The kit's pair: two men never take the same place. */
+  pair?: string;
   action: string;
   duration: number;
   delay: number;
+  /** He starts his clip this far in, s (he came late to it: in step with the carrier's fall). */
+  from?: number;
   contactAt: number;
   place(t: number, from: Root2): Root2;
   rest(): { x: number; z: number } | null;
 }
 
+/** Two players' halves of one collision (3d_engine's paired contact), placed in world metres (heading = rotation.y). */
 export interface ContactPair {
+  /** The ground speed (m/s) a loop's steps are drawn at (a drag): it plays at his speed over this. */
+  loopMps?: number;
   /** Lane AN: a third body in the same run, or a man landing on the pile; null when the kit has no such clip. */
   join?(c: Root2, angle: number, scale: number): ContactExtra | null;
   pile?(c: Root2, scale: number): ContactExtra | null;

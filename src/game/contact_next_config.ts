@@ -12,6 +12,8 @@ export interface ContactNextConfig {
   reachYds: number;
   /** At most this many join at the tackle… */
   maxJoin: number;
+  /** …at most this many land on the pile (they come down on one spot: two would lie in each other)… */
+  maxPile: number;
   /** …and at most this many extra bodies in all (joiners and the pile), besides the first tackler. */
   maxExtra: number;
   /** A closing defender who would be within reach this soon after the tackle (s) falls on the pile. */
@@ -26,6 +28,8 @@ export interface ContactNextConfig {
   dragLeashYds: number;
   /** The dragging holder's heading turns into the pair over this long, s. */
   dragTurnS: number;
+  /** The drag's clips play at the carrier's pace, between these rates. */
+  dragRate: [number, number];
 }
 
 export const DEFAULT_CONTACT_NEXT: ContactNextConfig = {
@@ -34,6 +38,7 @@ export const DEFAULT_CONTACT_NEXT: ContactNextConfig = {
   hitMinMps: 2.5,
   reachYds: 1.6,
   maxJoin: 2,
+  maxPile: 1,
   maxExtra: 3,
   pileS: 0.6,
   pileYds: 3,
@@ -41,4 +46,5 @@ export const DEFAULT_CONTACT_NEXT: ContactNextConfig = {
   maxMps: 9,
   dragLeashYds: 2.5,
   dragTurnS: 0.15,
+  dragRate: [0.4, 2.2],
 };

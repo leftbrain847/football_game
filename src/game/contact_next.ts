@@ -84,7 +84,7 @@ function gangUp(k: Contact, view: View, by: ReadonlyMap<string, ContactBody>, c:
     return { id: p.id, angle: hitAngleOf(p.pos, b) };
   };
   const join = helpers.slice(0, Math.min(N.maxJoin, N.maxExtra)).map(man);
-  const pile = reach.filter((x) => x.d > N.reachYds && x.d <= N.pileYds && x.inS <= N.pileS && !taken.has(x.p.id)).slice(0, Math.max(0, N.maxExtra - join.length)).map((x) => man(x.p));
+  const pile = reach.filter((x) => x.d > N.reachYds && x.d <= N.pileYds && x.inS <= N.pileS && !taken.has(x.p.id)).slice(0, Math.max(0, Math.min(N.maxPile, N.maxExtra - join.length))).map((x) => man(x.p));
   if (join.length) out.join = join;
   if (pile.length) out.pile = pile;
   return out;

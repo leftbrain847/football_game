@@ -63,7 +63,7 @@ export function soloClip(kind: ContactKind, arm: -1 | 1 | undefined, a: Root2, b
   return left > 0 ? s.mirror : { action: s.action, clip: s.clip };
 }
 
-interface ClipMeta { clips: Record<string, { frames: number; fps: number; end?: { hips: [number, number]; lying: string | null } }> }
+interface ClipMeta { clips: Record<string, { frames: number; fps: number; speed?: number; end?: { hips: [number, number]; lying: string | null } }> }
 
 const wrap = (a: number) => {
   let x = (a + Math.PI) % (2 * Math.PI);
@@ -112,6 +112,7 @@ export function kitContact(meta: unknown, clipSec: Record<string, number>, api: 
     return {
       duration: pc.duration,
       loop: pc.loop,
+      ...(c.kind === 'drag' && m.clips[pc.b.action]?.speed ? { loopMps: m.clips[pc.b.action]!.speed! } : {}),
       align: pc.align,
       action: { a: pc.a.action, b: pc.b.action },
       delayB: pc.b.delay,

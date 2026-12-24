@@ -37,7 +37,7 @@ export function placeExtras(extras: readonly Extra[], t: number, shift: { x: num
     const p = e.part.place(Math.min(t, e.part.duration), e.from);
     const q = toward(e.at, { x: p.x + shift.x, z: p.z + shift.z }, maxMps * dtS);
     e.at = { x: q.x, z: q.z, heading: p.heading };
-    out.set(e.id, { root: e.at, force: { action: t < e.part.delay ? 'run' : e.part.action } });
+    out.set(e.id, { root: e.at, force: t < e.part.delay ? { action: 'run' } : { action: e.part.action, ...(e.part.from ? { from: e.part.from } : {}) } });
   }
 }
 
@@ -57,10 +57,13 @@ export class Drags {
   private drags: Drag[] = [];
   /** Men let go, easing back to where the sim has them: their offset from it. */
   private back = new Map<string, { x: number; z: number }>();
+  /** Where each dragging carrier was a frame ago (his pace). */
+  private at = new Map<string, { x: number; z: number }>();
 
   reset(): void {
     this.drags = [];
     this.back.clear();
+    this.at.clear();
   }
 
   holds(id: string): boolean {
@@ -108,9 +111,13 @@ export class Drags {
       d.off = toward(d.off, { x: cos * A.x + sin * A.z, z: -sin * A.x + cos * A.z }, step);
       const k = Math.min(1, d.t / Math.max(1e-6, N.dragTurnS));
       d.rel = { x: c.x + d.off.x - h.x, z: c.z + d.off.z - h.z };
-      out.set(d.holderId, { root: { x: c.x + d.off.x, z: c.z + d.off.z, heading: turn(d.from.heading, c.heading + A.yaw, k) }, force: { action: d.pair.action.a } });
+      // Both clips at the carrier's pace, so his feet hold the turf and the man on him keeps step.
+      const was = this.at.get(d.carrierId), mps = was && dtS > 0 ? Math.hypot(c.x - was.x, c.z - was.z) / dtS : d.pair.loopMps ?? 0;
+      this.at.set(d.carrierId, { x: c.x, z: c.z });
+      const rate = d.pair.loopMps ? Math.min(N.dragRate[1], Math.max(N.dragRate[0], mps / d.pair.loopMps)) : 1;
+      out.set(d.holderId, { root: { x: c.x + d.off.x, z: c.z + d.off.z, heading: turn(d.from.heading, c.heading + A.yaw, k) }, force: { action: d.pair.action.a, rate } });
       // The carrier stays exactly on the sim.
-      out.set(d.carrierId, { root: c, force: { action: d.pair.action.b } });
+      out.set(d.carrierId, { root: c, force: { action: d.pair.action.b, rate } });
       return true;
     });
     for (const [id, off] of this.back) {

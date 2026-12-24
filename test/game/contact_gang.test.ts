@@ -95,7 +95,8 @@ describe('drag', () => {
     }
   });
   it('a kit with no drag pair draws him as today', () => {
-    const c = on({}), { held } = run(c);
+    const none: NextContactApi = { pairedContact: ((kind: string, a: Root2, b: Root2, o: object) => { if (kind === 'drag') throw new Error('no contact pair'); return kitModule.pairedContact(kind as 'tackle', a, b, o); }) as NonNullable<NextContactApi['pairedContact']> };
+    const c = on(none), { held } = run(c);
     expect(c.dragging()).toEqual([]);
     expect(held.at(-1)!.get('rb')).toBeUndefined();
   });

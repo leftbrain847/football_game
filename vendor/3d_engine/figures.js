@@ -24,10 +24,11 @@ import { createClothSim } from './cloth.js';
 import { HAIR_STRANDS } from './hair_strands.js';
 import { applyBodyFat, withFatMorphs } from './body_fat.js';
 import { armAbduction, abductArms } from './arm_pose.js';
+import { JOINT_SKIN, installJointSkin, centreJoints, jointTransform } from './joint_skin.js';
 import { addExpressions, followMorphs, mouthBag, teethMesh, shadeTeeth, expressionWeights, EXPRESSIONS } from './expressions.js';
 import {
   GEAR, dequantizeSkinned, readMorphSet, mergeMorphSets, attachMorphs, morphJoints, restJoints, gearContext, garmentShell, mergeShells, coverBody,
-  weldMap, comp, loftShell, bodyProfile, bodyMeasures, garmentMaterial, outfitFor, textAtlas, blockGlyph, attachToBone, pickLod, paintedShellMaterial, sceneCost,
+  weldMap, comp, loftShell, panelShell, bodyProfile, bodyMeasures, garmentMaterial, outfitFor, textAtlas, blockGlyph, attachToBone, pickLod, paintedShellMaterial, sceneCost,
 } from './gear.js';
 
 export const FIGURES = {
@@ -270,21 +271,23 @@ export function fitFor(assets, spec) {
   assets.cache.set(key, f); return f;
 }
 
+/** Where gearLevel() keeps an outfit's level in assets.cache (gear_worker.js fills it from a worker). Its own prefix: an outfit key may hold '|', so gearFor's keys can't collide with these. */
+export const gearKey = (spec, outfit, level) => `gearL|${level}|${specKey(spec)}|${outfit.key}`;
+
 /**
  * One detail level's gear for a body spec and an outfit shape: { gear, bodyIndex, pins? } for the body mesh `level`
  * (a mesh name such as 'body_lod2'), or null if the body has no such mesh. Cached on the assets under its own key, and
  * gearFor fills every level from here, so the two never disagree. A game that draws only one level builds only that one.
  */
 export function gearLevel(assets, spec, outfit, level) {
-  // its own prefix: an outfit key may hold '|', so gearFor's keys can't collide with these
-  const key = `gearL|${level}|${specKey(spec)}|${outfit.key}`; if (assets.cache.has(key)) return assets.cache.get(key);
+  const key = gearKey(spec, outfit, level); if (assets.cache.has(key)) return assets.cache.get(key);
   const body = bodyFor(assets, spec), geo = body.geos[level];
   if (!geo) { assets.cache.set(key, null); return null; }
   const boneIndex = Object.fromEntries(assets.skeleton.bones.map((b, i) => [b.name, i]));
   const weld = weldMap(geo);
   // the garments see the body's own extent by height (arms left out), measured on the full mesh
   const ctx = { ...body.ctx, profile: profileFor(assets, body, boneIndex), measures: measuresFor(body, boneIndex) };
-  const shells = outfit.garments.map((gm) => (gm.loft ? loftShell(geo, gm, ctx, { boneIndex }) : garmentShell(geo, gm, ctx, { boneIndex, weld }))).filter((sh) => sh.index.count);
+  const shells = outfit.garments.map((gm) => (gm.loft ? loftShell(geo, gm, ctx, { boneIndex }) : gm.panel ? panelShell(geo, gm, ctx, { boneIndex }) : garmentShell(geo, gm, ctx, { boneIndex, weld }))).filter((sh) => sh.index.count);
   const out = { gear: mergeShells(shells, { seams: outfit.seams }), bodyIndex: coverBody(geo, outfit.garments, ctx, { boneIndex }) };
   // loose cloth (src/cloth.js): each vertex's pin from its garment (1 rides the skin), by slot, at its rest place
   if (outfit.cloth) {
@@ -397,7 +400,8 @@ float skNoise(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 
     vec2 px = vec2(skDetail.y); float near = 1.0 - smoothstep(0.6, 1.6, length(fwidth(vMapUv)) / px.x);
     if (near > 0.0) {
       vec3 b = (texture2D(map, vMapUv + vec2(px.x, 0)).rgb + texture2D(map, vMapUv - vec2(px.x, 0)).rgb + texture2D(map, vMapUv + vec2(0, px.y)).rgb + texture2D(map, vMapUv - vec2(0, px.y)).rgb) * 0.25;
-      diffuseColor.rgb = max(diffuseColor.rgb + (diffuseColor.rgb - b) * skDetail.x * near, 0.0);
+      vec3 c = texture2D(map, vMapUv).rgb; // against the texture itself: diffuseColor already has the material's tint in it (a tinted face went black up close)
+      diffuseColor.rgb *= max(c + (c - b) * skDetail.x * near, 0.0) / max(c, vec3(1e-3));
     }
     // this pixel's region settings: the base regions weighted, then the joint's own where the body bends
     float wr[7]; wr[0] = vSkA.x; wr[1] = vSkA.y; wr[2] = vSkA.z; wr[3] = vSkA.w; wr[4] = vSkB.x; wr[5] = vSkB.y; wr[6] = vSkB.z;
@@ -455,13 +459,21 @@ export const KIT_THREE = {
   MeshStandardMaterial: THREE.MeshStandardMaterial, MeshPhysicalMaterial: THREE.MeshPhysicalMaterial, Mesh: THREE.Mesh, Group: THREE.Group,
   Vector2: THREE.Vector2, Vector3: THREE.Vector3, Quaternion: THREE.Quaternion, Matrix4: THREE.Matrix4, Color: THREE.Color, MathUtils: THREE.MathUtils,
   FrontSide: THREE.FrontSide, BackSide: THREE.BackSide, DoubleSide: THREE.DoubleSide,
+  // the street kit: props centred by their box, PBR surfaces
+  Box3: THREE.Box3, Texture: THREE.Texture, RepeatWrapping: THREE.RepeatWrapping, SRGBColorSpace: THREE.SRGBColorSpace,
+  // its vehicle meshes and animals
+  Object3D: THREE.Object3D, BoxGeometry: THREE.BoxGeometry, TorusGeometry: THREE.TorusGeometry, CircleGeometry: THREE.CircleGeometry,
+  LatheGeometry: THREE.LatheGeometry, ExtrudeGeometry: THREE.ExtrudeGeometry, Shape: THREE.Shape, Path: THREE.Path,
+  AnimationClip: THREE.AnimationClip, AnimationMixer: THREE.AnimationMixer,
+  // the castle kit: one texture array, packed meshes, carts drawn many at once
+  DataArrayTexture: THREE.DataArrayTexture, LinearFilter: THREE.LinearFilter, LinearMipmapLinearFilter: THREE.LinearMipmapLinearFilter, Sphere: THREE.Sphere, InstancedMesh: THREE.InstancedMesh,
 };
 
 /** The toolkit an outfit's hooks get: three's classes (KIT_THREE), the atlas drawing helpers and the shell paint. */
 export const FIGURE_TOOLKIT = { THREE: KIT_THREE, blockGlyph, paintedShellMaterial };
 
 /**
- * A dressed, shaped figure. o: { spec (character spec), skin (tone key), outfit (a kit recipe), team (teamCache()),
+ * A dressed, shaped figure. o: { spec (character spec), skin (tone key), skinTint ('#rrggbb' over the tone's texture: src/crowd_skin.js), outfit (a kit recipe), team (teamCache()),
  * names (every name the team's atlas should hold), device ('phone' | 'desktop'), level (start level), face (a face
  * spec, src/faces.js: its shape on the full body and eyes, its skin, eye colour, hair and beard; `skin` is then unused),
  * faceDetail (the close-up face bake: finer face mesh for folds, light through thin tissue; default off), hairStrands (GPU
@@ -474,7 +486,8 @@ export const FIGURE_TOOLKIT = { THREE: KIT_THREE, blockGlyph, paintedShellMateri
  * ground: how high to set root.position.y so the soles stand on y = 0 (the gear's lowest point at rest, over the levels built).
  */
 export function makeFigure(assets, o = {}) {
-  const spec = o.spec || { values: {} }, device = o.device || 'phone', outfit = o.outfit, team = o.team || teamCache();
+  const spec = o.spec || { values: {} }, device = o.device || 'phone';
+  let outfit = o.outfit, team = o.team || teamCache(); // let: setOutfit swaps them
   const body = timed('figure.morphs', () => bodyFor(assets, spec)); // load_marks.js: the shaped body (cached per body spec)
   const root = cloneSkinned(assets.gltf.scene); root.name = 'figure';
   const meshes = {}; let skeleton = null;
@@ -486,12 +499,20 @@ export function makeFigure(assets, o = {}) {
   const bakeT = LOAD_MARKS.on ? {} : undefined, bake0 = performance.now();
   const faced = o.face ? bakeFace(assets, spec, o.face, { detail: !!o.faceDetail, arms: body.arms, armJoints: body.joints, timings: bakeT }) : null; // the close-up bake only where asked (it costs ~0.5 s a face)
   if (faced && bakeT) { addSpan('figure.bake', bake0); for (const [k, v] of Object.entries(bakeT)) addSpan(`figure.bake.${k}`, 0, v); } // load_marks.js: the bake and its steps
+  // limbs keep their width as they bend (src/joint_skin.js): the body here, each level's gear as it is built
+  const jointed = (m) => { if (JOINT_SKIN.on && installJointSkin()) { centreJoints(m.geometry, skeleton.bones, body.joints); m.applyBoneTransform = jointTransform; } return m; };
   const expr = faced && o.expressions !== false ? timed('figure.expressions', () => addExpressions(faced.body)) : null; // FACS action units (src/face_muscles.js), near level
   if (faced) for (const n of ['body', 'eyes']) if (meshes[n] && faced[n]) meshes[n].geometry = faced[n];
   if (expr && meshes.body) meshes.body.updateMorphTargets();
-  const face = faced ? timed('figure.faceParts', () => faceParts(assets, o.face, { skinMaterial, device, lobes: o.skinLobes, geometry: faced.body, helmet: (outfit?.headwear ?? (outfit ? 'helmet' : 'none')) === 'helmet', strands: (o.hairStrands ?? (o.faceDetail && HAIR_STRANDS.on)) ? device : null })) : null;
+  for (const m of Object.values(meshes)) jointed(m);
+  const face = faced ? timed('figure.faceParts', () => faceParts(assets, o.face, { skinMaterial, device, lobes: o.skinLobes, geometry: faced.body, helmet: ['helmet', 'hat'].includes(outfit?.headwear ?? (outfit ? 'helmet' : 'none')), strands: (o.hairStrands ?? (o.faceDetail && HAIR_STRANDS.on)) ? device : null })) : null;
   // skin and eyes
-  const skinMat = face ? face.skin : shared(assets, `skin|${o.skin}`, () => skinMaterial(assets.skins[o.skin] || Object.values(assets.skins)[0] || null, assets.normal));
+  // skinTint ('#rrggbb', src/crowd_skin.js): the tone texture times this colour, one material per tone and tint (same program)
+  const skinMat = face ? face.skin : shared(assets, `skin|${o.skin}|${o.skinTint || ''}`, () => {
+    const m = skinMaterial(assets.skins[o.skin] || Object.values(assets.skins)[0] || null, assets.normal);
+    if (o.skinTint) m.color.set(o.skinTint);
+    return m;
+  });
   const eyeMat = face ? face.eyes : shared(assets, 'eyes', () => new THREE.MeshStandardMaterial({ map: typeof document !== 'undefined' || typeof OffscreenCanvas !== 'undefined' ? eyeTexture() : null, roughness: 0.15 }));
   for (const [n, m] of Object.entries(meshes)) m.material = n === 'eyes' ? eyeMat : skinMat;
   // gear: built per detail level by buildGear(k); lazyLevels builds a level the first time it is shown (setLevel)
@@ -499,6 +520,8 @@ export function makeFigure(assets, o = {}) {
   const levels = FIGURES.levels[device] || FIGURES.levels.phone, byLevel = levels.map(() => []);
   let fit = null, cells = {}, mat = null;
   const gearOf = (k) => gearLevel(assets, spec, outfit, levels[k]);
+  const dress = () => { // the outfit's fit, atlas cells and material (again on setOutfit)
+  fit = null; cells = {}; mat = null;
   if (outfit) {
     fit = fitFor(assets, spec);
     if (!team.atlas) {
@@ -509,18 +532,22 @@ export function makeFigure(assets, o = {}) {
     team.material ||= garmentMaterial({ ...outfit.material, atlas: team.atlas.texture });
     mat = outfitFor(team.material, outfit.prints ? outfit.prints(cells, body.ctx) : []);
   }
+  };
+  dress();
+  const bare = {}; // each level's body geometry before any gear cut it (setOutfit puts it back)
   let clothMesh = null;
   // level k's gear mesh and the body index that hides the skin under it (k's body mesh gets its own geometry view)
   const buildGear = (k) => {
     const n = levels[k], src = meshes[n], lv = outfit ? gearOf(k) : null; if (!src || !lv) return null;
     // loose cloth moves per figure at the near level: its own copy of the geometry (the sim writes attributes to it)
     const own = outfit.cloth && k === 0 && lv.pins;
-    const gm = new THREE.SkinnedMesh(own ? lv.gear.clone() : lv.gear, mat); gm.name = `${n}_gear`; gm.frustumCulled = false; if (own) gm.userData.owned = gm.geometry;
+    if (JOINT_SKIN.on) centreJoints(lv.gear, skeleton.bones, body.joints);
+    const gm = jointed(new THREE.SkinnedMesh(own ? lv.gear.clone() : lv.gear, mat)); gm.name = `${n}_gear`; gm.frustumCulled = false; if (own) gm.userData.owned = gm.geometry;
     gm.bind(skeleton, src.bindMatrix); src.parent.add(gm);
     // the body without the skin under the gear: its own geometry view over the shared attributes
     const bg = new THREE.BufferGeometry(); for (const [at, attr] of Object.entries(src.geometry.attributes)) bg.setAttribute(at, attr); bg.setIndex(src.geometry.userData.subdiv ? remapIndex(src.geometry, lv.bodyIndex) : lv.bodyIndex); // a finer face (face_subdiv.js)
     bg.morphAttributes = src.geometry.morphAttributes; bg.morphTargetsRelative = src.geometry.morphTargetsRelative;
-    bg.boundingSphere = src.geometry.boundingSphere; src.geometry = bg;
+    bg.boundingSphere = src.geometry.boundingSphere; bare[n] ||= src.geometry; src.geometry = bg;
     meshes[gm.name] = gm;
     if (outfit.cloth && k === 0 && lv.pins) clothMesh = gm;
     return gm;
@@ -548,22 +575,40 @@ export function makeFigure(assets, o = {}) {
   }
   // rigid pieces (a helmet): built once per team and detail, hung on their bones (after the skeleton is shaped)
   const pieces = byLevel.map(() => []);
-  const hasPieces = !!(outfit?.pieces && fit);
+  let hasPieces = !!(outfit?.pieces && fit);
   const refit = new THREE.Matrix4();
-  // a face changes the head a little: the shared pieces are moved and scaled from the body's head to this one
-  if (hasPieces && faced) {
+  // an outfit that fits its pieces to the head (outfit.fitsHead: a cap sized like a waistband) builds them per figure
+  // over this figure's own head; otherwise a face changes the head a little and the shared pieces are moved and scaled
+  // from the body's head to this one
+  let ownHead = !!(outfit?.fitsHead && faced);
+  const setRefit = () => { refit.identity(); if (hasPieces && faced && !ownHead) {
     const f0 = fit, f1 = headFit(faced.body, assets.skeleton), sc = f1.size.map((x, i) => x / f0.size[i]);
     refit.makeTranslation(...f1.center).multiply(new THREE.Matrix4().makeScale(...sc)).multiply(new THREE.Matrix4().makeTranslation(...f0.center.map((x) => -x)));
-  }
+  } };
+  setRefit();
+  // the body's gear context (joints, profile, measures), for pieces placed on the body (shoulder boards); with ownHead
+  // the profile is the faced body's (its head as baked)
+  let pctx = null;
+  const pieceCtx = () => {
+    if (pctx) return pctx;
+    const boneIndex = Object.fromEntries(assets.skeleton.bones.map((b, i) => [b.name, i]));
+    const profile = ownHead ? bodyProfile(faced.body, boneIndex, FIGURES.limbs) : profileFor(assets, body, boneIndex);
+    return (pctx = { ...body.ctx, profile, measures: measuresFor(body, boneIndex) });
+  };
+  const ownPieces = []; // built for this figure alone (ownHead): disposed with it
   const buildPieces = (k) => {
     if (!hasPieces) return;
     const anyMesh = meshes[levels[0]] || Object.values(meshes)[0], detail = FIGURES.pieceDetail[k] || 'far';
-    const pkey = `${detail}|${specKey(spec)}`; let built = team.pieces.get(pkey);
-    if (!built) { built = outfit.pieces(FIGURE_TOOLKIT, fit, cells, detail, team.atlas.texture); team.pieces.set(pkey, built); }
+    const pkey = `${detail}|${specKey(spec)}`; let built = ownHead ? null : team.pieces.get(pkey);
+    if (!built) {
+      built = outfit.pieces(FIGURE_TOOLKIT, ownHead ? headFit(faced.body, assets.skeleton) : fit, cells, detail, team.atlas.texture, pieceCtx());
+      if (ownHead) ownPieces.push(...built); else team.pieces.set(pkey, built);
+    }
     for (const pc of built) {
       const grp = new THREE.Group(); grp.name = `${pc.name || 'piece'}_${detail}`;
       for (const part of pc.meshes) { const m = new THREE.Mesh(part.geometry, part.material); m.name = part.name || ''; m.castShadow = true; grp.add(m); }
-      attachToBone(anyMesh, pc.bone, grp, refit.clone().multiply(new THREE.Matrix4().makeTranslation(...pc.at)));
+      // the face's refit moves pieces on the head only (shoulder boards stay where the body puts them)
+      attachToBone(anyMesh, pc.bone, grp, (pc.bone === 'Head' ? refit.clone() : new THREE.Matrix4()).multiply(new THREE.Matrix4().makeTranslation(...pc.at)));
       pieces[k].push(grp);
     }
   };
@@ -602,6 +647,37 @@ export function makeFigure(assets, o = {}) {
       for (const h of hairs) h.mesh.visible = k <= h.upTo;
       level = k; return true;
     },
+    /** The outfit worn now (null: the bare body). */
+    get outfit() { return outfit; },
+    /**
+     * Change clothes at runtime, on the same skeleton (a motion player bound to the figure keeps playing): next is an
+     * outfit (a uniform, casual, underwearOutfit()) or null for the bare body. o: { team } (the cache the new outfit's
+     * atlas and material are shared through; default a fresh one: pass one per outfit to share it between figures).
+     * The old gear and pieces are taken off (shared ones stay cached), the level shown is built in the new outfit (a lazy
+     * figure builds its other levels when first shown again), and the ground is measured again (onGround on a change).
+     */
+    setOutfit(next, so = {}) {
+      for (const [k, n] of levels.entries()) {
+        const gm = meshes[`${n}_gear`];
+        if (gm) { gm.removeFromParent(); gm.userData.owned?.dispose(); delete meshes[`${n}_gear`]; }
+        if (bare[n] && meshes[n]) { meshes[n].geometry.dispose(); meshes[n].geometry = bare[n]; } // the view only: attributes are shared
+        for (const p of pieces[k]) p.removeFromParent();
+        pieces[k].length = 0;
+      }
+      for (const pc of ownPieces) for (const part of pc.meshes) { part.geometry.dispose(); part.material.dispose(); }
+      ownPieces.length = 0;
+      if (cloth) { cloth.dispose(); cloth = null; }
+      clothMesh = null; pctx = null;
+      outfit = next || null; team = so.team || teamCache();
+      dress();
+      hasPieces = !!(outfit?.pieces && fit); ownHead = !!(outfit?.fitsHead && faced); setRefit();
+      for (const [k, n] of levels.entries()) { byLevel[k].length = 0; if (meshes[n]) byLevel[k].push(meshes[n]); if (meshes.eyes && k <= FIGURES.eyesUpTo) byLevel[k].push(meshes.eyes); built[k] = !lazy || !outfit; }
+      const before = -low, show = Math.max(0, level); low = 0;
+      if (!lazy && outfit) for (const k of levels.keys()) buildLevel(k); // eager: every level, as makeFigure does
+      level = -1; fig.setLevel(show);
+      const g = low ? -low : 0; if (fig.ground !== g || g !== before) { fig.ground = g; fig.onGround?.(g); }
+      return fig;
+    },
     /** Pick the detail level for an eye position (Vector3, world). opts as setLevel ({ build: false } never builds). */
     update(eye, opts) { const p = new THREE.Vector3(); root.getWorldPosition(p); return fig.setLevel(pickLod(p.distanceTo(eye), device), opts); },
     cost: () => sceneCost(root),
@@ -629,6 +705,7 @@ export function makeFigure(assets, o = {}) {
     dispose() {
       for (const m of Object.values(meshes)) if (m.material !== skinMat && m.material !== eyeMat && m.material !== team.material) m.material.dispose?.();
       if (face) { face.dispose(); for (const g of Object.values(faced)) g?.dispose(); }
+      for (const pc of ownPieces) for (const part of pc.meshes) { part.geometry.dispose(); part.material.dispose(); }
       if (clothMesh) { cloth?.dispose(); clothMesh.userData.owned?.dispose(); }
       for (const h of hairs) if (h.mesh.name === 'mouth' || h.mesh.name === 'teeth') { h.mesh.geometry.dispose(); for (const mt of [].concat(h.mesh.material)) mt.dispose(); }
       root.removeFromParent();

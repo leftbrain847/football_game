@@ -35,7 +35,7 @@ import type { ContactExtra, ContactPair, PlayerKit, Root2 } from './players';
 /** What a contact does to one player this frame: where his root goes and what he plays (null: his own pick). */
 export interface Held {
   root: Root2;
-  force: { action: string; rate?: number } | null;
+  force: { action: string; rate?: number; from?: number } | null;
 }
 
 interface Member {
@@ -452,8 +452,8 @@ export class Contacts {
     const lieS = c.downMs !== undefined && c.atMs !== undefined ? Math.max(this.timing.minLieS, c.downMs / 1000 - (nowMs - c.atMs) / 1000 - pair.duration - this.getUpOf(pair) / getUpRateOf(this.getUpOf(pair), this.timing)) : null;
     // The third bodies: only those the kit has a clip for; the rest stay as today (leaning, stood clear).
     const extras: Extra[] = [];
-    const extra = (id: string, part: ContactExtra | null | undefined, from: Root2) => {
-      if (!part) return;
+    const extra = (id: string, part: ContactExtra | null | undefined, from: Root2): boolean => {
+      if (!part || (part.pair && extras.some((e) => e.part.pair === part.pair))) return false;
       for (const r of this.runs) {
         r.members = r.members.filter((m) => m.id !== id);
         r.extras = r.extras.filter((e) => e.id !== id);
@@ -463,10 +463,12 @@ export class Contacts {
       this.leans.delete(id);
       this.drags.take([id], true);
       extras.push({ id, part, from, at: from });
+      return true;
     };
     for (const m of c.join ?? []) {
       const root = shown.get(m.id);
-      if (root) extra(m.id, pair.join?.(root, m.angle, this.scaleOf(m.id)), root);
+      // Too late or on the wrong side to go down with him: he lands on the pile.
+      if (root && !extra(m.id, pair.join?.(root, m.angle, this.scaleOf(m.id)), root)) extra(m.id, pair.pile?.(root, this.scaleOf(m.id)), root);
     }
     for (const m of c.pile ?? []) {
       const root = shown.get(m.id);
