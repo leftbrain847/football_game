@@ -56,7 +56,7 @@ export interface SpreadWarmConfig {
   levelRestFrames: number;
   /** Men a frame who take a finer level already sewn: quick, but not free for 22 at once (0.2 s headless). */
   sewnAtOnce: number;
-  /** New bodies a line-up builds itself; past that a man wears the closest one built, for that line-up only. Infinity: never. */
+  /** New bodies a line-up builds itself; past that a man wears the closest one of his kind built, until his own is. Infinity: never. */
   buildAtLineUp: number;
   /** Pre-build the other two units as soon as the players are in, in every pause, not only at the change of possession. */
   early: boolean;

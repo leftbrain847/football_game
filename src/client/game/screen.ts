@@ -2174,7 +2174,7 @@ export function runGame(
     if (kitIn) preBuildEarly();
     // Men lent a body for this line-up: their own first, for the next.
     const lent = field.takeBorrowed();
-    if (lent.length) incoming = [...field.incomingJobs(lent, 'far'), ...incoming];
+    if (lent.length) incoming = [...field.incomingJobs(lent, field.lineUpLevel), ...incoming];
   }
 
   // The lined-up snap a league step hands `newSnap`.

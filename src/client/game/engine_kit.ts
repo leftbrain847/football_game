@@ -248,7 +248,7 @@ export async function loadEngineKit(): Promise<PlayerKit> {
       const own = opts.body;
       if (!own || !(own.heightIn > 0)) return null;
       const him = figureBody(opts), on = [...(wardrobe.get(`${levelOf({ detail })}|${(outfitOf(t, opts) as { key: string }).key}`)?.values() ?? [])];
-      const kin = on.filter((b) => b.type === him.type), near = (kin.length ? kin : on).sort((a, b) => Math.abs(a.bmi - him.bmi) - Math.abs(b.bmi - him.bmi))[0];
+      const near = on.filter((b) => b.type === him.type).sort((a, b) => Math.abs(a.bmi - him.bmi) - Math.abs(b.bmi - him.bmi))[0];
       // The same build at his own height: the weight that gives it (3d_engine reads builds as weight for height).
       return near ? { heightIn: own.heightIn, weightLb: near.bmi / bmiOf(own.heightIn, 1), position: near.position as FigureBody['position'] } : null;
     },

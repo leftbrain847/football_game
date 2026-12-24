@@ -17,6 +17,8 @@ async function field(kit: any): Promise<any> {
   return f;
 }
 
+const look = (f: any, z: number, phase = 'presnap') => f.pickDetail({ camera: { x: 0, y: 1, z }, lens: { fovDeg: 14, device: 'phone' } }, phase);
+
 describe('when a slice may run', () => {
   it('never while the ball is live, and only after its rest', () => {
     const due = (phase: string, since: number) => sliceDue(phase, since, SPREAD_WARM.holdPhases, SPREAD_WARM.restFrames);
@@ -108,7 +110,6 @@ describe('what is built ahead stays built', () => {
 describe('a camera that goes close', () => {
   const eight: any = { players: Array.from({ length: 8 }, (_, i) => man(`P${i}`, i % 2 ? 'DL' : 'WR', i % 2 ? 'defense' : 'offense', 10 + 4 * i)), ball: {}, timeMs: 0 };
   const sizes: any = Object.fromEntries(eight.players.map((p: any, i: number) => [p.id, { heightIn: 72 + i, weightLb: 190 + 15 * i, position: i % 2 ? 'DT' : 'WR' }]));
-  const look = (f: any, z: number, phase = 'presnap') => f.pickDetail({ camera: { x: 0, y: 1, z }, lens: { fovDeg: 14, device: 'phone' } }, phase);
   const levels = (f: any): string[] => [...f.figures.values()].map((x: any) => x.detail);
 
   it('brings one man up at a time, rested between, the biggest on screen first, and none while the ball is live', async () => {
@@ -244,6 +245,41 @@ describe('a line-up of men nobody has built', () => {
     f.setPlay(next, 0, {}, theirs);
     expect(f.takeBorrowed()).toEqual([]);
     expect(made).toEqual(next.players.map((p: any) => theirs[p.id]));
+    f.dispose();
+  }, 60_000);
+
+  it('with a closer camera he still gets his own kind of body, and a redraw leaves him in it', async () => {
+    const { kit, made, f } = await load();
+    const first = men(8, 0), next = men(8, 20), theirs = measures(next, 13);
+    // Everybody so far built at mid: the camera is close before they line up.
+    f.setPlay(men(1, 90), 0, {}, measures(men(1, 90), 0));
+    look(f, 40);
+    f.setPlay(first, 0, {}, measures(first, 0));
+    look(f, 40);
+    expect(f.commonDetail()).toBe('mid');
+    f.setSolid({ offense: '#2f6fde', defense: '#d9372c' });
+    f.buildAtLineUp = 2;
+    f.levelRest = 6;
+    made.length = 0;
+    f.setPlay(next, 0, {}, theirs);
+    expect(f.lineUpLevel).toBe('mid');
+    const lent = f.takeBorrowed();
+    expect(lent.length).toBeGreaterThan(3);
+    const wore = [...made];
+    for (const w of lent) {
+      const i = next.players.findIndex((p: any) => p.id === w.id);
+      expect(wore[i].position).toBe(theirs[w.id].position);
+      expect(Math.abs(wore[i].weightLb - theirs[w.id].weightLb)).toBeLessThan(45);
+    }
+    // A highlight before the snap, his own body built meanwhile: he does not change where he stands.
+    for (const j of f.incomingJobs(lent, f.lineUpLevel)) j();
+    made.length = 0;
+    f.setUnpainted(new Set([next.players[0].id]));
+    expect(made).toEqual(wore);
+    made.length = 0;
+    f.setPlay(next, 0, {}, theirs);
+    expect(made).toEqual(next.players.map((p: any) => theirs[p.id]));
+    expect(kit.ready(f.teams[0], { role: 'OL', body: lent[0].body }, 'mid')).toBe(true);
     f.dispose();
   }, 60_000);
 

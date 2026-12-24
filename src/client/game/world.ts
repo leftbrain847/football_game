@@ -234,6 +234,11 @@ export class FieldPlay {
   buildAtLineUp = Infinity;
   private builtNow = 0;
   private readonly borrowed: WarmBody[] = [];
+  /** Who wears a borrowed body in this line-up, and which. */
+  private readonly lent = new Map<string, FigureBody>();
+  private redrawing = false;
+  /** The level most men were drawn at as this line-up came on: where bodies are borrowed, and built for those who borrowed. */
+  lineUpLevel: FigureDetail = 'far';
   private levelWait = 0;
   /** The bodies `incomingJobs` has built for these teams' caches (team, body, detail). */
   private preBuilt: { teams: unknown; keys: Set<string> } = { teams: null, keys: new Set() };
@@ -528,17 +533,30 @@ export class FieldPlay {
 
   /**
    * His options as he can be built now. A line-up builds `buildAtLineUp` new bodies; past that, a man whose own isn't
-   * built wears the closest one that is, for this line-up only, and his own goes on the list (`takeBorrowed`): a
+   * built wears the closest of his kind that is, until his own is, and his own goes on the list (`takeBorrowed`): a
    * turnover in the first plays brought on 22 men nobody had built, 1.3 s in one frame headless.
    */
   private dressable(p: RenderView['players'][number], team: Team, opts: PlayerOptions): PlayerOptions {
     const kit = this.kit, t = this.teams![team];
-    if (!opts.body || opts.closeFace || !kit.ready || !kit.closestBuilt || this.buildAtLineUp === Infinity || FIGURE_DETAILS.some((x) => kit.ready!(t, opts, x))) return opts;
-    if (this.builtNow++ < this.buildAtLineUp) return opts;
-    const body = kit.closestBuilt(t, opts, 'far');
-    if (!body || !kit.ready(t, { ...opts, body }, 'far')) return opts;
-    this.borrowed.push({ team, id: p.id, number: opts.number, body: opts.body });
-    return { ...opts, body };
+    if (!opts.body || opts.closeFace || !kit.ready || !kit.closestBuilt || this.buildAtLineUp === Infinity) return opts;
+    if (!(this.redrawing && this.lent.has(p.id)) && FIGURE_DETAILS.some((x) => kit.ready!(t, opts, x))) return opts;
+    // Drawn again as he stands (a highlight, a new paint): the body he has.
+    const has = this.lent.get(p.id);
+    if (has) return { ...opts, body: has };
+    if (this.redrawing) return opts;
+    if (this.builtNow < this.buildAtLineUp) {
+      this.builtNow++;
+      return opts;
+    }
+    // Where most men are drawn there are the most bodies to choose from.
+    for (const x of [this.lineUpLevel, ...FIGURE_DETAILS]) {
+      const body = kit.closestBuilt(t, opts, x);
+      if (!body || !kit.ready(t, { ...opts, body }, x)) continue;
+      this.borrowed.push({ team, id: p.id, number: opts.number, body: opts.body });
+      this.lent.set(p.id, body);
+      return { ...opts, body };
+    }
+    return opts;
   }
 
   /** The men lined up in a borrowed body since the last call: their own are to be built (`incomingJobs`) for the next line-up. */
@@ -603,7 +621,18 @@ export class FieldPlay {
   /** Paint each side (or each team) one solid color (the toy-soldier look), or put the uniforms back (null); the play on the field is redrawn. */
   setSolid(colours: FigurePaint): void {
     this.solid = colours && ('team' in colours || colours.offense || colours.defense) ? colours : null;
-    if (this.last) this.setPlay(this.last.view, this.last.offense, this.last.numbers, this.last.bodies, this.last.looks);
+    if (this.last) this.redraw();
+  }
+
+  /** The play on the field built again as it stands: the same men in the same bodies. */
+  private redraw(): void {
+    const l = this.last!;
+    this.redrawing = true;
+    try {
+      this.setPlay(l.view, l.offense, l.numbers, l.bodies, l.looks);
+    } finally {
+      this.redrawing = false;
+    }
   }
 
   /** Who keeps his uniform under a painted look (by player id); the play on the field is redrawn when it changes. */
@@ -611,7 +640,7 @@ export class FieldPlay {
     const same = ids.size === this.unpainted.size && [...ids].every((i) => this.unpainted.has(i));
     if (same) return;
     this.unpainted = new Set(ids);
-    if (redraw && this.last && this.solid) this.setPlay(this.last.view, this.last.offense, this.last.numbers, this.last.bodies, this.last.looks);
+    if (redraw && this.last && this.solid) this.redraw();
   }
 
   /** A blob under a player or the ball: a dark shadow, or a soft pool of light when the look gives it a color. */
@@ -654,8 +683,12 @@ export class FieldPlay {
   setPlay(view: RenderView, offense: Team, numbers: Record<string, number> = {}, bodies: Record<string, FigureBody> = {}, looks: Record<string, FigureLook> = {}): void {
     this.offense = offense;
     this.last = { view, offense, numbers, bodies, looks };
-    this.builtNow = 0;
-    this.borrowed.length = 0;
+    if (!this.redrawing) {
+      this.builtNow = 0;
+      this.borrowed.length = 0;
+      this.lent.clear();
+      this.lineUpLevel = this.commonDetail() ?? this.lean.fallbackDetail;
+    }
     // Who was on the field keeps the detail he was drawn at (a level he has, so nothing new is built for him).
     if (this.figures.size) {
       this.lastDetail.clear();
