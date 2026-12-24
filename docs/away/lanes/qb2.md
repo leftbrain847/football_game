@@ -16,6 +16,7 @@
 - 21:34 to 22:05 no workspace (account at its running-chat limit).
 - 22:12 `qb2-for_all_features` moved onto `in-all_features` 7e0270b9: 573 tests pass, `fuzz.mjs --n 200` clean, played upright in a browser with everything on.
 - 22:13 PL's worst thing 3 (the throw is for the wrong man), 1,560 throws at a random receiver's dot with every feature on: placement off 468 name the wrong man; on, 0 for a tap and 20 for a 2 yard drag (two dots close together, slants and mesh).
+- 23:20 in the last all-features build. 00:10 #446 was green twice but `main` moved first both times; took in #429 and #441, and folded `qb2-placement_help` in to save a CI run.
 
 ## Questions
 - Q1: a drag held 650 ms leaves as a bullet. Recommendation and default: keep it; one number (`DEFAULT_PLACEMENT_DRAG.bulletMs`) if it feels early on a phone.
