@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { hooks, key, places, press, rec, start, stop, wait } from '../tap_screen_harness';
-import { DEFAULT_DU_PAD, duArms, duCallout, duChoices, duInput, duSwipe, duWords, type DuChoices } from '../../../src/game';
+import { controlsHelp, DEFAULT_DU_PAD, duArms, duCallout, duChoices, duHelp, duInput, duSwipe, duWords, type DuChoices } from '../../../src/game';
 import { PAD_WAYS } from '../../../src/game/pad_swipe';
 import { rushAction } from '../../../src/game/motion_pick';
 import { duRing, DU_LOOK } from '../../../src/client/game/next/du_draw';
@@ -40,6 +40,16 @@ describe('the d-pad on defense, the rules', () => {
     expect(duRing({ bestInMs: DU_LOOK.leadMs + 1, timing: 0 })).toBeNull();
     expect(duRing({ bestInMs: DU_LOOK.leadMs, timing: 0 })).toEqual({ r: DU_LOOK.farPx, now: false });
     expect(duRing({ bestInMs: 0, timing: 1 })).toEqual({ r: DU_LOOK.nearPx, now: true });
+  });
+  it('the Controls sheet says what the pad and the keys really do', () => {
+    for (const touch of [true, false]) {
+      const base = controlsHelp(touch ? 'touch' : 'keys'), sheet = duHelp(base, touch);
+      const rows = sheet.find((s) => s.title === 'On defense, move by move')!.rows;
+      if (touch) expect(JSON.stringify(sheet)).not.toContain('The big button');
+      else for (const k of Object.keys(DEFAULT_DU_PAD.keys)) expect(rows.some((r) => new RegExp(`\\b${k.toUpperCase()}\\b`).test(r.how)), k).toBe(true);
+      // Everything else stands as it was.
+      expect(sheet.filter((s) => !s.title.startsWith('On defense'))).toEqual(base.filter((s) => !s.title.startsWith('On defense')));
+    }
   });
   it('each move has its clip', () => {
     expect([rushAction('swim', 1), rushAction('rip', 1), rushAction('rip', -1), rushAction('bull')]).toEqual(['rush_swim', 'rush_rip', 'rush_rip_l', 'block_engage']);

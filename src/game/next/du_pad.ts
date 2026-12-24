@@ -8,6 +8,7 @@
 import { duBallMoves, duRushCue, type DefenderAction, type PlayerInput, type PlayState, type ResolvedConfig, type Vec } from '../../../engine/src';
 import { RUSH_MOVES, type DefMove } from '../../../engine/src/config/next/du';
 import { DEFAULT_CAMERA_DIAL, screenToField } from '../camera_dial';
+import { keyLabel, type HelpRow, type HelpSection } from '../help';
 import { PAD_ARMS, type PadArm, type PadArmSpec } from '../flick_pad';
 import { PAD_WAYS, padWay } from '../pad_swipe';
 
@@ -142,4 +143,27 @@ export function duCallout(events: PlayState['events'], youId: string | null, c: 
     return q < c.words.mistimedUnder ? (e.early ? c.words.early : c.words.late) : c.words.stopped;
   }
   return null;
+}
+
+/**
+ * The Controls sheet with "Your defender" on: how the d-pad (or the keys) plays defense, in place of the big button's row.
+ * Keys come from `keys` and `strafeKey`, so the sheet can't drift from what they do.
+ */
+export function duHelp(sections: readonly HelpSection[], touch: boolean, c: DuPadConfig = DEFAULT_DU_PAD): HelpSection[] {
+  const key = (...ways: PadArm[]) => Object.entries(c.keys).filter(([, w]) => ways.includes(w)).map(([k]) => keyLabel(k)).join(' / ');
+  const on = (pad: string, ...ways: PadArm[]) => (touch ? `D-pad ${pad}` : key(...ways));
+  const rows: HelpRow[] = [
+    { action: 'Off the ball', how: `${touch ? 'Tap the d-pad' : 'Space'} as the ball is snapped, never before` },
+    { action: 'Swim, rip, spin', how: touch ? 'Blocked: swipe the d-pad ◀ ▶, ↖ ↗ or ↙ ↘ as the ring closes' : `Blocked, as the ring closes: ${key('left', 'right')}, ${key('upLeft', 'upRight')}, ${key('downLeft', 'downRight')}` },
+    { action: 'Bull rush', how: on('▲', 'up') },
+    { action: 'Set him up', how: 'Steer him one way, then go the other: arrows mark the open side' },
+    { action: 'Pick it, or knock it down', how: `Ball in the air: ${on('▲', 'up')} or ${on('▼', 'down')}` },
+    { action: 'Big hit', how: `${on('▲', 'up')} near the man with the ball, as the ring closes. Miss and you are on the ground` },
+    { action: 'Hands up', how: `${on('▼', 'down')} near the passer as he throws` },
+    { action: 'Strafe', how: touch ? 'Keep the stick inside its inner ring' : `Hold ${keyLabel(c.strafeKey)}` },
+  ];
+  return sections.flatMap((s) => (s.title !== 'On defense' ? [s] : [
+    { ...s, rows: s.rows.map((r) => (r.action === 'Make a play' && touch ? { ...r, how: 'Tap the d-pad: it says what a tap does' } : r)) },
+    { title: 'On defense, move by move', rows },
+  ]));
 }
