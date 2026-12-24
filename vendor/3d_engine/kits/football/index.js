@@ -35,3 +35,5 @@ export const footballKit = {
   morphSets: { full: { json: `${here}body.morphs_full.json`, bin: `${here}body.morphs_full.bin` } },
 };
 export default footballKit;
+export { withFootballWork, WORK_CLIP_NAMES } from './motion/work.js';
+export { createGaze, GAZE } from './gaze.js';

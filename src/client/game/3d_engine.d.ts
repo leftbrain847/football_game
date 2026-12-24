@@ -180,6 +180,23 @@ declare module '3d_engine/kits/football/motions.js' {
   export function footballMotionTable(meta: unknown): { clips: Record<string, { duration: number; speed: number; loop: boolean }>; actions: Record<string, unknown> };
 }
 
+/** Movement clips baked at load over the football library, and eyes that follow a point (kits/football/motion/work.js, gaze.js). */
+declare module '3d_engine/kits/football/motion/work.js' {
+  export const WORK_CLIP_NAMES: string[];
+  export const FOOTBALL_WORK: { actions: Record<string, Record<string, unknown>> };
+  export function withFootballWork<T>(lib: T, skeleton: unknown, engine: { bakeInto: unknown; keyedClip: unknown; mirrorKeyed: unknown }): T;
+}
+declare module '3d_engine/kits/football/gaze.js' {
+  export function createGaze(skeleton: unknown): { weight: number; release(): void; look(point: { x: number; y: number; z: number } | null, dt: number): void };
+}
+declare module '3d_engine/motion_bake.js' {
+  export const bakeInto: unknown;
+}
+declare module '3d_engine/motion_author.js' {
+  export const keyedClip: unknown;
+  export const mirrorKeyed: unknown;
+}
+
 /** Paired contact (pure): which clips two colliding players play and where each stands (kits/football/contact.js). */
 declare module '3d_engine/kits/football/contact.js' {
   export interface ContactRoot { x: number; z: number; heading: number }
