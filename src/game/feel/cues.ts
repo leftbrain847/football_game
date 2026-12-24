@@ -81,8 +81,8 @@ export function gameDayCues(events: readonly SimEvent[], hits: readonly Hit[], t
       case 'catch': case 'interception': add('slap', c.slap); break;
       case 'tackle': case 'sack': add('turf', c.land, c.landMs, down); break;
       case 'dive': if (!e.made) add('turf', c.land, c.landMs); break;
-      // Off balance (`engine/src/sim/next/bc_stumble.ts`): a hand down as he fights for his feet, or down he goes.
-      case 'stumble': if (e.phase !== 'recover') add('turf', e.phase === 'fall' ? c.land : c.land * 0.4, e.phase === 'fall' ? 60 : c.landMs); break;
+      // Off balance (`engine/src/sim/next/bc_stumble.ts`): a hand down as he fights for his feet. If he falls, the tackle in the same tick is heard.
+      case 'stumble': if (e.phase === 'start') add('turf', c.land * 0.4, c.landMs); break;
       case 'incomplete': add('turf', c.land * 0.6, c.landMs); break;
       case 'ball_down': add('whistle', c.whistle, c.whistleMs); break;
       default: break;

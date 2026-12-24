@@ -65,10 +65,10 @@ describe('what a tick sounds like', () => {
     expect(samples).toHaveLength(DEFAULT_FEEL_CUES.padsPerTick);
     expect(samples[0]!.gain).toBeGreaterThan(samples[1]!.gain);
   });
-  it('a stumble is a scuff, a fall a thump, and getting his feet back is silent', () => {
+  it('a stumble is a scuff; a fall is heard as its tackle, and getting his feet back is silent', () => {
     const s = (phase: 'start' | 'recover' | 'fall') => gameDayCues([{ type: 'stumble', phase, carrierId: 'b', defenderId: 'a', side: 1, timeMs: 0 }], [], 0, ctx).samples;
-    expect(s('fall')[0]!.id).toBe('turf');
-    expect(s('start')[0]!.gain).toBeLessThan(s('fall')[0]!.gain);
+    expect(s('start').map((x) => x.id)).toEqual(['turf']);
+    expect(s('fall')).toEqual([]);
     expect(s('recover')).toEqual([]);
   });
   it('a hit is heard where it happens, and so is the man landing', () => {
