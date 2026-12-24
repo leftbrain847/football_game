@@ -16,6 +16,7 @@ import {
   defaultDefender,
   defenderAction,
   nearestDefenderToBall,
+  catchPlan,
   createPlay,
   DEFAULT_GAME_CONFIG,
   deepMerge,
@@ -223,7 +224,7 @@ import { overrideCamera, type CamAdjust } from '../../game/camera_adjust';
 import { drawCameraDial, drawHike, drawHoldDial, drawPadCalls, drawMarks, drawPlacing, drawStartRing, drawTrail } from './flick_draw';
 import { padPick, type PadDirection, type PadPlay } from '../../game/pad_plays';
 import { carryOn, countRush, DEFAULT_AFTER_WHISTLE, inTail, rushCounting, rushKey, rushOffer, rushWay, stillCarrying, type CarryRun, type RushCount, type RushKind } from '../../game/after_whistle';
-import { DEFAULT_PAD_SWIPE, padGesture, PAD_WAYS } from '../../game/pad_swipe';
+import { DEFAULT_PAD_SWIPE, padGesture, padWay, PAD_WAYS } from '../../game/pad_swipe';
 import { DEFAULT_PRESNAP_CAMERA, holdDialCentre, holdStep, scrollHold, startHold, stickTurn, type CameraHold } from '../../game/presnap_camera';
 import { attackSign } from '../../game/frame';
 import { fixedCamera, type FixedCameraHeld } from '../../game/camera_fixed';
@@ -235,6 +236,7 @@ import { controlAt, DEFAULT_CONTROL_PLACES, dropControl, picksUpOnLongPress, res
 import { loadRunRealism, runRealismPanel, saveRunRealism } from '../run_realism';
 import { runRealismLayer } from '../../game/run_realism';
 import { DEFAULT_NEXT_SETTINGS, nextLayers } from '../../game/next';
+import { catchPadWords, catchWay, DEFAULT_CATCH_PAD } from '../../game/next/ct_pad';
 import { loadNext, nextPanel, saveNext } from './next/panel';
 import { stumbleCallout } from '../../game/next/bc';
 import { sharedLevel, sharedLevelWords } from '../../game/shared_level';
@@ -1569,6 +1571,10 @@ export function runGame(
   /** Their ball, lined up or live: you play a defender. */
   // Watching: nobody is yours to steer, on either side of the ball.
   const defending = () => !watching && stage.kind === 'theirs' && stage.step !== 'call';
+  /** Your pass is in the air and you may say how it is caught (feature `ct`, src/game/next/ct_pad.ts); else null. */
+  const catchNow = () => (!watching && yours() ? catchPlan(curr, cfg()) : null);
+  /** Fingers on the d-pad during the flight, and where they landed: one lifted after the catch as a tap is not a pitch. */
+  const catchTouches = new Map<number, Vec>();
   const dpr = () => Math.min(window.devicePixelRatio || 1, C.stage.maxPixelRatio);
   // The field's box: the 3D canvas (the overlay matches it). On a phone held sideways the play picker docks beside the
   // field and the canvas narrows to the rest (game.css), so the camera frames the play in what's left uncovered.
@@ -3449,6 +3455,8 @@ export function runGame(
     drawFlickNow(performance.now());
     if (canTurn() && padCalls() && !hidden) drawPadCalls(hud.overlay, padCentre(), PAD_WAYS.map((way) => SWIPE.labels[way]), SWIPE);
     if (controlsOn && rushed.hurry) drawPadCalls(hud.overlay, padCentre(), PAD_WAYS.map((way) => (way === 'up' ? AW.labels.hurry : way === 'down' && rushed.spike ? AW.labels.spike : '')), SWIPE);
+    const catching = controlsOn && !hidden ? catchNow() : null;
+    if (catching) drawPadCalls(hud.overlay, padCentre(), catchPadWords(PAD_WAYS, catching), SWIPE);
     if (turned && canTurn() && !hidden) drawHoldDial(hud.overlay, holdCentre(), PRE.dialR, holdS, PRE.words.unit, holdTouch !== null);
     if (sling) hud.drawPull({ x: sling.start.x, y: sling.start.y }, { x: sling.start.x + sling.pull.x, y: sling.start.y + sling.pull.y });
     drawPointers(w, h);
@@ -3776,6 +3784,12 @@ export function runGame(
       // With the ball to throw it is a tap on the field too, until it swipes: the lift throws, or the hold a bullet.
       if (!(throwControl === 'tap' && canThrow())) return;
     }
+    if (!placing && !covered && catchNow() && within(p, padCentre(), PL.radiusPx.moves)) {
+      catchTouches.set(e.pointerId, { ...p });
+      const g = padGesture(p, p, 0, 0, padCentre(), PL.longPressMs, SWIPE);
+      if (g?.kind === 'way') pending.push({ type: 'catchCall', call: catchWay(g.way) });
+      return;
+    }
     if (stage.kind === 'live' && within(p, padCentre(), PL.radiusPx.moves)) carryRun = carryOn(carryRun, now, AW);
     // After the whistle, your ball again: a press on the d-pad waits for its lift (`rushLift`).
     if (rushNow().hurry && within(p, padCentre(), PL.radiusPx.moves)) {
@@ -4060,6 +4074,8 @@ export function runGame(
       } else hud.setHint(CONTROL_PLACES.noRoom, true);
       return;
     }
+    const catchFrom = catchTouches.get(e.pointerId);
+    catchTouches.delete(e.pointerId);
     const d = padTouches.get(e.pointerId);
     if (d) {
       padTouches.delete(e.pointerId);
@@ -4142,8 +4158,13 @@ export function runGame(
         if (late?.kind === 'move') queueMove(late);
         return;
       }
+      if (catchFrom) return;
       lateralTaps = { count: (lateralTaps?.count ?? 0) + 1, at: now };
       return;
+    }
+    // Still in the air: a swipe on the d-pad calls the catch its way.
+    if (catchFrom && catchNow() && Math.hypot(p.x - catchFrom.x, p.y - catchFrom.y) >= SWIPE.swipeMinPx) {
+      return void pending.push({ type: 'catchCall', call: catchWay(padWay(p.x - catchFrom.x, p.y - catchFrom.y)) });
     }
     if (!sling || e.pointerId !== sling.id) return;
     sling.samples.push({ ...p, at: now });
@@ -4335,6 +4356,11 @@ export function runGame(
       touchFirst = coarse;
       if (!e.repeat) queueMove(mk);
       return;
+    }
+    const how = !e.repeat && catchNow() ? DEFAULT_CATCH_PAD.keys[key] : undefined;
+    if (how) {
+      e.preventDefault();
+      return void pending.push({ type: 'catchCall', call: how });
     }
     const aud = moment === 'presnap' && !e.shiftKey ? audibleOfKey(audibleList(), digit, selectedId !== null) : null;
     if (aud) {

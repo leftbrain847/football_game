@@ -1,0 +1,79 @@
+/**
+ * Catch types (`config/next/ct.ts`): how the receiver goes for a pass. A person calls it while the ball is in the air
+ * (`catchCall`); an engine-run receiver, or a person who says nothing, gets the automatic pick from who is near the ball
+ * as it comes down. Seeded like every contest; it makes no rolls of its own. Off: `catchPlan` is null, no call is taken.
+ */
+import type { ResolvedConfig } from '../../config/game';
+import type { CatchCall } from '../../config/next/ct';
+import { distance, type Vec } from '../../math/vec';
+import { diskParams } from '../diskParams';
+import { goalLineY } from '../field';
+import { diskOf, type PlayState, type Stone } from '../state';
+
+/** His height against the man's, by their bodies (a role's neutral body when unknown), in inches. */
+function tallerBy(a: Stone, b: Stone, config: ResolvedConfig): number {
+  const inches = (d: Stone): number => d.body?.heightIn ?? config.body.neutral[d.role].heightIn;
+  const m = config.next.ct.maxInches;
+  return Math.max(-m, Math.min(m, inches(a) - inches(b)));
+}
+
+function nearestDefender(state: PlayState, at: Vec): { d: Stone; yds: number } | null {
+  let best: { d: Stone; yds: number } | null = null;
+  for (const d of state.disks) {
+    if (d.side !== 'defense' || d.dormant) continue;
+    const yds = distance(d.pos, at);
+    if (!best || yds < best.yds) best = { d, yds };
+  }
+  return best;
+}
+
+/** The automatic pick for a ball coming down at `to`, from where everyone is now. */
+export function autoCatchCall(state: PlayState, to: Vec, config: ResolvedConfig): CatchCall {
+  const A = config.next.ct.auto;
+  const yds = nearestDefender(state, to)?.yds ?? Infinity;
+  if (yds <= A.contestYds) return to.y - state.losY >= A.highFromYds || to.y >= goalLineY(config.sport) ? 'high' : 'secure';
+  return yds <= A.hitYds ? 'secure' : 'run';
+}
+
+export interface CatchPlan {
+  receiverId: string;
+  call: CatchCall;
+  by: 'person' | 'auto';
+}
+
+/** Who goes for the pass in the air and how, as things stand now; `null` with the feature off or no pass up. */
+export function catchPlan(state: PlayState, config: ResolvedConfig): CatchPlan | null {
+  const ball = state.ball;
+  if (!config.next.ct.enabled || state.phase !== 'live' || ball.status !== 'inFlight' || ball.lateral) return null;
+  const mine = state.catchCall?.launchMs === ball.launchMs ? state.catchCall.call : null;
+  return { receiverId: ball.targetId, call: mine ?? autoCatchCall(state, ball.to, config), by: mine ? 'person' : 'auto' };
+}
+
+/** The person's call for the ball in the air; the last one in time stands. Ignored with no pass up, or too late. */
+export function callCatch(state: PlayState, call: CatchCall, config: ResolvedConfig): PlayState {
+  const ball = state.ball;
+  if (!config.next.ct.enabled || !config.next.ct.calls[call] || ball.status !== 'inFlight' || ball.lateral) return state;
+  if (ball.arriveMs - state.timeMs < config.next.ct.lateMs) return state;
+  return { ...state, catchCall: { call, launchMs: ball.launchMs } };
+}
+
+/** What the plan does to the contest at `to`: the receiver's edge, and the ball's own. */
+export function catchEdge(state: PlayState, plan: CatchPlan, to: Vec, config: ResolvedConfig): { id: string; bonus: number; reachScale: number; ground: number } {
+  const C = config.next.ct, spec = C.calls[plan.call];
+  const me = diskOf(state.disks, plan.receiverId);
+  const near = nearestDefender(state, to);
+  const contested = !!near && near.yds <= Math.max(C.auto.contestYds, diskParams(config, near.d).catchRadiusYds);
+  const height = contested && me ? spec.perInch * tallerBy(me, near.d, config) : 0;
+  return { id: plan.receiverId, bonus: (contested ? spec.contested : spec.open) + height, reachScale: spec.reachScale, ground: spec.ground };
+}
+
+/** Just caught by the planned receiver: he gathers himself as the call has it (his speed now, and his top speed for a while). */
+export function gather(state: PlayState, plan: CatchPlan, config: ResolvedConfig): PlayState {
+  const spec = config.next.ct.calls[plan.call];
+  if (!state.yac || state.phase !== 'live' || state.yac.carrierId !== plan.receiverId || spec.speedShare >= 1) return state;
+  return {
+    ...state,
+    disks: state.disks.map((d) => (d.id === plan.receiverId ? { ...d, vel: { x: d.vel.x * spec.speedShare, y: d.vel.y * spec.speedShare } } : d)),
+    yac: { ...state.yac, armSlow: { factor: spec.speedShare, untilMs: state.timeMs + spec.gatherMs } },
+  };
+}

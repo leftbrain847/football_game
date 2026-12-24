@@ -12,6 +12,7 @@ export * from './step';
 export * from './advanceDisk';
 export * from './ballFlight';
 export * from './contest';
+export * from './next/ct_catch';
 export * from './endPlay';
 export * from './observe';
 export * from './throwBall';

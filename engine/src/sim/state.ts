@@ -7,6 +7,7 @@ import type { ContestKind } from '../config/sport';
 import type { ThrowStyle } from '../config/qb';
 import type { StumbleState } from './next/bc_stumble';
 import type { MoveKind } from '../config/moves';
+import type { CatchCall } from '../config/next/ct';
 import type { DecisionRecord, Tendencies } from '../config/learning';
 import type { Vec } from '../math/vec';
 import type { Platform } from './next/qb_body';
@@ -176,6 +177,8 @@ export type SimEvent =
   | { type: 'jump'; defenderId: string; timeMs: number; quality: number }
   /** The person's defender dove at the carrier (`made` = brought him down). */
   | { type: 'dive'; defenderId: string; carrierId: string; timeMs: number; made: boolean }
+  /** The ball came down: how its receiver went for it (`next.ct`), called by the person or picked for him. */
+  | { type: 'catchCall'; receiverId: string; call: CatchCall; by: 'person' | 'auto'; timeMs: number }
   /** The person's rusher tried a move on his blocker (`made` = he's free). */
   | { type: 'rushMove'; defenderId: string; timeMs: number; made: boolean }
   /** The carrier made a move (`sim/moves.ts`): whom it was on and how it went, with its timing share (0–1). */
@@ -370,6 +373,8 @@ export interface PlayState {
   control: Vec;
   /** The person's chosen pace for his carrier (`pace` input, `moves.pace`): a share of his speed. Absent: full. */
   pace?: number;
+  /** How the person wants the pass in the air caught, and which throw it was for (`next.ct`). Absent until he says. */
+  catchCall?: { call: CatchCall; launchMs: number };
   /** Set from the catch until the ball is down. */
   yac: CarryState | null;
   /** The offense's call (set pre-snap; a pass unless a run is called). */
