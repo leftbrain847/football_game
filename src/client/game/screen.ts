@@ -239,9 +239,8 @@ import { flickArmOf, DEFAULT_FLICK_THROW, DEFAULT_FLICK_TUNING, flickLabel, flic
 import { controlAt, DEFAULT_CONTROL_PLACES, dropControl, picksUpOnLongPress, resolvePlaces, shownPlaces, withHudTop, type ControlId, type LayoutKind } from '../../game/control_places';
 import { loadRunRealism, runRealismPanel, saveRunRealism } from '../run_realism';
 import { runRealismLayer } from '../../game/run_realism';
-import { DEFAULT_NEXT_SETTINGS, nextHas, nextLayers } from '../../game/next';
+import { DEFAULT_NEXT_SETTINGS, NEXT_FEATURES, nextHas, nextLayers } from '../../game/next';
 import { MQ_OFF } from '../../game/next/mq';
-import { DEFAULT_NEXT_SETTINGS, NEXT_FEATURES, nextLayers } from '../../game/next';
 import { FEEL_FEATURES, feelOn } from '../../game/feel/settings';
 import { FeelSound } from './feel_sound';
 import { kickHeard } from '../../game/feel/crowd';
