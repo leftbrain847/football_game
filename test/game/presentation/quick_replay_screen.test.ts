@@ -41,13 +41,15 @@ describe('the quick replay on the screen', () => {
     await whistled(true);
     await wait(kept.afterWhistleMs + kept.coverMs + 200);
     expect(button()).toContain('Skip replay ▸');
-    const steps = rec.steps.length, before = JSON.stringify(h().game());
+    // The play's own ending may still tick; nothing is sent to it, and the game stands as the whistle left it.
+    rec.sent.length = 0;
+    const before = JSON.stringify(h().game());
     // The picture is the replay's: its camera is far below the game's.
     const cam = rec.camera as { position: { y: number } };
     expect(cam.position.y).toBeLessThan(12);
     await wait(1000);
     expect(h().stage().kind).toBe('result');
-    expect(rec.steps.length - steps).toBeLessThan(80);
+    expect(rec.sent).toEqual([]);
     expect(JSON.stringify(h().game())).toBe(before);
     await wait(kept.maxMs + 2000);
     expect(h().stage().kind).toBe('call');
@@ -56,6 +58,7 @@ describe('the quick replay on the screen', () => {
   it('a tap on the field skips it at once', async () => {
     await whistled(true);
     await wait(kept.afterWhistleMs + kept.coverMs + 400);
+    expect(button()).toContain('Skip replay ▸');
     press({ x: 195, y: 300 }).up();
     await wait(40);
     expect(h().stage().kind).toBe('call');
@@ -64,12 +67,59 @@ describe('the quick replay on the screen', () => {
     for (const into of [400, kept.afterWhistleMs + kept.coverMs + 400]) {
       await whistled(true);
       await wait(into);
+      expect(h().stage().kind).toBe('result');
       const p = places().moves;
       for (let i = 0; i < 2; i++) { press({ x: p.x, y: p.y - 42 }).up(); await wait(120); }
       expect(['presnap', 'call']).toContain(h().stage().kind);
       expect(h().game().hurry).toBe(true);
       stop();
     }
+  });
+  it('one press up as it ends holds it for the second: the hurry-up, not the picker', async () => {
+    await whistled(true);
+    const p = places().moves, up = async () => { press({ x: p.x, y: p.y - 42 }).up(); await wait(100); };
+    // To the last moments of the way out, found by stepping up to it.
+    let left = kept.afterWhistleMs + kept.coverMs * 2 + kept.maxMs;
+    for (; left > 0; left -= 50) {
+      await wait(50);
+      if (h().stage().kind !== 'result') break;
+    }
+    const whole = kept.afterWhistleMs + kept.coverMs * 2 + kept.maxMs - left;
+    stop();
+    await whistled(true);
+    await wait(whole - 250);
+    expect(h().stage().kind).toBe('result');
+    await up();
+    await wait(300);
+    expect(h().stage().kind).toBe('result');
+    await up();
+    expect(h().game().hurry).toBe(true);
+  });
+  it('Sim drive pressed over a replay of their snap ends it with their drive', async () => {
+    localStorage.setItem('football-game.next-gameplay.v1', JSON.stringify({ on: true, off: [] }));
+    await lineUp(390, 844, 'run', { clocked: true });
+    (hooks as unknown as { theirBall: () => void }).theirBall();
+    await wait(1500);
+    key('1');
+    for (let i = 0; i < 400 && h().play().phase !== 'resolved'; i++) await wait(50);
+    const cam = rec.camera as { position: { y: number } };
+    for (let i = 0; i < 80 && cam.position.y > 12; i++) await wait(50);
+    expect(cam.position.y).toBeLessThan(12);
+    key('s');
+    await wait(100);
+    expect(cam.position.y).toBeGreaterThan(12);
+  });
+  it('the last play of the first half: none', async () => {
+    await whistled(true, { clocked: true });
+    stop();
+    await lineUp(390, 844, 'run', { clocked: true });
+    const clock = h().game().clock!;
+    Object.assign(clock, { quarter: 2, secondsLeft: 2 });
+    key(' ');
+    for (let i = 0; i < 400 && h().play().phase !== 'resolved'; i++) await wait(50);
+    expect(h().game().clock!.quarter).toBe(3);
+    await wait(kept.afterWhistleMs + kept.coverMs + 200);
+    expect(button()).not.toContain('Skip replay ▸');
   });
   it('one feature off in the settings: none', async () => {
     localStorage.setItem('football-game.next-gameplay.v1', JSON.stringify({ on: true, off: ['pt'] }));

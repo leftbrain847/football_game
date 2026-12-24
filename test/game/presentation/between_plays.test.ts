@@ -70,8 +70,8 @@ describe('between plays', () => {
     expect(r.next.whole).toBe(true);
   });
   it('a drive starts: a matchup of two men on these teams, never the same twice', () => {
-    const f = smallFranchise(), ids = Object.keys(f.teams).slice(0, 2) as [string, string];
-    const ls = matchLineups(f, ids[0], ids[1]);
+    const f = smallFranchise(), ids = Object.keys(f.rosters).slice(0, 2) as [string, string];
+    const ls = matchLineups(f, ids[0], ids[1])!;
     let b = startBetween(), log: PlayRecord[] = [];
     const seen: string[] = [];
     for (let i = 0; i < 6; i++) {
@@ -84,6 +84,7 @@ describe('between plays', () => {
       }
       ({ b, log } = played([{ offense, outcome: 'interception' }], r.next, log));
     }
+    expect(seen.length).toBeGreaterThan(0);
     expect(new Set(seen).size).toBe(seen.length);
   });
   it('the cards are up for a moment, not a wait', () => {

@@ -27,7 +27,7 @@ export interface QuickReplayConfig {
   beatenMinYds: number;
   /** A sack or a stop on the last down earns one. */
   lastDown: number;
-  /** Snaps since the last replay before another, so the rhythm holds. A score or a turnover doesn't wait. */
+  /** Snaps since the last replay before another, so the rhythm holds. A touchdown, a safety or a turnover doesn't wait. */
   gapSnaps: number;
   /** None in the last this many seconds of a half or the game: the clock is the story then. */
   lateClockS: number;
@@ -114,11 +114,12 @@ export function replayWorthy(f: ReplayFacts, c: QuickReplayConfig = DEFAULT_QUIC
   if (f.hurry || (f.halfLeftS !== null && f.halfLeftS <= c.lateClockS)) return null;
   if (f.outcome === 'touchdown') return 'touchdown';
   if (f.outcome === 'interception' || f.outcome === 'fumbleLost') return 'turnover';
+  if (f.outcome === 'safety') return 'stop';
   if (f.since < c.gapSnaps) return null;
   const thrown = f.events.some((e) => e.type === 'catch');
   if (f.yards >= (thrown ? c.passYds : c.runYds)) return 'big';
   if (f.yards >= c.beatenMinYds && beatenMen(f.events) >= c.beaten) return 'moves';
-  if (f.outcome === 'turnoverOnDowns' || f.outcome === 'safety' || (f.down >= c.lastDown && f.events.some((e) => e.type === 'sack'))) return 'stop';
+  if (f.outcome === 'turnoverOnDowns' || (f.down >= c.lastDown && f.events.some((e) => e.type === 'sack'))) return 'stop';
   return null;
 }
 
@@ -138,17 +139,20 @@ export function replayKey(events: readonly SimEvent[], yards: number, losCross: 
   const sack = last('sack');
   if (sack) return { atMs: sack.timeMs, id: sack.qbId, angle: 'sideline' };
   const caught = last('catch');
+  // Pitched after the catch: the man who got it last is the story, not the one who gave it up.
+  const pitched = last('lateral');
   const beat = [...events].reverse().find((e) => e.type === 'brokenTackle' || (e.type === 'move' && e.outcome === 'beat' && !!e.defenderId));
   const carrier = [...events].reverse().map((e) => (e.type === 'tackle' || e.type === 'move' ? e.carrierId : e.type === 'touchdown' ? e.scorerId : e.type === 'handoff' || e.type === 'directSnap' || e.type === 'lateral' ? e.toId : e.type === 'catch' ? e.receiverId : e.type === 'scramble' ? e.qbId : null)).find((id) => id !== null) ?? null;
   // Most of it after the catch, and a man beaten on the way: the run is the story.
-  if (caught && !(beat && beat.timeMs > caught.timeMs && yards - caught.yards > caught.yards)) return { atMs: caught.timeMs, id: caught.receiverId, angle: 'sideline' };
+  if (caught && !(pitched && pitched.timeMs > caught.timeMs) && !(beat && beat.timeMs > caught.timeMs && yards - caught.yards > caught.yards)) return { atMs: caught.timeMs, id: caught.receiverId, angle: 'sideline' };
   if (!carrier) {
     const miss = last('incomplete');
     const id = miss?.defenderId ?? miss?.targetId ?? null;
     return miss && id ? { atMs: miss.timeMs, id, angle: 'sideline' } : null;
   }
   const end = last('touchdown') ?? last('tackle');
-  const atMs = beat?.timeMs ?? losCross ?? end?.timeMs ?? null;
+  const own = beat && !(pitched && pitched.timeMs > beat.timeMs) ? beat : null;
+  const atMs = own?.timeMs ?? pitched?.arriveMs ?? losCross ?? end?.timeMs ?? null;
   return atMs === null ? null : { atMs, id: carrier, angle: 'front' };
 }
 

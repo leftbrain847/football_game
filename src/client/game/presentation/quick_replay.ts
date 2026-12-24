@@ -84,21 +84,21 @@ export class QuickReplay {
   }
 
   /**
-   * Its clock, called each frame the game isn't held. `sinceMs`: real ms since the whistle; `ready`: the ending has been
-   * seen and no finger or count is waiting. True once, when it is over and the game may go on.
+   * Its clock, called each frame the game isn't held. `sinceMs`: real ms since the whistle; `seen`: the ending has been
+   * seen; `free`: no finger or count is waiting on the d-pad. True once, when it is over and the game may go on.
    */
-  tick(now: number, sinceMs: number, ready: boolean): boolean {
+  tick(now: number, sinceMs: number, seen: boolean, free: boolean): boolean {
     if (this.phase === 'idle') return false;
     const dt = this.lastNow === null ? 0 : Math.min(100, Math.max(0, now - this.lastNow));
     this.lastNow = now;
     this.at += dt;
     if (this.phase === 'armed') {
-      if (ready && sinceMs >= this.cfg.afterWhistleMs) this.sweep('in');
+      if (seen && free && sinceMs >= this.cfg.afterWhistleMs) this.sweep('in');
     } else if (this.phase === 'in') {
       if (this.at >= this.cfg.coverMs) this.begin();
     } else if (this.phase === 'play') {
-      if (replayAt(this.plan!, this.at).done) this.sweep('out');
-    } else if (this.at >= this.cfg.coverMs) {
+      if (free && replayAt(this.plan!, this.at).done) this.sweep('out');
+    } else if (free && this.at >= this.cfg.coverMs) {
       this.stop();
       return true;
     }
