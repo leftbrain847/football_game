@@ -27,6 +27,7 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - `src/league/playlog` (used by client_shell, game_screen)
 
 ## Current state
+- `recomputeKick` (replay.ts) applies the kick row's `layer` when it has one (a kick struck on the game screen, `next.ki`); league kicks have none.
 - The League section looks back only (Story, Trends, Seasons, Plays with the league's variety charts; docs/decisions/reorg_2026_12_22.md). Players, hall and staff styles are in Roster, film in Film, rules in Design, simming on Team (`src/client/league/sim_panel.ts`), storage in Team's File menu.
 - `applySetup` on a preseason start (no draft on): players reshaped, then every depth chart made again; `firstSeasonOf` = the season the rules start with (`src/league/lab/setup.ts`).
 - A reel entry (`store/reels.ts`) may carry `looks` (the two TeamSpecs, clamped, no rosters) so Watch in 3D works with its league closed; older entries and files read as before.
@@ -57,6 +58,7 @@ Files other areas import (changing these can break them; typecheck and tests cat
 
 - A beaten move now emits a brokenTackle (engine, A1, 2026-12-17). A league game's injury roll reads it as a 'missed' contact, so game results and injuries change; the goldens in `test/league/` are re-pinned (long fingerprint too). Plays and inputs change because the event stream gained the event.
 - Spot = real forward progress (engine `yac.tackle.forwardProgressOnly`, on since 2026-12-18): a driven-back carrier is spotted at the contact y, so league game results change; `test/league/` fingerprint (long too) and stepper goldens re-pinned.
+- `SnapOverride.against` (`match.ts`, 2026-12-23, docs/decisions/next_ad.md): on your ball, the other team's defensive call in place of its staff's, from the game screen's Smarter defense. It is the snap's call: run, logged, filmed and replayed as played; the staff's own side lean stays off that snap. Absent in every sim, so nothing moves.
 
 ## Next
 - Line changes: the screen's chips (B4) send setMotion/setRoute; AI audibles (A7, below) read `lineChangeViolations` too. Defense audibles and changing the play at the line are not built. A view with a carrier on a man the engine can't hand to (`canReceiveHandoff`) is a design check, not in it.
