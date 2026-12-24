@@ -16,6 +16,7 @@ import { moveTick, setPace, startMove } from './moves';
 import { stumbleTick } from './next/bc_stumble';
 import { aiMoveTick } from './aiMoves';
 import { trenchTick } from './trenches';
+import { rushTick } from './next/ol_rush';
 import { separate } from './collide';
 import { releaseTick } from './release';
 import { handoffTick, rereadLane } from './run';
@@ -82,6 +83,8 @@ function stepTick(state: PlayState, inputs: PlayerInput[], config: ResolvedConfi
 
   if (hike) s = snap(s, config);
   if (s.phase === 'live') s = rereadLane(handoffTick(s, config), config);
+  // Rush moves, stunts and late blitzes (`next.ol.rush`).
+  if (s.phase === 'live' && config.next.ol.enabled) s = rushTick(s, config);
   if (s.phase === 'live') s = trenchTick(s, config);
   // Bodies don't overlap (`body.collision`): after everyone has moved and the blocks are placed.
   if (s.phase === 'live') s = separate(s, config);

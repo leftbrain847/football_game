@@ -152,6 +152,12 @@ export type SimEvent =
   | { type: 'block'; blockerId: string; defenderId: string; timeMs: number }
   /** A lineman (or back) takes on a rusher; a second blocker joining is another `engage`. */
   | { type: 'engage'; blockerId: string; rusherId: string; timeMs: number }
+  /** Two linemen swap lanes: `leadId` goes first, `looperId` comes round behind him (`next.ol.rush`). */
+  | { type: 'stunt'; leadId: string; looperId: string; timeMs: number }
+  /** A called linebacker blitz that comes late (`next.ol.rush`). */
+  | { type: 'delayedBlitz'; rusherId: string; timeMs: number }
+  /** A blocker leaves a double team for a man coming late (`next.ol.rush`). */
+  | { type: 'passOff'; blockerId: string; rusherId: string; timeMs: number }
   /** A rusher gets off his block. */
   | { type: 'shed'; rusherId: string; timeMs: number }
   | { type: 'sack'; rusherId: string; qbId: string; timeMs: number; yards: number }
@@ -331,6 +337,20 @@ export interface LineState {
   edges?: string[];
   /** A gap scheme's pulling linemen (`run.plays[].pullers`), fixed at the snap. Absent when none pull. */
   pullers?: string[];
+  /** The rush's plan (`next.ol.rush`), called at the snap. Absent with the feature off. */
+  plan?: RushPlan;
+}
+
+/** What the rushers mean to do this snap (`sim/next/ol_rush.ts`). */
+export interface RushPlan {
+  /** Rusher id → his first move, an index into `DECISIONS.rush`. */
+  first: Record<string, number>;
+  /**
+   * Men who don't come straight away, until they are blocked or passed off: a stunt's looper (behind `leadId`) or a late
+   * blitzer. `laneX`: where he turns in; `goMs`: when he did (`null` = not yet), `untilMs`: when he does at the latest;
+   * `seenMs`: when the line has seen him (he can't be blocked before).
+   */
+  late: Record<string, { kind: 'loop' | 'delay'; leadId?: string; laneX: number | null; goMs: number | null; untilMs: number; seenMs: number }>;
 }
 
 /** The defender the person controls (playing defense). */
