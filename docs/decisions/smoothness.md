@@ -1,0 +1,33 @@
+# Smoothness
+
+J, 2026-12-18: no stall before the snap or after the whistle. Lane PF of the 2026-12-23 away run: measure, then fix the worst first.
+
+- **How it is measured:** `tools/smoothness/measure.mjs` plays real snaps headless with real taps (390x844, `--nodraw` so the software GPU's own time is out of it) and reports each stage's frame gaps and the page's own work per frame; `hitches.mjs` names the functions in each long task. The numbers are the machine's, for before and after. They are never a phone's.
+- **Players' shadows** (`src/client/game/shadow_cost.ts`, `SHADOW_COST`): three keeps one shader choice per material, and bodies (skinned) and helmets (rigid) shared one depth material, so the shader was worked out again for nearly every shadow of every frame. Skinned meshes now cast through a depth material of their own with the same settings. The helmet's strap and face mask cast none: on and off differ by at most 2 of 255 on the toy boards and 7 on grass, in about 110 of 329,160 pixels.
+- **The warm-up draw** (`Stage.drawOffscreen`, `warmTarget`) drew into an ordinary target, which gets shaders of its own (no tone mapping, linear color). Phones draw straight to the screen, so there a second set was linked that no frame used, and the screen's own still linked on their first frame: on phones its target now passes for the screen. Desktop draws through post effects into an ordinary target, so it keeps one.
+- **Building the players** (`SPREAD_WARM` in src/game/warm.ts): one man's gear was one job of 40-170 ms, and 22 ran back to back: in the picker, before the snap, into the first live play, and again right after the whistle at a change of possession. Each is now three jobs (body, gear, helmet: `PlayerKit.warmBody`, `warm`, `warmPieces`), with drawn frames between them and none while the ball is live. The other two units start as soon as the players are in and use every pause (`early`), so a turnover has little left to build; one in the first plays still has some, and goes faster (`turnoverRestFrames`). Men built once are skipped. Oklahoma Run, hardly ever between plays, doesn't wait for the whistle. The toy paint's shaders are linked ahead with the players' (`FieldPlay.precompile`).
+- **What is left:** one job is still 30-60 ms here, and can't be split further from the game's side: `gearLevel` and `applyBodyFat` in 3d_engine's `figures.js` and `body_fat.js`. The first one also pays about 100-150 ms once for tables. A worker would take it all off the page, but the one-page build allows none.
+- **Not done, J's call:** 3d_engine means close bodies to share a bake, but snaps each control on its own, so nearly every man is his own: 42 bodies in two teams' four units. Reading builds to the nearest 2 BMI points (at most about 7 lb off, height exact) makes it 16. It changes "each figure his own body" (bodies_on_the_field.md), so it waits.
+
+## Measured (2026-12-23, headless, 8 plays, --nodraw --profile)
+
+| | Before | After |
+| --- | --- | --- |
+| Draw calls a frame, lined up | 234 | 197 |
+| Shader programs linked | 17 | 12 |
+| Page's own work a frame, mean | 6.6 ms | 6.1 ms |
+| Shadow pass, share of the run | 10.8 s | 7.6 s |
+
+One run each, so the times are rough; the draw calls and programs are exact.
+
+Building the players, two 8-play runs each. Other work was running on the machine, more of it during the first pair, so the gaps matter more than the averages:
+
+| Frames that took over 100 ms | Shadow fix only | With the spread-out building |
+| --- | --- | --- |
+| In your picker | 4 and 6 | 4 and 5 |
+| Lined up, before your snap | 3 and 7 | 0 and 0 |
+| First live plays | 0 and 4 | 0 and 0 |
+| After your whistle | 12 and 6 | 0 and 0 |
+| In their picker | 5 and 0 | 1 and 0 |
+
+Left: the picker of the first two plays (one-off tables, the first bodies, and the first line-up with the real players at about 170 ms).

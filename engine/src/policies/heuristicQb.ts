@@ -5,6 +5,7 @@ import { contestOdds, type Contestant } from '../sim/contest';
 import { diskParams } from '../sim/diskParams';
 import { isActiveDefender, isReceiver, passerOf, type Stone, type PlayState } from '../sim/state';
 import { aimAt, movingErrorFactor, touchOf } from '../sim/throwBall';
+import { expectedBodyError } from '../sim/next/qb_body';
 import { trajectory, type Trajectory } from '../sim/advanceDisk';
 import { nearestThreat, threatMargin } from '../sim/windows';
 import { expectedPoints } from './epaLookup';
@@ -140,7 +141,7 @@ export function throwOptions(state: PlayState, config: ResolvedConfig): ThrowOpt
       const epa = epaOfCatch({ x: target.x, y: target.y + yac }, state, config);
       const throwYds = distance(qb.pos, target);
       // He knows he's less accurate on the move (and throwing back across his body).
-      const moving = movingErrorFactor(qb, target, config);
+      const moving = config.next.qb.enabled ? expectedBodyError(state, target, config) : movingErrorFactor(qb, target, config);
       const pOnTarget = onTargetChance(throwYds, diskParams(config, r).catchRadiusYds, config, touchOf(qb, config), moving);
       const miss = (2 / 3) * throwErrorRadius(throwYds, config.qb.accuracy, touchOf(qb, config)) * moving;
       const odds = catchOdds(r, target, flightS, miss, defenders, config, state.losY);
