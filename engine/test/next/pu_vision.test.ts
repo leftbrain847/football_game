@@ -28,8 +28,8 @@ describe('where he runs', () => {
     expect(across([{ at: { x: 26, y: 20 } }])).toBeCloseTo(0, 6);
   });
   it('away from the man in his way, to the open side', () => {
-    expect(across([{ at: { x: 24.5, y: 45 } }])).toBeGreaterThan(0.1);
-    expect(across([{ at: { x: 27.5, y: 45 } }])).toBeLessThan(-0.1);
+    expect(across([{ at: { x: 25.4, y: 43.5 } }])).toBeGreaterThan(0.1);
+    expect(across([{ at: { x: 26.6, y: 43.5 } }])).toBeLessThan(-0.1);
   });
   it('cuts back behind a man who has overrun him, not behind one who is still square', () => {
     // Level with each other in front: the left one is flying left (over-running), the right one squares up.
@@ -46,13 +46,29 @@ describe('where he runs', () => {
     expect(across([{ at: { x: width - 1.8, y: 44 } }], { at: { x: width - 0.8, y: 40 } })).toBeLessThan(open);
     expect(across([], { at: { x: width - 1, y: 40 }, vel: { x: 4, y: 6 } })).toBeLessThanOrEqual(0.2);
   });
+  it('a man on his heels doesn\'t blind him to the one ahead', () => {
+    const ahead: Man = { at: { x: 26.6, y: 43.5 } };
+    expect(Math.abs(across([ahead]))).toBeGreaterThan(0.1);
+    expect(across([ahead, { at: { x: 26, y: 38.6 }, vel: { x: 0, y: 8 } }])).toBeCloseTo(across([ahead]), 6);
+  });
+  it('dives for a goal line he can reach before he is met, square or not', () => {
+    const goal = play(on, { ...SETUP, yardsToGoal: 70 }).losY + 70;
+    const men: Man[] = [{ at: { x: 26.4, y: goal + 3 } }];
+    expect(across(men, { at: { x: 26, y: goal - 0.6 } })).toBeCloseTo(0, 6);
+  });
+  it('a man locked in a block at the line is no threat', () => {
+    const at = { x: 26.6, y: 43.5 }, { state, c } = field([{ at }]);
+    const line = { mode: 'run' as const, rushers: ['d0'], assignments: {}, engagements: [{ rusherId: 'd0', blockerIds: ['o1'], contact: at, sinceMs: 0, drive: null }], freeUntil: {} };
+    const p = visionAim(c, { ...state, line, yac: { ...state.yac!, kind: 'run' } }, on)!;
+    expect(p.x).toBeCloseTo(c.pos.x, 6);
+  });
   it('goes round a man in front rather than into him: that is what being met square costs', () => {
-    const head = [{ at: { x: 26.6, y: 46 }, vel: { x: 0, y: -4 } }];
+    const head = [{ at: { x: 26.4, y: 44 }, vel: { x: 0, y: -4 } }];
     expect(across(head)).toBeLessThan(-0.1);
     expect(across(head, { cfg: fullConfig({ next: { pu: { enabled: true, vision: { squareYds: 0 } } } }) })).toBeCloseTo(0, 6);
   });
   it('a man blocked, stunned or waiting is no threat', () => {
-    const at = { x: 26.4, y: 44 };
+    const at = { x: 26.6, y: 43.5 };
     expect(Math.abs(across([{ at }]))).toBeGreaterThan(0.1);
     for (const patch of [{ block: { withId: 'x', untilMs: 9000 } }, { stunUntilMs: 9000 }, { dormant: true as const }]) expect(across([{ at, patch }])).toBeCloseTo(0, 6);
   });
@@ -73,7 +89,7 @@ describe('when it is used', () => {
   it('off with the feature off, whatever its numbers say', () => {
     const { state, c } = field([]);
     expect(visionAim(c, state, fullConfig())).toBeNull();
-    for (const s of SEEDS) expect(run({ next: { pu: { vision: { ways: 3, sightYds: 40 } } } }, s)).toBe(run({}, s));
+    for (const s of SEEDS) expect(run({ next: { pu: { vision: { waysEachSide: 1, sightYds: 40, squareYds: 9, turnYdsPerRad: 0, freeYds: 9, edgeYds: 6 } } } }, s)).toBe(run({}, s));
   });
   it('replays bit for bit and changes an engine-run carrier\'s run', () => {
     const with_ = { next: { pu: { enabled: true } } }, without = { next: { pu: { enabled: true, vision: { enabled: false } } } };
