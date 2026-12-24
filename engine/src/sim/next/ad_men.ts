@@ -16,27 +16,30 @@ import { drawer } from '../../math/rng';
 import { assignCoverage } from '../../policies/coverageDefense';
 import { createPlay, type PlaySetup } from '../createPlay';
 import { observedAt } from '../observe';
-import { slotsOf } from '../playbook';
+import { slotsOf, strongSideOf } from '../playbook';
 import { compareIds } from '../state';
 import type { AdSnap } from './ad_learn';
 
 /** The spot taken away, and the layer that does it. */
 export interface AdMen { slot: ReceiverSlot; layer: DeepPartial<LayeredConfig> }
 
+/** Your favourite: his spot, his share of your throws, how many he has had, and the side of your formation they went to (the sum: + strong, − weak). */
+export interface AdFavourite { slot: ReceiverSlot; share: number; throws: number; side: number }
+
 /** The spot you throw to most, his share of your throws (held toward an even spread) and how many he has had. */
-export function adFavourite(film: readonly AdSnap[], M: AdMenConfig): { slot: ReceiverSlot; share: number; throws: number } | null {
-  const drops = film.filter((s) => s.kind !== 'run').slice(-M.window), by = new Map<ReceiverSlot, { w: number; n: number }>();
+export function adFavourite(film: readonly AdSnap[], M: AdMenConfig): AdFavourite | null {
+  const drops = film.filter((s) => s.kind !== 'run').slice(-M.window), by = new Map<ReceiverSlot, { w: number; n: number; side: number }>();
   let thrown = 0;
   drops.forEach((s, i) => {
     if (!s.to) return;
-    const w = det.pow(0.5, (drops.length - 1 - i) / M.halfLifeSnaps), b = by.get(s.to) ?? { w: 0, n: 0 };
+    const w = det.pow(0.5, (drops.length - 1 - i) / M.halfLifeSnaps), b = by.get(s.to) ?? { w: 0, n: 0, side: 0 };
     thrown += w;
-    by.set(s.to, { w: b.w + w, n: b.n + 1 });
+    by.set(s.to, { w: b.w + w, n: b.n + 1, side: b.side + s.side });
   });
-  let out: { slot: ReceiverSlot; share: number; throws: number } | null = null;
+  let out: AdFavourite | null = null;
   for (const [slot, b] of by) {
     const share = (b.w + M.priorThrows / 5) / (thrown + M.priorThrows);
-    if (!out || share > out.share) out = { slot, share, throws: b.n };
+    if (!out || share > out.share) out = { slot, share, throws: b.n, side: b.side };
   }
   return out;
 }
@@ -49,7 +52,9 @@ export function adMen(film: readonly AdSnap[], config: ResolvedConfig, setup: Pl
   if (!fav || fav.throws < M.minThrows || t.runBlitz || !M.shells.includes(t.shell)) return null;
   const sure = Math.max(0, Math.min(1, (fav.share - M.from) / Math.max(1e-6, M.full - M.from)));
   if (drawer((setup.seed ^ M.salt) >>> 0)() >= M.maxChance * sure) return null;
-  const state = createPlay(config, setup), slots = slotsOf(state), him = state.disks.find((d) => d.side === 'offense' && slots[d.id] === fav.slot);
+  const state = createPlay(config, setup), slots = slotsOf(state), strong = strongSideOf(state);
+  // Two men can share a spot's name (two slots, two tight ends): the one on the side those throws went to.
+  const him = state.disks.filter((d) => d.side === 'offense' && slots[d.id] === fav.slot).sort((a, b) => (b.home.x - a.home.x) * strong * Math.sign(fav.side) || compareIds(a.id, b.id))[0];
   if (!him) return null;
   const jobs = assignCoverage(state, observedAt(state, 0), config), off = (d: { home: { x: number } }) => Math.abs(d.home.x - him.home.x);
   // Nearest across from him, rushers and safeties apart. If that man is deep in this call, it stays a zone.

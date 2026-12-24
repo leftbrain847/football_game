@@ -11,7 +11,7 @@ import { parityGames } from '../../league/stepper_fixtures';
 
 const base = DEFAULT_GAME_CONFIG;
 /** Learning alone: no disguise, so a layer is a key. */
-const LEARN: DeepPartial<LayeredConfig> = { next: { ad: { enabled: true, look: { enabled: false }, men: { enabled: false } } } };
+const LEARN: DeepPartial<LayeredConfig> = { next: { ad: { enabled: true, look: { enabled: false }, men: { enabled: false }, spot: { enabled: false } } } };
 const game = (seed: number): GameState => newGame(seed, base);
 
 /** The own loop's snap, as screen.ts `newSnap` builds it. */
@@ -141,6 +141,26 @@ describe('smarter defense: a man for your favourite', () => {
   });
 });
 
+describe('smarter defense: it knows the spot', () => {
+  const at = (s: number, over: Partial<GameState['series']['drive']>, board?: { secondsLeft: number | null; lead: number }) => {
+    const g = game(s), h: GameState = { ...g, series: { ...g.series, drive: { ...g.series.drive, ...over } } }, m = new AdMemory();
+    const up = (defense?: DefenseCall, last: readonly DeepPartial<LayeredConfig>[] = []) => nextPlay(h, base, null, null, [NEXT_AD.layer, ...last], false, defense ? { defense } : {});
+    return { n: m.lineUp(up(), (n) => n, base, up, board), words: m.words() };
+  };
+  it('third and long: the zones drop to the sticks, and the line says so', () => {
+    const got = Array.from({ length: 40 }, (_, s) => at(s + 1, { down: 3, distance: 11, yardsToGoal: 60 })).filter((x) => x.words === AD_WORDS.spot.sticks);
+    expect(got.length).toBeGreaterThan(12);
+    expect(got.length).toBeLessThan(36);
+    for (const { n } of got) expect(n.config.defense.zone.underneathDepthYds).toBeGreaterThan(base.defense.zone.underneathDepthYds);
+  });
+  it('the scoreboard decides: behind late it gives you the short ones, ahead late it expects a run, else neither', () => {
+    const said = (board: { secondsLeft: number | null; lead: number }) => new Set(Array.from({ length: 40 }, (_, s) => at(s + 1, { down: 1, distance: 10, yardsToGoal: 60 }, board).words));
+    expect(said({ secondsLeft: 60, lead: -4 })).toContain(AD_WORDS.spot.prevent);
+    expect(said({ secondsLeft: 60, lead: 4 })).toContain(AD_WORDS.spot.killClock);
+    for (const b of [{ secondsLeft: null, lead: -4 }, { secondsLeft: 900, lead: -4 }, { secondsLeft: 60, lead: 0 }, { secondsLeft: 60, lead: 30 }]) expect([...said(b)]).toEqual([null]);
+  });
+});
+
 describe('smarter defense in a league game', () => {
   const layersFor: LayersFor = () => [NEXT_AD.layer];
   const run = (l: YourLineup) => {
@@ -161,11 +181,13 @@ describe('smarter defense in a league game', () => {
   for (const name of ['standard 2', 'adaptive 3']) {
     it(`${name}: its call and keys are the row's, filmed as played, and the row replays bit for bit`, () => {
       const g = parityGames().find((x) => x.name === name)!, lg = new LeagueGame(startJob(g.ctx, g.job)), base = lg.view().base, m = new AdMemory();
-      let yours = 0, keyed = 0, swapped = 0, looks = 0;
+      let yours = 0, keyed = 0, swapped = 0, looks = 0, men = 0;
       const rows: { row: number; call: DefenseCall; layer: string | null }[] = [];
-      for (let i = 0; i < 400 && !lg.done && yours < 22; i++) {
+      for (let i = 0; i < 400 && !lg.done && yours < 34; i++) {
         const pre = lg.upcoming();
         if (!pre || pre.kind !== 'snap' || pre.snap.offense !== 0) { lg.step(); continue; }
+        // Power for a while, then with a favourite on film, so both the keys and the man are played.
+        if (yours === 8) (m as unknown as { film: AdSnap[] }).film = Array.from({ length: 16 }, () => ({ band: 'medium', kind: 'medium', concept: 'mesh', side: 0, to: 'H', yards: 9 }));
         const first = lg.lineUp({ play: 'power' }, layersFor);
         const l = m.lineUp(first, (x) => (x && 'ov' in x ? x.next : null), base, (against, last) => lg.lineUp({ play: 'power', against, last }, layersFor));
         if (!l || isRefused(l) || !('ov' in l)) { lg.step(); continue; }
@@ -178,6 +200,7 @@ describe('smarter defense in a league game', () => {
         if (l.ov.against) expect(done.step.override!.applied).toContain('against');
         if (l.ov.layers!.some((x) => (x as DeepPartial<LayeredConfig>).run?.secondaryReadMs !== undefined)) keyed++;
         if (l.next.config.formation.defenseSpots !== null) looks++;
+        if (Object.values(l.next.config.defense.duties).some((d) => d.kind === 'guard')) men++;
         rows.push({ row: done.row!, call: l.next.call!, layer: last === (NEXT_AD.layer as unknown) ? null : JSON.stringify(last) });
         m.saw(r.state, r.events, l.next, l.snap.playId);
         yours++;
@@ -186,6 +209,7 @@ describe('smarter defense in a league game', () => {
       expect(keyed).toBeGreaterThan(5);
       expect(swapped).toBeGreaterThan(0);
       expect(looks).toBeGreaterThan(0);
+      expect(men).toBeGreaterThan(0);
       const wh = lg.view().log!;
       for (const r of rows) {
         expect(PLAY_KINDS[wh.plays[r.row]![COL.kind]!]).toBe('scrimmage');
