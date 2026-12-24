@@ -103,7 +103,7 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 
 ### AO
 - Smarter offense (`next.ao`, off by default; docs/decisions/next_offense.md): `sim/next/ao_caller.ts` (exported through `series/callers.ts`) picks the AI offense's play from the usual caller's odds, tilted by the coverages shown on finished snaps (`edge`: a measured play x coverage table), its own results, set-ups, an opening script, shots, a two-minute drill and a late lead. `aoCall(view, plays, config.next.ao, config.defenseCaller)`; the view has no field for the call to come. The layer changes no snap, only which play is called. Test: `engine/test/next/ao_caller.test.ts`.
-- New engine plays need an `edge` row (else the average row for their kind and depth is used).
+- New engine plays need rows in `edge`, `man` and `share` (else averages are used); measure them as docs/decisions/next_offense.md says.
 
 ### KI
 - Kicks struck by hand (`sim/next/ki_kick.ts`, numbers in `config/next/ki.ts`): `next.ki.press` (power, aim) moves `punt`, `fieldGoal` and `extraPoint` through `struckPunt` / `struckChance`, on the engine's own rolls in the same order. The even press (`evenPower`, `evenAimYds` off) is exactly today's kick; no press, or off, changes nothing. Test: `engine/test/next/ki_kick.test.ts`. The even press's size is a guess at a thumb, not measured.

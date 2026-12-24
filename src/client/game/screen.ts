@@ -264,7 +264,7 @@ import { CLEAR_SKY, skyFor, skyLayers, skyWords, type GameSky } from '../../game
 import { drawPrecip } from './next/weather';
 import { luminance } from '../../game/team_paint';
 import { qbBodyCue, qbBodyNote } from '../../game/next/qb_cue';
-import { smartPlay } from '../../game/next/ao_calls';
+import { biteLayer, checkPlay, leagueCheck, leagueKickNow, smartLeaguePlay, theirKicks, theirPlayOf } from '../../game/next/ao_calls';
 import { guidedRun, optionCue, pbHint, OPTION_CUE, pbAxis, pbGuideOf, pickerBook } from '../../game/next/pb_screen';
 import { StaminaTrack, windedWord } from '../../game/next/wx_stamina';
 import { NEXT_PT } from '../../game/next/pt';
@@ -289,7 +289,7 @@ import { adjustFrom, CAMERA_PRESETS, presetFraming, viewBase } from '../../game/
 import { POINTERS, RADAR, aimAtPointer, edgePointers, radarPick, radarView, type EdgeMarker, type RadarView } from '../../game/pointers';
 import type { TeamSpec } from '../../teams';
 import type { Warehouse } from '../../league/playlog';
-import type { GameRun } from '../../league/match';
+import type { GameRun, PeekedStep } from '../../league/match';
 import { isRefused, LeagueGame, TakenInputs, type Banner, type LayersFor, type SnapPlayback, type YourLineup } from '../../game/league_game';
 import { drawLogo } from '../teams/draw';
 import { mount, type SvgNode } from '../teams/svg';
@@ -441,6 +441,9 @@ export const REP_COPY = {
 export function preloadRealPlayers(): void {
   if (DEFAULT_GAME_SCREEN.realPlayers) void loadRealPlayers().catch(() => undefined);
 }
+
+/** When they change the play at the line against the look you show (Smarter offense): up until their snap. */
+const CHECK_WORDS = 'They check the play';
 
 const randomSeed = (): number => crypto.getRandomValues(new Uint32Array(1))[0] ?? 1;
 
@@ -1429,7 +1432,13 @@ export function runGame(
   // Your staff's brain: it calls your side only while you watch or Sim drive (J, 2026-12-11). None: the engine's callers.
   const yourCaller: AiCaller | null = opts.yourStaff && !opts.tutorial && !opts.rep ? staffCaller(opts.yourStaff) : null;
   /** The AI's play on its ball: with Smarter offense on (src/game/next/ao.ts) it reads this game's log, else its usual caller. */
-  const theirPlay = (): AiPlay => (nextHas(nextGame, 'ao') && !tut ? smartPlay(game, base, opts.staff && !opts.rep ? opts.staff : null, liveLog?.wh ?? null) : aiPlayOf(game, base, ai));
+  const theirPlay = (): AiPlay => theirPlayOf(tut ? DEFAULT_NEXT_SETTINGS : nextGame, game, base, ai, opts.staff && !opts.rep ? opts.staff : null, liveLog?.wh ?? null, lineups);
+  if (lg) lg.theirCaller = (p) => (nextHas(nextGame, 'ao') ? smartLeaguePlay(lg.view(), p) : null);
+  if (lg) lg.theirKicker = (p) => nextHas(nextGame, 'ao') && leagueKickNow(lg.view(), p);
+  if (lg) lg.theirLayers = (s) => (nextHas(nextGame, 'ao') ? biteLayer(s.playId, s.config, lg.view().base, lg.view().log, s.offense) : []);
+  if (lg) lg.theirChecker = (p) => (nextHas(nextGame, 'ao') ? leagueCheck(lg.view(), p) : null);
+  /** The same on a snap of the screen's own loop: their play action, bitten on as hard as their runs have earned. */
+  const theirBite = (id: string): DeepPartial<LayeredConfig>[] => (nextHas(nextGame, 'ao') && !repRun && !game.try ? biteLayer(id, aiPlay?.layer ? resolveConfig(base, aiPlay.layer) : base, base, game.series.plays ? liveLog?.wh ?? null : null, 1) : []);
   /** Who calls each side of this snap: your staff only while watching (you call your own snaps), theirs always. */
   const callers = (): AiCallers => [watching ? yourCaller : null, ai];
   // The AI's play for the snap on its ball (its staff's program and layer, or an engine play); watching, your staff's on yours.
@@ -2300,9 +2309,9 @@ export function runGame(
    * the row has it and the field plays the row's replay back (held at tick 1 until the snap shows); a step with no snap
    * is a banner and the game goes on.
    */
-  function leagueNext(): void {
+  function leagueNext(lined: PeekedStep | null = null): void {
     const g = lg!, before = game;
-    const d = g.next();
+    const d = g.next(lined);
     if (d.kind !== 'snap') {
       game = g.state();
       leagueMilestones(before);
@@ -2339,7 +2348,7 @@ export function runGame(
     if (!l || isRefused(l) || !('ov' in l)) {
       // Not expected: a refused lineup is the sim's step instead, and you're told why.
       if (isRefused(l)) callout(l.refused);
-      return leagueNext();
+      return leagueNext(isRefused(l) ? null : l);
     }
     game = g.state(l.peeked);
     const ours = l.snap.offense === 0;
@@ -2556,7 +2565,9 @@ export function runGame(
     if (!p) return;
     if (lg) {
       // A league game: their play is their staff's (or the engine caller's), your call and layers go on the step's snap.
-      const l = lg.lineUp({ defense: yourDefenseCall(p, np.setup, base, defSeed()) }, leagueLayers);
+      const l = lg.lineUp({ defense: yourDefenseCall(p, np.setup, base, defSeed()), check: true }, leagueLayers);
+      // They kick after all (Smarter offense turned on while you picked): no snap of yours, the step is taken.
+      if (l && !isRefused(l) && !('ov' in l) && l.kind === 'kick') return leagueNext(l);
       if (!l || isRefused(l) || !('ov' in l)) return callout(isRefused(l) ? l.refused : 'No snap to defend');
       defCallId = id;
       lineUpYours(l);
@@ -2564,19 +2575,29 @@ export function runGame(
       takeDefender(lastPick && curr.disks.some((d) => d.id === lastPick && d.side === 'defense') ? lastPick : defaultDefender(curr, cfg()));
       stage = advance(stage, { type: 'called' });
       theirSnapAt = theirSnapDue = performance.now() + theirCadenceMs();
-      return theirPresnapControls();
+      theirPresnapControls();
+      return l.checked ? callout(CHECK_WORDS, C.theirPresnapMs) : undefined;
     }
     defCallId = id;
     if (repRun) repDefId = id;
     // Their call sets which difficulty applies (the setting for their kind of play, from your side: defending).
     playId = repRun ? repPlayId(repRun.play) : (aiPlay ?? (aiPlay = forcedPlay ? { playId: forcedPlay } : theirPlay())).playId;
-    newSnap(yourDefenseCall(p, np.setup, base, defSeed()), difficultyFor(playId, 'defense'));
+    newSnap(yourDefenseCall(p, np.setup, base, defSeed()), [...difficultyFor(playId, 'defense'), ...theirBite(playId)]);
     callNow(playId);
+    // Smarter offense: a run called into a loaded box may be checked at the line, once they see how you line up.
+    const check = nextHas(nextGame, 'ao') && !repRun && !tut && !forcedPlay && !game.try && aiPlay ? checkPlay(game, base, opts.staff && !opts.rep ? opts.staff : null, liveLog?.wh ?? null, lineups, aiPlay, curr) : null;
+    if (check) {
+      aiPlay = check;
+      playId = check.playId;
+      newSnap(yourDefenseCall(p, np.setup, base, defSeed()), [...difficultyFor(playId, 'defense'), ...theirBite(playId)]);
+      callNow(playId);
+    }
     coverage = coverageLines(curr, cfg(), C.defense.marks);
     takeDefender(lastPick && curr.disks.some((d) => d.id === lastPick && d.side === 'defense') ? lastPick : defaultDefender(curr, cfg()));
     stage = advance(stage, { type: 'called' });
     theirSnapAt = theirSnapDue = performance.now() + theirCadenceMs();
     theirPresnapControls();
+    if (check) callout(CHECK_WORDS, C.theirPresnapMs);
   }
 
   /** How long they take at the line: with your defender on, never quite the same (from the snap's own seed). */
@@ -2657,10 +2678,10 @@ export function runGame(
   }
 
   /** A word on your last press, briefly, where the hint goes. */
-  function callout(text: string): void {
+  function callout(text: string, ms = D.calloutMs): void {
     hud.setHint(text);
     window.clearTimeout(calloutTimer);
-    calloutTimer = window.setTimeout(() => hud.setHint(''), D.calloutMs);
+    calloutTimer = window.setTimeout(() => hud.setHint(''), ms);
   }
 
   /** The big action button (the bottom corner away from the run stick), labelled for the moment. */
@@ -3152,7 +3173,7 @@ export function runGame(
   function aiKicks(): boolean {
     if (lg || repRun || (stage.kind !== 'theirs' && !(stage.kind === 'call' && watching))) return false;
     const ours = stage.kind === 'call';
-    const k = aiKick(game, base, F, (ours ? yourCaller : ai) ?? (kicking() ? ENGINE_FOURTH : null), lineups, liveLog ?? undefined, kickLayers());
+    const k = aiKick(game, base, F, (ours ? yourCaller : theirKicks(tut ? DEFAULT_NEXT_SETTINGS : nextGame, base, ai, lineups)) ?? (kicking() ? ENGINE_FOURTH : null), lineups, liveLog ?? undefined, kickLayers());
     if (!k) return false;
     if (kicking()) {
       // The figures on the field are the last snap's: line this team up if it was the other side's ball.
