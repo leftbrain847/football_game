@@ -36,8 +36,6 @@ export interface AdSnap {
   side: -1 | 0 | 1;
   /** Who the ball was thrown to, by his spot in the formation (null: no throw). */
   to: ReceiverSlot | null;
-  /** The passer kept it and ran. */
-  ran: boolean;
   yards: number;
 }
 
@@ -81,7 +79,6 @@ export function adSnapOf(end: PlayState, events: readonly SimEvent[], setup: Pic
     concept: playId,
     side: off > wide ? 1 : off < -wide ? -1 : 0,
     to: thrown?.type === 'throw' ? (slotsOf(home)[thrown.receiverId] ?? null) : null,
-    ran: !run && events.some((e) => e.type === 'scramble'),
     yards: Math.round(res.yards * 10) / 10,
   };
 }

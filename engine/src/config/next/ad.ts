@@ -9,7 +9,7 @@ export interface NextAdConfig {
   learn: AdLearnConfig;
   /** What it shows before the snap that it doesn't play: disguised shells and simulated pressure (`sim/next/ad_look.ts`). */
   look: AdLookConfig;
-  /** Doubling the receiver you keep throwing to, spying a passer who keeps running (`sim/next/ad_men.ts`). */
+  /** Sending a man with the receiver you keep throwing to (`sim/next/ad_men.ts`). */
   men: AdMenConfig;
 }
 

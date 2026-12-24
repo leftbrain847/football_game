@@ -6,7 +6,7 @@ const base = DEFAULT_GAME_CONFIG;
 const L = base.next.ad.learn;
 const ON: DeepPartial<LayeredConfig> = { next: { ad: { enabled: true } } };
 const spot = (seed: number, distance = 7): PlaySetup => ({ seed, down: 2, distance, yardsToGoal: 60 });
-const film = (n: number, s: Partial<AdSnap>): AdSnap[] => Array.from({ length: n }, (_, i) => ({ band: 'medium', kind: 'run', concept: `p${i}`, side: 0, to: null, ran: false, yards: 4, ...s }));
+const film = (n: number, s: Partial<AdSnap>): AdSnap[] => Array.from({ length: n }, (_, i) => ({ band: 'medium', kind: 'run', concept: `p${i}`, side: 0, to: null, yards: 4, ...s }));
 const own = (seed: number, distance = 7): DefenseCall => callDefense(spot(seed, distance), base, seed);
 const seeds = Array.from({ length: 400 }, (_, i) => (Math.imul(i + 1, 2654435761) >>> 0));
 

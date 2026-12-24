@@ -4,7 +4,7 @@
  * (engine/src/sim/next/ad_learn.ts); this is the memory and the words. With the switch off a snap is handed back as it
  * came. Pure but for the memory itself: same film and snap, same line-up.
  */
-import { adCall, adLayer, adLook, adSnapOf, type AdRead, type AdSnap, type DeepPartial, type DefenseCall, type GameConfig, type LayeredConfig, type PlayState, type SimEvent } from '../../../engine/src';
+import { adCall, adLayer, adLook, adMen, adSnapOf, type AdRead, type AdSnap, type DeepPartial, type DefenseCall, type GameConfig, type LayeredConfig, type PlayState, type SimEvent } from '../../../engine/src';
 import type { NextPlay } from '../session';
 
 /** The line at the snap when the defense has you read, so the answer is there to find. */
