@@ -3,6 +3,7 @@ import * as det from '../math/det';
 import type { Vec } from '../math/vec';
 import { diskParams } from './diskParams';
 import { scrambleNow } from './qbTick';
+import { legsSpeedShare } from './next/mq_legs';
 import { holder, type PlayState, type Stone } from './state';
 import type { SteerCommand } from './steering';
 
@@ -31,7 +32,8 @@ export function pocketQb(state: PlayState): Stone | null {
 export function pocketSpeed(state: PlayState, qb: Stone, config: ResolvedConfig): number {
   const P = config.qb.pocket;
   const out = Math.abs(qb.pos.x - state.spotX) > P.boxYds;
-  return diskParams(config, qb).maxSpeed * (out ? P.rolloutSpeedShare : P.speedShare);
+  const legs = config.next.mq.enabled ? legsSpeedShare(state, config) : null;
+  return diskParams(config, qb).maxSpeed * Math.max(legs ?? 0, out ? P.rolloutSpeedShare : P.speedShare);
 }
 
 /** The steering for the moving QB this tick: seek `aheadYds` along the stick at its share of his pocket speed; 0,0 stops him. */

@@ -12,6 +12,7 @@ import { engagementDiff, engagementOf, lineActive } from './trenches';
 import type { Engagement } from './state';
 import { moveFumbleFactor, moveTackleFactor } from './moves';
 import { glances } from './next/bc_stumble';
+import { slideSafe } from './next/mq_legs';
 import { massUnits, momentumUnits } from './body';
 import { leverage } from './height';
 import * as det from '../math/det';
@@ -212,7 +213,9 @@ export function yacTick(state: PlayState, config: ResolvedConfig): PlayState {
   const TS = y.tackleStyle;
   let decisions = state.decisions;
   let slowed = yac.armSlow;
-  for (let i = 0; i < disks.length; i++) {
+  // Next gameplay: down in his slide, nobody can hit the quarterback.
+  const isDown = config.next.mq.enabled && slideSafe(state, config);
+  for (let i = 0; i < disks.length && !isDown; i++) {
     const d = disks[i];
     if (!d || d.side !== 'defense' || d.dormant || active(d.stunUntilMs, now)) continue;
     // Still in a run block: a hand on a carrier who runs within reach (`run.engagedTackle`), better if he's winning it.

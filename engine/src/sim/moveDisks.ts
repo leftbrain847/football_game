@@ -7,6 +7,7 @@ import { speedScale } from './yac';
 import { lineCommands } from './trenches';
 import { moveSteer, paceFactor } from './moves';
 import { stumbleSpeed, stumbleTurn } from './next/bc_stumble';
+import { sidelineCommand } from './next/mq_legs';
 import { humanCommand } from './human';
 import { pocketCommand } from './pocket';
 import { breakdownCommand, countRun, fatigueFactor } from './realism';
@@ -25,6 +26,9 @@ export function moveDisks(state: PlayState, config: ResolvedConfig, advanceMs = 
   const pocket = state.qb.move ? pocketCommand(state, config) : null;
   const lateralUp = state.ball.status === 'inFlight' && state.ball.lateral !== null;
   const offense = state.yac || lateralUp ? afterCatchPolicy(config.yac.policy).commands(state, config) : {};
+  // Next gameplay: a quarterback steps out of bounds rather than take a hit (`sim/next/mq_legs.ts`).
+  const out = config.next.mq.enabled ? sidelineCommand(state, config) : null;
+  if (out) offense[out.id] = out.cmd;
   const disks = state.disks.map((d): Stone => {
     // A carrier's move (sim/moves.ts) changes his speed and turn, and a juke steps him across.
     const mv = moveSteer(state, d, config);

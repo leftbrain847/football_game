@@ -111,7 +111,9 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Nothing merged yet.
 
 ### MQ
-- Nothing merged yet.
+- QB legs (`next.mq`, `sim/next/mq_legs.ts`; `PlayState.mq`): the engine's passer takes an open lane to the line (`escapeLane`: a spot across the line he reaches before any free man; coverage men start `coverS` late) with his eyes up (`qb.move`, so he can still throw), goes or holds at the line, and tucks it instead of throwing it away while a lane is open (hook in `qbTick`). No lane, no scramble (`tryScramble`). As a runner he slides or steps out unless he needs the yards (`fights`). One side draw a play; no rolls added.
+- A person's passer: only faster stepping up (`personUpShare`) and a slide nobody can hit once he is down (`slideSafe`, hook in `yacTick`).
+- Gotcha: the engine's passing game is worth about 8 yd a throw, so a passer who leaves often costs yards. `escape.chance` is the dial. Test: `engine/test/next/mq_legs.test.ts`.
 
 ### ST
 - Nothing merged yet.

@@ -14,6 +14,7 @@ import { yacTick } from './yac';
 import { drillTick } from './drill';
 import { moveTick, setPace, startMove } from './moves';
 import { stumbleTick } from './next/bc_stumble';
+import { legsTick } from './next/mq_legs';
 import { aiMoveTick } from './aiMoves';
 import { trenchTick } from './trenches';
 import { separate } from './collide';
@@ -71,6 +72,8 @@ function stepTick(state: PlayState, inputs: PlayerInput[], config: ResolvedConfi
       else if (input.type === 'qbMove') s = setQbMove(s, input.x, input.y, config);
     }
     if (s.yac && config.yac.lateral.aiChancePerTick > 0) s = aiLateralTick(s, config);
+    // Next gameplay: the quarterback's legs (`sim/next/mq_legs.ts`).
+    if (config.next.mq.enabled) s = legsTick(s, config);
     // An engine-run carrier's own moves (`moves.ai`; never one a person drives).
     if (s.yac && s.phase === 'live') s = aiMoveTick(s, config);
     if (s.phase === 'live' && s.call.type === 'pass') s = qbTick(s, config);
