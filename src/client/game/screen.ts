@@ -3748,7 +3748,22 @@ export function runGame(
 
   /** A press on a button or on a chips card (its blank parts too) is that element's, never the field's. */
   const onControl = (e: Event) => e.target instanceof Element && e.target.closest('button, a, .route-chips') !== null;
+  // A tap that went on from a result: what comes up under the finger (a play's card, Play again, Menu) must not take the
+  // click that the same tap ends in.
+  let wentOn = false;
+  const tapOn = (): void => {
+    if (!endSeen()) return;
+    wentOn = true;
+    goOn();
+  };
+  const swallowClick = (e: Event): void => {
+    if (!wentOn) return;
+    wentOn = false;
+    e.stopPropagation();
+    e.preventDefault();
+  };
   function down(e: PointerEvent): void {
+    wentOn = false;
     sound.unlock();
     if (onControl(e)) return;
     // The demo throws: a press anywhere ends them. A press off the dial goes on as itself (a thumb already on the QB
@@ -3759,7 +3774,7 @@ export function runGame(
       if (Math.hypot(at.x - c.x, at.y - c.y) <= T.dial.grabRadiusPx) return;
     }
     if (watching) {
-      if ((stage.kind === 'result' || (stage.kind === 'theirs' && stage.step === 'result')) && endSeen()) goOn();
+      if (stage.kind === 'result' || (stage.kind === 'theirs' && stage.step === 'result')) tapOn();
       return;
     }
     const p = local(e);
@@ -3782,7 +3797,7 @@ export function runGame(
       return;
     }
     // A press before the ending has been seen (a flick or steer the whistle beat) does nothing (`endingSeen`).
-    if (stage.kind === 'result' || (stage.kind === 'theirs' && stage.step === 'result')) return void (endSeen() && goOn());
+    if (stage.kind === 'result' || (stage.kind === 'theirs' && stage.step === 'result')) return tapOn();
     if (defending()) {
       if (curr.phase === 'presnap') {
         const hit = defenderAt(p);
@@ -4066,8 +4081,11 @@ export function runGame(
         // Up or down counts toward the hurry-up or a spike; any other press goes on, as a press off the d-pad does.
         const g = t ? padGesture(d.start, p, t.moved, now - t.at, d.centre, PL.longPressMs, SWIPE) : null;
         const kind = g?.kind === 'way' ? rushWay(g.way) : null;
+        const was = stage;
         if (kind && t) rushPress(kind, t.at);
-        else if (endSeen()) goOn();
+        else tapOn();
+        // The hurry-up went on: this press is spent too.
+        if (stage !== was) wentOn = true;
         return;
       }
       // Held through a turned phone, a moved d-pad or a card coming up over it: nothing.
@@ -4422,6 +4440,7 @@ export function runGame(
   }
 
   hud.pad.addEventListener('pointerdown', down);
+  hud.pad.addEventListener('click', swallowClick, true);
   hud.pad.addEventListener('pointermove', move);
   hud.pad.addEventListener('pointerup', up);
   hud.pad.addEventListener('pointercancel', cancel);
