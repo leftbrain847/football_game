@@ -1,0 +1,66 @@
+/** Your kicks in a league game (lane KI): your staff still makes the call; your press is on the step and its row. */
+import { describe, expect, it } from 'vitest';
+import type { DeepPartial, LayeredConfig } from '../../../engine/src';
+import { COL, isKickRow, kickCheck, PLAY_KINDS } from '../../../src/league/playlog';
+import { playJob, recomputeKick, startJob, type GameResult } from '../../../src/league';
+import { isRefused, LeagueGame, type LeagueKick } from '../../../src/game/league_game';
+import { parityGames } from '../../league/stepper_fixtures';
+
+const games = parityGames().filter((g) => ['standard full length', 'adaptive 0', 'adaptive 1', 'adaptive 2'].includes(g.name));
+const press = (power: number, aim: number): DeepPartial<LayeredConfig>[] => [{ next: { ki: { enabled: true, press: { power, aim } } } }];
+const NONE: DeepPartial<LayeredConfig>[] = [{ next: { ki: { enabled: true } } }];
+
+/** The whole game, your fourth-down kicks struck under `layers` (null: the sim's), the rest simmed. */
+function play(i: number, seat: 0 | 1, layers: DeepPartial<LayeredConfig>[] | null): { lg: LeagueGame; result: GameResult; kicks: LeagueKick[]; theirs: LeagueKick[] } {
+  const g = games[i]!, lg = new LeagueGame(startJob(g.ctx, g.job), ['YOU', 'THM'], seat), kicks: LeagueKick[] = [], theirs: LeagueKick[] = [];
+  for (let n = 0; n < 3000 && !lg.done; n++) {
+    const p = lg.lineUp({});
+    if (layers && p && !isRefused(p) && !('ov' in p) && p.kind === 'kick' && lg.side(p.team) === 0) {
+      const before = lg.view().log!.plays.length, k = lg.kickYours(layers)!;
+      expect(k.call).toBe(p.call);
+      expect(k.from.drive).toMatchObject({ offense: 0, down: p.series.drive.down, yardsToGoal: p.series.drive.yardsToGoal });
+      expect(lg.view().log!.plays.length).toBeGreaterThan(before);
+      kicks.push(k);
+      continue;
+    }
+    const d = lg.next();
+    if (d.kind === 'banner' && d.kick) theirs.push(d.kick);
+    if (d.kind === 'snap') lg.whistle();
+  }
+  return { lg, result: lg.finish(), kicks, theirs };
+}
+
+describe('a league kick you strike', () => {
+  it('kicked with no press, the game is the simmed game, row for row but for the layer', () => {
+    const g = games[0]!, sim = playJob(g.ctx, g.job).log!, mine = play(0, 0, NONE);
+    expect(mine.kicks.length).toBeGreaterThan(0);
+    const strip = (rows: readonly (readonly number[])[]) => rows.map((r) => r.filter((_, c) => c !== COL.layer));
+    expect(strip(mine.result.log!.plays)).toEqual(strip(sim.plays));
+  });
+  it('your press is on your kicks\' rows only, and every kick row plays again, from either seat', () => {
+    let struck = 0, moved = 0;
+    for (const i of games.keys()) for (const seat of [0, 1] as const) {
+      const { result, kicks, theirs } = play(i, seat, press(0.6, 0.4)), wh = result.log!;
+      const layered = wh.plays.filter((r) => isKickRow(r) && r[COL.layer]! >= 0);
+      expect(layered).toHaveLength(kicks.length);
+      for (const r of layered) expect(r[COL.offense]).toBe(seat);
+      wh.plays.forEach((r, k) => {
+        if (!isKickRow(r)) return;
+        const a = recomputeKick(wh, k);
+        expect(kickCheck(a.kick, a.after), PLAY_KINDS[r[COL.kind]!]).toBe(r[COL.check]);
+      });
+      struck += kicks.length;
+      moved += kicks.filter((k) => k.call === 'punt' && k.struck && k.struck.landX !== k.from.drive.spotX).length;
+      for (const k of kicks) expect(k.kick.team).toBe(0);
+      for (const k of theirs) { expect(k.from.drive.offense).toBe(k.kick.team); expect(k.banner.headline).toContain(k.kick.team === 0 ? 'YOU' : 'THM'); }
+    }
+    expect(struck).toBeGreaterThan(8);
+    expect(moved).toBeGreaterThan(3);
+  });
+  it('a kick layer that is not plain engine layers is refused before the step, and the game goes on', () => {
+    const g = games[0]!, run = startJob(g.ctx, g.job);
+    expect(() => run.step({ team: 0, kick: [null as never] })).toThrow(/kick/);
+    expect(() => run.step({ team: 0, kick: [{ next: { ki: { press: { power: NaN, aim: 0 } } } }] })).toThrow(/kick/);
+    expect(run.step({ team: 0, kick: press(1, 0) }).n).toBe(1);
+  });
+});

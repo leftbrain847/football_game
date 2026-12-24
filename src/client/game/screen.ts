@@ -199,7 +199,7 @@ import {
   type WarmConfig,
 } from '../../game';
 import { backBy, cameraView, carryShift, drawnView, drawShift, endRep, OKLAHOMA, oklahomaSnap, onBy, repPoints, scoreEvents, startOklahoma, type OklahomaSession } from '../../game/oklahoma';
-import { ageOf, DEFAULT_MILESTONE_CONFIG, figureBodiesOf, jerseysOf, kickersOf, milestoneText, pickMilestone, shortName, snapMilestones, withoutPlayers, type GameBox, type GameMilestones, type Milestone, type PlayerId, type Position, type TeamLineup } from '../../franchise';
+import { ageOf, DEFAULT_MILESTONE_CONFIG, figureBodiesOf, jerseysOf, kickersOf, milestoneText, pickMilestone, shortName, snapMilestones, withoutPlayers, type GameBox, type GameMilestones, type Milestone, type LineupPlayer, type PlayerId, type Position, type TeamLineup } from '../../franchise';
 import { axisOfPlay, difficultyLayer, guideOpacity, type DifficultySide } from '../../game/difficulty';
 import { runHoleDots, type RunHoleDot } from '../../game/run_guide';
 import { sideWords, thumbSides, thumbsLine } from '../../game/two_thumbs';
@@ -238,8 +238,9 @@ import { loadRunRealism, runRealismPanel, saveRunRealism } from '../run_realism'
 import { runRealismLayer } from '../../game/run_realism';
 import { DEFAULT_NEXT_SETTINGS, nextHas, nextLayers } from '../../game/next';
 import { loadNext, nextPanel, saveNext } from './next/panel';
-import { KickPlay } from './next/kick';
-import { fieldGoalDistance, ratingDelta, type KickPress, type Team } from '../../../engine/src';
+import { KickPlay, type KickAsk } from './next/kick';
+import type { KickCall } from '../../game/next/ki_scene';
+import { fieldGoalDistance, ratingDelta, type KickPress, type SeriesState, type Team } from '../../../engine/src';
 import { finishReturn, kickoffToReturn, puntToReturn, RETURN_PLAY_ID, returnPlay, type KickToReturn } from '../../game/next/ki_return_game';
 import { ENGINE_FOURTH, kickOffers, type KickOffer } from '../../game/next/ki_offer';
 import { sharedLevel, sharedLevelWords } from '../../game/shared_level';
@@ -253,7 +254,7 @@ import { POINTERS, RADAR, aimAtPointer, edgePointers, radarPick, radarView, type
 import type { TeamSpec } from '../../teams';
 import type { Warehouse } from '../../league/playlog';
 import type { GameRun } from '../../league/match';
-import { isRefused, LeagueGame, TakenInputs, type Banner, type LayersFor, type SnapPlayback, type YourLineup } from '../../game/league_game';
+import { isRefused, LeagueGame, TakenInputs, type Banner, type LayersFor, type LeagueKick, type SnapPlayback, type YourLineup } from '../../game/league_game';
 import { drawLogo } from '../teams/draw';
 import { mount, type SvgNode } from '../teams/svg';
 import { carrierIdOf, compileProgram, type PlayProgram } from '../../league/adapt/program';
@@ -2192,6 +2193,7 @@ export function runGame(
   function leagueNext(): void {
     const g = lg!, before = game;
     const d = g.next();
+    if (d.kind === 'banner' && d.kick && leagueKicks()) return showLeagueKick(d.kick, before);
     if (d.kind !== 'snap') {
       game = g.state();
       leagueMilestones(before);
@@ -2224,6 +2226,10 @@ export function runGame(
     aiPlay = null;
     theirSnapAt = null;
     const l = g.lineUp({}, leagueLayers);
+    if (leagueKicks() && l && !isRefused(l) && !('ov' in l) && l.kind === 'kick' && g.side(l.team) === 0) {
+      game = g.state(l);
+      return strikeLeagueKick(l);
+    }
     if (!l || isRefused(l) || !('ov' in l)) {
       // Not expected: a refused lineup is the sim's step instead, and you're told why.
       if (isRefused(l)) callout(l.refused);
@@ -2958,31 +2964,11 @@ export function runGame(
       if (call === 'kickoff') throw new Error('a kickoff that is not run back is not shown');
       return call === 'extraPoint' ? kickTry(before, base, F, lineups, log, layers)! : kickDown(before, base, F, call, lineups, log, layers);
     };
-    const cfgNow = resolveConfig(base, ...kickLayers()), team: Team = call === 'extraPoint' ? game.try!.team : call === 'kickoff' ? (game.series.drive.offense === 0 ? 1 : 0) : game.series.drive.offense;
+    const team: Team = call === 'extraPoint' ? game.try!.team : call === 'kickoff' ? (game.series.drive.offense === 0 ? 1 : 0) : game.series.drive.offense;
     const from = call === 'extraPoint' ? game.try!.after : game.series;
-    const men = lineups ? kickersOf(lineups[team]) : { kicker: {}, punter: {} };
-    const slots = lineups?.[team].slots, who = call === 'punt' ? (slots?.P[0] ?? slots?.K[0]) : slots?.K[0];
-    const yds = call === 'extraPoint' ? cfgNow.specialTeams.extraPoint.distanceYds : fieldGoalDistance(from.drive.yardsToGoal, cfgNow);
-    const what = call === 'punt' ? 'Punt' : call === 'kickoff' ? 'Kickoff' : call === 'extraPoint' ? 'Extra point' : `${Math.round(yds)}-yard field goal`;
-    const T = cfgNow.specialTeams.punt;
-    // Nothing left dimmed or named from a snap still being shown.
-    hud.snapFade(false);
-    faceCam.classList.remove('on');
-    faceCamId = null;
-    // The kicking team lined up on the ball, when the men on the field are not (a kickoff; a score by the other side).
-    if (call === 'kickoff' || np.offense !== team) {
-      kickingUnit = nextPlay({ ...game, try: null, series: { ...game.series, drive: { ...game.series.drive, offense: team, down: 1, distance: 10, yardsToGoal: 65 } } }, base, null, lineups, [], true);
-      newSnap();
-      kickingUnit = null;
-    }
     let k: KickTaken | null = null, p: KickToReturn | null = null;
-    pickerAt = null;
-    refreshScore();
-    kick.start({
-      call, offense: team, from, base: currV, config: cfgNow, yours: mine,
-      title: `${mine ? '' : `${team === 0 ? home.abbreviation : away.abbreviation} · `}${what}${who ? ` · ${shortName(who)}` : ''}`,
-      accuracy: ratingDelta(men.kicker, 'kickAccuracy', cfgNow.ratings),
-      grossYds: T.grossYds + T.perPowerYds * ratingDelta(men.punter, 'kickPower', cfgNow.ratings),
+    putKickUp({
+      call, team, from, mine, config: resolveConfig(base, ...kickLayers()),
       decide: (press) => {
         // A punt that is run back is played from the catch: the game moves on when the return is over.
         p = call === 'kickoff' ? kickoffToReturn(before, base, kickLayers()) : call === 'punt' ? puntToReturn(before, base, lineups, kickLayers(press)) : null;
@@ -2996,12 +2982,79 @@ export function runGame(
         game = k.game;
         const good = k.kick.kind !== 'punt' && k.kick.good, ours = team === 0;
         hud.showBanner(`${ours ? home.abbreviation : away.abbreviation}: ${k.record.headline}`, withClockNote(k.record.detail), good ? (ours ? 'good' : 'bad') : 'plain', F.resultHoldMs);
-        venue.stadium.cheer(0);
-        stage = advance(stage, { type: 'skipped', next: nextOf(game) });
-        enter(stage);
+        afterKick();
       },
       ...(back ? { onBack: back } : {}),
+    });
+  }
+  /** A kick's picture is over and `game` has moved on: to whatever is next. */
+  function afterKick(): void {
+    venue.stadium.cheer(0);
+    stage = advance(stage, { type: 'skipped', next: nextOf(game) });
+    enter(stage);
+  }
+
+  /** A kick on the field: its team lined up for it, the kicker named, then `KickPlay` has the screen until `onDone`. */
+  function putKickUp(o: { call: KickCall; team: Team; from: SeriesState; mine: boolean; config: ResolvedConfig; who?: LineupPlayer | undefined; decide: KickAsk['decide']; onDone: () => void; onBack?: () => void }): void {
+    const { call, team, from, mine, config } = o;
+    const men = lineups ? kickersOf(lineups[team]) : { kicker: {}, punter: {} };
+    const slots = lineups?.[team].slots, who = o.who ?? (call === 'punt' ? (slots?.P[0] ?? slots?.K[0]) : slots?.K[0]);
+    const yds = call === 'extraPoint' ? config.specialTeams.extraPoint.distanceYds : fieldGoalDistance(from.drive.yardsToGoal, config);
+    const what = call === 'punt' ? 'Punt' : call === 'kickoff' ? 'Kickoff' : call === 'extraPoint' ? 'Extra point' : `${Math.round(yds)}-yard field goal`;
+    const T = config.specialTeams.punt;
+    // Nothing left dimmed or named from a snap still being shown.
+    hud.snapFade(false);
+    faceCam.classList.remove('on');
+    faceCamId = null;
+    // The kicking team lined up on the ball, when the men on the field are not (a kickoff; a score by the other side).
+    if (call === 'kickoff' || np.offense !== team) {
+      kickingUnit = nextPlay({ ...game, try: null, series: { ...game.series, drive: { ...game.series.drive, offense: team, down: 1, distance: 10, yardsToGoal: 65 } } }, base, null, lineups, [], true);
+      newSnap();
+      kickingUnit = null;
+    }
+    pickerAt = null;
+    refreshScore();
+    kick.start({
+      call, offense: team, from, base: currV, config, yours: mine,
+      title: `${mine ? '' : `${team === 0 ? home.abbreviation : away.abbreviation} · `}${what}${who ? ` · ${shortName(who)}` : ''}`,
+      accuracy: ratingDelta(men.kicker, 'kickAccuracy', config.ratings),
+      grossYds: T.grossYds + T.perPowerYds * ratingDelta(men.punter, 'kickPower', config.ratings),
+      decide: o.decide, onDone: o.onDone, ...(o.onBack ? { onBack: o.onBack } : {}),
     }, !coarse);
+  }
+
+  // --- a league game's fourth-down kicks: your staff's call as ever, struck by you; everyone's drawn --------------------
+  /** Whether a league game's kicks are on the screen (the feature is on; its steps are the league's either way). */
+  const leagueKicks = (): boolean => !!lg && !tut && !repRun && nextHas(nextGame, 'ki');
+  /** A kick the league's step has taken: drawn as it went, then its banner, and on. */
+  function showLeagueKick(k: LeagueKick, before: GameState): void {
+    putKickUp({
+      call: k.call, team: k.from.drive.offense, from: k.from, mine: false, config: cfg0Of(), who: k.kicker,
+      decide: () => ({ done: k, config: cfg0Of(), ret: { yds: k.call === 'punt' ? k.kick.returnYds : 0 } }),
+      onDone: () => leagueKicked(k, before),
+    });
+  }
+  /** Your staff kicks on fourth down: you strike it, and the step is taken under your press. */
+  function strikeLeagueKick(p: { call: 'punt' | 'fieldGoal' }): void {
+    const before = game;
+    let k: LeagueKick | null = null;
+    putKickUp({
+      call: p.call, team: 0, from: game.series, mine: true, config: resolveConfig(base, { next: { ki: { enabled: true } } }),
+      decide: (press) => {
+        const layers: DeepPartial<LayeredConfig>[] = [{ next: { ki: { enabled: true, press } } }];
+        k = lg!.kickYours(layers);
+        // Not expected (it was peeked as your kick): the step stands, whatever it was.
+        if (!k) throw new Error('the league step was not the kick it was lined up as');
+        return { done: k, config: resolveConfig(base, ...layers), ret: { yds: k.call === 'punt' ? k.kick.returnYds : 0 } };
+      },
+      onDone: () => { if (k) leagueKicked(k, before); },
+    });
+  }
+  function leagueKicked(k: LeagueKick, before: GameState): void {
+    game = lg!.state();
+    leagueMilestones(before);
+    leagueBanner(k.banner);
+    afterKick();
   }
 
   // The kicking team's line-up while `showKick` puts it on the field.

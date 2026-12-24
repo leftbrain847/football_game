@@ -2,6 +2,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { hooks, key, press, rec, start, wait } from '../tap_screen_harness';
 import type { GameState } from '../../../src/game';
+import { startJob } from '../../../src/league';
+import { parityGames } from '../../league/stepper_fixtures';
 import { NEXT_STORE } from '../../../src/client/game/next/panel';
 
 interface KiHooks { spot(down: number, ytg: number, offense?: 0 | 1): void; kick(): { active: boolean }; callKick(call: 'punt' | 'fieldGoal'): void; game(): GameState; stage(): { kind: string; step?: string } }
@@ -170,5 +172,54 @@ describe('the opening kickoff', () => {
     expect(h().kick().active).toBe(false);
     expect(h().game().log.length).toBeLessThanOrEqual(1);
     expect(h().game().series.drive.plays).toBe(0);
+  });
+});
+
+describe('a league game', () => {
+  /** The screen opened on a league game whose next step is a fourth-down kick by `team` (0: you). */
+  const atKick = async (team: 0 | 1) => {
+    const g = parityGames().find((x) => x.name === 'standard full length')!, run = startJob(g.ctx, g.job);
+    for (let i = 0; i < 400; i++) {
+      const p = run.peek();
+      if (p?.kind === 'kick' && p.team === team) break;
+      run.step();
+    }
+    const rows = () => run.view().log!.plays.length, before = rows();
+    await start({ clocked: true, run, lineups: run.view().lineups, leagueRules: true });
+    return { run, rows, before };
+  };
+  it('off: your staff\'s kick is words, as before', async () => {
+    on(false);
+    const { rows, before } = await atKick(0);
+    expect(h().kick().active).toBe(false);
+    expect(rows()).toBeGreaterThan(before);
+  });
+  it('on: you strike your staff\'s kick; the step waits for you, then the game goes on', async () => {
+    on(true);
+    const { rows, before } = await atKick(0);
+    expect(h().kick().active).toBe(true);
+    await wait(3000);
+    expect(rows()).toBe(before);
+    // It is the staff's call: Escape does not take it back.
+    key('Escape');
+    await wait(100);
+    expect(h().kick().active).toBe(true);
+    const f = press({ x: 200, y: 600 });
+    await wait(1000);
+    f.up();
+    await wait(12000);
+    expect(h().kick().active).toBe(false);
+    expect(rows()).toBeGreaterThan(before);
+    expect(['call', 'theirs', 'final']).toContain(h().stage().kind);
+  });
+  it('on: their kick is drawn, once', async () => {
+    on(true);
+    const { rows, before } = await atKick(1);
+    expect(h().kick().active).toBe(true);
+    const taken = rows();
+    expect(taken).toBeGreaterThan(before);
+    await wait(12000);
+    expect(h().kick().active).toBe(false);
+    expect(rows()).toBe(taken);
   });
 });
