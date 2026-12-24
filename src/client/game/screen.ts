@@ -1890,6 +1890,8 @@ export function runGame(
     // A lesson's own pre-snap screen (no audibles or Change play: they would swap the lesson's play), else the game's.
     if (stage.kind === 'presnap') tut ? lessonPresnap() : presnapControls();
   }
+  // Skip or leave is taking the kick lesson off the screen: backing out of its kick doesn't put it up again.
+  let kickLeaving = false;
   /** A kick lesson: the meter comes up over the line; good is a pass, else the same kick again. */
   function showLessonKick(l: LessonConfig): void {
     newSnap();
@@ -1914,6 +1916,8 @@ export function runGame(
         whistledAt = performance.now();
         stage = { kind: 'result' };
       },
+      // Backed out before the kick (Escape, or the pause menu and then Keep going): the same kick again, there is nothing else here.
+      onBack: () => { if (!kickLeaving) enter({ kind: 'call' }); },
     }, !coarse);
     hint(missed ? l.retry : say(l.hint));
   }
@@ -3915,6 +3919,7 @@ export function runGame(
     if (!tut) return;
     const W = tut.config.words;
     stage = { kind: 'final' };
+    lessonHint = '';
     tut.onFinish();
     hud.setHint('');
     hud.controls(
@@ -3953,7 +3958,9 @@ export function runGame(
     const pick = (choice: SkipChoice) => () => {
       closeSheet();
       // A kick on the screen goes first, struck or not.
+      kickLeaving = true;
       if (kick.active) kick.settle();
+      kickLeaving = false;
       const to = afterSkip(tut.config, lessonIx, choice);
       if (to.go === 'menu') return endTutorial('menu');
       hud.hideBanner();
@@ -3974,6 +3981,7 @@ export function runGame(
   }
 
   function endTutorial(then: 'play' | 'menu'): void {
+    kickLeaving = true;
     stop();
     tut?.onDone(then);
   }

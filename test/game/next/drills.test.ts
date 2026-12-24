@@ -215,6 +215,11 @@ describe('the Next gameplay drills', () => {
     }
   });
 
+  it('kick: no snap passes it, whatever the play did', () => {
+    const lesson = NEXT_DRILLS.find((d) => d.lesson.kick)!.lesson;
+    for (const outcome of ['touchdown', 'catch', 'run'] as const) expect(lessonVerdict(lesson, { result: { outcome, yards: 80 } } as unknown as PlayState, [], true)).toBe('miss');
+  });
+
   it('is deterministic: the same hand, the same play', () => {
     for (const id of NEXT_DRILLS.filter((d) => !d.lesson.kick).map((d) => d.lesson.id)) expect(play(id, steer(up)).s).toEqual(play(id, steer(up)).s);
   });

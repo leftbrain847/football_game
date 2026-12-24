@@ -337,6 +337,8 @@ export function manCovered(play: Partial<Pick<PlayState, 'defense'>>): Set<strin
  */
 export function lessonVerdict(lesson: LessonConfig, play: Pick<PlayState, 'result'> & Partial<Pick<PlayState, 'defense' | 'disks'>>, events: readonly SimEvent[], juked: boolean, thrownFromYds: number | null = null): LessonVerdict {
   const ranIt = lesson.throwDrill && events.some((e) => e.type === 'scramble') && !events.some((e) => e.type === 'throw');
+  // Only the kick itself passes a kick lesson (the screen says so).
+  if (lesson.kick) return 'miss';
   if (lesson.passWhen) return lesson.passWhen(events, thrownFromYds, play) ? 'pass' : ranIt ? 'qbRun' : 'miss';
   const r = play.result;
   if (lesson.throwDrill) {
