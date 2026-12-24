@@ -14,22 +14,25 @@ function ticks(cfg: ResolvedConfig, runId: string, seed: number, dir: 1 | -1): P
   return out;
 }
 
+const ticks1 = (cfg: ResolvedConfig, seed: number): PlayState => feed(play(cfg, { ...SETUP, seed, yardsToGoal: 70 }), [{ type: 'setRun', runId: 'toss', dir: 1 }, { type: 'snap' }], cfg);
+
 describe('wide runs', () => {
-  it('a man pulls on sweep and toss, both ways, and nobody does on a run inside', () => {
-    for (const dir of [1, -1] as const) {
-      for (const id of ['sweep', 'toss']) {
-        const line = ticks(on, id, 1, dir)[0]!.line!;
-        expect(line.pullers?.length).toBeGreaterThan(0);
-        expect(line.ru!.wide).toBeDefined();
-        expect(new Set(line.pullers).size).toBe(line.pullers!.length);
-      }
-      for (const id of ['insideZone', 'outsideZone', 'draw']) expect(ticks(on, id, 1, dir)[0]!.line!.pullers).toBeUndefined();
+  it('a man pulls to the side with one to spare (the tight end\'s); to the other, and inside, the run is blocked as before', () => {
+    for (const id of ['sweep', 'toss']) {
+      const line = ticks(on, id, 1, 1)[0]!.line!;
+      expect(line.pullers).toHaveLength(1);
+      expect(line.ru!.wide).toBeDefined();
+      const away = ticks(on, id, 1, -1)[0]!.line!;
+      expect(away).toEqual(ticks(plain, id, 1, -1)[0]!.line!);
+      expect(away.pullers).toBeUndefined();
     }
+    for (const id of ['insideZone', 'outsideZone', 'draw']) for (const dir of [1, -1] as const) expect(ticks(on, id, 1, dir)[0]!.line!.pullers).toBeUndefined();
   });
 
   it('he is outside the back and at the line or past it, near the time the back gets there', () => {
     let ahead = 0, n = 0;
-    for (const dir of [1, -1] as const) for (let seed = 1; seed <= 20; seed++) {
+    const dir = 1;
+    for (let seed = 1; seed <= 40; seed++) {
       const all = ticks(on, 'toss', seed, dir);
       const pullers = all[0]!.line!.pullers!;
       const at = all.find((s) => s.yac && man(s, s.yac.carrierId).pos.y > s.losY - 0.5);
@@ -42,23 +45,34 @@ describe('wide runs', () => {
     expect(ahead / n).toBeGreaterThan(0.6);
   });
 
-  it('linebackers are blocked more often on a toss than without it', () => {
-    const blocked = (cfg: ResolvedConfig): number => {
+  it('he blocks a linebacker on most of them, and fewer with no arms to do it', () => {
+    const blocks = (cfg: ResolvedConfig): number => {
       let n = 0;
-      for (const dir of [1, -1] as const) for (let seed = 1; seed <= 30; seed++) {
-        const hit = new Set<string>();
-        for (const s of ticks(cfg, 'toss', seed, dir)) for (const e of s.line?.engagements ?? []) if (man(s, e.rusherId).role === 'LB') hit.add(e.rusherId);
-        n += hit.size;
+      for (const id of ['sweep', 'toss']) for (let seed = 1; seed <= 40; seed++) {
+        const all = ticks(cfg, id, seed, 1), puller = all[0]!.line!.pullers![0]!;
+        if (all.some((s) => s.line?.engagements.some((e) => e.blockerIds.includes(puller) && man(s, e.rusherId).role === 'LB'))) n++;
       }
-      return n;
+      return n / 80;
     };
-    expect(blocked(on)).toBeGreaterThan(blocked(plain) * 1.2);
+    const with_ = blocks(on);
+    expect(with_).toBeGreaterThan(0.5);
+    expect(with_).toBeGreaterThan(blocks(RU({ lead: { armsYds: 0 } })) + 0.15);
+  });
+
+  it('how often a lineman chases on one is its own number', () => {
+    const share = (cfg: ResolvedConfig): number => {
+      let n = 0, all = 0;
+      for (let seed = 1; seed <= 150; seed++) for (const f of Object.values(ticks1(cfg, seed).line!.ru!.fights)) (all++, f === 'chase' && n++);
+      return n / all;
+    };
+    expect(share(RU({ wide: { chase: 1 } }))).toBeGreaterThan(0.99);
+    expect(share(RU({ wide: { chase: 0 } }))).toBe(0);
   });
 
   it('nobody jumps on the way round', () => {
     let worst = 0;
     for (const id of ['sweep', 'toss']) for (let seed = 1; seed <= 8; seed++) {
-      const all = ticks(on, id, seed, seed % 2 ? 1 : -1).filter((s) => s.phase === 'live');
+      const all = ticks(on, id, seed, 1).filter((s) => s.phase === 'live');
       for (let i = 1; i < all.length; i++) for (const d of all[i]!.disks) if (d.role === 'OL') worst = Math.max(worst, distance(d.pos, man(all[i - 1]!, d.id).pos));
     }
     expect(worst).toBeLessThan(0.7);

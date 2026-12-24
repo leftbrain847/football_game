@@ -276,7 +276,7 @@ export interface CarryState {
   /** A carry after a catch, or a run (after the handoff). */
   kind: 'catch' | 'run';
   /** A run's lane: the auto carrier heads for `x` until he is past `untilY`, then runs to daylight (`null` = daylight now). */
-  lane: { x: number; untilY: number } | null;
+  lane: { x: number; untilY: number; /** Which of the play's lanes it is, in yards from the hole (`next.ru.lanes`). */ read?: number } | null;
   carrierId: string;
   catchMs: number;
   catchYards: number;

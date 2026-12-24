@@ -2,6 +2,7 @@ import type { ResolvedConfig } from '../../config/game';
 import type { RunPlayDef, RunScheme } from '../../config/run';
 import { distance, type Vec } from '../../math/vec';
 import * as det from '../../math/det';
+import { fightOf, type Fight } from './ru_lanes';
 import { aroundBodies } from '../collide';
 import { diskParams } from '../diskParams';
 import { ratingDelta } from '../ratings';
@@ -34,6 +35,8 @@ export interface RuLine {
   stalks: Record<string, string>;
   /** A wide run blocked pin and pull: the pullers go round deeper (`next.ru.wide`) and lead to the hole (its x). */
   wide?: number;
+  /** How each down lineman plays this snap (`next.ru.lanes`), drawn once at the snap. */
+  fights: Record<string, Fight>;
 }
 
 const deep = (d: Stone, losY: number, config: ResolvedConfig): boolean => d.pos.y - losY > config.run.secondLevelYds;
@@ -101,8 +104,11 @@ function matchUp(state: PlayState, line: LineState, scheme: RunScheme, holeX: nu
 /** At the snap of a run: which linemen start on a double team, and which man each receiver takes. */
 export function ruStart(state: PlayState, base: LineState, play: Pick<RunPlayDef, 'scheme' | 'hole'>, dir: 1 | -1, carrierId: string | undefined, config: ResolvedConfig): LineState {
   const N = config.next.ru;
-  const wide = N.match.enabled && N.wide.enabled && play.scheme === 'zone' && play.hole.x >= N.wide.holeYds;
-  const line = N.match.enabled ? matchUp(state, base, play.scheme, state.spotX + play.hole.x * dir, wide, dir, config) : base;
+  const matched = (wide: boolean): LineState => matchUp(state, base, play.scheme, state.spotX + play.hole.x * dir, wide, dir, config);
+  // Pin and pull needs a man to spare on that side (the tight end's, as a rule); without one the run is blocked as any zone run.
+  const pinned = N.match.enabled && N.wide.enabled && play.scheme === 'zone' && play.hole.x >= N.wide.holeYds ? matched(true) : null;
+  const wide = !!pinned?.pullers?.length;
+  const line = wide ? pinned! : N.match.enabled ? matched(false) : base;
   const at = (id: string | null | undefined): Stone | undefined => (id ? diskOf(state.disks, id) : undefined);
   const combos: Combo[] = [];
   if (N.combo.enabled) {
@@ -147,7 +153,13 @@ export function ruStart(state: PlayState, base: LineState, play: Pick<RunPlayDef
       taken.add(p.d);
     }
   }
-  return { ...line, ru: { combos, stalks, ...(wide ? { wide: state.spotX + play.hole.x * dir } : {}) } };
+  const fights: Record<string, Fight> = {};
+  if (N.lanes.enabled) for (const id of line.rushers) {
+    const d = at(id);
+    // A person's own lineman is his to play.
+    if (d?.role === 'DL' && id !== state.human?.id) fights[id] = fightOf(d, state.rng, play.scheme, config, wide);
+  }
+  return { ...line, ru: { combos, stalks, fights, ...(wide ? { wide: state.spotX + play.hole.x * dir } : {}) } };
 }
 
 /** The down lineman both men of a combination go to before one climbs: while there is room on him and he isn't loose from a shed. */
@@ -215,7 +227,7 @@ export function pullStep(state: PlayState, holeX: number, config: ResolvedConfig
   const round = line?.ru?.wide !== undefined;
   const out = round ? wide.outYdsPerS : lead.stepYdsPerS, back = round ? wide.backYdsPerS : 0;
   if (!lead.enabled || !line?.pullers || out <= 0 || state.timeMs - (state.snapTimeMs ?? state.timeMs) !== config.sim.tickMs) return state;
-  return { ...state, disks: state.disks.map((d) => (line.pullers!.includes(d.id) ? { ...d, vel: { x: Math.sign(holeX - d.pos.x) * out, y: -back } } : d)) };
+  return { ...state, disks: state.disks.map((d) => (line.pullers!.includes(d.id) ? { ...d, vel: { x: Math.sign(holeX - d.pos.x) * out, y: 0 - back } } : d)) };
 }
 
 /** One tick of the combinations: the helper's cue, his reaction to it, and the man who leaves the double for the linebacker. */
