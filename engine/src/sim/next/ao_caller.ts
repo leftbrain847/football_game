@@ -256,9 +256,9 @@ export function aoLook(state: Pick<PlayState, 'disks' | 'spotX' | 'losY' | 'situ
   return state.situation.yardsToGoal > K.minYardsToGoal && box >= K.boxMen && back <= K.deepMen ? K.looksLike : null;
 }
 
-/** Whether it checks out of `play` at this look: a run into a loaded box, as often as `check.chance` (seeded). */
-export const aoChecks = (play: Pick<AoPlay, 'kind'>, look: CoverageType | null, seed: number, c: NextAoConfig): boolean =>
-  look !== null && play.kind === 'run' && drawer((seed ^ c.check.salt) >>> 0)() < c.check.chance;
+/** Whether it checks out of `play` at this look: a run into a loaded box, as often as `check.chance` (seeded), unless it is running the clock out. */
+export const aoChecks = (play: Pick<AoPlay, 'kind'>, look: CoverageType | null, mode: AoMode, seed: number, c: NextAoConfig): boolean =>
+  look !== null && play.kind === 'run' && mode !== 'milk' && drawer((seed ^ c.check.salt) >>> 0)() < c.check.chance;
 
 /** How hard the linebackers bite on play action, times the usual: what the runs since the last fake have earned. */
 export function aoBite(history: readonly AoSnap[], c: NextAoConfig): number {
@@ -271,6 +271,12 @@ export function aoBite(history: readonly AoSnap[], c: NextAoConfig): number {
   }
   return Math.min(B.most, B.cold + B.perRun * runs);
 }
+
+/**
+ * The snap's seed once the offense has seen a loaded box on it `again` times and been lined up again (the defense was
+ * changed): it calls afresh, so what it did at the last look says nothing about what comes now.
+ */
+export const aoSeedAgain = (seed: number, again: number): number => (seed ^ Math.imul(again, 0x9e3779b1)) >>> 0;
 
 /** Each play's odds here, and the mode they come from. */
 export function aoWeights(v: AoView, plays: readonly AoPlay[], c: NextAoConfig, d: DefenseCallerConfig): { mode: AoMode; weights: number[] } {
@@ -298,7 +304,7 @@ export function aoWeights(v: AoView, plays: readonly AoPlay[], c: NextAoConfig, 
 export function aoCall(v: AoView, plays: readonly AoPlay[], c: NextAoConfig, d: DefenseCallerConfig): AoDecision {
   if (!plays.length) throw new Error('The playbook is empty');
   const { mode, weights } = aoWeights(v, plays, c, d);
-  let u = drawer((v.seed ^ c.salt) >>> 0)(), index = -1;
+  let u = drawer((v.seed ^ (v.look ? c.check.pickSalt : c.salt)) >>> 0)(), index = -1;
   for (let i = 0; i < weights.length; i++) {
     if (!(weights[i]! > 0)) continue;
     index = i;

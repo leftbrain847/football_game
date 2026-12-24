@@ -1344,12 +1344,16 @@ export function runGame(
   const ai: AiCaller | null = opts.staff && !opts.tutorial && !opts.rep ? staffCaller(opts.staff) : null;
   // Your staff's brain: it calls your side only while you watch or Sim drive (J, 2026-12-11). None: the engine's callers.
   const yourCaller: AiCaller | null = opts.yourStaff && !opts.tutorial && !opts.rep ? staffCaller(opts.yourStaff) : null;
+  /** Loaded boxes they have seen on this snap (`checkPlay`): each one, and their next lineup is a fresh call. */
+  let checkUp = false;
+  let looks = { seed: -1, n: 0 };
+  const looksNow = (): number => (looks.seed === playSeed(game) ? looks.n : 0);
   /** The AI's play on its ball: with Smarter offense on (src/game/next/ao.ts) it reads this game's log, else its usual caller. */
-  const theirPlay = (): AiPlay => theirPlayOf(tut ? DEFAULT_NEXT_SETTINGS : nextGame, game, base, ai, opts.staff && !opts.rep ? opts.staff : null, liveLog?.wh ?? null, lineups);
-  if (lg) lg.theirCaller = (p) => (nextHas(nextGame, 'ao') ? smartLeaguePlay(lg.view(), p) : null);
+  const theirPlay = (): AiPlay => theirPlayOf(tut ? DEFAULT_NEXT_SETTINGS : nextGame, game, base, ai, opts.staff && !opts.rep ? opts.staff : null, liveLog?.wh ?? null, lineups, looksNow());
+  if (lg) lg.theirCaller = (p, again) => (nextHas(nextGame, 'ao') ? smartLeaguePlay(lg.view(), p, again) : null);
   if (lg) lg.theirKicker = (p) => nextHas(nextGame, 'ao') && leagueKickNow(lg.view(), p);
   if (lg) lg.theirLayers = (s) => (nextHas(nextGame, 'ao') ? biteLayer(s.playId, s.config, lg.view().base, lg.view().log, s.offense) : []);
-  if (lg) lg.theirChecker = (p) => (nextHas(nextGame, 'ao') ? leagueCheck(lg.view(), p) : null);
+  if (lg) lg.theirChecker = (p, again) => (nextHas(nextGame, 'ao') ? leagueCheck(lg.view(), p, again) : { saw: false, play: null });
   /** The same on a snap of the screen's own loop: their play action, bitten on as hard as their runs have earned. */
   const theirBite = (id: string): DeepPartial<LayeredConfig>[] => (nextHas(nextGame, 'ao') && !repRun && !game.try ? biteLayer(id, aiPlay?.layer ? resolveConfig(base, aiPlay.layer) : base, base, game.series.plays ? liveLog?.wh ?? null : null, 1) : []);
   /** Who calls each side of this snap: your staff only while watching (you call your own snaps), theirs always. */
@@ -2450,7 +2454,7 @@ export function runGame(
       stage = advance(stage, { type: 'called' });
       theirSnapAt = performance.now() + C.theirPresnapMs;
       theirPresnapControls();
-      return l.checked ? callout(CHECK_WORDS, C.theirPresnapMs) : undefined;
+      return l.checked ? theyChecked() : undefined;
     }
     defCallId = id;
     if (repRun) repDefId = id;
@@ -2459,7 +2463,9 @@ export function runGame(
     newSnap(yourDefenseCall(p, np.setup, base, defSeed()), [...difficultyFor(playId, 'defense'), ...theirBite(playId)]);
     callNow(playId);
     // Smarter offense: a run called into a loaded box may be checked at the line, once they see how you line up.
-    const check = nextHas(nextGame, 'ao') && !repRun && !tut && !forcedPlay && !game.try && aiPlay ? checkPlay(game, base, opts.staff && !opts.rep ? opts.staff : null, liveLog?.wh ?? null, lineups, aiPlay, curr) : null;
+    const look = nextHas(nextGame, 'ao') && !repRun && !tut && !forcedPlay && !game.try && aiPlay ? checkPlay(game, base, opts.staff && !opts.rep ? opts.staff : null, liveLog?.wh ?? null, lineups, aiPlay, curr, looksNow()) : null;
+    if (look?.saw) looks = { seed: playSeed(game), n: looksNow() + 1 };
+    const check = look?.play ?? null;
     if (check) {
       aiPlay = check;
       playId = check.playId;
@@ -2471,7 +2477,7 @@ export function runGame(
     stage = advance(stage, { type: 'called' });
     theirSnapAt = performance.now() + C.theirPresnapMs;
     theirPresnapControls();
-    if (check) callout(CHECK_WORDS, C.theirPresnapMs);
+    if (check) theyChecked();
   }
 
   function theirPresnapControls(): void {
@@ -2508,10 +2514,18 @@ export function runGame(
   }
 
   /** A word on your last press, briefly, where the hint goes. */
-  function callout(text: string, ms = D.calloutMs): void {
+  /** They changed the play at the line: the words stay until their snap, however long a pause holds it. */
+  function theyChecked(): void {
+    window.clearTimeout(calloutTimer);
+    hud.setHint(CHECK_WORDS);
+    checkUp = true;
+  }
+
+  function callout(text: string): void {
     hud.setHint(text);
     window.clearTimeout(calloutTimer);
-    calloutTimer = window.setTimeout(() => hud.setHint(''), ms);
+    calloutTimer = window.setTimeout(() => hud.setHint(''), D.calloutMs);
+    checkUp = false;
   }
 
   /** The big action button (the bottom corner away from the run stick), labelled for the moment. */
@@ -2632,6 +2646,8 @@ export function runGame(
   }
 
   function onSnapped(): void {
+    if (checkUp) hud.setHint('');
+    checkUp = false;
     snapMs = curr.snapTimeMs ?? curr.timeMs;
     selectedId = null;
     stage = advance(stage, { type: 'snapped' });

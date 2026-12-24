@@ -155,10 +155,10 @@ describe('smarter offense: the caller', () => {
     // Every other call lines up alike: nothing to see, a blitz included.
     for (const cov of COVERAGE_TYPES) if (cov !== 'runBlitz') for (const b of [0, 2]) expect(aoLook(line(cov, b), C)).toBeNull();
     expect(aoLook(line('runBlitz', 0, 3), C)).toBeNull();
-    const often = Array.from({ length: 400 }, (_, s) => aoChecks({ kind: 'run' }, 'runBlitz', s * 7919, C)).filter(Boolean).length / 400;
+    const often = Array.from({ length: 400 }, (_, s) => aoChecks({ kind: 'run' }, 'runBlitz', 'normal', s * 7919, C)).filter(Boolean).length / 400;
     expect(often).toBeGreaterThan(C.check.chance - 0.1);
     expect(often).toBeLessThan(C.check.chance + 0.1);
-    expect(aoChecks({ kind: 'pass' }, 'runBlitz', 1, C)).toBe(false);
-    for (let s = 0; s < 50; s++) expect(aoChecks({ kind: 'run' }, null, s, C)).toBe(false);
+    expect(aoChecks({ kind: 'pass' }, 'runBlitz', 'normal', 1, C)).toBe(false);
+    for (let s = 0; s < 50; s++) expect(aoChecks({ kind: 'run' }, null, 'normal', s, C) || aoChecks({ kind: 'run' }, 'runBlitz', 'milk', s, C)).toBe(false);
   });
 });
