@@ -136,9 +136,11 @@ describe('the d-pad while you hold the ball', () => {
     const stage = () => (hooks as unknown as { stage: () => { kind: string } }).stage().kind;
     for (let i = 0; i < 40 && stage() !== 'result'; i++) await wait(50);
     expect(stage()).toBe('result');
-    await wait(500);
+    // Past the moment a press on the pad would take the result down.
+    await wait(1500);
+    expect(stage()).toBe('result');
     f.up();
-    await wait(30);
+    await wait(60);
     expect(stage()).toBe('result');
   });
   it('a league log keeps a fake: row and back', () => {
