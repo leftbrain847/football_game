@@ -44,8 +44,8 @@ What the scripts are not: average players. They read the field exactly and press
 | RU second level (4241f4f6) | -0.04 ±0.06 | 0 | +0.11 ±0.05 | 0 | fine, 4.6 yd for them |
 | MN press (#433) | 0.00 | -0.05 ±0.07 | 0.00 | -0.04 ±0.03 | fine |
 | DU rush moves (33d6e754) | 0 | 0 | 0 | 0 | mashing a named move earns nothing over steering a lineman (sacked 13-15% v 11%, 5% hands off); the one button drops from 27% sacks to 13% |
-| TK wraps (55001044) | +0.03 ±0.02 | +0.01 ±0.03 | +0.03 ±0.02 | +0.02 ±0.01 | fine |
-| TK big hits (6a1cb20a) | +0.04 ±0.02 | +0.02 ±0.02 | +0.01 ±0.02 | 0.00 ±0.02 | fine; fumbles no higher |
+| TK big hits (6a1cb20a) | +0.03 ±0.02 | +0.01 ±0.03 | +0.03 ±0.02 | +0.02 ±0.01 | fine |
+| TK wraps (55001044) | +0.04 ±0.02 | +0.02 ±0.02 | +0.01 ±0.02 | 0.00 ±0.02 | fine; fumbles no higher |
 | BC stumble (cd9e5ae7) | +0.04 ±0.02 | +0.03 ±0.02 | +0.03 ±0.01 | +0.01 | fine |
 | PS line calls (#436) | +0.01 ±0.02 | -0.02 ±0.04 | 0 | 0 | fine with no call made; calls themselves not tried yet |
 
