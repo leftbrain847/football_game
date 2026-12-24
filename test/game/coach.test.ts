@@ -67,6 +67,9 @@ describe('coachNote: throws', () => {
     expect(coachNote([thrown('bullet'), { type: 'interception', defenderId: 'd1', timeMs: 1600 }], [rel(0.9, 0.9, 900), arr(0, 1)], moves)?.text).toBe(W.picked);
     expect(coachNote([thrown('bullet'), catchE(8)], [rel(0.9, 0.9, 900), arr(2, 4)], moves)?.text).toBe(W.caughtBehind);
   });
+  it('batted down at the line is not a drop', () => {
+    expect(coachNote([thrown('bullet'), { type: 'bat', defenderId: 'd1', timeMs: 1000 }, inc], [rel(0.9, 0.9, 900)], moves)).toMatchObject({ text: W.batted, tone: 'bad', key: 'batted' });
+  });
   it('touch over the top, a bullet into a tight window, on time', () => {
     expect(coachNote([thrown('touch'), catchE(30)], [rel(0.8, 0.8, 1000), arr(0, 3)], moves)).toMatchObject({ text: W.overTop, tone: 'good', key: 'overTop' });
     expect(coachNote([thrown('bullet'), catchE(8)], [rel(0.5, 0.6, 900), arr(0, 2)], moves)?.text).toBe(W.tight);

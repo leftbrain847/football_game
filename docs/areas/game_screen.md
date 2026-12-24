@@ -110,6 +110,7 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 
 ### OL
 - Pocket and rush (`src/game/next/ol.ts`) is ready: all of it is engine play, nothing extra is drawn. Backs and ends still use today's pass-set and block clips; a sliding tackle faces his man (the engine sets `facing`), so he plays the backpedal clip.
+- Hands up at the line plays the high catch over the locked block pose (`MotionPick.overBlock`, `BLOCK_POSES`), stopped overhead (`handsHoldS`) until the event's `untilMs`; any other contact still wins. The coach line says a batted ball was batted.
 
 ### CV
 - The Zone coverage switch (`src/game/next/cv.ts`) is ready, so the gear sheet shows it: it only hands the engine `next.cv.enabled`. With it on, a person's passer moves the zones by drifting in the pocket (nothing on the screen says so yet). Nothing drawn or controlled here; the rules are in engine.md's CV block.

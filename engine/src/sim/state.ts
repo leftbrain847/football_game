@@ -220,6 +220,8 @@ export type SimEvent =
   | { type: 'delayedBlitz'; rusherId: string; timeMs: number }
   /** A blocker leaves a double team for a man coming late (`next.ol.rush`). */
   | { type: 'passOff'; blockerId: string; rusherId: string; timeMs: number }
+  /** A stalled rusher gets his hands up in the throwing lane (`next.ol.hands`). */
+  | { type: 'handsUp'; defenderId: string; timeMs: number; untilMs: number }
   /** A rusher gets off his block. */
   | { type: 'shed'; rusherId: string; timeMs: number }
   | { type: 'sack'; rusherId: string; qbId: string; timeMs: number; yards: number }
@@ -471,6 +473,8 @@ export interface LineState {
   rf?: RfLine;
   /** The rush's plan (`next.ol.rush`), called at the snap. Absent with the feature off. */
   plan?: RushPlan;
+  /** Stalled rushers with their hands up (`next.ol.hands`): from when they can bat a ball, until when, and when they may go up again. Absent until one does. */
+  hands?: Record<string, { fromMs: number; upUntilMs: number; againMs: number }>;
 }
 
 /** What the rushers mean to do this snap (`sim/next/ol_rush.ts`). */
@@ -479,6 +483,10 @@ export interface RushPlan {
   first: Record<string, number>;
   /** Rusher id → how much later than `moves.firstMs` into a block his counter comes, ms. */
   counterMs: Record<string, number>;
+  /** Spare blocker id → the rusher he means to help on. */
+  help: Record<string, string>;
+  /** …from when, ms. */
+  helpFromMs: number;
   /**
    * Men who don't come straight away, until they are blocked or passed off: a stunt's looper (behind `leadId`) or a late
    * blitzer. `laneX`: where he turns in; `goMs`: when he did (`null` = not yet), `untilMs`: when he does at the latest;
