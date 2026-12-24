@@ -3367,7 +3367,7 @@ export function runGame(
       secondsLeft: k && k.quarter >= cfg0Of().clock.quarters ? k.secondsLeft : null,
       airYds: air,
       runYds: runner ? runner.pos.y - curr.losY : null,
-    }, np, yours());
+    }, np, yours(), curr.playId);
     // The stand is up as it sounds (lessons and reps keep their own cheer).
     if (!tut && !repRun) venue.stadium.cheer(feelSound.standing);
   }

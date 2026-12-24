@@ -65,6 +65,12 @@ describe('what a tick sounds like', () => {
     expect(samples).toHaveLength(DEFAULT_FEEL_CUES.padsPerTick);
     expect(samples[0]!.gain).toBeGreaterThan(samples[1]!.gain);
   });
+  it('a man who falls from a stumble was not hit again: no pads for the man who tripped him', () => {
+    const s = snapStates(1, 'insideZone')[0]!, [a, b] = s.disks;
+    const hitIt: SimEvent = { type: 'tackle', tacklerId: a!.id, carrierId: b!.id, timeMs: 0, yards: 2 };
+    expect(hitsOf(s, [hitIt])).toHaveLength(1);
+    expect(hitsOf(s, [{ type: 'stumble', phase: 'fall', carrierId: b!.id, defenderId: a!.id, side: 1, timeMs: 0 }, hitIt])).toEqual([]);
+  });
   it('a stumble is a scuff; a fall is heard as its tackle, and getting his feet back is silent', () => {
     const s = (phase: 'start' | 'recover' | 'fall') => gameDayCues([{ type: 'stumble', phase, carrierId: 'b', defenderId: 'a', side: 1, timeMs: 0 }], [], 0, ctx).samples;
     expect(s('start').map((x) => x.id)).toEqual(['turf']);
@@ -86,7 +92,7 @@ describe('what a tick sounds like', () => {
     expect(gameDayCues([], [hit(1)], 0, { ...ctx, yours: false }).samples[0]!.gain).toBeCloseTo(DEFAULT_FEEL_CUES.hardGain * DEFAULT_SOUND.theirGain);
     expect(cadenceCues(false)[0]!.gain).toBeLessThan(cadenceCues(true)[0]!.gain);
     expect(cadenceCues(true).map((c) => c.id)).toEqual(['down', 'set']);
-    expect(cadenceCues(true, true).map((c) => c.id)).toEqual(['kill', 'set']);
+    expect(cadenceCues(true, 'changed').map((c) => c.id)).toEqual(['kill', 'set']);
   });
 });
 

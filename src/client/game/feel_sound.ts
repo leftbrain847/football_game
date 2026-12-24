@@ -50,6 +50,7 @@ export class FeelSound {
   private lined: unknown = null;
   /** The last frame was at the line: a new snap now is a play changed there. */
   private atLine = false;
+  private play: string | null = null;
   private count = 0;
   /** How long the chant still sounds after it stops (ms). */
   private chantLeftMs = 0;
@@ -62,7 +63,7 @@ export class FeelSound {
    */
   tick(before: PlayState, now: PlayState, ctx: CueContext, homeBall: boolean, sideOf: (at: { x: number; y: number }) => number = () => 0): void {
     if (now.events.some((e) => e.type === 'snap')) this.hushCadence();
-    const { samples, kept } = gameDayCues(now.events, hitsOf(before, now.events), now.tick, ctx, undefined, this.plain);
+    const { samples, kept } = gameDayCues(now.events, hitsOf(before, now.events), now.tick, ctx, undefined, this.plain, (id) => before.disks.find((d) => d.id === id)?.pos);
     this.sound.play(kept);
     for (const s of samples) this.playSample(s, s.at ? sideOf(s.at) : 0);
     for (const e of now.events) if (e.type === 'ball_down') this.react(reactionTo(e.result, now.situation, homeBall), 180);
@@ -83,8 +84,8 @@ export class FeelSound {
     if (r.groan) this.playSample({ kind: 'sample', id: 'groan', gain: FEEL_MIX.groan, delayMs });
   }
 
-  /** Once a drawn frame. `snap` is the snap lined up (its identity): a new one at the line starts the cadence. */
-  frame(dtMs: number, scene: CrowdScene, snap: unknown, yours: boolean): void {
+  /** Once a drawn frame. `snap` is the snap lined up (its identity): a new one at the line starts the cadence. `play`: the play called. */
+  frame(dtMs: number, scene: CrowdScene, snap: unknown, yours: boolean, play: string | null = null): void {
     this.sound.setBed(false);
     const out = this.sound.outlet();
     if (!scene.live) this.makeOne(out?.ctx ?? null);
@@ -92,9 +93,10 @@ export class FeelSound {
     if (this.lined !== snap || !scene.atTheLine) this.hushCadence();
     if (scene.atTheLine && !scene.live && this.lined !== snap) {
       this.lined = snap;
-      for (const c of cadenceCues(yours, this.atLine, undefined, this.plain)) this.playSample(c);
+      for (const c of cadenceCues(yours, !this.atLine ? 'first' : play !== null && play === this.play ? 'again' : 'changed', undefined, this.plain)) this.playSample(c);
     }
     this.atLine = scene.atTheLine && !scene.live;
+    this.play = play;
     this.crowd = crowdStep(this.crowd, crowdTarget(scene), dtMs);
     // Counted down while muted too, so none of it is left over when the sound comes back.
     this.chantLeftMs = chanting(scene) ? FEEL_MIX.chantFollowS * 6000 : Math.max(0, this.chantLeftMs - dtMs);

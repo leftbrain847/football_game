@@ -171,7 +171,7 @@ export function crowdStep(s: CrowdState, target: number, dtMs: number, c: CrowdC
 /** How far out of their seats they are, 0-1 (the drawn stand): up for a big down or a big play, down when it goes wrong. */
 export const crowdStanding = (s: CrowdState): number => (s.mood < -0.2 ? 0 : clamp01((s.level - 0.3) / 0.5));
 
-/** Is the home crowd chanting for its defense? At the line, before the snap, on a down that matters. */
+/** Is the home crowd chanting for its defense? At the line, before the snap, on a down that matters (a two-point try is one). */
 export const chanting = (s: CrowdScene, c: CrowdConfig = DEFAULT_CROWD): boolean =>
   s.atTheLine && !s.live && !s.homeBall && s.situation.down >= c.chantDown;
 

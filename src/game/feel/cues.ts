@@ -40,6 +40,8 @@ export interface FeelCueConfig {
   cadence: readonly { word: 'down' | 'set'; atMs: number }[];
   /** A play changed at the line: he calls it off, then sets them again. */
   audible: readonly { word: 'kill' | 'set'; atMs: number }[];
+  /** The same play lined up again there (flipped, another man carrying it): he only sets them again. */
+  again: readonly { word: 'set'; atMs: number }[];
   cadenceGain: number;
 }
 
@@ -58,6 +60,7 @@ export const DEFAULT_FEEL_CUES: FeelCueConfig = {
   boot: 0.6,
   cadence: [{ word: 'down', atMs: 450 }, { word: 'set', atMs: 1150 }],
   audible: [{ word: 'kill', atMs: 60 }, { word: 'set', atMs: 1100 }],
+  again: [{ word: 'set', atMs: 500 }],
   cadenceGain: 0.26,
 };
 
@@ -68,7 +71,7 @@ export function padsFor(strength: number, take: number, c: FeelCueConfig = DEFAU
 }
 
 /** What one tick sounds like: samples, and the cues kept from the plain set. */
-export function gameDayCues(events: readonly SimEvent[], hits: readonly Hit[], tick: number, ctx: CueContext, c: FeelCueConfig = DEFAULT_FEEL_CUES, plain: SoundConfig = DEFAULT_SOUND): { samples: SampleCue[]; kept: Cue[] } {
+export function gameDayCues(events: readonly SimEvent[], hits: readonly Hit[], tick: number, ctx: CueContext, c: FeelCueConfig = DEFAULT_FEEL_CUES, plain: SoundConfig = DEFAULT_SOUND, whereIs: (id: string) => Hit['at'] = () => undefined): { samples: SampleCue[]; kept: Cue[] } {
   const g = ctx.yours ? 1 : plain.theirGain;
   const samples: SampleCue[] = [];
   const add = (id: SampleId, gain: number, delayMs = 0, at?: Hit['at']): void => { samples.push({ kind: 'sample', id, gain: gain * g, delayMs, ...(at ? { at } : {}) }); };
@@ -82,7 +85,7 @@ export function gameDayCues(events: readonly SimEvent[], hits: readonly Hit[], t
       case 'tackle': case 'sack': add('turf', c.land, c.landMs, down); break;
       case 'dive': if (!e.made) add('turf', c.land, c.landMs); break;
       // Off balance (`engine/src/sim/next/bc_stumble.ts`): a hand down as he fights for his feet. If he falls, the tackle in the same tick is heard.
-      case 'stumble': if (e.phase === 'start') add('turf', c.land * 0.4, c.landMs); break;
+      case 'stumble': if (e.phase === 'start') add('turf', c.land * 0.4, c.landMs, whereIs(e.carrierId)); break;
       case 'incomplete': add('turf', c.land * 0.6, c.landMs); break;
       case 'ball_down': add('whistle', c.whistle, c.whistleMs); break;
       default: break;
@@ -92,6 +95,6 @@ export function gameDayCues(events: readonly SimEvent[], hits: readonly Hit[], t
   return { samples, kept };
 }
 
-/** The quarterback's words once the offense is set, or (`changed`) once the play was changed at the line. */
-export const cadenceCues = (yours: boolean, changed = false, c: FeelCueConfig = DEFAULT_FEEL_CUES, plain: SoundConfig = DEFAULT_SOUND): SampleCue[] =>
-  (changed ? c.audible : c.cadence).map((w) => ({ kind: 'sample', id: w.word, gain: c.cadenceGain * (yours ? 1 : plain.theirGain), delayMs: w.atMs, cadence: true }));
+/** The quarterback's words once the offense is set, or once it was lined up again at the line: another play, or the same one. */
+export const cadenceCues = (yours: boolean, how: 'first' | 'changed' | 'again' = 'first', c: FeelCueConfig = DEFAULT_FEEL_CUES, plain: SoundConfig = DEFAULT_SOUND): SampleCue[] =>
+  ({ first: c.cadence, changed: c.audible, again: c.again }[how]).map((w) => ({ kind: 'sample', id: w.word, gain: c.cadenceGain * (yours ? 1 : plain.theirGain), delayMs: w.atMs, cadence: true }));

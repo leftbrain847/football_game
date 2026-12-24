@@ -67,12 +67,14 @@ describe('game-day sound, the player', () => {
   });
   it('a play changed at the line is called off; the first line-up and one after the picker are not', () => {
     const r = ready(), line = scene({ atTheLine: true });
-    const first = (snap: string) => { const n = r.words().length; r.feel.frame(16, line, snap, true); return r.words().slice(n).map((x) => x.at); };
-    const plain = first('a'), changed = first('b');
+    const first = (snap: string, play: string) => { const n = r.words().length; r.feel.frame(16, line, snap, true, play); return r.words().slice(n).map((x) => x.at); };
+    const plain = first('a', 'power'), changed = first('b', 'slants'), again = first('b2', 'slants');
     expect(plain).toEqual([0.45, 1.15]);
     expect(changed).toEqual([0.06, 1.1]);
+    // Flipped, or another man to carry it: the same play, so nothing is called off.
+    expect(again).toEqual([0.5]);
     r.feel.frame(16, scene(), 'b', true);
-    expect(first('c')).toEqual(plain);
+    expect(first('c', 'mesh')).toEqual(plain);
   });
   it('a chant cut off by mute leaves nothing behind', () => {
     const r = ready(), third = { homeBall: false, situation: { down: 3, distance: 4, yardsToGoal: 40 } };
