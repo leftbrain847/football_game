@@ -97,7 +97,7 @@ export type NextDraw =
   | { kind: 'banner'; banner: Banner | null; records: PlayRecord[]; kick?: LeagueKick | null }
   | { kind: 'over' };
 
-/** A kick a step took (on fourth down, or your extra point), as the screen draws it (seated: team 0 is you), and its banner. */
+/** A kick a step took (on fourth down, or an extra point), as the screen draws it (seated: team 0 is you), and its banner. */
 export interface LeagueKick {
   call: 'punt' | 'fieldGoal' | 'extraPoint';
   kick: KickResult;
@@ -108,6 +108,8 @@ export interface LeagueKick {
   struck?: StruckPunt;
   banner: Banner;
   kicker: LineupPlayer | undefined;
+  /** Its row in the run's log. */
+  row: number;
 }
 
 /** Every player of both lineups by id (starters, depth and the pool): who the play log's player keys are. */
@@ -455,7 +457,7 @@ export class LeagueGame {
     const key = row[COL.kicker]!;
     return {
       call, kick: { ...kick, team: this.side(kick.team), scoredBy: kick.scoredBy === null ? null : this.side(kick.scoredBy) }, seed: row[COL.seed]!,
-      from: { score, drive, plays: 0, last: null }, ...(struck ? { struck } : {}), banner: this.bannerOf(r.records)!, kicker: key >= 0 ? this.who.get(wh.players[key]!.id) : undefined,
+      from: { score, drive, plays: 0, last: null }, ...(struck ? { struck } : {}), banner: this.bannerOf(pat ? r.records.slice(Math.max(0, r.records.findIndex((x) => x.playId === 'extraPoint'))) : r.records)!, row: i, kicker: key >= 0 ? this.who.get(wh.players[key]!.id) : undefined,
     };
   }
 
@@ -463,7 +465,7 @@ export class LeagueGame {
   private bannerOf(records: readonly PlayRecord[]): Banner | null {
     const k = records[0];
     if (!k) return null;
-    const ours = k.offense === 0, good = k.headline === 'Field goal good';
+    const ours = k.offense === 0, good = k.headline === 'Field goal good' || k.headline === 'Extra point good';
     const rest = records.slice(1).filter((x) => x.playId !== 'kickoff').map((x) => x.headline);
     return { headline: `${this.abbr[k.offense]}: ${k.headline}`, detail: [k.detail, ...rest].filter(Boolean).join(' · '), tone: good ? (ours ? 'good' : 'bad') : 'plain' };
   }
@@ -486,14 +488,14 @@ export class LeagueGame {
     return { kind: 'snap', snap, playback: new SnapPlayback(wh, snap.row), stage };
   }
 
-  /** The drawn snap's whistle: its record (for the banner), its row, and the step's try and kicks after it, in words. */
-  whistle(): { record: PlayRecord | null; after: string; row: number | null } {
+  /** The drawn snap's whistle: its record (for the banner), its row, the step's try and kicks after it, in words, and its extra point, to draw. */
+  whistle(): { record: PlayRecord | null; after: string; row: number | null; pat: LeagueKick | null } {
     const d = this.drawing;
     this.drawing = null;
-    if (!d) return { record: null, after: '', row: null };
+    if (!d) return { record: null, after: '', row: null, pat: null };
     const i = d.step.step.rows.indexOf(d.snap.row);
     const after = d.step.records.filter((x, k) => k !== i && x.playId !== 'kickoff').map((x) => x.headline).join(' · ');
-    return { record: d.step.records[i] ?? null, after, row: d.snap.row };
+    return { record: d.step.records[i] ?? null, after, row: d.snap.row, pat: this.kickOf(d.step, true) };
   }
 
   /** Sim ▸▸: the drive to its end (`simDrive`), as a banner from the side that had the ball. */

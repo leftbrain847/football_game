@@ -11,7 +11,7 @@ import {
 import { kickersOf } from '../../franchise';
 import type { FlowConfig } from '../config';
 import type { LiveLog } from '../live_log';
-import { describePlay, nextPlay, playSeed, possession, type GameState, type Lineups, type NextPlay, type PlayRecord } from '../session';
+import { betweenSnaps, describePlay, nextPlay, playSeed, possession, type GameState, type Lineups, type NextPlay, type PlayRecord } from '../session';
 
 type Layers = readonly DeepPartial<LayeredConfig>[];
 
@@ -36,9 +36,10 @@ export const ONSIDE_ID = 'onsideKick';
 /** Whether a kickoff has just given the team with the ball its drive: a half's start, or after a score. The game itself opens on the first call, as ever: straight to playing. */
 export function kickoffDue(g: GameState): boolean {
   const last = g.log[g.log.length - 1];
-  if (g.over || g.try || g.series.drive.plays > 0 || g.series.drive.down !== 1 || last?.playId === ONSIDE_ID || (last?.playId === RETURN_PLAY_ID.kickoff && last.outcome !== 'touchdown')) return false;
-  if (!last) return false;
+  if (!last || g.over || g.try || g.series.drive.plays > 0 || g.series.drive.down !== 1) return false;
+  // Before what the last play was: a return can run the half out, and the next half starts with a kickoff all the same.
   if (g.clockNote?.ended === 'half') return true;
+  if (last.playId === ONSIDE_ID || (last.playId === RETURN_PLAY_ID.kickoff && last.outcome !== 'touchdown')) return false;
   if (last.playId === 'fieldGoal') return g.series.lastKick?.kind === 'kickoff' || last.headline === 'Field goal good';
   return last.playId === 'extraPoint' || last.outcome === 'touchdown' || last.headline.startsWith('Try ');
 }
@@ -94,9 +95,8 @@ export function returnPlay(p: KickToReturn, base: GameConfig, lineups: Lineups =
 export function finishReturn(p: KickToReturn, np: NextPlay, play: PlayState, events: readonly SimEvent[], base: GameConfig, flow: Pick<FlowConfig, 'drivesPerTeam' | 'theirDrives' | 'snapLimit'>, lineups: Lineups = null, log?: LiveLog): { game: GameState; record: PlayRecord; row: number | null } {
   const g = p.from, cfg = resolveConfig(base, ...p.layers), receiver = np.offense, kicking = receiver === 0 ? 1 : 0, off = p.spec.kind === 'kickoff';
   const { series, kick } = applyReturn(g.series, play, p.kick, cfg);
-  // A kickoff's clock is run with the score's gap, before this screen gets it: the return itself takes none (but overtime
-  // counts its possession, and may be over with it).
-  const clock = g.clock ? afterPlay(g.series, series, g.clock, off ? { playSeconds: 0, stop: 'untimed' } : clockEventOfKick(kick, cfg), cfg) : g.clock;
+  // Either kick takes the time the league gives one that is run back (`clock.kickSeconds`), and the clock stops after it.
+  const clock = g.clock ? afterPlay(g.series, series, g.clock, clockEventOfKick(kick, cfg), cfg) : g.clock;
   const yds = Math.round(kick.returnYds), lost = play.result?.kind === 'fumbleLost', against = kick.scoredBy === kicking, safety = against && !lost;
   const said = describePlay(play.result!, kick.returnTd ? 'touchdown' : 'continue', kick.returnYds, { onField: np.onField });
   const by = said.detail.replace(/^Run by /, '').replace(/^\d+-yard run( by )?/, '');
@@ -118,8 +118,11 @@ export function finishReturn(p: KickToReturn, np: NextPlay, play: PlayState, eve
   const tries = cfg.specialTeams.tries.mode === 'xfl' ? tryOptions(cfg).length > 0 : !!g.kickTries;
   if (kick.returnTd && tries) return { game: { ...done, series, try: { team: receiver, after: series, option: null } }, record, row };
   // His ball where a kickoff's return ends: the drive goes on, nothing changed hands since.
-  if (off && series.drive.offense === receiver) return { game: { ...done, series, gap: null, over: clock?.phase === 'final' }, record, row };
-
+  // It can be the last thing in a quarter, a half or the game (`betweenSnaps`; the clock is stopped, so no more comes off).
+  if (off && series.drive.offense === receiver) {
+    const on: GameState = { ...done, series, gap: null, over: clock?.phase === 'final' };
+    return { game: clock ? betweenSnaps(on, cfg) : on, record, row };
+  }
   return { game: possession(done, off ? receiver : kicking, series, flow, cfg), record, row };
 }
 

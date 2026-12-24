@@ -8,6 +8,10 @@
 - For IN: take ki-kicks_on_screen only; it holds everything on the other ki- branches.
 - 21:52 onside kicks, and Sim drive kicking in quick games (PD's worst thing, number 1). 21:58 third review: passes with nits, all fixed. Folded into #453, so the lane costs CI one more run, not two.
 - 22:00 merged by hand onto in-all_features (f65c9048), which still had this lane's first, buggy screen: branch ki-for_in_all, all 22 of the lane's screen tests pass there with every feature on.
+- 22:09 both PRs conflicted with main after #437 and #449 (each lane adds a line in the same two places); merged main in, both can merge again.
+- 22:20 `ki-kickoff_clock`: a kickoff return takes its time off the clock and can end a quarter, a half or the game; every extra point in a franchise game is drawn. PR once #453 is in.
+- For AN or MO (3D_engine): there is no kicking clip. Wanted: a place kick, a punt and a holder on one knee, the foot meeting the ball at a named moment as the throw's release does. Until then kickers run through the ball.
+- PD's "no kick before fourth down as a half runs out" is AO's `aoKickNow` (branch ao-end_of_half), so not built twice here.
 
 Questions for J (default taken in brackets)
 - In franchise games your staff still decides on fourth down; you strike the kick. Do you want to make the call too? [left with the staff, as you decided for go-for-it]
