@@ -14,7 +14,7 @@ describe('the Carrier row held sideways', () => {
   it('does not dock as a panel, so the field keeps its width; a route card and a picker still do', () => {
     const css = readFileSync('src/client/game/game.css', 'utf8');
     const docks = css.split('\n').filter((l) => l.includes('var(--g-panel)') && l.includes(':has('));
-    expect(docks.length).toBe(3);
+    expect(docks.length).toBe(2);
     for (const l of docks) expect(l).toContain(':is(.picker, .route-chips:not(.carrier-only))');
   });
 });
