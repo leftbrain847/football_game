@@ -9,6 +9,7 @@
 - 22:33 | all 16 ready features on at once: 811 forced fumbles, no stuck play, no error, the hit drawn once each time. `bl-for_all_features` has it merged for IN
 - 22:34 | tipped passes: covered by CT (`engine/src/sim/next/ct_contest.ts` `popUp`, `next.ct.tip`), balanced there; BL builds no second one
 - 22:50 | `bl-your_ball` (follow-up, on top of #471, PR once that merges): tap to send your nearest man for your own fumble. First review FAIL (the tap did nothing on a phone, the defender's press too strong), both fixed. Offense keeps it: 53% untouched, 69% with one timed tap, 71% mashing; against a mashing defender 38%, both pressing 52%
+- 22:58 | second and third reviews of `bl-your_ball`: PASS WITH NITS on e5e108d5, every nit fixed after it (stick and resting thumbs no longer count)
 - 22:50 | TQ on #471: balanced, no row moves by more than 0.03 EPA a snap
 
 ## Questions for J

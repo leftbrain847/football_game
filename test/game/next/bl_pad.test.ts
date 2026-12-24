@@ -39,3 +39,16 @@ for (const [name, where] of [['on the d-pad', () => places().moves], ['on the fi
     expect(hooks.play().loose!.pressMs).toBeGreaterThanOrEqual(s.loose!.sinceMs + 250);
   });
 }
+
+it('a thumb back on the run stick, or one that only rested, does not', async () => {
+  await fumble();
+  const before = moves().length, c = places().run;
+  const back = press(c);
+  await wait(30);
+  back.up();
+  const rested = press(places().moves);
+  for (let i = 0; i < 40 && hooks.play().phase === 'live'; i++) await wait(16);
+  rested.up();
+  await wait(60);
+  expect(moves().length).toBe(before);
+});
