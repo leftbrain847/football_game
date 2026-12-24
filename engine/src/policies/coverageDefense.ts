@@ -8,7 +8,7 @@ import { isReceiverRole } from '../config/disk';
 import { dutiesOf, watchTargetOf } from '../sim/duties';
 import { diskParams } from '../sim/diskParams';
 import { observedAt } from '../sim/observe';
-import { pumpBite } from '../sim/next/qb_pump';
+import { pumpBite } from '../sim/next/qb_pump_bite';
 import { techniquesOf, type CoverageType } from '../config/defense';
 import { compareIds, diskOf, isActiveDefender, type Assignment, type Stone, type Observation, type PlayState } from '../sim/state';
 import type { SteerCommand } from '../sim/steering';
@@ -344,6 +344,27 @@ export function carryDeep(state: PlayState, seen: Observation, assignments: Reco
   return out;
 }
 
+/** How this defender takes a throw: how late he sees it, and which balls he breaks on (one coming down within `rangeYds` of him, or in his deep lane). */
+export interface ThrowBreak {
+  reactMs: number;
+  rangeYds: number;
+  inLane(to: Vec): boolean;
+}
+
+export function throwBreak(d: Stone, a: Assignment, lane: DeepLane | undefined, state: Pick<PlayState, 'losY'>, config: ResolvedConfig): ThrowBreak {
+  const b = config.defense.ballBreak;
+  // A deep zone (whoever plays it) reads the throw like a deep defender.
+  // A poaching safety (`defense.poach`) reads the passer: he sees the throw as soon as an underneath zone does.
+  const br = a.type === 'zone' && a.deep ? { reactMs: poacher(a, lane, config) ? config.defense.poach.reactMs : b.deepReactMs, rangeYds: b.deepRangeYds } : (techniqueBreak(a, config) ?? ballBreakFor(d, state, config));
+  // A deep zone with a lane (`zone.deepLane`) also breaks on any ball coming down in his lane past the underneath zones: it's his.
+  // (A ball led past the sideline counts where it crosses it: the widest lane runs to the sideline.)
+  const inLane = (to: Vec): boolean => {
+    const x = clamp(to.x, 0, config.sport.field.widthYds);
+    return !!lane && a.type === 'zone' && !!a.deep && x >= lane.lo && x <= lane.hi && to.y >= state.losY + config.defense.zone.underneathDepthYds;
+  };
+  return { ...br, inLane };
+}
+
 function liveCommand(d: Stone, a: Assignment, seen: Observation, state: PlayState, speed: number, config: ResolvedConfig, match?: UnderneathMatch, lane?: DeepLane, carry?: { mine: string | undefined; others: ReadonlySet<string> }): SteerCommand {
   // A catch is as obvious as a throw: each defender sees it on his ball-reaction clock, not the slower read of routes.
   // A run: the secondary, and anyone playing a deep zone (Tampa's Mike), plays pass until it reads run (`run.secondaryReadMs`).
@@ -353,17 +374,8 @@ function liveCommand(d: Stone, a: Assignment, seen: Observation, state: PlayStat
   if (carrier && range !== null && distance(d.pos, carrier.pos) > range) return { type: 'seek', point: { x: carrier.pos.x, y: d.home.y }, speed, arrive: true };
   if (state.yac && !readingRun) return pursue(d, observedAt(state, ballBreakFor(d, state, config).reactMs), state.yac.carrierId, speed, config);
   // Each defender sees the throw on its own clock: underneath ones read the QB, deep ones are later but range further.
-  const b = config.defense.ballBreak;
-  // A deep zone (whoever plays it) reads the throw like a deep defender.
-  // A poaching safety (`defense.poach`) reads the passer: he sees the throw as soon as an underneath zone does.
-  const br = a.type === 'zone' && a.deep ? { reactMs: poacher(a, lane, config) ? config.defense.poach.reactMs : b.deepReactMs, rangeYds: b.deepRangeYds } : (techniqueBreak(a, config) ?? ballBreakFor(d, state, config));
+  const br = throwBreak(d, a, lane, state, config), inLane = br.inLane;
   const ball = observedAt(state, br.reactMs).ball;
-  // A deep zone with a lane (`zone.deepLane`) also breaks on any ball coming down in his lane past the underneath zones: it's his.
-  // (A ball led past the sideline counts where it crosses it: the widest lane runs to the sideline.)
-  const inLane = (to: Vec): boolean => {
-    const x = clamp(to.x, 0, config.sport.field.widthYds);
-    return !!lane && a.type === 'zone' && !!a.deep && x >= lane.lo && x <= lane.hi && to.y >= state.losY + config.defense.zone.underneathDepthYds;
-  };
   if (ball.status === 'inFlight' && (distance(d.pos, ball.to) <= br.rangeYds || inLane(ball.to))) {
     return { type: 'seek', point: ball.to, speed, arrive: config.defense.ballBreak.arrive };
   }

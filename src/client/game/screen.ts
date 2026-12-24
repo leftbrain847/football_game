@@ -1509,7 +1509,7 @@ export function runGame(
   let flickMark: { aim: Vec; land: Vec; short: boolean; words: string; at: number } | null = null;
   // The fingers on the d-pad before the snap (src/game/pad_swipe.ts), each its own: where it landed, the receiver under it,
   // and where the d-pad and the screen's size were then (either changed: the finger does nothing).
-  const padTouches = new Map<number, { start: Vec; hit: string | null; centre: Vec; w: number; h: number }>();
+  const padTouches = new Map<number, { start: Vec; hit: string | null; centre: Vec; w: number; h: number; fake?: true }>();
   // What the d-pad picks from: the picker's plays and the lineup they were offered on, kept from the first call of a snap.
   let padOffer: { config: ResolvedConfig; setup: PlaySetup; plays: PadPlay[] } | null = null;
   // The d-pad after the whistle (src/game/after_whistle.ts): the presses so far, your last call, and the snap being spiked.
@@ -4213,7 +4213,7 @@ export function runGame(
     if (pumpOn() && within(p, padCentre(), PL.radiusPx.moves)) {
       const c = padCentre(), { w, h } = viewport();
       if (Math.hypot(p.x - c.x, p.y - c.y) >= SWIPE.pressMinPx) pumpFake(padWay(p.x - c.x, p.y - c.y));
-      else padTouches.set(e.pointerId, { start: { ...p }, hit: null, centre: { ...c }, w, h });
+      else padTouches.set(e.pointerId, { start: { ...p }, hit: null, centre: { ...c }, w, h, fake: true });
       return;
     }
     // The run stick turns the camera (a receiver under it waits for a tap).
@@ -4508,8 +4508,8 @@ export function runGame(
         else if (endSeen()) goOn();
         return;
       }
-      if (stage.kind === 'live') {
-        const g = t && pumpOn() ? padGesture(d.start, p, t.moved, now - t.at, d.centre, PL.longPressMs, SWIPE) : null;
+      if (d.fake) {
+        const g = t && stage.kind === 'live' && pumpOn() ? padGesture(d.start, p, t.moved, now - t.at, d.centre, PL.longPressMs, SWIPE) : null;
         if (g?.kind === 'way') pumpFake(g.way);
         return;
       }
@@ -4610,7 +4610,7 @@ export function runGame(
   }
 
   /** The d-pad fakes a throw now: Passing on (`next.qb`), your quarterback holding the ball on a live pass. */
-  const pumpOn = () => cfg().next.qb.enabled && !tut && canThrow();
+  const pumpOn = () => cfg().next.qb.enabled && !tut && !curr.yac && canThrow();
   function pumpFake(way: PadDirection): void {
     const qb = qbOf(), aim = qb && canPump(curr, cfg()) ? pumpAim(way, yawNow(), qb.pos, dots.curr) : null;
     if (aim) pending.push({ type: 'pumpFake', x: aim.x, y: aim.y });

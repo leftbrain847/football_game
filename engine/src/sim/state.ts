@@ -16,7 +16,7 @@ import type { CatchCall } from '../config/next/ct';
 import type { DecisionRecord, Tendencies } from '../config/learning';
 import type { Vec } from '../math/vec';
 import type { Platform } from './next/qb_body';
-import type { PumpState } from './next/qb_pump';
+import type { PumpState } from './next/qb_pump_bite';
 import type { QbDecision } from '../policies/qbPolicy';
 import type { AtLine } from './next/ps_line';
 
