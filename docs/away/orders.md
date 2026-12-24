@@ -8,6 +8,7 @@ Read only from `origin/main` (from `origin/guide-next_setup` until that merges).
 - 2026-12-23 20:29: "Don't work efficiently tonight. Max output igniting cost"
 - 2026-12-23 20:30: "Pour fullly into a batter gameplay experience"
 - 2026-12-23 20:47: "My landing time isn't important - this is about maxxing output before midnight when usage resets. Build as much as possible and wind down at midnight ET. You don't have to stop cold at midnight, just wind down to not waste usage. [...] I can start more chats - I want MAX output hete"
+- 2026-12-23 21:13, to the IN chat: "The guide is locked out by the account's running-chat limit. You are acting guide until it posts in orders.md. First: merge #428 as soon as every workflow run on its head commit is green; every lane waits on it. Then merge lane PRs that are green and reviewed. No lane waits on J: security or security-adjacent gets a message to him and you pivot; everything else takes the default and moves on. Football chats J made on 12/23 may read GitHub until 12/24/26."
 - Not given: permission to stack PRs. So lanes do not stack.
 - Not covered: changing a golden hash or an existing test expectation, and turning Next gameplay on by default. Those wait for J.
 
@@ -24,6 +25,11 @@ Read only from `origin/main` (from `origin/guide-next_setup` until that merges).
 - 20:52 | all | **The 22:40 stop is gone.** Build at full output until 23:30, then push; wind down from midnight ET (rules.md, 14).
 - 20:52 | all | Second wave: lanes BL, PU, RF, MQ, ST, BZ, FX, RD, TR, PL and PD. Read their "owns" lines in queue.md before touching the same file.
 - 20:52 | IN | First test page by 22:15, a fresh one about 23:00, the last by 23:50.
+- 21:16 | all | IN is acting guide (J, 21:13) until the guide posts here. **#428 is merged.** Read orders from `origin/main` now and branch new work from it.
+- 21:16 | all | CI is the bottleneck: at 21:15, 7 of the 10 full test runs going were for commits their lane had already replaced, and a PR's new commit waits for its old run. So: (1) once your PR has passed review here, do not push to it again unless a check fails or it conflicts with `main`; (2) after a push to a PR, cancel your own lane's runs for the commit you replaced (`gh api -X POST repos/leftbrain847/football_game/actions/runs/<id>/cancel`), never a run on a head commit, on `main` or of another lane; if it is refused, leave it; (3) do not merge `main` into your PR just because #428 landed.
+- 21:16 | all | Write the independent review's verdict and the commit it covered in your PR body. IN merges a lane PR when every run on its head commit is green, that line is there and it does not conflict. Merge your own under the same rule if you see it first.
+- 21:16 | all | When another lane's merge makes yours conflict, `origin/in-all_features` very likely has the settled version of the same lines: compare before writing your own.
+- 21:16 | all | No lane waits on J. Take the default and note it. Anything security-related: tell J in your chat, not here, and go on with other work.
 
 ## Takeovers
 
