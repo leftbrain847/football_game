@@ -1,5 +1,5 @@
 /**
- * The engine's one-off events (a throw, a hit, a catch) reach the figures with the view that is drawn, read once per
+ * The engine's one-off events (a hit, a catch, a handoff, a move) reach the figures with the view that is drawn, read once per
  * tick. When a frame is late, two or more ticks run before the next one is drawn and only the last tick's view is seen:
  * the earlier events would be lost, and the man would never make the motion. This holds the events of ticks not drawn
  * yet and hands them on with the next view. With a tick or less a frame, every view is what it was. Pure.

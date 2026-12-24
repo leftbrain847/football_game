@@ -32,16 +32,34 @@ describe('events of ticks not drawn', () => {
 
 describe('on the game screen', () => {
   afterEach(stop);
-  it('a throw in a tick the frame skipped still reaches the figures, once', async () => {
+  it('a catch or a hit in a tick the frame skipped still reaches the figures, once', async () => {
     await live(390, 844, 700);
     const h = hooks as unknown as { send: (i: PlayerInput) => void; ff: (n: number) => void; play: () => { disks: { id: string; role: string }[]; events: SimEvent[] } };
-    rec.drawn.length = 0;
     h.send({ type: 'throw', receiverId: h.play().disks.find((d) => d.role === 'WR')!.id });
-    // Three ticks before the next frame, the throw in the first.
-    h.ff(3);
-    expect(h.play().events.some((e) => e.type === 'throw')).toBe(false);
+    const seen = (type: string) => new Set(rec.drawn.filter((v) => v.events.some((e) => e.type === type)).map((v) => v.tick)).size;
+    // Tick to the ball's arrival with a frame between, then three ticks with none.
+    for (let i = 0; i < 80 && !h.play().events.some((e) => e.type === 'catch' || e.type === 'incomplete' || e.type === 'interception'); i++) {
+      rec.drawn.length = 0;
+      h.ff(1);
+      if (h.play().events.length === 0) await wait(20);
+    }
+    const came = h.play().events.find((e) => e.type === 'catch' || e.type === 'incomplete' || e.type === 'interception')!;
+    expect(came).toBeDefined();
+    expect(seen(came.type)).toBe(0);
+    h.ff(2);
     await wait(200);
-    const ticks = new Set(rec.drawn.filter((v) => v.events.some((e) => e.type === 'throw')).map((v) => v.tick));
-    expect(ticks.size).toBe(1);
+    expect(seen(came.type)).toBe(1);
+  });
+  it('nothing is carried into the next snap', async () => {
+    await live(390, 844, 300);
+    const h = hooks as unknown as { ff: (n: number) => void; send: (i: PlayerInput) => void; stage: () => { kind: string }; play: () => { phase: string } };
+    h.send({ type: 'throwAway' });
+    h.ff(3);
+    expect(h.play().phase).toBe('resolved');
+    await wait(6000);
+    rec.drawn.length = 0;
+    await wait(100);
+    expect(rec.drawn.length).toBeGreaterThan(0);
+    expect(rec.drawn.flatMap((v) => v.events)).toEqual([]);
   });
 });
