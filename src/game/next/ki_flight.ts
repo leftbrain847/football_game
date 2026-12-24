@@ -5,6 +5,9 @@
  */
 import { drawer, fieldGoalDistance, hangSeconds, kickDrift, offLine, placeKickSeconds, pressOf, puntApex, type KickResult, type ResolvedConfig, type SeriesState, type StruckPunt } from '../../../engine/src';
 
+/** A kickoff is teed up this far up the field, in yards. */
+export const KICKOFF_FROM_YDS = 35;
+
 export interface FlightConfig {
   /** Goal posts: the inside width and the bar's height, in yards (18 ft 6 in and 10 ft). */
   postsYds: number;
@@ -51,6 +54,7 @@ export interface KickFlight {
 /** The kick's line of scrimmage, in yards from the kicking team's end line. */
 export function kickLine(kind: KickResult['kind'], from: SeriesState, config: ResolvedConfig): number {
   const F = config.sport.field, goal = F.endZoneYds + F.lengthYds;
+  if (kind === 'kickoff') return F.endZoneYds + KICKOFF_FROM_YDS;
   return kind === 'extraPoint' ? goal - (config.specialTeams.extraPoint.distanceYds - F.endZoneYds - config.specialTeams.fieldGoal.snapYds) : goal - from.drive.yardsToGoal;
 }
 
@@ -74,7 +78,7 @@ export function kickFlight({ kick, seed, from, struck }: KickDone, config: Resol
         return { x: start.x + (to.x - start.x) * u, y, height: 4 * apexYds * u * (1 - u) + c.footYds.place * (1 - u) };
       } };
   }
-  return kick.kind === 'punt' ? puntFlight(kick, from, struck, config, start, c) : placeFlight(kick, from, config, start, rand, F.endZoneYds * 2 + F.lengthYds, c);
+  return kick.kind === 'punt' || kick.kind === 'kickoff' ? puntFlight(kick, from, struck, config, start, c) : placeFlight(kick, from, config, start, rand, F.endZoneYds * 2 + F.lengthYds, c);
 }
 
 function puntFlight(kick: KickResult, from: SeriesState, struck: StruckPunt | undefined, config: ResolvedConfig, start: { x: number; y: number }, c: FlightConfig): KickFlight {

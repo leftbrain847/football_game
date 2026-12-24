@@ -139,7 +139,7 @@ function changeOfPossession(series: SeriesState, theirYardsToGoal: number, confi
 }
 
 /** A touchdown on a return: the returning team scores and kicks off (a touchback for the other side). */
-function returnTouchdown(series: SeriesState, returner: Team, kick: KickResult, config: ResolvedConfig): SeriesState {
+export function returnTouchdown(series: SeriesState, returner: Team, kick: KickResult, config: ResolvedConfig): SeriesState {
   const score: [number, number] = [...series.score];
   score[returner] += config.sport.scoring[config.sport.outcomeMapping.receiverWinsInGoal] ?? 0;
   return { ...series, score, plays: series.plays + 1, drive: newDrive(other(returner), config.specialTeams.kickoff.touchbackYardsToGoal, config), lastKick: kick };
@@ -175,7 +175,7 @@ export function punt(series: SeriesState, config: ResolvedConfig, seed: number, 
     return { series: changeOfPossession(series, config.sport.series.touchbackYardsToGoal, config, kick), kick, ...how };
   }
   const fair = struck?.outOfBounds || landing <= P.noReturnInsideYds || rand() < P.fairCatchChance;
-  const ret = fair ? 0 : Math.max(0, P.returnYds + P.returnSpreadYds * (2 * rand() - 1)) * (struck?.returnShare ?? 1);
+  const ret = fair || (config.next.ki.enabled && config.next.ki.returns.fielded) ? 0 : Math.max(0, P.returnYds + P.returnSpreadYds * (2 * rand() - 1)) * (struck?.returnShare ?? 1);
   const theirs = len - landing - ret;
   if (theirs <= 0) {
     const kick = { ...base, distanceYds: gross, returnYds: len - landing, returnTd: true, points: config.sport.scoring[config.sport.outcomeMapping.receiverWinsInGoal] ?? 0, scoredBy: other(team) };
