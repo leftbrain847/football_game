@@ -15,6 +15,7 @@
 - 23:10 Last review of `cv-plaster`: PASS WITH NITS, nits fixed. It carries item 14 and boots as one PR, because the last fixes run through both; it opens when #445 is on main.
 - Watched it in the real page (390x844, quick play): no errors, the safeties move 3 to 4 yards with the drift.
 - Can't cancel superseded CI runs from here (403).
+- 23:25 #445 (item 13) merged as b2a54891, every run on its head green. `cv-plaster` (item 14 and boots) brought up to main and its PR opened.
 
 ## Questions
 - The engine's `defense.match.launchShift` (zones slide with a passer on the move) has never done anything: `launchShiftOf` looks for the passer in a list `eligibleOf` has already taken him out of, so the slide is always 0 (3.3 yards on a boot when he is in it). Fixing it for every game moves goldens. Recommendation: fix it with the next golden re-pin. Default taken: left alone; only this lane's switch slides.
