@@ -100,3 +100,39 @@ So: how it plays on the field. No franchise, menu or homepage work. 22 lanes, 30
 
 ## PT. Game-day presentation (in the game only)
 - [ ] Between plays that keep the rhythm: a quick replay after a big play (skippable, and never delaying the hurry-up), a drive summary, a down marker and a key-matchup card. Reuse `replay_reel.ts` and `camera_presets.ts`. J's fixed gameplay camera does not change.
+
+---
+Second wave (J, 20:47: "I can start more chats - I want MAX output"). Same rules. Items 31 to 41.
+
+## BL. Live ball (`sim/ballFlight.ts`, `sim/contest.ts` hooks; CT owns the catch itself)
+- [ ] 31. A loose ball is live: it bounces and rolls by its shape, men dive, scoop or fall on it, and a tipped pass hangs long enough to be won. Fumble rates unchanged. The whistle and spot rules stay as decided.
+
+## PU. Pursuit (`sim/pursuit.ts` hooks; TK owns the tackle)
+- [ ] 32. Open-field defense: angles by speed and awareness, a last man who buys time, a second man who squeezes, nobody running the same line. A real cutback punishes over-pursuit.
+
+## RF. Run defense (`fitsOf` / `fitPoint` hooks; RU owns the blockers)
+- [ ] 33. Fits that hold: one gap each, force and spill at the edge, linebackers who read, scrape and shed, safeties who fill late. Every run still has a good look and a bad look.
+
+## MQ. Running quarterback (`sim/pocket.ts` hooks; PB owns read-option plays)
+- [ ] 34. QB legs: escape lanes, throw-or-go near the line, designed draws and sneaks, slides and going out of bounds; the defense answers with a spy or contain.
+
+## ST. Star players (reads ratings and bodies; no new stored data)
+- [ ] 35. Styles from ratings and body: a power back, a burner, a possession receiver, a ball hawk and so on each change a few rules, with a counter for each. A small mark before the snap says who to watch. Never random, never more than a few on the field.
+
+## BZ. Every body size
+- [ ] 36. J wants players from 1 to 13 feet and 100 to 1,500 pounds. Play every new feature at the extremes: reach, stride, blocks, tackles, catches, camera and drawing. Fix what breaks in your own files, and send the rest to its lane.
+
+## FX. Field effects (3D_engine first: dust, liquid and grass pieces exist there)
+- [ ] 37. Turf spray on cuts, dirt and grass stains, snow and rain kick-up, a dent where a big hit lands. Pooled, capped, and off first when frames are short. PF's numbers decide the budget.
+
+## RD. Reading the play (`src/game/marks.ts`, `src/client/game/world.ts` hooks)
+- [ ] 38. Know what to do at a glance: openness, a late window closing, the key defender on an RPO, the lane on a run, the man about to hit you. Uncluttered (J likes zen), color-blind safe, and it fades with difficulty as the discs do now.
+
+## TR. Learn it by playing (`src/game/tutorial.ts`, Play rep)
+- [ ] 39. Short drills for the new controls as each lands in `in-all_features`: rush moves, catch types, chained moves, hot routes, kicking. One idea a drill, under 30 seconds, instant retry. Existing lessons keep their expectations.
+
+## PL. Playtest the offense
+- [ ] 40. From `in-all_features`, play whole games headless with the ball: every play family, quick play and franchise, 390x844 and 844x390, reading the pictures and not just the logs. Fix small bugs on a `pl-` branch with a test; send big ones to their lane as a PR comment with a seed. Keep a ranked "worst five things" list in `docs/away/lanes/pl.md`.
+
+## PD. Playtest the defense and the whole game
+- [ ] 41. The same on defense, kicks, the last two minutes, overtime, replays and Watch, plus every switch off, then each one on alone. List in `docs/away/lanes/pd.md`.
