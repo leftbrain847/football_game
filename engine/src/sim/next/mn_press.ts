@@ -52,10 +52,10 @@ function pressable(r: Stone, at: Vec, state: PlayState, P: MnPressConfig): boole
 }
 
 /** The chance this defender presses this receiver on `auto`. */
-export function pressChance(d: Stone, r: Stone, state: PlayState, config: ResolvedConfig): number {
+export function pressChance(d: Stone, r: Stone, state: PlayState, config: ResolvedConfig, at: Vec = r.pos): number {
   const O = config.next.mn.press.odds, toGo = Math.min(state.situation.distance, state.situation.yardsToGoal);
   const faster = Math.max(0, ratingDelta(r, 'speed', config.ratings) - ratingDelta(d, 'speed', config.ratings));
-  const c = O.base + (toGo <= O.shortYds ? O.short : 0) - (toGo >= O.longYds ? O.long : 0) + O.perCoverage * ratingDelta(d, 'coverage', config.ratings) - O.perSpeed * faster;
+  const c = O.base + (toGo <= O.shortYds ? O.short : 0) - (toGo >= O.longYds ? O.long : 0) + O.perCoverage * ratingDelta(d, 'coverage', config.ratings) - O.perSpeed * faster - (state.losY - at.y > O.offLineYds ? O.offLine : 0);
   return hold(c, O.min, O.max);
 }
 
@@ -63,7 +63,7 @@ export function pressChance(d: Stone, r: Stone, state: PlayState, config: Resolv
 export function presses(d: Stone, r: Stone, at: Vec, state: PlayState, config: ResolvedConfig): boolean {
   const P = config.next.mn.press;
   if (P.call === 'off' || (d.role !== 'CB' && d.role !== 'S') || !pressable(r, at, state, P)) return false;
-  return P.call === 'press' || sideDraw(state.rng, `${d.id}|press`, 'release') < pressChance(d, r, state, config);
+  return P.call === 'press' || sideDraw(state.rng, `${d.id}|press`, 'release') < pressChance(d, r, state, config, at);
 }
 
 /**
@@ -141,13 +141,13 @@ export function pressTick(state: PlayState, config: ResolvedConfig): PlayState {
       }
       continue;
     }
-    // Too late, too deep, the ball is out, a teammate has already jammed him, or a person is steering this defender: no fight.
-    // (A receiver who stuttered and still stands there: not yet.)
-    const steered = id === state.human?.id && (state.human.steer.x !== 0 || state.human.steer.y !== 0);
-    if (steered || r.path?.jam || state.yac || state.ball.status !== 'held' || sinceSnap > P.windowMs || r.pos.y - state.losY > P.maxDepthYds) {
+    // Too late, too deep, the ball is out, or a teammate has already jammed him: no fight.
+    if (r.path?.jam || state.yac || state.ball.status !== 'held' || sinceSnap > P.windowMs || r.pos.y - state.losY > P.maxDepthYds) {
       man = { ...man, [id]: { ...m, press: 'none' } };
       continue;
     }
+    // Not yet: a person is steering this defender (let go, he fights), or the receiver is still selling a stutter.
+    if (id === state.human?.id && (state.human.steer.x !== 0 || state.human.steer.y !== 0)) continue;
     if (!r.path || r.path.holdUntilMs !== undefined || distance(r.pos, d.pos) > P.contactYds) continue;
     const odds = fightOdds(d, r, config);
     const u = sideDraw(state.rng, `${id}>${r.id}|jam`, 'release');
@@ -165,13 +165,16 @@ export function pressTick(state: PlayState, config: ResolvedConfig): PlayState {
   return man === state.mn.man ? state : { ...state, disks, events, mn: { ...state.mn, man } };
 }
 
+/** Did he press (his fight to come, or settled)? A man playing off covers as he always has. */
+const pressed = (m: MnPairing): boolean => m.press !== undefined && m.press !== 'none';
+
 /** Is he riding his man's hip (level with him or past him) rather than keeping a cushion on top? `p`: where he reckons his man is. */
 const trailing = (d: Stone, p: Vec): boolean => p.y >= d.pos.y;
 
-/** How a man defender covers: the spot to keep and the velocity to match (`coverageDefense`'s `track`), or null for the usual rule (off, or a man he wasn't paired with). `usual` is the usual spot's depth. */
+/** How a man defender covers: the spot to keep and the velocity to match (`coverageDefense`'s `track`), or null for the usual rule (he didn't press). `usual` is the usual spot's depth. */
 export function manSpot(d: Stone, seenAt: Vec, seenVel: Vec, usual: number, speed: number, state: PlayState, config: ResolvedConfig): { spot: Vec; vel: Vec } | null {
   const m = state.mn?.man[d.id];
-  if (!m || !pressOn(config)) return null;
+  if (!m || !pressed(m) || !pressOn(config)) return null;
   const P = config.next.mn.press, T = P.trail;
   let p = seenAt, vel = seenVel;
   // In phase (he won or drew at the line and is still on him): he feels a break through his hands and hips, sooner than a man playing off sees it.
@@ -188,8 +191,8 @@ export function manSpot(d: Stone, seenAt: Vec, seenVel: Vec, usual: number, spee
     }
   }
   // Up in his face, before they meet: he gives no ground, square to his man.
-  if (m.press === 'ready' && p.y < d.pos.y) return { spot: { x: p.x + m.side * P.leverage.pressYds, y: Math.min(d.pos.y, state.losY + P.depthYds) }, vel: { x: vel.x, y: 0 } };
-  if (!trailing(d, p)) return { spot: { x: p.x + m.side * (m.press ? T.hipYds : P.leverage.offYds), y: usual }, vel };
+  if (m.press === 'ready' && p.y < d.pos.y) return { spot: { x: p.x + m.side * P.leverageYds, y: Math.min(d.pos.y, state.losY + P.depthYds) }, vel: { x: vel.x, y: 0 } };
+  if (!trailing(d, p)) return { spot: { x: p.x + m.side * T.hipYds, y: usual }, vel };
   const hip = { x: p.x + m.side * T.hipYds, y: p.y - T.behindYds };
   // Lost him: take the angle to where they meet.
   return { spot: distance(d.pos, hip) > T.lostYds ? pursuitPoint(d.pos, hip, vel, speed, config) : hip, vel };
@@ -204,7 +207,7 @@ export function wallsOff(d: Stone, r: Stone, state: PlayState, config: ResolvedC
 /** How late he sees a throw: a man on a hip has his back to it. */
 export function trailReactMs(d: Stone, usual: number, state: PlayState, config: ResolvedConfig): number {
   const m = state.mn?.man[d.id];
-  if (!m || !pressOn(config)) return usual;
+  if (!m || !pressed(m) || !pressOn(config)) return usual;
   const r = diskOf(state.disks, m.targetId);
   return r && trailing(d, r.pos) ? Math.max(usual, config.next.mn.press.trail.ballReactMs) : usual;
 }

@@ -1,7 +1,7 @@
 /**
  * Press and trail (lane MN, item 15; `sim/next/mn_press.ts`). Before the snap a man defender on a split receiver may walk
- * up and press; at the snap they fight once at the line and somebody wins it. After it a man defender plays with
- * leverage (outside when a free safety is inside to help, else inside), and rides the hip of a man who is past him.
+ * up and press; at the snap they fight once at the line and somebody wins it. After it a presser plays with
+ * leverage (inside; outside a slot when a free safety is inside to help) and rides the hip of a man who is past him; one playing off covers as he always has.
  * Every roll is a side draw: the play's own rolls are untouched.
  */
 export interface MnPressConfig {
@@ -14,15 +14,15 @@ export interface MnPressConfig {
   call: 'auto' | 'press' | 'off';
   /**
    * Chance a defender presses on `auto`: `base`, `short` more with `shortYds` or fewer to go, `long` less with `longYds`
-   * or more, `perCoverage` × his coverage Δ, less `perSpeed` × how much faster the receiver is (speed Δ to speed Δ, only when he is), held to `min`…`max`.
+   * or more, `perCoverage` × his coverage Δ, less `perSpeed` × how much faster the receiver is (speed Δ to speed Δ, only when he is), `offLine` less on a man standing more than `offLineYds` behind the line (a slot), held to `min`…`max`.
    */
-  odds: { base: number; short: number; shortYds: number; long: number; longYds: number; perCoverage: number; perSpeed: number; min: number; max: number };
+  odds: { base: number; short: number; shortYds: number; long: number; longYds: number; perCoverage: number; perSpeed: number; offLine: number; offLineYds: number; min: number; max: number };
   /** Only on a receiver at least this far from the ball across the field, and no further than `offLineYds` behind the line. */
   split: { minYds: number; offLineYds: number };
   /** Where a presser stands: yards past the line. */
   depthYds: number;
-  /** After the snap of a pass, yards off his man's nose to the leverage side: pressing, and playing off. (Before it everyone is head up.) */
-  leverage: { pressYds: number; offYds: number };
+  /** A presser's yards off his man's nose to the leverage side until they meet (before the snap he is head up). */
+  leverageYds: number;
   /** Who can jam at the snap: a man defender no deeper than `depthYds` past the line and within `acrossYds` of his man. */
   reach: { depthYds: number; acrossYds: number };
   /** The fight: when they are within `contactYds`, no later than `windowMs` after the snap and no deeper than `maxDepthYds`. */
@@ -46,7 +46,7 @@ export interface MnPressConfig {
   /** The receiver slips it: the defender lunges at air and stumbles this long (a missed tackle's speed). */
   beaten: { stumbleMs: number };
   /**
-   * In man, once his receiver is level with him or past him: he rides `behindYds` behind his hip on the leverage side
+   * A man who pressed, once his receiver is level with him or past him: he rides `behindYds` behind his hip on the leverage side
    * (`hipYds`) instead of trying to get back over the top, and if he is further than `lostYds` away runs to where they
    * meet. His back is to the ball: he sees a throw no sooner than `ballReactMs`. A presser who won or drew at the line
    * and is within `feelYds` feels a break after `feelMs`, not the read of a man playing off,
@@ -58,10 +58,10 @@ export interface MnPressConfig {
 export const DEFAULT_MN_PRESS: MnPressConfig = {
   enabled: true,
   call: 'auto',
-  odds: { base: 0.4, short: 0.2, shortYds: 3, long: 0.2, longYds: 11, perCoverage: 0.2, perSpeed: 0.4, min: 0.05, max: 0.85 },
-  split: { minYds: 6, offLineYds: 1.6 },
+  odds: { base: 0.4, short: 0.2, shortYds: 3, long: 0.2, longYds: 11, perCoverage: 0.2, perSpeed: 0.4, offLine: 0.2, offLineYds: 1.6, min: 0.05, max: 0.85 },
+  split: { minYds: 6, offLineYds: 2.4 },
   depthYds: 1.6,
-  leverage: { pressYds: 0.5, offYds: 1.5 },
+  leverageYds: 0.5,
   reach: { depthYds: 2.75, acrossYds: 1.75 },
   contactYds: 1.7,
   windowMs: 900,
