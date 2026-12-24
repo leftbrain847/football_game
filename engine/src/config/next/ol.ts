@@ -1,7 +1,10 @@
+import type { OffenseRole } from '../disk';
+
 /** Pocket and rush (lane OL of docs/away/queue.md). A pocket with a shape, stunts and rush moves. Off by default: with `enabled` false nothing here is read. */
 export interface NextOlConfig {
   enabled: boolean;
   pocket: OlPocketConfig;
+  chip: OlChipConfig;
 }
 
 /**
@@ -40,6 +43,31 @@ export interface OlPocketConfig {
   climb: { enabled: boolean; afterMs: number; edgeYds: number; levelYds: number; roomYds: number; toDepthYds: number; share: number };
 }
 
+/**
+ * Chips (`sim/next/ol_chip.ts`): on a pass, a back or tight end near an edge rusher his tackle can't be trusted with bumps
+ * him on the way out. It costs the chipper time on his route, so only a man late in the progression is asked, one per edge.
+ */
+export interface OlChipConfig {
+  enabled: boolean;
+  /** Who may chip, first choice first. */
+  roles: OffenseRole[];
+  /** The first this many reads are never asked. */
+  keepReads: number;
+  /** An edge gets help when his matchup with his blocker (rusher minus block) is this good or better, or when nobody has him. */
+  fromMatchup: number;
+  /** The chipper lines up within this many yards of him across, and gives up on the chip after `giveUpMs`. */
+  reachYds: number;
+  giveUpMs: number;
+  /** A chip lands within both bodies + this, in yards. */
+  marginYds: number;
+  /** What it does: the edge at `speedFactor` for `slowMs`, his chance to get off × `shedFactor` for `steadyMs`; a heavier chipper does more (`perMass` per unit of weight between them). */
+  slowMs: number;
+  speedFactor: number;
+  steadyMs: number;
+  shedFactor: number;
+  perMass: number;
+}
+
 export const DEFAULT_NEXT_OL: NextOlConfig = {
   enabled: false,
   pocket: {
@@ -54,5 +82,9 @@ export const DEFAULT_NEXT_OL: NextOlConfig = {
     reach: { insideFactor: 0.35, pastFactor: 0.3 },
     edge: { burstYdsPerS: 6, feelYds: 4.1 },
     climb: { enabled: true, afterMs: 1700, edgeYds: 3.8, levelYds: 1.2, roomYds: 2.4, toDepthYds: 4.6, share: 0.7 },
+  },
+  chip: {
+    enabled: true, roles: ['RB', 'TE'], keepReads: 2, fromMatchup: 0.12, reachYds: 4.5, giveUpMs: 1100, marginYds: 0.25,
+    slowMs: 650, speedFactor: 0.45, steadyMs: 1600, shedFactor: 0.45, perMass: 0.15,
   },
 };
