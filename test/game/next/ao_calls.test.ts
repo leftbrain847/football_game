@@ -56,9 +56,9 @@ describe('smarter offense: your weak man', () => {
     // No rosters: spots for names, nobody better than anybody.
     expect(men(null).every((m) => m.star === 0 && m.weak === 0 && /^o\d+$/.test(m.id))).toBe(true);
   });
-  it('is the same whatever defense the snap was lined up in', () => {
+  it('is the same whatever coverage and blitz the snap was lined up in', () => {
     const call = nextPlay(g, base, null, lineups).call!, usual = men(lineups, 10);
-    for (const coverage of ['man', 'cover3', 'runBlitz'] as const) expect(men(lineups, 10, { ...call, coverage })).toEqual(usual);
+    for (const coverage of ['man', 'cover3'] as const) for (const blitzers of [0, 1, 2]) expect(men(lineups, 10, { ...call, coverage, blitzers })).toEqual(usual);
   });
   it('names who each pass went to', () => {
     const { log } = play(21, 24, () => 'cover3'), h = aoHistory(log.wh, 1, base);
