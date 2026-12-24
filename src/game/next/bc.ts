@@ -10,6 +10,9 @@ export const NEXT_BC: NextFeature = {
   layer: { next: { bc: { enabled: true } } },
 };
 
+/** Where there are no downs (lessons, Oklahoma Run) there is no line to gain to dive for. */
+export const BC_NO_DOWNS: NextFeature['layer'] = { next: { bc: { reach: { sticks: false } } } };
+
 /** The words that pop over your carrier's stumble. */
 export const BC_WORDS = { start: 'Stumbling! Run with it', recover: 'Kept his feet!', fall: 'Tripped up', froze: 'Froze him!', chain: '×{n}', reach: 'Reach' } as const;
 

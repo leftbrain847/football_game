@@ -314,7 +314,9 @@ export function tackled(state: PlayState, carrier: Stone, tackler: Stone, config
   const fall = fallForward(tackler, carrier, config);
   const progress = style === 'hit' ? Math.max(-maxFall, fall - TS.hit.stopYds) : style === 'dive' ? Math.min(maxFall, fall + TS.dive.fallYds) : fall;
   // Real forward progress (`yac.tackle.forwardProgressOnly`): being driven back costs no ground.
-  const spotY = carrier.pos.y + reachArm(state, carrier.id, config) + (config.yac.tackle.forwardProgressOnly ? Math.max(0, progress) : progress);
+  // Laid out with the ball ahead of him (`next.bc.reach`) he has done his falling: the further of the two, not both.
+  const arm = reachArm(state, carrier.id, config);
+  const spotY = carrier.pos.y + (arm > 0 && arm > progress ? arm : config.yac.tackle.forwardProgressOnly ? Math.max(0, progress) : progress);
   const f = config.yac.fumbles;
   let s = state;
   if (f.enabled && spotY < goal) {

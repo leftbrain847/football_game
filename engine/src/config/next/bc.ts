@@ -124,6 +124,8 @@ export interface HesitationConfig {
 
 /** Reaching for the goal line or the line to gain (`sim/next/bc_reach.ts`). */
 export interface ReachConfig {
+  /** Whether the line to gain counts (off where there are no downs: lessons, Oklahoma Run). */
+  sticks: boolean;
   /** The line must be this close ahead of him, yd. */
   rangeYds: number;
   /** The ball this far ahead of his body in the dive, yd, plus this per inch over his role's usual height. */
@@ -188,7 +190,7 @@ export const DEFAULT_NEXT_BC: NextBcConfig = {
   },
   // Arms and ball: about 0.9 yd on a 6-foot man lying out.
   reach: {
-    rangeYds: 2.5, armYds: 0.9, armPerInch: 0.015, diveMs: 300, lungeYps: 5.5, minUpfield: 0.6, fumbleFactor: 5,
+    sticks: true, rangeYds: 2.5, armYds: 0.9, armPerInch: 0.015, diveMs: 300, lungeYps: 5.5, minUpfield: 0.6, fumbleFactor: 5,
     truckHeadOn: 0.8, truckMs: 400, aiYds: 2.2, aiMs: 300, aiChance: 0.3, aiSticksDown: 3,
   },
   skinny: { bodyShare: 0.6, trafficShare: 0.35 },

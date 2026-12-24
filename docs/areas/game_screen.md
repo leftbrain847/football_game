@@ -86,6 +86,7 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 
 ### BC
 - Stumble (item 3): the `stumble` event plays the kit's `stumble` / `stumble_l` by side, ends on `recover`, and a fall plays `fall_forward` with no tackle pair (`stumbleFall` in `motion_pick.ts`: the credited tackler may be yards away). Words and the balance gauge: `src/game/next/bc.ts`, drawn by `drawStumble` (screen.ts, `next/bc_draw.ts`) at the runner and round the stick. Tests: `test/game/next/bc.test.ts`.
+- Reach (stretch): `reachReady` puts "Reach" over the d-pad's up arm; `BC_NO_DOWNS` keeps the line to gain out of lessons and Oklahoma Run; the ball stays in his ball hand (`engine_kit.ts` `caught`).
 - Chains (item 4): same presses; `chainWord` adds ×2 to a won move's word, `freezeCallout` says a man froze. The hesitation is the two-speed stick's inner ring, then out.
 
 ### QB

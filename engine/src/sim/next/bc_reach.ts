@@ -36,16 +36,16 @@ export function reachArm(state: PlayState, id: string, config: ResolvedConfig): 
   return c ? Math.max(0, R.armYds + R.armPerInch * inchesOver(c, config)) : 0;
 }
 
-/** Hook for the fumble factor: the ball out at arm's length. */
-export const reachFumbleFactor = (state: PlayState, id: string, config: ResolvedConfig): number => (reachOf(state, id) ? config.next.bc.reach.fumbleFactor : 1);
+/** Hook for the fumble factor (`own`: the move's and the stumble's): the ball is out at arm's length, whatever he covered a moment ago. */
+export const reachFumble = (state: PlayState, id: string, own: number, config: ResolvedConfig): number => (reachOf(state, id) ? Math.max(1, own) * config.next.bc.reach.fumbleFactor : own);
 
 /** The line he could reach for now: the goal line first, then the line to gain; `null` when neither is `rangeYds` away. */
 export function lineInReach(state: PlayState, config: ResolvedConfig): 'goal' | 'sticks' | null {
   const N = config.next.bc, c = state.yac ? diskOf(state.disks, state.yac.carrierId) : undefined;
-  if (!N.enabled || state.phase !== 'live' || !c || c.side !== 'offense' || state.reach) return null;
+  if (!N.enabled || state.phase !== 'live' || !c || c.side !== 'offense' || reachOf(state, c.id) || activeMove(state)?.kind === 'slide') return null;
   const near = (y: number): boolean => y > c.pos.y && y - c.pos.y <= N.reach.rangeYds;
   if (near(goalLineY(config.sport))) return 'goal';
-  return near(state.losY + state.situation.distance) ? 'sticks' : null;
+  return N.reach.sticks && near(state.losY + state.situation.distance) ? 'sticks' : null;
 }
 
 /** Hook for `canMove` and `startMove`: whether this press is a reach (a truck only with nobody square in front to run over). */
@@ -79,9 +79,16 @@ export function startReach(state: PlayState, config: ResolvedConfig): PlayState 
  * roll, the ball still out); with nobody there he is down where the ball came down.
  */
 export function reachTick(state: PlayState, config: ResolvedConfig): PlayState {
+  if (state.phase !== 'live') return state;
   const id = state.yac?.carrierId;
-  const r = id && state.phase === 'live' ? reachOf(state, id) : null;
-  if (!id || !r || state.timeMs < r.untilMs) return state;
+  const r = id ? reachOf(state, id) : null;
+  // He got rid of it on the way (a lateral): the dive is over, for him and for the man who has it.
+  if (!id || !r) {
+    const { reach: _over, ...rest } = state;
+    void _over;
+    return rest;
+  }
+  if (state.timeMs < r.untilMs) return state;
   const c = diskOf(state.disks, id)!;
   let by: Stone | null = null, near = Number.POSITIVE_INFINITY;
   for (const d of state.disks) {

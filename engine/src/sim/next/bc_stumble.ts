@@ -88,7 +88,7 @@ export function stumbleChance(carrier: Stone, tackler: Stone, dive: boolean, con
 export function glances(state: PlayState, carrier: Stone, tackler: Stone, share: number, config: ResolvedConfig): boolean {
   const N = config.next.bc, C = N.stumble;
   // A man already stumbling is caught by any hand on him.
-  if (!N.enabled || share <= C.glanceFromReach || stumbleOf(state, carrier.id)) return false;
+  if (!N.enabled || share <= C.glanceFromReach || stumbleOf(state, carrier.id) || state.reach?.carrierId === carrier.id) return false;
   let p = C.glance + C.glanceBehind * behindShare(carrier, tackler);
   for (const [k, w] of Object.entries(C.glanceRatings) as [keyof typeof C.glanceRatings, number][]) p += w * ratingDelta(carrier, k, config.ratings);
   return mix(state, tackler.id, 7) < p * clamp01((share - C.glanceFromReach) / (1 - C.glanceFromReach));
@@ -102,7 +102,8 @@ export function startStumble(state: PlayState, byId: string, severity: number, c
   const C = config.next.bc.stumble;
   const carrier = state.yac && state.phase === 'live' ? diskOf(state.disks, state.yac.carrierId) : undefined;
   const by = diskOf(state.disks, byId);
-  if (!carrier || !by) return state;
+  // Already in the air for the line (`bc_reach.ts`): he has no feet to lose.
+  if (!carrier || !by || state.reach?.carrierId === carrier.id) return state;
   const now = state.timeMs;
   const on = stumbleOf(state, carrier.id);
   // Two hands on him in one tick are one hit.

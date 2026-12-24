@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  aiReach, canMove, goalLineY, lineInReach, moveFumbleFactor, reachArm, reachReady, separate, skinnyBody, step, trafficFactor,
+  aiReach, canMove, goalLineY, lineInReach, moveFumbleFactor, reachArm, reachReady, reachTick, startStumble, separate, skinnyBody, step, trafficFactor,
   type DeepPartial, type GameConfig, type MoveKind, type PlayState, type PlayerInput, type ResolvedConfig, type Stone,
 } from '../../src';
 import { SETUP, disk, feed, fullConfig, play } from '../helpers';
@@ -77,7 +77,10 @@ describe('reaching for the line (next gameplay, BC)', () => {
     const s = step(start, press('hurdle'), cfg), plain = step(start, [{ type: 'steer', x: 0, y: 1 }], cfg);
     expect(s.result?.reason).toBe('tackle');
     const ahead = (x: PlayState) => x.losY + x.result!.yards - disk(x, CARRIER).pos.y;
-    expect(ahead(s) - ahead(plain)).toBeGreaterThan(cfg.next.bc.reach.armYds * 0.9);
+    // The further of the ball and his fall, never both.
+    expect(ahead(s)).toBeCloseTo(Math.max(cfg.next.bc.reach.armYds, ahead(s)), 9);
+    expect(ahead(s)).toBeGreaterThan(ahead(plain));
+    expect(ahead(s)).toBeLessThan(ahead(plain) + cfg.next.bc.reach.armYds);
     const air = step(open(cfg, 2.4), press('hurdle'), cfg);
     expect(air.phase).toBe('live');
     expect(moveFumbleFactor(air, CARRIER, cfg)).toBe(cfg.next.bc.reach.fumbleFactor);
@@ -86,9 +89,66 @@ describe('reaching for the line (next gameplay, BC)', () => {
   it('at the pylon his body can be over the sideline while the ball scores', () => {
     const cfg = cfgWith(), edge = { x: 1.0, vx: -4 };
     const run = step(open(cfg, 1.8, {}, edge), [{ type: 'steer', x: -1, y: 1 }], cfg);
+    // His body is over the line in the air: still alive until he lands.
+    const wide = step(open(cfg, 2.4, {}, { x: 0.5, vx: -4 }), press('hurdle'), cfg);
+    expect(wide.phase).toBe('live');
+    expect(step(open(cfg, 2.4, {}, { x: 0.5, vx: -4 }), [{ type: 'steer', x: -1, y: 0.2 }], cfg).result?.reason).toBe('outOfBounds');
     const plain = finish(run, cfg), dove = finish(step(open(cfg, 1.8, {}, edge), press('hurdle'), cfg), cfg);
     expect(plain.result?.reason).toBe('outOfBounds');
     expect(dove.result?.reason).toBe('touchdown');
+  });
+
+  it('covering the ball first does not make the dive safe', () => {
+    const cfg = cfgWith();
+    let s = step(open(cfg, 4), press('protect'), cfg);
+    expect(moveFumbleFactor(s, CARRIER, cfg)).toBeLessThan(1);
+    for (let i = 0; i < 6; i++) s = step(s, [{ type: 'steer', x: 0, y: 1 }], cfg);
+    expect(s.moves?.active?.kind).toBe('protect');
+    expect(moveFumbleFactor(step(s, press('hurdle'), cfg), CARRIER, cfg)).toBe(cfg.next.bc.reach.fumbleFactor);
+  });
+
+  it('goes the way he dove, whatever the stick says, always for the line, and at least as fast as the lunge', () => {
+    const cfg = cfgWith(), R = cfg.next.bc.reach;
+    const start = open(cfg, 15, {}, { losY: goalLineY(cfg.sport) - 24.4, vx: 6 });
+    const across = { ...start, disks: start.disks.map((d) => (d.id === CARRIER ? { ...d, vel: { x: 3, y: 0 } } : d)) };
+    let s = step(across, press('hurdle'), cfg);
+    const v = disk(s, CARRIER).vel;
+    expect(Math.hypot(v.x, v.y)).toBeCloseTo(R.lungeYps, 6);
+    expect(v.y / v.x).toBeCloseTo(R.minUpfield, 6);
+    s = step(s, [{ type: 'steer', x: -1, y: 0 }], cfg);
+    expect(disk(s, CARRIER).vel).toEqual(v);
+  });
+
+  it('a man on him as he lands has the tackle; one stunned, blocked or waiting does not', () => {
+    const cfg = cfgWith({}, true, 'player', { yac: { tackle: { minChance: 0, maxChance: 0 } } } as DeepPartial<GameConfig>);
+    const air = step(open(cfg, 15, {}, { losY: goalLineY(cfg.sport) - 24 }), press('hurdle'), cfg);
+    const landed = (over: Partial<Stone>) => {
+      const at = disk(air, CARRIER).pos;
+      return reachTick({ ...air, timeMs: air.reach!.untilMs, disks: air.disks.map((d) => (d.id === TACKLER ? { ...d, pos: { x: at.x + 0.8, y: at.y }, stunUntilMs: null, block: null, ...over } : d)) }, cfg).result;
+    };
+    expect(landed({})).toMatchObject({ reason: 'tackle', tacklerId: TACKLER });
+    for (const over of [{ stunUntilMs: 1e9 }, { dormant: true as const }, { block: { withId: 'o1', untilMs: 1e9 } }]) expect(landed(over)).toMatchObject({ reason: 'whistle', tacklerId: null });
+  });
+
+  it('a ball tossed on the way ends the dive: the new man is free to run and move', () => {
+    const cfg = cfgWith(), air = step(open(cfg, 15, {}, { losY: goalLineY(cfg.sport) - 24 }), press('hurdle'), cfg);
+    const tossed = step({ ...air, yac: { ...air.yac!, carrierId: 'o1' }, ball: { status: 'held', carrierId: 'o1' } }, [], cfg);
+    expect('reach' in tossed).toBe(false);
+    expect(canMove(tossed, cfg, 'juke')).toBe(true);
+    expect(disk(step(tossed, [], cfg), CARRIER).vel).not.toEqual(disk(air, CARRIER).vel);
+  });
+
+  it('not where there are no downs, not out of a slide, and nothing trips a man in the air', () => {
+    const cfg = cfgWith(), lesson = cfgWith({ reach: { sticks: false } }), at = { losY: goalLineY(cfg.sport) - 24 };
+    expect(lineInReach(open(lesson, 15, {}, at), lesson)).toBeNull();
+    expect(lineInReach(open(lesson, 2), lesson)).toBe('goal');
+    expect(lineInReach(step(open(cfg, 15, {}, at), press('slide'), cfg), cfg)).toBeNull();
+    const air = step(open(cfg, 15, { [TACKLER]: { dx: 1, dy: 40 } }, at), press('hurdle'), cfg);
+    expect(startStumble(air, TACKLER, 1, cfg)).toBe(air);
+    // The goal line comes first when both are there.
+    expect(lineInReach(open(cfg, 2, {}, { losY: goalLineY(cfg.sport) - 11 }), cfg)).toBe('goal');
+    const stumbling = startStumble(open(cfg, 2, { [TACKLER]: { dx: 1, dy: 3 } }), TACKLER, 0.2, cfg);
+    expect(step(stumbling, press('hurdle'), cfg).stumble).toBeUndefined();
   });
 
   it('a taller man reaches further', () => {

@@ -12,7 +12,7 @@ import type { SteerCommand } from './steering';
 import { engagementOf, lineActive } from './trenches';
 import { carrierDown, tackleReach } from './yac';
 import { canChain, chainOdds, chainSpec, holdMove, noteMove } from './next/bc_chain';
-import { reachFumbleFactor, reachReady, startReach } from './next/bc_reach';
+import { reachFumble, reachOf, reachReady, startReach } from './next/bc_reach';
 import { stumbleFumbleFactor, stumbleOf, stumbleTackleFactor } from './next/bc_stumble';
 
 /**
@@ -122,7 +122,7 @@ export function canMove(state: PlayState, config: ResolvedConfig, kind?: MoveKin
   const c = carrierOf(state);
   if (!c || state.phase !== 'live' || !config.moves.enabled || c.side !== 'offense') return false;
   // Next gameplay: a dive with the ball out can't be called back; close to a line this press may be one.
-  if (state.reach) return false;
+  if (reachOf(state, c.id)) return false;
   if (reachReady(state, kind, config)) return true;
   // Stumbling (next gameplay): no new move until he has his feet, but he can cover the ball.
   if (kind !== 'protect' && stumbleOf(state, c.id)) return false;
@@ -288,12 +288,12 @@ export function moveTackleFactor(state: PlayState, carrierId: string, config: Re
 
 /** Hook for fumbles (only read when `yac.fumbles.enabled`): protecting the ball lowers it; a risky move raises it. */
 export function moveFumbleFactor(state: PlayState, carrierId: string, config: ResolvedConfig): number {
-  const m = state.moves, off = stumbleFumbleFactor(state, carrierId, config) * reachFumbleFactor(state, carrierId, config);
-  if (!m || m.carrierId !== carrierId) return off;
+  const m = state.moves, off = stumbleFumbleFactor(state, carrierId, config);
+  if (!m || m.carrierId !== carrierId) return reachFumble(state, carrierId, off, config);
   const a = activeMove(state);
   const own = a ? config.moves.moves[a.kind].fumbleFactor : 1;
   const exp = m.exposed && m.exposed.untilMs > state.timeMs ? m.exposed.fumbleFactor : 1;
-  return own * exp * off;
+  return reachFumble(state, carrierId, own * exp * off, config);
 }
 
 /**
