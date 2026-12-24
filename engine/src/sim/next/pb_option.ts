@@ -246,6 +246,8 @@ function keyCommand(state: PlayState, config: ResolvedConfig): Record<string, St
   if (!o || o.keyId === null || (state.yac && o.stage !== 'gave' && (o.kind === 'rpo' || !holder(state)))) return null;
   const key = diskOf(state.disks, o.keyId);
   if (!key) return null;
+  // Given and pitched on: the back is nobody's man now.
+  if (o.stage === 'gave' && state.yac && diskOf(state.disks, state.yac.carrierId)?.role !== 'RB') return null;
   const C = config.next.pb.option;
   const speed = diskParams(config, key).maxSpeed * config.defense.speedMultiplier;
   const go = (point: Vec, arrive: boolean): Record<string, SteerCommand> => ({ [key.id]: { type: 'seek', point, speed, arrive } });

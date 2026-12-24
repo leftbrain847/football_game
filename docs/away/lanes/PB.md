@@ -9,6 +9,7 @@
 - 21:47 | item 24 reviewed again at 4e4efe56: PASS WITH NITS, fixed (the edge man lets go once the ball is pitched on; no stuck reverse after motion). Shot plays reviewed at 11a6008b: PASS WITH NITS; the shorter route paid as well as the shot.
 - 22:01 | with New run blocking on, nobody blocked the outside linebacker on a jet sweep (53% of them lost yards): the back now leads. Last review's findings fixed, tests included.
 - 22:36 | jet sweep now comes behind the QB: with every ready feature on, half of them were tackled at the exchange (now a quarter lose yards; 4.2 yd a carry at Pro with or without the rest).
+- 22:56 | fresh review of all four branches (5ed03882, 361919f7, c5da9222, 2c38dd4c): PASS WITH NITS on each, fixed on the three that have no PR yet.
 
 ## Questions
 None yet.

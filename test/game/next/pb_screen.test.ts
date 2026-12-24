@@ -71,6 +71,10 @@ describe('screens and receiver carries', () => {
   it('hints for both, and a dot on the screen man', () => {
     expect(pbHint(lined('rbScreen'), on, 1)).toBe(OPTION_CUE.hints.screen);
     expect(pbHint(lined('reverse'), on, 1)).toBe(OPTION_CUE.hints.wide);
+    // On a reverse the back's half says to wait; once the receiver has it, or nobody will, the screen's own hint is back.
+    const r = step(lined('reverse'), [{ type: 'snap' }], on);
+    expect(pbHint(r, on, 1)).toBe(OPTION_CUE.hints.reverseWait);
+    expect(pbHint({ ...r, wide: { ...r.wide!, gotMs: 900 } }, on, 1)).toBeNull();
     const s = step(step(lined('bubbleScreen'), [{ type: 'snap' }], on), [], on);
     expect(catchDots(s, on, DEFAULT_CONTROLS.dots).map((d) => d.receiverId)).toContain('o4');
   });
