@@ -238,10 +238,13 @@ import { flickArmOf, DEFAULT_FLICK_THROW, DEFAULT_FLICK_TUNING, flickLabel, flic
 import { controlAt, DEFAULT_CONTROL_PLACES, dropControl, picksUpOnLongPress, resolvePlaces, shownPlaces, withHudTop, type ControlId, type LayoutKind } from '../../game/control_places';
 import { loadRunRealism, runRealismPanel, saveRunRealism } from '../run_realism';
 import { runRealismLayer } from '../../game/run_realism';
-import { DEFAULT_NEXT_SETTINGS, nextLayers } from '../../game/next';
+import { DEFAULT_NEXT_SETTINGS, nextHas, nextLayers } from '../../game/next';
 import { catchPadWords, catchWay, DEFAULT_CATCH_PAD } from '../../game/next/ct_pad';
 import { DEFAULT_DU_PAD, duCallout, duRushArms, duRushInput, duRushWords, duSwipe } from '../../game/next/du_pad';
 import { drawDuCue, drawDuTap } from './next/du_draw';
+import { CLEAR_SKY, skyFor, skyLayers, skyWords, type GameSky } from '../../game/next/wx_weather';
+import { drawPrecip } from './next/weather';
+import { luminance } from '../../game/team_paint';
 import { loadNext, nextPanel, saveNext } from './next/panel';
 import { stumbleCallout } from '../../game/next/bc';
 import { sharedLevel, sharedLevelWords } from '../../game/shared_level';
@@ -1178,6 +1181,19 @@ export function runGame(
     const l = runRealismLayer(realism);
     return [...(Object.keys(l).length ? [l] : []), ...nextLayers(nextGame)];
   };
+  // This game's weather (src/game/next/wx_weather.ts): games only, never a lesson, a rep or a shared level.
+  // Worked out once a game (and again when the switch turns), as is whether the board is light (drops are dark on it).
+  let skyMemo: { seed: number; on: boolean; sky: GameSky } | null = null;
+  const skyNow = (): GameSky => {
+    if (shared || opts.tutorial || opts.rep || opts.drill) return CLEAR_SKY;
+    const on = nextHas(nextGame, 'wx');
+    if (skyMemo?.seed !== game.seed || skyMemo.on !== on) skyMemo = { seed: game.seed, on, sky: skyFor(on, game.seed, base) };
+    return skyMemo.sky;
+  };
+  let boardMemo: { look: typeof fieldLook; light: boolean } | null = null;
+  const lightBoard = (): boolean => (boardMemo?.look === fieldLook ? boardMemo : (boardMemo = { look: fieldLook, light: luminance(drawnLook().venue.background) > 0.4 })).light;
+  // The weather in a line over the picker on a drive's first snap (the wind turns round with the ball); else empty.
+  const skyHint = (): string => (!watching && game.series.drive.plays === 0 ? skyWords(skyNow(), game.series.drive.offense, base) : '');
   // The tutorial's test setup: who plays each spot of the lessons (stored, so a scenario runs again).
   let testSetup = loadTestSetup(diffStore);
   // Play rep: the play, your side, the rep under way, the reps so far, the defense (offense side: which call it faces;
@@ -1334,7 +1350,7 @@ export function runGame(
     return type ? [difficultyLayer(base, difficulty, axisOfPlay(type), side)] : [];
   };
   /** The screen's layers on a league snap you play (`LeagueGame.lineUp`), as on any snap played here: difficulty, pace, run realism. */
-  const leagueLayers: LayersFor = (type, side) => [...(type ? [difficultyLayer(base, difficulty, axisOfPlay(type), side)] : []), ...paceLayers(), ...realismLayers()];
+  const leagueLayers: LayersFor = (type, side) => [...(type ? [difficultyLayer(base, difficulty, axisOfPlay(type), side)] : []), ...paceLayers(), ...realismLayers(), ...skyLayers(skyNow(), side === 'offense' ? 0 : 1, base)];
   /** Your named carrier on a league snap: a non-back needs `run.carrierRoles` (a layer, logged in `dim_layer`), unless the design already adds it. Only a chosen non-back adds anything, so default snaps stay as they were. */
   /** The picker's id of the play being lined up (set by `call`). */
   let calling = '';
@@ -1821,7 +1837,7 @@ export function runGame(
         [...flipRow(), ...hurryRow()],
       )),
     );
-    hud.setHint('');
+    hud.setHint(skyHint());
   }
 
   // --- flip play (src/game/flip.ts): your call to the other side, from the picker or at the line --------------------
@@ -2119,7 +2135,7 @@ export function runGame(
     } else if (drillRun && drillSession) np = oklahomaSnap(base, drillSession, [...extra, ...paceLayers(), ...realismLayers()]);
     else if (repRun) np = repSnap(base, repSpec(yourCall), repN, [...extra, ...paceLayers(), ...realismLayers()]);
     else if (lg && lgNext) np = lgNext;
-    else np = nextPlay(game, base, yourCall, lineups, watching ? realismLayers() : [...extra, ...paceLayers(), ...realismLayers()], watching, aiSnapOf(game, base, callers(), aiPlay, yourOffense));
+    else np = nextPlay(game, base, yourCall, lineups, [...(watching ? realismLayers() : [...extra, ...paceLayers(), ...realismLayers()]), ...skyLayers(skyNow(), game.series.drive.offense, base)], watching, aiSnapOf(game, base, callers(), aiPlay, yourOffense));
     paceNow = 'free';
     sentPace = 1;
     // A new game (first snap) starts a new log (reps keep none).
@@ -2428,7 +2444,9 @@ export function runGame(
       return hint('Pick your call: they run it at you');
     }
     hud.controls(hud.easeIn(easeMs, F.pickerRisePx, hud.defensePicker(`Defense · ${downAndDistance(d.down, d.distance, d.yardsToGoal)} · ${ballOn(d.yardsToGoal, away.abbreviation, home.abbreviation, sport.field.lengthYds)}`, cards, callDefense)));
-    hint('Pick a defense');
+    const sky = skyHint();
+    if (sky) hud.setHint(sky);
+    else hint('Pick a defense');
   }
 
   /** A defense card in a league game: their snap as the stepper would line it up against this call. */
@@ -3497,6 +3515,7 @@ export function runGame(
     const inPocket = !watching && yours() && momentOf(curr) === 'throw';
     const hidden = underRoutes(), rushed = rushNow();
     hud.drawDial(!hidden && (controlsOn || carrying) ? dialCentre() : null, thumb?.knob ?? turnTouch?.knob ?? null, T.dial.radiusPx, dpr(), carrying || !!turnTouch, pace.stick && !inPocket ? { innerR: T.dial.radiusPx * DEFAULT_STICK_PACE.innerShare, sprint: !!thumb && paceNow === 'sprint' } : null, inPocket ? POCKET_STICK_LOOK : DEFAULT_STICK_LOOK, C.pad);
+    drawPrecip(hud.overlay, skyNow(), np.offense, performance.now() / 1000, lightBoard());
     if (throwControl === 'sling') drawSlingRingNow(w, h, performance.now());
     if (dialOn() && !placing && !hidden) drawCameraDial(hud.overlay, cameraCentre(), PL.radiusPx.camera, camYaw, !!camTouch?.on, curr.phase === 'live');
     if (placing) drawPlacing(hud.overlay, shownPlaces(placesNow(), PL) as Record<ControlId, Vec>, PL.radiusPx, PL.labels, placing.drag?.id ?? null);

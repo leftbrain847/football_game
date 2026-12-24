@@ -1,0 +1,79 @@
+/**
+ * Weather (lane WX, `next.wx.weather`): the sky a game is played under, and what it does to men and the ball. Pure and
+ * seeded by the game: one sky from the first snap to the last, the same for both teams. With `next.wx.enabled` or
+ * `next.wx.weather.on` false, or a clear sky, every function here hands back exactly what it was given.
+ */
+import type { DiskParams } from '../../config/disk';
+import type { GameConfig, LayeredConfig, ResolvedConfig } from '../../config/game';
+import { SKIES, type NextWeatherConfig, type Sky, type SkyEffect } from '../../config/next/wx_weather';
+import type { DeepPartial } from '../../math/merge';
+import { drawer } from '../../math/rng';
+
+/** A game's weather: the sky, how hard (0 to 1), and where the wind blows, degrees in team 0's frame (0 = the way team 0 attacks, 90 = its right). */
+export interface GameSky { sky: Sky; strength: number; towardDeg: number }
+
+export const CLEAR_SKY: GameSky = { sky: 'clear', strength: 0, towardDeg: 0 };
+
+/** Keeps the weather's rolls apart from every other use of the game's seed. */
+const SALT = 0x57ea7e12;
+
+/** The weather of the game with this seed: always the same one. */
+export function gameSky(seed: number, W: NextWeatherConfig): GameSky {
+  const draw = drawer((seed ^ SALT) >>> 0);
+  const total = SKIES.reduce((n, s) => n + Math.max(0, W.odds[s]), 0);
+  let at = draw() * total;
+  const sky = SKIES.find((s) => (at -= Math.max(0, W.odds[s])) < 0) ?? 'clear';
+  if (sky === 'clear') return CLEAR_SKY;
+  const strength = W.minStrength + (1 - W.minStrength) * draw();
+  return { sky, strength, towardDeg: Math.floor(draw() * 360) };
+}
+
+/**
+ * The engine layer for a snap in this weather with team `offense` on the ball (it always attacks +y, so the wind turns
+ * round for team 1). Wind and flight go through the engine's own dials (`qb.wind`, `qb.flight`), so a
+ * league whose rules already set those keeps its own. Kicks resolved between snaps don't carry this layer yet. Clear: an empty layer.
+ */
+export function weatherLayer(g: GameSky, offense: 0 | 1, base: Pick<GameConfig, 'qb' | 'next'>): DeepPartial<LayeredConfig> {
+  const W = base.next.wx.weather;
+  if (!W.on || g.sky === 'clear' || g.strength <= 0) return {};
+  const e = W.effects[g.sky], k = g.strength;
+  const windy = e.windYdsPerS * k > 0 && !base.qb.wind;
+  const wet = (e.spiral > 0 || e.thinAir > 0) && !base.qb.flight;
+  return {
+    next: { wx: { weather: { sky: g.sky, strength: k } } },
+    ...(windy || wet ? {
+      qb: {
+        ...(windy ? { wind: { speedYdsPerS: e.windYdsPerS * k, towardDeg: (g.towardDeg + (offense === 1 ? 180 : 0)) % 360, ...W.wind } } : {}),
+        ...(wet ? { flight: { spiral: 1 - e.spiral * k, air: 1 - e.thinAir * k } } : {}),
+      },
+    } : {}),
+  };
+}
+
+/** What the weather in force does, or null (off, or a clear sky). */
+function effectOf(config: ResolvedConfig): { e: SkyEffect; k: number } | null {
+  // A config saved before this slot existed has no `next`: no weather.
+  const X = config.next?.wx;
+  if (!X?.enabled || !X.weather?.on || X.weather.sky === 'clear' || X.weather.strength <= 0) return null;
+  return { e: X.weather.effects[X.weather.sky], k: X.weather.strength };
+}
+
+/** A man's params on this footing with these hands (`p` itself when the weather does nothing). */
+export function weatheredParams(p: DiskParams, config: ResolvedConfig): DiskParams {
+  const w = effectOf(config);
+  if (!w) return p;
+  const { e, k } = w;
+  return {
+    ...p,
+    maxSpeed: p.maxSpeed * (1 - e.speed * k),
+    accel: p.accel * (1 - e.accel * k),
+    turnRate: p.turnRate * (1 - e.turn * k),
+    contestAttribute: p.contestAttribute - e.hands * k,
+  };
+}
+
+/** A wet (or sweaty) ball's fumble chance against a dry one's: 1 when the weather does nothing. */
+export function wetBallFactor(config: ResolvedConfig): number {
+  const w = effectOf(config);
+  return w ? 1 + w.e.fumble * w.k : 1;
+}
