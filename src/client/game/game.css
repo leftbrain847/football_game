@@ -425,6 +425,8 @@
   .game-phone:has(.hud-bottom > :is(.picker, .route-chips:not(.carrier-only))) .hud-hint { left: calc((100% - var(--g-panel)) / 2); max-width: calc(100% - var(--g-panel) - 24px); }
   /* The result takes the move's word's place (no room for both; the coach's note tells how the move went). */
   .game:has(.hud-banner.show) .hud-pop { visibility: hidden; }
+  /* A milestone goes in the hint's row (empty after the whistle), over the result, not across its second line. */
+  .game:not(.tutorial):not(.rep) .hud-mile { bottom: auto; top: calc(var(--g-row) - 4px); }
   /* A lesson held sideways: under the top row, between the ? callout on the left and the camera dial on the right. */
   .game.tutorial .hud-hint.lesson { top: var(--g-row); width: max(280px, calc(100% - 440px)); -webkit-line-clamp: 3; line-clamp: 3; }
   .facecam { top: var(--g-row); left: max(10px, var(--safe-l)); }

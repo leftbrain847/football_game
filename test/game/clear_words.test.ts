@@ -25,6 +25,7 @@ describe('words after the whistle', () => {
   it('sideways the result replaces the word, and the hint keeps to the field beside a docked card', () => {
     const wide = css.slice(css.indexOf('@media (orientation: landscape) and (max-height: 560px)'));
     expect(wide).toMatch(/\.game:has\(\.hud-banner\.show\) \.hud-pop \{ visibility: hidden; \}/);
+    expect(wide).toMatch(/\.hud-mile \{ bottom: auto; top: calc\(var\(--g-row\) - 4px\); \}/);
     expect(wide).toMatch(/:has\(\.hud-bottom > :is\(\.picker, \.route-chips:not\(\.carrier-only\)\)\) \.hud-hint \{ left: calc\(\(100% - var\(--g-panel\)\) \/ 2\)/);
   });
 });
