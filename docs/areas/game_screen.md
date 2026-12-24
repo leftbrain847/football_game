@@ -98,7 +98,7 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Nothing merged yet.
 
 ### OL
-- Pocket and rush (`src/game/next/ol.ts`) is ready: all of it is engine play, nothing extra is drawn. Backs and ends still use today's pass-set and block clips; a sliding tackle faces his man (the engine sets `facing`), so he plays the backpedal clip. The same switch now also turns on rush moves with counters and stunts (`next.ol.rush`; late blitzes are built, off); the engine's `stunt`, `delayedBlitz` and `passOff` events are not drawn or announced yet.
+- Pocket and rush (`src/game/next/ol.ts`) is ready: all of it is engine play, nothing extra is drawn. Backs and ends still use today's pass-set and block clips; a sliding tackle faces his man (the engine sets `facing`), so he plays the backpedal clip. The same switch now also turns on rush moves with counters, stunts and late blitzes (`next.ol.rush`); the engine's `stunt`, `delayedBlitz` and `passOff` events are not drawn or announced yet.
 
 ### CV
 - Nothing merged yet.

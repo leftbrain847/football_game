@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_GAME_CONFIG, createPlay, deepMerge, defenseLayer, resolveConfig, step, type PlayState } from '../src';
 
+// The rush's own late blitzes and stunts (`next.ol.rush`) are off here: the line has a spare man when it hasn't counted a late one. They have their own tests.
 const cfgOf = (pickup: boolean, blitzers = 0) =>
-  resolveConfig(deepMerge(DEFAULT_GAME_CONFIG, { next: { ol: { enabled: true, pickup: { enabled: pickup } } } }), defenseLayer({ packageId: 'nickel', coverage: 'zone', blitzers }));
+  resolveConfig(deepMerge(DEFAULT_GAME_CONFIG, { next: { ol: { enabled: true, pickup: { enabled: pickup }, rush: { enabled: false } } } }), defenseLayer({ packageId: 'nickel', coverage: 'zone', blitzers }));
 const PLAYS = ['curlFlat', 'fourVerticals', 'smash', 'drive'];
 
 /** The person steers `id` straight at the passer from the snap (until `untilMs`, then lets go); `awareness` for every blocker. */
