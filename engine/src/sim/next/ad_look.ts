@@ -71,6 +71,9 @@ const leftToRight = (a: Stone, b: Stone): number => a.home.x - b.home.x || compa
 /** The call's rushers who only rush because of their linebacker blitz or a job: the linemen rush anyway. */
 const blitzing = (c: Ctx): Stone[] => c.defense.filter((d) => c.rushers.includes(d.id) && !c.config.defense.rush.roles.includes(d.role as never));
 
+/** The called blitz, named man by man: a plan with jobs turns the count off (`layerOf`), so it has to say who comes. */
+const pressures = (c: Ctx): Duties => Object.fromEntries(blitzing(c).map((d) => [d.id, { kind: 'pressure' as const }]));
+
 function mug(c: Ctx): Plan | null {
   // With a blitz called, a mugged man would be the blitzer and rush from the line: not a disguise, a free upgrade.
   if (blitzing(c).length > 0) return null;
@@ -99,8 +102,7 @@ function creeper(c: Ctx): Plan | null {
   const want = c.other < c.cfg.creeper.sameSideChance ? c.side : -c.side;
   const rusher = pool.find((d) => (d.home.x - c.state.spotX) * want >= 0) ?? pool[0]!;
   const at = c.variant < c.cfg.creeper.flatChance ? c.cfg.creeper.flat : c.cfg.creeper.hook;
-  const duties: Duties = { [end.id]: { kind: 'cover', area: 'adDrop' }, [rusher.id]: { kind: 'pressure' } };
-  for (const d of blitzing(c)) duties[d.id] = { kind: 'pressure' };
+  const duties: Duties = { [end.id]: { kind: 'cover', area: 'adDrop' }, [rusher.id]: { kind: 'pressure' }, ...pressures(c) };
   const walk = c.cfg.creeper.walkUp;
   const spots: Record<string, Spot> = {};
   if (walk) {
@@ -145,7 +147,7 @@ function oneHigh(c: Ctx): Plan | null {
   const half = (side: number) => ({ x: (side < 0 ? z.deepSidelineMarginYds : width - z.deepSidelineMarginYds) - c.state.spotX, y: z.deepDepthYds, deep: true });
   return {
     spots: { [high.id]: { x: 0, y: k * O.middleDepthYds }, [down.id]: { x: c.side * O.downXYds, y: k * O.downDepthYds } },
-    duties: { [down.id]: { kind: 'cover', area: 'adDownHalf' }, [high.id]: { kind: 'cover', area: 'adHighHalf' } },
+    duties: { [down.id]: { kind: 'cover', area: 'adDownHalf' }, [high.id]: { kind: 'cover', area: 'adHighHalf' }, ...pressures(c) },
     areas: { adDownHalf: half(c.side), adHighHalf: half(-c.side) },
   };
 }
@@ -164,7 +166,7 @@ function layerOf(c: Ctx, setup: PlaySetup, plan: Plan): DeepPartial<LayeredConfi
   }
   const defense: NonNullable<DeepPartial<LayeredConfig>['defense']> = {};
   if (plan.duties) {
-    // Every linebacker who was blitzing is named above, so the count rule picks nobody else.
+    // Every plan with jobs names the blitzers (`pressures`), so the count rule must pick nobody else.
     defense.duties = plan.duties;
     defense.areas = plan.areas ?? {};
     defense.rush = { blitzers: 0 };

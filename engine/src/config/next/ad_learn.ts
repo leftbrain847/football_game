@@ -44,6 +44,8 @@ export interface AdLearnConfig {
    * moved. Every key has its price, measured in docs/decisions/next_ad.md.
    */
   keys: Record<AdKind, readonly AdMove[]>;
+  /** In a two-deep call a safety brought down stays this far past the line where he stops counting as deep, in yards. */
+  deepRoomYds: number;
   /** On a side: the whole defense lines up this far over (the engine holds it to `defense.shade.maxYds`); the other side is light. */
   shadeYds: number;
   /** What each call allows, without and with a blitzer. Measured: see docs/decisions/next_ad.md. */
@@ -69,13 +71,14 @@ export const DEFAULT_AD_LEARN: AdLearnConfig = {
   sideFull: 0.7,
   pet: { window: 10, times: 4, extra: 0.35 },
   keys: {
-    // A safety comes down, the backers are up and everyone fills at once: less for the run, more behind them.
+    // Everybody creeps up, sits shallow and fills at once: less for the run, more room behind them.
     run: [
       { at: 'formation.defenseAlignment.safetyDepthYds', add: -2 },
-      { at: 'formation.defenseAlignment.lbDepthYds', add: -0.5 },
-      { at: 'run.secondaryReadMs', times: 0.7 },
-      { at: 'run.lbReadMs', times: 0.7 },
+      { at: 'formation.defenseAlignment.lbDepthYds', add: -0.6 },
+      { at: 'run.secondaryReadMs', times: 0.45 },
+      { at: 'run.lbReadMs', times: 0.6 },
       { at: 'plays.biteMs', times: 1.7 },
+      { at: 'defense.zone.underneathDepthYds', add: -1.5 },
     ],
     // Everyone drives on the ball as it leaves, so the quick throw is caught and hit; the box is light and late to a run.
     short: [
@@ -113,6 +116,7 @@ export const DEFAULT_AD_LEARN: AdLearnConfig = {
       { at: 'run.secondaryReadMs', times: 2.2 },
     ],
   },
+  deepRoomYds: 0.3,
   shadeYds: 2,
   // Every base play against every call, 150 snaps each, four verticals and the boot 500 (`SNAPS=150 npm run tune -- test/realism/matrix`, 2026-12-23): the
   // engine's own QB throwing, neutral league lineups, no difficulty. Averaged over the plays of a kind.

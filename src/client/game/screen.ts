@@ -2499,7 +2499,8 @@ export function runGame(
   function callout(text: string): void {
     hud.setHint(text);
     window.clearTimeout(calloutTimer);
-    calloutTimer = window.setTimeout(() => hud.setHint(''), D.calloutMs);
+    // Back to what the defense is sitting on, if you're still at the line.
+    calloutTimer = window.setTimeout(() => hud.setHint(stage.kind === 'presnap' && !tut && !watching ? (adMemory.words() ?? '') : ''), D.calloutMs);
   }
 
   /** The big action button (the bottom corner away from the run stick), labelled for the moment. */

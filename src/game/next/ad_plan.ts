@@ -49,19 +49,20 @@ export class AdMemory {
    * (null when it isn't one); `again`: the same snap with this call and these layers after every other. Your play is
    * not read: only the film, the spot and how you line up.
    */
-  lineUp<T>(first: T, snapOf: (x: T) => NextPlay | null, base: GameConfig, again: (call: DefenseCall, last: readonly DeepPartial<LayeredConfig>[]) => T): T {
+  lineUp<T>(first: T, snapOf: (x: T) => NextPlay | null, base: GameConfig, again: (call: DefenseCall | undefined, last: readonly DeepPartial<LayeredConfig>[]) => T): T {
     this.read = null;
     const n = snapOf(first);
     if (!n || n.offense !== 0 || !n.call || !n.config.next.ad.enabled) return first;
     const { call, read } = adCall(this.film, n.setup, base, n.config.next.ad.learn, n.call, n.setup.seed);
     this.read = read;
     const same = call.coverage === n.call.coverage && call.blitzers === n.call.blitzers && call.packageId === n.call.packageId;
-    const called = same ? first : again(call, []);
+    // Its own call stands as its own (undefined), with whatever its staff puts on it.
+    const played = same ? undefined : call, called = same ? first : again(call, []);
     const m = snapOf(called);
     if (!m) return first;
-    const layer = adLayer(read, m.config, m.setup), keyed = layer ? again(call, [layer]) : called;
+    const layer = adLayer(read, m.config, m.setup), keyed = layer ? again(played, [layer]) : called;
     // Last, what it shows before the snap: built on the snap as it will be played.
     const k = snapOf(keyed), look = k && adLook({ config: k.config, setup: k.setup, seed: k.setup.seed, passShare: 1 - read.share.run });
-    return look ? again(call, [...(layer ? [layer] : []), look.layer]) : keyed;
+    return look ? again(played, [...(layer ? [layer] : []), look.layer]) : keyed;
   }
 }

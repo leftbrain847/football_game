@@ -133,7 +133,7 @@ describe('smarter defense in a league game', () => {
   for (const name of ['standard 2', 'adaptive 3']) {
     it(`${name}: its call and keys are the row's, filmed as played, and the row replays bit for bit`, () => {
       const g = parityGames().find((x) => x.name === name)!, lg = new LeagueGame(startJob(g.ctx, g.job)), base = lg.view().base, m = new AdMemory();
-      let yours = 0, keyed = 0, swapped = 0;
+      let yours = 0, keyed = 0, swapped = 0, looks = 0;
       const rows: { row: number; call: DefenseCall; layer: string | null }[] = [];
       for (let i = 0; i < 400 && !lg.done && yours < 22; i++) {
         const pre = lg.upcoming();
@@ -148,14 +148,16 @@ describe('smarter defense in a league game', () => {
         if (isRefused(done)) throw new Error(done.refused);
         expect(done.matched).toBe(true);
         if (l.ov.against) expect(done.step.override!.applied).toContain('against');
-        if (last.run) keyed++;
-        rows.push({ row: done.row!, call: l.next.call!, layer: last.run ? JSON.stringify(last) : null });
+        if (l.ov.layers!.some((x) => (x as DeepPartial<LayeredConfig>).run?.secondaryReadMs !== undefined)) keyed++;
+        if (l.next.config.formation.defenseSpots !== null) looks++;
+        rows.push({ row: done.row!, call: l.next.call!, layer: last === (NEXT_AD.layer as unknown) ? null : JSON.stringify(last) });
         m.saw(r.state, r.events, l.next, l.snap.playId);
         yours++;
       }
       expect(yours).toBeGreaterThan(10);
       expect(keyed).toBeGreaterThan(5);
       expect(swapped).toBeGreaterThan(0);
+      expect(looks).toBeGreaterThan(0);
       const wh = lg.view().log!;
       for (const r of rows) {
         expect(PLAY_KINDS[wh.plays[r.row]![COL.kind]!]).toBe('scrimmage');
