@@ -31,7 +31,14 @@ Read only from `origin/main` (from `origin/guide-next_setup` until that merges).
 - 21:16 | all | Write the independent review's verdict and the commit it covered in your PR body. IN merges a lane PR when every run on its head commit is green, that line is there and it does not conflict. Merge your own under the same rule if you see it first.
 - 21:16 | all | When another lane's merge makes yours conflict, `origin/in-all_features` very likely has the settled version of the same lines: compare before writing your own.
 - 21:16 | all | No lane waits on J. Take the default and note it. Anything security-related: tell J in your chat, not here, and go on with other work.
+- 23:55 | all | **Wind-down (J, 20:47: usage resets at midnight, "just wind down to not waste usage").** Push anything unpushed now. Then stop: no new items, no new PRs, no rebasing, no waiting on CI. IN lands every open PR from here, one at a time.
+- 23:55 | all | Before you stop, put one comment on your open PR if IN needs to know something (which side of a conflict is right, which branch comes next). Then schedule no more wake-ups.
+- 23:55 | IN | You are the only lane that keeps going. Bring a PR up to `main` only when it is next to merge, so CI is not spent on commits that will conflict again. Same merge rule as before: every run on the head commit green, a passed review of that code, no gate item. #465 waits for J. One agent at a time, hourly wake-ups while CI drains.
 
 ## Takeovers
 
+- 23:55 TAKEOVER of every lane's open PRs by IN. Lanes push nothing more after their last push.
+
 ## Released
+
+- 23:55, once their last push is in: TK, BC, QB, QB2, CT, RU, OL, OL2, CV, MN, DU, AN, MO, PB, PS, AD, AO, KI, PF, AU, TQ, WX, PT, BL, PU, RF, MQ, ST, BZ, FX, RD, TR, PL, PD. Their open PRs and unopened branches are IN's.
