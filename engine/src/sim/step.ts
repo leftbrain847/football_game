@@ -7,7 +7,7 @@ import type { PlayerInput } from './inputs';
 import { moveDisks } from './moveDisks';
 import { observe } from './observe';
 import { applyPresnapInputs } from './presnap';
-import { qbTick, startScramble } from './qbTick';
+import { qbTick, scrambleNow, startScramble } from './qbTick';
 import { snap } from './snap';
 import { throwAway, throwTo, throwToSpot } from './throwBall';
 import { yacTick } from './yac';
@@ -16,11 +16,12 @@ import { moveTick, setPace, startMove } from './moves';
 import { rhythmTick } from './next/bc_chain';
 import { stumbleTick } from './next/bc_stumble';
 import { aiMoveTick } from './aiMoves';
-import { trenchTick } from './trenches';
+import { startLine, trenchTick } from './trenches';
 import { separate } from './collide';
 import { releaseTick } from './release';
 import { handoffTick, rereadLane } from './run';
 import type { PlayState } from './state';
+import { noPitch, noThrow, optionTick, riding } from './next/pb_option';
 import { applyHumanInputs, joinRush } from './human';
 import { pocketCross, setQbMove } from './pocket';
 
@@ -60,11 +61,13 @@ function stepTick(state: PlayState, inputs: PlayerInput[], config: ResolvedConfi
     if (s.qb.decision !== null) s = { ...s, qb: { ...s.qb, decision: null } };
     for (const input of inputs) {
       if (input.type === 'steer') s = { ...s, control: { x: input.x, y: input.y } };
+      else if (input.type === 'lateral' && noPitch(s, config)) continue;
       else if (input.type === 'lateral') s = lateral(s, input.receiverId, config);
       else if (input.type === 'move') s = startMove(s, input.move, input.dir, config);
       else if (input.type === 'pace') s = setPace(s, input.share);
       // A designed run has no throws (and no QB decisions); neither has a QB who tucked it and ran.
       else if (s.call.type === 'run' || s.yac) continue;
+      else if (noThrow(s) && (input.type === 'throw' || input.type === 'throwAt' || input.type === 'throwAway')) continue;
       else if (input.type === 'throw') s = throwTo(s, input.receiverId, config, input.style, input.speedYdsPerS);
       else if (input.type === 'throwAt') s = throwToSpot(s, { x: input.x, y: input.y }, config, input.style, input.speedYdsPerS);
       else if (input.type === 'throwAway') s = throwAway(s, config);
@@ -74,7 +77,9 @@ function stepTick(state: PlayState, inputs: PlayerInput[], config: ResolvedConfi
     if (s.yac && config.yac.lateral.aiChancePerTick > 0) s = aiLateralTick(s, config);
     // An engine-run carrier's own moves (`moves.ai`; never one a person drives).
     if (s.yac && s.phase === 'live') s = aiMoveTick(s, config);
-    if (s.phase === 'live' && s.call.type === 'pass') s = qbTick(s, config);
+    // A read option or an RPO (`sim/next/pb_option.ts`): give, keep or pull; the QB's own reads wait for it.
+    if (s.phase === 'live' && s.option) s = optionTick(s, config, { keep: scrambleNow, startLine });
+    if (s.phase === 'live' && s.call.type === 'pass' && !riding(s)) s = qbTick(s, config);
     if (s.phase === 'live') s = joinRush(s, config);
   }
   s = s.phase !== 'resolved' ? moveDisks(s, config, config.sim.tickMs) : { ...s, tick: s.tick + 1, timeMs: s.timeMs + config.sim.tickMs };

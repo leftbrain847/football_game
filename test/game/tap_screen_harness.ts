@@ -24,6 +24,8 @@ const recorded = vi.hoisted(() => ({
   controls: [] as unknown[],
   /** Every hint and callout put up, in order. */
   hints: [] as string[],
+  /** Every result banner put up: its headline, detail and color. */
+  banners: [] as [string, string, string][],
   /** How far up over the field the chips card reaches, as `Hud.cardCover` would read it. */
   cover: 0,
   /** The last sheet put up, and whether "?" was put on the screen. */
@@ -133,6 +135,7 @@ vi.mock('../../src/client/game/hud', () => ({
         thumbsOpen: false, sheetOpen: false,
         leave,
         cardCover: () => rec.cover,
+        showBanner: (head: string, detail: string, tone: string) => void rec.banners.push([head, detail, tone]),
         setHint: (text: string) => void rec.hints.push(text),
         controls: (...nodes: unknown[]) => { rec.controls = nodes.filter(Boolean); },
         showSheet: (title: string, body: unknown[]) => { rec.sheet = { title, body }; },
@@ -262,7 +265,7 @@ afterEach(() => {
 });
 
 export const key = (k: string, shift = false): void => {
-  for (const f of keys.get('keydown') ?? []) f({ key: k, code: k === '1' ? 'Digit1' : '', target: null, preventDefault: () => {}, repeat: false, shiftKey: shift, ctrlKey: false, metaKey: false, altKey: false });
+  for (const f of keys.get('keydown') ?? []) f({ key: k, code: /^[1-9]$/.test(k) ? `Digit${k}` : '', target: null, preventDefault: () => {}, repeat: false, shiftKey: shift, ctrlKey: false, metaKey: false, altKey: false });
   for (const f of keys.get('keyup') ?? []) f({ key: k });
 };
 
