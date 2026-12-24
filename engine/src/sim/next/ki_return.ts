@@ -88,7 +88,7 @@ export function startReturn(state: PlayState, config: ResolvedConfig): PlayState
     delete s.eligible;
     return s;
   };
-  const speedOf = (role: DiskRole): number => -config.disks.roles[role].maxSpeed * R.cover.speedShare * R.cover.startSpeedShare;
+  const speedOf = (role: DiskRole): number => -config.disks.roles[role].maxSpeed * R[play.kind].pursuit.speedShare * R.cover.startSpeedShare;
   const last = cover.length - 1;
   const down: Stone[] = [];
   const up: Stone[] = [man(returner, R.returnerRole, catchX, catchY, 0)];
@@ -108,14 +108,21 @@ export function startReturn(state: PlayState, config: ResolvedConfig): PlayState
     let core = 0;
     /** Maybe slips his block: unblockable for a while (the engine's own shed). */
     const slips = (s: Stone, chance: number): Stone => (draw() < chance ? { ...s, shedUntilMs: state.timeMs + P.freeMs } : s);
+    // The first man down: a seeded gunner, closer and coming at an angle.
+    const lead = draw() < 0.5 ? 0 : 1;
+    const side = lead === 0 ? -1 : 1;
+    // A long hang or a short one moves him as it moves the rest.
+    const leadGap = Math.max(P.gunner.minGapYds, P.lead.gapYds + spread(P.lead.jitterYds) + (gunnerGap - gapOf({ ...P.gunner, releaseS: P.gunner.releaseS + P.hangBaseS + P.hangPerYdS * play.grossYds - hang })));
+    const leadX = clampX(catchX + side * P.lead.angleYds);
+    gunnerX[lead] = leadX;
     cover.forEach((d, i) => {
-      if (i < GUNNERS) down.push(slips(man(d, 'CB', gunnerX[i]!, catchY + gunnerGap + spread(P.jitterYds), speedOf('CB')), P.gunnerFreeChance));
+      if (i < GUNNERS) down.push(slips(man(d, 'CB', gunnerX[i]!, catchY + (i === lead ? leadGap : leadGap + P.trailYds) + spread(P.jitterYds), speedOf('CB')), P.gunnerFreeChance));
       else if (i === last) down.push(man(d, 'S', width / 2 + spread(P.jitterYds), catchY + play.grossYds + P.safetyBehindYds, speedOf('S') / 2));
       // The eight in the middle leave lanes for the gunners outside them.
       else down.push(slips(man(d, 'LB', lane(++core, cover.length - 1) + spread(P.jitterYds), catchY + coreGap + spread(P.jitterYds), speedOf('LB')), P.coreFreeChance));
     });
     // Two jammers on the gunners, the rest a wall between him and the pack.
-    for (let i = 0; i < GUNNERS; i++) block(i, gunnerX[i]!, catchY + gunnerGap - P.jammerYds);
+    for (let i = 0; i < GUNNERS; i++) block(i, gunnerX[i]!, down[i]!.pos.y - P.jammerYds);
     const wall = blockers.length - GUNNERS;
     for (let i = 0; i < wall; i++) block(GUNNERS + i, lane(i + 1, wall + 2) + spread(P.jitterYds), catchY + at(P.wallShare, coreGap));
   } else {
@@ -147,7 +154,7 @@ export function startReturn(state: PlayState, config: ResolvedConfig): PlayState
     disks: [...up, ...down],
     ball: { status: 'held', carrierId: returner.id },
     call: { type: 'run', runId: 'ki_return', dir: 1 },
-    yac: { kind: 'run', lane: null, carrierId: returner.id, catchMs: state.timeMs, catchYards: 0, targetId: returner.id, odds: null, bestY: catchY, bestMs: state.timeMs },
+    yac: { kind: 'run', lane: null, carrierId: returner.id, catchMs: state.timeMs, catchYards: 0, targetId: returner.id, odds: null, bestY: catchY, bestMs: state.timeMs, ...(play.kind === 'punt' && R.punt.gather.ms > 0 ? { armSlow: { untilMs: state.timeMs + R.punt.gather.ms, factor: R.punt.gather.factor } } : {}) },
     events: [...state.events, { type: 'snap', timeMs: state.timeMs }],
   };
   return { ...next, observed: [snapshot(next)] };

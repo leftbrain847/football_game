@@ -15,6 +15,15 @@ export interface NextKiSpot {
   jitterYds: number;
 }
 
+/** How the cover men run it down, by kind of kick. */
+export interface NextKiPursuit {
+  /** Top speed as a share of the man's own. */
+  speedShare: number;
+  /** A man ahead of the ball inside `controlYds` comes under control: × `controlShare` of that. */
+  controlYds: number;
+  controlShare: number;
+}
+
 /** Played punt and kickoff returns (`sim/next/ki_return.ts`). Read only with `enabled` on and `play` set. */
 export interface NextKiReturnsConfig {
   /** The return to line up. Null (default): every play is a scrimmage play. `returnSetup` sets it in its layer. */
@@ -22,6 +31,9 @@ export interface NextKiReturnsConfig {
   /** The formation role the returner plays with (speed, body): a receiver role. */
   returnerRole: 'RB' | 'WR';
   punt: {
+    pursuit: NextKiPursuit;
+    /** Fielding it: the returner runs at `factor` of his speed for the first `ms` (the engine's carry slow). */
+    gather: { ms: number; factor: number };
     /** Hang time: `hangBaseS` + `hangPerYdS` × gross, seconds. */
     hangBaseS: number;
     hangPerYdS: number;
@@ -35,6 +47,10 @@ export interface NextKiReturnsConfig {
     gunner: { releaseS: number; paceYdsPerS: number; minGapYds: number };
     /** The other eight: held up at the line longer. */
     core: { releaseS: number; paceYdsPerS: number; minGapYds: number };
+    /** The first man down: one gunner (a seeded side) this far off at the catch, coming at him from `angleYds` across. */
+    lead: { gapYds: number; jitterYds: number; angleYds: number };
+    /** The other gunner arrives this much behind him, yards. */
+    trailYds: number;
     /** The punter, last man back: this far behind the line he kicked from. */
     safetyBehindYds: number;
     jitterYds: number;
@@ -43,6 +59,7 @@ export interface NextKiReturnsConfig {
     wallShare: NextKiSpot;
   };
   kickoff: {
+    pursuit: NextKiPursuit;
     /** Where the engine's kickoff is fielded (`returnKick`): yards to the goal, and the spread either way. */
     catchYardsToGoal: number;
     catchJitterYds: number;
@@ -66,9 +83,9 @@ export interface NextKiReturnsConfig {
   cover: {
     /** Outer lanes this far inside the sidelines, yards. */
     laneMarginYds: number;
-    /** Top speed as a share of the man's own. */
-    speedShare: number;
-    /** Speed at the catch, as a share of that. */
+    /** The deep men's speed, and any man's once the runner is past him, as a share of his own (a kick's `pursuit` slows only the men still coming). */
+    deepSpeedShare: number;
+    /** Speed at the catch, as a share of his pursuit speed. */
     startSpeedShare: number;
     /** Inside this many yards of the ball (or level with it) a man leaves his lane and runs him down. */
     convergeYds: number;
@@ -76,9 +93,14 @@ export interface NextKiReturnsConfig {
     squeezeYds: number;
     /** How much of the way to the ball a lane closes at that point (0 = holds it, 1 = right at him). */
     squeezeShare: number;
-    /** The last man back stays this far beyond the ball until the runner is within `safetyBreakYds`. */
+    /** The last man back (the kicker) stays this far beyond the ball until the runner is within `safetyBreakYds`… */
     safetyDepthYds: number;
     safetyBreakYds: number;
+    /** …then closes under control at this share of his speed, square to him; behind the runner, flat out. */
+    safetyCloseShare: number;
+    /** A second man hangs back the same way, this far beyond the ball, breaking at his own range; 0 depth = nobody. */
+    holdDepthYds: number;
+    holdBreakYds: number;
   };
   block: {
     /** How long a block holds, and how long a man who shed one can't be blocked again, ms. */
@@ -97,6 +119,8 @@ export interface NextKiReturnsConfig {
     cushionYds: number;
     /** A man this far behind the ball is past blocking, yards. */
     behindYds: number;
+    /** A kickoff's wall: this many men stay abreast ahead of the returner, this far in front and apart, and take whoever comes within `takeYds` of their spot. */
+    wall: { men: number; aheadYds: number; spacingYds: number; takeYds: number };
     /** A blocker with nobody to take runs this far ahead of the ball, fanned this far apart, yards. */
     escortAheadYds: number;
     escortSpreadYds: number;
@@ -109,20 +133,25 @@ export const DEFAULT_NEXT_KI_RETURNS: NextKiReturnsConfig = {
   play: null,
   returnerRole: 'RB',
   punt: {
+    pursuit: { speedShare: 0.6, controlYds: 10, controlShare: 1 },
+    gather: { ms: 2800, factor: 0.3 },
     hangBaseS: 2.2,
     hangPerYdS: 0.045,
     hangJitterS: 0.7,
-    gunnerFreeChance: 0.3,
+    gunnerFreeChance: 0.7,
     coreFreeChance: 0.2,
     freeMs: 2500,
     gunner: { releaseS: 0.3, paceYdsPerS: 9.2, minGapYds: 3 },
-    core: { releaseS: 0.6, paceYdsPerS: 8.2, minGapYds: 8 },
+    core: { releaseS: 0.6, paceYdsPerS: 8.2, minGapYds: 31 },
+    lead: { gapYds: 22, jitterYds: 26, angleYds: 5 },
+    trailYds: 7,
     safetyBehindYds: 6,
-    jitterYds: 2,
+    jitterYds: 6,
     jammerYds: 2,
     wallShare: { gapYds: 0.55, jitterYds: 0.15 },
   },
   kickoff: {
+    pursuit: { speedShare: 1, controlYds: 10, controlShare: 1 },
     catchYardsToGoal: 98,
     catchJitterYds: 3,
     grossYds: 63,
@@ -136,8 +165,8 @@ export const DEFAULT_NEXT_KI_RETURNS: NextKiReturnsConfig = {
     wedge: { gapYds: 8, jitterYds: 2 },
   },
   catchSpreadXYds: 14,
-  cover: { laneMarginYds: 4, speedShare: 0.95, startSpeedShare: 0.8, convergeYds: 9, squeezeYds: 14, squeezeShare: 0.6, safetyDepthYds: 12, safetyBreakYds: 14 },
-  block: { durationMs: 900, cooldownMs: 1200, defenderSlow: 0.3, blockerSlow: 0.3, armTackleFactor: 0.15, leadYds: 1.2, minAheadYds: 5, cushionYds: 14, behindYds: 3, escortAheadYds: 5, escortSpreadYds: 4 },
+  cover: { laneMarginYds: 4, deepSpeedShare: 1, startSpeedShare: 0.8, convergeYds: 14, squeezeYds: 14, squeezeShare: 0.75, safetyDepthYds: 20, safetyBreakYds: 30, safetyCloseShare: 1, holdDepthYds: 12, holdBreakYds: 20 },
+  block: { durationMs: 900, cooldownMs: 1200, defenderSlow: 0.3, blockerSlow: 0.3, armTackleFactor: 0.15, leadYds: 1.2, minAheadYds: 5, cushionYds: 14, behindYds: 3, wall: { men: 4, aheadYds: 7, spacingYds: 2.6, takeYds: 7 }, escortAheadYds: 5, escortSpreadYds: 4 },
   maxMs: 25000,
 };
 
