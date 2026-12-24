@@ -9,6 +9,7 @@ import { compareIds, holder, type PlayState, type Stone } from './state';
 import type { SteerCommand } from './steering';
 import { ballHolder, engagementDiff, engagementOf, lineActive, sack } from './trenches';
 import { tackleChance, tackleReach, tackled } from './yac';
+import { finishHeld, isHolding } from './next/tk_grip';
 
 /**
  * Playing defense: the person controls one defender. The AI plays everyone else, and plays him too whenever the dial
@@ -141,10 +142,12 @@ function act(state: PlayState, config: ResolvedConfig): PlayState {
   }
   const carrier = ballHolder(state);
   if (action === 'tackle' && carrier) {
+    // He already has him (`next.tk`): nothing to dive at.
+    if (isHolding(state.yac, me.id)) return state;
     const roll = nextFloat(state.rng);
     const made = roll.value < diveChance(me, carrier, state, config);
     const s: PlayState = { ...state, rng: roll.state, events: [...state.events, { type: 'dive', defenderId: me.id, carrierId: carrier.id, timeMs: now, made }] };
-    if (made) return state.yac ? tackled(s, carrier, me, config) : sack(s, carrier, me, config);
+    if (made) return state.yac ? (state.yac.grip ? finishHeld(s, me, config, tackled) : tackled(s, carrier, me, config)) : sack(s, carrier, me, config);
     return putDisk(s, { ...me, stunUntilMs: now + config.defender.dive.missStunMs });
   }
   return state;

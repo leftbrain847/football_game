@@ -15,7 +15,7 @@ import { massUnits, momentumUnits } from './body';
 import { leverage } from './height';
 import * as det from '../math/det';
 import { DECISIONS, type Tendencies } from '../config/learning';
-import { gripOrDown, gripSpeed, gripTick } from './next/tk_grip';
+import { furthest, gripOrDown, gripSpeed, gripTick, released } from './next/tk_grip';
 import { hitChanceFactor, hitLeanedOdds, hitPower, styleAtContact } from './next/tk_hit';
 import { decisionOf, learnedOdds, pickOption, sideDraw } from './learning';
 
@@ -47,7 +47,8 @@ export function speedScale(d: Stone, now: number, config: ResolvedConfig, carry:
 }
 
 /** End the play with the carrier down where he stands (or at `spotY`, his forward progress). */
-function down(state: PlayState, carrier: Stone, reason: 'tackle' | 'outOfBounds' | 'touchdown' | 'whistle', config: ResolvedConfig, spotY = carrier.pos.y, tacklerId: string | null = null): PlayState {
+function down(state: PlayState, carrier: Stone, reason: 'tackle' | 'outOfBounds' | 'touchdown' | 'whistle', config: ResolvedConfig, spotY = furthest(state, carrier), tacklerId: string | null = null): PlayState {
+  state = released(state);
   const y = state.yac;
   const yards = spotY - state.losY;
   const run = y?.kind === 'run';

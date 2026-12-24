@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { canMove, createPlay, fromJsonl, goalLineY, runPlay, speedScale, startMove, step, tackled, toJsonl, type DeepPartial, type GameConfig, type PlayerInput, type PlayState, type Ratings, type ResolvedConfig, type ScheduledInput, type Stone } from '../../src';
-import { escapeChance, gripEdge, gripOrDown } from '../../src/sim/next/tk_grip';
+import { applyHumanInputs, canMove, createPlay, fromJsonl, goalLineY, runPlay, speedScale, startMove, step, tackled, toJsonl, yacTick, type DeepPartial, type GameConfig, type PlayerInput, type PlayState, type Ratings, type ResolvedConfig, type ScheduledInput, type Stone } from '../../src';
+import { escapeChance, finishHeld, gripEdge, gripOrDown, gripTick } from '../../src/sim/next/tk_grip';
 import { SETUP, fullConfig, play } from '../helpers';
 
 // Wraps, drags and gang tackles (`next.tk`, sim/next/tk_grip.ts).
@@ -163,6 +163,75 @@ describe('wraps and drags: on', () => {
     }
     expect(beat).toBeGreaterThan(5);
     expect(lost).toBeGreaterThan(beat);
+  });
+
+  it('each man past the first makes a fumble likelier', () => {
+    const cfg = fullConfig({ yac: { fumbles: { chancePerTackle: 0.2 } }, ...TK({ holdMs: 1000, perEdgeMs: 0, spreadMs: 0, stripPerHelper: 1 }) }), x = scene(cfg), one = wrap(cfg, x);
+    const ids = one.disks.filter((d) => d.side === 'defense' && d.id !== x.t.id).slice(0, 2).map((d) => d.id);
+    const three = { ...one, yac: { ...one.yac!, grip: { ...one.yac!.grip!, holders: [...one.yac!.grip!.holders, ...ids.map((id) => ({ id, at: { x: 0, y: 0.7 } }))] } } };
+    const out = (s: PlayState): number => Array.from({ length: 800 }, (_, i) => finishHeld({ ...s, rng: Math.imul(i + 1, 2654435761) >>> 0 }, x.t, cfg, tackled)).filter((r) => r.events.some((e) => e.type === 'fumble')).length;
+    expect(out(three)).toBeGreaterThan(2 * out(one));
+  });
+
+  it('the holder rides along: with nothing but his own legs under him he neither pushes nor trails', () => {
+    const cfg = held(600), all = out(wrap(cfg, scene(cfg)), cfg);
+    // Between ticks the bodies don't fight: the held man's pace is the hold's, not a shoving match.
+    const c = all.slice(4, -1).map((s) => s.disks.find((d) => d.id === s.yac!.carrierId)!);
+    const slow = all[0]!.yac!.grip!.slow;
+    for (let i = 1; i < c.length; i++) expect((c[i]!.pos.y - c[i - 1]!.pos.y) * 20).toBeGreaterThan(0.75 * slow * 8);
+  });
+
+  it('a man locked in a block at the line cannot join, and nobody can block a holder off him', () => {
+    const cfg = held(500), x = scene(cfg, {}, {}, { x: 0.5, y: 0.75 }), s0 = wrap(cfg, x);
+    const lbs = s0.disks.filter((d) => d.role === 'LB'), ol = s0.disks.filter((d) => d.role === 'OL');
+    const block = (rusherId: string, blockerId: string) => ({ rusherId, blockerIds: [blockerId], contact: { x: 26, y: x.c.pos.y + 1 }, sinceMs: 0, drive: { x: 0, y: 1 } });
+    const s = { ...s0, line: { mode: 'run' as const, rushers: lbs.map((d) => d.id), assignments: {}, engagements: [block(lbs[1]!.id, ol[0]!.id)], freeUntil: {} } };
+    expect(gripTick(s, cfg, tackled).yac!.grip!.holders).toHaveLength(1);
+    expect(gripTick({ ...s, line: null }, cfg, tackled).yac!.grip!.holders).toHaveLength(2);
+    const taken = gripOrDown({ ...x.s, line: { ...s.line, engagements: [block(x.t.id, ol[0]!.id)] } }, x.c, x.t, cfg, 'wrap', true, tackled);
+    expect(taken.line!.engagements).toHaveLength(0);
+    expect(taken.line!.freeUntil[x.t.id]).toBeGreaterThan(taken.timeMs + 500);
+  });
+
+  it('ended another way, the furthest he got still counts, and nobody is left holding him', () => {
+    const cfg = held(900), x = scene(cfg);
+    let s = wrap(cfg, x);
+    for (let i = 0; i < 3; i++) s = step(s, [], cfg);
+    const best = s.yac!.grip!.bestY;
+    const at = (x0: number): PlayState => ({ ...s, disks: s.disks.map((d) => (d.id === x.c.id ? { ...d, pos: { x: x0, y: best - 2 }, vel: { x: 0, y: 0 } } : d)) });
+    // Out of bounds.
+    const oob = yacTick(at(0.2), cfg);
+    expect(oob.result!.reason).toBe('outOfBounds');
+    expect(oob.losY + oob.result!.yards).toBeCloseTo(best, 9);
+    // A person's defender dives in.
+    const diver = s.disks.filter((d) => d.role === 'LB')[1]!, sure = fullConfig({ ...TK(), yac: { fumbles: { enabled: false } }, defender: { dive: { minChance: 1, maxChance: 1 } } });
+    const near = at(26), me = { ...near, human: { id: diver.id, steer: { x: 0, y: 0 }, jump: null, moveReadyMs: 0 }, disks: near.disks.map((d) => (d.id === diver.id ? { ...d, pos: { x: 27, y: best - 3 } } : d)) };
+    const dove = applyHumanInputs(me, [{ type: 'defAction' }], sure);
+    expect(dove.result).toMatchObject({ reason: 'tackle', tacklerId: diver.id });
+    expect(dove.losY + dove.result!.yards).toBeGreaterThanOrEqual(best);
+    expect(dove.events.find((e) => e.type === 'tackle')).toMatchObject({ helperIds: [x.t.id] });
+    // The holder himself has nothing to dive at.
+    const mine = applyHumanInputs({ ...near, human: { id: x.t.id, steer: { x: 0, y: 0 }, jump: null, moveReadyMs: 0 } }, [{ type: 'defAction' }], sure);
+    expect(mine.phase).toBe('live');
+    expect(mine.disks.find((d) => d.id === x.t.id)!.stunUntilMs).toBeNull();
+    for (const e of [oob, dove]) expect(e.yac?.grip).toBeUndefined();
+  });
+
+  it('he can pitch it out of a man\u2019s arms: the hold ends with his carry', () => {
+    const cfg = held(900, {}, { yac: { fumbles: { enabled: false } } }), x = scene(cfg), s0 = wrap(cfg, x);
+    const wr = s0.disks.find((d) => d.role === 'WR')!;
+    const s = { ...s0, disks: s0.disks.map((d) => (d.id === wr.id ? { ...d, pos: { x: 31, y: x.c.pos.y - 1 }, vel: { x: 0, y: 0 } } : d)) };
+    const all = out(step(s, [{ type: 'lateral', receiverId: wr.id }], cfg), cfg, 20);
+    expect(all[0]!.yac).toBeNull();
+    const caught = all.find((a) => a.yac)!;
+    expect(caught.yac!.carrierId).toBe(wr.id);
+    expect(caught.yac!.grip).toBeUndefined();
+  });
+
+  it('a drill tackler who has given up lets go', () => {
+    const cfg = held(900), x = scene(cfg), s = wrap(cfg, x);
+    const t = gripTick({ ...s, disks: s.disks.map((d) => (d.id === x.t.id ? { ...d, dormant: true as const } : d)) }, cfg, tackled);
+    expect(t.yac!.grip).toBeUndefined();
   });
 
   it('whole snaps: they happen, always end, and a logged one replays bit for bit', () => {
