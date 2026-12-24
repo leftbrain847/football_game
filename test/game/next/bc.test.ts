@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import type { SimEvent } from '../../../engine/src';
+import { DEFAULT_MOVES, type SimEvent } from '../../../engine/src';
+import { DEFAULT_NEXT_BC } from '../../../engine/src/config/next/bc';
 import { contactsOf, cueOf, DEFAULT_MOTION_PICK, newPickState, pickMotion, type MotionInput } from '../../../src/game/motion_pick';
+import { coachNote, DEFAULT_COACH } from '../../../src/game/coach';
 import { BC_GAUGE, BC_WORDS, chainWord, freezeCallout, gaugeColor, gaugeSpan, stumbleCallout } from '../../../src/game/next/bc';
 
 const ev = (phase: 'start' | 'recover' | 'fall', side: -1 | 1 = 1): SimEvent => ({ type: 'stumble', phase, carrierId: 'o5', defenderId: 'd8', side, timeMs: 1000 });
@@ -67,5 +69,17 @@ describe('the words for chained moves and a freeze (BC)', () => {
     expect(freezeCallout([h(true)], 'o5')?.text).toBe(BC_WORDS.froze);
     expect(freezeCallout([h(false)], 'o5')).toBeNull();
     expect(freezeCallout([h(true)], 'o1')).toBeNull();
+  });
+});
+
+describe('the coaching note on a chained move (BC)', () => {
+  it('a move that waited its turn was played, so it was not too late', () => {
+    const ev = (move: 'juke' | 'spin', timeMs: number, over: object): SimEvent => ({ type: 'move', carrierId: 'o5', move, dir: 1, outcome: 'beat', defenderId: 'd8', timing: 1, timeMs, ...over } as SimEvent);
+    const note = (chain: number | undefined) => coachNote(
+      [ev('juke', 1000, {}), ev('spin', 1300, { outcome: 'whiff', defenderId: null, ...(chain ? { chain } : {}) }), { ...tackle, timeMs: 1350 }],
+      [{ kind: 'press', move: 'juke', timeMs: 1000, ready: true }, { kind: 'press', move: 'spin', timeMs: 1100, ready: true }], { moves: DEFAULT_MOVES.moves });
+    expect(note(1)?.key).toBe('beat');
+    expect(note(undefined)?.key).toBe('late');
+    expect(DEFAULT_COACH.press.heldMs).toBeGreaterThanOrEqual(DEFAULT_NEXT_BC.chain.bufferMs + 50);
   });
 });
