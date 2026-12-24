@@ -192,7 +192,10 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Reading the play (item 38, `src/game/next/rd.ts`, drawn by `next/rd_draw.ts` through `Overlay.reads`): on your ball, never while watching or in lessons, at most one closing window (a ring shutting on the catch dot), one lane (chevrons, quiet while he is already running it) and one hitter (an arrowhead at his feet; none if he has the move-timing ring). `readPlay` runs once a tick and holds the memory; `guideOpacity` fades all of it (nothing at Hall of Fame). It only draws: no engine code reads `next.rd`. Tests: `test/game/next/rd.test.ts`; dev hook `__game.reads()`. The key defender on an option play is PB's own cue (`pb_screen.ts`, #441), not drawn here. Tackle reach comes from `yac.tackle.reachYds`.
 
 ### TR
-- Nothing merged yet.
+- Drills for the Next controls (`src/game/next_drills.ts`): tutorial lessons, run by the tutorial's own code through `startDrills` (`src/client/tutorial.ts`), from a "New moves" tile on the title screen that exists only while a feature with a drill is on. Ten: stumble, chain, freeze, reach (BC), stepping up (OL), jump ball (CT), break free (TK), hot route (PS), rush (DU), field goal (KI).
+- A drill passes on the play's events (`LessonConfig.passWhen`), or by the kick. `defend` puts you on that defender (`lessonDefense`), `kick` brings up the meter (`showLessonKick`), `hotRoute` is the one lesson that lets a call at the line through.
+- A drill's own feature numbers go on last (`drillOwn`): some features switch on with every number of theirs, and would undo the drill's.
+- To add one: an entry in `NEXT_DRILLS`, its id in `DrillId`, and a test in `test/game/next/drills.test.ts` that the right hand passes and the lazy, early and mashing ones don't, on every difficulty with every feature on. When another lane retunes its feature, that test is what says a drill has gone soft.
 
 ### PL
 - See the catch (slot `pl`, off): `src/game/next/pl_catch_camera.ts` picks who a ball in the air is for (`projectDisk` on his route) and where to look; `catchFollow` in `draw` (screen.ts) glides there and back with `followStep`. Fixed camera only; distance, angle and lens are the preset's. `ballTrim` still reads the rig's own shot. Dev hook `__game.dots()`. Test: `test/game/next/pl_catch_camera.test.ts`.
@@ -201,6 +204,9 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Results in words: `resultTone` (banner color: a lost ball is red for the offense however far it went), `gainShown` (never rounds up to the sticks; pass `toGo` to `describePlay`), `wholeSpot` (never the 0), `bugDown` (src/game/score_bug.ts: "Try" and the scorer's ball while a try is pending). Test: `test/game/result_words.test.ts`.
 - Held sideways: the quarter card runs in two columns (it showed the offense only), and the hint sits over the field beside an open picker.
 - A press and a switch in the same tick: mid-play `takeDefender` (screen.ts) leaves the state to the next tick, so the dive stays with the man who pressed it and the logged snap replays. Test: `test/game/switch_after_press.test.ts`.
+
+### TR
+- Drills for the Next controls (`src/game/next_drills.ts`): tutorial lessons, run by the tutorial's own code through `startDrills` (`src/client/tutorial.ts`), from a "New moves" tile on the title screen that exists only while a feature with a drill is on. A drill passes on the play's events (`LessonConfig.passWhen`). To add one: an entry in `NEXT_DRILLS`, its id in `DrillId`, and a test in `test/game/next/drills.test.ts` that the right hand passes and the lazy one doesn't, on every difficulty. Now: stumble (BC), stepping up (OL).
 
 ## Next
 - A design naming a non-back carrier (`carrierIdOf(program)`, league area) is drawn right on its picker card (`diagram.ts` `runLine`/`playDiagram` take `carrierId`), but the screen's live `applyNow({ type: 'callPlay' ... })` calls don't pass `carrierId` yet, so played live it falls back to the first back: pass it where a designed play is called.
