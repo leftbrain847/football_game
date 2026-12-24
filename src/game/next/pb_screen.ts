@@ -22,7 +22,7 @@ export interface OptionCueConfig {
   aboveYds: number;
   /** What the hints call the man to read: with the tag over him, and without it. */
   key: { tagged: string; read: string; rpo: string };
-  hints: { read: string; rpo: string; liveRead: string; liveRpo: string; screen: string; liveScreen: string; wide: string; shot: string; liveShot: string };
+  hints: { read: string; rpo: string; liveRead: string; liveRpo: string; screen: string; liveScreen: string; wide: string; shot: string; liveShot: string; reverseWait: string };
 }
 
 export const OPTION_CUE: OptionCueConfig = {
@@ -46,6 +46,7 @@ export const OPTION_CUE: OptionCueConfig = {
     wide: 'Tap HIKE · the receiver takes it · then steer with the run stick',
     shot: 'Tap HIKE · watch the safeties at the fake · they come up: throw it over them',
     liveShot: 'Safeties up: over the top · safeties back: the man underneath',
+    reverseWait: 'He hands it on · the receiver is yours to steer',
   },
 };
 
@@ -72,7 +73,7 @@ export function optionCue(state: PlayState, config: ResolvedConfig, guide: numbe
 /** The hint for an added play lined up or live at a guide opacity (`null`: the screen's own). */
 export function pbHint(state: PlayState, config: ResolvedConfig, guide: number, c: OptionCueConfig = OPTION_CUE): string | null {
   if (screenOf(state, config)) return state.phase === 'presnap' ? c.hints.screen : c.hints.liveScreen;
-  if (state.phase === 'presnap' && wideOf(state, config)) return c.hints.wide;
+  if (wideOf(state, config)) return state.phase === 'presnap' ? c.hints.wide : wideOf(state, config)!.reverse ? c.hints.reverseWait : null;
   if (isShot(state, config)) return state.phase === 'presnap' ? c.hints.shot : c.hints.liveShot;
   const o = optionCallOf(state);
   if (!o) return null;

@@ -58,6 +58,37 @@ describe('receiver carries', () => {
     expect(seen.size).toBe(2);
   });
 
+  it('no pitch while the back has it on a reverse, and the linebackers let the fake go once it is gone', () => {
+    for (const seed of SEEDS) {
+      const r = run(mine, 'reverse', seed, (s) => (s.yac && s.wide?.gotMs === null ? [{ type: 'lateral', receiverId: 'o4' }, { type: 'lateral', receiverId: 'o0' }] : []));
+      expect(events(r).some((e) => e.type === 'lateral'), `seed ${seed}`).toBe(false);
+    }
+    // After the exchange the receiver may pitch it like any carrier.
+    const late = SEEDS.map((seed) => run(mine, 'reverse', seed, (s) => (s.yac?.carrierId === 'o4' ? [{ type: 'lateral', receiverId: 'o5' }, { type: 'lateral', receiverId: 'o0' }] : [])));
+    expect(late.some((r) => events(r).some((e) => e.type === 'lateral'))).toBe(true);
+  });
+
+  it('a man comes up to set the edge he runs for', () => {
+    const depth = (jetMs: number) => {
+      const c = on({ qb: { policy: 'player' }, yac: { carrier: { control: 'player' } }, next: { pb: { wide: { force: { jetMs } } } } });
+      let sum = 0;
+      for (const seed of SEEDS) {
+        let s = step(createPlay(c, setup(seed)), [{ type: 'callPlay', playId: 'jetSweep' }, { type: 'snap' }], c);
+        while (s.phase === 'live' && s.timeMs - s.snapTimeMs! < 1100) s = step(s, [], c);
+        const x = s.spotX + s.wide!.dir * c.next.pb.wide.force.edgeYds;
+        sum += Math.min(...s.disks.filter((d) => d.side === 'defense' && d.role !== 'DL').map((d) => Math.hypot(d.pos.x - x, d.pos.y - s.losY)));
+      }
+      return sum / SEEDS.length;
+    };
+    expect(depth(400)).toBeLessThan(depth(5000) - 0.5);
+  });
+
+  it('another man named to carry it: a plain run, no receiver left waiting', () => {
+    const r = runPlay({ config: on({ formation: { receiverRoles: ['WR', 'WR', 'WR', 'RB', 'RB'] } }), setup: setup(3), inputs: [{ tick: 0, input: { type: 'callPlay', playId: 'jetSweep', carrierId: 'o5' } }, { tick: 5, input: { type: 'snap' } }] });
+    expect(r.state.wide).toBeUndefined();
+    expect(r.state.phase).toBe('resolved');
+  });
+
   it('nobody in the slot: the back runs it', () => {
     const c = on({ formation: { receiverRoles: ['WR', 'WR', 'TE', 'TE', 'RB'] } });
     for (const id of PLAYS) {

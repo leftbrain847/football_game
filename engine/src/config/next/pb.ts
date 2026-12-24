@@ -70,8 +70,14 @@ export interface PbOptionConfig {
   crash: { read: number; rpo: number };
   /** The key shows which way he went after this long, ms: until then he holds his spot. */
   tellMs: number;
-  /** A key who sat keeps minding the QB this long after the give, and one who crashed keeps chasing the back this long after the pull, ms. */
+  /** A key who crashed keeps chasing the back this long after the pull, ms. */
   fooledMs: number;
+  /** One who sat goes for the back this long after the give, ms. */
+  sitReactMs: number;
+  /** An RPO key who sat covers the target from this long after the snap: aimed this far ahead of him (seconds) and this share of the way in toward the ball. */
+  coverMs: number;
+  coverLeadS: number;
+  coverInside: number;
   /** A keeper freezes the corners and safeties this long, ms, or until he is within `freezeBreakYds` of one. */
   freezeMs: number;
   freezeBreakYds: number;
@@ -109,9 +115,10 @@ export interface NextPbConfig {
     lateMs: number;
     /** How far past the line (behind it) the back aims on his way to a reverse's exchange, yards. */
     reverseY: number;
-    /** Linebackers go with the fake at this share of their speed until this long after the receiver has the ball, ms. */
+    /** Linebackers go with the fake at this share of their speed until the receiver has the ball. */
     biteSpeed: number;
-    biteMs: number;
+    /** One defender sets the edge `edgeYds` out and `pastYds` past the line, from `jetMs` after the snap on a jet sweep, `fooledMs` behind a fake (at the exchange at the latest). */
+    force: { jetMs: number; fooledMs: number; edgeYds: number; pastYds: number };
   };
   shot: {
     /** Chance each safety comes up at the fake, less `perAwareness` per point of his awareness edge, held to the limits. */
@@ -186,7 +193,7 @@ export const PB_RUNS: RunPlayDef[] = [
 
 export const PB_PLAYS: PbPlayDef[] = [
   { id: 'readOption', label: 'Read option', type: 'run', runId: 'zoneRide', side: 'strong', option: { kind: 'read' } },
-  { id: 'rpoSlant', depth: 'short', label: 'RPO slant', type: 'pass', routes: { X: 'slant', Z: 'hitch' }, qbSlideId: 'hold', fake: null, reads: ['X', 'Z'], option: { kind: 'rpo', target: 'X' }, optionRunId: 'zoneRide' },
+  { id: 'rpoGlance', depth: 'short', label: 'RPO glance', type: 'pass', routes: { H: 'in', X: 'hitch', Z: 'hitch' }, qbSlideId: 'hold', fake: null, reads: ['H', 'X', 'Z'], option: { kind: 'rpo', target: 'H' }, optionRunId: 'zoneRide' },
   { id: 'rpoStick', depth: 'short', label: 'RPO stick', type: 'pass', routes: { Y: 'hitch', H: 'flat', Z: 'go' }, qbSlideId: 'hold', fake: null, reads: ['Y', 'H', 'Z'], option: { kind: 'rpo', target: 'Y' }, optionRunId: 'zoneRide' },
   { id: 'jetSweep', label: 'Jet sweep', type: 'run', runId: 'jetSweep', side: 'strong', wide: { slot: 'H', path: [{ x: -2.5, y: -3.6 }, { x: 1.5, y: -3.6 }, { x: 10, y: -2.5 }] } },
   { id: 'endAround', label: 'End-around', type: 'run', runId: 'endAround', side: 'strong', wide: { slot: 'H', path: [{ x: -5, y: -5.5, speed: 0.7 }, { x: 0, y: -6.6 }, { x: 10, y: -4 }], fakePath: [{ x: 0, y: -4.2, speed: 0.7 }, { x: -4, y: -1 }, { x: -4.5, y: 4 }] } },
@@ -196,7 +203,6 @@ export const PB_PLAYS: PbPlayDef[] = [
   { id: 'tunnelScreen', depth: 'short', label: 'Tunnel screen', type: 'pass', routes: { Z: 'go', Y: 'seam', RB: 'flat' }, qbSlideId: 'hold', fake: null, reads: ['X', 'RB'], screen: { target: 'X', side: 'own', from: 'man', path: [{ x: 0.3, y: 0.6 }, { x: -8, y: -1.4 }, { x: -13, y: 0.5, speed: 0.7 }], linemen: [0, 1], releaseMs: 350, leadX: 13, leadY: 1.5, throwMs: 900 } },
   { id: 'teScreen', depth: 'short', label: 'Tight end screen', type: 'pass', routes: { X: 'dig', Z: 'go', H: 'drag' }, qbSlideId: 'drop', fake: null, reads: ['Y', 'H'], screen: { target: 'Y', side: 'strong', from: 'ball', path: [{ x: 5, y: -1.6, speed: 0.15 }, { x: 9, y: -2.4, speed: 0.7 }, { x: 13, y: -0.8, speed: 0.6 }], linemen: [0, 1, 2], releaseMs: 650, leadX: 12, leadY: 1.5, throwMs: 1350 } },
   { id: 'paPostCross', depth: 'deep', label: 'PA post-cross', type: 'pass', routes: { X: 'post', Z: 'dig', H: 'flat' }, qbSlideId: 'drop', fake: { runId: 'insideZone' }, reads: ['X', 'Z', 'H'], shot: true },
-  { id: 'paSlotPost', depth: 'deep', label: 'PA slot post', type: 'pass', routes: { H: 'post', X: 'dig', Z: 'go', Y: 'flat' }, qbSlideId: 'drop', fake: { runId: 'power' }, reads: ['H', 'X', 'Y', 'Z'], shot: true },
 ];
 
 export const DEFAULT_NEXT_PB: NextPbConfig = {
@@ -210,9 +216,13 @@ export const DEFAULT_NEXT_PB: NextPbConfig = {
     pullShare: 0.3,
     crash: { read: 0.5, rpo: 0.5 },
     tellMs: 100,
-    fooledMs: 1600,
-    freezeMs: 1700,
-    freezeBreakYds: 7,
+    fooledMs: 2400,
+    sitReactMs: 300,
+    coverMs: 500,
+    coverLeadS: 0.25,
+    coverInside: 0.1,
+    freezeMs: 2400,
+    freezeBreakYds: 4,
     crashLeadS: 0.35,
     noPitchMs: 900,
     sit: { outYds: 1, pastYds: -0.3 },
@@ -222,7 +232,7 @@ export const DEFAULT_NEXT_PB: NextPbConfig = {
     keepOutsideYds: 2,
     stalk: { reachYds: 14, gapYds: 1.8 },
   },
-  wide: { meshYds: 1.8, carrySpeed: 0.95, lateMs: 2200, reverseY: -4.2, biteSpeed: 0.5, biteMs: 0 },
+  wide: { meshYds: 1.8, carrySpeed: 0.9, lateMs: 2200, reverseY: -4.2, biteSpeed: 0.5, force: { jetMs: 450, fooledMs: 1100, edgeYds: 9, pastYds: 0.5 } },
   shot: { biteChance: 0.3, perAwareness: 0.35, minChance: 0.1, maxChance: 0.8, seeMs: 250, biteMs: 1100, speed: 0.8, depthYds: 4 },
   screen: { gapYds: 2.4, reachYds: 16, blockGapYds: 1.6 },
 };

@@ -72,6 +72,13 @@ describe('screens', () => {
     expect(sacks).toBeGreaterThan(5);
   });
 
+  it('is for the man it was called for, wherever motion leaves him', () => {
+    for (const [id, man] of [['tunnelScreen', 'o1'], ['bubbleScreen', 'o4'], ['teScreen', 'o3'], ['rbScreen', 'o5']] as const) for (const mover of ['o1', 'o3', 'o4']) {
+      const r = runPlay({ config: mine, setup: setup(3), inputs: [{ tick: 0, input: { type: 'callPlay', playId: id } }, { tick: 1, input: { type: 'setMotion', diskId: mover, motionId: 'jet' } }, { tick: 45, input: { type: 'snap' } }] });
+      expect(r.state.screen?.targetId, `${id}, ${mover} in motion`).toBe(man);
+    }
+  });
+
   it('a different route for the target makes it a plain pass', () => {
     const r = run(mine, 'rbScreen', 2, undefined, [{ type: 'setRoute', diskId: 'o5', routeId: 'flat' }]);
     expect(r.state.screen).toBeUndefined();

@@ -36,13 +36,24 @@ const sideOf = (state: Pick<PlayState, 'spotX'>, spec: PbScreenSpec, target: Sto
 const pointsOf = (state: Pick<PlayState, 'spotX' | 'losY'>, spec: PbScreenSpec, target: Stone, dir: 1 | -1) =>
   spec.from === 'man' ? spec.path.map((p) => ({ ...p, x: p.x + (target.pos.x - state.spotX) * dir, y: p.y + target.pos.y - state.losY })) : spec.path;
 
-/** At the snap: the target's path and who will get out. */
-export function snapScreen(state: PlayState, config: ResolvedConfig, slots: Record<string, ReceiverSlot>, strong: 1 | -1): PlayState {
-  const spec = screenOf(state, config);
+/** A screen's part of the call: who and which way, fixed when it is called (motion moves men between slots). */
+export function screenCallOf(state: Pick<PlayState, 'disks' | 'spotX'>, spec: PbScreenSpec | undefined, slots: Record<string, ReceiverSlot>, strong: 1 | -1): { screen?: { targetId: string; dir: 1 | -1 } } {
   const target = spec && diskOf(state.disks, targetOf(slots, spec) ?? '');
-  // Given another route at the line, he runs that: a plain pass.
-  if (!spec || !target || target.routeId !== null) return state;
-  const dir = sideOf(state, spec, target, strong);
+  return spec && target ? { screen: { targetId: target.id, dir: sideOf(state, spec, target, strong) } } : {};
+}
+
+/** The called screen, its man and side; `null` for any other play, or once he has been given another route at the line. */
+function calledScreen(state: Pick<PlayState, 'playId' | 'call' | 'disks'>, config: ResolvedConfig): { spec: PbScreenSpec; target: Stone; dir: 1 | -1 } | null {
+  const spec = screenOf(state, config), sc = state.call.type === 'pass' ? state.call.screen : undefined;
+  const target = sc && diskOf(state.disks, sc.targetId);
+  return spec && sc && target && target.routeId === null ? { spec, target, dir: sc.dir } : null;
+}
+
+/** At the snap: the target's path and who will get out. */
+export function snapScreen(state: PlayState, config: ResolvedConfig): PlayState {
+  const called = calledScreen(state, config);
+  if (!called) return state;
+  const { spec, target, dir } = called;
   const line = state.disks.filter((d) => d.side === 'offense' && d.role === 'OL').sort((a, b) => (b.pos.x - a.pos.x) * dir || compareIds(a.id, b.id));
   const linemen = spec.linemen.flatMap((i) => (line[i] ? [line[i]!.id] : []));
   const path = pointsPath(pointsOf(state, spec, target, dir), target, dir, state, 'continue', config);
@@ -111,10 +122,9 @@ export function screenCommands(state: PlayState, config: ResolvedConfig): Record
 }
 
 /** The target's path as lined up, for the cards and the turf. */
-export function screenLines(state: PlayState, config: ResolvedConfig, slots: Record<string, ReceiverSlot>, strong: 1 | -1): { id: string; points: Vec[] }[] {
-  const spec = screenOf(state, config);
-  const target = spec && diskOf(state.disks, targetOf(slots, spec) ?? '');
-  if (!spec || !target || target.routeId !== null) return [];
-  const dir = sideOf(state, spec, target, strong);
+export function screenLines(state: PlayState, config: ResolvedConfig): { id: string; points: Vec[] }[] {
+  const called = calledScreen(state, config);
+  if (!called) return [];
+  const { spec, target, dir } = called;
   return [{ id: target.id, points: [target.pos, ...pointsOf(state, spec, target, dir).map((p) => ({ x: state.spotX + p.x * dir, y: state.losY + p.y }))] }];
 }

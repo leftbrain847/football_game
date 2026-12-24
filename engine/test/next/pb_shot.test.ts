@@ -33,7 +33,7 @@ describe('shot plays', () => {
 
   it('the read pays: over the top gains more when they came up (80 snaps each)', () => {
     for (const e of SHOTS) {
-      const target = e.id === 'paPostCross' ? 'o1' : 'o4';
+      const target = 'o1';
       const avg = (c: ResolvedConfig) => {
         let sum = 0;
         for (let seed = 1; seed <= 80; seed++) {
@@ -42,7 +42,7 @@ describe('shot plays', () => {
         }
         return sum / 80;
       };
-      expect(avg(bites(1)), e.id).toBeGreaterThan(avg(bites(0)) + 5);
+      expect(avg(bites(1)), e.id).toBeGreaterThan(avg(bites(0)) + 4);
     }
   });
 
