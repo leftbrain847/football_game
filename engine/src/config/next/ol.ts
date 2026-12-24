@@ -36,6 +36,8 @@ export interface OlPocketConfig {
   depth: { slackYds: number; pastShedFactor: number; pastSpeedFactor: number; deepFromYds: number; deepShedPerYd: number; maxShedFactor: number };
   /** A man still blocked who reaches round for the passer: his chance × `insideFactor` in the wall, × `pastFactor` for an edge the passer has stepped up past. */
   reach: { insideFactor: number; pastFactor: number };
+  /** Stepping up out of an edge's arms: against a passer climbing at `fromYdsPerS` or more, a free edge who is no more than `levelYds` in front of him gets him with only `factor` of his chance (a miss leaves him stumbling, as any missed sack does). */
+  dodge: { fromYdsPerS: number; levelYds: number; factor: number };
   /** Off his block an edge comes at this speed, in yd/s (he was already running round the arc). The engine's own passer feels an edge only within `feelYds` (he comes from the side, not in front of him). */
   edge: { burstYdsPerS: number; feelYds: number };
   /**
@@ -106,6 +108,7 @@ export const DEFAULT_NEXT_OL: NextOlConfig = {
     inside: { shedFactor: 0.7, pushFactor: 0.6, squeezeShare: 0.35 },
     depth: { slackYds: -0.2, pastShedFactor: 0.2, pastSpeedFactor: 0.45, deepFromYds: 7.6, deepShedPerYd: 2.4, maxShedFactor: 8 },
     reach: { insideFactor: 0.35, pastFactor: 0.3 },
+    dodge: { fromYdsPerS: 1.5, levelYds: 0.7, factor: 0.25 },
     edge: { burstYdsPerS: 6, feelYds: 4.05 },
     climb: { enabled: true, afterMs: 1700, edgeYds: 3.8, levelYds: 1.2, roomYds: 2.4, toDepthYds: 4.6, share: 0.7 },
   },
