@@ -10,7 +10,9 @@ import type { StumbleState } from './next/bc_stumble';
 import type { MoveKind } from '../config/moves';
 import type { DecisionRecord, Tendencies } from '../config/learning';
 import type { Vec } from '../math/vec';
+import type { Platform } from './next/qb_body';
 import type { QbDecision } from '../policies/qbPolicy';
+import type { CvMemory } from './next/cv_match';
 
 export const PHASES = ['presnap', 'live', 'resolved'] as const;
 export type Phase = (typeof PHASES)[number];
@@ -148,7 +150,7 @@ export interface PlayResult {
 /** What one `step` call emitted, in order. Reset at the start of every call. */
 export type SimEvent =
   | { type: 'snap'; timeMs: number }
-  | { type: 'throw'; receiverId: string; timeMs: number; target: Vec; arriveMs: number; style: ThrowStyle }
+  | { type: 'throw'; receiverId: string; timeMs: number; target: Vec; arriveMs: number; style: ThrowStyle; /** How he threw it (`next.qb` on only). */ platform?: Platform }
   | { type: 'catch'; receiverId: string; timeMs: number; yards: number }
   | { type: 'block'; blockerId: string; defenderId: string; timeMs: number }
   /** A lineman (or back) takes on a rusher; a second blocker joining is another `engage`. */
@@ -246,6 +248,8 @@ export interface DefenseMemory {
   assignments: Record<string, Assignment> | null;
   /** The coverage shown pre-snap when it differs from the one played (a disguise); `null` = honest. */
   look: CoverageType | null;
+  /** Next gameplay's zones (`next.cv`): who has whom. Absent while it's off. */
+  cv?: CvMemory;
 }
 
 export interface QbState {
@@ -276,6 +280,8 @@ export interface QbState {
    * his pocket speed); 0,0 = set his feet. Absent: he runs his drop (every engine-run QB).
    */
   move?: Vec;
+  /** Absolute ms his feet got set, `null` while he moves (`next.qb` on only). */
+  setSinceMs?: number | null;
 }
 
 /** The carry after a catch or a handoff. */
