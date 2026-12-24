@@ -128,7 +128,7 @@ export const DEFAULT_NEXT_DU: NextDuConfig = {
     bull: { ydsPerS: 2.4, ms: 600, shortYds: 1.3, anchorMs: 1100 },
     win: { freeMs: 700, cleanFreeMs: 1300, burstYdsPerS: 3, cleanBurstYdsPerS: 5.5, aside: 0.7 },
   },
-  getOff: { windowMs: 500, bestMs: 200, yps: 2, bestYps: 5, edge: 0.15, edgeMs: 1500 },
+  getOff: { windowMs: 500, bestMs: 200, yps: 2, bestYps: 5, edge: 0.05, edgeMs: 1300 },
   jump: {
     pick: { bonus: 0.4, reachScale: 0.2, interceptChance: 0.5, earlyPenalty: 0.9, beatenStunMs: 1100 },
     swat: { bonus: 1.3, reachScale: 0.5, interceptChance: 0, earlyPenalty: 0.35, beatenStunMs: 300 },

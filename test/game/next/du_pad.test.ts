@@ -5,7 +5,7 @@ import { PAD_WAYS } from '../../../src/game/pad_swipe';
 import { rushAction } from '../../../src/game/motion_pick';
 import { duRing, DU_LOOK } from '../../../src/client/game/next/du_draw';
 import { INPUT_TYPES, inputOf, LogWriter } from '../../../src/league/playlog';
-import { ballHolder, duRushCue, nearestDefenderToBall, type PlayerInput } from '../../../engine/src';
+import { ballHolder, canGetOff, duRushCue, nearestDefenderToBall, type PlayerInput } from '../../../engine/src';
 import { config } from '../tap_screen_harness';
 
 const RUSH: DuChoices = DEFAULT_DU_PAD.rush;
@@ -73,6 +73,8 @@ async function rushing(w: number, h: number, on: boolean): Promise<void> {
   game().take(hooks.play().disks.filter((d) => d.role === 'DL').sort((a, b) => a.pos.x - b.pos.x)[1]!.id);
   game().snap();
   for (let i = 0; i < 40 && !hooks.play().line?.engagements.some((e) => e.rusherId === game().human()); i++) await wait(50);
+  // Past the first moments, when a tap is off the ball (its own test).
+  for (let i = 0; i < 20 && canGetOff(hooks.play(), config()); i++) await wait(50);
   expect(hooks.play().line!.engagements.some((e) => e.rusherId === game().human())).toBe(true);
   rec.sent.length = 0;
 }
@@ -148,6 +150,20 @@ describe.each([['upright', 390, 844], ['sideways', 844, 390]] as const)('the d-p
     expect(sent('defAction')).toHaveLength(1);
     expect(sent('defMove')).toEqual([{ type: 'defMove', move: 'swim', dir: -1 }]);
   });
+  it('a thumb that lands before the next move is ready, and lifts once it is, makes it', async () => {
+    await rushing(w, h, true);
+    const pad = places().moves;
+    press(pad).up();
+    await wait(60);
+    rec.sent.length = 0;
+    if (duRushCue(hooks.play(), config())?.ready !== false) return expect(duRushCue(hooks.play(), config())).toBeNull();
+    const f = press(pad);
+    for (let i = 0; i < 24 && duRushCue(hooks.play(), config())?.ready === false; i++) await wait(50);
+    const still = duRushCue(hooks.play(), config())?.ready === true;
+    f.up();
+    await wait(60);
+    expect(sent('defAction')).toHaveLength(still ? 1 : 0);
+  });
   it('every key makes its move; a finger the system takes back makes none', async () => {
     for (const [k, way] of Object.entries(DEFAULT_DU_PAD.keys)) {
       stop();
@@ -182,6 +198,28 @@ describe.each([['upright', 390, 844], ['sideways', 844, 390]] as const)('the d-p
     await wait(60);
     expect(sent('defAction')).toHaveLength(0);
     expect(sent('defMove')).toEqual([{ type: 'defMove', move: 'hit' }]);
+  });
+  it('at the snap a tap is off the ball at once, and only once', async () => {
+    localStorage.setItem('football-game.next-gameplay.v1', JSON.stringify({ on: true, off: [] }));
+    Object.assign(window, { localStorage });
+    await start({}, w, h);
+    game().theirBall();
+    await wait(1500);
+    key('1');
+    game().holdSnap();
+    await wait(1500);
+    game().take(hooks.play().disks.filter((d) => d.role === 'DL')[1]!.id);
+    game().snap();
+    await wait(100);
+    rec.sent.length = 0;
+    expect(canGetOff(hooks.play(), config())).toBe(true);
+    const f = press(places().moves);
+    await wait(60);
+    expect((rec.sent as PlayerInput[]).filter((i) => i.type === 'defMove' || i.type === 'defAction')).toEqual([{ type: 'defMove', move: 'getOff' }]);
+    f.up();
+    await wait(60);
+    expect(sent('defAction')).toHaveLength(0);
+    expect(canGetOff(hooks.play(), config())).toBe(false);
   });
   it('the stick’s inner ring strafes, past it he runs; off, both are a full steer', async () => {
     for (const on of [true, false]) {

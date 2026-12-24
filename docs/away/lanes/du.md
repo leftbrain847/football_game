@@ -8,5 +8,7 @@
 
 - 21:13 item 18 built on `du-ball_and_hits`: swat or pick, hands up, the hit, strafing, the switch. Its PR opens when #431 has merged; review starts now.
 
+- 21:29 item 18: review found 3 real problems, fixed; second review passed. Extra on `du-get_off`: beat the snap, too soon and too late words. #431 waits on CI (queued).
+
 ## Questions
 None yet.

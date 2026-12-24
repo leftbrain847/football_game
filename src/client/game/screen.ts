@@ -1581,6 +1581,8 @@ export function runGame(
   const duOn = () => defending() && curr.phase === 'live' && cfg().next.du.enabled;
   const duTouches = new Map<number, { start: Vec; onPad: boolean; action: DefenderAction | null; fired: boolean; acted: boolean }>();
   let duBlocks = 0;
+  // What a tap on the pad is for now; blocked, a rush move even while the next one isn't ready (it will be when the ring closes).
+  const duAction = (): DefenderAction | null => (duRushCue(curr, cfg()) ? 'rushMove' : defenderAction(curr, cfg()));
   const dpr = () => Math.min(window.devicePixelRatio || 1, C.stage.maxPixelRatio);
   // The field's box: the 3D canvas (the overlay matches it). On a phone held sideways the play picker docks beside the
   // field and the canvas narrows to the rest (game.css), so the camera frames the play in what's left uncovered.
@@ -3873,7 +3875,7 @@ export function runGame(
         if (off) pending.push({ type: 'defMove', move: 'getOff' });
         const now1 = off || (onPad && !duRushCue(curr, cfg()) && Object.keys(duChoices(curr, cfg(), DU)).length === 0);
         if (now1 && !off) defAct();
-        duTouches.set(e.pointerId, { start: { ...p }, onPad, action: defenderAction(curr, cfg()), fired: false, acted: now1 });
+        duTouches.set(e.pointerId, { start: { ...p }, onPad, action: duAction(), fired: false, acted: now1 });
       } else if (e.pointerType === 'mouse') mouseSteer = fieldAt(p);
       return;
     }
@@ -4104,7 +4106,7 @@ export function runGame(
       if (way) return duWay(way);
       // On the pad any lift that wasn't a swipe is the one-button play, however slow, if it is still the play it landed
       // on (a thumb waiting for the ring never dives because he came free); off it only a tap switches.
-      if (du.onPad) return void (!du.acted && du.action !== null && defenderAction(curr, cfg()) === du.action && defAct());
+      if (du.onPad) return void (!du.acted && du.action !== null && duAction() === du.action && defAct());
       if (t && now - t.at <= T.tapMaxMs && t.moved <= T.tapMaxMovePx) switchNearest();
       return;
     }
