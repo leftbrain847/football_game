@@ -96,8 +96,10 @@ export interface NextDuConfig {
    * the ball, his usual chance is multiplied by `worst` to `best` by timing: best `idealMs` after the press, worst
    * `windowMs` from that. From `bigAt` timing it is a big hit (`yac.tackleStyle.hit`: stopped cold, more fumbles). No
    * one there, or a hit that slides off, leaves him down for `missStunMs`. He can start one from `rangeYds` away.
+   * A big hit on the passer knocks the ball out this often: `strip`, less `perBallSecurity` at a 100 passer (none with
+   * `yac.fumbles` off, or in his own end zone); who falls on it is `yac.fumbles`'s own chance.
    */
-  hit: { rangeYds: number; speed: number; lungeMs: number; idealMs: number; windowMs: number; worst: number; best: number; bigAt: number; missStunMs: number };
+  hit: { rangeYds: number; speed: number; lungeMs: number; idealMs: number; windowMs: number; worst: number; best: number; bigAt: number; missStunMs: number; strip: number; perBallSecurity: number };
   /**
    * Strafing (a `defSteer` shorter than `below`; the stick inside its inner ring): he slides at `speed` of his top speed
    * with his eyes on the ball and turns `turn` times quicker; for `breakMs` after, he breaks on it as quickly.
@@ -134,6 +136,6 @@ export const DEFAULT_NEXT_DU: NextDuConfig = {
     swat: { bonus: 1.3, reachScale: 0.5, interceptChance: 0, earlyPenalty: 0.35, beatenStunMs: 300 },
   },
   hands: { upMs: 450, cooldownMs: 1000, giveYdsPerS: 0.8, reachYds: 7, laneDeg: 22, chance: 0.7, perInch: 0.03, perYd: 0.05, maxChance: 0.75 },
-  hit: { rangeYds: 7, speed: 1.1, lungeMs: 300, idealMs: 150, windowMs: 200, worst: 0.4, best: 0.9, bigAt: 0.6, missStunMs: 1200 },
+  hit: { rangeYds: 7, speed: 1.1, lungeMs: 300, idealMs: 150, windowMs: 200, worst: 0.4, best: 0.9, bigAt: 0.6, missStunMs: 1200, strip: 0.2, perBallSecurity: 0.12 },
   strafe: { below: 0.8, speed: 0.6, turn: 3, breakMs: 350 },
 };

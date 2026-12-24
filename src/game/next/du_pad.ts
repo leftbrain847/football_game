@@ -35,7 +35,7 @@ export interface DuPadConfig {
   /** A press on the pad (or Space) this soon before the snap was a guess: no get-off on it, and `words.guessed`. */
   guessMs: number;
   /** The words for a move, by how it went: won, won cleanly, stopped, stopped because it came too soon or too late for his hands. */
-  words: { won: Record<string, string>; clean: string; stopped: string; early: string; late: string; getOff: { min: number; text: string }[]; guessed: string; cleanAt: number; mistimedUnder: number; bigHit: string; hit: string; whiff: string; bat: string };
+  words: { won: Record<string, string>; clean: string; stopped: string; early: string; late: string; getOff: { min: number; text: string }[]; guessed: string; cleanAt: number; mistimedUnder: number; bigHit: string; hit: string; whiff: string; bat: string; strip: string };
   /** Said the first few times you are blocked with the ball still back there. */
   hint: { touch: string; keys: string; times: number };
   /** Words big enough to pop over the play. */
@@ -81,13 +81,14 @@ export const DEFAULT_DU_PAD: DuPadConfig = {
     hit: 'Got him',
     whiff: 'Whiffed',
     bat: 'Batted down!',
+    strip: 'STRIP SACK!',
   },
   hint: {
     touch: 'Swipe the pad as the ring closes · lean him with the stick, then go the other way',
     keys: 'A D swim · E R rip · W bull · Z X spin, as the ring closes · H hands up',
     times: 2,
   },
-  pops: ['BIG HIT!', 'Batted down!', 'Clean win!'],
+  pops: ['STRIP SACK!', 'BIG HIT!', 'Batted down!', 'Clean win!'],
   popMs: 900,
 };
 
@@ -133,6 +134,7 @@ export function duInput(way: PadArm, m: DuChoices, yawDeg: number): PlayerInput 
 
 /** What your last move did, in a word or two; `null` when this tick held none of yours. */
 export function duCallout(events: PlayState['events'], youId: string | null, c: DuPadConfig = DEFAULT_DU_PAD): string | null {
+  if (events.some((e) => e.type === 'sack' && e.rusherId === youId) && events.some((e) => e.type === 'fumble')) return c.words.strip;
   for (const e of events) {
     if (e.type === 'bat' && e.defenderId === youId) return c.words.bat;
     if (e.type === 'dive' && e.defenderId === youId && e.how) return !e.made ? c.words.whiff : e.how === 'bigHit' ? c.words.bigHit : c.words.hit;

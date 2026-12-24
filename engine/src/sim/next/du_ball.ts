@@ -193,6 +193,21 @@ export function duWhiff(state: PlayState, config: ResolvedConfig): PlayState {
   return { ...put(state, { ...me, stunUntilMs: state.timeMs + config.next.du.hit.missStunMs }), human: { ...human, du } };
 }
 
+/** The ball knocked out of the passer's hand: a turnover, or his own side falls on it (still the sack); `null`, he held on. */
+function stripped(state: PlayState, qb: Stone, me: Stone, config: ResolvedConfig): PlayState | null {
+  const H = config.next.du.hit, F = config.yac.fumbles;
+  if (!F.enabled || qb.pos.y <= config.sport.field.endZoneYds) return null;
+  const out = nextFloat(state.rng);
+  const held: PlayState = { ...state, rng: out.state };
+  if (out.value >= H.strip - H.perBallSecurity * ratingDelta(qb, 'ballSecurity', config.ratings)) return sack(held, qb, me, config);
+  const fell = nextFloat(out.state);
+  const lost = fell.value >= F.offenseRecoveryChance;
+  const s: PlayState = { ...held, rng: fell.state, events: [...held.events, { type: 'fumble', carrierId: qb.id, recoveredById: lost ? me.id : qb.id, timeMs: held.timeMs }] };
+  if (!lost) return sack(s, qb, me, config);
+  const yards = qb.pos.y - s.losY;
+  return endPlay({ ...s, events: [...s.events, { type: 'sack', rusherId: me.id, qbId: qb.id, timeMs: s.timeMs, yards }] }, 'fumbleLost', 'sack', config, { yards, targetId: qb.id, winnerId: me.id, tacklerId: me.id, ballPos: { ...qb.pos } });
+}
+
 /** One tick of a launch, before the ordinary tackles: he reaches the man with the ball (one seeded roll), or runs out of air. */
 export function duHitTick(state: PlayState, config: ResolvedConfig): PlayState {
   const human = state.human, hit = human?.du?.hit, me = meOf(state);
@@ -219,6 +234,10 @@ export function duHitTick(state: PlayState, config: ResolvedConfig): PlayState {
   const du: DuBody = { ...human.du, hit: undefined };
   const big = q >= H.bigAt;
   const made: PlayState = { ...s, human: { ...human, du }, events: [...s.events, { type: 'dive', defenderId: me.id, carrierId: carrier.id, timeMs: now, made: true, how: big ? 'bigHit' : 'hit' }] };
+  if (passer && big) {
+    const out = stripped(made, carrier, me, config);
+    if (out) return out;
+  }
   return passer ? sack(made, carrier, me, config) : tackled(made, carrier, me, config, big ? 'hit' : 'wrap');
 }
 
