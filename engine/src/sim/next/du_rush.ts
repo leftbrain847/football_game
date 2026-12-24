@@ -117,10 +117,38 @@ export function rushChance(b: { me: Stone; blockers: Stone[] }, move: DuRushMove
     + M.timing * (2 * q - 1)
     + M.counter * -rush.lean * side
     + (rush.anchorUntilMs > state.timeMs ? M.vsAnchor : 0)
+    + getOffEdge(state, config)
     - R.repeat * (rush.used[move] ?? 0)
     - (b.blockers.length > 1 ? R.double : 0)
     - (auto ? R.auto : 0);
   return clamp(c, R.minChance, R.maxChance);
+}
+
+/** What a good get-off is still worth to a move now. */
+const getOffEdge = (state: PlayState, config: ResolvedConfig): number => {
+  const G = config.next.du.getOff, q = state.human?.du?.getOff;
+  return q === undefined || state.timeMs - (state.snapTimeMs ?? -Infinity) > G.edgeMs ? 0 : G.edge * q;
+};
+
+/** Can your man still beat the snap? In the rush, within the window, once. */
+export function canGetOff(state: PlayState, config: ResolvedConfig): boolean {
+  const D = config.next.du, h = state.human;
+  return D.enabled && state.phase === 'live' && !!h && state.snapTimeMs !== null && lineActive(state) && state.line!.rushers.includes(h.id) && h.du?.getOff === undefined
+    && state.timeMs - state.snapTimeMs <= D.getOff.windowMs;
+}
+
+/** Off the ball, now: no roll, only how soon. */
+export function duGetOff(state: PlayState, config: ResolvedConfig): PlayState {
+  if (!canGetOff(state, config)) return state;
+  const G = config.next.du.getOff, h = state.human!;
+  const after = state.timeMs - state.snapTimeMs!;
+  const q = clamp(1 - (after - G.bestMs) / Math.max(1, G.windowMs - G.bestMs), 0, 1);
+  const s: PlayState = { ...state, human: { ...h, du: { ...h.du, getOff: q } }, events: [...state.events, { type: 'getOff', defenderId: h.id, timeMs: state.timeMs, quality: q }] };
+  // Not yet met by anyone: he fires out at the ball.
+  const me = s.disks.find((d) => d.id === h.id), ball = ballHolder(s);
+  if (!me || !ball || engagementOf(s.line, h.id)) return s;
+  const dx = ball.pos.x - me.pos.x, dy = ball.pos.y - me.pos.y, len = det.hypot(dx, dy), v = G.yps + (G.bestYps - G.yps) * q;
+  return len < 1e-6 ? s : { ...s, disks: s.disks.map((d) => (d.id === me.id ? { ...d, vel: { x: (dx / len) * v, y: (dy / len) * v } } : d)) };
 }
 
 const isRushMove = (m: DefMove): m is DuRushMove => (RUSH_MOVES as readonly string[]).includes(m);
@@ -154,7 +182,7 @@ export function duRushMove(state: PlayState, move: DefMove, dir: -1 | 1 | undefi
     ? { ...rush, used, anchorUntilMs: now + R.bull.anchorMs, driveUntilMs: made ? now + R.bull.ms : rush.driveUntilMs }
     : { ...rush, used, ...(made ? {} : { lean: side, overUntilMs: now + R.setUp.overMs }) };
   const human: HumanDefender = { ...b.human, moveReadyMs: now + M.cooldownMs, rush: next };
-  const events: PlayState['events'] = [...state.events, { type: 'rushMove', defenderId: b.me.id, timeMs: now, made, move, dir: sideOf(across, side), quality: q }];
+  const events: PlayState['events'] = [...state.events, { type: 'rushMove', defenderId: b.me.id, timeMs: now, made, move, dir: sideOf(across, side), quality: q, early: rush.punchMs - now > R.hands.idealMs }];
   const base = { ...state, rng: roll.state, human, events };
   if (made && !bull) {
     const W = R.win;

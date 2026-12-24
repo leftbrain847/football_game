@@ -30,7 +30,8 @@ describe('the d-pad on defense, the rules', () => {
   it('the words: won, clean, stopped, mistimed; nobody else’s move, and not the old one-button move', () => {
     const e = (made: boolean, quality: number, id = 'd1') => [{ type: 'rushMove' as const, defenderId: id, timeMs: 0, made, move: 'swim' as const, dir: 1 as const, quality }];
     const W = DEFAULT_DU_PAD.words;
-    expect([duCallout(e(true, 0.5), 'd1'), duCallout(e(true, 0.9), 'd1'), duCallout(e(false, 0.5), 'd1'), duCallout(e(false, 0), 'd1')]).toEqual([W.won.swim, W.clean, W.stopped, W.mistimed]);
+    expect([duCallout(e(true, 0.5), 'd1'), duCallout(e(true, 0.9), 'd1'), duCallout(e(false, 0.5), 'd1'), duCallout(e(false, 0), 'd1')]).toEqual([W.won.swim, W.clean, W.stopped, W.late]);
+    expect(duCallout([{ ...e(false, 0)[0]!, early: true }], 'd1')).toBe(W.early);
     expect(duCallout(e(true, 1, 'd2'), 'd1')).toBeNull();
     expect(duCallout([{ type: 'rushMove', defenderId: 'd1', timeMs: 0, made: true }], 'd1')).toBeNull();
   });

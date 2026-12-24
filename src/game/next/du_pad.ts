@@ -28,9 +28,11 @@ export interface DuPadConfig {
   /** The same moves on a keyboard, by way. */
   keys: Record<string, PadArm>;
   /** The word in the d-pad's middle when a tap there does something. */
-  tap: Record<DefenderAction | 'sack', string>;
-  /** The words for a move, by how it went: won, won cleanly, stopped, stopped because it was nowhere near his hands. */
-  words: { won: Record<string, string>; clean: string; stopped: string; mistimed: string; cleanAt: number; mistimedUnder: number; bigHit: string; hit: string; whiff: string; bat: string };
+  tap: Record<DefenderAction | 'sack' | 'getOff', string>;
+  /** Their snap comes this much sooner or later than usual, ms, so it has to be watched for. */
+  snapVaryMs: number;
+  /** The words for a move, by how it went: won, won cleanly, stopped, stopped because it came too soon or too late for his hands. */
+  words: { won: Record<string, string>; clean: string; stopped: string; early: string; late: string; getOff: { min: number; text: string }[]; cleanAt: number; mistimedUnder: number; bigHit: string; hit: string; whiff: string; bat: string };
   /** Said the first few times you are blocked with the ball still back there. */
   hint: { touch: string; keys: string; times: number };
   /** Words big enough to pop over the play. */
@@ -59,12 +61,15 @@ export const DEFAULT_DU_PAD: DuPadConfig = {
   strafeKey: 'v',
   strafeShare: 0.5,
   keys: { h: 'down', a: 'left', d: 'right', e: 'upLeft', r: 'upRight', w: 'up', z: 'downLeft', x: 'downRight' },
-  tap: { playBall: 'Swat', tackle: 'Dive', sack: 'Sack', rushMove: 'Rip' },
+  tap: { playBall: 'Swat', tackle: 'Dive', sack: 'Sack', rushMove: 'Rip', getOff: 'Go!' },
+  snapVaryMs: 900,
   words: {
     won: { swim: 'Swam past him!', rip: 'Ripped through!', bull: 'Driving him back!', spin: 'Spun him!' },
     clean: 'Clean win!',
     stopped: 'He had it',
-    mistimed: 'Into his hands',
+    early: 'Too soon',
+    late: 'Too late',
+    getOff: [{ min: 0.75, text: 'Great jump!' }, { min: 0.3, text: 'Off the ball' }, { min: 0, text: 'Slow off the ball' }],
     cleanAt: 0.75,
     mistimedUnder: 0.25,
     bigHit: 'BIG HIT!',
@@ -126,10 +131,11 @@ export function duCallout(events: PlayState['events'], youId: string | null, c: 
   for (const e of events) {
     if (e.type === 'bat' && e.defenderId === youId) return c.words.bat;
     if (e.type === 'dive' && e.defenderId === youId && e.how) return !e.made ? c.words.whiff : e.how === 'bigHit' ? c.words.bigHit : c.words.hit;
+    if (e.type === 'getOff' && e.defenderId === youId) return c.words.getOff.find((w) => e.quality >= w.min)?.text ?? null;
     if (e.type !== 'rushMove' || e.defenderId !== youId || !e.move) continue;
     const q = e.quality ?? 0;
     if (e.made) return e.move !== 'bull' && q >= c.words.cleanAt ? c.words.clean : (c.words.won[e.move] ?? c.words.clean);
-    return q < c.words.mistimedUnder ? c.words.mistimed : c.words.stopped;
+    return q < c.words.mistimedUnder ? (e.early ? c.words.early : c.words.late) : c.words.stopped;
   }
   return null;
 }

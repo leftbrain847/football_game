@@ -179,7 +179,9 @@ export type SimEvent =
   /** The person's defender dove at the carrier (`made` = brought him down). */
   | { type: 'dive'; defenderId: string; carrierId: string; timeMs: number; made: boolean; how?: 'hit' | 'bigHit' }
   /** The person's rusher tried a move on his blocker (`made` = he's free). */
-  | { type: 'rushMove'; defenderId: string; timeMs: number; made: boolean; move?: DuRushMove; dir?: -1 | 1; quality?: number }
+  | { type: 'rushMove'; defenderId: string; timeMs: number; made: boolean; move?: DuRushMove; dir?: -1 | 1; quality?: number; /** Pressed before the best moment (else at it or after). */ early?: boolean }
+  /** The person's man beat the snap (`next.du`): how soon after it, 0–1. */
+  | { type: 'getOff'; defenderId: string; timeMs: number; quality: number }
   /** The carrier made a move (`sim/moves.ts`): whom it was on and how it went, with its timing share (0–1). */
   | { type: 'move'; carrierId: string; move: MoveKind; dir: -1 | 0 | 1; outcome: MoveOutcome; defenderId: string | null; timing: number; timeMs: number };
 

@@ -6,7 +6,7 @@ import { diskParams } from './diskParams';
 import type { PlayerInput } from './inputs';
 import { ratingDelta } from './ratings';
 import { duBallMove, duBodyCommand, duCarry, duContestBoost, duInTheAir, duStrafeSpeed, duWhiff } from './next/du_ball';
-import { duRushMove, rushesFor } from './next/du_rush';
+import { duGetOff, duRushMove, rushesFor } from './next/du_rush';
 import { compareIds, holder, type PlayState, type Stone } from './state';
 import type { SteerCommand } from './steering';
 import { ballHolder, engagementDiff, engagementOf, lineActive, sack } from './trenches';
@@ -175,7 +175,7 @@ export function applyHumanInputs(state: PlayState, inputs: readonly PlayerInput[
     } else if (input.type === 'defAction' && s.phase === 'live') {
       s = act(s, config);
     } else if (input.type === 'defMove' && s.phase === 'live') {
-      s = duRushMove(duBallMove(s, input.move, config), input.move, input.dir, config);
+      s = input.move === 'getOff' ? duGetOff(s, config) : duRushMove(duBallMove(s, input.move, config), input.move, input.dir, config);
     }
   }
   return s;

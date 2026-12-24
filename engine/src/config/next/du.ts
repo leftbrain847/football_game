@@ -11,7 +11,8 @@ export type DuRushMove = (typeof RUSH_MOVES)[number];
 /** What else he can be told: how to play the ball in the air, get his hands up at the line, or throw himself into a hit. */
 export const BALL_MOVES = ['pick', 'swat', 'hands', 'hit'] as const;
 export type DuBallMove = (typeof BALL_MOVES)[number];
-export type DefMove = DuRushMove | DuBallMove;
+/** `getOff`: off the ball with the snap. */
+export type DefMove = DuRushMove | DuBallMove | 'getOff';
 
 /** Going up for a ball in the air one way or the other, in place of `defender.playBall`'s numbers (same range and timing). */
 export interface DuJumpSpec {
@@ -76,6 +77,12 @@ export interface NextDuConfig {
     /** A win leaves him unblockable for `freeMs` to `cleanFreeMs` (worst to best timing), off the block at `burstYdsPerS` to `cleanBurstYdsPerS`, `aside` yards across for each yard on. */
     win: { freeMs: number; cleanFreeMs: number; burstYdsPerS: number; cleanBurstYdsPerS: number; aside: number };
   };
+  /**
+   * Off the ball: a man in the rush who goes within `windowMs` of the snap, once. Best up to `bestMs` after it, nothing
+   * at the window's end. He fires out at `yps` to `bestYps`, and for `edgeMs` after the snap the blocker is that much
+   * later: `edge` at best is added to a move's chance.
+   */
+  getOff: { windowMs: number; bestMs: number; yps: number; bestYps: number; edge: number; edgeMs: number };
   /** Go for the pick, or just knock it down. */
   jump: Record<'pick' | 'swat', DuJumpSpec>;
   /**
@@ -121,6 +128,7 @@ export const DEFAULT_NEXT_DU: NextDuConfig = {
     bull: { ydsPerS: 2.4, ms: 600, shortYds: 1.3, anchorMs: 1100 },
     win: { freeMs: 700, cleanFreeMs: 1300, burstYdsPerS: 3, cleanBurstYdsPerS: 5.5, aside: 0.7 },
   },
+  getOff: { windowMs: 500, bestMs: 200, yps: 2, bestYps: 5, edge: 0.15, edgeMs: 1500 },
   jump: {
     pick: { bonus: 0.4, reachScale: 0.2, interceptChance: 0.5, earlyPenalty: 0.9, beatenStunMs: 1100 },
     swat: { bonus: 1.3, reachScale: 0.5, interceptChance: 0, earlyPenalty: 0.35, beatenStunMs: 300 },

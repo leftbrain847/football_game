@@ -16,6 +16,8 @@ import {
   defaultDefender,
   defenderAction,
   type DefenderAction,
+  canGetOff,
+  nextFloat,
   duBallCue,
   duRushCue,
   duSwitchTo,
@@ -2443,7 +2445,7 @@ export function runGame(
       coverage = coverageLines(curr, cfg(), C.defense.marks);
       takeDefender(lastPick && curr.disks.some((d) => d.id === lastPick && d.side === 'defense') ? lastPick : defaultDefender(curr, cfg()));
       stage = advance(stage, { type: 'called' });
-      theirSnapAt = performance.now() + C.theirPresnapMs;
+      theirSnapAt = performance.now() + theirCadenceMs();
       return theirPresnapControls();
     }
     defCallId = id;
@@ -2455,9 +2457,12 @@ export function runGame(
     coverage = coverageLines(curr, cfg(), C.defense.marks);
     takeDefender(lastPick && curr.disks.some((d) => d.id === lastPick && d.side === 'defense') ? lastPick : defaultDefender(curr, cfg()));
     stage = advance(stage, { type: 'called' });
-    theirSnapAt = performance.now() + C.theirPresnapMs;
+    theirSnapAt = performance.now() + theirCadenceMs();
     theirPresnapControls();
   }
+
+  /** How long they take at the line: with your defender on, never quite the same (from the snap's own seed). */
+  const theirCadenceMs = (): number => C.theirPresnapMs + (cfg().next.du.enabled ? (nextFloat(defSeed()).value * 2 - 1) * DU.snapVaryMs : 0);
 
   function theirPresnapControls(): void {
     const label = C.defense.plays.find((x) => x.id === defCallId)?.label ?? 'Defense';
@@ -2514,7 +2519,8 @@ export function runGame(
       const spot = field.screenPoint(venue.camera, { x: was.x + (to.x - was.x) * alpha, y: was.y + (to.y - was.y) * alpha }, 1.2, w, h);
       if (!spot.behind) drawDuBall(hud.overlay, spot.at, { ...ballCue, bestInMs: ballCue.bestInMs + (1 - alpha) * cfg().sim.tickMs });
     }
-    if (action) drawDuTap(hud.overlay, padCentre(), action === 'tackle' && actionLabel(action, curr, D) === D.labels.sack ? DU.tap.sack : DU.tap[action]);
+    if (canGetOff(curr, cfg())) drawDuTap(hud.overlay, padCentre(), DU.tap.getOff);
+    else if (action) drawDuTap(hud.overlay, padCentre(), action === 'tackle' && actionLabel(action, curr, D) === D.labels.sack ? DU.tap.sack : DU.tap[action]);
     const man = cue && currV.players.find((q) => q.id === cue.blockerId);
     if (!cue || !man) return;
     const was = prevV.players.find((q) => q.id === cue.blockerId)?.pos ?? man.pos;
@@ -3862,8 +3868,11 @@ export function runGame(
       } else if (duOn() && camTouch?.id !== e.pointerId && (e.pointerType !== 'mouse' || within(p, padCentre(), PL.radiusPx.moves))) {
         const onPad = within(p, padCentre(), PL.radiusPx.moves);
         // Nothing to choose between: the action goes as the finger lands, as the big button's did.
-        const now1 = onPad && !duRushCue(curr, cfg()) && Object.keys(duChoices(curr, cfg(), DU)).length === 0;
-        if (now1) defAct();
+        // The first moments of a rush, a tap is off the ball at once; the same finger can still swipe a move.
+        const off = onPad && canGetOff(curr, cfg());
+        if (off) pending.push({ type: 'defMove', move: 'getOff' });
+        const now1 = off || (onPad && !duRushCue(curr, cfg()) && Object.keys(duChoices(curr, cfg(), DU)).length === 0);
+        if (now1 && !off) defAct();
         duTouches.set(e.pointerId, { start: { ...p }, onPad, action: defenderAction(curr, cfg()), fired: false, acted: now1 });
       } else if (e.pointerType === 'mouse') mouseSteer = fieldAt(p);
       return;
@@ -4392,7 +4401,8 @@ export function runGame(
       }
       if (D.action.includes(key)) {
         e.preventDefault();
-        if (!e.repeat) defAct();
+        if (!e.repeat && canGetOff(curr, cfg())) pending.push({ type: 'defMove', move: 'getOff' });
+        else if (!e.repeat) defAct();
         return;
       }
       if (duOn() && key === DU.strafeKey) {

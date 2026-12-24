@@ -25,6 +25,8 @@ export interface DuBody {
   /** Hands up until then, and not again before. */
   handsUntilMs?: number;
   handsReadyMs?: number;
+  /** How well he got off the ball, 0–1 (absent: he hasn't tried). */
+  getOff?: number;
   /** Last time he was strafing, ms. */
   strafeMs?: number;
 }
