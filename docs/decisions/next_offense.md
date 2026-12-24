@@ -3,8 +3,23 @@
 - **The AI offense calls a game, not one snap at a time** (J, 2026-12-23, "rivaling Madden in gameplay"; queue item 27). Behind `next.ao`, off by default. `engine/src/sim/next/ao_caller.ts` takes the plays the usual caller could call, at its odds (the engine's caller, or a franchise staff's own book and film), and tilts them.
   - **Your habits:** the coverages and blitzes on finished snaps, recent ones and like distances first, on top of four snaps' worth of an ordinary coordinator. Each play has a measured gain or loss against each coverage (`edge`), so four straight run blitzes bring passes and steady man brings verticals and drive.
   - **Its own results,** set-ups (play action after two runs, a counter off the flow, a draw after three passes), an opening script shuffled each game, shots (second and short, first down after a takeaway or a big gain, between its 35 and your 22, rested), a two-minute drill by yards needed a snap, and a late lead kept on the ground.
-  - **Fair:** the view it decides from has no field for the call to come, and it is chosen before you call. A tenth of every call stays at the usual odds, so it is never certain.
-  - **Only the call changes.** The layer moves nothing in a snap, so replays hold. Never in Sim drive, the league or shared-level modes.
-- **The edge table** was measured in the engine: neutral players, 480 snaps in each play x coverage x blitz cell over six down, distance and field spots, shrunk by a fifth. Real rosters will differ. New engine plays need a row, or they use the average for their kind and depth.
-- **Measured** (60 clocked five-minute-quarter games against each fixed habit, neutral players, about 2,000 snaps each; standard error about 0.03 EPA a snap): touchdowns a game, usual caller to this one: always Cover 3 1.92 to 2.15, zero blitz 1.40 to 1.95, Cover 1 1.32 to 1.68, run blitz 1.50 to 2.08, Quarters 2.05 to 2.32, by down and distance 1.58 to 1.83, Cover 2 2.52 to 2.30 (EPA up, touchdowns within noise). Against calls mixed at random it gains nothing (2.22 to 2.08, EPA 0.096 to 0.089): mixing it up is the answer.
+  - **Fair:** the view it decides from has no field for the call to come, and it is chosen before you call. Except in a two-minute drill, a tenth of every call stays at the usual odds. Snaps you simmed count too: your coach's calls are on film.
+  - **Only the call changes.** The layer moves nothing in a snap, so replays hold. Never on a try, in Sim drive, in the league or in shared-level modes: those keep the usual caller.
+  - **Known limit:** without a staff (quick play) the computer never kicks, so it always plays for the touchdown; with one it kicks on the last down only, even with the clock running out.
+- **The edge table** was measured in the engine: neutral players, 480 snaps in each play x coverage x blitz cell over six down, distance and field spots, shrunk by a fifth. Real rosters will differ. Half of a play's own average counts too (`ownShare`): judged only against itself, a weak play looked good whenever it was less weak than usual, and Cover 2 beat the first version. New engine plays need a row, or they use the average for their kind and depth.
+- **Measured** with `test/game/next/ao_measure.ts` (`games 200 <habit>`; five-minute quarters, neutral players, about 6,600 snaps a side; standard errors in brackets), usual caller to this one:
+
+  | You call | Touchdowns a game | Expected points a snap |
+  | --- | --- | --- |
+  | Cover 3 | 1.83 (0.08) to 2.21 (0.08) | 0.064 to 0.201 (0.017) |
+  | Quarters | 2.02 (0.07) to 2.44 (0.07) | 0.150 to 0.268 (0.016) |
+  | Run blitz | 1.50 (0.08) to 1.94 (0.08) | -0.073 to 0.047 (0.020) |
+  | Zero blitz | 1.38 (0.07) to 1.65 (0.08) | -0.109 to -0.067 (0.018) |
+  | Cover 1 | 1.36 (0.07) to 1.65 (0.08) | -0.036 to 0.039 (0.017) |
+  | By distance | 1.53 (0.07) to 1.73 (0.08) | 0.010 to 0.054 (0.018) |
+  | Anything, at random | 1.90 (0.08) to 2.04 (0.08) | 0.069 to 0.112 (0.019) |
+  | The computer coordinator | 1.80 (0.08) to 1.90 (0.08) | 0.058 to 0.078 (0.018) |
+  | Cover 2 | 2.48 (0.10) to 2.40 (0.09) | 0.128 to 0.150 (0.023) |
+
+  Clear gains on the first five; the last four are within two standard errors on both measures. Two-minute drives, down five, against mixed calls (`drill 500`, standard error about 2 points): from its 28 with 110 seconds 28% to 36% score, from your 60 with 60 seconds 18% to 27%, from midfield with 30 seconds 10% to 13% (not clear).
 - **Season games too:** the stepper takes the pick as `SnapOverride.theirPlay` (from the other team's own book; how well it runs it, its side and its kicks stay its staff's). Only the game screen sets it, and only on snaps you defend, so simmed and watched games are unchanged.
