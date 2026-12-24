@@ -509,7 +509,11 @@ export function trenchTick(state: PlayState, config: ResolvedConfig): PlayState 
   for (const [bid, assigned] of entriesOf(line.assignments)) {
     const b = get(bid);
     if (!b || engaged(bid)) continue;
-    let target = (lead && (helpTarget(line, b, engagements, freeUntil, now, rushers, config) ?? leadTarget(state, line, b, lead, engagements, freeUntil, now, rushers, config))) ?? blockTarget(b, assigned, engagements, freeUntil, now, rushers, config);
+    const help = lead && helpTarget(line, b, engagements, freeUntil, now, rushers, config);
+    const led = lead && !help ? leadTarget(state, line, b, lead, engagements, freeUntil, now, rushers, config) : undefined;
+    // A man leading through with nobody at the hole joins no block on his way.
+    let target = help ?? led ?? blockTarget(b, assigned, engagements, freeUntil, now, rushers, config);
+    if (line.ru && led === null && target && engaged(target.id)) target = null;
     if (!target) continue;
     // Bodies (`body.collision`): a block starts when the two bodies meet, and a blocker who runs into another free
     // rusher on his way blocks the man in front of him.

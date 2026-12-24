@@ -193,8 +193,8 @@ export const isCombo = (line: LineState, e: Engagement): boolean => !!line.ru?.c
 
 /** The pull: a lead step along the line on the first tick, toward the hole. */
 export function pullStep(state: PlayState, holeX: number, config: ResolvedConfig): PlayState {
-  const v = config.next.ru.lead.stepYdsPerS, line = state.line;
-  if (!line?.pullers || v <= 0 || state.timeMs - (state.snapTimeMs ?? state.timeMs) !== config.sim.tickMs) return state;
+  const L = config.next.ru.lead, v = L.stepYdsPerS, line = state.line;
+  if (!L.enabled || !line?.pullers || v <= 0 || state.timeMs - (state.snapTimeMs ?? state.timeMs) !== config.sim.tickMs) return state;
   return { ...state, disks: state.disks.map((d) => (line.pullers!.includes(d.id) ? { ...d, vel: { x: Math.sign(holeX - d.pos.x) * v, y: 0 } } : d)) };
 }
 
@@ -259,8 +259,9 @@ export function stalkCommands(state: PlayState, aim: Vec, config: ResolvedConfig
   if (!stalks || state.phase !== 'live') return out;
   for (const id in stalks) {
     const b = diskOf(state.disks, id), d = diskOf(state.disks, stalks[id]!);
-    // His man is out of the play or somebody else has him: the next threat (the after-catch policy picks it).
-    if (!b || !d || b.id === state.yac?.carrierId || d.pos.y < aim.y - S.behindYds || (d.block && d.block.withId !== id)) continue;
+    // His man is out of the play or somebody else has him, he is blocking another man, or a lateral is on its way to
+    // him: the after-catch policy's order stands.
+    if (!b || !d || b.id === state.yac?.carrierId || (state.ball.status === 'inFlight' && state.ball.targetId === id) || (b.block && b.block.withId !== d.id) || d.pos.y < aim.y - S.behindYds || (d.block && d.block.withId !== id)) continue;
     const gap = distance(b.pos, d.pos);
     const dx = aim.x - d.pos.x, dy = aim.y - d.pos.y, len = Math.sqrt(dx * dx + dy * dy) || 1;
     const lead = Math.min(config.yac.block.leadYds, len);
