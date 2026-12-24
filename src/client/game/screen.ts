@@ -2631,6 +2631,11 @@ export function runGame(
       const px = Math.hypot(p.x - s.at.x, p.y - s.at.y);
       if (px <= (kind === 'receiver' ? T.pickRadiusPx : LC.pickPx) && px < near) { best = { man: s.id, kind }; near = px; }
     }
+    // A receiver off the screen answers at his edge arrow.
+    for (const m of markers) {
+      const px = Math.hypot(p.x - m.x, p.y - m.y);
+      if (px <= T.pickRadiusPx && px < near) { best = { man: m.id, kind: 'receiver' }; near = px; }
+    }
     return best;
   }
   /** The next click, if it comes at once, goes nowhere. */
@@ -4106,7 +4111,8 @@ export function runGame(
       linePad = null;
       const c = padCentre();
       if (!t || !defending() || !lineCallsOn() || Math.hypot(c.x - d.centre.x, c.y - d.centre.y) > 1) return;
-      const g = padGesture(d.start, p, t.moved, now - t.at, d.centre, PL.longPressMs, SWIPE);
+      // However long it was held: nothing is picked up from here on their ball.
+      const g = padGesture(d.start, p, t.moved, 0, d.centre, PL.longPressMs, SWIPE);
       if (g) lineMove(g.kind === 'hike' ? showMove(curr, cfg(), LC) : defensePad(curr, g.way, flipDeg() !== 0, cfg(), LC));
       return;
     }
@@ -4612,6 +4618,7 @@ export function runGame(
     };
     // Where a man stands on the screen now, px (to press on him).
     hooks['at'] = (id: string) => receiverScreen(id);
+    hooks['markers'] = () => markers;
     hooks['snap'] = () => snapNow();
     hooks['ff'] = (n: number, until?: string) => {
       for (let i = 0; i < n && running(); i++) {

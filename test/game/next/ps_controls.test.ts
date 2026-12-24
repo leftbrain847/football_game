@@ -116,6 +116,40 @@ for (const [w, h] of [[390, 844], [844, 390]] as const) {
       expect(man(game().play(), first('RB')[0]!).path).toBeNull();
     });
 
+    it('their ball: the d-pad shifts, presses and shows blitz, and their snap waits for it', async () => {
+      on();
+      await lineUp(w, h, 'pass');
+      game().theirBall();
+      await wait(3000);
+      key('1');
+      await wait(200);
+      expect(game().stage()).toEqual({ kind: 'theirs', step: 'presnap' });
+      const p = places().moves, swipe = async (dx: number, dy: number) => { const f = press(p); await wait(30); if (dx || dy) f.move(p.x + dx, p.y + dy); f.up(); await wait(150); };
+      await swipe(40, 0);
+      await swipe(0, 40);
+      await swipe(0, 0);
+      expect(game().play().atLine).toMatchObject({ shift: 1, corners: -1 });
+      expect(game().play().atLine!.show.length).toBeGreaterThan(0);
+      await swipe(0, 0);
+      expect(game().play().atLine!.show).toEqual([]);
+      expect(game().play().phase).toBe('presnap');
+      await wait(6000);
+      expect(game().play().phase).not.toBe('presnap');
+    });
+
+    it('a receiver off the screen takes his hot route at his edge arrow', async () => {
+      on();
+      await lineUp(w, h, 'pass');
+      const m = (hooks as unknown as { markers: () => { id: string; x: number; y: number }[] }).markers()[0];
+      if (!m) return;
+      const f = press(m), out = man(game().play(), m.id).pos.x < game().play().spotX ? -1 : 1;
+      await wait(30);
+      f.move(m.x - out * 40, m.y);
+      f.up();
+      await wait(150);
+      expect(man(game().play(), m.id).routeId).toBe('slant');
+    });
+
     it('off: a flick on the line or a back changes nothing', async () => {
       await lineUp(w, h, 'pass');
       rec.sent.length = 0;
