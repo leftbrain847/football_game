@@ -236,13 +236,10 @@ import { flickArmOf, DEFAULT_FLICK_THROW, DEFAULT_FLICK_TUNING, flickLabel, flic
 import { controlAt, DEFAULT_CONTROL_PLACES, dropControl, picksUpOnLongPress, resolvePlaces, shownPlaces, withHudTop, type ControlId, type LayoutKind } from '../../game/control_places';
 import { loadRunRealism, runRealismPanel, saveRunRealism } from '../run_realism';
 import { runRealismLayer } from '../../game/run_realism';
-import { DEFAULT_NEXT_SETTINGS, NEXT_FEATURES, nextHas, nextLayers } from '../../game/next';
-import { NEXT_PT } from '../../game/next/pt';
-import { QUICK_REPLAY_WORDS, QuickReplay, type SavedReplay } from './presentation/quick_replay';
-import { topPlayScore, DEFAULT_TOP_PLAY } from '../../game/presentation/top_play';
-import { cardEl, CardDeck } from './presentation/deck';
-import { replayCaption } from '../../game/presentation/replay_caption';
-import { betweenPlays, DEFAULT_BETWEEN_PLAYS, noteSnap, startBetween } from '../../game/presentation/between_plays';
+import { DEFAULT_NEXT_SETTINGS, NEXT_FEATURES, nextLayers } from '../../game/next';
+import { FEEL_FEATURES, feelOn } from '../../game/feel/settings';
+import { FeelSound } from './feel_sound';
+import { kickHeard } from '../../game/feel/crowd';
 import { loadNext, nextPanel, saveNext } from './next/panel';
 import { BC_GAUGE, stumbleCallout } from '../../game/next/bc';
 import { drawBalance } from './next/bc_draw';
@@ -296,6 +293,12 @@ import { fieldLookPanel, loadFieldLook, saveFieldLook } from '../field_look';
 import { hikeSpots as hikeSpotEls } from './hike_spots';
 import { BUTTON_PLACES, menuButtons, onScreen, type HudButton, type MenuState } from '../../game/hud_buttons';
 import { DEFAULT_GAME_DEPTH, DEPTH_STRINGS, DEPTH_UNITS, depthChanges, depthOnLeave, depthSlotRows, GAME_CHART, InGameDepth, isGameChart, savedOrders, withStart, withString, type DepthString, type DepthUnit, type GameDepth, type SlotOrder, type Youth } from '../../game/game_depth';
+import { NEXT_PT, ptIn } from '../../game/next/pt';
+import { QUICK_REPLAY_WORDS, QuickReplay, type SavedReplay } from './presentation/quick_replay';
+import { topPlayScore, DEFAULT_TOP_PLAY } from '../../game/presentation/top_play';
+import { cardEl, CardDeck } from './presentation/deck';
+import { replayCaption } from '../../game/presentation/replay_caption';
+import { betweenPlays, DEFAULT_BETWEEN_PLAYS, noteSnap, startBetween } from '../../game/presentation/between_plays';
 import { boxScore, depthRows, DEFAULT_PAUSE_MENU, FrameBuffer, pauseReel, playByPlay, ReplayGate, type PauseMenuConfig, type PbpLine } from '../../game/pause_menu';
 import type { ReplayReel } from '../../game/replay_reel';
 import './game.css';
@@ -542,6 +545,7 @@ export function runGame(
     void Promise.resolve().then(() => venue.renderer.compileAsync(venue.scene, venue.camera)).then(ready, ready);
   }
   const sound = new Sound(C.sound);
+  const feelSound = new FeelSound(sound, C.sound);
   // The tap that started the game is a gesture: audio can start now (and any later tap resumes it).
   sound.unlock();
   // The Controls sheet (the pause menu's Controls, "?" on the screen in Learn to play, or the ? key): the game holds still while it's open.
@@ -664,7 +668,7 @@ export function runGame(
       ...(shared ? [] : [nextPanel(nextGame, (n) => {
         nextGame = n;
         saveNext(diffStore, n);
-      }, [...NEXT_FEATURES, NEXT_PT])]),
+      }, [...NEXT_FEATURES, ...FEEL_FEATURES, NEXT_PT])]),
       // The camera choice applies at once (the rig eases to the new shot), with the saved Custom views and their save row.
       viewPickerPanel({ mode: () => camPreset, views: () => customViews, pickMode: (m) => { stepFrom = null; setCamMode(m); playerRow.paint(); }, pickSlot: (i) => { stepFrom = null; setCustomView(i); playerRow.paint(); }, save: (i) => { saveCustom(i); playerRow.paint(); }, adjust: () => { closeSheet(); openAdjust(); } }),
       // The defense's camera options (./defense_camera.ts); Classic has neither.
@@ -1075,7 +1079,7 @@ export function runGame(
   const frames = new FrameBuffer(C.pause.bufferPlays);
   let stage: Stage = { kind: 'call' };
   // Game-day presentation (src/game/next/pt.ts): the quick replay after a big play, on this field, from those frames.
-  const ptOn = (): boolean => nextHas(nextGame, NEXT_PT.id, [NEXT_PT]);
+  const ptOn = (): boolean => ptIn(nextGame);
   let replayer: QuickReplay | null = null;
   // The best snap drawn so far, to show again at the half and at the end.
   let top: { score: number; saved: SavedReplay; seed: number } | null = null;
@@ -1562,6 +1566,9 @@ export function runGame(
   });
   function openAdjust(): void {
     if (adjustAt !== null) return;
+    // The camera being adjusted is the game's, not a replay's.
+    if (replayer?.showing) replayer.finish();
+    else replayer?.stop();
     blur();
     adjustAt = hold();
     hud.root.classList.add('cam-adjust-on');
@@ -2196,7 +2203,10 @@ export function runGame(
     if (d.kind !== 'snap') {
       game = g.state();
       leagueMilestones(before);
-      if (d.kind === 'banner') leagueBanner(d.banner);
+      if (d.kind === 'banner') {
+        leagueBanner(d.banner);
+        hearKick(d.records[0]);
+      }
       stage = d.kind === 'over' ? { kind: 'final' } : advance(stage, { type: 'skipped', next: nextOf(game) });
       return enter(stage);
     }
@@ -2994,6 +3004,7 @@ export function runGame(
     if (!k) return false;
     game = k.game;
     const good = k.record.headline === 'Field goal good';
+    hearKick(k.record);
     hud.showBanner(`${ours ? home.abbreviation : away.abbreviation}: ${k.record.headline}`, withClockNote(k.record.detail), good ? (ours ? 'good' : 'bad') : 'plain', F.resultHoldMs);
     stage = advance(stage, { type: 'skipped', next: nextOf(game) });
     enter(stage);
@@ -3007,6 +3018,7 @@ export function runGame(
     if (!k) return false;
     game = k.game;
     const good = k.record.headline === 'Extra point good';
+    hearKick(k.record);
     hud.showBanner(`${scorer === 0 ? home.abbreviation : away.abbreviation}: ${k.record.headline}`, withClockNote(k.record.detail), good ? (scorer === 0 ? 'good' : 'bad') : 'plain', F.resultHoldMs);
     stage = advance(stage, { type: 'skipped', next: nextOf(game) });
     enter(stage);
@@ -3290,7 +3302,11 @@ export function runGame(
     // The coaching note's facts: your carrier's moves (with how soon his man would reach him), your release, the arrival.
     if ((yours() || tut) && !watching && curr.events.length > 0) coachIn.push(...coachFacts(prev, curr, cfg(), openTrack, prev.yac?.carrierId ?? curr.yac?.carrierId ?? null));
     if (curr.events.some((e) => e.type === 'throw' || e.type === 'scramble')) attempted = true;
-    if (curr.events.length > 0) sound.play(cuesFor(curr.events, { bigPlayYds: F.bigPlayYds, speed: speed(), yours: yours() || defending() }, C.sound));
+    if (curr.events.length > 0) {
+      const heard = { bigPlayYds: F.bigPlayYds, speed: speed(), yours: yours() || defending() };
+      if (feelOn(nextGame, 'feel-sound')) feelSound.tick(prev, curr, heard, crowdHome() === np.offense);
+      else sound.play(cuesFor(curr.events, heard, C.sound));
+    }
     // Your carrier's move met its man (or, watching, any carrier's: the AI makes moves too): the word pops over the play.
     if ((yours() || watching) && curr.events.length > 0) {
       const tripped = stumbleCallout(curr.events, prev.yac?.carrierId ?? null);
@@ -3436,6 +3452,40 @@ export function runGame(
     if (!yours() || curr.phase !== 'presnap' || c.type !== 'run') return [];
     const def = cfg().run.plays.find((p) => p.id === c.runId);
     return def && !drillRun ? runHoleDots({ losY: curr.losY, spotX: curr.spotX, dir: c.dir, hole: def.hole }, guideOpacity('run', difficulty.run)) : [];
+  }
+
+  /** The team the crowd roots for, as the screen counts them (you are 0): yours, unless you are the visitors. */
+  const crowdHome = (): 0 | 1 => (lg?.seat === 1 ? 1 : 0);
+
+  /** Game-day sound for a kick that is only a banner (no snap is drawn). */
+  function hearKick(record: PlayRecord | undefined): void {
+    if (!feelOn(nextGame, 'feel-sound')) return;
+    const h = kickHeard(record, crowdHome());
+    if (h.kick) feelSound.kick(h.reaction);
+  }
+
+  /** Game-day sound, once a frame: what the crowd sees now (`src/game/feel/crowd.ts`); null = off. */
+  function hearCrowd(dtS: number): void {
+    if (!feelOn(nextGame, 'feel-sound')) {
+      // Switched off while the stand was up: it sits down again.
+      if (feelSound.standing > 0 && !cheerUntil) venue.stadium.cheer(0);
+      return feelSound.off();
+    }
+    const s = game.series.score, k = game.clock, home0 = crowdHome();
+    const air = curr.ball.status === 'inFlight' && !curr.ball.lateral ? curr.ball.to.y - curr.losY : null;
+    const runner = curr.yac ? curr.disks.find((d) => d.id === curr.yac?.carrierId) : undefined;
+    feelSound.frame(dtS * 1000, {
+      atTheLine: !paused() && !drillRun && !tut && (curr.phase === 'live' || (curr.phase === 'presnap' && (stage.kind === 'presnap' || (stage.kind === 'theirs' && stage.step === 'presnap')))),
+      live: curr.phase === 'live' && !paused(),
+      homeBall: np.offense === home0,
+      situation: curr.situation,
+      lead: s[home0] - s[home0 === 0 ? 1 : 0],
+      secondsLeft: k && k.quarter >= cfg0Of().clock.quarters ? k.secondsLeft : null,
+      airYds: air,
+      runYds: runner ? runner.pos.y - curr.losY : null,
+    }, np, yours());
+    // The stand is up as it sounds (lessons and reps keep their own cheer).
+    if (!tut && !repRun) venue.stadium.cheer(feelSound.standing);
   }
 
   function draw(dtS: number, alpha: number): void {
@@ -3805,6 +3855,7 @@ export function runGame(
     perfPlay(curr.phase === 'live');
     // Animation and camera slow with the play (sim time per frame), so feet stay planted at any game speed.
     // Under a replay from the pause menu the field isn't drawn (the replay has its own; the game is held).
+    hearCrowd(dtS);
     if (!replay.open) draw(running() ? dtS * gameSpeed : dtS, running() ? Math.min(1, acc / tickMs) : 1);
     raf = requestAnimationFrame(frame);
   }
@@ -4412,8 +4463,10 @@ export function runGame(
     // The quarter card: Enter, Space or Esc goes on; other keys wait.
     if (qrGo) {
       if (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape') {
+        // Enter on "Top play" is that button's, and a key still held from skipping the top play is spent.
+        if (e.target instanceof HTMLElement && e.target.classList.contains('top-play') && e.key !== 'Escape') return;
         e.preventDefault();
-        qrGo();
+        if (!e.repeat) qrGo();
       }
       return;
     }
@@ -4624,6 +4677,7 @@ export function runGame(
     window.removeEventListener('blur', blur);
     field.dispose();
     venue.dispose();
+    feelSound.off();
     sound.dispose();
   }
 
