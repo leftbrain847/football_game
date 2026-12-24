@@ -18,7 +18,7 @@ import { DECISIONS } from '../config/learning';
 import type { RushMove } from '../config/line';
 import { decisionOf, learnedOdds, pickOption, sideDraw } from './learning';
 import { climbPocket, edgesOf, edgeRushPoint, feltWithin, heldReachFactor, isEdge, kickSetPoint, pocketMove, pocketOn, slideProtection } from './next/ol_pocket';
-import { rushCommand, rushPhase } from './next/ol_rush';
+import { rushHelp, rushCommand, rushPhase } from './next/ol_rush';
 
 const unit = (from: Vec, to: Vec, fallback: Vec): Vec => {
   const dx = to.x - from.x;
@@ -416,7 +416,7 @@ export function lineCommands(state: PlayState, config: ResolvedConfig): Record<s
       out[id] = { type: 'stop' };
       continue;
     }
-    const target = blockTarget(b, assigned, line.engagements, line.freeUntil, state.timeMs, rushers, config);
+    const target = (line.plan ? rushHelp(b, line, line.engagements, rushers, state.timeMs, config.line.maxBlockersPerRusher) : null) ?? blockTarget(b, assigned, line.engagements, line.freeUntil, state.timeMs, rushers, config);
     if (!target) {
       out[id] = { type: 'stop' };
       continue;
@@ -520,7 +520,7 @@ export function trenchTick(state: PlayState, config: ResolvedConfig): PlayState 
   for (const [bid, assigned] of entriesOf(line.assignments)) {
     const b = get(bid);
     if (!b || engaged(bid)) continue;
-    let target = blockTarget(b, assigned, engagements, freeUntil, now, rushers, config);
+    let target = (line.plan ? rushHelp(b, line, engagements, rushers, now, L.maxBlockersPerRusher) : null) ?? blockTarget(b, assigned, engagements, freeUntil, now, rushers, config);
     if (!target) continue;
     // Bodies (`body.collision`): a block starts when the two bodies meet, and a blocker who runs into another free
     // rusher on his way blocks the man in front of him.
