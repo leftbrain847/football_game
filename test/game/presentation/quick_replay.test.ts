@@ -41,6 +41,7 @@ describe('what earns a replay', () => {
     expect(replayWorthy(facts({ yards: 40, since: C.gapSnaps - 1 }))).toBeNull();
     expect(replayWorthy(facts({ yards: 40, since: C.gapSnaps }))).toBe('big');
     expect(replayWorthy(facts({ outcome: 'touchdown', since: 0 }))).toBe('touchdown');
+    expect(replayWorthy(facts({ outcome: 'safety', since: 0 }))).toBe('stop');
   });
 });
 
@@ -53,6 +54,10 @@ describe('the moment it is about', () => {
   it('the catch, unless a man beaten after it made most of the gain', () => {
     expect(replayKey([caught(24), broke('d1', 3600), { ...tackled(5000), carrierId: 'o7' } as SimEvent], 30)).toMatchObject({ atMs: 3000, id: 'o7', angle: 'sideline' });
     expect(replayKey([caught(6), broke('d1', 3600), { ...tackled(5000), carrierId: 'o7' } as SimEvent], 30)).toMatchObject({ atMs: 3600, id: 'o7', angle: 'front' });
+  });
+  it('pitched after the catch: the man who took it on', () => {
+    const e: SimEvent[] = [caught(8), { type: 'lateral', fromId: 'o7', toId: 'o6', timeMs: 3500, arriveMs: 3800 }, { type: 'touchdown', scorerId: 'o6', timeMs: 6000 }];
+    expect(replayKey(e, 40)).toEqual({ atMs: 3800, id: 'o6', angle: 'front' });
   });
   it('a run: the last man beaten, else crossing the line, else the end', () => {
     expect(replayKey([handoff, broke('d1', 1800), tackled(3000)], 18)).toEqual({ atMs: 1800, id: 'o6', angle: 'front' });

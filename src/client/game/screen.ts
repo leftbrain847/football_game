@@ -2267,6 +2267,8 @@ export function runGame(
   }
 
   function enter(s: Stage): void {
+    // Whatever brought it (the replay's end, a skip, Sim ▸▸ from the menu): a replay never outlives its result.
+    replayer?.stop();
     // Any stage entered is a new snap (yours, theirs, watched, after a kick or a change of sides) unless Change play
     // brought you back to this snap's picker: only then does a flip hold (src/game/flip.ts `flipOnEnter`).
     flip = flipOnEnter(flip, recalled);
@@ -2682,7 +2684,7 @@ export function runGame(
     if (watching) lastCall = null;
     else if (yours() && spikeOf !== np) lastCall = called ? { id: called, flip } : null;
     rushes = null;
-    const down = game.series.drive.down;
+    const down = game.series.drive.down, clockWas = game.clock ?? null;
     const r = finishPlay(curr);
     whistledAt = now;
     // A flip is for the one snap: the next picker draws the plays as drawn.
@@ -2697,7 +2699,7 @@ export function runGame(
       venue.stadium.cheer(1);
       cheerUntil = now + C.cheerMs;
     }
-    if (ptOn()) offerReplay(r, down, spiked);
+    if (ptOn()) offerReplay(r, down, spiked, clockWas);
     const good = r.offense === 0 ? ['touchdown', 'firstDown'].includes(r.outcome) || r.yards >= 4 : ['interception', 'fumbleLost', 'turnoverOnDowns', 'safety'].includes(r.outcome) || r.yards <= 0;
     const bad = r.offense === 0 ? ['interception', 'fumbleLost', 'turnoverOnDowns', 'safety'].includes(r.outcome) || r.yards < 0 : r.outcome === 'touchdown' || r.outcome === 'firstDown';
     const who = r.offense === 1 ? `${away.abbreviation}: ` : '';
@@ -2727,11 +2729,12 @@ export function runGame(
   const nextButton = (text: string): HTMLElement => el('button', { className: `next${landscape() && rushNow().hurry && padCentre().x > viewport().w / 2 ? ' other-side' : ''}`, text, onClick: () => goOn() });
 
   /** The snap just whistled, to the quick replay: it says whether it earns one. */
-  function offerReplay(r: PlayRecord, down: number, spiked: boolean): void {
+  function offerReplay(r: PlayRecord, down: number, spiked: boolean, was: GameState['clock']): void {
     replayer ??= newQuickReplay();
     const row = frames.rows[frames.rows.length - 1], drawn = row === undefined ? undefined : frames.frames(row);
-    const c = game.clock, ending = !!c && (c.quarter % 2 === 0 || c.quarter > cfg0Of().clock.quarters);
-    replayer.offer({ outcome: r.outcome, yards: r.yards, events: tape, down, hurry: !!game.hurry || spiked, halfLeftS: ending ? c.secondsLeft : null },
+    // The quarter it was played in: by now the clock may stand at the start of the next one.
+    const now = game.clock, ending = !!was && (was.quarter === cfg0Of().clock.quarters / 2 || was.quarter >= cfg0Of().clock.quarters);
+    replayer.offer({ outcome: r.outcome, yards: r.yards, events: tape, down, hurry: !!game.hurry || spiked, halfLeftS: !ending ? null : now && now.quarter === was!.quarter ? now.secondsLeft : 0 },
       // Only this snap's own frames (a snap the log refused keeps none).
       drawn && drawn[drawn.length - 1] === curr ? drawn : null, cfg());
   }
@@ -3039,13 +3042,13 @@ export function runGame(
 
   /** After a whistle: has its ending been seen, so a tap or key may go on (`endingSeen`: first downs included)? */
   function endSeen(now = performance.now()): boolean {
-    return whistledAt === null || endingSeen({ sinceMs: now - whistledAt, speed: speed(), clipLeftS: field.endingLeftS() }, F);
+    // Under a replay it has been: the clip still playing is the replay's.
+    return whistledAt === null || !!replayer?.drawing || endingSeen({ sinceMs: now - whistledAt, speed: speed(), clipLeftS: field.endingLeftS() }, F);
   }
 
   function goOn(): void {
     if (repRun) return nextRep();
     if (stage.kind !== 'result' && !(stage.kind === 'theirs' && stage.step === 'result')) return;
-    replayer?.stop();
     hud.hideBanner();
     if (tut) {
       venue.stadium.cheer(0);
@@ -3328,8 +3331,8 @@ export function runGame(
     }
     // A count under way, or a finger on the d-pad, holds the result up for the next press.
     if (replayer?.busy && whistledAt !== null && !devPaused) {
-      // It never starts over a count or a finger on the d-pad: the hurry-up comes first.
-      if (replayer.tick(now, now - whistledAt, endSeen(now) && !rushCounting(rushes, now, AW) && padTouches.size === 0)) goOn();
+      // It neither starts nor ends under a count or a finger on the d-pad: the hurry-up comes first.
+      if (replayer.tick(now, now - whistledAt, endSeen(now), !rushCounting(rushes, now, AW) && padTouches.size === 0)) goOn();
     } else if (whistledAt !== null && !devPaused && !repRun && !rushCounting(rushes, now, AW) && !(stage.kind === 'result' && padTouches.size > 0) && (stage.kind === 'result' || (stage.kind === 'theirs' && stage.step === 'result'))) {
       if (mayGoOn({ sinceMs: now - whistledAt, speed: speed(), clipLeftS: field.endingLeftS(), tapped: false, holdMs: tut ? tut.config.verdictMs : F.resultHoldMs }, F)) goOn();
     }

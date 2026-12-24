@@ -3,6 +3,7 @@
 - 20:44 | started: repo attached with push access, skill loaded, rules/orders/queue read from `origin/guide-next_setup`, next wake-up 21:15.
 - 20:46 | branch `pt-presentation` opened; quick replay first.
 - 20:58 | quick replay plays in headless Chrome, both ways up; 21 new tests and 150 related pass. Review under way.
+- 21:02 | independent review: FAIL (a replay could outlive Sim ▸▸; the half rule read the next quarter's clock); all seven findings fixed but one nit (a half-second wipe keeps moving under the pause sheet).
 - 20:59 | drive summary, down card and matchup card built on their own branches (`pt-drive_cards`, `pt-matchup_card`), not hooked in yet.
 
 ## Questions
