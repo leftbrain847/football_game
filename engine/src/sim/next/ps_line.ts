@@ -90,7 +90,7 @@ export function applyLineCall(state: PlayState, input: LineCallInput, config: Re
     case 'hardCount': {
       const C = config.next.ps.count, n = (a.counts ?? 0) + 1;
       const jumped = state.disks.flatMap((d) => {
-        if (d.side !== 'defense' || !(d.role === 'DL' || (d.role === 'LB' && d.pos.y - state.losY <= config.next.ps.show.depthYds + 0.5))) return [];
+        if (d.side !== 'defense' || !(d.role === 'DL' || (d.role === 'LB' && Math.abs(d.pos.x - state.spotX) <= C.boxYds && d.pos.y - state.losY <= config.next.ps.show.depthYds + 0.5))) return [];
         const odds = (C.jump - C.perAwareness * ratingDelta(d, 'awareness', config.ratings)) * C.again ** (n - 1);
         return lineDraw(state.rng, `${d.id}|count${n}`) < odds ? [{ id: d.id, untilMs: state.timeMs + C.jumpMs }] : [];
       });
