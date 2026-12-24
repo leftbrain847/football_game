@@ -20,6 +20,7 @@ import type { Vec } from '../math/vec';
 import type { Platform } from './next/qb_body';
 import type { QbDecision } from '../policies/qbPolicy';
 import type { AtLine } from './next/ps_line';
+import type { CvMemory } from './next/cv_match';
 
 export const PHASES = ['presnap', 'live', 'resolved'] as const;
 export type Phase = (typeof PHASES)[number];
@@ -262,6 +263,8 @@ export interface DefenseMemory {
   look: CoverageType | null;
   /** Who has which job chasing the carrier (`config.next.pu`, sim/next/pu_pursuit.ts). Absent with it off. */
   pursuit?: PursuitJobs;
+  /** Next gameplay's zones (`next.cv`): who has whom. Absent while it's off. */
+  cv?: CvMemory;
 }
 
 export interface QbState {
