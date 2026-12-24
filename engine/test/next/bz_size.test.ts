@@ -170,7 +170,17 @@ describe('extreme bodies', () => {
     expect(fly(on, 'QB', GIANT, 0)).toBeCloseTo(releaseYds * (156 / 84), 6);
     expect(fly(on, 'target', GIANT, 1)).toBeCloseTo(catchYds * (156 / 84), 6);
     expect(fly(on, 'target', TINY, 1)).toBeCloseTo(catchYds * (12 / 64), 6);
-    for (const t of [0, 0.3, 1]) expect(fly(off, 'target', GIANT, t)).toBe(fly(off, 'target', null, t));
+    // Off, or for ordinary men: the arc as it has always been drawn, to the bit (a one-second flight).
+    const { gravityYdsPerS2 } = on.view.ball, apex = gravityYdsPerS2 / 8;
+    for (const t of [0, 0.3, 0.7, 1]) {
+      const was = releaseYds + (catchYds - releaseYds) * t + 4 * apex * t * (1 - t);
+      expect(fly(off, 'target', GIANT, t)).toBe(was);
+      expect(fly(on, 'target', MAN, t)).toBe(was);
+      expect(fly(on, 'target', null, t)).toBe(was);
+    }
+    // In his hands the height is the neutral body's: the figure scales it when the ball is drawn.
+    const s = createPlay(on, base(3)), qb = s.disks.find((d) => d.role === 'QB')!;
+    expect(renderView({ ...s, disks: s.disks.map((d) => (d.id === qb.id ? { ...d, body: GIANT } : d)) }, on).ball.height).toBe(on.view.ball.carryYds);
   });
 
   it('every mix of sizes ends its play with finite numbers', () => {
