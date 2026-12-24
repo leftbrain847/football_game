@@ -46,7 +46,7 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Nothing merged yet.
 
 ### QB
-- Nothing merged yet.
+- Ball placement (`sim/next/qb_placement.ts`, numbers `next.qb.placement`; docs/decisions/ball_placement.md): `placeBall` in `launch` sets the aim and `ball.place` (lead / backShoulder / side / sitting; high / chest / low); `placementEdge` in the contest, `toBall` in `moveDisks`, `throughCatch` before `startYac`, the catch height in `renderView`. No rolls. Gotcha: the receiver works to `place.spot`, never to `ball.to`, or the passer's miss is erased. Test: `engine/test/next/qb_placement.test.ts`.
 
 ### CT
 - Nothing merged yet.

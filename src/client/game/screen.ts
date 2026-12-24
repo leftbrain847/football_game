@@ -4507,6 +4507,8 @@ export function runGame(
     };
     hooks['pause'] = (on: boolean) => (devPaused = on);
     hooks['camScale'] = (k: number) => (camScale = k);
+    // Each receiver's catch dot now: its field spot and where it is on the screen.
+    hooks['dotsAt'] = () => dots.curr.map((d) => ({ id: d.receiverId, spot: d.at, at: field.screenAt(venue.camera, d.at, viewport().w, viewport().h) }));
     hooks['presnapCam'] = () => ({ holdS, turned, holding: camHold });
     hooks['padOffer'] = () => ({ offer: padOffer, playId: lg ? lgPick : playId, flip });
     hooks['camOn'] = (o: typeof camOn) => (camOn = o);
