@@ -122,7 +122,10 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - New engine plays need rows in `edge`, `man` and `share` (else averages are used); measure them as docs/decisions/next_offense.md says.
 
 ### KI
-- Kicks struck by hand (`sim/next/ki_kick.ts`, numbers in `config/next/ki.ts`): `next.ki.press` (power, aim) moves `punt`, `fieldGoal` and `extraPoint` through `struckPunt` / `struckChance`, on the engine's own rolls in the same order. The even press (`evenPower`, `evenAimYds` off) is exactly today's kick; no press, or off, changes nothing. Test: `engine/test/next/ki_kick.test.ts`. The even press's size is a guess at a thumb, not measured.
+- Onside kick: `kickoff` under `next.ki.onside` (9% back, from pro rates; numbers in `onsideKick`).
+- Kicks struck by hand (`sim/next/ki_kick.ts`, numbers in `config/next/ki.ts`): `next.ki.press` (power, aim) moves `punt`, `fieldGoal` and `extraPoint` through `struckPunt` / `struckChance`, on the engine's own rolls in the same order. The even press (`evenPower`, `evenAimYds` off) is today's kick (in a crosswind, once aimed off for the drift); no press, or off, changes nothing. Test: `engine/test/next/ki_kick.test.ts`. The even press's size is a guess at a thumb, not measured.
+- Returns played on the engine (`sim/next/ki_return*.ts`, `next.ki.returns`): `fieldPunt` sorts `punt()`'s own result (a struck punt is fielded at `struck.landX`; out of bounds is never returned), `returnSetup` gives a play that `createPlay` starts live with 22 men, `applyReturn` turns it into the series. The return's layer sets `press: null`. Test: `engine/test/next/ki_return.test.ts`.
+- Tuning is AI-carried numbers (punt about 9 yd in 1.8 s, kickoff out to about the 28); nobody has played it on a phone yet.
 
 ### WX
 - Stamina (`sim/next/wx_stamina.ts`, `config/next/wx_stamina.ts`): the snap's `next.wx.stamina.tired` takes speed, accel, turn (`diskParams`) and block power (`engagementDiff`) from tired men; empty or off = unchanged.
