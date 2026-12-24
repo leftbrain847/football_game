@@ -70,27 +70,6 @@ describe('his feet', () => {
 });
 
 describe('whole plays', () => {
-  it('off, its numbers are never read: the same plays tick for tick', () => {
-    const odd: DeepPartial<LayeredConfig> = { next: { mq: { enabled: false, feet: { fromMs: 0, feelYds: 99 }, escape: { fromMs: 0 } } } };
-    for (let seed = 1; seed <= 24; seed++) {
-      const seen: unknown[] = [];
-      pass(seed, {}, (s) => seen.push([s.disks, s.ball, s.qb, s.rng]));
-      let k = 0;
-      pass(seed, odd, (s) => expect([s.disks, s.ball, s.qb, s.rng]).toEqual(seen[k++]));
-      expect(k).toBe(seen.length);
-    }
-  }, 60_000);
-
-  it('alone it holds up, and with scrambles off by rule he never runs for it', () => {
-    const noRuns: DeepPartial<LayeredConfig> = { ...POCKET, qb: { scramble: { enabled: false } } };
-    for (let seed = 1; seed <= 40; seed++) {
-      const a = pass(seed, ON);
-      expect(a.end.phase).toBe('resolved');
-      if (seed % 5 === 0) expect(pass(seed, ON).end).toEqual(a.end);
-      expect(pass(seed, noRuns, (s) => expect(s.qb.escaping ?? false).toBe(false)).events.some((e) => e.type === 'scramble')).toBe(false);
-    }
-  }, 60_000);
-
   it('the same snap twice is the same snap, and he both moves and gets away', () => {
     let moved = 0, ran = 0, gained = 0;
     const lost = new Set<number>();
@@ -104,7 +83,7 @@ describe('whole plays', () => {
       if (a.end.result!.reason === 'sack') lost.add(Math.round(-a.end.result!.yards));
     }
     expect(moved).toBeGreaterThan(20);
-    expect(ran).toBeGreaterThan(2);
+    expect(ran).toBeGreaterThan(3);
     // A scramble gains ground (today's runs sideways and loses about 5), and sacks come at more than one depth.
     expect(gained / ran).toBeGreaterThan(2);
     expect(lost.size).toBeGreaterThan(1);

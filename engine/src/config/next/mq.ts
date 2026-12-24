@@ -51,9 +51,6 @@ export interface MqEscapeConfig {
   marginS: number;
   /** A defender who isn't rushing is in coverage: he takes this long, in s, to see it and come. */
   coverS: number;
-  /** Once he is off, he keeps going through a lane this share as wide, with this much less to spare, in s. */
-  keepShare: number;
-  keepS: number;
   /** How fast he runs it, as a share of his top speed. */
   speedShare: number;
 }
@@ -68,5 +65,5 @@ export const DEFAULT_NEXT_MQ: NextMqConfig = {
     cost: { step: 0.15, turn: 0.35, perYdDeeper: 0.5, perYdWide: 0.4 }, wideYds: 5,
     lineYds: 2, deepestYds: 10,
   },
-  escape: { fromMs: 2700, perSpeedMs: 900, angles: [0, -12, 12, -24, 24, -36, 36, -48, 48], pastYds: 0.5, laneYds: 1.1, marginS: 0.1, coverS: 1.4, keepShare: 0.7, keepS: 0.4, speedShare: 0.85 },
+  escape: { fromMs: 2700, perSpeedMs: 900, angles: [0, -12, 12, -24, 24, -36, 36, -48, 48], pastYds: 0.5, laneYds: 1.1, marginS: 0.1, coverS: 1.4, speedShare: 0.85 },
 };

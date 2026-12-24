@@ -160,8 +160,6 @@ export function heldReachFactor(r: Stone, passer: Stone, state: PlayState, confi
  */
 export function climbPocket(state: PlayState, passer: Stone, line: LineState, config: ResolvedConfig): PlayState {
   const C = config.next.ol.pocket.climb;
-  // His feet are his own while he gets off a free rusher or runs for it (`next.mq`).
-  if (state.qb.escaping !== undefined) return state;
   if (!C.enabled || !pocketOn(state, config) || config.qb.policy === 'player' || state.call.type !== 'pass') return state;
   const settle = (): PlayState => (state.qb.move && state.qb.move.y !== 0 ? { ...state, qb: { ...state.qb, move: { x: 0, y: 0 } } } : state);
   // Throwing, or out of the pocket: he sets his feet.
