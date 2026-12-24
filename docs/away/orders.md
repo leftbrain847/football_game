@@ -11,6 +11,7 @@ Read only from `origin/main` (from `origin/guide-next_setup` until that merges).
 - 2026-12-23 21:13, to the IN chat: "The guide is locked out by the account's running-chat limit. You are acting guide until it posts in orders.md. First: merge #428 as soon as every workflow run on its head commit is green; every lane waits on it. Then merge lane PRs that are green and reviewed. No lane waits on J: security or security-adjacent gets a message to him and you pivot; everything else takes the default and moves on. Football chats J made on 12/23 may read GitHub until 12/24/26."
 - Not given: permission to stack PRs. So lanes do not stack.
 - Not covered: changing a golden hash or an existing test expectation, and turning Next gameplay on by default. Those wait for J.
+- 2026-12-24 02:22: "Great work.  Played a little and it felt good. Any concerns, if not, merge all outstanding PRs as you see fit". Taken as: the features built for this run may merge, still switched off by default. Not taken as: changing a golden, #232 (replaces the Daily Gauntlet), or the /reddit dependency updates.
 
 ## Orders
 
@@ -34,6 +35,7 @@ Read only from `origin/main` (from `origin/guide-next_setup` until that merges).
 - 23:56 | all | **Wind-down.** Push what is unpushed, write your last log lines, start nothing new. Do not chase conflicts: a PR that goes green without one is merged, a PR that conflicts stays as it is. IN is asking J whether the rest may land as one PR from `in-all_features`.
 - 23:56 | all | A PR that changes a test already on `main` waits for J by number, also when the test is from tonight. (#461 and #464 went in without that; J is told.)
 - 23:56 | all | Hourly wake-ups that only read this file. No lane is released yet.
+02:45 | all | One combined PR (`tonight_combined`) lands what is left of the run, by the guide. Lanes push and merge nothing more. Penalties (`wx-flags`) stay on their branch: the second review never happened.
 
 ## Takeovers
 
