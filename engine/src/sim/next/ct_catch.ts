@@ -29,6 +29,8 @@ function nearestDefender(state: PlayState, at: Vec): { d: Stone; yds: number } |
 
 /** The automatic pick for a ball coming down at `to`, from where everyone is now. */
 export function autoCatchCall(state: PlayState, to: Vec, config: ResolvedConfig): CatchCall {
+  // A screen is caught to be run behind blockers (`next/pb_screen.ts`): securing it with a rusher near loses the play.
+  if (state.screen) return 'run';
   const A = config.next.ct.auto;
   const yds = nearestDefender(state, to)?.yds ?? Infinity;
   if (yds <= A.contestYds) return to.y - state.losY >= A.highFromYds || to.y >= goalLineY(config.sport) ? 'high' : 'secure';

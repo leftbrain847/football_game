@@ -267,7 +267,9 @@ import { drawPrecip } from './next/weather';
 import { luminance } from '../../game/team_paint';
 import { qbBodyCue, qbBodyNote } from '../../game/next/qb_cue';
 import { smartPlay } from '../../game/next/ao_calls';
-import { guidedRun, optionCue, pbHint, OPTION_CUE, pbAxis, pbGuideOf, pickerBook } from '../../game/next/pb_screen';
+import { NEXT_PB } from '../../game/next/pb';
+import { pbAiPlay } from '../../game/next/pb_ai';
+import { guidedRun, optionCue, pbHint, OPTION_CUE, pbAxis, pbGuideOf, pbKind, pickerBook } from '../../game/next/pb_screen';
 import { DEFAULT_PLACEMENT_DRAG, placementOffset, placementSpot, placementWords, PLACEMENT_HINT } from '../../game/next/placement_drag';
 import { StaminaTrack, windedWord } from '../../game/next/wx_stamina';
 import { NEXT_PT } from '../../game/next/pt';
@@ -1438,10 +1440,13 @@ export function runGame(
   let qrGo: (() => void) | null = null;
   let radarNow: RadarView | null = null;
   let markers: EdgeMarker[] = [];
+  const pbOn = (): boolean => nextLayers(nextGame).some((l) => l.next?.pb?.enabled);
   /** The difficulty layer for a snap whose offense called `id`: the setting for its kind of play, from your side of the ball. */
   const difficultyFor = (id: string, side: DifficultySide): DeepPartial<LayeredConfig>[] => {
     const type = base.plays.entries.find((x) => x.id === id)?.type ?? pbAxis(id, (k) => edgeOf(difficulty, axisOfPlay(k), side)) ?? designOf(id)?.program.kind ?? (aiPlay?.playId === id ? aiPlay.entry?.program.kind : undefined) ?? (repRun && repPlayId(repRun.play) === id ? repPlayType(repRun.play, base) : undefined);
-    return type ? [difficultyLayer(base, difficulty, axisOfPlay(type), side)] : [];
+    // New plays switched off since this one was offered (a picker was up): it is still played, the next snap is without.
+    const late = pbKind(id) && !pbOn() ? [NEXT_PB.layer] : [];
+    return [...(type ? [difficultyLayer(base, difficulty, axisOfPlay(type), side)] : []), ...late];
   };
   /** The screen's layers on a league snap you play (`LeagueGame.lineUp`), as on any snap played here: difficulty, pace, run realism. */
   const leagueLayers: LayersFor = (type, side, peeked) => [...(type ? [difficultyLayer(base, difficulty, axisOfPlay(type), side)] : []), ...paceLayers(), ...realismLayers(), ...skyLayers(skyNow(), side === 'offense' ? 0 : 1, base),
@@ -1456,10 +1461,12 @@ export function runGame(
   // Your staff's brain: it calls your side only while you watch or Sim drive (J, 2026-12-11). None: the engine's callers.
   const yourCaller: AiCaller | null = opts.yourStaff && !opts.tutorial && !opts.rep ? staffCaller(opts.yourStaff) : null;
   /** The AI's play on its ball: with Smarter offense on (src/game/next/ao.ts) it reads this game's log, else its usual caller. */
-  const theirPlay = (): AiPlay => (nextHas(nextGame, 'ao') && !tut ? smartPlay(game, base, opts.staff && !opts.rep ? opts.staff : null, liveLog?.wh ?? null) : aiPlayOf(game, base, ai));
+  const theirPlay = (): AiPlay => theirNext(nextHas(nextGame, 'ao') && !tut ? smartPlay(game, base, opts.staff && !opts.rep ? opts.staff : null, liveLog?.wh ?? null) : aiPlayOf(game, base, ai));
   /** Who calls each side of this snap: your staff only while watching (you call your own snaps), theirs always. */
   const callers = (): AiCallers => [watching ? yourCaller : null, ai];
   // The AI's play for the snap on its ball (its staff's program and layer, or an engine play); watching, your staff's on yours.
+  /** Their play. In a quick game with New plays on, some of their calls are new ones too (src/game/next/pb_ai.ts). */
+  const theirNext = (play: AiPlay): AiPlay => (pbOn() && !lg && !tut && !repRun && !ai ? pbAiPlay(play, game, base) : play);
   let aiPlay: AiPlay | null = null;
   // Your designed plays: a called one lines up in its own formation (its program's layer, how your staff runs it).
   // Your staff's book (src/game/staff_book.ts, Q4): in a franchise game your picker is the book your staff calls from
