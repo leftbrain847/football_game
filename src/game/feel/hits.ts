@@ -15,6 +15,8 @@ export interface Hit {
   strength: number;
   /** Which way it goes on the field: a unit vector from the man who brings it (0,0 = they weren't moving). */
   dir: { x: number; y: number };
+  /** Where on the field (the offense's frame, yards). */
+  at?: { x: number; y: number };
 }
 
 export interface HitConfig {
@@ -75,7 +77,7 @@ export function hitsOf(before: PlayState, events: readonly SimEvent[], c: HitCon
     const p = pairOf(e, carrierId);
     if (!p) continue;
     const by = before.disks.find((d) => d.id === p.byId), on = before.disks.find((d) => d.id === p.onId);
-    if (by && on) out.push({ ...p, ...strengthOf(p.kind, by, on, c) });
+    if (by && on) out.push({ ...p, ...strengthOf(p.kind, by, on, c), at: { x: on.pos.x, y: on.pos.y } });
   }
   return out;
 }

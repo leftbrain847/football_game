@@ -55,6 +55,32 @@ describe('game-day sound, the player', () => {
     r.feel.frame(16, scene(), 'b', true);
     expect(r.words().every((x) => x.stopped)).toBe(true);
   });
+  it('the chant starts on its first beat, plays once at a time, and is gone a moment after the snap', () => {
+    const r = ready(), third = { homeBall: false, situation: { down: 3, distance: 4, yardsToGoal: 40 }, atTheLine: true };
+    const chants = () => r.log.filter((x) => x.loop).slice(6);
+    for (let i = 0; i < 10; i++) r.feel.frame(16, scene(third), 'a', true);
+    expect(chants()).toHaveLength(1);
+    for (let i = 0; i < 200; i++) r.feel.frame(16, scene({ ...third, live: true }), 'a', true);
+    expect(chants().map((x) => x.stopped)).toEqual([true]);
+    r.feel.frame(16, scene(third), 'b', true);
+    expect(chants()).toHaveLength(2);
+  });
+  it('a play changed at the line is called off; the first line-up and one after the picker are not', () => {
+    const r = ready(), line = scene({ atTheLine: true });
+    const first = (snap: string) => { const n = r.words().length; r.feel.frame(16, line, snap, true); return r.words().slice(n).map((x) => x.at); };
+    const plain = first('a'), changed = first('b');
+    expect(plain).toEqual([0.45, 1.15]);
+    expect(changed).toEqual([0.06, 1.1]);
+    r.feel.frame(16, scene(), 'b', true);
+    expect(first('c')).toEqual(plain);
+  });
+  it('a chant cut off by mute leaves nothing behind', () => {
+    const r = ready(), third = { homeBall: false, situation: { down: 3, distance: 4, yardsToGoal: 40 } };
+    r.feel.frame(16, scene({ ...third, atTheLine: true }), 'a', true);
+    r.mute(true);
+    for (let i = 0; i < 120; i++) r.feel.frame(16, scene({ ...third, atTheLine: true, live: true }), 'a', true);
+    expect(r.log.filter((x) => x.loop).at(-1)!.stopped).toBe(true);
+  });
   it('off stops everything and brings the plain bed back; muted, nothing starts', () => {
     const r = ready();
     r.feel.off();

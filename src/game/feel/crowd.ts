@@ -48,6 +48,8 @@ export interface CrowdConfig {
   /** The visitors' good plays: this share of the noise (a few of theirs are in), and a groan from `groanFrom` up. */
   visitors: number;
   groanFrom: number;
+  /** The chant starts on this down. */
+  chantDown: number;
   /** Goal line to goal line. */
   fieldYds: number;
   /** Time constants, ms: how fast the stand rises and settles. */
@@ -74,6 +76,7 @@ export const DEFAULT_CROWD: CrowdConfig = {
   react: { touchdown: 1, takeaway: 0.9, stop: 0.6, sack: 0.65, conversion: 0.5, bigGain: 0.5, perYd: 0.01, bigGainYds: 15, holdMs: 2200 },
   visitors: 0.3,
   groanFrom: 0.5,
+  chantDown: 3,
   fieldYds: 100,
   riseMs: 260,
   settleMs: 1500,
@@ -167,6 +170,10 @@ export function crowdStep(s: CrowdState, target: number, dtMs: number, c: CrowdC
 
 /** How far out of their seats they are, 0-1 (the drawn stand): up for a big down or a big play, down when it goes wrong. */
 export const crowdStanding = (s: CrowdState): number => (s.mood < -0.2 ? 0 : clamp01((s.level - 0.3) / 0.5));
+
+/** Is the home crowd chanting for its defense? At the line, before the snap, on a down that matters. */
+export const chanting = (s: CrowdScene, c: CrowdConfig = DEFAULT_CROWD): boolean =>
+  s.atTheLine && !s.live && !s.homeBall && s.situation.down >= c.chantDown;
 
 /** The volume of the three loops: people talking, the roar, and the cheering (whoops and claps) when it's good. */
 export function crowdMix(s: CrowdState): { murmur: number; roar: number; cheer: number } {

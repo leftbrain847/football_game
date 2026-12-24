@@ -3187,7 +3187,7 @@ export function runGame(
     if (curr.events.some((e) => e.type === 'throw' || e.type === 'scramble')) attempted = true;
     if (curr.events.length > 0) {
       const heard = { bigPlayYds: F.bigPlayYds, speed: speed(), yours: yours() || defending() };
-      if (feelOn(nextGame, 'feel-sound')) feelSound.tick(prev, curr, heard, crowdHome() === np.offense);
+      if (feelOn(nextGame, 'feel-sound')) feelSound.tick(prev, curr, heard, crowdHome() === np.offense, (at) => field.screenAt(venue.camera, at, 2, 2).x - 1);
       else sound.play(cuesFor(curr.events, heard, C.sound));
     }
     // Your carrier's move met its man (or, watching, any carrier's: the AI makes moves too): the word pops over the play.
