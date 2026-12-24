@@ -396,8 +396,8 @@ export interface LineState {
   freeUntil: Record<string, number>;
   /** Run fits (`run.fit`): box defender id → the x of the gap he plays until the ball declares. Absent on a pass. */
   fits?: Record<string, number>;
-  /** Unexpected blitzers (`next.ol.pickup`): defender id → when he started coming, and the blocker who has seen him (`null` until one has). Absent until one comes. */
-  coming?: Record<string, { sinceMs: number; by: string | null }>;
+  /** Unexpected blitzers (`next.ol.pickup`): defender id → when he started coming, when he last was, and the blocker who has seen him (`null` until one has) and since when. Absent until one comes. */
+  coming?: Record<string, { sinceMs: number; lastMs: number; by: string | null; byMs?: number }>;
   /** Chips (`next.ol.chip`): chipper id → the edge he bumps on his way out, until he has or gives up. Absent when nobody chips. */
   chips?: Record<string, { rusherId: string; untilMs: number }>;
   /** Edges who have been chipped: rusher id → when, ms. Absent until one is. */

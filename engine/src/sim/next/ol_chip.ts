@@ -57,7 +57,7 @@ export function chipCommands(state: PlayState, config: ResolvedConfig): Record<s
   return out;
 }
 
-/** One tick: chips that land or run out. The chipper then runs his route, its clock moved back by the time he spent. */
+/** One tick: chips that land or run out. The chipper then runs his route, its clock starting now. */
 export function chipTick(state: PlayState, config: ResolvedConfig): PlayState {
   const line = state.line;
   if (!line?.chips) return state;
@@ -66,7 +66,6 @@ export function chipTick(state: PlayState, config: ResolvedConfig): PlayState {
   let chipped = line.chipped;
   let disks = state.disks;
   const events = [...state.events];
-  const spent = state.timeMs - (state.snapTimeMs ?? state.timeMs);
   for (const [id, c] of Object.entries(line.chips)) {
     const d = diskOf(disks, id), r = diskOf(disks, c.rusherId);
     if (!d || !r) continue;
@@ -83,7 +82,7 @@ export function chipTick(state: PlayState, config: ResolvedConfig): PlayState {
       const slow = chipSpeed({ atMs: state.timeMs, force }, state.timeMs, config);
       disks = disks.map((x) => (x.id === r.id ? { ...x, vel: { x: x.vel.x * slow, y: x.vel.y * slow } } : x));
     }
-    disks = disks.map((x) => (x.id === id && x.path ? { ...x, path: { ...x.path, startMs: x.path.startMs + spent } } : x));
+    disks = disks.map((x) => (x.id === id && x.path ? { ...x, path: { ...x.path, startMs: Math.max(x.path.startMs, state.timeMs) } } : x));
   }
   const { chips: _, ...rest } = line;
   return { ...state, disks, events, line: { ...rest, ...(Object.keys(left).length ? { chips: left } : {}), ...(chipped ? { chipped } : {}) } };

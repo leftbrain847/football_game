@@ -83,9 +83,11 @@ export interface OlPickupConfig {
   /** How long he has to be coming before the blocker sees it, for an average man; `perAwareness` off it at 100 awareness (added at 0). */
   seeMs: number;
   perAwarenessMs: number;
-  /** Who may leave his route for it, and from how far: he has to be behind the line and within `reachYds` of the man's way to the passer. */
+  /** Who may leave his route for it, and from how far: he has to be behind the line, within `reachYds` of the man's way to the passer, and able to cut him off in time (else he stays the passer's outlet). */
   backRoles: OffenseRole[];
   reachYds: number;
+  /** A man who has stopped coming (pulled out, or let go) is left alone after this long, and a back goes back to his route. */
+  graceMs: number;
   /** A pickup blocker cuts him off this far in front of the passer or further, looking along his way every `stepYds` and counting on `armShare` of the two bodies' reach. */
   guardYds: number;
   stepYds: number;
@@ -101,15 +103,15 @@ export const DEFAULT_NEXT_OL: NextOlConfig = {
     corner: { outYds: 3.3, depthYds: 7.8, perPowerYds: 0.8, minOutYds: 2.2 },
     arc: { baseYdsPerS: 2.1, perPowerYdsPerS: 1, minYdsPerS: 0.8, maxYdsPerS: 3.4 },
     edgeShedFactor: 1.8,
-    inside: { shedFactor: 0.7, pushFactor: 0.6, squeezeShare: 0.35 },
+    inside: { shedFactor: 0.95, pushFactor: 0.6, squeezeShare: 0.35 },
     depth: { slackYds: -0.2, pastShedFactor: 0.2, pastSpeedFactor: 0.45, deepFromYds: 7.6, deepShedPerYd: 1.6, maxShedFactor: 5 },
     reach: { insideFactor: 0.35, pastFactor: 0.3 },
-    edge: { burstYdsPerS: 6, feelYds: 4.1 },
+    edge: { burstYdsPerS: 6, feelYds: 4 },
     climb: { enabled: true, afterMs: 1700, edgeYds: 3.8, levelYds: 1.2, roomYds: 2.4, toDepthYds: 4.6, share: 0.7 },
   },
   chip: {
     enabled: true, roles: ['RB', 'TE'], keepReads: 2, fromMatchup: 0.12, reachYds: 4.5, giveUpMs: 1100, marginYds: 0.25,
     slowMs: 650, speedFactor: 0.45, steadyMs: 1600, shedFactor: 0.45, perMass: 0.15,
   },
-  pickup: { enabled: true, watchS: 0.9, closingYdsPerS: 2.5, straightCos: 0.94, seeMs: 250, perAwarenessMs: 200, backRoles: ['RB'], reachYds: 5, guardYds: 1.6, stepYds: 0.5, armShare: 0.7 },
+  pickup: { enabled: true, watchS: 0.9, closingYdsPerS: 2.5, straightCos: 0.94, seeMs: 250, perAwarenessMs: 200, backRoles: ['RB'], reachYds: 5, graceMs: 300, guardYds: 1.6, stepYds: 0.5, armShare: 0.7 },
 };
