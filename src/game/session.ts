@@ -527,7 +527,7 @@ const tryBox = (b: GameBox, play: PlayState, tape?: PlayTape, ruling: HouseRulin
  * The game after a play by `offense` left `series`: possessions counted, and the end when a side is out of drives or
  * snaps. A clocked game ends only at the clock's final whistle, and runs the time to the next snap (`betweenSnaps`).
  */
-function possession(g: GameState, offense: Team, series: SeriesState, flow: Pick<FlowConfig, 'drivesPerTeam' | 'theirDrives' | 'snapLimit'>, cfg: ResolvedConfig): GameState {
+export function possession(g: GameState, offense: Team, series: SeriesState, flow: Pick<FlowConfig, 'drivesPerTeam' | 'theirDrives' | 'snapLimit'>, cfg: ResolvedConfig): GameState {
   const changed = series.drive.offense !== offense;
   const next = series.drive.offense;
   const drives: [number, number] = [...g.drives];
