@@ -220,9 +220,17 @@ export class Stage {
 
   private warmTarget: any = null;
 
-  /** Draw the scene once into a 1x1 target: uploads what it holds to the GPU and links its shaders, showing nothing. */
+  /**
+   * Draw the scene once into a 1x1 target: uploads what it holds to the GPU and links its shaders, showing nothing.
+   * The target passes for the screen (three's own flag for its headset targets: the screen's colors and tone mapping).
+   * An ordinary target gets shaders of its own, so this linked a second set that no frame ever used, and the ones the
+   * screen needs still linked on their first frame.
+   */
   drawOffscreen(): void {
-    this.warmTarget ??= new THREE.WebGLRenderTarget(1, 1);
+    if (!this.warmTarget) {
+      this.warmTarget = new THREE.WebGLRenderTarget(1, 1, { colorSpace: this.renderer.outputColorSpace });
+      this.warmTarget.isXRRenderTarget = true;
+    }
     const prev = this.renderer.getRenderTarget();
     this.renderer.setRenderTarget(this.warmTarget);
     try {
