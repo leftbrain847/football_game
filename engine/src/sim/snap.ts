@@ -1,7 +1,8 @@
 import type { ResolvedConfig } from '../config/game';
 import { findPath, pathFor } from '../routes/resolvePath';
 import { isReceiver, type Stone, type PlayState } from './state';
-import { runPlayOf, startLine } from './trenches';
+import { engagementDiff, runPlayOf, startLine } from './trenches';
+import { callChips, chipsOn } from './next/ol_chip';
 import { snapFake, snapRun } from './run';
 import { progressionOf } from './progression';
 import { callReleases } from './release';
@@ -31,5 +32,7 @@ export function snap(presnap: PlayState, config: ResolvedConfig): PlayState {
   // Each receiver's release off the line (`routes.release`): before the QB reads the routes' timing.
   const live = callReleases(holdKept(ran), config);
   const qb = { ...live.qb, progression: progressionOf(live, config), read: 0, readSinceMs: null, pressuredSinceMs: null };
-  return firstSteps({ ...live, qb, phase: 'live', snapTimeMs: state.timeMs, line: startLine(live, config), events: [...state.events, { type: 'snap', timeMs: state.timeMs }] }, config);
+  const snapped = firstSteps({ ...live, qb, phase: 'live', snapTimeMs: state.timeMs, line: startLine(live, config), events: [...state.events, { type: 'snap', timeMs: state.timeMs }] }, config);
+  // A back or tight end may chip an edge on his way out (`next.ol.chip`).
+  return chipsOn(config) ? callChips(snapped, config, (r, b) => engagementDiff(r, b, config)) : snapped;
 }
