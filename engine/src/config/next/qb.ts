@@ -1,6 +1,56 @@
 /** Passing (lane QB of docs/away/queue.md). Touch, lob and bullet balls, body position and pressure. Off by default: with `enabled` false nothing here is read. */
 export interface NextQbConfig {
   enabled: boolean;
+  /** Accuracy from the passer's body at the throw (sim/next/qb_body.ts). With the feature on it replaces `qb.accuracy.onTheMove`. */
+  body: ThrowBodyConfig;
 }
 
-export const DEFAULT_NEXT_QB: NextQbConfig = { enabled: false };
+/**
+ * Every part adds to the miss radius (a share of it) and most pull the miss one way, so a player can learn each: on the
+ * run the ball drifts the way he runs, across his body it dies short, off the back foot it sails, hit it flutters short.
+ */
+export interface ThrowBodyConfig {
+  /** Slower than this he is standing on his feet, in yd/s. */
+  setSpeedYdsPerS: number;
+  /** Feet set this long is as set as he gets, in ms; the miss then shrinks by `setBonus` (less on the way there). */
+  setMs: number;
+  setBonus: number;
+  /**
+   * Running across the field: added per yd/s, `offHandPerYdPerS` more running away from his throwing arm (every passer
+   * is right-handed). Running upfield: per yd/s past `stepUpYdsPerS` (a step up into the throw is free).
+   */
+  run: { perYdPerS: number; offHandPerYdPerS: number; driftPerYdPerS: number; stepUpYdsPerS: number };
+  /** Throwing back against the way he runs across the field, per yd/s (scaled by how far back): added, and short. */
+  across: { perYdPerS: number; shortPerYdPerS: number };
+  /** Drifting back as he throws downfield, per yd/s: added; and long when a person is backing him up (his own drop only widens it). */
+  backFoot: { perYdPerS: number; longPerYdPerS: number };
+  /**
+   * A rusher who gets to him before the ball is gone (where the rusher will be when it leaves his hand): all of it at
+   * `nearYds`, none at `farYds`, `engagedShare` of it from a man still in a block or who has just missed the sack. On top of `qb.pressure.errorFactor`.
+   */
+  hit: { nearYds: number; farYds: number; engagedShare: number; error: number; short: number };
+  /** The most the miss leans, as a share of its radius. */
+  maxLean: number;
+  /** The least of a part (its share added to the miss) that gives the throw its name. */
+  namedFrom: number;
+  /** What his awareness is worth: the added miss is divided by 1 ± this at the ends of the scale. */
+  poise: number;
+}
+
+export const DEFAULT_NEXT_QB: NextQbConfig = {
+  enabled: false,
+  // Tuned so AI games keep today's box score (160 games each, off / on: 24.8 / 25.0 points, 64.2 / 64.2% completions,
+  // 8.0 / 8.1 yards an attempt). A bigger set bonus (0.12) lifted every offense by 2.5 points: about 8 in 10 AI throws are set.
+  body: {
+    setSpeedYdsPerS: 1,
+    setMs: 400,
+    setBonus: 0.04,
+    run: { perYdPerS: 0.05, offHandPerYdPerS: 0.025, driftPerYdPerS: 0.06, stepUpYdsPerS: 2 },
+    across: { perYdPerS: 0.14, shortPerYdPerS: 0.1 },
+    backFoot: { perYdPerS: 0.12, longPerYdPerS: 0.09 },
+    hit: { nearYds: 1.2, farYds: 2.4, engagedShare: 0.5, error: 0.9, short: 0.5 },
+    maxLean: 0.7,
+    namedFrom: 0.12,
+    poise: 0.3,
+  },
+};

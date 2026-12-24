@@ -18,10 +18,15 @@
 //                   mirrors it when both reach), from, to (fractions of a one-shot when it reaches fully; a loop reaches all the
 //                   time), until, out (it lets go after `until` over `out`), width (m: each hand's offset from `at` when both reach) }
 //   events          { name: fraction } fired once as the clip passes them (a throw's release)
+//   follow          { hands: ['right'], anchor: [x, y, z] }: the clip's hands work round `anchor` (body space); when the game passes
+//                   params.target (body space), they move over to work round that instead (src/motion.js)
+//   grips           { left, right }: a grip for each hand (src/hands.js) while the action plays
+//   plant           false: the clip puts the feet down itself (an act that steps in place); the player doesn't hold them where they stood
+//   phase           where in its cycle a locomotion blend starts from a stand (0..1; default 0): a step already under way
 //   turn            false: hold the facing (a spin turns itself)
 //
 // requestAction params: speed, heading, target, rate (times the action's), fade, restart (start it again even if it is
-// playing), from (a one-shot starts this many seconds into its clip: a move cut to where its sim effect begins). A game
+// playing), phase (a blend started from a stand begins there: give each walker in a crowd his own), from (a one-shot starts this many seconds into its clip: a move cut to where its sim effect begins). A game
 // that asks each frame for a one-shot that has finished and handed over to its `next` keeps the next (asking again
 // replays it only with restart); asking for anything else first ends that.
 
@@ -32,6 +37,8 @@ export const MOTION = {
   turnRate: 9,
   /** Playback-rate limits for one speed-matched clip (past them a blend picks another clip). */
   rate: [0.35, 2.4],
+  /** The furthest (m) a hand moves off its clip to follow a target (action.follow). */
+  follow: { max: 0.35 },
   /** A fading action with less weight than this is dropped. */
   minWeight: 0.01,
   /**
@@ -46,8 +53,10 @@ export const MOTION = {
    * out over `blendOut` s. Feet never go below the ground: the toe joint stays at or above the lowest any clip has put it
    * on this figure. A lean tilts the body about the ground under it; a foot within `leanFeet` m of
    * the ground keeps the clip's position instead (fully on the ground, less as it lifts), so neither foot floats or sinks. Off above detail level `maxLevel` (0 near).
+   * A planted leg keeps at least `minKnee` degrees of knee bend (or the clip's own, when the clip is straighter): the knee
+   * never snaps straight as the body runs on over a lock (J's UAT #17); the toe slips a few mm instead.
    */
-  plant: { on: true, maxLevel: 1, windows: 0.5, groundRise: 0.08, leanFeet: 0.15, reach: 0.995, heightOn: 0.03, heightOff: 0.055, vyMax: 0.9, maxSlip: 0.28, teleport: 1.5, blendIn: 0.04, blendOut: 0.1 },
+  plant: { on: true, maxLevel: 1, windows: 0.5, groundRise: 0.08, leanFeet: 0.15, reach: 0.995, heightOn: 0.03, heightOff: 0.055, vyMax: 0.9, maxSlip: 0.28, teleport: 1.5, blendIn: 0.04, blendOut: 0.1, minKnee: 8 },
   /**
    * Lean (presentation only): into turns, roll = atan(speed x turn rate / g) x `side` (capped at `maxSide` rad), and
    * forward with acceleration, pitch = atan(accel / g) x `forward` (capped at `maxForward`, back to `maxBack` when
@@ -78,7 +87,7 @@ export function requestAction(st, name, params = {}) {
   const fade = params.fade ?? a.fade ?? MOTION.fade;
   for (const e of st.entries) { e.fading = true; e.fadeFrom = e.weight; e.fadeT = 0; e.fadeLen = fade; }
   // a locomotion blend that follows another keeps its phase (no stutter when a jog becomes a sprint)
-  const phase = top && a.blend && st.table.actions[top.name]?.blend ? top.phase : 0;
+  const phase = top && a.blend && st.table.actions[top.name]?.blend ? top.phase : a.blend ? params.phase ?? a.phase ?? 0 : 0;
   const t = a.once && params.from > 0 ? params.from : 0;
   st.entries.push({ name, t, phase, weight: st.entries.length ? 0 : 1, fadeIn: fade, fired: new Set(), done: false, after: null });
   return st;
@@ -88,8 +97,9 @@ export function requestAction(st, name, params = {}) {
 export const currentAction = (st) => st.entries[st.entries.length - 1]?.name ?? null;
 
 /** Clip choice and mix for a locomotion blend at speed v: [[clip, weight], ...] (one or two clips) and the cycle length (m). */
+const SORTED = new WeakMap(); // a blend's clips by speed, worked out once
 export function blendAt(table, names, v) {
-  const cs = names.map((n) => ({ n, s: table.clips[n].speed, d: table.clips[n].duration })).sort((a, b) => a.s - b.s);
+  let cs = SORTED.get(names); if (cs?.table !== table.clips) { cs = names.map((n) => ({ n, s: table.clips[n].speed, d: table.clips[n].duration })).sort((a, b) => a.s - b.s); cs.table = table.clips; SORTED.set(names, cs); }
   if (v <= cs[0].s || cs.length === 1) return { mix: [[cs[0].n, 1]], cycle: cs[0].s * cs[0].d };
   for (let k = 1; k < cs.length; k++) {
     if (v <= cs[k].s) { const w = (v - cs[k - 1].s) / (cs[k].s - cs[k - 1].s); return { mix: [[cs[k - 1].n, 1 - w], [cs[k].n, w]], cycle: (1 - w) * cs[k - 1].s * cs[k - 1].d + w * cs[k].s * cs[k].d }; }
@@ -130,9 +140,11 @@ export function stepMotion(st, dt) {
   }
   const top = st.entries[st.entries.length - 1];
   if (top && !top.fading) top.weight = st.entries.length === 1 || top.fadeIn <= 0 ? 1 : Math.min(1, top.weight + dt / top.fadeIn);
-  st.entries = st.entries.filter((e) => e === top || e.weight > MOTION.minWeight);
+  let kept = 0; for (const e of st.entries) if (e === top || e.weight > MOTION.minWeight) st.entries[kept++] = e;
+  st.entries.length = kept;
   // weights normalized so the pose is never a shrunk average
-  const sum = st.entries.reduce((s, e) => s + e.weight, 0) || 1;
+  let sum = 0; for (const e of st.entries) sum += e.weight;
+  sum ||= 1;
   const samples = [];
   for (const e of st.entries) {
     const a = st.table.actions[e.name], w = e.weight / sum;
@@ -171,5 +183,7 @@ export function stepMotion(st, dt) {
     const k = (f < from ? 0 : f < to ? (f - from) / Math.max(1e-6, to - from) : f <= until ? 1 : Math.max(0, 1 - (f - until) / out)) * now.weight;
     ik = { hand: cur.ik.hand, at: cur.ik.at === 'target' ? st.params.target ?? null : cur.ik.at, weight: k, pole: cur.ik.pole, width: cur.ik.width };
   }
-  return { samples, facing: st.facing, ik, events: st.events };
+  // hands that follow something the game places (action.follow: { hands, anchor }): how far it is from where the clip expects it
+  const follow = cur.follow && now && st.params.target ? { hands: cur.follow.hands, anchor: cur.follow.anchor, target: st.params.target, weight: now.weight } : null;
+  return { samples, facing: st.facing, ik, follow, events: st.events };
 }

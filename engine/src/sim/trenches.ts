@@ -8,6 +8,7 @@ import { angleOf, distance, type Vec } from '../math/vec';
 import { diskParams } from './diskParams';
 import { endPlay } from './endPlay';
 import { pursuitPoint } from './pursuit';
+import { runDefOf } from './next/pb_option';
 import { ratingDelta } from './ratings';
 import { massUnits } from './body';
 import { compareIds, diskIndex, diskOf, holder, inTrenches, type Engagement, type LineState, type PlayState, type Stone } from './state';
@@ -38,7 +39,7 @@ const hasRole = (roles: readonly string[], d: Stone): boolean => roles.includes(
 /** The called run's definition, if the call is a run. */
 export function runPlayOf(state: Pick<PlayState, 'call'>, config: ResolvedConfig): RunPlayDef | null {
   const call = state.call;
-  return call.type === 'run' ? (config.run.plays.find((p) => p.id === call.runId) ?? null) : null;
+  return call.type === 'run' ? (runDefOf(config, call.runId) ?? null) : null;
 }
 
 /** Whoever holds the ball (the QB, or the carrier after a handoff or catch). */

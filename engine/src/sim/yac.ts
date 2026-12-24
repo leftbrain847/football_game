@@ -17,6 +17,7 @@ import { massUnits, momentumUnits } from './body';
 import { leverage } from './height';
 import * as det from '../math/det';
 import { DECISIONS, type Tendencies } from '../config/learning';
+import { furthest, gripOrDown, gripSpeed, gripTick, released } from './next/tk_grip';
 import { decisionOf, learnedOdds, pickOption, sideDraw } from './learning';
 
 /** A tackle style (`DECISIONS.tackle`): wrap, hit or dive. */
@@ -40,14 +41,15 @@ export function afterCatchOf(d: Stone): AfterCatch {
 /** Speed multiplier for a player this tick: held up in a block, or stumbling after a missed tackle. */
 export function speedScale(d: Stone, now: number, config: ResolvedConfig, carry: CarryState | null = null): number {
   const y = config.yac;
-  if (d.id === carry?.carrierId) return (carry.kind === 'run' ? y.carrier.runSpeedFactor : y.carrier.speedFactor) * (carry.armSlow && carry.armSlow.untilMs > now ? carry.armSlow.factor : 1);
+  if (d.id === carry?.carrierId) return (carry.kind === 'run' ? y.carrier.runSpeedFactor : y.carrier.speedFactor) * (carry.armSlow && carry.armSlow.untilMs > now ? carry.armSlow.factor : 1) * (carry.grip ? gripSpeed(carry.grip, now, config) : 1);
   if (d.block && d.block.untilMs > now) return d.side === 'defense' ? y.block.defenderSlow : y.block.blockerSlow;
   if (active(d.stunUntilMs, now)) return y.tackle.stunSlow;
   return 1;
 }
 
 /** End the play with the carrier down where he stands (or at `spotY`, his forward progress). */
-function down(state: PlayState, carrier: Stone, reason: 'tackle' | 'outOfBounds' | 'touchdown' | 'whistle', config: ResolvedConfig, spotY = carrier.pos.y, tacklerId: string | null = null): PlayState {
+function down(state: PlayState, carrier: Stone, reason: 'tackle' | 'outOfBounds' | 'touchdown' | 'whistle', config: ResolvedConfig, spotY = furthest(state, carrier), tacklerId: string | null = null): PlayState {
+  state = released(state);
   const y = state.yac;
   const yards = spotY - state.losY;
   const run = y?.kind === 'run';
@@ -182,6 +184,8 @@ export function startYac(
  * a tackle or the whistle.
  */
 export function yacTick(state: PlayState, config: ResolvedConfig): PlayState {
+  // Wrapped up (`next.tk`): the men on him first.
+  if (state.yac?.grip && state.phase === 'live') state = gripTick(state, config, tackled);
   const yac = state.yac;
   if (!yac || state.phase !== 'live') return state;
   const y = config.yac;
@@ -217,7 +221,7 @@ export function yacTick(state: PlayState, config: ResolvedConfig): PlayState {
   const isDown = config.next.mq.enabled && slideSafe(state, config);
   for (let i = 0; i < disks.length && !isDown; i++) {
     const d = disks[i];
-    if (!d || d.side !== 'defense' || d.dormant || active(d.stunUntilMs, now)) continue;
+    if (!d || d.side !== 'defense' || d.dormant || yac.grip || active(d.stunUntilMs, now)) continue;
     // Still in a run block: a hand on a carrier who runs within reach (`run.engagedTackle`), better if he's winning it.
     const held = engagementOf(trenches, d.id);
     const heldFactor = held ? engagedTackleFactor(d, held, disks, config) : 1;
@@ -239,7 +243,10 @@ export function yacTick(state: PlayState, config: ResolvedConfig): PlayState {
     rng = roll.state;
     const styleFactor = style === 'hit' ? TS.hit.chanceFactor : style === 'dive' ? TS.dive.chanceFactor : 1;
     let glance = false;
-    if (roll.value < tackleChance(d, carrier, config) * approachFactor(d, carrier, config) * (d.block ? y.tackle.blockedFactor : 1) * heldFactor * moveTackleFactor(state, carrier.id, config) * styleFactor * geom.chance && !(glance = !held && glances(state, carrier, d, dist / reach, config))) return tackled({ ...state, disks, rng, events, ...(decisions ? { decisions } : {}) }, carrier, d, config, style);
+    if (roll.value < tackleChance(d, carrier, config) * approachFactor(d, carrier, config) * (d.block ? y.tackle.blockedFactor : 1) * heldFactor * moveTackleFactor(state, carrier.id, config) * styleFactor * geom.chance && !(glance = !held && glances(state, carrier, d, dist / reach, config))) {
+      const hit: PlayState = { ...state, disks, rng, events, ...(decisions ? { decisions } : {}) };
+      return config.next.tk.enabled ? gripOrDown(hit, carrier, d, config, style, !held && !d.block, tackled) : tackled(hit, carrier, d, config, style);
+    }
     disks[i] = { ...d, stunUntilMs: now + (style === 'dive' ? TS.dive.missStunFactor : 1) * y.tackle.missStunMs };
     // A blocker's man reaching out and missing isn't a broken tackle: only a free defender's miss is.
     if (!held) events.push({ type: 'brokenTackle', defenderId: d.id, timeMs: now, ...(glance ? { glance } : {}) });
@@ -307,7 +314,7 @@ export function armTackleSlow(carrier: Stone, d: Stone, now: number, config: Res
  * if it breaks the plane). With fumbles on, the hit may knock it loose
  * (seeded): the defense recovering ends the play as a turnover.
  */
-export function tackled(state: PlayState, carrier: Stone, tackler: Stone, config: ResolvedConfig, style: TackleStyle = 'wrap'): PlayState {
+export function tackled(state: PlayState, carrier: Stone, tackler: Stone, config: ResolvedConfig, style: TackleStyle = 'wrap', fumbleFactor = 1): PlayState {
   const goal = goalLineY(config.sport);
   // A big hit stops him short; a diver lets him fall on over him (`yac.tackleStyle`).
   const TS = config.yac.tackleStyle, maxFall = config.yac.tackle.maxFallYds;
@@ -319,7 +326,7 @@ export function tackled(state: PlayState, carrier: Stone, tackler: Stone, config
   let s = state;
   if (f.enabled && spotY < goal) {
     const r = config.ratings;
-    const chance = (style === 'hit' ? TS.hit.fumbleFactor : 1) * moveFumbleFactor(state, carrier.id, config) * Math.max(0, f.chancePerTackle - f.perBallSecurity * ratingDelta(carrier, 'ballSecurity', r) + f.perTacklerStrength * ratingDelta(tackler, 'strength', r));
+    const chance = fumbleFactor * (style === 'hit' ? TS.hit.fumbleFactor : 1) * moveFumbleFactor(state, carrier.id, config) * Math.max(0, f.chancePerTackle - f.perBallSecurity * ratingDelta(carrier, 'ballSecurity', r) + f.perTacklerStrength * ratingDelta(tackler, 'strength', r));
     const roll = nextFloat(s.rng);
     s = { ...s, rng: roll.state };
     if (roll.value < chance) {
