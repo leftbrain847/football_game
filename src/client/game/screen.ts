@@ -234,6 +234,8 @@ import { flickArmOf, DEFAULT_FLICK_THROW, DEFAULT_FLICK_TUNING, flickLabel, flic
 import { controlAt, DEFAULT_CONTROL_PLACES, dropControl, picksUpOnLongPress, resolvePlaces, shownPlaces, withHudTop, type ControlId, type LayoutKind } from '../../game/control_places';
 import { loadRunRealism, runRealismPanel, saveRunRealism } from '../run_realism';
 import { runRealismLayer } from '../../game/run_realism';
+import { DEFAULT_NEXT_SETTINGS, nextLayers } from '../../game/next';
+import { loadNext, nextPanel, saveNext } from './next/panel';
 import { sharedLevel, sharedLevelWords } from '../../game/shared_level';
 import { DEFAULT_STICK_PACE, autoPaceLayer, paceStep, paceZone, type PaceZone } from '../../game/pace';
 import { loadTestSetup, saveTestSetup, TEST_SETUP_COPY, testSetupPanel, type PlayerSource } from '../test_setup';
@@ -647,6 +649,11 @@ export function runGame(
       ...(shared ? [] : [runRealismPanel(realism, (r) => {
         realism = r;
         saveRunRealism(diffStore, r);
+      })]),
+      // Next gameplay (test): from the next snap.
+      ...(shared ? [] : [nextPanel(nextGame, (n) => {
+        nextGame = n;
+        saveNext(diffStore, n);
       })]),
       // The camera choice applies at once (the rig eases to the new shot), with the saved Custom views and their save row.
       viewPickerPanel({ mode: () => camPreset, views: () => customViews, pickMode: (m) => { stepFrom = null; setCamMode(m); playerRow.paint(); }, pickSlot: (i) => { stepFrom = null; setCustomView(i); playerRow.paint(); }, save: (i) => { saveCustom(i); playerRow.paint(); }, adjust: () => { closeSheet(); openAdjust(); } }),
@@ -1157,9 +1164,11 @@ export function runGame(
   // Run realism (test) (../run_realism.ts, src/game/run_realism.ts): the gear sheet's sliders, on every snap the screen
   // plays (Watch too; never Sim drive), from the next snap.
   let realism = shared ? sharedLevel.realism : loadRunRealism(diffStore);
+  // Next gameplay (src/game/next/): the same snaps as run realism; never where scores are shared at one level.
+  let nextGame = shared ? DEFAULT_NEXT_SETTINGS : loadNext(diffStore);
   const realismLayers = (): DeepPartial<LayeredConfig>[] => {
     const l = runRealismLayer(realism);
-    return Object.keys(l).length ? [l] : [];
+    return [...(Object.keys(l).length ? [l] : []), ...nextLayers(nextGame)];
   };
   // The tutorial's test setup: who plays each spot of the lessons (stored, so a scenario runs again).
   let testSetup = loadTestSetup(diffStore);

@@ -26,6 +26,7 @@ import { DEFAULT_CLOCK, type ClockConfig } from './clock';
 import { DEFAULT_SIM, type SimConfig } from './sim';
 import type { SportConfig } from './sport';
 import { DEFAULT_CUSTOM_RULES, type CustomRulesConfig } from './customRules';
+import { DEFAULT_NEXT, type NextConfig } from './next';
 import { DEFAULT_FORMATION_RULES, type FormationRulesConfig } from './formationRules';
 
 /** The domains that sport and difficulty layers may override. */
@@ -62,6 +63,8 @@ export interface LayeredConfig {
   customRules: CustomRulesConfig;
   /** Formation rules the play designer and the staffs hold plays to (`config/formationRules.ts`); empty = standard. The engine doesn't read it. */
   formationRules: FormationRulesConfig;
+  /** Next gameplay (`config/next/`): every feature off by default; only the game screen turns them on. */
+  next: NextConfig;
 }
 
 /** Everything the engine reads. The settings page edits this object. */
@@ -99,6 +102,7 @@ export const DEFAULT_GAME_CONFIG: GameConfig = {
   clock: DEFAULT_CLOCK,
   customRules: DEFAULT_CUSTOM_RULES,
   formationRules: DEFAULT_FORMATION_RULES,
+  next: DEFAULT_NEXT,
   difficulty: DEFAULT_DIFFICULTY,
 };
 

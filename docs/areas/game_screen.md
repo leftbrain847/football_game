@@ -78,6 +78,69 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - No post-whistle pile slide (J, 2026-12-19; docs/decisions/run_precision_drawn.md last bullet): `Contacts` no longer slides a whistle pile onto the dead-ball spot (`spotFix`, `spotShare`, `SETTLE_S`, `handOf` and `update`'s spot argument removed); the carrier and tackler are drawn exactly where the pair's clips put them. The ball shows the spot at the next line-up (`lineUpBall`, `src/game/frame.ts`, used by `World.placeBall`). Trade-off: a downed carrier lies a median 2.1 m past the spot (the fall's momentum). Exception, the goal line (`ContactTimingConfig.goalLine`, J 2026-12-19 01:30): a pile spotted inside the 6 is moved along the field during the clip only, so the carrier's root and hand end short of the line without a TD and over it with one (`Contacts.goalMove`; `World.deadBall` passes the spot and goal lines). `handReachM` 1.1 m × the carrier's body scale (the kit's hand measured up to ~1.06 m from the hips); the zone edge is inclusive by `edgeYds`. Tests: `test/game/pile_no_slide.test.ts`; `run_precision` checks the spot against the engine.
 - A beaten move now emits a brokenTackle (engine, A1, 2026-12-17). A league game's injury roll reads it as a 'missed' contact, so game results and injuries change; the goldens in `test/league/` are re-pinned (long fingerprint too). Plays and inputs change because the event stream gained the event.
 
+## Next gameplay lanes
+Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its own block.
+
+### TK
+- Nothing merged yet.
+
+### BC
+- Nothing merged yet.
+
+### QB
+- Nothing merged yet.
+
+### CT
+- Nothing merged yet.
+
+### RU
+- Nothing merged yet.
+
+### OL
+- Nothing merged yet.
+
+### CV
+- Nothing merged yet.
+
+### MN
+- Nothing merged yet.
+
+### DU
+- Nothing merged yet.
+
+### PB
+- Nothing merged yet.
+
+### PS
+- Nothing merged yet.
+
+### AD
+- Nothing merged yet.
+
+### AO
+- Nothing merged yet.
+
+### KI
+- Nothing merged yet.
+
+### WX
+- Nothing merged yet.
+
+### AN
+- Nothing merged yet.
+
+### MO
+- Nothing merged yet.
+
+### AU
+- Nothing merged yet.
+
+### PF
+- Nothing merged yet.
+
+### PT
+- Nothing merged yet.
+
 ## Next
 - A design naming a non-back carrier (`carrierIdOf(program)`, league area) is drawn right on its picker card (`diagram.ts` `runLine`/`playDiagram` take `carrierId`), but the screen's live `applyNow({ type: 'callPlay' ... })` calls don't pass `carrierId` yet, so played live it falls back to the first back: pass it where a designed play is called.
 - Q1 part 2 (J's controls spec): a one-finger swipe turns the camera before and after the snap, beside the dial. None exists today. Conflicts to settle: before the snap one finger taps receivers (routes) and HIKE; while carrying, a flick anywhere off the run stick is a move (`classifyGesture`), and with the slingshot a pull starts anywhere. J's "the moves pad absorbs the runner's moves" suggests moves come only from the pad on a pass, freeing the field for the swipe; drive it through `turnYaw` (a swipe px → degrees config).

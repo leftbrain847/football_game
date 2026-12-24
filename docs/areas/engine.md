@@ -36,6 +36,69 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - A beaten move is a broken tackle too (`startMove` in `sim/moves.ts`): a `beat` on a defender also emits a `brokenTackle` for him in the same tick (once per defender per tick, no RNG). The injury roll reads it as a 'missed' contact (`src/league/injury.ts`), so game results change through injuries (J approved 2026-12-17). Test: `engine/test/brokenTackleOnBeat.test.ts`. Goldens re-pinned in this PR (plays, inputs, games, long, stepper, your_staff_watch Sim drive).
 - Spot = real forward progress (`yac.tackle.forwardProgressOnly`, default true since its re-pin; docs/decisions/spot_forward_progress.md, J 2026-12-18): `tackled` spots at contact y + max(0, fall after the tackle style), so a driven-back or hit-short carrier is spotted at the contact y; forward falls and x (between the hashes via the series) unchanged; no RNG; false replays the old spot. Test: `engine/test/spotForwardProgress.test.ts`. Goldens re-pinned (plays, inputs, games, long, engineVersion, all 11 stepper pairs; your_staff_watch unmoved).
 
+## Next gameplay lanes
+Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its own block.
+
+### TK
+- Nothing merged yet.
+
+### BC
+- Nothing merged yet.
+
+### QB
+- Nothing merged yet.
+
+### CT
+- Nothing merged yet.
+
+### RU
+- Nothing merged yet.
+
+### OL
+- Nothing merged yet.
+
+### CV
+- Nothing merged yet.
+
+### MN
+- Nothing merged yet.
+
+### DU
+- Nothing merged yet.
+
+### PB
+- Nothing merged yet.
+
+### PS
+- Nothing merged yet.
+
+### AD
+- Nothing merged yet.
+
+### AO
+- Nothing merged yet.
+
+### KI
+- Nothing merged yet.
+
+### WX
+- Nothing merged yet.
+
+### AN
+- Nothing merged yet.
+
+### MO
+- Nothing merged yet.
+
+### AU
+- Nothing merged yet.
+
+### PF
+- Nothing merged yet.
+
+### PT
+- Nothing merged yet.
+
 ## Next
 (What the next session should pick up, in order.)
 - Q9 part 3a-ii: carrier choice by the AI/league (nothing names a carrier yet). On mesh plays a WR/TE on the line never meets the QB (the QB path is unchanged), so the QB keeps it; only a direct snap (`directPower`; `iso` meshes with a back, so a WR/TE can't carry it) puts the ball in a non-back's hands. A useful WR/TE carry needs a play shape (reverse, end-around, pitch) or a QB path to the carrier.

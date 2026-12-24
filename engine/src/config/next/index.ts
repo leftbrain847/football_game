@@ -1,0 +1,55 @@
+/**
+ * Next gameplay: one config per feature, each off by default, so sims, the league and every golden play as before.
+ * Only the game screen turns them on (src/game/next/). Each file belongs to one lane; this index is pre-wired.
+ */
+import { DEFAULT_NEXT_TK, type NextTkConfig } from './tk';
+import { DEFAULT_NEXT_BC, type NextBcConfig } from './bc';
+import { DEFAULT_NEXT_QB, type NextQbConfig } from './qb';
+import { DEFAULT_NEXT_CT, type NextCtConfig } from './ct';
+import { DEFAULT_NEXT_RU, type NextRuConfig } from './ru';
+import { DEFAULT_NEXT_OL, type NextOlConfig } from './ol';
+import { DEFAULT_NEXT_CV, type NextCvConfig } from './cv';
+import { DEFAULT_NEXT_MN, type NextMnConfig } from './mn';
+import { DEFAULT_NEXT_DU, type NextDuConfig } from './du';
+import { DEFAULT_NEXT_PB, type NextPbConfig } from './pb';
+import { DEFAULT_NEXT_PS, type NextPsConfig } from './ps';
+import { DEFAULT_NEXT_AD, type NextAdConfig } from './ad';
+import { DEFAULT_NEXT_AO, type NextAoConfig } from './ao';
+import { DEFAULT_NEXT_KI, type NextKiConfig } from './ki';
+import { DEFAULT_NEXT_WX, type NextWxConfig } from './wx';
+
+export interface NextConfig {
+  tk: NextTkConfig;
+  bc: NextBcConfig;
+  qb: NextQbConfig;
+  ct: NextCtConfig;
+  ru: NextRuConfig;
+  ol: NextOlConfig;
+  cv: NextCvConfig;
+  mn: NextMnConfig;
+  du: NextDuConfig;
+  pb: NextPbConfig;
+  ps: NextPsConfig;
+  ad: NextAdConfig;
+  ao: NextAoConfig;
+  ki: NextKiConfig;
+  wx: NextWxConfig;
+}
+
+export const DEFAULT_NEXT: NextConfig = {
+  tk: DEFAULT_NEXT_TK,
+  bc: DEFAULT_NEXT_BC,
+  qb: DEFAULT_NEXT_QB,
+  ct: DEFAULT_NEXT_CT,
+  ru: DEFAULT_NEXT_RU,
+  ol: DEFAULT_NEXT_OL,
+  cv: DEFAULT_NEXT_CV,
+  mn: DEFAULT_NEXT_MN,
+  du: DEFAULT_NEXT_DU,
+  pb: DEFAULT_NEXT_PB,
+  ps: DEFAULT_NEXT_PS,
+  ad: DEFAULT_NEXT_AD,
+  ao: DEFAULT_NEXT_AO,
+  ki: DEFAULT_NEXT_KI,
+  wx: DEFAULT_NEXT_WX,
+};
