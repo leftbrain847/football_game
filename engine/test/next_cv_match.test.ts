@@ -55,7 +55,7 @@ describe('underneath zones', () => {
   it('passes a crosser off to the next zone, and does not trade him back and forth in between', () => {
     const owner = (x: number, had?: string) => {
       const men = [crosser(x)];
-      const p = planOf(frozen(on, two, men, had ? { has: { [had]: 'o1' }, carry: [] } : undefined), men);
+      const p = planOf(frozen(on, two, men, had ? { has: { [had]: 'o1' }, carry: [], looks: [], jump: {}, lean: {} } : undefined), men);
       return p.has.get('d4') ? 'd4' : p.has.get('d5') ? 'd5' : null;
     };
     expect(owner(12, 'd4')).toBe('d4');

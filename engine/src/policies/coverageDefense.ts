@@ -12,7 +12,8 @@ import { techniquesOf, type CoverageType } from '../config/defense';
 import { compareIds, diskOf, isActiveDefender, type Assignment, type Stone, type Observation, type PlayState } from '../sim/state';
 import type { SteerCommand } from '../sim/steering';
 import type { DefensePolicy } from './defensePolicy';
-import { planZones, zoneCommand, type ZonePlan } from '../sim/next/cv_match';
+import { planZones, zoneBreak, zoneCommand, type ZonePlan } from '../sim/next/cv_match';
+import { eyesOn } from '../sim/next/cv_eyes';
 
 type Seen = Observation['offense'][number];
 
@@ -363,7 +364,11 @@ function liveCommand(d: Stone, a: Assignment, seen: Observation, state: PlayStat
     const x = clamp(to.x, 0, config.sport.field.widthYds);
     return !!lane && a.type === 'zone' && !!a.deep && x >= lane.lo && x <= lane.hi && to.y >= state.losY + config.defense.zone.underneathDepthYds;
   };
-  if (ball.status === 'inFlight' && (distance(d.pos, ball.to) <= br.rangeYds || inLane(ball.to))) {
+  // Next gameplay: a zone man reading the passer breaks on his own clock (`next.cv.eyes`, sim/next/cv_eyes.ts).
+  const reads = !!plan && eyesOn(config) && a.type === 'zone' && !(a.deep && poacher(a, lane, config));
+  const broke = reads && a.type === 'zone' ? zoneBreak(d, a, inLane, state, speed, config) : null;
+  if (broke) return broke;
+  if (!reads && ball.status === 'inFlight' && (distance(d.pos, ball.to) <= br.rangeYds || inLane(ball.to))) {
     return { type: 'seek', point: ball.to, speed, arrive: config.defense.ballBreak.arrive };
   }
   if (a.type === 'man') {

@@ -2,6 +2,38 @@
 export interface NextCvConfig {
   enabled: boolean;
   match: ZoneMatchNext;
+  eyes: ZoneEyes;
+}
+
+/**
+ * Eyes and breaks (`sim/next/cv_eyes.ts`): zone defenders read where the passer looks (the engine's: the receiver he is
+ * reading; a person's: the way he moves in the pocket). Distances in yards.
+ */
+export interface ZoneEyes {
+  /** Off (with the slot on): the zones match and never read the passer. */
+  enabled: boolean;
+  /** A person's stick across counts as his shoulders turning from this share of its full push. */
+  shoulderShare: number;
+  /** A defender starts to lean once he has seen a look this long, and leans all the way at `stareMs`. */
+  noticeMs: number;
+  /** A look this long is a stare: the nearest underneath zone jumps it. */
+  stareMs: number;
+  /** The most an underneath zone and a deep zone lean off their spots. */
+  leanYds: number;
+  deepLeanYds: number;
+  /** A look at a man (or a line of throw) further off than this moves nobody. */
+  leanReachYds: number;
+  /** Only a defender within this of the line of the throw can jump a stare. */
+  jumpReachYds: number;
+  /** Seeing the throw: time to react x this, jumping the man it goes to, or fooled by a look the other way. */
+  jumpFactor: number;
+  fooledFactor: number;
+  /** He is fooled when he had leaned at least this far across, away from the ball. */
+  fooledYds: number;
+  /** How much awareness changes the time he takes to see a throw (0.4: 40% quicker at the top of the scale). */
+  breakAwareness: number;
+  /** Looks remembered. */
+  looksKept: number;
 }
 
 /**
@@ -52,4 +84,5 @@ export interface ZoneMatchNext {
 export const DEFAULT_NEXT_CV: NextCvConfig = {
   enabled: false,
   match: { leadS: 0.9, landmarkShare: 0.8, stickYds: 2, reachYds: 13, uncoveredYds: 9, uncoveredFrontYds: 8, uncoveredDeepYds: 4, frontWeight: 0.3, backfieldYds: 2, deepLandmarkShare: 0.4, deepReachYds: 20, looseShade: 0.3, deepSlideYds: 6, trailYds: 0.5, downYds: 2, behindYds: 3, squeezeYds: 4, laneShare: 0.15 },
+  eyes: { enabled: true, shoulderShare: 0.35, noticeMs: 100, stareMs: 700, leanYds: 2, deepLeanYds: 3, leanReachYds: 14, jumpReachYds: 7, jumpFactor: 0.4, fooledFactor: 1.4, fooledYds: 1, breakAwareness: 0.4, looksKept: 6 },
 };

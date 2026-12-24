@@ -2,8 +2,10 @@ import type { ResolvedConfig } from '../../config/game';
 import * as det from '../../math/det';
 import { clamp, length, type Vec } from '../../math/vec';
 import { depthScale } from '../defenseRoles';
+import { observedAt } from '../observe';
 import { compareIds, isActiveDefender, passerOf, type Assignment, type Observation, type PlayState, type Stone } from '../state';
 import type { SteerCommand } from '../steering';
+import { breakBase, breakMs, eyesOn, planEyes, type Look } from './cv_eyes';
 
 /**
  * Zones that match (`next.cv`, off by default): the underneath zones of any call share out the receivers as one unit
@@ -18,6 +20,10 @@ export interface CvMemory {
   has: Record<string, string>;
   /** Verticals an underneath zone is running with: he stays with one until it breaks off, even when a deep zone comes free. */
   carry: string[];
+  /** Eyes (`next.cv.eyes`): where the passer has looked, who is ready to jump a stare, and how far across each man leaned at the throw. */
+  looks: Look[];
+  jump: Record<string, string | -1 | 1>;
+  lean: Record<string, number>;
 }
 
 export interface ZonePlan {
@@ -33,6 +39,8 @@ export interface ZonePlan {
   owned: ReadonlySet<string>;
   /** How far the landmarks have slid with the passer. */
   shift: number;
+  /** How far off his spot each man leans with the passer's eyes. */
+  lean: ReadonlyMap<string, Vec>;
   memory: CvMemory;
 }
 
@@ -100,7 +108,10 @@ export function planZones(state: PlayState, seen: Observation, assignments: Reco
   deep.sort((a, b) => compareIds(a.d.id, b.d.id));
   const had = state.defense.cv?.has ?? {}, ran = state.defense.cv?.carry ?? [];
   const has = new Map<string, string | null>();
-  const memory: CvMemory = { has: {}, carry: [] };
+  const eyes = eyesOn(config) ? planEyes(state, seen, assignments, config) : null;
+  const memory: CvMemory = { has: {}, carry: [], looks: eyes?.looks ?? [], jump: eyes?.jump ?? {}, lean: {} };
+  if (eyes && state.ball.status === 'inFlight') memory.lean = state.defense.cv?.lean ?? {};
+  else if (eyes) for (const [id, v] of eyes.lean) memory.lean[id] = v.x;
   const z = config.defense.zone;
   // The deep zones first: one man each, nearest across, who runs deep or is already past the underneath zones (a deep crosser).
   const past = state.losY + depthScale(state.losY, config) * z.underneathDepthYds + z.carryYds;
@@ -158,7 +169,7 @@ export function planZones(state: PlayState, seen: Observation, assignments: Reco
     memory.has[d.id] = id;
     if (carry.has(id)) memory.carry.push(id);
   });
-  return { has, threats: new Set(deepMen.map((r) => r.id)), loose, carry, owned: taken, shift, memory };
+  return { has, threats: new Set(deepMen.map((r) => r.id)), loose, carry, owned: taken, shift, lean: eyes?.lean ?? new Map(), memory };
 }
 
 /** An underneath landmark slid with the passer, on the field. */
@@ -205,10 +216,37 @@ function deepCommand(d: Stone, a: ZoneAssignment, plan: ZonePlan, seen: Observat
   return { type: 'seek', point: { x: a.landmark.x + clamp(p.x - a.landmark.x, -M.deepSlideYds, M.deepSlideYds), y: Math.max(a.landmark.y, top(near)) }, speed, arrive: true };
 }
 
-/** What an underneath zone defender does before the throw (`null` = not one of the plan's). */
+/**
+ * What a zone defender does before he breaks on a throw (`null` = not one of the plan's): his match, leaning with the
+ * passer's eyes. A man running with a vertical doesn't lean.
+ */
 export function zoneCommand(d: Stone, a: ZoneAssignment, plan: ZonePlan, seen: Observation, state: PlayState, speed: number, config: ResolvedConfig): SteerCommand | null {
   const id = plan.has.get(d.id);
   if (id === undefined) return null;
+  const c = matchCommand(d, a, plan, id, seen, state, speed, config);
+  const lean = plan.lean.get(d.id);
+  if (!lean || (id !== null && plan.carry.has(id))) return c;
+  if (c.type !== 'seek') return { type: 'seek', point: { x: d.pos.x + lean.x, y: d.pos.y + lean.y }, speed, arrive: true };
+  // A tracking command's point is a velocity ahead of him: the lean closes at the same rate as the rest of it.
+  const k = c.arrive ? 1 : config.defense.trackGainPerS;
+  const point = { x: c.point.x + k * lean.x, y: c.point.y + k * lean.y };
+  return { ...c, point, speed: c.arrive ? c.speed : Math.min(speed, length({ x: point.x - d.pos.x, y: point.y - d.pos.y })) };
+}
+
+/**
+ * Breaking on a throw with the eyes on: on his own clock (`breakMs`) and within his range or his lane, he drives at
+ * where it comes down. `null` = he hasn't seen it, or it isn't his.
+ */
+export function zoneBreak(d: Stone, a: ZoneAssignment, inLane: (to: Vec) => boolean, state: PlayState, speed: number, config: ResolvedConfig): SteerCommand | null {
+  if (state.ball.status !== 'inFlight') return null;
+  const base = breakBase(a, config);
+  const b = observedAt(state, breakMs(d, base.reactMs, state.ball.from, state.ball.to, state.ball.targetId, state, config)).ball;
+  if (b.status !== 'inFlight') return null;
+  return det.hypot(b.to.x - d.pos.x, b.to.y - d.pos.y) <= base.rangeYds || inLane(b.to) ? { type: 'seek', point: b.to, speed, arrive: config.defense.ballBreak.arrive } : null;
+}
+
+/** His match (or his spot), as `planZones` shared it out. */
+function matchCommand(d: Stone, a: ZoneAssignment, plan: ZonePlan, id: string | null, seen: Observation, state: PlayState, speed: number, config: ResolvedConfig): SteerCommand {
   if (a.deep) return deepCommand(d, a, plan, seen, state, speed, config);
   const M = config.next.cv.match, z = config.defense.zone;
   const at = slide(a.landmark, plan.shift, config);
