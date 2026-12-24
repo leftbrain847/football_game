@@ -47,7 +47,9 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Stumbles (item 3, `sim/next/bc_stumble.ts`, numbers `next.bc.stumble`): a free tackler's miss, a truck or stiff-arm, or a tackle that only glances off (`glances`, asked in `yacTick` of a tackle that would hold) sets `PlayState.stumble`. `balance` 0-1 drains, his ratings and the stick along `lean` bring it back; 1 = `stumble` event `recover`, 0 = he goes down where he falls and the man who tripped him gets the `tackle`. All draws are side draws (`mix`): a snap where nothing glances or stumbles is identical to off. No move but `protect` meanwhile. TK: call `startStumble(state, defenderId, severity, config)`; the tick runs whenever `state.stumble` is set, BC's switch or not. Tests: `engine/test/next/bc_stumble.test.ts`.
 
 ### QB
-- Nothing merged yet.
+- Accuracy from the body (`sim/next/qb_body.ts`, numbers `next.qb.body`): `throwBody` gives a throw its platform (`set`, `moving`, `run`, `across`, `backFoot`, `hit`), a miss factor and a lean (run: the way he runs; across: short; back foot: long; hit: short). It replaces `movingErrorFactor` in `scatter` and in `heuristicQb` while on; `qb.pressure.errorFactor` still applies on top. No new roll. `qb.setSinceMs` (when his feet got set) and the `throw` event's `platform` exist only while on.
+- Tuned to today's box score over 160 games. AI passers almost never throw across the body, so that part is tested on a person's throws only. Every passer is right-handed.
+- Test: `engine/test/next/qbBody.test.ts`. Next: say the platform on the screen; ball placement (item 6).
 
 ### CT
 - Catch types (`next.ct`, `sim/next/ct_catch.ts`): `catchPlan` (the person's `catchCall` input for this throw, else `autoCatchCall`) is read once in `arriveBall`: `catchEdge` goes into the contest as `Flight.catchEdge` (one man's edge, plus the ball's own score), `gather` slows him after it through `yac.armSlow`. No rolls of its own. Event `catchCall` when the ball comes down. Tests: `engine/test/next/ct_catch.test.ts`.
