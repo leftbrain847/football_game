@@ -77,6 +77,30 @@ export interface NextPuConfig {
     /** or the goal line is this near behind him, yd. */
     goalYds: number;
   };
+  /** The other side of it: how an engine-run carrier reads the chase and picks his way (`sim/next/pu_vision.ts`). A person's carrier never uses it. */
+  vision: {
+    enabled: boolean;
+    /** He weighs this many ways to run, evenly spread... */
+    ways: number;
+    /** ...up to this far off straight upfield, radians. */
+    spreadRad: number;
+    /** He takes in the defenders within this many yards, at average awareness... */
+    sightYds: number;
+    /** ...and this share more per unit of awareness (−1 to 1). */
+    sightPerAwareness: number;
+    /** Nobody meeting him for this long counts as open field, s. */
+    horizonS: number;
+    /** He counts a defender this much later for every radian that man must turn to meet him, s: one who has overrun him is a cutback. */
+    wrongWaySPerRad: number;
+    /** What it costs him to turn, yd a radian: a small gain isn't worth a cut. */
+    turnYdsPerRad: number;
+    /** What being met square in front costs him against being caught from the side, yd. */
+    squareYds: number;
+    /** Room he keeps from a tackler's reach, yd. */
+    roomYds: number;
+    /** Yards the open field is worth when nobody can meet him inside the horizon. */
+    freeYds: number;
+  };
 }
 
 export const DEFAULT_NEXT_PU: NextPuConfig = {
@@ -86,4 +110,5 @@ export const DEFAULT_NEXT_PU: NextPuConfig = {
   cutback: { minAcrossYps: 2.5, keepShare: 0.5, behindYds: 3, averageShare: 0.5, maxAcrossYds: 14 },
   lane: { laterS: 0.12, fanYds: 4 },
   last: { keepYds: 3, levelYds: 1, overYds: 1, cushionYds: 6, retreatShare: 0.5, shadeYds: 1, helpYds: 8, arriveYds: 2.2, engageYds: 3, goalYds: 8 },
+  vision: { enabled: true, ways: 13, spreadRad: 1.3, sightYds: 7, sightPerAwareness: 0.6, horizonS: 1.4, wrongWaySPerRad: 0.18, turnYdsPerRad: 1.2, squareYds: 2, roomYds: 0.3, freeYds: 2 },
 };
