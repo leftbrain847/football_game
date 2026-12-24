@@ -10,6 +10,7 @@ import { EDITOR } from '../teams/editor';
 import { BROADCAST, createBroadcast } from '3d_engine/index.js';
 import {
   canMove,
+  canPump,
   applyHumanInputs,
   applyPresnapInputs,
   canRun,
