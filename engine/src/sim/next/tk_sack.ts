@@ -88,6 +88,8 @@ export function graspOrSack(state: PlayState, qb: Stone, rusher: Stone, config: 
   return {
     ...state,
     rng: b.state,
+    // A throw he was winding up is off: shaken free, he looks again.
+    qb: { ...state.qb, windup: null },
     grasp: {
       rusherId: rusher.id, qbId: qb.id, sinceMs: now, downAtMs: now + holdMs,
       loose: b.value < Math.max(0, Math.min(S.maxEscape, S.escape + S.perEdgeEscape * edge)),
@@ -99,13 +101,16 @@ export function graspOrSack(state: PlayState, qb: Stone, rusher: Stone, config: 
   };
 }
 
-/** He tries to get rid of it with a man on him: his arm may be hit, and that is the sack (with the ball likelier out). */
-export function graspThrow(state: PlayState, config: ResolvedConfig, sack: Sack): PlayState {
-  const g = state.grasp, qb = g && diskOf(state.disks, g.qbId), rusher = g && diskOf(state.disks, g.rusherId);
-  if (!g || !qb || !rusher) return state;
-  const roll = nextFloat(state.rng);
-  const s: PlayState = { ...state, rng: roll.state };
-  return roll.value < config.next.tk.sack.armHit ? sackNow(s, qb, rusher, g.power, config, sack, config.next.tk.sack.armStrip) : s;
+/**
+ * He got rid of it with a man on him (`before` → `after`: a throw, or a ball thrown away): his arm may be hit instead, and
+ * that is the sack, with the ball likelier out. Anything else he did (nothing thrown) stands and costs nothing.
+ */
+export function graspThrow(before: PlayState, after: PlayState, config: ResolvedConfig, sack: Sack): PlayState {
+  const g = before.grasp, qb = g && diskOf(before.disks, g.qbId), rusher = g && diskOf(before.disks, g.rusherId);
+  if (!g || !qb || !rusher || (after.phase === 'live' && after.ball.status === 'held')) return after;
+  const roll = nextFloat(after.rng);
+  if (roll.value < config.next.tk.sack.armHit) return sackNow({ ...before, rng: roll.state }, qb, rusher, g.power, config, sack, config.next.tk.sack.armStrip);
+  return letGo({ ...after, rng: roll.state });
 }
 
 /** One tick in the grasp: the rusher rides along; then the passer goes down or shakes him off. */
@@ -113,7 +118,7 @@ export function graspTick(state: PlayState, config: ResolvedConfig, sack: Sack):
   const g = state.grasp;
   if (!g || state.phase !== 'live') return state;
   const qb = diskOf(state.disks, g.qbId), rusher = diskOf(state.disks, g.rusherId);
-  // The ball is away (or he is a runner now, past the line): nothing to hold.
+  // The ball is away: nothing to hold.
   if (!qb || !rusher || state.yac || state.ball.status !== 'held' || state.ball.carrierId !== g.qbId) return letGo(state);
   if (rusher.stunUntilMs !== null && rusher.stunUntilMs > state.timeMs) return letGo(state);
   const len = det.hypot(g.at.x, g.at.y), need = sizeOf(config, qb) + sizeOf(config, rusher);
@@ -121,12 +126,13 @@ export function graspTick(state: PlayState, config: ResolvedConfig, sack: Sack):
   const at = len > 0 ? { x: (g.at.x / len) * to, y: (g.at.y / len) * to } : g.at;
   const disks = state.disks.map((d): Stone => (d.id === rusher.id ? { ...d, pos: { x: qb.pos.x + at.x, y: qb.pos.y + at.y }, vel: { x: qb.vel.x, y: qb.vel.y } } : d));
   const s: PlayState = { ...state, disks, grasp: { ...g, at } };
-  if (state.timeMs < g.downAtMs) return s;
-  if (!g.loose) return sackNow(s, qb, diskOf(disks, rusher.id)!, g.power, config, sack);
+  // Dragged to the line, he is down there: he can't walk out of it a runner.
+  if (state.timeMs < g.downAtMs && qb.pos.y < state.losY) return s;
+  if (!g.loose || qb.pos.y >= state.losY) return sackNow(s, qb, diskOf(disks, rusher.id)!, g.power, config, sack);
   const free = state.timeMs + config.line.sack.missStunMs;
   return {
     ...letGo(s),
     disks: disks.map((d) => (d.id === rusher.id ? { ...d, stunUntilMs: free } : d)),
-    events: [...s.events, { type: 'brokenTackle', defenderId: rusher.id, timeMs: state.timeMs }],
+    events: [...s.events, { type: 'shakeOff', qbId: qb.id, defenderId: rusher.id, timeMs: state.timeMs }],
   };
 }

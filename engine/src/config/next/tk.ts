@@ -112,36 +112,33 @@ export interface NextTkConfig {
 
 export const DEFAULT_NEXT_TK: NextTkConfig = {
   enabled: false,
-  // Measured on 1,000 run snaps and 1,000 pass snaps at All-Pro with run realism at 1× (2026-12-23), off → on: engine
-  // carriers 4.90 → 5.00 yd a carry and 10.97 → 11.16 a catch, a scripted person 6.44 → 6.61 and 11.45 → 11.68. Nearly
-  // half the tackles become a wrap (a second man arrives in about half of those on runs, a third on catches), held
-  // 200–500 ms for about a yard. Broken tackles rise 13–27% (the men who lose him). Flicking the truck in every wrap is
-  // worth 0.2 yd a carry more.
+  // Measured 2026-12-23 on 100 full AI games with franchise line-ups, wraps and hits together, off → on: 4.31 → 4.37 yd
+  // a carry, 7.98 → 8.32 yd an attempt, 25.1 → 26.3 points, 16.9 → 18.5 broken tackles and 0.47 → 0.33 lost fumbles a
+  // team (a hundred games is about ±0.1 yd a carry). An even match is dragged at a crawl; the yards go to the strong.
   grip: {
     perStrength: 0.6, perTackling: 0.4, perWeight: 0.25, perSpeed: 0.8, evenSpeed: 0.75, fromBehind: 0.35,
-    holdMs: 150, perEdgeMs: 500, spreadMs: 300, minMs: 150, maxMs: 1100,
-    slow: 0.24, perEdgeSlow: 0.22, minSlow: 0.12, maxSlow: 0.5, helperSlow: 0.5, biteMs: 100,
-    escape: 0.1, perEdgeEscape: 0.2, maxEscape: 0.3,
+    holdMs: 100, perEdgeMs: 500, spreadMs: 300, minMs: 150, maxMs: 1100,
+    slow: 0.1, perEdgeSlow: 0.2, minSlow: 0.05, maxSlow: 0.3, helperSlow: 0.5, biteMs: 100,
+    escape: 0.05, perEdgeEscape: 0.15, maxEscape: 0.25,
     helpReachYds: 0.3, helpMs: 150, maxHolders: 4, stripPerHelper: 0.15,
     moves: ['truck', 'stiffArm', 'spin', 'protect'], moveFactor: 0.25, failMs: 100,
     closeYps: 4,
   },
-  // Measured on 4,000 snaps of each kind, all 15 playbook plays in turn, at ten times the fumble chance, so fumbles can be counted (2026-12-23): 17% of
-  // the tackles on runs and 8–9% on catches end in a hit (a second man's included). Fumbles a tackle, off → on: runs
-  // 16.8 → 16.6% (engine carrier) and 15.7 → 17.4% (a person's), catches 18.8 → 17.1% and 15.4 → 12.6%; all together
-  // 16.7 → 16.4%. Plays that end in more
-  // hits run 10–15% higher (inside zone and power; a pass with no play called). With `jar` 3 they had gone up by a quarter to two thirds. engine/test/next/tkHit.test.ts holds it.
+  // Measured on 4,000 snaps of each kind, all 15 playbook plays in turn, at ten times the fumble chance so fumbles can be
+  // counted (2026-12-23): 13% of the tackles on runs and 6–7% on catches end in a hit (a second man's included). Fumbles
+  // a tackle, off → on: runs 16.8 → 16.4% (engine carrier) and 15.7 → 16.7% (a person's), catches 18.8 → 16.3% and
+  // 15.4 → 12.4%. Plays that end in more hits run a little higher. engine/test/next/tkHit.test.ts holds it.
   hit: {
     fromYps: 4, fullYps: 13, ownYps: 2.5, perWeight: 0.12, perStrength: 0.15,
-    lean: 5, evenPower: 0.5, minPower: 0.3,
-    chance: 0.92, offLoss: 1, bouncePerWeight: 0.12, minChance: 0.35, whiffStunFactor: 2.2,
+    lean: 4, evenPower: 0.55, minPower: 0.3,
+    chance: 1, offLoss: 0.7, bouncePerWeight: 0.08, minChance: 0.4, whiffStunFactor: 1.3,
     jar: 1.2, wrapJar: 0.83, finishPower: 0.6,
   },
-  // Measured on 6,000 third-and-9 passes with the engine's passer (2026-12-23), off → on: sacks 12.3 → 12.1% of snaps
+  // Measured on 6,000 third-and-9 passes (the playbook's in turn) with the engine's passer (2026-12-23), off → on: sacks 12.3 → 12.1% of snaps
   // for the same 7.1 yd; about half are held for a moment first, one in thirty of those shakes free; the ball comes out
   // on 11% of sacks (never before) and the defense gets it on 6%. How often it should is a judgment, not a sourced target.
   sack: {
-    holdMs: 400, perEdgeMs: 250, spreadMs: 200, minMs: 150, maxMs: 700, hitPower: 0.6, slow: 0.25,
+    holdMs: 400, perEdgeMs: 250, spreadMs: 200, minMs: 150, maxMs: 700, hitPower: 0.6, slow: 0.08,
     escape: 0.16, perEdgeEscape: 0.12, maxEscape: 0.3,
     armHit: 0.45, armStrip: 1.5, stripFactor: 5, blindFactor: 1.4, maxStrip: 0.35,
   },

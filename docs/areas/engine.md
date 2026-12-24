@@ -43,10 +43,10 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Wraps, drags, gang tackles (`next.tk`, `sim/next/tk_grip.ts`): the tackle roll in `yacTick` is unchanged; when it lands, `gripOrDown` either brings him down as before or sets `CarryState.grip`. Held: `gripSpeed` in `speedScale`, holders coast (`isHolding` in `moveDisks`) and are placed on him by `gripTick` (first thing in `yacTick`); any free defender who reaches him joins and ends it. Down always goes through `tackled` (spot = furthest he got while held). A person fights out with truck, stiff-arm, spin or protect only (`gripAllows`, `gripMoveFactor` in `moves.ts`).
 - For the drawing (AN): event `wrap` { tacklerId, carrierId, holders } when each man gets on him, `tackle.helperIds` for who helped; `renderView` shows holders as `engaged`. Tests: `engine/test/next/tkGrip.test.ts`. A hit, a dive and an arm out of a block still end it at once.
 - Wrap or big hit (`next.tk.hit`, `sim/next/tk_hit.ts`): `hitPower` 0–1 (closing speed, weight, strength) leans his style call (`hitLeanedOdds`) and sets the fumble chance (`jarFactor`); off line it holds less (`hitChanceFactor`) and a whiff keeps him out longer. For DU's hit stick: `bigHit(state, carrier, tackler, config, power, tackled)` is what a landed one does. For AN and AU: `tackle.hit`, `fumble.hit` and `brokenTackle.whiff` carry the power; the tackler is the man who hit. While the feature is on, called styles live in `PlayState.tkStyles`, not in `decisions`, so they never reach a player's record. Tests: `engine/test/next/tkHit.test.ts`.
-- In the grasp (`next.tk.sack`, `sim/next/tk_sack.ts`): a sack that lands (`trenchTick`) may hold the passer first (`PlayState.grasp`): he crawls (`graspSpeed`), the engine's QB stops deciding, a person can still throw but his arm may be hit (`graspThrow`, called from `step`), a second man or a hard hit ends it. Every sack can now lose the ball (`stripChance`; events `fumble` then `sack`, result `fumbleLost` with reason `sack`). Tests: `engine/test/next/tkSack.test.ts`.
+- In the grasp (`next.tk.sack`, `sim/next/tk_sack.ts`): a sack that lands (`trenchTick`) may hold the passer first (`PlayState.grasp`): he crawls (`graspSpeed`), the engine's QB stops deciding, a person can still throw but his arm may be hit (`graspThrow`, called from `step`), a second man or a hard hit ends it. A rusher he shakes off is a `shakeOff` event, never a `brokenTackle`. Every sack can now lose the ball (`stripChance`; events `fumble` then `sack`, result `fumbleLost` with reason `sack`). Tests: `engine/test/next/tkSack.test.ts`.
 
 ### BC
-- Nothing merged yet.
+- Stumbles (item 3, `sim/next/bc_stumble.ts`, numbers `next.bc.stumble`): a free tackler's miss, a truck or stiff-arm, or a tackle that only glances off (`glances`, asked in `yacTick` of a tackle that would hold) sets `PlayState.stumble`. `balance` 0-1 drains, his ratings and the stick along `lean` bring it back; 1 = `stumble` event `recover`, 0 = he goes down where he falls and the man who tripped him gets the `tackle`. Holding the way of the lean is best, hard hits lean wider (`leanPerSeverity`). All draws are side draws (`mix`): a snap where nothing glances or stumbles is identical to off. No move but `protect` meanwhile. TK: call `startStumble(state, defenderId, severity, config)`; the tick runs whenever `state.stumble` is set, BC's switch or not. Tests: `engine/test/next/bc_stumble.test.ts`.
 
 ### QB
 - Nothing merged yet.
@@ -58,7 +58,9 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Nothing merged yet.
 
 ### OL
-- Nothing merged yet.
+- Pocket with a shape (`next.ol.pocket`, `sim/next/ol_pocket.ts`; hooks in `sim/trenches.ts`): the widest rusher a side is an edge (`isEdge`), his blocker kick-slides, mirrors and rides him round an arc to a corner behind the passer; the inside is a firm wall; the line slides to its rushers (`slideProtection`). Passer stepped up past the edge: he is ridden by. Drifted past 7.6 yd: he gets off far more. The engine's passer climbs by himself (`climbPocket`, through `qb.move`) and feels an edge from 4.1 yd, not 4.5.
+- Gotcha: the engine passer's sacks swing hard on `edge.feelYds` (4.5: 0.9 a game, 4.1: 2.2, 3.8: 4.2; 60 games each). The rush clock (a passer who never throws) does not move with it.
+- No rolls added. The edges are fixed at the snap (`LineState.edges`): a stunt, or a man you send late yourself, doesn't change who is one. Test: `engine/test/next_ol_pocket.test.ts`.
 
 ### CV
 - Nothing merged yet.

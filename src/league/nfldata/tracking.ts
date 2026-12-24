@@ -114,7 +114,13 @@ export class Tracker {
       case 'handoff': this.ballOut = true; this.take(e.toId, s.losY); break;
       case 'directSnap': this.ballOut = true; this.take(e.toId, s.losY); break;
       case 'catch': { const c = s.disks.find((d) => d.id === e.receiverId); this.take(e.receiverId, c ? c.pos.y : s.losY); break; }
-      case 'fumble': { const c = s.disks.find((d) => d.id === e.carrierId), n = c ? nearest(s.disks, c.pos) : null; if (n && this.ffBy < 0) this.ffBy = slotOf(n.d.id); break; }
+      case 'fumble': {
+        const c = s.disks.find((d) => d.id === e.carrierId), n = c ? nearest(s.disks, c.pos) : null;
+        // On a sack the man who made it forced it; else the nearest man.
+        const by = s.events.find((x) => x.type === 'sack')?.rusherId ?? n?.d.id;
+        if (by && this.ffBy < 0) this.ffBy = slotOf(by);
+        break;
+      }
       case 'tackle': {
         if (this.tklBy < 0) this.tklBy = slotOf(e.tacklerId);
         if (this.carrier === e.carrierId && this.contactY === null) { const c = s.disks.find((d) => d.id === e.carrierId); if (c) this.contactY = c.pos.y; }

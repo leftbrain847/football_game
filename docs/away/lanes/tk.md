@@ -10,6 +10,10 @@
 - 21:12 item 2's independent review: fail (fumbles up a quarter or more, and my note said otherwise from too small a sample). Retuned at ten times the chance, now level; the second man gets the tackle; small men bounce off; styles stay out of careers. A second review follows.
 - 21:36 item 2's second review: pass with nits, both fixed.
 - 21:38 both numbered items built, so the next-best tackling gap: sacks (`tk-sacks`). Held in the grasp with a moment to throw, and the ball can come out. Before this no sack ever lost the ball.
+- 21:44 #435's CI: the area check failed (I had not updated game_screen's notes). Fixed; brought up to date with BC's stumbles (a held man never stumbles, a stumbling one can't drag); retuned on 100 full games, where the first numbers gave the runner half a yard too much.
+- 22:11 item 2 brought onto item 1 and BC; wraps and hits retuned together on 100 full games: 4.31 → 4.37 yd a carry.
+- 22:15 sacks' independent review: fail when on (a play could be a throw and a sack, a stale wind-up, strip sacks not sacks to house rules, the wrong man credited with the strip). All fixed, each with a test. Second review next.
+- 21:56 ankle tackles' independent review: fail (men who would have got there dived and took themselves out, which gave free long runs). Being rebuilt as a last man's last chance.
 
 ## Questions
 - Q1: how often should a sack cost the ball? Recommendation and default taken: about 1 sack in 9 comes loose, half of those lost (`stripFactor` 5). It is my judgment; TQ may have a sourced number.

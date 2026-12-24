@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyHumanInputs, applyPlay, createPlay, fromJsonl, playSetupOf, runPlay, sack, startSeries, step, toJsonl, type DeepPartial, type GameConfig, type PlayerInput, type PlayState, type ResolvedConfig, type ScheduledInput, type Stone } from '../../src';
+import { applyHumanInputs, applyPlay, createPlay, fromJsonl, playFacts, playSetupOf, renderView, runPlay, sack, startSeries, step, toJsonl, type DeepPartial, type GameConfig, type PlayerInput, type PlayState, type ResolvedConfig, type ScheduledInput, type Stone } from '../../src';
 import { graspOrSack, graspThrow, graspTick, sackNow, stripChance } from '../../src/sim/next/tk_sack';
 import { SETUP, fullConfig, play } from '../helpers';
 
@@ -26,6 +26,15 @@ const seeds = (n: number): number[] => Array.from({ length: n }, (_, i) => Math.
 const snap = (cfg: ResolvedConfig, seed: number, inputs: ScheduledInput[] = []) => runPlay({ config: cfg, setup: { ...SETUP, seed, down: 3, yardsToGoal: 70 }, inputs: [{ tick: 1, input: { type: 'snap' } }, ...inputs] });
 
 describe('in the grasp', () => {
+  it('even a passer on the run is stopped: his speed goes in his arms', () => {
+    const cfg = held(500), p = pocket(cfg), far = (hold: boolean): number => {
+      let s: PlayState = { ...(hold ? grab(cfg, p) : { ...p.s, line: null }), qb: { ...p.s.qb, move: { x: 1, y: 0 } } };
+      for (let i = 0; i < 8; i++) s = step(s, [], cfg);
+      return s.disks.find((d) => d.id === p.qb.id)!.pos.x - p.qb.pos.x;
+    };
+    expect(far(true)).toBeLessThan(0.6 * far(false));
+  });
+
   it('held: still up, dragged slowly, the rusher on him, then sacked by the man who had him', () => {
     const cfg = held(400), p = pocket(cfg);
     let s = grab(cfg, p);
@@ -37,6 +46,7 @@ describe('in the grasp', () => {
       s = step(s, [], cfg);
       const q = s.disks.find((d) => d.id === p.qb.id)!, r = s.disks.find((d) => d.id === p.r.id)!;
       expect(Math.hypot(q.vel.x, q.vel.y)).toBeLessThan(2.6);
+      if (s.phase === 'live') expect(renderView(s, cfg).players.find((d) => d.id === p.r.id)!.action).toBe('engaged');
       expect(Math.hypot(q.pos.x - r.pos.x, q.pos.y - r.pos.y)).toBeLessThan(1.25);
     }
     expect(s.timeMs - t0).toBe(400);
@@ -50,6 +60,10 @@ describe('in the grasp', () => {
     const p = pocket(cfg), s = grab(cfg, p), second = s.disks.find((d) => d.id === p.ids[1])!;
     const end = graspOrSack(s, p.qb, second, cfg, sack);
     expect(end.result).toMatchObject({ kind: 'sack', tacklerId: p.r.id });
+    // The harder second man's hit is what may knock it out.
+    const loose = fullConfig(TK({ stripFactor: 6, maxStrip: 1 })), runner = { ...second, pos: { x: p.qb.pos.x, y: p.qb.pos.y + 1.2 }, vel: { x: 0, y: -14 } };
+    const outs = (r2: Stone): number => seeds(600).filter((rng) => graspOrSack({ ...s, rng }, p.qb, r2, loose, sack).events.some((e) => e.type === 'fumble')).length;
+    expect(outs(runner)).toBeGreaterThan(1.5 * outs({ ...runner, vel: { x: 0, y: 0 } }));
   });
 
   it('a throw still gets out, unless his arm is hit; he can no longer run', () => {
@@ -66,16 +80,61 @@ describe('in the grasp', () => {
     expect(ran.yac).toBeNull();
     expect(ran.grasp).toBeDefined();
     // Not in anyone's arms, a throw never asks.
-    expect(graspThrow(p.s, cfg, sack)).toBe(p.s);
+    const thrown = step({ ...p.s, line: null }, [{ type: 'throw', receiverId: to }], cfg);
+    expect(graspThrow(p.s, thrown, cfg, sack)).toBe(thrown);
+  });
+
+  it('one throw, one risk: two in a tick are never both a throw and a sack, and a throw to nobody costs nothing', () => {
+    const p = pocket(held(600, { armHit: 0.5 })), cfg = held(600, { armHit: 0.5 }), s = grab(cfg, p);
+    const [a, b] = s.disks.filter((d) => d.role === 'WR').map((d) => d.id), ol = s.disks.find((d) => d.role === 'OL')!.id;
+    let sacks = 0;
+    for (const rng of seeds(300)) {
+      const n = step({ ...s, rng }, [{ type: 'throw', receiverId: a! }, { type: 'throw', receiverId: b! }], cfg);
+      const threw = n.events.some((e) => e.type === 'throw'), down = n.events.some((e) => e.type === 'sack');
+      expect(threw).not.toBe(down);
+      expect(n.grasp).toBeUndefined();
+      if (down) sacks++;
+      const nobody = step({ ...s, rng }, [{ type: 'throw', receiverId: ol }], cfg);
+      expect(nobody.phase).toBe('live');
+      expect(nobody.grasp).toBeDefined();
+    }
+    expect(sacks / 300).toBeCloseTo(0.5, 1);
+  });
+
+  it('his arm hit, the ball comes out more often than when he just goes down; thrown away, the hold is over', () => {
+    const cfg = held(600, { armHit: 1, armStrip: 3, stripFactor: 8, maxStrip: 1 }), p = pocket(cfg), s = grab(cfg, p), to = s.disks.find((d) => d.role === 'WR')!.id;
+    const fum = (f: (x: PlayState) => PlayState): number => seeds(500).filter((rng) => f({ ...s, rng }).events.some((e) => e.type === 'fumble')).length;
+    expect(fum((x) => step(x, [{ type: 'throw', receiverId: to }], cfg))).toBeGreaterThan(2 * fum((x) => sackNow(x, p.qb, p.r, 0, cfg, sack)));
+    const safe = held(600, { armHit: 0 }), away = step(grab(safe, p), [{ type: 'throwAway' }], safe);
+    expect(away.result!.reason).toBe('throwaway');
+    expect(away.grasp).toBeUndefined();
+  });
+
+  it('grabbed as he winds up, that throw is off, so shaken free he never fires a stale one', () => {
+    const cfg = held(400), p = pocket(cfg), to = p.s.disks.find((d) => d.role === 'WR')!;
+    const s = grab(cfg, { ...p, s: { ...p.s, qb: { ...p.s.qb, windup: { targetId: to.id, aim: { ...to.pos }, arriveMs: p.s.timeMs + 900, releaseAtMs: p.s.timeMs + 100 } } } });
+    expect(s.qb.windup).toBeNull();
+  });
+
+  it('dragged up to the line he is down there, never a runner in a man\u2019s arms', () => {
+    const cfg = held(700), p = pocket(cfg), q = { ...p.qb, pos: { x: 26, y: p.s.losY - 0.1 } }, r1 = { ...p.r, pos: { x: 26, y: p.s.losY + 1 } };
+    let s = graspOrSack({ ...p.s, disks: p.s.disks.map((d) => (d.id === q.id ? q : d.id === r1.id ? r1 : d)), qb: { ...p.s.qb, move: { x: 0, y: 1 } } }, q, r1, cfg, sack);
+    for (let i = 0; i < 6 && s.phase === 'live'; i++) s = step(s, [], cfg);
+    expect(s.yac).toBeNull();
+    expect(s.result!.reason).toBe('sack');
   });
 
   it('shaken off: the rusher is out of it for a moment and the play goes on', () => {
     const cfg = held(200, { escape: 1, maxEscape: 1 }), p = pocket(cfg);
     let s = grab(cfg, p);
-    for (let i = 0; i < 4; i++) s = step(s, [], cfg);
+    const seen: string[] = [];
+    for (let i = 0; i < 4; i++) { s = step(s, [], cfg); seen.push(...s.events.map((e) => e.type)); }
     expect(s.phase).toBe('live');
     expect(s.grasp).toBeUndefined();
     expect(s.disks.find((d) => d.id === p.r.id)!.stunUntilMs).toBeGreaterThan(s.timeMs);
+    // Nobody broke a tackle: that is a runner's.
+    expect(seen).toContain('shakeOff');
+    expect(seen).not.toContain('brokenTackle');
   });
 
   it('nobody blocks the man who has him, and a stunned or beaten rusher lets go', () => {
@@ -111,7 +170,7 @@ describe('the ball comes out', () => {
       expect(s.result!.yards).toBeCloseTo(-6, 9);
       if (!f) { expect(s.result!.kind).toBe('sack'); continue; }
       out++;
-      if (s.result!.kind === 'fumbleLost') { lost++; expect(f).toMatchObject({ carrierId: p.qb.id, recoveredById: p.r.id }); } else expect(s.result!.kind).toBe('sack');
+      if (s.result!.kind === 'fumbleLost') { lost++; expect(s.result).toMatchObject({ reason: 'sack', tacklerId: p.r.id, winnerId: p.r.id, targetId: p.qb.id }); expect(playFacts(s, cfg)).toMatchObject({ sack: true, fumbleLost: true }); expect(f).toMatchObject({ carrierId: p.qb.id, recoveredById: p.r.id }); } else expect(s.result!.kind).toBe('sack');
     }
     expect(Math.abs(out / 1000 - want)).toBeLessThan(0.05);
     expect(lost / out).toBeGreaterThan(0.4);
