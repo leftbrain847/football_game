@@ -4,7 +4,7 @@
  * football work set has the clips (kits/football/motion/work.js). Pure: the field steps it, the kit plays it.
  */
 import type { PlayerAction, PlayerView, SimEvent, Vec } from '../../../engine/src';
-import { turnTo, watchOf, type Watch, type WatchView, type Way } from './mo_move';
+import { isPasser, turnTo, watchOf, type Watch, type WatchView, type Way } from './mo_move';
 
 export interface ActConfig {
   /** A cut: his run turning this fast (rad/s) for `forS`, at a speed in this range (m/s): the plant plays from `from` s in, at `rate`. */
@@ -17,10 +17,13 @@ export interface ActConfig {
   drive: { on: number; off: number; mps: number };
   /** His speeding up and turning are read over about this long, s (the sim moves in 50 ms steps). */
   readS: number;
-  /** A passer slower than `setMps` throws set; backing away from his target past `backDeg` he throws off his back foot; else on the run, straight within `aheadDeg`. */
-  throwing: { setMps: number; backDeg: number; aheadDeg: number; lastS: number };
-  /** A catch this near a sideline (yd) is a toe tap; one facing back at the passer under `turnMps` turns upfield. */
-  catching: { sidelineYds: number; turnMps: number; tapS: number; turnS: number };
+  /**
+   * A passer slower than `setMps` throws planted: set, or off his back foot when he backs away from the target (past
+   * `backDeg`, faster than `stillMps`). Faster, on the run: straight within `aheadDeg`, else across his body or opened up.
+   */
+  throwing: { stillMps: number; setMps: number; backDeg: number; aheadDeg: number; lastS: number };
+  /** A catch this near a sideline (yd), at no more than `tapMps` (m/s; faster he runs through it), is a toe tap; one facing back at the passer under `turnMps` turns upfield. */
+  catching: { sidelineYds: number; tapMps: number; turnMps: number; tapS: number; turnS: number };
   /** A defender this near the ball carrier (yd) and this slow (m/s) chops his feet. */
   chop: { yds: number; mps: number };
 }
@@ -31,8 +34,8 @@ export const DEFAULT_ACTS: ActConfig = {
   restS: 0.7,
   drive: { on: 3, off: 1, mps: 5.5 },
   readS: 0.06,
-  throwing: { setMps: 1.3, backDeg: 110, aheadDeg: 40, lastS: 0.8 },
-  catching: { sidelineYds: 1.6, turnMps: 3.2, tapS: 0.62, turnS: 0.6 },
+  throwing: { stillMps: 1.3, setMps: 3.2, backDeg: 110, aheadDeg: 40, lastS: 0.8 },
+  catching: { sidelineYds: 1.6, tapMps: 4, turnMps: 3.2, tapS: 0.62, turnS: 0.6 },
   chop: { yds: 3.2, mps: 2 },
 };
 
@@ -82,8 +85,8 @@ export interface ActInput {
 
 /** The throw for his platform: how fast he moves, and where the target is off his run (degrees, his left +). */
 export function throwFor(speedMps: number, offDeg: number, c: ActConfig['throwing'] = DEFAULT_ACTS.throwing): string {
+  if (speedMps > c.stillMps && Math.abs(offDeg) > c.backDeg) return 'throw_back';
   if (speedMps < c.setMps) return 'throw_set';
-  if (Math.abs(offDeg) > c.backDeg) return 'throw_back';
   return Math.abs(offDeg) <= c.aheadDeg ? 'throw_run' : offDeg > 0 ? 'throw_open' : 'throw_across';
 }
 
@@ -94,7 +97,7 @@ export function catchFor(i: Pick<ActInput, 'pos' | 'facing' | 'widthYds'>, speed
   const near = Math.min(i.pos.x, i.widthYds - i.pos.x), out = i.pos.x < i.widthYds / 2 ? Math.PI : 0;
   // Only a line at his side: facing it or with his back to it, the clip's reach would go along the field.
   const side = turnTo(i.facing, out);
-  if (near <= c.sidelineYds && Math.abs(Math.abs(side) - HALF) < HALF / 2) return side > 0 ? 'toe_tap_l' : 'toe_tap_r';
+  if (near <= c.sidelineYds && speedMps <= c.tapMps && Math.abs(Math.abs(side) - HALF) < HALF / 2) return side > 0 ? 'toe_tap_l' : 'toe_tap_r';
   if (speedMps < c.turnMps && Math.sin(i.facing) < -0.5) return turnTo(i.facing, HALF) > 0 ? 'catch_turn_l' : 'catch_turn_r';
   return null;
 }
@@ -143,35 +146,43 @@ export function stepActs(st: ActState, i: ActInput, dtS: number, c: ActConfig = 
 
 /**
  * What his body answers to while a throw plays out, over `watchOf`: planted, he stays square to where it went; on the run
- * he runs on (null), the clip turning his shoulders. Undefined: no throw under way.
+ * he runs on, turned toward it, the clip turning his shoulders the rest of the way. Undefined: no throw under way.
  */
-export function throwWatch(st: ActState): Watch | null | undefined {
+export function throwWatch(st: ActState): Watch | undefined {
   const name = st.act?.name;
   if (!name?.startsWith('throw_') || !st.aim) return undefined;
-  return name === 'throw_set' || name === 'throw_back' ? { at: st.aim, when: 'square' } : null;
+  return { at: st.aim, when: name === 'throw_set' || name === 'throw_back' ? 'square' : 'glance' };
 }
 
-/** What the kit is told about a man's moments this frame. */
-export interface ActShown { act: Act | null; fresh: boolean; driving: boolean; chopping: boolean }
+/** What the kit is told about a man's moments this frame. `passer`: he has the ball to throw (not a runner yet). */
+export interface ActShown { act: Act | null; fresh: boolean; driving: boolean; chopping: boolean; passer: boolean }
 
 /** The loops of the work set, by the loop the picker has him in and how he moves. */
 const WORK_LOOP: Record<string, Partial<Record<Way, string>>> = {
   run: { still: 'ready', back: 'backpedal_run' },
   idle: { still: 'ready', forward: 'ready' },
-  qb_drop: { still: 'qb_set' },
   pass_set: { left: 'set_slide_left', right: 'set_slide_right', forward: 'set_step_up' },
 };
+/** A passer's feet by how he moves in the pocket; going forward he steps up in it, or past this speed (m/s) rolls out at a run. */
+const PASSER_LOOP: Record<Way, string> = { still: 'qb_set', back: 'qb_drop', left: 'qb_slide_left', right: 'qb_slide_right', forward: 'qb_step_up' };
+const ROLL_MPS = 3;
+
+/** Whether the act goes over what the picker has: a throw over anything, a catch's finish over the catch or a loop, a plant or a brake over a run. */
+function goesOver(act: Act, pick: string, loop: boolean): boolean {
+  if (act.name.startsWith('throw_')) return true;
+  return act.over ? loop || pick.startsWith('catch') : loop && (pick === 'run' || pick === 'carry');
+}
 
 /**
- * What he plays: the act under way (over a clip the events picked only if it goes `over`), else the loop for how he moves,
- * else what the picker had. `loop`: the picker is on a loop, not a one-shot; `carrying`: he has the ball under his arm.
+ * What he plays: the act under way where it goes over what the picker has (`goesOver`; his own juke or spin always wins),
+ * else the loop for how he moves, else what the picker had. `loop`: the picker is on a loop, not a one-shot.
  */
-export function workAction(pick: string, s: ActShown, way: Way, o: { loop: boolean; carrying: boolean; speedMps: number }): string {
-  if (s.act && (s.act.over || (o.loop && (pick === 'run' || pick === 'carry')))) return s.act.over || pick === 'run' ? s.act.name : `${s.act.name}_carry`;
+export function workAction(pick: string, s: ActShown, way: Way, o: { loop: boolean; speedMps: number }): string {
+  if (s.act && goesOver(s.act, pick, o.loop)) return !s.act.over && pick === 'carry' ? `${s.act.name}_carry` : s.act.name;
   if (!o.loop) return pick;
+  if (s.passer && (pick === 'qb_drop' || pick === 'carry')) return way === 'forward' && o.speedMps > ROLL_MPS ? 'qb_roll' : PASSER_LOOP[way];
   if (way === 'forward' && s.driving && (pick === 'run' || pick === 'carry')) return pick === 'run' ? 'drive_out' : 'drive_out_carry';
   if (pick === 'run' && s.chopping && way === 'forward') return 'chop_feet';
-  if (pick === 'qb_drop' && o.speedMps < 0.5) return 'qb_set';
   return WORK_LOOP[pick]?.[way] ?? pick;
 }
 
@@ -183,6 +194,7 @@ export const DEFAULT_LOOK_YDS = 1.3;
  * who has it, a pass blocker the nearest rusher, a receiver who has stopped his passer. Null: where his clip looks.
  */
 export function lookOf(p: Pick<PlayerView, 'id' | 'side' | 'role' | 'action' | 'pos' | 'vel'>, v: WatchView): Vec | 'ball' | null {
+  if (v.phase === 'live' && isPasser(p, v)) return Math.hypot(p.vel.x, p.vel.y) > 3 ? watchOf(p, v)!.at : null;
   if (v.phase !== 'live' || v.ball.carrierId === p.id || p.action === 'engaged' || p.action === 'down' || p.action === 'tackle') return null;
   if (v.ball.status === 'inFlight') return p.role === 'OL' || p.role === 'DL' ? null : 'ball';
   if (p.side === 'offense' && p.action !== 'block' && Math.hypot(p.vel.x, p.vel.y) > 1.5) return null;
@@ -190,5 +202,13 @@ export function lookOf(p: Pick<PlayerView, 'id' | 'side' | 'role' | 'action' | '
 }
 
 /** Whether the ball is out in both hands: a passer's hold at his chest, or a catch's finish until it is secured (s in, 3d_engine's marks). */
-const IN_HANDS_S: Record<string, number> = { qb_drop: Infinity, qb_set: Infinity, qb_hitch: Infinity, toe_tap_l: 0.33, toe_tap_r: 0.33, catch_turn_l: 0.3, catch_turn_r: 0.3 };
+const IN_HANDS_S: Record<string, number> = { qb_drop: Infinity, qb_set: Infinity, qb_hitch: Infinity, qb_slide_left: Infinity, qb_slide_right: Infinity, qb_step_up: Infinity, qb_roll: Infinity, toe_tap_l: 0.33, toe_tap_r: 0.33, catch_turn_l: 0.3, catch_turn_r: 0.3 };
 export const inHands = (action: string, act: Act | null): boolean => (IN_HANDS_S[action] ?? 0) > (act?.name === action ? act.t : 0);
+
+/** The clips let the ball go about this long into a throw (s), and the drawn ball is on its flight this long after: until then it leaves with the hand. */
+export const THROW_HAND = { releaseS: 0.1, outS: 0.12 };
+/** How much of the drawn ball is still in the thrower's hand, `t` s into his throw: 1 until the release, 0 on its flight. */
+export const inThrowHand = (t: number, c = THROW_HAND): number => {
+  const k = Math.min(1, Math.max(0, (t - c.releaseS) / c.outS));
+  return 1 - k * k * (3 - 2 * k);
+};

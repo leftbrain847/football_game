@@ -58,9 +58,10 @@ export const newMoveDraw = (facing: number): MoveDrawState => ({ way: 'forward',
 
 /**
  * What he watches, and when his body answers to it: `moving` while he moves too (a defender, a lineman in his pass set, a
- * passer letting it go), `stopped` only once he has stopped (a receiver), `square` whatever his feet do (a planted throw).
+ * passer letting it go), `stopped` only once he has stopped (a receiver), `square` whatever his feet do (a planted throw),
+ * `glance` he runs on, turned toward it as far as his feet allow (a throw on the run).
  */
-export interface Watch { at: Vec; when: 'moving' | 'stopped' | 'square' }
+export interface Watch { at: Vec; when: 'moving' | 'stopped' | 'square' | 'glance' }
 
 /** Shortest turn from `a` to `b`, radians. */
 export const turnTo = (a: number, b: number): number => {
@@ -116,7 +117,7 @@ export function stepMoveDraw(st: MoveDrawState, i: { pos: Vec; vel: Vec; ahead: 
   const forS = way === st.way ? st.forS + dtS : 0;
   // Backing up or sliding, he keeps his chest on what he watches as far as his feet allow.
   const feet = facingFor(way, moving), give = c.giveDeg / DEG;
-  const target = way === 'forward' || to === null ? feet : feet + Math.max(-give, Math.min(give, turnTo(feet, to)));
+  const target = (way === 'forward' && i.watch.when !== 'glance') || to === null ? feet : feet + Math.max(-give, Math.min(give, turnTo(feet, to)));
   // Right after a change his hips turn; from then on he follows his run as fast as the sim turns him.
   const rate = forS < Math.PI / c.turn.way ? c.turn.way : c.turn.run;
   return { ...rest, way, forS, facing: slew(st.facing, target, rate * dtS) };
@@ -136,20 +137,29 @@ export const movedAction = (action: string, way: Way | undefined): string => (wa
 export interface WatchView {
   phase: string;
   playType: 'run' | 'pass';
+  /** Someone is running with the ball. */
+  carry: boolean;
   ball: { status: string; carrierId: string | null; pos: Vec; to?: Vec | null };
   players: readonly Pick<PlayerView, 'id' | 'side' | 'role' | 'action' | 'pos'>[];
 }
+
+/** He has the ball to throw: the QB on a pass, not a runner yet. */
+export const isPasser = (p: Pick<PlayerView, 'id' | 'role'>, v: WatchView): boolean => p.role === 'QB' && v.playType === 'pass' && !v.carry && v.ball.status === 'held' && v.ball.carrierId === p.id;
+/** How far downfield (yd) a passer's eyes are: straight ahead, wherever he slides to. */
+const DOWNFIELD_YDS = 25;
 
 /** A lineman in his pass set squares up to the nearest rusher this close (yd), else straight downfield. */
 export const SET_WATCH_YDS = 6;
 
 /**
- * What a man watches on a live play: a defender the ball (the man who has it, or the ball in the air); a passer letting it
- * go, where it goes; a lineman in his pass set the nearest rusher; a receiver his passer, once he has stopped. The man
- * with the ball, and anyone locked in a block, on the ground or in a tackle: nothing.
+ * What a man watches on a live play: the passer the field ahead of him; a defender the ball (the man who has it, or the ball in the air); a passer letting it
+ * go, where it goes; a lineman in his pass set the nearest rusher; a receiver his passer, once he has stopped. A
+ * runner with the ball, and anyone locked in a block, on the ground or in a tackle: nothing.
  */
 export function watchOf(p: WatchView['players'][number], v: WatchView): Watch | null {
-  if (v.phase !== 'live' || v.ball.carrierId === p.id) return null;
+  if (v.phase !== 'live') return null;
+  if (isPasser(p, v)) return { at: { x: p.pos.x, y: p.pos.y + DOWNFIELD_YDS }, when: 'moving' };
+  if (v.ball.carrierId === p.id) return null;
   if (p.action === 'throw') return Math.hypot(v.ball.pos.x - p.pos.x, v.ball.pos.y - p.pos.y) > 0.3 ? { at: v.ball.pos, when: 'moving' } : null;
   if (p.action === 'block' && v.playType === 'pass') {
     let at: Vec = { x: p.pos.x, y: p.pos.y + SET_WATCH_YDS }, best = SET_WATCH_YDS;

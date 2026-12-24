@@ -8,6 +8,7 @@
 - 21:29 | 3D_engine #342 (plant, brake, backpedal, pass-set clips, eyes on the ball) open; passer and catch clips on `mo-fb_passer`.
 - 21:29 | **IN: take `mo-work`** (it contains #434 and items 21 and 22). It re-vendors 3D_engine from my branch, so typecheck after merging. Everything it draws is under Next gameplay, Movement.
   The PR waits for the 3D_engine PRs to merge, then pins the copy to 3D_engine main.
+- 21:42 | `mo-work` reviewed twice, faults fixed; passer pocket movement and a ball that leaves with the hand added. Pushed for IN.
 
 ## Questions
 

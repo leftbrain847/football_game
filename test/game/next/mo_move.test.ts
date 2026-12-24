@@ -9,7 +9,7 @@ import { FieldPlay } from '../../../src/client/game/world';
 import { yawOf } from '../../../src/game/frame';
 import { shownFacing } from '../../../src/game/passer_facing';
 import { newTeam } from '../../../src/teams';
-import type { FigureInput, PlayerKit } from '../../../src/client/game/players';
+import type { FigureInput, PlayerKit, PlayerOptions } from '../../../src/client/game/players';
 
 const DOWN = Math.PI / 2, DEG = 180 / Math.PI;
 /** Run one man for `s` seconds at a velocity (m/s), watching a spot far off in `watching`'s direction (radians). */
@@ -62,6 +62,11 @@ describe('the way a man moves', () => {
     expect(Math.abs(turnTo(run(newMoveDraw(DOWN), { x: 0, y: 0.1 }, -DOWN, 1, 'stopped').facing, -DOWN))).toBeLessThan(0.01);
     expect(Math.abs(turnTo(run(newMoveDraw(0), { x: 0, y: 5 }, null, 0.5).facing, DOWN))).toBeLessThan(0.01);
   });
+  it('throwing on the run he runs on, turned toward it no further than his feet allow', () => {
+    const s = run(newMoveDraw(0), { x: 5, y: 0 }, DOWN, 1, 'glance');
+    expect(s.way).toBe('forward');
+    expect(s.facing * DEG).toBeCloseTo(C.giveDeg);
+  });
   it('the lean reads the turn of his run, on his own side, and never a hip turn', () => {
     let st = run(newMoveDraw(DOWN), { x: 0, y: 6 }, null, 0.5);
     const was = st.leanTo;
@@ -92,12 +97,12 @@ describe('the switch', () => {
 describe('on the field', () => {
   /** A kit that only records what each man is told, by frame. */
   const recorder = () => {
-    const seen: { id: string; input: FigureInput; yaw: number }[] = [];
+    const seen: { id: string; input: FigureInput; yaw: number }[] = [], built: PlayerOptions[] = [];
     const kit = {
       name: 'rec', team: () => 0, disposeTeam() {},
-      player: () => { const root = new THREE.Group(); return { root, animate: (input: FigureInput) => { seen.push({ id: input.id!, input, yaw: root.rotation.y }); }, dispose() {} }; },
+      player: (_: unknown, o: PlayerOptions) => { built.push(o); const root = new THREE.Group(); return { root, animate: (input: FigureInput) => { seen.push({ id: input.id!, input, yaw: root.rotation.y }); }, dispose() {} }; },
     } as unknown as PlayerKit;
-    return { kit, seen };
+    return { kit, seen, built };
   };
   const views: RenderView[] = [];
   beforeAll(() => {
@@ -108,12 +113,16 @@ describe('on the field', () => {
     for (let i = 0; i < 40 && s.phase === 'live'; i++) views.push(renderView((s = step(s, [], cfg)), cfg));
   });
   const draw = (on: boolean) => {
-    const { kit, seen } = recorder(), a = newTeam();
+    const { kit, seen, built } = recorder(), a = newTeam();
     const f = new FieldPlay({ add() {} }, kit, [a, { ...a, seed: a.seed + 1 }], ['home', 'away'], { widthYds: 53.3, totalYds: 120 }, 0.9144, 10);
     if (on) f.setMovement(true);
     f.setPlay(views[0]!, 0);
     const o = { routes: [], snapMs: null, dots: [], snappedId: null, aim: null, landing: null, tints: {}, selectedId: null, showTints: false, carrierId: null, camera: { x: 0, y: 5, z: 0 }, lens: { fovDeg: 14, device: 'phone' as const } };
     for (let i = 1; i < views.length; i++) for (const al of [1 / 3, 2 / 3, 1]) f.frame(views[i - 1]!, views[i]!, al, 1 / 60, o);
+    // The next play starts with nobody mid-act.
+    f.setPlay(views[0]!, 0);
+    expect((f as unknown as { acts: Map<string, unknown> }).acts.size).toBe(0);
+    expect(built.every((x) => (x.movement ?? false) === on)).toBe(true);
     return seen;
   };
   it('off, nobody is told a way and all face as the sim turns them; on, someone gives ground facing the ball, in the same places', () => {
@@ -125,12 +134,14 @@ describe('on the field', () => {
     expect(on.some((x) => x.input.side === 'defense' && x.input.move3d?.way === 'back')).toBe(true);
     expect(on.map((x) => [x.id, x.input.speedMps])).toEqual(off.map((x) => [x.id, x.input.speedMps]));
   });
-  it('watches: a defender the ball, a lineman in his pass set the nearest rusher, the man with the ball nothing', () => {
+  it('watches: a defender the ball, a lineman in his pass set the nearest rusher, a passer downfield, a runner nothing', () => {
     const v = views[10]!, qb = v.players.find((p) => p.id === v.ball.carrierId)!, d = v.players.find((p) => p.side === 'defense' && p.action === 'run')!;
-    expect(watchOf(qb, v)).toBeNull();
+    expect(watchOf(qb, { ...v, playType: 'pass' })!.at.y).toBeGreaterThan(qb.pos.y);
+    expect(watchOf(qb, { ...v, playType: 'pass', carry: true })).toBeNull();
+    expect(watchOf(qb, { ...v, playType: 'run' })).toBeNull();
     expect(watchOf(d, v)).toEqual({ at: qb.pos, when: 'moving' });
     const set = { id: 'x', side: 'offense' as const, role: 'OL' as const, action: 'block' as const, pos: { x: 20, y: 50 } }, rusher = { ...set, id: 'r', side: 'defense' as const, role: 'DL' as const, action: 'run' as const, pos: { x: 21, y: 52 } };
-    const view = { phase: 'live', playType: 'pass' as const, ball: v.ball, players: [set, rusher] };
+    const view = { phase: 'live', playType: 'pass' as const, carry: false, ball: v.ball, players: [set, rusher] };
     expect(watchOf(set, view)?.at).toEqual(rusher.pos);
     expect(watchOf(set, { ...view, players: [set] })?.at.y).toBeGreaterThan(set.pos.y);
   });

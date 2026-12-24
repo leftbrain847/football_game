@@ -105,6 +105,8 @@ export interface PlayerFigure {
    * (3d_engine's mirrored moves tuck it in the right arm). Absent: the carry's own side (`WorldMetrics.carry.side`).
    */
   ballSide?(): number;
+  /** Where his throwing hand is now (world m), for a ball leaving it. Absent: the kit has no hands. */
+  throwHand?(): { x: number; y: number; z: number } | null;
   /**
    * The ball out in his hands after a catch or an interception, until he tucks it: where it is between his hands (world
    * metres) and how tucked it is (0 in his hands … 1 in the carry, eased; `tuckStep`). Absent or null: tucked.
@@ -138,6 +140,8 @@ export interface PlayerKit {
   disposeTeam(team: unknown): void;
   /** Do the slow part of building this player ahead (the kit's caches: a body's sewn gear), so `player` is quick later. Kits without caches leave it out. */
   warm?(team: unknown, opts: PlayerOptions): void;
+  /** Get ready what `PlayerOptions.movement` figures need (a kit with movement clips bakes them once), so the next line-up doesn't wait for it. */
+  movement?(): void;
   /** The paired clips for a collision (kits with contact animation): a and b where each is shown now; `scale`: each body's size (default 1). */
   contact?(c: Contact, a: Root2, b: Root2, scale?: { a: number; b: number }, o?: { lungeMps?: number; lungeMaxS?: number }): ContactPair | null;
 }

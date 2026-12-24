@@ -25,8 +25,8 @@ import type { FigureBody } from '../../franchise/bridge';
 import { DEFAULT_FIGURE_DETAIL, detailScratch, FIGURE_DETAILS, pickDetails, screenShare, wantedDetail, type DetailAsk, type FigureDetail, type FigureDetailConfig } from '../../game/figure_detail';
 import type { FigureLook } from '../../game/figure_look';
 import type { CatchAt } from '../../game/motion_pick';
-import { newMoveDraw, stepMoveDraw, watchOf, type MoveDrawState } from '../../game/next/mo_move';
-import { DEFAULT_ACTS, lookOf, newActs, stepActs, throwWatch, DEFAULT_LOOK_YDS, type ActShown, type ActState } from '../../game/next/mo_acts';
+import { isPasser, newMoveDraw, stepMoveDraw, watchOf, type MoveDrawState } from '../../game/next/mo_move';
+import { DEFAULT_ACTS, inThrowHand, lookOf, newActs, stepActs, throwWatch, DEFAULT_LOOK_YDS, type ActShown, type ActState } from '../../game/next/mo_acts';
 import { LEAN_WARM, warmKeyOf, type LeanWarmConfig, type WarmBody } from '../../game/warm';
 
 export interface MarksConfig {
@@ -522,6 +522,7 @@ export class FieldPlay {
   setMovement(on: boolean): void {
     if (on === this.movement) return;
     this.movement = on;
+    if (on) this.kit.movement?.(); // while the settings sheet is up, not at the next line-up
     this.moveDraw.clear();
     this.acts.clear();
   }
@@ -531,7 +532,7 @@ export class FieldPlay {
     const ahead = lerpAngle(shownFacing(a, prev), shownFacing(p, curr), alpha), was = this.moveDraw.get(p.id), acts = this.acts.get(p.id), thrown = acts && throwWatch(acts);
     // Lined up, or after the whistle: as he is.
     const next = curr.phase === 'presnap' || !was ? newMoveDraw(ahead) : curr.phase === 'resolved' ? was
-      : stepMoveDraw(was, { pos: p.pos, vel: { x: p.vel.x * this.yardM, y: p.vel.y * this.yardM }, ahead, watch: thrown === undefined ? watchOf(p, curr) : thrown }, dtS);
+      : stepMoveDraw(was, { pos: p.pos, vel: { x: p.vel.x * this.yardM, y: p.vel.y * this.yardM }, ahead, watch: thrown ?? watchOf(p, curr) }, dtS);
     this.moveDraw.set(p.id, next);
     return next;
   }
@@ -541,11 +542,11 @@ export class FieldPlay {
     const y = this.yardM, live = curr.phase === 'live';
     const st = stepActs(this.acts.get(p.id) ?? newActs(), {
       id: p.id, action: p.action, vel: { x: p.vel.x * y, y: p.vel.y * y }, facing: mv.facing, pos: p.pos, widthYds: this.size.widthYds, tick: curr.tick, events: curr.events, way: mv.way,
-      free: live && loose && p.action !== 'engaged' && p.action !== 'block',
+      free: live && loose && p.action !== 'engaged' && p.action !== 'block' && !isPasser(p, curr),
     }, dtS);
     this.acts.set(p.id, st);
     const c = DEFAULT_ACTS.chop, has = live && p.side === 'defense' && st.speed < c.mps ? curr.players.find((x) => x.id === curr.ball.carrierId) : undefined;
-    return { act: st.act, fresh: st.fresh, driving: st.driving && live, chopping: !!has && curr.carry && Math.hypot(has.pos.x - p.pos.x, has.pos.y - p.pos.y) < c.yds };
+    return { act: st.act, fresh: st.fresh, driving: st.driving && live, passer: live && isPasser(p, curr), chopping: !!has && curr.carry && Math.hypot(has.pos.x - p.pos.x, has.pos.y - p.pos.y) < c.yds };
   }
 
   /** Where `p` looks (world m): the ball in the air, the man who has it, or the rusher he sets for (`lookOf`); null: where his clip does. */
@@ -905,6 +906,7 @@ export class FieldPlay {
     const q = this.w(pos, h);
     const from = this.ball.position.clone();
     this.ball.position.set(q.x, Math.max(this.m.ball.radiusM, q.y), q.z);
+    if (b.status === 'inFlight' && this.movement) this.leaveHand();
     if (b.status === 'inFlight') {
       const d = this.ball.position.clone().sub(from);
       if (d.lengthSq() > 1e-6) this.ball.lookAt(this.ball.position.clone().add(d));
@@ -914,6 +916,15 @@ export class FieldPlay {
       this.ballShadow.scale.setScalar(2 * (S.radiusM + S.perM * up));
       this.ballShadow.material.opacity = S.opacity / (1 + up * S.perM * 2);
     } else this.ball.rotation.set(0, this.ball.rotation.y, Math.PI / 2);
+  }
+
+  /** The ball just thrown leaves with the thrower's hand (Movement on): the sim has it away the moment the throw starts. */
+  private leaveHand(): void {
+    for (const [id, a] of this.acts) {
+      const w = a.act?.name.startsWith('throw_') ? inThrowHand(a.act.t) : 0;
+      const at = w > 0 ? this.figures.get(id)?.fig.throwHand?.() : null;
+      if (at) this.ball.position.lerp(at, w);
+    }
   }
 
   /** The run guide: a dot per hole point, faded by its opacity (the run level's guide), none when there are none. */

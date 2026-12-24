@@ -161,13 +161,14 @@ export async function loadEngineKit(): Promise<PlayerKit> {
         size.rotation.y = -turn;
         size.updateWorldMatrix(false, false); // the feet and the lean below read it this frame
         const acts = opts.movement && !f ? mv?.acts : undefined, act = acts?.act ?? null;
-        const loop = f ? f.action : movedAction(acts ? workAction(r.pick.action, acts, mv!.way, { loop: !st.cue, carrying: input.carrying, speedMps: input.speedMps }) : r.pick.action, mv?.way);
+        const loop = f ? f.action : movedAction(acts ? workAction(r.pick.action, acts, mv!.way, { loop: !st.cue, speedMps: input.speedMps }) : r.pick.action, mv?.way);
         if (f) motion.setAction(f.action, { speed: input.speedMps / body.scale, rate: f.rate ?? 1 });
         else if (act && loop.startsWith(act.name)) motion.setAction(loop, { speed: input.speedMps / body.scale, rate: act.rate, ...(acts!.fresh ? { restart: true, ...(act.from ? { from: act.from } : {}) } : {}) });
         else motion.setAction(loop, { speed: r.pick.speed / body.scale, rate: r.pick.rate, ...(r.pick.restart ? { restart: true } : {}), ...(r.pick.from ? { from: r.pick.from } : {}) });
         ballTo = ballSideOf(FOOTBALL_BALL_HAND[f ? f.action : r.pick.action], ballTo);
         ballSide = ballSideStep(ballSide, ballTo, dtS, cfg.ballSwapS);
-        tucked = acts && inHands(loop, act) ? 0 : tuckStep(tucked, f ? f.action : act?.over ? loop : r.pick.action, dtS, cfg.catchTuckS);
+        // A catch's finish has it in his hands at once (it arrived there); a passer brings it up to his chest.
+        tucked = acts && inHands(loop, act) ? (act?.over ? 0 : Math.max(0, tucked - dtS / cfg.catchTuckS)) : tuckStep(tucked, f ? f.action : act && loop === act.name && act.over ? loop : r.pick.action, dtS, cfg.catchTuckS);
         swung = Math.min(1, Math.max(0, swung + (act && !act.over && loop.endsWith('_carry') ? dtS : -dtS) / cfg.ballSwapS));
         gaze?.release();
         motion.update(dtS);
@@ -192,6 +193,7 @@ export async function loadEngineKit(): Promise<PlayerKit> {
         const hand = ballSide < 0 ? hands.right : hands.left;
         return hand ? hand.getWorldPosition(handAt) : null;
       },
+      throwHand: () => (hands.right ? hands.right.getWorldPosition(handAt) : null),
       ballSide: () => ballSide,
       caught() {
         if (swung > 0 && tucked >= 1) {
@@ -229,6 +231,7 @@ export async function loadEngineKit(): Promise<PlayerKit> {
       } else gearFor(assets, spec, outfit);
     },
     disposeTeam() {},
+    movement() { workLib(); },
     contact: kitContact(meta, cfg.clipSec),
   };
 }
