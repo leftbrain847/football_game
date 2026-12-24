@@ -37,8 +37,14 @@ export interface PbOptionConfig {
   crash: { read: number; rpo: number };
   /** The key shows which way he went after this long, ms: until then he holds his spot. */
   tellMs: number;
-  /** A key who sat keeps minding the QB this long after the give, and one who crashed keeps chasing the back this long after the pull, ms. */
+  /** A key who crashed keeps chasing the back this long after the pull, ms. */
   fooledMs: number;
+  /** One who sat goes for the back this long after the give, ms. */
+  sitReactMs: number;
+  /** An RPO key who sat covers the target from this long after the snap: aimed this far ahead of him (seconds) and this share of the way in toward the ball. */
+  coverMs: number;
+  coverLeadS: number;
+  coverInside: number;
   /** A keeper freezes the corners and safeties this long, ms, or until he is within `freezeBreakYds` of one. */
   freezeMs: number;
   freezeBreakYds: number;
@@ -87,7 +93,7 @@ export const PB_RUNS: RunPlayDef[] = [
 
 export const PB_PLAYS: PbPlayDef[] = [
   { id: 'readOption', label: 'Read option', type: 'run', runId: 'zoneRide', side: 'strong', option: { kind: 'read' } },
-  { id: 'rpoSlant', depth: 'short', label: 'RPO slant', type: 'pass', routes: { X: 'slant', Z: 'hitch' }, qbSlideId: 'hold', fake: null, reads: ['X', 'Z'], option: { kind: 'rpo', target: 'X' }, optionRunId: 'zoneRide' },
+  { id: 'rpoGlance', depth: 'short', label: 'RPO glance', type: 'pass', routes: { H: 'in', X: 'hitch', Z: 'hitch' }, qbSlideId: 'hold', fake: null, reads: ['H', 'X', 'Z'], option: { kind: 'rpo', target: 'H' }, optionRunId: 'zoneRide' },
   { id: 'rpoStick', depth: 'short', label: 'RPO stick', type: 'pass', routes: { Y: 'hitch', H: 'flat', Z: 'go' }, qbSlideId: 'hold', fake: null, reads: ['Y', 'H', 'Z'], option: { kind: 'rpo', target: 'Y' }, optionRunId: 'zoneRide' },
 ];
 
@@ -102,9 +108,13 @@ export const DEFAULT_NEXT_PB: NextPbConfig = {
     pullShare: 0.3,
     crash: { read: 0.5, rpo: 0.5 },
     tellMs: 100,
-    fooledMs: 1600,
-    freezeMs: 1700,
-    freezeBreakYds: 7,
+    fooledMs: 2400,
+    sitReactMs: 300,
+    coverMs: 500,
+    coverLeadS: 0.25,
+    coverInside: 0.1,
+    freezeMs: 2400,
+    freezeBreakYds: 4,
     crashLeadS: 0.35,
     noPitchMs: 900,
     sit: { outYds: 1, pastYds: -0.3 },

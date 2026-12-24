@@ -22,14 +22,14 @@ describe('new plays in the picker', () => {
     expect(pickerBook(on, true).map((p) => p.id)).toEqual([...std, ...added]);
     expect(new Set([...std, ...added]).size).toBe(std.length + added.length);
     expect(pbKind('readOption')).toBe('run');
-    expect(pbKind('rpoSlant')).toBe('pass');
+    expect(pbKind('rpoGlance')).toBe('pass');
     expect(pbKind('slants')).toBeUndefined();
   });
 
   it('an RPO plays at the harder of your run and pass settings', () => {
     const edge = (run: number, pass: number) => (k: 'run' | 'pass') => (k === 'run' ? run : pass);
-    expect(pbAxis('rpoSlant', edge(2, -1))).toBe('run');
-    expect(pbAxis('rpoSlant', edge(-1, 2))).toBe('pass');
+    expect(pbAxis('rpoGlance', edge(2, -1))).toBe('run');
+    expect(pbAxis('rpoGlance', edge(-1, 2))).toBe('pass');
     expect(pbAxis('readOption', edge(-1, 2))).toBe('run');
     expect(pbAxis('power', edge(1, 2))).toBeUndefined();
   });
@@ -46,7 +46,7 @@ describe('new plays in the picker', () => {
 
 describe('the read cue', () => {
   it('READ over the key at the line, then the answer once he shows it, by level', () => {
-    for (const [id, crash, word] of [['readOption', 1, 'KEEP'], ['readOption', 0, 'GIVE'], ['rpoSlant', 1, 'THROW'], ['rpoSlant', 0, 'GIVE']] as const) {
+    for (const [id, crash, word] of [['readOption', 1, 'KEEP'], ['readOption', 0, 'GIVE'], ['rpoGlance', 1, 'THROW'], ['rpoGlance', 0, 'GIVE']] as const) {
       const c = resolveConfig(DEFAULT_GAME_CONFIG, ...nextLayers({ on: true, off: [] }), { qb: { policy: 'player' }, next: { pb: { option: { crash: { read: crash, rpo: crash } } } } });
       let s = lined(id, c);
       const cue = optionCue(s, c, 1)!;
@@ -64,10 +64,10 @@ describe('the read cue', () => {
 
   it('hints say what to do; other plays keep the screen\'s own', () => {
     expect(optionHint(lined('readOption'), 1)).toContain('the man marked READ');
-    expect(optionHint(lined('rpoSlant'), 1)).toContain('the man marked READ');
+    expect(optionHint(lined('rpoGlance'), 1)).toContain('the man marked READ');
     // Hall of Fame has no tag, so the words say who.
     expect(optionHint(lined('readOption'), 0)).toContain(OPTION_CUE.key.read);
-    expect(optionHint(lined('rpoSlant'), 0)).toContain(OPTION_CUE.key.rpo);
+    expect(optionHint(lined('rpoGlance'), 0)).toContain(OPTION_CUE.key.rpo);
     expect(optionHint(lined('slants'), 1)).toBeNull();
     expect(optionHint(lined('power'), 1)).toBeNull();
   });
@@ -76,6 +76,6 @@ describe('the read cue', () => {
     const style = DEFAULT_CONTROLS.dots;
     const go = (id: string) => step(step(lined(id), [{ type: 'snap' }], on), [], on);
     expect(catchDots(go('readOption'), on, style)).toEqual([]);
-    expect(catchDots(go('rpoSlant'), on, style).map((d) => d.receiverId).sort()).toEqual(['o1', 'o2']);
+    expect(catchDots(go('rpoGlance'), on, style).map((d) => d.receiverId).sort()).toEqual(['o1', 'o2', 'o4']);
   });
 });
