@@ -118,6 +118,32 @@ describe.each([['upright', 390, 844], ['sideways', 844, 390]] as const)('the d-p
     await wait(60);
     expect(sent('defAction')).toHaveLength(1);
   });
+  it('a thumb waiting on the pad when he comes free does nothing on the lift; one that landed early can still swipe', async () => {
+    await rushing(w, h, true);
+    const pad = places().moves;
+    const wait1 = press(pad);
+    game().take(hooks.play().disks.find((d) => d.role === 'S')!.id);
+    await wait(60);
+    wait1.up();
+    await wait(60);
+    expect(sent('defAction')).toHaveLength(0);
+    stop();
+    await rushing(w, h, true);
+    const man = game().human();
+    game().take(hooks.play().disks.find((d) => d.role === 'S')!.id);
+    const early = press(pad);
+    await wait(60);
+    game().take(man);
+    await wait(60);
+    for (let i = 0; i < 12 && !duRushCue(hooks.play(), config()); i++) await wait(50);
+    expect(duRushCue(hooks.play(), config())?.ready).toBe(true);
+    early.move(pad.x - 40, pad.y);
+    await wait(60);
+    early.up();
+    await wait(60);
+    expect(sent('defAction')).toHaveLength(1);
+    expect(sent('defMove')).toEqual([{ type: 'defMove', move: 'swim', dir: -1 }]);
+  });
   it('every key makes its move; a finger the system takes back makes none', async () => {
     for (const [k, way] of Object.entries(DEFAULT_DU_PAD.keys)) {
       stop();

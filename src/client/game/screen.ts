@@ -1571,10 +1571,10 @@ export function runGame(
   /** Their ball, lined up or live: you play a defender. */
   // Watching: nobody is yours to steer, on either side of the ball.
   const defending = () => !watching && stage.kind === 'theirs' && stage.step !== 'call';
-  // Your defender (src/game/next/du_pad.ts): the d-pad on defense. The fingers off the stick, and whether each has already made its move.
+  // Your defender (src/game/next/du_pad.ts): the d-pad on defense. The fingers off the stick: whether each has made its move, or acted as it landed.
   const DU = DEFAULT_DU_PAD, duArms = duRushArms(DU), duWords = duRushWords(DU);
   const duOn = () => defending() && curr.phase === 'live' && cfg().next.du.enabled;
-  const duTouches = new Map<number, { start: Vec; onPad: boolean; fired: boolean }>();
+  const duTouches = new Map<number, { start: Vec; onPad: boolean; fired: boolean; acted: boolean }>();
   let duBlocks = 0;
   const dpr = () => Math.min(window.devicePixelRatio || 1, C.stage.maxPixelRatio);
   // The field's box: the 3D canvas (the overlay matches it). On a phone held sideways the play picker docks beside the
@@ -3845,7 +3845,7 @@ export function runGame(
         // Nothing to choose between (he isn't blocked): the action goes as the finger lands, as the big button's did.
         const now1 = onPad && !duRushCue(curr, cfg());
         if (now1) defAct();
-        duTouches.set(e.pointerId, { start: { ...p }, onPad, fired: now1 });
+        duTouches.set(e.pointerId, { start: { ...p }, onPad, fired: false, acted: now1 });
       } else if (e.pointerType === 'mouse') mouseSteer = fieldAt(p);
       return;
     }
@@ -4074,8 +4074,9 @@ export function runGame(
       if (du.fired || !defending()) return;
       const way = duSwipe(du.start, p, du.onPad, DU);
       if (way) return duWay(way);
-      // On the pad any lift that wasn't a swipe is the action, however slow; off it only a tap switches.
-      if (du.onPad) return defAct();
+      // On the pad any lift that wasn't a swipe is the one-button move, however slow, while he is still blocked (a thumb
+      // that was waiting for the ring never dives because he came free); off it only a tap switches.
+      if (du.onPad) return void (!du.acted && duRushCue(curr, cfg()) && defAct());
       if (t && now - t.at <= T.tapMaxMs && t.moved <= T.tapMaxMovePx) switchNearest();
       return;
     }
