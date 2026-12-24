@@ -93,6 +93,23 @@ export interface ContactNextConfig {
   /** A tackle by the man already hanging on starts both clips this far in, s: past their run-up, so nobody stands up first. */
   wrappedFromS: number;
   blocks: BlocksConfig;
+  /** Both clips start this far in, s, by the carrier's clip: past the part where he is still standing (the captured fall begins from a man at rest; ours is running). */
+  fromS: Partial<Record<string, number>>;
+  /** After the whistle's pile has played out, for as long as the screen waits (it never waits longer for it). */
+  whistle: {
+    /** On with the rest on the field (`withNextWhistle`); off here, so the contacts can be read without it. */
+    enabled: boolean;
+    /** The top man lies this long, s; each man under him gets up this much later. */
+    lieS: number;
+    eachS: number;
+    /** The get-up clips play at least this fast, and faster if one would take longer than `upMaxS`. */
+    upRate: number;
+    upMaxS: number;
+    /** How long 3d_engine fades into a get-up (its action's `fade`), s. */
+    fadeS: number;
+    /** After a big hit, a sack or a touchdown: up to `men` teammates within `yds` (yd) celebrate, from `fromS` after the whistle, `eachS` apart. */
+    cheer: { men: number; yds: number; fromS: number; eachS: number };
+  };
 }
 
 export const DEFAULT_CONTACT_NEXT: ContactNextConfig = {
@@ -112,4 +129,6 @@ export const DEFAULT_CONTACT_NEXT: ContactNextConfig = {
   dragRate: [0.4, 2.2],
   wrappedFromS: 0.2,
   blocks: DEFAULT_BLOCKS,
+  fromS: { fall_back: 0.1 },
+  whistle: { enabled: false, lieS: 0.15, eachS: 0.25, upRate: 2.2, upMaxS: 1.4, fadeS: 0.15, cheer: { men: 2, yds: 9, fromS: 0.5, eachS: 0.35 } },
 };

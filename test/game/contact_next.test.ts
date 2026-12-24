@@ -30,6 +30,10 @@ describe('big hit', () => {
     const sack = { type: 'sack', rusherId: 'lb', qbId: 'rb', timeMs: 1000, yards: -6 } as SimEvent;
     expect(pick([body('rb', 25, 50), soft], [sack]).hit).toBeUndefined();
   });
+  it('lane TK’s own big hit is one whatever the speeds say', () => {
+    expect(pick([rb, soft], [tackle({ hit: 0.6 })]).hit).toBe(true);
+    expect(pick([rb, soft], [{ type: 'dive', defenderId: 'lb', timeMs: 900 } as SimEvent, tackle({ hit: 0.6 })]).hit).toBeUndefined();
+  });
   it('reads the speed coming in when the tackle tick has already stopped them', () => {
     const before = new Map([['rb', rb], ['lb', hard]]);
     expect(pick([body('rb', 25, 50), body('lb', 25, 51.5)], undefined, { before }).hit).toBe(true);
