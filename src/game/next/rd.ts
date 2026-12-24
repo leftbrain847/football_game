@@ -68,7 +68,7 @@ export interface ReadRules {
 }
 
 export const DEFAULT_READ_RULES: ReadRules = {
-  late: { minOpen: 0.55, closedAt: 0.15, withinS: 0.7, smooth: 0.35, warmTicks: 6, holdMs: 250 },
+  late: { minOpen: 0.55, closedAt: 0.15, withinS: 0.7, smooth: 0.5, warmTicks: 6, holdMs: 250 },
   lane: { spreadDeg: 75, stepDeg: 15, reachYds: 9, sampleYds: 0.75, minYds: 3, runYdsPerS: 7.5, chaseYdsPerS: 7.5, reactS: 0.15, blockedYds: 1.1, turnCostYds: 2, switchYds: 3, swing: 0.3, fade: 0.25, onItDeg: 20, onItShow: 0.3 },
   reachYds: 1.7,
   threat: { showS: 0.7, dropS: 1, switchS: 0.15, minClosingYdsPerS: 1 },

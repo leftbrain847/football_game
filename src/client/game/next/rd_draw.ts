@@ -26,7 +26,8 @@ const flat = (pts: [number, number][]) => {
   return new THREE.ShapeGeometry(s).rotateX(Math.PI / 2);
 };
 const CHEVRON: [number, number][] = [[0, 0.5], [0.62, -0.18], [0.62, -0.5], [0, 0.16], [-0.62, -0.5], [-0.62, -0.18]];
-const ARROW: [number, number][] = [[0, 0.62], [0.55, -0.42], [0, -0.16], [-0.55, -0.42]];
+/** Long and narrow: from the low camera a wide one turned sideways reads as pointing along its corner. */
+const ARROW: [number, number][] = [[0, 1], [0.36, -0.55], [0, -0.28], [-0.36, -0.55]];
 
 export class ReadMarks {
   private readonly ring: any;
