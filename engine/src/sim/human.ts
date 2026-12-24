@@ -1,3 +1,4 @@
+import { slideSafe } from './next/mq_legs';
 import type { ResolvedConfig } from '../config/game';
 import { nextFloat } from '../math/rng';
 import { clamp, distance, length, type Vec } from '../math/vec';
@@ -142,7 +143,8 @@ function act(state: PlayState, config: ResolvedConfig): PlayState {
   const carrier = ballHolder(state);
   if (action === 'tackle' && carrier) {
     const roll = nextFloat(state.rng);
-    const made = roll.value < diveChance(me, carrier, state, config);
+    // Next gameplay: nobody can hit a quarterback who is already down in his slide, so the dive misses.
+    const made = roll.value < diveChance(me, carrier, state, config) && !(config.next.mq.enabled && slideSafe(state, config));
     const s: PlayState = { ...state, rng: roll.state, events: [...state.events, { type: 'dive', defenderId: me.id, carrierId: carrier.id, timeMs: now, made }] };
     if (made) return state.yac ? tackled(s, carrier, me, config) : sack(s, carrier, me, config);
     return putDisk(s, { ...me, stunUntilMs: now + config.defender.dive.missStunMs });

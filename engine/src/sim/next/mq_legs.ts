@@ -97,6 +97,9 @@ export function tuck(state: PlayState, qb: Stone): PlayState {
   return s.yac && lane !== null ? { ...s, yac: { ...s.yac, lane: { x: lane, untilY: state.losY } } } : s;
 }
 
+/** He stops to throw. */
+const setFeet = (state: PlayState): PlayState => (state.qb.move && (state.qb.move.x !== 0 || state.qb.move.y !== 0) ? { ...state, qb: { ...state.qb, move: { x: 0, y: 0 } } } : state);
+
 /** The engine's own passer, before he decides on a throw this tick. */
 function escapeTick(state: PlayState, qb: Stone, config: ResolvedConfig): PlayState {
   const E = config.next.mq.escape;
@@ -112,8 +115,10 @@ function escapeTick(state: PlayState, qb: Stone, config: ResolvedConfig): PlaySt
   }
   const mq = s.mq!;
   if (!mq.runs) return s;
-  const lane = escapeLane(s, qb, config) ?? mq.lane;
-  if (lane === null) return s;
+  // Shut: he runs on only from a man on his heels, else he sets his feet and is a passer again.
+  const chased = (): boolean => s.disks.some((d) => free(s, d) && distance(d.pos, qb.pos) <= E.heatYds);
+  const lane = escapeLane(s, qb, config) ?? (mq.lane !== null && chased() ? mq.lane : null);
+  if (lane === null) return mq.lane === null ? s : setFeet({ ...s, mq: { ...mq, lane: null, holdMs: null } });
   const move = toward(qb.pos, mouthOf(s, lane, config));
   const go = (m: Vec, next: MqState): PlayState => ({ ...s, mq: next, qb: { ...s.qb, move: m } });
   if (s.losY - qb.pos.y > E.line.atYds) return go(move, { ...mq, lane });
@@ -130,7 +135,7 @@ function escapeTick(state: PlayState, qb: Stone, config: ResolvedConfig): PlaySt
 /** Hook for the passer's decision: he would throw it away, but he is a man to run and his lane is still open, so he tucks it. */
 export const tucks = (state: PlayState, qb: Stone, config: ResolvedConfig): boolean => config.qb.policy !== 'player' && !state.yac && !!state.mq?.runs && escapeLane(state, qb, config) !== null;
 
-/** The engine's own quarterback running with it, or null. A person's is never touched. */
+/** The engine's own quarterback running with it, or null. Never one a person steers (`yac.carrier.control: 'player'`). */
 function ownRunner(state: PlayState, config: ResolvedConfig): Stone | null {
   if (!state.yac || state.yac.kind !== 'run' || config.yac.carrier.control === 'player') return null;
   const c = diskOf(state.disks, state.yac.carrierId);
@@ -158,7 +163,8 @@ export function legsTick(state: PlayState, config: ResolvedConfig): PlayState {
   const runner = ownRunner(state, config);
   if (runner) return slideTick(state, runner, config);
   const qb = holder(state);
-  if (!qb || state.yac || state.call.type !== 'pass' || state.qb.windup || config.qb.policy === 'player') return state;
+  if (!qb || state.yac || state.call.type !== 'pass' || config.qb.policy === 'player') return state;
+  if (state.qb.windup) return state.mq && state.mq.lane !== null ? setFeet(state) : state;
   return escapeTick(state, qb, config);
 }
 
@@ -179,10 +185,12 @@ export function sidelineCommand(state: PlayState, config: ResolvedConfig): { id:
   return { id: c.id, cmd: { type: 'seek', point: { x: right ? width : 0, y: c.pos.y + R.sidelineUpYds }, speed: diskParams(config, c).maxSpeed, arrive: false } };
 }
 
-/** Hook for yac: a quarterback already down in his slide can't be hit. */
-export function slideSafe(state: PlayState, config: ResolvedConfig): boolean {
-  // (Not `activeMove`: he is still down on the tick the slide runs out, before the play is blown dead.)
-  const m = state.moves, a = m && m.carrierId === state.yac?.carrierId ? m.active : null;
-  if (a?.kind !== 'slide' || state.timeMs - a.startMs < config.next.mq.runner.safeAfterMs) return false;
-  return diskOf(state.disks, state.yac!.carrierId)?.role === 'QB';
+/** The quarterback is in a slide (not `activeMove`: he is still down on the tick it runs out, before the play is blown dead). */
+export function sliding(state: PlayState): boolean {
+  const m = state.moves;
+  return !!m && m.carrierId === state.yac?.carrierId && m.active?.kind === 'slide' && diskOf(state.disks, m.carrierId)?.role === 'QB';
 }
+
+/** Hook for the tackles (`yac`, and a person's dive in `human`): a quarterback already down in his slide can't be hit. */
+export const slideSafe = (state: PlayState, config: ResolvedConfig): boolean =>
+  sliding(state) && state.timeMs - state.moves!.active!.startMs >= config.next.mq.runner.safeAfterMs;
