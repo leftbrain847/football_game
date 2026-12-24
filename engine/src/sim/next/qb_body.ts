@@ -33,14 +33,14 @@ export function feetTick(state: PlayState, qb: Stone, config: ResolvedConfig): P
 }
 
 /** How set his feet are now, 0 to 1. */
-export function footing(state: PlayState, qb: Stone, config: ResolvedConfig): number {
+export function qbFooting(state: PlayState, qb: Stone, config: ResolvedConfig): number {
   const B = config.next.qb.body;
   const since = state.qb.setSinceMs ?? null;
   return since === null || speedOf(qb) >= B.setSpeedYdsPerS ? 0 : clamp((state.timeMs - since) / Math.max(1, B.setMs), 0, 1);
 }
 
 /** How much of a hit he takes as it leaves his hand `releaseMs` from now, 0 to 1. */
-export function hitShare(state: PlayState, qb: Stone, releaseMs: number, config: ResolvedConfig): number {
+export function qbHitShare(state: PlayState, qb: Stone, releaseMs: number, config: ResolvedConfig): number {
   const line = state.line;
   if (!line || line.mode !== 'pass') return 0;
   const H = config.next.qb.body.hit;
@@ -71,7 +71,7 @@ export function throwBody(state: PlayState, qb: Stone, aim: Vec, releaseMs: numb
   const side = Math.abs(vx);
   const against = vx * u.x < 0 ? side * Math.abs(u.x) : 0;
   const back = Math.max(0, -vy) * Math.max(0, u.y);
-  const hit = hitShare(state, qb, releaseMs, config);
+  const hit = qbHitShare(state, qb, releaseMs, config);
   const parts: [Platform, number][] = [
     ['run', side * (B.run.perYdPerS + (vx < 0 ? B.run.offHandPerYdPerS : 0))],
     ['across', against * B.across.perYdPerS],
@@ -84,7 +84,7 @@ export function throwBody(state: PlayState, qb: Stone, aim: Vec, releaseMs: numb
     added += p[1];
     if (p[1] > worst[1]) worst = p;
   }
-  const set = footing(state, qb, config);
+  const set = qbFooting(state, qb, config);
   const poise = ratingFactor(qb, 'awareness', B.poise, config.ratings);
   const along = back * B.backFoot.longPerYdPerS - against * B.across.shortPerYdPerS - hit * B.hit.short;
   let lean = { x: u.x * along + vx * B.run.driftPerYdPerS, y: u.y * along };
