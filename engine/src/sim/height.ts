@@ -8,6 +8,7 @@ import type { ResolvedConfig } from '../config/game';
 import * as det from '../math/det';
 import { nextFloat } from '../math/rng';
 import type { PlayState, Stone } from './state';
+import { highPointExtra, type SizeConfig } from './next/bz_size';
 
 type Who = { role: Stone['role']; body?: Body };
 
@@ -36,7 +37,7 @@ export function withHeight(params: Readonly<DiskParams>, p: Who, config: Pick<Re
 }
 
 /** The jump ball: contest score for his height. */
-export const highPoint = (p: Who, config: Pick<ResolvedConfig, 'body'>): number => (config.body.height.highPointPerInch === 0 ? 0 : config.body.height.highPointPerInch * inchesOver(p, config));
+export const highPoint = (p: Who, config: SizeConfig): number => (config.body.height.highPointPerInch === 0 ? highPointExtra(p, config) : config.body.height.highPointPerInch * inchesOver(p, config));
 
 /** Leverage in the tackle: a taller carrier is easier to bring down, a taller tackler a little worse at it. */
 export function leverage(tackler: Who, carrier: Who, config: Pick<ResolvedConfig, 'body'>): number {

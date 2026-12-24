@@ -68,7 +68,7 @@ describe('both sides of the ball', () => {
   it('your corner with the edge reads right from each side', () => {
     const corner = team(G0, { CB1: { ratings: { speed: 99 } } }), slow = { X: { ratings: { speed: 80 } }, Z: { ratings: { speed: 85 } } };
     const d = keyMatchup(input({ lineups: [corner, team(G1, slow)], offense: 1 }))!;
-    expect(d.sentence).toMatch(/^Your top corner has the speed on .*: less need for deep help$/);
+    expect(d.sentence).toMatch(/^Your top corner has the speed on .*: he can play him tight$/);
     const a = keyMatchup(input({ lineups: [team(G0, slow), team(G1, { CB1: { ratings: { speed: 99 } } })] }))!;
     expect(a.sentence).toMatch(/^Their top corner has the speed on .*: don't count on deep balls$/);
   });

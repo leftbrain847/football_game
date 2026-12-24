@@ -11,8 +11,10 @@ import { DEFAULT_POSE, easePose, moveFlair, nextPhase, bodyPose, STAND, type Pos
 import type { CatchAt, Contact } from '../../game/motion_pick';
 import type { FigureBody } from '../../franchise/bridge';
 import type { FigureDetail } from '../../game/figure_detail';
+import { isOrdinary, standInSize } from '../../game/next/bz_draw';
 import type { FigureLook } from '../../game/figure_look';
 import type { Way } from '../../game/next/mo_move';
+import type { ActShown } from '../../game/next/mo_acts';
 
 /** What a kit needs from a team: its resolved uniform (every colour #hex). */
 export interface TeamLook {
@@ -36,7 +38,7 @@ export type FigureInput = Omit<PoseInput, 'phase'> & {
   catchAt?: CatchAt;
   eye?: { x: number; y: number; z: number };
   /** Next gameplay's Movement (src/game/next/mo_move.ts): the way he moves against the way he faces, and the heading his lean reads. Absent: off. */
-  move3d?: { way: Way; leanTo: number };
+  move3d?: { way: Way; leanTo: number; acts?: ActShown; look?: { x: number; y: number; z: number } | null };
   /** A contact's action for him this frame (his half of a pair, lying, getting up), over what his own picker would play. */
   force?: { action: string; rate?: number } | null;
 };
@@ -80,10 +82,14 @@ export interface PlayerOptions {
   bulk: number;
   /** His own body (franchise rosters: the engine's body for this snap, and his position). None: his role's neutral build. */
   body?: FigureBody;
+  /** Every body size (src/game/next/bz_draw.ts): his body drawn at its true size, past the ordinary limits. */
+  everySize?: boolean;
   /** Who he is and his own skin (from his face, `figureLooksOf`), when the host knows him; `skin` above is then his. */
   look?: FigureLook;
   /** Build his face too (close-up bake, a few seconds and ~60 MB: one man at a time, a replay's close look only). Needs `look.personId` and a face from the host. */
   closeFace?: boolean;
+  /** Next gameplay's Movement is on: a kit with the clips for it (3d_engine's football work set) gives him them, and eyes that follow the ball. */
+  movement?: boolean;
   /**
    * The detail he is drawn at first (kits with lazy levels build only that one now: `LEAN_WARM.lazyLevels`); `warm`
    * with it builds only that level ahead. None: the kit's own default.
@@ -102,6 +108,8 @@ export interface PlayerFigure {
    * (3d_engine's mirrored moves tuck it in the right arm). Absent: the carry's own side (`WorldMetrics.carry.side`).
    */
   ballSide?(): number;
+  /** Where his throwing hand is now (world m), for a ball leaving it. Absent: the kit has no hands. */
+  throwHand?(): { x: number; y: number; z: number } | null;
   /**
    * The ball out in his hands after a catch or an interception, until he tucks it: where it is between his hands (world
    * metres) and how tucked it is (0 in his hands … 1 in the carry, eased; `tuckStep`). Absent or null: tucked.
@@ -109,6 +117,8 @@ export interface PlayerFigure {
   caught?(): { at: { x: number; y: number; z: number }; tucked: number } | null;
   /** His overall size against the kit's neutral body (1 when the kit doesn't size bodies): contact pairs and the carried ball scale by it. */
   scale?: number;
+  /** Width and depth over that size (every body size only; absent: 1). */
+  girth?: number;
   /**
    * Detail levels (kits that draw more than one): what each costs in triangles and how to switch. The field picks them
    * from how big he is drawn (src/game/figure_detail.ts). Absent: one level, always.
@@ -135,6 +145,8 @@ export interface PlayerKit {
   disposeTeam(team: unknown): void;
   /** Do the slow part of building this player ahead (the kit's caches: a body's sewn gear), so `player` is quick later. Kits without caches leave it out. */
   warm?(team: unknown, opts: PlayerOptions): void;
+  /** Get ready what `PlayerOptions.movement` figures need (a kit with movement clips bakes them once), so the next line-up doesn't wait for it. */
+  movement?(): void;
   /** The first half of `warm` (his body's shape), so the two halves can run in different frames. `warm` alone does both. */
   warmBody?(team: unknown, opts: PlayerOptions): void;
   /** After `warm`: the rest a first `player` of this body would build (his helmet), so the line-up builds nothing. */
@@ -333,6 +345,9 @@ function player(teamRes: unknown, o: PlayerOptions): PlayerFigure {
   const AL = arm(1);
   const AR = arm(-1);
 
+  // Every body size: the stand-in at his true height and width (without it a stand-in is one size, whoever he is).
+  const big = o.everySize && o.body && !isOrdinary(o.body) ? standInSize(o.role, o.body) : null;
+  if (big) root.scale.set(big.scale * big.girth, big.scale, big.scale * big.girth);
   root.traverse((x: any) => {
     if (x.isMesh) x.castShadow = false;
   });
@@ -359,8 +374,9 @@ function player(teamRes: unknown, o: PlayerOptions): PlayerFigure {
   apply(pose);
   return {
     root,
+    ...(big ? { scale: big.scale, girth: big.girth } : {}),
     animate(input, movedM, dtS) {
-      phase = nextPhase(phase, movedM, DEFAULT_POSE);
+      phase = nextPhase(phase, movedM / (big?.scale ?? 1), DEFAULT_POSE);
       pose = easePose(pose, bodyPose({ ...input, phase }, DEFAULT_POSE), dtS, DEFAULT_POSE);
       apply(pose);
       // A carrier's move: lean into a juke, spin round, leave the turf on a hurdle.

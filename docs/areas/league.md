@@ -73,6 +73,8 @@ Files other areas import (changing these can break them; typecheck and tests cat
 2. (franchise PR) season.ts/hub.ts pass `run`; `GameResult.injuries` replaces `liveInjuries` (J, one_game_loop.md).
 3. Shared-seed modes without a league franchise (Daily Drive) would start a run with `PlayGameOptions.lineups`; not tried here.
 
+- Live ball (`next.bl`, game screen only): `ffBy` comes from the `looseBall` event's tackler; the later `fumble` (once somebody has it) doesn't move it (`nfldata/tracking.ts`).
+
 ## Gotchas
 - `PlayedGame.overtime` (optional; absent = no, as saves from before) carries a played game's overtime to `resultOf`; set by `playedOfResult` (from `GameResult.overtime`) and by the screen path's `playedGameOf` (`onFinal`'s 4th arg, read off the screen's game clock). A new `GameResult` field a season game keeps must be added to `PlayedGame` too, or a played game differs from the simmed one.
 - Audible draws use salts 41-44 on the snap seed and the extras sit between the call and the snap in `PreparedSnap.inputs`; a new staff decision takes a new salt. A driver that hands inputs back with no override (`withAudible`) keeps its own and gets the audibles added; `isSimInputs` is false for any snap with an audible, so it logs.
