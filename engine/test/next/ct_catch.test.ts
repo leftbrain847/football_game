@@ -25,14 +25,14 @@ function snap(cfg: ResolvedConfig, seed: number, call?: CatchCall): { end: PlayS
   return { end: s, states, log };
 }
 
-/** A pass one tick from coming down at `o1`, the nearest defender `gap` yards from it and everyone else far off. */
+/** A pass about to come down, its receiver running up under it, the nearest defender `gap` yards from it and everyone else far off. */
 function arriving(cfg: ResolvedConfig, gap: number, deep = 5, seed = 1, now?: PlayState): PlayState {
   const s = now ?? createPlay(cfg, { seed, down: 1, distance: 10, yardsToGoal: 60 });
   const to = { x: 25, y: s.losY + deep };
   const id = s.disks.find((d) => d.role === 'WR')!.id, man = s.disks.find((d) => d.role === 'CB')!.id;
   return {
     ...s, phase: 'live', snapTimeMs: s.timeMs,
-    disks: s.disks.map((d) => ({ ...d, vel: { x: 0, y: d.id === id ? 6 : 0 }, pos: d.id === id ? { ...to } : d.id === man ? { x: to.x + gap, y: to.y } : { x: 2, y: s.losY - 20 } })),
+    disks: s.disks.map((d) => ({ ...d, vel: { x: 0, y: d.id === id ? 6 : 0 }, pos: d.id === id ? { x: to.x, y: to.y - 1.2 } : d.id === man ? { x: to.x + gap, y: to.y } : { x: 2, y: s.losY - 20 } })),
     ball: { status: 'inFlight', from: { x: 25, y: s.losY - 7 }, to, targetId: id, style: cfg.qb.defaultThrowStyle, lateral: null, launchMs: s.timeMs - 900, arriveMs: s.timeMs + 300 },
   };
 }
