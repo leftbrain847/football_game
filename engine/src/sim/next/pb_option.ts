@@ -155,13 +155,11 @@ function pullsOff(state: PlayState, o: OptionState, key: Stone | undefined, C: P
   if (!key) return false;
   const ball = { x: state.spotX, y: state.losY - 4 };
   const gained = (to: Vec): number => distance(o.from, to) - distance(key.pos, to);
-  // At the ball or at the back who may get it: either is a crash. An RPO's key who comes up at the receiver is covering
-  // him, not crashing, and one who is on him must have gone for the ball by a clear margin.
-  const back = state.disks.find((d) => d.side === 'offense' && d.role === 'RB');
-  const rush = Math.max(gained(ball), back ? gained(back.pos) : 0);
+  // An RPO's key who comes up at the receiver is covering him, not crashing, and one who is on him must have gone for
+  // the ball by a clear margin.
   const targetId = optionCallOf(state)?.targetId, target = targetId ? diskOf(state.disks, targetId) : undefined;
   const over = !target ? 0 : distance(key.pos, target.pos) <= C.onTargetYds ? C.onTargetOverYds : C.crashedOverYds;
-  const crashed = rush >= C.crashedYds && (!target || rush - gained(target.pos) >= over);
+  const crashed = gained(ball) >= C.crashedYds && (!target || gained(ball) - gained(target.pos) >= over);
   const wrong = o.pulls !== (o.plan === 'crash');
   return crashed !== wrong;
 }
@@ -270,6 +268,8 @@ function keyCommand(state: PlayState, config: ResolvedConfig): Record<string, St
   if (!o || o.keyId === null || (state.yac && o.stage !== 'gave' && (o.kind === 'rpo' || !holder(state)))) return null;
   const key = diskOf(state.disks, o.keyId);
   if (!key) return null;
+  // Given and pitched on: the back is nobody's man now.
+  if (o.stage === 'gave' && state.yac && diskOf(state.disks, state.yac.carrierId)?.role !== 'RB') return null;
   const C = config.next.pb.option;
   const speed = diskParams(config, key).maxSpeed * config.defense.speedMultiplier;
   const go = (point: Vec, arrive: boolean): Record<string, SteerCommand> => ({ [key.id]: { type: 'seek', point, speed, arrive } });

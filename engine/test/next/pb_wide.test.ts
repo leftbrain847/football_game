@@ -112,6 +112,29 @@ describe('receiver carries', () => {
     expect(gap(6)).toBeGreaterThan(15);
   });
 
+  it('on a jet the receiver gets it behind the quarterback, clear of the line', () => {
+    for (const seed of SEEDS) {
+      let s = step(createPlay(mine, setup(seed)), [{ type: 'callPlay', playId: 'jetSweep' }, { type: 'snap' }], mine);
+      while (s.phase === 'live' && !s.yac) s = step(s, [], mine);
+      const at = (role: string, id?: string) => s.disks.find((d) => (id ? d.id === id : d.role === role))!.pos.y;
+      expect(at('', s.wide!.carrierId), `seed ${seed}`).toBeLessThan(at('QB'));
+    }
+  });
+
+  it('once he pitches it the back stops leading for him', () => {
+    let seen = 0;
+    for (const seed of SEEDS) {
+      let s = step(createPlay(mine, setup(seed)), [{ type: 'callPlay', playId: 'jetSweep' }, { type: 'snap' }], mine);
+      while (s.phase === 'live') {
+        s = step(s, s.yac?.carrierId === s.wide?.carrierId ? ['o1', 'o2', 'o3', 'o0', 'o5'].map((receiverId) => ({ type: 'lateral' as const, receiverId })) : [], mine);
+        if (s.phase !== 'live' || s.wide?.gotMs == null || s.ball.status !== 'held' || s.ball.carrierId === s.wide.carrierId) continue;
+        seen++;
+        expect(wideCommands(s, mine)?.[s.wide.fakeId!]).toBeUndefined();
+      }
+    }
+    expect(seen).toBeGreaterThan(0);
+  });
+
   it('the edge man lets go of a runner who is outside him', () => {
     let held = 0, past = 0;
     for (const seed of SEEDS) {
