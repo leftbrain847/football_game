@@ -158,7 +158,7 @@ export function rereadLane(state: PlayState, config: ResolvedConfig): PlayState 
   const cur = y.lane.x;
   const gain = next.score - (laneScore(state, play, dir, cur, config) + (lean?.[laneKindOf(y.lane.read ?? readAt(state, play, dir, cur, config))] ?? 0));
   if (!(gain > config.run.recutMarginYds)) return state;
-  const lane = { ...y.lane, x: next.x, ...(y.lane.read === undefined ? {} : { read: next.read }) };
+  const lane = { ...y.lane, x: next.x, ...(state.line?.ru && config.next.ru.lanes.enabled ? { read: next.read } : {}) };
   return noteLane({ ...state, yac: { ...y, lane } }, play, dir, carrier.id, lane, config);
 }
 
