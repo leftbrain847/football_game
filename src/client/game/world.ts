@@ -584,6 +584,17 @@ export class FieldPlay {
   }
 
   /**
+   * The snap on the field again from `view` (./presentation/quick_replay.ts): the same men in the same bodies and
+   * numbers, on their feet, with no contact under way. Whose ball it is, or null when no play has been set.
+   */
+  replayFrom(view: RenderView): Team | null {
+    const l = this.last;
+    if (!l) return null;
+    this.setPlay(view, l.offense, l.numbers, l.bodies, l.looks);
+    return l.offense;
+  }
+
+  /**
    * Every player drawn `dyYds` back down the field at once (Oklahoma Run moving its drawing on during a long run,
    * src/game/oklahoma.ts `carryShift`): where each was last shown moves with him, so the jump reads as no motion.
    */

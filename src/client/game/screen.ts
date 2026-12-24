@@ -234,7 +234,9 @@ import { flickArmOf, DEFAULT_FLICK_THROW, DEFAULT_FLICK_TUNING, flickLabel, flic
 import { controlAt, DEFAULT_CONTROL_PLACES, dropControl, picksUpOnLongPress, resolvePlaces, shownPlaces, withHudTop, type ControlId, type LayoutKind } from '../../game/control_places';
 import { loadRunRealism, runRealismPanel, saveRunRealism } from '../run_realism';
 import { runRealismLayer } from '../../game/run_realism';
-import { DEFAULT_NEXT_SETTINGS, nextLayers } from '../../game/next';
+import { DEFAULT_NEXT_SETTINGS, NEXT_FEATURES, nextHas, nextLayers } from '../../game/next';
+import { NEXT_PT } from '../../game/next/pt';
+import { QUICK_REPLAY_WORDS, QuickReplay } from './presentation/quick_replay';
 import { loadNext, nextPanel, saveNext } from './next/panel';
 import { sharedLevel, sharedLevelWords } from '../../game/shared_level';
 import { DEFAULT_STICK_PACE, autoPaceLayer, paceStep, paceZone, type PaceZone } from '../../game/pace';
@@ -654,7 +656,7 @@ export function runGame(
       ...(shared ? [] : [nextPanel(nextGame, (n) => {
         nextGame = n;
         saveNext(diffStore, n);
-      })]),
+      }, [...NEXT_FEATURES, NEXT_PT])]),
       // The camera choice applies at once (the rig eases to the new shot), with the saved Custom views and their save row.
       viewPickerPanel({ mode: () => camPreset, views: () => customViews, pickMode: (m) => { stepFrom = null; setCamMode(m); playerRow.paint(); }, pickSlot: (i) => { stepFrom = null; setCustomView(i); playerRow.paint(); }, save: (i) => { saveCustom(i); playerRow.paint(); }, adjust: () => { closeSheet(); openAdjust(); } }),
       // The defense's camera options (./defense_camera.ts); Classic has neither.
@@ -1064,6 +1066,9 @@ export function runGame(
   // The frames the screen drew of its latest snaps, by play-log row: the pause menu watches them again exactly.
   const frames = new FrameBuffer(C.pause.bufferPlays);
   let stage: Stage = { kind: 'call' };
+  // Game-day presentation (src/game/next/pt.ts): the quick replay after a big play, on this field, from those frames.
+  const ptOn = (): boolean => nextHas(nextGame, NEXT_PT.id, [NEXT_PT]);
+  let replayer: QuickReplay | null = null;
   // Whether this game's final whistle has been reported (`onFinal` fires once per game).
   let credited = false;
   // Every event of the play under way (each step's), for the franchise box score.
@@ -2677,6 +2682,7 @@ export function runGame(
     if (watching) lastCall = null;
     else if (yours() && spikeOf !== np) lastCall = called ? { id: called, flip } : null;
     rushes = null;
+    const down = game.series.drive.down;
     const r = finishPlay(curr);
     whistledAt = now;
     // A flip is for the one snap: the next picker draws the plays as drawn.
@@ -2691,6 +2697,7 @@ export function runGame(
       venue.stadium.cheer(1);
       cheerUntil = now + C.cheerMs;
     }
+    if (ptOn()) offerReplay(r, down, spiked);
     const good = r.offense === 0 ? ['touchdown', 'firstDown'].includes(r.outcome) || r.yards >= 4 : ['interception', 'fumbleLost', 'turnoverOnDowns', 'safety'].includes(r.outcome) || r.yards <= 0;
     const bad = r.offense === 0 ? ['interception', 'fumbleLost', 'turnoverOnDowns', 'safety'].includes(r.outcome) || r.yards < 0 : r.outcome === 'touchdown' || r.outcome === 'firstDown';
     const who = r.offense === 1 ? `${away.abbreviation}: ` : '';
@@ -2711,9 +2718,44 @@ export function runGame(
     // Watching: Next, and the pause menu's Take over steps you in for the next call, a try included.
     if (watching) watchControls(true);
     // Held sideways Next sits in the d-pad's corner, over its down arm: while that asks for something, the other corner.
-    else hud.controls(el('button', { className: `next${landscape() && rushNow().hurry && padCentre().x > viewport().w / 2 ? ' other-side' : ''}`, text: 'Next ▸', onClick: () => goOn() }));
+    else hud.controls(nextButton('Next ▸'));
     hud.setHint('');
     refreshScore();
+  }
+
+  /** On to what's next. */
+  const nextButton = (text: string): HTMLElement => el('button', { className: `next${landscape() && rushNow().hurry && padCentre().x > viewport().w / 2 ? ' other-side' : ''}`, text, onClick: () => goOn() });
+
+  /** The snap just whistled, to the quick replay: it says whether it earns one. */
+  function offerReplay(r: PlayRecord, down: number, spiked: boolean): void {
+    replayer ??= newQuickReplay();
+    const row = frames.rows[frames.rows.length - 1], drawn = row === undefined ? undefined : frames.frames(row);
+    const c = game.clock, ending = !!c && (c.quarter % 2 === 0 || c.quarter > cfg0Of().clock.quarters);
+    replayer.offer({ outcome: r.outcome, yards: r.yards, events: tape, down, hurry: !!game.hurry || spiked, halfLeftS: ending ? c.secondsLeft : null },
+      // Only this snap's own frames (a snap the log refused keeps none).
+      drawn && drawn[drawn.length - 1] === curr ? drawn : null, cfg());
+  }
+  function newQuickReplay(): QuickReplay {
+    const layer = el('div', { className: 'qrp-layer' });
+    layer.style.setProperty('--qrp-a', home.palette.primary);
+    layer.style.setProperty('--qrp-b', home.palette.secondary);
+    // Over the field, under the score bug and the controls.
+    hud.phone.insertBefore(layer, hud.pad);
+    return new QuickReplay({
+      field, stage: venue, layer, size, yardM,
+      onStart: () => {
+        hud.hideBanner();
+        hud.root.classList.add('replaying');
+        if (!watching) hud.controls(nextButton(QUICK_REPLAY_WORDS.skip));
+      },
+      // Back to the game's camera with a cut, not a glide from where the replay stood.
+      onStop: () => {
+        hud.root.classList.remove('replaying');
+        rig.snap();
+        ballTrim = NO_OFFSET;
+        fixedHeld = null;
+      },
+    });
   }
 
   // --- play rep -----------------------------------------------------------------------------------------------------
@@ -3003,6 +3045,7 @@ export function runGame(
   function goOn(): void {
     if (repRun) return nextRep();
     if (stage.kind !== 'result' && !(stage.kind === 'theirs' && stage.step === 'result')) return;
+    replayer?.stop();
     hud.hideBanner();
     if (tut) {
       venue.stadium.cheer(0);
@@ -3284,7 +3327,10 @@ export function runGame(
       snapNow();
     }
     // A count under way, or a finger on the d-pad, holds the result up for the next press.
-    if (whistledAt !== null && !devPaused && !repRun && !rushCounting(rushes, now, AW) && !(stage.kind === 'result' && padTouches.size > 0) && (stage.kind === 'result' || (stage.kind === 'theirs' && stage.step === 'result'))) {
+    if (replayer?.busy && whistledAt !== null && !devPaused) {
+      // It never starts over a count or a finger on the d-pad: the hurry-up comes first.
+      if (replayer.tick(now, now - whistledAt, endSeen(now) && !rushCounting(rushes, now, AW) && padTouches.size === 0)) goOn();
+    } else if (whistledAt !== null && !devPaused && !repRun && !rushCounting(rushes, now, AW) && !(stage.kind === 'result' && padTouches.size > 0) && (stage.kind === 'result' || (stage.kind === 'theirs' && stage.step === 'result'))) {
       if (mayGoOn({ sinceMs: now - whistledAt, speed: speed(), clipLeftS: field.endingLeftS(), tapped: false, holdMs: tut ? tut.config.verdictMs : F.resultHoldMs }, F)) goOn();
     }
     if (pickerAt && now >= pickerAt.at) {
@@ -3315,6 +3361,7 @@ export function runGame(
     framesDrawn++;
     const { w, h } = viewport();
     venue.resize(w, h);
+    if (replayer?.draw(paused() ? 0 : dtS / gameSpeed, w, h)) return drawReplayControls();
     const routeView = stage.kind === 'call' || curr.phase === 'presnap' || snapMs !== null ? routes : [];
     const shown = marksShown({ phase: curr.phase, yours: yours(), callType: curr.call.type, qbHolds: qbHolds(), carrying: !!curr.yac, picking: stage.kind === 'call' });
     const aim = demoAimNow() ?? aimTarget();
@@ -3453,6 +3500,16 @@ export function runGame(
     drawPointers(w, h);
     drawTags(w, h, alpha);
     drawGhost(w, h, dtS);
+  }
+
+  /** Over the quick replay: only the d-pad, and only while up or down on it still asks for something. */
+  function drawReplayControls(): void {
+    const rushed = rushNow();
+    hud.drawDial(null, null, T.dial.radiusPx, dpr());
+    if (watching || !rushed.hurry) return;
+    const lit = padLitAt(padLast, performance.now(), C.pad);
+    hud.drawPad(padCentre(), PAD_ARMS, C.pad, true, lit?.arm ?? null, lit?.t ?? 0);
+    drawPadCalls(hud.overlay, padCentre(), PAD_WAYS.map((way) => (way === 'up' ? AW.labels.hurry : way === 'down' && rushed.spike ? AW.labels.spike : '')), SWIPE);
   }
 
   /** This frame's highlights: followed players and the men in the play (src/game/highlight.ts). */
