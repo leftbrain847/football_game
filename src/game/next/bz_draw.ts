@@ -1,7 +1,7 @@
 /**
  * Every body size (lane BZ), the drawing's side: how a man of 1 to 13 feet and 100 to 1,500 lb is shown, and how the
- * camera and the marks follow him. Ordinary bodies (the engine's band, `BZ_DRAW.ordinary`) come out exactly as they
- * always have; past it, 3d_engine's measures are read over a wider range and what its build controls can't reach is a
+ * camera and the marks follow him. Ordinary bodies (the engine's band, `BZ_DRAW.ordinary`) keep the size and build they
+ * have always had (their feet are put on the turf, engine_kit.ts); past it, 3d_engine's measures are read over a wider range and what its build controls can't reach is a
  * girth on the figure's width and depth, toward the engine's own room law. Read only while the snap's config has
  * `next.bz.enabled`. Pure: no three.js, no DOM.
  */
@@ -11,7 +11,7 @@ type Range = readonly [number, number];
 export interface BodySize { heightIn: number; weightLb: number }
 
 export interface BzDrawConfig {
-  /** Bodies inside both ranges are drawn exactly as with the feature off. */
+  /** Bodies inside both ranges keep the size and build they have with the feature off. */
   ordinary: { heightIn: Range; weightLb: Range };
   /** The bodies the feature allows: 1'0"-13'0", 100-1,500 lb. */
   heightIn: Range;
@@ -154,6 +154,12 @@ export function carrierZoom(heightIn: number | null | undefined, c: BzDrawConfig
   if (heightIn === null || heightIn === undefined || !Number.isFinite(heightIn)) return 1;
   const h = clamp(heightIn, c.heightIn), [lo, hi] = c.ordinary.heightIn, C = c.camera;
   return clamp(h < lo ? (h / lo) ** C.smallPower : h > hi ? (h / hi) ** C.bigPower : 1, C.zoom);
+}
+
+/** A shot from `k` times as far along its own line of sight (the same shot at 1). */
+export function zoomShot<S extends { pos: { x: number; y: number; z: number }; look: { x: number; y: number; z: number } }>(s: S, k: number): S {
+  const at = (p: number, l: number): number => l + (p - l) * k;
+  return k === 1 ? s : { ...s, pos: { x: at(s.pos.x, s.look.x), y: at(s.pos.y, s.look.y), z: at(s.pos.z, s.look.z) } };
 }
 
 /** One frame of the camera easing toward `to`. */

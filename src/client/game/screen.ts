@@ -239,7 +239,7 @@ import { loadRunRealism, runRealismPanel, saveRunRealism } from '../run_realism'
 import { runRealismLayer } from '../../game/run_realism';
 import { DEFAULT_NEXT_SETTINGS, nextHas, nextLayers } from '../../game/next';
 import { bzTestSetup, heldSetup, keepStored } from '../../game/next/bz_setup';
-import { carrierZoom, zoomStep } from '../../game/next/bz_draw';
+import { carrierZoom, zoomShot, zoomStep } from '../../game/next/bz_draw';
 import { loadNext, nextPanel, saveNext } from './next/panel';
 import { BC_GAUGE, stumbleCallout } from '../../game/next/bc';
 import { drawBalance } from './next/bc_draw';
@@ -3414,9 +3414,9 @@ export function runGame(
     const rigShot = drillRun && curr.phase === 'resolved' && drillHeldShot ? drillHeldShot : drillRigZ === 0 ? rig.update(shotIn, dtS) : backBy(rig.update(onBy(shotIn, drillRigZ), dtS), drillRigZ);
     drillHeldShot = drillRun && curr.phase === 'resolved' ? rigShot : null;
     // Play-testing (dev only): the same shot from nearer or farther along its line of sight.
-    // Every body size: nearer a very small carrier, back from a very big one (1 for everyone else, src/game/next/bz_draw.ts).
-    bodyZoom = zoomStep(bodyZoom, np.config.next.bz.enabled && curr.yac ? carrierZoom(np.setup.bodies?.[curr.yac.carrierId]?.heightIn) : 1, dtS);
-    const k = camScale * bodyZoom;
+    // Every body size: nearer a very small carrier, back from a very big one (1 for everyone else, and while the camera is on your defender).
+    bodyZoom = zoomStep(bodyZoom, np.config.next.bz.enabled && curr.yac && !onPlayer() ? carrierZoom(np.setup.bodies?.[curr.yac.carrierId]?.heightIn) : 1, dtS);
+    const k = camScale;
     // The camera dial's turn: round the point the rig looks at (in front of the stands); square, the rig's own place.
     // On the fixed camera (the presets and the sliders) the rig only says what to look at: its place and lens are fixed.
     // The Adjust camera sliders' values while it's open, else the picked Custom view's or the preset's.
@@ -3432,9 +3432,9 @@ export function runGame(
     const side = attackSign(np.offense) * (flipDeg() ? -1 : 1);
     if (side !== sideDrawn) fixedHeld = null;
     sideDrawn = side;
-    const fixed = camModeNow() === 'fixed' ? fixedCamera({ shot, yawDeg: yawNow(), adjust: { ...adj, zoom: adj.zoom * k }, aspect: w / Math.max(1, h), field: { size, yardM }, from: fixedHeld && { held: fixedHeld, dtS } }, CAM) : null;
+    const fixed = camModeNow() === 'fixed' ? fixedCamera({ shot, yawDeg: yawNow(), adjust: { ...adj, zoom: adj.zoom * k * bodyZoom }, aspect: w / Math.max(1, h), field: { size, yardM }, from: fixedHeld && { held: fixedHeld, dtS } }, CAM) : null;
     fixedHeld = fixed?.held ?? null;
-    const placed = dialedPos(shot, yawNow(), CAM, { size, yardM }, DIAL);
+    const placed = dialedPos(zoomShot(shot, bodyZoom), yawNow(), CAM, { size, yardM }, DIAL);
     const scaled = { x: shot.look.x + (placed.x - shot.look.x) * k, y: shot.look.y + (placed.y - shot.look.y) * k, z: shot.look.z + (placed.z - shot.look.z) * k };
     const at = fixed ? fixed.pos : overrideCamera(scaled, shot.look, adj);
     venue.camera.position.set(at.x, at.y, at.z);
