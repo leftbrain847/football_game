@@ -4,6 +4,8 @@ import { goalLineY, spotBetweenHashes, ballX } from '../sim/field';
 import type { PlayState, SimEvent } from '../sim/state';
 import type { KickResult } from './specialTeams';
 import { matchCustomRule } from '../rules/custom';
+import type { FlagCall } from '../config/next/wx_flags';
+import { flaggedSeries } from '../sim/next/wx_flag_rules';
 
 /** The two teams, by index. */
 export type Team = 0 | 1;
@@ -34,7 +36,7 @@ export interface SeriesState {
   /** Plays run in the whole game. */
   plays: number;
   /** What the last scrimmage play did (`null` before the first). */
-  last: { outcome: SeriesOutcome; yards: number; houseRule?: number } | null;
+  last: { outcome: SeriesOutcome; yards: number; houseRule?: number; flag?: FlagCall } | null;
   /** The last kick or conversion try (`series/specialTeams.ts`), if any. */
   lastKick?: KickResult;
 }
@@ -77,6 +79,8 @@ function turnover(series: SeriesState, oldYtg: number, spotX: number, config: Re
  * down short) flips the field; a carrier downed in his own end zone is a safety.
  */
 export function applyPlay(series: SeriesState, play: PlayState, config: ResolvedConfig, events?: readonly SimEvent[]): SeriesState {
+  const flagged = flaggedSeries(series, play, config, events, applyPlay, newDrive);
+  if (flagged) return flagged;
   if (config.customRules?.list.length) {
     const ruled = applyHouseRule(series, play, config, events ?? play.events);
     if (ruled) return ruled;

@@ -203,6 +203,8 @@ const isReportMove = (m: MoveKind): m is ReportMove => (REPORT_MOVES as readonly
 export function snapCounts(snap: Pick<QuarterSnap, 'play' | 'events' | 'outcome' | 'yards' | 'ruling'>, c: QuarterReportConfig = DEFAULT_QUARTER_REPORT): { side: SideCounts; moves: Partial<Record<ReportMove, [number, number]>> } {
   const s = emptySide();
   const moves: Partial<Record<ReportMove, [number, number]>> = {};
+  // A penalty was taken: the play never happened.
+  if (snap.ruling === 'noPlay') return { side: s, moves };
   const events = ruledEvents(snap.events, snap.ruling ?? null);
   const gain = Math.round(snap.yards);
   let carrier: string | null = null, start: 'run' | 'catch' | null = null, sacked = false;

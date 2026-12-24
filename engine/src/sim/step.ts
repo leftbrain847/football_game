@@ -21,6 +21,7 @@ import { handoffTick, rereadLane } from './run';
 import type { PlayState } from './state';
 import { applyHumanInputs, joinRush } from './human';
 import { pocketCross, setQbMove } from './pocket';
+import { flagsOf, flagTick } from './next/wx_flags';
 
 /**
  * Advance the play by `dt` ms (default one tick), as whole fixed ticks so the
@@ -91,5 +92,6 @@ function stepTick(state: PlayState, inputs: PlayerInput[], config: ResolvedConfi
   if (s.phase === 'live') s = moveTick(s, config);
   const overtime = s.timeMs - (s.snapTimeMs ?? s.timeMs) >= config.sim.maxPlayDurationMs;
   if (s.phase === 'live' && !s.yac && s.ball.status !== 'inFlight' && overtime) s = endPlay(s, 'noContest', 'timeout', config);
-  return s.phase === 'resolved' ? s : observe(s, config);
+  if (s.phase !== 'resolved') s = observe(s, config);
+  return flagsOf(config) ? flagTick(state, s, config) : s;
 }

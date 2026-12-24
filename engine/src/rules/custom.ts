@@ -153,11 +153,12 @@ export function matchCustomRule(drive: DriveState, play: PlayState, config: Reso
  * tape): `incomplete` when the rule took the play's result away (an incomplete pass, the down replayed, a penalty and
  * the down replayed): the throw stands as an attempt, nothing after it counts (no catch, interception or carry).
  * `null`: no rule fired, or the rule left what happened standing (a dead ball, a turnover, points, ...). `last` is the
- * series' `last` after `applyPlay`.
+ * series' `last` after `applyPlay`. `noPlay`: a penalty was taken (`next.wx.flags`), so nothing on the play counts.
  */
-export type HouseRuling = 'incomplete';
+export type HouseRuling = 'incomplete' | 'noPlay';
 export const RULINGS_THAT_VOID: readonly string[] = ['incomplete', 'replayDown', 'penalty'];
-export function houseRuling(last: { houseRule?: number } | null | undefined, config: Pick<ResolvedConfig, 'customRules'>): HouseRuling | null {
+export function houseRuling(last: { houseRule?: number; flag?: { accepted: boolean } } | null | undefined, config: Pick<ResolvedConfig, 'customRules'>): HouseRuling | null {
+  if (last?.flag?.accepted) return 'noPlay';
   const i = last?.houseRule;
   if (i === undefined) return null;
   const id = config.customRules?.list[i]?.then.id;
@@ -171,6 +172,7 @@ export function houseRuling(last: { houseRule?: number } | null | undefined, con
  */
 export function ruledEvents(events: readonly SimEvent[], ruling: HouseRuling | null): readonly SimEvent[] {
   if (!ruling) return events;
+  if (ruling === 'noPlay') return [];
   const t = events.findIndex((e) => e.type === 'throw');
   return t < 0 ? events : events.slice(0, t + 1);
 }

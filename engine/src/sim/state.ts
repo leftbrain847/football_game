@@ -9,6 +9,8 @@ import type { MoveKind } from '../config/moves';
 import type { DecisionRecord, Tendencies } from '../config/learning';
 import type { Vec } from '../math/vec';
 import type { QbDecision } from '../policies/qbPolicy';
+import type { FlagFoul } from '../config/next/wx_flags';
+import type { FlagMemory } from './next/wx_flags';
 
 export const PHASES = ['presnap', 'live', 'resolved'] as const;
 export type Phase = (typeof PHASES)[number];
@@ -169,6 +171,8 @@ export type SimEvent =
   | { type: 'wake'; playerId: string; timeMs: number }
   | { type: 'lateral'; fromId: string; toId: string; timeMs: number; arriveMs: number }
   | { type: 'ball_down'; timeMs: number; result: PlayResult }
+  /** A penalty flag (`next.wx.flags`; at most one a play): who fouled whom, and where. */
+  | { type: 'flag'; foul: FlagFoul; side: Side; playerId: string; againstId?: string; spot?: Vec; timeMs: number }
   /** The person's defender went up for the ball (`quality` 0–1: his timing; 0 = too soon). */
   | { type: 'jump'; defenderId: string; timeMs: number; quality: number }
   /** The person's defender dove at the carrier (`made` = brought him down). */
@@ -385,6 +389,8 @@ export interface PlayState {
   decisions?: readonly DecisionRecord[];
   /** The defender the person controls, if any (`null` = the AI plays all eleven). */
   human: HumanDefender | null;
+  /** The officials' memory (`next.wx.flags`; absent while flags are off, or nothing to remember). */
+  flags?: FlagMemory;
 }
 
 /**

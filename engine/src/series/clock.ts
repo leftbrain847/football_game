@@ -11,6 +11,8 @@ export interface ClockEvent {
   /** Game seconds the play took, snap to whistle. */
   playSeconds: number;
   stop: ClockStop;
+  /** A penalty on the defense was taken: at least this many seconds stay (a period can't end on one). Absent: none. */
+  leaveSeconds?: number;
 }
 
 /** `play`: the game is on. `final`: it's over (`winner` `null` = a tie). */
@@ -88,6 +90,8 @@ export function clockEventOfPlay(before: SeriesState, after: SeriesState, play: 
   let stop: ClockStop = null;
   if (out === 'touchdown' || out === 'safety') stop = 'score';
   else if (after.drive.offense !== before.drive.offense) stop = 'possession';
+  // A penalty walked off: the down is replayed (or a first down given) with the clock stopped.
+  else if (after.last?.flag?.accepted) return { playSeconds: ran, stop: 'incomplete', ...(after.last.flag.side === 'defense' ? { leaveSeconds: 1 } : {}) };
   else if (r.kind === 'noContest' || r.kind === 'tipped') stop = 'incomplete';
   else if (r.reason === 'outOfBounds') stop = 'outOfBounds';
   else if (out === 'firstDown' && config.clock.firstDownStops) stop = 'firstDown';
@@ -141,7 +145,7 @@ export function afterPlay(before: SeriesState, after: SeriesState, clock: GameCl
   const C = config.clock;
   const W = C.twoMinuteWarningSeconds;
   const timed = event.stop !== 'untimed';
-  const left = timed ? Math.max(0, clock.secondsLeft - event.playSeconds) : clock.secondsLeft;
+  const left = timed ? Math.max(Math.min(event.leaveSeconds ?? 0, clock.secondsLeft), clock.secondsLeft - event.playSeconds) : clock.secondsLeft;
   const warning = timed && W !== null && !clock.overtime && !clock.twoMinuteWarned && warningQuarter(clock, config) && clock.secondsLeft > W && left <= W && left > 0;
   let stopped = event.stop !== null;
   if (event.stop === 'outOfBounds') {

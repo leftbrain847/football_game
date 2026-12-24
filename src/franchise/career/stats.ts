@@ -75,6 +75,8 @@ export const emptyBox = (): GameBox => ({ lines: {}, scores: [] });
  * completion, reception, interception, tackle, yards or touchdown).
  */
 export function tallyPlay(box: GameBox, play: Pick<PlayState, 'disks' | 'call'>, allEvents: readonly SimEvent[], onField: Readonly<Record<string, LineupPlayer>>, outcome: SeriesOutcome, yards: number, ruling: HouseRuling | null = null): GameBox {
+  // A penalty was taken: the play never happened.
+  if (ruling === 'noPlay') return box;
   const events = ruledEvents(allEvents, ruling);
   const lines: Record<PlayerId, StatLine> = { ...box.lines };
   const pid = (disk: string | null | undefined): PlayerId | null => (disk ? onField[disk]?.id ?? null : null);

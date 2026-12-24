@@ -1034,8 +1034,8 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
     const after = applyPlay(series, play, pc, events);
     const last = after.last ?? { outcome: 'continue' as const, yards: 0 };
     // A house rule that called the pass incomplete: the throw counts, nothing after it (box, tape's carrier, log).
-    const counted = ruledEvents(events, houseRuling(after.last, pc));
-    box = tallyPlay(box, play, counted, onField, last.outcome, last.yards);
+    const ruling = houseRuling(after.last, pc), counted = ruledEvents(events, ruling);
+    box = tallyPlay(box, play, counted, onField, last.outcome, last.yards, ruling);
     {
       const d = series.drive, ok = succeeded(d.down, d.distance, last.yards, last.outcome, cfgSim.success);
       const to = last.outcome === 'interception' || last.outcome === 'fumbleLost' ? 1 : 0;
