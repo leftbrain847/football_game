@@ -10,7 +10,7 @@
 
 ## For the guide
 - **PF or MO: one-off motions get lost on slow frames.** `tick()` in screen.ts replaces `currV` each tick, and the figures read `events` only from the view that is drawn. When two ticks fall in one frame (any hitch over 50 ms), the first tick's events never play: a throw, a hit or a catch with no motion. Seen in a browser with the pump fake.
-- **TQ: worth a money-play look.** Person throwing to the best target 9+ yards deep at 1.5 to 2.1 s against `cover2` (plays curlFlat, smash, mesh, first and 10 at the 35, nobody steering after the catch): 45 to 50% complete but 20 to 25 yards an attempt over 1,400 throws, against 7 to 10 against cover 3 and quarters. `next.qb` was on; not yet checked with it off.
+- **TQ: worth a money-play look.** Person throwing to the best target 9+ yards deep at 1.5 to 2.1 s against `cover2` (plays curlFlat, smash, mesh, first and 10 at the 35, nobody steering after the catch): 45 to 50% complete but 20 to 25 yards an attempt over 1,400 throws, against 7 to 10 against cover 3 and quarters. The same with `next.qb` off (22 to 24), so it is in the game today. The coverage was forced by config (`defense.coverage`), so check a real Cover 2 call too.
 
 ## Questions
 - Are all passers right-handed? Default taken: yes, so rolling left costs a little more. Recommendation: keep it until rosters carry a hand.
