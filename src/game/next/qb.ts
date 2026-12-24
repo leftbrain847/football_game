@@ -4,7 +4,7 @@ import type { NextFeature } from './types';
 export const NEXT_QB: NextFeature = {
   id: 'qb',
   title: 'Passing',
-  note: 'Touch, lob and bullet balls, body position and pressure.',
-  ready: false,
+  note: 'Press a receiver\u2019s dot and drag a little to lead him or throw behind him. Balls go high or low to beat his man.',
+  ready: true,
   layer: { next: { qb: { enabled: true } } },
 };

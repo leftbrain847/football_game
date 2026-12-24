@@ -2,7 +2,9 @@ import type { ResolvedConfig } from '../../config/game';
 import * as det from '../../math/det';
 import { clamp, distance, type Vec } from '../../math/vec';
 import { trajectory } from '../advanceDisk';
+import { diskParams } from '../diskParams';
 import { isActiveDefender, isReceiver, type PlayState, type Stone } from '../state';
+import type { SteerCommand } from '../steering';
 import { nearestThreat } from '../windows';
 
 /**
@@ -26,6 +28,8 @@ export interface BallPlace {
   height: PlaceHeight;
   /** Aimed to a side of him, not at him. */
   asked: boolean;
+  /** Where it was meant to come down (the ball's own miss is on top). */
+  spot: Vec;
   /** Along the throw at the catch (a unit vector, passer to ball). */
   along: Vec;
 }
@@ -75,8 +79,8 @@ export function placeBall(state: PlayState, qb: Stone, aim: Vec, totalMs: number
   }
   const asked = det.hypot(off.x, off.y) > P.onManYds;
   const move = asked ? off : from ? { x: -from.x * P.autoYds * cover, y: -from.y * P.autoYds * cover } : { x: 0, y: 0 };
-  const width = config.sport.field.widthYds;
-  const to = { x: clamp(at.pos.x + move.x, 0, width), y: at.pos.y + move.y };
+  // Asked for: exactly where it was aimed. Else his own small nudge off the aim.
+  const to = asked ? aim : { x: clamp(aim.x + move.x, 0, config.sport.field.widthYds), y: aim.y + move.y };
   const run = det.hypot(at.vel.x, at.vel.y) >= P.sittingYdsPerS ? unit(at.vel) : null;
   const side = unit(move);
   const lead = run && side ? dot(run, side) : 0;
@@ -84,22 +88,36 @@ export function placeBall(state: PlayState, qb: Stone, aim: Vec, totalMs: number
   const along = unit(minus(to, qb.pos)) ?? { x: 0, y: 1 };
   const past = from ? dot(from, along) : 0;
   const height: PlaceHeight = cover < P.height.covered ? 'chest' : past <= -P.height.from ? 'high' : past >= P.height.from ? 'low' : 'chest';
-  return { aim: to, place: { receiverId: man.id, kind, height, asked, along } };
+  return { aim: to, place: { receiverId: man.id, kind, height, asked, spot: to, along } };
 }
 
-/** What the ball's height adds to one man's score at the catch: a little harder for the receiver, more so for the man it keeps it from. */
+/** What the placement adds to one man's score at the catch: the receiver's body in a defender's way, and the ball's height. */
 export function placementEdge(d: Stone, target: Vec, place: BallPlace, state: PlayState, config: ResolvedConfig): number {
   const H = config.next.qb.placement.height;
-  if (place.height === 'chest') return 0;
-  if (d.side === 'offense') return H.receiver[place.height];
+  if (d.side === 'offense') return place.height === 'chest' ? 0 : H.receiver[place.height];
+  const man = state.disks.find((o) => o.id === place.receiverId);
+  const S = config.next.qb.placement.shield;
+  // How far past the receiver the ball is, seen from this defender.
+  const over = man && unit(minus(man.pos, d.pos));
+  const shield = man && over ? S.score * clamp(dot(minus(target, man.pos), over) / S.fullYds, 0, 1) : 0;
+  if (place.height === 'chest') return shield;
   // Level with the ball he is half kept from it; past it on the side it beats, wholly.
   const past = dot(minus(d.pos, target), place.along) * (place.height === 'high' ? -1 : 1);
-  const kept = H.defender[place.height] * clamp(0.5 + past / (2 * H.reachYds), 0, 1);
-  if (place.height === 'low') return kept;
-  const man = state.disks.find((o) => o.id === place.receiverId);
-  if (!man) return kept;
+  const kept = H.defender[place.height] * clamp(0.5 + past / (2 * H.reachYds), 0, 1) + shield;
+  if (place.height === 'low' || !man) return kept;
   const inches = (d.body?.heightIn ?? config.body.neutral[d.role].heightIn) - (man.body?.heightIn ?? config.body.neutral[man.role].heightIn);
   return kept + H.perInch * clamp(inches, -H.maxInches, H.maxInches);
+}
+
+/** The receiver working to where a ball put to a side of him was meant to go (the miss is still a miss), to be there as it comes down; `null`: he runs on. */
+export function toBall(state: PlayState, config: ResolvedConfig): { id: string; cmd: SteerCommand } | null {
+  const ball = state.ball;
+  if (ball.status !== 'inFlight' || !ball.place?.asked) return null;
+  const leftMs = ball.arriveMs - state.timeMs;
+  const man = state.disks.find((d) => d.id === ball.place?.receiverId);
+  if (!man || leftMs > config.next.qb.placement.adjustMs || leftMs <= 0) return null;
+  const speed = Math.min(diskParams(config, man).maxSpeed, distance(man.pos, ball.place.spot) / (leftMs / 1000));
+  return { id: man.id, cmd: { type: 'seek', point: ball.place.spot, speed, arrive: false } };
 }
 
 /** The receiver comes through the catch with the speed the ball left him: in stride on a lead, turned round on a back shoulder ball. */

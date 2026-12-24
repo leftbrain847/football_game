@@ -33,6 +33,16 @@ export interface BallPlacementConfig {
     /** Where it is caught, in yards off the ground (drawing only). */
     drawnYds: { high: number; low: number };
   };
+  /**
+   * The receiver's body between a defender and the ball: added to that defender's score, in full with the ball `fullYds`
+   * off the receiver on the far side (measured where it really comes down), none beside or in front of him.
+   */
+  shield: { score: number; fullYds: number };
+  /**
+   * Thrown to a side of him on purpose, the receiver works to the ball this long before it comes down, in ms, by his own
+   * speed and turn. A ball thrown at him leaves him on his route, as ever.
+   */
+  adjustMs: number;
   /** The speed he keeps through the catch, as a share: by where the ball was, times how high. */
   keepsSpeed: { lead: number; side: number; backShoulder: number; sitting: number; high: number; low: number };
 }
@@ -41,7 +51,7 @@ export const DEFAULT_BALL_PLACEMENT: BallPlacementConfig = {
   enabled: true,
   manYds: 3,
   onManYds: 0.4,
-  autoYds: 0.8,
+  autoYds: 0.5,
   coverYds: 4,
   readS: 1,
   namedFrom: 0.5,
@@ -56,5 +66,7 @@ export const DEFAULT_BALL_PLACEMENT: BallPlacementConfig = {
     maxInches: 12,
     drawnYds: { high: 2.4, low: 0.5 },
   },
+  shield: { score: -0.5, fullYds: 1.6 },
+  adjustMs: 450,
   keepsSpeed: { lead: 1, side: 0.9, backShoulder: 0.5, sitting: 1, high: 0.75, low: 0.35 },
 };
