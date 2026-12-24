@@ -167,10 +167,17 @@ describe('the marks on the turf', () => {
     const lane = drawn(shown({ lane: { heading: { x: 0, y: 1 }, yds: 9, show: 1 } }));
     expect(lane).toHaveLength(DEFAULT_READ_LOOK.lane.atYds.length * 2);
     expect(lane.every((c) => c.position.x === 0 && c.position.z > 1)).toBe(true);
-    const hit = drawn(shown({ threat: { defenderId: 'him', toward: { x: -1, y: 0 }, near: 1 } }));
+    const hit = drawn(shown({ threat: { defenderId: 'him', toward: { x: -1, y: 0 }, near: 1, yds: 5 } }));
     expect(hit).toHaveLength(2);
     expect(hit[0]!.position.x).toBeLessThan(5);
     expect(hit[0]!.rotation.y).toBeCloseTo(-Math.PI / 2);
+  });
+  it('the arrowhead never points past you, however close he is', () => {
+    for (const yds of [0.3, 1, 1.7, 3, 8]) {
+      const [edge, face] = drawn(shown({ threat: { defenderId: 'him', toward: { x: -1, y: 0 }, near: 1, yds } }));
+      expect(Math.max(5 - face!.position.x + face!.scale.x, 0)).toBeLessThanOrEqual(Math.max(0, yds * 0.9144 - 0.5) + 1e-6);
+      expect(edge!.position.x).toBe(face!.position.x);
+    }
   });
   it('the ring shuts onto the dot, and the level fades all of it', () => {
     const size = (left: number) => drawn(shown({ late: { receiverId: 'o1', left } }))[0]!.scale.x;

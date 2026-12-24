@@ -83,7 +83,10 @@ export class ReadMarks {
     if (!him || !r?.threat) this.arrow.face.visible = this.arrow.edge.visible = false;
     else {
       const d = at.along(r.threat.toward), [far, near] = L.threat.sizeM;
-      this.place(this.arrow, { x: him.x + d.x * L.threat.aheadM, z: him.z + d.z * L.threat.aheadM }, d, (far + (near - far) * r.threat.near) * Math.min(L.maxGrow, at.grow(him)), k * (0.5 + 0.5 * r.threat.near));
+      // Its tip is one size ahead of its middle: as he closes it shrinks and draws back, so it never points past you.
+      const room = Math.max(0, r.threat.yds * yardM - L.threat.clearM);
+      const size = Math.min((far + (near - far) * r.threat.near) * Math.min(L.maxGrow, at.grow(him)), room * 0.65), ahead = Math.min(L.threat.aheadM, room - size);
+      this.place(this.arrow, { x: him.x + d.x * ahead, z: him.z + d.z * ahead }, d, size, k * (0.5 + 0.5 * r.threat.near));
     }
   }
 
