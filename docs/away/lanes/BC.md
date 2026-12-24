@@ -6,6 +6,7 @@
 - 21:54 #449 (item 3) merged, every run green.
 - 21:01 item 4 built on `bc-chained_moves` (stacked on my own item 3). 21:14 independent review: FAIL, fixed. It showed my shorter repeated hop made well-timed jukes stronger (18.5 to 24.7 yd a carry in its script); a repeat now costs speed instead. 700 seeded inside runs, stick straight up, stumbles off: perfectly timed juke spam 19.0 yd a carry with the switch off, 13.3 on; always to the right 11.5 to 9.2. Mixing juke, spin and stiff-arm: 13.9 off, 10.9 on.
 - For TQ: well-timed jukes are a money play on main today. This eases it, only with the switch on; the juke is still the best single move.
+- 22:53 #461 (item 4) merged, every run green.
 - 21:30 stretch built on `bc-reach`: dive for the goal line or the line to gain, and a skinny run while covering the ball. Independent review: FAIL (the dive outlived a lateral, covering the ball cancelled its fumble risk, Oklahoma Run had a hidden line to gain); all fixed, with tests. Waits for item 4.
 - 21:47 second review of the reach: FAIL, fixed. Covering the ball all the way with a big squeeze was the best play at every distance (3rd and 1 75% against 68% running plain), so the squeeze is now small. After it, 1,500 runs each: 3rd and 1 plain 69.1%, covered 69.9%, diving at first sight 39.9%; from the 3 40.7%, 41.6%, 40.1%. A dive is for the last yard, not a money play.
 - 21:58 #461 (item 4) open. 21:58 third review of the reach: FAIL, fixed: on first down 835 of 856 hurdles near the sticks still became dives, so the line to gain now counts only from third down.
