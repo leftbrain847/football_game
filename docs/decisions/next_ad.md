@@ -25,3 +25,17 @@
 - **It sends a man with your favourite** (`next.ad.men`, `engine/src/sim/next/ad_men.ts`). It counts who you throw to by spot (outside, slot, tight end, back). Past about a third of your throws, on up to 65% of zone snaps the man across from him goes with him everywhere, if the call has that man underneath (a deep man stays deep). The line says so. No disguise on the same snap.
   - **Measured** (`SNAPS=500 npm run tune -- test/realism/ad_men`): a scripted passer who throws to one spot 2.2 seconds in whatever he sees, the same snaps with and without the man. Yards a throw to him: slot 11.3 to 9.1, tight end 8.3 to 6.6, back 4.9 to 1.1; the outside receivers hardly move (8.4 to 7.7, 7.0 to 6.7). Throwing to whoever is open instead: 8.4 to 8.7 (slot), 8.4 to 6.9 (tight end), 8.4 to 9.6 (back). So the answer is somebody else, and it isn't free against the tight end.
   - **Tried and dropped:** a safety over him and a backer under him (it opened everyone else by 2 yards and barely held him), and a spy on a passer who runs (the test's passer never gained, so there was nothing to measure).
+- **A game against one habit** (`GAMES=25 npm run tune -- test/realism/ad_game`, 25 games of 30 snaps, the balance lane's scripted people at the default difficulty, everything in `next.ad` on). Yards a snap with the switch off and on, and the EPA change on the same snaps (standard error 0.06 to 0.22):
+
+  | every snap | snaps 1 to 10 | 11 to 20 | 21 to 30 |
+  | --- | --- | --- | --- |
+  | inside zone | 12.1 to 6.2 (-0.68) | 10.8 to 2.9 (-0.87) | 12.2 to 2.5 (-1.11) |
+  | power | 6.8 to 4.4 (-0.28) | 6.7 to 2.3 (-0.46) | 5.8 to 2.2 (-0.36) |
+  | play-action boot, to the slot | 7.8 to 5.4 (-0.31) | 6.1 to 0.7 (-0.60) | 7.3 to -1.8 (-1.04) |
+  | mesh, to the slot | 8.7 to 4.5 (-0.54) | 11.7 to 4.4 (-0.87) | 12.0 to 5.3 (-0.70) |
+  | slants, to the slot | 7.9 to 5.0 (-0.31) | 8.3 to 7.0 (-0.09) | 9.9 to 6.9 (-0.18) |
+  | stick, to the tight end | 5.9 to 3.0 (-0.38) | 5.8 to 4.4 (-0.21) | 6.5 to 5.6 (-0.05) |
+  | four verticals, to the slot | 10.9 to 10.7 (-0.03) | 8.4 to 8.1 (-0.07) | 14.0 to 9.5 (-0.38) |
+  | five plays mixed | 12.7 to 13.1 (-0.03) | 12.0 to 14.0 (+0.28) | 13.6 to 12.9 (-0.05) |
+
+  One play over and over dies; mixing them does not. Stick to the tight end and four verticals are still the weakest answers.

@@ -70,6 +70,15 @@ describe('smarter defense on the game screen', () => {
     }
   });
 
+  it('a call that is refused leaves the words of the snap that stands', () => {
+    const m = watched('power', 14);
+    own(game(3), [LEARN], m);
+    const words = m.words();
+    expect(words).not.toBeNull();
+    expect(m.lineUp<null>(null, (x) => x, base, () => null)).toBeNull();
+    expect(m.words()).toBe(words);
+  });
+
   it('their ball is none of its business', () => {
     const g = game(5), theirs: GameState = { ...g, series: { ...g.series, drive: { ...g.series.drive, offense: 1 } } };
     const m = watched('power', 14);

@@ -54,10 +54,12 @@ export class AdMemory {
    * not read: only the film, the spot and how you line up.
    */
   lineUp<T>(first: T, snapOf: (x: T) => NextPlay | null, base: GameConfig, again: (call: DefenseCall | undefined, last: readonly DeepPartial<LayeredConfig>[]) => T): T {
+    const n = snapOf(first);
+    // Refused (the snap you had stands, and so do its words).
+    if (!n) return first;
     this.read = null;
     this.on = null;
-    const n = snapOf(first);
-    if (!n || n.offense !== 0 || !n.call || !n.config.next.ad.enabled) return first;
+    if ( n.offense !== 0 || !n.call || !n.config.next.ad.enabled) return first;
     const { call, read } = adCall(this.film, n.setup, base, n.config.next.ad.learn, n.call, n.setup.seed);
     this.read = read;
     const same = call.coverage === n.call.coverage && call.blitzers === n.call.blitzers && call.packageId === n.call.packageId;

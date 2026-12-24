@@ -179,7 +179,8 @@ export function adLayer(read: AdRead, config: ResolvedConfig, setup: PlaySetup):
   }
   const { spotX, spots } = presnapSpots(config, setup);
   const strong = strongSideOf({ disks: spots as unknown as PlayState['disks'], spotX, ...(config.formation.mirror ? { mirror: true as const } : {}) });
-  const lean = Math.abs(read.side) < L.sideFrom ? 0 : Math.max(-1, Math.min(1, read.side / L.sideFull));
+  // Plain man has nobody deep but a spare man, and a slide can hand him a receiver: no shade there.
+  const lean = shell === 'man' || Math.abs(read.side) < L.sideFrom ? 0 : Math.max(-1, Math.min(1, read.side / L.sideFull));
   if (lean !== 0) out = deepMerge(out, { defense: { shade: { yds: n(config.defense.shade.yds + lean * strong * L.shadeYds) } } });
   return Object.keys(out).length ? out : null;
 }

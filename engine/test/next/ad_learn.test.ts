@@ -109,10 +109,10 @@ describe('smarter defense: how it plays it', () => {
   });
   it('however sure, sitting on the run leaves as many men deep as the call has', () => {
     const deep = (c: ReturnType<typeof resolveConfig>) => { const s = createPlay(c, spot(3)); return Object.values(assignCoverage(s, snapshot(s), c)).filter((a) => a.type === 'zone' && a.deep).length; };
-    for (const coverage of COVERAGE_TYPES) for (const packageId of ['base43', 'nickel', 'dime']) for (const keyBy of [0.25, 0.5, 0.75, 1]) {
-      const call = defenseLayer({ packageId, coverage, blitzers: 0 }), plain = resolveConfig(base, call, ON);
-      const keyed = resolveConfig(base, call, ON, adLayer({ ...read({ kind: 'run' }), key: 'run', keyBy }, plain, spot(3))!);
-      expect(deep(keyed), `${coverage} ${packageId} ${keyBy}`).toBe(deep(plain));
+    for (const coverage of COVERAGE_TYPES) for (const packageId of ['base43', 'nickel', 'dime']) for (const blitzers of [0, 1]) for (const side of [-1, 0, 1]) for (const keyBy of [0.25, 0.5, 0.75, 1]) {
+      const call = defenseLayer({ packageId, coverage, blitzers }), plain = resolveConfig(base, call, ON);
+      const keyed = resolveConfig(base, call, ON, adLayer({ ...read({ kind: 'run' }), key: 'run', keyBy, side }, plain, spot(3))!);
+      expect(deep(keyed), `${coverage} ${packageId} ${blitzers} ${side} ${keyBy}`).toBe(deep(plain));
       expect(keyed.formation.defenseAlignment.safetyDepthYds).toBeLessThanOrEqual(plain.formation.defenseAlignment.safetyDepthYds);
     }
   });
