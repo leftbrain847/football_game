@@ -12,6 +12,7 @@ import { nextFloat } from '../math/rng';
 import { ratingDelta, ratingFactor } from './ratings';
 import { setDecision, shrunkEpaEdges, softmax } from './learning';
 import type { Tendencies } from '../config/learning';
+import { escapeLane, tuck, tucks } from './next/mq_legs';
 import { THROW_STYLES, type ThrowStyle } from '../config/qb';
 import type { QbDecision } from '../policies/qbPolicy';
 
@@ -66,6 +67,8 @@ export function qbTick(state: PlayState, config: ResolvedConfig): PlayState {
     const windup = { targetId: t.targetId, aim: t.target, arriveMs: state.timeMs + t.flightMs, releaseAtMs: state.timeMs + releaseMs, ...(style === config.qb.defaultThrowStyle ? {} : { style }) };
     return { ...next, qb: { ...next.qb, windup } };
   }
+  // Next gameplay: on his way out through a lane he runs rather than throw it away.
+  if (decision.type === 'throwaway' && config.next.mq.enabled && tucks(next, qb, config)) return tuck(next, qb);
   // Nobody to throw to (he'd throw it away or the pocket timer ran out, or he's past his last read and still holding after `scramble.afterMs`) and room to run: he tucks it and goes (`qb.scramble`).
   if (decision.type === 'throwaway' || forced || (decision.type === 'hold' && elapsedMs >= config.qb.scramble.afterMs && next.qb.read >= next.qb.progression.length)) {
     const sc = tryScramble(next, qb, config);
@@ -152,6 +155,8 @@ export function tryScramble(state: PlayState, qb: Stone, config: ResolvedConfig)
   const S = config.qb.scramble;
   // A person playing QB scrambles when he says so (the `scramble` input), never on his own.
   if (!S.enabled || state.yac || config.qb.policy === 'player' || !scrambleRoom(state, qb, config)) return null;
+  // Next gameplay: no lane to the line, no run.
+  if (config.next.mq.enabled && escapeLane(state, qb, config) === null) return null;
   const chance = scrambleChance(qb, config, state.tendencies?.[qb.id]);
   const roll = nextFloat(state.rng);
   if (roll.value >= chance) return setDecision({ ...state, rng: roll.state }, [qb.id, 'scramble', 0]);

@@ -164,7 +164,7 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - `src/game/next/rf.ts` is ready: the settings row "Run defense" turns on `next.rf` (engine notes, RF). No drawing or control of its own.
 
 ### MQ
-- Nothing merged yet.
+- With Running quarterback on, a quick game's picker has QB draw and QB sneak after the runs (`offered` in `screen.ts`, from the engine's `qbPlays`); not in league games, lessons or Play rep. Test: `test/game/next/mq_play.test.ts`.
 
 ### ST
 - Nothing merged yet.

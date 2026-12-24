@@ -14,6 +14,8 @@ import type { Engagement } from './state';
 import { moveFumbleFactor, moveTackleFactor } from './moves';
 import { reachArm } from './next/bc_reach';
 import { glances } from './next/bc_stumble';
+import { slideSafe } from './next/mq_legs';
+import { pilePush } from './next/mq_runs';
 import { massUnits, momentumUnits } from './body';
 import { leverage } from './height';
 import { downfieldBlock } from './next/ru_second_level';
@@ -222,7 +224,9 @@ export function yacTick(state: PlayState, config: ResolvedConfig): PlayState {
   const TS = y.tackleStyle, TK = config.next.tk;
   let decisions = state.decisions;
   let slowed = yac.armSlow;
-  for (let i = 0; i < disks.length; i++) {
+  // Next gameplay: down in his slide, nobody can hit the quarterback.
+  const isDown = config.next.mq.enabled && slideSafe(state, config);
+  for (let i = 0; i < disks.length && !isDown; i++) {
     const d = disks[i];
     if (!d || d.side !== 'defense' || d.dormant || yac.grip || active(d.stunUntilMs, now)) continue;
     // Still in a run block: a hand on a carrier who runs within reach (`run.engagedTackle`), better if he's winning it.
@@ -326,7 +330,8 @@ export function tackled(state: PlayState, carrier: Stone, tackler: Stone, config
   const goal = goalLineY(config.sport);
   // A big hit stops him short; a diver lets him fall on over him (`yac.tackleStyle`).
   const TS = config.yac.tackleStyle, maxFall = config.yac.tackle.maxFallYds;
-  const fall = fallForward(tackler, carrier, config);
+  // Next gameplay: the pile moves on a quarterback sneak.
+  const fall = fallForward(tackler, carrier, config) + (config.next.mq.enabled ? pilePush(state, carrier, config) : 0);
   const progress = style === 'hit' ? Math.max(-maxFall, fall - TS.hit.stopYds) : style === 'dive' ? Math.min(maxFall, fall + TS.dive.fallYds) : fall;
   // Real forward progress (`yac.tackle.forwardProgressOnly`): being driven back costs no ground.
   // Laid out with the ball ahead of him (`next.bc.reach`) he has done his falling: the further of the two, not both.

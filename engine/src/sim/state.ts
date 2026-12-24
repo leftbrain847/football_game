@@ -19,6 +19,8 @@ import type { ThrowStyle } from '../config/qb';
 import type { CarryRhythm } from './next/bc_chain';
 import type { ReachState } from './next/bc_reach';
 import type { StumbleState } from './next/bc_stumble';
+import type { MqState } from './next/mq_legs';
+import type { MqAnswer } from './next/mq_spy';
 import type { MoveKind } from '../config/moves';
 import type { CatchCall } from '../config/next/ct';
 import type { DecisionRecord, Tendencies } from '../config/learning';
@@ -385,7 +387,7 @@ export interface LineState {
    * for the run (each defender is driven away along his block's drive).
    */
   mode: 'pass' | 'run';
-  /** Defenders the line deals with (pass: rushers; run: the box), fixed at the snap. */
+  /** Defenders the line deals with (pass: rushers; run: the box), fixed at the snap but for a man who joins the rush (a person's defender, a spy). */
   rushers: string[];
   /** Blocker id → the rusher he's responsible for (`null` = spare: helps where he can). */
   assignments: Record<string, string | null>;
@@ -470,6 +472,12 @@ export interface PlayState {
   bc?: CarryRhythm;
   /** He is diving with the ball out (`sim/next/bc_reach.ts`). */
   reach?: ReachState;
+  /** The passer's legs (`sim/next/mq_legs.ts`); absent until he first looks to run, so never with the feature off. */
+  mq?: MqState;
+  /** The defense's answer to a running quarterback (`sim/next/mq_spy.ts`); absent until it is decided, so never with the feature off. */
+  mqAnswer?: MqAnswer;
+  /** Where the quarterback stood before a sneak brought him under center (`sim/next/mq_runs.ts`); absent otherwise. */
+  mqFrom?: Vec;
   /** The AI chooser's memory for an engine-run carrier (`sim/aiMoves.ts`; absent until he first sees a tackler). */
   aiMove?: AiMoveMemory;
   /** Players' own decision records by player id, from the setup (`PlaySetup.tendencies`); read by AI decisions. */

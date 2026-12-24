@@ -9,6 +9,7 @@ import { perfInfo, perfPlay, perfRun, startPerfOverlay } from './debug_perf';
 import { EDITOR } from '../teams/editor';
 import { BROADCAST, createBroadcast } from '3d_engine/index.js';
 import {
+  qbPlays,
   canMove,
   reachReady,
   stumbleOf,
@@ -1413,7 +1414,7 @@ export function runGame(
   let markers: EdgeMarker[] = [];
   /** The difficulty layer for a snap whose offense called `id`: the setting for its kind of play, from your side of the ball. */
   const difficultyFor = (id: string, side: DifficultySide): DeepPartial<LayeredConfig>[] => {
-    const type = base.plays.entries.find((x) => x.id === id)?.type ?? pbAxis(id, (k) => edgeOf(difficulty, axisOfPlay(k), side)) ?? designOf(id)?.program.kind ?? (aiPlay?.playId === id ? aiPlay.entry?.program.kind : undefined) ?? (repRun && repPlayId(repRun.play) === id ? repPlayType(repRun.play, base) : undefined);
+    const type = base.plays.entries.find((x) => x.id === id)?.type ?? qbPlays(cfg()).find((x) => x.id === id)?.type ?? pbAxis(id, (k) => edgeOf(difficulty, axisOfPlay(k), side)) ?? designOf(id)?.program.kind ?? (aiPlay?.playId === id ? aiPlay.entry?.program.kind : undefined) ?? (repRun && repPlayId(repRun.play) === id ? repPlayType(repRun.play, base) : undefined);
     return type ? [difficultyLayer(base, difficulty, axisOfPlay(type), side)] : [];
   };
   /** The screen's layers on a league snap you play (`LeagueGame.lineUp`), as on any snap played here: difficulty, pace, run realism. */
@@ -1863,7 +1864,7 @@ export function runGame(
    * `pickerCards()`, the same list less any play that can't be drawn. Worked out once per snap and situation.
    */
   /** The engine's plays on offer: with New plays on (src/game/next/), a quick game's picker has those too. */
-  const enginePlays = () => pickerBook(cfg(), !lg && !tut && !repRun);
+  const enginePlays = () => { const quick = !lg && !tut && !repRun; return [...pickerBook(cfg(), quick), ...(quick ? qbPlays(cfg()) : [])]; };
   type PickerPlay = { id: string; type: 'run' | 'pass'; label: string; note: string };
   let pickerMemo: { np: NextPlay; key: string; list: PickerPlay[] } | null = null;
   const situationKey = (): string => { const d = game.series.drive; return `${d.offense}|${d.down}|${d.distance}|${d.yardsToGoal}|${game.try?.option ? 'try' : ''}`; };

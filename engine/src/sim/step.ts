@@ -16,6 +16,8 @@ import { moveTick, setPace, startMove } from './moves';
 import { rhythmTick } from './next/bc_chain';
 import { aiReach, reachTick, startReach } from './next/bc_reach';
 import { stumbleTick } from './next/bc_stumble';
+import { legsTick } from './next/mq_legs';
+import { answerTick, spyRushTick } from './next/mq_spy';
 import { aiMoveTick } from './aiMoves';
 import { startLine, trenchTick } from './trenches';
 import { separate } from './collide';
@@ -86,6 +88,8 @@ function stepTick(state: PlayState, inputs: PlayerInput[], config: ResolvedConfi
       else if (input.type === 'qbMove') s = setQbMove(s, input.x, input.y, config);
     }
     if (s.yac && config.yac.lateral.aiChancePerTick > 0) s = aiLateralTick(s, config);
+    // Next gameplay: the quarterback's legs (`sim/next/mq_legs.ts`).
+    if (config.next.mq.enabled && !riding(s) && !(s.screen && setting(s, config))) s = legsTick(spyRushTick(answerTick(s, config), config), config);
     // An engine-run carrier's own moves (`moves.ai`; never one a person drives).
     if (config.next.bc.enabled && s.yac && aiReach(s, config)) s = startReach(s, config);
     if (s.yac && s.phase === 'live') s = aiMoveTick(s, config);

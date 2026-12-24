@@ -1,5 +1,6 @@
 import type { ResolvedConfig } from '../config/game';
 import { distance } from '../math/vec';
+import { sliding } from './next/mq_legs';
 import { isReceiver, type PlayState } from './state';
 
 /**
@@ -12,6 +13,8 @@ export function lateral(state: PlayState, receiverId: string, config: ResolvedCo
   const k = config.yac.lateral;
   const yac = state.yac;
   if (!k.enabled || !yac || state.phase !== 'live' || state.ball.status !== 'held') return state;
+  // Next gameplay: a quarterback who slides has given himself up; he can't pitch it out of a slide nobody can hit.
+  if (config.next.mq.enabled && sliding(state)) return state;
   const from = state.disks.find((d) => d.id === yac.carrierId);
   const to = state.disks.find((d) => d.id === receiverId);
   if (!from || !to || to.id === from.id || !isReceiver(to) || to.pos.y > from.pos.y + k.forwardToleranceYds) return state;
