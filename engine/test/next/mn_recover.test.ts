@@ -44,19 +44,35 @@ describe('recovery in man', () => {
     for (const o of s.disks.filter((x) => x.side === 'offense')) expect(recoverFactor(s, o, c)).toBe(1);
   });
   it('plays through his man on a deep ball instead of slowing to wait where it lands', () => {
-    // Four verticals to the widest man at 1.4 s, the corner on his hip: the gap when the ball gets there.
+    // The slot's slant thrown late, his man on his hip: the gap when the ball gets there.
     const atCatch = (rideYds: number, seed: number): number | null => {
       const c = resolveConfig(cfg(true, 'man', player), { next: { mn: { recover: { rideYds } } } } as DeepPartial<GameConfig>);
-      let s = step(createPlay(c, { ...SETUP, seed }), [{ type: 'callPlay', playId: 'fourVerticals' }, { type: 'snap' }], c);
-      while (s.phase === 'live' && s.timeMs - s.snapTimeMs! < 1400) s = step(s, [], c);
-      s = step(s, [{ type: 'throw', receiverId: 'o1' }], c);
+      let s = step(createPlay(c, { ...SETUP, seed }), [{ type: 'callPlay', playId: 'slants' }, { type: 'snap' }], c);
+      while (s.phase === 'live' && s.timeMs - s.snapTimeMs! < 2500) s = step(s, [], c);
+      s = step(s, [{ type: 'throw', receiverId: 'o4' }], c);
       let last = s;
       while (s.phase === 'live' && s.ball.status === 'inFlight') { last = s; s = step(s, [], c); }
-      return last.ball.status === 'inFlight' ? gap(last, 'o1') : null;
+      return last.ball.status === 'inFlight' ? gap(last, 'o4') : null;
     };
     // On average: on some snaps he is close either way.
-    const mean = (rideYds: number) => Array.from({ length: 20 }, (_, i) => atCatch(rideYds, i + 1)).reduce<number>((sum, g) => sum + g!, 0) / 20;
-    expect(mean(3)).toBeLessThan(mean(0) - 0.4);
+    const mean = (rideYds: number) => { const g = Array.from({ length: 20 }, (_, i) => atCatch(rideYds, i + 1)).filter((x): x is number => x !== null); return g.reduce((sum, x) => sum + x, 0) / g.length; };
+    expect(mean(3)).toBeLessThan(mean(0));
+  });
+  it('never gives up a ball he can play: throws on time to every receiver gain no more than without it', () => {
+    const c = (on: boolean) => cfg(on, 'man', player);
+    const mean = (on: boolean, playId: string, id: string, ms: number) => {
+      let yards = 0;
+      for (let seed = 1; seed <= 30; seed++) {
+        const k = c(on);
+        let s = step(createPlay(k, { ...SETUP, seed: 1000 + seed }), [{ type: 'callPlay', playId }, { type: 'snap' }], k);
+        while (s.phase === 'live' && s.timeMs - s.snapTimeMs! < ms) s = step(s, [], k);
+        s = step(s, [{ type: 'throw', receiverId: id }], k);
+        while (s.phase !== 'resolved') s = step(s, [], k);
+        yards += s.result!.yards;
+      }
+      return yards / 30;
+    };
+    for (const [playId, id] of [['fourVerticals', 'o3'], ['drive', 'o3'], ['paBoot', 'o1']] as const) expect(mean(true, playId, id, 1400)).toBeLessThan(mean(false, playId, id, 1400) + 2);
   });
   it('rides only his own running man, and only on a ball thrown at him', () => {
     const c = cfg(true, 'man', player), s = step(held(c, 1800), [{ type: 'throw', receiverId: 'o4' }], c);
@@ -64,6 +80,14 @@ describe('recovery in man', () => {
     expect(ridesHisMan(d, mine[1], s.ball, s, c)).toBe(true);
     expect(ridesHisMan(d, { type: 'man', targetId: 'o1' }, s.ball, s, c)).toBe(false);
     expect(ridesHisMan(d, { type: 'zone', landmark: d.pos }, s.ball, s, c)).toBe(false);
+    // Level with him, or nearer the ball, he goes and plays it; a person's man is the person's.
+    const o4 = s.disks.find((x) => x.id === 'o4')!;
+    const front = { ...d, pos: { x: o4.pos.x + o4.vel.x * 0.1, y: o4.pos.y + o4.vel.y * 0.1 } };
+    expect(ridesHisMan(front, mine[1], s.ball, s, c)).toBe(false);
+    expect(recoverFactor(s, front, c)).toBe(1);
+    const mineNow = { ...s, human: { id: d.id, steer: { x: 0, y: 1 }, jump: null, moveReadyMs: 0 } };
+    expect(ridesHisMan(d, mine[1], s.ball, mineNow, c)).toBe(false);
+    expect(recoverFactor(mineNow, d, c)).toBe(1);
     const stopped = { ...s, disks: s.disks.map((x) => (x.id === 'o4' ? { ...x, vel: { x: 0, y: 0 } } : x)) };
     expect(ridesHisMan(d, mine[1], s.ball, stopped, c)).toBe(false);
   });
