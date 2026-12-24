@@ -320,7 +320,7 @@ export interface LineState {
    * for the run (each defender is driven away along his block's drive).
    */
   mode: 'pass' | 'run';
-  /** Defenders the line deals with (pass: rushers; run: the box), fixed at the snap. */
+  /** Defenders the line deals with (pass: rushers; run: the box), fixed at the snap but for a man who joins the rush (a person's defender, a spy). */
   rushers: string[];
   /** Blocker id → the rusher he's responsible for (`null` = spare: helps where he can). */
   assignments: Record<string, string | null>;
