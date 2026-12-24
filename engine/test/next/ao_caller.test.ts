@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AO_MODES, aoBook, aoCall, aoMode, aoWeights, callOffense, DEFAULT_GAME_CONFIG, habitEdges, matchupEdges, openingScript, readDefense, type AoMan, type AoPlay, type AoSnap, type AoView, type CoverageType, type ReceiverSlot } from '../../src';
+import { AO_MODES, aoBook, aoCall, aoMode, aoWeights, callOffense, DEFAULT_GAME_CONFIG, habitEdges, matchupEdges, openingScript, readDefense, type AoMan, type AoPlay, type AoSnap, type AoView, type CoverageType, type ReceiverSlot, aoKickNow } from '../../src';
 import { DEFAULT_NEXT_AO as C } from '../../src/config/next/ao';
 
 const base = DEFAULT_GAME_CONFIG, D = base.defenseCaller;
@@ -111,15 +111,32 @@ describe('smarter offense: the caller', () => {
     for (const down of [3, 4]) expect(share({ ...v, down, distance: 12 }, pass)).toBeCloseTo(share(view({ history: h, down, distance: 12 }), pass), 10);
   });
   it('throws at the weak man, and keeps going back to whoever is winning today', () => {
-    const h = seen('zone'), man = (slot: ReceiverSlot, edge: number): AoMan => ({ slot, id: slot, edge }), all = (z: number): AoMan[] => [man('X', 0), man('Z', z), man('Y', 0), man('H', 0), man('RB', 0)];
-    const toZ = (p: AoPlay): boolean => p.id === 'smash' || p.id === 'drive';
-    expect(share(view({ history: h, men: all(0.8) }), toZ)).toBeGreaterThan(share(view({ history: h, men: all(0) }), toZ) * 1.3);
-    expect(share(view({ history: h, men: all(-0.8) }), toZ)).toBeLessThan(share(view({ history: h, men: all(0) }), toZ));
+    const h = seen('zone'), man = (slot: ReceiverSlot, weak = 0, star = 0): AoMan => ({ slot, id: slot, weak, star }), all = (h: number, z = 0): AoMan[] => [man('X'), man('Z', 0, z), man('Y'), man('H', h), man('RB')];
+    // A weak man in the slot: stick. A star at Z: the drive concept.
+    const stick = (p: AoPlay): boolean => p.id === 'stick', drive = (p: AoPlay): boolean => p.id === 'drive';
+    expect(share(view({ history: h, men: all(1) }), stick)).toBeGreaterThan(share(view({ history: h, men: all(0) }), stick) * 1.5);
+    expect(share(view({ history: h, men: all(0, 1) }), drive)).toBeGreaterThan(share(view({ history: h, men: all(0) }), drive) * 1.5);
+    expect(share(view({ history: h, men: all(-1) }), stick)).toBeLessThan(share(view({ history: h, men: all(0) }), stick));
     const thrown = (epa: number): AoSnap[] => h.map((x) => (x.kind === 'pass' ? { ...x, target: 'Z', epa: 0 } : x)).map((x, i) => (x.target && i % 2 ? { ...x, epa } : x));
     expect(share(view({ history: thrown(2), men: all(0) }), (p) => p.id === 'drive')).toBeGreaterThan(share(view({ history: thrown(-2), men: all(0) }), (p) => p.id === 'drive'));
   });
   it('a pass nobody measured shares its throws down its reads', () => {
-    const p: AoPlay = { id: 'x', key: '', kind: 'pass', depth: 'short', reads: ['H', 'X'], prior: 1 }, men: AoMan[] = [{ slot: 'H', id: 'h', edge: 1 }, { slot: 'X', id: 'x', edge: 0 }];
-    expect(matchupEdges([p, { ...p, kind: 'run' }], { men, history: [] }, C)).toEqual([C.readShare[0], 0]);
+    const p: AoPlay = { id: 'x', key: '', kind: 'pass', depth: 'short', reads: ['H', 'X'], prior: 1 }, men: AoMan[] = [{ slot: 'H', id: 'h', weak: 0, star: 0 }, { slot: 'X', id: 'x', weak: 0, star: 0 }];
+    const history = [{ ...snap('stick', 'zone'), target: 'h', epa: 2 }], [pass, run] = matchupEdges([p, { ...p, kind: 'run' }], { men, history }, C);
+    expect(pass).toBeCloseTo((C.readShare[0]! * C.matchup.results * 2) / (1 + C.matchup.priorThrows), 10);
+    expect(run).toBe(0);
+    expect(matchupEdges([p], { men: [{ ...men[0]!, weak: 1 }], history: [] }, C)[0]).toBe(C.man['any']!.weak.H);
+  });
+  it('takes the points when there is time for a kick and nothing else', () => {
+    const v = (half: number, over: Partial<AoView> = {}): AoView => view({ down: 2, lead: -2, clock: clock(half), ...over });
+    expect(aoKickNow(v(6), 0.9, 4, C)).toBe(true);
+    expect(aoKickNow(v(30), 0.9, 4, C)).toBe(false);
+    expect(aoKickNow(v(6), 0.3, 4, C)).toBe(false);
+    // The last down has its own rule; no clock, no hurry.
+    expect(aoKickNow(v(6, { down: 4 }), 0.9, 4, C)).toBe(false);
+    expect(aoKickNow(v(6, { clock: null }), 0.9, 4, C)).toBe(false);
+    // Late in the game only when three points help; before halftime always.
+    for (const lead of [-4, 1]) expect(aoKickNow(v(6, { lead }), 0.9, 4, C)).toBe(false);
+    for (const lead of [-14, 14]) expect(aoKickNow(v(6, { lead, clock: clock(6, { secondHalf: false }) }), 0.9, 4, C)).toBe(true);
   });
 });

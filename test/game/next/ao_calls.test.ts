@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_GAME_CONFIG, createPlay, resolveConfig, runPlay, type AoMan, type DefenseCall, type SimEvent } from '../../../engine/src';
 import { DEFAULT_DEFENSE_CALLS, yourDefenseCall } from '../../../src/game/defense';
 import { LiveLog } from '../../../src/game/live_log';
-import { aoConfig, aoHistory, menOf, shapeOfProgram, smartPlay, staffBook, theirPlayOf } from '../../../src/game/next/ao_calls';
+import { aoConfig, aoHistory, menOf, shapeOfProgram, smartPlay, staffBook, theirPlayOf, theirKicks } from '../../../src/game/next/ao_calls';
 import { NEXT_AO } from '../../../src/game/next/ao';
 import { DEFAULT_SCREEN } from '../../../src/game';
-import { aiPlayOf, aiSnapOf, finishPlay, newGame, nextPlay, playSeed, simTheirDrive, theirCall, type GameState, type Lineups } from '../../../src/game/session';
+import { aiPlayOf, aiSnapOf, finishPlay, newGame, nextPlay, playSeed, simTheirDrive, theirCall, type GameState, type Lineups, aiKick } from '../../../src/game/session';
 import { staffCaller, type LiveStaff } from '../../../src/game/staff_calls';
 import { generateFranchise, matchLineups } from '../../../src/franchise';
 import { newAdaptState } from '../../../src/league/adapt/learn';
@@ -51,10 +51,10 @@ describe('smarter offense: your weak man', () => {
     const good = men(lineups, 90), bad = men(lineups, 10);
     expect(bad.map((m) => m.id)).toEqual(good.map((m) => m.id));
     expect(new Set(bad.map((m) => m.slot))).toEqual(new Set(['X', 'Z', 'Y', 'H', 'RB']));
-    expect(bad.every((m, i) => m.edge >= good[i]!.edge)).toBe(true);
-    expect(bad.filter((m, i) => m.edge > good[i]!.edge + 0.2).length).toBeGreaterThanOrEqual(2);
+    expect(bad.every((m, i) => m.weak >= good[i]!.weak && m.star === good[i]!.star)).toBe(true);
+    expect(bad.filter((m, i) => m.weak > good[i]!.weak + 0.5).length).toBeGreaterThanOrEqual(2);
     // No rosters: spots for names, nobody better than anybody.
-    expect(men(null).every((m) => m.edge === 0 && /^o\d+$/.test(m.id))).toBe(true);
+    expect(men(null).every((m) => m.star === 0 && m.weak === 0 && /^o\d+$/.test(m.id))).toBe(true);
   });
   it('is the same whatever defense the snap was lined up in', () => {
     const call = nextPlay(g, base, null, lineups).call!, usual = men(lineups, 10);
@@ -64,6 +64,37 @@ describe('smarter offense: your weak man', () => {
     const { log } = play(21, 24, () => 'cover3'), h = aoHistory(log.wh, 1, base);
     expect(h.some((x) => x.target !== undefined)).toBe(true);
     expect(h.filter((x) => x.kind === 'run').every((x) => x.target === undefined)).toBe(true);
+  });
+});
+
+describe('smarter offense: kicks', () => {
+  const OFF = { on: false, off: [] }, ON = { on: true, off: [] };
+  const at = (down: number, distance: number, yardsToGoal: number, secondsLeft = 200, quarter = 1, score: [number, number] = [0, 0]): GameState => {
+    const g = newGame(7, base, true);
+    return { ...g, series: { ...g.series, score, drive: { ...g.series.drive, offense: 1, down, distance, yardsToGoal } }, clock: { ...g.clock!, quarter, secondsLeft } };
+  };
+  it('without a staff it punts and kicks by the league’s chart; off, it goes for it as before', () => {
+    const kick = (g: GameState, next: typeof ON): string | undefined => aiKick(g, base, F, theirKicks(next, base, null))?.call;
+    expect(kick(at(4, 12, 75), ON)).toBe('punt');
+    expect(kick(at(4, 8, 15), ON)).toBe('fieldGoal');
+    expect(kick(at(4, 1, 50), ON)).toBeUndefined();
+    for (const g of [at(4, 12, 75), at(4, 8, 15), at(2, 8, 15, 4, 2)]) expect(kick(g, OFF)).toBeUndefined();
+    const punted = aiKick(at(4, 12, 75), base, F, theirKicks(ON, base, null))!;
+    expect(punted.game.series.drive.offense).toBe(0);
+    expect(punted.record.headline).toMatch(/Punt/);
+  });
+  it('kicks on any down as the half runs out, only in range', () => {
+    const kicks = theirKicks(ON, base, null);
+    expect(aiKick(at(2, 8, 15, 5, 2), base, F, kicks)?.call).toBe('fieldGoal');
+    expect(aiKick(at(2, 8, 75, 5, 2), base, F, kicks)).toBeNull();
+    expect(aiKick(at(2, 8, 15, 60, 2), base, F, kicks)).toBeNull();
+    expect(aiKick(at(1, 10, 20, 5, 4, [2, 0]), base, F, kicks)?.call).toBe('fieldGoal');
+    expect(aiKick(at(1, 10, 20, 5, 4, [6, 0]), base, F, kicks)).toBeNull();
+  });
+  it('with a staff, fourth down is still its staff’s', () => {
+    const ai = staffCaller(staffOf()), g = at(4, 12, 75), cfg = resolveConfig(base);
+    expect(theirKicks(OFF, base, ai)).toBe(ai);
+    expect(theirKicks(ON, base, ai)!.fourth(g, cfg)).toBe(ai.fourth(g, cfg));
   });
 });
 

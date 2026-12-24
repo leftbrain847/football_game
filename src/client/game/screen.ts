@@ -235,7 +235,7 @@ import { controlAt, DEFAULT_CONTROL_PLACES, dropControl, picksUpOnLongPress, res
 import { loadRunRealism, runRealismPanel, saveRunRealism } from '../run_realism';
 import { runRealismLayer } from '../../game/run_realism';
 import { DEFAULT_NEXT_SETTINGS, nextHas, nextLayers } from '../../game/next';
-import { smartLeaguePlay, theirPlayOf } from '../../game/next/ao_calls';
+import { leagueKickNow, smartLeaguePlay, theirKicks, theirPlayOf } from '../../game/next/ao_calls';
 import { loadNext, nextPanel, saveNext } from './next/panel';
 import { sharedLevel, sharedLevelWords } from '../../game/shared_level';
 import { DEFAULT_STICK_PACE, autoPaceLayer, paceStep, paceZone, type PaceZone } from '../../game/pace';
@@ -1340,6 +1340,7 @@ export function runGame(
   /** The AI's play on its ball: with Smarter offense on (src/game/next/ao.ts) it reads this game's log, else its usual caller. */
   const theirPlay = (): AiPlay => theirPlayOf(tut ? DEFAULT_NEXT_SETTINGS : nextGame, game, base, ai, opts.staff && !opts.rep ? opts.staff : null, liveLog?.wh ?? null, lineups);
   if (lg) lg.theirCaller = (p) => (nextHas(nextGame, 'ao') ? smartLeaguePlay(lg.view(), p) : null);
+  if (lg) lg.theirKicker = (p) => nextHas(nextGame, 'ao') && leagueKickNow(lg.view(), p);
   /** Who calls each side of this snap: your staff only while watching (you call your own snaps), theirs always. */
   const callers = (): AiCallers => [watching ? yourCaller : null, ai];
   // The AI's play for the snap on its ball (its staff's program and layer, or an engine play); watching, your staff's on yours.
@@ -2875,7 +2876,7 @@ export function runGame(
   function aiKicks(): boolean {
     if (lg || repRun || (stage.kind !== 'theirs' && !(stage.kind === 'call' && watching))) return false;
     const ours = stage.kind === 'call';
-    const k = aiKick(game, base, F, ours ? yourCaller : ai, lineups, liveLog ?? undefined);
+    const k = aiKick(game, base, F, ours ? yourCaller : theirKicks(tut ? DEFAULT_NEXT_SETTINGS : nextGame, base, ai, lineups), lineups, liveLog ?? undefined);
     if (!k) return false;
     game = k.game;
     const good = k.record.headline === 'Field goal good';

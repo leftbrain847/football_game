@@ -1,7 +1,7 @@
 /** Smarter offense in a league game run by the stepper: the computer's plays on the snaps you defend (`LeagueGame.theirCaller`). */
 import { describe, expect, it } from 'vitest';
 import { applyPresnapInputs, createPlay, step, type DefenseCall, type PlayerInput, type PlayState } from '../../../engine/src';
-import { COL, PLAY_KINDS, playJob, replayPlay, startJob, stateCheck } from '../../../src/league';
+import { COL, PLAY_KINDS, playJob, recomputeKick, replayPlay, startJob, stateCheck } from '../../../src/league';
 import { isRefused, LeagueGame, TakenInputs, type YourLineup } from '../../../src/game/league_game';
 import { smartLeaguePlay } from '../../../src/game/next/ao_calls';
 import { NEXT_AO } from '../../../src/game/next/ao';
@@ -70,6 +70,30 @@ describe('smarter offense in a league game', () => {
     }
     const off = lined(start(g, 0, false), COVER3);
     expect(off?.ov.theirPlay).toBeUndefined();
+  });
+  it('a field goal before the last down is the step’s kick, once, and recomputes from the log', () => {
+    const g = byName('standard 2'), lg = start(g, 0, false);
+    let asked = 0;
+    lg.theirKicker = () => { asked++; return true; };
+    let l = lg.lineUp({ defense: COVER3 });
+    // Until they have the ball short of the last down: your snaps line up as ever.
+    for (let i = 0; i < 300 && !lg.done && asked === 0; i++) { lg.step(); l = lg.lineUp({ defense: COVER3 }); }
+    expect(asked).toBe(1);
+    if (!l || isRefused(l) || 'ov' in l) throw new Error('no kick');
+    expect(l.kind).toBe('kick');
+    const wh = lg.view().log!, n = wh.plays.length, offense = l.series.drive.offense;
+    expect(l.series.drive.down).toBeLessThan(4);
+    lg.theirKicker = null;
+    lg.step();
+    const row = wh.plays[n]!;
+    expect(PLAY_KINDS[row[COL.kind]!]).toBe('fieldGoal');
+    expect(row[COL.offense]).toBe(offense);
+    expect(recomputeKick(wh, n).kick.distanceYds).toBeCloseTo(row[COL.kickYds]! / 100, 1);
+    // Asked for once: the next step is the sim's own.
+    const next = lg.upcoming(), m = wh.plays.length;
+    lg.step();
+    if (next?.kind === 'snap') expect(PLAY_KINDS[wh.plays[m]![COL.kind]!]).toBe('scrimmage');
+    while (!lg.done) lg.step();
   });
   it('a play not in their book is refused before anything moves', () => {
     const g = byName('adaptive 0'), run = startJob(g.ctx, g.job), before = run.view().n;

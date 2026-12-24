@@ -84,18 +84,26 @@ export interface NextAoConfig {
     lastPlaySeconds: number;
     lastPlayMinYds: number;
   };
+  /** Taking the points before a half runs out: a field goal on any down, at least this likely, with no more than this many seconds left. */
+  endOfHalf: { kickWithinSeconds: number; minChance: number };
   /** Protecting a lead late: runs up, passes down; the usual odds from `passFromDistance` on third or fourth down. */
   milk: { withinSeconds: number; run: number; pass: Record<'short' | 'medium' | 'deep', number>; passFromDistance: number };
-  /** Your weak man: the man each receiver would draw in man coverage, by their ratings, and what throws at him have done today. */
+  /** Your weak man and their best one: ratings read as if in man coverage, and what throws at each receiver have done today. */
   matchup: {
-    /** Expected points a throw per rating step (−1…1 from an ordinary player): the receiver's, and his man's. */
-    receiver: Partial<Record<RatingKey, number>>;
-    defender: Partial<Record<RatingKey, number>>;
-    /** Today's throws to him: the pull of their mean, the throws of doubt, the most one counts. */
+    /** How hard an expected point pulls (log odds). */
+    pull: number;
+    /** The ratings that make a receiver a star, and a defender weak, and the average rating step (−1…1) `man` was measured at. */
+    receiver: RatingKey[];
+    starAt: number;
+    defender: RatingKey[];
+    weakAt: number;
+    /** Today's throws to him: the share of their mean kept, the throws of doubt, the most one counts. */
     results: number;
     priorThrows: number;
     capEpa: number;
   };
+  /** What each pass gains (expected points a snap, measured) when the man over a slot is weak, and when its receiver is a star; `any`: a pass with no row. */
+  man: Record<string, { weak: Record<ReceiverSlot, number>; star: Record<ReceiverSlot, number> }>;
   /** Who each pass goes to, as shares of its snaps (measured); a pass with no row uses `readShare` down its reads. */
   share: Record<string, Partial<Record<ReceiverSlot, number>>>;
   readShare: number[];
@@ -157,11 +165,24 @@ export const DEFAULT_NEXT_AO: NextAoConfig = {
     deepYdsPerSnap: 15, deepNear: 0.4, deepFar: 2, shortNear: 1.5, shortFar: 0.7,
     lastPlaySeconds: 8, lastPlayMinYds: 20,
   },
+  endOfHalf: { kickWithinSeconds: 9, minChance: 0.5 },
   milk: { withinSeconds: 240, run: 2.5, pass: { short: 0.6, medium: 0.5, deep: 0.15 }, passFromDistance: 5 },
   matchup: {
-    receiver: { speed: 0.35, routeRunning: 0.3, hands: 0.25 },
-    defender: { speed: 0.15, coverage: 0.2, awareness: 0.1 },
-    results: 0.35, priorThrows: 4, capEpa: 3,
+    pull: 5,
+    receiver: ['speed', 'acceleration', 'routeRunning', 'hands'], starAt: 0.8,
+    defender: ['speed', 'acceleration', 'coverage', 'awareness'], weakAt: 0.525,
+    results: 1, priorThrows: 4, capEpa: 3,
+  },
+  man: {
+    slants: { weak: { X: 0.1, Z: 0.07, Y: 0.05, H: 0.11, RB: -0.01 }, star: { X: 0.31, Z: 0.13, Y: -0.05, H: 0.21, RB: 0.1 } },
+    fourVerticals: { weak: { X: 0.02, Z: 0.05, Y: 0.1, H: 0, RB: 0.03 }, star: { X: -0.06, Z: 0.02, Y: 0.06, H: -0.02, RB: 0.06 } },
+    mesh: { weak: { X: 0.03, Z: -0.01, Y: 0.05, H: -0.03, RB: 0 }, star: { X: 0.1, Z: 0.02, Y: -0.05, H: -0.09, RB: 0.02 } },
+    smash: { weak: { X: -0.01, Z: 0.01, Y: 0.05, H: -0.01, RB: -0.02 }, star: { X: -0.01, Z: 0.11, Y: 0.07, H: -0.01, RB: 0.13 } },
+    paBoot: { weak: { X: -0.05, Z: 0, Y: 0.01, H: 0.07, RB: -0.04 }, star: { X: 0.25, Z: -0.03, Y: 0.01, H: 0.05, RB: 0.03 } },
+    stick: { weak: { X: 0.11, Z: 0, Y: 0.02, H: 0.23, RB: 0 }, star: { X: 0.07, Z: -0.01, Y: 0.04, H: 0.42, RB: 0.01 } },
+    curlFlat: { weak: { X: 0.02, Z: -0.01, Y: -0.01, H: 0.07, RB: 0.02 }, star: { X: 0.08, Z: 0.02, Y: 0.05, H: 0.13, RB: 0.02 } },
+    drive: { weak: { X: 0.04, Z: 0.06, Y: 0.11, H: 0, RB: 0.09 }, star: { X: 0.05, Z: 0.31, Y: 0.04, H: 0.11, RB: 0.05 } },
+    any: { weak: { X: 0.03, Z: 0.02, Y: 0.05, H: 0.06, RB: 0.01 }, star: { X: 0.1, Z: 0.07, Y: 0.02, H: 0.1, RB: 0.05 } },
   },
   share: {
     slants: { X: 0.23, Z: 0.04, Y: 0.3, H: 0.17, RB: 0.21 },

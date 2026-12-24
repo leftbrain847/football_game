@@ -58,8 +58,9 @@ export interface AoMan {
   slot: ReceiverSlot;
   /** The same man from snap to snap: his player id, or his spot in a game without rosters. */
   id: string;
-  /** What a throw to him is worth over an ordinary one, by his ratings and those of the man he would draw. */
-  edge: number;
+  /** How good he is, and how weak the man he would draw: 1 is as far from an ordinary player as the table was measured, −1 as far the other way. */
+  star: number;
+  weak: number;
 }
 
 /** The game as the coordinator sees it before the call. */
@@ -139,25 +140,26 @@ export function habitEdges(plays: readonly AoPlay[], read: ReturnType<typeof rea
  */
 export function aoMen(state: PlayState, config: ResolvedConfig, idOf: (spot: string) => string, c: NextAoConfig): AoMan[] {
   const slots = slotsOf(state), man = assignCoverage(state, observedAt(state, 0), config, 'man'), at = (id: string) => state.disks.find((x) => x.id === id);
-  const worth = (d: { ratings?: PlayState['disks'][number]['ratings'] } | undefined, w: Partial<Record<RatingKey, number>>): number =>
-    d ? (Object.keys(w) as RatingKey[]).sort().reduce((a, k) => a + w[k]! * ratingDelta(d, k, config.ratings), 0) : 0;
+  const level = (id: string, keys: readonly RatingKey[]): number => { const d = at(id); return d && keys.length ? keys.reduce((a, k) => a + ratingDelta(d, k, config.ratings), 0) / keys.length : 0; };
+  const unit = (x: number): number => Math.max(-1, Math.min(1, x)) + 0;
   return Object.keys(slots).sort().map((spot) => {
     const over = Object.keys(man).sort().find((id) => { const a = man[id]!; return a.type === 'man' && a.targetId === spot; });
-    return { slot: slots[spot]!, id: idOf(spot), edge: worth(at(spot), c.matchup.receiver) - (over ? worth(at(over), c.matchup.defender) : 0) };
+    return { slot: slots[spot]!, id: idOf(spot), star: unit(level(spot, c.matchup.receiver) / c.matchup.starAt), weak: over ? unit(-level(over, c.matchup.defender) / c.matchup.weakAt) : 0 };
   });
 }
 
-/** What each pass gains from who it goes to: the matchups, and today's throws to each man. A run: nothing. */
+/** What each pass gains from who is on the field (the measured table), and from today's throws to the men it goes to. A run: nothing. */
 export function matchupEdges(plays: readonly AoPlay[], v: Pick<AoView, 'men' | 'history'>, c: NextAoConfig): number[] {
-  const M = c.matchup, men = (v.men ?? []).map((m) => {
+  const M = c.matchup, all = v.men ?? [], men = all.map((m) => {
     let n = 0, sum = 0;
     for (const h of v.history) if (h.target === m.id) { n++; sum += Math.max(-M.capEpa, Math.min(M.capEpa, h.epa)); }
-    return { slot: m.slot, worth: m.edge + (M.results * sum) / (n + M.priorThrows) };
+    // Two men in one slot (two slot receivers) split it.
+    return { ...m, today: (M.results * sum) / (n + M.priorThrows), part: 1 / all.filter((x) => x.slot === m.slot).length };
   });
   return plays.map((p) => {
-    if (p.kind === 'run' || !men.length) return 0;
-    const row = c.share[p.key];
-    return men.reduce((a, m) => a + m.worth * (row ? row[m.slot] ?? 0 : c.readShare[p.reads?.indexOf(m.slot) ?? -1] ?? 0) / men.filter((x) => x.slot === m.slot).length, 0);
+    if (p.kind === 'run') return 0;
+    const row = c.man[p.key] ?? c.man['any'], share = c.share[p.key];
+    return men.reduce((a, m) => a + m.part * ((row ? m.weak * row.weak[m.slot] + m.star * row.star[m.slot] : 0) + m.today * (share ? share[m.slot] ?? 0 : c.readShare[p.reads?.indexOf(m.slot) ?? -1] ?? 0)), 0);
   });
 }
 
@@ -175,6 +177,16 @@ export function aoMode(v: AoView, c: NextAoConfig): AoMode {
   if (inRange && rested && moment) return 'shot';
   if (v.history.length < c.script.snaps && v.down <= 2 && v.distance <= c.script.maxDistance && v.yardsToGoal > c.script.minYardsToGoal) return 'script';
   return 'normal';
+}
+
+/**
+ * Time for a kick and nothing else: a field goal now, on any down before the last (the last has its own rule), when it
+ * is likely enough (`chance`) and three points help: before halftime always, late only level or down three or fewer.
+ */
+export function aoKickNow(v: Pick<AoView, 'down' | 'lead' | 'clock'>, chance: number, downs: number, c: NextAoConfig): boolean {
+  const k = v.clock, E = c.endOfHalf;
+  if (!k || v.down >= downs || k.half <= 0 || k.half > E.kickWithinSeconds || chance < E.minChance) return false;
+  return !k.secondHalf || (v.lead <= 0 && v.lead >= -3);
 }
 
 /** The kind of play a script line asks for. */
@@ -235,7 +247,7 @@ export function aoWeights(v: AoView, plays: readonly AoPlay[], c: NextAoConfig, 
     if (!(p.prior > 0)) return 0;
     let n = 0, sum = 0;
     for (const h of v.history) if (h.id === p.id) { n++; sum += Math.max(-c.results.capEpa, Math.min(c.results.capEpa, h.epa)); }
-    const learned = c.habitPull * (habits[i]! + men[i]!) + (c.results.pull * sum) / (n + c.results.priorSnaps);
+    const learned = c.habitPull * habits[i]! + c.matchup.pull * men[i]! + (c.results.pull * sum) / (n + c.results.priorSnaps);
     const top = det.log(c.maxTilt), tilt = det.exp(Math.max(-top, Math.min(top, learned)));
     const again = last?.id === p.id ? c.repeat.last : before?.id === p.id ? c.repeat.before : 1;
     const scripted = script ? (fits(script, p, c) ? c.script.boost : 1) * (v.history.some((h) => h.id === p.id) ? c.script.used : 1) : 1;
