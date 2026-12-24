@@ -113,6 +113,48 @@ describe('shed', () => {
   });
 });
 
+describe('the end of a shed', () => {
+  const start = () => {
+    const d = drawer();
+    d.draw(view(1, pair(0, 0), [ENGAGE]));
+    for (let k = 2; k <= 10; k++) d.draw(view(k, pair(0, 0)));
+    return d;
+  };
+  const gone = (k: number, events: object[] = []) => view(k, [{ id: 'ol', x: 25, y: 50 }, { id: 'dl', x: 25 + 0.3 * (k - 10), y: 51.2, action: 'run' }], events);
+  it('his root moves under his body, evenly, over the very time his stagger fades out', () => {
+    const d = start(), slide: Held[] = [];
+    for (let k = 11; k <= 40; k++) {
+      const h = d.draw(gone(k, k === 11 ? [{ type: 'shed', rusherId: 'dl', timeMs: 550 }] : [])).get('ol');
+      if (h?.fade !== undefined) slide.push(h);
+    }
+    // Drawn three frames a tick, 60 a second: 0.2 s is 4 ticks, the last of them already handed back.
+    expect(slide.length).toBeGreaterThanOrEqual(3);
+    for (const h of slide) expect([h.fade, h.speed, h.force]).toEqual([C.shedOutS, 0, null]);
+    const steps = slide.slice(1).map((h, i) => Math.hypot(h.root.x - slide[i]!.root.x, h.root.z - slide[i]!.root.z));
+    for (const s of steps) expect(s).toBeCloseTo(steps[0]!, 6);
+    // The clip leaves his body about a metre off his root (3d_engine's bk_shed): all of it over the fade.
+    const whole = (steps[0]! / (3 * DT)) * C.shedOutS;
+    expect(whole).toBeGreaterThan(0.8);
+    expect(whole).toBeLessThan(1.3);
+  });
+  it('a blocker who picks up another man mid-stagger is drawn blocking him, without a jump', () => {
+    const d = start();
+    const three = (k: number, events: object[] = []) => {
+      const v = gone(k, events);
+      return { ...v, players: [...v.players, { ...v.players[1]!, id: 'd2', pos: { x: 24.6, y: 51.2 }, action: k >= 16 ? 'engaged' : 'run' }] } as RenderView;
+    };
+    let was: Root2 | undefined, worst = 0;
+    for (let k = 11; k <= 28; k++) {
+      const h = d.draw(three(k, k === 11 ? [{ type: 'shed', rusherId: 'dl', timeMs: 550 }] : k === 16 ? [{ type: 'engage', blockerId: 'ol', rusherId: 'd2', timeMs: 800 }] : [])).get('ol')!;
+      if (was) worst = Math.max(worst, Math.hypot(h.root.x - was.x, h.root.z - was.z));
+      was = h.root;
+      if (k === 28) expect(h.force?.action).toMatch(/block_lock|bk_drive|bk_driven/);
+    }
+    expect(d.c.playing().map((r) => [r.aId, r.bId])).toEqual([['ol', 'd2']]);
+    expect(worst).toBeLessThan(0.35);
+  });
+});
+
 describe('the whistle', () => {
   const end = (ball: { x: number; y: number }) => {
     const d = drawer(new Contacts(kit, { ...withNextContacts(true), next: { ...withNextContacts(true).next!, blocks: { ...C, pancakeShare: 1 } } }));
@@ -133,7 +175,8 @@ describe('seeded plays', () => {
   const plays = playViews(2);
   /** Every block man's drawn root each frame, and what goes wrong. */
   const run = () => {
-    let letGo = new Set<string>();
+    // Men let out of a block, until they are back on the sim or something else has them.
+    const walking = new Set<string>();
     let dup = 0, pops = 0, frames = 0, ends = 0, cakes = 0, sheds = 0;
     const trace: number[] = [];
     for (const views of plays) {
@@ -148,15 +191,18 @@ describe('seeded plays', () => {
           seen.set(key, stage);
         }
         const blockers = new Set(f.playing.filter((r) => r.kind === 'block').flatMap((r) => r.held));
+        const others = new Set([...f.playing.filter((r) => r.kind !== 'block').flatMap((r) => r.held)]);
         for (const [id, s] of f.sim) {
           const d = f.drawn.get(id)!, was = prev.get(id);
           prev.set(id, { x: d.x, z: d.z, sx: s.x, sz: s.z });
-          if (!was || !(blockers.has(id) || letGo.has(id))) continue; // the frame he is let go too
+          if (!was || !(blockers.has(id) || walking.has(id))) continue;
+          if (!f.held.has(id) || others.has(id)) walking.delete(id);
+          if (others.has(id)) continue;
           trace.push(Math.round(d.x * 100), Math.round(d.z * 100));
           const moved = Math.hypot(d.x - was.x, d.z - was.z);
           if (moved > 0.35 && moved - Math.hypot(s.x - was.sx, s.z - was.sz) > 0.2) pops++;
         }
-        letGo = blockers;
+        for (const id of blockers) walking.add(id);
       });
       if (views.at(-1)!.playType === 'run') ends += seen.size;
     }

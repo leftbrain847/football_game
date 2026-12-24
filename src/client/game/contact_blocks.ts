@@ -45,6 +45,8 @@ interface Lock {
   modeT: number;
   from: Record<Who, Off>;
   at: Record<Who, Root2>;
+  /** How the sim had them facing at the last frame. */
+  faces: Record<Who, number>;
   /** The midpoint of where the sim has them, and its smoothed pace (world m/s). */
   mid: { x: number; z: number };
   vel: { x: number; z: number } | null;
@@ -109,24 +111,29 @@ export class Blocks {
     if (sim) this.back.set(id, offOf(drawn, { x: sim.x, z: sim.z, heading: sim.heading ?? drawn.heading }));
   }
 
-  /** An engagement: the two lock up from where they are drawn. One block a man: a second blocker is left as he is. */
+  /** An engagement: the two lock up from where they are drawn. One block a man: a second blocker is left as he is (a man whose shed is still playing is free). */
   add(c: Contact, make: Make, a: Root2, b: Root2, simWas: ReadonlyMap<string, { x: number; z: number }>, scale: { a: number; b: number }): void {
-    if (this.locks.some((l) => this.heldBy(l).some((id) => id === c.aId || id === c.bId))) return;
+    // Still staggering or ripping through when he meets the next man: the new block has him, from where and how he stands.
+    const turned = new Map<string, number>();
+    const mine = (l: Lock) => this.heldBy(l).filter((id) => id === c.aId || id === c.bId);
+    if (this.locks.some((l) => l.stage !== 'shed' && mine(l).length > 0)) return;
+    for (const l of this.locks) for (const id of mine(l)) turned.set(id, wrap(l.at[id === l.aId ? 'a' : 'b'].heading - l.faces[id === l.aId ? 'a' : 'b']));
     const pairOf = (variant: Contact['variant'], A: Root2, B: Root2, k = scale) => make({ ...c, ...(variant ? { variant } : {}) }, A, B, k);
     const lock = pairOf(undefined, a, b);
     if (!lock?.loop) return;
     const drive = pairOf({ drive: true }, a, b), bull = pairOf({ drive: true }, b, a, { a: scale.b, b: scale.a });
     const sa = simWas.get(c.aId), sb = simWas.get(c.bId);
     if (!sa || !sb) return;
+    if (turned.size > 0) this.take([...turned.keys()], simWas);
     const start = (id: string, drawn: Root2, s: { x: number; z: number }): Off => {
       const was = this.back.get(id);
       this.back.delete(id);
-      return { x: drawn.x - s.x, z: drawn.z - s.z, h: was?.h ?? 0 };
+      return { x: drawn.x - s.x, z: drawn.z - s.z, h: turned.get(id) ?? was?.h ?? 0 };
     };
     this.locks.push({
       aId: c.aId, bId: c.bId, lock, drive: drive?.driveMps ? drive : null, bull: bull?.driveMps ? bull : null,
       make: (v, A, B) => pairOf(v, A, B),
-      t: 0, mode: 'lock', modeT: 0, from: { a: start(c.aId, a, sa), b: start(c.bId, b, sb) }, at: { a, b },
+      t: 0, mode: 'lock', modeT: 0, from: { a: start(c.aId, a, sa), b: start(c.bId, b, sb) }, at: { a, b }, faces: { a: a.heading, b: b.heading },
       mid: { x: (sa.x + sb.x) / 2, z: (sa.z + sb.z) / 2 }, vel: null, along: 0, stage: 'held', stageT: 0, got: null, off: null, shed: null, pancake: null,
     });
   }
@@ -166,6 +173,7 @@ export class Blocks {
       if (!sa || !sb) return false;
       l.t += dtS;
       l.stageT += dtS;
+      l.faces = { a: sa.heading, b: sb.heading };
       if (l.stage === 'held') {
         if (view.phase === 'resolved') {
           if (!this.pancakeNow(l, view, sim, c)) return this.end(l, sim);
@@ -269,8 +277,8 @@ export class Blocks {
   private shedOn(l: Lock, sa: Root2, sb: Root2, dtS: number, c: BlocksConfig, out: Map<string, Held>): boolean {
     const S = l.shed!, t = c.shedDecideS + l.stageT;
     if (!Number.isFinite(t)) return false;
-    // His steps carry him out from 0.3 s to 0.8 s of the clip (3d_engine's bk_shed).
-    const k = ease((t - 0.3) / 0.5), body = { x: l.at.a.x + S.hips.x * k, z: l.at.a.z + S.hips.z * k };
+    // His steps carry him out over this part of the clip.
+    const k = ease((t - c.shedStepS[0]) / (c.shedStepS[1] - c.shedStepS[0])), body = { x: l.at.a.x + S.hips.x * k, z: l.at.a.z + S.hips.z * k };
     if (S.defender && (t >= c.shedderUntilS || Math.hypot(sb.x - l.got!.x, sb.z - l.got!.z) > c.shedderLeashM)) {
       S.defender = false;
       this.letGo(l.bId, l.at.b, sb);
