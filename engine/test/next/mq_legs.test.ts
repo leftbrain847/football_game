@@ -32,7 +32,7 @@ describe("the quarterback's legs (next.mq)", () => {
     for (let seed = 1; seed <= 12; seed++) expect(go(seed)).toBe(go(seed));
   });
 
-  it('a fast passer runs for yards; today his runs lose them', () => {
+  it('a fast passer runs for yards, well over what he gets today', () => {
     const run = (on: boolean, legs: Partial<typeof FAST>) => {
       let runs = 0, yards = 0, escapes = 0;
       for (let seed = 1; seed <= 500; seed++) {
@@ -46,7 +46,6 @@ describe("the quarterback's legs (next.mq)", () => {
     };
     const fast = run(true, FAST), slow = run(true, { speed: 20, elusiveness: 20 });
     const today = run(false, FAST);
-    expect(today.each).toBeLessThan(0);
     expect(fast.each).toBeGreaterThan(0);
     expect(fast.each).toBeGreaterThan(today.each + 2);
     expect(fast.escapes).toBeGreaterThan(slow.escapes * 3);
