@@ -10,6 +10,7 @@
 - 21:47 | item 24 reviewed again at 4e4efe56: PASS WITH NITS, fixed (the edge man lets go once the ball is pitched on; no stuck reverse after motion). Shot plays reviewed at 11a6008b: PASS WITH NITS; the deep ball paid as well when they stayed. Fixed: a safety who stays now goes over the top. At Pro, EPA a snap: they come up, deep 1.31 and short 0.37; they stay, deep 0.28 and short 0.75. With average men and no difficulty layer the deep ball still gains more yards when they stay (9 against 5), but it works 1 time in 5 against 1 in 2.
 - 22:01 | with New run blocking on, nobody blocked the outside linebacker on a jet sweep (53% of them lost yards): the back now leads. Last review's findings fixed, tests included.
 - 22:36 | jet sweep now comes behind the QB: with every ready feature on, half of them were tackled at the exchange (now a quarter lose yards; 4.2 yd a carry at Pro with or without the rest).
+- 22:56 | fresh review of all four branches (5ed03882, 361919f7, c5da9222, 2c38dd4c): PASS WITH NITS on each, fixed on the three that have no PR yet.
 
 ## Questions
 None yet.

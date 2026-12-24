@@ -147,6 +147,21 @@ describe('give, keep, throw (a person)', () => {
     }
   });
 
+  it('given, then pitched on by the back: the key who crashed stops chasing him', () => {
+    const c = mine(1);
+    let seen = 0;
+    for (let seed = 1; seed <= 20; seed++) {
+      let s = step(createPlay(c, setup(seed)), [{ type: 'callPlay', playId: 'readOption' }, { type: 'snap' }], c);
+      while (s.phase === 'live') {
+        s = step(s, s.yac?.carrierId === 'o5' ? [{ type: 'lateral', receiverId: 'o0' }, { type: 'lateral', receiverId: 'o4' }] : [], c);
+        if (s.phase !== 'live' || !s.yac || s.ball.status !== 'held' || s.yac.carrierId === 'o5') continue;
+        seen++;
+        expect(optionCommands(s, c)?.[s.option!.keyId!]).toBeUndefined();
+      }
+    }
+    expect(seen).toBeGreaterThan(0);
+  });
+
   it('nobody can sit on a pulled RPO: held, it is a pass rush like any other', () => {
     const c = mine(1);
     const ends = [1, 2, 3, 4, 5, 6].map((seed) => run(c, 'rpoGlance', seed, (s) => (s.phase === 'live' && s.option?.stage === 'ride' && since(s) >= 300 ? [{ type: 'qbMove', x: 0.4, y: 0 }] : [])).state.result!);

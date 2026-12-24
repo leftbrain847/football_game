@@ -74,6 +74,16 @@ describe('shot plays', () => {
     expect(other.shot).toMatchObject({ deepId: null, capId: null });
   });
 
+  it('near the goal nobody is sent past the end line', () => {
+    const c = bites(0), end = c.sport.field.lengthYds + 2 * c.sport.field.endZoneYds;
+    let s = step(createPlay(c, { ...setup(2), yardsToGoal: 5, distance: 5 }), [{ type: 'callPlay', playId: 'paPostCross' }, { type: 'snap' }], c), seen = 0;
+    while (s.phase === 'live' && since(s) < 1200) {
+      s = step(s, [], c);
+      for (const o of Object.values(shotCommands(s, c) ?? {})) if (o.type === 'seek') (seen++, expect(o.point.y).toBeLessThan(end));
+    }
+    expect(seen).toBeGreaterThan(0);
+  });
+
   it('a safety sent after the passer rushes him, bite or not', () => {
     for (const chance of [0, 1]) {
       const c = bites(chance);
