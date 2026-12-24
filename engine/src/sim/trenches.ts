@@ -17,7 +17,7 @@ import * as det from '../math/det';
 import { DECISIONS } from '../config/learning';
 import type { RushMove } from '../config/line';
 import { decisionOf, learnedOdds, pickOption, sideDraw } from './learning';
-import { climbPocket, edgeRushPoint, heldReachFactor, kickSetPoint, pocketMove, pocketOn, slideProtection } from './next/ol_pocket';
+import { climbPocket, edgeRushPoint, feltWithin, heldReachFactor, isEdge, kickSetPoint, pocketMove, pocketOn, slideProtection } from './next/ol_pocket';
 
 const unit = (from: Vec, to: Vec, fallback: Vec): Vec => {
   const dx = to.x - from.x;
@@ -297,7 +297,7 @@ export function pressureOn(state: PlayState, config: ResolvedConfig): boolean {
   if (!qb || !line || line.mode !== 'pass' || state.yac) return false;
   const p = config.qb.pressure;
   const rushing = rusherSet(line);
-  return state.disks.some((d) => rushing.has(d.id) && distance(d.pos, qb.pos) <= (engagementOf(line, d.id) ? p.engagedRadiusYds : p.radiusYds));
+  return state.disks.some((d) => rushing.has(d.id) && distance(d.pos, qb.pos) <= (engagementOf(line, d.id) ? p.engagedRadiusYds : config.next.ol.enabled ? feltWithin(d, p.radiusYds, state, config) : p.radiusYds));
 }
 
 /**
@@ -635,7 +635,8 @@ export function trenchTick(state: PlayState, config: ResolvedConfig): PlayState 
         const cur = get(e.rusherId);
         if (cur) {
           const to = unit(cur.pos, ball.pos, BACKFIELD);
-          put({ ...cur, vel: { x: to.x * L.shed.burstYdsPerS, y: to.y * L.shed.burstYdsPerS } });
+          const burst = pocket && isEdge(cur, state, config) ? config.next.ol.pocket.edge.burstYdsPerS : L.shed.burstYdsPerS;
+          put({ ...cur, vel: { x: to.x * burst, y: to.y * burst } });
         }
       }
       emit({ type: 'shed', rusherId: e.rusherId, timeMs: now });

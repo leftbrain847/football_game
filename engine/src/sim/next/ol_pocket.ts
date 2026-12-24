@@ -137,6 +137,11 @@ export function pocketMove(e: Engagement, r: Stone, passer: Stone, diff: number,
   return { step: { x: (ax / left) * go, y: (-ay / left) * go }, shedFactor };
 }
 
+/** How near a free rusher is before the engine's own passer feels him: an edge comes from the side (`edge.feelYds`). A person's passer: `yds`, as before. */
+export function feltWithin(r: Stone, yds: number, state: PlayState, config: ResolvedConfig): number {
+  return config.qb.policy !== 'player' && pocketOn(state, config) && isEdge(r, state, config) ? Math.min(yds, config.next.ol.pocket.edge.feelYds) : yds;
+}
+
 /** What a still-blocked rusher's chance to reach round for the passer is multiplied by (`reach`). */
 export function heldReachFactor(r: Stone, passer: Stone, state: PlayState, config: ResolvedConfig): number {
   const P = config.next.ol.pocket;
