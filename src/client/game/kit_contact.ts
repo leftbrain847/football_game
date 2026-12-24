@@ -3,9 +3,17 @@
  * the real kit and the headless move harness (test/game/move_anim_harness.ts) place the same pairs. The carrier's moves
  * add contacts the tackler plays on his own (`SOLO`): no pair to stand in, he reacts where he is.
  */
+import * as contactModule from '3d_engine/kits/football/contact.js';
 import { CONTACT, pairedContact, placeAt, restAt } from '3d_engine/kits/football/contact.js';
 import type { Contact, ContactKind } from '../../game/motion_pick';
-import type { ContactPair, Root2 } from './players';
+import type { ContactExtra, ContactPair, Root2 } from './players';
+
+/** Lane AN's exports of the kit's contact.js: any the vendored copy lacks, the game does without (today's drawing). */
+export interface NextContactApi {
+  joinContact?: (primary: unknown, c: Root2, o: { angle: number; meta: unknown; scale: number }) => ContactExtra | null;
+  pileContact?: (primary: unknown, c: Root2, o: { meta: unknown; scale: number }) => ContactExtra | null;
+  pairedContact?: typeof pairedContact;
+}
 
 /** The get-up each way of lying plays (FOOTBALL_ACTIONS), and the clip whose length it takes. */
 export const GET_UP: Record<string, { action: string; clip: string }> = { down: { action: 'get_up', clip: 'getup' }, down_back: { action: 'get_up_back', clip: 'getup_back' } };
@@ -64,7 +72,8 @@ const wrap = (a: number) => {
 };
 
 /** The kit's contact: `meta` is motions.json, `clipSec` each clip's length (s). */
-export function kitContact(meta: unknown, clipSec: Record<string, number>) {
+export function kitContact(meta: unknown, clipSec: Record<string, number>, api: NextContactApi = { ...contactModule } as NextContactApi) {
+  const paired = api.pairedContact ?? pairedContact;
   const m = meta as ClipMeta;
   const solo = (c: Contact, a: Root2, b: Root2, scale = 1): ContactPair => {
     const s = { ...SOLO[c.kind]!, ...soloClip(c.kind, c.arm, a, b)! };
@@ -91,7 +100,15 @@ export function kitContact(meta: unknown, clipSec: Record<string, number>) {
   };
   return (c: Contact, a: Root2, b: Root2, scale?: { a: number; b: number }, o?: { lungeMps?: number; lungeMaxS?: number }): ContactPair | null => {
     if (SOLO[c.kind]) return solo(c, a, b, scale?.a ?? 1);
-    const pc = pairedContact(c.kind as 'tackle' | 'truck' | 'broken' | 'block', a, b, { angle: c.angle, speed: c.speedMps, dive: c.dive, meta, scale, ...(o?.lungeMps ? { lungeMps: o.lungeMps } : {}), cfg: { ...CONTACT, front: c.frontRad, ...(o?.lungeMaxS ? { lunge: { ...(CONTACT.lunge as Record<string, unknown>), maxS: o.lungeMaxS } } : {}) } });
+    let pc: ReturnType<typeof pairedContact>;
+    try {
+      pc = paired(c.kind as 'tackle' | 'truck' | 'broken' | 'block', a, b, { ...(c.hit ? { hit: true } : {}), angle: c.angle, speed: c.speedMps, dive: c.dive, meta, scale, ...(o?.lungeMps ? { lungeMps: o.lungeMps } : {}), cfg: { ...CONTACT, front: c.frontRad, ...(o?.lungeMaxS ? { lunge: { ...(CONTACT.lunge as Record<string, unknown>), maxS: o.lungeMaxS } } : {}) } });
+    } catch (e) {
+      // A kit with no drag pair: the carrier is drawn as today.
+      if (c.kind === 'drag') return null;
+      throw e;
+    }
+    if (c.kind === 'drag' && !pc.loop) return null;
     return {
       duration: pc.duration,
       loop: pc.loop,
@@ -100,6 +117,8 @@ export function kitContact(meta: unknown, clipSec: Record<string, number>) {
       delayB: pc.b.delay,
       delayA: pc.a.delay,
       contactS: pc.contactAt,
+      join: (root, angle, k) => api.joinContact?.(pc, root, { angle, meta, scale: k }) ?? null,
+      pile: (root, k) => api.pileContact?.(pc, root, { meta, scale: k }) ?? null,
       place: (t, from) => placeAt(pc, t, from),
       rest(who) {
         const r = restAt(pc, who, meta);
