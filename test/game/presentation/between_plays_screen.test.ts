@@ -6,6 +6,12 @@ import type { GameState } from '../../../src/game';
 import type { PlayState } from '../../../engine/src';
 import { DEFAULT_LEAGUE_SIM_CONFIG, startJob } from '../../../src/league';
 import { smallFranchise } from '../../league/fixtures';
+import { NEXT_FEATURES } from '../../../src/game/next';
+
+/** Every other lane's feature, off: only this lane's is switched here. */
+const others = NEXT_FEATURES.map((f) => f.id);
+/** Every step taken, state and inputs. Compare with ===: a printed mismatch would list megabytes. */
+const played = (): string => JSON.stringify(rec.steps);
 
 type H = { play: () => PlayState; game: () => GameState; stage: () => { kind: string; step?: string } };
 const h = () => hooks as unknown as H;
@@ -24,7 +30,7 @@ beforeEach(() => {
   vi.spyOn(CardDeck.prototype, 'clear').mockImplementation(() => { up = false; });
 });
 afterEach(() => vi.restoreAllMocks());
-const next = (on: boolean) => localStorage.setItem('football-game.next-gameplay.v1', JSON.stringify({ on, off: [] }));
+const next = (on: boolean) => localStorage.setItem('football-game.next-gameplay.v1', JSON.stringify({ on, off: others }));
 
 /** `n` snaps of a run, each played to its whistle and on. */
 async function downs(n: number): Promise<void> {
@@ -46,11 +52,11 @@ describe('cards between plays on the screen', () => {
       await lineUp(390, 844, 'run', { clocked: true });
       key(' ');
       for (let k = 0; k < 400 && h().play().phase !== 'resolved'; k++) await wait(50);
-      sent.push(JSON.stringify(rec.steps));
+      sent.push(played());
       if (!on) expect(shown).toEqual([]);
       stop();
     }
-    expect(sent[1]).toBe(sent[0]);
+    expect(sent[1] === sent[0]).toBe(true);
   });
   it('on: a third down gets its card, calling the play takes it down, the hurry-up gets none', async () => {
     next(true);
