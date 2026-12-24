@@ -172,7 +172,7 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Nothing merged yet.
 
 ### ST
-- Tags over the stars before the snap (`starTags`, `placeTags` in `src/game/next/st.ts`, drawn by `drawStars` in screen.ts through `next/st_draw.ts`): number and style, plus how to beat him for the other team's men; under the feet of a man in the backfield so the line stays clear; at the edge with an arrow for a man wide of the screen (`edgeTag`). Drawn before the pad so the controls stay on top. Two callouts (ran through him, stopped cold). Tests: `test/game/next/st.test.ts`.
+- Tags over the stars before the snap (`starTags`, `placeTags` in `src/game/next/st.ts`, drawn by `drawStars` in screen.ts through `next/st_draw.ts`): number and style, plus how to beat him for the other team's men; under the feet of a man in the backfield so the line stays clear; at the edge with an arrow for a man wide of the screen (`edgeTag`). Drawn under every control but the stick (`drawDial` clears the overlay, so it goes first). Two callouts (ran through him, stopped cold). Tests: `test/game/next/st.test.ts`.
 
 ### BZ
 - Drawing (`src/game/next/bz_draw.ts`, every number in `BZ_DRAW`): `FieldPlay.everySize` (set at line-up from the snap's `config.next.bz.enabled`; the replay from its reel's) reaches `figureBody` as `PlayerOptions.everySize`. Only a body outside 64-84 in / 150-380 lb gets a `girth` (width and depth over 3d_engine's build, toward the engine's room law); no `girth` = drawn as before. Girth goes across his hips-to-neck axis each frame, head and neck give most of it back. Shadow, rings, tags, taps, carried ball read `scale`/`girth` through the same file; `carrierZoom` moves the camera while he carries.

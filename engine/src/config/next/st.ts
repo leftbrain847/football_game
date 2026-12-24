@@ -97,5 +97,5 @@ export const DEFAULT_NEXT_ST: NextStConfig = {
   possession: { bonus: 0.3, underYds: 0.75 },
   hammer: { speedYps: 3, squareCos: 0.2, missStunFactor: 1.8 },
   ballHawk: { airMs: 1000, bonus: 0.2, interceptChance: 0.45 },
-  closer: { afterS: 1.5, shedFactor: 3, burst: 1.5, hurryYds: 5, hurryError: 2, runPower: -0.25 },
+  closer: { afterS: 1.5, shedFactor: 1.5, burst: 1.25, hurryYds: 4, hurryError: 1.25, runPower: -0.25 },
 };

@@ -58,20 +58,21 @@ export const STAR_TAG = {
  * A tag for a man at `at` (css px): as it is on the screen; at the edge with an arrow when he is lined up wide of it (so
  * it can't be read as someone else's); none when he is above or below it.
  */
-export function edgeTag(at: { x: number; y: number }, tag: StarTag, w: number, h: number, look = STAR_TAG): { x: number; y: number; lines: string[]; below: boolean } | null {
+export function edgeTag(at: { x: number; y: number }, tag: StarTag, w: number, h: number, look = STAR_TAG): { x: number; y: number; lines: string[]; below: boolean; edge: boolean } | null {
   if (at.y < 0 || at.y > h) return null;
   const left = at.x < -look.offPx, right = at.x > w + look.offPx;
-  if (!left && !right) return { x: at.x, y: at.y, lines: tag.lines, below: tag.below };
+  if (!left && !right) return { x: at.x, y: at.y, lines: tag.lines, below: tag.below, edge: false };
   const [first = '', ...rest] = tag.lines;
-  return { x: left ? 0 : w, y: at.y, lines: [left ? `\u25C2 ${first}` : `${first} \u25B8`, ...rest], below: tag.below };
+  return { x: left ? 0 : w, y: at.y, lines: [left ? `\u25C2 ${first}` : `${first} \u25B8`, ...rest], below: tag.below, edge: true };
 }
 
-export interface TagIn { x: number; y: number; w: number; h: number; lines: string[]; below?: boolean }
+export interface TagIn { x: number; y: number; w: number; h: number; lines: string[]; below?: boolean; edge?: boolean }
 /** Where a tag goes, and the spot it is about (`at`: over his head, or under his feet). */
-export interface TagBox { x: number; y: number; w: number; h: number; lines: string[]; at: { x: number; y: number }; below: boolean }
+export interface TagBox { x: number; y: number; w: number; h: number; lines: string[]; at: { x: number; y: number }; below: boolean; edge: boolean }
 
-/** Tags kept on the screen and off each other: the ones lower on the screen (nearer men) hold their place, the rest move up. `y` is each tag's bottom, or its top when it hangs `below`. */
-export function placeTags(tags: readonly TagIn[], screenW: number, look = STAR_TAG): TagBox[] {
+/** Tags kept on the screen and off each other: the ones lower on the screen (nearer men) hold their place, the rest move up. One that
+ * would be cut off at the top or bottom (`screenH`) is left out. `y` is each tag's bottom, or its top when it hangs `below`. */
+export function placeTags(tags: readonly TagIn[], screenW: number, look = STAR_TAG, screenH = Infinity): TagBox[] {
   const out: TagBox[] = [];
   for (const t of [...tags].sort((a, b) => b.y - a.y || a.x - b.x)) {
     const x = Math.max(look.edgePx, Math.min(t.x - t.w / 2, screenW - t.w - look.edgePx));
@@ -81,7 +82,8 @@ export function placeTags(tags: readonly TagIn[], screenW: number, look = STAR_T
       hit = false;
       for (const o of out) if (x < o.x + o.w && o.x < x + t.w && y < o.y + o.h + look.gapPx && o.y < y + t.h + look.gapPx) { y = o.y - t.h - look.gapPx; hit = true; }
     }
-    out.push({ x, y, w: t.w, h: t.h, lines: t.lines, at: { x: t.x, y: t.y }, below: !!t.below });
+    if (y < look.edgePx || y + t.h > screenH - look.edgePx) continue;
+    out.push({ x, y, w: t.w, h: t.h, lines: t.lines, at: { x: t.x, y: t.y }, below: !!t.below, edge: !!t.edge });
   }
   return out;
 }

@@ -189,6 +189,11 @@ describe('star players (next gameplay, ST)', () => {
       expect(fast.y).toBeGreaterThan(plain.y + 0.5);
     });
 
+    it('burner: with the ball in his hands too', () => {
+      const ran = (star?: Stone['star']) => { let s = carry(ON, {}, { star }); const y0 = disk(s, BACK).pos.y; for (let i = 0; i < 40; i++) s = step(s, [], ON); return disk(s, BACK).pos.y - y0; };
+      expect(ran('burner')).toBeGreaterThan(ran() * 1.04);
+    });
+
     it('shifty: a move that beats his man leaves him ready sooner', () => {
       const sure = cfgWith({}, { moves: { moves: { juke: { minChance: 1, maxChance: 1, window: { fromMs: 0, toMs: 9e6, slackMs: 0 } } } } } as DeepPartial<GameConfig>);
       const wait = (star?: Stone['star']) => {
@@ -222,6 +227,10 @@ describe('star players (next gameplay, ST)', () => {
       const wr = (star?: Stone['star']) => at(26, 45, { star }), db = (star?: Stone['star']) => at(26.3, 45.6, { star });
       expect(count({ o1: wr('possession'), d8: db() }, 'receiverWins')).toBeGreaterThan(count({ o1: wr(), d8: db() }, 'receiverWins') + 20);
       expect(count({ o1: wr(), d8: db('ballHawk') }, 'defenderWins')).toBeGreaterThan(count({ o1: wr(), d8: db() }, 'defenderWins') * 1.5);
+      // A lateral is a toss: nobody's style changes it.
+      const toss: PlayState = { ...carry(ON, { o1: wr('possession'), d8: db('ballHawk') }, at(2, 90)), ball: { status: 'inFlight', from, to: target, targetId: 'o1', style: ON.qb.defaultThrowStyle, lateral: { kind: 'catch', lane: null, catchMs: 0, catchYards: 0, targetId: 'o1', odds: null, fromId: 'o2' }, launchMs: 0, arriveMs: 1500 } };
+      const both = contestantsAt(toss, target, ON, null);
+      expect(starContest(both, toss, from, target, ON)).toEqual(both);
       // His hands alone, with no read: every ball he wins is a pick.
       const sure = cfgWith({ ballHawk: { bonus: 0, interceptChance: 1 } });
       const picks = (star?: Stone['star']) => {
@@ -253,7 +262,8 @@ describe('star players (next gameplay, ST)', () => {
       }
       return { sheds, fastest, driven: held ? along / held : 0 };
     };
-    const HOLD = cfgWith({}, { qb: { policy: 'player' }, line: { sack: { chancePerTick: 0 } } } as DeepPartial<GameConfig>);
+    // His own numbers here, strong enough to see in 40 snaps: this checks the rule, not its tuning.
+    const HOLD = cfgWith({ closer: { shedFactor: 3, burst: 1.5, hurryError: 2 } }, { qb: { policy: 'player' }, line: { sack: { chancePerTick: 0 } } } as DeepPartial<GameConfig>);
     it('closer: off his block more often and faster on a pass, driven further on a run', () => {
       const sum = (f: (seed: number) => number) => Array.from({ length: 40 }, (_, i) => f(i + 1)).reduce((a, b) => a + b, 0);
       expect(sum((i) => rush(HOLD, i, true).sheds)).toBeGreaterThan(sum((i) => rush(HOLD, i, false).sheds) * 1.3);
@@ -262,7 +272,7 @@ describe('star players (next gameplay, ST)', () => {
       expect(sum((i) => rush(ON, i, true, true).driven)).toBeGreaterThan(sum((i) => rush(ON, i, false, true).driven));
     });
 
-    it('closer: a pass with him free and close misses twice as wide', () => {
+    it('closer: a pass with him free and close misses wider', () => {
       const base = step(play(HOLD, { ...SETUP, yardsToGoal: 70 }), [{ type: 'snap' }], HOLD), qb = base.disks.find((d) => d.role === 'QB')!;
       const aim = { x: qb.pos.x, y: qb.pos.y + 20 };
       const off = (star?: Stone['star']) => {
