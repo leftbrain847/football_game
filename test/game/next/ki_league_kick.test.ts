@@ -65,6 +65,28 @@ describe('a league kick you strike', () => {
   });
 });
 
+describe('an extra point you watch in a league game', () => {
+  it('comes with the whistle when asked for, and its banner names the team that kicked it', () => {
+    const seen = [0, 0];
+    for (const seat of [0, 1] as const) {
+      const g = games[0]!, lg = new LeagueGame(startJob(g.ctx, g.job), ['YOU', 'THM'], seat);
+      for (let n = 0; n < 3000 && !lg.done; n++) {
+        const d = lg.next(true);
+        if (d.kind !== 'snap') continue;
+        const before = lg.state().series.score, pat = lg.whistle().pat();
+        if (!pat) continue;
+        const { kick, from, banner } = pat, team = d.snap.offense;
+        seen[team]!++;
+        expect(kick.team).toBe(team);
+        expect(before[team] - from.score[team]).toBe(kick.points);
+        expect(banner).toMatchObject({ headline: `${team === 0 ? 'YOU' : 'THM'}: ${kick.good ? 'Extra point good' : 'Extra point no good'}`, tone: kick.good ? (team === 0 ? 'good' : 'bad') : 'plain' });
+      }
+    }
+    expect(seen[0]).toBeGreaterThan(0);
+    expect(seen[1]).toBeGreaterThan(0);
+  });
+});
+
 describe('your extra point in a league game', () => {
   it('your press is on the try of the snap you scored on, and its row plays again', () => {
     let pats = 0, good = 0;
