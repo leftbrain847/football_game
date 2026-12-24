@@ -36,3 +36,9 @@ export function lineUpUnder(state: PlayState, call: PlayCall, config: ResolvedCo
   void _was;
   return { ...rest, ...(under === undefined ? {} : { mqFrom: from }), disks: state.disks.map((d) => (d.id === qb.id ? { ...d, pos, home: pos } : d)) };
 }
+
+/** Hook for the tackle: how much further the pile falls on a sneak (0 for anyone else, or once he is through). */
+export function pilePush(state: PlayState, carrier: Stone, config: ResolvedConfig): number {
+  if (state.call.type !== 'run' || carrier.role !== 'QB' || Math.abs(carrier.pos.y - state.losY) > config.next.mq.designed.pushToYds) return 0;
+  return qbRunOf(config, state.call.runId)?.pushYds ?? 0;
+}

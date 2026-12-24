@@ -13,6 +13,7 @@ import type { Engagement } from './state';
 import { moveFumbleFactor, moveTackleFactor } from './moves';
 import { glances } from './next/bc_stumble';
 import { slideSafe } from './next/mq_legs';
+import { pilePush } from './next/mq_runs';
 import { massUnits, momentumUnits } from './body';
 import { leverage } from './height';
 import * as det from '../math/det';
@@ -311,7 +312,8 @@ export function tackled(state: PlayState, carrier: Stone, tackler: Stone, config
   const goal = goalLineY(config.sport);
   // A big hit stops him short; a diver lets him fall on over him (`yac.tackleStyle`).
   const TS = config.yac.tackleStyle, maxFall = config.yac.tackle.maxFallYds;
-  const fall = fallForward(tackler, carrier, config);
+  // Next gameplay: the pile moves on a quarterback sneak.
+  const fall = fallForward(tackler, carrier, config) + (config.next.mq.enabled ? pilePush(state, carrier, config) : 0);
   const progress = style === 'hit' ? Math.max(-maxFall, fall - TS.hit.stopYds) : style === 'dive' ? Math.min(maxFall, fall + TS.dive.fallYds) : fall;
   // Real forward progress (`yac.tackle.forwardProgressOnly`): being driven back costs no ground.
   const spotY = carrier.pos.y + (config.yac.tackle.forwardProgressOnly ? Math.max(0, progress) : progress);

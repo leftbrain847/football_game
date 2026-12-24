@@ -3,6 +3,8 @@
  * own expansion of the call), so the card shows what the snap will do. Pure: an SVG tree (teams/svg.ts), no DOM.
  */
 import {
+  anyRunOf,
+  qbRunner,
   applyPresnapInputs,
   designedCarrierOf,
   findPath,
@@ -54,13 +56,15 @@ export function routeLines(state: PlayState, config: ResolvedConfig, tailYds: nu
 export function runLine(state: PlayState, config: ResolvedConfig): Vec[] {
   if (state.call.type !== 'run') return [];
   const call = state.call;
-  const def = config.run.plays.find((p) => p.id === call.runId);
+  const def = anyRunOf(config, call.runId);
   const back = state.disks.find((d) => d.role === 'RB');
   // A named carrier (a WR, TE or QB) runs the back's path from where he stands (the engine's `shiftOf`).
   const who = designedCarrierOf(state, config) ?? back;
   if (!def || !who) return [];
   const from = back?.pos ?? { x: state.spotX, y: state.losY - config.formation.backDepthYds };
-  const dx = who.id === back?.id ? 0 : who.pos.x - from.x, dy = who.id === back?.id ? 0 : who.pos.y - from.y;
+  // (A quarterback's own run is drawn from the ball's spot already.)
+  const own = who.id === back?.id || qbRunner(state, config) !== null;
+  const dx = own ? 0 : who.pos.x - from.x, dy = own ? 0 : who.pos.y - from.y;
   const at = (p: { x: number; y: number }) => ({ x: state.spotX + p.x * call.dir + dx, y: state.losY + p.y + dy });
   const hole = at(def.hole);
   return [who.pos, ...def.backPath.map(at), hole, { x: hole.x, y: hole.y + 5 }];

@@ -71,11 +71,14 @@ export interface MqAnswerConfig {
 /** One of the quarterback's runs: a run play whose `backPath` is his own, from the ball's spot. `underYds`: he lines up under center, this far behind the line. */
 export interface MqRunDef extends RunPlayDef {
   underYds?: number;
+  /** The men behind him push the pile: hit within `pushToYds` of the line, he falls this much further on. */
+  pushYds?: number;
 }
 
 /** Runs designed for the quarterback (`sim/next/mq_runs.ts`). Offered in quick games while the feature is on. */
 export interface MqDesignedConfig {
   enabled: boolean;
+  pushToYds: number;
   runs: MqRunDef[];
 }
 
@@ -95,7 +98,7 @@ export const DEFAULT_NEXT_MQ: NextMqConfig = {
     personUpY: 0.5,
     line: { atYds: 1.5, pastYds: 3, goS: 0, holdMs: 500, holdShare: 0.5 },
   },
-  runner: { safeAfterMs: 100, slideMs: 330, slideYds: 1.6, designedYds: 4, sidelineYds: 6, sidelineThreatYds: 7, sidelineUpYds: 2.5, fightSticksYds: 2.5, fightGoalYds: 4 },
+  runner: { safeAfterMs: 100, slideMs: 330, slideYds: 1.6, designedYds: 6, sidelineYds: 6, sidelineThreatYds: 7, sidelineUpYds: 2.5, fightSticksYds: 2.5, fightGoalYds: 4 },
   answer: {
     enabled: true,
     chance: 0.05,
@@ -105,6 +108,7 @@ export const DEFAULT_NEXT_MQ: NextMqConfig = {
   },
   designed: {
     enabled: true,
+    pushToYds: 2,
     runs: [
       {
         id: 'qbDraw',
@@ -113,22 +117,23 @@ export const DEFAULT_NEXT_MQ: NextMqConfig = {
         hole: { x: 0.8, y: 1 },
         reads: [0, -3, 3],
         qbPath: [],
-        backPath: [{ x: 0, y: -6.5, speed: 0.6 }, { x: 0.4, y: -5, speed: 0.8 }, { x: 0.8, y: 0 }, { x: 0.8, y: 4 }],
-        handoffAfterMs: 700,
+        backPath: [{ x: 0, y: -5.4, speed: 0.5 }, { x: 0.4, y: -4.5, speed: 0.9 }, { x: 0.8, y: 0 }, { x: 0.8, y: 4 }],
+        handoffAfterMs: 450,
         pullers: [],
       },
       {
         id: 'qbSneak',
         label: 'QB sneak',
         scheme: 'zone',
-        hole: { x: 0.8, y: 0.5 },
-        reads: [0, -1.6],
+        hole: { x: 0, y: 0.5 },
+        reads: [0],
         qbPath: [],
-        backPath: [{ x: 0.8, y: 0 }, { x: 0.8, y: 3 }],
+        backPath: [{ x: 0, y: 0 }, { x: 0, y: 3 }],
         handoffAfterMs: 0,
         pullers: [],
         directSnap: true,
-        underYds: 1.6,
+        underYds: 2,
+        pushYds: 0.7,
       },
     ],
   },

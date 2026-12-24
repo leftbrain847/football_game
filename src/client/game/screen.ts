@@ -9,6 +9,8 @@ import { perfInfo, perfPlay, perfRun, startPerfOverlay } from './debug_perf';
 import { EDITOR } from '../teams/editor';
 import { BROADCAST, createBroadcast } from '3d_engine/index.js';
 import {
+  anyRunOf,
+  qbPlays,
   canMove,
   stumbleOf,
   applyHumanInputs,
@@ -1326,7 +1328,7 @@ export function runGame(
   let markers: EdgeMarker[] = [];
   /** The difficulty layer for a snap whose offense called `id`: the setting for its kind of play, from your side of the ball. */
   const difficultyFor = (id: string, side: DifficultySide): DeepPartial<LayeredConfig>[] => {
-    const type = base.plays.entries.find((x) => x.id === id)?.type ?? designOf(id)?.program.kind ?? (aiPlay?.playId === id ? aiPlay.entry?.program.kind : undefined) ?? (repRun && repPlayId(repRun.play) === id ? repPlayType(repRun.play, base) : undefined);
+    const type = base.plays.entries.find((x) => x.id === id)?.type ?? qbPlays(cfg()).find((x) => x.id === id)?.type ?? designOf(id)?.program.kind ?? (aiPlay?.playId === id ? aiPlay.entry?.program.kind : undefined) ?? (repRun && repPlayId(repRun.play) === id ? repPlayType(repRun.play, base) : undefined);
     return type ? [difficultyLayer(base, difficulty, axisOfPlay(type), side)] : [];
   };
   /** The screen's layers on a league snap you play (`LeagueGame.lineUp`), as on any snap played here: difficulty, pace, run realism. */
@@ -1753,6 +1755,8 @@ export function runGame(
    * engine's plays then your designs. The hurry-up and Coach rows and the audible keys read it; the cards and number keys read
    * `pickerCards()`, the same list less any play that can't be drawn. Worked out once per snap and situation.
    */
+  /** The engine's plays on offer: with Running quarterback on (src/game/next/mq.ts), a quick game's picker has his runs too. */
+  const offered = (): PlayDef[] => [...cfg().plays.entries, ...(lg || tut || repRun ? [] : qbPlays(cfg()))];
   type PickerPlay = { id: string; type: 'run' | 'pass'; label: string; note: string };
   let pickerMemo: { np: NextPlay; key: string; list: PickerPlay[] } | null = null;
   const situationKey = (): string => { const d = game.series.drive; return `${d.offense}|${d.down}|${d.distance}|${d.yardsToGoal}|${game.try?.option ? 'try' : ''}`; };
@@ -1765,7 +1769,7 @@ export function runGame(
       list = staffBookPlays(yourBook, game, base, engineIdSet(), labels).map((b) => ({ id: b.pickerId, type: b.kind, label: b.label, note: b.note }));
     } else {
       list = [
-        ...cfg().plays.entries.map((p) => ({ id: p.id, type: p.type, label: p.label, note: '' })),
+        ...offered().map((p) => ({ id: p.id, type: p.type, label: p.label, note: '' })),
         ...(tut ? [] : designs.map((d) => ({ id: d.program.id, type: d.program.kind, label: `✎ ${d.program.name}`, note: '' }))),
       ];
     }
@@ -1779,7 +1783,7 @@ export function runGame(
     if (cardsMemo && cardsMemo.np === np && cardsMemo.key === key && cardsMemo.flip === flip) return cardsMemo.cards;
     // Flipped (src/game/flip.ts), every card is drawn as it will run: to the other side.
     const fc = flip ? flippedConfig(cfg()) : cfg(), fresh = createPlay(fc, np.setup);
-    const drawn = new Map([...cfg().plays.entries.map((play) => ({ play, diagram: playDiagram(fresh, play.id, fc) })), ...(tut ? [] : designCards())].map((c) => [c.play.id, c] as const));
+    const drawn = new Map([...offered().map((play) => ({ play, diagram: playDiagram(fresh, play.id, fc) })), ...(tut ? [] : designCards())].map((c) => [c.play.id, c] as const));
     const cards = pickerPlays().flatMap((p): PickerCard[] => {
       const c = drawn.get(p.id);
       return c ? [{ play: { ...c.play, label: p.label }, diagram: c.diagram, ...(p.note ? { note: p.note } : {}) }] : [];
@@ -3313,7 +3317,7 @@ export function runGame(
   function runHolesNow(): RunHoleDot[] {
     const c = curr.call;
     if (!yours() || curr.phase !== 'presnap' || c.type !== 'run') return [];
-    const def = cfg().run.plays.find((p) => p.id === c.runId);
+    const def = anyRunOf(cfg(), c.runId);
     return def && !drillRun ? runHoleDots({ losY: curr.losY, spotX: curr.spotX, dir: c.dir, hole: def.hole }, guideOpacity('run', difficulty.run)) : [];
   }
 
