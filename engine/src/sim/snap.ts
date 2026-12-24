@@ -1,3 +1,4 @@
+import { breaksOn, sharpRoute } from './next/mn_breaks';
 import type { ResolvedConfig } from '../config/game';
 import { findPath, pathFor } from '../routes/resolvePath';
 import { isReceiver, type Stone, type PlayState } from './state';
@@ -11,8 +12,7 @@ import { snapScreen } from './next/pb_screen';
 import { snapShot } from './next/pb_shot';
 import { snapWide } from './next/pb_wide';
 import { optionCallOf, optionLine, snapOption } from './next/pb_option';
-import { breaksOn, sharpRoute } from './next/mn_breaks';
-import { fitDrop } from './next/qb_feet';
+import { fitDrop } from './next/qb_drop';
 
 /**
  * Pre-snap → live. Every receiver starts its route from where it is now,

@@ -10,9 +10,14 @@
   The PR waits for the 3D_engine PRs to merge, then pins the copy to 3D_engine main.
 - 21:42 | `mo-work` reviewed twice, faults fixed; passer pocket movement and a ball that leaves with the hand added. Pushed for IN.
 - 22:03 | 3D_engine #342 merged. #347 (passer and receiver clips) open, reviewed. #434 waits on one CI run (`app`).
-- 22:03 | **IN: take `mo-work` again** (third review's faults fixed, main merged in), or simply `mo-for_all_features` (bfc59f5: your build at 8abaf02 with it merged, conflicts settled, typecheck and 7,992 soaked frames clean): steadier feet, catches that end when the play moves on, a windup that waits for the ball.
+- 22:03 | **IN: take `mo-work` again** (third review's faults fixed, main merged in), or simply `mo-for_all_features` (d5294f2: your build at 8abaf02 with it merged, conflicts settled, typecheck, tests and soak clean): steadier feet, catches that end when the play moves on, a windup that waits for the ball.
 - 22:09 | 3D_engine #347 merged. #349 (quick steps: a turning man steps round instead of dragging his feet) open.
 - 22:12 | fourth review of `mo-work`: a throw on the slide let the ball go early, fixed and tested through the field; no planted throw at a run. Quick steps wired in.
+- 22:23 | #349 reviewed three times, fixed, waits on CI. #434 still waits on `app`. Next: vendor PR, then plants, throws, catches and eyes as one PR.
+- 22:36 | 3D_engine #349 merged. #434 had a conflict with #444: main merged in, CI again.
+- 22:52 | #477 (3D_engine copy from main) open, **held for J**: not behind a switch, though I can't see a difference (under 0.2% of pixels).
+- 22:54 | `in-all_features` has all of it; 7,116 frames soaked clean there.
 
 ## Questions
 
+- **Q-MO1.** #477 updates the 3D engine copy, which players use with every switch off. Recommendation: merge. Default taken: held. To approve: "OK to merge football_game #477". The plants, throws and catches PR (`mo-work`) follows it.

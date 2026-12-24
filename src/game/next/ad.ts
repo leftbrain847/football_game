@@ -4,7 +4,7 @@ import type { NextFeature } from './types';
 export const NEXT_AD: NextFeature = {
   id: 'ad',
   title: 'Smarter defense',
-  note: 'The defense learns what you call and disguises.',
-  ready: false,
+  note: 'The defense learns what you call this game and leans on it, and hides what it plays. Sit it on the run, then go deep.',
+  ready: true,
   layer: { next: { ad: { enabled: true } } },
 };

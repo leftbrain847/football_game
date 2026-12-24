@@ -363,6 +363,12 @@ export interface SnapOverride {
   /** On defense: the call. */
   defense?: DefenseCall;
   /**
+   * On offense: the call the other team makes against you, in place of its staff's (the game screen's Next gameplay
+   * defense, which has read your calls this game: src/game/next/ad_plan.ts). It is the snap's call like any other: run,
+   * logged and filmed as the one played.
+   */
+  against?: DefenseCall;
+  /**
    * On defense: the other team's play, picked by a smarter caller than its staff's (next gameplay's Smarter offense,
    * src/game/next/ao_calls.ts), named as `play` is from that team's book. The rest of its call (how well it runs it, the
    * side) stays its staff's. Only the game screen sets it; absent: its own caller, as in every sim.
@@ -788,6 +794,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
       if (!Number.isInteger(d.blitzers) || d.blitzers < 0 || d.blitzers > 11) throw new Error(`${what}: ${d.blitzers} blitzers`);
     };
     call(ov.defense, 'defense');
+    call(ov.against, 'against');
     call(ov.tryDefense, 'tryDefense');
     if (ov.fourth !== undefined && !['go', 'punt', 'fieldGoal'].includes(ov.fourth)) throw new Error(`fourth: ${String(ov.fourth)}`);
     if (ov.try !== undefined) {
@@ -929,9 +936,11 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
         strong = d.strong;
       }
       dcall = callCounter(def.staff, sit, base, pcall.layer, def.opponentMix, s * 7, DEFAULT_CALLER_CONFIG, counters[offense === 0 ? 1 : 0], undefined, pkgNote);
+      if (mine?.against) { dcall = mine.against; used.push('against'); }
       if (theirs?.defense) { dcall = theirs.defense; used.push('defense'); }
-      // The defense's lean on the side this offense favours (its own call only; a player's call is played as he made it).
-      else if (def.opponentSides) {
+      // The defense's lean on the side this offense favours (its own call only; a player's call is played as he made it,
+      // and `against` brings its own shade).
+      else if (!mine?.against && def.opponentSides) {
         const r = resolveConfig(base, defenseLayer(dcall));
         leanLayer = sideLeanLayer(r, techniquesOf(r, dcall.coverage).runBlitz, def.opponentSides, side.sit, strong, saltedUnit(s, sideCfg.salt), sideCfg);
       }
@@ -948,6 +957,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
       pc = resolveConfig(base, pcall.layer, defenseLayer(dcall), famL, ...(latLayer ? [latLayer] : []), ...(flipLayer ? [flipLayer] : []), ...(leanLayer ? [leanLayer] : []), ...(designLayer ? [designLayer] : []), ...own);
     } else {
       dcall = callDefense(raw, base, s * 7);
+      if (mine?.against) { dcall = mine.against; used.push('against'); }
       if (theirs?.defense) { dcall = theirs.defense; used.push('defense'); }
       playId = callOffense(raw, callBase[offense]!, s * 13);
       if (theirs?.theirPlay !== undefined) { playId = theirs.theirPlay; used.push('theirPlay'); }
