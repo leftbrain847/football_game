@@ -89,6 +89,19 @@ describe('a rush with a plan (next.ol.rush)', () => {
     }
   });
 
+  it('the line sets for the men it can see: a crashing end is no edge, a late blitzer is not counted', () => {
+    for (let seed = 1; seed <= 20; seed++) {
+      const out = snapOf(cfgOf(TACKLES_OUT), seed), lead = eventOf(out, 'stunt')!.leadId;
+      expect(out.line!.edges).toHaveLength(1);
+      expect(out.line!.edges).not.toContain(lead);
+      expect(snapOf(cfgOf(ENDS_IN), seed).line!.edges).toEqual(['d0', 'd3']);
+      const late = snapOf(cfgOf(LATE, 1), seed), id = eventOf(late, 'delayedBlitz')!.rusherId;
+      expect(late.line!.edges).toEqual(['d0', 'd3']);
+      expect(Object.values(late.line!.assignments)).not.toContain(id);
+      expect(Object.values(late.line!.assignments).filter(Boolean).sort()).toEqual(['d0', 'd1', 'd2', 'd3']);
+    }
+  });
+
   it('a man the coach told to rush is never held back', () => {
     const id = eventOf(snapOf(cfgOf(LATE, 1), 1), 'delayedBlitz')!.rusherId;
     const cfg = cfgOf(LATE, 0, { defense: { duties: { [id]: { kind: 'pressure' } } } });

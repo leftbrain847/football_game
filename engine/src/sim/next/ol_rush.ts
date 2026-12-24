@@ -61,15 +61,11 @@ function callPlan(state: PlayState, line: LineState, config: ResolvedConfig): { 
   const men = line.rushers.map((id) => diskOf(state.disks, id)).filter((d): d is Stone => !!d && d.id !== mine).sort((a, b) => compareIds(a.id, b.id));
   const wide = (d: Stone): number => Math.abs(d.home.x - state.spotX);
   const blockerOf = (id: string): Stone | undefined => {
-    const b = Object.keys(line.assignments).find((k) => line.assignments[k] === id);
+    const b = Object.keys(assignments).find((k) => assignments[k] === id);
     return b === undefined ? undefined : diskOf(state.disks, b);
   };
   const plan: RushPlan = { first: {}, counterMs: {}, late: {} };
   const events: PlayState['events'] = [];
-  for (const r of men) {
-    plan.first[r.id] = firstMove(r, blockerOf(r.id), wide(r) >= C.stunts.endFromYds, state, config);
-    plan.counterMs[r.id] = C.moves.counterSpreadMs * draw(state, `${r.id}|counter`);
-  }
 
   // Stunts: on each side, the end and the lineman next to him.
   const S = C.stunts;
@@ -115,6 +111,11 @@ function callPlan(state: PlayState, line: LineState, config: ResolvedConfig): { 
     assignments = slideProtection(seen, protectors, state.spotX);
     edges = edgesOf(seen, state.spotX, config).filter((id) => !crashed.includes(id));
     events.push({ type: 'delayedBlitz', rusherId: lb.id, timeMs: state.timeMs });
+  }
+  // Each man's move, against the blocker he ends up with (the first man of a stunt already has his).
+  for (const r of men) {
+    plan.first[r.id] ??= firstMove(r, blockerOf(r.id), wide(r) >= C.stunts.endFromYds, state, config);
+    plan.counterMs[r.id] = C.moves.counterSpreadMs * draw(state, `${r.id}|counter`);
   }
   return { plan, line: { ...line, freeUntil, assignments, plan, ...(edges ? { edges } : {}) }, events };
 }
