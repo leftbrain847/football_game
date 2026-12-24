@@ -19,6 +19,9 @@ describe('what the screen says about a tackle', () => {
     expect(tkCallout(free, held, YOU, { held: TK_WORDS.hints, grabbed: 0 })).toBeNull();
     for (const w of [THEM, WATCH]) expect(tkCallout(free, held, w, none)).toBeNull();
     expect(tkCallout(held, held, YOU, none)).toBeNull();
+    // No move left to do it with: it doesn't tell you to.
+    expect(tkCallout(free, held, YOU, none, false)).toBeNull();
+    expect(tkCallout({ yac: null }, grabbed, YOU, none, false)?.text).toBe(TK_WORDS.grabbed);
   });
   it('breaking free is good news for whoever has the ball; losing him any other way says nothing', () => {
     expect(tkCallout(held, with_(free, broke), YOU, none)).toEqual({ text: TK_WORDS.free, tone: 'good' });
@@ -33,5 +36,8 @@ describe('what the screen says about a tackle', () => {
     expect(tkCallout(free, with_(free, tackle()), YOU, none)).toBeNull();
     const strip: SimEvent[] = [{ type: 'fumble', carrierId: 'o0', recoveredById: 'd3', timeMs: 1 }, { type: 'sack', rusherId: 'd3', qbId: 'o0', timeMs: 1, yards: -6 }];
     expect(tkCallout(grabbed, with_({ ...grabbed, grasp: undefined, phase: 'resolved' } as Now, ...strip), THEM, none)).toEqual({ text: TK_WORDS.strip, tone: 'good' });
+    const kept = strip.map((e) => (e.type === 'fumble' ? { ...e, recoveredById: 'o0' } : e));
+    expect(tkCallout(grabbed, with_({ ...grabbed, grasp: undefined, phase: 'resolved' } as Now, ...kept), THEM, none)?.tone).toBe('bad');
+    expect(tkCallout(grabbed, with_({ ...grabbed, grasp: undefined, phase: 'resolved' } as Now, ...kept), YOU, none)?.tone).toBe('good');
   });
 });
