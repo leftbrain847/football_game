@@ -116,15 +116,17 @@ export function pbpLine(wh: Warehouse, i: number, abbr: readonly [string, string
     const text = kind === 'punt' ? `Punt · ${yds} yards` : kind === 'fieldGoal' ? `${yds}-yard field goal ${good ? 'good' : 'no good'}` : kind === 'extraPoint' ? `Extra point ${good ? 'good' : 'no good'}` : 'Kickoff';
     return { row: i, offense, situation: `${who} · ${kind === 'kickoff' ? 'kickoff' : where}`, text, big: good && (kind === 'fieldGoal'), replay: 'none' };
   }
-  const p = wh.programs[at('program')]!, name = p.kind === 'program' ? p.program.name : pretty(p.id);
+  const p = wh.programs[at('program')]!, name = p.kind === 'program' ? p.program.name : (DEFAULT_GAME_CONFIG.plays.entries.find((e) => e.id === p.id)?.label ?? pretty(p.id));
   const replay: ReplaySource = buffered(i) ? 'frames' : 'row';
   if (kind === 'twoPoint') {
     const good = at('outcome') === 2;
     return { row: i, offense, situation: `${who} · try from the ${Math.round(at('yardsToGoal'))}`, text: `${name} · ${good ? 'Try good' : 'Try no good'}`, big: good, replay };
   }
   const outcome = SERIES_OUTCOMES[at('outcome')] ?? 'continue', y = gainShown(at('yards') / 100, outcome, at('distance'));
-  const thrown = at('tt') >= 0, caught = at('carrier') >= 0;
-  const gain = thrown && !caught && outcome !== 'interception' ? 'Incomplete' : y > 0 ? `Gain of ${y}` : y < 0 ? `Loss of ${-y}` : 'No gain';
+  // A game played on the screen logs the target and no throw time; a league's logs both.
+  const thrown = at('tt') >= 0 || at('target') >= 0, carried = at('carrier') >= 0;
+  // Nobody ever carried it: a pass that fell, a sack, or a ball he threw away or held too long.
+  const gain = !carried && outcome !== 'interception' ? (thrown ? 'Incomplete' : y < 0 ? `Sacked, loss of ${-y}` : 'No throw') : y > 0 ? `Gain of ${y}` : y < 0 ? `Loss of ${-y}` : 'No gain';
   const result = outcome === 'touchdown' ? `Touchdown, ${y} yards` : outcome === 'interception' ? 'Intercepted' : outcome === 'fumbleLost' ? 'Fumble lost' : outcome === 'safety' ? 'Safety' : outcome === 'turnoverOnDowns' ? `${gain} · turnover on downs` : outcome === 'firstDown' ? `${gain} · 1st down` : gain;
   return { row: i, offense, situation: `${who} · ${downAndDistance(at('down'), at('distance'), at('yardsToGoal'))} · ${where}`, text: `${name} · ${result}`, big: outcome !== 'continue' && outcome !== 'firstDown', replay };
 }
