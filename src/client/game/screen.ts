@@ -1413,8 +1413,8 @@ export function runGame(
   let whistledAt: number | null = null;
   let theirSnapAt: number | null = null;
   // Calls at the line (src/game/next/ps_controls.ts): a finger on a man, or on the d-pad on defense; when their snap was due.
-  let lineTouch: { id: number; man: string; kind: LineMan } | null = null;
-  let linePad: { id: number; start: Vec; centre: Vec } | null = null;
+  let lineTouch: { id: number; man: string; kind: LineMan; w: number; h: number } | null = null;
+  let linePad: { id: number; start: Vec; centre: Vec; w: number; h: number } | null = null;
   let theirSnapDue = 0;
   // Oklahoma Run: the next rep's auto snap once he's lined up (`OKLAHOMA.snapDelayMs`).
   let drillSnapAt: number | null = null;
@@ -2095,7 +2095,7 @@ export function runGame(
     } else hud.controls(...(car ? [hud.routeChips('', [], null, () => {}, () => {}, undefined, callout, car)] : []));
     // Where the d-pad calls plays, the call is named (it changes under your thumb), and ⇄ when it is flipped.
     const called = canFlip() ? `${playName(lg ? (lgPick ?? playId) : playId)}${flip ? ' ⇄' : ''} · ` : '';
-    hint(called + (lineCallsOn() && curr.call.type === 'pass' ? LC.words.hintPass : curr.call.type === 'run' ? 'Tap HIKE · then steer with the run stick' : throwControl === 'tap' ? 'Tap HIKE · then tap the field or a dot to throw · hold for a bullet · tap a receiver for routes' : throwControl === 'flick' ? 'Tap HIKE · then flick from the throw stick · tap a receiver for routes' : 'Tap HIKE · then pull back to throw · tap a receiver for routes'));
+    hint(called + (lineCallsOn() && curr.call.type === 'pass' && yourPlays > 0 ? LC.words.hintPass : curr.call.type === 'run' ? 'Tap HIKE · then steer with the run stick' : throwControl === 'tap' ? 'Tap HIKE · then tap the field or a dot to throw · hold for a bullet · tap a receiver for routes' : throwControl === 'flick' ? 'Tap HIKE · then flick from the throw stick · tap a receiver for routes' : 'Tap HIKE · then pull back to throw · tap a receiver for routes'));
   }
 
   // --- the flow -----------------------------------------------------------------------------------------------------
@@ -2649,11 +2649,14 @@ export function runGame(
     const man = curr.disks.find((x) => x.id === t.man);
     if (!man || stage.kind !== 'presnap' || !lineCallsOn()) return;
     const far = Math.hypot(d.x, d.y), flicked = far >= LC.flickPx;
-    if (!flicked && far > LC.tapPx) return;
+    // Between a tap and a flick: on a receiver still a tap (his card), on anyone else nothing.
+    if (!flicked && far > LC.tapPx && t.kind !== 'receiver') return;
     // The field's own ways (y up the field), whatever the camera's turn.
     const s = flicked ? screenSampleToField({ x: d.x, y: d.y }, yawNow(), DIAL) : null, f = s && { x: s.x, y: -s.y };
     if (t.kind === 'passer') return flicked ? undefined : lineMove(countMove(curr, cfg(), LC));
     if (t.kind === 'backer') return flicked ? undefined : lineMove(mikeMove(curr, t.man, cfg(), LC));
+    // The line slides on a flick across, not on one up or down that missed someone else.
+    if (t.kind === 'line' && f && Math.abs(f.x) <= Math.abs(f.y)) return;
     if (t.kind === 'line') return f ? lineMove(slideMove(curr, f.x < 0 ? -1 : 1, cfg(), LC)) : curr.atLine?.slide ? lineMove(slideMove(curr, 0, cfg(), LC)) : callout(LC.words.lineHint);
     if (!f) {
       // The card opens under the finger: the click the browser sends after the lift isn't a choice on it.
@@ -3870,7 +3873,7 @@ export function runGame(
     if (defending()) {
       if (curr.phase === 'presnap') {
         if (lineCallsOn() && linePad === null && within(p, padCentre(), PL.radiusPx.moves)) {
-          linePad = { id: e.pointerId, start: { ...p }, centre: { ...padCentre() } };
+          linePad = { id: e.pointerId, start: { ...p }, centre: { ...padCentre() }, ...viewport() };
           return;
         }
         const hit = defenderAt(p);
@@ -3935,7 +3938,7 @@ export function runGame(
       const on = lineManAt(p);
       if (on && (selectedId === null || on.kind === 'receiver')) {
         clearPress(e.pointerId);
-        lineTouch = { id: e.pointerId, ...on };
+        lineTouch = { id: e.pointerId, ...on, ...viewport() };
         return;
       }
     }
@@ -4110,8 +4113,9 @@ export function runGame(
     if (linePad?.id === e.pointerId) {
       const d = linePad;
       linePad = null;
-      const c = padCentre();
-      if (!t || !defending() || !lineCallsOn() || Math.hypot(c.x - d.centre.x, c.y - d.centre.y) > 1) return;
+      // A phone turned under the finger: nothing.
+      const c = padCentre(), { w, h } = viewport();
+      if (!t || w !== d.w || h !== d.h || !defending() || !lineCallsOn() || Math.hypot(c.x - d.centre.x, c.y - d.centre.y) > 1) return;
       // However long it was held: nothing is picked up from here on their ball.
       const g = padGesture(d.start, p, t.moved, 0, d.centre, PL.longPressMs, SWIPE);
       if (g) lineMove(g.kind === 'hike' ? showMove(curr, cfg(), LC) : defensePad(curr, g.way, flipDeg() !== 0, cfg(), LC));
@@ -4120,7 +4124,8 @@ export function runGame(
     if (lineTouch?.id === e.pointerId) {
       const l = lineTouch;
       lineTouch = null;
-      if (t) lineLift(l, { x: p.x - t.x, y: p.y - t.y });
+      const { w, h } = viewport();
+      if (t && w === l.w && h === l.h) lineLift(l, { x: p.x - t.x, y: p.y - t.y });
       return;
     }
     if (camTouch && e.pointerId === camTouch.id) {
@@ -4527,6 +4532,7 @@ export function runGame(
   }
   function blur(): void {
     held.clear();
+    lineTouch = linePad = null;
     aiming = null;
     sling = null;
     flick = null;

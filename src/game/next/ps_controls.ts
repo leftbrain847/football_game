@@ -69,7 +69,7 @@ export const DEFAULT_LINE_CONTROLS: LineControlsConfig = {
     show: 'Showing blitz', showOff: 'Blitz look off', showLabel: 'SHOW',
     count: 'Hard count', countAgain: 'Hard count again', jumped: 'He jumped! Snap it!',
     pad: { line: ['\u25c0 Line', 'Line \u25b6'], press: 'Press', off: 'Off' },
-    hintPass: 'Tap HIKE \u00b7 flick a receiver for a hot route \u00b7 flick your line to slide it \u00b7 tap a linebacker to name the Mike',
+    hintPass: 'Tap HIKE \u00b7 flick a receiver for a hot route \u00b7 flick your line to slide it \u00b7 tap the linebacker you think is coming (the Mike)',
     hintDefense: 'Tap a defender to play him \u00b7 the d-pad moves your front',
     help: {
       title: 'At the line',
@@ -79,7 +79,7 @@ export const DEFAULT_LINE_CONTROLS: LineControlsConfig = {
         { action: 'Slide the protection', touch: 'Flick your line left or right; tap it for straight', keys: '[ and ]' },
         { action: 'Name the Mike', touch: 'Tap the linebacker you think is coming. Right, the line holds up better; wrong, it holds up worse', keys: 'Click him' },
         { action: 'Hard count', touch: 'Tap your QB: someone may jump. Snap it while he is over the line; if nobody bites, they are ready for the snap', keys: 'J' },
-        { action: 'Your defense', touch: 'D-pad: left and right shift the line, up and down back off or press, the middle shows blitz', keys: 'Arrows, and B to show blitz' },
+        { action: 'Your defense', touch: 'D-pad: left and right shift the line, up and down press your corners or back them off (the words round it say which), the middle shows blitz', keys: 'Arrows, and B to show blitz' },
       ],
     },
   },
@@ -121,7 +121,8 @@ export const caughtJumping = (s: PlayState): boolean => s.phase === 'presnap' &&
 
 /** The hot route a flick (field frame: x across to the right, y up the field) asks of this man; null: none he can run. */
 export function hotRoute(d: Stone, flick: Vec, spotX: number, c: ResolvedConfig, C: LineControlsConfig = DEFAULT_LINE_CONTROLS): string | null {
-  const out = d.pos.x < spotX ? -1 : 1;
+  // His outside, as the engine's mirrored routes have it: over the ball, the right, or the left with the play flipped.
+  const out = d.pos.x < spotX || (d.pos.x === spotX && c.formation.mirror) ? -1 : 1;
   const way = padWay(flick.x * out, -flick.y);
   const HOT: Record<PadDirection, HotWay> = { up: 'up', upRight: 'upOut', right: 'out', downRight: 'downOut', down: 'down', downLeft: 'downIn', left: 'in', upLeft: 'upIn' };
   return C.hot[HOT[way]].find((id) => canRun(d, id) && !!findPath(c.routes.entries, id)) ?? null;

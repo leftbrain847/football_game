@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_GAME_CONFIG, createPlay, defenseLayer, resolveConfig, step, type PlayState, type PlayerInput } from '../../../engine/src';
 import { DEFAULT_LINE_CONTROLS as LC, caughtJumping, countMove, defensePad, defensePadWords, flickKeeps, hotRoute, keepMove, lineHelp, lineKey, mikeMove, protectionMarks, showMove, slideMove, snapAfterCall, type LineMove } from '../../../src/game/next/ps_controls';
 import { PAD_WAYS } from '../../../src/game/pad_swipe';
-import { hooks, key, lineUp, places, press, rec, screenAt, wait } from '../tap_screen_harness';
+import { dom, hooks, key, lineUp, places, press, rec, screenAt, wait } from '../tap_screen_harness';
 
 const cfg = resolveConfig(DEFAULT_GAME_CONFIG, defenseLayer({ packageId: 'nickel', coverage: 'cover3', blitzers: 1 }), { next: { ps: { enabled: true } } });
 const lined = (playId = 'drive', c = cfg): PlayState => step(createPlay(c, { seed: 3, down: 1, distance: 10, yardsToGoal: 60 }), [{ type: 'callPlay', playId }], c);
@@ -23,6 +23,11 @@ describe('what a flick or a tap asks for', () => {
     expect([go(left, -40, 0), go(right, 40, 0)]).toEqual(['out', 'out']);
     expect([go(left, 30, 30), go(right, 30, 30)]).toEqual(['post', 'corner']);
     expect([go(left, 0, -40), go(right, 0, -40)]).toEqual(['hitch', 'hitch']);
+  });
+  it('over the ball in a flipped play, his outside is the other way, as the engine runs it', () => {
+    const flipped = resolveConfig(cfg, { formation: { mirror: true } }), over = { ...right, pos: { ...right.pos, x: s.spotX } };
+    expect(hotRoute(over, { x: -40, y: 0 }, s.spotX, flipped)).toBe('out');
+    expect(hotRoute(over, { x: 40, y: 0 }, s.spotX, cfg)).toBe('out');
   });
   it('only a route in his tree, else the next that fits, else nothing', () => {
     expect(hotRoute({ ...left, routeTree: ['drag'] }, { x: 40, y: 0 }, s.spotX, cfg)).toBe('drag');
@@ -155,13 +160,42 @@ for (const [w, h] of [[390, 844], [844, 390]] as const) {
       on();
       await lineUp(w, h, 'pass');
       const m = (hooks as unknown as { markers: () => { id: string; x: number; y: number }[] }).markers()[0];
-      if (!m) return;
-      const f = press(m), out = man(game().play(), m.id).pos.x < game().play().spotX ? -1 : 1;
+      expect(m).toBeDefined();
+      const f = press(m!), out = man(game().play(), m!.id).pos.x < game().play().spotX ? -1 : 1;
       await wait(30);
-      f.move(m.x - out * 40, m.y);
+      f.move(m!.x - out * 40, m!.y);
       f.up();
       await wait(150);
-      expect(man(game().play(), m.id).routeId).toBe('slant');
+      expect(man(game().play(), m!.id).routeId).toBe('slant');
+    });
+
+    it('a flick up or down the line, a canceled finger, a turned phone and a finger held through the snap call nothing', async () => {
+      on();
+      await lineUp(w, h, 'pass');
+      rec.sent.length = 0;
+      const ol = first('OL')[2]!, rb = first('RB')[0]!;
+      await flick(ol, 1, -40);
+      await flick(ol, 0, 40);
+      const at = screenAt(man(game().play(), ol).pos), c = press(at);
+      c.move(at.x + 40, at.y);
+      c.cancel();
+      const turned = press(at);
+      turned.move(at.x + 40, at.y);
+      [dom.size.w, dom.size.h] = [h, w];
+      turned.up();
+      await wait(100);
+      [dom.size.w, dom.size.h] = [w, h];
+      await wait(400);
+      expect(game().play().atLine).toBeUndefined();
+      const back = screenAt(man(game().play(), rb).pos), held = press(back);
+      key(' ');
+      await wait(300);
+      held.move(back.x, back.y + 45);
+      held.up();
+      await wait(100);
+      expect(sent('snap')).toHaveLength(1);
+      expect(sent('lineCall')).toEqual([]);
+      expect(sent('throwAt')).toEqual([]);
     });
 
     it('off: a flick on the line or a back changes nothing', async () => {
