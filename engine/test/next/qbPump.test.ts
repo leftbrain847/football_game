@@ -54,6 +54,13 @@ describe('the pump fake (next.qb.pump)', () => {
     expect(chance(50, 3)).toBeLessThan(chance(50, 2));
   });
 
+  it('no more men bite than the rule allows, nearest first', () => {
+    const wide = make({ chance: 1, men: 11 }), at = { x: s0.spotX, y: s0.losY + 9 };
+    const all = event(pump(drop(wide), wide, at))!.bit, few = event(pump(s0, cfg, at))!.bit;
+    expect(all.length).toBeGreaterThan(cfg.next.qb.pump.men);
+    expect(few).toEqual(all.slice(0, cfg.next.qb.pump.men));
+  });
+
   it('one at a time, and never without the ball, before the snap or with the feature off', () => {
     const once = pump(s0, cfg);
     expect(canPump(once, cfg)).toBe(false);

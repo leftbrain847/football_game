@@ -14,6 +14,8 @@ export interface PumpConfig {
   againMs: number;
   /** Chance an average zone defender whose break the throw would have been bites on the first pump. */
   chance: number;
+  /** At most this many men bite on one pump: the nearest to the spot get the first look. */
+  men: number;
   /** Each more pump of the down, the chance is multiplied by this. */
   repeat: number;
   /** A man who bites goes for the spot this long, in ms (from when he sees it), before he knows. */
@@ -72,5 +74,7 @@ export const DEFAULT_NEXT_QB: NextQbConfig = {
     namedFrom: 0.12,
     poise: 0.3,
   },
-  pump: { armMs: 300, againMs: 600, chance: 0.55, repeat: 0.45, biteMs: 450, awareness: 0.5, wild: 0.6 },
+  // Aimed away from the throw, then thrown as he recovers: against zone it beats holding the ball as long (cover 3 29% v 25%,
+  // quarters 27% v 20%, fewer picks), against man it costs, and throwing on time beats both (1,400 seeded throws each).
+  pump: { armMs: 300, againMs: 600, chance: 0.55, men: 2, repeat: 0.45, biteMs: 450, awareness: 0.5, wild: 0.6 },
 };

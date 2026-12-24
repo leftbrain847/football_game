@@ -52,8 +52,9 @@ export function startPump(state: PlayState, x: number, y: number, config: Resolv
   const watching = state.disks
     .filter((d) => d.side === 'defense' && d.id !== state.human?.id && state.defense.assignments?.[d.id]?.type === 'zone')
     .filter((d) => distance(d.pos, aim) <= ballBreakFor(d, state, config).rangeYds)
-    .sort((a, b) => compareIds(a.id, b.id));
+    .sort((a, b) => distance(a.pos, aim) - distance(b.pos, aim) || compareIds(a.id, b.id));
   for (const d of watching) {
+    if (Object.keys(bites).length >= P.men) break;
     const roll = nextFloat(rng);
     rng = roll.state;
     if (roll.value >= pumpBiteChance(d, count, config)) continue;
