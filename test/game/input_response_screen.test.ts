@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { hooks, key, lineUp, places, press, rec, start, stop, wait } from './tap_screen_harness';
 import { renderView, type PlayerInput, type PlayState, type RenderView } from '../../engine/src';
 import { GAME_SPEED } from '../../src/client/game_speed';
+import { NEXT_STORE } from '../../src/client/game/next/panel';
 import { DEFAULT_INPUT_RESPONSE, viewBetween, type InputResponseConfig } from '../../src/game/input_response';
 
 const env = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env ?? {};
@@ -267,5 +268,32 @@ describe.each([1, 0.25])('press after press, game speed %s', (speed) => {
     // The picture's own clock never runs backwards.
     expect(on.frames.every((f, i) => i === 0 || f.timeMs >= on.frames[i - 1]!.timeMs - 1e-6)).toBe(true);
     expect(topSpeed({ ...on, steps: [] })).toBeLessThanOrEqual(topSpeed({ ...off, steps: [] }) * 1.02 + 1e-6);
+  });
+});
+
+describe('the switch on the screen', () => {
+  it.each([['off by default', null, false], ['on with Next gameplay', JSON.stringify({ on: true, off: [] }), true]] as const)('%s', { timeout: 60_000 }, async (_name, stored, early) => {
+    localStorage.clear();
+    if (stored) localStorage.setItem(NEXT_STORE.key, stored);
+    Object.assign(window, { localStorage });
+    const { DEFAULT_GAME_SCREEN } = await import('../../src/client/game/screen');
+    stop();
+    let soonest = Infinity;
+    // Presses at several phases of the 50 ms tick: some must land where waiting would show.
+    for (const phase of [0, 16, 32, 48]) {
+      await lineUp(390, 844, 'pass', { config: { ...DEFAULT_GAME_SCREEN, realPlayers: false } });
+      await wait(200 + phase);
+      rec.steps.length = 0;
+      key(' ');
+      await wait(300);
+      const at = rec.steps.map((s) => s.at);
+      soonest = Math.min(soonest, ...at.slice(1).map((t, i) => t - at[i]!));
+      expect(hooks.play().phase).toBe('live');
+      stop();
+    }
+    localStorage.clear();
+    // A plain clock never runs two ticks nearer than a tick less the frame it is read on.
+    if (early) expect(soonest).toBeLessThan(48);
+    else expect(soonest).toBeGreaterThanOrEqual(48);
   });
 });

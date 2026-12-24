@@ -213,7 +213,7 @@ import { loadPace, pacePanel, savePace } from '../pace';
 import { controlsSidePanel, loadControlsSide, saveControlsSide } from '../controls_side';
 import { CONTROL_PLACES, loadLayouts, resetLayouts, saveLayout } from './control_places';
 import { DEFAULT_TAP_THROW, tapHold, tapRelease, tapThrowInput, type TapDot } from '../../game/tap_throw';
-import { blendShare, DEFAULT_INPUT_RESPONSE, pushedAfter, sameHold, tickEarly, viewBetween, type InputResponseConfig, type Pushed } from '../../game/input_response';
+import { blendShare, DEFAULT_INPUT_RESPONSE, pushedAfter, responseNow, sameHold, tickEarly, viewBetween, type InputResponseConfig, type Pushed } from '../../game/input_response';
 import { groundAt } from './ground_at';
 import { controlsOff, THROW_METHOD, throwMethod, throwStickOn } from '../../game/throw_method';
 import { loadThrowControl, saveThrowControl, throwControlPanel } from './throw_control';
@@ -292,7 +292,7 @@ import type { ReplayReel } from '../../game/replay_reel';
 import './game.css';
 
 export interface GameScreenConfig {
-  /** A fresh press doesn't wait for its tick (src/game/input_response.ts; `early: false` for the plain clock). */
+  /** A fresh press doesn't wait for its tick (src/game/input_response.ts): off, or on with Next gameplay. */
   response: InputResponseConfig;
   screen: ScreenConfig;
   controls: ControlsConfig;
@@ -3687,7 +3687,7 @@ export function runGame(
    * score.
    */
   function earlyTick(now: number, drawnMs: number, tickMs: number): void {
-    if (shared !== null || drillRun || (lg && !lgMine) || lgTryOpen || !tickEarly(pending, pushed, drawnMs, acc, tickMs, C.response)) return;
+    if (shared !== null || drillRun || (lg && !lgMine) || lgTryOpen || !tickEarly(pending, pushed, drawnMs, acc, tickMs, responseNow(C.response, nextGame.on))) return;
     const from = lead?.view ?? prevV;
     // The ball changing hands under the blend: this one waits for its tick.
     if (!sameHold(from, currV)) return;

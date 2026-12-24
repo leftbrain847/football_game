@@ -1,7 +1,7 @@
 // Input to response, the pure parts (src/game/input_response.ts). The game screen itself: ./input_response_screen.test.ts.
 import { describe, expect, it } from 'vitest';
 import type { PlayerInput, RenderView } from '../../engine/src';
-import { blendShare, DEFAULT_INPUT_RESPONSE as C, freshPress, pushedAfter, sameHold, tickEarly, viewBetween } from '../../src/game/input_response';
+import { blendShare, DEFAULT_INPUT_RESPONSE, freshPress, pushedAfter, responseNow, sameHold, tickEarly, viewBetween } from '../../src/game/input_response';
 
 const snap: PlayerInput = { type: 'snap' };
 const steer = (x: number, y = 0): PlayerInput => ({ type: 'steer', x, y });
@@ -20,6 +20,17 @@ describe('what counts as a fresh press', () => {
     expect(out).toEqual({ steer: true, qbMove: true });
     expect(pushedAfter(out, [steer(0)])).toEqual({ steer: false, qbMove: true });
     expect(freshPress([steer(1)], pushedAfter(out, [steer(0)]), C)).toBe(true);
+  });
+});
+
+const C = { ...DEFAULT_INPUT_RESPONSE, early: true };
+
+describe('the switch', () => {
+  it('is off on its own and on with Next gameplay', () => {
+    expect(responseNow(DEFAULT_INPUT_RESPONSE, false).early).toBe(false);
+    expect(responseNow(DEFAULT_INPUT_RESPONSE, true).early).toBe(true);
+    expect(responseNow({ ...DEFAULT_INPUT_RESPONSE, withNext: false }, true).early).toBe(false);
+    expect(responseNow(C, false).early).toBe(true);
   });
 });
 

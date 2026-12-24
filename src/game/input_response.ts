@@ -10,7 +10,8 @@
  *  - **nothing jumps**: the picture blends from where it was drawn last to the new tick, arriving when the plain clock
  *    would have arrived there. That straight line is never longer than the path it cuts across, so nobody moves faster.
  *
- * Pure and clock-free. `DEFAULT_INPUT_RESPONSE.early: false` is the screen exactly as it was.
+ * Pure and clock-free. Off by default (`early: false`: the screen exactly as it was); on with Next gameplay's master
+ * switch (`withNext`), until J picks what becomes the default.
  */
 import type { PlayerInput, PlayerView, RenderView } from '../../engine/src';
 import { shownFacing } from './passer_facing';
@@ -18,6 +19,8 @@ import { shownFacing } from './passer_facing';
 export interface InputResponseConfig {
   /** Run the next tick at once when a fresh input waits. Off: every input waits for its tick. */
   early: boolean;
+  /** On too while Next gameplay is switched on. */
+  withNext: boolean;
   /** Input types that are a press by themselves. */
   presses: readonly PlayerInput['type'][];
   /** Stick input types that count only as the push from rest (dragging an already pushed stick waits for its tick). */
@@ -27,10 +30,14 @@ export interface InputResponseConfig {
 export type StickType = 'steer' | 'defSteer' | 'qbMove';
 
 export const DEFAULT_INPUT_RESPONSE: InputResponseConfig = {
-  early: true,
+  early: false,
+  withNext: true,
   presses: ['snap', 'move', 'lateral', 'scramble', 'throw', 'throwAt', 'throwAway', 'controlDefender', 'defAction'],
   pushes: ['steer', 'defSteer', 'qbMove'],
 };
+
+/** The config in force: early ticks on their own, or with Next gameplay on. */
+export const responseNow = (c: InputResponseConfig, nextIsOn: boolean): InputResponseConfig => ({ ...c, early: c.early || (c.withNext && nextIsOn) });
 
 /** Which sticks the engine was last told are pushed. */
 export type Pushed = Readonly<Partial<Record<StickType, boolean>>>;
