@@ -3,7 +3,7 @@
  * game's own log by the engine's game-long caller (engine/src/sim/next/ao_caller.ts). It reads finished snaps only:
  * your call for the snap to come is not an argument here, so it cannot be used.
  */
-import { aoBook, aoCall, aoKickNow, callContext, fieldGoalDistance, fourthDownCall, kickChance, secondsLeftInGame, secondsLeftInHalf, resolveConfig, type AoDecision, type AoPlay, type AoSnap, type AoView, type CoverageType, type GameConfig, type Kicker, type SeriesState, type GameClock, type Team } from '../../../engine/src';
+import { aoBook, aoCall, aoKickNow, aoNoPunt, callContext, fieldGoalDistance, fourthDownCall, kickChance, secondsLeftInGame, secondsLeftInHalf, resolveConfig, type AoDecision, type AoPlay, type AoSnap, type AoView, type CoverageType, type GameConfig, type Kicker, type SeriesState, type GameClock, type Team } from '../../../engine/src';
 import type { NextAoConfig } from '../../../engine/src/config/next/ao';
 import { compileProgram, type PlayProgram } from '../../league/adapt/program';
 import { DEFAULT_CALLER_CONFIG, playWeights, type TeamStaff } from '../../league/adapt/staff';
@@ -100,10 +100,12 @@ export function smartLeaguePlay(v: GameView, p: PeekedStep): string | null {
 export const theirPlayOf = (next: NextSettings, g: GameState, base: GameConfig, ai: AiCaller | null, staff: LiveStaff | null, log: Warehouse | null): AiPlay =>
   nextHas(next, 'ao') && !g.try ? smartPlay(g, base, staff, log) : aiPlayOf(g, base, ai);
 
-/** Whether the computer kicks a field goal now, before the last down, with the half running out. */
+const kickView = (g: Pick<GameState, 'series' | 'clock' | 'seed'>, base: GameConfig): AoView => aoView({ seed: g.seed, snapSeed: 0, series: g.series, clock: g.clock ?? null, kicks: true }, [], base);
+
+/** Whether the computer kicks a field goal now, on any down, with the half running out. */
 export function kickNow(g: Pick<GameState, 'series' | 'clock' | 'seed'>, base: GameConfig, kicker: Kicker = {}): boolean {
-  const cfg = resolveConfig(base), view = aoView({ seed: g.seed, snapSeed: 0, series: g.series, clock: g.clock ?? null, kicks: true }, [], base);
-  return aoKickNow(view, kickChance(fieldGoalDistance(view.yardsToGoal, cfg), cfg, kicker), cfg.sport.series.downsPerSeries, aoConfig(base));
+  const cfg = resolveConfig(base), view = kickView(g, base);
+  return aoKickNow(view, kickChance(fieldGoalDistance(view.yardsToGoal, cfg), cfg, kicker), aoConfig(base));
 }
 
 /** The same in a league game run by the stepper (`LeagueGame.theirKicker`). */
@@ -112,13 +114,17 @@ export const leagueKickNow = (v: GameView, p: PeekedStep): boolean => p.kind ===
 /**
  * Who decides the computer's kicks on the game screen: with Smarter offense on, its staff's fourth downs (in a game
  * without staffs, the league's chart: punts and field goals, where the usual caller always goes for it) and the
- * field goal before a half runs out; off, its usual caller.
+ * field goal as a half runs out; off, its usual caller.
  */
 export const theirKicks = (next: NextSettings, base: GameConfig, ai: AiCaller | null, lineups: Lineups = null): Pick<AiCaller, 'fourth' | 'early'> | null => {
   if (!nextHas(next, 'ao')) return ai;
   const kicker = (g: GameState): Kicker => (lineups ? kickersOf(lineups[g.series.drive.offense]).kicker : {});
   return {
-    fourth: (g, cfg) => (ai ? ai.fourth(g, cfg) : fourthDownCall(g.series, cfg, g.clock ? callContext(g.clock, cfg) : undefined, kicker(g))),
+    fourth: (g, cfg) => {
+      const call = ai ? ai.fourth(g, cfg) : fourthDownCall(g.series, cfg, g.clock ? callContext(g.clock, cfg) : undefined, kicker(g));
+      if (call !== 'fieldGoal' && kickNow(g, base, kicker(g))) return 'fieldGoal';
+      return call === 'punt' && !ai && aoNoPunt(kickView(g, base), aoConfig(base)) ? 'go' : call;
+    },
     early: (g) => kickNow(g, base, kicker(g)),
   };
 };

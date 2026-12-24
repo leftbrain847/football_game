@@ -369,8 +369,8 @@ export interface SnapOverride {
    */
   theirPlay?: string;
   /**
-   * On defense, before the last down: the other team kicks a field goal now (`true`), the half running out. Set by the game
-   * screen as `theirPlay` is; ignored on the last down (its own fourth-down call stands).
+   * On defense: the other team kicks a field goal now (`true`), on any down, the half running out, where its own call is a
+   * snap. Set by the game screen as `theirPlay` is. Not its staff's decision, so none of its fourth-down film.
    */
   theirKick?: true;
   /** On offense, on the last down: go, punt or kick. Ignored on any other down. */
@@ -893,7 +893,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
       } else call = mine?.fourth ?? fourthDownCall(sr, cfg, ctx, {}, plans[offense]?.risk ?? 1);
       if (mine?.fourth !== undefined) used.push('fourth');
     }
-    if (theirs?.theirKick && sr.drive.down < cfg.sport.series.downsPerSeries) { call = 'fieldGoal'; used.push('theirKick'); }
+    if (theirs?.theirKick && call === 'go') { call = 'fieldGoal'; fourthKey = null; wpf = null; used.push('theirKick'); }
     const fourth = { fourthKey, wpf };
     if (call !== 'go') return { ...head, kind: 'kick' as const, offense, call, fourth };
     const raw = playSetupOf(sr, s), sit = sr.drive;

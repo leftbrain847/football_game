@@ -128,14 +128,16 @@ export function aoMode(v: AoView, c: NextAoConfig): AoMode {
 }
 
 /**
- * Time for a kick and nothing else: a field goal now, on any down before the last (the last has its own rule), when it
- * is likely enough (`chance`) and three points help: before halftime always, late only level or down three or fewer.
+ * Time for a kick and nothing else: a field goal now, on any down, when it is likely enough (`chance`) and three points help: before halftime always, late only level or down three or fewer.
  */
-export function aoKickNow(v: Pick<AoView, 'down' | 'lead' | 'clock'>, chance: number, downs: number, c: NextAoConfig): boolean {
+export function aoKickNow(v: Pick<AoView, 'yardsToGoal' | 'lead' | 'clock'>, chance: number, c: NextAoConfig): boolean {
   const k = v.clock, E = c.endOfHalf;
-  if (!k || v.down >= downs || k.half <= 0 || k.half > E.kickWithinSeconds || chance < E.minChance) return false;
+  if (!k || k.half <= 0 || k.half > (v.yardsToGoal <= E.goalYds ? E.goalSeconds : E.kickWithinSeconds) || chance < E.minChance) return false;
   return !k.secondHalf || (v.lead <= 0 && v.lead >= -3);
 }
+
+/** Behind with the game about to end, a punt gives it away. */
+export const aoNoPunt = (v: Pick<AoView, 'lead' | 'clock'>, c: NextAoConfig): boolean => !!v.clock?.secondHalf && v.lead < 0 && v.clock.game <= c.endOfHalf.noPuntSeconds;
 
 /** The kind of play a script line asks for. */
 export type ScriptLine = 'insideRun' | 'outsideRun' | Depth;
