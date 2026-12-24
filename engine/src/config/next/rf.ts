@@ -31,7 +31,7 @@ export const DEFAULT_NEXT_RF: NextRfConfig = {
   enabled: false,
   plugYds: 1.1,
   trustYds: 3,
-  read: { perAwareness: 0.4, secondaryFactor: 1.15, backerFactor: 1, lagFactor: 1.3 },
+  read: { perAwareness: 0.4, secondaryFactor: 1.5, backerFactor: 1, lagFactor: 1.3 },
   key: { pullShare: 0.35, pullPerAwareness: 0.65 },
   sort: { everyMs: 100, keepS: 0.4, awayS: 0.35 },
   fill: { patientYds: 5, safetyYds: 7, fillYds: 3.5, lateS: 0.6, nowS: 0.2 },
