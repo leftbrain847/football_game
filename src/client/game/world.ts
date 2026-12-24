@@ -542,6 +542,7 @@ export class FieldPlay {
     const y = this.yardM, live = curr.phase === 'live';
     const st = stepActs(this.acts.get(p.id) ?? newActs(), {
       id: p.id, action: p.action, vel: { x: p.vel.x * y, y: p.vel.y * y }, facing: mv.facing, pos: p.pos, widthYds: this.size.widthYds, tick: curr.tick, timeMs, events: curr.events, way: mv.way,
+      ballYds: curr.ball.status === 'inFlight' ? Math.hypot(curr.ball.pos.x - p.pos.x, curr.ball.pos.y - p.pos.y) : null,
       free: live && loose && p.action !== 'engaged' && p.action !== 'block' && !isPasser(p, curr),
     }, dtS);
     this.acts.set(p.id, st);

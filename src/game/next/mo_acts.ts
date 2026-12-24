@@ -21,15 +21,22 @@ export interface ActConfig {
    * A passer slower than `setMps` throws planted: set, or off his back foot when he backs away from the target (past
    * `backDeg`, faster than `stillMps`). Faster, on the run: straight within `aheadDeg`, else across his body or opened up.
    */
-  throwing: { stillMps: number; setMps: number; backDeg: number; aheadDeg: number; lastS: number };
-  /** A catch this near a sideline (yd), at no more than `tapMps` (m/s; faster he runs through it), is a toe tap; one facing back at the passer under `turnMps` turns upfield. */
-  catching: { sidelineYds: number; tapMps: number; turnMps: number; tapS: number; turnS: number };
-  /** The man it is thrown to starts reaching this long (s) before it gets there, on the run over his shoulder past `onRunMps`; the catch then goes on from there. */
-  reach: { leadS: number; onRunMps: number; lastS: number };
+  throwing: {
+    /** How fast the clip winds up until the ball is away (a person's throw leaves 0.25 s after he asks, the auto QB's at once), and how fast it whips after. */
+    windRate: number; whipRate: number;
+    /** The ball this far from him (yd) is away. */
+    awayYds: number;
+    stillMps: number;
+    setMps: number; backDeg: number; aheadDeg: number; lastS: number
+  };
+  /** A catch this near a sideline (yd), at no more than `tapMps` (m/s; faster he runs through it), is a toe tap; one facing back at the passer under `turnMps` turns upfield; either ends once he runs faster than `endMps`. */
+  catching: { sidelineYds: number; tapMps: number; endMps: number; turnMps: number; tapS: number; turnS: number };
+  /** The man it is thrown to starts reaching this long (s) before it gets there, on the run over his shoulder past `onRunMps`; the catch then goes on from there. Not for a ball coming down further than `withinYds` from him. */
+  reach: { leadS: number; onRunMps: number; lastS: number; withinYds: number };
   /** A defender this near the ball carrier (yd) and this slow (m/s) chops his feet. */
   chop: { yds: number; mps: number };
-  /** Standing, he turns on the spot faster than this (rad/s) with small steps, not on fixed feet. */
-  pivot: number;
+  /** Standing, he turns on the spot with small steps, not on fixed feet, from `on` rad/s (read over `readS`) until under `off`, for at least `forS`. */
+  pivot: { on: number; off: number; readS: number; forS: number };
 }
 
 export const DEFAULT_ACTS: ActConfig = {
@@ -38,15 +45,15 @@ export const DEFAULT_ACTS: ActConfig = {
   restS: 0.7,
   drive: { on: 3, off: 1, mps: 5.5 },
   readS: 0.06,
-  throwing: { stillMps: 1.3, setMps: 3.2, backDeg: 110, aheadDeg: 40, lastS: 0.8 },
-  catching: { sidelineYds: 1.6, tapMps: 4, turnMps: 3.2, tapS: 0.62, turnS: 0.6 },
+  throwing: { windRate: 0.42, whipRate: 1.2, awayYds: 0.4, stillMps: 1.3, setMps: 3.2, backDeg: 110, aheadDeg: 40, lastS: 0.8 },
+  catching: { sidelineYds: 1.6, tapMps: 4, endMps: 4.6, turnMps: 3.2, tapS: 0.7, turnS: 0.6 },
   // 3d_engine's catch has the hands at the ball 0.2 s in, and the picker's own catch starts there (`catchFrom`).
-  reach: { leadS: 0.2, onRunMps: 4, lastS: 0.55 },
+  reach: { leadS: 0.2, onRunMps: 4, lastS: 0.55, withinYds: 3.5 },
   chop: { yds: 3.2, mps: 2 },
-  pivot: 1.2,
+  pivot: { on: 1, off: 0.3, readS: 0.12, forS: 0.3 },
 };
 
-/** A one-shot under way, `t` s in: `over`: it goes over a clip the events picked (a throw, a catch); a plant or a brake never does. */
+/** A one-shot under way, `t` s into its clip (at its `rate`), with `leftS` s to go: `over`: it goes over a clip the events picked (a throw, a catch); a plant or a brake never does. */
 export interface Act { name: string; t: number; leftS: number; rate: number; from: number; over: boolean }
 
 export interface ActState {
@@ -67,15 +74,17 @@ export interface ActState {
   driving: boolean;
   /** The way his body faced last frame, and whether he is turning on the spot. */
   facing: number | null;
+  pivotRate: number;
   pivoting: boolean;
-  /** Where his last throw went. */
+  pivotS: number;
+  /** Where his last throw went, or the last one thrown to him. */
   aim: Vec | null;
   /** When the ball thrown to him gets there (sim ms), until he reaches for it. */
   dueMs: number | null;
   tick: number;
 }
 
-export const newActs = (): ActState => ({ act: null, fresh: false, speed: 0, moving: null, accel: 0, turning: 0, cutS: 0, stopS: 0, sinceS: Infinity, peak: 0, driving: false, facing: null, pivoting: false, aim: null, dueMs: null, tick: -1 });
+export const newActs = (): ActState => ({ act: null, fresh: false, speed: 0, moving: null, accel: 0, turning: 0, cutS: 0, stopS: 0, sinceS: Infinity, peak: 0, driving: false, facing: null, pivotRate: 0, pivoting: false, pivotS: 0, aim: null, dueMs: null, tick: -1 });
 
 /** What the field tells it about one man this frame. */
 export interface ActInput {
@@ -92,6 +101,8 @@ export interface ActInput {
   /** Sim time as drawn (between ticks), ms. */
   timeMs: number;
   events: readonly SimEvent[];
+  /** How far the ball in the air is from him, yd (null: not in the air). */
+  ballYds: number | null;
   /** On his feet and in nobody's hands: free to plant or brake. */
   free: boolean;
   way: Way;
@@ -124,13 +135,16 @@ export function stepActs(st: ActState, i: ActInput, dtS: number, c: ActConfig = 
   const accel = st.accel + ((speed - st.speed) / dtS - st.accel) * k;
   const turning = st.turning + ((moving !== null && st.moving !== null ? turnTo(st.moving, moving) / dtS : 0) - st.turning) * k;
   const peak = Math.max(speed, st.peak * Math.exp(-dtS / 1.2));
+  // The body turns a little on each of the sim's ticks and rests between them: read over a few, and held, or he would twitch.
+  const pivotRate = st.pivotRate + ((st.facing === null ? 0 : Math.abs(turnTo(st.facing, i.facing)) / dtS) - st.pivotRate) * (1 - Math.exp(-dtS / c.pivot.readS));
+  const pivoting = i.way === 'still' && (st.pivoting ? pivotRate > c.pivot.off || st.pivotS < c.pivot.forS : pivotRate > c.pivot.on);
   const n: ActState = {
-    act: st.act && st.act.leftS > dtS ? { ...st.act, t: st.act.t + dtS, leftS: st.act.leftS - dtS } : null, fresh: false, speed, moving, accel, turning, peak, aim: st.aim, dueMs: st.dueMs, tick: i.tick,
+    act: st.act && st.act.leftS > dtS ? { ...st.act, t: st.act.t + dtS * st.act.rate, leftS: st.act.leftS - dtS } : null, fresh: false, speed, moving, accel, turning, peak, aim: st.aim, dueMs: st.dueMs, tick: i.tick,
     cutS: Math.abs(turning) >= c.plant.turn && speed >= c.plant.mps[0] && speed <= c.plant.mps[1] && i.way === 'forward' ? st.cutS + dtS : 0,
     stopS: accel <= -c.brake.decel && peak >= c.brake.fromMps && speed <= c.brake.underMps && i.way === 'forward' ? st.stopS + dtS : 0,
     sinceS: st.sinceS + dtS,
     facing: i.facing,
-    pivoting: i.way === 'still' && st.facing !== null && Math.abs(turnTo(st.facing, i.facing)) / dtS > c.pivot,
+    pivotRate, pivoting, pivotS: pivoting === st.pivoting ? st.pivotS + dtS : 0,
     driving: i.way === 'forward' && speed < c.drive.mps && accel > (st.driving ? c.drive.off : c.drive.on),
   };
   const start = (name: string, leftS: number, rate = 1, from = 0, over = false) => {
@@ -144,25 +158,31 @@ export function stepActs(st: ActState, i: ActInput, dtS: number, c: ActConfig = 
     for (const e of i.events) {
       if (e.type === 'throw' && i.action === 'throw') {
         const to = Math.atan2(e.target.y - i.pos.y, e.target.x - i.pos.x);
-        start(throwFor(speed, moving === null ? 0 : turnTo(moving, to) * DEG, c.throwing), c.throwing.lastS, 1, 0, true);
+        start(throwFor(speed, moving === null ? 0 : turnTo(moving, to) * DEG, c.throwing), c.throwing.lastS, c.throwing.windRate, 0, true);
         n.aim = e.target;
       }
-      if (e.type === 'throw') n.dueMs = e.receiverId === i.id ? e.arriveMs : null;
+      if (e.type === 'throw') n.dueMs = e.receiverId === i.id ? e.arriveMs : null, n.aim = i.action === 'throw' || e.receiverId === i.id ? e.target : n.aim;
       else if (e.type === 'catch' && e.receiverId === i.id) {
         // Already reaching: the clip runs on through the catch.
         const name = isCatch(n.act) ? null : catchFor(i, speed, c.catching);
         if (name) start(name, finishS(name), 1, 0, true);
         n.dueMs = null;
-      } else if (e.type === 'interception' || e.type === 'incomplete') n.dueMs = null;
+      } else if (e.type === 'interception' || e.type === 'incomplete') {
+        // Not his: whatever he reached for, he stops acting it out.
+        n.dueMs = null;
+        if (isCatch(n.act)) n.act = null;
+      } else if (e.type === 'move' && e.carrierId === i.id && isCatch(n.act)) n.act = null; // his next move is on: the finish is over for good
     }
   }
   if (n.dueMs !== null && i.timeMs >= n.dueMs - c.reach.leadS * 1000) {
     n.dueMs = null;
-    if (i.free) {
+    if (i.free && n.aim && Math.hypot(n.aim.x - i.pos.x, n.aim.y - i.pos.y) <= c.reach.withinYds) {
       const name = catchFor(i, speed, c.catching);
       start(name ?? (speed > c.reach.onRunMps ? 'catch_over' : 'catch'), name ? finishS(name) + c.reach.leadS : c.reach.lastS, 1, 0, true);
     }
   }
+  if (n.act && /^(toe_tap|catch_turn)/.test(n.act.name) && speed > c.catching.endMps) n.act = null;
+  if (n.act?.name.startsWith('throw_')) n.act = { ...n.act, rate: i.ballYds !== null && i.ballYds < c.throwing.awayYds && n.act.t < THROW_HAND.releaseS ? c.throwing.windRate : c.throwing.whipRate };
   if (n.act?.name.startsWith('plant') && speed > c.plant.mps[1]) n.act = null;
   if (!i.free) {
     if (n.act && !n.act.over) n.act = null;
@@ -235,8 +255,8 @@ export function lookOf(p: Pick<PlayerView, 'id' | 'side' | 'role' | 'action' | '
   return watchOf(p, v)?.at ?? null;
 }
 
-/** Whether the ball is out in both hands: a passer's hold at his chest, or a catch's finish until it is secured (s in, 3d_engine's marks). */
-const IN_HANDS_S: Record<string, number> = { qb_drop: Infinity, qb_set: Infinity, qb_hitch: Infinity, qb_slide_left: Infinity, qb_slide_right: Infinity, qb_step_up: Infinity, qb_roll: Infinity, toe_tap_l: 0.33, toe_tap_r: 0.33, catch_turn_l: 0.3, catch_turn_r: 0.3 };
+/** Whether the ball is out in both hands: a passer's hold at his chest, or a catch's finish until it is secured (s into the clip: when 3d_engine's hands start for the tuck). */
+const IN_HANDS_S: Record<string, number> = { qb_drop: Infinity, qb_set: Infinity, qb_hitch: Infinity, qb_slide_left: Infinity, qb_slide_right: Infinity, qb_step_up: Infinity, qb_roll: Infinity, toe_tap_l: 0.68, toe_tap_r: 0.68, catch_turn_l: 0.3, catch_turn_r: 0.3 };
 export const inHands = (action: string, act: Act | null): boolean => (IN_HANDS_S[action] ?? 0) > (act?.name === action ? act.t : 0);
 
 /** The clips let the ball go about this long into a throw (s), and the drawn ball is on its flight this long after: until then it leaves with the hand. */

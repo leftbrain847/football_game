@@ -95,14 +95,16 @@ describe('the switch', () => {
 });
 
 describe('on the field', () => {
+  const HAND = { x: 3, y: 2.2, z: 4 };
   /** A kit that only records what each man is told, by frame. */
   const recorder = () => {
     const seen: { id: string; input: FigureInput; yaw: number }[] = [], built: PlayerOptions[] = [];
+    let baked = 0;
     const kit = {
-      name: 'rec', team: () => 0, disposeTeam() {},
-      player: (_: unknown, o: PlayerOptions) => { built.push(o); const root = new THREE.Group(); return { root, animate: (input: FigureInput) => { seen.push({ id: input.id!, input, yaw: root.rotation.y }); }, dispose() {} }; },
+      name: 'rec', team: () => 0, disposeTeam() {}, movement: () => { baked++; },
+      player: (_: unknown, o: PlayerOptions) => { built.push(o); const root = new THREE.Group(); return { root, throwHand: () => HAND, animate: (input: FigureInput) => { seen.push({ id: input.id!, input, yaw: root.rotation.y }); }, dispose() {} }; },
     } as unknown as PlayerKit;
-    return { kit, seen, built };
+    return { kit, seen, built, baked: () => baked };
   };
   const views: RenderView[] = [];
   beforeAll(() => {
@@ -144,5 +146,24 @@ describe('on the field', () => {
     const view = { phase: 'live', playType: 'pass' as const, carry: false, ball: v.ball, players: [set, rusher] };
     expect(watchOf(set, view)?.at).toEqual(rusher.pos);
     expect(watchOf(set, { ...view, players: [set] })?.at.y).toBeGreaterThan(set.pos.y);
+  });
+  it('on, the clips are got ready with the switch, every man is told his moments, and a thrown ball leaves with the hand', () => {
+    const { kit, seen, baked } = recorder(), a = newTeam();
+    const f = new FieldPlay({ add() {} }, kit, [a, { ...a, seed: a.seed + 1 }], ['home', 'away'], { widthYds: 53.3, totalYds: 120 }, 0.9144, 10);
+    expect(baked()).toBe(0);
+    f.setMovement(true);
+    expect(baked()).toBe(1);
+    // The passer lets one go: the view a tick on, with the throw in it and the ball in the air at his chest.
+    const was = views[8]!, qb = was.players.find((p) => p.id === was.ball.carrierId)!;
+    const thrown = { ...was, tick: was.tick + 1, timeMs: was.timeMs + 50, players: was.players.map((p) => (p.id === qb.id ? { ...p, action: 'throw' as const } : p)),
+      ball: { status: 'inFlight' as const, carrierId: null, pos: qb.pos, height: 2 }, events: [{ type: 'throw', receiverId: 'x', timeMs: was.timeMs, target: { x: 20, y: 80 }, arriveMs: was.timeMs + 900, style: 'touch' }] } as unknown as RenderView;
+    f.setPlay(was, 0);
+    const o = { routes: [], snapMs: null, dots: [], snappedId: null, aim: null, landing: null, tints: {}, selectedId: null, showTints: false, carrierId: null, camera: { x: 0, y: 5, z: 0 }, lens: { fovDeg: 14, device: 'phone' as const } };
+    f.frame(was, was, 1, 1 / 60, o);
+    f.frame(was, thrown, 0.5, 1 / 60, o);
+    expect(seen.every((x) => x.input.move3d?.acts)).toBe(true);
+    expect(seen.filter((x) => x.id === qb.id).at(-1)!.input.move3d!.acts!.act?.name).toMatch(/^throw_/);
+    const b = f.ballWorld();
+    expect([b.x, b.y, b.z]).toEqual([HAND.x, HAND.y, HAND.z]);
   });
 });

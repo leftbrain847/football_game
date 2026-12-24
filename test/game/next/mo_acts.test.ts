@@ -1,12 +1,12 @@
 /** Movement's moments (src/game/next/mo_acts.ts): when a man plants, brakes, which throw and which catch, and what he plays. */
 import { describe, expect, it } from 'vitest';
 import type { SimEvent } from '../../../engine/src';
-import { catchFor, DEFAULT_ACTS as C, inHands, inThrowHand, lookOf, newActs, stepActs, swayRate, throwFor, throwWatch, workAction, type ActInput, type ActState } from '../../../src/game/next/mo_acts';
+import { catchFor, DEFAULT_ACTS as C, inHands, inThrowHand, lookOf, newActs, stepActs, swayRate, THROW_HAND, throwFor, throwWatch, workAction, type ActInput, type ActState } from '../../../src/game/next/mo_acts';
 import { FOOTBALL_WORK } from '3d_engine/kits/football/motion/work.js';
 import { FOOTBALL_ACTIONS } from '3d_engine/kits/football/motions.js';
 
 const DOWN = Math.PI / 2;
-const man = (o: Partial<ActInput> = {}): ActInput => ({ id: 'a', action: 'run', vel: { x: 0, y: 0 }, facing: DOWN, pos: { x: 26, y: 40 }, widthYds: 53.3, tick: 0, timeMs: 0, events: [], free: true, way: 'forward', ...o });
+const man = (o: Partial<ActInput> = {}): ActInput => ({ id: 'a', action: 'run', vel: { x: 0, y: 0 }, facing: DOWN, pos: { x: 26, y: 40 }, widthYds: 53.3, tick: 0, timeMs: 0, events: [], ballYds: null, free: true, way: 'forward', ...o });
 /** Run a path of velocities (m/s, by seconds in) for `s` seconds; the acts that began. */
 const path = (vel: (t: number) => { x: number; y: number }, s: number, o: Partial<ActInput> = {}) => {
   let st = newActs();
@@ -48,11 +48,18 @@ describe('planting and braking', () => {
     expect(path((t) => ({ x: 0, y: Math.max(0, 6 - Math.max(0, t - 0.3) * 9) }), 1.5).began).toEqual(['brake']);
     expect(path((t) => ({ x: 0, y: Math.max(0, 6 - t * 2) }), 3).began).toEqual([]);
   });
-  it('standing, he turns on the spot with small steps', () => {
-    let st = stepActs(newActs(), man({ way: 'still' }), 1 / 60);
-    st = stepActs(st, man({ way: 'still', facing: DOWN + 0.05 }), 1 / 60);
-    expect(st.pivoting).toBe(true);
-    expect(stepActs(st, man({ way: 'still', facing: DOWN + 0.05 }), 1 / 60).pivoting).toBe(false);
+  it('standing, he turns on the spot with small steps, held steady though the sim turns him in jerks', () => {
+    let st = newActs(), flips = 0, stepped = 0;
+    for (let k = 0; k < 120; k++) {
+      // A turn of 2 rad/s for a second, all of each tick's in one frame; then he stands still.
+      const was = st.pivoting;
+      st = stepActs(st, man({ way: 'still', facing: DOWN + Math.min(60, Math.floor(k / 3) * 3) * (2 / 60) }), 1 / 60);
+      if (st.pivoting !== was) flips++;
+      if (st.pivoting) stepped++;
+    }
+    expect(flips).toBe(2);
+    expect(stepped).toBeGreaterThan(50);
+    expect(st.pivoting).toBe(false);
     expect(workAction('idle', { act: null, fresh: false, driving: false, chopping: false, pivoting: true, passer: false, waiting: false }, 'still', { loop: true, speedMps: 0 })).toBe('chop_feet');
   });
   it('a cut he runs out of at speed ends there', () => {
@@ -66,6 +73,7 @@ describe('planting and braking', () => {
 });
 
 describe('throws and catches', () => {
+  const thrown = (id: string) => ({ type: 'throw', receiverId: id, timeMs: 0, target: { x: 26, y: 60 }, arriveMs: 1000, style: 'touch' }) as unknown as SimEvent;
   it('throws from the platform he is on', () => {
     expect(throwFor(0.5, 170)).toBe('throw_set');
     expect(throwFor(3, 170)).toBe('throw_back');
@@ -75,14 +83,15 @@ describe('throws and catches', () => {
   });
   it('the passer\'s throw starts it, once, and he stays square to it only when planted', () => {
     const e = { type: 'throw', receiverId: 'w', timeMs: 0, target: { x: 26, y: 60 }, arriveMs: 900, style: 'touch' } as unknown as SimEvent;
-    const thrown = (vel: { x: number; y: number }): ActState => {
+    const passes = (vel: { x: number; y: number }): ActState => {
       let st = stepActs(newActs(), man({ id: 'q', action: 'carry', vel }), 1 / 60);
       for (let k = 0; k < 3; k++) st = stepActs(st, man({ id: 'q', action: 'throw', vel, tick: 1, events: [e] }), 1 / 60);
       return st;
     };
-    const set = thrown({ x: 0, y: 0 }), run = thrown({ x: 5, y: 0 });
+    const set = passes({ x: 0, y: 0 }), run = passes({ x: 5, y: 0 });
     expect(set.act).toMatchObject({ name: 'throw_set', over: true });
-    expect(set.act!.t).toBeCloseTo(2 / 60);
+    expect(set.act!.t).toBeGreaterThan(0);
+    expect(set.act!.t).toBeLessThan(0.06); // started once, not on every frame of the tick
     expect(throwWatch(set)).toEqual({ at: { x: 26, y: 60 }, when: 'square' });
     expect(run.act!.name).toBe('throw_open'); // running to the field's right, downfield is on his left
     expect(throwWatch(run)!.when).toBe('glance');
@@ -91,21 +100,44 @@ describe('throws and catches', () => {
     expect(stepActs(newActs(), man({ events: [e], tick: 1 }), 1 / 60).act).toBeNull();
   });
   it('the man it is thrown to reaches before it gets there, runs on through the catch, and does nothing for a ball to another', () => {
-    const thrown = (id: string) => ({ type: 'throw', receiverId: id, timeMs: 0, target: { x: 26, y: 60 }, arriveMs: 1000, style: 'touch' }) as unknown as SimEvent;
     const caught = { type: 'catch', receiverId: 'a', timeMs: 1000, yards: 5 } as unknown as SimEvent;
-    const fly = (to: string, speed: number, ends: SimEvent | null) => {
-      let st = newActs();
+    const fly = (to: string, speed: number, ends: SimEvent | null, o: Partial<ActInput> = {}) => {
+      let st = newActs(), lastS = 0;
       const began: [string, number][] = [];
       for (let k = 0; k < 90; k++) {
         const t = k / 60, tick = Math.floor(t * 20);
-        st = stepActs(st, man({ vel: { x: 0, y: speed }, tick, timeMs: t * 1000, events: tick === 0 ? [thrown(to)] : tick === 20 && ends ? [ends] : [] }), 1 / 60);
+        st = stepActs(st, man({ pos: { x: 26, y: 58 }, vel: { x: 0, y: speed }, tick, timeMs: t * 1000, events: tick === 0 ? [thrown(to)] : tick === 20 && ends ? [ends] : [], ...o }), 1 / 60);
         if (st.fresh) began.push([st.act!.name, Math.round(t * 100) / 100]);
+        if (st.act) lastS = t;
       }
-      return began;
+      return { began, lastS };
     };
-    expect(fly('a', 6, caught)).toEqual([['catch_over', 0.8]]);
-    expect(fly('a', 2, caught)).toEqual([['catch', 0.8]]);
-    expect(fly('b', 6, null)).toEqual([]);
+    expect(fly('a', 6, caught).began).toEqual([['catch_over', 0.8]]);
+    expect(fly('a', 2, caught).began).toEqual([['catch', 0.8]]);
+    expect(fly('b', 6, null).began).toEqual([]);
+    expect(fly('a', 6, null, { pos: { x: 26, y: 50 } }).began).toEqual([]); // it comes down ten yards from him
+    // Broken up, or his next move on: he stops acting out the catch.
+    expect(fly('a', 2, { type: 'incomplete', targetId: 'a', timeMs: 1000 } as unknown as SimEvent).lastS).toBeLessThan(1.01);
+    expect(fly('a', 2, { type: 'move', carrierId: 'a', defenderId: null, move: 'juke', outcome: 'beat', timeMs: 1000 } as unknown as SimEvent).lastS).toBeLessThan(1.01);
+  });
+  it('a finish ends once he runs off with it', () => {
+    let st = stepActs(newActs(), man({ facing: -DOWN, tick: 1, events: [{ type: 'catch', receiverId: 'a', timeMs: 0, yards: 5 } as unknown as SimEvent] }), 1 / 60);
+    expect(st.act?.name).toMatch(/^catch_turn/);
+    st = stepActs(st, man({ vel: { x: 0, y: C.catching.endMps + 1 }, tick: 2 }), 1 / 60);
+    expect(st.act).toBeNull();
+  });
+  it('winds up while the ball is still with him, then whips: a person\'s throw leaves a quarter second after he asks', () => {
+    const e = thrown('w');
+    const releasedAt = (awayAtS: number) => {
+      let st = newActs();
+      for (let k = 0; k < 60; k++) {
+        st = stepActs(st, man({ id: 'q', action: 'throw', tick: Math.floor(k / 3) + 1, events: k < 3 ? [e] : [], ballYds: Math.max(0, k / 60 - awayAtS) * 20 }), 1 / 60);
+        if (st.act!.t >= THROW_HAND.releaseS) return k / 60;
+      }
+      return Infinity;
+    };
+    expect(Math.abs(releasedAt(0.25) - 0.25)).toBeLessThan(0.05);
+    expect(releasedAt(0)).toBeLessThan(0.14);
   });
   it('the ball stays in the hand until the release, then goes to its flight without a jump', () => {
     expect([inThrowHand(0), inThrowHand(0.1), inThrowHand(0.3)]).toEqual([1, 1, 0]);
@@ -149,7 +181,8 @@ describe('what he plays', () => {
     expect(workAction('run', none, 'still', run)).toBe('ready');
     expect(inHands('qb_set', null)).toBe(true);
     expect(inHands('carry', null)).toBe(false);
-    expect(inHands('toe_tap_l', { name: 'toe_tap_l', t: 0.5, leftS: 0.1, rate: 1, from: 0, over: true })).toBe(false);
+    expect(inHands('toe_tap_l', { name: 'toe_tap_l', t: 0.5, leftS: 0.1, rate: 1, from: 0, over: true })).toBe(true); // both arms still out
+    expect(inHands('toe_tap_l', { name: 'toe_tap_l', t: 0.72, leftS: 0.1, rate: 1, from: 0, over: true })).toBe(false);
   });
   it('a linebacker or a back waits for the snap in a live base, each at his own pace; a receiver keeps his stance', () => {
     expect(workAction('stance2', { ...none, waiting: true }, 'still', run)).toBe('ready');
