@@ -223,7 +223,7 @@ import { overrideCamera, type CamAdjust } from '../../game/camera_adjust';
 import { drawCameraDial, drawHike, drawHoldDial, drawPadCalls, drawMarks, drawPlacing, drawStartRing, drawTrail } from './flick_draw';
 import { padPick, type PadDirection, type PadPlay } from '../../game/pad_plays';
 import { carryOn, countRush, DEFAULT_AFTER_WHISTLE, inTail, rushCounting, rushKey, rushOffer, rushWay, stillCarrying, type CarryRun, type RushCount, type RushKind } from '../../game/after_whistle';
-import { DEFAULT_PAD_SWIPE, padGesture, PAD_WAYS } from '../../game/pad_swipe';
+import { DEFAULT_PAD_SWIPE, padGesture, padWay, PAD_WAYS } from '../../game/pad_swipe';
 import { DEFAULT_PRESNAP_CAMERA, holdDialCentre, holdStep, scrollHold, startHold, stickTurn, type CameraHold } from '../../game/presnap_camera';
 import { attackSign } from '../../game/frame';
 import { fixedCamera, type FixedCameraHeld } from '../../game/camera_fixed';
@@ -236,6 +236,7 @@ import { loadRunRealism, runRealismPanel, saveRunRealism } from '../run_realism'
 import { runRealismLayer } from '../../game/run_realism';
 import { DEFAULT_NEXT_SETTINGS, nextLayers } from '../../game/next';
 import { qbBodyCue, qbBodyNote } from '../../game/next/qb_cue';
+import { DEFAULT_PUMP_CONTROL as PUMP, pumpAim } from '../../game/next/qb_pump';
 import { loadNext, nextPanel, saveNext } from './next/panel';
 import { sharedLevel, sharedLevelWords } from '../../game/shared_level';
 import { DEFAULT_STICK_PACE, autoPaceLayer, paceStep, paceZone, type PaceZone } from '../../game/pace';
@@ -3166,6 +3167,8 @@ export function runGame(
     frames.push(curr);
     pending = [];
     tape.push(...curr.events);
+    const pump = yours() && !watching ? curr.events.find((e) => e.type === 'pumpFake') : undefined;
+    if (pump?.type === 'pumpFake') callout(pump.bit.length ? PUMP.words.bit : PUMP.words.cold);
     if (drillSession && curr.events.length > 0) drillScore(curr.events);
     // The coaching note's facts: your carrier's moves (with how soon his man would reach him), your release, the arrival.
     if ((yours() || tut) && !watching && curr.events.length > 0) coachIn.push(...coachFacts(prev, curr, cfg(), openTrack, prev.yac?.carrierId ?? curr.yac?.carrierId ?? null));
@@ -3443,11 +3446,12 @@ export function runGame(
     if (placing) drawPlacing(hud.overlay, shownPlaces(placesNow(), PL) as Record<ControlId, Vec>, PL.radiusPx, PL.labels, placing.drag?.id ?? null);
     if (controlsOn && !defending() && !hidden) {
       const lit = padLitAt(padLast, performance.now(), C.pad);
-      hud.drawPad(padCentre(), PAD_ARMS, C.pad, canFlick || rushed.hurry, lit?.arm ?? null, lit?.t ?? 0);
+      hud.drawPad(padCentre(), PAD_ARMS, C.pad, canFlick || rushed.hurry || pumpOn(), lit?.arm ?? null, lit?.t ?? 0);
     }
     // After the pad: HIKE sits on top of its middle.
     drawFlickNow(performance.now());
     if (canTurn() && padCalls() && !hidden) drawPadCalls(hud.overlay, padCentre(), PAD_WAYS.map((way) => SWIPE.labels[way]), SWIPE);
+    if (controlsOn && !hidden && pumpOn()) drawPadCalls(hud.overlay, padCentre(), PAD_WAYS.map((way) => (way === 'up' ? PUMP.words.pad : '')), SWIPE);
     if (controlsOn && rushed.hurry) drawPadCalls(hud.overlay, padCentre(), PAD_WAYS.map((way) => (way === 'up' ? AW.labels.hurry : way === 'down' && rushed.spike ? AW.labels.spike : '')), SWIPE);
     if (turned && canTurn() && !hidden) drawHoldDial(hud.overlay, holdCentre(), PRE.dialR, holdS, PRE.words.unit, holdTouch !== null);
     if (sling) hud.drawPull({ x: sling.start.x, y: sling.start.y }, { x: sling.start.x + sling.pull.x, y: sling.start.y + sling.pull.y });
@@ -3828,6 +3832,13 @@ export function runGame(
       padTouches.set(e.pointerId, { start: { ...p }, hit: mid <= SWIPE.hikePx ? null : hit, centre: { ...padCentre() }, w, h });
       return;
     }
+    // Holding the ball on a pass, the d-pad fakes a throw (`next.qb`): an arm at once, a swipe as it lifts.
+    if (pumpOn() && within(p, padCentre(), PL.radiusPx.moves)) {
+      const c = padCentre(), { w, h } = viewport();
+      if (Math.hypot(p.x - c.x, p.y - c.y) >= SWIPE.pressMinPx) pumpFake(padWay(p.x - c.x, p.y - c.y));
+      else padTouches.set(e.pointerId, { start: { ...p }, hit: null, centre: { ...c }, w, h });
+      return;
+    }
     // The run stick turns the camera (a receiver under it waits for a tap).
     if (canTurn() && !covered) {
       if (turned && holdTouch === null && within(p, holdCentre(), PRE.dialR + T.dial.deadZonePx)) {
@@ -4072,6 +4083,11 @@ export function runGame(
         else if (endSeen()) goOn();
         return;
       }
+      if (stage.kind === 'live') {
+        const g = t && pumpOn() ? padGesture(d.start, p, t.moved, now - t.at, d.centre, PL.longPressMs, SWIPE) : null;
+        if (g?.kind === 'way') pumpFake(g.way);
+        return;
+      }
       // Held through a turned phone, a moved d-pad or a card coming up over it: nothing.
       const { w, h } = viewport(), c = padCentre();
       if (!t || !canTurn() || underRoutes() || w !== d.w || h !== d.h || Math.hypot(c.x - d.centre.x, c.y - d.centre.y) > 1) return;
@@ -4161,6 +4177,13 @@ export function runGame(
     }
     const qb = qbOf();
     if (qb && canThrow()) pending.push(throwFor(target.spot, qb.pos, style, dots.curr, snapRule()));
+  }
+
+  /** The d-pad fakes a throw now: Passing on (`next.qb`), your quarterback holding the ball on a live pass. */
+  const pumpOn = () => cfg().next.qb.enabled && !tut && canThrow();
+  function pumpFake(way: PadDirection): void {
+    const qb = qbOf(), aim = qb && canPump(curr, cfg()) ? pumpAim(way, yawNow(), qb.pos, dots.curr) : null;
+    if (aim) pending.push({ type: 'pumpFake', x: aim.x, y: aim.y });
   }
 
   /** Tap to throw: a finger down at `at` throws as `style` (src/game/tap_throw.ts): to the leading dot under it, else to the spot. */

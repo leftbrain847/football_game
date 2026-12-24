@@ -4,6 +4,7 @@ import { clamp, distance, type Vec } from '../../math/vec';
 import { ratingFactor } from '../ratings';
 import { holder, type PlayState, type Stone } from '../state';
 import { engagementOf } from '../trenches';
+import { pumping } from './qb_pump';
 
 /**
  * Accuracy from the body (`next.qb.body`, off by default): what the passer's feet, his run and the men at him do to the
@@ -83,7 +84,8 @@ export function throwBody(state: PlayState, qb: Stone, aim: Vec, releaseMs: numb
     [drifting ? 'backFoot' : 'moving', back * B.backFoot.perYdPerS],
     ['hit', hit * B.hit.error],
   ];
-  let added = 0;
+  // Let go with the arm still going on a fake.
+  let added = pumping(state, config) ? config.next.qb.pump.wild : 0;
   let worst: [Platform, number] = ['moving', 0];
   for (const p of parts) {
     added += p[1];

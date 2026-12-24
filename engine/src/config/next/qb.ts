@@ -3,6 +3,25 @@ export interface NextQbConfig {
   enabled: boolean;
   /** Accuracy from the passer's body at the throw (sim/next/qb_body.ts). With the feature on it replaces `qb.accuracy.onTheMove`. */
   body: ThrowBodyConfig;
+  /** The pump fake (sim/next/qb_pump.ts). */
+  pump: PumpConfig;
+}
+
+export interface PumpConfig {
+  /** His arm is going this long, in ms: a throw let go inside it is wild. */
+  armMs: number;
+  /** The least time from one pump to the next, in ms. */
+  againMs: number;
+  /** Chance an average zone defender whose break the throw would have been bites on the first pump. */
+  chance: number;
+  /** Each more pump of the down, the chance is multiplied by this. */
+  repeat: number;
+  /** A man who bites goes for the spot this long, in ms (from when he sees it), before he knows. */
+  biteMs: number;
+  /** What a defender's awareness is worth: his chance and his time lost are divided by 1 ± this at the ends of the scale. */
+  awareness: number;
+  /** Added to the miss (a share of its radius) for a throw while the arm is going. */
+  wild: number;
 }
 
 /**
@@ -53,4 +72,5 @@ export const DEFAULT_NEXT_QB: NextQbConfig = {
     namedFrom: 0.12,
     poise: 0.3,
   },
+  pump: { armMs: 300, againMs: 600, chance: 0.55, repeat: 0.45, biteMs: 450, awareness: 0.5, wild: 0.6 },
 };

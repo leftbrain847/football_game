@@ -200,6 +200,7 @@ export function cueOf(i: MotionInput, c: MotionPickConfig): { action: string; ra
   const beaten = i.events.some((x) => x.type === 'move' && x.defenderId === i.id && x.outcome === 'beat');
   for (const e of i.events) {
     switch (e.type) {
+      case 'pumpFake': if (i.role === 'QB' && i.side === 'offense') set('throw'); break;
       case 'handoff': if (e.fromId === i.id) set('handoff'); else if (e.toId === i.id) set('handoff_take'); break;
       case 'catch': if (e.receiverId === i.id) setCatch(); break;
       case 'interception': if (e.defenderId === i.id) setCatch(); break;

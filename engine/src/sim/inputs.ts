@@ -18,6 +18,8 @@ export type PlayerInput =
   /** Throw to a spot on the field (yards); whoever gets there plays it. `speedYdsPerS` as on `throw`. */
   | { type: 'throwAt'; x: number; y: number; style?: ThrowStyle; speedYdsPerS?: number }
   | { type: 'throwAway' }
+  /** A pump fake at a spot on the field (yards), the ball kept (`next.qb`, off by default; sim/next/qb_pump.ts). */
+  | { type: 'pumpFake'; x: number; y: number }
   /** The QB tucks it and runs (while he holds the ball on a pass, before he's thrown): from then on he's the carrier. */
   | { type: 'scramble' }
   /**

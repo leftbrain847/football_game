@@ -8,6 +8,7 @@ import { isReceiverRole } from '../config/disk';
 import { dutiesOf, watchTargetOf } from '../sim/duties';
 import { diskParams } from '../sim/diskParams';
 import { observedAt } from '../sim/observe';
+import { pumpBite } from '../sim/next/qb_pump';
 import { techniquesOf, type CoverageType } from '../config/defense';
 import { compareIds, diskOf, isActiveDefender, type Assignment, type Stone, type Observation, type PlayState } from '../sim/state';
 import type { SteerCommand } from '../sim/steering';
@@ -565,6 +566,12 @@ export const coverageDefense: DefensePolicy = {
       } else if (live && bitten(d, state, config, boxId)) {
         commands[d.id] = { type: 'seek', point: biteSpot(d, state, config), speed, arrive: true };
       } else if (live) {
+        // He bit on a pump fake (`next.qb`).
+        const bit = pumpBite(d, a, state, speed, config);
+        if (bit) {
+          commands[d.id] = bit.type === 'seek' && config.defense.plant ? { ...bit, plant: true } : bit;
+          continue;
+        }
         const m = matched?.has(d.id) ? { receiverId: matched.get(d.id) ?? null, shift } : undefined;
         const mine = carried?.get(d.id);
         const cmd = liveCommand(d, a, viewOf(d), state, speed, config, m, lanes?.get(d.id), carried ? { mine, others: mine ? new Set([...carriedIds].filter((id) => id !== mine)) : carriedIds } : undefined);
