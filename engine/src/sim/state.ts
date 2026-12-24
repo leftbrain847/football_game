@@ -424,6 +424,8 @@ export interface LineState {
 export interface RushPlan {
   /** Rusher id → his first move, an index into `DECISIONS.rush`. */
   first: Record<string, number>;
+  /** Rusher id → how much later than `moves.firstMs` into a block his counter comes, ms. */
+  counterMs: Record<string, number>;
   /**
    * Men who don't come straight away, until they are blocked or passed off: a stunt's looper (behind `leadId`) or a late
    * blitzer. `laneX`: where he turns in; `goMs`: when he did (`null` = not yet), `untilMs`: when he does at the latest;

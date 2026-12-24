@@ -17,13 +17,15 @@ export interface OlRushConfig {
     /** What each phase of a block does: the first move for `firstMs`, then the counter's window, then a stalemate. */
     firstMs: number;
     counterMs: number;
-    /** The counter may start up to this much later (drawn per man). */
+    /** The counter may start up to this much later (drawn per man, per snap). */
     counterSpreadMs: number;
     phases: Record<'power' | 'speed' | 'bull' | 'inside' | 'pull' | 'stall', OlRushPhase>;
     /** The counter that follows each first move. */
     counterOf: Record<'power' | 'speed' | 'bull', 'inside' | 'pull'>;
     /** The first blocker's awareness reads the counter: its shed factor × (1 − this × his awareness, −1…1). */
     counterRead: number;
+    /** …never below this. */
+    counterReadMin: number;
   };
   stunts: {
     /** Chance that a side with an end and a tackle next to each other runs one; never more than `most` a snap. */
@@ -44,7 +46,7 @@ export interface OlRushConfig {
     laneYds: number;
   };
   delay: {
-    /** Chance that one called linebacker blitz comes late, and how long he holds before he goes. */
+    /** Chance a snap that one of the called linebacker blitzers comes late (never more than one), and how long he holds before he goes. */
     chance: number;
     fromMs: number;
     spreadMs: number;
@@ -54,6 +56,8 @@ export interface OlRushConfig {
     /** He goes through the widest gap within this many yards of him. */
     gapReachYds: number;
   };
+  /** Steering: a man turns for the passer once he is `throughYds` behind the line, and is aimed `pastYds` beyond a lane so he doesn't brake for it. A man who lined up within `middleYds` of the ball is on neither side: he may stunt with either end, and his moves don't slide his block. */
+  steer: { throughYds: number; pastYds: number; middleYds: number };
   /**
    * Passing off: nobody blocks a late man before the line has seen him: `insideMs` after the snap for an end looping in (behind the crowd), `outsideMs` for a tackle
    * looping out, `blitzMs` after a late blitzer goes, for average men; `perAwarenessMs` off when the two blockers nearest him have 100
@@ -95,8 +99,10 @@ export const DEFAULT_OL_RUSH: OlRushConfig = {
     },
     counterOf: { power: 'inside', speed: 'inside', bull: 'pull' },
     counterRead: 0.5,
+    counterReadMin: 0.1,
   },
   stunts: { chance: 0.16, most: 1, tackleFirst: 0.6, apartYds: 3.6, endFromYds: 2.8, crashDepthYds: 1, dragYdsPerS: 1.9, dragMs: 700, loopDepthYds: 0.9, loopMs: 1100, laneYds: 0.2 },
   delay: { chance: 0.25, fromMs: 650, spreadMs: 450, creepToYds: 2.6, creepYdsPerS: 1.8, gapReachYds: 3.5 },
-  seen: { insideMs: 1400, outsideMs: 950, blitzMs: 300, perAwarenessMs: 350, spreadMs: 700, reachYds: 2.6 },
+  steer: { throughYds: 0.5, pastYds: 1.5, middleYds: 0.4 },
+  seen: { insideMs: 1400, outsideMs: 1050, blitzMs: 300, perAwarenessMs: 350, spreadMs: 700, reachYds: 2.6 },
 };
