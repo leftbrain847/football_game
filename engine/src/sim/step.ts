@@ -20,6 +20,7 @@ import { releaseTick } from './release';
 import { handoffTick, rereadLane } from './run';
 import type { PlayState } from './state';
 import { applyHumanInputs, joinRush } from './human';
+import { duRushTick } from './next/du_rush';
 import { pocketCross, setQbMove } from './pocket';
 
 /**
@@ -81,7 +82,7 @@ function stepTick(state: PlayState, inputs: PlayerInput[], config: ResolvedConfi
 
   if (hike) s = snap(s, config);
   if (s.phase === 'live') s = rereadLane(handoffTick(s, config), config);
-  if (s.phase === 'live') s = trenchTick(s, config);
+  if (s.phase === 'live') s = duRushTick(trenchTick(s, config), config);
   // Bodies don't overlap (`body.collision`): after everyone has moved and the blocks are placed.
   if (s.phase === 'live') s = separate(s, config);
   if (s.phase === 'live') s = releaseTick(s, config);

@@ -19,6 +19,7 @@ export * from './moves';
 export * from './stick_moves';
 export * from './defense';
 export * from './defense_controls';
+export * from './next/du_pad';
 export * from './tutorial';
 export * from './coach';
 export * from './test_setup';

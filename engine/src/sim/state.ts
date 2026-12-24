@@ -1,3 +1,5 @@
+import type { DuRushMove } from '../config/next/du';
+import type { DuRush } from './next/du_rush';
 import { isReceiverRole, type DiskRole } from '../config/disk';
 import type { AfterCatch, PathEnd } from '../config/path';
 import type { Ratings } from '../config/ratings';
@@ -174,7 +176,7 @@ export type SimEvent =
   /** The person's defender dove at the carrier (`made` = brought him down). */
   | { type: 'dive'; defenderId: string; carrierId: string; timeMs: number; made: boolean }
   /** The person's rusher tried a move on his blocker (`made` = he's free). */
-  | { type: 'rushMove'; defenderId: string; timeMs: number; made: boolean }
+  | { type: 'rushMove'; defenderId: string; timeMs: number; made: boolean; move?: DuRushMove; dir?: -1 | 1; quality?: number }
   /** The carrier made a move (`sim/moves.ts`): whom it was on and how it went, with its timing share (0–1). */
   | { type: 'move'; carrierId: string; move: MoveKind; dir: -1 | 0 | 1; outcome: MoveOutcome; defenderId: string | null; timing: number; timeMs: number };
 
@@ -336,6 +338,8 @@ export interface HumanDefender {
   jump: { atMs: number; launchMs: number } | null;
   /** His next pass-rush move can't come before this, ms. */
   moveReadyMs: number;
+  /** The blocker he is working against (`next.du`, sim/next/du_rush.ts); absent with the feature off. */
+  rush?: DuRush;
 }
 
 /** The whole simulation state. Plain JSON: no classes, no functions. */

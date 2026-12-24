@@ -1,4 +1,5 @@
 import type { MoveKind } from '../config/moves';
+import type { DefMove } from '../config/next/du';
 import type { ThrowStyle } from '../config/qb';
 
 /**
@@ -46,4 +47,6 @@ export type PlayerInput =
   /** Defense: steer the controlled defender (x across, y downfield, the offense's frame); 0,0 = let go (the AI plays his assignment). */
   | { type: 'defSteer'; x: number; y: number }
   /** Defense: the context action (play the ball in the air, dive at the carrier, or a rush move while blocked); see `defenderAction`. */
-  | { type: 'defAction' };
+  | { type: 'defAction' }
+  /** Defense, `next.du` only (else ignored): a chosen move by the controlled defender; `dir` −1 / +1 = to the field's left / right (absent: he picks). See `sim/next/du_rush.ts`. */
+  | { type: 'defMove'; move: DefMove; dir?: -1 | 1 };

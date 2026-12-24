@@ -5,6 +5,7 @@ import type { ContestBoost } from './contest';
 import { diskParams } from './diskParams';
 import type { PlayerInput } from './inputs';
 import { ratingDelta } from './ratings';
+import { duRushMove } from './next/du_rush';
 import { compareIds, holder, type PlayState, type Stone } from './state';
 import type { SteerCommand } from './steering';
 import { ballHolder, engagementDiff, engagementOf, lineActive, sack } from './trenches';
@@ -121,6 +122,7 @@ function act(state: PlayState, config: ResolvedConfig): PlayState {
       events: [...state.events, { type: 'jump', defenderId: me.id, timeMs: now, quality }],
     };
   }
+  if (action === 'rushMove' && config.next.du.enabled) return duRushMove(state, 'rip', undefined, config, true);
   if (action === 'rushMove' && state.line) {
     const line = state.line;
     const e = line.engagements.find((x) => x.rusherId === me.id);
@@ -166,6 +168,8 @@ export function applyHumanInputs(state: PlayState, inputs: readonly PlayerInput[
       s = { ...s, human: { ...s.human, steer: { x: input.x, y: input.y } } };
     } else if (input.type === 'defAction' && s.phase === 'live') {
       s = act(s, config);
+    } else if (input.type === 'defMove' && s.phase === 'live') {
+      s = duRushMove(s, input.move, input.dir, config);
     }
   }
   return s;
