@@ -18,7 +18,7 @@ import { DECISIONS } from '../config/learning';
 import type { RushMove } from '../config/line';
 import { decisionOf, learnedOdds, pickOption, sideDraw } from './learning';
 import { fightOf, laneBlock } from './next/ru_lanes';
-import { climbing, climbPoint, comboTick, helpTarget, leadTarget, leadThrough, pullStep, stepTo, isCombo, ruStart } from './next/ru_second_level';
+import { climbing, climbPoint, comboTick, helpTarget, leadTarget, leadSpot, leadThrough, pullStep, stepTo, isCombo, ruStart } from './next/ru_second_level';
 
 const unit = (from: Vec, to: Vec, fallback: Vec): Vec => {
   const dx = to.x - from.x;
@@ -406,9 +406,9 @@ export function lineCommands(state: PlayState, config: ResolvedConfig): Record<s
       continue;
     }
     const help = line.ru && helpTarget(line, b, line.engagements, line.freeUntil, state.timeMs, rushers, config);
-    const lead = line.ru && !help ? leadTarget(state, line, b, fit, line.engagements, line.freeUntil, state.timeMs, rushers, config) : undefined;
+    const lead = line.ru && !help ? leadTarget(state, line, b, leadSpot(line, fit, state.losY), line.engagements, line.freeUntil, state.timeMs, rushers, config) : undefined;
     if (lead === null) {
-      out[id] = { type: 'seek', point: leadThrough(b, fit, state, config), speed: diskParams(config, b).maxSpeed, arrive: false };
+      out[id] = { type: 'seek', point: leadThrough(b, leadSpot(line, fit, state.losY), state, config), speed: diskParams(config, b).maxSpeed, arrive: false };
       continue;
     }
     const target = help ?? lead ?? blockTarget(b, assigned, line.engagements, line.freeUntil, state.timeMs, rushers, config);
@@ -422,7 +422,7 @@ export function lineCommands(state: PlayState, config: ResolvedConfig): Record<s
     let point = line.ru && climbing(b, target, line, state.losY, config) ? climbPoint(b, target, fit, reach, state, config) : { x: target.pos.x + u.x * reach, y: target.pos.y + u.y * reach };
     // Bodies (`body.collision.pull`): a man far across is pulled to, along behind the line until he's level with him
     // (bodies would stop him running through the line).
-    if (pulls(b, point.x, line, state.losY, config)) point = { x: point.x, y: Math.min(b.pos.y, state.losY - config.body.collision.pull.depthYds) };
+    if (pulls(b, point.x, line, state.losY, config)) point = { x: point.x, y: Math.min(b.pos.y, state.losY - (line.ru?.wide !== undefined ? config.next.ru.wide.depthYds : config.body.collision.pull.depthYds)) };
     out[id] = { type: 'seek', point, speed: diskParams(config, b).maxSpeed, arrive: false };
   }
   return out;
@@ -502,7 +502,7 @@ export function trenchTick(state: PlayState, config: ResolvedConfig): PlayState 
 
   // New blocks: each free blocker takes on his target once they meet (nobody moves until they have).
   const rushers = rushersOnField(disks, line);
-  const lead = line.ru ? runAim(state, config) : null;
+  const lead = line.ru ? leadSpot(line, runAim(state, config), state.losY) : null;
   // Lanes that develop (`next.ru.lanes`): the run called, its way and its hole.
   const called = line.ru && config.next.ru.lanes.enabled ? runPlayOf(state, config) : null;
   const lanes = called && state.call.type === 'run' ? { play: called, dir: state.call.dir, holeX: state.spotX + called.hole.x * state.call.dir } : null;
@@ -555,7 +555,7 @@ export function trenchTick(state: PlayState, config: ResolvedConfig): PlayState 
         decisions = [...(decisions ?? []), [target.id, 'rush', option]];
       }
       const contact = { x: (b.pos.x + target.pos.x) / 2, y: (b.pos.y + target.pos.y) / 2 };
-      engagements.push({ rusherId: target.id, blockerIds: [bid], contact, sinceMs: now, drive: run ? unit(b.pos, target.pos, UPFIELD) : null, ...(lanes && target.role === 'DL' ? { fight: fightOf(target, rngT, lanes.play.scheme, config), holeSide: (target.pos.x - lanes.holeX) * lanes.dir >= 0 ? 1 as const : -1 as const } : {}) });
+      engagements.push({ rusherId: target.id, blockerIds: [bid], contact, sinceMs: now, drive: run ? unit(b.pos, target.pos, UPFIELD) : null, ...(lanes && target.role === 'DL' ? { fight: fightOf(target, rngT, lanes.play.scheme, config, line.ru?.wide !== undefined), holeSide: (target.pos.x - lanes.holeX) * lanes.dir >= 0 ? 1 as const : -1 as const } : {}) });
     }
     emit({ type: 'engage', blockerId: bid, rusherId: target.id, timeMs: now });
   }

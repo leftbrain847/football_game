@@ -16,9 +16,9 @@ import type { Engagement, PlayState, Stone } from '../state';
 export type Fight = 'hold' | 'chase';
 
 /** Whether a defender over-runs the play: more often on a zone run and the less aware he is. */
-export function fightOf(d: Stone, rng: number, scheme: RunPlayDef['scheme'], config: ResolvedConfig): Fight {
+export function fightOf(d: Stone, rng: number, scheme: RunPlayDef['scheme'], config: ResolvedConfig, wide = false): Fight {
   const L = config.next.ru.lanes;
-  const chance = (scheme === 'gap' ? L.chaseGap : L.chaseZone) * Math.max(0, 1 - L.chasePerAwareness * ratingDelta(d, 'awareness', config.ratings));
+  const chance = (wide ? config.next.ru.wide.chase : scheme === 'gap' ? L.chaseGap : L.chaseZone) * Math.max(0, 1 - L.chasePerAwareness * ratingDelta(d, 'awareness', config.ratings));
   return sideDraw(rng, `${d.id}:fight`, 'runLane') < chance ? 'chase' : 'hold';
 }
 

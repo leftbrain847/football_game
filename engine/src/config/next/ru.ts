@@ -32,6 +32,12 @@ export interface NextRuConfig {
   /** Pullers and lead backs take the free man nearest the spot `aheadYds` past the hole (past the ball once it is carried). */
   lead: { enabled: boolean; aheadYds: number; /** Nobody this near the spot: he leads on through the hole. */ rangeYds: number; /** A puller's first step along the line, in yd/s. */ stepYdsPerS: number };
   /**
+   * Wide runs (a zone run whose hole is at least `holeYds` out: sweep, toss) are blocked pin and pull: the line blocks
+   * down on whoever is inside it, and up to `maxPullers` of the men left over, from the ball (`insideYds` past it at
+   * most) to the play side, pull round the edge and lead.
+   */
+  wide: { enabled: boolean; holeYds: number; insideYds: number; maxPullers: number; /** They run this far behind the line on the way round. */ depthYds: number; /** Their first step: out along the line and back off it, in yd/s. */ outYdsPerS: number; backYdsPerS: number; /** The chance a lineman chases on one (in place of `lanes.chaseZone`): crossing the down block's face strings it out. */ chase: number };
+  /**
    * Second-level blocks: a blocker going to a man deeper than `run.secondLevelYds` (or a climber) runs to where that man
    * will be (his speed × the time to get there, × `lead`, at most `maxLeadYds`) and round the bodies in his way, so the
    * back side cuts linebackers off instead of chasing them.
@@ -96,6 +102,7 @@ export const DEFAULT_NEXT_RU: NextRuConfig = {
   match: { enabled: true, reachYds: 0.6, freeYds: 6, kickOut: true, leadFirst: true },
   combo: { enabled: true, reachYds: 2.6, cueYds: 2.6, holdMs: 300, latestMs: 900, reactMs: 100, perAwareness: 0.8, burstYdsPerS: 2.5, joinYdsPerS: 6 },
   lead: { enabled: true, aheadYds: 1.5, rangeYds: 5, stepYdsPerS: 2 },
+  wide: { enabled: true, holeYds: 8, insideYds: 0.5, maxPullers: 2, depthYds: 1.6, outYdsPerS: 3, backYdsPerS: 3, chase: 0.75 },
   climb: { enabled: true, lead: 0.8, maxLeadYds: 3, shedFactor: 3 },
   stalk: { enabled: true, closeYds: 3, closeShare: 0.75, behindYds: 2, minLeverage: 0.2, baseMs: 250, perLeverageMs: 250, perPowerMs: 300, minMs: 200, slowLoose: 0.75, slowSquare: 0.7 },
   lanes: { enabled: true, chaseZone: 0.45, chaseGap: 0.35, chasePerAwareness: 0.6, across: 0.85, turnPerS: 2.5, moveYdsPerS: 1.3, freshS: 1.5, perPower: 0.8, maxWon: 1.6, read: { perClear: 1.5, maxClearYds: 4, bandYds: 2.2, perAcross: 0.6, perWaiting: 0.9, pastYds: 4, perOff: 0.1, nudgeYds: 1.2 }, reads: { zone: [-3, -6, 3], gap: [-3, 3], draw: [-3, 3] } },
