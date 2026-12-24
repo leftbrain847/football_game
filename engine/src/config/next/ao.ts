@@ -82,6 +82,8 @@ export interface NextAoConfig {
     lastPlaySeconds: number;
     lastPlayMinYds: number;
   };
+  /** Taking the points before a half runs out: a field goal on any down, at least this likely, with no more than this many seconds left. */
+  endOfHalf: { kickWithinSeconds: number; minChance: number };
   /** Protecting a lead late: runs up, passes down; the usual odds from `passFromDistance` on third or fourth down. */
   milk: { withinSeconds: number; run: number; pass: Record<'short' | 'medium' | 'deep', number>; passFromDistance: number };
   /** Each play against each coverage (measured: see docs/decisions/next_offense.md). */
@@ -142,6 +144,7 @@ export const DEFAULT_NEXT_AO: NextAoConfig = {
     deepYdsPerSnap: 15, deepNear: 0.4, deepFar: 2, shortNear: 1.5, shortFar: 0.7,
     lastPlaySeconds: 8, lastPlayMinYds: 20,
   },
+  endOfHalf: { kickWithinSeconds: 9, minChance: 0.5 },
   milk: { withinSeconds: 240, run: 2.5, pass: { short: 0.6, medium: 0.5, deep: 0.15 }, passFromDistance: 5 },
   edge: EDGE,
   edgeFallback: { run: 'avgRun', short: 'avgShort', medium: 'avgMedium', deep: 'avgDeep' },

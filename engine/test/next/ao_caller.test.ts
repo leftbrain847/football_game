@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AO_MODES, aoBook, aoCall, aoMode, aoWeights, callOffense, DEFAULT_GAME_CONFIG, habitEdges, openingScript, readDefense, type AoPlay, type AoSnap, type AoView, type CoverageType } from '../../src';
+import { AO_MODES, aoBook, aoCall, aoKickNow, aoMode, aoWeights, callOffense, DEFAULT_GAME_CONFIG, habitEdges, openingScript, readDefense, type AoPlay, type AoSnap, type AoView, type CoverageType } from '../../src';
 import { DEFAULT_NEXT_AO as C } from '../../src/config/next/ao';
 
 const base = DEFAULT_GAME_CONFIG, D = base.defenseCaller;
@@ -109,5 +109,17 @@ describe('smarter offense: the caller', () => {
     expect(share(v, (p) => p.kind === 'run')).toBeGreaterThan(share(view({ history: h, lead: 4 }), (p) => p.kind === 'run'));
     const pass = (p: AoPlay): boolean => p.kind === 'pass';
     for (const down of [3, 4]) expect(share({ ...v, down, distance: 12 }, pass)).toBeCloseTo(share(view({ history: h, down, distance: 12 }), pass), 10);
+  });
+  it('takes the points when there is time for a kick and nothing else', () => {
+    const v = (half: number, over: Partial<AoView> = {}): AoView => view({ down: 2, lead: -2, clock: clock(half), ...over });
+    expect(aoKickNow(v(6), 0.9, 4, C)).toBe(true);
+    expect(aoKickNow(v(30), 0.9, 4, C)).toBe(false);
+    expect(aoKickNow(v(6), 0.3, 4, C)).toBe(false);
+    // The last down has its own rule; no clock, no hurry.
+    expect(aoKickNow(v(6, { down: 4 }), 0.9, 4, C)).toBe(false);
+    expect(aoKickNow(v(6, { clock: null }), 0.9, 4, C)).toBe(false);
+    // Late in the game only when three points help; before halftime always.
+    for (const lead of [-4, 1]) expect(aoKickNow(v(6, { lead }), 0.9, 4, C)).toBe(false);
+    for (const lead of [-14, 14]) expect(aoKickNow(v(6, { lead, clock: clock(6, { secondHalf: false }) }), 0.9, 4, C)).toBe(true);
   });
 });

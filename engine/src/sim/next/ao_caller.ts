@@ -127,6 +127,16 @@ export function aoMode(v: AoView, c: NextAoConfig): AoMode {
   return 'normal';
 }
 
+/**
+ * Time for a kick and nothing else: a field goal now, on any down before the last (the last has its own rule), when it
+ * is likely enough (`chance`) and three points help: before halftime always, late only level or down three or fewer.
+ */
+export function aoKickNow(v: Pick<AoView, 'down' | 'lead' | 'clock'>, chance: number, downs: number, c: NextAoConfig): boolean {
+  const k = v.clock, E = c.endOfHalf;
+  if (!k || v.down >= downs || k.half <= 0 || k.half > E.kickWithinSeconds || chance < E.minChance) return false;
+  return !k.secondHalf || (v.lead <= 0 && v.lead >= -3);
+}
+
 /** The kind of play a script line asks for. */
 export type ScriptLine = 'insideRun' | 'outsideRun' | Depth;
 const fits = (line: ScriptLine, p: AoPlay, c: NextAoConfig): boolean =>

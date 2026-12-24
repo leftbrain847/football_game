@@ -368,6 +368,11 @@ export interface SnapOverride {
    * side) stays its staff's. Only the game screen sets it; absent: its own caller, as in every sim.
    */
   theirPlay?: string;
+  /**
+   * On defense, before the last down: the other team kicks a field goal now (`true`), the half running out. Set by the game
+   * screen as `theirPlay` is; ignored on the last down (its own fourth-down call stands).
+   */
+  theirKick?: true;
   /** On offense, on the last down: go, punt or kick. Ignored on any other down. */
   fourth?: FourthDownCall;
   /** After its touchdown: `kick` or `two`; with XFL tries (`specialTeams.tries.mode`) the option's index in `tryOptions`. */
@@ -888,6 +893,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
       } else call = mine?.fourth ?? fourthDownCall(sr, cfg, ctx, {}, plans[offense]?.risk ?? 1);
       if (mine?.fourth !== undefined) used.push('fourth');
     }
+    if (theirs?.theirKick && sr.drive.down < cfg.sport.series.downsPerSeries) { call = 'fieldGoal'; used.push('theirKick'); }
     const fourth = { fourthKey, wpf };
     if (call !== 'go') return { ...head, kind: 'kick' as const, offense, call, fourth };
     const raw = playSetupOf(sr, s), sit = sr.drive;

@@ -218,6 +218,10 @@ export class LeagueGame {
    * is put on the snap, and never told it. Absent (the default): their staff's, as in the sim.
    */
   theirCaller: ((game: PeekedStep) => string | null) | null = null;
+  /** Whether they kick a field goal now, before the last down, with the half running out: asked and set as `theirCaller` is. */
+  theirKicker: ((game: PeekedStep) => boolean) | null = null;
+  /** `lineUp` handed back a kick `theirKicker` asked for: the next step takes it. */
+  private kickNow = false;
 
   /**
    * `abbr`: the teams' abbreviations as the screen has them (you, them), for banners. `seat`: your team in the run
@@ -260,7 +264,9 @@ export class LeagueGame {
   step(): LeagueStep | null {
     if (this.done) return null;
     const before = this.view().series.drive.offense;
-    return this.took(this.run.step(this.clockOv()), before);
+    const kick = this.kickNow;
+    this.kickNow = false;
+    return this.took(this.run.step(kick ? { team: this.seat, ...this.clockOv(), theirKick: true } : this.clockOv()), before);
   }
 
   /** A step just taken: its records and snaps, the drive count, and your clock choices spent. */
@@ -324,6 +330,7 @@ export class LeagueGame {
   lineUp(you: YourSnap, layersFor: LayersFor = () => []): YourLineup | PeekedStep | Refused | null {
     const clock = this.clockOv();
     const ov: SnapOverride = { team: this.seat, ...(clock ?? {}) };
+    this.kickNow = false;
     const first = this.tryPeek(ov);
     if (!first || isRefused(first) || first.kind !== 'snap') return first;
     const offense = first.snap.offense === this.seat;
@@ -335,6 +342,13 @@ export class LeagueGame {
         ov.play = id;
       }
     } else {
+      if (this.theirKicker?.(first)) {
+        const kick = this.tryPeek({ ...ov, theirKick: true });
+        if (kick && !isRefused(kick) && kick.kind === 'kick') {
+          this.kickNow = true;
+          return kick;
+        }
+      }
       const theirs = this.theirCaller?.(first) ?? null;
       if (theirs !== null) ov.theirPlay = theirs;
       if (you.defense) ov.defense = you.defense;

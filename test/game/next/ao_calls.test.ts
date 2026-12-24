@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_GAME_CONFIG, resolveConfig, runPlay, type DefenseCall, type SimEvent } from '../../../engine/src';
 import { DEFAULT_DEFENSE_CALLS, yourDefenseCall } from '../../../src/game/defense';
 import { LiveLog } from '../../../src/game/live_log';
-import { aoHistory, shapeOfProgram, smartPlay, staffBook, theirPlayOf } from '../../../src/game/next/ao_calls';
+import { aoHistory, shapeOfProgram, smartPlay, staffBook, theirKicks, theirPlayOf } from '../../../src/game/next/ao_calls';
 import { NEXT_AO } from '../../../src/game/next/ao';
 import { DEFAULT_SCREEN } from '../../../src/game';
-import { aiPlayOf, aiSnapOf, finishPlay, newGame, nextPlay, playSeed, simTheirDrive, theirCall, type GameState } from '../../../src/game/session';
+import { aiKick, aiPlayOf, aiSnapOf, finishPlay, newGame, nextPlay, playSeed, simTheirDrive, theirCall, type GameState } from '../../../src/game/session';
 import { staffCaller, type LiveStaff } from '../../../src/game/staff_calls';
 import { generateFranchise } from '../../../src/franchise';
 import { newAdaptState } from '../../../src/league/adapt/learn';
@@ -37,6 +37,37 @@ function play(seed: number, n: number, defense: (i: number) => string, staff: Li
 
 const f = generateFranchise(11), adapt = newAdaptState(f), them = f.league.teams[1]!.id;
 const staffOf = (): LiveStaff => ({ staff: adapt.staffs[them]!, opponentMix: {} });
+
+describe('smarter offense: kicks', () => {
+  const OFF = { on: false, off: [] }, ON = { on: true, off: [] };
+  const at = (down: number, distance: number, yardsToGoal: number, secondsLeft = 200, quarter = 1, score: [number, number] = [0, 0]): GameState => {
+    const g = newGame(7, base, true);
+    return { ...g, series: { ...g.series, score, drive: { ...g.series.drive, offense: 1, down, distance, yardsToGoal } }, clock: { ...g.clock!, quarter, secondsLeft } };
+  };
+  it('without a staff it punts and kicks by the league’s chart; off, it goes for it as before', () => {
+    const kick = (g: GameState, next: typeof ON): string | undefined => aiKick(g, base, F, theirKicks(next, base, null))?.call;
+    expect(kick(at(4, 12, 75), ON)).toBe('punt');
+    expect(kick(at(4, 8, 15), ON)).toBe('fieldGoal');
+    expect(kick(at(4, 1, 50), ON)).toBeUndefined();
+    for (const g of [at(4, 12, 75), at(4, 8, 15), at(2, 8, 15, 4, 2)]) expect(kick(g, OFF)).toBeUndefined();
+    const punted = aiKick(at(4, 12, 75), base, F, theirKicks(ON, base, null))!;
+    expect(punted.game.series.drive.offense).toBe(0);
+    expect(punted.record.headline).toMatch(/Punt/);
+  });
+  it('kicks on any down as the half runs out, only in range', () => {
+    const kicks = theirKicks(ON, base, null);
+    expect(aiKick(at(2, 8, 15, 5, 2), base, F, kicks)?.call).toBe('fieldGoal');
+    expect(aiKick(at(2, 8, 75, 5, 2), base, F, kicks)).toBeNull();
+    expect(aiKick(at(2, 8, 15, 60, 2), base, F, kicks)).toBeNull();
+    expect(aiKick(at(1, 10, 20, 5, 4, [2, 0]), base, F, kicks)?.call).toBe('fieldGoal');
+    expect(aiKick(at(1, 10, 20, 5, 4, [6, 0]), base, F, kicks)).toBeNull();
+  });
+  it('with a staff, fourth down is still its staff’s', () => {
+    const ai = staffCaller(staffOf()), g = at(4, 12, 75), cfg = resolveConfig(base);
+    expect(theirKicks(OFF, base, ai)).toBe(ai);
+    expect(theirKicks(ON, base, ai)!.fourth(g, cfg)).toBe(ai.fourth(g, cfg));
+  });
+});
 
 describe('smarter offense on the game screen', () => {
   it('off, their calls are the usual caller’s, snap for snap; on, they change, but never on a try; Sim drive never uses it', () => {
