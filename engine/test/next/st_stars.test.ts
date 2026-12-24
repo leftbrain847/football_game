@@ -262,7 +262,8 @@ describe('star players (next gameplay, ST)', () => {
       }
       return { sheds, fastest, driven: held ? along / held : 0 };
     };
-    const HOLD = cfgWith({}, { qb: { policy: 'player' }, line: { sack: { chancePerTick: 0 } } } as DeepPartial<GameConfig>);
+    // His own numbers here, strong enough to see in 40 snaps: this checks the rule, not its tuning.
+    const HOLD = cfgWith({ closer: { shedFactor: 3, burst: 1.5, hurryError: 2 } }, { qb: { policy: 'player' }, line: { sack: { chancePerTick: 0 } } } as DeepPartial<GameConfig>);
     it('closer: off his block more often and faster on a pass, driven further on a run', () => {
       const sum = (f: (seed: number) => number) => Array.from({ length: 40 }, (_, i) => f(i + 1)).reduce((a, b) => a + b, 0);
       expect(sum((i) => rush(HOLD, i, true).sheds)).toBeGreaterThan(sum((i) => rush(HOLD, i, false).sheds) * 1.3);
@@ -271,7 +272,7 @@ describe('star players (next gameplay, ST)', () => {
       expect(sum((i) => rush(ON, i, true, true).driven)).toBeGreaterThan(sum((i) => rush(ON, i, false, true).driven));
     });
 
-    it('closer: a pass with him free and close misses twice as wide', () => {
+    it('closer: a pass with him free and close misses wider', () => {
       const base = step(play(HOLD, { ...SETUP, yardsToGoal: 70 }), [{ type: 'snap' }], HOLD), qb = base.disks.find((d) => d.role === 'QB')!;
       const aim = { x: qb.pos.x, y: qb.pos.y + 20 };
       const off = (star?: Stone['star']) => {
