@@ -27,8 +27,8 @@ export const FEEL_MIX = {
   /** Everything together stays under the ceiling: a compressor from this level, dB, at this ratio. */
   ceilingDb: -14,
   ratio: 6,
-  /** A browser's compressor also turns everything up to make good what it takes off; this turns it back down. */
-  trim: 0.45,
+  /** The level of the lot: the settled crowd measures about as loud as the plain bed it replaces (recorded in Chrome). */
+  trim: 1.25,
 } as const;
 
 const LOOPS = ['murmur', 'roar', 'cheer'] as const;
