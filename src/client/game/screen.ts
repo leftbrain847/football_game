@@ -1344,7 +1344,9 @@ export function runGame(
     return type ? [difficultyLayer(base, difficulty, axisOfPlay(type), side)] : [];
   };
   /** The screen's layers on a league snap you play (`LeagueGame.lineUp`), as on any snap played here: difficulty, pace, run realism. */
-  const leagueLayers: LayersFor = (type, side) => [...(type ? [difficultyLayer(base, difficulty, axisOfPlay(type), side)] : []), ...paceLayers(), ...realismLayers(), ...skyLayers(skyNow(), side === 'offense' ? 0 : 1, base)];
+  const leagueLayers: LayersFor = (type, side) => [...(type ? [difficultyLayer(base, difficulty, axisOfPlay(type), side)] : []), ...paceLayers(), ...realismLayers()];
+  // Conditions (lane WX) go on every league snap you play, whatever lines it up: the picker's peek, a call, a card.
+  if (lg) lg.conditions = (side) => skyLayers(skyNow(), side === 'offense' ? 0 : 1, base);
   /** Your named carrier on a league snap: a non-back needs `run.carrierRoles` (a layer, logged in `dim_layer`), unless the design already adds it. Only a chosen non-back adds anything, so default snaps stay as they were. */
   /** The picker's id of the play being lined up (set by `call`). */
   let calling = '';

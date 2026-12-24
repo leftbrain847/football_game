@@ -210,6 +210,8 @@ export class LeagueGame {
   private readonly who: Map<PlayerId, LineupPlayer>;
   /** The step being drawn (taken, its snap not yet whistled). */
   private drawing: { step: LeagueStep; snap: WatchedSnap } | null = null;
+  /** The game's conditions on a snap you play (weather), set by the screen: layers after the call's own, logged with them. */
+  conditions: ((side: 'offense' | 'defense', peeked: PeekedStep) => readonly DeepPartial<LayeredConfig>[]) | null = null;
   /** The run's own seed (its play log's game row). */
   readonly seed: number;
 
@@ -332,7 +334,7 @@ export class LeagueGame {
     const called = this.tryPeek(ov);
     if (!called || isRefused(called) || called.kind !== 'snap') return called;
     const type = called.snap.config.plays.entries.find((p) => p.id === called.snap.playId)?.type;
-    const layers = [...(offense ? [YOU_PLAY, ...flipLayers(!!you.flip)] : []), ...layersFor(type, offense ? 'offense' : 'defense')].filter((l) => Object.keys(l).length > 0);
+    const layers = [...(offense ? [YOU_PLAY, ...flipLayers(!!you.flip)] : []), ...layersFor(type, offense ? 'offense' : 'defense'), ...(this.conditions?.(offense ? 'offense' : 'defense', called) ?? [])].filter((l) => Object.keys(l).length > 0);
     if (layers.length) ov.layers = layers;
     const p = layers.length ? this.tryPeek(ov) : called;
     if (!p || isRefused(p) || p.kind !== 'snap') return p;
