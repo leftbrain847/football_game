@@ -48,14 +48,14 @@ export function lineInReach(state: PlayState, config: ResolvedConfig): 'goal' | 
   if (!N.enabled || state.phase !== 'live' || !c || c.side !== 'offense' || reachOf(state, c.id) || activeMove(state)?.kind === 'slide') return null;
   const near = (y: number): boolean => y > c.pos.y && y - c.pos.y <= N.reach.rangeYds;
   if (near(goalLineY(config.sport))) return 'goal';
-  return N.reach.sticks && near(state.losY + state.situation.distance) ? 'sticks' : null;
+  // The sticks only on a down the drive hangs on: before that his moves stay his moves.
+  return N.reach.sticks && state.situation.down >= N.reach.sticksDown && near(state.losY + state.situation.distance) ? 'sticks' : null;
 }
 
 /** Hook for `canMove` and `startMove`: whether this press is a reach (a truck only with nobody square in front to run over). */
 export function reachReady(state: PlayState, kind: MoveKind | undefined, config: ResolvedConfig): boolean {
   if ((kind !== 'hurdle' && kind !== 'truck') || lineInReach(state, config) === null) return false;
-  // For the goal line, or on a down the drive hangs on, a hurdle is the dive. Else a man square in front is there to be hurdled.
-  if (kind === 'hurdle' && (lineInReach(state, config) === 'goal' || state.situation.down >= config.next.bc.reach.sticksDown)) return true;
+  if (kind === 'hurdle') return true;
   const t = threatOf(state, config);
   return !t || t.headOn < config.next.bc.reach.truckHeadOn || t.contactMs > config.next.bc.reach.truckMs;
 }
@@ -114,8 +114,7 @@ export function reachTick(state: PlayState, config: ResolvedConfig): PlayState {
 /** Whether an engine-run carrier dives now: close enough for his arms, and a tackler about to end it. */
 export function aiReach(state: PlayState, config: ResolvedConfig): boolean {
   const R = config.next.bc.reach, line = lineInReach(state, config);
-  // For the sticks it costs him the rest of the run: only when the drive hangs on it.
-  if (!line || config.yac.carrier.control !== 'auto' || (line === 'sticks' && state.situation.down < config.next.bc.reach.sticksDown)) return false;
+  if (!line || config.yac.carrier.control !== 'auto') return false;
   const c = diskOf(state.disks, state.yac!.carrierId)!;
   const to = (line === 'goal' ? goalLineY(config.sport) : state.losY + state.situation.distance) - c.pos.y;
   if (to > R.aiYds) return false;

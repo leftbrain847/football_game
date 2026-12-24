@@ -142,7 +142,7 @@ export function coachNote(events: readonly SimEvent[], inputs: readonly CoachInp
   // A press the engine never played, with the tackle right on it: he already had you. (A chained move may wait `heldMs`
   // for the one before it: engine/src/config/next/bc.ts `chain.bufferMs`.)
   const lost = lastOf(inputs, (i) => i.kind === 'press' && windowOf(moves, i.move) !== null
-    && !events.some((e) => (e.type === 'reach' && e.timeMs >= i.timeMs && e.timeMs <= i.timeMs + c.press.matchMs) || e.type === 'move' && e.timeMs >= i.timeMs && e.timeMs <= i.timeMs + (e.chain && e.move === i.move ? c.press.heldMs : c.press.matchMs))) as In<'press'> | undefined;
+    && !events.some((e) => (e.type === 'reach' && e.timeMs >= i.timeMs && e.timeMs <= i.timeMs + c.press.heldMs) || e.type === 'move' && e.timeMs >= i.timeMs && e.timeMs <= i.timeMs + (e.chain && e.move === i.move ? c.press.heldMs : c.press.matchMs))) as In<'press'> | undefined;
   if (lost && (!move || lost.timeMs > move.timeMs) && events.some((e) => e.type === 'tackle' && Math.abs(e.timeMs - lost.timeMs) <= c.press.lateMs))
     return lost.ready ? { text: W.late[lost.move] ?? W.lateAny, tone: 'bad', key: 'late', move: lost.move } : { text: W.cooldown, tone: 'bad', key: 'cooldown', move: lost.move };
   if (move) {

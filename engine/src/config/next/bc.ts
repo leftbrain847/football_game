@@ -145,7 +145,7 @@ export interface ReachConfig {
   aiYds: number;
   aiMs: number;
   aiChance: number;
-  /** For the line to gain: from this down on an engine-run carrier dives, and a person's hurdle is always the dive (earlier, only with nobody square in front). */
+  /** The line to gain counts from this down on (a dive ends the run). */
   sticksDown: number;
 }
 

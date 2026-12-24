@@ -16,7 +16,7 @@ function open(cfg: ResolvedConfig, short: number, at: Record<string, { dx?: numb
   for (let i = 0; i < 80 && !s.yac; i++) s = step(s, [], cfg);
   const y = goalLineY(cfg.sport) - short, x = o.x ?? 26;
   return {
-    ...s, line: null, losY: o.losY ?? s.losY, situation: { ...s.situation, down: (o.down ?? 1) as PlayState['situation']['down'] },
+    ...s, line: null, losY: o.losY ?? s.losY, situation: { ...s.situation, down: (o.down ?? 3) as PlayState['situation']['down'] },
     disks: s.disks.map((d): Stone => {
       const p = at[d.id];
       if (d.id === CARRIER) return { ...d, pos: { x, y }, vel: { x: o.vx ?? 0, y: 5 }, facing: Math.PI / 2, block: null, ...(o.body ? { body: o.body } : {}) };
@@ -130,15 +130,13 @@ describe('reaching for the line (next gameplay, BC)', () => {
     for (const over of [{ stunUntilMs: 1e9 }, { dormant: true as const }, { block: { withId: 'o1', untilMs: 1e9 } }]) expect(landed(over)).toMatchObject({ reason: 'whistle', tacklerId: null });
   });
 
-  it('on an early down a hurdle near the sticks is still a hurdle over a man square in front; at the goal line, or late, it is the dive', () => {
-    const cfg = cfgWith(), man = { [TACKLER]: { dy: 2, vy: -3 } }, at = { losY: goalLineY(cfg.sport) - 24 };
-    const dives = (short: number, down: number, m: typeof man | object, o: object = at) => reachReady(open(cfg, short, m as typeof man, { ...o, down }), 'hurdle', cfg);
-    expect([dives(15, 1, man), dives(15, 2, man), dives(15, 3, man)]).toEqual([false, false, true]);
-    expect(dives(15, 1, {})).toBe(true);
-    expect(dives(2, 1, man, {})).toBe(true);
-    // A man square in front but far off is no reason to keep his feet; nor one off to the side.
-    expect(dives(15, 1, { [TACKLER]: { dy: 5.5 } })).toBe(true);
-    expect(dives(15, 1, { [TACKLER]: { dx: 2, dy: 0.5, vy: 0 } })).toBe(true);
+  it('the sticks only from third down: before that his moves stay his moves', () => {
+    const cfg = cfgWith(), line = (down: number, short = 15) => lineInReach(open(cfg, short, {}, { losY: goalLineY(cfg.sport) - 24, down }), cfg);
+    expect([line(1), line(2), line(3), line(4)]).toEqual([null, null, 'sticks', 'sticks']);
+    expect(line(1, 2)).toBe('goal');
+    const early = step(open(cfg, 15, { [TACKLER]: { dy: 2, vy: -3 } }, { losY: goalLineY(cfg.sport) - 24, down: 1 }), press('hurdle'), cfg);
+    expect(early.reach).toBeUndefined();
+    expect(early.events.some((e) => e.type === 'move' && e.move === 'hurdle')).toBe(true);
   });
 
   it('a juke\'s hop ends as he dives, a jog let go in the air is no hesitation, and landing over the sideline is out', () => {
