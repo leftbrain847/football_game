@@ -28,6 +28,8 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - `src/game/two_thumbs` (used by client_shell)
 
 ## Current state
+- Tries in words (`src/game/try_words.ts`, 2026-12-23): while `game.try` is up the score bug says "Try" or "1-pt try" in the down's place, and the whistle's banner is the try's own record ("Try good · +1"), never `describePlay`'s yards. Test: `test/game/try_words.test.ts`.
+- Carrier row held sideways (2026-12-23): alone (a run at the line) it is a one-row strip over the score bug, not a docked panel, so the field keeps its full width (`game.css` `.carrier-only`; `src/game/carrier_strip.ts` tells `Hud.cardCover` it covers no control). A route card and the pickers still dock. Test: `test/game/carrier_strip.test.ts`.
 - Quick game (`src/client/game/pick.ts`) asks before using bent rules and offers the library's legal plays in the picker (`src/client/design/`, client_shell).
 - Save to reel from a game (pause menu play-by-play rows, and a button after the whistle): `savePlay` in screen.ts loads `src/client/film/save_play.ts` on the tap and holds the game while the sheet is up. Lessons and reps keep no log, so no button.
 - `openReplay3d` takes `onSaveVideo` (a button) and `record` (video shape, no controls, a frame and an end callback) for Film's Save video.
@@ -182,7 +184,7 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Nothing merged yet.
 
 ### PL
-- Nothing merged yet.
+- See the catch (slot `pl`, off): `src/game/next/pl_catch_camera.ts` picks who a ball in the air is for (`projectDisk` on his route) and where to look; `catchFollow` in `draw` (screen.ts) glides there and back with `followStep`. Fixed camera only; distance, angle and lens are the preset's. `ballTrim` still reads the rig's own shot. Dev hook `__game.dots()`. Test: `test/game/next/pl_catch_camera.test.ts`.
 
 ### PD
 - A press and a switch in the same tick: mid-play `takeDefender` (screen.ts) leaves the state to the next tick, so the dive stays with the man who pressed it and the logged snap replays. Test: `test/game/switch_after_press.test.ts`.
