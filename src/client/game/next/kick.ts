@@ -117,6 +117,9 @@ export class KickPlay {
     else this.back();
   }
 
+  /** The game went somewhere else: this kick never was. */
+  drop(): void { this.ask = null; }
+
   private back(): void {
     const a = this.ask;
     if (!a || this.done) return;
@@ -135,7 +138,7 @@ export class KickPlay {
   private decide(press: KickPress | null): void {
     const a = this.ask!, l = this.lined!;
     const r = a.decide(press), S = DEFAULT_SCENE;
-    const flight = kickFlight(r.done, r.config, { x: l.strike.x, backYds: S.strikeBackYds[l.kind] });
+    const flight = kickFlight(r.done, r.config, { x: l.strike.x, backYds: l.losY - l.strike.y });
     const ret = r.ret ?? { yds: 0 };
     this.done = { flight, ret, seconds: sceneSeconds(l, flight, ret), good: r.done.kick.good, press, config: r.config };
   }

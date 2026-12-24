@@ -228,6 +228,8 @@ export interface NextKiConfig {
   /** The strike of this one kick (yours, from the meter); null: the engine kicks it, as ever. */
   press: KickPress | null;
   meter: KickMeterConfig;
+  /** Kickoffs on the game screen: this share are run back, the rest are touchbacks. */
+  kickoffs: { returnChance: number };
   /** Played punt and kickoff returns. */
   returns: NextKiReturnsConfig;
 }
@@ -235,6 +237,7 @@ export interface NextKiConfig {
 export const DEFAULT_NEXT_KI: NextKiConfig = {
   enabled: false,
   press: null,
+  kickoffs: { returnChance: 0.6 },
   meter: {
     evenPower: 0.07,
     evenAimYds: 1.2,

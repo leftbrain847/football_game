@@ -239,8 +239,8 @@ import { runRealismLayer } from '../../game/run_realism';
 import { DEFAULT_NEXT_SETTINGS, nextHas, nextLayers } from '../../game/next';
 import { loadNext, nextPanel, saveNext } from './next/panel';
 import { KickPlay } from './next/kick';
-import { fieldGoalDistance, ratingDelta, type KickPress } from '../../../engine/src';
-import { finishReturn, puntToReturn, RETURN_PLAY_ID, returnPlay, type PuntToReturn } from '../../game/next/ki_return_game';
+import { fieldGoalDistance, ratingDelta, type KickPress, type Team } from '../../../engine/src';
+import { finishReturn, kickoffToReturn, puntToReturn, RETURN_PLAY_ID, returnPlay, type KickToReturn } from '../../game/next/ki_return_game';
 import { ENGINE_FOURTH, kickOffers, type KickOffer } from '../../game/next/ki_offer';
 import { sharedLevel, sharedLevelWords } from '../../game/shared_level';
 import { DEFAULT_STICK_PACE, autoPaceLayer, paceStep, paceZone, type PaceZone } from '../../game/pace';
@@ -2281,6 +2281,7 @@ export function runGame(
     // Any stage entered is a new snap (yours, theirs, watched, after a kick or a change of sides) unless Change play
     // brought you back to this snap's picker: only then does a flip hold (src/game/flip.ts `flipOnEnter`).
     returning = null;
+    kick.drop();
     flip = flipOnEnter(flip, recalled);
     recalled = false;
     if (quarterCardBefore(s)) return;
@@ -2321,6 +2322,8 @@ export function runGame(
         // With the flick, a throwing lesson waits for HIKE (the real snap): the lesson teaches it.
         lessonPresnap();
       } else snapNow();
+    } else if ((s.kind === 'call' || (s.kind === 'theirs' && s.step === 'call')) && !tut && kickoffRunBack()) {
+      // It has the screen until the return is over.
     } else if (s.kind === 'call' && game.try && !game.try.option && !watching) {
       showTryPicker();
     } else if (s.kind === 'call' && watching) {
@@ -2905,6 +2908,13 @@ export function runGame(
     return true;
   }
 
+  /** The kickoff that starts this drive, when it is one that is run back: shown, then played from the catch. */
+  function kickoffRunBack(): boolean {
+    if (!kicking() || !kickoffToReturn(game, base, kickLayers())) return false;
+    showKick('kickoff', false);
+    return true;
+  }
+
   /** The extra point, when it's the try picked (yours or theirs): kicked at once, a banner, then on to the kickoff. */
   function tryKicked(): boolean {
     const scorer = game.try?.team;
@@ -2942,20 +2952,21 @@ export function runGame(
     showKick(call, true, showPicker);
   }
   /** Put a kick on the screen: yours on the meter, theirs struck at once; then the game goes on from it. */
-  function showKick(call: KickTaken['call'], mine: boolean, back?: () => void): void {
+  function showKick(call: KickTaken['call'] | 'kickoff', mine: boolean, back?: () => void): void {
     const before = game;
     const take = (press: KickPress | null): KickTaken => {
       const layers = kickLayers(press), log = liveLog ?? undefined;
+      if (call === 'kickoff') throw new Error('a kickoff that is not run back is not shown');
       return call === 'extraPoint' ? kickTry(before, base, F, lineups, log, layers)! : kickDown(before, base, F, call, lineups, log, layers);
     };
-    const cfgNow = resolveConfig(base, ...kickLayers()), team = call === 'extraPoint' ? game.try!.team : game.series.drive.offense;
+    const cfgNow = resolveConfig(base, ...kickLayers()), team: Team = call === 'extraPoint' ? game.try!.team : call === 'kickoff' ? (game.series.drive.offense === 0 ? 1 : 0) : game.series.drive.offense;
     const from = call === 'extraPoint' ? game.try!.after : game.series;
     const men = lineups ? kickersOf(lineups[team]) : { kicker: {}, punter: {} };
     const slots = lineups?.[team].slots, who = call === 'punt' ? (slots?.P[0] ?? slots?.K[0]) : slots?.K[0];
     const yds = call === 'extraPoint' ? cfgNow.specialTeams.extraPoint.distanceYds : fieldGoalDistance(from.drive.yardsToGoal, cfgNow);
-    const what = call === 'punt' ? 'Punt' : call === 'extraPoint' ? 'Extra point' : `${Math.round(yds)}-yard field goal`;
+    const what = call === 'punt' ? 'Punt' : call === 'kickoff' ? 'Kickoff' : call === 'extraPoint' ? 'Extra point' : `${Math.round(yds)}-yard field goal`;
     const T = cfgNow.specialTeams.punt;
-    let k: KickTaken | null = null, p: PuntToReturn | null = null;
+    let k: KickTaken | null = null, p: KickToReturn | null = null;
     pickerAt = null;
     refreshScore();
     kick.start({
@@ -2965,7 +2976,7 @@ export function runGame(
       grossYds: T.grossYds + T.perPowerYds * ratingDelta(men.punter, 'kickPower', cfgNow.ratings),
       decide: (press) => {
         // A punt that is run back is played from the catch: the game moves on when the return is over.
-        p = call === 'punt' ? puntToReturn(before, base, lineups, kickLayers(press)) : null;
+        p = call === 'kickoff' ? kickoffToReturn(before, base, kickLayers()) : call === 'punt' ? puntToReturn(before, base, lineups, kickLayers(press)) : null;
         if (p) return { done: { kick: p.kick, seed: p.seed, from, struck: p.struck }, config: resolveConfig(base, ...kickLayers(press)) };
         k = take(press);
         return { done: k, config: resolveConfig(base, ...kickLayers(press)), ret: { yds: k.kick.kind === 'punt' ? k.kick.returnYds : 0 } };
@@ -2985,15 +2996,15 @@ export function runGame(
   }
 
   // The punt return being played, or null: its snap is `np` from the catch to the whistle.
-  let returning: { punt: PuntToReturn; np: NextPlay } | null = null;
+  let returning: { punt: KickToReturn; np: NextPlay } | null = null;
   /** The punt comes down and is run back: yours to carry, or you play a cover man (watching: neither). Live at once. */
-  function lineUpReturn(p: PuntToReturn): void {
-    const ours = p.from.series.drive.offense === 1;
+  function lineUpReturn(p: KickToReturn): void {
+    const ours = (p.from.series.drive.offense === 0) === (p.spec.kind === 'kickoff');
     returning = { punt: p, np: returnPlay(p, base, lineups, watching ? realismLayers().filter((l) => !('next' in l)) : [difficultyLayer(base, difficulty, 'run', ours ? 'offense' : 'defense'), ...(ours ? paceLayers() : []), ...realismLayers().filter((l) => !('next' in l))], watching) };
     stage = ours ? { kind: 'live' } : { kind: 'theirs', step: 'live' };
     flip = false;
     newSnap();
-    playId = RETURN_PLAY_ID;
+    playId = RETURN_PLAY_ID[p.spec.kind];
     if (defending()) takeDefender(nearestDefenderToBall(curr));
     onSnapped();
     if (!watching) hud.setHint(ours ? 'Run it back' : 'Bring him down · tap a man to play him');
