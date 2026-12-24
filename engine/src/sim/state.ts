@@ -364,6 +364,8 @@ export interface LineState {
   freeUntil: Record<string, number>;
   /** Run fits (`run.fit`): box defender id → the x of the gap he plays until the ball declares. Absent on a pass. */
   fits?: Record<string, number>;
+  /** The edge rushers (`next.ol.pocket`), fixed at the snap. Absent with the feature off. */
+  edges?: string[];
   /** A gap scheme's pulling linemen (`run.plays[].pullers`), fixed at the snap. Absent when none pull. */
   pullers?: string[];
   /** Run blocking past the line (`next.ru`, sim/next/ru_second_level.ts). Absent with it off. */

@@ -18,7 +18,7 @@ import * as det from '../math/det';
 import { DECISIONS } from '../config/learning';
 import type { RushMove } from '../config/line';
 import { decisionOf, learnedOdds, pickOption, sideDraw } from './learning';
-import { climbPocket, edgeRushPoint, heldReachFactor, kickSetPoint, pocketMove, pocketOn, slideProtection } from './next/ol_pocket';
+import { climbPocket, edgesOf, edgeRushPoint, feltWithin, heldReachFactor, isEdge, kickSetPoint, pocketMove, pocketOn, slideProtection } from './next/ol_pocket';
 import { protection, shedScale } from './next/ps_line';
 import { climbing, climbPoint, comboTick, helpTarget, leadTarget, leadThrough, pullStep, stepTo, isCombo, ruStart } from './next/ru_second_level';
 
@@ -122,7 +122,10 @@ function passLine(state: PlayState, config: ResolvedConfig): LineState | null {
   if (called) return called;
   const byId = new Map(state.disks.map((d) => [d.id, d]));
   // A pocket with a shape (`next.ol`): the line slides to its rushers.
-  if (config.next.ol.enabled) return { mode: 'pass', rushers, assignments: slideProtection(rushers.map((id) => byId.get(id)!), protectors, state.spotX), engagements: [], freeUntil: {} };
+  if (config.next.ol.enabled) {
+    const men = rushers.map((id) => byId.get(id)).filter((d): d is Stone => !!d);
+    return { mode: 'pass', rushers, assignments: slideProtection(men, protectors, state.spotX), engagements: [], freeUntil: {}, edges: edgesOf(men, state.spotX, config) };
+  }
   const order = [...rushers].sort((a, b) => {
     const da = Math.abs((byId.get(a)?.pos.x ?? 0) - state.spotX);
     const db = Math.abs((byId.get(b)?.pos.x ?? 0) - state.spotX);
@@ -304,7 +307,7 @@ export function pressureOn(state: PlayState, config: ResolvedConfig): boolean {
   if (!qb || !line || line.mode !== 'pass' || state.yac) return false;
   const p = config.qb.pressure;
   const rushing = rusherSet(line);
-  return state.disks.some((d) => rushing.has(d.id) && distance(d.pos, qb.pos) <= (engagementOf(line, d.id) ? p.engagedRadiusYds : p.radiusYds));
+  return state.disks.some((d) => rushing.has(d.id) && distance(d.pos, qb.pos) <= (engagementOf(line, d.id) ? p.engagedRadiusYds : config.next.ol.enabled ? feltWithin(d, p.radiusYds, state, config) : p.radiusYds));
 }
 
 /**
@@ -652,7 +655,8 @@ export function trenchTick(state: PlayState, config: ResolvedConfig): PlayState 
         const cur = get(e.rusherId);
         if (cur) {
           const to = unit(cur.pos, ball.pos, BACKFIELD);
-          put({ ...cur, vel: { x: to.x * L.shed.burstYdsPerS, y: to.y * L.shed.burstYdsPerS } });
+          const burst = pocket && isEdge(cur, state) ? config.next.ol.pocket.edge.burstYdsPerS : L.shed.burstYdsPerS;
+          put({ ...cur, vel: { x: to.x * burst, y: to.y * burst } });
         }
       }
       emit({ type: 'shed', rusherId: e.rusherId, timeMs: now });
