@@ -13,6 +13,7 @@ import { compareIds, diskOf, isActiveDefender, type Assignment, type Stone, type
 import type { SteerCommand } from '../sim/steering';
 import { manAlign, manSpot, pressOn, trailReactMs } from '../sim/next/mn_press';
 import { plasterBall, plasterCushion, plasterOn } from '../sim/next/mn_adjust';
+import { ridesHisMan } from '../sim/next/mn_recover';
 import type { DefensePolicy } from './defensePolicy';
 
 type Seen = Observation['offense'][number];
@@ -364,7 +365,7 @@ function liveCommand(d: Stone, a: Assignment, seen: Observation, state: PlayStat
     const x = clamp(to.x, 0, config.sport.field.widthYds);
     return !!lane && a.type === 'zone' && !!a.deep && x >= lane.lo && x <= lane.hi && to.y >= state.losY + config.defense.zone.underneathDepthYds;
   };
-  if (ball.status === 'inFlight' && (distance(d.pos, ball.to) <= br.rangeYds || inLane(ball.to))) {
+  if (ball.status === 'inFlight' && (distance(d.pos, ball.to) <= br.rangeYds || inLane(ball.to)) && !ridesHisMan(d, a, ball, state, config)) {
     return { type: 'seek', point: ball.to, speed, arrive: config.defense.ballBreak.arrive };
   }
   if (a.type === 'man') {

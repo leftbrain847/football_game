@@ -3,7 +3,7 @@ import type { ResolvedConfig } from '../../config/game';
 import { distance, length } from '../../math/vec';
 import { diskParams } from '../diskParams';
 import { ratingDelta } from '../ratings';
-import { diskOf, type PlayState, type Stone } from '../state';
+import { diskOf, type Assignment, type BallState, type PlayState, type Stone } from '../state';
 
 export const recoverOn = (config: ResolvedConfig): boolean => config.next.mn.enabled && config.next.mn.recover.enabled;
 
@@ -17,4 +17,11 @@ export function recoverFactor(state: PlayState, d: Stone, config: ResolvedConfig
   // Only while he is really chasing him: running his way.
   if (r.vel.x * d.vel.x + r.vel.y * d.vel.y <= 0) return 1;
   return Math.max(C.min, Math.min(C.max, C.factor + C.perSpeed * (ratingDelta(d, 'speed', config.ratings) - ratingDelta(r, 'speed', config.ratings))));
+}
+
+/** Does he stay on his man rather than go to the ball (`rideYds`)? Only for a ball thrown at that man while he runs. */
+export function ridesHisMan(d: Stone, a: Assignment, ball: BallState, state: PlayState, config: ResolvedConfig): boolean {
+  if (!recoverOn(config) || a.type !== 'man' || ball.status !== 'inFlight' || ball.lateral || ball.targetId !== a.targetId) return false;
+  const C = config.next.mn.recover, r = diskOf(state.disks, a.targetId);
+  return !!r && distance(r.pos, d.pos) <= C.rideYds && length(r.vel) >= C.runShare * diskParams(config, r).maxSpeed;
 }
