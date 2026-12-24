@@ -143,7 +143,7 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Nothing merged yet.
 
 ### BZ
-- Nothing merged yet.
+- Every body size (`next.bz`, off; numbers in `config/next/bz.ts`, logic in `sim/next/bz_size.ts`): laws start only past `ordinary` (64–84 in, 150–380 lb), so ordinary bodies play bit for bit as before even with it on. Past it: speed, acceleration, turning, room (never wider than tall), arms, catch reach, blocks and sheds, tackles, falls, shoves, hurdles, batted passes. Hooks: `massUnits`, `weightEdgeUnits`, `bodyRadius`, `diskParams`, `tackleReach`, `tackleChance`, `moveChance`, `shoveTick`, `highPoint`, `launch`, `trenchTick`. New code that reads size should go through those helpers and it follows. Where a game already counts size (sandbox, gauntlet: `body.height` strengths, or `body.maxUnits` past 3), the matching laws stand down, so it never counts twice. The ball in the view leaves and arrives at each man's own height (`tallness`, `view/renderView.ts`; drawing only). Test: `engine/test/next/bz_size.test.ts`.
 
 ### FX
 - Nothing merged yet.

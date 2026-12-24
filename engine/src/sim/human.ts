@@ -9,6 +9,7 @@ import { duBallMove, duBodyCommand, duCarry, duContestBoost, duInTheAir, duStraf
 import { duGetOff, duRushMove, rushesFor } from './next/du_rush';
 import { compareIds, holder, type PlayState, type Stone } from './state';
 import type { SteerCommand } from './steering';
+import { bulkMove, sizedTackle } from './next/bz_size';
 import { ballHolder, engagementDiff, engagementOf, lineActive, sack } from './trenches';
 import { tackleChance, tackleReach, tackled } from './yac';
 import { finishHeld, isHolding } from './next/tk_grip';
@@ -102,7 +103,7 @@ export function diveChance(me: Stone, carrier: Stone, state: PlayState, config: 
   const beyond = Math.max(0, distance(me.pos, carrier.pos) - contact);
   const s = config.line.sack;
   const base = holder(state)
-    ? s.chancePerTick + s.perTackling * ratingDelta(me, 'tackling', config.ratings) - s.perElusiveness * ratingDelta(carrier, 'elusiveness', config.ratings)
+    ? sizedTackle(s.chancePerTick + s.perTackling * ratingDelta(me, 'tackling', config.ratings) - s.perElusiveness * ratingDelta(carrier, 'elusiveness', config.ratings), me, carrier, config)
     : tackleChance(me, carrier, config);
   return clamp(base + D.bonus - D.perYdBeyond * beyond, D.minChance, D.maxChance);
 }
@@ -137,7 +138,7 @@ function act(state: PlayState, config: ResolvedConfig): PlayState {
     const blockers = e.blockerIds.map((id) => state.disks.find((d) => d.id === id)).filter((b): b is Stone => !!b);
     const chance = clamp(R.chance + R.perPower * engagementDiff(me, blockers, config, line.mode), R.minChance, R.maxChance);
     const roll = nextFloat(state.rng);
-    const made = roll.value < chance;
+    const made = roll.value < bulkMove(chance, me, blockers, config);
     const events = [...state.events, { type: 'rushMove' as const, defenderId: me.id, timeMs: now, made }, ...(made ? [{ type: 'shed' as const, rusherId: me.id, timeMs: now }] : [])];
     return {
       ...state,

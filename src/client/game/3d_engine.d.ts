@@ -212,7 +212,7 @@ declare module '3d_engine/kits/football/bodies.js' {
   export const BODY_MEASURES: { typical: Record<string, { heightIn: number; weightLb: number }>; scale: [number, number] } & Record<string, unknown>;
   export function bmiOf(heightIn: number, weightLb: number): number;
   export function bodyScale(type: string, heightIn: number): number;
-  export function bodyOf(o?: { heightIn?: number; weightLb?: number; position?: string; type?: string }): { type: string; spec: { kind: 'character'; values: Record<string, number> }; scale: number; bmi: number };
+  export function bodyOf(o?: { heightIn?: number; weightLb?: number; position?: string; type?: string }, M?: typeof BODY_MEASURES): { type: string; spec: { kind: 'character'; values: Record<string, number> }; scale: number; bmi: number };
 }
 declare module '*?url' { const url: string; export default url; }
 declare module '*?raw' { const text: string; export default text; }
