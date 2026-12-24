@@ -230,6 +230,10 @@ export class FieldPlay {
   levelRest = 0;
   /** With `levelRest`: men a frame who take a level already sewn (`SPREAD_WARM.sewnAtOnce`). */
   sewnAtOnce = 4;
+  /** New bodies one line-up builds (`SPREAD_WARM.buildAtLineUp`); the rest are lent one that is built. Infinity: everyone his own, always. */
+  buildAtLineUp = Infinity;
+  private builtNow = 0;
+  private readonly borrowed: WarmBody[] = [];
   private levelWait = 0;
   /** The bodies `incomingJobs` has built for these teams' caches (team, body, detail). */
   private preBuilt: { teams: unknown; keys: Set<string> } = { teams: null, keys: new Set() };
@@ -507,7 +511,7 @@ export class FieldPlay {
   private buildFigure(p: RenderView['players'][number], i: number, detail?: FigureDetail): Figure {
     const { offense, numbers, bodies, looks } = this.last!;
     const team: Team = this.teamOf(p, offense);
-    const opts = this.optionsOf(p, i, offense, numbers, bodies, looks);
+    const opts = this.dressable(p, team, this.optionsOf(p, i, offense, numbers, bodies, looks));
     const d = this.readyDetail(detail ?? this.lineUpDetail(p, offense), team, opts);
     const fig = this.kit.player(this.teams![team], { ...opts, detail: d });
     const paint = this.paintOf(p, offense);
@@ -519,6 +523,26 @@ export class FieldPlay {
     shadow.scale.setScalar(this.m.shadow.radiusM * 2);
     this.group.add(shadow);
     return { fig, shadow, last: null, speed: 0, toy, detail: fig.detail ? d : null, ask: fig.detail ? { share: 0, prev: null, tris: fig.detail.tris } : null, want: null, sewn: this.kit.ready && !opts.closeFace ? (x) => this.kit.ready!(this.teams![team], opts, x) : null };
+  }
+
+  /**
+   * His options as he can be built now. A line-up builds `buildAtLineUp` new bodies; past that, a man whose own isn't
+   * built wears the closest one that is, for this line-up only, and his own goes on the list (`takeBorrowed`): a
+   * turnover in the first plays brought on 22 men nobody had built, 1.3 s in one frame headless.
+   */
+  private dressable(p: RenderView['players'][number], team: Team, opts: PlayerOptions): PlayerOptions {
+    const kit = this.kit, t = this.teams![team];
+    if (!opts.body || opts.closeFace || !kit.ready || !kit.closestBuilt || this.buildAtLineUp === Infinity || FIGURE_DETAILS.some((x) => kit.ready!(t, opts, x))) return opts;
+    if (this.builtNow++ < this.buildAtLineUp) return opts;
+    const body = kit.closestBuilt(t, opts, 'far');
+    if (!body || !kit.ready(t, { ...opts, body }, 'far')) return opts;
+    this.borrowed.push({ team, id: p.id, number: opts.number, body: opts.body });
+    return { ...opts, body };
+  }
+
+  /** The men lined up in a borrowed body since the last call: their own are to be built (`incomingJobs`) for the next line-up. */
+  takeBorrowed(): WarmBody[] {
+    return this.borrowed.splice(0);
   }
 
   /** `d`, or while levels are built one at a time the finest coarser one whose gear is already sewn (none: `far`): `pickDetail` brings him up. */
@@ -640,6 +664,8 @@ export class FieldPlay {
       f.shadow.removeFromParent();
     }
     this.figures.clear();
+    this.builtNow = 0;
+    this.borrowed.length = 0;
     this.contacts.reset();
     if (!this.teams) return;
     view.players.forEach((p, i) => this.figures.set(p.id, this.buildFigure(p, i)));

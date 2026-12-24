@@ -204,3 +204,59 @@ describe('a camera that goes close', () => {
     f.dispose();
   }, 60_000);
 });
+
+describe('a line-up of men nobody has built', () => {
+  const men = (n: number, from: number): any => ({ players: Array.from({ length: n }, (_, i) => man(`M${from + i}`, i % 2 ? 'DL' : 'WR', 'offense', 10 + 3 * i)), ball: {}, timeMs: 0 });
+  const measures = (v: any, extra: number): any => Object.fromEntries(v.players.map((p: any, i: number) => [p.id, i % 2 ? { heightIn: 74 + (i % 4), weightLb: 285 + 9 * i + extra, position: 'DT' } : { heightIn: 70 + (i % 5), weightLb: 178 + 6 * i + extra, position: 'WR' }]));
+  const load = async (): Promise<any> => {
+    vi.stubGlobal('createImageBitmap', async () => ({ width: 1, height: 1, close() {} }));
+    const kit = await loadEngineKit(), made: any[] = [], player = kit.player.bind(kit);
+    kit.player = (t: any, o: any) => { made.push(o.body); return player(t, o); };
+    return { kit, made, f: await field(kit) };
+  };
+
+  it('builds two of them; the rest wear the closest body built, at their own height, and get their own next time', async () => {
+    const { kit, made, f } = await load();
+    const first = men(8, 0), sizes = measures(first, 0), next = men(8, 20), theirs = measures(next, 13);
+    f.setPlay(first, 0, {}, sizes);
+    f.buildAtLineUp = SPREAD_WARM.buildAtLineUp;
+    f.levelRest = SPREAD_WARM.levelRestFrames;
+    const team = f.teams[0], unbuilt = next.players.filter((p: any) => !kit.ready(team, { role: p.role, body: theirs[p.id] }, 'far'));
+    expect(unbuilt.length).toBeGreaterThan(4);
+    made.length = 0;
+    f.setPlay(next, 0, {}, theirs);
+    const lent = f.takeBorrowed();
+    expect(lent.length).toBe(unbuilt.length - 2);
+    expect(f.takeBorrowed()).toEqual([]);
+    for (const w of lent) {
+      const i = next.players.findIndex((p: any) => p.id === w.id), wore = made[i], own = theirs[w.id];
+      expect(w.body).toEqual(own);
+      expect(wore.heightIn).toBe(own.heightIn);
+      expect(wore.position, 'his own kind of build').toBe(own.position);
+      expect(wore.weightLb).not.toBe(own.weightLb);
+      expect(Math.abs(wore.weightLb - own.weightLb)).toBeLessThan(45);
+      expect(kit.ready(team, { role: 'OL', body: wore }, 'far')).toBe(true);
+    }
+    // His own is built in the pauses, and he wears it at the next line-up.
+    f.splitWarm = true;
+    for (const j of f.incomingJobs(lent, 'far')) j();
+    made.length = 0;
+    f.setPlay(next, 0, {}, theirs);
+    expect(f.takeBorrowed()).toEqual([]);
+    expect(made).toEqual(next.players.map((p: any) => theirs[p.id]));
+    f.dispose();
+  }, 60_000);
+
+  it('off, or with nothing built to lend, every man is built as himself', async () => {
+    const a = await load(), v = men(6, 0), sizes = measures(v, 0);
+    a.f.setPlay(v, 0, {}, sizes);
+    expect(a.made).toEqual(v.players.map((p: any) => sizes[p.id]));
+    expect(a.f.takeBorrowed()).toEqual([]);
+    a.f.dispose();
+    const b = await load();
+    b.f.buildAtLineUp = 0;
+    b.f.setPlay(men(1, 0), 0, {}, measures(men(1, 0), 0));
+    expect(b.f.takeBorrowed()).toEqual([]);
+    b.f.dispose();
+  }, 60_000);
+});

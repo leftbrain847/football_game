@@ -997,6 +997,7 @@ export function runGame(
   field.splitWarm = C.spread.split;
   field.levelRest = C.spread.levelRestFrames;
   field.sewnAtOnce = C.spread.sewnAtOnce;
+  field.buildAtLineUp = C.spread.buildAtLineUp;
   // Every new figure's detail levels go up to the GPU as he is built, so a level switch later never stalls (FieldPlay.prewarmLevels).
   field.warmDraw = () => venue.drawOffscreen();
   // The real players load in the background (their own chunk); the stand-ins play until then, or if it fails. Not in
@@ -2171,6 +2172,9 @@ export function runGame(
     perfRun('line-up', () => field.setPlay(currV, np.offense, jerseysOf(np.onField), figureBodiesOf(np.setup, np.onField), looksOf(Object.fromEntries(Object.entries(np.onField).map(([spot, p]) => [spot, p.id])))));
     // Once they stand on the field: the pre-build takes the detail most of them are drawn at.
     if (kitIn) preBuildEarly();
+    // Men lent a body for this line-up: their own first, for the next.
+    const lent = field.takeBorrowed();
+    if (lent.length) incoming = [...field.incomingJobs(lent, 'far'), ...incoming];
   }
 
   // The lined-up snap a league step hands `newSnap`.
