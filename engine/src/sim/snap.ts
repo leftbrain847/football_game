@@ -5,6 +5,7 @@ import { runPlayOf, startLine } from './trenches';
 import { snapFake, snapRun } from './run';
 import { progressionOf } from './progression';
 import { callReleases } from './release';
+import { fitDrop } from './next/qb_drop';
 
 /**
  * Pre-snap → live. Every receiver starts its route from where it is now,
@@ -21,7 +22,7 @@ export function snap(state: PlayState, config: ResolvedConfig): PlayState {
       ? findPath(config.qbSlides.entries, state.qb.slideId ?? config.qbSlides.defaultSlideId)
       : findPath(config.routes.entries, d.routeId ?? config.routes.defaultRouteId);
     const path = def ? pathFor(d, def, isQb ? 'slide' : 'route', 'live', state, config) : null;
-    return { ...d, vel, path };
+    return { ...d, vel, path: isQb ? fitDrop(path, state, config) : path };
   });
   const play = runPlayOf(state, config);
   const ran: PlayState = play && state.call.type === 'run' ? snapRun({ ...state, disks }, play, state.call.dir, config) : snapFake({ ...state, disks }, config);

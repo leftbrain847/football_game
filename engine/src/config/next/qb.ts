@@ -5,6 +5,11 @@ export interface NextQbConfig {
   body: ThrowBodyConfig;
   /** The pump fake (sim/next/qb_pump.ts). */
   pump: PumpConfig;
+  /**
+   * The engine's own passer drops to fit the play (sim/next/qb_drop.ts): yards deeper (+) or shorter (−) than the book's one
+   * drop, by the play's `depth` (none = medium).
+   */
+  drop: { enabled: boolean; short: number; medium: number; deep: number };
 }
 
 export interface PumpConfig {
@@ -77,4 +82,8 @@ export const DEFAULT_NEXT_QB: NextQbConfig = {
   // Aimed away from the throw, then thrown as he recovers: against zone it beats holding the ball as long (cover 3 31% v 25%,
   // quarters 27% v 20%, fewer picks), against man it costs, and throwing on time beats both (1,400 seeded throws each).
   pump: { armMs: 300, againMs: 600, chance: 0.55, men: 2, repeat: 0.45, biteMs: 450, awareness: 0.5, wild: 0.6 },
+  // 100 AI games each, without / with: 2.1 / 2.4 sacks a game (the pros: 2.2 to 2.5), and 95 / 39% of them at 7 yards; points, completions and
+  // yards an attempt level. Steering him off the rush as well was built and cut: small enough to keep sacks honest it moved
+  // him 0.1 yard, and any more made him nearly impossible to sack (0.9 a game).
+  drop: { enabled: true, short: -1, medium: 0, deep: 0.9 },
 };

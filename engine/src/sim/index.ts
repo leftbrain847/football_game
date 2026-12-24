@@ -35,6 +35,7 @@ export * from './moveDisks';
 export * from './body';
 export * from './qbTick';
 export * from './next/qb_body';
+export * from './next/qb_drop';
 export * from './next/qb_pump';
 export * from './next/qb_pump_bite';
 export * from './collide';
