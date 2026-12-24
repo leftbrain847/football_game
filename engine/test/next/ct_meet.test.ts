@@ -67,6 +67,18 @@ describe('where the ball meets him', () => {
     expect(moved).toBeGreaterThan(20);
     expect(flown).toBeGreaterThan(moved);
   });
+  it('is drawn coming to his hands when it is in his reach, by a smooth bend; out of it, off, or early, it flies true', () => {
+    const at = (off: number, leftMs: number, cfg = ON) => { const s = up({ off, leftMs }); return { drawn: renderView(s, cfg).ball.pos, me: s.disks.find((d) => d.id === s.ball.targetId)!.pos, to: s.ball.to }; };
+    const near = at(1.2, 0);
+    expect(near.drawn).toEqual(near.me);
+    expect(at(1.2, 0, OFF).drawn).toEqual(near.to);
+    expect(at(6, 0).drawn).toEqual(near.to);
+    expect(at(1.2, M.handsMs).drawn).toEqual(at(1.2, M.handsMs, OFF).drawn);
+    // Out at the edge of his reach it bends less and less: nothing snaps as he comes into it.
+    let last = at(1, 0).drawn.x - near.to.x;
+    for (let off = 1; off < 4; off += 0.05) { const x = at(off, 0).drawn.x - near.to.x; expect(Math.abs(x - last)).toBeLessThan(0.4); last = x; }
+    expect(last).toBeCloseTo(0);
+  });
   it('a giant’s hands go further, and the arc keeps up with them', () => {
     const at = (heightIn: number) => caughtAt(fly(up({ heightIn, leftMs: 700 }), { 200: 'high' }).states.at(-1)!).heightYds / (heightIn / 36);
     expect(at(156)).toBeCloseTo(at(72));
