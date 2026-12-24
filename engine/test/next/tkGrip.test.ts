@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { applyHumanInputs, canMove, createPlay, fromJsonl, goalLineY, runPlay, speedScale, startMove, step, tackled, toJsonl, yacTick, type DeepPartial, type GameConfig, type PlayerInput, type PlayState, type Ratings, type ResolvedConfig, type ScheduledInput, type Stone } from '../../src';
 import { escapeChance, finishHeld, gripEdge, gripOrDown, gripTick } from '../../src/sim/next/tk_grip';
+import { startStumble, stumbleOf } from '../../src/sim/next/bc_stumble';
 import { SETUP, fullConfig, play } from '../helpers';
 
 // Wraps, drags and gang tackles (`next.tk`, sim/next/tk_grip.ts).
@@ -232,6 +233,25 @@ describe('wraps and drags: on', () => {
     const cfg = held(900), x = scene(cfg), s = wrap(cfg, x);
     const t = gripTick({ ...s, disks: s.disks.map((d) => (d.id === x.t.id ? { ...d, dormant: true as const } : d)) }, cfg, tackled);
     expect(t.yac!.grip).toBeUndefined();
+  });
+
+  it('with stumbles on too: a held man never stumbles, and a stumbling one is not dragged', () => {
+    const cfg = held(900), x = scene(cfg), s = wrap(cfg, x);
+    expect(startStumble(s, x.t.id, 1, cfg)).toBe(s);
+    const off = startStumble(x.s, x.t.id, 0.2, cfg);
+    expect(stumbleOf(off, x.c.id)).not.toBeNull();
+    expect(gripOrDown(off, x.c, x.t, cfg, 'wrap', true, tackled).phase).toBe('resolved');
+    const both = fullConfig({ next: { tk: { enabled: true }, bc: { enabled: true } } });
+    for (let seed = 1; seed <= 60; seed++) {
+      let st = createPlay(both, { ...SETUP, seed, yardsToGoal: 60 });
+      st = step(st, [{ type: 'setRun', runId: PLAYS[seed % 4]!, dir: 1 }, { type: 'snap' }], both);
+      for (let i = 0; i < 300 && st.phase === 'live'; i++) {
+        st = step(st, [], both);
+        if (st.yac?.grip) expect(stumbleOf(st, st.yac.carrierId)).toBeNull();
+      }
+      expect(st.phase).toBe('resolved');
+      expect(st.yac?.grip).toBeUndefined();
+    }
   });
 
   it('whole snaps: they happen, always end, and a logged one replays bit for bit', () => {

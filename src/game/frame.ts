@@ -46,9 +46,12 @@ export function yawOf(facing: number, offense: Team): number {
   return offense === 0 ? yaw : yaw + Math.PI;
 }
 
+/** A spot in whole yards to the goal, never on a goal line: a ball half a foot out is at the 1, not the 0. */
+export const wholeSpot = (yardsToGoal: number, lengthYds: number): number => Math.min(Math.round(lengthYds) - 1, Math.max(1, Math.round(yardsToGoal)));
+
 /** "Ball on": yards to the goal as the field reads them, from the offense's side (`OWN 25`, `50`, `OPP 34`), on a field `lengthYds` long. */
 export function ballOn(yardsToGoal: number, own: string, theirs: string, lengthYds = 100): string {
-  const y = Math.round(yardsToGoal), mid = lengthYds / 2;
+  const y = wholeSpot(yardsToGoal, lengthYds), mid = lengthYds / 2;
   if (y === mid) return String(mid);
   return y < mid ? `${theirs} ${y}` : `${own} ${Math.round(lengthYds) - y}`;
 }

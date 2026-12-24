@@ -25,6 +25,7 @@ import { DEFAULT_NEXT_BZ, type NextBzConfig } from './bz';
 import { DEFAULT_NEXT_FX, type NextFxConfig } from './fx';
 import { DEFAULT_NEXT_RD, type NextRdConfig } from './rd';
 import { DEFAULT_NEXT_WX, type NextWxConfig } from './wx';
+import { DEFAULT_NEXT_PL, type NextPlConfig } from './pl';
 
 export interface NextConfig {
   tk: NextTkConfig;
@@ -50,6 +51,7 @@ export interface NextConfig {
   fx: NextFxConfig;
   rd: NextRdConfig;
   wx: NextWxConfig;
+  pl: NextPlConfig;
 }
 
 export const DEFAULT_NEXT: NextConfig = {
@@ -76,4 +78,5 @@ export const DEFAULT_NEXT: NextConfig = {
   fx: DEFAULT_NEXT_FX,
   rd: DEFAULT_NEXT_RD,
   wx: DEFAULT_NEXT_WX,
+  pl: DEFAULT_NEXT_PL,
 };

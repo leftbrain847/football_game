@@ -12,5 +12,7 @@
 
 - 21:41 `du-get_off` review: FAIL, then fixed ("Too late" could never show; mashing through the snap; one get-off a snap). Second review next. Related tests: 883 passed, 1 skipped before these fixes.
 
+- 22:16 `du-get_off` reviewed twice (PASS WITH NITS, nits fixed), Controls sheet added. `du-strip_sack` built, review next. #431 brought up to `main` after #449 and back in the CI queue. All of it is in IN's test build. Found with everything on: zone matching makes the passer hold the ball on quick calls, sacks 6% to 17% (told CV, #445).
+
 ## Questions
 None yet.

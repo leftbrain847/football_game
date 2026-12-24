@@ -11,7 +11,7 @@ export interface NextDrawing {
 }
 
 export const NEXT_DRAWING: readonly NextDrawing[] = [
-  { id: 'mo', title: 'Movement', note: 'Defenders backpedal and shuffle facing the ball, and runners lean into their cuts.' },
+  { id: 'mo', title: 'Movement', note: 'Men plant, stop and lean with weight, face the ball, throw from the platform they are on and tap their toes in bounds.' },
 ];
 
 /** Is a drawing feature in force? */
