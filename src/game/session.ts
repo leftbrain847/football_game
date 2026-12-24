@@ -53,6 +53,7 @@ import { emptyBox, kickersOf, lineupFor, shortName, tallyPlay, withLongs, withPe
 import type { BookEntry } from '../league/adapt/staff';
 import type { FlowConfig } from './config';
 import type { LiveLog } from './live_log';
+import { flagged, flagRecord, type FlagRecord } from './next/wx_flags';
 
 /** One play in the game log. */
 export interface PlayRecord {
@@ -62,6 +63,8 @@ export interface PlayRecord {
   yards: number;
   headline: string;
   detail: string;
+  /** A penalty flag on the play (`next.wx.flags`), in words; absent when none was thrown. */
+  flag?: FlagRecord;
 }
 
 export interface GameState {
@@ -483,8 +486,9 @@ export function finishPlay(g: GameState, play: PlayState, playId: string, cfg: R
   }
   const series = applyPlay(g.series, play, cfg, tape?.events);
   const last = series.last ?? { outcome: 'continue' as const, yards: 0 };
-  const words = describePlay(result, last.outcome, last.yards);
-  const record: PlayRecord = { offense, playId, outcome: last.outcome, yards: last.yards, ...words };
+  const flag = flagRecord(g.series, series);
+  const words = flagged(describePlay(result, last.outcome, last.yards), flag);
+  const record: PlayRecord = { offense, playId, outcome: last.outcome, yards: last.yards, ...words, ...(flag ? { flag } : {}) };
   // The box keeps each player's longest run and catch (`withLongs`), so careers can tell a career long.
   const tallied = tape && Object.keys(tape.onField).length ? withLongs(g.box, tallyPlay(g.box, play, tape.events, tape.onField, last.outcome, last.yards, houseRuling(series.last, cfg))) : g.box;
   const clock = g.clock ? afterPlay(g.series, series, g.clock, clockEventOfPlay(g.series, series, play, cfg), cfg) : g.clock;

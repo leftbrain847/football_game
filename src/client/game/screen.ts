@@ -235,6 +235,7 @@ import { controlAt, DEFAULT_CONTROL_PLACES, dropControl, picksUpOnLongPress, res
 import { loadRunRealism, runRealismPanel, saveRunRealism } from '../run_realism';
 import { runRealismLayer } from '../../game/run_realism';
 import { DEFAULT_NEXT_SETTINGS, nextLayers } from '../../game/next';
+import { FLAG_SCREEN, flagAsk, flagged, flagPop, NO_FLAGS, withAnswer, type FlagAnswer } from '../../game/next/wx_flags';
 import { loadNext, nextPanel, saveNext } from './next/panel';
 import { sharedLevel, sharedLevelWords } from '../../game/shared_level';
 import { DEFAULT_STICK_PACE, autoPaceLayer, paceStep, paceZone, type PaceZone } from '../../game/pace';
@@ -1057,6 +1058,8 @@ export function runGame(
   let lgTakeOver = false;
   // Your try picker is up (your touchdown's whistle): the play is over, so the engine isn't stepped and nothing is taken down.
   let lgTryOpen = false;
+  // Your answer to a flag on them (`next.wx.flags`), at the whistle: the card up (play time left, the answer if you leave it), and whether this snap was asked.
+  let flagCard: { leftMs: number; auto: FlagAnswer } | null = null, flagAsked = false;
   let game: GameState = lg ? lg.state() : newGame(opts.seed ?? randomSeed(), base, F.clocked, !!opts.leagueRules);
   perfInfo(() => `league seed ${EDITOR.leagueSeed} · game seed ${game.seed}\nhome ${home.id} ${home.city} ${home.nickname}\naway ${away.id} ${away.city} ${away.nickname}`);
   // The game's play log (src/game/live_log.ts): every snap played or simmed here, handed over at the final whistle.
@@ -1168,7 +1171,7 @@ export function runGame(
   let nextGame = shared ? DEFAULT_NEXT_SETTINGS : loadNext(diffStore);
   const realismLayers = (): DeepPartial<LayeredConfig>[] => {
     const l = runRealismLayer(realism);
-    return [...(Object.keys(l).length ? [l] : []), ...nextLayers(nextGame)];
+    return [...(Object.keys(l).length ? [l] : []), ...nextLayers(nextGame), ...(nextGame.on && (tut || repRun || game.try) ? [NO_FLAGS] : [])];
   };
   // The tutorial's test setup: who plays each spot of the lessons (stored, so a scenario runs again).
   let testSetup = loadTestSetup(diffStore);
@@ -2111,6 +2114,8 @@ export function runGame(
     lgMine = null;
     lgTry = undefined;
     lgTryOpen = false;
+    flagCard = null;
+    flagAsked = false;
     coachIn = [];
     openTrack = {};
     coverage = [];
@@ -2659,9 +2664,36 @@ export function runGame(
     hud.setHint('');
   }
 
+  /** A flag on them on a snap you played: your answer, on a card, before the play counts. False: nothing to ask. */
+  function askFlag(now: number): boolean {
+    if (flagAsked || watching || game.try || (lg && !lgMine)) return false;
+    flagAsked = true;
+    const ask = flagAsk(game.series, curr, cfg(), tape, 0);
+    if (!ask) return false;
+    whistledAt = now;
+    flagCard = { leftMs: FLAG_SCREEN.holdMs, auto: ask.auto };
+    const pick = (a: FlagAnswer, word: string, what: string) => el('button', { className: 'try-opt', onClick: () => answerFlag(a) }, [el('b', { text: word }), el('span', { text: what })]);
+    hud.controls(el('div', { className: 'picker try-picker flag-card' }, [el('div', { className: 'picker-head' }, [el('span', { className: 'picker-title', text: ask.title })]), el('div', { className: 'try-grid' }, [pick('decline', FLAG_SCREEN.words.decline, ask.decline), pick('accept', FLAG_SCREEN.words.accept, ask.accept)])]));
+    hud.setHint('');
+    return true;
+  }
+
+  /** Your answer goes on the snap as a layer (its log keeps it), and the whistle goes on. */
+  function answerFlag(a: FlagAnswer): void {
+    if (!flagCard) return;
+    flagCard = null;
+    const was = np;
+    if (lgMine) lgMine = lg!.answerFlag(lgMine, a);
+    np = lgMine ? lgMine.next : withAnswer(np, a);
+    if (spikeOf === was) spikeOf = np;
+    whistledAt = null;
+    onWhistle(performance.now());
+  }
+
   function onWhistle(now: number): void {
     if (tut) return lessonWhistle(now);
     if (repRun) return repWhistle(now);
+    if (askFlag(now)) return;
     // A league snap of yours that scored: your try is taken in the same step, so you pick it first.
     if (lg && lgMine && lgTry === undefined && lg.yourTouchdown(lgMine, curr, tape)) {
       whistledAt = now;
@@ -2686,7 +2718,7 @@ export function runGame(
     const nextOffense = game.series.drive?.offense;
     if (nextOffense !== undefined && nextOffense !== field.offenseNow()) preBuildIncoming(nextOffense);
     stage = advance(stage, { type: 'whistle' });
-    const big = r.outcome === 'touchdown' || r.yards >= F.bigPlayYds || r.outcome === 'interception';
+    const big = !r.flag?.accepted && (r.outcome === 'touchdown' || r.yards >= F.bigPlayYds || r.outcome === 'interception');
     if (big) {
       venue.stadium.cheer(1);
       cheerUntil = now + C.cheerMs;
@@ -2696,7 +2728,8 @@ export function runGame(
     const who = r.offense === 1 ? `${away.abbreviation}: ` : '';
     // Your stop gets the credit; with franchise rosters, so do the players who made the play.
     const words = spiked ? { headline: AW.words.spiked, detail: AW.words.spikedDetail } : curr.result ? describePlay(curr.result, r.outcome, r.yards, { onField: np.onField, you: r.offense === 1 ? humanId : null }) : r;
-    hud.showBanner(`${who}${words.headline}`, withClockNote([words.detail, lg ? lgAfter : ''].filter(Boolean).join(' · ')), good ? 'good' : bad ? 'bad' : 'plain', F.resultHoldMs);
+    const said = flagged(words, r.flag);
+    hud.showBanner(`${who}${said.headline}`, withClockNote([said.detail, lg ? lgAfter : ''].filter(Boolean).join(' · ')), good ? 'good' : bad ? 'bad' : 'plain', F.resultHoldMs);
     // The coaching note: a quiet line after your snaps (your throws and your carrier's moves), when it's on.
     if (COACH.inGames && r.offense === 0 && !watching && !spiked) {
       const note = coachNote(tape, coachIn, cfg().moves, COACH);
@@ -3147,6 +3180,10 @@ export function runGame(
     // snap shows; nothing pressed reaches it. A league snap you play steps the engine here, as any snap you play.
     let played: PlayState | null = null;
     if (lgTryOpen) return;
+    if (flagCard) {
+      if ((flagCard.leftMs -= cfg().sim.tickMs) <= 0) answerFlag(flagCard.auto);
+      return;
+    }
     if (lg && !lgMine) {
       const shown = pending.some((i) => i.type === 'snap');
       pending = [];
@@ -3176,6 +3213,8 @@ export function runGame(
       // Oklahoma Run pops its own words with the points for a beat (`drillScore`); a move that was held still says so.
       if (said && !(drillRun && said.tone === 'good')) hud.pop(drillRun ? OKLAHOMA.words.held : said.text, said.tone, MV.calloutMs);
     }
+    const flag = curr.events.length > 0 ? flagPop(curr.events) : null;
+    if (flag) hud.pop(flag, curr.events.some((e) => e.type === 'flag' && (e.side === 'offense') === (np.offense === 0)) ? 'bad' : 'good', MV.calloutMs);
     if (defending()) {
       humanId = curr.human?.id ?? humanId;
       const said = curr.events.length > 0 ? calloutFor(curr.events, humanId, D) : null;

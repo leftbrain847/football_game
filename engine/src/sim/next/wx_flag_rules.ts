@@ -11,6 +11,8 @@ import { goalLineY } from '../field';
 import type { PlayState, SimEvent } from '../state';
 import { flagsOf, type FlagEvent } from './wx_flags';
 
+export { flagsOf } from './wx_flags';
+
 type Apply = (series: SeriesState, play: PlayState, config: ResolvedConfig, events?: readonly SimEvent[]) => SeriesState;
 type Fresh = (offense: Team, yardsToGoal: number, config: ResolvedConfig, spotX?: number) => DriveState;
 

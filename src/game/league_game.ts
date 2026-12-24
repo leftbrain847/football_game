@@ -22,11 +22,12 @@ import type { LineupPlayer, TeamLineup } from '../franchise';
 import type { PlayerId } from '../franchise/types';
 import type { GameResult, GameRun, GameView, PeekedStep, PreparedSnap, SnapOverride, StepResult, TimedInput } from '../league/match';
 import { COL, KICK_KIND, PLAY_KINDS, SLOTS, stateCheck, type Warehouse } from '../league/playlog';
-import { replayPlay, snapOf } from '../league/replay';
+import { replayPlay, snapOf, type ReplayedPlay } from '../league/replay';
 import type { TeamStaff } from '../league/adapt/staff';
 import { describePlay, tryChoices, YOU_PLAY, type ClockNote, type GameState, type NextPlay, type PlayRecord } from './session';
 import type { Stage } from './flow';
 import { flipLayers } from './flip';
+import { flagged, flagRecord, withAnswer, type FlagAnswer, type FlagRecord } from './next/wx_flags';
 
 /** A snap of a taken step, as the screen draws it: the row, what the engine takes, who is on the field, the result's check. */
 export interface WatchedSnap {
@@ -130,6 +131,14 @@ export function seatedClock(c: Readonly<GameClock>, seat: Team): GameClock {
   };
 }
 
+/** The flag on a row's snap in words (`next.wx.flags`), its answer read from the row's own layers; null when none was thrown. */
+function flagOfRow(wh: Warehouse, i: number, rep: ReplayedPlay): FlagRecord | null {
+  if (!rep.events.some((e) => e.type === 'flag')) return null;
+  const r = wh.plays[i]!, { config, setup } = snapOf(wh, i);
+  const before: SeriesState = { score: [0, 0], plays: 0, last: null, drive: { offense: r[COL.offense] as Team, down: setup.down, distance: setup.distance, yardsToGoal: setup.yardsToGoal, spotX: rep.state.spotX, plays: 0 } };
+  return flagRecord(before, applyPlay(before, rep.state, config, rep.events));
+}
+
 /** The words for a step's rows (scrimmage snaps, tries and kicks), as the screen's game log keeps them (offense as seen from `seat`). */
 function recordsOf(wh: Warehouse, rows: readonly number[], ids: ReadonlyMap<number, string> = new Map(), seat: Team = 0): PlayRecord[] {
   const out: PlayRecord[] = [];
@@ -148,8 +157,8 @@ function recordsOf(wh: Warehouse, rows: readonly number[], ids: ReadonlyMap<numb
       continue;
     }
     const outcome = (SERIES_OUTCOMES[r[COL.outcome]!] ?? 'continue') as SeriesOutcome, yards = r[COL.yards]! / 100;
-    const res = replayPlay(wh, i).state.result;
-    out.push({ offense, playId: id, outcome, yards, ...(res ? describePlay(res, outcome, yards) : { headline: outcome, detail: '' }) });
+    const rep = replayPlay(wh, i), res = rep.state.result, flag = flagOfRow(wh, i, rep);
+    out.push({ offense, playId: id, outcome, yards, ...flagged(res ? describePlay(res, outcome, yards) : { headline: outcome, detail: '' }, flag), ...(flag ? { flag } : {}) });
   }
   return out;
 }
@@ -354,6 +363,12 @@ export class LeagueGame {
     if (!local.result || l.peeked.kind !== 'snap') return false;
     const after = applyPlay(l.peeked.series, local, l.snap.config, events);
     return after.last?.outcome === 'touchdown' && after.score[this.seat] > l.peeked.series.score[this.seat];
+  }
+
+  /** A snap you played with your answer to its flag (`next.wx.flags`): one more layer on the step's override, so its row keeps it. */
+  answerFlag(l: YourLineup, answer: FlagAnswer): YourLineup {
+    const next = withAnswer(l.next, answer);
+    return { ...l, next, ov: { ...l.ov, layers: next.layers }, snap: { ...l.snap, config: next.config } };
   }
 
   /** Your try, by its place in the screen's try picker (`tryChoices`), as the override's `try`. */

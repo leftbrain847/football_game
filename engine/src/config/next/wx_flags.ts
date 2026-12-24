@@ -82,7 +82,7 @@ export const DEFAULT_NEXT_FLAGS: NextFlagsConfig = {
   interference: {
     earlyMs: 250,
     touchYds: 0.1,
-    closeYdsPerS: 2,
+    closeYdsPerS: 2.5,
     ballCos: 0.65,
     throughCos: -0.3,
     person: { closeYdsPerS: 1.5, earlyJumpCloseYdsPerS: 0.5 },
