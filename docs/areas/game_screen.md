@@ -161,7 +161,7 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Nothing merged yet.
 
 ### RF
-- Nothing merged yet.
+- `src/game/next/rf.ts` is ready: the settings row "Run defense" turns on `next.rf` (engine notes, RF). No drawing or control of its own.
 
 ### MQ
 - Nothing merged yet.
@@ -185,7 +185,7 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Nothing merged yet.
 
 ### PD
-- Nothing merged yet.
+- A press and a switch in the same tick: mid-play `takeDefender` (screen.ts) leaves the state to the next tick, so the dive stays with the man who pressed it and the logged snap replays. Test: `test/game/switch_after_press.test.ts`.
 
 ## Next
 - A design naming a non-back carrier (`carrierIdOf(program)`, league area) is drawn right on its picker card (`diagram.ts` `runLine`/`playDiagram` take `carrierId`), but the screen's live `applyNow({ type: 'callPlay' ... })` calls don't pass `carrierId` yet, so played live it falls back to the first back: pass it where a designed play is called.

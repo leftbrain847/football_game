@@ -7,6 +7,7 @@ import type { ScreenState } from './next/pb_screen';
 import type { ShotState } from './next/pb_shot';
 import type { WideState } from './next/pb_wide';
 import type { DuBody } from './next/du_ball';
+import type { RfLine } from './next/rf_fits';
 import { isReceiverRole, type DiskRole } from '../config/disk';
 import type { AfterCatch, PathEnd } from '../config/path';
 import type { Ratings } from '../config/ratings';
@@ -26,6 +27,7 @@ import type { Platform } from './next/qb_body';
 import type { PumpState } from './next/qb_pump_bite';
 import type { QbDecision } from '../policies/qbPolicy';
 import type { AtLine } from './next/ps_line';
+import type { CvMemory } from './next/cv_match';
 
 export const PHASES = ['presnap', 'live', 'resolved'] as const;
 export type Phase = (typeof PHASES)[number];
@@ -278,6 +280,8 @@ export interface DefenseMemory {
   look: CoverageType | null;
   /** Who has which job chasing the carrier (`config.next.pu`, sim/next/pu_pursuit.ts). Absent with it off. */
   pursuit?: PursuitJobs;
+  /** Next gameplay's zones (`next.cv`): who has whom. Absent while it's off. */
+  cv?: CvMemory;
 }
 
 export interface QbState {
@@ -396,6 +400,8 @@ export interface LineState {
   pullers?: string[];
   /** Run blocking past the line (`next.ru`, sim/next/ru_second_level.ts). Absent with it off. */
   ru?: RuLine;
+  /** Run fits that hold (`next.rf`, sim/next/rf_fits.ts). Absent with it off. */
+  rf?: RfLine;
 }
 
 /** The defender the person controls (playing defense). */
