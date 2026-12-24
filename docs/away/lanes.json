@@ -133,6 +133,18 @@
    "repo": "leftbrain847/football_game",
    "prefix": "pt-",
    "done": false
+  },
+  {
+   "lane": "QB2",
+   "repo": "leftbrain847/football_game",
+   "prefix": "qb2-",
+   "done": false
+  },
+  {
+   "lane": "OL2",
+   "repo": "leftbrain847/football_game",
+   "prefix": "ol2-",
+   "done": false
   }
  ]
 }
