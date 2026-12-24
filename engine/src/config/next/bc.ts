@@ -6,6 +6,17 @@ import type { RatingKey } from '../ratings';
  * back with his ratings and the stick. At 1 he has his feet under him; at 0 he goes down where he falls.
  */
 export interface StumbleConfig {
+  /**
+   * A tackle that would have held but only clips him (`glances`): he keeps his feet for now, and stumbles. The chance
+   * for a tackler at the very end of his reach (none inside `glanceFromReach` of it, a straight line between), from
+   * square in front…
+   */
+  glance: number;
+  /** …plus this from straight behind (half from the side)… */
+  glanceBehind: number;
+  /** …plus these weights times the carrier's rating deltas (−1 at 0, +1 at 100). */
+  glanceRatings: Partial<Record<RatingKey, number>>;
+  glanceFromReach: number;
   /** Chance a free tackler's miss sends him stumbling: this for a neutral man hit square… */
   chance: number;
   /** …plus this from straight behind (none from square in front, half from the side)… */
@@ -34,9 +45,13 @@ export interface StumbleConfig {
    * run under him), none across it, and the same lost pulling straight against it.
    */
   stickPerS: number;
-  /** An engine-run carrier's own feet, as if he held the stick this well (0–1), plus his awareness delta times `aiPerAwareness`. */
+  /**
+   * An engine-run carrier's own feet, as if he held the stick this well (−1–1): this, plus his awareness delta times
+   * `aiPerAwareness`, give or take `aiSpread` (one seeded draw a stumble).
+   */
   aiStick: number;
   aiPerAwareness: number;
+  aiSpread: number;
   /** Balance gained a second per rating delta. */
   ratingsPerS: Partial<Record<RatingKey, number>>;
   /** At balance 0 his top speed is multiplied by this (1 at full balance, straight line between). */
@@ -66,13 +81,14 @@ export const DEFAULT_NEXT_BC: NextBcConfig = {
   // First numbers, by feel: a light stumble the stick saves in about half a second, a hard one that takes him down in
   // about the same when nobody helps. How often each happens is measured in engine/test/next/bc_stumble.test.ts.
   stumble: {
+    glance: 0.16, glanceBehind: 0.14, glanceRatings: { agility: 0.08, strength: 0.08 }, glanceFromReach: 0.6,
     chance: 0.3, chanceBehind: 0.2, chanceDive: 0.15, chancePerWeightUnit: 0.05,
     chanceRatings: { agility: 0.12, strength: 0.12 }, minChance: 0.05, maxChance: 0.75,
     afterMove: { truck: 0.25, stiffArm: 0.12 },
     start: 0.75, severityCost: 0.5, hitAgainCost: 0.35,
-    fallPerS: 0.75, fallAtSpeedPerS: 0.35, stickPerS: 2, aiStick: 0.65, aiPerAwareness: 0.2,
+    fallPerS: 0.9, fallAtSpeedPerS: 0.4, stickPerS: 3, aiStick: 0.55, aiPerAwareness: 0.2, aiSpread: 0.45,
     ratingsPerS: { agility: 0.5, strength: 0.25 },
-    speedAtZero: 0.5, turnScale: 0.4, hitSpeedKeep: 0.85, lurchYps: 1.6,
+    speedAtZero: 0.6, turnScale: 0.4, hitSpeedKeep: 0.9, lurchYps: 1.6,
     tackleFactor: 1.15, fumbleFactor: 1.5, fallYds: 1, graceMs: 500,
   },
 };

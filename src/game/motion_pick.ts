@@ -181,6 +181,9 @@ export const newPickState = (): PickState => ({ cue: null, tick: -1 });
 
 const clamp = (x: number, [lo, hi]: [number, number]) => Math.min(hi, Math.max(lo, x));
 
+/** Whether this carrier went down on his own this tick, out of a stumble: the man credited with the tackle isn't on him. */
+const stumbleFall = (events: readonly SimEvent[], carrierId: string | null): boolean => events.some((e) => e.type === 'stumble' && e.phase === 'fall' && e.carrierId === carrierId);
+
 /** The one-shot this player's events start, if any (the last that applies wins). */
 export function cueOf(i: MotionInput, c: MotionPickConfig): { action: string; rate: number; from?: number; holds?: boolean } | null {
   let cue: { action: string; rate: number; from?: number; holds?: boolean } | null = null;
@@ -198,6 +201,7 @@ export function cueOf(i: MotionInput, c: MotionPickConfig): { action: string; ra
   };
   // A man this tick's move beat (a juke or a hurdle) keeps his reaction: a broken tackle on him in the same tick doesn't drop him.
   const beaten = i.events.some((x) => x.type === 'move' && x.defenderId === i.id && x.outcome === 'beat');
+  const tripped = stumbleFall(i.events, i.id);
   for (const e of i.events) {
     switch (e.type) {
       case 'handoff': if (e.fromId === i.id) set('handoff'); else if (e.toId === i.id) set('handoff_take'); break;
@@ -209,11 +213,13 @@ export function cueOf(i: MotionInput, c: MotionPickConfig): { action: string; ra
       case 'engage': if (e.blockerId === i.id) set('block_engage'); break;
       case 'shed': if (e.rusherId === i.id) set('rush_rip'); break;
       case 'rushMove': if (e.defenderId === i.id) set(e.made ? 'rush_swim' : 'rush_rip'); break;
-      case 'tackle': if (e.tacklerId === i.id) set('tackle_wrap'); else if (e.carrierId === i.id) set('fall'); break;
+      case 'tackle': if (stumbleFall(i.events, e.carrierId)) break; if (e.tacklerId === i.id) set('tackle_wrap'); else if (e.carrierId === i.id) set('fall'); break;
       case 'sack': if (e.rusherId === i.id) set('tackle_wrap'); else if (e.qbId === i.id) set('fall'); break;
       case 'dive': if (e.defenderId === i.id) set('tackle_dive'); break;
       case 'brokenTackle': if (e.defenderId === i.id && !beaten) set('fall'); break;
-      case 'touchdown': if (e.scorerId === i.id) set('celebrate'); break;
+      case 'touchdown': if (e.scorerId === i.id && !tripped) set('celebrate'); break;
+      // Next gameplay: knocked off balance he staggers to that side; going down on his own he falls on his front.
+      case 'stumble': if (e.carrierId === i.id && e.phase !== 'recover') set(e.phase === 'fall' ? 'fall_forward' : e.side > 0 ? 'stumble' : 'stumble_l'); break;
       case 'move': {
         if (e.carrierId !== i.id) break;
         const a = moveAction(e.move, e.dir);
@@ -265,6 +271,8 @@ export function loopOf(i: MotionInput, c: MotionPickConfig): MotionPick {
 export function pickMotion(st: PickState, i: MotionInput, c: MotionPickConfig = DEFAULT_MOTION_PICK): { state: PickState; pick: MotionPick } {
   let cue = st.cue, fresh = false, slid = st.slid ?? false;
   if (i.tick !== st.tick) {
+    // He has his feet again: the stagger ends there and he runs on.
+    if (cue && i.events.some((e) => e.type === 'stumble' && e.phase === 'recover' && e.carrierId === i.id)) cue = null;
     const n = cueOf(i, c);
     if (n) {
       const from = n.from ?? 0, hold = n.holds ? c.catchHoldS[n.action] : undefined;
@@ -489,6 +497,7 @@ export function contactsOf(
         break;
       }
       case 'tackle':
+        if (stumbleFall(view.events, e.carrierId)) break;
         add('tackle', e.tacklerId, e.carrierId, { dive: e.tacklerId in mem, holds: 'both' });
         break;
       case 'sack':
@@ -498,7 +507,7 @@ export function contactsOf(
         // Forward progress: the man on him when the whistle went brings him down.
         const cid = view.ball.carrierId ?? e.result.winnerId ?? e.result.targetId;
         const car = cid ? by.get(cid) : undefined;
-        if (!car || out.some((k) => k.bId === car.id)) break;
+        if (!car || out.some((k) => k.bId === car.id) || stumbleFall(view.events, car.id)) break;
         // A touchdown spotted ahead of his body (forward progress over the plane) is a tackle too; one he ran or caught in isn't.
         const progress = e.result.reason === 'touchdown' && view.ball.status === 'dead' && !!view.ball.pos && view.ball.pos.y - car.pos.y > c.progressTd.aheadYds && !view.events.some((x) => x.type === 'catch');
         if (e.result.reason !== 'whistle' && !progress) break;

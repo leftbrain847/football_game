@@ -5,7 +5,7 @@
  * One number, `balance` (0–1). A hit starts it low and pushes him across his line; it drains by itself and comes back
  * with his ratings and the stick: held the way he is lurching, his feet run under him; pulled against it, he trips.
  * At 1 he runs on, at 0 he goes down. Seeded: the draws are side draws (`mix`), so the play's own rolls are untouched
- * and a snap with no stumble in it plays exactly as with the feature off.
+ * and a snap where nothing glances or stumbles plays exactly as with the feature off.
  */
 import type { ResolvedConfig } from '../../config/game';
 import * as det from '../../math/det';
@@ -29,6 +29,8 @@ export interface StumbleState {
   balance: number;
   /** The way he is lurching (unit, field frame): the stick this way steadies him. */
   lean: Vec;
+  /** How well an engine-run carrier's feet answer this time (−1…1, seeded; `aiSpread` scales it). */
+  feet: number;
   /** Set once he recovers (`balance` 1): no new stumble before it. */
   graceUntilMs?: number;
 }
@@ -64,15 +66,32 @@ export const stumbleTurn = (state: PlayState, id: string, config: ResolvedConfig
 export const stumbleTackleFactor = (state: PlayState, id: string, config: ResolvedConfig): number => (stumbleOf(state, id) ? config.next.bc.stumble.tackleFactor : 1);
 export const stumbleFumbleFactor = (state: PlayState, id: string, config: ResolvedConfig): number => (stumbleOf(state, id) ? config.next.bc.stumble.fumbleFactor : 1);
 
+/** Where the tackler stands against his run: 0 square in front, 0.5 beside him, 1 straight behind. */
+function behindShare(carrier: Stone, tackler: Stone): number {
+  const h = headingOf(carrier);
+  const to = unit({ x: tackler.pos.x - carrier.pos.x, y: tackler.pos.y - carrier.pos.y }) ?? h;
+  return (1 - (h.x * to.x + h.y * to.y)) / 2;
+}
+
 /** The chance a free tackler's miss sends the carrier stumbling: the angle, a dive, the two weights, the carrier's feet and strength. */
 export function stumbleChance(carrier: Stone, tackler: Stone, dive: boolean, config: ResolvedConfig): number {
   const C = config.next.bc.stumble;
-  const h = headingOf(carrier);
-  const to = unit({ x: tackler.pos.x - carrier.pos.x, y: tackler.pos.y - carrier.pos.y }) ?? h;
-  const behind = (1 - (h.x * to.x + h.y * to.y)) / 2;
-  let p = C.chance + C.chanceBehind * behind + (dive ? C.chanceDive : 0) - C.chancePerWeightUnit * weightEdgeUnits(carrier, tackler, config);
+  let p = C.chance + C.chanceBehind * behindShare(carrier, tackler) + (dive ? C.chanceDive : 0) - C.chancePerWeightUnit * weightEdgeUnits(carrier, tackler, config);
   for (const [k, w] of Object.entries(C.chanceRatings) as [keyof typeof C.chanceRatings, number][]) p -= w * ratingDelta(carrier, k, config.ratings);
   return Math.max(C.minChance, Math.min(C.maxChance, p));
+}
+
+/**
+ * Hook for the tackle (`sim/yac.ts`), asked only of one that would hold: does it only clip him? Likelier at the end of
+ * the tackler's reach and from behind; a side draw, so the play's rolls stand. `share`: his distance over his reach.
+ */
+export function glances(state: PlayState, carrier: Stone, tackler: Stone, share: number, config: ResolvedConfig): boolean {
+  const N = config.next.bc, C = N.stumble;
+  // A man already stumbling is caught by any hand on him.
+  if (!N.enabled || share <= C.glanceFromReach || stumbleOf(state, carrier.id)) return false;
+  let p = C.glance + C.glanceBehind * behindShare(carrier, tackler);
+  for (const [k, w] of Object.entries(C.glanceRatings) as [keyof typeof C.glanceRatings, number][]) p += w * ratingDelta(carrier, k, config.ratings);
+  return mix(state, tackler.id, 7) < p * clamp01((share - C.glanceFromReach) / (1 - C.glanceFromReach));
 }
 
 /**
@@ -98,7 +117,7 @@ export function startStumble(state: PlayState, byId: string, severity: number, c
   };
   // The way his weight is going: half his run, half the shove.
   const lean = unit({ x: h.x + right.x * side, y: h.y + right.y * side }) ?? h;
-  const stumble: StumbleState = { carrierId: carrier.id, byId, startMs: now, balance: clamp01(C.start - C.severityCost * clamp01(severity)), lean };
+  const stumble: StumbleState = { carrierId: carrier.id, byId, startMs: now, balance: clamp01(C.start - C.severityCost * clamp01(severity)), lean, feet: 2 * mix(state, byId, 6) - 1 };
   return {
     ...state,
     stumble,
@@ -110,7 +129,7 @@ export function startStumble(state: PlayState, byId: string, severity: number, c
 /** How well his feet are being run under him (−1…1): the person's stick against the lean, or an engine-run carrier's own. */
 export function stickHelp(state: PlayState, s: StumbleState, carrier: Stone, config: ResolvedConfig): number {
   const C = config.next.bc.stumble;
-  if (config.yac.carrier.control !== 'player') return Math.max(0, Math.min(1, C.aiStick + C.aiPerAwareness * ratingDelta(carrier, 'awareness', config.ratings)));
+  if (config.yac.carrier.control !== 'player') return Math.max(-1, Math.min(1, C.aiStick + C.aiPerAwareness * ratingDelta(carrier, 'awareness', config.ratings) + C.aiSpread * s.feet));
   const stick = unit(state.control);
   return stick ? stick.x * s.lean.x + stick.y * s.lean.y : 0;
 }
@@ -166,7 +185,7 @@ export function stumbleTick(state: PlayState, before: ActiveMove | null, config:
       if (!d) continue;
       const o = decisionOf(state, d.id, 'tackle');
       const dive = o >= 0 && DECISIONS.tackle[o] === 'dive';
-      if (mix(state, d.id, 1) < stumbleChance(carrier, d, dive, config)) s = startStumble(s, d.id, mix(state, d.id, 2), config);
+      if (e.glance || mix(state, d.id, 1) < stumbleChance(carrier, d, dive, config)) s = startStumble(s, d.id, mix(state, d.id, 2), config);
     }
     // A contact move that won still jars him: the hit lands when the beaten man's shove does.
     const p = before?.shove && before.defenderId && !state.moves?.active?.shove ? C.afterMove[before.kind as 'truck' | 'stiffArm'] : undefined;
