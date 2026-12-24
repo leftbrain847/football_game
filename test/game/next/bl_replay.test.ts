@@ -12,7 +12,7 @@ import { base } from '../difficulty_harness';
 it('replays every fumble through the packed log, and draws one tackle: the hit', () => {
   const log = new LiveLog({ seed: 78, home: 'HOME', away: 'AWAY', engine: [{}] });
   const plays = base.plays.entries, ends: string[] = [], forced: (number | null)[] = [];
-  let loose = 0;
+  let loose = 0, pressed = 0;
   for (let n = 0; n < 24; n++) {
     const game = newGame(700 + n, base), playId = plays[n % plays.length]!.id;
     const np = nextPlay(game, base, null, null, [NEXT_BL.layer, { yac: { fumbles: { chancePerTackle: 1 } } }]);
@@ -24,6 +24,8 @@ it('replays every fumble through the packed log, and draws one tackle: the hit',
     let memory: ContactMemory = {};
     for (let k = 0; s.phase !== 'resolved' && k < 3000; k++) {
       if (k === 4) pending.push({ type: 'snap' });
+      // Half the time the person goes for it.
+      if (n % 2 && s.loose && !s.loose.pressMs) pending.push({ type: 'move', move: 'truck' });
       log.inputs(s.tick, pending);
       s = step(s, pending, np.config);
       pending = [];
@@ -36,6 +38,7 @@ it('replays every fumble through the packed log, and draws one tackle: the hit',
     }
     if (s.loose) {
       loose++;
+      if (s.loose.pressMs) pressed++;
       expect(tackles).toEqual([s.loose.tacklerId]);
     }
     log.snap(game, np, playId, s, events, finishPlay(game, s, playId, np.config, DEFAULT_SCREEN.flow, { events, onField: np.onField }).game);
@@ -43,6 +46,7 @@ it('replays every fumble through the packed log, and draws one tackle: the hit',
     forced.push(s.loose ? SLOTS.indexOf(s.loose.tacklerId as (typeof SLOTS)[number]) : null);
   }
   expect(loose).toBeGreaterThan(5);
+  expect(pressed).toBeGreaterThan(2);
   const wh = unpackWarehouse(packWarehouse(log.wh));
   ends.forEach((end, i) => {
     const { state } = replayPlay(wh, i);

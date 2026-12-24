@@ -150,6 +150,20 @@ function recovered(state: PlayState, l: LooseBall, by: Stone | null, how: LooseR
   });
 }
 
+/** The person on offense goes for it (any `move` input while it's loose): his nearest man, for `recover.pressMs`. */
+export function pressLoose(state: PlayState, config: ResolvedConfig): PlayState {
+  const l = state.loose;
+  if (!l || !pressCounts(state, l.pressMs, config)) return state;
+  return { ...state, loose: { ...l, pressMs: state.timeMs } };
+}
+
+/** Whether a press for the loose ball counts now, either side's (`lastMs`: his last one): somebody could win it, and he isn't still up from the last. */
+export function pressCounts(state: PlayState, lastMs: number | undefined, config: ResolvedConfig): boolean {
+  const l = state.loose, R = config.next.bl.recover;
+  if (!l || l.recovery || state.phase !== 'live' || state.timeMs - l.sinceMs < R.afterMs) return false;
+  return lastMs === undefined || lastMs < l.sinceMs || state.timeMs - lastMs >= R.againMs;
+}
+
 /** One tick of a loose ball: out of bounds, tries for it (nearest first), the next hop, or the whistle at `maxMs`. */
 export function looseTick(state: PlayState, config: ResolvedConfig): PlayState {
   const l = state.loose, b = state.ball;
@@ -161,6 +175,8 @@ export function looseTick(state: PlayState, config: ResolvedConfig): PlayState {
     .filter((d) => !d.dormant && !looseDown(l, d.id))
     .map((d) => ({ d, gap: distance(d.pos, at) - sizeOf(config, d) }))
     .sort((p, q) => p.gap - q.gap || compareIds(p.d.id, q.d.id));
+  // The man a press on offense sends: his nearest.
+  const sent = l.pressMs !== undefined && now - l.pressMs <= R.pressMs ? men.find((m) => m.d.side === 'offense')?.d.id : undefined;
   const last = men.find((m) => m.d.side === l.leans) ?? men[0];
   if (now - l.sinceMs >= C.maxMs && last) return recovered(state, l, last.d, 'fall', at, config);
 
@@ -169,17 +185,18 @@ export function looseTick(state: PlayState, config: ResolvedConfig): PlayState {
   if (now - l.sinceMs >= R.afterMs && looseHeight(state, config) <= R.heightYds) {
     const ballYps = det.hypot(l.vel.x, l.vel.y);
     for (const { d, gap } of men) {
-      if (gap > R.reachYds + R.diveYds) break;
+      if (gap > R.reachYds + R.diveYds + R.pressedYds) break;
+      const pressed = d.id === sent || (state.human?.id === d.id && !!state.human.jump && state.human.jump.atMs >= Math.max(l.sinceMs, now - R.pressMs));
+      if (gap > R.reachYds + R.diveYds + (pressed ? R.pressedYds : 0)) continue;
       if ((tries[d.id] ?? 0) > now || (d.stunUntilMs !== null && d.stunUntilMs > now) || !sawIt(l, d, now, config)) continue;
       const foes = men.filter((m) => m.d.side !== d.side);
       const foeYds = foes[0]?.gap ?? Number.POSITIVE_INFINITY;
-      const pressed = state.human?.id === d.id && !!state.human.jump && state.human.jump.atMs >= Math.max(l.sinceMs, now - R.pressMs);
       const how = gap > R.reachYds ? 'dive' : foeYds > R.scoopClearYds ? 'scoop' : 'fall';
       // He leaves his feet only to beat somebody to it (the person's man when he presses).
       if (how === 'dive' && !pressed && foeYds > R.reachYds + R.diveYds) continue;
       const crowd = foes.filter((m) => m.gap <= R.crowdYds).length;
       const raw = R[how] + R.perHands * ratingDelta(d, 'hands', config.ratings) - R.perBallYps * ballYps - R.perOpponent * crowd + (pressed ? R.pressed : 0);
-      const chance = Math.min(R.maxChance, Math.max(R.minChance, raw)) * (d.side === l.leans || pressed ? 1 : R.against * even);
+      const chance = Math.min(R.maxChance, Math.max(R.minChance, raw)) * (d.side === l.leans ? 1 : pressed ? R.pressedAgainst[d.side] : R.against * even);
       tries = { ...tries, [d.id]: now + R.everyMs };
       if (r.next() < chance) return recovered({ ...state, rng: r.rng }, { ...l, tries }, d, how, at, config);
       if (r.next() < R.muff) {

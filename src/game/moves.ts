@@ -212,9 +212,14 @@ export function headingOnScreen(heading: Vec, yawDeg: number, squareDeg: number 
 /** The moves besides the juke that take a side on screen when one was picked: the stiff-arm's arm, the spin's way. */
 const SIDED: readonly MoveKind[] = ['stiffArm', 'spin'];
 
+/** A live loose ball to go for (`next.bl`). */
+export const looseLive = (state: Pick<PlayState, 'loose' | 'phase'>): boolean => state.phase === 'live' && !!state.loose && !state.loose.recovery;
+
 /** The input for a move picked on screen or by key (`null` when no move can start now). */
 export function moveInput(state: PlayState, config: ResolvedConfig, pick: { move: MoveKind; dir?: -1 | 1 }, yawDeg = 0): PlayerInput | null {
   const move = pick.move;
+  // Your fumble is loose (`next.bl`): any arm sends your nearest man for it.
+  if (state.loose) return looseLive(state) ? { type: 'move', move } : null;
   if (!canMove(state, config, move)) return null;
   const c = carrierOf(state);
   // The side picked on screen is read against the runner as the screen shows him (the camera dial's turn, `yawDeg`).
