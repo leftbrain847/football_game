@@ -130,9 +130,9 @@ export async function loadEngineKit(): Promise<PlayerKit> {
     root.add(size);
     const sized = body.girth !== undefined, girth = body.girth ?? 1;
     // The motion measures his hips' height in the world, scale and all, and `size` then scales it again: a body far from
-    // its type's height would float or sink by that much. Past the ordinary band he is measured at scale 1 (inside it he
-    // stays as he has always been drawn).
-    if (sized) size.scale.setScalar(1);
+    // its type's height would float or sink by that much (a 7'0" receiver stood 0.17 m up). With every body size on he is
+    // measured at scale 1; off, everyone stays as he has always been drawn.
+    if (opts.everySize) size.scale.setScalar(1);
     const motion = createMotion(fig, lib, { facing: false, ...(sized && body.scale < BZ_DRAW.plantFromScale ? { plant: false } : {}) });
     size.scale.setScalar(body.scale);
     const stride = (mps: number): number => (sized ? strideMps(mps, body.scale) : mps / body.scale);
