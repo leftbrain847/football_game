@@ -5,7 +5,7 @@ import { massUnits, weightEdgeUnits } from '../../src/sim/body';
 import { bodyRadius } from '../../src/sim/collide';
 import { diskParams } from '../../src/sim/diskParams';
 import { moveChance } from '../../src/sim/moves';
-import { shedScale, sizedBat, sizedFall, sizeShares } from '../../src/sim/next/bz_size';
+import { bulkShed, sizedBat, sizedFall, sizeShares } from '../../src/sim/next/bz_size';
 import type { Stone } from '../../src/sim/state';
 import { tackleChance, tackleReach } from '../../src/sim/yac';
 
@@ -90,12 +90,12 @@ describe('extreme bodies', () => {
 
   it('decide a block by bulk, evenly matched men as before', () => {
     const b = (...xs: Body[]) => xs.map((body) => ({ body }));
-    expect(shedScale({ body: MAN }, b(MAN, MAN), on)).toBe(1);
-    expect(shedScale({ body: GIANT }, b(MAN), off)).toBe(1);
-    expect(shedScale({ body: GIANT }, b(GIANT), on)).toBeCloseTo(1, 9);
-    expect(shedScale({ body: MAN }, b(TINY), on)).toBeGreaterThan(5);
-    expect(shedScale({ body: MAN }, b(GIANT), on)).toBeLessThan(0.2);
-    expect(shedScale({ body: GIANT }, b(MAN, GIANT), on)).toBeLessThan(shedScale({ body: GIANT }, b(MAN, MAN), on));
+    expect(bulkShed({ body: MAN }, b(MAN, MAN), on)).toBe(1);
+    expect(bulkShed({ body: GIANT }, b(MAN), off)).toBe(1);
+    expect(bulkShed({ body: GIANT }, b(GIANT), on)).toBeCloseTo(1, 9);
+    expect(bulkShed({ body: MAN }, b(TINY), on)).toBeGreaterThan(5);
+    expect(bulkShed({ body: MAN }, b(GIANT), on)).toBeLessThan(0.2);
+    expect(bulkShed({ body: GIANT }, b(MAN, GIANT), on)).toBeLessThan(bulkShed({ body: GIANT }, b(MAN, MAN), on));
   });
 
   it('are hurdled, or not, by height', () => {

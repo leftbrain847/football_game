@@ -82,7 +82,7 @@ export function extraMassUnits(p: Sized, config: SizeConfig): number {
 }
 
 /** Times a block's shed rate for the men in it: a giant runs over a child, and no child sheds a giant. */
-export function shedScale(rusher: Sized, blockers: readonly Sized[], config: SizeConfig): number {
+export function bulkShed(rusher: Sized, blockers: readonly Sized[], config: SizeConfig): number {
   if (!sizesOn(config) || blockers.length === 0) return 1;
   const B = config.next!.bz.block;
   const lnBulk = (p: Sized): number => lnW(p, config) + B.perSmallHeightLog * Math.min(0, lnH(p, config));

@@ -10,7 +10,7 @@ import { endPlay } from './endPlay';
 import { pursuitPoint } from './pursuit';
 import { ratingDelta } from './ratings';
 import { massUnits } from './body';
-import { armScale, shedScale, sizedTackle } from './next/bz_size';
+import { armScale, bulkShed, sizedTackle } from './next/bz_size';
 import { compareIds, diskIndex, diskOf, holder, inTrenches, type Engagement, type LineState, type PlayState, type Stone } from './state';
 import type { Tendencies } from '../config/learning';
 import type { SteerCommand } from './steering';
@@ -609,10 +609,10 @@ export function trenchTick(state: PlayState, config: ResolvedConfig): PlayState 
     });
 
     const shed = run ? config.run.shed : L.shed;
-    const double = blockers.length > 1 ? L.shed.doubleTeamFactor : 1;
+    const double = (blockers.length > 1 ? L.shed.doubleTeamFactor : 1) * bulkShed(r, blockers, config);
     // A passer on the move: the edge he's gone to gets off his block to force him, the far edge chases (`defense.contain`).
     const contain = !run && ball.role === 'QB' ? containShedPerS(state, e.rusherId, line.rushers, ball, config) : 0;
-    const perS = (shed.basePerS + shed.growthPerS2 * playS + contain) * Math.max(shed.minFactor, 1 + shed.perPower * diff) * double * (rm?.shedFactor ?? 1) * shedScale(r, blockers, config);
+    const perS = (shed.basePerS + shed.growthPerS2 * playS + contain) * Math.max(shed.minFactor, 1 + shed.perPower * diff) * double * (rm?.shedFactor ?? 1);
     const roll = nextFloat(rng);
     rng = roll.state;
     if (roll.value < perS * dt) {
@@ -645,11 +645,11 @@ export function trenchTick(state: PlayState, config: ResolvedConfig): PlayState 
       const held = engaged(id);
       if (held && s.engagedFactor <= 0) continue;
       if (distance(r.pos, qbNow.pos) > qr + sizeOf(config, r) + (bodiesOn(config) ? config.body.collision.sackArmYds * (held ? 1 : armScale(r, config)) : L.sack.marginYds) + (held ? s.engagedReachYds : 0)) continue;
-      const chance = sizedTackle(s.chancePerTick + s.perTackling * ratingDelta(r, 'tackling', config.ratings) - s.perElusiveness * ratingDelta(qbNow, 'elusiveness', config.ratings), r, qbNow, config) * (held ? s.engagedFactor : 1);
+      const chance = (s.chancePerTick + s.perTackling * ratingDelta(r, 'tackling', config.ratings) - s.perElusiveness * ratingDelta(qbNow, 'elusiveness', config.ratings)) * (held ? s.engagedFactor : 1);
       const roll = nextFloat(rng);
       rng = roll.state;
       const next: PlayState = { ...state, disks, rng, events, line: { ...line, engagements, freeUntil }, ...(decisions ? { decisions } : {}) };
-      if (roll.value < chance) return sack(next, qbNow, r, config);
+      if (roll.value < sizedTackle(chance, r, qbNow, config)) return sack(next, qbNow, r, config);
       put({ ...r, stunUntilMs: now + s.missStunMs });
     }
   }
