@@ -47,10 +47,10 @@ export function hitLeanedOdds(odds: readonly number[], power: number, config: Re
 export const styleAtContact = (style: TackleStyle, power: number, config: ResolvedConfig): TackleStyle =>
   style === 'hit' && power < config.next.tk.hit.minPower ? 'wrap' : style;
 
-/** A hit's chance against a wrap's: `chance` running straight at him, less `offLoss` × how far off line he is. */
+/** A hit's chance against a wrap's: `chance` running straight at him, less `offLoss` × how far off line he is, less for a heavier carrier (he bounces off). */
 export const hitChanceFactor = (tackler: Stone, carrier: Stone, config: ResolvedConfig): number => {
   const H = config.next.tk.hit;
-  return Math.max(H.minChance, H.chance - H.offLoss * (1 - hitAim(tackler, carrier)));
+  return Math.max(H.minChance, H.chance - H.offLoss * (1 - hitAim(tackler, carrier)) - H.bouncePerWeight * Math.max(0, weightEdgeUnits(carrier, tackler, config)));
 };
 
 /** The fumble chance's factor for a hit this hard. */

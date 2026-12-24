@@ -292,6 +292,7 @@ import { fieldGoalDistance, ratingDelta, type KickPress } from '../../../engine/
 import { ENGINE_FOURTH, kickOffers, type KickOffer } from '../../game/next/ki_offer';
 import { bzTestSetup, heldSetup, keepStored } from '../../game/next/bz_setup';
 import { carrierZoom, zoomShot, zoomStep } from '../../game/next/bz_draw';
+import { tkCallout, type TkTold } from '../../game/next/tk';
 import { sharedLevel, sharedLevelWords } from '../../game/shared_level';
 import { DEFAULT_STICK_PACE, autoPaceLayer, paceStep, paceZone, type PaceZone } from '../../game/pace';
 import { loadTestSetup, saveTestSetup, TEST_SETUP_COPY, testSetupPanel, type PlayerSource } from '../test_setup';
@@ -1270,6 +1271,8 @@ export function runGame(
   // Run realism (test) (../run_realism.ts, src/game/run_realism.ts): the gear sheet's sliders, on every snap the screen
   // plays (Watch too; never Sim drive), from the next snap.
   let realism = shared ? sharedLevel.realism : loadRunRealism(diffStore);
+  // Tackling's hints shown so far this game.
+  let tkTold: TkTold = { held: 0, grabbed: 0 };
   // Next gameplay (src/game/next/): the same snaps as run realism; never where scores are shared at one level.
   let nextGame = shared ? DEFAULT_NEXT_SETTINGS : loadNext(diffStore);
   field.setMovement(drawHas(nextGame, 'mo'));
@@ -3679,6 +3682,13 @@ export function runGame(
     // The catch itself (feature `ct`): a toe tap, a ball jarred loose, a tip.
     const caughtWord = curr.events.length > 0 ? catchCallout(curr.events, yours()) : null;
     if (caughtWord) hud.pop(caughtWord.text, caughtWord.tone, MV.calloutMs);
+    // Tackling (next gameplay, src/game/next/tk.ts): a wrap you can fight, a hit, the ball out. A move's or a stumble's own word comes first.
+    const spoken = (yours() || watching) && !!(stumbleCallout(curr.events, prev.yac?.carrierId ?? null) ?? moveCallout(curr.events, curr.yac?.carrierId ?? null, MV));
+    if (!drillRun && curr.events.length > 0 && !spoken) {
+      const word = tkCallout(prev, curr, { yours: yours() && !watching, defending: defending() }, tkTold, canMove(curr, cfg(), 'truck') || canMove(curr, cfg(), 'spin'));
+      if (word) hud.pop(word.text, word.tone, MV.calloutMs);
+      if (word?.hint) tkTold = { ...tkTold, [word.hint]: tkTold[word.hint] + 1 };
+    }
     if (defending()) {
       humanId = curr.human?.id ?? humanId;
       const said = curr.events.length > 0 ? (duCallout(curr.events, prev.human?.id ?? humanId, DU) ?? calloutFor(curr.events, prev.human?.id ?? humanId, D)) : null;
