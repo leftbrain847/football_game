@@ -1,3 +1,4 @@
+import { DEFAULT_OL_HANDS, type OlHandsConfig } from './ol_hands';
 import { DEFAULT_OL_RUSH, type OlRushConfig } from './ol_rush';
 
 /** Pocket and rush (lane OL of docs/away/queue.md). A pocket with a shape, stunts and rush moves. Off by default: with `enabled` false nothing here is read. */
@@ -6,6 +7,8 @@ export interface NextOlConfig {
   pocket: OlPocketConfig;
   /** Moves with counters, stunts and late blitzes. */
   rush: OlRushConfig;
+  /** What a stalled rusher does (needs `rush`). */
+  hands: OlHandsConfig;
 }
 
 /**
@@ -60,4 +63,5 @@ export const DEFAULT_NEXT_OL: NextOlConfig = {
     climb: { enabled: true, afterMs: 1700, edgeYds: 3.8, levelYds: 1.2, roomYds: 2.4, toDepthYds: 4.6, share: 0.7 },
   },
   rush: DEFAULT_OL_RUSH,
+  hands: DEFAULT_OL_HANDS,
 };

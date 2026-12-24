@@ -15,6 +15,7 @@ import { decisionOf, pickOption, shrunkEpaEdges, sideDraw, softmax } from '../le
 import { ratingDelta } from '../ratings';
 import { compareIds, diskOf, holder, type Engagement, type LineState, type PlayState, type RushPlan, type Stone } from '../state';
 import type { SteerCommand } from '../steering';
+import { handsAreUp, handsOn, handsTick } from './ol_hands';
 import { edgesOf, slideProtection } from './ol_pocket';
 
 export const rushOn = (config: ResolvedConfig): boolean => config.next.ol.enabled && config.next.ol.rush.enabled;
@@ -217,8 +218,19 @@ export function rushTick(state: PlayState, config: ResolvedConfig): PlayState {
     else v = sideOf(r, state.spotX, config) * phaseOf(r, e, now, plan, config, state).phase.acrossYdsPerS;
     return v === 0 ? e : { ...e, contact: { x: e.contact.x + v * dt, y: e.contact.y } };
   });
-  return { ...state, events, line: { ...line, plan, assignments, engagements, freeUntil } };
+  const after: PlayState = { ...state, events, line: { ...line, plan, assignments, engagements, freeUntil } };
+  return handsOn(config) ? handsTick(after, passer, stalledMen(after, config), config) : after;
 }
+
+/** The blocked rushers whose move and counter have both run out, and those who see the passer's arm go back. */
+const stalledMen = (state: PlayState, config: ResolvedConfig): string[] =>
+  state.line!.engagements.filter((e) => {
+    const r = e.drive || e.rusherId === state.human?.id ? undefined : diskOf(state.disks, e.rusherId);
+    if (!r) return false;
+    const R = config.next.ol.hands.react;
+    if (handsAreUp(state, r.id) || (state.qb.windup && draw({ rng: state.qb.windup.releaseAtMs }, `${r.id}|${state.line!.plan!.counterMs[r.id] ?? 0}|react`) < R.chance + R.perAwareness * ratingDelta(r, 'awareness', config.ratings))) return true;
+    return phaseOf(r, e, state.timeMs, state.line!.plan!, config, state).phase === config.next.ol.rush.moves.phases.stall;
+  }).map((e) => e.rusherId);
 
 /** Which phase of his plan a blocked man is in. */
 function phaseOf(r: Stone, e: Engagement, now: number, plan: RushPlan, config: ResolvedConfig, state: PlayState): { phase: OlRushPhase; counter: boolean } {
@@ -237,7 +249,10 @@ export function rushPhase(e: Engagement, r: Stone, b: Stone, state: PlayState, c
   const plan = state.line?.plan;
   if (!plan || r.id === state.human?.id || !rushOn(config)) return null;
   const { phase, counter } = phaseOf(r, e, state.timeMs, plan, config, state);
-  if (!counter) return phase;
+  if (!counter) {
+    const H = config.next.ol.hands;
+    return handsAreUp(state, r.id) ? { ...phase, shedFactor: phase.shedFactor * H.shedFactor, pushFactor: phase.pushFactor * H.pushFactor } : phase;
+  }
   const M = config.next.ol.rush.moves;
   return { ...phase, shedFactor: phase.shedFactor * Math.max(M.counterReadMin, 1 - M.counterRead * ratingDelta(b, 'awareness', config.ratings)) };
 }

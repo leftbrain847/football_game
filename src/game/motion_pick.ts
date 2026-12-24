@@ -218,6 +218,8 @@ export function cueOf(i: MotionInput, c: MotionPickConfig): { action: string; ra
       case 'tackle': if (stumbleFall(i.events, e.carrierId)) break; if (e.tacklerId === i.id) set('tackle_wrap'); else if (e.carrierId === i.id) set('fall'); break;
       case 'sack': if (e.rusherId === i.id) set('tackle_wrap'); else if (e.qbId === i.id) set('fall'); break;
       case 'dive': if (e.defenderId === i.id) set('tackle_dive'); break;
+      // Next gameplay: hands up in the throwing lane, and a ball batted down.
+      case 'handsUp': case 'bat': if (e.defenderId === i.id) set('catch_high'); break;
       case 'brokenTackle': if (e.defenderId === i.id && !beaten) set('fall'); break;
       case 'touchdown': if (e.scorerId === i.id && !tripped) set('celebrate'); break;
       // Next gameplay: knocked off balance he staggers to that side; going down on his own he falls on his front.
