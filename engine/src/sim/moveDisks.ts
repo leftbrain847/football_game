@@ -10,7 +10,7 @@ import { stalkCommands } from './next/ru_second_level';
 import { rfSafeties } from './next/rf_fits';
 import { moveSteer, paceFactor } from './moves';
 import { paceSpeed } from './next/bc_chain';
-import { reachOf, skinnyTraffic } from './next/bc_reach';
+import { reachOf } from './next/bc_reach';
 import { graspSpeed, isGrasping } from './next/tk_sack';
 import { stumbleSpeed, stumbleTurn } from './next/bc_stumble';
 import { humanCommand } from './human';
@@ -88,5 +88,5 @@ export function moveDisks(state: PlayState, config: ResolvedConfig, advanceMs = 
 export function trafficFactor(state: PlayState, d: Stone, config: ResolvedConfig): number {
   if (state.yac?.kind !== 'run' || d.id !== state.yac.carrierId || !state.line) return 1;
   const T = config.run.traffic;
-  return state.line.engagements.some((e) => distance(e.contact, d.pos) <= T.radiusYds) ? skinnyTraffic(state, d.id, T.speedFactor, config) : 1;
+  return state.line.engagements.some((e) => distance(e.contact, d.pos) <= T.radiusYds) ? T.speedFactor : 1;
 }

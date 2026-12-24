@@ -138,6 +138,8 @@ const lastOf = <T>(xs: readonly T[], f: (x: T) => boolean): T | undefined => {
  */
 export function coachNote(events: readonly SimEvent[], inputs: readonly CoachInput[], moves: Pick<MovesConfig, 'moves'>, c: CoachConfig = DEFAULT_COACH): CoachNote | null {
   const W = c.words;
+  // A dive for the line (next gameplay) ends the run: the last thing he did, with no note of its own.
+  if (events.some((e) => e.type === 'reach')) return null;
   // The last move that met a man speaks; a whiff at nobody only when no move did.
   const onMan = (e: SimEvent) => e.type === 'move' && windowOf(moves, e.move) !== null && (e.outcome === 'beat' || e.outcome === 'held');
   const move = (lastOf(events, onMan) ?? lastOf(events, (e) => e.type === 'move' && windowOf(moves, e.move) !== null && e.outcome === 'whiff')) as Ev<'move'> | undefined;
