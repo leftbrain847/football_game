@@ -53,8 +53,8 @@ export const BEAST_FX = {
   },
   chip: { life: [2.2, 3.4], shrink: 0.45, bounce: 0.4, roll: 0.4, spin: [6, 14], rough: 0.72, lift: 3.2 },
   // real arrows are far thinner: these are thick enough to read at 45 m. Stuck: bury is how deep, sink and tilt how much each one differs
-  arrow: { length: 1.35, shaft: 0.03, head: [0.06, 0.19], fletch: [0.1, 0.32], band: [0.044, 0.3], streak: 1.5, streakAlpha: 0.45, bury: 0.32, sink: 0.14, tilt: 0.3, glow: 0.3, wood: '#b3966d', iron: '#34373c' },
-  stone: { size: 0.45, mute: 0.12, grey: '#9d978b' },     // mute: how far a boulder is from the side colour towards grey
+  arrow: { length: 1.6, shaft: 0.05, head: [0.1, 0.24], fletch: [0.18, 0.42], band: [0.075, 0.42], streak: 0.9, streakAlpha: 0.28, bury: 0.38, sink: 0.14, tilt: 0.3, glow: 0.3, wood: '#b3966d', iron: '#34373c' },
+  stone: { size: 0.7, mute: 0.05, grey: '#9d978b' },     // mute: how far a boulder is from the side colour towards grey
 };
 const G = BEAST_FX.gravity;
 
@@ -382,16 +382,16 @@ export function beastArrowGeometry(streak = true, A = BEAST_FX.arrow) {
 function stoneGeometry() {
   const ico = new THREE.IcosahedronGeometry(1, 3), p = ico.attributes.position.array, seen = new Map(), position = [], index = [], shade = [];
   const unit = (a, b, c) => { const l = Math.hypot(a, b, c); return [a / l, b / l, c / l]; };
-  const dents = [[unit(1, 0.4, 0.2), 0.2], [unit(-0.3, -1, 0.5), 0.16], [unit(-0.6, 0.6, -0.8), 0.22], [unit(0.2, 0.1, 1), 0.13]];
-  const cuts = [[unit(0.3, 1, 0.4), 0.76], [unit(-1, 0.1, 0.3), 0.77], [unit(0.5, -0.3, -0.9), 0.72], [unit(0.9, -0.5, 0.5), 0.8], [unit(-0.2, -0.4, 1), 0.82]];
+  const dents = [[unit(1, 0.4, 0.2), 0.08], [unit(-0.3, -1, 0.5), 0.07], [unit(-0.6, 0.6, -0.8), 0.09], [unit(0.2, 0.1, 1), 0.06]];
+  const cuts = [[unit(0.3, 1, 0.4), 0.92], [unit(-1, 0.1, 0.3), 0.93], [unit(0.5, -0.3, -0.9), 0.91]];
   for (let i = 0; i < p.length; i += 3) {
     const key = `${p[i].toFixed(4)},${p[i + 1].toFixed(4)},${p[i + 2].toFixed(4)}`; let v = seen.get(key);
     if (v === undefined) {
       const [x, y, z] = unit(p[i], p[i + 1], p[i + 2]); let r = 1 + 0.09 * Math.sin(x * 3.1 + 1) * Math.sin(y * 2.7 + 2) + 0.06 * Math.sin(z * 4.3 + x * 2), s = 1;
       for (const [d, depth] of dents) { const c = x * d[0] + y * d[1] + z * d[2]; if (c > 0.72) { const k = (c - 0.72) / 0.28, e = k * k * (3 - 2 * k); r -= depth * e; s -= 0.38 * e; } }
-      for (const [d, h] of cuts) { const c = x * d[0] + y * d[1] + z * d[2]; if (c > 0 && h / c < r) { r = h / c; s = 1.28; } }
-      s *= 0.78 + 0.34 * Math.abs(Math.sin(x * 7 + y * 11 + z * 5) * Math.sin(x * 13 - y * 3 + z * 17 + 1)) + 0.14 * Math.abs(Math.sin(x * 29 + y * 23 - z * 31));
-      v = shade.length; seen.set(key, v); position.push(x * r * 1.08, y * r * 0.86, z * r * 0.98); shade.push(s);
+      for (const [d, h] of cuts) { const c = x * d[0] + y * d[1] + z * d[2]; if (c > 0 && h / c < r) { r = h / c; s = 1.1; } }
+      s *= 0.9 + 0.12 * Math.abs(Math.sin(x * 7 + y * 11 + z * 5) * Math.sin(x * 13 - y * 3 + z * 17 + 1)) + 0.04 * Math.abs(Math.sin(x * 29 + y * 23 - z * 31));
+      v = shade.length; seen.set(key, v); position.push(x * r * 1.03, y * r * 0.95, z * r); shade.push(s);
     }
     index.push(v);
   }
