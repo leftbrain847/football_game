@@ -4,7 +4,7 @@ import type { NextFeature } from './types';
 export const NEXT_PU: NextFeature = {
   id: 'pu',
   title: 'Pursuit',
-  note: 'Better angles and team tackling in the open field.',
-  ready: false,
+  note: 'Defenders share out the carrier: one forces, one squeezes, one stays home for the cutback, and the last man buys time.',
+  ready: true,
   layer: { next: { pu: { enabled: true } } },
 };

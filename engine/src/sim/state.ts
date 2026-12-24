@@ -3,6 +3,7 @@ import type { AfterCatch, PathEnd } from '../config/path';
 import type { Ratings } from '../config/ratings';
 import type { Body } from '../config/body';
 import type { CoverageType } from '../config/defense';
+import type { PursuitJobs } from './next/pu_pursuit';
 import type { ContestKind } from '../config/sport';
 import type { ThrowStyle } from '../config/qb';
 import type { MoveKind } from '../config/moves';
@@ -237,6 +238,8 @@ export interface DefenseMemory {
   assignments: Record<string, Assignment> | null;
   /** The coverage shown pre-snap when it differs from the one played (a disguise); `null` = honest. */
   look: CoverageType | null;
+  /** Who has which job chasing the carrier (`config.next.pu`, sim/next/pu_pursuit.ts). Absent with it off. */
+  pursuit?: PursuitJobs;
 }
 
 export interface QbState {
