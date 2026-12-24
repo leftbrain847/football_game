@@ -243,7 +243,7 @@ import { mountThrowTuning } from './throw_tuning'; // TEMP-UAT
 import { mountCameraAdjust } from './camera_adjust';
 import { applyLosShift } from './los_shift';
 import { overrideCamera, type CamAdjust } from '../../game/camera_adjust';
-import { BL_WORDS } from '../../game/next/bl';
+import { BL_GO, BL_WORDS } from '../../game/next/bl';
 import { drawCameraDial, drawHike, drawHoldDial, drawPadCalls, drawMarks, drawPlacing, drawStartRing, drawTrail } from './flick_draw';
 import { padPick, type PadDirection, type PadPlay } from '../../game/pad_plays';
 import { carryOn, countRush, DEFAULT_AFTER_WHISTLE, inTail, rushCounting, rushKey, rushOffer, rushWay, stillCarrying, type CarryRun, type RushCount, type RushKind } from '../../game/after_whistle';
@@ -4682,6 +4682,8 @@ export function runGame(
       return;
     }
     if (aiming && aiming.key === null) return release(now);
+    // Your fumble is loose (`next.bl`): a tap or a flick, on the d-pad or anywhere off the dial, sends your nearest man for it.
+    if (looseLive(curr) && yours() && t) return queueMove({ move: BL_GO });
     if (curr.yac && yours() && t) {
       // Off the dial while carrying: a tap pitches it; a flick is a move, read as the finger lifts (timed from when it
       // started to move, so resting it until the moment is right still flicks); a resting thumb does nothing.

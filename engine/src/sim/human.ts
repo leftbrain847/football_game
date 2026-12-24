@@ -1,3 +1,4 @@
+import { pressCounts } from './next/bl_loose';
 import type { ResolvedConfig } from '../config/game';
 import { nextFloat } from '../math/rng';
 import { clamp, distance, length, type Vec } from '../math/vec';
@@ -122,7 +123,7 @@ function act(state: PlayState, config: ResolvedConfig): PlayState {
   if (action === 'playBall' && config.next.du.enabled) return duBallMove(state, 'swat', config);
   if (action === 'playBall' && state.ball.status === 'inFlight') {
     // A loose ball (`next.bl`): he goes all out for it (`looseTick`); nothing to jump for, nothing to time.
-    if (state.loose) return { ...state, human: { ...human, jump: { atMs: now, launchMs: state.ball.launchMs } } };
+    if (state.loose) return !pressCounts(state, human.jump?.atMs, config) ? state : { ...state, human: { ...human, jump: { atMs: now, launchMs: state.ball.launchMs } } };
     const quality = jumpQuality(state.ball.arriveMs - now, config) ?? 0;
     return {
       ...state,
