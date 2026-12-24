@@ -6,6 +6,7 @@
 - 21:30 | TQ's money play 2 (deep catches go all the way): with this on, 81% -> 35% of four-verticals catches to X score. The rest is depth in coverage (CV).
 - 21:55 | #451: the front keeps its own rules until the ball is past the line (engine runs for nothing back to 13%).
 - 22:06 | `pu-carrier_vision` built and reviewed (pass with nits, all fixed): engine-run carriers read the chase and cut back. Its PR waits for #451 (no stacking).
+- 22:20 | `pu-for_all_features`: both, merged onto `in-all_features` (471 tests pass). With every feature on, adding pu changes: engine runs 4.9 -> 5.6 a carry, a plain thumb 7.0 -> 7.0, a skilled one 9.1 -> 10.0, passes 10.4 -> 10.7 a catch (420 runs, 258 catches, All-Pro).
 
 ## Questions
 
