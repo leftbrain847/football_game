@@ -16,3 +16,12 @@
 .qr-tip { padding: 6px 10px; border-left: 3px solid var(--c-accent); border-radius: 4px; background: var(--c-surface-3); font-size: 14px; line-height: 1.35; }
 .qr-go { align-self: stretch; min-height: 48px; }
 .qr-go:focus-visible { outline: 2px solid var(--c-focus); }
+/* Held sideways: the blocks side by side, so all of them show at once (one column showed the offense only). */
+@media (orientation: landscape) and (max-height: 560px) {
+  .qr-card { width: min(100%, 720px); box-sizing: border-box; margin: 0 auto; padding: 12px 16px; gap: 6px; max-height: calc(100dvh - 20px); }
+  .qr-body { display: block; columns: 2; column-gap: 28px; }
+  .qr-block { break-inside: avoid; margin-bottom: 8px; }
+  .qr-rows { font-size: 13px; row-gap: 1px; }
+  .qr-tip { font-size: 13px; padding: 4px 8px; }
+  .qr-go { min-height: 44px; }
+}
