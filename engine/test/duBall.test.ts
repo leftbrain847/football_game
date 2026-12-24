@@ -226,17 +226,23 @@ describe('strafing and switching', () => {
 
 it('a logged snap with all of it replays bit for bit', () => {
   const cfg = fullConfig({ next: { du: { enabled: true } } });
-  let used = 0;
-  for (let seed = 1; seed <= 30; seed++) {
+  const used = new Set<string>();
+  for (let seed = 1; seed <= 24; seed++) {
     const setup = { ...SETUP, seed, yardsToGoal: 70 };
-    const inputs = [
-      { tick: 0, input: control(seed % 2 ? 'd5' : 'd2') }, { tick: 0, input: (seed % 3 ? { type: 'callPlay', playId: 'slants' } : { type: 'setRun', runId: 'insideZone', dir: 1 }) as PlayerInput }, { tick: 1, input: { type: 'snap' } as PlayerInput },
-      { tick: 6, input: { type: 'defSteer', x: 0.3, y: -0.4 } as PlayerInput },
-      ...Array.from({ length: 30 }, (_, i) => ({ tick: 8 + i * 2, input: move(BALL_MOVES[(i + seed) % 4]!) })),
-    ];
+    // Played live first: whatever he can do, he does (the man nearest the ball once it is thrown); then replayed from the log.
+    let s = play(cfg, setup);
+    const inputs: { tick: number; input: PlayerInput }[] = [];
+    const say = (input: PlayerInput): PlayerInput => { inputs.push({ tick: s.tick, input }); return input; };
+    s = step(s, [say(control(['d2', 'd8'][seed % 2]!)), say(seed % 3 ? { type: 'callPlay', playId: 'slants' } : { type: 'setRun', runId: 'insideZone', dir: 1 }), say({ type: 'snap' })], cfg);
+    while (s.phase !== 'resolved') {
+      const thrownNow = s.ball.status === 'inFlight' && !s.human!.jump && duBallMoves(s, cfg).length === 0 && s.human!.id !== nearestDefenderToBall(s);
+      const can = duBallMoves(s, cfg);
+      s = step(s, thrownNow ? [say(control(nearestDefenderToBall(s)!))] : can.length ? [say(move(can[(seed + s.tick) % can.length]!)), say({ type: 'defSteer', x: 0.2, y: -0.4 })] : [], cfg);
+      for (const e of s.events) if (e.type === 'dive' || e.type === 'jump') used.add(`${e.type} ${e.how}`);
+    }
     const a = runPlay({ config: cfg, setup, inputs, log: true });
-    expect(runPlay({ config: cfg, setup, inputs: inputsFromLog(a.log!), log: false }).state).toEqual(a.state);
-    used += a.log!.ticks.flatMap((t) => t.events).filter((e) => e.type === 'dive' || e.type === 'jump' || e.type === 'bat').length;
+    expect(a.state).toEqual(s);
+    expect(runPlay({ config: cfg, setup, inputs: inputsFromLog(a.log!), log: false }).state).toEqual(s);
   }
-  expect(used).toBeGreaterThan(5);
+  expect([...used]).toEqual(expect.arrayContaining(['dive hit', 'jump pick', 'jump swat']));
 });

@@ -6,5 +6,7 @@
 
 - 21:02 PR #431: review found 5 problems, all fixed; second review passed with nits, nits fixed. CI had failed on missing league notes: added. Item 18 (swat or pick, hands up, hit, strafe) under way on `du-ball_and_hits`.
 
+- 21:13 item 18 built on `du-ball_and_hits`: swat or pick, hands up, the hit, strafing, the switch. Its PR opens when #431 has merged; review starts now.
+
 ## Questions
 None yet.
