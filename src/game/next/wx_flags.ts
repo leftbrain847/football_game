@@ -14,7 +14,7 @@ export type FlagAnswer = 'accept' | 'decline';
 export interface FlagScreenConfig {
   /** How long your card waits before the better answer is taken for you (ms, not while paused). */
   holdMs: number;
-  /** Keys that answer your card. */
+  /** Keys that answer your card (Enter takes the better answer). */
   keys: Readonly<Record<string, FlagAnswer>>;
   fouls: Record<FlagFoul, string>;
   words: { pop: string; card: string; accept: string; decline: string; declined: string; back: string; up: string; replay: string; by: string; outcomes: Partial<Record<string, string>> };
@@ -22,7 +22,7 @@ export interface FlagScreenConfig {
 
 export const FLAG_SCREEN: FlagScreenConfig = {
   holdMs: 12000,
-  keys: { a: 'accept', enter: 'accept', d: 'decline' },
+  keys: { a: 'accept', d: 'decline' },
   fouls: {
     holding: 'holding', blockInBack: 'block in the back', passInterference: 'pass interference', offside: 'offside',
     falseStart: 'false start', illegalMotion: 'illegal motion',

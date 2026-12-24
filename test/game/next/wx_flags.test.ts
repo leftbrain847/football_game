@@ -58,10 +58,11 @@ describe('the words', () => {
     expect(best(late(2, 4))).toBe('accept');
     expect(best(late(0, 4))).toBe('accept');
     expect(best(late(-2, 4))).toBe('decline');
-    // The same for them on their ball, and at the half nobody is desperate.
+    // The same for them on their ball. At the half the team with the ball keeps its snap, whatever the score.
     expect(best(late(-2, 4, 1))).toBe('accept');
     expect(best(late(2, 4, 1))).toBe('decline');
-    expect(best(late(2, 4, 0, 2))).toBe('decline');
+    for (const behind of [-2, 2]) expect(best(late(behind, 4, 0, 2))).toBe('accept');
+    expect(best(late(2, 600, 0, 2))).toBe('decline');
     // A touchdown stands, however it leaves the clock.
     const td = done({ yards: F, outcome: 'touchdown', reason: 'touchdown' }, { foul: 'offside', side: 'defense' });
     for (const behind of [-3, 0, 5, 20]) expect(flagBest(late(behind, 4), td.play, np.config, td.events)).toBe('decline');
@@ -150,8 +151,8 @@ describe('your card, on the real screen', () => {
       expect(nodes().some((n) => n.textContent === 'Next ▸')).toBe(true);
     }
   });
-  it('takes the keys while it is up: A or Enter accepts, D declines, nothing else moves the game on', async () => {
-    for (const [k, answer] of [['a', 'accept'], ['Enter', 'accept'], ['d', 'decline']] as const) {
+  it('takes the keys while it is up: A accepts, D declines, nothing else moves the game on', async () => {
+    for (const [k, answer] of [['a', 'accept'], ['d', 'decline']] as const) {
       await pass();
       for (const other of ['s', 't', ' ', '1', 'r', 'o', 'h', 'ArrowDown']) key(other);
       await wait(300);
@@ -201,7 +202,14 @@ describe('your card, on the real screen', () => {
     expect(card()).toBeDefined();
     await wait(FLAG_SCREEN.holdMs + 500);
     expect(card()).toBeUndefined();
-    expect(['accept', 'decline']).toContain(flagsOf().answer);
+    const better = flagsOf().answer;
+    expect(['accept', 'decline']).toContain(better);
+    // Enter (Next, by habit) takes the same one.
+    await pass();
+    key('Enter');
+    await wait(200);
+    expect(card()).toBeUndefined();
+    expect(flagsOf().answer).toBe(better);
   });
   it('no card and no flags with Conditions off, or at a shared level', async () => {
     localStorage.setItem(NEXT_STORE.key, JSON.stringify({ on: true, off: ['wx'] }));

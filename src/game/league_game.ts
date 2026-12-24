@@ -489,7 +489,7 @@ export class LeagueGame {
     return {
       seed: this.seed, series: series as GameState['series'], drives: [...this.drives] as [number, number], over: v.done,
       log: this.records, box: v.box as GameState['box'], try: null, kickTries: true, clock: clock as GameState['clock'],
-      clockNote: at ? { timeouts: at.timeouts.map((t) => this.side(t)), ended } : null, ...(this.hurryOn ? { hurry: true } : {}),
+      clockNote: at ? { timeouts: at.timeouts.map((t) => this.side(t)), ended } : null, ...(this.hurryOn ? { hurry: true } : this.gap.hurry ? { hurried: true } : {}),
     };
   }
 

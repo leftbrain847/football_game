@@ -10,6 +10,7 @@ import { endPlay } from './endPlay';
 import { pursuitPoint } from './pursuit';
 import { ratingDelta } from './ratings';
 import { massUnits } from './body';
+import { staminaBlock } from './next/wx_stamina';
 import { compareIds, diskIndex, diskOf, holder, inTrenches, type Engagement, type LineState, type PlayState, type Stone } from './state';
 import type { Tendencies } from '../config/learning';
 import type { SteerCommand } from './steering';
@@ -334,7 +335,7 @@ function power(p: Stone, rushing: boolean, mode: LineState['mode'], config: Reso
 /** Defender power minus the block's (extra blockers add `line.doubleTeamWeight` of theirs). */
 export function engagementDiff(rusher: Stone, blockers: Stone[], config: ResolvedConfig, mode: LineState['mode'] = 'pass'): number {
   const block = blockers.reduce((sum, b, i) => sum + power(b, false, mode, config) * (i === 0 ? 1 : config.line.doubleTeamWeight), 0);
-  return power(rusher, true, mode, config) - block;
+  return staminaBlock(power(rusher, true, mode, config) - block, rusher, blockers, config);
 }
 
 /**

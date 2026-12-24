@@ -235,6 +235,7 @@ import { controlAt, DEFAULT_CONTROL_PLACES, dropControl, picksUpOnLongPress, res
 import { loadRunRealism, runRealismPanel, saveRunRealism } from '../run_realism';
 import { runRealismLayer } from '../../game/run_realism';
 import { DEFAULT_NEXT_SETTINGS, nextHas, nextLayers } from '../../game/next';
+import { StaminaTrack, windedWord } from '../../game/next/wx_stamina';
 import { CLEAR_SKY, skyFor, skyLayers, skyWords, slantOf, type GameSky } from '../../game/next/wx_weather';
 import { drawPrecip } from './next/weather';
 import { luminance } from '../../game/team_paint';
@@ -1177,6 +1178,8 @@ export function runGame(
     const l = runRealismLayer(realism);
     return [...(Object.keys(l).length ? [l] : []), ...nextLayers(nextGame), ...(nextGame.on && (tut || repRun || game.try) ? [NO_FLAGS] : [])];
   };
+  // Stamina (lane WX, src/game/next/wx_stamina.ts): games only, never a shared level, the tutorial or reps.
+  const stamina = new StaminaTrack(() => !shared && !opts.tutorial && !opts.rep && !opts.drill && nextHas(nextGame, 'wx'));
   // This game's weather (src/game/next/wx_weather.ts): games only, never a lesson, a rep or a shared level.
   // Worked out once a game (and again when the switch turns), as is whether the board is light (drops are dark on it).
   let skyMemo: { seed: number; on: boolean; sky: GameSky } | null = null;
@@ -1350,7 +1353,9 @@ export function runGame(
   /** The screen's layers on a league snap you play (`LeagueGame.lineUp`), as on any snap played here: difficulty, pace, run realism. */
   const leagueLayers: LayersFor = (type, side) => [...(type ? [difficultyLayer(base, difficulty, axisOfPlay(type), side)] : []), ...paceLayers(), ...realismLayers()];
   // Conditions (lane WX) go on every league snap you play, whatever lines it up: the picker's peek, a call, a card.
-  if (lg) lg.conditions = (side) => skyLayers(skyNow(), side === 'offense' ? 0 : 1, base);
+  // The tired men of the snap just peeked go with the weather's layer (stamina).
+  if (lg) lg.conditions = (side, peeked) => [...skyLayers(skyNow(), side === 'offense' ? 0 : 1, base),
+    ...(peeked.kind === 'snap' ? stamina.layers({ offense: lg.side(peeked.snap.offense), config: peeked.snap.config, onField: peeked.snap.onField }, lg.state(peeked)) : [])];
   /** Your named carrier on a league snap: a non-back needs `run.carrierRoles` (a layer, logged in `dim_layer`), unless the design already adds it. Only a chosen non-back adds anything, so default snaps stay as they were. */
   /** The picker's id of the play being lined up (set by `call`). */
   let calling = '';
@@ -2101,7 +2106,7 @@ export function runGame(
       const choices = routeChoices(lineCtx(), sel.id, cfg().routes.entries.filter((r) => canRun(sel, r.id)).map((r) => ({ id: r.id, label: r.label })));
       const key = Object.keys(keys).find((k) => keys[k] === sel.id)?.toUpperCase() ?? '';
       const who = np.onField[sel.id];
-      hud.controls(hud.routeChips(`Route for ${key}${who ? ` · ${shortName(who)}` : ''}`, choices, sel.routeId, (id) => setRoute(sel.id, id), () => select(null), { label: 'Motion', choices: motionChoices(lineCtx(), sel.id, cfg().motions.entries), chosen: sel.motionId, onPick: (id) => setMotion(sel.id, id) }, callout, car));
+      hud.controls(hud.routeChips([`Route for ${key}`, ...(who ? [shortName(who)] : []), windedWord(cfg(), sel.id)].filter(Boolean).join(' · '), choices, sel.routeId, (id) => setRoute(sel.id, id), () => select(null), { label: 'Motion', choices: motionChoices(lineCtx(), sel.id, cfg().motions.entries), chosen: sel.motionId, onPick: (id) => setMotion(sel.id, id) }, callout, car));
     // No audible chips (J, 2026-12-21): the d-pad calls plays here; the digits still audible, and every play is in Change play.
     } else hud.controls(...(car ? [hud.routeChips('', [], null, () => {}, () => {}, undefined, callout, car)] : []));
     // Where the d-pad calls plays, the call is named (it changes under your thumb), and ⇄ when it is flipped.
@@ -2124,7 +2129,11 @@ export function runGame(
     } else if (drillRun && drillSession) np = oklahomaSnap(base, drillSession, [...extra, ...paceLayers(), ...realismLayers()]);
     else if (repRun) np = repSnap(base, repSpec(yourCall), repN, [...extra, ...paceLayers(), ...realismLayers()]);
     else if (lg && lgNext) np = lgNext;
-    else np = nextPlay(game, base, yourCall, lineups, [...(watching ? realismLayers() : [...extra, ...paceLayers(), ...realismLayers()]), ...skyLayers(skyNow(), game.series.drive.offense, base)], watching, aiSnapOf(game, base, callers(), aiPlay, yourOffense));
+    else {
+      const aiSnap = aiSnapOf(game, base, callers(), aiPlay, yourOffense);
+      np = stamina.lineUp((more) => nextPlay(game, base, yourCall, lineups, [...(watching ? realismLayers() : [...extra, ...paceLayers(), ...realismLayers()]), ...skyLayers(skyNow(), game.series.drive.offense, base), ...more], watching, aiSnap), game);
+    }
+    stamina.begin();
     paceNow = 'free';
     sentPace = 1;
     // A new game (first snap) starts a new log (reps keep none).
@@ -2743,6 +2752,8 @@ export function runGame(
     if (watching) lastCall = null;
     else if (yours() && spikeOf !== np) lastCall = called ? { id: called, flip } : null;
     rushes = null;
+    // Before the game moves on: rest is measured from the game this snap was played in.
+    stamina.whistle(np, game);
     const r = finishPlay(curr);
     whistledAt = now;
     // A flip is for the one snap: the next picker draws the plays as drawn.
@@ -3233,6 +3244,7 @@ export function runGame(
     frames.push(curr);
     pending = [];
     tape.push(...curr.events);
+    stamina.tick(prev, curr, cfg());
     if (drillSession && curr.events.length > 0) drillScore(curr.events);
     // The coaching note's facts: your carrier's moves (with how soon his man would reach him), your release, the arrival.
     if ((yours() || tut) && !watching && curr.events.length > 0) coachIn.push(...coachFacts(prev, curr, cfg(), openTrack, prev.yac?.carrierId ?? curr.yac?.carrierId ?? null));
@@ -4335,7 +4347,8 @@ export function runGame(
     // A flag card is up: it takes the keys, and nothing else moves the game on. A button in focus answers for itself.
     if (flagCard) {
       const own = (key === 'enter' || key === ' ') && e.target instanceof HTMLElement && !!e.target.closest('.flag-card button');
-      const a = own || e.repeat ? undefined : FLAG_SCREEN.keys[key];
+      // Enter is Next as well: it takes the better answer, never the worse one by habit.
+      const a = own || e.repeat ? undefined : key === 'enter' ? flagCard.auto : FLAG_SCREEN.keys[key];
       if (a) {
         e.preventDefault();
         answerFlag(a);
