@@ -521,7 +521,7 @@ function tellOf(state: PlayState, view: Observation, shown: Record<string, Assig
  * On a run blitz (`defense.runBlitz.biteMs`) the linebackers and the box safety have committed to the run on every pass.
  */
 function bitten(d: Stone, state: PlayState, config: ResolvedConfig, boxId: string | undefined): boolean {
-  if (state.call.type !== 'pass' || state.ball.status !== 'held' || state.yac) return false;
+  if (d.job || state.call.type !== 'pass' || state.ball.status !== 'held' || state.yac) return false;
   const fake = d.role === 'LB' && state.call.fake ? config.plays.biteMs : 0;
   const blitz = boxId !== undefined && (d.role === 'LB' || d.id === boxId) ? config.defense.runBlitz.biteMs : 0;
   const ms = Math.max(fake, blitz);
@@ -582,7 +582,7 @@ export const coverageDefense: DefensePolicy = {
       if (d.side !== 'defense' || steered?.(d.id)) continue;
       const a = assignments[d.id];
       // Walked up before the snap (`next.ps`): showing blitz, or a blitzer's tell.
-      const up = live ? null : preSnapSpot(d, state, () => rushersOf(state, config), config);
+      const up = live ? null : preSnapSpot(d, state, () => rushersOf(state, config), config, a?.type === 'zone');
       const speed = diskParams(config, d).maxSpeed * config.defense.speedMultiplier * (rotating ? disguise.rotationSpeed : 1);
       if (up) {
         commands[d.id] = { type: 'seek', point: up, speed, arrive: true };

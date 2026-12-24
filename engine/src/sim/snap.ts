@@ -31,10 +31,10 @@ export function snap(presnap: PlayState, config: ResolvedConfig): PlayState {
   });
   const play = runPlayOf(state, config);
   const ran: PlayState = play && state.call.type === 'run' ? snapWide({ ...state, disks }, config) ?? snapRun({ ...state, disks }, play, state.call.dir, config) : optionCallOf(state) ? snapOption({ ...state, disks }, config, snapRun) : snapFake({ ...state, disks }, config);
-  // A man kept in to block (`next.ps`) runs no route.
   // Each receiver's release off the line (`routes.release`): before the QB reads the routes' timing.
   // (A screen's own paths go on last: sim/next/pb_screen.ts.)
-  const live = callReleases(config.next.pb.enabled ? snapShot(snapScreen(holdKept(ran), config), config) : holdKept(ran), config);
+  // A man kept in to block (`next.ps`) runs no route, whatever the play drew for him.
+  const live = callReleases(holdKept(config.next.pb.enabled ? snapShot(snapScreen(ran, config), config) : ran), config);
   const qb = { ...live.qb, progression: progressionOf(live, config), read: 0, readSinceMs: null, pressuredSinceMs: null };
   return firstSteps({ ...live, qb, phase: 'live', snapTimeMs: state.timeMs, line: optionLine(live, config, startLine), events: [...state.events, { type: 'snap', timeMs: state.timeMs }] }, config);
 }
