@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_GAME_CONFIG, createPlay, deepMerge, defenseLayer, resolveConfig, step, type DeepPartial, type GameConfig, type PlayState } from '../src';
 import { batChance, handsAreUp } from '../src/sim/next/ol_hands';
+import { rushPhase } from '../src/sim/next/ol_rush';
+import { decisionOf } from '../src/sim/learning';
 
 type Hands = DeepPartial<GameConfig['next']['ol']['hands']>;
 const cfgOf = (hands: Hands = {}, over: DeepPartial<GameConfig> = {}) =>
@@ -155,6 +157,57 @@ describe('hands up at the line (next.ol.hands)', () => {
       return n;
     };
     expect(bats(12)).toBeLessThan(bats(cfg.qb.ballSpeed) * 0.6);
+  });
+
+  it('seeing the arm go back brings them up; each man has his own first moment', () => {
+    const onWindup = (chance: number) => {
+      const cfg = cfgOf({ react: { chance, perAwareness: 0 } });
+      let n = 0;
+      for (let seed = 1; seed <= 150; seed++) {
+        let s = snapOf(cfg, seed);
+        while (s.phase === 'live') { const was = s; s = step(s, [], cfg); if (was.qb.windup || s.qb.windup) n += s.events.filter((e) => e.type === 'handsUp').length; }
+      }
+      return n;
+    };
+    expect(onWindup(1)).toBeGreaterThan(onWindup(0) * 1.25);
+    const cfg = cfgOf({}, LONG), first: number[] = [];
+    for (let seed = 1; seed <= 80; seed++) {
+      let s = snapOf(cfg, seed);
+      while (s.phase === 'live' && s.timeMs - s.snapTimeMs! < 4500) { s = step(s, [], cfg); if (s.events.some((e) => e.type === 'handsUp')) { first.push(s.timeMs - s.snapTimeMs!); break; } }
+    }
+    const most = Math.max(...[...new Set(first)].map((t) => first.filter((x) => x === t).length));
+    expect(first.length).toBeGreaterThan(30);
+    expect(most).toBeLessThan(first.length * 0.3);
+  });
+
+  it('hands up during his counter, he is not countering', () => {
+    const cfg = cfgOf({}, LONG), M = cfg.next.ol.rush.moves, H = cfg.next.ol.hands;
+    let s = snapOf(cfg, 3);
+    while (!s.line!.engagements.some((e) => e.rusherId === 'd1')) s = step(s, [], cfg);
+    const e = s.line!.engagements.find((x) => x.rusherId === 'd1')!, b = at(s, e.blockerIds[0]!), r = at(s, 'd1');
+    const counter: PlayState = { ...s, timeMs: e.sinceMs + M.firstMs + s.line!.plan!.counterMs.d1! + 1 };
+    const raised: PlayState = { ...counter, line: { ...counter.line!, hands: { d1: { fromMs: 0, upUntilMs: counter.timeMs + 500, againMs: counter.timeMs + 900 } } } };
+    const free = rushPhase(e, r, b, counter, cfg)!, held = rushPhase(e, r, b, raised, cfg)!;
+    expect(free.shedFactor).toBeGreaterThan(M.phases.stall.shedFactor);
+    expect(held.shedFactor).toBeCloseTo(M.phases[M.counterOf[(['power', 'speed', 'bull'] as const)[decisionOf(s, 'd1', 'rush')]!]].shedFactor * H.shedFactor);
+  });
+
+  it('a tall man who just missed the ball (body.height.bat) does not hand on his roll', () => {
+    // Both rolls the same number would mean a miss up front is always a miss here too.
+    const cfg = cfgOf({ bat: { chance: 0.5, perInch: 0, perAwareness: 0, laneDeg: 60, overYds: 1e6 } }, deepMerge(LONG, { body: { height: { bat: { perInch: 1, reachYds: 20, laneDeg: 60, maxChance: 0.5 } } } }) as DeepPartial<GameConfig>);
+    let past = 0, batted = 0;
+    for (let seed = 1; seed <= 200; seed++) {
+      const s = until(cfg, seed, (x) => up(x).some((id) => x.line!.hands![id]!.fromMs <= x.timeMs));
+      if (!s) continue;
+      const id = up(s)[0]!, d = at(s, id), qb = at(s, 'o0'), k = 12 / Math.hypot(d.pos.x - qb.pos.x, d.pos.y - qb.pos.y);
+      // Only he is near enough to either rule.
+      const alone: PlayState = { ...s, disks: s.disks.map((x) => (x.side === 'defense' && x.id !== id ? { ...x, pos: { x: x.pos.x, y: x.pos.y + 60 } } : x.id === id ? { ...x, body: { heightIn: 90, weightLb: 300 } } : x)), line: { ...s.line!, hands: { [id]: s.line!.hands![id]! } } };
+      const t = step(alone, [{ type: 'throwAt', x: qb.pos.x + (d.pos.x - qb.pos.x) * k, y: qb.pos.y + (d.pos.y - qb.pos.y) * k }], cfg);
+      if (!t.events.some((e) => e.type === 'throw')) continue;
+      if (t.events.some((e) => e.type === 'bat')) { batted++; past++; } else if (t.phase === 'live') past++;
+    }
+    expect(past).toBeGreaterThan(20);
+    expect(batted).toBeGreaterThan(5);
   });
 
   it('replays bit for bit', () => {

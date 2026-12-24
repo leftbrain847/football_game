@@ -29,8 +29,10 @@ export function handsTick(state: PlayState, passer: Stone, stalled: readonly str
   for (const id of Object.keys(hands ?? {})) if (!stalled.includes(id)) { const { [id]: _, ...rest } = hands!; hands = rest; }
   for (const id of stalled) {
     const r = diskOf(state.disks, id);
-    if (!r || now < (hands?.[id]?.againMs ?? 0) || r.pos.y - passer.pos.y < H.frontYds || det.hypot(r.pos.x - passer.pos.x, r.pos.y - passer.pos.y) > H.reachYds) continue;
-    // His first time comes at a moment of his own, so two men don't go up together at the same time every snap (seeing the arm go back, he goes at once).
+    // Still waiting for his first time when the arm goes back: he doesn't wait any longer.
+    const was = hands?.[id], early = !!state.qb.windup && was !== undefined && was.upUntilMs === was.fromMs;
+    if (!r || (!early && now < (was?.againMs ?? 0)) || r.pos.y - passer.pos.y < H.frontYds || det.hypot(r.pos.x - passer.pos.x, r.pos.y - passer.pos.y) > H.reachYds) continue;
+    // His first time comes at a moment of his own, so two men don't go up together at the same time every snap (if he sees the arm go back, he goes at once).
     if (!hands?.[id] && !state.qb.windup) {
       hands = { ...hands, [id]: { fromMs: now, upUntilMs: now, againMs: now + (H.upMs + H.downMs) * sideDraw(state.rng, `${id}|first`, 'rush') } };
       continue;

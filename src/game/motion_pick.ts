@@ -293,7 +293,7 @@ export function pickMotion(st: PickState, i: MotionInput, c: MotionPickConfig = 
     if (n) {
       const from = n.from ?? 0, hold = n.holds ? c.catchHoldS[n.action] : undefined;
       const lenS = hold ?? ((c.clipSec[CLIP_OF[n.action] ?? n.action] ?? fallbackSec) - from) / n.rate;
-      cue = { action: n.action, rate: n.rate, untilMs: i.timeMs + lenS * 1000, ...(from ? { from } : {}), };
+      cue = { action: n.action, rate: n.rate, untilMs: i.timeMs + lenS * 1000, ...(from ? { from } : {}) };
       const up = i.events.find((e) => e.type === 'handsUp' && e.defenderId === i.id);
       if (up?.type === 'handsUp' && n.action === HANDS_UP) cue = { ...cue, untilMs: up.untilMs, holdFromMs: i.timeMs + c.handsHoldS * 1000 };
       fresh = true;
