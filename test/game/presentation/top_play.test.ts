@@ -98,6 +98,12 @@ describe('on the screen', () => {
       await wait(kept.coverMs + 1000);
       expect(!!up('final')).toBe(true);
     }
+    // A mouse let go off the page never says so: it holds nothing.
+    press1('top-play');
+    await wait(kept.coverMs + 300);
+    press({ x: 195, y: 300 }, { type: 'mouse' });
+    await wait(kept.maxMs + 4000);
+    expect(!!up('final')).toBe(true);
   });
   it('a new game (Play again) has no top play until it has one', async () => {
     await lastSnapOf(4);
