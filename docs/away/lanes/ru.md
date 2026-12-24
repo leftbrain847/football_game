@@ -10,6 +10,9 @@
 - 21:52 stretch built on `ru-wide_runs`: sweep and toss with a lineman out in front. Reviewed (PASS WITH NITS), findings fixed.
 - 21:57 #437 and #449 landed and conflicted with #438 in `trenches.ts`: resolved, pushed. CI restarted; about 150 runs were queued at 21:42.
 - 21:59 `ru-lanes_develop` and `ru-wide_runs` are up to date with that and wait their turn; their PR texts are written. `ru-for_all_features` is refreshed for IN.
+- 22:05 to 22:36 the workspace was refused three times (the account was at its limit of running sessions). Back at 22:57.
+- 23:02 #438: three of its four runs are green; the full one (`app`) still waits, with 351 runs queued. No conflict with `main`.
+- 23:02 `ru-for_all_features_2` for IN's last page: `in-all_features` (5710d1f6) plus RU's final version (linemen chase a little less on wide runs, the review's fixes and tests). RU, RF and OL tests, the fingerprint and `test/game/next`: 353 passed, 1 skipped.
 
 ## Numbers (1,400 runs, the seven designed runs, the game screen's path at All-Pro)
 
@@ -36,12 +39,17 @@
 
 For TQ and RF: the engine's inside zone is too good with 10 on (runs of 10+ go from 19% to 40%). Its linebackers over-run the bounce; that flow is RF's.
 
-## With the other lanes (measured 21:40)
+## With every ready feature on (23:01, `ru-for_all_features_2`, 1,400 runs)
 
-- **RF's fits cure it.** `rf-run_fits` plus everything of RU's: inside zone for the engine's back 4.09, all runs 3.54 (scripted thumb 4.49), and cutting back when the man at the hole chases still gains more (6.13 against 5.20). That is a little low for runs. For TQ, once both are on main: `next.ru.lanes.moveYdsPerS` 2 (from 1.3) gives 3.72 and 5.34.
-- **All features in `in-all_features` at 21:31, no RF yet:** engine's back 5.90 with RU's latest, 5.71 without RU; scripted thumb 6.93 and 6.07.
-- For IN: `ru-for_all_features` is `in-all_features` (caf1a84) with RU's three changes merged and the conflicts resolved; every `next` test and the fingerprint pass on it. When RF comes in: call `rfStart` first and hand its line to `ruStart`; run `rfSort` after `comboTick`.
-- Extreme bodies (1 to 13 ft, 100 to 1,500 lb, 560 runs): nothing breaks, nobody jumps further than with it off.
+| Yards a carry | All on | Without RU | Without RF |
+| --- | --- | --- | --- |
+| Engine's back | **4.39** | 5.85 | 6.21 |
+| Scripted thumb, run realism 1x | 5.27 | 6.03 | 7.25 |
+
+- The engine's 4.39 sits on the 4.2 to 4.4 pro average the repo uses, and all seven runs are between 3.7 and 5.2. **RU and RF should go on together**: RU alone makes runs too easy (PL and TQ found the same).
+- Reading the man at the hole still pays with everything on, but less: 6.95 against 6.42 for always hitting the hole (720 snaps each; by set +0.8, +0.7, +0.1). With RU alone it was +1.1 to +1.8.
+- `next.ru.lanes.moveYdsPerS` 2 or 2.6 does not help the read here, so 1.3 stays. That replaces my 21:40 suggestion of 2.
+- Extreme bodies (1 to 13 ft, 100 to 1,500 lb, 560 runs, RU alone): nothing breaks, nobody jumps further than with it off.
 
 ## Questions for J
 
