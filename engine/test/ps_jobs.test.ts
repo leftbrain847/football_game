@@ -40,6 +40,15 @@ describe('a job at the line', () => {
     const depth = (calls: PlayerInput[]): number => { let s = step(lined(calls, rb), [{ type: 'snap' }], rb); for (let k = 0; k < 10; k++) s = step(s, [], rb); return s.disks.find((d) => d.id === id)!.pos.y; };
     expect(depth([job(id, 'deep')])).toBeGreaterThan(depth([]) + 1);
   });
+  it('a safety told to come starts downhill at the snap on a run, not once he has read it', () => {
+    const id = idOf(lined(), 'S');
+    let s = step(createPlay(cfg, { seed: 5, down: 2, distance: 7, yardsToGoal: 60 }), [{ type: 'setRun', runId: 'insideZone' }, job(id, 'blitz')], cfg);
+    s = step(s, [{ type: 'snap' }], cfg);
+    const y0 = s.disks.find((d) => d.id === id)!.pos.y;
+    for (let k = 0; k < 12; k++) s = step(s, [], cfg);
+    expect(s.phase).toBe('live');
+    expect(y0 - s.disks.find((d) => d.id === id)!.pos.y).toBeGreaterThan(0.8);
+  });
   it('a drop: a lineman leaves the rush for the nearest hook, a linebacker goes deep on his side, a flat is the flat asked for', () => {
     const base = lined(), dl = idOf(base, 'DL'), lb = idOf(base, 'LB'), cb = idOf(base, 'CB');
     const s = lined([job(dl, 'hook'), job(lb, 'deep'), job(cb, 'flatRight')]);

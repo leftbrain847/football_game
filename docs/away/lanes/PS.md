@@ -9,6 +9,7 @@
 - 21:42 for IN: `ps-gathered_for_in` is `in-all_features` (caf1a84c) plus `ps-hard_count`, conflicts settled, played in Chrome with everything on. It also puts back two `return`s the earlier gather dropped in screen.ts after a d-pad or man lift at the line.
 - 21:42 for KI: `startReturn` (`sim/next/ki_return.ts`) reads `config.next.ki` without checking `next` exists, so a config saved before the slots throws; found in the gathered build.
 - 21:52 `ps-defender_jobs` (on top of the hard count): flick one of your defenders to blitz him, drop him or give him the flat.
+- 22:49 the last fixes on the hard count and the defender jobs reviewed: PASS WITH NITS on both (19513f06, 2e176fc9). Fixed since: a safety told to blitz stood still against a run; the log test now carries a hard count and jobs. Played 9 offense and 3 defense snaps in Chrome on the gathered build, no errors.
 
 ## Questions
 - Showing blitz can make an engine-run offense keep its back in (35% of passes), which costs it its checkdown. Recommendation: keep; default taken: on, inside the switch.
