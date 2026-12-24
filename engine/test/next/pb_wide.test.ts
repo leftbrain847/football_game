@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyPresnapInputs, createPlay, resolveConfig, runPlay, step, wideLines, DEFAULT_GAME_CONFIG, type DeepPartial, type GameConfig, type PlayState, type PlayerInput, type ResolvedConfig, type RunPlayResult } from '../../src';
+import { applyPresnapInputs, createPlay, resolveConfig, runPlay, step, wideCommands, wideLines, DEFAULT_GAME_CONFIG, type DeepPartial, type GameConfig, type PlayState, type PlayerInput, type ResolvedConfig, type RunPlayResult } from '../../src';
 
 const on = (o: DeepPartial<GameConfig> = {}): ResolvedConfig => resolveConfig(DEFAULT_GAME_CONFIG, { next: { pb: { enabled: true } } }, o);
 const mine = on({ qb: { policy: 'player' }, yac: { carrier: { control: 'player' } } });
@@ -87,6 +87,30 @@ describe('receiver carries', () => {
     const r = runPlay({ config: on({ formation: { receiverRoles: ['WR', 'WR', 'WR', 'RB', 'RB'] } }), setup: setup(3), inputs: [{ tick: 0, input: { type: 'callPlay', playId: 'jetSweep', carrierId: 'o5' } }, { tick: 5, input: { type: 'snap' } }] });
     expect(r.state.wide).toBeUndefined();
     expect(r.state.phase).toBe('resolved');
+  });
+
+  it('the slot man himself named on a reverse, or a back in motion: the ball never gets stuck', () => {
+    const c = on({ qb: { policy: 'player' }, yac: { carrier: { control: 'player' } }, formation: { receiverRoles: ['WR', 'WR', 'WR', 'RB', 'RB'] } });
+    for (const seed of SEEDS) {
+      const named = runPlay({ config: c, setup: setup(seed), inputs: [{ tick: 0, input: { type: 'callPlay', playId: 'reverse', carrierId: 'o4' } }, { tick: 5, input: { type: 'snap' } }] });
+      expect(named.state.wide).toBeUndefined();
+      const jet = run(mine, 'reverse', seed, undefined, [{ type: 'setMotion', diskId: 'o5', motionId: 'jet' }]);
+      expect(jet.state.wide!.gotMs, `seed ${seed}`).not.toBeNull();
+    }
+  });
+
+  it('the man setting the edge lets go once the ball is pitched on', () => {
+    let seen = 0;
+    for (const seed of SEEDS) {
+      let s = step(createPlay(mine, setup(seed)), [{ type: 'callPlay', playId: 'endAround' }, { type: 'snap' }], mine);
+      while (s.phase === 'live') {
+        s = step(s, s.yac?.carrierId === 'o4' ? [{ type: 'lateral', receiverId: 'o5' }, { type: 'lateral', receiverId: 'o0' }] : [], mine);
+        if (s.phase !== 'live' || !s.wide || s.wide.gotMs === null || s.ball.status !== 'held' || s.ball.carrierId === 'o4') continue;
+        seen++;
+        expect(Object.keys(wideCommands(s, mine) ?? {})).toEqual([]);
+      }
+    }
+    expect(seen).toBeGreaterThan(0);
   });
 
   it('nobody in the slot: the back runs it', () => {
