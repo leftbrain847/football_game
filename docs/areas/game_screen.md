@@ -28,6 +28,7 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - `src/game/two_thumbs` (used by client_shell)
 
 ## Current state
+- Words after the whistle (2026-12-23, `game.css`): upright the move's word, the coach's note and the milestone stack under the result (`27% + n px`), off the thumbs' controls; sideways the result hides the word; a hint beside a docked picker or route card is centred over the field left. Tutorial and reps keep their note at the bottom. Test: `test/game/clear_words.test.ts`.
 - Quick game (`src/client/game/pick.ts`) asks before using bent rules and offers the library's legal plays in the picker (`src/client/design/`, client_shell).
 - Save to reel from a game (pause menu play-by-play rows, and a button after the whistle): `savePlay` in screen.ts loads `src/client/film/save_play.ts` on the tap and holds the game while the sheet is up. Lessons and reps keep no log, so no button.
 - `openReplay3d` takes `onSaveVideo` (a button) and `record` (video shape, no controls, a frame and an end callback) for Film's Save video.
