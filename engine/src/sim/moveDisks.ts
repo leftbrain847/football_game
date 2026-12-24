@@ -20,6 +20,7 @@ import { screenCommands } from './next/pb_screen';
 import { shotCommands } from './next/pb_shot';
 import { wideCommands, wideSpeed } from './next/pb_wide';
 import { jumping } from './next/ps_line';
+import { overTheTop } from './next/pu_air';
 import { chasersOf, pursuitPlan } from './next/pu_pursuit';
 import { breakdownCommand, countRun, fatigueFactor } from './realism';
 
@@ -38,6 +39,8 @@ export function moveDisks(state: PlayState, config: ResolvedConfig, advanceMs = 
   // Team pursuit (`next.pu`): the free defenders share out the carrier; their commands win over the policy's and the line's.
   const chase = config.next.pu.enabled && state.yac ? pursuitPlan(state, chasersOf(state, config), humanId, config) : null;
   if (chase) Object.assign(line, chase.commands);
+  // With a pass in the air, the men who can't get to it in time take their angle on the catch.
+  if (config.next.pu.enabled && state.ball.status === 'inFlight') Object.assign(commands, overTheTop(state, commands, config));
   const memory = chase ? { ...policyMemory, pursuit: chase.jobs } : policyMemory;
   // After the catch (and while a lateral is in the air), the man with the ball and the blockers take orders; anyone not ordered keeps running the route.
   // A person moving his QB in the pocket (`qbMove`, sim/pocket.ts): his stick, not his drop.

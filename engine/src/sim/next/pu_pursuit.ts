@@ -20,6 +20,7 @@ import { compareIds, diskOf, type PlayState, type Stone } from '../state';
 import type { SteerCommand } from '../steering';
 import { engagementOf, fitPoint, lineActive } from '../trenches';
 import { tackleReach } from '../yac';
+import { rfCommand } from './rf_fits';
 import { stillReadingRun } from '../../policies/coverageDefense';
 
 export type PursuitJob = 'force' | 'squeeze' | 'cutback' | 'last' | 'lane';
@@ -116,6 +117,8 @@ export function chasersOf(state: PlayState, config: ResolvedConfig): Stone[] {
   const since = state.timeMs - (state.snapTimeMs ?? state.timeMs);
   return state.disks.filter((d) => {
     if (d.side !== 'defense' || d.dormant || (d.block && d.block.untilMs > state.timeMs)) return false;
+    // Run fits that hold (`next.rf`): a man with a job in them does it first.
+    if (line?.rf && rfCommand(state, d, config)) return false;
     // The front plays the run its own way until he is past the line; behind it there is no open field to share out.
     if (line?.rushers.includes(d.id)) return carrier.pos.y > state.losY && !engagementOf(line, d.id) && (line.mode !== 'run' || ((d.role === 'DL' || since >= config.run.lbReadMs) && fitPoint(d, carrier, state, config) === null));
     return !stillReadingRun(d, state.defense.assignments?.[d.id], state, config);
