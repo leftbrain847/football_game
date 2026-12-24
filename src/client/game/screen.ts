@@ -2235,8 +2235,9 @@ export function runGame(
     const pid = lg ? lgPick : playId;
     if (!d || !pid) return;
     carrier = id === defaultCarrierId(curr) && carrierIdOf(designOf(pid)?.program) === undefined ? null : { id, role: d.role, play: playId };
+    const had = stage;
     stage = advance(stage, { type: 'recall' });
-    call(pid, true);
+    if (call(pid, true) !== undefined) stage = had;
   }
 
   function presnapControls(): void {
