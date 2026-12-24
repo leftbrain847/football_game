@@ -13,7 +13,9 @@ const SNOW: GameSky = { sky: 'snow', strength: 1, towardDeg: 60 };
 function play(sky: GameSky, n: number): { ends: PlayState[]; matched: boolean[]; lg: LeagueGame; rows: number[] } {
   const lg = new LeagueGame(startJob(g.ctx, g.job)), base = lg.view().base;
   const on = { next: { wx: { enabled: true } } };
-  const layers: LayersFor = (_type, side) => [on, ...skyLayers(sky, side === 'offense' ? 0 : 1, base)];
+  // As the screen has it: its own layers on the line-up, the weather on the game's conditions.
+  const layers: LayersFor = () => [on];
+  lg.conditions = (side) => skyLayers(sky, side === 'offense' ? 0 : 1, base);
   const ends: PlayState[] = [], matched: boolean[] = [], rows: number[] = [];
   while (ends.length < n && !lg.done) {
     const l = lg.lineUp({}, layers);
