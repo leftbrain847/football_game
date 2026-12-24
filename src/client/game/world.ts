@@ -29,6 +29,8 @@ import type { FigureLook } from '../../game/figure_look';
 import type { CatchAt } from '../../game/motion_pick';
 import { isPasser, newMoveDraw, stepMoveDraw, watchOf, type MoveDrawState } from '../../game/next/mo_move';
 import { DEFAULT_ACTS, inThrowHand, lookOf, newActs, stepActs, throwWatch, DEFAULT_LOOK_YDS, type ActShown, type ActState } from '../../game/next/mo_acts';
+import type { ReadsShown } from '../../game/next/rd';
+import { alongOf, ReadMarks } from './next/rd_draw';
 import { LEAN_WARM, warmKeyOf, type LeanWarmConfig, type WarmBody } from '../../game/warm';
 
 export interface MarksConfig {
@@ -129,6 +131,8 @@ export interface Overlay {
   holes?: readonly { at: Vec; opacity: number }[];
   /** A pump fake under way: how far the ball has gone up into his throwing hand (0 at his chest, 1 in the hand). */
   pump?: { playerId: string; share: number } | null;
+  /** Reading the play (next gameplay, ./next/rd_draw.ts): omitted or null = none. */
+  reads?: ReadsShown | null;
 }
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -262,6 +266,8 @@ export class FieldPlay {
   private readonly dots = new Map<string, { disc: any; ring: any; glow: any }>();
   /** Run guide hole dots, one mesh each, grown as needed (`drawHoles`). */
   private readonly holeMeshes: any[] = [];
+  /** Made the first time a read shows. */
+  private reads: ReadMarks | null = null;
   private readonly tintRings = new Map<string, any>();
   private readonly aim: any;
   private readonly aimEdge: any;
@@ -842,6 +848,7 @@ export class FieldPlay {
     }
     this.drawDots(o, curr);
     this.drawHoles(o);
+    this.drawReads(o);
   }
 
   /**
@@ -1019,6 +1026,17 @@ export class FieldPlay {
       m.visible = true;
     });
     for (let i = holes.length; i < this.holeMeshes.length; i++) this.holeMeshes[i].visible = false;
+  }
+
+  private drawReads(o: Overlay): void {
+    if (o.reads) this.reads ??= new ReadMarks(this.group, this.m.dotRadiusM, this.m.lift);
+    if (!this.reads) return;
+    this.reads.draw(o.reads ?? null, {
+      feet: (id) => this.figures.get(id)?.fig.root.position ?? null,
+      dot: (id) => { const d = o.dots.find((x) => x.receiverId === id); return d ? this.w(d.at) : null; },
+      along: (v) => alongOf((p) => this.w(p), v),
+      grow: (q) => this.grow(q, o),
+    }, this.yardM);
   }
 
   private drawDots(o: Overlay, curr: RenderView): void {
