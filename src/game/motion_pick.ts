@@ -223,6 +223,11 @@ export function cueOf(i: MotionInput, c: MotionPickConfig): { action: string; ra
       case 'engage': if (e.blockerId === i.id) set('block_engage'); break;
       // A shed by his own rush move keeps that move's clip (below).
       case 'shed': if (e.rusherId === i.id && !i.events.some((x) => x.type === 'rushMove' && x.move !== undefined && x.defenderId === i.id)) set('rush_rip'); break;
+      // Hands at the line (`next.mn.press`): a jam or a draw locks both up for a beat; a receiver who slips it swims past the strike.
+      case 'press':
+        if (e.defenderId === i.id) set('block_engage');
+        else if (e.receiverId === i.id) set(e.outcome === 'beaten' ? 'rush_swim' : 'block_engage');
+        break;
       case 'rushMove': if (e.defenderId === i.id) set(e.move !== undefined ? rushAction(e.move, e.dir) : e.made ? 'rush_swim' : 'rush_rip'); break;
       case 'tackle': if (stumbleFall(i.events, e.carrierId)) break; if (e.tacklerId === i.id) set('tackle_wrap'); else if (e.carrierId === i.id) set('fall'); break;
       case 'sack': if (e.rusherId === i.id) set('tackle_wrap'); else if (e.qbId === i.id) set('fall'); break;

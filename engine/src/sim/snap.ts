@@ -10,6 +10,7 @@ import { snapScreen } from './next/pb_screen';
 import { snapShot } from './next/pb_shot';
 import { snapWide } from './next/pb_wide';
 import { optionCallOf, optionLine, snapOption } from './next/pb_option';
+import { breaksOn, sharpRoute } from './next/mn_breaks';
 
 /**
  * Pre-snap → live. Every receiver starts its route from where it is now,
@@ -27,7 +28,7 @@ export function snap(presnap: PlayState, config: ResolvedConfig): PlayState {
       ? findPath(config.qbSlides.entries, state.qb.slideId ?? config.qbSlides.defaultSlideId)
       : findPath(config.routes.entries, d.routeId ?? config.routes.defaultRouteId);
     const path = def ? pathFor(d, def, isQb ? 'slide' : 'route', 'live', state, config) : null;
-    return { ...d, vel, path };
+    return { ...d, vel, path: path && !isQb && breaksOn(config) ? sharpRoute(d, path, d.pos, state.spotX, config) : path };
   });
   const play = runPlayOf(state, config);
   const ran: PlayState = play && state.call.type === 'run' ? snapWide({ ...state, disks }, config) ?? snapRun({ ...state, disks }, play, state.call.dir, config) : optionCallOf(state) ? snapOption({ ...state, disks }, config, snapRun) : snapFake({ ...state, disks }, config);

@@ -13,6 +13,14 @@ describe('motion picks', () => {
     expect(pick('WR')).toBe('stance2');
   });
 
+  it('hands at the line: a jam locks both men up, a receiver who slips it swims past', () => {
+    const act = (id: string, outcome: 'jammed' | 'draw' | 'beaten') =>
+      pickMotion(newPickState(), { ...base, id, role: id === 'cb' ? 'CB' : 'WR', side: id === 'cb' ? 'defense' : 'offense', action: 'run', carrying: false, events: [{ type: 'press', defenderId: 'cb', receiverId: 'wr', outcome, timeMs: 1000 }] }, C).pick.action;
+    expect([act('cb', 'jammed'), act('wr', 'jammed'), act('wr', 'draw')]).toEqual(['block_engage', 'block_engage', 'block_engage']);
+    expect([act('cb', 'beaten'), act('wr', 'beaten')]).toEqual(['block_engage', 'rush_swim']);
+    expect(act('someone', 'jammed')).not.toBe('block_engage');
+  });
+
   it('a juke plays its cut the way the sim steps, from the plant, at its own pace, then the carry comes back', () => {
     const ev = (dir: -1 | 1): SimEvent => ({ type: 'move', carrierId: 'rb', move: 'juke', dir, outcome: 'beat', defenderId: 'd', timing: 1, timeMs: 1000 });
     // The captured juke breaks to his left; a step to his right (+1) is its mirror.
