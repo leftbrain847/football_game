@@ -10,7 +10,8 @@ All times ET, 2026-12-23. Newest last. The tools are in `test/realism/next/` (`n
 - 21:28 | juke mashing found: RU's blocking takes a mashed juke on outside zone from 13.2 to 17.6 yd (RU #438).
 - 21:42 | RF, PU and CV merged onto IN's build for measuring (`tq-defense_gathered`, 591e8d35; engine fingerprints hold with all off) and handed to IN (#447).
 - 22:10 | #432 merged. IN gathered `tq-defense_gathered`. A soak of 3,780 snaps with everything on: none hangs, none breaks, every one replays.
-- 22:15 | fixes measured: BC's repeat rule ends juke mashing (#461), RF's ladder now meets both targets (#457), OL's blitz pickup (#464) and OL2's rush (#466) fix the pocket between them. PB's end-around, reverse and jet sweep are too weak, and RPO stick and the back screen have a deep man left alone (#441).
+- 22:15 | fixes measured: BC's repeat rule ends juke mashing (#461), RF's ladder now meets both targets (#457), OL's blitz pickup (#464) and OL2's rush (#466) each fix part of the pocket (measured together at 22:25, below). PB's end-around, reverse and jet sweep are too weak, and RPO stick and the back screen have a deep man left alone (#441).
+- 22:25 | the next full build (`tq-defense_gathered` d4a0d014: IN's 8abaf02b, RF 19d647cc, OL #464, OL2 #466) measured and handed to IN. #468's first review FAILED it: the worst exploit was missing from the table below and one row wasn't like for like. Fixed, with the pair measured together; the soak now reads every number on every tick, and the new plays too: 3,276 snaps of build 2, none bad.
 
 ## Baseline (no Next feature on)
 
@@ -47,36 +48,37 @@ What the scripts are not: average players. They read the field exactly and press
 | MN press (#433) | 0.00 | -0.05 ±0.07 | 0.00 | -0.04 ±0.03 | fine |
 | DU rush moves (33d6e754) | 0 | 0 | 0 | 0 | mashing a named move earns nothing over steering a lineman (sacked 13-15% v 11%, 5% hands off); the one button drops from 27% sacks to 13% |
 | TK big hits (6a1cb20a) | +0.03 ±0.02 | +0.01 ±0.03 | +0.03 ±0.02 | +0.02 ±0.01 | fine |
-| TK wraps (55001044) | +0.04 ±0.02 | +0.02 ±0.02 | +0.01 ±0.02 | 0.00 ±0.02 | fine; fumbles no higher |
+| TK wraps (55001044) | +0.04 ±0.02 | +0.02 ±0.02 | +0.01 ±0.02 | 0.00 ±0.02 | fine |
 | BC stumble (cd9e5ae7) | +0.04 ±0.02 | +0.03 ±0.02 | +0.03 ±0.01 | +0.01 | fine |
-| PS line calls (#436) | +0.01 ±0.02 | -0.02 ±0.04 | 0 | 0 | fine with no call made; calls themselves not tried yet |
+| PS line calls (#436) | +0.01 ±0.02 | -0.02 ±0.04 | 0 | 0 | fine with no call made. One call on every snap: none wins; guessing the shift wrong costs +0.13 ±0.05 on their runs |
 
 **The seven features ready at 21:04 together** (tk bc qb ct du ao wx, `in-all_features` 8e8f64d6, 400 of their passes): 5.05 yd against 5.25 with them off, -0.02 ±0.05. No feature adds more than 0.05 when it is left out. Forcing the unfinished ones on too (OL's pocket, MN's adjusting routes, PS and the rest) makes their passing too easy: 8.3 yd, 70% complete, sacked 2.5%. Don't mark those ready together before OL's fix is in.
 
 ## Everything together
 
-Pro, the same snaps. "Full build" is `tq-defense_gathered` at 17909023: IN's build of 21:42 plus RF, BC's chained moves, PU and CV, every ready feature on.
+Pro, the same snaps (420 runs, 480 passes a row; sacks with `feelYds` 5 are from 600). Build 1 is `tq-defense_gathered` at 17909023 (IN's 21:42 build plus RF's second version, BC's chained moves, PU and CV). Build 2 is d4a0d014 (IN's 22:08 build plus RF 19d647cc, OL #464, OL2 #466). Every ready feature on.
 
-| | all off | full build |
-| --- | --- | --- |
-| you run, thumb only | 8.1 yd | 5.2 yd |
-| you pass, reading the field | 13.9 yd | 9.0 yd |
-| they run, hands off | 4.0 yd | 3.6 yd |
-| they pass, hands off | 5.4 yd, sacked 5.2% | 5.5 yd, sacked 7.3% |
-| run ladder, Rookie / Pro / All-Pro / Legend / Hall of Fame | 11.9 / 8.1 / 6.6 / 4.7 / 3.8 | 6.7 / 5.6 / 4.7 / 3.6 / 3.1 |
+| | all off | build 1 | build 2 | build 2, `next.ol.pocket.edge.feelYds` 5 (4 now) |
+| --- | --- | --- | --- | --- |
+| you run, thumb only | 8.1 yd | 5.2 | 5.6 | |
+| you pass, reading the field | 13.9 yd | 9.0 | 9.2 | |
+| they run, hands off | 4.0 yd | 3.6 | 3.2 | |
+| they pass, hands off | 5.4 yd, sacked 5.2% | 5.5, 7.3% | 5.0, **11.0%** | 5.8, 6.5% |
+| ladder, Rookie / Pro / All-Pro / Legend / Hall of Fame | 11.9 / 8.1 / 6.6 / 4.7 / 3.8 | 6.7 / 5.6 / 4.7 / 3.6 / 3.1 | 6.6 / 5.1 / 5.0 / 3.9 / 3.3 | |
 
-`docs/decisions/run_realism_test.md` holds All-Pro to 5-8 yd and Rookie 2 or more over Pro. RF's newer version (19d647cc) meets both alone, 9.4 / 6.3 / 6.0 / 4.4 / 4.2; the full build has not been measured with it yet.
+`docs/decisions/run_realism_test.md` holds All-Pro to 5-8 yd and Rookie 2 or more over Pro. Build 2 is at the bottom edge of the first (each number is about ±0.4) and misses the second at 1.5. RF alone meets both (9.4 / 6.3 / 6.0 / 4.4 / 4.2), so the other features take the rest.
 
-**Where each money play stands**
+**Where each money play stands** (worst first; "alone" = measured with only that feature on)
 
 | money play | today's game | now |
 | --- | --- | --- |
-| late slant to the slot man | 33 yd | out of the top ten with CV and PU |
-| deep catches going all the way | 23 yd a snap | 19 with PU |
-| juke mashed on outside zone | 12.6 yd | 7.8 with BC's repeat rule; a timed one still gains 9.9 |
-| linebacker steered at the passer | sacked 10% | 20 to 27% in the full build, 12% with OL's blitz pickup |
-| mesh, the corner route to Z against two deep | 21.6 yd | still 18 to 20: open, for CV |
-| RPO stick pulled, thrown deep; back screen thrown deep | new plays | 18 to 19 yd: open, for PB |
+| linebacker driven at the passer, button on the first possible tick (no thumb is that quick) | sacked 34% | **45% in build 1**, 21% in build 2, 19% with `feelYds` 5 |
+| the same with only the stick, or a 250 ms thumb | sacked 10 to 12% | 20 to 27% in build 1, 16% in build 2, 7% with `feelYds` 5 |
+| RPO stick pulled, thrown deep; back screen thrown deep | new plays | 18 to 19 yd in build 1 plus PB: open, for PB |
+| mesh, the corner route to Z, against the coordinator's mix of calls | 21.6 yd | 18 to 20 yd (build 1 without RF): open, for CV. It feeds on two-deep zones (EPA about +2.2 there, +0.3 against cover 3) |
+| late slant to the slot man | 33 yd | out of the top ten (build 1 without RF) |
+| deep catches going all the way | 23 yd a snap | 19 with PU alone |
+| juke mashed on outside zone | 12.6 yd | 7.8 with BC's repeat rule alone; a timed one still gains 9.9 |
 
 ## Questions for J
 

@@ -170,7 +170,7 @@ export function defenderFor(h: DefendHabit, s: PlayState, config: ResolvedConfig
 
 /** One snap's defense script. */
 export function defenseScript(h: DefendHabit): (s: PlayState, config: ResolvedConfig) => PlayerInput[] {
-  let switched = false, litMs: number | null = null;
+  let switched = false, litMs: number | null = null, lit: string | null = null;
   return (s, config) => {
     if (s.phase !== 'live') return [];
     const out: PlayerInput[] = [];
@@ -190,8 +190,9 @@ export function defenseScript(h: DefendHabit): (s: PlayState, config: ResolvedCo
     if (at) out.push({ type: 'defSteer', ...unitTo(me.pos, at) });
     if (h === 'stick') return out;
     if (h === 'human') {
-      if (!defenderAction(s, config)) litMs = null;
-      else litMs ??= s.timeMs;
+      // A button that changes what it does is a new thing to see.
+      const now = defenderAction(s, config);
+      if (now !== lit) (lit = now), (litMs = now ? s.timeMs : null);
       if (litMs === null || s.timeMs - litMs < REACT_MS) return out;
     }
     if (h !== 'chase' && h !== 'human' && h !== 'switcher' && h !== 'button' && defenderAction(s, config) === 'rushMove') {
