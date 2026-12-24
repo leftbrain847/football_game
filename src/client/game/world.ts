@@ -597,7 +597,7 @@ export class FieldPlay {
     }, dtS);
     this.acts.set(p.id, st);
     const c = DEFAULT_ACTS.chop, has = live && p.side === 'defense' && st.speed < c.mps ? curr.players.find((x) => x.id === curr.ball.carrierId) : undefined;
-    return { act: st.act, fresh: st.fresh, driving: st.driving && live, pivoting: st.pivoting && live, passer: live && isPasser(p, curr), waiting: curr.phase === 'presnap' && p.side === 'defense' && p.role !== 'DL', chopping: !!has && curr.carry && Math.hypot(has.pos.x - p.pos.x, has.pos.y - p.pos.y) < c.yds };
+    return { act: st.act, fresh: st.fresh, driving: st.driving && live, settled: st.stillS >= DEFAULT_ACTS.pivot.afterS, pivoting: st.pivoting && live, passer: live && isPasser(p, curr), waiting: curr.phase === 'presnap' && p.side === 'defense' && p.role !== 'DL', chopping: !!has && curr.carry && Math.hypot(has.pos.x - p.pos.x, has.pos.y - p.pos.y) < c.yds };
   }
 
   /** Where `p` looks (world m): the ball in the air, the man who has it, or the rusher he sets for (`lookOf`); null: where his clip does. */
