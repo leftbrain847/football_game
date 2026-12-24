@@ -28,8 +28,8 @@ export function arriveBall(state: PlayState, config: ResolvedConfig): PlayState 
   const thrower = lat ? lat.fromId : (passerOf(state)?.id ?? null);
   const boost = contestBoost(state, config);
   let flight: Flight = { from: ball.from, style: ball.style, boost, ...(lat ? { onlyOffenseId: ball.targetId, targetRadiusScale: config.yac.lateral.catchRadiusScale, targetBonus: config.yac.lateral.catchBonus } : {}) };
-  // A thrown ball: each engine-run defender in reach plays the ball or the man (`defense.catchPoint`).
-  if (!lat) {
+  // A thrown ball: each engine-run defender in reach plays the ball or the man (`defense.catchPoint`); on a tip he has said it already, and everyone plays the ball.
+  if (!lat && !ball.tip) {
     const calls = catchPointCalls(state, ball.to, config, thrower, flight, humanOf(state)?.id ?? null);
     state = calls.state;
     if (calls.playMan.length) flight = { ...flight, playMan: calls.playMan };
@@ -41,13 +41,14 @@ export function arriveBall(state: PlayState, config: ResolvedConfig): PlayState 
     flight = { ...flight, catchEdge: edge, ...(ball.tip ? tipFlight(config) : {}) };
     if (!ball.tip) state = { ...state, events: [...state.events, { type: 'catchCall', ...plan, contested, at: { ...ball.to }, heightYds: meetHeightYds(state, config), timeMs: state.timeMs }] };
   }
+  let brokenUpBy: string | undefined;
   let { kind, winnerId, odds, rng } = resolveContest(state, ball.to, config, thrower, flight);
   if (plan) {
     // Feet in bounds, a hit as it gets there, and a ball knocked away that stays alive.
     const held = catchHolds({ ...state, rng }, winnerId, plan, ball.to, config);
     state = held.state;
     rng = state.rng;
-    if (!held.holds) { kind = held.knocked ? 'tipped' : 'noContest'; winnerId = null; odds = null; }
+    if (!held.holds) { kind = held.knocked ? 'tipped' : 'noContest'; winnerId = null; odds = null; brokenUpBy = held.by; }
     const up = kind === 'tipped' ? popUp(state, config) : null;
     if (up?.popped) return up.state;
     if (up) rng = up.state.rng;
@@ -74,5 +75,6 @@ export function arriveBall(state: PlayState, config: ResolvedConfig): PlayState 
     odds,
     missYds,
     ballPos: ball.to,
+    ...(brokenUpBy ? { brokenUpBy } : {}),
   });
 }

@@ -46,6 +46,9 @@ export interface CatchFeetConfig {
   freeYds: number;
   /** Past a line by more than this, nobody gets a foot down, yards. */
   outYds: number;
+  /** A man this tall reaches as far as that; each yard taller moves the ball this far back in for him (shorter, out). */
+  heightIn: number;
+  perHeightYd: number;
   /** The chance right on the line, and just inside `freeYds`. */
   onLine: number;
   atFree: number;
@@ -140,7 +143,7 @@ export const DEFAULT_NEXT_CT: NextCtConfig = {
   track: { fromMs: 600, nearYds: 0.4, reachScale: 0.55, ground: 0.15 },
   position: { score: 0.15, fullYds: 1.5 },
   feet: {
-    freeYds: 1.2, outYds: 0.8, onLine: 0.45, atFree: 0.95, perOutYps: 0.03, perAgility: 0.12, perHands: 0.1,
+    freeYds: 1.2, outYds: 0.8, heightIn: 72, perHeightYd: 0.6, onLine: 0.45, atFree: 0.95, perOutYps: 0.03, perAgility: 0.12, perHands: 0.1,
     byCall: { high: -0.05, secure: 0.12, run: -0.15 }, minChance: 0.05, maxChance: 0.98,
   },
   hit: { withinMs: 250, chance: 0.12, perYps: 0.025, freeYps: 3, perHands: 0.1, perStrength: 0.06, byCall: { high: 1.4, secure: 0.55, run: 1.15 }, maxChance: 0.6 },

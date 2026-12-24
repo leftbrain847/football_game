@@ -95,9 +95,11 @@ function ballView(state: PlayState, config: ResolvedConfig): BallView {
   const flightS = Math.max(1e-6, (ball.arriveMs - ball.launchMs) / 1000);
   const t = Math.min(1, Math.max(0, (state.timeMs - ball.launchMs) / (ball.arriveMs - ball.launchMs)));
   const apex = (b.gravityYdsPerS2 * flightS * flightS) / 8;
+  // A tip (`next.ct.tip`) goes up from where it was hit, not from a passer's hand.
+  const from = ball.tip ? b.catchYds : b.releaseYds;
   // Catch types (`next.ct`): the arc ends where he means to take it.
   const end = meetHeightYds(state, config) || b.catchYds;
-  const height = b.releaseYds + (end - b.releaseYds) * t + 4 * apex * t * (1 - t);
+  const height = from + (end - from) * t + 4 * apex * t * (1 - t);
   return { status: 'inFlight', pos: { ...pos }, height, carrierId: null };
 }
 

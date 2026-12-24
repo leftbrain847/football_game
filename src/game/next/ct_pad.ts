@@ -41,9 +41,8 @@ export function catchCallout(events: readonly SimEvent[], mine: boolean, c: Catc
   if (events.some((e) => e.type === 'tip')) return say(c.pops.tip, false);
   if (events.some((e) => e.type === 'jarred')) return say(c.pops.jarred, false);
   const toe = events.find((e) => e.type === 'toeTap');
-  // A defender's own toe tap (an interception, or one he couldn't keep in) has its banner.
   if (toe?.type === 'toeTap' && toe.made && caught) return say(c.pops.toeIn, true);
-  if (toe?.type === 'toeTap' && !toe.made) return say(c.pops.toeOut, false);
+  if (toe?.type === 'toeTap' && !toe.made) return say(c.pops.toeOut, toe.side === 'defense');
   const how = events.find((e) => e.type === 'catchCall');
   return caught && how?.type === 'catchCall' && how.call === 'high' && how.contested ? say(c.pops.high, true) : null;
 }
