@@ -1,3 +1,5 @@
+import type { CoverageType } from '../defense';
+
 /**
  * Disguised shells and simulated pressure (lane AD): every number `sim/next/ad_look.ts` uses. It only builds config
  * layers from knobs the engine already has. The outer `next.ad.enabled` (default false) is the real switch.
@@ -22,10 +24,11 @@ export interface AdLookConfig {
   /** Both inside linebackers walk into the A gaps: `gapXYds` either side of the ball, `depthYds` off it. */
   mug: { gapXYds: number; depthYds: number };
   /**
-   * An end drops to a hook or a flat on his side (chosen by `flatChance`); a linebacker, or with none free a slot
-   * corner, rushes from his own spot instead. `sameSideChance`: the rusher comes from the dropping end's side.
+   * On these calls (the underneath zone calls with no special jobs of their own) an end drops to a hook or a flat on his side (chosen by `flatChance`); a linebacker, or with none free a slot
+   * corner, rushes instead, from his own spot. `sameSideChance`: the rusher comes from the dropping end's side. With `walkUp` he creeps
+   * to `depthYds` off the ball, `outsideYds` outside the end on his side (off by default: measured worse against the run).
    */
-  creeper: { flatChance: number; sameSideChance: number; hook: { x: number; y: number }; flat: { x: number; y: number } };
+  creeper: { coverages: CoverageType[]; flatChance: number; sameSideChance: number; walkUp: { depthYds: number; outsideYds: number } | null; hook: { x: number; y: number }; flat: { x: number; y: number } };
   /** One-high calls shown two-high: both safeties level. The one bound for the deep middle is `tieYds` deeper (the engine takes the deepest). */
   twoHigh: { depthYds: number; splitYds: number; tieYds: number };
   /** Two-deep calls shown one-high: one safety in the middle, one down; both then run to their halves. */
@@ -45,7 +48,7 @@ export const DEFAULT_AD_LOOK: AdLookConfig = {
   holdLook: true,
   minSpacingYds: 1,
   mug: { gapXYds: 0.52, depthYds: 1.55 },
-  creeper: { flatChance: 0.5, sameSideChance: 0.5, hook: { x: 7, y: 5 }, flat: { x: 15, y: 4 } },
+  creeper: { coverages: ['zone', 'cover3', 'quarters'], flatChance: 1, sameSideChance: 0, walkUp: null, hook: { x: 7, y: 5 }, flat: { x: 11, y: 5 } },
   twoHigh: { depthYds: 12.5, splitYds: 9, tieYds: 0.05 },
   oneHigh: { middleDepthYds: 13, downXYds: 7, downDepthYds: 9 },
   salt: 0x41444c4b,

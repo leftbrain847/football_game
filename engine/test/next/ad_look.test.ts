@@ -76,6 +76,7 @@ describe('adLook switches and rules', () => {
     expect(look(called(call('zone', 'dime'), 'mug'))).toBeNull();
     expect(look(called(call('zone', 'nickel', 1), 'mug'))).toBeNull();
     expect(look(called(call('man'), 'creeper'))).toBeNull();
+    expect(look(called(call('tampa'), 'creeper'))).toBeNull();
     expect(look(called(call('zone'), 'twoHigh'))).toBeNull();
     expect(look(called(call('cover3'), 'oneHigh'))).toBeNull();
   });
@@ -83,7 +84,7 @@ describe('adLook switches and rules', () => {
 
 describe('the looks', () => {
   it('creeper: as many rushers as the call, not the same ones, and an end drops', () => {
-    for (const pkg of PACKAGES) for (const coverage of ['zone', 'cover3', 'quarters', 'tampa'] as const) for (const blitzers of [0, 1]) for (let seed = 0; seed < 12; seed++) {
+    for (const pkg of PACKAGES) for (const coverage of ['zone', 'cover3', 'quarters'] as const) for (const blitzers of [0, 1]) for (let seed = 0; seed < 12; seed++) {
       const cfg = called(call(coverage, pkg, blitzers), 'creeper');
       const setup = { ...SETUP, seed };
       const l = look(cfg, setup);
@@ -100,6 +101,12 @@ describe('the looks', () => {
       expect(dropped).toMatchObject({ type: 'zone', deep: false });
       expect(s.line?.rushers.slice().sort()).toEqual(b.slice().sort());
     }
+  });
+
+  it('creeper with walkUp: the new rusher is shown just outside the end, near the line', () => {
+    const cfg = called(call('zone'), 'creeper', { creeper: { walkUp: { depthYds: 1.5, outsideYds: 1.2 } } });
+    const s = createPlay(withLook(cfg, look(cfg)!), SETUP);
+    expect(defense(s).filter((d) => d.role === 'LB' && d.home.y - s.losY < 2)).toHaveLength(1);
   });
 
   it('mug: both backers are on the line before the snap and end up in coverage, deeper', () => {

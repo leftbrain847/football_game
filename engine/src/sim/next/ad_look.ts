@@ -84,9 +84,8 @@ function mug(c: Ctx): Plan | null {
 }
 
 function creeper(c: Ctx): Plan | null {
-  const shell = techniquesOf(c.config, c.config.defense.coverage).shell;
-  // A lineman dropping in man coverage would be left on a receiver.
-  if (shell !== 'zone' && shell !== 'cover3' && shell !== 'quarters') return null;
+  // Zone calls only: a lineman dropping in man coverage would be left on a receiver.
+  if (!c.cfg.creeper.coverages.includes(c.config.defense.coverage)) return null;
   const front = c.defense.filter((d) => d.role === 'DL' && c.rushers.includes(d.id)).sort(leftToRight);
   if (front.length < 3) return null;
   const end = c.side < 0 ? front[0]! : front[front.length - 1]!;
@@ -105,7 +104,14 @@ function creeper(c: Ctx): Plan | null {
   const at = c.variant < c.cfg.creeper.flatChance ? c.cfg.creeper.flat : c.cfg.creeper.hook;
   const duties: Duties = { [end.id]: { kind: 'cover', area: 'adDrop' }, [rusher.id]: { kind: 'pressure' } };
   for (const d of blitzing(c)) duties[d.id] = { kind: 'pressure' };
-  return { spots: {}, duties, areas: { adDrop: { x: c.side * at.x, y: at.y, deep: false } } };
+  const walk = c.cfg.creeper.walkUp;
+  const spots: Record<string, Spot> = {};
+  if (walk) {
+    const toward = rusher.home.x < c.state.spotX ? -1 : 1;
+    const edge = toward < 0 ? front[0]! : front[front.length - 1]!;
+    spots[rusher.id] = { x: edge.home.x - c.state.spotX + toward * walk.outsideYds, y: walk.depthYds };
+  }
+  return { spots, duties, areas: { adDrop: { x: c.side * at.x, y: at.y, deep: false } } };
 }
 
 /** The two safeties, left to right; null unless the package has exactly two, neither rushing. */
