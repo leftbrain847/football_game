@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  ballHolder, contestBoost, defenderAction, duBallCue, duBallMoves, duSwitchTo, hitTiming, humanOf, inputsFromLog, isReceiver, nearestDefenderToBall, runPlay, step,
+  applyPlay, startSeries, ballHolder, contestBoost, defenderAction, duBallCue, duBallMoves, duSwitchTo, hitTiming, humanOf, inputsFromLog, isReceiver, nearestDefenderToBall, runPlay, step,
   type PlayState, type PlayerInput, type ResolvedConfig, type Vec,
 } from '../src';
 import { BALL_MOVES } from '../src/config/next/du';
@@ -164,7 +164,7 @@ describe('the hit', () => {
 describe('the big hit on the passer', () => {
   /** Your man free, 3 yards behind the passer's shoulder, launched at the best moment; `y`: where the ball was snapped, yards to go. */
   const strips = (yardsToGoal: number, cfg = ON) => {
-    const out = { n: 0, sacks: 0, big: 0, loose: 0, lost: 0 };
+    const out = { n: 0, big: 0, loose: 0, lost: 0, last: null as PlayState | null };
     for (let seed = 1; seed <= 160; seed++) {
       let s = idle(feed(play(cfg, { ...SETUP, seed, yardsToGoal }), [control('d5'), { type: 'callPlay', playId: 'slants' }, { type: 'snap' }], cfg), 14, cfg);
       const qb = ballHolder(s)!, id = s.human!.id;
@@ -179,7 +179,7 @@ describe('the big hit on the passer', () => {
       if (f) {
         out.loose++;
         expect(ev(s, 'dive')!.how).toBe('bigHit');
-        if (s.result.kind === 'fumbleLost') { out.lost++; expect([f.recoveredById, s.result.winnerId, s.result.targetId]).toEqual([id, id, qb.id]); }
+        if (s.result.kind === 'fumbleLost') { out.lost++; out.last = s; expect([f.recoveredById, s.result.winnerId, s.result.targetId]).toEqual([id, id, qb.id]); }
         else expect([s.result.kind, f.recoveredById]).toEqual(['sack', qb.id]);
       } else expect(s.result.kind).toBe('sack');
     }
@@ -192,6 +192,19 @@ describe('the big hit on the passer', () => {
     expect(o.loose / o.big).toBeLessThan(0.35);
     expect(o.lost).toBeGreaterThan(0);
     expect(o.lost).toBeLessThan(o.loose);
+  });
+  it('follows the league’s fumble dial and his ball security', () => {
+    const dial = (x: number) => fullConfig({ next: { du: { enabled: true } }, qb: { policy: 'player' }, yac: { fumbles: { chancePerTackle: ON.yac.fumbles.chancePerTackle * x } } });
+    expect(strips(60, dial(0)).loose).toBe(0);
+    expect(strips(60, dial(4)).loose).toBeGreaterThan(2 * strips(60).loose);
+  });
+  it('lost, the other side takes over where he went down', () => {
+    const lost = strips(60).last!, series = startSeries(ON), next = applyPlay(series, lost, ON);
+    if (lost.ball.status !== 'dead') throw new Error('not dead');
+    expect(next.last?.outcome).toBe('fumbleLost');
+    expect(next.drive.offense).not.toBe(series.drive.offense);
+    // Where the ball lay, seen from the other end.
+    expect(next.drive.yardsToGoal).toBeCloseTo(lost.ball.pos.y - ON.sport.field.endZoneYds, 0);
   });
   it('never in his own end zone (that is a safety), nor with fumbles off', () => {
     expect(strips(98).loose).toBe(0);
