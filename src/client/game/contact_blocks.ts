@@ -19,9 +19,6 @@ type Sim = ReadonlyMap<string, Root2>;
 /** A drawn root as its offset from the sim's. */
 interface Off { x: number; z: number; h: number }
 
-/** No cross-fade (his root was just re-based under his hips: a blend would draw him twice as far out). */
-const SNAP_S = 1e-3;
-
 const wrap = (a: number) => {
   let d = a % (2 * Math.PI);
   if (d > Math.PI) d -= 2 * Math.PI;
@@ -59,14 +56,20 @@ interface Lock {
   /** Where the defender's sim spot was when he got off, and how far from it he is still drawn. */
   got: Root2 | null;
   off: Off | null;
-  shed: { pair: ContactPair; hips: { x: number; z: number }; defender: boolean } | null;
+  shed: {
+    pair: ContactPair;
+    hips: { x: number; z: number };
+    defender: boolean;
+    /** The blocker's clip is over: his root moves under his body (`by`, from `at`) as it fades out, so the body stays put. */
+    out: { at: Root2; by: { x: number; z: number }; t: number } | null;
+  } | null;
   pancake: ContactPair | null;
 }
 
 export class Blocks {
   private locks: Lock[] = [];
-  /** Men let out of a block, walking back: their offset from the sim; `snap` on the frame their root was re-based. */
-  private back = new Map<string, Off & { snap?: boolean }>();
+  /** Men let out of a block, walking back: their offset from the sim. */
+  private back = new Map<string, Off>();
 
   reset(): void {
     this.locks = [];
@@ -189,15 +192,14 @@ export class Blocks {
         if (!this.locks.some((l) => this.heldBy(l).includes(id))) this.back.delete(id);
         continue;
       }
-      const d = Math.hypot(o.x, o.z), k = o.snap || d === 0 ? 1 : Math.max(0, d - c.backMps * dtS) / d;
-      const next: Off = { x: o.x * k, z: o.z * k, h: o.snap ? o.h : o.h * Math.max(0, 1 - dtS / T.lockEaseS) };
-      const snap = o.snap;
-      if (!snap && next.x === 0 && next.z === 0 && Math.abs(next.h) < 1e-3) {
+      const d = Math.hypot(o.x, o.z), k = d === 0 ? 1 : Math.max(0, d - c.backMps * dtS) / d;
+      const next: Off = { x: o.x * k, z: o.z * k, h: o.h * Math.max(0, 1 - dtS / T.lockEaseS) };
+      if (next.x === 0 && next.z === 0 && Math.abs(next.h) < 1e-3) {
         this.back.delete(id);
         continue;
       }
       this.back.set(id, next);
-      out.set(id, { root: onto(s, next), force: null, ...(snap ? { fade: SNAP_S, speed: 0 } : {}) });
+      out.set(id, { root: onto(s, next), force: null });
     }
   }
 
@@ -252,14 +254,14 @@ export class Blocks {
     if (!pair) {
       this.release(l, new Map([[l.aId, sa], [l.bId, sb]]));
       l.stage = 'shed';
-      l.shed = { pair: l.lock, hips: { x: 0, z: 0 }, defender: false };
+      l.shed = { pair: l.lock, hips: { x: 0, z: 0 }, defender: false, out: null };
       l.stageT = Infinity;
       return;
     }
     // Where the blocker's clip takes his body from his root (the pair's own frame, turned to how he stands).
     const rest = pair.rest('a'), start = pair.place(pair.duration, { a: l.at.a, b: l.at.b }).a;
     const bx = rest.x - start.x, bz = rest.z - start.z, turn = wrap(l.at.a.heading - start.heading);
-    l.shed = { pair, hips: { x: bx * Math.cos(turn) + bz * Math.sin(turn), z: -bx * Math.sin(turn) + bz * Math.cos(turn) }, defender: true };
+    l.shed = { pair, hips: { x: bx * Math.cos(turn) + bz * Math.sin(turn), z: -bx * Math.sin(turn) + bz * Math.cos(turn) }, defender: true, out: null };
     l.stage = 'shed';
     l.stageT = 0;
   }
@@ -277,11 +279,22 @@ export class Blocks {
       l.at.b = this.toward(l, sb, dtS, c);
       out.set(l.bId, { root: l.at.b, force: { action: S.pair.action.b, from: c.shedDecideS } });
     }
-    if (t >= S.pair.duration || Math.hypot(body.x - sa.x, body.z - sa.z) > c.blockerLeashM) {
-      // His root goes under his body, and he walks back from there.
-      this.back.set(l.aId, { ...offOf({ ...body, heading: l.at.a.heading }, sa), snap: true });
+    if (!S.out && (t >= S.pair.duration || Math.hypot(body.x - sa.x, body.z - sa.z) > c.blockerLeashM)) {
+      S.out = { at: l.at.a, by: { x: body.x - l.at.a.x, z: body.z - l.at.a.z }, t: 0 };
       if (S.defender) this.letGo(l.bId, l.at.b, sb);
-      return false;
+      S.defender = false;
+    }
+    if (S.out) {
+      // The engine's cross-fade is linear, and so is this: half faded, his root is half way under him. He walks back from there.
+      S.out.t += dtS;
+      const u = Math.min(1, S.out.t / c.shedOutS);
+      l.at.a = { x: S.out.at.x + S.out.by.x * u, z: S.out.at.z + S.out.by.z * u, heading: S.out.at.heading };
+      if (u >= 1) {
+        this.letGo(l.aId, l.at.a, sa);
+        return false;
+      }
+      out.set(l.aId, { root: l.at.a, force: null, fade: c.shedOutS, speed: 0 });
+      return true;
     }
     out.set(l.aId, { root: l.at.a, force: { action: S.pair.action.a, from: c.shedDecideS } });
     return true;
