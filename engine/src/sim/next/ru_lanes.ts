@@ -4,7 +4,7 @@ import { distance, type Vec } from '../../math/vec';
 import { diskParams } from '../diskParams';
 import { sideDraw } from '../learning';
 import { ratingDelta } from '../ratings';
-import type { Engagement, PlayState, Stone } from '../state';
+import type { Engagement, LineState, PlayState, Stone } from '../state';
 
 /**
  * Lanes that develop (`next.ru.lanes`, lane RU): a run block turns its man instead of only walking him back, the way the
@@ -20,6 +20,12 @@ export function fightOf(d: Stone, rng: number, scheme: RunPlayDef['scheme'], con
   const L = config.next.ru.lanes;
   const chance = (scheme === 'gap' ? L.chaseGap : L.chaseZone) * Math.max(0, 1 - L.chasePerAwareness * ratingDelta(d, 'awareness', config.ratings));
   return sideDraw(rng, `${d.id}:fight`, 'runLane') < chance ? 'chase' : 'hold';
+}
+
+/** What a new block on this man remembers: how he plays the snap, and the side of the hole he was met on. Nothing for a man who has no way to play it. */
+export function laneFight(line: LineState, d: Stone, holeX: number, dir: 1 | -1): Pick<Engagement, 'fight' | 'holeSide'> {
+  const fight = line.ru?.fights[d.id];
+  return fight ? { fight, holeSide: (d.pos.x - holeX) * dir >= 0 ? 1 : -1 } : {};
 }
 
 /**
@@ -42,7 +48,10 @@ export function turnToward(u: Vec, want: Vec, most: number): Vec {
   const gap = Math.sqrt(dx * dx + dy * dy);
   if (gap <= most) return want;
   // Opposite ways: turn through upfield, never through the backfield.
-  const bx = u.x + (dx / gap) * most, by = u.y + (dy / gap) * most + (u.x * want.x < 0 ? most * 0.5 : 0);
+  let sx = dx / gap, sy = dy / gap + (u.x * want.x < 0 ? 0.5 : 0);
+  const step = Math.sqrt(sx * sx + sy * sy);
+  (sx *= most / step), (sy *= most / step);
+  const bx = u.x + sx, by = u.y + sy;
   const len = Math.sqrt(bx * bx + by * by);
   return len < 1e-6 ? want : { x: bx / len, y: by / len };
 }

@@ -2,6 +2,7 @@ import type { ResolvedConfig } from '../../config/game';
 import type { RunPlayDef, RunScheme } from '../../config/run';
 import { distance, type Vec } from '../../math/vec';
 import * as det from '../../math/det';
+import { fightOf, type Fight } from './ru_lanes';
 import { aroundBodies } from '../collide';
 import { diskParams } from '../diskParams';
 import { ratingDelta } from '../ratings';
@@ -32,6 +33,8 @@ export interface RuLine {
   combos: Combo[];
   /** Receiver id → the defender he blocks downfield. */
   stalks: Record<string, string>;
+  /** How each down lineman plays this snap (`next.ru.lanes`), drawn once at the snap. */
+  fights: Record<string, Fight>;
 }
 
 const deep = (d: Stone, losY: number, config: ResolvedConfig): boolean => d.pos.y - losY > config.run.secondLevelYds;
@@ -135,7 +138,13 @@ export function ruStart(state: PlayState, base: LineState, play: Pick<RunPlayDef
       taken.add(p.d);
     }
   }
-  return { ...line, ru: { combos, stalks } };
+  const fights: Record<string, Fight> = {};
+  if (N.lanes.enabled) for (const id of line.rushers) {
+    const d = at(id);
+    // A person's own lineman is his to play.
+    if (d?.role === 'DL' && id !== state.human?.id) fights[id] = fightOf(d, state.rng, play.scheme, config);
+  }
+  return { ...line, ru: { combos, stalks, fights } };
 }
 
 /** The down lineman both men of a combination go to before one climbs: while there is room on him and he isn't loose from a shed. */

@@ -1,6 +1,7 @@
 /** Lanes that develop (`next.ru.lanes`, lane RU): the block turns its man by how he plays the run, and reading him beats running at the hole. */
 import { describe, expect, it } from 'vitest';
 import { distance, step, type DeepPartial, type GameConfig, type PlayState, type ResolvedConfig, type Stone } from '../src';
+import { laneKindOf, readLane } from '../src/sim/run';
 import { fightOf, laneBlock, laneDrive, laneRead, lanesOf, turnToward } from '../src/sim/next/ru_lanes';
 import { SETUP, feed, fullConfig, play } from './helpers';
 
@@ -58,7 +59,7 @@ describe('the block turns its man', () => {
     let u = { x: -0.9, y: Math.sqrt(1 - 0.81) };
     for (let k = 0; k < 40; k++) {
       const next = turnToward(u, want, 0.125);
-      expect(distance(u, next)).toBeLessThan(0.2);
+      expect(distance(u, next)).toBeLessThan(0.13);
       expect(Math.hypot(next.x, next.y)).toBeCloseTo(1, 9);
       expect(next.y).toBeGreaterThan(0);
       u = next;
@@ -87,6 +88,33 @@ describe('the block turns its man', () => {
   });
 });
 
+describe('hold or chase', () => {
+  it('is drawn once a snap and kept through a shed and a new block; a draw gets it at the handoff', () => {
+    let seen = 0;
+    for (const id of ['insideZone', 'draw']) for (let seed = 1; seed <= 25; seed++) {
+      let s = snapped(on, id, seed, 1);
+      const first: Record<string, string> = {};
+      for (let k = 0; k < 80 && s.phase === 'live'; k++) {
+        s = step(s, [], on);
+        for (const e of s.line?.engagements ?? []) if (e.fight) {
+          first[e.rusherId] ??= e.fight;
+          expect(e.fight).toBe(first[e.rusherId]);
+          if (id === 'draw') seen++;
+        }
+      }
+    }
+    expect(seen).toBeGreaterThan(200);
+  });
+
+  it('a person\'s own lineman gets none', () => {
+    let s = play(on, { ...SETUP, seed: 2, yardsToGoal: 70 });
+    s = { ...s, human: { id: 'd1', steer: { x: 0, y: 0 }, jump: null } as unknown as PlayState['human'] };
+    s = feed(s, [{ type: 'setRun', runId: 'insideZone', dir: 1 }, { type: 'snap' }], on);
+    expect(s.line!.ru!.fights).not.toHaveProperty('d1');
+    expect(Object.keys(s.line!.ru!.fights).length).toBeGreaterThan(1);
+  });
+});
+
 describe('the read', () => {
   it('open grass is better, a free man waiting past the lane worse; the scheme adds lanes to the play\'s own', () => {
     const s = snapped(on, 'insideZone', 1, 1);
@@ -96,6 +124,51 @@ describe('the read', () => {
     expect(at([wall], 18)).toBeGreaterThan(at([wall], 20));
     expect(at([lb], 18)).toBeLessThan(at([], 18));
     expect(lanesOf({ reads: [0, 1.6], scheme: 'gap' }, on)).toEqual([0, 1.6, -3, 3]);
+  });
+
+  it('distance to the lane and free men past it both count, and a man in a block does not count as waiting', () => {
+    const s = snapped(on, 'insideZone', 1, 1);
+    const me: Stone = { ...man(s, 'o5'), pos: { x: 20, y: s.losY - 3 } };
+    const lb: Stone = { ...man(s, 'd4'), pos: { x: 23, y: s.losY + 4 }, vel: { x: 0, y: 0 } };
+    const at = (disks: Stone[], x: number, held: boolean) => laneRead({ ...s, disks: [me, ...disks] }, me, x, () => held, on);
+    const R = on.next.ru.lanes.read;
+    expect(at([], 20, false) - at([], 23, false)).toBeCloseTo(3 * R.perAcross, 9);
+    expect(at([lb], 23, true) - at([lb], 23, false)).toBeCloseTo(R.perWaiting, 9);
+  });
+
+  it('the engine\'s back takes the open lane, aims at the middle of its grass, and the kind saved is the lane he picked', () => {
+    const def = on.run.plays.find((p) => p.id === 'power')!;
+    const base = snapped(on, 'power', 1, 1);
+    const back: Stone = { ...man(base, 'o5'), pos: { x: base.spotX + 1.5, y: base.losY - 3 }, vel: { x: 0, y: 6 } };
+    const bodies = (...xs: number[]): Stone[] => xs.map((x, i) => ({ ...man(base, `d${i}`), pos: { x: base.spotX + x, y: base.losY }, vel: { x: 0, y: 0 } }));
+    const read = (...xs: number[]) => readLane({ ...base, disks: [back, ...bodies(...xs)], ball: { status: 'held', carrierId: back.id } } as PlayState, def, 1, on, back.id);
+    // Grass from 2.4 to 5: the hole (2.4) is at its edge, the middle a little further out.
+    const hole = read(0.4, 1, 6);
+    expect(hole.x - base.spotX).toBeGreaterThan(def.hole.x);
+    // The hole and the bounce are walled off: he cuts back.
+    const cut = read(1.6, 2.6, 3.8, 5);
+    expect(cut.x - base.spotX).toBeLessThan(0.5);
+    expect(cut.read).toBeLessThan(0);
+  });
+
+  it('on real plays the lane kind saved for the back is the one he ran', () => {
+    let n = 0, nudged = 0;
+    for (const id of ['power', 'counter', 'insideZone']) for (let seed = 1; seed <= 20; seed++) {
+      let s = snapped(on, id, seed, 1);
+      for (let k = 0; k < 60 && s.phase === 'live'; k++) {
+        s = step(s, [], on);
+        const lane = s.yac?.lane;
+        if (!lane) continue;
+        const saved = s.decisions!.filter((d) => d[1] === 'runLane').at(-1)!;
+        expect(saved[2]).toBe(laneKindOf(lane.read!));
+        const hole = holeX(s, on);
+        expect(Math.abs(lane.x - (hole + lane.read!))).toBeLessThanOrEqual(on.next.ru.lanes.read.nudgeYds + 1e-9);
+        n++;
+        if (Math.abs(lane.x - (hole + lane.read!)) > 0.1) nudged++;
+      }
+    }
+    expect(n).toBeGreaterThan(500);
+    expect(nudged).toBeGreaterThan(50);
   });
 
   it('a person who reads the man at the hole (cut back when he chases) gains more than one who always hits the hole', { timeout: 60_000 }, () => {

@@ -17,7 +17,7 @@ import * as det from '../math/det';
 import { DECISIONS } from '../config/learning';
 import type { RushMove } from '../config/line';
 import { decisionOf, learnedOdds, pickOption, sideDraw } from './learning';
-import { fightOf, laneBlock } from './next/ru_lanes';
+import { laneBlock, laneFight } from './next/ru_lanes';
 import { climbing, climbPoint, comboTick, helpTarget, leadTarget, leadThrough, pullStep, stepTo, isCombo, ruStart } from './next/ru_second_level';
 
 const unit = (from: Vec, to: Vec, fallback: Vec): Vec => {
@@ -274,7 +274,7 @@ export function drawToRun(state: PlayState, play: RunPlayDef, dir: 1 | -1, confi
   const engagements = old.engagements.map((e) => {
     const r = byId.get(e.rusherId);
     const b = byId.get(e.blockerIds[0] ?? '');
-    return { ...e, drive: r && b ? unit(b.pos, r.pos, UPFIELD) : UPFIELD };
+    return { ...e, drive: r && b ? unit(b.pos, r.pos, UPFIELD) : UPFIELD, ...(fresh.ru && r ? { ...laneFight(fresh, r, state.spotX + play.hole.x * dir, dir), sinceMs: state.timeMs } : {}) };
   });
   const held = new Map(engagements.flatMap((e) => e.blockerIds.map((id) => [id, e.rusherId] as const)));
   const assignments = Object.fromEntries(Object.entries(fresh.assignments).map(([b, r]) => [b, held.get(b) ?? r]));
@@ -555,7 +555,7 @@ export function trenchTick(state: PlayState, config: ResolvedConfig): PlayState 
         decisions = [...(decisions ?? []), [target.id, 'rush', option]];
       }
       const contact = { x: (b.pos.x + target.pos.x) / 2, y: (b.pos.y + target.pos.y) / 2 };
-      engagements.push({ rusherId: target.id, blockerIds: [bid], contact, sinceMs: now, drive: run ? unit(b.pos, target.pos, UPFIELD) : null, ...(lanes && target.role === 'DL' ? { fight: fightOf(target, rngT, lanes.play.scheme, config), holeSide: (target.pos.x - lanes.holeX) * lanes.dir >= 0 ? 1 as const : -1 as const } : {}) });
+      engagements.push({ rusherId: target.id, blockerIds: [bid], contact, sinceMs: now, drive: run ? unit(b.pos, target.pos, UPFIELD) : null, ...(lanes ? laneFight(line, target, lanes.holeX, lanes.dir) : {}) });
     }
     emit({ type: 'engage', blockerId: bid, rusherId: target.id, timeMs: now });
   }
@@ -596,7 +596,8 @@ export function trenchTick(state: PlayState, config: ResolvedConfig): PlayState 
     const vel = { x: (u.x * move) / dt, y: (u.y * move) / dt };
     // Face each other across the block.
     const toBlocker = angleOf({ x: -u.x, y: -u.y });
-    put({ ...r, pos: { x: contact.x + u.x * rr, y: contact.y + u.y * rr }, vel, facing: toBlocker });
+    const place = { x: contact.x + u.x * rr, y: contact.y + u.y * rr };
+    put({ ...r, pos: line.ru ? stepTo(r.pos, place, config.next.ru.combo.joinYdsPerS * dt) : place, vel, facing: toBlocker });
     // The second man fits in beside the first, along the perpendicular (-u.y, u.x): `side` is picked when he joins (on
     // a run away from the hole, the carrier or the play's hole before the handoff, so he walls it off without standing
     // in it; on a pass the side he came from) and changes only once the hole is clearly on his side
