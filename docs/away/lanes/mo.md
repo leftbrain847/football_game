@@ -18,6 +18,7 @@
 - 22:52 | #477 (3D_engine copy from main) open, **held for J**: not behind a switch, though I can't see a difference (under 0.2% of pixels).
 - 22:54 | `in-all_features` has all of it; 7,116 frames soaked clean there.
 - 23:10 | fifth review: #477 and `mo-work` both pass with nits, fixed. **IN: `mo-for_all_features` (1d763f8a) is your build with the fixes**, soaked clean. #434 and #477 wait on CI. `mo-work` becomes a PR once both are in.
+- 23:47 | #454 made #434 and #477 conflict: `main` merged into both, one push each, CI again (cancelling the replaced runs was refused). With #454 in, #477 no longer changes anything drawn with the switches off (every pixel identical); still held, since J was asked. `mo-work` is on current `main` too, 408 related tests pass.
 
 ## Questions
 

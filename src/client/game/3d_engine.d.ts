@@ -159,6 +159,9 @@ declare module '3d_engine/figures.js' {
   export const FIGURES: { levels: Record<string, string[]> } & Record<string, unknown>;
   export function makeFigure(assets: unknown, o: Record<string, unknown>): any;
 }
+declare module '3d_engine/joint_skin.js' {
+  export const JOINT_SKIN: { on: boolean } & Record<string, unknown>;
+}
 declare module '3d_engine/motion.js' {
   export function loadMotionLibrary(gltf: unknown, table: unknown, o?: Record<string, unknown>): Promise<any>;
   /** The motion library from a glTF file the caller reads (no request code). */
@@ -168,6 +171,8 @@ declare module '3d_engine/motion.js' {
 }
 /** The motion state machine on its own (pure: what `createMotion` plays, without bones). */
 declare module '3d_engine/motion_state.js' {
+  /** The motion settings (only what the game sets). */
+  export const MOTION: { plant: { minKnee: number } & Record<string, unknown> } & Record<string, unknown>;
   export interface MotionSample { clip: string; time: number; weight: number; mask: 'all' | 'upper' | 'lower' }
   export function createMotionState(table: unknown, o?: { facing?: number }): any;
   export function requestAction(st: unknown, name: string, params?: Record<string, unknown>): unknown;
