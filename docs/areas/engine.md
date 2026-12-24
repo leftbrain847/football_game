@@ -82,7 +82,7 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Nothing merged yet.
 
 ### WX
-- Nothing merged yet.
+- Stamina (`sim/next/wx_stamina.ts`, `config/next/wx_stamina.ts`): the snap's `next.wx.stamina.tired` takes speed, accel, turn (`diskParams`) and block power (`engagementDiff`) from tired men; empty or off = unchanged.
 
 ### AN
 - Nothing merged yet.
