@@ -85,7 +85,7 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Nothing merged yet.
 
 ### BC
-- Nothing merged yet.
+- Stumble (item 3): the `stumble` event plays the kit's `stumble` / `stumble_l` by side, ends on `recover`, and a fall plays `fall_forward` with no tackle pair (`stumbleFall` in `motion_pick.ts`: the credited tackler may be yards away). Words and the balance gauge: `src/game/next/bc.ts`, drawn by `drawStumble` (screen.ts, `next/bc_draw.ts`) at the runner and round the stick. Tests: `test/game/next/bc.test.ts`.
 
 ### QB
 - Nothing merged yet.
