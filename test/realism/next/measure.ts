@@ -31,10 +31,10 @@ import { base, situation } from '../../game/difficulty_harness';
 import { leagueOf } from '../harness';
 import { defenderFor, defenseScript, offenseScript, type DefendHabit, type Person } from './person';
 
-/** The layers of a feature set: `''` none, `all`, or ids (`tk,bc`). `ready` is not asked: this measures work in progress. */
+/** The layers of a feature set: `''` none, `ready` what a player gets with the master switch on, `all` those plus the unfinished ones, or ids (`tk,bc`). */
 export function featureLayers(set: string): DeepPartial<LayeredConfig>[] {
   if (!set) return [];
-  const ids = set === 'all' ? NEXT_FEATURES.map((f) => f.id) : set.split(',');
+  const ids = set === 'all' || set === 'ready' ? NEXT_FEATURES.filter((f) => set === 'all' || f.ready).map((f) => f.id) : set.split(',');
   return ids.map((id) => {
     const f = NEXT_FEATURES.find((x) => x.id === id);
     if (!f) throw new Error(`no feature ${id}`);

@@ -76,6 +76,13 @@ describe('the scripted people the balance reports are made of', () => {
     }
   });
 
+  it('the button does something: dives, and rush moves for the end man', () => {
+    const events = (c: CellSpec): Set<string> => new Set(snaps(c, 12).flatMap((x) => x.events).map((e) => e.type));
+    expect(events({ playId: 'stick', defend: 'chase' })).toContain('dive');
+    expect(events({ playId: 'stick', defend: 'stick' })).not.toContain('dive');
+    expect(events({ playId: 'stick', defend: 'button' })).toContain('rushMove');
+  });
+
   it('a snap is worth what it did: scores and takeaways have the right sign', () => {
     const cfg = resolveConfig(base);
     const { g, end } = playSnap(RUN, 0, SEED);
@@ -105,6 +112,7 @@ describe('the scripted people the balance reports are made of', () => {
     expect(snapOf({ ...PASS, extra: { defense: { ballBreak: { underneathRangeYds: 3 } } } }, 0, SEED).n.config.defense.ballBreak.underneathRangeYds).toBe(3);
     expect(featureLayers('')).toEqual([]);
     expect(featureLayers('all')).toEqual(NEXT_FEATURES.map((f) => f.layer));
+    expect(featureLayers('ready')).toEqual(NEXT_FEATURES.filter((f) => f.ready).map((f) => f.layer));
     expect(() => featureLayers('nope')).toThrow();
   });
 
