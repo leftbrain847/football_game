@@ -174,7 +174,7 @@ export class Contacts {
   /** Seconds (animation time) until every whistle-ending pair (tackle, sack, a pile) has played out: 0 when none plays. */
   endingLeftS(): number {
     let left = 0;
-    for (const r of this.runs) if (r.c.holds === 'both' && !r.pair.loop) left = Math.max(left, r.pair.duration - r.t, ...r.extras.map((e) => e.part.duration - r.t));
+    for (const r of this.runs) if (r.c.holds === 'both' && !r.pair.loop) left = Math.max(left, r.pair.duration - r.t); // the men after the first never hold the next play up
     return Math.max(0, left);
   }
 
