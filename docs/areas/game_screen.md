@@ -86,6 +86,7 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 
 ### BC
 - Stumble (item 3): the `stumble` event plays the kit's `stumble` / `stumble_l` by side, ends on `recover`, and a fall plays `fall_forward` with no tackle pair (`stumbleFall` in `motion_pick.ts`: the credited tackler may be yards away). Words and the balance gauge: `src/game/next/bc.ts`, drawn by `drawStumble` (screen.ts, `next/bc_draw.ts`) at the runner and round the stick. Tests: `test/game/next/bc.test.ts`.
+- Chains (item 4): same presses; `chainWord` adds ×2 to a won move's word, `freezeCallout` says a man froze. The hesitation is the two-speed stick's inner ring, then out.
 
 ### QB
 - Nothing merged yet.
@@ -100,7 +101,7 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Pocket and rush (`src/game/next/ol.ts`) is ready: all of it is engine play, nothing extra is drawn. Backs and ends still use today's pass-set and block clips; a sliding tackle faces his man (the engine sets `facing`), so he plays the backpedal clip.
 
 ### CV
-- Nothing merged yet.
+- The Zone coverage switch (`src/game/next/cv.ts`) is ready, so the gear sheet shows it: it only hands the engine `next.cv.enabled`. Nothing drawn or controlled here; the rules are in engine.md's CV block.
 
 ### MN
 - Nothing merged yet.
@@ -121,7 +122,7 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Nothing merged yet.
 
 ### KI
-- Nothing merged yet.
+- `kickDown` (session.ts) kicks on any down, for you or an AI staff (`aiKick` calls it); it, `aiKick` and `kickTry` take `layers` (your press, `next.ki`), kept on the kick's log row, and hand back the kick, its seed and where it was kicked from. Test: `test/game/next/ki_session.test.ts`.
 
 ### WX
 - Nothing merged yet.
@@ -137,6 +138,8 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 
 ### PF
 - Input to response (docs/decisions/input_response.md, `src/game/input_response.ts`; on only while Next gameplay is on): a fresh press (never a stick) runs the next tick on the next frame and owes the time (`earlyTick`, `acc` below 0); an input while it is owed goes a tick later. Gotchas: `draw` blends from `lead.view`, not `prevV`; the camera reads `lead.cam` while `acc < 0`; clear `lead` wherever `currV = prevV` is reset. `test/game/input_response_screen.test.ts` with `MEASURE=1` prints the latency table.
+- Building the players (docs/decisions/smoothness.md, `SPREAD_WARM`): a kit's `warmBody`, `warm` and `warmPieces` are one man's three jobs (`warmSteps` in world.ts), run by `sliceDue`; `preBuildEarly` starts the other units once the real players are in. New work that builds figures goes through these, never in one go at a line-up. `precompile` paints its figures and keeps the paint (`heldPaint`): three drops a shader with its last material.
+- Frame cost (docs/decisions/smoothness.md, `src/client/game/shadow_cost.ts`): `trimShadows` runs on every figure built and after every level built late; a new way of adding meshes to a figure must call it too, or three works a shader out again per mesh per frame. `Stage.drawOffscreen`'s target must be the kind frames are drawn to (`warmTarget`): on phones it carries three's `isXRRenderTarget` flag (three 0.160: re-check on an upgrade), with post effects (desktop) it is an ordinary one. Measure with `tools/smoothness/measure.mjs`. Known, left: the toy paint is one material on skinned and rigid meshes, which costs the same way in the main pass (`paint_levels.test.ts` pins one material per man).
 
 ### PT
 - Nothing merged yet.
