@@ -10,11 +10,12 @@
  */
 import type { ResolvedConfig } from '../../config/game';
 import { nextFloat } from '../../math/rng';
-import type { Vec } from '../../math/vec';
+import { distance, type Vec } from '../../math/vec';
 import { findPath, pathFor } from '../../routes/resolvePath';
 import { depthScale } from '../defenseRoles';
 import type { PlayerInput } from '../inputs';
 import { ratingDelta } from '../ratings';
+import { rushersOf } from '../trenches';
 import { compareIds, isReceiver, passerOf, type LineState, type PlayState, type Stone } from '../state';
 
 export const LINE_CALLS = ['slide', 'keepIn', 'mike', 'shift', 'corners', 'showBlitz'] as const;
@@ -33,6 +34,8 @@ export interface AtLine {
   corners: -1 | 0 | 1;
   /** Linebackers walked up to show blitz (none: not showing). */
   show: readonly string[];
+  /** Corners who won their hands at the snap, the man each has and until when he is held (absent: none). */
+  jams?: readonly { by: string; on: string; untilMs: number }[];
   /** Where each defender stood before anyone was moved. */
   homes: Readonly<Record<string, Vec>> | null;
 }
@@ -157,44 +160,113 @@ export function answerShow(state: PlayState, config: ResolvedConfig): PlayState 
   return { ...state, atLine: { ...state.atLine, keepIn: [...state.atLine.keepIn, back.id].sort(compareIds) } };
 }
 
+/** The snap itself: a pressing corner's hands on his man (`press`), and a bluffer still selling it (`show.sellMs`). */
+export function firstSteps(state: PlayState, config: ResolvedConfig): PlayState {
+  const C = config.next.ps, a = state.atLine;
+  if (!C.enabled || !a) return state;
+  const slow = new Map<string, number>();
+  const jams: { by: string; on: string; untilMs: number }[] = [];
+  if (a.show.length) {
+    const coming = rushersOf(state, config);
+    for (const id of a.show) if (!coming.includes(id)) slow.set(id, C.show.sellMs);
+  }
+  if (a.corners < 0 && !config.next.mn.enabled) {
+    const wide = state.disks.filter((d) => isReceiver(d) && d.path?.kind === 'route');
+    for (const c of state.disks) {
+      if (c.side !== 'defense' || c.role !== 'CB') continue;
+      let man: Stone | null = null;
+      for (const r of wide) if (distance(r.pos, c.pos) <= C.press.reachYds && !jams.some((j) => j.on === r.id) && (!man || distance(r.pos, c.pos) < distance(man.pos, c.pos))) man = r;
+      if (!man) continue;
+      const edge = ratingDelta(c, 'coverage', config.ratings) - ratingDelta(man, 'routeRunning', config.ratings);
+      if (lineDraw(state.rng, `${c.id}>${man.id}|press`) < C.press.win + C.press.perEdge * edge) jams.push({ by: c.id, on: man.id, untilMs: state.timeMs + C.press.jamMs });
+      else slow.set(c.id, C.press.lostMs);
+    }
+  }
+  if (slow.size === 0 && jams.length === 0) return state;
+  // A held man has no path until he is let go (`lineTick`).
+  const disks = state.disks.map((d): Stone => (slow.has(d.id) ? { ...d, stunUntilMs: state.timeMs + slow.get(d.id)! } : jams.some((j) => j.on === d.id) ? { ...d, path: null } : d));
+  return { ...state, disks, ...(jams.length ? { atLine: { ...a, jams } } : {}) };
+}
+
+/** How late a defender sees his man: a corner with his hands on him reads his cuts sooner (`press.readShare`). */
+export function readDelay(d: Stone, delay: number, state: Pick<PlayState, 'atLine' | 'timeMs' | 'snapTimeMs'>, config: ResolvedConfig): number {
+  if (!state.atLine?.jams || state.timeMs - (state.snapTimeMs ?? state.timeMs) >= config.next.ps.press.stickMs) return delay;
+  return state.atLine.jams.some((j) => j.by === d.id) ? Math.round(delay * config.next.ps.press.readShare) : delay;
+}
+
+/** Each live tick: men held at the line let go, and kept-in men with nobody to block let out. */
+export const lineTick = (state: PlayState, config: ResolvedConfig): PlayState => checkRelease(letGo(state, config), config);
+
+/** A held receiver's time is up: his route starts now, from where he stands (not once the ball is out). */
+function letGo(state: PlayState, config: ResolvedConfig): PlayState {
+  const out = state.atLine?.jams?.filter((j) => j.untilMs === state.timeMs) ?? [];
+  if (out.length === 0 || state.yac) return state;
+  return { ...state, disks: state.disks.map((d): Stone => {
+    if (!out.some((j) => j.on === d.id)) return d;
+    const def = findPath(config.routes.entries, d.routeId ?? config.routes.defaultRouteId);
+    return def ? { ...d, path: pathFor(d, def, 'route', 'live', state, config) } : d;
+  }) };
+}
+
+/** Slide protection: the linemen, from the slide's side, each on one rusher in the same order (nobody crosses), as near his gap as can be; -1 = spare. */
+function gaps(line: readonly Stone[], men: readonly Stone[], reach: number): number[] {
+  let best: number[] = [], least = Number.POSITIVE_INFINITY;
+  const walk = (l: number, m: number, cost: number, picks: number[]): void => {
+    if (cost >= least || men.length - m > line.length - l) return;
+    if (l === line.length) { least = cost; best = picks; return; }
+    if (m < men.length) walk(l + 1, m + 1, cost + Math.abs(line[l]!.pos.x + reach - men[m]!.pos.x), [...picks, m]);
+    walk(l + 1, m, cost, [...picks, -1]);
+  };
+  walk(0, 0, 0, []);
+  return best;
+}
+
 /**
- * Pass protection with calls made: who takes whom at the snap. The slide's line works from its side across, each man on
- * the gap `slideYds` further that way, so an extra rusher is left on the far side; with no slide, inside out as ever.
- * Kept-in men take the nearest rusher the line left. Null with no protection call: the engine's own.
+ * Pass protection with calls made: who takes whom at the snap. A slide counts from its own side: each lineman takes the
+ * man in his gap that way, so the spare lineman ends up on that side and an extra rusher is left on the far one. With
+ * no slide, inside out as ever (the named Mike first). Kept-in men take the nearest rusher the line left. Null with no
+ * protection call: the engine's own.
  */
 export function protection(state: PlayState, rushers: readonly string[], line: readonly Stone[], config: ResolvedConfig): LineState | null {
   const a = state.atLine;
   if (!config.next.ps.enabled || !a || state.call.type !== 'pass' || (a.slide === 0 && a.mike === null && a.keepIn.length === 0)) return null;
   const P = config.next.ps.protect;
   const men = rushers.map((id) => state.disks.find((d) => d.id === id)).filter((d): d is Stone => !!d);
-  const across = (d: Stone): number => (a.slide !== 0 ? -a.slide * d.pos.x : Math.abs(d.pos.x - state.spotX));
-  // The named Mike first (with no slide), then as the line counts them.
-  const first = (d: Stone): number => (a.slide === 0 && d.id === a.mike ? 0 : 1);
-  const order = [...men].sort((p, q) => first(p) - first(q) || across(p) - across(q) || compareIds(p.id, q.id));
   const helpers = state.disks.filter((d) => keptIn(state, d.id));
   const assignments: Record<string, string | null> = Object.fromEntries([...line, ...helpers].map((p) => [p.id, null]));
-  const left: Stone[] = [];
-  const give = (r: Stone, from: readonly Stone[], reach: number): boolean => {
+  let left: Stone[] = [];
+  const give = (r: Stone, from: readonly Stone[]): void => {
     let pick: Stone | null = null;
-    const off = (p: Stone): number => Math.abs(p.pos.x + reach - r.pos.x);
+    const off = (p: Stone): number => Math.abs(p.pos.x - r.pos.x);
     for (const p of from) if (assignments[p.id] === null && (!pick || off(p) < off(pick))) pick = p;
     if (pick) assignments[pick.id] = r.id;
-    return !!pick;
+    else left.push(r);
   };
-  for (const r of order) if (!give(r, line, a.slide * P.slideYds)) left.push(r);
-  for (const r of left) give(r, helpers, 0);
+  if (a.slide !== 0) {
+    const from = (p: Stone, q: Stone): number => a.slide * (q.pos.x - p.pos.x) || compareIds(p.id, q.id);
+    const order = [...men].sort(from), blockers = [...line].sort(from);
+    left = order.slice(blockers.length);
+    gaps(blockers, order.slice(0, blockers.length), a.slide * P.slideYds).forEach((m, i) => { if (m >= 0) assignments[blockers[i]!.id] = order[m]!.id; });
+  } else {
+    const rank = (d: Stone): number => (d.id === a.mike ? -1 : Math.abs(d.pos.x - state.spotX));
+    for (const r of [...men].sort((p, q) => rank(p) - rank(q) || compareIds(p.id, q.id))) give(r, line);
+  }
+  for (const r of left.splice(0)) give(r, helpers);
   // A Mike named: a linebacker coming from anywhere else is seen late, unless the slide went to him.
   const freeUntil: Record<string, number> = {};
   if (a.mike !== null) for (const r of men) if (r.role === 'LB' && r.id !== a.mike && (r.pos.x - state.spotX) * a.slide <= 0) freeUntil[r.id] = state.timeMs + P.lateMs;
   return { mode: 'pass', rushers: [...rushers], assignments, engagements: [], freeUntil };
 }
 
-/** What a rusher's chance to get off his block is scaled by: the named Mike is met square. 1 for everyone else. */
-export const shedScale = (state: Pick<PlayState, 'atLine'>, rusherId: string, config: ResolvedConfig): number =>
-  config.next.ps.enabled && state.atLine && state.atLine.mike === rusherId ? config.next.ps.protect.mikeShedFactor : 1;
+/** What a rusher's chance to get off his block is scaled by: named right, the Mike is met square and the rest are counted right. 1 with no Mike, or a wrong one. */
+export function shedScale(state: Pick<PlayState, 'atLine' | 'line'>, rusherId: string, config: ResolvedConfig): number {
+  const mike = config.next.ps.enabled ? state.atLine?.mike : null;
+  if (!mike || state.line?.mode !== 'pass' || !state.line.rushers.includes(mike)) return 1;
+  return mike === rusherId ? config.next.ps.protect.mikeShedFactor : config.next.ps.protect.countShedFactor;
+}
 
-/** Each live tick: a kept-in man with nobody to block once `releaseMs` is up lets himself out as the checkdown. */
-export function checkRelease(state: PlayState, config: ResolvedConfig): PlayState {
+/** Each live tick: once `releaseMs` is up with every rusher blocked, a kept-in man with nobody of his own (idle, or the second man on a double team) lets himself out as the checkdown. */
+function checkRelease(state: PlayState, config: ResolvedConfig): PlayState {
   const C = config.next.ps;
   const line = state.line;
   if (!C.enabled || !state.atLine?.keepIn.length || state.phase !== 'live' || !line || line.mode !== 'pass' || state.yac || state.ball.status !== 'held') return state;
@@ -202,12 +274,18 @@ export function checkRelease(state: PlayState, config: ResolvedConfig): PlayStat
   const held = new Set(line.engagements.flatMap((e) => [e.rusherId, ...e.blockerIds]));
   // Someone is still coming free: he stays.
   if (line.rushers.some((id) => !held.has(id))) return state;
-  const out = state.atLine.keepIn.filter((id) => !held.has(id));
+  const out = state.atLine.keepIn.filter((id) => !line.engagements.some((e) => e.blockerIds[0] === id));
   if (out.length === 0) return state;
   const def = findPath(config.routes.entries, C.protect.releaseRouteId);
   const disks = state.disks.map((d): Stone => (out.includes(d.id) ? { ...d, routeId: def?.id ?? null, path: def ? pathFor(d, def, 'route', 'live', state, config) : null } : d));
   const assignments = Object.fromEntries(Object.entries(line.assignments).filter(([id]) => !out.includes(id)));
-  return { ...state, disks, line: { ...line, assignments }, atLine: { ...state.atLine, keepIn: state.atLine.keepIn.filter((id) => !out.includes(id)) } };
+  const engagements = line.engagements.map((e) => {
+    if (!e.blockerIds.some((id) => out.includes(id))) return e;
+    const { side: _s, lean: _l, ...one } = e;
+    const blockerIds = e.blockerIds.filter((id) => !out.includes(id));
+    return blockerIds.length > 1 ? { ...e, blockerIds } : { ...one, blockerIds };
+  });
+  return { ...state, disks, line: { ...line, assignments, engagements }, atLine: { ...state.atLine, keepIn: state.atLine.keepIn.filter((id) => !out.includes(id)) } };
 }
 
 /** The input for a call. */
