@@ -5,7 +5,7 @@
 - 20:48 item 9 built on `ru-second_level`: double teams climb, pullers kick out, receivers block downfield. Off by default.
 - 21:00 independent review: PASS WITH NITS; every finding fixed (lateral target kept his order, receiver on another man, three missing tests).
 - 21:11 found while building item 10: pullers got stuck on the man in front of them, and pulled for a kick-out a tight end already had. Fixed in #438.
-- Power gains less with item 9 alone; item 10 (on `ru-lanes_develop`) brings it back.
+- Power gains less for the engine back with item 9 alone (3.45); with item 10 it is 4.82, still just under today (5.07).
 
 ## Numbers (1,400 runs, the seven designed runs, the game screen's path at All-Pro)
 

@@ -98,16 +98,24 @@ export function laneLean(state: PlayState, carrierId: string | undefined, config
   return e.some((x) => x !== 0) ? e.map((x) => Math.max(-L.maxShiftYds, Math.min(L.maxShiftYds, L.yardsPerEpa * x))) : null;
 }
 
+const NUDGES = [0, -1, 1] as const;
+const ON_THE_SPOT = [0] as const;
+
 /** The best of the play's lanes and its score, each lane moved by the carrier's lean (`laneLean`). */
 function bestRead(state: PlayState, play: RunPlayDef, dir: 1 | -1, config: ResolvedConfig, lean: number[] | null): { x: number; score: number } {
   let bestX = state.spotX + play.hole.x * dir;
   let best = Number.NEGATIVE_INFINITY;
-  for (const off of state.line?.ru && config.next.ru.lanes.enabled ? lanesOf(play, config) : play.reads) {
+  const lanesOn = !!state.line?.ru && config.next.ru.lanes.enabled;
+  for (const off of lanesOn ? lanesOf(play, config) : play.reads) {
     const x = clamp(state.spotX + (play.hole.x + off) * dir, 0, config.sport.field.widthYds);
-    const score = laneScore(state, play, dir, x, config) + (lean?.[laneKindOf(off)] ?? 0);
-    if (score > best) {
-      best = score;
-      bestX = x;
+    // He finds the middle of the grass he picked (`next.ru.lanes.read.nudgeYds`), not only the spot on the page.
+    for (const by of lanesOn ? NUDGES : ON_THE_SPOT) {
+      const at = by === 0 ? x : clamp(x + by * config.next.ru.lanes.read.nudgeYds, 0, config.sport.field.widthYds);
+      const score = laneScore(state, play, dir, at, config) + (lean?.[laneKindOf(off)] ?? 0);
+      if (score > best) {
+        best = score;
+        bestX = at;
+      }
     }
   }
   return { x: bestX, score: best };
@@ -146,7 +154,7 @@ export function rereadLane(state: PlayState, config: ResolvedConfig): PlayState 
   if (next.x === y.lane.x) return state;
   const cur = y.lane.x;
   const gain = next.score - (laneScore(state, play, dir, cur, config) + (lean?.[laneKindOf(readAt(state, play, dir, cur, config))] ?? 0));
-  if (!(gain > config.run.recutMarginYds)) return state;
+  if (!(gain > (state.line?.ru && config.next.ru.lanes.enabled ? config.next.ru.lanes.read.recutYds : config.run.recutMarginYds))) return state;
   return noteLane({ ...state, yac: { ...y, lane: { ...y.lane, x: next.x } } }, play, dir, carrier.id, next.x, config);
 }
 
