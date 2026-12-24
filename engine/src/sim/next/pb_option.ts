@@ -4,6 +4,7 @@
  * there the engine's own handoff, blocks and carry play it. Everything here is skipped unless the called play is one
  * of these, which takes `next.pb.enabled`.
  */
+import { qbRunOf } from './mq_runs';
 import type { ResolvedConfig } from '../../config/game';
 import type { PbOptionConfig, PbPlayDef } from '../../config/next/pb';
 import type { PlayDef, ReceiverSlot } from '../../config/plays';
@@ -43,7 +44,7 @@ export const pbEntries = (config: ResolvedConfig): PbPlayDef[] => (config.next.p
 export const bookOf = (config: ResolvedConfig): PlayDef[] => (config.next.pb.enabled ? [...config.plays.entries, ...config.next.pb.entries] : config.plays.entries);
 /** A run by id: the engine's, or (while on) one of the added plays'. */
 export const runDefOf = (config: ResolvedConfig, runId: string): RunPlayDef | undefined =>
-  config.run.plays.find((p) => p.id === runId) ?? (config.next.pb.enabled ? config.next.pb.runs.find((p) => p.id === runId) : undefined);
+  config.run.plays.find((p) => p.id === runId) ?? (config.next.pb.enabled ? config.next.pb.runs.find((p) => p.id === runId) : undefined) ?? qbRunOf(config, runId);
 
 /** The run an option entry may give, or `undefined` when it isn't one. */
 export const optionRunOf = (def: PbPlayDef): string | undefined => (def.option ? (def.type === 'run' ? def.runId : def.optionRunId) : undefined);

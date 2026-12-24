@@ -3,6 +3,7 @@
  * own expansion of the call), so the card shows what the snap will do. Pure: an SVG tree (teams/svg.ts), no DOM.
  */
 import {
+  qbRunner,
   applyPresnapInputs,
   designedCarrierOf,
   findPath,
@@ -68,7 +69,9 @@ export function runLine(state: PlayState, config: ResolvedConfig): Vec[] {
   const who = designedCarrierOf(state, config) ?? back;
   if (!def || !who) return [];
   const from = back?.pos ?? { x: state.spotX, y: state.losY - config.formation.backDepthYds };
-  const dx = who.id === back?.id ? 0 : who.pos.x - from.x, dy = who.id === back?.id ? 0 : who.pos.y - from.y;
+  // (A quarterback's own run is drawn from the ball's spot already.)
+  const own = who.id === back?.id || qbRunner(state, config) !== null;
+  const dx = own ? 0 : who.pos.x - from.x, dy = own ? 0 : who.pos.y - from.y;
   const at = (p: { x: number; y: number }) => ({ x: state.spotX + p.x * call.dir + dx, y: state.losY + p.y + dy });
   const hole = at(def.hole);
   return [who.pos, ...def.backPath.map(at), hole, { x: hole.x, y: hole.y + 5 }];

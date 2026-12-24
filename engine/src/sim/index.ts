@@ -56,5 +56,6 @@ export * from './next/qb_pump';
 export * from './next/qb_pump_bite';
 export * from './next/bc_chain';
 export * from './next/bc_reach';
+export * from './next/mq_runs';
 export * from './next/ps_jobs';
 export * from './next/bl_loose';

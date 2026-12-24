@@ -114,7 +114,11 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Nothing merged yet.
 
 ### MQ
-- Nothing merged yet.
+- QB legs (`next.mq`, `sim/next/mq_legs.ts`; `PlayState.mq`): the engine's passer takes an open lane to the line (`escapeLane`: a spot across the line he reaches before any free man; coverage men start `coverS` late) with his eyes up (`qb.move`, so he can still throw), sets his feet to throw or when the lane shuts, goes or holds at the line, and tucks it instead of throwing it away while a lane is open (hook in `qbTick`). No lane, no scramble (`tryScramble`). As a runner he slides or steps out unless he needs the yards (`fights`). One side draw a play; no rolls added.
+- A person's passer: only faster stepping up (`personUpShare`) and a slide nobody can hit once he is down (`slideSafe`, hooks in `yacTick` and a person's dive in `human.ts`); no pitch out of a slide (`lateral.ts`).
+- The spy (`next.mq.answer`, `sim/next/mq_spy.ts`; `PlayState.mqAnswer`): against a fast passer an underneath linebacker leaves his zone, mirrors him and, once he sees him leave, joins the rushers (`spyRushTick`: only `line.rushers` can sack or be blocked). Decided once a pass by the passer's speed; never when a person plays defense. Contain by the edges was tried and moved nothing (2026-12-23).
+- His own runs (`next.mq.designed`, `sim/next/mq_runs.ts`): `qbDraw` and `qbSneak`, kept out of `plays.entries` (`qbPlays` gives them; `anyRunOf` finds any run's design, `qbRunner` says who carries). A sneak lines him up under center (`PlayState.mqFrom` remembers his spot) and the pile falls `pushYds` further when he is hit in the middle at the line (`push`; never behind it). The AI never calls them. PB: `bookOf`/`runDefOf` on your branches do the same for your plays; whoever merges second folds the two.
+- Gotcha: the engine's passing game is worth about 8 yd a throw, so a passer who leaves often costs yards. `escape.chance` is the dial. Test: `engine/test/next/mq_legs.test.ts`.
 
 ### ST
 - Nothing merged yet.

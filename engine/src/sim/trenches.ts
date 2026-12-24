@@ -21,6 +21,7 @@ import * as det from '../math/det';
 import { DECISIONS } from '../config/learning';
 import type { RushMove } from '../config/line';
 import { decisionOf, learnedOdds, pickOption, sideDraw } from './learning';
+import { anyRunOf, qbRunner } from './next/mq_runs';
 import { chipCommands, chipShed, chipSpeed, chipTick } from './next/ol_chip';
 import { pickedUpBy, pickupCommands, pickupTick } from './next/ol_pickup';
 import { climbPocket, dodgeFactor, edgesOf, edgeRushPoint, feltWithin, heldReachFactor, isEdge, kickSetPoint, pocketMove, pocketOn, slideProtection } from './next/ol_pocket';
@@ -169,7 +170,7 @@ function passLine(state: PlayState, config: ResolvedConfig): LineState | null {
  */
 export const namedCarrierOf = (state: Pick<PlayState, 'disks' | 'call'>, config: ResolvedConfig): Stone | null => {
   const id = state.call.type === 'run' ? state.call.carrierId : undefined;
-  if (id === undefined) return null;
+  if (id === undefined) return qbRunner(state, config);
   const d = state.disks.find((x) => x.id === id);
   return d && d.side === 'offense' && ((config.run.carrierRoles as string[]).includes(d.role) || (state.call.type === 'run' && state.call.wideId === id)) ? d : null;
 };

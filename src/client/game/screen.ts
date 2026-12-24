@@ -9,6 +9,8 @@ import { perfInfo, perfPlay, perfRun, startPerfOverlay } from './debug_perf';
 import { EDITOR } from '../teams/editor';
 import { BROADCAST, createBroadcast } from '3d_engine/index.js';
 import {
+  isQbPlay,
+  qbPlays,
   canMove,
   reachReady,
   stumbleOf,
@@ -294,6 +296,7 @@ import { NO_READS, readPlay, readsOn, readsShown, type Reads } from '../../game/
 import { catchLook, CATCH_CAMERA } from '../../game/next/pl_catch_camera';
 import { FeelSound } from './feel_sound';
 import { kickHeard } from '../../game/feel/crowd';
+import { MQ_OFF } from '../../game/next/mq';
 import { loadNext, nextPanel, saveNext } from './next/panel';
 import { BC_GAUGE, BC_NO_DOWNS, BC_WORDS, chainWord, freezeCallout, stumbleCallout } from '../../game/next/bc';
 import { drawBalance } from './next/bc_draw';
@@ -1464,7 +1467,7 @@ export function runGame(
   const pbOn = (): boolean => nextLayers(nextGame).some((l) => l.next?.pb?.enabled);
   /** The difficulty layer for a snap whose offense called `id`: the setting for its kind of play, from your side of the ball. */
   const difficultyFor = (id: string, side: DifficultySide): DeepPartial<LayeredConfig>[] => {
-    const type = base.plays.entries.find((x) => x.id === id)?.type ?? pbAxis(id, (k) => edgeOf(difficulty, axisOfPlay(k), side)) ?? designOf(id)?.program.kind ?? (aiPlay?.playId === id ? aiPlay.entry?.program.kind : undefined) ?? (repRun && repPlayId(repRun.play) === id ? repPlayType(repRun.play, base) : undefined);
+    const type = base.plays.entries.find((x) => x.id === id)?.type ?? qbPlays(cfg()).find((x) => x.id === id)?.type ?? pbAxis(id, (k) => edgeOf(difficulty, axisOfPlay(k), side)) ?? designOf(id)?.program.kind ?? (aiPlay?.playId === id ? aiPlay.entry?.program.kind : undefined) ?? (repRun && repPlayId(repRun.play) === id ? repPlayType(repRun.play, base) : undefined);
     // New plays switched off since this one was offered (a picker was up): it is still played, the next snap is without.
     const late = pbKind(id) && !pbOn() ? [NEXT_PB.layer] : [];
     return [...(type ? [difficultyLayer(base, difficulty, axisOfPlay(type), side)] : []), ...late];
@@ -1979,7 +1982,7 @@ export function runGame(
    * `pickerCards()`, the same list less any play that can't be drawn. Worked out once per snap and situation.
    */
   /** The engine's plays on offer: with New plays on (src/game/next/), a quick game's picker has those too. */
-  const enginePlays = () => pickerBook(cfg(), !lg && !tut && !repRun);
+  const enginePlays = () => { const quick = !lg && !tut && !repRun; return [...pickerBook(cfg(), quick), ...(quick && !opts.leagueRules ? qbPlays(cfg()) : [])]; };
   type PickerPlay = { id: string; type: 'run' | 'pass'; label: string; note: string };
   let pickerMemo: { np: NextPlay; key: string; list: PickerPlay[] } | null = null;
   const situationKey = (): string => { const d = game.series.drive; return `${d.offense}|${d.down}|${d.distance}|${d.yardsToGoal}|${game.try?.option ? 'try' : ''}`; };
@@ -2115,8 +2118,10 @@ export function runGame(
   /** Audible: line up again with another play (its own layers, as if picked from the picker), still before the snap. */
   function audible(id: string): void {
     if (stage.kind !== 'presnap' || curr.phase !== 'presnap' || pending.some((i) => i.type === 'snap')) return;
+    const had = stage;
     stage = advance(stage, { type: 'recall' });
-    call(id);
+    // Refused (it says why): the call you had stands.
+    if (call(id) !== undefined) return void (stage = had);
     callout(PS.words.audibleCalled);
   }
   // --- your clock (src/game/your_clock.ts): Timeout and Hurry-up in clocked games, from the pause menu (or O and H) ----
@@ -2291,8 +2296,9 @@ export function runGame(
     const pid = lg ? lgPick : playId;
     if (!d || !pid) return;
     carrier = id === defaultCarrierId(curr) && carrierIdOf(designOf(pid)?.program) === undefined ? null : { id, role: d.role, play: playId };
+    const had = stage;
     stage = advance(stage, { type: 'recall' });
-    call(pid, true);
+    if (call(pid, true) !== undefined) stage = had;
   }
 
   function presnapControls(): void {
@@ -2884,6 +2890,11 @@ export function runGame(
   /** Line `id` up from the picker's stage. Refused (a league game): the reason, said, and nothing lined up. */
   function call(id: string, keepCarrier = false): string | void {
     if (stage.kind !== 'call') return;
+    // A quarterback run whose feature was switched off since its card was drawn: refused, with nothing lined up.
+    if (isQbPlay(id) && !nextHas(nextGame, 'mq')) {
+      callout(MQ_OFF);
+      return MQ_OFF;
+    }
     // A new call (the picker, an audible) starts with no named carrier; Flip and the Carrier chips line the same play up again.
     if (!keepCarrier) carrier = null;
     // The d-pad's plays, taken before this call's own layers change the lineup (never a lesson's or a rep's set play).
