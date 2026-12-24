@@ -10,6 +10,7 @@ import { COL, replayPlay, startJob, stateCheck } from '../../../src/league';
 import { snapOf } from '../../../src/league/replay';
 import { isRefused, LeagueGame, TakenInputs, type LayersFor } from '../../../src/game/league_game';
 import { parityGames } from '../../league/stepper_fixtures';
+import { skyLayers, type GameSky } from '../../../src/game/next/wx_weather';
 
 const ON = { next: { wx: { enabled: true } } } as const;
 const cfg = resolveConfig(DEFAULT_GAME_CONFIG, ON);
@@ -185,4 +186,46 @@ describe('a league snap you play with tired men', () => {
     expect(stateCheck(again.state)).toBe(wh.plays[r.row!]![COL.check]);
     expect(stateCheck(again.state)).toBe(stateCheck(s));
   });
+});
+
+describe('stamina through a league game in the heat', () => {
+  it('tallies your snaps, tires men over them, and every row replays with what it carried', () => {
+    const g = parityGames().find((x) => x.name === 'standard 2')!;
+    const lg = new LeagueGame(startJob(g.ctx, g.job)), base = lg.view().base;
+    const HEAT: GameSky = { sky: 'heat', strength: 1, towardDeg: 0 };
+    // Work made dear so eight snaps are enough to see it.
+    const dear = { next: { wx: { stamina: { work: { costPerYd: 0.02 } } } } };
+    const track = new StaminaTrack(() => true);
+    // The screen's own wiring (`leagueLayers`): the sky's layer, then the tired men of the peeked snap.
+    const layersFor: LayersFor = (_type, side, peeked) => [ON, dear, ...skyLayers(HEAT, side === 'offense' ? 0 : 1, base),
+      ...(peeked?.kind === 'snap' ? track.layers({ offense: lg.side(peeked.snap.offense), config: peeked.snap.config, onField: peeked.snap.onField }, lg.state(peeked)) : [])];
+    const rows: { row: number; tired: Record<string, number>; check: number }[] = [];
+    while (rows.length < 8 && !lg.done) {
+      const l = lg.lineUp({}, layersFor);
+      if (!l || isRefused(l) || !('ov' in l)) { lg.step(); continue; }
+      const c = l.snap.config, taken = new TakenInputs();
+      expect(c.next.wx.weather.sky).toBe('heat');
+      taken.begin();
+      track.begin();
+      let s = createPlay(c, l.snap.setup);
+      for (let i = 0; s.phase !== 'resolved' && i < 2000; i++) {
+        const inputs = i === 0 ? [{ type: 'callPlay' as const, playId: l.snap.playId }] : i === 6 ? [{ type: 'snap' as const }] : [];
+        taken.add(s.tick, inputs);
+        const prev = s;
+        s = step(s, inputs, c);
+        track.tick(prev, s, c);
+      }
+      track.whistle(l.next, lg.state(l.peeked));
+      const r = lg.playYours(l, taken.all, s);
+      if (isRefused(r)) throw new Error(r.refused);
+      expect(r.matched).toBe(true);
+      rows.push({ row: r.row!, tired: c.next.wx.stamina.tired, check: stateCheck(s) });
+    }
+    expect(rows.some((x) => Object.keys(x.tired).length > 0)).toBe(true);
+    const wh = lg.view().log!;
+    for (const x of rows) {
+      expect(snapOf(wh, x.row).config.next.wx.stamina.tired).toEqual(x.tired);
+      expect(stateCheck(replayPlay(wh, x.row).state)).toBe(x.check);
+    }
+  }, 60_000);
 });

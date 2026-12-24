@@ -4,7 +4,7 @@ import type { NextFeature } from './types';
 export const NEXT_WX: NextFeature = {
   id: 'wx',
   title: 'Conditions',
-  note: 'Weather, stamina and penalties.',
-  ready: false,
+  note: 'Some games are played in rain, snow, wind or heat: footing, grip and long throws change for both teams.',
+  ready: true,
   layer: { next: { wx: { enabled: true } } },
 };

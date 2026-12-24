@@ -30,8 +30,8 @@ export function gameSky(seed: number, W: NextWeatherConfig): GameSky {
 
 /**
  * The engine layer for a snap in this weather with team `offense` on the ball (it always attacks +y, so the wind turns
- * round for team 1). Wind and flight go through the engine's own dials (`qb.wind`, `qb.flight`), so they blow kicks
- * too; a league whose rules already set those keeps its own. Clear: an empty layer.
+ * round for team 1). Wind and flight go through the engine's own dials (`qb.wind`, `qb.flight`), so a
+ * league whose rules already set those keeps its own. Kicks resolved between snaps don't carry this layer yet. Clear: an empty layer.
  */
 export function weatherLayer(g: GameSky, offense: 0 | 1, base: Pick<GameConfig, 'qb' | 'next'>): DeepPartial<LayeredConfig> {
   const W = base.next.wx.weather;
