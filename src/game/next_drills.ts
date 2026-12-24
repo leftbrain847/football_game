@@ -18,11 +18,12 @@ export const DRILL_COPY = { title: 'New moves', one: 'One quick drill', many: '{
 /** Your carrier kept his feet: a stumble he recovered from. */
 export const keptHisFeet = (events: readonly SimEvent[]): boolean => events.some((e) => e.type === 'stumble' && e.phase === 'recover');
 
-/** The pocket drill's throw counts from here, ms: a passer who only stood there has been sacked by now. */
-export const POCKET_HELD_MS = 2600;
+/** The pocket drill: the throw comes after the rush had time to get home (a passer who only stood there is sacked by now), from this close behind the line (he drops to about 5). */
+export const STEP_UP = { heldMs: 2600, withinYds: 4.3 };
 
-/** A completed pass thrown after the rush had time to get home: he stepped up and bought it. */
-export const boughtTime = (events: readonly SimEvent[]): boolean => completedPass(events) && events.some((e) => e.type === 'throw' && e.timeMs >= POCKET_HELD_MS);
+/** A completed pass he stepped up to buy: late, and from a stepped-up spot (drifting back is not it). */
+export const steppedUp = (events: readonly SimEvent[], thrownFromYds: number | null): boolean =>
+  completedPass(events) && thrownFromYds !== null && thrownFromYds <= STEP_UP.withinYds && events.some((e) => e.type === 'throw' && e.timeMs >= STEP_UP.heldMs);
 
 export const NEXT_DRILLS: readonly NextDrill[] = [
   {
@@ -60,9 +61,9 @@ export const NEXT_DRILLS: readonly NextDrill[] = [
       id: 'pocket',
       title: 'Step up',
       step: 'Step up in the pocket',
-      hike: 'The rush will come round you. Push the stick up, let it run by, then throw. Tap HIKE',
-      hint: { touch: 'The edge is coming round. Push the stick up, let him run by, then throw', keys: 'The edge is coming round. Hold up, let him run by, then throw (A)' },
-      retry: 'Again. Step up first, let the rush run by, then throw',
+      hike: 'The rush will come round you. Step up a little with the stick, let it run by, then throw. Tap HIKE',
+      hint: { touch: 'Push the stick up a little, then let go. Wait for the rush to run by, then throw', keys: 'Drag the stick up a little with the mouse, then let go. Wait for the rush to run by, then throw (A)' },
+      retry: 'Again. Step up a little, wait for the rush to run by, then throw',
       carryHint: null,
       playId: 'drillPocket',
       // This snap's edge gets off his block in time to sack a passer who stands still, on every difficulty.
@@ -81,7 +82,7 @@ export const NEXT_DRILLS: readonly NextDrill[] = [
       passYds: null,
       jukePasses: false,
       throwDrill: true,
-      passWhen: boughtTime,
+      passWhen: steppedUp,
       ghost: false,
       thumbs: false,
       frameYds: null,

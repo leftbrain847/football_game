@@ -1508,6 +1508,8 @@ export function runGame(
   let missed = false;
   let ranIt = false;
   let juked = false;
+  // How far behind the line he let this play's throw go (null: not thrown), for a drill that asks.
+  let thrownFrom: number | null = null;
   // The ghost thumb shows on a ghost lesson until your first attempt at the throw.
   let attempted = false;
   // The demo throws (src/game/throw_demo.ts): once a run of the tutorial, the first ghost lesson's field holds while a
@@ -2101,6 +2103,7 @@ export function runGame(
       const t = withTestSetup(createPlay(lp.config, lp.setup), lp.setup, testSetup);
       np = { offense: 0, setup: t.setup, config: lp.config, onField: t.onField };
       juked = false;
+      thrownFrom = null;
     } else if (drillRun && drillSession) np = oklahomaSnap(base, drillSession, [...extra, ...paceLayers(), ...realismLayers()]);
     else if (repRun) np = repSnap(base, repSpec(yourCall), repN, [...extra, ...paceLayers(), ...realismLayers()]);
     else if (lg && lgNext) np = lgNext;
@@ -2639,7 +2642,7 @@ export function runGame(
     whistledAt = now;
     stage = advance(stage, { type: 'whistle' });
     // Every event of the play (the tape), so a throwing drill can tell a completed pass from a QB who ran it.
-    const verdict = lessonVerdict(l, curr, tape, juked);
+    const verdict = lessonVerdict(l, curr, tape, juked, thrownFrom);
     const passed = verdict === 'pass';
     missed = !passed;
     ranIt = verdict === 'qbRun';
@@ -3197,6 +3200,7 @@ export function runGame(
     if (curr.events.some((e) => e.type === 'throw')) hud.setHint('');
     // A carry starts (the handoff or the catch): the moves hint, for your first few carries.
     if (tut && curr.events.some((e) => e.type === 'move' && e.outcome === 'beat')) juked = true;
+    if (tut && thrownFrom === null && curr.events.some((e) => e.type === 'throw')) { const qb = qbOf(); thrownFrom = qb ? curr.losY - qb.pos.y : null; }
     if (!prev.yac && curr.yac && tut) {
       const ch = lesson()?.carryHint;
       if (ch) hud.setHint(say(ch), true);
