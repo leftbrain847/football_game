@@ -90,8 +90,9 @@ export function planEyes(state: PlayState, seen: Observation, assignments: Recor
     }
     const target = seen.offense.find((o) => o.id === look.at);
     if (!target) continue;
-    // Deep: across, toward the man he looks at. Underneath: into the line of the throw.
-    const to = a.deep ? { x: target.pos.x, y: d.pos.y } : onLine(d.pos, qb.pos, target.pos);
+    // Deep: across, toward the man he looks at. Underneath: into the line of the throw, never downhill to it.
+    const line = onLine(d.pos, qb.pos, target.pos);
+    const to = a.deep ? { x: target.pos.x, y: d.pos.y } : { x: line.x, y: Math.max(d.pos.y, line.y) };
     const off = { x: to.x - d.pos.x, y: to.y - d.pos.y };
     const far = det.hypot(off.x, off.y);
     if (far > 0 && most > 0 && far <= E.leanReachYds) {
