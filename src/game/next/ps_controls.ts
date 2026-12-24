@@ -23,6 +23,10 @@ export interface LineControlsConfig {
   hot: Record<HotWay, readonly string[]>;
   /** Their snap waits at least this long after a call of yours, and never longer than `maxExtraMs` past its own time. */
   settleMs: number;
+  /** A click this soon after a lift that opened the route card is the browser's echo of the tap, ms. */
+  ghostClickMs: number;
+  /** On a keyboard: slide left and right, keep the back in, show blitz; the arrows shift and press on defense. */
+  keys: { slideLeft: string; slideRight: string; keepBack: string; show: string; pad: Record<string, PadDirection> };
   maxExtraMs: number;
   /** Marks: the slide's arrow, a kept-in man's block, the named Mike, a man showing blitz. */
   colors: { slide: string; keep: string; mike: string };
@@ -34,6 +38,8 @@ export interface LineControlsConfig {
     press: string; off: string; cornersBack: string;
     show: string; showOff: string; showLabel: string;
     pad: { line: [string, string]; press: string; off: string };
+    hintPass: string; hintDefense: string;
+    help: { title: string; rows: readonly { action: string; touch: string; keys: string }[] };
   };
 }
 
@@ -49,6 +55,8 @@ export const DEFAULT_LINE_CONTROLS: LineControlsConfig = {
     down: ['hitch', 'curl', 'comeback'], downOut: ['flat', 'out'], out: ['out', 'flat', 'deepOut'], upOut: ['corner', 'deepOut', 'fade'],
   },
   settleMs: 1200,
+  ghostClickMs: 350,
+  keys: { slideLeft: '[', slideRight: ']', keepBack: 'b', show: 'b', pad: { arrowleft: 'left', arrowright: 'right', arrowup: 'up', arrowdown: 'down' } },
   maxExtraMs: 3000,
   colors: { slide: '#ffd166', keep: '#9ef0c0', mike: '#ff6b6b' },
   words: {
@@ -59,6 +67,18 @@ export const DEFAULT_LINE_CONTROLS: LineControlsConfig = {
     press: 'Corners press', off: 'Corners back off', cornersBack: 'Corners as called',
     show: 'Showing blitz', showOff: 'Blitz look off', showLabel: 'SHOW',
     pad: { line: ['\u25c0 Line', 'Line \u25b6'], press: 'Press', off: 'Off' },
+    hintPass: 'Tap HIKE \u00b7 flick a receiver for a hot route \u00b7 flick your line to slide it \u00b7 tap a linebacker to name the Mike',
+    hintDefense: 'Tap a defender to play him \u00b7 the d-pad moves your front',
+    help: {
+      title: 'At the line',
+      rows: [
+        { action: 'Hot route', touch: 'Flick a receiver the way you want him to go', keys: 'Pick him, then a route' },
+        { action: 'Keep a back in', touch: 'Flick him straight back (or Block on his route card)', keys: 'B' },
+        { action: 'Slide the protection', touch: 'Flick your line left or right; tap it for straight', keys: '[ and ]' },
+        { action: 'Name the Mike', touch: 'Tap the linebacker you think is coming. Right, the line holds up better; wrong, it holds up worse', keys: 'Click him' },
+        { action: 'Your defense', touch: 'D-pad: left and right shift the line, up and down back off or press, the middle shows blitz', keys: 'Arrows, and B to show blitz' },
+      ],
+    },
   },
 };
 
@@ -155,3 +175,17 @@ function arrow(from: Vec, to: Vec): Vec[] {
   const dx = to.x - from.x, dy = to.y - from.y, len = Math.hypot(dx, dy) || 1, ux = dx / len, uy = dy / len, h = 0.6;
   return [from, to, { x: to.x - h * (ux + uy * 0.7), y: to.y - h * (uy - ux * 0.7) }, to, { x: to.x - h * (ux - uy * 0.7), y: to.y - h * (uy + ux * 0.7) }];
 }
+
+/** What a key asks for at the line; null: not one of these. */
+export function lineKey(s: PlayState, key: string, defense: boolean, offense: boolean, turned: boolean, c: ResolvedConfig, C: LineControlsConfig = DEFAULT_LINE_CONTROLS): LineMove | null {
+  const K = C.keys;
+  if (defense) return key === K.show ? showMove(s, c, C) : K.pad[key] ? defensePad(s, K.pad[key]!, turned, c, C) : null;
+  if (!offense) return null;
+  if (key === K.slideLeft || key === K.slideRight) return slideMove(s, key === K.slideLeft ? -1 : 1, c, C);
+  const back = key === K.keepBack ? s.disks.filter((d) => d.side === 'offense' && d.role === 'RB').map((d) => d.id).sort()[0] : undefined;
+  return back ? keepMove(s, back, c, C) : null;
+}
+
+/** The Controls sheet's section. */
+export const lineHelp = (touch: boolean, C: LineControlsConfig = DEFAULT_LINE_CONTROLS): { title: string; rows: { action: string; how: string }[] } =>
+  ({ title: C.words.help.title, rows: C.words.help.rows.map((r) => ({ action: r.action, how: touch ? r.touch : r.keys })) });

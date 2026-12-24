@@ -236,8 +236,8 @@ import { flickArmOf, DEFAULT_FLICK_THROW, DEFAULT_FLICK_TUNING, flickLabel, flic
 import { controlAt, DEFAULT_CONTROL_PLACES, dropControl, picksUpOnLongPress, resolvePlaces, shownPlaces, withHudTop, type ControlId, type LayoutKind } from '../../game/control_places';
 import { loadRunRealism, runRealismPanel, saveRunRealism } from '../run_realism';
 import { runRealismLayer } from '../../game/run_realism';
-import { DEFAULT_NEXT_SETTINGS, nextLayers } from '../../game/next';
-import { DEFAULT_LINE_CONTROLS as LC, defensePad, defensePadWords, flickKeeps, hotRoute, keepMove, lineManOf, mikeMove, protectionMarks, showMove, slideMove, snapAfterCall, type LineMove } from '../../game/next/ps_controls';
+import { DEFAULT_NEXT_SETTINGS, nextHas, nextLayers } from '../../game/next';
+import { DEFAULT_LINE_CONTROLS as LC, defensePad, defensePadWords, flickKeeps, hotRoute, keepMove, lineHelp, lineKey, lineManOf, mikeMove, protectionMarks, showMove, slideMove, snapAfterCall, type LineMove } from '../../game/next/ps_controls';
 import { loadNext, nextPanel, saveNext } from './next/panel';
 import { sharedLevel, sharedLevelWords } from '../../game/shared_level';
 import { DEFAULT_STICK_PACE, autoPaceLayer, paceStep, paceZone, type PaceZone } from '../../game/pace';
@@ -566,7 +566,8 @@ export function runGame(
     hud.clearHelpHighlight();
     blur();
     helpAt = hold();
-    hud.showHelp(controlsHelp(coarse ? 'touch' : 'keys', undefined, undefined, undefined, { twoSpeed: pace.stick, clocked: !!game.clock && !repRun, side: controlsSide, throwControl }), coarse ? '' : 'Press ? to open this any time.', closeHelp, (id) => (id === 'twoThumbs' ? twoThumbsSvg(thumbSides(landscape(), controlsSide)) : null));
+    const line = nextHas(nextGame, 'ps') && !tut && !drillRun ? [lineHelp(coarse)] : [];
+    hud.showHelp([...controlsHelp(coarse ? 'touch' : 'keys', undefined, undefined, undefined, { twoSpeed: pace.stick, clocked: !!game.clock && !repRun, side: controlsSide, throwControl }), ...line], coarse ? '' : 'Press ? to open this any time.', closeHelp, (id) => (id === 'twoThumbs' ? twoThumbsSvg(thumbSides(landscape(), controlsSide)) : null));
   }
   function closeHelp(): void {
     if (helpAt === null) return;
@@ -2094,7 +2095,7 @@ export function runGame(
     } else hud.controls(...(car ? [hud.routeChips('', [], null, () => {}, () => {}, undefined, callout, car)] : []));
     // Where the d-pad calls plays, the call is named (it changes under your thumb), and ⇄ when it is flipped.
     const called = canFlip() ? `${playName(lg ? (lgPick ?? playId) : playId)}${flip ? ' ⇄' : ''} · ` : '';
-    hint(called + (curr.call.type === 'run' ? 'Tap HIKE · then steer with the run stick' : throwControl === 'tap' ? 'Tap HIKE · then tap the field or a dot to throw · hold for a bullet · tap a receiver for routes' : throwControl === 'flick' ? 'Tap HIKE · then flick from the throw stick · tap a receiver for routes' : 'Tap HIKE · then pull back to throw · tap a receiver for routes'));
+    hint(called + (lineCallsOn() && curr.call.type === 'pass' ? LC.words.hintPass : curr.call.type === 'run' ? 'Tap HIKE · then steer with the run stick' : throwControl === 'tap' ? 'Tap HIKE · then tap the field or a dot to throw · hold for a bullet · tap a receiver for routes' : throwControl === 'flick' ? 'Tap HIKE · then flick from the throw stick · tap a receiver for routes' : 'Tap HIKE · then pull back to throw · tap a receiver for routes'));
   }
 
   // --- the flow -----------------------------------------------------------------------------------------------------
@@ -2462,7 +2463,7 @@ export function runGame(
     const label = C.defense.plays.find((x) => x.id === defCallId)?.label ?? 'Defense';
     // Change defense and Sim ▸▸ are in the pause menu.
     hud.controls(el('div', { className: 'their-row' }, [el('span', { className: 'their-label', text: label })]));
-    hint('Tap a defender to play him');
+    hint(lineCallsOn() ? LC.words.hintDefense : 'Tap a defender to play him');
   }
 
   /** Play this defender (now, for the ring, and as an input for the engine). */
@@ -2632,6 +2633,12 @@ export function runGame(
     }
     return best;
   }
+  /** The next click, if it comes at once, goes nowhere. */
+  function swallowClick(): void {
+    const stop = (e: Event): void => { e.stopPropagation(); e.preventDefault(); };
+    hud.root.addEventListener('click', stop, { capture: true, once: true });
+    window.setTimeout(() => hud.root.removeEventListener('click', stop, { capture: true }), LC.ghostClickMs);
+  }
   /** A finger that landed on a man at the line lifts, `d` px from where it landed: a tap or a flick on him. */
   function lineLift(t: { man: string; kind: 'receiver' | 'line' | 'backer' }, d: Vec): void {
     const man = curr.disks.find((x) => x.id === t.man);
@@ -2642,7 +2649,11 @@ export function runGame(
     const s = flicked ? screenSampleToField({ x: d.x, y: d.y }, yawNow(), DIAL) : null, f = s && { x: s.x, y: -s.y };
     if (t.kind === 'backer') return flicked ? undefined : lineMove(mikeMove(curr, t.man, cfg(), LC));
     if (t.kind === 'line') return f ? lineMove(slideMove(curr, f.x < 0 ? -1 : 1, cfg(), LC)) : curr.atLine?.slide ? lineMove(slideMove(curr, 0, cfg(), LC)) : callout(LC.words.lineHint);
-    if (!f) return select(t.man);
+    if (!f) {
+      // The card opens under the finger: the click the browser sends after the lift isn't a choice on it.
+      swallowClick();
+      return select(t.man);
+    }
     if (curr.call.type !== 'pass') return;
     if (flickKeeps(man, f)) return lineMove(keepMove(curr, t.man, cfg(), LC));
     const route = hotRoute(man, f, curr.spotX, cfg(), LC);
@@ -4407,6 +4418,14 @@ export function runGame(
         return;
       }
       return;
+    }
+    // Calls at the line on the keys (`LC.keys`).
+    if (lineCallsOn() && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      const m = lineKey(curr, key, defending(), yours(), flipDeg() !== 0, cfg(), LC);
+      if (m) {
+        e.preventDefault();
+        return lineMove(m);
+      }
     }
     if (defending() && curr.phase === 'presnap' && D.cycle.includes(key)) {
       e.preventDefault();
