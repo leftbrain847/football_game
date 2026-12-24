@@ -28,7 +28,7 @@ export interface AdLearnConfig {
   menuFloor: number;
   /** Calls made to stop the run: a defense keying on a pass never leans further into them, whatever `holds` says. */
   runCalls: readonly CoverageType[];
-  /** Air yards past the line: under `shortAirYds` is a short throw, from `deepAirYds` a deep one. */
+  /** For a play the standard book doesn't rate (a design): air yards past the line, under `shortAirYds` is a short throw, from `deepAirYds` a deep one. */
   shortAirYds: number;
   deepAirYds: number;
   /** The ball went to a side when it got this far across from the snap, in yards. */
@@ -83,7 +83,7 @@ export const DEFAULT_AD_LEARN: AdLearnConfig = {
       { at: 'defense.man.cushionYds', add: -1 },
       { at: 'defense.ballBreak.underneathReactMs', times: 0.4 },
       { at: 'defense.ballBreak.underneathRangeYds', add: 2 },
-      { at: 'defense.zone.underneathDepthYds', add: -1.8 },
+      { at: 'defense.zone.underneathDepthYds', add: -0.8 },
       { at: 'defense.zone.carryYds', add: -3 },
     ],
     // Everyone reads the passer and drives on the throw a beat sooner; the box is light and late to a run.
@@ -93,28 +93,25 @@ export const DEFAULT_AD_LEARN: AdLearnConfig = {
       { at: 'defense.match.leadS', add: 0.3 },
       { at: 'formation.defenseAlignment.cbDepthYds', add: 1.5 },
       { at: 'formation.defenseAlignment.lbDepthYds', add: 1.5 },
-      { at: 'formation.defenseAlignment.safetyDepthYds', add: 2 },
       { at: 'run.lbReadMs', times: 1.8 },
-      { at: 'run.secondaryReadMs', times: 1.5 },
+      { at: 'run.secondaryReadMs', times: 1.7 },
     ],
     // The deep men stay on top and see the ball leave; the box is light and late to a run.
     deep: [
       { at: 'defense.ballBreak.deepReactMs', times: 0.4 },
       { at: 'defense.zone.deepCushionYds', add: 2 },
       { at: 'formation.defenseAlignment.lbDepthYds', add: 1.5 },
-      { at: 'formation.defenseAlignment.safetyDepthYds', add: 2 },
       { at: 'run.lbReadMs', times: 1.8 },
-      { at: 'run.secondaryReadMs', times: 1.5 },
+      { at: 'run.secondaryReadMs', times: 1.7 },
     ],
     // Nobody steps up for the fake and the deep men stay home: so a real run gets a head start.
     fake: [
       { at: 'plays.biteMs', times: 0.3 },
       { at: 'defense.ballBreak.deepReactMs', times: 0.5 },
       { at: 'defense.ballBreak.underneathReactMs', times: 0.5 },
-      { at: 'formation.defenseAlignment.lbDepthYds', add: 1.5 },
-      { at: 'formation.defenseAlignment.safetyDepthYds', add: 2 },
+      { at: 'formation.defenseAlignment.lbDepthYds', add: 2.5 },
       { at: 'run.lbReadMs', times: 1.8 },
-      { at: 'run.secondaryReadMs', times: 1.5 },
+      { at: 'run.secondaryReadMs', times: 2.2 },
     ],
   },
   shadeYds: 2,

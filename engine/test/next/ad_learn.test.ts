@@ -149,23 +149,23 @@ describe('smarter defense: how it plays it', () => {
 });
 
 describe('smarter defense: what goes on film', () => {
-  it('a run is a run, a fake a fake, and a throw as deep as the ball went', () => {
-    let deep = 0, passes = 0;
+  it('a run is a run, a fake a fake, and a pass what its routes were', () => {
+    for (let i = 1; i <= 12; i++) for (const [id, kind] of [['power', 'run'], ['paBoot', 'fake'], ['fourVerticals', 'deep'], ['slants', 'short'], ['mesh', 'medium']] as const) {
+      const p = snap(id, i), s = adSnapOf(p.state, p.events, p.setup, id, p.config);
+      if (s) expect(s.kind).toBe(kind);
+    }
+  });
+  it('a design the book doesn\'t rate goes by how deep the ball went', () => {
+    let passes = 0;
     for (let i = 1; i <= 25; i++) {
-      const p = snap('power', i), f = snap('paBoot', i), v = snap('fourVerticals', i);
-      expect(adSnapOf(p.state, p.events, p.setup, 'power', p.config)!.kind).toBe('run');
-      const fake = adSnapOf(f.state, f.events, f.setup, 'paBoot', f.config);
-      if (fake) expect(fake.kind).toBe('fake');
-      const s = adSnapOf(v.state, v.events, v.setup, 'fourVerticals', v.config), thrown = v.events.find((e) => e.type === 'throw');
-      if (s && thrown?.type === 'throw') {
-        passes++;
-        const air = thrown.target.y - v.state.losY;
-        expect(s.kind).toBe(air < L.shortAirYds ? 'short' : air < L.deepAirYds ? 'medium' : 'deep');
-        if (s.kind === 'deep') deep++;
-      }
+      const v = snap('fourVerticals', i), thrown = v.events.find((e) => e.type === 'throw');
+      const s = adSnapOf(v.state, v.events, v.setup, 'your_design', v.config);
+      if (!s || thrown?.type !== 'throw') continue;
+      passes++;
+      const air = thrown.target.y - v.state.losY;
+      expect(s.kind).toBe(air < L.shortAirYds ? 'short' : air < L.deepAirYds ? 'medium' : 'deep');
     }
     expect(passes).toBeGreaterThan(5);
-    expect(deep).toBeGreaterThan(0);
   });
   it('power goes to the strong side and counter to the weak side, flipped or not', () => {
     for (const layers of [[], [{ formation: { mirror: true } }]]) {

@@ -2,7 +2,7 @@
  * The defense learns what you call (lane AD, docs/decisions/next_ad.md; numbers in config/next/ad_learn.ts).
  *
  * After each of your snaps it writes down what a coach could see (`adSnapOf`): the down and distance, run or pass, the
- * concept, how deep the ball went, which side of your formation it went to, and whether it worked. Before the next snap
+ * concept and how deep it attacks, which side of your formation it went to, and whether it worked. Before the next snap
  * it reads that film (`adRead`): how far your calls in spots like this one sit from what anyone would call there. The
  * further, and the more snaps it has, the more often it swaps its coordinator's call for one that holds what you lean
  * on (`adCall`), and the harder it keys on it (`adLayer`). Every key is a trade: a defense sitting on the run bites on
@@ -63,10 +63,10 @@ export function adSnapOf(end: PlayState, events: readonly SimEvent[], setup: Pic
   if (!res || res.reason === 'throwaway') return null;
   const thrown = events.find((e) => e.type === 'throw');
   const run = end.call.type === 'run';
-  // Depth: where the ball was thrown, else (a sack, a scramble) what the concept is on film as.
+  // Depth: what the routes were (a checkdown off four verticals is still four verticals on film), else how deep the ball went (a designed play).
   const drawn = config.plays.entries.find((p) => p.id === playId);
   const air = thrown?.type === 'throw' ? thrown.target.y - end.losY : null;
-  const depth: AdKind = air !== null ? (air < L.shortAirYds ? 'short' : air < L.deepAirYds ? 'medium' : 'deep') : drawn?.type === 'pass' && drawn.depth ? drawn.depth : 'medium';
+  const depth: AdKind = drawn?.type === 'pass' && drawn.depth ? drawn.depth : air === null ? 'medium' : air < L.shortAirYds ? 'short' : air < L.deepAirYds ? 'medium' : 'deep';
   const home = { disks: end.disks.map((d) => ({ ...d, pos: d.home })), spotX: end.spotX, ...(end.mirror ? { mirror: true as const } : {}) };
   const strong = strongSideOf(home);
   const at = thrown?.type === 'throw' ? thrown.target.x : run && end.ball.status === 'dead' ? end.ball.pos.x : undefined;
