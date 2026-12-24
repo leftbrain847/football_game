@@ -6,6 +6,7 @@ import { diskParams } from './diskParams';
 import { fieldLength } from './field';
 import { compareIds, holder, type ActivePath, type CarryState, type PlayState, type Stone, diskOf } from './state';
 import { drawToRun, engagementOf, namedCarrierOf, runPlayOf } from './trenches';
+import { laneRoom, lanesOf } from './next/ru_lanes';
 import { setDecision, shrunkEpaEdges } from './learning';
 
 /** The back who carries a designed run: the first running back. */
@@ -65,8 +66,10 @@ export function snapRun(state: PlayState, play: RunPlayDef, dir: 1 | -1, config:
 
 /** How open a lane at `x` is: room from the nearest defender not tied up in a block at its spot on the line, less `run.readCostPerYd` per yard off the design. */
 function laneScore(state: PlayState, play: RunPlayDef, dir: 1 | -1, x: number, config: ResolvedConfig): number {
-  const free = state.disks.filter((d) => d.side === 'defense' && !engagementOf(state.line, d.id));
   const y = state.losY + play.hole.y;
+  // Lanes that develop (`next.ru.lanes`): he sees the men in blocks too, and past the line.
+  if (state.line?.ru && config.next.ru.lanes.enabled) return laneRoom(state, x, y, (id) => !!engagementOf(state.line, id), config) - config.run.readCostPerYd * Math.abs((x - state.spotX) * dir - play.hole.x);
+  const free = state.disks.filter((d) => d.side === 'defense' && !engagementOf(state.line, d.id));
   const room = free.reduce((m, d) => Math.min(m, distance(d.pos, { x, y })), config.sport.field.widthYds);
   const off = Math.abs((x - state.spotX) * dir - play.hole.x);
   return room - config.run.readCostPerYd * off;
@@ -76,10 +79,10 @@ function laneScore(state: PlayState, play: RunPlayDef, dir: 1 | -1, x: number, c
 export const laneKindOf = (read: number): number => (read < 0 ? 1 : read > 0 ? 2 : 0);
 
 /** The play's read whose lane is at `x` (the nearest: a lane clamped at the sideline still counts as its read). */
-function readAt(state: PlayState, play: RunPlayDef, dir: 1 | -1, x: number): number {
+function readAt(state: PlayState, play: RunPlayDef, dir: 1 | -1, x: number, config: ResolvedConfig): number {
   const off = (x - state.spotX) * dir - play.hole.x;
   let read = 0, gap = Number.POSITIVE_INFINITY;
-  for (const r of play.reads) if (Math.abs(r - off) < gap) { gap = Math.abs(r - off); read = r; }
+  for (const r of state.line?.ru && config.next.ru.lanes.enabled ? lanesOf(play, config) : play.reads) if (Math.abs(r - off) < gap) { gap = Math.abs(r - off); read = r; }
   return read;
 }
 
@@ -96,7 +99,7 @@ export function laneLean(state: PlayState, carrierId: string | undefined, config
 function bestRead(state: PlayState, play: RunPlayDef, dir: 1 | -1, config: ResolvedConfig, lean: number[] | null): { x: number; score: number } {
   let bestX = state.spotX + play.hole.x * dir;
   let best = Number.NEGATIVE_INFINITY;
-  for (const off of play.reads) {
+  for (const off of state.line?.ru && config.next.ru.lanes.enabled ? lanesOf(play, config) : play.reads) {
     const x = clamp(state.spotX + (play.hole.x + off) * dir, 0, config.sport.field.widthYds);
     const score = laneScore(state, play, dir, x, config) + (lean?.[laneKindOf(off)] ?? 0);
     if (score > best) {
@@ -121,7 +124,7 @@ export function readLane(state: PlayState, play: RunPlayDef, dir: 1 | -1, config
 /** The state with the carrier's `runLane` decision for the lane at `x` (an engine-run carrier only; the last read stands). */
 function noteLane(state: PlayState, play: RunPlayDef, dir: 1 | -1, carrierId: string, x: number, config: ResolvedConfig): PlayState {
   if (config.yac.carrier.control !== 'auto') return state;
-  return setDecision(state, [carrierId, 'runLane', laneKindOf(readAt(state, play, dir, x))]);
+  return setDecision(state, [carrierId, 'runLane', laneKindOf(readAt(state, play, dir, x, config))]);
 }
 
 /**
@@ -139,7 +142,7 @@ export function rereadLane(state: PlayState, config: ResolvedConfig): PlayState 
   const next = bestRead(state, play, dir, config, lean);
   if (next.x === y.lane.x) return state;
   const cur = y.lane.x;
-  const gain = next.score - (laneScore(state, play, dir, cur, config) + (lean?.[laneKindOf(readAt(state, play, dir, cur))] ?? 0));
+  const gain = next.score - (laneScore(state, play, dir, cur, config) + (lean?.[laneKindOf(readAt(state, play, dir, cur, config))] ?? 0));
   if (!(gain > config.run.recutMarginYds)) return state;
   return noteLane({ ...state, yac: { ...y, lane: { ...y.lane, x: next.x } } }, play, dir, carrier.id, next.x, config);
 }
