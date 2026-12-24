@@ -5,6 +5,7 @@ import { ballPosition } from '../sim/ballFlight';
 import { goalLineY } from '../sim/field';
 import { isHolding } from '../sim/next/tk_grip';
 import { engagementOf, lineActive } from '../sim/trenches';
+import { drawnMeetYds } from '../sim/next/ct_catch';
 import type { Phase, PlayState, SimEvent, Side, Stone } from '../sim/state';
 
 export const PLAYER_ACTIONS = ['stance', 'idle', 'run', 'block', 'engaged', 'throw', 'catch', 'carry', 'tackle', 'down'] as const;
@@ -76,7 +77,7 @@ function actionOf(d: Stone, state: PlayState, config: ResolvedConfig): PlayerAct
     if (state.yac?.kind === 'catch' && recent(state.yac.catchMs, now, v.catchPoseMs)) return 'catch';
     return 'carry';
   }
-  if (ball.status === 'inFlight' && !ball.lateral && d.role === 'QB' && recent(ball.launchMs, now, v.throwPoseMs)) return 'throw';
+  if (ball.status === 'inFlight' && !ball.lateral && !ball.tip && d.role === 'QB' && recent(ball.launchMs, now, v.throwPoseMs)) return 'throw';
   if (lineActive(state) && engagementOf(state.line, d.id)) return 'engaged';
   if (d.block && d.block.untilMs > now) return 'engaged';
   // Hanging on the carrier (`next.tk`): pushing at him, body to body.
@@ -97,7 +98,11 @@ function ballView(state: PlayState, config: ResolvedConfig): BallView {
   const flightS = Math.max(1e-6, (ball.arriveMs - ball.launchMs) / 1000);
   const t = Math.min(1, Math.max(0, (state.timeMs - ball.launchMs) / (ball.arriveMs - ball.launchMs)));
   const apex = (b.gravityYdsPerS2 * flightS * flightS) / 8;
-  const height = b.releaseYds + (b.catchYds - b.releaseYds) * t + 4 * apex * t * (1 - t);
+  // A tip (`next.ct.tip`) goes up from where it was hit, not from a passer's hand.
+  const from = ball.tip ? (state.catchDraw?.tipYds ?? b.catchYds) : b.releaseYds;
+  // Catch types (`next.ct`): the arc ends where he means to take it.
+  const end = drawnMeetYds(state) ?? b.catchYds;
+  const height = from + (end - from) * t + 4 * apex * t * (1 - t);
   return { status: 'inFlight', pos: { ...pos }, height, carrierId: null };
 }
 

@@ -96,7 +96,9 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Pump fake (`src/game/next/qb_pump.ts`): while you hold the ball on a live pass the d-pad fakes (`pumpOn`): an arm at once, a swipe from the middle as it lifts, at the dot nearest that way. `cueOf` plays the throw's clip cut off before its release; `Overlay.pump` puts the ball in his right hand. Tap to pass untouched. Test: `test/game/next/qb_pump.test.ts`.
 
 ### CT
-- Catch calls (feature `ct`, `src/game/next/ct_pad.ts`): while your pass is up the d-pad (or W, S, D) says go up / secure / run; `catchNow` in screen.ts, words by `drawPadCalls` (✓ yours, • his own pick). `catchTouches`: a finger that called it and lifts after the catch is not a pitch. Tests: `test/game/next/ct_pad.test.ts` (set `window.localStorage` yourself: the harness has none).
+- Catch calls (feature `ct`, `src/game/next/ct_pad.ts`): while your pass is up the d-pad (or I, K, J / L) says go up / secure / run; `catchNow` in screen.ts, words by `drawPadCalls` (✓ yours, • his own pick). `catchTouches`: a finger that called it and lifts after the catch is not a pitch, nor a swipe made in the air a move. The feature's layer carries every number, so logged snaps survive tuning. Tests: `test/game/next/ct_pad.test.ts` (set `window.localStorage` yourself: the harness has none).
+- `catchCallout` (same file) pops the word for a toe tap, a jarred ball, a tip or a ball gone up for, good or bad by whose ball it is.
+- Catch clips from the engine's record (`src/game/next/ct_place.ts` `catchMet`, used by world.ts before `catchPlace`): this closes the A2 gap above while the feature is on. `handsOut` in `cueOf` starts the clip early and `pickMotion` lets it run on through the catch or the miss (`cue.reachMs`). To film it headless: step a fake clock, and wait for the real players (the stand-ins have no catch clips).
 
 ### RU
 - `src/game/next/ru.ts` is ready: the settings row "Run blocking" turns on `next.ru` (engine notes, RU). No drawing or control of its own.

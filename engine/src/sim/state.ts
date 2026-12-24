@@ -129,6 +129,8 @@ export type BallState =
       /** Absolute times, in ms. */
       launchMs: number;
       arriveMs: number;
+      /** Knocked up in the air at the catch (`next.ct.tip`): anyone's ball, once. */
+      tip?: true;
     }
   | { status: 'dead'; pos: Vec };
 
@@ -204,8 +206,16 @@ export type SimEvent =
   | { type: 'bat'; defenderId: string; timeMs: number }
   /** The person's defender dove at the carrier (`made` = brought him down). */
   | { type: 'dive'; defenderId: string; carrierId: string; timeMs: number; made: boolean; how?: 'hit' | 'bigHit' }
-  /** The ball came down: how its receiver went for it (`next.ct`), called by the person or picked for him. */
-  | { type: 'catchCall'; receiverId: string; call: CatchCall; by: 'person' | 'auto'; timeMs: number }
+  /** The ball came down: how its receiver went for it (`next.ct`), called by the person or picked for him, and where it met him. */
+  | { type: 'catchCall'; receiverId: string; call: CatchCall; by: 'person' | 'auto'; contested: boolean; at: Vec; heightYds: number; timeMs: number }
+  /** The pass is nearly there and he puts his hands out for it, `leftMs` before it gets there (`next.ct.meet`): its receiver, or the man going up with him. Again only if how he goes for it changed. */
+  | { type: 'handsOut'; playerId: string; how: 'high' | 'low' | 'level'; leftMs: number; timeMs: number }
+  /** The ball came down by a line (`next.ct.feet`): did he get his feet in? */
+  | { type: 'toeTap'; playerId: string; side: Side; made: boolean; timeMs: number }
+  /** A hit as the ball got there jarred it out of his hands (`next.ct.hit`). */
+  | { type: 'jarred'; receiverId: string; defenderId: string; timeMs: number }
+  /** A ball knocked away popped up in the air (`next.ct.tip`). */
+  | { type: 'tip'; at: Vec; to: Vec; arriveMs: number; timeMs: number }
   /** The person's rusher tried a move on his blocker (`made` = he's free). */
   | { type: 'rushMove'; defenderId: string; timeMs: number; made: boolean; move?: DuRushMove; dir?: -1 | 1; quality?: number; /** Pressed before the best moment (else at it or after). */ early?: boolean }
   /** The person's man beat the snap (`next.du`): how soon after it, 0–1. */
@@ -334,6 +344,8 @@ export interface CarryState {
   bestMs: number;
   /** An arm tackle he ran through (`yac.armTackle`): his top speed × `factor` until `untilMs`. Absent: none. */
   armSlow?: { untilMs: number; factor: number };
+  /** Gathering himself after going up for the catch or securing it (`next.ct`): his top speed × `factor` until `untilMs`. Absent: none. */
+  gather?: { untilMs: number; factor: number };
   /** Wrapped up and dragging (`config.next.tk`, sim/next/tk_grip.ts). Absent: nobody has him. */
   grip?: CarryGrip;
 }
@@ -446,8 +458,12 @@ export interface PlayState {
   control: Vec;
   /** The person's chosen pace for his carrier (`pace` input, `moves.pace`): a share of his speed. Absent: full. */
   pace?: number;
+  /** The man the pass in the air is really for (`next.ct`): whose route meets it, whoever a tap on the field named. */
+  catchFor?: { launchMs: number; id: string };
   /** How the person wants the pass in the air caught, and which throw it was for (`next.ct`). Absent until he says. */
   catchCall?: { call: CatchCall; launchMs: number };
+  /** The pass in the air as it is drawn (`next.ct.meet`): how high it will meet him, how he has put his hands out, and for a tip the height it went up from. Decides nothing. */
+  catchDraw?: { launchMs: number; yds: number; reach: 'high' | 'low' | 'level' | null; tipYds?: number };
   /** Set from the catch until the ball is down. */
   yac: CarryState | null;
   /** The offense's call (set pre-snap; a pass unless a run is called). */
