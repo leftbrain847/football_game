@@ -183,15 +183,18 @@ export function launch(
   // The scatter never carries the target past a sideline (the aim was held inside it).
   const to = { x: clamp(reached.x, 0, config.sport.field.widthYds), y: reached.y };
   const arriveMs = state.timeMs + (short && speed !== undefined ? Math.min(totalMs, ticksTo(qb, to, config, style, state, speed) * config.sim.tickMs) : totalMs);
-  const thrown: PlayState = {
+  const flown: PlayState = {
     ...state,
     rng,
     ball: { status: 'inFlight', from: { ...qb.pos }, to, targetId, style, lateral: null, launchMs: state.timeMs + releaseMs, arriveMs },
     events: [...state.events, { type: 'throw', receiverId: targetId, timeMs: state.timeMs, target: to, arriveMs, style }],
   };
+  // A man far taller than the passer bats it down (`next.bz`, off by default); a try that misses has spent its roll.
+  const tall = sizedBat(flown, qb, to, config);
+  if (tall.id) return endPlay({ ...flown, rng: tall.rng }, 'tipped', 'arrival', config, { targetId });
+  const thrown = tall.rng === flown.rng ? flown : { ...flown, rng: tall.rng };
   // Height (`body.height.bat`, off by default): a tall defender at the line in the lane can bat it down.
-  const usual = battedBy(thrown, qb, to, config);
-  const bat = usual.id ? usual : sizedBat({ ...thrown, rng: usual.rng }, qb, to, config);
+  const bat = battedBy(thrown, qb, to, config);
   return bat.id ? endPlay({ ...thrown, rng: bat.rng }, 'tipped', 'arrival', config, { targetId }) : thrown;
 }
 

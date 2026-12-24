@@ -5,7 +5,7 @@ import { weightOf } from './body';
 import { diskParams } from './diskParams';
 import { fieldLength, goalLineY } from './field';
 import type { Engagement, PlayState, Stone } from './state';
-import { sizedRadius, type SizeConfig } from './next/bz_size';
+import { sizedRadius, sizesOn, type SizeConfig } from './next/bz_size';
 
 /**
  * Bodies in space (`body.collision`, J 2026-12-06): every player is a circle the size of his body, and no two overlap.
@@ -20,7 +20,7 @@ export function bodyRadius(p: Pick<Stone, 'role' | 'body'>, config: SizeConfig):
   const base = C.radiusYds[p.role];
   if (!p.body) return base;
   // Past any real size (`next.bz`, off by default).
-  const sized = sizedRadius(p, config, (b) => bodyRadius({ role: p.role, body: b }, { body: config.body }));
+  const sized = sizesOn(config) ? sizedRadius(p, config, (b) => bodyRadius({ role: p.role, body: b }, { body: config.body })) : null;
   if (sized !== null) return sized;
   const r = base + C.perLbYds * (p.body.weightLb - config.body.neutral[p.role].weightLb);
   return r < C.minRadiusYds ? C.minRadiusYds : r > C.maxRadiusYds ? C.maxRadiusYds : r;

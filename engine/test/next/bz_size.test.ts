@@ -1,11 +1,12 @@
 /** Every body size (`next.bz`): off or ordinary bodies change nothing; past the band size moves, reaches, hits and fits like it. */
 import { describe, expect, it } from 'vitest';
 import { createPlay, DEFAULT_GAME_CONFIG, deepMerge, resolveConfig, runPlay, type Body, type GameConfig, type PlaySetup, type ResolvedConfig } from '../../src';
+import { diveChance } from '../../src/sim/human';
 import { massUnits, weightEdgeUnits } from '../../src/sim/body';
 import { bodyRadius } from '../../src/sim/collide';
 import { diskParams } from '../../src/sim/diskParams';
 import { moveChance } from '../../src/sim/moves';
-import { bulkShed, sizedBat, sizedFall, sizeShares } from '../../src/sim/next/bz_size';
+import { bulkMove, bulkShed, sizedBat, sizedFall, sizeShares } from '../../src/sim/next/bz_size';
 import type { Stone } from '../../src/sim/state';
 import { tackleChance, tackleReach } from '../../src/sim/yac';
 
@@ -41,6 +42,10 @@ describe('extreme bodies', () => {
     expect(sizeShares({ body: GIANT }, off)).toBeNull();
     expect(snap(on, s, 'power')).toEqual(snap(on, s, 'power'));
     expect(snap(on, s, 'power')).not.toEqual(snap(off, s, 'power'));
+    // Off, a size past the clamps plays as the clamped size always has.
+    expect(massUnits(man('RB', GIANT), off)).toBe(off.body.maxUnits);
+    expect(bodyRadius(man('RB', GIANT), off)).toBe(off.body.collision.maxRadiusYds);
+    expect(diskParams(off, man('RB', GIANT))).toEqual(diskParams(off, man('RB')));
   });
 
   it('take up room by size, never wider than tall', () => {
@@ -96,6 +101,41 @@ describe('extreme bodies', () => {
     expect(bulkShed({ body: MAN }, b(TINY), on)).toBeGreaterThan(5);
     expect(bulkShed({ body: MAN }, b(GIANT), on)).toBeLessThan(0.2);
     expect(bulkShed({ body: GIANT }, b(MAN, GIANT), on)).toBeLessThan(bulkShed({ body: GIANT }, b(MAN, MAN), on));
+  });
+
+  it('count once in a game that already counts pounds past the usual clamp, or height', () => {
+    const wide = (bz: boolean) => resolveConfig(deepMerge<GameConfig>(DEFAULT_GAME_CONFIG, { body: { maxUnits: 30 }, next: { bz: { enabled: bz } } }));
+    const w = wide(true), u = wide(false);
+    expect(massUnits(man('RB', GIANT), w)).toBe(massUnits(man('RB', GIANT), u));
+    expect(tackleChance(man('S', MAN), man('RB', GIANT), w)).toBe(tackleChance(man('S', MAN), man('RB', GIANT), u));
+    expect(bulkShed({ body: GIANT }, [{ body: MAN }], w)).toBe(1);
+    expect(sizedFall(man('S', MAN), man('RB', { heightIn: 72, weightLb: 1500 }), w)).toBe(0);
+    const tall = (bz: boolean) => resolveConfig(deepMerge<GameConfig>(DEFAULT_GAME_CONFIG, { body: { height: { catchPerInch: 0.02, stridePerInch: 0.006 } }, next: { bz: { enabled: bz } } }));
+    expect(diskParams(tall(true), man('WR', GIANT)).maxSpeed).toBe(diskParams(tall(false), man('WR', GIANT)).maxSpeed);
+    expect(diskParams(tall(true), man('WR', GIANT)).catchRadiusYds).toBe(diskParams(tall(false), man('WR', GIANT)).catchRadiusYds);
+  });
+
+  it('stop counting pounds where weight matters 0×, but keep their room', () => {
+    const z = resolveConfig(deepMerge<GameConfig>(DEFAULT_GAME_CONFIG, { body: { lbPerUnit: 1e9 }, next: { bz: { enabled: true } } }));
+    const heavy: Body = { heightIn: 72, weightLb: 1500 };
+    expect(diskParams(z, man('RB', heavy)).maxSpeed).toBeCloseTo(diskParams(off, man('RB', heavy)).maxSpeed, 4);
+    expect(tackleChance(man('S', MAN), man('RB', heavy), z)).toBeCloseTo(tackleChance(man('S', MAN), man('RB', MAN), z), 4);
+    expect(bodyRadius(man('RB', heavy), z)).toBe(bodyRadius(man('RB', heavy), on));
+  });
+
+  it('count for a person on defense too: his dive at the passer and his rush move', () => {
+    const s = createPlay(on, base(3)), qb = { ...s.disks.find((d) => d.role === 'QB')!, body: GIANT }, me = { ...man('DL', TINY), side: 'defense' as const, pos: { ...qb.pos } };
+    expect(diveChance(me, qb, s, on)).toBeLessThan(diveChance(me, qb, s, off));
+    expect(bulkMove(0.4, { body: TINY }, [{ body: GIANT }], on)).toBeLessThan(0.05);
+    expect(bulkMove(0.4, { body: MAN }, [{ body: MAN }], on)).toBe(0.4);
+  });
+
+  it('read nonsense as the size it was', () => {
+    for (const heightIn of [NaN, 0, -5]) {
+      const r = bodyRadius(man('RB', { heightIn, weightLb: 1500 }), on);
+      expect(r).toBeGreaterThan(0.2);
+      expect(r).toBeLessThanOrEqual(on.next.bz.room.maxRadiusYds);
+    }
   });
 
   it('are hurdled, or not, by height', () => {

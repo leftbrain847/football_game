@@ -1,8 +1,9 @@
 /**
  * Every body size (`next.bz`, lane BZ): what being far bigger or smaller than any real player does. Every helper gives
  * its neutral value (the same number, 0 or 1, and no random roll) with the feature off or for an ordinary body, so
- * those snaps are bit for bit as before. A game that already sets its own size strengths (the sandbox's `body.height`
- * and a wider `body.maxUnits`) keeps them: size never counts twice.
+ * those snaps are bit for bit as before. A game that already sets its own size strengths keeps them, so size never counts
+ * twice: with a wider `body.maxUnits` (sandbox, gauntlet) pounds already count past the usual clamp in blocks, tackles,
+ * falls and contact moves, so the weight laws here stand down; `body.height`'s strengths replace the matching height law.
  */
 import { DEFAULT_BODY, type Body } from '../../config/body';
 import type { DiskParams } from '../../config/disk';
@@ -36,10 +37,12 @@ export function sizeShares(p: Sized, config: SizeConfig): { h: number; w: number
 
 /** How much the game counts a pound (`body.lbPerUnit`; the sandbox's "weight matters" 0× makes it next to nothing). */
 const weightMatters = (config: SizeConfig): number => clamp(DEFAULT_BODY.lbPerUnit / config.body.lbPerUnit, 0, 2);
-/** Log of his weight share (0 for an ordinary man), as far as the game counts weight. */
+/** Does the game count pounds past the usual clamp itself? */
+const countsPounds = (config: SizeConfig): boolean => config.body.maxUnits > DEFAULT_BODY.maxUnits;
+/** Log of his weight share in contact (0 for an ordinary man), as far as the game counts weight and doesn't already. */
 const lnW = (p: Sized, config: SizeConfig): number => {
   const s = sizeShares(p, config);
-  return s && s.w !== 1 ? det.log(s.w) * weightMatters(config) : 0;
+  return s && s.w !== 1 && !countsPounds(config) ? det.log(s.w) * weightMatters(config) : 0;
 };
 /** Log of his height share (0 for an ordinary man). */
 const lnH = (p: Sized, config: SizeConfig): number => {
@@ -52,7 +55,7 @@ export function sizedParams(params: Readonly<DiskParams>, p: Who, config: SizeCo
   const s = sizeShares(p, config);
   if (!s) return params;
   const Z = config.next!.bz, M = Z.move, H = config.body.height;
-  const load = Math.max(1, s.w / pow(s.h, M.loadHeightPower));
+  const load = Math.max(1, pow(s.w, Math.min(1, weightMatters(config))) / pow(s.h, M.loadHeightPower));
   const law = (l: NextBzConfig['move']['speed']): number => clamp(pow(s.h, l.height) * pow(load, l.load), l.min, l.max);
   return Object.freeze({
     ...params,
@@ -65,31 +68,40 @@ export function sizedParams(params: Readonly<DiskParams>, p: Who, config: SizeCo
 
 /**
  * His body radius (yd), or `null` for an ordinary man: `ordinaryRadius` (what a body of ordinary weight gets) grown by
- * √(weight share / height share), never wider than he is tall.
+ * √(weight share / height share), never wider than he is tall. Room is his real size, however much weight matters.
  */
 export function sizedRadius(p: Who, config: SizeConfig, ordinaryRadius: (b: Body) => number): number | null {
   const s = sizeShares(p, config);
   if (!s) return null;
   const Z = config.next!.bz, O = Z.ordinary.weightLb, b = p.body!;
   const edge = ordinaryRadius({ heightIn: b.heightIn, weightLb: clamp(b.weightLb, O.min, O.max) });
-  return Math.min(edge * Math.sqrt(s.w / s.h), Z.room.maxRadiusYds, b.heightIn / IN_PER_YD / 2);
+  return Math.min(edge * Math.sqrt(s.w / s.h), Z.room.maxRadiusYds, b.heightIn > 0 ? b.heightIn / IN_PER_YD / 2 : Infinity);
 }
 
 /** Mass units on top of the clamped ones (`body.maxUnits`); 0 where the game has widened that clamp itself. */
 export function extraMassUnits(p: Sized, config: SizeConfig): number {
   const l = lnW(p, config);
-  return l === 0 || config.body.maxUnits > DEFAULT_BODY.maxUnits ? 0 : config.next!.bz.massUnitsPerLog * l;
+  return l === 0 ? 0 : config.next!.bz.massUnitsPerLog * l;
+}
+
+/** The rusher's bulk against his blockers' average, on the log scale × `block.shedPerLog` (0 when all are ordinary). */
+function bulkEdge(rusher: Sized, blockers: readonly Sized[], config: SizeConfig): number {
+  if (!sizesOn(config) || blockers.length === 0) return 0;
+  const B = config.next!.bz.block;
+  const lnBulk = (p: Sized): number => lnW(p, config) + B.perSmallHeightLog * Math.min(0, lnH(p, config));
+  const r = lnBulk(rusher), bs = blockers.map(lnBulk);
+  if (r === 0 && bs.every((b) => b === 0)) return 0;
+  return B.shedPerLog * (r - det.log(bs.reduce((a, b) => a + det.exp(b), 0) / bs.length));
 }
 
 /** Times a block's shed rate for the men in it: a giant runs over a child, and no child sheds a giant. */
 export function bulkShed(rusher: Sized, blockers: readonly Sized[], config: SizeConfig): number {
-  if (!sizesOn(config) || blockers.length === 0) return 1;
-  const B = config.next!.bz.block;
-  const lnBulk = (p: Sized): number => lnW(p, config) + B.perSmallHeightLog * Math.min(0, lnH(p, config));
-  const r = lnBulk(rusher), bs = blockers.map(lnBulk);
-  if (r === 0 && bs.every((b) => b === 0)) return 1;
-  return det.exp(B.shedPerLog * (r - det.log(bs.reduce((a, b) => a + det.exp(b), 0) / bs.length)));
+  const e = bulkEdge(rusher, blockers, config);
+  return e === 0 ? 1 : det.exp(e);
 }
+
+/** A person's rush move, for the same men. */
+export const bulkMove = (chance: number, rusher: Sized, blockers: readonly Sized[], config: SizeConfig): number => shifted(chance, bulkEdge(rusher, blockers, config));
 
 /** Times his arms' reach. */
 export function armScale(p: Sized, config: SizeConfig): number {
