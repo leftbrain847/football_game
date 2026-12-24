@@ -82,7 +82,7 @@ async function game(browser, url, mode, size) {
       for (;;) {
         if (st.kind === 'final') break;
         if (st.kind === 'live' || (st.kind === 'theirs' && st.step === 'live')) break;
-        if (st.kind === 'call') await p.evaluate((n) => { const run = n % 2; const tab = document.querySelector(run ? '.tab-run' : '.tab-pass'); tab?.click(); const c = [...document.querySelectorAll('.play-card')].filter((x) => x.offsetParent); c[Math.floor(n / 2) % Math.max(1, c.length)]?.click(); }, n + (size.id === 'side' ? 6 : 0));
+        if (st.kind === 'call') await p.evaluate((n) => { const pts = [...document.querySelectorAll('.try-opt')].filter((x) => x.offsetParent); if (pts.length) return void pts[n % pts.length].click(); const run = n % 2; const tab = document.querySelector(run ? '.tab-run' : '.tab-pass'); tab?.click(); const c = [...document.querySelectorAll('.play-card')].filter((x) => x.offsetParent); c[Math.floor(n / 2) % Math.max(1, c.length)]?.click(); }, n + (size.id === 'side' ? 6 : 0));
         else if (st.kind === 'presnap') { if (n < 3) await shot(`${n}_presnap`); await p.evaluate(() => window.__game.snap()); }
         else if (st.kind === 'theirs' && st.step === 'call') { const b = await p.evaluate(() => { const c = [...document.querySelectorAll('.play-card, .def-card, .hud-panel button')].find((x) => x.offsetParent && !/Sim|Watch|Flip/.test(x.textContent)); c?.click(); return c?.className ?? null; }); if (!b) await p.keyboard.press('1'); }
         else if (st.kind === 'result' || st.step === 'result') await clickNext(p);
