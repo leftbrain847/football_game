@@ -237,6 +237,8 @@ import { runRealismLayer } from '../../game/run_realism';
 import { DEFAULT_NEXT_SETTINGS, NEXT_FEATURES, nextHas, nextLayers } from '../../game/next';
 import { NEXT_PT } from '../../game/next/pt';
 import { QUICK_REPLAY_WORDS, QuickReplay } from './presentation/quick_replay';
+import { cardEl, CardDeck } from './presentation/deck';
+import { betweenPlays, noteSnap, startBetween } from '../../game/presentation/between_plays';
 import { loadNext, nextPanel, saveNext } from './next/panel';
 import { sharedLevel, sharedLevelWords } from '../../game/shared_level';
 import { DEFAULT_STICK_PACE, autoPaceLayer, paceStep, paceZone, type PaceZone } from '../../game/pace';
@@ -1069,6 +1071,9 @@ export function runGame(
   // Game-day presentation (src/game/next/pt.ts): the quick replay after a big play, on this field, from those frames.
   const ptOn = (): boolean => nextHas(nextGame, NEXT_PT.id, [NEXT_PT]);
   let replayer: QuickReplay | null = null;
+  // The cards between plays (src/game/presentation/between_plays.ts): followed all game, shown only while it's on.
+  let between = startBetween(game.log);
+  const deck = new CardDeck();
   // Whether this game's final whistle has been reported (`onFinal` fires once per game).
   let credited = false;
   // Every event of the play under way (each step's), for the franchise box score.
@@ -2358,6 +2363,25 @@ export function runGame(
       showFinal();
     }
     refreshScore();
+    showBetween();
+  }
+
+  /** The cards for the snap being called (none in the hurry-up, a lesson or a rep). */
+  function showBetween(): void {
+    const calling = stage.kind === 'call' || (stage.kind === 'theirs' && stage.step === 'call') || (watching && (stage.kind === 'presnap' || stage.kind === 'theirs'));
+    if (!calling || tut || repRun || qrGo) return;
+    if (game.log.length === 0 && between.snaps > 0) between = startBetween();
+    // The men as they line up today, the hurt left out.
+    const hurt = new Set(lg ? lg.view().injuries.map((x) => x.id) : []);
+    const ls = ptOn() ? pauseLineups() : null;
+    const b = betweenPlays(between, game, ls && [withoutPlayers(ls[0], hurt), withoutPlayers(ls[1], hurt)]);
+    between = b.next;
+    if (!ptOn() || game.hurry) return deck.clear();
+    if (b.cards.length === 0) return;
+    // Over the field, under the HUD's sheets.
+    if (!deck.root.isConnected) hud.phone.insertBefore(deck.root, hud.pad);
+    const colors = [home.palette.primary, away.palette.primary] as const;
+    deck.play(b.cards.map((c) => ({ ms: c.ms, make: () => cardEl(c, colors) })));
   }
 
   /**
@@ -2560,6 +2584,7 @@ export function runGame(
   const carrierFor = (id: string): string | undefined => (carrier && carrier.play === id ? carrier.id : undefined) ?? carrierIdOf(designOf(id)?.program);
   /** Call a play at the line, naming its carrier so a designed or chosen non-back carry is honoured live. */
   function callNow(id: string): void {
+    if (!watching) deck.clear();
     const carrierId = carrierFor(id);
     applyNow({ type: 'callPlay', playId: id, ...(carrierId !== undefined ? { carrierId } : {}) });
   }
@@ -2609,6 +2634,7 @@ export function runGame(
   }
 
   function onSnapped(): void {
+    deck.clear();
     snapMs = curr.snapTimeMs ?? curr.timeMs;
     selectedId = null;
     stage = advance(stage, { type: 'snapped' });
@@ -2682,9 +2708,10 @@ export function runGame(
     if (watching) lastCall = null;
     else if (yours() && spikeOf !== np) lastCall = called ? { id: called, flip } : null;
     rushes = null;
-    const down = game.series.drive.down;
+    const { down, distance, yardsToGoal } = game.series.drive, start = game.clock ?? null, trying = !!game.try;
     const r = finishPlay(curr);
     whistledAt = now;
+    if (!trying) between = noteSnap(between, { offense: r.offense, down, distance, yardsToGoal, yards: r.yards, outcome: r.outcome, kind: curr.call.type, start, after: game.clock ?? null }, game.log);
     // A flip is for the one snap: the next picker draws the plays as drawn.
     flip = false;
     carrier = null;
