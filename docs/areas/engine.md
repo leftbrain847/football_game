@@ -67,7 +67,9 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Nothing merged yet.
 
 ### PB
-- Nothing merged yet.
+- Option plays (`config/next/pb.ts`, `sim/next/pb_option.ts`, off by default): a read option and three RPOs. The call is a pass with `call.option` (the run it may become); `PlayState.option` holds the key, his seeded choice (crash or sit, a side draw) and the stage. The ride lasts `option.rideMs`; hands off gives it (the call turns into the run, `handoffTick` does the exchange), a `qbMove` pulls it (read option: the QB runs; RPO: protection forms and he can still throw), a throw goes at once. No new input types, so logs and replays are unchanged. The key is out of `line.rushers` and every assignment.
+- `bookOf(config)` is the book with the added plays, `runDefOf(config, id)` any run by id: use them instead of `plays.entries.find` / `run.plays.find` for a called play. AI callers still read `plays.entries` only, so no AI calls these yet.
+- Gotcha: `sim/next/pb_option.ts` is imported by `state.ts` (types only), `trenches.ts` and `playbook.ts`; it takes `snapRun`, `startLine` and `scrambleNow` as arguments so nothing loops. Tests: `engine/test/next/pb_option.test.ts`.
 
 ### PS
 - Nothing merged yet.

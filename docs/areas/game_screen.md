@@ -109,7 +109,7 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Nothing merged yet.
 
 ### PB
-- Nothing merged yet.
+- Option plays (`src/game/next/pb_screen.ts`): `pickerBook` adds them to quick games' picker while New plays is on (never a league, lesson or rep); `optionCue` tags the man to read (READ, then GIVE / KEEP / THROW on Rookie and the next level; READ only below that; nothing at Hall of Fame), drawn by `drawOptionCue` in screen.ts with `Hud.drawTags`; `optionHint` is the hint line. Tests: `test/game/next/pb_screen.test.ts`, `pb_play.test.ts` (the real screen, headless).
 
 ### PS
 - Nothing merged yet.

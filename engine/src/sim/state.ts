@@ -1,3 +1,4 @@
+import type { OptionState } from './next/pb_option';
 import { isReceiverRole, type DiskRole } from '../config/disk';
 import type { AfterCatch, PathEnd } from '../config/path';
 import type { Ratings } from '../config/ratings';
@@ -305,7 +306,8 @@ export interface Engagement {
 }
 
 /** What the offense is running: a pass (routes) or a designed run (`dir` +1 = to the right, −1 = to the left). */
-export type PlayCall = { type: 'pass'; fake?: { runId: string; dir: 1 | -1 } } | { type: 'run'; runId: string; dir: 1 | -1; carrierId?: string };
+/** `option` (`config/next/pb.ts`): a pass that may be given as this run instead. */
+export type PlayCall = { type: 'pass'; fake?: { runId: string; dir: 1 | -1 }; option?: { kind: 'read' | 'rpo'; runId: string; dir: 1 | -1; targetId?: string } } | { type: 'run'; runId: string; dir: 1 | -1; carrierId?: string };
 
 /** The trenches on a pass play: who rushes, who blocks whom, who is locked up. */
 export interface LineState {
@@ -383,6 +385,8 @@ export interface PlayState {
   tendencies?: Readonly<Record<string, Tendencies>>;
   /** The AI decisions made for players this play, in order (config/learning.ts): the host adds the play's EPA to each. */
   decisions?: readonly DecisionRecord[];
+  /** A read option's or an RPO's progress (`sim/next/pb_option.ts`); absent on every other play. */
+  option?: OptionState;
   /** The defender the person controls, if any (`null` = the AI plays all eleven). */
   human: HumanDefender | null;
 }
