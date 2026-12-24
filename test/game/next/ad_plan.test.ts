@@ -188,8 +188,10 @@ describe('smarter defense in a league game', () => {
         if (!pre || pre.kind !== 'snap' || pre.snap.offense !== 0) { lg.step(); continue; }
         // Power for a while, then with a favourite on film, so both the keys and the man are played.
         if (yours === 8) (m as unknown as { film: AdSnap[] }).film = Array.from({ length: 16 }, () => ({ band: 'medium', kind: 'medium', concept: 'mesh', side: 0, to: 'H', yards: 9 }));
+        // The scoreboard takes turns, so the row has each spot's call and layer too.
+        const board = [undefined, { secondsLeft: 60, lead: -7 }, undefined, { secondsLeft: 60, lead: 7 }][yours % 4];
         const first = lg.lineUp({ play: 'power' }, layersFor);
-        const l = m.lineUp(first, (x) => (x && 'ov' in x ? x.next : null), base, (against, last) => lg.lineUp({ play: 'power', against, last }, layersFor));
+        const l = m.lineUp(first, (x) => (x && 'ov' in x ? x.next : null), base, (against, last) => lg.lineUp({ play: 'power', against, last }, layersFor), board);
         if (!l || isRefused(l) || !('ov' in l)) { lg.step(); continue; }
         if (l.ov.against && first && 'ov' in first && JSON.stringify(first.next.call) !== JSON.stringify(l.next.call)) swapped++;
         const r = run(l);

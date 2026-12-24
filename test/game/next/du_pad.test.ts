@@ -1,12 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { hooks, key, places, press, rec, start, stop, wait } from '../tap_screen_harness';
-import { DEFAULT_DU_PAD, duArms, duCallout, duChoices, duInput, duSwipe, duWords, type DuChoices } from '../../../src/game';
+import { controlsHelp, DEFAULT_DU_PAD, duArms, duCallout, duChoices, duHelp, duInput, duSwipe, duWords, type DuChoices } from '../../../src/game';
 import { PAD_WAYS } from '../../../src/game/pad_swipe';
+import { NEXT_FEATURES } from '../../../src/game/next';
 import { rushAction } from '../../../src/game/motion_pick';
 import { duRing, DU_LOOK } from '../../../src/client/game/next/du_draw';
 import { INPUT_TYPES, inputOf, LogWriter } from '../../../src/league/playlog';
 import { ballHolder, canGetOff, duRushCue, nearestDefenderToBall, type PlayerInput } from '../../../engine/src';
 import { config } from '../tap_screen_harness';
+
+/** Every other feature off, whatever has landed by now. */
+const ONLY_DU = NEXT_FEATURES.map((f) => f.id).filter((id) => id !== 'du');
 
 const RUSH: DuChoices = DEFAULT_DU_PAD.rush;
 describe('the d-pad on defense, the rules', () => {
@@ -33,6 +37,7 @@ describe('the d-pad on defense, the rules', () => {
     expect([duCallout(e(true, 0.5), 'd1'), duCallout(e(true, 0.9), 'd1'), duCallout(e(false, 0.5), 'd1'), duCallout(e(false, 0), 'd1')]).toEqual([W.won.swim, W.clean, W.stopped, W.late]);
     expect(duCallout([{ ...e(false, 0)[0]!, early: true }], 'd1')).toBe(W.early);
     expect(duCallout(e(true, 1, 'd2'), 'd1')).toBeNull();
+    expect(duCallout([{ type: 'dive', defenderId: 'd1', carrierId: 'o1', timeMs: 0, made: true, how: 'bigHit' }, { type: 'fumble', carrierId: 'o1', recoveredById: 'd1', timeMs: 0 }, { type: 'sack', rusherId: 'd1', qbId: 'o1', timeMs: 0, yards: -7 }], 'd1')).toBe(W.strip);
     expect(W.getOff.map((g) => duCallout([{ type: 'getOff', defenderId: 'd1', timeMs: 0, quality: g.min }], 'd1'))).toEqual(W.getOff.map((g) => g.text));
     expect(duCallout([{ type: 'rushMove', defenderId: 'd1', timeMs: 0, made: true }], 'd1')).toBeNull();
   });
@@ -40,6 +45,16 @@ describe('the d-pad on defense, the rules', () => {
     expect(duRing({ bestInMs: DU_LOOK.leadMs + 1, timing: 0 })).toBeNull();
     expect(duRing({ bestInMs: DU_LOOK.leadMs, timing: 0 })).toEqual({ r: DU_LOOK.farPx, now: false });
     expect(duRing({ bestInMs: 0, timing: 1 })).toEqual({ r: DU_LOOK.nearPx, now: true });
+  });
+  it('the Controls sheet says what the pad and the keys really do', () => {
+    for (const touch of [true, false]) {
+      const base = controlsHelp(touch ? 'touch' : 'keys'), sheet = duHelp(base, touch);
+      const rows = sheet.find((s) => s.title === 'On defense, move by move')!.rows;
+      if (touch) expect(JSON.stringify(sheet)).not.toContain('The big button');
+      else for (const k of Object.keys(DEFAULT_DU_PAD.keys)) expect(rows.some((r) => new RegExp(`\\b${k.toUpperCase()}\\b`).test(r.how)), k).toBe(true);
+      // Everything else stands as it was.
+      expect(sheet.filter((s) => !s.title.startsWith('On defense'))).toEqual(base.filter((s) => !s.title.startsWith('On defense')));
+    }
   });
   it('each move has its clip', () => {
     expect([rushAction('swim', 1), rushAction('rip', 1), rushAction('rip', -1), rushAction('bull')]).toEqual(['rush_swim', 'rush_rip', 'rush_rip_l', 'block_engage']);
@@ -63,7 +78,7 @@ const sent = (type: PlayerInput['type']) => (rec.sent as PlayerInput[]).filter((
 
 /** Their snap, you on a lineman, blocked, Next gameplay `on`. */
 async function rushing(w: number, h: number, on: boolean): Promise<void> {
-  localStorage.setItem('football-game.next-gameplay.v1', JSON.stringify({ on, off: [] }));
+  localStorage.setItem('football-game.next-gameplay.v1', JSON.stringify({ on, off: ONLY_DU }));
   Object.assign(window, { localStorage });
   await start({}, w, h);
   game().theirBall();
@@ -116,6 +131,7 @@ describe.each([['upright', 390, 844], ['sideways', 844, 390]] as const)('the d-p
   it('not blocked, the pad acts as the finger lands, once, however long it stays', async () => {
     await rushing(w, h, true);
     game().take(hooks.play().disks.find((d) => d.role === 'S')!.id);
+    await wait(60);
     rec.sent.length = 0;
     const f = press(places().moves);
     await wait(60);
@@ -138,6 +154,7 @@ describe.each([['upright', 390, 844], ['sideways', 844, 390]] as const)('the d-p
     await rushing(w, h, true);
     const man = game().human();
     game().take(hooks.play().disks.find((d) => d.role === 'S')!.id);
+    await wait(60);
     const early = press(pad);
     await wait(60);
     game().take(man);
@@ -203,7 +220,7 @@ describe.each([['upright', 390, 844], ['sideways', 844, 390]] as const)('the d-p
   });
   /** Lined up on defense, you on a lineman, their snap held. */
   const atTheLine = async (): Promise<void> => {
-    localStorage.setItem('football-game.next-gameplay.v1', JSON.stringify({ on: true, off: [] }));
+    localStorage.setItem('football-game.next-gameplay.v1', JSON.stringify({ on: true, off: ONLY_DU }));
     Object.assign(window, { localStorage });
     await start({}, w, h);
     game().theirBall();
@@ -241,7 +258,7 @@ describe.each([['upright', 390, 844], ['sideways', 844, 390]] as const)('the d-p
   });
   it('their snap comes sooner or later than the usual with the feature on, within its bounds', async () => {
     const took = async (on: boolean) => {
-      localStorage.setItem('football-game.next-gameplay.v1', JSON.stringify({ on, off: [] }));
+      localStorage.setItem('football-game.next-gameplay.v1', JSON.stringify({ on, off: ONLY_DU }));
       Object.assign(window, { localStorage });
       await start({}, w, h);
       game().theirBall();

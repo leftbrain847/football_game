@@ -13,7 +13,7 @@ export const AD_WORDS = {
   key: { run: 'They’re sitting on the run', short: 'They’re jumping the short throws', medium: 'They’re walling the middle', deep: 'They’re playing deep', fake: 'They’ve stopped biting on the fake' },
   side: { strong: 'They’re leaning to your strong side', weak: 'They’re leaning to your weak side' },
   on: { X: 'They’ve put a man on your outside receiver', Z: 'They’ve put a man on your outside receiver', H: 'They’ve put a man on your slot', Y: 'They’ve put a man on your tight end', RB: 'They’ve put a man on your back' } satisfies Record<ReceiverSlot, string>,
-  spot: { goal: null, prevent: 'They’re giving you the short ones', killClock: 'They’re selling out for the run', sticks: 'They’re sitting at the sticks' } satisfies Record<AdSpotId, string | null>,
+  spot: { goal: 'They’re loading up for the run', prevent: 'They’re giving you the short ones', killClock: 'They’re selling out for the run', sticks: 'They’re sitting at the sticks' } satisfies Record<AdSpotId, string>,
   /** Said only when a key or a lean is at least this strong (0–1). */
   from: 0.5,
 };
@@ -69,7 +69,8 @@ export class AdMemory {
     const spot = adSpotCall(n.setup, board, base, n.config.next.ad.spot, n.call, n.setup.seed), own = adCall(this.film, n.setup, base, n.config.next.ad.learn, n.call, n.setup.seed);
     const { read } = own, call = spot ? spot.call : own.call;
     this.read = read;
-    this.spot = spot ? spot.spot : null;
+    // Said only when it's so: past the deepest it drops, it isn't at the sticks.
+    this.spot = spot && !(spot.spot === 'sticks' && n.setup.distance > n.config.next.ad.spot.sticks.maxDepthYds + n.config.next.ad.spot.sticks.shortYds + 1) ? spot.spot : null;
     const same = call.coverage === n.call.coverage && call.blitzers === n.call.blitzers && call.packageId === n.call.packageId;
     // Its own call stands as its own (undefined), with whatever its staff puts on it.
     const played = same ? undefined : call, called = same ? first : again(call, []);

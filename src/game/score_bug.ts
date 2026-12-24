@@ -5,7 +5,9 @@
  * the clock's parts for the bug, the pips, and the bug's sizes. The DOM side is src/client/game/hud.ts (`Hud.score`,
  * `Hud.setSituation`) and game.css (`.hud-bug`), whose numbers test/game/score_bug.test.ts holds to these.
  */
-import { scoreboard, type GameClock, type ResolvedConfig, type SeriesState } from '../../engine/src';
+import { scoreboard, type GameClock, type ResolvedConfig, type SeriesState, type Team } from '../../engine/src';
+import { downAndDistance } from './frame';
+import type { GameState } from './session';
 
 export interface ScoreBugConfig {
   /** The bug's background opacity between plays: translucent always (the field shows through it). */
@@ -158,4 +160,14 @@ export function timeoutPips(left: number, max: number): boolean[] {
 /** The words a screen reader gets for a side's pips ("3 timeouts left"). */
 export function timeoutWords(left: number): string {
   return `${left} timeout${left === 1 ? '' : 's'} left`;
+}
+
+/**
+ * Whose ball the bug marks and the down it shows. While a try waits or is on the field it is the scorer's ball, on no
+ * down: the drive already holds the kickoff to come, or the try's spot, and "1st & 10" there told the wrong side's story.
+ */
+export function bugDown(g: Pick<GameState, 'series' | 'try'>): { offense: Team; line: string; spot: boolean } {
+  const d = g.series.drive;
+  if (g.try) return { offense: g.try.team, line: 'Try', spot: false };
+  return { offense: d.offense, line: downAndDistance(d.down, d.distance, d.yardsToGoal), spot: true };
 }
