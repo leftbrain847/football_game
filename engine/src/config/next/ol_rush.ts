@@ -102,7 +102,8 @@ export const DEFAULT_OL_RUSH: OlRushConfig = {
     counterReadMin: 0.1,
   },
   stunts: { chance: 0.16, most: 1, tackleFirst: 0.6, apartYds: 3.6, endFromYds: 2.8, crashDepthYds: 1, dragYdsPerS: 1.9, dragMs: 700, loopDepthYds: 0.9, loopMs: 1100, laneYds: 0.2 },
-  delay: { chance: 0.25, fromMs: 650, spreadMs: 450, creepToYds: 2.6, creepYdsPerS: 1.8, gapReachYds: 3.5 },
+  // Off for now (0.25 is the tuned number): one test on main has nobody spare against five, and a late man leaves one spare. Waits for J.
+  delay: { chance: 0, fromMs: 650, spreadMs: 450, creepToYds: 2.6, creepYdsPerS: 1.8, gapReachYds: 3.5 },
   steer: { throughYds: 0.5, pastYds: 1.5, middleYds: 0.4 },
   seen: { insideMs: 1400, outsideMs: 1050, blitzMs: 300, perAwarenessMs: 350, spreadMs: 700, reachYds: 2.6 },
 };
