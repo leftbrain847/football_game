@@ -12,8 +12,8 @@ export interface NextOlConfig {
 export interface OlPocketConfig {
   /** A side's widest rusher is an edge only this far from the ball or further, at the snap. */
   edgeFromYds: number;
-  /** The kick slide: the blocker on an edge sets this much wider than he lined up, this deep, then mirrors: `cushionYds` inside where his man will be in `leadS` seconds, and meets him once he is within `punchYds`. */
-  set: { outYds: number; depthYds: number; leadS: number; cushionYds: number; punchYds: number };
+  /** The kick slide: the blocker on an edge sets this much wider than he lined up, this deep, then mirrors: `cushionYds` inside where his man will be in `leadS` seconds, and meets him once he is within `punchYds`. Any pass blocker keeps his chest to his man from `faceYds` away. */
+  set: { outYds: number; depthYds: number; leadS: number; cushionYds: number; punchYds: number; faceYds: number };
   /** The free edge's way to the corner: this far outside where he lined up, until he is `turnDepthYds` deep. An end with a blitzer outside him crashes the gap `crashAtYds` from the ball, down to `crashDepthYds`. */
   rush: { outYds: number; turnDepthYds: number; crashAtYds: number; crashDepthYds: number };
   /** The top of the arc: where a blocked edge is ridden to. A better rusher bends it tighter, by `perPowerYds` of width per point of the matchup. */
@@ -44,7 +44,7 @@ export const DEFAULT_NEXT_OL: NextOlConfig = {
   enabled: false,
   pocket: {
     edgeFromYds: 2.8,
-    set: { outYds: 0.9, depthYds: 3, leadS: 0.35, cushionYds: 1, punchYds: 1.9 },
+    set: { outYds: 0.9, depthYds: 3, leadS: 0.35, cushionYds: 1, punchYds: 1.9, faceYds: 6 },
     rush: { outYds: 0.9, turnDepthYds: 3, crashAtYds: 2.2, crashDepthYds: 1 },
     corner: { outYds: 3.3, depthYds: 7.8, perPowerYds: 0.8, minOutYds: 2.2 },
     arc: { baseYdsPerS: 2.1, perPowerYdsPerS: 1, minYdsPerS: 0.8, maxYdsPerS: 3.4 },
