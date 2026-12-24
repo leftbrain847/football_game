@@ -11,7 +11,7 @@ import { qbTick, scrambleNow, startScramble } from './qbTick';
 import { snap } from './snap';
 import { throwAway, throwTo, throwToSpot } from './throwBall';
 import { yacTick } from './yac';
-import { looseTick } from './next/bl_loose';
+import { looseTick, pressLoose } from './next/bl_loose';
 import { drillTick } from './drill';
 import { moveTick, setPace, startMove } from './moves';
 import { rhythmTick } from './next/bc_chain';
@@ -73,7 +73,7 @@ function stepTick(state: PlayState, inputs: PlayerInput[], config: ResolvedConfi
       if (input.type === 'steer') s = { ...s, control: { x: input.x, y: input.y } };
       else if (input.type === 'lateral' && (noPitch(s, config) || noWidePitch(s, config))) continue;
       else if (input.type === 'lateral') s = lateral(s, input.receiverId, config);
-      else if (input.type === 'move') s = startMove(s, input.move, input.dir, config);
+      else if (input.type === 'move') s = s.loose ? pressLoose(s, config) : startMove(s, input.move, input.dir, config);
       else if (input.type === 'catchCall') s = callCatch(s, input.call, config);
       else if (input.type === 'pace') s = setPace(s, input.share);
       // A designed run has no throws (and no QB decisions); neither has a QB who tucked it and ran.

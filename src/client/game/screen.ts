@@ -87,6 +87,7 @@ import {
   dealReceiverKeys,
   DEFAULT_MOVE_CONTROLS,
   moveCue,
+  looseLive,
   moveInput,
   headingOnScreen,
   moveCallout,
@@ -242,6 +243,7 @@ import { mountThrowTuning } from './throw_tuning'; // TEMP-UAT
 import { mountCameraAdjust } from './camera_adjust';
 import { applyLosShift } from './los_shift';
 import { overrideCamera, type CamAdjust } from '../../game/camera_adjust';
+import { BL_WORDS } from '../../game/next/bl';
 import { drawCameraDial, drawHike, drawHoldDial, drawPadCalls, drawMarks, drawPlacing, drawStartRing, drawTrail } from './flick_draw';
 import { padPick, type PadDirection, type PadPlay } from '../../game/pad_plays';
 import { carryOn, countRush, DEFAULT_AFTER_WHISTLE, inTail, rushCounting, rushKey, rushOffer, rushWay, stillCarrying, type CarryRun, type RushCount, type RushKind } from '../../game/after_whistle';
@@ -1588,7 +1590,7 @@ export function runGame(
     return { x: (p.x - c.x) / T.dial.radiusPx, y: (p.y - c.y) / T.dial.radiusPx, at: now };
   };
   const stickMoves = (moves: StickMove[]) => {
-    if (curr.yac && yours() && !defending()) for (const m of moves) queueMove(m);
+    if ((curr.yac || looseLive(curr)) && yours() && !defending()) for (const m of moves) queueMove(m);
   };
   let mouseSteer: Vec | null = null;
   let sentSteer: Vec = { x: 0, y: 0 };
@@ -3813,7 +3815,7 @@ export function runGame(
     // The stick (bottom left) and the d-pad (bottom right) stay on screen through every snap you play, dimmed when
     // they can't be used (J, 2026-12-05: "keep these both visible for all gameplay modes").
     const controlsOn = !watching && !hud.thumbsOpen && (stage.kind === 'presnap' || stage.kind === 'live' || stage.kind === 'result' || (stage.kind === 'theirs' && stage.step !== 'call'));
-    const canFlick = !watching && yours() && !!curr.yac && curr.phase === 'live';
+    const canFlick = !watching && yours() && (!!curr.yac || looseLive(curr)) && curr.phase === 'live';
     const inPocket = !watching && yours() && momentOf(curr) === 'throw';
     const hidden = underRoutes(), rushed = rushNow();
     hud.drawDial(!hidden && (controlsOn || carrying) ? dialCentre() : null, thumb?.knob ?? turnTouch?.knob ?? null, T.dial.radiusPx, dpr(), carrying || !!turnTouch, pace.stick && !inPocket ? { innerR: T.dial.radiusPx * DEFAULT_STICK_PACE.innerShare, sprint: !!thumb && paceNow === 'sprint' } : null, inPocket ? POCKET_STICK_LOOK : DEFAULT_STICK_LOOK, C.pad);
@@ -3843,6 +3845,8 @@ export function runGame(
     }
     // Close to the goal line or the line to gain, ↑ is a dive for it (next gameplay).
     if (canFlick && !rushed.hurry && reachReady(curr, 'truck', cfg())) drawPadCalls(hud.overlay, padCentre(), PAD_WAYS.map((way) => (way === 'up' ? BC_WORDS.reach : '')), SWIPE);
+    // Your fumble is loose: any arm sends your nearest man for it (`next.bl`).
+    if (canFlick && looseLive(curr) && !hidden) drawPadCalls(hud.overlay, padCentre(), PAD_WAYS.map((way) => (way === 'up' ? BL_WORDS.goForIt : '')), SWIPE);
     if (controlsOn && rushed.hurry) drawPadCalls(hud.overlay, padCentre(), PAD_WAYS.map((way) => (way === 'up' ? AW.labels.hurry : way === 'down' && rushed.spike ? AW.labels.spike : '')), SWIPE);
     const catching = controlsOn && !hidden ? catchNow() : null;
     if (catching) drawPadCalls(hud.overlay, padCentre(), catchPadWords(PAD_WAYS, catching), SWIPE);
@@ -4911,7 +4915,7 @@ export function runGame(
       return;
     }
     const moment = momentOf(curr);
-    const mk = moment === 'carry' ? MV.keys[key] : undefined;
+    const mk = moment === 'carry' || (looseLive(curr) && yours()) ? MV.keys[key] : undefined;
     if (mk) {
       e.preventDefault();
       touchFirst = coarse;

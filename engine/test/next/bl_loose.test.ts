@@ -145,6 +145,30 @@ describe('a live loose ball (next.bl)', () => {
     }
   });
 
+  it('on offense a press sends your nearest man, for a better share', () => {
+    const gapOf = (s: PlayState): number => {
+      const at = renderView(s, CFG).ball.pos, l = s.loose!;
+      return Math.min(...s.disks.filter((d) => d.side === 'offense' && d.id !== l.carrierId).map((d) => Math.hypot(d.pos.x - at.x, d.pos.y - at.y)));
+    };
+    /** `within`: he presses once his nearest man is this near the ball (Infinity: mashing from the start). */
+    const share = (within: number | null): number => {
+      let n = 0, mine = 0;
+      for (let seed = 1; seed <= 400; seed++) {
+        let s = step(createPlay(CFG, { seed, down: 1, distance: 10, yardsToGoal: 60 }), [{ type: 'snap' }], CFG);
+        while (s.phase !== 'resolved') s = step(s, within !== null && s.loose && gapOf(s) <= within ? [{ type: 'move', move: 'truck' }] : [], CFG);
+        if (!s.loose) continue;
+        if (within === null) expect(s.loose.pressMs).toBeUndefined();
+        n++;
+        if (s.result!.kind !== 'fumbleLost') mine++;
+      }
+      expect(n).toBeGreaterThan(200);
+      return mine / n;
+    };
+    const none = share(null), mash = share(Infinity), timed = share(2.4);
+    expect(timed).toBeGreaterThan(none + 0.04);
+    expect(Math.max(timed, mash)).toBeLessThan(none + 0.25);
+  });
+
   it('drill rows keep the old instant rule: nobody there to win it', () => {
     const drill = { drill: { enabled: true } };
     let n = 0;

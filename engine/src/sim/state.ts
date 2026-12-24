@@ -157,6 +157,8 @@ export interface LooseBall {
   rolling: boolean;
   /** Player id → when he may try for it again, ms. */
   tries: Readonly<Record<string, number>>;
+  /** When the person with the ball's side last pressed for it (`pressLoose`), ms. */
+  pressMs?: number;
   /** Set once somebody has it. */
   recovery: LooseRecovery | null;
 }
