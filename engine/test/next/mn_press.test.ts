@@ -102,6 +102,16 @@ describe('press at the line', () => {
       expect(by(s, 'o1').pos).toEqual(pos);
     }
   });
+  it('lets a held receiver go when the passer has already tucked it, and nobody bites on it', () => {
+    let s = find(press, 'jammed');
+    s = step(s, [{ type: 'scramble' }], press);
+    expect(s.yac).not.toBeNull();
+    for (let t = 0; t < press.next.mn.press.jammed.holdMs + 100 && s.phase === 'live'; t += press.sim.tickMs) {
+      s = step(s, [], press);
+      expect(by(s, 'd6').stunUntilMs).toBeNull();
+    }
+    expect(by(s, 'o1').path?.holdUntilMs).toBeUndefined();
+  });
   it('fights once per pair, never after the throw', () => {
     for (let seed = 1; seed <= 25; seed++) {
       const { log } = runPlay({ config: press, setup: { ...SETUP, seed }, inputs: call('slants') });
