@@ -5,7 +5,7 @@ import { clamp, distance, length, type Vec } from '../../math/vec';
 import { diskParams } from '../diskParams';
 import { fieldLength } from '../field';
 import { ratingDelta } from '../ratings';
-import { holder, isActiveDefender, isReceiver, type AbsWaypoint, type ActivePath, type PathAdjust, type PlayState, type Stone } from '../state';
+import { compareIds, holder, isActiveDefender, isReceiver, type AbsWaypoint, type ActivePath, type PathAdjust, type PlayState, type Stone } from '../state';
 
 /**
  * Receivers who adjust (`next.mn.adjust`). Each live tick while the passer still holds the ball: a receiver whose moment
@@ -45,7 +45,7 @@ function onRoute(d: Stone, state: PlayState): d is Stone & { path: ActivePath } 
 /** A time shortened by his awareness (`perAwareness`), lengthened without it. */
 const reactOf = (ms: number, d: Stone, config: ResolvedConfig): number => ms * (1 - config.next.mn.adjust.perAwareness * ratingDelta(d, 'awareness', config.ratings));
 
-/** His new path: past his own first break (kept, so a QB's read of him opens and closes when it would have), on to `to`. */
+/** His new path: past his own first break (kept, so a QB's read of him opens when it would have; one that ends in a stop stays open), on to `to`. */
 function pathTo(d: Stone & { path: ActivePath }, to: AbsWaypoint, end: ActivePath['end'], adjust: PathAdjust): ActivePath {
   return { ...d.path, waypoints: [d.path.waypoints[0] ?? to, to], index: 1, end, adjust };
 }
@@ -124,11 +124,51 @@ function spotsFor(d: Stone, dir: -1 | 1, qb: Stone, disks: readonly Stone[], def
     const y = Math.max(state.losY + S.minDepthYds, d.pos.y - S.comeYds);
     return [{ x: side, y }, { x: d.pos.x, y }];
   }
-  // Across: toward the passer's side at a depth of his own (never past where he's heading for).
+  // Across: toward the passer's side at a depth of his own, coming back toward him from deep (never past where he's heading for).
   const toGo = Math.max(0, S.leadYds - ahead(d.pos.x));
   const step = Math.min(S.crossYds, near ? S.leadYds : toGo);
-  return [step, step / 2].map((x) => ({ x: d.pos.x + dir * x, y: Math.max(d.pos.y, state.losY + S.minDepthYds) }));
+  return [step, step / 2].map((x) => ({ x: d.pos.x + dir * x, y: Math.max(d.pos.y - (depth >= S.deepYds ? S.backYds : 0), state.losY + S.minDepthYds) }));
 }
+
+/**
+ * The defense's answer (`plaster`): zone defender id → the receiver he takes once the drill is on. Nearest pairs first
+ * (then by id), one each; `null` while there is no drill, or the feature is off. Until the ball is out: then he breaks on it as he does.
+ */
+export function plasterOn(state: PlayState, config: ResolvedConfig): Map<string, Stone> | null {
+  const drill = state.scrambleDrill, P = config.next.mn.adjust.plaster, given = state.defense.assignments;
+  if (!drill || !P.enabled || !given || state.yac || state.ball.status !== 'held') return null;
+  const manned = new Set(Object.values(given).flatMap((a) => (a.type === 'man' ? [a.targetId] : [])));
+  const free = state.disks.filter((r) => onRoute(r, state) && !manned.has(r.id));
+  const pairs: { d: Stone; r: Stone; gap: number }[] = [];
+  for (const d of state.disks) {
+    if (!isActiveDefender(d) || given[d.id]?.type !== 'zone' || state.timeMs < drill.sinceMs + reactOf(P.reactMs, d, config)) continue;
+    for (const r of free) {
+      const gap = distance(d.pos, r.pos);
+      if (gap <= P.rangeYds) pairs.push({ d, r, gap });
+    }
+  }
+  pairs.sort((a, b) => a.gap - b.gap || compareIds(a.d.id, b.d.id) || compareIds(a.r.id, b.r.id));
+  const out = new Map<string, Stone>(), taken = new Set<string>();
+  for (const p of pairs) {
+    if (out.has(p.d.id) || taken.has(p.r.id)) continue;
+    out.set(p.d.id, p.r);
+    taken.add(p.r.id);
+  }
+  return out;
+}
+
+/**
+ * A throw during the drill: a zone defender within `rangeYds` of where it comes down goes to it once he has seen it
+ * (`observed`: the ball as he sees it), further than he would leave his spot for on schedule. Null = his usual break.
+ */
+export function plasterBall(d: Stone, observed: PlayState['ball'], state: PlayState, config: ResolvedConfig): Vec | null {
+  const P = config.next.mn.adjust.plaster, drill = state.scrambleDrill;
+  if (!P.enabled || !drill || state.yac || observed.status !== 'inFlight' || observed.lateral || state.defense.assignments?.[d.id]?.type !== 'zone') return null;
+  return observed.launchMs >= drill.sinceMs && distance(d.pos, observed.to) <= P.rangeYds ? observed.to : null;
+}
+
+/** How far on top of his man a plastering defender plays. */
+export const plasterCushion = (deep: boolean, config: ResolvedConfig): number => (deep ? config.next.mn.adjust.plaster.deepCushionYds : config.next.mn.adjust.plaster.cushionYds);
 
 // ---------------------------------------------------------------- man or zone, after his break
 
