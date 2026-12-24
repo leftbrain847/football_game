@@ -9,6 +9,8 @@ All times ET, 2026-12-23. Newest last. The tools are in `test/realism/next/` (`n
 - 21:26 | PU #451 measured: deep catches 23.2 to 18.9 yd, your passing 13.9 to 10.1; the second money play is mostly fixed. PS line calls: none always wins. CT #440: "go up" makes a blind deep ball too safe; its next branch costs your passing 0.6 EPA.
 - 21:28 | juke mashing found: RU's blocking takes a mashed juke on outside zone from 13.2 to 17.6 yd (RU #438).
 - 21:42 | RF, PU and CV merged onto IN's build for measuring (`tq-defense_gathered`, 591e8d35; engine fingerprints hold with all off) and handed to IN (#447).
+- 22:10 | #432 merged. IN gathered `tq-defense_gathered`. A soak of 3,780 snaps with everything on: none hangs, none breaks, every one replays.
+- 22:15 | fixes measured: BC's repeat rule ends juke mashing (#461), RF's ladder now meets both targets (#457), OL's blitz pickup (#464) and OL2's rush (#466) fix the pocket between them. PB's end-around, reverse and jet sweep are too weak, and RPO stick and the back screen have a deep man left alone (#441).
 
 ## Baseline (no Next feature on)
 
@@ -51,24 +53,30 @@ What the scripts are not: average players. They read the field exactly and press
 
 **The seven features ready at 21:04 together** (tk bc qb ct du ao wx, `in-all_features` 8e8f64d6, 400 of their passes): 5.05 yd against 5.25 with them off, -0.02 ±0.05. No feature adds more than 0.05 when it is left out. Forcing the unfinished ones on too (OL's pocket, MN's adjusting routes, PS and the rest) makes their passing too easy: 8.3 yd, 70% complete, sacked 2.5%. Don't mark those ready together before OL's fix is in.
 
-## Everything together (`tq-defense_gathered`: IN's build of 21:31 plus RF, PU and CV; the 15 ready features)
+## Everything together
 
-| Pro, the same snaps | all off | all on | all on but RF |
-| --- | --- | --- | --- |
-| you run, thumb only | 8.1 yd | **4.6** | 7.7 |
-| you pass, reading the field | 13.9 yd | 8.9 | 8.9 |
-| they run, hands off | 4.0 yd | 4.0 | **5.8** |
-| they pass, hands off | 5.4 yd, sacked 5.2% | 5.7, 7.3% | 5.7, 7.3% |
-| run ladder, Rookie / Pro / All-Pro / Legend / Hall of Fame | 11.9 / 8.1 / 6.6 / 4.7 / 3.8 | 5.7 / 4.6 / 3.6 / 3.5 / 3.2 | 9.6 / 8.6 / 7.2 / 6.1 / 4.8 |
+Pro, the same snaps. "Full build" is `tq-defense_gathered` at 17909023: IN's build of 21:42 plus RF, BC's chained moves, PU and CV, every ready feature on.
 
-`docs/decisions/run_realism_test.md` holds All-Pro to 5-8 yd and Rookie 2 or more over Pro. With RF, All-Pro is too hard and the levels bunch up; without it, Rookie is only 1.0 over Pro and the computer runs too well (pro average 4.2-4.4). Eight RF settings tried, the best mix reaches 3.9 at All-Pro: it needs its strength tied to the level on your ball, not a knob.
+| | all off | full build |
+| --- | --- | --- |
+| you run, thumb only | 8.1 yd | 5.2 yd |
+| you pass, reading the field | 13.9 yd | 9.0 yd |
+| they run, hands off | 4.0 yd | 3.6 yd |
+| they pass, hands off | 5.4 yd, sacked 5.2% | 5.5 yd, sacked 7.3% |
+| run ladder, Rookie / Pro / All-Pro / Legend / Hall of Fame | 11.9 / 8.1 / 6.6 / 4.7 / 3.8 | 6.7 / 5.6 / 4.7 / 3.6 / 3.1 |
 
-**Money plays left with all on but RF** (200 fresh snaps each):
+`docs/decisions/run_realism_test.md` holds All-Pro to 5-8 yd and Rookie 2 or more over Pro. RF's newer version (19d647cc) meets both alone, 9.4 / 6.3 / 6.0 / 4.4 / 4.2; the full build has not been measured with it yet.
 
-1. **Mash the juke.** Outside zone 15.8 yd, sweep 13.8, draw 13.9, toss 11.8, against about 8 with no buttons. Every call loses to it; a run blitz holds it closest to even (EPA +0.2 to +0.4). Raising the juke's stamina cost by half or shortening the beat takes off under 1.5 yd. **For BC:** the second juke at the same man, or within a couple of seconds, should mostly fail.
-2. **Mesh, the corner route to Z.** 18 to 20 yd, caught 63%. A corner route should beat two-deep zones, but not by this much (EPA about +2.2 against zone, sink and trap, +0.3 against cover 3 and quarters). **For CV:** the deep half gets there late.
+**Where each money play stands**
 
-The late slant to the slot man, the worst play in today's game, is no longer in the top ten.
+| money play | today's game | now |
+| --- | --- | --- |
+| late slant to the slot man | 33 yd | out of the top ten with CV and PU |
+| deep catches going all the way | 23 yd a snap | 19 with PU |
+| juke mashed on outside zone | 12.6 yd | 7.8 with BC's repeat rule; a timed one still gains 9.9 |
+| linebacker steered at the passer | sacked 10% | 20 to 27% in the full build, 12% with OL's blitz pickup |
+| mesh, the corner route to Z against two deep | 21.6 yd | still 18 to 20: open, for CV |
+| RPO stick pulled, thrown deep; back screen thrown deep | new plays | 18 to 19 yd: open, for PB |
 
 ## Questions for J
 
