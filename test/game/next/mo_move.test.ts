@@ -2,10 +2,12 @@
 import * as THREE from 'three';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { createPlay, DEFAULT_GAME_CONFIG, renderView, resolveConfig, step, type RenderView } from '../../../engine/src';
-import { DEFAULT_MOVE_DRAW as C, facingFor, movedAction, newMoveDraw, stepMoveDraw, turnTo, watchOf, wayOf, type MoveDrawState, type Watch } from '../../../src/game/next/mo_move';
+import { DEFAULT_MOVE_DRAW as C, facingFor, movedAction, newMoveDraw, stepMoveDraw, turnTo, WAY_ACTION, watchOf, wayOf, type MoveDrawState, type Watch } from '../../../src/game/next/mo_move';
 import { drawHas, NEXT_DRAWING } from '../../../src/game/next/drawing';
 import { DEFAULT_NEXT_SETTINGS, NEXT_FEATURES } from '../../../src/game/next';
 import { FieldPlay } from '../../../src/client/game/world';
+import { yawOf } from '../../../src/game/frame';
+import { shownFacing } from '../../../src/game/passer_facing';
 import { newTeam } from '../../../src/teams';
 import type { FigureInput, PlayerKit } from '../../../src/client/game/players';
 
@@ -35,6 +37,17 @@ describe('the way a man moves', () => {
       expect(s.way).toBe(way);
       expect(Math.abs(turnTo(s.facing, facingFor(way, moving))) * DEG).toBeLessThanOrEqual(C.giveDeg + 1e-6);
     }
+  });
+  it('left and right are his own: watching down the page, he moves to the right of the page as a slide to his left', () => {
+    expect(facingFor('left', 0)).toBeCloseTo(-DOWN);
+    expect(turnTo(facingFor('right', Math.PI), -DOWN)).toBeCloseTo(0);
+    expect(run(newMoveDraw(-DOWN), { x: 2, y: 0 }, -DOWN, 1).facing).toBeCloseTo(-DOWN);
+    expect(WAY_ACTION.run).toEqual({ still: 'run', forward: 'run', back: 'backpedal', left: 'shuffle_left', right: 'shuffle_right' });
+  });
+  it('a lineman holding still keeps his pass set; only stepping up does he drive', () => {
+    const still = run(newMoveDraw(DOWN), { x: 0.2, y: 0 }, DOWN, 1), up = run(newMoveDraw(DOWN), { x: 0, y: 1.5 }, DOWN, 1);
+    expect(movedAction('pass_set', still.way)).toBe('pass_set');
+    expect(movedAction('pass_set', up.way)).toBe('block_drive');
   });
   it('holds a way at its limits instead of flickering', () => {
     const edge = -DOWN + C.forwardDeg / DEG;
@@ -106,6 +119,9 @@ describe('on the field', () => {
   it('off, nobody is told a way and all face as the sim turns them; on, someone gives ground facing the ball, in the same places', () => {
     const off = draw(false), on = draw(true);
     expect(off.every((x) => x.input.move3d === undefined)).toBe(true);
+    // Off, each is drawn at the end of a tick facing exactly as the view has him.
+    const n = views[0]!.players.length, last = off.slice(-n), v = views[views.length - 1]!;
+    for (const x of last) expect(Math.abs(turnTo(x.yaw, yawOf(shownFacing(v.players.find((p) => p.id === x.id)!, v), 0)))).toBeLessThan(1e-6);
     expect(on.some((x) => x.input.side === 'defense' && x.input.move3d?.way === 'back')).toBe(true);
     expect(on.map((x) => [x.id, x.input.speedMps])).toEqual(off.map((x) => [x.id, x.input.speedMps]));
   });

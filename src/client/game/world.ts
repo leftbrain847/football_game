@@ -517,6 +517,7 @@ export class FieldPlay {
 
   /** Turn Next gameplay's Movement on or off (from the next frame). */
   setMovement(on: boolean): void {
+    if (on === this.movement) return;
     this.movement = on;
     this.moveDraw.clear();
   }
@@ -717,7 +718,7 @@ export class FieldPlay {
           dead,
           backward: !h && along < -this.m.backwardShare * Math.hypot(p.vel.x, p.vel.y), eye: o.camera, force: h?.force ?? null,
           catchAt: catchPlace(curr, p),
-          ...(mv ? { move3d: { way: h && h.force ? 'forward' as const : mv.way, leanTo: mv.leanTo } } : {}),
+          ...(mv ? { move3d: { way: mv.way, leanTo: mv.leanTo } } : {}),
         },
         moved,
         dtS,

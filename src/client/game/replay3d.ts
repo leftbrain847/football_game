@@ -26,6 +26,8 @@ import { FieldPlay } from './world';
 import { looksOf } from './looks';
 import './game.css';
 import './replay3d.css';
+import { drawHas } from '../../game/next/drawing';
+import { loadNext } from './next/panel';
 
 export interface Replay3dOptions {
   /** The two teams (home, away), whose uniforms the figures wear. */
@@ -111,6 +113,7 @@ export function openReplay3d(reel: ReplayReel, o: Replay3dOptions): () => void {
   const field = new FieldPlay(venue.scene, STAND_IN_KIT, sides, ['home', 'away'], size, yardM, field0.endZoneYds);
   // Every new figure's detail levels go up to the GPU as he is built, so a level switch later never stalls (FieldPlay.prewarmLevels).
   field.warmDraw = () => venue.drawOffscreen();
+  field.setMovement(drawHas(loadNext(readStore()), 'mo'));
   field.setLook(look);
   field.setSolid(lookPaint(look, null, [o.home.palette, o.away.palette]));
   const rigCfg = rigConfig(BROADCAST, { ease: {}, ...rigFor(S.camera) }) as { behind: Record<string, number>; frame: Record<string, number>; ease: Record<string, number> };

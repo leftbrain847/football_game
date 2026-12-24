@@ -6,8 +6,8 @@
  */
 import type { PlayerView, Vec } from '../../../engine/src';
 
-/** The way he moves over the ground, against the way his body faces. */
-export type Way = 'forward' | 'back' | 'left' | 'right';
+/** The way he moves over the ground, against the way his body faces (`still`: he stands). */
+export type Way = 'still' | 'forward' | 'back' | 'left' | 'right';
 
 export interface MoveDrawConfig {
   /** He takes up a backpedal or a shuffle at or under `inMps` (m/s) and turns and runs from `outMps` up. */
@@ -71,18 +71,18 @@ const DEG = 180 / Math.PI;
 
 /** The way he moves: his velocity's angle off what he watches, with the limits held (`holdDeg`) for the way he has. */
 export function wayOf(was: Way, speedMps: number, moving: number, watching: number, c: MoveDrawConfig = DEFAULT_MOVE_DRAW): Way {
-  if (speedMps > (was === 'forward' ? c.inMps : c.outMps)) return 'forward';
+  if (speedMps > (was === 'forward' || was === 'still' ? c.inMps : c.outMps)) return 'forward';
   const off = turnTo(watching, moving) * DEG, a = Math.abs(off);
   const front = c.forwardDeg + (was === 'forward' ? c.holdDeg : -c.holdDeg), back = c.backDeg + (was === 'back' ? -c.holdDeg : c.holdDeg);
   if (a <= front) return 'forward';
   if (a >= back) return 'back';
-  // He keeps the side he has across the line through his back; else the side he moves to as he looks at it.
+  // The side he moves to as he looks at it.
   return off > 0 ? 'left' : 'right';
 }
 
 /** Which way his body faces, moving in direction `moving` this way (the engine's frame: +90° from his facing is his left). */
 export const facingFor = (way: Way, moving: number): number =>
-  way === 'forward' ? moving : way === 'back' ? moving + Math.PI : way === 'left' ? moving - Math.PI / 2 : moving + Math.PI / 2;
+  way === 'forward' || way === 'still' ? moving : way === 'back' ? moving + Math.PI : way === 'left' ? moving - Math.PI / 2 : moving + Math.PI / 2;
 
 const slew = (from: number, to: number, max: number): number => {
   const d = turnTo(from, to);
@@ -100,16 +100,16 @@ export function stepMoveDraw(st: MoveDrawState, i: { pos: Vec; vel: Vec; ahead: 
   let { leanTo, moving: lastMoving } = st;
   if (speed < c.leanMinMps) lastMoving = null;
   else {
-    if (lastMoving !== null && (st.way === 'forward' || st.way === 'back')) leanTo += turnTo(lastMoving, moving) * (st.way === 'back' ? -1 : 1);
+    if (lastMoving !== null && (st.way === 'forward' || st.way === 'still' || st.way === 'back')) leanTo += turnTo(lastMoving, moving) * (st.way === 'back' ? -1 : 1);
     lastMoving = moving;
   }
   const rest = { leanTo, moving: lastMoving };
   // Nothing to watch: the sim's own facing (a passer's stays downfield, a runner's is his run).
   if (!i.watch) return { ...rest, way: 'forward', forS: st.forS + dtS, facing: slew(st.facing, i.ahead, c.turn.run * dtS) };
-  if (speed < c.standMps) return { ...rest, way: 'forward', forS: st.forS + dtS, facing: slew(st.facing, to ?? i.ahead, c.turn.stand * dtS) };
+  if (speed < c.standMps) return { ...rest, way: 'still', forS: st.way === 'still' ? st.forS + dtS : 0, facing: slew(st.facing, to ?? i.ahead, c.turn.stand * dtS) };
   let way: Way = i.watch.when === 'moving' && to !== null ? wayOf(st.way, speed, moving, to, c) : 'forward';
   // Steps, not a flicker; but nobody keeps a backpedal past the speed it can be run at.
-  if (way !== st.way && st.forS < c.dwellS && speed <= c.outMps) way = st.way;
+  if (way !== st.way && st.way !== 'still' && st.forS < c.dwellS && speed <= c.outMps) way = st.way;
   const forS = way === st.way ? st.forS + dtS : 0;
   // Backing up or sliding, he keeps his chest on what he watches as far as his feet allow.
   const feet = facingFor(way, moving), give = c.giveDeg / DEG;
@@ -124,8 +124,8 @@ export function stepMoveDraw(st: MoveDrawState, i: { pos: Vec; vel: Vec; ahead: 
  * set (kick back, slide across, step up). Any other loop, and every one-shot, keeps its own feet.
  */
 export const WAY_ACTION: Record<string, Record<Way, string>> = {
-  run: { forward: 'run', back: 'backpedal', left: 'shuffle_left', right: 'shuffle_right' },
-  pass_set: { forward: 'block_drive', back: 'pass_set', left: 'shuffle_left', right: 'shuffle_right' },
+  run: { still: 'run', forward: 'run', back: 'backpedal', left: 'shuffle_left', right: 'shuffle_right' },
+  pass_set: { still: 'pass_set', forward: 'block_drive', back: 'pass_set', left: 'shuffle_left', right: 'shuffle_right' },
 };
 export const movedAction = (action: string, way: Way | undefined): string => (way && WAY_ACTION[action]?.[way]) || action;
 
