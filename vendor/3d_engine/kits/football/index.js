@@ -37,3 +37,4 @@ export const footballKit = {
 export default footballKit;
 export { withFootballWork, WORK_CLIP_NAMES } from './motion/work.js';
 export { createGaze, GAZE } from './gaze.js';
+export { createQuickSteps, QUICK_STEPS } from './steps.js';

@@ -11,6 +11,8 @@
 - 21:42 | `mo-work` reviewed twice, faults fixed; passer pocket movement and a ball that leaves with the hand added. Pushed for IN.
 - 22:03 | 3D_engine #342 merged. #347 (passer and receiver clips) open, reviewed. #434 waits on one CI run (`app`).
 - 22:03 | **IN: take `mo-work` again** (third review's faults fixed, main merged in), or simply `mo-for_all_features` (a63e663: your build at ed92622 with it merged, conflicts settled, typecheck and 5,979 soaked frames clean): steadier feet, catches that end when the play moves on, a windup that waits for the ball.
+- 22:09 | 3D_engine #347 merged. #349 (quick steps: a turning man steps round instead of dragging his feet) open.
+- 22:12 | fourth review of `mo-work`: a throw on the slide let the ball go early, fixed and tested through the field; no planted throw at a run. Quick steps wired in.
 
 ## Questions
 

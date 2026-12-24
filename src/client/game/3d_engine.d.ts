@@ -164,6 +164,7 @@ declare module '3d_engine/motion.js' {
   /** The motion library from a glTF file the caller reads (no request code). */
   export function readMotionLibrary(path: string, table: unknown, o: { read: (path: string) => Promise<ArrayBuffer>; restHipsY?: number }): Promise<any>;
   export function createMotion(figure: unknown, lib: unknown, o?: { facing?: boolean; hipsY?: number; plant?: boolean; lean?: boolean }): any;
+  export const twoBoneIK: unknown;
 }
 /** The motion state machine on its own (pure: what `createMotion` plays, without bones). */
 declare module '3d_engine/motion_state.js' {
@@ -180,7 +181,7 @@ declare module '3d_engine/kits/football/motions.js' {
   export function footballMotionTable(meta: unknown): { clips: Record<string, { duration: number; speed: number; loop: boolean }>; actions: Record<string, unknown> };
 }
 
-/** Movement clips baked at load over the football library, and eyes that follow a point (kits/football/motion/work.js, gaze.js). */
+/** Movement clips baked at load over the football library, eyes that follow a point, and feet that step instead of dragging (kits/football/motion/work.js, gaze.js, steps.js). */
 declare module '3d_engine/kits/football/motion/work.js' {
   export const WORK_CLIP_NAMES: string[];
   export const FOOTBALL_WORK: { actions: Record<string, Record<string, unknown>> };
@@ -188,6 +189,9 @@ declare module '3d_engine/kits/football/motion/work.js' {
 }
 declare module '3d_engine/kits/football/gaze.js' {
   export function createGaze(skeleton: unknown): { weight: number; release(): void; look(point: { x: number; y: number; z: number } | null, dt: number): void };
+}
+declare module '3d_engine/kits/football/steps.js' {
+  export function createQuickSteps(skeleton: unknown, engine: { twoBoneIK: unknown }): { release(): void; step(feet: unknown, dt: number): void };
 }
 declare module '3d_engine/motion_bake.js' {
   export const bakeInto: unknown;
