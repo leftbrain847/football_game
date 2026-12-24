@@ -6,13 +6,15 @@
 import type { BallView, PlayerView, RenderView, ResolvedConfig, SeriesState } from '../../../engine/src';
 import { kickLine, type KickFlight } from './ki_flight';
 
-export type KickCall = 'punt' | 'fieldGoal' | 'extraPoint';
+export type KickCall = 'punt' | 'fieldGoal' | 'extraPoint' | 'kickoff';
 
 export interface SceneConfig {
   /** The snap to the holder or the punter, in seconds from the thumb going down. */
   snapS: { place: number; punt: number };
   /** From letting go to the foot meeting the ball, in seconds. */
   strideS: { place: number; punt: number };
+  /** A kickoff's run-up, in seconds. */
+  runUpS: number;
   /** How far behind the line it is struck, and how far across from the ball (the holder's spot), in yards. */
   strikeBackYds: { place: number; punt: number };
   /** The picture holds this long after a place kick passes the posts, or a punt comes down. */
@@ -22,6 +24,8 @@ export interface SceneConfig {
   driftYdsPerS: number;
   returnYdsPerS: number;
   camera: Record<'place' | 'punt', { backYds: number; upYds: number; fovDeg: { portrait: number; landscape: number }; aimUpYds: number }>;
+  /** A punt climbs out of the picture: the camera never looks up past this, in yards, so the landing stays in it. */
+  lookUpYds: number;
   /** In the air: the camera follows this share of the ball's way up the field. */
   follow: { place: number; punt: number };
 }
@@ -29,6 +33,7 @@ export interface SceneConfig {
 export const DEFAULT_SCENE: SceneConfig = {
   snapS: { place: 0.45, punt: 0.6 },
   strideS: { place: 0.32, punt: 0.3 },
+  runUpS: 1.05,
   strikeBackYds: { place: 7, punt: 13 },
   holdS: { place: 0.9, punt: 0.7 },
   coverYdsPerS: 7.2,
@@ -38,7 +43,8 @@ export const DEFAULT_SCENE: SceneConfig = {
     place: { backYds: 12, upYds: 4.6, fovDeg: { portrait: 46, landscape: 30 }, aimUpYds: 0.5 },
     punt: { backYds: 12, upYds: 5.5, fovDeg: { portrait: 52, landscape: 34 }, aimUpYds: 0 },
   },
-  follow: { place: 0.3, punt: 0.72 },
+  lookUpYds: 7,
+  follow: { place: 0.3, punt: 0.66 },
 };
 
 interface Vec { x: number; y: number }
@@ -59,16 +65,21 @@ export interface KickLineUp {
 
 /** The two units' spots: `ids` are the figures on the field now, in order (any eleven a side do). */
 export function kickLineUp(call: KickCall, from: SeriesState, config: ResolvedConfig, ids: { offense: PlayerView[]; defense: PlayerView[] }, c: SceneConfig = DEFAULT_SCENE): KickLineUp {
-  const kind = call === 'punt' ? 'punt' : 'place', F = config.sport.field;
-  const losY = kickLine(call, from, config), spotX = call === 'extraPoint' ? F.widthYds / 2 : from.drive.spotX;
-  const strike = { x: spotX, y: losY - c.strikeBackYds[kind] };
+  const kind = call === 'punt' || call === 'kickoff' ? 'punt' : 'place', F = config.sport.field;
+  const losY = kickLine(call, from, config), spotX = call === 'extraPoint' || call === 'kickoff' ? F.widthYds / 2 : from.drive.spotX;
+  const strike = { x: spotX, y: losY - (call === 'kickoff' ? 0 : c.strikeBackYds[kind]) };
   // Big men on the line first, the quarterback and backs behind it.
   const order = (a: PlayerView): number => (['OL', 'DL', 'TE', 'LB', 'WR', 'CB', 'S', 'RB', 'QB'].indexOf(a.role) + 10) % 10;
   const off = [...ids.offense].sort((a, b) => order(a) - order(b)), def = [...ids.defense].sort((a, b) => order(a) - order(b));
   const gap = kind === 'punt' ? 1.7 : 1.15, line = kind === 'punt' ? 7 : 9;
   const O: Vec[] = Array.from({ length: line }, (_, i) => ({ x: spotX + (i - (line - 1) / 2) * gap, y: losY - 0.9 - (Math.abs(i - (line - 1) / 2) > 3.2 ? 0.8 : 0) }));
   const D: Vec[] = Array.from({ length: 8 }, (_, i) => ({ x: spotX + (i - 3.5) * gap * 1.02, y: losY + 0.9 }));
-  if (kind === 'punt') {
+  if (call === 'kickoff') {
+    // Ten abreast behind the ball, a front of seven across from them, three and the returner deep.
+    const abreast = (n: number, y: number, inset: number): Vec[] => Array.from({ length: n }, (_, i) => ({ x: inset + ((F.widthYds - 2 * inset) * i) / (n - 1), y }));
+    O.splice(0, O.length, ...abreast(10, losY - 4, 4));
+    D.splice(0, D.length, ...abreast(7, losY + 12, 9), ...abreast(3, losY + 38, 15), { x: spotX, y: F.endZoneYds + F.lengthYds - 2 });
+  } else if (kind === 'punt') {
     O.push({ x: 5, y: losY - 0.6 }, { x: F.widthYds - 5, y: losY - 0.6 }, { x: spotX + 1.5, y: losY - 6 });
     D.splice(6);
     const deep = Math.min(losY + 44, F.endZoneYds + F.lengthYds - 2);
@@ -78,7 +89,7 @@ export function kickLineUp(call: KickCall, from: SeriesState, config: ResolvedCo
     D.push({ x: spotX - 5, y: losY + 4 }, { x: spotX, y: losY + 5 }, { x: spotX + 5, y: losY + 4 });
   }
   // The kicker last: two steps back and two over.
-  O.push(kind === 'punt' ? { x: strike.x, y: strike.y - 1.5 } : { x: strike.x - 1.9, y: strike.y - 2.6 });
+  O.push(call === 'kickoff' ? { x: strike.x - 1.5, y: strike.y - 6 } : kind === 'punt' ? { x: strike.x, y: strike.y - 1.5 } : { x: strike.x - 1.9, y: strike.y - 2.6 });
   const men: Man[] = [
     ...off.slice(0, O.length).map((p, i): Man => ({ id: p.id, side: 'offense', role: p.role, home: O[i]! })),
     ...def.slice(0, D.length).map((p, i): Man => ({ id: p.id, side: 'defense', role: p.role, home: D[i]! })),
@@ -116,14 +127,18 @@ function placesAt(l: KickLineUp, t: SceneTime, f: KickFlight | null, ret: DrawnR
   for (const m of l.men) {
     let p = m.home;
     const front = Math.abs(m.home.y - l.losY) < 2;
-    if (m.id === l.kickerId && t.struck !== null) p = toward(m.home, { x: l.strike.x - (l.kind === 'place' ? 0.5 : 0), y: l.strike.y - 0.4 }, clamp01(t.struck / stride) * 4 + Math.max(0, t.struck - stride) * 0.8);
+    if (l.call === 'kickoff' && snapped && m.side === 'offense' && !(f && air > 0)) {
+      // The run-up: he goes from the snap's beat to the ball as the line comes up beside it.
+      const u = clamp01(held / c.runUpS);
+      p = m.id === l.kickerId ? { x: lerp(m.home.x, l.strike.x - 0.4, u), y: lerp(m.home.y, l.strike.y - 0.4, u) } : { x: m.home.x, y: m.home.y + 3.4 * u };
+    } else if (m.id === l.kickerId && t.struck !== null) p = toward(m.home, { x: l.strike.x - (l.kind === 'place' ? 0.5 : 0), y: l.strike.y - 0.4 }, clamp01(t.struck / stride) * 4 + Math.max(0, t.struck - stride) * 0.8);
     else if (l.kind === 'place' && front && snapped) p = { x: m.home.x, y: m.home.y + (m.side === 'offense' ? 0.15 : -0.55) * push };
     else if (l.kind === 'punt' && f && air > 0 && m.id !== l.returnerId && m.id !== l.kickerId) {
       // Both units go to where it is coming down in lanes that narrow but stay lanes: the men split out get there first,
       // the line behind them in a bow, each blocker a step inside his man and goalside of him.
       const split = Math.abs(m.home.x - l.spotX), wide = split > 12, lane = f.to.x + (m.home.x - l.spotX) * (wide ? 0.22 : 2.1);
-      const deep = wide ? 3 : 9 + split * 0.7;
-      const goal = m.side === 'offense' ? { x: lane, y: f.to.y - deep } : { x: lane + (m.home.x < l.spotX ? 1.3 : -1.3), y: f.to.y - deep + 1.6 };
+      const deep = wide ? 3 : 9 + split * 0.7, spread = f.to.x + (m.home.x - l.spotX) * 0.85;
+      const goal = l.call === 'kickoff' && f.to.y - l.losY < 25 ? { x: lerp(m.home.x, f.to.x, 0.82), y: f.to.y + (m.side === 'offense' ? -1.2 : 1.4) + (Math.abs(m.home.x - l.spotX) % 3) * (m.side === 'offense' ? -0.5 : 0.5) } : l.call === 'kickoff' ? { x: spread, y: f.to.y - (m.side === 'offense' ? 46 : 22) } : m.side === 'offense' ? { x: lane, y: f.to.y - deep } : { x: lane + (m.home.x < l.spotX ? 1.3 : -1.3), y: f.to.y - deep + 1.6 };
       goal.x = Math.max(1.5, Math.min(l.widthYds - 1.5, goal.x));
       p = toward(m.home, goal, air * c.coverYdsPerS * (m.side === 'offense' ? 1 : 0.92));
     } else if (l.kind === 'punt' && front && snapped) p = { x: m.home.x, y: m.home.y + (m.side === 'offense' ? -0.4 : -0.7) * push };
@@ -136,7 +151,8 @@ function placesAt(l: KickLineUp, t: SceneTime, f: KickFlight | null, ret: DrawnR
   }
   let ball: BallView;
   const at = { x: l.spotX, y: l.losY };
-  if (!snapped) ball = { status: 'held', pos: at, height: 0.1, carrierId: null };
+  if (l.call === 'kickoff' && air < 0) ball = { status: 'inFlight', pos: l.strike, height: 0.16, carrierId: null };
+  else if (!snapped) ball = { status: 'held', pos: at, height: 0.1, carrierId: null };
   else if (air < 0) {
     const u = clamp01(held / snap);
     if (u < 1) ball = { status: 'inFlight', pos: { x: lerp(at.x, l.strike.x, u), y: lerp(at.y, l.strike.y - (l.kind === 'punt' ? 1.2 : 0), u) }, height: 0.4 + 1.6 * u * (1 - u), carrierId: null };
@@ -159,7 +175,7 @@ export function kickView(l: KickLineUp, base: RenderView, t: SceneTime, f: KickF
   return {
     ...base,
     tick: Math.round(clock * 60), timeMs: clock * 1000, phase: now.snapped ? 'live' : 'presnap', playType: 'run', playId: null,
-    losY: l.losY, firstDownY: l.kind === 'place' ? 1e3 : base.firstDownY, spotX: l.spotX, carry: false, events: [], ball: now.ball,
+    losY: l.losY, firstDownY: l.kind === 'place' || l.call === 'kickoff' ? 1e3 : base.firstDownY, spotX: l.spotX, carry: false, events: [], ball: now.ball,
     players: l.men.map((m): PlayerView => {
       const p = now.men.get(m.id)!, q = was.men.get(m.id)!;
       const vel = { x: (p.x - q.x) / dt, y: (p.y - q.y) / dt }, speed = Math.hypot(vel.x, vel.y);
@@ -193,7 +209,7 @@ export function kickShot(l: KickLineUp, t: SceneTime, f: KickFlight | null, conf
   const pos = { x: home.x + ux * along, y: home.y + uy * along, up: home.up + (l.kind === 'punt' ? Math.min(9, along * 0.3) : Math.min(2, along * 0.1)) };
   // Place kicks keep the posts in the picture and lean to the ball; a punt is watched all the way.
   const lean = ease * (l.kind === 'punt' ? 0.85 : 0.3);
-  return { pos, look: { x: lerp(look0.x, b.x, lean), y: l.kind === 'punt' ? lerp(look0.y, Math.max(b.y, pos.y + 12), lean) : look0.y, up: lerp(look0.up, b.height, l.kind === 'punt' ? lean * 0.6 : lean) }, fovDeg };
+  return { pos, look: { x: lerp(look0.x, b.x, lean), y: l.kind === 'punt' ? lerp(look0.y, Math.max(b.y, pos.y + 12), lean) : look0.y, up: l.kind === 'punt' ? lerp(look0.up, Math.min(c.lookUpYds, b.height * 0.5), lean) : lerp(look0.up, b.height, lean) }, fovDeg };
 }
 
 /** Where a punt struck this hard comes down on average, up the field from the line, in yards (the landing mark). */

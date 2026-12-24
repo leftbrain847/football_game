@@ -19,7 +19,7 @@ export function kickOffers(g: GameState, cfg: ResolvedConfig, kicker: Kicker = {
   const d = g.series.drive;
   if (g.over || g.try) return [];
   const last = d.down >= cfg.sport.series.downsPerSeries;
-  const half = !!g.clock && g.clock.quarter % 2 === 0 && g.clock.secondsLeft <= c.lateSeconds;
+  const half = !!g.clock && (g.clock.quarter % 2 === 0 || g.clock.quarter > cfg.clock.quarters) && g.clock.secondsLeft <= c.lateSeconds;
   if (!last && !half) return [];
   const out: KickOffer[] = [];
   const yds = fieldGoalDistance(d.yardsToGoal, cfg), p = kickChance(yds, cfg, kicker);

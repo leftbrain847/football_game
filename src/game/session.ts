@@ -527,7 +527,7 @@ const tryBox = (b: GameBox, play: PlayState, tape?: PlayTape, ruling: HouseRulin
  * The game after a play by `offense` left `series`: possessions counted, and the end when a side is out of drives or
  * snaps. A clocked game ends only at the clock's final whistle, and runs the time to the next snap (`betweenSnaps`).
  */
-function possession(g: GameState, offense: Team, series: SeriesState, flow: Pick<FlowConfig, 'drivesPerTeam' | 'theirDrives' | 'snapLimit'>, cfg: ResolvedConfig): GameState {
+export function possession(g: GameState, offense: Team, series: SeriesState, flow: Pick<FlowConfig, 'drivesPerTeam' | 'theirDrives' | 'snapLimit'>, cfg: ResolvedConfig): GameState {
   const changed = series.drive.offense !== offense;
   const next = series.drive.offense;
   const drives: [number, number] = [...g.drives];
@@ -544,15 +544,18 @@ function possession(g: GameState, offense: Team, series: SeriesState, flow: Pick
   return { ...g, series, drives, over };
 }
 
+/** Kicks on a simmed drive for a team with no staff (Next gameplay's Kicking): who calls fourth down, and what they are kicked under. Absent: it always goes for it. */
+export interface SimKicks extends Pick<AiCaller, 'fourth'> { layers: readonly DeepPartial<LayeredConfig>[] }
+
 /**
  * Run one of the AI's plays headless (Skip): call, snap, step to the whistle. `yours`: your staff, which calls your
  * defense on Sim drive (none: the engine's caller, as before).
  */
-export function simTheirPlay(g0: GameState, base: GameConfig, flow: Pick<FlowConfig, 'drivesPerTeam' | 'theirDrives' | 'snapLimit'>, lineups: Lineups = null, log?: LiveLog, ai: AiCaller | null = null, yours: AiCaller | null = null): { game: GameState; record: PlayRecord } {
+export function simTheirPlay(g0: GameState, base: GameConfig, flow: Pick<FlowConfig, 'drivesPerTeam' | 'theirDrives' | 'snapLimit'>, lineups: Lineups = null, log?: LiveLog, ai: AiCaller | null = null, yours: AiCaller | null = null, kicks: SimKicks | null = null): { game: GameState; record: PlayRecord } {
   const g = aiTry(g0, base, ai);
   const pat = kickTry(g, base, flow, lineups, log);
   if (pat) return pat;
-  const kicked = aiKick(g, base, flow, ai, lineups, log);
+  const kicked = aiKick(g, base, flow, ai ?? kicks, lineups, log, kicks?.layers);
   if (kicked) return kicked;
   const play = aiPlayOf(g, base, ai);
   const n = nextPlay(g, base, null, lineups, [], false, aiSnapOf(g, base, [yours, ai], play));
@@ -566,11 +569,11 @@ export function simTheirPlay(g0: GameState, base: GameConfig, flow: Pick<FlowCon
 }
 
 /** Sim the rest of the AI's possession (Skip): until you have the ball back or the game ends. `yours`: your staff, on defense. */
-export function simTheirDrive(g: GameState, base: GameConfig, flow: Pick<FlowConfig, 'drivesPerTeam' | 'theirDrives' | 'snapLimit' | 'maxPlaysPerDrive'>, lineups: Lineups = null, log?: LiveLog, ai: AiCaller | null = null, yours: AiCaller | null = null): { game: GameState; records: PlayRecord[] } {
+export function simTheirDrive(g: GameState, base: GameConfig, flow: Pick<FlowConfig, 'drivesPerTeam' | 'theirDrives' | 'snapLimit' | 'maxPlaysPerDrive'>, lineups: Lineups = null, log?: LiveLog, ai: AiCaller | null = null, yours: AiCaller | null = null, kicks: SimKicks | null = null): { game: GameState; records: PlayRecord[] } {
   let game = g;
   const records: PlayRecord[] = [];
   for (let i = 0; i < flow.maxPlaysPerDrive && !game.over && (game.try ? game.try.team === 1 : game.series.drive.offense === 1); i++) {
-    const r = simTheirPlay(game, base, flow, lineups, log, ai, yours);
+    const r = simTheirPlay(game, base, flow, lineups, log, ai, yours, kicks);
     game = r.game;
     records.push(r.record);
   }
