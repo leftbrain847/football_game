@@ -2,11 +2,15 @@ import { describe, expect, it } from 'vitest';
 import { hooks, key, places, press, rec, start, stop, wait } from '../tap_screen_harness';
 import { controlsHelp, DEFAULT_DU_PAD, duArms, duCallout, duChoices, duHelp, duInput, duSwipe, duWords, type DuChoices } from '../../../src/game';
 import { PAD_WAYS } from '../../../src/game/pad_swipe';
+import { NEXT_FEATURES } from '../../../src/game/next';
 import { rushAction } from '../../../src/game/motion_pick';
 import { duRing, DU_LOOK } from '../../../src/client/game/next/du_draw';
 import { INPUT_TYPES, inputOf, LogWriter } from '../../../src/league/playlog';
 import { ballHolder, canGetOff, duRushCue, nearestDefenderToBall, type PlayerInput } from '../../../engine/src';
 import { config } from '../tap_screen_harness';
+
+/** Every other feature off, whatever has landed by now. */
+const ONLY_DU = NEXT_FEATURES.map((f) => f.id).filter((id) => id !== 'du');
 
 const RUSH: DuChoices = DEFAULT_DU_PAD.rush;
 describe('the d-pad on defense, the rules', () => {
@@ -74,7 +78,7 @@ const sent = (type: PlayerInput['type']) => (rec.sent as PlayerInput[]).filter((
 
 /** Their snap, you on a lineman, blocked, Next gameplay `on`. */
 async function rushing(w: number, h: number, on: boolean): Promise<void> {
-  localStorage.setItem('football-game.next-gameplay.v1', JSON.stringify({ on, off: [] }));
+  localStorage.setItem('football-game.next-gameplay.v1', JSON.stringify({ on, off: ONLY_DU }));
   Object.assign(window, { localStorage });
   await start({}, w, h);
   game().theirBall();
@@ -127,6 +131,7 @@ describe.each([['upright', 390, 844], ['sideways', 844, 390]] as const)('the d-p
   it('not blocked, the pad acts as the finger lands, once, however long it stays', async () => {
     await rushing(w, h, true);
     game().take(hooks.play().disks.find((d) => d.role === 'S')!.id);
+    await wait(60);
     rec.sent.length = 0;
     const f = press(places().moves);
     await wait(60);
@@ -149,6 +154,7 @@ describe.each([['upright', 390, 844], ['sideways', 844, 390]] as const)('the d-p
     await rushing(w, h, true);
     const man = game().human();
     game().take(hooks.play().disks.find((d) => d.role === 'S')!.id);
+    await wait(60);
     const early = press(pad);
     await wait(60);
     game().take(man);
