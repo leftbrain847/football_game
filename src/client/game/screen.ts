@@ -234,7 +234,7 @@ import { flickArmOf, DEFAULT_FLICK_THROW, DEFAULT_FLICK_TUNING, flickLabel, flic
 import { controlAt, DEFAULT_CONTROL_PLACES, dropControl, picksUpOnLongPress, resolvePlaces, shownPlaces, withHudTop, type ControlId, type LayoutKind } from '../../game/control_places';
 import { loadRunRealism, runRealismPanel, saveRunRealism } from '../run_realism';
 import { runRealismLayer } from '../../game/run_realism';
-import { DEFAULT_NEXT_SETTINGS, nextHas, nextLayers } from '../../game/next';
+import { DEFAULT_NEXT_SETTINGS, nextLayers } from '../../game/next';
 import { DEFAULT_PLACEMENT_DRAG, placementOffset, placementSpot, placementWords } from '../../game/next/placement_drag';
 import { loadNext, nextPanel, saveNext } from './next/panel';
 import { sharedLevel, sharedLevelWords } from '../../game/shared_level';
@@ -4182,7 +4182,9 @@ export function runGame(
 
   /** Ball placement (src/game/next/placement_drag.ts): a finger landing on a receiver's dot may drag the ball off him. Never on the camera dial. */
   function placeStart(p: Vec, id: number): { place?: { receiverId: string; at: Vec } } {
-    if (tut || camTouch?.id === id || !nextHas(nextGame, 'qb')) return {};
+    // By this snap's own config: a switch flipped since the line-up counts from the next one.
+    const on = cfg().next.qb.enabled && cfg().next.qb.placement.enabled;
+    if (tut || camTouch?.id === id || !on) return {};
     const { w, h } = viewport();
     const dot = dotUnder(p, dots.curr.map((d) => ({ receiverId: d.receiverId, spot: d.at, at: field.screenAt(venue.camera, d.at, w, h) })), TAP);
     return dot ? { place: { receiverId: dot.receiverId, at: p } } : {};

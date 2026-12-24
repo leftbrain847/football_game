@@ -57,6 +57,20 @@ describe.each([[390, 844], [844, 390]])('on the game screen (%i x %i)', (w, h) =
     expect(rec.hints.some((t) => /Lead|Back shoulder|Away/.test(t))).toBe(true);
   });
 
+  it('up the screen is up the field, and a second finger does not take the drag over', async () => {
+    turnOn();
+    await live(w, h);
+    const d = onScreen(), s = screenAt(d.at), f = press(s);
+    f.move(s.x, s.y - 100);
+    const other = press({ x: s.x + 5, y: s.y });
+    other.move(s.x + 90, s.y);
+    other.up();
+    const now = dotOf(d.receiverId);
+    f.up();
+    await settle();
+    expect(thrown()).toEqual([{ type: 'throwAt', x: expect.closeTo(now.at.x, 6), y: expect.closeTo(now.at.y + D.maxYds, 6), style: 'touch' }]);
+  });
+
   it('dragged and held it leaves as one bullet, and the lift adds nothing', async () => {
     turnOn();
     await live(w, h);
@@ -80,14 +94,15 @@ describe.each([[390, 844], [844, 390]])('on the game screen (%i x %i)', (w, h) =
     f.up();
     await settle();
     expect(thrown()).toEqual([]);
-    const open = { x: w * 0.5, y: h * 0.3 };
-    if (dotsNow().every((d) => Math.hypot(screenAt(d.at).x - open.x, screenAt(d.at).y - open.y) > TAP.dotRadiusPx)) {
-      const g = press(open);
-      g.move(open.x + 60, open.y);
-      g.up();
-      await settle();
-      expect(thrown()).toEqual([]);
-    }
+    const clear = (x: number, y: number) => dotsNow().every((d) => Math.hypot(screenAt(d.at).x - x, screenAt(d.at).y - y) > TAP.dotRadiusPx + 10);
+    const xs = [0.2, 0.35, 0.5, 0.65], ys = [0.15, 0.2, 0.25, 0.3, 0.35, 0.5];
+    const open = xs.flatMap((x) => ys.map((y) => ({ x: x * w, y: y * h }))).find((q) => clear(q.x, q.y))!;
+    expect(open).toBeDefined();
+    const g = press(open);
+    g.move(open.x + 60, open.y);
+    g.up();
+    await settle();
+    expect(thrown()).toEqual([]);
   });
 
   it('a plain tap sends the dot itself', async () => {
