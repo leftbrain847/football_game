@@ -39,3 +39,4 @@
   | five plays mixed | 12.7 to 13.1 (-0.03) | 12.0 to 14.0 (+0.28) | 13.6 to 12.9 (-0.05) |
 
   One play over and over dies; mixing them does not. Stick to the tight end and four verticals are still the weakest answers.
+  With twelve other Next features on as well (`in-all_features`, 22:35 ET, 20 games), snaps 21 to 30: inside zone 6.1 to 3.6 (-0.24), slants 9.3 to 6.6 (-0.39), mesh 9.2 to 8.2 (-0.12), five plays mixed 10.8 to 12.3 (+0.06).
