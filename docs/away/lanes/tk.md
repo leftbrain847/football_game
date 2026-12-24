@@ -2,6 +2,7 @@
 
 - 20:35 armed from `guide-next_setup`.
 - 20:39 item 1 (wraps, drags, gang tackles) first push: `tk-gang_tackles`.
+- 20:57 independent review: pass with nits; all five findings fixed (a dive on a held carrier, out of bounds and whistle spots, blockers taking a holder, drill men who gave up, a hold left on a finished play).
 - For AN: the engine now says `wrap` (each man who gets on him) and `tackle.helperIds`; see the TK block in docs/areas/engine.md.
 
 ## Questions
