@@ -106,8 +106,8 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Nothing merged yet.
 
 ### DU
-- The d-pad on defense (`src/game/next/du_pad.ts` rules and words, `src/client/game/next/du_draw.ts` the ring; `duWay`, `drawDu`, `duTouches` in screen.ts): only while `cfg().next.du.enabled` and the ball is live. A swipe fires before the lift; a tap on the pad is the action (the big button is not drawn); a tap elsewhere still switches man. Tests: `test/game/next/du_pad.test.ts`.
-- Next: swat or pick, hit stick, strafe. Gap: the rusher's spin plays the swim clip until 3D_engine has one.
+- The d-pad on defense (`src/game/next/du_pad.ts` rules and words, `src/client/game/next/du_draw.ts` the ring; `duWay`, `drawDu`, `duTouches` in screen.ts): only while `cfg().next.du.enabled` and the ball is live. `duChoices` is the one table of what each way does now (rush, ball in the air, man with the ball); marks, words and input all read it. A swipe fires before the lift; the one-button play is a tap, on landing when there is nothing to swipe for, else on the lift, and only if it is still the play it landed on. In the first moments after the snap a tap is off the ball (`canGetOff`), and `theirCadenceMs` varies their snap so it has to be watched. The big button is not drawn. A tap elsewhere switches (`duSwitchTo`: who gets there first). The stick's inner ring strafes (`duShare`), only with the two-speed stick on. Tests: `test/game/next/du_pad.test.ts`.
+- Gap: the rusher's spin plays the swim clip, a swat the high catch, until 3D_engine has them.
 
 ### PB
 - Option plays (`src/game/next/pb_screen.ts`): `pickerBook` adds them to quick games' picker while New plays is on (never a league, lesson or rep); `optionCue` tags the man to read (READ, then GIVE / KEEP / THROW on Rookie and the next level; READ only below that; nothing at Hall of Fame), drawn by `drawOptionCue` in screen.ts with `Hud.drawTags`; `optionHint` is the hint line. Tests: `test/game/next/pb_screen.test.ts`, `pb_play.test.ts` (the real screen, headless).

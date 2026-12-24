@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { duRushCue, duRushMove, engagementOf, inputsFromLog, rushChance, rushTiming, runPlay, step, type DuRush, type PlayState, type PlayerInput, type ResolvedConfig } from '../src';
+import { canGetOff, duRushCue, duRushMove, engagementOf, inputsFromLog, rushChance, rushTiming, runPlay, step, type DuRush, type PlayState, type PlayerInput, type ResolvedConfig } from '../src';
 import { RUSH_MOVES } from '../src/config/next/du';
 import { SETUP, disk, feed, fullConfig, play } from './helpers';
 
@@ -65,6 +65,27 @@ describe('his hands', () => {
     }
     expect(resets).toBeGreaterThanOrEqual(1);
     expect(best).toBeGreaterThan(0.8);
+  });
+  it('a press just after a punch is late for it, not early for the next', () => {
+    const { idealMs, windowMs } = ON.next.du.rush.hands;
+    let late = 0, soon = 0;
+    for (let seed = 1; seed <= 12; seed++) {
+      let s = blocked(ON, seed), was = s.human?.rush?.punchMs;
+      for (let i = 0; i < 40 && s.phase === 'live' && was !== undefined && s.human?.rush?.punchMs === was; i++) s = step(s, [], ON);
+      const r = s.human?.rush;
+      if (!duRushCue(s, ON) || r?.lastMs === undefined) continue;
+      expect(r.lastMs).toBeLessThanOrEqual(s.timeMs);
+      for (let i = 0; i < 9 && duRushCue(s, ON); i++, s = step(s, [], ON)) {
+        const e = step(s, [{ type: 'defMove', move: 'rip', dir: 1 }], ON).events.find((x) => x.type === 'rushMove');
+        if (e?.type !== 'rushMove' || s.human!.rush!.lastMs !== r.lastMs) continue;
+        const gone = s.timeMs - r.lastMs + idealMs, ahead = r.punchMs - s.timeMs - idealMs;
+        expect(e.early).toBe(ahead <= gone);
+        expect(e.quality).toBeCloseTo(Math.max(0, 1 - Math.min(Math.abs(gone), Math.abs(ahead)) / windowMs), 6);
+        if (e.early) soon++; else late++;
+      }
+    }
+    expect(late).toBeGreaterThan(3);
+    expect(soon).toBeGreaterThan(3);
   });
   it('timing is best a moment before the punch and nothing a window away', () => {
     const { idealMs, windowMs } = ON.next.du.rush.hands;
@@ -240,4 +261,48 @@ it('reading him beats mashing: timed and countered, more of the moves work', () 
   const read = share((c) => (c.timing > 0.7 && c.lean > 0.45 ? { type: 'defMove', move: c.lean > 0.9 ? 'spin' : 'swim', dir: -1 } : null), 1);
   expect(mash).toBeLessThan(0.12);
   expect(read).toBeGreaterThan(2 * mash);
+});
+
+describe('off the ball', () => {
+  /** Your lineman, `wait` ticks after the snap, then a press. */
+  const go = (wait: number, seed = 5, cfg = ON) => {
+    let s = play(cfg, { ...SETUP, seed, yardsToGoal: 70 });
+    s = feed(s, start(lineman(s, 1)), cfg);
+    for (let i = 0; i < wait; i++) s = step(s, [], cfg);
+    return { before: s, after: step(s, [{ type: 'defMove', move: 'getOff' }], cfg) };
+  };
+  it('sooner is better, once a snap, not after the window, and only for a man in the rush', () => {
+    const G = ON.next.du.getOff;
+    const q = [1, 4, 7].map((w) => go(w).after.events.find((e) => e.type === 'getOff')).map((e) => (e?.type === 'getOff' ? e.quality : null));
+    expect(q[0]).toBe(1);
+    expect(q[2]!).toBeLessThan(q[1]!);
+    expect(q[2]!).toBeGreaterThan(0);
+    expect(canGetOff(go(1).after, ON)).toBe(false);
+    expect(canGetOff(go(Math.ceil(G.windowMs / ON.sim.tickMs) + 2).before, ON)).toBe(false);
+    const s = go(1).before, safety = s.disks.find((d) => d.role === 'S')!.id;
+    expect(canGetOff(step(s, [{ type: 'controlDefender', defenderId: safety }], ON), ON)).toBe(false);
+    // One a snap: not again through another man, and the edge stays with the one who made it.
+    const { after } = go(1), id = after.human!.id, mate = lineman(after, 2);
+    const other = step(after, [{ type: 'controlDefender', defenderId: mate }], ON);
+    expect(other.human!.id).toBe(mate);
+    expect(canGetOff(other, ON)).toBe(false);
+    expect(step(other, [{ type: 'controlDefender', defenderId: id }], ON).human!.du!.getOff).toEqual({ id, q: 1 });
+    expect(go(1, 5, OFF).after).toEqual(step(go(1, 5, OFF).before, [], OFF));
+  });
+  it('fires him out at the ball', () => {
+    const { before, after } = go(1), id = after.human!.id, qb = disk(after, after.disks.find((d) => d.role === 'QB')!.id), was = disk(before, id);
+    if (engagementOf(before.line, id)) throw new Error('already met');
+    const plain = step(before, [], ON), toward = (s: PlayState) => { const m = disk(s, id), x = qb.pos.x - was.pos.x, y = qb.pos.y - was.pos.y; return ((m.pos.x - was.pos.x) * x + (m.pos.y - was.pos.y) * y) / Math.hypot(x, y); };
+    expect(toward(after)).toBeGreaterThan(toward(plain));
+  });
+  it('makes his moves likelier for a moment, and spends no roll', () => {
+    const { before, after } = go(1);
+    expect(after.rng).toBe(step(before, [], ON).rng);
+    const met = until(after, ON, (x) => duRushCue(x, ON) !== null), e = engagementOf(met.line, met.human!.id)!;
+    const b = { me: disk(met, met.human!.id), blockers: e.blockerIds.map((id) => disk(met, id)) }, r = met.human!.rush!;
+    const plain: PlayState = { ...met, human: { ...met.human!, du: {} } };
+    expect(rushChance(b, 'swim', 1, 1, r, met, ON) - rushChance(b, 'swim', 1, 1, r, plain, ON)).toBeCloseTo(ON.next.du.getOff.edge, 6);
+    const late = { ...met, timeMs: met.snapTimeMs! + ON.next.du.getOff.edgeMs + 1 };
+    expect(rushChance(b, 'swim', 1, 1, r, late, ON)).toBe(rushChance(b, 'swim', 1, 1, r, { ...late, human: plain.human }, ON));
+  });
 });

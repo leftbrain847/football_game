@@ -10,6 +10,7 @@ import { stalkCommands } from './next/ru_second_level';
 import { moveSteer, paceFactor } from './moves';
 import { stumbleSpeed, stumbleTurn } from './next/bc_stumble';
 import { humanCommand } from './human';
+import { duTurn } from './next/du_ball';
 import { pocketCommand } from './pocket';
 import { optionCommands } from './next/pb_option';
 import { breakdownCommand, countRun, fatigueFactor } from './realism';
@@ -49,7 +50,7 @@ export function moveDisks(state: PlayState, config: ResolvedConfig, advanceMs = 
     const cmd = !mv && lifted?.type === 'seek' && carrier && config.sim.turnCost.enabled && config.sim.turnCost.carrierPlant ? { ...lifted, plant: true } : lifted;
     // A person steering the carrier (or a defender) gets a quicker turn, so what the keys say is what you see.
     const steered = d.id === state.yac?.carrierId && config.yac.carrier.control === 'player';
-    const turn = (steered ? config.yac.carrier.steeredTurnFactor : mine ? config.defender.turnFactor : 1) * (mv?.turn ?? 1) * stumbleTurn(state, d.id, config);
+    const turn = (steered ? config.yac.carrier.steeredTurnFactor : mine ? config.defender.turnFactor * duTurn(state, config) : 1) * (mv?.turn ?? 1) * stumbleTurn(state, d.id, config);
     return countRun(d, advanceDisk(d, config, state.phase, state.losY, state.timeMs, cmd, slow, turn, carrier && mv ? 'exempt' : carrier), config);
   });
   // `advanceMs`: the step loop's clock moves on in the same copy of the state (one copy a tick fewer).

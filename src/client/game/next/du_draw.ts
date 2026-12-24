@@ -1,5 +1,5 @@
 /** Your defender's cues on the overlay canvas (src/game/next/du_pad.ts): the blocker's hands and lean, and the d-pad's middle word. */
-import type { DuRushCue, Vec } from '../../../../engine/src';
+import type { DuBallCue, DuRushCue, Vec } from '../../../../engine/src';
 
 export const DU_LOOK = {
   /** The ring round the blocker's hands: from `farPx` out down to `nearPx` over the last `leadMs`. */
@@ -27,7 +27,7 @@ export function duRing(cue: Pick<DuRushCue, 'bestInMs' | 'timing'>, look = DU_LO
 }
 
 /** `at`: the blocker's hands on the screen; `aside`: a point one yard along `cue.across` from him (which way + lean is). */
-export function drawDuCue(c: HTMLCanvasElement, at: Vec, aside: Vec, cue: DuRushCue, look = DU_LOOK): void {
+export function drawDuCue(c: HTMLCanvasElement, at: Vec, aside: Vec, cue: Omit<DuRushCue, 'blockerId' | 'across'>, look = DU_LOOK): void {
   const x = c.getContext('2d');
   if (!x) return;
   x.save();
@@ -75,6 +75,11 @@ export function drawDuCue(c: HTMLCanvasElement, at: Vec, aside: Vec, cue: DuRush
     x.stroke();
   }
   x.restore();
+}
+
+/** The same ring where the ball comes down, or on the man you can hit: press as it closes. */
+export function drawDuBall(c: HTMLCanvasElement, at: Vec, cue: Pick<DuBallCue, 'bestInMs' | 'timing'>, look = DU_LOOK): void {
+  if (duRing(cue, look)) drawDuCue(c, at, at, { ...cue, lean: 0, anchored: false, ready: true }, look);
 }
 
 /** What a tap on the d-pad does now, in its middle. */

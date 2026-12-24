@@ -3,6 +3,7 @@ import type { DuRush } from './next/du_rush';
 import type { Fight } from './next/ru_lanes';
 import type { RuLine } from './next/ru_second_level';
 import type { OptionState } from './next/pb_option';
+import type { DuBody } from './next/du_ball';
 import { isReceiverRole, type DiskRole } from '../config/disk';
 import type { AfterCatch, PathEnd } from '../config/path';
 import type { Ratings } from '../config/ratings';
@@ -187,13 +188,17 @@ export type SimEvent =
   | { type: 'lateral'; fromId: string; toId: string; timeMs: number; arriveMs: number }
   | { type: 'ball_down'; timeMs: number; result: PlayResult }
   /** The person's defender went up for the ball (`quality` 0–1: his timing; 0 = too soon). */
-  | { type: 'jump'; defenderId: string; timeMs: number; quality: number }
+  | { type: 'jump'; defenderId: string; timeMs: number; quality: number; how?: 'pick' | 'swat' }
+  /** The person's man got a hand on a throw at the line (`next.du`). */
+  | { type: 'bat'; defenderId: string; timeMs: number }
   /** The person's defender dove at the carrier (`made` = brought him down). */
-  | { type: 'dive'; defenderId: string; carrierId: string; timeMs: number; made: boolean }
+  | { type: 'dive'; defenderId: string; carrierId: string; timeMs: number; made: boolean; how?: 'hit' | 'bigHit' }
   /** The ball came down: how its receiver went for it (`next.ct`), called by the person or picked for him. */
   | { type: 'catchCall'; receiverId: string; call: CatchCall; by: 'person' | 'auto'; timeMs: number }
   /** The person's rusher tried a move on his blocker (`made` = he's free). */
-  | { type: 'rushMove'; defenderId: string; timeMs: number; made: boolean; move?: DuRushMove; dir?: -1 | 1; quality?: number }
+  | { type: 'rushMove'; defenderId: string; timeMs: number; made: boolean; move?: DuRushMove; dir?: -1 | 1; quality?: number; /** Pressed before the best moment (else at it or after). */ early?: boolean }
+  /** The person's man beat the snap (`next.du`): how soon after it, 0–1. */
+  | { type: 'getOff'; defenderId: string; timeMs: number; quality: number }
   /** The carrier made a move (`sim/moves.ts`): whom it was on and how it went, with its timing share (0–1). */
   | { type: 'move'; carrierId: string; move: MoveKind; dir: -1 | 0 | 1; outcome: MoveOutcome; defenderId: string | null; timing: number; timeMs: number }
   /** Next gameplay (`sim/next/bc_stumble.ts`): the carrier is knocked off balance by `defenderId`, gets his feet back or goes down; `side`: +1 to his right, −1 his left. */
@@ -382,11 +387,13 @@ export interface HumanDefender {
   /** The dial (x across, y downfield); 0,0 = let go: the AI plays him. */
   steer: Vec;
   /** He went up for the ball in the air: when, and which throw (its launch time). */
-  jump: { atMs: number; launchMs: number } | null;
+  jump: { atMs: number; launchMs: number; /** Chosen (`next.du`): for the pick, or to knock it down. */ how?: 'pick' | 'swat' } | null;
   /** His next pass-rush move can't come before this, ms. */
   moveReadyMs: number;
   /** The blocker he is working against (`next.du`, sim/next/du_rush.ts); absent with the feature off. */
   rush?: DuRush;
+  /** Launched into a hit, or hands up (`next.du`, sim/next/du_ball.ts); absent until he has done either. */
+  du?: DuBody;
   /** The same for the other men you have rushed with this play, by id. */
   rushes?: Record<string, DuRush>;
 }

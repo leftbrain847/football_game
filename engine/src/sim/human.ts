@@ -5,7 +5,8 @@ import type { ContestBoost } from './contest';
 import { diskParams } from './diskParams';
 import type { PlayerInput } from './inputs';
 import { ratingDelta } from './ratings';
-import { duRushMove, rushesFor } from './next/du_rush';
+import { duBallMove, duBodyCommand, duCarry, duContestBoost, duInTheAir, duStrafeSpeed, duWhiff } from './next/du_ball';
+import { duGetOff, duRushMove, rushesFor } from './next/du_rush';
 import { compareIds, holder, type PlayState, type Stone } from './state';
 import type { SteerCommand } from './steering';
 import { ballHolder, engagementDiff, engagementOf, lineActive, sack } from './trenches';
@@ -81,6 +82,8 @@ export function defenderAction(state: PlayState, config: ResolvedConfig): Defend
   const ball = state.ball;
   const C = config.defender;
   if (ball.status === 'inFlight') {
+    // Nobody goes up for a pitch with `next.du` on.
+    if (config.next.du.enabled && ball.lateral !== null) return null;
     const jumped = state.human.jump?.launchMs === ball.launchMs;
     return !jumped && distance(me.pos, ball.to) <= C.playBall.rangeYds ? 'playBall' : null;
   }
@@ -113,8 +116,10 @@ function act(state: PlayState, config: ResolvedConfig): PlayState {
   const action = defenderAction(state, config);
   const me = humanOf(state);
   const human = state.human;
-  if (!action || !me || !human) return state;
+  if (!action || !me || !human || human.du?.hit) return state;
   const now = state.timeMs;
+  // One button with `next.du`: knock it down, the safe play.
+  if (action === 'playBall' && config.next.du.enabled) return duBallMove(state, 'swat', config);
   if (action === 'playBall' && state.ball.status === 'inFlight') {
     const quality = jumpQuality(state.ball.arriveMs - now, config) ?? 0;
     return {
@@ -163,16 +168,19 @@ export function applyHumanInputs(state: PlayState, inputs: readonly PlayerInput[
   let s = state;
   for (const input of inputs) {
     if (input.type === 'controlDefender') {
+      // Gone up for this ball, you are with him until it is down (`next.du`).
+      if (duInTheAir(s, config)) continue;
+      if (input.defenderId !== s.human?.id) s = duWhiff(s, config);
       if (input.defenderId === null) s = { ...s, human: null };
       else if (isDefender(s.disks.find((d) => d.id === input.defenderId))) {
-        s = { ...s, human: { id: input.defenderId, steer: { x: 0, y: 0 }, jump: null, moveReadyMs: s.human?.moveReadyMs ?? 0, ...rushesFor(s.human, input.defenderId) } };
+        s = { ...s, human: { id: input.defenderId, steer: { x: 0, y: 0 }, jump: null, moveReadyMs: s.human?.moveReadyMs ?? 0, ...rushesFor(s.human, input.defenderId), ...duCarry(s.human) } };
       }
     } else if (input.type === 'defSteer' && s.human) {
       s = { ...s, human: { ...s.human, steer: { x: input.x, y: input.y } } };
     } else if (input.type === 'defAction' && s.phase === 'live') {
       s = act(s, config);
     } else if (input.type === 'defMove' && s.phase === 'live') {
-      s = duRushMove(s, input.move, input.dir, config);
+      s = input.move === 'getOff' ? duGetOff(s, config) : duRushMove(duBallMove(s, input.move, config), input.move, input.dir, config);
     }
   }
   return s;
@@ -192,11 +200,13 @@ export function humanCommand(state: PlayState, config: ResolvedConfig): SteerCom
   if (!me || !human || state.phase !== 'live') return null;
   const speed = diskParams(config, me).maxSpeed * config.defense.speedMultiplier;
   const ball = state.ball;
+  const body = duBodyCommand(state, me, config);
+  if (body && !(lineActive(state) && engagementOf(state.line, me.id))) return body;
   if (ball.status === 'inFlight' && human.jump?.launchMs === ball.launchMs) return { type: 'seek', point: ball.to, speed, arrive: false };
   if (!isSteering(state, config) || (lineActive(state) && engagementOf(state.line, me.id))) return null;
   const len = length(human.steer);
   const aim = config.defender.aimYds;
-  return { type: 'seek', point: { x: me.pos.x + (human.steer.x / len) * aim, y: me.pos.y + (human.steer.y / len) * aim }, speed, arrive: false };
+  return { type: 'seek', point: { x: me.pos.x + (human.steer.x / len) * aim, y: me.pos.y + (human.steer.y / len) * aim }, speed: speed * duStrafeSpeed(state, config), arrive: false };
 }
 
 /**
@@ -217,6 +227,8 @@ export function contestBoost(state: PlayState, config: ResolvedConfig): ContestB
   const ball = state.ball;
   const jump = state.human?.jump;
   if (!me || !jump || ball.status !== 'inFlight' || jump.launchMs !== ball.launchMs) return null;
+  const chosen = duContestBoost(state, me, config);
+  if (chosen) return chosen;
   const P = config.defender.playBall;
   const q = jumpQuality(ball.arriveMs - jump.atMs, config);
   if (q === null) return { id: me.id, bonus: -P.earlyPenalty, reachScale: 1, interceptChance: null };
