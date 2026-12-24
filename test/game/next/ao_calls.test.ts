@@ -1,0 +1,91 @@
+import { describe, expect, it } from 'vitest';
+import { DEFAULT_GAME_CONFIG, resolveConfig, runPlay, type DefenseCall, type SimEvent } from '../../../engine/src';
+import { DEFAULT_DEFENSE_CALLS, yourDefenseCall } from '../../../src/game/defense';
+import { LiveLog } from '../../../src/game/live_log';
+import { aoHistory, shapeOfProgram, smartPlay, staffBook } from '../../../src/game/next/ao_calls';
+import { NEXT_AO } from '../../../src/game/next/ao';
+import { DEFAULT_SCREEN } from '../../../src/game';
+import { aiPlayOf, aiSnapOf, finishPlay, newGame, nextPlay, playSeed, simTheirDrive, theirCall, type GameState } from '../../../src/game/session';
+import type { LiveStaff } from '../../../src/game/staff_calls';
+import { generateFranchise } from '../../../src/franchise';
+import { newAdaptState } from '../../../src/league/adapt/learn';
+import { baseBook } from '../../../src/league/adapt/program';
+import { COL, stateCheck } from '../../../src/league/playlog';
+import { replayPlay } from '../../../src/league/replay';
+
+const base = DEFAULT_GAME_CONFIG, F = DEFAULT_SCREEN.flow;
+
+/** Their snaps with the feature on, as the screen runs them (its layer on the snap), your calls from `defense`; `n` of them. */
+function play(seed: number, n: number, defense: (i: number) => string, staff: LiveStaff | null = null): { g: GameState; log: LiveLog; calls: string[]; checks: number[] } {
+  let g = newGame(seed, base, true);
+  const log = new LiveLog({ seed, home: 'a', away: 'b', engine: [] }), calls: string[] = [], checks: number[] = [];
+  while (calls.length < n && !g.over) {
+    if (g.series.drive.offense === 0) { g = { ...g, series: { ...g.series, plays: g.series.plays + 1, drive: { ...g.series.drive, offense: 1 } } }; continue; }
+    const p = smartPlay(g, base, staff, log.wh), id = defense(calls.length);
+    const call: DefenseCall = yourDefenseCall(DEFAULT_DEFENSE_CALLS.plays.find((x) => x.id === id)!, g.series.drive, base, playSeed(g));
+    const np = nextPlay(g, base, call, null, [NEXT_AO.layer], false, staff ? { offense: p } : {}), events: SimEvent[] = [];
+    log.begin();
+    const r = runPlay({ config: np.config, setup: np.setup, inputs: [{ tick: 0, input: { type: 'callPlay', playId: p.playId } }, { tick: 1, input: { type: 'snap' } }], inputsAt: (s) => { events.push(...s.events); return []; }, log: false });
+    const tape = [...events, ...r.state.events], done = finishPlay(g, r.state, p.playId, np.config, F, { events: tape, onField: {} });
+    log.snap(g, np, p.playId, r.state, tape, done.game);
+    calls.push(p.playId);
+    checks.push(stateCheck(r.state));
+    g = done.game;
+  }
+  return { g, log, calls, checks };
+}
+
+const f = generateFranchise(11), adapt = newAdaptState(f), them = f.league.teams[1]!.id;
+const staffOf = (): LiveStaff => ({ staff: adapt.staffs[them]!, opponentMix: {} });
+
+describe('smarter offense on the game screen', () => {
+  it('off, their calls are the usual caller’s; Sim drive never uses it', () => {
+    for (let s = 1; s < 30; s++) {
+      const g = newGame(s, base, true);
+      expect(aiPlayOf(g, base, null)).toEqual({ playId: theirCall(g, base) });
+    }
+    expect(resolveConfig(base).next.ao.enabled).toBe(false);
+    const g0 = newGame(5, base), g = { ...g0, series: { ...g0.series, drive: { ...g0.series.drive, offense: 1 as const } } };
+    expect(simTheirDrive(g, base, F).records[0]!.playId).toBe(theirCall(g, base));
+  });
+  it('its layer changes nothing in a snap: only which play is called', () => {
+    for (const id of ['insideZone', 'smash', 'paBoot']) {
+      const g = newGame(11, base), run = (layers: Parameters<typeof nextPlay>[4]): number => {
+        const np = nextPlay(g, base, null, null, layers, true);
+        return stateCheck(runPlay({ config: np.config, setup: np.setup, inputs: [{ tick: 0, input: { type: 'callPlay', playId: id } }, { tick: 1, input: { type: 'snap' } }], log: false }).state);
+      };
+      expect(run([NEXT_AO.layer])).toBe(run([]));
+    }
+  });
+  it('reads its own finished snaps from the log, with the coverage you showed', () => {
+    const { log, calls } = play(21, 14, (i) => (i % 2 ? 'cover1' : 'runBlitz')), h = aoHistory(log.wh, 1, base);
+    expect(h.map((x) => x.id)).toEqual(calls);
+    expect(h.map((x) => x.coverage)).toEqual(calls.map((_, i) => (i % 2 ? 'cover1' : 'runBlitz')));
+    expect(aoHistory(log.wh, 0, base)).toEqual([]);
+    expect(aoHistory(null, 1, base)).toEqual([]);
+  });
+  it('is fair: the call it makes is settled before yours, and only past snaps can change it', () => {
+    // Two games alike until snap 10, then different calls from you: the same plays up to and including snap 10.
+    const a = play(33, 11, () => 'cover3'), b = play(33, 11, (i) => (i < 10 ? 'cover3' : 'zeroBlitz'));
+    expect(b.calls.slice(0, 11)).toEqual(a.calls.slice(0, 11));
+  });
+  it('every snap replays bit for bit from the log: engine plays and a staff’s book', () => {
+    for (const staff of [null, staffOf()]) {
+      const { log, checks } = play(44, 16, (i) => ['cover2', 'fireZone', 'twoMan'][i % 3]!, staff);
+      expect(checks).toHaveLength(16);
+      checks.forEach((c, i) => {
+        expect(log.wh.plays[i]![COL.check]).toBe(c);
+        expect(stateCheck(replayPlay(log.wh, i).state)).toBe(c);
+      });
+    }
+  });
+  it('calls from the staff’s own book, and a standard play keeps its row', () => {
+    const s = staffOf(), { calls } = play(9, 12, () => 'quarters', s);
+    expect(calls.every((id) => s.staff.book.some((e) => e.program.id === id))).toBe(true);
+    expect(shapeOfProgram(baseBook().find((p) => p.id === 'base.mesh')!)).toEqual({ id: 'base.mesh', key: 'mesh', kind: 'pass', depth: 'medium' });
+    expect(staffBook(s.staff, { down: 1, distance: 10, yardsToGoal: 70 }, base).reduce((x, p) => x + p.prior, 0)).toBeCloseTo(1, 6);
+    // The usual path still works with the same staff.
+    const g = newGame(9, base, true);
+    expect(aiSnapOf(g, base, [null, null], null)).toEqual({});
+  });
+});
