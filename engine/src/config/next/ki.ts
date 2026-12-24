@@ -1,6 +1,151 @@
+/** A played return's catch: what `returnSetup` puts in the play's config layer. Plain JSON. */
+export interface NextKiReturnPlay {
+  kind: 'punt' | 'kickoff';
+  /** Where it is fielded, yards from the goal the returner attacks. */
+  catchYardsToGoal: number;
+  /** Across the field, yards from the left sideline. */
+  catchX: number;
+  /** How far the kick travelled, yards. */
+  grossYds: number;
+}
+
+/** A cover man's or a blocker's start: yards downfield of the catch, and the seeded spread either way. */
+export interface NextKiSpot {
+  gapYds: number;
+  jitterYds: number;
+}
+
+/** Played punt and kickoff returns (`sim/next/ki_return.ts`). Read only with `enabled` on and `play` set. */
+export interface NextKiReturnsConfig {
+  /** The return to line up. Null (default): every play is a scrimmage play. `returnSetup` sets it in its layer. */
+  play: NextKiReturnPlay | null;
+  /** The formation role the returner plays with (speed, body): a receiver role. */
+  returnerRole: 'RB' | 'WR';
+  punt: {
+    /** Hang time: `hangBaseS` + `hangPerYdS` × gross, seconds. */
+    hangBaseS: number;
+    hangPerYdS: number;
+    /** Seeded either way on each punt's hang time, seconds (a line drive is what gets run back). */
+    hangJitterS: number;
+    /** Chance a gunner beats his jammer clean, and each man in the middle slips the wall: he can't be blocked for `freeMs`. */
+    gunnerFreeChance: number;
+    coreFreeChance: number;
+    freeMs: number;
+    /** The two gunners: released this long after the punt, covering ground at this pace (yd/s) until the catch. */
+    gunner: { releaseS: number; paceYdsPerS: number; minGapYds: number };
+    /** The other eight: held up at the line longer. */
+    core: { releaseS: number; paceYdsPerS: number; minGapYds: number };
+    /** The punter, last man back: this far behind the line he kicked from. */
+    safetyBehindYds: number;
+    jitterYds: number;
+    /** Two blockers on the gunners (this far in front of them), the other eight spread across at a share of the core's gap. */
+    jammerYds: number;
+    wallShare: NextKiSpot;
+  };
+  kickoff: {
+    /** Where the engine's kickoff is fielded (`returnKick`): yards to the goal, and the spread either way. */
+    catchYardsToGoal: number;
+    catchJitterYds: number;
+    grossYds: number;
+    /** Ten cover men abreast, this far from the catch when he fields it. */
+    cover: NextKiSpot;
+    /** Seeded either way on each kick: the whole cover arrives sooner or later, yards. */
+    hangJitterYds: number;
+    /** Chance each cover man slips the wall (unblockable for `freeMs`). */
+    freeChance: number;
+    freeMs: number;
+    /** The kicker, behind them. */
+    safetyBehindYds: number;
+    /** The front wall (this share of the cover's gap) and the wedge (yards ahead of the returner). */
+    frontShare: NextKiSpot;
+    frontMen: number;
+    wedge: NextKiSpot;
+  };
+  /** A punt comes down this far either way of the spot it was snapped from, yards. */
+  catchSpreadXYds: number;
+  cover: {
+    /** Outer lanes this far inside the sidelines, yards. */
+    laneMarginYds: number;
+    /** Top speed as a share of the man's own. */
+    speedShare: number;
+    /** Speed at the catch, as a share of that. */
+    startSpeedShare: number;
+    /** Inside this many yards of the ball (or level with it) a man leaves his lane and runs him down. */
+    convergeYds: number;
+    /** Lanes start to close on the ball this many yards before that. */
+    squeezeYds: number;
+    /** How much of the way to the ball a lane closes at that point (0 = holds it, 1 = right at him). */
+    squeezeShare: number;
+    /** The last man back stays this far beyond the ball until the runner is within `safetyBreakYds`. */
+    safetyDepthYds: number;
+    safetyBreakYds: number;
+  };
+  block: {
+    /** How long a block holds, and how long a man who shed one can't be blocked again, ms. */
+    durationMs: number;
+    cooldownMs: number;
+    /** Speed shares while locked up. */
+    defenderSlow: number;
+    blockerSlow: number;
+    /** A blocked man's arm tackle on a runner going by: his tackle chance × this. */
+    armTackleFactor: number;
+    /** A blocker gets in front of his man, this far toward the ball, yards. */
+    leadYds: number;
+    /** He stays at least this far ahead of the ball (he leads the runner, not waits for him to go by)… */
+    minAheadYds: number;
+    /** …and waits for him no further than this ahead, yards. */
+    cushionYds: number;
+    /** A man this far behind the ball is past blocking, yards. */
+    behindYds: number;
+    /** A blocker with nobody to take runs this far ahead of the ball, fanned this far apart, yards. */
+    escortAheadYds: number;
+    escortSpreadYds: number;
+  };
+  /** The whistle at most this long after the catch, ms. */
+  maxMs: number;
+}
+
+export const DEFAULT_NEXT_KI_RETURNS: NextKiReturnsConfig = {
+  play: null,
+  returnerRole: 'RB',
+  punt: {
+    hangBaseS: 2.2,
+    hangPerYdS: 0.045,
+    hangJitterS: 0.7,
+    gunnerFreeChance: 0.3,
+    coreFreeChance: 0.2,
+    freeMs: 2500,
+    gunner: { releaseS: 0.3, paceYdsPerS: 9.2, minGapYds: 3 },
+    core: { releaseS: 0.6, paceYdsPerS: 8.2, minGapYds: 8 },
+    safetyBehindYds: 6,
+    jitterYds: 2,
+    jammerYds: 2,
+    wallShare: { gapYds: 0.55, jitterYds: 0.15 },
+  },
+  kickoff: {
+    catchYardsToGoal: 98,
+    catchJitterYds: 3,
+    grossYds: 63,
+    cover: { gapYds: 50, jitterYds: 3 },
+    hangJitterYds: 12,
+    freeChance: 0.18,
+    freeMs: 3000,
+    safetyBehindYds: 14,
+    frontShare: { gapYds: 0.45, jitterYds: 0.1 },
+    frontMen: 7,
+    wedge: { gapYds: 8, jitterYds: 2 },
+  },
+  catchSpreadXYds: 14,
+  cover: { laneMarginYds: 4, speedShare: 0.95, startSpeedShare: 0.8, convergeYds: 9, squeezeYds: 14, squeezeShare: 0.6, safetyDepthYds: 12, safetyBreakYds: 14 },
+  block: { durationMs: 900, cooldownMs: 1200, defenderSlow: 0.3, blockerSlow: 0.3, armTackleFactor: 0.15, leadYds: 1.2, minAheadYds: 5, cushionYds: 14, behindYds: 3, escortAheadYds: 5, escortSpreadYds: 4 },
+  maxMs: 25000,
+};
+
 /** Kicking (lane KI of docs/away/queue.md). A kick meter, and kicks you can see. Off by default: with `enabled` false nothing here is read. */
 export interface NextKiConfig {
   enabled: boolean;
+  /** Played punt and kickoff returns. */
+  returns: NextKiReturnsConfig;
 }
 
-export const DEFAULT_NEXT_KI: NextKiConfig = { enabled: false };
+export const DEFAULT_NEXT_KI: NextKiConfig = { enabled: false, returns: DEFAULT_NEXT_KI_RETURNS };
