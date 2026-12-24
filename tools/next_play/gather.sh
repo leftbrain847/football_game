@@ -7,7 +7,7 @@ cd "$(dirname "$0")/../.."
 [ "$(git branch --show-current)" = in-all_features ] || { echo "not on in-all_features"; exit 2; }
 [ -z "$(git status --porcelain --untracked-files=no)" ] || { echo "uncommitted changes"; exit 2; }
 git fetch -q --prune origin '+refs/heads/*:refs/remotes/origin/*'
-LANES='tk|bc|qb|qb2|ct|ru|ol|ol2|cv|mn|du|an|mo|pb|ps|ad|ao|ki|pf|au|tq|wx|pt'
+LANES='tk|bc|qb|qb2|ct|ru|ol|ol2|cv|mn|du|an|mo|pb|ps|ad|ao|ki|pf|au|tq|wx|pt|bl|pu|rf|mq|st|bz|fx|rd|tr|pl|pd'
 if [ $# -gt 0 ]; then list=("$@"); else
   mapfile -t list < <(echo main; git for-each-ref --sort=committerdate --format='%(refname:lstrip=3)' refs/remotes/origin | grep -E "^($LANES)[0-9]?-")
 fi
