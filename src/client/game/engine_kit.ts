@@ -196,9 +196,9 @@ export async function loadEngineKit(): Promise<PlayerKit> {
         size.updateWorldMatrix(false, false); // the feet and the lean below read it this frame
         const acts = opts.movement && !f ? mv?.acts : undefined, act = acts?.act ?? null;
         const loop = f ? f.action : movedAction(acts ? workAction(r.pick.action, acts, mv!.way, { loop: !st.cue, speedMps: input.speedMps }) : r.pick.action, mv?.way);
-        if (f) motion.setAction(f.action, { speed: stride(input.speedMps), rate: f.rate ?? 1 });
+        if (f) motion.setAction(f.action, { speed: stride(input.speedMps), rate: f.rate ?? 1, ...(f.from ? { from: f.from } : {}), ...(input.fade !== undefined ? { fade: input.fade } : {}) });
         else if (act && loop.startsWith(act.name)) motion.setAction(loop, { speed: input.speedMps / body.scale, rate: act.rate, ...(acts!.fresh ? { restart: true, ...(act.from ? { from: act.from } : {}) } : {}) });
-        else motion.setAction(loop, { speed: stride(r.pick.speed), rate: loop === 'ready' || loop === 'qb_set' ? swayRate(input.id ?? '') : r.pick.rate, ...(r.pick.restart ? { restart: true } : {}), ...(r.pick.from ? { from: r.pick.from } : {}) });
+        else motion.setAction(loop, { speed: stride(r.pick.speed), rate: loop === 'ready' || loop === 'qb_set' ? swayRate(input.id ?? '') : r.pick.rate, ...(r.pick.restart ? { restart: true } : {}), ...(r.pick.from ? { from: r.pick.from } : {}), ...(input.fade !== undefined ? { fade: input.fade } : {}) });
         ballTo = ballSideOf(FOOTBALL_BALL_HAND[f ? f.action : r.pick.action], ballTo);
         ballSide = ballSideStep(ballSide, ballTo, dtS, cfg.ballSwapS);
         // A catch's finish has it in his hands at once (it arrived there); a passer brings it up to his chest.

@@ -31,6 +31,8 @@ import { loadNext } from './next/panel';
 import { carrierZoom, zoomShot, zoomStep } from '../../game/next/bz_draw';
 
 export interface Replay3dOptions {
+  /** The game's Next gameplay master switch: tackles drawn as the field drew them (lane AN). */
+  nextContacts?: boolean;
   /** The two teams (home, away), whose uniforms the figures wear. */
   home: TeamSpec;
   away: TeamSpec;
@@ -115,6 +117,7 @@ export function openReplay3d(reel: ReplayReel, o: Replay3dOptions): () => void {
   // Every new figure's detail levels go up to the GPU as he is built, so a level switch later never stalls (FieldPlay.prewarmLevels).
   field.warmDraw = () => venue.drawOffscreen();
   field.setMovement(drawHas(loadNext(readStore()), 'mo'));
+  field.setNextContacts(!!o.nextContacts);
   field.setLook(look);
   field.setSolid(lookPaint(look, null, [o.home.palette, o.away.palette]));
   const rigCfg = rigConfig(BROADCAST, { ease: {}, ...rigFor(S.camera) }) as { behind: Record<string, number>; frame: Record<string, number>; ease: Record<string, number> };

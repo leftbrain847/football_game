@@ -12,8 +12,9 @@ import { lineUpBall, toWorld, yawOf, type FieldSize } from '../../game/frame';
 import { shownFacing } from '../../game/passer_facing';
 import type { CatchDot } from '../../game/controls';
 import type { MoveShown } from '../../game/moves';
-import { DEFAULT_CONTACT_TIMING } from '../../game/motion_pick';
+import { DEFAULT_CONTACT_PICK, DEFAULT_CONTACT_TIMING } from '../../game/motion_pick';
 import { carrySpot, heightSize, ringSize, shadowSize } from '../../game/next/bz_draw';
+import { withNextWhistle } from '../../game/contact_next';
 import { DEFAULT_DOT_LOOK, DEFAULT_MARK_SIZING, dotLook, markScale, type DotLook, type MarkSizing } from '../../game/marks';
 import { ndcToScreen } from '../../game/pointers';
 import type { TeamSpec, UniformSet } from '../../teams';
@@ -251,6 +252,8 @@ export class FieldPlay {
   private teams: [unknown, unknown] | null = null;
   private offense: Team = 0;
   private contacts: Contacts;
+  /** Lane AN's switch is in here (`setNextContacts`). */
+  private contactPick = DEFAULT_CONTACT_PICK;
   private readonly ball: any;
   private readonly ballShadow: any;
   private readonly los: any;
@@ -344,6 +347,12 @@ export class FieldPlay {
     this.group.add(this.cueRing);
   }
 
+  /** Big hits, drags and gang tackles on or off (the Next gameplay master switch), from the next line-up. */
+  setNextContacts(on: boolean): void {
+    this.contactPick = withNextWhistle(on);
+    this.contacts.usePick(this.contactPick);
+  }
+
   /** A dead ball for `Contacts`: the engine's spot and each side's goal line (the offense attacks the far one), world m. */
   private deadBall(pos: { x: number; y: number }): DeadBall {
     const spot = this.w(pos), far = this.w({ x: 0, y: this.size.totalYds - this.endZoneYds }).z, near = this.w({ x: 0, y: this.endZoneYds }).z;
@@ -352,7 +361,7 @@ export class FieldPlay {
   }
 
   private newContacts(kit: PlayerKit): Contacts {
-    const c = new Contacts(kit);
+    const c = new Contacts(kit, this.contactPick);
     c.scaleOf = (id) => this.figures.get(id)?.fig.scale ?? 1;
     return c;
   }
@@ -810,7 +819,7 @@ export class FieldPlay {
       f.last = { x: r.x, z: r.z };
       // A held body moves as the pair moves him (the planted-feet layer needs his real speed); else the sim's speed.
       const mv = this.movement ? this.moveDraw.get(p.id) : undefined;
-      let speed = h ? (dtS > 0 ? Math.min(this.m.maxShownMps, moved / dtS) : 0) : Math.hypot(p.vel.x, p.vel.y) * this.yardM;
+      let speed = h ? (h.speed ?? (dtS > 0 ? Math.min(this.m.maxShownMps, moved / dtS) : 0)) : Math.hypot(p.vel.x, p.vel.y) * this.yardM;
       // After the whistle the view stops: a runner winds down to a stand instead of running on in place.
       const dead = curr.phase === 'resolved';
       if (dead && !h) speed = f.speed * Math.exp(-dtS / this.m.whistleStopS);
@@ -824,7 +833,7 @@ export class FieldPlay {
           action: p.action, role: p.role, speedMps: speed, carrying: curr.ball.carrierId === p.id && live, move,
           id: p.id, side: p.side, playType: curr.playType, timeMs: curr.timeMs, tick: curr.tick, events: curr.events,
           dead,
-          backward: !h && along < -this.m.backwardShare * Math.hypot(p.vel.x, p.vel.y), eye: o.camera, force: h?.force ?? null,
+          backward: !h && along < -this.m.backwardShare * Math.hypot(p.vel.x, p.vel.y), eye: o.camera, force: h?.force ?? null, ...(h?.fade !== undefined ? { fade: h.fade } : {}),
           catchAt: catchMet(curr.events, p, f.fig.scale ?? 1) ?? catchPlace(curr, p),
           ...(mv ? { move3d: { way: mv.way, leanTo: mv.leanTo, acts: acts!, look: this.lookAt(p, prev, curr, alpha) } } : {}),
         },
