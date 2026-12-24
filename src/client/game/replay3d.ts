@@ -240,7 +240,7 @@ export function openReplay3d(reel: ReplayReel, o: Replay3dOptions): () => void {
     venue.resize(w, h);
     field.frame(prevV, currV, at.alpha, simDt, {
       routes: [], snapMs, dots: [], snappedId: null, aim: null,
-      landing: curr.ball.status === 'inFlight' && curr.phase === 'live' ? curr.ball.to : null,
+      landing: curr.ball.status === 'inFlight' && !curr.loose && curr.phase === 'live' ? curr.ball.to : null,
       tints: {}, selectedId: null, carrierId: null, showTints: false,
       camera: venue.camera.position,
       lens: { fovDeg: venue.camera.fov, device: venue.device },

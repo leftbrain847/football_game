@@ -109,6 +109,35 @@ export type BallState =
     }
   | { status: 'dead'; pos: Vec };
 
+/** How a loose ball was won: fallen on, dived for, picked up on the run, or out of bounds (nobody). */
+export interface LooseRecovery {
+  playerId: string | null;
+  how: 'fall' | 'dive' | 'scoop' | 'outOfBounds';
+  at: Vec;
+}
+
+/** A fumble on the ground or in the air (`next.bl`, `sim/next/bl_loose.ts`); `ball` is its current hop. */
+export interface LooseBall {
+  carrierId: string;
+  tacklerId: string;
+  /** Where the tackle spots the ball: it stands whoever recovers. */
+  spot: Vec;
+  /** The carry it ended. */
+  carry: CarryState | null;
+  /** The side it falls kindly for (`recover.against`). */
+  leans: Side;
+  sinceMs: number;
+  /** This hop: its run (yd/s), its height at the start and its speed up. */
+  vel: Vec;
+  fromYds: number;
+  upYps: number;
+  rolling: boolean;
+  /** Player id → when he may try for it again, ms. */
+  tries: Readonly<Record<string, number>>;
+  /** Set once somebody has it. */
+  recovery: LooseRecovery | null;
+}
+
 export interface Situation {
   down: number;
   /** Yards to gain for a first down. */
@@ -160,6 +189,8 @@ export type SimEvent =
   | { type: 'directSnap'; toId: string; timeMs: number }
   /** The carrier is brought down (`yards` = where the ball is spotted, from the LOS). */
   | { type: 'tackle'; tacklerId: string; carrierId: string; timeMs: number; yards: number }
+  /** The hit jarred it out and it's live (`next.bl`); the `fumble` event follows once somebody has it. */
+  | { type: 'looseBall'; carrierId: string; tacklerId: string; at: Vec; timeMs: number }
   | { type: 'fumble'; carrierId: string; recoveredById: string; timeMs: number }
   | { type: 'touchdown'; scorerId: string; timeMs: number }
   | { type: 'interception'; defenderId: string; timeMs: number }
@@ -371,6 +402,8 @@ export interface PlayState {
   pace?: number;
   /** Set from the catch until the ball is down. */
   yac: CarryState | null;
+  /** A live loose ball (`next.bl`), kept after the whistle. Absent: none this play. */
+  loose?: LooseBall;
   /** The offense's call (set pre-snap; a pass unless a run is called). */
   call: PlayCall;
   /** The playbook entry called with `callPlay`, if any. */

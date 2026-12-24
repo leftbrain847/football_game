@@ -814,7 +814,7 @@ export class FieldPlay {
     this.ballShadow.visible = b.status === 'inFlight';
     // A carrier taken down in a pair: the ball goes down in his hand.
     const downed = this.contacts.downedCarrier();
-    const hand = downed && (b.status === 'dead' || b.carrierId === downed) ? this.figures.get(downed)?.fig.hand?.() : null;
+    const hand = downed && !b.loose && (b.status === 'dead' || b.carrierId === downed) ? this.figures.get(downed)?.fig.hand?.() : null;
     if (hand && curr.phase !== 'presnap') {
       this.ballShadow.visible = false;
       this.ball.position.set(hand.x, Math.max(this.m.ball.radiusM, hand.y), hand.z);
@@ -855,7 +855,9 @@ export class FieldPlay {
     this.ball.position.set(q.x, Math.max(this.m.ball.radiusM, q.y), q.z);
     if (b.status === 'inFlight') {
       const d = this.ball.position.clone().sub(from);
-      if (d.lengthSq() > 1e-6) this.ball.lookAt(this.ball.position.clone().add(d));
+      // A loose ball tumbles; a pass flies nose first.
+      if (b.loose) this.ball.rotation.set(curr.timeMs / 90, curr.timeMs / 140, 0);
+      else if (d.lengthSq() > 1e-6) this.ball.lookAt(this.ball.position.clone().add(d));
       const S = this.m.ballShadow;
       const up = q.y;
       this.ballShadow.position.set(q.x, this.m.lift * 2, q.z);

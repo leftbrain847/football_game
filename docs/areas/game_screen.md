@@ -142,7 +142,7 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Nothing merged yet.
 
 ### BL
-- Nothing merged yet.
+- Live ball (`next.bl`): the hit that jars it loose starts the tackle clip (`looseBall` in `motion_pick.ts`; the later `tackle` event is skipped while `view.ball.loose`), and `world.ts` draws a loose ball where the view has it, tumbling, never in the tackled man's hand. No landing mark for it. The men who fall on it, dive or scoop have no clips of their own yet (they use `down` / `carry`).
 
 ### PU
 - Nothing merged yet.

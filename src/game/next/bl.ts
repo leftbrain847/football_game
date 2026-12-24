@@ -4,7 +4,7 @@ import type { NextFeature } from './types';
 export const NEXT_BL: NextFeature = {
   id: 'bl',
   title: 'Live ball',
-  note: 'Loose balls, tips and bounces that anyone can win.',
-  ready: false,
+  note: 'A fumble bounces and rolls until somebody dives, scoops or falls on it.',
+  ready: true,
   layer: { next: { bl: { enabled: true } } },
 };

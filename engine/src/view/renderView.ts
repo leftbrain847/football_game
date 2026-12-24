@@ -1,6 +1,7 @@
 import type { DiskRole } from '../config/disk';
 import type { ResolvedConfig } from '../config/game';
 import type { Vec } from '../math/vec';
+import { looseHeight } from '../sim/next/bl_loose';
 import { ballPosition } from '../sim/ballFlight';
 import { goalLineY } from '../sim/field';
 import { engagementOf, lineActive } from '../sim/trenches';
@@ -36,6 +37,8 @@ export interface BallView {
   /** Above the ground, in yards. */
   height: number;
   carrierId: string | null;
+  /** A live loose ball (`next.bl`), or one just won: drawn where it is, never in the tackled man's hand. */
+  loose?: true;
 }
 
 /** Everything a renderer reads for one frame. Plain JSON. */
@@ -67,15 +70,19 @@ function actionOf(d: Stone, state: PlayState, config: ResolvedConfig): PlayerAct
   // A waiting drill tackler (`config/drill.ts`) stays in his stance until he wakes.
   if (state.phase === 'presnap' || (d.dormant && !d.beaten)) return 'stance';
   if (r) {
+    if (state.loose?.recovery?.playerId === d.id) return state.loose.recovery.how === 'scoop' ? 'carry' : 'down';
     if (r.tacklerId === d.id) return 'tackle';
     if (r.tacklerId && (r.winnerId === d.id || (r.reason === 'sack' && state.ball.status === 'dead' && d.role === 'QB'))) return 'down';
   }
   const ball = state.ball;
+  // A live loose ball: the two in the hit are down with it, and nobody is throwing.
+  const L = state.loose;
+  if (L && now - L.sinceMs < config.next.bl.chase.downMs && (d.id === L.carrierId || d.id === L.tacklerId)) return d.id === L.carrierId ? 'down' : 'tackle';
   if (ball.status === 'held' && ball.carrierId === d.id) {
     if (state.yac?.kind === 'catch' && recent(state.yac.catchMs, now, v.catchPoseMs)) return 'catch';
     return 'carry';
   }
-  if (ball.status === 'inFlight' && !ball.lateral && d.role === 'QB' && recent(ball.launchMs, now, v.throwPoseMs)) return 'throw';
+  if (ball.status === 'inFlight' && !ball.lateral && !L && d.role === 'QB' && recent(ball.launchMs, now, v.throwPoseMs)) return 'throw';
   if (lineActive(state) && engagementOf(state.line, d.id)) return 'engaged';
   if (d.block && d.block.untilMs > now) return 'engaged';
   const speed = Math.abs(d.vel.x) + Math.abs(d.vel.y);
@@ -87,6 +94,12 @@ function actionOf(d: Stone, state: PlayState, config: ResolvedConfig): PlayerAct
 function ballView(state: PlayState, config: ResolvedConfig): BallView {
   const b = config.view.ball;
   const ball = state.ball;
+  // Loose, or just won: where it really is (the dead ball's own spot is the tackle's).
+  const L = state.loose;
+  if (L && ball.status !== 'held') {
+    const at = L.recovery?.at ?? ballPosition(state) ?? L.spot;
+    return { status: L.recovery ? 'dead' : 'inFlight', pos: { ...at }, height: b.groundYds + looseHeight(state, config), carrierId: null, loose: true };
+  }
   const pos = ballPosition(state) ?? { x: state.spotX, y: state.losY };
   if (ball.status === 'held') return { status: 'held', pos: { ...pos }, height: b.carryYds, carrierId: ball.carrierId };
   if (ball.status === 'dead') return { status: 'dead', pos: { ...pos }, height: b.groundYds, carrierId: null };
