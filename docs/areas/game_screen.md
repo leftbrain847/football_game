@@ -118,7 +118,8 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Option plays (`src/game/next/pb_screen.ts`): `pickerBook` adds them to quick games' picker while New plays is on (never a league, lesson or rep); `optionCue` tags the man to read (READ, then GIVE / KEEP / THROW on Rookie and the next level; READ only below that; nothing at Hall of Fame), drawn by `drawOptionCue` in screen.ts with `Hud.drawTags`; `pbHint` is the hint line, `guidedRun` the run whose hole the dots mark (a reverse's second half). Tests: `test/game/next/pb_screen.test.ts`, `pb_play.test.ts` (the real screen, headless).
 
 ### PS
-- Nothing merged yet.
+- Calls at the line (`src/game/next/ps_controls.ts` pure, `lineMove`/`lineManAt`/`lineLift` in screen.ts; engine half in docs/areas/engine.md): on only when the snap's own config has `next.ps` (`lineCallsOn`), never in a lesson, a drill or while watching. Your ball: a press on a man waits for its lift (`lineTouch`): flick a receiver (or his edge arrow) = hot route, a back or tight end straight back = he blocks, the line left or right = slide, tap a linebacker = Mike, tap your QB = hard count. Their ball: the d-pad (`linePad`) shifts, presses or backs off, its middle shows blitz; a flick on a defender gives him a job (`jobOf`: at the line he comes, away he drops, across he has that flat; the press still takes him); their snap waits `settleMs` after a call (`theirSnapDue` bounds it). J's d-pad play map is untouched. No button added: Block is one more chip on the route card.
+- Gotcha: a card opened on a lift sits under the finger, so the browser's click right after it picked a chip; `swallowClick` eats it. Dev hooks `__game.at(id)`, `__game.markers()`. Tests: `test/game/next/ps_controls.test.ts`, `ps_league.test.ts`, `ps_log.test.ts`. Checked in Chrome at 390x844, 844x390 and 360x640.
 
 ### AD
 - Nothing merged yet.

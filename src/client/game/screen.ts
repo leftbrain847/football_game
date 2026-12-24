@@ -269,7 +269,7 @@ import { QUICK_REPLAY_WORDS, QuickReplay } from './presentation/quick_replay';
 import { drawHas } from '../../game/next/drawing';
 import { DEFAULT_PUMP_CONTROL as PUMP, pumpAim, pumpShown } from '../../game/next/qb_pump';
 import { UndrawnEvents } from '../../game/undrawn_events';
-import { DEFAULT_LINE_CONTROLS as LC, defensePad, defensePadWords, flickKeeps, hotRoute, keepMove, lineManOf, mikeMove, protectionMarks, showMove, slideMove, snapAfterCall, type LineMove } from '../../game/next/ps_controls';
+import { DEFAULT_LINE_CONTROLS as LC, defensePad, defensePadWords, flickKeeps, hotRoute, jobMove, jobOf, keepMove, lineHelp, lineKey, lineManOf, mikeMove, protectionMarks, showMove, slideMove, snapAfterCall, caughtJumping, countMove, type LineMan, type LineMove } from '../../game/next/ps_controls';
 import { loadNext, nextPanel, saveNext } from './next/panel';
 import { BC_GAUGE, BC_NO_DOWNS, BC_WORDS, chainWord, freezeCallout, stumbleCallout } from '../../game/next/bc';
 import { drawBalance } from './next/bc_draw';
@@ -603,7 +603,8 @@ export function runGame(
     hud.clearHelpHighlight();
     blur();
     helpAt = hold();
-    hud.showHelp(controlsHelp(coarse ? 'touch' : 'keys', undefined, undefined, undefined, { twoSpeed: pace.stick, clocked: !!game.clock && !repRun, side: controlsSide, throwControl }), coarse ? '' : 'Press ? to open this any time.', closeHelp, (id) => (id === 'twoThumbs' ? twoThumbsSvg(thumbSides(landscape(), controlsSide)) : null));
+    const line = nextHas(nextGame, 'ps') && !tut && !drillRun ? [lineHelp(coarse)] : [];
+    hud.showHelp([...controlsHelp(coarse ? 'touch' : 'keys', undefined, undefined, undefined, { twoSpeed: pace.stick, clocked: !!game.clock && !repRun, side: controlsSide, throwControl }), ...line], coarse ? '' : 'Press ? to open this any time.', closeHelp, (id) => (id === 'twoThumbs' ? twoThumbsSvg(thumbSides(landscape(), controlsSide)) : null));
   }
   function closeHelp(): void {
     if (helpAt === null) return;
@@ -1484,8 +1485,8 @@ export function runGame(
   let whistledAt: number | null = null;
   let theirSnapAt: number | null = null;
   // Calls at the line (src/game/next/ps_controls.ts): a finger on a man, or on the d-pad on defense; when their snap was due.
-  let lineTouch: { id: number; man: string; kind: 'receiver' | 'line' | 'backer' } | null = null;
-  let linePad: { id: number; start: Vec; centre: Vec } | null = null;
+  let lineTouch: { id: number; man: string; kind: LineMan | 'defender'; w: number; h: number } | null = null;
+  let linePad: { id: number; start: Vec; centre: Vec; w: number; h: number } | null = null;
   let theirSnapDue = 0;
   // Oklahoma Run: the next rep's auto snap once he's lined up (`OKLAHOMA.snapDelayMs`).
   let drillSnapAt: number | null = null;
@@ -2180,7 +2181,7 @@ export function runGame(
     } else hud.controls(...(car ? [hud.routeChips('', [], null, () => {}, () => {}, undefined, callout, car)] : []));
     // Where the d-pad calls plays, the call is named (it changes under your thumb), and ⇄ when it is flipped.
     const called = canFlip() ? `${playName(lg ? (lgPick ?? playId) : playId)}${flip ? ' ⇄' : ''} · ` : '';
-    hint(called + (pbHint(curr, cfg(), pbGuide()) ?? (curr.call.type === 'run' ? 'Tap HIKE · then steer with the run stick' : throwControl === 'tap' ? 'Tap HIKE · then tap the field or a dot to throw · hold for a bullet · tap a receiver for routes' : throwControl === 'flick' ? 'Tap HIKE · then flick from the throw stick · tap a receiver for routes' : 'Tap HIKE · then pull back to throw · tap a receiver for routes')));
+    hint(called + (pbHint(curr, cfg(), pbGuide()) ?? (lineCallsOn() && curr.call.type === 'pass' && yourPlays > 0 ? LC.words.hintPass : curr.call.type === 'run' ? 'Tap HIKE · then steer with the run stick' : throwControl === 'tap' ? 'Tap HIKE · then tap the field or a dot to throw · hold for a bullet · tap a receiver for routes' : throwControl === 'flick' ? 'Tap HIKE · then flick from the throw stick · tap a receiver for routes' : 'Tap HIKE · then pull back to throw · tap a receiver for routes')));
   }
 
   // --- the flow -----------------------------------------------------------------------------------------------------
@@ -2563,7 +2564,7 @@ export function runGame(
     const label = C.defense.plays.find((x) => x.id === defCallId)?.label ?? 'Defense';
     // Change defense and Sim ▸▸ are in the pause menu.
     hud.controls(el('div', { className: 'their-row' }, [el('span', { className: 'their-label', text: label })]));
-    hint('Tap a defender to play him');
+    hint(lineCallsOn() ? LC.words.hintDefense : 'Tap a defender to play him');
   }
 
   /** Play this defender (now, for the ring, and as an input for the engine). */
@@ -2762,31 +2763,51 @@ export function runGame(
     applyNow(m.input);
     if (yours()) presnapControls();
     else if (theirSnapAt !== null) theirSnapAt = snapAfterCall(theirSnapAt, theirSnapDue, performance.now(), LC);
-    callout(m.word);
+    callout(caughtJumping(curr) && m.input.call === 'hardCount' ? LC.words.jumped : m.word);
   }
   /** The man a press before your snap is for: the nearest of your receivers, your line and, on a pass, their linebackers. */
-  function lineManAt(p: Vec): { man: string; kind: 'receiver' | 'line' | 'backer' } | null {
+  function lineManAt(p: Vec): { man: string; kind: LineMan } | null {
     const { w, h } = viewport();
-    const men = curr.disks.filter((d) => lineManOf(d) === 'receiver' || (curr.call.type === 'pass' && lineManOf(d) !== null));
-    let best: { man: string; kind: 'receiver' | 'line' | 'backer' } | null = null, near = Infinity;
+    const men = curr.disks.filter((d) => lineManOf(d) === 'receiver' || lineManOf(d) === 'passer' || (curr.call.type === 'pass' && lineManOf(d) !== null));
+    let best: { man: string; kind: LineMan } | null = null, near = Infinity;
     for (const s of field.screenOf(venue.camera, currV, men.map((d) => d.id), w, h)) {
       const kind = lineManOf(curr.disks.find((d) => d.id === s.id)!)!;
       const px = Math.hypot(p.x - s.at.x, p.y - s.at.y);
       if (px <= (kind === 'receiver' ? T.pickRadiusPx : LC.pickPx) && px < near) { best = { man: s.id, kind }; near = px; }
     }
+    // A receiver off the screen answers at his edge arrow.
+    for (const m of markers) {
+      const px = Math.hypot(p.x - m.x, p.y - m.y);
+      if (px <= T.pickRadiusPx && px < near) { best = { man: m.id, kind: 'receiver' }; near = px; }
+    }
     return best;
   }
+  /** The next click, if it comes at once, goes nowhere. */
+  function swallowClick(): void {
+    const stop = (e: Event): void => { e.stopPropagation(); e.preventDefault(); };
+    hud.root.addEventListener('click', stop, { capture: true, once: true });
+    window.setTimeout(() => hud.root.removeEventListener('click', stop, { capture: true }), LC.ghostClickMs);
+  }
   /** A finger that landed on a man at the line lifts, `d` px from where it landed: a tap or a flick on him. */
-  function lineLift(t: { man: string; kind: 'receiver' | 'line' | 'backer' }, d: Vec): void {
+  function lineLift(t: { man: string; kind: LineMan | 'defender' }, d: Vec): void {
     const man = curr.disks.find((x) => x.id === t.man);
-    if (!man || stage.kind !== 'presnap' || !lineCallsOn()) return;
+    if (!man || !(t.kind === 'defender' ? defending() : stage.kind === 'presnap') || !lineCallsOn()) return;
     const far = Math.hypot(d.x, d.y), flicked = far >= LC.flickPx;
-    if (!flicked && far > LC.tapPx) return;
+    // Between a tap and a flick: on a receiver still a tap (his card), on anyone else nothing.
+    if (!flicked && far > LC.tapPx && t.kind !== 'receiver') return;
     // The field's own ways (y up the field), whatever the camera's turn.
     const s = flicked ? screenSampleToField({ x: d.x, y: d.y }, yawNow(), DIAL) : null, f = s && { x: s.x, y: -s.y };
+    if (t.kind === 'defender') return f ? lineMove(jobMove(curr, t.man, jobOf(man, f), cfg(), LC)) : undefined;
+    if (t.kind === 'passer') return flicked ? undefined : lineMove(countMove(curr, cfg(), LC));
     if (t.kind === 'backer') return flicked ? undefined : lineMove(mikeMove(curr, t.man, cfg(), LC));
+    // The line slides on a flick across, not on one up or down that missed someone else.
+    if (t.kind === 'line' && f && Math.abs(f.x) <= Math.abs(f.y)) return;
     if (t.kind === 'line') return f ? lineMove(slideMove(curr, f.x < 0 ? -1 : 1, cfg(), LC)) : curr.atLine?.slide ? lineMove(slideMove(curr, 0, cfg(), LC)) : callout(LC.words.lineHint);
-    if (!f) return select(t.man);
+    if (!f) {
+      // The card opens under the finger: the click the browser sends after the lift isn't a choice on it.
+      swallowClick();
+      return select(t.man);
+    }
     if (curr.call.type !== 'pass') return;
     if (flickKeeps(man, f)) return lineMove(keepMove(curr, t.man, cfg(), LC));
     const route = hotRoute(man, f, curr.spotX, cfg(), LC);
@@ -4206,13 +4227,15 @@ export function runGame(
       if (curr.phase === 'presnap') {
         if (within(p, padCentre(), PL.radiusPx.moves)) earlyPress = now;
         if (lineCallsOn() && linePad === null && within(p, padCentre(), PL.radiusPx.moves)) {
-          linePad = { id: e.pointerId, start: { ...p }, centre: { ...padCentre() } };
+          linePad = { id: e.pointerId, start: { ...p }, centre: { ...padCentre() }, ...viewport() };
           return;
         }
         const hit = defenderAt(p);
         if (hit) {
           lastPick = hit;
           takeDefender(hit);
+          // The same finger may flick him a job (`jobOf`), read as it lifts.
+          if (lineCallsOn() && lineTouch === null) lineTouch = { id: e.pointerId, man: hit, kind: 'defender', ...viewport() };
         }
         return;
       }
@@ -4287,7 +4310,7 @@ export function runGame(
       const on = lineManAt(p);
       if (on && (selectedId === null || on.kind === 'receiver')) {
         clearPress(e.pointerId);
-        lineTouch = { id: e.pointerId, ...on };
+        lineTouch = { id: e.pointerId, ...on, ...viewport() };
         return;
       }
     }
@@ -4486,15 +4509,20 @@ export function runGame(
     if (linePad?.id === e.pointerId) {
       const d = linePad;
       linePad = null;
-      const c = padCentre();
-      if (!t || !defending() || !lineCallsOn() || Math.hypot(c.x - d.centre.x, c.y - d.centre.y) > 1) return;
-      const g = padGesture(d.start, p, t.moved, now - t.at, d.centre, PL.longPressMs, SWIPE);
+      // A phone turned under the finger: nothing.
+      const c = padCentre(), { w, h } = viewport();
+      if (!t || w !== d.w || h !== d.h || !defending() || !lineCallsOn() || Math.hypot(c.x - d.centre.x, c.y - d.centre.y) > 1) return;
+      // However long it was held: nothing is picked up from here on their ball.
+      const g = padGesture(d.start, p, t.moved, 0, d.centre, PL.longPressMs, SWIPE);
       if (g) lineMove(g.kind === 'hike' ? showMove(curr, cfg(), LC) : defensePad(curr, g.way, flipDeg() !== 0, cfg(), LC));
+      return;
     }
     if (lineTouch?.id === e.pointerId) {
       const l = lineTouch;
       lineTouch = null;
-      if (t) lineLift(l, { x: p.x - t.x, y: p.y - t.y });
+      const { w, h } = viewport();
+      if (t && w === l.w && h === l.h) lineLift(l, { x: p.x - t.x, y: p.y - t.y });
+      return;
     }
     if (camTouch && e.pointerId === camTouch.id) {
       const { on } = camTouch;
@@ -4834,6 +4862,14 @@ export function runGame(
       return;
     }
     if (defending() && curr.phase === 'presnap' && D.action.includes(key)) earlyPress = performance.now();
+    // Calls at the line on the keys (`LC.keys`).
+    if (lineCallsOn() && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      const m = lineKey(curr, key, defending(), yours(), flipDeg() !== 0, cfg(), LC);
+      if (m) {
+        e.preventDefault();
+        return lineMove(m);
+      }
+    }
     if (defending() && curr.phase === 'presnap' && D.cycle.includes(key)) {
       e.preventDefault();
       const id = cycleDefender(curr.disks, humanId, e.shiftKey ? -1 : 1);
@@ -4935,6 +4971,7 @@ export function runGame(
   }
   function blur(): void {
     held.clear();
+    lineTouch = linePad = null;
     aiming = null;
     sling = null;
     flick = null;
@@ -5028,6 +5065,7 @@ export function runGame(
     };
     // Where a man stands on the screen now, px (to press on him).
     hooks['at'] = (id: string) => receiverScreen(id);
+    hooks['markers'] = () => markers;
     hooks['snap'] = () => snapNow();
     hooks['ff'] = (n: number, until?: string) => {
       for (let i = 0; i < n && running(); i++) {

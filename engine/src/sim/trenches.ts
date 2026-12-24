@@ -23,6 +23,7 @@ import { climbPocket, edgesOf, edgeRushPoint, feltWithin, heldReachFactor, isEdg
 import { protection, shedScale } from './next/ps_line';
 import { laneBlock, laneFight } from './next/ru_lanes';
 import { climbing, climbPoint, comboTick, helpTarget, leadTarget, leadSpot, leadThrough, pullStep, stepTo, isCombo, ruStart } from './next/ru_second_level';
+import { jobsNow } from './next/ps_jobs';
 
 const unit = (from: Vec, to: Vec, fallback: Vec): Vec => {
   const dx = to.x - from.x;
@@ -63,16 +64,19 @@ export function lineActive(state: PlayState): boolean {
 export function rushersOf(state: Pick<PlayState, 'disks' | 'spotX'>, config: ResolvedConfig): string[] {
   const r = config.defense.rush;
   // The coach's jobs (`defense.duties`): a man told to `pressure` rushes; a man in a rushing role (a lineman) or a linebacker with a valid guard, cover or watch drops out of the rush and plays it (J, 2026-12-13).
-  const job = (id: string) => (Object.hasOwn(config.defense.duties, id) ? config.defense.duties[id]?.kind : undefined);
+  const jobs = jobsNow(state.disks, config);
+  const job = (id: string) => (Object.hasOwn(jobs, id) ? jobs[id]?.kind : undefined);
   const linemen = state.disks.filter((d) => d.side === 'defense' && hasRole(r.roles, d) && job(d.id) !== 'pressure');
   const dropped = dutiesOf(state.disks, linemen, config);
   const front = state.disks.filter((d) => d.side === 'defense' && (hasRole(r.roles, d) || job(d.id) === 'pressure') && !dropped.has(d.id)).map((d) => d.id);
-  const lbPool = state.disks.filter((d) => d.side === 'defense' && d.role === 'LB' && !front.includes(d.id) && !dropped.has(d.id));
+  const lbPool = state.disks.filter((d) => d.side === 'defense' && d.role === 'LB' && (!!d.job || (!front.includes(d.id) && !dropped.has(d.id))));
   const dutied = dutiesOf(state.disks, lbPool, config);
   const lbs = lbPool
-    .filter((d) => !dutied.has(d.id))
+    .filter((d) => !!d.job || !dutied.has(d.id))
     .sort((a, b) => Math.abs(a.home.x - state.spotX) - Math.abs(b.home.x - state.spotX) || compareIds(a.id, b.id))
     .slice(0, Math.max(0, r.blitzers + (techniquesOf(config, config.defense.coverage).runBlitz ? config.defense.runBlitz.extraRushers : 0)))
+    // A blitzer given a job at the line (`next.ps`) keeps his place in the count: told to come he is no extra man, told to drop nobody comes for him.
+    .filter((d) => !d.job)
     .map((d) => d.id);
   return [...front, ...lbs];
 }
@@ -119,10 +123,10 @@ function passLine(state: PlayState, config: ResolvedConfig): LineState | null {
   const rushers = rushersOf(state, config);
   const protectors = state.disks.filter((d) => d.side === 'offense' && hasRole(config.line.protectors, d) && inTrenches(d));
   if (rushers.length === 0 || protectors.length === 0) return null;
-  // Protection called at the line (`next.ps`).
-  const called = protection(state, rushers, protectors, config);
-  if (called) return called;
   const byId = new Map(state.disks.map((d) => [d.id, d]));
+  // Protection called at the line (`next.ps`); the pocket keeps its shape round it (`next.ol`).
+  const called = protection(state, rushers, protectors, config);
+  if (called) return config.next.ol.enabled ? { ...called, edges: edgesOf(rushers.map((id) => byId.get(id)).filter((d): d is Stone => !!d), state.spotX, config) } : called;
   // A pocket with a shape (`next.ol`): the line slides to its rushers.
   if (config.next.ol.enabled) {
     const men = rushers.map((id) => byId.get(id)).filter((d): d is Stone => !!d);
