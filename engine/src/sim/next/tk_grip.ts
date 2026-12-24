@@ -19,6 +19,7 @@ import { goalLineY } from '../field';
 import { ratingDelta } from '../ratings';
 import { diskOf, type CarryGrip, type CarryState, type PlayState, type Stone } from '../state';
 import type { TackleStyle } from '../yac';
+import { stumbleOf } from './bc_stumble';
 
 /** Brings him down now (`tackled` in sim/yac.ts), handed in so the two files don't import each other. */
 type Down = (state: PlayState, carrier: Stone, tackler: Stone, config: ResolvedConfig, style: TackleStyle, fumbleFactor: number) => PlayState;
@@ -53,7 +54,8 @@ export const escapeChance = (edge: number, G: TkGripConfig): number => clamp(G.e
  */
 export function gripOrDown(state: PlayState, carrier: Stone, tackler: Stone, config: ResolvedConfig, style: TackleStyle, free: boolean, down: Down): PlayState {
   const G = config.next.tk.grip;
-  if (!state.yac || !free || style !== 'wrap') return down(state, carrier, tackler, config, style, 1);
+  // Off balance already, he has nothing to drag with.
+  if (!state.yac || !free || style !== 'wrap' || stumbleOf(state, carrier.id)) return down(state, carrier, tackler, config, style, 1);
   const edge = gripEdge(carrier, tackler, config);
   const a = nextFloat(state.rng);
   const holdMs = Math.min(G.maxMs, G.holdMs + G.perEdgeMs * edge + G.spreadMs * (2 * a.value - 1));

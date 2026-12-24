@@ -56,16 +56,16 @@ export interface NextTkConfig {
 
 export const DEFAULT_NEXT_TK: NextTkConfig = {
   enabled: false,
-  // Measured on 1,000 run snaps and 1,000 pass snaps at All-Pro with run realism at 1× (2026-12-23), off → on: engine
-  // carriers 4.90 → 5.00 yd a carry and 10.97 → 11.16 a catch, a scripted person 6.44 → 6.61 and 11.45 → 11.68. Nearly
-  // half the tackles become a wrap (a second man arrives in about half of those on runs, a third on catches), held
-  // 200–500 ms for about a yard. Broken tackles rise 13–27% (the men who lose him). Flicking the truck in every wrap is
-  // worth 0.2 yd a carry more.
+  // Measured 2026-12-23, off → on. 100 full AI games with franchise line-ups: 4.31 → 4.49 yd a carry, 7.98 → 8.21 yd an
+  // attempt, 25.1 → 26.0 points and 16.9 → 18.7 broken tackles a team. 1,000 snaps of each kind at All-Pro, run realism
+  // at 1×: engine carriers 4.90 → 4.94 yd a carry and 10.97 → 11.08 a catch, a scripted person 6.44 → 6.54 and 11.45 →
+  // 11.62. Nearly half the tackles become a wrap (a second man arrives in about half of those on runs, a third on
+  // catches), held 200–500 ms. Flicking the truck in every wrap is worth 0.3 yd a carry more.
   grip: {
     perStrength: 0.6, perTackling: 0.4, perWeight: 0.25, perSpeed: 0.8, evenSpeed: 0.75, fromBehind: 0.35,
     holdMs: 150, perEdgeMs: 500, spreadMs: 300, minMs: 150, maxMs: 1100,
-    slow: 0.24, perEdgeSlow: 0.22, minSlow: 0.12, maxSlow: 0.5, helperSlow: 0.5, biteMs: 100,
-    escape: 0.1, perEdgeEscape: 0.2, maxEscape: 0.3,
+    slow: 0.18, perEdgeSlow: 0.2, minSlow: 0.1, maxSlow: 0.4, helperSlow: 0.5, biteMs: 100,
+    escape: 0.05, perEdgeEscape: 0.15, maxEscape: 0.25,
     helpReachYds: 0.3, helpMs: 150, maxHolders: 4, stripPerHelper: 0.15,
     moves: ['truck', 'stiffArm', 'spin', 'protect'], moveFactor: 0.25, failMs: 100,
     closeYps: 4,

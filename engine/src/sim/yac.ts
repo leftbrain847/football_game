@@ -11,6 +11,7 @@ import { ratingDelta } from './ratings';
 import { engagementDiff, engagementOf, lineActive } from './trenches';
 import type { Engagement } from './state';
 import { moveFumbleFactor, moveTackleFactor } from './moves';
+import { glances } from './next/bc_stumble';
 import { massUnits, momentumUnits } from './body';
 import { leverage } from './height';
 import * as det from '../math/det';
@@ -238,13 +239,14 @@ export function yacTick(state: PlayState, config: ResolvedConfig): PlayState {
     const roll = nextFloat(rng);
     rng = roll.state;
     const styleFactor = style === 'hit' ? TS.hit.chanceFactor : style === 'dive' ? TS.dive.chanceFactor : 1;
-    if (roll.value < tackleChance(d, carrier, config) * approachFactor(d, carrier, config) * (d.block ? y.tackle.blockedFactor : 1) * heldFactor * moveTackleFactor(state, carrier.id, config) * styleFactor * geom.chance) {
+    let glance = false;
+    if (roll.value < tackleChance(d, carrier, config) * approachFactor(d, carrier, config) * (d.block ? y.tackle.blockedFactor : 1) * heldFactor * moveTackleFactor(state, carrier.id, config) * styleFactor * geom.chance && !(glance = !held && glances(state, carrier, d, dist / reach, config))) {
       const hit: PlayState = { ...state, disks, rng, events, ...(decisions ? { decisions } : {}) };
       return config.next.tk.enabled ? gripOrDown(hit, carrier, d, config, style, !held && !d.block, tackled) : tackled(hit, carrier, d, config, style);
     }
     disks[i] = { ...d, stunUntilMs: now + (style === 'dive' ? TS.dive.missStunFactor : 1) * y.tackle.missStunMs };
     // A blocker's man reaching out and missing isn't a broken tackle: only a free defender's miss is.
-    if (!held) events.push({ type: 'brokenTackle', defenderId: d.id, timeMs: now });
+    if (!held) events.push({ type: 'brokenTackle', defenderId: d.id, timeMs: now, ...(glance ? { glance } : {}) });
     // An arm tackle from the side or behind still costs him speed (`yac.armTackle`).
     if (!held && y.armTackle.strength > 0) {
       const was = slowed;
