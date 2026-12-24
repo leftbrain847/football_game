@@ -26,6 +26,7 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - `src/client/controls_side` (used by game_screen)
 
 ## Current state
+- 3d_engine 0.50's default look changes (joint skinning, a soft planted knee) are held off in `src/client/faces/engine_look.ts` (`ENGINE_LOOK`), applied when the player files load. Turning them on needs J's look and a phone timing. Test: `test/client/engine_look.test.ts`.
 - **Navigation** (J, 2026-12-22, docs/decisions/reorg_2026_12_22.md): `src/client/shell/routes.ts` has two bars, `HOME_ROUTES` (Play, League, Design, Film; opened from `main.ts`) and `FRANCHISE_ROUTES` (Team, Roster, League, Film, Design; the hub registers them). The title screen (`menu.ts`) has Quick game, Daily Gauntlet, Oklahoma Run and Learn to play; Daily Drive and Season Gauntlet are off it, their code kept. The insight section's pages with a home on another tab go there through `InsightCtx.elsewhere`; `noTabs` hides its own tab row. A new place in the app belongs to one of these tabs, not a new tile.
 - Design's hosts (`src/client/designer/host.ts`) refuse every change while the league sims (`busy`), before anything says it was kept.
 - Save video (`src/client/film/export.ts`, pure `video.ts`): a snap's or a whole reel's 3D replay played into its canvas and recorded (`captureStream` + `MediaRecorder`; mp4 where supported, else webm; 9:16 or 16:9). Button in Watch in 3D (not the pause menu's replay) and on a reel. Checked in headless Chrome only, not on an iPhone. No preview player: the host CSP refuses blob media.

@@ -43,7 +43,7 @@ const unit = (v: Vec): Vec | null => {
 const headingOf = (d: Stone): Vec => unit(d.vel) ?? { x: det.cos(d.facing), y: det.sin(d.facing) };
 
 /** A seeded draw (0…1) that leaves the play's rolls alone: mixed from its rng state, the time, the tackler and `salt`. */
-function mix(state: PlayState, byId: string, salt: number): number {
+export function mix(state: PlayState, byId: string, salt: number): number {
   let h = (0x811c9dc5 ^ Math.imul(state.timeMs + 1, 0x9e3779b1) ^ salt) >>> 0;
   for (let i = 0; i < byId.length; i++) h = Math.imul(h ^ byId.charCodeAt(i), 0x01000193) >>> 0;
   return nextFloat(nextFloat((state.rng ^ h) >>> 0).state ^ 0x9e3779b9).value;
@@ -102,7 +102,8 @@ export function startStumble(state: PlayState, byId: string, severity: number, c
   const C = config.next.bc.stumble;
   const carrier = state.yac && state.phase === 'live' ? diskOf(state.disks, state.yac.carrierId) : undefined;
   const by = diskOf(state.disks, byId);
-  if (!carrier || !by) return state;
+  // In a man's arms (`next.tk`) he can't stagger off anywhere: the hold decides.
+  if (!carrier || !by || state.yac?.grip) return state;
   const now = state.timeMs;
   const on = stumbleOf(state, carrier.id);
   // Two hands on him in one tick are one hit.

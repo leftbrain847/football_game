@@ -4,7 +4,7 @@ import type { NextFeature } from './types';
 export const NEXT_TK: NextFeature = {
   id: 'tk',
   title: 'Tackling',
-  note: 'Gang tackles, wraps, drags and big hits.',
-  ready: false,
+  note: 'A man who wraps you up gets dragged until help comes. Truck, stiff-arm or spin to fight out of it.',
+  ready: true,
   layer: { next: { tk: { enabled: true } } },
 };
