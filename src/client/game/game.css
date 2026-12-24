@@ -262,8 +262,8 @@
   background: var(--g-glass); border-left: 3px solid var(--g-gold); color: #fff; font-size: 13px; font-weight: var(--fw-heavy); letter-spacing: 0.02em; pointer-events: none;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
 .facecam.on { display: flex; }
-/* Not over the closing scoreboard. */
-.game-phone:has(.final) .facecam { display: none; }
+/* Not over the closing scoreboard or a quarter's report. */
+.game-phone:has(.final, .qr-card) .facecam { display: none; }
 .facecam .face { border-radius: 8px; }
 /* No empty box: the portrait shows only once it is drawn; until then (or with no portrait) the chip is just the name. */
 .facecam .face:not(.face-ready) { display: none; }
@@ -420,7 +420,7 @@
   .sit-ball { position: static; width: auto; height: auto; overflow: visible; clip-path: none; }
   .game:not(.tutorial):not(.rep) .hud-bug { top: auto; bottom: max(10px, var(--safe-b)); max-width: 48%; }
   .game:not(.tutorial):not(.rep) .game-phone:has(.hud-bottom > .their-row) .hud-bug { bottom: calc(max(10px, var(--safe-b)) + 62px); }
-  .game-phone:has(.hud-bottom > .final) .hud-bug { visibility: hidden; }
+  .game-phone:has(.hud-bottom > :is(.final, .qr-card)) .hud-bug { visibility: hidden; }
   .hud-hint { top: var(--g-row); }
   /* While a picker or a route card is docked the hint is centred over the field beside it, not cut off under it. */
   .game-phone:has(.hud-bottom > :is(.picker, .route-chips:not(.carrier-only))) .hud-hint { left: calc((100% - var(--g-panel)) / 2); max-width: calc(100% - var(--g-panel) - 24px); }
@@ -428,6 +428,8 @@
   .game:has(.hud-banner.show) .hud-pop { visibility: hidden; }
   /* A milestone goes in the hint's row (empty after the whistle), over the result, not across its second line. */
   .game:not(.tutorial):not(.rep) .hud-mile { bottom: auto; top: calc(var(--g-row) - 4px); }
+  /* With the picker or the route chips open, over the field beside them, never cut off by them. */
+  .game-phone:has(.hud-bottom > :is(.picker, .route-chips)) .hud-hint { left: calc((100% - var(--g-panel)) / 2); max-width: calc(100% - var(--g-panel) - 24px); }
   /* A lesson held sideways: under the top row, between the ? callout on the left and the camera dial on the right. */
   .game.tutorial .hud-hint.lesson { top: var(--g-row); width: max(280px, calc(100% - 440px)); -webkit-line-clamp: 3; line-clamp: 3; }
   .facecam { top: var(--g-row); left: max(10px, var(--safe-l)); }

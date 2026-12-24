@@ -21,6 +21,8 @@ export interface EndDetails {
   tacklerId?: string | null;
   odds?: number | null;
   missYds?: number | null;
+  /** The defender whose hit jarred it loose (`next.ct.hit`): he broke it up, wherever it lands. */
+  brokenUpBy?: string;
   /** Where the ball ends up (defaults to the carrier, else the LOS). */
   ballPos?: Vec;
 }
@@ -55,7 +57,7 @@ export function endPlay(
     phase: 'resolved',
     ball,
     result,
-    events: [...state.events, ...outcomeEvents(kind, outcome, reason, result.winnerId, result.targetId, state.timeMs, config, state, ball), { type: 'ball_down', timeMs: state.timeMs, result }],
+    events: [...state.events, ...outcomeEvents(kind, outcome, reason, result.winnerId, result.targetId, state.timeMs, config, state, ball, details.brokenUpBy), { type: 'ball_down', timeMs: state.timeMs, result }],
   };
 }
 
@@ -75,13 +77,13 @@ function nearestDefenderWithin(state: PlayState, at: Vec, reach: number): string
 }
 
 /** The headline of the play, as an event: a touchdown, an interception, or an incomplete pass. */
-function outcomeEvents(kind: ContestKind, outcome: string, reason: EndReason, winnerId: string | null, targetId: string | null, timeMs: number, config: ResolvedConfig, state: PlayState, ball: BallState): SimEvent[] {
+function outcomeEvents(kind: ContestKind, outcome: string, reason: EndReason, winnerId: string | null, targetId: string | null, timeMs: number, config: ResolvedConfig, state: PlayState, ball: BallState, brokenUpBy?: string): SimEvent[] {
   if (outcome === config.sport.outcomeMapping.receiverWinsInGoal) return winnerId ? [{ type: 'touchdown', scorerId: winnerId, timeMs }] : [];
   if (kind === 'defenderWins' && winnerId) return [{ type: 'interception', defenderId: winnerId, timeMs }];
   if ((kind === 'noContest' || kind === 'tipped') && (reason === 'arrival' || reason === 'throwaway' || reason === 'pocketExpired')) {
     // Only a ball that arrives can be broken up: it lands at `ball`. A throwaway is not a landing.
     const at = reason === 'arrival' && ball.status === 'dead' ? ball.pos : null;
-    const defenderId = at ? nearestDefenderWithin(state, at, config.resolution.breakupReachYds) : null;
+    const defenderId = brokenUpBy ?? (at ? nearestDefenderWithin(state, at, config.resolution.breakupReachYds) : null);
     return [{ type: 'incomplete', targetId, ...(defenderId ? { defenderId } : {}), timeMs }];
   }
   return [];

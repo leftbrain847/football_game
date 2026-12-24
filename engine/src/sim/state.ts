@@ -18,6 +18,7 @@ import type { ContestKind } from '../config/sport';
 import type { ThrowStyle } from '../config/qb';
 import type { CarryRhythm } from './next/bc_chain';
 import type { ReachState } from './next/bc_reach';
+import type { GraspState } from './next/tk_sack';
 import type { StumbleState } from './next/bc_stumble';
 import type { MoveKind } from '../config/moves';
 import type { CatchCall } from '../config/next/ct';
@@ -134,6 +135,8 @@ export type BallState =
       arriveMs: number;
       /** Where on his man it was put, and how high (`next.qb` on only). */
       place?: BallPlace;
+      /** Knocked up in the air at the catch (`next.ct.tip`): anyone's ball, once. */
+      tip?: true;
     }
   | { status: 'dead'; pos: Vec };
 
@@ -232,13 +235,16 @@ export type SimEvent =
   /** The hit jarred it out and it's live (`next.bl`); the `fumble` event follows once somebody has it. */
   | { type: 'looseBall'; carrierId: string; tacklerId: string; at: Vec; timeMs: number }
   /** `live`: it was loose until now (`next.bl`, after a `looseBall`); absent, won in the tackle itself. */
-  | { type: 'fumble'; carrierId: string; recoveredById: string; timeMs: number; live?: true }
+  /** `hit`: a big hit jarred it out (`config.next.tk`): how hard, 0–1. */
+  | { type: 'fumble'; carrierId: string; recoveredById: string; timeMs: number; live?: true; hit?: number }
   | { type: 'touchdown'; scorerId: string; timeMs: number }
   | { type: 'interception'; defenderId: string; timeMs: number }
   /** `defenderId`: the defender nearest the ball when it arrives, if within `resolution.breakupReachYds` (absent = none). */
   | { type: 'incomplete'; targetId: string | null; defenderId?: string; timeMs: number }
   /** `glance` (next gameplay): it would have held, but only clipped him, and sends him stumbling. */
   | { type: 'brokenTackle'; defenderId: string; timeMs: number; glance?: true; /** He went for the big hit and missed (`config.next.tk`): how hard it would have been, 0–1. */ whiff?: number }
+  /** The passer shook off a rusher who had him (`config.next.tk.sack`). Not a `brokenTackle`: those are a runner's. */
+  | { type: 'shakeOff'; qbId: string; defenderId: string; timeMs: number }
   /** A waiting drill tackler comes alive (`config/drill.ts`). */
   | { type: 'wake'; playerId: string; timeMs: number }
   | { type: 'lateral'; fromId: string; toId: string; timeMs: number; arriveMs: number }
@@ -249,8 +255,16 @@ export type SimEvent =
   | { type: 'bat'; defenderId: string; timeMs: number }
   /** The person's defender dove at the carrier (`made` = brought him down). */
   | { type: 'dive'; defenderId: string; carrierId: string; timeMs: number; made: boolean; how?: 'hit' | 'bigHit' }
-  /** The ball came down: how its receiver went for it (`next.ct`), called by the person or picked for him. */
-  | { type: 'catchCall'; receiverId: string; call: CatchCall; by: 'person' | 'auto'; timeMs: number }
+  /** The ball came down: how its receiver went for it (`next.ct`), called by the person or picked for him, and where it met him. */
+  | { type: 'catchCall'; receiverId: string; call: CatchCall; by: 'person' | 'auto'; contested: boolean; at: Vec; heightYds: number; timeMs: number }
+  /** The pass is nearly there and he puts his hands out for it, `leftMs` before it gets there (`next.ct.meet`): its receiver, or the man going up with him. Again only if how he goes for it changed. */
+  | { type: 'handsOut'; playerId: string; how: 'high' | 'low' | 'level'; leftMs: number; timeMs: number }
+  /** The ball came down by a line (`next.ct.feet`): did he get his feet in? */
+  | { type: 'toeTap'; playerId: string; side: Side; made: boolean; timeMs: number }
+  /** A hit as the ball got there jarred it out of his hands (`next.ct.hit`). */
+  | { type: 'jarred'; receiverId: string; defenderId: string; timeMs: number }
+  /** A ball knocked away popped up in the air (`next.ct.tip`). */
+  | { type: 'tip'; at: Vec; to: Vec; arriveMs: number; timeMs: number }
   /** The person's rusher tried a move on his blocker (`made` = he's free). */
   | { type: 'rushMove'; defenderId: string; timeMs: number; made: boolean; move?: DuRushMove; dir?: -1 | 1; quality?: number; /** Pressed before the best moment (else at it or after). */ early?: boolean }
   /** The person's man beat the snap (`next.du`): how soon after it, 0–1. */
@@ -379,6 +393,8 @@ export interface CarryState {
   bestMs: number;
   /** An arm tackle he ran through (`yac.armTackle`): his top speed × `factor` until `untilMs`. Absent: none. */
   armSlow?: { untilMs: number; factor: number };
+  /** Gathering himself after going up for the catch or securing it (`next.ct`): his top speed × `factor` until `untilMs`. Absent: none. */
+  gather?: { untilMs: number; factor: number };
   /** Wrapped up and dragging (`config.next.tk`, sim/next/tk_grip.ts). Absent: nobody has him. */
   grip?: CarryGrip;
 }
@@ -513,8 +529,12 @@ export interface PlayState {
   control: Vec;
   /** The person's chosen pace for his carrier (`pace` input, `moves.pace`): a share of his speed. Absent: full. */
   pace?: number;
+  /** The man the pass in the air is really for (`next.ct`): whose route meets it, whoever a tap on the field named. */
+  catchFor?: { launchMs: number; id: string };
   /** How the person wants the pass in the air caught, and which throw it was for (`next.ct`). Absent until he says. */
   catchCall?: { call: CatchCall; launchMs: number };
+  /** The pass in the air as it is drawn (`next.ct.meet`): how high it will meet him, how he has put his hands out, and for a tip the height it went up from. Decides nothing. */
+  catchDraw?: { launchMs: number; yds: number; reach: 'high' | 'low' | 'level' | null; tipYds?: number };
   /** Set from the catch until the ball is down. */
   yac: CarryState | null;
   /** A live loose ball (`next.bl`), kept after the whistle. Absent: none this play. */
@@ -531,6 +551,8 @@ export interface PlayState {
   atLine?: AtLine;
   /** Pass protection and pass rush, from the snap (`null` when nobody rushes, e.g. small-sided play). */
   line: LineState | null;
+  /** The passer in a rusher's arms, still up (`config.next.tk.sack`, sim/next/tk_sack.ts). Absent: nobody has him. */
+  grasp?: GraspState;
   /** The carrier's moves, from his first one (absent until then). */
   moves?: CarrierMoves;
   /** The carrier off balance (`sim/next/bc_stumble.ts`); absent until his first stumble, so never with the feature off. */
@@ -552,6 +574,11 @@ export interface PlayState {
   screen?: ScreenState;
   /** A shot play's safeties (`sim/next/pb_shot.ts`). */
   shot?: ShotState;
+  /**
+   * Tackle styles called with `config.next.tk` on (`DECISIONS.tackle` index by player id). Kept apart from `decisions`:
+   * those become his record, and records steer simmed games, which never play with the feature on.
+   */
+  tkStyles?: Readonly<Record<string, number>>;
   /** The defender the person controls, if any (`null` = the AI plays all eleven). */
   human: HumanDefender | null;
   /** The scramble drill (`next.mn.adjust.scramble`): since when (ms) and which way the passer is going. Absent: none, or the feature is off. */

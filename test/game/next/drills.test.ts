@@ -123,14 +123,14 @@ describe('the Next gameplay drills', () => {
   });
 
   it('jump ball: up while the ball is in the air wins it; saying nothing, or anything else, does not', () => {
-    const hand = (call: 'high' | 'secure' | 'run' | null) => (s: PlayState): PlayerInput[] => {
+    const hand = (call: 'high' | 'secure' | 'run' | null, at = 1500) => (s: PlayState): PlayerInput[] => {
       const thrown = s.events.some((e) => e.type === 'throw');
-      return [...(!thrown && s.timeMs >= 1500 ? [{ type: 'throw' as const, receiverId: 'o1' }] : []), ...(thrown && call ? [{ type: 'catchCall' as const, call }] : [])];
+      return [...(!thrown && s.timeMs >= at ? [{ type: 'throw' as const, receiverId: 'o1' }] : []), ...(thrown && call ? [{ type: 'catchCall' as const, call }] : [])];
     };
     for (const level of LEVELS) {
-      expect([level, play('highBall', hand('high'), { level }).verdict]).toEqual([level, 'pass']);
-      for (const call of ['secure', 'run', null] as const) {
-        const other = play('highBall', hand(call), { level });
+      for (const at of [600, 1000, 1500, 2200]) expect([level, at, play('highBall', hand('high', at), { level }).verdict]).toEqual([level, at, 'pass']);
+      for (const call of ['secure', 'run', null] as const) for (const at of [600, 1000, 1500, 2200]) {
+        const other = play('highBall', hand(call, at), { level });
         expect(other.verdict).toBe('miss');
         // And he really doesn't catch it: no "Try again" over a big gain.
         expect(other.tape.some((e) => e.type === 'catch')).toBe(false);

@@ -297,11 +297,14 @@ export function lessonBase(t: TutorialConfig, i: number): GameConfig {
   return deepMerge(DEFAULT_GAME_CONFIG, t.base, lesson.layer);
 }
 
+/** A Next drill's own feature numbers, over the feature layers too: some switch on with every number of theirs. */
+export const drillOwn = (lesson: Pick<LessonConfig, 'layer'>): DeepPartial<LayeredConfig>[] => (lesson.layer.next ? [{ next: lesson.layer.next }] : []);
+
 /** A lesson's engine config (you throw and you carry) and its setup. `extra`: layers on top (the game screen's difficulty layer). */
 export function lessonPlay(t: TutorialConfig, i: number, extra: readonly DeepPartial<LayeredConfig>[] = []): { config: ResolvedConfig; setup: PlaySetup; lesson: LessonConfig } {
   const lesson = t.lessons[i];
   if (!lesson) throw new Error(`no lesson ${i}`);
-  return { config: resolveConfig(lessonBase(t, i), YOU_PLAY, ...extra), setup: { ...t.setup, ...lesson.setup }, lesson };
+  return { config: resolveConfig(lessonBase(t, i), YOU_PLAY, ...extra, ...drillOwn(lesson)), setup: { ...t.setup, ...lesson.setup }, lesson };
 }
 
 /** A completed forward pass, by the engine's events: a throw (no scramble before it), then that receiver's catch. */

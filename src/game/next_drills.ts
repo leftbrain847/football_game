@@ -6,7 +6,7 @@
 import { DEFAULT_GAME_CONFIG, type DeepPartial, type GameConfig, type KickPress, type LayeredConfig, type PlayState, type SimEvent } from '../../engine/src';
 import { nextHas, type NextSettings } from './next';
 import { kickDown, newGame, type KickTaken } from './session';
-import { completedPass, DEFAULT_TUTORIAL, lessonBase, type DrillId, type LessonConfig, type TutorialConfig } from './tutorial';
+import { completedPass, DEFAULT_TUTORIAL, drillOwn, lessonBase, type DrillId, type LessonConfig, type TutorialConfig } from './tutorial';
 
 export interface NextDrill {
   /** The Next feature it teaches (src/game/next/<id>.ts). */
@@ -193,9 +193,9 @@ export const NEXT_DRILLS: readonly NextDrill[] = [
         formation: { offenseCount: 2, defenseCount: 1 },
         plays: { entries: [...DEFAULT_GAME_CONFIG.plays.entries, { id: 'drillFade', label: 'Go', type: 'pass', depth: 'deep', routes: { X: 'go' }, qbSlideId: null, fake: null, reads: ['X'] }] },
         // Going up for it wins it; anything else and he doesn't come down with it.
-        // The lessons' own rule (the nearest man has it) gives way to the real contest here.
+        // The lessons' own rule (the nearest man has it) gives way to the real contest here, with no lucky tips, nothing jarred loose and his feet always down.
         resolution: DEFAULT_GAME_CONFIG.resolution,
-        next: { ct: { enabled: true, calls: { high: { contested: 5, open: 5, ground: -5 }, secure: { contested: -5, open: -5, ground: 5 }, run: { contested: -5, open: -5, ground: 5 } }, auto: { highFromYds: 1000 } } },
+        next: { ct: { enabled: true, calls: { high: { contested: 50, open: 50, ground: -50, reachScale: 4 }, secure: { contested: -50, open: -50, ground: 50, reachScale: 0.05 }, run: { contested: -50, open: -50, ground: 50, reachScale: 0.05 } }, auto: { highFromYds: 1000 }, tip: { chance: 0 }, feet: { minChance: 1, maxChance: 1, outYds: 3 }, hit: { chance: 0, perYps: 0, perHands: 0, perStrength: 0 } } },
       },
       onlyDot: 'o1', passYds: null, jukePasses: false, throwDrill: true,
       passWhen: wentUpForIt,
@@ -327,7 +327,7 @@ export const NEXT_DRILLS: readonly NextDrill[] = [
 export function drillKick(t: TutorialConfig, i: number, press: KickPress | null, layers: readonly DeepPartial<LayeredConfig>[] = []): KickTaken {
   const base: GameConfig = lessonBase(t, i), setup = { ...t.setup, ...t.lessons[i]!.setup };
   const g = newGame(setup.seed, base), drive = { ...g.series.drive, offense: 0 as const, down: 4, distance: setup.distance, yardsToGoal: setup.yardsToGoal };
-  return kickDown({ ...g, series: { ...g.series, drive } }, base, { drivesPerTeam: 1 }, 'fieldGoal', null, undefined, [...layers, ...(press ? [{ next: { ki: { press } } }] : [])]);
+  return kickDown({ ...g, series: { ...g.series, drive } }, base, { drivesPerTeam: 1 }, 'fieldGoal', null, undefined, [...layers, ...drillOwn(t.lessons[i]!), ...(press ? [{ next: { ki: { press } } }] : [])]);
 }
 
 /** The drills for the features in force, as a tutorial of their own (null: none to play). */
