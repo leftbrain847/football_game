@@ -11,7 +11,7 @@ export interface CatchPadConfig {
   marks: Record<CatchPlan['by'], string>;
   /** Words that pop at the catch. */
   pops: { toeIn: string; toeOut: string; jarred: string; tip: string; high: string };
-  /** Keys, lower case. */
+  /** Keys, lower case: none that means something else the moment he has it (pitches, moves). */
   keys: Record<string, CatchCall>;
 }
 
@@ -19,7 +19,7 @@ export const DEFAULT_CATCH_PAD: CatchPadConfig = {
   words: { high: 'Go up', secure: 'Secure', run: 'Run' },
   marks: { person: '✓ ', auto: '• ' },
   pops: { toeIn: 'Toe tap!', toeOut: 'Out of bounds', jarred: 'Jarred loose!', tip: 'Tipped!', high: 'Went up and got it!' },
-  keys: { w: 'high', s: 'secure', d: 'run' },
+  keys: { i: 'high', k: 'secure', j: 'run', l: 'run' },
 };
 
 /** What a way on the d-pad asks for: up and its diagonals, down and its diagonals, else on the run. */

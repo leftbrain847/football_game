@@ -1,7 +1,8 @@
 /** Catch types (`next.ct`, sim/next/ct_catch.ts): off means off, what each call does, and that a played call replays. */
 import { describe, expect, it } from 'vitest';
-import { autoCatchCall, CATCH_CALLS, catchPlan, contestantsAt, createPlay, DEFAULT_GAME_CONFIG, resolveConfig, resolveContest, step, type CatchCall, type PlayerInput, type PlayState, type ResolvedConfig } from '../../src';
-import { catchEdge } from '../../src/sim/next/ct_catch';
+import { autoCatchCall, CATCH_CALLS, catchPlan, contestantsAt, contestOdds, createPlay, DEFAULT_GAME_CONFIG, diskParams, resolveConfig, resolveContest, step, type CatchCall, type PlayerInput, type PlayState, type ResolvedConfig } from '../../src';
+import { catchEdge, gather } from '../../src/sim/next/ct_catch';
+import { speedScale } from '../../src/sim/yac';
 import { fullConfig } from '../helpers';
 
 const OFF = fullConfig();
@@ -104,8 +105,40 @@ describe('catch types', () => {
   });
 
   it('alone: securing it drops the fewest', () => {
-    expect(rate(20, 'secure').caught).toBeGreaterThanOrEqual(rate(20, 'run').caught);
-    expect(rate(20, 'high').caught).toBeLessThanOrEqual(rate(20, 'secure').caught);
+    const alone = arriving(ON, 20, 15), to = (alone.ball as { to: { x: number; y: number } }).to;
+    const drop = (call: CatchCall) => {
+      const { ground, ...edge } = catchEdge(alone, { receiverId: (alone.ball as { targetId: string }).targetId, call, by: 'person' }, to, ON);
+      const flight = { from: { x: 25, y: alone.losY - 7 }, style: ON.qb.defaultThrowStyle, catchEdge: { ...edge, ground } };
+      return contestOdds(contestantsAt(alone, to, ON, null, flight), ON, ground).ground;
+    };
+    expect(drop('secure')).toBeLessThan(drop('run') * 0.8);
+    expect(drop('run')).toBeLessThan(drop('high'));
+  });
+
+  it('a ball he can’t reach is no easier or harder for a defender; going up reaches further', () => {
+    const s = arriving(ON, 1, 15), to = (s.ball as { to: { x: number; y: number } }).to, me = (s.ball as { targetId: string }).targetId;
+    const off = (yds: number) => ({ ...s, disks: s.disks.map((d) => (d.id === me ? { ...d, pos: { x: to.x - yds, y: to.y } } : d)) });
+    expect(catchEdge(off(12), { receiverId: me, call: 'secure', by: 'person' }, to, ON).ground).toBe(0);
+    const reach = Math.min(diskParams(ON, s.disks.find((d) => d.id === me)!).catchRadiusYds, ON.resolution.incompleteRadiusYds);
+    const inIt = (call: CatchCall) => { const o = off(reach * 1.05); return contestantsAt(o, to, ON, null, { from: { x: 25, y: s.losY - 7 }, style: ON.qb.defaultThrowStyle, catchEdge: catchEdge(o, { receiverId: me, call, by: 'person' }, to, ON) }).some((c) => c.id === me); };
+    expect([inIt('high'), inIt('secure')]).toEqual([true, false]);
+  });
+
+  it('he gathers himself: his top speed is held for a while, apart from an arm tackle’s; nobody else is slowed', () => {
+    const s = arriving(ON, 20, 15), me = (s.ball as { targetId: string }).targetId, other = s.disks.find((d) => d.role === 'TE')!.id;
+    const held = (id: string): PlayState => ({ ...s, ball: { status: 'held', carrierId: id }, yac: { kind: 'catch', lane: null, carrierId: id, catchMs: s.timeMs, catchYards: 15, targetId: me, odds: 1, bestY: s.losY + 15, bestMs: s.timeMs } });
+    const plan = { receiverId: me, call: 'high', by: 'auto' } as const, H = ON.next.ct.calls.high;
+    const g = gather(held(me), plan, ON), d = g.disks.find((x) => x.id === me)!;
+    const scale = (at: number) => speedScale(d, at, ON, g.yac) / speedScale(d, at, ON, held(me).yac);
+    expect(scale(s.timeMs + H.gatherMs - 1)).toBeCloseTo(H.speedShare);
+    expect(scale(s.timeMs + H.gatherMs)).toBe(1);
+    expect(g.yac!.armSlow).toBeUndefined();
+    const theirs = held(other);
+    expect(gather(theirs, plan, ON)).toBe(theirs);
+  });
+
+  it('where the nearest man simply takes it, there is no catch type', () => {
+    expect(catchPlan(arriving(ON, 1), fullConfig({ next: { ct: { enabled: true } }, resolution: { winner: 'nearest' } }))).toBeNull();
   });
 
   it('height counts going up, and only then', () => {

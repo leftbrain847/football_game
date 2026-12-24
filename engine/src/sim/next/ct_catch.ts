@@ -49,10 +49,10 @@ export interface CatchPlan {
   by: 'person' | 'auto';
 }
 
-/** Who goes for the pass in the air and how, as things stand now; `null` with the feature off or no pass up. */
+/** Who goes for the pass in the air and how, as things stand now; `null` with the feature off, no pass up, or the nearest man simply taking it (`resolution.winner`). */
 export function catchPlan(state: PlayState, config: ResolvedConfig): CatchPlan | null {
   const ball = state.ball;
-  if (!config.next.ct.enabled || state.phase !== 'live' || ball.status !== 'inFlight' || ball.lateral) return null;
+  if (!config.next.ct.enabled || state.phase !== 'live' || ball.status !== 'inFlight' || ball.lateral || config.resolution.winner === 'nearest') return null;
   const mine = state.catchCall?.launchMs === ball.launchMs ? state.catchCall.call : null;
   return { receiverId: ball.targetId, call: mine ?? autoCatchCall(state, ball.to, config), by: mine ? 'person' : 'auto' };
 }
@@ -75,7 +75,10 @@ export function catchEdge(state: PlayState, plan: CatchPlan, to: Vec, config: Re
   // A tip is anyone's: no call, no position, just whoever gets a hand to it.
   if (state.ball.status === 'inFlight' && state.ball.tip) return { id: plan.receiverId, bonus: 0, reachScale: 1, ground: 0, contested };
   const inside = contested && me && state.ball.status === 'inFlight' ? C.position.score * bodyPosition(me.pos, near.d.pos, state.ball.from, to, C.position.fullYds) : 0;
-  return { id: plan.receiverId, bonus: (contested ? spec.contested : spec.open) + height + inside, reachScale: spec.reachScale * C.track.reachScale, ground: spec.ground + C.track.ground, contested };
+  // A ball he can't reach is no easier or harder for anyone else.
+  const reachScale = spec.reachScale * C.track.reachScale;
+  const reaches = !!me && distance(me.pos, to) <= Math.min(diskParams(config, me).catchRadiusYds, config.resolution.incompleteRadiusYds) * reachScale;
+  return { id: plan.receiverId, bonus: (contested ? spec.contested : spec.open) + height + inside, reachScale, ground: reaches ? spec.ground + C.track.ground : 0, contested };
 }
 
 /** Just caught by the planned receiver: he gathers himself as the call has it (his speed now, and his top speed for a while). */
@@ -85,6 +88,6 @@ export function gather(state: PlayState, plan: CatchPlan, config: ResolvedConfig
   return {
     ...state,
     disks: state.disks.map((d) => (d.id === plan.receiverId ? { ...d, vel: { x: d.vel.x * spec.speedShare, y: d.vel.y * spec.speedShare } } : d)),
-    yac: { ...state.yac, armSlow: { factor: spec.speedShare, untilMs: state.timeMs + spec.gatherMs } },
+    yac: { ...state.yac, gather: { factor: spec.speedShare, untilMs: state.timeMs + spec.gatherMs } },
   };
 }

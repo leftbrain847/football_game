@@ -1,8 +1,11 @@
 /** Catch calls on the d-pad while the pass is up (feature `ct`): the words, then the game screen run headless. */
 import { describe, expect, it } from 'vitest';
-import { hooks, key, live, places, press, rec, stop, wait } from '../tap_screen_harness';
+import { hooks, key, lineUp, live, places, press, rec, stop, wait } from '../tap_screen_harness';
+import { DEFAULT_CONTROLS, DEFAULT_MOVE_CONTROLS } from '../../../src/game';
+import { NEXT_CT } from '../../../src/game/next/ct';
+import { DEFAULT_NEXT_CT } from '../../../engine/src';
 import { PAD_WAYS } from '../../../src/game/pad_swipe';
-import { catchPadWords, catchWay } from '../../../src/game/next/ct_pad';
+import { catchPadWords, catchWay, DEFAULT_CATCH_PAD } from '../../../src/game/next/ct_pad';
 import { inputOf, INPUT_TYPES, LogWriter } from '../../../src/league/playlog';
 import type { PlayerInput, PlayState } from '../../../engine/src';
 
@@ -29,6 +32,13 @@ describe('the words', () => {
     expect(catchPadWords(PAD_WAYS, { call: 'high', by: 'person' })).toEqual(['Run', '', 'Secure', '', 'Run', '', '✓ Go up', '']);
     expect(catchPadWords(PAD_WAYS, { call: 'run', by: 'auto' })[0]).toBe('• Run');
   });
+  it('its keys mean nothing else the moment he has it', () => {
+    const taken = [...DEFAULT_CONTROLS.receivers, ...Object.keys(DEFAULT_CONTROLS.steer), ...Object.keys(DEFAULT_MOVE_CONTROLS.keys), ...DEFAULT_CONTROLS.throwAway, ...DEFAULT_CONTROLS.back, 'm', 'c'];
+    expect(Object.keys(DEFAULT_CATCH_PAD.keys).filter((k) => taken.includes(k))).toEqual([]);
+  });
+  it('the layer logged with a snap has every number, so tuning them later leaves it be', () => {
+    expect(NEXT_CT.layer.next!.ct).toEqual({ ...DEFAULT_NEXT_CT, enabled: true });
+  });
   it('a call is logged and read back', () => {
     const w = new LogWriter();
     w.input(0, 31, { type: 'catchCall', call: 'secure' });
@@ -51,12 +61,68 @@ for (const [w, hgt] of [[390, 844], [844, 390]] as const) {
       const mid = arm(0, 0);
       mid.move(places().moves.x, places().moves.y + 40);
       mid.up(places().moves.x, places().moves.y + 40);
-      key('d');
+      key('l');
       await wait(120);
       expect(calls()).toEqual(['high', 'secure', 'run']);
     });
   });
 }
+
+describe('around the catch', () => {
+  it('up mashed through an incompletion is not a hurry-up, as with the feature off', async () => {
+    let seen = 0;
+    for (let seed = 1; seed < 9 && seen < 2; seed++) {
+      nextGame({ on: true, off: [] });
+      await lineUp(390, 844, 'pass', { clocked: true, seed });
+      key(' ');
+      await wait(700);
+      if (h().play().ball.status === 'held' && h().play().phase === 'live') {
+        h().send({ type: 'throw', receiverId: h().play().disks.find((d) => d.role === 'WR')!.id, style: 'bullet' });
+        await wait(60);
+        const mash = async () => { arm(0, -42).up(); await wait(200); };
+        for (let i = 0; i < 40 && h().play().phase === 'live' && !h().play().yac; i++) await mash();
+        if (h().play().result?.outcome === 'incomplete') {
+          seen++;
+          for (let i = 0; i < 4; i++) await mash();
+          expect((hooks as unknown as { stage: () => { kind: string } }).stage().kind).toBe('result');
+        }
+      }
+      stop();
+    }
+    expect(seen).toBeGreaterThan(0);
+  });
+  it('a swipe made in the air and lifted after the catch called the catch, and is no move', async () => {
+    nextGame({ on: true, off: [] });
+    let caught = 0;
+    for (const [ms, nth] of [[700, 0], [900, 1], [1100, 2], [900, 3]] as const) {
+      await thrown(390, 844, ms, nth);
+      const left = () => { const b = h().play().ball; return b.status === 'inFlight' ? b.arriveMs - h().play().timeMs : 0; };
+      while (left() > 260) await wait(8);
+      const f = arm(0, 0);
+      f.move(places().moves.x, places().moves.y - 50);
+      await wait(60);
+      expect(calls()).toEqual(['high']);
+      for (let i = 0; i < 60 && !h().play().yac && h().play().phase === 'live'; i++) await wait(4);
+      if (h().play().yac && h().play().phase === 'live') {
+        caught++;
+        f.up(places().moves.x, places().moves.y - 50);
+        await wait(200);
+        expect((rec.sent as PlayerInput[]).filter((i) => i.type === 'move' || i.type === 'lateral')).toEqual([]);
+      }
+      stop();
+    }
+    expect(caught).toBeGreaterThan(0);
+  });
+  it('a finger the browser took away is forgotten', async () => {
+    nextGame({ on: true, off: [] });
+    await thrown();
+    const f = arm(0, 0);
+    f.cancel();
+    f.move(places().moves.x, places().moves.y - 50);
+    await wait(60);
+    expect(calls()).toEqual([]);
+  });
+});
 
 describe('off, or not now', () => {
   it('with the switch off, or this part off, the d-pad says nothing in the air', async () => {
@@ -64,7 +130,7 @@ describe('off, or not now', () => {
       nextGame(v);
       await thrown();
       arm(0, -42).up();
-      key('w');
+      key('i');
       await wait(120);
       expect(calls()).toEqual([]);
       stop();

@@ -49,7 +49,7 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Nothing merged yet.
 
 ### CT
-- Catch types (`next.ct`, `sim/next/ct_catch.ts`): `catchPlan` (the person's `catchCall` input for this throw, else `autoCatchCall`) is read once in `arriveBall`: `catchEdge` goes into the contest as `Flight.catchEdge` (one man's edge, plus the ball's own score), `gather` slows him after it through `yac.armSlow`. No rolls of its own. Event `catchCall` when the ball comes down. Tests: `engine/test/next/ct_catch.test.ts`.
+- Catch types (`next.ct`, `sim/next/ct_catch.ts`): `catchPlan` (the person's `catchCall` input for this throw, else `autoCatchCall`) is read once in `arriveBall`: `catchEdge` goes into the contest as `Flight.catchEdge` (one man's edge, plus the ball's own score), `gather` slows him after it through `CarryState.gather` (`speedScale`). No rolls of its own. Event `catchCall` when the ball comes down. Tests: `engine/test/next/ct_catch.test.ts`.
 
 ### RU
 - Nothing merged yet.
@@ -97,6 +97,39 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Nothing merged yet.
 
 ### PT
+- Nothing merged yet.
+
+### BL
+- Nothing merged yet.
+
+### PU
+- Nothing merged yet.
+
+### RF
+- Nothing merged yet.
+
+### MQ
+- Nothing merged yet.
+
+### ST
+- Nothing merged yet.
+
+### BZ
+- Nothing merged yet.
+
+### FX
+- Nothing merged yet.
+
+### RD
+- Nothing merged yet.
+
+### TR
+- Nothing merged yet.
+
+### PL
+- Nothing merged yet.
+
+### PD
 - Nothing merged yet.
 
 ## Next
