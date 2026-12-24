@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_GAME_CONFIG, DEFAULT_PLAYS, canLineCall, createPlay, defenseLayer, keptIn, lineCall, preSnapSpot, protection, resolveConfig, rushersOf, shedScale, step, type DefenseCall, type PlayState, type PlayerInput, type ResolvedConfig } from '../src';
+import { DEFAULT_GAME_CONFIG, DEFAULT_PLAYS, answerShow, canLineCall, createPlay, defenseLayer, firstSteps, keptIn, lineCall, lineTick, preSnapSpot, protection, resolveConfig, rushersOf, shedScale, step, type DefenseCall, type PlayState, type PlayerInput, type ResolvedConfig } from '../src';
 
 /** At the line (`next.ps`, sim/next/ps_line.ts). */
 const ON = { next: { ps: { enabled: true } } };
@@ -25,10 +25,11 @@ describe('off', () => {
     const all: PlayerInput[] = [lineCall('slide', 1), lineCall('mike', 0, 'd4'), lineCall('keepIn', 1, 'o5'), lineCall('shift', 1), lineCall('corners', -1), lineCall('showBlitz', 1)];
     for (let seed = 1; seed <= 6; seed++) expect(JSON.stringify(played(lined(c, PASS, all, seed), c))).toBe(JSON.stringify(played(lined(c, PASS, [], seed), c)));
   });
-  it('a config saved before the slot existed plays on, calls or not', () => {
-    const c = cfgOf(call('cover3', 1)), { next: _, ...old } = c;
-    const was = played(lined(c, PASS), c);
-    for (const calls of [[], [lineCall('slide', 1), lineCall('showBlitz', 1)]]) expect(JSON.stringify(played(lined(old as ResolvedConfig, PASS, calls), old as ResolvedConfig))).toBe(JSON.stringify(was));
+  it('its hooks read a config from before the slots as off', () => {
+    const c = cfgOf(call('cover3', 1)), { next: _, ...rest } = c, old = rest as ResolvedConfig, s = snapped(lined(c, PASS), c), d = s.disks.find((x) => x.role === 'LB')!;
+    expect([preSnapSpot(d, s, () => [], old), protection(s, [], [], old), shedScale(s, d.id, old)]).toEqual([null, null, 1]);
+    expect([answerShow(s, old), firstSteps(s, old), lineTick(s, old)].every((x) => x === s)).toBe(true);
+    expect(canLineCall(lined(c, PASS), lineCall('slide', 1), old)).toBe(false);
   });
   it('on with no call, an engine-run passer: every play of the book is the same as off', () => {
     for (const d of [call('cover3', 1), call('man', 2)]) {
@@ -125,6 +126,12 @@ describe('protection', () => {
   it('a new play drops the protection called for the last one', () => {
     const s = step(lined(six, PASS, [lineCall('slide', 1), lineCall('mike', 0, 'd5'), lineCall('corners', -1)]), [{ type: 'callPlay', playId: 'slants' }], six);
     expect(s.atLine).toMatchObject({ slide: 0, mike: null, keepIn: [], corners: -1 });
+  });
+  it('with the pocket shaped too (next.ol), a call names the same edges', () => {
+    const both = cfgOf(call('man', 1), ON, { next: { ol: { enabled: true } } }), s0 = lined(both, PASS);
+    const plain = snapped(s0, both), called = snapped(step(s0, [lineCall('slide', 1)], both), both);
+    expect(called.line!.edges).toEqual(plain.line!.edges);
+    expect(called.line!.edges!.length).toBeGreaterThan(0);
   });
   it('is for passes: refused on a run, and for a wide receiver', () => {
     const c = cfgOf(call('cover3'), ON), run = lined(c, RUN), pass = lined(c, PASS);
