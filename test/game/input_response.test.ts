@@ -1,29 +1,19 @@
 // Input to response, the pure parts (src/game/input_response.ts). The game screen itself: ./input_response_screen.test.ts.
 import { describe, expect, it } from 'vitest';
 import type { PlayerInput, RenderView } from '../../engine/src';
-import { blendShare, DEFAULT_INPUT_RESPONSE, freshPress, pushedAfter, responseNow, sameHold, tickEarly, viewBetween } from '../../src/game/input_response';
+import { blendShare, DEFAULT_INPUT_RESPONSE, freshPress, responseNow, sameHold, tickEarly, viewBetween } from '../../src/game/input_response';
 
 const snap: PlayerInput = { type: 'snap' };
-const steer = (x: number, y = 0): PlayerInput => ({ type: 'steer', x, y });
+const C = { ...DEFAULT_INPUT_RESPONSE, early: true };
 
-describe('what counts as a fresh press', () => {
-  it('a press by itself; a stick only as the push from rest', () => {
-    expect(freshPress([snap], {}, C)).toBe(true);
-    expect(freshPress([steer(1)], {}, C)).toBe(true);
-    expect(freshPress([steer(0.5, 0.5)], pushedAfter({}, [steer(1)]), C)).toBe(false);
-    expect(freshPress([steer(0)], { steer: true }, C)).toBe(false);
-    expect(freshPress([{ type: 'pace', share: 1 }, { type: 'setRoute', diskId: 'a', routeId: null }], {}, C)).toBe(false);
-    expect(freshPress([], {}, C)).toBe(false);
-  });
-  it('the sticks are remembered one by one, and let go again', () => {
-    const out = pushedAfter({}, [steer(1), { type: 'qbMove', x: 0, y: 1 }]);
-    expect(out).toEqual({ steer: true, qbMove: true });
-    expect(pushedAfter(out, [steer(0)])).toEqual({ steer: false, qbMove: true });
-    expect(freshPress([steer(1)], pushedAfter(out, [steer(0)]), C)).toBe(true);
+describe('what counts as a press', () => {
+  it('a snap, a move, a throw, a take-over; never a stick, a pace or a line change', () => {
+    for (const i of [snap, { type: 'move', move: 'juke' }, { type: 'throwAt', x: 1, y: 2 }, { type: 'controlDefender', defenderId: 'a' }] as PlayerInput[]) expect(freshPress([i], C), i.type).toBe(true);
+    for (const i of [{ type: 'steer', x: 1, y: 0 }, { type: 'defSteer', x: 1, y: 0 }, { type: 'qbMove', x: 1, y: 0 }, { type: 'pace', share: 1 }, { type: 'setRoute', diskId: 'a', routeId: null }] as PlayerInput[]) expect(freshPress([i], C), i.type).toBe(false);
+    expect(freshPress([], C)).toBe(false);
+    expect(freshPress([{ type: 'steer', x: 1, y: 0 }, snap], C)).toBe(true);
   });
 });
-
-const C = { ...DEFAULT_INPUT_RESPONSE, early: true };
 
 describe('the switch', () => {
   it('is off on its own and on with Next gameplay', () => {
@@ -36,15 +26,15 @@ describe('the switch', () => {
 
 describe('when the tick comes early', () => {
   it('between ticks, with none owed', () => {
-    expect(tickEarly([snap], {}, 10, 26, 50, C)).toBe(true);
-    expect(tickEarly([snap], {}, -24, -8, 50, C)).toBe(false);
+    expect(tickEarly([snap], 10, 26, 50, C)).toBe(true);
+    expect(tickEarly([snap], -24, -8, 50, C)).toBe(false);
     // A debt just paid off this frame: the picture drawn last was still owing.
-    expect(tickEarly([snap], {}, -8, 8, 50, C)).toBe(false);
-    expect(tickEarly([snap], {}, 40, 56, 50, C)).toBe(false);
-    expect(tickEarly([], {}, 10, 26, 50, C)).toBe(false);
+    expect(tickEarly([snap], -8, 8, 50, C)).toBe(false);
+    expect(tickEarly([snap], 40, 56, 50, C)).toBe(false);
+    expect(tickEarly([], 10, 26, 50, C)).toBe(false);
   });
   it('off: never, whatever waits', () => {
-    expect(tickEarly([snap], {}, 10, 26, 50, { ...C, early: false })).toBe(false);
+    expect(tickEarly([snap], 10, 26, 50, { ...C, early: false })).toBe(false);
   });
 });
 

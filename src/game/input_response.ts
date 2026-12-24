@@ -2,13 +2,19 @@
  * Input to response (lane PF): a press waits for no tick it doesn't have to.
  *
  * The engine ticks every `tickMs` and the screen draws one tick behind it, so a press waited up to a whole tick to enter
- * `step` and only then began to show. When a fresh input is waiting (a snap, a move, a throw, a take-over, a stick's
- * first push) the screen now runs the next tick on the very next frame and owes the time back:
- *  - **the engine gets exactly what it got**: the input goes into the same tick number as before, and no tick is added
- *    (the clock goes `tickMs` into debt, so the tick after comes when it would have). An input that arrives while a tick
- *    is owed goes into the tick after, never a second early one;
+ * `step` and only then began to show. When a press is waiting (a snap, a move, a throw, a take-over) the screen now runs
+ * the next tick on the very next frame and owes the time back:
+ *  - **a press by itself reaches the engine on the same tick number**, and no tick is added (the clock goes `tickMs` into
+ *    debt, so the tick after comes when it would have). Timed snaps (their snap count) are presses too, so they run early;
+ *  - **what follows it may not**: an input that arrives while the tick is owed goes into the tick after, one later than
+ *    on the plain clock (up to a tick more waiting, longer in real time at slow game speeds). So with a thumb dragging a
+ *    stick through a press, later samples can land a tick later and the play can differ. The log records what the engine
+ *    took, at the tick it took it, so it replays;
  *  - **nothing jumps**: the picture blends from where it was drawn last to the new tick, arriving when the plain clock
  *    would have arrived there. That straight line is never longer than the path it cuts across, so nobody moves faster.
+ *
+ * **The sticks never bring a tick forward.** A thumb's first sample out of the dead zone is often not where it is going;
+ * ticking on it at once left the final direction a whole tick behind (measured: docs/decisions/input_response.md).
  *
  * Pure and clock-free. Off by default (`early: false`: the screen exactly as it was); on with Next gameplay's master
  * switch (`withNext`), until J picks what becomes the default.
@@ -21,54 +27,28 @@ export interface InputResponseConfig {
   early: boolean;
   /** On too while Next gameplay is switched on. */
   withNext: boolean;
-  /** Input types that are a press by themselves. */
+  /** Input types that are a press by themselves (never a stick's: see above). */
   presses: readonly PlayerInput['type'][];
-  /** Stick input types that count only as the push from rest (dragging an already pushed stick waits for its tick). */
-  pushes: readonly StickType[];
 }
-
-export type StickType = 'steer' | 'defSteer' | 'qbMove';
 
 export const DEFAULT_INPUT_RESPONSE: InputResponseConfig = {
   early: false,
   withNext: true,
   presses: ['snap', 'move', 'lateral', 'scramble', 'throw', 'throwAt', 'throwAway', 'controlDefender', 'defAction'],
-  pushes: ['steer', 'defSteer', 'qbMove'],
 };
 
 /** The config in force: early ticks on their own, or with Next gameplay on. */
 export const responseNow = (c: InputResponseConfig, nextIsOn: boolean): InputResponseConfig => ({ ...c, early: c.early || (c.withNext && nextIsOn) });
 
-/** Which sticks the engine was last told are pushed. */
-export type Pushed = Readonly<Partial<Record<StickType, boolean>>>;
-
-const stickOf = (i: PlayerInput): { type: StickType; out: boolean } | null =>
-  i.type === 'steer' || i.type === 'defSteer' || i.type === 'qbMove' ? { type: i.type, out: i.x !== 0 || i.y !== 0 } : null;
-
-/** The sticks after the engine takes `inputs`. */
-export function pushedAfter(before: Pushed, inputs: readonly PlayerInput[]): Pushed {
-  const next: Partial<Record<StickType, boolean>> = { ...before };
-  for (const i of inputs) {
-    const s = stickOf(i);
-    if (s) next[s.type] = s.out;
-  }
-  return next;
-}
-
 /** Whether something in `pending` is worth an early tick. */
-export function freshPress(pending: readonly PlayerInput[], pushed: Pushed, c: InputResponseConfig): boolean {
-  return pending.some((i) => {
-    const s = stickOf(i);
-    return s ? s.out && !pushed[s.type] && c.pushes.includes(s.type) : c.presses.includes(i.type);
-  });
-}
+export const freshPress = (pending: readonly PlayerInput[], c: InputResponseConfig): boolean => pending.some((i) => c.presses.includes(i.type));
 
 /**
  * Whether to run the next tick now. `drawnMs`: the clock (ms into the tick) at the frame drawn last; `accMs`: with this
  * frame's time added. Only between ticks, and never while one is still owed (so the engine is at most one tick ahead).
  */
-export function tickEarly(pending: readonly PlayerInput[], pushed: Pushed, drawnMs: number, accMs: number, tickMs: number, c: InputResponseConfig): boolean {
-  return c.early && drawnMs >= 0 && accMs < tickMs && freshPress(pending, pushed, c);
+export function tickEarly(pending: readonly PlayerInput[], drawnMs: number, accMs: number, tickMs: number, c: InputResponseConfig): boolean {
+  return c.early && drawnMs >= 0 && accMs < tickMs && freshPress(pending, c);
 }
 
 /** How far the picture is from the blend's start to the newest tick, 0..1; the blend starts with the clock at `fromMs` (0: a plain tick). */

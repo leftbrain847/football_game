@@ -4,8 +4,10 @@
  * every 16 ms of a fake clock, the drawn pose is what the field is handed to blend (no pixels, no browser event queue,
  * no display). `MEASURE=1` sweeps more presses and prints the table.
  */
-import { describe, expect, it } from 'vitest';
-import { hooks, key, lineUp, places, press, rec, start, stop, wait } from './tap_screen_harness';
+import { describe, expect, it, vi } from 'vitest';
+import { camera, hooks, key, lineUp, places, press, rec, start, stop, wait } from './tap_screen_harness';
+import { LiveLog } from '../../src/game';
+import { COL, replayPlay, stateCheck } from '../../src/league';
 import { renderView, type PlayerInput, type PlayState, type RenderView } from '../../engine/src';
 import { GAME_SPEED } from '../../src/client/game_speed';
 import { NEXT_STORE } from '../../src/client/game/next/panel';
@@ -24,6 +26,8 @@ interface Scenario {
   name: string;
   /** The input type that is the press. */
   type: PlayerInput['type'];
+  /** A thumb on a stick: never brought forward. */
+  stick?: true;
   setup: (opts: Record<string, unknown>) => Promise<void>;
   /** The player's own man. */
   own: () => string;
@@ -53,7 +57,7 @@ const SCENARIOS: Scenario[] = [
     },
   },
   {
-    name: 'run stick steer', type: 'steer', own: () => hooks.play().yac!.carrierId,
+    name: 'run stick steer', type: 'steer', stick: true, own: () => hooks.play().yac!.carrierId,
     setup: carrying,
     act: async () => {
       const f = press(at(places().run, 40));
@@ -90,7 +94,7 @@ const SCENARIOS: Scenario[] = [
     },
   },
   {
-    name: 'defender steer', type: 'defSteer', own: () => hooks.play().human!.id,
+    name: 'defender steer', type: 'defSteer', stick: true, own: () => hooks.play().human!.id,
     setup: async (o) => {
       await start({ ...o, rep: { play: 'slants', name: 'Slants', side: 'defense', calls: [] } });
       // Your call, then their snap.
@@ -109,7 +113,7 @@ const SCENARIOS: Scenario[] = [
 ];
 
 interface Pose { x: number; y: number; facing: number; action: string }
-interface Frame { at: number; timeMs: number; tickTimeMs: number; pose: Pose; moving: boolean; all: RenderView['players'] }
+interface Frame { at: number; cam: number[]; timeMs: number; tickTimeMs: number; pose: Pose; moving: boolean; all: RenderView['players'] }
 interface Run {
   id: string;
   pressAt: number;
@@ -129,9 +133,11 @@ async function run(s: Scenario, response: InputResponseConfig, offset: number | 
   await s.setup({ config: { ...DEFAULT_GAME_SCREEN, realPlayers: false, response } });
   const id = s.own();
   const frames: Frame[] = [];
-  rec.drawn = (prev, curr, alpha, overlay) => {
+ rec.drawn = (prev, curr, alpha, overlay) => {
     const v = viewBetween(prev as RenderView, curr as RenderView, alpha);
-    frames.push({ at: performance.now(), timeMs: v.timeMs, tickTimeMs: (curr as RenderView).timeMs, pose: { ...poseOf(v, id), action: poseOf(curr as RenderView, id).action }, all: v.players, moving: (overlay as { move?: { carrierId: string; t: number } | null }).move?.carrierId === id && (overlay as { move: { t: number } }).move.t > 0 });
+    // (The camera as last posed: the field is drawn before this frame moves it.)
+    const eye = camera();
+    frames.push({ at: performance.now(), cam: [...eye.position.toArray(), ...eye.quaternion.toArray(), eye.fov], timeMs: v.timeMs, tickTimeMs: (curr as RenderView).timeMs, pose: { ...poseOf(v, id), action: poseOf(curr as RenderView, id).action }, all: v.players, moving: (overlay as { move?: { carrierId: string; t: number } | null }).move?.carrierId === id && (overlay as { move: { t: number } }).move.t > 0 });
   };
   rec.steps.length = 0;
   const t0 = performance.now();
@@ -193,7 +199,7 @@ const topSpeed = (r: Run) => Math.max(...r.frames.slice(1).map((f, i) => {
 }));
 
 describe.each(SCENARIOS)('input to response: $name', (s) => {
-  it('off: today\'s ticks. On: sooner, the same ticks\' worth of play, nothing faster on screen', { timeout: 600_000 }, async () => {
+  it('off: today\'s ticks. On: a press sooner and a stick as before, the same plays, the same camera, nothing faster on screen', { timeout: 600_000 }, async () => {
     const out: Record<string, Times[]> = {};
     const controls = { off: await run(s, OFF, null), on: await run(s, ON, null) };
     // With nothing pressed the two are the same screen.
@@ -213,6 +219,8 @@ describe.each(SCENARIOS)('input to response: $name', (s) => {
       expect(Math.abs(on.frames.at(-1)!.timeMs - off.frames.at(-1)!.timeMs)).toBeLessThanOrEqual(50);
       // No man covers more ground in a frame than he does at today's fastest.
       expect(topSpeed(on)).toBeLessThanOrEqual(topSpeed(off) * 1.02 + 1e-6);
+      // The camera is the plain clock's, frame for frame.
+      expect(on.frames.map((f) => f.cam)).toEqual(off.frames.map((f) => f.cam));
       (out['off'] ??= []).push(times(s, off, controls.off));
       (out['on'] ??= []).push(times(s, on, controls.off));
     }
@@ -227,6 +235,7 @@ describe.each(SCENARIOS)('input to response: $name', (s) => {
       }
     }
     const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
+    if (s.stick) return void expect(out['on']).toEqual(out['off']);
     // (His first drawn step can be the second tick's: only the first is brought forward, so that one is never later.)
     expect(mean(out['on']!.map((t) => t.drawn))).toBeLessThanOrEqual(mean(out['off']!.map((t) => t.drawn)));
     for (const k of ['enter', 'anim'] as const) {
@@ -236,8 +245,78 @@ describe.each(SCENARIOS)('input to response: $name', (s) => {
   });
 });
 
+/**
+ * A thumb that lands on a stick's centre and then drags out to the right. `jump`: the push is one sample. `curve`: the
+ * first sample out of the dead zone points 60 degrees off and comes round in four more, 8 ms apart, growing as it goes.
+ */
+const DRAGS = {
+  jump: [[0, 40]],
+  curve: [[60, 12], [45, 22], [30, 30], [15, 36], [0, 40]],
+} as const;
+const STICKS = [
+  { name: 'run stick', type: 'steer', setup: carrying },
+  {
+    name: 'pocket stick', type: 'qbMove',
+    setup: async (o: Record<string, unknown>) => {
+      await lineUp(390, 844, 'pass', o);
+      key(' ');
+      await wait(704);
+    },
+  },
+  { name: 'defender stick', type: 'defSteer', setup: SCENARIOS.find((x) => x.type === 'defSteer')!.setup },
+] as const;
+const DELAYS = [8, 16, 24, 40, 80] as const;
+const PHASES = Array.from({ length: MEASURE ? 16 : 3 }, (_, i) => i * (MEASURE ? 13 : 67));
+
+describe.each(STICKS)('touch the centre, then drag: $name', (stick) => {
+  it('on is never behind off: the same inputs reach the engine on the same ticks', { timeout: 600_000 }, async () => {
+    const trial = async (response: InputResponseConfig, drag: keyof typeof DRAGS, delay: number, phase: number) => {
+      const { DEFAULT_GAME_SCREEN } = await import('../../src/client/game/screen');
+      stop();
+      await stick.setup({ config: { ...DEFAULT_GAME_SCREEN, realPlayers: false, response } });
+      rec.steps.length = 0;
+      await wait(phase);
+      const c = places().run, f = press(c);
+      await wait(delay);
+      const pushedAt = performance.now();
+      for (const [i, [off, r]] of DRAGS[drag].entries()) {
+        if (i) await wait(8);
+        const a = (off * Math.PI) / 180;
+        f.move(c.x + r * Math.cos(a), c.y - r * Math.sin(a));
+      }
+      await wait(250);
+      const sent = rec.steps.flatMap((s) => (s.inputs as PlayerInput[]).flatMap((x) => (x.type === stick.type ? [{ at: s.at - pushedAt, tick: (s.state as PlayState).tick, x: x.x, y: x.y }] : [])));
+      // The push: out to the side (a run stick's resting thumb sends straight ahead). The end: the last thing sent.
+      const out = sent.find((x) => Math.abs(x.x) > 0.01)!, end = sent.at(-1)!;
+      return { first: out.at, last: end.at, sent: sent.map((x) => [x.tick, x.x, x.y]) };
+    };
+    const rows: string[] = [];
+    const bad: string[] = [];
+    for (const drag of Object.keys(DRAGS) as (keyof typeof DRAGS)[]) {
+      for (const delay of DELAYS) {
+        const got = { off: [] as { first: number; last: number }[], on: [] as { first: number; last: number }[] };
+        let differ = 0;
+        for (const phase of PHASES) {
+          const off = await trial(OFF, drag, delay, phase), on = await trial(ON, drag, delay, phase);
+          if (JSON.stringify(off.sent) !== JSON.stringify(on.sent)) differ++;
+          got.off.push(off);
+          got.on.push(on);
+        }
+        for (const k of ['first', 'last'] as const) {
+          const a = stats(got.off.map((t) => t[k])), b = stats(got.on.map((t) => t[k]));
+          rows.push(`${drag} +${delay} ms, ${k === 'first' ? 'first push' : 'final way'}: off ${a.med.toFixed(0)}/${a.max.toFixed(0)}, on ${b.med.toFixed(0)}/${b.max.toFixed(0)}`);
+          if (b.med > a.med || b.max > a.max) bad.push(rows.at(-1)!);
+        }
+        if (differ) bad.push(`${drag} +${delay} ms: other inputs or ticks in ${differ} of ${PHASES.length}`);
+      }
+    }
+    if (MEASURE) console.log(`${stick.name} (med/max ms from the first sample out of the dead zone)\n  ${rows.join('\n  ')}`);
+    expect(bad).toEqual([]);
+  });
+});
+
 describe.each([1, 0.25])('press after press, game speed %s', (speed) => {
-  it('three seconds of pushing and letting go: the same sim time within a tick, nothing faster on screen', { timeout: 120_000 }, async () => {
+  it('three seconds of snap, pushes and presses: the same sim time within a tick, nothing faster on screen', { timeout: 120_000 }, async () => {
     const play = async (response: InputResponseConfig) => {
       const { DEFAULT_GAME_SCREEN } = await import('../../src/client/game/screen');
       stop();
@@ -247,7 +326,7 @@ describe.each([1, 0.25])('press after press, game speed %s', (speed) => {
       const frames: Frame[] = [];
       rec.drawn = (prev, curr, alpha) => {
         const v = viewBetween(prev as RenderView, curr as RenderView, alpha);
-        frames.push({ at: performance.now(), timeMs: v.timeMs, tickTimeMs: (curr as RenderView).timeMs, pose: { x: 0, y: 0, facing: 0, action: '' }, moving: false, all: v.players });
+        frames.push({ at: performance.now(), cam: [], timeMs: v.timeMs, tickTimeMs: (curr as RenderView).timeMs, pose: { x: 0, y: 0, facing: 0, action: '' }, moving: false, all: v.players });
       };
       rec.steps.length = 0;
       key(' ');
@@ -256,7 +335,12 @@ describe.each([1, 0.25])('press after press, game speed %s', (speed) => {
         const f = press(at(c, i % 2 ? 40 : -40));
         await wait(70 + (i % 5));
         f.up();
-        await wait(70);
+        const m = places().moves, g = press(at(m, -30));
+        await wait(16);
+        g.move(m.x, m.y);
+        g.move(m.x + 40, m.y);
+        g.up();
+        await wait(54);
       }
       await wait(300);
       rec.drawn = null;
@@ -268,6 +352,61 @@ describe.each([1, 0.25])('press after press, game speed %s', (speed) => {
     // The picture's own clock never runs backwards.
     expect(on.frames.every((f, i) => i === 0 || f.timeMs >= on.frames[i - 1]!.timeMs - 1e-6)).toBe(true);
     expect(topSpeed({ ...on, steps: [] })).toBeLessThanOrEqual(topSpeed({ ...off, steps: [] }) * 1.02 + 1e-6);
+  });
+});
+
+describe('a snap played with it on', () => {
+  it('replays bit for bit from its logged row', { timeout: 120_000 }, async () => {
+    const rows: { wh: LiveLog['wh']; k: number; state: string }[] = [];
+    const snap = LiveLog.prototype.snap;
+    const spy = vi.spyOn(LiveLog.prototype, 'snap').mockImplementation(function (this: LiveLog, ...a: Parameters<typeof snap>) {
+      const k = snap.apply(this, a);
+      rows.push({ wh: this.wh, k, state: JSON.stringify(a[3]) });
+      return k;
+    });
+    const { DEFAULT_GAME_SCREEN } = await import('../../src/client/game/screen');
+    let early = 0;
+    for (const kind of ['pass', 'run'] as const) {
+      for (const phase of [0, 23]) {
+        stop();
+        await lineUp(390, 844, kind, { config: { ...DEFAULT_GAME_SCREEN, realPlayers: false, response: ON } });
+        rec.steps.length = 0;
+        await wait(phase);
+        key(' ');
+        const before = rows.length;
+        // Thumbs on both sticks until the whistle: pushes, flicks and (a pass) a throw.
+        for (let i = 0; i < 120 && rows.length === before; i++) {
+          const c = places().run, f = press(at(c, i % 2 ? 40 : -40, -20));
+          await wait(27 + (i % 9));
+          f.move(c.x + 5, c.y - 40);
+          await wait(20);
+          f.up();
+          const m = places().moves, g = press(at(m, -30));
+          await wait(8);
+          g.move(m.x, m.y);
+          await wait(8);
+          g.move(m.x + 40, m.y);
+          g.up();
+          if (i === 6 && kind === 'pass') {
+            const t = press({ x: 195, y: 250 });
+            await wait(60);
+            t.up();
+          }
+          await wait(23);
+        }
+        expect(rows.length).toBeGreaterThan(before);
+        const at_ = rec.steps.map((s) => s.at);
+        early += at_.slice(1).filter((x, i) => x - at_[i]! < 48).length;
+      }
+    }
+    spy.mockRestore();
+    // It did run ticks early, and every logged row plays back to the state the screen ended on.
+    expect(early).toBeGreaterThan(0);
+    for (const { wh, k, state } of rows) {
+      const r = replayPlay(wh, k);
+      expect(stateCheck(r.state)).toBe(wh.plays[k]![COL.check]);
+      expect(JSON.stringify(r.state)).toBe(state);
+    }
   });
 });
 

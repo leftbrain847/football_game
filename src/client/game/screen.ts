@@ -213,7 +213,7 @@ import { loadPace, pacePanel, savePace } from '../pace';
 import { controlsSidePanel, loadControlsSide, saveControlsSide } from '../controls_side';
 import { CONTROL_PLACES, loadLayouts, resetLayouts, saveLayout } from './control_places';
 import { DEFAULT_TAP_THROW, tapHold, tapRelease, tapThrowInput, type TapDot } from '../../game/tap_throw';
-import { blendShare, DEFAULT_INPUT_RESPONSE, pushedAfter, responseNow, sameHold, tickEarly, viewBetween, type InputResponseConfig, type Pushed } from '../../game/input_response';
+import { blendShare, DEFAULT_INPUT_RESPONSE, responseNow, sameHold, tickEarly, viewBetween, type InputResponseConfig } from '../../game/input_response';
 import { groundAt } from './ground_at';
 import { controlsOff, THROW_METHOD, throwMethod, throwStickOn } from '../../game/throw_method';
 import { loadThrowControl, saveThrowControl, throwControlPanel } from './throw_control';
@@ -1387,11 +1387,9 @@ export function runGame(
   let pending: PlayerInput[] = [];
   let acc = 0;
   // Input to response (src/game/input_response.ts): after an early tick, what the picture blends from until the next one
-  // (where it was drawn, and the clock then), what the camera frames while the tick is owed (the plain clock's), and which
-  // sticks the engine was last told are pushed.
+  // (where it was drawn, and the clock then), and what the camera frames while the tick is owed (the plain clock's).
   type CamSees = { state: PlayState; view: RenderView; prev: RenderView; dots: CatchDot[] };
   let lead: { view: RenderView; dots: CatchDot[]; fromMs: number; cam: CamSees } | null = null;
-  let pushed: Pushed = {};
   let keys: ReceiverKeys = {};
   let tints: Record<string, string> = {};
   let dots: { prev: CatchDot[]; curr: CatchDot[] } = { prev: [], curr: [] };
@@ -2133,7 +2131,6 @@ export function runGame(
     pending = [];
     acc = 0;
     lead = null;
-    pushed = {};
     snapMs = null;
     selectedId = null;
     whistledAt = null;
@@ -2203,7 +2200,6 @@ export function runGame(
     frames.begin(curr);
     currV = prevV = viewOf(curr, cfg());
     lead = null;
-    pushed = {};
     playId = d.snap.playId;
     callNow(playId);
     stage = advance(stage, { type: 'called' });
@@ -3173,7 +3169,6 @@ export function runGame(
     prev = curr;
     prevV = currV;
     lead = null;
-    pushed = pushedAfter(pushed, pending);
     liveLog?.inputs(curr.tick, pending);
     // Your league snap: every input at the tick the engine took it, for the step to run the snap again from them.
     if (lgMine && curr.phase !== 'resolved') taken.add(curr.tick, pending);
@@ -3687,7 +3682,7 @@ export function runGame(
    * score.
    */
   function earlyTick(now: number, drawnMs: number, tickMs: number): void {
-    if (shared !== null || drillRun || (lg && !lgMine) || lgTryOpen || !tickEarly(pending, pushed, drawnMs, acc, tickMs, responseNow(C.response, nextGame.on))) return;
+    if (shared !== null || drillRun || (lg && !lgMine) || lgTryOpen || !tickEarly(pending, drawnMs, acc, tickMs, responseNow(C.response, nextGame.on))) return;
     const from = lead?.view ?? prevV;
     // The ball changing hands under the blend: this one waits for its tick.
     if (!sameHold(from, currV)) return;
