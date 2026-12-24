@@ -94,7 +94,7 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Catch calls (feature `ct`, `src/game/next/ct_pad.ts`): while your pass is up the d-pad (or W, S, D) says go up / secure / run; `catchNow` in screen.ts, words by `drawPadCalls` (✓ yours, • his own pick). `catchTouches`: a finger that called it and lifts after the catch is not a pitch. Tests: `test/game/next/ct_pad.test.ts` (set `window.localStorage` yourself: the harness has none).
 
 ### RU
-- Nothing merged yet.
+- `src/game/next/ru.ts` is ready: the settings row "Run blocking" turns on `next.ru` (engine notes, RU). No drawing or control of its own.
 
 ### OL
 - Nothing merged yet.

@@ -15,6 +15,7 @@ import { moveFumbleFactor, moveTackleFactor } from './moves';
 import { glances } from './next/bc_stumble';
 import { massUnits, momentumUnits } from './body';
 import { leverage } from './height';
+import { downfieldBlock } from './next/ru_second_level';
 import * as det from '../math/det';
 import { DECISIONS, type Tendencies } from '../config/learning';
 import { gripOrDown, gripSpeed, gripTick } from './next/tk_grip';
@@ -43,7 +44,7 @@ export function afterCatchOf(d: Stone): AfterCatch {
 export function speedScale(d: Stone, now: number, config: ResolvedConfig, carry: CarryState | null = null): number {
   const y = config.yac;
   if (d.id === carry?.carrierId) return (carry.kind === 'run' ? y.carrier.runSpeedFactor : y.carrier.speedFactor) * (carry.armSlow && carry.armSlow.untilMs > now ? carry.armSlow.factor : 1) * (carry.grip ? gripSpeed(carry.grip, now, config) : 1);
-  if (d.block && d.block.untilMs > now) return d.side === 'defense' ? y.block.defenderSlow : y.block.blockerSlow;
+  if (d.block && d.block.untilMs > now) return d.side === 'defense' ? (d.block.slow ?? y.block.defenderSlow) : y.block.blockerSlow;
   if (active(d.stunUntilMs, now)) return y.tackle.stunSlow;
   return 1;
 }
@@ -278,9 +279,12 @@ export function yacTick(state: PlayState, config: ResolvedConfig): PlayState {
     });
     const target = disks[ti];
     if (!target) continue;
-    const untilMs = now + y.block.durationMs;
+    // A receiver's block on a run holds by his leverage and the matchup, never in the back (`next.ru.stalk`).
+    const held = state.line?.ru && yac.kind === 'run' && config.next.ru.stalk.enabled ? downfieldBlock(b, target, carrier, config) : undefined;
+    if (held === null) continue;
+    const untilMs = now + (held?.ms ?? y.block.durationMs);
     disks[bi] = { ...b, block: { withId: target.id, untilMs } };
-    disks[ti] = { ...target, block: { withId: b.id, untilMs } };
+    disks[ti] = { ...target, block: { withId: b.id, untilMs, ...(held ? { slow: held.slow } : {}) } };
     events.push({ type: 'block', blockerId: b.id, defenderId: target.id, timeMs: now });
   }
 

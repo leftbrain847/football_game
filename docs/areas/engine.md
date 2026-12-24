@@ -56,7 +56,8 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Catch types (`next.ct`, `sim/next/ct_catch.ts`): `catchPlan` (the person's `catchCall` input for this throw, else `autoCatchCall`) is read once in `arriveBall`: `catchEdge` goes into the contest as `Flight.catchEdge` (one man's edge, plus the ball's own score), `gather` slows him after it through `yac.armSlow`. No rolls of its own. Event `catchCall` when the ball comes down. Tests: `engine/test/next/ct_catch.test.ts`.
 
 ### RU
-- Nothing merged yet.
+- Second level (`next.ru`; `config/next/ru.ts`, `sim/next/ru_second_level.ts`): on a run, `ruStart` re-reads who has whom without crossing (`match`; two leaders on a gap run leave the end man for the first puller), linemen left over double a neighbour's man and one climbs (`combo`, `LineState.ru.combos`, `comboTick`), blocks past the line lead their man (`climb`), pullers take whoever is at the hole (`lead`), receivers block from the snap (`stalk`, `Stone.block.slow`). No roll is spent; passes are untouched. Hooks: `runLine`, `lineCommands`, `trenchTick`, `moveDisks`, `yacTick`. Test: `engine/test/next_ru_second_level.test.ts`.
+- Next: lanes that develop by scheme, and a cutback when the defense over-runs.
 
 ### OL
 - Nothing merged yet.
