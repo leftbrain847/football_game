@@ -15,6 +15,8 @@ export interface Hit {
   strength: number;
   /** Which way it goes on the field: a unit vector from the man who brings it (0,0 = they weren't moving). */
   dir: { x: number; y: number };
+  /** Where on the field (the offense's frame, yards). */
+  at?: { x: number; y: number };
 }
 
 export interface HitConfig {
@@ -71,11 +73,13 @@ export function strengthOf(kind: HitKind, by: Stone, on: Stone, c: HitConfig = D
 export function hitsOf(before: PlayState, events: readonly SimEvent[], c: HitConfig = DEFAULT_HITS): Hit[] {
   const out: Hit[] = [];
   const carrierId = before.yac?.carrierId ?? (before.ball.status === 'held' ? before.ball.carrierId : null);
+  // A stumble that ends in a fall names the man who tripped him, yards away by now: no contact.
+  const fell = events.some((e) => e.type === 'stumble' && e.phase === 'fall');
   for (const e of events) {
     const p = pairOf(e, carrierId);
-    if (!p) continue;
+    if (!p || (fell && p.kind === 'tackle')) continue;
     const by = before.disks.find((d) => d.id === p.byId), on = before.disks.find((d) => d.id === p.onId);
-    if (by && on) out.push({ ...p, ...strengthOf(p.kind, by, on, c) });
+    if (by && on) out.push({ ...p, ...strengthOf(p.kind, by, on, c), at: { x: on.pos.x, y: on.pos.y } });
   }
   return out;
 }
