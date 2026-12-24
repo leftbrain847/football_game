@@ -24,6 +24,8 @@ export interface SceneConfig {
   driftYdsPerS: number;
   returnYdsPerS: number;
   camera: Record<'place' | 'punt', { backYds: number; upYds: number; fovDeg: { portrait: number; landscape: number }; aimUpYds: number }>;
+  /** A punt climbs out of the picture: the camera never looks up past this, in yards, so the landing stays in it. */
+  lookUpYds: number;
   /** In the air: the camera follows this share of the ball's way up the field. */
   follow: { place: number; punt: number };
 }
@@ -41,7 +43,8 @@ export const DEFAULT_SCENE: SceneConfig = {
     place: { backYds: 12, upYds: 4.6, fovDeg: { portrait: 46, landscape: 30 }, aimUpYds: 0.5 },
     punt: { backYds: 12, upYds: 5.5, fovDeg: { portrait: 52, landscape: 34 }, aimUpYds: 0 },
   },
-  follow: { place: 0.3, punt: 0.72 },
+  lookUpYds: 7,
+  follow: { place: 0.3, punt: 0.66 },
 };
 
 interface Vec { x: number; y: number }
@@ -172,7 +175,7 @@ export function kickView(l: KickLineUp, base: RenderView, t: SceneTime, f: KickF
   return {
     ...base,
     tick: Math.round(clock * 60), timeMs: clock * 1000, phase: now.snapped ? 'live' : 'presnap', playType: 'run', playId: null,
-    losY: l.losY, firstDownY: l.kind === 'place' ? 1e3 : base.firstDownY, spotX: l.spotX, carry: false, events: [], ball: now.ball,
+    losY: l.losY, firstDownY: l.kind === 'place' || l.call === 'kickoff' ? 1e3 : base.firstDownY, spotX: l.spotX, carry: false, events: [], ball: now.ball,
     players: l.men.map((m): PlayerView => {
       const p = now.men.get(m.id)!, q = was.men.get(m.id)!;
       const vel = { x: (p.x - q.x) / dt, y: (p.y - q.y) / dt }, speed = Math.hypot(vel.x, vel.y);
@@ -206,7 +209,7 @@ export function kickShot(l: KickLineUp, t: SceneTime, f: KickFlight | null, conf
   const pos = { x: home.x + ux * along, y: home.y + uy * along, up: home.up + (l.kind === 'punt' ? Math.min(9, along * 0.3) : Math.min(2, along * 0.1)) };
   // Place kicks keep the posts in the picture and lean to the ball; a punt is watched all the way.
   const lean = ease * (l.kind === 'punt' ? 0.85 : 0.3);
-  return { pos, look: { x: lerp(look0.x, b.x, lean), y: l.kind === 'punt' ? lerp(look0.y, Math.max(b.y, pos.y + 12), lean) : look0.y, up: lerp(look0.up, b.height, l.kind === 'punt' ? lean * 0.6 : lean) }, fovDeg };
+  return { pos, look: { x: lerp(look0.x, b.x, lean), y: l.kind === 'punt' ? lerp(look0.y, Math.max(b.y, pos.y + 12), lean) : look0.y, up: l.kind === 'punt' ? lerp(look0.up, Math.min(c.lookUpYds, b.height * 0.5), lean) : lerp(look0.up, b.height, lean) }, fovDeg };
 }
 
 /** Where a punt struck this hard comes down on average, up the field from the line, in yards (the landing mark). */

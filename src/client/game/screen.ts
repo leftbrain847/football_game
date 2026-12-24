@@ -2104,6 +2104,7 @@ export function runGame(
   /** Set up the next snap. `extra`: its difficulty layer, once the offense's play is known (none in the tutorial). */
   function newSnap(yourCall: DefenseCall | null = null, extra: DeepPartial<LayeredConfig>[] = [], yourOffense: DeepPartial<LayeredConfig> = {}): void {
     if (returning) np = returning.np;
+    else if (kickingUnit) np = kickingUnit;
     else if (tut) {
       // The lesson, with your difficulty (the same layer as in a game, on the lesson's own settings) and the test setup's players.
       const l = tut.config.lessons[lessonIx];
@@ -2895,8 +2896,6 @@ export function runGame(
     const k = aiKick(game, base, F, (ours ? yourCaller : ai) ?? (kicking() ? ENGINE_FOURTH : null), lineups, kicking() ? undefined : liveLog ?? undefined, kickLayers());
     if (!k) return false;
     if (kicking()) {
-      // The figures on the field are the last snap's: line this team up if it was the other side's ball.
-      if (np.offense !== k.record.offense) newSnap();
       showKick(k.call, false);
       return true;
     }
@@ -2966,6 +2965,16 @@ export function runGame(
     const yds = call === 'extraPoint' ? cfgNow.specialTeams.extraPoint.distanceYds : fieldGoalDistance(from.drive.yardsToGoal, cfgNow);
     const what = call === 'punt' ? 'Punt' : call === 'kickoff' ? 'Kickoff' : call === 'extraPoint' ? 'Extra point' : `${Math.round(yds)}-yard field goal`;
     const T = cfgNow.specialTeams.punt;
+    // Nothing left dimmed or named from a snap still being shown.
+    hud.snapFade(false);
+    faceCam.classList.remove('on');
+    faceCamId = null;
+    // The kicking team lined up on the ball, when the men on the field are not (a kickoff; a score by the other side).
+    if (call === 'kickoff' || np.offense !== team) {
+      kickingUnit = nextPlay({ ...game, try: null, series: { ...game.series, drive: { ...game.series.drive, offense: team, down: 1, distance: 10, yardsToGoal: 65 } } }, base, null, lineups, [], true);
+      newSnap();
+      kickingUnit = null;
+    }
     let k: KickTaken | null = null, p: KickToReturn | null = null;
     pickerAt = null;
     refreshScore();
@@ -2995,7 +3004,9 @@ export function runGame(
     }, !coarse);
   }
 
-  // The punt return being played, or null: its snap is `np` from the catch to the whistle.
+  // The kicking team's line-up while `showKick` puts it on the field.
+  let kickingUnit: NextPlay | null = null;
+  // The kick return being played, or null: its snap is `np` from the catch to the whistle.
   let returning: { punt: KickToReturn; np: NextPlay } | null = null;
   /** The punt comes down and is run back: yours to carry, or you play a cover man (watching: neither). Live at once. */
   function lineUpReturn(p: KickToReturn): void {
@@ -4646,6 +4657,10 @@ export function runGame(
     hooks['spot'] = (down: number, yardsToGoal: number, offense: 0 | 1 = 0, spotX = 26.65) => {
       game = { ...game, series: { ...game.series, drive: { ...game.series.drive, offense, down, distance: 8, yardsToGoal, spotX } } };
       enter(offense === 0 ? { kind: 'call' } : { kind: 'theirs', step: 'call' });
+    };
+    hooks['reseed'] = (seed: number) => {
+      game = { ...newGame(seed, base, !!game.clock), series: game.series.plays ? game.series : newGame(seed, base).series };
+      enter({ kind: 'call' });
     };
     hooks['kick'] = () => kick;
     hooks['callKick'] = callKick;
