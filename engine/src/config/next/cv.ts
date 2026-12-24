@@ -110,5 +110,5 @@ export const DEFAULT_NEXT_CV: NextCvConfig = {
   enabled: false,
   match: { leadS: 0.9, landmarkShare: 0.8, stickYds: 2, reachYds: 13, uncoveredYds: 9, uncoveredFrontYds: 8, uncoveredDeepYds: 4, frontWeight: 0.3, backfieldYds: 2, deepLandmarkShare: 0.4, deepReachYds: 20, looseShade: 0.15, deepSlideYds: 6, trailYds: 0.5, downYds: 2, behindYds: 3, squeezeYds: 4, laneShare: 0.15 },
   eyes: { enabled: true, shoulderShare: 0.35, noticeMs: 400, stareMs: 500, leanYds: 3, deepLeanYds: 4, homeYds: 0, leanReachYds: 14, jumpReachYds: 7, jumpFactor: 0.2, fooledFactor: 2, jumpLeadMs: 150, fooledYds: 1, breakAwareness: 0.4, flickerMs: 150 },
-  plaster: { enabled: true, pocketYds: 5, stickYds: 5, reachYds: 20, uncoveredYds: 20, tightYds: 0.5, attackYds: 4 },
+  plaster: { enabled: true, pocketYds: 5, stickYds: 5, reachYds: 20, uncoveredYds: 20, tightYds: 1.5, attackYds: 4 },
 };
