@@ -239,7 +239,8 @@ import { flickArmOf, DEFAULT_FLICK_THROW, DEFAULT_FLICK_TUNING, flickLabel, flic
 import { controlAt, DEFAULT_CONTROL_PLACES, dropControl, picksUpOnLongPress, resolvePlaces, shownPlaces, withHudTop, type ControlId, type LayoutKind } from '../../game/control_places';
 import { loadRunRealism, runRealismPanel, saveRunRealism } from '../run_realism';
 import { runRealismLayer } from '../../game/run_realism';
-import { DEFAULT_NEXT_SETTINGS, nextLayers } from '../../game/next';
+import { DEFAULT_NEXT_SETTINGS, nextHas, nextLayers } from '../../game/next';
+import { MQ_OFF } from '../../game/next/mq';
 import { loadNext, nextPanel, saveNext } from './next/panel';
 import { BC_GAUGE, stumbleCallout } from '../../game/next/bc';
 import { drawBalance } from './next/bc_draw';
@@ -1893,8 +1894,10 @@ export function runGame(
   /** Audible: line up again with another play (its own layers, as if picked from the picker), still before the snap. */
   function audible(id: string): void {
     if (stage.kind !== 'presnap' || curr.phase !== 'presnap' || pending.some((i) => i.type === 'snap')) return;
+    const had = stage;
     stage = advance(stage, { type: 'recall' });
-    call(id);
+    // Refused (it says why): the call you had stands.
+    if (call(id) !== undefined) return void (stage = had);
     callout(PS.words.audibleCalled);
   }
   // --- your clock (src/game/your_clock.ts): Timeout and Hurry-up in clocked games, from the pause menu (or O and H) ----
@@ -2521,6 +2524,11 @@ export function runGame(
   /** Line `id` up from the picker's stage. Refused (a league game): the reason, said, and nothing lined up. */
   function call(id: string, keepCarrier = false): string | void {
     if (stage.kind !== 'call') return;
+    // A quarterback run whose feature was switched off since its card was drawn: refused, with nothing lined up.
+    if (isQbPlay(id) && !nextHas(nextGame, 'mq')) {
+      callout(MQ_OFF);
+      return MQ_OFF;
+    }
     // A new call (the picker, an audible) starts with no named carrier; Flip and the Carrier chips line the same play up again.
     if (!keepCarrier) carrier = null;
     // The d-pad's plays, taken before this call's own layers change the lineup (never a lesson's or a rep's set play).
@@ -2543,11 +2551,6 @@ export function runGame(
     }
     // Your call sets which difficulty applies: line up again with this snap's layer (nothing has moved yet).
     if (!tut) newSnap(null, [...designLayer(id), ...difficultyFor(id, 'offense'), ...flipLayers(flip)], designLayer(id)[0] ?? {});
-    // A quarterback run whose feature was switched off since its card was drawn: say so and draw the picker again.
-    if (isQbPlay(id) && !qbPlays(cfg()).some((p) => p.id === id)) {
-      callout('That play is switched off');
-      return showPicker();
-    }
     playId = id;
     callNow(id);
     stage = advance(stage, { type: 'called' });

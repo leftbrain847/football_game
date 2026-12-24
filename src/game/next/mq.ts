@@ -8,3 +8,6 @@ export const NEXT_MQ: NextFeature = {
   ready: true,
   layer: { next: { mq: { enabled: true } } },
 };
+
+/** Said when a quarterback run is called after its feature was switched off. */
+export const MQ_OFF = 'That play is switched off';
