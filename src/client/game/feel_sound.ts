@@ -58,9 +58,13 @@ export class FeelSound {
 
   /** A kick shown by its banner alone (no snap is drawn): the boot, then the stand. `r` null = a punt. */
   kick(r: Reaction | null): void {
-    this.playSample({ kind: 'sample', id: 'boot', gain: DEFAULT_FEEL_CUES.boot, delayMs: 0 });
+    this.boot();
     this.react(r, FEEL_MIX.kickMs);
   }
+
+  /** A kick drawn on the field: the boot as the foot meets the ball; the stand, once it is known, by `stand`. */
+  boot(): void { this.playSample({ kind: 'sample', id: 'boot', gain: DEFAULT_FEEL_CUES.boot, delayMs: 0 }); }
+  stand(r: Reaction | null): void { this.react(r, 0); }
 
   /** How far the stand is out of its seats (0-1). */
   get standing(): number { return crowdStanding(this.crowd); }

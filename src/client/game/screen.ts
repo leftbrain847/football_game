@@ -247,7 +247,8 @@ import { runRealismLayer } from '../../game/run_realism';
 import { DEFAULT_NEXT_SETTINGS, NEXT_FEATURES, nextLayers } from '../../game/next';
 import { FEEL_FEATURES, feelOn } from '../../game/feel/settings';
 import { FeelSound } from './feel_sound';
-import { kickHeard } from '../../game/feel/crowd';
+import { kickHeard, type KickRecord } from '../../game/feel/crowd';
+import { kickToHear } from '../../game/next/ki_sound';
 import { loadNext, nextPanel, saveNext } from './next/panel';
 import { BC_GAUGE, stumbleCallout } from '../../game/next/bc';
 import { drawBalance } from './next/bc_draw';
@@ -1127,8 +1128,11 @@ export function runGame(
   /** Kicks on the screen (Next gameplay, ./next/kick.ts): one at a time, holding the game while it is up. */
   const kick = new KickPlay({
     hud, field, venue, size, yardM, viewport: () => viewport(), dpr: () => dpr(),
-    thump: () => sound.play([{ kind: 'noise', spec: C.sound.whoosh.bullet, ms: 180, gain: 1 }]),
-    cheer: (good) => { if (good) venue.stadium.cheer(1); },
+    thump: () => (feelOn(nextGame, 'feel-sound') ? feelSound.boot() : sound.play([{ kind: 'noise', spec: C.sound.whoosh.bullet, ms: 180, gain: 1 }])),
+    cheer: (good) => {
+      if (good) venue.stadium.cheer(1);
+      hearDrawn();
+    },
   });
   let np: NextPlay = nextPlay(game, base, null, lineups);
   // Difficulty (src/game/difficulty.ts): your running and passing settings, read at each call. Only this screen turns
@@ -3087,6 +3091,13 @@ export function runGame(
   }
 
   /** A kick on the field: its team lined up for it, the kicker named, then `KickPlay` has the screen until `onDone`. */
+  // The kick being drawn, until the stand has heard how it went (as it passes the posts; a punt, once it is over).
+  let toHear: KickRecord | null = null;
+  function hearDrawn(): void {
+    const k = toHear;
+    toHear = null;
+    if (k && feelOn(nextGame, 'feel-sound')) feelSound.stand(kickHeard(k, crowdHome()).reaction);
+  }
   function putKickUp(o: { call: KickCall; team: Team; from: SeriesState; mine: boolean; config: ResolvedConfig; who?: LineupPlayer | undefined; decide: KickAsk['decide']; onDone: () => void; onBack?: () => void }): void {
     const { call, team, from, mine, config } = o;
     const men = lineups ? kickersOf(lineups[team]) : { kicker: {}, punter: {} };
@@ -3113,7 +3124,15 @@ export function runGame(
       title: `${mine ? '' : `${team === 0 ? home.abbreviation : away.abbreviation} · `}${what}${who ? ` · ${shortName(who)}` : ''}`,
       accuracy: ratingDelta(men.kicker, 'kickAccuracy', config.ratings),
       grossYds: T.grossYds + T.perPowerYds * ratingDelta(men.punter, 'kickPower', config.ratings),
-      decide: o.decide, onDone: o.onDone, ...(o.onBack ? { onBack: o.onBack } : {}),
+      decide: (press) => {
+        const d = o.decide(press);
+        toHear = d ? kickToHear(d.done.kick) : null;
+        return d;
+      },
+      onDone: () => {
+        hearDrawn();
+        o.onDone();
+      }, ...(o.onBack ? { onBack: o.onBack } : {}),
     }, !coarse);
   }
 
