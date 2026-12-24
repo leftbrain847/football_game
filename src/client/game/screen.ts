@@ -244,7 +244,7 @@ import { CONTROL_PLACES, loadLayouts, resetLayouts, saveLayout } from './control
 import { DEFAULT_TAP_THROW, dotUnder, tapHold, tapRelease, tapThrowInput, type TapDot } from '../../game/tap_throw';
 import { groundAt } from './ground_at';
 import { FeelImpact } from './feel_impact';
-import { feelOn } from '../../game/feel/settings';
+import { feelOn, feelRows } from '../../game/feel/settings';
 import { controlsOff, THROW_METHOD, throwMethod, throwStickOn } from '../../game/throw_method';
 import { loadThrowControl, saveThrowControl, throwControlPanel } from './throw_control';
 import { mountThrowTuning } from './throw_tuning'; // TEMP-UAT
@@ -292,6 +292,8 @@ import { replayCaption } from '../../game/presentation/replay_caption';
 import { betweenPlays, DEFAULT_BETWEEN_PLAYS, noteSnap, startBetween } from '../../game/presentation/between_plays';
 import { NO_READS, readPlay, readsOn, readsShown, type Reads } from '../../game/next/rd';
 import { catchLook, CATCH_CAMERA } from '../../game/next/pl_catch_camera';
+import { FeelSound } from './feel_sound';
+import { kickHeard } from '../../game/feel/crowd';
 import { loadNext, nextPanel, saveNext } from './next/panel';
 import { BC_GAUGE, BC_NO_DOWNS, BC_WORDS, chainWord, freezeCallout, stumbleCallout } from '../../game/next/bc';
 import { drawBalance } from './next/bc_draw';
@@ -603,6 +605,7 @@ export function runGame(
     void Promise.resolve().then(() => venue.renderer.compileAsync(venue.scene, venue.camera)).then(ready, ready);
   }
   const sound = new Sound(C.sound);
+  const feelSound = new FeelSound(sound, C.sound);
   // The tap that started the game is a gesture: audio can start now (and any later tap resumes it).
   sound.unlock();
   // The Controls sheet (the pause menu's Controls, "?" on the screen in Learn to play, or the ? key): the game holds still while it's open.
@@ -736,7 +739,7 @@ export function runGame(
         nextGame = n;
         field.setMovement(drawHas(n, 'mo'));
         saveNext(diffStore, n);
-      }, [...NEXT_FEATURES, NEXT_PT])]),
+      }, [...NEXT_FEATURES, NEXT_PT, ...feelRows(typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function')])]),
       // The camera choice applies at once (the rig eases to the new shot), with the saved Custom views and their save row.
       viewPickerPanel({ mode: () => camPreset, views: () => customViews, pickMode: (m) => { stepFrom = null; setCamMode(m); playerRow.paint(); }, pickSlot: (i) => { stepFrom = null; setCustomView(i); playerRow.paint(); }, save: (i) => { saveCustom(i); playerRow.paint(); }, adjust: () => { closeSheet(); openAdjust(); } }),
       // The defense's camera options (./defense_camera.ts); Classic has neither.
@@ -2430,7 +2433,7 @@ export function runGame(
     if (d.kind !== 'snap') {
       game = g.state();
       leagueMilestones(before);
-      if (d.kind === 'banner') leagueBanner(d.banner);
+      if (d.kind === 'banner') { leagueBanner(d.banner); hearKick(d.records[0]); }
       stage = d.kind === 'over' ? { kind: 'final' } : advance(stage, { type: 'skipped', next: nextOf(game) });
       return enter(stage);
     }
@@ -3394,6 +3397,7 @@ export function runGame(
     }
     game = k.game;
     const good = k.record.headline === 'Field goal good';
+    hearKick(k.record);
     hud.showBanner(`${ours ? home.abbreviation : away.abbreviation}: ${k.record.headline}`, withClockNote(k.record.detail), good ? (ours ? 'good' : 'bad') : 'plain', F.resultHoldMs);
     stage = advance(stage, { type: 'skipped', next: nextOf(game) });
     enter(stage);
@@ -3412,6 +3416,7 @@ export function runGame(
     if (!k) return false;
     game = k.game;
     const good = k.record.headline === 'Extra point good';
+    hearKick(k.record);
     hud.showBanner(`${scorer === 0 ? home.abbreviation : away.abbreviation}: ${k.record.headline}`, withClockNote(k.record.detail), good ? (scorer === 0 ? 'good' : 'bad') : 'plain', F.resultHoldMs);
     stage = advance(stage, { type: 'skipped', next: nextOf(game) });
     enter(stage);
@@ -3756,7 +3761,11 @@ export function runGame(
     // The coaching note's facts: your carrier's moves (with how soon his man would reach him), your release, the arrival.
     if ((yours() || tut) && !watching && curr.events.length > 0) coachIn.push(...coachFacts(prev, curr, cfg(), openTrack, prev.yac?.carrierId ?? curr.yac?.carrierId ?? null));
     if (curr.events.some((e) => e.type === 'throw' || e.type === 'scramble')) attempted = true;
-    if (curr.events.length > 0) sound.play(cuesFor(curr.events, { bigPlayYds: F.bigPlayYds, speed: speed(), yours: yours() || defending() }, C.sound));
+    if (curr.events.length > 0) {
+      const heard = { bigPlayYds: F.bigPlayYds, speed: speed(), yours: yours() || defending() };
+      if (feelOn(nextGame, 'feel-sound')) feelSound.tick(prev, curr, heard, crowdHome() === np.offense, (at) => field.screenAt(venue.camera, at, 2, 2).x - 1);
+      else sound.play(cuesFor(curr.events, heard, C.sound));
+    }
     // Your carrier's move met its man (or, watching, any carrier's: the AI makes moves too): the word pops over the play.
     if ((yours() || watching) && curr.events.length > 0) {
       const tripped = stumbleCallout(curr.events, prev.yac?.carrierId ?? null) ?? freezeCallout(curr.events, curr.yac?.carrierId ?? null);
@@ -3934,6 +3943,40 @@ export function runGame(
     return def && !drillRun ? runHoleDots({ losY: curr.losY, spotX: curr.spotX, dir: c.dir, hole: def.hole }, guideOpacity('run', difficulty.run)) : [];
   }
 
+  /** The team the crowd roots for, as the screen counts them (you are 0): yours, unless you are the visitors. */
+  const crowdHome = (): 0 | 1 => (lg?.seat === 1 ? 1 : 0);
+
+  /** Game-day sound for a kick that is only a banner (no snap is drawn). */
+  function hearKick(record: PlayRecord | undefined): void {
+    if (!feelOn(nextGame, 'feel-sound')) return;
+    const h = kickHeard(record, crowdHome());
+    if (h.kick) feelSound.kick(h.reaction);
+  }
+
+  /** Game-day sound, once a frame: what the crowd sees now (`src/game/feel/crowd.ts`); null = off. */
+  function hearCrowd(dtS: number): void {
+    if (!feelOn(nextGame, 'feel-sound')) {
+      // Switched off while the stand was up: it sits down again.
+      if (feelSound.standing > 0 && !cheerUntil) venue.stadium.cheer(0);
+      return feelSound.off();
+    }
+    const s = game.series.score, k = game.clock, home0 = crowdHome();
+    const air = curr.ball.status === 'inFlight' && !curr.ball.lateral ? curr.ball.to.y - curr.losY : null;
+    const runner = curr.yac ? curr.disks.find((d) => d.id === curr.yac?.carrierId) : undefined;
+    feelSound.frame(dtS * 1000, {
+      atTheLine: !paused() && !drillRun && !tut && (curr.phase === 'live' || (curr.phase === 'presnap' && (stage.kind === 'presnap' || (stage.kind === 'theirs' && stage.step === 'presnap')))),
+      live: curr.phase === 'live' && !paused(),
+      homeBall: np.offense === home0,
+      situation: curr.situation,
+      lead: s[home0] - s[home0 === 0 ? 1 : 0],
+      secondsLeft: k && k.quarter >= cfg0Of().clock.quarters ? k.secondsLeft : null,
+      airYds: air,
+      runYds: runner ? runner.pos.y - curr.losY : null,
+    }, np, yours(), curr.playId);
+    // The stand is up as it sounds (lessons and reps keep their own cheer).
+    if (!tut && !repRun) venue.stadium.cheer(feelSound.standing);
+  }
+
   function draw(dtS: number, alpha: number): void {
     framesDrawn++;
     const { w, h } = viewport();
@@ -3946,6 +3989,7 @@ export function runGame(
     // Held on a big hit, the figures stand exactly as last drawn.
     // Protection called at the line (`next.ps`): drawn until the snap.
     const lineShown = shown.routes && stage.kind === 'presnap' ? protectionMarks(curr, LC) : [];
+    // Held on a big hit, the figures stand exactly as last drawn.
     if (!feel.holding) field.frame(prevV, currV, alpha, dtS, {
       routes: shown.routes ? (lineShown.length ? [...routeView, ...lineShown] : routeView) : defMarks,
       snapMs,
@@ -4365,6 +4409,7 @@ export function runGame(
     perfPlay(curr.phase === 'live');
     // Animation and camera slow with the play (sim time per frame), so feet stay planted at any game speed.
     // Under a replay from the pause menu the field isn't drawn (the replay has its own; the game is held).
+    hearCrowd(dtS);
     if (!replay.open) draw(frozen ? 0 : running() ? dtS * gameSpeed : dtS, running() ? Math.min(1, acc / tickMs) : 1);
     raf = requestAnimationFrame(frame);
   }
@@ -5407,6 +5452,7 @@ export function runGame(
     window.removeEventListener('blur', blur);
     field.dispose();
     venue.dispose();
+    feelSound.off();
     sound.dispose();
   }
 

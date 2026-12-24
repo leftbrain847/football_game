@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { SimEvent } from '../../../engine/src';
 import type { Hit } from '../../../src/game/feel/hits';
+import { feelRows } from '../../../src/game/feel/settings';
 import { DEFAULT_IMPACT as C, NO_KICK, buzzFor, impactOf, kickOf, kickStep, type Impact, type KickState } from '../../../src/game/feel/impact';
 
 const hit = (strength: number, kind: Hit['kind'] = 'tackle', byId = 'd', onId = 'c'): Hit => ({ kind, byId, onId, strength, dir: { x: 0.6, y: 0.8 } });
@@ -95,5 +96,12 @@ describe('vibration', () => {
     for (const p of [C.buzz.snap, C.buzz.big, C.buzz.sack, C.buzz.takeaway, C.buzz.touchdown]) expect(total([...p])).toBeLessThanOrEqual(120);
     const long = { ...C, buzz: { ...C.buzz, touchdown: [100, 50, 100] } };
     expect(buzzFor([], ev('touchdown'), long)).toEqual([100, 20]);
+  });
+});
+
+describe('the settings rows', () => {
+  it('Vibration shows only where the phone can', () => {
+    expect(feelRows(true).map((f) => f.id)).toContain('feel-haptics');
+    expect(feelRows(false).map((f) => f.id)).toEqual(['feel-sound', 'feel-impact']);
   });
 });
