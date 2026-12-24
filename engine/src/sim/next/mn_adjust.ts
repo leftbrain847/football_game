@@ -130,6 +130,9 @@ function spotsFor(d: Stone, dir: -1 | 1, qb: Stone, disks: readonly Stone[], def
   return [step, step / 2].map((x) => ({ x: d.pos.x + dir * x, y: Math.max(d.pos.y - (depth >= S.deepYds ? S.backYds : 0), state.losY + S.minDepthYds) }));
 }
 
+/** A coach's job for him (`defense.duties`: cover this area), or a person steering him: he stays out of the plaster. */
+const keepsJob = (d: Stone, state: PlayState, config: ResolvedConfig): boolean => config.defense.duties[d.id] !== undefined || (d.id === state.human?.id && (state.human.steer.x !== 0 || state.human.steer.y !== 0));
+
 /**
  * The defense's answer (`plaster`): zone defender id → the receiver he takes once the drill is on. Nearest pairs first
  * (then by id), one each; `null` while there is no drill, or the feature is off. Until the ball is out: then he breaks on it as he does.
@@ -141,7 +144,7 @@ export function plasterOn(state: PlayState, config: ResolvedConfig): Map<string,
   const free = state.disks.filter((r) => onRoute(r, state) && !manned.has(r.id));
   const pairs: { d: Stone; r: Stone; gap: number }[] = [];
   for (const d of state.disks) {
-    if (!isActiveDefender(d) || given[d.id]?.type !== 'zone' || state.timeMs < drill.sinceMs + reactOf(P.reactMs, d, config)) continue;
+    if (!isActiveDefender(d) || given[d.id]?.type !== 'zone' || keepsJob(d, state, config) || state.timeMs < drill.sinceMs + reactOf(P.reactMs, d, config)) continue;
     for (const r of free) {
       const gap = distance(d.pos, r.pos);
       if (gap <= P.rangeYds) pairs.push({ d, r, gap });
@@ -163,7 +166,7 @@ export function plasterOn(state: PlayState, config: ResolvedConfig): Map<string,
  */
 export function plasterBall(d: Stone, observed: PlayState['ball'], state: PlayState, config: ResolvedConfig): Vec | null {
   const P = config.next.mn.adjust.plaster, drill = state.scrambleDrill;
-  if (!P.enabled || !drill || state.yac || observed.status !== 'inFlight' || observed.lateral || state.defense.assignments?.[d.id]?.type !== 'zone') return null;
+  if (!P.enabled || !drill || state.yac || observed.status !== 'inFlight' || observed.lateral || keepsJob(d, state, config) || state.defense.assignments?.[d.id]?.type !== 'zone') return null;
   return observed.launchMs >= drill.sinceMs && distance(d.pos, observed.to) <= P.rangeYds ? observed.to : null;
 }
 
