@@ -36,14 +36,16 @@ export interface ThrowBodyConfig {
 
 export const DEFAULT_NEXT_QB: NextQbConfig = {
   enabled: false,
+  // Tuned so AI games keep today's box score (160 games each, off / on: 24.8 / 25.0 points, 64.2 / 64.2% completions,
+  // 8.0 / 8.1 yards an attempt). A bigger set bonus (0.12) lifted every offense by 2.5 points: about 8 in 10 AI throws are set.
   body: {
     setSpeedYdsPerS: 1,
     setMs: 400,
-    setBonus: 0.12,
+    setBonus: 0.04,
     run: { perYdPerS: 0.05, offHandPerYdPerS: 0.025, driftPerYdPerS: 0.06 },
     across: { perYdPerS: 0.14, shortPerYdPerS: 0.1 },
     backFoot: { perYdPerS: 0.1, longPerYdPerS: 0.09 },
-    hit: { nearYds: 1.2, farYds: 2.4, engagedShare: 0.5, error: 0.7, short: 0.5 },
+    hit: { nearYds: 1.2, farYds: 2.4, engagedShare: 0.5, error: 0.9, short: 0.5 },
     maxLean: 0.7,
     namedFrom: 0.12,
     poise: 0.3,
