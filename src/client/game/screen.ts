@@ -234,7 +234,8 @@ import { flickArmOf, DEFAULT_FLICK_THROW, DEFAULT_FLICK_TUNING, flickLabel, flic
 import { controlAt, DEFAULT_CONTROL_PLACES, dropControl, picksUpOnLongPress, resolvePlaces, shownPlaces, withHudTop, type ControlId, type LayoutKind } from '../../game/control_places';
 import { loadRunRealism, runRealismPanel, saveRunRealism } from '../run_realism';
 import { runRealismLayer } from '../../game/run_realism';
-import { DEFAULT_NEXT_SETTINGS, nextLayers } from '../../game/next';
+import { DEFAULT_NEXT_SETTINGS, nextHas, nextLayers } from '../../game/next';
+import { smartPlay } from '../../game/next/ao_calls';
 import { loadNext, nextPanel, saveNext } from './next/panel';
 import { sharedLevel, sharedLevelWords } from '../../game/shared_level';
 import { DEFAULT_STICK_PACE, autoPaceLayer, paceStep, paceZone, type PaceZone } from '../../game/pace';
@@ -1336,6 +1337,8 @@ export function runGame(
   const ai: AiCaller | null = opts.staff && !opts.tutorial && !opts.rep ? staffCaller(opts.staff) : null;
   // Your staff's brain: it calls your side only while you watch or Sim drive (J, 2026-12-11). None: the engine's callers.
   const yourCaller: AiCaller | null = opts.yourStaff && !opts.tutorial && !opts.rep ? staffCaller(opts.yourStaff) : null;
+  /** The AI's play on its ball: with Smarter offense on (src/game/next/ao.ts) it reads this game's log, else its usual caller. */
+  const theirPlay = (): AiPlay => (nextHas(nextGame, 'ao') && !tut ? smartPlay(game, base, opts.staff && !opts.rep ? opts.staff : null, liveLog?.wh ?? null) : aiPlayOf(game, base, ai));
   /** Who calls each side of this snap: your staff only while watching (you call your own snaps), theirs always. */
   const callers = (): AiCallers => [watching ? yourCaller : null, ai];
   // The AI's play for the snap on its ball (its staff's program and layer, or an engine play); watching, your staff's on yours.
@@ -2325,7 +2328,7 @@ export function runGame(
       // Watching: the AI calls the defense too (and their try), and nobody plays a defender.
       if (game.try && !game.try.option) game = aiTry(game, base, ai);
       if (tryKicked() || aiKicks()) return;
-      aiPlay = forcedPlay ? { playId: forcedPlay } : aiPlayOf(game, base, ai);
+      aiPlay = forcedPlay ? { playId: forcedPlay } : theirPlay();
       newSnap();
       playId = aiPlay.playId;
       callNow(playId);
@@ -2335,7 +2338,7 @@ export function runGame(
       // Their XFL try: the AI picks it, then you call the defense as on any snap. Fourth down: its staff may kick.
       if (game.try && !game.try.option) game = aiTry(game, base, ai);
       if (tryKicked() || aiKicks()) return;
-      aiPlay = repRun ? null : forcedPlay ? { playId: forcedPlay } : aiPlayOf(game, base, ai);
+      aiPlay = repRun ? null : forcedPlay ? { playId: forcedPlay } : theirPlay();
       newSnap();
       theirSnapAt = null;
       pickerSoon(showDefensePicker);
@@ -2436,7 +2439,7 @@ export function runGame(
     defCallId = id;
     if (repRun) repDefId = id;
     // Their call sets which difficulty applies (the setting for their kind of play, from your side: defending).
-    playId = repRun ? repPlayId(repRun.play) : (aiPlay ?? (aiPlay = forcedPlay ? { playId: forcedPlay } : aiPlayOf(game, base, ai))).playId;
+    playId = repRun ? repPlayId(repRun.play) : (aiPlay ?? (aiPlay = forcedPlay ? { playId: forcedPlay } : theirPlay())).playId;
     newSnap(yourDefenseCall(p, np.setup, base, defSeed()), difficultyFor(playId, 'defense'));
     callNow(playId);
     coverage = coverageLines(curr, cfg(), C.defense.marks);

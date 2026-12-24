@@ -4,7 +4,7 @@ import type { NextFeature } from './types';
 export const NEXT_AO: NextFeature = {
   id: 'ao',
   title: 'Smarter offense',
-  note: 'The offense attacks what you give it.',
-  ready: false,
+  note: 'Finds what you keep calling, sets plays up, takes shots and runs a two-minute drill.',
+  ready: true,
   layer: { next: { ao: { enabled: true } } },
 };
