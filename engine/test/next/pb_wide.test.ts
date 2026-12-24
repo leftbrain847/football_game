@@ -135,6 +135,21 @@ describe('receiver carries', () => {
     expect(seen).toBeGreaterThan(0);
   });
 
+  it('the back never turns round for a man behind the runner', () => {
+    for (const seed of SEEDS) {
+      let s = step(createPlay(mine, setup(seed)), [{ type: 'callPlay', playId: 'jetSweep' }, { type: 'snap' }], mine);
+      while (s.phase === 'live' && !s.yac) s = step(s, [], mine);
+      const w = s.wide!, x = s.spotX + w.dir * 7, runner = { x: s.spotX + w.dir * 4, y: s.losY - 0.5 };
+      // One free defender in reach, the rest far off: ahead of the runner he is blocked, behind him he isn't.
+      const only = (y: number) => {
+        let first = true;
+        return { ...s, line: null, disks: s.disks.map((d) => (d.id === w.carrierId ? { ...d, pos: runner } : d.side !== 'defense' ? d : first ? ((first = false), { ...d, pos: { x, y }, block: undefined }) : { ...d, pos: { x: d.pos.x, y: s.losY + 40 } })) } as PlayState;
+      };
+      expect(wideCommands(only(runner.y + 2), mine)?.[w.fakeId!], `seed ${seed}`).toBeDefined();
+      expect(wideCommands(only(runner.y - 1.5), mine)?.[w.fakeId!], `seed ${seed}`).toBeUndefined();
+    }
+  });
+
   it('the edge man lets go of a runner who is outside him', () => {
     let held = 0, past = 0;
     for (const seed of SEEDS) {

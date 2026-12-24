@@ -3,7 +3,9 @@ import type { NextMnAdjustConfig } from '../../config/next/mn_adjust';
 import * as det from '../../math/det';
 import { clamp, distance, length, type Vec } from '../../math/vec';
 import { diskParams } from '../diskParams';
+import { dutiesOf } from '../duties';
 import { fieldLength } from '../field';
+import { isSteering } from '../human';
 import { ratingDelta } from '../ratings';
 import { compareIds, holder, isActiveDefender, isReceiver, type AbsWaypoint, type ActivePath, type PathAdjust, type PlayState, type Stone } from '../state';
 
@@ -131,7 +133,7 @@ function spotsFor(d: Stone, dir: -1 | 1, qb: Stone, disks: readonly Stone[], def
 }
 
 /** A coach's job for him (`defense.duties`: cover this area), or a person steering him: he stays out of the plaster. */
-const keepsJob = (d: Stone, state: PlayState, config: ResolvedConfig): boolean => config.defense.duties[d.id] !== undefined || (d.id === state.human?.id && (state.human.steer.x !== 0 || state.human.steer.y !== 0));
+const keepsJob = (d: Stone, state: PlayState, config: ResolvedConfig): boolean => dutiesOf(state.disks, [d], config).has(d.id) || (d.id === state.human?.id && isSteering(state, config));
 
 /**
  * The defense's answer (`plaster`): zone defender id → the receiver he takes once the drill is on. Nearest pairs first
