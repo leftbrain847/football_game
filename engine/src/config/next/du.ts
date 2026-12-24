@@ -91,6 +91,11 @@ export interface NextDuConfig {
    * one there, or a hit that slides off, leaves him down for `missStunMs`. He can start one from `rangeYds` away.
    */
   hit: { rangeYds: number; speed: number; lungeMs: number; idealMs: number; windowMs: number; worst: number; best: number; bigAt: number; missStunMs: number };
+  /**
+   * Strafing (a `defSteer` shorter than `below`; the stick inside its inner ring): he slides at `speed` of his top speed
+   * with his eyes on the ball and turns `turn` times quicker; for `breakMs` after, he breaks on it as quickly.
+   */
+  strafe: { below: number; speed: number; turn: number; breakMs: number };
 }
 
 export const DEFAULT_NEXT_DU: NextDuConfig = {
@@ -122,4 +127,5 @@ export const DEFAULT_NEXT_DU: NextDuConfig = {
   },
   hands: { upMs: 450, cooldownMs: 1000, giveYdsPerS: 0.8, reachYds: 5, laneDeg: 16, chance: 0.55, perInch: 0.03, perYd: 0.05, maxChance: 0.75 },
   hit: { rangeYds: 5, speed: 1.2, lungeMs: 400, idealMs: 175, windowMs: 225, worst: 0.55, best: 1.05, bigAt: 0.55, missStunMs: 1200 },
+  strafe: { below: 0.8, speed: 0.6, turn: 3, breakMs: 350 },
 };

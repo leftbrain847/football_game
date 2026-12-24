@@ -5,8 +5,8 @@ import type { ContestBoost } from './contest';
 import { diskParams } from './diskParams';
 import type { PlayerInput } from './inputs';
 import { ratingDelta } from './ratings';
-import { duBallMove, duBodyCommand, duContestBoost, duWhiff } from './next/du_ball';
-import { duRushMove } from './next/du_rush';
+import { duBallMove, duBodyCommand, duContestBoost, duStrafeSpeed, duWhiff } from './next/du_ball';
+import { duRushMove, rushesFor } from './next/du_rush';
 import { compareIds, holder, type PlayState, type Stone } from './state';
 import type { SteerCommand } from './steering';
 import { ballHolder, engagementDiff, engagementOf, lineActive, sack } from './trenches';
@@ -164,7 +164,7 @@ export function applyHumanInputs(state: PlayState, inputs: readonly PlayerInput[
       if (input.defenderId !== s.human?.id) s = duWhiff(s, config);
       if (input.defenderId === null) s = { ...s, human: null };
       else if (isDefender(s.disks.find((d) => d.id === input.defenderId))) {
-        s = { ...s, human: { id: input.defenderId, steer: { x: 0, y: 0 }, jump: null, moveReadyMs: s.human?.moveReadyMs ?? 0 } };
+        s = { ...s, human: { id: input.defenderId, steer: { x: 0, y: 0 }, jump: null, moveReadyMs: s.human?.moveReadyMs ?? 0, ...rushesFor(s.human, input.defenderId) } };
       }
     } else if (input.type === 'defSteer' && s.human) {
       s = { ...s, human: { ...s.human, steer: { x: input.x, y: input.y } } };
@@ -189,7 +189,7 @@ export function humanCommand(state: PlayState, config: ResolvedConfig): SteerCom
   const me = humanOf(state);
   const human = state.human;
   if (!me || !human || state.phase !== 'live') return null;
-  const speed = diskParams(config, me).maxSpeed * config.defense.speedMultiplier;
+  const speed = diskParams(config, me).maxSpeed * config.defense.speedMultiplier * duStrafeSpeed(state, config);
   const ball = state.ball;
   const body = duBodyCommand(state, me, config);
   if (body && !(lineActive(state) && engagementOf(state.line, me.id))) return body;

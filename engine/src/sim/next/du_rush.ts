@@ -59,12 +59,14 @@ function towardOf(b: Block): Vec {
   return len < 1e-6 ? { x: 0, y: -1 } : { x: dx / len, y: dy / len };
 }
 
-/** Across the block, always the field's right side (+x) unless he rushes straight across the field (then upfield). */
-function acrossOf(toward: Vec): Vec {
-  const a = { x: -toward.y, y: toward.x };
-  const flip = Math.abs(a.x) > 1e-6 ? a.x < 0 : a.y < 0;
-  return flip ? { x: -a.x, y: -a.y } : a;
-}
+/**
+ * Across the block: a quarter turn from `toward`, so it swings round with him as he bends the edge and never jumps to
+ * the other side. The field's right (+x) for a rusher in front of the ball.
+ */
+const acrossOf = (toward: Vec): Vec => ({ x: -toward.y, y: toward.x });
+
+/** The side of `across` that is the field's left or right (`dir`); only a rusher the ball has got behind has them the other way round. */
+const sideOf = (across: Vec, dir: -1 | 1): -1 | 1 => (across.x < -0.25 ? (-dir as -1 | 1) : dir);
 
 /** Timing 0–1 for a press now: 1 at `idealMs` before the punch lands, 0 from `windowMs` either side of that. */
 export function rushTiming(rush: Pick<DuRush, 'punchMs'>, now: number, config: ResolvedConfig): number {
@@ -79,6 +81,8 @@ export interface DuRushCue {
   bestInMs: number;
   timing: number;
   lean: number;
+  /** The way + lean is, on the field (unit). */
+  across: Vec;
   anchored: boolean;
   /** A move can start now. */
   ready: boolean;
@@ -95,6 +99,7 @@ export function duRushCue(state: PlayState, config: ResolvedConfig): DuRushCue |
     bestInMs: r.punchMs - config.next.du.rush.hands.idealMs - now,
     timing: rushTiming(r, now, config),
     lean: r.lean,
+    across: acrossOf(towardOf(b)),
     anchored: r.anchorUntilMs > now,
     ready: now >= b.human.moveReadyMs,
   };
@@ -120,6 +125,13 @@ export function rushChance(b: { me: Stone; blockers: Stone[] }, move: DuRushMove
 
 const isRushMove = (m: DefMove): m is DuRushMove => (RUSH_MOVES as readonly string[]).includes(m);
 
+/** What the blockers have learned about the men you have rushed with this play, for when you switch: `rush` and `rushes` for `id`. */
+export function rushesFor(human: HumanDefender | null, id: string): Pick<HumanDefender, 'rush' | 'rushes'> {
+  if (!human?.rush && !human?.rushes) return {};
+  const rushes = human.rush ? { ...human.rushes, [human.id]: human.rush } : human.rushes!;
+  return { rushes, ...(Object.hasOwn(rushes, id) ? { rush: rushes[id]! } : {}) };
+}
+
 /** A move, resolved now (one seeded roll). Nothing happens off a block, too soon after the last one, or with the feature off. */
 export function duRushMove(state: PlayState, move: DefMove, dir: -1 | 1 | undefined, config: ResolvedConfig, auto = false): PlayState {
   if (!config.next.du.enabled || !isRushMove(move)) return state;
@@ -132,7 +144,7 @@ export function duRushMove(state: PlayState, move: DefMove, dir: -1 | 1 | undefi
   const toward = towardOf(b);
   const across = acrossOf(toward);
   // No side asked for: the ball's.
-  const side: -1 | 1 = dir ?? (b.ball.pos.x < b.me.pos.x ? -1 : 1);
+  const side = sideOf(across, dir ?? (b.ball.pos.x < b.me.pos.x ? -1 : 1));
   const q = rushTiming(rush, now, config);
   const roll = nextFloat(state.rng);
   const made = roll.value < rushChance(b, move, side, q, rush, state, config, auto);
@@ -142,7 +154,7 @@ export function duRushMove(state: PlayState, move: DefMove, dir: -1 | 1 | undefi
     ? { ...rush, used, anchorUntilMs: now + R.bull.anchorMs, driveUntilMs: made ? now + R.bull.ms : rush.driveUntilMs }
     : { ...rush, used, ...(made ? {} : { lean: side, overUntilMs: now + R.setUp.overMs }) };
   const human: HumanDefender = { ...b.human, moveReadyMs: now + M.cooldownMs, rush: next };
-  const events: PlayState['events'] = [...state.events, { type: 'rushMove', defenderId: b.me.id, timeMs: now, made, move, dir: side, quality: q }];
+  const events: PlayState['events'] = [...state.events, { type: 'rushMove', defenderId: b.me.id, timeMs: now, made, move, dir: sideOf(across, side), quality: q }];
   const base = { ...state, rng: roll.state, human, events };
   if (made && !bull) {
     const W = R.win;

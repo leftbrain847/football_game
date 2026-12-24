@@ -345,6 +345,8 @@ export interface HumanDefender {
   rush?: DuRush;
   /** Launched into a hit, or hands up (`next.du`, sim/next/du_ball.ts); absent until he has done either. */
   du?: DuBody;
+  /** The same for the other men you have rushed with this play, by id. */
+  rushes?: Record<string, DuRush>;
 }
 
 /** The whole simulation state. Plain JSON: no classes, no functions. */

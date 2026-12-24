@@ -2,7 +2,7 @@ import type { ResolvedConfig } from '../../config/game';
 import { BALL_MOVES, type DefMove, type DuBallMove, type DuJumpSpec } from '../../config/next/du';
 import * as det from '../../math/det';
 import { nextFloat } from '../../math/rng';
-import { clamp, distance, type Vec } from '../../math/vec';
+import { angleOf, clamp, distance, type Vec } from '../../math/vec';
 import type { ContestBoost } from '../contest';
 import { diskParams } from '../diskParams';
 import { endPlay } from '../endPlay';
@@ -25,6 +25,8 @@ export interface DuBody {
   /** Hands up until then, and not again before. */
   handsUntilMs?: number;
   handsReadyMs?: number;
+  /** Last time he was strafing, ms. */
+  strafeMs?: number;
 }
 
 const meOf = (state: PlayState): Stone | null => (state.human && state.disks.find((d) => d.id === state.human!.id)) || null;
@@ -104,6 +106,31 @@ export function duBodyCommand(state: PlayState, me: Stone, config: ResolvedConfi
   if (!config.next.du.enabled || !du) return null;
   if (du.hit) return { type: 'seek', point: { x: me.pos.x + du.hit.way.x * 5, y: me.pos.y + du.hit.way.y * 5 }, speed: diskParams(config, me).maxSpeed * config.next.du.hit.speed, arrive: false };
   return handsUp(state.human, state.timeMs) && holder(state) ? { type: 'stop' } : null;
+}
+
+/** Is he strafing (steered, short of a full stick)? */
+export function duStrafing(state: Pick<PlayState, 'human'>, config: ResolvedConfig): boolean {
+  const h = state.human;
+  if (!config.next.du.enabled || !h) return false;
+  const len = det.hypot(h.steer.x, h.steer.y);
+  return len > config.defender.deadZone && len < config.next.du.strafe.below;
+}
+
+/** What strafing does to a steered man's speed, and to how quickly he turns (and for a moment after): 1 with the feature off. */
+export const duStrafeSpeed = (state: PlayState, config: ResolvedConfig): number => (duStrafing(state, config) ? config.next.du.strafe.speed : 1);
+export function duTurn(state: PlayState, config: ResolvedConfig): number {
+  if (!config.next.du.enabled) return 1;
+  const S = config.next.du.strafe, last = state.human?.du?.strafeMs;
+  return duStrafing(state, config) || (last !== undefined && state.timeMs - last <= S.breakMs) ? S.turn : 1;
+}
+
+/** One tick of his feet, after he has moved: strafing, he keeps his eyes on the ball. */
+export function duFeetTick(state: PlayState, config: ResolvedConfig): PlayState {
+  const me = meOf(state), human = state.human;
+  if (!human || !me || state.phase !== 'live' || !duStrafing(state, config) || blocked(state, me.id)) return state;
+  const at = state.ball.status === 'inFlight' ? state.ball.to : ballHolder(state)?.pos;
+  const s = { ...state, human: { ...human, du: { ...human.du, strafeMs: state.timeMs } } };
+  return at && distance(at, me.pos) > 1e-6 ? put(s, { ...me, facing: angleOf({ x: at.x - me.pos.x, y: at.y - me.pos.y }) }) : s;
 }
 
 /** Timing 0–1 of a hit that lands `ms` after the press. */
