@@ -378,6 +378,8 @@ export interface PlayState {
   control: Vec;
   /** The person's chosen pace for his carrier (`pace` input, `moves.pace`): a share of his speed. Absent: full. */
   pace?: number;
+  /** The man the pass in the air is really for (`next.ct`): whose route meets it, whoever a tap on the field named. */
+  catchFor?: { launchMs: number; id: string };
   /** How the person wants the pass in the air caught, and which throw it was for (`next.ct`). Absent until he says. */
   catchCall?: { call: CatchCall; launchMs: number };
   /** Set from the catch until the ball is down. */

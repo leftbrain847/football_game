@@ -16,7 +16,7 @@ import { ratingDelta } from '../ratings';
 import { diskOf, type PlayState, type Stone } from '../state';
 import type { SteerCommand } from '../steering';
 import { tackleReach } from '../yac';
-import type { CatchPlan } from './ct_catch';
+import { receiverOf, type CatchPlan } from './ct_catch';
 
 const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v));
 
@@ -25,7 +25,7 @@ export function trackCommand(state: PlayState, config: ResolvedConfig): { id: st
   const ball = state.ball;
   if (!config.next.ct.enabled || state.phase !== 'live' || ball.status !== 'inFlight' || ball.lateral || config.resolution.winner === 'nearest') return null;
   const T = config.next.ct.track, left = ball.arriveMs - state.timeMs;
-  const me = diskOf(state.disks, ball.targetId);
+  const me = diskOf(state.disks, receiverOf(state));
   if (!me || left <= 0 || state.timeMs < ball.launchMs || (left > T.fromMs && !ball.tip)) return null;
   const ticks = Math.max(1, Math.ceil(left / config.sim.tickMs));
   if (!ball.tip && distance(trajectory(me, config, state.losY, state.timeMs).at(ticks).pos, ball.to) <= T.nearYds) return null;
@@ -113,6 +113,7 @@ export function popUp(state: PlayState, config: ResolvedConfig): { state: PlaySt
       ...state,
       rng: far.state,
       ball: { ...ball, from: { ...ball.to }, to, launchMs: state.timeMs, arriveMs, tip: true },
+      catchFor: { launchMs: state.timeMs, id: receiverOf(state) },
       events: [...state.events, { type: 'tip', at: { ...ball.to }, to, arriveMs, timeMs: state.timeMs }],
     },
   };

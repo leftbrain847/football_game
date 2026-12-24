@@ -26,6 +26,8 @@ export interface CatchTrackConfig {
   fromMs: number;
   /** His route already takes him this near it: he keeps running it, yards. */
   nearYds: number;
+  /** A throw to a spot names the man nearest it as it leaves; one whose route brings him this much nearer when it lands is the man it is for, yards. */
+  namedYds: number;
   /** His reach at the catch is multiplied by this: he runs to the ball instead of being given it from afar. */
   reachScale: number;
   /** Added to the ball's own score: a ball he runs down is his more often than one he only leans for, so it must be harder to hold. */
@@ -127,7 +129,7 @@ export const DEFAULT_NEXT_CT: NextCtConfig = {
   maxInches: 8,
   lateMs: 100,
   auto: { contestYds: 2.5, highFromYds: 12, hitYds: 3, highEdge: -0.08 },
-  track: { fromMs: 600, nearYds: 0.4, reachScale: 0.55, ground: 0.15 },
+  track: { fromMs: 600, nearYds: 0.4, namedYds: 1, reachScale: 0.55, ground: 0.15 },
   position: { score: 0.15, fullYds: 1.5 },
   feet: {
     freeYds: 1.2, outYds: 0.8, heightIn: 72, perHeightYd: 0.6, onLine: 0.45, atFree: 0.95, perOutYps: 0.03, perAgility: 0.12, perHands: 0.1,

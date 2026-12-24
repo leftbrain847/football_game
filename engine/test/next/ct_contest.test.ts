@@ -1,6 +1,6 @@
 /** The catch itself (`next.ct`, sim/next/ct_contest.ts): going to the ball, body position, feet, hits and tips. */
 import { describe, expect, it } from 'vitest';
-import { bodyPosition, catchEdge, catchHolds, contestantsAt, createPlay, DEFAULT_GAME_CONFIG, feetChance, insideLines, jarChance, popUp, renderView, resolveConfig, step, tipFlight, trackCommand, type PlayerInput, type PlayState, type Stone } from '../../src';
+import { aimAt, bodyPosition, catchEdge, catchHolds, contestantsAt, createPlay, DEFAULT_GAME_CONFIG, feetChance, insideLines, jarChance, popUp, receiverOf, renderView, resolveConfig, step, tipFlight, trackCommand, type PlayerInput, type PlayState, type Stone } from '../../src';
 import { fullConfig } from '../helpers';
 
 const ON = fullConfig({ next: { ct: { enabled: true } } });
@@ -57,6 +57,37 @@ describe('going to the ball', () => {
       return sum / n;
     };
     expect(miss(ON)).toBeLessThan(miss(OFF) * 0.7);
+  });
+});
+
+describe('whose ball it is', () => {
+  it('the man whose route meets it, not the one a tap on the field happened to name', () => {
+    // Every snap's throw put to a spot: where each receiver will be, tapped on the field.
+    let wrong = 0, still = 0, n = 0;
+    for (let seed = 1; seed <= 40; seed++) {
+      let s = createPlay(ON, { seed, down: 1, distance: 10, yardsToGoal: 60 });
+      const wrs = s.disks.filter((d) => d.role === 'WR' || d.role === 'TE').map((d) => d.id), id = wrs[seed % wrs.length]!;
+      s = step(s, [{ type: 'callPlay', playId: 'slants' }, { type: 'snap' }], ON);
+      while (s.phase === 'live' && s.timeMs - s.snapTimeMs! < 1200) s = step(s, [], ON);
+      if (s.phase !== 'live' || s.ball.status !== 'held') continue;
+      const qb = s.disks.find((d) => d.role === 'QB')!, at2 = aimAt(qb, s.disks.find((d) => d.id === id)!, s, ON).target;
+      s = step(s, [{ type: 'throwAt', x: at2.x, y: at2.y }], ON);
+      if (s.ball.status !== 'inFlight') continue;
+      n++;
+      if (s.ball.targetId !== id) wrong++;
+      if (receiverOf(s) !== id) still++;
+      const for1 = s.catchFor;
+      s = step(s, [], ON);
+      expect(s.catchFor).toBe(for1);
+    }
+    expect(n).toBeGreaterThan(20);
+    // Two men can cross at the spot (the miss of the throw decides then); the rest are put right.
+    expect(wrong).toBeGreaterThan(5);
+    expect(still).toBeLessThan(wrong / 2);
+  });
+  it('off, nothing is noted', () => {
+    const s = step(up({ to: spot, leftMs: 400 }), [], OFF);
+    expect(s.catchFor).toBeUndefined();
   });
 });
 

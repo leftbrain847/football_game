@@ -5,7 +5,7 @@ import { diskParams } from './diskParams';
 import { endPlay } from './endPlay';
 import { startYac } from './yac';
 import { contestBoost, humanOf } from './human';
-import { catchEdge, catchPlan, gather } from './next/ct_catch';
+import { catchEdge, catchPlan, gather, settleReceiver } from './next/ct_catch';
 import { catchHolds, popUp, tipFlight } from './next/ct_contest';
 import { passerOf, type PlayState, diskOf } from './state';
 
@@ -21,7 +21,8 @@ export function ballPosition(state: PlayState, timeMs = state.timeMs): { x: numb
 /** When a ball in flight reaches its target point, resolve the contest there (once). */
 export function arriveBall(state: PlayState, config: ResolvedConfig): PlayState {
   const ball = state.ball;
-  if (ball.status !== 'inFlight' || state.timeMs < ball.arriveMs) return state;
+  if (ball.status !== 'inFlight') return state;
+  if (state.timeMs < ball.arriveMs) return settleReceiver(state, config);
   const lat = ball.lateral;
   // The passer (or whoever tossed a lateral) can't catch his own ball.
   const thrower = lat ? lat.fromId : (passerOf(state)?.id ?? null);

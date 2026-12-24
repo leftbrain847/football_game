@@ -6,9 +6,10 @@
 import type { ResolvedConfig } from '../../config/game';
 import type { CatchCall } from '../../config/next/ct';
 import { distance, type Vec } from '../../math/vec';
+import { trajectory } from '../advanceDisk';
 import { diskParams } from '../diskParams';
 import { goalLineY } from '../field';
-import { diskOf, type PlayState, type Stone } from '../state';
+import { diskOf, isReceiver, type PlayState, type Stone } from '../state';
 
 /** His height against the man's, by their bodies (a role's neutral body when unknown), in inches. */
 function tallerBy(a: Stone, b: Stone, config: ResolvedConfig): number {
@@ -43,6 +44,29 @@ export function bodyPosition(me: Vec, man: Vec, from: Vec, to: Vec, fullYds: num
   return Math.max(-1, Math.min(1, ahead / fullYds));
 }
 
+/** The man the pass in the air is for (`catchFor`), else the one the throw named; '' with none up. */
+export function receiverOf(state: PlayState): string {
+  const ball = state.ball;
+  if (ball.status !== 'inFlight') return '';
+  return state.catchFor?.launchMs === ball.launchMs ? state.catchFor.id : ball.targetId;
+}
+
+/** Once a pass, as it goes up: whose route really meets it (`track.namedYds`). No rolls. */
+export function settleReceiver(state: PlayState, config: ResolvedConfig): PlayState {
+  const ball = state.ball;
+  if (!config.next.ct.enabled || config.resolution.winner === 'nearest' || ball.status !== 'inFlight' || ball.lateral || state.catchFor?.launchMs === ball.launchMs) return state;
+  const ticks = Math.max(1, Math.ceil((ball.arriveMs - state.timeMs) / config.sim.tickMs));
+  const missOf = (d: Stone): number => distance(trajectory(d, config, state.losY, state.timeMs).at(ticks).pos, ball.to);
+  const named = diskOf(state.disks, ball.targetId);
+  let best = named ? { id: named.id, yds: missOf(named) - config.next.ct.track.namedYds } : { id: ball.targetId, yds: Infinity };
+  for (const d of state.disks) {
+    if (d.id === ball.targetId || !isReceiver(d)) continue;
+    const yds = missOf(d);
+    if (yds < best.yds) best = { id: d.id, yds };
+  }
+  return { ...state, catchFor: { launchMs: ball.launchMs, id: best.id } };
+}
+
 export interface CatchPlan {
   receiverId: string;
   call: CatchCall;
@@ -54,7 +78,7 @@ export function catchPlan(state: PlayState, config: ResolvedConfig): CatchPlan |
   const ball = state.ball;
   if (!config.next.ct.enabled || state.phase !== 'live' || ball.status !== 'inFlight' || ball.lateral || config.resolution.winner === 'nearest') return null;
   const mine = state.catchCall?.launchMs === ball.launchMs ? state.catchCall.call : null;
-  return { receiverId: ball.targetId, call: mine ?? autoCatchCall(state, ball.to, config), by: mine ? 'person' : 'auto' };
+  return { receiverId: receiverOf(state), call: mine ?? autoCatchCall(state, ball.to, config), by: mine ? 'person' : 'auto' };
 }
 
 /** The person's call for the ball in the air; the last one in time stands. Ignored with no pass up, or too late. */
