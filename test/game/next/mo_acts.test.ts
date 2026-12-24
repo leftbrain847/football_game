@@ -62,6 +62,14 @@ describe('planting and braking', () => {
     expect(st.pivoting).toBe(false);
     expect(workAction('idle', { act: null, fresh: false, driving: false, chopping: false, pivoting: true, passer: false, waiting: false }, 'still', { loop: true, speedMps: 0 })).toBe('chop_feet');
   });
+  it('one jerk of the sim is no drive, and squaring up at the snap is no pivot', () => {
+    let st = newActs(), drove = 0, chopped = 0;
+    // Shuffling steadily, one tick sideways into a run and back.
+    for (let k = 0; k < 40; k++) { st = stepActs(st, man({ way: k >= 20 && k < 23 ? 'forward' : 'left', vel: { x: 0, y: k >= 20 ? 3 : 2 } }), 1 / 60); if (st.driving) drove++; }
+    st = newActs();
+    for (let k = 0; k < 6; k++) { st = stepActs(st, man({ way: 'still', facing: DOWN + k * 0.1 }), 1 / 60); if (st.pivoting) chopped++; }
+    expect([drove, chopped]).toEqual([0, 0]);
+  });
   it('a cut he runs out of at speed ends there', () => {
     const { st } = path(cut(1), 0.45);
     expect(stepActs(st, man({ vel: { x: -7, y: 0 }, tick: 9 }), 1 / 60).act).toBeNull();
