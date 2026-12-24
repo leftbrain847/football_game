@@ -19,6 +19,7 @@ import { screenCommands } from './next/pb_screen';
 import { shotCommands } from './next/pb_shot';
 import { wideCommands, wideSpeed } from './next/pb_wide';
 import { jumping } from './next/ps_line';
+import { chasersOf, pursuitPlan } from './next/pu_pursuit';
 import { breakdownCommand, countRun, fatigueFactor } from './realism';
 
 /** Steer every disk one tick: offense follows its path, defense its policy (which may update its memory). With `advanceMs`, the tick and the clock move on too. */
@@ -32,7 +33,11 @@ export function moveDisks(state: PlayState, config: ResolvedConfig, advanceMs = 
   const human = humanCommand(state, config);
   const humanId = human ? state.human?.id : undefined;
   // The defense policy needn't steer the defenders the trenches or the person already do (their commands win below).
-  const { commands, memory } = defensePolicy(config.defense.policy).commands(state, config, (id) => id === humanId || line[id] !== undefined);
+  const { commands, memory: policyMemory } = defensePolicy(config.defense.policy).commands(state, config, (id) => id === humanId || line[id] !== undefined);
+  // Team pursuit (`next.pu`): the free defenders share out the carrier; their commands win over the policy's and the line's.
+  const chase = config.next.pu.enabled && state.yac ? pursuitPlan(state, chasersOf(state, config), humanId, config) : null;
+  if (chase) Object.assign(line, chase.commands);
+  const memory = chase ? { ...policyMemory, pursuit: chase.jobs } : policyMemory;
   // After the catch (and while a lateral is in the air), the man with the ball and the blockers take orders; anyone not ordered keeps running the route.
   // A person moving his QB in the pocket (`qbMove`, sim/pocket.ts): his stick, not his drop.
   const pocket = state.qb.move ? pocketCommand(state, config) : null;
