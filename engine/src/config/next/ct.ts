@@ -102,8 +102,10 @@ export interface CatchMeetConfig {
   /** He starts reaching this long before it gets there, ms, so his hands are out when it does; 0 = he takes it in stride. For a low one, `lowReachMs`. */
   reachMs: Record<CatchCall, number>;
   lowReachMs: number;
-  /** A new call moves the end of the ball's arc over this long, ms. */
-  easeMs: number;
+  /** Later than this he doesn't change how he reaches, ms. */
+  settleMs: number;
+  /** The end of the ball's arc moves at most this fast when the plan changes, yards a second: it bends, it never jumps. */
+  bendYps: number;
 }
 
 export interface NextCtConfig {
@@ -151,5 +153,5 @@ export const DEFAULT_NEXT_CT: NextCtConfig = {
   hit: { withinMs: 250, chance: 0.08, perYps: 0.02, freeYps: 3, perHands: 0.1, perStrength: 0.06, byCall: { high: 1.4, secure: 0.55, run: 1.15 }, maxChance: 0.6 },
   tip: { chance: 0.3, minYds: 0.6, maxYds: 2.5, hangMs: 450, reachScale: 0.6, score: -0.55, interceptChance: 0.75 },
   // Heights and leads fit the kit's clips (3d_engine kits/football: catch_high's hands top out 2.2 m up, 0.42 s in).
-  meet: { byCall: { high: 1.18, secure: 0.6, run: 0.72 }, low: 0.3, lowFromYds: 0.9, reachMs: { high: 400, secure: 200, run: 0 }, lowReachMs: 350, easeMs: 180 },
+  meet: { byCall: { high: 1.18, secure: 0.6, run: 0.72 }, low: 0.3, lowFromYds: 0.9, reachMs: { high: 400, secure: 200, run: 0 }, lowReachMs: 350, settleMs: 150, bendYps: 5 },
 };

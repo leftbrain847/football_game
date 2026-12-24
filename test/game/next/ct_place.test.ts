@@ -25,7 +25,7 @@ describe('catchMet', () => {
 describe('hands out before it gets there', () => {
   const C = DEFAULT_MOTION_PICK;
   const at = (timeMs: number, events: SimEvent[] = [], speedMps = 1): MotionInput => ({ id: 'o1', role: 'WR', side: 'offense', action: 'run', playType: 'pass', timeMs, tick: timeMs / 50, speedMps, backward: false, carrying: false, events, catchAt: { height: 2.4, behind: 0 } });
-  const reach = (how: 'high' | 'low' | 'level'): SimEvent => ({ type: 'reach', playerId: 'o1', how, timeMs: 1000 });
+  const reach = (how: 'high' | 'low' | 'level', leftMs = 400): SimEvent => ({ type: 'reach', playerId: 'o1', how, leftMs, timeMs: 1000 });
   const got: SimEvent = { type: 'catch', receiverId: 'o1', timeMs: 1400, yards: 9 };
 
   it('the clip starts at the reach and is not started again by the catch', () => {
@@ -44,6 +44,14 @@ describe('hands out before it gets there', () => {
     expect(pickMotion(a.state, at(1450, [{ type: 'incomplete', targetId: 'o1', timeMs: 1400 }]), C).pick.action).toBe('catch_high');
     const b = pickMotion(a.state, at(1400, [{ type: 'incomplete', targetId: 'x', defenderId: 'o1', timeMs: 1400 }]), C);
     expect(b.pick.restart).toBeUndefined();
+  });
+  it('late, the clip starts further in, so his hands still meet the ball; a change of plan changes the clip', () => {
+    const late = pickMotion(newPickState(), at(1000, [reach('high', 250)]), C);
+    expect(late.pick.from).toBeCloseTo(C.reachAtS['catch_high']! - 0.25);
+    const a = pickMotion(newPickState(), at(1000, [reach('high')]), C);
+    const b = pickMotion(a.state, at(1200, [reach('level', 200)]), C);
+    expect(b.pick).toMatchObject({ action: 'catch', restart: true });
+    expect(pickMotion(a.state, at(1200, [reach('high', 200)]), C).pick.restart).toBeUndefined();
   });
   it('by where it comes, but never a standing catch at a run; a hit still knocks him down', () => {
     expect(pickMotion(newPickState(), at(1000, [reach('low')]), C).pick.action).toBe('catch_low');

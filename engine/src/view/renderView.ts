@@ -4,7 +4,7 @@ import type { Vec } from '../math/vec';
 import { ballPosition } from '../sim/ballFlight';
 import { goalLineY } from '../sim/field';
 import { engagementOf, lineActive } from '../sim/trenches';
-import { meetHeightYds } from '../sim/next/ct_catch';
+import { drawnMeetYds } from '../sim/next/ct_catch';
 import type { Phase, PlayState, SimEvent, Side, Stone } from '../sim/state';
 
 export const PLAYER_ACTIONS = ['stance', 'idle', 'run', 'block', 'engaged', 'throw', 'catch', 'carry', 'tackle', 'down'] as const;
@@ -96,9 +96,9 @@ function ballView(state: PlayState, config: ResolvedConfig): BallView {
   const t = Math.min(1, Math.max(0, (state.timeMs - ball.launchMs) / (ball.arriveMs - ball.launchMs)));
   const apex = (b.gravityYdsPerS2 * flightS * flightS) / 8;
   // A tip (`next.ct.tip`) goes up from where it was hit, not from a passer's hand.
-  const from = ball.tip ? b.catchYds : b.releaseYds;
+  const from = ball.tip ? (state.catchDraw?.tipYds ?? b.catchYds) : b.releaseYds;
   // Catch types (`next.ct`): the arc ends where he means to take it.
-  const end = meetHeightYds(state, config) || b.catchYds;
+  const end = drawnMeetYds(state) ?? b.catchYds;
   const height = from + (end - from) * t + 4 * apex * t * (1 - t);
   return { status: 'inFlight', pos: { ...pos }, height, carrierId: null };
 }
