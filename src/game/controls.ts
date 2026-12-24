@@ -17,7 +17,7 @@
  *
  * Pure: no DOM, no clock. Screen px are CSS px with y down; field yards are the offense's frame.
  */
-import { computeWindows, distance, isReceiver, type PlayState, type ResolvedConfig, type ThrowStyle, type Vec } from '../../engine/src';
+import { computeWindows, distance, isReceiver, noThrow, type PlayState, type ResolvedConfig, type ThrowStyle, type Vec } from '../../engine/src';
 
 /** A receiver's catch dot: where a ball thrown now would meet him, and how open that spot is (0 closed - 1 open). */
 export interface CatchDot {
@@ -162,7 +162,10 @@ export function catchDots(state: PlayState, config: ResolvedConfig, style: DotSt
   if (state.phase !== 'live' || state.call.type !== 'pass' || state.ball.status !== 'held') return [];
   const qb = state.disks.find((d) => d.role === 'QB');
   if (!qb || state.ball.carrierId !== qb.id) return [];
-  return computeWindows(state, config, 0).map((w) => ({ receiverId: w.receiverId, at: w.throwNow.target, open: openness(w.throwNow.marginYds, style.closedMarginYds, style.openMarginYds) }));
+  // A read option has nobody to throw to; an RPO only the men on routes.
+  if (noThrow(state)) return [];
+  const out = state.option ? new Set(state.disks.filter((d) => d.routeId !== null).map((d) => d.id)) : null;
+  return computeWindows(state, config, 0).filter((w) => !out || out.has(w.receiverId)).map((w) => ({ receiverId: w.receiverId, at: w.throwNow.target, open: openness(w.throwNow.marginYds, style.closedMarginYds, style.openMarginYds) }));
 }
 
 /** Where a pull lands the ball: opposite the pull (screen px, y down), its length turned into yards from the QB; `null` in the dead zone. */

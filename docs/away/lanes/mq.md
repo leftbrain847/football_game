@@ -9,6 +9,7 @@
 - 23:13 ET | Everything of MQ's settled for IN on `mq-for_all_features` (on `in-all_features` b8337318; take it whole, not the separate branches). With every feature on, 1,200 pass plays: a 90-speed passer's scrambles go from -1.3 to +3.4 yd each and a play from 5.23 to 5.73 yd; an average passer barely changes (5.10 to 5.14). Fuzz, 80 snaps: no error.
 - 23:09 ET | #464 and #461 put a conflict on #469: cleared with a merge of `main`, pushed once.
 - 23:14 ET | Waiting on CI for #469. The spy's PR opens when it merges, then the runs'. No new item after this.
+- 00:21 ET | #469's first full CI run: every test passed, the area-notes check failed (the game screen's note was missing, my miss). Note written, `main` merged in, pushed. Both waiting branches brought up to date with #441 (option plays).
 
 ## For the guide
 

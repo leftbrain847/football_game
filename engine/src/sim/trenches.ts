@@ -8,6 +8,7 @@ import { angleOf, distance, type Vec } from '../math/vec';
 import { diskParams } from './diskParams';
 import { endPlay } from './endPlay';
 import { pursuitPoint } from './pursuit';
+import { runDefOf } from './next/pb_option';
 import { ratingDelta } from './ratings';
 import { massUnits } from './body';
 import { compareIds, diskIndex, diskOf, holder, inTrenches, type Engagement, type LineState, type PlayState, type Stone } from './state';
@@ -17,7 +18,7 @@ import * as det from '../math/det';
 import { DECISIONS } from '../config/learning';
 import type { RushMove } from '../config/line';
 import { decisionOf, learnedOdds, pickOption, sideDraw } from './learning';
-import { anyRunOf, qbRunner } from './next/mq_runs';
+import { qbRunner } from './next/mq_runs';
 import { chipCommands, chipShed, chipSpeed, chipTick } from './next/ol_chip';
 import { pickedUpBy, pickupCommands, pickupTick } from './next/ol_pickup';
 import { climbPocket, edgesOf, edgeRushPoint, feltWithin, heldReachFactor, isEdge, kickSetPoint, pocketMove, pocketOn, slideProtection } from './next/ol_pocket';
@@ -39,7 +40,7 @@ const hasRole = (roles: readonly string[], d: Stone): boolean => roles.includes(
 /** The called run's definition, if the call is a run. */
 export function runPlayOf(state: Pick<PlayState, 'call'>, config: ResolvedConfig): RunPlayDef | null {
   const call = state.call;
-  return call.type === 'run' ? (anyRunOf(config, call.runId) ?? null) : null;
+  return call.type === 'run' ? (runDefOf(config, call.runId) ?? null) : null;
 }
 
 /** Whoever holds the ball (the QB, or the carrier after a handoff or catch). */

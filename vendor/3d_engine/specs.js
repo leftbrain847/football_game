@@ -58,6 +58,9 @@ export const TOWN_OPTIONS = {
   road_width: { min: 1, max: 4 }, // cells, polyline roads
   setback: { min: 0, max: 12 }, // m from the lot's front edge to the building's front wall
   max_tags: 12,
+  wall_kinds: ['perimeter', 'retaining'], // optional walls: a town's outer wall (with gates) or a wall holding back a slope
+  wall_height: { min: 0.5, max: 8 }, // m
+  gate_width: { min: 1, max: 12 }, // m: the gap a gate leaves in its wall
 };
 
 // --- field helpers -------------------------------------------------------------------------------------------------
@@ -215,6 +218,8 @@ export const SCHEMAS = {
       lots: { default: [], label: 'Lots', item: '{ id, x, z, w, d (cells), use, building: <id in buildings or the library> | { inline building spec }, facing, setback (m) }' },
       places: { default: [], label: 'Places', item: '{ id, name, lot: <lot id>, tags: [words] }' },
       buildings: { default: {}, label: 'Buildings', item: '{ <id>: building spec } that lots refer to by id' },
+      objects: { default: [], label: 'Objects', item: '{ id?, kind: <a registered object or vehicle kind>, at: [x, z] (m), heading (rad, 0 faces +z) }: props, parked vehicles' },
+      walls: { default: [], label: 'Walls', item: '{ id?, kind: perimeter | retaining, points: [[x, z], ...] (cells, the wall runs through their centres), height (m), gates: [{ at: [x, z] (a cell on the wall), width (m) }] }' },
     },
   },
 

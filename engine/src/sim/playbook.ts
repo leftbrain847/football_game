@@ -2,6 +2,7 @@ import type { ResolvedConfig } from '../config/game';
 import type { PlayDef, ReceiverSlot } from '../config/plays';
 import type { PlayerInput } from './inputs';
 import { qbPlays } from './next/mq_runs';
+import { bookOf, expandOption } from './next/pb_option';
 import { compareIds, isReceiver, type PlayCall, type PlayState, type Stone } from './state';
 
 /** Where each receiver lines up (see `ReceiverSlot`): receiver id → slot. Flipped (`mirror`), `X` and `Z` trade sides. */
@@ -34,7 +35,7 @@ export function strongSideOf(state: Pick<PlayState, 'disks' | 'spotX' | 'mirror'
 }
 
 /** A playbook entry by id. */
-export const playDefOf = (config: ResolvedConfig, playId: string): PlayDef | undefined => config.plays.entries.find((p) => p.id === playId) ?? qbPlays(config).find((p) => p.id === playId);
+export const playDefOf = (config: ResolvedConfig, playId: string): PlayDef | undefined => bookOf(config).find((p) => p.id === playId) ?? qbPlays(config).find((p) => p.id === playId);
 
 /**
  * What calling a playbook play means, as the pre-snap inputs it stands for
@@ -45,6 +46,8 @@ export function expandPlay(state: PlayState, playId: string, config: ResolvedCon
   const def = playDefOf(config, playId);
   if (!def) return null;
   const strong = strongSideOf(state);
+  const option = expandOption(state, def, slotsOf(state), strong);
+  if (option) return option;
   if (def.type === 'run') {
     const dir = def.side === 'strong' ? strong : strong === 1 ? -1 : 1;
     return { inputs: [{ type: 'setRun', runId: def.runId, dir }], call: { type: 'run', runId: def.runId, dir } };
