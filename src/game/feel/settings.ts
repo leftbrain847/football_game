@@ -17,3 +17,6 @@ export const FEEL_FEATURES: readonly (NextFeature & { id: FeelPart })[] = [
 /** Is a part of the feel in force? */
 export const feelOn = (s: NextSettings, id: FeelPart, features: readonly NextFeature[] = FEEL_FEATURES): boolean =>
   s.on && !s.off.includes(id) && features.some((f) => f.id === id && f.ready);
+
+/** The rows to show: Vibration only where the phone can (no iPhone browser can). */
+export const feelRows = (canVibrate: boolean): NextFeature[] => FEEL_FEATURES.filter((f) => canVibrate || f.id !== 'feel-haptics');

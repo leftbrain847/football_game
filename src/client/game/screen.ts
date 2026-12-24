@@ -52,6 +52,7 @@ import {
   type DefenseCall,
   type ThrowStyle,
   type Vec,
+  callContext,
 } from '../../../engine/src';
 import {
   advance,
@@ -87,6 +88,7 @@ import {
   dealReceiverKeys,
   DEFAULT_MOVE_CONTROLS,
   moveCue,
+  looseLive,
   moveInput,
   headingOnScreen,
   moveCallout,
@@ -226,6 +228,7 @@ import { ageOf, DEFAULT_MILESTONE_CONFIG, figureBodiesOf, jerseysOf, kickersOf, 
 import { axisOfPlay, difficultyLayer, edgeOf, guideOpacity, type DifficultySide } from '../../game/difficulty';
 import { tryBanner, trySituation } from '../../game/try_words';
 import { runHoleDots, type RunHoleDot } from '../../game/run_guide';
+import { AdMemory } from '../../game/next/ad_plan';
 import { sideWords, thumbSides, thumbsLine } from '../../game/two_thumbs';
 import { POCKET_IDLE, pocketStep, pocketTick, type PocketStickState } from '../../game/pocket_stick';
 import { DEFAULT_SLING_RING, ringGeometry, ringPull } from '../../game/sling_ring';
@@ -241,13 +244,14 @@ import { CONTROL_PLACES, loadLayouts, resetLayouts, saveLayout } from './control
 import { DEFAULT_TAP_THROW, dotUnder, tapHold, tapRelease, tapThrowInput, type TapDot } from '../../game/tap_throw';
 import { groundAt } from './ground_at';
 import { FeelImpact } from './feel_impact';
-import { feelOn } from '../../game/feel/settings';
+import { feelOn, feelRows } from '../../game/feel/settings';
 import { controlsOff, THROW_METHOD, throwMethod, throwStickOn } from '../../game/throw_method';
 import { loadThrowControl, saveThrowControl, throwControlPanel } from './throw_control';
 import { mountThrowTuning } from './throw_tuning'; // TEMP-UAT
 import { mountCameraAdjust } from './camera_adjust';
 import { applyLosShift } from './los_shift';
 import { overrideCamera, type CamAdjust } from '../../game/camera_adjust';
+import { BL_GO, BL_WORDS } from '../../game/next/bl';
 import { drawCameraDial, drawHike, drawHoldDial, drawPadCalls, drawMarks, drawPlacing, drawStartRing, drawTrail } from './flick_draw';
 import { padPick, type PadDirection, type PadPlay } from '../../game/pad_plays';
 import { carryOn, countRush, DEFAULT_AFTER_WHISTLE, inTail, rushCounting, rushKey, rushOffer, rushWay, stillCarrying, type CarryRun, type RushCount, type RushKind } from '../../game/after_whistle';
@@ -270,7 +274,7 @@ import { CLEAR_SKY, skyFor, skyLayers, skyWords, type GameSky } from '../../game
 import { drawPrecip } from './next/weather';
 import { luminance } from '../../game/team_paint';
 import { qbBodyCue, qbBodyNote } from '../../game/next/qb_cue';
-import { biteLayer, checkPlay, leagueCheck, leagueKickNow, smartLeaguePlay, theirKicks, theirPlayOf } from '../../game/next/ao_calls';
+import { biteLayer, leagueCheck, leagueKickNow, smartLeaguePlay, theirCheckOf, theirKicks, theirPlayOf } from '../../game/next/ao_calls';
 import { NEXT_PB } from '../../game/next/pb';
 import { pbAiPlay } from '../../game/next/pb_ai';
 import { guidedRun, optionCue, pbHint, OPTION_CUE, pbAxis, pbGuideOf, pbKind, pickerBook } from '../../game/next/pb_screen';
@@ -286,7 +290,10 @@ import { topPlayScore, DEFAULT_TOP_PLAY } from '../../game/presentation/top_play
 import { cardEl, CardDeck } from './presentation/deck';
 import { replayCaption } from '../../game/presentation/replay_caption';
 import { betweenPlays, DEFAULT_BETWEEN_PLAYS, noteSnap, startBetween } from '../../game/presentation/between_plays';
+import { NO_READS, readPlay, readsOn, readsShown, type Reads } from '../../game/next/rd';
 import { catchLook, CATCH_CAMERA } from '../../game/next/pl_catch_camera';
+import { FeelSound } from './feel_sound';
+import { kickHeard } from '../../game/feel/crowd';
 import { loadNext, nextPanel, saveNext } from './next/panel';
 import { BC_GAUGE, BC_NO_DOWNS, BC_WORDS, chainWord, freezeCallout, stumbleCallout } from '../../game/next/bc';
 import { drawBalance } from './next/bc_draw';
@@ -598,6 +605,7 @@ export function runGame(
     void Promise.resolve().then(() => venue.renderer.compileAsync(venue.scene, venue.camera)).then(ready, ready);
   }
   const sound = new Sound(C.sound);
+  const feelSound = new FeelSound(sound, C.sound);
   // The tap that started the game is a gesture: audio can start now (and any later tap resumes it).
   sound.unlock();
   // The Controls sheet (the pause menu's Controls, "?" on the screen in Learn to play, or the ? key): the game holds still while it's open.
@@ -731,7 +739,7 @@ export function runGame(
         nextGame = n;
         field.setMovement(drawHas(n, 'mo'));
         saveNext(diffStore, n);
-      }, [...NEXT_FEATURES, NEXT_PT])]),
+      }, [...NEXT_FEATURES, NEXT_PT, ...feelRows(typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function')])]),
       // The camera choice applies at once (the rig eases to the new shot), with the saved Custom views and their save row.
       viewPickerPanel({ mode: () => camPreset, views: () => customViews, pickMode: (m) => { stepFrom = null; setCamMode(m); playerRow.paint(); }, pickSlot: (i) => { stepFrom = null; setCustomView(i); playerRow.paint(); }, save: (i) => { saveCustom(i); playerRow.paint(); }, adjust: () => { closeSheet(); openAdjust(); } }),
       // The defense's camera options (./defense_camera.ts); Classic has neither.
@@ -1279,6 +1287,9 @@ export function runGame(
   // Next gameplay (src/game/next/): the same snaps as run realism; never where scores are shared at one level.
   let nextGame = shared ? DEFAULT_NEXT_SETTINGS : loadNext(diffStore);
   field.setMovement(drawHas(nextGame, 'mo'));
+  // Smarter defense (lane AD): what it has seen you call this game. Read only while its switch is on.
+  const adMemory = new AdMemory();
+  const adBoard = () => ({ secondsLeft: game.clock ? callContext(game.clock, cfg0Of()).secondsLeft : null, lead: game.series.score[0] - game.series.score[1], try: !!game.try });
   const realismLayers = (): DeepPartial<LayeredConfig>[] => {
     const l = runRealismLayer(realism);
     return [...(Object.keys(l).length ? [l] : []), ...nextLayers(nextGame)];
@@ -1471,7 +1482,6 @@ export function runGame(
   // Your staff's brain: it calls your side only while you watch or Sim drive (J, 2026-12-11). None: the engine's callers.
   const yourCaller: AiCaller | null = opts.yourStaff && !opts.tutorial && !opts.rep ? staffCaller(opts.yourStaff) : null;
   /** Loaded boxes they have seen on this snap (`checkPlay`): each one, and their next lineup is a fresh call. */
-  let checkUp = false;
   let looks = { seed: -1, n: 0 };
   const looksNow = (): number => (looks.seed === playSeed(game) ? looks.n : 0);
   /** The AI's play on its ball: with Smarter offense on (src/game/next/ao.ts) it reads this game's log, else its usual caller. */
@@ -1536,6 +1546,8 @@ export function runGame(
   let keys: ReceiverKeys = {};
   let tints: Record<string, string> = {};
   let dots: { prev: CatchDot[]; curr: CatchDot[] } = { prev: [], curr: [] };
+  /** Reading the play (next gameplay, ../../game/next/rd.ts): this tick's reads on your ball; none while it is off. */
+  let reads: Reads = NO_READS;
   let routes: { id: string; points: Vec[] }[] = [];
   // Your defense: the call's coverage drawn on the field while they line up.
   let coverage: CoverageLine[] = [];
@@ -1643,7 +1655,7 @@ export function runGame(
     return { x: (p.x - c.x) / T.dial.radiusPx, y: (p.y - c.y) / T.dial.radiusPx, at: now };
   };
   const stickMoves = (moves: StickMove[]) => {
-    if (curr.yac && yours() && !defending()) for (const m of moves) queueMove(m);
+    if ((curr.yac || looseLive(curr)) && yours() && !defending()) for (const m of moves) queueMove(m);
   };
   let mouseSteer: Vec | null = null;
   let sentSteer: Vec = { x: 0, y: 0 };
@@ -2308,7 +2320,10 @@ export function runGame(
     } else hud.controls(...(car ? [hud.routeChips('', [], null, () => {}, () => {}, undefined, callout, car)] : []));
     // Where the d-pad calls plays, the call is named (it changes under your thumb), and ⇄ when it is flipped.
     const called = canFlip() ? `${playName(lg ? (lgPick ?? playId) : playId)}${flip ? ' ⇄' : ''} · ` : '';
-    hint(called + (pbHint(curr, cfg(), pbGuide()) ?? (lineCallsOn() && curr.call.type === 'pass' && yourPlays > 0 ? LC.words.hintPass : curr.call.type === 'run' ? 'Tap HIKE · then steer with the run stick' : throwControl === 'tap' ? 'Tap HIKE · then tap the field or a dot to throw · hold for a bullet · tap a receiver for routes' : throwControl === 'flick' ? 'Tap HIKE · then flick from the throw stick · tap a receiver for routes' : 'Tap HIKE · then pull back to throw · tap a receiver for routes')));
+    const read = adMemory.words();
+    // The help fades after a few plays; what the defense is sitting on doesn't.
+    if (read && yourPlays >= C.hintPlays && !tut && !watching) hud.setHint(read);
+    else hint((read ? `${read} · ` : '') + called + (pbHint(curr, cfg(), pbGuide()) ?? (lineCallsOn() && curr.call.type === 'pass' && yourPlays > 0 ? LC.words.hintPass : curr.call.type === 'run' ? 'Tap HIKE · then steer with the run stick' : throwControl === 'tap' ? 'Tap HIKE · then tap the field or a dot to throw · hold for a bullet · tap a receiver for routes' : throwControl === 'flick' ? 'Tap HIKE · then flick from the throw stick · tap a receiver for routes' : 'Tap HIKE · then pull back to throw · tap a receiver for routes')));
   }
 
   // --- the flow -----------------------------------------------------------------------------------------------------
@@ -2328,8 +2343,12 @@ export function runGame(
     else if (repRun) np = repSnap(base, repSpec(yourCall), repN, [...extra, ...paceLayers(), ...realismLayers()]);
     else if (lg && lgNext) np = lgNext;
     else {
+      // A new game: the defense has seen nothing yet.
+      if (game.series.plays === 0) adMemory.clear();
       const aiSnap = aiSnapOf(game, base, callers(), aiPlay, yourOffense);
-      np = stamina.lineUp((more) => nextPlay(game, base, yourCall, lineups, [...(watching ? realismLayers() : [...extra, ...paceLayers(), ...realismLayers()]), ...skyLayers(skyNow(), game.series.drive.offense, base), ...more], watching, aiSnap), game);
+      const layers = [...(watching ? realismLayers() : [...extra, ...paceLayers(), ...realismLayers()]), ...skyLayers(skyNow(), game.series.drive.offense, base)];
+      const up = (defense = aiSnap.defense, last: readonly DeepPartial<LayeredConfig>[] = []) => stamina.lineUp((more) => nextPlay(game, base, yourCall, lineups, [...layers, ...more, ...last], watching, defense ? { ...aiSnap, defense } : aiSnap), game);
+      np = watching ? up() : adMemory.lineUp(up(), (n) => n, base, up, adBoard());
     }
     stamina.begin();
     paceNow = 'free';
@@ -2360,6 +2379,7 @@ export function runGame(
     whistledAt = null;
     routes = [];
     dots = { prev: [], curr: [] };
+    reads = NO_READS;
     snapThrow = null;
     sling = null;
     flick = null;
@@ -2417,7 +2437,7 @@ export function runGame(
     if (d.kind !== 'snap') {
       game = g.state();
       leagueMilestones(before);
-      if (d.kind === 'banner') leagueBanner(d.banner);
+      if (d.kind === 'banner') { leagueBanner(d.banner); hearKick(d.records[0]); }
       stage = d.kind === 'over' ? { kind: 'final' } : advance(stage, { type: 'skipped', next: nextOf(game) });
       return enter(stage);
     }
@@ -2502,8 +2522,9 @@ export function runGame(
   }
 
   function enter(s: Stage): void {
-    // Whatever brought it (the replay's end, a skip, Sim ▸▸ from the menu): a replay never outlives its result.
+    // Whatever brought it (the replay's end, a skip, Sim ▸▸ from the menu): a replay never outlives its result, nor a card its snap.
     replayer?.stop();
+    deck.clear();
     // Any stage entered is a new snap (yours, theirs, watched, after a kick or a change of sides) unless Change play
     // brought you back to this snap's picker: only then does a flip hold (src/game/flip.ts `flipOnEnter`).
     flip = flipOnEnter(flip, recalled);
@@ -2684,7 +2705,7 @@ export function runGame(
       hud.controls(hud.defensePicker(`Defense · ${repRun.name}`, cards, callDefense));
       return hint('Pick your call: they run it at you');
     }
-    hud.controls(hud.easeIn(easeMs, F.pickerRisePx, hud.defensePicker(`Defense · ${trySituation(game) ?? game.try ? 'Their try' : downAndDistance(d.down, d.distance, d.yardsToGoal)} · ${ballOn(d.yardsToGoal, away.abbreviation, home.abbreviation, sport.field.lengthYds)}`, cards, callDefense)));
+    hud.controls(hud.easeIn(easeMs, F.pickerRisePx, hud.defensePicker(`Defense · ${game.try ? 'Their try' : downAndDistance(d.down, d.distance, d.yardsToGoal)} · ${ballOn(d.yardsToGoal, away.abbreviation, home.abbreviation, sport.field.lengthYds)}`, cards, callDefense)));
     const sky = skyHint();
     if (sky) hud.setHint(sky);
     else hint('Pick a defense');
@@ -2692,7 +2713,7 @@ export function runGame(
 
   /** A defense card in a league game: their snap as the stepper would line it up against this call. */
   function leagueCard(call: DefenseCall): NextPlay {
-    const l = lg!.lineUp({ defense: call });
+    const l = lg!.lineUp({ defense: call, card: true });
     return l && !isRefused(l) && 'ov' in l ? l.next : np;
   }
 
@@ -2703,7 +2724,7 @@ export function runGame(
     if (!p) return;
     if (lg) {
       // A league game: their play is their staff's (or the engine caller's), your call and layers go on the step's snap.
-      const l = lg.lineUp({ defense: yourDefenseCall(p, np.setup, base, defSeed()), check: true }, leagueLayers);
+      const l = lg.lineUp({ defense: yourDefenseCall(p, np.setup, base, defSeed()) }, leagueLayers);
       // They kick after all (Smarter offense turned on while you picked): no snap of yours, the step is taken.
       if (l && !isRefused(l) && !('ov' in l) && l.kind === 'kick') return leagueNext(l);
       if (!l || isRefused(l) || !('ov' in l)) return callout(isRefused(l) ? l.refused : 'No snap to defend');
@@ -2723,7 +2744,7 @@ export function runGame(
     newSnap(yourDefenseCall(p, np.setup, base, defSeed()), [...difficultyFor(playId, 'defense'), ...theirBite(playId)]);
     callNow(playId);
     // Smarter offense: a run called into a loaded box may be checked at the line, once they see how you line up.
-    const look = nextHas(nextGame, 'ao') && !repRun && !tut && !forcedPlay && !game.try && aiPlay ? checkPlay(game, base, opts.staff && !opts.rep ? opts.staff : null, liveLog?.wh ?? null, lineups, aiPlay, curr, looksNow()) : null;
+    const look = repRun || tut || forcedPlay || !aiPlay ? null : theirCheckOf(nextGame, game, base, opts.staff && !opts.rep ? opts.staff : null, liveLog?.wh ?? null, lineups, aiPlay, curr, looksNow());
     if (look?.saw) looks = { seed: playSeed(game), n: looksNow() + 1 };
     const check = look?.play ?? null;
     if (check) {
@@ -2823,19 +2844,20 @@ export function runGame(
     if (!at.behind && !aside.behind) drawDuCue(hud.overlay, at.at, aside.at, { ...cue, bestInMs: cue.bestInMs + (1 - alpha) * cfg().sim.tickMs });
   }
 
-  /** A word on your last press, briefly, where the hint goes. */
-  /** They changed the play at the line: the words stay until their snap, however long a pause holds it. */
+  /** They changed the play at the line: the words stay until their snap puts up its own, however long a pause holds it. */
   function theyChecked(): void {
     window.clearTimeout(calloutTimer);
     hud.setHint(CHECK_WORDS);
-    checkUp = true;
   }
 
+  /** A word on your last press, briefly, where the hint goes. */
   function callout(text: string): void {
+    // A card would cover it.
+    deck.clear();
     hud.setHint(text);
     window.clearTimeout(calloutTimer);
-    calloutTimer = window.setTimeout(() => hud.setHint(tut ? lessonHint : '', !!tut), D.calloutMs);
-    checkUp = false;
+    // Back to what the defense is sitting on, if you're still at the line.
+    calloutTimer = window.setTimeout(() => hud.setHint(stage.kind === 'presnap' && !tut && !watching ? (adMemory.words() ?? '') : tut ? lessonHint : '', !!tut), D.calloutMs);
   }
 
   /** The big action button (the bottom corner away from the run stick), labelled for the moment. */
@@ -2875,7 +2897,8 @@ export function runGame(
       // A league game: the play your staff runs for this card (an engine play, or your design in its book), you as the
       // passer and your layers; or a word that it can't (a play not in the book) and the picker stays.
       // A named non-back adds the carrier layer; every other snap lines up with the screen's own layers, as before.
-      const l = carrierLayers(carrier?.role ?? null, carrierIdOf(designOf(id)?.program)).length ? lg.lineUp({ play: id, flip }, carrierLeagueLayers) : lg.lineUp({ play: id, flip }, leagueLayers);
+      const g = lg, layersFor = carrierLayers(carrier?.role ?? null, carrierIdOf(designOf(id)?.program)).length ? carrierLeagueLayers : leagueLayers;
+      const l = adMemory.lineUp(g.lineUp({ play: id, flip }, layersFor), (x) => (x && 'ov' in x ? x.next : null), base, (against, last) => g.lineUp({ play: id, flip, against, last }, layersFor), adBoard());
       if (!l || isRefused(l) || !('ov' in l)) {
         const why = isRefused(l) ? l.refused : 'No snap to call';
         callout(why);
@@ -3024,8 +3047,6 @@ export function runGame(
 
   function onSnapped(): void {
     deck.clear();
-    if (checkUp) hud.setHint('');
-    checkUp = false;
     snapMs = curr.snapTimeMs ?? curr.timeMs;
     selectedId = null;
     stage = advance(stage, { type: 'snapped' });
@@ -3105,14 +3126,14 @@ export function runGame(
     rushes = null;
     // Before the game moves on: rest is measured from the game this snap was played in.
     stamina.whistle(np, game);
-    const { down, distance, yardsToGoal } = game.series.drive, clockWas = game.clock ?? null, trying = !!game.try;
+    const { down, distance, yardsToGoal, plays: before } = game.series.drive, clockWas = game.clock ?? null, trying = !!game.try;
     // A watched league snap is the sim's: its step is in the log before it is drawn, so it isn't followed snap by snap.
     const followed = !trying && (!lg || !!lgMine);
     const tried = !!game.try?.option;
     // A try's snap is told as a try (its record's words), good or not for whoever ran it.
     const r = finishPlay(curr);
     whistledAt = now;
-    if (followed) between = noteSnap(between, { offense: r.offense, down, distance, yardsToGoal, yards: r.yards, outcome: r.outcome, kind: curr.call.type, start: clockWas, after: game.clock ?? null }, game.log, betweenCfg());
+    if (followed) between = noteSnap(between, { offense: r.offense, down, distance, yardsToGoal, yards: r.yards, outcome: r.outcome, kind: curr.call.type, start: clockWas, after: game.clock ?? null }, before === 0, game.log, betweenCfg());
     // A flip is for the one snap: the next picker draws the plays as drawn.
     flip = false;
     carrier = null;
@@ -3380,6 +3401,7 @@ export function runGame(
     }
     game = k.game;
     const good = k.record.headline === 'Field goal good';
+    hearKick(k.record);
     hud.showBanner(`${ours ? home.abbreviation : away.abbreviation}: ${k.record.headline}`, withClockNote(k.record.detail), good ? (ours ? 'good' : 'bad') : 'plain', F.resultHoldMs);
     stage = advance(stage, { type: 'skipped', next: nextOf(game) });
     enter(stage);
@@ -3398,6 +3420,7 @@ export function runGame(
     if (!k) return false;
     game = k.game;
     const good = k.record.headline === 'Extra point good';
+    hearKick(k.record);
     hud.showBanner(`${scorer === 0 ? home.abbreviation : away.abbreviation}: ${k.record.headline}`, withClockNote(k.record.detail), good ? (scorer === 0 ? 'good' : 'bad') : 'plain', F.resultHoldMs);
     stage = advance(stage, { type: 'skipped', next: nextOf(game) });
     enter(stage);
@@ -3502,6 +3525,7 @@ export function runGame(
   function finishYourLeaguePlay(l: YourLineup, state: PlayState): PlayRecord {
     const g = lg!, before = game;
     lgMine = null;
+    if (np.offense === 0) adMemory.saw(state, tape, np, playId);
     // The quarter report counts the scrimmage snaps you played, by the quarter they were in.
     if (game.clock) {
       const after = applyPlay(game.series, state, cfg(), tape);
@@ -3555,6 +3579,7 @@ export function runGame(
       mileSeen.push(...hits);
       mileNow = pickMilestone(hits, M.followed);
     }
+    if (np.offense === 0 && !watching && !game.try && !tut && !repRun) adMemory.saw(state, tape, np, playId);
     game = res.game;
     return res.record;
   }
@@ -3671,7 +3696,7 @@ export function runGame(
   function showFinal(): void {
     if (opts.finalCard) {
       hud.hideBanner();
-      hud.controls(opts.finalCard(game, () => { game = newGame(opts.seed ?? randomSeed(), base, F.clocked, !!opts.leagueRules); qrTally = {}; qrShown = 0; credited = false; enter({ kind: 'call' }); }, () => quit()));
+      hud.controls(opts.finalCard(game, () => { game = newGame(opts.seed ?? randomSeed(), base, F.clocked, !!opts.leagueRules); looks = { seed: -1, n: 0 }; qrTally = {}; qrShown = 0; credited = false; enter({ kind: 'call' }); }, () => quit()));
       return;
     }
     const [a, b] = game.series.score;
@@ -3744,7 +3769,11 @@ export function runGame(
     // The coaching note's facts: your carrier's moves (with how soon his man would reach him), your release, the arrival.
     if ((yours() || tut) && !watching && curr.events.length > 0) coachIn.push(...coachFacts(prev, curr, cfg(), openTrack, prev.yac?.carrierId ?? curr.yac?.carrierId ?? null));
     if (curr.events.some((e) => e.type === 'throw' || e.type === 'scramble')) attempted = true;
-    if (curr.events.length > 0) sound.play(cuesFor(curr.events, { bigPlayYds: F.bigPlayYds, speed: speed(), yours: yours() || defending() }, C.sound));
+    if (curr.events.length > 0) {
+      const heard = { bigPlayYds: F.bigPlayYds, speed: speed(), yours: yours() || defending() };
+      if (feelOn(nextGame, 'feel-sound')) feelSound.tick(prev, curr, heard, crowdHome() === np.offense, (at) => field.screenAt(venue.camera, at, 2, 2).x - 1);
+      else sound.play(cuesFor(curr.events, heard, C.sound));
+    }
     // Your carrier's move met its man (or, watching, any carrier's: the AI makes moves too): the word pops over the play.
     if ((yours() || watching) && curr.events.length > 0) {
       const tripped = stumbleCallout(curr.events, prev.yac?.carrierId ?? null) ?? freezeCallout(curr.events, curr.yac?.carrierId ?? null);
@@ -3800,6 +3829,7 @@ export function runGame(
       if (ch) hud.setHint(say(ch), true);
     } else if (!prev.yac && curr.yac && yours() && !watching && curr.phase === 'live') {
       if (carries < MV.hintCarries) hud.setHint(touchFirst ? sideWords(MV.hint.touch, controlsSide) : MV.hint.keys);
+      else hud.setHint(''); // the line's hint ("tap to pitch it") is over once he has the ball
       carries++;
     }
     const only = lesson()?.onlyDot ?? null;
@@ -3808,6 +3838,7 @@ export function runGame(
     // A lesson with one target: only his dot shows, lit full (the glowing dot).
     const next = only ? all.filter((d) => d.receiverId === only).map((d) => ({ ...d, open: 1 })) : all;
     dots = { prev: dots.curr.length > 0 ? dots.curr : next, curr: next };
+    reads = readsOn({ on: nextHas(nextGame, 'rd'), yours: yours(), watching, lesson: !!tut }) ? readPlay(reads, curr, cfg(), next) : NO_READS;
     if (spikeOf === np && canThrow()) pending.push({ type: 'throwAway' });
     if (snapThrow && curr.phase === 'live') {
       const qb = qbOf();
@@ -3920,6 +3951,40 @@ export function runGame(
     return def && !drillRun ? runHoleDots({ losY: curr.losY, spotX: curr.spotX, dir: c.dir, hole: def.hole }, guideOpacity('run', difficulty.run)) : [];
   }
 
+  /** The team the crowd roots for, as the screen counts them (you are 0): yours, unless you are the visitors. */
+  const crowdHome = (): 0 | 1 => (lg?.seat === 1 ? 1 : 0);
+
+  /** Game-day sound for a kick that is only a banner (no snap is drawn). */
+  function hearKick(record: PlayRecord | undefined): void {
+    if (!feelOn(nextGame, 'feel-sound')) return;
+    const h = kickHeard(record, crowdHome());
+    if (h.kick) feelSound.kick(h.reaction);
+  }
+
+  /** Game-day sound, once a frame: what the crowd sees now (`src/game/feel/crowd.ts`); null = off. */
+  function hearCrowd(dtS: number): void {
+    if (!feelOn(nextGame, 'feel-sound')) {
+      // Switched off while the stand was up: it sits down again.
+      if (feelSound.standing > 0 && !cheerUntil) venue.stadium.cheer(0);
+      return feelSound.off();
+    }
+    const s = game.series.score, k = game.clock, home0 = crowdHome();
+    const air = curr.ball.status === 'inFlight' && !curr.ball.lateral ? curr.ball.to.y - curr.losY : null;
+    const runner = curr.yac ? curr.disks.find((d) => d.id === curr.yac?.carrierId) : undefined;
+    feelSound.frame(dtS * 1000, {
+      atTheLine: !paused() && !drillRun && !tut && (curr.phase === 'live' || (curr.phase === 'presnap' && (stage.kind === 'presnap' || (stage.kind === 'theirs' && stage.step === 'presnap')))),
+      live: curr.phase === 'live' && !paused(),
+      homeBall: np.offense === home0,
+      situation: curr.situation,
+      lead: s[home0] - s[home0 === 0 ? 1 : 0],
+      secondsLeft: k && k.quarter >= cfg0Of().clock.quarters ? k.secondsLeft : null,
+      airYds: air,
+      runYds: runner ? runner.pos.y - curr.losY : null,
+    }, np, yours(), curr.playId);
+    // The stand is up as it sounds (lessons and reps keep their own cheer).
+    if (!tut && !repRun) venue.stadium.cheer(feelSound.standing);
+  }
+
   function draw(dtS: number, alpha: number): void {
     framesDrawn++;
     const { w, h } = viewport();
@@ -3932,6 +3997,7 @@ export function runGame(
     // Held on a big hit, the figures stand exactly as last drawn.
     // Protection called at the line (`next.ps`): drawn until the snap.
     const lineShown = shown.routes && stage.kind === 'presnap' ? protectionMarks(curr, LC) : [];
+    // Held on a big hit, the figures stand exactly as last drawn.
     if (!feel.holding) field.frame(prevV, currV, alpha, dtS, {
       routes: shown.routes ? (lineShown.length ? [...routeView, ...lineShown] : routeView) : defMarks,
       snapMs,
@@ -3953,6 +4019,7 @@ export function runGame(
       move: moveShown(curr, prevV.timeMs + (currV.timeMs - prevV.timeMs) * alpha),
       cue: cueNow(),
       pump: pumpShown(curr, prevV.timeMs + (currV.timeMs - prevV.timeMs) * alpha),
+      reads: reads === NO_READS ? null : readsShown(reads, curr.yac?.carrierId ?? null, guideOpacity(axisOfPlay(curr.call.type), difficulty[axisOfPlay(curr.call.type)]), cueNow()?.defenderId ?? null),
       marks: marksNow(),
     });
     undrawn.clear();
@@ -4056,7 +4123,7 @@ export function runGame(
     // The stick (bottom left) and the d-pad (bottom right) stay on screen through every snap you play, dimmed when
     // they can't be used (J, 2026-12-05: "keep these both visible for all gameplay modes").
     const controlsOn = !watching && !hud.thumbsOpen && (stage.kind === 'presnap' || stage.kind === 'live' || stage.kind === 'result' || (stage.kind === 'theirs' && stage.step !== 'call'));
-    const canFlick = !watching && yours() && !!curr.yac && curr.phase === 'live';
+    const canFlick = !watching && yours() && (!!curr.yac || looseLive(curr)) && curr.phase === 'live';
     const inPocket = !watching && yours() && momentOf(curr) === 'throw';
     const hidden = underRoutes(), rushed = rushNow();
     hud.drawDial(!hidden && (controlsOn || carrying) ? dialCentre() : null, thumb?.knob ?? turnTouch?.knob ?? null, T.dial.radiusPx, dpr(), carrying || !!turnTouch, pace.stick && !inPocket ? { innerR: T.dial.radiusPx * DEFAULT_STICK_PACE.innerShare, sprint: !!thumb && paceNow === 'sprint' } : null, inPocket ? POCKET_STICK_LOOK : DEFAULT_STICK_LOOK, C.pad);
@@ -4087,6 +4154,8 @@ export function runGame(
     }
     // Close to the goal line or the line to gain, ↑ is a dive for it (next gameplay).
     if (canFlick && !rushed.hurry && reachReady(curr, 'truck', cfg())) drawPadCalls(hud.overlay, padCentre(), PAD_WAYS.map((way) => (way === 'up' ? BC_WORDS.reach : '')), SWIPE);
+    // Your fumble is loose: any arm sends your nearest man for it (`next.bl`).
+    if (canFlick && looseLive(curr) && curr.timeMs - curr.loose!.sinceMs >= cfg().next.bl.recover.afterMs && !hidden) drawPadCalls(hud.overlay, padCentre(), PAD_WAYS.map((way) => (way === 'up' ? BL_WORDS.goForIt : '')), SWIPE);
     if (controlsOn && rushed.hurry) drawPadCalls(hud.overlay, padCentre(), PAD_WAYS.map((way) => (way === 'up' ? AW.labels.hurry : way === 'down' && rushed.spike ? AW.labels.spike : '')), SWIPE);
     if (catching) drawPadCalls(hud.overlay, padCentre(), catchPadWords(PAD_WAYS, catching), SWIPE);
     if (turned && canTurn() && !hidden) drawHoldDial(hud.overlay, holdCentre(), PRE.dialR, holdS, PRE.words.unit, holdTouch !== null);
@@ -4348,6 +4417,7 @@ export function runGame(
     perfPlay(curr.phase === 'live');
     // Animation and camera slow with the play (sim time per frame), so feet stay planted at any game speed.
     // Under a replay from the pause menu the field isn't drawn (the replay has its own; the game is held).
+    hearCrowd(dtS);
     if (!replay.open) draw(frozen ? 0 : running() ? dtS * gameSpeed : dtS, running() ? Math.min(1, acc / tickMs) : 1);
     raf = requestAnimationFrame(frame);
   }
@@ -4962,6 +5032,13 @@ export function runGame(
     }
     if (aiming && aiming.key === null) return release(now);
     if (catchFrom?.swiped) return;
+    // Your fumble is loose (`next.bl`): a tap or a flick, on the d-pad or anywhere off the dial, sends your nearest man for it.
+    if (looseLive(curr) && yours() && t) {
+      // Not a thumb back on the run stick, nor one that was only resting.
+      const c = dialCentre(), dial = Math.hypot(t.x - c.x, t.y - c.y) <= T.dial.grabRadiusPx;
+      if (!dial && classifyGesture([...t.samples, { ...p, at: now }], T.tapMaxMs, T.tapMaxMovePx, MV.gestures)) queueMove({ move: BL_GO });
+      return;
+    }
     if (curr.yac && yours() && t) {
       // Off the dial while carrying: a tap pitches it; a flick is a move, read as the finger lifts (timed from when it
       // started to move, so resting it until the moment is right still flicks); a resting thumb does nothing.
@@ -5234,7 +5311,7 @@ export function runGame(
       return;
     }
     const moment = momentOf(curr);
-    const mk = moment === 'carry' ? MV.keys[key] : undefined;
+    const mk = moment === 'carry' || (looseLive(curr) && yours()) ? MV.keys[key] : undefined;
     if (mk) {
       e.preventDefault();
       touchFirst = coarse;
@@ -5383,6 +5460,7 @@ export function runGame(
     window.removeEventListener('blur', blur);
     field.dispose();
     venue.dispose();
+    feelSound.off();
     sound.dispose();
   }
 
@@ -5436,6 +5514,7 @@ export function runGame(
     // The catch dots as drawn (where, how open): a scripted person throws to them as a thumb would.
     hooks['dots'] = () => dots.curr;
     hooks['snap'] = () => snapNow();
+    hooks['reads'] = () => reads;
     hooks['ff'] = (n: number, until?: string) => {
       for (let i = 0; i < n && running(); i++) {
         tick(performance.now());

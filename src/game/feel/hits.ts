@@ -15,6 +15,8 @@ export interface Hit {
   strength: number;
   /** Which way it goes on the field: a unit vector from the man who brings it (0,0 = they weren't moving). */
   dir: { x: number; y: number };
+  /** Where on the field (the offense's frame, yards). */
+  at?: { x: number; y: number };
 }
 
 export interface HitConfig {
@@ -26,14 +28,17 @@ export interface HitConfig {
   perLb: number;
   /** A kind's share of the strength: two linemen locking up aren't an open-field hit. */
   share: Record<HitKind, number>;
+  /** The least a kind counts for: a sack is a big moment even when he walks into it. */
+  least: Record<HitKind, number>;
 }
 
 export const DEFAULT_HITS: HitConfig = {
   softYdsPerS: 2,
-  hardYdsPerS: 13,
+  hardYdsPerS: 18,
   weightLbs: 225,
   perLb: 0.002,
-  share: { tackle: 1, sack: 1.15, broken: 0.6, block: 0.8, line: 0.5 },
+  share: { tackle: 1, sack: 1.15, broken: 0.6, block: 0.7, line: 0.5 },
+  least: { tackle: 0.12, sack: 0.6, broken: 0.1, block: 0.04, line: 0.04 },
 };
 
 const clamp01 = (v: number): number => Math.min(1, Math.max(0, v));
@@ -61,18 +66,20 @@ export function strengthOf(kind: HitKind, by: Stone, on: Stone, c: HitConfig = D
   const lbs = ((by.body?.weightLb ?? c.weightLbs) + (on.body?.weightLb ?? c.weightLbs)) / 2;
   const size = Math.max(0, 1 + (lbs - c.weightLbs) * c.perLb);
   const raw = clamp01((closing - c.softYdsPerS) / (c.hardYdsPerS - c.softYdsPerS));
-  return { strength: clamp01(raw * size * c.share[kind]), dir: rel > 1e-6 ? { x: vx / rel, y: vy / rel } : { x: 0, y: 0 } };
+  return { strength: clamp01(Math.max(c.least[kind], raw * size * c.share[kind])), dir: rel > 1e-6 ? { x: vx / rel, y: vy / rel } : { x: 0, y: 0 } };
 }
 
 /** The tick's contacts, in event order. `before` is the state a tick earlier: a tackle has already stopped both men. */
 export function hitsOf(before: PlayState, events: readonly SimEvent[], c: HitConfig = DEFAULT_HITS): Hit[] {
   const out: Hit[] = [];
   const carrierId = before.yac?.carrierId ?? (before.ball.status === 'held' ? before.ball.carrierId : null);
+  // A stumble that ends in a fall names the man who tripped him, yards away by now: no contact.
+  const fell = events.some((e) => e.type === 'stumble' && e.phase === 'fall');
   for (const e of events) {
     const p = pairOf(e, carrierId);
-    if (!p) continue;
+    if (!p || (fell && p.kind === 'tackle')) continue;
     const by = before.disks.find((d) => d.id === p.byId), on = before.disks.find((d) => d.id === p.onId);
-    if (by && on) out.push({ ...p, ...strengthOf(p.kind, by, on, c) });
+    if (by && on) out.push({ ...p, ...strengthOf(p.kind, by, on, c), at: { x: on.pos.x, y: on.pos.y } });
   }
   return out;
 }

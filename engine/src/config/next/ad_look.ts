@@ -1,4 +1,4 @@
-import type { CoverageType } from '../defense';
+import type { CoverageType, Shell } from '../defense';
 
 /**
  * Disguised shells and simulated pressure (lane AD): every number `sim/next/ad_look.ts` uses. It only builds config
@@ -17,6 +17,8 @@ export interface AdLookConfig {
   maxChance: number;
   /** Relative pick weights among the looks the call and package allow. */
   weights: { mug: number; creeper: number; twoHigh: number; oneHigh: number };
+  /** The shells a look can hide. Man calls show what they are: their men have to follow motion. */
+  shells: Shell[];
   /** Keep the shown alignment until the snap (`defense.realign` off): else each man slides over his real job pre-snap. */
   holdLook: boolean;
   /** A moved man must end at least this far from every other defender, or the look is not used. */
@@ -45,6 +47,7 @@ export const DEFAULT_AD_LOOK: AdLookConfig = {
   passScale: 1,
   maxChance: 0.6,
   weights: { mug: 1, creeper: 1, twoHigh: 1, oneHigh: 1 },
+  shells: ['zone', 'cover3', 'quarters'],
   holdLook: true,
   minSpacingYds: 1,
   mug: { gapXYds: 0.52, depthYds: 1.55 },
