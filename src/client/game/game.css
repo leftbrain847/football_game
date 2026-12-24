@@ -396,7 +396,7 @@
 @media (orientation: landscape) and (max-height: 560px) and (min-height: 280px) {
   .game { --g-panel: min(46vw, 420px); --g-row: calc(var(--g-top) + 52px); }
   .game-phone { width: 100vw; height: 100dvh; border-radius: 0; box-shadow: none; }
-  .game-phone:has(.hud-bottom > :is(.picker, .route-chips)) :is(.game-3d, .game-overlay) { width: calc(100% - var(--g-panel)); }
+  .game-phone:has(.hud-bottom > :is(.picker, .route-chips:not(.carrier-only))) :is(.game-3d, .game-overlay) { width: calc(100% - var(--g-panel)); }
   .hud-top { left: max(8px, var(--safe-l)); right: max(8px, var(--safe-r)); align-items: center; }
   .hud-side { flex-direction: row; }
   .hud-right { margin-top: 0; }
@@ -420,7 +420,7 @@
   .hud-banner { top: 26%; left: 18%; right: 18%; }
   .banner-head { font-size: 26px; }
   .hud-bottom { padding: 0 max(12px, var(--safe-r)) max(10px, var(--safe-b)) max(12px, var(--safe-l)); }
-  .hud-bottom:has(> :is(.picker, .route-chips)) { top: var(--g-row); left: auto; width: var(--g-panel); justify-content: flex-end; padding-left: 0; }
+  .hud-bottom:has(> :is(.picker, .route-chips:not(.carrier-only))) { top: var(--g-row); left: auto; width: var(--g-panel); justify-content: flex-end; padding-left: 0; }
   .hud-bottom > .route-chips { max-height: 100%; overflow-y: auto; overscroll-behavior: contain; }
   /* Compact chips: the route rows and the motion row fit the panel's height (390 px tall), Done included. */
   .route-chips { padding: 8px; }
@@ -431,6 +431,16 @@
   .route-chips .chips-group { display: flex; align-items: flex-start; gap: 6px; margin-top: 4px; }
   .route-chips .chips-group .chips-head { margin: 0; padding: 0; min-height: 32px; flex: none; }
   .route-chips .chips-sub { margin-top: 0; }
+  /* Who carries, alone (a run at the line): one row over the score bug, between the thumbs. It is not worth half the field. */
+  .hud-bottom > .carrier-only { display: flex; align-items: center; gap: 8px; align-self: center; width: max-content; max-width: calc(100% - 340px); margin-bottom: 34px; padding: 3px 8px; }
+  .route-chips.carrier-only .chips-head { margin: 0; min-height: 0; flex: none; }
+  .carrier-only .chips { flex-wrap: nowrap; overflow-x: auto; }
+  .game .carrier-only .chip { flex: none; }
+  /* A small phone: the chips alone, one row still. */
+  @media (max-width: 760px) {
+    .carrier-only .chips-head { display: none; }
+    .game .carrier-only .chip { padding: 0 5px; font-size: 11px; }
+  }
   /* The TEMP-UAT Throw tuning button sits at the panel's right edge, over the card's first chip row: lift it to the panel's top while the card is up. */
   .game-phone:has(.hud-bottom > .route-chips) .throw-tuning { top: var(--g-row); }
   .hud-bottom > .picker { max-height: 100%; overflow-y: auto; overscroll-behavior: contain; padding: 10px; border-radius: var(--r-lg); }

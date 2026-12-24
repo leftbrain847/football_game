@@ -3,6 +3,7 @@ import type { ResolvedConfig } from '../config/game';
 import type { Vec } from '../math/vec';
 import { ballPosition } from '../sim/ballFlight';
 import { goalLineY } from '../sim/field';
+import { isHolding } from '../sim/next/tk_grip';
 import { engagementOf, lineActive } from '../sim/trenches';
 import type { Phase, PlayState, SimEvent, Side, Stone } from '../sim/state';
 
@@ -78,6 +79,8 @@ function actionOf(d: Stone, state: PlayState, config: ResolvedConfig): PlayerAct
   if (ball.status === 'inFlight' && !ball.lateral && d.role === 'QB' && recent(ball.launchMs, now, v.throwPoseMs)) return 'throw';
   if (lineActive(state) && engagementOf(state.line, d.id)) return 'engaged';
   if (d.block && d.block.untilMs > now) return 'engaged';
+  // Hanging on the carrier (`next.tk`): pushing at him, body to body.
+  if (isHolding(state.yac, d.id)) return 'engaged';
   const speed = Math.abs(d.vel.x) + Math.abs(d.vel.y);
   const blocking = lineActive(state) && state.line?.assignments[d.id] !== undefined;
   if (blocking) return 'block';
