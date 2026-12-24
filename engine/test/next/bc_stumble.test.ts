@@ -68,7 +68,9 @@ describe('stumble and recover (next gameplay, BC)', () => {
   });
 
   it('on, a snap where nothing glances or stumbles plays exactly as with it off', () => {
-    const off = cfgWith({}, false, 'auto'), on = cfgWith({}, true, 'auto');
+    // His own moves off: they have their own numbers with the feature on (bc_chain.test.ts).
+    const off = { ...cfgWith({}, false, 'auto') }, on = { ...cfgWith({}, true, 'auto') };
+    for (const c of [off, on]) c.moves = { ...c.moves, ai: { ...c.moves.ai, enabled: false } };
     let same = 0, stumbled = 0;
     for (let seed = 1; seed <= 60; seed++) {
       const b = carry(on, seed);
@@ -111,7 +113,7 @@ describe('stumble and recover (next gameplay, BC)', () => {
     expect(good.phases).toEqual(['start', 'recover']);
     expect(up.phases).toEqual(['start', 'recover']);
     expect(good.ms).toBeLessThan(up.ms);
-    expect(ride(cfg, 1, () => ({ x: 0, y: 1 })).phases).not.toContain('recover');
+    expect(ride(cfg, 1, () => ({ x: 0, y: 1 })).phases).toEqual(['start', 'fall']);
     expect(ride(cfg, 1, (l) => l).phases).toEqual(['start', 'recover']);
     expect(none.phases).toEqual(['start', 'fall']);
     expect(bad.phases).toEqual(['start', 'fall']);
@@ -247,5 +249,33 @@ describe('stumble and recover (next gameplay, BC)', () => {
     const cfg = cfgWith(), s = startStumble(open(cfg), TACKLER, 0.5, cfg);
     const given = step({ ...s, yac: { ...s.yac!, carrierId: 'o1' }, ball: { status: 'held', carrierId: 'o1' } }, [], cfg);
     expect('stumble' in given).toBe(false);
+  });
+
+  it('let go of the stick on a light one, he helps himself a little: slower to fall than with no help at all', () => {
+    const none = ride(cfgWith({ idleStick: 0 }), 0.5, () => ({ x: 0, y: 0 })), some = ride(cfgWith(), 0.5, () => ({ x: 0, y: 0 }));
+    expect(some.ms).toBeGreaterThan(none.ms);
+  });
+
+  it('another feature can start one with this switch off (TK), and it runs to its end', () => {
+    const cfg = cfgWith({}, false), { phases, s } = ride(cfg, 0.5, () => ({ x: 0, y: 0 }));
+    expect(phases).toEqual(['start', 'fall']);
+    expect(s.result?.tacklerId).toBe(TACKLER);
+    expect(ride(cfg, 0.5, (l) => l).phases).toEqual(['start', 'recover']);
+  });
+
+  it('after a catch it is a catch that ends, with its yards after', () => {
+    const cfg = cfgWith();
+    let s = open(cfg);
+    s = { ...s, call: { type: 'pass' }, yac: { ...s.yac!, kind: 'catch', catchYards: 2 } };
+    s = startStumble(s, TACKLER, 1, cfg);
+    s = step({ ...s, stumble: { ...s.stumble!, balance: 0.001 } }, steer({ x: 0, y: 0 }), cfg);
+    expect(s.result).toMatchObject({ kind: 'receiverWins', reason: 'tackle' });
+    expect(s.result!.yacYards).toBeCloseTo(s.result!.yards - 2, 9);
+  });
+
+  it('the further gone he is, the slower he runs', () => {
+    const cfg = cfgWith(), s = startStumble(open(cfg), TACKLER, 0.5, cfg), at = (balance: number) => stumbleSpeed({ ...s, stumble: { ...s.stumble!, balance } }, CARRIER, cfg);
+    expect([at(0), at(1)]).toEqual([cfg.next.bc.stumble.speedAtZero, 1]);
+    expect(at(0.3)).toBeLessThan(at(0.6));
   });
 });

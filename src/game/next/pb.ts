@@ -4,7 +4,7 @@ import type { NextFeature } from './types';
 export const NEXT_PB: NextFeature = {
   id: 'pb',
   title: 'New plays',
-  note: 'Read option and RPOs in the picker: read one man, then give, keep or throw.',
+  note: 'Read option, RPOs, screens, jet sweep, end-around, reverse and play-action shots in the picker.',
   ready: true,
   layer: { next: { pb: { enabled: true } } },
 };

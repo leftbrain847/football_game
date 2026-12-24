@@ -78,6 +78,17 @@ describe('a pocket with a shape (next.ol)', () => {
     expect(new Set(six).size).toBe(5);
   });
 
+  it('a tackle slides back facing his man', () => {
+    const cfg = cfgOf(true, 0, LONG);
+    let s = snapOf(cfg, 5);
+    while (s.timeMs < 500) s = step(s, [], cfg);
+    for (const [b, r] of [['o6', 'd0'], ['o10', 'd3']] as const) {
+      const t = s.disks.find((d) => d.id === b)!, m = s.disks.find((d) => d.id === r)!;
+      expect(t.vel.y).toBeLessThan(-0.5);
+      expect(Math.abs(t.facing - Math.atan2(m.pos.y - t.pos.y, m.pos.x - t.pos.x))).toBeLessThan(1e-6);
+    }
+  });
+
   it('a man you send late yourself leaves your end his corner', () => {
     const cfg = cfgOf(true, 0, LONG);
     let joined = 0;

@@ -7,6 +7,27 @@ export interface NextQbConfig {
   body: ThrowBodyConfig;
   /** Where on his man the ball goes, and how high (sim/next/qb_placement.ts). */
   placement: BallPlacementConfig;
+  /** The pump fake (sim/next/qb_pump.ts). */
+  pump: PumpConfig;
+}
+
+export interface PumpConfig {
+  /** His arm is going this long, in ms: a throw let go inside it is wild. */
+  armMs: number;
+  /** The least time from one pump to the next, in ms. */
+  againMs: number;
+  /** Chance an average zone defender whose break the throw would have been bites on the first pump. */
+  chance: number;
+  /** At most this many men bite on one pump: the nearest to the spot get the first look. */
+  men: number;
+  /** Each more pump of the down, the chance is multiplied by this. */
+  repeat: number;
+  /** A man who bites goes for the spot this long, in ms (from when he sees it), before he knows. */
+  biteMs: number;
+  /** What a defender's awareness is worth: his chance and his time lost are divided by 1 ± this at the ends of the scale. */
+  awareness: number;
+  /** Added to the miss (a share of its radius) for a throw while the arm is going. */
+  wild: number;
 }
 
 /**
@@ -58,4 +79,7 @@ export const DEFAULT_NEXT_QB: NextQbConfig = {
     poise: 0.3,
   },
   placement: DEFAULT_BALL_PLACEMENT,
+  // Aimed away from the throw, then thrown as he recovers: against zone it beats holding the ball as long (cover 3 31% v 25%,
+  // quarters 27% v 20%, fewer picks), against man it costs, and throwing on time beats both (1,400 seeded throws each).
+  pump: { armMs: 300, againMs: 600, chance: 0.55, men: 2, repeat: 0.45, biteMs: 450, awareness: 0.5, wild: 0.6 },
 };

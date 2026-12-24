@@ -12,6 +12,7 @@ import { battedBy } from './height';
 import { throwBody, type ThrowBody } from './next/qb_body';
 import { placeBall } from './next/qb_placement';
 import { flightTimeFactor, rangeYds, speedRangeYds, spiralScatter, windShare } from './flight';
+import { duBat } from './next/du_ball';
 
 export interface Aim {
   target: Vec;
@@ -202,7 +203,7 @@ export function launch(
   };
   // Height (`body.height.bat`, off by default): a tall defender at the line in the lane can bat it down.
   const bat = battedBy(thrown, qb, to, config);
-  return bat.id ? endPlay({ ...thrown, rng: bat.rng }, 'tipped', 'arrival', config, { targetId }) : thrown;
+  return bat.id ? endPlay({ ...thrown, rng: bat.rng }, 'tipped', 'arrival', config, { targetId }) : duBat(thrown, qb, to, targetId, config);
 }
 
 /**

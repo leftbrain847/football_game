@@ -34,6 +34,31 @@ export interface WarmConfig {
 export const DEFAULT_WARM: WarmConfig = { sliceMs: 12, idleWaitMs: 400, gapMs: 16, afterFrames: 30, venueWaitMs: 4000 };
 
 /**
+ * Where the slices go (2026-12-23, docs/decisions/smoothness.md). One man's gear is one job of 40-170 ms headless, and
+ * they ran back to back: before the snap, into the first live play, and right after the whistle at a change of
+ * possession, a picture that stopped for a second or two.
+ */
+export interface SpreadWarmConfig {
+  /** A man's body, his gear and his helmet are three jobs, where the kit can split them. */
+  split: boolean;
+  /** Engine phases the first play's slices wait through too, but in Oklahoma Run, which is hardly ever between plays (the pre-build has its own, `LEAN_WARM.incoming.holdPhases`). */
+  holdPhases: readonly string[];
+  /** Frames drawn between two of the first play's slices. */
+  restFrames: number;
+  /** Frames drawn between two of the early pre-build's slices that built something. */
+  incomingRestFrames: number;
+  /** The same once the ball has changed hands: they line up in about two seconds. */
+  turnoverRestFrames: number;
+  /** Pre-build the other two units as soon as the players are in, in every pause, not only at the change of possession. */
+  early: boolean;
+}
+
+export const SPREAD_WARM: SpreadWarmConfig = { split: true, holdPhases: ['live'], restFrames: 2, incomingRestFrames: 5, turnoverRestFrames: 1, early: true };
+
+/** Whether a slice may run now: not in a held phase, and `rest` frames drawn since the last one (`since`). */
+export const sliceDue = (phase: string, since: number, hold: readonly string[], rest: number): boolean => !hold.includes(phase) && since >= rest;
+
+/**
  * Run jobs off the front of `jobs` (it is consumed) until `sliceMs` has passed since the slice began: always at least
  * one, never more than are left. Returns how many ran.
  */

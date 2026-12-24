@@ -170,13 +170,16 @@ export async function loadEngineKit(): Promise<PlayerKit> {
           return [...new Set([...(fig.levels ?? []).flatMap((ms: unknown[], k: number) => (built(k) ? ms : [])), ...(fig.pieces ?? []).flatMap((ps: unknown[], k: number) => (built(k) ? ps : []))])];
         },
       },
-      hand() {
-        const hand = ballSide < 0 ? hands.right : hands.left;
+      hand(side?: 'left' | 'right') {
+        const hand = side ? hands[side] : ballSide < 0 ? hands.right : hands.left;
         return hand ? hand.getWorldPosition(handAt) : null;
       },
       ballSide: () => ballSide,
       caught() {
-        if (tucked >= 1 || !hands.left || !hands.right) return null;
+        // Laid out for the line (next gameplay), it is out in his ball hand, not tucked at a standing man's ribs.
+        const out = !!st.tripped;
+        if ((tucked >= 1 && !out) || !hands.left || !hands.right) return null;
+        if (out) return { at: (ballSide < 0 ? hands.right : hands.left).getWorldPosition(handsAt), tucked: 0 };
         hands.left.getWorldPosition(handsAt);
         handsAt.add(hands.right.getWorldPosition(otherHand)).multiplyScalar(0.5);
         return { at: handsAt, tucked: tuckEase(tucked) };
@@ -196,6 +199,14 @@ export async function loadEngineKit(): Promise<PlayerKit> {
       return { cache: teamCache(), uniform: look.team ? kitUniform(look.uniform, look.team) : (look.uniform as unknown as Record<string, unknown>) };
     },
     player,
+    // The first half of `warm` on its own: his body's shape and the head box his helmet is fitted to.
+    warmBody(_t: unknown, opts: PlayerOptions) { fitFor(assets, figureBody(opts).spec); },
+    // What is left after `warm`: his helmet (cached on the team by body and detail) and each mesh's bounds, by building him once.
+    warmPieces(t: unknown, opts: PlayerOptions) {
+      const f = player(t, opts);
+      f.root.traverse((o: any) => { if (o.isMesh && !o.geometry.boundingSphere) o.geometry.computeBoundingSphere(); });
+      f.dispose();
+    },
     // The slow part of a figure: his body's shape and the gear sewn to it (cached on the assets by body and uniform, so
     // `player` reuses it). Lazy levels with a detail: only that level's gear and the helmet's fit.
     warm(t: unknown, opts: PlayerOptions) {
