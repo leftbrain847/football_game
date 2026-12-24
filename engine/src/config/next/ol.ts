@@ -1,6 +1,58 @@
 /** Pocket and rush (lane OL of docs/away/queue.md). A pocket with a shape, stunts and rush moves. Off by default: with `enabled` false nothing here is read. */
 export interface NextOlConfig {
   enabled: boolean;
+  pocket: OlPocketConfig;
 }
 
-export const DEFAULT_NEXT_OL: NextOlConfig = { enabled: false };
+/**
+ * The pocket's shape (`sim/next/ol_pocket.ts`), on a pass while the passer holds the ball. The widest rusher on each side
+ * rushes the corner and his blocker kicks out and rides him round the arc; everyone inside holds a firm wall. Yards
+ * across are from the ball's spot, depths behind the line.
+ */
+export interface OlPocketConfig {
+  /** A side's widest rusher is an edge only this far from the ball or further, at the snap. */
+  edgeFromYds: number;
+  /** The kick slide: the blocker on an edge sets this much wider than he lined up, this deep, then mirrors: `cushionYds` inside where his man will be in `leadS` seconds, and meets him once he is within `punchYds`. Any pass blocker keeps his chest to his man from `faceYds` away. */
+  set: { outYds: number; depthYds: number; leadS: number; cushionYds: number; punchYds: number; faceYds: number };
+  /** The free edge's way to the corner: this far outside where he lined up, until he is `turnDepthYds` deep. An end with a blitzer outside him crashes the gap `crashAtYds` from the ball, down to `crashDepthYds`. */
+  rush: { outYds: number; turnDepthYds: number; crashAtYds: number; crashDepthYds: number };
+  /** The top of the arc: where a blocked edge is ridden to. A better rusher bends it tighter, by `perPowerYds` of width per point of the matchup. */
+  corner: { outYds: number; depthYds: number; perPowerYds: number; minOutYds: number };
+  /** How fast he is ridden there, in yd/s: `base + perPower · matchup`, held between `min` and `max`. */
+  arc: { baseYdsPerS: number; perPowerYdsPerS: number; minYdsPerS: number; maxYdsPerS: number };
+  /** Getting off the block: the edge's chance × this while he's ridden round (the corner is where games are won)… */
+  edgeShedFactor: number;
+  /** The wall inside: its chance to get off × `shedFactor`, its push toward the passer × `pushFactor`, and only this share of it across (the lanes stay). */
+  inside: { shedFactor: number; pushFactor: number; squeezeShare: number };
+  /**
+   * What the passer's depth does to a blocked edge. Stepped up past him (by `slackYds`; less than 0 = nearly level): he is ridden on by and has to come back round, so
+   * his chance to get off × `pastShedFactor` and his way back × `pastSpeedFactor`. Drifted deeper than `deepFromYds`: the corner is short, so his
+   * chance to get off grows by `deepShedPerYd` a yard, up to × `maxShedFactor`.
+   */
+  depth: { slackYds: number; pastShedFactor: number; pastSpeedFactor: number; deepFromYds: number; deepShedPerYd: number; maxShedFactor: number };
+  /** A man still blocked who reaches round for the passer: his chance × `insideFactor` in the wall, × `pastFactor` for an edge the passer has stepped up past. */
+  reach: { insideFactor: number; pastFactor: number };
+  /** Off his block an edge comes at this speed, in yd/s (he was already running round the arc). The engine's own passer feels an edge only within `feelYds` (he comes from the side, not in front of him). */
+  edge: { burstYdsPerS: number; feelYds: number };
+  /**
+   * The engine's own passer climbs the pocket (a person's never moves by himself): from `afterMs`, with an edge within `edgeYds` of him and no more than `levelYds` in front and at least `roomYds` clear in front, up to `toDepthYds` behind the line, at `share` of his pocket speed.
+   */
+  climb: { enabled: boolean; afterMs: number; edgeYds: number; levelYds: number; roomYds: number; toDepthYds: number; share: number };
+}
+
+export const DEFAULT_NEXT_OL: NextOlConfig = {
+  enabled: false,
+  pocket: {
+    edgeFromYds: 2.8,
+    set: { outYds: 0.9, depthYds: 3, leadS: 0.35, cushionYds: 1, punchYds: 1.9, faceYds: 6 },
+    rush: { outYds: 0.9, turnDepthYds: 3, crashAtYds: 2.2, crashDepthYds: 1 },
+    corner: { outYds: 3.3, depthYds: 7.8, perPowerYds: 0.8, minOutYds: 2.2 },
+    arc: { baseYdsPerS: 2.1, perPowerYdsPerS: 1, minYdsPerS: 0.8, maxYdsPerS: 3.4 },
+    edgeShedFactor: 1.8,
+    inside: { shedFactor: 0.7, pushFactor: 0.6, squeezeShare: 0.35 },
+    depth: { slackYds: -0.2, pastShedFactor: 0.2, pastSpeedFactor: 0.45, deepFromYds: 7.6, deepShedPerYd: 1.6, maxShedFactor: 5 },
+    reach: { insideFactor: 0.35, pastFactor: 0.3 },
+    edge: { burstYdsPerS: 6, feelYds: 4.1 },
+    climb: { enabled: true, afterMs: 1700, edgeYds: 3.8, levelYds: 1.2, roomYds: 2.4, toDepthYds: 4.6, share: 0.7 },
+  },
+};

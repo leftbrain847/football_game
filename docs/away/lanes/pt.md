@@ -11,6 +11,7 @@
 - 21:33 | **For PL:** the carrier's name chip (`.facecam`) stays up over the quarter report (seen at 844x390 and 390x844, in today's game too by reading: only `.final` hides it). At 844x390 the same report shows "Coach says" with no tip under it.
 - 21:44 | caption and top play reviewed: FAIL (a skip tap could land on Menu or Play again; keys at the half reached the report; Play again kept the old top play); fixed, checked with real touches in Chrome.
 - 21:47 | **For PL, in today's game with everything off:** a tap on the lower field after a first down also picks a play. The tap goes on at the press, the picker comes up at once under the finger, and the click lands on a card (2 of 2 tries, 390x844, touch). The replay's own skip had the same fault; fixed there by skipping on the click (`skipReplay` in screen.ts), which would work for the whistle too.
+- 22:03 | #443 pushed again: main brought in (OL, BC merged), its tests now switch only this lane (with every feature on they would have gone red as other lanes merged and blocked everyone), and a replay's skip can't pick a play.
 
 ## Questions
 
