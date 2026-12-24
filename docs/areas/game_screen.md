@@ -106,7 +106,8 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Nothing merged yet.
 
 ### DU
-- Nothing merged yet.
+- The d-pad on defense (`src/game/next/du_pad.ts` rules and words, `src/client/game/next/du_draw.ts` the ring; `duWay`, `drawDu`, `duTouches` in screen.ts): only while `cfg().next.du.enabled` and the ball is live. A swipe fires before the lift; a tap on the pad is the action (the big button is not drawn); a tap elsewhere still switches man. Tests: `test/game/next/du_pad.test.ts`.
+- Next: swat or pick, hit stick, strafe. Gap: the rusher's spin plays the swim clip until 3D_engine has one.
 
 ### PB
 - Nothing merged yet.
