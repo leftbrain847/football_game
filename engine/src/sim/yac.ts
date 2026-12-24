@@ -1,3 +1,4 @@
+import { wetBallFactor } from './next/wx_weather';
 import { bodiesOn, bodyRadius, contactYds, sizeOf } from './collide';
 import type { ResolvedConfig } from '../config/game';
 import type { AfterCatch } from '../config/path';
@@ -314,7 +315,7 @@ export function tackled(state: PlayState, carrier: Stone, tackler: Stone, config
   let s = state;
   if (f.enabled && spotY < goal) {
     const r = config.ratings;
-    const chance = (style === 'hit' ? TS.hit.fumbleFactor : 1) * moveFumbleFactor(state, carrier.id, config) * Math.max(0, f.chancePerTackle - f.perBallSecurity * ratingDelta(carrier, 'ballSecurity', r) + f.perTacklerStrength * ratingDelta(tackler, 'strength', r));
+    const chance = wetBallFactor(config) * (style === 'hit' ? TS.hit.fumbleFactor : 1) * moveFumbleFactor(state, carrier.id, config) * Math.max(0, f.chancePerTackle - f.perBallSecurity * ratingDelta(carrier, 'ballSecurity', r) + f.perTacklerStrength * ratingDelta(tackler, 'strength', r));
     const roll = nextFloat(s.rng);
     s = { ...s, rng: roll.state };
     if (roll.value < chance) {
