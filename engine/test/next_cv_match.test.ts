@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_GAME_CONFIG, coverageDefense, defenseLayer, resolveConfig, runPlay, type Assignment, type CoverageType, type DeepPartial, type LayeredConfig, type PlayState, type ResolvedConfig, type Vec } from '../src';
+import { DEFAULT_GAME_CONFIG, coverageDefense, defenseLayer, fromJsonl, inputsFromLog, resolveConfig, runPlay, toJsonl, type Assignment, type CoverageType, type DeepPartial, type LayeredConfig, type PlayState, type ResolvedConfig, type Vec } from '../src';
 import { planZones, shareOut, zoneCommand, type ZonePlan } from '../src/sim/next/cv_match';
 import { feed, fullConfig, idle, play } from './helpers';
 
@@ -114,13 +114,40 @@ describe('deep zones', () => {
     const off = fullConfig();
     expect(steer(frozen(off, at, crosser), 'd9', off).y).toBeLessThanOrEqual(0.5);
   });
+
+  it('a free one goes over the top of a vertical an underneath man is already running with', () => {
+    const men: R[] = [
+      { id: 'o1', pos: { x: 6, y: los + 12 }, vel: { x: 0, y: -1 } },
+      { id: 'o2', pos: { x: 47, y: los + 12 }, vel: { x: 0, y: -1 } },
+      { id: 'o3', pos: { x: 27, y: los + 18 }, vel: { x: 0, y: 8 } },
+    ];
+    const at = { d4: zone(26, los + 6), d9: zone(14, los + 15, true), d10: zone(39, los + 15, true) };
+    const s = frozen(on, at, men, { has: { d4: 'o3' }, carry: ['o3'] });
+    const p = planOf(s, men);
+    // The linebacker keeps running with him...
+    expect(p.has.get('d4')).toBe('o3');
+    // ...and a safety gets on top of him instead of standing on his landmark.
+    const over = ['d9', 'd10'].filter((id) => p.has.get(id) === 'o3');
+    expect(over).toHaveLength(1);
+    expect(steer(s, over[0]!).y).toBeGreaterThan(5);
+  });
+
+  it('a lone one shades toward the others without being pulled past them, however many there are', () => {
+    const men: R[] = [8, 38, 42, 46, 50].map((x, i) => ({ id: `o${i + 1}`, pos: { x, y: los + 12 }, vel: { x: 0, y: 8 } }));
+    const at = { d9: zone(12, los + 15, true) };
+    const s = frozen(on, at, men), k = on.defense.trackGainPerS;
+    expect(planOf(s, men).has.get('d9')).toBe('o1');
+    const x = 12 + steer(s, 'd9').x / k;
+    expect(x).toBeGreaterThan(8);
+    expect(x).toBeLessThan(38);
+  });
 });
 
 /** Every pass in the book against `coverages`, `seeds` times each. */
-function batch(layer: DeepPartial<LayeredConfig>, coverages: CoverageType[], seeds: number) {
+function batch(layer: DeepPartial<LayeredConfig>, coverages: CoverageType[], seeds: number, type: 'pass' | 'run' = 'pass') {
   const out: { events: string; yards: number }[] = [];
   for (const p of DEFAULT_GAME_CONFIG.plays.entries) {
-    if (p.type !== 'pass') continue;
+    if (p.type !== type) continue;
     for (const coverage of coverages) for (let i = 1; i <= seeds; i++) {
       const config = resolveConfig(DEFAULT_GAME_CONFIG, layer, defenseLayer({ packageId: 'nickel', coverage, blitzers: 0 }));
       const inputs = [{ tick: 0, input: { type: 'callPlay' as const, playId: p.id } }, { tick: 1, input: { type: 'snap' as const } }];
@@ -137,6 +164,18 @@ describe('in play', () => {
     const off = batch({ next: { cv: { enabled: false, match: { leadS: 5, squeezeYds: 30, reachYds: 99 } } } }, ['zone', 'cover3'], 2);
     expect(off).toEqual(plain);
     expect(plain.some((p) => p.events.includes('"cv"'))).toBe(false);
+  });
+  it('leaves run plays exactly as they were', { timeout: 60_000 }, () => {
+    const runs = (layer: DeepPartial<LayeredConfig>) => batch(layer, ['zone', 'cover3'], 1, 'run');
+    expect(runs(ON)).toEqual(runs({}));
+  });
+  it('a logged snap replays bit for bit with it on', () => {
+    const config = resolveConfig(DEFAULT_GAME_CONFIG, ON, defenseLayer({ packageId: 'nickel', coverage: 'zone', blitzers: 0 }));
+    const first = runPlay({ config, setup: { seed: 5, down: 1, distance: 10, yardsToGoal: 60 }, inputs: [{ tick: 0, input: { type: 'callPlay', playId: 'mesh' } }, { tick: 1, input: { type: 'snap' } }] });
+    const back = fromJsonl(toJsonl(first.log));
+    const again = runPlay({ config: back.header.config, setup: back.header.setup, inputs: inputsFromLog(back) });
+    expect(again.state).toEqual(first.state);
+    expect(again.log.ticks).toEqual(first.log.ticks);
   });
   it('on: the same snap plays out the same every time, and differs from off', { timeout: 60_000 }, () => {
     const a = batch(ON, ['zone', 'quarters'], 2);
