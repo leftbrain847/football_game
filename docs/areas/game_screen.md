@@ -142,7 +142,7 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Nothing merged yet.
 
 ### BL
-- Live ball (`next.bl`): your own fumble lights the d-pad ("Get it!", `looseLive`): any arm or move key sends your nearest man; the hit that jars it loose starts the tackle clip (read off `view.ball.loose` in `motion_pick.ts`, since a slow frame can skip the event's tick; the later `tackle` event is skipped), and `world.ts` draws a loose ball where the view has it, tumbling, never in the tackled man's hand. No landing mark for it. The men who fall on it, dive or scoop have no clips of their own yet (they use `down` / `carry`). An incomplete pass hops and rolls on after the whistle, drawing only (`src/game/next/bl_bounce.ts`, `ball.lively`).
+- Live ball (`next.bl`): your own fumble lights the d-pad ("Get it!", `looseLive`): any tap, flick or move key sends your nearest man; the hit that jars it loose starts the tackle clip (read off `view.ball.loose` in `motion_pick.ts`, since a slow frame can skip the event's tick; the later `tackle` event is skipped), and `world.ts` draws a loose ball where the view has it, tumbling, never in the tackled man's hand. No landing mark for it. The men who fall on it, dive or scoop have no clips of their own yet (they use `down` / `carry`). An incomplete pass hops and rolls on after the whistle, drawing only (`src/game/next/bl_bounce.ts`, `ball.lively`).
 
 ### PU
 - Nothing merged yet.

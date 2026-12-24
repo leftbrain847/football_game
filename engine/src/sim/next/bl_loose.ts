@@ -153,8 +153,15 @@ function recovered(state: PlayState, l: LooseBall, by: Stone | null, how: LooseR
 /** The person on offense goes for it (any `move` input while it's loose): his nearest man, for `recover.pressMs`. */
 export function pressLoose(state: PlayState, config: ResolvedConfig): PlayState {
   const l = state.loose;
-  if (!l || l.recovery || state.phase !== 'live' || (l.pressMs !== undefined && state.timeMs - l.pressMs < config.next.bl.recover.againMs)) return state;
+  if (!l || !pressCounts(state, l.pressMs, config)) return state;
   return { ...state, loose: { ...l, pressMs: state.timeMs } };
+}
+
+/** Whether a press for the loose ball counts now, either side's (`lastMs`: his last one): somebody could win it, and he isn't still up from the last. */
+export function pressCounts(state: PlayState, lastMs: number | undefined, config: ResolvedConfig): boolean {
+  const l = state.loose, R = config.next.bl.recover;
+  if (!l || l.recovery || state.phase !== 'live' || state.timeMs - l.sinceMs < R.afterMs) return false;
+  return lastMs === undefined || lastMs < l.sinceMs || state.timeMs - lastMs >= R.againMs;
 }
 
 /** One tick of a loose ball: out of bounds, tries for it (nearest first), the next hop, or the whistle at `maxMs`. */
@@ -189,7 +196,7 @@ export function looseTick(state: PlayState, config: ResolvedConfig): PlayState {
       if (how === 'dive' && !pressed && foeYds > R.reachYds + R.diveYds) continue;
       const crowd = foes.filter((m) => m.gap <= R.crowdYds).length;
       const raw = R[how] + R.perHands * ratingDelta(d, 'hands', config.ratings) - R.perBallYps * ballYps - R.perOpponent * crowd + (pressed ? R.pressed : 0);
-      const chance = Math.min(R.maxChance, Math.max(R.minChance, raw)) * (d.side === l.leans || pressed ? 1 : R.against * even);
+      const chance = Math.min(R.maxChance, Math.max(R.minChance, raw)) * (d.side === l.leans ? 1 : pressed ? R.pressedAgainst[d.side] : R.against * even);
       tries = { ...tries, [d.id]: now + R.everyMs };
       if (r.next() < chance) return recovered({ ...state, rng: r.rng }, { ...l, tries }, d, how, at, config);
       if (r.next() < R.muff) {

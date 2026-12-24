@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createPlay, renderView, step, type PlayState, type ResolvedConfig, type SimEvent } from '../../src';
+import { createPlay, renderView, step, type PlayerInput, type PlayState, type ResolvedConfig, type SimEvent } from '../../src';
 import { fullConfig } from '../helpers';
 
 /** Every tackle jars it loose, so each snap that ends in one shows the ball live. */
@@ -167,6 +167,28 @@ describe('a live loose ball (next.bl)', () => {
     const none = share(null), mash = share(Infinity), timed = share(2.4);
     expect(timed).toBeGreaterThan(none + 0.04);
     expect(Math.max(timed, mash)).toBeLessThan(none + 0.25);
+  });
+
+  it('a press on defense is worth less than one on offense, however often he presses', () => {
+    let n = 0, kept = 0, usual = 0;
+    for (let seed = 1; seed <= 300; seed++) for (const mash of [true, false]) {
+      let s = step(createPlay(CFG, { seed, down: 1, distance: 10, yardsToGoal: 60 }), [{ type: 'snap' }], CFG), took = false;
+      while (s.phase !== 'resolved') {
+        const inputs: PlayerInput[] = [];
+        if (mash && s.loose) {
+          const at = renderView(s, CFG).ball.pos, l = s.loose;
+          if (!took) inputs.push({ type: 'controlDefender', defenderId: s.disks.filter((d) => d.side === 'defense' && d.id !== l.tacklerId).sort((a, b) => Math.hypot(a.pos.x - at.x, a.pos.y - at.y) - Math.hypot(b.pos.x - at.x, b.pos.y - at.y))[0]!.id });
+          else inputs.push({ type: 'defAction' });
+          took = true;
+        }
+        s = step(s, inputs, CFG);
+      }
+      if (!s.loose) continue;
+      if (mash) { n++; if (s.result!.kind !== 'fumbleLost') kept++; } else if (s.result!.kind !== 'fumbleLost') usual++;
+    }
+    expect(n).toBeGreaterThan(150);
+    expect(kept / n).toBeLessThan(usual / n);
+    expect(kept / n).toBeGreaterThan(usual / n - 0.25);
   });
 
   it('drill rows keep the old instant rule: nobody there to win it', () => {

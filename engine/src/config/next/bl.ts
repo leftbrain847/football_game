@@ -81,12 +81,14 @@ export interface LiveBallRecoverConfig {
   against: number;
   /** Added to that roll (nothing at 0 or 1, all of it at an even split), so the offense ends up with about `offenseRecoveryChance` of them for all the defenders round the ball. */
   leanAdd: number;
-  /** The person's defender (`defAction`), or on offense his man nearest the ball (any `move`), goes for it: for `pressMs` he goes all out, dives from further, no lean against him (whatever `offenseRecoveryChance` is), and this is added. */
+  /** The person's defender (`defAction`), or on offense his man nearest the ball (any `move`), goes for it: for `pressMs` he goes all out, dives from further, and this is added. */
   pressed: number;
   pressMs: number;
   /** …and he lays out this much further, yards. */
   pressedYds: number;
-  /** On offense: one press counts this often, ms. */
+  /** …his tries when the ball leans the other way, in place of `against`: less for the defense, whose men are at the ball already. */
+  pressedAgainst: Record<'offense' | 'defense', number>;
+  /** One press counts this often, ms (and none before `afterMs`). */
   againMs: number;
 }
 
@@ -109,7 +111,7 @@ export const DEFAULT_NEXT_BL: NextBlConfig = {
   chase: { perSide: 5, ringYds: 4, reactMs: 250, perAwarenessMs: 100 },
   recover: {
     reachYds: 0.45, diveYds: 1, heightYds: 0.9, afterMs: 250, everyMs: 250, fall: 0.5, dive: 0.35, scoop: 0.6, perHands: 0.15, perBallYps: 0.03,
-    crowdYds: 1.5, perOpponent: 0.1, minChance: 0.25, maxChance: 0.9, scoopClearYds: 3.5, muff: 0.5, muffYps: 3, against: 0.05, leanAdd: 0.08, pressed: 0.4, pressMs: 450, pressedYds: 0.7, againMs: 600,
+    crowdYds: 1.5, perOpponent: 0.1, minChance: 0.25, maxChance: 0.9, scoopClearYds: 3.5, muff: 0.5, muffYps: 3, against: 0.05, leanAdd: 0.08, pressed: 0.4, pressMs: 450, pressedYds: 0.7, againMs: 600, pressedAgainst: { offense: 1, defense: 0.25 },
   },
   maxMs: 4500,
 };
