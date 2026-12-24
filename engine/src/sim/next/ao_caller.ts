@@ -9,9 +9,16 @@
 import type { CoverageType } from '../../config/defense';
 import { COVERAGE_TYPES } from '../../config/defense';
 import type { NextAoConfig } from '../../config/next/ao';
-import type { DefenseCallerConfig, PlayDef } from '../../config/plays';
+import type { DefenseCallerConfig, PlayDef, ReceiverSlot } from '../../config/plays';
+import type { ResolvedConfig } from '../../config/game';
+import type { RatingKey } from '../../config/ratings';
 import * as det from '../../math/det';
 import { drawer } from '../../math/rng';
+import { assignCoverage } from '../../policies/coverageDefense';
+import { observedAt } from '../observe';
+import { slotsOf } from '../playbook';
+import { ratingDelta } from '../ratings';
+import type { PlayState } from '../state';
 
 type Band = 'short' | 'medium' | 'long';
 type Depth = 'short' | 'medium' | 'deep';
@@ -23,6 +30,8 @@ export interface AoPlay {
   key: string;
   kind: 'run' | 'pass';
   depth?: Depth;
+  /** A pass's reads, first to last. */
+  reads?: readonly ReceiverSlot[];
   /** The odds the usual caller gives it here (any scale). */
   prior: number;
 }
@@ -40,6 +49,17 @@ export interface AoSnap {
   yards: number;
   /** Expected points added. */
   epa: number;
+  /** Who it was thrown to (`AoMan.id`). */
+  target?: string;
+}
+
+/** A receiver on the field for the next snap. */
+export interface AoMan {
+  slot: ReceiverSlot;
+  /** The same man from snap to snap: his player id, or his spot in a game without rosters. */
+  id: string;
+  /** What a throw to him is worth over an ordinary one, by his ratings and those of the man he would draw. */
+  edge: number;
 }
 
 /** The game as the coordinator sees it before the call. */
@@ -60,6 +80,8 @@ export interface AoView {
   drivePlays: number;
   /** The first snap after taking the ball away. */
   suddenChange: boolean;
+  /** Its receivers for this snap, when the host knows them. */
+  men?: readonly AoMan[];
   /** This offense's snaps this game, oldest first. */
   history: readonly AoSnap[];
 }
@@ -109,6 +131,34 @@ export function habitEdges(plays: readonly AoPlay[], read: ReturnType<typeof rea
   let sum = 0, odds = 0;
   plays.forEach((p, i) => { const w = Math.max(0, p.prior); sum += w * worth[i]!; odds += w; });
   return worth.map((x) => read.sure * (x - (odds > 0 ? sum / odds : 0)));
+}
+
+/**
+ * The receivers and who each would draw, read off the two lineups as they stand: every rating a coach has on his
+ * board. Always as if in man coverage, whatever the snap's config says, so it tells nothing about the call.
+ */
+export function aoMen(state: PlayState, config: ResolvedConfig, idOf: (spot: string) => string, c: NextAoConfig): AoMan[] {
+  const slots = slotsOf(state), man = assignCoverage(state, observedAt(state, 0), config, 'man'), at = (id: string) => state.disks.find((x) => x.id === id);
+  const worth = (d: { ratings?: PlayState['disks'][number]['ratings'] } | undefined, w: Partial<Record<RatingKey, number>>): number =>
+    d ? (Object.keys(w) as RatingKey[]).sort().reduce((a, k) => a + w[k]! * ratingDelta(d, k, config.ratings), 0) : 0;
+  return Object.keys(slots).sort().map((spot) => {
+    const over = Object.keys(man).sort().find((id) => { const a = man[id]!; return a.type === 'man' && a.targetId === spot; });
+    return { slot: slots[spot]!, id: idOf(spot), edge: worth(at(spot), c.matchup.receiver) - (over ? worth(at(over), c.matchup.defender) : 0) };
+  });
+}
+
+/** What each pass gains from who it goes to: the matchups, and today's throws to each man. A run: nothing. */
+export function matchupEdges(plays: readonly AoPlay[], v: Pick<AoView, 'men' | 'history'>, c: NextAoConfig): number[] {
+  const M = c.matchup, men = (v.men ?? []).map((m) => {
+    let n = 0, sum = 0;
+    for (const h of v.history) if (h.target === m.id) { n++; sum += Math.max(-M.capEpa, Math.min(M.capEpa, h.epa)); }
+    return { slot: m.slot, worth: m.edge + (M.results * sum) / (n + M.priorThrows) };
+  });
+  return plays.map((p) => {
+    if (p.kind === 'run' || !men.length) return 0;
+    const row = c.share[p.key];
+    return men.reduce((a, m) => a + m.worth * (row ? row[m.slot] ?? 0 : c.readShare[p.reads?.indexOf(m.slot) ?? -1] ?? 0) / men.filter((x) => x.slot === m.slot).length, 0);
+  });
 }
 
 /** The snap's mode (see the file comment). */
@@ -179,13 +229,13 @@ function setupFactor(p: AoPlay, v: AoView, c: NextAoConfig): number {
 
 /** Each play's odds here, and the mode they come from. */
 export function aoWeights(v: AoView, plays: readonly AoPlay[], c: NextAoConfig, d: DefenseCallerConfig): { mode: AoMode; weights: number[] } {
-  const mode = aoMode(v, c), habits = habitEdges(plays, readDefense(v, c, d), c), script = mode === 'script' ? openingScript(v.gameSeed, c)[v.history.length % c.script.lines.length]! : null;
+  const mode = aoMode(v, c), habits = habitEdges(plays, readDefense(v, c, d), c), men = matchupEdges(plays, v, c), script = mode === 'script' ? openingScript(v.gameSeed, c)[v.history.length % c.script.lines.length]! : null;
   const last = v.history[v.history.length - 1], before = v.history[v.history.length - 2];
   const raw = plays.map((p, i) => {
     if (!(p.prior > 0)) return 0;
     let n = 0, sum = 0;
     for (const h of v.history) if (h.id === p.id) { n++; sum += Math.max(-c.results.capEpa, Math.min(c.results.capEpa, h.epa)); }
-    const learned = c.habitPull * habits[i]! + (c.results.pull * sum) / (n + c.results.priorSnaps);
+    const learned = c.habitPull * (habits[i]! + men[i]!) + (c.results.pull * sum) / (n + c.results.priorSnaps);
     const top = det.log(c.maxTilt), tilt = det.exp(Math.max(-top, Math.min(top, learned)));
     const again = last?.id === p.id ? c.repeat.last : before?.id === p.id ? c.repeat.before : 1;
     const scripted = script ? (fits(script, p, c) ? c.script.boost : 1) * (v.history.some((h) => h.id === p.id) ? c.script.used : 1) : 1;
@@ -220,5 +270,5 @@ export function aoBook(entries: readonly PlayDef[], distance: number, o: { runCh
   const run = passes > 0 ? o.runChance[band] : 1, pass = runs > 0 ? 1 - o.runChance[band] : 1;
   return entries.map((p) => p.type === 'run'
     ? { id: p.id, key: p.id, kind: 'run' as const, prior: (run * w(p)) / (runs || 1) }
-    : { id: p.id, key: p.id, kind: 'pass' as const, depth: p.depth ?? 'medium', prior: (pass * w(p)) / (passes || 1) });
+    : { id: p.id, key: p.id, kind: 'pass' as const, depth: p.depth ?? 'medium', ...(p.reads ? { reads: p.reads } : {}), prior: (pass * w(p)) / (passes || 1) });
 }

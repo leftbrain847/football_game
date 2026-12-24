@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AO_MODES, aoBook, aoCall, aoMode, aoWeights, callOffense, DEFAULT_GAME_CONFIG, habitEdges, openingScript, readDefense, type AoPlay, type AoSnap, type AoView, type CoverageType } from '../../src';
+import { AO_MODES, aoBook, aoCall, aoMode, aoWeights, callOffense, DEFAULT_GAME_CONFIG, habitEdges, matchupEdges, openingScript, readDefense, type AoMan, type AoPlay, type AoSnap, type AoView, type CoverageType, type ReceiverSlot } from '../../src';
 import { DEFAULT_NEXT_AO as C } from '../../src/config/next/ao';
 
 const base = DEFAULT_GAME_CONFIG, D = base.defenseCaller;
@@ -109,5 +109,17 @@ describe('smarter offense: the caller', () => {
     expect(share(v, (p) => p.kind === 'run')).toBeGreaterThan(share(view({ history: h, lead: 4 }), (p) => p.kind === 'run'));
     const pass = (p: AoPlay): boolean => p.kind === 'pass';
     for (const down of [3, 4]) expect(share({ ...v, down, distance: 12 }, pass)).toBeCloseTo(share(view({ history: h, down, distance: 12 }), pass), 10);
+  });
+  it('throws at the weak man, and keeps going back to whoever is winning today', () => {
+    const h = seen('zone'), man = (slot: ReceiverSlot, edge: number): AoMan => ({ slot, id: slot, edge }), all = (z: number): AoMan[] => [man('X', 0), man('Z', z), man('Y', 0), man('H', 0), man('RB', 0)];
+    const toZ = (p: AoPlay): boolean => p.id === 'smash' || p.id === 'drive';
+    expect(share(view({ history: h, men: all(0.8) }), toZ)).toBeGreaterThan(share(view({ history: h, men: all(0) }), toZ) * 1.3);
+    expect(share(view({ history: h, men: all(-0.8) }), toZ)).toBeLessThan(share(view({ history: h, men: all(0) }), toZ));
+    const thrown = (epa: number): AoSnap[] => h.map((x) => (x.kind === 'pass' ? { ...x, target: 'Z', epa: 0 } : x)).map((x, i) => (x.target && i % 2 ? { ...x, epa } : x));
+    expect(share(view({ history: thrown(2), men: all(0) }), (p) => p.id === 'drive')).toBeGreaterThan(share(view({ history: thrown(-2), men: all(0) }), (p) => p.id === 'drive'));
+  });
+  it('a pass nobody measured shares its throws down its reads', () => {
+    const p: AoPlay = { id: 'x', key: '', kind: 'pass', depth: 'short', reads: ['H', 'X'], prior: 1 }, men: AoMan[] = [{ slot: 'H', id: 'h', edge: 1 }, { slot: 'X', id: 'x', edge: 0 }];
+    expect(matchupEdges([p, { ...p, kind: 'run' }], { men, history: [] }, C)).toEqual([C.readShare[0], 0]);
   });
 });

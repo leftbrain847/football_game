@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_GAME_CONFIG, resolveConfig, runPlay, type DefenseCall, type SimEvent } from '../../../engine/src';
+import { DEFAULT_GAME_CONFIG, createPlay, resolveConfig, runPlay, type AoMan, type DefenseCall, type SimEvent } from '../../../engine/src';
 import { DEFAULT_DEFENSE_CALLS, yourDefenseCall } from '../../../src/game/defense';
 import { LiveLog } from '../../../src/game/live_log';
-import { aoHistory, shapeOfProgram, smartPlay, staffBook, theirPlayOf } from '../../../src/game/next/ao_calls';
+import { aoConfig, aoHistory, menOf, shapeOfProgram, smartPlay, staffBook, theirPlayOf } from '../../../src/game/next/ao_calls';
 import { NEXT_AO } from '../../../src/game/next/ao';
 import { DEFAULT_SCREEN } from '../../../src/game';
-import { aiPlayOf, aiSnapOf, finishPlay, newGame, nextPlay, playSeed, simTheirDrive, theirCall, type GameState } from '../../../src/game/session';
+import { aiPlayOf, aiSnapOf, finishPlay, newGame, nextPlay, playSeed, simTheirDrive, theirCall, type GameState, type Lineups } from '../../../src/game/session';
 import { staffCaller, type LiveStaff } from '../../../src/game/staff_calls';
-import { generateFranchise } from '../../../src/franchise';
+import { generateFranchise, matchLineups } from '../../../src/franchise';
 import { newAdaptState } from '../../../src/league/adapt/learn';
 import { baseBook } from '../../../src/league/adapt/program';
 import { COL, stateCheck } from '../../../src/league/playlog';
@@ -37,6 +37,35 @@ function play(seed: number, n: number, defense: (i: number) => string, staff: Li
 
 const f = generateFranchise(11), adapt = newAdaptState(f), them = f.league.teams[1]!.id;
 const staffOf = (): LiveStaff => ({ staff: adapt.staffs[them]!, opponentMix: {} });
+
+describe('smarter offense: your weak man', () => {
+  const you = f.league.teams[0]!.id, lineups: Lineups = matchLineups(f, you, them), theirs = newGame(3, base, true);
+  const g: GameState = { ...theirs, series: { ...theirs.series, plays: 12, drive: { ...theirs.series.drive, offense: 1 } } };
+  /** Their receivers against your lineup, with every cornerback's speed, coverage and awareness set to `r`. */
+  const men = (l: Lineups, r: number | null = null, call: DefenseCall | null = null): AoMan[] => {
+    const np = nextPlay(g, base, call, l), ratings = { ...np.setup.ratings };
+    if (r !== null) for (const d of createPlay(np.config, np.setup).disks) if (d.role === 'CB') ratings[d.id] = { ...ratings[d.id], speed: r, coverage: r, awareness: r };
+    return menOf(np.config, { ...np.setup, ratings }, np.onField, aoConfig(base));
+  };
+  it('reads each receiver against the man he would draw; a weaker corner makes his man worth more', () => {
+    const good = men(lineups, 90), bad = men(lineups, 10);
+    expect(bad.map((m) => m.id)).toEqual(good.map((m) => m.id));
+    expect(new Set(bad.map((m) => m.slot))).toEqual(new Set(['X', 'Z', 'Y', 'H', 'RB']));
+    expect(bad.every((m, i) => m.edge >= good[i]!.edge)).toBe(true);
+    expect(bad.filter((m, i) => m.edge > good[i]!.edge + 0.2).length).toBeGreaterThanOrEqual(2);
+    // No rosters: spots for names, nobody better than anybody.
+    expect(men(null).every((m) => m.edge === 0 && /^o\d+$/.test(m.id))).toBe(true);
+  });
+  it('is the same whatever defense the snap was lined up in', () => {
+    const call = nextPlay(g, base, null, lineups).call!, usual = men(lineups, 10);
+    for (const coverage of ['man', 'cover3', 'runBlitz'] as const) expect(men(lineups, 10, { ...call, coverage })).toEqual(usual);
+  });
+  it('names who each pass went to', () => {
+    const { log } = play(21, 24, () => 'cover3'), h = aoHistory(log.wh, 1, base);
+    expect(h.some((x) => x.target !== undefined)).toBe(true);
+    expect(h.filter((x) => x.kind === 'run').every((x) => x.target === undefined)).toBe(true);
+  });
+});
 
 describe('smarter offense on the game screen', () => {
   it('off, their calls are the usual caller’s, snap for snap; on, they change, but never on a try; Sim drive never uses it', () => {
@@ -93,7 +122,7 @@ describe('smarter offense on the game screen', () => {
   it('calls from the staff’s own book, and a standard play keeps its row', () => {
     const s = staffOf(), { calls } = play(9, 12, () => 'quarters', s);
     expect(calls.every((id) => s.staff.book.some((e) => e.program.id === id))).toBe(true);
-    expect(shapeOfProgram(baseBook().find((p) => p.id === 'base.mesh')!)).toEqual({ id: 'base.mesh', key: 'mesh', kind: 'pass', depth: 'medium' });
+    expect(shapeOfProgram(baseBook().find((p) => p.id === 'base.mesh')!)).toMatchObject({ id: 'base.mesh', key: 'mesh', kind: 'pass', depth: 'medium' });
     expect(staffBook(s.staff, { down: 1, distance: 10, yardsToGoal: 70 }, base).reduce((x, p) => x + p.prior, 0)).toBeCloseTo(1, 6);
     // The usual path still works with the same staff.
     const g = newGame(9, base, true);

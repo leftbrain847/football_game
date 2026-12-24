@@ -3,6 +3,8 @@
  * `enabled` false nothing here is read. The caller is engine/src/sim/next/ao_caller.ts.
  */
 import type { CoverageType } from '../defense';
+import type { ReceiverSlot } from '../plays';
+import type { RatingKey } from '../ratings';
 
 /** What a play is worth in expected points: its own average, what each coverage adds to it, and what a blitz adds. */
 export interface AoEdgeRow {
@@ -84,6 +86,19 @@ export interface NextAoConfig {
   };
   /** Protecting a lead late: runs up, passes down; the usual odds from `passFromDistance` on third or fourth down. */
   milk: { withinSeconds: number; run: number; pass: Record<'short' | 'medium' | 'deep', number>; passFromDistance: number };
+  /** Your weak man: the man each receiver would draw in man coverage, by their ratings, and what throws at him have done today. */
+  matchup: {
+    /** Expected points a throw per rating step (−1…1 from an ordinary player): the receiver's, and his man's. */
+    receiver: Partial<Record<RatingKey, number>>;
+    defender: Partial<Record<RatingKey, number>>;
+    /** Today's throws to him: the pull of their mean, the throws of doubt, the most one counts. */
+    results: number;
+    priorThrows: number;
+    capEpa: number;
+  };
+  /** Who each pass goes to, as shares of its snaps (measured); a pass with no row uses `readShare` down its reads. */
+  share: Record<string, Partial<Record<ReceiverSlot, number>>>;
+  readShare: number[];
   /** Each play against each coverage (measured: see docs/decisions/next_offense.md). */
   edge: Record<string, AoEdgeRow>;
   /** Rows for plays with none of their own. */
@@ -143,6 +158,22 @@ export const DEFAULT_NEXT_AO: NextAoConfig = {
     lastPlaySeconds: 8, lastPlayMinYds: 20,
   },
   milk: { withinSeconds: 240, run: 2.5, pass: { short: 0.6, medium: 0.5, deep: 0.15 }, passFromDistance: 5 },
+  matchup: {
+    receiver: { speed: 0.35, routeRunning: 0.3, hands: 0.25 },
+    defender: { speed: 0.15, coverage: 0.2, awareness: 0.1 },
+    results: 0.35, priorThrows: 4, capEpa: 3,
+  },
+  share: {
+    slants: { X: 0.23, Z: 0.04, Y: 0.3, H: 0.17, RB: 0.21 },
+    fourVerticals: { X: 0.06, Z: 0.04, Y: 0.05, H: 0.04, RB: 0.49 },
+    mesh: { X: 0.4, Z: 0.06, Y: 0.33, H: 0.07, RB: 0.06 },
+    smash: { X: 0.02, Z: 0.32, Y: 0.19, H: 0.08, RB: 0.28 },
+    paBoot: { X: 0.2, Z: 0.04, Y: 0.42, H: 0.1, RB: 0.09 },
+    stick: { X: 0.13, Z: 0.02, Y: 0.19, H: 0.37, RB: 0.15 },
+    curlFlat: { X: 0.28, Z: 0.02, Y: 0.22, H: 0.34, RB: 0.07 },
+    drive: { X: 0.04, Z: 0.24, Y: 0.05, H: 0.07, RB: 0.4 },
+  },
+  readShare: [0.3, 0.25, 0.2, 0.1, 0.05],
   edge: EDGE,
   edgeFallback: { run: 'avgRun', short: 'avgShort', medium: 'avgMedium', deep: 'avgDeep' },
 };
