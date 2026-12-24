@@ -924,8 +924,9 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
       dcall = callCounter(def.staff, sit, base, pcall.layer, def.opponentMix, s * 7, DEFAULT_CALLER_CONFIG, counters[offense === 0 ? 1 : 0], undefined, pkgNote);
       if (mine?.against) { dcall = mine.against; used.push('against'); }
       if (theirs?.defense) { dcall = theirs.defense; used.push('defense'); }
-      // The defense's lean on the side this offense favours (its own call only; a player's call is played as he made it).
-      else if (def.opponentSides) {
+      // The defense's lean on the side this offense favours (its own call only; a player's call is played as he made it,
+      // and `against` brings its own shade).
+      else if (!mine?.against && def.opponentSides) {
         const r = resolveConfig(base, defenseLayer(dcall));
         leanLayer = sideLeanLayer(r, techniquesOf(r, dcall.coverage).runBlitz, def.opponentSides, side.sit, strong, saltedUnit(s, sideCfg.salt), sideCfg);
       }

@@ -55,7 +55,7 @@ export const DEFAULT_AD_LEARN: AdLearnConfig = {
   window: 40,
   halfLifeSnaps: 14,
   otherBand: 0.4,
-  priorSnaps: 6,
+  priorSnaps: 8,
   fullLean: 0.35,
   maxSwap: 0.65,
   perEpa: 6,
@@ -77,14 +77,13 @@ export const DEFAULT_AD_LEARN: AdLearnConfig = {
       { at: 'run.lbReadMs', times: 0.7 },
       { at: 'plays.biteMs', times: 1.7 },
     ],
-    // Corners sit on the quick throw and break early; what runs behind them has room.
+    // Everyone drives on the ball as it leaves, so the quick throw is caught and hit; the box is light and late to a run.
     short: [
-      { at: 'formation.defenseAlignment.cbDepthYds', add: -2 },
-      { at: 'defense.man.cushionYds', add: -1 },
-      { at: 'defense.ballBreak.underneathReactMs', times: 0.4 },
-      { at: 'defense.ballBreak.underneathRangeYds', add: 2 },
-      { at: 'defense.zone.underneathDepthYds', add: -0.8 },
-      { at: 'defense.zone.carryYds', add: -3 },
+      { at: 'defense.ballBreak.underneathReactMs', times: 0.3 },
+      { at: 'defense.ballBreak.deepReactMs', times: 0.4 },
+      { at: 'formation.defenseAlignment.lbDepthYds', add: 1.5 },
+      { at: 'run.lbReadMs', times: 1.8 },
+      { at: 'run.secondaryReadMs', times: 1.7 },
     ],
     // Everyone reads the passer and drives on the throw a beat sooner; the box is light and late to a run.
     medium: [
@@ -104,11 +103,11 @@ export const DEFAULT_AD_LEARN: AdLearnConfig = {
       { at: 'run.lbReadMs', times: 1.8 },
       { at: 'run.secondaryReadMs', times: 1.7 },
     ],
-    // Nobody steps up for the fake and the deep men stay home: so a real run gets a head start.
+    // Nobody steps up for the fake: backers and corners play soft, so a real run and the quick game get a head start.
     fake: [
       { at: 'plays.biteMs', times: 0.3 },
-      { at: 'defense.ballBreak.deepReactMs', times: 0.5 },
-      { at: 'defense.ballBreak.underneathReactMs', times: 0.5 },
+      { at: 'defense.ballBreak.deepReactMs', times: 0.6 },
+      { at: 'formation.defenseAlignment.cbDepthYds', add: 1 },
       { at: 'formation.defenseAlignment.lbDepthYds', add: 2.5 },
       { at: 'run.lbReadMs', times: 1.8 },
       { at: 'run.secondaryReadMs', times: 2.2 },

@@ -157,7 +157,7 @@ export function adCall(film: readonly AdSnap[], situation: Pick<Situation, 'dist
  * snap, so a difficulty's numbers are scaled, not replaced). Null: nothing to key on.
  */
 export function adLayer(read: AdRead, config: ResolvedConfig, setup: PlaySetup): DeepPartial<LayeredConfig> | null {
-  const L: AdLearnConfig = config.next.ad.learn, n = (v: number) => Math.round(v * 1000) / 1000;
+  const L: AdLearnConfig = config.next.ad.learn, n = (v: number) => Math.round(v * 1000) / 1000 + 0; // `+ 0`: −0 is not plain JSON
   let out: DeepPartial<LayeredConfig> = {};
   if (read.key !== null) {
     for (const m of L.keys[read.key]) {

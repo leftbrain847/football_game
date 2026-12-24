@@ -33,7 +33,7 @@ describe('smarter defense: what it learns', () => {
   it('calls that match the usual mix teach it nothing to key on hard', () => {
     // Six runs in ten at medium distance is what the coordinators call.
     const mixed = Array.from({ length: 4 }, () => [...film(6, {}), ...film(1, { kind: 'short' }), ...film(1, { kind: 'medium' }), ...film(1, { kind: 'deep' }), ...film(1, { kind: 'fake' })]).flat().map((s, i) => ({ ...s, concept: `x${i}` }));
-    expect(adRead(mixed, spot(1), base, L).sure).toBeLessThan(0.45);
+    expect(adRead(mixed, spot(1), base, L).keyBy).toBeLessThan(0.25);
   });
 
   it('gets surer with more of the same, and forgets when you change', () => {
@@ -104,15 +104,11 @@ describe('smarter defense: how it plays it', () => {
     expect(l.run!.lbReadMs!).toBeLessThan(cfg.run.lbReadMs);
     expect(l.plays!.biteMs!).toBeGreaterThan(cfg.plays.biteMs);
   });
-  it('sitting on a longer pass or the fake: slower to a run', () => {
-    for (const kind of ['medium', 'deep', 'fake'] as const) expect(adLayer(read({ kind }), cfg, spot(3))!.run!.lbReadMs!, kind).toBeGreaterThan(cfg.run.lbReadMs);
+  it('sitting on a pass: slower to a run', () => {
+    for (const kind of ['short', 'medium', 'deep', 'fake'] as const) expect(adLayer(read({ kind }), cfg, spot(3))!.run!.lbReadMs!, kind).toBeGreaterThan(cfg.run.lbReadMs);
   });
-  it('squatting on the short throws gives up depth behind them; staying deep gives up the run', () => {
-    const s = adLayer(read({ kind: 'short' }), cfg, spot(3))!.defense!, d = adLayer(read({ kind: 'deep' }), cfg, spot(3))!;
-    expect(s.ballBreak!.underneathReactMs!).toBeLessThan(cfg.defense.ballBreak.underneathReactMs);
-    expect(s.zone!.carryYds!).toBeLessThan(cfg.defense.zone.carryYds);
-    expect(d.defense!.zone!.deepCushionYds!).toBeGreaterThan(cfg.defense.zone.deepCushionYds);
-    expect(d.run!.secondaryReadMs!).toBeGreaterThan(cfg.run.secondaryReadMs);
+  it('sitting on any throw: it breaks on the ball sooner', () => {
+    for (const kind of ['short', 'medium', 'deep', 'fake'] as const) expect(adLayer(read({ kind }), cfg, spot(3))!.defense!.ballBreak!.deepReactMs!, kind).toBeLessThan(cfg.defense.ballBreak.deepReactMs);
   });
   it('every number it moves is there, moves, and moves less at half a lean', () => {
     for (const kind of AD_KINDS) {
