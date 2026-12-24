@@ -179,7 +179,7 @@ const qbHitch = {
 const toes = (S, x, z, pitch, yaw, lift = 0) => ({ [`foot${S}`]: plant(x, z, pitch, yaw, lift), [`sole${S}`]: [pitch, yaw, 1] });
 const REACH_L = [0.76, 1.72, 0.26], REACH_R = [0.62, 1.75, 0.36];
 const toeTap = {
-  name: 'toe_tap_l', duration: 0.95, events: { secure: 0.32 }, lag: { neck: 0, head: 0, clavL: 0, clavR: 0, wristL: 0, wristR: 0 },
+  name: 'toe_tap_l', duration: 0.95, events: { secure: 0.32, tuck: 0.68 }, lag: { neck: 0, head: 0, clavL: 0, clavR: 0, wristL: 0, wristR: 0 },
   keys: [
     { t: 0, ...RUN, hips: [-0.06, 0.92, 0], handL: [0.24, 1.3, 0.34], handR: [0.0, 1.3, 0.38], poleL: [0.2, -1, -0.2], poleR: [-0.4, -0.9, 0], girdle: 1,
       gripL: 0.3, gripR: 0.3, ankleL: [0, 0], ankleR: [0, 0], ...toes('L', -0.02, 0.14, -10, 30), ...toes('R', -0.34, -0.08, -30, 30) },
@@ -264,7 +264,7 @@ export const BALL_LOOPS = [...POCKET_LOOPS];
 const at = (clip) => ({ release: clip.events.release / clip.duration });
 const RUNNING = ['walk', 'jog', 'run', 'sprint'];
 const CHEST = { hand: 'both', at: BALL_AT, width: HALF, pole: ELBOWS }; // the passer's hands on the two sides of the ball
-const tap = { once: true, next: 'carry', fade: 0.08, events: { secure: toeTap.events.secure / toeTap.duration } };
+const tap = { once: true, next: 'carry', fade: 0.08, events: { secure: toeTap.events.secure / toeTap.duration, tuck: toeTap.events.tuck / toeTap.duration } }; // tuck: the ball leaves both hands for the arm
 const turn = { once: true, next: 'carry', fade: 0.08, events: { secure: catchTurn.events.secure / catchTurn.duration } };
 
 /** Their actions (FOOTBALL_ACTIONS' shape). */

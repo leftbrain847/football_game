@@ -5,10 +5,11 @@
  */
 import * as THREE from 'three';
 import { FIGURES, fitFor, gearFor, gearLevel, readFigureAssets, makeFigure, teamCache } from '3d_engine/figures.js';
-import { createMotion, readMotionLibrary } from '3d_engine/motion.js';
+import { createMotion, readMotionLibrary, twoBoneIK } from '3d_engine/motion.js';
 import { FOOTBALL_BALL_HAND, footballMotionTable } from '3d_engine/kits/football/motions.js';
 import { withFootballWork } from '3d_engine/kits/football/motion/work.js';
 import { createGaze } from '3d_engine/kits/football/gaze.js';
+import { createQuickSteps } from '3d_engine/kits/football/steps.js';
 import { bakeInto } from '3d_engine/motion_bake.js';
 import { keyedClip, mirrorKeyed } from '3d_engine/motion_author.js';
 import { footballOutfit } from '3d_engine/kits/football/outfit.js';
@@ -132,6 +133,8 @@ export async function loadEngineKit(): Promise<PlayerKit> {
     root.add(size);
     const motion = createMotion(fig, opts.movement ? workLib() : lib, { facing: false });
     const gaze = opts.movement ? createGaze(fig.skeleton) : null;
+    // A foot his body has turned or slid away from picks up and steps instead of dragging.
+    const steps = opts.movement ? createQuickSteps(fig.skeleton, { twoBoneIK }) : null;
     let st: PickState = newPickState();
     const bone = (name: string) => (fig.skeleton?.bones ?? []).find((b: any) => b.name === name) ?? null;
     const hands = { left: bone(ENGINE_KIT_UI.ballBone.left), right: bone(ENGINE_KIT_UI.ballBone.right) };
@@ -171,7 +174,9 @@ export async function loadEngineKit(): Promise<PlayerKit> {
         tucked = acts && inHands(loop, act) ? (act?.over ? 0 : Math.max(0, tucked - dtS / cfg.catchTuckS)) : tuckStep(tucked, f ? f.action : act && loop === act.name && act.over ? loop : r.pick.action, dtS, cfg.catchTuckS);
         swung = Math.min(1, Math.max(0, swung + (act && !act.over && loop.endsWith('_carry') ? dtS : -dtS) / cfg.ballSwapS));
         gaze?.release();
+        steps?.release();
         motion.update(dtS);
+        if (steps && !f && (fig.level ?? 0) < 2) steps.step(motion.feet, dtS);
         // Too far off to see a face turn, he keeps his clip's head.
         if (gaze && (fig.level ?? 0) < 2) gaze.look(f ? null : (mv?.look ?? null), dtS);
       },
