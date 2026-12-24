@@ -97,7 +97,7 @@ export interface NextDuConfig {
    * `windowMs` from that. From `bigAt` timing it is a big hit (`yac.tackleStyle.hit`: stopped cold, more fumbles). No
    * one there, or a hit that slides off, leaves him down for `missStunMs`. He can start one from `rangeYds` away.
    * A big hit on the passer knocks the ball out this often: `strip`, less `perBallSecurity` at a 100 passer (none with
-   * `yac.fumbles` off, or in his own end zone); who falls on it is `yac.fumbles`'s own chance.
+   * `yac.fumbles` off, on a run, or in his own end zone; the league's `chancePerTackle` dial scales it); who falls on it is `yac.fumbles`'s own chance.
    */
   hit: { rangeYds: number; speed: number; lungeMs: number; idealMs: number; windowMs: number; worst: number; best: number; bigAt: number; missStunMs: number; strip: number; perBallSecurity: number };
   /**
