@@ -48,7 +48,7 @@ function takerOf(d: Stone, passer: Stone, line: LineState, state: PlayState, con
   const line5 = Object.entries(line.assignments).filter(([id, r]) => r === null && !busy.has(id)).map(([id]) => diskOf(state.disks, id)).filter((m): m is Stone => !!m && near(m));
   const spare = best(line5);
   if (spare) return spare;
-  return best(state.disks.filter((m) => m.side === 'offense' && (C.backRoles as string[]).includes(m.role) && line.assignments[m.id] === undefined && !busy.has(m.id) && !line.chips?.[m.id] && m.pos.y < state.losY && near(m) && cutOff(m, d, passer.pos, config).inTime));
+  return best(state.disks.filter((m) => m.side === 'offense' && (C.backRoles as string[]).includes(m.role) && line.assignments[m.id] === undefined && !busy.has(m.id) && !line.chips?.[m.id] && m.pos.y < state.losY && near(m) && cutOff(m, d, passer.pos, config, true).inTime));
 }
 
 /** One tick: who is coming, and who has seen him by now. */
@@ -56,7 +56,7 @@ export function pickupTick(state: PlayState, passer: Stone, config: ResolvedConf
   const line = state.line;
   if (!line || !pickupOn(state, config)) return state;
   const C = config.next.ol.pickup;
-  let coming = line.coming, engagements = line.engagements;
+  let coming = line.coming, engagements = line.engagements, rushers = line.rushers;
   const set = (id: string, v: NonNullable<LineState['coming']>[string] | null): void => {
     const next = { ...coming };
     if (v) next[id] = v;
@@ -76,6 +76,8 @@ export function pickupTick(state: PlayState, passer: Stone, config: ResolvedConf
       const back = now.by !== null && line.assignments[now.by] === undefined ? now.by : null;
       if (back) disks = disks.map((m) => (m.id === back && m.path ? { ...m, path: { ...m.path, startMs: m.path.startMs + state.timeMs - (now.byMs ?? state.timeMs) } } : m));
       set(d.id, null);
+      // Off the count again, if a block had put him on it (nobody on this list was on it at the snap).
+      if (rushers.includes(d.id)) rushers = rushers.filter((id) => id !== d.id);
       continue;
     }
     if (!now) {
@@ -98,7 +100,7 @@ export function pickupTick(state: PlayState, passer: Stone, config: ResolvedConf
   }
   if (coming === line.coming) return state;
   const { coming: _, ...rest } = line;
-  return { ...state, disks, line: { ...rest, engagements, ...(coming && Object.keys(coming).length ? { coming } : {}) } };
+  return { ...state, disks, line: { ...rest, rushers, engagements, ...(coming && Object.keys(coming).length ? { coming } : {}) } };
 }
 
 /** The man this blocker has picked up, while he can still be blocked. */
@@ -111,10 +113,11 @@ export function pickedUpBy(blockerId: string, line: LineState, disks: readonly S
 }
 
 /** Where he can cut the man off: the first spot on the man's way to the passer he gets to in time, no nearer the passer than `guardYds`. */
-function cutOff(b: Stone, r: Stone, at: Vec, config: ResolvedConfig): { point: Vec; inTime: boolean } {
+function cutOff(b: Stone, r: Stone, at: Vec, config: ResolvedConfig, sure = false): { point: Vec; inTime: boolean } {
   const C = config.next.ol.pickup;
   const dx = at.x - r.pos.x, dy = at.y - r.pos.y, d = det.hypot(dx, dy) || 1;
-  const pace = Math.max(det.hypot(r.vel.x, r.vel.y), C.closingYdsPerS);
+  // `sure`: against the man at full speed, not the speed he has now.
+  const pace = Math.max(det.hypot(r.vel.x, r.vel.y), C.closingYdsPerS, sure ? diskParams(config, r).maxSpeed * config.defense.speedMultiplier : 0);
   const last = Math.max(0, d - C.guardYds);
   // From a standing start: up to his speed, then at it.
   const { maxSpeed, accel } = diskParams(config, b);
@@ -123,7 +126,10 @@ function cutOff(b: Stone, r: Stone, at: Vec, config: ResolvedConfig): { point: V
   const time = (yds: number): number => (yds <= run ? Math.sqrt((2 * Math.max(0, yds)) / accel) : maxSpeed / accel + (yds - run) / maxSpeed);
   for (let go = Math.min(C.stepYds, last); go < last; go += C.stepYds) {
     const x = r.pos.x + (dx / d) * go, y = r.pos.y + (dy / d) * go;
-    if (time(det.hypot(x - b.pos.x, y - b.pos.y) - reach) <= go / pace) return { point: { x, y }, inTime: true };
+    const bx = x - b.pos.x, by = y - b.pos.y, far = det.hypot(bx, by);
+    // Running the other way, he stops first and has that ground to make up.
+    const away = far > 0 ? Math.max(0, -(b.vel.x * bx + b.vel.y * by) / far) : 0;
+    if (away / accel + time(far + (away * away) / (2 * accel) - reach) <= go / pace) return { point: { x, y }, inTime: true };
   }
   return { point: { x: r.pos.x + (dx / d) * last, y: r.pos.y + (dy / d) * last }, inTime: false };
 }
