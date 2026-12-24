@@ -159,6 +159,28 @@ export const FLAME = {
   },
 };
 
+// Reuse (queue 0.0.06, "reuse first"): cheap variants of the torch for room and street lighting. A lantern is a small
+// steady flame for a wall lantern or a table lamp (the game puts it in its own housing); an ember is a cigar or pipe tip:
+// a glowing point, no body to speak of, no sparks. Same shader, same budget.
+FLAME.sizes.lantern = {
+  ...FLAME.sizes.torch,
+  length: 0.13, radius: 0.035, intensity: 0.9, noiseSpeed: 1.1, swayScale: 0.35,
+  profile: { ...FLAME.sizes.torch.profile, bottom: 0.01 }, // the torch's 3 cm bottom cap is a wick-cup's worth here
+  glow: { len: 0.45, wid: 0.35, at: 0.4, intensity: 0.35, colour: '#ffb05a' },
+  sparks: null,
+  holder: { ...FLAME.sizes.torch.holder, enabled: false },
+};
+FLAME.sizes.ember = {
+  ...FLAME.sizes.torch,
+  length: 0.014, radius: 0.007, intensity: 1.2, noiseSpeed: 2.5, swayScale: 0.05,
+  profile: { ...FLAME.sizes.torch.profile, bottom: 0.002 },
+  segments: { radial: 6, rings: 3 },
+  glow: { len: 0.06, wid: 0.06, at: 0.5, intensity: 0.55, colour: '#ff5a1a' },
+  offGlow: { size: 0.03, intensity: 0.1 },
+  sparks: null,
+  holder: { ...FLAME.sizes.torch.holder, enabled: false },
+};
+
 const TAU = 2 * Math.PI;
 const UP = new THREE.Vector3(0, 1, 0);
 const DEFAULT_HEIGHT_PX = 1165; // drawing-buffer height until updateFlames gets one (as motes: iPhone 14 Plus)

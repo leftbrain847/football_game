@@ -9,6 +9,7 @@ import { CONTACT_KEYED } from './contact.js';
 export * from './gait.js';
 export { KEYED, BASE_POSE, OVERLAP, HOLD, THROW_RELEASE_AT } from './keys.js';
 export { CONTACT_KEYED, CONTACT_PAIRS } from './contact.js';
+export { SOLO_CONTACT, DRAG_SPEED } from './contact_tackles.js';
 
 /** Clips that come from motion capture (tools/football/capture.py CLIPS; sources in kits/football/CREDITS.md). */
 export const CAPTURED = ['walk', 'jog', 'run', 'shuffle_left', 'shuffle_right', 'cut', 'juke', 'fall', 'getup', 'getup_back', 'stumble'];

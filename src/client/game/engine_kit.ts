@@ -141,7 +141,7 @@ export async function loadEngineKit(): Promise<PlayerKit> {
         // A contact's half (or lying, getting up) over his own pick; the speed is how fast he's really moving, so planted feet hold.
         // Clips are the neutral body's: a bigger body covers more ground a stride, so its clips play at speed / scale.
         const f = input.force;
-        if (f) motion.setAction(f.action, { speed: input.speedMps / body.scale, rate: f.rate ?? 1 });
+        if (f) motion.setAction(f.action, { speed: input.speedMps / body.scale, rate: f.rate ?? 1, ...(f.from ? { from: f.from } : {}) });
         else motion.setAction(r.pick.action, { speed: r.pick.speed / body.scale, rate: r.pick.rate, ...(r.pick.restart ? { restart: true } : {}), ...(r.pick.from ? { from: r.pick.from } : {}) });
         ballTo = ballSideOf(FOOTBALL_BALL_HAND[f ? f.action : r.pick.action], ballTo);
         ballSide = ballSideStep(ballSide, ballTo, dtS, cfg.ballSwapS);
