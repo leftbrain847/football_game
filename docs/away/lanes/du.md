@@ -6,5 +6,11 @@
 
 - 21:02 PR #431: review found 5 problems, all fixed; second review passed with nits, nits fixed. CI had failed on missing league notes: added. Item 18 (swat or pick, hands up, hit, strafe) under way on `du-ball_and_hits`.
 
+- 21:13 item 18 built on `du-ball_and_hits`: swat or pick, hands up, the hit, strafing, the switch. Its PR opens when #431 has merged; review starts now.
+
+- 21:29 item 18: review found 3 real problems, fixed; second review passed. Extra on `du-get_off`: beat the snap, too soon and too late words. #431 waits on CI (queued).
+
+- 21:41 `du-get_off` review: FAIL, then fixed ("Too late" could never show; mashing through the snap; one get-off a snap). Second review next. Related tests: 883 passed, 1 skipped before these fixes.
+
 ## Questions
 None yet.

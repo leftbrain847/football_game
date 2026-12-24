@@ -10,7 +10,9 @@ import { EDITOR } from '../teams/editor';
 import { BROADCAST, createBroadcast } from '3d_engine/index.js';
 import {
   canMove,
+  reachReady,
   stumbleOf,
+  canPump,
   applyHumanInputs,
   applyPresnapInputs,
   canRun,
@@ -18,7 +20,13 @@ import {
   keptIn,
   defaultDefender,
   defenderAction,
+  type DefenderAction,
+  canGetOff,
+  nextFloat,
+  duBallCue,
+  duInTheAir,
   duRushCue,
+  duSwitchTo,
   nearestDefenderToBall,
   catchPlan,
   createPlay,
@@ -201,8 +209,11 @@ import {
   mayGoOn,
   DEFAULT_WARM,
   LEAN_WARM,
+  sliceDue,
   rosterWarmList,
+  SPREAD_WARM,
   type LeanWarmConfig,
+  type SpreadWarmConfig,
   type WarmConfig,
 } from '../../game';
 import { backBy, cameraView, carryShift, drawnView, drawShift, endRep, OKLAHOMA, oklahomaSnap, onBy, repPoints, scoreEvents, startOklahoma, type OklahomaSession } from '../../game/oklahoma';
@@ -247,8 +258,8 @@ import { loadRunRealism, runRealismPanel, saveRunRealism } from '../run_realism'
 import { runRealismLayer } from '../../game/run_realism';
 import { DEFAULT_NEXT_SETTINGS, nextHas, NEXT_FEATURES, nextLayers } from '../../game/next';
 import { catchPadWords, catchWay, DEFAULT_CATCH_PAD } from '../../game/next/ct_pad';
-import { DEFAULT_DU_PAD, duCallout, duRushArms, duRushInput, duRushWords, duSwipe } from '../../game/next/du_pad';
-import { drawDuCue, drawDuTap } from './next/du_draw';
+import { DEFAULT_DU_PAD, duArms, duCallout, duChoices, duInput, duSwipe, duWords } from '../../game/next/du_pad';
+import { drawDuBall, drawDuCue, drawDuTap } from './next/du_draw';
 import { CLEAR_SKY, skyFor, skyLayers, skyWords, type GameSky } from '../../game/next/wx_weather';
 import { drawPrecip } from './next/weather';
 import { luminance } from '../../game/team_paint';
@@ -259,9 +270,11 @@ import { StaminaTrack, windedWord } from '../../game/next/wx_stamina';
 import { NEXT_PT } from '../../game/next/pt';
 import { QUICK_REPLAY_WORDS, QuickReplay } from './presentation/quick_replay';
 import { drawHas } from '../../game/next/drawing';
-import { DEFAULT_LINE_CONTROLS as LC, defensePad, defensePadWords, flickKeeps, hotRoute, keepMove, lineManOf, mikeMove, protectionMarks, showMove, slideMove, snapAfterCall, type LineMove } from '../../game/next/ps_controls';
+import { DEFAULT_PUMP_CONTROL as PUMP, pumpAim, pumpShown } from '../../game/next/qb_pump';
+import { UndrawnEvents } from '../../game/undrawn_events';
+import { DEFAULT_LINE_CONTROLS as LC, defensePad, defensePadWords, flickKeeps, hotRoute, keepMove, lineHelp, lineKey, lineManOf, mikeMove, protectionMarks, showMove, slideMove, snapAfterCall, caughtJumping, countMove, type LineMan, type LineMove } from '../../game/next/ps_controls';
 import { loadNext, nextPanel, saveNext } from './next/panel';
-import { BC_GAUGE, stumbleCallout } from '../../game/next/bc';
+import { BC_GAUGE, BC_NO_DOWNS, BC_WORDS, chainWord, freezeCallout, stumbleCallout } from '../../game/next/bc';
 import { drawBalance } from './next/bc_draw';
 import { KickPlay } from './next/kick';
 import { fieldGoalDistance, ratingDelta, type KickPress } from '../../../engine/src';
@@ -352,6 +365,8 @@ export interface GameScreenConfig {
   warm: WarmConfig;
   /** Lean warm-up: only the men on the field, each at the detail he is drawn at; the incoming units pre-built at a change of possession (src/game/warm.ts `LEAN_WARM`). */
   lean: LeanWarmConfig;
+  /** Where the warm-up's slices go: split, spaced out, never while the ball is live (src/game/warm.ts `SPREAD_WARM`). */
+  spread: SpreadWarmConfig;
   /** The pause menu: how many snaps keep their drawn frames, how long the play-by-play is, its keys (src/game/pause_menu.ts). */
   pause: PauseMenuConfig;
 }
@@ -374,6 +389,7 @@ export const DEFAULT_GAME_SCREEN: GameScreenConfig = {
   coach: DEFAULT_COACH,
   warm: DEFAULT_WARM,
   lean: LEAN_WARM,
+  spread: SPREAD_WARM,
   pause: DEFAULT_PAUSE_MENU,
 };
 
@@ -593,7 +609,8 @@ export function runGame(
     hud.clearHelpHighlight();
     blur();
     helpAt = hold();
-    hud.showHelp(controlsHelp(coarse ? 'touch' : 'keys', undefined, undefined, undefined, { twoSpeed: pace.stick, clocked: !!game.clock && !repRun, side: controlsSide, throwControl }), coarse ? '' : 'Press ? to open this any time.', closeHelp, (id) => (id === 'twoThumbs' ? twoThumbsSvg(thumbSides(landscape(), controlsSide)) : null));
+    const line = nextHas(nextGame, 'ps') && !tut && !drillRun ? [lineHelp(coarse)] : [];
+    hud.showHelp([...controlsHelp(coarse ? 'touch' : 'keys', undefined, undefined, undefined, { twoSpeed: pace.stick, clocked: !!game.clock && !repRun, side: controlsSide, throwControl }), ...line], coarse ? '' : 'Press ? to open this any time.', closeHelp, (id) => (id === 'twoThumbs' ? twoThumbsSvg(thumbSides(landscape(), controlsSide)) : null));
   }
   function closeHelp(): void {
     if (helpAt === null) return;
@@ -1022,6 +1039,7 @@ export function runGame(
   const field = new FieldPlay(venue.scene, opts.kit ?? STAND_IN_KIT, sides, ['home', 'away'], size, yardM, sport.field.endZoneYds);
   // Each man built at the detail he is drawn at, other levels when first needed but never mid-snap (src/game/warm.ts `LEAN_WARM`).
   field.lean = C.lean;
+  field.splitWarm = C.spread.split;
   // Every new figure's detail levels go up to the GPU as he is built, so a level switch later never stalls (FieldPlay.prewarmLevels).
   field.warmDraw = () => venue.drawOffscreen();
   // The real players load in the background (their own chunk); the stand-ins play until then, or if it fails. Not in
@@ -1041,16 +1059,26 @@ export function runGame(
   // while a snap is live), so the turnover line-up builds (almost) nothing. No other roster warm-up: a man the list
   // didn't cover is built when he lines up, at the detail he is drawn at.
   let incoming: (() => void)[] = [];
-  const preBuildIncoming = (nextOffense: 0 | 1): void => {
+  /** The frame the last slice that built something ran in. */
+  let incomingAt = -Infinity;
+  let incomingRest = C.spread.turnoverRestFrames;
+  const preBuildIncoming = (nextOffense: 0 | 1, rest = C.spread.turnoverRestFrames): void => {
+    incomingRest = rest;
     const lu = pauseLineups();
     incoming = lu ? field.incomingJobs(rosterWarmList(lu, nextOffense, C.lean.incoming), C.lean.incomingDetail) : [];
   };
+  /** The other units, from the moment the real players are in: spread over the pauses, so the break has little left to build. */
+  const preBuildEarly = (): void => {
+    if (C.spread.early) preBuildIncoming(np.offense === 0 ? 1 : 0, C.spread.incomingRestFrames);
+  };
   const warmKit = (kit: PlayerKit): void => {
     const { jobs, teams } = field.warmJobs(kit);
+    let slicedAt = -Infinity;
     const slice = (): void => {
       if (stopped) return;
       // Not before the field's own first frames (its shaders link then): wait for `afterFrames` of them.
-      if (framesDrawn < C.warm.afterFrames) return later(slice);
+      if (framesDrawn < C.warm.afterFrames || !sliceDue(curr.phase, framesDrawn - slicedAt, drillRun ? [] : C.spread.holdPhases, C.spread.restFrames)) return later(slice);
+      slicedAt = framesDrawn;
       perfRun('warm', () => runSlice(jobs, () => performance.now(), C.warm));
       if (jobs.length) return later(slice);
       // Then its shaders, linked off the field, before the players come in.
@@ -1058,8 +1086,10 @@ export function runGame(
         .catch(() => undefined)
         .then(() => {
           if (stopped) return;
-          if (canSwapKit(curr.phase)) perfRun('kit swap', () => field.useKit(kit, true, teams));
-          else kitReady = { kit, teams };
+          if (canSwapKit(curr.phase)) {
+            perfRun('kit swap', () => field.useKit(kit, true, teams));
+            preBuildEarly();
+          } else kitReady = { kit, teams };
         });
     };
     later(slice);
@@ -1444,6 +1474,8 @@ export function runGame(
   }
   let currV: RenderView = viewOf(curr, np.config);
   let prevV = currV;
+  // One-off events (hits, catches, moves) of ticks a late frame skipped, kept for the next one drawn.
+  const undrawn = new UndrawnEvents();
   let pending: PlayerInput[] = [];
   let acc = 0;
   const feel = new FeelImpact();
@@ -1472,8 +1504,8 @@ export function runGame(
   let whistledAt: number | null = null;
   let theirSnapAt: number | null = null;
   // Calls at the line (src/game/next/ps_controls.ts): a finger on a man, or on the d-pad on defense; when their snap was due.
-  let lineTouch: { id: number; man: string; kind: 'receiver' | 'line' | 'backer' } | null = null;
-  let linePad: { id: number; start: Vec; centre: Vec } | null = null;
+  let lineTouch: { id: number; man: string; kind: LineMan; w: number; h: number } | null = null;
+  let linePad: { id: number; start: Vec; centre: Vec; w: number; h: number } | null = null;
   let theirSnapDue = 0;
   // Oklahoma Run: the next rep's auto snap once he's lined up (`OKLAHOMA.snapDelayMs`).
   let drillSnapAt: number | null = null;
@@ -1505,7 +1537,7 @@ export function runGame(
   let flickMark: { aim: Vec; land: Vec; short: boolean; words: string; at: number } | null = null;
   // The fingers on the d-pad before the snap (src/game/pad_swipe.ts), each its own: where it landed, the receiver under it,
   // and where the d-pad and the screen's size were then (either changed: the finger does nothing).
-  const padTouches = new Map<number, { start: Vec; hit: string | null; centre: Vec; w: number; h: number }>();
+  const padTouches = new Map<number, { start: Vec; hit: string | null; centre: Vec; w: number; h: number; fake?: true }>();
   // What the d-pad picks from: the picker's plays and the lineup they were offered on, kept from the first call of a snap.
   let padOffer: { config: ResolvedConfig; setup: PlaySetup; plays: PadPlay[] } | null = null;
   // The d-pad after the whistle (src/game/after_whistle.ts): the presses so far, your last call, and the snap being spiked.
@@ -1642,10 +1674,12 @@ export function runGame(
   /** Fingers on the d-pad during the flight, and where they landed: one lifted after the catch as a tap is not a pitch. */
   const catchTouches = new Map<number, Vec>();
   // Your defender (src/game/next/du_pad.ts): the d-pad on defense. The fingers off the stick: whether each has made its move, or acted as it landed.
-  const DU = DEFAULT_DU_PAD, duArms = duRushArms(DU), duWords = duRushWords(DU);
+  const DU = DEFAULT_DU_PAD;
   const duOn = () => defending() && curr.phase === 'live' && cfg().next.du.enabled;
-  const duTouches = new Map<number, { start: Vec; onPad: boolean; fired: boolean; acted: boolean }>();
+  const duTouches = new Map<number, { start: Vec; onPad: boolean; action: DefenderAction | null; fired: boolean; acted: boolean }>();
   let duBlocks = 0;
+  // What a tap on the pad is for now; blocked, a rush move even while the next one isn't ready (it will be when the ring closes).
+  const duAction = (): DefenderAction | null => (duRushCue(curr, cfg()) ? 'rushMove' : defenderAction(curr, cfg()));
   const dpr = () => Math.min(window.devicePixelRatio || 1, C.stage.maxPixelRatio);
   // The field's box: the 3D canvas (the overlay matches it). On a phone held sideways the play picker docks beside the
   // field and the canvas narrows to the rest (game.css), so the camera frames the play in what's left uncovered.
@@ -2166,7 +2200,7 @@ export function runGame(
     } else hud.controls(...(car ? [hud.routeChips('', [], null, () => {}, () => {}, undefined, callout, car)] : []));
     // Where the d-pad calls plays, the call is named (it changes under your thumb), and ⇄ when it is flipped.
     const called = canFlip() ? `${playName(lg ? (lgPick ?? playId) : playId)}${flip ? ' ⇄' : ''} · ` : '';
-    hint(called + (pbHint(curr, cfg(), pbGuide()) ?? (curr.call.type === 'run' ? 'Tap HIKE · then steer with the run stick' : throwControl === 'tap' ? 'Tap HIKE · then tap the field or a dot to throw · hold for a bullet · tap a receiver for routes' : throwControl === 'flick' ? 'Tap HIKE · then flick from the throw stick · tap a receiver for routes' : 'Tap HIKE · then pull back to throw · tap a receiver for routes')));
+    hint(called + (pbHint(curr, cfg(), pbGuide()) ?? (lineCallsOn() && curr.call.type === 'pass' && yourPlays > 0 ? LC.words.hintPass : curr.call.type === 'run' ? 'Tap HIKE · then steer with the run stick' : throwControl === 'tap' ? 'Tap HIKE · then tap the field or a dot to throw · hold for a bullet · tap a receiver for routes' : throwControl === 'flick' ? 'Tap HIKE · then flick from the throw stick · tap a receiver for routes' : 'Tap HIKE · then pull back to throw · tap a receiver for routes')));
   }
 
   // --- the flow -----------------------------------------------------------------------------------------------------
@@ -2177,11 +2211,11 @@ export function runGame(
       const l = tut.config.lessons[lessonIx];
       const lb = lessonBase(tut.config, lessonIx);
       const type = l ? resolveConfig(lb).plays.entries.find((x) => x.id === l.playId)?.type : undefined;
-      const lp = lessonPlay(tut.config, lessonIx, [...(type ? [difficultyLayer(lb, difficulty, axisOfPlay(type), 'offense')] : []), ...paceLayers(), ...realismLayers()]);
+      const lp = lessonPlay(tut.config, lessonIx, [...(type ? [difficultyLayer(lb, difficulty, axisOfPlay(type), 'offense')] : []), ...paceLayers(), ...realismLayers(), BC_NO_DOWNS]);
       const t = withTestSetup(createPlay(lp.config, lp.setup), lp.setup, testSetup);
       np = { offense: 0, setup: t.setup, config: lp.config, onField: t.onField };
       juked = false;
-    } else if (drillRun && drillSession) np = oklahomaSnap(base, drillSession, [...extra, ...paceLayers(), ...realismLayers()]);
+    } else if (drillRun && drillSession) np = oklahomaSnap(base, drillSession, [...extra, ...paceLayers(), ...realismLayers(), BC_NO_DOWNS]);
     else if (repRun) np = repSnap(base, repSpec(yourCall), repN, [...extra, ...paceLayers(), ...realismLayers()]);
     else if (lg && lgNext) np = lgNext;
     else {
@@ -2207,6 +2241,7 @@ export function runGame(
     curr = prev = createPlay(cfg(), np.setup);
     frames.begin(curr);
     tape = [];
+    undrawn.clear();
     currV = prevV = viewOf(curr, cfg());
     pending = [];
     acc = 0;
@@ -2230,6 +2265,7 @@ export function runGame(
     sentSteer = { x: 0, y: 0 };
     keys = dealReceiverKeys(curr, K);
     tints = receiverTints(keys, K, lookTints(C.tints, drawnLook()));
+    const kitIn = !!kitReady;
     if (kitReady) {
       const ready = kitReady;
       perfRun('kit swap', () => field.useKit(ready.kit, false, ready.teams));
@@ -2237,6 +2273,8 @@ export function runGame(
     }
     field.setUnpainted(drillRun ? new Set() : uniformIds(highlight, followedSpots()), false);
     perfRun('line-up', () => field.setPlay(currV, np.offense, jerseysOf(np.onField), figureBodiesOf(np.setup, np.onField), looksOf(Object.fromEntries(Object.entries(np.onField).map(([spot, p]) => [spot, p.id])))));
+    // Once they stand on the field: the pre-build takes the detail most of them are drawn at.
+    if (kitIn) preBuildEarly();
   }
 
   // The lined-up snap a league step hands `newSnap`.
@@ -2279,6 +2317,7 @@ export function runGame(
     lgPlay = d.playback;
     curr = prev = d.playback.first;
     frames.begin(curr);
+    undrawn.clear();
     currV = prevV = viewOf(curr, cfg());
     playId = d.snap.playId;
     callNow(playId);
@@ -2524,7 +2563,7 @@ export function runGame(
       coverage = coverageLines(curr, cfg(), C.defense.marks);
       takeDefender(lastPick && curr.disks.some((d) => d.id === lastPick && d.side === 'defense') ? lastPick : defaultDefender(curr, cfg()));
       stage = advance(stage, { type: 'called' });
-      theirSnapAt = theirSnapDue = performance.now() + C.theirPresnapMs;
+      theirSnapAt = theirSnapDue = performance.now() + theirCadenceMs();
       return theirPresnapControls();
     }
     defCallId = id;
@@ -2536,22 +2575,29 @@ export function runGame(
     coverage = coverageLines(curr, cfg(), C.defense.marks);
     takeDefender(lastPick && curr.disks.some((d) => d.id === lastPick && d.side === 'defense') ? lastPick : defaultDefender(curr, cfg()));
     stage = advance(stage, { type: 'called' });
-    theirSnapAt = theirSnapDue = performance.now() + C.theirPresnapMs;
+    theirSnapAt = theirSnapDue = performance.now() + theirCadenceMs();
     theirPresnapControls();
   }
+
+  /** How long they take at the line: with your defender on, never quite the same (from the snap's own seed). */
+  const theirCadenceMs = (): number => C.theirPresnapMs + (cfg().next.du.enabled ? (nextFloat(defSeed()).value * 2 - 1) * DU.snapVaryMs : 0);
 
   function theirPresnapControls(): void {
     const label = C.defense.plays.find((x) => x.id === defCallId)?.label ?? 'Defense';
     // Change defense and Sim ▸▸ are in the pause menu.
     hud.controls(el('div', { className: 'their-row' }, [el('span', { className: 'their-label', text: label })]));
-    hint('Tap a defender to play him');
+    hint(lineCallsOn() ? LC.words.hintDefense : 'Tap a defender to play him');
   }
 
-  /** Play this defender (now, for the ring, and as an input for the engine). */
+  /**
+   * Play this defender (now, for the ring, and as an input for the engine). Mid-play the state is left to the next tick:
+   * a dive pressed just before the switch is still in `pending` and belongs to the man you were playing.
+   */
   function takeDefender(id: string | null): void {
-    if (!id || id === humanId) return;
+    // (Gone up for the ball, he is yours until it is down.)
+    if (!id || id === humanId || duInTheAir(curr, cfg())) return;
     const input: PlayerInput = { type: 'controlDefender', defenderId: id };
-    curr = applyHumanInputs(curr, [input], cfg());
+    if (curr.phase !== 'live') curr = applyHumanInputs(curr, [input], cfg());
     pending.push(input);
     humanId = id;
   }
@@ -2559,7 +2605,7 @@ export function runGame(
   /** Switch to the defender nearest the ball (a tap on the field, or Q). */
   function switchNearest(): void {
     if (!defending() || curr.phase !== 'live') return;
-    const id = nearestDefenderToBall(curr);
+    const id = duOn() ? duSwitchTo(curr, cfg()) : nearestDefenderToBall(curr);
     if (id && id !== humanId) {
       takeDefender(id);
       sentSteer = { x: 0, y: 0 };
@@ -2575,20 +2621,35 @@ export function runGame(
 
   /** A way on the d-pad (a swipe, a flick or a key): his move for the moment, sent at once. */
   function duWay(way: PadArm): void {
-    if (!duOn() || pending.some((i) => i.type === 'defMove' || i.type === 'defAction')) return;
-    const input = duRushCue(curr, cfg())?.ready ? duRushInput(way, yawNow(), DU) : null;
+    if (!duOn() || pending.some((i) => (i.type === 'defMove' && i.move !== 'getOff') || i.type === 'defAction')) return;
+    const input = duInput(way, duChoices(curr, cfg(), DU), yawNow());
     if (!input) return;
     pending.push(input);
     padLast = { arm: way, at: performance.now() };
+  }
+
+  /** Off the ball. A press just before the snap was a guess, and spends it (mashing never beats watching the ball). */
+  let earlyPress = -Infinity, snappedAt = -Infinity;
+  const canGo = () => canGetOff(curr, cfg()) && snappedAt - earlyPress > DU.guessMs;
+  function getOff(): void {
+    if (!pending.some((i) => i.type === 'defMove')) pending.push({ type: 'defMove', move: 'getOff' });
   }
 
   /** The d-pad and the blocker's cue while you play defense. */
   function drawDu(w: number, h: number, alpha: number): void {
     const cue = duRushCue(curr, cfg()), action = defenderAction(curr, cfg());
     const lit = padLitAt(padLast, performance.now(), C.pad);
-    hud.drawPad(padCentre(), cue ? duArms : [], C.pad, !!cue?.ready || (!!action && !cue), lit?.arm ?? null, lit?.t ?? 0);
-    if (cue) drawPadCalls(hud.overlay, padCentre(), duWords, SWIPE);
-    if (action) drawDuTap(hud.overlay, padCentre(), action === 'tackle' && actionLabel(action, curr, D) === D.labels.sack ? DU.tap.sack : DU.tap[action]);
+    const choices = duChoices(curr, cfg(), DU), ballCue = duBallCue(curr, cfg());
+    hud.drawPad(padCentre(), duArms(choices), C.pad, cue ? cue.ready : !!action || Object.keys(choices).length > 0, lit?.arm ?? null, lit?.t ?? 0);
+    drawPadCalls(hud.overlay, padCentre(), duWords(choices), SWIPE);
+    if (ballCue) {
+      const on = ballCue.carrierId === null ? null : currV.players.find((q) => q.id === ballCue.carrierId);
+      const was = on ? (prevV.players.find((q) => q.id === on.id)?.pos ?? on.pos) : ballCue.at, to = on?.pos ?? ballCue.at;
+      const spot = field.screenPoint(venue.camera, { x: was.x + (to.x - was.x) * alpha, y: was.y + (to.y - was.y) * alpha }, 1.2, w, h);
+      if (!spot.behind) drawDuBall(hud.overlay, spot.at, { ...ballCue, bestInMs: ballCue.bestInMs + (1 - alpha) * cfg().sim.tickMs });
+    }
+    if (canGo()) drawDuTap(hud.overlay, padCentre(), DU.tap.getOff);
+    else if (action) drawDuTap(hud.overlay, padCentre(), action === 'tackle' && actionLabel(action, curr, D) === D.labels.sack ? DU.tap.sack : DU.tap[action]);
     const man = cue && currV.players.find((q) => q.id === cue.blockerId);
     if (!cue || !man) return;
     const was = prevV.players.find((q) => q.id === cue.blockerId)?.pos ?? man.pos;
@@ -2727,31 +2788,50 @@ export function runGame(
     applyNow(m.input);
     if (yours()) presnapControls();
     else if (theirSnapAt !== null) theirSnapAt = snapAfterCall(theirSnapAt, theirSnapDue, performance.now(), LC);
-    callout(m.word);
+    callout(caughtJumping(curr) && m.input.call === 'hardCount' ? LC.words.jumped : m.word);
   }
   /** The man a press before your snap is for: the nearest of your receivers, your line and, on a pass, their linebackers. */
-  function lineManAt(p: Vec): { man: string; kind: 'receiver' | 'line' | 'backer' } | null {
+  function lineManAt(p: Vec): { man: string; kind: LineMan } | null {
     const { w, h } = viewport();
-    const men = curr.disks.filter((d) => lineManOf(d) === 'receiver' || (curr.call.type === 'pass' && lineManOf(d) !== null));
-    let best: { man: string; kind: 'receiver' | 'line' | 'backer' } | null = null, near = Infinity;
+    const men = curr.disks.filter((d) => lineManOf(d) === 'receiver' || lineManOf(d) === 'passer' || (curr.call.type === 'pass' && lineManOf(d) !== null));
+    let best: { man: string; kind: LineMan } | null = null, near = Infinity;
     for (const s of field.screenOf(venue.camera, currV, men.map((d) => d.id), w, h)) {
       const kind = lineManOf(curr.disks.find((d) => d.id === s.id)!)!;
       const px = Math.hypot(p.x - s.at.x, p.y - s.at.y);
       if (px <= (kind === 'receiver' ? T.pickRadiusPx : LC.pickPx) && px < near) { best = { man: s.id, kind }; near = px; }
     }
+    // A receiver off the screen answers at his edge arrow.
+    for (const m of markers) {
+      const px = Math.hypot(p.x - m.x, p.y - m.y);
+      if (px <= T.pickRadiusPx && px < near) { best = { man: m.id, kind: 'receiver' }; near = px; }
+    }
     return best;
   }
+  /** The next click, if it comes at once, goes nowhere. */
+  function swallowClick(): void {
+    const stop = (e: Event): void => { e.stopPropagation(); e.preventDefault(); };
+    hud.root.addEventListener('click', stop, { capture: true, once: true });
+    window.setTimeout(() => hud.root.removeEventListener('click', stop, { capture: true }), LC.ghostClickMs);
+  }
   /** A finger that landed on a man at the line lifts, `d` px from where it landed: a tap or a flick on him. */
-  function lineLift(t: { man: string; kind: 'receiver' | 'line' | 'backer' }, d: Vec): void {
+  function lineLift(t: { man: string; kind: LineMan }, d: Vec): void {
     const man = curr.disks.find((x) => x.id === t.man);
     if (!man || stage.kind !== 'presnap' || !lineCallsOn()) return;
     const far = Math.hypot(d.x, d.y), flicked = far >= LC.flickPx;
-    if (!flicked && far > LC.tapPx) return;
+    // Between a tap and a flick: on a receiver still a tap (his card), on anyone else nothing.
+    if (!flicked && far > LC.tapPx && t.kind !== 'receiver') return;
     // The field's own ways (y up the field), whatever the camera's turn.
     const s = flicked ? screenSampleToField({ x: d.x, y: d.y }, yawNow(), DIAL) : null, f = s && { x: s.x, y: -s.y };
+    if (t.kind === 'passer') return flicked ? undefined : lineMove(countMove(curr, cfg(), LC));
     if (t.kind === 'backer') return flicked ? undefined : lineMove(mikeMove(curr, t.man, cfg(), LC));
+    // The line slides on a flick across, not on one up or down that missed someone else.
+    if (t.kind === 'line' && f && Math.abs(f.x) <= Math.abs(f.y)) return;
     if (t.kind === 'line') return f ? lineMove(slideMove(curr, f.x < 0 ? -1 : 1, cfg(), LC)) : curr.atLine?.slide ? lineMove(slideMove(curr, 0, cfg(), LC)) : callout(LC.words.lineHint);
-    if (!f) return select(t.man);
+    if (!f) {
+      // The card opens under the finger: the click the browser sends after the lift isn't a choice on it.
+      swallowClick();
+      return select(t.man);
+    }
     if (curr.call.type !== 'pass') return;
     if (flickKeeps(man, f)) return lineMove(keepMove(curr, t.man, cfg(), LC));
     const route = hotRoute(man, f, curr.spotX, cfg(), LC);
@@ -2867,7 +2947,7 @@ export function runGame(
     hud.showBanner(`${who}${words.headline}`, withClockNote([words.detail, lg ? lgAfter : ''].filter(Boolean).join(' · ')), good ? 'good' : bad ? 'bad' : 'plain', F.resultHoldMs);
     // The coaching note: a quiet line after your snaps (your throws and your carrier's moves), when it's on.
     if (COACH.inGames && r.offense === 0 && !watching && !spiked) {
-      const note = qbBodyNote(tape) ?? coachNote(tape, coachIn, cfg().moves, COACH);
+      const said = coachNote(tape, coachIn, cfg().moves, COACH), note = qbBodyNote(tape, said?.key) ?? said;
       if (note) hud.note(note.text, note.tone, COACH.gameMs);
     }
     // A milestone on the snap: its caption, a line above the coach's (src/franchise/career/milestones.ts).
@@ -2983,7 +3063,7 @@ export function runGame(
       cheerUntil = now + C.cheerMs;
     }
     if (repSide === 'offense') {
-      const note = qbBodyNote(tape) ?? coachNote(tape, coachIn, cfg().moves, COACH);
+      const said = coachNote(tape, coachIn, cfg().moves, COACH), note = qbBodyNote(tape, said?.key) ?? said;
       if (note) hud.note(note.text, note.tone, COACH.gameMs);
       yourPlays++;
     } else defPlays++;
@@ -3436,6 +3516,8 @@ export function runGame(
     pending = [];
     tape.push(...curr.events);
     stamina.tick(prev, curr, cfg());
+    const pump = yours() && !watching ? curr.events.find((e) => e.type === 'pumpFake') : undefined;
+    if (pump?.type === 'pumpFake') callout(pump.bit.length ? PUMP.words.bit : PUMP.words.cold);
     if (drillSession && curr.events.length > 0) drillScore(curr.events);
     // The coaching note's facts: your carrier's moves (with how soon his man would reach him), your release, the arrival.
     if ((yours() || tut) && !watching && curr.events.length > 0) coachIn.push(...coachFacts(prev, curr, cfg(), openTrack, prev.yac?.carrierId ?? curr.yac?.carrierId ?? null));
@@ -3443,9 +3525,9 @@ export function runGame(
     if (curr.events.length > 0) sound.play(cuesFor(curr.events, { bigPlayYds: F.bigPlayYds, speed: speed(), yours: yours() || defending() }, C.sound));
     // Your carrier's move met its man (or, watching, any carrier's: the AI makes moves too): the word pops over the play.
     if ((yours() || watching) && curr.events.length > 0) {
-      const tripped = stumbleCallout(curr.events, prev.yac?.carrierId ?? null);
+      const tripped = stumbleCallout(curr.events, prev.yac?.carrierId ?? null) ?? freezeCallout(curr.events, curr.yac?.carrierId ?? null);
       if (tripped) hud.pop(tripped.text, tripped.tone, MV.calloutMs);
-      const said = tripped ? null : moveCallout(curr.events, curr.yac?.carrierId ?? null, MV);
+      const said = tripped ? null : chainWord(curr.events, curr.yac?.carrierId ?? null, moveCallout(curr.events, curr.yac?.carrierId ?? null, MV));
       // Oklahoma Run pops its own words with the points for a beat (`drillScore`); a move that was held still says so.
       if (said && !(drillRun && said.tone === 'good')) hud.pop(drillRun ? OKLAHOMA.words.held : said.text, said.tone, MV.calloutMs);
     }
@@ -3456,14 +3538,19 @@ export function runGame(
     }
     if (defending()) {
       humanId = curr.human?.id ?? humanId;
-      const said = curr.events.length > 0 ? (duCallout(curr.events, humanId, DU) ?? calloutFor(curr.events, humanId, D)) : null;
+      const said = curr.events.length > 0 ? (duCallout(curr.events, humanId, DU) ?? calloutFor(curr.events, prev.human?.id ?? humanId, D)) : null;
       if (duOn() && curr.events.some((e) => e.type === 'engage' && e.rusherId === humanId) && duBlocks < DU.hint.times) {
         duBlocks++;
         hud.setHint(touchFirst ? DU.hint.touch : DU.hint.keys);
       }
-      if (said) callout(said);
+      if (said && DU.pops.includes(said)) hud.pop(said, 'good', DU.popMs);
+      else if (said) callout(said);
     }
-    if (wasPre && curr.phase !== 'presnap') onSnapped();
+    if (wasPre && curr.phase !== 'presnap') {
+      snappedAt = performance.now();
+      onSnapped();
+      if (duOn() && canGetOff(curr, cfg()) && !canGo()) callout(DU.words.guessed);
+    }
     // Tutorial: the lesson card steps aside once someone carries the ball (it would cover the tacklers he's reading); before
     // that (a pass lesson's drop and routes) it stays, so its words are there while you read them.
     if (tut) hud.root.classList.toggle('live', curr.phase === 'live' && !!curr.yac);
@@ -3495,7 +3582,7 @@ export function runGame(
       }
       snapThrow = null;
     }
-    currV = viewOf(curr, cfg());
+    currV = undrawn.add(viewOf(curr, cfg()));
     // Oklahoma Run: a long run near the drawn field's end moves the drawing on (yard lines repeat: the turf looks the
     // same); last frame's view and the camera move with it, so nothing on the screen jumps.
     if (drillRun && drillShift !== null && curr.phase === 'live') {
@@ -3505,7 +3592,7 @@ export function runGame(
         const moved = next - drillShift;
         field.shiftDrawn(moved);
         drillShift = next;
-        currV = viewOf(curr, cfg());
+        currV = { ...viewOf(curr, cfg()), events: currV.events };
         prevV = viewOf(prev, cfg());
         // The camera moves on with the drawing, exactly: no cut, no pan.
         const along = (y: number) => toWorld({ x: 0, y }, 0, np.offense, size, yardM).z;
@@ -3629,8 +3716,10 @@ export function runGame(
       lens: { fovDeg: venue.camera.fov, device: venue.device },
       move: moveShown(curr, prevV.timeMs + (currV.timeMs - prevV.timeMs) * alpha),
       cue: cueNow(),
+      pump: pumpShown(curr, prevV.timeMs + (currV.timeMs - prevV.timeMs) * alpha),
       marks: marksNow(),
     });
+    undrawn.clear();
     // The camera: 3d_engine's broadcast rig, framed by J's rule (src/game/camera.ts); a cut when the ball changes hands.
     if (rigOffense !== np.offense) {
       rig.snap();
@@ -3734,12 +3823,13 @@ export function runGame(
     if (placing) drawPlacing(hud.overlay, shownPlaces(placesNow(), PL) as Record<ControlId, Vec>, PL.radiusPx, PL.labels, placing.drag?.id ?? null);
     if (controlsOn && !defending() && !hidden) {
       const lit = padLitAt(padLast, performance.now(), C.pad);
-      hud.drawPad(padCentre(), PAD_ARMS, C.pad, canFlick || rushed.hurry, lit?.arm ?? null, lit?.t ?? 0);
+      hud.drawPad(padCentre(), PAD_ARMS, C.pad, canFlick || rushed.hurry || pumpOn(), lit?.arm ?? null, lit?.t ?? 0);
     }
     if (controlsOn && !hidden && duOn()) drawDu(w, h, alpha);
     // After the pad: HIKE sits on top of its middle.
     drawFlickNow(performance.now());
     if (canTurn() && padCalls() && !hidden) drawPadCalls(hud.overlay, padCentre(), PAD_WAYS.map((way) => SWIPE.labels[way]), SWIPE);
+    if (controlsOn && !hidden && pumpOn()) drawPadCalls(hud.overlay, padCentre(), PAD_WAYS.map((way) => (way === 'up' ? PUMP.words.pad : '')), SWIPE);
     // Their ball, lined up (`next.ps`): the d-pad moves your front and your corners.
     if (defending() && lineCallsOn() && !hud.thumbsOpen) {
       hud.drawPad(padCentre(), PAD_ARMS, C.pad, true, null);
@@ -3751,6 +3841,8 @@ export function runGame(
       const tag = mike ? field.screenPoint(venue.camera, mike.pos, HIGHLIGHT.tag.aboveYds, w, h) : null;
       if (tag && !tag.behind) hud.drawTags([{ x: tag.at.x, y: tag.at.y, text: LC.words.mikeTag }], HIGHLIGHT.tag);
     }
+    // Close to the goal line or the line to gain, ↑ is a dive for it (next gameplay).
+    if (canFlick && !rushed.hurry && reachReady(curr, 'truck', cfg())) drawPadCalls(hud.overlay, padCentre(), PAD_WAYS.map((way) => (way === 'up' ? BC_WORDS.reach : '')), SWIPE);
     if (controlsOn && rushed.hurry) drawPadCalls(hud.overlay, padCentre(), PAD_WAYS.map((way) => (way === 'up' ? AW.labels.hurry : way === 'down' && rushed.spike ? AW.labels.spike : '')), SWIPE);
     const catching = controlsOn && !hidden ? catchNow() : null;
     if (catching) drawPadCalls(hud.overlay, padCentre(), catchPadWords(PAD_WAYS, catching), SWIPE);
@@ -4004,7 +4096,11 @@ export function runGame(
       if (n === 8) acc = 0;
     }
     // A change of possession's pre-build, one new body a frame at most, never mid-snap.
-    if (incoming.length && !C.lean.incoming.holdPhases.includes(curr.phase)) perfRun('incoming', () => runSlice(incoming, () => performance.now(), { ...C.warm, sliceMs: C.lean.incomingSliceMs }));
+    if (incoming.length && sliceDue(curr.phase, framesDrawn - incomingAt, C.lean.incoming.holdPhases, incomingRest)) {
+      const t0 = performance.now();
+      perfRun('incoming', () => runSlice(incoming, () => performance.now(), { ...C.warm, sliceMs: C.lean.incomingSliceMs }));
+      if (performance.now() - t0 >= C.lean.incomingSliceMs) incomingAt = framesDrawn;
+    }
     perfPlay(curr.phase === 'live');
     // Animation and camera slow with the play (sim time per frame), so feet stay planted at any game speed.
     // Under a replay from the pause menu the field isn't drawn (the replay has its own; the game is held).
@@ -4015,7 +4111,7 @@ export function runGame(
   /** The tackler a move would land on now (your carries only), once the timing is good enough to show; on your pass, how set your feet are (`next.qb`). */
   function cueNow(): { defenderId: string; share: number; color: string; opacity: number } | null {
     if (!yours()) return null;
-    if (!curr.yac) return watching ? null : qbBodyCue(curr, cfg());
+    if (!curr.yac) return watching || tut ? null : qbBodyCue(curr, cfg());
     const c = moveCue(curr, cfg());
     return c && c.share >= MV.cue.minShare ? { ...c, color: MV.cue.color, opacity: MV.cue.opacity } : null;
   }
@@ -4051,7 +4147,15 @@ export function runGame(
     return { spot, dot: snapToDot(spot, qb.pos, dots.curr, snapRule()) };
   }
   const youPos = (): Vec | null => curr.disks.find((d) => d.id === humanId)?.pos ?? null;
+  /** On defense with the d-pad on: the stick's inner ring (or a held key) strafes, a shorter steer. */
+  const duShare = (): number => (duOn() && (thumb ? pace.stick && paceZone(Math.hypot(thumb.knob.x, thumb.knob.y), T.dial, DEFAULT_STICK_PACE) === 'jog' : held.has(DU.strafeKey)) ? DU.strafeShare : 1);
   const steerVector = (): Vec => {
+    const k = duShare();
+    if (k === 1) return steerWay();
+    const v = steerWay(), len = Math.hypot(v.x, v.y);
+    return len > 0 ? { x: (v.x / len) * k, y: (v.y / len) * k } : v;
+  };
+  const steerWay = (): Vec => {
     if (thumb) return stickHeading(thumb, T.dial.deadZonePx, yawNow(), DIAL);
     const from = defending() ? youPos() : curr.yac ? (curr.disks.find((d) => d.id === curr.yac?.carrierId)?.pos ?? null) : null;
     if (mouseSteer && from) return { x: mouseSteer.x - from.x, y: mouseSteer.y - from.y };
@@ -4149,8 +4253,9 @@ export function runGame(
     if (stage.kind === 'result' || (stage.kind === 'theirs' && stage.step === 'result')) return void (endSeen() && goOn());
     if (defending()) {
       if (curr.phase === 'presnap') {
+        if (within(p, padCentre(), PL.radiusPx.moves)) earlyPress = now;
         if (lineCallsOn() && linePad === null && within(p, padCentre(), PL.radiusPx.moves)) {
-          linePad = { id: e.pointerId, start: { ...p }, centre: { ...padCentre() } };
+          linePad = { id: e.pointerId, start: { ...p }, centre: { ...padCentre() }, ...viewport() };
           return;
         }
         const hit = defenderAt(p);
@@ -4167,10 +4272,13 @@ export function runGame(
         sendSteer();
       } else if (duOn() && camTouch?.id !== e.pointerId && (e.pointerType !== 'mouse' || within(p, padCentre(), PL.radiusPx.moves))) {
         const onPad = within(p, padCentre(), PL.radiusPx.moves);
-        // Nothing to choose between (he isn't blocked): the action goes as the finger lands, as the big button's did.
-        const now1 = onPad && !duRushCue(curr, cfg());
-        if (now1) defAct();
-        duTouches.set(e.pointerId, { start: { ...p }, onPad, fired: false, acted: now1 });
+        // Nothing to choose between: the action goes as the finger lands, as the big button's did.
+        // The first moments of a rush, a tap is off the ball at once; the same finger can still swipe a move.
+        const off = onPad && canGo();
+        if (off) getOff();
+        const now1 = off || (onPad && !duRushCue(curr, cfg()) && Object.keys(duChoices(curr, cfg(), DU)).length === 0);
+        if (now1 && !off) defAct();
+        duTouches.set(e.pointerId, { start: { ...p }, onPad, action: duAction(), fired: false, acted: now1 });
       } else if (e.pointerType === 'mouse') mouseSteer = fieldAt(p);
       return;
     }
@@ -4200,6 +4308,13 @@ export function runGame(
       padTouches.set(e.pointerId, { start: { ...p }, hit: mid <= SWIPE.hikePx ? null : hit, centre: { ...padCentre() }, w, h });
       return;
     }
+    // Holding the ball on a pass, the d-pad fakes a throw (`next.qb`): an arm at once, a swipe as it lifts.
+    if (pumpOn() && within(p, padCentre(), PL.radiusPx.moves)) {
+      const c = padCentre(), { w, h } = viewport();
+      if (Math.hypot(p.x - c.x, p.y - c.y) >= SWIPE.pressMinPx) pumpFake(padWay(p.x - c.x, p.y - c.y));
+      else padTouches.set(e.pointerId, { start: { ...p }, hit: null, centre: { ...c }, w, h, fake: true });
+      return;
+    }
     // The run stick turns the camera (a receiver under it waits for a tap).
     if (canTurn() && !covered) {
       if (turned && holdTouch === null && within(p, holdCentre(), PRE.dialR + T.dial.deadZonePx)) {
@@ -4221,7 +4336,7 @@ export function runGame(
       const on = lineManAt(p);
       if (on && (selectedId === null || on.kind === 'receiver')) {
         clearPress(e.pointerId);
-        lineTouch = { id: e.pointerId, ...on };
+        lineTouch = { id: e.pointerId, ...on, ...viewport() };
         return;
       }
     }
@@ -4411,24 +4526,29 @@ export function runGame(
       if (du.fired || !defending()) return;
       const way = duSwipe(du.start, p, du.onPad, DU);
       if (way) return duWay(way);
-      // On the pad any lift that wasn't a swipe is the one-button move, however slow, while he is still blocked (a thumb
-      // that was waiting for the ring never dives because he came free); off it only a tap switches.
-      if (du.onPad) return void (!du.acted && duRushCue(curr, cfg()) && defAct());
+      // On the pad any lift that wasn't a swipe is the one-button play, however slow, if it is still the play it landed
+      // on (a thumb waiting for the ring never dives because he came free); off it only a tap switches.
+      if (du.onPad) return void (!du.acted && du.action !== null && duAction() === du.action && defAct());
       if (t && now - t.at <= T.tapMaxMs && t.moved <= T.tapMaxMovePx) switchNearest();
       return;
     }
     if (linePad?.id === e.pointerId) {
       const d = linePad;
       linePad = null;
-      const c = padCentre();
-      if (!t || !defending() || !lineCallsOn() || Math.hypot(c.x - d.centre.x, c.y - d.centre.y) > 1) return;
-      const g = padGesture(d.start, p, t.moved, now - t.at, d.centre, PL.longPressMs, SWIPE);
+      // A phone turned under the finger: nothing.
+      const c = padCentre(), { w, h } = viewport();
+      if (!t || w !== d.w || h !== d.h || !defending() || !lineCallsOn() || Math.hypot(c.x - d.centre.x, c.y - d.centre.y) > 1) return;
+      // However long it was held: nothing is picked up from here on their ball.
+      const g = padGesture(d.start, p, t.moved, 0, d.centre, PL.longPressMs, SWIPE);
       if (g) lineMove(g.kind === 'hike' ? showMove(curr, cfg(), LC) : defensePad(curr, g.way, flipDeg() !== 0, cfg(), LC));
+      return;
     }
     if (lineTouch?.id === e.pointerId) {
       const l = lineTouch;
       lineTouch = null;
-      if (t) lineLift(l, { x: p.x - t.x, y: p.y - t.y });
+      const { w, h } = viewport();
+      if (t && w === l.w && h === l.h) lineLift(l, { x: p.x - t.x, y: p.y - t.y });
+      return;
     }
     if (camTouch && e.pointerId === camTouch.id) {
       const { on } = camTouch;
@@ -4490,6 +4610,11 @@ export function runGame(
         const kind = g?.kind === 'way' ? rushWay(g.way) : null;
         if (kind && t) rushPress(kind, t.at);
         else if (endSeen()) goOn();
+        return;
+      }
+      if (d.fake) {
+        const g = t && stage.kind === 'live' && pumpOn() ? padGesture(d.start, p, t.moved, now - t.at, d.centre, PL.longPressMs, SWIPE) : null;
+        if (g?.kind === 'way') pumpFake(g.way);
         return;
       }
       // Held through a turned phone, a moved d-pad or a card coming up over it: nothing.
@@ -4586,6 +4711,13 @@ export function runGame(
     }
     const qb = qbOf();
     if (qb && canThrow()) pending.push(throwFor(target.spot, qb.pos, style, dots.curr, snapRule()));
+  }
+
+  /** The d-pad fakes a throw now: Passing on (`next.qb`), your quarterback holding the ball on a live pass. */
+  const pumpOn = () => cfg().next.qb.enabled && !tut && !curr.yac && canThrow();
+  function pumpFake(way: PadDirection): void {
+    const qb = qbOf(), aim = qb && canPump(curr, cfg()) ? pumpAim(way, yawNow(), qb.pos, dots.curr) : null;
+    if (aim) pending.push({ type: 'pumpFake', x: aim.x, y: aim.y });
   }
 
   /** Tap to throw: a finger down at `at` throws as `style` (src/game/tap_throw.ts): to the leading dot under it, else to the spot. */
@@ -4735,8 +4867,13 @@ export function runGame(
       }
       if (D.action.includes(key)) {
         e.preventDefault();
-        if (!e.repeat) defAct();
+        if (!e.repeat && canGo()) getOff();
+        else if (!e.repeat) defAct();
         return;
+      }
+      if (duOn() && key === DU.strafeKey) {
+        held.add(key);
+        return sendSteer();
       }
       if (duOn() && DU.keys[key]) {
         e.preventDefault();
@@ -4749,6 +4886,15 @@ export function runGame(
         return;
       }
       return;
+    }
+    if (defending() && curr.phase === 'presnap' && D.action.includes(key)) earlyPress = performance.now();
+    // Calls at the line on the keys (`LC.keys`).
+    if (lineCallsOn() && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      const m = lineKey(curr, key, defending(), yours(), flipDeg() !== 0, cfg(), LC);
+      if (m) {
+        e.preventDefault();
+        return lineMove(m);
+      }
     }
     if (defending() && curr.phase === 'presnap' && D.cycle.includes(key)) {
       e.preventDefault();
@@ -4824,7 +4970,7 @@ export function runGame(
     if (kick.active) return void kick.key(e.key, false, performance.now());
     const key = e.key.toLowerCase();
     if (aiming?.key === key) release(performance.now());
-    if (K.steer[key]) {
+    if (K.steer[key] || (key === DU.strafeKey && held.has(key))) {
       held.delete(key);
       sendSteer();
     }
@@ -4851,6 +4997,7 @@ export function runGame(
   }
   function blur(): void {
     held.clear();
+    lineTouch = linePad = null;
     aiming = null;
     sling = null;
     flick = null;
@@ -4944,6 +5091,7 @@ export function runGame(
     };
     // Where a man stands on the screen now, px (to press on him).
     hooks['at'] = (id: string) => receiverScreen(id);
+    hooks['markers'] = () => markers;
     hooks['snap'] = () => snapNow();
     hooks['ff'] = (n: number, until?: string) => {
       for (let i = 0; i < n && running(); i++) {

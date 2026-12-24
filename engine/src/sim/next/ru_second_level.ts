@@ -2,6 +2,7 @@ import type { ResolvedConfig } from '../../config/game';
 import type { RunPlayDef, RunScheme } from '../../config/run';
 import { distance, type Vec } from '../../math/vec';
 import * as det from '../../math/det';
+import { fightOf, type Fight } from './ru_lanes';
 import { aroundBodies } from '../collide';
 import { diskParams } from '../diskParams';
 import { ratingDelta } from '../ratings';
@@ -32,6 +33,10 @@ export interface RuLine {
   combos: Combo[];
   /** Receiver id → the defender he blocks downfield. */
   stalks: Record<string, string>;
+  /** A wide run blocked pin and pull: the pullers go round deeper (`next.ru.wide`) and lead to the hole (its x). */
+  wide?: number;
+  /** How each down lineman plays this snap (`next.ru.lanes`), drawn once at the snap. */
+  fights: Record<string, Fight>;
 }
 
 const deep = (d: Stone, losY: number, config: ResolvedConfig): boolean => d.pos.y - losY > config.run.secondLevelYds;
@@ -43,7 +48,7 @@ const deep = (d: Stone, losY: number, config: ResolvedConfig): boolean => d.pos.
  * play side, if nobody lines up outside him, is left for the first of them to kick out. The linebackers, nearest the hole first, go to the nearest
  * helper, then to the men who lead.
  */
-function matchUp(state: PlayState, line: LineState, scheme: RunScheme, holeX: number, dir: 1 | -1, config: ResolvedConfig): LineState['assignments'] {
+function matchUp(state: PlayState, line: LineState, scheme: RunScheme, holeX: number, wide: boolean, dir: 1 | -1, config: ResolvedConfig): LineState {
   const M = config.next.ru.match;
   const byX = (a: Stone, b: Stone): number => a.pos.x - b.pos.x || compareIds(a.id, b.id);
   const men = Object.keys(line.assignments).map((id) => diskOf(state.disks, id)).filter((d): d is Stone => !!d);
@@ -55,7 +60,8 @@ function matchUp(state: PlayState, line: LineState, scheme: RunScheme, holeX: nu
   const kicked = M.kickOut && scheme === 'gap' && leads.length > 1 && end && (end.pos.x - holeX) * dir > 0 && row.every((b) => (b.pos.x - end.pos.x) * dir < 0) ? end : undefined;
   const down = onBall.filter((d) => d !== kicked);
   const backers = front.filter((d) => deep(d, state.losY, config)).sort((a, b) => Math.abs(a.pos.x - holeX) - Math.abs(b.pos.x - holeX) || compareIds(a.id, b.id));
-  const step = (scheme === 'gap' ? -M.reachYds : M.reachYds) * dir;
+  // A wide run (`next.ru.wide`) blocks down on the line and sends the men left over round the edge.
+  const step = (scheme === 'gap' || wide ? -M.reachYds : M.reachYds) * dir;
   const cost = (b: Stone, d: Stone): number => Math.abs(d.pos.x - (b.pos.x + step));
   // best[i][j]: the least cost of the first i blockers against the first j linemen, a lineman nobody takes costing `freeYds`.
   const best: number[][] = [];
@@ -74,7 +80,15 @@ function matchUp(state: PlayState, line: LineState, scheme: RunScheme, holeX: nu
     else if (i > 0 && best[i]![j] === best[i - 1]![j]) i--;
     else open.push(down[--j]!);
   }
-  const free = row.filter((b) => out[b.id] === null);
+  let free = row.filter((b) => out[b.id] === null);
+  let pullers = line.pullers;
+  if (wide) {
+    const W = config.next.ru.wide;
+    const round = free.filter((b) => (b.pos.x - state.spotX) * dir >= -W.insideYds).sort((a, b) => (b.pos.x - a.pos.x) * dir || compareIds(a.id, b.id)).slice(0, W.maxPullers);
+    leads.push(...round);
+    free = free.filter((b) => !round.includes(b));
+    if (round.length) pullers = [...(line.pullers ?? []), ...round.map((b) => b.id)];
+  }
   const give = (pool: Stone[], d: Stone): boolean => {
     const left = pool.filter((b) => out[b.id] === null);
     if (left.length === 0) return false;
@@ -84,13 +98,17 @@ function matchUp(state: PlayState, line: LineState, scheme: RunScheme, holeX: nu
   if (kicked) give(leads, kicked);
   for (const d of open) if (!give(leads, d)) give(free, d);
   for (const d of backers) if (!(M.leadFirst && give(leads, d)) && !give(free, d)) give(leads, d);
-  return out;
+  return { ...line, assignments: out, ...(pullers ? { pullers } : {}) };
 }
 
 /** At the snap of a run: which linemen start on a double team, and which man each receiver takes. */
 export function ruStart(state: PlayState, base: LineState, play: Pick<RunPlayDef, 'scheme' | 'hole'>, dir: 1 | -1, carrierId: string | undefined, config: ResolvedConfig): LineState {
   const N = config.next.ru;
-  const line = N.match.enabled ? { ...base, assignments: matchUp(state, base, play.scheme, state.spotX + play.hole.x * dir, dir, config) } : base;
+  const matched = (wide: boolean): LineState => matchUp(state, base, play.scheme, state.spotX + play.hole.x * dir, wide, dir, config);
+  // Pin and pull needs a man to spare on that side (the tight end's, as a rule); without one the run is blocked as any zone run.
+  const pinned = N.match.enabled && N.wide.enabled && play.scheme === 'zone' && play.hole.x >= N.wide.holeYds ? matched(true) : null;
+  const wide = !!pinned?.pullers?.length;
+  const line = wide ? pinned! : N.match.enabled ? matched(false) : base;
   const at = (id: string | null | undefined): Stone | undefined => (id ? diskOf(state.disks, id) : undefined);
   const combos: Combo[] = [];
   if (N.combo.enabled) {
@@ -135,7 +153,13 @@ export function ruStart(state: PlayState, base: LineState, play: Pick<RunPlayDef
       taken.add(p.d);
     }
   }
-  return { ...line, ru: { combos, stalks } };
+  const fights: Record<string, Fight> = {};
+  if (N.lanes.enabled) for (const id of line.rushers) {
+    const d = at(id);
+    // A person's own lineman is his to play.
+    if (d?.role === 'DL' && id !== state.human?.id) fights[id] = fightOf(d, state.rng, play.scheme, config, wide);
+  }
+  return { ...line, ru: { combos, stalks, fights, ...(wide ? { wide: state.spotX + play.hole.x * dir } : {}) } };
 }
 
 /** The down lineman both men of a combination go to before one climbs: while there is room on him and he isn't loose from a shed. */
@@ -179,10 +203,13 @@ export function leadTarget(state: PlayState, line: LineState, b: Stone, spot: Ve
   return pick;
 }
 
+/** Where the men who lead are going: the ball, or on a wide run the edge he is making for until he is up to the line. */
+export const leadSpot = (line: LineState, aim: Vec, losY: number): Vec => (line.ru?.wide !== undefined && aim.y < losY ? { x: line.ru.wide, y: losY } : aim);
+
 /** Nobody to block: along the line to the hole, then up through it ahead of the ball. */
 export function leadThrough(b: Stone, spot: Vec, state: PlayState, config: ResolvedConfig): Vec {
   const across = Math.abs(spot.x - b.pos.x) > config.body.collision.pull.lateralYds && b.pos.y < state.losY;
-  return across ? { x: spot.x, y: Math.min(b.pos.y, state.losY - config.body.collision.pull.depthYds) } : aroundBodies(b, { x: spot.x, y: spot.y + config.yac.block.escortAheadYds }, state, config, () => true);
+  return across ? { x: spot.x, y: Math.min(b.pos.y, state.losY - (state.line?.ru?.wide !== undefined ? config.next.ru.wide.depthYds : config.body.collision.pull.depthYds)) } : aroundBodies(b, { x: spot.x, y: spot.y + config.yac.block.escortAheadYds }, state, config, () => true);
 }
 
 /** Toward a spot, at most `most` yards: a man joining a double team steps into his place, he doesn't appear there. */
@@ -196,9 +223,11 @@ export const isCombo = (line: LineState, e: Engagement): boolean => !!line.ru?.c
 
 /** The pull: a lead step along the line on the first tick, toward the hole. */
 export function pullStep(state: PlayState, holeX: number, config: ResolvedConfig): PlayState {
-  const L = config.next.ru.lead, v = L.stepYdsPerS, line = state.line;
-  if (!L.enabled || !line?.pullers || v <= 0 || state.timeMs - (state.snapTimeMs ?? state.timeMs) !== config.sim.tickMs) return state;
-  return { ...state, disks: state.disks.map((d) => (line.pullers!.includes(d.id) ? { ...d, vel: { x: Math.sign(holeX - d.pos.x) * v, y: 0 } } : d)) };
+  const { lead, wide } = config.next.ru, line = state.line;
+  const round = line?.ru?.wide !== undefined;
+  const out = round ? wide.outYdsPerS : lead.stepYdsPerS, back = round ? wide.backYdsPerS : 0;
+  if (!lead.enabled || !line?.pullers || out <= 0 || state.timeMs - (state.snapTimeMs ?? state.timeMs) !== config.sim.tickMs) return state;
+  return { ...state, disks: state.disks.map((d) => (line.pullers!.includes(d.id) ? { ...d, vel: { x: Math.sign(holeX - d.pos.x) * out, y: 0 - back } } : d)) };
 }
 
 /** One tick of the combinations: the helper's cue, his reaction to it, and the man who leaves the double for the linebacker. */

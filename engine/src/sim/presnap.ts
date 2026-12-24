@@ -3,7 +3,7 @@ import { findPath, pathFor } from '../routes/resolvePath';
 import { canRun } from './ratings';
 import { expandPlay } from './playbook';
 import type { PlayerInput } from './inputs';
-import { applyLineCall, releaseKept } from './next/ps_line';
+import { applyLineCall, clearProtection, releaseKept } from './next/ps_line';
 import { isReceiver, type Stone, type PlayState } from './state';
 
 const isRunner = (d: Stone | undefined): d is Stone => !!d && isReceiver(d);
@@ -85,7 +85,7 @@ export function applyPresnapInputs(state: PlayState, inputs: PlayerInput[], conf
       case 'callPlay': {
         const play = expandPlay(s, input.playId, config);
         if (!play) break;
-        s = applyPresnapInputs(s, play.inputs, config).state;
+        s = applyPresnapInputs(clearProtection(s), play.inputs, config).state;
         s = { ...s, call: play.call.type === 'run' && input.carrierId !== undefined ? { ...play.call, carrierId: input.carrierId } : play.call, playId: input.playId };
         break;
       }
