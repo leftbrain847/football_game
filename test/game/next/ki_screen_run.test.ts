@@ -166,15 +166,12 @@ describe('a punt run back', () => {
   });
 });
 
-describe('the opening kickoff', () => {
-  it('run back or a touchback, the drive starts once and the call comes up', async () => {
+describe('the start of a game', () => {
+  it('goes straight to your call, with the feature on too', async () => {
     on(true);
     await start({ clocked: true });
-    for (let i = 0; i < 700 && !(h().stage().kind === 'call' && !h().kick().active); i++) await wait(50);
     expect(h().stage()).toEqual({ kind: 'call' });
     expect(h().kick().active).toBe(false);
-    expect(h().game().log.length).toBeLessThanOrEqual(1);
-    expect(h().game().series.drive.plays).toBe(0);
   });
 });
 

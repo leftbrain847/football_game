@@ -91,10 +91,13 @@ describe('a punt return in a game', () => {
 });
 
 describe('a kickoff run back', () => {
-  const opened = (seed: number) => newGame(seed, base, true);
+  const opened = (seed: number): GameState => ({ ...newGame(seed, base, true), log: [{ offense: 1, playId: 'fieldGoal', outcome: 'continue', yards: 0, headline: 'Field goal good', detail: '' }] });
   it('is due at the start of a drive a kickoff gave, and only then', () => {
     const g = opened(3), d = g.series.drive, rec = { offense: 1 as const, playId: 'mesh', outcome: 'continue' as const, yards: 0, headline: '', detail: '' };
     expect(kickoffDue(g)).toBe(true);
+    // The game opens straight on the first call.
+    expect(kickoffDue({ ...g, log: [] })).toBe(false);
+    expect(kickoffDue({ ...g, log: [rec], clockNote: { timeouts: [], ended: 'half' } })).toBe(true);
     expect(kickoffDue({ ...g, series: { ...g.series, drive: { ...d, plays: 1 } } })).toBe(false);
     expect(kickoffDue({ ...g, log: [rec] })).toBe(false);
     expect(kickoffDue({ ...g, log: [{ ...rec, outcome: 'touchdown' }] })).toBe(true);
@@ -144,7 +147,7 @@ describe('the game after a return', () => {
   };
   it('one kickoff\'s seed is not the next one\'s, so a touchdown cannot repeat itself for ever', () => {
     const g = opened(244), rec = { offense: 0 as const, playId: 'kickReturn', outcome: 'touchdown' as const, yards: 98, headline: '', detail: '' };
-    const all = Array.from({ length: 12 }, (_, n) => kickoffToReturn({ ...g, log: Array.from({ length: n }, () => rec) }, base, on)?.seed).filter((x) => x !== undefined);
+    const all = Array.from({ length: 12 }, (_, n) => kickoffToReturn({ ...g, log: Array.from({ length: n + 1 }, () => rec) }, base, on)?.seed).filter((x) => x !== undefined);
     expect(all.length).toBeGreaterThan(3);
     expect(new Set(all).size).toBe(all.length);
   });

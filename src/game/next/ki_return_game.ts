@@ -33,11 +33,12 @@ export interface KickToReturn {
 export const RETURN_PLAY_ID = { punt: 'puntReturn', kickoff: 'kickReturn' } as const;
 export const ONSIDE_ID = 'onsideKick';
 
-/** Whether a kickoff has just given the team with the ball its drive: the game's start, a half's, or after a score. */
+/** Whether a kickoff has just given the team with the ball its drive: a half's start, or after a score. The game itself opens on the first call, as ever: straight to playing. */
 export function kickoffDue(g: GameState): boolean {
   const last = g.log[g.log.length - 1];
   if (g.over || g.try || g.series.drive.plays > 0 || g.series.drive.down !== 1 || last?.playId === ONSIDE_ID || (last?.playId === RETURN_PLAY_ID.kickoff && last.outcome !== 'touchdown')) return false;
-  if (!last || g.clockNote?.ended === 'half') return true;
+  if (!last) return false;
+  if (g.clockNote?.ended === 'half') return true;
   if (last.playId === 'fieldGoal') return g.series.lastKick?.kind === 'kickoff' || last.headline === 'Field goal good';
   return last.playId === 'extraPoint' || last.outcome === 'touchdown' || last.headline.startsWith('Try ');
 }
