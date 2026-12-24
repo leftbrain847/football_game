@@ -13,7 +13,7 @@ import { techniquesOf, type CoverageType } from '../config/defense';
 import { compareIds, diskOf, isActiveDefender, type Assignment, type Stone, type Observation, type PlayState } from '../sim/state';
 import type { SteerCommand } from '../sim/steering';
 import type { DefensePolicy } from './defensePolicy';
-import { preSnapSpot } from '../sim/next/ps_line';
+import { preSnapSpot, readDelay } from '../sim/next/ps_line';
 
 type Seen = Observation['offense'][number];
 
@@ -537,7 +537,7 @@ export const coverageDefense: DefensePolicy = {
     const views = new Map<number, Observation>();
     const live = state.phase === 'live';
     const viewOf = (d: Stone): Observation => {
-      const delay = reactionDelayOf(d, config);
+      const delay = readDelay(d, reactionDelayOf(d, config), state, config);
       let v = views.get(delay);
       if (!v) views.set(delay, (v = eligibleAt(delay)));
       return v;
