@@ -237,6 +237,7 @@ import { fixedCamera, type FixedCameraHeld } from '../../game/camera_fixed';
 import { DEFAULT_CAMERA_DIAL, dialedPos, dialTurnRad, screenSampleToField, screenToField, stickHeading, turnYaw } from '../../game/camera_dial';
 import { DEFENSE_CAMERA, followStep, nextDefenseView, shotOn, sideLine, turnedRadar, type Follow } from '../../game/defense_camera';
 import { defenseCameraRow, loadDefenseCamera, saveDefenseCamera } from './defense_camera';
+import { qbBodyCue, qbBodyNote } from '../../game/next/qb_cue';
 import { flickArmOf, DEFAULT_FLICK_THROW, DEFAULT_FLICK_TUNING, flickLabel, flickMarkWords, flickMph, flickRelease as releaseRule, flickSpeed, dpadHike, presnapPress, reachYds, trimTrail, within } from '../../game/flick_throw';
 import { controlAt, DEFAULT_CONTROL_PLACES, dropControl, picksUpOnLongPress, resolvePlaces, shownPlaces, withHudTop, type ControlId, type LayoutKind } from '../../game/control_places';
 import { loadRunRealism, runRealismPanel, saveRunRealism } from '../run_realism';
@@ -2741,7 +2742,7 @@ export function runGame(
     hud.showBanner(`${who}${words.headline}`, withClockNote([words.detail, lg ? lgAfter : ''].filter(Boolean).join(' · ')), tone, F.resultHoldMs);
     // The coaching note: a quiet line after your snaps (your throws and your carrier's moves), when it's on.
     if (COACH.inGames && r.offense === 0 && !watching && !spiked) {
-      const note = coachNote(tape, coachIn, cfg().moves, COACH);
+      const said = coachNote(tape, coachIn, cfg().moves, COACH), note = qbBodyNote(tape, said?.key) ?? said;
       if (note) hud.note(note.text, note.tone, COACH.gameMs);
     }
     // A milestone on the snap: its caption, a line above the coach's (src/franchise/career/milestones.ts).
@@ -2821,7 +2822,7 @@ export function runGame(
       cheerUntil = now + C.cheerMs;
     }
     if (repSide === 'offense') {
-      const note = coachNote(tape, coachIn, cfg().moves, COACH);
+      const said = coachNote(tape, coachIn, cfg().moves, COACH), note = qbBodyNote(tape, said?.key) ?? said;
       if (note) hud.note(note.text, note.tone, COACH.gameMs);
       yourPlays++;
     } else defPlays++;
@@ -3771,9 +3772,10 @@ export function runGame(
     raf = requestAnimationFrame(frame);
   }
 
-  /** The tackler a move would land on now (your carries only), once the timing is good enough to show. */
+  /** The tackler a move would land on now (your carries only), once the timing is good enough to show; on your pass, how set your feet are (`next.qb`). */
   function cueNow(): { defenderId: string; share: number; color: string; opacity: number } | null {
-    if (!yours() || !curr.yac) return null;
+    if (!yours()) return null;
+    if (!curr.yac) return watching || tut ? null : qbBodyCue(curr, cfg());
     const c = moveCue(curr, cfg());
     return c && c.share >= MV.cue.minShare ? { ...c, color: MV.cue.color, opacity: MV.cue.opacity } : null;
   }

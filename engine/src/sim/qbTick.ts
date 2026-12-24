@@ -3,6 +3,7 @@ import { qbPolicy } from '../policies/registry';
 import { endPlay } from './endPlay';
 import { holder, type CarryState, type PlayState, type Stone } from './state';
 import { aimAt, launch } from './throwBall';
+import { feetTick } from './next/qb_body';
 import { engagementOf, pressureOn } from './trenches';
 import { distance } from '../math/vec';
 import { diskParams } from './diskParams';
@@ -23,6 +24,7 @@ export function qbTick(state: PlayState, config: ResolvedConfig): PlayState {
   const qb = holder(state);
   // Scrambling: he's a runner now.
   if (!qb || state.yac) return state;
+  state = feetTick(state, qb, config);
   // Mid-throw: the ball leaves his hand once the motion is done.
   const w = state.qb.windup;
   if (w) {
