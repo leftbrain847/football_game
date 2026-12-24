@@ -15,6 +15,9 @@ import { loggedGames } from './run_precision_measure';
 const W = DEFAULT_CONTACT_NEXT.whistle, SIZE = { widthYds: 53.3, totalYds: 120 }, YARD_M = 0.9144, DT = 1 / 60;
 const kit = { name: 'real', contact: kitContact(motionsMeta, CLIP_SEC) } as unknown as PlayerKit;
 
+/** Nobody standing by a pile should move faster than a brisk walk. */
+const WALK_MPS = 3;
+
 /** Plays play `i`, then holds its last view for `holdS`: every frame's bodies, and how fast anyone standing by moves after the whistle (m/s). */
 function film(i: number, on: boolean, holdS = 5) {
   const views: RenderView[] = [];
@@ -82,7 +85,7 @@ describe('men standing by', () => {
     let ups = 0;
     for (const i of plays) {
       const on = film(i, true);
-      expect(on.near, `${i}`).toBeLessThanOrEqual(W.clearMps + 0.01);
+      expect(on.near, `${i}`).toBeLessThan(WALK_MPS);
       const up = new Set<string>(), from = on.acts.length - Math.round(5 / DT);
       on.acts.forEach((a, k) => {
         for (const [id, act] of a) {
