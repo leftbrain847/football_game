@@ -33,6 +33,7 @@ export interface FeelCueConfig {
   whistle: number;
   slap: number;
   hut: number;
+  boot: number;
   /** The cadence: its words, when each comes after the offense is set, how loud. */
   cadence: readonly { word: 'down' | 'set'; atMs: number }[];
   cadenceGain: number;
@@ -50,6 +51,7 @@ export const DEFAULT_FEEL_CUES: FeelCueConfig = {
   whistle: 0.1,
   slap: 0.4,
   hut: 0.32,
+  boot: 0.6,
   cadence: [{ word: 'down', atMs: 450 }, { word: 'set', atMs: 1150 }],
   cadenceGain: 0.26,
 };

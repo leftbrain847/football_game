@@ -238,6 +238,7 @@ import { runRealismLayer } from '../../game/run_realism';
 import { DEFAULT_NEXT_SETTINGS, NEXT_FEATURES, nextLayers } from '../../game/next';
 import { feelOn, feelRows } from '../../game/feel/settings';
 import { FeelSound } from './feel_sound';
+import { kickReaction } from '../../game/feel/crowd';
 import { loadNext, nextPanel, saveNext } from './next/panel';
 import { sharedLevel, sharedLevelWords } from '../../game/shared_level';
 import { DEFAULT_STICK_PACE, autoPaceLayer, paceStep, paceZone, type PaceZone } from '../../game/pace';
@@ -2881,6 +2882,7 @@ export function runGame(
     if (!k) return false;
     game = k.game;
     const good = k.record.headline === 'Field goal good';
+    if (feelOn(nextGame, 'feel-sound')) feelSound.kick(k.call === 'punt' ? null : kickReaction(good, (ours ? 0 : 1) === crowdHome(), false));
     hud.showBanner(`${ours ? home.abbreviation : away.abbreviation}: ${k.record.headline}`, withClockNote(k.record.detail), good ? (ours ? 'good' : 'bad') : 'plain', F.resultHoldMs);
     stage = advance(stage, { type: 'skipped', next: nextOf(game) });
     enter(stage);
@@ -2894,6 +2896,7 @@ export function runGame(
     if (!k) return false;
     game = k.game;
     const good = k.record.headline === 'Extra point good';
+    if (feelOn(nextGame, 'feel-sound')) feelSound.kick(kickReaction(good, scorer === crowdHome(), true));
     hud.showBanner(`${scorer === 0 ? home.abbreviation : away.abbreviation}: ${k.record.headline}`, withClockNote(k.record.detail), good ? (scorer === 0 ? 'good' : 'bad') : 'plain', F.resultHoldMs);
     stage = advance(stage, { type: 'skipped', next: nextOf(game) });
     enter(stage);
@@ -3331,7 +3334,11 @@ export function runGame(
 
   /** Game-day sound, once a frame: what the crowd sees now (`src/game/feel/crowd.ts`); null = off. */
   function hearCrowd(dtS: number): void {
-    if (!feelOn(nextGame, 'feel-sound')) return feelSound.off();
+    if (!feelOn(nextGame, 'feel-sound')) {
+      // Switched off while the stand was up: it sits down again.
+      if (feelSound.standing > 0 && !cheerUntil) venue.stadium.cheer(0);
+      return feelSound.off();
+    }
     const s = game.series.score, k = game.clock, home0 = crowdHome();
     const air = curr.ball.status === 'inFlight' && !curr.ball.lateral ? curr.ball.to.y - curr.losY : null;
     const runner = curr.yac ? curr.disks.find((d) => d.id === curr.yac?.carrierId) : undefined;
@@ -3345,6 +3352,8 @@ export function runGame(
       airYds: air,
       runYds: runner ? runner.pos.y - curr.losY : null,
     }, np, yours());
+    // The stand is up as it sounds (lessons and reps keep their own cheer).
+    if (!tut && !repRun) venue.stadium.cheer(feelSound.standing);
   }
 
   function draw(dtS: number, alpha: number): void {

@@ -10,7 +10,7 @@
 export const RATE = 24000;
 export const CROWD_RATE = 16000;
 
-export type SampleId = 'padsLight1' | 'padsLight2' | 'padsMid1' | 'padsMid2' | 'padsBig1' | 'padsBig2' | 'turf' | 'slap' | 'down' | 'set' | 'hut' | 'whistle' | 'murmur' | 'cheer' | 'roar' | 'groan';
+export type SampleId = 'padsLight1' | 'padsLight2' | 'padsMid1' | 'padsMid2' | 'padsBig1' | 'padsBig2' | 'turf' | 'slap' | 'boot' | 'down' | 'set' | 'hut' | 'whistle' | 'murmur' | 'cheer' | 'roar' | 'groan';
 
 export interface Sample { data: Float32Array; rate: number }
 
@@ -139,6 +139,21 @@ export function slap(seed: number): Float32Array {
   band(src, out, 2100, 1.4, 0.6, RATE);
   for (let i = 0; i < n; i++) out[i] = out[i]! + 0.22 * Math.sin((2 * Math.PI * 170 * i) / RATE) * Math.exp(-i / samples(16, RATE));
   return finish(out, RATE, 0.9, 0.6);
+}
+
+/** A foot through the ball: a hollow thump with a slap on the front. */
+export function boot(seed: number): Float32Array {
+  const n = samples(210, RATE), rnd = stream(seed), src = new Float32Array(n), out = new Float32Array(n);
+  for (let i = 0; i < n; i++) src[i] = (rnd() * 2 - 1) * (0.8 * Math.exp(-i / samples(5, RATE)) + 0.2 * Math.exp(-i / samples(30, RATE)));
+  band(src, out, 520, 1.6, 1.4, RATE);
+  band(src, out, 1500, 1.3, 0.5, RATE);
+  let phase = 0;
+  for (let i = 0; i < n; i++) {
+    const t = i / samples(42, RATE);
+    phase += (2 * Math.PI * (150 + 170 * Math.exp(-t * 3))) / RATE;
+    out[i] = Math.tanh(out[i]! * 1.4 + 0.75 * Math.sin(phase) * Math.exp(-t) * Math.min(1, i / 30));
+  }
+  return finish(out, RATE, 0.92, 0.8);
 }
 
 /** One stretch of speech: a vowel sung at a pitch, a hiss, a burst or a gap. */
@@ -276,6 +291,7 @@ export const RECIPES: Record<SampleId, () => Sample> = {
   padsBig2: () => ({ data: pads('big', 32), rate: RATE }),
   turf: () => ({ data: turf(41), rate: RATE }),
   slap: () => ({ data: slap(42), rate: RATE }),
+  boot: () => ({ data: boot(43), rate: RATE }),
   hut: () => ({ data: bark('hut', 53), rate: RATE }),
   set: () => ({ data: bark('set', 52), rate: RATE }),
   down: () => ({ data: bark('down', 51), rate: RATE }),
