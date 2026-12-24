@@ -198,6 +198,7 @@ import {
 } from '../../game';
 import { backBy, cameraView, carryShift, drawnView, drawShift, endRep, OKLAHOMA, oklahomaSnap, onBy, repPoints, scoreEvents, startOklahoma, type OklahomaSession } from '../../game/oklahoma';
 import { ageOf, DEFAULT_MILESTONE_CONFIG, figureBodiesOf, jerseysOf, milestoneText, pickMilestone, shortName, snapMilestones, withoutPlayers, type GameBox, type GameMilestones, type Milestone, type PlayerId, type Position, type TeamLineup } from '../../franchise';
+import { tryBanner, trySituation } from '../../game/try_words';
 import { axisOfPlay, difficultyLayer, guideOpacity, type DifficultySide } from '../../game/difficulty';
 import { runHoleDots, type RunHoleDot } from '../../game/run_guide';
 import { sideWords, thumbSides, thumbsLine } from '../../game/two_thumbs';
@@ -1728,8 +1729,8 @@ export function runGame(
     // The bug's clock cell: the game clock (timeouts as pips), else the snap or drive count.
     const clock = F.snapLimit !== undefined ? `Snap ${Math.min(d.plays + 1, F.snapLimit)} of ${F.snapLimit}` : game.clock ? bugClock(game.series, game.clock, cfg0Of(), game.hurry ? YC.words.hurryLine : null) : `Drive ${game.drives[d.offense]}/${F.drivesPerTeam}`;
     if (stage.kind === 'final') hud.setSituation('Final');
-    else hud.setSituation(downAndDistance(d.down, d.distance, d.yardsToGoal), clock, ballOn(d.yardsToGoal, own, theirs, sport.field.lengthYds));
-    venue.drawBoards({ left: `${home.abbreviation} ${game.series.score[0]}`, right: `${away.abbreviation} ${game.series.score[1]}`, mid: stage.kind === 'final' ? 'FINAL' : downAndDistance(d.down, d.distance, d.yardsToGoal) });
+    else hud.setSituation(trySituation(game) ?? downAndDistance(d.down, d.distance, d.yardsToGoal), clock, game.try && !game.try.option ? '' : ballOn(d.yardsToGoal, own, theirs, sport.field.lengthYds));
+    venue.drawBoards({ left: `${home.abbreviation} ${game.series.score[0]}`, right: `${away.abbreviation} ${game.series.score[1]}`, mid: stage.kind === 'final' ? 'FINAL' : trySituation(game) ?? downAndDistance(d.down, d.distance, d.yardsToGoal) });
   }
 
   function hint(text: string): void {
@@ -2677,6 +2678,7 @@ export function runGame(
     if (watching) lastCall = null;
     else if (yours() && spikeOf !== np) lastCall = called ? { id: called, flip } : null;
     rushes = null;
+    const tried = !!game.try?.option;
     const r = finishPlay(curr);
     whistledAt = now;
     // A flip is for the one snap: the next picker draws the plays as drawn.
@@ -2696,7 +2698,9 @@ export function runGame(
     const who = r.offense === 1 ? `${away.abbreviation}: ` : '';
     // Your stop gets the credit; with franchise rosters, so do the players who made the play.
     const words = spiked ? { headline: AW.words.spiked, detail: AW.words.spikedDetail } : curr.result ? describePlay(curr.result, r.outcome, r.yards, { onField: np.onField, you: r.offense === 1 ? humanId : null }) : r;
-    hud.showBanner(`${who}${words.headline}`, withClockNote([words.detail, lg ? lgAfter : ''].filter(Boolean).join(' · ')), good ? 'good' : bad ? 'bad' : 'plain', F.resultHoldMs);
+    // A try says whether it was good (src/game/try_words.ts): it has no yards to tell.
+    const t = tried && !spiked ? tryBanner(r) : { words, good, bad };
+    hud.showBanner(`${who}${t.words.headline}`, withClockNote([t.words.detail, lg ? lgAfter : ''].filter(Boolean).join(' · ')), t.good ? 'good' : t.bad ? 'bad' : 'plain', F.resultHoldMs);
     // The coaching note: a quiet line after your snaps (your throws and your carrier's moves), when it's on.
     if (COACH.inGames && r.offense === 0 && !watching && !spiked) {
       const note = coachNote(tape, coachIn, cfg().moves, COACH);
