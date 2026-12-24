@@ -124,7 +124,7 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - `kickDown` (session.ts) kicks on any down, for you or an AI staff (`aiKick` calls it); it, `aiKick` and `kickTry` take `layers` (your press, `next.ki`), kept on the kick's log row, and hand back the kick, its seed and where it was kicked from. Test: `test/game/next/ki_session.test.ts`.
 
 ### WX
-- Nothing merged yet.
+- Stamina (`src/game/next/wx_stamina.ts`): pool of energy per man, tallied in `tick`, settled at the whistle, sent as a layer (league snaps: `LayersFor`'s `peeked`). Simmed drives tire nobody; a watched league snap's rest lands one snap late. "winded" shows on the receiver's route chips only.
 
 ### AN
 - Nothing merged yet.
