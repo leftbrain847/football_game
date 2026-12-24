@@ -25,7 +25,7 @@ function frozen(cfg: ResolvedConfig, assignments: Record<string, Assignment>, me
     }),
   };
 }
-const planOf = (s: PlayState, men: R[], cfg = on): ZonePlan => planZones(s, { timeMs: s.timeMs, offense: men, ball: s.ball }, s.defense.assignments!, 0, cfg)!;
+const planOf = (s: PlayState, men: R[], cfg = on): ZonePlan => planZones(s, { timeMs: s.timeMs, offense: men, ball: s.ball }, s.defense.assignments!, { timeMs: s.timeMs, offense: men, ball: s.ball }, cfg)!;
 /** Where he is steered: the point, seen from where he stands. */
 const steer = (s: PlayState, id: string, cfg = on): Vec => {
   const c = coverageDefense.commands(s, cfg).commands[id]!;
@@ -93,7 +93,7 @@ describe('underneath zones', () => {
     const alone = frozen(on, { d4: zone(26, los + 6) }, men);
     expect(planOf(alone, men).has.get('d4')).toBe('o3');
     // A man a person steers gets nobody, so his teammates cover for him.
-    const steered = planZones(s, { timeMs: s.timeMs, offense: men, ball: s.ball }, s.defense.assignments!, 0, on, (id) => id === 'd9')!;
+    const steered = planZones(s, { timeMs: s.timeMs, offense: men, ball: s.ball }, s.defense.assignments!, { timeMs: s.timeMs, offense: men, ball: s.ball }, on, (id) => id === 'd9')!;
     expect(steered.has.has('d9')).toBe(false);
     expect([...steered.has.values()]).not.toContain(undefined);
     // With a third deep zone in the middle there is nothing to carry.

@@ -30,6 +30,8 @@ export interface CvMemory {
 export interface ZonePlan {
   /** Zone defender id → his receiver, or `null` with nobody in his area. */
   has: ReadonlyMap<string, string | null>;
+  /** The passer has left the pocket: stay with your man. */
+  plaster: boolean;
   /** The deep zones' threats: receivers running deep, or already past the underneath zones. */
   threats: ReadonlySet<string>;
   /** Which of them no deep zone has, by the deep defender nearest across. */
@@ -90,10 +92,15 @@ export function shareOut(cost: readonly (readonly number[])[], receivers: number
   return out;
 }
 
-/** This tick's plan for the zone defenders, deep and underneath (`null` = the feature is off, or nobody plays zone). */
-export function planZones(state: PlayState, seen: Observation, assignments: Record<string, Assignment>, shift: number, config: ResolvedConfig, steered?: (id: string) => boolean): ZonePlan | null {
+/** This tick's plan for the zone defenders, deep and underneath, from the receivers they see and everyone on offense `all` (the passer too) (`null` = the feature is off, or nobody plays zone). */
+export function planZones(state: PlayState, seen: Observation, assignments: Record<string, Assignment>, all: Observation, config: ResolvedConfig, steered?: (id: string) => boolean): ZonePlan | null {
   if (!config.next.cv.enabled) return null;
-  const M = config.next.cv.match;
+  const M = config.next.cv.match, P = config.next.cv.plaster;
+  const qb = passerOf(state), qbAt = qb ? all.offense.find((o) => o.id === qb.id)?.pos : undefined;
+  // Out of the pocket (as they see it): slide with him, then plaster.
+  const L = config.defense.match;
+  const shift = P.enabled && qb && qbAt ? clamp((qbAt.x - qb.home.x) * L.launchShift, -L.maxLaunchShiftYds, L.maxLaunchShiftYds) : 0;
+  const plaster = P.enabled && !!qbAt && Math.abs(qbAt.x - state.spotX) > P.pocketYds;
   const under: { d: Stone; at: Vec }[] = [];
   const deep: { d: Stone; at: Vec }[] = [];
   const manned = new Set<string>();
@@ -163,17 +170,17 @@ export function planZones(state: PlayState, seen: Observation, assignments: Reco
     men.map((r) => {
       const x = r.pos.x + r.vel.x * M.leadS, y = r.pos.y + r.vel.y * M.leadS;
       // Past his depth he is the deep zones', unless they have nobody for him.
-      if (y > at.y + cap && !carry.has(r.id)) return Infinity;
+      if (y > at.y + cap && !carry.has(r.id) && !(plaster && had[d.id] === r.id)) return Infinity;
       const dy = y - at.y;
       const spot = det.hypot(x - at.x, dy < 0 ? dy * M.frontWeight : carry.has(r.id) ? 0 : dy);
       const near = det.hypot(x - d.pos.x, y - d.pos.y);
-      return Math.max(0, M.landmarkShare * spot + (1 - M.landmarkShare) * near - (had[d.id] === r.id ? M.stickYds : 0));
+      return Math.max(0, M.landmarkShare * spot + (1 - M.landmarkShare) * near - (had[d.id] === r.id ? (plaster ? P.stickYds : M.stickYds) : 0));
     }),
   );
   const front = state.losY + (depthScale(state.losY, config) * z.underneathDepthYds) / 2;
-  const left = men.map((r) => (carry.has(r.id) ? M.reachYds : taken.has(r.id) ? M.uncoveredDeepYds : r.pos.y + r.vel.y * M.leadS < front ? M.uncoveredFrontYds : M.uncoveredYds));
+  const left = men.map((r) => (plaster && !taken.has(r.id) ? P.uncoveredYds : carry.has(r.id) ? M.reachYds : taken.has(r.id) ? M.uncoveredDeepYds : r.pos.y + r.vel.y * M.leadS < front ? M.uncoveredFrontYds : M.uncoveredYds));
   // A call that keeps its zones small and carries nobody across (sink, tampa) keeps doing so.
-  const reach = Math.min(M.reachYds, z.radiusYds + config.defense.match.carryYds);
+  const reach = plaster ? P.reachYds : Math.min(M.reachYds, z.radiusYds + config.defense.match.carryYds);
   const share = shareOut(cost, men.length, left, reach);
   under.forEach(({ d }, i) => {
     const r = share[i];
@@ -183,7 +190,18 @@ export function planZones(state: PlayState, seen: Observation, assignments: Reco
     memory.has[d.id] = id;
     if (carry.has(id)) memory.carry.push(id);
   });
-  return { has, threats: new Set(deepMen.map((r) => r.id)), loose, carry, owned: taken, shift, lean: eyes?.lean ?? new Map(), memory };
+  return { has, plaster, threats: new Set(deepMen.map((r) => r.id)), loose, carry, owned: taken, shift, lean: eyes?.lean ?? new Map(), memory };
+}
+
+/** The free underneath man (nobody to cover) nearest `p`. */
+function nearestFree(plan: ZonePlan, state: PlayState, p: Vec): string | null {
+  let best: string | null = null, far = Infinity;
+  for (const d of state.disks) {
+    if (plan.has.get(d.id) !== null || state.defense.assignments?.[d.id]?.type !== 'zone' || (state.defense.assignments[d.id] as ZoneAssignment).deep) continue;
+    const g = det.hypot(d.pos.x - p.x, d.pos.y - p.y);
+    if (g < far) { far = g; best = d.id; }
+  }
+  return best;
 }
 
 /** An underneath landmark slid with the passer, on the field. */
@@ -274,6 +292,8 @@ function matchCommand(d: Stone, a: ZoneAssignment, plan: ZonePlan, id: string | 
       const far = det.hypot(p.x - at.x, p.y - at.y);
       if (far < best) { best = far; threat = p; }
     }
+    const X = config.next.cv.plaster;
+    if (plan.plaster && qb && state.ball.status === 'held' && state.losY - qb.pos.y <= X.attackYds && nearestFree(plan, state, qb.pos) === d.id) return { type: 'seek', point: qb.pos, speed, arrive: false };
     if (!threat || !qb) return { type: 'seek', point: at, speed, arrive: true };
     const lane = { x: threat.x + (qb.pos.x - threat.x) * M.laneShare, y: threat.y + (qb.pos.y - threat.y) * M.laneShare };
     const off = { x: lane.x - at.x, y: lane.y - at.y };
@@ -282,6 +302,11 @@ function matchCommand(d: Stone, a: ZoneAssignment, plan: ZonePlan, id: string | 
   }
   const p = now(mine, seen, state);
   const x = p.x + (p.x < state.spotX ? z.leverageYds : p.x > state.spotX ? -z.leverageYds : 0);
+  // Plastering: tight on him, over the top of him or not, wherever he goes.
+  if (plan.plaster) {
+    const t = config.next.cv.plaster.tightYds;
+    return run(d, { x: p.x + (p.x < state.spotX ? t : -t), y: p.y + t }, mine.vel, speed, config);
+  }
   // Nobody deep for him: run with him, just underneath.
   if (plan.carry.has(mine.id)) return run(d, { x, y: Math.max(at.y, p.y - M.trailYds) }, mine.vel, speed, config);
   // A route coming in behind him keeps him at his depth; with none he can come down on the man he has.

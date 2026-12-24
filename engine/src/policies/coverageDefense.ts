@@ -559,7 +559,7 @@ export const coverageDefense: DefensePolicy = {
     // Pattern matching underneath: the receivers shared out once for the whole unit (as the slowest common read sees them).
     const matched = live && config.defense.match.enabled ? matchUnderneath(state, view, assignments, config) : null;
     const shift = matched ? launchShiftOf(state, view, config) : 0;
-    const plan = live && !state.yac && state.call.type === 'pass' && config.next.cv.enabled ? planZones(state, view, assignments, launchShiftOf(state, view, config), config, steered) : null;
+    const plan = live && !state.yac && state.call.type === 'pass' && config.next.cv.enabled ? planZones(state, view, assignments, observedAt(state, config.defense.reactionDelayMs), config, steered) : null;
     const lanes = live ? deepLanes(state, assignments, config) : null;
     const carried = lanes ? carryDeep(state, view, assignments, lanes, config) : null;
     const carriedIds = new Set(carried?.values() ?? []);
