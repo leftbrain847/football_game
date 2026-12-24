@@ -48,6 +48,8 @@ export interface CrowdConfig {
   /** The visitors' good plays: this share of the noise (a few of theirs are in), and a groan from `groanFrom` up. */
   visitors: number;
   groanFrom: number;
+  /** Goal line to goal line. */
+  fieldYds: number;
   /** Time constants, ms: how fast the stand rises and settles. */
   riseMs: number;
   settleMs: number;
@@ -72,6 +74,7 @@ export const DEFAULT_CROWD: CrowdConfig = {
   react: { touchdown: 1, takeaway: 0.9, stop: 0.6, sack: 0.65, conversion: 0.5, bigGain: 0.5, perYd: 0.01, bigGainYds: 15, holdMs: 2200 },
   visitors: 0.3,
   groanFrom: 0.5,
+  fieldYds: 100,
   riseMs: 260,
   settleMs: 1500,
 };
@@ -108,6 +111,8 @@ export function reactionTo(r: PlayResult, s: Situation, homeBall: boolean, c: Cr
   const made = r.yards >= s.distance || score;
   if (score) size = R.touchdown;
   else if (r.kind === 'defenderWins' || r.kind === 'fumbleLost') { size = R.takeaway; offense = false; }
+  // Brought down behind his own goal line: a safety.
+  else if (s.yardsToGoal - r.yards >= c.fieldYds) { size = R.takeaway; offense = false; }
   else if (s.down >= 4 && !made) { size = R.takeaway; offense = false; }
   else if (r.reason === 'sack') { size = R.sack; offense = false; }
   else if (r.yards >= R.bigGainYds) size = Math.min(R.touchdown, R.bigGain + R.perYd * (r.yards - R.bigGainYds));

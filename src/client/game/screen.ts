@@ -3329,7 +3329,7 @@ export function runGame(
     const runner = curr.yac ? curr.disks.find((d) => d.id === curr.yac?.carrierId) : undefined;
     feelSound.frame(dtS * 1000, {
       atTheLine: !paused() && !drillRun && !tut && (curr.phase === 'live' || (curr.phase === 'presnap' && (stage.kind === 'presnap' || (stage.kind === 'theirs' && stage.step === 'presnap')))),
-      live: curr.phase === 'live',
+      live: curr.phase === 'live' && !paused(),
       homeBall: np.offense === home0,
       situation: curr.situation,
       lead: s[home0] - s[home0 === 0 ? 1 : 0],

@@ -105,6 +105,7 @@ describe('the crowd', () => {
     expect(reactionTo(result({ kind: 'fumbleLost', yards: 12 }), sit(1), true)).toMatchObject({ mood: -1, groan: true });
     expect(reactionTo(result({ yards: 3 }), sit(4, 5), false)).toMatchObject({ mood: 1 });
     expect(reactionTo(result({ yards: 11 }), sit(3), true)).toMatchObject({ mood: 1, level: DEFAULT_CROWD.react.conversion });
+    expect(reactionTo(result({ yards: -6 }), sit(1, 10, 95), false)).toMatchObject({ mood: 1, level: DEFAULT_CROWD.react.takeaway });
     expect(reactionTo(result({ yards: 2 }), sit(1), true)).toBeNull();
   });
   it('swells, holds and dies away, the same at any frame rate', () => {

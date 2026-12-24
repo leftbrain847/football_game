@@ -27,6 +27,8 @@ export const FEEL_MIX = {
   /** Everything together stays under the ceiling: a compressor from this level, dB, at this ratio. */
   ceilingDb: -14,
   ratio: 6,
+  /** A browser's compressor also turns everything up to make good what it takes off; this turns it back down. */
+  trim: 0.45,
 } as const;
 
 const LOOPS = ['murmur', 'roar', 'cheer'] as const;
@@ -34,7 +36,7 @@ type Loop = (typeof LOOPS)[number];
 
 export class FeelSound {
   private readonly made = new Map<SampleId, AudioBuffer>();
-  private bus: { ctx: AudioContext; node: AudioNode } | null = null;
+  private bus: { ctx: AudioContext; node: AudioNode; end: AudioNode } | null = null;
   private loops = new Map<Loop, { gain: GainNode; stop: () => void }>();
   private cadence: AudioBufferSourceNode[] = [];
   private crowd: CrowdState = QUIET_CROWD;
@@ -63,6 +65,8 @@ export class FeelSound {
     this.sound.setBed(false);
     const out = this.sound.outlet();
     if (!scene.live) this.makeOne(out?.ctx ?? null);
+    // A new snap (an audible is one), the picker or a sheet over the game: the words still to come don't.
+    if (this.lined !== snap || !scene.atTheLine) this.hushCadence();
     if (scene.atTheLine && !scene.live && this.lined !== snap) {
       this.lined = snap;
       for (const c of cadenceCues(yours, undefined, this.plain)) this.playSample(c);
@@ -83,6 +87,7 @@ export class FeelSound {
       for (const l of this.loops.values()) l.stop();
       this.loops.clear();
       this.bus.node.disconnect();
+      this.bus.end.disconnect();
       this.bus = null;
     }
     this.crowd = QUIET_CROWD;
@@ -109,8 +114,10 @@ export class FeelSound {
       lid.ratio.value = FEEL_MIX.ratio;
       lid.attack.value = 0.003;
       lid.release.value = 0.18;
-      lid.connect(o.node);
-      this.bus = { ctx: o.ctx, node: lid };
+      const trim = o.ctx.createGain();
+      trim.gain.value = FEEL_MIX.trim;
+      lid.connect(trim).connect(o.node);
+      this.bus = { ctx: o.ctx, node: lid, end: trim };
     }
     return this.bus;
   }
