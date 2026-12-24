@@ -4,6 +4,8 @@ import { config, hooks, key, rec, start, stop, wait } from '../tap_screen_harnes
 import { NEXT_STORE } from '../../../src/client/game/next/panel';
 import { theirCall } from '../../../src/game/session';
 import type { GameState } from '../../../src/game/session';
+import { COL, startJob } from '../../../src/league';
+import { parityGames } from '../../league/stepper_fixtures';
 import { DEFAULT_GAME_CONFIG } from '../../../engine/src';
 
 const game = (): Record<string, (...a: unknown[]) => unknown> => hooks as unknown as Record<string, (...a: unknown[]) => unknown>;
@@ -42,5 +44,26 @@ describe('smarter offense on the game screen itself', () => {
     expect(on.called.length).toBeGreaterThan(3);
     expect(on.called).not.toEqual(on.usual);
     expect(on.ao.every(Boolean)).toBe(true);
+  }, 60000);
+  it('in a season game, away: their snaps are its calls, carry its settings and are the rows of the log', async () => {
+    (window as unknown as { localStorage: Storage }).localStorage = localStorage;
+    localStorage.setItem(NEXT_STORE.key, JSON.stringify({ on: true, off: [] }));
+    const g = parityGames().find((x) => x.name === 'standard full length')!, run = startJob(g.ctx, g.job);
+    stop();
+    await start({ run, seat: 1 });
+    let mine = 0;
+    for (let i = 0; i < 5 && stage().kind === 'theirs' && stage().step === 'call'; i++) {
+      key('1');
+      await wait(300);
+      expect(config().next.ao.enabled).toBe(true);
+      const id = hooks.play().playId, n = run.view().log!.plays.length;
+      for (let t = 0; t < 40 && run.view().log!.plays.length === n; t++) await wait(500);
+      const wh = run.view().log!, row = wh.plays[n]!, prog = wh.programs[row[COL.program]!]!;
+      expect(prog.kind === 'engine' ? prog.id : prog.program.id).toBe(id);
+      expect(wh.layers[row[COL.layer]!]).toContain('"ao"');
+      mine++;
+      await wait(6000);
+    }
+    expect(mine).toBeGreaterThan(1);
   }, 60000);
 });
