@@ -192,7 +192,7 @@ export function stumbleTick(state: PlayState, before: ActiveMove | null, config:
       if (e.type !== 'brokenTackle' || e.timeMs !== state.timeMs) continue;
       const d = diskOf(s.disks, e.defenderId);
       if (!d) continue;
-      const o = decisionOf(state, d.id, 'tackle');
+      const o = state.tkStyles?.[d.id] ?? decisionOf(state, d.id, 'tackle');
       const dive = o >= 0 && DECISIONS.tackle[o] === 'dive';
       if (e.glance || mix(state, d.id, 1) < stumbleChance(carrier, d, dive, config)) s = startStumble(s, d.id, mix(state, d.id, 2), config);
     }
