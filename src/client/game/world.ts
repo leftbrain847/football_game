@@ -654,6 +654,8 @@ export class FieldPlay {
   setPlay(view: RenderView, offense: Team, numbers: Record<string, number> = {}, bodies: Record<string, FigureBody> = {}, looks: Record<string, FigureLook> = {}): void {
     this.offense = offense;
     this.last = { view, offense, numbers, bodies, looks };
+    this.builtNow = 0;
+    this.borrowed.length = 0;
     // Who was on the field keeps the detail he was drawn at (a level he has, so nothing new is built for him).
     if (this.figures.size) {
       this.lastDetail.clear();
@@ -665,8 +667,6 @@ export class FieldPlay {
       f.shadow.removeFromParent();
     }
     this.figures.clear();
-    this.builtNow = 0;
-    this.borrowed.length = 0;
     this.contacts.reset();
     if (!this.teams) return;
     view.players.forEach((p, i) => this.figures.set(p.id, this.buildFigure(p, i)));
