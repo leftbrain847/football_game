@@ -66,6 +66,8 @@ interface Lock {
     out: { at: Root2; by: { x: number; z: number }; t: number } | null;
   } | null;
   pancake: ContactPair | null;
+  /** Taken over from a partner: both already have hands on, so nobody lets go as they square up. */
+  handsOn: boolean;
 }
 
 /** The second man on a double team: his hands on the same defender, round to one side of the man who has him squared up. */
@@ -84,15 +86,12 @@ interface Helper {
 export class Blocks {
   private locks: Lock[] = [];
   private helpers: Helper[] = [];
-  /** Second men whose partner left them the defender last frame. */
-  private left: Helper[] = [];
   /** Men let out of a block, walking back: their offset from the sim. */
   private back = new Map<string, Off>();
 
   reset(): void {
     this.locks = [];
     this.helpers = [];
-    this.left = [];
     this.back.clear();
   }
 
@@ -114,7 +113,6 @@ export class Blocks {
   drop(id: string): void {
     this.locks = this.locks.filter((l) => l.aId !== id && l.bId !== id);
     this.helpers = this.helpers.filter((h) => h.aId !== id && h.bId !== id);
-    this.left = this.left.filter((h) => h.aId !== id && h.bId !== id);
     this.back.delete(id);
   }
 
@@ -142,11 +140,12 @@ export class Blocks {
   }
 
   /** An engagement: the two lock up from where they are drawn; a second blocker on a held man helps. One block a man (a man whose shed is still playing is free). */
-  add(c: Contact, make: Make, a: Root2, b: Root2, simWas: ReadonlyMap<string, { x: number; z: number }>, scale: { a: number; b: number }, cfg: BlocksConfig): void {
+  add(c: Contact, make: Make, a: Root2, b: Root2, simWas: ReadonlyMap<string, { x: number; z: number }>, scale: { a: number; b: number }, cfg: BlocksConfig, handsOn = false): void {
     // Still staggering or ripping through when he meets the next man: the new block has him, from where and how he stands.
     const turned = new Map<string, number>();
     const mine = (l: Lock) => this.heldBy(l).filter((id) => id === c.aId || id === c.bId);
-    const busy = this.locks.filter((l) => l.stage !== 'shed' && mine(l).length > 0), host = busy.length === 1 && busy[0]!.stage === 'held' && busy[0]!.bId === c.bId && busy[0]!.aId !== c.aId ? busy[0]! : null;
+    const free = (l: Lock) => l.stage === 'shed' || l.stage === 'shedding';
+    const busy = this.locks.filter((l) => !free(l) && mine(l).length > 0), host = busy.length === 1 && busy[0]!.stage === 'held' && busy[0]!.bId === c.bId && busy[0]!.aId !== c.aId ? busy[0]! : null;
     if ((busy.length > 0 && !host) || this.helpers.some((h) => h.aId === c.aId || h.bId === c.bId)) return;
     for (const l of this.locks) for (const id of mine(l)) turned.set(id, wrap(l.at[id === l.aId ? 'a' : 'b'].heading - l.faces[id === l.aId ? 'a' : 'b']));
     if (host) {
@@ -175,7 +174,7 @@ export class Blocks {
       aId: c.aId, bId: c.bId, lock, drive: drive?.driveMps ? drive : null, bull: bull?.driveMps ? bull : null,
       make: (v, A, B) => pairOf(v, A, B),
       t: 0, mode: 'lock', modeT: 0, from: { a: start(c.aId, a, sa), b: start(c.bId, b, sb) }, at: { a, b }, faces: { a: a.heading, b: b.heading },
-      mid: { x: (sa.x + sb.x) / 2, z: (sa.z + sb.z) / 2 }, vel: null, along: 0, stage: 'held', stageT: 0, got: null, off: null, shed: null, pancake: null,
+      mid: { x: (sa.x + sb.x) / 2, z: (sa.z + sb.z) / 2 }, vel: null, along: 0, stage: 'held', stageT: 0, got: null, off: null, shed: null, pancake: null, handsOn,
     });
   }
 
@@ -207,14 +206,17 @@ export class Blocks {
   /** One frame on. A man something else already places this frame (`out`) is left to it. */
   frame(view: RenderView, sim: Sim, dtS: number, c: BlocksConfig, T: ContactTimingConfig, out: Map<string, Held>): void {
     const by = new Map(view.players.map((p) => [p.id, p]));
-    // The first man left him to it (a combo block): the second has him squared up now.
-    for (const h of this.left) {
-      const sa = sim.get(h.aId), sb = sim.get(h.bId);
-      if (!sa || !sb || view.phase !== 'live' || out.has(h.aId) || out.has(h.bId) || !blockHolds(by.get(h.aId), by.get(h.bId))) continue;
+    // The first man left him to it (a combo block) or was taken away: the second has him squared up from this frame on.
+    for (const h of [...this.helpers]) {
+      const l = this.hostOf(h), sa = sim.get(h.aId), sb = sim.get(h.bId);
+      if ((l && blockHolds(by.get(l.aId), by.get(l.bId))) || !sa || !sb || view.phase !== 'live' || out.has(h.aId) || out.has(h.bId) || !blockHolds(by.get(h.aId), by.get(h.bId))) continue;
+      if (l) this.release(l, sim);
+      this.locks = this.locks.filter((x) => x !== l);
+      this.helpers = this.helpers.filter((x) => x !== h);
+      this.letGo(h.aId, h.at, sa);
       const at = (id: string, s: Root2) => onto(s, this.back.get(id) ?? { x: 0, z: 0, h: 0 });
-      this.add(h.own.c, h.own.make, at(h.aId, sa), at(h.bId, sb), sim, h.own.scale, c);
+      this.add(h.own.c, h.own.make, at(h.aId, sa), at(h.bId, sb), sim, h.own.scale, c, true);
     }
-    this.left = [];
     const taken = [...this.locks.flatMap((l) => this.heldBy(l)), ...this.helpers.map((h) => h.aId)].filter((id) => out.has(id));
     if (taken.length) this.take(taken, sim);
     this.locks = this.locks.filter((l) => {
@@ -246,7 +248,6 @@ export class Blocks {
         return true;
       }
       if (!out.has(h.aId)) this.letGo(h.aId, h.at, s);
-      if (!l) this.left.push(h);
       return false;
     });
     for (const [id, o] of this.back) {
@@ -319,7 +320,7 @@ export class Blocks {
       const root = onto(s, { x: f.x + (off.x - f.x) * w, z: f.z + (off.z - f.z) * w, h: f.h + wrap(off.h - f.h) * w });
       l.at[who] = root;
       const action = l.mode === 'bull' ? pair.action[who === 'a' ? 'b' : 'a'] : pair.action[who];
-      out.set(id, { root, force: l.mode !== 'loose' && w > 0.5 ? { action, ...(pair.driveMps ? { rate } : {}) } : null });
+      out.set(id, { root, force: l.mode !== 'loose' && (l.handsOn || w > 0.5) ? { action, ...(pair.driveMps ? { rate } : {}) } : null });
     }
   }
 
