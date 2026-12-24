@@ -169,7 +169,8 @@ export const PB_RUNS: RunPlayDef[] = [
     scheme: 'zone',
     hole: { x: 10, y: 0.5 },
     reads: [0, 4, -3.5],
-    qbPath: [{ x: 0, y: -4.6, speed: 0.3 }],
+    // The receiver comes behind him: in front, an end turned inside by his block sat on the exchange.
+    qbPath: [{ x: 0, y: -4.8, speed: 0.3 }],
     backPath: [{ x: 0, y: -4 }, { x: 10, y: -3 }],
     handoffAfterMs: 0,
     pullers: [],
@@ -203,7 +204,7 @@ export const PB_PLAYS: PbPlayDef[] = [
   { id: 'readOption', label: 'Read option', type: 'run', runId: 'zoneRide', side: 'strong', option: { kind: 'read' } },
   { id: 'rpoGlance', depth: 'short', label: 'RPO glance', type: 'pass', routes: { H: 'in', X: 'hitch', Z: 'hitch' }, qbSlideId: 'hold', fake: null, reads: ['H', 'X', 'Z'], option: { kind: 'rpo', target: 'H' }, optionRunId: 'zoneRide' },
   { id: 'rpoStick', depth: 'short', label: 'RPO stick', type: 'pass', routes: { Y: 'hitch', H: 'flat', Z: 'go' }, qbSlideId: 'hold', fake: null, reads: ['Y', 'H', 'Z'], option: { kind: 'rpo', target: 'Y' }, optionRunId: 'zoneRide' },
-  { id: 'jetSweep', label: 'Jet sweep', type: 'run', runId: 'jetSweep', side: 'strong', wide: { slot: 'H', path: [{ x: -2.5, y: -3.6 }, { x: 1.5, y: -3.6 }, { x: 10, y: -2.5 }] } },
+  { id: 'jetSweep', label: 'Jet sweep', type: 'run', runId: 'jetSweep', side: 'strong', wide: { slot: 'H', path: [{ x: -2.5, y: -5.4 }, { x: 1.5, y: -5.8 }, { x: 10, y: -3 }] } },
   { id: 'endAround', label: 'End-around', type: 'run', runId: 'endAround', side: 'strong', wide: { slot: 'H', path: [{ x: -5, y: -5.5, speed: 0.7 }, { x: 0, y: -6.6 }, { x: 10, y: -4 }], fakePath: [{ x: 0, y: -4.2, speed: 0.7 }, { x: -4, y: -1 }, { x: -4.5, y: 4 }] } },
   { id: 'reverse', label: 'Reverse', type: 'run', runId: 'reverseOpen', side: 'weak', wide: { slot: 'H', path: [{ x: -6, y: -4.5, speed: 0.7 }, { x: -2, y: -5.5 }, { x: 10, y: -4 }], reverse: 'endAround' } },
   { id: 'rbScreen', depth: 'short', label: 'Back screen', type: 'pass', routes: { X: 'go', Z: 'dig', H: 'seam', Y: 'seam' }, qbSlideId: 'drop', fake: null, reads: ['RB', 'Z'], screen: { target: 'RB', side: 'weak', from: 'ball', path: [{ x: -1.5, y: -4.6, speed: 0.4 }, { x: 5, y: -4, speed: 0.6 }, { x: 11, y: -1, speed: 0.6 }], linemen: [0, 1, 2], releaseMs: 600, leadX: 9, leadY: 1.5, throwMs: 1350 } },
