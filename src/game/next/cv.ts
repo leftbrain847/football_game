@@ -4,7 +4,7 @@ import type { NextFeature } from './types';
 export const NEXT_CV: NextFeature = {
   id: 'cv',
   title: 'Zone coverage',
-  note: 'Zones that pass receivers off and break on the ball.',
+  note: 'Zones pass receivers off, read where you point your shoulders and break on the ball.',
   ready: true,
   layer: { next: { cv: { enabled: true } } },
 };
