@@ -69,6 +69,10 @@ describe('the words for chained moves and a freeze (BC)', () => {
     expect(freezeCallout([h(true)], 'o5')?.text).toBe(BC_WORDS.froze);
     expect(freezeCallout([h(false)], 'o5')).toBeNull();
     expect(freezeCallout([h(true)], 'o1')).toBeNull();
+    // The man plants; one who didn't bite, and the runner, just run.
+    expect(cueOf(input('d8', [h(true)]), DEFAULT_MOTION_PICK)?.action).toBe('cut');
+    expect(cueOf(input('d8', [h(false)]), DEFAULT_MOTION_PICK)).toBeNull();
+    expect(cueOf(input('o5', [h(true)]), DEFAULT_MOTION_PICK)).toBeNull();
   });
 });
 
