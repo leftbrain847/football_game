@@ -24,7 +24,7 @@ export interface CvMemory {
   jump: Record<string, string | -1 | 1>;
   lean: Record<string, Vec>;
   /** While a throw is in the air: who sees it sooner or later than his usual time, and by what factor. */
-  late?: Record<string, number>;
+  late?: { launchMs: number; by: Record<string, number> };
 }
 
 export interface ZonePlan {
@@ -114,11 +114,13 @@ export function planZones(state: PlayState, seen: Observation, assignments: Reco
   const memory: CvMemory = { has: {}, carry: [], looks: eyes?.looks ?? [], jump: eyes?.jump ?? {}, lean: {} };
   if (eyes) for (const [id, v] of eyes.lean) memory.lean[id] = v;
   if (eyes && state.ball.status === 'inFlight') {
-    const { from, to, targetId } = state.ball;
-    memory.late = state.defense.cv?.late ?? {};
-    if (!state.defense.cv?.late) for (const d of state.disks) {
+    const { from, to, targetId, launchMs, lateral } = state.ball;
+    const old = state.defense.cv?.late;
+    memory.late = old?.launchMs === launchMs ? old : { launchMs, by: {} };
+    // A lateral isn't a throw anybody read.
+    if (memory.late !== old && !lateral) for (const d of state.disks) {
       const f = assignments[d.id]?.type === 'zone' ? lateFactor(d, eyes.lean.get(d.id)?.x ?? 0, eyes.jump[d.id], from, to, targetId, config) : 1;
-      if (f !== 1) memory.late[d.id] = f;
+      if (f !== 1) memory.late.by[d.id] = f;
     }
   }
   const z = config.defense.zone;
