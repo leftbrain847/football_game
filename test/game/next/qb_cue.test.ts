@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { hooks, live, stop, wait } from '../tap_screen_harness';
 import { DEFAULT_GAME_CONFIG, createPlay, deepMerge, holder, resolveConfig, step, type PlayState, type SimEvent } from '../../../engine/src';
+import { arrivalFacts } from '../../../src/game/coach';
 import { DEFAULT_QB_CUE as C, qbBodyCue, qbBodyNote } from '../../../src/game/next/qb_cue';
 import { NEXT_STORE } from '../../../src/client/game/next/panel';
 
@@ -44,7 +45,12 @@ describe('why it missed', () => {
     expect(qbBodyNote([thrown('hit'), miss], 'behind')?.text).toBe(C.words.hit);
   });
   it('a wrong read speaks first', () => {
-    for (const k of ['picked', 'lateThrow', 'coverage', 'dropped'] as const) expect(qbBodyNote([thrown('run'), miss], k)).toBeNull();
+    for (const k of ['picked', 'lateThrow', 'coverage'] as const) expect(qbBodyNote([thrown('run'), miss], k)).toBeNull();
+  });
+  it('a drop is on his hands when the ball was on him, and on the feet when it was wide of him', () => {
+    const s = drop(), wr = s.disks.find((d) => d.id === 'o1')!, wide = (yds: number) => [arrivalFacts(s, 'o1', { x: wr.pos.x + yds, y: wr.pos.y })!];
+    expect(qbBodyNote([thrown('run'), miss], 'dropped', wide(0.5))).toBeNull();
+    expect(qbBodyNote([thrown('run'), miss], 'dropped', wide(C.onHimYds + 1))?.text).toBe(C.words.run);
   });
   it('leaves everything else to the coach’s own note', () => {
     expect(qbBodyNote([thrown('set'), miss])).toBeNull();

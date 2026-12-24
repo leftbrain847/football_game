@@ -10,6 +10,7 @@
 - 21:36 | `qb-for_all_features`: my final work merged cleanly onto `in-all_features` for IN (350 next-gameplay tests pass together). Five plays photographed with everything on: the fake, the throw and CT's catch pad follow each other cleanly.
 - 21:44 | Review of the pump fake: pass with nits, fixed (a scrambling QB keeps his juke swipe; deep men bite on their real clock; the league log round trip is tested).
 - 23:12 | Last review of the pump fake: FAIL, one real bug. Near the goal line a fake stopped at the opponent's 10, behind the play. Fixed, and so is a finger lifted late that still skipped the result card (the 21:44 fix missed that).
+- 23:21 | Second review of those fixes: pass with nits on both branches. One followed up: the miss note now stays quiet on a drop only when the ball was on the receiver. No reviewer has read that last change.
 - 21:44 | `qb-slow_frame_events`: one-off motions survive a late frame. Ready, waits its turn.
 
 ## For the guide
