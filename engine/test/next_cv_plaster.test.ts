@@ -76,10 +76,18 @@ describe('fair and steady', () => {
     const looks = [{ sinceMs: s.timeMs - 5000, at: 'o1' }];
     expect(aim({ ...s, defense: { ...s.defense, cv: { ...s.defense.cv!, looks } } }, eyed)).toEqual({ x: x + 9, y: los - 2 });
   });
-  it('but not off a back nobody has', () => {
-    const back: R = { id: 'o5', pos: { x: x + 13, y: los - 3 }, vel: { x: 0, y: 0 } };
-    expect(plan(at(on, 9, 2, zones, [man, back], { d4: 'o1' }), [man, back]).attacks).toBeNull();
-    expect(plan(at(on, 9, 2, zones, [man], { d4: 'o1' }), [man]).attacks).toBe('d5');
+  it('but not off a back running into the flat; one standing in to block, or a man far downfield, holds nobody', () => {
+    const goes = (o: R): string | null => plan(at(on, 9, 2, zones, [man, o], { d4: 'o1' }), [man, o]).attacks;
+    expect(goes({ id: 'o5', pos: { x: x + 13, y: los - 3 }, vel: { x: 5, y: 0 } })).toBeNull();
+    expect(goes({ id: 'o5', pos: { x: x + 13, y: los - 3 }, vel: { x: 0, y: 0 } })).toBe('d5');
+    expect(goes({ id: 'o5', pos: { x: x + 9, y: los + 30 }, vel: { x: 0, y: 0 } })).toBe('d5');
+  });
+  it('men who are plastering are not fooled by eyes they were not watching', () => {
+    const s = at(eyed, 9, 6, zones, [man], { d4: 'o1' });
+    const looks = [{ sinceMs: s.timeMs - 5000, at: 'o1' }];
+    const next = coverageDefense.commands({ ...s, defense: { ...s.defense, cv: { ...s.defense.cv!, looks } } }, eyed).memory.cv!;
+    expect(next.out).toBe(true);
+    expect([next.lean, next.jump]).toEqual([{}, {}]);
   });
   it('a step back toward the pocket drops nobody', () => {
     const P = on.next.cv.plaster, edge = at(on, P.pocketYds - 0.5, 6, zones, [man], { d4: 'o1' });

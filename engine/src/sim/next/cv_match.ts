@@ -23,9 +23,9 @@ export interface CvMemory {
   looks: Look[];
   jump: Record<string, string | -1 | 1>;
   lean: Record<string, Vec>;
-  /** While a throw is in the air: who sees it sooner or later than his usual time, and by what factor. */
   /** The passer is out of the pocket (`next.cv.plaster`). */
   out?: true;
+  /** While a throw is in the air: who sees it sooner or later than his usual time, and by what factor. */
   late?: { launchMs: number; by: Record<string, number> };
 }
 
@@ -125,6 +125,8 @@ export function planZones(state: PlayState, seen: Observation, assignments: Reco
   const had = state.defense.cv?.has ?? {}, ran = state.defense.cv?.carry ?? [];
   const has = new Map<string, string | null>();
   const eyes = eyesOn(config) ? planEyes(state, seen, assignments, config, steered) : null;
+  // On their men while the passer runs around, the underneath zones aren't watching his eyes.
+  if (eyes && plaster && state.ball.status === 'held') for (const { d } of under) { eyes.lean.delete(d.id); delete eyes.jump[d.id]; }
   const memory: CvMemory = { has: {}, carry: [], looks: eyes?.looks ?? [], jump: eyes?.jump ?? {}, lean: {}, ...(plaster ? { out: true as const } : {}) };
   if (eyes) for (const [id, v] of eyes.lean) memory.lean[id] = v;
   if (eyes && state.ball.status === 'inFlight') {
@@ -199,15 +201,21 @@ export function planZones(state: PlayState, seen: Observation, assignments: Reco
     memory.has[d.id] = id;
     if (carry.has(id)) memory.carry.push(id);
   });
-  return { has, plaster, passer: qbAt, attacks: plaster && qbAt && all.ball.status === 'held' && state.losY - qbAt.y <= P.attackYds ? attacker(under, has, seen, qbAt, config) : null, threats: new Set(deepMen.map((r) => r.id)), loose, carry, owned: taken, shift, lean: eyes?.lean ?? new Map(), memory };
+  return { has, plaster, passer: qbAt, attacks: plaster && qbAt && all.ball.status === 'held' && state.losY - qbAt.y <= P.attackYds ? attacker(under, has, seen.offense.filter((r) => !manned.has(r.id) && ![...has.values()].includes(r.id)), qbAt, state.losY, config) : null, threats: new Set(deepMen.map((r) => r.id)), loose, carry, owned: taken, shift, lean: eyes?.lean ?? new Map<string, Vec>(), memory };
 }
 
-/** The free underneath man nearest the passer, unless a receiver nobody has is in front of him (a back in the flat, not one leading the passer). */
-function attacker(under: readonly { d: Stone; at: Vec }[], has: ReadonlyMap<string, string | null>, seen: Observation, p: Vec, config: ResolvedConfig): string | null {
-  const taken = new Set(has.values()), r = config.defense.zone.radiusYds, leadYds = config.next.cv.plaster.leadYds;
+/**
+ * The free underneath man nearest the passer, unless a receiver nobody has (`open`) is his to worry about: in front of
+ * him across, no deeper than the underneath zones, and out for a pass (running, or past the line). A back standing in
+ * to block, or leading the passer, isn't.
+ */
+function attacker(under: readonly { d: Stone; at: Vec }[], has: ReadonlyMap<string, string | null>, open: readonly Seen[], p: Vec, losY: number, config: ResolvedConfig): string | null {
+  const z = config.defense.zone, leadYds = config.next.cv.plaster.leadYds;
   let best: string | null = null, far = Infinity;
-  for (const { d } of under) {
-    if (has.get(d.id) !== null || seen.offense.some((o) => !taken.has(o.id) && Math.abs(o.pos.x - d.pos.x) <= r && det.hypot(o.pos.x - p.x, o.pos.y - p.y) > leadYds)) continue;
+  for (const { d, at } of under) {
+    const his = (o: Seen): boolean =>
+      Math.abs(o.pos.x - d.pos.x) <= z.radiusYds && o.pos.y <= at.y + z.carryYds && (o.pos.y > losY || length(o.vel) > config.next.cv.plaster.outYdsPerS) && det.hypot(o.pos.x - p.x, o.pos.y - p.y) > leadYds;
+    if (has.get(d.id) !== null || open.some(his)) continue;
     const g = det.hypot(d.pos.x - p.x, d.pos.y - p.y);
     if (g < far) { far = g; best = d.id; }
   }
@@ -268,8 +276,7 @@ export function zoneCommand(d: Stone, a: ZoneAssignment, plan: ZonePlan, seen: O
   if (id === undefined) return null;
   const c = matchCommand(d, a, plan, id, seen, state, speed, config);
   const lean = plan.lean.get(d.id);
-  // Going for the passer, or on his man while the passer runs around, he isn't watching eyes.
-  if (!lean || plan.plaster || (id !== null && plan.carry.has(id)) || sawThrow(d, a, state, config)) return c;
+  if (!lean || (id !== null && plan.carry.has(id)) || sawThrow(d, a, state, config)) return c;
   if (c.type !== 'seek') return { type: 'seek', point: { x: d.pos.x + lean.x, y: d.pos.y + lean.y }, speed, arrive: true };
   // A tracking command's point is a velocity ahead of him: the lean closes at the same rate as the rest of it.
   const k = c.arrive ? 1 : config.defense.trackGainPerS;

@@ -25,7 +25,7 @@ export interface Look {
 /** What the zones do about it this tick. */
 export interface EyesPlan {
   /** Defender id → how far off his spot he leans. */
-  lean: ReadonlyMap<string, Vec>;
+  lean: Map<string, Vec>;
   /** Defenders ready to jump a stare, and what they expect: the receiver, or the side a person's passer points to. */
   jump: Record<string, string | -1 | 1>;
   looks: Look[];
