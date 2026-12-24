@@ -205,7 +205,7 @@ import { sideWords, thumbSides, thumbsLine } from '../../game/two_thumbs';
 import { POCKET_IDLE, pocketStep, pocketTick, type PocketStickState } from '../../game/pocket_stick';
 import { DEFAULT_SLING_RING, ringGeometry, ringPull } from '../../game/sling_ring';
 import { snapFaded } from '../../game/hud_fade';
-import { bugClock } from '../../game/score_bug';
+import { bugClock, bugDown } from '../../game/score_bug';
 import { controlSpots, DEFAULT_CONTROLS_LAYOUT, DEFAULT_FLICK_PAD, DEFAULT_STICK_LOOK, POCKET_STICK_LOOK, padArmOf, padLitAt, PAD_ARMS, type ControlsLayout, type FlickPadConfig, type PadArm } from '../../game/flick_pad';
 import { DIFFICULTY_COPY, difficultyPanel, loadDifficulty, saveDifficulty, storage } from '../difficulty';
 import { loadTries, triesLayer } from '../tries';
@@ -1701,7 +1701,7 @@ export function runGame(
 
   // --- the HUD ------------------------------------------------------------------------------------------------------
   function refreshScore(): void {
-    const off = game.series.drive.offense;
+    const at = bugDown(game), off = at.offense;
     hud.score([
       { abbr: home.abbreviation, score: game.series.score[0], logo: drawLogo(home, 'bug-home'), color: home.palette.primary, you: true, ball: off === 0 && stage.kind !== 'final' },
       { abbr: away.abbreviation, score: game.series.score[1], logo: drawLogo(away, 'bug-away'), color: away.palette.primary, you: false, ball: off === 1 && stage.kind !== 'final' },
@@ -1729,8 +1729,8 @@ export function runGame(
     // The bug's clock cell: the game clock (timeouts as pips), else the snap or drive count.
     const clock = F.snapLimit !== undefined ? `Snap ${Math.min(d.plays + 1, F.snapLimit)} of ${F.snapLimit}` : game.clock ? bugClock(game.series, game.clock, cfg0Of(), game.hurry ? YC.words.hurryLine : null) : `Drive ${game.drives[d.offense]}/${F.drivesPerTeam}`;
     if (stage.kind === 'final') hud.setSituation('Final');
-    else hud.setSituation(downAndDistance(d.down, d.distance, d.yardsToGoal), clock, ballOn(d.yardsToGoal, own, theirs, sport.field.lengthYds));
-    venue.drawBoards({ left: `${home.abbreviation} ${game.series.score[0]}`, right: `${away.abbreviation} ${game.series.score[1]}`, mid: stage.kind === 'final' ? 'FINAL' : downAndDistance(d.down, d.distance, d.yardsToGoal) });
+    else hud.setSituation(at.line, clock, at.spot ? ballOn(d.yardsToGoal, own, theirs, sport.field.lengthYds) : '');
+    venue.drawBoards({ left: `${home.abbreviation} ${game.series.score[0]}`, right: `${away.abbreviation} ${game.series.score[1]}`, mid: stage.kind === 'final' ? 'FINAL' : at.line });
   }
 
   function hint(text: string): void {
@@ -2407,7 +2407,7 @@ export function runGame(
       hud.controls(hud.defensePicker(`Defense · ${repRun.name}`, cards, callDefense));
       return hint('Pick your call: they run it at you');
     }
-    hud.controls(hud.easeIn(easeMs, F.pickerRisePx, hud.defensePicker(`Defense · ${downAndDistance(d.down, d.distance, d.yardsToGoal)} · ${ballOn(d.yardsToGoal, away.abbreviation, home.abbreviation, sport.field.lengthYds)}`, cards, callDefense)));
+    hud.controls(hud.easeIn(easeMs, F.pickerRisePx, hud.defensePicker(`Defense · ${game.try ? 'Their try' : downAndDistance(d.down, d.distance, d.yardsToGoal)} · ${ballOn(d.yardsToGoal, away.abbreviation, home.abbreviation, sport.field.lengthYds)}`, cards, callDefense)));
     hint('Pick a defense');
   }
 
