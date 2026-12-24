@@ -122,12 +122,17 @@ describe('a camera that goes close', () => {
     for (let i = 0; i < 10; i++) look(f, 40, 'live');
     expect(new Set(levels(f)), 'live').toEqual(new Set(['far']));
     const up: number[] = [];
+    // P7 stands nearest the camera's line, P0 farthest: the biggest on screen are the nearest.
+    const near = (f: any): string[] => [...f.figures].sort((a: any, b: any) => b[1].ask.share - a[1].ask.share).map((x: any) => x[0]);
+    const order: string[] = [];
     for (let i = 0; i < 40; i++) {
       look(f, 40);
+      for (const [id, x] of f.figures as Map<string, any>) if (x.detail !== 'far' && !order.includes(id)) order.push(id);
       up.push(levels(f).filter((d) => d !== 'far').length);
     }
     const steps = up.map((n, i) => n - (up[i - 1] ?? 0));
     expect(Math.max(...steps)).toBe(1);
+    expect(order).toEqual(near(f));
     const at = steps.flatMap((s, i) => (s ? [i] : []));
     expect(Math.min(...at.slice(1).map((t, i) => t - at[i]!))).toBeGreaterThanOrEqual(3);
     expect(up.at(-1)).toBe(8);
@@ -136,6 +141,42 @@ describe('a camera that goes close', () => {
     expect(new Set(levels(f))).toEqual(new Set(['far']));
     look(f, 40);
     expect(levels(f).filter((d) => d !== 'far').length).toBe(8);
+    f.dispose();
+  }, 60_000);
+
+  it('only waits for gear not sewn: new figures of the same men come up together, and a turnover is pre-built at the level wanted', async () => {
+    vi.stubGlobal('createImageBitmap', async () => ({ width: 1, height: 1, close() {} }));
+    const f = await field(await loadEngineKit());
+    f.lean = LEAN_WARM;
+    f.setPlay(eight, 0, {}, sizes);
+    look(f, 40);
+    f.levelRest = 6;
+    // Lined up wide, then the camera closes in: their gear is there.
+    look(f, 300);
+    f.setPlay(eight, 0, {}, sizes);
+    look(f, 300);
+    expect(new Set(levels(f))).toEqual(new Set(['far']));
+    look(f, 40);
+    expect(levels(f).filter((d) => d !== 'far').length).toBe(8);
+    // Eight new bodies: one is up, the rest wait at far, and mid is still what most are wanted at.
+    f.setPlay(eight, 0, {}, Object.fromEntries(Object.entries(sizes).map(([k, b]: any) => [k, { ...b, weightLb: b.weightLb + 40 }])));
+    look(f, 40);
+    expect(levels(f).filter((d) => d === 'far').length).toBeGreaterThan(5);
+    expect(f.commonDetail()).toBe('mid');
+    f.dispose();
+  }, 60_000);
+
+  it('a man waiting for the finest level takes the one between if it is there', async () => {
+    vi.stubGlobal('createImageBitmap', async () => ({ width: 1, height: 1, close() {} }));
+    const f = await field(await loadEngineKit());
+    f.lean = LEAN_WARM;
+    f.setPlay(view, 0, {}, bodies);
+    look(f, 40);
+    f.levelRest = 6;
+    look(f, 300);
+    expect(new Set(levels(f))).toEqual(new Set(['far']));
+    for (let i = 0; i < 3; i++) look(f, 4, 'live');
+    expect(new Set(levels(f))).toEqual(new Set(['mid']));
     f.dispose();
   }, 60_000);
 

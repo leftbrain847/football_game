@@ -179,6 +179,10 @@ const overlayMat = (color: string, opacity = 1) =>
   new THREE.MeshBasicMaterial({ color: new THREE.Color(color), transparent: true, opacity, depthWrite: false, toneMapped: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
 
 interface Figure {
+  /** The level the camera wants him at, which he may still be waiting for (`levelRest`). */
+  want: FigureDetail | null;
+  /** Whether his gear at a level is sewn already (a kit that can say). */
+  sewn: ((d: FigureDetail) => boolean) | null;
   fig: PlayerFigure;
   shadow: any;
   last: { x: number; z: number } | null;
@@ -355,12 +359,12 @@ export class FieldPlay {
     return wantedDetail(screenShare(cfg.heightM, dist, L.fovDeg), null, cfg);
   }
 
-  /** The detail most men on the field are drawn at now (ties: the coarser); null: none picked yet. */
+  /** The detail most men on the field are drawn at now, or wait to be (ties: the coarser); null: none picked yet. */
   commonDetail(): FigureDetail | null {
     let best: FigureDetail | null = null, most = 0;
     for (const d of FIGURE_DETAILS) {
       let n = 0;
-      for (const f of this.figures.values()) if (f.detail === d) n++;
+      for (const f of this.figures.values()) if ((this.levelRest > 0 ? f.want ?? f.detail : f.detail) === d) n++;
       if (n > 0 && n >= most) {
         best = d;
         most = n;
@@ -504,7 +508,7 @@ export class FieldPlay {
     const shadow = new THREE.Mesh(this.shadowGeo, this.blobMat(this.m.shadow));
     shadow.scale.setScalar(this.m.shadow.radiusM * 2);
     this.group.add(shadow);
-    return { fig, shadow, last: null, speed: 0, toy, detail: fig.detail ? d : null, ask: fig.detail ? { share: 0, prev: null, tris: fig.detail.tris } : null };
+    return { fig, shadow, last: null, speed: 0, toy, detail: fig.detail ? d : null, ask: fig.detail ? { share: 0, prev: null, tris: fig.detail.tris } : null, want: null, sewn: this.kit.ready && !opts.closeFace ? (x) => this.kit.ready!(this.teams![team], { ...opts, detail: x }) : null };
   }
 
   /** `d`, or while levels are built one at a time the finest coarser one whose gear is already sewn (none: `far`): `pickDetail` brings him up. */
@@ -618,7 +622,7 @@ export class FieldPlay {
     // Who was on the field keeps the detail he was drawn at (a level he has, so nothing new is built for him).
     if (this.figures.size) {
       this.lastDetail.clear();
-      for (const [id, f] of this.figures) if (f.detail) this.lastDetail.set(id, f.detail);
+      for (const [id, f] of this.figures) if (f.detail) this.lastDetail.set(id, this.levelRest > 0 ? f.want ?? f.detail : f.detail);
     }
     for (const f of this.figures.values()) {
       f.fig.dispose();
@@ -804,14 +808,20 @@ export class FieldPlay {
       if (last && (next < 0 || hold || this.levelWait > 0)) break;
       const i = last ? next : k;
       const f = figs[i]!, d = picked[i]!;
+      f.want = d;
       if (d === f.detail) continue;
-      const ok = perfRun('level', () => f.fig.detail!.set(d, oneByOne && !last ? NO_BUILD : hold)) !== false;
-      if (last) this.levelWait = this.levelRest;
-      if (!ok) {
+      // Waiting is for gear not sewn yet: a new figure of a body whose gear is there takes it now.
+      const wait = oneByOne && !last && !(!hold && f.sewn?.(d));
+      let to = d;
+      if (perfRun('level', () => f.fig.detail!.set(d, wait ? NO_BUILD : hold)) === false) {
         if (next < 0 || f.ask!.share > figs[next]!.ask!.share) next = i;
-        continue;
+        // Meanwhile the finest level in between that is there.
+        const between = oneByOne ? FIGURE_DETAILS.slice(FIGURE_DETAILS.indexOf(d) + 1, FIGURE_DETAILS.indexOf(f.detail ?? 'far')).find((x) => f.fig.detail!.set(x, !hold && f.sewn?.(x) ? undefined : NO_BUILD) !== false) : undefined;
+        if (!between) continue;
+        to = between;
       }
-      f.detail = d;
+      if (last) this.levelWait = this.levelRest;
+      f.detail = to;
       trimShadows(f.fig.root, this.skinnedDepth);
       // A level built since he was painted comes in his uniform: the toy look's paint goes on it too.
       if (f.toy) {
