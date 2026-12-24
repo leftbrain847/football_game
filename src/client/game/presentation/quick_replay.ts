@@ -10,14 +10,15 @@ import { toWorld, moveShown, type FieldSize } from '../../../game';
 import { DEFAULT_QUICK_REPLAY, framesAt, glideTo, losCrossedAt, planReplay, replayAt, replayKey, replayShot, replaySide, replayWorthy, type QuickReplayConfig, type ReplayCamera, type ReplayFacts, type ReplayPlan, type ReplayWhy } from '../../../game/presentation/quick_replay';
 import type { ReplayCaption } from '../../../game/presentation/replay_caption';
 import { applyLosShift } from '../los_shift';
-import type { Overlay } from '../world';
+import type { FieldCast, Overlay } from '../world';
 import './quick_replay.css';
 
-export const QUICK_REPLAY_WORDS = { tag: 'Replay', skip: 'Skip replay ▸' };
+export const QUICK_REPLAY_WORDS = { tag: 'Replay', skip: 'Skip replay ▸', top: 'Top play', topButton: 'Top play ▸' };
 
 /** What it needs of the field and the stage (./world.ts `FieldPlay`, ./stage.ts `Stage`). */
 export interface ReplayField {
-  replayFrom(view: RenderView): Team | null;
+  replayFrom(view: RenderView, cast?: FieldCast | null): Team | null;
+  cast(): FieldCast | null;
   frame(prev: RenderView, curr: RenderView, alpha: number, dtS: number, o: Overlay): void;
 }
 export interface ReplayStage { camera: any; device: 'phone' | 'desktop'; render(dtS: number): void }
@@ -34,6 +35,9 @@ export interface QuickReplayHost {
   onStop: () => void;
 }
 
+/** A snap kept to be shown again: its frames, what to show of them, and who played. */
+export interface SavedReplay { plan: ReplayPlan; states: readonly PlayState[]; config: ResolvedConfig; caption: ((id: string) => ReplayCaption) | null; cast: FieldCast | null }
+
 type Phase = 'idle' | 'armed' | 'in' | 'play' | 'out';
 
 export class QuickReplay {
@@ -44,6 +48,8 @@ export class QuickReplay {
   private states: readonly PlayState[] = [];
   private config: ResolvedConfig | null = null;
   private views = new Map<number, RenderView>();
+  private cast: FieldCast | null = null;
+  private done: (() => void) | null = null;
   private offense: Team = 0;
   private side: 1 | -1 = 1;
   private cam: ReplayCamera | null = null;
@@ -67,6 +73,8 @@ export class QuickReplay {
 
   /** Waiting to start or under way: the result stays up for it. */
   get busy(): boolean { return this.phase !== 'idle'; }
+  /** A kept snap is being shown (`show`), not the one just whistled. */
+  get showing(): boolean { return this.done !== null; }
   /** The field is the replay's now. */
   get drawing(): boolean { return this.phase === 'play' || this.phase === 'out'; }
 
@@ -75,18 +83,45 @@ export class QuickReplay {
     this.stop();
     const why = replayWorthy({ ...f, since: this.since }, this.cfg);
     this.since++;
-    if (!why || !states || states.length < 2) return null;
+    const saved = why && this.keep(f, states, config, caption);
+    if (!saved) return null;
+    this.load({ ...saved, cast: null });
+    this.phase = 'armed';
+    return why;
+  }
+
+  /** The snap just whistled as one to show again later, or null when there is no moment in it to show. */
+  keep(f: Pick<ReplayFacts, 'events' | 'yards'>, states: readonly PlayState[] | null, config: ResolvedConfig, caption: ((id: string) => ReplayCaption) | null = null): SavedReplay | null {
+    if (!states || states.length < 2) return null;
     const snap = states.find((s) => s.phase !== 'presnap');
     const key = replayKey(f.events, f.yards, losCrossedAt(states));
     if (!snap || !key || !states[0]!.disks.some((d) => d.id === key.id)) return null;
-    this.plan = planReplay(key, snap.timeMs, states[states.length - 1]!.timeMs, this.cfg);
-    this.states = states;
-    this.config = config;
-    this.caption = caption;
-    this.phase = 'armed';
+    return { plan: planReplay(key, snap.timeMs, states[states.length - 1]!.timeMs, this.cfg), states, config, caption, cast: this.host.field.cast() };
+  }
+
+  /** Show a kept snap now, over whatever stands on the field; `done` once, when it ends or is skipped (`finish`). */
+  show(r: SavedReplay, done: () => void): void {
+    this.stop();
+    this.load(r);
+    this.done = done;
+    this.sweep('in');
+  }
+
+  /** Skip a kept snap being shown. */
+  finish(): void {
+    const done = this.done;
+    this.stop();
+    done?.();
+  }
+
+  private load(r: SavedReplay): void {
+    this.plan = r.plan;
+    this.states = r.states;
+    this.config = r.config;
+    this.caption = r.caption;
+    this.cast = r.cast;
     this.at = 0;
     this.lastNow = null;
-    return why;
   }
 
   /**
@@ -105,6 +140,10 @@ export class QuickReplay {
     } else if (this.phase === 'play') {
       if (free && replayAt(this.plan!, this.at).done) this.sweep('out');
     } else if (free && this.at >= this.cfg.coverMs) {
+      if (this.done) {
+        this.finish();
+        return false;
+      }
       this.stop();
       return true;
     }
@@ -121,8 +160,8 @@ export class QuickReplay {
 
   private begin(): void {
     const first = framesAt(this.states, this.plan!.startMs);
-    const team = this.host.field.replayFrom(this.view(first.prev));
-    if (team === null) return this.stop();
+    const team = this.host.field.replayFrom(this.view(first.prev), this.cast ?? undefined);
+    if (team === null) return this.showing ? this.finish() : this.stop();
     this.phase = 'play';
     this.at = 0;
     this.offense = team;
@@ -130,7 +169,8 @@ export class QuickReplay {
     this.shownMs = this.plan!.startMs;
     this.shownTick = first.prev;
     this.side = replaySide(this.place(this.plan!.startMs)?.x ?? 0);
-    this.since = 0;
+    if (!this.showing) this.since = 0;
+    this.tag.textContent = this.showing ? QUICK_REPLAY_WORDS.top : QUICK_REPLAY_WORDS.tag;
     this.tag.className = 'qrp-tag show';
     this.say();
     this.host.onStart();
@@ -211,6 +251,8 @@ export class QuickReplay {
     this.tag.className = 'qrp-tag';
     this.words.className = 'qrp-words';
     this.caption = null;
+    this.cast = null;
+    this.done = null;
     if (was) this.host.onStop();
   }
 }
