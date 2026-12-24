@@ -73,9 +73,8 @@ export function gripOrDown(state: PlayState, carrier: Stone, tackler: Stone, con
     bestY: carrier.pos.y,
   };
   return {
-    ...state,
+    ...unblocked(state, [tackler.id], G),
     rng: b.state,
-    disks: state.disks.map((d) => (d.id === tackler.id ? { ...d, block: null } : d)),
     yac: { ...state.yac, grip },
     events: [...state.events, { type: 'wrap', tacklerId: tackler.id, carrierId: carrier.id, holders: 1, timeMs: now }],
   };
@@ -100,6 +99,26 @@ export function gripSpeed(grip: CarryGrip, now: number, config: ResolvedConfig):
   const u = bite > 0 ? Math.min(1, (now - grip.sinceMs) / bite) : 1;
   return Math.max(grip.slow, grip.from + (grip.slow - grip.from) * u);
 }
+
+/** Nobody blocks a man off a carrier he has hold of: these men are out of any block, and can't be picked up while it lasts. */
+function unblocked(state: PlayState, ids: readonly string[], G: TkGripConfig): PlayState {
+  const until = state.timeMs + G.maxMs + G.helpMs, line = state.line;
+  return {
+    ...state,
+    disks: state.disks.map((d) => (ids.includes(d.id) ? { ...d, block: null, shedUntilMs: until } : d)),
+    line: line && {
+      ...line,
+      engagements: line.engagements.filter((e) => !ids.includes(e.rusherId)),
+      freeUntil: { ...line.freeUntil, ...Object.fromEntries(ids.map((id) => [id, until])) },
+    },
+  };
+}
+
+/** Where a carry ends if it ends now: his spot, or further back up the field if a man has him and he got further while held. */
+export const furthest = (state: PlayState, carrier: Stone): number => (state.yac?.grip ? Math.max(carrier.pos.y, state.yac.grip.bestY) : carrier.pos.y);
+
+/** The play is over: nobody is holding anybody. */
+export const released = (state: PlayState): PlayState => (state.yac?.grip ? { ...state, yac: letGo(state.yac) } : state);
 
 /** Is this man hanging on the carrier? */
 export const isHolding = (yac: CarryState | null, id: string): boolean => !!yac?.grip?.holders.some((h) => h.id === id);
@@ -134,7 +153,7 @@ export function gripTick(state: PlayState, config: ResolvedConfig, down: Down): 
 
   const stunned = (d: Stone): boolean => d.stunUntilMs !== null && d.stunUntilMs > now;
   // A man a move has beaten is off him.
-  const kept = grip.holders.filter((h) => { const d = diskOf(state.disks, h.id); return !!d && !stunned(d); });
+  const kept = grip.holders.filter((h) => { const d = diskOf(state.disks, h.id); return !!d && !d.dormant && !stunned(d); });
   if (kept.length === 0) return { ...state, yac: letGo(yac) };
 
   const holders = kept.map((h) => ({ id: h.id, at: closeIn(h.at, r + sizeOf(config, diskOf(state.disks, h.id)!), (G.closeYps * config.sim.tickMs) / 1000) }));
@@ -164,9 +183,10 @@ export function gripTick(state: PlayState, config: ResolvedConfig, down: Down): 
   const spots = new Map(holders.map((h) => [h.id, h.at]));
   const disks = state.disks.map((d): Stone => {
     const at = spots.get(d.id);
-    return at ? { ...d, pos: { x: carrier.pos.x + at.x, y: carrier.pos.y + at.y }, vel: { x: carrier.vel.x, y: carrier.vel.y }, block: null } : d;
+    return at ? { ...d, pos: { x: carrier.pos.x + at.x, y: carrier.pos.y + at.y }, vel: { x: carrier.vel.x, y: carrier.vel.y } } : d;
   });
-  const s: PlayState = { ...state, disks, events, yac: { ...yac, grip: next } };
+  const on: PlayState = { ...state, disks, events, yac: { ...yac, grip: next } };
+  const s = joined ? unblocked(on, holders.slice(kept.length).map((h) => h.id), G) : on;
   const finished = finish >= config.next.tk.hit.finishPower;
   if (now < next.downAtMs && !finished) return s;
 
@@ -174,15 +194,24 @@ export function gripTick(state: PlayState, config: ResolvedConfig, down: Down): 
   if (next.loose) {
     return {
       ...s,
-      disks: disks.map((d) => (d.id === first.id ? { ...d, stunUntilMs: now + config.yac.tackle.missStunMs } : d)),
+      disks: s.disks.map((d) => (d.id === first.id ? { ...d, stunUntilMs: now + config.yac.tackle.missStunMs, shedUntilMs: now + config.yac.tackle.missStunMs } : d)),
       yac: letGo(yac),
       events: [...events, { type: 'brokenTackle', defenderId: first.id, timeMs: now }],
     };
   }
-  // Down, at his forward progress; the men who helped are named on the tackle.
-  const help = holders.slice(1).map((h) => h.id);
-  const end = down({ ...s, yac: letGo(yac) }, { ...carrier, pos: { x: carrier.pos.x, y: next.bestY } }, first, config, 'wrap', (finished ? jarFactor(finish, config) : config.next.tk.hit.wrapJar) * (1 + G.stripPerHelper * help.length));
-  return help.length ? tag(end, { helperIds: help, ...(finished ? { hit: finish } : {}) }) : end;
+  return finishHeld(s, first, config, down, finished ? finish : null);
+}
+
+/**
+ * A held carrier goes down now, to `tackler` (one of the men on him, or a man who has just dived in), at his forward
+ * progress; the others on him are named as helpers. `hit`: how hard the man who ended it hit him, if that is what did.
+ */
+export function finishHeld(state: PlayState, tackler: Stone, config: ResolvedConfig, down: Down, hit: number | null = null): PlayState {
+  const carrier = state.yac?.grip && diskOf(state.disks, state.yac.carrierId);
+  if (!carrier) return state;
+  const help = state.yac!.grip!.holders.map((h) => h.id).filter((id) => id !== tackler.id);
+  const end = down(released(state), { ...carrier, pos: { x: carrier.pos.x, y: furthest(state, carrier) } }, tackler, config, 'wrap', (hit === null ? config.next.tk.hit.wrapJar : jarFactor(hit, config)) * (1 + config.next.tk.grip.stripPerHelper * help.length));
+  return help.length ? tag(end, { helperIds: help, ...(hit === null ? {} : { hit }) }) : end;
 }
 
 function letGo(yac: CarryState): CarryState {
