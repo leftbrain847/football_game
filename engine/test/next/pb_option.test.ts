@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyPresnapInputs, createPlay, optionKeyOf, resolveConfig, runPlay, step, DEFAULT_GAME_CONFIG, type DeepPartial, type GameConfig, type PlayState, type PlayerInput, type ResolvedConfig, type RunPlayResult } from '../../src';
+import { applyPresnapInputs, createPlay, optionCommands, optionKeyOf, resolveConfig, runPlay, step, DEFAULT_GAME_CONFIG, type DeepPartial, type GameConfig, type PlayState, type PlayerInput, type ResolvedConfig, type RunPlayResult } from '../../src';
 import { DEFAULT_NEXT_PB } from '../../src/config/next/pb';
 
 const on = (o: DeepPartial<GameConfig> = {}): ResolvedConfig => resolveConfig(DEFAULT_GAME_CONFIG, { next: { pb: { enabled: true } } }, o);
@@ -63,8 +63,8 @@ describe('the read', () => {
     };
     expect(at(1, 'readOption').across).toBeLessThan(-1);
     expect(at(0, 'readOption').across).toBeGreaterThan(-0.5);
-    expect(at(1, 'rpoSlant').deep).toBeLessThan(-1.5);
-    expect(at(0, 'rpoSlant').deep).toBeGreaterThan(-1);
+    expect(at(1, 'rpoGlance').deep).toBeLessThan(-1.5);
+    expect(at(0, 'rpoGlance').deep).toBeGreaterThan(-1);
   });
 });
 
@@ -82,7 +82,7 @@ describe('give, keep, throw (a person)', () => {
     }
   });
 
-  it('a stick push keeps a read option: the QB is the runner; a push held from before the snap waits for the tell', () => {
+  it('a stick push keeps a read option: the QB is the runner; a push made the moment it is snapped waits for the tell', () => {
     for (const id of READS) {
       const c = mine(1);
       const r = run(c, id, 2, (s) => (s.phase === 'live' && s.option?.stage === 'ride' ? [{ type: 'qbMove', x: -1, y: 0 }] : []));
@@ -128,10 +128,52 @@ describe('give, keep, throw (a person)', () => {
     }
   });
 
+  it('once an RPO is caught, or the QB tucks it, the key plays the ball: he has no orders left', () => {
+    for (const crash of [0, 1]) {
+      const c = mine(crash);
+      for (const id of RPOS) for (const how of ['throw', 'scramble'] as const) {
+        let s = step(createPlay(c, setup(1)), [{ type: 'callPlay', playId: id }, { type: 'snap' }], c), sent = false, seen = 0;
+        while (s.phase === 'live') {
+          const go: boolean = !sent && since(s) >= 750;
+          sent ||= go;
+          const target = s.call.type === 'pass' ? s.call.option!.targetId! : '';
+          s = step(s, go ? [how === 'throw' ? { type: 'throw', receiverId: target } : { type: 'scramble' }] : [], c);
+          if (s.phase !== 'live' || !s.yac) continue;
+          seen++;
+          expect(optionCommands(s, c)?.[s.option!.keyId!]).toBeUndefined();
+        }
+        if (how === 'scramble') expect(seen).toBeGreaterThan(0);
+      }
+    }
+  });
+
   it('nobody can sit on a pulled RPO: held, it is a pass rush like any other', () => {
     const c = mine(1);
-    const ends = [1, 2, 3, 4, 5, 6].map((seed) => run(c, 'rpoSlant', seed, (s) => (s.phase === 'live' && s.option?.stage === 'ride' && since(s) >= 300 ? [{ type: 'qbMove', x: 0.4, y: 0 }] : [])).state.result!);
+    const ends = [1, 2, 3, 4, 5, 6].map((seed) => run(c, 'rpoGlance', seed, (s) => (s.phase === 'live' && s.option?.stage === 'ride' && since(s) >= 300 ? [{ type: 'qbMove', x: 0.4, y: 0 }] : [])).state.result!);
     expect(ends.filter((e) => e.kind === 'sack').length).toBeGreaterThan(2);
+  });
+});
+
+describe('changes at the line', () => {
+  it('a route or a motion given to the back does not cost him the ball', () => {
+    const c = mine(0);
+    for (const id of OPTIONS) for (const change of [{ type: 'setRoute', diskId: 'o5', routeId: 'flat' }, { type: 'setMotion', diskId: 'o5', motionId: 'jet' }] as PlayerInput[]) {
+      let given = 0;
+      for (let seed = 1; seed <= 10; seed++) {
+        const r = runPlay({ config: c, setup: setup(seed), inputs: [{ tick: 0, input: { type: 'callPlay', playId: id } }, { tick: 0, input: change }, { tick: snapAt, input: { type: 'snap' } }] });
+        if (events(r).some((e) => e.type === 'handoff')) given++;
+      }
+      expect(given, `${id} ${change.type}`).toBe(10);
+    }
+  });
+
+  it('a pull is no free pitch: nobody takes a lateral until the fake is over', () => {
+    const c = mine(1);
+    for (const id of OPTIONS) {
+      const r = run(c, id, 4, (s) => (since(s) < 300 ? [] : s.yac ? [{ type: 'lateral', receiverId: 'o5' }] : since(s) < 900 ? [{ type: 'scramble' }] : []));
+      const tuck = events(r).find((e) => e.type === 'scramble')!, pitch = events(r).find((e) => e.type === 'lateral');
+      if (pitch) expect(pitch.timeMs - tuck.timeMs).toBeGreaterThanOrEqual(c.next.pb.option.noPitchMs);
+    }
   });
 });
 
@@ -148,6 +190,21 @@ describe('it plays like football', () => {
       return [{ type: 'throw', receiverId: s.call.option!.targetId! }];
     }).state.result!.yards);
     expect(avg(read)).toBeGreaterThan(avg(give));
+  });
+
+  it('into a crash the read option\'s keep loses ground less often than the give (a person going round the end, 60 snaps)', () => {
+    const c = mine(1);
+    const seeds = Array.from({ length: 60 }, (_, i) => i + 1);
+    const stuffed = (xs: number[]) => xs.filter((y) => y <= 0).length;
+    const give = seeds.map((seed) => run(c, 'readOption', seed).state.result!.yards);
+    const keep = seeds.map((seed) => run(c, 'readOption', seed, (s) => {
+      const key = s.disks.find((d) => d.id === s.option?.keyId);
+      if (!key) return [];
+      const side = Math.sign(key.home.x - s.spotX), qb = s.disks.find((d) => d.id === 'o0')!;
+      if (!s.yac) return since(s) >= 500 ? [{ type: 'qbMove', x: side, y: 0 }] : [];
+      return [{ type: 'steer', ...((qb.pos.x - key.home.x) * side < 1.5 ? { x: side, y: qb.pos.y < s.losY - 2.5 ? 0.5 : 0.35 } : { x: 0, y: 1 }) }];
+    }).state.result!.yards);
+    expect(stuffed(keep)).toBeLessThan(stuffed(give));
   });
 
   it('an engine QB runs them too, mostly reading right, both ways, and a flipped one', () => {

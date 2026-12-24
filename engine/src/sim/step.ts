@@ -13,6 +13,8 @@ import { throwAway, throwTo, throwToSpot } from './throwBall';
 import { yacTick } from './yac';
 import { drillTick } from './drill';
 import { moveTick, setPace, startMove } from './moves';
+import { rhythmTick } from './next/bc_chain';
+import { aiReach, reachTick, startReach } from './next/bc_reach';
 import { stumbleTick } from './next/bc_stumble';
 import { aiMoveTick } from './aiMoves';
 import { startLine, trenchTick } from './trenches';
@@ -23,10 +25,14 @@ import { adjustRoutesTick } from './next/mn_adjust';
 import { handoffTick, rereadLane } from './run';
 import type { PlayState } from './state';
 import { callCatch } from './next/ct_catch';
-import { noThrow, optionTick, riding } from './next/pb_option';
+import { noPitch, noThrow, optionTick, riding } from './next/pb_option';
+import { screenTick, setting } from './next/pb_screen';
+import { noWidePitch, wideTick } from './next/pb_wide';
 import { applyHumanInputs, joinRush } from './human';
+import { duCatchTick, duFeetTick, duHitTick } from './next/du_ball';
 import { duRushTick } from './next/du_rush';
 import { pocketCross, setQbMove } from './pocket';
+import { startPump } from './next/qb_pump';
 
 /**
  * Advance the play by `dt` ms (default one tick), as whole fixed ticks so the
@@ -64,6 +70,7 @@ function stepTick(state: PlayState, inputs: PlayerInput[], config: ResolvedConfi
     if (s.qb.decision !== null) s = { ...s, qb: { ...s.qb, decision: null } };
     for (const input of inputs) {
       if (input.type === 'steer') s = { ...s, control: { x: input.x, y: input.y } };
+      else if (input.type === 'lateral' && (noPitch(s, config) || noWidePitch(s, config))) continue;
       else if (input.type === 'lateral') s = lateral(s, input.receiverId, config);
       else if (input.type === 'move') s = startMove(s, input.move, input.dir, config);
       else if (input.type === 'catchCall') s = callCatch(s, input.call, config);
@@ -75,16 +82,19 @@ function stepTick(state: PlayState, inputs: PlayerInput[], config: ResolvedConfi
       else if (input.type === 'throwAt') s = throwToSpot(s, { x: input.x, y: input.y }, config, input.style, input.speedYdsPerS);
       else if (input.type === 'throwAway') s = throwAway(s, config);
       else if (input.type === 'scramble') s = startScramble(s, config);
+      else if (input.type === 'pumpFake') s = startPump(s, input.x, input.y, config);
       else if (input.type === 'qbMove') s = setQbMove(s, input.x, input.y, config);
     }
     if (s.yac && config.yac.lateral.aiChancePerTick > 0) s = aiLateralTick(s, config);
     // An engine-run carrier's own moves (`moves.ai`; never one a person drives).
+    if (config.next.bc.enabled && s.yac && aiReach(s, config)) s = startReach(s, config);
     if (s.yac && s.phase === 'live') s = aiMoveTick(s, config);
     // Receivers who adjust (`next.mn.adjust`): before the QB looks.
     if (s.phase === 'live' && config.next.mn.enabled && config.next.mn.adjust.enabled) s = adjustRoutesTick(s, config);
     // A read option or an RPO (`sim/next/pb_option.ts`): give, keep or pull; the QB's own reads wait for it.
     if (s.phase === 'live' && s.option) s = optionTick(s, config, { keep: scrambleNow, startLine });
-    if (s.phase === 'live' && s.call.type === 'pass' && !riding(s)) s = qbTick(s, config);
+    if (s.phase === 'live' && s.screen) s = screenTick(s, config, throwTo);
+    if (s.phase === 'live' && s.call.type === 'pass' && !riding(s) && !(s.screen && setting(s, config))) s = qbTick(s, config);
     if (s.phase === 'live') s = joinRush(s, config);
   }
   s = s.phase !== 'resolved' ? moveDisks(s, config, config.sim.tickMs) : { ...s, tick: s.tick + 1, timeMs: s.timeMs + config.sim.tickMs };
@@ -92,7 +102,7 @@ function stepTick(state: PlayState, inputs: PlayerInput[], config: ResolvedConfi
   if (s.phase === 'live' && s.qb.move) s = pocketCross(s);
 
   if (hike) s = snap(s, config);
-  if (s.phase === 'live') s = rereadLane(handoffTick(s, config), config);
+  if (s.phase === 'live') s = rereadLane(s.wide ? wideTick(s, config) : handoffTick(s, config), config);
   if (s.phase === 'live') s = duRushTick(trenchTick(s, config), config);
   // Bodies don't overlap (`body.collision`): after everyone has moved and the blocks are placed.
   if (s.phase === 'live') s = separate(s, config);
@@ -100,11 +110,14 @@ function stepTick(state: PlayState, inputs: PlayerInput[], config: ResolvedConfi
   if (s.atLine && s.phase === 'live') s = lineTick(s, config);
   // Drill rows (`config/drill.ts`): wake, spawn and drop before the tackles are tried.
   if (s.phase === 'live' && s.drill) s = drillTick(s, config);
-  if (s.phase === 'live') s = s.yac ? yacTick(s, config) : arriveBall(s, config);
+  if (s.phase === 'live') s = duHitTick(duFeetTick(s, config), config);
+  if (s.phase === 'live') s = s.yac ? yacTick(s, config) : duCatchTick(s, arriveBall(s, config), config);
   const move = s.moves?.active ?? null;
   if (s.phase === 'live') s = moveTick(s, config);
   // Next gameplay: the carrier's stumbles (`sim/next/bc_stumble.ts`).
   if (config.next.bc.enabled || s.stumble) s = stumbleTick(s, move, config);
+  if (config.next.bc.enabled) s = rhythmTick(s, config);
+  if (s.reach) s = reachTick(s, config);
   const overtime = s.timeMs - (s.snapTimeMs ?? s.timeMs) >= config.sim.maxPlayDurationMs;
   if (s.phase === 'live' && !s.yac && s.ball.status !== 'inFlight' && overtime) s = endPlay(s, 'noContest', 'timeout', config);
   return s.phase === 'resolved' ? s : observe(s, config);
