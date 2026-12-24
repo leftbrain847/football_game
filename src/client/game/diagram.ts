@@ -9,6 +9,8 @@ import {
   isReceiver,
   optionCallOf,
   runDefOf,
+  screenLines,
+  wideLines,
   pathFor,
   type PlayState,
   type ResolvedConfig,
@@ -37,7 +39,11 @@ export const DEFAULT_DIAGRAM: DiagramConfig = {
 
 /** Each receiver's route as it would run from where he stands (with a tail on routes that keep going). */
 export function routeLines(state: PlayState, config: ResolvedConfig, tailYds: number): { id: string; points: Vec[] }[] {
+  // A screen's target has a path of his own (engine/src/sim/next/pb_screen.ts), not a library route.
+  const own = state.playId ? screenLines(state, config) : [];
   return state.disks.filter(isReceiver).flatMap((d) => {
+    const mine = own.find((l) => l.id === d.id);
+    if (mine) return [mine];
     const def = findPath(config.routes.entries, d.routeId);
     if (!def) return [];
     const path = pathFor(d, def, 'route', 'live', { losY: state.losY, timeMs: 0, spotX: state.spotX }, config);
@@ -99,7 +105,10 @@ export function playDiagram(fresh: PlayState, playId: string, config: ResolvedCo
   const lines: (SvgNode | null)[] = [];
   if (s.call.type === 'run') {
     const run = runLine(s, config), k = cls((designedCarrierOf(s, config) ?? s.disks.find((d) => d.role === 'RB'))?.id);
-    lines.push(h('path', { d: path(run), fill: 'none', stroke: c.colors.run, 'stroke-width': 1.8, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', ...k }), arrow(run, c.colors.run, k));
+    // A receiver carry (jet sweep, end-around, reverse): his path and the back's fake.
+    const wide = wideLines(s, config);
+    for (const l of wide) lines.push(h('path', { d: path(l.points), fill: 'none', stroke: c.colors.run, 'stroke-width': 1.8, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', ...(l.id === wide[wide.length - 1]!.id ? {} : { 'stroke-dasharray': '2 2' }), ...cls(l.id) }), arrow(l.points, c.colors.run, cls(l.id)));
+    if (!wide.length) lines.push(h('path', { d: path(run), fill: 'none', stroke: c.colors.run, 'stroke-width': 1.8, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', ...k }), arrow(run, c.colors.run, k));
   } else {
     // An option's run (a read option, an RPO) is drawn with its routes.
     const option = optionCallOf(s);

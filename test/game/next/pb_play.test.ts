@@ -21,7 +21,7 @@ describe('an option play on the screen', () => {
   it('called, hiked and left alone: the hint says what to read, the back gets it, and he is yours to steer', async () => {
     await lined();
     expect(game().play().call).toMatchObject({ type: 'pass', option: { kind: 'read' } });
-    expect(rec.hints.some((h) => h.includes(OPTION_CUE.hints.read))).toBe(true);
+    expect(rec.hints.some((h) => h.includes('watch '))).toBe(true);
     key(' ');
     await vi.advanceTimersByTimeAsync(300);
     expect(rec.hints).toContain(OPTION_CUE.hints.liveRead);
@@ -32,7 +32,9 @@ describe('an option play on the screen', () => {
 
   it('with the feature off the play is not on offer', async () => {
     await lined(false);
-    expect(game().play().playId).not.toBe('readOption');
-    expect(game().play().call).not.toHaveProperty('option');
+    // Key 8 is past the seven standard runs: nothing is called, and key 7 still is the draw.
+    expect(game().play().playId).toBeNull();
+    key('7');
+    expect(game().play().playId).toBe('draw');
   }, 60000);
 });

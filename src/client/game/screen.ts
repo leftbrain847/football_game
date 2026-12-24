@@ -26,6 +26,7 @@ import {
   applyPlay,
   houseRuling,
   isReceiver,
+  runDefOf,
   renderView,
   type PlayDef,
   type PlaySetup,
@@ -204,7 +205,7 @@ import {
 } from '../../game';
 import { backBy, cameraView, carryShift, drawnView, drawShift, endRep, OKLAHOMA, oklahomaSnap, onBy, repPoints, scoreEvents, startOklahoma, type OklahomaSession } from '../../game/oklahoma';
 import { ageOf, DEFAULT_MILESTONE_CONFIG, figureBodiesOf, jerseysOf, kickersOf, milestoneText, pickMilestone, shortName, snapMilestones, withoutPlayers, type GameBox, type GameMilestones, type Milestone, type PlayerId, type Position, type TeamLineup } from '../../franchise';
-import { axisOfPlay, difficultyLayer, guideOpacity, type DifficultySide } from '../../game/difficulty';
+import { axisOfPlay, difficultyLayer, edgeOf, guideOpacity, type DifficultySide } from '../../game/difficulty';
 import { runHoleDots, type RunHoleDot } from '../../game/run_guide';
 import { sideWords, thumbSides, thumbsLine } from '../../game/two_thumbs';
 import { POCKET_IDLE, pocketStep, pocketTick, type PocketStickState } from '../../game/pocket_stick';
@@ -251,7 +252,7 @@ import { drawPrecip } from './next/weather';
 import { luminance } from '../../game/team_paint';
 import { qbBodyCue, qbBodyNote } from '../../game/next/qb_cue';
 import { smartPlay } from '../../game/next/ao_calls';
-import { optionCue, optionHint, OPTION_CUE, pbKind, pickerBook } from '../../game/next/pb_screen';
+import { guidedRun, optionCue, pbHint, OPTION_CUE, pbAxis, pbKind, pickerBook } from '../../game/next/pb_screen';
 import { StaminaTrack, windedWord } from '../../game/next/wx_stamina';
 import { NEXT_PT } from '../../game/next/pt';
 import { QUICK_REPLAY_WORDS, QuickReplay } from './presentation/quick_replay';
@@ -1377,7 +1378,7 @@ export function runGame(
   let markers: EdgeMarker[] = [];
   /** The difficulty layer for a snap whose offense called `id`: the setting for its kind of play, from your side of the ball. */
   const difficultyFor = (id: string, side: DifficultySide): DeepPartial<LayeredConfig>[] => {
-    const type = base.plays.entries.find((x) => x.id === id)?.type ?? pbKind(id) ?? designOf(id)?.program.kind ?? (aiPlay?.playId === id ? aiPlay.entry?.program.kind : undefined) ?? (repRun && repPlayId(repRun.play) === id ? repPlayType(repRun.play, base) : undefined);
+    const type = base.plays.entries.find((x) => x.id === id)?.type ?? pbAxis(id, (k) => edgeOf(difficulty, axisOfPlay(k), side)) ?? designOf(id)?.program.kind ?? (aiPlay?.playId === id ? aiPlay.entry?.program.kind : undefined) ?? (repRun && repPlayId(repRun.play) === id ? repPlayType(repRun.play, base) : undefined);
     return type ? [difficultyLayer(base, difficulty, axisOfPlay(type), side)] : [];
   };
   /** The screen's layers on a league snap you play (`LeagueGame.lineUp`), as on any snap played here: difficulty, pace, run realism. */
@@ -2153,7 +2154,7 @@ export function runGame(
     } else hud.controls(...(car ? [hud.routeChips('', [], null, () => {}, () => {}, undefined, callout, car)] : []));
     // Where the d-pad calls plays, the call is named (it changes under your thumb), and ⇄ when it is flipped.
     const called = canFlip() ? `${playName(lg ? (lgPick ?? playId) : playId)}${flip ? ' ⇄' : ''} · ` : '';
-    hint(called + (optionHint(curr) ?? (curr.call.type === 'run' ? 'Tap HIKE · then steer with the run stick' : throwControl === 'tap' ? 'Tap HIKE · then tap the field or a dot to throw · hold for a bullet · tap a receiver for routes' : throwControl === 'flick' ? 'Tap HIKE · then flick from the throw stick · tap a receiver for routes' : 'Tap HIKE · then pull back to throw · tap a receiver for routes')));
+    hint(called + (pbHint(curr, cfg(), pbGuide()) ?? (curr.call.type === 'run' ? 'Tap HIKE · then steer with the run stick' : throwControl === 'tap' ? 'Tap HIKE · then tap the field or a dot to throw · hold for a bullet · tap a receiver for routes' : throwControl === 'flick' ? 'Tap HIKE · then flick from the throw stick · tap a receiver for routes' : 'Tap HIKE · then pull back to throw · tap a receiver for routes')));
   }
 
   // --- the flow -----------------------------------------------------------------------------------------------------
@@ -2730,7 +2731,7 @@ export function runGame(
       watchControls();
     } else if (yours()) {
       hud.controls();
-      hint(drillRun ? '' : optionHint(curr) ?? (curr.call.type === 'run' ? 'Dial steers · tap to pitch it' : 'Throw when a dot lights up'));
+      hint(drillRun ? '' : pbHint(curr, cfg(), pbGuide()) ?? (curr.call.type === 'run' ? 'Dial steers · tap to pitch it' : 'Throw when a dot lights up'));
     } else {
       defenseLiveControls();
       hint('Dial steers · tap the field to switch');
@@ -3535,9 +3536,10 @@ export function runGame(
 
   /** The run guide's hole dots (A9): your run, before the snap, at the play's designed hole (`RunPlayDef.hole`). */
   function runHolesNow(): RunHoleDot[] {
-    const c = curr.call;
-    if (!yours() || curr.phase !== 'presnap' || c.type !== 'run') return [];
-    const def = cfg().run.plays.find((p) => p.id === c.runId);
+    // An option play shows the hole of the run it may become, a reverse the one the ball ends up at (src/game/next/pb_screen.ts).
+    const c = guidedRun(curr, cfg());
+    if (!yours() || curr.phase !== 'presnap' || !c) return [];
+    const def = runDefOf(cfg(), c.runId);
     return def && !drillRun ? runHoleDots({ losY: curr.losY, spotX: curr.spotX, dir: c.dir, hole: def.hole }, guideOpacity('run', difficulty.run)) : [];
   }
 
@@ -3721,11 +3723,12 @@ export function runGame(
     return figureMarks(highlight, followedSpots(), involvedIds(curr, currV.players), painted());
   }
 
+  /** How much help the called play's level gives, as the pass dots and the run guide have it. */
+  const pbGuide = (): number => { const kind = pbKind(playId) ?? 'pass'; return guideOpacity(kind, difficulty[kind]); };
   /** An option play's man to read (src/game/next/pb_screen.ts): READ over him, then what his choice asks for. */
   function drawOptionCue(w: number, h: number, alpha: number): void {
     if (!yours() || watching) return;
-    const def = pbKind(playId) ?? 'pass';
-    const cue = optionCue(curr, cfg(), guideOpacity(def, difficulty[def]));
+    const cue = optionCue(curr, cfg(), pbGuide());
     const p = cue && currV.players.find((x) => x.id === cue.id);
     if (!cue || !p) return;
     const a = prevV.players.find((x) => x.id === cue.id)?.pos ?? p.pos;
