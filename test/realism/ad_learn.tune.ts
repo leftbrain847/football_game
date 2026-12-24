@@ -11,7 +11,7 @@ import { lineupFor, matchLineups, withPersonnel } from '../../src/franchise';
  */
 const base = DEFAULT_GAME_CONFIG;
 const HABITS: Record<string, string[]> = { run: ['insideZone', 'power', 'outsideZone', 'draw'], short: ['slants', 'stick', 'curlFlat'], medium: ['mesh', 'smash', 'drive'], deep: ['fourVerticals'], fake: ['paBoot'], onePlay: ['slants'] };
-const PROBES: Record<string, string[]> = { ...HABITS };
+const PROBES = HABITS;
 
 it('smarter defense: habits and their answers', { timeout: 7_200_000 }, () => {
   const snaps = Number(process.env.SNAPS ?? 200), on: DeepPartial<LayeredConfig> = { next: { ad: { enabled: true, learn: JSON.parse(process.env.OVER ?? '{}') } } };
@@ -43,13 +43,13 @@ it('smarter defense: habits and their answers', { timeout: 7_200_000 }, () => {
     const m = epa / snaps;
     return { epa: m, yds: yds / snaps, se: Math.sqrt((sq / snaps - m * m) / snaps) };
   };
-  const off = Object.fromEntries(Object.entries(PROBES).map(([k, p]) => [k, cell(p, null, 5000)]));
+  const off = Object.fromEntries(Object.entries(PROBES).map(([k, p]) => [k, cell(p, null, 50_000)]));
   rows.push(`${'film \\ call'.padEnd(12)}${Object.keys(PROBES).map((k) => k.padStart(16)).join('')}`, `${'(not learning)'.padEnd(12)}${Object.values(off).map((c) => `${c.epa.toFixed(2)} ${c.yds.toFixed(1)}y`.padStart(16)).join('')}`);
   for (const [habit, plays] of Object.entries(HABITS)) {
     // A game's worth of the habit (16 snaps), as the defense saw it.
     const film: AdSnap[] = [];
     for (let i = 0; i < 16; i++) { const s = run(plays[i % plays.length]!, i, film).snap; if (s) film.push(s); }
-    rows.push(`${habit.padEnd(12)}${Object.entries(PROBES).map(([k, p]) => { const c = cell(p, film, 5000); return `${(c.epa - off[k]!.epa).toFixed(2)} ${(c.yds - off[k]!.yds).toFixed(1)}y`.padStart(16); }).join('')}`);
+    rows.push(`${habit.padEnd(12)}${Object.entries(PROBES).map(([k, p]) => { const c = cell(p, film, 50_000); return `${(c.epa - off[k]!.epa).toFixed(2)} ${(c.yds - off[k]!.yds).toFixed(1)}y`.padStart(16); }).join('')}`);
   }
   console.log(rows.join('\n'), `\nse of a cell's EPA about ${off.run!.se.toFixed(2)} (run) ${off.short!.se.toFixed(2)} (short)`);
 });
