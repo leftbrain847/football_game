@@ -7,6 +7,7 @@
 import type { ResolvedConfig } from '../../config/game';
 import { clamp, distance } from '../../math/vec';
 import { diskParams } from '../diskParams';
+import { fieldLength } from '../field';
 import { sideDraw } from '../learning';
 import { ratingDelta } from '../ratings';
 import { compareIds, diskOf, type PlayState, type Stone } from '../state';
@@ -45,7 +46,9 @@ export function shotCommands(state: PlayState, config: ResolvedConfig): Record<s
   const C = config.next.pb.shot, t = state.timeMs - (state.snapTimeMs ?? state.timeMs);
   if (t < C.seeMs) return null;
   const out: Record<string, SteerCommand> = {};
-  const go = (d: Stone, x: number, y: number, share: number): void => void (out[d.id] = { type: 'seek', point: { x, y }, speed: diskParams(config, d).maxSpeed * share, arrive: true });
+  // A safety who was sent after the passer goes, and nobody is sent past the end line.
+  const end = fieldLength(config.sport) - 1;
+  const go = (d: Stone, x: number, y: number, share: number): void => void (state.line?.rushers.includes(d.id) || (out[d.id] = { type: 'seek', point: { x, y: Math.min(y, end) }, speed: diskParams(config, d).maxSpeed * share, arrive: true }));
   const deep = s.deepId === null ? undefined : diskOf(state.disks, s.deepId), cap = s.capId === null ? undefined : diskOf(state.disks, s.capId);
   if (t < C.biteMs) {
     for (const id of s.biters) {

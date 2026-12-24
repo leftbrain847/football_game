@@ -117,8 +117,10 @@ export interface NextPbConfig {
     reverseY: number;
     /** Linebackers go with the fake at this share of their speed until the receiver has the ball. */
     biteSpeed: number;
+    /** With no fake to carry out, the back leads: from `fromMs` he takes the free man nearest a spot this far to the side and past the line, within `reachYds` of it. */
+    lead: { fromMs: number; x: number; y: number; reachYds: number };
     /** One defender sets the edge `edgeYds` out and `pastYds` past the line, from `jetMs` after the snap on a jet sweep, `fooledMs` behind a fake (at the exchange at the latest). */
-    force: { jetMs: number; fooledMs: number; edgeYds: number; pastYds: number };
+    force: { jetMs: number; fooledMs: number; edgeYds: number; pastYds: number; /** The runner is this far outside him: he lets go and chases. */ passedYds: number };
   };
   shot: {
     /** Chance each safety comes up at the fake, less `perAwareness` per point of his awareness edge, held to the limits. */
@@ -238,7 +240,7 @@ export const DEFAULT_NEXT_PB: NextPbConfig = {
     keepOutsideYds: 2,
     stalk: { reachYds: 14, gapYds: 1.8 },
   },
-  wide: { meshYds: 1.8, carrySpeed: 0.9, lateMs: 2200, reverseY: -4.2, biteSpeed: 0.5, force: { jetMs: 450, fooledMs: 1100, edgeYds: 9, pastYds: 0.5 } },
+  wide: { meshYds: 1.8, carrySpeed: 0.9, lateMs: 2200, reverseY: -4.2, biteSpeed: 0.5, lead: { fromMs: 0, x: 7, y: 1, reachYds: 6 }, force: { jetMs: 450, fooledMs: 1100, edgeYds: 9, pastYds: 0.5, passedYds: 1 } },
   shot: { biteChance: 0.3, perAwareness: 0.35, minChance: 0.1, maxChance: 0.8, seeMs: 250, biteMs: 1100, speed: 0.8, depthYds: 4, capYds: 5, capFloorYds: 19, capInside: 0.1, capLeadS: 0.5 },
   screen: { gapYds: 2.4, reachYds: 16, blockGapYds: 1.6 },
 };

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createPlay, resolveConfig, runPlay, step, DEFAULT_GAME_CONFIG, type DeepPartial, type GameConfig, type PlayState, type PlayerInput, type ResolvedConfig } from '../../src';
+import { createPlay, resolveConfig, runPlay, shotCommands, step, DEFAULT_GAME_CONFIG, type DeepPartial, type GameConfig, type PlayState, type PlayerInput, type ResolvedConfig } from '../../src';
 import { DEFAULT_NEXT_PB } from '../../src/config/next/pb';
 
 const on = (o: DeepPartial<GameConfig> = {}): ResolvedConfig => resolveConfig(DEFAULT_GAME_CONFIG, { next: { pb: { enabled: true } }, qb: { policy: 'player' } }, o);
@@ -45,7 +45,6 @@ describe('shot plays', () => {
     };
     for (const e of SHOTS) {
       const up = avg(c(1), 'o1', e.id), back = avg(c(0), 'o1', e.id), dig = (b: number) => avg(c(b), 'o2', e.id);
-      console.log(e.id, up, back, dig(1), dig(0));
       expect(up.yds, e.id).toBeGreaterThan(back.yds + 4);
       expect(up.yds, e.id).toBeGreaterThan(dig(1).yds + 4);
       // Stayed: the shorter man is the play that works more often.
@@ -57,9 +56,33 @@ describe('shot plays', () => {
     const c = bites(0);
     const s = start(c, 'paPostCross', 2);
     expect(s.shot!.deepId).toBe('o1');
+    // How far past the deep man he is after 1.8 s, with the orders and without them.
+    const over = (cfg: ResolvedConfig) => {
+      let sum = 0;
+      for (let seed = 1; seed <= 20; seed++) {
+        let p = start(cfg, 'paPostCross', seed);
+        const { deepId, capId } = p.shot!;
+        while (p.phase === 'live' && since(p) < 1800) p = step(cfg === c ? p : { ...p, shot: { ...p.shot!, capId: null } }, [], cfg);
+        const [deep, cap] = [deepId, capId].map((id) => p.disks.find((d) => d.id === id)!) as [PlayState['disks'][number], PlayState['disks'][number]];
+        sum += Math.hypot(cap.pos.x - deep.pos.x, cap.pos.y - deep.pos.y);
+      }
+      return sum / 20;
+    };
+    expect(over(c)).toBeLessThan(over(bites(0)) - 1);
     expect(s.disks.find((d) => d.id === s.shot!.capId)!.role).toBe('S');
     const other = step(createPlay(c, setup(2)), [{ type: 'callPlay', playId: 'paPostCross' }, { type: 'setRoute', diskId: 'o1', routeId: 'hitch' }, { type: 'snap' }], c);
     expect(other.shot).toMatchObject({ deepId: null, capId: null });
+  });
+
+  it('a safety sent after the passer rushes him, bite or not', () => {
+    for (const chance of [0, 1]) {
+      const c = bites(chance);
+      let s = start(c, 'paPostCross', 2);
+      s = { ...s, line: { ...s.line!, rushers: [...s.line!.rushers, ...s.disks.filter((d) => d.role === 'S').map((d) => d.id)] } };
+      while (s.phase === 'live' && since(s) < 600) s = step(s, [], c);
+      expect(s.phase).toBe('live');
+      expect(Object.keys(shotCommands(s, c) ?? {})).toEqual([]);
+    }
   });
 
   it('is a play action: the back carries out the fake, no other play has the state, and it replays', () => {

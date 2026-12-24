@@ -7,7 +7,8 @@
 - 21:24 | stretch built on pb-shot_plays: PA post-cross. Tried and dropped: a seam and a flood (the safeties made no difference to them) and a slot post (27 yd a snap for a scripted reader at Pro: a money play).
 - 21:33 | item 24 reviewed: FAIL on a pitch in a reverse's first half (a touchdown button), now fixed with the rest: a man sets the edge, receivers carry at 0.9 of their speed, a screen stays with the man it was called for.
 - 21:40 | 441 retuned on TQ's harness and reviewed again at 751640a3: PASS WITH NITS. Its findings are fixed (the key let go of his orders late after a catch or a tuck; the RPO tag follows the harder setting).
-- 21:47 | item 24 reviewed again at 4e4efe56: PASS WITH NITS, fixed (the edge man lets go once the ball is pitched on; no stuck reverse after motion). Shot plays reviewed at 11a6008b: PASS WITH NITS; the deep ball paid as well when they stayed. Fixed: a safety who stays now goes over the top. At Pro, EPA a snap: they come up, deep 1.31 and short 0.37; they stay, deep 0.28 and short 0.75.
+- 21:47 | item 24 reviewed again at 4e4efe56: PASS WITH NITS, fixed (the edge man lets go once the ball is pitched on; no stuck reverse after motion). Shot plays reviewed at 11a6008b: PASS WITH NITS; the deep ball paid as well when they stayed. Fixed: a safety who stays now goes over the top. At Pro, EPA a snap: they come up, deep 1.31 and short 0.37; they stay, deep 0.28 and short 0.75. With average men and no difficulty layer the deep ball still gains more yards when they stay (9 against 5), but it works 1 time in 5 against 1 in 2.
+- 22:01 | with New run blocking on, nobody blocked the outside linebacker on a jet sweep (53% of them lost yards): the back now leads. Last review's findings fixed, tests included.
 
 ## Questions
 None yet.
