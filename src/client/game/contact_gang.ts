@@ -23,7 +23,7 @@ const turn = (a: number, b: number, t: number) => {
   return a + d * t;
 };
 /** `from` toward `to` by at most `step` metres. */
-const toward = (from: { x: number; z: number }, to: { x: number; z: number }, step: number): { x: number; z: number } => {
+export const toward = (from: { x: number; z: number }, to: { x: number; z: number }, step: number): { x: number; z: number } => {
   const dx = to.x - from.x, dz = to.z - from.z, d = Math.hypot(dx, dz);
   return d <= step || d === 0 ? { x: to.x, z: to.z } : { x: from.x + (dx / d) * step, z: from.z + (dz / d) * step };
 };
