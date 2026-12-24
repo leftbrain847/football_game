@@ -30,6 +30,8 @@ export interface BlocksConfig {
   shedderLeashM: number;
   /** The beaten blocker is let go early once the sim has him this far (m) from where his body is. */
   blockerLeashM: number;
+  /** The blocker's stagger fades into his own pick over this long, s, his root moving under his body as it does. */
+  shedOutS: number;
   /** Pancake: only a lock the whistle ends, this old (s), driven back at least this fast (m/s)… */
   pancakeMinS: number;
   pancakeMinMps: number;
@@ -55,6 +57,7 @@ export const DEFAULT_BLOCKS: BlocksConfig = {
   shedderUntilS: 0.47,
   shedderLeashM: 0.9,
   blockerLeashM: 2.2,
+  shedOutS: 0.2,
   pancakeMinS: 0.4,
   pancakeMinMps: 0.9,
   pancakeBallYds: 4,

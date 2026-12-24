@@ -133,6 +133,7 @@ describe('seeded plays', () => {
   const plays = playViews(2);
   /** Every block man's drawn root each frame, and what goes wrong. */
   const run = () => {
+    let letGo = new Set<string>();
     let dup = 0, pops = 0, frames = 0, ends = 0, cakes = 0, sheds = 0;
     const trace: number[] = [];
     for (const views of plays) {
@@ -150,11 +151,12 @@ describe('seeded plays', () => {
         for (const [id, s] of f.sim) {
           const d = f.drawn.get(id)!, was = prev.get(id);
           prev.set(id, { x: d.x, z: d.z, sx: s.x, sz: s.z });
-          if (!was || !blockers.has(id)) continue;
+          if (!was || !(blockers.has(id) || letGo.has(id))) continue; // the frame he is let go too
           trace.push(Math.round(d.x * 100), Math.round(d.z * 100));
           const moved = Math.hypot(d.x - was.x, d.z - was.z);
           if (moved > 0.35 && moved - Math.hypot(s.x - was.sx, s.z - was.sz) > 0.2) pops++;
         }
+        letGo = blockers;
       });
       if (views.at(-1)!.playType === 'run') ends += seen.size;
     }
