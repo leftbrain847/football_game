@@ -222,6 +222,8 @@ export function cueOf(i: MotionInput, c: MotionPickConfig): { action: string; ra
       case 'dive': if (e.defenderId === i.id) set('tackle_dive'); break;
       case 'brokenTackle': if (e.defenderId === i.id && !beaten) set('fall'); break;
       case 'touchdown': if (e.scorerId === i.id && !tripped) set('celebrate'); break;
+      // Next gameplay: a change of pace froze him: he plants, caught flat-footed.
+      case 'hesitate': if (e.defenderId === i.id && e.froze) set('cut'); break;
       // Next gameplay: knocked off balance he staggers to that side; going down on his own he falls on his front.
       case 'stumble': if (e.carrierId === i.id && e.phase !== 'recover') set(e.phase === 'fall' ? 'fall_forward' : e.side > 0 ? 'stumble' : 'stumble_l'); break;
       case 'move': {
