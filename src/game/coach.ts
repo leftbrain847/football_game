@@ -20,8 +20,8 @@ export type CoachInput =
   /** The release: how open the target was then (0–1), and the most open he had been, and when. */
   | { kind: 'release'; receiverId: string; timeMs: number; open: number; peakOpen: number; peakAtMs: number }
   /** The ball arriving: how far it landed behind the receiver along his run (negative: out in front of him), and the
-   *  nearest defender to where it landed, yards. */
-  | { kind: 'arrive'; receiverId: string; behindYds: number; coverYds: number };
+   *  nearest defender to where it landed, yards. `offYds`: how far from him it landed, any way. */
+  | { kind: 'arrive'; receiverId: string; behindYds: number; coverYds: number; offYds?: number };
 
 export interface CoachConfig {
   /** Show the note after your snaps outside the tutorial too (practice, quick play), as a quiet line. */
@@ -212,7 +212,7 @@ export function arrivalFacts(before: PlayState, receiverId: string, target: { x:
   const behindYds = -((target.x - r.pos.x) * dir.x + (target.y - r.pos.y) * dir.y);
   let coverYds = Infinity;
   for (const d of before.disks) if (d.side === 'defense') coverYds = Math.min(coverYds, Math.hypot(d.pos.x - target.x, d.pos.y - target.y));
-  return { kind: 'arrive', receiverId, behindYds, coverYds };
+  return { kind: 'arrive', receiverId, behindYds, coverYds, offYds: Math.hypot(target.x - r.pos.x, target.y - r.pos.y) };
 }
 
 /** The move fact for a `move` event, from the state the engine played it on (`before`). */
