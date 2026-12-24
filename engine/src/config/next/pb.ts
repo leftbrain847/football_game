@@ -97,8 +97,11 @@ export interface PbOptionConfig {
   crashedYds: number;
   /** …and, on an RPO, this much more toward the ball than toward the receiver (coming up at him is covering him), yards. */
   crashedOverYds: number;
-  /** This close to the receiver he is covering him, however he got there. */
+  /** This close to the receiver he has crashed only if he gained `onTargetOverYds` more on the ball than on him. */
   onTargetYds: number;
+  onTargetOverYds: number;
+  /** He is read by what he did once he has been steered this long in all, ms: a nudge isn't a choice. */
+  steeredMs: number;
   /** A keeper heads this far outside the key's spot, yards. */
   keepOutsideYds: number;
   /** Receivers with no route close on a man off the line within `reachYds` during the ride, stopping `gapYds` in front of him. */
@@ -249,6 +252,8 @@ export const DEFAULT_NEXT_PB: NextPbConfig = {
     crashedYds: 1.5,
     crashedOverYds: 0.1,
     onTargetYds: 2,
+    onTargetOverYds: 0.6,
+    steeredMs: 200,
     keepOutsideYds: 2,
     stalk: { reachYds: 14, gapYds: 1.8 },
   },
