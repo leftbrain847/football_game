@@ -43,7 +43,7 @@ const unit = (v: Vec): Vec | null => {
 const headingOf = (d: Stone): Vec => unit(d.vel) ?? { x: det.cos(d.facing), y: det.sin(d.facing) };
 
 /** A seeded draw (0…1) that leaves the play's rolls alone: mixed from its rng state, the time, the tackler and `salt`. */
-function mix(state: PlayState, byId: string, salt: number): number {
+export function mix(state: PlayState, byId: string, salt: number): number {
   let h = (0x811c9dc5 ^ Math.imul(state.timeMs + 1, 0x9e3779b1) ^ salt) >>> 0;
   for (let i = 0; i < byId.length; i++) h = Math.imul(h ^ byId.charCodeAt(i), 0x01000193) >>> 0;
   return nextFloat(nextFloat((state.rng ^ h) >>> 0).state ^ 0x9e3779b9).value;

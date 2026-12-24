@@ -51,7 +51,7 @@ export function windowContact(samples, clips, side, cfg = MOTION.plant) {
     const c = clips[s.clip], w = c?.contact?.[side]; if (!w) continue;
     known += s.weight;
     const f = c.duration > 0 ? s.time / c.duration : 0, u = c.loop ? f - Math.floor(f) : Math.min(1, Math.max(0, f));
-    if (w.some((x) => inWindow(u, x))) down += s.weight;
+    for (let i = 0; i < w.length; i++) if (inWindow(u, w[i])) { down += s.weight; break; }
   }
   if (!total || known < cfg.windows * total) return null;
   return down >= known / 2;
@@ -60,12 +60,12 @@ export function windowContact(samples, clips, side, cfg = MOTION.plant) {
 /**
  * One frame of a foot. s: { toe: [x, y, z] the animated toe in world space, height, vy, contact: true / false from the
  * clips' windows (windowContact; null or absent: the height test, inContact, decides), jump: true when the body
- * teleported, floor: the lowest y the toe may have (default 0) }. -> { at: where the toe should be (world; null when free), weight: 0..1 how much of it }. The planted
+ * teleported, floor: the lowest y the toe may have (default 0) }. -> the foot, whose `at` is where the toe should be (world; null when free) and `weight` how much of it (0..1). The planted
  * position is where the toe landed, never below the floor.
  */
 export function stepFoot(foot, s, dt, cfg = MOTION.plant) {
   foot.reason = null;
-  if (s.jump) { Object.assign(foot, { planted: false, at: null, weight: 0, reason: 'jump', needLift: true }); return { at: null, weight: 0 }; }
+  if (s.jump) { foot.planted = false; foot.at = null; foot.weight = 0; foot.reason = 'jump'; foot.needLift = true; return foot; }
   const contact = s.contact ?? inContact(s.height, s.vy, foot.planted, cfg);
   if (!contact) foot.needLift = false;
   if (foot.planted) {
@@ -81,12 +81,13 @@ export function stepFoot(foot, s, dt, cfg = MOTION.plant) {
   const rate = foot.planted ? (cfg.blendIn > 0 ? dt / cfg.blendIn : 1) : -(cfg.blendOut > 0 ? dt / cfg.blendOut : 1);
   foot.weight = clamp(foot.weight + rate, 0, 1);
   if (!foot.planted && foot.weight === 0) foot.at = null;
-  return { at: foot.at, weight: foot.at ? foot.weight : 0 };
+  if (!foot.at) foot.weight = 0;
+  return foot;
 }
 
 /** Where the toe goes: the animated toe moved toward the lock by its weight, kept on or above the ground (y >= floor). */
-export function footTarget(toe, lock, floor = 0) {
-  const w = lock.at ? lock.weight : 0, out = [0, 0, 0];
+export function footTarget(toe, lock, floor = 0, out = [0, 0, 0]) {
+  const w = lock.at ? lock.weight : 0;
   for (let i = 0; i < 3; i++) out[i] = toe[i] + ((lock.at ? lock.at[i] : toe[i]) - toe[i]) * w;
   out[1] = Math.max(floor, out[1]); return out;
 }

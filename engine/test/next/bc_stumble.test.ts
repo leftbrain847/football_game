@@ -68,7 +68,9 @@ describe('stumble and recover (next gameplay, BC)', () => {
   });
 
   it('on, a snap where nothing glances or stumbles plays exactly as with it off', () => {
-    const off = cfgWith({}, false, 'auto'), on = cfgWith({}, true, 'auto');
+    // His own moves off: they have their own numbers with the feature on (bc_chain.test.ts).
+    const off = { ...cfgWith({}, false, 'auto') }, on = { ...cfgWith({}, true, 'auto') };
+    for (const c of [off, on]) c.moves = { ...c.moves, ai: { ...c.moves.ai, enabled: false } };
     let same = 0, stumbled = 0;
     for (let seed = 1; seed <= 60; seed++) {
       const b = carry(on, seed);
