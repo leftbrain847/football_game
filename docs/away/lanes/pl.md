@@ -10,16 +10,16 @@ One line per event (ET). Played headless from the real page on a stepped clock, 
 - 22:12 | numbers to RU (#438), CV (#445) and PU (#451) as PR comments.
 - 22:22 | words over words and over the thumbs after the whistle: fixed, #470.
 - 22:26 | everything of PL's settled for IN on `pl-for_all_features`.
-- 22:40 | five headless games on everything gathered (quick and franchise, both ways up): no page error, no play without a whistle.
+- 22:40 | 68 plays of quick and franchise games on everything gathered, both ways up: no page error, no play without a whistle. No game was played to its end.
 
 ## Worst five things
 1. **Chasers never tackle from behind.** A safety closes to 1.5 yd, slows, drops back and closes again for 40 to 60 yards, with three more in a line behind him. He runs at where the carrier was up to 394 ms ago. Fixed by PU's #451 (4 of 4 replayed states end in a tackle). It is not in `in-all_features` yet.
 2. **The go ball up the sideline into two-deep.** Lit from 1.25 s, 26 yd downfield, caught more than half the time: mesh, stick, four verticals and the back screen's clear-out all have it. With everything on it is still 15 to 19 yd a call. CV has the seeds (#445).
 3. **You can't see a deep ball's receiver** for up to the first half of the flight, so go up / secure / run is a guess. Fixed by See the catch (#456).
-4. **Sweep is too good in a real game.** 9 yd a carry over 21 franchise carries at the default level (Pro), 4 yd on the engine alone against the base call. TQ and RF: look at it with the screen's own difficulty layer on.
+4. **Sweep is too good in a real game.** 8.4 yd a carry over 19 franchise carries (small sample) at the default level (Pro), 4 yd on the engine alone against the base call. TQ and RF: look at it with the screen's own difficulty layer on.
 5. **The throw can be for the wrong man.** A tap on one man's dot named the receiver nearest to that spot now (13% of throws). CT and QB2 both fix it; 10% still go wrong with everything gathered at 22:08, before either was in.
 
-Balance with everything gathered at 22:08 plus `pu`, scripted thumb, engine only: 4.7 yd a run (6.8 with it all off), 10.6 a pass (16.8). That is the best this offense has felt to play all night.
+Balance with everything gathered at 22:08 plus `pu`, scripted thumb, engine only: 4.7 yd a run (6.8 with it all off), 10.6 a pass (16.8). Much closer to real football than either end.
 
 ## Questions for J
 none
