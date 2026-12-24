@@ -7,6 +7,7 @@ import { speedScale } from './yac';
 import { isHolding } from './next/tk_grip';
 import { lineCommands } from './trenches';
 import { moveSteer, paceFactor } from './moves';
+import { stumbleSpeed, stumbleTurn } from './next/bc_stumble';
 import { humanCommand } from './human';
 import { pocketCommand } from './pocket';
 import { breakdownCommand, countRun, fatigueFactor } from './realism';
@@ -29,7 +30,7 @@ export function moveDisks(state: PlayState, config: ResolvedConfig, advanceMs = 
     // A carrier's move (sim/moves.ts) changes his speed and turn, and a juke steps him across.
     const mv = moveSteer(state, d, config);
     // A person's carrier at the pace he chose (`moves.pace`): 1 for anyone else, or during a move.
-    const slow = speedScale(d, state.timeMs, config, state.yac) * (mv?.speed ?? 1) * trafficFactor(state, d, config) * paceFactor(state, d, config) * fatigueFactor(state, d, config);
+    const slow = speedScale(d, state.timeMs, config, state.yac) * (mv?.speed ?? 1) * trafficFactor(state, d, config) * paceFactor(state, d, config) * fatigueFactor(state, d, config) * stumbleSpeed(state, d.id, config);
     const mine = d.id === humanId ? human : null;
     // An engine-run defender on the carrier breaks down as he closes (`defense.breakdown`; not one in the trenches).
     // A waiting drill tackler (`config/drill.ts`) stands until he wakes.
@@ -41,7 +42,7 @@ export function moveDisks(state: PlayState, config: ResolvedConfig, advanceMs = 
     const cmd = !mv && lifted?.type === 'seek' && carrier && config.sim.turnCost.enabled && config.sim.turnCost.carrierPlant ? { ...lifted, plant: true } : lifted;
     // A person steering the carrier (or a defender) gets a quicker turn, so what the keys say is what you see.
     const steered = d.id === state.yac?.carrierId && config.yac.carrier.control === 'player';
-    const turn = (steered ? config.yac.carrier.steeredTurnFactor : mine ? config.defender.turnFactor : 1) * (mv?.turn ?? 1);
+    const turn = (steered ? config.yac.carrier.steeredTurnFactor : mine ? config.defender.turnFactor : 1) * (mv?.turn ?? 1) * stumbleTurn(state, d.id, config);
     return countRun(d, advanceDisk(d, config, state.phase, state.losY, state.timeMs, cmd, slow, turn, carrier && mv ? 'exempt' : carrier), config);
   });
   // `advanceMs`: the step loop's clock moves on in the same copy of the state (one copy a tick fewer).

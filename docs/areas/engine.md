@@ -45,7 +45,7 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Wrap or big hit (`next.tk.hit`, `sim/next/tk_hit.ts`): `hitPower` 0–1 (closing speed, weight, strength) leans his style call (`hitLeanedOdds`) and sets the fumble chance (`jarFactor`); off line it holds less (`hitChanceFactor`) and a whiff keeps him out longer. For DU's hit stick: `bigHit(state, carrier, tackler, config, power, tackled)` is what a landed one does. For AN and AU: `tackle.hit` and `brokenTackle.whiff` carry the power. Tests: `engine/test/next/tkHit.test.ts`.
 
 ### BC
-- Nothing merged yet.
+- Stumbles (item 3, `sim/next/bc_stumble.ts`, numbers `next.bc.stumble`): a free tackler's miss, a truck or stiff-arm, or a tackle that only glances off (`glances`, asked in `yacTick` of a tackle that would hold) sets `PlayState.stumble`. `balance` 0-1 drains, his ratings and the stick along `lean` bring it back; 1 = `stumble` event `recover`, 0 = he goes down where he falls and the man who tripped him gets the `tackle`. Holding the way of the lean is best, hard hits lean wider (`leanPerSeverity`). All draws are side draws (`mix`): a snap where nothing glances or stumbles is identical to off. No move but `protect` meanwhile. TK: call `startStumble(state, defenderId, severity, config)`; the tick runs whenever `state.stumble` is set, BC's switch or not. Tests: `engine/test/next/bc_stumble.test.ts`.
 
 ### QB
 - Nothing merged yet.

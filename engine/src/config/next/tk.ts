@@ -76,10 +76,28 @@ export interface TkHitConfig {
   finishPower: number;
 }
 
+/** Ankle tackles (`sim/next/tk_trip.ts`). The dive's own reach, chance and time on the turf are `yac.tackleStyle.dive`'s. */
+export interface TkTripConfig {
+  /** An engine-run defender out of arm's reach but inside a dive's leaves his feet when the carrier runs at `carrierYps` or more… */
+  carrierYps: number;
+  /** …he comes from beside or behind (the cosine between his way to the carrier and the carrier's run is at least this)… */
+  fromBehindCos: number;
+  /** …and he's closing slower than this, yd/s: he won't get there on his feet. */
+  closingYps: number;
+  /** Such a dive gets there this many times as often as a dive he had lined up. */
+  landFactor: number;
+  /** Chance a dive that got there only clips him: this from arm's reach, plus `perStretch` at full length. */
+  chance: number;
+  perStretch: number;
+  /** How hard the clip is on his balance (0 a brush, 1 his legs taken; `next.bc.stumble`). */
+  severity: number;
+}
+
 export interface NextTkConfig {
   enabled: boolean;
   grip: TkGripConfig;
   hit: TkHitConfig;
+  trip: TkTripConfig;
 }
 
 export const DEFAULT_NEXT_TK: NextTkConfig = {
@@ -107,4 +125,5 @@ export const DEFAULT_NEXT_TK: NextTkConfig = {
     chance: 0.92, offLoss: 1, minChance: 0.35, whiffStunFactor: 2.2,
     jar: 3, wrapJar: 0.8, finishPower: 0.6,
   },
+  trip: { carrierYps: 5, fromBehindCos: 0.5, closingYps: -0.6, landFactor: 0.5, chance: 0.35, perStretch: 0.4, severity: 0.6 },
 };
