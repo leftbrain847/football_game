@@ -21,14 +21,16 @@ import * as det from '../math/det';
 import { DECISIONS } from '../config/learning';
 import type { RushMove } from '../config/line';
 import { decisionOf, learnedOdds, pickOption, sideDraw } from './learning';
+import { anyRunOf, qbRunner } from './next/mq_runs';
 import { chipCommands, chipShed, chipSpeed, chipTick } from './next/ol_chip';
 import { pickedUpBy, pickupCommands, pickupTick } from './next/ol_pickup';
-import { climbPocket, edgesOf, edgeRushPoint, feltWithin, heldReachFactor, isEdge, kickSetPoint, pocketMove, pocketOn, slideProtection } from './next/ol_pocket';
+import { climbPocket, dodgeFactor, edgesOf, edgeRushPoint, feltWithin, heldReachFactor, isEdge, kickSetPoint, pocketMove, pocketOn, slideProtection } from './next/ol_pocket';
 import { protection, shedScale } from './next/ps_line';
 import { laneBlock, laneFight } from './next/ru_lanes';
 import { climbing, climbPoint, comboTick, helpTarget, leadTarget, leadSpot, leadThrough, pullStep, stepTo, isCombo, ruStart } from './next/ru_second_level';
 import { rfCommand, rfShedFactor, rfSort, rfStart } from './next/rf_fits';
-import { rushCommand, rushPhase } from './next/ol_rush';
+import { closerBurst, closerPower, closerShed } from './next/st_stars';
+import { rushCommand, rushHelp, rushPhase } from './next/ol_rush';
 
 const unit = (from: Vec, to: Vec, fallback: Vec): Vec => {
   const dx = to.x - from.x;
@@ -169,7 +171,7 @@ function passLine(state: PlayState, config: ResolvedConfig): LineState | null {
  */
 export const namedCarrierOf = (state: Pick<PlayState, 'disks' | 'call'>, config: ResolvedConfig): Stone | null => {
   const id = state.call.type === 'run' ? state.call.carrierId : undefined;
-  if (id === undefined) return null;
+  if (id === undefined) return qbRunner(state, config);
   const d = state.disks.find((x) => x.id === id);
   return d && d.side === 'offense' && ((config.run.carrierRoles as string[]).includes(d.role) || (state.call.type === 'run' && state.call.wideId === id)) ? d : null;
 };
@@ -458,7 +460,7 @@ export function lineCommands(state: PlayState, config: ResolvedConfig): Record<s
       out[id] = { type: 'seek', point: leadThrough(b, leadSpot(line, fit, state.losY), state, config), speed: diskParams(config, b).maxSpeed, arrive: false };
       continue;
     }
-    const target = help ?? lead ?? blockTarget(b, assigned, line.engagements, line.freeUntil, state.timeMs, rushers, config);
+    const target = help ?? lead ?? (line.plan ? rushHelp(b, line, line.engagements, rushers, state.timeMs, config.line.maxBlockersPerRusher) : null) ?? blockTarget(b, assigned, line.engagements, line.freeUntil, state.timeMs, rushers, config);
     if (!target) {
       out[id] = { type: 'stop' };
       continue;
@@ -578,7 +580,7 @@ export function trenchTick(state: PlayState, config: ResolvedConfig): PlayState 
     const led = lead && !help ? leadTarget(state, line, b, lead, engagements, freeUntil, now, rushers, config) : undefined;
     // A man leading through with nobody at the hole blocks only a man in his way.
     const through = lead && led === null ? leadThrough(b, lead, state, config) : null;
-    let target = (picked && !engaged(picked.id) ? picked : null) ?? help ?? led ?? (through ? metRusher(b, through, rushers, engagements, freeUntil, now, reachOf, config.body.collision.meetConeCos) : blockTarget(b, assigned, engagements, freeUntil, now, rushers, config));
+    let target = (picked && !engaged(picked.id) ? picked : null) ?? help ?? led ?? (through ? metRusher(b, through, rushers, engagements, freeUntil, now, reachOf, config.body.collision.meetConeCos) : (line.plan ? rushHelp(b, line, engagements, rushers, now, L.maxBlockersPerRusher) : null) ?? blockTarget(b, assigned, engagements, freeUntil, now, rushers, config));
     if (!target) continue;
     // Bodies (`body.collision`): a block starts when the two bodies meet, and a blocker who runs into another free
     // rusher on his way blocks the man in front of him.
@@ -636,7 +638,7 @@ export function trenchTick(state: PlayState, config: ResolvedConfig): PlayState 
     if (!r || blockers.length === 0) continue;
     // A pass rush is played with his move (`power`, the plain matchup, until he's called one).
     const rm = run ? null : rushPhase(e, r, blockers[0]!, { ...state, decisions }, config) ?? rushMoveOf({ decisions }, r.id, config);
-    const diff = engagementDiff(r, blockers, config, line.mode) + (rm?.rating ? rm.ratingWeight * (ratingDelta(r, rm.rating, config.ratings) - ratingDelta(blockers[0]!, rm.rating, config.ratings)) : 0);
+    const diff = engagementDiff(r, blockers, config, line.mode) + (rm?.rating ? rm.ratingWeight * (ratingDelta(r, rm.rating, config.ratings) - ratingDelta(blockers[0]!, rm.rating, config.ratings)) : 0) + (r.star ? closerPower(r, line.mode, config) : 0);
     const rr = sizeOf(config, r);
     let u: Vec;
     let move: number;
@@ -711,7 +713,7 @@ export function trenchTick(state: PlayState, config: ResolvedConfig): PlayState 
     const contain = !run && ball.role === 'QB' ? containShedPerS(state, e.rusherId, line.rushers, ball, config) : 0;
     // Past the line (`next.ru.climb.shedFactor`): a linebacker in space gets off a block sooner than a lineman.
     const space = lanes && r.role !== 'DL' ? config.next.ru.climb.shedFactor : 1;
-    const perS = space * (shed.basePerS + shed.growthPerS2 * playS + contain) * Math.max(shed.minFactor, 1 + shed.perPower * diff) * double * (rm?.shedFactor ?? 1) * (shaped?.shedFactor ?? 1) * shedScale(state, e.rusherId, config) * (line.rf ? rfShedFactor(state, r, ball.pos, config) : 1);
+    const perS = space * (shed.basePerS + shed.growthPerS2 * playS + contain) * Math.max(shed.minFactor, 1 + shed.perPower * diff) * double * (rm?.shedFactor ?? 1) * (shaped?.shedFactor ?? 1) * shedScale(state, e.rusherId, config) * (line.rf ? rfShedFactor(state, r, ball.pos, config) : 1) * (r.star ? closerShed(r, blockers.length, line.mode, playS, config) : 1);
     const roll = nextFloat(rng);
     rng = roll.state;
     if (roll.value < perS * dt) {
@@ -721,7 +723,7 @@ export function trenchTick(state: PlayState, config: ResolvedConfig): PlayState 
         const cur = get(e.rusherId);
         if (cur) {
           const to = unit(cur.pos, ball.pos, BACKFIELD);
-          const burst = pocket && isEdge(cur, state) ? config.next.ol.pocket.edge.burstYdsPerS : L.shed.burstYdsPerS;
+          const burst = (pocket && isEdge(cur, state) ? config.next.ol.pocket.edge.burstYdsPerS : L.shed.burstYdsPerS) * (cur.star ? closerBurst(cur, config) : 1);
           put({ ...cur, vel: { x: to.x * burst, y: to.y * burst } });
         }
       }
@@ -745,7 +747,7 @@ export function trenchTick(state: PlayState, config: ResolvedConfig): PlayState 
       const held = engaged(id);
       if (held && s.engagedFactor <= 0) continue;
       if (distance(r.pos, qbNow.pos) > qr + sizeOf(config, r) + (bodiesOn(config) ? config.body.collision.sackArmYds * (held ? 1 : armScale(r, config)) : L.sack.marginYds) + (held ? s.engagedReachYds : 0)) continue;
-      const chance = (s.chancePerTick + s.perTackling * ratingDelta(r, 'tackling', config.ratings) - s.perElusiveness * ratingDelta(qbNow, 'elusiveness', config.ratings)) * (held ? s.engagedFactor * (pocket ? heldReachFactor(r, qbNow, state, config) : 1) : 1);
+      const chance = (s.chancePerTick + s.perTackling * ratingDelta(r, 'tackling', config.ratings) - s.perElusiveness * ratingDelta(qbNow, 'elusiveness', config.ratings)) * (held ? s.engagedFactor * (pocket ? heldReachFactor(r, qbNow, state, config) : 1) : pocket ? dodgeFactor(r, qbNow, state, config) : 1);
       const roll = nextFloat(rng);
       rng = roll.state;
       const next: PlayState = { ...state, disks, rng, events, line: { ...line, rushers: counted, engagements, freeUntil }, ...(decisions ? { decisions } : {}) };

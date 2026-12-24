@@ -60,10 +60,13 @@ export function receiverOf(state: PlayState): string {
  */
 export function settleReceiver(state: PlayState, config: ResolvedConfig): PlayState {
   const ball = state.ball;
-  if (!config.next.ct.enabled || config.resolution.winner === 'nearest' || ball.status !== 'inFlight' || ball.lateral || state.catchFor?.launchMs === ball.launchMs) return state;
+  // (A loose ball hops "in flight" too, `next.bl`: that is nobody's pass.)
+  if (!config.next.ct.enabled || config.resolution.winner === 'nearest' || ball.status !== 'inFlight' || ball.lateral || state.loose || state.catchFor?.launchMs === ball.launchMs) return state;
   const ticks = Math.max(1, Math.ceil((ball.arriveMs - state.timeMs) / config.sim.tickMs));
   const missOf = (d: Stone): number => distance(trajectory(d, config, state.losY, state.timeMs).at(ticks).pos, ball.to);
   const named = diskOf(state.disks, ball.targetId);
+  // Placed (`next.qb.placement`): the passer said whom it is for.
+  if (ball.place) return { ...state, catchFor: { launchMs: ball.launchMs, id: ball.targetId } };
   let best = named ? { id: named.id, yds: missOf(named) - config.next.ct.track.namedYds } : { id: ball.targetId, yds: Infinity };
   for (const d of state.disks) {
     if (d.id === ball.targetId || !isReceiver(d)) continue;
@@ -90,7 +93,7 @@ export interface CatchPlan {
 /** Who goes for the pass in the air and how, as things stand now; `null` with the feature off, no pass up, or the nearest man simply taking it (`resolution.winner`). */
 export function catchPlan(state: PlayState, config: ResolvedConfig): CatchPlan | null {
   const ball = state.ball;
-  if (!config.next.ct.enabled || state.phase !== 'live' || ball.status !== 'inFlight' || ball.lateral || config.resolution.winner === 'nearest') return null;
+  if (!config.next.ct.enabled || state.phase !== 'live' || ball.status !== 'inFlight' || ball.lateral || state.loose || config.resolution.winner === 'nearest') return null;
   const mine = state.catchCall?.launchMs === ball.launchMs ? state.catchCall.call : null;
   return { receiverId: receiverOf(state), call: mine ?? autoCatchCall(state, ball.to, config), by: mine ? 'person' : 'auto' };
 }
@@ -110,14 +113,17 @@ export function drawCatch(state: PlayState, config: ResolvedConfig): PlayState {
   const me = plan && diskOf(state.disks, plan.receiverId);
   if (!plan || !me || ball.status !== 'inFlight') return state;
   const M = config.next.ct.meet, left = ball.arriveMs - state.timeMs;
-  const low = goesDown(me, plan, ball.to, left, config);
+  // A ball placed high or low (`next.qb.placement`) is taken there, unless he was told otherwise.
+  const place = plan.by === 'auto' && !ball.tip ? ball.place?.height : undefined;
+  const low = place === 'low' || (place !== 'high' && goesDown(me, plan, ball.to, left, config));
+  const call = place === 'high' ? 'high' : plan.call;
   const tallYds = (me.body?.heightIn ?? config.body.neutral[me.role].heightIn) / 36;
-  const want = tallYds * (low ? M.low : M.byCall[plan.call]);
+  const want = tallYds * (low ? M.low : M.byCall[call]);
   const was = state.catchDraw?.launchMs === ball.launchMs ? state.catchDraw : null;
   const most = (M.bendYps * tallYds * config.sim.tickMs) / 1000;
   const yds = was ? was.yds + Math.max(-most, Math.min(most, want - was.yds)) : want;
-  const how = low ? 'low' : plan.call === 'high' ? 'high' : 'level';
-  const lead = low ? M.lowReachMs : M.reachMs[plan.call];
+  const how = low ? 'low' : call === 'high' ? 'high' : 'level';
+  const lead = low ? M.lowReachMs : M.reachMs[call];
   // His hands are out already: a change of plan changes them, whatever its own lead (on the run he pulls them back in).
   const reaches = !ball.tip && (was?.reach ? was.reach !== how && left >= M.settleMs : left <= lead);
   const next: PlayState = { ...state, catchDraw: { launchMs: ball.launchMs, yds, reach: reaches ? how : (was?.reach ?? null), ...(was?.tipYds !== undefined ? { tipYds: was.tipYds } : {}) } };
@@ -148,7 +154,7 @@ export function drawnBallPos(state: PlayState, pos: Vec, config: ResolvedConfig)
 export function callCatch(state: PlayState, call: CatchCall, config: ResolvedConfig): PlayState {
   const ball = state.ball;
   if (!config.next.ct.enabled || !config.next.ct.calls[call] || ball.status !== 'inFlight' || ball.lateral) return state;
-  if (ball.tip || ball.arriveMs - state.timeMs < config.next.ct.lateMs) return state;
+  if (state.loose || ball.tip || ball.arriveMs - state.timeMs < config.next.ct.lateMs) return state;
   return { ...state, catchCall: { call, launchMs: ball.launchMs } };
 }
 

@@ -248,6 +248,28 @@ export class Stage {
     }
   }
 
+  /** Shaders still linking (`compileAhead`): the renderer is kept until they are done. */
+  private readonly linking = new Set<Promise<unknown>>();
+
+  /** Link the shaders under `o` ahead, without blocking, for where this stage draws: the canvas, or the finished frame's own target. */
+  compileAhead(o: unknown): Promise<unknown> {
+    const link = this.link(o), done: Promise<unknown> = link.catch(() => undefined).then(() => this.linking.delete(done));
+    this.linking.add(done);
+    return link;
+  }
+
+  private link(o: unknown): Promise<unknown> {
+    if (!this.post) return this.renderer.compileAsync(o, this.camera, this.scene);
+    this.warmTarget ??= new THREE.WebGLRenderTarget(1, 1);
+    const prev = this.renderer.getRenderTarget();
+    this.renderer.setRenderTarget(this.warmTarget);
+    try {
+      return this.renderer.compileAsync(o, this.camera, this.scene);
+    } finally {
+      this.renderer.setRenderTarget(prev);
+    }
+  }
+
   render(dtS: number): void {
     this.stadium.update(dtS);
     if (this.composer) this.composer.render(dtS);
@@ -260,6 +282,8 @@ export class Stage {
     this.stadium.dispose();
     this.composer?.dispose?.();
     this.warmTarget?.dispose();
-    this.renderer.dispose();
+    // three.js polls a shader it is linking through the renderer's own records, and throws if they are gone.
+    if (this.linking.size) void Promise.all(this.linking).then(() => this.renderer.dispose());
+    else this.renderer.dispose();
   }
 }

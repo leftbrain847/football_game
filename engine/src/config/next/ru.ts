@@ -102,7 +102,7 @@ export const DEFAULT_NEXT_RU: NextRuConfig = {
   match: { enabled: true, reachYds: 0.6, freeYds: 6, kickOut: true, leadFirst: true },
   combo: { enabled: true, reachYds: 2.6, cueYds: 2.6, holdMs: 300, latestMs: 900, reactMs: 100, perAwareness: 0.8, burstYdsPerS: 2.5, joinYdsPerS: 6 },
   lead: { enabled: true, aheadYds: 1.5, rangeYds: 5, armsYds: 0.35, stepYdsPerS: 2 },
-  wide: { enabled: true, holeYds: 8, insideYds: 0.5, maxPullers: 2, depthYds: 1.6, outYdsPerS: 3, backYdsPerS: 3, chase: 0.75 },
+  wide: { enabled: true, holeYds: 8, insideYds: 0.5, maxPullers: 2, depthYds: 1.6, outYdsPerS: 3, backYdsPerS: 3, chase: 0.6 },
   climb: { enabled: true, lead: 0.8, maxLeadYds: 3, shedFactor: 3 },
   stalk: { enabled: true, closeYds: 3, closeShare: 0.75, behindYds: 2, minLeverage: 0.2, baseMs: 250, perLeverageMs: 250, perPowerMs: 300, minMs: 200, slowLoose: 0.75, slowSquare: 0.7 },
   lanes: { enabled: true, chaseZone: 0.45, chaseGap: 0.35, chasePerAwareness: 0.6, across: 0.85, turnPerS: 2.5, moveYdsPerS: 1.3, freshS: 1.5, perPower: 0.8, maxWon: 1.6, read: { perClear: 1.5, maxClearYds: 4, bandYds: 2.2, perAcross: 0.6, perWaiting: 0.9, pastYds: 4, perOff: 0.1, nudgeYds: 1.2 }, reads: { zone: [-3, -6, 3], gap: [-3, 3], draw: [-3, 3] } },

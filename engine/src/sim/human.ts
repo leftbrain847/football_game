@@ -1,3 +1,5 @@
+import { pressCounts } from './next/bl_loose';
+import { slideSafe } from './next/mq_legs';
 import type { ResolvedConfig } from '../config/game';
 import { nextFloat } from '../math/rng';
 import { clamp, distance, length, type Vec } from '../math/vec';
@@ -13,6 +15,7 @@ import { bulkMove, sizedTackle } from './next/bz_size';
 import { ballHolder, engagementDiff, engagementOf, lineActive, sack } from './trenches';
 import { tackleChance, tackleReach, tackled } from './yac';
 import { finishHeld, isHolding } from './next/tk_grip';
+import { missStun } from './next/st_stars';
 import { hitPower } from './next/tk_hit';
 import { isGrasping, sackNow } from './next/tk_sack';
 
@@ -125,7 +128,7 @@ function act(state: PlayState, config: ResolvedConfig): PlayState {
   if (action === 'playBall' && config.next.du.enabled) return duBallMove(state, 'swat', config);
   if (action === 'playBall' && state.ball.status === 'inFlight') {
     // A loose ball (`next.bl`): he goes all out for it (`looseTick`); nothing to jump for, nothing to time.
-    if (state.loose) return { ...state, human: { ...human, jump: { atMs: now, launchMs: state.ball.launchMs } } };
+    if (state.loose) return !pressCounts(state, human.jump?.atMs, config) ? state : { ...state, human: { ...human, jump: { atMs: now, launchMs: state.ball.launchMs } } };
     const quality = jumpQuality(state.ball.arriveMs - now, config) ?? 0;
     return {
       ...state,
@@ -157,10 +160,11 @@ function act(state: PlayState, config: ResolvedConfig): PlayState {
     // He already has him (`next.tk`): nothing to dive at.
     if (isHolding(state.yac, me.id) || isGrasping(state, me.id)) return state;
     const roll = nextFloat(state.rng);
-    const made = roll.value < diveChance(me, carrier, state, config);
+    // Next gameplay: nobody can hit a quarterback who is already down in his slide, so the dive misses.
+    const made = roll.value < diveChance(me, carrier, state, config) && !(config.next.mq.enabled && slideSafe(state, config));
     const s: PlayState = { ...state, rng: roll.state, events: [...state.events, { type: 'dive', defenderId: me.id, carrierId: carrier.id, timeMs: now, made }] };
     if (made) return state.yac ? (state.yac.grip ? finishHeld(s, me, config, tackled) : tackled(s, carrier, me, config)) : config.next.tk.enabled ? sackNow(s, carrier, me, hitPower(me, carrier, config), config, sack) : sack(s, carrier, me, config);
-    return putDisk(s, { ...me, stunUntilMs: now + config.defender.dive.missStunMs });
+    return putDisk(s, { ...me, stunUntilMs: now + config.defender.dive.missStunMs * missStun(me, config) });
   }
   return state;
 }

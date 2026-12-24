@@ -7,9 +7,11 @@ import { endPlay } from './endPlay';
 import { holder, isReceiver, type PlayState, type Stone } from './state';
 import { ratingFactor } from './ratings';
 import { pressureOn } from './trenches';
+import { closerHurry } from './next/st_stars';
 import * as det from '../math/det';
 import { battedBy } from './height';
 import { throwBody, type ThrowBody } from './next/qb_body';
+import { handsBat, handsOn } from './next/ol_hands';
 import { placeBall } from './next/qb_placement';
 import { sizedBat } from './next/bz_size';
 import { flightTimeFactor, rangeYds, speedRangeYds, spiralScatter, windShare } from './flight';
@@ -126,15 +128,16 @@ export function movingErrorFactor(qb: Pick<Stone, 'pos' | 'vel'>, aim: Vec, conf
  * distance and the style's error, shrinks with accuracy, and grows when a
  * free rusher is in the passer's face (`pressure`) or he throws on the move. `speed`: the ball's speed out of his hand
  * when a person set it (yd/s), for the wind's time aloft; absent, `qb.ballSpeed`. `body`: what his body does to it
- * (`next.qb`), in place of `movingErrorFactor`.
+ * (`next.qb`), in place of `movingErrorFactor`. `rushed`: a closer bearing down on him (`next.st`), 1 for none.
  */
-export function scatter(qb: Stone, aim: Vec, rng: number, config: ResolvedConfig, style: ThrowStyle = config.qb.defaultThrowStyle, pressure = false, speed?: number, body?: ThrowBody): { to: Vec; rng: number } {
+export function scatter(qb: Stone, aim: Vec, rng: number, config: ResolvedConfig, style: ThrowStyle = config.qb.defaultThrowStyle, pressure = false, speed?: number, body?: ThrowBody, rushed = 1): { to: Vec; rng: number } {
   const radius =
     throwErrorRadius(distance(qb.pos, aim), config.qb.accuracy, touchOf(qb, config)) *
     config.qb.throwStyles[style].errorFactor *
     (pressure ? config.qb.pressure.errorFactor : 1) *
     (body ? body.factor : movingErrorFactor(qb, aim, config)) *
-    spiralScatter(config.qb.flight);
+    spiralScatter(config.qb.flight) *
+    rushed;
   const angle = nextFloat(rng);
   const reach = nextFloat(angle.state);
   const r = radius * Math.sqrt(reach.value);
@@ -184,7 +187,7 @@ export function launch(
   }
   const flySpeed = speed === undefined ? undefined : speed * movingSpeedShare(state, qb, aim, config);
   const body = config.next.qb.enabled ? throwBody(state, qb, aim, releaseMs, config) : undefined;
-  const aimed = scatter(qb, aim, state.rng, config, style, pressureOn(state, config), flySpeed, body);
+  const aimed = scatter(qb, aim, state.rng, config, style, pressureOn(state, config), flySpeed, body, config.next.st.enabled ? closerHurry(state, qb, config) : 1);
   const { rng } = aimed;
   // Gravity (`qb.flight`): past the arm's longest throw the ball comes down short, on the same line. A person's own
   // speed has its own range (as v²/g: a soft ball falls short even at the standard gravity).
@@ -208,7 +211,10 @@ export function launch(
   const thrown = tall.rng === flown.rng ? flown : { ...flown, rng: tall.rng };
   // Height (`body.height.bat`, off by default): a tall defender at the line in the lane can bat it down.
   const bat = battedBy(thrown, qb, to, config);
-  return bat.id ? endPlay({ ...thrown, rng: bat.rng }, 'tipped', 'arrival', config, { targetId }) : duBat(thrown, qb, to, targetId, config);
+  if (bat.id) return endPlay({ ...thrown, rng: bat.rng }, 'tipped', 'arrival', config, { targetId });
+  // Raised hands at the line: the engine's rushers' (`next.ol.hands`), then your own man's (`next.du`).
+  const past = handsBat(handsOn(config) ? { ...thrown, rng: bat.rng } : thrown, qb, to, targetId, speed === undefined ? 1 : speed / (config.qb.ballSpeed * arm), config);
+  return past.phase === 'resolved' ? past : duBat(past, qb, to, targetId, config);
 }
 
 /**

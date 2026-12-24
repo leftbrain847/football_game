@@ -117,7 +117,7 @@ function ballView(state: PlayState, config: ResolvedConfig): BallView {
   const flightS = Math.max(1e-6, (ball.arriveMs - ball.launchMs) / 1000);
   const t = Math.min(1, Math.max(0, (state.timeMs - ball.launchMs) / (ball.arriveMs - ball.launchMs)));
   const apex = (b.gravityYdsPerS2 * flightS * flightS) / 8;
-  const place = ball.place?.height ?? 'chest';
+  const place = (ball.tip ? undefined : ball.place?.height) ?? 'chest';
   const catchYds = place === 'chest' ? b.catchYds : config.next.qb.placement.height.drawnYds[place];
   // It leaves the thrower's hand and comes down at the target's, however tall they are (`next.bz`; 1 for ordinary men).
   const thrower = ball.lateral ? diskOf(state.disks, ball.lateral.fromId) : passerOf(state);

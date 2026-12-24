@@ -17,7 +17,7 @@ import { BODY_MEASURES, bodyOf } from '3d_engine/kits/football/bodies.js';
 import { GET_UP, kitContact } from './kit_contact';
 import motionsMeta from '3d_engine/kits/football/assets/players/motions.json?raw';
 import { DEFAULT_MOVES, type MoveKind } from '../../../engine/src';
-import { ballSideOf, ballSideStep, DEFAULT_MOTION_PICK, newPickState, pickMotion, tuckEase, tuckStep, type MotionPickConfig, type PickState } from '../../game';
+import { BLOCK_POSES, ballSideOf, ballSideStep, DEFAULT_MOTION_PICK, newPickState, pickMotion, tuckEase, tuckStep, type MotionPickConfig, type PickState } from '../../game';
 import { read, SKINS, NORMAL } from '../faces/assets';
 import { kitUniform } from '../faces/plan';
 import { personFace } from './looks';
@@ -187,7 +187,7 @@ export async function loadEngineKit(): Promise<PlayerKit> {
         st = r.state;
         // A contact's half (or lying, getting up) over his own pick; the speed is how fast he's really moving, so planted feet hold.
         // Clips are the neutral body's: a bigger body covers more ground a stride, so its clips play at speed / scale.
-        const f = input.force, mv = input.move3d;
+        const f = r.pick.overBlock && input.force && BLOCK_POSES.includes(input.force.action) ? null : input.force, mv = input.move3d;
         // The engine leans a body into the turn of `fig.root`, but the field turns `root`, outside it, so nobody ever leaned.
         // Movement on: his lean heading goes on the inner root and comes off the group round it, so he faces the same way.
         const turn = f ? fig.root.rotation.y : mv?.leanTo ?? 0;
@@ -196,9 +196,9 @@ export async function loadEngineKit(): Promise<PlayerKit> {
         size.updateWorldMatrix(false, false); // the feet and the lean below read it this frame
         const acts = opts.movement && !f ? mv?.acts : undefined, act = acts?.act ?? null;
         const loop = f ? f.action : movedAction(acts ? workAction(r.pick.action, acts, mv!.way, { loop: !st.cue, speedMps: input.speedMps }) : r.pick.action, mv?.way);
-        if (f) motion.setAction(f.action, { speed: stride(input.speedMps), rate: f.rate ?? 1 });
+        if (f) motion.setAction(f.action, { speed: stride(input.speedMps), rate: f.rate ?? 1, ...(f.from ? { from: f.from } : {}), ...(input.fade !== undefined ? { fade: input.fade } : {}) });
         else if (act && loop.startsWith(act.name)) motion.setAction(loop, { speed: input.speedMps / body.scale, rate: act.rate, ...(acts!.fresh ? { restart: true, ...(act.from ? { from: act.from } : {}) } : {}) });
-        else motion.setAction(loop, { speed: stride(r.pick.speed), rate: loop === 'ready' || loop === 'qb_set' ? swayRate(input.id ?? '') : r.pick.rate, ...(r.pick.restart ? { restart: true } : {}), ...(r.pick.from ? { from: r.pick.from } : {}) });
+        else motion.setAction(loop, { speed: stride(r.pick.speed), rate: loop === 'ready' || loop === 'qb_set' ? swayRate(input.id ?? '') : r.pick.rate, ...(r.pick.restart ? { restart: true } : {}), ...(r.pick.from ? { from: r.pick.from } : {}), ...(input.fade !== undefined ? { fade: input.fade } : {}) });
         ballTo = ballSideOf(FOOTBALL_BALL_HAND[f ? f.action : r.pick.action], ballTo);
         ballSide = ballSideStep(ballSide, ballTo, dtS, cfg.ballSwapS);
         // A catch's finish has it in his hands at once (it arrived there); a passer brings it up to his chest.

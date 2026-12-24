@@ -12,8 +12,9 @@ import { lineUpBall, toWorld, yawOf, type FieldSize } from '../../game/frame';
 import { shownFacing } from '../../game/passer_facing';
 import type { CatchDot } from '../../game/controls';
 import type { MoveShown } from '../../game/moves';
-import { DEFAULT_CONTACT_TIMING } from '../../game/motion_pick';
+import { DEFAULT_CONTACT_PICK, DEFAULT_CONTACT_TIMING } from '../../game/motion_pick';
 import { carrySpot, heightSize, ringSize, shadowSize } from '../../game/next/bz_draw';
+import { withNextWhistle } from '../../game/contact_next';
 import { DEFAULT_DOT_LOOK, DEFAULT_MARK_SIZING, dotLook, markScale, type DotLook, type MarkSizing } from '../../game/marks';
 import { ndcToScreen } from '../../game/pointers';
 import type { TeamSpec, UniformSet } from '../../teams';
@@ -34,6 +35,7 @@ import type { ReadsShown } from '../../game/next/rd';
 import { alongOf, ReadMarks } from './next/rd_draw';
 import { catchMet } from '../../game/next/ct_place';
 import { LEAN_WARM, warmKeyOf, type LeanWarmConfig, type WarmBody } from '../../game/warm';
+import type { FieldFx } from './next/field_fx';
 
 export interface MarksConfig {
   /** Height above the turf for painted overlays, metres (above the field's own paint). */
@@ -221,6 +223,8 @@ export class FieldPlay {
   detailCfg: FigureDetailConfig = DEFAULT_FIGURE_DETAIL;
   /** Draws the scene once off screen (the host's renderer): `prewarmLevels` runs it after each new set of figures. None: no prewarm. */
   warmDraw: (() => void) | null = null;
+  /** Next gameplay's field effects (./next/field_fx.ts), while the screen has them on. */
+  fx: FieldFx | null = null;
   /** How long the last prewarm took, ms (0: none needed). */
   lastPrewarmMs = 0;
   /**
@@ -251,6 +255,8 @@ export class FieldPlay {
   private teams: [unknown, unknown] | null = null;
   private offense: Team = 0;
   private contacts: Contacts;
+  /** Lane AN's switch is in here (`setNextContacts`). */
+  private contactPick = DEFAULT_CONTACT_PICK;
   private readonly ball: any;
   private readonly ballShadow: any;
   private readonly los: any;
@@ -344,6 +350,12 @@ export class FieldPlay {
     this.group.add(this.cueRing);
   }
 
+  /** Big hits, drags and gang tackles on or off (the Next gameplay master switch), from the next line-up. */
+  setNextContacts(on: boolean): void {
+    this.contactPick = withNextWhistle(on);
+    this.contacts.usePick(this.contactPick);
+  }
+
   /** A dead ball for `Contacts`: the engine's spot and each side's goal line (the offense attacks the far one), world m. */
   private deadBall(pos: { x: number; y: number }): DeadBall {
     const spot = this.w(pos), far = this.w({ x: 0, y: this.size.totalYds - this.endZoneYds }).z, near = this.w({ x: 0, y: this.endZoneYds }).z;
@@ -352,7 +364,7 @@ export class FieldPlay {
   }
 
   private newContacts(kit: PlayerKit): Contacts {
-    const c = new Contacts(kit);
+    const c = new Contacts(kit, this.contactPick);
     c.scaleOf = (id) => this.figures.get(id)?.fig.scale ?? 1;
     return c;
   }
@@ -642,6 +654,7 @@ export class FieldPlay {
    */
   setLook(look: FieldLook): void {
     this.fieldLook = look;
+    this.fx?.setLook(look);
     this.m = lookMarks(this.baseMarks, look);
     const [leather, lace] = this.ball.children;
     leather?.material.color.set(this.m.ball.color);
@@ -683,6 +696,7 @@ export class FieldPlay {
     this.moveDraw.clear();
     this.acts.clear();
     this.contacts.reset();
+    this.fx?.newPlay();
     if (!this.teams) return;
     view.players.forEach((p, i) => this.figures.set(p.id, this.buildFigure(p, i)));
     this.routeKey = '';
@@ -719,6 +733,26 @@ export class FieldPlay {
       if (f.last) f.last = { x: f.last.x - dx, z: f.last.z - dz };
     }
     this.contacts.shift(dx, dz);
+    this.fx?.shift(-dx, -dz);
+  }
+
+  /** Field effects on (made for this look) or off (null: gone, marks and all). */
+  setFx(make: ((look: FieldLook) => FieldFx) | null): void {
+    this.fx?.dispose();
+    this.fx = make ? make(this.fieldLook) : null;
+  }
+
+  /** The men as drawn, for the field effects: where each is shown, and the sim's velocity for him, world m/s. */
+  private drawFx(curr: RenderView, dtS: number): void {
+    if (!this.fx) return;
+    const o = this.w({ x: 0, y: 0 }), bodies = this.last?.bodies;
+    const men = curr.players.flatMap((p) => {
+      const f = this.figures.get(p.id);
+      if (!f) return [];
+      const v = this.w(p.vel), weightLb = bodies?.[p.id]?.weightLb;
+      return [{ id: p.id, x: f.fig.root.position.x, z: f.fig.root.position.z, vx: v.x - o.x, vz: v.z - o.z, ...(weightLb === undefined ? {} : { weightLb }) }];
+    });
+    this.fx.frame({ view: curr, men, dtS });
   }
 
   /** Seconds of animation until the whistle's tackle or pile has played out (`Contacts.endingLeftS`): 0 when none plays. */
@@ -810,7 +844,7 @@ export class FieldPlay {
       f.last = { x: r.x, z: r.z };
       // A held body moves as the pair moves him (the planted-feet layer needs his real speed); else the sim's speed.
       const mv = this.movement ? this.moveDraw.get(p.id) : undefined;
-      let speed = h ? (dtS > 0 ? Math.min(this.m.maxShownMps, moved / dtS) : 0) : Math.hypot(p.vel.x, p.vel.y) * this.yardM;
+      let speed = h ? (h.speed ?? (dtS > 0 ? Math.min(this.m.maxShownMps, moved / dtS) : 0)) : Math.hypot(p.vel.x, p.vel.y) * this.yardM;
       // After the whistle the view stops: a runner winds down to a stand instead of running on in place.
       const dead = curr.phase === 'resolved';
       if (dead && !h) speed = f.speed * Math.exp(-dtS / this.m.whistleStopS);
@@ -824,7 +858,7 @@ export class FieldPlay {
           action: p.action, role: p.role, speedMps: speed, carrying: curr.ball.carrierId === p.id && live, move,
           id: p.id, side: p.side, playType: curr.playType, timeMs: curr.timeMs, tick: curr.tick, events: curr.events,
           dead,
-          backward: !h && along < -this.m.backwardShare * Math.hypot(p.vel.x, p.vel.y), eye: o.camera, force: h?.force ?? null,
+          backward: !h && along < -this.m.backwardShare * Math.hypot(p.vel.x, p.vel.y), eye: o.camera, force: h?.force ?? null, ...(h?.fade !== undefined ? { fade: h.fade } : {}),
           catchAt: catchMet(curr.events, p, f.fig.scale ?? 1) ?? catchPlace(curr, p),
           ...(mv ? { move3d: { way: mv.way, leanTo: mv.leanTo, acts: acts!, look: this.lookAt(p, prev, curr, alpha) } } : {}),
         },
@@ -834,6 +868,7 @@ export class FieldPlay {
       const cast = shadowSize(f.fig);
       f.shadow.position.set(r.x + 0.15 * cast, this.m.lift, r.z + 0.1 * cast);
     }
+    this.drawFx(curr, dtS);
     this.pickDetail(o, curr.phase);
     this.placeBall(prev, curr, alpha, o.snapMs, dtS);
     // A pump fake: the ball goes up in his throwing hand and comes back.
@@ -1217,6 +1252,7 @@ export class FieldPlay {
   }
 
   dispose(): void {
+    this.setFx(null);
     for (const f of this.figures.values()) { f.fig.dispose(); f.toy?.dispose(); }
     this.figures.clear();
     if (this.teams) for (const t of this.teams) this.kit.disposeTeam(t);

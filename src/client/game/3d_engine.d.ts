@@ -159,6 +159,9 @@ declare module '3d_engine/figures.js' {
   export const FIGURES: { levels: Record<string, string[]> } & Record<string, unknown>;
   export function makeFigure(assets: unknown, o: Record<string, unknown>): any;
 }
+declare module '3d_engine/joint_skin.js' {
+  export const JOINT_SKIN: { on: boolean } & Record<string, unknown>;
+}
 declare module '3d_engine/motion.js' {
   export function loadMotionLibrary(gltf: unknown, table: unknown, o?: Record<string, unknown>): Promise<any>;
   /** The motion library from a glTF file the caller reads (no request code). */
@@ -168,6 +171,8 @@ declare module '3d_engine/motion.js' {
 }
 /** The motion state machine on its own (pure: what `createMotion` plays, without bones). */
 declare module '3d_engine/motion_state.js' {
+  /** The motion settings (only what the game sets). */
+  export const MOTION: { plant: { minKnee: number } & Record<string, unknown> } & Record<string, unknown>;
   export interface MotionSample { clip: string; time: number; weight: number; mask: 'all' | 'upper' | 'lower' }
   export function createMotionState(table: unknown, o?: { facing?: number }): any;
   export function requestAction(st: unknown, name: string, params?: Record<string, unknown>): unknown;
@@ -201,10 +206,32 @@ declare module '3d_engine/motion_author.js' {
   export const mirrorKeyed: unknown;
 }
 
+/** What a field gives up when it is played on: bits off a cut, a stride and a landing, and the marks that stay (kits/football/turf_fx.js). */
+declare module '3d_engine/kits/football/turf_fx.js' {
+  export interface TurfThrow { dx?: number; dz?: number; power?: number; dent?: number }
+  /** A ring of instances: one interleaved array of vec4 `fields`; upload `range` when `version` moves, then `sent()`. */
+  export interface TurfPool {
+    readonly array: Float32Array; readonly stride: number; readonly fields: readonly string[]; readonly range: { start: number; count: number };
+    readonly count: number; readonly version: number; readonly visible: boolean; sent(): void;
+  }
+  export interface TurfFx {
+    readonly bits: TurfPool; readonly marks: TurfPool; readonly uniforms: Record<'bits' | 'marks', Record<string, { value: number | number[] }>>;
+    readonly offset: { x: number; z: number }; readonly surface: string; readonly quality: number;
+    update(dt: number): void;
+    cut(x: number, z: number, p?: TurfThrow): void; stride(x: number, z: number, p?: TurfThrow): void; land(x: number, z: number, p?: TurfThrow): void;
+    setSurface(name: string, colors?: { bit?: string; dirt?: string; puff?: string; mark?: string } | null): void;
+    setQuality(q: number): void; setLight(v: number): void; shift(dx: number, dz: number): void; clear(): void;
+  }
+  export function createTurfFx(o?: { surface?: string; colors?: Record<string, string>; cap?: { bits?: number; marks?: number }; seed?: number; light?: number; size?: number }): TurfFx;
+  export const TURF_SHADERS: Record<'bits' | 'marks', { vertex: string; fragment: string }>;
+  export const TURF_QUAD: { position: readonly number[]; index: readonly number[] };
+}
 /** Paired contact (pure): which clips two colliding players play and where each stands (kits/football/contact.js). */
 declare module '3d_engine/kits/football/contact.js' {
   export interface ContactRoot { x: number; z: number; heading: number }
   export interface PairedContact {
+    /** A block that travels (the drive): its pace (m/s, at rate 1) along a's facing. */
+    drive?: { mps: number; heading: number };
     pair: string; kind: string; side: string; angle: number; swapped: boolean; loop: boolean;
     align: { x: number; z: number; yaw: number }; contactAt: number; duration: number; carry: string; speed: number;
     a: ContactRoot & { action: string; delay: number }; b: ContactRoot & { action: string; delay: number };
@@ -213,7 +240,7 @@ declare module '3d_engine/kits/football/contact.js' {
     start: { a: ContactRoot; b: ContactRoot };
   }
   export const CONTACT: { front: number; behind: number; warp: number; [k: string]: unknown };
-  export function pairedContact(kind: 'tackle' | 'truck' | 'broken' | 'block', a: Partial<ContactRoot> & { x: number; z: number }, b: Partial<ContactRoot> & { x: number; z: number }, o?: { angle?: number; speed?: number; dive?: boolean; winner?: 'a' | 'b'; meta?: unknown; scale?: { a: number; b: number }; lungeMps?: number; cfg?: Record<string, unknown> }): PairedContact;
+  export function pairedContact(kind: 'tackle' | 'truck' | 'broken' | 'block', a: Partial<ContactRoot> & { x: number; z: number }, b: Partial<ContactRoot> & { x: number; z: number }, o?: { angle?: number; speed?: number; dive?: boolean; winner?: 'a' | 'b'; drive?: boolean; shed?: 'l' | 'r'; pancake?: boolean; meta?: unknown; scale?: { a: number; b: number }; lungeMps?: number; cfg?: Record<string, unknown> }): PairedContact;
   export function placeAt(pc: PairedContact, t: number, from?: { a?: ContactRoot; b?: ContactRoot }): { a: ContactRoot; b: ContactRoot };
   export function restAt(pc: PairedContact, who: 'a' | 'b', meta?: unknown, t?: number): ContactRoot & { action: 'down' | 'down_back' | null };
   export function hitAngle(from: { x: number; z: number }, on: ContactRoot): number;
