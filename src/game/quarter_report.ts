@@ -270,7 +270,7 @@ export function addSnap(tally: QuarterTally, snap: QuarterSnap, c: QuarterReport
       const was = next.moves[m] ?? [0, 0];
       next.moves[m] = [was[0] + add[0], was[1] + add[1]];
     }
-    const k = snap.note ? noteKey(snap.note) : null;
+    const k = snap.note && snap.ruling !== 'noPlay' ? noteKey(snap.note) : null;
     if (k) next.notes[k] = (next.notes[k] ?? 0) + 1;
   }
   return { ...tally, [snap.quarter]: next };

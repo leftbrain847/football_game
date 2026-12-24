@@ -2763,7 +2763,7 @@ export function runGame(
     const said = flagged(words, r.flag);
     hud.showBanner(`${who}${said.headline}`, withClockNote([said.detail, lg ? lgAfter : ''].filter(Boolean).join(' · ')), good ? 'good' : bad ? 'bad' : 'plain', F.resultHoldMs);
     // The coaching note: a quiet line after your snaps (your throws and your carrier's moves), when it's on.
-    if (COACH.inGames && r.offense === 0 && !watching && !spiked) {
+    if (COACH.inGames && r.offense === 0 && !watching && !spiked && !r.flag?.accepted) {
       const note = coachNote(tape, coachIn, cfg().moves, COACH);
       if (note) hud.note(note.text, note.tone, COACH.gameMs);
     }

@@ -385,6 +385,7 @@
 .try-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .game .try-opt { display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 72px; border-radius: 14px; }
 .flag-card .try-grid { grid-template-columns: 1fr 1fr; }
+.game .flag-card .try-opt { justify-content: center; }
 .game .try-opt b { font-size: 1.3rem; }
 .game .try-opt span { font-size: 0.85rem; opacity: 0.8; }
 

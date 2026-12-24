@@ -74,12 +74,14 @@ export function flagAsk(series: SeriesState, play: PlayState, config: ResolvedCo
   if (!F || !f || !play.result || F.deadBall.includes(f.foul) || (f.side === 'offense') === (series.drive.offense === team)) return null;
   const after = (a: FlagAnswer): SeriesState => applyPlay(series, play, answered(config, a), events);
   const yes = after('accept'), no = after('decline');
-  const what = (s: SeriesState): string => C.words.outcomes[s.last!.outcome] ?? spotWords(s);
-  const walked = yes.last!.yards;
-  const move = yes.last!.outcome === 'safety' ? '' : `, ${fill(walked < 0 ? C.words.back : C.words.up, { n: String(yardsOf(walked)) })}`;
+  // Where it leaves the ball, and how far that is from the snap: two first downs can be yards apart.
+  const what = (s: SeriesState): string => {
+    const y = s.last!.yards;
+    return C.words.outcomes[s.last!.outcome] ?? `${spotWords(s)}${Math.round(y) || s === yes ? `, ${fill(y < 0 ? C.words.back : C.words.up, { n: String(yardsOf(y)) })}` : ''}`;
+  };
   return {
     title: fill(C.words.card, foulWords(f.foul, C)),
-    accept: `${what(yes)}${move}`,
+    accept: what(yes),
     decline: what(no),
   };
 }

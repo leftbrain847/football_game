@@ -6,7 +6,7 @@ import { DEFAULT_CONTROLS, dealReceiverKeys, DEFAULT_TUTORIAL } from '../../../s
 import { isRefused, LeagueGame, TakenInputs, type LayersFor } from '../../../src/game/league_game';
 import { finishPlay, newGame, nextPlay, type GameState } from '../../../src/game/session';
 import { flagBest } from '../../../src/game/next/wx_flag_clock';
-import { snapCounts } from '../../../src/game/quarter_report';
+import { addSnap, snapCounts } from '../../../src/game/quarter_report';
 import { answerLayer, FLAG_SCREEN, flagAsk, flagPop, flagRecord, NO_FLAGS, withAnswer, type FlagAnswer } from '../../../src/game/next/wx_flags';
 import { COL, replayPlay, startJob, stateCheck } from '../../../src/league';
 import { NEXT_STORE } from '../../../src/client/game/next/panel';
@@ -33,7 +33,7 @@ describe('the words', () => {
   it('says the foul, what each answer gives, and what happened', () => {
     const hold = done({ yards: 4 }, { foul: 'holding', side: 'offense' }), s = at(2, 7);
     expect(flagPop(hold.events)).toBe('Flag: holding');
-    expect(flagAsk(s, hold.play, np.config, hold.events, 1)).toEqual({ title: 'Holding on them', decline: '3rd and 3', accept: '2nd and 17, back 10' });
+    expect(flagAsk(s, hold.play, np.config, hold.events, 1)).toEqual({ title: 'Holding on them', decline: '3rd and 3, up 4', accept: '2nd and 17, back 10' });
     // Their foul to answer, not yours: no card for the team that did it.
     expect(flagAsk(s, hold.play, np.config, hold.events, 0)).toBeNull();
     expect(words(s, hold, 'accept')).toEqual({ accepted: true, headline: 'Holding, offense', detail: '10 yards, replay 2nd down' });
@@ -86,6 +86,13 @@ describe('the words', () => {
     const none = snapCounts({ ...snap, ruling: 'noPlay' });
     expect(Object.values(none.side).every((n) => n === 0)).toBe(true);
     expect(none.moves).toEqual({});
+    const note = { text: 'Late', tone: 'bad', key: 'late' } as unknown as NonNullable<Parameters<typeof addSnap>[1]['note']>;
+    const notes = (ruling: 'noPlay' | null) => addSnap({}, { ...snap, quarter: 1, side: 'offense', note, ruling })[1]!.notes;
+    expect(notes(null)).toEqual({ late: 1 });
+    expect(notes('noPlay')).toEqual({});
+    // Two first downs apart by their yards.
+    const long = done({ kind: 'receiverWins', yards: 28 }, { foul: 'passInterference', side: 'defense' });
+    expect(flagAsk(at(1, 10), long.play, np.config, long.events, 0)).toMatchObject({ decline: '1st and 10, up 28', accept: '1st and 10, up 15' });
   });
   it('no flag: no words, and the play\'s own record is as it was', () => {
     const d = done({ yards: 4 }, { foul: 'holding', side: 'offense' });
