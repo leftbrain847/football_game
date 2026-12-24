@@ -149,6 +149,8 @@ export interface AiCaller {
   defense(g: GameState, base: GameConfig, offense: DeepPartial<LayeredConfig>): DefenseCall;
   /** Its fourth-down call (go, punt, field goal). */
   fourth(g: GameState, cfg: ResolvedConfig): FourthDownCall;
+  /** A field goal before the last down, with the half running out (Smarter offense, src/game/next/ao_calls.ts). Absent: never. */
+  early?(g: GameState, cfg: ResolvedConfig): boolean;
   /** Its XFL try (an index into `tryOptions`). */
   tryPick(g: GameState, cfg: ResolvedConfig): number;
 }
@@ -374,12 +376,12 @@ export interface KickTaken {
 /**
  * The AI's kick on fourth down, when its staff calls one (`AiCaller.fourth`): a punt, or a field goal (and the kickoff
  * after a good one), run by the engine's special teams with its kicker and punter, the clock as a league game runs it.
- * Null: it goes for it (a snap like any other), or it isn't fourth down, or there's no staff. `layers`: as `kickDown`.
+ * Null: it goes for it (a snap like any other), or it isn't fourth down (nor `early`), or there's no staff. `layers`: as `kickDown`.
  */
-export function aiKick(g: GameState, base: GameConfig, flow: Pick<FlowConfig, 'drivesPerTeam' | 'theirDrives' | 'snapLimit'>, ai: Pick<AiCaller, 'fourth'> | null, lineups: Lineups = null, log?: LiveLog, layers: readonly DeepPartial<LayeredConfig>[] = []): KickTaken | null {
+export function aiKick(g: GameState, base: GameConfig, flow: Pick<FlowConfig, 'drivesPerTeam' | 'theirDrives' | 'snapLimit'>, ai: Pick<AiCaller, 'fourth' | 'early'> | null, lineups: Lineups = null, log?: LiveLog, layers: readonly DeepPartial<LayeredConfig>[] = []): KickTaken | null {
   const cfg = resolveConfig(base, ...layers);
-  if (!ai || g.over || g.try || g.series.drive.down < cfg.sport.series.downsPerSeries) return null;
-  const call = ai.fourth(g, cfg);
+  if (!ai || g.over || g.try) return null;
+  const call = g.series.drive.down >= cfg.sport.series.downsPerSeries ? ai.fourth(g, cfg) : ai.early?.(g, cfg) ? 'fieldGoal' : 'go';
   return call === 'go' ? null : kickDown(g, base, flow, call, lineups, log, layers);
 }
 
