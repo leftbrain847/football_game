@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { loadEngineKit } from '../../src/client/game/engine_kit';
-import { drawAsOne } from '../../src/client/game/one_draw';
+import { drawAsOne, mergedSoFar } from '../../src/client/game/one_draw';
 import { FieldPlay } from '../../src/client/game/world';
 import { newTeam } from '../../src/teams';
 
@@ -35,23 +35,24 @@ const drawn = (root: any): any[] => { const out: any[] = []; root.traverseVisibl
 function pose(root: any): void {
   let k = 0;
   root.traverse((o: any) => { if (o.isBone) { k++; o.quaternion.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.sin(k) * 0.4, Math.cos(2 * k) * 0.3, Math.sin(3 * k) * 0.35))); } });
-  root.position.set(3, 0, -7);
+  // Out near a corner: an error in the bone weights grows with the distance from the middle.
+  root.position.set(24, 0, -55);
   root.rotation.y = 0.8;
   root.updateMatrixWorld(true);
   root.traverse((o: any) => o.skeleton?.update());
 }
-/** Every drawn triangle where the pose puts it (world, mm), as a sorted list: skinned as three skins it, rigid by its matrix. */
-function triangles(root: any): string[] {
-  const out: string[] = [], v = new THREE.Vector3();
+/** Every drawn triangle's nine numbers where the pose puts it (world, metres): skinned as three skins it, rigid by its matrix. */
+function triangles(root: any): number[][] {
+  const out: number[][] = [], v = new THREE.Vector3();
   for (const m of drawn(root)) {
     const g = m.geometry, idx = g.index;
-    const at = (i: number) => { m.getVertexPosition(i, v); v.applyMatrix4(m.matrixWorld); return `${Math.round(v.x * 1000)},${Math.round(v.y * 1000)},${Math.round(v.z * 1000)}`; };
-    for (let i = 0; i < (idx ? idx.count : g.attributes.position.count); i += 3) out.push([0, 1, 2].map((k) => at(idx ? idx.getX(i + k) : i + k)).join(' '));
+    const at = (i: number) => { m.getVertexPosition(i, v); v.applyMatrix4(m.matrixWorld); return v.toArray(); };
+    for (let i = 0; i < (idx ? idx.count : g.attributes.position.count); i += 3) out.push([0, 1, 2].flatMap((k) => at(idx ? idx.getX(i + k) : i + k)));
   }
   return out;
 }
-/** How many points of a triangle list differ by more than a millimetre from another's, in order. */
-const apart = (a: string[], b: string[]): number => a.reduce((n, t, i) => n + (t.split(/[ ,]/).some((x, k) => Math.abs(Number(x) - Number(b[i]!.split(/[ ,]/)[k])) > 1) ? 1 : 0), 0);
+/** The farthest any corner stands from its place in the other list, metres. */
+const apart = (a: number[][], b: number[][]): number => a.reduce((n, t, i) => t.reduce((m, x, k) => Math.max(m, Math.abs(x - b[i]![k]!)), n), 0);
 
 describe('a painted man is one draw', () => {
   it.each([['far', 300], ['mid', 45]] as const)('at %s: one mesh, every triangle where his separate meshes put it in a pose', (_name, z) => {
@@ -68,7 +69,7 @@ describe('a painted man is one draw', () => {
     const want = apartMeshes.flatMap((m) => triangles({ traverseVisible: (cb: any) => cb(m) }));
     const got = triangles(a);
     expect(got.length).toBe(want.length);
-    expect(apart(got, want)).toBe(0);
+    expect(apart(got, want)).toBeLessThan(1e-4);
     f.dispose();
   }, 60_000);
 
@@ -102,6 +103,23 @@ describe('a painted man is one draw', () => {
     expect(cost(painted)).toEqual(cost(uniform));
     painted.dispose();
     uniform.dispose();
+  }, 60_000);
+
+  it('built ahead, his line-up merges nothing; two teams sharing a body keep a shape each', () => {
+    const f = field();
+    f.splitWarm = true;
+    const list = [0, 1].flatMap((team) => [250, 300].map((weightLb, i) => ({ team, id: `${team}${i}`, number: 1, body: { heightIn: 76, weightLb, position: 'DT' } })));
+    for (const j of f.incomingJobs(list, 'far')) j();
+    const men: any = { players: [man('A', 20), man('B', 24), { ...man('C', 28), side: 'defense' }, { ...man('D', 32), side: 'defense' }], ball: {}, timeMs: 0 };
+    const sizes = { A: list[0]!.body, B: list[1]!.body, C: list[0]!.body, D: list[1]!.body };
+    const before = mergedSoFar();
+    f.lastDetail.clear();
+    f.setPlay(men, 0, {}, sizes);
+    f.setPlay(men, 1, {}, sizes);
+    f.setPlay(men, 0, {}, sizes);
+    expect(mergedSoFar()).toBe(before);
+    expect(['A', 'B', 'C', 'D'].every((id) => drawn(rootOf(f, id)).length === 1)).toBe(true);
+    f.dispose();
   }, 60_000);
 
   it('leaves a set alone when anything in it wears something else', () => {

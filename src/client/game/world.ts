@@ -199,9 +199,17 @@ interface Figure {
 /** `PlayerFigure.detail.set`'s option while a snap is live: switch only to a level already built. */
 const NO_BUILD = { build: false } as const;
 
+/** A painted man's last step: built, painted and merged once (one_draw.ts), so his line-up finds his helmet and his one shape made. */
+function warmPainted(kit: PlayerKit, team: unknown, opts: PlayerOptions): void {
+  const f = kit.player(team, opts), paint = paintSolid(f.root, '#ffffff');
+  if (f.detail?.sets) drawAsOne(f.detail.sets, paint);
+  f.dispose();
+  paint.dispose();
+}
+
 /** One man's warm-up as jobs for `runSlice`: with `split`, his body, his gear and his helmet each on its own, where the kit can. Read when each runs. */
-const warmSteps = (kit: PlayerKit, team: () => unknown, opts: () => PlayerOptions, split: boolean): (() => void)[] =>
-  [...(split && kit.warmBody ? [() => kit.warmBody!(team(), opts())] : []), () => kit.warm!(team(), opts()), ...(split && kit.warmPieces ? [() => kit.warmPieces!(team(), opts())] : [])];
+const warmSteps = (kit: PlayerKit, team: () => unknown, opts: () => PlayerOptions, split: boolean, painted: boolean): (() => void)[] =>
+  [...(split && kit.warmBody ? [() => kit.warmBody!(team(), opts())] : []), () => kit.warm!(team(), opts()), ...(split && kit.warmPieces ? [() => (painted ? warmPainted(kit, team(), opts()) : kit.warmPieces!(team(), opts()))] : [])];
 
 export class FieldPlay {
   private readonly group = new THREE.Group();
@@ -220,6 +228,8 @@ export class FieldPlay {
   splitWarm = false;
   /** Frames between two men whose finer level is built (`SPREAD_WARM.levelRestFrames`); 0: all at once, as the replay viewer does. */
   levelRest = 0;
+  /** With `levelRest`: men a frame who take a level already sewn (`SPREAD_WARM.sewnAtOnce`). */
+  sewnAtOnce = 4;
   private levelWait = 0;
   /** The bodies `incomingJobs` has built for these teams' caches (team, body, detail). */
   private preBuilt: { teams: unknown; keys: Set<string> } = { teams: null, keys: new Set() };
@@ -404,7 +414,7 @@ export class FieldPlay {
     if (!kit.warm || !last) return { jobs: [], teams };
     // Each at the detail he will be drawn at when the kit comes in (read when the job runs: the camera has settled by then).
     const opts = (p: RenderView['players'][number], i: number): PlayerOptions => ({ ...this.optionsOf(p, i, last.offense, last.numbers, last.bodies, last.looks), detail: this.lineUpDetail(p, last.offense) });
-    return { jobs: last.view.players.flatMap((p, i) => warmSteps(kit, () => teams[this.teamOf(p, last.offense)], () => opts(p, i), this.splitWarm)), teams };
+    return { jobs: last.view.players.flatMap((p, i) => warmSteps(kit, () => teams[this.teamOf(p, last.offense)], () => opts(p, i), this.splitWarm, !!this.solid)), teams };
   }
 
   /**
@@ -422,9 +432,9 @@ export class FieldPlay {
     const done = this.preBuilt.keys;
     return list.flatMap((w) => {
       // Built in an earlier pause: nothing left to do for him.
-      const key = `${w.team}|${w.body.heightIn}|${w.body.weightLb}|${w.body.position}|${d}`;
+      const key = `${w.team}|${w.body.heightIn}|${w.body.weightLb}|${w.body.position}|${d}|${!!this.solid}`;
       if (done.has(key)) return [];
-      const steps = warmSteps(kit, () => teams[w.team], () => ({ role: 'OL', number: w.number, skin: SKIN_TONES[0]!, bulk: 0, body: w.body, detail: d }), this.splitWarm);
+      const steps = warmSteps(kit, () => teams[w.team], () => ({ role: 'OL', number: w.number, skin: SKIN_TONES[0]!, bulk: 0, body: w.body, detail: d }), this.splitWarm, !!this.solid);
       const last = steps.pop()!;
       return [...steps, () => { last(); done.add(key); }];
     });
@@ -801,6 +811,7 @@ export class FieldPlay {
     const picked = pickDetails(asks, o.lens.device, cfg, this.detailBuf);
     // One at a time (`levelRest`): men whose level is built take it now; of the rest, the biggest on screen has his built.
     const oneByOne = this.levelRest > 0;
+    let quick = this.sewnAtOnce;
     let next = -1;
     this.levelWait--;
     for (let k = 0; k <= figs.length; k++) {
@@ -811,7 +822,7 @@ export class FieldPlay {
       f.want = d;
       if (d === f.detail) continue;
       // Waiting is for gear not sewn yet: a new figure of a body whose gear is there takes it now.
-      const wait = oneByOne && !last && !(!hold && f.sewn?.(d));
+      const wait = oneByOne && !last && !(!hold && quick > 0 && f.sewn?.(d) && quick--);
       let to = d;
       if (perfRun('level', () => f.fig.detail!.set(d, wait ? NO_BUILD : hold)) === false) {
         if (next < 0 || f.ask!.share > figs[next]!.ask!.share) next = i;

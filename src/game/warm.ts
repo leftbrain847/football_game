@@ -54,11 +54,13 @@ export interface SpreadWarmConfig {
    * wait at the level they have. All 22 in one frame stopped the picture for 3.7 s headless.
    */
   levelRestFrames: number;
+  /** Men a frame who take a finer level already sewn: quick, but not free for 22 at once (0.2 s headless). */
+  sewnAtOnce: number;
   /** Pre-build the other two units as soon as the players are in, in every pause, not only at the change of possession. */
   early: boolean;
 }
 
-export const SPREAD_WARM: SpreadWarmConfig = { split: true, holdPhases: ['live'], restFrames: 2, incomingRestFrames: 5, turnoverRestFrames: 1, levelRestFrames: 6, early: true };
+export const SPREAD_WARM: SpreadWarmConfig = { split: true, holdPhases: ['live'], restFrames: 2, incomingRestFrames: 5, turnoverRestFrames: 1, levelRestFrames: 6, sewnAtOnce: 4, early: true };
 
 /** Whether a slice may run now: not in a held phase, and `rest` frames drawn since the last one (`since`). */
 export const sliceDue = (phase: string, since: number, hold: readonly string[], rest: number): boolean => !hold.includes(phase) && since >= rest;

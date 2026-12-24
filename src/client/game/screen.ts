@@ -996,6 +996,7 @@ export function runGame(
   field.lean = C.lean;
   field.splitWarm = C.spread.split;
   field.levelRest = C.spread.levelRestFrames;
+  field.sewnAtOnce = C.spread.sewnAtOnce;
   // Every new figure's detail levels go up to the GPU as he is built, so a level switch later never stalls (FieldPlay.prewarmLevels).
   field.warmDraw = () => venue.drawOffscreen();
   // The real players load in the background (their own chunk); the stand-ins play until then, or if it fails. Not in

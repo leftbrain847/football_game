@@ -157,6 +157,9 @@ describe('a camera that goes close', () => {
     look(f, 300);
     expect(new Set(levels(f))).toEqual(new Set(['far']));
     look(f, 40);
+    // Four at once, and one more in the slot of the man who waits.
+    expect(levels(f).filter((d) => d !== 'far').length).toBe(5);
+    look(f, 40);
     expect(levels(f).filter((d) => d !== 'far').length).toBe(8);
     // Eight new bodies: one is up, the rest wait at far, and mid is still what most are wanted at.
     f.setPlay(eight, 0, {}, Object.fromEntries(Object.entries(sizes).map(([k, b]: any) => [k, { ...b, weightLb: b.weightLb + 40 }])));
