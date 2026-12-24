@@ -1,0 +1,164 @@
+import { describe, expect, it } from 'vitest';
+import { DEFAULT_GAME_CONFIG, DEFAULT_PLAYS, canLineCall, createPlay, defenseLayer, keptIn, lineCall, preSnapSpot, protection, resolveConfig, rushersOf, shedScale, step, type DefenseCall, type PlayState, type PlayerInput, type ResolvedConfig } from '../src';
+
+/** At the line (`next.ps`, sim/next/ps_line.ts). */
+const ON = { next: { ps: { enabled: true } } };
+const call = (coverage: DefenseCall['coverage'], blitzers = 0): DefenseCall => ({ packageId: 'nickel', coverage, blitzers });
+const cfgOf = (d: DefenseCall, ...layers: object[]): ResolvedConfig => resolveConfig(DEFAULT_GAME_CONFIG, defenseLayer(d), ...layers);
+const lined = (c: ResolvedConfig, playId: string, calls: PlayerInput[] = [], seed = 7): PlayState => {
+  let s = createPlay(c, { seed, down: 1, distance: 10, yardsToGoal: 60 });
+  s = step(s, [{ type: 'callPlay', playId }, ...calls], c);
+  for (let k = 0; k < 40; k++) s = step(s, [], c);
+  return s;
+};
+const snapped = (s: PlayState, c: ResolvedConfig): PlayState => step(s, [{ type: 'snap' }], c);
+const played = (s: PlayState, c: ResolvedConfig): PlayState => { let x = snapped(s, c); while (x.phase !== 'resolved') x = step(x, [], c); return x; };
+const lbs = (s: PlayState) => s.disks.filter((d) => d.role === 'LB').sort((a, b) => Math.abs(a.home.x - s.spotX) - Math.abs(b.home.x - s.spotX) || (a.id < b.id ? -1 : 1));
+const back = (s: PlayState) => s.disks.find((d) => d.side === 'offense' && d.role === 'RB')!;
+const line = (s: PlayState) => s.disks.filter((d) => d.role === 'OL');
+const at = (s: PlayState, id: string) => s.disks.find((d) => d.id === id)!;
+const PASS = 'drive', RUN = 'insideZone';
+
+describe('off', () => {
+  it('a line call does nothing: the snap is the same, tick for tick', () => {
+    const c = cfgOf(call('cover3', 1));
+    const all: PlayerInput[] = [lineCall('slide', 1), lineCall('mike', 0, 'd4'), lineCall('keepIn', 1, 'o5'), lineCall('shift', 1), lineCall('corners', -1), lineCall('showBlitz', 1)];
+    for (let seed = 1; seed <= 6; seed++) expect(JSON.stringify(played(lined(c, PASS, all, seed), c))).toBe(JSON.stringify(played(lined(c, PASS, [], seed), c)));
+  });
+  it('on with no call, an engine-run passer: every play of the book is the same as off', () => {
+    for (const d of [call('cover3', 1), call('man', 2)]) {
+      const off = cfgOf(d), on = cfgOf(d, ON);
+      DEFAULT_PLAYS.entries.forEach((p, i) => expect(JSON.stringify(played(lined(on, p.id, [], 40 + i), on)), p.id).toBe(JSON.stringify(played(lined(off, p.id, [], 40 + i), off))));
+    }
+  });
+});
+
+describe('on: the same calls play the same snap', () => {
+  it('is deterministic', () => {
+    const c = cfgOf(call('cover1', 1), ON);
+    const calls: PlayerInput[] = [lineCall('slide', -1), lineCall('keepIn', 1, 'o5'), lineCall('corners', -1), lineCall('showBlitz', 1)];
+    for (let seed = 1; seed <= 6; seed++) expect(JSON.stringify(played(lined(c, PASS, calls, seed), c))).toBe(JSON.stringify(played(lined(c, PASS, calls, seed), c)));
+  });
+});
+
+describe('protection', () => {
+  const six = cfgOf(call('man', 2), ON);
+  it('a slide leaves the extra rusher on the far side', () => {
+    for (const dir of [-1, 1] as const) {
+      const s = snapped(lined(six, PASS, [lineCall('slide', dir)]), six);
+      const taken = Object.values(s.line!.assignments);
+      const free = s.line!.rushers.filter((id) => !taken.includes(id));
+      expect(free).toHaveLength(1);
+      const x = at(s, free[0]!).pos.x;
+      expect(s.line!.rushers.every((id) => (at(s, id).pos.x - x) * dir >= 0)).toBe(true);
+    }
+  });
+  it('a slide against four puts the spare lineman on its side of the ball, and nobody crosses', () => {
+    const c = cfgOf(call('cover3'), ON);
+    const s0 = lined(c, PASS, [lineCall('slide', 1)]);
+    const l = protection(s0, rushersOf(s0, c), line(s0), c)!;
+    const men = line(s0).sort((a, b) => a.pos.x - b.pos.x);
+    const spare = men.filter((m) => l.assignments[m.id] === null);
+    expect(spare).toHaveLength(1);
+    expect(spare[0]!.pos.x).toBeGreaterThan(s0.spotX);
+    const xs = men.flatMap((m) => (l.assignments[m.id] ? [at(s0, l.assignments[m.id]!).pos.x] : []));
+    expect(xs).toEqual([...xs].sort((a, b) => a - b));
+  });
+  it('a back kept in takes the sixth rusher and runs no route; a new route lets him out', () => {
+    const s0 = lined(six, PASS), rb = back(s0).id;
+    const s = snapped(lined(six, PASS, [lineCall('keepIn', 1, rb)]), six);
+    expect(at(s, rb).path).toBeNull();
+    expect(s.line!.assignments[rb]).toBeTruthy();
+    expect(new Set(Object.values(s.line!.assignments)).size).toBe(6);
+    expect(s.qb.progression).not.toContain(rb);
+    const out = snapped(lined(six, PASS, [lineCall('keepIn', 1, rb), { type: 'setRoute', diskId: rb, routeId: 'flat' }]), six);
+    expect(keptIn(out, rb)).toBe(false);
+    expect(at(out, rb).path?.defId).toBe('flat');
+  });
+  it('a kept-in back with nobody to block lets himself out', () => {
+    const c = cfgOf(call('cover3'), { qb: { policy: 'player' } }, ON);
+    let out = 0;
+    for (let seed = 1; seed <= 12; seed++) {
+      const s0 = lined(c, PASS, [], seed), rb = back(s0).id;
+      let s = snapped(step(s0, [lineCall('keepIn', 1, rb)], c), c);
+      for (let k = 0; k < 60 && s.phase === 'live'; k++) {
+        if (at(s, rb).path) { out++; expect(s.timeMs - s.snapTimeMs!).toBeGreaterThanOrEqual(c.next.ps.protect.releaseMs); break; }
+        s = step(s, [], c);
+      }
+    }
+    expect(out).toBeGreaterThan(0);
+  });
+  it('the right Mike is met square and settles the count; a wrong one costs time on the man who comes', () => {
+    const c = cfgOf(call('man', 1), ON), s0 = lined(c, PASS), [comes, stays] = lbs(s0);
+    expect(rushersOf(s0, c)).toContain(comes!.id);
+    const right = snapped(step(s0, [lineCall('mike', 0, comes!.id)], c), c), wrong = snapped(step(s0, [lineCall('mike', 0, stays!.id)], c), c);
+    expect(right.line!.freeUntil).toEqual({});
+    expect(shedScale(right, comes!.id, c)).toBe(c.next.ps.protect.mikeShedFactor);
+    expect(shedScale(right, right.line!.rushers.find((id) => id !== comes!.id)!, c)).toBe(c.next.ps.protect.countShedFactor);
+    expect(wrong.line!.freeUntil[comes!.id]).toBeGreaterThan(wrong.snapTimeMs!);
+    expect(shedScale(wrong, comes!.id, c)).toBe(1);
+  });
+  it('is for passes: refused on a run, and for a wide receiver', () => {
+    const c = cfgOf(call('cover3'), ON), run = lined(c, RUN), pass = lined(c, PASS);
+    const wr = pass.disks.find((d) => d.role === 'WR')!.id;
+    expect(canLineCall(run, lineCall('slide', 1), c)).toBe(false);
+    expect(canLineCall(run, lineCall('keepIn', 1, back(run).id), c)).toBe(false);
+    expect(canLineCall(pass, lineCall('keepIn', 1, wr), c)).toBe(false);
+    expect(canLineCall(pass, lineCall('mike', 0, 'd0'), c)).toBe(false);
+    expect(step(run, [lineCall('slide', 1)], c).atLine).toBeUndefined();
+  });
+});
+
+describe('the defense at the line', () => {
+  const c = cfgOf(call('cover1'), ON);
+  it('shifts the line, presses, backs off, and undoes each', () => {
+    const base = lined(c, PASS);
+    const yds = c.next.ps.shiftYds;
+    const right = lined(c, PASS, [lineCall('shift', 1)]), undone = lined(c, PASS, [lineCall('shift', 1), lineCall('shift', 0)]);
+    for (const d of base.disks.filter((x) => x.role === 'DL')) {
+      expect(at(right, d.id).home.x).toBeCloseTo(d.home.x + yds, 5);
+      expect(at(right, d.id).pos.x).toBeGreaterThan(d.pos.x + yds / 2);
+      expect(at(undone, d.id).home).toEqual(d.home);
+    }
+    const press = lined(c, PASS, [lineCall('corners', -1)]), off = lined(c, PASS, [lineCall('corners', 1)]);
+    for (const d of base.disks.filter((x) => x.role === 'CB')) {
+      expect(Math.abs(at(press, d.id).pos.y - press.losY - c.next.ps.corners.pressYds)).toBeLessThan(0.5);
+      expect(Math.abs(at(off, d.id).pos.y - off.losY - c.next.ps.corners.offYds)).toBeLessThan(0.5);
+    }
+  });
+  it('a pressed receiver who loses the hands is held, then runs his route', () => {
+    const s = snapped(lined(c, PASS, [lineCall('corners', -1)]), c);
+    const jams = s.atLine!.jams!;
+    expect(jams.length).toBeGreaterThan(0);
+    expect(at(s, jams[0]!.on).path).toBeNull();
+    let x = s;
+    while (x.timeMs < jams[0]!.untilMs) x = step(x, [], c);
+    expect(at(x, jams[0]!.on).path?.kind).toBe('route');
+  });
+  it('showing blitz walks the linebackers up without changing who comes, and may keep an AI back in', () => {
+    const base = lined(c, PASS), show = lined(c, PASS, [lineCall('showBlitz', 1)]);
+    expect(show.atLine!.show).toHaveLength(c.next.ps.show.count);
+    for (const id of show.atLine!.show) expect(Math.abs(at(show, id).pos.y - show.losY - c.next.ps.show.depthYds)).toBeLessThan(0.5);
+    expect(rushersOf(show, c)).toEqual(rushersOf(base, c));
+    let kept = 0;
+    for (let seed = 1; seed <= 60; seed++) { const s = snapped(lined(c, PASS, [lineCall('showBlitz', 1)], seed), c); if (keptIn(s, back(s).id)) kept++; }
+    expect(kept / 60).toBeGreaterThan(0.15);
+    expect(kept / 60).toBeLessThan(0.6);
+  });
+});
+
+describe('the tell', () => {
+  it('against a person, a blitzer walks up far more often than one who stays; never against the engine', () => {
+    const d = call('man', 1), you = cfgOf(d, { qb: { policy: 'player' } }, ON), ai = cfgOf(d, ON);
+    let comes = 0, stays = 0;
+    for (let seed = 1; seed <= 80; seed++) {
+      const s = createPlay(you, { seed, down: 3, distance: 8, yardsToGoal: 60 }), [b, n] = lbs(s), rush = () => rushersOf(s, you);
+      if (preSnapSpot(b!, s, rush, you)) comes++;
+      if (preSnapSpot(n!, s, rush, you)) stays++;
+      expect(preSnapSpot(b!, s, rush, ai)).toBeNull();
+    }
+    expect(comes / 80).toBeGreaterThan(0.5);
+    expect(comes / 80).toBeLessThan(0.9);
+    expect(stays / 80).toBeLessThan(0.3);
+  });
+});

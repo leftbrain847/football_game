@@ -5,7 +5,7 @@ import { runPlayOf, startLine } from './trenches';
 import { snapFake, snapRun } from './run';
 import { progressionOf } from './progression';
 import { callReleases } from './release';
-import { answerShow, keptIn } from './next/ps_line';
+import { answerShow, firstSteps, keptIn } from './next/ps_line';
 
 /**
  * Pre-snap → live. Every receiver starts its route from where it is now,
@@ -32,5 +32,5 @@ export function snap(presnap: PlayState, config: ResolvedConfig): PlayState {
   // Each receiver's release off the line (`routes.release`): before the QB reads the routes' timing.
   const live = callReleases(ran, config);
   const qb = { ...live.qb, progression: progressionOf(live, config), read: 0, readSinceMs: null, pressuredSinceMs: null };
-  return { ...live, qb, phase: 'live', snapTimeMs: state.timeMs, line: startLine(live, config), events: [...state.events, { type: 'snap', timeMs: state.timeMs }] };
+  return firstSteps({ ...live, qb, phase: 'live', snapTimeMs: state.timeMs, line: startLine(live, config), events: [...state.events, { type: 'snap', timeMs: state.timeMs }] }, config);
 }
