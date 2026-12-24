@@ -102,6 +102,39 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 ### PT
 - Nothing merged yet.
 
+### BL
+- Nothing merged yet.
+
+### PU
+- Nothing merged yet.
+
+### RF
+- Nothing merged yet.
+
+### MQ
+- Nothing merged yet.
+
+### ST
+- Nothing merged yet.
+
+### BZ
+- Nothing merged yet.
+
+### FX
+- Nothing merged yet.
+
+### RD
+- Nothing merged yet.
+
+### TR
+- Nothing merged yet.
+
+### PL
+- Nothing merged yet.
+
+### PD
+- Nothing merged yet.
+
 ## Next
 (What the next session should pick up, in order.)
 - Q9 part 3a-ii: carrier choice by the AI/league (nothing names a carrier yet). On mesh plays a WR/TE on the line never meets the QB (the QB path is unchanged), so the QB keeps it; only a direct snap (`directPower`; `iso` meshes with a back, so a WR/TE can't carry it) puts the ball in a non-back's hands. A useful WR/TE carry needs a play shape (reverse, end-around, pitch) or a QB path to the carrier.
