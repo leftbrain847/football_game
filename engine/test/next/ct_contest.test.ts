@@ -71,10 +71,14 @@ describe('whose ball it is', () => {
       while (s.phase === 'live' && s.timeMs - s.snapTimeMs! < 1200) s = step(s, [], ON);
       if (s.phase !== 'live' || s.ball.status !== 'held') continue;
       const qb = s.disks.find((d) => d.role === 'QB')!, at2 = aimAt(qb, s.disks.find((d) => d.id === id)!, s, ON).target;
+      const named = step(s, [{ type: 'throwAt', x: at2.x, y: at2.y }], OFF);
       s = step(s, [{ type: 'throwAt', x: at2.x, y: at2.y }], ON);
-      if (s.ball.status !== 'inFlight') continue;
+      if (s.ball.status !== 'inFlight' || named.ball.status !== 'inFlight') continue;
       n++;
-      if (s.ball.targetId !== id) wrong++;
+      if (named.ball.targetId !== id) wrong++;
+      // One name everywhere.
+      const he = receiverOf(s);
+      expect([s.ball.targetId, s.events.find((e) => e.type === 'throw'), s.qb.decision]).toMatchObject([he, { receiverId: he }, { type: 'throw', targetId: he }]);
       if (receiverOf(s) !== id) still++;
       const for1 = s.catchFor;
       s = step(s, [], ON);
