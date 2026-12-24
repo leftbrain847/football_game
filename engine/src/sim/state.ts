@@ -1,3 +1,4 @@
+import type { RfLine } from './next/rf_fits';
 import { isReceiverRole, type DiskRole } from '../config/disk';
 import type { AfterCatch, PathEnd } from '../config/path';
 import type { Ratings } from '../config/ratings';
@@ -325,6 +326,8 @@ export interface LineState {
   fits?: Record<string, number>;
   /** A gap scheme's pulling linemen (`run.plays[].pullers`), fixed at the snap. Absent when none pull. */
   pullers?: string[];
+  /** Run fits that hold (`next.rf`, sim/next/rf_fits.ts). Absent with it off. */
+  rf?: RfLine;
 }
 
 /** The defender the person controls (playing defense). */
