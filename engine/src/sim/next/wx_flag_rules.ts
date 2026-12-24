@@ -31,17 +31,30 @@ export function flaggedSeries(series: SeriesState, play: PlayState, config: Reso
   const stands = apply(series, play, { ...config, next: { ...config.next, wx: { ...config.next.wx, enabled: false } } }, events);
   const walked = walkOff(series, flag, play.losY, config, F, fresh);
   const fouled = flag.side === 'offense' ? other(series.drive.offense) : series.drive.offense;
-  const accepted = F.deadBall.includes(flag.foul) || (F.answer === 'auto' ? worth(walked, series, fouled, config) > worth(stands, series, fouled, config) : F.answer === 'accept');
+  const accepted = F.deadBall.includes(flag.foul) || (F.answer === 'auto' ? betterWalked(walked, stands, series, fouled, config) : F.answer === 'accept');
   const call: FlagCall = { foul: flag.foul, side: flag.side, playerId: flag.playerId, accepted };
   const out = accepted ? walked : stands;
   return { ...out, last: { ...out.last!, flag: call } };
 }
 
-/** What an outcome is worth to `team`, in points: the score it changed, and the ball where it is now. */
-function worth(after: SeriesState, before: SeriesState, team: Team, config: ResolvedConfig): number {
-  const them = other(team), d = after.drive;
-  const scored = after.score[team] - before.score[team] - (after.score[them] - before.score[them]);
-  return scored + (d.offense === team ? 1 : -1) * expectedPoints(config.qb.epa, d.down, d.distance, d.yardsToGoal);
+/** The try after a touchdown, in points: about one. */
+const TRY_POINTS = 1;
+
+/** The points an outcome put on the board for `team`, net (a touchdown with its try). */
+const scoredFor = (after: SeriesState, before: SeriesState, team: Team): number => {
+  const net = after.score[team] - before.score[team] - (after.score[other(team)] - before.score[other(team)]);
+  return after.last?.outcome === 'touchdown' && net !== 0 ? net + Math.sign(net) * TRY_POINTS : net;
+};
+
+/** The better answer for `team` on points alone: never its own score given back, else the score and the ball where it is now. */
+function betterWalked(walked: SeriesState, stands: SeriesState, before: SeriesState, team: Team, config: ResolvedConfig): boolean {
+  if (scoredFor(stands, before, team) > 0) return false;
+  const worth = (s: SeriesState): number => {
+    const points = scoredFor(s, before, team), d = s.drive;
+    // After a touchdown the ball goes back upfield to a kickoff: the points are the whole of it.
+    return s.last?.outcome === 'touchdown' ? points : points + (d.offense === team ? 1 : -1) * expectedPoints(config.qb.epa, d.down, d.distance, d.yardsToGoal);
+  };
+  return worth(walked) > worth(stands);
 }
 
 /** The penalty walked off from where the ball was snapped, the play wiped out. */

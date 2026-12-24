@@ -30,18 +30,17 @@ export interface NextFlagsConfig {
   /** Yards per foul. Never more than half the distance to the goal line it walks toward. */
   yards: Record<FlagFoul, number>;
   holding: {
-    /** Beaten: his man is between him and the ball (cosine of his line to his man against his man's line to the ball)... */
-    beatenCos: number;
-    /** ...with the ball this close to his man (yd)... */
-    ballYds: number;
-    /** ...and he keeps hold this long after (ms). */
-    graceMs: number;
-    /** Grabbed from behind: a new block on a man already well past him, by the same cosine, with the ball this close. */
+    /**
+     * Grabbed from behind: a new block on a man already past him, his man between him and the ball (cosine of his line
+     * to his man against his man's line to the ball), with the ball this close (yd).
+     */
     grabCos: number;
     grabBallYds: number;
     /** The same on a man who had already got off a block this play: he won, so it takes less. */
     shedCos: number;
     shedBallYds: number;
+    /** Either way, his man must be on his way to the ball: this fast toward it (yd/s). A man a runner simply passes isn't held. */
+    chaseYdsPerS: number;
   };
   blockInBack: {
     /** A downfield block that starts behind a man running away from the blocker (cosine) at this speed (yd/s) or more... */
@@ -57,6 +56,8 @@ export interface NextFlagsConfig {
     touchYds: number;
     /** How hard he comes into the receiver (closing speed, yd/s). */
     closeYdsPerS: number;
+    /** How much of that is the defender's own run at him (yd/s), whoever he is: a receiver who runs into a man standing still draws no flag. */
+    ownYdsPerS: number;
     /** Playing the ball: his run points at the spot the ball comes down (cosine at least this)... */
     ballCos: number;
     /** ...and he isn't going through the receiver to get there (cosine of the push against the receiver's way to the ball; above this he is). */
@@ -77,12 +78,13 @@ export const DEFAULT_NEXT_FLAGS: NextFlagsConfig = {
   answer: 'auto',
   deadBall: ['falseStart'],
   yards: { holding: 10, blockInBack: 10, passInterference: 15, offside: 5, falseStart: 5, illegalMotion: 5 },
-  holding: { beatenCos: 0.6, ballYds: 4, graceMs: 750, grabCos: 0.95, grabBallYds: 5, shedCos: 0.4, shedBallYds: 10 },
+  holding: { grabCos: 0.8, grabBallYds: 5, shedCos: 0.2, shedBallYds: 6, chaseYdsPerS: 2 },
   blockInBack: { cos: 0.8, minYdsPerS: 5, ballYds: 2 },
   interference: {
     earlyMs: 250,
     touchYds: 0.1,
-    closeYdsPerS: 2.5,
+    closeYdsPerS: 1.5,
+    ownYdsPerS: 2,
     ballCos: 0.65,
     throughCos: -0.3,
     person: { closeYdsPerS: 1.5, earlyJumpCloseYdsPerS: 0.5 },

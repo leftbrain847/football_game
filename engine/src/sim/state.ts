@@ -389,7 +389,7 @@ export interface PlayState {
   decisions?: readonly DecisionRecord[];
   /** The defender the person controls, if any (`null` = the AI plays all eleven). */
   human: HumanDefender | null;
-  /** The officials' memory (`next.wx.flags`; absent while flags are off, or nothing to remember). */
+  /** The officials' memory (`next.wx.flags`; absent until a flag is thrown). */
   flags?: FlagMemory;
 }
 

@@ -16,12 +16,10 @@ import { diskOf, type PlayState, type SimEvent, type Stone } from '../state';
 /** A flag, as the event says it. */
 export type FlagEvent = Extract<SimEvent, { type: 'flag' }>;
 
-/** What the officials remember during a play (`PlayState.flags`; absent until there is something to remember). */
+/** What the officials remember during a play (`PlayState.flags`; absent until a flag is thrown). */
 export interface FlagMemory {
   /** The flag thrown: the play's only one. */
-  thrown?: FlagEvent;
-  /** Rushers held after beating their man, by id: since when (ms). */
-  beaten?: Record<string, number>;
+  thrown: FlagEvent;
 }
 
 /** The flags config while flags are on, else null (a config saved before this existed has no `next`). */
@@ -43,13 +41,7 @@ export function flagTick(before: PlayState, s: PlayState, config: ResolvedConfig
   if (!F || s.flags?.thrown) return s;
   if (before.phase === 'presnap') return s.phase === 'presnap' ? s : thrown(s, atSnap(before, s, F, config));
   if (s.phase !== 'live') return s;
-  const beaten = beatenBlocks(s, F);
-  const foul = held(s, beaten, F) ?? grabbed(before, s, F) ?? inTheBack(before, s, F) ?? interfered(before, s, F, config);
-  if (foul) return thrown(s, foul);
-  // Nothing remembered and nothing to remember: the same object.
-  if (!beaten && !s.flags) return s;
-  const { flags: _, ...rest } = s;
-  return beaten ? { ...rest, flags: { beaten } } : rest;
+  return thrown(s, grabbed(before, s, F) ?? inTheBack(before, s, F) ?? interfered(before, s, F, config));
 }
 
 type Foul = { foul: FlagFoul; side: FlagSide; playerId: string; againstId?: string; spot: Vec };
@@ -77,32 +69,6 @@ function atSnap(before: PlayState, s: PlayState, F: NextFlagsConfig, config: Res
 /** Whoever holds the ball, if anyone. */
 const ballMan = (s: PlayState): Stone | undefined => (s.ball.status === 'held' ? diskOf(s.disks, s.ball.carrierId) : undefined);
 
-/** The engaged rushers who are past their blocker toward the ball this tick, and since when; undefined when none. */
-function beatenBlocks(s: PlayState, F: NextFlagsConfig): Record<string, number> | undefined {
-  const ball = ballMan(s);
-  if (!ball || !s.line?.engagements.length) return undefined;
-  let out: Record<string, number> | undefined;
-  for (const e of s.line.engagements) {
-    const r = diskOf(s.disks, e.rusherId), b = diskOf(s.disks, e.blockerIds[0] ?? '');
-    if (!r || !b) continue;
-    const to = dir(r.pos, ball.pos);
-    if (to.len > F.holding.ballYds || dot(dir(b.pos, r.pos), to) < F.holding.beatenCos) continue;
-    (out ??= {})[r.id] = s.flags?.beaten?.[r.id] ?? s.timeMs;
-  }
-  return out;
-}
-
-/** Holding: he was beaten and is still hanging on after the grace time. */
-function held(s: PlayState, beaten: Record<string, number> | undefined, F: NextFlagsConfig): Foul | null {
-  if (!beaten) return null;
-  for (const e of s.line!.engagements) {
-    const since = beaten[e.rusherId];
-    if (since === undefined || s.timeMs - since < F.holding.graceMs) continue;
-    return { foul: 'holding', side: 'offense', playerId: e.blockerIds[0]!, againstId: e.rusherId, spot: diskOf(s.disks, e.blockerIds[0]!)!.pos };
-  }
-  return null;
-}
-
 /** Holding: a new block (or a second man joining one) on a rusher already past the blocker, near the ball. */
 function grabbed(before: PlayState, s: PlayState, F: NextFlagsConfig): Foul | null {
   const ball = ballMan(before);
@@ -113,6 +79,8 @@ function grabbed(before: PlayState, s: PlayState, F: NextFlagsConfig): Foul | nu
     const r = diskOf(before.disks, e.rusherId);
     if (!r) continue;
     const to = dir(r.pos, ball.pos);
+    // A man standing his ground, or driven off it, isn't being kept from the ball.
+    if (dot(r.vel, to) < F.holding.chaseYdsPerS) continue;
     const H = F.holding, shed = s.line.freeUntil[r.id] !== undefined;
     const cos = Math.min(to.len <= H.grabBallYds ? H.grabCos : 2, shed && to.len <= H.shedBallYds ? H.shedCos : 2);
     if (cos > 1) continue;
@@ -161,6 +129,7 @@ function interfered(before: PlayState, s: PlayState, F: NextFlagsConfig, config:
     const d0 = diskOf(before.disks, d.id);
     if (!d0) continue;
     const at = dir(d0.pos, r0.pos);
+    if (dot(d0.vel, at) < I.ownYdsPerS) continue;
     const closing = dot({ x: d0.vel.x - r0.vel.x, y: d0.vel.y - r0.vel.y }, at);
     const person = s.human?.id === d.id;
     const jump = person && s.human?.jump?.launchMs === ball.launchMs ? s.human.jump : null;

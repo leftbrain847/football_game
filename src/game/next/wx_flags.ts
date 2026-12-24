@@ -14,12 +14,15 @@ export type FlagAnswer = 'accept' | 'decline';
 export interface FlagScreenConfig {
   /** How long your card waits before the better answer is taken for you (ms, not while paused). */
   holdMs: number;
+  /** Keys that answer your card. */
+  keys: Readonly<Record<string, FlagAnswer>>;
   fouls: Record<FlagFoul, string>;
   words: { pop: string; card: string; accept: string; decline: string; declined: string; back: string; up: string; replay: string; by: string; outcomes: Partial<Record<string, string>> };
 }
 
 export const FLAG_SCREEN: FlagScreenConfig = {
   holdMs: 12000,
+  keys: { a: 'accept', enter: 'accept', d: 'decline' },
   fouls: {
     holding: 'holding', blockInBack: 'block in the back', passInterference: 'pass interference', offside: 'offside',
     falseStart: 'false start', illegalMotion: 'illegal motion',
@@ -57,10 +60,10 @@ export function withAnswer<T extends { config: ResolvedConfig; layers?: readonly
 }
 
 /** The config with this answer in it: what resolving its layers with `answerLayer` last gives. */
-export const answered = (c: ResolvedConfig, answer: FlagAnswer): ResolvedConfig => ({ ...c, next: { ...c.next, wx: { ...c.next.wx, flags: { ...c.next.wx.flags, answer } } } });
+export const answered = (c: ResolvedConfig, answer: FlagAnswer | 'auto'): ResolvedConfig => ({ ...c, next: { ...c.next, wx: { ...c.next.wx, flags: { ...c.next.wx.flags, answer } } } });
 
-/** What each answer gives, in a few words, and the better one (taken if you don't pick). */
-export interface FlagAsk { title: string; accept: string; decline: string; auto: FlagAnswer }
+/** What each answer gives, in a few words. */
+export interface FlagAsk { title: string; accept: string; decline: string }
 
 /**
  * The choice `team` has after a flagged play (`events`: the whole play's): null with no flag, one on `team` itself, or
@@ -78,7 +81,6 @@ export function flagAsk(series: SeriesState, play: PlayState, config: ResolvedCo
     title: fill(C.words.card, foulWords(f.foul, C)),
     accept: `${what(yes)}${move}`,
     decline: what(no),
-    auto: applyPlay(series, play, config, events).last!.flag!.accepted ? 'accept' : 'decline',
   };
 }
 

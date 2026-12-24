@@ -10,7 +10,7 @@ import { flagTick, type FlagEvent } from '../src/sim/next/wx_flags';
 type Layer = DeepPartial<LayeredConfig>;
 const ON: Layer = { next: { wx: { enabled: true } } };
 /** Every threshold thrown open: a flag on almost any contact. */
-const LOOSE: Layer = { next: { wx: { flags: { holding: { graceMs: 0, ballYds: 60, beatenCos: -1, grabCos: -1, grabBallYds: 60 }, interference: { earlyMs: 0, touchYds: 5, closeYdsPerS: -99, throughCos: -2 } } } } };
+const LOOSE: Layer = { next: { wx: { flags: { holding: { grabCos: -1, grabBallYds: 60, chaseYdsPerS: -99 }, interference: { ownYdsPerS: -99, earlyMs: 0, touchYds: 5, closeYdsPerS: -99, throughCos: -2 } } } } };
 const LOOKS: Layer[] = [
   {}, { formation: { mirror: true } }, { formation: { receiverRoles: ['WR', 'WR', 'WR', 'TE', 'RB'] } }, { formation: { receiverRoles: ['WR', 'WR', 'TE', 'TE', 'RB'] } },
   { formation: { receiverRoles: ['WR', 'WR', 'WR', 'WR', 'RB'] } }, { formation: { receiverRoles: ['WR', 'WR', 'TE', 'RB', 'RB'] } },
@@ -158,46 +158,44 @@ describe('each foul, from the field', () => {
     const short = { ...beside(-1, 6), ball: { ...ball, to: { x: ball.to.x, y: up.losY - 1 } } };
     expect(flags(step(short, [], live).events)).toEqual([]);
   });
+  it('no interference on a man standing still, or backing away, whom the receiver runs into', () => {
+    for (const vy of [0, 1, 4]) {
+      const still = move(beside(1, 0), 'd9', () => ({ vel: { x: 0, y: vy } }));
+      expect(flags(step(still, [], live).events)).toEqual([]);
+      expect(flags(step({ ...still, human: { id: 'd9', steer: { x: 0, y: 0 }, jump: null, moveReadyMs: 0 } }, [], live).events)).toEqual([]);
+    }
+  });
   it('pass interference: your defender who went up too soon has no excuse for the contact', () => {
     const you = (atMs: number): PlayState => ({ ...beside(-1, 1), human: { id: 'd9', steer: { x: 0, y: 0 }, jump: { atMs, launchMs: ball.launchMs }, moveReadyMs: 0 } });
     expect(flags(step(you(up.timeMs), [], live).events)).toMatchObject([{ foul: 'passInterference', playerId: 'd9' }]);
     expect(flags(step(beside(-1, 1), [], live).events)).toEqual([]);
   });
 
-  /** A run block on `d` by `o6`: the carrier `past` yards beyond the defender (the blocker then behind his man), or short of him. */
+  /** A run block: the carrier `past` yards beyond the defender (the blocker then behind his man) or short of him, the defender running at him at `speed`. */
   const ran = runTo((s) => s.yac?.kind === 'run' && !!s.line?.engagements.length, 'insideZone', live);
-  const blocked = (past: number): PlayState => {
+  const blocked = (past: number, speed: number): PlayState => {
     const e = ran.line!.engagements[0]!, b = man(ran, e.blockerIds[0]!);
-    const s = move(ran, e.rusherId, () => ({ pos: { x: b.pos.x, y: b.pos.y + 1 }, vel: { x: 0, y: 0 } }));
-    return move({ ...s, line: { ...s.line!, engagements: [e] } }, s.yac!.carrierId, () => ({ pos: { x: b.pos.x, y: b.pos.y + 1 + past } }));
+    const s = move(ran, e.rusherId, () => ({ pos: { x: b.pos.x, y: b.pos.y + 1 }, vel: { x: 0, y: speed * Math.sign(past) } }));
+    return move({ ...s, line: { ...s.line!, engagements: [e], freeUntil: {} } }, s.yac!.carrierId, () => ({ pos: { x: b.pos.x, y: b.pos.y + 1 + past } }));
   };
-  it('holding: hanging on to a man he lost, after the grace time and not before', () => {
-    const G = live.next.wx.flags.holding.graceMs;
-    let s = blocked(2);
-    let n = 0;
-    for (let t = 0; t < G; t += 50) {
-      const next = { ...s, timeMs: s.timeMs + 50 };
-      s = flagTick(s, next, live);
-      n += flags(s.events).length;
-    }
-    expect(n).toBe(0);
-    s = flagTick(s, { ...s, timeMs: s.timeMs + 50 }, live);
-    expect(flags(s.events)).toMatchObject([{ foul: 'holding', side: 'offense', playerId: ran.line!.engagements[0]!.blockerIds[0] }]);
-    // In front of his man, he can block all day.
-    let ok = blocked(-3);
-    for (let t = 0; t < 2000; t += 50) ok = flagTick(ok, { ...ok, timeMs: ok.timeMs + 50 }, live);
-    expect(flags(ok.events)).toEqual([]);
-    expect(ok).not.toHaveProperty('flags');
-  });
-  it('holding: a man who got off his block, grabbed again from behind', () => {
-    const grab = (past: number, shed: boolean): FlagEvent[] => {
-      const s = blocked(past), id = s.line!.engagements[0]!.rusherId;
-      const line = { ...s.line!, freeUntil: shed ? { [id]: s.timeMs - 100 } : {} };
+  it('holding: a man on his way to the ball, grabbed from behind; it takes less if he had got off his block', () => {
+    const grab = (past: number, shed: boolean, speed = 4): FlagEvent[] => {
+      const s = blocked(past, speed), id = s.line!.engagements[0]!.rusherId, line = { ...s.line!, freeUntil: shed ? { [id]: s.timeMs - 100 } : {} };
       return flags(flagTick({ ...s, line: { ...line, engagements: [] } }, { ...s, line }, live).events);
     };
-    expect(grab(6, true)).toMatchObject([{ foul: 'holding' }]);
-    expect(grab(6, false)).toEqual([]);
+    expect(grab(5.5, true)).toMatchObject([{ foul: 'holding', side: 'offense', playerId: ran.line!.engagements[0]!.blockerIds[0] }]);
+    expect(grab(3, false)).toMatchObject([{ foul: 'holding' }]);
+    expect(grab(5.5, false)).toEqual([]);
+    // In front of his man; the ball far away; a man standing there.
     expect(grab(-3, true)).toEqual([]);
+    expect(grab(8, true)).toEqual([]);
+    expect(grab(3, true, 1)).toEqual([]);
+  });
+  it('holding: not a steady block the runner simply passes, however long it lasts', () => {
+    let s = blocked(-3, 0);
+    for (let t = 0; t < 3000; t += 50) s = flagTick(s, { ...blocked(-3 + t / 300, 0), timeMs: s.timeMs + 50 }, live);
+    expect(flags(s.events)).toEqual([]);
+    expect(s).not.toHaveProperty('flags');
   });
   it('a block in the back downfield; a block from the front is clean', () => {
     const c = man(ran, ran.yac!.carrierId).pos;
@@ -274,6 +272,20 @@ describe('what a flag costs', () => {
     expect(picks({ down: 1, distance: 10, yardsToGoal: 70 }, { yards: 12 }, HOLD)).toBe(true);
     // A long gain beats five yards.
     expect(picks(d, { yards: 18 }, OFF)).toBe(false);
+  });
+  it('left to choose, nobody gives back his own score: a touchdown stands over any foul on the defense, from every spot and down', () => {
+    for (let ytg = 1; ytg <= 30; ytg++) for (let down = 1; down <= 4; down++) for (const distance of [Math.min(10, ytg), Math.min(1, ytg)]) for (const [f, spot] of [[OFF, 0], [PI, ytg + 3], [PI, ytg / 2]] as const) {
+      const s = after({ down, distance, yardsToGoal: ytg }, { ...TD, yards: ytg }, f, 'auto', spot);
+      expect(s.last).toMatchObject({ outcome: 'touchdown', flag: { accepted: false } });
+      // The same touchdown under the offense's own holding is always wiped out.
+      expect(after({ down, distance, yardsToGoal: ytg }, { ...TD, yards: ytg }, HOLD, 'auto').last).toMatchObject({ flag: { accepted: true } });
+    }
+  });
+  it('left to choose, the defense keeps its safety', () => {
+    for (let ytg = 90; ytg < 100; ytg++) {
+      const s = after({ down: 2, distance: 10, yardsToGoal: ytg }, { kind: 'sack', outcome: 'sack', reason: 'sack', yards: ytg - 101 }, HOLD, 'auto', -1);
+      expect(s).toMatchObject({ score: [7, 5], last: { outcome: 'safety', flag: { accepted: false } } });
+    }
   });
   it('a false start is dead: the play never counts, whatever the answer', () => {
     const s = after({ down: 1, distance: 10, yardsToGoal: 70 }, { yards: 40 }, { foul: 'falseStart', side: 'offense' }, 'decline');
@@ -360,18 +372,21 @@ describe('the answer after the whistle', () => {
     }
     expect(n).toBe(4);
   });
-  it('a play stopped halfway and saved as JSON ends the same, with the officials\' memory', () => {
-    const c = resolveConfig(DEFAULT_GAME_CONFIG, LOOSE, ON, { next: { wx: { flags: { holding: { graceMs: 400 } } } } });
-    const go = (cut: number): PlayState => {
-      let s = createPlay(c, { seed: 11, down: 1, distance: 10, yardsToGoal: 60 });
-      const at0: PlayerInput[] = [{ type: 'callPlay', playId: 'counter' }];
+  it('a play saved as JSON after the flag and picked up again ends the same, with no second flag', () => {
+    const c = resolveConfig(DEFAULT_GAME_CONFIG, LOOSE, ON);
+    const go = (save: boolean): { s: PlayState; n: number } => {
+      let s = createPlay(c, { seed: 11, down: 1, distance: 10, yardsToGoal: 60 }), n = 0;
+      const call: PlayerInput[] = [{ type: 'callPlay', playId: 'counter' }];
       for (let t = 0; s.phase !== 'resolved'; t++) {
-        s = step(s, t === 0 ? at0 : t === 1 ? [{ type: 'snap' }] : [], c);
-        if (t === cut) { expect(s.flags).toBeDefined(); s = JSON.parse(JSON.stringify(s)) as PlayState; }
+        s = step(s, t === 0 ? call : t === 1 ? [{ type: 'snap' }] : [], c);
+        n += flags(s.events).length;
+        if (save && s.flags) s = JSON.parse(JSON.stringify(s)) as PlayState;
       }
-      return s;
+      return { s, n };
     };
-    expect(go(14)).toEqual(go(-1));
+    const kept = go(false);
+    expect(kept.n).toBe(1);
+    expect(go(true)).toEqual(kept);
   });
 });
 

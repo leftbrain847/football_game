@@ -238,6 +238,7 @@ import { DEFAULT_NEXT_SETTINGS, nextHas, nextLayers } from '../../game/next';
 import { CLEAR_SKY, skyFor, skyLayers, skyWords, slantOf, type GameSky } from '../../game/next/wx_weather';
 import { drawPrecip } from './next/weather';
 import { luminance } from '../../game/team_paint';
+import { flagBest } from '../../game/next/wx_flag_clock';
 import { FLAG_SCREEN, flagAsk, flagged, flagPop, NO_FLAGS, withAnswer, type FlagAnswer } from '../../game/next/wx_flags';
 import { loadNext, nextPanel, saveNext } from './next/panel';
 import { sharedLevel, sharedLevelWords } from '../../game/shared_level';
@@ -800,7 +801,7 @@ export function runGame(
       : stage.kind === 'presnap' || stage.kind === 'live' || stage.kind === 'result' ? stage.kind : 'final';
     return {
       tutorial: !!tut, rep: !!repRun, drill: !!drillRun, league: !!lg, noWatch: !!opts.noWatch, clocked: !!game.clock, watching, takingOver: lgTakeOver, at,
-      busy: pickerAt !== null || qrGo !== null || placing !== null, over: game.over, trying: !!game.try, canHurry: canHurry(game),
+      busy: flagCard !== null || pickerAt !== null || qrGo !== null || placing !== null, over: game.over, trying: !!game.try, canHurry: canHurry(game),
       defenses: !!repRun && repSide === 'offense' && repRun.calls.length > 1,
     };
   }
@@ -2016,7 +2017,7 @@ export function runGame(
 
   /** Watch: both sides are the AI's (calls, QB, carrier, defenders) until you take over. No difficulty layer. */
   function startWatching(): void {
-    if (tut || watching) return;
+    if (tut || watching || flagCard) return;
     watching = true;
     // Watching hands your clock back to your coach's rule: no hurry-up of yours carries on.
     if (lg) lg.setHurry(false);
@@ -2685,28 +2686,38 @@ export function runGame(
     hud.setHint('');
   }
 
-  /** A flag on them on a snap you played: your answer, on a card, before the play counts. False: nothing to ask. */
+  /** A flag on a snap played here: on them, your answer, on a card, before the play counts; else the better one, at once. False: the whistle goes on. */
   function askFlag(now: number): boolean {
-    if (flagAsked || watching || game.try || (lg && !lgMine)) return false;
+    if (flagAsked || game.try || (lg && !lgMine)) return false;
     flagAsked = true;
-    const ask = flagAsk(game.series, curr, cfg(), tape, 0);
-    if (!ask) return false;
+    const auto = flagBest(game, curr, cfg(), tape);
+    if (!auto) return false;
+    const ask = watching ? null : flagAsk(game.series, curr, cfg(), tape, 0);
+    if (!ask) {
+      layFlagAnswer(auto);
+      return false;
+    }
     whistledAt = now;
-    flagCard = { leftMs: FLAG_SCREEN.holdMs, auto: ask.auto };
+    flagCard = { leftMs: FLAG_SCREEN.holdMs, auto };
     const pick = (a: FlagAnswer, word: string, what: string) => el('button', { className: 'try-opt', onClick: () => answerFlag(a) }, [el('b', { text: word }), el('span', { text: what })]);
     hud.controls(el('div', { className: 'picker try-picker flag-card' }, [el('div', { className: 'picker-head' }, [el('span', { className: 'picker-title', text: ask.title })]), el('div', { className: 'try-grid' }, [pick('decline', FLAG_SCREEN.words.decline, ask.decline), pick('accept', FLAG_SCREEN.words.accept, ask.accept)])]));
     hud.setHint('');
     return true;
   }
 
-  /** Your answer goes on the snap as a layer (its log keeps it), and the whistle goes on. */
-  function answerFlag(a: FlagAnswer): void {
-    if (!flagCard) return;
-    flagCard = null;
+  /** The answer goes on the snap as a layer: its log keeps it. */
+  function layFlagAnswer(a: FlagAnswer): void {
     const was = np;
     if (lgMine) lgMine = lg!.answerFlag(lgMine, a);
     np = lgMine ? lgMine.next : withAnswer(np, a);
     if (spikeOf === was) spikeOf = np;
+  }
+
+  /** Your answer, and the whistle goes on. */
+  function answerFlag(a: FlagAnswer): void {
+    if (!flagCard) return;
+    flagCard = null;
+    layFlagAnswer(a);
     whistledAt = null;
     onWhistle(performance.now());
   }
@@ -3074,7 +3085,7 @@ export function runGame(
   }
 
   function skipDrive(): void {
-    if (stage.kind !== 'theirs' || repRun) return;
+    if (stage.kind !== 'theirs' || repRun || flagCard) return;
     if (lg) return leagueSim();
     const r = simTheirDrive(game, base, F, lineups, liveLog ?? undefined, ai, yourCaller);
     game = r.game;
@@ -4319,6 +4330,16 @@ export function runGame(
     const key = e.key.toLowerCase();
     // C: the next camera choice (Tight, Wide, Auto, then each used Custom view), at any moment of the game.
     if (key === 'c' && !e.ctrlKey && !e.metaKey && !e.altKey) return stepView();
+    // A flag card is up: it takes the keys, and nothing else moves the game on. A button in focus answers for itself.
+    if (flagCard) {
+      const own = (key === 'enter' || key === ' ') && e.target instanceof HTMLElement && !!e.target.closest('.flag-card button');
+      const a = own || e.repeat ? undefined : FLAG_SCREEN.keys[key];
+      if (a) {
+        e.preventDefault();
+        answerFlag(a);
+      }
+      return;
+    }
     // Watching: T takes over; Enter or Space goes on after a whistle; nothing else steers anyone.
     if (watching) {
       if (key === 't') takeOver();
