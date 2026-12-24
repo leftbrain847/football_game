@@ -66,8 +66,24 @@ describe('cards between plays on the screen', () => {
     // Ordinary downs inside a drive never do.
     expect(shown.filter((s) => s.down === 2 && s.plays > 0 && s.cards > 1)).toEqual([]);
     expect(up).toBe(true);
+    // A timeout's words go up where the card is, so the card makes way.
+    key('o');
+    expect(up).toBe(false);
+    up = true;
     key('1');
     await wait(100);
+    expect(up).toBe(false);
+  });
+  it('on: a card still up at the end of a quarter is gone when the quarter report comes', async () => {
+    next(true);
+    await lineUp(390, 844, 'run', { clocked: true });
+    (h().game().clock as { secondsLeft: number }).secondsLeft = 1;
+    key(' ');
+    for (let k = 0; k < 400 && h().play().phase !== 'resolved'; k++) await wait(50);
+    await wait(1500);
+    up = true;
+    for (let k = 0; k < 40 && h().stage().kind !== 'call'; k++) { key('Enter'); await wait(100); }
+    expect(h().game().clock!.quarter).toBe(2);
     expect(up).toBe(false);
   });
   it('watching a league game: none, because its log runs ahead of the picture', async () => {

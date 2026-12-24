@@ -19,6 +19,11 @@ describe('a replay’s caption', () => {
     expect(replayCaption(facts({ events: [caught(28)] })).facts).toEqual(['28 yards in the air']);
     expect(replayCaption(facts({ events: [caught(8)], yards: 12 })).facts).toEqual([]);
   });
+  it('a house rule that scores a catch from anywhere adds no yards he didn’t run', () => {
+    const states = [{ timeMs: 900, phase: 'resolved', disks: [], result: { yards: 6 } } as unknown as PlayState];
+    expect(replayCaption(facts({ outcome: 'touchdown', yards: 75, events: [caught(4)], states })).facts).toEqual([]);
+    expect(replayCaption(facts({ yards: 6, events: [caught(4)], states: [{ ...states[0]!, result: { yards: 20 } } as unknown as PlayState] })).facts).toEqual(['16 yards after the catch']);
+  });
   it('men beaten, one and more, and never more facts than fit', () => {
     const broke = (defenderId: string): SimEvent => ({ type: 'brokenTackle', defenderId, timeMs: 300 });
     expect(replayCaption(facts({ events: [broke('d1')] })).facts).toEqual(['beat 1 man']);

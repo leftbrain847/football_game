@@ -362,6 +362,12 @@ import { fieldLookPanel, loadFieldLook, saveFieldLook } from '../field_look';
 import { hikeSpots as hikeSpotEls } from './hike_spots';
 import { BUTTON_PLACES, menuButtons, onScreen, type HudButton, type MenuState } from '../../game/hud_buttons';
 import { DEFAULT_GAME_DEPTH, DEPTH_STRINGS, DEPTH_UNITS, depthChanges, depthOnLeave, depthSlotRows, GAME_CHART, InGameDepth, isGameChart, savedOrders, withStart, withString, type DepthString, type DepthUnit, type GameDepth, type SlotOrder, type Youth } from '../../game/game_depth';
+import { NEXT_PT, ptIn } from '../../game/next/pt';
+import { QUICK_REPLAY_WORDS, QuickReplay, type SavedReplay } from './presentation/quick_replay';
+import { topPlayScore, DEFAULT_TOP_PLAY } from '../../game/presentation/top_play';
+import { cardEl, CardDeck } from './presentation/deck';
+import { replayCaption } from '../../game/presentation/replay_caption';
+import { betweenPlays, DEFAULT_BETWEEN_PLAYS, noteSnap, startBetween } from '../../game/presentation/between_plays';
 import { boxScore, depthRows, DEFAULT_PAUSE_MENU, FrameBuffer, pauseReel, playByPlay, ReplayGate, type PauseMenuConfig, type PbpLine } from '../../game/pause_menu';
 import type { ReplayReel } from '../../game/replay_reel';
 import './game.css';
@@ -1190,8 +1196,10 @@ export function runGame(
   const frames = new FrameBuffer(C.pause.bufferPlays);
   let stage: Stage = { kind: 'call' };
   // Game-day presentation (src/game/next/pt.ts): the quick replay after a big play, on this field, from those frames.
-  const ptOn = (): boolean => nextHas(nextGame, NEXT_PT.id, [NEXT_PT]);
+  const ptOn = (): boolean => ptIn(nextGame);
   let replayer: QuickReplay | null = null;
+  /** Fingers down while a top play is shown: it doesn't end under one, or its click would land on the card coming back. */
+  const topPress = new Set<number>();
   // The best snap drawn so far, to show again at the half and at the end.
   let top: { score: number; saved: SavedReplay; seed: number } | null = null;
   // The cards between plays (src/game/presentation/between_plays.ts): followed all game, shown only while it's on.
@@ -3262,6 +3270,7 @@ export function runGame(
       e?.stopPropagation?.();
       const cast = field.cast();
       hud.controls();
+      topPress.clear();
       replayer!.show(best.saved, () => {
         // The men who were standing there, where they stood.
         field.replayFrom(currV, cast);
@@ -4186,7 +4195,7 @@ export function runGame(
       snapNow();
     }
     // A count under way, or a finger on the d-pad, holds the result up for the next press.
-    if (replayer?.showing) replayer.tick(now, 0, true, true);
+    if (replayer?.showing) replayer.tick(now, 0, true, topPress.size === 0);
     else if (replayer?.busy && whistledAt !== null && !devPaused) {
       // It neither starts nor ends under a count or a finger on the d-pad: the hurry-up comes first.
       if (replayer.tick(now, now - whistledAt, endSeen(now), !rushCounting(rushes, now, AW) && padTouches.size === 0)) goOn();
@@ -4827,6 +4836,8 @@ export function runGame(
     // A second finger landing meanwhile doesn't change what the first one's click is.
     if (e.isPrimary !== false) wentOn = false;
     sound.unlock();
+    // Touches only: their lift always comes back here. A mouse's can be lost off the page, and its click never lands on another button.
+    if (replayer?.showing && e.pointerType !== 'mouse') topPress.add(e.pointerId);
     if (onControl(e)) return;
     if (kick.active) return kick.down(e.pointerId, local(e), performance.now());
     // A top play being shown, or a replay while watching, takes the press; its click ends it (`skipReplay`).
@@ -5723,6 +5734,7 @@ export function runGame(
   hud.pad.addEventListener('pointermove', move);
   hud.pad.addEventListener('pointerup', up);
   hud.pad.addEventListener('pointercancel', cancel);
+  for (const t of ['pointerup', 'pointercancel'] as const) hud.pad.addEventListener(t, (e: PointerEvent) => topPress.delete(e.pointerId));
   window.addEventListener('keydown', keydown);
   window.addEventListener('keyup', keyup);
   window.addEventListener('blur', blur);

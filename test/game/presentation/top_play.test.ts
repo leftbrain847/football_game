@@ -118,12 +118,23 @@ describe('on the screen', () => {
       await wait(40);
       expect(!!up('qr-card')).toBe(true);
     }
+    // A key held from the skip, and Enter on the button itself, leave the report up.
+    key('Enter', false, { repeat: true });
+    const Fake = HTMLElement as unknown as new () => { classList: { contains: (c: string) => boolean } }, button = new Fake();
+    button.classList = { contains: (c) => c === 'top-play' };
+    key('Enter', false, { target: button });
+    await wait(1500);
+    expect(!!up('qr-card')).toBe(true);
     press1('qr-go');
     await wait(1500);
     expect(['call', 'theirs']).toContain(h().stage().kind);
     (await import('../tap_screen_harness')).stop();
     await lastSnapOf(2, false);
     expect([!!up('qr-card'), !!up('top-play')]).toEqual([true, false]);
+    // Off, a held key goes on as it always did.
+    key('Enter', false, { repeat: true });
+    await wait(1500);
+    expect(!!up('qr-card')).toBe(false);
     (await import('../tap_screen_harness')).stop();
     await lastSnapOf(4, false);
     press1('qr-go');
