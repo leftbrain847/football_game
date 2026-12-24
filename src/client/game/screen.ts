@@ -3759,11 +3759,14 @@ export function runGame(
   const swallowClick = (e: Event): void => {
     if (!wentOn) return;
     wentOn = false;
+    // A key's click (Enter on a button) has no press behind it: it is its own.
+    if ((e as MouseEvent).detail === 0) return;
     e.stopPropagation();
     e.preventDefault();
   };
   function down(e: PointerEvent): void {
-    wentOn = false;
+    // A second finger landing meanwhile doesn't change what the first one's click is.
+    if (e.isPrimary !== false) wentOn = false;
     sound.unlock();
     if (onControl(e)) return;
     // The demo throws: a press anywhere ends them. A press off the dial goes on as itself (a thumb already on the QB
