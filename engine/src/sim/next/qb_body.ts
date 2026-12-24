@@ -48,14 +48,16 @@ export function qbHitShare(state: PlayState, qb: Stone, releaseMs: number, confi
   let most = 0;
   for (const id of line.rushers) {
     const r = state.disks.find((d) => d.id === id);
-    if (!r || (r.stunUntilMs !== null && r.stunUntilMs > state.timeMs)) continue;
+    if (!r) continue;
+    // Still in a block, or just missed the sack and in his face: part of a hit.
+    const part = !!engagementOf(line, r.id) || (r.stunUntilMs !== null && r.stunUntilMs > state.timeMs);
     // The nearest he gets on the way (a man running past him is not further away for it).
     const rx = r.pos.x - qb.pos.x, ry = r.pos.y - qb.pos.y;
     const vx = r.vel.x - qb.vel.x, vy = r.vel.y - qb.vel.y;
     const v2 = vx * vx + vy * vy;
     const t = v2 > 0 ? clamp(-(rx * vx + ry * vy) / v2, 0, s) : 0;
     const near = det.hypot(rx + vx * t, ry + vy * t);
-    const share = clamp((H.farYds - near) / Math.max(1e-6, H.farYds - H.nearYds), 0, 1) * (engagementOf(line, r.id) ? H.engagedShare : 1);
+    const share = clamp((H.farYds - near) / Math.max(1e-6, H.farYds - H.nearYds), 0, 1) * (part ? H.engagedShare : 1);
     if (share > most) most = share;
   }
   return most;
@@ -70,12 +72,15 @@ export function throwBody(state: PlayState, qb: Stone, aim: Vec, releaseMs: numb
   const vx = moving ? qb.vel.x : 0, vy = moving ? qb.vel.y : 0;
   const side = Math.abs(vx);
   const against = vx * u.x < 0 ? side * Math.abs(u.x) : 0;
+  // Moving back always widens it; only a passer a person is backing up (`qb.move`) throws off his back foot. His own drop, or its last steps, is footwork.
   const back = Math.max(0, -vy) * Math.max(0, u.y);
+  const drifting = (state.qb.move?.y ?? 0) < 0;
+  const charge = Math.max(0, vy - B.run.stepUpYdsPerS);
   const hit = qbHitShare(state, qb, releaseMs, config);
   const parts: [Platform, number][] = [
-    ['run', side * (B.run.perYdPerS + (vx < 0 ? B.run.offHandPerYdPerS : 0))],
+    ['run', (side + charge) * B.run.perYdPerS + (vx < 0 ? side * B.run.offHandPerYdPerS : 0)],
     ['across', against * B.across.perYdPerS],
-    ['backFoot', back * B.backFoot.perYdPerS],
+    [drifting ? 'backFoot' : 'moving', back * B.backFoot.perYdPerS],
     ['hit', hit * B.hit.error],
   ];
   let added = 0;
@@ -86,7 +91,7 @@ export function throwBody(state: PlayState, qb: Stone, aim: Vec, releaseMs: numb
   }
   const set = qbFooting(state, qb, config);
   const poise = ratingFactor(qb, 'awareness', B.poise, config.ratings);
-  const along = back * B.backFoot.longPerYdPerS - against * B.across.shortPerYdPerS - hit * B.hit.short;
+  const along = (drifting ? back * B.backFoot.longPerYdPerS : 0) - against * B.across.shortPerYdPerS - hit * B.hit.short;
   let lean = { x: u.x * along + vx * B.run.driftPerYdPerS, y: u.y * along };
   const len = det.hypot(lean.x, lean.y);
   if (len > B.maxLean) lean = { x: (lean.x * B.maxLean) / len, y: (lean.y * B.maxLean) / len };

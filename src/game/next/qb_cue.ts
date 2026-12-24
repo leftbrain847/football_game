@@ -3,23 +3,27 @@
  * that comes up as they get set and turns as a rusher is about to hit him, and after a miss the reason in one line.
  */
 import { qbFooting, qbHitShare, holder, type Platform, type PlayState, type ResolvedConfig, type SimEvent } from '../../../engine/src';
+import type { CoachKey } from '../coach';
 
 export interface QbCueConfig {
   /** Feet set: the ring's color; it brightens as they settle. */
   set: { color: string; opacity: number };
   /** About to be hit: from this much of a hit, this color. */
   hit: { from: number; color: string; opacity: number };
-  /** After a miss, why (only the ways that pull a ball off line). */
+  /** The coach's notes that beat this one: the read was the mistake, not the feet. */
+  readFirst: readonly CoachKey[];
+  /** After a miss, what to fix (only the ways that pull a ball off line). */
   words: Partial<Record<Platform, string>>;
 }
 
 export const DEFAULT_QB_CUE: QbCueConfig = {
   set: { color: '#8dffb0', opacity: 0.75 },
   hit: { from: 0.35, color: '#ffb347', opacity: 0.95 },
+  readFirst: ['picked', 'lateThrow', 'coverage'],
   words: {
-    run: 'On the run: it drifted with you. Set your feet',
-    across: 'Across your body: it died short',
-    backFoot: 'Off your back foot: it sailed',
+    run: 'Thrown on the run: set your feet first',
+    across: 'Thrown across your body: turn or set first',
+    backFoot: 'Off your back foot: step into it',
     hit: 'Hit as you threw: let it go sooner',
   },
 };
@@ -35,8 +39,12 @@ export function qbBodyCue(state: PlayState, config: ResolvedConfig, c: QbCueConf
   return set > 0 ? { defenderId: qb.id, share: set, color: c.set.color, opacity: c.set.opacity } : null;
 }
 
-/** Why your throw missed, when his body is why it could; null otherwise (a catch, feet set, the feature off). */
-export function qbBodyNote(events: readonly SimEvent[], c: QbCueConfig = DEFAULT_QB_CUE): { text: string; tone: 'bad' } | null {
+/**
+ * How your missed throw left his hand, when that is worth fixing; null otherwise (a catch, feet set, the feature off).
+ * `coach`: the coach's own note on the snap (src/game/coach.ts). A read that was wrong (picked, late, covered) speaks first.
+ */
+export function qbBodyNote(events: readonly SimEvent[], coach?: CoachKey, c: QbCueConfig = DEFAULT_QB_CUE): { text: string; tone: 'bad' } | null {
+  if (coach && c.readFirst.includes(coach)) return null;
   let thrown: Extract<SimEvent, { type: 'throw' }> | null = null;
   let missed = false;
   for (const e of events) {

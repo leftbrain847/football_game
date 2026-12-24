@@ -2776,7 +2776,7 @@ export function runGame(
     hud.showBanner(`${who}${words.headline}`, withClockNote([words.detail, lg ? lgAfter : ''].filter(Boolean).join(' · ')), good ? 'good' : bad ? 'bad' : 'plain', F.resultHoldMs);
     // The coaching note: a quiet line after your snaps (your throws and your carrier's moves), when it's on.
     if (COACH.inGames && r.offense === 0 && !watching && !spiked) {
-      const note = qbBodyNote(tape) ?? coachNote(tape, coachIn, cfg().moves, COACH);
+      const said = coachNote(tape, coachIn, cfg().moves, COACH), note = qbBodyNote(tape, said?.key) ?? said;
       if (note) hud.note(note.text, note.tone, COACH.gameMs);
     }
     // A milestone on the snap: its caption, a line above the coach's (src/franchise/career/milestones.ts).
@@ -2856,7 +2856,7 @@ export function runGame(
       cheerUntil = now + C.cheerMs;
     }
     if (repSide === 'offense') {
-      const note = qbBodyNote(tape) ?? coachNote(tape, coachIn, cfg().moves, COACH);
+      const said = coachNote(tape, coachIn, cfg().moves, COACH), note = qbBodyNote(tape, said?.key) ?? said;
       if (note) hud.note(note.text, note.tone, COACH.gameMs);
       yourPlays++;
     } else defPlays++;
@@ -3785,7 +3785,7 @@ export function runGame(
   /** The tackler a move would land on now (your carries only), once the timing is good enough to show; on your pass, how set your feet are (`next.qb`). */
   function cueNow(): { defenderId: string; share: number; color: string; opacity: number } | null {
     if (!yours()) return null;
-    if (!curr.yac) return watching ? null : qbBodyCue(curr, cfg());
+    if (!curr.yac) return watching || tut ? null : qbBodyCue(curr, cfg());
     const c = moveCue(curr, cfg());
     return c && c.share >= MV.cue.minShare ? { ...c, color: MV.cue.color, opacity: MV.cue.opacity } : null;
   }
