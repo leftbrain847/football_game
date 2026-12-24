@@ -61,7 +61,9 @@ export function replayCaption(f: ReplayCaptionFacts, c: ReplayCaptionConfig = DE
     if (men > 0) facts.push(men === 1 ? W.beat[0] : say(W.beat[1], men));
     const caught = [...f.events].reverse().find((e): e is Extract<SimEvent, { type: 'catch' }> => e.type === 'catch' && e.receiverId === f.id);
     if (caught && !pitched) {
-      const after = Math.round(f.yards) - Math.round(caught.yards);
+      // Where he was down, not the gain as ruled: a house rule can score a catch from anywhere.
+      const ran = f.states[f.states.length - 1]?.result?.yards ?? f.yards;
+      const after = Math.round(ran) - Math.round(caught.yards);
       if (after >= c.minAfterCatch) facts.push(say(W.afterCatch, after));
       else if (caught.yards >= c.minAir) facts.push(say(W.air, Math.round(caught.yards)));
     }

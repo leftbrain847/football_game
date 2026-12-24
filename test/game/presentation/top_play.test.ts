@@ -84,6 +84,21 @@ describe('on the screen', () => {
     expect([!!up('final'), stopped]).toEqual([true, true]);
     expect([h().stage().kind, JSON.stringify(h().game())]).toEqual(['final', game]);
   });
+  it('it doesn’t end under a finger: the card comes back after the lift', async () => {
+    await lastSnapOf(4);
+    press1('qr-go');
+    for (const onButton of [false, true]) {
+      press1('top-play');
+      await wait(kept.coverMs + 300);
+      const finger = press({ x: 195, y: 300 }, { onButton });
+      await wait(kept.maxMs + 4000);
+      expect(!!up('final')).toBe(false);
+      if (onButton) finger.cancel();
+      else finger.up();
+      await wait(kept.coverMs + 1000);
+      expect(!!up('final')).toBe(true);
+    }
+  });
   it('a new game (Play again) has no top play until it has one', async () => {
     await lastSnapOf(4);
     press1('qr-go');
@@ -118,12 +133,23 @@ describe('on the screen', () => {
       await wait(40);
       expect(!!up('qr-card')).toBe(true);
     }
+    // A key held from the skip, and Enter on the button itself, leave the report up.
+    key('Enter', false, { repeat: true });
+    const Fake = HTMLElement as unknown as new () => { classList: { contains: (c: string) => boolean } }, button = new Fake();
+    button.classList = { contains: (c) => c === 'top-play' };
+    key('Enter', false, { target: button });
+    await wait(1500);
+    expect(!!up('qr-card')).toBe(true);
     press1('qr-go');
     await wait(1500);
     expect(['call', 'theirs']).toContain(h().stage().kind);
     (await import('../tap_screen_harness')).stop();
     await lastSnapOf(2, false);
     expect([!!up('qr-card'), !!up('top-play')]).toEqual([true, false]);
+    // Off, a held key goes on as it always did.
+    key('Enter', false, { repeat: true });
+    await wait(1500);
+    expect(!!up('qr-card')).toBe(false);
     (await import('../tap_screen_harness')).stop();
     await lastSnapOf(4, false);
     press1('qr-go');

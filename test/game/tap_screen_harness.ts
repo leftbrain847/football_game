@@ -261,8 +261,8 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-export const key = (k: string, shift = false): void => {
-  for (const f of keys.get('keydown') ?? []) f({ key: k, code: k === '1' ? 'Digit1' : '', target: null, preventDefault: () => {}, repeat: false, shiftKey: shift, ctrlKey: false, metaKey: false, altKey: false });
+export const key = (k: string, shift = false, more: Record<string, unknown> = {}): void => {
+  for (const f of keys.get('keydown') ?? []) f({ key: k, code: k === '1' ? 'Digit1' : '', target: null, preventDefault: () => {}, repeat: false, shiftKey: shift, ctrlKey: false, metaKey: false, altKey: false, ...more });
   for (const f of keys.get('keyup') ?? []) f({ key: k });
 };
 
