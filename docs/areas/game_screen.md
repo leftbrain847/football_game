@@ -85,7 +85,7 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Nothing merged yet.
 
 ### BC
-- Nothing merged yet.
+- Stumble (item 3): the `stumble` event plays the kit's `stumble` / `stumble_l` by side, ends on `recover`, and a fall plays `fall_forward` with no tackle pair (`stumbleFall` in `motion_pick.ts`: the credited tackler may be yards away). Words and the balance gauge: `src/game/next/bc.ts`, drawn by `drawStumble` (screen.ts, `next/bc_draw.ts`) at the runner and round the stick. Tests: `test/game/next/bc.test.ts`.
 
 ### QB
 - Nothing merged yet.
@@ -145,7 +145,7 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Nothing merged yet.
 
 ### PU
-- Nothing merged yet.
+- `src/game/next/pu.ts` is ready: the "Pursuit" switch in the gear sheet's Next gameplay section turns on `next.pu` (docs/decisions/team_pursuit.md). No drawing or controls. For a mark or a caption: `state.defense.pursuit` names each free defender's job while the ball is carried.
 
 ### RF
 - Nothing merged yet.
