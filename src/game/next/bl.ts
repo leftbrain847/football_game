@@ -1,5 +1,8 @@
 import type { NextFeature } from './types';
 
+/** Over the d-pad while your fumble is loose. */
+export const BL_WORDS = { goForIt: 'Get it!' };
+
 /** Live ball (lane BL): what turning it on hands the engine. */
 export const NEXT_BL: NextFeature = {
   id: 'bl',
