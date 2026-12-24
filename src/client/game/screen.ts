@@ -252,7 +252,7 @@ import { drawPrecip } from './next/weather';
 import { luminance } from '../../game/team_paint';
 import { qbBodyCue, qbBodyNote } from '../../game/next/qb_cue';
 import { smartPlay } from '../../game/next/ao_calls';
-import { guidedRun, optionCue, pbHint, OPTION_CUE, pbAxis, pbKind, pickerBook } from '../../game/next/pb_screen';
+import { guidedRun, optionCue, pbHint, OPTION_CUE, pbAxis, pbGuideOf, pickerBook } from '../../game/next/pb_screen';
 import { StaminaTrack, windedWord } from '../../game/next/wx_stamina';
 import { NEXT_PT } from '../../game/next/pt';
 import { QUICK_REPLAY_WORDS, QuickReplay } from './presentation/quick_replay';
@@ -3724,7 +3724,7 @@ export function runGame(
   }
 
   /** How much help the called play's level gives, as the pass dots and the run guide have it. */
-  const pbGuide = (): number => { const kind = pbKind(playId) ?? 'pass'; return guideOpacity(kind, difficulty[kind]); };
+  const pbGuide = (): number => pbGuideOf(playId, (k) => guideOpacity(k, difficulty[k]));
   /** An option play's man to read (src/game/next/pb_screen.ts): READ over him, then what his choice asks for. */
   function drawOptionCue(w: number, h: number, alpha: number): void {
     if (!yours() || watching) return;

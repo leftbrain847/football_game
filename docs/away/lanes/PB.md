@@ -6,6 +6,7 @@
 - 21:20 | item 24 built on pb-screens_sweeps: four screens, jet sweep, end-around, reverse. Played on the built page at phone size and frames looked at. PR waits for 441 to merge.
 - 21:24 | stretch built on pb-shot_plays: PA post-cross. Tried and dropped: a seam and a flood (the safeties made no difference to them) and a slot post (27 yd a snap for a scripted reader at Pro: a money play).
 - 21:33 | item 24 reviewed: FAIL on a pitch in a reverse's first half (a touchdown button), now fixed with the rest: a man sets the edge, receivers carry at 0.9 of their speed, a screen stays with the man it was called for.
+- 21:40 | 441 retuned on TQ's harness and reviewed again at 751640a3: PASS WITH NITS. Its findings are fixed (the key let go of his orders late after a catch or a tuck; the RPO tag follows the harder setting).
 
 ## Questions
 None yet.

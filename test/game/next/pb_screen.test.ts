@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { applyPresnapInputs, createPlay, DEFAULT_GAME_CONFIG, resolveConfig, step } from '../../../engine/src';
 import { DEFAULT_NEXT_PB } from '../../../engine/src/config/next/pb';
 import { nextLayers } from '../../../src/game/next';
-import { guidedRun, optionCue, pbHint, OPTION_CUE, pbAxis, pbKind, pickerBook } from '../../../src/game/next/pb_screen';
+import { guidedRun, optionCue, pbHint, OPTION_CUE, pbAxis, pbGuideOf, pbKind, pickerBook } from '../../../src/game/next/pb_screen';
 import { catchDots } from '../../../src/game/controls';
 import { DEFAULT_PAD_PLAYS, playFacts } from '../../../src/game/pad_plays';
 import { DEFAULT_CONTROLS } from '../../../src/game';
@@ -32,6 +32,9 @@ describe('new plays in the picker', () => {
     expect(pbAxis('rpoGlance', edge(-1, 2))).toBe('pass');
     expect(pbAxis('readOption', edge(-1, 2))).toBe('run');
     expect(pbAxis('power', edge(1, 2))).toBeUndefined();
+    // Its answer shows only as far as the harder one allows.
+    expect(pbGuideOf('rpoGlance', edge(0, 1))).toBe(0);
+    expect(pbGuideOf('readOption', edge(1, 0))).toBe(1);
   });
 
   it('cards draw the run and the routes; the d-pad reads a read option as the run it is', () => {
