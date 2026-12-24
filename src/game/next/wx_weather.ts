@@ -67,9 +67,9 @@ export const PRECIP: { rain: readonly PrecipLayer[]; snow: readonly PrecipLayer[
     { density: 5, fall: 1250, swayPx: 0, swayHz: 0, length: 26, width: 1.3, alpha: 0.3 },
   ],
   snow: [
-    { density: 26, fall: 46, swayPx: 8, swayHz: 0.22, length: 0, width: 0.9, alpha: 0.42 },
-    { density: 11, fall: 74, swayPx: 14, swayHz: 0.17, length: 0, width: 1.5, alpha: 0.55 },
-    { density: 3.5, fall: 118, swayPx: 22, swayHz: 0.13, length: 0, width: 2.4, alpha: 0.6 },
+    { density: 26, fall: 46, swayPx: 8, swayHz: 0.22, length: 0, width: 1.1, alpha: 0.42 },
+    { density: 11, fall: 74, swayPx: 14, swayHz: 0.17, length: 0, width: 1.8, alpha: 0.55 },
+    { density: 3.5, fall: 118, swayPx: 22, swayHz: 0.13, length: 0, width: 2.8, alpha: 0.6 },
   ],
   /** The most the wind leans the rain: px across for each px down. */
   slantMax: 0.35,
