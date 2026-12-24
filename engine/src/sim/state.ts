@@ -175,6 +175,8 @@ export type SimEvent =
   | { type: 'block'; blockerId: string; defenderId: string; timeMs: number }
   /** A lineman (or back) takes on a rusher; a second blocker joining is another `engage`. */
   | { type: 'engage'; blockerId: string; rusherId: string; timeMs: number }
+  /** A back or tight end bumps a rusher on his way into his route (`next.ol.chip`). */
+  | { type: 'chip'; blockerId: string; rusherId: string; timeMs: number }
   /** A rusher gets off his block. */
   | { type: 'shed'; rusherId: string; timeMs: number }
   | { type: 'sack'; rusherId: string; qbId: string; timeMs: number; yards: number }
@@ -394,6 +396,12 @@ export interface LineState {
   freeUntil: Record<string, number>;
   /** Run fits (`run.fit`): box defender id → the x of the gap he plays until the ball declares. Absent on a pass. */
   fits?: Record<string, number>;
+  /** Unexpected blitzers (`next.ol.pickup`): defender id → when he started coming, when he last was, and the blocker who has seen him (`null` until one has) and since when. `counted`: he was in the count, with nobody left to block him. Absent until one comes. */
+  coming?: Record<string, { sinceMs: number; lastMs: number; by: string | null; byMs?: number; counted?: true }>;
+  /** Chips (`next.ol.chip`): chipper id → the edge he bumps on his way out, until he has or gives up. Absent when nobody chips. */
+  chips?: Record<string, { rusherId: string; untilMs: number }>;
+  /** Edges who have been chipped: rusher id → when, ms. Absent until one is. */
+  chipped?: Record<string, { atMs: number; force: number }>;
   /** The edge rushers (`next.ol.pocket`), fixed at the snap. Absent with the feature off. */
   edges?: string[];
   /** A gap scheme's pulling linemen (`run.plays[].pullers`), fixed at the snap. Absent when none pull. */

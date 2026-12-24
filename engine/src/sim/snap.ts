@@ -1,7 +1,8 @@
 import type { ResolvedConfig } from '../config/game';
 import { findPath, pathFor } from '../routes/resolvePath';
 import { isReceiver, type Stone, type PlayState } from './state';
-import { runPlayOf, startLine } from './trenches';
+import { engagementDiff, runPlayOf, startLine } from './trenches';
+import { callChips, chipsOn } from './next/ol_chip';
 import { snapFake, snapRun } from './run';
 import { progressionOf } from './progression';
 import { callReleases } from './release';
@@ -36,5 +37,7 @@ export function snap(presnap: PlayState, config: ResolvedConfig): PlayState {
   // (A screen's own paths go on last: sim/next/pb_screen.ts.)
   const live = callReleases(config.next.pb.enabled ? snapShot(snapScreen(holdKept(ran), config), config) : holdKept(ran), config);
   const qb = { ...live.qb, progression: progressionOf(live, config), read: 0, readSinceMs: null, pressuredSinceMs: null };
-  return firstSteps({ ...live, qb, phase: 'live', snapTimeMs: state.timeMs, line: optionLine(live, config, startLine), events: [...state.events, { type: 'snap', timeMs: state.timeMs }] }, config);
+  const snapped = firstSteps({ ...live, qb, phase: 'live', snapTimeMs: state.timeMs, line: optionLine(live, config, startLine), events: [...state.events, { type: 'snap', timeMs: state.timeMs }] }, config);
+  // A back or tight end may chip an edge on his way out (`next.ol.chip`).
+  return chipsOn(config) ? callChips(snapped, config, (r, b) => engagementDiff(r, b, config)) : snapped;
 }
