@@ -51,7 +51,11 @@ export function receiverOf(state: PlayState): string {
   return state.catchFor?.launchMs === ball.launchMs ? state.catchFor.id : ball.targetId;
 }
 
-/** Once a pass, as it goes up: whose route really meets it (`track.namedYds`). No rolls. */
+/**
+ * Once a pass, on the tick it goes up: whose route really meets it (`track.namedYds`). When that isn't the man the throw
+ * named, he is named instead everywhere the name goes: the ball, this tick's `throw` event and the passer's decision, so the coach, the
+ * stats and "Intended for" speak of him too. Mostly a throw to a spot; also a throw to a man that misses him by yards. No rolls.
+ */
 export function settleReceiver(state: PlayState, config: ResolvedConfig): PlayState {
   const ball = state.ball;
   if (!config.next.ct.enabled || config.resolution.winner === 'nearest' || ball.status !== 'inFlight' || ball.lateral || state.catchFor?.launchMs === ball.launchMs) return state;
@@ -64,7 +68,15 @@ export function settleReceiver(state: PlayState, config: ResolvedConfig): PlaySt
     const yds = missOf(d);
     if (yds < best.yds) best = { id: d.id, yds };
   }
-  return { ...state, catchFor: { launchMs: ball.launchMs, id: best.id } };
+  const settled: PlayState = { ...state, catchFor: { launchMs: ball.launchMs, id: best.id } };
+  if (best.id === ball.targetId) return settled;
+  const D = state.qb.decision;
+  return {
+    ...settled,
+    ball: { ...ball, targetId: best.id },
+    events: state.events.map((e) => (e.type === 'throw' && e.receiverId === ball.targetId ? { ...e, receiverId: best.id } : e)),
+    qb: D?.type === 'throw' ? { ...state.qb, decision: { ...D, targetId: best.id } } : state.qb,
+  };
 }
 
 export interface CatchPlan {
