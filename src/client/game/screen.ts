@@ -3047,6 +3047,7 @@ export function runGame(
       e?.stopPropagation?.();
       const cast = field.cast();
       hud.controls();
+      topPress.clear();
       replayer!.show(best.saved, () => {
         // The men who were standing there, where they stood.
         field.replayFrom(currV, cast);
@@ -4310,7 +4311,8 @@ export function runGame(
     // A second finger landing meanwhile doesn't change what the first one's click is.
     if (e.isPrimary !== false) wentOn = false;
     sound.unlock();
-    if (replayer?.showing) topPress.add(e.pointerId);
+    // Touches only: their lift always comes back here. A mouse's can be lost off the page, and its click never lands on another button.
+    if (replayer?.showing && e.pointerType !== 'mouse') topPress.add(e.pointerId);
     if (onControl(e)) return;
     if (kick.active) return kick.down(e.pointerId, local(e), performance.now());
     // A top play being shown, or a replay while watching, takes the press; its click ends it (`skipReplay`).
