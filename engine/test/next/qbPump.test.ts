@@ -63,6 +63,11 @@ describe('the pump fake (next.qb.pump)', () => {
     expect(few).toEqual(all.slice(0, cfg.next.qb.pump.men));
   });
 
+  it('its rolls are spent: a fake moves the play’s seed on', () => {
+    expect(pump(s0, cfg).rng).not.toBe(step(s0, [], cfg).rng);
+    expect(pump(s0, cfg)).toEqual(pump(s0, cfg));
+  });
+
   it('one at a time, and never without the ball, before the snap or with the feature off', () => {
     const once = pump(s0, cfg);
     expect(canPump(once, cfg)).toBe(false);
