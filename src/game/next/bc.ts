@@ -5,6 +5,6 @@ export const NEXT_BC: NextFeature = {
   id: 'bc',
   title: 'Ball carrier',
   note: 'Stumbles, chained moves and change of pace.',
-  ready: false,
+  ready: true,
   layer: { next: { bc: { enabled: true } } },
 };
