@@ -40,3 +40,4 @@ export * from './duties';
 export * from './drill';
 export * from './next/bc_stumble';
 export * from './next/st_stars';
+export * from './next/bc_chain';

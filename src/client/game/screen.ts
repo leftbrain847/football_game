@@ -241,7 +241,7 @@ import { FEEL_FEATURES, feelOn } from '../../game/feel/settings';
 import { FeelSound } from './feel_sound';
 import { kickHeard } from '../../game/feel/crowd';
 import { loadNext, nextPanel, saveNext } from './next/panel';
-import { BC_GAUGE, stumbleCallout } from '../../game/next/bc';
+import { BC_GAUGE, chainWord, freezeCallout, stumbleCallout } from '../../game/next/bc';
 import { drawBalance } from './next/bc_draw';
 import { STAR_TAG, edgeTag, starCallout, starTags } from '../../game/next/st';
 import { drawStarTags } from './next/st_draw';
@@ -2466,11 +2466,14 @@ export function runGame(
     hint('Tap a defender to play him');
   }
 
-  /** Play this defender (now, for the ring, and as an input for the engine). */
+  /**
+   * Play this defender (now, for the ring, and as an input for the engine). Mid-play the state is left to the next tick:
+   * a dive pressed just before the switch is still in `pending` and belongs to the man you were playing.
+   */
   function takeDefender(id: string | null): void {
     if (!id || id === humanId) return;
     const input: PlayerInput = { type: 'controlDefender', defenderId: id };
-    curr = applyHumanInputs(curr, [input], cfg());
+    if (curr.phase !== 'live') curr = applyHumanInputs(curr, [input], cfg());
     pending.push(input);
     humanId = id;
   }
@@ -3197,15 +3200,15 @@ export function runGame(
     }
     // Your carrier's move met its man (or, watching, any carrier's: the AI makes moves too): the word pops over the play.
     if ((yours() || watching) && curr.events.length > 0) {
-      const tripped = stumbleCallout(curr.events, prev.yac?.carrierId ?? null);
+      const tripped = stumbleCallout(curr.events, prev.yac?.carrierId ?? null) ?? freezeCallout(curr.events, curr.yac?.carrierId ?? null);
       if (tripped) hud.pop(tripped.text, tripped.tone, MV.calloutMs);
-      const said = tripped ? null : moveCallout(curr.events, curr.yac?.carrierId ?? null, MV);
+      const said = tripped ? null : chainWord(curr.events, curr.yac?.carrierId ?? null, moveCallout(curr.events, curr.yac?.carrierId ?? null, MV));
       // Oklahoma Run pops its own words with the points for a beat (`drillScore`); a move that was held still says so.
       if (said && !(drillRun && said.tone === 'good')) hud.pop(drillRun ? OKLAHOMA.words.held : said.text, said.tone, MV.calloutMs);
     }
     if (defending()) {
       humanId = curr.human?.id ?? humanId;
-      const said = curr.events.length > 0 ? calloutFor(curr.events, humanId, D) : null;
+      const said = curr.events.length > 0 ? calloutFor(curr.events, prev.human?.id ?? humanId, D) : null;
       if (said) callout(said);
     }
     if (wasPre && curr.phase !== 'presnap') onSnapped();
