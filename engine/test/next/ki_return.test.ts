@@ -41,6 +41,30 @@ function finish(spec: ReturnSpec, extra: DeepPartial<LayeredConfig> = {}): PlayS
   return s;
 }
 
+/** A simple player: the middle of the widest gap among the free men just ahead; a juke at a tackler within 2 yd. */
+function bot(width: number) {
+  let last = 0;
+  return (s: PlayState): PlayerInput[] => {
+    const c = s.disks.find((d) => d.id === s.yac!.carrierId)!;
+    const out: PlayerInput[] = [];
+    const free = s.disks.filter((d) => d.side === 'defense' && !d.block && !(d.stunUntilMs !== null && d.stunUntilMs > s.timeMs));
+    const ahead = free.filter((d) => d.pos.y > c.pos.y && d.pos.y - c.pos.y < 14 && Math.abs(d.pos.x - c.pos.x) < 18);
+    const xs = [Math.max(2, c.pos.x - 16), ...ahead.map((d) => d.pos.x).filter((x) => x > c.pos.x - 16 && x < c.pos.x + 16), Math.min(width - 2, c.pos.x + 16)].sort((a, b) => a - b);
+    let best = c.pos.x, score = -1e9;
+    for (let i = 1; i < xs.length; i++) {
+      const w = xs[i]! - xs[i - 1]!, m = (xs[i]! + xs[i - 1]!) / 2;
+      const v = w - 0.4 * Math.abs(m - c.pos.x);
+      if (v > score) { score = v; best = m; }
+    }
+    if (ahead.length === 0) best = c.pos.x;
+    const dx = best - c.pos.x, dy = 6, l = Math.hypot(dx, dy);
+    out.push({ type: 'steer', x: dx / l, y: dy / l });
+    const near = free.filter((d) => d.pos.y > c.pos.y - 0.5 && Math.hypot(d.pos.x - c.pos.x, d.pos.y - c.pos.y) <= 2.2);
+    if (near.length && s.timeMs - last > 700) { last = s.timeMs; out.push({ type: 'move', move: 'juke', dir: near[0]!.pos.x >= c.pos.x ? -1 : 1 }); }
+    return out;
+  };
+}
+
 describe('played returns: off means off', () => {
   const setups = [1, 2, 3, 4, 5].map((seed) => ({ seed, down: 1, distance: 10, yardsToGoal: 60 }));
   const play = puntSpec(1);
@@ -121,12 +145,29 @@ describe('played returns', () => {
     expect(straight.ball).not.toEqual(a.state.ball);
   });
 
+  it('a person, idle or steering at the gaps, rarely scores', () => {
+    for (const spec of [puntSpec, kickSpec]) {
+      for (const scripted of [false, true]) {
+        let tds = 0;
+        for (let i = 1; i <= 200; i++) {
+          const { config, state } = lineUp(spec(i), { yac: { carrier: { control: 'player' } } });
+          const player = bot(config.sport.field.widthYds);
+          let s = state;
+          while (s.phase === 'live') s = step(s, scripted ? player(s) : [], config);
+          if (s.result!.outcome === 'touchdown') tds++;
+        }
+        expect(tds / 200).toBeLessThan(0.04);
+      }
+    }
+  }, 30000);
+
   it('averages like the engine\'s own returns over 300 seeds each', () => {
     const run = (spec: (seed: number) => ReturnSpec) => {
       const out = Array.from({ length: 300 }, (_, i) => finish(spec(i + 1)));
       const yards = out.map((s) => s.result!.yards);
       return {
         mean: yards.reduce((a, b) => a + b, 0) / yards.length,
+        secs: out.map((s) => s.result!.timeMs / 1000).sort((a, b) => a - b)[150]!,
         short: yards.filter((y) => y <= 3).length,
         long: yards.filter((y) => y >= 20).length,
         tds: out.filter((s) => s.result!.outcome === 'touchdown').length,
@@ -136,7 +177,11 @@ describe('played returns', () => {
     const punts = run(puntSpec);
     expect(punts.mean).toBeGreaterThan(on.specialTeams.punt.returnYds - 2.5);
     expect(punts.mean).toBeLessThan(on.specialTeams.punt.returnYds + 2.5);
-    expect(punts.short).toBeGreaterThan(5);
+    // Long enough to play: the median punt return runs about 1.8 s.
+    expect(punts.secs).toBeGreaterThan(1.6);
+    expect(punts.secs).toBeLessThan(3);
+    // The first man is never right on him as it lands (a punt like that is fair caught), so a return of nothing is rare.
+    expect(punts.short).toBeLessThan(40);
     expect(punts.long).toBeGreaterThan(5);
     expect(punts.tds).toBeLessThanOrEqual(4);
     const kicks = run(kickSpec);
@@ -144,6 +189,54 @@ describe('played returns', () => {
     expect(kicks.endOwn).toBeLessThan(on.specialTeams.kickoff.returnStartYds + 4);
     expect(kicks.tds).toBeLessThanOrEqual(6);
   }, 30000);
+});
+
+describe('played returns: a punt struck by hand', () => {
+  const series: SeriesState = { ...startSeries(on), drive: { ...startSeries(on).drive, offense: 0, yardsToGoal: 70 } };
+  const struckBy = (power: number, aim: number): ResolvedConfig => resolveConfig(DEFAULT_GAME_CONFIG, ON, { next: { ki: { press: { power, aim } } } });
+
+  it('is fielded where it came down, and one that went out is never returned', () => {
+    let returns = 0, out = 0;
+    for (const aim of [-1, -0.6, -0.2, 0, 0.3, 0.7, 1]) {
+      const config = struckBy(1, aim);
+      for (let seed = 1; seed <= 40; seed++) {
+        const f = fieldPunt(series, config, seed);
+        const { struck } = punt(series, config, seed);
+        expect(struck).toBeDefined();
+        if (struck!.outOfBounds) {
+          out++;
+          expect(f.outcome).not.toBe('return');
+          expect(returnable(series, config, seed)).toBe(false);
+        }
+        if (f.outcome !== 'return') continue;
+        returns++;
+        expect(f.spec.catchX).toBeCloseTo(Math.max(2, Math.min(config.sport.field.widthYds - 2, struck!.landX)));
+        expect(f.spec.grossYds).toBeCloseTo(struck!.grossYds);
+      }
+    }
+    expect(returns).toBeGreaterThan(20);
+    expect(out).toBeGreaterThan(20);
+  });
+
+  it('the return play itself carries no press, whatever layers came before', () => {
+    const config = struckBy(0.9, 0.5);
+    const f = [1, 2, 3, 4, 5, 6, 7, 8].map((seed) => fieldPunt(series, config, seed)).find((x) => x.outcome === 'return');
+    expect(f).toBeDefined();
+    if (f?.outcome !== 'return') return;
+    const r = returnSetup(f.spec, config)!;
+    const played = resolveConfig(DEFAULT_GAME_CONFIG, ON, { next: { ki: { press: { power: 0.9, aim: 0.5 } } } }, r.layer);
+    expect(played.next.ki.press).toBeNull();
+    expect(played.next.ki.returns.play).not.toBeNull();
+    // And a struck kick's config asks for no return.
+    expect(config.next.ki.returns.play).toBeNull();
+  });
+
+  it('gathering the punt slows him for under half a second and no more', () => {
+    const { state } = lineUp(puntSpec(4));
+    expect(state.yac!.armSlow!.untilMs - state.timeMs).toBeLessThanOrEqual(450);
+    expect(state.yac!.armSlow!.factor).toBeGreaterThanOrEqual(0.5);
+    expect(lineUp(kickSpec(4)).state.yac!.armSlow).toBeUndefined();
+  });
 });
 
 describe('played returns: the series', () => {

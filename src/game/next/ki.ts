@@ -4,7 +4,7 @@ import type { NextFeature } from './types';
 export const NEXT_KI: NextFeature = {
   id: 'ki',
   title: 'Kicking',
-  note: 'Kick on fourth down: hold to swing, slide to aim. Every kick is drawn. Not in franchise games yet.',
+  note: 'Hold to swing, slide to aim, let go in the gold. Every kick is drawn. Quick games also run kicks back; in franchise games you strike the kicks your staff calls.',
   ready: true,
   layer: { next: { ki: { enabled: true } } },
 };

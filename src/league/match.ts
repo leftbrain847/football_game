@@ -384,6 +384,12 @@ export interface SnapOverride {
    */
   layers?: readonly DeepPartial<LayeredConfig>[];
   /**
+   * On offense: what its kick in this step (on fourth down, or the extra point after its touchdown) is kicked under on
+   * top of the game's rules (your press on the game screen, `next.ki`). Logged on the kick's row, so `recomputeKick` gives
+   * it back. Ignored when the step has no such kick.
+   */
+  kick?: readonly DeepPartial<LayeredConfig>[];
+  /**
    * Before this snap: call one of its timeouts (`true`: if it has one left), or not (`false`), in place of the clock rule.
    * Reported applied only when it decides something (a timeout called, or one the rule would call kept).
    */
@@ -671,13 +677,13 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
     logW.carrierMoves(at, r.counted ?? r.events, (id) => SLOTS.indexOf(id as (typeof SLOTS)[number]), r.tracker?.moveAfter());
   };
   /** A kick's row: the series as the kick found it, its seed and kicker, and what it did (./replay.ts `recomputeKick`). */
-  const logKick = (n: number, kind: PlayKind, before: SeriesState, kickSeed: number, who: LineupPlayer | undefined, k: { series: SeriesState; kick: KickResult }): void => {
+  const logKick = (n: number, kind: PlayKind, before: SeriesState, kickSeed: number, who: LineupPlayer | undefined, k: { series: SeriesState; kick: KickResult }, layers: readonly DeepPartial<LayeredConfig>[] = []): void => {
     if (!logW) return;
     const d = before.drive, off = d.offense;
     logW.play({
       game: 0, n, kind: PLAY_KINDS.indexOf(kind), quarter: clock.quarter, clock: Math.round(clock.secondsLeft * 10), offense: off,
       scoreOff: before.score[off], scoreDef: before.score[off === 0 ? 1 : 0], down: d.down, distance: d.distance, yardsToGoal: d.yardsToGoal, spotX: d.spotX, seed: kickSeed,
-      program: -1, family: -1, ctx: -1, call: -1, layer: -1, unitO: -1, unitD: -1, outcome: kickFlags(k.kick), carrier: -1, check: kickCheck(k.kick, k.series),
+      program: -1, family: -1, ctx: -1, call: -1, layer: layers.length ? logW.layer(JSON.stringify(layers)) : -1, unitO: -1, unitD: -1, outcome: kickFlags(k.kick), carrier: -1, check: kickCheck(k.kick, k.series),
       kicker: who && kind !== 'kickoff' ? logW.player({ id: who.id, ratings: who.ratings, ...(who.body ? { body: who.body } : {}) }, who) : -1,
       kickYds: Math.round(k.kick.distanceYds * 100), returnYds: Math.round(k.kick.returnYds * 100),
     });
@@ -784,6 +790,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
       if (!ok) throw new Error(`try ${String(ov.try)} under ${xfl ? 'XFL' : 'kick'} tries`);
     }
     if (ov.layers !== undefined && (!Array.isArray(ov.layers) || ov.layers.some((l) => !l || typeof l !== 'object' || Array.isArray(l)))) throw new Error('layers: not a list of engine layers');
+    if (ov.kick !== undefined && (!Array.isArray(ov.kick) || ov.kick.some((l) => !l || typeof l !== 'object' || Array.isArray(l) || !sameJson(l, JSON.parse(JSON.stringify(l)) as unknown)))) throw new Error('kick: not a list of plain engine layers');
     // The row stores layers as JSON: a layer JSON can't carry exactly (NaN, Infinity, undefined, functions) would not replay.
     if (ov.layers?.some((l) => !sameJson(l, JSON.parse(JSON.stringify(l)) as unknown))) throw new Error('layers: not plain JSON (a value the play log could not replay)');
     if (ov.timeout !== undefined && typeof ov.timeout !== 'boolean') throw new Error(`timeout: ${String(ov.timeout)}`);
@@ -1000,12 +1007,14 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
     if (P.kind === 'kick') {
       const call = P.call;
       {
-        const k = call === 'punt' ? punt(series, cfg, s * 17, kick[offense].punter) : fieldGoal(series, cfg, s * 17, kick[offense].kicker);
+        const own = ov?.team === offense && ov.kick?.length ? ov.kick : [], kcfg = own.length ? resolveConfig(base, ...own) : cfg;
+        if (own.length) used.add('kick');
+        const k = call === 'punt' ? punt(series, kcfg, s * 17, kick[offense].punter) : fieldGoal(series, kcfg, s * 17, kick[offense].kicker);
         if (fourthKey) {
           const d = series.drive, e = kickEpa(ep, d, offense, k);
           addTapeLine((tape.decisions ??= {}), fourthKey, [1, 0, k.kick.good ? 1 : 0, 0, 0, tapeEpa(e)]);
         }
-        logKick(n, call, series, s * 17, call === 'punt' ? kickMen[offense]!.punter : kickMen[offense]!.kicker, k);
+        logKick(n, call, series, s * 17, call === 'punt' ? kickMen[offense]!.punter : kickMen[offense]!.kicker, k, own);
         step(k.series, clockEventOfKick(k.kick, cfg));
         if (k.kick.good && call === 'fieldGoal' && !over()) {
           const ko = kickoff(series, cfg, s * 31);
@@ -1130,9 +1139,11 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
         if (logW) logRow({ n, kind: 1, offense: scorer, raw: raw2, layerSeed: e2 ? ((s * 29) ^ 0x2545f491) >>> 0 : 0, playId: id2, entry: e2, dcall: d2c, famV: famOf(o.staffs?.[scorer === 0 ? 1 : 0].staff, id2), onField: p2.onField, outcome: r2.kick.good ? 2 : 0, yards: t.state.result?.yards ?? 0, epa: 0, play: t.state, events: t.events, inputs: inputs2 });
         step(r2.series, clockEventOfKick(r2.kick, cfg));
       } else {
-        const x = extraPoint(series, cfg, s * 19, kick[scorer].kicker);
+        const own = mineT?.kick?.length ? mineT.kick : [];
+        if (own.length) used.add('kick');
+        const x = extraPoint(series, own.length ? resolveConfig(base, ...own) : cfg, s * 19, kick[scorer].kicker);
         if (tryKey) addTapeLine((tape.decisions ??= {}), tryKey, [1, 0, x.kick.good ? 1 : 0, 0, 0, tapeEpa(x.kick.points)]);
-        logKick(n, 'extraPoint', series, s * 19, kickMen[scorer]!.kicker, x);
+        logKick(n, 'extraPoint', series, s * 19, kickMen[scorer]!.kicker, x, own);
         step(x.series, clockEventOfKick(x.kick, cfg));
       }
     }
