@@ -513,7 +513,7 @@ export function contactsOf(
         const car = cid ? by.get(cid) : undefined;
         if (!car || out.some((k) => k.bId === car.id) || stumbleFall(view.events, car.id)) break;
         // A touchdown spotted ahead of his body (forward progress over the plane) is a tackle too; one he ran or caught in isn't.
-        const progress = e.result.reason === 'touchdown' && view.ball.status === 'dead' && !!view.ball.pos && view.ball.pos.y - car.pos.y > c.progressTd.aheadYds && !view.events.some((x) => x.type === 'catch');
+        const progress = e.result.reason === 'touchdown' && view.ball.status === 'dead' && !!view.ball.pos && view.ball.pos.y - car.pos.y > c.progressTd.aheadYds && !view.events.some((x) => x.type === 'catch' && x.timeMs === e.timeMs);
         if (e.result.reason !== 'whistle' && !progress) break;
         let best: ContactBody | null = null, bd = progress ? c.progressTd.reachYds : c.whistleReachYds;
         for (const p of view.players) {

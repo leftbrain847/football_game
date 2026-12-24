@@ -232,6 +232,7 @@ import { fixedCamera, type FixedCameraHeld } from '../../game/camera_fixed';
 import { DEFAULT_CAMERA_DIAL, dialedPos, dialTurnRad, screenSampleToField, screenToField, stickHeading, turnYaw } from '../../game/camera_dial';
 import { DEFENSE_CAMERA, followStep, nextDefenseView, shotOn, sideLine, turnedRadar, type Follow } from '../../game/defense_camera';
 import { defenseCameraRow, loadDefenseCamera, saveDefenseCamera } from './defense_camera';
+import { UndrawnEvents } from '../../game/undrawn_events';
 import { flickArmOf, DEFAULT_FLICK_THROW, DEFAULT_FLICK_TUNING, flickLabel, flickMarkWords, flickMph, flickRelease as releaseRule, flickSpeed, dpadHike, presnapPress, reachYds, trimTrail, within } from '../../game/flick_throw';
 import { controlAt, DEFAULT_CONTROL_PLACES, dropControl, picksUpOnLongPress, resolvePlaces, shownPlaces, withHudTop, type ControlId, type LayoutKind } from '../../game/control_places';
 import { loadRunRealism, runRealismPanel, saveRunRealism } from '../run_realism';
@@ -1388,6 +1389,8 @@ export function runGame(
   }
   let currV: RenderView = viewOf(curr, np.config);
   let prevV = currV;
+  // One-off events (hits, catches, moves) of ticks a late frame skipped, kept for the next one drawn.
+  const undrawn = new UndrawnEvents();
   let pending: PlayerInput[] = [];
   let acc = 0;
   let keys: ReceiverKeys = {};
@@ -2127,6 +2130,7 @@ export function runGame(
     curr = prev = createPlay(cfg(), np.setup);
     frames.begin(curr);
     tape = [];
+    undrawn.clear();
     currV = prevV = viewOf(curr, cfg());
     pending = [];
     acc = 0;
@@ -2200,6 +2204,7 @@ export function runGame(
     lgPlay = d.playback;
     curr = prev = d.playback.first;
     frames.begin(curr);
+    undrawn.clear();
     currV = prevV = viewOf(curr, cfg());
     playId = d.snap.playId;
     callNow(playId);
@@ -3232,7 +3237,7 @@ export function runGame(
       }
       snapThrow = null;
     }
-    currV = viewOf(curr, cfg());
+    currV = undrawn.add(viewOf(curr, cfg()));
     // Oklahoma Run: a long run near the drawn field's end moves the drawing on (yard lines repeat: the turf looks the
     // same); last frame's view and the camera move with it, so nothing on the screen jumps.
     if (drillRun && drillShift !== null && curr.phase === 'live') {
@@ -3242,7 +3247,7 @@ export function runGame(
         const moved = next - drillShift;
         field.shiftDrawn(moved);
         drillShift = next;
-        currV = viewOf(curr, cfg());
+        currV = { ...viewOf(curr, cfg()), events: currV.events };
         prevV = viewOf(prev, cfg());
         // The camera moves on with the drawing, exactly: no cut, no pan.
         const along = (y: number) => toWorld({ x: 0, y }, 0, np.offense, size, yardM).z;
@@ -3394,6 +3399,7 @@ export function runGame(
       cue: cueNow(),
       marks: marksNow(),
     });
+    undrawn.clear();
     // The camera: 3d_engine's broadcast rig, framed by J's rule (src/game/camera.ts); a cut when the ball changes hands.
     if (rigOffense !== np.offense) {
       rig.snap();
