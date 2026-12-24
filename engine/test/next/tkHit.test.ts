@@ -55,7 +55,7 @@ describe('whether he goes for it, and whether it lands', () => {
     const straight = pair(), across = pair({}, { vx: 6, vy: -3 });
     expect(hitAim(straight.t, straight.c)).toBeCloseTo(1, 9);
     expect(hitChanceFactor(straight.t, straight.c, on)).toBeCloseTo(H.chance, 9);
-    expect(hitChanceFactor(across.t, across.c, on)).toBeLessThan(0.6);
+    expect(hitChanceFactor(across.t, across.c, on)).toBeLessThan(0.7 * H.chance);
     expect(hitChanceFactor(across.t, across.c, on)).toBeGreaterThanOrEqual(H.minChance);
   });
   it('a small man bounces off a big back; a big man gains nothing for it', () => {

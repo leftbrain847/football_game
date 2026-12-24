@@ -9,5 +9,7 @@
 - 21:00 item 1 is PR #435.
 - 21:12 item 2's independent review: fail (fumbles up a quarter or more, and my note said otherwise from too small a sample). Retuned at ten times the chance, now level; the second man gets the tackle; small men bounce off; styles stay out of careers. A second review follows.
 - 21:36 item 2's second review: pass with nits, both fixed.
+- 21:44 #435's CI: the area check failed (I had not updated game_screen's notes). Fixed; brought up to date with BC's stumbles (a held man never stumbles, a stumbling one can't drag); retuned on 100 full games, where the first numbers gave the runner half a yard too much.
+- 22:11 item 2 brought onto item 1 and BC; wraps and hits retuned together on 100 full games: 4.31 → 4.37 yd a carry.
 
 ## Questions
