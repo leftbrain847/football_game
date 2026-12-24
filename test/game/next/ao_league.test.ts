@@ -103,9 +103,9 @@ describe('smarter offense in a league game', () => {
   it('changing your defense after they have looked gets a fresh call, the same on every card until they look again', () => {
     const RUN_BLITZ: DefenseCall = { packageId: 'base43', coverage: 'runBlitz', blitzers: 0 };
     const lg = start(byName('standard full length'), 0, true), asked: number[] = [];
-    let looked = 0;
+    let looked = 0, seen = -1;
     lg.theirCaller = (p, again) => { asked.push(again); return smartLeaguePlay(lg.view(), p, again); };
-    lg.theirChecker = (p, again) => { looked++; return leagueCheck(lg.view(), p, again); };
+    lg.theirChecker = (p, again) => { looked++; seen = again; return leagueCheck(lg.view(), p, again); };
     while (!lined(lg, COVER3)) lg.step();
     const line = (d: DefenseCall, check = false): string => { asked.length = 0; const l = lg.lineUp({ defense: d, card: !check }) as YourLineup; return l.ov.theirPlay!; };
     expect(line(COVER3, true)).toBe(line(COVER3));
@@ -127,6 +127,35 @@ describe('smarter offense in a league game', () => {
     while (!lg.done && !lined(lg, COVER3)) lg.step();
     line(COVER3);
     expect(asked).toEqual([0]);
+    // The next snap: nothing seen on it yet, by the caller or the checker.
+    line(RUN_BLITZ, true);
+    expect([asked, seen]).toEqual([[0], 0]);
+  });
+  it('checks to a pass from the same formation, and never with a late lead to protect', () => {
+    const RUN_BLITZ: DefenseCall = { packageId: 'base43', coverage: 'runBlitz', blitzers: 0 };
+    let checks = 0, moved = 0;
+    for (const name of ['adaptive 3', 'adaptive 1', 'standard full length']) {
+      const lg = start(byName(name), 0, true);
+      for (let n = 0; n < 400 && !lg.done; n++) {
+        const card = lined(lg, RUN_BLITZ), v = lg.view();
+        const to = card && leagueCheck(v, card.peeked).play;
+        if (card && to) {
+          checks++;
+          const p = card.peeked as PeekedStep & { kind: 'snap' }, team = p.series.drive.offense, book = v.staffs?.[team].staff.book;
+          if (book) {
+            // The pass it picked now comes from another formation: it must pick a different one.
+            const staffs = v.staffs!.map((t, i) => (i !== team ? t : { ...t, staff: { ...t.staff, book: book.map((e) => (e.program.id !== to ? e : { ...e, program: { ...e.program, formation: { ...(e.program.formation as object), moved: true } } })) } }));
+            expect(leagueCheck({ ...v, staffs } as unknown as typeof v, p).play).not.toBe(to);
+            moved++;
+          }
+          const late = { ...p, series: { ...p.series, score: team === 0 ? [14, 7] : [7, 14] }, clock: { ...p.clock, quarter: 4, secondsLeft: 60 } } as unknown as PeekedStep;
+          expect(leagueCheck(v, late)).toEqual({ saw: true, play: null });
+        }
+        lg.step();
+      }
+    }
+    expect(checks).toBeGreaterThan(8);
+    expect(moved).toBeGreaterThan(3);
   });
   it('off, or watched, the game is the sim’s', () => {
     const g = byName('adaptive 2'), want = JSON.stringify(playJob(g.ctx, g.job));

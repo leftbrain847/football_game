@@ -118,7 +118,7 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Nothing merged yet.
 
 ### AO
-- Smarter offense (`next.ao`; docs/decisions/next_offense.md): `src/game/next/ao_calls.ts` `smartPlay` reads this game's log (`aoHistory`) and picks the AI's play; the screen's `theirPlay` calls it when the switch is on, else `aiPlayOf`. In a league game run by the stepper (`opts.run`), `LeagueGame.theirCaller` asks `smartLeaguePlay` on the snaps you defend and the step takes it as `SnapOverride.theirPlay`; watched and simmed snaps keep their staff's. `theirKicks` (own loop) and `LeagueGame.theirKicker` decide its kicks. Tests: `test/game/next/ao_calls.test.ts`, `ao_league.test.ts`.
+- Smarter offense (`next.ao`; docs/decisions/next_offense.md): `src/game/next/ao_calls.ts` `smartPlay` reads this game's log (`aoHistory`) and picks the AI's play; the screen's `theirPlay` calls it when the switch is on, else `aiPlayOf`. In a league game run by the stepper (`opts.run`), `LeagueGame.theirCaller` asks `smartLeaguePlay` on the snaps you defend and the step takes it as `SnapOverride.theirPlay`; watched and simmed snaps keep their staff's. `theirKicks` (own loop) and `LeagueGame.theirKicker` decide its kicks. Check at the line: `callDefense` asks `theirCheckOf` (own loop) or `LeagueGame.theirChecker` once you line up; `looks` / `LeagueGame.seen` count the loaded boxes seen on the snap, so a changed defense gets a fresh call; a card passes `card: true` to `lineUp` so drawing it counts nothing. Real screen: `test/game/next/ao_screen.test.ts` (not covered: `looks` cleared by a new game from the final card). Tests: `test/game/next/ao_calls.test.ts`, `ao_league.test.ts`.
 
 ### KI
 - Nothing merged yet.
