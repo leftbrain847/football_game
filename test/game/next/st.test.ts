@@ -28,9 +28,9 @@ describe('star tags and words (next gameplay, ST)', () => {
   });
   it('a man wide of the screen gets an arrow at its edge, one above or below it no tag', () => {
     const tag = { id: 'o1', lines: ['★ Burner', 'Keep a man deep'], below: false }, at = (x: number, y: number) => edgeTag({ x, y }, tag, 390, 844);
-    expect(at(200, 400)).toEqual({ x: 200, y: 400, lines: tag.lines, below: false });
-    expect(at(-300, 400)).toEqual({ x: 0, y: 400, lines: ['◂ ★ Burner', 'Keep a man deep'], below: false });
-    expect(at(900, 400)).toEqual({ x: 390, y: 400, lines: ['★ Burner ▸', 'Keep a man deep'], below: false });
+    expect(at(200, 400)).toEqual({ x: 200, y: 400, lines: tag.lines, below: false, edge: false });
+    expect(at(-300, 400)).toEqual({ x: 0, y: 400, lines: ['◂ ★ Burner', 'Keep a man deep'], below: false, edge: true });
+    expect(at(900, 400)).toEqual({ x: 390, y: 400, lines: ['★ Burner ▸', 'Keep a man deep'], below: false, edge: true });
     expect(at(200, -5)).toBeNull();
     expect(at(200, 900)).toBeNull();
   });
@@ -39,6 +39,7 @@ describe('star tags and words (next gameplay, ST)', () => {
     const out = placeTags([t(10, 200), t(30, 205), t(60, 198), t(385, 200)], 390);
     for (const b of out) { expect(b.x).toBeGreaterThanOrEqual(STAR_TAG.edgePx); expect(b.x + b.w).toBeLessThanOrEqual(390 - STAR_TAG.edgePx); }
     expect(placeTags([{ ...t(200, 100), below: true }], 390)[0]).toMatchObject({ y: 100, at: { x: 200, y: 100 } });
+    expect(placeTags([t(200, 10), t(200, 300), { ...t(200, 840), below: true }], 390, STAR_TAG, 844).map((b) => b.at.y)).toEqual([300]);
     out.forEach((a, i) => out.slice(i + 1).forEach((b) => expect(a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h).toBe(false)));
   });
 });

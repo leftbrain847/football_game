@@ -189,6 +189,11 @@ describe('star players (next gameplay, ST)', () => {
       expect(fast.y).toBeGreaterThan(plain.y + 0.5);
     });
 
+    it('burner: with the ball in his hands too', () => {
+      const ran = (star?: Stone['star']) => { let s = carry(ON, {}, { star }); const y0 = disk(s, BACK).pos.y; for (let i = 0; i < 40; i++) s = step(s, [], ON); return disk(s, BACK).pos.y - y0; };
+      expect(ran('burner')).toBeGreaterThan(ran() * 1.04);
+    });
+
     it('shifty: a move that beats his man leaves him ready sooner', () => {
       const sure = cfgWith({}, { moves: { moves: { juke: { minChance: 1, maxChance: 1, window: { fromMs: 0, toMs: 9e6, slackMs: 0 } } } } } as DeepPartial<GameConfig>);
       const wait = (star?: Stone['star']) => {
@@ -222,6 +227,10 @@ describe('star players (next gameplay, ST)', () => {
       const wr = (star?: Stone['star']) => at(26, 45, { star }), db = (star?: Stone['star']) => at(26.3, 45.6, { star });
       expect(count({ o1: wr('possession'), d8: db() }, 'receiverWins')).toBeGreaterThan(count({ o1: wr(), d8: db() }, 'receiverWins') + 20);
       expect(count({ o1: wr(), d8: db('ballHawk') }, 'defenderWins')).toBeGreaterThan(count({ o1: wr(), d8: db() }, 'defenderWins') * 1.5);
+      // A lateral is a toss: nobody's style changes it.
+      const toss: PlayState = { ...carry(ON, { o1: wr('possession'), d8: db('ballHawk') }, at(2, 90)), ball: { status: 'inFlight', from, to: target, targetId: 'o1', style: ON.qb.defaultThrowStyle, lateral: { kind: 'catch', lane: null, catchMs: 0, catchYards: 0, targetId: 'o1', odds: null, fromId: 'o2' }, launchMs: 0, arriveMs: 1500 } };
+      const both = contestantsAt(toss, target, ON, null);
+      expect(starContest(both, toss, from, target, ON)).toEqual(both);
       // His hands alone, with no read: every ball he wins is a pick.
       const sure = cfgWith({ ballHawk: { bonus: 0, interceptChance: 1 } });
       const picks = (star?: Stone['star']) => {
