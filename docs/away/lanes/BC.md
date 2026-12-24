@@ -3,7 +3,9 @@
 - 20:33 armed, first push. 20:36 item 3 (stumble and recover) started on `bc-stumble`.
 - 20:53 item 3 built: independent review PASS WITH NITS, all seven findings fixed (contact needed for the truck's jar, let-go stick, hard hits lean wider, one hit a tick, laterals, the goal line fall, Oklahoma's words), plus a balance gauge at the runner and the stick.
 - 1,500 seeded inside runs each, engine defaults: engine-run back 6.36 to 6.57 yd a carry; a person holding straight up 8.82 to 9.62, stick let go 8.07, pulling against it 7.78. A stumble about 1 carry in 7. For TQ to check.
-- PR waits for #428 (the slots) to merge.
+- 21:54 #449 (item 3) merged, every run green.
+- 21:01 item 4 built on `bc-chained_moves` (stacked on my own item 3). 21:14 independent review: FAIL, fixed. It showed my shorter repeated hop made well-timed jukes stronger (18.5 to 24.7 yd a carry in its script); a repeat now costs speed instead. 700 seeded inside runs, stick straight up, stumbles off: perfectly timed juke spam 19.0 yd a carry with the switch off, 13.3 on; always to the right 11.5 to 9.2. Mixing juke, spin and stiff-arm: 13.9 off, 10.9 on.
+- For TQ: well-timed jukes are a money play on main today. This eases it, only with the switch on; the juke is still the best single move.
 - For TK: `startStumble(state, tacklerId, severity 0-1, config)` in `engine/src/sim/next/bc_stumble.ts` starts one, whether or not BC's switch is on; the tick, the fall and the tackle credit follow by themselves.
 
 ## Questions
