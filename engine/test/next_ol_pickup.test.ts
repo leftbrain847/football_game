@@ -74,12 +74,56 @@ describe('blitz pickup (next.ol.pickup)', () => {
           s = step(s, [{ type: 'defSteer', x: by ? me.pos.x - qb.pos.x : qb.pos.x - me.pos.x, y: by ? me.pos.y - qb.pos.y : qb.pos.y - me.pos.y }], cfg);
           if (by && s.timeMs > letGoMs + 1000 && s.line) {
             expect(s.line.coming?.[id], `seed ${seed}`).toBeUndefined();
+            if (s.disks.find((d) => d.id === id)!.pos.y > s.losY + 1) expect(s.line.rushers).not.toContain(id);
+            // The back's route starts later by the time he gave up.
+            if (by === 'o5') expect(s.disks.find((d) => d.id === by)!.path!.startMs).toBeGreaterThan(s.snapTimeMs! + 250);
             if (by !== 'o5') expect(s.disks.find((d) => d.id === by)!.pos.y).toBeLessThan(s.losY + 1);
           }
         }
       }
       expect(taken).toBeGreaterThan(5);
       if (blitzers) expect(backs).toBe(taken);
+    }
+  });
+
+  it('a man who beats his block and then backs off is not chased downfield', () => {
+    const cfg = cfgOf(true);
+    let backedOff = 0;
+    for (let seed = 1; seed <= 60; seed++) {
+      let s = step(createPlay(cfg, { seed, down: 1, distance: 10, yardsToGoal: 60 }), [{ type: 'callPlay', playId: 'fourVerticals' }, { type: 'controlDefender', defenderId: 'd4' }, { type: 'snap' }], cfg);
+      let by: string | null = null, beat = false, outMs = 0;
+      while (s.phase === 'live' && s.ball.status === 'held' && !s.yac) {
+        const me = s.disks.find((d) => d.id === 'd4')!, qb = s.disks.find((d) => d.id === 'o0')!;
+        const e = s.line?.engagements.find((x) => x.rusherId === 'd4');
+        if (e) by = e.blockerIds[0]!;
+        else if (by) beat = true;
+        const way = beat ? -1 : 1;
+        s = step(s, [{ type: 'defSteer', x: way * (qb.pos.x - me.pos.x), y: way * (qb.pos.y - me.pos.y) }, ...(e && !beat ? [{ type: 'defAction' as const }] : [])], cfg);
+        if (beat && s.disks.find((d) => d.id === 'd4')!.pos.y > s.losY + 1) outMs += cfg.sim.tickMs;
+        if (outMs > 500 && s.line) {
+          expect(s.line.rushers, `seed ${seed}`).not.toContain('d4');
+          if (outMs === 550) backedOff++;
+        }
+      }
+    }
+    expect(backedOff).toBeGreaterThan(3);
+  });
+
+  it('with no spare lineman, a back who would be late stays the outlet', () => {
+    const cfg = cfgOf(true, 1);
+    for (let seed = 1; seed <= 25; seed++) expect(blitz(cfg, seed, 'd5').seenMs, `seed ${seed}`).toBeNull();
+  });
+
+  it('never takes the back off a draw', () => {
+    const cfg = resolveConfig(deepMerge(DEFAULT_GAME_CONFIG, { next: { ol: { enabled: true } }, run: { plays: DEFAULT_GAME_CONFIG.run.plays.map((p) => (p.id === 'draw' ? { ...p, handoffAfterMs: 1200 } : p)) } }), defenseLayer({ packageId: 'nickel', coverage: 'zone', blitzers: 1 }));
+    for (let seed = 1; seed <= 15; seed++) {
+      let s = step(createPlay(cfg, { seed, down: 1, distance: 10, yardsToGoal: 60 }), [{ type: 'setRun', runId: 'draw', dir: 1 }, { type: 'controlDefender', defenderId: 'd7' }, { type: 'snap' }], cfg);
+      expect(s.line?.mode).toBe('pass');
+      while (s.phase === 'live' && !s.yac) {
+        const me = s.disks.find((d) => d.id === 'd7')!, qb = s.disks.find((d) => d.id === 'o0')!;
+        s = step(s, [{ type: 'defSteer', x: qb.pos.x - me.pos.x, y: qb.pos.y - me.pos.y }], cfg);
+        expect(s.line?.coming).toBeUndefined();
+      }
     }
   });
 
