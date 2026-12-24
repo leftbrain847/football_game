@@ -37,6 +37,7 @@ export interface BlockFrame {
   drawn: Map<string, Root2>;
   held: Map<string, Held>;
   playing: ReturnType<Contacts['playing']>;
+  dragging: ReturnType<Contacts['dragging']>;
 }
 
 /** One play, 60 frames a second, `extraS` past its last tick; `each` sees every frame. */
@@ -58,6 +59,6 @@ export function drawPlay(views: readonly RenderView[], on: boolean, each: (f: Bl
     }));
     const held = c.update(view, DT, new Map([...sim].map(([id, s]) => [id, last.get(id) ?? s])), sim);
     for (const [id, s] of sim) last.set(id, held.get(id)?.root ?? s);
-    each({ view, sim, drawn: last, held, playing: c.playing() });
+    each({ view, sim, drawn: last, held, playing: c.playing(), dragging: c.dragging() });
   }
 }
