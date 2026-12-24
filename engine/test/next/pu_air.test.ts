@@ -59,6 +59,18 @@ describe('late men play the catch', () => {
     const { state, commands, to } = air([near(TO, 9.5, -9)]);
     expect(pointOf(overTheTop(state, commands, on)['d0']).y).toBeGreaterThanOrEqual(to.y);
   });
+  it('nor underneath a receiver coming back for it', () => {
+    const { state, commands, to } = air([near(TO, 1, 12)], { vel: { x: 2, y: -5 }, leftMs: 600 });
+    expect(pointOf(overTheTop(state, commands, on)['d0']).y).toBeGreaterThanOrEqual(to.y);
+  });
+  it('from the receiver\'s run as he last saw it, not as it is this moment', () => {
+    const { state, commands } = air([near(TO, 16, 2)], { vel: { x: 0, y: 9 } });
+    const turned: PlayState = { ...state, disks: state.disks.map((d) => (d.side === 'offense' ? { ...d, vel: { x: 3, y: 8 } } : d)) };
+    expect(overTheTop(turned, commands, on)).toEqual(overTheTop(state, commands, on));
+    // Once he has seen it, the angle moves.
+    const seen: PlayState = { ...turned, observed: turned.observed.map((o) => ({ ...o, offense: o.offense.map((p) => ({ ...p, vel: { x: 3, y: 8 } })) })) };
+    expect(pointOf(overTheTop(seen, commands, on)['d0']).x).toBeGreaterThan(pointOf(overTheTop(state, commands, on)['d0']).x + 0.5);
+  });
   it('a ball into the end zone, or one he has to break back for, is played by everyone', () => {
     const end = air([near({ x: 20, y: TO.y + 45 }, 16, 2)], { depth: 75 });
     expect(overTheTop(end.state, end.commands, on)).toEqual({});
