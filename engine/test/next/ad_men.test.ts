@@ -45,6 +45,16 @@ describe('smarter defense: your favourite receiver', () => {
     expect(sent).toBeGreaterThan(40);
   });
 
+  it('two men with one spot name: the one your throws went to', () => {
+    // Four wide: two slots, one each side.
+    const wide: DeepPartial<LayeredConfig> = { formation: { receiverRoles: ['WR', 'WR', 'WR', 'WR', 'RB'] } }, cfg = cfgOf('zone', 'dime', 0, wide), st = createPlay(cfg, setup(1)), slots = slotsOf(st);
+    const hs = st.disks.filter((d) => slots[d.id] === 'H');
+    expect(hs).toHaveLength(2);
+    const to = (side: -1 | 1) => { const f = film(12, 'H').map((x) => ({ ...x, side })), s = seeds.find((x) => adMen(f, cfg, setup(x)))!; return Object.values(adMen(f, cfg, setup(s))!.layer.defense!.duties!)[0] as { targetId: string }; };
+    expect(to(1).targetId).not.toBe(to(-1).targetId);
+    expect(hs.map((h) => h.id).sort()).toEqual([to(1).targetId, to(-1).targetId].sort());
+  });
+
   it('a coach with jobs of his own keeps them', () => {
     for (const s of seeds) expect(adMen(film(12, 'H'), cfgOf('zone', 'nickel', 0, { defense: { duties: { d4: { kind: 'watch' } } } }), setup(s))).toBeNull();
   });

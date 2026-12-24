@@ -39,6 +39,7 @@ import {
   type DefenseCall,
   type ThrowStyle,
   type Vec,
+  callContext,
 } from '../../../engine/src';
 import {
   advance,
@@ -1177,6 +1178,7 @@ export function runGame(
   let nextGame = shared ? DEFAULT_NEXT_SETTINGS : loadNext(diffStore);
   // Smarter defense (lane AD): what it has seen you call this game. Read only while its switch is on.
   const adMemory = new AdMemory();
+  const adBoard = () => ({ secondsLeft: game.clock ? callContext(game.clock, cfg0Of()).secondsLeft : null, lead: game.series.score[0] - game.series.score[1] });
   const realismLayers = (): DeepPartial<LayeredConfig>[] => {
     const l = runRealismLayer(realism);
     return [...(Object.keys(l).length ? [l] : []), ...nextLayers(nextGame)];
@@ -2119,7 +2121,7 @@ export function runGame(
       if (game.series.plays === 0) adMemory.clear();
       const aiSnap = aiSnapOf(game, base, callers(), aiPlay, yourOffense), layers = watching ? realismLayers() : [...extra, ...paceLayers(), ...realismLayers()];
       const up = (defense = aiSnap.defense, last: readonly DeepPartial<LayeredConfig>[] = []) => nextPlay(game, base, yourCall, lineups, [...layers, ...last], watching, defense ? { ...aiSnap, defense } : aiSnap);
-      np = watching ? up() : adMemory.lineUp(up(), (n) => n, base, up);
+      np = watching ? up() : adMemory.lineUp(up(), (n) => n, base, up, adBoard());
     }
     paceNow = 'free';
     sentPace = 1;
@@ -2546,7 +2548,7 @@ export function runGame(
       // passer and your layers; or a word that it can't (a play not in the book) and the picker stays.
       // A named non-back adds the carrier layer; every other snap lines up with the screen's own layers, as before.
       const g = lg, layersFor = carrierLayers(carrier?.role ?? null, carrierIdOf(designOf(id)?.program)).length ? carrierLeagueLayers : leagueLayers;
-      const l = adMemory.lineUp(g.lineUp({ play: id, flip }, layersFor), (x) => (x && 'ov' in x ? x.next : null), base, (against, last) => g.lineUp({ play: id, flip, against, last }, layersFor));
+      const l = adMemory.lineUp(g.lineUp({ play: id, flip }, layersFor), (x) => (x && 'ov' in x ? x.next : null), base, (against, last) => g.lineUp({ play: id, flip, against, last }, layersFor), adBoard());
       if (!l || isRefused(l) || !('ov' in l)) {
         const why = isRefused(l) ? l.refused : 'No snap to call';
         callout(why);

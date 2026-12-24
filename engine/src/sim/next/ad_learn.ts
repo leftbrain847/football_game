@@ -14,7 +14,7 @@
 import type { CoverageType } from '../../config/defense';
 import { COVERAGE_TYPES, techniquesOf } from '../../config/defense';
 import type { GameConfig, LayeredConfig, ResolvedConfig } from '../../config/game';
-import { AD_KINDS, type AdKind, type AdLearnConfig } from '../../config/next/ad_learn';
+import { AD_KINDS, type AdKind, type AdLearnConfig, type AdMove } from '../../config/next/ad_learn';
 import type { DefenseCall, ReceiverSlot } from '../../config/plays';
 import * as det from '../../math/det';
 import { atPath, deepMerge, type DeepPartial } from '../../math/merge';
@@ -155,19 +155,17 @@ export function adCall(film: readonly AdSnap[], situation: Pick<Situation, 'dist
   return { call: pick ? { packageId: call.packageId, coverage: pick.coverage, blitzers: pick.blitzers } : call, read };
 }
 
-/**
- * How the defense plays its call once it has read you, as a layer on the snap's config (`config`: everything else on the
- * snap, so a difficulty's numbers are scaled, not replaced). Null: nothing to key on.
- */
-export function adLayer(read: AdRead, config: ResolvedConfig, setup: PlaySetup): DeepPartial<LayeredConfig> | null {
-  const L: AdLearnConfig = config.next.ad.learn, n = (v: number) => Math.round(v * 1000) / 1000 + 0; // `+ 0`: −0 is not plain JSON
+/** Three decimals; `+ 0`: −0 is not plain JSON. */
+const round3 = (v: number): number => Math.round(v * 1000) / 1000 + 0;
+
+/** Numbers of the snap's own config, moved `by` of the way (0–1), as a layer. */
+export function adMoved(config: ResolvedConfig, moves: readonly AdMove[], by: number): DeepPartial<LayeredConfig> {
+  const L = config.next.ad.learn;
   let out: DeepPartial<LayeredConfig> = {};
-  if (read.key !== null) {
-    for (const m of L.keys[read.key]) {
-      const v = m.at.split('.').reduce<unknown>((o, k) => (o as Record<string, unknown> | undefined)?.[k], config);
-      if (typeof v !== 'number') throw new Error(`smarter defense: no number at ${m.at}`);
-      out = deepMerge(out, atPath(m.at, n(v * (1 + ((m.times ?? 1) - 1) * read.keyBy) + (m.add ?? 0) * read.keyBy)) as DeepPartial<LayeredConfig>);
-    }
+  for (const m of moves) {
+    const v = m.at.split('.').reduce<unknown>((o, k) => (o as Record<string, unknown> | undefined)?.[k], config);
+    if (typeof v !== 'number') throw new Error(`smarter defense: no number at ${m.at}`);
+    out = deepMerge(out, atPath(m.at, round3(v * (1 + ((m.times ?? 1) - 1) * by) + (m.add ?? 0) * by)) as DeepPartial<LayeredConfig>);
   }
   // Two-deep calls (and a spare man in man) take their deep men from where they line up (`isDeep`): a safety brought past that line is no longer
   // deep, and two would leave nobody back. So he comes down only to it; the other shells name their deep men.
@@ -175,12 +173,22 @@ export function adLayer(read: AdRead, config: ResolvedConfig, setup: PlaySetup):
   if (down !== undefined && shell !== 'cover3' && shell !== 'cover1' && shell !== 'quarters') {
     // The numbers as the call will play them: its own rules go on last, as in `resolveConfig`.
     const z = { ...config.defense.zone, ...out.defense?.zone, ...config.defense.calls[config.defense.coverage]?.rules.defense?.zone }, line = (z.underneathDepthYds + z.deepDepthYds) / 2 + L.deepRoomYds;
-    out = deepMerge(out, { formation: { defenseAlignment: { safetyDepthYds: n(Math.max(down, Math.min(line, config.formation.defenseAlignment.safetyDepthYds))) } } });
+    out = deepMerge(out, { formation: { defenseAlignment: { safetyDepthYds: round3(Math.max(down, Math.min(line, config.formation.defenseAlignment.safetyDepthYds))) } } });
   }
+  return out;
+}
+
+/**
+ * How the defense plays its call once it has read you, as a layer on the snap's config (`config`: everything else on the
+ * snap, so a difficulty's numbers are scaled, not replaced). Null: nothing to key on.
+ */
+export function adLayer(read: AdRead, config: ResolvedConfig, setup: PlaySetup): DeepPartial<LayeredConfig> | null {
+  const L: AdLearnConfig = config.next.ad.learn, shell = techniquesOf(config, config.defense.coverage).shell;
+  let out = read.key === null ? {} : adMoved(config, L.keys[read.key], read.keyBy);
   const { spotX, spots } = presnapSpots(config, setup);
   const strong = strongSideOf({ disks: spots as unknown as PlayState['disks'], spotX, ...(config.formation.mirror ? { mirror: true as const } : {}) });
   // Plain man has nobody deep but a spare man, and a slide can hand him a receiver: no shade there.
   const lean = shell === 'man' || Math.abs(read.side) < L.sideFrom ? 0 : Math.max(-1, Math.min(1, read.side / L.sideFull));
-  if (lean !== 0) out = deepMerge(out, { defense: { shade: { yds: n(config.defense.shade.yds + lean * strong * L.shadeYds) } } });
+  if (lean !== 0) out = deepMerge(out, { defense: { shade: { yds: round3(config.defense.shade.yds + lean * strong * L.shadeYds) } } });
   return Object.keys(out).length ? out : null;
 }
