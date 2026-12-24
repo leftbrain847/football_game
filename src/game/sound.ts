@@ -133,7 +133,14 @@ export function cuesFor(events: readonly SimEvent[], ctx: CueContext, cfg: Sound
       case 'move':
         if (e.outcome === 'beat') tone(cfg.brokenTackle);
         break;
+      case 'looseBall':
+        tone(cfg.tackle);
+        break;
       case 'tackle':
+        // Heard already when the ball came out.
+        if (events.some((x) => x.type === 'fumble' && x.live)) break;
+        tone(cfg.tackle);
+        break;
       case 'sack':
         tone(cfg.tackle);
         break;
