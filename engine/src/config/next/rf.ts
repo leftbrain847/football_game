@@ -21,7 +21,7 @@ export interface NextRfConfig {
   sort: { everyMs: number; keepS: number; /** A gap the ball is moving away from is this much less urgent, in seconds. */ awayS: number };
   /** Waiting in his gap (all of it shallower near the goal, `defense.compress`): this deep past the line until the ball is `lateS` from it, down at `fillYds` once it is `nowS` away. */
   fill: { patientYds: number; safetyYds: number; fillYds: number; lateS: number; nowS: number };
-  /** Short yardage: with `withinYds` or fewer to gain, every depth past the line (theirs and the last safety's) is at most this share of itself. */
+  /** Short yardage: with `withinYds` or fewer to gain, every depth past the line is at most this share of itself. The last safety stays back. */
   short: { withinYds: number; depthShare: number };
   /** The end man on the ball's side. Force: outside the ball by `outsideYds`. Spill (two deep safeties): tight off the last blocker's hip, `hipYds` outside him. */
   edge: { outsideYds: number; hipYds: number; upfieldYds: number; /** The man outside the ball aims this far ahead of it, in seconds. */ leadS: number; /** The ball has bounced once it will be outside the last blocker this soon, in seconds. */ seeS: number; /** A corner comes up to this deep outside the ball, and goes for it this near. */ cornerYds: number; closeYds: number };
@@ -34,13 +34,13 @@ export interface NextRfConfig {
 export const DEFAULT_NEXT_RF: NextRfConfig = {
   enabled: false,
   plugYds: 1.1,
-  wallSplitYds: 6,
+  wallSplitYds: 8,
   trust: { acrossYds: 3, deepYds: 8 },
   read: { perAwareness: 0.4, secondaryFactor: 1.5, backerFactor: 1, lagFactor: 1.3 },
   key: { pullShare: 0.35, pullPerAwareness: 0.65 },
   sort: { everyMs: 100, keepS: 0.4, awayS: 0.35 },
   fill: { patientYds: 5, safetyYds: 7, fillYds: 3.5, lateS: 0.6, nowS: 0.2 },
-  short: { withinYds: 2, depthShare: 0.3 },
+  short: { withinYds: 2.5, depthShare: 0.3 },
   edge: { outsideYds: 3, hipYds: 0.4, upfieldYds: 1, leadS: 0.35, seeS: 0.4, cornerYds: 2.5, closeYds: 3.5 },
   shed: { factor: 1.5, perShedding: 0.6, acrossYds: 1.6, depthYds: 2.5 },
   post: { overYds: 8, untilYds: 3 },

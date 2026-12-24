@@ -9,6 +9,7 @@
 - 22:42 | review of `rf-your_gap`: PASS WITH NITS; trust now ends when he drops too deep, wording and test fixed
 - 22:47 | bug: a tight end split wide counted as part of the line, so a linebacker guarded an empty gap 14 yards out; fixed on `rf-your_gap` (three tight ends against base: 5.8 to 4.4 a carry)
 - 22:55 | #457 review at 19d647cc: PASS WITH NITS. Its two leftovers fixed on `rf-your_gap`: they creep up with 2 or fewer to gain (`short`)
+- 23:08 | review of `rf-your_gap` at 86c4c8b8: PASS WITH NITS; last safety now stays back in short yardage. Third and 1 is still a little soft (66% against 60%): next session
 
 ## Questions
 
