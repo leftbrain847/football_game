@@ -47,6 +47,9 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 
 ### QB
 - Ball placement (`sim/next/qb_placement.ts`, numbers `next.qb.placement`; docs/decisions/ball_placement.md): `placeBall` in `launch` sets the aim and `ball.place` (lead / backShoulder / side / sitting; high / chest / low); `placementEdge` in the contest, `toBall` in `moveDisks`, `throughCatch` before `startYac`, the catch height in `renderView`. No rolls. Gotcha: the receiver works to `place.spot`, never to `ball.to`, or the passer's miss is erased. Test: `engine/test/next/qb_placement.test.ts`.
+- Accuracy from the body (`sim/next/qb_body.ts`, numbers `next.qb.body`): `throwBody` gives a throw its platform (`set`, `moving`, `run`, `across`, `backFoot`, `hit`), a miss factor and a lean (run: the way he runs; across: short; back foot: long; hit: short). A step up is free, charging the line costs like a run, and his own drop only widens it (a back foot needs `qb.move.y < 0`). It replaces `movingErrorFactor` in `scatter` and in `heuristicQb` while on; `qb.pressure.errorFactor` still applies on top. No new roll. `qb.setSinceMs` (when his feet got set) and the `throw` event's `platform` exist only while on.
+- Tuned to today's box score over 160 games. AI passers almost never throw across the body, so that part is tested on a person's throws only. Every passer is right-handed.
+- Test: `engine/test/next/qbBody.test.ts`. Next: ball placement (item 6, branch `qb2-ball_placement`).
 
 ### CT
 - Nothing merged yet.

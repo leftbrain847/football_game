@@ -89,6 +89,7 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 
 ### QB
 - The placement drag (`src/game/next/placement_drag.ts`, `DEFAULT_PLACEMENT_DRAG`): `tapDown.place` holds the dot a press landed on; `placedSpot` / `placedThrow` / `holdPlaced` in `screen.ts`; the aim ring shows the spot while you drag; a word ("Lead", "Back shoulder, high") shows while it flies. Not in Learn to play, never on the camera dial. Test: `test/game/next/placement_drag.test.ts`.
+- The passer's feet (`src/game/next/qb_cue.ts`, only while `next.qb` is on for the snap): `cueNow` puts the move cue's ring under your QB (green as his feet set, amber when he is about to be hit), and `qbBodyNote` says how a missed throw left his hand, unless the coach's note names a wrong read (`readFirst`). Not in lessons, not while watching. Test: `test/game/next/qb_cue.test.ts`.
 
 ### CT
 - Nothing merged yet.
