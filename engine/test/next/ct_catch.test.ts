@@ -46,11 +46,12 @@ describe('catch types', () => {
     }
   });
 
-  it('on: nothing changes before the ball comes down', () => {
+  it('on: nothing changes before the pass is up', () => {
     for (let seed = 1; seed <= 8; seed++) {
       const a = snap(OFF, seed).states, b = snap(ON, seed).states;
-      const down = b.findIndex((s) => s.events.some((e) => e.type === 'catchCall'));
-      expect(b.slice(0, down < 0 ? undefined : down)).toEqual(a.slice(0, down < 0 ? undefined : down));
+      const up = b.findIndex((s) => s.ball.status === 'inFlight');
+      expect(up).not.toBe(0);
+      expect(b.slice(0, up < 0 ? undefined : up + 1)).toEqual(a.slice(0, up < 0 ? undefined : up + 1));
     }
   });
 
@@ -120,7 +121,9 @@ describe('catch types', () => {
     const off = (yds: number) => ({ ...s, disks: s.disks.map((d) => (d.id === me ? { ...d, pos: { x: to.x - yds, y: to.y } } : d)) });
     expect(catchEdge(off(12), { receiverId: me, call: 'secure', by: 'person' }, to, ON).ground).toBe(0);
     const reach = Math.min(diskParams(ON, s.disks.find((d) => d.id === me)!).catchRadiusYds, ON.resolution.incompleteRadiusYds);
-    const inIt = (call: CatchCall) => { const o = off(reach * 1.05); return contestantsAt(o, to, ON, null, { from: { x: 25, y: s.losY - 7 }, style: ON.qb.defaultThrowStyle, catchEdge: catchEdge(o, { receiverId: me, call, by: 'person' }, to, ON) }).some((c) => c.id === me); };
+    const scaleOf = (call: CatchCall) => catchEdge(s, { receiverId: me, call, by: 'person' }, to, ON).reachScale;
+    const between = (reach * (scaleOf('high') + scaleOf('secure'))) / 2;
+    const inIt = (call: CatchCall) => { const o = off(between); return contestantsAt(o, to, ON, null, { from: { x: 25, y: s.losY - 7 }, style: ON.qb.defaultThrowStyle, catchEdge: catchEdge(o, { receiverId: me, call, by: 'person' }, to, ON) }).some((c) => c.id === me); };
     expect([inIt('high'), inIt('secure')]).toEqual([true, false]);
   });
 
