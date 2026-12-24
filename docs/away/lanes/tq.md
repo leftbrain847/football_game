@@ -6,6 +6,9 @@ All times ET, 2026-12-23. Newest last. The tools are in `test/realism/next/` (`n
 - 20:55 | baseline of today's game (engine at 064fe3e, no Next feature); the harness is PR #432.
 - 21:04 | #432's fresh review FAILED it, rightly: the scripts read who was X or H mid-play (a late "H" throw on stick went to X), and "no call stops it" was tried without a two-man blitz. Both fixed, tests strengthened (they now fail for each breakage the reviewer listed), and every person number below measured again, except burst (item 4), which the slot bug doesn't touch.
 - 21:15 | numbers sent on their PRs: TK #435, DU #431, OL #437, CV #445, CT #440, QB #429, RU #438, MN #433.
+- 21:26 | PU #451 measured: deep catches 23.2 to 18.9 yd, your passing 13.9 to 10.1; the second money play is mostly fixed. PS line calls: none always wins. CT #440: "go up" makes a blind deep ball too safe; its next branch costs your passing 0.6 EPA.
+- 21:28 | juke mashing found: RU's blocking takes a mashed juke on outside zone from 13.2 to 17.6 yd (RU #438).
+- 21:42 | RF, PU and CV merged onto IN's build for measuring (`tq-defense_gathered`, 591e8d35; engine fingerprints hold with all off) and handed to IN (#447).
 
 ## Baseline (no Next feature on)
 
@@ -47,6 +50,25 @@ What the scripts are not: average players. They read the field exactly and press
 | PS line calls (#436) | +0.01 ±0.02 | -0.02 ±0.04 | 0 | 0 | fine with no call made; calls themselves not tried yet |
 
 **The seven features ready at 21:04 together** (tk bc qb ct du ao wx, `in-all_features` 8e8f64d6, 400 of their passes): 5.05 yd against 5.25 with them off, -0.02 ±0.05. No feature adds more than 0.05 when it is left out. Forcing the unfinished ones on too (OL's pocket, MN's adjusting routes, PS and the rest) makes their passing too easy: 8.3 yd, 70% complete, sacked 2.5%. Don't mark those ready together before OL's fix is in.
+
+## Everything together (`tq-defense_gathered`: IN's build of 21:31 plus RF, PU and CV; the 15 ready features)
+
+| Pro, the same snaps | all off | all on | all on but RF |
+| --- | --- | --- | --- |
+| you run, thumb only | 8.1 yd | **4.6** | 7.7 |
+| you pass, reading the field | 13.9 yd | 8.9 | 8.9 |
+| they run, hands off | 4.0 yd | 4.0 | **5.8** |
+| they pass, hands off | 5.4 yd, sacked 5.2% | 5.7, 7.3% | 5.7, 7.3% |
+| run ladder, Rookie / Pro / All-Pro / Legend / Hall of Fame | 11.9 / 8.1 / 6.6 / 4.7 / 3.8 | 5.7 / 4.6 / 3.6 / 3.5 / 3.2 | 9.6 / 8.6 / 7.2 / 6.1 / 4.8 |
+
+`docs/decisions/run_realism_test.md` holds All-Pro to 5-8 yd and Rookie 2 or more over Pro. With RF, All-Pro is too hard and the levels bunch up; without it, Rookie is only 1.0 over Pro and the computer runs too well (pro average 4.2-4.4). Eight RF settings tried, the best mix reaches 3.9 at All-Pro: it needs its strength tied to the level on your ball, not a knob.
+
+**Money plays left with all on but RF** (200 fresh snaps each):
+
+1. **Mash the juke.** Outside zone 15.8 yd, sweep 13.8, draw 13.9, toss 11.8, against about 8 with no buttons. Every call loses to it; a run blitz holds it closest to even (EPA +0.2 to +0.4). Raising the juke's stamina cost by half or shortening the beat takes off under 1.5 yd. **For BC:** the second juke at the same man, or within a couple of seconds, should mostly fail.
+2. **Mesh, the corner route to Z.** 18 to 20 yd, caught 63%. A corner route should beat two-deep zones, but not by this much (EPA about +2.2 against zone, sink and trap, +0.3 against cover 3 and quarters). **For CV:** the deep half gets there late.
+
+The late slant to the slot man, the worst play in today's game, is no longer in the top ten.
 
 ## Questions for J
 
