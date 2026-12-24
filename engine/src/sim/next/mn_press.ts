@@ -66,27 +66,27 @@ export function presses(d: Stone, r: Stone, at: Vec, state: PlayState, config: R
   return P.call === 'press' || sideDraw(state.rng, `${d.id}|press`, 'release') < pressChance(d, r, state, config);
 }
 
-/** Where a man defender stands before the snap on the coverage shown: shaded to his leverage, and up on the line if he presses. A coach's own spot for him stands (`formation.defenseSpots`), and so does a man on a back or a tight receiver. */
-export function manAlign(d: Stone, a: Assignment | undefined, at: Vec | undefined, y: number, state: PlayState, config: ResolvedConfig): Vec | null {
+/**
+ * Where a presser stands before the snap on the coverage shown: head up on his man, on the line; null = the usual spot
+ * (he plays off, his man isn't split, or a coach gave him a spot: `formation.defenseSpots`). Head up, not shaded: a
+ * corner standing inside his man before the snap opened the edge to every run. He takes his leverage at the snap of a pass.
+ */
+export function manAlign(d: Stone, a: Assignment | undefined, at: Vec | undefined, state: PlayState, config: ResolvedConfig): Vec | null {
   if (!a || a.type !== 'man' || !at || !config.defense.realign.enabled || config.formation.defenseSpots?.[Number(d.id.slice(1))]) return null;
-  const P = config.next.mn.press;
   const r = diskOf(state.disks, a.targetId);
-  if (!r || (d.role !== 'CB' && d.role !== 'S') || !isReceiver(r) || r.role === 'RB' || Math.abs(at.x - state.spotX) < P.split.minYds) return null;
-  const up = presses(d, r, at, state, config);
-  const side = leverageSide(r.id, at.x, state, config, state.defense.look ?? config.defense.coverage);
-  const width = config.sport.field.widthYds, edge = config.disks.roles[d.role].radiusYds;
-  return { x: hold(at.x + side * (up ? P.leverage.pressYds : P.leverage.offYds), edge, width - edge), y: up ? Math.min(y, state.losY + P.depthYds) : y };
+  return r && presses(d, r, at, state, config) ? { x: at.x, y: Math.min(d.home.y, state.losY + config.next.mn.press.depthYds) } : null;
 }
 
-/** The defense as it lines up on tick 0, so nobody has to walk there: man defenders at `manAlign` on the coverage shown. */
+/** The defense as it lines up on tick 0, so nobody has to walk there: the pressers at `manAlign` on the coverage shown. */
 export function lineUpMan(state: PlayState, config: ResolvedConfig, assignments: Record<string, Assignment>): PlayState {
   if (!pressOn(config)) return state;
   return {
     ...state,
     disks: state.disks.map((d): Stone => {
       const a = d.side === 'defense' ? assignments[d.id] : undefined;
-      const to = a?.type === 'man' ? manAlign(d, a, diskOf(state.disks, a.targetId)?.pos, d.home.y, state, config) : null;
-      return to ? { ...d, pos: to, home: { x: to.x, y: to.y } } : d;
+      const to = a?.type === 'man' ? manAlign(d, a, diskOf(state.disks, a.targetId)?.pos, state, config) : null;
+      // His `home` stays the call's own spot: a zone behind a man look, and a man he no longer presses after motion, start from it.
+      return to ? { ...d, pos: to } : d;
     }),
   };
 }
@@ -141,8 +141,10 @@ export function pressTick(state: PlayState, config: ResolvedConfig): PlayState {
       }
       continue;
     }
-    // Too late, too deep, the ball is out, or he stuttered and still stands there: no jam (yet).
-    if (state.yac || state.ball.status !== 'held' || sinceSnap > P.windowMs || r.pos.y - state.losY > P.maxDepthYds) {
+    // Too late, too deep, the ball is out, a teammate has already jammed him, or a person is steering this defender: no fight.
+    // (A receiver who stuttered and still stands there: not yet.)
+    const steered = id === state.human?.id && (state.human.steer.x !== 0 || state.human.steer.y !== 0);
+    if (steered || r.path?.jam || state.yac || state.ball.status !== 'held' || sinceSnap > P.windowMs || r.pos.y - state.losY > P.maxDepthYds) {
       man = { ...man, [id]: { ...m, press: 'none' } };
       continue;
     }

@@ -52,12 +52,12 @@ describe('press and trail, off', () => {
 
 describe('press at the line', () => {
   const press = cfg('man', { call: 'press' });
-  it('stands the corners up on the line, inside their men, before the snap', () => {
+  it('stands the corners up on the line, head up, before the snap', () => {
     const s = createPlay(press, SETUP), off = createPlay(cfg('man', { call: 'off' }), SETUP);
     const P = press.next.mn.press;
     expect(by(s, 'd6').pos.y).toBeCloseTo(s.losY + P.depthYds);
-    expect(by(s, 'd6').pos.x).toBeCloseTo(by(s, 'o1').pos.x + P.leverage.pressYds);
-    expect(by(s, 'd7').pos.x).toBeCloseTo(by(s, 'o2').pos.x - P.leverage.pressYds);
+    expect(by(s, 'd6').pos.x).toBeCloseTo(by(s, 'o1').pos.x);
+    expect(by(s, 'd7').pos.x).toBeCloseTo(by(s, 'o2').pos.x);
     expect(by(off, 'd6').pos.y - off.losY).toBeGreaterThan(4);
     // They hold it while the offense waits.
     let w = s;
@@ -111,6 +111,26 @@ describe('press at the line', () => {
       expect(by(s, 'd6').stunUntilMs).toBeNull();
     }
     expect(by(s, 'o1').path?.holdUntilMs).toBeUndefined();
+  });
+  it('changes no run when nobody presses, and only the pressers\' spots when they do', () => {
+    for (const cov of ['man', 'cover1'] as const) for (const playId of ['power', 'sweep']) for (let seed = 1; seed <= 8; seed++) {
+      const go = (c: ResolvedConfig) => runPlay({ config: c, setup: { ...SETUP, seed }, inputs: call(playId) });
+      expect(go(cfg(cov, { call: 'off' })).log.ticks).toEqual(go(cfg(cov, null)).log.ticks);
+      expect(go(cfg(cov, { call: 'press' })).state.mn).toBeUndefined();
+    }
+  });
+  it('leaves a defender a person is steering to the person', () => {
+    let fights = 0;
+    for (let seed = 1; seed <= 20; seed++) {
+      const inputs = [{ tick: 0, input: { type: 'controlDefender' as const, defenderId: 'd6' } }, { tick: 0, input: { type: 'defSteer' as const, x: 0.1, y: 0 } }, ...call('slants')];
+      const { log } = runPlay({ config: press, setup: { ...SETUP, seed }, inputs });
+      for (const t of log.ticks) for (const e of t.events) if (e.type === 'press') { expect(e.defenderId).not.toBe('d6'); fights++; }
+    }
+    expect(fights).toBeGreaterThan(0);
+  });
+  it('keeps the call\'s own spot as home, so a zone hidden behind a man look starts from it', () => {
+    const s = createPlay(press, SETUP);
+    expect(by(s, 'd6').home.y - s.losY).toBeGreaterThan(4);
   });
   it('fights once per pair, never after the throw', () => {
     for (let seed = 1; seed <= 25; seed++) {
