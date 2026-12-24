@@ -242,7 +242,8 @@ export function optionCommands(state: PlayState, config: ResolvedConfig): Record
 /** The key's orders this tick (`null`: he plays the defense's as usual). */
 function keyCommand(state: PlayState, config: ResolvedConfig): Record<string, SteerCommand> | null {
   const o = state.option;
-  if (!o || o.keyId === null) return null;
+  // Thrown, or kept by a man he isn't minding: he plays the ball like anyone else.
+  if (!o || o.keyId === null || (state.yac && o.stage !== 'gave' && (o.kind === 'rpo' || !holder(state)))) return null;
   const key = diskOf(state.disks, o.keyId);
   if (!key) return null;
   const C = config.next.pb.option;
