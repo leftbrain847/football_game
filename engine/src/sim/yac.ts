@@ -14,6 +14,7 @@ import { moveFumbleFactor, moveTackleFactor } from './moves';
 import { glances } from './next/bc_stumble';
 import { massUnits, momentumUnits } from './body';
 import { leverage } from './height';
+import { armScale, sizedFall, sizedTackle } from './next/bz_size';
 import * as det from '../math/det';
 import { DECISIONS, type Tendencies } from '../config/learning';
 import { decisionOf, learnedOdds, pickOption, sideDraw } from './learning';
@@ -67,7 +68,7 @@ export const carrierDown = (state: PlayState, carrier: Stone, reason: 'tackle' |
 /** How close (center to center, yd) a tackler gets his arms on the carrier: `yac.tackle.reachYds`, else both disks' radii + `marginYds`. */
 export function tackleReach(config: ResolvedConfig, carrier: Stone, tackler: Stone): number {
   // Bodies (`body.collision`): the two bodies plus the tackler's arms.
-  if (bodiesOn(config)) return contactYds(carrier, tackler, config) + config.body.collision.armYds;
+  if (bodiesOn(config)) return contactYds(carrier, tackler, config) + config.body.collision.armYds * armScale(tackler, config);
   const t = config.yac.tackle;
   return t.reachYds ?? diskParams(config, carrier).radiusYds + diskParams(config, tackler).radiusYds + t.marginYds;
 }
@@ -126,7 +127,7 @@ export function tackleChance(tackler: Stone, carrier: Stone, config: ResolvedCon
     t.perElusiveness * ratingDelta(carrier, 'elusiveness', r) -
     t.perCarrierStrength * ratingDelta(carrier, 'strength', r) +
     bodyTackle(tackler, carrier, config);
-  return Math.max(t.minChance, Math.min(t.maxChance, c));
+  return sizedTackle(Math.max(t.minChance, Math.min(t.maxChance, c)), tackler, carrier, config);
 }
 
 /**
@@ -309,7 +310,7 @@ export function tackled(state: PlayState, carrier: Stone, tackler: Stone, config
   // A big hit stops him short; a diver lets him fall on over him (`yac.tackleStyle`).
   const TS = config.yac.tackleStyle, maxFall = config.yac.tackle.maxFallYds;
   const fall = fallForward(tackler, carrier, config);
-  const progress = style === 'hit' ? Math.max(-maxFall, fall - TS.hit.stopYds) : style === 'dive' ? Math.min(maxFall, fall + TS.dive.fallYds) : fall;
+  const progress = sizedFall(tackler, carrier, config) + (style === 'hit' ? Math.max(-maxFall, fall - TS.hit.stopYds) : style === 'dive' ? Math.min(maxFall, fall + TS.dive.fallYds) : fall);
   // Real forward progress (`yac.tackle.forwardProgressOnly`): being driven back costs no ground.
   const spotY = carrier.pos.y + (config.yac.tackle.forwardProgressOnly ? Math.max(0, progress) : progress);
   const f = config.yac.fumbles;
