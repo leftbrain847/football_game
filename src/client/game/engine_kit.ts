@@ -7,6 +7,10 @@ import * as THREE from 'three';
 import { FIGURES, fitFor, gearFor, gearLevel, readFigureAssets, makeFigure, teamCache } from '3d_engine/figures.js';
 import { createMotion, readMotionLibrary } from '3d_engine/motion.js';
 import { FOOTBALL_BALL_HAND, footballMotionTable } from '3d_engine/kits/football/motions.js';
+import { withFootballWork } from '3d_engine/kits/football/motion/work.js';
+import { createGaze } from '3d_engine/kits/football/gaze.js';
+import { bakeInto } from '3d_engine/motion_bake.js';
+import { keyedClip, mirrorKeyed } from '3d_engine/motion_author.js';
 import { footballOutfit } from '3d_engine/kits/football/outfit.js';
 import { bodyOf } from '3d_engine/kits/football/bodies.js';
 import { GET_UP, kitContact } from './kit_contact';
@@ -20,6 +24,7 @@ import type { FigureInput, PlayerFigure, PlayerKit, PlayerOptions, TeamLook } fr
 import type { FigureDetail } from '../../game/figure_detail';
 import { LEAN_WARM } from '../../game/warm';
 import { movedAction } from '../../game/next/mo_move';
+import { inHands, workAction } from '../../game/next/mo_acts';
 
 export const ENGINE_KIT_UI = {
   /** Detail level a figure is built at (0 nearest) when the field doesn't say (`PlayerOptions.detail`), until it picks one from how big he is drawn (`detailLevel`). */
@@ -89,6 +94,10 @@ export async function loadEngineKit(): Promise<PlayerKit> {
   for (const [k, m] of Object.entries(DEFAULT_MOVES.moves)) moveMs[k as MoveKind] = m.durationMs;
   const cfg: MotionPickConfig = { ...DEFAULT_MOTION_PICK, clipSec: Object.fromEntries(Object.entries(table.clips).map(([k, c]) => [k, c.duration])), moveMs };
 
+  // Next gameplay's Movement: the football work set, baked over the library the first time a man needs it.
+  let work: typeof lib | null = null;
+  const workLib = (): typeof lib => (work ??= withFootballWork(lib, (assets as { skeleton: unknown }).skeleton, { bakeInto, keyedClip, mirrorKeyed }));
+
   function player(t: unknown, opts: PlayerOptions): PlayerFigure {
     const team = t as EngineTeam;
     const body = figureBody(opts);
@@ -121,7 +130,8 @@ export async function loadEngineKit(): Promise<PlayerKit> {
     size.add(fig.root);
     const root = new THREE.Group();
     root.add(size);
-    const motion = createMotion(fig, lib, { facing: false });
+    const motion = createMotion(fig, opts.movement ? workLib() : lib, { facing: false });
+    const gaze = opts.movement ? createGaze(fig.skeleton) : null;
     let st: PickState = newPickState();
     const bone = (name: string) => (fig.skeleton?.bones ?? []).find((b: any) => b.name === name) ?? null;
     const hands = { left: bone(ENGINE_KIT_UI.ballBone.left), right: bone(ENGINE_KIT_UI.ballBone.right) };
@@ -148,13 +158,18 @@ export async function loadEngineKit(): Promise<PlayerKit> {
         fig.root.rotation.y = turn;
         size.rotation.y = -turn;
         size.updateWorldMatrix(false, false); // the feet and the lean below read it this frame
-        const loop = f ? '' : movedAction(r.pick.action, mv?.way);
+        const acts = opts.movement && !f ? mv?.acts : undefined, act = acts?.act ?? null;
+        const loop = f ? f.action : movedAction(acts ? workAction(r.pick.action, acts, mv!.way, { loop: !st.cue, carrying: input.carrying, speedMps: input.speedMps }) : r.pick.action, mv?.way);
         if (f) motion.setAction(f.action, { speed: input.speedMps / body.scale, rate: f.rate ?? 1 });
+        else if (act && loop.startsWith(act.name)) motion.setAction(loop, { speed: input.speedMps / body.scale, rate: act.rate, ...(acts!.fresh ? { restart: true, ...(act.from ? { from: act.from } : {}) } : {}) });
         else motion.setAction(loop, { speed: r.pick.speed / body.scale, rate: r.pick.rate, ...(r.pick.restart ? { restart: true } : {}), ...(r.pick.from ? { from: r.pick.from } : {}) });
         ballTo = ballSideOf(FOOTBALL_BALL_HAND[f ? f.action : r.pick.action], ballTo);
         ballSide = ballSideStep(ballSide, ballTo, dtS, cfg.ballSwapS);
-        tucked = tuckStep(tucked, f ? f.action : r.pick.action, dtS, cfg.catchTuckS);
+        tucked = acts && inHands(loop, act) ? 0 : tuckStep(tucked, f ? f.action : act?.over ? loop : r.pick.action, dtS, cfg.catchTuckS);
+        gaze?.release();
         motion.update(dtS);
+        // Too far off to see a face turn, he keeps his clip's head.
+        if (gaze && (fig.level ?? 0) < 2) gaze.look(f ? null : (mv?.look ?? null), dtS);
       },
       // The field picks his level from how big he is drawn (src/game/figure_detail.ts), not 3d_engine's metres from the eye.
       detail: {
@@ -199,6 +214,7 @@ export async function loadEngineKit(): Promise<PlayerKit> {
     // The slow part of a figure: his body's shape and the gear sewn to it (cached on the assets by body and uniform, so
     // `player` reuses it). Lazy levels with a detail: only that level's gear and the helmet's fit.
     warm(t: unknown, opts: PlayerOptions) {
+      if (opts.movement) workLib(); // baked here (about 0.1 s on a desktop), not on the first line-up
       const spec = figureBody(opts).spec, outfit = footballOutfit((t as EngineTeam).uniform, { number: opts.number });
       if (LEAN_WARM.lazyLevels && opts.detail) {
         gearLevel(assets, spec, outfit, FIGURES.levels.phone![levelOf(opts)]!);

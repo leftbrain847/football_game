@@ -13,6 +13,8 @@ export interface MoveDrawConfig {
   /** He takes up a backpedal or a shuffle at or under `inMps` (m/s) and turns and runs from `outMps` up. */
   inMps: number;
   outMps: number;
+  /** …but a backpedal under way holds up to here (3d_engine's `backpedal_run` lengthens its stride). */
+  backOutMps: number;
   /** Moving within this angle (degrees) of what he watches he runs at it; past `backDeg` he backs away from it; between, he shuffles. */
   forwardDeg: number;
   backDeg: number;
@@ -32,7 +34,7 @@ export interface MoveDrawConfig {
 
 export const DEFAULT_MOVE_DRAW: MoveDrawConfig = {
   // 3d_engine's backpedal is 2.5 m/s and its shuffle 2.9 at their own pace: past about 3.6 the feet would patter.
-  inMps: 3.4, outMps: 4.2,
+  inMps: 3.4, outMps: 4.2, backOutMps: 5,
   forwardDeg: 55, backDeg: 125, holdDeg: 12, giveDeg: 25,
   dwellS: 0.25,
   standMps: 0.45,
@@ -56,9 +58,9 @@ export const newMoveDraw = (facing: number): MoveDrawState => ({ way: 'forward',
 
 /**
  * What he watches, and when his body answers to it: `moving` while he moves too (a defender, a lineman in his pass set, a
- * passer letting it go), `stopped` only once he has stopped (a receiver).
+ * passer letting it go), `stopped` only once he has stopped (a receiver), `square` whatever his feet do (a planted throw).
  */
-export interface Watch { at: Vec; when: 'moving' | 'stopped' }
+export interface Watch { at: Vec; when: 'moving' | 'stopped' | 'square' }
 
 /** Shortest turn from `a` to `b`, radians. */
 export const turnTo = (a: number, b: number): number => {
@@ -71,7 +73,7 @@ const DEG = 180 / Math.PI;
 
 /** The way he moves: his velocity's angle off what he watches, with the limits held (`holdDeg`) for the way he has. */
 export function wayOf(was: Way, speedMps: number, moving: number, watching: number, c: MoveDrawConfig = DEFAULT_MOVE_DRAW): Way {
-  if (speedMps > (was === 'forward' || was === 'still' ? c.inMps : c.outMps)) return 'forward';
+  if (speedMps > (was === 'forward' || was === 'still' ? c.inMps : was === 'back' ? c.backOutMps : c.outMps)) return 'forward';
   const off = turnTo(watching, moving) * DEG, a = Math.abs(off);
   const front = c.forwardDeg + (was === 'forward' ? c.holdDeg : -c.holdDeg), back = c.backDeg + (was === 'back' ? -c.holdDeg : c.holdDeg);
   if (a <= front) return 'forward';
@@ -106,10 +108,11 @@ export function stepMoveDraw(st: MoveDrawState, i: { pos: Vec; vel: Vec; ahead: 
   const rest = { leanTo, moving: lastMoving };
   // Nothing to watch: the sim's own facing (a passer's stays downfield, a runner's is his run).
   if (!i.watch) return { ...rest, way: 'forward', forS: st.forS + dtS, facing: slew(st.facing, i.ahead, c.turn.run * dtS) };
+  if (i.watch.when === 'square' && to !== null) return { ...rest, way: 'still', forS: 0, facing: slew(st.facing, to, c.turn.way * dtS) };
   if (speed < c.standMps) return { ...rest, way: 'still', forS: st.way === 'still' ? st.forS + dtS : 0, facing: slew(st.facing, to ?? i.ahead, c.turn.stand * dtS) };
   let way: Way = i.watch.when === 'moving' && to !== null ? wayOf(st.way, speed, moving, to, c) : 'forward';
   // Steps, not a flicker; but nobody keeps a backpedal past the speed it can be run at.
-  if (way !== st.way && st.way !== 'still' && st.forS < c.dwellS && speed <= c.outMps) way = st.way;
+  if (way !== st.way && st.way !== 'still' && st.forS < c.dwellS && speed <= (st.way === 'back' ? c.backOutMps : c.outMps)) way = st.way;
   const forS = way === st.way ? st.forS + dtS : 0;
   // Backing up or sliding, he keeps his chest on what he watches as far as his feet allow.
   const feet = facingFor(way, moving), give = c.giveDeg / DEG;
