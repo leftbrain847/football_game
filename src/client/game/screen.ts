@@ -2480,12 +2480,15 @@ export function runGame(
     hint('Tap a defender to play him');
   }
 
-  /** Play this defender (now, for the ring, and as an input for the engine). */
+  /**
+   * Play this defender (now, for the ring, and as an input for the engine). Mid-play the state is left to the next tick:
+   * a dive pressed just before the switch is still in `pending` and belongs to the man you were playing.
+   */
   function takeDefender(id: string | null): void {
     // (Gone up for the ball, he is yours until it is down.)
     if (!id || id === humanId || duInTheAir(curr, cfg())) return;
     const input: PlayerInput = { type: 'controlDefender', defenderId: id };
-    curr = applyHumanInputs(curr, [input], cfg());
+    if (curr.phase !== 'live') curr = applyHumanInputs(curr, [input], cfg());
     pending.push(input);
     humanId = id;
   }
@@ -3249,7 +3252,9 @@ export function runGame(
     }
     if (defending()) {
       humanId = curr.human?.id ?? humanId;
-      const said = curr.events.length > 0 ? (duCallout(curr.events, humanId, DU) ?? calloutFor(curr.events, humanId, D)) : null;
+      // Said of the man who pressed it (a switch may have come in the same tick).
+      const who = prev.human?.id ?? humanId;
+      const said = curr.events.length > 0 ? (duCallout(curr.events, who, DU) ?? calloutFor(curr.events, who, D)) : null;
       if (duOn() && curr.events.some((e) => e.type === 'engage' && e.rusherId === humanId) && duBlocks < DU.hint.times) {
         duBlocks++;
         hud.setHint(touchFirst ? DU.hint.touch : DU.hint.keys);

@@ -116,6 +116,7 @@ describe.each([['upright', 390, 844], ['sideways', 844, 390]] as const)('the d-p
   it('not blocked, the pad acts as the finger lands, once, however long it stays', async () => {
     await rushing(w, h, true);
     game().take(hooks.play().disks.find((d) => d.role === 'S')!.id);
+    await wait(60);
     rec.sent.length = 0;
     const f = press(places().moves);
     await wait(60);
@@ -138,6 +139,7 @@ describe.each([['upright', 390, 844], ['sideways', 844, 390]] as const)('the d-p
     await rushing(w, h, true);
     const man = game().human();
     game().take(hooks.play().disks.find((d) => d.role === 'S')!.id);
+    await wait(60);
     const early = press(pad);
     await wait(60);
     game().take(man);
