@@ -154,6 +154,16 @@ describe('on', () => {
     expect(depth(goal - 1)).toBeLessThan(depth(goal - 60) / 2);
   });
 
+  it('they creep up when the offense needs a yard or two', () => {
+    const s = ticks(on, 'insideZone', 2).find((x) => x.yac && Object.keys(x.line!.rf!.support).length > 0)!, id = Object.keys(s.line!.rf!.support)[0]!, S = on.next.rf.short;
+    const depth = (distance: number): number => {
+      const cmd = rfCommand({ ...s, situation: { ...s.situation, distance } }, man(s, id), on);
+      return cmd?.type === 'seek' ? cmd.point.y - s.losY : Number.NaN;
+    };
+    expect(depth(S.withinYds)).toBeCloseTo(depth(10) * S.depthShare, 6);
+    expect(depth(S.withinYds + 1)).toBeCloseTo(depth(10), 6);
+  });
+
   it('a lineman sees a cut at once; a linebacker does not', () => {
     const all = ticks(on, 'insideZone', 2).filter((x) => x.yac && x.phase === 'live'), s = all[Math.min(20, all.length - 1)]!, id = s.yac!.carrierId;
     const cut: PlayState = { ...s, disks: s.disks.map((d) => (d.id === id ? { ...d, vel: { x: -9, y: 0 } } : d)) };
