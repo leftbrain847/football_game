@@ -13,6 +13,7 @@ import { throwAway, throwTo, throwToSpot } from './throwBall';
 import { yacTick } from './yac';
 import { drillTick } from './drill';
 import { moveTick, setPace, startMove } from './moves';
+import { rhythmTick } from './next/bc_chain';
 import { stumbleTick } from './next/bc_stumble';
 import { legsTick } from './next/mq_legs';
 import { aiMoveTick } from './aiMoves';
@@ -96,6 +97,7 @@ function stepTick(state: PlayState, inputs: PlayerInput[], config: ResolvedConfi
   if (s.phase === 'live') s = moveTick(s, config);
   // Next gameplay: the carrier's stumbles (`sim/next/bc_stumble.ts`).
   if (config.next.bc.enabled || s.stumble) s = stumbleTick(s, move, config);
+  if (config.next.bc.enabled) s = rhythmTick(s, config);
   const overtime = s.timeMs - (s.snapTimeMs ?? s.timeMs) >= config.sim.maxPlayDurationMs;
   if (s.phase === 'live' && !s.yac && s.ball.status !== 'inFlight' && overtime) s = endPlay(s, 'noContest', 'timeout', config);
   return s.phase === 'resolved' ? s : observe(s, config);
