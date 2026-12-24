@@ -688,7 +688,7 @@ export class FieldPlay {
       const moved = f.last ? Math.hypot(r.x - f.last.x, r.z - f.last.z) : 0;
       f.last = { x: r.x, z: r.z };
       // A held body moves as the pair moves him (the planted-feet layer needs his real speed); else the sim's speed.
-      let speed = h ? (dtS > 0 ? Math.min(this.m.maxShownMps, moved / dtS) : 0) : Math.hypot(p.vel.x, p.vel.y) * this.yardM;
+      let speed = h ? (h.speed ?? (dtS > 0 ? Math.min(this.m.maxShownMps, moved / dtS) : 0)) : Math.hypot(p.vel.x, p.vel.y) * this.yardM;
       // After the whistle the view stops: a runner winds down to a stand instead of running on in place.
       const dead = curr.phase === 'resolved';
       if (dead && !h) speed = f.speed * Math.exp(-dtS / this.m.whistleStopS);
@@ -701,7 +701,7 @@ export class FieldPlay {
           action: p.action, role: p.role, speedMps: speed, carrying: curr.ball.carrierId === p.id && live, move,
           id: p.id, side: p.side, playType: curr.playType, timeMs: curr.timeMs, tick: curr.tick, events: curr.events,
           dead,
-          backward: !h && along < -this.m.backwardShare * Math.hypot(p.vel.x, p.vel.y), eye: o.camera, force: h?.force ?? null,
+          backward: !h && along < -this.m.backwardShare * Math.hypot(p.vel.x, p.vel.y), eye: o.camera, force: h?.force ?? null, ...(h?.fade !== undefined ? { fade: h.fade } : {}),
           catchAt: catchPlace(curr, p),
         },
         moved,

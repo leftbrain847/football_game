@@ -341,6 +341,8 @@ export interface Contact {
    * right, the clip as 3d_engine has it). A man who rips through it rips with the arm on that side (kit_contact.ts `soloClip`).
    */
   arm?: -1 | 1;
+  /** Lane AN: which block pair (3d_engine's 'block' options); absent: locked up. */
+  variant?: { drive?: boolean; shed?: 'l' | 'r'; pancake?: boolean };
   /** Lane AN (`contact_next.ts`, only with `ContactPickConfig.next.enabled`): a big hit, the men who join, the men who fall on the pile. */
   hit?: boolean;
   join?: { id: string; angle: number }[];
