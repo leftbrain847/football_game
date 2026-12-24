@@ -34,7 +34,7 @@ describe('between plays', () => {
   });
   it('their punt, their field goal, good and not: the drive in the kick’s words', () => {
     const { b, log } = played([{ offense: 1 }, { offense: 1, down: 2 }, { offense: 1, down: 3 }]);
-    for (const [kick, title] of [[rec('punt', 'Punt', 1), 'Punt'], [rec('punt', 'Punt blocked', 1), 'Punt'], [rec('fieldGoal', 'Field goal good', 1), 'Field goal'], [rec('fieldGoal', 'Field goal blocked', 1), 'Missed field goal']] as const) {
+    for (const [kick, title] of [[rec('punt', 'Punt', 1), 'Punt'], [rec('punt', 'Punt blocked', 1), 'Blocked punt'], [rec('fieldGoal', 'Field goal no good', 1), 'Missed field goal'], [rec('fieldGoal', 'Field goal good', 1), 'Field goal'], [rec('fieldGoal', 'Field goal blocked', 1), 'Blocked field goal']] as const) {
       const r = betweenPlays(b, game([...log, kick], { down: 1, plays: 0 }), null);
       expect(r.cards[0]).toMatchObject({ kind: 'drive', card: { title, plays: 3, team: 1 } });
     }
@@ -53,6 +53,23 @@ describe('between plays', () => {
     const first = q(1), second = q(2);
     expect(betweenPlays(first.b, game(first.log, {}, { clock: at(2, 300) }), null).cards).toEqual([]);
     expect(betweenPlays(second.b, game(second.log, { offense: 1, down: 1 }, { clock: at(3, 300) }), null).cards).toMatchObject([{ kind: 'drive', card: { title: 'End of half' } }]);
+  });
+  it('regulation ends a drive under its own name', () => {
+    const c = { quarter: 4, secondsLeft: 20 }, { b, log } = played([1, 2, 3].map(() => ({ start: c, after: c })));
+    expect(betweenPlays(b, game(log, { down: 1 }, { clock: { quarter: 5, secondsLeft: 600 } }), null).cards).toMatchObject([{ kind: 'drive', card: { title: 'End of regulation' } }]);
+  });
+  it('a league with five downs: the last two are the money downs, by their own names', () => {
+    const cfg = { ...C, story: { ...C.story, lastDown: 5 } };
+    let b = startBetween(), log: PlayRecord[] = [];
+    for (const down of [3, 5]) { log = [...log, rec('slant', 'Gain of 1')]; b = noteSnap(b, snap({ down }), log, cfg); }
+    expect(betweenPlays(b, game(log, { down: 3 }), null, cfg).cards).toEqual([]);
+    expect(betweenPlays(b, game(log, { down: 4 }), null, cfg).cards).toMatchObject([{ card: { kicker: 'Fourth down', title: '4th & 6', fact: null } }]);
+    expect(betweenPlays(b, game(log, { down: 5 }), null, cfg).cards).toMatchObject([{ card: { kicker: 'Fifth down', title: '5th & 6', fact: '0 of 1 on fifth down today' } }]);
+  });
+  it('a step the log refused, with a kick in its place: no snap is counted; a game picked up part-way is not counted whole', () => {
+    const { b, log } = played([{}]);
+    expect(noteSnap(b, snap({ down: 3 }), [...log, rec('punt', 'Punt')])).toBe(b);
+    expect([startBetween([], 0).whole, startBetween([], 31).whole]).toEqual([true, false]);
   });
   it('a drive simmed past: no drive card, and no count that would be short', () => {
     const thirds = played([{ down: 3 }, { down: 3 }, { down: 3, outcome: 'firstDown' }]);

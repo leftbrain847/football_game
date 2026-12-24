@@ -42,10 +42,10 @@ const isTry = (r: PlayRecord): boolean => r.headline.startsWith('Try ');
 const isSnap = (r: PlayRecord): boolean => !KICKS.includes(r.playId) && !isTry(r);
 const snapsIn = (log: readonly PlayRecord[]): number => log.reduce((n, r) => n + (isSnap(r) ? 1 : 0), 0);
 
-/** From the game as it stands (a game picked up part-way: what came before isn't counted). */
-export function startBetween(log: readonly PlayRecord[] = []): BetweenPlays {
+/** From the game as it stands. `plays`: how many it has run, in the log or not (a game picked up part-way is not counted whole). */
+export function startBetween(log: readonly PlayRecord[] = [], plays = 0): BetweenPlays {
   const snaps = snapsIn(log);
-  return { story: newDriveStory(), snaps, whole: snaps === 0, shown: [], at: '' };
+  return { story: newDriveStory(), snaps, whole: snaps === 0 && plays === 0, shown: [], at: '' };
 }
 
 /** Snaps the log has that were never folded in (simmed past): the drive under way isn't known whole any more. */
@@ -55,7 +55,10 @@ function caughtUp(b: BetweenPlays, snaps: number): BetweenPlays {
 
 /** A scrimmage snap played on the screen, over: `log` is the game's record with it in. A try's snap is not passed. */
 export function noteSnap(b: BetweenPlays, snap: DriveSnap, log: readonly PlayRecord[], c: BetweenPlaysConfig = DEFAULT_BETWEEN_PLAYS): BetweenPlays {
-  const now = snapsIn(log), was = caughtUp(b, now - 1);
+  const now = snapsIn(log);
+  // The log has no new snap (a league step that stood in for one the log refused was a kick): nothing to count.
+  if (now === b.snaps) return b;
+  const was = caughtUp(b, now - 1);
   return { ...was, story: addDriveSnap(was.story, snap, c.story), snaps: now };
 }
 
@@ -64,15 +67,16 @@ export type BetweenCard = { kind: 'drive'; ms: number; card: DriveCard } | { kin
 /** The kick that ended the drive: the last one since its last snap that wasn't a try or a kickoff. */
 function kickOf(log: readonly PlayRecord[]): DriveEnd['by'] | null {
   for (let i = log.length - 1; i >= 0 && !isSnap(log[i]!); i--) {
-    if (log[i]!.playId === 'punt') return 'punt';
-    if (log[i]!.playId === 'fieldGoal') return log[i]!.headline === 'Field goal good' ? 'fieldGoal' : 'missedFieldGoal';
+    const { playId, headline } = log[i]!, blocked = headline.endsWith('blocked');
+    if (playId === 'punt') return blocked ? 'blockedPunt' : 'punt';
+    if (playId === 'fieldGoal') return headline === 'Field goal good' ? 'fieldGoal' : blocked ? 'blockedFieldGoal' : 'missedFieldGoal';
   }
   return null;
 }
 
 const ENDED = ['touchdown', 'safety', 'turnoverOnDowns', 'interception', 'fumbleLost'];
 
-/** The cards for the snap being called, in order, and the story after them. */
+/** The cards for the snap being called, in order, and the story after them. The same moment again: `b` itself back. */
 export function betweenPlays(b: BetweenPlays, g: Pick<GameState, 'log' | 'series' | 'try' | 'box'> & { clock?: DriveClock | null }, lineups: readonly [TeamLineup, TeamLineup] | null, c: BetweenPlaysConfig = DEFAULT_BETWEEN_PLAYS): { next: BetweenPlays; cards: BetweenCard[] } {
   const at = `${g.log.length}|${g.try ? 'try' : ''}`;
   if (at === b.at) return { next: b, cards: [] };
@@ -82,7 +86,7 @@ export function betweenPlays(b: BetweenPlays, g: Pick<GameState, 'log' | 'series
   const drive = next.story.drive, last = drive?.snaps[drive.snaps.length - 1];
   if (drive && last && !drive.closed) {
     const half = Math.ceil(c.story.quarters / 2), was = last.start?.quarter ?? 0, now = clock?.quarter ?? 0;
-    const by = kickOf(g.log) ?? ((was <= half && now > half) || (was <= c.story.quarters && now > c.story.quarters) ? 'half' as const : null);
+    const by = kickOf(g.log) ?? (was <= half && now > half ? 'half' as const : was <= c.story.quarters && now > c.story.quarters ? 'regulation' as const : null);
     if (by || ENDED.includes(last.outcome)) {
       const card = driveCard(next.story, { ...(by ? { by } : {}) }, c.story);
       if (card) cards.push({ kind: 'drive', ms: c.ms.drive, card });
