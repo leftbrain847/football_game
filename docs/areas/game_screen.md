@@ -103,7 +103,7 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Nothing merged yet.
 
 ### MN
-- "Man and routes" is ready in the gear sheet's Next gameplay (`src/game/next/mn.ts`): press and trail, sharper breaks and receivers who adjust, all in the engine (docs/areas/engine.md, MN). No drawing of its own: a `press` event (`defenderId`, `receiverId`, `outcome`) reaches the screen with the tick's events; `motion_pick.ts` plays the engage clip on both men, the swim on a receiver who slips it (clips chosen by test, not yet seen in a frame). In portrait the wide receivers and the corners on them are off screen before the snap, so a press shows there only on a slot.
+- "Man and routes" is ready in the gear sheet's Next gameplay (`src/game/next/mn.ts`): press and trail, sharper breaks and receivers who adjust, all in the engine (docs/areas/engine.md, MN). No drawing of its own: a `press` event (`defenderId`, `receiverId`, `outcome`) reaches the screen with the tick's events; `motion_pick.ts` plays the engage clip on both men, the swim on a receiver who slips it (seen at 844x390: the held receiver, the corner on him and a beaten corner behind his man read well; the arms are too small to judge). In portrait the wide receivers and the corners on them are off screen before the snap, so a press shows there only on a slot.
 
 ### DU
 - Nothing merged yet.
