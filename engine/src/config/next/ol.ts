@@ -106,7 +106,7 @@ export const DEFAULT_NEXT_OL: NextOlConfig = {
     inside: { shedFactor: 0.95, pushFactor: 0.6, squeezeShare: 0.35 },
     depth: { slackYds: -0.2, pastShedFactor: 0.2, pastSpeedFactor: 0.45, deepFromYds: 7.6, deepShedPerYd: 1.6, maxShedFactor: 5 },
     reach: { insideFactor: 0.35, pastFactor: 0.3 },
-    edge: { burstYdsPerS: 6, feelYds: 4 },
+    edge: { burstYdsPerS: 6, feelYds: 4.15 },
     climb: { enabled: true, afterMs: 1700, edgeYds: 3.8, levelYds: 1.2, roomYds: 2.4, toDepthYds: 4.6, share: 0.7 },
   },
   chip: {
