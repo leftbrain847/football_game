@@ -41,23 +41,48 @@ describe('a spy on a running quarterback (next.mq.answer)', () => {
     expect(until(s, 500, cfg).mqAnswer).toEqual({ spyId: null });
   });
 
-  it('mirrors him across the line, then comes for him when he leaves', () => {
+  it('mirrors him across the line, then comes for him when he steps up, and can sack him', () => {
     const cfg = cfgOf(ALWAYS, 'zone', PERSON);
-    let mirrored = 0, came = 0, rolled = 0;
-    for (let seed = 1; seed <= 20; seed++) {
+    let mirrored = 0, rushed = 0, sacks = 0, n = 0, up = 0;
+    for (let seed = 1; seed <= 80; seed++) {
+      // (Not the boot, where he leaves by design.)
+      if (PLAYS[seed % 8] === 'paBoot') continue;
       let s = until(snapOf(cfg, seed), 2000, cfg);
       if (s.phase !== 'live') continue;
-      const gap = (t: PlayState) => Math.abs(t.disks.find((d) => d.id === t.mqAnswer!.spyId)!.pos.x - t.disks.find((d) => d.role === 'QB')!.pos.x);
-      const apart = (t: PlayState) => { const a = t.disks.find((d) => d.id === t.mqAnswer!.spyId)!.pos, b = t.disks.find((d) => d.role === 'QB')!.pos; return Math.hypot(a.x - b.x, a.y - b.y); };
-      if (gap(s) < 2) mirrored++;
-      const before = apart(s);
-      s = step(s, [{ type: 'qbMove', x: 1, y: 0.2 }], cfg);
-      s = until(s, 4600, cfg);
-      rolled++;
-      if (s.phase !== 'live' || apart(s) < before - 2) came++;
+      n++;
+      const id = s.mqAnswer!.spyId!, x = (role: string | null) => s.disks.find((d) => (role ? d.role === role : d.id === id))!.pos.x;
+      expect(s.line!.rushers).not.toContain(id);
+      if (Math.abs(x(null) - x('QB')) < 2) mirrored++;
+      // He steps up to two yards behind the line and holds it there.
+      s = step(s, [{ type: 'qbMove', x: 0, y: 1 }], cfg);
+      while (s.phase === 'live' && s.disks.find((d) => d.role === 'QB')!.pos.y < s.losY - 2) s = step(s, [], cfg);
+      // (Sacked on the way up: nothing for the spy to see.)
+      if (s.phase !== 'live') continue;
+      up++;
+      s = step(s, [{ type: 'qbMove', x: 0, y: 0 }], cfg);
+      s = until(s, 6000, cfg);
+      if (s.line?.rushers.includes(id)) rushed++;
+      if (s.result?.reason === 'sack' && 'tacklerId' in s.result && s.result.tacklerId === id) sacks++;
     }
-    expect(mirrored).toBeGreaterThan(14);
-    expect(came).toBeGreaterThan(rolled * 0.8);
+    expect(mirrored).toBeGreaterThan(n * 0.6);
+    expect(up).toBeGreaterThan(10);
+    expect(rushed).toBeGreaterThan(up * 0.6);
+    expect(sacks).toBeGreaterThan(3);
+  });
+
+  it('stays home for a passer who only drops, wherever he lines up', () => {
+    for (const qbDepthYds of [1.5, 3, 5]) {
+      const cfg = cfgOf(ALWAYS, 'zone', { ...PERSON, formation: { qbDepthYds } });
+      for (let seed = 1; seed <= 6; seed++) {
+        const s = until(snapOf(cfg, seed), 1200, cfg);
+        expect(s.line!.rushers).not.toContain(s.mqAnswer!.spyId);
+      }
+    }
+  });
+
+  it('replays bit for bit', () => {
+    const go = (seed: number) => { const cfg = cfgOf(ALWAYS); return JSON.stringify(until(snapOf(cfg, seed), 20000, cfg)); };
+    for (let seed = 1; seed <= 8; seed++) expect(go(seed)).toBe(go(seed));
   });
 
   it('cuts his runs, and off he is never set', () => {

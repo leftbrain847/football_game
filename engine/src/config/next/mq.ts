@@ -64,8 +64,8 @@ export interface MqAnswerConfig {
   chance: number;
   perSpeed: number;
   maxChance: number;
-  /** The spy mirrors him `depthYds` past the line, `leadS` ahead of his drift, and comes for him once he is `wideYds` across from the ball's spot or within `nearLineYds` of the line. */
-  spy: { depthYds: number; leadS: number; wideYds: number; nearLineYds: number };
+  /** The spy mirrors him `depthYds` past the line, `leadS` ahead of his drift, and comes for him once he is `wideYds` across from the ball's spot or within `nearLineYds` of the line and `stepUpYds` up from where he lined up: from then on he is a rusher. */
+  spy: { depthYds: number; leadS: number; wideYds: number; nearLineYds: number; stepUpYds: number };
 }
 
 /** One of the quarterback's runs: a run play whose `backPath` is his own, from the ball's spot. `underYds`: he lines up under center, this far behind the line. */
@@ -101,7 +101,7 @@ export const DEFAULT_NEXT_MQ: NextMqConfig = {
     chance: 0.05,
     perSpeed: 0.5,
     maxChance: 0.5,
-    spy: { depthYds: 4, leadS: 0.3, wideYds: 3.5, nearLineYds: 4.5 },
+    spy: { depthYds: 4, leadS: 0.3, wideYds: 3.5, nearLineYds: 4.5, stepUpYds: 0.8 },
   },
   designed: {
     enabled: true,
