@@ -134,9 +134,9 @@ describe('deep zones', () => {
     const end = on.sport.field.lengthYds + 2 * on.sport.field.endZoneYds;
     const men: R[] = [{ id: 'o1', pos: { x: 30, y: end - 12 }, vel: { x: 0, y: 9 } }];
     const s = frozen(on, { d9: zone(33, end - 14, true) }, men);
-    const d = s.disks.find((x) => x.id === 'd9')!, k = on.defense.trackGainPerS;
-    // His aim: the spot he closes on, with the receiver's own run taken out.
-    expect(d.pos.y + (steer(s, 'd9').y - 9) / k).toBeLessThanOrEqual(end - on.next.cv.match.endLineYds + 1e-6);
+    // Where his steering settles: his spot plus the pull toward it, the receiver's own run left out of it.
+    const d = s.disks.find((x) => x.id === 'd9')!;
+    expect(d.pos.y + steer(s, 'd9').y / on.defense.trackGainPerS).toBeLessThanOrEqual(end - on.next.cv.match.endLineYds + 1e-6);
   });
 
   it('stay on top of a deep crosser, who used to run past a safety standing on his landmark', () => {
