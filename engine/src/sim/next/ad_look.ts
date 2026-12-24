@@ -7,6 +7,7 @@
 import type { AdLookConfig } from '../../config/next/ad_look';
 import { techniquesOf } from '../../config/defense';
 import type { LayeredConfig, ResolvedConfig } from '../../config/game';
+import * as det from '../../math/det';
 import { deepMerge, type DeepPartial } from '../../math/merge';
 import { pickWeighted } from '../../math/pickWeighted';
 import { drawer } from '../../math/rng';
@@ -182,7 +183,7 @@ function layerOf(c: Ctx, setup: PlaySetup, plan: Plan): DeepPartial<LayeredConfi
     .every(
       (m) =>
         m.pos.x > 0 && m.pos.x < width && m.pos.y > losY &&
-        all.every((o) => o.id === m.id || Math.hypot(o.pos.x - m.pos.x, o.pos.y - m.pos.y) >= c.cfg.minSpacingYds),
+        all.every((o) => o.id === m.id || det.hypot(o.pos.x - m.pos.x, o.pos.y - m.pos.y) >= c.cfg.minSpacingYds),
     );
   return ok ? layer : null;
 }
