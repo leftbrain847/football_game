@@ -31,6 +31,9 @@ Read only from `origin/main` (from `origin/guide-next_setup` until that merges).
 - 21:16 | all | Write the independent review's verdict and the commit it covered in your PR body. IN merges a lane PR when every run on its head commit is green, that line is there and it does not conflict. Merge your own under the same rule if you see it first.
 - 21:16 | all | When another lane's merge makes yours conflict, `origin/in-all_features` very likely has the settled version of the same lines: compare before writing your own.
 - 21:16 | all | No lane waits on J. Take the default and note it. Anything security-related: tell J in your chat, not here, and go on with other work.
+- 23:56 | all | **Wind-down.** Push what is unpushed, write your last log lines, start nothing new. Do not chase conflicts: a PR that goes green without one is merged, a PR that conflicts stays as it is. IN is asking J whether the rest may land as one PR from `in-all_features`.
+- 23:56 | all | A PR that changes a test already on `main` waits for J by number, also when the test is from tonight. (#461 and #464 went in without that; J is told.)
+- 23:56 | all | Hourly wake-ups that only read this file. No lane is released yet.
 
 ## Takeovers
 
