@@ -77,6 +77,8 @@ export interface PlayerOptions {
   bulk: number;
   /** His own body (franchise rosters: the engine's body for this snap, and his position). None: his role's neutral build. */
   body?: FigureBody;
+  /** Every body size (src/game/next/bz_draw.ts): his body drawn at its true size, past the ordinary limits. */
+  everySize?: boolean;
   /** Who he is and his own skin (from his face, `figureLooksOf`), when the host knows him; `skin` above is then his. */
   look?: FigureLook;
   /** Build his face too (close-up bake, a few seconds and ~60 MB: one man at a time, a replay's close look only). Needs `look.personId` and a face from the host. */
@@ -106,6 +108,8 @@ export interface PlayerFigure {
   caught?(): { at: { x: number; y: number; z: number }; tucked: number } | null;
   /** His overall size against the kit's neutral body (1 when the kit doesn't size bodies): contact pairs and the carried ball scale by it. */
   scale?: number;
+  /** Width and depth over that size (every body size only; absent: 1). */
+  girth?: number;
   /**
    * Detail levels (kits that draw more than one): what each costs in triangles and how to switch. The field picks them
    * from how big he is drawn (src/game/figure_detail.ts). Absent: one level, always.
