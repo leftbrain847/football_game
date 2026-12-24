@@ -70,10 +70,12 @@ export function throwBody(state: PlayState, qb: Stone, aim: Vec, releaseMs: numb
   const vx = moving ? qb.vel.x : 0, vy = moving ? qb.vel.y : 0;
   const side = Math.abs(vx);
   const against = vx * u.x < 0 ? side * Math.abs(u.x) : 0;
-  const back = Math.max(0, -vy) * Math.max(0, u.y);
+  // His own drop is footwork, not a drift: only a passer a person moves (`qb.move`) backs away from the throw.
+  const back = state.qb.move ? Math.max(0, -vy) * Math.max(0, u.y) : 0;
+  const charge = Math.max(0, vy - B.run.stepUpYdsPerS);
   const hit = qbHitShare(state, qb, releaseMs, config);
   const parts: [Platform, number][] = [
-    ['run', side * (B.run.perYdPerS + (vx < 0 ? B.run.offHandPerYdPerS : 0))],
+    ['run', (side + charge) * B.run.perYdPerS + (vx < 0 ? side * B.run.offHandPerYdPerS : 0)],
     ['across', against * B.across.perYdPerS],
     ['backFoot', back * B.backFoot.perYdPerS],
     ['hit', hit * B.hit.error],
