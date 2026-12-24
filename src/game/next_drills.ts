@@ -1,0 +1,191 @@
+/**
+ * Drills for the Next gameplay controls (src/game/next/): each is a tutorial lesson (src/game/tutorial.ts) on the same
+ * screen, one idea and a few seconds long, tried again at once after a miss. A drill shows only while its feature is
+ * in force, so with Next gameplay off there are none. Pure.
+ */
+import { DEFAULT_GAME_CONFIG, type SimEvent } from '../../engine/src';
+import { nextHas, type NextSettings } from './next';
+import { completedPass, DEFAULT_TUTORIAL, type DrillId, type LessonConfig, type TutorialConfig } from './tutorial';
+
+export interface NextDrill {
+  /** The Next feature it teaches (src/game/next/<id>.ts). */
+  feature: string;
+  /** It can only be done with the two-speed stick on (Settings, Running pace; off by default): no drill without it. */
+  twoSpeedStick?: true;
+  lesson: LessonConfig & { id: DrillId };
+}
+
+export const DRILL_COPY = { title: 'New moves', one: 'One quick drill', many: '{n} quick drills' };
+
+/** Your carrier kept his feet: a stumble he recovered from. */
+export const keptHisFeet = (events: readonly SimEvent[]): boolean => events.some((e) => e.type === 'stumble' && e.phase === 'recover');
+
+/** The pocket drill's throw counts from here, ms: a passer who only stood there has been sacked by now. */
+export const POCKET_HELD_MS = 2600;
+
+/** A completed pass thrown after the rush had time to get home: he stepped up and bought it. */
+export const boughtTime = (events: readonly SimEvent[]): boolean => completedPass(events) && events.some((e) => e.type === 'throw' && e.timeMs >= POCKET_HELD_MS);
+
+/** A second move flowed out of the first, and won. */
+export const chainedTwo = (events: readonly SimEvent[]): boolean => events.some((e) => e.type === 'move' && e.outcome === 'beat' && (e.chain ?? 0) > 0);
+/** A hesitation froze a tackler. */
+export const frozeHim = (events: readonly SimEvent[]): boolean => events.some((e) => e.type === 'hesitate' && e.froze);
+/** You called for the ball at its highest, and he came down with it. */
+export const wentUpForIt = (events: readonly SimEvent[]): boolean => {
+  const said = events.filter((e) => e.type === 'catchCall' && e.by === 'person').at(-1);
+  return said?.type === 'catchCall' && said.call === 'high' && events.some((e) => e.type === 'catch' && e.receiverId === said.receiverId);
+};
+
+/** A move that always beats the man closing on him: these drills teach the timing of the second one. */
+const SURE = { minChance: 1, maxChance: 1, window: { fromMs: 0, toMs: 900, slackMs: 1 } };
+
+export const NEXT_DRILLS: readonly NextDrill[] = [
+  {
+    feature: 'bc',
+    lesson: {
+      id: 'stumble',
+      title: 'Keep your feet',
+      step: 'Save a stumble',
+      hint: { touch: 'Run at him. He will clip you: push the stick the way the arrow points', keys: 'Run at him. He will clip you: hold the arrow keys the way the arrow points' },
+      retry: 'Again. Push the way the arrow points, and hold it',
+      carryHint: null,
+      playId: 'insideZone',
+      setup: { yardsToGoal: 25 },
+      layer: {
+        // You, the back and one man in your lane, waiting until you are close.
+        formation: { offenseCount: 2, receiverRoles: ['RB'], defenseCount: 1, defenseBands: [{ depthYds: 9, weight: 1 }] },
+        defense: { speedMultiplier: 0.9, pursuitRangeYds: 8 },
+        yac: { maxMs: 12000 },
+        // Every tackle only clips him, and it throws him so far across that running straight on won't save him: the arrow will.
+        next: { bc: { enabled: true, stumble: { glance: 100, glanceFromReach: 0, leanAcross: 4, graceMs: 4000 } } },
+      },
+      onlyDot: null,
+      passYds: null,
+      jukePasses: false,
+      throwDrill: false,
+      passWhen: keptHisFeet,
+      ghost: false,
+      thumbs: false,
+      frameYds: null,
+    },
+  },
+  {
+    feature: 'ol',
+    lesson: {
+      id: 'pocket',
+      title: 'Step up',
+      step: 'Step up in the pocket',
+      hike: 'The rush will come round you. Push the stick up, let it run by, then throw. Tap HIKE',
+      hint: { touch: 'The edge is coming round. Push the stick up, let him run by, then throw', keys: 'The edge is coming round. Hold up, let him run by, then throw (A)' },
+      retry: 'Again. Step up first, let the rush run by, then throw',
+      carryHint: null,
+      playId: 'drillPocket',
+      // This snap's edge gets off his block in time to sack a passer who stands still, on every difficulty.
+      setup: { seed: 6 },
+      layer: {
+        // The five in front of you against four rushers, and one man open on a dig.
+        formation: {
+          offenseCount: 7, lineCount: 5, defenseCount: 4, defensePackageId: 'drillFour',
+          defensePackages: [...DEFAULT_GAME_CONFIG.formation.defensePackages, { id: 'drillFour', label: 'Four rushers', counts: { DL: 4, LB: 0, CB: 0, S: 0 } }],
+        },
+        plays: { entries: [...DEFAULT_GAME_CONFIG.plays.entries, { id: 'drillPocket', label: 'Dig', type: 'pass', depth: 'medium', routes: { X: 'dig' }, qbSlideId: null, fake: null, reads: ['X'] }] },
+        // Only the edges can get home, and an edge you have stepped up past is out of it.
+        next: { ol: { enabled: true, pocket: { edgeShedFactor: 1, inside: { shedFactor: 0 }, reach: { insideFactor: 0, pastFactor: 0 }, depth: { pastShedFactor: 0, deepFromYds: 4.4, deepShedPerYd: 12, maxShedFactor: 20 } } } },
+      },
+      onlyDot: 'o1',
+      passYds: null,
+      jukePasses: false,
+      throwDrill: true,
+      passWhen: boughtTime,
+      ghost: false,
+      thumbs: false,
+      frameYds: null,
+    },
+  },
+  {
+    feature: 'bc',
+    lesson: {
+      id: 'chain',
+      title: 'Two in a row',
+      step: 'Chain two moves',
+      hint: { touch: 'As he closes, flick a juke (← or →). Then at once a spin (↙ or ↘)', keys: 'As he closes, juke (Q or E). Then at once a spin (R)' },
+      retry: 'Again. Juke as he closes, then a different move straight after',
+      carryHint: null,
+      playId: 'insideZone',
+      setup: { yardsToGoal: 35 },
+      layer: {
+        // You, the back and two men, one close behind the other: the first move beats the first, the second the next.
+        formation: { offenseCount: 2, receiverRoles: ['RB'], defenseCount: 2, defenseBands: [{ depthYds: 10, weight: 1 }, { depthYds: 13, weight: 1 }] },
+        defense: { speedMultiplier: 0.9, pursuitRangeYds: 8 },
+        yac: { maxMs: 12000 },
+        moves: { moves: { juke: SURE, spin: SURE, truck: SURE, stiffArm: SURE, hurdle: SURE } },
+        next: { bc: { enabled: true, chain: { chance: 1 }, stumble: { glance: 0, chance: 0, chanceBehind: 0, chanceDive: 0, minChance: 0, maxChance: 0 } } },
+      },
+      onlyDot: null, passYds: null, jukePasses: false, throwDrill: false,
+      passWhen: chainedTwo,
+      ghost: false, thumbs: false, frameYds: null,
+    },
+  },
+  {
+    feature: 'bc',
+    twoSpeedStick: true,
+    lesson: {
+      id: 'freeze',
+      title: 'Freeze him',
+      step: 'Freeze a tackler',
+      hint: { touch: 'Ease the stick halfway as you near him, then push it all the way out', keys: 'With a thumb on the stick: ease it halfway as you near him, then push it all the way out' },
+      retry: 'Again. Ease the stick for a moment, close to him, then push out',
+      carryHint: null,
+      playId: 'insideZone',
+      setup: { yardsToGoal: 30 },
+      layer: {
+        formation: { offenseCount: 2, receiverRoles: ['RB'], defenseCount: 1, defenseBands: [{ depthYds: 10, weight: 1 }] },
+        defense: { speedMultiplier: 0.9, pursuitRangeYds: 5 },
+        yac: { maxMs: 12000 },
+        // Time it anywhere near him and he bites.
+        next: { bc: { enabled: true, pace: { chance: 1, fullYps: 1000, maxChance: 1, maxMs: 1500, carrier: { agility: 0, elusiveness: 0 }, tackler: { awareness: 0 } } } },
+      },
+      onlyDot: null, passYds: null, jukePasses: false, throwDrill: false,
+      passWhen: frozeHim,
+      ghost: false, thumbs: false, frameYds: null,
+    },
+  },
+  {
+    feature: 'ct',
+    lesson: {
+      id: 'highBall',
+      title: 'Go up for it',
+      step: 'Win a jump ball',
+      hike: 'He is covered. Throw it anyway, then go up for it: ↑ on the d-pad (W) while the ball is in the air. Tap HIKE',
+      hint: { touch: 'Throw to him. While the ball is in the air, ↑ on the d-pad: he goes up for it', keys: 'Throw to him (A). While the ball is in the air, W: he goes up for it' },
+      retry: 'Again. Throw, then ↑ on the d-pad before the ball gets there',
+      carryHint: null,
+      playId: 'drillFade',
+      layer: {
+        formation: { offenseCount: 2, defenseCount: 1 },
+        plays: { entries: [...DEFAULT_GAME_CONFIG.plays.entries, { id: 'drillFade', label: 'Go', type: 'pass', depth: 'deep', routes: { X: 'go' }, qbSlideId: null, fake: null, reads: ['X'] }] },
+        // Going up for it wins; anything else, the corner knocks it down.
+        next: { ct: { enabled: true, calls: { high: { contested: 5, open: 5, ground: -5 }, secure: { contested: -5 }, run: { contested: -5 } }, auto: { highFromYds: 1000 } } },
+      },
+      onlyDot: 'o1', passYds: null, jukePasses: false, throwDrill: true,
+      passWhen: wentUpForIt,
+      ghost: false, thumbs: false, frameYds: null,
+    },
+  },
+];
+
+/** The drills for the features in force, as a tutorial of their own (null: none to play). */
+export function drillsFor(s: NextSettings, twoSpeedStick = false, drills: readonly NextDrill[] = NEXT_DRILLS, base: TutorialConfig = DEFAULT_TUTORIAL): TutorialConfig | null {
+  const lessons = drills.filter((d) => nextHas(s, d.feature) && (twoSpeedStick || !d.twoSpeedStick)).map((d) => d.lesson);
+  if (lessons.length === 0) return null;
+  return {
+    ...base,
+    storageKey: 'fg.next_drills.done',
+    lessons,
+    words: { ...base.words, heading: DRILL_COPY.title, ready: 'Drills done', readyLine: 'Now try it in a game.', play: 'Done', skipAll: 'Leave the drills' },
+  };
+}
+
+/** The menu tile's line. */
+export const drillsTile = (t: Pick<TutorialConfig, 'lessons'>): string => (t.lessons.length === 1 ? DRILL_COPY.one : DRILL_COPY.many.replace('{n}', String(t.lessons.length)));
+

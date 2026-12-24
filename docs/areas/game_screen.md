@@ -187,6 +187,9 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 ### PD
 - A press and a switch in the same tick: mid-play `takeDefender` (screen.ts) leaves the state to the next tick, so the dive stays with the man who pressed it and the logged snap replays. Test: `test/game/switch_after_press.test.ts`.
 
+### TR
+- Drills for the Next controls (`src/game/next_drills.ts`): tutorial lessons, run by the tutorial's own code through `startDrills` (`src/client/tutorial.ts`), from a "New moves" tile on the title screen that exists only while a feature with a drill is on. A drill passes on the play's events (`LessonConfig.passWhen`). To add one: an entry in `NEXT_DRILLS`, its id in `DrillId`, and a test in `test/game/next/drills.test.ts` that the right hand passes and the lazy one doesn't, on every difficulty. Now: stumble (BC), stepping up (OL).
+
 ## Next
 - A design naming a non-back carrier (`carrierIdOf(program)`, league area) is drawn right on its picker card (`diagram.ts` `runLine`/`playDiagram` take `carrierId`), but the screen's live `applyNow({ type: 'callPlay' ... })` calls don't pass `carrierId` yet, so played live it falls back to the first back: pass it where a designed play is called.
 - Q1 part 2 (J's controls spec): a one-finger swipe turns the camera before and after the snap, beside the dial. None exists today. Conflicts to settle: before the snap one finger taps receivers (routes) and HIKE; while carrying, a flick anywhere off the run stick is a move (`classifyGesture`), and with the slingshot a pull starts anywhere. J's "the moves pad absorbs the runner's moves" suggests moves come only from the pad on a pass, freeing the field for the swipe; drive it through `turnYaw` (a swipe px → degrees config).

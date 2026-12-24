@@ -1,0 +1,126 @@
+import { describe, expect, it } from 'vitest';
+import { createPlay, step, type PlayerInput, type PlayState, type SimEvent } from '../../../engine/src';
+import { boughtTime, DEFAULT_TUTORIAL, drillsFor, drillsTile, lessonBase, lessonPlay, lessonVerdict, NEXT_DRILLS } from '../../../src/game';
+import { DEFAULT_DIFFICULTY, difficultyLayer } from '../../../src/game/difficulty';
+import { DEFAULT_NEXT_SETTINGS, NEXT_FEATURES } from '../../../src/game/next';
+
+const ON = { on: true, off: [] };
+const LEVELS = DEFAULT_DIFFICULTY.levels.map((l) => l.id);
+/** A drill alone, as the screen runs it (your difficulty on top), with a hand on the controls. */
+function play(id: string, hand: (s: PlayState) => PlayerInput[], opt: { seed?: number; level?: (typeof LEVELS)[number] } = {}) {
+  const t = { ...DEFAULT_TUTORIAL, lessons: NEXT_DRILLS.filter((d) => d.lesson.id === id).map((d) => d.lesson) };
+  const axis = t.lessons[0]!.throwDrill ? 'pass' : 'run';
+  const { config, setup, lesson } = lessonPlay(t, 0, opt.level ? [difficultyLayer(lessonBase(t, 0), { run: opt.level, pass: opt.level }, axis, 'offense')] : []);
+  let s = createPlay(config, opt.seed === undefined ? setup : { ...setup, seed: opt.seed });
+  s = step(s, [{ type: 'callPlay', playId: lesson.playId }, { type: 'snap' }], config);
+  const tape: SimEvent[] = [...s.events];
+  while (s.phase !== 'resolved' && s.timeMs < 30000) {
+    s = step(s, hand(s), config);
+    tape.push(...s.events.filter((e) => !tape.includes(e)));
+  }
+  return { s, tape, verdict: lessonVerdict(lesson, s, tape, false) };
+}
+const steer = (f: (s: PlayState) => { x: number; y: number } | null) => (s: PlayState): PlayerInput[] => [{ type: 'steer', ...(f(s) ?? { x: 0, y: 0 }) }];
+const up = () => ({ x: 0, y: 1 });
+const SEEDS = [1, 2, 3, 4, 5, 6, 8, 9, 10];
+
+describe('the Next gameplay drills', () => {
+  it('none while Next gameplay is off, or with their feature switched off', () => {
+    expect(drillsFor(DEFAULT_NEXT_SETTINGS)).toBeNull();
+    expect(drillsFor({ on: true, off: NEXT_DRILLS.map((d) => d.feature) })).toBeNull();
+    expect(drillsFor(ON)!.lessons.length).toBeGreaterThan(0);
+    // The freeze needs the two-speed stick: without it there is no such drill.
+    expect(drillsFor(ON)!.lessons.map((l) => l.id)).not.toContain('freeze');
+    expect(drillsFor(ON, true)!.lessons.map((l) => l.id)).toContain('freeze');
+    expect(drillsTile({ lessons: [DEFAULT_TUTORIAL.lessons[0]!] })).toBe('One quick drill');
+  });
+
+  it('each belongs to a real feature and has its own words, and the first tutorial is untouched', () => {
+    for (const d of NEXT_DRILLS) {
+      expect(NEXT_FEATURES.map((f) => f.id)).toContain(d.feature);
+      expect(DEFAULT_TUTORIAL.lessons.map((l) => l.id)).not.toContain(d.lesson.id);
+      expect(d.lesson.hint.touch).not.toMatch(/key/i);
+    }
+    expect(drillsFor(ON)!.storageKey).not.toBe(DEFAULT_TUTORIAL.storageKey);
+  });
+
+  it('stumble: following the arrow saves him; running straight on or letting go does not', () => {
+    const arrow = steer((s) => (s.stumble && s.stumble.graceUntilMs === undefined ? s.stumble.lean : up()));
+    for (const opt of [...SEEDS.map((seed) => ({ seed })), ...LEVELS.map((level) => ({ level }))]) {
+      const good = play('stumble', arrow, opt);
+      expect(good.tape.some((e) => e.type === 'stumble' && e.phase === 'start')).toBe(true);
+      expect(good.verdict).toBe('pass');
+      expect(good.s.timeMs).toBeLessThan(15000);
+      expect(play('stumble', steer(up), opt).verdict).toBe('miss');
+      expect(play('stumble', steer((s) => (s.stumble ? null : up())), opt).verdict).toBe('miss');
+    }
+  });
+
+  it('pocket: standing still is a sack; stepping up buys the throw, on every difficulty', () => {
+    const throwAt = (ms: number, from: number | null) => (s: PlayState): PlayerInput[] => {
+      const depth = s.losY - s.disks.find((d) => d.id === 'o0')!.pos.y;
+      return [
+        ...(from !== null && s.timeMs >= from ? [{ type: 'qbMove' as const, x: 0, y: depth > 3.4 ? 1 : 0 }] : []),
+        ...(s.timeMs >= ms ? [{ type: 'throw' as const, receiverId: 'o1' }] : []),
+      ];
+    };
+    for (const level of LEVELS) {
+      const stood = play('pocket', throwAt(3000, null), { level });
+      expect(stood.s.result?.outcome).toBe('sack');
+      expect(stood.verdict).toBe('miss');
+      for (const from of [400, 800, 1200, 1500]) expect([level, from, play('pocket', throwAt(3000, from), { level }).verdict]).toEqual([level, from, 'pass']);
+      // Getting rid of it at once is a catch, but not the lesson.
+      const quick = play('pocket', throwAt(1500, null), { level });
+      expect(quick.verdict).toBe('miss');
+      expect(boughtTime(quick.tape)).toBe(false);
+    }
+  });
+
+  /** The carrier and the nearest defender's distance. */
+  const near = (s: PlayState): number => {
+    const c = s.disks.find((d) => d.id === s.yac?.carrierId);
+    return c ? Math.min(...s.disks.filter((d) => d.side === 'defense' && d.pos.y > c.pos.y - 1).map((d) => Math.hypot(d.pos.x - c.pos.x, d.pos.y - c.pos.y))) : 99;
+  };
+
+  it('chain: a second, different move flows out of the first; the same one, or one alone, is not it', () => {
+    const hand = (second: 'spin' | 'juke' | null) => (s: PlayState): PlayerInput[] => {
+      const used = s.moves?.active ? s.timeMs - s.moves.active.startMs : null;
+      const move: PlayerInput[] = used === null ? (near(s) < 3 ? [{ type: 'move', move: 'juke', dir: 1 }] : []) : second && used > 250 && used < 900 ? [{ type: 'move', move: second, dir: -1 }] : [];
+      return [{ type: 'steer', ...up() }, ...move];
+    };
+    for (const level of LEVELS) {
+      expect([level, play('chain', hand('spin'), { level }).verdict]).toEqual([level, 'pass']);
+      expect(play('chain', hand('juke'), { level }).verdict).toBe('miss');
+      expect(play('chain', hand(null), { level }).verdict).toBe('miss');
+    }
+  });
+
+  it('freeze: easing off and pushing out near him freezes him; running at full speed does not', () => {
+    const hand = (easeAt: number) => {
+      let from: number | null = null;
+      return (s: PlayState): PlayerInput[] => {
+        if (from === null && s.yac && near(s) < easeAt) from = s.timeMs;
+        return [{ type: 'steer', ...up() }, { type: 'pace', share: from !== null && s.timeMs - from < 350 ? 0.6 : 1 }];
+      };
+    };
+    for (const level of LEVELS) {
+      for (const at of [5, 6, 7]) expect([level, at, play('freeze', hand(at), { level }).verdict]).toEqual([level, at, 'pass']);
+      expect(play('freeze', hand(-1), { level }).verdict).toBe('miss');
+    }
+  });
+
+  it('jump ball: up while the ball is in the air wins it; saying nothing, or anything else, does not', () => {
+    const hand = (call: 'high' | 'secure' | 'run' | null) => (s: PlayState): PlayerInput[] => {
+      const thrown = s.events.some((e) => e.type === 'throw');
+      return [...(!thrown && s.timeMs >= 1500 ? [{ type: 'throw' as const, receiverId: 'o1' }] : []), ...(thrown && call ? [{ type: 'catchCall' as const, call }] : [])];
+    };
+    for (const level of LEVELS) {
+      expect([level, play('highBall', hand('high'), { level }).verdict]).toEqual([level, 'pass']);
+      for (const call of ['secure', 'run', null] as const) expect(play('highBall', hand(call), { level }).verdict).toBe('miss');
+    }
+  });
+
+  it('is deterministic: the same hand, the same play', () => {
+    for (const id of NEXT_DRILLS.map((d) => d.lesson.id)) expect(play(id, steer(up)).s).toEqual(play(id, steer(up)).s);
+  });
+});
