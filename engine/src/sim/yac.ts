@@ -17,7 +17,9 @@ import { glances } from './next/bc_stumble';
 import { massUnits, momentumUnits } from './body';
 import { leverage } from './height';
 import { downfieldBlock } from './next/ru_second_level';
+import { armScale, sizedFall, sizedTackle } from './next/bz_size';
 import * as det from '../math/det';
+import { startLoose } from './next/bl_loose';
 import { DECISIONS, type Tendencies } from '../config/learning';
 import { furthest, gripOrDown, gripSpeed, gripTick, released } from './next/tk_grip';
 import { hitChanceFactor, hitLeanedOdds, hitPower, styleAtContact } from './next/tk_hit';
@@ -73,7 +75,7 @@ export const carrierDown = (state: PlayState, carrier: Stone, reason: 'tackle' |
 /** How close (center to center, yd) a tackler gets his arms on the carrier: `yac.tackle.reachYds`, else both disks' radii + `marginYds`. */
 export function tackleReach(config: ResolvedConfig, carrier: Stone, tackler: Stone): number {
   // Bodies (`body.collision`): the two bodies plus the tackler's arms.
-  if (bodiesOn(config)) return contactYds(carrier, tackler, config) + config.body.collision.armYds;
+  if (bodiesOn(config)) return contactYds(carrier, tackler, config) + config.body.collision.armYds * armScale(tackler, config);
   const t = config.yac.tackle;
   return t.reachYds ?? diskParams(config, carrier).radiusYds + diskParams(config, tackler).radiusYds + t.marginYds;
 }
@@ -132,7 +134,7 @@ export function tackleChance(tackler: Stone, carrier: Stone, config: ResolvedCon
     t.perElusiveness * ratingDelta(carrier, 'elusiveness', r) -
     t.perCarrierStrength * ratingDelta(carrier, 'strength', r) +
     bodyTackle(tackler, carrier, config);
-  return Math.max(t.minChance, Math.min(t.maxChance, c));
+  return sizedTackle(Math.max(t.minChance, Math.min(t.maxChance, c)), tackler, carrier, config);
 }
 
 /**
@@ -327,7 +329,7 @@ export function tackled(state: PlayState, carrier: Stone, tackler: Stone, config
   // A big hit stops him short; a diver lets him fall on over him (`yac.tackleStyle`).
   const TS = config.yac.tackleStyle, maxFall = config.yac.tackle.maxFallYds;
   const fall = fallForward(tackler, carrier, config);
-  const progress = style === 'hit' ? Math.max(-maxFall, fall - TS.hit.stopYds) : style === 'dive' ? Math.min(maxFall, fall + TS.dive.fallYds) : fall;
+  const progress = sizedFall(tackler, carrier, config) + (style === 'hit' ? Math.max(-maxFall, fall - TS.hit.stopYds) : style === 'dive' ? Math.min(maxFall, fall + TS.dive.fallYds) : fall);
   // Real forward progress (`yac.tackle.forwardProgressOnly`): being driven back costs no ground.
   // Laid out with the ball ahead of him (`next.bc.reach`) he has done his falling: the further of the two, not both.
   const arm = reachArm(state, carrier.id, config);
@@ -340,6 +342,8 @@ export function tackled(state: PlayState, carrier: Stone, tackler: Stone, config
     const roll = nextFloat(s.rng);
     s = { ...s, rng: roll.state };
     if (roll.value < chance) {
+      // A live ball (`next.bl`): out on the grass for anyone, spotted here all the same. Not in drill rows: nobody there to win it.
+      if (config.next.bl.enabled && !state.drill) return startLoose(s, carrier, tackler, spotY, config);
       const rec = nextFloat(s.rng);
       s = { ...s, rng: rec.state };
       const lost = rec.value >= f.offenseRecoveryChance;

@@ -235,7 +235,9 @@ export function cueOf(i: MotionInput, c: MotionPickConfig): { action: string; ra
       // A shed by his own rush move keeps that move's clip (below).
       case 'shed': if (e.rusherId === i.id && !i.events.some((x) => x.type === 'rushMove' && x.move !== undefined && x.defenderId === i.id)) set('rush_rip'); break;
       case 'rushMove': if (e.defenderId === i.id) set(e.move !== undefined ? rushAction(e.move, e.dir) : e.made ? 'rush_swim' : 'rush_rip'); break;
-      case 'tackle': if (stumbleFall(i.events, e.carrierId)) break; if (e.tacklerId === i.id) set('tackle_wrap'); else if (e.carrierId === i.id) set('fall'); break;
+      // The hit that jars it loose (`next.bl`) is the tackle to show, not the one told once the offense has it back.
+      case 'looseBall': if (e.tacklerId === i.id) set('tackle_wrap'); else if (e.carrierId === i.id) set('fall'); break;
+      case 'tackle': if (stumbleFall(i.events, e.carrierId) || i.events.some((x) => x.type === 'fumble' && x.live)) break; if (e.tacklerId === i.id) set('tackle_wrap'); else if (e.carrierId === i.id) set('fall'); break;
       case 'sack': if (e.rusherId === i.id) set('tackle_wrap'); else if (e.qbId === i.id) set('fall'); break;
       case 'dive': if (e.defenderId === i.id) set(e.how && e.made ? 'tackle_wrap' : 'tackle_dive'); break;
       case 'bat': if (e.defenderId === i.id) set('catch_high'); break;
@@ -460,6 +462,9 @@ export function sideOf(angle: number, frontRad: number, behindRad: number): 'fro
   return a > 0 ? 'left' : 'right';
 }
 
+/** The memory's mark that a loose ball's hit has been drawn. */
+const LOOSE = 'loose ball';
+
 /** Recent dives (defender id → sim ms), carried tick to tick, so a tackle that follows a dive plays the shoestring. */
 export type ContactMemory = Record<string, number>;
 
@@ -471,13 +476,13 @@ const rankOf = (k: Contact) => (k.holds === 'both' ? 3 : k.holds === 'a' ? 2 : 1
  * a stronger one (a tackle over a block) wins. `memory` (recent dives) is returned updated.
  */
 export function contactsOf(
-  view: { timeMs: number; players: readonly ContactBody[]; events: readonly SimEvent[]; ball: { carrierId: string | null; status?: string; pos?: Vec } },
+  view: { timeMs: number; players: readonly ContactBody[]; events: readonly SimEvent[]; ball: { carrierId: string | null; status?: string; pos?: Vec; loose?: { carrierId: string; tacklerId: string } } },
   memory: ContactMemory,
   c: ContactPickConfig = DEFAULT_CONTACT_PICK,
 ): { contacts: Contact[]; memory: ContactMemory } {
   const by = new Map(view.players.map((p) => [p.id, p]));
   const mem: ContactMemory = {};
-  for (const [id, t] of Object.entries(memory)) if (view.timeMs - t <= c.diveWindowMs) mem[id] = t;
+  for (const [id, t] of Object.entries(memory)) if (id === LOOSE ? view.ball.loose : view.timeMs - t <= c.diveWindowMs) mem[id] = t;
   const out: Contact[] = [];
   const beatKind = (e: Extract<SimEvent, { type: 'move' }>): ContactKind | null =>
     e.move === 'truck' ? 'truck' : e.move === 'stiffArm' ? 'shoved' : c.missMoves.includes(e.move) ? 'miss' : null;
@@ -530,7 +535,7 @@ export function contactsOf(
         break;
       }
       case 'tackle':
-        if (stumbleFall(view.events, e.carrierId)) break;
+        if (view.ball.loose || stumbleFall(view.events, e.carrierId)) break;
         add('tackle', e.tacklerId, e.carrierId, { dive: e.tacklerId in mem, holds: 'both' });
         break;
       case 'sack':
@@ -558,6 +563,13 @@ export function contactsOf(
       default:
         break;
     }
+  }
+  // The hit that jars a ball loose (`next.bl`) is the tackle to draw; the `tackle` event once the offense has it back isn't
+  // another. Read off the ball, not the event: a slow frame can play several ticks and show only the last one's events.
+  const L = view.ball.loose;
+  if (L && mem[LOOSE] === undefined) {
+    mem[LOOSE] = view.timeMs;
+    add('tackle', L.tacklerId, L.carrierId, { dive: L.tacklerId in mem, holds: 'both' });
   }
   return { contacts: out, memory: mem };
 }

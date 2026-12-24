@@ -80,11 +80,11 @@ export interface MatchupConfig {
 
 const speedLines = (who: string): MatchupLines => ({
   offenseEdge: { attack: `{o} has the speed on their ${who}: look deep`, defend: `{o} has the speed on your ${who}: keep help deep` },
-  defenseEdge: { attack: `Their ${who} has the speed on {o}: don't count on deep balls`, defend: `Your ${who} has the speed on {o}: less need for deep help` },
+  defenseEdge: { attack: `Their ${who} has the speed on {o}: don't count on deep balls`, defend: `Your ${who} has the speed on {o}: he can play him tight` },
 });
 const handsLines = (who: string): MatchupLines => ({
   offenseEdge: { attack: `{o}'s hands beat their ${who}: trust him in traffic`, defend: `{o}'s hands beat your ${who}: get help over there` },
-  defenseEdge: { attack: `Their ${who} can win the ball from {o}: throw only if open`, defend: `Your ${who} can win the ball from {o}: man is safer` },
+  defenseEdge: { attack: `Their ${who} can win the ball from {o}: throw only if open`, defend: `Your ${who} can win the ball from {o}: trust him one on one` },
 });
 
 export const DEFAULT_MATCHUP: MatchupConfig = {
@@ -123,7 +123,7 @@ export const DEFAULT_MATCHUP: MatchupConfig = {
       backLinebacker: {
         speed: {
           offenseEdge: { attack: '{o} can outrun their middle linebacker: get him in space', defend: '{o} can outrun your middle linebacker: get help to him' },
-          defenseEdge: { attack: "Their middle linebacker can run with {o}: don't count on outrunning him", defend: 'Your middle linebacker can run with {o}: no extra help needed' },
+          defenseEdge: { attack: "Their middle linebacker can run with {o}: don't count on outrunning him", defend: 'Your middle linebacker can run with {o}: trust him one on one' },
         },
         moves: {
           offenseEdge: { attack: '{o} can make their middle linebacker miss: get him the ball', defend: '{o} can make your middle linebacker miss: rally to him' },

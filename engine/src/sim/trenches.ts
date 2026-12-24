@@ -12,6 +12,7 @@ import { runDefOf } from './next/pb_option';
 import { ratingDelta } from './ratings';
 import { massUnits } from './body';
 import { staminaBlock } from './next/wx_stamina';
+import { armScale, bulkShed, sizedTackle } from './next/bz_size';
 import { compareIds, diskIndex, diskOf, holder, inTrenches, type Engagement, type LineState, type PlayState, type Stone } from './state';
 import type { Tendencies } from '../config/learning';
 import type { SteerCommand } from './steering';
@@ -65,6 +66,16 @@ export function lineActive(state: PlayState): boolean {
  * `blitzers` linebackers, nearest the ball first.
  */
 export function rushersOf(state: Pick<PlayState, 'disks' | 'spotX'>, config: ResolvedConfig): string[] {
+  if (!state.disks.some((d) => d.job)) return calledRushers(state, config);
+  // Jobs given at the line (`next.ps`): whoever the call sends, less the men told to drop, plus the men told to come.
+  // A blitzer keeps his place in the call's count, so nobody extra comes with him and nobody comes for him.
+  const called = calledRushers({ ...state, disks: state.disks.map(({ job: _, ...d }) => d) }, config);
+  const told = (id: string): string | undefined => state.disks.find((d) => d.id === id)?.job?.kind;
+  return [...called.filter((id) => told(id) === undefined || told(id) === 'pressure'), ...state.disks.filter((d) => d.job?.kind === 'pressure' && !called.includes(d.id)).map((d) => d.id)];
+}
+
+/** Who the call and the coach's jobs send. */
+function calledRushers(state: Pick<PlayState, 'disks' | 'spotX'>, config: ResolvedConfig): string[] {
   const r = config.defense.rush;
   // The coach's jobs (`defense.duties`): a man told to `pressure` rushes; a man in a rushing role (a lineman) or a linebacker with a valid guard, cover or watch drops out of the rush and plays it (J, 2026-12-13).
   const job = (id: string) => (Object.hasOwn(config.defense.duties, id) ? config.defense.duties[id]?.kind : undefined);
@@ -123,10 +134,10 @@ function passLine(state: PlayState, config: ResolvedConfig): LineState | null {
   const rushers = rushersOf(state, config);
   const protectors = state.disks.filter((d) => d.side === 'offense' && hasRole(config.line.protectors, d) && inTrenches(d));
   if (rushers.length === 0 || protectors.length === 0) return null;
-  // Protection called at the line (`next.ps`).
-  const called = protection(state, rushers, protectors, config);
-  if (called) return called;
   const byId = new Map(state.disks.map((d) => [d.id, d]));
+  // Protection called at the line (`next.ps`); the pocket keeps its shape round it (`next.ol`).
+  const called = protection(state, rushers, protectors, config);
+  if (called) return config.next.ol.enabled ? { ...called, edges: edgesOf(rushers.map((id) => byId.get(id)).filter((d): d is Stone => !!d), state.spotX, config) } : called;
   // A pocket with a shape (`next.ol`): the line slides to its rushers.
   if (config.next.ol.enabled) {
     const men = rushers.map((id) => byId.get(id)).filter((d): d is Stone => !!d);
@@ -694,7 +705,7 @@ export function trenchTick(state: PlayState, config: ResolvedConfig): PlayState 
     });
 
     const shed = run ? config.run.shed : L.shed;
-    const double = blockers.length > 1 ? L.shed.doubleTeamFactor : 1;
+    const double = (blockers.length > 1 ? L.shed.doubleTeamFactor : 1) * bulkShed(r, blockers, config);
     // A passer on the move: the edge he's gone to gets off his block to force him, the far edge chases (`defense.contain`).
     const contain = !run && ball.role === 'QB' ? containShedPerS(state, e.rusherId, line.rushers, ball, config) : 0;
     // Past the line (`next.ru.climb.shedFactor`): a linebacker in space gets off a block sooner than a lineman.
@@ -732,12 +743,12 @@ export function trenchTick(state: PlayState, config: ResolvedConfig): PlayState 
       // Still blocked, he can only reach round his man once the pocket has caved in on the passer.
       const held = engaged(id);
       if (held && s.engagedFactor <= 0) continue;
-      if (distance(r.pos, qbNow.pos) > qr + sizeOf(config, r) + (bodiesOn(config) ? config.body.collision.sackArmYds : L.sack.marginYds) + (held ? s.engagedReachYds : 0)) continue;
+      if (distance(r.pos, qbNow.pos) > qr + sizeOf(config, r) + (bodiesOn(config) ? config.body.collision.sackArmYds * (held ? 1 : armScale(r, config)) : L.sack.marginYds) + (held ? s.engagedReachYds : 0)) continue;
       const chance = (s.chancePerTick + s.perTackling * ratingDelta(r, 'tackling', config.ratings) - s.perElusiveness * ratingDelta(qbNow, 'elusiveness', config.ratings)) * (held ? s.engagedFactor * (pocket ? heldReachFactor(r, qbNow, state, config) : 1) : 1);
       const roll = nextFloat(rng);
       rng = roll.state;
       const next: PlayState = { ...state, disks, rng, events, line: { ...line, rushers: counted, engagements, freeUntil }, ...(decisions ? { decisions } : {}) };
-      if (roll.value < chance) return sack(next, qbNow, r, config);
+      if (roll.value < sizedTackle(chance, r, qbNow, config)) return sack(next, qbNow, r, config);
       put({ ...r, stunUntilMs: now + s.missStunMs });
     }
   }
