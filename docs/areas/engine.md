@@ -154,7 +154,7 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Nothing merged yet.
 
 ### PD
-- Nothing merged yet.
+- The engine passer's feet and escapes, in MQ's slot (`config/next/mq.ts`, `sim/next/mq_feet.ts`; lane MQ had no branch): off a free rusher he steps away (`wayOut`, through `qb.move`), and with a lane open he runs for the line (`escapeLane`, `qb.escaping`) in place of the old scramble (`tryScramble` returns null with it on). A person's passer never. No rolls. Test: `engine/test/next/mq_feet.test.ts`. Next: designed quarterback runs, slides, a spy.
 
 ## Next
 (What the next session should pick up, in order.)

@@ -4,7 +4,7 @@ import type { NextFeature } from './types';
 export const NEXT_MQ: NextFeature = {
   id: 'mq',
   title: 'Running quarterback',
-  note: 'Designed runs, scrambles and safer slides.',
-  ready: false,
+  note: 'Their passer moves off a free rusher: he steps up, slides or gives ground instead of standing there.',
+  ready: true,
   layer: { next: { mq: { enabled: true } } },
 };
