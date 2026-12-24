@@ -17,6 +17,7 @@ import * as det from '../math/det';
 import { DECISIONS } from '../config/learning';
 import type { RushMove } from '../config/line';
 import { decisionOf, learnedOdds, pickOption, sideDraw } from './learning';
+import { anyRunOf, qbRunner } from './next/mq_runs';
 import { climbPocket, edgesOf, edgeRushPoint, feltWithin, heldReachFactor, isEdge, kickSetPoint, pocketMove, pocketOn, slideProtection } from './next/ol_pocket';
 
 const unit = (from: Vec, to: Vec, fallback: Vec): Vec => {
@@ -36,7 +37,7 @@ const hasRole = (roles: readonly string[], d: Stone): boolean => roles.includes(
 /** The called run's definition, if the call is a run. */
 export function runPlayOf(state: Pick<PlayState, 'call'>, config: ResolvedConfig): RunPlayDef | null {
   const call = state.call;
-  return call.type === 'run' ? (config.run.plays.find((p) => p.id === call.runId) ?? null) : null;
+  return call.type === 'run' ? (anyRunOf(config, call.runId) ?? null) : null;
 }
 
 /** Whoever holds the ball (the QB, or the carrier after a handoff or catch). */
@@ -145,7 +146,7 @@ function passLine(state: PlayState, config: ResolvedConfig): LineState | null {
  */
 export const namedCarrierOf = (state: Pick<PlayState, 'disks' | 'call'>, config: ResolvedConfig): Stone | null => {
   const id = state.call.type === 'run' ? state.call.carrierId : undefined;
-  if (id === undefined) return null;
+  if (id === undefined) return qbRunner(state, config);
   const d = state.disks.find((x) => x.id === id);
   return d && d.side === 'offense' && (config.run.carrierRoles as string[]).includes(d.role) ? d : null;
 };

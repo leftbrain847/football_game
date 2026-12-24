@@ -1,9 +1,12 @@
+import type { RunPlayDef } from '../run';
+
 /** Running quarterback (lane MQ of docs/away/queue.md). Escapes, throw-or-go at the line, slides and the sideline. Off by default: with `enabled` false nothing here is read. */
 export interface NextMqConfig {
   enabled: boolean;
   escape: MqEscapeConfig;
   runner: MqRunnerConfig;
   answer: MqAnswerConfig;
+  designed: MqDesignedConfig;
 }
 
 /**
@@ -43,6 +46,8 @@ export interface MqRunnerConfig {
   /** He slides once a free man will be on him within `slideMs` (or is within `slideYds`). */
   slideMs: number;
   slideYds: number;
+  /** On a run called for him he takes these yards before he thinks of sliding. */
+  designedYds: number;
   /** He heads for the sideline when it is this near and a free man this near: a longer run and no hit. */
   sidelineYds: number;
   sidelineThreatYds: number;
@@ -63,6 +68,17 @@ export interface MqAnswerConfig {
   spy: { depthYds: number; leadS: number; wideYds: number; nearLineYds: number };
 }
 
+/** One of the quarterback's runs: a run play whose `backPath` is his own, from the ball's spot. `underYds`: he lines up under center, this far behind the line. */
+export interface MqRunDef extends RunPlayDef {
+  underYds?: number;
+}
+
+/** Runs designed for the quarterback (`sim/next/mq_runs.ts`). Offered in quick games while the feature is on. */
+export interface MqDesignedConfig {
+  enabled: boolean;
+  runs: MqRunDef[];
+}
+
 export const DEFAULT_NEXT_MQ: NextMqConfig = {
   enabled: false,
   escape: {
@@ -79,12 +95,41 @@ export const DEFAULT_NEXT_MQ: NextMqConfig = {
     personUpY: 0.5,
     line: { atYds: 1.5, pastYds: 3, goS: 0, holdMs: 500, holdShare: 0.5 },
   },
-  runner: { safeAfterMs: 100, slideMs: 330, slideYds: 1.6, sidelineYds: 6, sidelineThreatYds: 7, sidelineUpYds: 2.5, fightSticksYds: 2.5, fightGoalYds: 4 },
+  runner: { safeAfterMs: 100, slideMs: 330, slideYds: 1.6, designedYds: 4, sidelineYds: 6, sidelineThreatYds: 7, sidelineUpYds: 2.5, fightSticksYds: 2.5, fightGoalYds: 4 },
   answer: {
     enabled: true,
     chance: 0.05,
     perSpeed: 0.5,
     maxChance: 0.5,
     spy: { depthYds: 4, leadS: 0.3, wideYds: 3.5, nearLineYds: 4.5 },
+  },
+  designed: {
+    enabled: true,
+    runs: [
+      {
+        id: 'qbDraw',
+        label: 'QB draw',
+        scheme: 'draw',
+        hole: { x: 0.8, y: 1 },
+        reads: [0, -3, 3],
+        qbPath: [],
+        backPath: [{ x: 0, y: -6.5, speed: 0.6 }, { x: 0.4, y: -5, speed: 0.8 }, { x: 0.8, y: 0 }, { x: 0.8, y: 4 }],
+        handoffAfterMs: 700,
+        pullers: [],
+      },
+      {
+        id: 'qbSneak',
+        label: 'QB sneak',
+        scheme: 'zone',
+        hole: { x: 0.8, y: 0.5 },
+        reads: [0, -1.6],
+        qbPath: [],
+        backPath: [{ x: 0.8, y: 0 }, { x: 0.8, y: 3 }],
+        handoffAfterMs: 0,
+        pullers: [],
+        directSnap: true,
+        underYds: 1.6,
+      },
+    ],
   },
 };

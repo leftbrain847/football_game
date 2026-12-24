@@ -6,6 +6,7 @@ import { diskParams } from './diskParams';
 import { fieldLength } from './field';
 import { compareIds, holder, type ActivePath, type CarryState, type PlayState, type Stone, diskOf } from './state';
 import { drawToRun, engagementOf, namedCarrierOf, runPlayOf } from './trenches';
+import { qbRunner } from './next/mq_runs';
 import { setDecision, shrunkEpaEdges } from './learning';
 
 /** The back who carries a designed run: the first running back. */
@@ -53,7 +54,8 @@ function shiftOf(d: Stone, back: Stone | null, state: PlayState, config: Resolve
 export function snapRun(state: PlayState, play: RunPlayDef, dir: 1 | -1, config: ResolvedConfig): PlayState {
   const carrier = designedCarrierOf(state, config);
   const back = runCarrierOf(state);
-  const shift = carrier ? shiftOf(carrier, back, state, config) : undefined;
+  // A quarterback's own run (`next.mq.designed`) is drawn from the ball's spot already.
+  const shift = carrier && !qbRunner(state, config) ? shiftOf(carrier, back, state, config) : undefined;
   const disks = state.disks.map((d): Stone => {
     if (d.side !== 'offense') return d;
     if (d.role === 'QB' && d.id !== carrier?.id) return { ...d, path: play.directSnap || play.qbPath.length === 0 ? null : playPath(play.qbPath, d, 'slide', play.id, state, dir, 'stop', config) };

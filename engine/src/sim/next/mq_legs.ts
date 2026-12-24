@@ -146,7 +146,7 @@ function ownRunner(state: PlayState, config: ResolvedConfig): Stone | null {
 export function fights(state: PlayState, c: Stone, config: ResolvedConfig): boolean {
   const R = config.next.mq.runner, sit = state.situation;
   const sticks = state.losY + sit.distance - c.pos.y, goal = state.losY + sit.yardsToGoal - c.pos.y;
-  if (goal <= R.fightGoalYds) return true;
+  if (goal <= R.fightGoalYds || (state.call.type === 'run' && c.pos.y < state.losY + R.designedYds)) return true;
   return sticks > 0 && (sit.down >= 4 || sticks <= R.fightSticksYds);
 }
 

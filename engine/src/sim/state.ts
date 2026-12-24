@@ -391,6 +391,8 @@ export interface PlayState {
   mq?: MqState;
   /** The defense's answer to a running quarterback (`sim/next/mq_spy.ts`); absent until it is decided, so never with the feature off. */
   mqAnswer?: MqAnswer;
+  /** Where the quarterback stood before a sneak brought him under center (`sim/next/mq_runs.ts`); absent otherwise. */
+  mqFrom?: Vec;
   /** The AI chooser's memory for an engine-run carrier (`sim/aiMoves.ts`; absent until he first sees a tackler). */
   aiMove?: AiMoveMemory;
   /** Players' own decision records by player id, from the setup (`PlaySetup.tendencies`); read by AI decisions. */
