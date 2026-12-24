@@ -19,6 +19,7 @@ import {
   canGetOff,
   nextFloat,
   duBallCue,
+  duInTheAir,
   duRushCue,
   duSwitchTo,
   nearestDefenderToBall,
@@ -2475,11 +2476,12 @@ export function runGame(
 
   /** Play this defender (now, for the ring, and as an input for the engine). */
   function takeDefender(id: string | null): void {
-    if (!id || id === humanId) return;
+    // (Gone up for the ball, he is yours until it is down.)
+    if (!id || id === humanId || duInTheAir(curr, cfg())) return;
     const input: PlayerInput = { type: 'controlDefender', defenderId: id };
     curr = applyHumanInputs(curr, [input], cfg());
     pending.push(input);
-    humanId = curr.human?.id ?? id;
+    humanId = id;
   }
 
   /** Switch to the defender nearest the ball (a tap on the field, or Q). */
