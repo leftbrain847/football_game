@@ -114,6 +114,31 @@ describe('blitz pickup (next.ol.pickup)', () => {
     for (let seed = 1; seed <= 25; seed++) expect(blitz(cfg, seed, 'd5').seenMs, `seed ${seed}`).toBeNull();
   });
 
+  it('six come and five block: the back takes the sixth man, and nobody gets home untouched', () => {
+    for (const on of [true, false]) {
+      const cfg = cfgOf(on, 2);
+      let untouched = 0, took = 0;
+      for (let seed = 1; seed <= 80; seed++) {
+        let s = step(createPlay(cfg, { seed, down: 1, distance: 10, yardsToGoal: 60 }), [{ type: 'callPlay', playId: PLAYS[seed % PLAYS.length]! }, { type: 'snap' }], cfg);
+        expect(s.line!.rushers).toHaveLength(6);
+        expect(s.line!.chips).toBeUndefined();
+        const met = new Set<string>();
+        while (s.phase === 'live') {
+          s = step(s, [], cfg);
+          for (const e of s.events) if (e.type === 'engage') { met.add(e.rusherId); if (e.blockerId === 'o5') took++; }
+        }
+        for (const e of s.events) if (e.type === 'sack' && !met.has(e.rusherId)) untouched++;
+      }
+      if (on) {
+        expect(untouched).toBeLessThan(4);
+        expect(took).toBeGreaterThan(60);
+      } else {
+        expect(untouched).toBeGreaterThan(8);
+        expect(took).toBe(0);
+      }
+    }
+  });
+
   it('never takes the back off a draw', () => {
     const cfg = resolveConfig(deepMerge(DEFAULT_GAME_CONFIG, { next: { ol: { enabled: true } }, run: { plays: DEFAULT_GAME_CONFIG.run.plays.map((p) => (p.id === 'draw' ? { ...p, handoffAfterMs: 1200 } : p)) } }), defenseLayer({ packageId: 'nickel', coverage: 'zone', blitzers: 1 }));
     for (let seed = 1; seed <= 15; seed++) {

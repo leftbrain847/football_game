@@ -80,7 +80,7 @@ export interface OlPickupConfig {
   closingYdsPerS: number;
   /** …and his way is at the passer: within this cosine of it. */
   straightCos: number;
-  /** How long he has to be coming before the blocker sees it, for an average man; `perAwareness` off it at 100 awareness (added at 0). */
+  /** How long he has to be coming before the blocker sees it, for an average man (no time at all for a rusher the line could count before the snap and has nobody for); `perAwareness` off it at 100 awareness (added at 0). */
   seeMs: number;
   perAwarenessMs: number;
   /** Who may leave his route for it, and from how far: he has to be behind the line, within `reachYds` of the man's way to the passer, and able to cut him off in time (else he stays the passer's outlet). */

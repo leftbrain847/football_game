@@ -11,7 +11,7 @@ import { diskParams } from '../diskParams';
 import { ratingDelta } from '../ratings';
 import { compareIds, diskOf, type LineState, type PlayState, type Stone } from '../state';
 import type { SteerCommand } from '../steering';
-import { pocketOn } from './ol_pocket';
+import { nobodyHas, pocketOn } from './ol_pocket';
 
 export const pickupOn = (state: PlayState, config: ResolvedConfig): boolean => config.next.ol.pickup.enabled && state.call.type === 'pass' && pocketOn(state, config);
 
@@ -64,13 +64,16 @@ export function pickupTick(state: PlayState, passer: Stone, config: ResolvedConf
     coming = next;
   };
   let disks = state.disks;
+  // The first look after the snap counts who nobody has.
+  const first = state.timeMs - (state.snapTimeMs ?? state.timeMs) <= config.sim.tickMs;
   for (const d of state.disks) {
     if (d.side !== 'defense') continue;
     const now = coming?.[d.id];
-    // One of the count at the snap: the line has him already. (`joinRush` adds a man later: he stays on this list.)
-    if (!now && line.rushers.includes(d.id)) continue;
+    // In the count at the snap and someone has him: the line's job. (`joinRush` adds a man later: he stays on this list.)
+    const counted = !now && line.rushers.includes(d.id);
+    if (counted && (!nobodyHas(d, line) || !first)) continue;
     const blocked = line.engagements.some((e) => e.rusherId === d.id);
-    if (!blocked && !isComing(d, passer, state, config)) {
+    if (!blocked && !counted && !now?.counted && !isComing(d, passer, state, config)) {
       // He has pulled out: nobody chases him (a moment's wobble, or a man past the line, doesn't count).
       if (!now || (now.by && (d.pos.y < state.losY || state.timeMs - now.lastMs < C.graceMs))) continue;
       const back = now.by !== null && line.assignments[now.by] === undefined ? now.by : null;
@@ -81,7 +84,7 @@ export function pickupTick(state: PlayState, passer: Stone, config: ResolvedConf
       continue;
     }
     if (!now) {
-      set(d.id, { sinceMs: state.timeMs, lastMs: state.timeMs, by: null });
+      set(d.id, { sinceMs: state.timeMs, lastMs: state.timeMs, by: null, ...(counted ? { counted: true as const } : {}) });
       continue;
     }
     if (now.by) {
@@ -89,7 +92,7 @@ export function pickupTick(state: PlayState, passer: Stone, config: ResolvedConf
       continue;
     }
     const taker = takerOf(d, passer, { ...line, ...(coming ? { coming } : {}) }, state, config);
-    if (taker && state.timeMs - now.sinceMs >= C.seeMs - C.perAwarenessMs * ratingDelta(taker, 'awareness', config.ratings)) {
+    if (taker && state.timeMs - now.sinceMs >= (now.counted ? 0 : C.seeMs) - C.perAwarenessMs * ratingDelta(taker, 'awareness', config.ratings)) {
       set(d.id, { ...now, lastMs: state.timeMs, by: taker.id, byMs: state.timeMs });
       engagements = engagements.map((e) => {
         if (!e.blockerIds.includes(taker.id)) return e;
@@ -116,8 +119,14 @@ export function pickedUpBy(blockerId: string, line: LineState, disks: readonly S
 function cutOff(b: Stone, r: Stone, at: Vec, config: ResolvedConfig, sure = false): { point: Vec; inTime: boolean } {
   const C = config.next.ol.pickup;
   const dx = at.x - r.pos.x, dy = at.y - r.pos.y, d = det.hypot(dx, dy) || 1;
-  // `sure`: against the man at full speed, not the speed he has now.
-  const pace = Math.max(det.hypot(r.vel.x, r.vel.y), C.closingYdsPerS, sure ? diskParams(config, r).maxSpeed * config.defense.speedMultiplier : 0);
+  const pace = Math.max(det.hypot(r.vel.x, r.vel.y), C.closingYdsPerS);
+  // `sure`: against the man still getting up to his top speed, not the speed he has now.
+  const his = diskParams(config, r), top = Math.max(pace, his.maxSpeed * config.defense.speedMultiplier);
+  const v0 = Math.max(0, (r.vel.x * dx + r.vel.y * dy) / d), up = (top * top - v0 * v0) / (2 * his.accel);
+  const arrives = (yds: number): number => {
+    if (!sure) return yds / pace;
+    return yds <= up ? (Math.sqrt(v0 * v0 + 2 * his.accel * yds) - v0) / his.accel : (top - v0) / his.accel + (yds - up) / top;
+  };
   const last = Math.max(0, d - C.guardYds);
   // From a standing start: up to his speed, then at it.
   const { maxSpeed, accel } = diskParams(config, b);
@@ -129,7 +138,7 @@ function cutOff(b: Stone, r: Stone, at: Vec, config: ResolvedConfig, sure = fals
     const bx = x - b.pos.x, by = y - b.pos.y, far = det.hypot(bx, by);
     // Running the other way, he stops first and has that ground to make up.
     const away = far > 0 ? Math.max(0, -(b.vel.x * bx + b.vel.y * by) / far) : 0;
-    if (away / accel + time(far + (away * away) / (2 * accel) - reach) <= go / pace) return { point: { x, y }, inTime: true };
+    if (away / accel + time(far + (away * away) / (2 * accel) - reach) <= arrives(go)) return { point: { x, y }, inTime: true };
   }
   return { point: { x: r.pos.x + (dx / d) * last, y: r.pos.y + (dy / d) * last }, inTime: false };
 }
