@@ -43,7 +43,7 @@ export interface MotionPickConfig {
   catchHoldS: Record<string, number>;
   /** Where the catch clip starts, s in, by action: the hands are out at the ball (its reach peaks at 0.22 s). One-shots only (3d_engine has no `from` for an upper layer, so `catch_over` plays from its top). */
   catchFrom: Partial<Record<string, number>>;
-  /** When the hands are at the ball in each clip a man reaches with, s in (the engine's `reach`, feature `ct`): a late reach starts further in. */
+  /** When the hands are at the ball in each clip a man reaches with, s in (the engine's `handsOut`, feature `ct`): a late reach starts further in. */
   reachAtS: Partial<Record<string, number>>;
   /** The drawn ball goes from his hands to the tuck over this, s (eased), as the carry's arm tucks it. */
   catchTuckS: number;
@@ -89,7 +89,7 @@ export const DEFAULT_MOTION_PICK: MotionPickConfig = {
 
 /** The actions that hold the ball out in his hands (a catch, an interception), before he tucks it. */
 export const CATCH_ACTIONS: readonly string[] = ['catch', 'catch_over', 'catch_high', 'catch_low'];
-/** The clip for hands put out before the ball gets there (the engine's `reach` event). */
+/** The clip for hands put out before the ball gets there (the engine's `handsOut` event). */
 const REACH_ACTIONS = { high: 'catch_high', low: 'catch_low', level: 'catch' } as const;
 
 /**
@@ -177,7 +177,7 @@ export interface MotionPick {
 
 /** A player's picker state: the one-shot holding, the last tick whose events were read, and whether he slid (he lies on his back once the play is dead). */
 export interface PickState {
-  /** `reachMs`: he put his hands out for a pass then (`reach`), and this is that clip. */
+  /** `reachMs`: he put his hands out for a pass then (`handsOut`), and this is that clip. */
   cue: { action: string; untilMs: number; rate: number; from?: number; reachMs?: number } | null;
   tick: number;
   slid?: boolean;
@@ -211,7 +211,7 @@ export function cueOf(i: MotionInput, c: MotionPickConfig): { action: string; ra
       case 'interception': if (e.defenderId === i.id) setCatch(); break;
       // Hands out before the ball gets there (feature `ct`): the clip runs on through the catch, or through the miss.
       // A chest-high ball on the run keeps the runner's legs: that clip is the catch's own.
-      case 'reach': if (e.playerId === i.id && !(e.how === 'level' && i.speedMps > c.catchOnRunMps)) {
+      case 'handsOut': if (e.playerId === i.id && !(e.how === 'level' && i.speedMps > c.catchOnRunMps)) {
         const a = REACH_ACTIONS[e.how], late = Math.max(0, (c.reachAtS[a] ?? 0) - e.leftMs / 1000);
         cue = { action: a, rate: 1, reach: true, ...(late > 0 ? { from: late } : {}) };
       } break;

@@ -25,7 +25,7 @@ describe('catchMet', () => {
 describe('hands out before it gets there', () => {
   const C = DEFAULT_MOTION_PICK;
   const at = (timeMs: number, events: SimEvent[] = [], speedMps = 1): MotionInput => ({ id: 'o1', role: 'WR', side: 'offense', action: 'run', playType: 'pass', timeMs, tick: timeMs / 50, speedMps, backward: false, carrying: false, events, catchAt: { height: 2.4, behind: 0 } });
-  const reach = (how: 'high' | 'low' | 'level', leftMs = 400): SimEvent => ({ type: 'reach', playerId: 'o1', how, leftMs, timeMs: 1000 });
+  const reach = (how: 'high' | 'low' | 'level', leftMs = 400): SimEvent => ({ type: 'handsOut', playerId: 'o1', how, leftMs, timeMs: 1000 });
   const got: SimEvent = { type: 'catch', receiverId: 'o1', timeMs: 1400, yards: 9 };
 
   it('the clip starts at the reach and is not started again by the catch', () => {

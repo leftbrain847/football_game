@@ -89,7 +89,7 @@ function goesDown(me: Stone, plan: CatchPlan, to: Vec, leftMs: number, config: R
 
 /**
  * One tick of a pass in the air, for the drawing (`meet`): where its arc will end (bending toward the plan of the
- * moment, never jumping) and the tick each man puts his hands out. Only `catchDraw` and `reach` events: no rolls, nothing decided.
+ * moment, never jumping) and the tick each man puts his hands out. Only `catchDraw` and `handsOut` events: no rolls, nothing decided.
  */
 export function drawCatch(state: PlayState, config: ResolvedConfig): PlayState {
   const plan = catchPlan(state, config), ball = state.ball;
@@ -107,9 +107,9 @@ export function drawCatch(state: PlayState, config: ResolvedConfig): PlayState {
   const reaches = !ball.tip && left <= lead && was?.reach !== how && (!was?.reach || left >= M.settleMs);
   const next: PlayState = { ...state, catchDraw: { launchMs: ball.launchMs, yds, reach: reaches ? how : (was?.reach ?? null), ...(was?.tipYds !== undefined ? { tipYds: was.tipYds } : {}) } };
   if (!reaches) return next;
-  const events: SimEvent[] = [{ type: 'reach', playerId: me.id, how, leftMs: left, timeMs: state.timeMs }];
+  const events: SimEvent[] = [{ type: 'handsOut', playerId: me.id, how, leftMs: left, timeMs: state.timeMs }];
   const near = how === 'high' ? nearestDefender(state, ball.to) : null;
-  if (near && near.yds <= config.next.ct.auto.contestYds) events.push({ type: 'reach', playerId: near.d.id, how, leftMs: left, timeMs: state.timeMs });
+  if (near && near.yds <= config.next.ct.auto.contestYds) events.push({ type: 'handsOut', playerId: near.d.id, how, leftMs: left, timeMs: state.timeMs });
   return { ...next, events: [...state.events, ...events] };
 }
 

@@ -20,13 +20,13 @@ function up(o: { heightIn?: number; off?: number; leftMs?: number } = {}): PlayS
 const go = (s: PlayState, inputs: PlayerInput[] = []) => step(s, inputs, ON);
 const say = (call: CatchCall): PlayerInput[] => [{ type: 'catchCall', call }];
 /** The rest of the flight; `calls`: ms before it lands → what is said then. Every state, and every `reach`. */
-function fly(s: PlayState, calls: Record<number, CatchCall> = {}): { states: PlayState[]; reaches: Extract<SimEvent, { type: 'reach' }>[] } {
-  const states = [s], reaches: Extract<SimEvent, { type: 'reach' }>[] = [];
+function fly(s: PlayState, calls: Record<number, CatchCall> = {}): { states: PlayState[]; reaches: Extract<SimEvent, { type: 'handsOut' }>[] } {
+  const states = [s], reaches: Extract<SimEvent, { type: 'handsOut' }>[] = [];
   while (s.phase === 'live' && s.ball.status === 'inFlight' && !s.ball.tip) {
     const call = calls[s.ball.arriveMs - s.timeMs];
     s = go(s, call ? say(call) : []);
     states.push(s);
-    for (const e of s.events) if (e.type === 'reach') reaches.push(e);
+    for (const e of s.events) if (e.type === 'handsOut') reaches.push(e);
   }
   return { states, reaches };
 }
@@ -98,7 +98,7 @@ describe('hands out', () => {
     const near = { ...s, disks: s.disks.map((d) => (d.id === cb ? { ...d, pos: { x: s.ball.to.x + 1.5, y: s.ball.to.y } } : d)) };
     expect(fly(near, { 700: 'high' }).reaches.map((x) => x.playerId)).toEqual([me, cb]);
     let t: PlayState = { ...near, ball: { ...near.ball, tip: true, arriveMs: near.timeMs + 600 } }, n = 0;
-    while (t.phase === 'live' && t.ball.status === 'inFlight') { t = go(t); n += t.events.filter((e) => e.type === 'reach').length; }
+    while (t.phase === 'live' && t.ball.status === 'inFlight') { t = go(t); n += t.events.filter((e) => e.type === 'handsOut').length; }
     expect(n).toBe(0);
   });
 });
