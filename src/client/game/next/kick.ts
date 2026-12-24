@@ -46,8 +46,8 @@ export interface KickAsk {
   /** The kicker: his accuracy (-1 to 1) steadies the line; a punter's usual distance. */
   accuracy: number;
   grossYds: number;
-  /** Kick it: the engine's kick under this press, and the config it was kicked under. Called once. */
-  decide(press: KickPress | null): { done: KickDone; config: ResolvedConfig; ret?: DrawnReturn };
+  /** Kick it: the engine's kick under this press, and the config it was kicked under. Called once. Null: there was no kick after all (`onDone` comes next). */
+  decide(press: KickPress | null): { done: KickDone; config: ResolvedConfig; ret?: DrawnReturn } | null;
   /** The picture is over (or skipped): the game goes on. */
   onDone(): void;
   /** Back to the call, before it is kicked (yours). */
@@ -88,8 +88,10 @@ export class KickPlay {
   constructor(private readonly host: KickHost, private readonly look = KICK_LOOK) {}
 
   get active(): boolean { return this.ask !== null; }
-  /** Yours, still on the meter: the call can be changed. */
-  get waiting(): boolean { return this.ask !== null && this.done === null; }
+  /** Struck: the picture is on its way to an ending the player hasn't seen. */
+  get inAir(): boolean { return this.ask !== null && this.done !== null; }
+  /** Yours, still on the meter, and the call can be changed (your staff's in a league game can't). */
+  get waiting(): boolean { return !!this.ask?.onBack && this.done === null; }
 
   start(ask: KickAsk, keys = false): void {
     this.ask = ask;
@@ -117,12 +119,15 @@ export class KickPlay {
     else this.back();
   }
 
+  /** The game went somewhere else: this kick never was. */
+  drop(): void { this.ask = null; }
+
   private back(): void {
     const a = this.ask;
-    if (!a || this.done) return;
+    if (!a?.onBack || this.done) return;
     this.ask = null;
     this.host.hud.setHint('');
-    a.onBack?.();
+    a.onBack();
   }
 
   private finish(): void {
@@ -135,7 +140,8 @@ export class KickPlay {
   private decide(press: KickPress | null): void {
     const a = this.ask!, l = this.lined!;
     const r = a.decide(press), S = DEFAULT_SCENE;
-    const flight = kickFlight(r.done, r.config, { x: l.strike.x, backYds: S.strikeBackYds[l.kind] });
+    if (!r) return this.finish();
+    const flight = kickFlight(r.done, r.config, { x: l.strike.x, backYds: l.losY - l.strike.y });
     const ret = r.ret ?? { yds: 0 };
     this.done = { flight, ret, seconds: sceneSeconds(l, flight, ret), good: r.done.kick.good, press, config: r.config };
   }
@@ -163,7 +169,8 @@ export class KickPlay {
     this.letGo(now);
   }
   /** The touch was taken away (a call coming in, a pause): the swing is off, nothing is kicked. */
-  cancel(): void {
+  cancel(id: number | null = this.pointer): void {
+    if (id !== this.pointer) return;
     this.pointer = this.thumb = null;
     this.nudge = 0;
     if (!this.done) {
@@ -175,8 +182,9 @@ export class KickPlay {
   key(key: string, pressed: boolean, now: number, repeat = false): boolean {
     if (!this.ask) return false;
     if (key === ' ' || key === 'Enter') {
-      if (pressed && !repeat) this.down(-1, { x: 0, y: 0 }, now);
-      else if (!pressed) this.upAt(-1, now);
+      const id = key === ' ' ? -1 : -2;
+      if (pressed && !repeat) this.down(id, { x: 0, y: 0 }, now);
+      else if (!pressed) this.upAt(id, now);
     } else if (key === 'ArrowLeft' || key === 'ArrowRight') this.nudge = pressed ? (key === 'ArrowLeft' ? -1 : 1) : 0;
     else if (key === 'Escape' && pressed) this.back();
     else return false;

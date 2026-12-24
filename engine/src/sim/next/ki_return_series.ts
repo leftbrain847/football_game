@@ -15,28 +15,35 @@ const other = (t: Team): Team => (t === 0 ? 1 : 0);
 /** Keeps the catch spot's draws apart from the kick's own. */
 const CATCH_SALT = 0x6b69;
 
+/** A catch a couple of yards inside the sidelines at the least. */
+const inBounds = (x: number, config: ResolvedConfig): number => Math.max(2, Math.min(config.sport.field.widthYds - 2, x));
+
 /** Where a punt comes down across the field, from the spot it was snapped. */
 function catchXOf(fromX: number, seed: number, config: ResolvedConfig): number {
   const rand = drawer((seed ^ CATCH_SALT) >>> 0);
   const half = config.next.ki.returns.catchSpreadXYds;
-  return Math.max(2, Math.min(config.sport.field.widthYds - 2, fromX + half * (2 * rand() - 1)));
+  return inBounds(fromX + half * (2 * rand() - 1), config);
 }
 
 export type PuntFielded =
-  | { outcome: 'blocked' | 'touchback' | 'fairCatch'; series: SeriesState; kick: KickResult }
+  | { outcome: 'blocked' | 'touchback' | 'outOfBounds' | 'fairCatch'; series: SeriesState; kick: KickResult }
   /** `series` and `kick`: what `punt` would have made of it; `spec`: the return to play instead. */
   | { outcome: 'return'; series: SeriesState; kick: KickResult; spec: ReturnSpec };
 
-/** `punt`, sorted: exactly the punts it returns come back as `return`, with the play to run. */
+/**
+ * `punt`, sorted: exactly the punts it returns come back as `return`, with the play to run. A punt struck by hand
+ * (`next.ki.press`) is fielded where it came down (`struck.landX`); one that went out is never returned.
+ */
 export function fieldPunt(series: SeriesState, config: ResolvedConfig, seed: number, punter: Kicker = {}): PuntFielded {
-  const { series: after, kick } = punt(series, config, seed, punter);
+  const { series: after, kick, struck } = punt(series, config, seed, punter);
   const made = { series: after, kick };
   if (kick.blocked) return { outcome: 'blocked', ...made };
   if (kick.touchback) return { outcome: 'touchback', ...made };
+  if (struck?.outOfBounds) return { outcome: 'outOfBounds', ...made };
   if (!kick.returnTd && kick.returnYds <= 0) return { outcome: 'fairCatch', ...made };
   // His yards to the goal where he fields it: the field less where it came down from the punting side's goal.
   const catchYardsToGoal = config.sport.field.lengthYds - (series.drive.yardsToGoal - kick.distanceYds);
-  return { outcome: 'return', ...made, spec: { kind: 'punt', catchYardsToGoal, catchX: catchXOf(series.drive.spotX, seed, config), grossYds: kick.distanceYds, seed } };
+  return { outcome: 'return', ...made, spec: { kind: 'punt', catchYardsToGoal, catchX: struck ? inBounds(struck.landX, config) : catchXOf(series.drive.spotX, seed, config), grossYds: kick.distanceYds, seed } };
 }
 
 /** A kickoff to play (`series.drive.offense` receives, as `kickoff` has it): the return to run and the kick so far. */

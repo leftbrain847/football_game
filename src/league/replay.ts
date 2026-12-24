@@ -5,7 +5,7 @@
  * row's seed and situation give the setup; a live play's input rows give its inputs (a simmed play's are its call at
  * tick 0 and the snap at tick 1). Same engine version (`DimGame.engineVersion`), same final state, bit for bit.
  */
-import { DEFAULT_GAME_CONFIG, deepMerge, defenseLayer, extraPoint, fieldGoal, kickoff, punt, resolveConfig, runPlay, type Body, type Kicker, type KickResult, type SeriesState, type Team, type CoverageType, type DeepPartial, type GameConfig, type LayeredConfig, type PlayerInput, type PlaySetup, type PlayState, type Ratings, type ResolvedConfig, type SimEvent, type Tendencies } from '../../engine/src';
+import { DEFAULT_GAME_CONFIG, deepMerge, defenseLayer, extraPoint, fieldGoal, kickoff, punt, resolveConfig, runPlay, type Body, type Kicker, type KickResult, type SeriesState, type Team, type CoverageType, type DeepPartial, type GameConfig, type LayeredConfig, type PlayerInput, type PlaySetup, type PlayState, type Ratings, type ResolvedConfig, type SimEvent, type StruckPunt, type Tendencies } from '../../engine/src';
 import { callInputs, carrierIdOf, compileProgram, motionsOf } from './adapt/program';
 import { DEFAULT_FAMILIARITY, familiarityLayerOf } from './adapt/staff';
 import { callOfKey, COL, inputOf, isKickRow, PLAY_KINDS, PLAY_LOG, SLOTS, type Warehouse } from './playlog';
@@ -89,7 +89,7 @@ function gameBase(wh: Warehouse, i: number, o: { allowOtherEngine?: boolean }): 
  * so the row's situation, seed and kicker give it back. Returns the kick and the series it left; `kickCheck` of the
  * two is the row's `check`. (The series' play counter isn't logged: `after.plays` counts from 0.)
  */
-export function recomputeKick(wh: Warehouse, i: number, o: { allowOtherEngine?: boolean } = {}): { kick: KickResult; after: SeriesState } {
+export function recomputeKick(wh: Warehouse, i: number, o: { allowOtherEngine?: boolean } = {}): { kick: KickResult; after: SeriesState; struck?: StruckPunt } {
   const r = wh.plays[i];
   if (!r) throw new Error(`no play ${i}`);
   if (!isKickRow(r)) throw new Error(`play ${i} is a snap: replayPlay plays it again`);
@@ -103,7 +103,7 @@ export function recomputeKick(wh: Warehouse, i: number, o: { allowOtherEngine?: 
   const series: SeriesState = { score, drive: { offense, down: at('down'), distance: at('distance'), yardsToGoal: at('yardsToGoal'), spotX: at('spotX'), plays: 0 }, plays: 0, last: null };
   const kicker: Kicker = at('kicker') >= 0 ? { ratings: wh.players[at('kicker')]!.ratings } : {};
   const seed = at('seed');
-  const res = (() => {
+  const res = ((): { kick: KickResult; series: SeriesState; struck?: StruckPunt } => {
     switch (PLAY_KINDS[at('kind')]) {
       case 'kickoff': return kickoff(series, config, seed);
       case 'punt': return punt(series, config, seed, kicker);
@@ -111,5 +111,5 @@ export function recomputeKick(wh: Warehouse, i: number, o: { allowOtherEngine?: 
       default: return extraPoint(series, config, seed, kicker);
     }
   })();
-  return { kick: res.kick, after: res.series };
+  return { kick: res.kick, after: res.series, ...(res.struck ? { struck: res.struck } : {}) };
 }
