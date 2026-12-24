@@ -11,9 +11,11 @@
 - 21:44 | Review of the pump fake: pass with nits, fixed (a scrambling QB keeps his juke swipe; deep men bite on their real clock; a resting finger does nothing; the league log round trip is tested).
 - 21:44 | `qb-slow_frame_events`: one-off motions survive a late frame. Ready, waits its turn.
 - 22:00 | Took PD's worst thing 2, "every sack loses exactly 7 yards" (MQ has no branch yet). Cause: every pass in the book has one drop, 5 to 7.1 yards, and the passer then stands still.
-- 22:15 | Fixed on `qb-pocket_feet`: the computer's drop fits the play, and he steers off the rush. Two reviews, all findings fixed.
+- 22:15 | Fixed on `qb-pocket_feet`: the computer's drop fits the play, and he steers off the rush. Two reviews, all but a small stutter fixed by then.
 - 22:33 | #429 went green at 22:28 but main had moved and it conflicted. Rebased, retested, queued again.
 - 22:55 | Watched him up close and measured: the steering moved him 0.08 yard on a typical dropback, and turning it up made him unsackable. Cut it. `qb-fitted_drop` keeps only the drops, which do the job alone: 95% of sacks at 7 yards down to 39%, 2.1 to 2.4 sacks a game. `qb-pocket_feet` is dead: don't gather it.
+- 23:05 | `qb-fitted_drop` reviewed: pass with nits. With OL's pocket a 0.9 yard deeper drop cost sacks on four verticals (142 v 89 in 500 plays), so it is 0.5 now (99).
+- 23:05 | GitHub refuses to cancel this lane's old CI runs (no permission), so I push less instead.
 
 ## For the guide
 - **IN:** the 4 failing tests in `du_pad.test.ts` on `in-all_features` are DU's older copy; `du-for_test_page` has them passing.
