@@ -27,6 +27,21 @@ describe('motion picks', () => {
     expect(r.pick.action).toBe('carry');
   });
 
+  it('hands up at the line show over his block, for him alone, then the block comes back', () => {
+    const dl: MotionInput = { ...base, id: 'd1', role: 'DL', side: 'defense', action: 'engaged', playType: 'pass', carrying: false, speedMps: 0.3, events: [{ type: 'handsUp', defenderId: 'd1', timeMs: 1000, untilMs: 1850 }] };
+    let r = pickMotion(newPickState(), dl, C);
+    expect(r.pick).toMatchObject({ action: 'catch_high', overBlock: true, rate: 1 });
+    // Held overhead for as long as they can bat a ball, then down.
+    r = pickMotion(r.state, { ...dl, events: [], tick: 36, timeMs: 1800 }, C);
+    expect(r.pick).toMatchObject({ action: 'catch_high', overBlock: true, rate: 0 });
+    // The whistle lets them down too.
+    expect(pickMotion(r.state, { ...dl, events: [], tick: 36, timeMs: 1800, dead: true }, C).pick.rate).toBe(1);
+    r = pickMotion(r.state, { ...dl, events: [], tick: 37, timeMs: 1850 }, C);
+    expect(r.pick.action).toBe('bull_rush');
+    expect(r.pick.overBlock).toBeUndefined();
+    expect(pickMotion(newPickState(), { ...dl, id: 'd2' }, C).pick.overBlock).toBeUndefined();
+  });
+
   it('the spin and the stiff-arm play the way he asked: his left plays the mirror, none asked for the clip as it is', () => {
     const ev = (move: 'spin' | 'stiffArm', dir: -1 | 0 | 1): SimEvent => ({ type: 'move', carrierId: 'rb', move, dir, outcome: 'beat', defenderId: 'd', timing: 1, timeMs: 1000 });
     const act = (move: 'spin' | 'stiffArm', dir: -1 | 0 | 1) => pickMotion(newPickState(), { ...base, events: [ev(move, dir)] }, C).pick.action;

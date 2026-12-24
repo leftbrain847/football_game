@@ -49,6 +49,8 @@ export interface MotionPickConfig {
   catchTuckS: number;
   /** A pump fake: the throw's clip at this rate, cut off after `sec` (before its release), back to the ball at his chest. */
   pump: { rate: number; sec: number };
+  /** Hands up at the line: the clip stops this far in (s), hands overhead, until they come down. */
+  handsHoldS: number;
   /**
    * Where the ball meets him (A2): at or above this height, yds off the turf, the catch is high (`catch_high`). Default
    * 1.6 yd (4.8 ft): about the top of the shoulders on a 6-foot player.
@@ -82,6 +84,7 @@ export const DEFAULT_MOTION_PICK: MotionPickConfig = {
   // catch_high and catch_low hold to their clips' secure marks (0.42 s and 0.45 s, the kit's `events.secure`).
   catchHoldS: { catch: 0.3, catch_over: 0.35, catch_high: 0.42, catch_low: 0.45 },
   catchFrom: { catch: 0.2 },
+  handsHoldS: 0.3,
   reachAtS: { catch: 0.2, catch_high: 0.4, catch_low: 0.35 },
   catchTuckS: 0.15,
   // The clip lets the ball go at 0.65 s: 0.45 s at 1.15 stops the arm at 0.52, elbow up and coming.
@@ -180,12 +183,20 @@ export interface MotionPick {
   restart?: boolean;
   /** …starting this far into its clip, s. */
   from?: number;
+  /** Hands up at the line: played over the block's own pose (`BLOCK_POSES`), or nobody would see them. */
+  overBlock?: boolean;
 }
+
+/** Hands up at the line: the high catch's reach, held at the top (`handsHoldS`). */
+export const HANDS_UP = 'catch_high';
+
+/** What a pair locked in a block plays (3d_engine's `block` contact). */
+export const BLOCK_POSES: readonly string[] = ['block_lock'];
 
 /** A player's picker state: the one-shot holding, the last tick whose events were read, and whether he slid (he lies on his back once the play is dead). */
 export interface PickState {
   /** `reachMs`: he put his hands out for a pass then (`handsOut`), and this is that clip. */
-  cue: { action: string; untilMs: number; rate: number; from?: number; reachMs?: number } | null;
+  cue: { action: string; untilMs: number; rate: number; from?: number; reachMs?: number; /** Hands up at the line: held overhead from here (ms) until `untilMs`. */ holdFromMs?: number } | null;
   tick: number;
   slid?: boolean;
   /** Went down on his own, out of a stumble or a dive for the line (nobody may have the tackle): he stays on his front. */
@@ -231,7 +242,7 @@ export function cueOf(i: MotionInput, c: MotionPickConfig): { action: string; ra
       } break;
       case 'jump': if (e.defenderId === i.id) set('catch_high'); break; // a jump isn't a catch: no hold
       // The defender the incomplete names broke the pass up (A4): the high reaction until a real swat clip (Lane C). No hold.
-      case 'incomplete': if (e.defenderId === i.id) set('catch_high'); break;
+      case 'incomplete': if (e.defenderId === i.id && !i.events.some((x) => x.type === 'bat' && x.defenderId === i.id)) set('catch_high'); break;
       case 'engage': if (e.blockerId === i.id) set('block_engage'); break;
       // A shed by his own rush move keeps that move's clip (below).
       case 'shed': if (e.rusherId === i.id && !i.events.some((x) => x.type === 'rushMove' && x.move !== undefined && x.defenderId === i.id)) set('rush_rip'); break;
@@ -242,6 +253,8 @@ export function cueOf(i: MotionInput, c: MotionPickConfig): { action: string; ra
       case 'sack': if (e.rusherId === i.id) set('tackle_wrap'); else if (e.qbId === i.id) set('fall'); break;
       case 'dive': if (e.defenderId === i.id) set(e.how && e.made ? 'tackle_wrap' : 'tackle_dive'); break;
       case 'bat': if (e.defenderId === i.id) set('catch_high'); break;
+      // Next gameplay: hands up in the throwing lane.
+      case 'handsUp': if (e.defenderId === i.id) set(HANDS_UP); break;
       case 'brokenTackle': if (e.defenderId === i.id && !beaten) set('fall'); break;
       // A rusher the passer shook off goes down (`next.tk.sack`).
       case 'shakeOff': if (e.defenderId === i.id) set('fall'); break;
@@ -304,7 +317,8 @@ export function pickMotion(st: PickState, i: MotionInput, c: MotionPickConfig = 
   if (i.tick !== st.tick) {
     // He has his feet again: the stagger ends there and he runs on.
     if (cue && i.events.some((e) => e.type === 'stumble' && e.phase === 'recover' && e.carrierId === i.id)) cue = null;
-    const n = cueOf(i, c);
+    // A ball he bats finds his hands up already.
+    const n = cue?.holdFromMs !== undefined && i.events.some((e) => e.type === 'bat' && e.defenderId === i.id) ? null : cueOf(i, c);
     // Hands up, then told to take it on the run: they come down and his legs carry on.
     if (cue?.reachMs !== undefined && i.speedMps > c.catchOnRunMps && i.events.some((e) => e.type === 'handsOut' && e.playerId === i.id && e.how === 'level')) cue = null;
     // Already reaching for it: the same clip goes on, to the mark where the ball is secure if it is his.
@@ -315,6 +329,8 @@ export function pickMotion(st: PickState, i: MotionInput, c: MotionPickConfig = 
       const from = n.from ?? 0, hold = n.holds ? c.catchHoldS[n.action] : undefined;
       const lenS = n.forS ?? hold ?? ((c.clipSec[CLIP_OF[n.action] ?? n.action] ?? fallbackSec) - from) / n.rate;
       cue = { action: n.action, rate: n.rate, untilMs: i.timeMs + lenS * 1000, ...(from ? { from } : {}), ...(n.reach ? { reachMs: i.timeMs - from * 1000 } : {}) };
+      const up = i.events.find((e) => e.type === 'handsUp' && e.defenderId === i.id);
+      if (up?.type === 'handsUp' && n.action === HANDS_UP) cue = { ...cue, untilMs: up.untilMs, holdFromMs: i.timeMs + c.handsHoldS * 1000 };
       fresh = true;
       slid = n.action === 'slide';
     }
@@ -324,7 +340,7 @@ export function pickMotion(st: PickState, i: MotionInput, c: MotionPickConfig = 
   if (i.action === 'stance') slid = tripped = false;
   let pick: MotionPick;
   if (cue) {
-    pick = { action: cue.action, speed: i.speedMps, rate: cue.rate };
+    pick = { action: cue.action, speed: i.speedMps, rate: cue.holdFromMs !== undefined && i.timeMs >= cue.holdFromMs && !i.dead ? 0 : cue.rate, ...(cue.holdFromMs !== undefined ? { overBlock: true } : {}) };
     if (fresh) {
       pick.restart = true;
       if (cue.from) pick.from = cue.from;

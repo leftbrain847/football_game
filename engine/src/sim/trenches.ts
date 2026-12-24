@@ -28,7 +28,7 @@ import { protection, shedScale } from './next/ps_line';
 import { laneBlock, laneFight } from './next/ru_lanes';
 import { climbing, climbPoint, comboTick, helpTarget, leadTarget, leadSpot, leadThrough, pullStep, stepTo, isCombo, ruStart } from './next/ru_second_level';
 import { rfCommand, rfShedFactor, rfSort, rfStart } from './next/rf_fits';
-import { rushCommand, rushPhase } from './next/ol_rush';
+import { rushCommand, rushHelp, rushPhase } from './next/ol_rush';
 
 const unit = (from: Vec, to: Vec, fallback: Vec): Vec => {
   const dx = to.x - from.x;
@@ -458,7 +458,7 @@ export function lineCommands(state: PlayState, config: ResolvedConfig): Record<s
       out[id] = { type: 'seek', point: leadThrough(b, leadSpot(line, fit, state.losY), state, config), speed: diskParams(config, b).maxSpeed, arrive: false };
       continue;
     }
-    const target = help ?? lead ?? blockTarget(b, assigned, line.engagements, line.freeUntil, state.timeMs, rushers, config);
+    const target = help ?? lead ?? (line.plan ? rushHelp(b, line, line.engagements, rushers, state.timeMs, config.line.maxBlockersPerRusher) : null) ?? blockTarget(b, assigned, line.engagements, line.freeUntil, state.timeMs, rushers, config);
     if (!target) {
       out[id] = { type: 'stop' };
       continue;
@@ -578,7 +578,7 @@ export function trenchTick(state: PlayState, config: ResolvedConfig): PlayState 
     const led = lead && !help ? leadTarget(state, line, b, lead, engagements, freeUntil, now, rushers, config) : undefined;
     // A man leading through with nobody at the hole blocks only a man in his way.
     const through = lead && led === null ? leadThrough(b, lead, state, config) : null;
-    let target = (picked && !engaged(picked.id) ? picked : null) ?? help ?? led ?? (through ? metRusher(b, through, rushers, engagements, freeUntil, now, reachOf, config.body.collision.meetConeCos) : blockTarget(b, assigned, engagements, freeUntil, now, rushers, config));
+    let target = (picked && !engaged(picked.id) ? picked : null) ?? help ?? led ?? (through ? metRusher(b, through, rushers, engagements, freeUntil, now, reachOf, config.body.collision.meetConeCos) : (line.plan ? rushHelp(b, line, engagements, rushers, now, L.maxBlockersPerRusher) : null) ?? blockTarget(b, assigned, engagements, freeUntil, now, rushers, config));
     if (!target) continue;
     // Bodies (`body.collision`): a block starts when the two bodies meet, and a blocker who runs into another free
     // rusher on his way blocks the man in front of him.
