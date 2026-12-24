@@ -73,25 +73,6 @@ describe('the block turns its man', () => {
     expect(outside / no).toBeGreaterThan(0.3);
   });
 
-  it('a defender steps into a block too: no lineman or linebacker jumps', () => {
-    const worst = (cfg: ResolvedConfig): number => {
-      let w = 0;
-      for (const id of ['insideZone', 'power', 'counter', 'draw']) for (let seed = 1; seed <= 12; seed++) {
-        let s = snapped(cfg, id, seed, 1);
-        for (let k = 0; k < 60 && s.phase === 'live'; k++) {
-          const p = s;
-          s = step(s, [], cfg);
-          const fresh = new Set((s.line?.engagements ?? []).filter((e) => !p.line!.engagements.some((x) => x.rusherId === e.rusherId)).map((e) => e.rusherId));
-          for (const id2 of fresh) w = Math.max(w, distance(man(s, id2).pos, man(p, id2).pos));
-        }
-      }
-      return w;
-    };
-    const free = worst(fullConfig({ next: { ru: { enabled: true, combo: { joinYdsPerS: 1000 } } } }));
-    console.log('W', worst(on), free);
-    expect(worst(on)).toBeLessThan(free - 0.2);
-  });
-
   it('a draw starts its blocks fresh at the handoff', () => {
     let s = snapped(on, 'draw', 1, 1);
     while (s.phase === 'live' && !s.yac) s = step(s, [], on);

@@ -597,8 +597,7 @@ export function trenchTick(state: PlayState, config: ResolvedConfig): PlayState 
     const vel = { x: (u.x * move) / dt, y: (u.y * move) / dt };
     // Face each other across the block.
     const toBlocker = angleOf({ x: -u.x, y: -u.y });
-    const place = { x: contact.x + u.x * rr, y: contact.y + u.y * rr };
-    put({ ...r, pos: line.ru ? stepTo(r.pos, place, config.next.ru.combo.joinYdsPerS * dt) : place, vel, facing: toBlocker });
+    put({ ...r, pos: { x: contact.x + u.x * rr, y: contact.y + u.y * rr }, vel, facing: toBlocker });
     // The second man fits in beside the first, along the perpendicular (-u.y, u.x): `side` is picked when he joins (on
     // a run away from the hole, the carrier or the play's hole before the handoff, so he walls it off without standing
     // in it; on a pass the side he came from) and changes only once the hole is clearly on his side
