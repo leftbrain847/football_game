@@ -18,8 +18,9 @@ import { rhythmTick } from './next/bc_chain';
 import { aiReach, reachTick, startReach } from './next/bc_reach';
 import { stumbleTick } from './next/bc_stumble';
 import { aiMoveTick } from './aiMoves';
-import { startLine, trenchTick } from './trenches';
+import { sack, startLine, trenchTick } from './trenches';
 import { rushTick } from './next/ol_rush';
+import { graspThrow, graspTick } from './next/tk_sack';
 import { separate } from './collide';
 import { releaseTick } from './release';
 import { lineTick } from './next/ps_line';
@@ -71,6 +72,7 @@ function stepTick(state: PlayState, inputs: PlayerInput[], config: ResolvedConfi
     // `qb.decision` records only what happened this tick.
     if (s.qb.decision !== null) s = { ...s, qb: { ...s.qb, decision: null } };
     for (const input of inputs) {
+      const before = s;
       if (input.type === 'steer') s = { ...s, control: { x: input.x, y: input.y } };
       else if (input.type === 'lateral' && (noPitch(s, config) || noWidePitch(s, config))) continue;
       else if (input.type === 'lateral') s = lateral(s, input.receiverId, config);
@@ -80,12 +82,16 @@ function stepTick(state: PlayState, inputs: PlayerInput[], config: ResolvedConfi
       // A designed run has no throws (and no QB decisions); neither has a QB who tucked it and ran.
       else if (s.call.type === 'run' || s.yac) continue;
       else if (noThrow(s) && (input.type === 'throw' || input.type === 'throwAt' || input.type === 'throwAway')) continue;
+      // A rusher has him (`next.tk.sack`): no running off.
+      else if (s.grasp && input.type === 'scramble') continue;
       else if (input.type === 'throw') s = throwTo(s, input.receiverId, config, input.style, input.speedYdsPerS);
       else if (input.type === 'throwAt') s = throwToSpot(s, { x: input.x, y: input.y }, config, input.style, input.speedYdsPerS);
       else if (input.type === 'throwAway') s = throwAway(s, config);
       else if (input.type === 'scramble') s = startScramble(s, config);
       else if (input.type === 'pumpFake') s = startPump(s, input.x, input.y, config);
       else if (input.type === 'qbMove') s = setQbMove(s, input.x, input.y, config);
+      // …and a throw that gets away with a man on him may not: his arm can be hit.
+      if (before.grasp && s !== before) s = graspThrow(before, s, config, sack);
     }
     if (s.yac && config.yac.lateral.aiChancePerTick > 0) s = aiLateralTick(s, config);
     // An engine-run carrier's own moves (`moves.ai`; never one a person drives).
@@ -96,18 +102,19 @@ function stepTick(state: PlayState, inputs: PlayerInput[], config: ResolvedConfi
     // A read option or an RPO (`sim/next/pb_option.ts`): give, keep or pull; the QB's own reads wait for it.
     if (s.phase === 'live' && s.option) s = optionTick(s, config, { keep: scrambleNow, startLine });
     if (s.phase === 'live' && s.screen) s = screenTick(s, config, throwTo);
-    if (s.phase === 'live' && s.call.type === 'pass' && !riding(s) && !(s.screen && setting(s, config))) s = qbTick(s, config);
+    if (s.phase === 'live' && s.call.type === 'pass' && !s.grasp && !riding(s) && !(s.screen && setting(s, config))) s = qbTick(s, config);
     if (s.phase === 'live') s = joinRush(s, config);
   }
   s = s.phase !== 'resolved' ? moveDisks(s, config, config.sim.tickMs) : { ...s, tick: s.tick + 1, timeMs: s.timeMs + config.sim.tickMs };
   // A person's QB moving in the pocket who crosses the line is a runner now (sim/pocket.ts).
-  if (s.phase === 'live' && s.qb.move) s = pocketCross(s);
+  if (s.phase === 'live' && s.qb.move && !s.grasp) s = pocketCross(s);
 
   if (hike) s = snap(s, config);
   if (s.phase === 'live') s = rereadLane(s.wide ? wideTick(s, config) : handoffTick(s, config), config);
   // Rush moves, stunts and late blitzes (`next.ol.rush`).
   if (s.phase === 'live' && config.next.ol.enabled) s = rushTick(s, config);
   if (s.phase === 'live') s = duRushTick(trenchTick(s, config), config);
+  if (s.grasp) s = graspTick(s, config, sack);
   // Bodies don't overlap (`body.collision`): after everyone has moved and the blocks are placed.
   if (s.phase === 'live') s = separate(s, config);
   if (s.phase === 'live') s = releaseTick(s, config);

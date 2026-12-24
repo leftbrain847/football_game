@@ -38,7 +38,7 @@ describe('hands up at the line (next.ol.hands)', () => {
   it('only a blocked man near the passer raises them; they come down again, and go back up', () => {
     const cfg = cfgOf({}, LONG), H = cfg.next.ol.hands;
     let raised = 0, down = 0, again = 0;
-    for (let seed = 1; seed <= 30; seed++) {
+    for (let seed = 1; seed <= 60; seed++) {
       let s = snapOf(cfg, seed);
       const count: Record<string, number> = {};
       while (s.phase === 'live' && s.timeMs - s.snapTimeMs! < 4500) {

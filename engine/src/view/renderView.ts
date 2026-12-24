@@ -5,9 +5,11 @@ import { looseDown, looseHeight } from '../sim/next/bl_loose';
 import { ballPosition } from '../sim/ballFlight';
 import { goalLineY } from '../sim/field';
 import { isHolding } from '../sim/next/tk_grip';
+import { isGrasping } from '../sim/next/tk_sack';
 import { engagementOf, lineActive } from '../sim/trenches';
 import { diskOf, passerOf, type Phase, type PlayState, type SimEvent, type Side, type Stone } from '../sim/state';
 import { tallness } from '../sim/next/bz_size';
+import { drawnBallPos, drawnMeetYds } from '../sim/next/ct_catch';
 
 export const PLAYER_ACTIONS = ['stance', 'idle', 'run', 'block', 'engaged', 'throw', 'catch', 'carry', 'tackle', 'down'] as const;
 /**
@@ -86,11 +88,11 @@ function actionOf(d: Stone, state: PlayState, config: ResolvedConfig): PlayerAct
     if (state.yac?.kind === 'catch' && recent(state.yac.catchMs, now, v.catchPoseMs)) return 'catch';
     return 'carry';
   }
-  if (ball.status === 'inFlight' && !ball.lateral && !L && d.role === 'QB' && recent(ball.launchMs, now, v.throwPoseMs)) return 'throw';
+  if (ball.status === 'inFlight' && !ball.lateral && !L && !ball.tip && d.role === 'QB' && recent(ball.launchMs, now, v.throwPoseMs)) return 'throw';
   if (lineActive(state) && engagementOf(state.line, d.id)) return 'engaged';
   if (d.block && d.block.untilMs > now) return 'engaged';
   // Hanging on the carrier (`next.tk`): pushing at him, body to body.
-  if (isHolding(state.yac, d.id)) return 'engaged';
+  if (isHolding(state.yac, d.id) || isGrasping(state, d.id)) return 'engaged';
   const speed = Math.abs(d.vel.x) + Math.abs(d.vel.y);
   const blocking = lineActive(state) && state.line?.assignments[d.id] !== undefined;
   if (blocking) return 'block';
@@ -118,10 +120,13 @@ function ballView(state: PlayState, config: ResolvedConfig): BallView {
   const place = ball.place?.height ?? 'chest';
   const catchYds = place === 'chest' ? b.catchYds : config.next.qb.placement.height.drawnYds[place];
   // It leaves the thrower's hand and comes down at the target's, however tall they are (`next.bz`; 1 for ordinary men).
-  const from = ball.lateral ? diskOf(state.disks, ball.lateral.fromId) : passerOf(state);
-  const release = b.releaseYds * tallness(from, config), caught = catchYds * tallness(diskOf(state.disks, ball.targetId), config);
-  const height = release + (caught - release) * t + 4 * apex * t * (1 - t);
-  return { status: 'inFlight', pos: { ...pos }, height, carrierId: null };
+  const thrower = ball.lateral ? diskOf(state.disks, ball.lateral.fromId) : passerOf(state);
+  // A tip (`next.ct.tip`) goes up from where it was hit, not from a passer's hand.
+  const from = ball.tip ? (state.catchDraw?.tipYds ?? b.catchYds) : b.releaseYds * tallness(thrower, config);
+  // Catch types (`next.ct`): the arc ends where he means to take it.
+  const end = drawnMeetYds(state) ?? catchYds * tallness(diskOf(state.disks, ball.targetId), config);
+  const height = from + (end - from) * t + 4 * apex * t * (1 - t);
+  return { status: 'inFlight', pos: { ...drawnBallPos(state, pos, config) }, height, carrierId: null };
 }
 
 /** The renderer's view of a play state: per-player pose and action, the ball in 3D, the play type and this step's events. */

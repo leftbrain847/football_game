@@ -30,6 +30,7 @@ import type { FigureLook } from '../../game/figure_look';
 import type { CatchAt } from '../../game/motion_pick';
 import { isPasser, newMoveDraw, stepMoveDraw, watchOf, type MoveDrawState } from '../../game/next/mo_move';
 import { DEFAULT_ACTS, inThrowHand, lookOf, newActs, stepActs, throwWatch, DEFAULT_LOOK_YDS, type ActShown, type ActState } from '../../game/next/mo_acts';
+import { catchMet } from '../../game/next/ct_place';
 import { LEAN_WARM, warmKeyOf, type LeanWarmConfig, type WarmBody } from '../../game/warm';
 
 export interface MarksConfig {
@@ -818,7 +819,7 @@ export class FieldPlay {
           id: p.id, side: p.side, playType: curr.playType, timeMs: curr.timeMs, tick: curr.tick, events: curr.events,
           dead,
           backward: !h && along < -this.m.backwardShare * Math.hypot(p.vel.x, p.vel.y), eye: o.camera, force: h?.force ?? null,
-          catchAt: catchPlace(curr, p),
+          catchAt: catchMet(curr.events, p, f.fig.scale ?? 1) ?? catchPlace(curr, p),
           ...(mv ? { move3d: { way: mv.way, leanTo: mv.leanTo, acts: acts!, look: this.lookAt(p, prev, curr, alpha) } } : {}),
         },
         moved,

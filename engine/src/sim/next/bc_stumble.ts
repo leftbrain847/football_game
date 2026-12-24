@@ -103,7 +103,8 @@ export function startStumble(state: PlayState, byId: string, severity: number, c
   const carrier = state.yac && state.phase === 'live' ? diskOf(state.disks, state.yac.carrierId) : undefined;
   const by = diskOf(state.disks, byId);
   // Already in the air for the line (`bc_reach.ts`): he has no feet to lose.
-  if (!carrier || !by || state.reach?.carrierId === carrier.id) return state;
+  // In a man's arms (`next.tk`) he can't stagger off anywhere: the hold decides.
+  if (!carrier || !by || state.yac?.grip || state.reach?.carrierId === carrier.id) return state;
   const now = state.timeMs;
   const on = stumbleOf(state, carrier.id);
   // Two hands on him in one tick are one hit.
@@ -193,7 +194,7 @@ export function stumbleTick(state: PlayState, before: ActiveMove | null, config:
       if (e.type !== 'brokenTackle' || e.timeMs !== state.timeMs) continue;
       const d = diskOf(s.disks, e.defenderId);
       if (!d) continue;
-      const o = decisionOf(state, d.id, 'tackle');
+      const o = state.tkStyles?.[d.id] ?? decisionOf(state, d.id, 'tackle');
       const dive = o >= 0 && DECISIONS.tackle[o] === 'dive';
       if (e.glance || mix(state, d.id, 1) < stumbleChance(carrier, d, dive, config)) s = startStumble(s, d.id, mix(state, d.id, 2), config);
     }

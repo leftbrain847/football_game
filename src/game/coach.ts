@@ -234,7 +234,8 @@ export function coachFacts(before: PlayState, after: PlayState, config: Resolved
   for (const e of after.events) {
     if (e.type === 'move' && (carrierId === null || e.carrierId === carrierId)) out.push(moveFacts(before, config, e));
     else if (e.type === 'throw') out.push(releaseFacts(track, e));
-    else if ((e.type === 'catch' || e.type === 'incomplete' || e.type === 'interception') && before.ball.status === 'inFlight' && !before.ball.lateral) {
+    // Where the pass itself came down: a tip's second flight (`ball.tip`) is not the throw.
+    else if ((e.type === 'catch' || e.type === 'incomplete' || e.type === 'interception' || e.type === 'tip') && before.ball.status === 'inFlight' && !before.ball.lateral && !before.ball.tip) {
       const f = arrivalFacts(before, before.ball.targetId, before.ball.to);
       if (f) out.push(f);
     }
