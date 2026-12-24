@@ -5,7 +5,7 @@ import { runPlayOf, startLine } from './trenches';
 import { snapFake, snapRun } from './run';
 import { progressionOf } from './progression';
 import { callReleases } from './release';
-import { answerShow, keptIn } from './next/ps_line';
+import { answerShow, firstSteps, keptIn } from './next/ps_line';
 import { snapScreen } from './next/pb_screen';
 import { snapShot } from './next/pb_shot';
 import { snapWide } from './next/pb_wide';
@@ -37,5 +37,5 @@ export function snap(presnap: PlayState, config: ResolvedConfig): PlayState {
   // (A screen's own paths go on last: sim/next/pb_screen.ts.)
   const live = callReleases(config.next.pb.enabled ? snapShot(snapScreen(ran, config), config) : ran, config);
   const qb = { ...live.qb, progression: progressionOf(live, config), read: 0, readSinceMs: null, pressuredSinceMs: null };
-  return { ...live, qb, phase: 'live', snapTimeMs: state.timeMs, line: optionLine(live, config, startLine), events: [...state.events, { type: 'snap', timeMs: state.timeMs }] };
+  return firstSteps({ ...live, qb, phase: 'live', snapTimeMs: state.timeMs, line: optionLine(live, config, startLine), events: [...state.events, { type: 'snap', timeMs: state.timeMs }] }, config);
 }
