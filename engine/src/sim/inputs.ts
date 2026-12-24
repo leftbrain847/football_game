@@ -1,6 +1,7 @@
 import type { MoveKind } from '../config/moves';
 import type { CatchCall } from '../config/next/ct';
 import type { ThrowStyle } from '../config/qb';
+import type { LineCallInput } from './next/ps_line';
 
 /**
  * Events fed to `step`. Pre-snap: routes, motions, slide, `snap`. Live:
@@ -49,4 +50,6 @@ export type PlayerInput =
   /** Defense: steer the controlled defender (x across, y downfield, the offense's frame); 0,0 = let go (the AI plays his assignment). */
   | { type: 'defSteer'; x: number; y: number }
   /** Defense: the context action (play the ball in the air, dive at the carrier, or a rush move while blocked); see `defenderAction`. */
-  | { type: 'defAction' };
+  | { type: 'defAction' }
+  /** Before the snap, with `next.ps` on: a protection, the Mike or a defensive shift (sim/next/ps_line.ts). */
+  | LineCallInput;

@@ -12,6 +12,7 @@ import type { DecisionRecord, Tendencies } from '../config/learning';
 import type { Vec } from '../math/vec';
 import type { Platform } from './next/qb_body';
 import type { QbDecision } from '../policies/qbPolicy';
+import type { AtLine } from './next/ps_line';
 
 export const PHASES = ['presnap', 'live', 'resolved'] as const;
 export type Phase = (typeof PHASES)[number];
@@ -405,6 +406,8 @@ export interface PlayState {
   /** Drill rows (`config/drill.ts`), only while they're on. */
   drill?: DrillState;
   mirror?: true;
+  /** Calls made at the line (`next.ps`, sim/next/ps_line.ts). Absent until the first. */
+  atLine?: AtLine;
   /** Pass protection and pass rush, from the snap (`null` when nobody rushes, e.g. small-sided play). */
   line: LineState | null;
   /** The carrier's moves, from his first one (absent until then). */

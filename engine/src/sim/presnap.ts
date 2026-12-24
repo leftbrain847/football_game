@@ -3,6 +3,7 @@ import { findPath, pathFor } from '../routes/resolvePath';
 import { canRun } from './ratings';
 import { expandPlay } from './playbook';
 import type { PlayerInput } from './inputs';
+import { applyLineCall, releaseKept } from './next/ps_line';
 import { isReceiver, type Stone, type PlayState } from './state';
 
 const isRunner = (d: Stone | undefined): d is Stone => !!d && isReceiver(d);
@@ -60,7 +61,7 @@ export function applyPresnapInputs(state: PlayState, inputs: PlayerInput[], conf
     switch (input.type) {
       case 'setRoute': {
         if (!canSetRoute(s, input.diskId, input.routeId, config).ok) break;
-        s = updateDisk(s, input.diskId, (d) => ({ ...d, routeId: input.routeId }));
+        s = releaseKept(updateDisk(s, input.diskId, (d) => ({ ...d, routeId: input.routeId })), input.diskId);
         break;
       }
       case 'setMotion': {
@@ -88,6 +89,9 @@ export function applyPresnapInputs(state: PlayState, inputs: PlayerInput[], conf
         s = { ...s, call: play.call.type === 'run' && input.carrierId !== undefined ? { ...play.call, carrierId: input.carrierId } : play.call, playId: input.playId };
         break;
       }
+      case 'lineCall':
+        s = applyLineCall(s, input, config);
+        break;
       case 'snap':
         hike = true;
         break;
