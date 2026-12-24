@@ -19,6 +19,7 @@ import { resolveUniform } from '../../teams';
 import { jerseyNumber, SKIN_TONES, type PlayerFigure, type PlayerKit, type PlayerOptions, type Root2 } from './players';
 import { Contacts, type DeadBall } from './contact';
 import { paintSolid } from './toy';
+import { drawAsOne } from './one_helmet';
 import { skinnedDepthMaterial, trimShadows } from './shadow_cost';
 import { DEFAULT_FIELD_LOOK, litTint, lookMarks, type FieldLook, type FigurePaint } from '../../game/field_look';
 import { HIGHLIGHT, type FigureMark } from '../../game/highlight';
@@ -497,6 +498,7 @@ export class FieldPlay {
     const fig = this.kit.player(this.teams![team], { ...opts, detail: d });
     const paint = this.paintOf(p, offense);
     const toy = paint ? paintSolid(fig.root, paint) : null;
+    if (toy) drawAsOne(fig.root, toy);
     trimShadows(fig.root, this.skinnedDepth);
     this.group.add(fig.root);
     const shadow = new THREE.Mesh(this.shadowGeo, this.blobMat(this.m.shadow));
@@ -815,6 +817,7 @@ export class FieldPlay {
       if (f.toy) {
         const mat = f.toy;
         f.fig.root.traverse((o: any) => { if (o.isMesh && o.material !== mat) o.material = mat; });
+        drawAsOne(f.fig.root, mat);
       }
     }
   }
