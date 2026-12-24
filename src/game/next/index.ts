@@ -18,11 +18,19 @@ import { NEXT_PS } from './ps';
 import { NEXT_AD } from './ad';
 import { NEXT_AO } from './ao';
 import { NEXT_KI } from './ki';
+import { NEXT_BL } from './bl';
+import { NEXT_PU } from './pu';
+import { NEXT_RF } from './rf';
+import { NEXT_MQ } from './mq';
+import { NEXT_ST } from './st';
+import { NEXT_BZ } from './bz';
+import { NEXT_FX } from './fx';
+import { NEXT_RD } from './rd';
 import { NEXT_WX } from './wx';
 
 export type { NextFeature } from './types';
 
-export const NEXT_FEATURES: readonly NextFeature[] = [NEXT_TK, NEXT_BC, NEXT_QB, NEXT_CT, NEXT_RU, NEXT_OL, NEXT_CV, NEXT_MN, NEXT_DU, NEXT_PB, NEXT_PS, NEXT_AD, NEXT_AO, NEXT_KI, NEXT_WX];
+export const NEXT_FEATURES: readonly NextFeature[] = [NEXT_TK, NEXT_BC, NEXT_QB, NEXT_CT, NEXT_RU, NEXT_OL, NEXT_CV, NEXT_MN, NEXT_DU, NEXT_PB, NEXT_PS, NEXT_AD, NEXT_AO, NEXT_KI, NEXT_BL, NEXT_PU, NEXT_RF, NEXT_MQ, NEXT_ST, NEXT_BZ, NEXT_FX, NEXT_RD, NEXT_WX];
 
 /** The master switch, and the features turned off one by one while it is on. */
 export interface NextSettings {
