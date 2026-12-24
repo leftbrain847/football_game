@@ -30,6 +30,8 @@ export interface ContactNextConfig {
   dragTurnS: number;
   /** The drag's clips play at the carrier's pace, between these rates. */
   dragRate: [number, number];
+  /** A tackle by the man already hanging on starts both clips this far in, s: past their run-up, so nobody stands up first. */
+  wrappedFromS: number;
 }
 
 export const DEFAULT_CONTACT_NEXT: ContactNextConfig = {
@@ -47,4 +49,5 @@ export const DEFAULT_CONTACT_NEXT: ContactNextConfig = {
   dragLeashYds: 2.5,
   dragTurnS: 0.15,
   dragRate: [0.4, 2.2],
+  wrappedFromS: 0.2,
 };

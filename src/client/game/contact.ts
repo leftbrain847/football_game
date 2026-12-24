@@ -56,6 +56,8 @@ interface Run {
   t: number;
   start: { a: Root2; b: Root2 };
   members: Member[];
+  /** Lane AN: both clips start this far in, s (he already has him wrapped: no run-up, straight into the fall). */
+  fromS?: number;
   /** Lane AN: the men who joined this pair or fell on its pile. */
   extras: Extra[];
   /** A lock's end (its t), easing back out. */
@@ -73,6 +75,8 @@ interface Run {
 /** A move's contact waiting for the two to meet. */
 /** Opening this far (m) past their closest means the two have passed it (a frame's jitter is far less). */
 const PASSED_M = 0.1;
+/** A lunge this short is none (the kit wants a positive time). */
+const NO_LUNGE_S = 1e-3;
 /** Nobody runs faster than this (m/s): a slow frame's step is not a teleport. */
 const TOP_MPS = 14;
 
@@ -292,7 +296,7 @@ export class Contacts {
           case 'pair': {
             // Before his half starts he runs (b on to the hit; a his lunge to his place): his own gait at the drawn speed.
             const late = run.t < (m.who === 'b' ? run.pair.delayB : (run.pair.delayA ?? 0));
-            out.set(m.id, { root: placed[m.who], force: { action: late ? this.timing.leadAction[m.who] : run.pair.action[m.who] } });
+            out.set(m.id, { root: placed[m.who], force: { action: late ? this.timing.leadAction[m.who] : run.pair.action[m.who], ...(run.fromS ? { from: run.fromS } : {}) } });
             m.last = placed[m.who];
             return true;
           }
@@ -429,7 +433,9 @@ export class Contacts {
     for (const r of busy) r.members = r.members.filter((m) => m.id !== c.aId && m.id !== c.bId);
     for (const r of this.runs) r.extras = r.extras.filter((e) => e.id !== c.aId && e.id !== c.bId);
     this.runs = this.runs.filter((r) => r.members.length > 0);
-    const pair = this.kit.contact(c, a, b, { a: this.scaleOf(c.aId), b: this.scaleOf(c.bId) }, { lungeMps: this.timing.lungeMps, lungeMaxS: this.timing.lungeMaxS });
+    // The man already hanging on him brings him down from there: no lunge, and his fall from a man bent over his run.
+    const wrapped = c.kind === 'tackle' && this.drags.dragging().some((d) => d.holderId === c.aId && d.carrierId === c.bId);
+    const pair = this.kit.contact(wrapped ? { ...c, hit: false, dive: false } : c, a, b, { a: this.scaleOf(c.aId), b: this.scaleOf(c.bId) }, { lungeMps: this.timing.lungeMps, lungeMaxS: wrapped ? NO_LUNGE_S : this.timing.lungeMaxS });
     if (!pair) return;
     this.drags.take([c.aId, c.bId], c.holds === 'both');
     const held: ('a' | 'b')[] = c.holds === 'both' ? ['a', 'b'] : c.holds === 'a' ? ['a'] : ['a', 'b'];
@@ -474,7 +480,7 @@ export class Contacts {
       const root = shown.get(m.id);
       if (root) extra(m.id, pair.pile?.(root, this.scaleOf(m.id)), root);
     }
-    this.runs.push({ c, pair, extras, t: 0, start: { a, b }, members, ending: null, knock, lieS, track, goal: this.goalMove(pair, { a, b }, dead, side, this.scaleOf(c.bId)) });
+    this.runs.push({ c, pair, extras, ...(wrapped ? { fromS: this.pick.next!.wrappedFromS } : {}), t: 0, start: { a, b }, members, ending: null, knock, lieS, track, goal: this.goalMove(pair, { a, b }, dead, side, this.scaleOf(c.bId)) });
   }
 
   /** Two blockers locked up: squared up about their sim spots while both are engaged, eased in and back out. */
