@@ -147,6 +147,20 @@ describe.each([['upright', 390, 844], ['sideways', 844, 390]] as const)('the d-p
     expect(sent('defAction')).toHaveLength(1);
     expect(sent('defMove')).toEqual([{ type: 'defMove', move: 'swim', dir: -1 }]);
   });
+  it('a thumb that lands before the next move is ready, and lifts once it is, makes it', async () => {
+    await rushing(w, h, true);
+    const pad = places().moves;
+    press(pad).up();
+    await wait(60);
+    rec.sent.length = 0;
+    if (duRushCue(hooks.play(), config())?.ready !== false) return expect(duRushCue(hooks.play(), config())).toBeNull();
+    const f = press(pad);
+    for (let i = 0; i < 24 && duRushCue(hooks.play(), config())?.ready === false; i++) await wait(50);
+    const still = duRushCue(hooks.play(), config())?.ready === true;
+    f.up();
+    await wait(60);
+    expect(sent('defAction')).toHaveLength(still ? 1 : 0);
+  });
   it('every key makes its move; a finger the system takes back makes none', async () => {
     for (const [k, way] of Object.entries(DEFAULT_DU_PAD.keys)) {
       stop();

@@ -81,6 +81,8 @@ export function defenderAction(state: PlayState, config: ResolvedConfig): Defend
   const ball = state.ball;
   const C = config.defender;
   if (ball.status === 'inFlight') {
+    // Nobody goes up for a pitch with `next.du` on.
+    if (config.next.du.enabled && ball.lateral !== null) return null;
     const jumped = state.human.jump?.launchMs === ball.launchMs;
     return !jumped && distance(me.pos, ball.to) <= C.playBall.rangeYds ? 'playBall' : null;
   }
