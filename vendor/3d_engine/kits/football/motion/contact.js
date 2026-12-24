@@ -10,6 +10,8 @@
 // solved onto b's bones; contact is the clip time the bodies meet. Body space: +x the body's left, +y up, +z forward (m).
 import { plantedAnkle as plant } from './gait.js';
 import { KEYED, POSES } from './keys.js';
+import { BLOCK_KEYED, BLOCK_PAIRS } from './contact_blocks.js';
+import { TACKLE_KEYED, TACKLE_PAIRS } from './contact_tackles.js';
 
 const { RUN, CARRY, DOWN, DOWN_BACK } = POSES;
 const keyed = (name) => KEYED.find((k) => k.name === name);
@@ -216,7 +218,7 @@ const blockShoved = {
 };
 
 /** Every keyed contact clip (the captured halves are in motion/index.js CAPTURED). */
-export const CONTACT_KEYED = [fallForward, fallRight, fallLeft, knockedBack, tkFront, tkSideL, tkSideR, tkBehind, tkDive, tkMiss, blockLock, blockShove, blockShoved];
+export const CONTACT_KEYED = [fallForward, fallRight, fallLeft, knockedBack, tkFront, tkSideL, tkSideR, tkBehind, tkDive, tkMiss, blockLock, blockShove, blockShoved, ...TACKLE_KEYED, ...BLOCK_KEYED];
 
 const mirrorContacts = (cs) => cs.map((c) => ({ ...c, hand: c.hand === 'L' ? 'R' : c.hand === 'R' ? 'L' : c.hand, on: c.on.replace(/^(Left|Right)/, (s) => (s === 'Left' ? 'Right' : 'Left')),
   at: [-c.at[0], c.at[1], c.at[2]], pole: c.pole && [-c.pole[0], c.pole[1], c.pole[2]] }));
@@ -249,4 +251,6 @@ export const CONTACT_PAIRS = {
   block: { a: 'block_lock', b: 'block_lock', align: { x: 0, z: 1.1, yaw: Math.PI }, contact: 0, contacts: lockHands, loop: true },
   block_shove: { a: 'block_shove', b: 'block_shoved', align: { x: 0, z: 1.1, yaw: Math.PI }, contact: 0.1,
     contacts: lockHands.map((c) => ({ ...c, until: 0.42, out: 0.2 })) },
+  ...BLOCK_PAIRS,
+  ...TACKLE_PAIRS,
 };

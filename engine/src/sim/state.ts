@@ -12,7 +12,7 @@ import { isReceiverRole, type DiskRole } from '../config/disk';
 import type { AfterCatch, PathEnd } from '../config/path';
 import type { Ratings } from '../config/ratings';
 import type { Body } from '../config/body';
-import type { CoverageType } from '../config/defense';
+import type { CoverageType, Duty } from '../config/defense';
 import type { PursuitJobs } from './next/pu_pursuit';
 import type { ContestKind } from '../config/sport';
 import type { ThrowStyle } from '../config/qb';
@@ -25,6 +25,7 @@ import type { CatchCall } from '../config/next/ct';
 import type { DecisionRecord, Tendencies } from '../config/learning';
 import type { Vec } from '../math/vec';
 import type { Platform } from './next/qb_body';
+import type { BallPlace } from './next/qb_placement';
 import type { PumpState } from './next/qb_pump_bite';
 import type { QbDecision } from '../policies/qbPolicy';
 import type { AtLine } from './next/ps_line';
@@ -109,6 +110,8 @@ export interface Stone {
   beaten?: true;
   /** How a star plays (`sim/next/st_stars.ts`), set when the play is made. Absent: no star, or the feature off. */
   star?: StarStyle;
+  /** A defender given a job at the line (`next.ps`, sim/next/ps_jobs.ts); absent: the call's. */
+  job?: Duty;
 }
 
 /** Drill rows' progress (`sim/drill.ts`): where the carry began, the next row's depth, rows lined up so far. */
@@ -132,6 +135,8 @@ export type BallState =
       /** Absolute times, in ms. */
       launchMs: number;
       arriveMs: number;
+      /** Where on his man it was put, and how high (`next.qb` on only). */
+      place?: BallPlace;
     }
   | { status: 'dead'; pos: Vec };
 
@@ -178,6 +183,14 @@ export type SimEvent =
   | { type: 'block'; blockerId: string; defenderId: string; timeMs: number }
   /** A lineman (or back) takes on a rusher; a second blocker joining is another `engage`. */
   | { type: 'engage'; blockerId: string; rusherId: string; timeMs: number }
+  /** A back or tight end bumps a rusher on his way into his route (`next.ol.chip`). */
+  | { type: 'chip'; blockerId: string; rusherId: string; timeMs: number }
+  /** Two linemen swap lanes: `leadId` goes first, `looperId` comes round behind him (`next.ol.rush`). */
+  | { type: 'stunt'; leadId: string; looperId: string; timeMs: number }
+  /** A called linebacker blitz that comes late (`next.ol.rush`). */
+  | { type: 'delayedBlitz'; rusherId: string; timeMs: number }
+  /** A blocker leaves a double team for a man coming late (`next.ol.rush`). */
+  | { type: 'passOff'; blockerId: string; rusherId: string; timeMs: number }
   /** A rusher gets off his block. */
   | { type: 'shed'; rusherId: string; timeMs: number }
   | { type: 'sack'; rusherId: string; qbId: string; timeMs: number; yards: number }
@@ -399,6 +412,12 @@ export interface LineState {
   freeUntil: Record<string, number>;
   /** Run fits (`run.fit`): box defender id → the x of the gap he plays until the ball declares. Absent on a pass. */
   fits?: Record<string, number>;
+  /** Unexpected blitzers (`next.ol.pickup`): defender id → when he started coming, when he last was, and the blocker who has seen him (`null` until one has) and since when. `counted`: he was in the count, with nobody left to block him. Absent until one comes. */
+  coming?: Record<string, { sinceMs: number; lastMs: number; by: string | null; byMs?: number; counted?: true }>;
+  /** Chips (`next.ol.chip`): chipper id → the edge he bumps on his way out, until he has or gives up. Absent when nobody chips. */
+  chips?: Record<string, { rusherId: string; untilMs: number }>;
+  /** Edges who have been chipped: rusher id → when, ms. Absent until one is. */
+  chipped?: Record<string, { atMs: number; force: number }>;
   /** The edge rushers (`next.ol.pocket`), fixed at the snap. Absent with the feature off. */
   edges?: string[];
   /** A gap scheme's pulling linemen (`run.plays[].pullers`), fixed at the snap. Absent when none pull. */
@@ -407,6 +426,22 @@ export interface LineState {
   ru?: RuLine;
   /** Run fits that hold (`next.rf`, sim/next/rf_fits.ts). Absent with it off. */
   rf?: RfLine;
+  /** The rush's plan (`next.ol.rush`), called at the snap. Absent with the feature off. */
+  plan?: RushPlan;
+}
+
+/** What the rushers mean to do this snap (`sim/next/ol_rush.ts`). */
+export interface RushPlan {
+  /** Rusher id → his first move, an index into `DECISIONS.rush`. */
+  first: Record<string, number>;
+  /** Rusher id → how much later than `moves.firstMs` into a block his counter comes, ms. */
+  counterMs: Record<string, number>;
+  /**
+   * Men who don't come straight away, until they are blocked or passed off: a stunt's looper (behind `leadId`) or a late
+   * blitzer. `laneX`: where he turns in; `goMs`: when he did (`null` = not yet), `untilMs`: when he does at the latest;
+   * `seenMs`: when the line has seen him (he can't be blocked before).
+   */
+  late: Record<string, { kind: 'loop' | 'delay'; leadId?: string; laneX: number | null; goMs: number | null; untilMs: number; seenMs: number }>;
 }
 
 /** The defender the person controls (playing defense). */

@@ -5,10 +5,12 @@
 import { gaitCycle } from './gait.js';
 import { KEYED } from './keys.js';
 import { CONTACT_KEYED } from './contact.js';
+import { BLOCK_NO_CONTACT } from './contact_blocks.js';
 
 export * from './gait.js';
 export { KEYED, BASE_POSE, OVERLAP, HOLD, THROW_RELEASE_AT } from './keys.js';
 export { CONTACT_KEYED, CONTACT_PAIRS } from './contact.js';
+export { SOLO_CONTACT, DRAG_SPEED } from './contact_tackles.js';
 
 /** Clips that come from motion capture (tools/football/capture.py CLIPS; sources in kits/football/CREDITS.md). */
 export const CAPTURED = ['walk', 'jog', 'run', 'shuffle_left', 'shuffle_right', 'cut', 'juke', 'fall', 'getup', 'getup_back', 'stumble'];
@@ -28,7 +30,7 @@ export const GAIT_CLIPS = [
 export const ALIGN = { to: 'sprint', clips: ['walk', 'jog', 'run'] };
 
 /** Clips whose feet leave the ground for the body (lying, diving, sliding, leaping): the bake gives them no contact windows. */
-export const NO_CONTACT = ['fall', 'getup', 'getup_back', 'dive', 'slide', 'hurdle'];
+export const NO_CONTACT = ['fall', 'getup', 'getup_back', 'dive', 'slide', 'hurdle', ...BLOCK_NO_CONTACT];
 
 /**
  * Keyed clips baked as another keyed clip mirrored left for right ({ name, mirrorOf }; src/motion_author.js mirrorKeyed),

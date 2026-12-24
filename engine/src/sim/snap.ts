@@ -1,7 +1,8 @@
 import type { ResolvedConfig } from '../config/game';
 import { findPath, pathFor } from '../routes/resolvePath';
 import { isReceiver, type Stone, type PlayState } from './state';
-import { runPlayOf, startLine } from './trenches';
+import { engagementDiff, runPlayOf, startLine } from './trenches';
+import { callChips, chipsOn } from './next/ol_chip';
 import { snapFake, snapRun } from './run';
 import { progressionOf } from './progression';
 import { callReleases } from './release';
@@ -10,6 +11,7 @@ import { snapScreen } from './next/pb_screen';
 import { snapShot } from './next/pb_shot';
 import { snapWide } from './next/pb_wide';
 import { optionCallOf, optionLine, snapOption } from './next/pb_option';
+import { fitDrop } from './next/qb_feet';
 
 /**
  * Pre-snap → live. Every receiver starts its route from where it is now,
@@ -27,14 +29,16 @@ export function snap(presnap: PlayState, config: ResolvedConfig): PlayState {
       ? findPath(config.qbSlides.entries, state.qb.slideId ?? config.qbSlides.defaultSlideId)
       : findPath(config.routes.entries, d.routeId ?? config.routes.defaultRouteId);
     const path = def ? pathFor(d, def, isQb ? 'slide' : 'route', 'live', state, config) : null;
-    return { ...d, vel, path };
+    return { ...d, vel, path: isQb ? fitDrop(path, state, config) : path };
   });
   const play = runPlayOf(state, config);
   const ran: PlayState = play && state.call.type === 'run' ? snapWide({ ...state, disks }, config) ?? snapRun({ ...state, disks }, play, state.call.dir, config) : optionCallOf(state) ? snapOption({ ...state, disks }, config, snapRun) : snapFake({ ...state, disks }, config);
-  // A man kept in to block (`next.ps`) runs no route.
   // Each receiver's release off the line (`routes.release`): before the QB reads the routes' timing.
   // (A screen's own paths go on last: sim/next/pb_screen.ts.)
-  const live = callReleases(config.next.pb.enabled ? snapShot(snapScreen(holdKept(ran), config), config) : holdKept(ran), config);
+  // A man kept in to block (`next.ps`) runs no route, whatever the play drew for him.
+  const live = callReleases(holdKept(config.next.pb.enabled ? snapShot(snapScreen(ran, config), config) : ran), config);
   const qb = { ...live.qb, progression: progressionOf(live, config), read: 0, readSinceMs: null, pressuredSinceMs: null };
-  return firstSteps({ ...live, qb, phase: 'live', snapTimeMs: state.timeMs, line: optionLine(live, config, startLine), events: [...state.events, { type: 'snap', timeMs: state.timeMs }] }, config);
+  const snapped = firstSteps({ ...live, qb, phase: 'live', snapTimeMs: state.timeMs, line: optionLine(live, config, startLine), events: [...state.events, { type: 'snap', timeMs: state.timeMs }] }, config);
+  // A back or tight end may chip an edge on his way out (`next.ol.chip`).
+  return chipsOn(config) ? callChips(snapped, config, (r, b) => engagementDiff(r, b, config)) : snapped;
 }

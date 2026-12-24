@@ -6,6 +6,7 @@ import type { Vec } from '../math/vec';
 import { diskParams } from './diskParams';
 import { ratingDelta } from './ratings';
 import { speedShare, weightEdgeUnits } from './body';
+import { shoveScale, sizedHurdle } from './next/bz_size';
 import type { ActiveMove, CarrierMoves, MoveOutcome, PlayState, SimEvent, Stone } from './state';
 import { diskOf } from './state';
 import type { SteerCommand } from './steering';
@@ -113,7 +114,8 @@ export function moveChance(spec: MoveSpec, carrier: Stone, tackler: Stone, threa
   }
   for (const [k, w] of Object.entries(spec.carrier) as [keyof typeof spec.carrier, number][]) p += w * ratingDelta(carrier, k, r);
   for (const [k, w] of Object.entries(spec.tackler) as [keyof typeof spec.tackler, number][]) p -= w * ratingDelta(tackler, k, r);
-  return Math.max(spec.minChance, Math.min(spec.maxChance, p));
+  const chance = Math.max(spec.minChance, Math.min(spec.maxChance, p));
+  return kind === 'hurdle' ? sizedHurdle(chance, carrier, tackler, config) : chance;
 }
 
 /**
@@ -313,7 +315,8 @@ function shoveTick(state: PlayState, c: Stone, a: ActiveMove, config: ResolvedCo
   const right = { x: a.axis.y, y: -a.axis.x };
   const side = right.x * away.x + right.y * away.y >= 0 ? 1 : -1;
   const dir = spec.shoveAside ? { x: right.x * side, y: right.y * side } : away;
-  const disks = state.disks.map((d) => (d.id === t.id ? { ...d, pos: { x: d.pos.x + dir.x * spec.shoveYds, y: d.pos.y + dir.y * spec.shoveYds } } : d));
+  const yds = spec.shoveYds * shoveScale(c, t, config);
+  const disks = state.disks.map((d) => (d.id === t.id ? { ...d, pos: { x: d.pos.x + dir.x * yds, y: d.pos.y + dir.y * yds } } : d));
   const { shove: _done, ...rest } = a;
   void _done;
   return { ...state, disks, moves: { ...state.moves!, active: rest } };

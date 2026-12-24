@@ -123,6 +123,24 @@ export function reactionTo(r: PlayResult, s: Situation, homeBall: boolean, c: Cr
   return { level: glad ? size : size * c.visitors, mood: glad ? 1 : -1, groan: !glad && size >= c.groanFrom };
 }
 
+/** The stand's answer to a kick at the posts: `forHome` = the home team kicked it. */
+export function kickReaction(good: boolean, forHome: boolean, extraPoint: boolean, c: CrowdConfig = DEFAULT_CROWD): Reaction {
+  const glad = good === forHome, size = good && extraPoint ? c.react.bigGain * 0.6 : good ? c.react.conversion * 1.3 : c.react.takeaway * 0.8;
+  return { level: glad ? size : size * c.visitors, mood: glad ? 1 : -1, groan: !glad && size >= c.groanFrom };
+}
+
+/** A kick as the game log keeps it (`PlayRecord`): who kicked, what, and how it went in words. */
+export interface KickRecord { offense: 0 | 1; playId: string; headline: string; detail: string }
+
+/** A game-log line as the stand hears it: not a kick (`kick` false), or a kick and its reaction (a plain punt: none). */
+export function kickHeard(k: KickRecord | undefined, home: 0 | 1, c: CrowdConfig = DEFAULT_CROWD): { kick: boolean; reaction: Reaction | null } {
+  if (!k || !['punt', 'fieldGoal', 'extraPoint'].includes(k.playId)) return { kick: false, reaction: null };
+  const ours = k.offense === home;
+  if (k.playId !== 'punt') return { kick: true, reaction: kickReaction(/ good$/.test(k.headline) && !/ no good$/.test(k.headline), ours, k.playId === 'extraPoint', c) };
+  const size = /returned for a touchdown/.test(k.detail) ? c.react.touchdown : /blocked/.test(k.headline) ? c.react.takeaway : 0;
+  return { kick: true, reaction: size > 0 ? { level: ours ? size * c.visitors : size, mood: ours ? -1 : 1, groan: ours } : null };
+}
+
 export interface CrowdState {
   /** How loud, 0-1. */
   level: number;
@@ -133,7 +151,9 @@ export interface CrowdState {
 }
 export const QUIET_CROWD: CrowdState = { level: 0, mood: 0, react: null };
 
-export const withReaction = (s: CrowdState, r: Reaction, c: CrowdConfig = DEFAULT_CROWD): CrowdState => ({ ...s, react: { level: r.level, mood: r.mood, leftMs: c.react.holdMs } });
+/** A new reaction takes over, unless a louder one in the same mood is still going (an extra point doesn't end a touchdown's roar). */
+export const withReaction = (s: CrowdState, r: Reaction, c: CrowdConfig = DEFAULT_CROWD): CrowdState =>
+  s.react && s.react.mood === r.mood && s.react.level > r.level ? s : { ...s, react: { level: r.level, mood: r.mood, leftMs: c.react.holdMs } };
 
 /** The stand `dtMs` later. */
 export function crowdStep(s: CrowdState, target: number, dtMs: number, c: CrowdConfig = DEFAULT_CROWD): CrowdState {
@@ -144,6 +164,9 @@ export function crowdStep(s: CrowdState, target: number, dtMs: number, c: CrowdC
   const left = r ? r.leftMs - dtMs : 0;
   return { level: clamp01(s.level + (want - s.level) * k), mood: s.mood + ((r?.mood ?? 0) - s.mood) * m, react: r && left > 0 ? { ...r, leftMs: left } : null };
 }
+
+/** How far out of their seats they are, 0-1 (the drawn stand): up for a big down or a big play, down when it goes wrong. */
+export const crowdStanding = (s: CrowdState): number => (s.mood < -0.2 ? 0 : clamp01((s.level - 0.3) / 0.5));
 
 /** The volume of the three loops: people talking, the roar, and the cheering (whoops and claps) when it's good. */
 export function crowdMix(s: CrowdState): { murmur: number; roar: number; cheer: number } {
