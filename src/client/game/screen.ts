@@ -2448,8 +2448,9 @@ export function runGame(
   }
 
   function enter(s: Stage): void {
-    // Whatever brought it (the replay's end, a skip, Sim ▸▸ from the menu): a replay never outlives its result.
+    // Whatever brought it (the replay's end, a skip, Sim ▸▸ from the menu): a replay never outlives its result, nor a card its snap.
     replayer?.stop();
+    deck.clear();
     // Any stage entered is a new snap (yours, theirs, watched, after a kick or a change of sides) unless Change play
     // brought you back to this snap's picker: only then does a flip hold (src/game/flip.ts `flipOnEnter`).
     flip = flipOnEnter(flip, recalled);
@@ -2769,6 +2770,8 @@ export function runGame(
   }
 
   function callout(text: string): void {
+    // A card would cover it.
+    deck.clear();
     hud.setHint(text);
     window.clearTimeout(calloutTimer);
     calloutTimer = window.setTimeout(() => hud.setHint(''), D.calloutMs);
@@ -3037,14 +3040,14 @@ export function runGame(
     rushes = null;
     // Before the game moves on: rest is measured from the game this snap was played in.
     stamina.whistle(np, game);
-    const { down, distance, yardsToGoal } = game.series.drive, clockWas = game.clock ?? null, trying = !!game.try;
+    const { down, distance, yardsToGoal, plays: before } = game.series.drive, clockWas = game.clock ?? null, trying = !!game.try;
     // A watched league snap is the sim's: its step is in the log before it is drawn, so it isn't followed snap by snap.
     const followed = !trying && (!lg || !!lgMine);
     const tried = !!game.try?.option;
     // A try's snap is told as a try (its record's words), good or not for whoever ran it.
     const r = finishPlay(curr);
     whistledAt = now;
-    if (followed) between = noteSnap(between, { offense: r.offense, down, distance, yardsToGoal, yards: r.yards, outcome: r.outcome, kind: curr.call.type, start: clockWas, after: game.clock ?? null }, game.log, betweenCfg());
+    if (followed) between = noteSnap(between, { offense: r.offense, down, distance, yardsToGoal, yards: r.yards, outcome: r.outcome, kind: curr.call.type, start: clockWas, after: game.clock ?? null }, before === 0, game.log, betweenCfg());
     // A flip is for the one snap: the next picker draws the plays as drawn.
     flip = false;
     carrier = null;
