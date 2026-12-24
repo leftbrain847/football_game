@@ -215,6 +215,14 @@ describe('on, a logged snap', () => {
       const off = fullConfig({ next: { mn: { enabled: true, adjust: { plaster: { enabled: false } } } } });
       expect(plasterOn(s, off)).toBeNull();
     });
+    it('leaves a defender with a job from the coach, or a person steering him, where he is', () => {
+      const { s, cfg } = [1, 2, 3, 4, 5, 6, 7, 8].map((seed) => rolled(3000, {}, seed)).find((x) => x.s.phase === 'live' && x.s.ball.status === 'held' && (plasterOn(x.s, x.cfg)?.size ?? 0) > 1)!;
+      const id = [...plasterOn(s, cfg)!.keys()][0]!;
+      const job = fullConfig({ ...ON, defense: { coverage: 'zone', duties: { [id]: { kind: 'cover', area: 'deepLeft' } } }, qb: { policy: 'player' } });
+      expect(plasterOn(s, job)!.has(id)).toBe(false);
+      expect(plasterOn({ ...s, human: { id, steer: { x: 1, y: 0 }, jump: null, moveReadyMs: 0 } }, cfg)!.has(id)).toBe(false);
+      expect(plasterOn({ ...s, human: { id, steer: { x: 0, y: 0 }, jump: null, moveReadyMs: 0 } }, cfg)!.has(id)).toBe(true);
+    });
     it('goes to a ball thrown in the drill from further than his usual break, never to one thrown before it', () => {
       const { s, cfg } = [1, 2, 3, 4, 5, 6, 7, 8].map((seed) => rolled(2700, {}, seed)).find((x) => x.s.phase === 'live' && x.s.scrambleDrill)!;
       const d = s.disks.find((x) => s.defense.assignments![x.id]?.type === 'zone')!;

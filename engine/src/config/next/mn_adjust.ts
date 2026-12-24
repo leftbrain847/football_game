@@ -96,13 +96,15 @@ export interface NextMnAdjustConfig {
   };
 }
 
+// backYds 12 (was 6): a deep man who stopped six yards back sat behind the underneath zones, and a play-action boot with the
+// post tapped at 3.1 s gained 20 yds a snap against Cover 2 and 27 against the trap. At 12: 9 and 11 (40 seeds each).
 export const DEFAULT_NEXT_MN_ADJUST: NextMnAdjustConfig = {
   enabled: true,
   perAwareness: 0.4,
   perRouteRunning: 0.5,
   scramble: {
     enabled: true, boxYds: 4, bootGraceMs: 600, lateMs: 3200, reactMs: 300, againMs: 700, dirYdsPerS: 1.5, nearSideYds: 4,
-    deepYds: 14, goYds: 14, backYds: 6, topYds: 9, shortYds: 6, shortDepthYds: 5, leadYds: 6, sidelineYds: 10, comeYds: 4, minDepthYds: 5,
+    deepYds: 14, goYds: 14, backYds: 12, topYds: 9, shortYds: 6, shortDepthYds: 5, leadYds: 6, sidelineYds: 10, comeYds: 4, minDepthYds: 5,
     crossYds: 14, depthTriesYds: [0, -4, 4], spacingYds: 7, edgeYds: 2, roomYds: 7, perRunYd: 0.15, sameYds: 3,
   },
   plaster: { enabled: true, reactMs: 500, rangeYds: 15, cushionYds: 0.5, deepCushionYds: 2 },
