@@ -7,6 +7,9 @@
 - 21:11 found while building item 10: pullers got stuck on the man in front of them, and pulled for a kick-out a tight end already had. Fixed in #438.
 - 21:31 item 10 built on `ru-lanes_develop`, reviewed (PASS WITH NITS) and its findings fixed. Opens when #438 merges: no stacking.
 - 21:33 this chat's worker restarted once; nothing was lost.
+- 21:52 stretch built on `ru-wide_runs`: sweep and toss with a lineman out in front. Reviewed (PASS WITH NITS), findings fixed.
+- 21:57 #437 and #449 landed and conflicted with #438 in `trenches.ts`: resolved, pushed. CI restarted; about 150 runs were queued at 21:42.
+- 21:59 `ru-lanes_develop` and `ru-wide_runs` are up to date with that and wait their turn; their PR texts are written. `ru-for_all_features` is refreshed for IN.
 
 ## Numbers (1,400 runs, the seven designed runs, the game screen's path at All-Pro)
 
