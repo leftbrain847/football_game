@@ -352,13 +352,13 @@ export class Contacts {
             return true;
           case 'release':
           case 'done':
-            // He runs back at a man's pace, however long that takes; a new contact can have him on the way.
+            // He runs back at a man's pace, however long that takes; a tackle or a drag can have him on the way (a block waits: he is not there yet).
             if (steps && live) {
               const to = runBack(m.at, s, simMps.get(m.id) ?? 0, dtS, steps);
               if (lying) this.risen.add(m.id);
               m.back = true;
               // The step that gets him there is still his.
-              if (to || !m.home) put({ root: to ?? s, force: lying && view.phase !== 'live' && this.pick.next?.enabled && this.pick.next.whistle.enabled ? { action: 'idle' } : null });
+              if (to || !m.home) put({ root: to ?? s, force: lying && view.phase !== 'live' && this.pick.next?.enabled && this.pick.next.whistle.enabled ? { action: to ? this.timing.leadAction.a : 'idle' } : null });
               if (to) return true;
               const last = !m.home;
               m.home = true;
@@ -512,10 +512,11 @@ export class Contacts {
     const pair = this.kit.contact(contact, h, c, { a: this.scaleOf(holderId), b: this.scaleOf(carrierId) });
     if (!pair?.loop) return;
     this.pending = this.pending.filter((p) => ![p.c.aId, p.c.bId].some((id) => id === holderId || id === carrierId));
-    for (const r of this.runs) if (mine(r)) r.members = r.members.filter((m) => m.id !== holderId && m.id !== carrierId);
+    // Out of whatever he was in, a man still running back from a miss too: he is in one contact at a time.
+    for (const r of this.runs) r.members = r.members.filter((m) => m.id !== holderId && m.id !== carrierId);
     this.runs = this.runs.filter((r) => r.members.length > 0);
     this.blocks.take([holderId, carrierId], sim);
-    this.drags.start(holderId, carrierId, pair, h, c);
+    this.drags.start(holderId, carrierId, pair, h, c, sim.get(holderId) ?? h);
   }
 
   private begin(c: Contact, shown: Map<string, Root2>, nowMs: number, dead: DeadBall | null, side: 'offense' | 'defense' | undefined): void {

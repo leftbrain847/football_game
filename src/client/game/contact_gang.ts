@@ -75,10 +75,10 @@ export class Drags {
   }
 
   /** One drag per carrier: the first holder keeps him. */
-  start(holderId: string, carrierId: string, pair: ContactPair, holder: Root2, carrier: Root2): void {
+  start(holderId: string, carrierId: string, pair: ContactPair, holder: Root2, carrier: Root2, holderSim: { x: number; z: number }): void {
     if (!pair.loop || this.drags.some((d) => d.carrierId === carrierId)) return;
     this.back.delete(holderId);
-    this.drags.push({ holderId, carrierId, pair, t: 0, from: holder, off: { x: holder.x - carrier.x, z: holder.z - carrier.z }, rel: { x: 0, z: 0 } });
+    this.drags.push({ holderId, carrierId, pair, t: 0, from: holder, off: { x: holder.x - carrier.x, z: holder.z - carrier.z }, rel: { x: holder.x - holderSim.x, z: holder.z - holderSim.z } });
   }
 
   /**
