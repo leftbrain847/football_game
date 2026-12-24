@@ -9,6 +9,7 @@
 - 21:40 | 441 retuned on TQ's harness and reviewed again at 751640a3: PASS WITH NITS. Its findings are fixed (the key let go of his orders late after a catch or a tuck; the RPO tag follows the harder setting).
 - 21:47 | item 24 reviewed again at 4e4efe56: PASS WITH NITS, fixed (the edge man lets go once the ball is pitched on; no stuck reverse after motion). Shot plays reviewed at 11a6008b: PASS WITH NITS; the deep ball paid as well when they stayed. Fixed: a safety who stays now goes over the top. At Pro, EPA a snap: they come up, deep 1.31 and short 0.37; they stay, deep 0.28 and short 0.75. With average men and no difficulty layer the deep ball still gains more yards when they stay (9 against 5), but it works 1 time in 5 against 1 in 2.
 - 22:01 | with New run blocking on, nobody blocked the outside linebacker on a jet sweep (53% of them lost yards): the back now leads. Last review's findings fixed, tests included.
+- 22:19 | extra, on pb-they_run_them: in quick games about a third of their calls are new plays too, their QB reads you when you play the key man, and he holds a covered screen. Tried and dropped: a hitch and go (20 to 30 yd a snap at Pro however the corner played it).
 
 ## Questions
 None yet.

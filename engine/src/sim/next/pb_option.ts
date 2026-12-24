@@ -146,6 +146,14 @@ function readsPull(state: PlayState, qb: Stone, key: Stone, plan: OptionState['p
   return sideDraw(state.rng, `${qb.id}>${key.id}`, 'scramble') < wrong ? plan !== 'crash' : plan === 'crash';
 }
 
+/** The same read of a key a person steers: he crashed if he came at least `yds` toward the ball since the snap; the QB misreads him as often. */
+function pullsOff(state: PlayState, o: OptionState, key: Stone | undefined, yds: number): boolean {
+  if (!key) return false;
+  const ball = { x: state.spotX, y: state.losY - 4 }, crashed = distance(key.home, ball) - distance(key.pos, ball) >= yds;
+  const wrong = o.pulls !== (o.plan === 'crash');
+  return crashed !== wrong;
+}
+
 /**
  * One tick of the ride, before anyone moves: a pull (a person's stick, or the engine's QB at the end of the ride), or
  * the give once `rideMs` is up. `keep` makes the QB a runner (the engine's `scrambleNow`); `startLine` sets
@@ -168,7 +176,9 @@ export function optionTick(
   const t = elapsedOf(state);
   const m = state.qb.move;
   const person = config.qb.policy === 'player';
-  const pulled = person ? !!m && t >= C.pullFromMs && det.hypot(m.x, m.y) >= C.pullShare : t >= C.readMs && o.pulls;
+  // A person playing the key is read by what he does, not by the choice the seed made for him.
+  const pulls = state.human?.id === o.keyId && o.keyId !== null ? pullsOff(state, o, diskOf(state.disks, o.keyId), C.crashedYds) : o.pulls;
+  const pulled = person ? !!m && t >= C.pullFromMs && det.hypot(m.x, m.y) >= C.pullShare : t >= C.readMs && pulls;
   if (pulled) {
     const next: PlayState = { ...state, option: { ...o, stage: 'pulled', decidedMs: now } };
     if (o.kind === 'read') return keepIt(next, qb, config, engine.keep);

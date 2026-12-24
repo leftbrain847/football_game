@@ -147,6 +147,18 @@ describe('give, keep, throw (a person)', () => {
     }
   });
 
+  it('an engine QB reads the key a person steers by what he does, not by the seed', () => {
+    const c = resolveConfig(on(), { next: { pb: { option: { misread: 0 } } } });
+    for (let seed = 1; seed <= 20; seed++) for (const crash of [true, false]) {
+      let s = step(createPlay(c, setup(seed)), [{ type: 'callPlay', playId: 'readOption' }], c);
+      const key = optionKeyOf(s)!;
+      s = step(s, [{ type: 'controlDefender', defenderId: key.id }, { type: 'snap' }], c);
+      const dir = Math.sign(s.spotX - key.pos.x);
+      while (s.phase === 'live' && s.option!.stage === 'ride') s = step(s, [{ type: 'defSteer', ...(crash ? { x: dir * 0.7, y: -0.7 } : { x: -dir * 0.3, y: 0.2 }) }], c);
+      expect(s.option!.stage, `seed ${seed} ${crash}`).toBe(crash ? 'pulled' : 'gave');
+    }
+  });
+
   it('nobody can sit on a pulled RPO: held, it is a pass rush like any other', () => {
     const c = mine(1);
     const ends = [1, 2, 3, 4, 5, 6].map((seed) => run(c, 'rpoGlance', seed, (s) => (s.phase === 'live' && s.option?.stage === 'ride' && since(s) >= 300 ? [{ type: 'qbMove', x: 0.4, y: 0 }] : [])).state.result!);

@@ -111,6 +111,7 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 
 ### PB
 - Option plays (`src/game/next/pb_screen.ts`): `pickerBook` adds them to quick games' picker while New plays is on (never a league, lesson or rep); `optionCue` tags the man to read (READ, then GIVE / KEEP / THROW on Rookie and the next level; READ only below that; nothing at Hall of Fame), drawn by `drawOptionCue` in screen.ts with `Hud.drawTags`; `pbHint` is the hint line, `guidedRun` the run whose hole the dots mark (a reverse's second half). Tests: `test/game/next/pb_screen.test.ts`, `pb_play.test.ts` (the real screen, headless).
+- On their ball (`src/game/next/pb_ai.ts`): in a quick game with New plays on, about a third of their calls become an added play of the same kind (`PB_AI.share`, `weights`), seeded by the snap; never on a try, inside the 6 or from a staff. `theirNext` in screen.ts is the one hook. No hint gives the play away.
 
 ### PS
 - Nothing merged yet.
