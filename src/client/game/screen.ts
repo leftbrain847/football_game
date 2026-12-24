@@ -1381,7 +1381,7 @@ export function runGame(
   }
   let currV: RenderView = viewOf(curr, np.config);
   let prevV = currV;
-  // One-off events of ticks a late frame skipped, kept for the next one drawn.
+  // One-off events (hits, catches, moves) of ticks a late frame skipped, kept for the next one drawn.
   const undrawn = new UndrawnEvents();
   let pending: PlayerInput[] = [];
   let acc = 0;
