@@ -10,7 +10,7 @@
   The PR waits for the 3D_engine PRs to merge, then pins the copy to 3D_engine main.
 - 21:42 | `mo-work` reviewed twice, faults fixed; passer pocket movement and a ball that leaves with the hand added. Pushed for IN.
 - 22:03 | 3D_engine #342 merged. #347 (passer and receiver clips) open, reviewed. #434 waits on one CI run (`app`).
-- 22:03 | **IN: take `mo-work` again** (third review's faults fixed, main merged in): steadier feet, catches that end when the play moves on, a windup that waits for the ball.
+- 22:03 | **IN: take `mo-work` again** (third review's faults fixed, main merged in), or simply `mo-for_all_features` (a63e663: your build at ed92622 with it merged, conflicts settled, typecheck and 5,979 soaked frames clean): steadier feet, catches that end when the play moves on, a windup that waits for the ball.
 
 ## Questions
 
