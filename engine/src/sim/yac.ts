@@ -11,6 +11,7 @@ import { ratingDelta } from './ratings';
 import { engagementDiff, engagementOf, lineActive } from './trenches';
 import type { Engagement } from './state';
 import { moveFumbleFactor, moveTackleFactor } from './moves';
+import { reachArm } from './next/bc_reach';
 import { glances } from './next/bc_stumble';
 import { massUnits, momentumUnits } from './body';
 import { leverage } from './height';
@@ -62,7 +63,7 @@ function down(state: PlayState, carrier: Stone, reason: 'tackle' | 'outOfBounds'
 }
 
 /** The carrier goes down (for `sim/moves.ts`: a slide). */
-export const carrierDown = (state: PlayState, carrier: Stone, reason: 'tackle' | 'outOfBounds' | 'touchdown' | 'whistle', config: ResolvedConfig): PlayState => down(state, carrier, reason, config);
+export const carrierDown = (state: PlayState, carrier: Stone, reason: 'tackle' | 'outOfBounds' | 'touchdown' | 'whistle', config: ResolvedConfig, spotY = carrier.pos.y): PlayState => down(state, carrier, reason, config, spotY);
 
 /** How close (center to center, yd) a tackler gets his arms on the carrier: `yac.tackle.reachYds`, else both disks' radii + `marginYds`. */
 export function tackleReach(config: ResolvedConfig, carrier: Stone, tackler: Stone): number {
@@ -190,8 +191,10 @@ export function yacTick(state: PlayState, config: ResolvedConfig): PlayState {
   // The sideline takes his body (`body.collision`), else his disk.
   const r = sizeOf(config, carrier);
 
-  if (carrier.pos.y >= goalLineY(config.sport)) return down(state, carrier, 'touchdown', config);
-  if (y.sidelineEndsPlay && (carrier.pos.x <= r + EDGE_EPS_YDS || carrier.pos.x >= config.sport.field.widthYds - r - EDGE_EPS_YDS)) {
+  // Diving with the ball out (`next.bc.reach`): the ball breaks the plane, and his body isn't out until he lands.
+  const arm = reachArm(state, carrier.id, config);
+  if (carrier.pos.y + arm >= goalLineY(config.sport)) return down(state, carrier, 'touchdown', config, Math.max(goalLineY(config.sport), carrier.pos.y));
+  if (y.sidelineEndsPlay && !arm && (carrier.pos.x <= r + EDGE_EPS_YDS || carrier.pos.x >= config.sport.field.widthYds - r - EDGE_EPS_YDS)) {
     return down(state, carrier, 'outOfBounds', config);
   }
 
@@ -311,7 +314,7 @@ export function tackled(state: PlayState, carrier: Stone, tackler: Stone, config
   const fall = fallForward(tackler, carrier, config);
   const progress = style === 'hit' ? Math.max(-maxFall, fall - TS.hit.stopYds) : style === 'dive' ? Math.min(maxFall, fall + TS.dive.fallYds) : fall;
   // Real forward progress (`yac.tackle.forwardProgressOnly`): being driven back costs no ground.
-  const spotY = carrier.pos.y + (config.yac.tackle.forwardProgressOnly ? Math.max(0, progress) : progress);
+  const spotY = carrier.pos.y + reachArm(state, carrier.id, config) + (config.yac.tackle.forwardProgressOnly ? Math.max(0, progress) : progress);
   const f = config.yac.fumbles;
   let s = state;
   if (f.enabled && spotY < goal) {

@@ -175,7 +175,7 @@ export interface PickState {
   cue: { action: string; untilMs: number; rate: number; from?: number } | null;
   tick: number;
   slid?: boolean;
-  /** Went down on his own out of a stumble (over the goal line nobody has the tackle): he stays on his front. */
+  /** Went down on his own, out of a stumble or a dive for the line (nobody may have the tackle): he stays on his front. */
   tripped?: boolean;
 }
 
@@ -222,6 +222,8 @@ export function cueOf(i: MotionInput, c: MotionPickConfig): { action: string; ra
       case 'touchdown': if (e.scorerId === i.id && !tripped) set('celebrate'); break;
       // Next gameplay: a change of pace froze him: he plants, caught flat-footed.
       case 'hesitate': if (e.defenderId === i.id && e.froze) set('cut'); break;
+      // Next gameplay: laid out with the ball for the line.
+      case 'reach': if (e.carrierId === i.id) set('tackle_dive'); break;
       // Next gameplay: knocked off balance he staggers to that side; going down on his own he falls on his front.
       case 'stumble': if (e.carrierId === i.id && e.phase !== 'recover') set(e.phase === 'fall' ? 'fall_forward' : e.side > 0 ? 'stumble' : 'stumble_l'); break;
       case 'move': {
@@ -274,12 +276,13 @@ export function loopOf(i: MotionInput, c: MotionPickConfig): MotionPick {
 /** One frame: read new events (once per tick), keep a holding one-shot, else the loop. */
 export function pickMotion(st: PickState, i: MotionInput, c: MotionPickConfig = DEFAULT_MOTION_PICK): { state: PickState; pick: MotionPick } {
   let cue = st.cue, fresh = false, slid = st.slid ?? false;
-  let tripped = (st.tripped ?? false) || (i.tick !== st.tick && stumbleFall(i.events, i.id));
+  let tripped = (st.tripped ?? false) || (i.tick !== st.tick && (stumbleFall(i.events, i.id) || i.events.some((e) => e.type === 'reach' && e.carrierId === i.id)));
   if (i.tick !== st.tick) {
     // He has his feet again: the stagger ends there and he runs on.
     if (cue && i.events.some((e) => e.type === 'stumble' && e.phase === 'recover' && e.carrierId === i.id)) cue = null;
     const n = cueOf(i, c);
-    if (n) {
+    // Laid out over the goal line he doesn't leap up to celebrate.
+    if (n && !(tripped && n.action === 'celebrate')) {
       const from = n.from ?? 0, hold = n.holds ? c.catchHoldS[n.action] : undefined;
       const lenS = hold ?? ((c.clipSec[CLIP_OF[n.action] ?? n.action] ?? fallbackSec) - from) / n.rate;
       cue = { action: n.action, rate: n.rate, untilMs: i.timeMs + lenS * 1000, ...(from ? { from } : {}) };

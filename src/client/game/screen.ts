@@ -10,6 +10,7 @@ import { EDITOR } from '../teams/editor';
 import { BROADCAST, createBroadcast } from '3d_engine/index.js';
 import {
   canMove,
+  reachReady,
   stumbleOf,
   applyHumanInputs,
   applyPresnapInputs,
@@ -241,7 +242,7 @@ import { FEEL_FEATURES, feelOn } from '../../game/feel/settings';
 import { FeelSound } from './feel_sound';
 import { kickHeard } from '../../game/feel/crowd';
 import { loadNext, nextPanel, saveNext } from './next/panel';
-import { BC_GAUGE, chainWord, freezeCallout, stumbleCallout } from '../../game/next/bc';
+import { BC_GAUGE, BC_WORDS, chainWord, freezeCallout, stumbleCallout } from '../../game/next/bc';
 import { drawBalance } from './next/bc_draw';
 import { sharedLevel, sharedLevelWords } from '../../game/shared_level';
 import { DEFAULT_STICK_PACE, autoPaceLayer, paceStep, paceZone, type PaceZone } from '../../game/pace';
@@ -3503,6 +3504,8 @@ export function runGame(
     // After the pad: HIKE sits on top of its middle.
     drawFlickNow(performance.now());
     if (canTurn() && padCalls() && !hidden) drawPadCalls(hud.overlay, padCentre(), PAD_WAYS.map((way) => SWIPE.labels[way]), SWIPE);
+    // Close to the goal line or the line to gain, ↑ is a dive for it (next gameplay).
+    if (canFlick && !rushed.hurry && reachReady(curr, 'truck', cfg())) drawPadCalls(hud.overlay, padCentre(), PAD_WAYS.map((way) => (way === 'up' ? BC_WORDS.reach : '')), SWIPE);
     if (controlsOn && rushed.hurry) drawPadCalls(hud.overlay, padCentre(), PAD_WAYS.map((way) => (way === 'up' ? AW.labels.hurry : way === 'down' && rushed.spike ? AW.labels.spike : '')), SWIPE);
     if (turned && canTurn() && !hidden) drawHoldDial(hud.overlay, holdCentre(), PRE.dialR, holdS, PRE.words.unit, holdTouch !== null);
     if (sling) hud.drawPull({ x: sling.start.x, y: sling.start.y }, { x: sling.start.x + sling.pull.x, y: sling.start.y + sling.pull.y });

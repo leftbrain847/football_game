@@ -5,13 +5,13 @@ import type { NextFeature } from './types';
 export const NEXT_BC: NextFeature = {
   id: 'bc',
   title: 'Ball carrier',
-  note: 'Stumbles you can save: push the stick the way the arrow points. Moves flow into each other, and the same one twice works less. Ease the stick, then push out, to freeze a man.',
+  note: 'Stumbles you can save: push the stick the way the arrow points. Moves flow into each other, and the same one twice works less. Ease the stick, then push out, to freeze a man. Close to the line, ↑ reaches for it.',
   ready: true,
   layer: { next: { bc: { enabled: true } } },
 };
 
 /** The words that pop over your carrier's stumble. */
-export const BC_WORDS = { start: 'Stumbling! Run with it', recover: 'Kept his feet!', fall: 'Tripped up', froze: 'Froze him!', chain: '×{n}' } as const;
+export const BC_WORDS = { start: 'Stumbling! Run with it', recover: 'Kept his feet!', fall: 'Tripped up', froze: 'Froze him!', chain: '×{n}', reach: 'Reach' } as const;
 
 /** A won move's word with its place in a chain: "Spun free! ×2". The word alone for a first move, or one that didn't win. */
 export function chainWord(events: readonly SimEvent[], carrierId: string | null, said: { text: string; tone: 'good' | 'bad' } | null): typeof said {

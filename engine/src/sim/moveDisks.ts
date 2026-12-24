@@ -7,6 +7,7 @@ import { speedScale } from './yac';
 import { lineCommands } from './trenches';
 import { moveSteer, paceFactor } from './moves';
 import { paceSpeed } from './next/bc_chain';
+import { skinnyTraffic } from './next/bc_reach';
 import { stumbleSpeed, stumbleTurn } from './next/bc_stumble';
 import { humanCommand } from './human';
 import { pocketCommand } from './pocket';
@@ -34,7 +35,7 @@ export function moveDisks(state: PlayState, config: ResolvedConfig, advanceMs = 
     const mine = d.id === humanId ? human : null;
     // An engine-run defender on the carrier breaks down as he closes (`defense.breakdown`; not one in the trenches).
     // A waiting drill tackler (`config/drill.ts`) stands until he wakes.
-    const asked = d.dormant ? ({ type: 'stop' } as const) : d.side === 'defense' ? (mine ?? line[d.id] ?? breakdownCommand(state, d, commands[d.id], config) ?? { type: 'stop' as const }) : ((pocket?.id === d.id ? pocket.cmd : undefined) ?? mv?.cmd ?? offense[d.id] ?? line[d.id]);
+    const asked = state.reach?.carrierId === d.id ? ({ type: 'coast' } as const) : d.dormant ? ({ type: 'stop' } as const) : d.side === 'defense' ? (mine ?? line[d.id] ?? breakdownCommand(state, d, commands[d.id], config) ?? { type: 'stop' as const }) : ((pocket?.id === d.id ? pocket.cmd : undefined) ?? mv?.cmd ?? offense[d.id] ?? line[d.id]);
     // A move that lifts his top speed (a burst) lifts the speed he's asked to run too, or the command would cap it.
     const lifted = mv && mv.speed > 1 && asked?.type === 'seek' ? { ...asked, speed: asked.speed * mv.speed } : asked;
     // The ball carrier plants and drives on a cut past 90° (`sim.turnCost.carrierPlant`), not during a move.
@@ -53,5 +54,5 @@ export function moveDisks(state: PlayState, config: ResolvedConfig, advanceMs = 
 export function trafficFactor(state: PlayState, d: Stone, config: ResolvedConfig): number {
   if (state.yac?.kind !== 'run' || d.id !== state.yac.carrierId || !state.line) return 1;
   const T = config.run.traffic;
-  return state.line.engagements.some((e) => distance(e.contact, d.pos) <= T.radiusYds) ? T.speedFactor : 1;
+  return state.line.engagements.some((e) => distance(e.contact, d.pos) <= T.radiusYds) ? skinnyTraffic(state, d.id, T.speedFactor, config) : 1;
 }

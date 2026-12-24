@@ -12,6 +12,7 @@ import type { SteerCommand } from './steering';
 import { engagementOf, lineActive } from './trenches';
 import { carrierDown, tackleReach } from './yac';
 import { canChain, chainOdds, chainSpec, holdMove, noteMove } from './next/bc_chain';
+import { reachFumbleFactor, reachReady, startReach } from './next/bc_reach';
 import { stumbleFumbleFactor, stumbleOf, stumbleTackleFactor } from './next/bc_stumble';
 
 /**
@@ -120,6 +121,9 @@ export function moveChance(spec: MoveSpec, carrier: Stone, tackler: Stone, threa
 export function canMove(state: PlayState, config: ResolvedConfig, kind?: MoveKind): boolean {
   const c = carrierOf(state);
   if (!c || state.phase !== 'live' || !config.moves.enabled || c.side !== 'offense') return false;
+  // Next gameplay: a dive with the ball out can't be called back; close to a line this press may be one.
+  if (state.reach) return false;
+  if (reachReady(state, kind, config)) return true;
   // Stumbling (next gameplay): no new move until he has his feet, but he can cover the ball.
   if (kind !== 'protect' && stumbleOf(state, c.id)) return false;
   const m = state.moves?.carrierId === c.id ? state.moves : undefined;
@@ -185,6 +189,7 @@ export function paceFactor(state: PlayState, d: Stone, config: ResolvedConfig): 
 /** A `move` input: start the move (one seeded roll if it works on a tackler). Ignored when `canMove` is false. */
 export function startMove(state: PlayState, kind: MoveKind, dir: -1 | 1 | undefined, config: ResolvedConfig): PlayState {
   if (!canMove(state, config, kind)) return state;
+  if (reachReady(state, kind, config)) return startReach(state, config);
   // Pressed before the move it follows is done (next gameplay): it waits its turn.
   const held = holdMove(state, kind, dir, config);
   if (held) return held;
@@ -283,7 +288,7 @@ export function moveTackleFactor(state: PlayState, carrierId: string, config: Re
 
 /** Hook for fumbles (only read when `yac.fumbles.enabled`): protecting the ball lowers it; a risky move raises it. */
 export function moveFumbleFactor(state: PlayState, carrierId: string, config: ResolvedConfig): number {
-  const m = state.moves, off = stumbleFumbleFactor(state, carrierId, config);
+  const m = state.moves, off = stumbleFumbleFactor(state, carrierId, config) * reachFumbleFactor(state, carrierId, config);
   if (!m || m.carrierId !== carrierId) return off;
   const a = activeMove(state);
   const own = a ? config.moves.moves[a.kind].fumbleFactor : 1;

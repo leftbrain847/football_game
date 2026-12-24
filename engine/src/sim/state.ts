@@ -6,6 +6,7 @@ import type { CoverageType } from '../config/defense';
 import type { ContestKind } from '../config/sport';
 import type { ThrowStyle } from '../config/qb';
 import type { CarryRhythm } from './next/bc_chain';
+import type { ReachState } from './next/bc_reach';
 import type { StumbleState } from './next/bc_stumble';
 import type { MoveKind } from '../config/moves';
 import type { DecisionRecord, Tendencies } from '../config/learning';
@@ -182,6 +183,8 @@ export type SimEvent =
   | { type: 'move'; carrierId: string; move: MoveKind; dir: -1 | 0 | 1; outcome: MoveOutcome; defenderId: string | null; timing: number; timeMs: number; chain?: number }
   /** Next gameplay (`sim/next/bc_chain.ts`): the carrier changed pace on a tackler in front of him, who froze or didn't. (A `move`'s `chain`: how many moves in a row it makes, past the first.) */
   | { type: 'hesitate'; carrierId: string; defenderId: string; froze: boolean; timeMs: number }
+  /** Next gameplay (`sim/next/bc_reach.ts`): the carrier dives with the ball out for the goal line or the line to gain. */
+  | { type: 'reach'; carrierId: string; line: 'goal' | 'sticks'; timeMs: number }
   /** Next gameplay (`sim/next/bc_stumble.ts`): the carrier is knocked off balance by `defenderId`, gets his feet back or goes down; `side`: +1 to his right, −1 his left. */
   | { type: 'stumble'; phase: 'start' | 'recover' | 'fall'; carrierId: string; defenderId: string; side: -1 | 1; timeMs: number };
 
@@ -390,6 +393,8 @@ export interface PlayState {
   stumble?: StumbleState;
   /** The carry's rhythm (`sim/next/bc_chain.ts`): moves used and chained, a change of pace; absent with the feature off. */
   bc?: CarryRhythm;
+  /** He is diving with the ball out (`sim/next/bc_reach.ts`). */
+  reach?: ReachState;
   /** The AI chooser's memory for an engine-run carrier (`sim/aiMoves.ts`; absent until he first sees a tackler). */
   aiMove?: AiMoveMemory;
   /** Players' own decision records by player id, from the setup (`PlaySetup.tendencies`); read by AI decisions. */
