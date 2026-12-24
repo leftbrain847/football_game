@@ -1,10 +1,5 @@
 # Lane MO: movement animation
 
-- 20:42 | armed: skill loaded, both repos attached with push access, orders.md read, next wake-up 21:10.
-- 20:42 | item 21 started (weight in the run). 3D_engine branches from this lane start with `mo-fb_`, because older `mo-` branches there belong to another run.
-
-## Questions
-
 - 20:39 | armed: skill loaded, both repos attached with push access, orders.md read, next wake-up 21:10.
 - 20:41 | item 21 started (weight in the run). 3D_engine branches from this lane start with `mo-fb_`, because older `mo-` branches there belong to another run.
 - 20:57 | item 21, PR 1: how each man is drawn moving (branch `mo-weight`). Next: new clips in 3D_engine (`mo-fb_work_*`), then vendoring.
@@ -19,4 +14,5 @@
 - 22:09 | 3D_engine #347 merged. #349 (quick steps: a turning man steps round instead of dragging his feet) open.
 - 22:12 | fourth review of `mo-work`: a throw on the slide let the ball go early, fixed and tested through the field; no planted throw at a run. Quick steps wired in.
 
+## Questions
 
