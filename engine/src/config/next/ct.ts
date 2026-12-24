@@ -106,6 +106,8 @@ export interface NextCtConfig {
     highFromYds: number;
     /** Nobody in the play, but a defender this close: he secures it before the hit. Nobody that near: he catches and runs. */
     hitYds: number;
+    /** Contest score on a ball he goes up for by himself: a person's own call is worth more. */
+    highEdge: number;
   };
   track: CatchTrackConfig;
   position: CatchPositionConfig;
@@ -118,19 +120,19 @@ export const DEFAULT_NEXT_CT: NextCtConfig = {
   enabled: false,
   // Set together so completions and interceptions stay near today's (docs/away/lanes/ct.md has the counts).
   calls: {
-    high: { contested: 0.02, open: -0.04, ground: 0.02, perInch: 0.015, reachScale: 1.12, speedShare: 0.2, gatherMs: 550 },
-    secure: { contested: -0.32, open: 0, ground: -0.15, perInch: 0, reachScale: 1, speedShare: 0.6, gatherMs: 300 },
-    run: { contested: -0.4, open: 0, ground: 0, perInch: 0, reachScale: 1, speedShare: 1, gatherMs: 0 },
+    high: { contested: 0, open: -0.04, ground: 0.02, perInch: 0.015, reachScale: 1.12, speedShare: 0.42, gatherMs: 400 },
+    secure: { contested: -0.32, open: 0, ground: -0.15, perInch: 0, reachScale: 1, speedShare: 0.76, gatherMs: 250 },
+    run: { contested: -0.45, open: 0, ground: 0, perInch: 0, reachScale: 1, speedShare: 1, gatherMs: 0 },
   },
   maxInches: 8,
   lateMs: 100,
-  auto: { contestYds: 2.5, highFromYds: 12, hitYds: 3.5 },
+  auto: { contestYds: 2.5, highFromYds: 12, hitYds: 3, highEdge: -0.08 },
   track: { fromMs: 600, nearYds: 0.4, reachScale: 0.55, ground: 0.15 },
   position: { score: 0.15, fullYds: 1.5 },
   feet: {
     freeYds: 1.2, outYds: 0.8, heightIn: 72, perHeightYd: 0.6, onLine: 0.45, atFree: 0.95, perOutYps: 0.03, perAgility: 0.12, perHands: 0.1,
     byCall: { high: -0.05, secure: 0.12, run: -0.15 }, minChance: 0.05, maxChance: 0.98,
   },
-  hit: { withinMs: 250, chance: 0.12, perYps: 0.025, freeYps: 3, perHands: 0.1, perStrength: 0.06, byCall: { high: 1.4, secure: 0.55, run: 1.15 }, maxChance: 0.6 },
+  hit: { withinMs: 250, chance: 0.08, perYps: 0.02, freeYps: 3, perHands: 0.1, perStrength: 0.06, byCall: { high: 1.4, secure: 0.55, run: 1.15 }, maxChance: 0.6 },
   tip: { chance: 0.3, minYds: 0.6, maxYds: 2.5, hangMs: 450, reachScale: 0.6, score: -0.55, interceptChance: 0.75 },
 };

@@ -74,6 +74,14 @@ it('in the contest: the man behind him helps, the man in front hurts', () => {
   expect(edge(1.5) - edge(-1.5)).toBeCloseTo(2 * ON.next.ct.position.score, 1);
 });
 
+it('a ball he goes up for by himself is worth less than one you called', () => {
+  const s = up({ to: spot, man: { x: spot.x + 1, y: spot.y } });
+  const bonus = (by: 'person' | 'auto', call: 'high' | 'secure') => catchEdge(s, { receiverId: s.ball.targetId, call, by }, spot, ON).bonus;
+  expect(bonus('auto', 'high') - bonus('person', 'high')).toBeCloseTo(ON.next.ct.auto.highEdge);
+  expect(ON.next.ct.auto.highEdge).toBeLessThan(0);
+  expect(bonus('auto', 'secure')).toBe(bonus('person', 'secure'));
+});
+
 describe('feet', () => {
   const chance = (x: number, call: 'high' | 'secure' | 'run' | null = null, vx = 0) => feetChance({ ...at(up({ to: spot }), 'WR'), body: { heightIn: ON.next.ct.feet.heightIn, weightLb: 200 }, vel: { x: vx, y: 0 } }, call, { x, y: LOS + 15 }, ON);
   it('certain inside, harder toward the line, harder running at it, best when he secures it', () => {
@@ -143,10 +151,11 @@ describe('a hit at the catch', () => {
     expect(catchHolds(down, p.ball.targetId, { receiverId: p.ball.targetId, call: 'high', by: 'auto' }, spot, ON).state).toBe(down);
   });
   it('the man who hit him broke it up, and it can pop up', () => {
+    const HARD = fullConfig({ next: { ct: { enabled: true, hit: { chance: 0.5 } } } });
     const seen = { up: 0, down: 0 };
-    for (let i = 1; i <= 300; i++) {
+    for (let i = 1; i <= 1500; i++) {
       const p = { ...up({ to: spot, man: { x: spot.x + 1.2, y: spot.y }, manVel: { x: -9, y: 0 }, leftMs: ON.sim.tickMs }), rng: i * 7919 };
-      const n = step(p, [], ON);
+      const n = step(p, [], HARD);
       const j = n.events.find((e) => e.type === 'jarred');
       if (j?.type !== 'jarred') continue;
       if (n.events.some((e) => e.type === 'tip')) seen.up++;
@@ -232,7 +241,7 @@ describe('a tip', () => {
       const who = (s.decisions ?? []).filter((d) => d[1] === 'catchPoint').map((d) => d[0]);
       expect(new Set(who).size).toBe(who.length);
     }
-    expect(tipped).toBeGreaterThan(5);
+    expect(tipped).toBeGreaterThan(2);
   });
   it('is over with once: never a second tip, always an end', () => {
     for (let seed = 1; seed <= 40; seed++) {

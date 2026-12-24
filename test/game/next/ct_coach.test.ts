@@ -20,5 +20,5 @@ it('one arrival a pass, at the first catch point', () => {
     }
     if (tipped) { tips++; expect(arrivals).toBe(1); }
   }
-  expect(tips).toBeGreaterThan(5);
+  expect(tips).toBeGreaterThan(2);
 });
