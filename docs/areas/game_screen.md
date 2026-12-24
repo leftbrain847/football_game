@@ -82,7 +82,7 @@ Files other areas import (changing these can break them; typecheck and tests cat
 Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its own block.
 
 ### TK
-- The row for Tackling is ready in the gear sheet's Next gameplay list (`src/game/next/tk.ts`). No drawing of its own yet: a man hanging on the carrier shows as `engaged` (`renderView`), so he plays the block loop until AN's wrap-and-drag clips land. A few words pop over the play (`tkCallout`, `TK_WORDS`): how to get out of a wrap or a grab (twice a game each), broke free, big hit, ball out on a sack; a move's or a stumble's word comes first. Tests: `test/game/next/tk.test.ts`. The engine side is in docs/areas/engine.md.
+- The row for Tackling is ready in the gear sheet's Next gameplay list (`src/game/next/tk.ts`). No drawing of its own yet: a man hanging on the carrier shows as `engaged` (`renderView`), so he plays the block loop until AN's wrap-and-drag clips land. A rusher the passer shakes off (`shakeOff`) falls and sounds like a broken tackle. A few words pop over the play (`tkCallout`, `TK_WORDS`): how to get out of a wrap or a grab (twice a game each), broke free, big hit, ball out on a sack; a move's or a stumble's word comes first. Tests: `test/game/next/tk.test.ts`. The engine side is in docs/areas/engine.md.
 
 ### BC
 - Stumble (item 3): the `stumble` event plays the kit's `stumble` / `stumble_l` by side, ends on `recover`, and a fall plays `fall_forward` with no tackle pair (`stumbleFall` in `motion_pick.ts`: the credited tackler may be yards away). Words and the balance gauge: `src/game/next/bc.ts`, drawn by `drawStumble` (screen.ts, `next/bc_draw.ts`) at the runner and round the stick. Tests: `test/game/next/bc.test.ts`.
