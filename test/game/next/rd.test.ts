@@ -172,11 +172,16 @@ describe('the marks on the turf', () => {
     expect(hit[0]!.position.x).toBeLessThan(5);
     expect(hit[0]!.rotation.y).toBeCloseTo(-Math.PI / 2);
   });
-  it('the arrowhead never points past you, however close he is', () => {
-    for (const yds of [0.3, 1, 1.7, 3, 8]) {
-      const [edge, face] = drawn(shown({ threat: { defenderId: 'him', toward: { x: -1, y: 0 }, near: 1, yds } }));
-      expect(Math.max(5 - face!.position.x + face!.scale.x, 0)).toBeLessThanOrEqual(Math.max(0, yds * 0.9144 - 0.5) + 1e-6);
-      expect(edge!.position.x).toBe(face!.position.x);
+  it('the arrowhead stays between you, its dark edge too, however close he is and however far the camera', () => {
+    for (const grow of [1, 2.4]) for (const yds of [0.3, 1, 1.7, 3, 4, 8]) {
+      const room = Math.max(0, yds * 0.9144 - DEFAULT_READ_LOOK.threat.clearM);
+      const g = new THREE.Group();
+      new ReadMarks(g, 0.5, 0.02).draw(shown({ threat: { defenderId: 'him', toward: { x: -1, y: 0 }, near: 1, yds } }), { ...at, grow: () => grow }, 0.9144);
+      for (const m of g.children.filter((c: { visible: boolean }) => c.visible)) {
+        const ahead = 5 - m.position.x;
+        expect(ahead).toBeGreaterThanOrEqual(-1e-9);
+        expect(ahead + m.scale.x).toBeLessThanOrEqual(room + 1e-9);
+      }
     }
   });
   it('the ring shuts onto the dot, and the level fades all of it', () => {

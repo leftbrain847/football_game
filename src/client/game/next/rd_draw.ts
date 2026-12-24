@@ -31,6 +31,8 @@ const flat = (pts: [number, number][]) => {
   pts.forEach(([x, z], i) => (i ? s.lineTo(x, z) : s.moveTo(x, z)));
   return new THREE.ShapeGeometry(s).rotateX(Math.PI / 2);
 };
+/** The dark edge is this much bigger than the white face it sits under. */
+const EDGE = 1.3;
 const CHEVRON: [number, number][] = [[0, 0.5], [0.62, -0.18], [0.62, -0.5], [0, 0.16], [-0.62, -0.5], [-0.62, -0.18]];
 /** Long and narrow: from the low camera a wide one turned sideways reads as pointing along its corner. */
 const ARROW: [number, number][] = [[0, 1], [0.36, -0.55], [0, -0.28], [-0.36, -0.55]];
@@ -85,7 +87,7 @@ export class ReadMarks {
       const d = at.along(r.threat.toward), [far, near] = L.threat.sizeM;
       // Its tip is one size ahead of its middle: as he closes it shrinks and draws back, so it never points past you.
       const room = Math.max(0, r.threat.yds * yardM - L.threat.clearM);
-      const size = Math.min((far + (near - far) * r.threat.near) * Math.min(L.maxGrow, at.grow(him)), room * 0.65), ahead = Math.min(L.threat.aheadM, room - size);
+      const size = Math.min((far + (near - far) * r.threat.near) * Math.min(L.maxGrow, at.grow(him)), room * 0.6), ahead = Math.min(L.threat.aheadM, room - size * EDGE);
       this.place(this.arrow, { x: him.x + d.x * ahead, z: him.z + d.z * ahead }, d, size, k * (L.threat.faint + (1 - L.threat.faint) * r.threat.near));
     }
   }
@@ -97,7 +99,7 @@ export class ReadMarks {
       x.visible = true;
     }
     m.face.scale.setScalar(sizeM);
-    m.edge.scale.setScalar(sizeM * 1.3);
+    m.edge.scale.setScalar(sizeM * EDGE);
     m.face.material.opacity = this.look.opacity * opacity;
     m.edge.material.opacity = this.look.edgeOpacity * opacity;
   }

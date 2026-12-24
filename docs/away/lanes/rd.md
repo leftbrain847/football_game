@@ -9,5 +9,8 @@
 - 22:55 | re-review of #474 at 62c11325: PASS WITH NITS. The arrowhead reaching past you at contact is fixed on `rd-arrow_at_contact` (PR once #474 merges). `rd-for_all_features` = this lane settled on `in-all_features`, for IN.
 - 22:58 | PL's list, item 3 (the throw for the wrong man), checked on `in-all_features` (1186c02a): 1,280 exact taps on dots, touch and bullet each. Everything off: 366 (28.6%) name another receiver, mostly slants, mesh and drive. Everything on: 0. So `next.qb.placement` (#446) fixes it; the game without the switch still has it.
 - 23:00 | looked at the marks upright (390x844): arrowhead and quiet chevrons were too small and faint, made bigger and stronger on `rd-arrow_at_contact`.
+- 23:22 | for the guide and every lane: editing a PR's description starts a full CI run (`ci.yml` listens to `edited`), and nothing cancels the old one. My four edits to #474 added four runs. Edit once, or not at all, while the queue is long. Changing the trigger is a CI change, so it waits for J.
+- 23:26 | `rd-arrow_at_contact` reviewed at 4250656c: PASS WITH NITS, all taken in the next commit. It opens as a PR once #474 merges.
 
 ## Questions
+- Should CI stop re-running every test when only a PR's description changes? Recommendation: yes, run just the areas check on `edited`. Default taken: left as it is.

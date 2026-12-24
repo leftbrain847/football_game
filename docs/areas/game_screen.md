@@ -163,7 +163,7 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Nothing merged yet.
 
 ### RD
-- Reading the play (item 38, `src/game/next/rd.ts`, drawn by `next/rd_draw.ts` through `Overlay.reads`): on your ball, never while watching or in lessons, at most one closing window (a ring shutting on the catch dot), one lane (chevrons, quiet while he is already running it) and one hitter (an arrowhead at his feet; none if he has the move-timing ring). `readPlay` runs once a tick and holds the memory; `guideOpacity` fades all of it (nothing at Hall of Fame). It only draws: no engine code reads `next.rd`. Tests: `test/game/next/rd.test.ts`; dev hook `__game.reads()`. The key defender on an option play is PB's own cue (`pb_screen.ts`, #441), not drawn here. Tackle reach comes from `yac.tackle.reachYds`.
+- Reading the play (item 38, `src/game/next/rd.ts`, drawn by `next/rd_draw.ts` through `Overlay.reads`): on your ball, never while watching or in lessons, at most one closing window (a ring shutting on the catch dot), one lane (chevrons, quiet while he is already running it) and one hitter (an arrowhead at his feet; none if he has the move-timing ring). `readPlay` runs once a tick and holds the memory; `guideOpacity` fades all of it (nothing at Hall of Fame). It only draws: no engine code reads `next.rd`. Tests: `test/game/next/rd.test.ts`; dev hook `__game.reads()`. The key defender on an option play is PB's own cue (`pb_screen.ts`, #441), not drawn here. Tackle reach comes from `yac.tackle.reachYds`. The arrowhead shrinks as he closes so it stays between you (`clearM`). Look at any change upright (390x844) too: marks there are about half the size.
 
 ### TR
 - Nothing merged yet.
