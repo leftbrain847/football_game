@@ -161,7 +161,7 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Nothing merged yet.
 
 ### MQ
-- Nothing merged yet.
+- Running quarterback is a switch in Settings now (`src/game/next/mq.ts`, `ready`). No drawing of its own: your passer steps up faster on the same stick, and the slide you already have (stick back and hold) can't be hit once he is down. Computer passers escape, slide and step out by themselves. Next: the quarterback's own run cards.
 
 ### ST
 - Nothing merged yet.
