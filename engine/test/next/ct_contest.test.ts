@@ -31,6 +31,7 @@ describe('going to the ball', () => {
     expect(t.id).toBe(s.ball.targetId);
     expect(t.cmd).toMatchObject({ type: 'seek', point: spot });
     expect(trackCommand(s, OFF)).toBeNull();
+    expect(trackCommand(s, fullConfig({ next: { ct: { enabled: true } }, resolution: { winner: 'nearest' } }))).toBeNull();
     expect(trackCommand(up({ to: spot, me: { x: 23, y: LOS + 15 }, leftMs: ON.next.ct.track.fromMs + 50 }), ON)).toBeNull();
     expect(trackCommand({ ...s, ball: { ...s.ball, lateral: {} as never } }, ON)).toBeNull();
     expect(trackCommand(up({ to: spot }), ON)).toBeNull();
@@ -163,6 +164,19 @@ describe('a hit at the catch', () => {
     }
     expect(seen.up).toBeGreaterThan(0);
     expect(seen.down).toBeGreaterThan(seen.up);
+    // Even with another defender standing nearer to where it lands (still getting up, so he hit nobody).
+    let named = 0;
+    for (let i = 1; i <= 1500 && !named; i++) {
+      const p = up({ to: spot, man: { x: spot.x + 1.2, y: spot.y }, manVel: { x: -9, y: 0 }, leftMs: ON.sim.tickMs });
+      const other = p.disks.find((d) => d.role === 'S')!.id;
+      const n = step({ ...p, rng: i * 7919, disks: p.disks.map((d) => (d.id === other ? { ...d, pos: { x: spot.x - 0.3, y: spot.y }, stunUntilMs: p.timeMs + 900 } : d)) }, [], HARD);
+      const j = n.events.find((e) => e.type === 'jarred'), end = n.events.find((e) => e.type === 'incomplete');
+      if (j?.type !== 'jarred' || end?.type !== 'incomplete') continue;
+      named++;
+      expect(j.defenderId).toBe(at(p, 'CB').id);
+      expect(end.defenderId).toBe(j.defenderId);
+    }
+    expect(named).toBe(1);
   });
 });
 
