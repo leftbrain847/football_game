@@ -12,5 +12,6 @@
 - 21:44 #435's CI: the area check failed (I had not updated game_screen's notes). Fixed; brought up to date with BC's stumbles (a held man never stumbles, a stumbling one can't drag); retuned on 100 full games, where the first numbers gave the runner half a yard too much.
 - 22:11 item 2 brought onto item 1 and BC; wraps and hits retuned together on 100 full games: 4.31 → 4.37 yd a carry.
 - 23:06 #435 was green on every run but conflicted with #461 (chained moves); merged main once more.
+- 00:15 #435 (item 1) merged. Big hits next.
 
 ## Questions
