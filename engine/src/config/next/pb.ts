@@ -93,6 +93,8 @@ export interface PbOptionConfig {
   readMs: number;
   /** An engine-run QB reads the key wrong this often (× his awareness factor). */
   misread: number;
+  /** A key a person steers has crashed once he is this much closer to the ball than he lined up, yards. */
+  crashedYds: number;
   /** A keeper heads this far outside the key's spot, yards. */
   keepOutsideYds: number;
   /** Receivers with no route close on a man off the line within `reachYds` during the ride, stopping `gapYds` in front of him. */
@@ -146,6 +148,8 @@ export interface NextPbConfig {
     /** Defenders this close to the catch point get a blocker, who stops this far in front of his man, yards. */
     reachYds: number;
     blockGapYds: number;
+    /** An engine-run QB won't throw it with a defender this close to the target, yards. */
+    coveredYds: number;
   };
 }
 
@@ -237,10 +241,11 @@ export const DEFAULT_NEXT_PB: NextPbConfig = {
     drop: { share: 0.6, depthYds: 5 },
     readMs: 650,
     misread: 0.2,
+    crashedYds: 1.5,
     keepOutsideYds: 2,
     stalk: { reachYds: 14, gapYds: 1.8 },
   },
   wide: { meshYds: 1.8, carrySpeed: 0.9, lateMs: 2200, reverseY: -4.2, biteSpeed: 0.5, lead: { fromMs: 0, x: 7, y: 1, reachYds: 6 }, force: { jetMs: 450, fooledMs: 1100, edgeYds: 9, pastYds: 0.5, passedYds: 1 } },
   shot: { biteChance: 0.3, perAwareness: 0.35, minChance: 0.1, maxChance: 0.8, seeMs: 250, biteMs: 1100, speed: 0.8, depthYds: 4, capYds: 5, capFloorYds: 19, capInside: 0.1, capLeadS: 0.5 },
-  screen: { gapYds: 2.4, reachYds: 16, blockGapYds: 1.6 },
+  screen: { gapYds: 2.4, reachYds: 16, blockGapYds: 1.6, coveredYds: 2.7 },
 };

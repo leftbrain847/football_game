@@ -238,6 +238,7 @@ import { controlAt, DEFAULT_CONTROL_PLACES, dropControl, picksUpOnLongPress, res
 import { loadRunRealism, runRealismPanel, saveRunRealism } from '../run_realism';
 import { runRealismLayer } from '../../game/run_realism';
 import { DEFAULT_NEXT_SETTINGS, nextLayers } from '../../game/next';
+import { pbAiPlay } from '../../game/next/pb_ai';
 import { guidedRun, optionCue, pbHint, OPTION_CUE, pbAxis, pbGuideOf, pickerBook } from '../../game/next/pb_screen';
 import { loadNext, nextPanel, saveNext } from './next/panel';
 import { BC_GAUGE, stumbleCallout } from '../../game/next/bc';
@@ -1345,6 +1346,8 @@ export function runGame(
   /** Who calls each side of this snap: your staff only while watching (you call your own snaps), theirs always. */
   const callers = (): AiCallers => [watching ? yourCaller : null, ai];
   // The AI's play for the snap on its ball (its staff's program and layer, or an engine play); watching, your staff's on yours.
+  /** Their play. In a quick game with New plays on, some of their calls are new ones too (src/game/next/pb_ai.ts). */
+  const theirNext = (play: AiPlay): AiPlay => (nextLayers(nextGame).some((l) => l.next?.pb?.enabled) && !lg && !tut && !repRun && !ai ? pbAiPlay(play, game, base) : play);
   let aiPlay: AiPlay | null = null;
   // Your designed plays: a called one lines up in its own formation (its program's layer, how your staff runs it).
   // Your staff's book (src/game/staff_book.ts, Q4): in a franchise game your picker is the book your staff calls from
@@ -2333,7 +2336,7 @@ export function runGame(
       // Watching: the AI calls the defense too (and their try), and nobody plays a defender.
       if (game.try && !game.try.option) game = aiTry(game, base, ai);
       if (tryKicked() || aiKicks()) return;
-      aiPlay = forcedPlay ? { playId: forcedPlay } : aiPlayOf(game, base, ai);
+      aiPlay = forcedPlay ? { playId: forcedPlay } : theirNext(aiPlayOf(game, base, ai));
       newSnap();
       playId = aiPlay.playId;
       callNow(playId);
@@ -2343,7 +2346,7 @@ export function runGame(
       // Their XFL try: the AI picks it, then you call the defense as on any snap. Fourth down: its staff may kick.
       if (game.try && !game.try.option) game = aiTry(game, base, ai);
       if (tryKicked() || aiKicks()) return;
-      aiPlay = repRun ? null : forcedPlay ? { playId: forcedPlay } : aiPlayOf(game, base, ai);
+      aiPlay = repRun ? null : forcedPlay ? { playId: forcedPlay } : theirNext(aiPlayOf(game, base, ai));
       newSnap();
       theirSnapAt = null;
       pickerSoon(showDefensePicker);
@@ -2444,7 +2447,7 @@ export function runGame(
     defCallId = id;
     if (repRun) repDefId = id;
     // Their call sets which difficulty applies (the setting for their kind of play, from your side: defending).
-    playId = repRun ? repPlayId(repRun.play) : (aiPlay ?? (aiPlay = forcedPlay ? { playId: forcedPlay } : aiPlayOf(game, base, ai))).playId;
+    playId = repRun ? repPlayId(repRun.play) : (aiPlay ?? (aiPlay = forcedPlay ? { playId: forcedPlay } : theirNext(aiPlayOf(game, base, ai)))).playId;
     newSnap(yourDefenseCall(p, np.setup, base, defSeed()), difficultyFor(playId, 'defense'));
     callNow(playId);
     coverage = coverageLines(curr, cfg(), C.defense.marks);
