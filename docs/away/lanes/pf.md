@@ -4,7 +4,7 @@
 - 20:45 | Baseline measured headless (8 plays). Worst: building players' gear stalls the page 60-230 ms a man in the picker, before the snap and after the whistle; shaders worked out again for nearly every mesh of every frame.
 - 20:55 | First fix built: players' shadows and the warm-up draw (branch `pf-frame_cost`). No off switch: nothing you see changes. To undo, set `SHADOW_COST` to `{ ownSkinnedDepth: false, castless: [] }`.
 - 21:06 | Review of #439 failed it: the warm-up fix warmed the wrong shaders on desktop. Fixed.
-- 21:22 | Second fix built into #439 (same queue item, and CI is jammed): players' gear in small spaced steps, never while the ball is live. To undo: `SPREAD_WARM = { split: false, holdPhases: [], restFrames: 0, incomingRestFrames: 0, early: false }`.
+- 21:22 | Second fix built into #439 (same queue item, and CI is jammed): players' gear in small spaced steps, never while the ball is live. To undo: `SPREAD_WARM = { split: false, holdPhases: [], restFrames: 0, incomingRestFrames: 0, turnoverRestFrames: 0, early: false }`.
 
 ## Questions
 

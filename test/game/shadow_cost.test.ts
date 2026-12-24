@@ -53,7 +53,7 @@ describe('the players\' shadows, cheaper', () => {
     expect(strap.castShadow).toBe(true);
   });
 
-  it('covers the real figures at every detail, levels built late included', async () => {
+  it('covers the real figures far, mid and near, levels built late included', async () => {
     vi.stubGlobal('createImageBitmap', async () => ({ width: 1, height: 1, close() {} }));
     const kit = await loadEngineKit();
     vi.stubGlobal('document', { createElement: () => ({ width: 0, height: 0, getContext: () => null }) });

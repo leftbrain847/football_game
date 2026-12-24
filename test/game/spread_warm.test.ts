@@ -69,3 +69,38 @@ describe('a man\'s warm-up in steps', () => {
     expect(split).toEqual(whole);
   }, 60_000);
 });
+
+describe('what is built ahead stays built', () => {
+  const load = async (): Promise<any> => {
+    vi.stubGlobal('createImageBitmap', async () => ({ width: 1, height: 1, close() {} }));
+    return loadEngineKit();
+  };
+
+  it('the paint whose shaders were linked ahead outlives the figures it was linked on', async () => {
+    const kit = await load(), f = await field(kit);
+    f.setSolid({ offense: '#2f6fde', defense: '#d9372c' });
+    f.setPlay(view, 0, {}, bodies);
+    const { teams } = f.warmJobs(kit), worn = new Set<any>(), gone: any[] = [];
+    await f.precompile(kit, teams, async (g: any) => { g.traverse((o: any) => { if (!o.isMesh || worn.has(o.material)) return; const m = o.material; worn.add(m); m.addEventListener('dispose', () => gone.push(m)); }); });
+    expect(worn.size, 'one paint a side, nothing in uniform').toBe(2);
+    expect(gone).toEqual([]);
+    f.dispose();
+    expect([...worn].map((m) => gone.includes(m))).toEqual([true, true]);
+  }, 60_000);
+
+  it('a man pre-built once is not built again for the same teams and detail', async () => {
+    const kit = await load(), f = await field(kit);
+    f.setPlay(view, 0, {}, bodies);
+    f.splitWarm = true;
+    const list = [{ team: 0, id: 'a', number: 1, body: bodies.QB1 }, { team: 1, id: 'b', number: 2, body: bodies.DL1 }];
+    const jobs = f.incomingJobs(list, 'far');
+    expect(jobs.length).toBeGreaterThan(0);
+    // The first man only: he is skipped next time, the other is not.
+    for (const j of jobs.slice(0, jobs.length / 2)) j();
+    expect(f.incomingJobs(list, 'far').length).toBe(jobs.length / 2);
+    for (const j of jobs.slice(jobs.length / 2)) j();
+    expect(f.incomingJobs(list, 'far')).toEqual([]);
+    expect(f.incomingJobs(list, 'mid').length).toBe(jobs.length);
+    f.dispose();
+  }, 60_000);
+});

@@ -1016,13 +1016,15 @@ export function runGame(
   let incoming: (() => void)[] = [];
   /** The frame the last slice that built something ran in. */
   let incomingAt = -Infinity;
-  const preBuildIncoming = (nextOffense: 0 | 1): void => {
+  let incomingRest = C.spread.turnoverRestFrames;
+  const preBuildIncoming = (nextOffense: 0 | 1, rest = C.spread.turnoverRestFrames): void => {
+    incomingRest = rest;
     const lu = pauseLineups();
     incoming = lu ? field.incomingJobs(rosterWarmList(lu, nextOffense, C.lean.incoming), C.lean.incomingDetail) : [];
   };
   /** The other units, from the moment the real players are in: spread over the pauses, so the break has little left to build. */
   const preBuildEarly = (): void => {
-    if (C.spread.early) preBuildIncoming(np.offense === 0 ? 1 : 0);
+    if (C.spread.early) preBuildIncoming(np.offense === 0 ? 1 : 0, C.spread.incomingRestFrames);
   };
   const warmKit = (kit: PlayerKit): void => {
     const { jobs, teams } = field.warmJobs(kit);
@@ -1030,7 +1032,7 @@ export function runGame(
     const slice = (): void => {
       if (stopped) return;
       // Not before the field's own first frames (its shaders link then): wait for `afterFrames` of them.
-      if (framesDrawn < C.warm.afterFrames || !sliceDue(curr.phase, framesDrawn - slicedAt, C.spread.holdPhases, C.spread.restFrames)) return later(slice);
+      if (framesDrawn < C.warm.afterFrames || !sliceDue(curr.phase, framesDrawn - slicedAt, drillRun ? [] : C.spread.holdPhases, C.spread.restFrames)) return later(slice);
       slicedAt = framesDrawn;
       perfRun('warm', () => runSlice(jobs, () => performance.now(), C.warm));
       if (jobs.length) return later(slice);
@@ -2157,14 +2159,16 @@ export function runGame(
     sentSteer = { x: 0, y: 0 };
     keys = dealReceiverKeys(curr, K);
     tints = receiverTints(keys, K, lookTints(C.tints, drawnLook()));
+    const kitIn = !!kitReady;
     if (kitReady) {
       const ready = kitReady;
       perfRun('kit swap', () => field.useKit(ready.kit, false, ready.teams));
       kitReady = null;
-      preBuildEarly();
     }
     field.setUnpainted(drillRun ? new Set() : uniformIds(highlight, followedSpots()), false);
     perfRun('line-up', () => field.setPlay(currV, np.offense, jerseysOf(np.onField), figureBodiesOf(np.setup, np.onField), looksOf(Object.fromEntries(Object.entries(np.onField).map(([spot, p]) => [spot, p.id])))));
+    // Once they stand on the field: the pre-build takes the detail most of them are drawn at.
+    if (kitIn) preBuildEarly();
   }
 
   // The lined-up snap a league step hands `newSnap`.
@@ -3667,7 +3671,7 @@ export function runGame(
       if (n === 8) acc = 0;
     }
     // A change of possession's pre-build, one new body a frame at most, never mid-snap.
-    if (incoming.length && sliceDue(curr.phase, framesDrawn - incomingAt, C.lean.incoming.holdPhases, C.spread.incomingRestFrames)) {
+    if (incoming.length && sliceDue(curr.phase, framesDrawn - incomingAt, C.lean.incoming.holdPhases, incomingRest)) {
       const t0 = performance.now();
       perfRun('incoming', () => runSlice(incoming, () => performance.now(), { ...C.warm, sliceMs: C.lean.incomingSliceMs }));
       if (performance.now() - t0 >= C.lean.incomingSliceMs) incomingAt = framesDrawn;

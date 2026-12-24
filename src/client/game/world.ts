@@ -213,6 +213,8 @@ export class FieldPlay {
   lean: LeanWarmConfig = { ...LEAN_WARM, holdLevelPhases: [] };
   /** A man's warm-up as three jobs (`SPREAD_WARM.split`); the replay viewer leaves it off. */
   splitWarm = false;
+  /** The bodies `incomingJobs` has built for these teams' caches (team, body, detail). */
+  private preBuilt: { teams: unknown; keys: Set<string> } = { teams: null, keys: new Set() };
   /** Each man's detail at the last line-up (by player id): a man still on the field is built at it again. */
   private readonly lastDetail = new Map<string, FigureDetail>();
   /** The camera and lens of the last frame drawn (`pickDetail`), to tell the detail a man is drawn at before his figure exists. */
@@ -408,7 +410,16 @@ export class FieldPlay {
     const kit = this.kit, teams = this.teams;
     if (!kit.warm || !teams) return [];
     const d = detail ?? this.commonDetail() ?? this.lean.fallbackDetail;
-    return list.flatMap((w) => warmSteps(kit, () => teams[w.team], () => ({ role: 'OL', number: w.number, skin: SKIN_TONES[0]!, bulk: 0, body: w.body, detail: d }), this.splitWarm));
+    if (this.preBuilt.teams !== teams) this.preBuilt = { teams, keys: new Set() };
+    const done = this.preBuilt.keys;
+    return list.flatMap((w) => {
+      // Built in an earlier pause: nothing left to do for him.
+      const key = `${w.team}|${w.body.heightIn}|${w.body.weightLb}|${w.body.position}|${d}`;
+      if (done.has(key)) return [];
+      const steps = warmSteps(kit, () => teams[w.team], () => ({ role: 'OL', number: w.number, skin: SKIN_TONES[0]!, bulk: 0, body: w.body, detail: d }), this.splitWarm);
+      const last = steps.pop()!;
+      return [...steps, () => { last(); done.add(key); }];
+    });
   }
 
   /** The team on the ball in the play on the field (0 before any). */
@@ -426,6 +437,7 @@ export class FieldPlay {
     if (!last) return;
     const g = new THREE.Group();
     const figs: PlayerFigure[] = [];
+    const own: { mesh: any; material: any }[] = [];
     for (const team of [0, 1] as const) {
       const i = last.view.players.findIndex((p) => this.teamOf(p, last.offense) === team);
       const p = last.view.players[i];
@@ -434,7 +446,10 @@ export class FieldPlay {
       figs.push(fig);
       // In the paint he will wear: the toy look's plastic needs shaders of its own.
       const paint = this.paintOf(p);
-      if (paint) this.heldPaint.push(paintSolid(fig.root, paint));
+      if (paint) {
+        fig.root.traverse((mesh: any) => { if (mesh.isMesh) own.push({ mesh, material: mesh.material }); });
+        this.heldPaint.push(paintSolid(fig.root, paint));
+      }
       g.add(fig.root);
       // Every built level shown, so their shaders link now, not on first use (lazy levels: the one he is drawn at).
       for (const p of fig.detail?.parts ?? []) p.visible = true;
@@ -442,6 +457,8 @@ export class FieldPlay {
     try {
       await compile(g);
     } finally {
+      // Their own materials back first: a figure disposes what its meshes wear, and the paint must outlive it.
+      for (const o of own) o.mesh.material = o.material;
       for (const f of figs) f.dispose();
     }
   }
