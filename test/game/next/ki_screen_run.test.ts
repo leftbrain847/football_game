@@ -1,12 +1,12 @@
 /** Kicking on the real game screen, run headless (../tap_screen_harness.ts): with a finger, with keys, off, and interrupted. */
 import { beforeEach, describe, expect, it } from 'vitest';
-import { hooks, key, press, rec, start, wait } from '../tap_screen_harness';
+import { dom, hooks, key, places, press, rec, start, wait } from '../tap_screen_harness';
 import type { GameState } from '../../../src/game';
 import { startJob } from '../../../src/league';
 import { parityGames } from '../../league/stepper_fixtures';
 import { NEXT_STORE } from '../../../src/client/game/next/panel';
 
-interface KiHooks { spot(down: number, ytg: number, offense?: 0 | 1): void; kick(): { active: boolean }; callKick(call: 'punt' | 'fieldGoal'): void; game(): GameState; stage(): { kind: string; step?: string } }
+interface KiHooks { spot(down: number, ytg: number, offense?: 0 | 1): void; kick(): { active: boolean }; callKick(call: 'punt' | 'fieldGoal'): void; scored(): void; log(): number; game(): GameState; stage(): { kind: string; step?: string } }
 const h = () => hooks as unknown as KiHooks;
 const on = (v: boolean) => localStorage.setItem(NEXT_STORE.key, JSON.stringify({ on: v, off: [] }));
 beforeEach(() => {
@@ -221,5 +221,83 @@ describe('a league game', () => {
     await wait(12000);
     expect(h().kick().active).toBe(false);
     expect(rows()).toBe(taken);
+  });
+});
+
+describe('what a kick leaves behind', () => {
+  it('an extra point put away is the try to pick again, and kicked it counts once', async () => {
+    on(true);
+    await start({ clocked: true, leagueRules: true });
+    for (let i = 0; i < 700 && !(h().stage().kind === 'call' && !h().kick().active); i++) await wait(50);
+    h().scored();
+    await wait(100);
+    const pick = (): void => {
+      const all = (n: unknown): InstanceType<typeof dom.FakeElement>[] => (n && typeof n === 'object' ? [n as InstanceType<typeof dom.FakeElement>, ...((n as { children?: unknown[] }).children ?? []).flatMap(all)] : []);
+      const b = (rec.controls as unknown[]).flatMap(all).find((e) => e.className === 'try-opt')!;
+      for (const f of b.listeners.get('click') ?? []) f({});
+    };
+    pick();
+    await wait(200);
+    expect(h().kick().active).toBe(true);
+    key('Escape');
+    await wait(100);
+    expect(h().kick().active).toBe(false);
+    expect(h().game().try?.option).toBeNull();
+    const n = h().game().log.length;
+    pick();
+    await wait(200);
+    const f = press({ x: 200, y: 600 });
+    await wait(950);
+    f.up();
+    await wait(700);
+    // In the air: nothing is told yet, in the game's log or the play log.
+    expect(h().game().log).toHaveLength(n);
+    const rows = h().log();
+    for (let i = 0; i < 200 && h().game().log.length === n; i++) await wait(50);
+    expect(h().game().log[n]!.playId).toBe('extraPoint');
+    expect(h().log()).toBeGreaterThan(rows);
+    expect(h().game().try).toBeNull();
+  });
+  it('a thumb left on the stick from the snap before does not hold it for ever', async () => {
+    on(true);
+    await start({ clocked: true });
+    const at = places().run;
+    const held = press(at);
+    h().spot(4, 75, 1);
+    await wait(500);
+    expect(h().kick().active).toBe(true);
+    held.up();
+    for (let i = 0; i < 600 && h().stage().kind !== 'call'; i++) {
+      await wait(50);
+      if (h().stage().kind === 'live') {
+        rec.sent.length = 0;
+        const f = press(at);
+        f.move(at.x + 30, at.y - 30);
+        await wait(100);
+        expect((rec.sent as { type: string }[]).some((x) => x.type === 'steer')).toBe(true);
+        f.up();
+        return;
+      }
+    }
+    // Not run back: your next snap's stick is free all the same.
+    expect(h().kick().active).toBe(false);
+  });
+  it('a hold lost with the window is no kick', async () => {
+    on(true);
+    await start({ clocked: true });
+    h().spot(4, 70);
+    await wait(1500);
+    h().callKick('punt');
+    await wait(100);
+    const f = press({ x: 200, y: 600 });
+    await wait(600);
+    f.cancel();
+    await wait(3000);
+    const g = press({ x: 200, y: 600 });
+    await wait(40);
+    g.up();
+    await wait(300);
+    expect(h().kick().active).toBe(true);
+    expect(h().game().log).toHaveLength(0);
   });
 });

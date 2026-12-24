@@ -166,7 +166,8 @@ export class KickPlay {
     this.letGo(now);
   }
   /** The touch was taken away (a call coming in, a pause): the swing is off, nothing is kicked. */
-  cancel(): void {
+  cancel(id: number | null = this.pointer): void {
+    if (id !== this.pointer) return;
     this.pointer = this.thumb = null;
     this.nudge = 0;
     if (!this.done) {
@@ -178,8 +179,9 @@ export class KickPlay {
   key(key: string, pressed: boolean, now: number, repeat = false): boolean {
     if (!this.ask) return false;
     if (key === ' ' || key === 'Enter') {
-      if (pressed && !repeat) this.down(-1, { x: 0, y: 0 }, now);
-      else if (!pressed) this.upAt(-1, now);
+      const id = key === ' ' ? -1 : -2;
+      if (pressed && !repeat) this.down(id, { x: 0, y: 0 }, now);
+      else if (!pressed) this.upAt(id, now);
     } else if (key === 'ArrowLeft' || key === 'ArrowRight') this.nudge = pressed ? (key === 'ArrowLeft' ? -1 : 1) : 0;
     else if (key === 'Escape' && pressed) this.back();
     else return false;

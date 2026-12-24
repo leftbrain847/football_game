@@ -835,7 +835,12 @@ export function runGame(
       const b: HTMLButtonElement = el('button', { className: `pm-act pm-act-${id}`, text: label[id], onClick: () => {
         if (BUTTON_PLACES[id].closes) closeSheet();
         // A kick on the screen is settled before the game is moved under it.
-        if (!['pause', 'camera', 'help', 'sound', 'settings', 'leave'].includes(id)) kick.settle();
+        if (kick.active && !['pause', 'camera', 'help', 'sound', 'settings', 'leave'].includes(id)) {
+          const wasWaiting = kick.waiting;
+          kick.settle();
+          // Change play is the kick put away; and nothing is left to do in a game the kick just ended.
+          if (wasWaiting || stage.kind === 'final') return;
+        }
         run[id]();
       } });
       // Shown but not pressable at the whistle and in the beat before your picker: it takes a timeout once that is up.
@@ -2122,7 +2127,7 @@ export function runGame(
     paceNow = 'free';
     sentPace = 1;
     // A new game (first snap) starts a new log (reps keep none).
-    if (!tut && !repRun && !lg && (!liveLog || game.series.plays === 0)) liveLog = new LiveLog({ seed: game.seed, home: home.id, away: away.id, engine: [engineLayer], ...(opts.ep ? { ep: opts.ep } : {}) });
+    if (!tut && !repRun && !lg && (!liveLog || (game.series.plays === 0 && game.log.length === 0))) liveLog = new LiveLog({ seed: game.seed, home: home.id, away: away.id, engine: [engineLayer], ...(opts.ep ? { ep: opts.ep } : {}) });
     liveLog?.begin();
     // A league snap of yours is lined up again (a new call, an audible): nothing pressed for the last one counts.
     taken.begin();
@@ -2924,7 +2929,11 @@ export function runGame(
   function tryKicked(): boolean {
     const scorer = game.try?.team;
     if (kicking() && game.try?.option?.kick) {
-      showKick('extraPoint', scorer === 0 && !watching);
+      // Changed your mind: the try is yours to pick again.
+      showKick('extraPoint', scorer === 0 && !watching, () => {
+        if (game.try) game = { ...game, try: { ...game.try, option: null } };
+        enter(stage);
+      });
       return true;
     }
     const k = kickTry(game, base, F, lineups, liveLog ?? undefined);
@@ -2940,10 +2949,8 @@ export function runGame(
   // --- Next gameplay: kicks you strike, and every kick drawn (lane KI; ./next/kick.ts) --------------------------------
   /** Whether kicks are played on this screen: the feature on, and a game the screen itself keeps (not the league's steps). */
   function kicking(): boolean { return !lg && !tut && !repRun && nextHas(nextGame, 'ki'); }
-  /** What a kick is kicked under: the features in force, and your press. */
-  function kickLayers(press: KickPress | null = null): DeepPartial<LayeredConfig>[] {
-    return kicking() ? [...nextLayers(nextGame), ...(press ? [{ next: { ki: { press } } }] : [])] : [];
-  }
+  /** What a kick is kicked under: the features in force. */
+  function kickLayers(): DeepPartial<LayeredConfig>[] { return kicking() ? nextLayers(nextGame) : []; }
   /** Fourth down (or late in a half) on your ball: the kicks you can call, with the engine's odds. */
   function kickRow(): HTMLElement[] {
     if (!kicking() || watching) return [];
@@ -2953,14 +2960,20 @@ export function runGame(
   }
   /** Your kick, called: the meter comes up; Back is the picker again. */
   function callKick(call: KickOffer['call']): void {
-    if (!kicking() || stage.kind !== 'call' || watching || kick.active) return;
+    if (stage.kind !== 'call' || watching || kick.active) return;
+    // Turned off since the picker came up: the offer goes.
+    if (!kicking()) return showPicker();
     showKick(call, true, showPicker);
   }
   /** Put a kick on the screen: yours on the meter, theirs struck at once; then the game goes on from it. */
   function showKick(call: KickTaken['call'] | 'kickoff', mine: boolean, back?: () => void): void {
     const before = game;
-    const take = (press: KickPress | null): KickTaken => {
-      const layers = kickLayers(press), log = liveLog ?? undefined;
+    // The features as they are now: a switch turned mid-kick is for the next one.
+    const under = kickLayers(), layersOf = (press: KickPress | null): DeepPartial<LayeredConfig>[] => [...under, ...(press ? [{ next: { ki: { press } } }] : [])];
+    let struck: KickPress | null = null;
+    // Kicked to be drawn, then again with the log once the picture is over (the same kick): the play-by-play never tells first.
+    const take = (press: KickPress | null, log?: LiveLog): KickTaken => {
+      const layers = layersOf(press);
       if (call === 'kickoff') throw new Error('a kickoff that is not run back is not shown');
       return call === 'extraPoint' ? kickTry(before, base, F, lineups, log, layers)! : kickDown(before, base, F, call, lineups, log, layers);
     };
@@ -2968,18 +2981,19 @@ export function runGame(
     const from = call === 'extraPoint' ? game.try!.after : game.series;
     let k: KickTaken | null = null, p: KickToReturn | null = null;
     putKickUp({
-      call, team, from, mine, config: resolveConfig(base, ...kickLayers()),
+      call, team, from, mine, config: resolveConfig(base, ...under),
       decide: (press) => {
+        struck = press;
         // A punt that is run back is played from the catch: the game moves on when the return is over.
-        p = call === 'kickoff' ? kickoffToReturn(before, base, kickLayers()) : call === 'punt' ? puntToReturn(before, base, lineups, kickLayers(press)) : null;
-        if (p) return { done: { kick: p.kick, seed: p.seed, from, struck: p.struck }, config: resolveConfig(base, ...kickLayers(press)) };
+        p = call === 'kickoff' ? kickoffToReturn(before, base, under) : call === 'punt' ? puntToReturn(before, base, lineups, layersOf(press)) : null;
+        if (p) return { done: { kick: p.kick, seed: p.seed, from, struck: p.struck }, config: resolveConfig(base, ...layersOf(press)) };
         k = take(press);
-        return { done: k, config: resolveConfig(base, ...kickLayers(press)), ret: { yds: k.kick.kind === 'punt' ? k.kick.returnYds : 0 } };
+        return { done: k, config: resolveConfig(base, ...layersOf(press)), ret: { yds: k.kick.kind === 'punt' ? k.kick.returnYds : 0 } };
       },
       onDone: () => {
         if (p) return lineUpReturn(p);
         if (!k) return;
-        game = k.game;
+        game = take(struck, liveLog ?? undefined).game;
         const good = k.kick.kind !== 'punt' && k.kick.good, ours = team === 0;
         hud.showBanner(`${ours ? home.abbreviation : away.abbreviation}: ${k.record.headline}`, withClockNote(k.record.detail), good ? (ours ? 'good' : 'bad') : 'plain', F.resultHoldMs);
         afterKick();
@@ -3002,6 +3016,8 @@ export function runGame(
     const yds = call === 'extraPoint' ? config.specialTeams.extraPoint.distanceYds : fieldGoalDistance(from.drive.yardsToGoal, config);
     const what = call === 'punt' ? 'Punt' : call === 'kickoff' ? 'Kickoff' : call === 'extraPoint' ? 'Extra point' : `${Math.round(yds)}-yard field goal`;
     const T = config.specialTeams.punt;
+    // A thumb or a key still down from the last snap is let go of: the kick has the touches until it is over.
+    blur();
     // Nothing left dimmed or named from a snap still being shown.
     hud.snapFade(false);
     faceCam.classList.remove('on');
@@ -3825,7 +3841,7 @@ export function runGame(
     // A kick has the field, the camera and the thumb until it is over (./next/kick.ts); the game waits under it.
     if (kick.active) {
       if (paused()) kick.cancel();
-      else kick.frame(now, dtS * gameSpeed);
+      if (!replay.open) kick.frame(now, paused() ? 0 : dtS * gameSpeed);
       raf = requestAnimationFrame(frame);
       return;
     }
@@ -4591,7 +4607,7 @@ export function runGame(
   }
   /** A touch the browser took back (a system gesture, a call): it never throws, snaps or drops a control. */
   function cancel(e: PointerEvent): void {
-    if (kick.active) return kick.cancel();
+    if (kick.active) return kick.cancel(e.pointerId);
     const id = e.pointerId;
     clearPress(id);
     padTouches.delete(id);
@@ -4607,6 +4623,7 @@ export function runGame(
     touches.delete(id);
   }
   function blur(): void {
+    kick.cancel();
     held.clear();
     aiming = null;
     sling = null;
@@ -4715,6 +4732,11 @@ export function runGame(
       game = { ...newGame(seed, base, !!game.clock), series: game.series.plays ? game.series : newGame(seed, base).series };
       enter({ kind: 'call' });
     };
+    hooks['scored'] = () => {
+      game = { ...game, try: { team: 0, after: { ...game.series, drive: { ...game.series.drive, offense: 1, plays: 0 } }, option: null } };
+      enter({ kind: 'call' });
+    };
+    hooks['log'] = () => liveLog?.wh.plays.length ?? 0;
     hooks['kick'] = () => kick;
     hooks['callKick'] = callKick;
     hooks['send'] = (input: PlayerInput) => pending.push(input);
