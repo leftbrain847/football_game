@@ -88,6 +88,8 @@ export class KickPlay {
   constructor(private readonly host: KickHost, private readonly look = KICK_LOOK) {}
 
   get active(): boolean { return this.ask !== null; }
+  /** Struck: the picture is on its way to an ending the player hasn't seen. */
+  get inAir(): boolean { return this.ask !== null && this.done !== null; }
   /** Yours, still on the meter, and the call can be changed (your staff's in a league game can't). */
   get waiting(): boolean { return !!this.ask?.onBack && this.done === null; }
 

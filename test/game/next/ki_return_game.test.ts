@@ -180,6 +180,7 @@ describe('the game after a return', () => {
       expect(r.game.series.score).toEqual([0, 2]);
       return;
     }
+    throw new Error('no punt was returned');
   });
   it('the play-by-play says what it was', () => {
     const p = overtime([3, 0], [1, 0]), log = new LiveLog({ seed: 1, home: you, away: them, engine: [{}] }), { np, s, events } = run(p, true, log);

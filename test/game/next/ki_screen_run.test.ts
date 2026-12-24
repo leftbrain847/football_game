@@ -382,6 +382,21 @@ describe('your kickoff, behind late', () => {
     expect(cards()).toHaveLength(0);
     expect(h().stage()).toEqual({ kind: 'theirs', step: 'call' });
   });
+  it('the keys answer it: 1 is deep, 2 is onside, and nothing else calls a defense under it', async () => {
+    on(true);
+    await start({ clocked: true });
+    h().behind();
+    await wait(200);
+    key('5');
+    key('s');
+    await wait(100);
+    expect(cards()).toHaveLength(2);
+    key('2');
+    await wait(200);
+    expect(h().kick().active).toBe(true);
+    for (let i = 0; i < 300 && h().kick().active; i++) await wait(50);
+    expect(h().game().log.at(-1)!.playId).toBe('onsideKick');
+  });
   it('off: no question', async () => {
     on(false);
     await start({ clocked: true });

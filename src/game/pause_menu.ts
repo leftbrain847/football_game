@@ -106,6 +106,8 @@ export function spotWords(yardsToGoal: number, length: number): string {
   return yardsToGoal === half ? 'midfield' : yardsToGoal > half ? `own ${Math.round(length - yardsToGoal)}` : `opp ${Math.round(yardsToGoal)}`;
 }
 
+/** A kickoff that went less than this was an onside kick, in yards. */
+const ONSIDE_MAX_YDS = 25;
 /** The kick returns by their snap's id. */
 const RETURN_NAMES: Readonly<Record<string, string>> = { [RETURN_PLAY_ID.punt]: 'Punt return', [RETURN_PLAY_ID.kickoff]: 'Kick return' };
 
@@ -116,7 +118,7 @@ export function pbpLine(wh: Warehouse, i: number, abbr: readonly [string, string
   const where = spotWords(at('yardsToGoal'), length);
   if (at('kind') >= KICK_KIND) {
     const good = (at('outcome') & 1) === 1, yds = Math.round(at('kickYds') / 100);
-    const text = kind === 'punt' ? `Punt · ${yds} yards` : kind === 'fieldGoal' ? `${yds}-yard field goal ${good ? 'good' : 'no good'}` : kind === 'extraPoint' ? `Extra point ${good ? 'good' : 'no good'}` : 'Kickoff';
+    const text = kind === 'punt' ? `Punt · ${yds} yards` : kind === 'fieldGoal' ? `${yds}-yard field goal ${good ? 'good' : 'no good'}` : kind === 'extraPoint' ? `Extra point ${good ? 'good' : 'no good'}` : at('layer') >= 0 && yds > 0 && yds < ONSIDE_MAX_YDS ? `Onside kick · ${good ? 'recovered' : 'the receivers have it'}` : 'Kickoff';
     return { row: i, offense, situation: `${who} · ${kind === 'kickoff' ? 'kickoff' : where}`, text, big: good && (kind === 'fieldGoal'), replay: 'none' };
   }
   const p = wh.programs[at('program')]!, name = p.kind === 'program' ? p.program.name : pretty(p.id);

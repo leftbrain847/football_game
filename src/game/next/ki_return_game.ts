@@ -133,7 +133,7 @@ export function onsideTime(g: GameState, base: GameConfig, person: boolean): boo
 
 /** An onside kick, kicked: the engine's (`kickoff` under `next.ki.onside`), the game after it, its log row and its words. */
 export function kickOnside(g: GameState, base: GameConfig, flow: Pick<FlowConfig, 'drivesPerTeam' | 'theirDrives' | 'snapLimit'>, log?: LiveLog, layers: Layers = []): { game: GameState; record: PlayRecord; kick: KickResult; seed: number; from: GameState['series'] } {
-  const under: Layers = [...layers, { next: { ki: { onside: true } } }], cfg = resolveConfig(base, ...under), receiver = g.series.drive.offense;
+  const under: Layers = [...layers, { next: { ki: { enabled: true, onside: true } } }], cfg = resolveConfig(base, ...under), receiver = g.series.drive.offense;
   const seed = kickoffSeed(g), k = kickoff(g.series, cfg, seed);
   log?.kick(g, 'kickoff', seed, undefined, k, under);
   const record: PlayRecord = { offense: receiver === 0 ? 1 : 0, playId: ONSIDE_ID, outcome: 'continue', yards: 0, headline: k.kick.good ? 'Onside kick recovered!' : 'Onside kick', detail: k.kick.good ? '' : 'The receivers fall on it' };

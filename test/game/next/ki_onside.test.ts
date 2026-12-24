@@ -4,6 +4,7 @@ import { DEFAULT_GAME_CONFIG, kickoff, resolveConfig, startSeries, type DeepPart
 import { DEFAULT_SCREEN, LiveLog, newGame, simTheirDrive, type GameState } from '../../../src/game';
 import { kickOnside, kickoffDue, onsideTime } from '../../../src/game/next/ki_return_game';
 import { ENGINE_FOURTH } from '../../../src/game/next/ki_offer';
+import { pbpLine } from '../../../src/game/pause_menu';
 import { recomputeKick } from '../../../src/league';
 import { COL, kickCheck } from '../../../src/league/playlog';
 
@@ -48,6 +49,7 @@ describe('an onside kick', () => {
       kickOnside(scored(s, [10, 14]), base, flow, log, on);
       const a = recomputeKick(log.wh, 0);
       expect(kickCheck(a.kick, a.after)).toBe(log.wh.plays[0]![COL.check]);
+      expect(pbpLine(log.wh, 0, ['H', 'A'], 100).text).toBe(`Onside kick · ${a.kick.good ? 'recovered' : 'the receivers have it'}`);
     }
   });
 });
@@ -58,6 +60,11 @@ describe('Sim drive', () => {
     return simTheirDrive({ ...g, series: { ...g.series, drive: { ...g.series.drive, offense: 1 } } }, base, flow, null, undefined, null, null, kicks).records;
   });
   it('off: the same drive as before, with no kick; on: a team with no staff punts and kicks', () => {
+    const before = Array.from({ length: 12 }, (_, s) => {
+      const g = newGame(s, base, true);
+      return simTheirDrive({ ...g, series: { ...g.series, drive: { ...g.series.drive, offense: 1 } } }, base, flow).records;
+    });
+    expect(drives(null)).toEqual(before);
     const off = drives(null).flat(), with1 = drives({ ...ENGINE_FOURTH, layers: on }).flat();
     expect(off.some((r) => r.playId === 'punt' || r.playId === 'fieldGoal')).toBe(false);
     expect(with1.some((r) => r.playId === 'punt' || r.playId === 'fieldGoal')).toBe(true);

@@ -747,7 +747,7 @@ export function runGame(
   let untold: number | null = null;
   const pauseLog = (): Warehouse | null => {
     const wh = lg ? lg.view().log : liveLog?.wh ?? null;
-    return wh && untold !== null && kick.active ? { ...wh, plays: wh.plays.slice(0, untold) } : wh;
+    return wh && untold !== null && kick.inAir ? { ...wh, plays: wh.plays.slice(0, untold) } : wh;
   };
   // --- Save to reel (src/client/film/save_play.ts, loaded on the tap): a snap of this game's log, onto the device's shelf.
   // While its sheet is up the game is held and the keys are the sheet's.
@@ -804,7 +804,7 @@ export function runGame(
   /** Where the game is, for the menu's buttons (src/game/hud_buttons.ts). */
   function menuState(): MenuState {
     // A kick on the screen: on the meter it is a call you can change; struck, it plays out.
-    const at = kick.active ? (kick.waiting ? 'presnap' : 'live') : stage.kind === 'theirs' ? (({ call: 'theirsCall', presnap: 'theirsPresnap', live: 'theirsLive', result: 'theirsResult' }) as const)[stage.step]
+    const at = onsideOpen ? 'tryPick' : kick.active ? (kick.waiting ? 'presnap' : 'live') : stage.kind === 'theirs' ? (({ call: 'theirsCall', presnap: 'theirsPresnap', live: 'theirsLive', result: 'theirsResult' }) as const)[stage.step]
       : stage.kind === 'call' ? (game.try && !game.try.option && !watching ? 'tryPick' : 'call')
       : stage.kind === 'presnap' || stage.kind === 'live' || stage.kind === 'result' ? stage.kind : 'final';
     return {
@@ -2304,6 +2304,7 @@ export function runGame(
     recalled = false;
     if (quarterCardBefore(s)) return;
     returning = null;
+    onsideOpen = false;
     kick.drop();
     stage = s;
     // Every new snap starts centered, the dial back at its default (Change play is the same snap).
@@ -2928,12 +2929,18 @@ export function runGame(
 
   // The kickoff you chose to kick deep, by the log's length then: asked once.
   let deepAt: number | null = null;
+  // The last kickoff that was a touchback, the same way; and whether the question is up.
+  let settledAt: number | null = null, onsideOpen = false;
+  const pickDeep = (): void => { onsideOpen = false; deepAt = game.log.length; enter(stage); };
+  /** Onside, unless Kicking was turned off since the question came up: then the kickoff is today's. */
+  const pickOnside = (): void => { onsideOpen = false; if (kicking()) showOnside(); else pickDeep(); };
   function showOnsidePicker(): void {
+    onsideOpen = true;
     const card = (label: string, detail: string, go: () => void): HTMLElement => el('button', { className: 'try-opt', onClick: () => { if (!kick.active) go(); } }, [el('b', { text: label }), el('span', { text: detail })]);
     const chance = Math.round(cfg0Of().next.ki.onsideKick.recoverChance * 100);
     hud.controls(el('div', { className: 'picker try-picker' }, [el('div', { className: 'picker-head' }, [el('span', { className: 'picker-title', text: 'Your kickoff' })]), el('div', { className: 'kick-offers' }, [
-      card('Kick deep', 'play defense', () => { deepAt = game.log.length; enter(stage); }),
-      card('Onside', `${chance}% to get it back`, () => showOnside()),
+      card('Kick deep', 'play defense', pickDeep),
+      card('Onside', `${chance}% to get it back`, pickOnside),
     ])]));
     hud.setHint('');
   }
@@ -2954,17 +2961,22 @@ export function runGame(
   /** The kickoff that starts this drive, when it is one that is run back: shown, then played from the catch. */
   function kickoffRunBack(): boolean {
     if (!kicking() || !kickoffDue(game)) return false;
+    // Settled already: a touchback (Watch or Take over pressed since doesn't kick it again).
+    if (settledAt === game.log.length) return false;
     const yourKick = game.series.drive.offense === 1;
     // Behind in the last quarter, the kickoff is yours to call: deep, or onside.
     if (yourKick && !watching && deepAt !== game.log.length && onsideTime(game, base, true)) {
       showOnsidePicker();
       return true;
     }
-    if ((!yourKick || watching) && onsideTime(game, base, false)) {
+    if ((!yourKick || (watching && deepAt !== game.log.length)) && onsideTime(game, base, false)) {
       showOnside();
       return true;
     }
-    if (!kicking() || !kickoffToReturn(game, base, kickLayers())) return false;
+    if (!kickoffToReturn(game, base, kickLayers())) {
+      settledAt = game.log.length;
+      return false;
+    }
     showKick('kickoff', false);
     return true;
   }
@@ -4508,6 +4520,12 @@ export function runGame(
     // The difficulty sheet takes the keys while it's open; Escape closes it.
     if (sheetAt !== null) {
       if (e.key === 'Escape') closeSheet();
+      return;
+    }
+    // Deep or onside: 1 or 2, and nothing else until it is answered.
+    if (onsideOpen) {
+      if (e.key === '1') pickDeep();
+      else if (e.key === '2') pickOnside();
       return;
     }
     if (kick.active) {
