@@ -42,8 +42,8 @@ function threatsTo(state: PlayState, qb: Stone, config: ResolvedConfig): Threat[
     const r = state.disks.find((d) => d.id === id);
     if (!r) continue;
     const near = det.hypot(r.pos.x - qb.pos.x, r.pos.y - qb.pos.y);
-    // A man easing off him is no threat, however near.
-    const closing = near > 0 ? ((qb.pos.x - r.pos.x) * (r.vel.x - qb.vel.x) + (qb.pos.y - r.pos.y) * (r.vel.y - qb.vel.y)) / near : 0;
+    // A man running away from him is no threat, however near (by the man's own run: a passer who outpaces him still feels him).
+    const closing = near > 0 ? ((qb.pos.x - r.pos.x) * r.vel.x + (qb.pos.y - r.pos.y) * r.vel.y) / near : 0;
     if (closing > -F.easingYdsPerS && near <= (engagementOf(line, id) ? F.blockedYds : F.feelYds) * feel) out.push({ x: r.pos.x, y: r.pos.y, vx: r.vel.x, vy: r.vel.y });
   }
   return out;

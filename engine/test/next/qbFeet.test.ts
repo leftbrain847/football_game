@@ -29,6 +29,10 @@ describe('the drop fits the play (next.qb.feet.drop)', () => {
   it('a person’s passer keeps the drop he knows', () => {
     for (const id of ['slants', 'fourVerticals']) expect(dropOf(person, id)).toBe(dropOf(fullConfig({ qb: { policy: 'player' } }), id));
   });
+  it('`feet.enabled` false is the book’s drop', () => {
+    const none = { next: { qb: { enabled: true, feet: { enabled: false } } } };
+    expect(dropOf(quiet(none), 'slants')).toBe(dropOf(quiet({}), 'slants'));
+  });
   it('a boot keeps its own path', () => {
     expect(snapped(ai, 'paBoot').disks.find((d) => d.role === 'QB')!.path).toEqual(snapped(off, 'paBoot').disks.find((d) => d.role === 'QB')!.path);
   });
@@ -36,13 +40,13 @@ describe('the drop fits the play (next.qb.feet.drop)', () => {
 
 describe('he moves off the rush (next.qb.feet)', () => {
   /** He is set in the pocket at a moment he reads the rush, with one man at `at` from him moving at `vel`. */
-  const facing = (at: Vec, vel: Vec, o: { cfg?: ResolvedConfig; blocked?: boolean; x?: number; move?: Vec } = {}): Vec => {
+  const facing = (at: Vec, vel: Vec, o: { cfg?: ResolvedConfig; blocked?: boolean; x?: number; move?: Vec; vel?: Vec; awareness?: number; atMs?: number; run?: true } = {}): Vec => {
     const cfg = o.cfg ?? ai, s = idle(snapped(cfg), 5, cfg), qb = holder(s)!, id = s.line!.rushers[0]!;
     const pos = { x: s.spotX + (o.x ?? 0), y: s.losY - 7 };
     const t: PlayState = {
-      ...s, timeMs: s.snapTimeMs! + 1200, qb: { ...s.qb, windup: null, ...(o.move ? { move: o.move } : {}) },
+      ...s, timeMs: s.snapTimeMs! + (o.atMs ?? 1200), ...(o.run ? { call: { type: 'run', runId: 'insideZone', dir: 1 } as const } : {}), qb: { ...s.qb, windup: null, ...(o.move ? { move: o.move } : {}) },
       line: { ...s.line!, rushers: [id], engagements: o.blocked ? [{ rusherId: id, blockerIds: ['o5'], contact: pos, sinceMs: 0, drive: null }] : [] },
-      disks: s.disks.map((d) => (d.id === qb.id ? { ...d, pos, vel: { x: 0, y: 0 } } : d.id === id ? { ...d, pos: { x: pos.x + at.x, y: pos.y + at.y }, vel } : d)),
+      disks: s.disks.map((d) => (d.id === qb.id ? { ...d, pos, vel: o.vel ?? { x: 0, y: 0 }, ratings: { ...d.ratings, ...(o.awareness === undefined ? {} : { awareness: o.awareness }) } } : d.id === id ? { ...d, pos: { x: pos.x + at.x, y: pos.y + at.y }, vel } : d)),
     };
     return pocketFeet(t, holder(t)!, cfg).qb.move ?? { x: 0, y: 0 };
   };
@@ -68,6 +72,19 @@ describe('he moves off the rush (next.qb.feet)', () => {
   it('a man easing off him is no threat, however near', () => {
     expect(facing({ x: 2.6, y: 0.5 }, { x: 3, y: 0 })).toEqual({ x: 0, y: 0 });
     expect(facing({ x: 2.6, y: 0.5 }, { x: -3, y: 0 })).not.toEqual({ x: 0, y: 0 });
+  });
+  it('outrunning a slow man, he keeps going', () => {
+    const o = { vel: { x: -3, y: 0 }, move: { x: -1, y: 0 } };
+    expect(facing({ x: 2.4, y: 0 }, { x: -1.5, y: 0 }, o)).toEqual({ x: -1, y: 0 });
+  });
+  it('an aware passer feels him sooner; he reads the rush every `thinkMs`; never on a run', () => {
+    const far = { x: 5.4, y: 0.5 }, vel = { x: -6, y: 0 };
+    expect(facing(far, vel, { awareness: 99 })).not.toEqual({ x: 0, y: 0 });
+    expect(facing(far, vel, { awareness: 5 })).toEqual({ x: 0, y: 0 });
+    const at = (atMs: number, thinkMs: number) => facing({ x: 3, y: 0.5 }, { x: -3, y: 0 }, { atMs, cfg: fullConfig({ next: { qb: { enabled: true, feet: { thinkMs } } } }) }).x;
+    expect(at(1250, 1000)).toBe(0);
+    expect(at(1000, 1000)).toBeLessThan(0);
+    expect(facing({ x: 3, y: 0.5 }, { x: -3, y: 0 }, { run: true })).toEqual({ x: 0, y: 0 });
   });
   it('his limits: up no nearer than `upToYds`, back no deeper than `backToYds`, room enough and he stands', () => {
     const F = (o: object) => fullConfig({ next: { qb: { enabled: true, feet: o } } });

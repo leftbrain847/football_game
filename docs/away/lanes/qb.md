@@ -12,7 +12,8 @@
 - 21:44 | `qb-slow_frame_events`: one-off motions survive a late frame. Ready, waits its turn.
 - 22:00 | Took PD's worst thing 2, "every sack loses exactly 7 yards" (MQ has no branch yet). Cause: every pass in the book has one drop, 5 to 7.1 yards, and the passer then stands still.
 - 22:15 | Fixed on `qb-pocket_feet`, behind `next.qb`: the computer's drop fits the play and he moves off the rush. Sacks at 7 yards: 94% to 36%, box score level. Tried and dropped: holding the ball while he slides clear (7 sacks a game). MQ still has item 34 whole.
-- 22:25 | Its review FAILED it: with OL's pocket on, boots were cut short, and a harmless man easing off could walk him into sacks. Both fixed and tested in whole plays; second review running.
+- 22:25 | Its review FAILED it: with OL's pocket on, boots were cut short. Fixed and tested in whole plays. Second review: pass with nits. (It took back "a harmless man can cost him": that man was a real blitzer.) A small stutter when he outruns a slow man is fixed too.
+- 22:33 | #429 went green at 22:28 but main had moved and it conflicted. Rebased, retested, queued again.
 
 ## For the guide
 - **IN or DU:** on `in-all_features` (without any of my branches) 4 tests in `test/game/next/du_pad.test.ts` fail: "not blocked, the pad acts as the finger lands" and "a thumb waiting on the pad", upright and sideways. DU's press no longer reaches the engine there.
