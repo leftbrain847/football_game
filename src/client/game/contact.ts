@@ -356,7 +356,7 @@ export class Contacts {
               const to = runBack(m.at, s, simMps.get(m.id) ?? 0, dtS, steps);
               if (lying) this.risen.add(m.id);
               m.back = true;
-              if (to) put({ root: to, force: null });
+              if (to) put({ root: to, force: lying && view.phase !== 'live' && this.pick.next?.enabled && this.pick.next.whistle.enabled ? { action: 'idle' } : null });
               return to !== null;
             }
             if (st.stage === 'done') return false;
