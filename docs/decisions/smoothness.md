@@ -20,12 +20,14 @@ J, 2026-12-18: no stall before the snap or after the whistle. Lane PF of the 202
 
 One run each, so the times are rough; the draw calls and programs are exact.
 
-Building the players, two 8-play runs each, other work running on the machine, so only the pattern counts:
+Building the players, two 8-play runs each. Other work was running on the machine, more of it during the first pair, so the gaps matter more than the averages:
 
-| Frame gaps over 100 ms | Before (shadow fix only) | After |
+| Frames that took over 100 ms | Shadow fix only | With the spread-out building |
 | --- | --- | --- |
-| First live play | 0 and 4 | 0 and 0 |
-| Your whistle to the next picker | 12 and 6 | 0 and 1 |
-| Worst gap in their picker | 783 and 100 ms | 117 and 150 ms |
+| In your picker | 4 and 6 | 4 and 5 |
+| Lined up, before your snap | 3 and 7 | 0 and 0 |
+| First live plays | 0 and 4 | 0 and 0 |
+| After your whistle | 12 and 6 | 0 and 0 |
+| In their picker | 5 and 0 | 1 and 0 |
 
-The first line-up with the real players went from about 240 ms of building to about 65 ms (one profiled run each).
+Left: the picker of the first two plays (one-off tables, the first bodies, and the first line-up with the real players at about 170 ms).
