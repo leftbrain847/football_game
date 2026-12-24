@@ -3202,6 +3202,7 @@ export function runGame(
       if (ch) hud.setHint(say(ch), true);
     } else if (!prev.yac && curr.yac && yours() && !watching && curr.phase === 'live') {
       if (carries < MV.hintCarries) hud.setHint(touchFirst ? sideWords(MV.hint.touch, controlsSide) : MV.hint.keys);
+      else hud.setHint(''); // the line's hint ("tap to pitch it") is over once he has the ball
       carries++;
     }
     const only = lesson()?.onlyDot ?? null;
