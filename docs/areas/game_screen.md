@@ -143,7 +143,9 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - `kickDown` (session.ts) kicks on any down, for you or an AI staff (`aiKick` calls it); it, `aiKick` and `kickTry` take `layers` (your press, `next.ki`), kept on the kick's log row, and hand back the kick, its seed and where it was kicked from. Test: `test/game/next/ki_session.test.ts`.
 
 ### WX
-- Stamina (`src/game/next/wx_stamina.ts`): pool of energy per man, tallied in `tick`, settled at the whistle, sent as a layer (league snaps: `LayersFor`'s `peeked`). Simmed drives tire nobody; a watched league snap's rest lands one snap late. "winded" shows on the receiver's route chips only.
+- Stamina (`src/game/next/wx_stamina.ts`): pool of energy per man, tallied in `tick`, settled at the whistle, sent as a layer (league snaps: `LeagueGame.conditions`). Simmed drives tire nobody; a watched league snap's rest lands one snap late. "winded" shows on the receiver's route chips only.
+- Weather (`src/game/next/wx_weather.ts`): the sky comes from the game's seed (`skyNow` in screen.ts), its layer goes on every snap played or watched in quick play and on snaps you play in a league game; rain and snow are drawn on the 2D overlay (`src/client/game/next/weather.ts`); one line over the picker on a drive's first snap. Never in lessons, reps, Oklahoma Run or shared levels. Test: `test/game/next/wx_weather.test.ts`.
+- Known: a league snap you only watch is the sim's own, so its sky is drawn but changes nothing.
 
 ### AN
 - Tackles (item 19): big hits, a wrapped man dragged, a second man in, one on the pile. `src/game/contact_next.ts` picks, `src/client/game/contact_gang.ts` places the extra bodies, numbers in `src/game/contact_next_config.ts`. Off unless the Next gameplay master switch is on (`FieldPlay.setNextContacts`, set each line-up and in the pause replay); Watch in 3D and Film stay as they were.

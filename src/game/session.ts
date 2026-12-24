@@ -99,6 +99,8 @@ export interface GameState {
    * stops. Absent: off.
    */
   hurry?: boolean;
+  /** A league game: this gap ran with the hurry-up that you have since turned off (its clock is saved; stamina rests as hurried). */
+  hurried?: boolean;
   /**
    * The game as it stood before the last `betweenSnaps` (and what you chose in it), so your timeout or hurry-up pressed
    * while you call the next play runs that gap again with your choice in place of your coach's rule. None: no gap yet.

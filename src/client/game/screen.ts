@@ -281,7 +281,7 @@ import { DEFAULT_NEXT_SETTINGS, nextHas, NEXT_FEATURES, nextLayers } from '../..
 import { catchCallout, catchPadWords, catchWay, DEFAULT_CATCH_PAD } from '../../game/next/ct_pad';
 import { DEFAULT_DU_PAD, duArms, duCallout, duChoices, duHelp, duInput, duSwipe, duWords } from '../../game/next/du_pad';
 import { drawDuBall, drawDuCue, drawDuTap } from './next/du_draw';
-import { CLEAR_SKY, skyFor, skyLayers, skyWords, type GameSky } from '../../game/next/wx_weather';
+import { CLEAR_SKY, skyFor, skyLayers, skyWords, slantOf, type GameSky } from '../../game/next/wx_weather';
 import { drawPrecip } from './next/weather';
 import { luminance } from '../../game/team_paint';
 import { qbBodyCue, qbBodyNote } from '../../game/next/qb_cue';
@@ -1347,10 +1347,12 @@ export function runGame(
   };
   let boardMemo: { look: typeof fieldLook; light: boolean } | null = null;
   const lightBoard = (): boolean => (boardMemo?.look === fieldLook ? boardMemo : (boardMemo = { look: fieldLook, light: luminance(drawnLook().venue.background) > 0.4 })).light;
-  // The weather in a line over the picker on a drive's first snap (the wind turns round with the ball); else empty.
-  const skyHint = (): string => (!watching && game.series.drive.plays === 0 ? skyWords(skyNow(), game.series.drive.offense, base) : '');
   // Stamina (lane WX, src/game/next/wx_stamina.ts): games only, never a shared level, the tutorial or reps.
   const stamina = new StaminaTrack(() => !shared && !opts.tutorial && !opts.rep && !opts.drill && nextHas(nextGame, 'wx'));
+  // The weather in a line over the picker until this drive's first hike under it (the wind turns round with the ball).
+  let skySaid = '';
+  const skyKey = (): string => `${game.seed}:${game.series.drive.offense}:${game.drives[game.series.drive.offense]}:${skyNow().sky}`;
+  const skyHint = (): string => (!watching && skyKey() !== skySaid ? skyWords(skyNow(), game.series.drive.offense, base) : '');
   // The tutorial's test setup: who plays each spot of the lessons (stored, so a scenario runs again).
   let testSetup = loadTestSetup(diffStore, bzTestSetup(DEFAULT_TEST_SETUP, true));
   /** What a snap plays of a stored setup: held to today's limits unless every body size is on. */
@@ -1513,12 +1515,15 @@ export function runGame(
     return [...(type ? [difficultyLayer(base, difficulty, axisOfPlay(type), side)] : []), ...late];
   };
   /** The screen's layers on a league snap you play (`LeagueGame.lineUp`), as on any snap played here: difficulty, pace, run realism. */
-  const leagueLayers: LayersFor = (type, side, peeked) => [...(type ? [difficultyLayer(base, difficulty, axisOfPlay(type), side)] : []), ...paceLayers(), ...realismLayers(), ...skyLayers(skyNow(), side === 'offense' ? 0 : 1, base),
-    ...(peeked?.kind === 'snap' ? stamina.layers({ offense: lg!.side(peeked.snap.offense), config: peeked.snap.config, onField: peeked.snap.onField }, lg!.state(peeked)) : [])];
+  const leagueLayers: LayersFor = (type, side) => [...(type ? [difficultyLayer(base, difficulty, axisOfPlay(type), side)] : []), ...paceLayers(), ...realismLayers()];
+  // Conditions (lane WX) go on every league snap you play, whatever lines it up: the picker's peek, a call, a card.
+  // The tired men of the snap just peeked go with the weather's layer (stamina).
+  if (lg) lg.conditions = (side, peeked) => [...skyLayers(skyNow(), side === 'offense' ? 0 : 1, base),
+    ...(peeked.kind === 'snap' ? stamina.layers({ offense: lg.side(peeked.snap.offense), config: peeked.snap.config, onField: peeked.snap.onField }, lg.state(peeked)) : [])];
   /** Your named carrier on a league snap: a non-back needs `run.carrierRoles` (a layer, logged in `dim_layer`), unless the design already adds it. Only a chosen non-back adds anything, so default snaps stay as they were. */
   /** The picker's id of the play being lined up (set by `call`). */
   let calling = '';
-  const carrierLeagueLayers: LayersFor = (type, side, peeked) => [...leagueLayers(type, side, peeked), ...(side === 'offense' ? carrierLayers(carrier?.role ?? null, carrierIdOf(designOf(calling)?.program)) : [])];
+  const carrierLeagueLayers: LayersFor = (type, side) => [...leagueLayers(type, side), ...(side === 'offense' ? carrierLayers(carrier?.role ?? null, carrierIdOf(designOf(calling)?.program)) : [])];
   let playId = '';
   // The AI's brain: its staff's (franchise games), else the engine's callers. Never in the tutorial or reps.
   const ai: AiCaller | null = opts.staff && !opts.tutorial && !opts.rep ? staffCaller(opts.staff) : null;
@@ -2779,7 +2784,7 @@ export function runGame(
     }
     hud.controls(hud.easeIn(easeMs, F.pickerRisePx, hud.defensePicker(`Defense · ${trySituation(game) ?? downAndDistance(d.down, d.distance, d.yardsToGoal)} · ${ballOn(d.yardsToGoal, away.abbreviation, home.abbreviation, sport.field.lengthYds)}`, cards, callDefense)));
     const sky = skyHint();
-    if (sky) hud.setHint(sky);
+    if (sky) hud.setHint(defPlays < C.hintPlays ? `Pick a defense · ${sky}` : sky);
     else hint('Pick a defense');
   }
 
@@ -3125,6 +3130,7 @@ export function runGame(
   function onSnapped(): void {
     deck.clear();
     snapMs = curr.snapTimeMs ?? curr.timeMs;
+    skySaid = skyKey();
     selectedId = null;
     stage = advance(stage, { type: 'snapped' });
     // The turn made before this snap holds from here. A thumb still on the stick or the seconds is done: lift it first.
@@ -4419,7 +4425,7 @@ export function runGame(
     const inPocket = !watching && yours() && momentOf(curr) === 'throw';
     const hidden = underRoutes(), rushed = rushNow();
     hud.drawDial(!hidden && (controlsOn || carrying) ? dialCentre() : null, thumb?.knob ?? turnTouch?.knob ?? null, T.dial.radiusPx, dpr(), carrying || !!turnTouch, pace.stick && !inPocket ? { innerR: T.dial.radiusPx * DEFAULT_STICK_PACE.innerShare, sprint: !!thumb && paceNow === 'sprint' } : null, inPocket ? POCKET_STICK_LOOK : DEFAULT_STICK_LOOK, C.pad);
-    drawPrecip(hud.overlay, skyNow(), np.offense, performance.now() / 1000, lightBoard());
+    drawPrecip(hud.overlay, skyNow(), slantOf(skyNow(), np.offense, base) * (flipDeg() ? -1 : 1), performance.now() / 1000, lightBoard());
     // Under the controls drawn from here on.
     drawStars(w, h);
     if (throwControl === 'sling') drawSlingRingNow(w, h, performance.now());

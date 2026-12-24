@@ -13,11 +13,23 @@ import type { GameState, NextPlay } from '../session';
 export type OnField = Readonly<Record<string, { id: string | number }>>;
 /** What of a snap the pool reads. */
 export type StaminaSnap = Pick<NextPlay, 'offense' | 'config'> & { onField: OnField };
-/** What of the game the pool reads: who has the ball, and what has happened to the clock. */
-export type StaminaGame = Pick<GameState, 'series' | 'drives' | 'clock' | 'hurry'>;
+/** What of the game the pool reads: which game, who has the ball, and what has happened to the clock. */
+export type StaminaGame = Pick<GameState, 'seed' | 'series' | 'drives' | 'clock' | 'hurry' | 'hurried' | 'gap'>;
 
 /** The game as the last snap found it: what the next gap is measured from. */
-export interface StaminaMark { offense: Team; drives: [number, number]; quarter: number | null; timeouts: number | null }
+export interface StaminaMark {
+  seed: number;
+  plays: number;
+  offense: Team;
+  drives: [number, number];
+  /**
+   * A team whose new drive has had its rest but is not counted yet: a league game counts a drive that began in the gap
+   * (the second half, overtime) only once its first snap is taken.
+   */
+  owed: Team | null;
+  quarter: number | null;
+  timeouts: number | null;
+}
 
 export interface StaminaPool {
   /** By man (`manKey`), 1 fresh to 0 spent, as of the last whistle. A man not here is fresh. */
@@ -69,22 +81,38 @@ export function addWork(tally: WorkTally, prev: PlayState, curr: PlayState, conf
 /** What happened since the last snap, as it bears on rest. */
 export interface StaminaGap { changed: boolean; timeouts: number; quarters: number; half: boolean; hurry: boolean }
 
-export const markOf = (g: StaminaGame): StaminaMark => ({
-  offense: g.series.drive.offense, drives: [g.drives[0], g.drives[1]],
-  quarter: g.clock?.quarter ?? null, timeouts: g.clock ? g.clock.timeouts[0] + g.clock.timeouts[1] : null,
-});
+/** The mark a snap by `offense` leaves (`prev`: the one before it). */
+export function markOf(g: StaminaGame, offense: Team, prev: StaminaMark | null = null): StaminaMark {
+  const drives: [number, number] = [g.drives[0], g.drives[1]];
+  const owed = prev && drives[offense] === prev.drives[offense] && (offense !== prev.offense || prev.owed === offense) ? offense : null;
+  return {
+    seed: g.seed, plays: g.series.plays, offense, drives, owed,
+    quarter: g.clock?.quarter ?? null, timeouts: g.clock ? g.clock.timeouts[0] + g.clock.timeouts[1] : null,
+  };
+}
 
-export function gapOf(mark: StaminaMark | null, g: StaminaGame, config: ResolvedConfig): StaminaGap | null {
-  if (!mark) return null;
-  const now = markOf(g), halfQ = Math.ceil(config.clock.quarters / 2);
+/** Another game than the mark's (Play again: a new seed, or the same one from the top): everyone starts fresh. */
+const newGameSince = (mark: StaminaMark, g: StaminaGame): boolean => g.seed !== mark.seed || g.series.plays < mark.plays;
+
+/** This gap ran on the hurry-up's clock, whether or not it is still on (turning it off keeps the time saved). */
+function ranHurried(g: StaminaGame): boolean {
+  const p = g.gap;
+  if (g.hurried) return true;
+  return p ? (p.you.hurry ?? (!!p.hurry && p.clock.running)) : !!g.hurry;
+}
+
+export function gapOf(mark: StaminaMark | null, g: StaminaGame, config: ResolvedConfig, offense: Team): StaminaGap | null {
+  if (!mark || newGameSince(mark, g)) return null;
+  const now = markOf(g, offense), halfQ = Math.ceil(config.clock.quarters / 2);
   // A new drive for either side: the ball has changed hands (or been kicked) since, whether that drive was played or simmed.
-  const changed = now.offense !== mark.offense || now.drives[0] !== mark.drives[0] || now.drives[1] !== mark.drives[1];
+  const newDrive = ([0, 1] as const).some((t) => now.drives[t] !== mark.drives[t] && !(mark.owed === t && now.drives[t] === mark.drives[t] + 1));
+  const changed = now.offense !== mark.offense || newDrive;
   const quarters = now.quarter !== null && mark.quarter !== null ? Math.max(0, now.quarter - mark.quarter) : 0;
   return {
     changed, quarters,
     half: quarters > 0 && mark.quarter! <= halfQ && now.quarter! > halfQ,
     timeouts: now.timeouts !== null && mark.timeouts !== null ? Math.max(0, mark.timeouts - now.timeouts) : 0,
-    hurry: !changed && !!g.hurry && now.offense === 0,
+    hurry: !changed && now.offense === 0 && ranHurried(g),
   };
 }
 
@@ -99,8 +127,9 @@ function rested(energy: number, gap: StaminaGap | null, playing: boolean, S: Nex
 
 /** This snap's tired men by slot (two decimals; men at or under the threshold left out). Changes nothing. */
 export function tiredFor(pool: StaminaPool, snap: StaminaSnap, game: StaminaGame): Record<string, number> {
-  const S = snap.config.next.wx.stamina, gap = gapOf(pool.mark, game, snap.config);
   const out: Record<string, number> = {};
+  if (pool.mark && newGameSince(pool.mark, game)) return out;
+  const S = snap.config.next.wx.stamina, gap = gapOf(pool.mark, game, snap.config, snap.offense);
   for (const slot of slotsOf(snap.config)) {
     const energy = pool.energy.get(manKey(slot, snap.offense, snap.onField));
     if (energy === undefined) continue;
@@ -125,7 +154,11 @@ function costOf(config: ResolvedConfig): number {
 
 /** The whistle: the gap before this snap is given back to everyone, then this snap's work comes off the men who did it. */
 export function settle(pool: StaminaPool, tally: WorkTally, snap: StaminaSnap, game: StaminaGame): void {
-  const S = snap.config.next.wx.stamina, gap = gapOf(pool.mark, game, snap.config);
+  if (pool.mark && newGameSince(pool.mark, game)) {
+    pool.energy.clear();
+    pool.mark = null;
+  }
+  const S = snap.config.next.wx.stamina, gap = gapOf(pool.mark, game, snap.config, snap.offense);
   const slots = slotsOf(snap.config), cost = costOf(snap.config);
   const playing = new Set(slots.map((s) => manKey(s, snap.offense, snap.onField)));
   for (const [key, energy] of pool.energy) pool.energy.set(key, rested(energy, gap, playing.has(key), S));
@@ -133,7 +166,7 @@ export function settle(pool: StaminaPool, tally: WorkTally, snap: StaminaSnap, g
     const key = manKey(slot, snap.offense, snap.onField);
     pool.energy.set(key, Math.max(0, (pool.energy.get(key) ?? 1) - Math.min(tally[slot] ?? 0, S.work.maxPerSnap) * cost));
   }
-  pool.mark = markOf(game);
+  pool.mark = markOf(game, snap.offense, pool.mark);
 }
 
 /** The word for a man clearly tired on this snap, or none. */
@@ -144,7 +177,7 @@ export function windedWord(config: Pick<ResolvedConfig, 'next'>, slot: string): 
 
 /**
  * One game's stamina on the screen. `active` is read each time (the gear sheet can switch it mid-game); while it says
- * no, nothing is tallied and the pool is emptied.
+ * no, nothing is tallied or layered, and a snap whistled then empties the pool.
  */
 export class StaminaTrack {
   private readonly pool = staminaPool();
