@@ -533,8 +533,8 @@ export interface PlayState {
   catchFor?: { launchMs: number; id: string };
   /** How the person wants the pass in the air caught, and which throw it was for (`next.ct`). Absent until he says. */
   catchCall?: { call: CatchCall; launchMs: number };
-  /** The pass in the air as it is drawn (`next.ct.meet`): how high it will meet him, how he has put his hands out, and for a tip the height it went up from. Decides nothing. */
-  catchDraw?: { launchMs: number; yds: number; reach: 'high' | 'low' | 'level' | null; tipYds?: number };
+  /** The pass in the air as it is drawn (`next.ct.meet`): how high it will meet him, how far off its true line it is bent to his hands, how he has put his hands out, and for a tip the height it went up from. Decides nothing. */
+  catchDraw?: { launchMs: number; yds: number; bend: Vec; reach: 'high' | 'low' | 'level' | null; tipYds?: number };
   /** Set from the catch until the ball is down. */
   yac: CarryState | null;
   /** A live loose ball (`next.bl`), kept after the whistle. Absent: none this play. */

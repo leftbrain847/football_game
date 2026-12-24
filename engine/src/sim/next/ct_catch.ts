@@ -122,11 +122,14 @@ export function drawCatch(state: PlayState, config: ResolvedConfig): PlayState {
   const was = state.catchDraw?.launchMs === ball.launchMs ? state.catchDraw : null;
   const most = (M.bendYps * tallYds * config.sim.tickMs) / 1000;
   const yds = was ? was.yds + Math.max(-most, Math.min(most, want - was.yds)) : want;
+  const wantBend = bendWanted(me, plan, ball, left, config), from = was?.bend ?? { x: 0, y: 0 };
+  const off = distance(wantBend, from), share = Math.min(1, (M.handsYps * config.sim.tickMs) / 1000 / Math.max(off, 1e-9));
+  const bend = { x: from.x + (wantBend.x - from.x) * share, y: from.y + (wantBend.y - from.y) * share };
   const how = low ? 'low' : call === 'high' ? 'high' : 'level';
   const lead = low ? M.lowReachMs : M.reachMs[call];
   // His hands are out already: a change of plan changes them, whatever its own lead (on the run he pulls them back in).
   const reaches = !ball.tip && (was?.reach ? was.reach !== how && left >= M.settleMs : left <= lead);
-  const next: PlayState = { ...state, catchDraw: { launchMs: ball.launchMs, yds, reach: reaches ? how : (was?.reach ?? null), ...(was?.tipYds !== undefined ? { tipYds: was.tipYds } : {}) } };
+  const next: PlayState = { ...state, catchDraw: { launchMs: ball.launchMs, yds, bend, reach: reaches ? how : (was?.reach ?? null), ...(was?.tipYds !== undefined ? { tipYds: was.tipYds } : {}) } };
   if (!reaches) return next;
   const events: SimEvent[] = [{ type: 'handsOut', playerId: me.id, how, leftMs: left, timeMs: state.timeMs }];
   const near = how === 'high' ? nearestDefender(state, ball.to) : null;
@@ -138,16 +141,25 @@ export function drawCatch(state: PlayState, config: ResolvedConfig): PlayState {
 export const drawnMeetYds = (state: PlayState): number | null =>
   state.ball.status === 'inFlight' && state.catchDraw?.launchMs === state.ball.launchMs ? state.catchDraw.yds : null;
 
-/** Where the pass in the air is drawn, `pos` being where it is: bent to his hands at the end (`meet.handsMs`) when it is in his reach. Drawing only. */
-export function drawnBallPos(state: PlayState, pos: Vec, config: ResolvedConfig): Vec {
-  const ball = state.ball, plan = catchPlan(state, config), C = config.next.ct;
-  const me = plan && diskOf(state.disks, plan.receiverId);
-  if (!plan || !me || ball.status !== 'inFlight') return pos;
-  const u = Math.max(0, Math.min(1, 1 - (ball.arriveMs - state.timeMs) / C.meet.handsMs));
-  if (u === 0) return pos;
+/** How far off its true line the pass wants to be drawn, `leftMs` before it gets there: to his hands at the end (`meet.handsMs`) when it is in his reach. A tip flies true. */
+function bendWanted(me: Stone, plan: CatchPlan, ball: Extract<PlayState['ball'], { status: 'inFlight' }>, leftMs: number, config: ResolvedConfig): Vec {
+  const C = config.next.ct, M = C.meet;
+  const u = ball.tip || leftMs >= M.handsMs ? 0 : 1 - Math.max(0, leftMs) / M.handsMs;
+  if (u === 0) return { x: 0, y: 0 };
   const reach = Math.min(diskParams(config, me).catchRadiusYds, config.resolution.incompleteRadiusYds) * C.calls[plan.call].reachScale * C.track.reachScale;
-  const k = u * u * (3 - 2 * u) * Math.max(0, Math.min(1, (reach - distance(me.pos, ball.to)) / C.meet.handsYds));
-  return { x: pos.x + (me.pos.x - pos.x) * k, y: pos.y + (me.pos.y - pos.y) * k };
+  const inside = reach - distance(me.pos, ball.to);
+  const k = u * u * (3 - 2 * u) * (inside <= 0 ? 0 : inside >= M.handsYds ? 1 : inside / M.handsYds);
+  return { x: (me.pos.x - ball.to.x) * k, y: (me.pos.y - ball.to.y) * k };
+}
+
+/**
+ * Where the ball is drawn, `pos` being where it is: a pass in the air bent to his hands (`catchDraw.bend`), and a pass that
+ * has just hit the ground where that flight came down, so it never hops back. Drawing only.
+ */
+export function drawnBallPos(state: PlayState, pos: Vec): Vec {
+  const ball = state.ball, bend = state.catchDraw?.bend;
+  const his = ball.status === 'inFlight' ? state.catchDraw?.launchMs === ball.launchMs : ball.status === 'dead' && state.result?.reason === 'arrival';
+  return bend && his ? { x: pos.x + bend.x, y: pos.y + bend.y } : pos;
 }
 
 /** The person's call for the ball in the air; the last one in time stands. Ignored with no pass up, or too late. */
