@@ -60,6 +60,7 @@ export interface CoachConfig {
     behind: string;
     ahead: string;
     dropped: string;
+    batted: string;
     overTop: string;
     tight: string;
     caughtLate: string;
@@ -99,6 +100,7 @@ export const DEFAULT_COACH: CoachConfig = {
     behind: 'Behind him',
     ahead: 'Overthrown: out in front of him',
     dropped: 'On him, but it didn’t stick',
+    batted: 'Batted down: throw past raised hands, or over them',
     overTop: 'Touch over the top: nice',
     tight: 'Bullet into a tight window: nice',
     caughtLate: 'Caught, but late: let it go sooner',
@@ -170,6 +172,7 @@ export function coachNote(events: readonly SimEvent[], inputs: readonly CoachInp
   if (after.some((e) => e.type === 'interception')) return { text: W.picked, tone: 'bad', key: 'picked' };
   const caught = after.find((e) => e.type === 'catch') as Ev<'catch'> | undefined;
   if (!caught) {
+    if (after.some((e) => e.type === 'bat')) return { text: W.batted, tone: 'bad', key: 'batted' };
     if (late) return { text: W.lateThrow, tone: 'bad', key: 'lateThrow' };
     if (covered) return { text: W.coverage, tone: 'bad', key: 'coverage' };
     if (behind) return { text: W.behind, tone: 'bad', key: 'behind' };

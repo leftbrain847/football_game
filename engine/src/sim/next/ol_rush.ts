@@ -249,10 +249,9 @@ export function rushPhase(e: Engagement, r: Stone, b: Stone, state: PlayState, c
   const plan = state.line?.plan;
   if (!plan || r.id === state.human?.id || !rushOn(config)) return null;
   const { phase, counter } = phaseOf(r, e, state.timeMs, plan, config, state);
-  if (!counter) {
-    const H = config.next.ol.hands;
-    return handsAreUp(state, r.id) ? { ...phase, shedFactor: phase.shedFactor * H.shedFactor, pushFactor: phase.pushFactor * H.pushFactor } : phase;
-  }
+  const H = config.next.ol.hands;
+  if (handsAreUp(state, r.id)) return { ...phase, shedFactor: phase.shedFactor * H.shedFactor, pushFactor: phase.pushFactor * H.pushFactor };
+  if (!counter) return phase;
   const M = config.next.ol.rush.moves;
   return { ...phase, shedFactor: phase.shedFactor * Math.max(M.counterReadMin, 1 - M.counterRead * ratingDelta(b, 'awareness', config.ratings)) };
 }

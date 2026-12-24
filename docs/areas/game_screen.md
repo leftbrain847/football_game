@@ -98,7 +98,7 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 
 ### OL
 - Pocket and rush (`src/game/next/ol.ts`) is ready: all of it is engine play, nothing extra is drawn. Backs and ends still use today's pass-set and block clips; a sliding tackle faces his man (the engine sets `facing`), so he plays the backpedal clip.
-- Hands up at the line plays `catch_high` over the locked block pose (`MotionPick.overBlock`, `BLOCK_POSES`); any other contact still wins.
+- Hands up at the line plays the high catch over the locked block pose (`MotionPick.overBlock`, `BLOCK_POSES`), stopped overhead (`handsHoldS`) until the event's `untilMs`; any other contact still wins. The coach line says a batted ball was batted.
 
 ### CV
 - Nothing merged yet.

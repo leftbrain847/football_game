@@ -45,6 +45,8 @@ export interface MotionPickConfig {
   catchFrom: Partial<Record<string, number>>;
   /** The drawn ball goes from his hands to the tuck over this, s (eased), as the carry's arm tucks it. */
   catchTuckS: number;
+  /** Hands up at the line: the clip stops this far in (s), hands overhead, until they come down. */
+  handsHoldS: number;
   /**
    * Where the ball meets him (A2): at or above this height, yds off the turf, the catch is high (`catch_high`). Default
    * 1.6 yd (4.8 ft): about the top of the shoulders on a 6-foot player.
@@ -78,6 +80,7 @@ export const DEFAULT_MOTION_PICK: MotionPickConfig = {
   // catch_high and catch_low hold to their clips' secure marks (0.42 s and 0.45 s, the kit's `events.secure`).
   catchHoldS: { catch: 0.3, catch_over: 0.35, catch_high: 0.42, catch_low: 0.45 },
   catchFrom: { catch: 0.2 },
+  handsHoldS: 0.3,
   catchTuckS: 0.15,
   catchHighYds: 1.6,
   catchLowYds: 1.0,
@@ -172,12 +175,15 @@ export interface MotionPick {
   overBlock?: boolean;
 }
 
+/** Hands up at the line: the high catch's reach, held at the top (`handsHoldS`). */
+export const HANDS_UP = 'catch_high';
+
 /** What a pair locked in a block plays (3d_engine's `block` contact). */
 export const BLOCK_POSES: readonly string[] = ['block_lock'];
 
 /** A player's picker state: the one-shot holding, the last tick whose events were read, and whether he slid (he lies on his back once the play is dead). */
 export interface PickState {
-  cue: { action: string; untilMs: number; rate: number; from?: number; overBlock?: boolean } | null;
+  cue: { action: string; untilMs: number; rate: number; from?: number; /** Hands up at the line: held overhead from here (ms) until `untilMs`. */ holdFromMs?: number } | null;
   tick: number;
   slid?: boolean;
   /** Went down on his own out of a stumble (over the goal line nobody has the tackle): he stays on his front. */
@@ -216,15 +222,15 @@ export function cueOf(i: MotionInput, c: MotionPickConfig): { action: string; ra
       case 'interception': if (e.defenderId === i.id) setCatch(); break;
       case 'jump': if (e.defenderId === i.id) set('catch_high'); break; // a jump isn't a catch: no hold
       // The defender the incomplete names broke the pass up (A4): the high reaction until a real swat clip (Lane C). No hold.
-      case 'incomplete': if (e.defenderId === i.id) set('catch_high'); break;
+      case 'incomplete': if (e.defenderId === i.id && !i.events.some((x) => x.type === 'bat' && x.defenderId === i.id)) set('catch_high'); break;
       case 'engage': if (e.blockerId === i.id) set('block_engage'); break;
       case 'shed': if (e.rusherId === i.id) set('rush_rip'); break;
       case 'rushMove': if (e.defenderId === i.id) set(e.made ? 'rush_swim' : 'rush_rip'); break;
       case 'tackle': if (stumbleFall(i.events, e.carrierId)) break; if (e.tacklerId === i.id) set('tackle_wrap'); else if (e.carrierId === i.id) set('fall'); break;
       case 'sack': if (e.rusherId === i.id) set('tackle_wrap'); else if (e.qbId === i.id) set('fall'); break;
       case 'dive': if (e.defenderId === i.id) set('tackle_dive'); break;
-      // Next gameplay: hands up in the throwing lane, and a ball batted down.
-      case 'handsUp': case 'bat': if (e.defenderId === i.id) set('catch_high'); break;
+      // Next gameplay: hands up in the throwing lane (a ball he bats finds them there already).
+      case 'handsUp': if (e.defenderId === i.id) set(HANDS_UP); break;
       case 'brokenTackle': if (e.defenderId === i.id && !beaten) set('fall'); break;
       case 'touchdown': if (e.scorerId === i.id && !tripped) set('celebrate'); break;
       // Next gameplay: knocked off balance he staggers to that side; going down on his own he falls on his front.
@@ -287,7 +293,9 @@ export function pickMotion(st: PickState, i: MotionInput, c: MotionPickConfig = 
     if (n) {
       const from = n.from ?? 0, hold = n.holds ? c.catchHoldS[n.action] : undefined;
       const lenS = hold ?? ((c.clipSec[CLIP_OF[n.action] ?? n.action] ?? fallbackSec) - from) / n.rate;
-      cue = { action: n.action, rate: n.rate, untilMs: i.timeMs + lenS * 1000, ...(from ? { from } : {}), ...(i.events.some((e) => (e.type === 'handsUp' || e.type === 'bat') && e.defenderId === i.id) ? { overBlock: true } : {}) };
+      cue = { action: n.action, rate: n.rate, untilMs: i.timeMs + lenS * 1000, ...(from ? { from } : {}), };
+      const up = i.events.find((e) => e.type === 'handsUp' && e.defenderId === i.id);
+      if (up?.type === 'handsUp' && n.action === HANDS_UP) cue = { ...cue, untilMs: up.untilMs, holdFromMs: i.timeMs + c.handsHoldS * 1000 };
       fresh = true;
       slid = n.action === 'slide';
     }
@@ -297,7 +305,7 @@ export function pickMotion(st: PickState, i: MotionInput, c: MotionPickConfig = 
   if (i.action === 'stance') slid = tripped = false;
   let pick: MotionPick;
   if (cue) {
-    pick = { action: cue.action, speed: i.speedMps, rate: cue.rate, ...(cue.overBlock ? { overBlock: true } : {}) };
+    pick = { action: cue.action, speed: i.speedMps, rate: cue.holdFromMs !== undefined && i.timeMs >= cue.holdFromMs && !i.dead ? 0 : cue.rate, ...(cue.holdFromMs !== undefined ? { overBlock: true } : {}) };
     if (fresh) {
       pick.restart = true;
       if (cue.from) pick.from = cue.from;

@@ -14,7 +14,7 @@ import { diskOf, type PlayState, type Stone } from '../state';
 
 export const handsOn = (config: ResolvedConfig): boolean => config.next.ol.enabled && config.next.ol.rush.enabled && config.next.ol.hands.enabled;
 
-/** His hands are up now. */
+/** His hands are up now (or on their way). */
 export const handsAreUp = (state: Pick<PlayState, 'line' | 'timeMs'>, id: string): boolean => (state.line?.hands?.[id]?.upUntilMs ?? 0) > state.timeMs;
 
 /** One tick: `stalled` are the blocked rushers whose moves have run out. Their hands go up when the wait is over. */
@@ -30,9 +30,14 @@ export function handsTick(state: PlayState, passer: Stone, stalled: readonly str
   for (const id of stalled) {
     const r = diskOf(state.disks, id);
     if (!r || now < (hands?.[id]?.againMs ?? 0) || r.pos.y - passer.pos.y < H.frontYds || det.hypot(r.pos.x - passer.pos.x, r.pos.y - passer.pos.y) > H.reachYds) continue;
+    // His first time comes at a moment of his own, so two men don't go up together at the same time every snap (seeing the arm go back, he goes at once).
+    if (!hands?.[id] && !state.qb.windup) {
+      hands = { ...hands, [id]: { fromMs: now, upUntilMs: now, againMs: now + (H.upMs + H.downMs) * sideDraw(state.rng, `${id}|first`, 'rush') } };
+      continue;
+    }
     const upUntilMs = now + H.upMs;
-    hands = { ...hands, [id]: { upUntilMs, againMs: upUntilMs + H.downMs + H.jitterMs * sideDraw(state.rng, `${id}|hands`, 'rush') } };
-    events = [...events, { type: 'handsUp', defenderId: id, timeMs: now }];
+    hands = { ...hands, [id]: { fromMs: now + H.riseMs, upUntilMs, againMs: upUntilMs + H.downMs + H.jitterMs * sideDraw(state.rng, `${id}|hands`, 'rush') } };
+    events = [...events, { type: 'handsUp', defenderId: id, timeMs: now, untilMs: upUntilMs }];
   }
   if (hands === line.hands) return state;
   const { hands: _, ...rest } = line;
@@ -57,10 +62,11 @@ export function handsBat(thrown: PlayState, qb: Stone, to: Vec, targetId: string
   if (!thrown.line?.hands || !handsOn(config)) return thrown;
   let rng = thrown.rng;
   for (const id of thrown.line.rushers) {
-    if (id === thrown.human?.id || !handsAreUp(thrown, id)) continue;
+    // Still in his block, and his hands have got there.
+    if (id === thrown.human?.id || !handsAreUp(thrown, id) || thrown.line.hands[id]!.fromMs > thrown.timeMs || !thrown.line.engagements.some((e) => e.rusherId === id)) continue;
     const d = diskOf(thrown.disks, id);
     const chance = d ? batChance(d, qb, to, speedShare, config) : 0;
-    if (!d || chance <= 0) continue;
+    if (!d || !(chance > 0)) continue;
     const roll = nextFloat(rng);
     rng = roll.state;
     if (roll.value < chance) return endPlay({ ...thrown, rng, events: [...thrown.events, { type: 'bat', defenderId: id, timeMs: thrown.timeMs }] }, 'tipped', 'arrival', config, { targetId, ballPos: { ...d.pos } });

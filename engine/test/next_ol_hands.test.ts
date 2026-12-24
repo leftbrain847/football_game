@@ -73,7 +73,7 @@ describe('hands up at the line (next.ol.hands)', () => {
       }
       return { n, thrown };
     };
-    const raised = bats((s) => up(s).length > 0), lowered = bats((s) => !!s.line?.hands && !!s.line.engagements.length && up(s).length === 0);
+    const raised = bats((s) => up(s).some((id) => s.line!.hands![id]!.fromMs <= s.timeMs)), lowered = bats((s) => !!s.line?.hands && !!s.line.engagements.length && up(s).length === 0);
     expect(raised.thrown).toBeGreaterThan(20);
     expect(raised.n).toBeGreaterThan(raised.thrown * 0.5);
     expect(lowered.thrown).toBeGreaterThan(20);
@@ -102,6 +102,59 @@ describe('hands up at the line (next.ol.hands)', () => {
       return n;
     };
     expect(sheds(0)).toBeLessThan(sheds(3));
+  });
+
+  it('a man beside the passer keeps rushing, and yours are your own', () => {
+    const cfg = cfgOf({}, LONG), front = cfg.next.ol.hands.frontYds;
+    for (let seed = 1; seed <= 40; seed++) {
+      let s = createPlay(cfg, { seed, down: 1, distance: 10, yardsToGoal: 60 });
+      s = step(s, [{ type: 'controlDefender', defenderId: 'd1' }, { type: 'callPlay', playId: 'curlFlat' }, { type: 'snap' }], cfg);
+      while (s.phase === 'live' && s.timeMs - s.snapTimeMs! < 4500) {
+        const was = s;
+        s = step(s, [], cfg);
+        for (const e of s.events) if (e.type === 'handsUp') {
+          expect(e.defenderId).not.toBe('d1');
+          expect(at(was, e.defenderId).pos.y - at(was, 'o0').pos.y).toBeGreaterThan(front - 1);
+        }
+        // Off his block, he has his hands back.
+        for (const id of Object.keys(s.line?.hands ?? {})) if (s.phase === 'live' && was.line!.hands?.[id]) expect(was.line!.engagements.some((e) => e.rusherId === id)).toBe(true);
+      }
+    }
+  });
+
+  it('only while they are overhead, only from a block, and the ball is dead where it was batted', () => {
+    const cfg = cfgOf({ bat: { chance: 1, maxChance: 1, laneDeg: 60, overYds: 1e6 } }, LONG);
+    let live = 0;
+    for (let seed = 1; seed <= 40; seed++) {
+      const s = until(cfg, seed, (x) => up(x).some((id) => x.line!.hands![id]!.fromMs <= x.timeMs));
+      if (!s) continue;
+      const id = up(s)[0]!, d = at(s, id), qb = at(s, 'o0'), k = 12 / Math.hypot(d.pos.x - qb.pos.x, d.pos.y - qb.pos.y);
+      const throwAt = (x: PlayState, speedYdsPerS?: number) => step(x, [{ type: 'throwAt', x: qb.pos.x + (d.pos.x - qb.pos.x) * k, y: qb.pos.y + (d.pos.y - qb.pos.y) * k, ...(speedYdsPerS ? { speedYdsPerS } : {}) }], cfg);
+      const only = (x: PlayState, over: Partial<NonNullable<NonNullable<PlayState['line']>['hands']>[string]>, engaged = true): PlayState => ({ ...x, line: { ...x.line!, hands: { [id]: { ...x.line!.hands![id]!, ...over } }, engagements: engaged ? x.line!.engagements : x.line!.engagements.filter((e) => e.rusherId !== id) } });
+      const batted = (x: PlayState) => x.events.some((e) => e.type === 'bat' && e.defenderId === id);
+      const t = throwAt(only(s, {}));
+      if (!batted(t)) continue;
+      live++;
+      expect(t.ball.status === 'dead' && Math.hypot(t.ball.pos.x - d.pos.x, t.ball.pos.y - d.pos.y)).toBeLessThan(1);
+      expect(batted(throwAt(only(s, { fromMs: s.timeMs + 100 })))).toBe(false);
+      expect(batted(throwAt(only(s, {}, false)))).toBe(false);
+    }
+    expect(live).toBeGreaterThan(15);
+  });
+
+  it('a soft ball from your own hand goes over more often', () => {
+    const cfg = cfgOf({ bat: { chance: 0.9, maxChance: 0.9, overYds: 200 } }, LONG);
+    const bats = (speedYdsPerS: number) => {
+      let n = 0;
+      for (let seed = 1; seed <= 120; seed++) {
+        const s = until(cfg, seed, (x) => up(x).some((id) => x.line!.hands![id]!.fromMs <= x.timeMs));
+        if (!s) continue;
+        const d = at(s, up(s)[0]!), qb = at(s, 'o0'), k = 12 / Math.hypot(d.pos.x - qb.pos.x, d.pos.y - qb.pos.y);
+        if (step(s, [{ type: 'throwAt', x: qb.pos.x + (d.pos.x - qb.pos.x) * k, y: qb.pos.y + (d.pos.y - qb.pos.y) * k, speedYdsPerS }], cfg).events.some((e) => e.type === 'bat')) n++;
+      }
+      return n;
+    };
+    expect(bats(12)).toBeLessThan(bats(cfg.qb.ballSpeed) * 0.6);
   });
 
   it('replays bit for bit', () => {

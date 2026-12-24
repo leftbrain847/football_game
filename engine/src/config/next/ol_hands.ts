@@ -8,7 +8,8 @@ export interface OlHandsConfig {
   /** Only within this many yards of the passer, and at least this far in front of him (a man beside him is still trying to get there). */
   reachYds: number;
   frontYds: number;
-  /** Hands stay up for `upMs`, then down for `downMs`, up to `jitterMs` longer (drawn each time). */
+  /** They take `riseMs` to get there and can't bat a ball before that; `upMs` from the start they come down, for `downMs`, up to `jitterMs` longer (drawn each time); the first time anywhere in one round of that. */
+  riseMs: number;
   upMs: number;
   downMs: number;
   jitterMs: number;
@@ -34,6 +35,6 @@ export interface OlHandsConfig {
 }
 
 export const DEFAULT_OL_HANDS: OlHandsConfig = {
-  enabled: true, reachYds: 6.5, frontYds: 3, upMs: 850, downMs: 550, jitterMs: 400, react: { chance: 0.45, perAwareness: 0.35 }, shedFactor: 0.4, pushFactor: 0.3,
-  bat: { laneDeg: 18, chance: 0.75, perInch: 0.03, perAwareness: 0.1, maxChance: 0.9, overYds: 38, loftPower: 2 },
+  enabled: true, reachYds: 7.5, frontYds: 3, riseMs: 200, upMs: 850, downMs: 900, jitterMs: 400, react: { chance: 0.45, perAwareness: 0.35 }, shedFactor: 0.4, pushFactor: 0.3,
+  bat: { laneDeg: 18, chance: 0.42, perInch: 0.03, perAwareness: 0.1, maxChance: 0.7, overYds: 38, loftPower: 2 },
 };
