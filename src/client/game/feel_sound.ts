@@ -96,12 +96,13 @@ export class FeelSound {
     }
     this.atLine = scene.atTheLine && !scene.live;
     this.crowd = crowdStep(this.crowd, crowdTarget(scene), dtMs);
-    if (!out) return;
+    // Counted down while muted too, so none of it is left over when the sound comes back.
     this.chantLeftMs = chanting(scene) ? FEEL_MIX.chantFollowS * 6000 : Math.max(0, this.chantLeftMs - dtMs);
     if (!this.chantLeftMs) this.drop('chant');
+    if (!out) return;
     const mix = { ...crowdMix(this.crowd), chant: chanting(scene) ? 1 : 0 };
     for (const id of LOOPS) {
-      // The chant starts from its first beat each time, and is dropped once it has died away.
+      // Dropped once it has died away, so the next one starts on its first beat.
       if (id === 'chant' && !mix.chant && !this.chantLeftMs) continue;
       const l = this.loops.get(id) ?? this.startLoop(id);
       l?.gain.gain.setTargetAtTime(mix[id] * FEEL_MIX[id], out.ctx.currentTime, id === 'chant' ? FEEL_MIX.chantFollowS : FEEL_MIX.followS);
@@ -163,6 +164,8 @@ export class FeelSound {
     if (side) {
       const pan = o.ctx.createStereoPanner();
       pan.pan.value = Math.max(-1, Math.min(1, side)) * FEEL_MIX.hitSpread;
+      // A panner plays the middle at 0.71 in each ear; a hit is as loud as an unplaced sound.
+      g.gain.value = c.gain * Math.SQRT2;
       src.connect(g).connect(pan).connect(o.node);
     } else src.connect(g).connect(o.node);
     src.start(o.ctx.currentTime + c.delayMs / 1000);
