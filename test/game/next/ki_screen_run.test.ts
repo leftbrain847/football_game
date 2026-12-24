@@ -4,6 +4,7 @@ import { dom, hooks, key, places, press, rec, start, wait } from '../tap_screen_
 import type { GameState } from '../../../src/game';
 import { startJob } from '../../../src/league';
 import { parityGames } from '../../league/stepper_fixtures';
+import { NEXT_FEATURES } from '../../../src/game/next';
 import { NEXT_STORE } from '../../../src/client/game/next/panel';
 
 interface KiHooks { spot(down: number, ytg: number, offense?: 0 | 1): void; kick(): { active: boolean }; callKick(call: 'punt' | 'fieldGoal'): void; scored(): void; behind(): void; log(): number; game(): GameState; stage(): { kind: string; step?: string } }
@@ -11,7 +12,8 @@ const h = () => hooks as unknown as KiHooks;
 type FakeEl = InstanceType<typeof dom.FakeElement>;
 /** An element of the stand-in page and everything in it. */
 const all = (n: unknown): FakeEl[] => (n && typeof n === 'object' ? [n as FakeEl, ...((n as { children?: unknown[] }).children ?? []).flatMap(all)] : []);
-const on = (v: boolean) => localStorage.setItem(NEXT_STORE.key, JSON.stringify({ on: v, off: [] }));
+/** Kicking alone on (or everything off): the other features are other lanes'. */
+const on = (v: boolean) => localStorage.setItem(NEXT_STORE.key, JSON.stringify({ on: v, off: NEXT_FEATURES.map((f) => f.id).filter((id) => id !== 'ki') }));
 beforeEach(() => {
   (window as unknown as { localStorage: Storage }).localStorage = localStorage;
 });
