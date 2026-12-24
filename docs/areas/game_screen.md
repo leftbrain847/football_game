@@ -127,7 +127,14 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Nothing merged yet.
 
 ### AN
-- Big hits, drags and gang tackles drawn (`src/game/contact_next.ts` picks, `src/client/game/contact_gang.ts` places; numbers `contact_next_config.ts`): off unless the Next gameplay master switch is on (`FieldPlay.setNextContacts`, each line-up and the pause replay); Watch in 3D and Film stay as today. Needs 3d_engine's `hit`, `drag`, `joinContact`, `pileContact` (`kit_contact.ts` `NextContactApi`): until vendored, nothing new is drawn. Tests: `test/game/contact_next.test.ts`, `contact_gang.test.ts`.
+<<<<<<< HEAD
+=======
+- Tackles (item 19): big hits, a wrapped man dragged, a second man in, one on the pile. `src/game/contact_next.ts` picks, `src/client/game/contact_gang.ts` places the extra bodies, numbers in `src/game/contact_next_config.ts`. Off unless the Next gameplay master switch is on (`FieldPlay.setNextContacts`, set each line-up and in the pause replay); Watch in 3D and Film stay as they were.
+- Drags need lane TK's `wrap` event and gang tackles use its `helperIds`; both are read loosely, so neither lane waits for the other. Without them, men within reach join.
+- Gotcha: a second man joins only if he is there within 0.16 s of the fall (3d_engine `CONTACT.joinLate`), else he lands on the pile. Two men never take the same place.
+- Gap: a truck or spin tried inside a drag keeps the drag clip.
+- Tests: `test/game/contact_next.test.ts`, `test/game/contact_gang.test.ts`.
+>>>>>>> origin/main
 
 ### MO
 - Nothing merged yet.
@@ -139,6 +146,39 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Nothing merged yet.
 
 ### PT
+- Nothing merged yet.
+
+### BL
+- Nothing merged yet.
+
+### PU
+- Nothing merged yet.
+
+### RF
+- Nothing merged yet.
+
+### MQ
+- Nothing merged yet.
+
+### ST
+- Nothing merged yet.
+
+### BZ
+- Nothing merged yet.
+
+### FX
+- Nothing merged yet.
+
+### RD
+- Nothing merged yet.
+
+### TR
+- Nothing merged yet.
+
+### PL
+- Nothing merged yet.
+
+### PD
 - Nothing merged yet.
 
 ## Next
