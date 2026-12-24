@@ -21,7 +21,6 @@ import { startLine, trenchTick } from './trenches';
 import { separate } from './collide';
 import { releaseTick } from './release';
 import { lineTick } from './next/ps_line';
-import { adjustRoutesTick } from './next/mn_adjust';
 import { handoffTick, rereadLane } from './run';
 import type { PlayState } from './state';
 import { callCatch } from './next/ct_catch';
@@ -89,8 +88,6 @@ function stepTick(state: PlayState, inputs: PlayerInput[], config: ResolvedConfi
     // An engine-run carrier's own moves (`moves.ai`; never one a person drives).
     if (config.next.bc.enabled && s.yac && aiReach(s, config)) s = startReach(s, config);
     if (s.yac && s.phase === 'live') s = aiMoveTick(s, config);
-    // Receivers who adjust (`next.mn.adjust`): before the QB looks.
-    if (s.phase === 'live' && config.next.mn.enabled && config.next.mn.adjust.enabled) s = adjustRoutesTick(s, config);
     // A read option or an RPO (`sim/next/pb_option.ts`): give, keep or pull; the QB's own reads wait for it.
     if (s.phase === 'live' && s.option) s = optionTick(s, config, { keep: scrambleNow, startLine });
     if (s.phase === 'live' && s.screen) s = screenTick(s, config, throwTo);

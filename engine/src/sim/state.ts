@@ -59,12 +59,7 @@ export interface ActivePath {
   afterCatch: AfterCatch;
   /** A stutter release (`routes.release`): he stands until this absolute time, then runs the route; cleared once he goes. */
   holdUntilMs?: number;
-  /** Receivers who adjust (`next.mn.adjust`): what he did with his route and when. Absent: nothing, or the feature is off. */
-  adjust?: PathAdjust;
 }
-
-/** `read`: past his break, telling man from zone; `away` from a man, `sit` in the zone's hole; `scramble`: his spot in the drill, going with the passer (`dir`). */
-export type PathAdjust = { kind: 'read' | 'away' | 'sit'; atMs: number } | { kind: 'scramble'; atMs: number; dir: -1 | 1 };
 
 /** A player. */
 export interface Stone {
@@ -485,8 +480,6 @@ export interface PlayState {
   shot?: ShotState;
   /** The defender the person controls, if any (`null` = the AI plays all eleven). */
   human: HumanDefender | null;
-  /** The scramble drill (`next.mn.adjust.scramble`): since when (ms) and which way the passer is going. Absent: none, or the feature is off. */
-  scrambleDrill?: { sinceMs: number; dir: -1 | 1 };
 }
 
 /**
