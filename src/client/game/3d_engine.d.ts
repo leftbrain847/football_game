@@ -180,6 +180,26 @@ declare module '3d_engine/kits/football/motions.js' {
   export function footballMotionTable(meta: unknown): { clips: Record<string, { duration: number; speed: number; loop: boolean }>; actions: Record<string, unknown> };
 }
 
+/** What a field gives up when it is played on: bits off a cut, a stride and a landing, and the marks that stay (kits/football/turf_fx.js). */
+declare module '3d_engine/kits/football/turf_fx.js' {
+  export interface TurfThrow { dx?: number; dz?: number; power?: number; dent?: number }
+  /** A ring of instances: one interleaved array of vec4 `fields`; upload `range` when `version` moves, then `sent()`. */
+  export interface TurfPool {
+    readonly array: Float32Array; readonly stride: number; readonly fields: readonly string[]; readonly range: { start: number; count: number };
+    readonly count: number; readonly version: number; readonly visible: boolean; sent(): void;
+  }
+  export interface TurfFx {
+    readonly bits: TurfPool; readonly marks: TurfPool; readonly uniforms: Record<'bits' | 'marks', Record<string, { value: number | number[] }>>;
+    readonly offset: { x: number; z: number }; readonly surface: string; readonly quality: number;
+    update(dt: number): void;
+    cut(x: number, z: number, p?: TurfThrow): void; stride(x: number, z: number, p?: TurfThrow): void; land(x: number, z: number, p?: TurfThrow): void;
+    setSurface(name: string, colors?: { bit?: string; dirt?: string; puff?: string; mark?: string } | null): void;
+    setQuality(q: number): void; setLight(v: number): void; shift(dx: number, dz: number): void; clear(): void;
+  }
+  export function createTurfFx(o?: { surface?: string; colors?: Record<string, string>; cap?: { bits?: number; marks?: number }; seed?: number; light?: number; size?: number }): TurfFx;
+  export const TURF_SHADERS: Record<'bits' | 'marks', { vertex: string; fragment: string }>;
+  export const TURF_QUAD: { position: readonly number[]; index: readonly number[] };
+}
 /** Paired contact (pure): which clips two colliding players play and where each stands (kits/football/contact.js). */
 declare module '3d_engine/kits/football/contact.js' {
   export interface ContactRoot { x: number; z: number; heading: number }

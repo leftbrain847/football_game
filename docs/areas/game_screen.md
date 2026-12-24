@@ -160,7 +160,9 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Nothing merged yet.
 
 ### FX
-- Nothing merged yet.
+- Field effects (item 37): the turf answers hard cuts, sprints and tackles. Rules in `src/game/next/fx_field.ts` (pure: `stepFieldFx` from each man as drawn and the sim's velocity; `turfColors` per look; `stepFxGuard` drops effects first when frames of a play run long). Drawn by `src/client/game/next/field_fx.ts` + `turf_mesh.ts` with 3d_engine's `kits/football/turf_fx.js`: two draws, 420 bits and 72 marks at most. `FieldPlay.setFx` holds it; the screen's `applyFieldFx` follows the switch at once.
+- Next: `FieldFx.setSurface('wet' | 'snow')` is ready for lane WX's sky once it merges (nothing calls it yet); grass and dirt stains on uniforms; the replay viewer doesn't show effects.
+- Look at it headless with a stepped clock: at SwiftShader's real speed the guard turns effects off. `__game.fx()` (dev) counts what was thrown.
 
 ### RD
 - Nothing merged yet.

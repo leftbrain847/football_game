@@ -120,7 +120,7 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Nothing merged yet.
 
 ### FX
-- Nothing merged yet.
+- `next.fx.enabled` is only a switch for the screen's field effects (game_screen notes): the engine never reads it (`engine/test/next_fx.test.ts`).
 
 ### RD
 - Nothing merged yet.

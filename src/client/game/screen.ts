@@ -236,7 +236,8 @@ import { flickArmOf, DEFAULT_FLICK_THROW, DEFAULT_FLICK_TUNING, flickLabel, flic
 import { controlAt, DEFAULT_CONTROL_PLACES, dropControl, picksUpOnLongPress, resolvePlaces, shownPlaces, withHudTop, type ControlId, type LayoutKind } from '../../game/control_places';
 import { loadRunRealism, runRealismPanel, saveRunRealism } from '../run_realism';
 import { runRealismLayer } from '../../game/run_realism';
-import { DEFAULT_NEXT_SETTINGS, NEXT_FEATURES, nextLayers } from '../../game/next';
+import { DEFAULT_NEXT_SETTINGS, NEXT_FEATURES, nextHas, nextLayers } from '../../game/next';
+import { FieldFx } from './next/field_fx';
 import { FEEL_FEATURES, feelOn } from '../../game/feel/settings';
 import { FeelSound } from './feel_sound';
 import { kickHeard } from '../../game/feel/crowd';
@@ -662,6 +663,7 @@ export function runGame(
       ...(shared ? [] : [nextPanel(nextGame, (n) => {
         nextGame = n;
         saveNext(diffStore, n);
+        applyFieldFx();
       }, [...NEXT_FEATURES, ...FEEL_FEATURES])]),
       // The camera choice applies at once (the rig eases to the new shot), with the saved Custom views and their save row.
       viewPickerPanel({ mode: () => camPreset, views: () => customViews, pickMode: (m) => { stepFrom = null; setCamMode(m); playerRow.paint(); }, pickSlot: (i) => { stepFrom = null; setCustomView(i); playerRow.paint(); }, save: (i) => { saveCustom(i); playerRow.paint(); }, adjust: () => { closeSheet(); openAdjust(); } }),
@@ -1174,6 +1176,14 @@ export function runGame(
   let realism = shared ? sharedLevel.realism : loadRunRealism(diffStore);
   // Next gameplay (src/game/next/): the same snaps as run realism; never where scores are shared at one level.
   let nextGame = shared ? DEFAULT_NEXT_SETTINGS : loadNext(diffStore);
+  // Field effects (lane FX) follow their switch at once.
+  let fieldFxOn = false;
+  const applyFieldFx = (): void => {
+    const on = nextHas(nextGame, 'fx');
+    if (on === fieldFxOn) return;
+    fieldFxOn = on;
+    field.setFx(on ? (look) => new FieldFx(venue.scene, look) : null);
+  };
   const realismLayers = (): DeepPartial<LayeredConfig>[] => {
     const l = runRealismLayer(realism);
     return [...(Object.keys(l).length ? [l] : []), ...nextLayers(nextGame)];
@@ -1205,6 +1215,7 @@ export function runGame(
     field.setSolid(figurePaint);
   };
   field.setLook(drawnLook());
+  applyFieldFx();
   paintFigures();
   // Highlights on a painted look (src/game/highlight.ts): players you follow (the franchise's follow list, by the spot
   // each plays this snap) and the men in the play. `devFollow` (dev hook): spots to treat as followed in any game.
@@ -4566,6 +4577,8 @@ export function runGame(
       return curr.tick;
     };
     hooks['snap'] = () => snapNow();
+    // Field effects: what the turf has done, and the share drawn.
+    hooks['fx'] = () => (field.fx ? { ...field.fx.count, quality: field.fx.quality } : null);
     hooks['ff'] = (n: number, until?: string) => {
       for (let i = 0; i < n && running(); i++) {
         tick(performance.now());
