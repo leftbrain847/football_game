@@ -85,7 +85,7 @@ export interface NextRuConfig {
      * of the line, at most `maxClearYds`) − `perAcross` × the yards across to it − `perWaiting` × the free men who will be
      * within `pastYds` of the spot that far past the line − `perOff` × the yards off the design.
      */
-    read: { perClear: number; maxClearYds: number; bandYds: number; perAcross: number; perWaiting: number; pastYds: number; perOff: number; /** He may aim this far either side of a lane's own spot, to the middle of the grass… */ nudgeYds: number; /** …and changes lanes before the line for one this much better. */ recutYds: number };
+    read: { perClear: number; maxClearYds: number; bandYds: number; perAcross: number; perWaiting: number; pastYds: number; perOff: number; /** He may aim this far either side of a lane's own spot, to the middle of the grass. */ nudgeYds: number; /** …and changes lanes before the line for one this much better. */ recutYds: number };
     /** Lanes he may take besides the play's own, in yards from the hole. */
     reads: Record<RunScheme, readonly number[]>;
   };
@@ -98,5 +98,5 @@ export const DEFAULT_NEXT_RU: NextRuConfig = {
   lead: { enabled: true, aheadYds: 1.5, rangeYds: 5, stepYdsPerS: 2 },
   climb: { enabled: true, lead: 0.8, maxLeadYds: 3, shedFactor: 3 },
   stalk: { enabled: true, closeYds: 3, closeShare: 0.75, behindYds: 2, minLeverage: 0.2, baseMs: 250, perLeverageMs: 250, perPowerMs: 300, minMs: 200, slowLoose: 0.75, slowSquare: 0.7 },
-  lanes: { enabled: true, chaseZone: 0.45, chaseGap: 0.35, chasePerAwareness: 0.6, across: 0.85, turnPerS: 2.5, moveYdsPerS: 1.3, freshS: 1.5, perPower: 0.8, maxWon: 1.6, read: { perClear: 1.5, maxClearYds: 4, bandYds: 2.2, perAcross: 0.6, perWaiting: 0.9, pastYds: 4, perOff: 0.1, nudgeYds: 1.2, recutYds: 0.8 }, reads: { zone: [-3, -6, 3], gap: [-3, 3], draw: [-3, 3] } },
+  lanes: { enabled: true, chaseZone: 0.45, chaseGap: 0.35, chasePerAwareness: 0.6, across: 0.85, turnPerS: 2.5, moveYdsPerS: 1.3, freshS: 1.5, perPower: 0.8, maxWon: 1.6, read: { perClear: 1.5, maxClearYds: 4, bandYds: 2.2, perAcross: 0.6, perWaiting: 0.9, pastYds: 4, perOff: 0.1, nudgeYds: 1.2 }, reads: { zone: [-3, -6, 3], gap: [-3, 3], draw: [-3, 3] } },
 };
