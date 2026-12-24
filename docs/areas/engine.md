@@ -44,6 +44,7 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 
 ### BC
 - Stumbles (item 3, `sim/next/bc_stumble.ts`, numbers `next.bc.stumble`): a free tackler's miss, a truck or stiff-arm, or a tackle that only glances off (`glances`, asked in `yacTick` of a tackle that would hold) sets `PlayState.stumble`. `balance` 0-1 drains, his ratings and the stick along `lean` bring it back; 1 = `stumble` event `recover`, 0 = he goes down where he falls and the man who tripped him gets the `tackle`. Holding the way of the lean is best, hard hits lean wider (`leanPerSeverity`). All draws are side draws (`mix`): a snap where nothing glances or stumbles is identical to off. No move but `protect` meanwhile. TK: call `startStumble(state, defenderId, severity, config)`; the tick runs whenever `state.stumble` is set, BC's switch or not. Tests: `engine/test/next/bc_stumble.test.ts`.
+- Chains and pace (item 4, `sim/next/bc_chain.ts`, numbers `next.bc.chain` and `.pace`, state `PlayState.bc`): a different contact move may follow one that wasn't held once its hop or shove is done (`canChain` in `canMove`; pressed early `holdMove` keeps it as `bc.next`, `rhythmTick` sends it); more stamina, less speed lost, at most `maxLinks`. The same move again: odds × `repeatFactor` and more speed lost (`repeatSlow`) each time (`chainSpec`, `chainOdds`; a shorter hop made timed jukes better, not worse), engine-run carriers too. A `pace` jog of 150-700 ms let go is a hesitation (`hesitate` event): the nearest free man in front may freeze, less the faster he runs. Tests: `engine/test/next/bc_chain.test.ts`.
 
 ### QB
 - Nothing merged yet.
@@ -56,11 +57,15 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 
 ### OL
 - Pocket with a shape (`next.ol.pocket`, `sim/next/ol_pocket.ts`; hooks in `sim/trenches.ts`): the widest rusher a side is an edge (`isEdge`), his blocker kick-slides, mirrors and rides him round an arc to a corner behind the passer; the inside is a firm wall; the line slides to its rushers (`slideProtection`). Passer stepped up past the edge: he is ridden by. Drifted past 7.6 yd: he gets off far more. The engine's passer climbs by himself (`climbPocket`, through `qb.move`) and feels an edge from 4.1 yd, not 4.5.
-- Gotcha: the engine passer's sacks swing hard on `edge.feelYds` (4.5: 0.9 a game, 4.1: 2.2, 3.8: 4.2; 60 games each). The rush clock (a passer who never throws) does not move with it.
+- Gotcha: the engine passer's sacks swing hard on `edge.feelYds` (4.5: 0.9 a game, 4.1: 2.2, 3.8: 4.2; 60 games each; now 4). The rush clock (a passer who never throws) does not move with it.
 - No rolls added. The edges are fixed at the snap (`LineState.edges`): a stunt, or a man you send late yourself, doesn't change who is one. Test: `engine/test/next_ol_pocket.test.ts`.
+- Chips (`next.ol.chip`, `sim/next/ol_chip.ts`; called in `snap`, run in `trenchTick`): a back, else a tight end, past the first two reads bumps an edge whose matchup is 0.12 or better on his way out (`LineState.chips`, then `chipped`; event `chip`). No rolls. Never on a play fake. His route's clock starts when he is done. Test: `engine/test/next_ol_chip.test.ts`.
+- Blitz pickup (`next.ol.pickup`, `sim/next/ol_pickup.ts`; run in `trenchTick`): a defender off the snap's count who heads at the passer (`LineState.coming`) is taken by a spare lineman (free, or second on a double team), else a back who can get there in time. Against a four-man rush, straight in, a steered linebacker is blocked 97% and sacks 4% (16% before); bent wide of the tackle, still 11%. With five coming at the snap there is no spare lineman: a back takes a slot man (70% blocked) but stays the outlet against a linebacker he can't reach, who gets home 18%. Pull out and the blocker lets you go (`graceMs`). He joins `rushers` once blocked. No false alarms in 800 plain snaps. Test: `engine/test/next_ol_pickup.test.ts`.
 
 ### CV
-- Nothing merged yet.
+- Zones that match (`next.cv.match`, `sim/next/cv_match.ts`, off by default): on a called pass, until a catch or a scramble, `coverageDefense` asks `planZones` once a tick and `zoneCommand` steers each zone man who isn't breaking on the ball. The break on the ball, runs and after the catch are the old code. Deep zones take one deep man each (deep crossers too, the old hole); a vertical they can't take is run with underneath, and a free deep zone gets over the top of him; the rest is shared out at least total cost; a man with nobody slides up to `squeezeYds` toward the nearest threat. Who has whom is `state.defense.cv`, absent while off. Poach safeties keep their own rules; a man a person steers gets no receiver.
+- It also plays the leftover safeties behind man, hybrid and cover1 (yards level there: 6.0 to 6.2).
+- Measured (8 book passes x 7 zone calls, 5,600 snaps each way, seeds not used for tuning): yards a pass play 6.9 to 5.2, two deep 8.2 to 5.1, sink 5.1 to 5.8 (the one call it doesn't help), completions 65% both, picks 2.5% to 3.3% of throws.
 
 ### MN
 - Nothing merged yet.
@@ -84,7 +89,7 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Nothing merged yet.
 
 ### KI
-- Nothing merged yet.
+- Kicks struck by hand (`sim/next/ki_kick.ts`, numbers in `config/next/ki.ts`): `next.ki.press` (power, aim) moves `punt`, `fieldGoal` and `extraPoint` through `struckPunt` / `struckChance`, on the engine's own rolls in the same order. The even press (`evenPower`, `evenAimYds` off) is today's kick (in a crosswind, once aimed off for the drift); no press, or off, changes nothing. Test: `engine/test/next/ki_kick.test.ts`. The even press's size is a guess at a thumb, not measured.
 
 ### WX
 - Nothing merged yet.
