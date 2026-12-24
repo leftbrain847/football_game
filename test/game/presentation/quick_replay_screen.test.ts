@@ -1,5 +1,4 @@
 /** The quick replay on the game screen, run headless (../tap_screen_harness.ts): off it changes nothing; on it holds the result, and every way on skips it. */
-import { createHash } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { hooks, key, lineUp, places, press, rec, stop, wait } from '../tap_screen_harness';
 import { DEFAULT_QUICK_REPLAY } from '../../../src/game/presentation/quick_replay';
@@ -9,8 +8,8 @@ import { NEXT_FEATURES } from '../../../src/game/next';
 
 /** Every other lane's feature, off: only this lane's is switched here. */
 const others = NEXT_FEATURES.map((f) => f.id);
-/** Every step taken, state and inputs, as one short print (a mismatch would list megabytes). */
-const played = (): string => createHash('sha256').update(JSON.stringify(rec.steps)).digest('hex');
+/** Every step taken, state and inputs. Compare with ===: a printed mismatch would list megabytes. */
+const played = (): string => JSON.stringify(rec.steps);
 
 type H = { play: () => PlayState; game: () => GameState; stage: () => { kind: string } };
 const h = () => hooks as unknown as H;
@@ -42,7 +41,7 @@ describe('the quick replay on the screen', () => {
     expect(h().stage().kind).not.toBe('result');
     stop();
     await whistled(true);
-    expect(played()).toBe(off);
+    expect(played() === off).toBe(true);
   });
   it('on: the replay comes up with its skip, steps no engine, and the game goes on after it', async () => {
     await whistled(true);

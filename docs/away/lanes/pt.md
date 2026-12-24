@@ -5,6 +5,7 @@
 - 20:58 | quick replay plays in headless Chrome, both ways up; 21 new tests and 150 related pass. Review under way.
 - 21:02 | independent review: FAIL (a replay could outlive Sim ▸▸; the half rule read the next quarter's clock); all seven findings fixed but one nit (a half-second wipe keeps moving under the pause sheet).
 - 20:59 | drive summary, down card and matchup card built on their own branches (`pt-drive_cards`, `pt-matchup_card`), not hooked in yet.
+- 22:03 | #443 pushed again: main brought in (OL, BC merged), its tests now switch only this lane (with every feature on they would have gone red as other lanes merged and blocked everyone), and a replay's skip can't pick a play.
 
 ## Questions
 
