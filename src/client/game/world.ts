@@ -26,7 +26,7 @@ import { DEFAULT_FIGURE_DETAIL, detailScratch, FIGURE_DETAILS, pickDetails, scre
 import type { FigureLook } from '../../game/figure_look';
 import type { CatchAt } from '../../game/motion_pick';
 import type { ReadsShown } from '../../game/next/rd';
-import { ReadMarks } from './next/rd_draw';
+import { alongOf, ReadMarks } from './next/rd_draw';
 import { LEAN_WARM, warmKeyOf, type LeanWarmConfig, type WarmBody } from '../../game/warm';
 
 export interface MarksConfig {
@@ -894,11 +894,10 @@ export class FieldPlay {
   private drawReads(o: Overlay): void {
     if (o.reads) this.reads ??= new ReadMarks(this.group, this.m.dotRadiusM, this.m.lift);
     if (!this.reads) return;
-    const from = this.w({ x: 0, y: 0 });
     this.reads.draw(o.reads ?? null, {
       feet: (id) => this.figures.get(id)?.fig.root.position ?? null,
       dot: (id) => { const d = o.dots.find((x) => x.receiverId === id); return d ? this.w(d.at) : null; },
-      along: (v) => { const q = this.w(v), x = q.x - from.x, z = q.z - from.z, n = Math.hypot(x, z) || 1; return { x: x / n, z: z / n }; },
+      along: (v) => alongOf((p) => this.w(p), v),
       grow: (q) => this.grow(q, o),
     }, this.yardM);
   }

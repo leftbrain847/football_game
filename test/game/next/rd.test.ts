@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { DEFAULT_GAME_CONFIG, createPlay, deepMerge, defenseLayer, resolveConfig, runPlay, step, type DeepPartial, type GameConfig, type PlayState, type Vec } from '../../../engine/src';
-import { DEFAULT_READ_LOOK, DEFAULT_READ_RULES as R, NEXT_RD, NO_READS, readPlay, readsShown, type Reads, type ReadsShown } from '../../../src/game/next/rd';
-import { ReadMarks, type ReadPlaces } from '../../../src/client/game/next/rd_draw';
+import { toWorld } from '../../../src/game';
+import { DEFAULT_READ_LOOK, DEFAULT_READ_RULES as R, NEXT_RD, NO_READS, readPlay, readsOn, readsShown, type Reads, type ReadsShown } from '../../../src/game/next/rd';
+import { alongOf, ReadMarks, type ReadPlaces } from '../../../src/client/game/next/rd_draw';
 
 const cfgOf = (over: DeepPartial<GameConfig> = {}) => resolveConfig(deepMerge(DEFAULT_GAME_CONFIG, { qb: { policy: 'player' }, yac: { carrier: { control: 'player' } } }, over), defenseLayer({ packageId: 'nickel', coverage: 'zone', blitzers: 1 }));
 const cfg = cfgOf();
@@ -28,6 +29,11 @@ describe('reading the play (RD): off, and never in the way', () => {
       const go = (over: DeepPartial<GameConfig>) => runPlay({ config: cfgOf({ qb: { policy: 'heuristic' }, yac: { carrier: { control: 'auto' } }, ...over }), setup: { seed, down: 1, distance: 10, yardsToGoal: 60 }, inputs: [{ tick: 0, input: { type: 'callPlay', playId: seed % 2 ? 'curlFlat' : runs[seed % runs.length]! } }, { tick: 1, input: { type: 'snap' } }], log: false }).state;
       expect(go(NEXT_RD.layer as DeepPartial<GameConfig>)).toEqual(go({}));
     }
+  });
+  it('reads only your own ball while it is on: not theirs, not a watched snap, not a lesson', () => {
+    const m = { on: true, yours: true, watching: false, lesson: false };
+    expect(readsOn(m)).toBe(true);
+    for (const no of [{ on: false }, { yours: false }, { watching: true }, { lesson: true }]) expect(readsOn({ ...m, ...no })).toBe(false);
   });
   it('draws nothing at Hall of Fame, before the snap, or with the ball in the air', () => {
     const r = settle(carry([{ x: 1, y: 6, vy: -7 }]));
@@ -55,6 +61,15 @@ describe('the lane', () => {
     expect(settle(carry([{ ...at, held: true }])).lane!.heading.x).toBeCloseTo(0, 5);
     expect(settle(carry([at])).lane!.heading.x).toBeLessThan(-0.2);
   });
+  it('gets all the way to a new lane, without stopping at one on the way', () => {
+    const men = [{ x: 0, y: 4 }, { x: 1.5, y: 5 }, { x: 4, y: 4 }, { x: 7, y: 2 }];
+    const s = carry(men), fresh = settle(s, 40).lane!;
+    const turned = { ...settle(carry([], { x: 7, y: 7 }), 40), pick: null };
+    let r: Reads = { ...turned, lane: { ...turned.lane!, heading: { x: Math.SQRT1_2, y: Math.SQRT1_2 } } };
+    for (let i = 0; i < 40; i++) r = readPlay(r, s, cfg, []);
+    expect(r.lane!.heading.x).toBeCloseTo(fresh.heading.x, 2);
+    expect(r.lane!.heading.x * r.pick!.x + r.lane!.heading.y * r.pick!.y).toBeGreaterThan(0.999);
+  });
   it('goes quiet once he is running it, and goes away when there is none', () => {
     expect(settle(carry([])).lane!.show).toBeCloseTo(R.lane.onItShow);
     expect(settle(carry([], { x: 7, y: 0 })).lane!.show).toBe(1);
@@ -64,9 +79,11 @@ describe('the lane', () => {
     expect(r.lane).toBeNull();
   });
   it('is good advice: a runner who follows it gains well over one who runs straight', () => {
+    // Measured gain about 3 yd; over this many paired snaps its standard error is about 1.
+    const SNAPS = 640;
     const yards = (follow: boolean) => {
       let sum = 0;
-      for (let seed = 1; seed <= 160; seed++) {
+      for (let seed = 1; seed <= SNAPS; seed++) {
         let s = snapOf(40000 + seed, runs[seed % runs.length]!), r = NO_READS, y = s.losY;
         while (s.phase === 'live' && s.timeMs < 12000) {
           const h = follow ? (r = readPlay(r, s, cfg, [])).lane?.heading ?? { x: 0, y: 1 } : { x: 0, y: 1 };
@@ -75,9 +92,9 @@ describe('the lane', () => {
         }
         sum += y - s.losY;
       }
-      return sum / 160;
+      return sum / SNAPS;
     };
-    expect(yards(true)).toBeGreaterThan(yards(false) + 1.5);
+    expect(yards(true)).toBeGreaterThan(yards(false) + 0.5);
   }, 60000);
 });
 
@@ -112,6 +129,13 @@ describe('a window closing late', () => {
     expect(shown.length).toBeGreaterThan(3);
     expect(shown.at(-1)!.left).toBeLessThan(shown[0]!.left);
   });
+  it('does not blink when the closing pauses for a moment, and goes when he is shut', () => {
+    const seen = watch([...Array(10).fill(0.9), 0.8, 0.68, 0.56, 0.44, 0.44, 0.44, 0.44, 0.33, 0.22, 0.1]);
+    const first = seen.findIndex((l) => l !== null);
+    expect(first).toBeGreaterThan(0);
+    expect(seen.slice(first, -1).every((l) => l !== null)).toBe(true);
+    expect(seen.at(-1)).toBeNull();
+  });
   it('says nothing about a man who stays open, was never open, or is opening up', () => {
     expect(watch(Array(20).fill(0.9)).every((l) => l === null)).toBe(true);
     expect(watch([...Array(8).fill(0.4), 0.36, 0.3, 0.24, 0.18]).every((l) => l === null)).toBe(true);
@@ -128,6 +152,16 @@ describe('the marks on the turf', () => {
     m.draw(r, at, 0.9144);
     return g.children.filter((c: { visible: boolean }) => c.visible) as { position: { x: number; z: number }; rotation: { y: number }; scale: { x: number }; material: { opacity: number } }[];
   };
+  it('points upfield whichever way the offense is going', () => {
+    const size = { widthYds: 53.3, totalYds: 120 };
+    for (const team of [0, 1] as const) {
+      const w = (p: Vec) => toWorld(p, 0, team, size, 0.9144);
+      const d = alongOf(w, { x: 0, y: 1 }), a = w({ x: 20, y: 40 }), b = w({ x: 20, y: 50 });
+      expect(Math.sign(d.z)).toBe(Math.sign(b.z - a.z));
+      expect(d.x).toBeCloseTo(0);
+    }
+    expect(alongOf((p) => toWorld(p, 0, 0, size, 1), { x: 0, y: 1 }).z).toBeCloseTo(-alongOf((p) => toWorld(p, 0, 1, size, 1), { x: 0, y: 1 }).z);
+  });
   it('puts each where it belongs, and nothing when there is nothing to say', () => {
     expect(drawn(null)).toHaveLength(0);
     const lane = drawn(shown({ lane: { heading: { x: 0, y: 1 }, yds: 9, show: 1 } }));

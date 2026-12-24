@@ -237,7 +237,7 @@ import { controlAt, DEFAULT_CONTROL_PLACES, dropControl, picksUpOnLongPress, res
 import { loadRunRealism, runRealismPanel, saveRunRealism } from '../run_realism';
 import { runRealismLayer } from '../../game/run_realism';
 import { DEFAULT_NEXT_SETTINGS, NEXT_FEATURES, nextHas, nextLayers } from '../../game/next';
-import { NO_READS, readPlay, readsShown, type Reads } from '../../game/next/rd';
+import { NO_READS, readPlay, readsOn, readsShown, type Reads } from '../../game/next/rd';
 import { FEEL_FEATURES, feelOn } from '../../game/feel/settings';
 import { FeelSound } from './feel_sound';
 import { kickHeard } from '../../game/feel/crowd';
@@ -3230,7 +3230,7 @@ export function runGame(
     // A lesson with one target: only his dot shows, lit full (the glowing dot).
     const next = only ? all.filter((d) => d.receiverId === only).map((d) => ({ ...d, open: 1 })) : all;
     dots = { prev: dots.curr.length > 0 ? dots.curr : next, curr: next };
-    reads = nextHas(nextGame, 'rd') && yours() && !watching && !tut ? readPlay(reads, curr, cfg(), next) : NO_READS;
+    reads = readsOn({ on: nextHas(nextGame, 'rd'), yours: yours(), watching, lesson: !!tut }) ? readPlay(reads, curr, cfg(), next) : NO_READS;
     if (spikeOf === np && canThrow()) pending.push({ type: 'throwAway' });
     if (snapThrow && curr.phase === 'live') {
       const qb = qbOf();

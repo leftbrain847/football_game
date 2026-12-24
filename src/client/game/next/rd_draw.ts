@@ -16,6 +16,12 @@ export interface ReadPlaces {
   grow: (q: Ground) => number;
 }
 
+/** An engine direction as a unit vector on the ground, through the view's own yards-to-world (so it turns with the offense). */
+export function alongOf(world: (p: { x: number; y: number }) => Ground, v: { x: number; y: number }): Ground {
+  const a = world({ x: 0, y: 0 }), b = world(v), x = b.x - a.x, z = b.z - a.z, n = Math.hypot(x, z) || 1;
+  return { x: x / n, z: z / n };
+}
+
 const mat = (color: string) =>
   new THREE.MeshBasicMaterial({ color: new THREE.Color(color), transparent: true, opacity: 0, depthWrite: false, toneMapped: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
 

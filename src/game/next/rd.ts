@@ -24,7 +24,7 @@ export interface ReadRules {
     smooth: number;
     /** The pace starts once the QB has held the ball this many ticks. */
     warmTicks: number;
-    /** A warning stays up at least this long, ms, so it never flickers. */
+    /** A warning outlasts a pause in the closing this long, ms, so it doesn't blink. It goes at once when the window shuts. */
     holdMs: number;
   };
   lane: {
@@ -107,13 +107,16 @@ export interface ThreatRead { defenderId: string; /** Which way he comes at you.
 
 /** What is read now, and the memory that keeps it steady from tick to tick. */
 export interface Reads {
-  late: (LateRead & { sinceMs: number }) | null;
+  /** `okMs`: the last tick it was closing in time. */
+  late: (LateRead & { okMs: number }) | null;
   lane: LaneRead | null;
+  /** The lane chosen. The mark swings to it, so the head start goes to this and not to where the mark is on its way. */
+  pick: Vec | null;
   threat: ThreatRead | null;
   pace: Record<string, { open: number; perS: number; ticks: number; atMs: number }>;
 }
 
-export const NO_READS: Reads = { late: null, lane: null, threat: null, pace: {} };
+export const NO_READS: Reads = { late: null, lane: null, pick: null, threat: null, pace: {} };
 
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 const unit = (v: Vec): Vec | null => {
@@ -140,8 +143,8 @@ export function clearYds(from: Vec, heading: Vec, s: PlayState, widthYds: number
   return r.reachYds;
 }
 
-/** The best lane from here: clear yards upfield, less the cost of turning to it; the lane he is shown keeps a head start. */
-export function bestLane(runner: Stone, s: PlayState, widthYds: number, armYds: number, shown: Vec | null, r: ReadRules['lane']): { heading: Vec; yds: number } | null {
+/** The best lane from here: clear yards upfield, less the cost of turning to it; the lane chosen last (`picked`) keeps a head start. */
+export function bestLane(runner: Stone, s: PlayState, widthYds: number, armYds: number, picked: Vec | null, r: ReadRules['lane']): { heading: Vec; yds: number } | null {
   const going = unit(runner.vel) ?? { x: 0, y: 1 };
   let best: { heading: Vec; yds: number; score: number } | null = null;
   const near = Math.cos((r.stepDeg * 0.51 * Math.PI) / 180);
@@ -150,7 +153,7 @@ export function bestLane(runner: Stone, s: PlayState, widthYds: number, armYds: 
     const yds = clearYds(runner.pos, heading, s, widthYds, armYds, r);
     if (yds < r.minYds) continue;
     const turn = Math.acos(Math.min(1, Math.max(-1, heading.x * going.x + heading.y * going.y))) / Math.PI;
-    const same = shown && heading.x * shown.x + heading.y * shown.y >= near;
+    const same = picked && heading.x * picked.x + heading.y * picked.y >= near;
     const score = yds * heading.y - turn * r.turnCostYds + (same ? r.switchYds : 0);
     if (!best || score > best.score) best = { heading, yds, score };
   }
@@ -191,11 +194,11 @@ function lateNow(s: PlayState, dots: readonly CatchDot[], was: Reads, r: ReadRul
     if (d.open <= r.closedAt) continue;
     const leftS = perS < 0 ? (d.open - r.closedAt) / -perS : Infinity;
     const fresh = ticks > r.warmTicks && leftS <= r.withinS && (held !== null || d.open >= r.minOpen);
-    if (!fresh && !(held && s.timeMs - held.sinceMs < r.holdMs)) continue;
+    if (!fresh && !(held && s.timeMs - held.okMs < r.holdMs)) continue;
     const rank = held ? 0 : leftS;
     if (rank >= soonest) continue;
     soonest = rank;
-    late = { receiverId: d.receiverId, left: fresh ? clamp01(leftS / r.withinS) : held!.left, sinceMs: held?.sinceMs ?? s.timeMs };
+    late = { receiverId: d.receiverId, left: fresh ? clamp01(leftS / r.withinS) : held!.left, okMs: fresh ? s.timeMs : held!.okMs };
   }
   return { late, pace };
 }
@@ -207,15 +210,18 @@ export function readPlay(was: Reads, s: PlayState, config: ResolvedConfig, dots:
   if (!man || man.side !== 'offense') return NO_READS;
   const reach = config.yac.tackle.reachYds ?? rules.reachYds;
   const threat = threatOn(man, s, was.threat, reach, rules.threat);
-  if (!s.yac) return { ...lateNow(s, dots, was, rules.late), lane: null, threat };
-  const L = rules.lane, w = was.lane, found = bestLane(man, s, config.sport.field.widthYds, reach, w?.heading ?? null, L);
-  if (!found) return { late: null, pace: {}, threat, lane: w && w.show > L.fade ? { ...w, show: w.show - L.fade } : null };
+  if (!s.yac) return { ...lateNow(s, dots, was, rules.late), lane: null, pick: null, threat };
+  const L = rules.lane, w = was.lane, found = bestLane(man, s, config.sport.field.widthYds, reach, was.pick, L);
+  if (!found) return { late: null, pace: {}, threat, pick: null, lane: w && w.show > L.fade ? { ...w, show: w.show - L.fade } : null };
   const to = w ? unit({ x: w.heading.x + (found.heading.x - w.heading.x) * L.swing, y: w.heading.y + (found.heading.y - w.heading.y) * L.swing }) : null;
   const heading = to ?? found.heading, going = unit(man.vel);
   const want = going && going.x * heading.x + going.y * heading.y >= Math.cos((L.onItDeg * Math.PI) / 180) ? L.onItShow : 1;
   const had = w?.show ?? 0;
-  return { late: null, pace: {}, threat, lane: { heading, yds: found.yds, show: had < want ? Math.min(want, had + L.fade) : Math.max(want, had - L.fade) } };
+  return { late: null, pace: {}, threat, pick: found.heading, lane: { heading, yds: found.yds, show: had < want ? Math.min(want, had + L.fade) : Math.max(want, had - L.fade) } };
 }
+
+/** Whether to read this snap: the feature is on and you are playing your own ball, not watching and not in a lesson. */
+export const readsOn = (m: { on: boolean; yours: boolean; watching: boolean; lesson: boolean }): boolean => m.on && m.yours && !m.watching && !m.lesson;
 
 /** What the field draws: the reads, at your level's guide opacity (0 at Hall of Fame: nothing). */
 export interface ReadsShown { late: LateRead | null; lane: LaneRead | null; threat: ThreatRead | null; carrierId: string | null; opacity: number }
