@@ -122,10 +122,10 @@ export const DEFAULT_NEXT_DU: NextDuConfig = {
     win: { freeMs: 700, cleanFreeMs: 1300, burstYdsPerS: 3, cleanBurstYdsPerS: 5.5, aside: 0.7 },
   },
   jump: {
-    pick: { bonus: 0.45, reachScale: 0.2, interceptChance: 0.8, earlyPenalty: 0.9, beatenStunMs: 1100 },
+    pick: { bonus: 0.4, reachScale: 0.2, interceptChance: 0.5, earlyPenalty: 0.9, beatenStunMs: 1100 },
     swat: { bonus: 1.3, reachScale: 0.5, interceptChance: 0, earlyPenalty: 0.35, beatenStunMs: 300 },
   },
-  hands: { upMs: 450, cooldownMs: 1000, giveYdsPerS: 0.8, reachYds: 5, laneDeg: 16, chance: 0.55, perInch: 0.03, perYd: 0.05, maxChance: 0.75 },
-  hit: { rangeYds: 5, speed: 1.2, lungeMs: 400, idealMs: 175, windowMs: 225, worst: 0.55, best: 1.05, bigAt: 0.55, missStunMs: 1200 },
+  hands: { upMs: 450, cooldownMs: 1000, giveYdsPerS: 0.8, reachYds: 7, laneDeg: 22, chance: 0.7, perInch: 0.03, perYd: 0.05, maxChance: 0.75 },
+  hit: { rangeYds: 7, speed: 1.1, lungeMs: 300, idealMs: 150, windowMs: 200, worst: 0.4, best: 0.9, bigAt: 0.6, missStunMs: 1200 },
   strafe: { below: 0.8, speed: 0.6, turn: 3, breakMs: 350 },
 };

@@ -21,7 +21,7 @@ import { approachFactor, tackleChance, tackleGeometry, tackled } from '../yac';
  */
 export interface DuBody {
   /** Launched into a hit: when, and along which line (unit). */
-  hit?: { atMs: number; way: Vec };
+  hit?: { atMs: number; way: Vec } | undefined;
   /** Hands up until then, and not again before. */
   handsUntilMs?: number;
   handsReadyMs?: number;
@@ -59,6 +59,44 @@ export function duBallMoves(state: PlayState, config: ResolvedConfig): DuBallMov
   return out;
 }
 
+/** When to press, as a countdown the screen can draw: `bestInMs` to the best moment (below 0: just gone), its timing now, and where. */
+export interface DuBallCue {
+  kind: 'jump' | 'hit';
+  at: Vec;
+  /** The man with the ball, for a hit. */
+  carrierId: string | null;
+  bestInMs: number;
+  timing: number;
+}
+
+/** The launch he would make now: along which line, and how soon it would reach the man (ms). */
+function launchAt(state: PlayState, me: Stone, carrier: Stone, config: ResolvedConfig): { way: Vec; ms: number } {
+  const speed = diskParams(config, me).maxSpeed * config.next.du.hit.speed;
+  const at = pursuitPoint(me.pos, carrier.pos, carrier.vel, speed, config);
+  const dx = at.x - me.pos.x, dy = at.y - me.pos.y, len = det.hypot(dx, dy);
+  const way = len < 1e-6 ? { x: 0, y: -1 } : { x: dx / len, y: dy / len };
+  // Closing speed along the line between them, he at full tilt.
+  const gx = carrier.pos.x - me.pos.x, gy = carrier.pos.y - me.pos.y, gap = det.hypot(gx, gy);
+  if (gap < 1e-6) return { way, ms: 0 };
+  const closing = ((way.x * speed - carrier.vel.x) * gx + (way.y * speed - carrier.vel.y) * gy) / gap;
+  const room = Math.max(0, gap - tackleGeometry(config, carrier, me).reach);
+  return { way, ms: closing > 0.5 ? (room / closing) * 1000 : Number.POSITIVE_INFINITY };
+}
+
+/** The cue for a jump at a ball in the air or a hit on the man with it; `null` when he can do neither. */
+export function duBallCue(state: PlayState, config: ResolvedConfig): DuBallCue | null {
+  const can = duBallMoves(state, config), ball = state.ball;
+  if (can.includes('pick') && ball.status === 'inFlight') {
+    const lead = ball.arriveMs - state.timeMs;
+    return { kind: 'jump', at: ball.to, carrierId: null, bestInMs: lead - config.defender.playBall.idealMs, timing: leadQuality(lead, config) ?? 0 };
+  }
+  const me = meOf(state), carrier = ballHolder(state);
+  if (!can.includes('hit') || !me || !carrier) return null;
+  const { ms } = launchAt(state, me, carrier, config);
+  if (ms > config.next.du.hit.lungeMs * 2) return null;
+  return { kind: 'hit', at: carrier.pos, carrierId: carrier.id, bestInMs: ms - config.next.du.hit.idealMs, timing: hitTiming(ms, config) };
+}
+
 /** A ball move, begun now. Only a jump, raised hands or a launch: what comes of it is settled when the ball or the man gets there. */
 export function duBallMove(state: PlayState, move: DefMove, config: ResolvedConfig): PlayState {
   if (!isBallMove(move) || !duBallMoves(state, config).includes(move)) return state;
@@ -74,11 +112,10 @@ export function duBallMove(state: PlayState, move: DefMove, config: ResolvedConf
   if (move === 'hands') return { ...state, human: { ...human, du: { ...human.du, handsUntilMs: now + D.hands.upMs, handsReadyMs: now + D.hands.cooldownMs } } };
   // The launch: at where the man with the ball will be, from how both are running now; then no steering.
   const carrier = ballHolder(state)!;
-  const speed = diskParams(config, me).maxSpeed * D.hit.speed;
-  const at = pursuitPoint(me.pos, carrier.pos, carrier.vel, speed, config);
-  const dx = at.x - me.pos.x, dy = at.y - me.pos.y, len = det.hypot(dx, dy);
-  const way = len < 1e-6 ? { x: 0, y: -1 } : { x: dx / len, y: dy / len };
-  return { ...state, human: { ...human, du: { ...human.du, hit: { atMs: now, way } } } };
+  const { way } = launchAt(state, me, carrier, config);
+  // He is off at once: what you press is what you see.
+  const v = diskParams(config, me).maxSpeed * D.hit.speed;
+  return { ...put(state, { ...me, vel: { x: way.x * v, y: way.y * v } }), human: { ...human, du: { ...human.du, hit: { atMs: now, way } } } };
 }
 
 /** The play-the-ball timing (`defender.playBall`), 0–1; `null` too soon. (As `jumpQuality`, which lives above this file.) */
@@ -140,7 +177,7 @@ export const hitTiming = (ms: number, config: ResolvedConfig): number => clamp(1
 export function duWhiff(state: PlayState, config: ResolvedConfig): PlayState {
   const human = state.human, me = meOf(state);
   if (!human?.du?.hit || !me) return state;
-  const { hit: _gone, ...du } = human.du;
+  const du: DuBody = { ...human.du, hit: undefined };
   return { ...put(state, { ...me, stunUntilMs: state.timeMs + config.next.du.hit.missStunMs }), human: { ...human, du } };
 }
 
@@ -151,8 +188,10 @@ export function duHitTick(state: PlayState, config: ResolvedConfig): PlayState {
   const H = config.next.du.hit;
   const now = state.timeMs;
   const carrier = ballHolder(state);
-  // Thrown, or picked up by a blocker on the way: the launch is wasted.
-  if (!carrier || carrier.side !== 'offense' || me.block || blocked(state, me.id)) return duWhiff(state, config);
+  // Picked up by a blocker on the way: he is in a block, not on the ground.
+  if (me.block || blocked(state, me.id)) return { ...state, human: { ...human, du: { ...human.du, hit: undefined } } };
+  // The ball has gone: the launch is wasted.
+  if (!carrier || carrier.side !== 'offense') return duWhiff(state, config);
   const geom = tackleGeometry(config, carrier, me);
   const missed = (s: PlayState): PlayState => ({ ...duWhiff(s, config), events: [...s.events, { type: 'dive', defenderId: me.id, carrierId: carrier.id, timeMs: now, made: false, how: 'hit' }] });
   if (distance(me.pos, carrier.pos) > geom.reach) return now - hit.atMs >= H.lungeMs ? missed(state) : state;
@@ -165,7 +204,7 @@ export function duHitTick(state: PlayState, config: ResolvedConfig): PlayState {
   const roll = nextFloat(state.rng);
   const s: PlayState = { ...state, rng: roll.state };
   if (roll.value >= base * (H.worst + (H.best - H.worst) * q)) return missed(s);
-  const { hit: _landed, ...du } = human.du!;
+  const du: DuBody = { ...human.du, hit: undefined };
   const big = q >= H.bigAt;
   const made: PlayState = { ...s, human: { ...human, du }, events: [...s.events, { type: 'dive', defenderId: me.id, carrierId: carrier.id, timeMs: now, made: true, how: big ? 'bigHit' : 'hit' }] };
   return passer ? sack(made, carrier, me, config) : tackled(made, carrier, me, config, big ? 'hit' : 'wrap');

@@ -115,6 +115,8 @@ function act(state: PlayState, config: ResolvedConfig): PlayState {
   const human = state.human;
   if (!action || !me || !human || human.du?.hit) return state;
   const now = state.timeMs;
+  // One button with `next.du`: knock it down, the safe play.
+  if (action === 'playBall' && config.next.du.enabled) return duBallMove(state, 'swat', config);
   if (action === 'playBall' && state.ball.status === 'inFlight') {
     const quality = jumpQuality(state.ball.arriveMs - now, config) ?? 0;
     return {

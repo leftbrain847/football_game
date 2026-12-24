@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { hooks, key, places, press, rec, start, stop, wait } from '../tap_screen_harness';
-import { DEFAULT_DU_PAD, duCallout, duRushArms, duRushInput, duRushWords, duSwipe } from '../../../src/game';
+import { DEFAULT_DU_PAD, duArms, duCallout, duChoices, duInput, duSwipe, duWords, type DuChoices } from '../../../src/game';
 import { PAD_WAYS } from '../../../src/game/pad_swipe';
 import { rushAction } from '../../../src/game/motion_pick';
 import { duRing, DU_LOOK } from '../../../src/client/game/next/du_draw';
@@ -8,6 +8,7 @@ import { INPUT_TYPES, inputOf, LogWriter } from '../../../src/league/playlog';
 import { duRushCue, nearestDefenderToBall, type PlayerInput } from '../../../engine/src';
 import { config } from '../tap_screen_harness';
 
+const RUSH: DuChoices = DEFAULT_DU_PAD.rush;
 describe('the d-pad on defense, the rules', () => {
   it('a swipe goes once far enough, on the pad sooner than off it; every drawn way is a move and says its word', () => {
     const o = { x: 100, y: 100 };
@@ -15,16 +16,16 @@ describe('the d-pad on defense, the rules', () => {
     expect(duSwipe(o, { x: 100 + DEFAULT_DU_PAD.swipePx, y: 100 }, true)).toBe('right');
     expect(duSwipe(o, { x: 100 + DEFAULT_DU_PAD.swipePx, y: 100 }, false)).toBeNull();
     expect(duSwipe(o, { x: 60, y: 140 }, false)).toBe('downLeft');
-    for (const a of duRushArms()) {
-      expect(duRushInput(a.arm, 0)).toMatchObject({ type: 'defMove' });
-      expect(duRushWords()[PAD_WAYS.indexOf(a.arm as never)]).toBe(a.label);
+    for (const a of duArms(RUSH)) {
+      expect(duInput(a.arm, RUSH, 0)).toMatchObject({ type: 'defMove' });
+      expect(duWords(RUSH)[PAD_WAYS.indexOf(a.arm as never)]).toBe(a.label);
     }
-    expect(duRushInput('down', 0)).toBeNull();
+    expect(duInput('down', RUSH, 0)).toBeNull();
   });
   it('the side is the screen’s, whichever side of the ball the camera is on', () => {
-    expect(duRushInput('left', 0)).toEqual({ type: 'defMove', move: 'swim', dir: -1 });
-    expect(duRushInput('left', 180)).toEqual({ type: 'defMove', move: 'swim', dir: 1 });
-    expect(duRushInput('up', 180)).toEqual({ type: 'defMove', move: 'bull' });
+    expect(duInput('left', RUSH, 0)).toEqual({ type: 'defMove', move: 'swim', dir: -1 });
+    expect(duInput('left', RUSH, 180)).toEqual({ type: 'defMove', move: 'swim', dir: 1 });
+    expect(duInput('up', RUSH, 180)).toEqual({ type: 'defMove', move: 'bull' });
   });
   it('the words: won, clean, stopped, mistimed; nobody else’s move, and not the old one-button move', () => {
     const e = (made: boolean, quality: number, id = 'd1') => [{ type: 'rushMove' as const, defenderId: id, timeMs: 0, made, move: 'swim' as const, dir: 1 as const, quality }];
@@ -148,9 +149,12 @@ describe.each([['upright', 390, 844], ['sideways', 844, 390]] as const)('the d-p
     for (const [k, way] of Object.entries(DEFAULT_DU_PAD.keys)) {
       stop();
       await rushing(w, h, true);
+      // (Down is hands up, on offer only near the passer: no word, no move.)
+      const move = duInput(way, duChoices(hooks.play(), config()), 0);
+      if (way !== 'down') expect(move).toEqual(duInput(way, RUSH, 0));
       key(k);
       await wait(60);
-      expect(sent('defMove'), k).toEqual([duRushInput(way, 0)]);
+      expect(sent('defMove'), k).toEqual(move ? [move] : []);
     }
     stop();
     await rushing(w, h, true);
@@ -159,6 +163,22 @@ describe.each([['upright', 390, 844], ['sideways', 844, 390]] as const)('the d-p
     await wait(60);
     expect(sent('defMove').length + sent('defAction').length).toBe(0);
   }, 60_000);
+  it('the stick’s inner ring strafes, past it he runs; off, both are a full steer', async () => {
+    for (const on of [true, false]) {
+      await rushing(w, h, on);
+      game().take(hooks.play().disks.find((d) => d.role === 'S')!.id);
+      const c = places().run, f = press(c);
+      const steer = () => { const s = sent('defSteer').at(-1) as { x: number; y: number }; return Math.hypot(s.x, s.y); };
+      f.move(c.x, c.y - 20);
+      await wait(60);
+      expect(steer()).toBeCloseTo(on ? DEFAULT_DU_PAD.strafeShare : 1, 6);
+      f.move(c.x, c.y - 44);
+      await wait(60);
+      expect(steer()).toBeCloseTo(1, 6);
+      f.up();
+      stop();
+    }
+  });
   it('off: the pad is only field, as before', async () => {
     await rushing(w, h, false);
     const pad = places().moves, f = press(pad);
