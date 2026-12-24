@@ -1,6 +1,6 @@
 /* The quick replay (./quick_replay.ts): the wipe that covers its cuts and its tag. `coverMs`/`wipeMs` in
    src/game/presentation/quick_replay.ts are these numbers (a test holds them together). */
-.qrp-layer { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.qrp-layer { --qrp-a: var(--c-surface-3); --qrp-b: var(--c-line-3); position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 .qrp-wipe { position: absolute; inset: -2px -60%; visibility: hidden; transform: translateX(-130%) skewX(-14deg);
   background: linear-gradient(90deg, var(--qrp-b) 0 6%, var(--qrp-a) 6% 94%, var(--qrp-b) 94%); }
 .qrp-wipe.go { visibility: visible; animation: qrp-wipe 520ms linear both; }

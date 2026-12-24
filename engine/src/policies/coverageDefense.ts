@@ -356,18 +356,36 @@ export interface ThrowBreak {
   inLane(to: Vec): boolean;
 }
 
-export function throwBreak(d: Stone, a: Assignment, lane: DeepLane | undefined, state: Pick<PlayState, 'losY'>, config: ResolvedConfig): ThrowBreak {
+export const throwBreak = (d: Stone, a: Assignment, lane: DeepLane | undefined, state: Pick<PlayState, 'losY'>, config: ResolvedConfig): ThrowBreak => {
+  const br = breakOf(d, a, lane, state, config);
+  return { reactMs: br.reactMs, rangeYds: br.rangeYds, inLane: (to) => inDeepLane(to, a, lane, state, config) };
+};
+
+/** His clock and range on a throw (`throwBreak`, without building one). */
+function breakOf(d: Stone, a: Assignment, lane: DeepLane | undefined, state: Pick<PlayState, 'losY'>, config: ResolvedConfig): { reactMs: number; rangeYds: number } {
   const b = config.defense.ballBreak;
   // A deep zone (whoever plays it) reads the throw like a deep defender.
   // A poaching safety (`defense.poach`) reads the passer: he sees the throw as soon as an underneath zone does.
-  const br = a.type === 'zone' && a.deep ? { reactMs: poacher(a, lane, config) ? config.defense.poach.reactMs : b.deepReactMs, rangeYds: b.deepRangeYds } : (techniqueBreak(a, config) ?? ballBreakFor(d, state, config));
-  // A deep zone with a lane (`zone.deepLane`) also breaks on any ball coming down in his lane past the underneath zones: it's his.
-  // (A ball led past the sideline counts where it crosses it: the widest lane runs to the sideline.)
-  const inLane = (to: Vec): boolean => {
-    const x = clamp(to.x, 0, config.sport.field.widthYds);
-    return !!lane && a.type === 'zone' && !!a.deep && x >= lane.lo && x <= lane.hi && to.y >= state.losY + config.defense.zone.underneathDepthYds;
-  };
-  return { ...br, inLane };
+  return a.type === 'zone' && a.deep ? { reactMs: poacher(a, lane, config) ? config.defense.poach.reactMs : b.deepReactMs, rangeYds: b.deepRangeYds } : (techniqueBreak(a, config) ?? ballBreakFor(d, state, config));
+}
+
+/**
+ * A deep zone with a lane (`zone.deepLane`) also breaks on any ball coming down in his lane past the underneath zones: it's his.
+ * (A ball led past the sideline counts where it crosses it: the widest lane runs to the sideline.)
+ */
+function inDeepLane(to: Vec, a: Assignment, lane: DeepLane | undefined, state: Pick<PlayState, 'losY'>, config: ResolvedConfig): boolean {
+  if (!lane || a.type !== 'zone' || !a.deep) return false;
+  const x = clamp(to.x, 0, config.sport.field.widthYds);
+  return x >= lane.lo && x <= lane.hi && to.y >= state.losY + config.defense.zone.underneathDepthYds;
+}
+
+// Lookups by id of their own, so the loop over the defenders (every tick) builds no closure over the man it is on.
+const seenAt = (seen: Observation, id: string): Vec | undefined => seen.offense.find((o) => o.id === id)?.pos;
+const passerSpot = (state: PlayState): Vec | undefined => state.disks.find((o) => o.side === 'offense' && o.role === 'QB')?.pos;
+/** Plastering: the receiver he took, where he sees him now, over the top of him. */
+function plasterTrack(d: Stone, receiverId: string, deep: boolean, seen: Observation, state: PlayState, speed: number, config: ResolvedConfig): SteerCommand {
+  const r = seen.offense.find((o) => o.id === receiverId)!, p = reckon(r, seen, state, config);
+  return track(d, { x: p.x, y: p.y + plasterCushion(deep, config) }, r.vel, speed, config);
 }
 
 /** On a run, still playing his pass job (`run.secondaryReadMs`): the secondary, and anyone in a deep zone. */
@@ -383,13 +401,13 @@ function liveCommand(d: Stone, a: Assignment, seen: Observation, state: PlayStat
   if (carrier && range !== null && distance(d.pos, carrier.pos) > range) return { type: 'seek', point: { x: carrier.pos.x, y: d.home.y }, speed, arrive: true };
   if (state.yac && !readingRun) return pursue(d, observedAt(state, ballBreakFor(d, state, config).reactMs), state.yac.carrierId, speed, config);
   // Each defender sees the throw on its own clock: underneath ones read the QB, deep ones are later but range further.
-  const br = throwBreak(d, a, lane, state, config), inLane = br.inLane;
+  const br = breakOf(d, a, lane, state, config);
   const ball = observedAt(state, a.type === 'man' ? trailReactMs(d, br.reactMs, state, config) : br.reactMs).ball;
   // Next gameplay: a zone man reading the passer breaks on his own clock (`next.cv.eyes`, sim/next/cv_eyes.ts).
   const reads = !!plan && eyesOn(config) && a.type === 'zone' && !(a.deep && poacher(a, lane, config));
-  const broke = reads && a.type === 'zone' ? zoneBreak(d, a, inLane, state, speed, config) : null;
+  const broke = reads && a.type === 'zone' ? zoneBreak(d, a, throwBreak(d, a, lane, state, config).inLane, state, speed, config) : null;
   if (broke) return broke;
-  if (!reads && ball.status === 'inFlight' && (distance(d.pos, ball.to) <= br.rangeYds || inLane(ball.to)) && !ridesHisMan(d, a, ball, state, config)) {
+  if (!reads && ball.status === 'inFlight' && (distance(d.pos, ball.to) <= br.rangeYds || inDeepLane(ball.to, a, lane, state, config)) && !ridesHisMan(d, a, ball, state, config)) {
     return { type: 'seek', point: ball.to, speed, arrive: config.defense.ballBreak.arrive };
   }
   if (a.type === 'man') {
@@ -603,7 +621,7 @@ export const coverageDefense: DefensePolicy = {
         commands[d.id] = { type: 'seek', point: up, speed, arrive: true };
       } else if (!a && live && d.job?.kind === 'pressure' && state.call.type === 'run' && !state.yac) {
         // Told at the line to come (`next.ps`), and it's a run: he comes from the snap, at the passer's spot, not only once the back has it.
-        commands[d.id] = { type: 'seek', point: state.disks.find((o) => o.side === 'offense' && o.role === 'QB')?.pos ?? d.pos, speed, arrive: false };
+        commands[d.id] = { type: 'seek', point: passerSpot(state) ?? d.pos, speed, arrive: false };
       } else if (!a) {
         // Rushers (the trenches steer them while the passer has the ball): afterwards they play the ball where they are.
         commands[d.id] = live ? liveCommand(d, { type: 'zone', landmark: d.pos }, viewOf(d), state, speed, config) : { type: 'seek', point: d.home, speed, arrive: true };
@@ -611,8 +629,7 @@ export const coverageDefense: DefensePolicy = {
         commands[d.id] = { type: 'seek', point: biteSpot(d, state, config), speed, arrive: true };
       } else if (live && plaster?.has(d.id)) {
         // Where he sees him now, on his own clock.
-        const r = viewOf(d).offense.find((o) => o.id === plaster.get(d.id)!.id)!, p = reckon(r, viewOf(d), state, config);
-        const cmd = track(d, { x: p.x, y: p.y + plasterCushion(a.type === 'zone' && !!a.deep, config) }, r.vel, speed, config);
+        const cmd = plasterTrack(d, plaster.get(d.id)!.id, a.type === 'zone' && !!a.deep, viewOf(d), state, speed, config);
         commands[d.id] = cmd.type === 'seek' && config.defense.plant ? { ...cmd, plant: true } : cmd;
       } else if (rally) {
         commands[d.id] = { type: 'seek', point: rally, speed, arrive: config.defense.ballBreak.arrive, ...(config.defense.plant ? { plant: true } : {}) };
@@ -631,7 +648,7 @@ export const coverageDefense: DefensePolicy = {
       } else {
         const shownX = alignX(d, a, view, config);
         const x = tell?.id === d.id ? shownX + (tell.x - shownX) * disguise.tell : shownX;
-        const up = pressOn(config) && a.type === 'man' && tell?.id !== d.id ? manAlign(d, a, view.offense.find((o) => o.id === a.targetId)?.pos, state, config) : null;
+        const up = pressOn(config) && a.type === 'man' && tell?.id !== d.id ? manAlign(d, a, seenAt(view, a.targetId), state, config) : null;
         commands[d.id] = { type: 'seek', point: up ?? { x, y: d.home.y }, speed, arrive: true };
       }
     }

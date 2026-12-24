@@ -70,17 +70,19 @@ export function moveDisks(state: PlayState, config: ResolvedConfig, advanceMs = 
   if (out) offense[out.id] = out.cmd;
   const spy = config.next.mq.enabled ? spyCommand(state, config) : null;
   if (spy) commands[spy.id] = spy.cmd;
+  // Read once, not for each man: most plays have none of these (this is the engine's hottest loop).
+  const recovers = config.next.mn.enabled, stumbles = !!state.stumble, reaches = !!state.reach, grasped = !!state.grasp, presnap = state.phase === 'presnap';
   const disks = state.disks.map((d): Stone => {
     // A carrier's move (sim/moves.ts) changes his speed and turn, and a juke steps him across.
     const mv = moveSteer(state, d, config);
     // A person's carrier at the pace he chose (`moves.pace`): 1 for anyone else, or during a move.
     // Making up ground in man coverage (`next.mn.recover`): 1 for everyone else.
-    const lift = recoverFactor(state, d, config);
-    const slow = speedScale(d, state.timeMs, config, state.yac) * (mv?.speed ?? 1) * trafficFactor(state, d, config) * paceFactor(state, d, config) * (state.wide ? wideSpeed(state, d, config) : 1) * fatigueFactor(state, d, config) * stumbleSpeed(state, d.id, config) * paceSpeed(state, d.id, config) * graspSpeed(state, d.id, config) * (state.mnRubs ? rubFactor(state, d, config) : 1) * lift;
+    const lift = recovers ? recoverFactor(state, d, config) : 1;
+    const slow = speedScale(d, state.timeMs, config, state.yac) * (mv?.speed ?? 1) * trafficFactor(state, d, config) * paceFactor(state, d, config) * (state.wide ? wideSpeed(state, d, config) : 1) * fatigueFactor(state, d, config) * (stumbles ? stumbleSpeed(state, d.id, config) : 1) * paceSpeed(state, d.id, config) * (grasped ? graspSpeed(state, d.id, config) : 1) * (state.mnRubs ? rubFactor(state, d, config) : 1) * lift;
     const mine = d.id === humanId && !(state.loose && looseDown(state.loose, d.id)) ? human : null;
     // An engine-run defender on the carrier breaks down as he closes (`defense.breakdown`; not one in the trenches).
     // A waiting drill tackler (`config/drill.ts`) stands until he wakes.
-    const asked = loose?.[d.id] && !(mine && d.side === 'defense') ? loose[d.id] : reachOf(state, d.id) ? ({ type: 'coast' } as const) : d.dormant ? ({ type: 'stop' } as const) : isHolding(state.yac, d.id) || isGrasping(state, d.id) ? ({ type: 'coast' } as const) : d.side === 'defense' ? (mine ?? line[d.id] ?? fill?.[d.id] ?? breakdownCommand(state, d, commands[d.id], config) ?? { type: 'stop' as const }) : (keyed?.[d.id] ?? (pocket?.id === d.id ? pocket.cmd : undefined) ?? (tracker?.id === d.id ? tracker.cmd : undefined) ?? mv?.cmd ?? (d.id === state.wide?.carrierId ? undefined : stalk?.[d.id]) ?? offense[d.id] ?? line[d.id] ?? (placed?.id === d.id ? placed.cmd : undefined));
+    const asked = loose?.[d.id] && !(mine && d.side === 'defense') ? loose[d.id] : reaches && reachOf(state, d.id) ? ({ type: 'coast' } as const) : d.dormant ? ({ type: 'stop' } as const) : isHolding(state.yac, d.id) || (grasped && isGrasping(state, d.id)) ? ({ type: 'coast' } as const) : d.side === 'defense' ? (mine ?? line[d.id] ?? fill?.[d.id] ?? breakdownCommand(state, d, commands[d.id], config) ?? { type: 'stop' as const }) : (keyed?.[d.id] ?? (pocket?.id === d.id ? pocket.cmd : undefined) ?? (tracker?.id === d.id ? tracker.cmd : undefined) ?? mv?.cmd ?? (d.id === state.wide?.carrierId ? undefined : stalk?.[d.id]) ?? offense[d.id] ?? line[d.id] ?? (placed?.id === d.id ? placed.cmd : undefined));
     // A move that lifts his top speed (a burst) lifts the speed he's asked to run too, or the command would cap it.
     const lifted = asked?.type !== 'seek' ? asked : mv && mv.speed > 1 ? { ...asked, speed: asked.speed * mv.speed } : lift > 1 ? { ...asked, speed: asked.speed * lift } : asked;
     // The ball carrier plants and drives on a cut past 90° (`sim.turnCost.carrierPlant`), not during a move.
@@ -88,8 +90,8 @@ export function moveDisks(state: PlayState, config: ResolvedConfig, advanceMs = 
     const cmd = !mv && lifted?.type === 'seek' && carrier && config.sim.turnCost.enabled && config.sim.turnCost.carrierPlant ? { ...lifted, plant: true } : lifted;
     // A person steering the carrier (or a defender) gets a quicker turn, so what the keys say is what you see.
     const steered = d.id === state.yac?.carrierId && config.yac.carrier.control === 'player';
-    const turn = (steered ? config.yac.carrier.steeredTurnFactor : mine ? config.defender.turnFactor * duTurn(state, config) : 1) * (mv?.turn ?? 1) * stumbleTurn(state, d.id, config);
-    return countRun(d, advanceDisk(d, config, jumping(state, d.id) ? 'live' : state.phase, state.losY, state.timeMs, cmd, slow, turn, carrier && mv ? 'exempt' : carrier), config);
+    const turn = (steered ? config.yac.carrier.steeredTurnFactor : mine ? config.defender.turnFactor * duTurn(state, config) : 1) * (mv?.turn ?? 1) * (stumbles ? stumbleTurn(state, d.id, config) : 1);
+    return countRun(d, advanceDisk(d, config, presnap && jumping(state, d.id) ? 'live' : state.phase, state.losY, state.timeMs, cmd, slow, turn, carrier && mv ? 'exempt' : carrier), config);
   });
   // `advanceMs`: the step loop's clock moves on in the same copy of the state (one copy a tick fewer).
   return advanceMs ? { ...state, disks, defense: memory, tick: state.tick + 1, timeMs: state.timeMs + advanceMs } : { ...state, disks, defense: memory };

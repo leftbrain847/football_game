@@ -94,7 +94,7 @@ export interface DriveStoryWords {
   kinds: Record<SnapKind, string>;
   /** "{Down} down" for the money downs, by the down's own number (a league can play five). */
   downs: readonly string[];
-  kickers: { money: string; goal: string; redZone: string };
+  kickers: { money: string; goal: string; close: string };
   /** By team, "{made} of {tried}" on "{down}". */
   conversions: readonly [string, string];
   /** "{plays} {playWord}, {yards} {yardWord} this drive". */
@@ -111,7 +111,7 @@ export interface DriveStoryConfig {
   /** The downs in a series (`sport.series.downsPerSeries`): the last two are the money downs. */
   lastDown: number;
   /** The red zone: this many yards from the goal line or nearer. */
-  redZoneYds: number;
+  closeYds: number;
   /** A conversion count is shown once the team has tried this many this game (this one not counted). */
   minAttempts: { third: number; fourth: number };
   /** "This drive" is shown (goal to go, red zone) once the drive has this many snaps. */
@@ -124,7 +124,7 @@ export const DEFAULT_DRIVE_STORY: DriveStoryConfig = {
   minPlays: 3,
   touchdownIsFirstDown: true,
   lastDown: 4,
-  redZoneYds: 20,
+  closeYds: 20,
   minAttempts: { third: 2, fourth: 1 },
   minSoFarPlays: 2,
   words: {
@@ -153,7 +153,7 @@ export const DEFAULT_DRIVE_STORY: DriveStoryConfig = {
     biggest: 'Longest: {yards}-yd {kind}',
     kinds: { run: 'run', pass: 'pass' },
     downs: ['First', 'Second', 'Third', 'Fourth', 'Fifth', 'Sixth'],
-    kickers: { money: '{down} down', goal: 'Goal to go', redZone: 'Red zone' },
+    kickers: { money: '{down} down', goal: 'Goal to go', close: 'Inside the {yds}' },
     conversions: ['{made} of {tried} on {down} down today', 'They are {made} of {tried} on {down} down today'],
     soFar: '{plays} {playWord}, {yards} {yardWord} this drive',
   },
@@ -301,12 +301,12 @@ export function driveCard(story: DriveStory, end: DriveEnd = {}, c: DriveStoryCo
   return { team: drive.offense, result, label: W.drive[drive.offense], title: W.results[result], plays, yards, time, runs, passes, firstDowns, biggest, stats, detail };
 }
 
-export type DownStake = 'third' | 'fourth' | 'goal' | 'redZone';
+export type DownStake = 'third' | 'fourth' | 'goal' | 'close';
 
 export interface DownCard {
   team: Team;
   stake: DownStake;
-  /** "Third down", "Red zone" … */
+  /** "Third down", "Inside the 20" … */
   kicker: string;
   /** "3rd & 7", "1st & Goal". */
   title: string;
@@ -319,10 +319,10 @@ export function downCard(story: DriveStory, next: NextSnap, c: DriveStoryConfig 
   const snaps = underWay(story.drive, next.offense, next.clock ?? null, c) ? story.drive.snaps : [];
   const money = next.down >= c.lastDown - 1;
   const goal = next.distance >= next.yardsToGoal;
-  const enteringRedZone = next.yardsToGoal <= c.redZoneYds && !snaps.some((s) => s.yardsToGoal <= c.redZoneYds);
-  if (!money && !goal && !enteringRedZone) return null;
+  const gettingClose = next.yardsToGoal <= c.closeYds && !snaps.some((s) => s.yardsToGoal <= c.closeYds);
+  if (!money && !goal && !gettingClose) return null;
 
-  const stake: DownStake = next.down === c.lastDown ? 'fourth' : money ? 'third' : goal ? 'goal' : 'redZone';
+  const stake: DownStake = next.down === c.lastDown ? 'fourth' : money ? 'third' : goal ? 'goal' : 'close';
   const W = c.words;
   const name = W.downs[next.down - 1] ?? `${next.down}th`;
   let fact: string | null = null;
@@ -334,5 +334,5 @@ export function downCard(story: DriveStory, next: NextSnap, c: DriveStoryConfig 
     const yards = snaps.reduce((n, s) => n + gainOf(s), 0);
     fact = fill(W.soFar, { plays, playWord: word(plays, W.plays), yards, yardWord: word(yards, W.yards) });
   }
-  return { team: next.offense, stake, kicker: money ? fill(W.kickers.money, { down: name }) : W.kickers[stake === 'goal' ? 'goal' : 'redZone'], title: downAndDistance(next.down, next.distance, next.yardsToGoal), fact };
+  return { team: next.offense, stake, kicker: money ? fill(W.kickers.money, { down: name }) : stake === 'goal' ? W.kickers.goal : fill(W.kickers.close, { yds: c.closeYds }), title: downAndDistance(next.down, next.distance, next.yardsToGoal), fact };
 }

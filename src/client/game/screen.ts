@@ -2600,9 +2600,6 @@ export function runGame(
   }
 
   function enter(s: Stage): void {
-    // Whatever brought it (the replay's end, a skip, Sim ▸▸ from the menu): a replay never outlives its result, nor a card its snap.
-    replayer?.stop();
-    deck.clear();
     // Any stage entered is a new snap (yours, theirs, watched, after a kick or a change of sides) unless Change play
     // brought you back to this snap's picker: only then does a flip hold (src/game/flip.ts `flipOnEnter`).
     flip = flipOnEnter(flip, recalled);
@@ -2736,8 +2733,9 @@ export function runGame(
    * played in it; Continue goes on to `s`. Watching passes the quarter over; the tutorial and reps have no clock.
    */
   function quarterCardBefore(s: Stage): boolean {
-    // First thing on any stage entered (`enter`): whatever brought it, a replay never outlives its result.
+    // First thing on any stage entered (`enter`): whatever brought it, a replay never outlives its result, nor a card its snap.
     replayer?.stop();
+    deck.clear();
     if (!game.clock || tut || repRun || !(s.kind === 'call' || s.kind === 'final' || (s.kind === 'theirs' && s.step === 'call'))) return false;
     const q = endedQuarter(game.clock, qrShown);
     if (q === null) return false;
@@ -2988,7 +2986,8 @@ export function runGame(
       // passer and your layers; or a word that it can't (a play not in the book) and the picker stays.
       // A named non-back adds the carrier layer; every other snap lines up with the screen's own layers, as before.
       const g = lg, layersFor = carrierLayers(carrier?.role ?? null, carrierIdOf(designOf(id)?.program)).length ? carrierLeagueLayers : leagueLayers;
-      const l = adMemory.lineUp(g.lineUp({ play: id, flip }, layersFor), (x) => (x && 'ov' in x ? x.next : null), base, (against, last) => g.lineUp({ play: id, flip, against, last }, layersFor), adBoard());
+      const first = layersFor === carrierLeagueLayers ? lg.lineUp({ play: id, flip }, carrierLeagueLayers) : lg.lineUp({ play: id, flip }, leagueLayers);
+      const l = adMemory.lineUp(first, (x) => (x && 'ov' in x ? x.next : null), base, (against, last) => g.lineUp({ play: id, flip, against, last }, layersFor), adBoard());
       if (!l || isRefused(l) || !('ov' in l)) {
         const why = isRefused(l) ? l.refused : 'No snap to call';
         callout(why);
@@ -3219,14 +3218,13 @@ export function runGame(
     // A watched league snap is the sim's: its step is in the log before it is drawn, so it isn't followed snap by snap.
     const followed = !trying && (!lg || !!lgMine);
     const tried = !!game.try?.option;
-    // A try's snap is told as a try (its record's words), good or not for whoever ran it.
     // Before the game moves on: rest is measured from the game this snap was played in.
     stamina.whistle(np, game);
     const r = finishPlay(curr);
     whistledAt = now;
-    if (followed) between = noteSnap(between, { offense: r.offense, down, distance, yardsToGoal, yards: r.yards, outcome: r.outcome, kind: curr.call.type, start: clockWas, after: game.clock ?? null }, before === 0, game.log, betweenCfg());
     // A flip is for the one snap: the next picker draws the plays as drawn.
     flip = false;
+    if (followed) between = noteSnap(between, { offense: r.offense, down, distance, yardsToGoal, yards: r.yards, outcome: r.outcome, kind: curr.call.type, start: clockWas, after: game.clock ?? null }, before === 0, game.log, betweenCfg());
     carrier = null;
     // The ball changes hands: the incoming units are built during the break.
     const nextOffense = game.series.drive?.offense;

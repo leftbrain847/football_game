@@ -83,10 +83,11 @@ export function separate(state: PlayState, config: ResolvedConfig): PlayState {
   // Before a throw or a catch, a receiver on his route has the right of way over a man covering him.
   const coverage = C.receiverRight && !state.yac && state.ball.status === 'held' && state.call.type === 'pass';
   const carrying = !!state.yac;
+  const skinnies = config.next.bc.enabled;
   const bodies: Body[] = new Array(n);
   for (let i = 0; i < n; i++) {
     const d = disks[i]!;
-    bodies[i] = { x: d.pos.x, y: d.pos.y, r: bodyRadius(d, config) * skinnyBody(state, d.id, config), w: -1, route: coverage && d.side === 'offense' && d.path?.kind === 'route' };
+    bodies[i] = { x: d.pos.x, y: d.pos.y, r: skinnies ? bodyRadius(d, config) * skinnyBody(state, d.id, config) : bodyRadius(d, config), w: -1, route: coverage && d.side === 'offense' && d.path?.kind === 'route' };
   }
   // Inertia, worked out only for men in an overlap.
   const inertia = (i: number): number => {

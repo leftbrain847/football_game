@@ -234,7 +234,7 @@ describe('downCard', () => {
 
   it('shows the red zone for the first snap inside it only', () => {
     const outside = story(snap({ yardsToGoal: 40 }));
-    expect(downCard(outside, next({ yardsToGoal: 20 }))).toMatchObject({ stake: 'redZone', kicker: 'Red zone', title: '1st & 10', fact: null });
+    expect(downCard(outside, next({ yardsToGoal: 20 }))).toMatchObject({ stake: 'close', kicker: 'Inside the 20', title: '1st & 10', fact: null });
     const inside = story(snap({ yardsToGoal: 40 }), snap({ yardsToGoal: 19 }));
     expect(downCard(inside, next({ down: 2, yardsToGoal: 15 }))).toBeNull();
   });
@@ -242,16 +242,16 @@ describe('downCard', () => {
   it('treats a new drive as new: after a change, a score, a kick or the half', () => {
     const q = next({ yardsToGoal: 18 });
     const inside = snap({ yardsToGoal: 18, start: at(2, 50), after: at(2, 40) });
-    expect(downCard(story(inside), { ...q, offense: 1 })?.stake).toBe('redZone');
-    expect(downCard(story({ ...inside, outcome: 'touchdown' }), q)?.stake).toBe('redZone');
-    expect(downCard(closeDrive(story(inside)), q)?.stake).toBe('redZone');
-    expect(downCard(story(inside), { ...q, clock: at(3, 900) })?.stake).toBe('redZone');
+    expect(downCard(story(inside), { ...q, offense: 1 })?.stake).toBe('close');
+    expect(downCard(story({ ...inside, outcome: 'touchdown' }), q)?.stake).toBe('close');
+    expect(downCard(closeDrive(story(inside)), q)?.stake).toBe('close');
+    expect(downCard(story(inside), { ...q, clock: at(3, 900) })?.stake).toBe('close');
     expect(downCard(story(inside), { ...q, clock: at(2, 20) })).toBeNull();
   });
 
   it('takes its numbers from the config', () => {
-    const c = { ...DEFAULT_DRIVE_STORY, redZoneYds: 30, minAttempts: { third: 1, fourth: 1 } };
-    expect(downCard(newDriveStory(), next({ yardsToGoal: 28 }), c)?.stake).toBe('redZone');
+    const c = { ...DEFAULT_DRIVE_STORY, closeYds: 30, minAttempts: { third: 1, fourth: 1 } };
+    expect(downCard(newDriveStory(), next({ yardsToGoal: 28 }), c)?.stake).toBe('close');
     expect(downCard(story(snap({ down: 3 })), next({ down: 3 }), c)?.fact).toBe('0 of 1 on third down today');
   });
 });
