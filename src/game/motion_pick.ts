@@ -138,6 +138,9 @@ const CLIP_OF: Record<string, string> = {
 };
 const fallbackSec = 0.8;
 
+/** A chosen rush move's clip (`next.du`): the rip has a side; a bull locks up; a spin plays the swim until there is a rusher's spin. */
+export const rushAction = (move: string, dir?: -1 | 1): 'rush_rip' | 'rush_rip_l' | 'rush_swim' | 'block_engage' => (move === 'rip' ? (dir === -1 ? 'rush_rip_l' : 'rush_rip') : move === 'bull' ? 'block_engage' : 'rush_swim');
+
 export interface MotionInput {
   id: string;
   role: DiskRole;
@@ -211,8 +214,9 @@ export function cueOf(i: MotionInput, c: MotionPickConfig): { action: string; ra
       // The defender the incomplete names broke the pass up (A4): the high reaction until a real swat clip (Lane C). No hold.
       case 'incomplete': if (e.defenderId === i.id) set('catch_high'); break;
       case 'engage': if (e.blockerId === i.id) set('block_engage'); break;
-      case 'shed': if (e.rusherId === i.id) set('rush_rip'); break;
-      case 'rushMove': if (e.defenderId === i.id) set(e.made ? 'rush_swim' : 'rush_rip'); break;
+      // A shed by his own rush move keeps that move's clip (below).
+      case 'shed': if (e.rusherId === i.id && !i.events.some((x) => x.type === 'rushMove' && x.move !== undefined && x.defenderId === i.id)) set('rush_rip'); break;
+      case 'rushMove': if (e.defenderId === i.id) set(e.move !== undefined ? rushAction(e.move, e.dir) : e.made ? 'rush_swim' : 'rush_rip'); break;
       case 'tackle': if (stumbleFall(i.events, e.carrierId)) break; if (e.tacklerId === i.id) set('tackle_wrap'); else if (e.carrierId === i.id) set('fall'); break;
       case 'sack': if (e.rusherId === i.id) set('tackle_wrap'); else if (e.qbId === i.id) set('fall'); break;
       case 'dive': if (e.defenderId === i.id) set('tackle_dive'); break;

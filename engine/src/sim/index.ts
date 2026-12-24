@@ -31,6 +31,7 @@ export * from './aiMoves';
 export * from './learning';
 export * from './release';
 export * from './human';
+export * from './next/du_rush';
 export * from './progression';
 export * from './moveDisks';
 export * from './body';

@@ -1,6 +1,88 @@
-/** Your defender (lane DU of docs/away/queue.md). Rush moves, hit stick, swat or pick. Off by default: with `enabled` false nothing here is read. */
-export interface NextDuConfig {
-  enabled: boolean;
+import type { RatingKey } from '../ratings';
+
+/**
+ * Your defender (lane DU of docs/away/queue.md). Off by default: with `enabled` false nothing here is read, a `defMove`
+ * input does nothing, and the play carries no extra state. Logic: `sim/next/du_rush.ts`.
+ */
+
+/** The moves a person's blocked defender can make (`{ type: 'defMove', move, dir }`). */
+export const RUSH_MOVES = ['swim', 'rip', 'bull', 'spin'] as const;
+export type DuRushMove = (typeof RUSH_MOVES)[number];
+export type DefMove = DuRushMove;
+
+export interface DuMoveSpec {
+  /** Chance for an even matchup, pressed at middling timing against a blocker standing square. */
+  base: number;
+  /** Times the block's power difference (rusher − blockers, about −1…1). */
+  perPower: number;
+  /** The rating it is won with, against the blocker's `against`, and how much the gap counts (each −1…1). */
+  rating: RatingKey;
+  against: RatingKey;
+  perRating: number;
+  /** Perfect timing adds this; hopeless timing takes it off. */
+  timing: number;
+  /** Added times how far the blocker leans the other way (taken off if he already leans to this side). */
+  counter: number;
+  /** Added when the blocker has sat down against a bull rush. */
+  vsAnchor: number;
+  /** The next move waits this long after it, in ms. */
+  cooldownMs: number;
+  /** Stopped, he is knocked back this far at the worst timing (half that at the best), in yards. */
+  knockBackYds: number;
 }
 
-export const DEFAULT_NEXT_DU: NextDuConfig = { enabled: false };
+export interface NextDuConfig {
+  enabled: boolean;
+  rush: {
+    moves: Record<DuRushMove, DuMoveSpec>;
+    minChance: number;
+    maxChance: number;
+    /** Each earlier use of the same move this play takes this off: the blocker has seen it. */
+    repeat: number;
+    /** A double team takes this off. */
+    double: number;
+    /** The one-button move (`defAction` while blocked) is a plain rip toward the ball, and takes this off. */
+    auto: number;
+    /**
+     * The blocker's hands. He punches `firstMs` after they lock up, then about every `cycleMs` (each cycle up to
+     * `jitter` shorter or longer; a blocker with better awareness varies more, by `perAwareness`). A move is best
+     * pressed `idealMs` before a punch lands, and worth nothing extra `windowMs` or more from that.
+     */
+    hands: { firstMs: number; cycleMs: number; jitter: number; perAwareness: number; idealMs: number; windowMs: number };
+    /**
+     * Setting him up. Holding the stick to a side works him that way at `workYdsPerS` and the blocker leans with it: to
+     * `steerLean` at most, at `leanPerS`. A stopped swim, rip or spin leaves him leaning fully to that side for
+     * `overMs`: the counter's window.
+     */
+    setUp: { workYdsPerS: number; steerLean: number; leanPerS: number; overMs: number };
+    /** A bull that works walks the block at the ball at `ydsPerS` for `ms` (stopping `shortYds` away); either way the blocker sits down for `anchorMs`. */
+    bull: { ydsPerS: number; ms: number; shortYds: number; anchorMs: number };
+    /** A win leaves him unblockable for `freeMs` to `cleanFreeMs` (worst to best timing), off the block at `burstYdsPerS` to `cleanBurstYdsPerS`, `aside` yards across for each yard on. */
+    win: { freeMs: number; cleanFreeMs: number; burstYdsPerS: number; cleanBurstYdsPerS: number; aside: number };
+  };
+}
+
+export const DEFAULT_NEXT_DU: NextDuConfig = {
+  enabled: false,
+  rush: {
+    moves: {
+      // Quick hands over the top: the best counter, and the most to lose when it is guessed.
+      swim: { base: 0.15, perPower: 0.2, rating: 'agility', against: 'agility', perRating: 0.12, timing: 0.16, counter: 0.24, vsAnchor: 0.18, cooldownMs: 850, knockBackYds: 0.6 },
+      // Under the arm: steadier, leans on power.
+      rip: { base: 0.18, perPower: 0.3, rating: 'strength', against: 'strength', perRating: 0.06, timing: 0.12, counter: 0.16, vsAnchor: 0.08, cooldownMs: 750, knockBackYds: 0.35 },
+      // Straight through him: moves the pocket and sits him down, never sheds.
+      bull: { base: 0.45, perPower: 0.45, rating: 'strength', against: 'strength', perRating: 0.12, timing: 0.18, counter: 0, vsAnchor: -0.25, cooldownMs: 650, knockBackYds: 0.2 },
+      // Back across his body: poor cold, deadly once he has overset.
+      spin: { base: 0.03, perPower: 0.12, rating: 'agility', against: 'agility', perRating: 0.12, timing: 0.16, counter: 0.4, vsAnchor: 0.1, cooldownMs: 1000, knockBackYds: 0.7 },
+    },
+    minChance: 0.03,
+    maxChance: 0.88,
+    repeat: 0.07,
+    double: 0.15,
+    auto: 0.05,
+    hands: { firstMs: 600, cycleMs: 720, jitter: 0.12, perAwareness: 0.1, idealMs: 110, windowMs: 260 },
+    setUp: { workYdsPerS: 0.9, steerLean: 0.6, leanPerS: 1.8, overMs: 900 },
+    bull: { ydsPerS: 2.4, ms: 600, shortYds: 1.3, anchorMs: 1100 },
+    win: { freeMs: 700, cleanFreeMs: 1300, burstYdsPerS: 3, cleanBurstYdsPerS: 5.5, aside: 0.7 },
+  },
+};
