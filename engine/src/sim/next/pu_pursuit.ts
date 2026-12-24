@@ -91,7 +91,7 @@ function readOf(d: Stone, carrier: Stone, state: PlayState, config: ResolvedConf
   return { d, pos, vel: c.vel, t: Math.min(R.horizonS, t), catches: meet !== null && t < R.horizonS, speed };
 }
 
-/** The carrier's spot `s` seconds on, as he reads it, kept on the field. */
+/** The carrier's spot `s` seconds on, as he reads it, kept between the sidelines. */
 const ahead = (r: Read, s: number, config: ResolvedConfig): Vec => ({
   x: clamp(r.pos.x + r.vel.x * s, 1, config.sport.field.widthYds - 1),
   y: r.pos.y + r.vel.y * s,
@@ -138,9 +138,9 @@ export function pursuitPlan(state: PlayState, chasing: readonly Stone[], personI
   const keep = (r: Read, job: PursuitJob): number => (was[r.d.id] === job ? P.team.keepS : 0);
   const open = (): Read[] => up.filter((r) => !jobs[r.d.id]);
 
-  // The last man: the deepest free one in front of the carrier (a yard or two deeper doesn't take the job from him).
+  // The last man: the deepest free one in front of the carrier (a man a little deeper, `last.keepYds`, doesn't take the job from him).
   const front = up.filter((r) => r.d.pos.y > carrier.pos.y);
-  const deepest = best(front, (r) => -(r.d.pos.y + 10 * keep(r, 'last')));
+  const deepest = best(front, (r) => -(r.d.pos.y + (was[r.d.id] === 'last' ? P.last.keepYds : 0)));
   // Nobody is last while a teammate still reading the run (or playing his fit) stands behind him.
   const behind = deepest && state.disks.some((d) => d.side === 'defense' && !d.dormant && !d.block && d.pos.y > deepest.d.pos.y && !chasing.some((c) => c.id === d.id));
   const last = behind ? undefined : deepest;
@@ -156,18 +156,15 @@ export function pursuitPlan(state: PlayState, chasing: readonly Stone[], personI
   const sideOf = (r: Read): number => clamp((r.d.pos.x - r.pos.x) / P.team.sideYds, -1, 1);
   const forceSide = force ? sideOf(force) : 1;
 
-  // The backside: whoever is on the side the flow leaves and not behind the ball.
-  const across = carrier.vel.x;
-  // (Once a man has the job he keeps it until the carrier has nearly straightened up.)
+  // The backside: whoever is on the side the flow leaves and not behind the ball, by his own read (a cut he hasn't seen
+  // yet doesn't move him). Once a man has the job he keeps it until the carrier has nearly straightened up.
   const had = Object.values(was).includes('cutback');
-  if (Math.abs(across) >= P.cutback.minAcrossYps * (had ? P.cutback.keepShare : 1)) {
-    const flow = Math.sign(across);
-    const back = best(
-      open().filter((r) => r.d.pos.y >= carrier.pos.y && (carrier.pos.x - r.d.pos.x) * flow > 0 && Math.abs(r.d.pos.x - carrier.pos.x) <= P.cutback.maxAcrossYds),
-      (r) => r.t - keep(r, 'cutback'),
-    );
-    if (back) jobs[back.d.id] = 'cutback';
-  }
+  const minAcross = P.cutback.minAcrossYps * (had ? P.cutback.keepShare : 1);
+  const back = best(
+    open().filter((r) => Math.abs(r.vel.x) >= minAcross && r.d.pos.y >= r.pos.y && (r.pos.x - r.d.pos.x) * Math.sign(r.vel.x) > 0 && Math.abs(r.d.pos.x - r.pos.x) <= P.cutback.maxAcrossYds),
+    (r) => r.t - keep(r, 'cutback'),
+  );
+  if (back) jobs[back.d.id] = 'cutback';
   const squeeze = best(open(), (r) => r.t + (P.team.sameSideS * (1 + sideOf(r) * forceSide)) / 2 - keep(r, 'squeeze'));
   if (squeeze) jobs[squeeze.d.id] = 'squeeze';
   const lanes = [...open(), ...reads.filter((r) => stunned(r.d, now))].sort((a, b) => a.t - b.t || compareIds(a.d.id, b.d.id));
@@ -184,7 +181,7 @@ export function pursuitPlan(state: PlayState, chasing: readonly Stone[], personI
     else if (job === 'cutback') {
       const aware = clamp(P.cutback.averageShare + (1 - P.cutback.averageShare) * ratingDelta(r.d, 'awareness', config.ratings), 0, 1);
       const p = ahead(r, r.t, config);
-      commands[r.d.id] = seek(r, { x: p.x - Math.sign(across) * P.cutback.behindYds * aware, y: p.y });
+      commands[r.d.id] = seek(r, { x: clamp(p.x - Math.sign(r.vel.x) * P.cutback.behindYds * aware, 1, config.sport.field.widthYds - 1), y: p.y });
     } else if (job === 'lane') {
       const p = ahead(r, Math.min(P.read.horizonS, r.t + P.lane.laterS * (lanes.indexOf(r) + 1)), config);
       const slot = trail.indexOf(r);
@@ -213,13 +210,16 @@ function lastMan(r: Read, others: readonly Read[], between: boolean, force: Read
   if (between && force) {
     // Over the top of the man who should make the play: on the carrier's line, that far past where they meet.
     const at = ahead(force, force.t, config);
-    const y = Math.min(goalY, at.y + L.overYds);
-    return gap <= L.engageYds ? attack : { type: 'seek', point: { x: at.x, y: Math.max(y, Math.min(d.pos.y, y + L.overYds)) }, speed: r.speed, arrive: true };
+    return gap <= L.engageYds ? attack : { type: 'seek', point: { x: at.x, y: Math.min(goalY, at.y + L.overYds) }, speed: r.speed, arrive: true };
   }
-  // Alone. Help is the teammate who can catch the carrier soonest; with none coming, waiting only gives up yards.
-  let help: Read | undefined;
-  for (const o of others) if (o.catches && o.t <= L.helpS && (!help || o.t < help.t)) help = o;
-  if (!help || help.t <= L.arriveS || gap <= L.engageYds) return attack;
+  // Alone. Help is the nearest teammate on the carrier's heels: a cut or a hesitation lets him in. With none near,
+  // waiting only gives up yards.
+  let help: Read | undefined, near = L.helpYds;
+  for (const o of others) {
+    const far = distance(o.d.pos, r.pos);
+    if (far <= near) (near = far), (help = o);
+  }
+  if (!help || near <= L.arriveYds || gap <= L.engageYds) return attack;
   // Shade to the side his help isn't on, so the carrier's way out is back into it.
   const side = help.d.pos.x >= carrier.pos.x ? -1 : 1;
   const x = clamp(r.pos.x + r.vel.x * config.defense.breakdown.mirrorS + side * L.shadeYds, 1, config.sport.field.widthYds - 1);

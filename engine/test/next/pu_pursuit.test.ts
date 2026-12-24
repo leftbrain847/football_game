@@ -99,6 +99,13 @@ describe('the angle', () => {
     const cut: PlayState = { ...s, disks: s.disks.map((d) => (d.side === 'offense' ? { ...d, vel: { x: -6, y: 5 } } : d)) };
     expect(pointOf(cut, 'd0').x).toBeCloseTo(pointOf(s, 'd0').x, 6);
   });
+  it('and nobody changes jobs for it: the backside man is still at home when the cut comes back to him', () => {
+    const s = field(on, { x: 6, y: 5 }, [{ at: { x: 34, y: 45 } }, { at: { x: 20, y: 46 } }, { at: { x: 30, y: 70 } }]);
+    const cut: PlayState = { ...s, disks: s.disks.map((d) => (d.side === 'offense' ? { ...d, vel: { x: -6, y: 5 } } : d)) };
+    expect(jobsOf(s)['d1']).toBe('cutback');
+    expect(jobsOf(cut)).toEqual(jobsOf(s));
+    expect(pointOf(cut, 'd1')).toEqual(pointOf(s, 'd1'));
+  });
 });
 
 describe('the team', () => {
@@ -125,6 +132,10 @@ describe('the team', () => {
   it('men who can\'t catch him fan out: no two aim at the same spot', () => {
     const s = field(on, { x: 0, y: 9.5 }, [{ at: { x: 24, y: 30 } }, { at: { x: 26, y: 30 } }, { at: { x: 28, y: 30 } }, { at: { x: 27, y: 28 } }, { at: { x: 26, y: 66 } }]);
     const pts = ['d0', 'd1', 'd2', 'd3'].map((id) => pointOf(s, id));
+    // The two with no closer job, in the order they stand across the field, the fan's width apart.
+    const jobs = jobsOf(s), lanes = ['d0', 'd1', 'd3', 'd2'].filter((id) => jobs[id] === 'lane').map((id) => pointOf(s, id).x);
+    expect(lanes).toHaveLength(2);
+    expect(lanes[1]! - lanes[0]!).toBeCloseTo(P.lane.fanYds, 0);
     for (let i = 0; i < pts.length; i++) for (let j = i + 1; j < pts.length; j++) expect(distance(pts[i]!, pts[j]!)).toBeGreaterThan(0.5);
   });
   it('a person\'s defender counts as a job and gets no command', () => {
@@ -152,17 +163,64 @@ describe('the team', () => {
   });
 });
 
+describe('who is free to chase', () => {
+  const men: Man[] = [{ at: { x: 28, y: 46 } }, { at: { x: 20, y: 60 } }];
+  const ids = (s: PlayState, cfg = on): string[] => chasersOf(s, cfg).map((d) => d.id).sort();
+  /** The same field on a designed run, `ms` after the snap. */
+  const run = (ms: number, patch: (s: PlayState) => Partial<PlayState> = () => ({})): PlayState => {
+    const s = field(on, UP, men);
+    const t: PlayState = { ...s, snapTimeMs: s.timeMs - ms, yac: { ...s.yac!, kind: 'run' } };
+    return { ...t, ...patch(t) };
+  };
+  const line = (more: object) => ({ line: { mode: 'run' as const, rushers: ['d0'], assignments: {}, engagements: [], freeUntil: {}, ...more } });
+  it('the secondary waits until it has read run', () => {
+    expect(ids(run(on.run.secondaryReadMs - 50))).toEqual([]);
+    expect(ids(run(on.run.secondaryReadMs))).toEqual(['d0', 'd1']);
+  });
+  it('a box man waits out his read, and stays in his fit until the ball declares', () => {
+    expect(ids(run(on.run.lbReadMs - 50, () => line({})))).not.toContain('d0');
+    expect(ids(run(2000, () => line({})))).toContain('d0');
+    // The ball still behind the line and far from his gap: he fits, he doesn't chase.
+    const behind = (s: PlayState): Partial<PlayState> => ({ ...line({ fits: { d0: 40 } }), losY: 42 });
+    expect(ids(run(2000, behind))).not.toContain('d0');
+  });
+  it('a man in a block at the line doesn\'t', () => {
+    expect(ids(run(2000, () => line({ engagements: [{ rusherId: 'd0', blockerIds: ['o1'], contact: { x: 28, y: 46 }, sinceMs: 0, drive: null }] })))).not.toContain('d0');
+  });
+  it('a drill that holds men in their lanes keeps them there, and nobody chases with the ball in the air', () => {
+    expect(ids(field(on, UP, men), fullConfig({ next: { pu: { enabled: true } }, defense: { pursuitRangeYds: 8 } }))).toEqual([]);
+    expect(ids({ ...field(on, UP, men), yac: null })).toEqual([]);
+  });
+});
+
 describe('the last man', () => {
   const alone = (helper: Man, gap = 6): PlayState => field(on, UP, [{ at: { x: 26, y: 40 + gap } }, helper]);
-  it('alone with help coming he gives ground, slower than he can run, shading the carrier back to his help', () => {
-    const s = alone({ at: { x: 33, y: 39 }, vel: { x: -3, y: 7 } });
-    // A helper beside the carrier, in his reach within the time the last man will wait but not yet there.
-    const fast = fullConfig({ next: { pu: { enabled: true, last: { helpS: 3 } } }, defense: { speedMultiplier: 1.2 } });
-    expect(planOf(s, fast).jobs).toMatchObject({ d0: 'last' });
-    const p = pointOf(s, 'd0', fast);
-    expect(p.y).toBeGreaterThan(46);
+  it('alone with help on the carrier\'s heels he gives ground at the shipped numbers, shading him back into the help', () => {
+    const s = alone({ at: { x: 31, y: 36 }, vel: { x: -1, y: 7 } }, 5.5);
+    expect(planOf(s).jobs).toEqual({ d0: 'last', d1: 'force' });
+    const p = pointOf(s, 'd0');
+    expect(p.y).toBeGreaterThan(45.5);
     expect(p.x).toBeLessThan(26);
-    expect(p.speed).toBeLessThan(pointOf(s, 'd1', fast).speed);
+    expect(p.speed).toBeCloseTo(pointOf(s, 'd1').speed * P.last.retreatShare, 6);
+    // Help the other side: he shades the other way.
+    expect(pointOf(alone({ at: { x: 21, y: 36 }, vel: { x: 1, y: 7 } }, 5.5), 'd0').x).toBeGreaterThan(26);
+  });
+  it('once help is right on the carrier, or the carrier is on him, he attacks', () => {
+    expect(pointOf(alone({ at: { x: 27, y: 38.5 }, vel: { x: 0, y: 7 } }, 5.5), 'd0').y).toBeLessThan(45.51);
+    expect(pointOf(alone({ at: { x: 31, y: 36 }, vel: { x: -1, y: 7 } }, 2.5), 'd0').y).toBeLessThan(42.51);
+  });
+  it('with a teammate meeting the carrier in front he plays over the top of him', () => {
+    const s = field(on, UP, [{ at: { x: 28, y: 46 } }, { at: { x: 26, y: 62 } }]);
+    const deeper = fullConfig({ next: { pu: { enabled: true, last: { overYds: 6 } } } });
+    expect(pointOf(s, 'd1', deeper).y - pointOf(s, 'd1').y).toBeCloseTo(6 - P.last.overYds, 6);
+  });
+  it('keeps the job until another man is clearly deeper', () => {
+    const at = (y: number): PlayState => {
+      const s = field(on, UP, [{ at: { x: 22, y: 60 } }, { at: { x: 30, y: 60 + y } }]);
+      return { ...s, defense: { ...s.defense, pursuit: { d0: 'last', d1: 'force' } } };
+    };
+    expect(jobsOf(at(P.last.keepYds - 0.5))['d0']).toBe('last');
+    expect(jobsOf(at(P.last.keepYds + 0.5))['d1']).toBe('last');
   });
   it('nobody is last while a teammate still reading the run is behind him', () => {
     const s = field(on, UP, [{ at: { x: 28, y: 46 } }, { at: { x: 26, y: 60 } }]);
