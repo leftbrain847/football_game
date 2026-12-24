@@ -8,5 +8,6 @@
 - For DU: `bigHit()` in `sim/next/tk_grip.ts` is the landed hit stick; `hitPower()` and `hitAim()` in `tk_hit.ts` say how hard and how true.
 - 21:00 item 1 is PR #435.
 - 21:12 item 2's independent review: fail (fumbles up a quarter or more, and my note said otherwise from too small a sample). Retuned at ten times the chance, now level; the second man gets the tackle; small men bounce off; styles stay out of careers. A second review follows.
+- 21:36 item 2's second review: pass with nits, both fixed.
 
 ## Questions

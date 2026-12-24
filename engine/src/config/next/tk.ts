@@ -100,10 +100,11 @@ export const DEFAULT_NEXT_TK: NextTkConfig = {
     moves: ['truck', 'stiffArm', 'spin', 'protect'], moveFactor: 0.25, failMs: 100,
     closeYps: 4,
   },
-  // Measured on 4,000 snaps of each kind at ten times the fumble chance, so fumbles can be counted (2026-12-23): 17% of
+  // Measured on 4,000 snaps of each kind, all 15 playbook plays in turn, at ten times the fumble chance, so fumbles can be counted (2026-12-23): 17% of
   // the tackles on runs and 8–9% on catches end in a hit (a second man's included). Fumbles a tackle, off → on: runs
   // 16.8 → 16.6% (engine carrier) and 15.7 → 17.4% (a person's), catches 18.8 → 17.1% and 15.4 → 12.6%; all together
-  // 16.7 → 16.4%. With `jar` 3 they had gone up by a quarter to two thirds. engine/test/next/tkHit.test.ts holds it.
+  // 16.7 → 16.4%. Plays that end in more
+  // hits run 10–15% higher (inside zone and power; a pass with no play called). With `jar` 3 they had gone up by a quarter to two thirds. engine/test/next/tkHit.test.ts holds it.
   hit: {
     fromYps: 4, fullYps: 13, ownYps: 2.5, perWeight: 0.12, perStrength: 0.15,
     lean: 5, evenPower: 0.5, minPower: 0.3,
