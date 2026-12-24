@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { loadEngineKit } from '../../src/client/game/engine_kit';
 import { SHADOW_COST, skinnedDepthMaterial, trimShadows } from '../../src/client/game/shadow_cost';
+import { warmTarget } from '../../src/client/game/stage';
 import { FieldPlay } from '../../src/client/game/world';
 import { newTeam } from '../../src/teams';
 
@@ -12,6 +13,14 @@ const mesh = (name: string, material: any = new THREE.MeshStandardMaterial(), sk
   return m;
 };
 const under = (...ms: any[]): any => { const g = new THREE.Group(); g.add(...ms); return g; };
+
+describe('the warm-up draw\'s target', () => {
+  it('is the screen\'s kind without post effects and an ordinary one with them', () => {
+    const phone = warmTarget(false, THREE.SRGBColorSpace), desktop = warmTarget(true, THREE.SRGBColorSpace);
+    expect([phone.isXRRenderTarget, phone.texture.colorSpace]).toEqual([true, THREE.SRGBColorSpace]);
+    expect([!!desktop.isXRRenderTarget, desktop.texture.colorSpace]).toEqual([false, THREE.NoColorSpace]);
+  });
+});
 
 describe('the players\' shadows, cheaper', () => {
   it('gives the skinned meshes one depth material and leaves the rigid ones three\'s own', () => {
@@ -58,6 +67,9 @@ describe('the players\' shadows, cheaper', () => {
       expect(casts.some((o) => o.isSkinnedMesh), `at ${z} m`).toBe(true);
       expect(casts.filter((o) => o.isSkinnedMesh && o.customDepthMaterial !== field.skinnedDepth).map((o) => o.name), `at ${z} m`).toEqual([]);
       expect(casts.filter((o) => SHADOW_COST.castless.includes(o.name))).toEqual([]);
+      const names = new Set<string>();
+      field.figures.get('QB1').fig.root.traverse((o: any) => names.add(o.name));
+      expect(SHADOW_COST.castless.every((n) => names.has(n)), 'the kit still names them so').toBe(true);
     }
     field.dispose();
   });

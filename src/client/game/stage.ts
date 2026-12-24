@@ -109,6 +109,19 @@ export function fieldSpec(home: TeamSpec, away: TeamSpec, dims?: FieldDims): Rec
   };
 }
 
+/**
+ * A 1x1 target that links the shaders real frames use. With post effects (desktop) the scene is drawn into an ordinary
+ * target: linear color, no tone mapping. Without them (phones) it is drawn to the screen, whose color space and tone
+ * mapping three gives only to a target with its headset flag; an ordinary one linked a second set no frame used, and
+ * the screen's own still linked on their first frame.
+ */
+export function warmTarget(post: boolean, screenColorSpace: string): any {
+  if (post) return new THREE.WebGLRenderTarget(1, 1);
+  const t: any = new THREE.WebGLRenderTarget(1, 1, { colorSpace: screenColorSpace });
+  t.isXRRenderTarget = true;
+  return t;
+}
+
 export class Stage {
   readonly renderer: any;
   readonly scene: any;
@@ -222,15 +235,10 @@ export class Stage {
 
   /**
    * Draw the scene once into a 1x1 target: uploads what it holds to the GPU and links its shaders, showing nothing.
-   * The target passes for the screen (three's own flag for its headset targets: the screen's colors and tone mapping).
-   * An ordinary target gets shaders of its own, so this linked a second set that no frame ever used, and the ones the
-   * screen needs still linked on their first frame.
+   * The target is the kind the frames are drawn to (`warmTarget`), because three links a shader per kind.
    */
   drawOffscreen(): void {
-    if (!this.warmTarget) {
-      this.warmTarget = new THREE.WebGLRenderTarget(1, 1, { colorSpace: this.renderer.outputColorSpace });
-      this.warmTarget.isXRRenderTarget = true;
-    }
+    this.warmTarget ??= warmTarget(this.post, this.renderer.outputColorSpace);
     const prev = this.renderer.getRenderTarget();
     this.renderer.setRenderTarget(this.warmTarget);
     try {
