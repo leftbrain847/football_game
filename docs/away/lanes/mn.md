@@ -7,3 +7,4 @@
 - 21:50 item 16 (breaks, stems, sitting in zone, running from man, scramble drill) gathered on mn-sharper_routes; its PR opens when #433 merges, to spare CI. Recovery speed and rubs follow in one more.
 
 ## Questions
+- 23:50 | item 16 reviewed again at f07cf2bb: pass with nits, fixed. Open: quarters with `next.mn` and `next.cv` both on is soft on rollouts (7.1 yards a snap). Once #481 and item 16 are both in: `plasterOn` returns `null` when `next.cv` and its plaster are on (measured: 4.6). `plasterBall` stays.
