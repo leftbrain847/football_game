@@ -150,6 +150,13 @@ export function feltWithin(r: Stone, yds: number, state: PlayState, config: Reso
   return config.qb.policy !== 'player' && pocketOn(state, config) && isEdge(r, state) && !nobodyHas(r, state.line!) ? Math.min(yds, config.next.ol.pocket.edge.feelYds) : yds;
 }
 
+/** What a free rusher's sack chance is multiplied by: an edge at the shoulder of a passer who is stepping up mostly grabs air (`dodge`). */
+export function dodgeFactor(r: Stone, passer: Stone, state: PlayState, config: ResolvedConfig): number {
+  const D = config.next.ol.pocket.dodge;
+  const inside = Math.abs(passer.pos.x - state.spotX) <= config.qb.pocket.boxYds;
+  return inside && isEdge(r, state) && passer.vel.y >= D.fromYdsPerS && r.pos.y - passer.pos.y <= D.levelYds ? D.factor : 1;
+}
+
 /** What a still-blocked rusher's chance to reach round for the passer is multiplied by (`reach`). */
 export function heldReachFactor(r: Stone, passer: Stone, state: PlayState, config: ResolvedConfig): number {
   const P = config.next.ol.pocket;

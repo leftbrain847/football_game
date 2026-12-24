@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_GAME_CONFIG, createPlay, deepMerge, defenseLayer, resolveConfig, runPlay, step, type DeepPartial, type GameConfig, type PlayState, type SimEvent } from '../src';
+import { rushHelp } from '../src/sim/next/ol_rush';
 
 type Rush = DeepPartial<GameConfig['next']['ol']['rush']>;
 const LONG: DeepPartial<GameConfig> = { qb: { policy: 'player' }, sim: { pocketTimerMs: 10000, maxPlayDurationMs: 10000 } };
@@ -206,6 +207,44 @@ describe('a rush with a plan (next.ol.rush)', () => {
       expect(n / 400).toBeGreaterThan(0.17);
       expect(n / 400).toBeLessThan(0.33);
     }
+  });
+
+  it('parked rule (help): the spare man helps on the best rusher near him, whichever side he is on', () => {
+    const doubled = (star: string | null, over: Rush = {}) => {
+      const cfg = cfgOf({ ...PLAIN, help: { enabled: true }, ...over }, 0, LONG);
+      const n: Record<string, number> = { d0: 0, d1: 0, d2: 0, d3: 0 };
+      for (let seed = 1; seed <= 100; seed++) {
+        let s = snapOf(cfg, seed, (d) => (d.id === star ? { ...d, ratings: { ...d.ratings, passRush: 95, strength: 90 } } : d));
+        const seen = new Set<string>();
+        while (s.phase === 'live' && s.timeMs - s.snapTimeMs! < 1200) { s = step(s, [], cfg); for (const e of s.line?.engagements ?? []) if (e.blockerIds.length > 1) seen.add(e.rusherId); }
+        for (const id of seen) n[id]!++;
+      }
+      return n;
+    };
+    expect(doubled('d1').d1!).toBeGreaterThan(85);
+    expect(doubled('d2').d2!).toBeGreaterThan(85);
+    // Nobody better than the rest: either one, about as often.
+    const even = doubled(null);
+    expect(even.d1!).toBeGreaterThan(30);
+    expect(even.d2!).toBeGreaterThan(30);
+    // Without it, the left one of two whoever they are.
+    expect(doubled('d2', { help: { enabled: false } }).d2!).toBeLessThan(50);
+  });
+
+  it('parked rule (help): a man running free comes before the help', () => {
+    const cfg = cfgOf({ ...PLAIN, help: { enabled: true } }, 0, LONG);
+    let s = snapOf(cfg, 1);
+    while (Object.values(s.line!.assignments).filter(Boolean).some((id) => !s.line!.engagements.some((e) => e.rusherId === id)) && s.timeMs - s.snapTimeMs! < 1500) s = step(s, [], cfg);
+    const line = s.line!, spare = Object.keys(line.plan!.help)[0]!, helping = line.plan!.help[spare]!, other = helping === 'd1' ? 'd2' : 'd1';
+    const rushers = s.disks.filter((d) => line.rushers.includes(d.id)), alone = line.engagements.map((e) => ({ ...e, blockerIds: e.blockerIds.filter((b) => b !== spare) }));
+    const ask = (over: Partial<NonNullable<PlayState['line']>>, blocks = alone) => rushHelp(at(s, spare), { ...line, ...over }, blocks, rushers, s.timeMs, 2)?.id ?? null;
+    expect(ask({})).toBe(helping);
+    // The other inside man gets loose with nobody on him: the line sends the spare man where it would without the rule.
+    const unblocked = alone.filter((e) => e.rusherId !== other), nobody = Object.fromEntries(Object.entries(line.assignments).map(([b, r]) => [b, r === other ? null : r]));
+    expect(ask({ assignments: nobody }, unblocked)).toBeNull();
+    // Two on his man already, or his man just got off: the same.
+    expect(ask({}, alone.map((e) => (e.rusherId === helping ? { ...e, blockerIds: [...e.blockerIds, 'x'] } : e)))).toBeNull();
+    expect(ask({ freeUntil: { [helping]: s.timeMs + 500 } })).toBeNull();
   });
 
   it('never plans for the man you control, and hands him over mid-stunt', () => {

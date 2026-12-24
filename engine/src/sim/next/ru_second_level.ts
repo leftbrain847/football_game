@@ -107,7 +107,7 @@ export function ruStart(state: PlayState, base: LineState, play: Pick<RunPlayDef
   const matched = (wide: boolean): LineState => matchUp(state, base, play.scheme, state.spotX + play.hole.x * dir, wide, dir, config);
   // Pin and pull needs a man to spare on that side (the tight end's, as a rule); without one the run is blocked as any zone run.
   const pinned = N.match.enabled && N.wide.enabled && play.scheme === 'zone' && play.hole.x >= N.wide.holeYds ? matched(true) : null;
-  const wide = !!pinned?.pullers?.length;
+  const wide = (pinned?.pullers?.length ?? 0) > (base.pullers?.length ?? 0);
   const line = wide ? pinned! : N.match.enabled ? matched(false) : base;
   const at = (id: string | null | undefined): Stone | undefined => (id ? diskOf(state.disks, id) : undefined);
   const combos: Combo[] = [];
@@ -159,7 +159,7 @@ export function ruStart(state: PlayState, base: LineState, play: Pick<RunPlayDef
     // A person's own lineman is his to play.
     if (d?.role === 'DL' && id !== state.human?.id) fights[id] = fightOf(d, state.rng, play.scheme, config, wide);
   }
-  return { ...line, ru: { combos, stalks, fights, ...(wide ? { wide: state.spotX + play.hole.x * dir } : {}) } };
+  return { ...line, ru: { combos, stalks, fights, ...(wide ? { wide: Math.max(1, Math.min(config.sport.field.widthYds - 1, state.spotX + play.hole.x * dir)) } : {}) } };
 }
 
 /** The down lineman both men of a combination go to before one climbs: while there is room on him and he isn't loose from a shed. */

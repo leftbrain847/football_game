@@ -38,7 +38,7 @@ export interface ImpactConfig {
 }
 
 export const DEFAULT_IMPACT: ImpactConfig = {
-  // Tackles in AI-vs-AI snaps run high (median about 0.77 of `hitsOf`'s strength): this is about the top fifth of them.
+  // About the hardest tenth of tackles in AI-vs-AI snaps; the kick, about the hardest quarter and every sack.
   hold: { minStrength: 0.85, minMs: 40, maxMs: 90 },
   // 0.22 m is 0.9% of the screen's height 100 m off on a 14 degree lens.
   kick: { minStrength: 0.55, peakM: 0.22, maxScreenShare: 0.01, rollDeg: 0.15, periodMs: 160, decayMs: 90, durationMs: 320 },

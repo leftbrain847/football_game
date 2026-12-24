@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { createPlay, fieldLength, isReceiver, runPlay, step, trajectory, type DeepPartial, type GameConfig, type PlayState, type PlayerInput, type Stone, type Vec } from '../../src';
-import { adjustRoutesTick } from '../../src/sim/next/mn_adjust';
+import { adjustRoutesTick, plasterBall, plasterOn } from '../../src/sim/next/mn_adjust';
 import { disk, fullConfig } from '../helpers';
 
-const ON: DeepPartial<GameConfig> = { next: { mn: { enabled: true } } };
+// This part alone: the lane's other parts have their own tests, and mn_together.test.ts plays them at once.
+const ON: DeepPartial<GameConfig> = { next: { mn: { enabled: true, press: { enabled: false }, breaks: { enabled: false }, rubs: { enabled: false }, recover: { enabled: false } } } };
 const COVERAGES = ['zone', 'cover3', 'man', 'quarters', 'tampa'] as const;
 const PLAYS = ['mesh', 'drive', 'slants', 'paBoot', 'curlFlat', 'fourVerticals', 'counter'];
 const setupOf = (i: number) => ({ seed: 900 + i * 7919, down: 1 + (i % 3), distance: 10, yardsToGoal: 12 + (i * 17) % 60, spotX: 20 + (i * 5) % 14 });
@@ -186,6 +187,64 @@ describe('on, a logged snap', () => {
       expect(b.log.ticks).toEqual(a.log.ticks);
       const live = scene({ pos: { x: 32, y: 8 }, vel: { x: -9, y: 0 }, defenders: [{ pos: { x: 33, y: 9.5 }, vel: { x: -8.5, y: 0 } }] });
       expect(adjustRoutesTick(live.s, live.cfg).rng).toBe(live.s.rng);
+    });
+  });
+
+  describe('the defense answers the drill', () => {
+    /** Four verticals against Cover 2, the passer rolling right from 0.7 s, until `ms` after the snap. */
+    const rolled = (ms: number, over: DeepPartial<GameConfig> = {}, seed = 3) => {
+      const cfg = fullConfig({ ...ON, ...over, defense: { coverage: 'zone' }, qb: { policy: 'player' } });
+      let s = createPlay(cfg, { seed, down: 1, distance: 10, yardsToGoal: 60 });
+      s = step(s, inputsFor('fourVerticals').map((x) => x.input), cfg);
+      while (s.phase === 'live' && s.timeMs - s.snapTimeMs! < ms) s = step(s, roll(1, 700)(s), cfg);
+      return { s, cfg };
+    };
+    it('zone defenders each take a free man near them, only once the drill is on', () => {
+      const before = rolled(1200);
+      expect(before.s.scrambleDrill).toBeUndefined();
+      expect(plasterOn(before.s, before.cfg)).toBeNull();
+      // A snap where he still has it well after the drill began (on some he is sacked first).
+      const { s, cfg } = [1, 2, 3, 4, 5, 6, 7, 8].map((seed) => rolled(3000, {}, seed)).find((x) => x.s.phase === 'live' && x.s.scrambleDrill && x.s.timeMs > x.s.scrambleDrill.sinceMs + 700 && x.s.ball.status === 'held')!;
+      const plaster = plasterOn(s, cfg)!;
+      expect(plaster.size).toBeGreaterThan(2);
+      expect(new Set([...plaster.values()].map((r) => r.id)).size).toBe(plaster.size);
+      for (const [id, r] of plaster) {
+        expect(s.defense.assignments![id]!.type).toBe('zone');
+        expect(Math.hypot(disk(s, id).pos.x - r.pos.x, disk(s, id).pos.y - r.pos.y)).toBeLessThanOrEqual(cfg.next.mn.adjust.plaster.rangeYds);
+      }
+      const off = fullConfig({ next: { mn: { enabled: true, adjust: { plaster: { enabled: false } } } } });
+      expect(plasterOn(s, off)).toBeNull();
+    });
+    it('leaves a defender with a job from the coach, or a person steering him, where he is', () => {
+      const { s, cfg } = [1, 2, 3, 4, 5, 6, 7, 8].map((seed) => rolled(3000, {}, seed)).find((x) => x.s.phase === 'live' && x.s.ball.status === 'held' && (plasterOn(x.s, x.cfg)?.size ?? 0) > 1)!;
+      const id = [...plasterOn(s, cfg)!.keys()][0]!;
+      const job = fullConfig({ ...ON, defense: { coverage: 'zone', duties: { [id]: { kind: 'cover', area: 'deepLeft' } } }, qb: { policy: 'player' } });
+      expect(plasterOn(s, job)!.has(id)).toBe(false);
+      expect(plasterOn({ ...s, human: { id, steer: { x: 1, y: 0 }, jump: null, moveReadyMs: 0 } }, cfg)!.has(id)).toBe(false);
+      expect(plasterOn({ ...s, human: { id, steer: { x: 0, y: 0 }, jump: null, moveReadyMs: 0 } }, cfg)!.has(id)).toBe(true);
+    });
+    it('goes to a ball thrown in the drill from further than his usual break, never to one thrown before it', () => {
+      const { s, cfg } = [1, 2, 3, 4, 5, 6, 7, 8].map((seed) => rolled(2700, {}, seed)).find((x) => x.s.phase === 'live' && x.s.scrambleDrill)!;
+      const d = s.disks.find((x) => s.defense.assignments![x.id]?.type === 'zone')!;
+      const ball = (launchMs: number, dy: number): PlayState['ball'] => ({ status: 'inFlight', from: d.pos, to: { x: d.pos.x, y: d.pos.y + dy }, targetId: 'o3', style: 'normal' as never, lateral: null, launchMs, arriveMs: launchMs + 1500 });
+      const since = s.scrambleDrill!.sinceMs;
+      expect(plasterBall(d, ball(since + 50, 13), s, cfg)).not.toBeNull();
+      expect(plasterBall(d, ball(since + 50, 16), s, cfg)).toBeNull();
+      expect(plasterBall(d, ball(since - 50, 13), s, cfg)).toBeNull();
+    });
+    it('holding the ball and tapping a seam is no money play', () => {
+      // Before the defense answered (and a deep man came back toward the passer) this gained 34 yards a snap; off, about 5.
+      const mean = (id: string) => {
+        let yards = 0;
+        for (let seed = 1; seed <= 24; seed++) {
+          const { s, cfg } = rolled(2700, {}, seed);
+          let p = s.phase === 'live' ? step(s, [{ type: 'throw', receiverId: id }], cfg) : s;
+          for (let i = 0; i < 400 && p.phase !== 'resolved'; i++) p = step(p, [], cfg);
+          yards += p.result!.yards;
+        }
+        return yards / 24;
+      };
+      expect(Math.max(mean('o3'), mean('o4'))).toBeLessThan(17);
     });
   });
 });

@@ -69,6 +69,39 @@ describe('wide runs', () => {
     expect(share(RU({ wide: { chase: 0 } }))).toBe(0);
   });
 
+  it('he drops off the line first, runs behind it, and heads for the edge, not for the ball', () => {
+    const W = on.next.ru.wide;
+    const all = ticks(on, 'toss', 4, 1), puller = all[0]!.line!.pullers![0]!, los = all[0]!.losY;
+    const start = man(all[0]!, puller);
+    // The first live tick sets his step.
+    const stepped = all.find((s) => man(s, puller).vel.y < -1)!;
+    expect(stepped.timeMs - all[0]!.timeMs).toBeLessThanOrEqual(3 * on.sim.tickMs);
+    expect(man(stepped, puller).vel.x).toBeGreaterThan(W.outYdsPerS * 0.7);
+    const depth = (cfg: ResolvedConfig): number => Math.min(...ticks(cfg, 'toss', 4, 1).slice(0, 18).map((s) => man(s, puller).pos.y)) - los;
+    expect(depth(on)).toBeLessThan(start.pos.y - los - 0.3);
+    expect(depth(RU({ wide: { depthYds: 3 } }))).toBeLessThan(depth(on) - 0.2);
+    // Half way there the back is well inside him, and he keeps going out.
+    const mid = all[16]!, later = all[20]!;
+    expect(man(mid, puller).pos.x).toBeGreaterThan(man(mid, 'o5').pos.x + 1.5);
+    expect(man(later, puller).pos.x).toBeGreaterThan(man(mid, puller).pos.x);
+  });
+
+  it('no more men pull than `maxPullers`, and the men who lead are never on a double team', () => {
+    expect(ticks(RU({ wide: { maxPullers: 0 } }), 'sweep', 1, 1)[0]!.line!.ru!.wide).toBeUndefined();
+    const line = ticks(on, 'sweep', 1, 1)[0]!.line!;
+    for (const c of line.ru!.combos) for (const p of line.pullers!) expect([c.climberId, c.postId]).not.toContain(p);
+    // He has the linebacker nearest the hole.
+    const s = ticks(on, 'sweep', 1, 1)[0]!;
+    const lbs = line.rushers.map((id) => man(s, id)).filter((d) => d.role === 'LB').sort((a, b) => Math.abs(a.pos.x - line.ru!.wide!) - Math.abs(b.pos.x - line.ru!.wide!));
+    expect(line.assignments[line.pullers![0]!]).toBe(lbs[0]!.id);
+  });
+
+  it('only the men who lead reach further: with nobody pulling the number changes nothing', () => {
+    const far = RU({ lead: { armsYds: 2 } });
+    for (const id of ['insideZone', 'outsideZone', 'draw']) expect(JSON.stringify(ticks(far, id, 3, 1).at(-1))).toBe(JSON.stringify(ticks(on, id, 3, 1).at(-1)));
+    expect(JSON.stringify(ticks(far, 'sweep', 3, 1).at(-1))).not.toBe(JSON.stringify(ticks(on, 'sweep', 3, 1).at(-1)));
+  });
+
   it('nobody jumps on the way round', () => {
     let worst = 0;
     for (const id of ['sweep', 'toss']) for (let seed = 1; seed <= 8; seed++) {

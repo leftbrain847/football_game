@@ -28,15 +28,11 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - `src/game/two_thumbs` (used by client_shell)
 
 ## Current state
-- Tries in words (`src/game/try_words.ts`, 2026-12-23): while `game.try` is up the score bug says "Try" or "1-pt try" in the down's place, and the whistle's banner is the try's own record ("Try good · +1"), never `describePlay`'s yards. Test: `test/game/try_words.test.ts`.
-- Carrier row held sideways (2026-12-23): alone (a run at the line) it is a one-row strip over the score bug, not a docked panel, so the field keeps its full width (`game.css` `.carrier-only`; `src/game/carrier_strip.ts` tells `Hud.cardCover` it covers no control). A route card and the pickers still dock. Test: `test/game/carrier_strip.test.ts`.
-- Words after the whistle (2026-12-23, `game.css`): upright the move's word, the coach's note and the milestone stack under the result (`27% + n px`), off the thumbs' controls; sideways the result hides the word; a hint beside a docked picker or route card is centred over the field left. Tutorial and reps keep their note at the bottom. Test: `test/game/clear_words.test.ts`.
 - Quick game (`src/client/game/pick.ts`) asks before using bent rules and offers the library's legal plays in the picker (`src/client/design/`, client_shell).
 - Save to reel from a game (pause menu play-by-play rows, and a button after the whistle): `savePlay` in screen.ts loads `src/client/film/save_play.ts` on the tap and holds the game while the sheet is up. Lessons and reps keep no log, so no button.
 - `openReplay3d` takes `onSaveVideo` (a button) and `record` (video shape, no controls, a frame and an end callback) for Film's Save video.
 - Save to reel from a game (pause menu play-by-play rows): `savePlay` in screen.ts loads `src/client/film/save_play.ts` on the tap and holds the game while the sheet is up. Lessons and reps keep no log, so no button.
 - **D-pad after the whistle** (J, 2026-12-21; docs/decisions/after_whistle_pad.md, `src/game/after_whistle.ts`): up twice = hurry-up and your last play lined up, down twice = spike. `rushNow` (the offer), `rushPress`, `rush` in screen.ts; `padTouches` in the `result` stage counts on lift; `spikeOf === np` makes `tick` send `throwAway`. Tests: `test/game/after_whistle.test.ts`. Gotcha: held sideways `.next.other-side` keeps Next off the down arm.
-- A tap on the field that goes on after a whistle spends its click (`tapOn`, `spendClick` in screen.ts): the picker comes up at once on a first down, and the click used to land on a play's card. Anything new that goes on from a press must go through `tapOn`. Test: `test/game/tap_after_whistle.test.ts`.
 - **Defense camera options** (J, 2026-12-21; docs/decisions/camera.md top bullet, `src/game/defense_camera.ts`, rows and storage `src/client/game/defense_camera.ts`): Behind the defense and My player. In screen.ts `yawNow()` = dial + `flipDeg()`, so anything that maps the screen to the field must read `yawNow()`, never `camYaw`; `camModeNow()` / `lined(camValues())` are the framing in force; `rigShot` is the rig's, `shot` what is drawn. The pause row is not a `HUD_BUTTONS` entry (a setting, not an action). Tests: `test/game/defense_camera.test.ts`; the harness now draws their ball the right way round (`setPlay`).
 - **Camera presets** (J, 2026-12-21; docs/decisions/camera.md top bullet, `src/game/camera_presets.ts`): the player picks Tight / Medium / Wide (zoom, height, Line over the fixed camera, `src/game/camera_fixed.ts`: one distance, angle and lens on every play and in every mode; the rig only says what to look at). `camPreset` (screen.ts) is the choice, `camMode` the rig framing under it, `camValues()` the values in force (the picked Custom view's, else the preset's). `presetFraming(id, style)` gives both: under Classic, Classic's own shot and no preset value. The Adjust camera sliders always measure from that base (`adjustFrom`), whatever view is picked. Bullets below that say Tight / Wide / Auto describe the rig's shots, now internals. Open for J: dots go off the screen under Tight and Medium (numbers in the decision). Gotcha: a pass-camera change moves the literals in `test/game/tap_inputs_pinned.test.ts`; its 'old base view' set must never move for a camera change. The harness's `window` has no `localStorage` (assign it to test a stored setting).
 - **Tap to pass is the only throw** (J, 2026-12-21; docs/decisions/tap_only.md, `src/game/throw_method.ts` `THROW_METHOD`): flick, slingshot, the Throw control row, the Throw tuning panel and the throw stick are unreachable, code kept; bullets below about them describe what `choose: true` brings back. HIKE is small in the middle of the d-pad (run and pass; `dpadHike`). `ControlPlacesConfig.off` hides a control (no hits, no drop blocking, saved spot ignored; it keeps its default spot, which the framing reads). Tests: `test/game/tap_only.test.ts`, `test/game/tap_inputs_pinned.test.ts` (literal `throwAt`s through `runGame`; harness `test/game/tap_screen_harness.ts` runs screen.ts headless with stand-ins, usable for other input tests). Gotcha: a change to the pass camera or framing moves those literals.
@@ -82,8 +78,6 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - No post-whistle pile slide (J, 2026-12-19; docs/decisions/run_precision_drawn.md last bullet): `Contacts` no longer slides a whistle pile onto the dead-ball spot (`spotFix`, `spotShare`, `SETTLE_S`, `handOf` and `update`'s spot argument removed); the carrier and tackler are drawn exactly where the pair's clips put them. The ball shows the spot at the next line-up (`lineUpBall`, `src/game/frame.ts`, used by `World.placeBall`). Trade-off: a downed carrier lies a median 2.1 m past the spot (the fall's momentum). Exception, the goal line (`ContactTimingConfig.goalLine`, J 2026-12-19 01:30): a pile spotted inside the 6 is moved along the field during the clip only, so the carrier's root and hand end short of the line without a TD and over it with one (`Contacts.goalMove`; `World.deadBall` passes the spot and goal lines). `handReachM` 1.1 m × the carrier's body scale (the kit's hand measured up to ~1.06 m from the hips); the zone edge is inclusive by `edgeYds`. Tests: `test/game/pile_no_slide.test.ts`; `run_precision` checks the spot against the engine.
 - A beaten move now emits a brokenTackle (engine, A1, 2026-12-17). A league game's injury roll reads it as a 'missed' contact, so game results and injuries change; the goldens in `test/league/` are re-pinned (long fingerprint too). Plays and inputs change because the event stream gained the event.
 
-- Late frames keep their events (`src/game/undrawn_events.ts`): two ticks in one frame used to lose the first one's hit, catch, handoff or move (a throw is held by its action and survived). `undrawn.add` wraps every ticked view, `clear` after `field.frame`; anything new that draws a ticked view must go through it. Test: `test/game/undrawn_events.test.ts` (the harness records `rec.drawn`).
-
 ## Next gameplay lanes
 Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its own block.
 
@@ -92,86 +86,74 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 
 ### BC
 - Stumble (item 3): the `stumble` event plays the kit's `stumble` / `stumble_l` by side, ends on `recover`, and a fall plays `fall_forward` with no tackle pair (`stumbleFall` in `motion_pick.ts`: the credited tackler may be yards away). Words and the balance gauge: `src/game/next/bc.ts`, drawn by `drawStumble` (screen.ts, `next/bc_draw.ts`) at the runner and round the stick. Tests: `test/game/next/bc.test.ts`.
-- Reach (stretch): `reachReady` puts "Reach" over the d-pad's up arm; `BC_NO_DOWNS` keeps the line to gain out of lessons and Oklahoma Run; the ball stays in his ball hand (`engine_kit.ts` `caught`).
 - Chains (item 4): same presses; `chainWord` adds ×2 to a won move's word, `freezeCallout` says a man froze. The hesitation is the two-speed stick's inner ring, then out.
 
 ### QB
-- The passer's feet (`src/game/next/qb_cue.ts`, only while `next.qb` is on for the snap): `cueNow` puts the move cue's ring under your QB (green as his feet set, amber when he is about to be hit), and `qbBodyNote` says how a missed throw left his hand, unless the coach's note names a wrong read (`readFirst`). Not in lessons, not while watching. Test: `test/game/next/qb_cue.test.ts`.
-- The placement drag (`src/game/next/placement_drag.ts`, `DEFAULT_PLACEMENT_DRAG`): `tapDown.place` holds the dot a press landed on; `placedSpot` / `placedThrow` / `holdPlaced` in `screen.ts`; the aim ring shows the spot while you drag; a word ("Lead", "Back shoulder, high") shows while it flies. Not in Learn to play, never on the camera dial. While on (`placementOn`), the drop-back hint and the help sheet explain it (`PLACEMENT_HINT`, `PLACEMENT_HELP`). Test: `test/game/next/placement_drag.test.ts`.
-- Pump fake (`src/game/next/qb_pump.ts`): while you hold the ball on a live pass the d-pad fakes (`pumpOn`): an arm at once, a swipe from the middle as it lifts, at the dot nearest that way. `cueOf` plays the throw's clip cut off before its release; `Overlay.pump` puts the ball in his right hand. Tap to pass untouched. Test: `test/game/next/qb_pump.test.ts`.
+- Nothing merged yet.
 
 ### CT
-- Catch calls (feature `ct`, `src/game/next/ct_pad.ts`): while your pass is up the d-pad (or I, K, J / L) says go up / secure / run; `catchNow` in screen.ts, words by `drawPadCalls` (✓ yours, • his own pick). `catchTouches`: a finger that called it and lifts after the catch is not a pitch, nor a swipe made in the air a move. The feature's layer carries every number, so logged snaps survive tuning. Tests: `test/game/next/ct_pad.test.ts` (set `window.localStorage` yourself: the harness has none).
-- `catchCallout` (same file) pops the word for a toe tap, a jarred ball, a tip or a ball gone up for, good or bad by whose ball it is.
-- Catch clips from the engine's record (`src/game/next/ct_place.ts` `catchMet`, used by world.ts before `catchPlace`): this closes the A2 gap above while the feature is on. `handsOut` in `cueOf` starts the clip early and `pickMotion` lets it run on through the catch or the miss (`cue.reachMs`). To film it headless: step a fake clock, and wait for the real players (the stand-ins have no catch clips).
+- Nothing merged yet.
 
 ### RU
-- `src/game/next/ru.ts` is ready: the settings row "Run blocking" turns on `next.ru` (engine notes, RU). No drawing or control of its own.
+- Nothing merged yet.
 
 ### OL
 - Pocket and rush (`src/game/next/ol.ts`) is ready: all of it is engine play, nothing extra is drawn. Backs and ends still use today's pass-set and block clips; a sliding tackle faces his man (the engine sets `facing`), so he plays the backpedal clip.
 
 ### CV
-- The Zone coverage switch (`src/game/next/cv.ts`) is ready, so the gear sheet shows it: it only hands the engine `next.cv.enabled`. With it on, a person's passer moves the zones by drifting in the pocket (nothing on the screen says so yet). Nothing drawn or controlled here; the rules are in engine.md's CV block.
+- Nothing merged yet.
 
 ### MN
 - Nothing merged yet.
 
 ### DU
-- The d-pad on defense (`src/game/next/du_pad.ts` rules and words, `src/client/game/next/du_draw.ts` the ring; `duWay`, `drawDu`, `duTouches` in screen.ts): only while `cfg().next.du.enabled` and the ball is live. `duChoices` is the one table of what each way does now (rush, ball in the air, man with the ball); marks, words and input all read it. A swipe fires before the lift; the one-button play is a tap, on landing when there is nothing to swipe for, else on the lift, and only if it is still the play it landed on. In the first moments after the snap a tap is off the ball (`canGetOff`), and `theirCadenceMs` varies their snap so it has to be watched. The big button is not drawn. A tap elsewhere switches (`duSwitchTo`: who gets there first). The stick's inner ring strafes (`duShare`), only with the two-speed stick on. Tests: `test/game/next/du_pad.test.ts`.
-- Gap: the rusher's spin plays the swim clip, a swat the high catch, until 3D_engine has them.
+- Nothing merged yet.
 
 ### PB
-- Option plays (`src/game/next/pb_screen.ts`): `pickerBook` adds them to quick games' picker while New plays is on (never a league, lesson or rep); `optionCue` tags the man to read (READ, then GIVE / KEEP / THROW on Rookie and the next level; READ only below that; nothing at Hall of Fame), drawn by `drawOptionCue` in screen.ts with `Hud.drawTags`; `pbHint` is the hint line, `guidedRun` the run whose hole the dots mark (a reverse's second half). Tests: `test/game/next/pb_screen.test.ts`, `pb_play.test.ts` (the real screen, headless).
-- On their ball (`src/game/next/pb_ai.ts`): in a quick game with New plays on, about a third of their calls become an added play of the same kind (`PB_AI.share`, `weights`), seeded by the snap; never on a try, inside the 6 or from a staff. `theirNext` in screen.ts is the one hook. No hint gives the play away.
+- Nothing merged yet.
 
 ### PS
-- Calls at the line (`src/game/next/ps_controls.ts` pure, `lineMove`/`lineManAt`/`lineLift` in screen.ts; engine half in docs/areas/engine.md): on only when the snap's own config has `next.ps` (`lineCallsOn`), never in a lesson, a drill or while watching. Your ball: a press on a man waits for its lift (`lineTouch`): flick a receiver (or his edge arrow) = hot route, a back or tight end straight back = he blocks, the line left or right = slide, tap a linebacker = Mike, tap your QB = hard count. Their ball: the d-pad (`linePad`) shifts, presses or backs off, its middle shows blitz; a flick on a defender gives him a job (`jobOf`: at the line he comes, away he drops, across he has that flat; the press still takes him); their snap waits `settleMs` after a call (`theirSnapDue` bounds it). J's d-pad play map is untouched. No button added: Block is one more chip on the route card.
-- Gotcha: a card opened on a lift sits under the finger, so the browser's click right after it picked a chip; `swallowClick` eats it. Dev hooks `__game.at(id)`, `__game.markers()`. Tests: `test/game/next/ps_controls.test.ts`, `ps_league.test.ts`, `ps_log.test.ts`. Checked in Chrome at 390x844, 844x390 and 360x640.
+- Nothing merged yet.
 
 ### AD
 - Nothing merged yet.
 
 ### AO
-- Smarter offense (`next.ao`; docs/decisions/next_offense.md): `src/game/next/ao_calls.ts` `smartPlay` reads this game's log (`aoHistory`) and picks the AI's play; the screen's `theirPlay` calls it when the switch is on, else `aiPlayOf`. In a league game run by the stepper (`opts.run`), `LeagueGame.theirCaller` asks `smartLeaguePlay` on the snaps you defend and the step takes it as `SnapOverride.theirPlay`; watched and simmed snaps keep their staff's. `theirKicks` (own loop) and `LeagueGame.theirKicker` decide its kicks. Tests: `test/game/next/ao_calls.test.ts`, `ao_league.test.ts`.
+- Nothing merged yet.
 
 ### KI
-- Kicks on the screen (`next/ki.ts`, quick games only: the league's stepper keeps its own fourth downs): on your fourth down, or late in a half, the picker offers a field goal or a punt (`src/game/next/ki_offer.ts`); `KickPlay` (`src/client/game/next/kick.ts`) then has the field, the camera and the thumb until `onDone`. Press → `ki_meter.ts`; flight, from what the engine decided → `ki_flight.ts`; men and camera as `RenderView`s → `ki_scene.ts`. A team with no staff kicks by the engine's chart (`ENGINE_FOURTH`). Anything that moves the game under a kick must call `kick.settle()` first (the pause menu does). No kick clip exists: the kicker strides through it. Tests: `test/game/next/ki_kick_screen.test.ts`, `ki_screen_run.test.ts`; dev hooks `spot`, `callKick`.
-- `kickDown` (session.ts) kicks on any down, for you or an AI staff (`aiKick` calls it); it, `aiKick` and `kickTry` take `layers` (your press, `next.ki`), kept on the kick's log row, and hand back the kick, its seed and where it was kicked from. Test: `test/game/next/ki_session.test.ts`.
+- Nothing merged yet.
 
 ### WX
-- Stamina (`src/game/next/wx_stamina.ts`): pool of energy per man, tallied in `tick`, settled at the whistle, sent as a layer (league snaps: `LayersFor`'s `peeked`). Simmed drives tire nobody; a watched league snap's rest lands one snap late. "winded" shows on the receiver's route chips only.
+- Nothing merged yet.
 
 ### AN
 - Nothing merged yet.
 
 ### MO
-- **Movement** (`src/game/next/mo_move.ts`, item 21): a drawing feature, so its switch is `NEXT_DRAWING` (`src/game/next/drawing.ts`, `drawHas(settings, 'mo')`), not `NEXT_FEATURES`; the panel lists both. On: `FieldPlay.setMovement` keeps a `MoveDrawState` per man; `watchOf` says what he watches, `wayOf` picks still / forward / back / left / right, and his body faces the way that gait's feet go (`facingFor`), so `movedAction` can swap the run (or the pass set) for the backpedal or a shuffle. Ball carriers, one-shots, paired contact and anyone engaged are untouched. Watch in 3D reads the same stored switch. Applies at once, not from the next snap. Tests: `test/game/next/mo_move.test.ts`, `mo_lean.test.ts` (the real figure).
-- **Moments** (`src/game/next/mo_acts.ts`, items 21 and 22): `stepActs` starts a plant, a brake, a throw (`throwFor`: set, off the back foot, on the run, across or open) or a catch's finish (`catchFor`: toe tap, turn upfield); `workAction` picks the clip from 3d_engine's football work set (`withFootballWork`, baked once in `engine_kit.ts` for figures built with `PlayerOptions.movement`). A catch's finish gives way to any move he makes next (`goesOver`). A passer (`isPasser`) drops, slides, steps up and rolls out facing downfield with the ball in his hands (`inHands`), and the thrown ball leaves with his hand (`FieldPlay.leaveHand`, `inThrowHand`). The man it is thrown to reaches 0.2 s before the ball arrives (`dueMs`), and the catch runs on from there. Before the snap linebackers and backs wait in a live base (`waiting`, each at his own `swayRate`). `lookOf` turns heads to the ball. A figure built before the switch came on keeps the old clips until the next line-up. Tests: `mo_acts.test.ts`.
-- Gotcha: the engine's ball leaves on the tick the throw starts, so every new throw clip lets go within 0.15 s; the old `throw` let go at 0.65 s, after the ball had gone.
-- Gotcha: 3d_engine leans a body into the turn of `fig.root`, but the field turns the group outside it, so no runner ever leaned into a cut. On, `engine_kit.ts` puts the turn of his run (`leanTo`) on the inner root and takes it off the group round it. Off, still no lean.
-- Gotcha: use `p.vel` as it is for speed and direction: the drawn body moves at exactly that between ticks, and a blended velocity makes the feet slide.
+- Nothing merged yet.
 
 ### AU
+- **Game-day sound** (`src/game/feel/`, `src/client/game/feel_sound.ts`; on only with the Next gameplay master, own row "Game-day sound"): never reaches the engine. `hits.ts` = how hard each contact was (0-1, shared by sound, kick and vibration; calibrated so about 1 tackle in 4 is `big`), `cues.ts` = which samples a tick plays, `crowd.ts` = how loud the stand is and its mood (roots for you, or for them when you are the visitors: `crowdHome` in screen.ts), `synth.ts` = the samples, made in code, one a frame and never mid-snap. Off, `Sound` plays exactly as before. Tests: `test/game/feel/`. Gotcha: a phone speaker plays almost nothing under 300 Hz, so a hit's weight is `SYNTH.pads.*.punch`, not `thud`. The drawn stand rises with the noise (`crowdStanding`; not in lessons and reps). A kick that is only a banner is heard through `hearKick` in screen.ts, from its game-log line. Gap: nobody has listened to it on a phone yet; an extra point kicked in the same league step as its touchdown makes no sound of its own.
+- Game-day sound, more: the home crowd chants before the snap on their opponent's 3rd and 4th downs (`chanting`), a play changed at the line is called off ("kill, kill", then "set"; the same play flipped only gets "set": `cadenceCues`), a stumble scuffs the grass (`stumble` event), hits come from their side of the screen (`SampleCue.at`, `sideOf` in `FeelSound.tick`).
 - Big hits (`feel-impact`) and Vibration (`feel-haptics`), off with the master switch: `src/game/feel/impact.ts` (pure, `DEFAULT_IMPACT`), `src/client/game/feel_impact.ts`; hooks in `screen.ts` (tick, frame, draw, the press handlers). Turn off: the gear sheet's two rows, or the master switch.
 - Presentation only: a held frame gives the engine no time and skips `field.frame`; a press, or a waiting move or throw, ends it. The kick moves the camera without turning it (at most 1% of screen height), so taps agree.
-- Next: feel the hold and buzz on a real phone; `hitsOf` rates many sacks 0, so sacks rarely hold.
+- Next: feel the hold and kick on a real phone. iPhone browsers have no vibration, so its row shows only where the phone can (`feelRows`).
 
 ### PF
-- Building the players (docs/decisions/smoothness.md, `SPREAD_WARM`): a kit's `warmBody`, `warm` and `warmPieces` are one man's three jobs (`warmSteps` in world.ts), run by `sliceDue`; `preBuildEarly` starts the other units once the real players are in. New work that builds figures goes through these, never in one go at a line-up. `precompile` paints its figures and keeps the paint (`heldPaint`): three drops a shader with its last material.
-- Frame cost (docs/decisions/smoothness.md, `src/client/game/shadow_cost.ts`): `trimShadows` runs on every figure built and after every level built late; a new way of adding meshes to a figure must call it too, or three works a shader out again per mesh per frame. `Stage.drawOffscreen`'s target must be the kind frames are drawn to (`warmTarget`): on phones it carries three's `isXRRenderTarget` flag (three 0.160: re-check on an upgrade), with post effects (desktop) it is an ordinary one. Measure with `tools/smoothness/measure.mjs`. Known, left: the toy paint is one material on skinned and rigid meshes, which costs the same way in the main pass (`paint_levels.test.ts` pins one material per man).
+- Nothing merged yet.
 
 ### PT
 - Nothing merged yet.
 
 ### BL
-- Live ball (`next.bl`): the hit that jars it loose starts the tackle clip (read off `view.ball.loose` in `motion_pick.ts`, since a slow frame can skip the event's tick; the later `tackle` event is skipped), and `world.ts` draws a loose ball where the view has it, tumbling, never in the tackled man's hand. No landing mark for it. The men who fall on it, dive or scoop have no clips of their own yet (they use `down` / `carry`). An incomplete pass hops and rolls on after the whistle, drawing only (`src/game/next/bl_bounce.ts`, `ball.lively`).
+- Nothing merged yet.
 
 ### PU
-- `src/game/next/pu.ts` is ready: the "Pursuit" switch in the gear sheet's Next gameplay section turns on `next.pu` (docs/decisions/team_pursuit.md). No drawing or controls. For a mark or a caption: `state.defense.pursuit` names each free defender's job while the ball is carried.
+- Nothing merged yet.
 
 ### RF
-- `src/game/next/rf.ts` is ready: the settings row "Run defense" turns on `next.rf` (engine notes, RF). No drawing or control of its own.
+- Nothing merged yet.
 
 ### MQ
 - Nothing merged yet.
@@ -180,10 +162,7 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Nothing merged yet.
 
 ### BZ
-- Drawing (`src/game/next/bz_draw.ts`, every number in `BZ_DRAW`): `FieldPlay.everySize` (set at line-up from the snap's `config.next.bz.enabled`; the replay from its reel's) reaches `figureBody` as `PlayerOptions.everySize`. Only a body outside 64-84 in / 150-380 lb gets a `girth` (width and depth over 3d_engine's build, toward the engine's room law); no `girth` = drawn as before. Girth goes across his hips-to-neck axis each frame, head and neck give most of it back. Shadow, rings, tags, taps, carried ball read `scale`/`girth` through the same file; `carrierZoom` moves the camera while he carries.
-- Test setup (`src/game/next/bz_setup.ts`): stored setups are always read at the wide limits; off, `heldSetup` holds what the sheet shows and the snap plays, and `keepStored` keeps the stored sizes on an edit.
-- Look at it: `dev/bodies.html` (`?sizes=12x100xRB,...`, `?rep=run|pass&setup=<JSON>`). Tests: `test/game/next/bz_draw.test.ts`, `bz_setup.test.ts`.
-- Gotcha: `createMotion` measures the hips in the world, so a figure sized before it floats or sinks by (scale - 1) x hip height. With `everySize` on, every figure is made at scale 1 and stands right; off, all are as before (a 7'0" receiver stands about 0.17 m up, a 5'4" one about 0.10 m in the turf).
+- Nothing merged yet.
 
 ### FX
 - Nothing merged yet.
@@ -195,11 +174,9 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Nothing merged yet.
 
 ### PL
-- See the catch (slot `pl`, off): `src/game/next/pl_catch_camera.ts` picks who a ball in the air is for (`projectDisk` on his route) and where to look; `catchFollow` in `draw` (screen.ts) glides there and back with `followStep`. Fixed camera only; distance, angle and lens are the preset's. `ballTrim` still reads the rig's own shot. Dev hook `__game.dots()`. Test: `test/game/next/pl_catch_camera.test.ts`.
+- Nothing merged yet.
 
 ### PD
-- Results in words: `resultTone` (banner color: a lost ball is red for the offense however far it went), `gainShown` (never rounds up to the sticks; pass `toGo` to `describePlay`), `wholeSpot` (never the 0), `bugDown` (src/game/score_bug.ts: "Try" and the scorer's ball while a try is pending). Test: `test/game/result_words.test.ts`.
-- Held sideways: the quarter card runs in two columns (it showed the offense only), and the hint sits over the field beside an open picker.
 - A press and a switch in the same tick: mid-play `takeDefender` (screen.ts) leaves the state to the next tick, so the dive stays with the man who pressed it and the logged snap replays. Test: `test/game/switch_after_press.test.ts`.
 
 ## Next
@@ -253,9 +230,3 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - In-game depth: never call `relineup`/change `lineups` while a snap is lined up and not yet whistled (`lgMine`): `playYours` would run the step with other men than the peek drew, so the row wouldn't match. `applyDepth` runs only at the boundaries named above.
 - Pause menu frames: anything that sets `curr` must go through `tick` (which pushes it) or be pushed before the next step, and every snap end must `frames.close(row)` (or `drop`), or that snap keeps no frames (it still replays from its row). A played league snap is kept only when `matched`. While a replay loads or is up (`replay: ReplayGate`, one at a time) the screen takes no keys; while it is up the field isn't drawn. Opening the menu runs `blur()` (held controls released; mid-snap a zero steer, logged at the first tick after Resume).
 - Known, not fixed (seen 2026-12-21): `Hud.coveredTop` and `placeBugEl` read `pad.firstElementChild` as the top row, but that is the HIKE hit layer (`hikeSpotEls` is inserted first, full screen), so `freeBand`'s top is always 0.5 and the sideways bug ignores the safe-area inset. There is no audible row at the line since 2026-12-21 (digit keys only).
-
-### PT
-- Switch: `NEXT_PT` (`src/game/next/pt.ts`), not in `NEXT_FEATURES` (no engine layer): `ptOn()` in screen.ts, and the settings row through `nextPanel`'s `features`. Turn it off there or with the master switch.
-- Quick replay: rules in `src/game/presentation/quick_replay.ts` (what earns one, the stretch and speeds, its own camera), drawn by `src/client/game/presentation/quick_replay.ts` on the live field from `frames` (`FieldPlay.replayFrom` sets the same men up again under a full-screen wipe). It holds the result up; every way on goes through `goOn`, which stops it. Never in the hurry-up or the last 2:00 of a half. Tests: `test/game/presentation/`. Gotcha: the headless window has no `localStorage`; assign it or the switch reads as off.
-- Cards between plays: `src/game/presentation/between_plays.ts` picks them from `GameState.log` (drive summary when a drive ends, a key matchup as one starts, a down card on 3rd, 4th, goal to go and entering the red zone; none on ordinary downs or in the hurry-up). Snaps are folded in at every whistle (`noteSnap`), shown or not, so the counts are the game's; a simmed drive (Sim ▸▸) drops every count that would be short. `CardDeck` (`src/client/game/presentation/deck.ts`) shows them in turn over the picker, takes no taps, and clears when a play is called. Gotcha: `.hud-hint` hides while a card is up (same place).
-- Replay caption (`src/game/presentation/replay_caption.ts`) and top play (`src/game/presentation/top_play.ts`): the best snap drawn so far is kept whole (`QuickReplay.keep`, its frames and its men), and the half's report and the final card offer it (`topPlayButton`; `QuickReplay.show`, then the card again). Not on a mode's own `finalCard`. A simmed snap can't be one: it was never drawn, so the words are "Top play", not "of the game".

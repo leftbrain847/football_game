@@ -98,6 +98,8 @@ export interface ZoneMatchNext {
   deepReachYds: number;
   /** He shades this share of the way toward a threat near him that no deep zone has. */
   looseShade: number;
+  /** A deep zone never backs up closer than this to the end line. */
+  endLineYds: number;
   /** With no man, a deep zone slides toward the nearest threat by up to this much. */
   deepSlideYds: number;
   /** Running with a vertical, he stays this far under the receiver (the deep zone is over the top). */
@@ -116,7 +118,7 @@ export interface ZoneMatchNext {
 
 export const DEFAULT_NEXT_CV: NextCvConfig = {
   enabled: false,
-  match: { leadS: 0.9, landmarkShare: 0.8, stickYds: 2, reachYds: 13, uncoveredYds: 9, uncoveredFrontYds: 8, uncoveredDeepYds: 4, frontWeight: 0.3, backfieldYds: 2, deepLandmarkShare: 0.4, deepReachYds: 20, looseShade: 0.15, deepSlideYds: 6, trailYds: 0.5, carryToYds: 8, downYds: 2, behindYds: 3, squeezeYds: 4, laneShare: 0.15 },
+  match: { leadS: 0.9, landmarkShare: 0.8, stickYds: 2, reachYds: 13, uncoveredYds: 9, uncoveredFrontYds: 8, uncoveredDeepYds: 4, frontWeight: 0.3, backfieldYds: 2, deepLandmarkShare: 0.4, deepReachYds: 20, looseShade: 0.15, endLineYds: 5, deepSlideYds: 6, trailYds: 0.5, carryToYds: 8, downYds: 2, behindYds: 3, squeezeYds: 4, laneShare: 0.15 },
   eyes: { enabled: true, shoulderShare: 0.35, noticeMs: 400, stareMs: 500, leanYds: 3, deepLeanYds: 4, homeYds: 0, leanReachYds: 14, jumpReachYds: 7, jumpFactor: 0.2, fooledFactor: 2, jumpLeadMs: 150, fooledYds: 1, breakAwareness: 0.4, flickerMs: 150 },
   plaster: { enabled: true, pocketYds: 5, backInYds: 3, stickYds: 5, reachYds: 20, uncoveredYds: 20, tightYds: 1.5, attackYds: 4, leadYds: 2.5, outYdsPerS: 2 },
 };

@@ -79,6 +79,8 @@ export interface AoView {
   kicks: boolean;
   /** Its snaps so far on this drive. */
   drivePlays: number;
+  /** The snap is being called afresh (`aoSeedAgain`): off the script, whose line the first call may have given away. */
+  again?: boolean;
   /** The first snap after taking the ball away. */
   suddenChange: boolean;
   /** The defense lined up as this at the line (`aoLook`): read as what it is about to play, whatever it has shown before. */
@@ -183,7 +185,7 @@ export function aoMode(v: AoView, c: NextAoConfig): AoMode {
   const rested = !v.history.slice(-S.restSnaps).some((h) => h.kind === 'pass' && h.depth === 'deep');
   const moment = (v.down === 2 && v.distance <= S.secondAndShortYds) || (v.down === 1 && (v.suddenChange || (v.drivePlays > 0 && !!last && last.yards >= S.afterGainYds)));
   if (inRange && rested && moment) return 'shot';
-  if (v.history.length < c.script.snaps && v.down <= 2 && v.distance <= c.script.maxDistance && v.yardsToGoal > c.script.minYardsToGoal) return 'script';
+  if (!v.again && v.history.length < c.script.snaps && v.down <= 2 && v.distance <= c.script.maxDistance && v.yardsToGoal > c.script.minYardsToGoal) return 'script';
   return 'normal';
 }
 

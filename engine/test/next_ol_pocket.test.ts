@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_GAME_CONFIG, createPlay, deepMerge, defenseLayer, resolveConfig, runPlay, step, type DeepPartial, type GameConfig, type PlayState, type Stone } from '../src';
-import { slideProtection } from '../src/sim/next/ol_pocket';
+import { dodgeFactor, slideProtection } from '../src/sim/next/ol_pocket';
 
 const cfgOf = (on: boolean, blitzers = 0, over: DeepPartial<GameConfig> = {}) =>
   resolveConfig(deepMerge(DEFAULT_GAME_CONFIG, { next: { ol: { enabled: on } } }, over), defenseLayer({ packageId: 'nickel', coverage: 'zone', blitzers }));
@@ -64,6 +64,19 @@ describe('a pocket with a shape (next.ol)', () => {
     expect(up).toBeLessThan(stay);
     expect(back).toBeGreaterThan(stay + 0.08);
     expect(sackedBy(4000, 10, false)).toBeLessThan(sackedBy(4000, 5.6, false));
+  });
+
+  it('an end at his shoulder mostly misses a passer stepping up, and nobody else does', () => {
+    const cfg = cfgOf(true, 0, LONG), D = cfg.next.ol.pocket.dodge;
+    const s = snapOf(cfg, 1), qb = s.disks.find((d) => d.id === 'o0')!;
+    const up = { ...qb, vel: { x: 0, y: D.fromYdsPerS } }, at = (id: string, ahead: number) => ({ ...s.disks.find((d) => d.id === id)!, pos: { x: qb.pos.x + 1, y: qb.pos.y + ahead } });
+    expect(dodgeFactor(at('d3', 0), up, s, cfg)).toBe(D.factor);
+    expect(dodgeFactor(at('d3', -1), up, s, cfg)).toBe(D.factor);
+    expect(dodgeFactor(at('d3', D.levelYds + 0.1), up, s, cfg)).toBe(1); // coming from in front
+    expect(dodgeFactor(at('d2', 0), up, s, cfg)).toBe(1); // an inside man
+    expect(dodgeFactor(at('d3', 0), qb, s, cfg)).toBe(1); // standing still
+    expect(dodgeFactor(at('d3', 0), { ...qb, vel: { x: 0, y: -3 } }, s, cfg)).toBe(1); // drifting back
+    expect(dodgeFactor(at('d3', 0), { ...up, pos: { x: s.spotX + 9, y: qb.pos.y } }, s, cfg)).toBe(1); // out of the pocket
   });
 
   it('slides to a man outside the end: the tackle takes him, nobody crosses, and extra rushers come free from outside', () => {
