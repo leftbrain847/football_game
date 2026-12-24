@@ -14,7 +14,7 @@ import type { ResolvedConfig } from '../../config/game';
 import type { MoveKind, MoveSpec } from '../../config/moves';
 import * as det from '../../math/det';
 import { diskParams } from '../diskParams';
-import { headingOf, startMove } from '../moves';
+import { activeMove, headingOf, startMove } from '../moves';
 import { ratingDelta } from '../ratings';
 import { diskOf, type CarrierMoves, type PlayState, type Stone } from '../state';
 import { engagementOf, lineActive } from '../trenches';
@@ -27,6 +27,8 @@ export interface CarryRhythm {
   uses: Partial<Record<MoveKind, number>>;
   /** Moves chained onto the last fresh one. */
   links: number;
+  /** The moves of this chain so far: none of them again before the cooldown. */
+  run?: MoveKind[];
   /** A move pressed a touch early, waiting for the one before it. */
   next?: { kind: MoveKind; dir?: -1 | 1; atMs: number };
   /** Jogging by his own choice since. */
@@ -55,7 +57,7 @@ const linkDone = (state: PlayState, a: NonNullable<CarrierMoves['active']>, conf
 /** Hook for `canMove`: a different contact move may be pressed now (it waits up to `bufferMs` for the first to finish). */
 export function canChain(state: PlayState, m: CarrierMoves, kind: MoveKind | undefined, config: ResolvedConfig): boolean {
   const a = linkFrom(state, m, config);
-  if (!a || (kind !== undefined && (kind === a.kind || !config.moves.moves[kind].window))) return false;
+  if (!a || (kind !== undefined && (kind === a.kind || !!state.bc?.run?.includes(kind) || !config.moves.moves[kind].window))) return false;
   return state.timeMs >= linkMs(a, config) - config.next.bc.chain.bufferMs;
 }
 
@@ -69,7 +71,7 @@ export function holdMove(state: PlayState, kind: MoveKind, dir: -1 | 1 | undefin
 /** Whether a contact move started now would be chained onto the last. */
 const chaining = (state: PlayState, config: ResolvedConfig): boolean => linkFrom(state, state.moves, config) !== null;
 
-/** How much of a move is left for him this carry: 1 the first time, less each time he goes back to it. */
+/** How much of a move's surprise is left for him this carry: 1 the first time, less each time he goes back to it. */
 function freshShare(state: PlayState, carrierId: string, kind: MoveKind, config: ResolvedConfig): number {
   const C = config.next.bc.chain;
   let share = 1;
@@ -77,14 +79,15 @@ function freshShare(state: PlayState, carrierId: string, kind: MoveKind, config:
   return Math.max(C.repeatFloor, share);
 }
 
-/** Hook for `startMove`: the move's numbers: dearer when chained, a shorter hop when repeated (the same object otherwise). */
+/** Hook for `startMove`: the move's numbers: dearer when chained, slower when repeated (the same object otherwise). */
 export function chainSpec(state: PlayState, kind: MoveKind, config: ResolvedConfig): MoveSpec {
   const spec = config.moves.moves[kind], N = config.next.bc, id = state.yac?.carrierId;
   if (!N.enabled || !id || !spec.window) return spec;
-  const hopYds = spec.hopYds * freshShare(state, id, kind, config);
-  if (!chaining(state, config)) return hopYds === spec.hopYds ? spec : { ...spec, hopYds };
+  // Seen before, it takes more out of him: the tackler doesn't move, so he has to.
+  const share = freshShare(state, id, kind, config), stale = 1 - N.chain.repeatSlow * (1 - share);
+  if (!chaining(state, config)) return share === 1 ? spec : { ...spec, speedKeep: spec.speedKeep * stale };
   // It flows: he is already moving that way, so it takes less out of his run.
-  return { ...spec, hopYds, cost: spec.cost * N.chain.costFactor, speedKeep: 1 - (1 - spec.speedKeep) * N.chain.slowShare };
+  return { ...spec, cost: spec.cost * N.chain.costFactor, speedKeep: (1 - (1 - spec.speedKeep) * N.chain.slowShare) * stale };
 }
 
 /** Hook for `startMove`: his odds' multiplier: less for a move he has used this carry, less for one chained on. */
@@ -101,7 +104,7 @@ export function noteMove(before: PlayState, after: PlayState, kind: MoveKind, co
   void _went;
   const links = chaining(before, config) ? r.links + 1 : 0;
   const events = links > 0 ? after.events.map((e, i) => (i >= before.events.length && e.type === 'move' ? { ...e, chain: links } : e)) : after.events;
-  return { ...after, events, bc: { ...r, uses: { ...r.uses, [kind]: (r.uses[kind] ?? 0) + 1 }, links } };
+  return { ...after, events, bc: { ...r, uses: { ...r.uses, [kind]: (r.uses[kind] ?? 0) + 1 }, links, run: links > 0 ? [...(r.run ?? []), kind] : [kind] } };
 }
 
 /** Hook for moveDisks: a frozen tackler barely moves (1 for anyone else). */
@@ -150,7 +153,8 @@ export function rhythmTick(state: PlayState, config: ResolvedConfig): PlayState 
     if (stumbleOf(s, id) || now - next.atMs > N.chain.bufferMs + config.sim.tickMs) s = { ...s, bc: rest };
     else if (!a || linkDone(s, a, config)) s = startMove({ ...s, bc: rest }, next.kind, next.dir, config);
   }
-  const jog = s.pace !== undefined && s.pace <= P.slowShare;
+  // A move runs at its own speed: a jog under it isn't one anybody sees.
+  const jog = s.pace !== undefined && s.pace <= P.slowShare && !activeMove(s);
   const r = rhythmOf(s, id);
   if (jog) return r.slowSinceMs === undefined ? { ...s, bc: { ...r, slowSinceMs: now } } : s;
   if (r.slowSinceMs === undefined) return s;

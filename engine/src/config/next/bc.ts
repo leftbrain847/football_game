@@ -93,6 +93,8 @@ export interface ChainConfig {
   /** The same move again in one carry: its odds × this for each time before, never under `repeatFloor`. */
   repeatFactor: number;
   repeatFloor: number;
+  /** …and at that floor's far end (no surprise left) it takes this share of his speed on top of the move's own. */
+  repeatSlow: number;
 }
 
 /** A change of pace: a jog of his own choosing, then full speed again, on a man standing in front of him. */
@@ -144,7 +146,7 @@ export const DEFAULT_NEXT_BC: NextBcConfig = {
     tackleFactor: 1.15, fumbleFactor: 1.5, fallYds: 1, graceMs: 500,
   },
   // A juke (350 ms) can flow from 260 ms: its hop has just landed. Third move on: the usual cooldown.
-  chain: { fromShare: 0.74, bufferMs: 250, maxLinks: 2, costFactor: 1.5, slowShare: 0.4, chance: 0.95, repeatFactor: 0.5, repeatFloor: 0.2 },
+  chain: { fromShare: 0.74, bufferMs: 250, maxLinks: 2, costFactor: 1.5, slowShare: 0.4, chance: 0.95, repeatFactor: 0.5, repeatFloor: 0.2, repeatSlow: 0.4 },
   // 0.65: just over the two-speed stick's jog (0.6).
   pace: {
     slowShare: 0.65, minMs: 150, maxMs: 700, againMs: 1500, rangeYds: 7, minHeadOn: 0.5, chance: 0.8, fullYps: 9,

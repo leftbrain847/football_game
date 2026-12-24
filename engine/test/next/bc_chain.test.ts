@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  canMove, chainOdds, freezeChance, startMove, startStumble, step,
+  canMove, chainOdds, freezeChance, paceSpeed, startMove, startStumble, step,
   type DeepPartial, type GameConfig, type MoveKind, type PlayState, type PlayerInput, type ResolvedConfig, type Stone,
 } from '../../src';
 import { SETUP, disk, feed, fullConfig, play } from '../helpers';
@@ -75,12 +75,14 @@ describe('chained moves (next gameplay, BC)', () => {
   it('never the same move, never out of one that was held, and only so many links', () => {
     const cfg = cfgWith(), s = open(cfg, two);
     expect(run(cfg, s, 13, { 0: [move('juke', 1)], 6: [move('juke', 1)] }).moves).toHaveLength(1);
-    const lose = cfgWith({}, true, 0);
-    const held = step(open(lose, two), [up, move('juke', 1)], lose);
-    expect(held.moves?.active?.outcome).toBe('held');
-    let h = held;
-    for (let i = 0; i < 6 && h.phase === 'live'; i++) h = step(h, [up], lose);
-    if (h.phase === 'live') expect(canMove(h, lose, 'spin')).toBe(false);
+    // Held, with the man then gone so the play goes on: the usual cooldown.
+    const lose = cfgWith({}, true, 0), at0 = step(open(lose, two), [up, move('juke', 1)], lose);
+    expect(at0.moves?.active?.outcome).toBe('held');
+    const alone = { ...at0, disks: at0.disks.map((d) => (d.side === 'defense' ? { ...d, pos: { x: 2, y: 2 }, stunUntilMs: at0.timeMs + 60000 } : d)) };
+    const h = run(lose, alone, 7, {}).s;
+    expect(h.phase).toBe('live');
+    expect(canMove(h, lose, 'spin')).toBe(false);
+    expect(canMove({ ...h, moves: { ...h.moves!, active: { ...h.moves!.active!, outcome: 'beat' } } }, lose, 'spin')).toBe(true);
     const every = Object.fromEntries(Array.from({ length: 40 }, (_, i) => [i, [move((['juke', 'spin', 'truck'] as const)[i % 3]!, 1)]]));
     const chained = run(cfg, open(cfg, { [TACKLER]: { dy: 30 } }), 40, every).moves.map((m) => m.chain ?? 0);
     expect(Math.max(...chained)).toBe(cfg.next.bc.chain.maxLinks);
@@ -100,23 +102,40 @@ describe('chained moves (next gameplay, BC)', () => {
     expect(chainOdds(was, CARRIER, 'spin', cfg)).toBeCloseTo(C.chance, 9);
   });
 
-  it('the same move again works less: shorter hop, longer odds, down to a floor; a different one is fresh', () => {
-    const cfg = cfgWith(), C = cfg.next.bc.chain;
+  it('the same move again works less: longer odds, more speed lost, down to a floor; its hop is as long, a different move is fresh', () => {
+    const cfg = cfgWith(), C = cfg.next.bc.chain, keep = cfg.moves.moves.juke.speedKeep;
     let s = open(cfg, { [TACKLER]: { dy: 40 } });
-    const hops: number[] = [], odds: number[] = [];
+    const kept: number[] = [], odds: number[] = [];
     for (let k = 0; k < 6; k++) {
-      s = { ...s, moves: s.moves ? { ...s.moves, cooldownUntilMs: 0, stamina: 1, staminaMs: s.timeMs } : undefined! };
-      if (!s.moves) { const { moves: _m, ...rest } = s; void _m; s = rest; }
+      if (s.moves) s = { ...s, moves: { ...s.moves, cooldownUntilMs: 0, stamina: 1, staminaMs: s.timeMs } };
       odds.push(chainOdds(s, CARRIER, 'juke', cfg));
+      const v = disk(s, CARRIER).vel.y;
       s = startMove(s, 'juke', 1, cfg);
-      hops.push(s.moves!.active!.hop!.yds);
+      expect(s.moves!.active!.hop!.yds).toBeCloseTo(cfg.moves.moves.juke.hopYds, 9);
+      kept.push(disk(s, CARRIER).vel.y / v);
     }
-    const hop = cfg.moves.moves.juke.hopYds;
     expect(odds.slice(0, 2)).toEqual([1, C.repeatFactor]);
-    expect(hops[0]).toBeCloseTo(hop, 9);
-    expect(hops[1]).toBeCloseTo(hop * C.repeatFactor, 9);
+    expect(kept[0]).toBeCloseTo(keep, 9);
+    expect(kept[1]).toBeCloseTo(keep * (1 - C.repeatSlow * (1 - C.repeatFactor)), 9);
+    expect(kept[2]).toBeLessThan(kept[1]!);
     expect(odds.at(-1)).toBe(C.repeatFloor);
     expect(chainOdds({ ...s, moves: { ...s.moves!, cooldownUntilMs: 0 } }, CARRIER, 'truck', cfg)).toBe(1);
+  });
+
+  it('a chain never brings the first move back before its cooldown', () => {
+    const cfg = cfgWith();
+    const r = run(cfg, open(cfg, { [TACKLER]: { dy: 30 } }), 14, { 0: [move('juke', 1)], 6: [move('spin')], 13: [move('juke', 1)] });
+    expect(r.moves.map((m) => m.kind)).toEqual(['juke', 'spin']);
+    expect(canMove(r.s, cfg, 'truck') || r.s.phase !== 'live').toBe(true);
+  });
+
+  it('is his alone: a new carrier starts fresh, and a waiting move of the last one is not his', () => {
+    const cfg = cfgWith();
+    let s = step(open(cfg, two), [up, move('juke', 1)], cfg);
+    s = step(step(s, [up], cfg), [up, move('spin')], cfg);
+    const given: PlayState = { ...s, yac: { ...s.yac!, carrierId: 'o1' }, ball: { status: 'held', carrierId: 'o1' } };
+    expect(chainOdds(given, 'o1', 'juke', cfg)).toBe(1);
+    expect(run(cfg, given, 10, {}).moves).toEqual([]);
   });
 
   it('knocked off balance, a waiting move is forgotten', () => {
@@ -167,6 +186,40 @@ describe('a change of pace (next gameplay, BC)', () => {
     expect(freezeChance(c, { ...d, vel: { x: 0, y: -3 } }, cfg)).toBeLessThan(still);
     expect(freezeChance(c, { ...d, ratings: { awareness: 95 } }, cfg)).toBeLessThan(still);
     expect(freezeChance({ ...c, ratings: { agility: 95 } }, d, cfg)).toBeGreaterThan(still);
+  });
+
+  it('works on the nearest man free to come at him, never one waiting, blocked or down, nor out of a stumble', () => {
+    const cfg = cfgWith(sure), both = { [TACKLER]: { dy: 8 }, d7: { dx: 1, dy: 5.5 } };
+    const who = (set: (d: Stone, s: PlayState) => Partial<Stone>, before: (s: PlayState) => PlayState = (s) => s) => {
+      let s = open(cfg, both);
+      s = before({ ...s, disks: s.disks.map((d) => (d.id === 'd7' ? { ...d, ...set(d, s) } : d)) });
+      const ids: string[] = [];
+      for (let i = 0; i < 7 && s.phase === 'live'; i++) {
+        s = step(s, [up, ...(i === 0 ? [jog] : i === 4 ? [go] : [])], cfg);
+        for (const e of s.events) if (e.type === 'hesitate') ids.push(e.defenderId);
+      }
+      return ids;
+    };
+    expect(who(() => ({}))).toEqual(['d7']);
+    expect(who(() => ({ dormant: true }))).toEqual([TACKLER]);
+    expect(who((_, s) => ({ stunUntilMs: s.timeMs + 9000 }))).toEqual([TACKLER]);
+    expect(who((_, s) => ({ block: { withId: 'o1', untilMs: s.timeMs + 9000 } }))).toEqual([TACKLER]);
+    expect(who(() => ({}), (s) => startStumble(s, 'd7', 0.4, cfg))).toEqual([]);
+  });
+
+  it('the freeze wears off, some men never bite, a light touch of the pace is no jog, nor is one under a move', () => {
+    const cfg = cfgWith(sure), P = cfg.next.bc.pace;
+    const s = run(cfg, open(cfg, { [TACKLER]: { dx: 3, dy: 7 } }), 6, { 0: [jog], 4: [go] }).s;
+    expect(paceSpeed(s, TACKLER, cfg)).toBe(P.freezeSpeed);
+    expect(paceSpeed(s, CARRIER, cfg)).toBe(1);
+    expect(paceSpeed({ ...s, timeMs: s.bc!.freeze!.untilMs }, TACKLER, cfg)).toBe(1);
+    expect(s.bc!.freeze!.untilMs - s.timeMs).toBeLessThanOrEqual(P.freezeMs);
+    const never = cfgWith({ next: { bc: { ...(sure.next as { bc: object }).bc, pace: { chance: 0, carrier: {}, tackler: {} } } } } as DeepPartial<GameConfig>);
+    const n = run(never, open(never, ahead), 8, { 0: [jog], 4: [go] });
+    expect(n.hesitate).toEqual([false]);
+    expect(n.s.bc?.freeze).toBeUndefined();
+    expect(run(cfg, open(cfg, ahead), 8, { 0: [{ type: 'pace', share: 0.9 }], 4: [go] }).hesitate).toEqual([]);
+    expect(run(cfg, open(cfg, { [TACKLER]: { dy: 9 } }), 7, { 0: [move('juke', 1), jog], 4: [go] }).hesitate).toEqual([]);
   });
 
   it('replays bit for bit with moves and pace on', () => {
