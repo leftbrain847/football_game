@@ -3449,15 +3449,15 @@ export function runGame(
     if (throwControl === 'sling') drawSlingRingNow(w, h, performance.now());
     if (dialOn() && !placing && !hidden) drawCameraDial(hud.overlay, cameraCentre(), PL.radiusPx.camera, camYaw, !!camTouch?.on, curr.phase === 'live');
     if (placing) drawPlacing(hud.overlay, shownPlaces(placesNow(), PL) as Record<ControlId, Vec>, PL.radiusPx, PL.labels, placing.drag?.id ?? null);
+    const catching = controlsOn && !hidden ? catchNow() : null;
     if (controlsOn && !defending() && !hidden) {
       const lit = padLitAt(padLast, performance.now(), C.pad);
-      hud.drawPad(padCentre(), PAD_ARMS, C.pad, canFlick || rushed.hurry, lit?.arm ?? null, lit?.t ?? 0);
+      hud.drawPad(padCentre(), PAD_ARMS, C.pad, canFlick || rushed.hurry || !!catching, lit?.arm ?? null, lit?.t ?? 0);
     }
     // After the pad: HIKE sits on top of its middle.
     drawFlickNow(performance.now());
     if (canTurn() && padCalls() && !hidden) drawPadCalls(hud.overlay, padCentre(), PAD_WAYS.map((way) => SWIPE.labels[way]), SWIPE);
     if (controlsOn && rushed.hurry) drawPadCalls(hud.overlay, padCentre(), PAD_WAYS.map((way) => (way === 'up' ? AW.labels.hurry : way === 'down' && rushed.spike ? AW.labels.spike : '')), SWIPE);
-    const catching = controlsOn && !hidden ? catchNow() : null;
     if (catching) drawPadCalls(hud.overlay, padCentre(), catchPadWords(PAD_WAYS, catching), SWIPE);
     if (turned && canTurn() && !hidden) drawHoldDial(hud.overlay, holdCentre(), PRE.dialR, holdS, PRE.words.unit, holdTouch !== null);
     if (sling) hud.drawPull({ x: sling.start.x, y: sling.start.y }, { x: sling.start.x + sling.pull.x, y: sling.start.y + sling.pull.y });

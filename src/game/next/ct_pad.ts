@@ -18,7 +18,7 @@ export interface CatchPadConfig {
 export const DEFAULT_CATCH_PAD: CatchPadConfig = {
   words: { high: 'Go up', secure: 'Secure', run: 'Run' },
   marks: { person: '✓ ', auto: '• ' },
-  pops: { toeIn: 'Toe tap!', toeOut: 'Out of bounds', jarred: 'Jarred loose!', tip: 'Tipped!', high: 'Went up and got it!' },
+  pops: { toeIn: 'Toe tap!', toeOut: 'Out of bounds', jarred: 'Jarred loose!', tip: 'Tipped!', high: 'High point!' },
   keys: { i: 'high', k: 'secure', j: 'run', l: 'run' },
 };
 

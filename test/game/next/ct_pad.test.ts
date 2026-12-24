@@ -40,7 +40,7 @@ describe('the words', () => {
     expect(catchCallout([toe(true), got], false)?.tone).toBe('bad');
     expect(catchCallout([toe(false)], true)).toEqual({ text: 'Out of bounds', tone: 'bad' });
     expect(catchCallout([{ type: 'jarred', receiverId: 'o1', defenderId: 'd1', timeMs: 0 }], false)).toEqual({ text: 'Jarred loose!', tone: 'good' });
-    expect(catchCallout([how(true), got], true)?.text).toBe('Went up and got it!');
+    expect(catchCallout([how(true), got], true)?.text).toBe('High point!');
     expect(catchCallout([how(false), got], true)).toBeNull();
     expect(catchCallout([how(true)], true)).toBeNull();
   });
