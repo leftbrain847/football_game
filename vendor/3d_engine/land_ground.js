@@ -1,7 +1,7 @@
 // The ground material for src/land.js and the four small textures it reads, all drawn in code:
 //   shape  (n x n, half float) normal x, normal z, occlusion, rim (how much the point stands proud of its neighbours)
 //   kind   (n x n, bytes)      painted sand, path, rock, and how steep the cells beside the point are
-//   shore   (n x n, bytes)      how tall the step around the point is: low shores are earth, tall faces are rock
+//   shore  (n x n, 2 bytes)    how tall the step round the point is (low sides are earth, tall faces rock); how far it stands over the land around
 //   detail (256, bytes)        tiling noise: broad, clumps, grain, rock cracks
 // One MeshStandardMaterial, patched, so fog, shadows and tone mapping keep working.
 //   const tex = groundTextures(n, seed, config); bakeGround(tex, grid, config, 0, 0, n - 1, n - 1); groundMaterial(tex, grid, config);
@@ -42,7 +42,7 @@ const dataTexture = (data, size, type, aniso) => {
 
 export function groundTextures(n, seed, C) {
   const detail = dataTexture(detailData(256, seed), 256, THREE.UnsignedByteType, C.anisotropy); detail.wrapS = detail.wrapT = THREE.RepeatWrapping;
-  const shore = dataTexture(new Uint8Array(n * n), n, THREE.UnsignedByteType, C.anisotropy); shore.format = THREE.RedFormat;
+  const shore = dataTexture(new Uint8Array(n * n * 2), n, THREE.UnsignedByteType, C.anisotropy); shore.format = THREE.RGFormat; shore.unpackAlignment = 2;
   return { shore, shape: dataTexture(new Uint16Array(n * n * 4), n, THREE.HalfFloatType, C.anisotropy), kind: dataTexture(new Uint8Array(n * n * 4), n, THREE.UnsignedByteType, C.anisotropy), detail };
 }
 
@@ -62,7 +62,7 @@ export function reliefAt({ n, h }, i, j) {
 export function bakeGround(tex, grid, C, i0, j0, i1, j1) {
   const { n, cell, h } = grid, out = tex.shape.image.data, half = THREE.DataUtils.toHalfFloat;
   const H = (i, j) => h[clamp(j, 0, n - 1) * n + clamp(i, 0, n - 1)];
-  const reach = [1, 2, 3, 5, 8, C.aoReach];
+  const reach = [1, 2, 3, 5, 8, C.aoReach], wide2 = tex.shore.image.data.length >= n * n * 2 ? 2 : 1; // a caller's own one-channel picture works too
   for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
     const y = h[j * n + i], nx = H(i - 1, j) - H(i + 1, j), ny = 2 * cell, nz = H(i, j - 1) - H(i, j + 1), l = Math.hypot(nx, ny, nz);
     let occ = 0, around = 0;
@@ -76,7 +76,11 @@ export function bakeGround(tex, grid, C, i0, j0, i1, j1) {
     // steepness for rock: leans on the steeper side, so a wall only one cell wide still reads as rock
     const side = (a, b) => (0.4 * Math.abs(b - a) / 2 + 0.6 * Math.max(Math.abs(a - y), Math.abs(b - y))) / cell;
     tex.kind.image.data[o + 3] = (1 - 1 / Math.hypot(1, side(H(i - 1, j), H(i + 1, j)), side(H(i, j - 1), H(i, j + 1)))) * 255;
-    tex.shore.image.data[j * n + i] = clamp(reliefAt(grid, i, j) / 12, 0, 1) * 255;
+    tex.shore.image.data[(j * n + i) * wide2] = clamp(reliefAt(grid, i, j) / 12, 0, 1) * 255;
+    if (wide2 === 2) { // a whole hill: does this point stand over the land round it?
+      let wide = 0; for (const [dx, dz] of DIRS) { const q = Math.round(C.crestReach / Math.hypot(dx, dz)); wide += H(i + dx * q, j + dz * q); }
+      tex.shore.image.data[(j * n + i) * 2 + 1] = clamp(0.5 + (y - wide / DIRS.length) / 2 / C.crestRise, 0.02, 1) * 255; // 0 is kept for "not known"
+    }
     out[o] = half(nx / l); out[o + 1] = half(nz / l); out[o + 2] = half(clamp(1 - C.aoStrength * occ / DIRS.length, 0.25, 1)); out[o + 3] = half(clamp((y - around / DIRS.length) / 1.6, -1, 1));
   }
   tex.shape.needsUpdate = true; tex.kind.needsUpdate = true; tex.shore.needsUpdate = true;
@@ -103,6 +107,7 @@ const HEAD = /* glsl */`
 uniform sampler2D uShape, uKind, uShore, uDetail;
 uniform vec3 uGrid;            // half size, cell, points per side
 uniform vec3 uLevels;          // water level, high-grass from, high-grass to
+uniform float uCrest;
 uniform vec4 uLight;           // relief, lit lip, shaded foot, wet edge
 uniform vec3 uLow, uGrass, uHigh, uSand, uPath, uRock;
 varying vec3 vLand;
@@ -126,7 +131,7 @@ const COLOUR = /* glsl */`
   float ao = shape.z, rim = shape.w, dist = length(vViewPosition), close = 1.0 - smoothstep(18.0, 75.0, dist);
   // screen derivatives are taken here, outside any branch, for the rock's samples
   vec3 ddx = dFdx(vLand), ddy = dFdy(vLand);
-  float tall = smoothstep(0.34, 0.6, texture2D(uShore, guv).r);
+  vec2 lift = texture2D(uShore, guv).rg; float tall = smoothstep(0.34, 0.6, lift.r), crest = lift.g > 0.01 ? lift.g * 2.0 - 1.0 : 0.0; // a one-channel picture has no crest
   vec4 broad = texture2D(uDetail, rp / 346.0), mid = texture2D(uDetail, p / 82.0 + 0.37), fine = texture2D(uDetail, rp / 9.0 + 0.71), tiny = texture2D(uDetail, mat2(0.6, 0.8, -0.8, 0.6) * p / 3.7);
   float grain = (fine.b - 0.5) * 0.5 + (tiny.b - 0.5) * 0.5 * close;
 
@@ -219,6 +224,8 @@ const COLOUR = /* glsl */`
   col *= mix(1.0, 0.72, 1.0 - smoothstep(uLevels.x - 1.6, uLevels.x + 0.15, vLand.y));
   // the top edge of a slope catches the light, its foot lies in shade
   col *= 1.0 + uLight.y * smoothstep(0.06, 0.5, rim) * (1.0 - sandW * 0.6) - uLight.z * smoothstep(0.06, 0.5, -rim) * (1.0 - sandW * 0.5);
+  // a hill as a whole: its crest is dry and bright, its foot green and dim
+  col *= mix(vec3(1.0), crest > 0.0 ? vec3(1.12, 1.06, 0.92) + uCrest : vec3(0.93, 1.0, 0.98) - uCrest, smoothstep(0.08, 0.7, abs(crest)) * (1.0 - rockW) * (1.0 - tall) * (1.0 - sandW * 0.6));
   diffuseColor.rgb = col * ao;
   // for the light alone, open ground leans further than it is built, so gentle slopes still show; rock faces are steep enough
   N = normalize(vec3(N.x * mix(uLight.x, 1.0, rockW), N.y, N.z * mix(uLight.x, 1.0, rockW)));
@@ -237,7 +244,7 @@ export function groundMaterial(tex, grid, C) {
   const uniforms = {
     uShape: { value: tex.shape }, uShore: { value: tex.shore }, uKind: { value: tex.kind }, uDetail: { value: tex.detail },
     uGrid: { value: new THREE.Vector3(grid.size / 2, grid.cell, grid.n) }, uLevels: { value: new THREE.Vector3(C.waterLevel, C.highFrom, C.highTo) },
-    uLight: { value: new THREE.Vector4(C.relief, C.lip, C.foot, C.wetEdge) }, uLow: col(C.colors.low), uGrass: col(C.colors.grass), uHigh: col(C.colors.high), uSand: col(C.colors.sand), uPath: col(C.colors.path), uRock: col(C.colors.rock),
+    uCrest: { value: C.crest }, uLight: { value: new THREE.Vector4(C.relief, C.lip, C.foot, C.wetEdge) }, uLow: col(C.colors.low), uGrass: col(C.colors.grass), uHigh: col(C.colors.high), uSand: col(C.colors.sand), uPath: col(C.colors.path), uRock: col(C.colors.rock),
   };
   m.userData.uniforms = uniforms;
   m.onBeforeCompile = (s) => {
