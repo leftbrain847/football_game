@@ -67,7 +67,9 @@ export function canLineCall(state: PlayState, input: LineCallInput, config: Reso
     case 'mike': return state.call.type === 'pass' && (input.id === null || state.disks.some((d) => d.id === input.id && d.side === 'defense' && d.role === 'LB'));
     case 'shift': return state.disks.some((d) => d.role === 'DL');
     case 'corners': return state.disks.some((d) => d.role === 'CB');
-    case 'hardCount': return Number(input.id) === (state.atLine?.counts ?? 0) + 1 && Number(input.id) <= config.next.ps.count.max;
+    case 'hardCount': return Number(input.id) === (state.atLine?.counts ?? 0) + 1 && Number(input.id) <= config.next.ps.count.max
+      // Not while a man who jumped is still getting back: snap it, or wait.
+      && !state.atLine?.jumped?.some((j) => stillOver(j, state, config));
     case 'showBlitz': return state.disks.some((d) => d.side === 'defense' && d.role === 'LB');
   }
 }
@@ -88,7 +90,7 @@ export function applyLineCall(state: PlayState, input: LineCallInput, config: Re
     case 'hardCount': {
       const C = config.next.ps.count, n = (a.counts ?? 0) + 1;
       const jumped = state.disks.flatMap((d) => {
-        if (d.side !== 'defense' || (d.role !== 'DL' && d.pos.y - state.losY > config.next.ps.show.depthYds + 0.5)) return [];
+        if (d.side !== 'defense' || !(d.role === 'DL' || (d.role === 'LB' && d.pos.y - state.losY <= config.next.ps.show.depthYds + 0.5))) return [];
         const odds = (C.jump - C.perAwareness * ratingDelta(d, 'awareness', config.ratings)) * C.again ** (n - 1);
         return lineDraw(state.rng, `${d.id}|count${n}`) < odds ? [{ id: d.id, untilMs: state.timeMs + C.jumpMs }] : [];
       });
@@ -160,13 +162,19 @@ function gapBy(x: number, state: PlayState): number {
 
 /**
  * The spot a defender takes before the snap when it isn't his coverage's: a man showing blitz, or (`tell`) an engine-run
- * linebacker walking up against a person's passer. Null: wherever the policy puts him.
+ * linebacker walking up against a person's passer, or a corner pressing in a zone call (`zone`). Null: wherever the policy puts him.
  */
-export function preSnapSpot(d: Stone, state: PlayState, rushers: () => readonly string[], config: ResolvedConfig): Vec | null {
+export function preSnapSpot(d: Stone, state: PlayState, rushers: () => readonly string[], config: ResolvedConfig, zone = false): Vec | null {
   const C = config.next?.ps;
   if (!C?.enabled) return null;
   // He jumped at the hard count: over the line, then back to his spot.
   if (state.atLine?.jumped?.some((j) => j.id === d.id && j.untilMs > state.timeMs)) return { x: gapBy(d.home.x, state), y: state.losY - C.count.overYds };
+  // Pressing in zone: over the receiver he can get his hands on, not on his landmark (in man he is over him already).
+  if (zone && d.role === 'CB' && state.atLine && state.atLine.corners < 0) {
+    let man: Stone | null = null;
+    for (const r of state.disks) if (isReceiver(r) && r.role !== 'RB' && Math.abs(r.pos.x - d.home.x) <= C.press.reachYds && (!man || Math.abs(r.pos.x - d.home.x) < Math.abs(man.pos.x - d.home.x))) man = r;
+    if (man) return { x: man.pos.x, y: d.home.y };
+  }
   if (d.role !== 'LB') return null;
   // His `home` stays his own, so who blitzes and who has which zone don't change with the look.
   const shown = state.atLine?.show ?? [], i = shown.indexOf(d.id);
@@ -179,6 +187,10 @@ export function preSnapSpot(d: Stone, state: PlayState, rushers: () => readonly 
   const side = d.home.x < state.spotX ? -1 : 1;
   return { x: state.spotX + side * Math.max(C.show.gapYds, Math.abs(d.home.x - state.spotX) / 2), y: state.losY + C.show.depthYds };
 }
+
+/** A man who jumped and isn't set again: on his way over, over the line, or only just back. */
+const stillOver = (j: { id: string; untilMs: number }, state: PlayState, config: ResolvedConfig): boolean =>
+  j.untilMs + config.next.ps.count.backMs > state.timeMs || state.disks.some((d) => d.id === j.id && d.pos.y < state.losY);
 
 /** Whether this man is over the line, or on his way back, after a hard count: the line doesn't hold him then. */
 export const jumping = (state: Pick<PlayState, 'atLine' | 'phase' | 'timeMs'>, id: string): boolean =>
@@ -208,7 +220,7 @@ export function firstSteps(state: PlayState, config: ResolvedConfig): PlayState 
   }
   const loose: Record<string, number> = {};
   // Caught jumping: off balance (over the line, he is offside where flags are on).
-  for (const j of a.jumped ?? []) if (j.untilMs + C.count.backMs > state.timeMs) { slow.set(j.id, C.count.offBalanceMs); loose[j.id] = state.timeMs + C.count.looseMs; }
+  for (const j of a.jumped ?? []) if (stillOver(j, state, config)) { slow.set(j.id, C.count.offBalanceMs); loose[j.id] = state.timeMs + C.count.looseMs; }
   if (a.corners < 0 && !config.next.mn.enabled) {
     const wide = state.disks.filter((d) => isReceiver(d) && d.path?.kind === 'route');
     for (const c of state.disks) {
@@ -305,10 +317,10 @@ export function protection(state: PlayState, rushers: readonly string[], line: r
  */
 export function shedScale(state: Pick<PlayState, 'atLine' | 'line'>, rusherId: string, config: ResolvedConfig): number {
   const mike = config.next?.ps?.enabled ? state.atLine?.mike : null;
-  if (state.line?.mode !== 'pass' || !config.next?.ps?.enabled) return 1;
-  // They heard the hard count and nobody bit: they are sitting on the snap.
+  if (!state.line || !config.next?.ps?.enabled) return 1;
+  // They heard the hard count and nobody bit: they are sitting on the snap, run or pass.
   const sat = state.atLine?.counts && !state.atLine.jumped?.length ? config.next.ps.count.satShedFactor : 1;
-  if (!mike) return sat;
+  if (!mike || state.line.mode !== 'pass') return sat;
   const P = config.next.ps.protect;
   return sat * (!state.line.rushers.includes(mike) ? P.missShedFactor : mike === rusherId ? P.mikeShedFactor : P.countShedFactor);
 }

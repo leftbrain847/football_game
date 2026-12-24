@@ -560,7 +560,7 @@ export const coverageDefense: DefensePolicy = {
       if (d.side !== 'defense' || steered?.(d.id)) continue;
       const a = assignments[d.id];
       // Walked up before the snap (`next.ps`): showing blitz, or a blitzer's tell.
-      const up = live ? null : preSnapSpot(d, state, () => rushersOf(state, config), config);
+      const up = live ? null : preSnapSpot(d, state, () => rushersOf(state, config), config, a?.type === 'zone');
       const speed = diskParams(config, d).maxSpeed * config.defense.speedMultiplier * (rotating ? disguise.rotationSpeed : 1);
       if (up) {
         commands[d.id] = { type: 'seek', point: up, speed, arrive: true };
