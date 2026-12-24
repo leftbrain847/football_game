@@ -22,6 +22,8 @@ export interface NextMnBreaksConfig {
     /** Only breaks between these angles off the stem, in degrees: under it is a bend (seam, fade), over it a comeback. */
     minBreakDeg: number;
     maxBreakDeg: number;
+    /** Only a man split at least this far from the ball, in yards: a tight end's lean crosses into the next zone's lane, and a deep half that swaps men on it is beaten every time (smash against Cover 2). */
+    minSplitYds: number;
     /** He leans no nearer than this to a sideline, in yards. */
     sidelineYds: number;
   };
@@ -42,5 +44,5 @@ export const DEFAULT_NEXT_MN_BREAKS: NextMnBreaksConfig = {
     accel: { at: 1.05, perRating: 0.3, min: 0.8, max: 1.4 },
     speedFloor: { at: 0.4, perRating: 0.2, min: 0.25, max: 0.7 },
   },
-  sell: { leanYds: { at: 0.5, perRating: 0.7, min: 0, max: 1.2 }, lastYds: 4, minStemYds: 7, minBreakDeg: 20, maxBreakDeg: 110, sidelineYds: 1 },
+  sell: { leanYds: { at: 0.5, perRating: 0.7, min: 0, max: 1.2 }, lastYds: 4, minStemYds: 7, minBreakDeg: 20, maxBreakDeg: 110, minSplitYds: 6, sidelineYds: 1 },
 };

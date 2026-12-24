@@ -68,7 +68,7 @@ describe('next gameplay: sharper routes', () => {
 
   it('on, the stem leans away from the break, further for a better route runner, and he still breaks at its depth', () => {
     // (The corner from the slot: the widest man's is squeezed to a bend by the sideline, and sells nothing.)
-    for (const [routeId, id] of [['dig', 'o1'], ['dig', 'o2'], ['post', 'o1'], ['post', 'o2'], ['deepOut', 'o1'], ['corner', 'o3']] as const) for (const mirror of [false, true]) {
+    for (const [routeId, id] of [['dig', 'o1'], ['dig', 'o2'], ['post', 'o1'], ['post', 'o2'], ['deepOut', 'o1'], ['corner', 'o4']] as const) for (const mirror of [false, true]) {
       const leans = [10, 50, 90].map((rating) => {
         const states = run(routeId, id, rating, { formation: { mirror } });
         const path = disk(states[0]!, id).path!;
@@ -90,15 +90,20 @@ describe('next gameplay: sharper routes', () => {
     }
   });
 
+  it('a tight end stems straight: only a man split from the line has room to sell', () => {
+    expect(disk(run('corner', 'o3', 90)[0]!, 'o3').path!.sellYds).toBe(0);
+    expect(disk(run('corner', 'o4', 90)[0]!, 'o4').path!.sellYds).not.toBe(0);
+  });
+
   it('never leans off the field', () => {
     const cfg = routesOnly();
     const p = { ratings: { routeRunning: 100 } };
     const from = { x: 1.3, y: 40 };
     const def = { id: 'dig', label: '', mirror: false, end: 'continue' as const, waypoints: [{ dx: 0, dy: 10 }, { dx: 10, dy: 10 }] };
     const path = resolvePath(def, 'route', from, 0, 26, { minX: 0, maxX: 53, minY: 0, maxY: 100 });
-    expect(leanOf(p, path, from, cfg)).toBeCloseTo(-0.3, 9);
+    expect(leanOf(p, path, from, 26, cfg)).toBeCloseTo(-0.3, 9);
     const edge = { x: 0.8, y: 40 };
-    expect(leanOf(p, resolvePath(def, 'route', edge, 0, 26, { minX: 0, maxX: 53, minY: 0, maxY: 100 }), edge, cfg)).toBe(0);
+    expect(leanOf(p, resolvePath(def, 'route', edge, 0, 26, { minX: 0, maxX: 53, minY: 0, maxY: 100 }), edge, 26, cfg)).toBe(0);
     // Out of range of the break he runs at the point itself.
     expect(soldPoint({ ...path, sellYds: -1 }, 0, path.waypoints[0]!, from, 4)).toBe(path.waypoints[0]);
   });
