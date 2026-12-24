@@ -2591,14 +2591,14 @@ export function runGame(
   }
 
   /**
-   * Play this defender (now, for the ring, and as an input for the engine). Mid-play the state is left to the next tick:
-   * a dive pressed just before the switch is still in `pending` and belongs to the man you were playing.
+   * Play this defender (now, for the ring and for a press right after, and as an input for the engine). With a press
+   * already waiting in `pending` the state is left to the next tick: that dive belongs to the man you were playing.
    */
   function takeDefender(id: string | null): void {
     // (Gone up for the ball, he is yours until it is down.)
     if (!id || id === humanId || duInTheAir(curr, cfg())) return;
     const input: PlayerInput = { type: 'controlDefender', defenderId: id };
-    if (curr.phase !== 'live') curr = applyHumanInputs(curr, [input], cfg());
+    if (curr.phase !== 'live' || !pending.some((i) => i.type !== 'controlDefender' && i.type !== 'defSteer')) curr = applyHumanInputs(curr, [input], cfg());
     pending.push(input);
     humanId = id;
   }
