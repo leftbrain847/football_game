@@ -6,7 +6,8 @@
  *
  * Calls arrive as `lineCall` inputs and live in `PlayState.atLine` (absent until the first). Every hook here gives the
  * engine's own answer back when `atLine` is absent, so a snap with no call plays as it always did; the one exception is
- * the blitz tell, which only an engine-run defense facing a person's passer has. Pure: seeded side draws, no roll spent.
+ * the blitz tell, which only an engine-run defense facing a person's passer has. A config saved before `next` existed
+ * plays as off. Pure: seeded side draws, no roll spent.
  */
 import type { ResolvedConfig } from '../../config/game';
 import { nextFloat } from '../../math/rng';
@@ -56,7 +57,7 @@ export const keptIn = (state: Pick<PlayState, 'atLine' | 'call'>, id: string): b
 
 /** Whether a line call would take effect now (`next.ps`): the one source of truth for the screen and the engine. */
 export function canLineCall(state: PlayState, input: LineCallInput, config: ResolvedConfig): boolean {
-  if (!config.next.ps.enabled || state.phase !== 'presnap') return false;
+  if (!config.next?.ps?.enabled || state.phase !== 'presnap') return false;
   switch (input.call) {
     case 'slide': return state.call.type === 'pass';
     case 'keepIn': return input.id !== null && canKeepIn(state, input.id);
@@ -141,8 +142,8 @@ function lineDraw(rng: number, key: string): number {
  * linebacker walking up against a person's passer. Null: wherever the policy puts him.
  */
 export function preSnapSpot(d: Stone, state: PlayState, rushers: () => readonly string[], config: ResolvedConfig): Vec | null {
-  const C = config.next.ps;
-  if (!C.enabled || d.role !== 'LB') return null;
+  const C = config.next?.ps;
+  if (!C?.enabled || d.role !== 'LB') return null;
   // His `home` stays his own, so who blitzes and who has which zone don't change with the look.
   const shown = state.atLine?.show ?? [], i = shown.indexOf(d.id);
   if (i >= 0) return showSpot(i, shown.length, state, config);
@@ -157,8 +158,8 @@ export function preSnapSpot(d: Stone, state: PlayState, rushers: () => readonly 
 
 /** At the snap: an engine-run offense that was shown blitz may keep its back in (`show.keepBack`). */
 export function answerShow(state: PlayState, config: ResolvedConfig): PlayState {
-  const C = config.next.ps;
-  if (!C.enabled || !state.atLine?.show.length || config.qb.policy === 'player' || state.call.type !== 'pass' || state.call.fake) return state;
+  const C = config.next?.ps;
+  if (!C?.enabled || !state.atLine?.show.length || config.qb.policy === 'player' || state.call.type !== 'pass' || state.call.fake) return state;
   const back = state.disks.filter((d) => d.side === 'offense' && d.role === 'RB').sort((a, b) => compareIds(a.id, b.id))[0];
   if (!back || state.atLine.keepIn.includes(back.id)) return state;
   const qb = passerOf(state);
@@ -169,8 +170,8 @@ export function answerShow(state: PlayState, config: ResolvedConfig): PlayState 
 
 /** The snap itself: a pressing corner's hands on his man (`press`), and a bluffer still selling it (`show.sellMs`). */
 export function firstSteps(state: PlayState, config: ResolvedConfig): PlayState {
-  const C = config.next.ps, a = state.atLine;
-  if (!C.enabled || !a) return state;
+  const C = config.next?.ps, a = state.atLine;
+  if (!C?.enabled || !a) return state;
   const slow = new Map<string, number>();
   const jams: { by: string; on: string; untilMs: number }[] = [];
   if (a.show.length) {
@@ -237,7 +238,7 @@ function gaps(line: readonly Stone[], men: readonly Stone[], reach: number): num
  */
 export function protection(state: PlayState, rushers: readonly string[], line: readonly Stone[], config: ResolvedConfig): LineState | null {
   const a = state.atLine;
-  if (!config.next.ps.enabled || !a || state.call.type !== 'pass' || (a.slide === 0 && a.mike === null && a.keepIn.length === 0)) return null;
+  if (!config.next?.ps?.enabled || !a || state.call.type !== 'pass' || (a.slide === 0 && a.mike === null && a.keepIn.length === 0)) return null;
   const P = config.next.ps.protect;
   const men = rushers.map((id) => state.disks.find((d) => d.id === id)).filter((d): d is Stone => !!d);
   const helpers = state.disks.filter((d) => keptIn(state, d.id));
@@ -271,7 +272,7 @@ export function protection(state: PlayState, rushers: readonly string[], line: r
  * right; when the named man doesn't come, eyes were on him and everyone else has it easier. 1 with no Mike named.
  */
 export function shedScale(state: Pick<PlayState, 'atLine' | 'line'>, rusherId: string, config: ResolvedConfig): number {
-  const mike = config.next.ps.enabled ? state.atLine?.mike : null;
+  const mike = config.next?.ps?.enabled ? state.atLine?.mike : null;
   if (!mike || state.line?.mode !== 'pass') return 1;
   const P = config.next.ps.protect;
   return !state.line.rushers.includes(mike) ? P.missShedFactor : mike === rusherId ? P.mikeShedFactor : P.countShedFactor;
@@ -279,9 +280,9 @@ export function shedScale(state: Pick<PlayState, 'atLine' | 'line'>, rusherId: s
 
 /** Each live tick: once `releaseMs` is up with every rusher blocked, a kept-in man with nobody of his own (idle, or the second man on a double team) lets himself out as the checkdown. */
 function checkRelease(state: PlayState, config: ResolvedConfig): PlayState {
-  const C = config.next.ps;
+  const C = config.next?.ps;
   const line = state.line;
-  if (!C.enabled || !state.atLine?.keepIn.length || state.phase !== 'live' || state.call.type !== 'pass' || state.yac || state.ball.status !== 'held') return state;
+  if (!C?.enabled || !state.atLine?.keepIn.length || state.phase !== 'live' || state.call.type !== 'pass' || state.yac || state.ball.status !== 'held') return state;
   // Nobody rushes, or no line to stand in: he goes at once.
   if (!line) return letOut(state, state.atLine.keepIn, config);
   if (state.timeMs - (state.snapTimeMs ?? state.timeMs) < C.protect.releaseMs) return state;
