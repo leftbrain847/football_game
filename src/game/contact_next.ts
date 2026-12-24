@@ -67,8 +67,9 @@ function gangUp(k: Contact, view: View, by: ReadonlyMap<string, ContactBody>, c:
   const out: Contact = { ...k };
   const hit = impactOf(was(a), car, c.yardM);
   // A sack is a big hit only off a real run at him, which the two speeds already ask; a dive never is.
-  if (!k.dive && hit.closing >= N.hitMps && hit.own >= N.hitMinMps) out.hit = true;
-  const event = view.events.find((e) => e.type === 'tackle' && e.carrierId === k.bId) as { helperIds?: readonly string[] } | undefined;
+  const event = view.events.find((e) => e.type === 'tackle' && e.carrierId === k.bId) as { helperIds?: readonly string[]; hit?: number } | undefined;
+  // Lane TK says which tackles were big hits (`hit`, how hard); without it, the speeds do.
+  if (!k.dive && (event?.hit !== undefined || (hit.closing >= N.hitMps && hit.own >= N.hitMinMps))) out.hit = true;
   const free = (p: ContactBody) =>
     p.side === 'defense' && !taken.has(p.id) && !ctx.busy?.has(p.id) && !((ctx.beaten?.[p.id] ?? 0) > view.timeMs) &&
     p.action !== 'engaged' && p.action !== 'down' && p.action !== 'stance';
