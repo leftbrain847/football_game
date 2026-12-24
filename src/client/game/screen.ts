@@ -255,6 +255,7 @@ import { optionCue, optionHint, OPTION_CUE, pbKind, pickerBook } from '../../gam
 import { StaminaTrack, windedWord } from '../../game/next/wx_stamina';
 import { NEXT_PT } from '../../game/next/pt';
 import { QUICK_REPLAY_WORDS, QuickReplay } from './presentation/quick_replay';
+import { drawHas } from '../../game/next/drawing';
 import { loadNext, nextPanel, saveNext } from './next/panel';
 import { BC_GAUGE, stumbleCallout } from '../../game/next/bc';
 import { drawBalance } from './next/bc_draw';
@@ -678,6 +679,7 @@ export function runGame(
       // Next gameplay (test): from the next snap.
       ...(shared ? [] : [nextPanel(nextGame, (n) => {
         nextGame = n;
+        field.setMovement(drawHas(n, 'mo'));
         saveNext(diffStore, n);
       }, [...NEXT_FEATURES, NEXT_PT])]),
       // The camera choice applies at once (the rig eases to the new shot), with the saved Custom views and their save row.
@@ -1203,6 +1205,7 @@ export function runGame(
   let realism = shared ? sharedLevel.realism : loadRunRealism(diffStore);
   // Next gameplay (src/game/next/): the same snaps as run realism; never where scores are shared at one level.
   let nextGame = shared ? DEFAULT_NEXT_SETTINGS : loadNext(diffStore);
+  field.setMovement(drawHas(nextGame, 'mo'));
   const realismLayers = (): DeepPartial<LayeredConfig>[] => {
     const l = runRealismLayer(realism);
     return [...(Object.keys(l).length ? [l] : []), ...nextLayers(nextGame)];
