@@ -24,6 +24,7 @@ import { protection, shedScale } from './next/ps_line';
 import { laneBlock, laneFight } from './next/ru_lanes';
 import { climbing, climbPoint, comboTick, helpTarget, leadTarget, leadSpot, leadThrough, pullStep, stepTo, isCombo, ruStart } from './next/ru_second_level';
 import { rfCommand, rfShedFactor, rfSort, rfStart } from './next/rf_fits';
+import { closerBurst, closerPower, closerShed } from './next/st_stars';
 
 const unit = (from: Vec, to: Vec, fallback: Vec): Vec => {
   const dx = to.x - from.x;
@@ -605,7 +606,7 @@ export function trenchTick(state: PlayState, config: ResolvedConfig): PlayState 
     if (!r || blockers.length === 0) continue;
     // A pass rush is played with his move (`power`, the plain matchup, until he's called one).
     const rm = run ? null : rushMoveOf({ decisions }, r.id, config);
-    const diff = engagementDiff(r, blockers, config, line.mode) + (rm?.rating ? rm.ratingWeight * (ratingDelta(r, rm.rating, config.ratings) - ratingDelta(blockers[0]!, rm.rating, config.ratings)) : 0);
+    const diff = engagementDiff(r, blockers, config, line.mode) + (rm?.rating ? rm.ratingWeight * (ratingDelta(r, rm.rating, config.ratings) - ratingDelta(blockers[0]!, rm.rating, config.ratings)) : 0) + (r.star ? closerPower(r, line.mode, config) : 0);
     const rr = sizeOf(config, r);
     let u: Vec;
     let move: number;
@@ -673,7 +674,7 @@ export function trenchTick(state: PlayState, config: ResolvedConfig): PlayState 
     const contain = !run && ball.role === 'QB' ? containShedPerS(state, e.rusherId, line.rushers, ball, config) : 0;
     // Past the line (`next.ru.climb.shedFactor`): a linebacker in space gets off a block sooner than a lineman.
     const space = lanes && r.role !== 'DL' ? config.next.ru.climb.shedFactor : 1;
-    const perS = space * (shed.basePerS + shed.growthPerS2 * playS + contain) * Math.max(shed.minFactor, 1 + shed.perPower * diff) * double * (rm?.shedFactor ?? 1) * (shaped?.shedFactor ?? 1) * shedScale(state, e.rusherId, config) * (line.rf ? rfShedFactor(state, r, ball.pos, config) : 1);
+    const perS = space * (shed.basePerS + shed.growthPerS2 * playS + contain) * Math.max(shed.minFactor, 1 + shed.perPower * diff) * double * (rm?.shedFactor ?? 1) * (shaped?.shedFactor ?? 1) * shedScale(state, e.rusherId, config) * (line.rf ? rfShedFactor(state, r, ball.pos, config) : 1) * (r.star ? closerShed(r, blockers.length, line.mode, playS, config) : 1);
     const roll = nextFloat(rng);
     rng = roll.state;
     if (roll.value < perS * dt) {
@@ -683,7 +684,7 @@ export function trenchTick(state: PlayState, config: ResolvedConfig): PlayState 
         const cur = get(e.rusherId);
         if (cur) {
           const to = unit(cur.pos, ball.pos, BACKFIELD);
-          const burst = pocket && isEdge(cur, state) ? config.next.ol.pocket.edge.burstYdsPerS : L.shed.burstYdsPerS;
+          const burst = (pocket && isEdge(cur, state) ? config.next.ol.pocket.edge.burstYdsPerS : L.shed.burstYdsPerS) * (cur.star ? closerBurst(cur, config) : 1);
           put({ ...cur, vel: { x: to.x * burst, y: to.y * burst } });
         }
       }

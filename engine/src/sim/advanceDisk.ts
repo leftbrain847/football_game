@@ -8,6 +8,7 @@ import { ratingFactor } from './ratings';
 import { followPath } from './pathFollow';
 import type { Stone, Phase } from './state';
 import { integrate, type SteerCommand } from './steering';
+import { burnerGear } from './next/st_stars';
 
 const STOP: SteerCommand = { type: 'stop' };
 
@@ -28,6 +29,12 @@ export function advanceDisk(
   carrier: boolean | 'exempt' = false,
 ): Stone {
   const base = diskParams(config, disk);
+  // A burner's extra gear (`next.st`): his top speed, and the speed he is asked to run with it.
+  const gear = disk.star ? burnerGear(disk, base.maxSpeed * speedScale, config) : 1;
+  if (gear !== 1) {
+    speedScale *= gear;
+    if (command?.type === 'seek') command = { ...command, speed: command.speed * gear };
+  }
   // Route running sharpens cuts on a route (exactly 1 for a neutral player, so projections stay exact).
   const route = disk.path?.kind === 'route' && !command ? ratingFactor(disk, 'routeRunning', config.ratings.effects.routeRunning, config.ratings) : 1;
   const turn = turnScale * route;

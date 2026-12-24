@@ -19,6 +19,7 @@ import type { ThrowStyle } from '../config/qb';
 import type { CarryRhythm } from './next/bc_chain';
 import type { ReachState } from './next/bc_reach';
 import type { StumbleState } from './next/bc_stumble';
+import type { StarStyle } from '../config/next/st';
 import type { MoveKind } from '../config/moves';
 import type { CatchCall } from '../config/next/ct';
 import type { DecisionRecord, Tendencies } from '../config/learning';
@@ -106,6 +107,8 @@ export interface Stone {
   dormant?: true;
   /** A drill tackler who was beaten and gave up (`dormant` too): he doesn't wake again until he is lined up in a new row. */
   beaten?: true;
+  /** How a star plays (`sim/next/st_stars.ts`), set when the play is made. Absent: no star, or the feature off. */
+  star?: StarStyle;
 }
 
 /** Drill rows' progress (`sim/drill.ts`): where the carry began, the next row's depth, rows lined up so far. */
@@ -217,7 +220,9 @@ export type SimEvent =
   /** Next gameplay (`sim/next/bc_reach.ts`): the carrier dives with the ball out for the goal line or the line to gain. */
   | { type: 'reach'; carrierId: string; line: 'goal' | 'sticks'; timeMs: number }
   /** Next gameplay (`sim/next/bc_stumble.ts`): the carrier is knocked off balance by `defenderId`, gets his feet back or goes down; `side`: +1 to his right, −1 his left. */
-  | { type: 'stumble'; phase: 'start' | 'recover' | 'fall'; carrierId: string; defenderId: string; side: -1 | 1; timeMs: number };
+  | { type: 'stumble'; phase: 'start' | 'recover' | 'fall'; carrierId: string; defenderId: string; side: -1 | 1; timeMs: number }
+  /** Next gameplay (`sim/next/st_stars.ts`): a star's rule decided something: he did it to (or for lack of) `otherId`. */
+  | { type: 'star'; style: StarStyle; playerId: string; otherId: string | null; timeMs: number };
 
 /** How a move went: beat the tackler, was held up by him, found nobody to work on, or needed nobody (burst, protect, slide). */
 export type MoveOutcome = 'beat' | 'held' | 'whiff' | 'clear';
@@ -470,6 +475,8 @@ export interface PlayState {
   bc?: CarryRhythm;
   /** He is diving with the ball out (`sim/next/bc_reach.ts`). */
   reach?: ReachState;
+  /** A power back has run through his man this play (`sim/next/st_stars.ts`); absent until he does. */
+  starRan?: true;
   /** The AI chooser's memory for an engine-run carrier (`sim/aiMoves.ts`; absent until he first sees a tackler). */
   aiMove?: AiMoveMemory;
   /** Players' own decision records by player id, from the setup (`PlaySetup.tendencies`); read by AI decisions. */
