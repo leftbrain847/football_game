@@ -121,6 +121,7 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Smarter offense (`next.ao`; docs/decisions/next_offense.md): `src/game/next/ao_calls.ts` `smartPlay` reads this game's log (`aoHistory`) and picks the AI's play; the screen's `theirPlay` calls it when the switch is on, else `aiPlayOf`. League games run by the stepper (`opts.run`) don't use it yet. Test: `test/game/next/ao_calls.test.ts`.
 
 ### KI
+- Kicks on the screen (`next/ki.ts`, quick games only: the league's stepper keeps its own fourth downs): on your fourth down, or late in a half, the picker offers a field goal or a punt (`src/game/next/ki_offer.ts`); `KickPlay` (`src/client/game/next/kick.ts`) then has the field, the camera and the thumb until `onDone`. Press → `ki_meter.ts`; flight, from what the engine decided → `ki_flight.ts`; men and camera as `RenderView`s → `ki_scene.ts`. A team with no staff kicks by the engine's chart (`ENGINE_FOURTH`). Anything that moves the game under a kick must call `kick.settle()` first (the pause menu does). No kick clip exists: the kicker strides through it. Tests: `test/game/next/ki_kick_screen.test.ts`, `ki_screen_run.test.ts`; dev hooks `spot`, `callKick`.
 - `kickDown` (session.ts) kicks on any down, for you or an AI staff (`aiKick` calls it); it, `aiKick` and `kickTry` take `layers` (your press, `next.ki`), kept on the kick's log row, and hand back the kick, its seed and where it was kicked from. Test: `test/game/next/ki_session.test.ts`.
 
 ### WX

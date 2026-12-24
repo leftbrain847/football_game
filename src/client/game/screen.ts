@@ -106,7 +106,9 @@ import {
   timeoutLabel,
   yourTimeout,
   chooseTry,
+  kickDown,
   kickTry,
+  type KickTaken,
   tryChoices,
   finishPlay as finishGamePlay,
   LiveLog,
@@ -201,7 +203,7 @@ import {
   type WarmConfig,
 } from '../../game';
 import { backBy, cameraView, carryShift, drawnView, drawShift, endRep, OKLAHOMA, oklahomaSnap, onBy, repPoints, scoreEvents, startOklahoma, type OklahomaSession } from '../../game/oklahoma';
-import { ageOf, DEFAULT_MILESTONE_CONFIG, figureBodiesOf, jerseysOf, milestoneText, pickMilestone, shortName, snapMilestones, withoutPlayers, type GameBox, type GameMilestones, type Milestone, type PlayerId, type Position, type TeamLineup } from '../../franchise';
+import { ageOf, DEFAULT_MILESTONE_CONFIG, figureBodiesOf, jerseysOf, kickersOf, milestoneText, pickMilestone, shortName, snapMilestones, withoutPlayers, type GameBox, type GameMilestones, type Milestone, type PlayerId, type Position, type TeamLineup } from '../../franchise';
 import { axisOfPlay, difficultyLayer, guideOpacity, type DifficultySide } from '../../game/difficulty';
 import { runHoleDots, type RunHoleDot } from '../../game/run_guide';
 import { sideWords, thumbSides, thumbsLine } from '../../game/two_thumbs';
@@ -256,6 +258,9 @@ import { QUICK_REPLAY_WORDS, QuickReplay } from './presentation/quick_replay';
 import { loadNext, nextPanel, saveNext } from './next/panel';
 import { BC_GAUGE, stumbleCallout } from '../../game/next/bc';
 import { drawBalance } from './next/bc_draw';
+import { KickPlay } from './next/kick';
+import { fieldGoalDistance, ratingDelta, type KickPress } from '../../../engine/src';
+import { ENGINE_FOURTH, kickOffers, type KickOffer } from '../../game/next/ki_offer';
 import { sharedLevel, sharedLevelWords } from '../../game/shared_level';
 import { DEFAULT_STICK_PACE, autoPaceLayer, paceStep, paceZone, type PaceZone } from '../../game/pace';
 import { loadTestSetup, saveTestSetup, TEST_SETUP_COPY, testSetupPanel, type PlayerSource } from '../test_setup';
@@ -811,7 +816,8 @@ export function runGame(
   }
   /** Where the game is, for the menu's buttons (src/game/hud_buttons.ts). */
   function menuState(): MenuState {
-    const at = stage.kind === 'theirs' ? (({ call: 'theirsCall', presnap: 'theirsPresnap', live: 'theirsLive', result: 'theirsResult' }) as const)[stage.step]
+    // A kick on the screen: on the meter it is a call you can change; struck, it plays out.
+    const at = kick.active ? (kick.waiting ? 'presnap' : 'live') : stage.kind === 'theirs' ? (({ call: 'theirsCall', presnap: 'theirsPresnap', live: 'theirsLive', result: 'theirsResult' }) as const)[stage.step]
       : stage.kind === 'call' ? (game.try && !game.try.option && !watching ? 'tryPick' : 'call')
       : stage.kind === 'presnap' || stage.kind === 'live' || stage.kind === 'result' ? stage.kind : 'final';
     return {
@@ -846,6 +852,8 @@ export function runGame(
       };
       const b: HTMLButtonElement = el('button', { className: `pm-act pm-act-${id}`, text: label[id], onClick: () => {
         if (BUTTON_PLACES[id].closes) closeSheet();
+        // A kick on the screen is settled before the game is moved under it.
+        if (!['pause', 'camera', 'help', 'sound', 'settings', 'leave'].includes(id)) kick.settle();
         run[id]();
       } });
       // Shown but not pressable at the whistle and in the beat before your picker: it takes a timeout once that is up.
@@ -1114,6 +1122,12 @@ export function runGame(
     if (lg) lg.relineup(now);
     else if (lineups) lineups = [now, lineups[1]];
   }
+  /** Kicks on the screen (Next gameplay, ./next/kick.ts): one at a time, holding the game while it is up. */
+  const kick = new KickPlay({
+    hud, field, venue, size, yardM, viewport: () => viewport(), dpr: () => dpr(),
+    thump: () => sound.play([{ kind: 'noise', spec: C.sound.whoosh.bullet, ms: 180, gain: 1 }]),
+    cheer: (good) => { if (good) venue.stadium.cheer(1); },
+  });
   let np: NextPlay = nextPlay(game, base, null, lineups);
   // Difficulty (src/game/difficulty.ts): your running and passing settings, read at each call. Only this screen turns
   // them into a layer, and only for snaps played here: Sim drive and every AI-vs-AI game never see one.
@@ -1853,7 +1867,7 @@ export function runGame(
         },
         call,
         tut ? null : suggestRow(),
-        [...flipRow(), ...hurryRow()],
+        [...kickRow(), ...flipRow(), ...hurryRow()],
       )),
     );
     hud.setHint(skyHint());
@@ -3003,8 +3017,14 @@ export function runGame(
   function aiKicks(): boolean {
     if (lg || repRun || (stage.kind !== 'theirs' && !(stage.kind === 'call' && watching))) return false;
     const ours = stage.kind === 'call';
-    const k = aiKick(game, base, F, ours ? yourCaller : ai, lineups, liveLog ?? undefined);
+    const k = aiKick(game, base, F, (ours ? yourCaller : ai) ?? (kicking() ? ENGINE_FOURTH : null), lineups, liveLog ?? undefined, kickLayers());
     if (!k) return false;
+    if (kicking()) {
+      // The figures on the field are the last snap's: line this team up if it was the other side's ball.
+      if (np.offense !== k.record.offense) newSnap();
+      showKick(k.call, false, () => k);
+      return true;
+    }
     game = k.game;
     const good = k.record.headline === 'Field goal good';
     hud.showBanner(`${ours ? home.abbreviation : away.abbreviation}: ${k.record.headline}`, withClockNote(k.record.detail), good ? (ours ? 'good' : 'bad') : 'plain', F.resultHoldMs);
@@ -3016,6 +3036,11 @@ export function runGame(
   /** The extra point, when it's the try picked (yours or theirs): kicked at once, a banner, then on to the kickoff. */
   function tryKicked(): boolean {
     const scorer = game.try?.team;
+    if (kicking() && game.try?.option?.kick) {
+      const g = game, mine = scorer === 0 && !watching;
+      showKick('extraPoint', mine, (press) => kickTry(g, base, F, lineups, liveLog ?? undefined, kickLayers(press))!);
+      return true;
+    }
     const k = kickTry(game, base, F, lineups, liveLog ?? undefined);
     if (!k) return false;
     game = k.game;
@@ -3024,6 +3049,60 @@ export function runGame(
     stage = advance(stage, { type: 'skipped', next: nextOf(game) });
     enter(stage);
     return true;
+  }
+
+  // --- Next gameplay: kicks you strike, and every kick drawn (lane KI; ./next/kick.ts) --------------------------------
+  /** Whether kicks are played on this screen: the feature on, and a game the screen itself keeps (not the league's steps). */
+  function kicking(): boolean { return !lg && !tut && !repRun && nextHas(nextGame, 'ki'); }
+  /** What a kick is kicked under: the features in force, and your press. */
+  function kickLayers(press: KickPress | null = null): DeepPartial<LayeredConfig>[] {
+    return kicking() ? [...nextLayers(nextGame), ...(press ? [{ next: { ki: { press } } }] : [])] : [];
+  }
+  /** Fourth down (or late in a half) on your ball: the kicks you can call, with the engine's odds. */
+  function kickRow(): HTMLElement[] {
+    if (!kicking() || watching) return [];
+    const offers = kickOffers(game, resolveConfig(base, ...kickLayers()), lineups ? kickersOf(lineups[0]).kicker : {});
+    if (!offers.length) return [];
+    return [el('div', { className: 'kick-offers' }, offers.map((o: KickOffer) => el('button', { className: 'try-opt', onClick: () => callKick(o.call) }, [el('b', { text: o.label }), el('span', { text: o.detail || 'give it to them deep' })])))];
+  }
+  /** Your kick, called: the meter comes up; Back is the picker again. */
+  function callKick(call: KickOffer['call']): void {
+    if (!kicking() || stage.kind !== 'call' || watching || kick.active) return;
+    const g = game;
+    showKick(call, true, (press) => kickDown(g, base, F, call, lineups, liveLog ?? undefined, kickLayers(press)), showPicker);
+  }
+  /** Put a kick on the screen: yours on the meter, theirs struck at once; then the game goes on from it. */
+  function showKick(call: KickTaken['call'], mine: boolean, take: (press: KickPress | null) => KickTaken, back?: () => void): void {
+    const cfgNow = resolveConfig(base, ...kickLayers()), team = call === 'extraPoint' ? game.try!.team : game.series.drive.offense;
+    const from = call === 'extraPoint' ? game.try!.after : game.series;
+    const men = lineups ? kickersOf(lineups[team]) : { kicker: {}, punter: {} };
+    const slots = lineups?.[team].slots, who = call === 'punt' ? (slots?.P[0] ?? slots?.K[0]) : slots?.K[0];
+    const yds = call === 'extraPoint' ? cfgNow.specialTeams.extraPoint.distanceYds : fieldGoalDistance(from.drive.yardsToGoal, cfgNow);
+    const what = call === 'punt' ? 'Punt' : call === 'extraPoint' ? 'Extra point' : `${Math.round(yds)}-yard field goal`;
+    const T = cfgNow.specialTeams.punt;
+    let k: KickTaken | null = null;
+    pickerAt = null;
+    refreshScore();
+    kick.start({
+      call, offense: team, from, base: currV, config: cfgNow, yours: mine,
+      title: `${mine ? '' : `${team === 0 ? home.abbreviation : away.abbreviation} · `}${what}${who ? ` · ${shortName(who)}` : ''}`,
+      accuracy: ratingDelta(men.kicker, 'kickAccuracy', cfgNow.ratings),
+      grossYds: T.grossYds + T.perPowerYds * ratingDelta(men.punter, 'kickPower', cfgNow.ratings),
+      decide: (press) => {
+        k = take(press);
+        return { done: k, config: resolveConfig(base, ...kickLayers(press)), ret: { yds: k.kick.kind === 'punt' ? k.kick.returnYds : 0 } };
+      },
+      onDone: () => {
+        if (!k) return;
+        game = k.game;
+        const good = k.kick.kind !== 'punt' && k.kick.good, ours = team === 0;
+        hud.showBanner(`${ours ? home.abbreviation : away.abbreviation}: ${k.record.headline}`, withClockNote(k.record.detail), good ? (ours ? 'good' : 'bad') : 'plain', F.resultHoldMs);
+        venue.stadium.cheer(0);
+        stage = advance(stage, { type: 'skipped', next: nextOf(game) });
+        enter(stage);
+      },
+      ...(back ? { onBack: back } : {}),
+    }, !coarse);
   }
 
   /** The resolved base config (the clock's rules), once. */
@@ -3825,6 +3904,13 @@ export function runGame(
     if (stopped) return;
     const dtS = Math.min(0.1, Math.max(0, (now - last) / 1000));
     last = now;
+    // A kick has the field, the camera and the thumb until it is over (./next/kick.ts); the game waits under it.
+    if (kick.active) {
+      if (paused()) kick.cancel();
+      else kick.frame(now, dtS * gameSpeed);
+      raf = requestAnimationFrame(frame);
+      return;
+    }
     if (!paused()) update(now);
     if (!paused() && !devPaused) presnapCamStep(dtS, now);
     const tickMs = cfg().sim.tickMs;
@@ -3949,6 +4035,7 @@ export function runGame(
     feel.release();
     sound.unlock();
     if (onControl(e)) return;
+    if (kick.active) return kick.down(e.pointerId, local(e), performance.now());
     // The demo throws: a press anywhere ends them. A press off the dial goes on as itself (a thumb already on the QB
     // pulls a throw); one on the dial is only the skip (it would grab the dial: a scramble).
     if (demoMs !== null) {
@@ -4150,6 +4237,7 @@ export function runGame(
     else if (thumb) sendSteer();
   }
   function move(e: PointerEvent): void {
+    if (kick.active) return kick.move(e.pointerId, local(e));
     const t = touches.get(e.pointerId);
     const p = local(e);
     const now = performance.now();
@@ -4221,6 +4309,7 @@ export function runGame(
   }
   function up(e: PointerEvent): void {
     feel.release();
+    if (kick.active) return kick.upAt(e.pointerId, performance.now());
     const t = touches.get(e.pointerId);
     touches.delete(e.pointerId);
     const now = performance.now();
@@ -4463,6 +4552,10 @@ export function runGame(
       if (e.key === 'Escape') closeSheet();
       return;
     }
+    if (kick.active) {
+      if (kick.key(e.key, true, performance.now(), e.repeat)) e.preventDefault();
+      return;
+    }
     // The demo throws: Enter, Space or Esc skips them; other keys wait.
     if (demoMs !== null) {
       if (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape') {
@@ -4622,6 +4715,7 @@ export function runGame(
     }
   }
   function keyup(e: KeyboardEvent): void {
+    if (kick.active) return void kick.key(e.key, false, performance.now());
     const key = e.key.toLowerCase();
     if (aiming?.key === key) release(performance.now());
     if (K.steer[key]) {
@@ -4631,6 +4725,7 @@ export function runGame(
   }
   /** A touch the browser took back (a system gesture, a call): it never throws, snaps or drops a control. */
   function cancel(e: PointerEvent): void {
+    if (kick.active) return kick.cancel();
     const id = e.pointerId;
     clearPress(id);
     padTouches.delete(id);
@@ -4747,6 +4842,13 @@ export function runGame(
       }
       return curr.tick;
     };
+    // Kicks (./next/kick.ts): your ball (or theirs) at a down and spot, and the kick on the screen.
+    hooks['spot'] = (down: number, yardsToGoal: number, offense: 0 | 1 = 0, spotX = 26.65) => {
+      game = { ...game, series: { ...game.series, drive: { ...game.series.drive, offense, down, distance: 8, yardsToGoal, spotX } } };
+      enter(offense === 0 ? { kind: 'call' } : { kind: 'theirs', step: 'call' });
+    };
+    hooks['kick'] = () => kick;
+    hooks['callKick'] = callKick;
     hooks['send'] = (input: PlayerInput) => pending.push(input);
     hooks['stick'] = () => ({ stick, pending: pending.slice() });
   }
