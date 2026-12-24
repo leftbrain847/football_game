@@ -10,7 +10,7 @@ import { ORDINARY, type Person } from './next/person';
  * ./next/person.ts at the default difficulty, `GAMES` games of 30 snaps. Each game starts with a blank film and the
  * defense learns as the screen's does (`AdMemory`); the same snaps are played with the switch off. Read across: what the
  * habit makes in its first ten snaps, its second and its third. `GAMES=30 npm run tune -- test/realism/ad_game`
- * (`HABITS=slants:H,power`, `OVER='{...}'` over `next.ad`).
+ * (`FEATURES=tk,cv` puts other Next features on in both; `HABITS=slants:H,power`, `OVER='{...}'` over `next.ad`).
  */
 const ON = { next: { ad: { enabled: true, ...JSON.parse(process.env.OVER ?? '{}') } } } as DeepPartial<LayeredConfig>;
 const merge = (ls: readonly DeepPartial<LayeredConfig>[]): DeepPartial<LayeredConfig> => ls.reduce<DeepPartial<LayeredConfig>>((a, l) => deepMerge(a, l), {});
@@ -25,7 +25,7 @@ it('a habit, thirty snaps a game', { timeout: 7_200_000 }, () => {
       const memory = new AdMemory();
       for (let k = 0; k < third * 3; k++) {
         const [playId, slot] = plays[(k * 7 + g) % plays.length]!.split(':') as [string, 'H' | undefined], i = 40_000 + g * 100 + k, part = Math.floor(k / third);
-        const person: Person = slot ? { id: 'rote', pass: { kind: 'rote', slot, atMs: Number(process.env.MS ?? 1900) }, carry: { kind: 'thumb' } } : ORDINARY, spec: CellSpec = { playId, person };
+        const person: Person = slot ? { id: 'rote', pass: { kind: 'rote', slot, atMs: Number(process.env.MS ?? 1900) }, carry: { kind: 'thumb' } } : ORDINARY, spec: CellSpec = { playId, person, features: process.env.FEATURES ?? '' };
         addSnap(off[part]!, i, playSnap(spec, i, seed));
         const last = memory.lineUp<CellSpec>({ ...spec, extra: ON }, (c) => snapOf(c, i, seed).n, base, (call, ls) => ({ ...spec, ...(call ? { coverage: call.coverage, blitzers: call.blitzers } : {}), extra: merge([ON, ...ls]) }));
         const r = playSnap(last, i, seed);
