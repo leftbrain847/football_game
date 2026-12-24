@@ -24,6 +24,7 @@ import type { CatchCall } from '../config/next/ct';
 import type { DecisionRecord, Tendencies } from '../config/learning';
 import type { Vec } from '../math/vec';
 import type { Platform } from './next/qb_body';
+import type { BallPlace } from './next/qb_placement';
 import type { PumpState } from './next/qb_pump_bite';
 import type { QbDecision } from '../policies/qbPolicy';
 import type { AtLine } from './next/ps_line';
@@ -129,6 +130,8 @@ export type BallState =
       /** Absolute times, in ms. */
       launchMs: number;
       arriveMs: number;
+      /** Where on his man it was put, and how high (`next.qb` on only). */
+      place?: BallPlace;
     }
   | { status: 'dead'; pos: Vec };
 

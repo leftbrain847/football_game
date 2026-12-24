@@ -1,8 +1,12 @@
+import { DEFAULT_BALL_PLACEMENT, type BallPlacementConfig } from './qb_placement';
+
 /** Passing (lane QB of docs/away/queue.md). Touch, lob and bullet balls, body position and pressure. Off by default: with `enabled` false nothing here is read. */
 export interface NextQbConfig {
   enabled: boolean;
   /** Accuracy from the passer's body at the throw (sim/next/qb_body.ts). With the feature on it replaces `qb.accuracy.onTheMove`. */
   body: ThrowBodyConfig;
+  /** Where on his man the ball goes, and how high (sim/next/qb_placement.ts). */
+  placement: BallPlacementConfig;
   /** The pump fake (sim/next/qb_pump.ts). */
   pump: PumpConfig;
 }
@@ -74,6 +78,7 @@ export const DEFAULT_NEXT_QB: NextQbConfig = {
     namedFrom: 0.12,
     poise: 0.3,
   },
+  placement: DEFAULT_BALL_PLACEMENT,
   // Aimed away from the throw, then thrown as he recovers: against zone it beats holding the ball as long (cover 3 31% v 25%,
   // quarters 27% v 20%, fewer picks), against man it costs, and throwing on time beats both (1,400 seeded throws each).
   pump: { armMs: 300, againMs: 600, chance: 0.55, men: 2, repeat: 0.45, biteMs: 450, awareness: 0.5, wild: 0.6 },

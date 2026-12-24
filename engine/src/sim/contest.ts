@@ -5,6 +5,7 @@ import { nextFloat } from '../math/rng';
 import { clamp, distance, type Vec } from '../math/vec';
 import { diskParams } from './diskParams';
 import { highPoint } from './height';
+import { placementEdge, type BallPlace } from './next/qb_placement';
 import type { PlayState, Side } from './state';
 import * as det from '../math/det';
 import { noteDecision, shrunkEpaEdges, softmax } from './learning';
@@ -38,6 +39,8 @@ export interface Flight {
   playMan?: readonly string[];
   /** How the receiver goes for it (`next.ct`, `sim/next/ct_catch.ts`): his edge, and what it adds to the ball's own score. */
   catchEdge?: { id: string; bonus: number; reachScale: number; ground: number };
+  /** How the passer placed it (`next.qb.placement`). */
+  place?: BallPlace;
 }
 
 /** One contestant's edge from the person's timing: added score, reach multiplier, and his own interception chance (`null` = the usual). */
@@ -111,7 +114,7 @@ export function contestantsAt(state: PlayState, target: Vec, config: ResolvedCon
     if (dist > reach) continue;
     const closingSpeed = dist > 0 ? (d.vel.x * (target.x - d.pos.x) + d.vel.y * (target.y - d.pos.y)) / dist : 0;
     const man = flight?.playMan?.includes(d.id) ? config.defense.catchPoint.manBonus : 0;
-    const bonus = (flight ? styleBonus(d.side, d.pos, target, p.catchRadiusYds, flight, config) : 0) + (isTarget ? (flight?.targetBonus ?? 0) : 0) + (boost?.bonus ?? 0) + highPoint(d, config) + man + (edge?.bonus ?? 0);
+    const bonus = (flight ? styleBonus(d.side, d.pos, target, p.catchRadiusYds, flight, config) : 0) + (isTarget ? (flight?.targetBonus ?? 0) : 0) + (boost?.bonus ?? 0) + highPoint(d, config) + man + (edge?.bonus ?? 0) + (flight?.place ? placementEdge(d, target, flight.place, state, config) : 0);
     out.push({ id: d.id, side: d.side, dist, closingSpeed, contestAttribute: p.contestAttribute, catchRadiusYds: p.catchRadiusYds * scale * (boost?.reachScale ?? 1) * (edge?.reachScale ?? 1), bonus });
   }
   return out;
