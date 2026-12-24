@@ -4,6 +4,8 @@ import {
   type PlayerInput, type PlayState, type ResolvedConfig, type SimEvent,
 } from '../../src';
 import { pumpBiteChance, pumping } from '../../src/sim/next/qb_pump';
+import { pumpBite } from '../../src/sim/next/qb_pump_bite';
+import { deepLanes, throwBreak } from '../../src/policies/coverageDefense';
 import { SETUP, fullConfig, idle } from '../helpers';
 
 const make = (pump: object = {}, coverage = 'cover3'): ResolvedConfig => fullConfig({ qb: { policy: 'player' }, defense: { coverage }, next: { qb: { enabled: true, pump } } } as never);
@@ -81,6 +83,46 @@ describe('the pump fake (next.qb.pump)', () => {
     // The same moment with and without the arm going.
     const land = (s: PlayState) => { const t = launch(s, 'o1', at, 1200, never); if (t.ball.status !== 'inFlight') throw new Error('no ball'); return distance(t.ball.to, at); };
     expect(land(mid)).toBeGreaterThan(land({ ...mid, qb: { ...mid.qb, pump: undefined } }) * 1.3);
+  });
+
+  it('a deep zone man is fooled on the clock he sees a real throw by', () => {
+    const wide = make({ chance: 1, men: 11 }), s = drop(wide), lanes = deepLanes(s, s.defense.assignments!, wide);
+    let deep = 0;
+    for (const d of zones(s)) {
+      const a = s.defense.assignments![d.id]!, br = throwBreak(d, a, lanes.get(d.id), s, wide);
+      const at = { x: d.pos.x, y: d.pos.y + 1 }, b = pump(s, wide, at).qb.pump!.bites[d.id];
+      expect(b?.fromMs).toBe(s.timeMs + br.reactMs);
+      if (a.type === 'zone' && a.deep) deep++;
+      // A spot he would leave alone on a real throw fools nobody.
+      const far = { x: d.pos.x > 26 ? 1 : 52, y: s.losY - 5 };
+      if (distance(d.pos, far) > br.rangeYds && !br.inLane(far)) expect(event(pump(s, wide, far))!.bit).not.toContain(d.id);
+    }
+    expect(deep).toBeGreaterThan(1);
+  });
+
+  it('the second fake counts two; the man you control is never fooled; a slow reader loses longer', () => {
+    const again = idle(pump(s0, cfg), Math.ceil(cfg.next.qb.pump.againMs / cfg.sim.tickMs), cfg);
+    expect(pump(again, cfg).qb.pump!.count).toBe(2);
+    const { id, at } = near(s0);
+    const mine = { ...s0, human: { id, steer: { x: 0, y: 0 }, jump: null, moveReadyMs: 0 } };
+    expect(event(pump(mine, cfg, at))!.bit).not.toContain(id);
+    const last = (awareness: number) => {
+      const s = { ...s0, disks: s0.disks.map((d) => (d.id === id ? { ...d, ratings: { ...d.ratings, awareness } } : d)) }, b = pump(s, cfg, at).qb.pump!.bites[id]!;
+      return b.untilMs - b.fromMs;
+    };
+    expect(last(5)).toBeGreaterThan(last(95) * 1.5);
+  });
+
+  it('he is still going the wrong way as the real ball goes up, and not once somebody has it', () => {
+    const { id, at } = near(s0), s = pump(s0, cfg, at), b = s.qb.pump!.bites[id]!;
+    const d = s.disks.find((x) => x.id === id)!, a = s.defense.assignments![id];
+    const during = { ...s, timeMs: b.fromMs };
+    expect(pumpBite(d, a, during, 8, cfg)).toMatchObject({ type: 'seek', point: at });
+    expect(pumpBite(d, a, launch(during, 'o1', { x: 5, y: 40 }, 900, cfg), 8, cfg)).toMatchObject({ point: at });
+    expect(pumpBite(d, a, { ...during, yac: { carrierId: 'o1' } } as unknown as PlayState, 8, cfg)).toBeNull();
+    expect(pumpBite(d, a, { ...during, timeMs: b.untilMs }, 8, cfg)).toBeNull();
+    // The spot is held on the field.
+    expect(pump(s0, cfg, { x: -9, y: 999 }).qb.pump!.aim).toEqual({ x: 0, y: cfg.sport.field.lengthYds });
   });
 
   it('a logged snap replays bit for bit', () => {

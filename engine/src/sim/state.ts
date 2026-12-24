@@ -9,7 +9,7 @@ import type { MoveKind } from '../config/moves';
 import type { DecisionRecord, Tendencies } from '../config/learning';
 import type { Vec } from '../math/vec';
 import type { Platform } from './next/qb_body';
-import type { PumpState } from './next/qb_pump';
+import type { PumpState } from './next/qb_pump_bite';
 import type { QbDecision } from '../policies/qbPolicy';
 
 export const PHASES = ['presnap', 'live', 'resolved'] as const;

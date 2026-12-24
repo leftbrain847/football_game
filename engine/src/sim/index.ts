@@ -40,3 +40,4 @@ export * from './duties';
 export * from './drill';
 export * from './next/qb_body';
 export * from './next/qb_pump';
+export * from './next/qb_pump_bite';

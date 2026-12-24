@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { hooks, live, places, press, rec, screenAt, stop, thrown, wait } from '../tap_screen_harness';
 import { DEFAULT_MOTION_PICK, newPickState, pickMotion, type MotionInput } from '../../../src/game/motion_pick';
 import { DEFAULT_PUMP_CONTROL as C, pumpAim, pumpShown } from '../../../src/game/next/qb_pump';
+import { INPUT_TYPES, inputOf, LogWriter } from '../../../src/league/playlog';
 import { NEXT_STORE } from '../../../src/client/game/next/panel';
 import type { PlayerInput, PlayState } from '../../../engine/src';
 
@@ -20,6 +21,10 @@ describe('where a press fakes to', () => {
     expect(pumpAim('upLeft', 0, qb, [left, right])).toEqual(left.at);
     expect(pumpAim('upRight', 0, qb, [left, right])).toEqual(right.at);
     expect(pumpAim('up', 0, qb, [right])).toEqual({ x: expect.closeTo(26, 6), y: expect.closeTo(20 + C.yds, 6) });
+  });
+  it('sideways still fakes on a slightly turned camera, and never at a man behind him', () => {
+    for (const w of ['left', 'right'] as const) for (const yaw of [-8, 0, 8]) expect(pumpAim(w, yaw, qb, [])!.y).toBeGreaterThanOrEqual(qb.y);
+    expect(pumpAim('right', 0, qb, [{ at: { x: 34, y: 17 } }])!.y).toBe(qb.y);
   });
   it('never behind him, and up is up on a turned camera', () => {
     for (const w of ['down', 'downLeft', 'downRight'] as const) expect(pumpAim(w, 0, qb, [])).toBeNull();
@@ -67,6 +72,8 @@ describe('the d-pad while you hold the ball', () => {
     const p = places().moves, f = press({ x: p.x, y: p.y - 40 });
     await wait(60);
     expect(pumps()).toHaveLength(1);
+    // Straight up the screen is downfield, at a dot or open grass.
+    expect((pumps()[0] as { y: number }).y).toBeGreaterThan(hooks.play().disks.find((d) => d.role === 'QB')!.pos.y + 5);
     f.up();
     await wait(60);
     expect(pumps()).toHaveLength(1);
@@ -105,5 +112,41 @@ describe('the d-pad while you hold the ball', () => {
     press({ x: p.x, y: p.y - 40 }).up();
     await wait(100);
     expect(rec.sent.filter((i) => (i as PlayerInput).type !== 'tick')).toEqual([]);
+  });
+  it('once he tucks it and runs, a swipe on the d-pad is his juke again', async () => {
+    const moves = async (on: boolean): Promise<string[]> => {
+      await go(on);
+      (hooks as unknown as { send: (i: PlayerInput) => void }).send({ type: 'scramble' });
+      await wait(200);
+      expect(hooks.play().yac).not.toBeNull();
+      rec.sent.length = 0;
+      const p = places().moves, f = press({ x: p.x, y: p.y });
+      await wait(30);
+      f.move(p.x + 40, p.y);
+      f.up(p.x + 40, p.y);
+      await wait(100);
+      return (rec.sent as PlayerInput[]).filter((i) => i.type === 'move' || i.type === 'pumpFake').map((i) => i.type);
+    };
+    expect(await moves(true)).toEqual(['move']);
+  });
+  it('a finger resting on it through the whistle does nothing when it lifts', async () => {
+    await go(true);
+    const p = places().moves, f = press({ x: p.x, y: p.y });
+    (hooks as unknown as { send: (i: PlayerInput) => void }).send({ type: 'throwAway' });
+    const stage = () => (hooks as unknown as { stage: () => { kind: string } }).stage().kind;
+    for (let i = 0; i < 40 && stage() !== 'result'; i++) await wait(50);
+    expect(stage()).toBe('result');
+    await wait(500);
+    f.up();
+    await wait(30);
+    expect(stage()).toBe('result');
+  });
+  it('a league log keeps a fake: row and back', () => {
+    const w = new LogWriter(), fake: PlayerInput = { type: 'pumpFake', x: 12.5, y: 44.25 };
+    w.input(0, 21, fake);
+    expect(inputOf(w.wh, w.wh.inputs[0]!)).toEqual({ tick: 21, input: fake });
+    // Codes are kept in saved logs: new ones go on the end.
+    expect(INPUT_TYPES.indexOf('qbMove')).toBe(18);
+    expect(INPUT_TYPES.indexOf('pumpFake')).toBeGreaterThan(18);
   });
 });
