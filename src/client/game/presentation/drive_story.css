@@ -1,0 +1,46 @@
+/* The drive story strips (drive_story.ts): a slim translucent lower third, the team's colour down its left edge.
+   Upright the drive strip stays under 64px, sideways under 48px (the landscape block below). The caller places them. */
+.ds-strip { --ds-team: var(--c-ink-3); box-sizing: border-box; width: 100%; max-width: 420px; display: grid; align-items: center; column-gap: 12px; row-gap: 2px;
+  padding: 5px 12px 5px 10px; border-left: 5px solid var(--ds-team); border-radius: 4px; background: rgba(7, 10, 15, 0.84);
+  /* A hairline beside the colour keeps a navy or black team's edge visible. */
+  box-shadow: inset 1px 0 0 rgba(255, 255, 255, 0.45), 0 10px 30px rgba(0, 0, 0, 0.4);
+  color: var(--c-ink); font-family: var(--font-sans); line-height: 1.2; text-align: left; pointer-events: none;
+  animation: ds-in var(--dur-slow) var(--ease-out) both; }
+.ds-drive { grid-template-columns: minmax(0, 1fr) auto; }
+.ds-down { grid-template-columns: auto minmax(0, 1fr); min-height: 46px; }
+.ds-head { display: flex; flex-direction: column; min-width: 0; }
+.ds-kicker { font-size: 10px; font-weight: var(--fw-heavy); letter-spacing: var(--tracking-label); text-transform: uppercase; color: var(--c-ink-2); white-space: nowrap; }
+.ds-title { font-size: 17px; font-weight: var(--fw-black); line-height: 1.15; letter-spacing: -0.02em; text-transform: uppercase; }
+/* "Turnover on downs", "Missed field goal": a size down, so the strip stays one line beside the numbers. */
+.ds-drive .ds-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ds-drive .ds-title.ds-long { font-size: 14px; line-height: 20px; }
+.ds-down .ds-title { font-size: 24px; line-height: 1.05; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ds-stats { display: flex; gap: 10px; }
+.ds-stat { display: flex; flex-direction: column; align-items: flex-end; }
+.ds-num { font-size: 21px; font-weight: var(--fw-black); line-height: 1.1; font-variant-numeric: tabular-nums; }
+.ds-unit { font-size: 9px; font-weight: var(--fw-bold); line-height: 1.2; letter-spacing: var(--tracking-label); text-transform: uppercase; color: var(--c-ink-2); }
+.ds-detail { grid-column: 1 / -1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 11px; line-height: 1.25; color: var(--c-ink-2); }
+.ds-part + .ds-part::before { content: ' · '; }
+.ds-fact { justify-self: end; min-width: 0; text-align: right; text-wrap: balance; font-size: 13px; font-weight: var(--fw-medium); line-height: 1.25; color: var(--c-ink-2); }
+
+/* A narrow phone upright: the long results a size down again, the numbers closer. */
+@media (max-width: 380px) {
+  .ds-strip { column-gap: 8px; }
+  .ds-stats { gap: 8px; }
+  .ds-drive .ds-title.ds-long { font-size: 12.5px; }
+}
+
+/* A phone held sideways: one row. */
+@media (orientation: landscape) and (max-height: 560px) {
+  .ds-strip { max-width: 560px; padding-top: 4px; padding-bottom: 4px; }
+  .ds-drive { grid-template-columns: minmax(0, 1fr) auto auto; column-gap: 16px; }
+  .ds-drive .ds-title, .ds-drive .ds-title.ds-long { font-size: 15px; line-height: 18px; }
+  .ds-num { font-size: 19px; }
+  .ds-detail { grid-column: auto; display: flex; flex-direction: column; }
+  .ds-part + .ds-part::before { content: none; }
+  .ds-down { min-height: 42px; }
+  .ds-down .ds-title { font-size: 21px; }
+}
+
+@keyframes ds-in { from { opacity: 0; transform: translateX(-16px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .ds-strip { animation: none; } }
