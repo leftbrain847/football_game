@@ -182,7 +182,7 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Nothing merged yet.
 
 ### PL
-- Nothing merged yet.
+- See the catch (slot `pl`, off): `src/game/next/pl_catch_camera.ts` picks who a ball in the air is for (`projectDisk` on his route) and where to look; `catchFollow` in `draw` (screen.ts) glides there and back with `followStep`. Fixed camera only; distance, angle and lens are the preset's. `ballTrim` still reads the rig's own shot. Dev hook `__game.dots()`. Test: `test/game/next/pl_catch_camera.test.ts`.
 
 ### PD
 - Nothing merged yet.
