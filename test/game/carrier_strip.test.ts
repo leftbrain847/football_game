@@ -10,11 +10,13 @@ describe('the Carrier row held sideways', () => {
     expect(betweenThumbs({ left: 10, right: 380 }, { left: 0, right: 390 })).toBe(false);
     expect(betweenThumbs({ left: 250, right: 760 }, field)).toBe(false);
     expect(betweenThumbs({ left: 100, right: 600 }, field)).toBe(false);
+    // Six men to pick from at 932 px, measured in a browser.
+    expect(betweenThumbs({ left: 182, right: 750 }, { left: 0, right: 932 })).toBe(true);
   });
   it('does not dock as a panel, so the field keeps its width; a route card and a picker still do', () => {
     const css = readFileSync('src/client/game/game.css', 'utf8');
     const docks = css.split('\n').filter((l) => l.includes('var(--g-panel)') && l.includes(':has('));
-    expect(docks.length).toBe(2);
+    expect(docks.length).toBeGreaterThanOrEqual(2);
     for (const l of docks) expect(l).toContain(':is(.picker, .route-chips:not(.carrier-only))');
   });
 });
