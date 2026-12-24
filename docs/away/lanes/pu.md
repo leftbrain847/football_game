@@ -8,6 +8,7 @@
 - 22:06 | `pu-carrier_vision` built and reviewed (pass with nits, all fixed): engine-run carriers read the chase and cut back. Its PR waits for #451 (no stacking).
 - 22:20 | `pu-for_all_features`: both, merged onto `in-all_features` (471 tests pass). With every feature on, adding pu changes: engine runs 4.9 -> 5.6 a carry, a plain thumb 7.0 -> 7.0, a skilled one 9.1 -> 10.0, passes 10.4 -> 10.7 a catch (420 runs, 258 catches, All-Pro).
 - 22:25 | `pu-over_the_top` built: late men on a deep ball run to where the receiver will be after the catch. Its PR follows the vision one.
+- 22:28 | second and third reviews done, all findings fixed (sidelines alike, men on his heels, end-zone balls played by everyone). `pu-for_all_features` refreshed on the gathered build with run fits: a man with a fit does that first.
 
 ## Questions
 
