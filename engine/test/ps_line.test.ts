@@ -96,7 +96,30 @@ describe('protection', () => {
     expect(shedScale(right, comes!.id, c)).toBe(c.next.ps.protect.mikeShedFactor);
     expect(shedScale(right, right.line!.rushers.find((id) => id !== comes!.id)!, c)).toBe(c.next.ps.protect.countShedFactor);
     expect(wrong.line!.freeUntil[comes!.id]).toBeGreaterThan(wrong.snapTimeMs!);
-    expect(shedScale(wrong, comes!.id, c)).toBe(1);
+    expect(shedScale(wrong, comes!.id, c)).toBe(c.next.ps.protect.missShedFactor);
+  });
+  it('a Mike who does not come costs the whole front', () => {
+    const c = cfgOf(call('cover3'), ON), s0 = lined(c, PASS), s = snapped(step(s0, [lineCall('mike', 0, lbs(s0)[0]!.id)], c), c);
+    for (const id of s.line!.rushers) expect(shedScale(s, id, c)).toBe(c.next.ps.protect.missShedFactor);
+  });
+  it('a back kept in on play action blocks: no route, no read, never both', () => {
+    let s = snapped(lined(six, 'paBoot', [lineCall('keepIn', 1, back(lined(six, 'paBoot')).id)]), six);
+    const rb = back(s).id;
+    expect(at(s, rb).path).toBeNull();
+    expect(s.qb.progression).not.toContain(rb);
+    while (s.phase === 'live') { expect(!!at(s, rb).path && !!s.line?.engagements.some((e) => e.blockerIds.includes(rb))).toBe(false); s = step(s, [], six); }
+  });
+  it('with no line in front of him a kept-in man goes out at once', () => {
+    const c = cfgOf(call('cover3'), ON, { formation: { lineCount: 0 }, qb: { policy: 'player' } });
+    const s0 = lined(c, PASS), rb = back(s0).id;
+    let s = snapped(step(s0, [lineCall('keepIn', 1, rb)], c), c);
+    if (s.line) return expect(s.line.assignments[rb]).toBeDefined();
+    s = step(s, [], c);
+    expect(at(s, rb).path?.kind).toBe('route');
+  });
+  it('a new play drops the protection called for the last one', () => {
+    const s = step(lined(six, PASS, [lineCall('slide', 1), lineCall('mike', 0, 'd5'), lineCall('corners', -1)]), [{ type: 'callPlay', playId: 'slants' }], six);
+    expect(s.atLine).toMatchObject({ slide: 0, mike: null, keepIn: [], corners: -1 });
   });
   it('is for passes: refused on a run, and for a wide receiver', () => {
     const c = cfgOf(call('cover3'), ON), run = lined(c, RUN), pass = lined(c, PASS);
@@ -134,6 +157,25 @@ describe('the defense at the line', () => {
     let x = s;
     while (x.timeMs < jams[0]!.untilMs) x = step(x, [], c);
     expect(at(x, jams[0]!.on).path?.kind).toBe('route');
+  });
+  it('is let go whatever the hold (not a whole number of ticks), and waits for a ball already on its way', () => {
+    const odd = cfgOf(call('cover1'), ON, { next: { ps: { press: { jamMs: 620 } } } });
+    let s = snapped(lined(odd, PASS, [lineCall('corners', -1)]), odd);
+    const j = s.atLine!.jams![0]!;
+    while (s.timeMs < j.untilMs + odd.sim.tickMs) s = step(s, [], odd);
+    expect(at(s, j.on).path?.kind).toBe('route');
+    const you = cfgOf(call('cover1'), { qb: { policy: 'player' } }, ON);
+    let p = snapped(lined(you, PASS, [lineCall('corners', -1)]), you);
+    const k = p.atLine!.jams![0]!;
+    while (p.timeMs < k.untilMs - 200) p = step(p, [], you);
+    p = step(p, [{ type: 'throw', receiverId: k.on, style: 'touch' }], you);
+    while (p.phase === 'live' && p.ball.status === 'inFlight') { expect(at(p, k.on).path).toBeNull(); p = step(p, [], you); }
+  });
+  it('showing blitz never changes who blitzes, in any package', () => {
+    for (const p of DEFAULT_GAME_CONFIG.formation.defensePackages) for (const b of [0, 1, 2]) {
+      const k = cfgOf({ packageId: p.id, coverage: 'cover3', blitzers: b }, ON);
+      expect([p.id, b, rushersOf(lined(k, PASS, [lineCall('showBlitz', 1)]), k)]).toEqual([p.id, b, rushersOf(lined(k, PASS), k)]);
+    }
   });
   it('showing blitz walks the linebackers up without changing who comes, and may keep an AI back in', () => {
     const base = lined(c, PASS), show = lined(c, PASS, [lineCall('showBlitz', 1)]);

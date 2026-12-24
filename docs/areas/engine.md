@@ -71,7 +71,7 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 
 ### PS
 - Calls at the line (`sim/next/ps_line.ts`, numbers `config/next/ps.ts`): the `lineCall` input (`slide`, `keepIn`, `mike`, `shift`, `corners`, `showBlitz`) lives in `PlayState.atLine`, absent until the first call; every hook gives the engine's own answer without it, so a snap with no call plays as off (tested over the whole book). The one exception: against a person's passer (`qb.policy` 'player') blitzing linebackers may walk up (`tell`).
-- `canLineCall` is what the screen asks. Press hands (`press`) stand down while `next.mn` is on. Measured (nickel, neutral men, five rushers, passer holding it): pressure inside 3 s 38% with no call, 26% with the right Mike, 54% with a wrong one; six rushers reach him at about 1.9 s, 3.3 s with a back kept in. Pressing in man gives up the quick stick and slant and helps against the deeper game.
+- `canLineCall` is what the screen asks. Press hands (`press`) stand down while `next.mn` is on. Measured (nickel, neutral men, five rushers, passer holding it): pressure inside 3 s 38% with no call, 26% with the right Mike, 62% with a wrong one (four rushers and a Mike named anyway: 28% to 37%); six rushers reach him at about 1.9 s, 3.3 s with a back kept in. Pressing in man gives up the quick stick and slant and helps against the deeper game.
 
 ### AD
 - Nothing merged yet.

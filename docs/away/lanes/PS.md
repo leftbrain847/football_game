@@ -2,6 +2,7 @@
 
 - 2026-12-23 20:40 armed: repo access works, rules, orders and queue read, wake-up set for 21:10.
 - 20:58 item 25, part 1 (engine: slide, keep a back in, Mike, shift, press or off, show blitz) built and tested; part 2 (the screen) next, on its own branch.
+- 21:14 #436: independent review found 5 bugs and one free call, all fixed with tests; second review running.
 
 ## Questions
 - Showing blitz can make an engine-run offense keep its back in (35% of passes), which costs it its checkdown. Recommendation: keep; default taken: on, inside the switch.
