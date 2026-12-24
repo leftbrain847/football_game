@@ -33,6 +33,7 @@ describe('the d-pad on defense, the rules', () => {
     expect([duCallout(e(true, 0.5), 'd1'), duCallout(e(true, 0.9), 'd1'), duCallout(e(false, 0.5), 'd1'), duCallout(e(false, 0), 'd1')]).toEqual([W.won.swim, W.clean, W.stopped, W.late]);
     expect(duCallout([{ ...e(false, 0)[0]!, early: true }], 'd1')).toBe(W.early);
     expect(duCallout(e(true, 1, 'd2'), 'd1')).toBeNull();
+    expect(duCallout([{ type: 'dive', defenderId: 'd1', carrierId: 'o1', timeMs: 0, made: true, how: 'bigHit' }, { type: 'fumble', carrierId: 'o1', recoveredById: 'd1', timeMs: 0 }, { type: 'sack', rusherId: 'd1', qbId: 'o1', timeMs: 0, yards: -7 }], 'd1')).toBe(W.strip);
     expect(W.getOff.map((g) => duCallout([{ type: 'getOff', defenderId: 'd1', timeMs: 0, quality: g.min }], 'd1'))).toEqual(W.getOff.map((g) => g.text));
     expect(duCallout([{ type: 'rushMove', defenderId: 'd1', timeMs: 0, made: true }], 'd1')).toBeNull();
   });

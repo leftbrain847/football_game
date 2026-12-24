@@ -161,6 +161,45 @@ describe('the hit', () => {
   });
 });
 
+describe('the big hit on the passer', () => {
+  /** Your man free, 3 yards behind the passer's shoulder, launched at the best moment; `y`: where the ball was snapped, yards to go. */
+  const strips = (yardsToGoal: number, cfg = ON) => {
+    const out = { n: 0, sacks: 0, big: 0, loose: 0, lost: 0 };
+    for (let seed = 1; seed <= 160; seed++) {
+      let s = idle(feed(play(cfg, { ...SETUP, seed, yardsToGoal }), [control('d5'), { type: 'callPlay', playId: 'slants' }, { type: 'snap' }], cfg), 14, cfg);
+      const qb = ballHolder(s)!, id = s.human!.id;
+      s = at(at({ ...s, line: { ...s.line!, engagements: [] } }, qb.id, qb.pos), id, { x: qb.pos.x + 2.9, y: qb.pos.y });
+      s = step(s, [move('hit')], cfg);
+      for (let i = 0; i < 8 && s.phase === 'live' && !ev(s, 'dive'); i++) s = step(s, [], cfg);
+      if (s.result?.reason !== 'sack' || s.result.tacklerId !== id) continue;
+      out.n++;
+      expect(ev(s, 'sack')!.rusherId).toBe(id);
+      if (ev(s, 'dive')!.how === 'bigHit') out.big++;
+      const f = ev(s, 'fumble');
+      if (f) {
+        out.loose++;
+        expect(ev(s, 'dive')!.how).toBe('bigHit');
+        if (s.result.kind === 'fumbleLost') { out.lost++; expect([f.recoveredById, s.result.winnerId, s.result.targetId]).toEqual([id, id, qb.id]); }
+        else expect([s.result.kind, f.recoveredById]).toEqual(['sack', qb.id]);
+      } else expect(s.result.kind).toBe('sack');
+    }
+    return out;
+  };
+  it('now and then knocks the ball out, and either side may fall on it', () => {
+    const o = strips(60);
+    expect(o.big).toBeGreaterThan(40);
+    expect(o.loose / o.big).toBeGreaterThan(0.08);
+    expect(o.loose / o.big).toBeLessThan(0.35);
+    expect(o.lost).toBeGreaterThan(0);
+    expect(o.lost).toBeLessThan(o.loose);
+  });
+  it('never in his own end zone (that is a safety), nor with fumbles off', () => {
+    expect(strips(98).loose).toBe(0);
+    expect(strips(98).n).toBeGreaterThan(20);
+    expect(strips(60, fullConfig({ next: { du: { enabled: true } }, qb: { policy: 'player' }, yac: { fumbles: { enabled: false } } })).loose).toBe(0);
+  });
+});
+
 describe('hands up', () => {
   /** Your man 3 yards in front of the passer, on the way to the first receiver; hands up `ms` before the throw (null = never). */
   const batted = (ms: number | null, aside = 0) => {

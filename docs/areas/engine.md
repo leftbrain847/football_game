@@ -82,7 +82,8 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Rush the passer yourself (`next.du`, `sim/next/du_rush.ts`; docs/decisions/your_defender.md): `defMove` input (swim, rip, bull, spin, `dir` = the field's side). The blocker's hands, lean and anchor live on `human.rush` (only with the feature on), moved on by `duRushTick` after `trenchTick`; a press spends one roll. `duRushCue` is what the screen draws. `defAction` while blocked is a plain rip toward the ball. Tests: `engine/test/duRush.test.ts`.
 - Playing the ball and the hit (`sim/next/du_ball.ts`): `defMove` pick, swat, hands, hit; `human.jump.how` and `human.du` hold them (feature on only). Hooks: `contestBoost`, `humanCommand`, `launch` (`duBat`, after `battedBy`), `step` (`duFeetTick`, `duHitTick` before `yacTick`, `duCatchTick`), `moveDisks` (`duTurn`). A `defSteer` shorter than `strafe.below` strafes. A big hit calls `tackled(…, 'hit')`: TK owns what that does. Tests: `engine/test/duBall.test.ts`.
 - Beating the snap: `defMove` getOff (`canGetOff`, `duGetOff` in `du_rush.ts`; `human.du.getOff` 0–1), no roll: a burst off the ball and `getOff.edge` on his moves for `edgeMs`.
-- Next: a wrap you hold (needs TK's grip), a strip on a sack (the engine has no fumble before the carry).
+- Strip sack (`stripped` in `du_ball.ts`): ends as `fumbleLost` with reason `sack`, the passer as `targetId`; recovered by his side, it is the plain sack with a `fumble` event before it. BL's live ball doesn't see it yet.
+- Next: a wrap you hold (needs TK's grip).
 - Gotcha: `sim/next/du_rush.ts` reads `trenches.ts`; `human.ts` reads both. Never import `human.ts` from `sim/next/`.
 
 ### PB
