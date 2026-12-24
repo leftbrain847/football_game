@@ -10,6 +10,7 @@ import type { DecisionRecord, Tendencies } from '../config/learning';
 import type { Vec } from '../math/vec';
 import type { QbDecision } from '../policies/qbPolicy';
 import type { MnState, PressOutcome } from './next/mn_press';
+import type { MnRubs } from './next/mn_rubs';
 
 export const PHASES = ['presnap', 'live', 'resolved'] as const;
 export type Phase = (typeof PHASES)[number];
@@ -397,6 +398,8 @@ export interface PlayState {
   decisions?: readonly DecisionRecord[];
   /** Press and man coverage (`next.mn`), from the first live tick of a pass while it is on; absent otherwise. */
   mn?: MnState;
+  /** Man defenders caught in traffic this play (`next.mn.rubs`), from the first one; absent otherwise. */
+  mnRubs?: MnRubs;
   /** The defender the person controls, if any (`null` = the AI plays all eleven). */
   human: HumanDefender | null;
   /** The scramble drill (`next.mn.adjust.scramble`): since when (ms) and which way the passer is going. Absent: none, or the feature is off. */
