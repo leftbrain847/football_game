@@ -51,10 +51,29 @@ describe('where he runs', () => {
     expect(Math.abs(across([ahead]))).toBeGreaterThan(0.1);
     expect(across([ahead, { at: { x: 26, y: 38.6 }, vel: { x: 0, y: 8 } }])).toBeCloseTo(across([ahead]), 6);
   });
-  it('dives for a goal line he can reach before he is met, square or not', () => {
+  it('and nor does one a step short of him', () => {
+    const ahead: Man = { at: { x: 26.6, y: 43.5 } };
+    for (const back of [1.8, 2, 2.3]) expect(across([ahead, { at: { x: 26, y: 40 - back }, vel: { x: 0, y: 8 } }])).toBeCloseTo(across([ahead]), 6);
+  });
+  it('a goal line he reaches first: he dives, though going round the man would cost him nothing else', () => {
     const goal = play(on, { ...SETUP, yardsToGoal: 70 }).losY + 70;
-    const men: Man[] = [{ at: { x: 26.4, y: goal + 3 } }];
-    expect(across(men, { at: { x: 26, y: goal - 0.6 } })).toBeCloseTo(0, 6);
+    // The man beyond the goal line meets him just after he scores; in the open field he would go round him.
+    const man = (y: number): Man[] => [{ at: { x: 26.2, y: y + 5 }, vel: { x: 0, y: -4 } }];
+    expect(Math.abs(across(man(goal - 0.5), { at: { x: 26, y: goal - 0.5 } }))).toBeLessThan(1e-6);
+    expect(Math.abs(across(man(60), { at: { x: 26, y: 60 } }))).toBeGreaterThan(0.1);
+  });
+  it('the two sidelines are the same', () => {
+    const width = on.sport.field.widthYds, mid = width / 2;
+    for (const off of [0.6, 1.2, 1.8, 3]) for (const men of [[], [{ x: 2, y: 4 }], [{ x: -1, y: 5 }, { x: 4, y: 3 }]]) {
+      const set = (side: 1 | -1): number => side * across(men.map((m) => ({ at: { x: mid + side * (mid - off - m.x), y: 40 + m.y } })), { at: { x: mid + side * (mid - off), y: 40 }, vel: { x: side * 2, y: 7 } });
+      expect(Math.abs(set(1) - set(-1))).toBeLessThan(1e-6);
+    }
+  });
+  it('keeps a yard off the sideline', () => {
+    const width = on.sport.field.widthYds, tight = fullConfig({ next: { pu: { enabled: true, vision: { edgeYds: 0 } } } });
+    const at = { x: width - 2.4, y: 40 }, vel = { x: 5, y: 6 };
+    expect(across([], { at, vel })).toBeLessThanOrEqual(across([], { at, vel, cfg: tight }));
+    expect([1.6, 2, 2.4, 3, 4].some((d) => across([{ at: { x: width - d - 0.6, y: 43.5 } }], { at: { x: width - d, y: 40 } }) < across([{ at: { x: width - d - 0.6, y: 43.5 } }], { at: { x: width - d, y: 40 }, cfg: tight }) - 1e-6)).toBe(true);
   });
   it('a man locked in a block at the line is no threat', () => {
     const at = { x: 26.6, y: 43.5 }, { state, c } = field([{ at }]);
