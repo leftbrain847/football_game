@@ -429,6 +429,24 @@ export interface PlayNames {
   onField?: Readonly<Record<string, Pick<LineupPlayer, 'firstName' | 'lastName' | 'jersey'>>>;
   /** The spot you played on defense: your tackle, sack or pick is credited to you. */
   you?: string | null;
+  /** The yards to go at the snap, so a gain that came up short never rounds up to them ("Gain of 10" on 1st & 10, now 2nd & inches). */
+  toGo?: number;
+}
+
+/** A gain in whole yards as it is told: to the nearest, but short of the yards to go as the screen told them when he was stopped short. */
+export function gainShown(yards: number, outcome: SeriesOutcome, toGo?: number): number {
+  const y = Math.round(yards);
+  const short = (outcome === 'continue' || outcome === 'turnoverOnDowns') && toGo !== undefined && yards > 0 && yards < toGo;
+  return short ? Math.min(y, Math.max(0, Math.round(toGo) - 1)) : y;
+}
+
+const GAVE_IT_UP: readonly SeriesOutcome[] = ['interception', 'fumbleLost', 'turnoverOnDowns', 'safety'];
+
+/** How a result reads to you (its banner's color): a ball given up is bad for the offense however far it went. */
+export function resultTone(r: Pick<PlayRecord, 'offense' | 'outcome' | 'yards'>): 'good' | 'bad' | 'plain' {
+  const gaveUp = GAVE_IT_UP.includes(r.outcome), moved = r.outcome === 'touchdown' || r.outcome === 'firstDown';
+  if (r.offense === 0) return gaveUp || (!moved && r.yards < 0) ? 'bad' : moved || r.yards >= 4 ? 'good' : 'plain';
+  return gaveUp || (!moved && r.yards <= 0) ? 'good' : moved ? 'bad' : 'plain';
 }
 
 /**
@@ -437,7 +455,7 @@ export interface PlayNames {
  * picked it off); without, it stays generic (the game log, quick play). An empty detail means nothing more to say.
  */
 export function describePlay(result: PlayResult, outcome: SeriesOutcome, yards: number, names: PlayNames = {}): { headline: string; detail: string } {
-  const y = Math.round(yards);
+  const y = gainShown(yards, outcome, names.toGo);
   const gain = y > 0 ? `Gain of ${y}` : y < 0 ? `Loss of ${-y}` : 'No gain';
   const name = (id: string | null): string | null => {
     const p = id ? names.onField?.[id] : undefined;
@@ -504,7 +522,7 @@ export function finishPlay(g: GameState, play: PlayState, playId: string, cfg: R
   }
   const series = applyPlay(g.series, play, cfg, tape?.events);
   const last = series.last ?? { outcome: 'continue' as const, yards: 0 };
-  const words = describePlay(result, last.outcome, last.yards);
+  const words = describePlay(result, last.outcome, last.yards, { toGo: g.series.drive.distance });
   const record: PlayRecord = { offense, playId, outcome: last.outcome, yards: last.yards, ...words };
   // The box keeps each player's longest run and catch (`withLongs`), so careers can tell a career long.
   const tallied = tape && Object.keys(tape.onField).length ? withLongs(g.box, tallyPlay(g.box, play, tape.events, tape.onField, last.outcome, last.yards, houseRuling(series.last, cfg))) : g.box;
