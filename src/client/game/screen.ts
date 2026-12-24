@@ -122,6 +122,7 @@ import {
   type KickTaken,
   tryChoices,
   finishPlay as finishGamePlay,
+  resultTone,
   LiveLog,
   fromWorld,
   keyAction,
@@ -226,7 +227,7 @@ import { sideWords, thumbSides, thumbsLine } from '../../game/two_thumbs';
 import { POCKET_IDLE, pocketStep, pocketTick, type PocketStickState } from '../../game/pocket_stick';
 import { DEFAULT_SLING_RING, ringGeometry, ringPull } from '../../game/sling_ring';
 import { snapFaded } from '../../game/hud_fade';
-import { bugClock } from '../../game/score_bug';
+import { bugClock, bugDown } from '../../game/score_bug';
 import { controlSpots, DEFAULT_CONTROLS_LAYOUT, DEFAULT_FLICK_PAD, DEFAULT_STICK_LOOK, POCKET_STICK_LOOK, padArmOf, padLitAt, PAD_ARMS, type ControlsLayout, type FlickPadConfig, type PadArm } from '../../game/flick_pad';
 import { DIFFICULTY_COPY, difficultyPanel, loadDifficulty, saveDifficulty, storage } from '../difficulty';
 import { loadTries, triesLayer } from '../tries';
@@ -1851,7 +1852,7 @@ export function runGame(
 
   // --- the HUD ------------------------------------------------------------------------------------------------------
   function refreshScore(): void {
-    const off = game.series.drive.offense;
+    const at = bugDown(game), off = at.offense;
     hud.score([
       { abbr: home.abbreviation, score: game.series.score[0], logo: drawLogo(home, 'bug-home'), color: home.palette.primary, you: true, ball: off === 0 && stage.kind !== 'final' },
       { abbr: away.abbreviation, score: game.series.score[1], logo: drawLogo(away, 'bug-away'), color: away.palette.primary, you: false, ball: off === 1 && stage.kind !== 'final' },
@@ -2607,7 +2608,7 @@ export function runGame(
       hud.controls(hud.defensePicker(`Defense · ${repRun.name}`, cards, callDefense));
       return hint('Pick your call: they run it at you');
     }
-    hud.controls(hud.easeIn(easeMs, F.pickerRisePx, hud.defensePicker(`Defense · ${trySituation(game) ?? downAndDistance(d.down, d.distance, d.yardsToGoal)} · ${ballOn(d.yardsToGoal, away.abbreviation, home.abbreviation, sport.field.lengthYds)}`, cards, callDefense)));
+    hud.controls(hud.easeIn(easeMs, F.pickerRisePx, hud.defensePicker(`Defense · ${trySituation(game) ?? game.try ? 'Their try' : downAndDistance(d.down, d.distance, d.yardsToGoal)} · ${ballOn(d.yardsToGoal, away.abbreviation, home.abbreviation, sport.field.lengthYds)}`, cards, callDefense)));
     const sky = skyHint();
     if (sky) hud.setHint(sky);
     else hint('Pick a defense');
@@ -3000,6 +3001,7 @@ export function runGame(
     // A watched league snap is the sim's: its step is in the log before it is drawn, so it isn't followed snap by snap.
     const followed = !trying && (!lg || !!lgMine);
     const tried = !!game.try?.option;
+    // A try's snap is told as a try (its record's words), good or not for whoever ran it.
     const r = finishPlay(curr);
     whistledAt = now;
     if (followed) between = noteSnap(between, { offense: r.offense, down, distance, yardsToGoal, yards: r.yards, outcome: r.outcome, kind: curr.call.type, start: clockWas, after: game.clock ?? null }, game.log, betweenCfg());
@@ -3015,14 +3017,13 @@ export function runGame(
       venue.stadium.cheer(1);
       cheerUntil = now + C.cheerMs;
     }
-    const good = r.offense === 0 ? ['touchdown', 'firstDown'].includes(r.outcome) || r.yards >= 4 : ['interception', 'fumbleLost', 'turnoverOnDowns', 'safety'].includes(r.outcome) || r.yards <= 0;
-    const bad = r.offense === 0 ? ['interception', 'fumbleLost', 'turnoverOnDowns', 'safety'].includes(r.outcome) || r.yards < 0 : r.outcome === 'touchdown' || r.outcome === 'firstDown';
     const who = r.offense === 1 ? `${away.abbreviation}: ` : '';
     // Your stop gets the credit; with franchise rosters, so do the players who made the play.
-    const words = spiked ? { headline: AW.words.spiked, detail: AW.words.spikedDetail } : curr.result ? describePlay(curr.result, r.outcome, r.yards, { onField: np.onField, you: r.offense === 1 ? humanId : null }) : r;
+    const words = spiked ? { headline: AW.words.spiked, detail: AW.words.spikedDetail } : curr.result ? describePlay(curr.result, r.outcome, r.yards, { onField: np.onField, you: r.offense === 1 ? humanId : null, toGo: np.setup.distance }) : r;
     if (ptOn()) offerReplay(r, down, spiked, clockWas, words.headline);
+    const tone = resultTone(r);
     // A try says whether it was good (src/game/try_words.ts): it has no yards to tell.
-    const t = tried && !spiked ? tryBanner(r) : { words, good, bad };
+    const t = tried && !spiked ? tryBanner(r) : { words, good: tone === 'good', bad: tone === 'bad' };
     hud.showBanner(`${who}${t.words.headline}`, withClockNote([t.words.detail, lg ? lgAfter : ''].filter(Boolean).join(' · ')), t.good ? 'good' : t.bad ? 'bad' : 'plain', F.resultHoldMs);
     // The coaching note: a quiet line after your snaps (your throws and your carrier's moves), when it's on.
     if (COACH.inGames && r.offense === 0 && !watching && !spiked) {
@@ -5270,6 +5271,8 @@ export function runGame(
       enter({ kind: 'theirs', step: 'call' });
     };
     // Hold their snap, snap now, and run ticks at once (SwiftShader draws a few frames a second).
+    // Watch, as the pause menu's button does.
+    hooks['watch'] = () => startWatching();
     hooks['holdSnap'] = () => (theirSnapAt = null);
     hooks['force'] = (id: string | null) => (forcedPlay = id);
     hooks['human'] = () => humanId;
