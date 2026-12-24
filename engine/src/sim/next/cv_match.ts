@@ -89,7 +89,7 @@ export function shareOut(cost: readonly (readonly number[])[], receivers: number
   return out;
 }
 
-/** This tick's plan for the underneath zones (`null` = the feature is off, or nobody plays zone underneath). */
+/** This tick's plan for the zone defenders, deep and underneath (`null` = the feature is off, or nobody plays zone). */
 export function planZones(state: PlayState, seen: Observation, assignments: Record<string, Assignment>, shift: number, config: ResolvedConfig, steered?: (id: string) => boolean): ZonePlan | null {
   if (!config.next.cv.enabled) return null;
   const M = config.next.cv.match;

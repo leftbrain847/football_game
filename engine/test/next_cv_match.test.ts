@@ -89,6 +89,13 @@ describe('underneath zones', () => {
     expect([...p.carry]).toEqual(['o3']);
     expect(p.has.get('d4')).toBe('o3');
     expect(steer(s, 'd4').y).toBeGreaterThan(on.defense.zone.carryYds);
+    // With nobody deep at all he still goes with the one in his area.
+    const alone = frozen(on, { d4: zone(26, los + 6) }, men);
+    expect(planOf(alone, men).has.get('d4')).toBe('o3');
+    // A man a person steers gets nobody, so his teammates cover for him.
+    const steered = planZones(s, { timeMs: s.timeMs, offense: men, ball: s.ball }, s.defense.assignments!, 0, on, (id) => id === 'd9')!;
+    expect(steered.has.has('d9')).toBe(false);
+    expect([...steered.has.values()]).not.toContain(undefined);
     // With a third deep zone in the middle there is nothing to carry.
     expect(planOf(frozen(on, { ...cover2, d8: zone(27, los + 15, true) }, men), men).carry.size).toBe(0);
   });
