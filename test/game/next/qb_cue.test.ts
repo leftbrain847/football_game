@@ -39,9 +39,12 @@ describe('the ring at the passer’s feet', () => {
 describe('why it missed', () => {
   const thrown = (platform?: string) => ({ type: 'throw', receiverId: 'o1', timeMs: 0, target: { x: 0, y: 0 }, arriveMs: 900, style: 'touch', ...(platform ? { platform } : {}) }) as SimEvent;
   const miss: SimEvent = { type: 'incomplete', targetId: 'o1', timeMs: 900 };
-  it('names the body on a miss or a pick', () => {
+  it('names the body on a miss', () => {
     for (const p of ['run', 'across', 'backFoot', 'hit'] as const) expect(qbBodyNote([thrown(p), miss])?.text).toBe(C.words[p]);
-    expect(qbBodyNote([thrown('hit'), { type: 'interception', defenderId: 'd1', timeMs: 900 }])?.text).toBe(C.words.hit);
+    expect(qbBodyNote([thrown('hit'), miss], 'behind')?.text).toBe(C.words.hit);
+  });
+  it('a wrong read speaks first', () => {
+    for (const k of ['picked', 'lateThrow', 'coverage'] as const) expect(qbBodyNote([thrown('run'), miss], k)).toBeNull();
   });
   it('leaves everything else to the coach’s own note', () => {
     expect(qbBodyNote([thrown('set'), miss])).toBeNull();

@@ -11,6 +11,7 @@ import { BROADCAST, createBroadcast } from '3d_engine/index.js';
 import {
   canMove,
   stumbleOf,
+  canPump,
   applyHumanInputs,
   applyPresnapInputs,
   canRun,
@@ -256,6 +257,7 @@ import { StaminaTrack, windedWord } from '../../game/next/wx_stamina';
 import { NEXT_PT } from '../../game/next/pt';
 import { QUICK_REPLAY_WORDS, QuickReplay } from './presentation/quick_replay';
 import { drawHas } from '../../game/next/drawing';
+import { DEFAULT_PUMP_CONTROL as PUMP, pumpAim, pumpShown } from '../../game/next/qb_pump';
 import { loadNext, nextPanel, saveNext } from './next/panel';
 import { BC_GAUGE, stumbleCallout } from '../../game/next/bc';
 import { drawBalance } from './next/bc_draw';
@@ -2812,7 +2814,7 @@ export function runGame(
     hud.showBanner(`${who}${words.headline}`, withClockNote([words.detail, lg ? lgAfter : ''].filter(Boolean).join(' · ')), good ? 'good' : bad ? 'bad' : 'plain', F.resultHoldMs);
     // The coaching note: a quiet line after your snaps (your throws and your carrier's moves), when it's on.
     if (COACH.inGames && r.offense === 0 && !watching && !spiked) {
-      const note = qbBodyNote(tape) ?? coachNote(tape, coachIn, cfg().moves, COACH);
+      const said = coachNote(tape, coachIn, cfg().moves, COACH), note = qbBodyNote(tape, said?.key) ?? said;
       if (note) hud.note(note.text, note.tone, COACH.gameMs);
     }
     // A milestone on the snap: its caption, a line above the coach's (src/franchise/career/milestones.ts).
@@ -2928,7 +2930,7 @@ export function runGame(
       cheerUntil = now + C.cheerMs;
     }
     if (repSide === 'offense') {
-      const note = qbBodyNote(tape) ?? coachNote(tape, coachIn, cfg().moves, COACH);
+      const said = coachNote(tape, coachIn, cfg().moves, COACH), note = qbBodyNote(tape, said?.key) ?? said;
       if (note) hud.note(note.text, note.tone, COACH.gameMs);
       yourPlays++;
     } else defPlays++;
@@ -3381,6 +3383,8 @@ export function runGame(
     pending = [];
     tape.push(...curr.events);
     stamina.tick(prev, curr, cfg());
+    const pump = yours() && !watching ? curr.events.find((e) => e.type === 'pumpFake') : undefined;
+    if (pump?.type === 'pumpFake') callout(pump.bit.length ? PUMP.words.bit : PUMP.words.cold);
     if (drillSession && curr.events.length > 0) drillScore(curr.events);
     // The coaching note's facts: your carrier's moves (with how soon his man would reach him), your release, the arrival.
     if ((yours() || tut) && !watching && curr.events.length > 0) coachIn.push(...coachFacts(prev, curr, cfg(), openTrack, prev.yac?.carrierId ?? curr.yac?.carrierId ?? null));
@@ -3571,6 +3575,7 @@ export function runGame(
       lens: { fovDeg: venue.camera.fov, device: venue.device },
       move: moveShown(curr, prevV.timeMs + (currV.timeMs - prevV.timeMs) * alpha),
       cue: cueNow(),
+      pump: pumpShown(curr, prevV.timeMs + (currV.timeMs - prevV.timeMs) * alpha),
       marks: marksNow(),
     });
     // The camera: 3d_engine's broadcast rig, framed by J's rule (src/game/camera.ts); a cut when the ball changes hands.
@@ -3676,12 +3681,13 @@ export function runGame(
     if (placing) drawPlacing(hud.overlay, shownPlaces(placesNow(), PL) as Record<ControlId, Vec>, PL.radiusPx, PL.labels, placing.drag?.id ?? null);
     if (controlsOn && !defending() && !hidden) {
       const lit = padLitAt(padLast, performance.now(), C.pad);
-      hud.drawPad(padCentre(), PAD_ARMS, C.pad, canFlick || rushed.hurry, lit?.arm ?? null, lit?.t ?? 0);
+      hud.drawPad(padCentre(), PAD_ARMS, C.pad, canFlick || rushed.hurry || pumpOn(), lit?.arm ?? null, lit?.t ?? 0);
     }
     if (controlsOn && !hidden && duOn()) drawDu(w, h, alpha);
     // After the pad: HIKE sits on top of its middle.
     drawFlickNow(performance.now());
     if (canTurn() && padCalls() && !hidden) drawPadCalls(hud.overlay, padCentre(), PAD_WAYS.map((way) => SWIPE.labels[way]), SWIPE);
+    if (controlsOn && !hidden && pumpOn()) drawPadCalls(hud.overlay, padCentre(), PAD_WAYS.map((way) => (way === 'up' ? PUMP.words.pad : '')), SWIPE);
     if (controlsOn && rushed.hurry) drawPadCalls(hud.overlay, padCentre(), PAD_WAYS.map((way) => (way === 'up' ? AW.labels.hurry : way === 'down' && rushed.spike ? AW.labels.spike : '')), SWIPE);
     const catching = controlsOn && !hidden ? catchNow() : null;
     if (catching) drawPadCalls(hud.overlay, padCentre(), catchPadWords(PAD_WAYS, catching), SWIPE);
@@ -3945,7 +3951,7 @@ export function runGame(
   /** The tackler a move would land on now (your carries only), once the timing is good enough to show; on your pass, how set your feet are (`next.qb`). */
   function cueNow(): { defenderId: string; share: number; color: string; opacity: number } | null {
     if (!yours()) return null;
-    if (!curr.yac) return watching ? null : qbBodyCue(curr, cfg());
+    if (!curr.yac) return watching || tut ? null : qbBodyCue(curr, cfg());
     const c = moveCue(curr, cfg());
     return c && c.share >= MV.cue.minShare ? { ...c, color: MV.cue.color, opacity: MV.cue.opacity } : null;
   }
@@ -4124,6 +4130,13 @@ export function runGame(
     if (canTurn() && !covered && !drillRun && within(p, padCentre(), PL.radiusPx.moves)) {
       const mid = Math.hypot(p.x - padCentre().x, p.y - padCentre().y), { w, h } = viewport();
       padTouches.set(e.pointerId, { start: { ...p }, hit: mid <= SWIPE.hikePx ? null : hit, centre: { ...padCentre() }, w, h });
+      return;
+    }
+    // Holding the ball on a pass, the d-pad fakes a throw (`next.qb`): an arm at once, a swipe as it lifts.
+    if (pumpOn() && within(p, padCentre(), PL.radiusPx.moves)) {
+      const c = padCentre(), { w, h } = viewport();
+      if (Math.hypot(p.x - c.x, p.y - c.y) >= SWIPE.pressMinPx) pumpFake(padWay(p.x - c.x, p.y - c.y));
+      else padTouches.set(e.pointerId, { start: { ...p }, hit: null, centre: { ...c }, w, h });
       return;
     }
     // The run stick turns the camera (a receiver under it waits for a tap).
@@ -4396,6 +4409,11 @@ export function runGame(
         else if (endSeen()) goOn();
         return;
       }
+      if (stage.kind === 'live') {
+        const g = t && pumpOn() ? padGesture(d.start, p, t.moved, now - t.at, d.centre, PL.longPressMs, SWIPE) : null;
+        if (g?.kind === 'way') pumpFake(g.way);
+        return;
+      }
       // Held through a turned phone, a moved d-pad or a card coming up over it: nothing.
       const { w, h } = viewport(), c = padCentre();
       if (!t || !canTurn() || underRoutes() || w !== d.w || h !== d.h || Math.hypot(c.x - d.centre.x, c.y - d.centre.y) > 1) return;
@@ -4490,6 +4508,13 @@ export function runGame(
     }
     const qb = qbOf();
     if (qb && canThrow()) pending.push(throwFor(target.spot, qb.pos, style, dots.curr, snapRule()));
+  }
+
+  /** The d-pad fakes a throw now: Passing on (`next.qb`), your quarterback holding the ball on a live pass. */
+  const pumpOn = () => cfg().next.qb.enabled && !tut && canThrow();
+  function pumpFake(way: PadDirection): void {
+    const qb = qbOf(), aim = qb && canPump(curr, cfg()) ? pumpAim(way, yawNow(), qb.pos, dots.curr) : null;
+    if (aim) pending.push({ type: 'pumpFake', x: aim.x, y: aim.y });
   }
 
   /** Tap to throw: a finger down at `at` throws as `style` (src/game/tap_throw.ts): to the leading dot under it, else to the spot. */
