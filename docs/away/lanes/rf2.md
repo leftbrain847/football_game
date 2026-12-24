@@ -10,6 +10,8 @@
 - 23:09 | What it was: men beside the carrier ran along with him instead of tackling, since they aimed where he was a reaction ago. The safety coming down sooner helped by less than a yard on its own.
 - 23:09 | For PU: before this, with `rf` on, runs were easier with `pu` on than off (12 of 14 cells, about 0.7 yards a carry; sweep 10.4 and 7.4 against 8.8 and 5.7).
 
+- 23:21 | Second independent review of the final code at fa1f87e: PASS WITH NITS (one comment, fixed). Pushed as `rf2-for_all_features`. The PR opens once #457 is on `main`.
+
 ## Questions
 
 None.

@@ -14,7 +14,7 @@ import type { SteerCommand } from '../steering';
 /** In force on this play: switched on, and against the carriers it is for. */
 const inForce = (config: ResolvedConfig): boolean => config.next.rf.alley.enabled && (!config.next.rf.alley.personOnly || config.yac.carrier.control === 'player');
 
-/** The side the run is going outside to, as he sees it (`key`): −1, 1, or 0 for one straight ahead (`outsideYds` is small: an inside run drifting his way counts). */
+/** The side the run is going outside to, as he sees it (`key`): −1, 1, or 0 for one straight ahead (`outsideYds` is small: a ball already on his side counts too, so inside runs bring him as well). */
 export function outsideRun(state: PlayState, line: LineState, key: { pos: Vec; vel: Vec }, config: ResolvedConfig): -1 | 0 | 1 {
   const A = config.next.rf.alley;
   const from = (x: number): number => x - state.spotX;
