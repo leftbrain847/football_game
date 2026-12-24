@@ -46,8 +46,10 @@ export interface QuickReplayConfig {
   shots: Record<ReplayAngle, { landscape: ReplayShot; portrait: ReplayShot }>;
   /** Sideline: turned this far upfield, so he runs toward and past the camera. Front: this far off straight ahead of him. */
   turnDeg: Record<ReplayAngle, number>;
-  /** The camera keeps within this many metres past each sideline and end line (in front of the stands and the posts). */
+  /** The camera keeps within this many metres past each sideline (in front of the stands) and end line (short of it: the posts stand on it). */
   roomM: { side: number; end: number };
+  /** Front needs this share of its distance clear between where he ends up and that limit; less, and it is the sideline. */
+  frontRoom: number;
   /** The camera's glide after him, and its aim's (time constants, s). */
   glideS: number;
   aimS: number;
@@ -76,7 +78,8 @@ export const DEFAULT_QUICK_REPLAY: QuickReplayConfig = {
     },
   },
   turnDeg: { sideline: 32, front: 24 },
-  roomM: { side: 12, end: 7 },
+  roomM: { side: 12, end: -1 },
+  frontRoom: 0.8,
   glideS: 0.35, aimS: 0.12,
   losPct: 44,
   wipeMs: 520, coverMs: 240,
@@ -202,6 +205,15 @@ export function framesAt(states: readonly Pick<PlayState, 'timeMs'>[], simMs: nu
   }
   const next = Math.min(last, lo + 1), a = states[lo]!.timeMs, b = states[next]!.timeMs;
   return { prev: lo, curr: next, alpha: b > a ? Math.min(1, Math.max(0, (simMs - a) / (b - a))) : 1 };
+}
+
+/** The key's angle where the field allows it: close to the end line there is no room ahead of him, so from the sideline. */
+export function roomyAngle(key: ReplayKey, states: readonly PlayState[], field: { size: FieldSize; yardM: number }, c: QuickReplayConfig = DEFAULT_QUICK_REPLAY): ReplayAngle {
+  if (key.angle !== 'front') return key.angle;
+  const y = Math.max(...states.map((s) => s.disks.find((d) => d.id === key.id)?.pos.y ?? 0));
+  const ahead = (field.size.totalYds - y) * field.yardM + c.roomM.end;
+  const needs = Math.max(c.shots.front.landscape.distM, c.shots.front.portrait.distM) * Math.cos((c.turnDeg.front * Math.PI) / 180);
+  return ahead >= needs * c.frontRoom ? 'front' : 'sideline';
 }
 
 type P3 = { x: number; y: number; z: number };

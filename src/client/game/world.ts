@@ -94,6 +94,9 @@ export const DEFAULT_MARKS: MarksConfig = {
 };
 
 /** Extras drawn this frame, in the offense's frame (yards). */
+/** Whose ball it is and who the men are, by spot (`FieldPlay.setPlay`). */
+export interface FieldCast { offense: Team; numbers: Record<string, number>; bodies: Record<string, FigureBody>; looks: Record<string, FigureLook> }
+
 export interface Overlay {
   routes: { id: string; points: Vec[] }[];
   /** Sim time of the snap (route lines fade after it), or null before. */
@@ -672,12 +675,18 @@ export class FieldPlay {
     this.prewarmLevels();
   }
 
+  /** Who is on the field, as `setPlay` was told: kept with a snap to show it again later. */
+  cast(): FieldCast | null {
+    const l = this.last;
+    return l && { offense: l.offense, numbers: l.numbers, bodies: l.bodies, looks: l.looks };
+  }
+
   /**
    * The snap on the field again from `view` (./presentation/quick_replay.ts): the same men in the same bodies and
-   * numbers, on their feet, with no contact under way. Whose ball it is, or null when no play has been set.
+   * numbers, on their feet, with no contact under way; or an earlier snap's (`cast`). Whose ball it is, or null when no
+   * play has been set.
    */
-  replayFrom(view: RenderView): Team | null {
-    const l = this.last;
+  replayFrom(view: RenderView, l: FieldCast | null = this.last): Team | null {
     if (!l) return null;
     this.setPlay(view, l.offense, l.numbers, l.bodies, l.looks);
     return l.offense;
