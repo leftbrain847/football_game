@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_GAME_CONFIG, createPlay, defenseLayer, resolveConfig, step, type PlayState, type PlayerInput } from '../../../engine/src';
-import { DEFAULT_LINE_CONTROLS as LC, defensePad, defensePadWords, flickKeeps, hotRoute, keepMove, lineHelp, lineKey, mikeMove, protectionMarks, showMove, slideMove, snapAfterCall, type LineMove } from '../../../src/game/next/ps_controls';
+import { DEFAULT_LINE_CONTROLS as LC, caughtJumping, countMove, defensePad, defensePadWords, flickKeeps, hotRoute, keepMove, lineHelp, lineKey, mikeMove, protectionMarks, showMove, slideMove, snapAfterCall, type LineMove } from '../../../src/game/next/ps_controls';
 import { PAD_WAYS } from '../../../src/game/pad_swipe';
 import { hooks, key, lineUp, places, press, rec, screenAt, wait } from '../tap_screen_harness';
 
@@ -55,6 +55,17 @@ describe('what a flick or a tap asks for', () => {
     expect(defensePad(s, 'upLeft', false, cfg)).toBeNull();
     expect(defensePadWords(false)[PAD_WAYS.indexOf('down')]).toBe('Press');
     expect(defensePadWords(true)[PAD_WAYS.indexOf('up')]).toBe('Press');
+  });
+  it('the hard count counts up to its limit, on a run too, and says when a man is over the line', () => {
+    const jumpy = resolveConfig(cfg, { next: { ps: { count: { jump: 1 } } } });
+    for (const id of ['drive', 'insideZone']) {
+      const s0 = lined(id, jumpy), one = step(s0, [countMove(s0, jumpy)!.input], jumpy);
+      expect(caughtJumping(s0)).toBe(false);
+      expect(caughtJumping(one)).toBe(true);
+      const two = step(one, [countMove(one, jumpy)!.input], jumpy);
+      expect(two.atLine!.counts).toBe(2);
+      expect(countMove(two, jumpy)).toBeNull();
+    }
   });
   it('nothing on a run but the defense, and nothing with the feature off', () => {
     const run = lined('insideZone'), plain = resolveConfig(cfg, { next: { ps: { enabled: false } } });
@@ -108,11 +119,14 @@ for (const [w, h] of [[390, 844], [844, 390]] as const) {
       await flick(first('RB')[0]!, 0, 45);
       expect(game().play().atLine?.keepIn).toEqual([first('RB')[0]]);
       expect(sent('snap')).toEqual([]);
+      await flick(first('QB')[0]!);
+      expect(game().play().atLine?.counts).toBe(1);
+      expect(sent('snap')).toEqual([]);
       const p = places().moves;
       press(p).up();
       await wait(300);
       expect(sent('snap')).toHaveLength(1);
-      expect(sent('lineCall').map((i) => (i as { call: string }).call)).toEqual(['slide', 'keepIn']);
+      expect(sent('lineCall').map((i) => (i as { call: string }).call)).toEqual(['slide', 'keepIn', 'hardCount']);
       expect(man(game().play(), first('RB')[0]!).path).toBeNull();
     });
 
