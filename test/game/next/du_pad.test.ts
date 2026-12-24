@@ -213,7 +213,7 @@ describe.each([['upright', 390, 844], ['sideways', 844, 390]] as const)('the d-p
   });
   /** Lined up on defense, you on a lineman, their snap held. */
   const atTheLine = async (): Promise<void> => {
-    localStorage.setItem('football-game.next-gameplay.v1', JSON.stringify({ on: true, off: [] }));
+    localStorage.setItem('football-game.next-gameplay.v1', JSON.stringify({ on: true, off: ONLY_DU }));
     Object.assign(window, { localStorage });
     await start({}, w, h);
     game().theirBall();
@@ -251,7 +251,7 @@ describe.each([['upright', 390, 844], ['sideways', 844, 390]] as const)('the d-p
   });
   it('their snap comes sooner or later than the usual with the feature on, within its bounds', async () => {
     const took = async (on: boolean) => {
-      localStorage.setItem('football-game.next-gameplay.v1', JSON.stringify({ on, off: [] }));
+      localStorage.setItem('football-game.next-gameplay.v1', JSON.stringify({ on, off: ONLY_DU }));
       Object.assign(window, { localStorage });
       await start({}, w, h);
       game().theirBall();
