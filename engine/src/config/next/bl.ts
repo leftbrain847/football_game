@@ -86,7 +86,7 @@ export interface LiveBallRecoverConfig {
   pressMs: number;
   /** …and he lays out this much further, yards. */
   pressedYds: number;
-  /** …his tries when the ball leans the other way, in place of `against`: less for the defense, whose men are at the ball already. */
+  /** …his tries when the ball leans the other way, in place of `against` (so a press can win it even where `offenseRecoveryChance` is 0 or 1): less for the defense, whose men are at the ball already. */
   pressedAgainst: Record<'offense' | 'defense', number>;
   /** One press counts this often, ms (and none before `afterMs`). */
   againMs: number;

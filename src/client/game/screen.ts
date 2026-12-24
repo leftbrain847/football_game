@@ -3846,7 +3846,7 @@ export function runGame(
     // Close to the goal line or the line to gain, ↑ is a dive for it (next gameplay).
     if (canFlick && !rushed.hurry && reachReady(curr, 'truck', cfg())) drawPadCalls(hud.overlay, padCentre(), PAD_WAYS.map((way) => (way === 'up' ? BC_WORDS.reach : '')), SWIPE);
     // Your fumble is loose: any arm sends your nearest man for it (`next.bl`).
-    if (canFlick && looseLive(curr) && !hidden) drawPadCalls(hud.overlay, padCentre(), PAD_WAYS.map((way) => (way === 'up' ? BL_WORDS.goForIt : '')), SWIPE);
+    if (canFlick && looseLive(curr) && curr.timeMs - curr.loose!.sinceMs >= cfg().next.bl.recover.afterMs && !hidden) drawPadCalls(hud.overlay, padCentre(), PAD_WAYS.map((way) => (way === 'up' ? BL_WORDS.goForIt : '')), SWIPE);
     if (controlsOn && rushed.hurry) drawPadCalls(hud.overlay, padCentre(), PAD_WAYS.map((way) => (way === 'up' ? AW.labels.hurry : way === 'down' && rushed.spike ? AW.labels.spike : '')), SWIPE);
     const catching = controlsOn && !hidden ? catchNow() : null;
     if (catching) drawPadCalls(hud.overlay, padCentre(), catchPadWords(PAD_WAYS, catching), SWIPE);
@@ -4683,7 +4683,12 @@ export function runGame(
     }
     if (aiming && aiming.key === null) return release(now);
     // Your fumble is loose (`next.bl`): a tap or a flick, on the d-pad or anywhere off the dial, sends your nearest man for it.
-    if (looseLive(curr) && yours() && t) return queueMove({ move: BL_GO });
+    if (looseLive(curr) && yours() && t) {
+      // Not a thumb back on the run stick, nor one that was only resting.
+      const c = dialCentre(), dial = Math.hypot(t.x - c.x, t.y - c.y) <= T.dial.grabRadiusPx;
+      if (!dial && classifyGesture([...t.samples, { ...p, at: now }], T.tapMaxMs, T.tapMaxMovePx, MV.gestures)) queueMove({ move: BL_GO });
+      return;
+    }
     if (curr.yac && yours() && t) {
       // Off the dial while carrying: a tap pitches it; a flick is a move, read as the finger lifts (timed from when it
       // started to move, so resting it until the moment is right still flicks); a resting thumb does nothing.
