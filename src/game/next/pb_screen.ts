@@ -1,0 +1,69 @@
+/**
+ * New plays on the game screen (lane PB): the picker's list, the read cue and the words. Pure; `screen.ts` calls it.
+ * With the feature off every function gives what the screen had before.
+ */
+import { bookOf, optionCallOf, optionKeyOf, type PlayDef, type PlayState, type ResolvedConfig } from '../../../engine/src';
+import { DEFAULT_NEXT_PB } from '../../../engine/src/config/next/pb';
+
+export interface OptionCueConfig {
+  /** Over the key until he can be read, and all the way at levels without the answer. */
+  read: string;
+  /** What to do, by what the key did. */
+  give: string;
+  keep: string;
+  throwIt: string;
+  /** The answer shows while the guide for the play's kind is at least this (`guideOpacity`: Rookie 1 … Hall of Fame 0). */
+  answerFrom: number;
+  /** Below this guide there is no cue at all. */
+  cueFrom: number;
+  /** The tag's look (as `HIGHLIGHT.tag`) and its height over his head, yards. */
+  tag: { text: string; back: string; edge: string; font: string };
+  goTag: { text: string; back: string; edge: string; font: string };
+  aboveYds: number;
+  hints: { read: string; rpo: string; liveRead: string; liveRpo: string };
+}
+
+export const OPTION_CUE: OptionCueConfig = {
+  read: 'READ',
+  give: 'GIVE',
+  keep: 'KEEP',
+  throwIt: 'THROW',
+  answerFrom: 0.75,
+  cueFrom: 0.01,
+  tag: { text: '#101215', back: 'rgba(255,255,255,0.92)', edge: 'rgba(0,0,0,0.35)', font: '700 11px system-ui, sans-serif' },
+  goTag: { text: '#06210f', back: 'rgba(92,232,138,0.96)', edge: 'rgba(0,0,0,0.35)', font: '800 12px system-ui, sans-serif' },
+  aboveYds: 2.6,
+  hints: {
+    read: 'Tap HIKE · watch the man marked READ · he crashes: push the stick to keep it · he waits: let it go',
+    rpo: 'Tap HIKE · watch the man marked READ · he comes up: tap a dot to throw · he drops: let it go',
+    liveRead: 'He crashes: push the stick · he waits: hands off',
+    liveRpo: 'He comes up: tap a dot · he drops: hands off',
+  },
+};
+
+/** The plays a picker offers: the engine's book, with the added plays in games that keep no league book. */
+export const pickerBook = (config: ResolvedConfig, quick: boolean): PlayDef[] => (quick ? bookOf(config) : config.plays.entries);
+
+/** An added play's kind by id (for the difficulty that applies), or `undefined`. */
+export const pbKind = (id: string): PlayDef['type'] | undefined => DEFAULT_NEXT_PB.entries.find((e) => e.id === id)?.type;
+
+/** The man to read and what to say over him now, or `null` when there is nothing to read. */
+export function optionCue(state: PlayState, config: ResolvedConfig, guide: number, c: OptionCueConfig = OPTION_CUE): { id: string; text: string; go: boolean } | null {
+  if (guide < c.cueFrom) return null;
+  if (state.phase === 'presnap') {
+    const key = optionCallOf(state) ? optionKeyOf(state) : null;
+    return key ? { id: key.id, text: c.read, go: false } : null;
+  }
+  const o = state.option;
+  if (state.phase !== 'live' || !o || o.keyId === null || o.stage !== 'ride' || state.ball.status !== 'held') return null;
+  const shown = state.timeMs - (state.snapTimeMs ?? state.timeMs) >= config.next.pb.option.tellMs;
+  if (!shown || guide < c.answerFrom) return { id: o.keyId, text: c.read, go: false };
+  return { id: o.keyId, text: o.plan === 'sit' ? c.give : o.kind === 'read' ? c.keep : c.throwIt, go: true };
+}
+
+/** The hint for an option play lined up or live (`null`: the screen's own). */
+export function optionHint(state: PlayState, c: OptionCueConfig = OPTION_CUE): string | null {
+  const o = optionCallOf(state);
+  if (!o) return null;
+  return state.phase === 'presnap' ? (o.kind === 'read' ? c.hints.read : c.hints.rpo) : o.kind === 'read' ? c.hints.liveRead : c.hints.liveRpo;
+}
