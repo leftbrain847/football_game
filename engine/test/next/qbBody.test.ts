@@ -3,7 +3,7 @@ import {
   createLog, createPlay, fromJsonl, holder, inputsFromLog, launch, recordTick, runPlay, scatter, step, toJsonl,
   type PlayerInput, type PlayState, type ResolvedConfig, type SimEvent, type Vec,
 } from '../../src';
-import { footing, hitShare, throwBody, type ThrowBody } from '../../src/sim/next/qb_body';
+import { qbFooting, qbHitShare, throwBody, type ThrowBody } from '../../src/sim/next/qb_body';
 import { SETUP, fullConfig, idle } from '../helpers';
 
 const ON = { next: { qb: { enabled: true } } } as const;
@@ -77,8 +77,8 @@ describe('accuracy from the passer’s body (next.qb)', () => {
     const s = at({ x: 0, y: 0 }, { rusherAt: { x: 0, y: 3 } });
     const id = s.line!.rushers[0]!;
     const coming = { ...s, disks: s.disks.map((d) => (d.id === id ? { ...d, vel: { x: 0, y: -7 } } : d)) };
-    expect(hitShare(s, holder(s)!, 250, person)).toBe(0);
-    expect(hitShare(coming, holder(coming)!, 250, person)).toBeGreaterThan(0.5);
+    expect(qbHitShare(s, holder(s)!, 250, person)).toBe(0);
+    expect(qbHitShare(coming, holder(coming)!, 250, person)).toBeGreaterThan(0.5);
   });
 
   it('a calm passer loses less than a jumpy one', () => {
@@ -107,9 +107,9 @@ describe('accuracy from the passer’s body (next.qb)', () => {
     const calm = fullConfig({ qb: { policy: 'player' }, line: { sack: { chancePerTick: 0, perTackling: 0, perElusiveness: 0 } }, ...ON });
     const still = idle(step(s0, [{ type: 'qbMove', x: 0, y: 0 }], calm), 40, calm);
     expect(still.phase).toBe('live');
-    expect(footing(still, holder(still)!, calm)).toBe(1);
+    expect(qbFooting(still, holder(still)!, calm)).toBe(1);
     const rolling = idle(step(s0, [{ type: 'qbMove', x: 1, y: 0 }], person), 12, person);
-    expect(footing(rolling, holder(rolling)!, person)).toBe(0);
+    expect(qbFooting(rolling, holder(rolling)!, person)).toBe(0);
     const thrown = step(rolling, [{ type: 'throwAt', x: rolling.spotX - 10, y: rolling.losY + 12 }], person);
     expect(thrown.events.find((e) => e.type === 'throw')).toMatchObject({ platform: 'across' });
   });
