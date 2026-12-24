@@ -256,9 +256,13 @@ import { smartPlay } from '../../game/next/ao_calls';
 import { optionCue, optionHint, OPTION_CUE, pbKind, pickerBook } from '../../game/next/pb_screen';
 import { StaminaTrack, windedWord } from '../../game/next/wx_stamina';
 import { NEXT_PT } from '../../game/next/pt';
-import { QUICK_REPLAY_WORDS, QuickReplay } from './presentation/quick_replay';
 import { drawHas } from '../../game/next/drawing';
 import { DEFAULT_LINE_CONTROLS as LC, defensePad, defensePadWords, flickKeeps, hotRoute, keepMove, lineManOf, mikeMove, protectionMarks, showMove, slideMove, snapAfterCall, type LineMove } from '../../game/next/ps_controls';
+import { QUICK_REPLAY_WORDS, QuickReplay, type SavedReplay } from './presentation/quick_replay';
+import { topPlayScore, DEFAULT_TOP_PLAY } from '../../game/presentation/top_play';
+import { cardEl, CardDeck } from './presentation/deck';
+import { replayCaption } from '../../game/presentation/replay_caption';
+import { betweenPlays, DEFAULT_BETWEEN_PLAYS, noteSnap, startBetween } from '../../game/presentation/between_plays';
 import { loadNext, nextPanel, saveNext } from './next/panel';
 import { BC_GAUGE, stumbleCallout } from '../../game/next/bc';
 import { drawBalance } from './next/bc_draw';
@@ -1100,6 +1104,11 @@ export function runGame(
   // Game-day presentation (src/game/next/pt.ts): the quick replay after a big play, on this field, from those frames.
   const ptOn = (): boolean => nextHas(nextGame, NEXT_PT.id, [NEXT_PT]);
   let replayer: QuickReplay | null = null;
+  // The best snap drawn so far, to show again at the half and at the end.
+  let top: { score: number; saved: SavedReplay; seed: number } | null = null;
+  // The cards between plays (src/game/presentation/between_plays.ts): followed all game, shown only while it's on.
+  let between = startBetween(game.log, game.series.plays);
+  const deck = new CardDeck();
   // Whether this game's final whistle has been reported (`onFinal` fires once per game).
   let credited = false;
   // Every event of the play under way (each step's), for the franchise box score.
@@ -2444,6 +2453,30 @@ export function runGame(
       showFinal();
     }
     refreshScore();
+    showBetween();
+  }
+
+  /** The card rules under this league's quarters and downs. */
+  const betweenCfg = () => ({ ...DEFAULT_BETWEEN_PLAYS, story: { ...DEFAULT_BETWEEN_PLAYS.story, quarters: cfg0Of().clock.quarters, lastDown: sport.series.downsPerSeries } });
+
+  /** The cards for the snap being called (none in the hurry-up, a lesson or a rep). */
+  function showBetween(): void {
+    const calling = stage.kind === 'call' || (stage.kind === 'theirs' && stage.step === 'call') || (watching && (stage.kind === 'presnap' || stage.kind === 'theirs'));
+    // Watching a league game, the log runs a step ahead of the picture: a card would tell the play before it is drawn.
+    if (!calling || tut || repRun || qrGo || (lg && watching)) return deck.clear();
+    if (game.log.length === 0 && between.snaps > 0) between = startBetween();
+    // The men as they line up today, the hurt left out.
+    const hurt = new Set(lg ? lg.view().injuries.map((x) => x.id) : []);
+    const ls = ptOn() ? pauseLineups() : null;
+    const b = betweenPlays(between, game, ls && [withoutPlayers(ls[0], hurt), withoutPlayers(ls[1], hurt)], betweenCfg());
+    // The same snap again (Change play): what is up stays up.
+    if (b.next === between) return;
+    between = b.next;
+    if (!ptOn() || game.hurry || b.cards.length === 0) return deck.clear();
+    // Over the field, under the HUD's sheets.
+    if (!deck.root.isConnected) hud.phone.insertBefore(deck.root, hud.pad);
+    const colors = [home.palette.primary, away.palette.primary] as const;
+    deck.play(b.cards.map((c) => ({ ms: c.ms, make: () => cardEl(c, colors) })));
   }
 
   /**
@@ -2463,7 +2496,13 @@ export function runGame(
       qrGo = null;
       enter(s);
     };
-    hud.controls(quarterCard(r, () => qrGo?.()));
+    const card = quarterCard(r, () => qrGo?.());
+    // The half's report offers its top play too.
+    if (q === cfg0Of().clock.quarters / 2) for (const b of topPlayButton(() => {
+      hud.controls(card);
+      card.querySelector<HTMLElement>('.qr-go')?.focus({ preventScroll: true });
+    })) card.appendChild(b);
+    hud.controls(card);
     return true;
   }
 
@@ -2675,6 +2714,7 @@ export function runGame(
   const carrierFor = (id: string): string | undefined => (carrier && carrier.play === id ? carrier.id : undefined) ?? carrierIdOf(designOf(id)?.program);
   /** Call a play at the line, naming its carrier so a designed or chosen non-back carry is honoured live. */
   function callNow(id: string): void {
+    if (!watching) deck.clear();
     const carrierId = carrierFor(id);
     applyNow({ type: 'callPlay', playId: id, ...(carrierId !== undefined ? { carrierId } : {}) });
   }
@@ -2765,6 +2805,7 @@ export function runGame(
   }
 
   function onSnapped(): void {
+    deck.clear();
     snapMs = curr.snapTimeMs ?? curr.timeMs;
     selectedId = null;
     stage = advance(stage, { type: 'snapped' });
@@ -2842,9 +2883,12 @@ export function runGame(
     rushes = null;
     // Before the game moves on: rest is measured from the game this snap was played in.
     stamina.whistle(np, game);
-    const down = game.series.drive.down, clockWas = game.clock ?? null;
+    const { down, distance, yardsToGoal } = game.series.drive, clockWas = game.clock ?? null, trying = !!game.try;
+    // A watched league snap is the sim's: its step is in the log before it is drawn, so it isn't followed snap by snap.
+    const followed = !trying && (!lg || !!lgMine);
     const r = finishPlay(curr);
     whistledAt = now;
+    if (followed) between = noteSnap(between, { offense: r.offense, down, distance, yardsToGoal, yards: r.yards, outcome: r.outcome, kind: curr.call.type, start: clockWas, after: game.clock ?? null }, game.log, betweenCfg());
     // A flip is for the one snap: the next picker draws the plays as drawn.
     flip = false;
     carrier = null;
@@ -2857,12 +2901,12 @@ export function runGame(
       venue.stadium.cheer(1);
       cheerUntil = now + C.cheerMs;
     }
-    if (ptOn()) offerReplay(r, down, spiked, clockWas);
     const good = r.offense === 0 ? ['touchdown', 'firstDown'].includes(r.outcome) || r.yards >= 4 : ['interception', 'fumbleLost', 'turnoverOnDowns', 'safety'].includes(r.outcome) || r.yards <= 0;
     const bad = r.offense === 0 ? ['interception', 'fumbleLost', 'turnoverOnDowns', 'safety'].includes(r.outcome) || r.yards < 0 : r.outcome === 'touchdown' || r.outcome === 'firstDown';
     const who = r.offense === 1 ? `${away.abbreviation}: ` : '';
     // Your stop gets the credit; with franchise rosters, so do the players who made the play.
     const words = spiked ? { headline: AW.words.spiked, detail: AW.words.spikedDetail } : curr.result ? describePlay(curr.result, r.outcome, r.yards, { onField: np.onField, you: r.offense === 1 ? humanId : null }) : r;
+    if (ptOn()) offerReplay(r, down, spiked, clockWas, words.headline);
     hud.showBanner(`${who}${words.headline}`, withClockNote([words.detail, lg ? lgAfter : ''].filter(Boolean).join(' · ')), good ? 'good' : bad ? 'bad' : 'plain', F.resultHoldMs);
     // The coaching note: a quiet line after your snaps (your throws and your carrier's moves), when it's on.
     if (COACH.inGames && r.offense === 0 && !watching && !spiked) {
@@ -2887,14 +2931,39 @@ export function runGame(
   const nextButton = (text: string): HTMLElement => el('button', { className: `next${landscape() && rushNow().hurry && padCentre().x > viewport().w / 2 ? ' other-side' : ''}`, text, onClick: () => goOn() });
 
   /** The snap just whistled, to the quick replay: it says whether it earns one. */
-  function offerReplay(r: PlayRecord, down: number, spiked: boolean, was: GameState['clock']): void {
+  function offerReplay(r: PlayRecord, down: number, spiked: boolean, was: GameState['clock'], headline: string): void {
     replayer ??= newQuickReplay();
+    const events = [...tape];
     const row = frames.rows[frames.rows.length - 1], drawn = row === undefined ? undefined : frames.frames(row);
     // The quarter it was played in: by now the clock may stand at the start of the next one.
     const now = game.clock, ending = !!was && (was.quarter === cfg0Of().clock.quarters / 2 || was.quarter >= cfg0Of().clock.quarters);
-    replayer.offer({ outcome: r.outcome, yards: r.yards, events: tape, down, hurry: !!game.hurry || spiked, halfLeftS: !ending ? null : now && now.quarter === was!.quarter ? now.secondsLeft : 0 },
+    const own = drawn && drawn[drawn.length - 1] === curr ? drawn : null, played = np;
+    const caption = (id: string) => replayCaption({ id, name: played.onField[id] ? shortName(played.onField[id]!) : null, headline, outcome: r.outcome, yards: r.yards, events, states: own ?? [] });
+    // Another game's (Play again) is not this one's.
+    if (game.series.plays <= 1 || top?.seed !== game.seed) top = null;
+    const reg = cfg0Of().clock.quarters, score = topPlayScore({ outcome: r.outcome, yards: r.yards, events, margin: Math.abs(game.series.score[0] - game.series.score[1]), leftS: !was ? null : was.quarter > reg ? 0 : was.quarter === reg ? was.secondsLeft : null });
+    if (!spiked && score >= DEFAULT_TOP_PLAY.min && score > (top?.score ?? 0)) {
+      const saved = replayer.keep({ events, yards: r.yards }, own, cfg(), caption);
+      if (saved) top = { score, saved, seed: game.seed };
+    }
+    replayer.offer({ outcome: r.outcome, yards: r.yards, events, down, hurry: !!game.hurry || spiked, halfLeftS: !ending ? null : now && now.quarter === was!.quarter ? now.secondsLeft : 0 },
       // Only this snap's own frames (a snap the log refused keeps none).
-      drawn && drawn[drawn.length - 1] === curr ? drawn : null, cfg());
+      own, cfg(), caption);
+  }
+  /** "Top play ▸" for a card that waits for you anyway (the half's report, the final); `back` puts the card up again. */
+  function topPlayButton(back: () => void): HTMLElement[] {
+    const best = top;
+    if (!ptOn() || !best || best.seed !== game.seed || !replayer) return [];
+    return [el('button', { className: 'ghost top-play', text: QUICK_REPLAY_WORDS.topButton, onClick: (e?: Event) => {
+      e?.stopPropagation?.();
+      const cast = field.cast();
+      hud.controls();
+      replayer!.show(best.saved, () => {
+        // The men who were standing there, where they stood.
+        field.replayFrom(currV, cast);
+        back();
+      });
+    } })];
   }
   function newQuickReplay(): QuickReplay {
     const layer = el('div', { className: 'qrp-layer' });
@@ -2907,7 +2976,8 @@ export function runGame(
       onStart: () => {
         hud.hideBanner();
         hud.root.classList.add('replaying');
-        if (!watching) hud.controls(nextButton(QUICK_REPLAY_WORDS.skip));
+        if (replayer?.showing) hud.controls(el('button', { className: 'next', text: QUICK_REPLAY_WORDS.skip, onClick: () => replayer?.finish() }));
+        else if (!watching) hud.controls(nextButton(QUICK_REPLAY_WORDS.skip));
       },
       // Back to the game's camera with a cut, not a glide from where the replay stood.
       onStop: () => {
@@ -3405,6 +3475,7 @@ export function runGame(
           })]),
           el('button', { className: 'ghost', text: 'Menu', onClick: () => quit() }),
         ]),
+        ...topPlayButton(showFinal),
       ]),
     );
   }
@@ -3565,7 +3636,8 @@ export function runGame(
       snapNow();
     }
     // A count under way, or a finger on the d-pad, holds the result up for the next press.
-    if (replayer?.busy && whistledAt !== null && !devPaused) {
+    if (replayer?.showing) replayer.tick(now, 0, true, true);
+    else if (replayer?.busy && whistledAt !== null && !devPaused) {
       // It neither starts nor ends under a count or a finger on the d-pad: the hurry-up comes first.
       if (replayer.tick(now, now - whistledAt, endSeen(now), !rushCounting(rushes, now, AW) && padTouches.size === 0)) goOn();
     } else if (whistledAt !== null && !devPaused && !repRun && !rushCounting(rushes, now, AW) && !(stage.kind === 'result' && padTouches.size > 0) && (stage.kind === 'result' || (stage.kind === 'theirs' && stage.step === 'result'))) {
@@ -3779,7 +3851,8 @@ export function runGame(
     hud.drawDial(null, null, T.dial.radiusPx, dpr());
     if (watching || !rushed.hurry) return;
     const lit = padLitAt(padLast, performance.now(), C.pad);
-    hud.drawPad(padCentre(), PAD_ARMS, C.pad, true, lit?.arm ?? null, lit?.t ?? 0);
+    // Dimmed: the picture is behind it, and its two words still say what it does.
+    hud.drawPad(padCentre(), PAD_ARMS, C.pad, false, lit?.arm ?? null, lit?.t ?? 0);
     drawPadCalls(hud.overlay, padCentre(), PAD_WAYS.map((way) => (way === 'up' ? AW.labels.hurry : way === 'down' && rushed.spike ? AW.labels.spike : '')), SWIPE);
   }
 
@@ -4106,6 +4179,8 @@ export function runGame(
     sound.unlock();
     if (onControl(e)) return;
     if (kick.active) return kick.down(e.pointerId, local(e), performance.now());
+    // A top play being shown, or a replay while watching, takes the press; its click ends it (`skipReplay`).
+    if (replayer?.showing || (watching && replayer?.drawing)) return;
     // The demo throws: a press anywhere ends them. A press off the dial goes on as itself (a thumb already on the QB
     // pulls a throw); one on the dial is only the skip (it would grab the dial: a scramble).
     if (demoMs !== null) {
@@ -4143,7 +4218,7 @@ export function runGame(
       return;
     }
     // A press before the ending has been seen (a flick or steer the whistle beat) does nothing (`endingSeen`).
-    if (stage.kind === 'result' || (stage.kind === 'theirs' && stage.step === 'result')) return void (endSeen() && goOn());
+    if (stage.kind === 'result' || (stage.kind === 'theirs' && stage.step === 'result')) return void (!replayer?.drawing && endSeen() && goOn());
     if (defending()) {
       if (curr.phase === 'presnap') {
         if (lineCallsOn() && linePad === null && within(p, padCentre(), PL.radiusPx.moves)) {
@@ -4667,6 +4742,14 @@ export function runGame(
       }
       return;
     }
+    // A top play from a card: the same keys skip it; the card behind it hears none.
+    if (replayer?.showing) {
+      if (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape') {
+        e.preventDefault();
+        if (!e.repeat) replayer.finish();
+      }
+      return;
+    }
     // The two-thumbs card: Enter, Space or Esc does what a tap on it does (snaps the play).
     if (hud.thumbsOpen) {
       if (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape') {
@@ -4866,6 +4949,16 @@ export function runGame(
     sendSteer();
   }
 
+  /** A tap on a replay skips it: on the click, so what comes up under the finger (a play's card, Menu) is not what the tap lands on. */
+  function skipReplay(e: Event): void {
+    if (!replayer?.drawing && !replayer?.showing) return;
+    // A press on the d-pad is the hurry-up's (`rushLift`), and a button's is its own.
+    if (onControl(e) || ('clientX' in e && rushNow().hurry && within(local(e as PointerEvent), padCentre(), PL.radiusPx.moves))) return;
+    e.stopPropagation();
+    if (replayer.showing) replayer.finish();
+    else goOn();
+  }
+  hud.pad.addEventListener('click', skipReplay);
   hud.pad.addEventListener('pointerdown', down);
   hud.pad.addEventListener('pointermove', move);
   hud.pad.addEventListener('pointerup', up);
@@ -4888,6 +4981,7 @@ export function runGame(
   function stop(): void {
     if (stopped) return;
     stopped = true;
+    deck.clear();
     closeSave?.();
     cancelAnimationFrame(raf);
     clearPress();

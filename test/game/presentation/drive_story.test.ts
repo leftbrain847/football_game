@@ -138,14 +138,14 @@ describe('driveCard', () => {
   it('uses singular words for one', () => {
     const card = driveCard(story(snap({ yards: 1, yardsToGoal: 1, outcome: 'touchdown' })));
     expect(card?.stats).toEqual([{ value: '1', label: 'play' }, { value: '1', label: 'yard' }]);
-    expect(card?.detail).toEqual(['1 run · 0 passes · 1 first down', 'Longest: 1-yd run']);
+    expect(card?.detail).toEqual(['1 run · 1 first down', 'Longest: 1-yd run']);
     expect(driveCard(story(snap({ yards: -1, outcome: 'safety', kind: 'pass' })))?.stats[1]).toEqual({ value: '-1', label: 'yard' });
   });
 
   it('names no longest gain when nothing gained', () => {
     const card = driveCard(story(...three({ yards: 0, kind: 'pass' })), { by: 'punt' });
     expect(card?.biggest).toBeNull();
-    expect(card?.detail).toEqual(['0 runs · 3 passes · 0 first downs']);
+    expect(card?.detail).toEqual(['3 passes']);
   });
 
   it('leaves the time out without a clock, or with a clock missing on any snap', () => {
