@@ -141,6 +141,39 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 ### PT
 - Nothing merged yet.
 
+### BL
+- Nothing merged yet.
+
+### PU
+- Nothing merged yet.
+
+### RF
+- Nothing merged yet.
+
+### MQ
+- Nothing merged yet.
+
+### ST
+- Nothing merged yet.
+
+### BZ
+- Nothing merged yet.
+
+### FX
+- Nothing merged yet.
+
+### RD
+- Nothing merged yet.
+
+### TR
+- Nothing merged yet.
+
+### PL
+- Nothing merged yet.
+
+### PD
+- Nothing merged yet.
+
 ## Next
 - A design naming a non-back carrier (`carrierIdOf(program)`, league area) is drawn right on its picker card (`diagram.ts` `runLine`/`playDiagram` take `carrierId`), but the screen's live `applyNow({ type: 'callPlay' ... })` calls don't pass `carrierId` yet, so played live it falls back to the first back: pass it where a designed play is called.
 - Q1 part 2 (J's controls spec): a one-finger swipe turns the camera before and after the snap, beside the dial. None exists today. Conflicts to settle: before the snap one finger taps receivers (routes) and HIKE; while carrying, a flick anywhere off the run stick is a move (`classifyGesture`), and with the slingshot a pull starts anywhere. J's "the moves pad absorbs the runner's moves" suggests moves come only from the pad on a pass, freeing the field for the swipe; drive it through `turnYaw` (a swipe px → degrees config).
