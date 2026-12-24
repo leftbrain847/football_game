@@ -86,6 +86,7 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 
 ### BC
 - Stumble (item 3): the `stumble` event plays the kit's `stumble` / `stumble_l` by side, ends on `recover`, and a fall plays `fall_forward` with no tackle pair (`stumbleFall` in `motion_pick.ts`: the credited tackler may be yards away). Words and the balance gauge: `src/game/next/bc.ts`, drawn by `drawStumble` (screen.ts, `next/bc_draw.ts`) at the runner and round the stick. Tests: `test/game/next/bc.test.ts`.
+- Chains (item 4): same presses; `chainWord` adds ×2 to a won move's word, `freezeCallout` says a man froze. The hesitation is the two-speed stick's inner ring, then out.
 
 ### QB
 - Nothing merged yet.
@@ -176,7 +177,7 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Nothing merged yet.
 
 ### PD
-- Nothing merged yet.
+- A press and a switch in the same tick: mid-play `takeDefender` (screen.ts) leaves the state to the next tick, so the dive stays with the man who pressed it and the logged snap replays. Test: `test/game/switch_after_press.test.ts`.
 
 ## Next
 - A design naming a non-back carrier (`carrierIdOf(program)`, league area) is drawn right on its picker card (`diagram.ts` `runLine`/`playDiagram` take `carrierId`), but the screen's live `applyNow({ type: 'callPlay' ... })` calls don't pass `carrierId` yet, so played live it falls back to the first back: pass it where a designed play is called.
