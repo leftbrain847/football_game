@@ -140,7 +140,10 @@ export function pursuitPlan(state: PlayState, chasing: readonly Stone[], personI
 
   // The last man: the deepest free one in front of the carrier (a yard or two deeper doesn't take the job from him).
   const front = up.filter((r) => r.d.pos.y > carrier.pos.y);
-  const last = best(front, (r) => -(r.d.pos.y + 10 * keep(r, 'last')));
+  const deepest = best(front, (r) => -(r.d.pos.y + 10 * keep(r, 'last')));
+  // Nobody is last while a teammate still reading the run (or playing his fit) stands behind him.
+  const behind = deepest && state.disks.some((d) => d.side === 'defense' && !d.dormant && !d.block && d.pos.y > deepest.d.pos.y && !chasing.some((c) => c.id === d.id));
+  const last = behind ? undefined : deepest;
   const others = up.filter((r) => r !== last);
   if (last) jobs[last.d.id] = 'last';
 

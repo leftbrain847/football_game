@@ -164,6 +164,11 @@ describe('the last man', () => {
     expect(p.x).toBeLessThan(26);
     expect(p.speed).toBeLessThan(pointOf(s, 'd1', fast).speed);
   });
+  it('nobody is last while a teammate still reading the run is behind him', () => {
+    const s = field(on, UP, [{ at: { x: 28, y: 46 } }, { at: { x: 26, y: 60 } }]);
+    expect(pursuitPlan(s, chasersOf(s, on).filter((d) => d.id === 'd0'), undefined, on)!.jobs).toEqual({ d0: 'force' });
+    expect(jobsOf(s)).toEqual({ d0: 'force', d1: 'last' });
+  });
   it('with no help coming he makes the tackle', () => {
     const s = alone({ at: { x: 26, y: 20 } });
     expect(pointOf(s, 'd0').y).toBeLessThan(46.01);
