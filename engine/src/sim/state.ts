@@ -10,6 +10,7 @@ import type { MoveKind } from '../config/moves';
 import type { DecisionRecord, Tendencies } from '../config/learning';
 import type { Vec } from '../math/vec';
 import type { Platform } from './next/qb_body';
+import type { PumpState } from './next/qb_pump_bite';
 import type { QbDecision } from '../policies/qbPolicy';
 
 export const PHASES = ['presnap', 'live', 'resolved'] as const;
@@ -158,6 +159,8 @@ export type SimEvent =
   | { type: 'sack'; rusherId: string; qbId: string; timeMs: number; yards: number }
   | { type: 'handoff'; fromId: string; toId: string; timeMs: number }
   | { type: 'scramble'; qbId: string; timeMs: number }
+  /** A pump fake at `target` (`next.qb` on only): the defenders who bit. */
+  | { type: 'pumpFake'; target: Vec; bit: string[]; timeMs: number }
   | { type: 'directSnap'; toId: string; timeMs: number }
   /** The carrier is brought down (`yards` = where the ball is spotted, from the LOS). */
   | { type: 'tackle'; tacklerId: string; carrierId: string; timeMs: number; yards: number }
@@ -274,6 +277,8 @@ export interface QbState {
   move?: Vec;
   /** Absolute ms his feet got set, `null` while he moves (`next.qb` on only). */
   setSinceMs?: number | null;
+  /** His last pump fake this down (`next.qb` on only). */
+  pump?: PumpState;
 }
 
 /** The carry after a catch or a handoff. */
