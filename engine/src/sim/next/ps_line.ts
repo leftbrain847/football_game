@@ -19,10 +19,10 @@ import { ratingDelta } from '../ratings';
 import { rushersOf } from '../trenches';
 import { compareIds, isReceiver, passerOf, type LineState, type PlayState, type Stone } from '../state';
 
-export const LINE_CALLS = ['slide', 'keepIn', 'mike', 'shift', 'corners', 'showBlitz'] as const;
+export const LINE_CALLS = ['slide', 'keepIn', 'mike', 'shift', 'corners', 'showBlitz', 'hardCount'] as const;
 export type LineCallKind = (typeof LINE_CALLS)[number];
 
-/** `dir`: slide and shift -1 left, 1 right (the offense's left and right), 0 none; corners -1 press, 1 off, 0 as called; keepIn and showBlitz 1 on, 0 off. */
+/** `dir`: slide and shift -1 left, 1 right (the offense's left and right), 0 none; corners -1 press, 1 off, 0 as called; keepIn and showBlitz 1 on, 0 off. hardCount: `id` is which count of this snap it is ('1', '2'), so the same one never works twice. */
 export type LineCallInput = { type: 'lineCall'; call: LineCallKind; id: string | null; dir: -1 | 0 | 1 };
 
 /** The calls in force on this snap. */
@@ -35,6 +35,9 @@ export interface AtLine {
   corners: -1 | 0 | 1;
   /** Linebackers walked up to show blitz (none: not showing). */
   show: readonly string[];
+  /** Hard counts called on this snap, and the men who jumped at the last, until when each is on his way (absent: none). */
+  counts?: number;
+  jumped?: readonly { id: string; untilMs: number }[];
   /** Corners who won their hands at the snap, the man each has and until when he is held (absent: none). */
   jams?: readonly { by: string; on: string; untilMs: number }[];
   /** Where each defender stood before anyone was moved. */
@@ -64,6 +67,7 @@ export function canLineCall(state: PlayState, input: LineCallInput, config: Reso
     case 'mike': return state.call.type === 'pass' && (input.id === null || state.disks.some((d) => d.id === input.id && d.side === 'defense' && d.role === 'LB'));
     case 'shift': return state.disks.some((d) => d.role === 'DL');
     case 'corners': return state.disks.some((d) => d.role === 'CB');
+    case 'hardCount': return Number(input.id) === (state.atLine?.counts ?? 0) + 1 && Number(input.id) <= config.next.ps.count.max;
     case 'showBlitz': return state.disks.some((d) => d.side === 'defense' && d.role === 'LB');
   }
 }
@@ -81,6 +85,15 @@ export function applyLineCall(state: PlayState, input: LineCallInput, config: Re
     }
     case 'shift': return lineUp(state, { ...a, shift: input.dir }, config);
     case 'corners': return lineUp(state, { ...a, corners: input.dir }, config);
+    case 'hardCount': {
+      const C = config.next.ps.count, n = (a.counts ?? 0) + 1;
+      const jumped = state.disks.flatMap((d) => {
+        if (d.side !== 'defense' || (d.role !== 'DL' && d.pos.y - state.losY > config.next.ps.show.depthYds + 0.5)) return [];
+        const odds = (C.jump - C.perAwareness * ratingDelta(d, 'awareness', config.ratings)) * C.again ** (n - 1);
+        return lineDraw(state.rng, `${d.id}|count${n}`) < odds ? [{ id: d.id, untilMs: state.timeMs + C.jumpMs }] : [];
+      });
+      return { ...state, atLine: { ...a, counts: n, jumped } };
+    }
     case 'showBlitz': return { ...state, atLine: { ...a, show: input.dir === 1 ? showersOf(state, config) : [] } };
   }
 }
@@ -143,7 +156,10 @@ function lineDraw(rng: number, key: string): number {
  */
 export function preSnapSpot(d: Stone, state: PlayState, rushers: () => readonly string[], config: ResolvedConfig): Vec | null {
   const C = config.next?.ps;
-  if (!C?.enabled || d.role !== 'LB') return null;
+  if (!C?.enabled) return null;
+  // He jumped at the hard count: over the line, then back to his spot.
+  if (state.atLine?.jumped?.some((j) => j.id === d.id && j.untilMs > state.timeMs)) return { x: d.home.x, y: state.losY - C.count.overYds };
+  if (d.role !== 'LB') return null;
   // His `home` stays his own, so who blitzes and who has which zone don't change with the look.
   const shown = state.atLine?.show ?? [], i = shown.indexOf(d.id);
   if (i >= 0) return showSpot(i, shown.length, state, config);
@@ -155,6 +171,10 @@ export function preSnapSpot(d: Stone, state: PlayState, rushers: () => readonly 
   const side = d.home.x < state.spotX ? -1 : 1;
   return { x: state.spotX + side * Math.max(C.show.gapYds, Math.abs(d.home.x - state.spotX) / 2), y: state.losY + C.show.depthYds };
 }
+
+/** Whether this man is over the line, or on his way back, after a hard count: the line doesn't hold him then. */
+export const jumping = (state: Pick<PlayState, 'atLine' | 'phase' | 'timeMs'>, id: string): boolean =>
+  state.phase === 'presnap' && !!state.atLine?.jumped?.some((j) => j.id === id);
 
 /** At the snap: an engine-run offense that was shown blitz may keep its back in (`show.keepBack`). */
 export function answerShow(state: PlayState, config: ResolvedConfig): PlayState {
@@ -178,6 +198,8 @@ export function firstSteps(state: PlayState, config: ResolvedConfig): PlayState 
     const coming = rushersOf(state, config);
     for (const id of a.show) if (!coming.includes(id)) slow.set(id, C.show.sellMs);
   }
+  // Caught jumping: off balance (over the line, he is offside where flags are on).
+  for (const j of a.jumped ?? []) if (j.untilMs + C.count.backMs > state.timeMs) slow.set(j.id, C.count.offBalanceMs);
   if (a.corners < 0 && !config.next.mn.enabled) {
     const wide = state.disks.filter((d) => isReceiver(d) && d.path?.kind === 'route');
     for (const c of state.disks) {
@@ -273,9 +295,12 @@ export function protection(state: PlayState, rushers: readonly string[], line: r
  */
 export function shedScale(state: Pick<PlayState, 'atLine' | 'line'>, rusherId: string, config: ResolvedConfig): number {
   const mike = config.next?.ps?.enabled ? state.atLine?.mike : null;
-  if (!mike || state.line?.mode !== 'pass') return 1;
+  if (state.line?.mode !== 'pass' || !config.next?.ps?.enabled) return 1;
+  // They heard the hard count and nobody bit: they are sitting on the snap.
+  const sat = state.atLine?.counts && !state.atLine.jumped?.length ? config.next.ps.count.satShedFactor : 1;
+  if (!mike) return sat;
   const P = config.next.ps.protect;
-  return !state.line.rushers.includes(mike) ? P.missShedFactor : mike === rusherId ? P.mikeShedFactor : P.countShedFactor;
+  return sat * (!state.line.rushers.includes(mike) ? P.missShedFactor : mike === rusherId ? P.mikeShedFactor : P.countShedFactor);
 }
 
 /** Each live tick: once `releaseMs` is up with every rusher blocked, a kept-in man with nobody of his own (idle, or the second man on a double team) lets himself out as the checkdown. */

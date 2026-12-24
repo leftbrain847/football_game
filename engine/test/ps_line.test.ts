@@ -200,6 +200,40 @@ describe('the defense at the line', () => {
   });
 });
 
+describe('the hard count', () => {
+  const you = cfgOf(call('cover3'), { qb: { policy: 'player' } }, ON);
+  const count = (n: number) => lineCall('hardCount', 0, String(n));
+  const jumpy = cfgOf(call('cover3'), { qb: { policy: 'player' } }, ON, { next: { ps: { count: { jump: 1 } } } });
+  it('draws a man now and then, less often the second time; the same count never works twice', () => {
+    let one = 0, two = 0;
+    for (let seed = 1; seed <= 400; seed++) {
+      const s = createPlay(you, { seed, down: 3, distance: 4, yardsToGoal: 60 }), a = step(s, [count(1)], you), b = step(a, [count(2)], you);
+      if (a.atLine!.jumped!.length) one++;
+      if (b.atLine!.jumped!.length) two++;
+      expect(step(s, [count(1), count(1)], you).atLine).toEqual(a.atLine);
+      expect(canLineCall(b, count(3), you)).toBe(false);
+    }
+    expect(one / 400).toBeGreaterThan(0.05);
+    expect(one / 400).toBeLessThan(0.2);
+    expect(two).toBeLessThan(one);
+  });
+  it('a man who jumps crosses the line, gets back if you wait, and is caught off balance if you snap', () => {
+    let s = step(lined(jumpy, PASS), [count(1)], jumpy);
+    const id = s.atLine!.jumped![0]!.id;
+    for (let k = 0; k < 14; k++) s = step(s, [], jumpy);
+    expect(at(s, id).pos.y).toBeLessThan(s.losY);
+    const now = snapped(s, jumpy);
+    expect(at(now, id).stunUntilMs).toBeGreaterThan(now.timeMs);
+    for (let k = 0; k < 40; k++) s = step(s, [], jumpy);
+    expect(at(s, id).pos.y).toBeGreaterThan(s.losY);
+    expect(at(snapped(s, jumpy), id).stunUntilMs).toBeNull();
+  });
+  it('nobody bites: they sit on the snap', () => {
+    const calm = cfgOf(call('cover3'), ON, { next: { ps: { count: { jump: 0, perAwareness: 0 } } } }), s = snapped(step(lined(calm, PASS), [count(1)], calm), calm);
+    expect(shedScale(s, s.line!.rushers[0]!, calm)).toBe(calm.next.ps.count.satShedFactor);
+  });
+});
+
 describe('the tell', () => {
   it('against a person, a blitzer walks up far more often than one who stays; never against the engine', () => {
     const d = call('man', 1), you = cfgOf(d, { qb: { policy: 'player' } }, ON), ai = cfgOf(d, ON);

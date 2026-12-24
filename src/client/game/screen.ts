@@ -237,7 +237,7 @@ import { controlAt, DEFAULT_CONTROL_PLACES, dropControl, picksUpOnLongPress, res
 import { loadRunRealism, runRealismPanel, saveRunRealism } from '../run_realism';
 import { runRealismLayer } from '../../game/run_realism';
 import { DEFAULT_NEXT_SETTINGS, nextHas, nextLayers } from '../../game/next';
-import { DEFAULT_LINE_CONTROLS as LC, defensePad, defensePadWords, flickKeeps, hotRoute, keepMove, lineHelp, lineKey, lineManOf, mikeMove, protectionMarks, showMove, slideMove, snapAfterCall, type LineMove } from '../../game/next/ps_controls';
+import { DEFAULT_LINE_CONTROLS as LC, defensePad, defensePadWords, flickKeeps, hotRoute, keepMove, lineHelp, lineKey, lineManOf, mikeMove, protectionMarks, showMove, slideMove, snapAfterCall, caughtJumping, countMove, type LineMan, type LineMove } from '../../game/next/ps_controls';
 import { loadNext, nextPanel, saveNext } from './next/panel';
 import { sharedLevel, sharedLevelWords } from '../../game/shared_level';
 import { DEFAULT_STICK_PACE, autoPaceLayer, paceStep, paceZone, type PaceZone } from '../../game/pace';
@@ -1413,7 +1413,7 @@ export function runGame(
   let whistledAt: number | null = null;
   let theirSnapAt: number | null = null;
   // Calls at the line (src/game/next/ps_controls.ts): a finger on a man, or on the d-pad on defense; when their snap was due.
-  let lineTouch: { id: number; man: string; kind: 'receiver' | 'line' | 'backer' } | null = null;
+  let lineTouch: { id: number; man: string; kind: LineMan } | null = null;
   let linePad: { id: number; start: Vec; centre: Vec } | null = null;
   let theirSnapDue = 0;
   // Oklahoma Run: the next rep's auto snap once he's lined up (`OKLAHOMA.snapDelayMs`).
@@ -2619,13 +2619,13 @@ export function runGame(
     applyNow(m.input);
     if (yours()) presnapControls();
     else if (theirSnapAt !== null) theirSnapAt = snapAfterCall(theirSnapAt, theirSnapDue, performance.now(), LC);
-    callout(m.word);
+    callout(caughtJumping(curr) && m.input.call === 'hardCount' ? LC.words.jumped : m.word);
   }
   /** The man a press before your snap is for: the nearest of your receivers, your line and, on a pass, their linebackers. */
-  function lineManAt(p: Vec): { man: string; kind: 'receiver' | 'line' | 'backer' } | null {
+  function lineManAt(p: Vec): { man: string; kind: LineMan } | null {
     const { w, h } = viewport();
-    const men = curr.disks.filter((d) => lineManOf(d) === 'receiver' || (curr.call.type === 'pass' && lineManOf(d) !== null));
-    let best: { man: string; kind: 'receiver' | 'line' | 'backer' } | null = null, near = Infinity;
+    const men = curr.disks.filter((d) => lineManOf(d) === 'receiver' || lineManOf(d) === 'passer' || (curr.call.type === 'pass' && lineManOf(d) !== null));
+    let best: { man: string; kind: LineMan } | null = null, near = Infinity;
     for (const s of field.screenOf(venue.camera, currV, men.map((d) => d.id), w, h)) {
       const kind = lineManOf(curr.disks.find((d) => d.id === s.id)!)!;
       const px = Math.hypot(p.x - s.at.x, p.y - s.at.y);
@@ -2645,13 +2645,14 @@ export function runGame(
     window.setTimeout(() => hud.root.removeEventListener('click', stop, { capture: true }), LC.ghostClickMs);
   }
   /** A finger that landed on a man at the line lifts, `d` px from where it landed: a tap or a flick on him. */
-  function lineLift(t: { man: string; kind: 'receiver' | 'line' | 'backer' }, d: Vec): void {
+  function lineLift(t: { man: string; kind: LineMan }, d: Vec): void {
     const man = curr.disks.find((x) => x.id === t.man);
     if (!man || stage.kind !== 'presnap' || !lineCallsOn()) return;
     const far = Math.hypot(d.x, d.y), flicked = far >= LC.flickPx;
     if (!flicked && far > LC.tapPx) return;
     // The field's own ways (y up the field), whatever the camera's turn.
     const s = flicked ? screenSampleToField({ x: d.x, y: d.y }, yawNow(), DIAL) : null, f = s && { x: s.x, y: -s.y };
+    if (t.kind === 'passer') return flicked ? undefined : lineMove(countMove(curr, cfg(), LC));
     if (t.kind === 'backer') return flicked ? undefined : lineMove(mikeMove(curr, t.man, cfg(), LC));
     if (t.kind === 'line') return f ? lineMove(slideMove(curr, f.x < 0 ? -1 : 1, cfg(), LC)) : curr.atLine?.slide ? lineMove(slideMove(curr, 0, cfg(), LC)) : callout(LC.words.lineHint);
     if (!f) {

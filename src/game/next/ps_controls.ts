@@ -26,7 +26,7 @@ export interface LineControlsConfig {
   /** A click this soon after a lift that opened the route card is the browser's echo of the tap, ms. */
   ghostClickMs: number;
   /** On a keyboard: slide left and right, keep the back in, show blitz; the arrows shift and press on defense. */
-  keys: { slideLeft: string; slideRight: string; keepBack: string; show: string; pad: Record<string, PadDirection> };
+  keys: { slideLeft: string; slideRight: string; keepBack: string; count: string; show: string; pad: Record<string, PadDirection> };
   maxExtraMs: number;
   /** Marks: the slide's arrow, a kept-in man's block, the named Mike, a man showing blitz. */
   colors: { slide: string; keep: string; mike: string };
@@ -37,6 +37,7 @@ export interface LineControlsConfig {
     shift: (dir: -1 | 1) => string; shiftOff: string;
     press: string; off: string; cornersBack: string;
     show: string; showOff: string; showLabel: string;
+    count: string; countAgain: string; jumped: string;
     pad: { line: [string, string]; press: string; off: string };
     hintPass: string; hintDefense: string;
     help: { title: string; rows: readonly { action: string; touch: string; keys: string }[] };
@@ -56,7 +57,7 @@ export const DEFAULT_LINE_CONTROLS: LineControlsConfig = {
   },
   settleMs: 1200,
   ghostClickMs: 350,
-  keys: { slideLeft: '[', slideRight: ']', keepBack: 'b', show: 'b', pad: { arrowleft: 'left', arrowright: 'right', arrowup: 'up', arrowdown: 'down' } },
+  keys: { slideLeft: '[', slideRight: ']', keepBack: 'b', count: 'j', show: 'b', pad: { arrowleft: 'left', arrowright: 'right', arrowup: 'up', arrowdown: 'down' } },
   maxExtraMs: 3000,
   colors: { slide: '#ffd166', keep: '#9ef0c0', mike: '#ff6b6b' },
   words: {
@@ -66,6 +67,7 @@ export const DEFAULT_LINE_CONTROLS: LineControlsConfig = {
     shift: (dir) => `Line shifts ${dir < 0 ? 'left' : 'right'}`, shiftOff: 'Line back over the ball',
     press: 'Corners press', off: 'Corners back off', cornersBack: 'Corners as called',
     show: 'Showing blitz', showOff: 'Blitz look off', showLabel: 'SHOW',
+    count: 'Hard count', countAgain: 'Hard count again', jumped: 'He jumped! Snap it!',
     pad: { line: ['\u25c0 Line', 'Line \u25b6'], press: 'Press', off: 'Off' },
     hintPass: 'Tap HIKE \u00b7 flick a receiver for a hot route \u00b7 flick your line to slide it \u00b7 tap a linebacker to name the Mike',
     hintDefense: 'Tap a defender to play him \u00b7 the d-pad moves your front',
@@ -76,6 +78,7 @@ export const DEFAULT_LINE_CONTROLS: LineControlsConfig = {
         { action: 'Keep a back in', touch: 'Flick him straight back (or Block on his route card)', keys: 'B' },
         { action: 'Slide the protection', touch: 'Flick your line left or right; tap it for straight', keys: '[ and ]' },
         { action: 'Name the Mike', touch: 'Tap the linebacker you think is coming. Right, the line holds up better; wrong, it holds up worse', keys: 'Click him' },
+        { action: 'Hard count', touch: 'Tap your QB: someone may jump. Snap it while he is over the line; if nobody bites, they are ready for the snap', keys: 'J' },
         { action: 'Your defense', touch: 'D-pad: left and right shift the line, up and down back off or press, the middle shows blitz', keys: 'Arrows, and B to show blitz' },
       ],
     },
@@ -87,9 +90,9 @@ export interface LineMove { input: LineCallInput; word: string }
 const allowed = (s: PlayState, input: LineCallInput, c: ResolvedConfig, word: string): LineMove | null => (canLineCall(s, input, c) ? { input, word } : null);
 
 /** What a man at the line answers to: his routes (a receiver), the slide (a lineman), the Mike (a linebacker). */
-export type LineMan = 'receiver' | 'line' | 'backer';
+export type LineMan = 'receiver' | 'line' | 'backer' | 'passer';
 export const lineManOf = (d: Pick<Stone, 'side' | 'role'> & Partial<Stone>): LineMan | null =>
-  isReceiver(d as Stone) ? 'receiver' : d.side === 'offense' && d.role === 'OL' ? 'line' : d.side === 'defense' && d.role === 'LB' ? 'backer' : null;
+  isReceiver(d as Stone) ? 'receiver' : d.role === 'QB' ? 'passer' : d.side === 'offense' && d.role === 'OL' ? 'line' : d.side === 'defense' && d.role === 'LB' ? 'backer' : null;
 
 /** Keep this man in, or let him go again. */
 export const keepMove = (s: PlayState, id: string, c: ResolvedConfig, C: LineControlsConfig = DEFAULT_LINE_CONTROLS): LineMove | null =>
@@ -106,6 +109,15 @@ export const slideMove = (s: PlayState, dir: -1 | 0 | 1, c: ResolvedConfig, C: L
   const to = lineCallsOf(s).slide === dir ? 0 : dir;
   return allowed(s, lineCall('slide', to), c, to === 0 ? C.words.straight : C.words.slide(to));
 };
+
+/** The next hard count of this snap: someone may jump. */
+export function countMove(s: PlayState, c: ResolvedConfig, C: LineControlsConfig = DEFAULT_LINE_CONTROLS): LineMove | null {
+  const n = (s.atLine?.counts ?? 0) + 1;
+  return allowed(s, lineCall('hardCount', 0, String(n)), c, n > 1 ? C.words.countAgain : C.words.count);
+}
+
+/** Someone jumped at the last count and is still over the line: snap it. */
+export const caughtJumping = (s: PlayState): boolean => s.phase === 'presnap' && !!s.atLine?.jumped?.some((j) => j.untilMs > s.timeMs);
 
 /** The hot route a flick (field frame: x across to the right, y up the field) asks of this man; null: none he can run. */
 export function hotRoute(d: Stone, flick: Vec, spotX: number, c: ResolvedConfig, C: LineControlsConfig = DEFAULT_LINE_CONTROLS): string | null {
@@ -182,6 +194,7 @@ export function lineKey(s: PlayState, key: string, defense: boolean, offense: bo
   if (defense) return key === K.show ? showMove(s, c, C) : K.pad[key] ? defensePad(s, K.pad[key]!, turned, c, C) : null;
   if (!offense) return null;
   if (key === K.slideLeft || key === K.slideRight) return slideMove(s, key === K.slideLeft ? -1 : 1, c, C);
+  if (key === K.count) return countMove(s, c, C);
   const back = key === K.keepBack ? s.disks.filter((d) => d.side === 'offense' && d.role === 'RB').map((d) => d.id).sort()[0] : undefined;
   return back ? keepMove(s, back, c, C) : null;
 }
