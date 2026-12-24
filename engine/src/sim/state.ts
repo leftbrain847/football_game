@@ -1,3 +1,4 @@
+import type { RuLine } from './next/ru_second_level';
 import { isReceiverRole, type DiskRole } from '../config/disk';
 import type { AfterCatch, PathEnd } from '../config/path';
 import type { Ratings } from '../config/ratings';
@@ -67,7 +68,7 @@ export interface Stone {
   /** Offense only: the disk centre has been past the LOS since the snap. */
   crossedLos: boolean;
   /** Locked in a block with `withId` until `untilMs` (both players carry it). */
-  block: { withId: string; untilMs: number } | null;
+  block: { withId: string; untilMs: number; /** The blocked man's speed share, when the block sets its own (`next.ru.stalk`). */ slow?: number } | null;
   /** Defenders: after a missed tackle, slowed and unable to tackle until this time, ms. */
   stunUntilMs: number | null;
   /** Defenders: can't be blocked again until this time (just shed a block), ms. */
@@ -325,6 +326,8 @@ export interface LineState {
   fits?: Record<string, number>;
   /** A gap scheme's pulling linemen (`run.plays[].pullers`), fixed at the snap. Absent when none pull. */
   pullers?: string[];
+  /** Run blocking past the line (`next.ru`, sim/next/ru_second_level.ts). Absent with it off. */
+  ru?: RuLine;
 }
 
 /** The defender the person controls (playing defense). */

@@ -4,7 +4,7 @@ import type { NextFeature } from './types';
 export const NEXT_RU: NextFeature = {
   id: 'ru',
   title: 'Run blocking',
-  note: 'Double teams that climb, second-level blocks, cutbacks.',
-  ready: false,
+  note: 'Double teams climb to the linebackers, pullers kick out, receivers block downfield.',
+  ready: true,
   layer: { next: { ru: { enabled: true } } },
 };

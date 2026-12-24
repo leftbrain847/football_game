@@ -17,6 +17,7 @@ import * as det from '../math/det';
 import { DECISIONS } from '../config/learning';
 import type { RushMove } from '../config/line';
 import { decisionOf, learnedOdds, pickOption, sideDraw } from './learning';
+import { climbing, climbPoint, comboTick, helpTarget, leadTarget, leadThrough, pullStep, stepTo, isCombo, ruStart } from './next/ru_second_level';
 
 const unit = (from: Vec, to: Vec, fallback: Vec): Vec => {
   const dx = to.x - from.x;
@@ -198,7 +199,8 @@ function runLine(state: PlayState, play: RunPlayDef, dir: 1 | -1, config: Resolv
     (_b, d) => Math.abs(playSide(d.pos.x) - play.hole.x) + depth(d),
   );
   const fits = R.fit.enabled ? fitsOf(state, front, blockers, config) : undefined;
-  return { mode: 'run', rushers: front.map((d) => d.id), assignments: { ...base, ...pulled }, engagements: [], freeUntil: {}, ...(fits ? { fits } : {}), ...(pullerIds.size ? { pullers: [...pullerIds] } : {}) };
+  const line: LineState = { mode: 'run', rushers: front.map((d) => d.id), assignments: { ...base, ...pulled }, engagements: [], freeUntil: {}, ...(fits ? { fits } : {}), ...(pullerIds.size ? { pullers: [...pullerIds] } : {}) };
+  return config.next.ru.enabled ? ruStart(state, line, play, dir, carrier?.id, config) : line;
 }
 
 /**
@@ -353,7 +355,7 @@ export function rushMoveOf(state: Pick<PlayState, 'decisions'>, rusherId: string
 }
 
 /** Where a run's blockers fit: the carrier once he has it, else the designed hole. */
-function runAim(state: PlayState, config: ResolvedConfig): Vec {
+export function runAim(state: PlayState, config: ResolvedConfig): Vec {
   const carrier = state.yac ? ballHolder(state) : null;
   if (carrier) return carrier.pos;
   const play = runPlayOf(state, config);
@@ -402,7 +404,13 @@ export function lineCommands(state: PlayState, config: ResolvedConfig): Record<s
       out[id] = { type: 'stop' };
       continue;
     }
-    const target = blockTarget(b, assigned, line.engagements, line.freeUntil, state.timeMs, rushers, config);
+    const help = line.ru && helpTarget(line, b, line.engagements, line.freeUntil, state.timeMs, rushers, config);
+    const lead = line.ru && !help ? leadTarget(state, line, b, fit, line.engagements, line.freeUntil, state.timeMs, rushers, config) : undefined;
+    if (lead === null) {
+      out[id] = { type: 'seek', point: leadThrough(b, fit, state, config), speed: diskParams(config, b).maxSpeed, arrive: false };
+      continue;
+    }
+    const target = help ?? lead ?? blockTarget(b, assigned, line.engagements, line.freeUntil, state.timeMs, rushers, config);
     if (!target) {
       out[id] = { type: 'stop' };
       continue;
@@ -410,7 +418,7 @@ export function lineCommands(state: PlayState, config: ResolvedConfig): Record<s
     // Get between him and the ball.
     const u = unit(target.pos, fit, BACKFIELD);
     const reach = sizeOf(config, target) + sizeOf(config, b);
-    let point = { x: target.pos.x + u.x * reach, y: target.pos.y + u.y * reach };
+    let point = line.ru && climbing(b, target, line, state.losY, config) ? climbPoint(b, target, fit, reach, state, config) : { x: target.pos.x + u.x * reach, y: target.pos.y + u.y * reach };
     // Bodies (`body.collision.pull`): a man far across is pulled to, along behind the line until he's level with him
     // (bodies would stop him running through the line).
     if (pulls(b, point.x, line, state.losY, config)) point = { x: point.x, y: Math.min(b.pos.y, state.losY - config.body.collision.pull.depthYds) };
@@ -493,6 +501,7 @@ export function trenchTick(state: PlayState, config: ResolvedConfig): PlayState 
 
   // New blocks: each free blocker takes on his target once they meet (nobody moves until they have).
   const rushers = rushersOnField(disks, line);
+  const lead = line.ru ? runAim(state, config) : null;
   let rngT = state.rng;
   // Rush moves called this tick (`line.rushMoves`): copied on the first.
   let decisions = state.decisions;
@@ -500,7 +509,7 @@ export function trenchTick(state: PlayState, config: ResolvedConfig): PlayState 
   for (const [bid, assigned] of entriesOf(line.assignments)) {
     const b = get(bid);
     if (!b || engaged(bid)) continue;
-    let target = blockTarget(b, assigned, engagements, freeUntil, now, rushers, config);
+    let target = (lead && (helpTarget(line, b, engagements, freeUntil, now, rushers, config) ?? leadTarget(state, line, b, lead, engagements, freeUntil, now, rushers, config))) ?? blockTarget(b, assigned, engagements, freeUntil, now, rushers, config);
     if (!target) continue;
     // Bodies (`body.collision`): a block starts when the two bodies meet, and a blocker who runs into another free
     // rusher on his way blocks the man in front of him.
@@ -591,8 +600,10 @@ export function trenchTick(state: PlayState, config: ResolvedConfig): PlayState 
     if (second) {
       const D = L.double;
       const across = (q: Vec): number => (q.x - contact.x) * -u.y + (q.y - contact.y) * u.x;
-      if (side === undefined) lean = side = (run ? -across(hole) : across(second.pos)) < 0 ? -1 : 1;
-      else if (run && across(hole) * side > D.flipYds) side = side === 1 ? -1 : 1;
+      // A combination's helper stays on the side he came from: he is about to climb (`next.ru.combo`).
+      const combo = !!line.ru && isCombo(line, e);
+      if (side === undefined) lean = side = (run && !combo ? -across(hole) : across(second.pos)) < 0 ? -1 : 1;
+      else if (run && !combo && across(hole) * side > D.flipYds) side = side === 1 ? -1 : 1;
       // His path round the first man (below) is 2r·(l, 1 − l²) for lean l: d/dl has length 2r·√(1 + 4l²).
       const at = lean ?? side;
       const step = (D.slideYdsPerS * dt) / (2 * sizeOf(config, second) * Math.sqrt(1 + 4 * at * at));
@@ -604,7 +615,8 @@ export function trenchTick(state: PlayState, config: ResolvedConfig): PlayState 
       const l = i === 0 ? 0 : lean ?? 1;
       const off = i === 0 ? 0 : 2 * rb * l;
       const back = rb + (i === 0 ? 0 : 2 * rb * (1 - l * l));
-      put({ ...b, pos: { x: contact.x - u.x * back - u.y * off, y: contact.y - u.y * back + u.x * off }, vel, facing: angleOf(u) });
+      const at = { x: contact.x - u.x * back - u.y * off, y: contact.y - u.y * back + u.x * off };
+      put({ ...b, pos: line.ru ? stepTo(b.pos, at, config.next.ru.combo.joinYdsPerS * dt) : at, vel, facing: angleOf(u) });
     });
 
     const shed = run ? config.run.shed : L.shed;
@@ -652,7 +664,8 @@ export function trenchTick(state: PlayState, config: ResolvedConfig): PlayState 
       put({ ...r, stunUntilMs: now + s.missStunMs });
     }
   }
-  return { ...state, disks, rng, events, line: { ...line, engagements, freeUntil }, ...(decisions ? { decisions } : {}) };
+  const next: PlayState = { ...state, disks, rng, events, line: { ...line, engagements, freeUntil }, ...(decisions ? { decisions } : {}) };
+  return lead ? comboTick(pullStep(next, lead.x, config), config) : next;
 }
 
 /** The passer goes down with the ball behind the line. */

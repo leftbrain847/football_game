@@ -1,0 +1,125 @@
+/** Run blocking past the line (`next.ru`, lane RU): off changes nothing; on, double teams climb, pullers kick out and receivers block. */
+import { describe, expect, it } from 'vitest';
+import { distance, runPlay, step, type DeepPartial, type GameConfig, type PlayState, type ResolvedConfig, type Stone } from '../src';
+import { downfieldBlock } from '../src/sim/next/ru_second_level';
+import { SETUP, feed, fullConfig, play } from './helpers';
+
+const RUNS = ['insideZone', 'outsideZone', 'sweep', 'toss', 'power', 'counter', 'draw'];
+const ON: DeepPartial<GameConfig> = { next: { ru: { enabled: true } } };
+const off = fullConfig(), on = fullConfig(ON);
+
+const played = (cfg: ResolvedConfig, runId: string, seed: number, dir: 1 | -1 = 1) =>
+  runPlay({ config: cfg, setup: { ...SETUP, seed, yardsToGoal: 70 }, inputs: [{ tick: 0, input: { type: 'setRun', runId, dir } }, { tick: 1, input: { type: 'snap' } }] });
+
+/** Every tick of a run, from the snap. */
+function ticks(cfg: ResolvedConfig, runId: string, seed: number, dir: 1 | -1 = 1): PlayState[] {
+  let s = feed(play(cfg, { ...SETUP, seed, yardsToGoal: 70 }), [{ type: 'setRun', runId, dir }, { type: 'snap' }], cfg);
+  const out = [s];
+  for (let k = 0; k < 400 && s.phase === 'live'; k++) out.push((s = step(s, [], cfg)));
+  return out;
+}
+const man = (s: PlayState, id: string): Stone => s.disks.find((d) => d.id === id)!;
+
+describe('off means off', () => {
+  it('with the switch off its numbers are never read: every run ends exactly as with the defaults', () => {
+    const odd = fullConfig({ next: { ru: { combo: { reachYds: 9, holdMs: 1, burstYdsPerS: 9 }, climb: { lead: 5 }, stalk: { baseMs: 9000 }, match: { reachYds: 4 }, lead: { stepYdsPerS: 9 } } } });
+    for (const id of RUNS) for (const seed of [3, 8]) {
+      const a = played(off, id, seed).state;
+      expect(JSON.stringify(played(odd, id, seed).state)).toBe(JSON.stringify(a));
+      expect(a.line).not.toHaveProperty('ru');
+    }
+  });
+  it('a pass plays the same with it on', () => {
+    const pass = (cfg: ResolvedConfig) => JSON.stringify(runPlay({ config: cfg, setup: { ...SETUP, seed: 5 }, inputs: [{ tick: 0, input: { type: 'callPlay', playId: 'slants' } }, { tick: 1, input: { type: 'snap' } }] }).state);
+    expect(pass(on)).toBe(pass(off));
+  });
+});
+
+describe('on', () => {
+  it('the same seed gives the same play, both ways', () => {
+    for (const id of RUNS) for (const dir of [1, -1] as const) expect(played(on, id, 4, dir).log).toEqual(played(on, id, 4, dir).log);
+  });
+
+  it('nobody on the line crosses a teammate to reach his man', () => {
+    for (const id of RUNS.filter((r) => r !== 'draw')) for (const dir of [1, -1] as const) {
+      const s = ticks(on, id, 2, dir)[0]!;
+      const pairs = Object.entries(s.line!.assignments)
+        .filter(([b, r]) => r && !s.line!.pullers?.includes(b) && man(s, b).role !== 'RB' && man(s, r).role === 'DL')
+        .map(([b, r]) => [man(s, b).pos.x, man(s, r!).pos.x] as const)
+        .sort((a, b) => a[0] - b[0]);
+      expect(pairs.length).toBeGreaterThan(1);
+      for (let i = 1; i < pairs.length; i++) expect(pairs[i]![1]).toBeGreaterThan(pairs[i - 1]![1]);
+    }
+  });
+
+  it('a double team forms on inside zone, then one man leaves it and blocks a linebacker', () => {
+    let doubles = 0, climbs = 0, before = 0;
+    for (let seed = 1; seed <= 30; seed++) {
+      const helped = new Set<string>();
+      for (const s of ticks(on, 'insideZone', seed)) for (const e of s.line?.engagements ?? []) {
+        if (e.blockerIds.length > 1) e.blockerIds.forEach((b) => helped.add(b));
+        else if (man(s, e.rusherId).role === 'LB' && helped.delete(e.blockerIds[0]!)) climbs++;
+      }
+      if (helped.size || climbs > before) doubles++;
+      before = climbs;
+    }
+    expect(doubles).toBeGreaterThan(25);
+    expect(climbs).toBeGreaterThan(10);
+  });
+
+  it('a more aware helper leaves the double sooner', () => {
+    const leftAt = (awareness: number): number => {
+      const ratings = Object.fromEntries(['o3', 'o6', 'o7', 'o8', 'o9', 'o10'].map((id) => [id, { awareness }]));
+      const s0 = play(on, { ...SETUP, seed: 6, yardsToGoal: 70 });
+      const rated: PlayState = { ...s0, disks: s0.disks.map((d) => (ratings[d.id] ? { ...d, ratings: { ...d.ratings, ...ratings[d.id] } } : d)) };
+      let s = feed(rated, [{ type: 'setRun', runId: 'insideZone', dir: 1 }, { type: 'snap' }], on);
+      for (let k = 0; k < 60 && s.phase === 'live'; k++) {
+        s = step(s, [], on);
+        if (s.line?.ru?.combos.some((c) => c.climbed)) return s.timeMs;
+      }
+      return Number.POSITIVE_INFINITY;
+    };
+    expect(leftAt(99)).toBeLessThan(leftAt(5));
+  });
+
+  it('counter: the end man on the play side is left for the first puller to kick out, and the second leads', () => {
+    for (const dir of [1, -1] as const) {
+      const s = ticks(on, 'counter', 3, dir)[0]!;
+      const line = s.line!;
+      const down = line.rushers.map((id) => man(s, id)).filter((d) => d.role === 'DL').sort((a, b) => (b.pos.x - a.pos.x) * dir);
+      const who = Object.entries(line.assignments).find(([, r]) => r === down[0]!.id)?.[0];
+      expect(line.pullers).toHaveLength(2);
+      expect(line.pullers).toContain(who);
+    }
+  });
+
+  it('a blocker steps into his place: nobody on the line jumps', () => {
+    let worst = 0;
+    for (const id of RUNS) for (let seed = 1; seed <= 6; seed++) {
+      const all = ticks(on, id, seed).filter((s) => s.phase === 'live');
+      for (let i = 1; i < all.length; i++) for (const d of all[i]!.disks) if (d.role === 'OL') worst = Math.max(worst, distance(d.pos, man(all[i - 1]!, d.id).pos));
+    }
+    // Off: up to about 2 yd in a tick when a second man joins a block.
+    expect(worst).toBeLessThan(0.7);
+  });
+
+  it('a receiver never blocks in the back, and blocks longer and harder square in the way', () => {
+    const s = play(on);
+    const wr: Stone = { ...man(s, 'o1'), ratings: {} }, cb: Stone = { ...s.disks.find((d) => d.role === 'CB')!, ratings: {}, pos: { x: 20, y: 40 } }, rb: Stone = { ...man(s, 'o5'), pos: { x: 20, y: 30 } };
+    const at = (x: number, y: number) => downfieldBlock({ ...wr, pos: { x, y } }, cb, rb, on);
+    expect(at(20, 41)).toBeNull();
+    const square = at(20, 39)!, side = at(20.8, 39.6)!;
+    expect(square.ms).toBeGreaterThan(side.ms);
+    expect(square.slow).toBeLessThan(side.slow);
+  });
+
+  it('receivers go to their men from the snap instead of standing until the handoff', () => {
+    // How far downfield he is when the back gets the ball (his man gives ground, so the gap alone doesn't show it).
+    const ground = (cfg: ResolvedConfig): number => {
+      const all = ticks(cfg, 'power', 2);
+      return man(all.find((x) => x.yac)!, 'o1').pos.y - man(all[0]!, 'o1').pos.y;
+    };
+    expect(ground(off)).toBeLessThan(0.2);
+    expect(ground(on)).toBeGreaterThan(0.7);
+  });
+});

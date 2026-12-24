@@ -1,6 +1,69 @@
 /** Run blocking (lane RU of docs/away/queue.md). Double teams that climb, second-level blocks, cutbacks. Off by default: with `enabled` false nothing here is read. */
 export interface NextRuConfig {
   enabled: boolean;
+  /**
+   * Who has whom: the down linemen are matched to the blockers left to right with nobody crossing a teammate, each
+   * blocker looking `reachYds` to the side the scheme steps to (zone the play side, gap the back side). A lineman
+   * nobody takes costs `freeYds` of that total, so one too far from everybody is left for a puller.
+   */
+  match: { enabled: boolean; reachYds: number; freeYds: number; /** Two men leading: the end man on the play side is kicked out by the first. */ kickOut: boolean };
+  /**
+   * Combination blocks: a lineman with nobody on the line starts on the nearest teammate's down lineman (a double team),
+   * then one of the two climbs to the linebacker. He climbs once the linebacker comes within `cueYds` of him, once they
+   * have had the double `holdMs`, or `latestMs` after the snap, whichever is first, plus his reaction to it:
+   * `reactMs` × (1 − `perAwareness` × awareness Δ).
+   */
+  combo: {
+    enabled: boolean;
+    /** The down lineman may stand this far across from the helper, in yards. */
+    reachYds: number;
+    cueYds: number;
+    holdMs: number;
+    latestMs: number;
+    reactMs: number;
+    perAwareness: number;
+    /** He comes off the double already moving upfield at this speed, in yd/s. */
+    burstYdsPerS: number;
+    /** A man joining a block steps into his place at this speed at most, in yd/s. */
+    joinYdsPerS: number;
+  };
+  /** Pullers and lead backs take the free man nearest the spot `aheadYds` past the hole (past the ball once it is carried). */
+  lead: { enabled: boolean; aheadYds: number; /** Nobody this near the spot: he leads on through the hole. */ rangeYds: number; /** A puller's first step along the line, in yd/s. */ stepYdsPerS: number };
+  /**
+   * Second-level blocks: a blocker going to a man deeper than `run.secondLevelYds` (or a climber) runs to where that man
+   * will be (his speed × the time to get there, × `lead`, at most `maxLeadYds`) and round the bodies in his way, so the
+   * back side cuts linebackers off instead of chasing them.
+   */
+  climb: { enabled: boolean; lead: number; maxLeadYds: number };
+  /**
+   * Receivers block downfield on a run. From the snap each takes the nearest man off the box, gets between him and the
+   * ball, and closes at `closeShare` of his speed inside `closeYds`. The block's strength is his leverage (the cosine
+   * between the way to the ball and the way to him, from the defender: 1 = square in the way) and the matchup.
+   */
+  stalk: {
+    enabled: boolean;
+    closeYds: number;
+    closeShare: number;
+    /** He leaves his man for the next threat once that man is this far behind the ball, in yards. */
+    behindYds: number;
+    /** Below this leverage there is no block (it would be in the back). */
+    minLeverage: number;
+    /** How long the block lasts: `baseMs` + `perLeverageMs` × leverage + `perPowerMs` × (run block Δ − block shedding Δ), at least `minMs`. */
+    baseMs: number;
+    perLeverageMs: number;
+    perPowerMs: number;
+    minMs: number;
+    /** The blocked man's share of his speed with no leverage on him, and with all of it. */
+    slowLoose: number;
+    slowSquare: number;
+  };
 }
 
-export const DEFAULT_NEXT_RU: NextRuConfig = { enabled: false };
+export const DEFAULT_NEXT_RU: NextRuConfig = {
+  enabled: false,
+  match: { enabled: true, reachYds: 0.6, freeYds: 6, kickOut: true },
+  combo: { enabled: true, reachYds: 2.6, cueYds: 2.6, holdMs: 300, latestMs: 900, reactMs: 100, perAwareness: 0.8, burstYdsPerS: 2.5, joinYdsPerS: 6 },
+  lead: { enabled: true, aheadYds: 1.5, rangeYds: 5, stepYdsPerS: 2 },
+  climb: { enabled: true, lead: 0.8, maxLeadYds: 3 },
+  stalk: { enabled: true, closeYds: 3, closeShare: 0.75, behindYds: 2, minLeverage: 0.2, baseMs: 250, perLeverageMs: 250, perPowerMs: 300, minMs: 200, slowLoose: 0.75, slowSquare: 0.7 },
+};
