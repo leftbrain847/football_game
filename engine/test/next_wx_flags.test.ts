@@ -1,8 +1,8 @@
 /** Penalty flags (lane WX, `next.wx.flags`): off changes nothing, on changes only what a flag does, each foul from a set-up situation, what each costs, the answer, replays and how often they fly. */
 import { describe, expect, it } from 'vitest';
 import {
-  DEFAULT_GAME_CONFIG, afterPlay, applyPlay, applyTwoPoint, beforeSnap, callDefense, callOffense, clockEventOfPlay, createPlay, defenseLayer, goalLineY, houseRuling, resolveConfig, ruledEvents, runPlay, startClock,
-  step, type DeepPartial, type LayeredConfig, type PlayResult, type PlaySetup, type PlayState, type PlayerInput, type ResolvedConfig, type SeriesState, type SimEvent, type Stone,
+  DEFAULT_GAME_CONFIG, afterPlay, applyPlay, applyTwoPoint, beforeSnap, callDefense, callOffense, clockEventOfPlay, createPlay, deepMerge, defenseLayer, goalLineY, houseRuling, resolveConfig, ruledEvents, runPlay, startClock,
+  step, type DeepPartial, type GameConfig, type LayeredConfig, type PlayResult, type PlaySetup, type PlayState, type PlayerInput, type ResolvedConfig, type SeriesState, type SimEvent, type Stone,
 } from '../src';
 import { flagOnPlay } from '../src/sim/next/wx_flag_rules';
 import { flagTick, type FlagEvent } from '../src/sim/next/wx_flags';
@@ -48,11 +48,12 @@ describe('flags off', () => {
       }
     }
   });
-  it('a config saved before the slot existed plays on', () => {
-    const s = snapOf(3), was = play(s), { next: _, ...old } = was.config;
-    const r = runPlay({ config: old as ResolvedConfig, setup: s.setup, inputs: [{ tick: 0, input: { type: 'callPlay', playId: s.playId } }, { tick: 1, input: { type: 'snap' } }], log: false });
-    expect(r.state).toEqual(was.state);
-    expect(applyPlay(s.drive, r.state, old as ResolvedConfig)).toEqual(applyPlay(s.drive, was.state, was.config));
+  it('a game config saved before the slot existed, loaded over the defaults as saves are, plays on', () => {
+    const { next: _, ...old } = DEFAULT_GAME_CONFIG, base = deepMerge(DEFAULT_GAME_CONFIG, old as DeepPartial<GameConfig>);
+    const s = snapOf(3), run = (c: ResolvedConfig) => runPlay({ config: c, setup: s.setup, inputs: [{ tick: 0, input: { type: 'callPlay', playId: s.playId } }, { tick: 1, input: { type: 'snap' } }], log: false }).state;
+    const now = resolveConfig(base), was = resolveConfig(DEFAULT_GAME_CONFIG), a = run(now), b = run(was);
+    expect(a).toEqual(b);
+    expect(applyPlay(s.drive, a, now)).toEqual(applyPlay(s.drive, b, was));
   });
 });
 
