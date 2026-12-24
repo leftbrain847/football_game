@@ -55,7 +55,8 @@ export function noteLook(state: PlayState, config: ResolvedConfig): Look[] {
   const at = lookOf(state, config, last?.at);
   if (at === undefined || (last && last.at === at)) return looks;
   if (last && before && before.at === at && state.timeMs - last.sinceMs < config.next.cv.eyes.flickerMs) return looks.slice(0, -1);
-  const cut = state.timeMs - longestReactMs(config);
+  // (Twice the longest: ratings off the usual scale can be slower still.)
+  const cut = state.timeMs - 2 * longestReactMs(config);
   const first = looks.findIndex((_, i) => (looks[i + 1]?.sinceMs ?? state.timeMs) > cut);
   return [...(first < 0 ? [] : looks.slice(first)), { sinceMs: state.timeMs, at }];
 }
@@ -82,7 +83,7 @@ export function planEyes(state: PlayState, seen: Observation, assignments: Recor
   const jump: EyesPlan['jump'] = {};
   let near = E.jumpReachYds, first: { id: string; at: string } | null = null;
   const qb = holder(state);
-  // Thrown: each man keeps leaning as he was until he sees it (`sawThrow`); nobody gets a tell from the ball going.
+  // Thrown: each man keeps leaning as he was until he sees it (`sawThrow`): the throw itself is no tell.
   if (!qb) return { lean: new Map(Object.entries(state.defense.cv?.lean ?? {})), jump: state.defense.cv?.jump ?? {}, looks };
   for (const d of state.disks) {
     const a = assignments[d.id];
@@ -135,7 +136,10 @@ export function sawThrow(d: Stone, a: ZoneAssignment, state: PlayState, config: 
   const b = state.ball;
   if (b.status !== 'inFlight') return false;
   const ms = breakBase(a, config).reactMs / ratingFactor(d, 'awareness', config.next.cv.eyes.breakAwareness, config.ratings);
-  return state.timeMs - b.launchMs >= ms * (state.defense.cv?.late?.[d.id] ?? 1);
+  const cv = state.defense.cv, factor = cv?.late && cv.late.launchMs === b.launchMs ? (cv.late.by[d.id] ?? 1) : 1;
+  // Jumping it, he goes on the arm coming forward, a little before the ball is out.
+  const lead = factor === config.next.cv.eyes.jumpFactor ? config.next.cv.eyes.jumpLeadMs : 0;
+  return state.timeMs - b.launchMs >= ms * factor - lead;
 }
 
 /** How late and how far a zone defender breaks on a throw, before awareness. */

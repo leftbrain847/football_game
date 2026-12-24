@@ -92,6 +92,13 @@ describe('what the zones do about it', () => {
     expect(when(1)).toBeGreaterThan(150);
     expect(when(99)).toBeGreaterThan(0);
   });
+  it('what he expected of one throw is not carried into the next, and nobody reads a lateral', () => {
+    const zoned = at['d4'] as Extract<Assignment, { type: 'zone' }>;
+    const s = withLooks({ ...s0, timeMs: 5200, ball: { status: 'inFlight', from: { x, y: los }, to: { x, y: los + 8 }, targetId: 'o1', style: 'touch', lateral: null, launchMs: 5000, arriveMs: 6000 } }, [], { late: { launchMs: 5000, by: { d4: E.fooledFactor } } });
+    expect(sawThrow(man(s, 'd4'), zoned, s, person)).toBe(false);
+    const next = { ...s, timeMs: 6200, ball: { ...s.ball, launchMs: 6000 } } as PlayState;
+    expect(sawThrow(man(next, 'd4'), zoned, next, person)).toBe(true);
+  });
   it('a flickering thumb is one look, not many', () => {
     let s: PlayState = withLooks(s0, []);
     for (let i = 0; i < 40; i++) {
