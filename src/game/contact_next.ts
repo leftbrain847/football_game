@@ -15,6 +15,12 @@ export { DEFAULT_CONTACT_NEXT, type ContactNextConfig } from './contact_next_con
 export const withNextContacts = (on: boolean, c: ContactPickConfig = DEFAULT_CONTACT_PICK): ContactPickConfig =>
   ({ ...c, next: { ...(c.next ?? DEFAULT_CONTACT_NEXT), enabled: on } });
 
+/** All of lane AN on or off: the contacts, and the get-ups and celebrations after the whistle. */
+export const withNextWhistle = (on: boolean, c: ContactPickConfig = DEFAULT_CONTACT_PICK): ContactPickConfig => {
+  const p = withNextContacts(on, c);
+  return { ...p, next: { ...p.next!, whistle: { ...p.next!.whistle, enabled: on } } };
+};
+
 /** Beaten men: defender id → sim ms until which he is out of the play. */
 export type BeatenMemory = Record<string, number>;
 

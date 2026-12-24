@@ -12,7 +12,7 @@ import { shownFacing } from '../../game/passer_facing';
 import type { CatchDot } from '../../game/controls';
 import type { MoveShown } from '../../game/moves';
 import { DEFAULT_CONTACT_PICK, DEFAULT_CONTACT_TIMING } from '../../game/motion_pick';
-import { withNextContacts } from '../../game/contact_next';
+import { withNextWhistle } from '../../game/contact_next';
 import { DEFAULT_DOT_LOOK, DEFAULT_MARK_SIZING, dotLook, markScale, type DotLook, type MarkSizing } from '../../game/marks';
 import { ndcToScreen } from '../../game/pointers';
 import type { TeamSpec, UniformSet } from '../../teams';
@@ -313,7 +313,7 @@ export class FieldPlay {
 
   /** Big hits, drags and gang tackles on or off (the Next gameplay master switch), from the next line-up. */
   setNextContacts(on: boolean): void {
-    this.contactPick = withNextContacts(on);
+    this.contactPick = withNextWhistle(on);
     this.contacts.usePick(this.contactPick);
   }
 
