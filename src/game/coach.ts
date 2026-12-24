@@ -60,6 +60,7 @@ export interface CoachConfig {
     behind: string;
     ahead: string;
     dropped: string;
+    batted: string;
     overTop: string;
     tight: string;
     caughtLate: string;
@@ -99,6 +100,7 @@ export const DEFAULT_COACH: CoachConfig = {
     behind: 'Behind him',
     ahead: 'Overthrown: out in front of him',
     dropped: 'On him, but it didn’t stick',
+    batted: 'Batted down: throw past raised hands, or over them',
     overTop: 'Touch over the top: nice',
     tight: 'Bullet into a tight window: nice',
     caughtLate: 'Caught, but late: let it go sooner',
@@ -136,6 +138,8 @@ const lastOf = <T>(xs: readonly T[], f: (x: T) => boolean): T | undefined => {
  */
 export function coachNote(events: readonly SimEvent[], inputs: readonly CoachInput[], moves: Pick<MovesConfig, 'moves'>, c: CoachConfig = DEFAULT_COACH): CoachNote | null {
   const W = c.words;
+  // A dive for the line (next gameplay) ends the run: the last thing he did, with no note of its own.
+  if (events.some((e) => e.type === 'reach')) return null;
   // The last move that met a man speaks; a whiff at nobody only when no move did.
   const onMan = (e: SimEvent) => e.type === 'move' && windowOf(moves, e.move) !== null && (e.outcome === 'beat' || e.outcome === 'held');
   const move = (lastOf(events, onMan) ?? lastOf(events, (e) => e.type === 'move' && windowOf(moves, e.move) !== null && e.outcome === 'whiff')) as Ev<'move'> | undefined;
@@ -171,6 +175,7 @@ export function coachNote(events: readonly SimEvent[], inputs: readonly CoachInp
   if (after.some((e) => e.type === 'interception')) return { text: W.picked, tone: 'bad', key: 'picked' };
   const caught = after.find((e) => e.type === 'catch') as Ev<'catch'> | undefined;
   if (!caught) {
+    if (after.some((e) => e.type === 'bat')) return { text: W.batted, tone: 'bad', key: 'batted' };
     if (late) return { text: W.lateThrow, tone: 'bad', key: 'lateThrow' };
     if (covered) return { text: W.coverage, tone: 'bad', key: 'coverage' };
     if (behind) return { text: W.behind, tone: 'bad', key: 'behind' };

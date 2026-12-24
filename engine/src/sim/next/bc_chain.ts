@@ -155,8 +155,8 @@ export function rhythmTick(state: PlayState, config: ResolvedConfig): PlayState 
   }
   const jog = s.pace !== undefined && s.pace <= P.slowShare;
   const r = rhythmOf(s, id);
-  // A move runs at its own speed: it ends a jog, which is neither let go nor seen until it is over.
-  if (activeMove(s)) {
+  // A move or a dive runs at its own speed: it ends a jog, which is neither let go nor seen until it is over.
+  if (activeMove(s) || s.reach) {
     if (r.slowSinceMs === undefined) return s;
     const { slowSinceMs: _over, ...rest } = r;
     void _over;

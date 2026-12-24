@@ -69,6 +69,10 @@ describe('the words for chained moves and a freeze (BC)', () => {
     expect(freezeCallout([h(true)], 'o5')?.text).toBe(BC_WORDS.froze);
     expect(freezeCallout([h(false)], 'o5')).toBeNull();
     expect(freezeCallout([h(true)], 'o1')).toBeNull();
+    // The man plants; one who didn't bite, and the runner, just run.
+    expect(cueOf(input('d8', [h(true)]), DEFAULT_MOTION_PICK)?.action).toBe('cut');
+    expect(cueOf(input('d8', [h(false)]), DEFAULT_MOTION_PICK)).toBeNull();
+    expect(cueOf(input('o5', [h(true)]), DEFAULT_MOTION_PICK)).toBeNull();
   });
 });
 
@@ -85,6 +89,14 @@ describe('the coaching note on a chained move (BC)', () => {
 });
 
 describe('the reach on the screen (BC)', () => {
+  it('a press that became a dive was not too late', () => {
+    const input = [{ kind: 'press' as const, move: 'truck' as const, timeMs: 1000, ready: true }], hit = { ...tackle, timeMs: 1200 };
+    expect(coachNote([{ type: 'reach', carrierId: 'o5', line: 'sticks', timeMs: 1150 }, hit], input, { moves: DEFAULT_MOVES.moves })).toBeNull();
+    expect(coachNote([hit], input, { moves: DEFAULT_MOVES.moves })?.key).toBe('late');
+    // Nor does a move before it, or a press during it, get the blame.
+    const juke: SimEvent = { type: 'move', carrierId: 'o5', move: 'juke', dir: 1, outcome: 'held', defenderId: 'd8', timing: 0.2, timeMs: 600 }, dive: SimEvent = { type: 'reach', carrierId: 'o5', line: 'goal', timeMs: 1000 };
+    expect(coachNote([juke, dive, hit], [...input, { kind: 'press', move: 'juke', timeMs: 1100, ready: false }], { moves: DEFAULT_MOVES.moves })).toBeNull();
+  });
   it('lays out, and stays down after it, scored or not', () => {
     const reach: SimEvent = { type: 'reach', carrierId: 'o5', line: 'goal', timeMs: 1000 };
     const a = pickMotion(newPickState(), input('o5', [reach]));

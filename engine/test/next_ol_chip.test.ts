@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_GAME_CONFIG, createPlay, deepMerge, defenseLayer, resolveConfig, step, type DeepPartial, type GameConfig, type PlayState } from '../src';
 import { chipShed, chipSpeed } from '../src/sim/next/ol_chip';
 
+// The rush's own stunts and late blitzes (`next.ol.rush`) are off here: they have their own tests.
 const cfgOf = (over: DeepPartial<GameConfig> = {}, on = true) =>
-  resolveConfig(deepMerge(DEFAULT_GAME_CONFIG, { qb: { policy: 'player' }, sim: { pocketTimerMs: 10000, maxPlayDurationMs: 10000 }, next: { ol: { enabled: on } } }, over), defenseLayer({ packageId: 'nickel', coverage: 'zone', blitzers: 0 }));
+  resolveConfig(deepMerge(DEFAULT_GAME_CONFIG, { qb: { policy: 'player' }, sim: { pocketTimerMs: 10000, maxPlayDurationMs: 10000 }, next: { ol: { enabled: on, rush: { enabled: false } } } }, over), defenseLayer({ packageId: 'nickel', coverage: 'zone', blitzers: 0 }));
 /** A pass snap; `edge` is the rating of the right end (the back lines up on his side). */
 function snapOf(cfg: ReturnType<typeof cfgOf>, seed: number, edge: number, playId = 'fourVerticals'): PlayState {
   const s = createPlay(cfg, { seed, down: 1, distance: 10, yardsToGoal: 60 });

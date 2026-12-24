@@ -110,12 +110,13 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 
 ### OL
 - Pocket and rush (`src/game/next/ol.ts`) is ready: all of it is engine play, nothing extra is drawn. Backs and ends still use today's pass-set and block clips; a sliding tackle faces his man (the engine sets `facing`), so he plays the backpedal clip.
+- Hands up at the line plays the high catch over the locked block pose (`MotionPick.overBlock`, `BLOCK_POSES`), stopped overhead (`handsHoldS`) until the event's `untilMs`; any other contact still wins. The coach line says a batted ball was batted.
 
 ### CV
 - The Zone coverage switch (`src/game/next/cv.ts`) is ready, so the gear sheet shows it: it only hands the engine `next.cv.enabled`. With it on, a person's passer moves the zones by drifting in the pocket (nothing on the screen says so yet). Nothing drawn or controlled here; the rules are in engine.md's CV block.
 
 ### MN
-- Nothing merged yet.
+- "Man and routes" is ready in the gear sheet's Next gameplay (`src/game/next/mn.ts`): press and trail, sharper breaks and receivers who adjust, all in the engine (docs/areas/engine.md, MN). No drawing of its own: a `press` event (`defenderId`, `receiverId`, `outcome`) reaches the screen with the tick's events; `motion_pick.ts` plays the engage clip on both men, the swim on a receiver who slips it (clips chosen by test, not yet seen in a frame). In portrait the wide receivers and the corners on them are off screen before the snap, so a press shows there only on a slot.
 
 ### DU
 - The d-pad on defense (`src/game/next/du_pad.ts` rules and words, `src/client/game/next/du_draw.ts` the ring; `duWay`, `drawDu`, `duTouches` in screen.ts): only while `cfg().next.du.enabled` and the ball is live. `duChoices` is the one table of what each way does now (rush, ball in the air, man with the ball); marks, words and input all read it. A swipe fires before the lift; the one-button play is a tap, on landing when there is nothing to swipe for, else on the lift, and only if it is still the play it landed on. In the first moments after the snap a tap is off the ball (`canGetOff`), and `theirCadenceMs` varies their snap so it has to be watched. The big button is not drawn. A tap elsewhere switches (`duSwitchTo`: who gets there first). The stick's inner ring strafes (`duShare`), only with the two-speed stick on. Tests: `test/game/next/du_pad.test.ts`.
@@ -189,10 +190,13 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Nothing merged yet.
 
 ### RD
-- Nothing merged yet.
+- Reading the play (item 38, `src/game/next/rd.ts`, drawn by `next/rd_draw.ts` through `Overlay.reads`): on your ball, never while watching or in lessons, at most one closing window (a ring shutting on the catch dot), one lane (chevrons, quiet while he is already running it) and one hitter (an arrowhead at his feet; none if he has the move-timing ring). `readPlay` runs once a tick and holds the memory; `guideOpacity` fades all of it (nothing at Hall of Fame). It only draws: no engine code reads `next.rd`. Tests: `test/game/next/rd.test.ts`; dev hook `__game.reads()`. The key defender on an option play is PB's own cue (`pb_screen.ts`, #441), not drawn here. Tackle reach comes from `yac.tackle.reachYds`.
 
 ### TR
-- Nothing merged yet.
+- Drills for the Next controls (`src/game/next_drills.ts`): tutorial lessons, run by the tutorial's own code through `startDrills` (`src/client/tutorial.ts`), from a "New moves" tile on the title screen that exists only while a feature with a drill is on. Ten: stumble, chain, freeze, reach (BC), stepping up (OL), jump ball (CT), break free (TK), hot route (PS), rush (DU), field goal (KI).
+- A drill passes on the play's events (`LessonConfig.passWhen`), or by the kick. `defend` puts you on that defender (`lessonDefense`), `kick` brings up the meter (`showLessonKick`), `hotRoute` is the one lesson that lets a call at the line through.
+- A drill's own feature numbers go on last (`drillOwn`): some features switch on with every number of theirs, and would undo the drill's.
+- To add one: an entry in `NEXT_DRILLS`, its id in `DrillId`, and a test in `test/game/next/drills.test.ts` that the right hand passes and the lazy, early and mashing ones don't, on every difficulty with every feature on. When another lane retunes its feature, that test is what says a drill has gone soft.
 
 ### PL
 - See the catch (slot `pl`, off): `src/game/next/pl_catch_camera.ts` picks who a ball in the air is for (`projectDisk` on his route) and where to look; `catchFollow` in `draw` (screen.ts) glides there and back with `followStep`. Fixed camera only; distance, angle and lens are the preset's. `ballTrim` still reads the rig's own shot. Dev hook `__game.dots()`. Test: `test/game/next/pl_catch_camera.test.ts`.
@@ -201,6 +205,9 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Results in words: `resultTone` (banner color: a lost ball is red for the offense however far it went), `gainShown` (never rounds up to the sticks; pass `toGo` to `describePlay`), `wholeSpot` (never the 0), `bugDown` (src/game/score_bug.ts: "Try" and the scorer's ball while a try is pending). Test: `test/game/result_words.test.ts`.
 - Held sideways: the quarter card runs in two columns (it showed the offense only), and the hint sits over the field beside an open picker.
 - A press and a switch in the same tick: mid-play `takeDefender` (screen.ts) leaves the state to the next tick, so the dive stays with the man who pressed it and the logged snap replays. Test: `test/game/switch_after_press.test.ts`.
+
+### TR
+- Drills for the Next controls (`src/game/next_drills.ts`): tutorial lessons, run by the tutorial's own code through `startDrills` (`src/client/tutorial.ts`), from a "New moves" tile on the title screen that exists only while a feature with a drill is on. A drill passes on the play's events (`LessonConfig.passWhen`). To add one: an entry in `NEXT_DRILLS`, its id in `DrillId`, and a test in `test/game/next/drills.test.ts` that the right hand passes and the lazy one doesn't, on every difficulty. Now: stumble (BC), stepping up (OL).
 
 ## Next
 - A design naming a non-back carrier (`carrierIdOf(program)`, league area) is drawn right on its picker card (`diagram.ts` `runLine`/`playDiagram` take `carrierId`), but the screen's live `applyNow({ type: 'callPlay' ... })` calls don't pass `carrierId` yet, so played live it falls back to the first back: pass it where a designed play is called.
@@ -257,5 +264,5 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 ### PT
 - Switch: `NEXT_PT` (`src/game/next/pt.ts`), not in `NEXT_FEATURES` (no engine layer): `ptOn()` in screen.ts, and the settings row through `nextPanel`'s `features`. Turn it off there or with the master switch.
 - Quick replay: rules in `src/game/presentation/quick_replay.ts` (what earns one, the stretch and speeds, its own camera), drawn by `src/client/game/presentation/quick_replay.ts` on the live field from `frames` (`FieldPlay.replayFrom` sets the same men up again under a full-screen wipe). It holds the result up; every way on goes through `goOn`, which stops it. Never in the hurry-up or the last 2:00 of a half. Tests: `test/game/presentation/`. Gotcha: the headless window has no `localStorage`; assign it or the switch reads as off.
-- Cards between plays: `src/game/presentation/between_plays.ts` picks them from `GameState.log` (drive summary when a drive ends, a key matchup as one starts, a down card on 3rd, 4th, goal to go and entering the red zone; none on ordinary downs or in the hurry-up). Snaps are folded in at every whistle (`noteSnap`), shown or not, so the counts are the game's; a simmed drive (Sim ▸▸) drops every count that would be short. `CardDeck` (`src/client/game/presentation/deck.ts`) shows them in turn over the picker, takes no taps, and clears when a play is called. Gotcha: `.hud-hint` hides while a card is up (same place).
+- Cards between plays: `src/game/presentation/between_plays.ts` picks them from `GameState.log` (drive summary when a drive ends, a key matchup as one starts, a down card on 3rd, 4th, goal to go and entering the red zone; none on ordinary downs or in the hurry-up). Snaps are folded in at every whistle (`noteSnap`), shown or not, so the counts are the game's; a simmed drive (Sim ▸▸) drops every count that would be short. `CardDeck` (`src/client/game/presentation/deck.ts`) shows them in turn over the picker, takes no taps, and clears when a play is called. A drive joined part-way (`joined`) gets no summary. Gotcha: `.hud-hint` hides while a card is up (same place), so `callout` takes the card down.
 - Replay caption (`src/game/presentation/replay_caption.ts`) and top play (`src/game/presentation/top_play.ts`): the best snap drawn so far is kept whole (`QuickReplay.keep`, its frames and its men), and the half's report and the final card offer it (`topPlayButton`; `QuickReplay.show`, then the card again). Not on a mode's own `finalCard`. A simmed snap can't be one: it was never drawn, so the words are "Top play", not "of the game".

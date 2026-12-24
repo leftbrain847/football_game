@@ -13,8 +13,8 @@ export interface ActConfig {
   brake: { decel: number; forS: number; fromMps: number; underMps: number; rate: number; lastS: number };
   /** No second plant or brake for this long after one, s. */
   restS: number;
-  /** Driving out: speeding up at least `on` m/s² (kept until under `off`), below `mps`, for `afterS` (one jerk of the sim is no drive). */
-  drive: { on: number; off: number; mps: number; afterS: number };
+  /** Driving out: speeding up at least `on` m/s² (kept until under `off`), below `mps`, for `afterS` (one jerk of the sim is no drive); then for at least `holdS`. */
+  drive: { on: number; off: number; mps: number; afterS: number; holdS: number };
   /** His speeding up and turning are read over about this long, s (the sim moves in 50 ms steps). */
   readS: number;
   /**
@@ -32,7 +32,7 @@ export interface ActConfig {
   /** A catch this near a sideline (yd), at no more than `tapMps` (m/s; faster he runs through it), is a toe tap; one facing back at the passer under `turnMps` turns upfield; either ends once he runs faster than `endMps`. */
   catching: { sidelineYds: number; tapMps: number; endMps: number; turnMps: number; tapS: number; turnS: number };
   /** The man it is thrown to starts reaching this long (s) before it gets there, on the run over his shoulder past `onRunMps`; the catch then goes on from there. Not for a ball coming down further than `withinYds` from him. */
-  reach: { leadS: number; onRunMps: number; lastS: number; withinYds: number };
+  reach: { leadS: number; onRunMps: number; lastS: number; withinYds: number; behindYds: number };
   /** A defender this near the ball carrier (yd) and this slow (m/s) chops his feet. */
   chop: { yds: number; mps: number };
   /** Standing, he turns on the spot with small steps, not on fixed feet, from `on` rad/s (read over `readS`) until under `off`, for at least `forS`; not before he has stood `afterS` (at the snap he only squares up). */
@@ -43,12 +43,12 @@ export const DEFAULT_ACTS: ActConfig = {
   plant: { turn: 3, forS: 0.07, mps: [2.2, 4.6], from: 0.08, rate: 1.25, lastS: 0.34 },
   brake: { decel: 5, forS: 0.09, fromMps: 3.4, underMps: 3.6, rate: 1.15, lastS: 0.48 },
   restS: 0.7,
-  drive: { on: 3, off: 1, mps: 5.5, afterS: 0.07 },
+  drive: { on: 3, off: 1, mps: 5.5, afterS: 0.07, holdS: 0.2 },
   readS: 0.06,
   throwing: { windRate: 0.42, whipRate: 1.2, awayYds: 0.3, stillMps: 1.3, setMps: 3.2, backDeg: 110, aheadDeg: 40, lastS: 0.8 },
   catching: { sidelineYds: 1.6, tapMps: 4, endMps: 4.6, turnMps: 3.2, tapS: 0.7, turnS: 0.6 },
   // 3d_engine's catch has the hands at the ball 0.2 s in, and the picker's own catch starts there (`catchFrom`).
-  reach: { leadS: 0.2, onRunMps: 4, lastS: 0.55, withinYds: 3.5 },
+  reach: { leadS: 0.2, onRunMps: 4, lastS: 0.55, withinYds: 3.5, behindYds: 0.5 },
   chop: { yds: 3.2, mps: 2 },
   pivot: { on: 1, off: 0.3, readS: 0.12, forS: 0.3, afterS: 0.12 },
 };
@@ -141,7 +141,7 @@ export function stepActs(st: ActState, i: ActInput, dtS: number, c: ActConfig = 
   const peak = Math.max(speed, st.peak * Math.exp(-dtS / 1.2));
   // The body turns a little on each of the sim's ticks and rests between them: read over a few, and held, or he would twitch.
   const pivotRate = st.pivotRate + ((st.facing === null ? 0 : Math.abs(turnTo(st.facing, i.facing)) / dtS) - st.pivotRate) * (1 - Math.exp(-dtS / c.pivot.readS));
-  const stillS = i.way === 'still' ? st.stillS + dtS : 0, drives = i.way === 'forward' && speed < c.drive.mps && accel > (st.driving ? c.drive.off : c.drive.on), driveS = drives ? st.driveS + dtS : 0;
+  const stillS = i.way === 'still' ? st.stillS + dtS : 0, drives = i.way === 'forward' && speed < c.drive.mps && accel > (st.driving ? c.drive.off : c.drive.on), driveS = drives || (st.driving && i.way === 'forward' && st.driveS < c.drive.afterS + c.drive.holdS) ? st.driveS + dtS : 0;
   const pivoting = i.way === 'still' && (st.pivoting ? pivotRate > c.pivot.off || st.pivotS < c.pivot.forS : pivotRate > c.pivot.on && stillS >= c.pivot.afterS);
   const n: ActState = {
     act: st.act && st.act.leftS > dtS ? { ...st.act, t: st.act.t + dtS * st.act.rate, leftS: st.act.leftS - dtS } : null, fresh: false, speed, moving, accel, turning, peak, aim: st.aim, ballFrom: st.ballFrom, dueMs: st.dueMs, tick: i.tick,
@@ -150,7 +150,7 @@ export function stepActs(st: ActState, i: ActInput, dtS: number, c: ActConfig = 
     sinceS: st.sinceS + dtS,
     facing: i.facing,
     pivotRate, pivoting, pivotS: pivoting === st.pivoting ? st.pivotS + dtS : 0,
-    driving: drives && (st.driving || driveS >= c.drive.afterS), driveS, stillS,
+    driving: driveS >= c.drive.afterS, driveS, stillS,
   };
   const start = (name: string, leftS: number, rate = 1, from = 0, over = false) => {
     n.act = { name, t: 0, leftS, rate, from, over };
@@ -185,7 +185,9 @@ export function stepActs(st: ActState, i: ActInput, dtS: number, c: ActConfig = 
     n.dueMs = null;
     if (i.free && n.aim && Math.hypot(n.aim.x - i.pos.x, n.aim.y - i.pos.y) <= c.reach.withinYds) {
       const name = catchFor(i, speed, c.catching);
-      start(name ?? (speed > c.reach.onRunMps ? 'catch_over' : 'catch'), name ? finishS(name) + c.reach.leadS : c.reach.lastS, 1, 0, true);
+      // Coming down behind the way he faces: over his shoulder, however slow he is.
+      const behind = (n.aim.x - i.pos.x) * Math.cos(i.facing) + (n.aim.y - i.pos.y) * Math.sin(i.facing) < -c.reach.behindYds;
+      start(name ?? (behind || speed > c.reach.onRunMps ? 'catch_over' : 'catch'), name ? finishS(name) + c.reach.leadS : c.reach.lastS, 1, 0, true);
     }
   }
   if (n.act && /^(toe_tap|catch_turn)/.test(n.act.name) && speed > c.catching.endMps) n.act = null;
@@ -214,8 +216,8 @@ export function throwWatch(st: ActState): Watch | undefined {
   return { at: st.aim, when: name === 'throw_set' || name === 'throw_back' ? 'square' : 'glance' };
 }
 
-/** What the kit is told about a man's moments this frame. `passer`: he has the ball to throw (not a runner yet); `waiting`: a linebacker or a back in his stance before the snap. */
-export interface ActShown { act: Act | null; fresh: boolean; driving: boolean; chopping: boolean; pivoting: boolean; passer: boolean; waiting: boolean }
+/** What the kit is told about a man's moments this frame. `passer`: he has the ball to throw (not a runner yet); `waiting`: a linebacker or a back in his stance before the snap; `settled`: he has stood a moment, not only for the tick before he goes. */
+export interface ActShown { act: Act | null; fresh: boolean; driving: boolean; chopping: boolean; pivoting: boolean; passer: boolean; waiting: boolean; settled: boolean }
 
 /** The loops of the work set, by the loop the picker has him in and how he moves. */
 const WORK_LOOP: Record<string, Partial<Record<Way, string>>> = {
@@ -245,6 +247,7 @@ export function workAction(pick: string, s: ActShown, way: Way, o: { loop: boole
   if (way === 'forward' && s.driving && (pick === 'run' || pick === 'carry')) return pick === 'run' ? 'drive_out' : 'drive_out_carry';
   if (s.pivoting && way === 'still' && (pick === 'run' || pick === 'idle')) return 'chop_feet';
   if (pick === 'run' && s.chopping && way === 'forward') return 'chop_feet';
+  if (pick === 'run' && way === 'still' && !s.settled) return pick;
   return WORK_LOOP[pick]?.[way] ?? pick;
 }
 

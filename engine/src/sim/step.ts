@@ -24,6 +24,8 @@ import { graspThrow, graspTick } from './next/tk_sack';
 import { separate } from './collide';
 import { releaseTick } from './release';
 import { lineTick } from './next/ps_line';
+import { pressTick } from './next/mn_press';
+import { rubTick } from './next/mn_rubs';
 import { adjustRoutesTick } from './next/mn_adjust';
 import { handoffTick, rereadLane } from './run';
 import type { PlayState } from './state';
@@ -97,8 +99,8 @@ function stepTick(state: PlayState, inputs: PlayerInput[], config: ResolvedConfi
     // An engine-run carrier's own moves (`moves.ai`; never one a person drives).
     if (config.next.bc.enabled && s.yac && aiReach(s, config)) s = startReach(s, config);
     if (s.yac && s.phase === 'live') s = aiMoveTick(s, config);
-    // Receivers who adjust (`next.mn.adjust`): before the QB looks.
-    if (s.phase === 'live' && config.next.mn.enabled && config.next.mn.adjust.enabled) s = adjustRoutesTick(s, config);
+    // Receivers who adjust (`next.mn.adjust`): before the QB looks (never during an option's ride or a screen).
+    if (s.phase === 'live' && config.next.mn.enabled && config.next.mn.adjust.enabled && !s.screen && !riding(s)) s = adjustRoutesTick(s, config);
     // A read option or an RPO (`sim/next/pb_option.ts`): give, keep or pull; the QB's own reads wait for it.
     if (s.phase === 'live' && s.option) s = optionTick(s, config, { keep: scrambleNow, startLine });
     if (s.phase === 'live' && s.screen) s = screenTick(s, config, throwTo);
@@ -117,6 +119,7 @@ function stepTick(state: PlayState, inputs: PlayerInput[], config: ResolvedConfi
   if (s.grasp) s = graspTick(s, config, sack);
   // Bodies don't overlap (`body.collision`): after everyone has moved and the blocks are placed.
   if (s.phase === 'live') s = separate(s, config);
+  if (s.phase === 'live' && config.next.mn.enabled) s = rubTick(pressTick(s, config), config);
   if (s.phase === 'live') s = releaseTick(s, config);
   if (s.atLine && s.phase === 'live') s = lineTick(s, config);
   // Drill rows (`config/drill.ts`): wake, spawn and drop before the tackles are tried.
