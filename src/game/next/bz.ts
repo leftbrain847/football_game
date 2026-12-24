@@ -4,7 +4,7 @@ import type { NextFeature } from './types';
 export const NEXT_BZ: NextFeature = {
   id: 'bz',
   title: 'Every body size',
-  note: 'Very small and very big players that move and hit like it.',
-  ready: false,
+  note: 'From 1 to 13 feet and 100 to 1,500 pounds: they move, hit, catch and take up room like it.',
+  ready: true,
   layer: { next: { bz: { enabled: true } } },
 };
