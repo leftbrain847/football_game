@@ -204,12 +204,13 @@ export function readDelay(d: Stone, delay: number, state: Pick<PlayState, 'atLin
 /** Each live tick: men held at the line let go, and kept-in men with nobody to block let out. */
 export const lineTick = (state: PlayState, config: ResolvedConfig): PlayState => checkRelease(letGo(state, config), config);
 
-/** A held receiver's time is up: his route starts now, from where he stands. Not once the ball is out: thrown to him while he is held, he waits for it. */
+/** A held receiver's time is up: his route starts now, from where he stands. Thrown to him while he is held, he waits for it. */
 function letGo(state: PlayState, config: ResolvedConfig): PlayState {
   const out = state.atLine?.jams?.filter((j) => j.untilMs <= state.timeMs && j.untilMs > state.timeMs - config.sim.tickMs) ?? [];
-  if (out.length === 0 || state.yac || state.ball.status !== 'held') return state;
+  if (out.length === 0 || state.yac) return state;
+  const wait = state.ball.status === 'inFlight' ? state.ball.targetId : null;
   return { ...state, disks: state.disks.map((d): Stone => {
-    if (!out.some((j) => j.on === d.id)) return d;
+    if (d.id === wait || !out.some((j) => j.on === d.id)) return d;
     const def = findPath(config.routes.entries, d.routeId ?? config.routes.defaultRouteId);
     return def ? { ...d, path: pathFor(d, def, 'route', 'live', state, config) } : d;
   }) };
