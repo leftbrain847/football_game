@@ -14,6 +14,7 @@ import { compareIds, diskOf, isActiveDefender, type Assignment, type Stone, type
 import type { SteerCommand } from '../sim/steering';
 import type { DefensePolicy } from './defensePolicy';
 import { preSnapSpot, readDelay } from '../sim/next/ps_line';
+import { planZones, zoneCommand, type ZonePlan } from '../sim/next/cv_match';
 
 type Seen = Observation['offense'][number];
 
@@ -365,10 +366,14 @@ export function throwBreak(d: Stone, a: Assignment, lane: DeepLane | undefined, 
   return { ...br, inLane };
 }
 
-function liveCommand(d: Stone, a: Assignment, seen: Observation, state: PlayState, speed: number, config: ResolvedConfig, match?: UnderneathMatch, lane?: DeepLane, carry?: { mine: string | undefined; others: ReadonlySet<string> }): SteerCommand {
+/** On a run, still playing his pass job (`run.secondaryReadMs`): the secondary, and anyone in a deep zone. */
+export const stillReadingRun = (d: Stone, a: Assignment | undefined, state: PlayState, config: ResolvedConfig): boolean =>
+  state.yac?.kind === 'run' && state.timeMs - (state.snapTimeMs ?? state.timeMs) < config.run.secondaryReadMs && (!config.run.front.includes(d.role as never) || (a?.type === 'zone' && !!a.deep));
+
+function liveCommand(d: Stone, a: Assignment, seen: Observation, state: PlayState, speed: number, config: ResolvedConfig, match?: UnderneathMatch, lane?: DeepLane, carry?: { mine: string | undefined; others: ReadonlySet<string> }, plan?: ZonePlan | null): SteerCommand {
   // A catch is as obvious as a throw: each defender sees it on his ball-reaction clock, not the slower read of routes.
   // A run: the secondary, and anyone playing a deep zone (Tampa's Mike), plays pass until it reads run (`run.secondaryReadMs`).
-  const readingRun = state.yac?.kind === 'run' && state.timeMs - (state.snapTimeMs ?? state.timeMs) < config.run.secondaryReadMs && (!config.run.front.includes(d.role as never) || (a.type === 'zone' && !!a.deep));
+  const readingRun = stillReadingRun(d, a, state, config);
   const range = config.defense.pursuitRangeYds;
   const carrier = state.yac && range !== null ? state.disks.find((o) => o.id === state.yac?.carrierId) : undefined;
   if (carrier && range !== null && distance(d.pos, carrier.pos) > range) return { type: 'seek', point: { x: carrier.pos.x, y: d.home.y }, speed, arrive: true };
@@ -388,6 +393,9 @@ function liveCommand(d: Stone, a: Assignment, seen: Observation, state: PlayStat
     const y = Math.min(p.y + Math.max(m.cushionYds, m.maxCushionYds), Math.max(p.y + m.cushionYds, d.pos.y));
     return track(d, { x: inside(p.x, m.leverageYds, state), y }, r.vel, speed, config);
   }
+  // Next gameplay, zones that match (`next.cv`, sim/next/cv_match.ts). A poaching safety keeps his own rules.
+  const planned = plan && !(a.deep && poacher(a, lane, config)) ? zoneCommand(d, a, plan, seen, state, speed, config) : null;
+  if (planned) return planned;
   const z = config.defense.zone;
   if (!a.deep && match) {
     // Pattern matching: the receiver he's been given, walled from inside at no shallower than his floor and carried no deeper than the cap.
@@ -564,6 +572,7 @@ export const coverageDefense: DefensePolicy = {
     // Pattern matching underneath: the receivers shared out once for the whole unit (as the slowest common read sees them).
     const matched = live && config.defense.match.enabled ? matchUnderneath(state, view, assignments, config) : null;
     const shift = matched ? launchShiftOf(state, view, config) : 0;
+    const plan = live && !state.yac && state.call.type === 'pass' && config.next.cv.enabled ? planZones(state, view, assignments, launchShiftOf(state, view, config), config, steered) : null;
     const lanes = live ? deepLanes(state, assignments, config) : null;
     const carried = lanes ? carryDeep(state, view, assignments, lanes, config) : null;
     const carriedIds = new Set(carried?.values() ?? []);
@@ -591,7 +600,7 @@ export const coverageDefense: DefensePolicy = {
         }
         const m = matched?.has(d.id) ? { receiverId: matched.get(d.id) ?? null, shift } : undefined;
         const mine = carried?.get(d.id);
-        const cmd = liveCommand(d, a, viewOf(d), state, speed, config, m, lanes?.get(d.id), carried ? { mine, others: mine ? new Set([...carriedIds].filter((id) => id !== mine)) : carriedIds } : undefined);
+        const cmd = liveCommand(d, a, viewOf(d), state, speed, config, m, lanes?.get(d.id), carried ? { mine, others: mine ? new Set([...carriedIds].filter((id) => id !== mine)) : carriedIds } : undefined, plan);
         // In coverage (until someone has caught it) a reversal is a plant and drive (`sim.plant`).
         commands[d.id] = cmd.type === 'seek' && !state.yac && config.defense.plant ? { ...cmd, plant: true } : cmd;
       } else {
@@ -600,6 +609,6 @@ export const coverageDefense: DefensePolicy = {
         commands[d.id] = { type: 'seek', point: { x, y: d.home.y }, speed, arrive: true };
       }
     }
-    return { commands, memory: { assignments: live ? assignments : null, look: state.defense.look } };
+    return { commands, memory: { assignments: live ? assignments : null, look: state.defense.look, ...(plan ? { cv: plan.memory } : {}) } };
   },
 };

@@ -5,7 +5,8 @@
  * selected one to that side. Called from the line (./pad_swipe.ts, screen.ts `padCall`). Pure: no DOM, no clock, no randomness of its own (the lineup is
  * seeded by the snap's setup).
  */
-import { applyPresnapInputs, createPlay, isReceiver, optionCallOf, runDefOf, strongSideOf, type PlayDef, type PlaySetup, type PlayState, type ResolvedConfig } from '../../engine/src';
+import { guidedRun } from './next/pb_screen';
+import { applyPresnapInputs, createPlay, isReceiver, runDefOf, strongSideOf, type PlayDef, type PlaySetup, type PlayState, type ResolvedConfig } from '../../engine/src';
 import { flippedConfig } from './flip';
 
 export type PadDirection = 'up' | 'upRight' | 'right' | 'downRight' | 'down' | 'downLeft' | 'left' | 'upLeft';
@@ -156,7 +157,7 @@ export function playFacts(play: PadPlay, f: PadFormation, flip = false, cfg: Pad
   const routes: Record<RouteDepth, number> = { short: 0, medium: 0, deep: 0 };
   const call = state.call;
   if (play.type === 'run') {
-    const runCall = call.type === 'run' ? call : optionCallOf(state), run = runCall ? runDefOf(config, runCall.runId) : undefined;
+    const runCall = guidedRun(state, config), run = runCall ? runDefOf(config, runCall.runId) : undefined;
     const holeYds = run ? Math.abs(run.hole.x) : null;
     const split = config.formation.lineSplitYds;
     const hole: HoleBand | null = holeYds === null ? null : holeYds <= cfg.guardSplits * split ? 'guards' : holeYds <= cfg.tackleSplits * split ? 'tackles' : 'outside';
