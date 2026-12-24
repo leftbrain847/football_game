@@ -77,6 +77,7 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 ### AD
 - Learns your calls (`next.ad`, docs/decisions/next_ad.md): `sim/next/ad_learn.ts` `adSnapOf` (a finished snap as film), `adRead`, `adCall` (the call, maybe swapped), `adLayer` (what it keys on, as a layer of moved numbers; paths in `keys`, a test holds each to a number). Exported from `series/index.ts`. Nothing in the engine calls it: the screen does.
 - Gotcha: `adCall` takes the **base** config for "what anyone calls"; a snap's config would leak the play (a design's layer replaces the book).
+- A man on your favourite (`next.ad.men`): `sim/next/ad_men.ts` `adMen` returns one `guard` job, never a deep man's; a snap has a job or a disguise, not both.
 - Disguise (`next.ad.look`): `sim/next/ad_look.ts` `adLook` returns `formation.defenseSpots`, `defense.duties` and `defense.areas` as a layer, built on the snap as it will be played (after the keys). Zone shells only. A dropping lineman covers poorly in this engine, so simulated pressure sends him to the flat.
 
 ### AO

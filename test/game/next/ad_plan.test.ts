@@ -11,7 +11,7 @@ import { parityGames } from '../../league/stepper_fixtures';
 
 const base = DEFAULT_GAME_CONFIG;
 /** Learning alone: no disguise, so a layer is a key. */
-const LEARN: DeepPartial<LayeredConfig> = { next: { ad: { enabled: true, look: { enabled: false } } } };
+const LEARN: DeepPartial<LayeredConfig> = { next: { ad: { enabled: true, look: { enabled: false }, men: { enabled: false } } } };
 const game = (seed: number): GameState => newGame(seed, base);
 
 /** The own loop's snap, as screen.ts `newSnap` builds it. */
@@ -110,6 +110,25 @@ describe('smarter defense on the game screen', () => {
     }
     expect(looks).toBeGreaterThan(5);
     expect(looks).toBeLessThan(45);
+  });
+});
+
+describe('smarter defense: a man for your favourite', () => {
+  it('goes on the snap last, is said at the line, and is the same whatever play you line up', () => {
+    const m = new AdMemory();
+    (m as unknown as { film: AdSnap[] }).film = Array.from({ length: 12 }, () => ({ band: 'medium', kind: 'medium', concept: 'mesh', side: 0, to: 'H', yards: 9 }));
+    let on = 0;
+    for (let s = 1; s <= 60; s++) {
+      const n = own(game(s), [NEXT_AD.layer], m);
+      if (m.words() !== AD_WORDS.on.H) continue;
+      on++;
+      expect(Object.values(n.config.defense.duties)).toEqual([{ kind: 'guard', targetId: expect.any(String) }]);
+      expect(n.config.formation.defenseSpots).toBeNull();
+      const other = own(game(s), [NEXT_AD.layer], m, [{ plays: { entries: [{ ...base.plays.entries[0]!, id: 'zz' }] } }]);
+      expect(other.layers!.at(-1)).toEqual(n.layers!.at(-1));
+      expect(played(n, 'mesh', new AdMemory()).result).not.toBeNull();
+    }
+    expect(on).toBeGreaterThan(5);
   });
 });
 
