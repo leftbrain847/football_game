@@ -150,6 +150,14 @@ function lineDraw(rng: number, key: string): number {
   return nextFloat(nextFloat((rng ^ h) >>> 0).state ^ 0x9e3779b9).value;
 }
 
+/** The nearest gap in the offense's line to `x` (or just outside its end): a man who jumps comes through it, not into a blocker. */
+function gapBy(x: number, state: PlayState): number {
+  const xs = state.disks.filter((d) => d.role === 'OL' && !d.split).map((d) => d.pos.x).sort((a, b) => a - b);
+  if (xs.length < 2) return x;
+  const half = (xs[1]! - xs[0]!) / 2;
+  return [xs[0]! - half, ...xs.map((v) => v + half)].reduce((m, g) => (Math.abs(g - x) < Math.abs(m - x) ? g : m));
+}
+
 /**
  * The spot a defender takes before the snap when it isn't his coverage's: a man showing blitz, or (`tell`) an engine-run
  * linebacker walking up against a person's passer. Null: wherever the policy puts him.
@@ -158,7 +166,7 @@ export function preSnapSpot(d: Stone, state: PlayState, rushers: () => readonly 
   const C = config.next?.ps;
   if (!C?.enabled) return null;
   // He jumped at the hard count: over the line, then back to his spot.
-  if (state.atLine?.jumped?.some((j) => j.id === d.id && j.untilMs > state.timeMs)) return { x: d.home.x, y: state.losY - C.count.overYds };
+  if (state.atLine?.jumped?.some((j) => j.id === d.id && j.untilMs > state.timeMs)) return { x: gapBy(d.home.x, state), y: state.losY - C.count.overYds };
   if (d.role !== 'LB') return null;
   // His `home` stays his own, so who blitzes and who has which zone don't change with the look.
   const shown = state.atLine?.show ?? [], i = shown.indexOf(d.id);
@@ -198,8 +206,9 @@ export function firstSteps(state: PlayState, config: ResolvedConfig): PlayState 
     const coming = rushersOf(state, config);
     for (const id of a.show) if (!coming.includes(id)) slow.set(id, C.show.sellMs);
   }
+  const loose: Record<string, number> = {};
   // Caught jumping: off balance (over the line, he is offside where flags are on).
-  for (const j of a.jumped ?? []) if (j.untilMs + C.count.backMs > state.timeMs) slow.set(j.id, C.count.offBalanceMs);
+  for (const j of a.jumped ?? []) if (j.untilMs + C.count.backMs > state.timeMs) { slow.set(j.id, C.count.offBalanceMs); loose[j.id] = state.timeMs + C.count.looseMs; }
   if (a.corners < 0 && !config.next.mn.enabled) {
     const wide = state.disks.filter((d) => isReceiver(d) && d.path?.kind === 'route');
     for (const c of state.disks) {
@@ -215,7 +224,8 @@ export function firstSteps(state: PlayState, config: ResolvedConfig): PlayState 
   if (slow.size === 0 && jams.length === 0) return state;
   // A held man has no path until he is let go (`lineTick`).
   const disks = state.disks.map((d): Stone => (slow.has(d.id) ? { ...d, stunUntilMs: state.timeMs + slow.get(d.id)! } : jams.some((j) => j.on === d.id) ? { ...d, path: null } : d));
-  return { ...state, disks, ...(jams.length ? { atLine: { ...a, jams } } : {}) };
+  const line = state.line && Object.keys(loose).length ? { ...state.line, freeUntil: { ...state.line.freeUntil, ...loose } } : state.line;
+  return { ...state, disks, line, ...(jams.length ? { atLine: { ...a, jams } } : {}) };
 }
 
 /** How late a defender sees his man: a corner with his hands on him reads his cuts sooner (`press.readShare`). */
