@@ -3,7 +3,7 @@ import { DEFAULT_GAME_CONFIG, createPlay, defenseLayer, lineCall, resolveConfig,
 import { LogWriter, inputOf } from '../../../src/league/playlog';
 
 /** Calls at the line (`next.ps`) through the play log's input rows. */
-const CALLS: PlayerInput[] = [lineCall('slide', -1), lineCall('mike', 0, 'd4'), lineCall('mike', 0, null), lineCall('mike', 0, 'd5'), lineCall('keepIn', 1, 'o5'), lineCall('shift', 1), lineCall('corners', -1), lineCall('showBlitz', 1), lineCall('showBlitz', 0)];
+const CALLS: PlayerInput[] = [lineCall('slide', -1), lineCall('mike', 0, 'd4'), lineCall('mike', 0, null), lineCall('mike', 0, 'd5'), lineCall('keepIn', 1, 'o5'), lineCall('shift', 1), lineCall('corners', -1), lineCall('showBlitz', 1), lineCall('showBlitz', 0), lineCall('hardCount', 0)];
 
 describe('line calls in the play log', () => {
   it('come back as they went in', () => {
