@@ -17,12 +17,12 @@
  * (`seated`: the snaps' and records' offense, the series, the clock, the drive counts), as the screen's own loop has it.
  * The screen's league glue lives here, so the tests drive what the screen calls. Pure: no DOM, no clock.
  */
-import { applyPlay, SERIES_OUTCOMES, type DeepPartial, type DefenseCall, type GameClock, type LayeredConfig, type PlayDef, type PlayerInput, type PlayState, type SeriesOutcome, type SeriesState, type SimEvent, type Team } from '../../engine/src';
+import { applyPlay, SERIES_OUTCOMES, type DeepPartial, type DefenseCall, type GameClock, type KickResult, type LayeredConfig, type PlayDef, type PlayerInput, type PlayState, type SeriesOutcome, type SeriesState, type SimEvent, type StruckPunt, type Team } from '../../engine/src';
 import type { LineupPlayer, TeamLineup } from '../franchise';
 import type { PlayerId } from '../franchise/types';
 import type { GameResult, GameRun, GameView, PeekedStep, PreparedSnap, SnapOverride, StepResult, TimedInput } from '../league/match';
 import { COL, KICK_KIND, PLAY_KINDS, SLOTS, stateCheck, type Warehouse } from '../league/playlog';
-import { replayPlay, snapOf } from '../league/replay';
+import { recomputeKick, replayPlay, snapOf } from '../league/replay';
 import type { TeamStaff } from '../league/adapt/staff';
 import { describePlay, tryChoices, YOU_PLAY, type ClockNote, type GameState, type NextPlay, type PlayRecord } from './session';
 import type { Stage } from './flow';
@@ -94,8 +94,21 @@ export type NextDraw =
   /** A step whose scrimmage snap is drawn: line it up (`snap.next`), play it back, then `whistle`. `stage`: whose side it's framed from. */
   | { kind: 'snap'; snap: WatchedSnap; playback: SnapPlayback; stage: Stage }
   /** A step with no snap to draw (a punt, a field goal, the clock running out in a gap): a banner, and on. */
-  | { kind: 'banner'; banner: Banner | null; records: PlayRecord[] }
+  | { kind: 'banner'; banner: Banner | null; records: PlayRecord[]; kick?: LeagueKick | null }
   | { kind: 'over' };
+
+/** A fourth-down kick a step took, as the screen draws it (seated: team 0 is you), and its banner. */
+export interface LeagueKick {
+  call: 'punt' | 'fieldGoal';
+  kick: KickResult;
+  seed: number;
+  /** The series it was kicked from. */
+  from: SeriesState;
+  /** A punt you struck: where it came down. */
+  struck?: StruckPunt;
+  banner: Banner;
+  kicker: LineupPlayer | undefined;
+}
 
 /** Every player of both lineups by id (starters, depth and the pool): who the play log's player keys are. */
 function playersOf(lineups: readonly TeamLineup[]): Map<PlayerId, LineupPlayer> {
@@ -420,6 +433,38 @@ export class LeagueGame {
     return out;
   }
 
+  /** Take the step of your kick, struck under `layers` (your press). Null: the step wasn't a kick after all. */
+  kickYours(layers: readonly DeepPartial<LayeredConfig>[]): LeagueKick | null {
+    const before = this.view().series.drive.offense;
+    const r = this.took(this.run.step({ team: this.seat, ...(this.clockOv() ?? {}), kick: layers }), before);
+    return this.kickOf(r);
+  }
+
+  /** A step's fourth-down kick from its row (played again, `recomputeKick`), or null. */
+  private kickOf(r: LeagueStep): LeagueKick | null {
+    const wh = this.view().log!, i = r.step.rows[0];
+    const row = i === undefined ? undefined : wh.plays[i], call = row ? PLAY_KINDS[row[COL.kind]!] : undefined;
+    if (!row || i === undefined || (call !== 'punt' && call !== 'fieldGoal')) return null;
+    const { kick, struck } = recomputeKick(wh, i), offense = this.side(row[COL.offense] as Team), score: [number, number] = [0, 0];
+    score[offense] = row[COL.scoreOff]!;
+    score[offense === 0 ? 1 : 0] = row[COL.scoreDef]!;
+    const drive = { offense, down: row[COL.down]!, distance: row[COL.distance]!, yardsToGoal: row[COL.yardsToGoal]!, spotX: row[COL.spotX]!, plays: 1 };
+    const key = row[COL.kicker]!;
+    return {
+      call, kick: { ...kick, team: offense, scoredBy: kick.scoredBy === null ? null : this.side(kick.scoredBy) }, seed: row[COL.seed]!,
+      from: { score, drive, plays: 0, last: null }, ...(struck ? { struck } : {}), banner: this.bannerOf(r.records)!, kicker: key >= 0 ? this.who.get(wh.players[key]!.id) : undefined,
+    };
+  }
+
+  /** A step with no snap to draw, in words. */
+  private bannerOf(records: readonly PlayRecord[]): Banner | null {
+    const k = records[0];
+    if (!k) return null;
+    const ours = k.offense === 0, good = k.headline === 'Field goal good';
+    const rest = records.slice(1).filter((x) => x.playId !== 'kickoff').map((x) => x.headline);
+    return { headline: `${this.abbr[k.offense]}: ${k.headline}`, detail: [k.detail, ...rest].filter(Boolean).join(' · '), tone: good ? (ours ? 'good' : 'bad') : 'plain' };
+  }
+
   /**
    * The screen's next move: take a step and say what to draw. A step with a scrimmage snap is drawn from its row and
    * waits for `whistle`; one without is a banner (its kicks in words).
@@ -429,11 +474,7 @@ export class LeagueGame {
     if (!r) return { kind: 'over' };
     const snap = r.snaps.find((x) => x.kind === 'scrimmage');
     if (!snap) {
-      const k = r.records[0];
-      if (!k) return { kind: 'banner', banner: null, records: r.records };
-      const ours = k.offense === 0, good = k.headline === 'Field goal good';
-      const rest = r.records.slice(1).filter((x) => x.playId !== 'kickoff').map((x) => x.headline);
-      return { kind: 'banner', records: r.records, banner: { headline: `${this.abbr[k.offense]}: ${k.headline}`, detail: [k.detail, ...rest].filter(Boolean).join(' · '), tone: good ? (ours ? 'good' : 'bad') : 'plain' } };
+      return { kind: 'banner', records: r.records, banner: this.bannerOf(r.records), kick: this.kickOf(r) };
     }
     this.drawing = { step: r, snap };
     const wh = this.view().log!;

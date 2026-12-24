@@ -88,8 +88,8 @@ export class KickPlay {
   constructor(private readonly host: KickHost, private readonly look = KICK_LOOK) {}
 
   get active(): boolean { return this.ask !== null; }
-  /** Yours, still on the meter: the call can be changed. */
-  get waiting(): boolean { return this.ask !== null && this.done === null; }
+  /** Yours, still on the meter, and the call can be changed (your staff's in a league game can't). */
+  get waiting(): boolean { return !!this.ask?.onBack && this.done === null; }
 
   start(ask: KickAsk, keys = false): void {
     this.ask = ask;
@@ -122,10 +122,10 @@ export class KickPlay {
 
   private back(): void {
     const a = this.ask;
-    if (!a || this.done) return;
+    if (!a?.onBack || this.done) return;
     this.ask = null;
     this.host.hud.setHint('');
-    a.onBack?.();
+    a.onBack();
   }
 
   private finish(): void {
