@@ -12,6 +12,7 @@ import type { CatchAt, Contact } from '../../game/motion_pick';
 import type { FigureBody } from '../../franchise/bridge';
 import type { FigureDetail } from '../../game/figure_detail';
 import type { FigureLook } from '../../game/figure_look';
+import type { Way } from '../../game/next/mo_move';
 
 /** What a kit needs from a team: its resolved uniform (every colour #hex). */
 export interface TeamLook {
@@ -34,6 +35,8 @@ export type FigureInput = Omit<PoseInput, 'phase'> & {
   /** Where the ball meets him, for a catch or an interception (`CatchAt`, src/game/motion_pick.ts). */
   catchAt?: CatchAt;
   eye?: { x: number; y: number; z: number };
+  /** Next gameplay's Movement (src/game/next/mo_move.ts): the way he moves against the way he faces, and the heading his lean reads. Absent: off. */
+  move3d?: { way: Way; leanTo: number };
   /** A contact's action for him this frame (his half of a pair, lying, getting up), over what his own picker would play. */
   force?: { action: string; rate?: number } | null;
 };

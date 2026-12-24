@@ -25,6 +25,7 @@ import type { FigureBody } from '../../franchise/bridge';
 import { DEFAULT_FIGURE_DETAIL, detailScratch, FIGURE_DETAILS, pickDetails, screenShare, wantedDetail, type DetailAsk, type FigureDetail, type FigureDetailConfig } from '../../game/figure_detail';
 import type { FigureLook } from '../../game/figure_look';
 import type { CatchAt } from '../../game/motion_pick';
+import { newMoveDraw, stepMoveDraw, watchOf, type MoveDrawState } from '../../game/next/mo_move';
 import { LEAN_WARM, warmKeyOf, type LeanWarmConfig, type WarmBody } from '../../game/warm';
 
 export interface MarksConfig {
@@ -216,6 +217,9 @@ export class FieldPlay {
   private readonly detailAsks: DetailAsk[] = [];
   private readonly detailBuf = detailScratch();
   private figures = new Map<string, Figure>();
+  /** Next gameplay's Movement (src/game/next/mo_move.ts): how each man is drawn moving; off, the sim's own facing. */
+  private movement = false;
+  private readonly moveDraw = new Map<string, MoveDrawState>();
   private teams: [unknown, unknown] | null = null;
   private offense: Team = 0;
   private contacts: Contacts;
@@ -511,6 +515,22 @@ export class FieldPlay {
     return f ? { x: f.fig.root.position.x, z: f.fig.root.position.z, heading: f.fig.root.rotation.y } : null;
   }
 
+  /** Turn Next gameplay's Movement on or off (from the next frame). */
+  setMovement(on: boolean): void {
+    this.movement = on;
+    this.moveDraw.clear();
+  }
+
+  /** `p`'s way of moving this frame (Movement on): his facing and lean, from the velocity he is drawn moving at this tick and what he watches. */
+  private drawnMove(a: RenderView['players'][number], p: RenderView['players'][number], prev: RenderView, curr: RenderView, alpha: number, dtS: number): MoveDrawState {
+    const ahead = lerpAngle(shownFacing(a, prev), shownFacing(p, curr), alpha), was = this.moveDraw.get(p.id);
+    // Lined up, or after the whistle: as he is.
+    const next = curr.phase === 'presnap' || !was ? newMoveDraw(ahead) : curr.phase === 'resolved' ? was
+      : stepMoveDraw(was, { pos: p.pos, vel: { x: p.vel.x * this.yardM, y: p.vel.y * this.yardM }, ahead, watch: watchOf(p, curr) }, dtS);
+    this.moveDraw.set(p.id, next);
+    return next;
+  }
+
   /** Paint each side (or each team) one solid color (the toy-soldier look), or put the uniforms back (null); the play on the field is redrawn. */
   setSolid(colours: FigurePaint): void {
     this.solid = colours && ('team' in colours || colours.offense || colours.defense) ? colours : null;
@@ -576,6 +596,7 @@ export class FieldPlay {
       f.shadow.removeFromParent();
     }
     this.figures.clear();
+    this.moveDraw.clear();
     this.contacts.reset();
     if (!this.teams) return;
     view.players.forEach((p, i) => this.figures.set(p.id, this.buildFigure(p, i)));
@@ -662,7 +683,8 @@ export class FieldPlay {
       // Lined up somewhere new this tick (a drill tackler): he is there, not on his way.
       const a = Math.hypot(p.pos.x - was.pos.x, p.pos.y - was.pos.y) * this.yardM > DEFAULT_CONTACT_TIMING.teleportM ? p : was;
       const q = this.w({ x: lerp(a.pos.x, p.pos.x, alpha), y: lerp(a.pos.y, p.pos.y, alpha) });
-      sim.set(p.id, { x: q.x, z: q.z, heading: yawOf(lerpAngle(shownFacing(a, prev), shownFacing(p, curr), alpha), this.offense) });
+      const facing = this.movement ? this.drawnMove(a, p, prev, curr, alpha, dtS).facing : lerpAngle(shownFacing(a, prev), shownFacing(p, curr), alpha);
+      sim.set(p.id, { x: q.x, z: q.z, heading: yawOf(facing, this.offense) });
       shown.set(p.id, f.last ? { x: f.fig.root.position.x, z: f.fig.root.position.z, heading: f.fig.root.rotation.y } : sim.get(p.id)!);
     }
     // A whistle-ending pile lands where its clip puts it (the ball shows the spot at the next line-up, `lineUpBall`), kept
@@ -679,6 +701,7 @@ export class FieldPlay {
       const moved = f.last ? Math.hypot(r.x - f.last.x, r.z - f.last.z) : 0;
       f.last = { x: r.x, z: r.z };
       // A held body moves as the pair moves him (the planted-feet layer needs his real speed); else the sim's speed.
+      const mv = this.movement ? this.moveDraw.get(p.id) : undefined;
       let speed = h ? (dtS > 0 ? Math.min(this.m.maxShownMps, moved / dtS) : 0) : Math.hypot(p.vel.x, p.vel.y) * this.yardM;
       // After the whistle the view stops: a runner winds down to a stand instead of running on in place.
       const dead = curr.phase === 'resolved';
@@ -694,6 +717,7 @@ export class FieldPlay {
           dead,
           backward: !h && along < -this.m.backwardShare * Math.hypot(p.vel.x, p.vel.y), eye: o.camera, force: h?.force ?? null,
           catchAt: catchPlace(curr, p),
+          ...(mv ? { move3d: { way: h && h.force ? 'forward' as const : mv.way, leanTo: mv.leanTo } } : {}),
         },
         moved,
         dtS,

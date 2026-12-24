@@ -19,6 +19,7 @@ import { personFace } from './looks';
 import type { FigureInput, PlayerFigure, PlayerKit, PlayerOptions, TeamLook } from './players';
 import type { FigureDetail } from '../../game/figure_detail';
 import { LEAN_WARM } from '../../game/warm';
+import { movedAction } from '../../game/next/mo_move';
 
 export const ENGINE_KIT_UI = {
   /** Detail level a figure is built at (0 nearest) when the field doesn't say (`PlayerOptions.detail`), until it picks one from how big he is drawn (`detailLevel`). */
@@ -140,9 +141,15 @@ export async function loadEngineKit(): Promise<PlayerKit> {
         st = r.state;
         // A contact's half (or lying, getting up) over his own pick; the speed is how fast he's really moving, so planted feet hold.
         // Clips are the neutral body's: a bigger body covers more ground a stride, so its clips play at speed / scale.
-        const f = input.force;
+        const f = input.force, mv = input.move3d;
+        // The engine leans a body into the turn of `fig.root`, but the field turns `root`, outside it, so nobody ever leaned.
+        // Movement on: his lean heading goes on the inner root and comes off the group round it, so he faces the same way.
+        const turn = f ? fig.root.rotation.y : mv?.leanTo ?? 0;
+        fig.root.rotation.y = turn;
+        size.rotation.y = -turn;
+        const loop = f ? '' : movedAction(r.pick.action, mv?.way);
         if (f) motion.setAction(f.action, { speed: input.speedMps / body.scale, rate: f.rate ?? 1 });
-        else motion.setAction(r.pick.action, { speed: r.pick.speed / body.scale, rate: r.pick.rate, ...(r.pick.restart ? { restart: true } : {}), ...(r.pick.from ? { from: r.pick.from } : {}) });
+        else motion.setAction(loop, { speed: r.pick.speed / body.scale, rate: r.pick.rate, ...(r.pick.restart ? { restart: true } : {}), ...(r.pick.from ? { from: r.pick.from } : {}) });
         ballTo = ballSideOf(FOOTBALL_BALL_HAND[f ? f.action : r.pick.action], ballTo);
         ballSide = ballSideStep(ballSide, ballTo, dtS, cfg.ballSwapS);
         tucked = tuckStep(tucked, f ? f.action : r.pick.action, dtS, cfg.catchTuckS);

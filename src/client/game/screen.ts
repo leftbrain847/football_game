@@ -235,6 +235,7 @@ import { controlAt, DEFAULT_CONTROL_PLACES, dropControl, picksUpOnLongPress, res
 import { loadRunRealism, runRealismPanel, saveRunRealism } from '../run_realism';
 import { runRealismLayer } from '../../game/run_realism';
 import { DEFAULT_NEXT_SETTINGS, nextLayers } from '../../game/next';
+import { drawHas } from '../../game/next/drawing';
 import { loadNext, nextPanel, saveNext } from './next/panel';
 import { sharedLevel, sharedLevelWords } from '../../game/shared_level';
 import { DEFAULT_STICK_PACE, autoPaceLayer, paceStep, paceZone, type PaceZone } from '../../game/pace';
@@ -653,6 +654,7 @@ export function runGame(
       // Next gameplay (test): from the next snap.
       ...(shared ? [] : [nextPanel(nextGame, (n) => {
         nextGame = n;
+        field.setMovement(drawHas(n, 'mo'));
         saveNext(diffStore, n);
       })]),
       // The camera choice applies at once (the rig eases to the new shot), with the saved Custom views and their save row.
@@ -1166,6 +1168,7 @@ export function runGame(
   let realism = shared ? sharedLevel.realism : loadRunRealism(diffStore);
   // Next gameplay (src/game/next/): the same snaps as run realism; never where scores are shared at one level.
   let nextGame = shared ? DEFAULT_NEXT_SETTINGS : loadNext(diffStore);
+  field.setMovement(drawHas(nextGame, 'mo'));
   const realismLayers = (): DeepPartial<LayeredConfig>[] => {
     const l = runRealismLayer(realism);
     return [...(Object.keys(l).length ? [l] : []), ...nextLayers(nextGame)];
