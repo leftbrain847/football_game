@@ -8,5 +8,6 @@
 - For DU: `bigHit()` in `sim/next/tk_grip.ts` is the landed hit stick; `hitPower()` and `hitAim()` in `tk_hit.ts` say how hard and how true.
 - 21:00 item 1 is PR #435.
 - 21:12 item 2's independent review: fail (fumbles up a quarter or more, and my note said otherwise from too small a sample). Retuned at ten times the chance, now level; the second man gets the tackle; small men bounce off; styles stay out of careers. A second review follows.
+- 21:26 ankle tackles built and tested on top of BC's stumble: `tk-ankle_tackles`. No PR until BC's is on main (no stacking). For IN: this branch is all of TK plus `bc-stumble` 506fbd27, conflicts already resolved.
 
 ## Questions
