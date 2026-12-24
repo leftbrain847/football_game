@@ -36,6 +36,8 @@ export interface LessonConfig {
   step: string;
   /** The one line of instruction (touch, and keyboard on a PC). */
   hint: { touch: string; keys: string };
+  /** Its own words while it waits for HIKE (first try and retries): absent, the shared ones (`lessonHikeWords`). */
+  hike?: string;
   /** Shown again after a miss. */
   retry: string;
   /** With the flick (the default throw control, src/game/flick_throw.ts): its own words; absent, `hint` and `retry` serve both. */

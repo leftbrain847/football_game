@@ -60,6 +60,7 @@ export const NEXT_DRILLS: readonly NextDrill[] = [
       id: 'pocket',
       title: 'Step up',
       step: 'Step up in the pocket',
+      hike: 'The rush will come round you. Push the stick up, let it run by, then throw. Tap HIKE',
       hint: { touch: 'The edge is coming round. Push the stick up, let him run by, then throw', keys: 'The edge is coming round. Hold up, let him run by, then throw (A)' },
       retry: 'Again. Step up first, let the rush run by, then throw',
       carryHint: null,

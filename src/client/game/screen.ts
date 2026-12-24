@@ -1661,7 +1661,7 @@ export function runGame(
   function lessonPresnap(): void {
     if (!tut) return;
     hud.controls();
-    hint(lessonHikeWords(lessonIx, missed, tut.config.words, throwControl));
+    hint(lesson()?.hike ?? lessonHikeWords(lessonIx, missed, tut.config.words, throwControl));
   }
   const throwCentre = (): Vec => placesNow().throw;
   /** The camera dial: over the d-pad, or where the player put it. */
