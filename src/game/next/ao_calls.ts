@@ -88,7 +88,7 @@ export function smartPlay(g: GameState, base: GameConfig, staff: LiveStaff | nul
   // Lined up with the usual coordinator's package for the men, whatever you call.
   const np = nextPlay(g, base, null, lineups);
   const view0 = aoView({ seed: g.seed, snapSeed: aoSeedAgain(playSeed(g), again), series: g.series, clock: g.clock ?? null, kicks: true }, aoHistory(g.series.plays ? log : null, offense, base), base, menOf(np.config, np.setup, np.onField, c));
-  const view = check ? { ...view0, look: check.look } : view0;
+  const view: AoView = { ...view0, ...(again ? { again: true } : {}), ...(check ? { look: check.look } : {}) };
   if (!staff) {
     const all = aoBook(base.plays.entries, sit.distance, base.offenseCaller, base.defenseCaller), book = check ? checkBook(all, () => true) : all, decision = aoCall(view, book, c, base.defenseCaller);
     return { playId: book[decision.index]!.id, decision };
@@ -110,7 +110,7 @@ export function smartLeaguePlay(v: GameView, p: PeekedStep, again = 0, look: Cov
   const offense = p.series.drive.offense, d = p.series.drive, seed = v.log?.games[0]?.seed ?? 0;
   const c = aoConfig(v.base), view0 = aoView({ seed, snapSeed: aoSeedAgain(p.snap.setup.seed, again), series: p.series, clock: p.clock, kicks: true }, aoHistory(v.log, offense, v.base), v.base, menOf(p.snap.config, p.snap.setup, p.snap.onField, c));
   const staff = v.staffs?.[offense].staff, all = staff ? staffBook(staff, d, v.base) : aoBook(v.base.plays.entries, d.distance, v.base.offenseCaller, v.base.defenseCaller);
-  const book = look ? checkBook(all, staff ? alikeIn(staff, p.snap.playId) : () => true) : all, view = look ? { ...view0, look } : view0;
+  const book = look ? checkBook(all, staff ? alikeIn(staff, p.snap.playId) : () => true) : all, view: AoView = { ...view0, ...(again ? { again: true } : {}), ...(look ? { look } : {}) };
   if (!book.some((x) => x.prior > 0)) return p.snap.playId;
   return book[aoCall(view, book, c, v.base.defenseCaller).index]!.id;
 }
@@ -150,6 +150,13 @@ export function checkPlay(g: GameState, base: GameConfig, staff: LiveStaff | nul
   const to = smartPlay(g, base, staff, log, lineups, again, { look, called });
   return { saw: true, play: to.playId === called.playId ? null : to };
 }
+
+/**
+ * `checkPlay` on the game screen: nothing with Smarter offense off or on a try, and only for a call of its own. One the
+ * usual caller made before the switch went on stands, or the words would give it away.
+ */
+export const theirCheckOf = (next: NextSettings, g: GameState, base: GameConfig, staff: LiveStaff | null, log: Warehouse | null, lineups: Lineups, called: AiPlay, state: PlayState, again = 0): Checked<AiPlay> | null =>
+  nextHas(next, 'ao') && !g.try && 'decision' in called ? checkPlay(g, base, staff, log, lineups, called, state, again) : null;
 
 /** The same in a league game run by the stepper (`LeagueGame.theirChecker`): `p` is the snap with your defense on it. */
 export function leagueCheck(v: GameView, p: PeekedStep, again = 0): Checked<string> {

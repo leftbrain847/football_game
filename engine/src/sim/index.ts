@@ -51,7 +51,7 @@ export * from './next/ps_line';
 export * from './next/qb_body';
 export * from './next/ki_kick';
 export * from './next/pb_option';
-export * from './next/qb_feet';
+export * from './next/qb_drop';
 export * from './next/qb_pump';
 export * from './next/qb_pump_bite';
 export * from './next/bc_chain';

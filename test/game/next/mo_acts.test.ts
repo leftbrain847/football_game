@@ -60,7 +60,21 @@ describe('planting and braking', () => {
     expect(flips).toBe(2);
     expect(stepped).toBeGreaterThan(50);
     expect(st.pivoting).toBe(false);
-    expect(workAction('idle', { act: null, fresh: false, driving: false, chopping: false, pivoting: true, passer: false, waiting: false }, 'still', { loop: true, speedMps: 0 })).toBe('chop_feet');
+    expect(workAction('idle', { act: null, fresh: false, driving: false, chopping: false, pivoting: true, passer: false, waiting: false, settled: true }, 'still', { loop: true, speedMps: 0 })).toBe('chop_feet');
+  });
+  it('a drive, once on, lasts a moment, and ends at once when he turns to back up', () => {
+    const drive = (after: Partial<ActInput>): number => {
+      let st = newActs(), on = 0;
+      for (let k = 0; k < 40; k++) { st = stepActs(st, man(k < 6 ? { vel: { x: 0, y: 1 + k * 0.1 } } : { vel: { x: 0, y: 1.5 }, ...after }), 1 / 60); if (st.driving) on++; }
+      return on / 60;
+    };
+    expect(drive({})).toBeGreaterThan(C.drive.holdS - 0.02);
+    expect(drive({ way: 'back' })).toBeLessThan(0.1);
+  });
+  it('a man who only stands for a tick does not settle into a ready base', () => {
+    const s = { act: null, fresh: false, driving: false, chopping: false, pivoting: false, passer: false, waiting: false };
+    expect(workAction('run', { ...s, settled: false }, 'still', { loop: true, speedMps: 0 })).toBe('run');
+    expect(workAction('run', { ...s, settled: true }, 'still', { loop: true, speedMps: 0 })).toBe('ready');
   });
   it('one jerk of the sim is no drive, and squaring up at the snap is no pivot', () => {
     let st = newActs(), drove = 0, chopped = 0;
@@ -123,6 +137,7 @@ describe('throws and catches', () => {
     };
     expect(fly('a', 6, caught).began).toEqual([['catch_over', 0.8]]);
     expect(fly('a', 2, caught).began).toEqual([['catch', 0.8]]);
+    expect(fly('a', 2, caught, { pos: { x: 26, y: 61 }, vel: { x: 0, y: 0 } }).began).toEqual([['catch_over', 0.8]]); // slow, but it comes down behind him
     expect(fly('b', 6, null).began).toEqual([]);
     expect(fly('a', 6, null, { pos: { x: 26, y: 50 } }).began).toEqual([]); // it comes down ten yards from him
     // Broken up, or his next move on: he stops acting out the catch.
@@ -165,7 +180,7 @@ describe('throws and catches', () => {
 });
 
 describe('what he plays', () => {
-  const none = { act: null, fresh: false, driving: false, chopping: false, pivoting: false, passer: false, waiting: false }, run = { loop: true, speedMps: 3 };
+  const none = { act: null, fresh: false, driving: false, chopping: false, pivoting: false, passer: false, waiting: false, settled: true }, run = { loop: true, speedMps: 3 };
   const act = (name: string, over = false) => ({ ...none, act: { name, t: 0, leftS: 1, rate: 1, from: 0, over } });
   it('a plant goes over a run or a carry, never over a one-shot or a block; a throw goes over anything', () => {
     expect(workAction('run', act('plant_l'), 'forward', run)).toBe('plant_l');
@@ -194,7 +209,7 @@ describe('what he plays', () => {
     expect(inHands('toe_tap_l', { name: 'toe_tap_l', t: 0.72, leftS: 0.1, rate: 1, from: 0, over: true })).toBe(false);
   });
   it('a linebacker or a back waits for the snap in a live base, each at his own pace; a receiver keeps his stance', () => {
-    expect(workAction('stance2', { ...none, waiting: true }, 'still', run)).toBe('ready');
+    expect(workAction('stance2', { ...none, waiting: true, settled: true }, 'still', run)).toBe('ready');
     expect(workAction('stance2', none, 'still', run)).toBe('stance2');
     const paces = ['d4', 'd5', 'd6', 'd7', 'd8', 'd9', 'd10'].map(swayRate);
     expect(new Set(paces).size).toBe(paces.length);

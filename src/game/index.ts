@@ -21,6 +21,7 @@ export * from './defense';
 export * from './defense_controls';
 export * from './next/du_pad';
 export * from './tutorial';
+export * from './next_drills';
 export * from './coach';
 export * from './test_setup';
 export * from './rep';
