@@ -80,17 +80,24 @@ export function applyLineCall(state: PlayState, input: LineCallInput, config: Re
     }
     case 'shift': return lineUp(state, { ...a, shift: input.dir }, config);
     case 'corners': return lineUp(state, { ...a, corners: input.dir }, config);
-    case 'showBlitz': return lineUp(state, { ...a, show: input.dir === 1 ? showersOf(state, a, config) : [] }, config);
+    case 'showBlitz': return { ...state, atLine: { ...a, show: input.dir === 1 ? showersOf(state, config) : [] } };
   }
 }
+
+/** A new play starts with no protection called; the defense's calls stand. */
+export const clearProtection = (state: PlayState): PlayState => (state.atLine ? { ...state, atLine: { ...state.atLine, slide: 0, mike: null, keepIn: [] } } : state);
+
+/** Kept-in men have no route, whatever the play's fake gave them. */
+export const holdKept = (state: PlayState): PlayState =>
+  state.disks.some((d) => d.path && keptIn(state, d.id)) ? { ...state, disks: state.disks.map((d) => (keptIn(state, d.id) ? { ...d, path: null } : d)) } : state;
 
 /** A new route for a man lets him out of the protection. */
 export const releaseKept = (state: PlayState, id: string): PlayState =>
   state.atLine?.keepIn.includes(id) ? { ...state, atLine: { ...state.atLine, keepIn: state.atLine.keepIn.filter((x) => x !== id) } } : state;
 
 /** The linebackers who walk up: the `show.count` nearest the ball as they first lined up, left to right. */
-function showersOf(state: PlayState, a: AtLine, config: ResolvedConfig): string[] {
-  const x = (d: Stone): number => (a.homes?.[d.id] ?? d.home).x;
+function showersOf(state: PlayState, config: ResolvedConfig): string[] {
+  const x = (d: Stone): number => d.home.x;
   return state.disks
     .filter((d) => d.side === 'defense' && d.role === 'LB')
     .sort((p, q) => Math.abs(x(p) - state.spotX) - Math.abs(x(q) - state.spotX) || compareIds(p.id, q.id))
@@ -114,9 +121,7 @@ function lineUp(state: PlayState, a: AtLine, config: ResolvedConfig): PlayState 
     const base = homes[d.id];
     if (!base) return d;
     let home = base;
-    const up = a.show.indexOf(d.id);
-    if (up >= 0) home = showSpot(up, a.show.length, state, config);
-    else if (d.role === 'DL') home = { x: base.x + a.shift * C.shiftYds, y: base.y };
+    if (d.role === 'DL') home = { x: base.x + a.shift * C.shiftYds, y: base.y };
     // Pressing never moves him back, nor backing off up.
     else if (d.role === 'CB' && a.corners !== 0) home = { x: base.x, y: a.corners < 0 ? Math.min(base.y, state.losY + C.corners.pressYds) : Math.max(base.y, state.losY + k * C.corners.offYds) };
     return home.x === d.home.x && home.y === d.home.y ? d : { ...d, home };
@@ -138,7 +143,9 @@ function lineDraw(rng: number, key: string): number {
 export function preSnapSpot(d: Stone, state: PlayState, rushers: () => readonly string[], config: ResolvedConfig): Vec | null {
   const C = config.next.ps;
   if (!C.enabled || d.role !== 'LB') return null;
-  if (state.atLine?.show.includes(d.id)) return d.home;
+  // His `home` stays his own, so who blitzes and who has which zone don't change with the look.
+  const shown = state.atLine?.show ?? [], i = shown.indexOf(d.id);
+  if (i >= 0) return showSpot(i, shown.length, state, config);
   if (config.qb.policy !== 'player' || d.id === state.human?.id) return null;
   const T = C.tell;
   const odds = rushers().includes(d.id) ? T.blitz - T.perAwareness * ratingDelta(d, 'awareness', config.ratings) : T.bluff;
@@ -197,10 +204,10 @@ export function readDelay(d: Stone, delay: number, state: Pick<PlayState, 'atLin
 /** Each live tick: men held at the line let go, and kept-in men with nobody to block let out. */
 export const lineTick = (state: PlayState, config: ResolvedConfig): PlayState => checkRelease(letGo(state, config), config);
 
-/** A held receiver's time is up: his route starts now, from where he stands (not once the ball is out). */
+/** A held receiver's time is up: his route starts now, from where he stands. Not once the ball is out: thrown to him while he is held, he waits for it. */
 function letGo(state: PlayState, config: ResolvedConfig): PlayState {
-  const out = state.atLine?.jams?.filter((j) => j.untilMs === state.timeMs) ?? [];
-  if (out.length === 0 || state.yac) return state;
+  const out = state.atLine?.jams?.filter((j) => j.untilMs <= state.timeMs && j.untilMs > state.timeMs - config.sim.tickMs) ?? [];
+  if (out.length === 0 || state.yac || state.ball.status !== 'held') return state;
   return { ...state, disks: state.disks.map((d): Stone => {
     if (!out.some((j) => j.on === d.id)) return d;
     const def = findPath(config.routes.entries, d.routeId ?? config.routes.defaultRouteId);
@@ -258,26 +265,40 @@ export function protection(state: PlayState, rushers: readonly string[], line: r
   return { mode: 'pass', rushers: [...rushers], assignments, engagements: [], freeUntil };
 }
 
-/** What a rusher's chance to get off his block is scaled by: named right, the Mike is met square and the rest are counted right. 1 with no Mike, or a wrong one. */
+/**
+ * What a rusher's chance to get off his block is scaled by. Named right, the Mike is met square and the rest are counted
+ * right; when the named man doesn't come, eyes were on him and everyone else has it easier. 1 with no Mike named.
+ */
 export function shedScale(state: Pick<PlayState, 'atLine' | 'line'>, rusherId: string, config: ResolvedConfig): number {
   const mike = config.next.ps.enabled ? state.atLine?.mike : null;
-  if (!mike || state.line?.mode !== 'pass' || !state.line.rushers.includes(mike)) return 1;
-  return mike === rusherId ? config.next.ps.protect.mikeShedFactor : config.next.ps.protect.countShedFactor;
+  if (!mike || state.line?.mode !== 'pass') return 1;
+  const P = config.next.ps.protect;
+  return !state.line.rushers.includes(mike) ? P.missShedFactor : mike === rusherId ? P.mikeShedFactor : P.countShedFactor;
 }
 
 /** Each live tick: once `releaseMs` is up with every rusher blocked, a kept-in man with nobody of his own (idle, or the second man on a double team) lets himself out as the checkdown. */
 function checkRelease(state: PlayState, config: ResolvedConfig): PlayState {
   const C = config.next.ps;
   const line = state.line;
-  if (!C.enabled || !state.atLine?.keepIn.length || state.phase !== 'live' || !line || line.mode !== 'pass' || state.yac || state.ball.status !== 'held') return state;
+  if (!C.enabled || !state.atLine?.keepIn.length || state.phase !== 'live' || state.call.type !== 'pass' || state.yac || state.ball.status !== 'held') return state;
+  // Nobody rushes, or no line to stand in: he goes at once.
+  if (!line) return letOut(state, state.atLine.keepIn, config);
   if (state.timeMs - (state.snapTimeMs ?? state.timeMs) < C.protect.releaseMs) return state;
   const held = new Set(line.engagements.flatMap((e) => [e.rusherId, ...e.blockerIds]));
   // Someone is still coming free: he stays.
   if (line.rushers.some((id) => !held.has(id))) return state;
   const out = state.atLine.keepIn.filter((id) => !line.engagements.some((e) => e.blockerIds[0] === id));
-  if (out.length === 0) return state;
-  const def = findPath(config.routes.entries, C.protect.releaseRouteId);
+  return out.length === 0 ? state : letOut(state, out, config);
+}
+
+/** These kept-in men leave the protection on the checkdown. */
+function letOut(state: PlayState, out: readonly string[], config: ResolvedConfig): PlayState {
+  const def = findPath(config.routes.entries, config.next.ps.protect.releaseRouteId);
+  const keepIn = lineCallsOf(state).keepIn.filter((id) => !out.includes(id));
+  const line = state.line;
   const disks = state.disks.map((d): Stone => (out.includes(d.id) ? { ...d, routeId: def?.id ?? null, path: def ? pathFor(d, def, 'route', 'live', state, config) : null } : d));
+  const left = { ...state, disks, atLine: { ...lineCallsOf(state), keepIn } };
+  if (!line) return left;
   const assignments = Object.fromEntries(Object.entries(line.assignments).filter(([id]) => !out.includes(id)));
   const engagements = line.engagements.map((e) => {
     if (!e.blockerIds.some((id) => out.includes(id))) return e;
@@ -285,7 +306,7 @@ function checkRelease(state: PlayState, config: ResolvedConfig): PlayState {
     const blockerIds = e.blockerIds.filter((id) => !out.includes(id));
     return blockerIds.length > 1 ? { ...e, blockerIds } : { ...one, blockerIds };
   });
-  return { ...state, disks, line: { ...line, assignments, engagements }, atLine: { ...state.atLine, keepIn: state.atLine.keepIn.filter((id) => !out.includes(id)) } };
+  return { ...left, line: { ...line, assignments, engagements } };
 }
 
 /** The input for a call. */

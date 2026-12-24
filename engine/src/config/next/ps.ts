@@ -15,6 +15,8 @@ export interface NextPsConfig {
     mikeShedFactor: number;
     /** With the right Mike named (he does come), everyone up front knows his man: the other rushers' chances are scaled by this. */
     countShedFactor: number;
+    /** ... and with a Mike who doesn't come, everyone's eyes were on him: the rushers' chances are scaled by this. */
+    missShedFactor: number;
     /** A back or tight end kept in with nobody to block lets himself out on a route this long after the snap, ms, ... */
     releaseMs: number;
     /** ... this one from the route library. */
@@ -52,7 +54,7 @@ export interface NextPsConfig {
 
 export const DEFAULT_NEXT_PS: NextPsConfig = {
   enabled: false,
-  protect: { slideYds: 1.6, lateMs: 550, mikeShedFactor: 0.4, countShedFactor: 0.75, releaseMs: 2200, releaseRouteId: 'flat' },
+  protect: { slideYds: 1.6, lateMs: 550, mikeShedFactor: 0.4, countShedFactor: 0.75, missShedFactor: 1.5, releaseMs: 2200, releaseRouteId: 'flat' },
   shiftYds: 0.8,
   corners: { pressYds: 2.8, offYds: 9 },
   press: { reachYds: 4.5, win: 0.8, perEdge: 0.3, jamMs: 600, readShare: 0.15, stickMs: 2500, lostMs: 300 },
