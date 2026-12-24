@@ -155,6 +155,8 @@ export interface PlayerFigure {
     set(d: FigureDetail, o?: { build?: boolean }): boolean | void;
     /** Every built level's visibility roots (body meshes and rigid pieces), to show all at once when warming them up. Read it fresh: a lazy kit's list grows as levels are built. */
     readonly parts: readonly any[];
+    /** What each built level draws, for a kit whose painted men can be one draw (one_draw.ts). Read it fresh too. */
+    readonly sets?: readonly { skinned: any[]; pieces: any[] }[];
   };
   dispose(): void;
 }
@@ -174,6 +176,10 @@ export interface PlayerKit {
   warmBody?(team: unknown, opts: PlayerOptions): void;
   /** After `warm`: the rest a first `player` of this body would build (his helmet), so the line-up builds nothing. */
   warmPieces?(team: unknown, opts: PlayerOptions): void;
+  /** Whether this man's gear at `detail` is built already (by `warm`, `player` or a level switch), so a figure of him is quick. Cheap when asked again with the same `opts` object. */
+  ready?(team: unknown, opts: PlayerOptions, detail: FigureDetail): boolean;
+  /** The body already built at `detail` of his own kind of build that is closest to his, at his own height; null: there is none. */
+  closestBuilt?(team: unknown, opts: PlayerOptions, detail: FigureDetail): FigureBody | null;
   /** The paired clips for a collision (kits with contact animation): a and b where each is shown now; `scale`: each body's size (default 1). */
   contact?(c: Contact, a: Root2, b: Root2, scale?: { a: number; b: number }, o?: { lungeMps?: number; lungeMaxS?: number }): ContactPair | null;
 }

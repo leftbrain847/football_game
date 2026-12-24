@@ -13,7 +13,7 @@ import { createQuickSteps } from '3d_engine/kits/football/steps.js';
 import { bakeInto } from '3d_engine/motion_bake.js';
 import { keyedClip, mirrorKeyed } from '3d_engine/motion_author.js';
 import { footballOutfit } from '3d_engine/kits/football/outfit.js';
-import { BODY_MEASURES, bodyOf } from '3d_engine/kits/football/bodies.js';
+import { BODY_MEASURES, bmiOf, bodyOf } from '3d_engine/kits/football/bodies.js';
 import { GET_UP, kitContact } from './kit_contact';
 import motionsMeta from '3d_engine/kits/football/assets/players/motions.json?raw';
 import { DEFAULT_MOVES, type MoveKind } from '../../../engine/src';
@@ -23,6 +23,7 @@ import { kitUniform } from '../faces/plan';
 import { personFace } from './looks';
 import type { FigureInput, PlayerFigure, PlayerKit, PlayerOptions, TeamLook } from './players';
 import type { FigureDetail } from '../../game/figure_detail';
+import type { FigureBody } from '../../franchise/bridge';
 import { LEAN_WARM } from '../../game/warm';
 import { movedAction } from '../../game/next/mo_move';
 import { inHands, swayRate, workAction } from '../../game/next/mo_acts';
@@ -53,7 +54,7 @@ const BZ_MEASURES = bzMeasures(BODY_MEASURES);
  * and weight (build); without, his role's neutral build at scale 1, exactly as before.
  * `everySize` (src/game/next/bz_draw.ts): bodies past the ordinary band at their true height, with a `girth`.
  */
-export function figureBody(opts: Pick<PlayerOptions, 'role' | 'body' | 'everySize'>): { spec: unknown; scale: number; type: string; girth?: number } {
+export function figureBody(opts: Pick<PlayerOptions, 'role' | 'body' | 'everySize'>): { spec: unknown; scale: number; type: string; bmi: number; girth?: number } {
   const b = opts.body, pos = b?.position ? (ENGINE_KIT_UI.positionAlias[b.position] ?? b.position) : opts.role;
   if (b && opts.everySize && !isOrdinary(b)) {
     const out = bodyOf({ heightIn: b.heightIn, weightLb: b.weightLb, position: pos }, BZ_MEASURES);
@@ -72,7 +73,8 @@ export function levelTris(fig: { levels?: readonly (readonly any[])[]; pieces?: 
   const count = (o: any): number => {
     let n = 0;
     o?.traverse?.((m: any) => {
-      if (!m.isMesh) return;
+      // (A mesh another draws for, one_draw.ts, is counted there.)
+      if (!m.isMesh || m.layers?.mask === 0) return;
       const g = m.geometry;
       n += (g.index ? g.index.count : (g.attributes?.position?.count ?? 0)) / 3;
     });
@@ -106,11 +108,28 @@ export async function loadEngineKit(): Promise<PlayerKit> {
   // Next gameplay's Movement: the football work set, baked over the library the first time a man needs it.
   let work: typeof lib | null = null;
   const workLib = (): typeof lib => (work ??= withFootballWork(lib, (assets as { skeleton: unknown }).skeleton, { bakeInto, keyedClip, mirrorKeyed }));
+  // Which gear is sewn: body, outfit shape and level, as 3d_engine caches it.
+  const sewn = new Set<string>();
+  /** The measured bodies sewn, by level and outfit shape: what a man whose own isn't yet can borrow. */
+  const wardrobe = new Map<string, Map<string, { type: string; bmi: number; position: string }>>();
+  const sew = (opts: PlayerOptions, body: { spec: unknown; type: string; bmi: number }, outfit: any, level: number): void => {
+    const key = gearKey(body.spec, outfit, level), rack = `${level}|${outfit.key}`;
+    if (sewn.has(key)) return;
+    sewn.add(key);
+    if (!opts.body?.position) return;
+    let on = wardrobe.get(rack);
+    if (!on) wardrobe.set(rack, (on = new Map()));
+    on.set(key, { type: body.type, bmi: body.bmi, position: opts.body.position });
+  };
+  const asked = new WeakMap<object, { spec: unknown; outfit: unknown; keys: Partial<Record<FigureDetail, string>> }>();
+  const gearKey = (spec: unknown, outfit: any, level: number): string => `${level}|${outfit.key}|${JSON.stringify((spec as { values: unknown }).values)}`;
+  const outfitOf = (t: unknown, opts: PlayerOptions) => footballOutfit((t as EngineTeam).uniform, { number: opts.number });
 
   function player(t: unknown, opts: PlayerOptions): PlayerFigure {
     const team = t as EngineTeam;
     const body = figureBody(opts);
     // His face, for the one man a replay's close look follows: baked on his body, hair strands off (headless Chromium threw on them).
+    const outfit = outfitOf(t, opts);
     const face = opts.closeFace && opts.look?.personId ? personFace(opts.look.personId) : null;
     // Lazy levels: only the level he is drawn at is built now (`opts.detail`); the rest the first time he is drawn at them.
     // A level built later can lower his soles a millimetre: 3d_engine reports the new ground (`onGround`).
@@ -118,12 +137,13 @@ export async function loadEngineKit(): Promise<PlayerKit> {
       spec: body.spec,
       ...(face ? { face, faceDetail: ENGINE_KIT_UI.closeFaceDetail, hairStrands: false } : {}),
       skin: toneOf(opts.skin),
-      outfit: footballOutfit(team.uniform, { number: opts.number }),
+      outfit,
       team: team.cache,
       device: 'phone',
       level: levelOf(opts),
       ...(LEAN_WARM.lazyLevels ? { lazyLevels: true, onGround: (g: number) => { fig.root.position.y = g; } } : {}),
     });
+    sew(opts, body, outfit, levelOf(opts));
     // What each detail costs; a level not built yet counts its bare body (a lower bound) until it is built.
     const tris: Partial<Record<FigureDetail, number>> = {};
     const countTris = (): void => {
@@ -218,8 +238,18 @@ export async function loadEngineKit(): Promise<PlayerKit> {
         set(d: FigureDetail, o?: { build?: boolean }) {
           const k = ENGINE_KIT_UI.detailLevel[d], fresh = !built(k);
           const ok = fig.setLevel(k, o) !== false;
-          if (ok && fresh) countTris();
+          if (ok && fresh) {
+            countTris();
+            sew(opts, body, outfit, k);
+          }
           return ok;
+        },
+        // Each built level's own meshes, the gear last; the eyes serve several levels, so they stay their own.
+        get sets() {
+          return (fig.levels ?? []).flatMap((ms: any[], k: number) => {
+            const skinned = ms.filter((m) => m.isSkinnedMesh && m !== fig.meshes?.eyes);
+            return built(k) && /_gear$/.test(skinned.at(-1)?.name ?? '') ? [{ skinned, pieces: fig.pieces?.[k] ?? [] }] : [];
+          });
         },
         // The built levels' meshes and pieces (a lazy figure's grow as levels are built).
         get parts() {
@@ -273,11 +303,27 @@ export async function loadEngineKit(): Promise<PlayerKit> {
     // `player` reuses it). Lazy levels with a detail: only that level's gear and the helmet's fit.
     warm(t: unknown, opts: PlayerOptions) {
       if (opts.movement) workLib(); // baked here (about 0.1 s on a desktop), not on the first line-up
-      const spec = figureBody(opts).spec, outfit = footballOutfit((t as EngineTeam).uniform, { number: opts.number });
+      const body = figureBody(opts), spec = body.spec, outfit = outfitOf(t, opts);
       if (LEAN_WARM.lazyLevels && opts.detail) {
         gearLevel(assets, spec, outfit, FIGURES.levels.phone![levelOf(opts)]!);
         fitFor(assets, spec);
+        sew(opts, body, outfit, levelOf(opts));
       } else gearFor(assets, spec, outfit);
+    },
+    ready(t: unknown, opts: PlayerOptions, detail: FigureDetail) {
+      if (!LEAN_WARM.lazyLevels) return true;
+      // Asked every frame while men wait: his outfit and body are read once (`opts` is his for as long as his figure is).
+      let man = asked.get(opts);
+      if (!man) asked.set(opts, (man = { spec: figureBody(opts).spec, outfit: outfitOf(t, opts), keys: {} }));
+      return sewn.has((man.keys[detail] ??= gearKey(man.spec, man.outfit, levelOf({ detail }))));
+    },
+    closestBuilt(t: unknown, opts: PlayerOptions, detail: FigureDetail) {
+      const own = opts.body;
+      if (!own || !(own.heightIn > 0)) return null;
+      const him = figureBody(opts), on = [...(wardrobe.get(`${levelOf({ detail })}|${(outfitOf(t, opts) as { key: string }).key}`)?.values() ?? [])];
+      const near = on.filter((b) => b.type === him.type).sort((a, b) => Math.abs(a.bmi - him.bmi) - Math.abs(b.bmi - him.bmi))[0];
+      // The same build at his own height: the weight that gives it (3d_engine reads builds as weight for height).
+      return near ? { heightIn: own.heightIn, weightLb: near.bmi / bmiOf(own.heightIn, 1), position: near.position as FigureBody['position'] } : null;
     },
     disposeTeam() {},
     movement() { workLib(); },

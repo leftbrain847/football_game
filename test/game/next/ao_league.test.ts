@@ -103,9 +103,9 @@ describe('smarter offense in a league game', () => {
   it('changing your defense after they have looked gets a fresh call, the same on every card until they look again', () => {
     const RUN_BLITZ: DefenseCall = { packageId: 'base43', coverage: 'runBlitz', blitzers: 0 };
     const lg = start(byName('standard full length'), 0, true), asked: number[] = [];
-    let looked = 0;
+    let looked = 0, seen = -1;
     lg.theirCaller = (p, again) => { asked.push(again); return smartLeaguePlay(lg.view(), p, again); };
-    lg.theirChecker = (p, again) => { looked++; return leagueCheck(lg.view(), p, again); };
+    lg.theirChecker = (p, again) => { looked++; seen = again; return leagueCheck(lg.view(), p, again); };
     while (!lined(lg, COVER3)) lg.step();
     const line = (d: DefenseCall, check = false): string => { asked.length = 0; const l = lg.lineUp({ defense: d, card: !check }) as YourLineup; return l.ov.theirPlay!; };
     expect(line(COVER3, true)).toBe(line(COVER3));

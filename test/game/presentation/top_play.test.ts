@@ -84,6 +84,27 @@ describe('on the screen', () => {
     expect([!!up('final'), stopped]).toEqual([true, true]);
     expect([h().stage().kind, JSON.stringify(h().game())]).toEqual(['final', game]);
   });
+  it('it doesn’t end under a finger: the card comes back after the lift', async () => {
+    await lastSnapOf(4);
+    press1('qr-go');
+    for (const onButton of [false, true]) {
+      press1('top-play');
+      await wait(kept.coverMs + 300);
+      const finger = press({ x: 195, y: 300 }, { onButton });
+      await wait(kept.maxMs + 4000);
+      expect(!!up('final')).toBe(false);
+      if (onButton) finger.cancel();
+      else finger.up();
+      await wait(kept.coverMs + 1000);
+      expect(!!up('final')).toBe(true);
+    }
+    // A mouse let go off the page never says so: it holds nothing.
+    press1('top-play');
+    await wait(kept.coverMs + 300);
+    press({ x: 195, y: 300 }, { type: 'mouse' });
+    await wait(kept.maxMs + 4000);
+    expect(!!up('final')).toBe(true);
+  });
   it('a new game (Play again) has no top play until it has one', async () => {
     await lastSnapOf(4);
     press1('qr-go');

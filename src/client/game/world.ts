@@ -22,7 +22,8 @@ import { resolveUniform } from '../../teams';
 import { jerseyNumber, SKIN_TONES, type PlayerFigure, type PlayerKit, type PlayerOptions, type Root2 } from './players';
 import { Contacts, type DeadBall } from './contact';
 import { paintSolid } from './toy';
-import { skinnedDepthMaterial, trimShadows } from './shadow_cost';
+import { drawAsOne } from './one_draw';
+import { giveBounds, skinnedDepthMaterial, trimShadows } from './shadow_cost';
 import { DEFAULT_FIELD_LOOK, litTint, lookMarks, type FieldLook, type FigurePaint } from '../../game/field_look';
 import { HIGHLIGHT, type FigureMark } from '../../game/highlight';
 import type { FigureBody } from '../../franchise/bridge';
@@ -197,6 +198,10 @@ const overlayMat = (color: string, opacity = 1) =>
   new THREE.MeshBasicMaterial({ color: new THREE.Color(color), transparent: true, opacity, depthWrite: false, toneMapped: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
 
 interface Figure {
+  /** The level the camera wants him at, which he may still be waiting for (`levelRest`). */
+  want: FigureDetail | null;
+  /** Whether his gear at a level is sewn already (a kit that can say). */
+  sewn: ((d: FigureDetail) => boolean) | null;
   fig: PlayerFigure;
   shadow: any;
   last: { x: number; z: number } | null;
@@ -213,9 +218,17 @@ interface Figure {
 /** `PlayerFigure.detail.set`'s option while a snap is live: switch only to a level already built. */
 const NO_BUILD = { build: false } as const;
 
+/** A painted man's last step: built, painted and merged once (one_draw.ts), so his line-up finds his helmet and his one shape made. */
+function warmPainted(kit: PlayerKit, team: unknown, opts: PlayerOptions): void {
+  const f = kit.player(team, opts), paint = paintSolid(f.root, '#ffffff');
+  if (f.detail?.sets) drawAsOne(f.detail.sets, paint);
+  f.dispose();
+  paint.dispose();
+}
+
 /** One man's warm-up as jobs for `runSlice`: with `split`, his body, his gear and his helmet each on its own, where the kit can. Read when each runs. */
-const warmSteps = (kit: PlayerKit, team: () => unknown, opts: () => PlayerOptions, split: boolean): (() => void)[] =>
-  [...(split && kit.warmBody ? [() => kit.warmBody!(team(), opts())] : []), () => kit.warm!(team(), opts()), ...(split && kit.warmPieces ? [() => kit.warmPieces!(team(), opts())] : [])];
+const warmSteps = (kit: PlayerKit, team: () => unknown, opts: () => PlayerOptions, split: boolean, painted: boolean): (() => void)[] =>
+  [...(split && kit.warmBody ? [() => kit.warmBody!(team(), opts())] : []), () => kit.warm!(team(), opts()), ...(split && kit.warmPieces ? [() => (painted ? warmPainted(kit, team(), opts()) : kit.warmPieces!(team(), opts()))] : [])];
 
 export class FieldPlay {
   private readonly group = new THREE.Group();
@@ -234,6 +247,20 @@ export class FieldPlay {
   lean: LeanWarmConfig = { ...LEAN_WARM, holdLevelPhases: [] };
   /** A man's warm-up as three jobs (`SPREAD_WARM.split`); the replay viewer leaves it off. */
   splitWarm = false;
+  /** Frames between two men whose finer level is built (`SPREAD_WARM.levelRestFrames`); 0: all at once, as the replay viewer does. */
+  levelRest = 0;
+  /** With `levelRest`: men a frame who take a level already sewn (`SPREAD_WARM.sewnAtOnce`). */
+  sewnAtOnce = 4;
+  /** New bodies one line-up builds (`SPREAD_WARM.buildAtLineUp`); the rest are lent one that is built. Infinity: everyone his own, always. */
+  buildAtLineUp = Infinity;
+  private builtNow = 0;
+  private readonly borrowed: WarmBody[] = [];
+  /** Who wears a borrowed body in this line-up, and which. */
+  private readonly lent = new Map<string, FigureBody>();
+  private redrawing = false;
+  /** The level most men were drawn at as this line-up came on: where bodies are borrowed, and built for those who borrowed. */
+  lineUpLevel: FigureDetail = 'far';
+  private levelWait = 0;
   /** The bodies `incomingJobs` has built for these teams' caches (team, body, detail). */
   private preBuilt: { teams: unknown; keys: Set<string> } = { teams: null, keys: new Set() };
   /** Each man's detail at the last line-up (by player id): a man still on the field is built at it again. */
@@ -388,12 +415,12 @@ export class FieldPlay {
     return wantedDetail(screenShare(cfg.heightM, dist, L.fovDeg), null, cfg);
   }
 
-  /** The detail most men on the field are drawn at now (ties: the coarser); null: none picked yet. */
+  /** The detail most men on the field are drawn at now, or wait to be (ties: the coarser); null: none picked yet. */
   commonDetail(): FigureDetail | null {
     let best: FigureDetail | null = null, most = 0;
     for (const d of FIGURE_DETAILS) {
       let n = 0;
-      for (const f of this.figures.values()) if (f.detail === d) n++;
+      for (const f of this.figures.values()) if ((this.levelRest > 0 ? f.want ?? f.detail : f.detail) === d) n++;
       if (n > 0 && n >= most) {
         best = d;
         most = n;
@@ -433,7 +460,7 @@ export class FieldPlay {
     if (!kit.warm || !last) return { jobs: [], teams };
     // Each at the detail he will be drawn at when the kit comes in (read when the job runs: the camera has settled by then).
     const opts = (p: RenderView['players'][number], i: number): PlayerOptions => ({ ...this.optionsOf(p, i, last.offense, last.numbers, last.bodies, last.looks), detail: this.lineUpDetail(p, last.offense) });
-    return { jobs: last.view.players.flatMap((p, i) => warmSteps(kit, () => teams[this.teamOf(p, last.offense)], () => opts(p, i), this.splitWarm)), teams };
+    return { jobs: last.view.players.flatMap((p, i) => warmSteps(kit, () => teams[this.teamOf(p, last.offense)], () => opts(p, i), this.splitWarm, !!this.solid)), teams };
   }
 
   /**
@@ -451,9 +478,9 @@ export class FieldPlay {
     const done = this.preBuilt.keys;
     return list.flatMap((w) => {
       // Built in an earlier pause: nothing left to do for him.
-      const key = `${w.team}|${w.body.heightIn}|${w.body.weightLb}|${w.body.position}|${d}|${this.everySize}`;
+      const key = `${w.team}|${w.body.heightIn}|${w.body.weightLb}|${w.body.position}|${d}|${this.everySize}|${!!this.solid}`;
       if (done.has(key)) return [];
-      const steps = warmSteps(kit, () => teams[w.team], () => ({ role: 'OL', number: w.number, skin: SKIN_TONES[0]!, bulk: 0, body: w.body, detail: d, ...(this.everySize ? { everySize: true } : {}) }), this.splitWarm);
+      const steps = warmSteps(kit, () => teams[w.team], () => ({ role: 'OL', number: w.number, skin: SKIN_TONES[0]!, bulk: 0, body: w.body, detail: d, ...(this.everySize ? { everySize: true } : {}) }), this.splitWarm, !!this.solid);
       const last = steps.pop()!;
       return [...steps, () => { last(); done.add(key); }];
     });
@@ -527,16 +554,59 @@ export class FieldPlay {
   private buildFigure(p: RenderView['players'][number], i: number, detail?: FigureDetail): Figure {
     const { offense, numbers, bodies, looks } = this.last!;
     const team: Team = this.teamOf(p, offense);
-    const d = detail ?? this.lineUpDetail(p, offense);
-    const fig = this.kit.player(this.teams![team], { ...this.optionsOf(p, i, offense, numbers, bodies, looks), detail: d });
+    const opts = this.dressable(p, team, this.optionsOf(p, i, offense, numbers, bodies, looks));
+    const d = this.readyDetail(detail ?? this.lineUpDetail(p, offense), team, opts);
+    const fig = this.kit.player(this.teams![team], { ...opts, detail: d });
     const paint = this.paintOf(p, offense);
     const toy = paint ? paintSolid(fig.root, paint) : null;
+    if (toy && fig.detail?.sets) drawAsOne(fig.detail.sets, toy);
     trimShadows(fig.root, this.skinnedDepth);
+    giveBounds(fig.root);
     this.group.add(fig.root);
     const shadow = new THREE.Mesh(this.shadowGeo, this.blobMat(this.m.shadow));
     shadow.scale.setScalar(this.m.shadow.radiusM * 2 * shadowSize(fig));
     this.group.add(shadow);
-    return { fig, shadow, last: null, speed: 0, toy, detail: fig.detail ? d : null, ask: fig.detail ? { share: 0, prev: null, tris: fig.detail.tris } : null };
+    return { fig, shadow, last: null, speed: 0, toy, detail: fig.detail ? d : null, ask: fig.detail ? { share: 0, prev: null, tris: fig.detail.tris } : null, want: null, sewn: this.kit.ready && !opts.closeFace ? (x) => this.kit.ready!(this.teams![team], opts, x) : null };
+  }
+
+  /**
+   * His options as he can be built now. A line-up builds `buildAtLineUp` new bodies; past that, a man whose own isn't
+   * built wears the closest of his kind that is, until his own is, and his own goes on the list (`takeBorrowed`): a
+   * turnover in the first plays brought on 22 men nobody had built, 1.3 s in one frame headless.
+   */
+  private dressable(p: RenderView['players'][number], team: Team, opts: PlayerOptions): PlayerOptions {
+    const kit = this.kit, t = this.teams![team];
+    if (!opts.body || opts.closeFace || !kit.ready || !kit.closestBuilt || this.buildAtLineUp === Infinity) return opts;
+    if (!(this.redrawing && this.lent.has(p.id)) && FIGURE_DETAILS.some((x) => kit.ready!(t, opts, x))) return opts;
+    // Drawn again as he stands (a highlight, a new paint): the body he has.
+    const has = this.lent.get(p.id);
+    if (has) return { ...opts, body: has };
+    if (this.redrawing) return opts;
+    if (this.builtNow < this.buildAtLineUp) {
+      this.builtNow++;
+      return opts;
+    }
+    // Where most men are drawn there are the most bodies to choose from.
+    for (const x of [this.lineUpLevel, ...FIGURE_DETAILS]) {
+      const body = kit.closestBuilt(t, opts, x);
+      if (!body || !kit.ready(t, { ...opts, body }, x)) continue;
+      this.borrowed.push({ team, id: p.id, number: opts.number, body: opts.body });
+      this.lent.set(p.id, body);
+      return { ...opts, body };
+    }
+    return opts;
+  }
+
+  /** The men lined up in a borrowed body since the last call: their own are to be built (`incomingJobs`) for the next line-up. */
+  takeBorrowed(): WarmBody[] {
+    return this.borrowed.splice(0);
+  }
+
+  /** `d`, or while levels are built one at a time the finest coarser one whose gear is already sewn (none: `far`): `pickDetail` brings him up. */
+  private readyDetail(d: FigureDetail, team: Team, opts: PlayerOptions): FigureDetail {
+    const kit = this.kit;
+    if (!(this.levelRest > 0) || !kit.ready || opts.closeFace) return d;
+    return FIGURE_DETAILS.slice(FIGURE_DETAILS.indexOf(d)).find((x) => kit.ready!(this.teams![team], opts, x)) ?? 'far';
   }
 
   /** The solid colour `p` is painted under the look in force; null: his uniform. */
@@ -630,7 +700,18 @@ export class FieldPlay {
   /** Paint each side (or each team) one solid color (the toy-soldier look), or put the uniforms back (null); the play on the field is redrawn. */
   setSolid(colours: FigurePaint): void {
     this.solid = colours && ('team' in colours || colours.offense || colours.defense) ? colours : null;
-    if (this.last) this.setPlay(this.last.view, this.last.offense, this.last.numbers, this.last.bodies, this.last.looks);
+    if (this.last) this.redraw();
+  }
+
+  /** The play on the field built again as it stands: the same men in the same bodies. */
+  private redraw(): void {
+    const l = this.last!;
+    this.redrawing = true;
+    try {
+      this.setPlay(l.view, l.offense, l.numbers, l.bodies, l.looks);
+    } finally {
+      this.redrawing = false;
+    }
   }
 
   /** Who keeps his uniform under a painted look (by player id); the play on the field is redrawn when it changes. */
@@ -638,7 +719,7 @@ export class FieldPlay {
     const same = ids.size === this.unpainted.size && [...ids].every((i) => this.unpainted.has(i));
     if (same) return;
     this.unpainted = new Set(ids);
-    if (redraw && this.last && this.solid) this.setPlay(this.last.view, this.last.offense, this.last.numbers, this.last.bodies, this.last.looks);
+    if (redraw && this.last && this.solid) this.redraw();
   }
 
   /** A blob under a player or the ball: a dark shadow, or a soft pool of light when the look gives it a color. */
@@ -682,10 +763,16 @@ export class FieldPlay {
   setPlay(view: RenderView, offense: Team, numbers: Record<string, number> = {}, bodies: Record<string, FigureBody> = {}, looks: Record<string, FigureLook> = {}): void {
     this.offense = offense;
     this.last = { view, offense, numbers, bodies, looks };
+    if (!this.redrawing) {
+      this.builtNow = 0;
+      this.borrowed.length = 0;
+      this.lent.clear();
+      this.lineUpLevel = this.commonDetail() ?? this.lean.fallbackDetail;
+    }
     // Who was on the field keeps the detail he was drawn at (a level he has, so nothing new is built for him).
     if (this.figures.size) {
       this.lastDetail.clear();
-      for (const [id, f] of this.figures) if (f.detail) this.lastDetail.set(id, f.detail);
+      for (const [id, f] of this.figures) if (f.detail) this.lastDetail.set(id, this.levelRest > 0 ? f.want ?? f.detail : f.detail);
     }
     for (const f of this.figures.values()) {
       f.fig.dispose();
@@ -918,16 +1005,37 @@ export class FieldPlay {
     }
     if (figs.length === 0) return;
     const picked = pickDetails(asks, o.lens.device, cfg, this.detailBuf);
-    for (let i = 0; i < figs.length; i++) {
+    // One at a time (`levelRest`): men whose level is built take it now; of the rest, the biggest on screen has his built.
+    const oneByOne = this.levelRest > 0;
+    let quick = this.sewnAtOnce;
+    let next = -1;
+    this.levelWait--;
+    for (let k = 0; k <= figs.length; k++) {
+      const last = k === figs.length;
+      if (last && (next < 0 || hold || this.levelWait > 0)) break;
+      const i = last ? next : k;
       const f = figs[i]!, d = picked[i]!;
-      if (d !== f.detail && perfRun('level', () => f.fig.detail!.set(d, hold)) !== false) {
-        f.detail = d;
-        trimShadows(f.fig.root, this.skinnedDepth);
-        // A level built since he was painted comes in his uniform: the toy look's paint goes on it too.
-        if (f.toy) {
-          const mat = f.toy;
-          f.fig.root.traverse((o: any) => { if (o.isMesh && o.material !== mat) o.material = mat; });
-        }
+      f.want = d;
+      if (d === f.detail) continue;
+      // Waiting is for gear not sewn yet: a new figure of a body whose gear is there takes it now.
+      const wait = oneByOne && !last && !(!hold && quick > 0 && f.sewn?.(d) && quick--);
+      let to = d;
+      if (perfRun('level', () => f.fig.detail!.set(d, wait ? NO_BUILD : hold)) === false) {
+        if (next < 0 || f.ask!.share > figs[next]!.ask!.share) next = i;
+        // Meanwhile the finest level in between that is there.
+        const between = oneByOne ? FIGURE_DETAILS.slice(FIGURE_DETAILS.indexOf(d) + 1, FIGURE_DETAILS.indexOf(f.detail ?? 'far')).find((x) => f.fig.detail!.set(x, !hold && f.sewn?.(x) ? undefined : NO_BUILD) !== false) : undefined;
+        if (!between) continue;
+        to = between;
+      }
+      if (last) this.levelWait = this.levelRest;
+      f.detail = to;
+      trimShadows(f.fig.root, this.skinnedDepth);
+      giveBounds(f.fig.root);
+      // A level built since he was painted comes in his uniform: the toy look's paint goes on it too.
+      if (f.toy) {
+        const mat = f.toy;
+        f.fig.root.traverse((o: any) => { if (o.isMesh && o.material !== mat) o.material = mat; });
+        if (f.fig.detail?.sets) drawAsOne(f.fig.detail.sets, mat);
       }
     }
   }

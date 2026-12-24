@@ -271,7 +271,6 @@ import { flickArmOf, DEFAULT_FLICK_THROW, DEFAULT_FLICK_TUNING, flickLabel, flic
 import { controlAt, DEFAULT_CONTROL_PLACES, dropControl, picksUpOnLongPress, resolvePlaces, shownPlaces, withHudTop, type ControlId, type LayoutKind } from '../../game/control_places';
 import { loadRunRealism, runRealismPanel, saveRunRealism } from '../run_realism';
 import { KickPlay, type KickAsk } from './next/kick';
-import { nextHas } from '../../game/next';
 import type { KickCall } from '../../game/next/ki_scene';
 import { fieldGoalDistance, ratingDelta, type KickPress, type SeriesState, type Team } from '../../../engine/src';
 import { finishReturn, kickOnside, kickoffDue, onsideTime, kickoffToReturn, puntToReturn, RETURN_PLAY_ID, returnPlay, type KickToReturn } from '../../game/next/ki_return_game';
@@ -288,7 +287,6 @@ import { qbBodyCue, qbBodyNote } from '../../game/next/qb_cue';
 import { biteLayer, leagueCheck, leagueKickNow, smartLeaguePlay, theirCheckOf, theirKicks, theirPlayOf } from '../../game/next/ao_calls';
 import { DEFAULT_PLACEMENT_DRAG, placementOffset, placementSpot, placementWords, PLACEMENT_HINT } from '../../game/next/placement_drag';
 import { StaminaTrack, windedWord } from '../../game/next/wx_stamina';
-import { NEXT_PT } from '../../game/next/pt';
 import { drawHas } from '../../game/next/drawing';
 import { DEFAULT_PUMP_CONTROL as PUMP, pumpAim, pumpShown } from '../../game/next/qb_pump';
 import { UndrawnEvents } from '../../game/undrawn_events';
@@ -308,11 +306,6 @@ import { surfaceOf } from '../../game/next/fx_field';
 import { loadNext, nextPanel, saveNext } from './next/panel';
 import { BC_GAUGE, BC_NO_DOWNS, BC_WORDS, chainWord, freezeCallout, stumbleCallout } from '../../game/next/bc';
 import { drawBalance } from './next/bc_draw';
-import { KickPlay, type KickAsk } from './next/kick';
-import type { KickCall } from '../../game/next/ki_scene';
-import { fieldGoalDistance, ratingDelta, type KickPress, type SeriesState, type Team } from '../../../engine/src';
-import { finishReturn, kickOnside, kickoffDue, onsideTime, kickoffToReturn, puntToReturn, RETURN_PLAY_ID, returnPlay, type KickToReturn } from '../../game/next/ki_return_game';
-import { ENGINE_FOURTH, kickOffers, type KickOffer } from '../../game/next/ki_offer';
 import { STAR_TAG, edgeTag, starCallout, starTags } from '../../game/next/st';
 import { drawStarTags } from './next/st_draw';
 import { bzTestSetup, heldSetup, keepStored } from '../../game/next/bz_setup';
@@ -369,11 +362,6 @@ import { hikeSpots as hikeSpotEls } from './hike_spots';
 import { BUTTON_PLACES, menuButtons, onScreen, type HudButton, type MenuState } from '../../game/hud_buttons';
 import { DEFAULT_GAME_DEPTH, DEPTH_STRINGS, DEPTH_UNITS, depthChanges, depthOnLeave, depthSlotRows, GAME_CHART, InGameDepth, isGameChart, savedOrders, withStart, withString, type DepthString, type DepthUnit, type GameDepth, type SlotOrder, type Youth } from '../../game/game_depth';
 import { NEXT_PT, ptIn } from '../../game/next/pt';
-import { QUICK_REPLAY_WORDS, QuickReplay, type SavedReplay } from './presentation/quick_replay';
-import { topPlayScore, DEFAULT_TOP_PLAY } from '../../game/presentation/top_play';
-import { cardEl, CardDeck } from './presentation/deck';
-import { replayCaption } from '../../game/presentation/replay_caption';
-import { betweenPlays, DEFAULT_BETWEEN_PLAYS, noteSnap, startBetween } from '../../game/presentation/between_plays';
 import { boxScore, depthRows, DEFAULT_PAUSE_MENU, FrameBuffer, pauseReel, playByPlay, ReplayGate, type PauseMenuConfig, type PbpLine } from '../../game/pause_menu';
 import type { ReplayReel } from '../../game/replay_reel';
 import './game.css';
@@ -1109,6 +1097,9 @@ export function runGame(
   // Each man built at the detail he is drawn at, other levels when first needed but never mid-snap (src/game/warm.ts `LEAN_WARM`).
   field.lean = C.lean;
   field.splitWarm = C.spread.split;
+  field.levelRest = C.spread.levelRestFrames;
+  field.sewnAtOnce = C.spread.sewnAtOnce;
+  field.buildAtLineUp = C.spread.buildAtLineUp;
   // Every new figure's detail levels go up to the GPU as he is built, so a level switch later never stalls (FieldPlay.prewarmLevels).
   field.warmDraw = () => venue.drawOffscreen();
   // The real players load in the background (their own chunk); the stand-ins play until then, or if it fails. Not in
@@ -2458,6 +2449,9 @@ export function runGame(
     perfRun('line-up', () => field.setPlay(currV, np.offense, jerseysOf(np.onField), figureBodiesOf(np.setup, np.onField), looksOf(Object.fromEntries(Object.entries(np.onField).map(([spot, p]) => [spot, p.id])))));
     // Once they stand on the field: the pre-build takes the detail most of them are drawn at.
     if (kitIn) preBuildEarly();
+    // Men lent a body for this line-up: their own first, for the next.
+    const lent = field.takeBorrowed();
+    if (lent.length) incoming = [...field.incomingJobs(lent, field.lineUpLevel), ...incoming];
   }
 
   // The lined-up snap a league step hands `newSnap`.

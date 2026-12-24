@@ -193,6 +193,7 @@ vi.mock('../../src/client/game/world', () => ({
         screenOf: (camera: InstanceType<typeof THREE.PerspectiveCamera>, view: { players: { id: string; pos: { x: number; y: number } }[] }, ids: string[], w: number, h: number) =>
           view.players.filter((p) => ids.includes(p.id)).map((p) => ({ id: p.id, at: point(camera, p.pos, 1, w, h).at })),
         warmJobs: () => [],
+        takeBorrowed: () => [],
         incomingJobs: () => [],
         endingLeftS: () => 0,
         detailCounts: () => ({}),
@@ -269,8 +270,8 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-export const key = (k: string, shift = false): void => {
-  for (const f of keys.get('keydown') ?? []) f({ key: k, code: /^[1-9]$/.test(k) ? `Digit${k}` : '', target: null, preventDefault: () => {}, repeat: false, shiftKey: shift, ctrlKey: false, metaKey: false, altKey: false });
+export const key = (k: string, shift = false, more: Record<string, unknown> = {}): void => {
+  for (const f of keys.get('keydown') ?? []) f({ key: k, code: /^[1-9]$/.test(k) ? `Digit${k}` : '', target: null, preventDefault: () => {}, repeat: false, shiftKey: shift, ctrlKey: false, metaKey: false, altKey: false, ...more });
   for (const f of keys.get('keyup') ?? []) f({ key: k });
 };
 
