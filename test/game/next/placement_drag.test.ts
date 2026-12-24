@@ -2,7 +2,8 @@
 import { describe, expect, it } from 'vitest';
 import { dotsNow, hooks, live, press, rec, screenAt, settle, thrown, wait } from '../tap_screen_harness';
 import { DEFAULT_TAP_THROW as TAP } from '../../../src/game/tap_throw';
-import { DEFAULT_PLACEMENT_DRAG as D, placementOffset, placementSpot, placementWords } from '../../../src/game/next/placement_drag';
+import { DEFAULT_PLACEMENT_DRAG as D, placementOffset, placementSpot, placementWords, PLACEMENT_HELP, PLACEMENT_HINT } from '../../../src/game/next/placement_drag';
+import { controlsHelp } from '../../../src/game/help';
 import { NEXT_STORE } from '../../../src/client/game/next/panel';
 
 describe('the drag', () => {
@@ -24,6 +25,13 @@ describe('the drag', () => {
   it('stays inside the sidelines', () => {
     expect(placementSpot({ x: 0.6, y: 20 }, { x: -2, y: 1 }, 53)).toEqual({ x: D.sidelineYds, y: 21 });
     expect(placementSpot({ x: 52.8, y: 20 }, { x: 2, y: 1 }, 53)).toEqual({ x: 53 - D.sidelineYds, y: 21 });
+  });
+  it('is in the help sheet for touch while it is on, and nothing else there changes', () => {
+    const rows = (placement?: boolean, mode: 'touch' | 'keys' = 'touch') => controlsHelp(mode, undefined, undefined, undefined, { placement }).flatMap((s) => s.rows);
+    expect(rows()).not.toContainEqual(PLACEMENT_HELP);
+    expect(rows(true).filter((r) => r.action !== PLACEMENT_HELP.action)).toEqual(rows());
+    expect(rows(true)).toContainEqual(PLACEMENT_HELP);
+    expect(rows(true, 'keys')).toEqual(rows(false, 'keys'));
   });
   it('says what it was in a word or two', () => {
     expect(placementWords(undefined)).toBe('');
@@ -115,9 +123,18 @@ describe.each([[390, 844], [844, 390]])('on the game screen (%i x %i)', (w, h) =
     expect(hooks.play().phase).toBe('live');
   });
 
+  it('says so as he drops back, only while it is on', async () => {
+    turnOn();
+    await live(w, h);
+    expect(rec.hints).toContain(PLACEMENT_HINT);
+  });
+
   it('with the feature off a drag throws nothing', async () => {
     turnOn(['qb']);
+    rec.hints.length = 0;
     await live(w, h);
+    expect(rec.hints).not.toContain(PLACEMENT_HINT);
+    expect(rec.hints).toContain('Throw when a dot lights up');
     const s = screenAt(onScreen().at), f = press(s);
     f.move(s.x + 60, s.y);
     await wait(D.bulletMs + 100);

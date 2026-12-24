@@ -88,7 +88,7 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Nothing merged yet.
 
 ### QB
-- The placement drag (`src/game/next/placement_drag.ts`, `DEFAULT_PLACEMENT_DRAG`): `tapDown.place` holds the dot a press landed on; `placedSpot` / `placedThrow` / `holdPlaced` in `screen.ts`; the aim ring shows the spot while you drag; a word ("Lead", "Back shoulder, high") shows while it flies. Not in Learn to play, never on the camera dial. Test: `test/game/next/placement_drag.test.ts`.
+- The placement drag (`src/game/next/placement_drag.ts`, `DEFAULT_PLACEMENT_DRAG`): `tapDown.place` holds the dot a press landed on; `placedSpot` / `placedThrow` / `holdPlaced` in `screen.ts`; the aim ring shows the spot while you drag; a word ("Lead", "Back shoulder, high") shows while it flies. Not in Learn to play, never on the camera dial. While on (`placementOn`), the drop-back hint and the help sheet explain it (`PLACEMENT_HINT`, `PLACEMENT_HELP`). Test: `test/game/next/placement_drag.test.ts`.
 
 ### CT
 - Nothing merged yet.
