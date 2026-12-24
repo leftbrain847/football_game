@@ -153,9 +153,15 @@ export function rhythmTick(state: PlayState, config: ResolvedConfig): PlayState 
     if (stumbleOf(s, id) || now - next.atMs > N.chain.bufferMs + config.sim.tickMs) s = { ...s, bc: rest };
     else if (!a || linkDone(s, a, config)) s = startMove({ ...s, bc: rest }, next.kind, next.dir, config);
   }
-  // A move runs at its own speed: a jog under it isn't one anybody sees.
-  const jog = s.pace !== undefined && s.pace <= P.slowShare && !activeMove(s);
+  const jog = s.pace !== undefined && s.pace <= P.slowShare;
   const r = rhythmOf(s, id);
+  // A move runs at its own speed: it ends a jog, which is neither let go nor seen until it is over.
+  if (activeMove(s)) {
+    if (r.slowSinceMs === undefined) return s;
+    const { slowSinceMs: _over, ...rest } = r;
+    void _over;
+    return { ...s, bc: rest };
+  }
   if (jog) return r.slowSinceMs === undefined ? { ...s, bc: { ...r, slowSinceMs: now } } : s;
   if (r.slowSinceMs === undefined) return s;
   const { slowSinceMs, ...rest } = r;

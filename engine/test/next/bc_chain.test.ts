@@ -207,6 +207,17 @@ describe('a change of pace (next gameplay, BC)', () => {
     expect(who(() => ({}), (s) => startStumble(s, 'd7', 0.4, cfg))).toEqual([]);
   });
 
+  it('the frozen man really slows down, whatever he wants', () => {
+    const cfg = cfgWith(sure), far = { [TACKLER]: { dx: 3, dy: 7 } };
+    const top = (freezeSpeed: number) => {
+      const c = cfgWith({ next: { bc: { ...(sure.next as { bc: object }).bc, pace: { chance: 9, maxChance: 9, fullYps: 1e9, freezeSpeed } } } } as DeepPartial<GameConfig>);
+      const s = run(c, open(c, far), 12, { 0: [jog], 4: [go] }).states[10]!;
+      return Math.hypot(disk(s, TACKLER).vel.x, disk(s, TACKLER).vel.y);
+    };
+    expect(cfg.next.bc.pace.freezeSpeed).toBeLessThan(0.5);
+    expect(top(0.1)).toBeLessThan(top(1) * 0.5);
+  });
+
   it('the freeze wears off, some men never bite, a light touch of the pace is no jog, nor is one under a move', () => {
     const cfg = cfgWith(sure), P = cfg.next.bc.pace;
     const s = run(cfg, open(cfg, { [TACKLER]: { dx: 3, dy: 7 } }), 6, { 0: [jog], 4: [go] }).s;
@@ -220,6 +231,8 @@ describe('a change of pace (next gameplay, BC)', () => {
     expect(n.s.bc?.freeze).toBeUndefined();
     expect(run(cfg, open(cfg, ahead), 8, { 0: [{ type: 'pace', share: 0.9 }], 4: [go] }).hesitate).toEqual([]);
     expect(run(cfg, open(cfg, { [TACKLER]: { dy: 9 } }), 7, { 0: [move('juke', 1), jog], 4: [go] }).hesitate).toEqual([]);
+    // Jogging into a move, the stick still in the ring: nothing was let go.
+    expect(run(cfg, open(cfg, { [TACKLER]: { dy: 9 } }), 14, { 0: [jog], 4: [move('juke', 1)] }).hesitate).toEqual([]);
   });
 
   it('replays bit for bit with moves and pace on', () => {
