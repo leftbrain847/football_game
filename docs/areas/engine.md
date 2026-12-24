@@ -43,7 +43,7 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Nothing merged yet.
 
 ### BC
-- Nothing merged yet.
+- Stumbles (item 3, `sim/next/bc_stumble.ts`, numbers `next.bc.stumble`): a free tackler's miss, a truck or stiff-arm, or a tackle that only glances off (`glances`, asked in `yacTick` of a tackle that would hold) sets `PlayState.stumble`. `balance` 0-1 drains, his ratings and the stick along `lean` bring it back; 1 = `stumble` event `recover`, 0 = he goes down where he falls and the man who tripped him gets the `tackle`. Holding the way of the lean is best, hard hits lean wider (`leanPerSeverity`). All draws are side draws (`mix`): a snap where nothing glances or stumbles is identical to off. No move but `protect` meanwhile. TK: call `startStumble(state, defenderId, severity, config)`; the tick runs whenever `state.stumble` is set, BC's switch or not. Tests: `engine/test/next/bc_stumble.test.ts`.
 
 ### QB
 - Nothing merged yet.
@@ -55,7 +55,9 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Nothing merged yet.
 
 ### OL
-- Nothing merged yet.
+- Pocket with a shape (`next.ol.pocket`, `sim/next/ol_pocket.ts`; hooks in `sim/trenches.ts`): the widest rusher a side is an edge (`isEdge`), his blocker kick-slides, mirrors and rides him round an arc to a corner behind the passer; the inside is a firm wall; the line slides to its rushers (`slideProtection`). Passer stepped up past the edge: he is ridden by. Drifted past 7.6 yd: he gets off far more. The engine's passer climbs by himself (`climbPocket`, through `qb.move`) and feels an edge from 4.1 yd, not 4.5.
+- Gotcha: the engine passer's sacks swing hard on `edge.feelYds` (4.5: 0.9 a game, 4.1: 2.2, 3.8: 4.2; 60 games each). The rush clock (a passer who never throws) does not move with it.
+- No rolls added. The edges are fixed at the snap (`LineState.edges`): a stunt, or a man you send late yourself, doesn't change who is one. Test: `engine/test/next_ol_pocket.test.ts`.
 
 ### CV
 - Nothing merged yet.
@@ -68,7 +70,7 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 
 ### PB
 - Option plays (`config/next/pb.ts`, `sim/next/pb_option.ts`, off by default): a read option and two RPOs. The call is a pass with `call.option` (the run it may become); `PlayState.option` holds the key, his seeded choice (crash or sit, a side draw) and the stage. The ride lasts `option.rideMs`; hands off gives it (the call turns into the run, `handoffTick` does the exchange), a `qbMove` pulls it (read option: the QB runs; RPO: protection forms and he can still throw), a throw goes at once. No new input types, so logs and replays are unchanged. During the ride the key is out of `line.rushers` and every assignment (a pulled RPO builds a new line, and he may rush in it). No pitch counts for `option.noPitchMs` after a pull. An RPO's key who sat covers the target until the throw; a keep freezes the corners and safeties (`freezeMs`, `freezeBreakYds`). Numbers were tuned at Pro on TQ's harness: the right read must beat the wrong one both ways.
-- Receiver carries (`sim/next/pb_wide.ts`): jet sweep, end-around, reverse. A run call with `wideId`; `PlayState.wide` holds the man and the way he goes; `wideTick` replaces `handoffTick` and gives it when he is `wide.meshYds` away, not at a set time (a reverse has two exchanges, so two `handoff` events; until the second the back runs the design, the stick and pitches wait). One defender sets the edge (`wide.force`). No receiver in the slot: the back runs it.
+- Receiver carries (`sim/next/pb_wide.ts`): jet sweep, end-around, reverse. A run call with `wideId`; `PlayState.wide` holds the man and the way he goes; `wideTick` replaces `handoffTick` and gives it when he is `wide.meshYds` away, not at a set time (a reverse has two exchanges, so two `handoff` events; until the second the back runs the design, the stick and pitches wait). One defender sets the edge (`wide.force`); on a jet the back leads (`wide.lead`). No receiver in the slot: the back runs it.
 - Screens (`sim/next/pb_screen.ts`): back, bubble, tunnel, tight end. The target runs his own path; at `releaseMs` the named linemen leave their men (`Stone.split`, so they block downfield after the catch) and everyone takes the defender nearest the catch. A route set on the target at the line makes it a plain pass.
 - Shot plays (`sim/next/pb_shot.ts`): play action whose safeties may bite (seeded by awareness at the snap, `PlayState.shot.biters`), so the deep ball is the read, not a guess. The nearest one who stayed goes over the top of the first read (`shot.cap*`), or the deep ball would pay every time.
 - `bookOf(config)` is the book with the added plays, `runDefOf(config, id)` any run by id: use them instead of `plays.entries.find` / `run.plays.find` for a called play. AI callers still read `plays.entries` only, so no AI calls these yet.

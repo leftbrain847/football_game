@@ -89,14 +89,43 @@ describe('receiver carries', () => {
     expect(r.state.phase).toBe('resolved');
   });
 
-  it('the slot man himself named on a reverse, or a back in motion: the ball never gets stuck', () => {
-    const c = on({ qb: { policy: 'player' }, yac: { carrier: { control: 'player' } }, formation: { receiverRoles: ['WR', 'WR', 'WR', 'RB', 'RB'] } });
+  it('a reverse never waits on a man who has nothing to hand on: the slot man named to carry it, the back in motion', () => {
     for (const seed of SEEDS) {
-      const named = runPlay({ config: c, setup: setup(seed), inputs: [{ tick: 0, input: { type: 'callPlay', playId: 'reverse', carrierId: 'o4' } }, { tick: 5, input: { type: 'snap' } }] });
+      const named = runPlay({ config: mine, setup: setup(seed), inputs: [{ tick: 0, input: { type: 'callPlay', playId: 'reverse', carrierId: 'o4' } }, { tick: 5, input: { type: 'snap' } }] });
       expect(named.state.wide).toBeUndefined();
-      const jet = run(mine, 'reverse', seed, undefined, [{ type: 'setMotion', diskId: 'o5', motionId: 'jet' }]);
-      expect(jet.state.wide!.gotMs, `seed ${seed}`).not.toBeNull();
+      const jet = runPlay({ config: mine, setup: setup(seed), inputs: [{ tick: 0, input: { type: 'callPlay', playId: 'reverse' } }, { tick: 0, input: { type: 'setMotion', diskId: 'o5', motionId: 'jet' } }, { tick: 60, input: { type: 'snap' } }] });
+      expect(jet.state.wide!.gotMs, `seed ${seed}`).toBe(-1);
+      expect(jet.state.yac!.carrierId, `seed ${seed}`).toBe('o0');
     }
+  });
+
+  it('the back leads a jet sweep: he goes for a free man out where it is run', () => {
+    const gap = (reachYds: number) => {
+      const c = resolveConfig(mine, { next: { pb: { wide: { lead: { reachYds } } } } });
+      return SEEDS.filter((seed) => {
+        let s = step(createPlay(c, setup(seed)), [{ type: 'callPlay', playId: 'jetSweep' }, { type: 'snap' }], c), got = false;
+        while (s.phase === 'live' && !got) (s = step(s, [], c)), (got = !!wideCommands(s, c)?.[s.wide?.fakeId ?? '']);
+        return got;
+      }).length;
+    };
+    expect(gap(0)).toBe(0);
+    expect(gap(6)).toBeGreaterThan(15);
+  });
+
+  it('the edge man lets go of a runner who is outside him', () => {
+    let held = 0, past = 0;
+    for (const seed of SEEDS) {
+      let s = step(createPlay(mine, setup(seed)), [{ type: 'callPlay', playId: 'endAround' }, { type: 'snap' }], mine);
+      while (s.phase === 'live') {
+        const w = s.wide!;
+        s = step(s, s.yac ? [{ type: 'steer', x: w.dir, y: 0.1 }] : [], mine);
+        if (s.phase !== 'live' || !s.wide || s.wide.gotMs === null || s.yac?.carrierId !== w.carrierId) continue;
+        const who = s.disks.find((d) => d.id === w.carrierId)!, orders = wideCommands(s, mine) ?? {};
+        for (const d of s.disks.filter((x) => x.side === 'defense' && orders[x.id])) (who.pos.x - d.pos.x) * w.dir > mine.next.pb.wide.force.passedYds ? past++ : held++;
+      }
+    }
+    expect(held).toBeGreaterThan(0);
+    expect(past).toBe(0);
   });
 
   it('the man setting the edge lets go once the ball is pitched on', () => {

@@ -138,8 +138,15 @@ export function wideCommands(state: PlayState, config: ResolvedConfig): Record<s
   const behind = !!spec.fakePath || !!spec.reverse;
   const force = w.gotMs !== -1 && (w.gotMs !== null || t >= (behind ? C.force.fooledMs : C.force.jetMs)) ? forceOf(state, w, config) : undefined;
   // He lets go once the ball is pitched on, or the runner is outside him.
-  const mine = who && (w.gotMs === null || state.ball.carrierId === who.id) && !(force && (who.pos.x - force.pos.x) * w.dir > 0);
+  const mine = who && (w.gotMs === null || state.ball.carrierId === who.id) && !(force && (who.pos.x - force.pos.x) * w.dir > C.force.passedYds);
   if (force && mine && who.pos.y < state.losY + 1) out[force.id] = at(force, { x: state.spotX + w.dir * C.force.edgeYds, y: state.losY + C.force.pastYds });
+  // The back leads the way: his man is the free defender nearest the runner's path inside the edge.
+  if (fake && who && !behind && !fake.block && !engagedIn(state.line, fake.id) && state.ball.carrierId !== fake.id && t >= C.lead.fromMs) {
+    const spot = { x: state.spotX + w.dir * C.lead.x, y: state.losY + C.lead.y };
+    const free = state.disks.filter((d) => d.side === 'defense' && !d.block && !engagedIn(state.line, d.id) && (d.pos.x - who.pos.x) * w.dir > -1);
+    const man = free.sort((a, b) => distance(a.pos, spot) - distance(b.pos, spot) || compareIds(a.id, b.id))[0];
+    if (man && distance(man.pos, spot) <= C.lead.reachYds) out[fake.id] = { type: 'seek', point: man.pos, speed: diskParams(config, fake).maxSpeed, arrive: false };
+  }
   // The linebackers go with the fake while the ball could still be his.
   const has = state.ball.carrierId;
   if (fake && behind && w.gotMs === null && (has === fake.id || state.disks.some((d) => d.id === has && d.role === 'QB'))) {
@@ -152,7 +159,7 @@ export function wideCommands(state: PlayState, config: ResolvedConfig): Record<s
 }
 
 /** A receiver with the ball tucked in traffic isn't at a sprinter's speed (`next.pb.wide.carrySpeed`); 1 for anyone else. */
-export const wideSpeed = (state: PlayState, d: Stone, config: ResolvedConfig): number => (state.wide?.gotMs != null && state.yac?.carrierId === d.id && d.id === state.wide.carrierId ? config.next.pb.wide.carrySpeed : 1);
+export const wideSpeed = (state: PlayState, d: Stone, config: ResolvedConfig): number => ((state.wide?.gotMs ?? -1) >= 0 && state.yac?.carrierId === d.id && d.id === state.wide?.carrierId ? config.next.pb.wide.carrySpeed : 1);
 
 /** A receiver-carry entry's expansion: the run, its direction and the man, or the run alone when nobody fills the slot. */
 export function expandWide(def: PbPlayDef, slots: Record<string, string>, strong: 1 | -1): { inputs: PlayerInput[]; call: PlayCall } | null {
