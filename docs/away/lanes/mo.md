@@ -4,6 +4,10 @@
 - 20:41 | item 21 started (weight in the run). 3D_engine branches from this lane start with `mo-fb_`, because older `mo-` branches there belong to another run.
 - 20:57 | item 21, PR 1: how each man is drawn moving (branch `mo-weight`). Next: new clips in 3D_engine (`mo-fb_work_*`), then vendoring.
 - For AN: `src/game/next/drawing.ts` is the switch list for drawing-only features; add your row there.
+- 21:27 | #434 updated for #428; review found four faults, all fixed. CI queue is about 100 runs long.
+- 21:35 | 3D_engine #342 (plant, brake, backpedal, pass-set clips, eyes on the ball) open; passer and catch clips on `mo-fb_passer`.
+- 21:35 | **IN: take `mo-work`** (it contains #434 and items 21 and 22). It re-vendors 3D_engine from my branch, so typecheck after merging. Everything it draws is under Next gameplay, Movement.
+  The PR waits for the 3D_engine PRs to merge, then pins the copy to 3D_engine main.
 
 ## Questions
 

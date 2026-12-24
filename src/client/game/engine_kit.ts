@@ -140,6 +140,8 @@ export async function loadEngineKit(): Promise<PlayerKit> {
     let ballTo = 1, ballSide = 1;
     // How tucked the ball is after a catch (0 out in his hands, 1 in the carry) and where his hands hold it.
     let tucked = 1;
+    // Next gameplay's Movement: how far the ball has gone to his carrying hand (0 the carry's spot, 1 the hand), for a cut or a stop that swings it.
+    let swung = 0;
     const handsAt = new THREE.Vector3(), otherHand = new THREE.Vector3();
     return {
       root,
@@ -166,6 +168,7 @@ export async function loadEngineKit(): Promise<PlayerKit> {
         ballTo = ballSideOf(FOOTBALL_BALL_HAND[f ? f.action : r.pick.action], ballTo);
         ballSide = ballSideStep(ballSide, ballTo, dtS, cfg.ballSwapS);
         tucked = acts && inHands(loop, act) ? 0 : tuckStep(tucked, f ? f.action : act?.over ? loop : r.pick.action, dtS, cfg.catchTuckS);
+        swung = Math.min(1, Math.max(0, swung + (act && !act.over && loop.endsWith('_carry') ? dtS : -dtS) / cfg.ballSwapS));
         gaze?.release();
         motion.update(dtS);
         // Too far off to see a face turn, he keeps his clip's head.
@@ -191,6 +194,10 @@ export async function loadEngineKit(): Promise<PlayerKit> {
       },
       ballSide: () => ballSide,
       caught() {
+        if (swung > 0 && tucked >= 1) {
+          const hand = ballSide < 0 ? hands.right : hands.left;
+          return hand ? { at: hand.getWorldPosition(handsAt), tucked: 1 - tuckEase(swung) } : null;
+        }
         if (tucked >= 1 || !hands.left || !hands.right) return null;
         hands.left.getWorldPosition(handsAt);
         handsAt.add(hands.right.getWorldPosition(otherHand)).multiplyScalar(0.5);
