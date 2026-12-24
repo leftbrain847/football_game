@@ -46,7 +46,7 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Nothing merged yet.
 
 ### QB
-- Accuracy from the body (`sim/next/qb_body.ts`, numbers `next.qb.body`): `throwBody` gives a throw its platform (`set`, `moving`, `run`, `across`, `backFoot`, `hit`), a miss factor and a lean (run: the way he runs; across: short; back foot: long; hit: short). A step up is free, charging the line costs like a run, and his own drop is never a back foot (only `qb.move`). It replaces `movingErrorFactor` in `scatter` and in `heuristicQb` while on; `qb.pressure.errorFactor` still applies on top. No new roll. `qb.setSinceMs` (when his feet got set) and the `throw` event's `platform` exist only while on.
+- Accuracy from the body (`sim/next/qb_body.ts`, numbers `next.qb.body`): `throwBody` gives a throw its platform (`set`, `moving`, `run`, `across`, `backFoot`, `hit`), a miss factor and a lean (run: the way he runs; across: short; back foot: long; hit: short). A step up is free, charging the line costs like a run, and his own drop only widens it (a back foot needs `qb.move.y < 0`). It replaces `movingErrorFactor` in `scatter` and in `heuristicQb` while on; `qb.pressure.errorFactor` still applies on top. No new roll. `qb.setSinceMs` (when his feet got set) and the `throw` event's `platform` exist only while on.
 - Tuned to today's box score over 160 games. AI passers almost never throw across the body, so that part is tested on a person's throws only. Every passer is right-handed.
 - Test: `engine/test/next/qbBody.test.ts`. Next: ball placement (item 6, branch `qb2-ball_placement`).
 

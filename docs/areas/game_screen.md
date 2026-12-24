@@ -88,7 +88,7 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Nothing merged yet.
 
 ### QB
-- The passer's feet (`src/game/next/qb_cue.ts`, only while `next.qb` is on for the snap): `cueNow` puts the move cue's ring under your QB (green as his feet set, amber when he is about to be hit), and `qbBodyNote` says why a throw missed in place of the coach's note. Not in lessons, not while watching. Test: `test/game/next/qb_cue.test.ts`.
+- The passer's feet (`src/game/next/qb_cue.ts`, only while `next.qb` is on for the snap): `cueNow` puts the move cue's ring under your QB (green as his feet set, amber when he is about to be hit), and `qbBodyNote` says how a missed throw left his hand, unless the coach's note names a wrong read (`readFirst`). Not in lessons, not while watching. Test: `test/game/next/qb_cue.test.ts`.
 
 ### CT
 - Nothing merged yet.

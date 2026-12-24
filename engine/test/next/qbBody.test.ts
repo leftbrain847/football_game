@@ -17,7 +17,7 @@ function at(vel: Vec, o: { setForMs?: number; rush?: boolean; rusherAt?: Vec; aw
   const rid = s0.line!.rushers[0]!;
   return {
     ...s0,
-    qb: { ...s0.qb, move: { x: 0, y: 0 }, setSinceMs: o.setForMs === undefined ? null : s0.timeMs - o.setForMs },
+    qb: { ...s0.qb, move: { x: 0, y: vel.y < 0 ? -1 : 0 }, setSinceMs: o.setForMs === undefined ? null : s0.timeMs - o.setForMs },
     line: o.rusherAt ? { ...s0.line!, rushers: [rid], engagements: [] } : o.rush ? s0.line : null,
     disks: s0.disks.map((d) => {
       if (d.id === qb.id) return { ...d, vel, ratings: { ...d.ratings, ...(o.awareness === undefined ? {} : { awareness: o.awareness }) } };
@@ -63,7 +63,22 @@ describe('accuracy from the passer’s body (next.qb)', () => {
     const s = at({ x: 0, y: -4 }), back = body(s);
     expect(back.platform).toBe('backFoot');
     expect(back.lean.y).toBeGreaterThan(0);
-    expect(body({ ...s, qb: { ...s.qb, move: undefined } })).toMatchObject({ platform: 'moving', factor: 1, lean: { x: 0, y: 0 } });
+    // In the drop, or its last steps after a touch of the stick: as wide, but no sail and no name.
+    for (const move of [undefined, { x: 0, y: 0 }]) expect(body({ ...s, qb: { ...s.qb, move } })).toMatchObject({ platform: 'moving', factor: back.factor, lean: { x: 0, y: 0 } });
+  });
+
+  it('an untouched drop throws no truer than it does today', () => {
+    const today = fullConfig({ qb: { policy: 'player' } });
+    const miss = (cfg: ResolvedConfig, ticks: number): number => {
+      let sum = 0;
+      for (let i = 0; i < 60; i++) {
+        const s = idle(snapped(cfg, i * 31 + 5), ticks, cfg), aim = { x: s.spotX + 6, y: s.losY + 10 };
+        const t = step(s, [{ type: 'throwAt', x: aim.x, y: aim.y }], cfg);
+        if (t.ball.status === 'inFlight') sum += Math.hypot(t.ball.to.x - aim.x, t.ball.to.y - aim.y);
+      }
+      return sum;
+    };
+    for (const ticks of [8, 12, 16]) expect(miss(person, ticks) / miss(today, ticks)).toBeGreaterThan(0.94);
   });
 
   it('a step up is free; charging the line costs him like any run', () => {
