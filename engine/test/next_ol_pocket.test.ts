@@ -28,7 +28,7 @@ function sackedBy(byMs: number, toDepth: number | null, on = true): number {
 
 describe('a pocket with a shape (next.ol)', () => {
   it('off means off: its numbers are never read', () => {
-    const wild: DeepPartial<GameConfig> = { next: { ol: { enabled: false, pocket: { arc: { baseYdsPerS: 9 }, inside: { pushFactor: 4 }, edge: { feelYds: 0 }, edgeShedFactor: 50 } } } };
+    const wild: DeepPartial<GameConfig> = { next: { ol: { enabled: false, pocket: { arc: { baseYdsPerS: 9 }, inside: { pushFactor: 4 }, edge: { feelYds: 0 }, edgeShedFactor: 50 }, chip: { fromMatchup: -9, keepReads: 0 }, pickup: { seeMs: 0, watchS: 9, straightCos: -1, closingYdsPerS: 0 } } } };
     for (let seed = 1; seed <= 25; seed++) {
       const go = (config: ReturnType<typeof cfgOf>) => runPlay({ config, setup: { seed, down: 1, distance: 10, yardsToGoal: 60 }, inputs: [{ tick: 0, input: { type: 'callPlay', playId: seed % 2 ? 'curlFlat' : 'fourVerticals' } }, { tick: 1, input: { type: 'snap' } }], log: false }).state;
       expect(go(cfgOf(false, seed % 2, wild))).toEqual(go(cfgOf(false, seed % 2)));

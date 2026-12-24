@@ -5,6 +5,6 @@ export const NEXT_CV: NextFeature = {
   id: 'cv',
   title: 'Zone coverage',
   note: 'Zones that pass receivers off and break on the ball.',
-  ready: false,
+  ready: true,
   layer: { next: { cv: { enabled: true } } },
 };
