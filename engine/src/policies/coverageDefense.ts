@@ -12,6 +12,7 @@ import { techniquesOf, type CoverageType } from '../config/defense';
 import { compareIds, diskOf, isActiveDefender, type Assignment, type Stone, type Observation, type PlayState } from '../sim/state';
 import type { SteerCommand } from '../sim/steering';
 import { manAlign, manSpot, pressOn, trailReactMs } from '../sim/next/mn_press';
+import { plasterBall, plasterCushion, plasterOn } from '../sim/next/mn_adjust';
 import type { DefensePolicy } from './defensePolicy';
 
 type Seen = Observation['offense'][number];
@@ -556,6 +557,8 @@ export const coverageDefense: DefensePolicy = {
     const shift = matched ? launchShiftOf(state, view, config) : 0;
     const lanes = live ? deepLanes(state, assignments, config) : null;
     const carried = lanes ? carryDeep(state, view, assignments, lanes, config) : null;
+    // The scramble drill's answer (`next.mn.adjust.plaster`): zone defenders take the men working back to a loose passer.
+    const plaster = live && state.scrambleDrill ? plasterOn(state, config) : null;
     const carriedIds = new Set(carried?.values() ?? []);
     // A run blitz: the box safety (`defense.runBlitz`), who bites with the linebackers on a pass.
     const boxId = live ? boxSafetyOf(state, config)?.id : undefined;
@@ -563,11 +566,19 @@ export const coverageDefense: DefensePolicy = {
       if (d.side !== 'defense' || steered?.(d.id)) continue;
       const a = assignments[d.id];
       const speed = diskParams(config, d).maxSpeed * config.defense.speedMultiplier * (rotating ? disguise.rotationSpeed : 1);
+      const rally = live && state.scrambleDrill ? plasterBall(d, observedAt(state, ballBreakFor(d, state, config).reactMs).ball, state, config) : null;
       if (!a) {
         // Rushers (the trenches steer them while the passer has the ball): afterwards they play the ball where they are.
         commands[d.id] = live ? liveCommand(d, { type: 'zone', landmark: d.pos }, viewOf(d), state, speed, config) : { type: 'seek', point: d.home, speed, arrive: true };
       } else if (live && bitten(d, state, config, boxId)) {
         commands[d.id] = { type: 'seek', point: biteSpot(d, state, config), speed, arrive: true };
+      } else if (live && plaster?.has(d.id)) {
+        // Where he sees him now, on his own clock.
+        const r = viewOf(d).offense.find((o) => o.id === plaster.get(d.id)!.id)!, p = reckon(r, viewOf(d), state, config);
+        const cmd = track(d, { x: p.x, y: p.y + plasterCushion(a.type === 'zone' && !!a.deep, config) }, r.vel, speed, config);
+        commands[d.id] = cmd.type === 'seek' && config.defense.plant ? { ...cmd, plant: true } : cmd;
+      } else if (rally) {
+        commands[d.id] = { type: 'seek', point: rally, speed, arrive: config.defense.ballBreak.arrive, ...(config.defense.plant ? { plant: true } : {}) };
       } else if (live) {
         const m = matched?.has(d.id) ? { receiverId: matched.get(d.id) ?? null, shift } : undefined;
         const mine = carried?.get(d.id);

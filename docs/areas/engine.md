@@ -43,7 +43,7 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Nothing merged yet.
 
 ### BC
-- Nothing merged yet.
+- Stumbles (item 3, `sim/next/bc_stumble.ts`, numbers `next.bc.stumble`): a free tackler's miss, a truck or stiff-arm, or a tackle that only glances off (`glances`, asked in `yacTick` of a tackle that would hold) sets `PlayState.stumble`. `balance` 0-1 drains, his ratings and the stick along `lean` bring it back; 1 = `stumble` event `recover`, 0 = he goes down where he falls and the man who tripped him gets the `tackle`. Holding the way of the lean is best, hard hits lean wider (`leanPerSeverity`). All draws are side draws (`mix`): a snap where nothing glances or stumbles is identical to off. No move but `protect` meanwhile. TK: call `startStumble(state, defenderId, severity, config)`; the tick runs whenever `state.stumble` is set, BC's switch or not. Tests: `engine/test/next/bc_stumble.test.ts`.
 
 ### QB
 - Nothing merged yet.
@@ -55,7 +55,9 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Nothing merged yet.
 
 ### OL
-- Nothing merged yet.
+- Pocket with a shape (`next.ol.pocket`, `sim/next/ol_pocket.ts`; hooks in `sim/trenches.ts`): the widest rusher a side is an edge (`isEdge`), his blocker kick-slides, mirrors and rides him round an arc to a corner behind the passer; the inside is a firm wall; the line slides to its rushers (`slideProtection`). Passer stepped up past the edge: he is ridden by. Drifted past 7.6 yd: he gets off far more. The engine's passer climbs by himself (`climbPocket`, through `qb.move`) and feels an edge from 4.1 yd, not 4.5.
+- Gotcha: the engine passer's sacks swing hard on `edge.feelYds` (4.5: 0.9 a game, 4.1: 2.2, 3.8: 4.2; 60 games each). The rush clock (a passer who never throws) does not move with it.
+- No rolls added. The edges are fixed at the snap (`LineState.edges`): a stunt, or a man you send late yourself, doesn't change who is one. Test: `engine/test/next_ol_pocket.test.ts`.
 
 ### CV
 - Nothing merged yet.
@@ -63,6 +65,11 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 ### MN
 - Press and trail (`next.mn.press`, item 15; `config/next/mn_press.ts`, `sim/next/mn_press.ts`): man calls only. `createPlay` walks a corner or safety over a split receiver up to the line if he presses, head up (`press.call` `auto`/`press`/`off`; a side draw, slots less often). `pressTick` (step, before `releaseTick`) settles one fight per receiver, whoever put the defender there (so a coach's spot or PS's press works; a person steering him holds it off): `press` event with `jammed`/`draw`/`beaten`. The receiver's cost lives in his own path (`holdUntilMs`, `jam`), so projections include it. A presser then takes leverage (inside; outside a slot in Cover 1) and trails on the hip: `manSpot`, the hook in `coverageDefense`'s man branch. Anyone playing off covers as before.
 - Measured (neutral, off then on, 8 pass plays x 150 seeds, 1st and 10 from 60 out): man 72.7% / 6.05 yds, 70.7% / 5.77; Cover 1 67.2% / 5.70, 64.7% / 5.90 with 20+ yd gains 3.3% then 5.2%; pressing every time gives up more long ones (10.5%). Runs change only where someone presses: Cover 1 outside zone 7.7 to 9.0 yds, sweep 10.3 to 11.3 (300 seeds); man within 0.4.
+- Sharper breaks (`next.mn.breaks`, item 16; `mn_breaks.ts`): `sharpRoute` marks a route at the snap (`path.sellYds`): a lean away from the first break on stems of 7+ yds by men split 6+ yds, and turn, drive and speed kept out of a break by route running. All in the path, so projections hold. A tight end doesn't lean: it made a Cover 2 half swap men and smash went from 11 to 23 yds a snap.
+- Receivers who adjust (`next.mn.adjust`, item 16; `mn_adjust.ts`): `adjustRoutesTick` (step, before the QB decides) gives a man a new path at a decision, then leaves it alone; nothing once the ball is leaving. The scramble drill (the passer out of the tackle box, or late under pressure), sitting down in a zone's hole, bending away from a man. The defense answers the drill (`adjust.plaster`, hooks in `coverageDefense`): zone defenders take the nearest free man, and go to a ball thrown in it from up to 15 yds. Without that, rolling out and tapping a seam gained 34 yds a snap against Cover 2 (now about 10, 5 with it off). State: `scrambleDrill`, `path.adjust`. The engine's QB seldom starts the drill; a person rolling out does.
+- Rubs (`next.mn.rubs`; `mn_rubs.ts`): a man defender whose way to his man is crossed by another receiver loses about half a step going round, or trades men (seldom; never one with a duty). Nobody on offense seeks contact, so there is nothing to flag. State: `mnRubs`.
+- Recovery (`next.mn.recover`; `mn_recover.ts`): 1.4 s after the snap a man defender 1.5+ yds off a receiver who runs straight on makes up ground (`moveDisks`). It cuts the late throw to the slot in man: slants from 31 to 25 yds a snap, smash from 26 to 20.
+- Parts have their own `enabled`; each part's test switches the others off, `mn_together.test.ts` plays them at once.
 - Wide receivers are off a portrait phone's screen before the snap, so only a press on a slot shows there; `press` events are there for a callout or a clip.
 
 ### DU

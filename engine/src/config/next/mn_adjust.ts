@@ -49,6 +49,12 @@ export interface NextMnAdjustConfig {
     /** A new spot this near the one he is going to is the same one: he keeps going. */
     sameYds: number;
   };
+  /**
+   * The defense's answer to the drill (off with `scramble`): once it is on, each zone defender still in coverage takes the
+   * nearest free man within `rangeYds` and stays on him (nobody guards grass). An average one starts `reactMs` after the
+   * drill does; he plays `cushionYds` on top, a deep man `deepCushionYds`. A receiver a man defender already has is his.
+   */
+  plaster: { enabled: boolean; reactMs: number; rangeYds: number; cushionYds: number; deepCushionYds: number };
   /** After his break he takes this long to tell man from zone. */
   readMs: number;
   /**
@@ -99,6 +105,7 @@ export const DEFAULT_NEXT_MN_ADJUST: NextMnAdjustConfig = {
     deepYds: 14, goYds: 14, backYds: 6, topYds: 9, shortYds: 6, shortDepthYds: 5, leadYds: 6, sidelineYds: 10, comeYds: 4, minDepthYds: 5,
     crossYds: 14, depthTriesYds: [0, -4, 4], spacingYds: 7, edgeYds: 2, roomYds: 7, perRunYd: 0.15, sameYds: 3,
   },
+  plaster: { enabled: true, reactMs: 500, rangeYds: 15, cushionYds: 0.5, deepCushionYds: 2 },
   readMs: 200,
   man: { yds: 5, speedShare: 0.6, cos: 0.75 },
   sit: { enabled: true, aheadYds: 10, wideYds: 5, minHoleYds: 8, shortOfYds: 5, acrossShare: 0.75, chaseYds: 9, lateYds: 2, driftMinYds: 1, driftMaxYds: 4, driftSpeed: 0.6 },

@@ -111,6 +111,16 @@ describe('rubs, on', () => {
     expect(roundMs(lost, c)).toBeGreaterThan(roundMs(d, c));
     expect(tradeChance(smart, smart, c)).toBeGreaterThan(tradeChance(d, d, c));
   });
+  it('never trades away a job a coach gave: a guarded receiver stays his', () => {
+    const c = cfg('man', always), s = crossing(c);
+    // Free to, they trade here.
+    expect(rubTick(s, c).defense.assignments).not.toEqual(s.defense.assignments);
+    const target = (id: string) => { const a = s.defense.assignments![id]!; return a.type === 'man' ? a.targetId : ''; };
+    for (const id of ['d6', 'd8']) {
+      const guard = resolveConfig(c, { defense: { duties: { [id]: { kind: 'guard', targetId: target(id) } } } } as DeepPartial<GameConfig>);
+      expect(rubTick(s, guard).defense.assignments).toEqual(s.defense.assignments);
+    }
+  });
   it('leaves the defender a person has out of it', () => {
     const c = cfg('man', always), s = crossing(c);
     for (const id of ['d6', 'd8']) {

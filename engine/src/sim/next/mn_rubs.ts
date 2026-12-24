@@ -70,6 +70,8 @@ function trade(state: PlayState, assignments: Record<string, Assignment>, a: Sto
 export function rubTick(state: PlayState, config: ResolvedConfig): PlayState {
   if (!rubsOn(config) || state.call.type !== 'pass' || state.yac || state.ball.status !== 'held' || state.qb.windup || !state.defense.assignments) return state;
   const R = config.next.mn.rubs, now = state.timeMs;
+  // A man with a job of his own (`defense.duties`: guard this receiver) never trades it away.
+  const given = (x: Stone): boolean => config.defense.duties[x.id] !== undefined;
   let s = state;
   for (const d of state.disks) {
     const mine = s.defense.assignments![d.id];
@@ -83,7 +85,7 @@ export function rubTick(state: PlayState, config: ResolvedConfig): PlayState {
     if (!o) continue;
     const other = state.disks.find((x) => { const a = s.defense.assignments![x.id]; return x.id !== d.id && isActiveDefender(x) && a?.type === 'man' && a.targetId === o.id; });
     const free = now + R.round.againMs;
-    if (other && other.id !== state.human?.id && !busy(s, other, now) && distance(other.pos, d.pos) <= R.trade.apartYds && distance(other.pos, man.pos) <= distance(d.pos, man.pos) + R.trade.worseYds && sideDraw(state.rng, `${d.id}<>${other.id}|trade`, 'release') < tradeChance(d, other, config)) {
+    if (other && !given(d) && !given(other) && other.id !== state.human?.id && !busy(s, other, now) && distance(other.pos, d.pos) <= R.trade.apartYds && distance(other.pos, man.pos) <= distance(d.pos, man.pos) + R.trade.worseYds && sideDraw(state.rng, `${d.id}<>${other.id}|trade`, 'release') < tradeChance(d, other, config)) {
       s = trade(s, s.defense.assignments!, d, other, config);
       s = { ...s, mnRubs: { ...s.mnRubs, [d.id]: { untilMs: now, freeMs: free }, [other.id]: { untilMs: now, freeMs: free } } };
       continue;

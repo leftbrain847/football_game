@@ -85,7 +85,7 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Nothing merged yet.
 
 ### BC
-- Nothing merged yet.
+- Stumble (item 3): the `stumble` event plays the kit's `stumble` / `stumble_l` by side, ends on `recover`, and a fall plays `fall_forward` with no tackle pair (`stumbleFall` in `motion_pick.ts`: the credited tackler may be yards away). Words and the balance gauge: `src/game/next/bc.ts`, drawn by `drawStumble` (screen.ts, `next/bc_draw.ts`) at the runner and round the stick. Tests: `test/game/next/bc.test.ts`.
 
 ### QB
 - Nothing merged yet.
@@ -97,13 +97,13 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Nothing merged yet.
 
 ### OL
-- Nothing merged yet.
+- Pocket and rush (`src/game/next/ol.ts`) is ready: all of it is engine play, nothing extra is drawn. Backs and ends still use today's pass-set and block clips; a sliding tackle faces his man (the engine sets `facing`), so he plays the backpedal clip.
 
 ### CV
 - Nothing merged yet.
 
 ### MN
-- "Man and routes" is ready in the gear sheet's Next gameplay (`src/game/next/mn.ts`): press and trail in the engine's man calls (docs/areas/engine.md, MN). No drawing of its own: a `press` event (`defenderId`, `receiverId`, `outcome`) reaches the screen with the tick's events, unused so far. In portrait the wide receivers and the corners on them are off screen before the snap, so a press shows there only on a slot.
+- "Man and routes" is ready in the gear sheet's Next gameplay (`src/game/next/mn.ts`): press and trail, sharper breaks and receivers who adjust, all in the engine (docs/areas/engine.md, MN). No drawing of its own: a `press` event (`defenderId`, `receiverId`, `outcome`) reaches the screen with the tick's events; `motion_pick.ts` plays the engage clip on both men, the swim on a receiver who slips it (clips chosen by test, not yet seen in a frame). In portrait the wide receivers and the corners on them are off screen before the snap, so a press shows there only on a slot.
 
 ### DU
 - Nothing merged yet.
