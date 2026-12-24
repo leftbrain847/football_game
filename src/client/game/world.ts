@@ -12,6 +12,7 @@ import { shownFacing } from '../../game/passer_facing';
 import type { CatchDot } from '../../game/controls';
 import type { MoveShown } from '../../game/moves';
 import { DEFAULT_CONTACT_TIMING } from '../../game/motion_pick';
+import { carrySpot, heightSize, ringSize, shadowSize } from '../../game/next/bz_draw';
 import { DEFAULT_DOT_LOOK, DEFAULT_MARK_SIZING, dotLook, markScale, type DotLook, type MarkSizing } from '../../game/marks';
 import { ndcToScreen } from '../../game/pointers';
 import type { TeamSpec, UniformSet } from '../../teams';
@@ -127,10 +128,10 @@ export interface Overlay {
 }
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
-/** Where the ball is against a player this frame, for the catch clip (`CatchAt`): its height, and how far back of him along his facing (yds). */
-const catchPlace = (curr: RenderView, p: RenderView['players'][number]): CatchAt => {
+/** Where the ball is against a player this frame, for the catch clip (`CatchAt`): its height (on a neutral body: over `tall`, `heightOf`), and how far back of him along his facing (yds). */
+const catchPlace = (curr: RenderView, p: RenderView['players'][number], tall: number): CatchAt => {
   const dx = curr.ball.pos.x - p.pos.x, dy = curr.ball.pos.y - p.pos.y;
-  return { height: curr.ball.height, behind: -(Math.cos(p.facing) * dx + Math.sin(p.facing) * dy) };
+  return { height: curr.ball.height / tall, behind: -(Math.cos(p.facing) * dx + Math.sin(p.facing) * dy) };
 };
 const lerpAngle = (a: number, b: number, t: number) => {
   let d = (b - a) % (2 * Math.PI);
@@ -228,6 +229,8 @@ export class FieldPlay {
   private readonly detailAsks: DetailAsk[] = [];
   private readonly detailBuf = detailScratch();
   private figures = new Map<string, Figure>();
+  /** Every body size (src/game/next/bz_draw.ts): bodies past the ordinary limits at their true size. The host sets it from the snap's config before `setPlay`. */
+  everySize = false;
   /** Next gameplay's Movement (src/game/next/mo_move.ts): how each man is drawn moving; off, the sim's own facing. */
   private movement = false;
   private readonly moveDraw = new Map<string, MoveDrawState>();
@@ -420,9 +423,9 @@ export class FieldPlay {
     const done = this.preBuilt.keys;
     return list.flatMap((w) => {
       // Built in an earlier pause: nothing left to do for him.
-      const key = `${w.team}|${w.body.heightIn}|${w.body.weightLb}|${w.body.position}|${d}`;
+      const key = `${w.team}|${w.body.heightIn}|${w.body.weightLb}|${w.body.position}|${d}|${this.everySize}`;
       if (done.has(key)) return [];
-      const steps = warmSteps(kit, () => teams[w.team], () => ({ role: 'OL', number: w.number, skin: SKIN_TONES[0]!, bulk: 0, body: w.body, detail: d }), this.splitWarm);
+      const steps = warmSteps(kit, () => teams[w.team], () => ({ role: 'OL', number: w.number, skin: SKIN_TONES[0]!, bulk: 0, body: w.body, detail: d, ...(this.everySize ? { everySize: true } : {}) }), this.splitWarm);
       const last = steps.pop()!;
       return [...steps, () => { last(); done.add(key); }];
     });
@@ -482,7 +485,7 @@ export class FieldPlay {
       number: numbers[p.id] ?? jerseyNumber(p.role, i + team * 11),
       skin: look?.skin ?? SKIN_TONES[(i * 5 + team * 3 + this.sides[team].seed) % SKIN_TONES.length]!,
       bulk: p.role === 'OL' || p.role === 'DL' ? 1 : p.role === 'TE' || p.role === 'LB' ? 0.45 : 0,
-      ...(bodies[p.id] ? { body: bodies[p.id] } : {}),
+      ...(bodies[p.id] ? { body: bodies[p.id], ...(this.everySize ? { everySize: true } : {}) } : {}),
       ...(look ? { look } : {}),
       ...(p.id === this.closeId ? { closeFace: true } : {}),
     };
@@ -502,7 +505,7 @@ export class FieldPlay {
     trimShadows(fig.root, this.skinnedDepth);
     this.group.add(fig.root);
     const shadow = new THREE.Mesh(this.shadowGeo, this.blobMat(this.m.shadow));
-    shadow.scale.setScalar(this.m.shadow.radiusM * 2);
+    shadow.scale.setScalar(this.m.shadow.radiusM * 2 * shadowSize(fig));
     this.group.add(shadow);
     return { fig, shadow, last: null, speed: 0, toy, detail: fig.detail ? d : null, ask: fig.detail ? { share: 0, prev: null, tris: fig.detail.tris } : null };
   }
@@ -681,10 +684,16 @@ export class FieldPlay {
     return view.players
       .filter((p) => ids.includes(p.id))
       .map((p) => {
-        const q = this.w(p.pos, 1);
+        const q = this.w(p.pos, this.heightOf(p.id));
         v.set(q.x, q.y, q.z).project(camera);
         return { id: p.id, at: { x: ((v.x + 1) / 2) * w, y: ((1 - v.y) / 2) * h } };
       });
+  }
+
+  /** How tall `id` is drawn against an ordinary man (1 unless he is drawn at his true size, `everySize`). */
+  heightOf(id: string): number {
+    const f = this.figures.get(id);
+    return f ? heightSize(f.fig) : 1;
   }
 
   /** A field point (the offense's frame, yards; `heightYds` up) on screen, CSS px, and whether it's behind the camera (edge pointers). */
@@ -767,13 +776,14 @@ export class FieldPlay {
           id: p.id, side: p.side, playType: curr.playType, timeMs: curr.timeMs, tick: curr.tick, events: curr.events,
           dead,
           backward: !h && along < -this.m.backwardShare * Math.hypot(p.vel.x, p.vel.y), eye: o.camera, force: h?.force ?? null,
-          catchAt: catchPlace(curr, p),
+          catchAt: catchPlace(curr, p, this.heightOf(p.id)),
           ...(mv ? { move3d: { way: mv.way, leanTo: mv.leanTo } } : {}),
         },
         moved,
         dtS,
       );
-      f.shadow.position.set(r.x + 0.15, this.m.lift, r.z + 0.1);
+      const cast = shadowSize(f.fig);
+      f.shadow.position.set(r.x + 0.15 * cast, this.m.lift, r.z + 0.1 * cast);
     }
     this.pickDetail(o, curr.phase);
     this.placeBall(prev, curr, alpha, o.snapMs);
@@ -910,12 +920,12 @@ export class FieldPlay {
       const snapT = snapMs === null ? Infinity : lerp(prev.timeMs, curr.timeMs, alpha) - snapMs;
       const root = fig.fig.root;
       const yaw = root.rotation.y;
-      const c = this.m.carry;
       // The carry spot is the neutral body's: a bigger or smaller body carries it higher or lower, further out or in.
       // A figure that knows which arm has it (+1 his left: a body's +x) carries it on that side.
-      const k = fig.fig.scale ?? 1, up = c.up * k, side = fig.fig.ballSide ? Math.abs(c.side) * fig.fig.ballSide() : c.side;
-      const hx = root.position.x + (Math.sin(yaw) * c.fwd + Math.cos(yaw) * side) * k;
-      const hz = root.position.z + (Math.cos(yaw) * c.fwd - Math.sin(yaw) * side) * k;
+      const own = this.m.carry, side0 = fig.fig.ballSide ? Math.abs(own.side) * fig.fig.ballSide() : own.side;
+      const { fwd, side, k, up } = carrySpot({ ...own, side: side0 }, fig.fig, this.m.ball.radiusM);
+      const hx = root.position.x + (Math.sin(yaw) * fwd + Math.cos(yaw) * side) * k;
+      const hz = root.position.z + (Math.cos(yaw) * fwd - Math.sin(yaw) * side) * k;
       if (snapT >= 0 && snapT < this.m.snapFlightMs) {
         const s = this.w({ x: curr.spotX, y: curr.losY });
         const t = snapT / this.m.snapFlightMs;
@@ -1039,7 +1049,7 @@ export class FieldPlay {
         r.material.color.set(tint);
         const f = this.figures.get(p.id);
         if (f) r.position.set(f.fig.root.position.x, this.m.lift * 3, f.fig.root.position.z);
-        r.scale.setScalar((o.selectedId === p.id ? 1.5 : 1) * Math.min(this.grow(r.position, o), 1.4));
+        r.scale.setScalar((f ? ringSize(f.fig) : 1) * (o.selectedId === p.id ? 1.5 : 1) * Math.min(this.grow(r.position, o), 1.4));
         r.visible = true;
       }
     for (const [id, r] of this.tintRings) if (!tinted.has(id)) r.visible = false;
@@ -1047,7 +1057,7 @@ export class FieldPlay {
     this.carrierRing.visible = !!carrier;
     if (carrier) {
       this.carrierRing.position.set(carrier.fig.root.position.x, this.m.lift * 3, carrier.fig.root.position.z);
-      this.carrierRing.scale.setScalar(1.25 * Math.min(this.grow(carrier.fig.root.position, o), 1.6));
+      this.carrierRing.scale.setScalar(ringSize(carrier.fig) * 1.25 * Math.min(this.grow(carrier.fig.root.position, o), 1.6));
     }
     this.drawMarks(o);
     const cue = o.cue ? this.figures.get(o.cue.defenderId) : null;
@@ -1056,7 +1066,7 @@ export class FieldPlay {
       this.cueRing.material.color.set(o.cue.color);
       this.cueRing.material.opacity = o.cue.opacity * o.cue.share;
       this.cueRing.position.set(cue.fig.root.position.x, this.m.lift * 3, cue.fig.root.position.z);
-      this.cueRing.scale.setScalar(1.15 * Math.min(this.grow(cue.fig.root.position, o), 1.6));
+      this.cueRing.scale.setScalar(ringSize(cue.fig) * 1.15 * Math.min(this.grow(cue.fig.root.position, o), 1.6));
     }
   }
 
@@ -1086,7 +1096,7 @@ export class FieldPlay {
         r.material.color.set(R.color);
         r.material.opacity = R.opacity;
         r.position.set(f.fig.root.position.x, this.m.lift * 3, f.fig.root.position.z);
-        r.scale.setScalar(R.scale * Math.min(this.grow(r.position, o), 1.6));
+        r.scale.setScalar(ringSize(f.fig) * R.scale * Math.min(this.grow(r.position, o), 1.6));
         r.visible = true;
         shown.add(id);
       }

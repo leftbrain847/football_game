@@ -170,7 +170,10 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Nothing merged yet.
 
 ### BZ
-- Nothing merged yet.
+- Drawing (`src/game/next/bz_draw.ts`, every number in `BZ_DRAW`): `FieldPlay.everySize` (set at line-up from the snap's `config.next.bz.enabled`; the replay from its reel's) reaches `figureBody` as `PlayerOptions.everySize`. Only a body outside 64-84 in / 150-380 lb gets a `girth` (width and depth over 3d_engine's build, toward the engine's room law); no `girth` = drawn as before. Girth goes across his hips-to-neck axis each frame, head and neck give most of it back. Shadow, rings, tags, taps, carried ball read `scale`/`girth` through the same file; `carrierZoom` moves the camera while he carries.
+- Test setup (`src/game/next/bz_setup.ts`): stored setups are always read at the wide limits; off, `heldSetup` holds what the sheet shows and the snap plays, and `keepStored` keeps the stored sizes on an edit.
+- Look at it: `dev/bodies.html` (`?sizes=12x100xRB,...`, `?rep=run|pass&setup=<JSON>`). Tests: `test/game/next/bz_draw.test.ts`, `bz_setup.test.ts`.
+- Gotcha: `createMotion` measures the hips in the world, so a figure sized before it floats or sinks by (scale - 1) x hip height. With `everySize` on, every figure is made at scale 1 and stands right; off, all are as before (a 7'0" receiver stands about 0.17 m up, a 5'4" one about 0.10 m in the turf).
 
 ### FX
 - Nothing merged yet.
