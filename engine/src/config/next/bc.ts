@@ -78,10 +78,56 @@ export interface StumbleConfig {
   graceMs: number;
 }
 
+/** Moves that flow into each other (`sim/next/bc_chain.ts`). */
+export interface ChainConfig {
+  /** A different contact move may follow once this share of the first one's length is over (its hop and shove done). */
+  fromShare: number;
+  /** Pressed up to this much too early, ms, it waits and goes on the first tick it can. */
+  bufferMs: number;
+  /** Moves that may be chained onto one fresh one; then the usual cooldown. */
+  maxLinks: number;
+  /** A chained move costs its stamina × this, slows him by only `slowShare` of what the move takes fresh, and its odds are × `chance`. */
+  costFactor: number;
+  slowShare: number;
+  chance: number;
+  /** The same move again in one carry: its odds × this for each time before, never under `repeatFloor`. */
+  repeatFactor: number;
+  repeatFloor: number;
+  /** …and at that floor's far end (no surprise left) it takes this share of his speed on top of the move's own. */
+  repeatSlow: number;
+}
+
+/** A change of pace: a jog of his own choosing, then full speed again, on a man standing in front of him. */
+export interface HesitationConfig {
+  /** A `pace` at or under this is a jog; held between `minMs` and `maxMs` and let go, it is a hesitation. */
+  slowShare: number;
+  minMs: number;
+  maxMs: number;
+  /** One hesitation every this long, ms. */
+  againMs: number;
+  /** The man it works on: the nearest free tackler this close, at least this square in front (cosine off his run). */
+  rangeYds: number;
+  minHeadOn: number;
+  /** The chance a neutral man standing still freezes, less the faster he is moving (none at `fullYps`)… */
+  chance: number;
+  fullYps: number;
+  /** …plus these times the carrier's rating deltas, minus these times the tackler's; at most `maxChance`. */
+  carrier: Partial<Record<RatingKey, number>>;
+  tackler: Partial<Record<RatingKey, number>>;
+  maxChance: number;
+  /** Frozen: his speed × this for this long, ms. */
+  freezeSpeed: number;
+  freezeMs: number;
+  /** …and the carrier explodes out of his jog: at once up to this share of his top speed. */
+  burstTo: number;
+}
+
 /** Ball carrier (lane BC of docs/away/queue.md). Stumbles, chained moves and change of pace. Off by default: with `enabled` false nothing here is read (another feature may still start a stumble). */
 export interface NextBcConfig {
   enabled: boolean;
   stumble: StumbleConfig;
+  chain: ChainConfig;
+  pace: HesitationConfig;
 }
 
 export const DEFAULT_NEXT_BC: NextBcConfig = {
@@ -98,5 +144,13 @@ export const DEFAULT_NEXT_BC: NextBcConfig = {
     ratingsPerS: { agility: 0.5, strength: 0.25 },
     speedAtZero: 0.6, turnScale: 0.4, hitSpeedKeep: 0.9, lurchYps: 1.6, leanAcross: 0.6, leanPerSeverity: 2.6,
     tackleFactor: 1.15, fumbleFactor: 1.5, fallYds: 1, graceMs: 500,
+  },
+  // A juke (350 ms) can flow from 260 ms: its hop has just landed. Third move on: the usual cooldown.
+  chain: { fromShare: 0.74, bufferMs: 250, maxLinks: 2, costFactor: 1.5, slowShare: 0.4, chance: 0.95, repeatFactor: 0.5, repeatFloor: 0.2, repeatSlow: 0.4 },
+  // 0.65: just over the two-speed stick's jog (0.6).
+  pace: {
+    slowShare: 0.65, minMs: 150, maxMs: 700, againMs: 1500, rangeYds: 7, minHeadOn: 0.5, chance: 0.8, fullYps: 9,
+    carrier: { agility: 0.15, elusiveness: 0.15 }, tackler: { awareness: 0.3 }, maxChance: 0.95,
+    freezeSpeed: 0.25, freezeMs: 500, burstTo: 0.9,
   },
 };
