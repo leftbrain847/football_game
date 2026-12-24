@@ -170,6 +170,12 @@ describe('the defense at the line', () => {
     while (p.timeMs < k.untilMs - 200) p = step(p, [], you);
     p = step(p, [{ type: 'throw', receiverId: k.on, style: 'touch' }], you);
     while (p.phase === 'live' && p.ball.status === 'inFlight') { expect(at(p, k.on).path).toBeNull(); p = step(p, [], you); }
+    // Thrown to someone else, he goes when his hold is up.
+    let q = snapped(lined(you, PASS, [lineCall('corners', -1)]), you);
+    while (q.timeMs < k.untilMs - 200) q = step(q, [], you);
+    q = step(q, [{ type: 'throw', receiverId: q.disks.find((d) => d.role === 'TE')!.id, style: 'touch' }], you);
+    while (q.timeMs < k.untilMs && q.phase === 'live') q = step(q, [], you);
+    if (q.phase === 'live' && !q.yac) expect(at(q, k.on).path?.kind).toBe('route');
   });
   it('showing blitz never changes who blitzes, in any package', () => {
     for (const p of DEFAULT_GAME_CONFIG.formation.defensePackages) for (const b of [0, 1, 2]) {
