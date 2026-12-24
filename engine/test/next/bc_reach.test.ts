@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  aiReach, canMove, goalLineY, lineInReach, moveFumbleFactor, reachArm, reachReady, reachTick, startStumble, separate, skinnyBody, step, trafficFactor,
+  aiReach, canMove, goalLineY, lineInReach, moveFumbleFactor, reachArm, reachReady, reachTick, startStumble, separate, skinnyBody, step,
   type DeepPartial, type GameConfig, type MoveKind, type PlayState, type PlayerInput, type ResolvedConfig, type Stone,
 } from '../../src';
 import { SETUP, disk, feed, fullConfig, play } from '../helpers';
@@ -16,7 +16,7 @@ function open(cfg: ResolvedConfig, short: number, at: Record<string, { dx?: numb
   for (let i = 0; i < 80 && !s.yac; i++) s = step(s, [], cfg);
   const y = goalLineY(cfg.sport) - short, x = o.x ?? 26;
   return {
-    ...s, line: null, losY: o.losY ?? s.losY, situation: { ...s.situation, down: (o.down ?? 1) as PlayState['situation']['down'] },
+    ...s, line: null, losY: o.losY ?? s.losY, situation: { ...s.situation, down: (o.down ?? 3) as PlayState['situation']['down'] },
     disks: s.disks.map((d): Stone => {
       const p = at[d.id];
       if (d.id === CARRIER) return { ...d, pos: { x, y }, vel: { x: o.vx ?? 0, y: 5 }, facing: Math.PI / 2, block: null, ...(o.body ? { body: o.body } : {}) };
@@ -73,7 +73,7 @@ describe('reaching for the line (next gameplay, BC)', () => {
   it('tackled in the air the spot is the ball, and it comes loose far more often', () => {
     const cfg = cfgWith({}, true, 'player', { yac: { tackle: { minChance: 1, maxChance: 1 }, tackleStyle: { enabled: false } } } as DeepPartial<GameConfig>);
     const at = { [TACKLER]: { dy: 1.2 } };
-    const start = open(cfg, 15, at, { losY: goalLineY(cfg.sport) - 24 });
+    const start = open(cfg, 15, at, { losY: goalLineY(cfg.sport) - 24, down: 3 });
     const s = step(start, press('hurdle'), cfg), plain = step(start, [{ type: 'steer', x: 0, y: 1 }], cfg);
     expect(s.result?.reason).toBe('tackle');
     const ahead = (x: PlayState) => x.losY + x.result!.yards - disk(x, CARRIER).pos.y;
@@ -130,6 +130,30 @@ describe('reaching for the line (next gameplay, BC)', () => {
     for (const over of [{ stunUntilMs: 1e9 }, { dormant: true as const }, { block: { withId: 'o1', untilMs: 1e9 } }]) expect(landed(over)).toMatchObject({ reason: 'whistle', tacklerId: null });
   });
 
+  it('the sticks only from third down: before that his moves stay his moves', () => {
+    const cfg = cfgWith(), line = (down: number, short = 15) => lineInReach(open(cfg, short, {}, { losY: goalLineY(cfg.sport) - 24, down }), cfg);
+    expect([line(1), line(2), line(3), line(4)]).toEqual([null, null, 'sticks', 'sticks']);
+    expect(line(1, 2)).toBe('goal');
+    const early = step(open(cfg, 15, { [TACKLER]: { dy: 2, vy: -3 } }, { losY: goalLineY(cfg.sport) - 24, down: 1 }), press('hurdle'), cfg);
+    expect(early.reach).toBeUndefined();
+    expect(early.events.some((e) => e.type === 'move' && e.move === 'hurdle')).toBe(true);
+  });
+
+  it('a juke\'s hop ends as he dives, a jog let go in the air is no hesitation, and landing over the sideline is out', () => {
+    const cfg = cfgWith({ pace: { chance: 9, maxChance: 9, fullYps: 1e9 } }), at = { losY: goalLineY(cfg.sport) - 24, down: 3 };
+    let s = step(open(cfg, 15.3, { [TACKLER]: { dx: 1.5, dy: 3 } }, at), press('juke'), cfg);
+    expect(s.moves?.active?.hop).toBeDefined();
+    const x = disk(s, CARRIER).pos.x;
+    s = finish(step(s, press('hurdle'), cfg), cfg);
+    expect(Math.abs(disk(s, CARRIER).pos.x - x)).toBeLessThan(0.3);
+    let j = step(open(cfg, 15, { [TACKLER]: { dy: 6 } }, at), [{ type: 'pace', share: 0.6 }], cfg);
+    j = step(step(step(step(j, [], cfg), [], cfg), press('hurdle'), cfg), [{ type: 'pace', share: 1 }], cfg);
+    expect(j.reach).toBeDefined();
+    expect(j.events.some((e) => e.type === 'hesitate')).toBe(false);
+    const wide = finish(step(open(cfg, 15, {}, { ...at, x: 0.5, vx: -4 }), press('hurdle'), cfg), cfg);
+    expect(wide.result?.reason).toBe('outOfBounds');
+  });
+
   it('a ball tossed on the way ends the dive: the new man is free to run and move', () => {
     const cfg = cfgWith(), air = step(open(cfg, 15, {}, { losY: goalLineY(cfg.sport) - 24 }), press('hurdle'), cfg);
     const tossed = step({ ...air, yac: { ...air.yac!, carrierId: 'o1' }, ball: { status: 'held', carrierId: 'o1' } }, [], cfg);
@@ -173,7 +197,7 @@ describe('reaching for the line (next gameplay, BC)', () => {
 });
 
 describe('getting skinny (next gameplay, BC)', () => {
-  it('covering the ball he takes less room between bodies and the traffic slows him less', () => {
+  it('covering the ball he takes less room between bodies', () => {
     const cfg = cfgWith(), off = cfgWith({}, false);
     const tight = (c: ResolvedConfig, moves: PlayerInput[]) => {
       const s = open(c, 15, { [TACKLER]: { dy: 40 } });
@@ -190,8 +214,5 @@ describe('getting skinny (next gameplay, BC)', () => {
       return disk(after, 'd6').pos.x - disk(after, 'd7').pos.x;
     };
     expect(between(covered, cfg)).toBeLessThan(between(plain, cfg));
-    const T = cfg.run.traffic, crowd = (s: PlayState): PlayState => ({ ...s, line: { engagements: [{ contact: disk(s, CARRIER).pos }] } as unknown as PlayState['line'] });
-    expect(trafficFactor(crowd(plain), disk(plain, CARRIER), cfg)).toBe(T.speedFactor);
-    expect(trafficFactor(crowd(covered), disk(covered, CARRIER), cfg)).toBeCloseTo(1 - (1 - T.speedFactor) * cfg.next.bc.skinny.trafficShare, 9);
   });
 });

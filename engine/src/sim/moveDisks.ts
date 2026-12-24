@@ -10,7 +10,7 @@ import { stalkCommands } from './next/ru_second_level';
 import { rfSafeties } from './next/rf_fits';
 import { moveSteer, paceFactor } from './moves';
 import { paceSpeed } from './next/bc_chain';
-import { reachOf, skinnyTraffic } from './next/bc_reach';
+import { reachOf } from './next/bc_reach';
 import { graspSpeed, isGrasping } from './next/tk_sack';
 import { stumbleSpeed, stumbleTurn } from './next/bc_stumble';
 import { humanCommand } from './human';
@@ -26,6 +26,8 @@ import { wideCommands, wideSpeed } from './next/pb_wide';
 import { jumping } from './next/ps_line';
 import { overTheTop } from './next/pu_air';
 import { chasersOf, pursuitPlan } from './next/pu_pursuit';
+import { rubFactor } from './next/mn_rubs';
+import { recoverFactor } from './next/mn_recover';
 import { breakdownCommand, countRun, fatigueFactor } from './realism';
 
 /** Steer every disk one tick: offense follows its path, defense its policy (which may update its memory). With `advanceMs`, the tick and the clock move on too. */
@@ -65,13 +67,15 @@ export function moveDisks(state: PlayState, config: ResolvedConfig, advanceMs = 
     // A carrier's move (sim/moves.ts) changes his speed and turn, and a juke steps him across.
     const mv = moveSteer(state, d, config);
     // A person's carrier at the pace he chose (`moves.pace`): 1 for anyone else, or during a move.
-    const slow = speedScale(d, state.timeMs, config, state.yac) * (mv?.speed ?? 1) * trafficFactor(state, d, config) * paceFactor(state, d, config) * (state.wide ? wideSpeed(state, d, config) : 1) * fatigueFactor(state, d, config) * stumbleSpeed(state, d.id, config) * paceSpeed(state, d.id, config) * graspSpeed(state, d.id, config);
+    // Making up ground in man coverage (`next.mn.recover`): 1 for everyone else.
+    const lift = recoverFactor(state, d, config);
+    const slow = speedScale(d, state.timeMs, config, state.yac) * (mv?.speed ?? 1) * trafficFactor(state, d, config) * paceFactor(state, d, config) * (state.wide ? wideSpeed(state, d, config) : 1) * fatigueFactor(state, d, config) * stumbleSpeed(state, d.id, config) * paceSpeed(state, d.id, config) * graspSpeed(state, d.id, config) * (state.mnRubs ? rubFactor(state, d, config) : 1) * lift;
     const mine = d.id === humanId && !(state.loose && looseDown(state.loose, d.id)) ? human : null;
     // An engine-run defender on the carrier breaks down as he closes (`defense.breakdown`; not one in the trenches).
     // A waiting drill tackler (`config/drill.ts`) stands until he wakes.
     const asked = loose?.[d.id] && !(mine && d.side === 'defense') ? loose[d.id] : reachOf(state, d.id) ? ({ type: 'coast' } as const) : d.dormant ? ({ type: 'stop' } as const) : isHolding(state.yac, d.id) || isGrasping(state, d.id) ? ({ type: 'coast' } as const) : d.side === 'defense' ? (mine ?? line[d.id] ?? fill?.[d.id] ?? breakdownCommand(state, d, commands[d.id], config) ?? { type: 'stop' as const }) : (keyed?.[d.id] ?? (pocket?.id === d.id ? pocket.cmd : undefined) ?? (tracker?.id === d.id ? tracker.cmd : undefined) ?? mv?.cmd ?? (d.id === state.wide?.carrierId ? undefined : stalk?.[d.id]) ?? offense[d.id] ?? line[d.id] ?? (placed?.id === d.id ? placed.cmd : undefined));
     // A move that lifts his top speed (a burst) lifts the speed he's asked to run too, or the command would cap it.
-    const lifted = mv && mv.speed > 1 && asked?.type === 'seek' ? { ...asked, speed: asked.speed * mv.speed } : asked;
+    const lifted = asked?.type !== 'seek' ? asked : mv && mv.speed > 1 ? { ...asked, speed: asked.speed * mv.speed } : lift > 1 ? { ...asked, speed: asked.speed * lift } : asked;
     // The ball carrier plants and drives on a cut past 90° (`sim.turnCost.carrierPlant`), not during a move.
     const carrier = d.id === state.yac?.carrierId;
     const cmd = !mv && lifted?.type === 'seek' && carrier && config.sim.turnCost.enabled && config.sim.turnCost.carrierPlant ? { ...lifted, plant: true } : lifted;
@@ -88,5 +92,5 @@ export function moveDisks(state: PlayState, config: ResolvedConfig, advanceMs = 
 export function trafficFactor(state: PlayState, d: Stone, config: ResolvedConfig): number {
   if (state.yac?.kind !== 'run' || d.id !== state.yac.carrierId || !state.line) return 1;
   const T = config.run.traffic;
-  return state.line.engagements.some((e) => distance(e.contact, d.pos) <= T.radiusYds) ? skinnyTraffic(state, d.id, T.speedFactor, config) : 1;
+  return state.line.engagements.some((e) => distance(e.contact, d.pos) <= T.radiusYds) ? T.speedFactor : 1;
 }

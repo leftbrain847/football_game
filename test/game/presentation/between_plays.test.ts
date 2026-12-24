@@ -14,10 +14,11 @@ const game = (log: PlayRecord[], drive: Partial<Game['series']['drive']> = {}, m
   series: { score: [0, 0], plays: log.length, last: null, drive: { offense: 0, down: 2, distance: 6, yardsToGoal: 56, spotX: 0, plays: 1, ...drive } }, ...more,
 });
 /** Snaps played on the screen, each with its record. */
-function played(snaps: Partial<DriveSnap>[], b: BetweenPlays = startBetween(), log: PlayRecord[] = []): { b: BetweenPlays; log: PlayRecord[] } {
+function played(snaps: Partial<DriveSnap>[], b: BetweenPlays = startBetween(), log: PlayRecord[] = [], opens = true): { b: BetweenPlays; log: PlayRecord[] } {
   for (const s of snaps) {
     log = [...log, rec('insideZone', 'Gain of 4', s.offense ?? 0)];
-    b = noteSnap(b, snap(s), log);
+    b = noteSnap(b, snap(s), opens, log);
+    opens = false;
   }
   return { b, log };
 }
@@ -61,15 +62,25 @@ describe('between plays', () => {
   it('a league with five downs: the last two are the money downs, by their own names', () => {
     const cfg = { ...C, story: { ...C.story, lastDown: 5 } };
     let b = startBetween(), log: PlayRecord[] = [];
-    for (const down of [3, 5]) { log = [...log, rec('slant', 'Gain of 1')]; b = noteSnap(b, snap({ down }), log, cfg); }
+    for (const down of [3, 5]) { log = [...log, rec('slant', 'Gain of 1')]; b = noteSnap(b, snap({ down }), false, log, cfg); }
     expect(betweenPlays(b, game(log, { down: 3 }), null, cfg).cards).toEqual([]);
     expect(betweenPlays(b, game(log, { down: 4 }), null, cfg).cards).toMatchObject([{ card: { kicker: 'Fourth down', title: '4th & 6', fact: null } }]);
     expect(betweenPlays(b, game(log, { down: 5 }), null, cfg).cards).toMatchObject([{ card: { kicker: 'Fifth down', title: '5th & 6', fact: '0 of 1 on fifth down today' } }]);
   });
   it('a step the log refused, with a kick in its place: no snap is counted; a game picked up part-way is not counted whole', () => {
     const { b, log } = played([{}]);
-    expect(noteSnap(b, snap({ down: 3 }), [...log, rec('punt', 'Punt')])).toBe(b);
+    expect(noteSnap(b, snap({ down: 3 }), false, [...log, rec('punt', 'Punt')])).toBe(b);
     expect([startBetween([], 0).whole, startBetween([], 31).whole]).toEqual([true, false]);
+  });
+  it('a drive joined part-way has no summary; the next one has', () => {
+    const { b, log } = played([{ offense: 1 }, { offense: 1 }, { offense: 1, outcome: 'touchdown', yards: 30 }], startBetween([], 6), [], false);
+    expect(betweenPlays(b, game(log, { down: 1, plays: 0 }), null).cards).toEqual([]);
+    const next = played([{}, {}, { outcome: 'touchdown' }], b, log);
+    expect(betweenPlays(next.b, game(next.log, { offense: 1, down: 1, plays: 0 }), null).cards).toMatchObject([{ kind: 'drive', card: { title: 'Touchdown', plays: 3 } }]);
+  });
+  it('a league game’s blocked kick, whose words don’t say so', () => {
+    const { b, log } = played([{ offense: 1 }, { offense: 1 }, { offense: 1 }]);
+    expect(betweenPlays(b, game([...log, { ...rec('punt', 'Punt', 1), blocked: true }], { down: 1, plays: 0 }), null).cards).toMatchObject([{ card: { title: 'Blocked punt' } }]);
   });
   it('a drive simmed past: no drive card, and no count that would be short', () => {
     const thirds = played([{ down: 3 }, { down: 3 }, { down: 3, outcome: 'firstDown' }]);

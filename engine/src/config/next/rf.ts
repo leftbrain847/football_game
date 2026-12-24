@@ -6,6 +6,10 @@ export interface NextRfConfig {
    * defender on the line stands within `plugYds` of it across the field. The rest of the run support takes the open gaps.
    */
   plugYds: number;
+  /** The line ends where the next blocker is more than this far off, in yards: a tight end split wide has no gap beside him. */
+  wallSplitYds: number;
+  /** Playing a linebacker or the filling safety yourself: while he is within `acrossYds` of his gap and no deeper than `deepYds` past the line, the rest leave it to you. (A lineman's gap is his by standing in it: `plugYds`.) */
+  trust: { acrossYds: number; deepYds: number };
   /** Reading run: a man's read time × (1 − `perAwareness` × awareness Δ). A blitzer doesn't wait. */
   read: { perAwareness: number; /** Safeties and corners: `run.secondaryReadMs` (which difficulty moves) × this. */ secondaryFactor: number; /** Linebackers: `run.lbReadMs` × this. */ backerFactor: number; /** How late a linebacker or safety sees the carrier cut: his reaction delay × this (the engine keeps about 700 ms of what was seen, so no later than that). */ lagFactor: number };
   /**
@@ -16,7 +20,9 @@ export interface NextRfConfig {
   /** Every `everyMs` the second level sorts out its gaps again; a gap already taken counts as `keepS` more urgent, in seconds. */
   sort: { everyMs: number; keepS: number; /** A gap the ball is moving away from is this much less urgent, in seconds. */ awayS: number };
   /** Waiting in his gap (all of it shallower near the goal, `defense.compress`): this deep past the line until the ball is `lateS` from it, down at `fillYds` once it is `nowS` away. */
-  fill: { patientYds: number; safetyYds: number; fillYds: number; lateS: number; nowS: number; };
+  fill: { patientYds: number; safetyYds: number; fillYds: number; lateS: number; nowS: number };
+  /** Short yardage: with `withinYds` or fewer to gain, every depth past the line (theirs and the last safety's) is at most this share of itself. */
+  short: { withinYds: number; depthShare: number };
   /** The end man on the ball's side. Force: outside the ball by `outsideYds`. Spill (two deep safeties): tight off the last blocker's hip, `hipYds` outside him. */
   edge: { outsideYds: number; hipYds: number; upfieldYds: number; /** The man outside the ball aims this far ahead of it, in seconds. */ leadS: number; /** The ball has bounced once it will be outside the last blocker this soon, in seconds. */ seeS: number; /** A corner comes up to this deep outside the ball, and goes for it this near. */ cornerYds: number; closeYds: number };
   /** A blocked man comes off when the ball runs at him: his chance to shed × `factor` with the ball within `acrossYds` across and `depthYds` in depth. */
@@ -28,10 +34,13 @@ export interface NextRfConfig {
 export const DEFAULT_NEXT_RF: NextRfConfig = {
   enabled: false,
   plugYds: 1.1,
-  read: { perAwareness: 0.4, secondaryFactor: 1.15, backerFactor: 1, lagFactor: 1.3 },
+  wallSplitYds: 6,
+  trust: { acrossYds: 3, deepYds: 8 },
+  read: { perAwareness: 0.4, secondaryFactor: 1.5, backerFactor: 1, lagFactor: 1.3 },
   key: { pullShare: 0.35, pullPerAwareness: 0.65 },
   sort: { everyMs: 100, keepS: 0.4, awayS: 0.35 },
   fill: { patientYds: 5, safetyYds: 7, fillYds: 3.5, lateS: 0.6, nowS: 0.2 },
+  short: { withinYds: 2, depthShare: 0.3 },
   edge: { outsideYds: 3, hipYds: 0.4, upfieldYds: 1, leadS: 0.35, seeS: 0.4, cornerYds: 2.5, closeYds: 3.5 },
   shed: { factor: 1.5, perShedding: 0.6, acrossYds: 1.6, depthYds: 2.5 },
   post: { overYds: 8, untilYds: 3 },

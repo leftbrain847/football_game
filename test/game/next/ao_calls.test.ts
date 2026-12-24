@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { aoBook, DEFAULT_GAME_CONFIG, createPlay, resolveConfig, runPlay, type AoMan, type DefenseCall, type PlayState, type SimEvent } from '../../../engine/src';
 import { DEFAULT_DEFENSE_CALLS, yourDefenseCall } from '../../../src/game/defense';
 import { LiveLog } from '../../../src/game/live_log';
-import { aoConfig, aoHistory, biteLayer, checkPlay, menOf, shapeOfProgram, smartPlay, staffBook, theirPlayOf, theirKicks } from '../../../src/game/next/ao_calls';
+import { aoConfig, aoHistory, biteLayer, checkPlay, theirCheckOf, menOf, shapeOfProgram, smartPlay, staffBook, theirPlayOf, theirKicks } from '../../../src/game/next/ao_calls';
 import { NEXT_AO } from '../../../src/game/next/ao';
 import { DEFAULT_SCREEN } from '../../../src/game';
 import { aiPlayOf, aiSnapOf, finishPlay, newGame, nextPlay, playSeed, simTheirDrive, theirCall, type AiPlay, type GameState, type Lineups, aiKick } from '../../../src/game/session';
@@ -128,21 +128,51 @@ describe('smarter offense: the check at the line', () => {
     for (const p of plays) expect((got.get(p.id) ?? 0) / checks, p.id).toBeCloseTo((want.get(p.id) ?? 0) / checks, 1);
     expect(plays.filter((p) => p.kind === 'pass').every((p) => (got.get(p.id) ?? 0) > 0)).toBe(true);
   }, 60000);
-  it('once they have seen it, a changed defense gets a fresh call: the words tell you nothing about it', () => {
-    let runs = 0, n = 0;
-    for (let s = 1; s < 1500; s++) {
-      const g = at(s), called = smartPlay(g, base, null, null), first = checkPlay(g, base, null, null, null, called, lined(g, called, 'runBlitz', null));
+  it.each([['on the script', 1], ['off it', 9]] as const)('once they have seen it, a changed defense gets a fresh call: the words tell you nothing about it (%s)', (_name, plays) => {
+    const at2 = (s: number): GameState => { const g = at(s); return { ...g, series: { ...g.series, plays } }; };
+    let runs = 0, n = 0, usual = 0;
+    for (let s = 1; s < 4000; s++) {
+      const g = at2(s), called = smartPlay(g, base, null, null), first = checkPlay(g, base, null, null, null, called, lined(g, called, 'runBlitz', null));
       expect(first.saw).toBe(true);
       if (!first.play) continue;
       // They checked, so it was a run. Changed after that, their call is a run no more often than any first call.
       n++;
       if (base.plays.entries.find((p) => p.id === smartPlay(g, base, null, null, null, 1).playId)!.type === 'run') runs++;
     }
-    let usual = 0;
-    for (let s = 1; s < 1500; s++) if (base.plays.entries.find((p) => p.id === smartPlay(at(s), base, null, null).playId)!.type === 'run') usual++;
-    expect(n).toBeGreaterThan(150);
-    expect(Math.abs(runs / n - usual / 1499)).toBeLessThan(0.12);
+    // Against the same fresh call when they had not checked.
+    for (let s = 1; s < 4000; s++) if (base.plays.entries.find((p) => p.id === smartPlay(at2(s), base, null, null, null, 1).playId)!.type === 'run') usual++;
+    expect(n).toBeGreaterThan(400);
+    expect(Math.abs(runs / n - usual / 3999)).toBeLessThan(0.06);
   }, 60000);
+  it('a checked snap replays bit for bit from the log', () => {
+    let played = 0;
+    for (const staff of [null, staffOf()]) for (let s = 1; s < 60 && played < (staff ? 6 : 3); s++) {
+      const g = at(s), called = smartPlay(g, base, staff, null), to = checkPlay(g, base, staff, null, null, called, lined(g, called, 'runBlitz', staff)).play;
+      if (!to) continue;
+      const call = yourDefenseCall(DEFAULT_DEFENSE_CALLS.plays.find((x) => x.id === 'runBlitz')!, g.series.drive, base, playSeed(g)), np = nextPlay(g, base, call, null, [NEXT_AO.layer], false, staff ? { offense: to } : {});
+      const log = new LiveLog({ seed: s, home: 'a', away: 'b', engine: [] }), r = runPlay({ config: np.config, setup: np.setup, inputs: [{ tick: 0, input: { type: 'callPlay', playId: to.playId } }, { tick: 1, input: { type: 'snap' } }], log: false });
+      log.begin();
+      const row = log.snap(g, np, to.playId, r.state, r.state.events, finishPlay(g, r.state, to.playId, np.config, F).game);
+      expect(stateCheck(replayPlay(log.wh, row).state)).toBe(stateCheck(r.state));
+      played++;
+    }
+    expect(played).toBe(6);
+  });
+  it('on the screen, only a call of its own is checked: not the usual caller\'s, not with the switch off, not on a try', () => {
+    let checked = 0;
+    const on = { on: true, off: [] };
+    for (let s = 1; s < 60; s++) {
+      const g = at(s), called = smartPlay(g, base, null, null), state = lined(g, called, 'runBlitz', null), look = theirCheckOf(on, g, base, null, null, null, called, state);
+      expect(look).toEqual(checkPlay(g, base, null, null, null, called, state));
+      if (!look!.play) continue;
+      checked++;
+      // The same play as the usual caller would hand it over, as when the switch goes on with the picker up.
+      expect(theirCheckOf(on, g, base, null, null, null, { playId: called.playId }, state)).toBeNull();
+      expect(theirCheckOf({ on: true, off: ['ao'] }, g, base, null, null, null, called, state)).toBeNull();
+      expect(theirCheckOf(on, { ...g, try: { team: 'a' } } as unknown as GameState, base, null, null, null, called, state)).toBeNull();
+    }
+    expect(checked).toBeGreaterThan(3);
+  });
   it('keeps a late lead on the ground', () => {
     const late = (s: number): GameState => { const g = at(s); return { ...g, series: { ...g.series, score: [0, 4] }, clock: { ...g.clock!, quarter: 4, secondsLeft: 60 } }; };
     for (let s = 1; s < 80; s++) { const g = late(s), called = smartPlay(g, base, null, null); expect(checkPlay(g, base, null, null, null, called, lined(g, called, 'runBlitz', null)).play).toBeNull(); }

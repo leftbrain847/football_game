@@ -10,6 +10,7 @@ import { pressureOn } from './trenches';
 import * as det from '../math/det';
 import { battedBy } from './height';
 import { throwBody, type ThrowBody } from './next/qb_body';
+import { handsBat, handsOn } from './next/ol_hands';
 import { placeBall } from './next/qb_placement';
 import { sizedBat } from './next/bz_size';
 import { flightTimeFactor, rangeYds, speedRangeYds, spiralScatter, windShare } from './flight';
@@ -208,7 +209,10 @@ export function launch(
   const thrown = tall.rng === flown.rng ? flown : { ...flown, rng: tall.rng };
   // Height (`body.height.bat`, off by default): a tall defender at the line in the lane can bat it down.
   const bat = battedBy(thrown, qb, to, config);
-  return bat.id ? endPlay({ ...thrown, rng: bat.rng }, 'tipped', 'arrival', config, { targetId }) : duBat(thrown, qb, to, targetId, config);
+  if (bat.id) return endPlay({ ...thrown, rng: bat.rng }, 'tipped', 'arrival', config, { targetId });
+  // Raised hands at the line: the engine's rushers' (`next.ol.hands`), then your own man's (`next.du`).
+  const past = handsBat(handsOn(config) ? { ...thrown, rng: bat.rng } : thrown, qb, to, targetId, speed === undefined ? 1 : speed / (config.qb.ballSpeed * arm), config);
+  return past.phase === 'resolved' ? past : duBat(past, qb, to, targetId, config);
 }
 
 /**

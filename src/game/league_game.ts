@@ -21,7 +21,7 @@ import { applyPlay, SERIES_OUTCOMES, type DeepPartial, type DefenseCall, type Ga
 import type { LineupPlayer, TeamLineup } from '../franchise';
 import type { PlayerId } from '../franchise/types';
 import type { GameResult, GameRun, GameView, PeekedStep, PreparedSnap, SnapOverride, StepResult, TimedInput } from '../league/match';
-import { COL, KICK_KIND, PLAY_KINDS, SLOTS, stateCheck, type Warehouse } from '../league/playlog';
+import { COL, KICK_FLAGS, KICK_KIND, PLAY_KINDS, SLOTS, stateCheck, type Warehouse } from '../league/playlog';
 import { recomputeKick, replayPlay, snapOf } from '../league/replay';
 import type { TeamStaff } from '../league/adapt/staff';
 import { describePlay, tryChoices, YOU_PLAY, type ClockNote, type GameState, type NextPlay, type PlayRecord } from './session';
@@ -153,7 +153,7 @@ function recordsOf(wh: Warehouse, rows: readonly number[], ids: ReadonlyMap<numb
     if (r[COL.kind]! >= KICK_KIND) {
       const good = (r[COL.outcome]! & 1) === 1, yds = Math.round((r[COL.kickYds] ?? 0) / 100);
       const headline = kind === 'punt' ? 'Punt' : kind === 'fieldGoal' ? `Field goal ${good ? 'good' : 'no good'}` : kind === 'extraPoint' ? `Extra point ${good ? 'good' : 'no good'}` : 'Kickoff';
-      out.push({ offense, playId: kind, outcome: 'continue', yards: 0, headline, detail: kind === 'punt' || kind === 'fieldGoal' ? `${yds} yards` : '' });
+      out.push({ offense, playId: kind, outcome: 'continue', yards: 0, headline, detail: kind === 'punt' || kind === 'fieldGoal' ? `${yds} yards` : '', ...((r[COL.outcome]! & KICK_FLAGS.blocked) !== 0 ? { blocked: true as const } : {}) });
       continue;
     }
     const p = wh.programs[r[COL.program]!]!, id = ids.get(i) ?? (p.kind === 'program' ? p.program.id : p.id);
@@ -175,9 +175,10 @@ export const isRefused = (x: unknown): x is Refused => !!x && typeof x === 'obje
 
 /**
  * What you call on a snap you play: your play on your ball (a picker id), flipped or not (`flip`:
- * src/game/flip.ts, your ball only), your call on theirs.
+ * src/game/flip.ts, your ball only), your call on theirs. On your ball `against` is the call the defense makes once it
+ * has read you, and `last` the layers it plays it with, after every other (src/game/next/ad_plan.ts; absent: its own).
  */
-export interface YourSnap { play?: string; flip?: boolean; defense?: DefenseCall; /** Lined up to play, not to draw a card: they may check at the line (`theirChecker`). */ check?: boolean }
+export interface YourSnap { play?: string; flip?: boolean; defense?: DefenseCall; against?: DefenseCall; last?: readonly DeepPartial<LayeredConfig>[]; /** Only to draw a card, not lined up to play: they never check at the line against it (`theirChecker`). */ card?: boolean }
 
 /**
  * The screen's own layers on a snap you play, by the kind of play the offense runs and your side of the ball: your
@@ -237,7 +238,7 @@ export class LeagueGame {
   theirCaller: ((game: PeekedStep, again: number) => string | null) | null = null;
   /**
    * Their look at you once your defense is lined up on the snap (`Checked` in src/game/next/ao_calls.ts): whether they saw
-   * a loaded box, and the play they check to. Asked only for a snap about to be played (`YourSnap.check`). `again`, here
+   * a loaded box, and the play they check to. Asked only for a snap about to be played, never for a card (`YourSnap.card`). `again`, here
    * and in `theirCaller`: loaded boxes seen on this snap already, each a fresh call, so changing your defense tells nothing.
    */
   theirChecker: ((lined: PeekedStep, again: number) => { saw: boolean; play: string | null }) | null = null;
@@ -370,6 +371,7 @@ export class LeagueGame {
         if (isRefused(id)) return id;
         ov.play = id;
       }
+      if (you.against) ov.against = you.against;
     } else {
       if (this.theirKicker?.(first)) {
         const kick = this.tryPeek({ ...ov, theirKick: true });
@@ -384,14 +386,14 @@ export class LeagueGame {
     }
     let called = this.tryPeek(ov), checked = false;
     if (!called || isRefused(called) || called.kind !== 'snap') return called;
-    if (!offense && you.check && this.theirChecker) {
+    if (!offense && you.defense && !you.card && this.theirChecker) {
       const again = this.seen.n === called.n ? this.seen.times : 0, look = this.theirChecker(called, again);
       if (look.saw) this.seen = { n: called.n, times: again + 1 };
       const to = look.play === null ? null : this.tryPeek({ ...ov, theirPlay: look.play });
       if (to && !isRefused(to) && to.kind === 'snap') { ov.theirPlay = look.play!; called = to; checked = true; }
     }
     const playId = called.snap.playId, type = called.snap.config.plays.entries.find((p) => p.id === playId)?.type;
-    const layers = [...(offense ? [YOU_PLAY, ...flipLayers(!!you.flip)] : []), ...layersFor(type, offense ? 'offense' : 'defense', called), ...(offense ? [] : this.theirLayers?.(called.snap) ?? [])].filter((l) => Object.keys(l).length > 0);
+    const layers = [...(offense ? [YOU_PLAY, ...flipLayers(!!you.flip)] : []), ...layersFor(type, offense ? 'offense' : 'defense', called), ...(offense ? [] : this.theirLayers?.(called.snap) ?? []), ...(offense ? (you.last ?? []) : [])].filter((l) => Object.keys(l).length > 0);
     if (layers.length) ov.layers = layers;
     const p = layers.length ? this.tryPeek(ov) : called;
     if (!p || isRefused(p) || p.kind !== 'snap') return p;
