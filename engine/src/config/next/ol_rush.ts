@@ -56,6 +56,12 @@ export interface OlRushConfig {
     /** He goes through the widest gap within this many yards of him. */
     gapReachYds: number;
   };
+  /**
+   * A blocker with nobody to block helps on the most dangerous man near him, picked at the snap: the matchup of a rusher with his own
+   * blocker counts `ydsPerEdge` yards a point against how far he is across, within `reachYds`; near-equals within `tieYds` are drawn. Someone running free still
+   * comes first. `enabled: false`: the nearest man, and the left one of two.
+   */
+  help: { enabled: boolean; reachYds: number; ydsPerEdge: number; tieYds: number };
   /** Steering: a man turns for the passer once he is `throughYds` behind the line, and is aimed `pastYds` beyond a lane so he doesn't brake for it. A man who lined up within `middleYds` of the ball is on neither side: he may stunt with either end, and his moves don't slide his block. */
   steer: { throughYds: number; pastYds: number; middleYds: number };
   /**
@@ -103,6 +109,7 @@ export const DEFAULT_OL_RUSH: OlRushConfig = {
   },
   stunts: { chance: 0.16, most: 1, tackleFirst: 0.6, apartYds: 3.6, endFromYds: 2.8, crashDepthYds: 1, dragYdsPerS: 1.9, dragMs: 700, loopDepthYds: 0.9, loopMs: 1100, laneYds: 0.2 },
   delay: { chance: 0.25, fromMs: 650, spreadMs: 450, creepToYds: 2.6, creepYdsPerS: 1.8, gapReachYds: 3.5 },
+  help: { enabled: true, reachYds: 3, ydsPerEdge: 4, tieYds: 0.6 },
   steer: { throughYds: 0.5, pastYds: 1.5, middleYds: 0.4 },
   seen: { insideMs: 1400, outsideMs: 1050, blitzMs: 300, perAwarenessMs: 350, spreadMs: 700, reachYds: 2.6 },
 };

@@ -12,7 +12,7 @@ import { bodyOf } from '3d_engine/kits/football/bodies.js';
 import { GET_UP, kitContact } from './kit_contact';
 import motionsMeta from '3d_engine/kits/football/assets/players/motions.json?raw';
 import { DEFAULT_MOVES, type MoveKind } from '../../../engine/src';
-import { ballSideOf, ballSideStep, DEFAULT_MOTION_PICK, newPickState, pickMotion, tuckEase, tuckStep, type MotionPickConfig, type PickState } from '../../game';
+import { BLOCK_POSES, ballSideOf, ballSideStep, DEFAULT_MOTION_PICK, newPickState, pickMotion, tuckEase, tuckStep, type MotionPickConfig, type PickState } from '../../game';
 import { read, SKINS, NORMAL } from '../faces/assets';
 import { kitUniform } from '../faces/plan';
 import { personFace } from './looks';
@@ -141,7 +141,7 @@ export async function loadEngineKit(): Promise<PlayerKit> {
         st = r.state;
         // A contact's half (or lying, getting up) over his own pick; the speed is how fast he's really moving, so planted feet hold.
         // Clips are the neutral body's: a bigger body covers more ground a stride, so its clips play at speed / scale.
-        const f = input.force, mv = input.move3d;
+        const f = r.pick.overBlock && input.force && BLOCK_POSES.includes(input.force.action) ? null : input.force, mv = input.move3d;
         // The engine leans a body into the turn of `fig.root`, but the field turns `root`, outside it, so nobody ever leaned.
         // Movement on: his lean heading goes on the inner root and comes off the group round it, so he faces the same way.
         const turn = f ? fig.root.rotation.y : mv?.leanTo ?? 0;

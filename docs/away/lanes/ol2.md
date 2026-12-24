@@ -6,6 +6,9 @@
 - 21:50 #437 (the pocket) merged; rebased onto it and tuned with it on.
 - 22:00 Independent review: pass with nits, off is off. Fixed: the counter's timing was the same nearly every snap, a sideways pop on a pass-off, nose tackles, late blitzes likelier with more linebackers, two untested behaviours.
 - 22:07 With the pocket on: a crashing end was still ridden round as an edge, and a hidden blitzer still counted as one. Fixed.
+- 22:09 PR #466 open. 22:14 second review passed; its notes are in.
+- 22:27 `ol2-hands_up` (stalled rushers bat passes down) is built on top of #466; its PR opens once #466 has merged (no stacking tonight).
+- For the guide: `ci.yml` runs on every push to any branch, so work-in-progress pushes fill the queue (22:15: 236 runs waiting, 69 of the last 100 were branch pushes). Fewer, bigger pushes would help every lane. Changing the workflow is J's gate.
 
 ## Questions for J
 
