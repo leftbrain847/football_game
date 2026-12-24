@@ -47,11 +47,12 @@ function breakDeg(from: Vec, at: Vec, to: Vec): number {
 }
 
 /** How far across he leans to sell his stem, signed in the field's frame (0 = nothing to sell, or no room to). */
-export function leanOf(p: Rated, path: ActivePath, from: Vec, config: ResolvedConfig): number {
+export function leanOf(p: Rated, path: ActivePath, from: Vec, spotX: number, config: ResolvedConfig): number {
   const S = config.next.mn.breaks.sell;
   const [first, second] = path.waypoints;
   if (!first || !second || first.breakAtMs !== null || second.breakAtMs !== null || second.x === first.x) return 0;
   if (first.y - from.y < S.minStemYds || distance(from, first) <= S.lastYds) return 0;
+  if (Math.abs(from.x - spotX) < S.minSplitYds) return 0;
   const deg = breakDeg(from, first, second);
   if (deg < S.minBreakDeg || deg > S.maxBreakDeg) return 0;
   const left = second.x > first.x;
@@ -64,7 +65,7 @@ export function leanOf(p: Rated, path: ActivePath, from: Vec, config: ResolvedCo
  * At the snap: a receiver's route marked as one of ours (`sellYds`), with the lean away from his first break. Worked out
  * from the path as resolved, so a flipped or mirrored route leans the right way.
  */
-export const sharpRoute = (p: Rated, path: ActivePath, from: Vec, config: ResolvedConfig): ActivePath => ({ ...path, sellYds: leanOf(p, path, from, config) });
+export const sharpRoute = (p: Rated, path: ActivePath, from: Vec, spotX: number, config: ResolvedConfig): ActivePath => ({ ...path, sellYds: leanOf(p, path, from, spotX, config) });
 
 /** Where he runs to on a stem that sells: beside the break point once he is within `lastYds` of it, else the point itself. */
 export function soldPoint(path: ActivePath, index: number, wp: Vec, pos: Vec, lastYds: number): Vec {

@@ -22,7 +22,7 @@ export function snap(state: PlayState, config: ResolvedConfig): PlayState {
       ? findPath(config.qbSlides.entries, state.qb.slideId ?? config.qbSlides.defaultSlideId)
       : findPath(config.routes.entries, d.routeId ?? config.routes.defaultRouteId);
     const path = def ? pathFor(d, def, isQb ? 'slide' : 'route', 'live', state, config) : null;
-    return { ...d, vel, path: path && !isQb && breaksOn(config) ? sharpRoute(d, path, d.pos, config) : path };
+    return { ...d, vel, path: path && !isQb && breaksOn(config) ? sharpRoute(d, path, d.pos, state.spotX, config) : path };
   });
   const play = runPlayOf(state, config);
   const ran: PlayState = play && state.call.type === 'run' ? snapRun({ ...state, disks }, play, state.call.dir, config) : snapFake({ ...state, disks }, config);
