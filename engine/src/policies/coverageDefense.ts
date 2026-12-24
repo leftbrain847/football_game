@@ -345,8 +345,8 @@ export function carryDeep(state: PlayState, seen: Observation, assignments: Reco
 
 function liveCommand(d: Stone, a: Assignment, seen: Observation, state: PlayState, speed: number, config: ResolvedConfig, match?: UnderneathMatch, lane?: DeepLane, carry?: { mine: string | undefined; others: ReadonlySet<string> }): SteerCommand {
   // A catch is as obvious as a throw: each defender sees it on his ball-reaction clock, not the slower read of routes.
-  // A run: the secondary, and anyone playing a deep zone (Tampa's Mike), plays pass until it reads run (`run.secondaryReadMs`).
-  const readingRun = state.yac?.kind === 'run' && state.timeMs - (state.snapTimeMs ?? state.timeMs) < config.run.secondaryReadMs && (!config.run.front.includes(d.role as never) || (a.type === 'zone' && !!a.deep));
+  // A run: the secondary, and anyone playing a deep zone (Tampa's Mike), plays pass until it reads run (`run.secondaryReadMs`); a man told to come (`next.ps`) isn't reading.
+  const readingRun = state.yac?.kind === 'run' && state.timeMs - (state.snapTimeMs ?? state.timeMs) < config.run.secondaryReadMs && d.job?.kind !== 'pressure' && (!config.run.front.includes(d.role as never) || (a.type === 'zone' && !!a.deep));
   const range = config.defense.pursuitRangeYds;
   const carrier = state.yac && range !== null ? state.disks.find((o) => o.id === state.yac?.carrierId) : undefined;
   if (carrier && range !== null && distance(d.pos, carrier.pos) > range) return { type: 'seek', point: { x: carrier.pos.x, y: d.home.y }, speed, arrive: true };
@@ -565,6 +565,9 @@ export const coverageDefense: DefensePolicy = {
       const speed = diskParams(config, d).maxSpeed * config.defense.speedMultiplier * (rotating ? disguise.rotationSpeed : 1);
       if (up) {
         commands[d.id] = { type: 'seek', point: up, speed, arrive: true };
+      } else if (!a && live && d.job?.kind === 'pressure' && state.call.type === 'run' && !state.yac) {
+        // Told at the line to come (`next.ps`), and it's a run: he comes from the snap, at the passer's spot, not only once the back has it.
+        commands[d.id] = { type: 'seek', point: state.disks.find((o) => o.side === 'offense' && o.role === 'QB')?.pos ?? d.pos, speed, arrive: false };
       } else if (!a) {
         // Rushers (the trenches steer them while the passer has the ball): afterwards they play the ball where they are.
         commands[d.id] = live ? liveCommand(d, { type: 'zone', landmark: d.pos }, viewOf(d), state, speed, config) : { type: 'seek', point: d.home, speed, arrive: true };

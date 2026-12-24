@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_GAME_CONFIG, createPlay, defenseLayer, lineCall, resolveConfig, step, type PlayState, type PlayerInput } from '../../../engine/src';
+import { DEFAULT_GAME_CONFIG, createPlay, defenseLayer, lineCall, jobId, resolveConfig, step, type PlayState, type PlayerInput } from '../../../engine/src';
 import { LogWriter, inputOf } from '../../../src/league/playlog';
 
 /** Calls at the line (`next.ps`) through the play log's input rows. */
-const CALLS: PlayerInput[] = [lineCall('slide', -1), lineCall('mike', 0, 'd4'), lineCall('mike', 0, null), lineCall('mike', 0, 'd5'), lineCall('keepIn', 1, 'o5'), lineCall('shift', 1), lineCall('corners', -1), lineCall('showBlitz', 1), lineCall('showBlitz', 0), lineCall('hardCount', 0, '1')];
+const CALLS: PlayerInput[] = [lineCall('slide', -1), lineCall('mike', 0, 'd4'), lineCall('mike', 0, null), lineCall('mike', 0, 'd5'), lineCall('keepIn', 1, 'o5'), lineCall('shift', 1), lineCall('corners', -1), lineCall('showBlitz', 1), lineCall('showBlitz', 0), lineCall('hardCount', 0, '1'), lineCall('job', 0, jobId('d4', 'deep')), lineCall('job', 0, jobId('d8', 'blitz'))];
 
 describe('line calls in the play log', () => {
   it('come back as they went in', () => {
