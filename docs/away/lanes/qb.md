@@ -8,7 +8,8 @@
 - 21:17 | #428 is on main; #429 rebased onto it, waiting for CI.
 - 21:28 | Pump fake built on `qb-pump_fake` (stretch item), played and photographed in a browser. Its PR waits for #429 (no stacking).
 - 21:36 | `qb-for_all_features`: my final work merged cleanly onto `in-all_features` for IN (350 next-gameplay tests pass together). Five plays photographed with everything on: the fake, the throw and CT's catch pad follow each other cleanly.
-- 21:44 | Review of the pump fake: pass with nits, fixed (a scrambling QB keeps his juke swipe; deep men bite on their real clock; a resting finger does nothing; the league log round trip is tested).
+- 21:44 | Review of the pump fake: pass with nits, fixed (a scrambling QB keeps his juke swipe; deep men bite on their real clock; the league log round trip is tested).
+- 23:12 | Last review of the pump fake: FAIL, one real bug. Near the goal line a fake stopped at the opponent's 10, behind the play. Fixed, and so is a finger lifted late that still skipped the result card (the 21:44 fix missed that).
 - 21:44 | `qb-slow_frame_events`: one-off motions survive a late frame. Ready, waits its turn.
 - 22:00 | Took PD's worst thing 2, "every sack loses exactly 7 yards" (MQ has no branch yet). Cause: every pass in the book has one drop, 5 to 7.1 yards, and the passer then stands still.
 - 22:15 | Fixed on `qb-pocket_feet`: the computer's drop fits the play, and he steers off the rush. Two reviews, all findings fixed.

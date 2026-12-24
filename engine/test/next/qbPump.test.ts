@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  canPump, createLog, createPlay, distance, fromJsonl, holder, inputsFromLog, launch, recordTick, step, toJsonl,
+  canPump, createLog, createPlay, distance, fieldLength, fromJsonl, holder, inputsFromLog, launch, recordTick, step, toJsonl,
   type PlayerInput, type PlayState, type ResolvedConfig, type SimEvent,
 } from '../../src';
 import { pumpBiteChance, pumping } from '../../src/sim/next/qb_pump';
@@ -126,8 +126,14 @@ describe('the pump fake (next.qb.pump)', () => {
     expect(pumpBite(d, a, launch(during, 'o1', { x: 5, y: 40 }, 900, cfg), 8, cfg)).toMatchObject({ point: at });
     expect(pumpBite(d, a, { ...during, yac: { carrierId: 'o1' } } as unknown as PlayState, 8, cfg)).toBeNull();
     expect(pumpBite(d, a, { ...during, timeMs: b.untilMs }, 8, cfg)).toBeNull();
-    // The spot is held on the field.
-    expect(pump(s0, cfg, { x: -9, y: 999 }).qb.pump!.aim).toEqual({ x: 0, y: cfg.sport.field.lengthYds });
+  });
+
+  it('the spot is held on the field, end zones and all: at the goal line a fake still goes over it', () => {
+    expect(pump(s0, cfg, { x: -9, y: 999 }).qb.pump!.aim).toEqual({ x: 0, y: fieldLength(cfg.sport) });
+    let s = step(createPlay(cfg, { ...SETUP, yardsToGoal: 5 }), [{ type: 'callPlay', playId: 'curlFlat' }, { type: 'snap' }], cfg);
+    s = idle(s, 12, cfg);
+    const at = { x: s.spotX, y: s.losY + 10 };
+    expect(pump(s, cfg, at).qb.pump!.aim).toEqual(at);
   });
 
   it('a logged snap replays bit for bit', () => {

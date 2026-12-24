@@ -4807,6 +4807,12 @@ export function runGame(
     const d = padTouches.get(e.pointerId);
     if (d) {
       padTouches.delete(e.pointerId);
+      // A finger that came down to fake a throw is only ever that, whatever the play has done since.
+      if (d.fake) {
+        const g = t && stage.kind === 'live' && pumpOn() ? padGesture(d.start, p, t.moved, now - t.at, d.centre, PL.longPressMs, SWIPE) : null;
+        if (g?.kind === 'way') pumpFake(g.way);
+        return;
+      }
       if (stage.kind === 'result') {
         // Up or down counts toward the hurry-up or a spike; any other press goes on, as a press off the d-pad does.
         const g = t ? padGesture(d.start, p, t.moved, now - t.at, d.centre, PL.longPressMs, SWIPE) : null;
@@ -4816,11 +4822,6 @@ export function runGame(
         else tapOn();
         // The hurry-up went on: this press is spent too.
         if (stage !== was) wentOn = true;
-        return;
-      }
-      if (d.fake) {
-        const g = t && stage.kind === 'live' && pumpOn() ? padGesture(d.start, p, t.moved, now - t.at, d.centre, PL.longPressMs, SWIPE) : null;
-        if (g?.kind === 'way') pumpFake(g.way);
         return;
       }
       // Held through a turned phone, a moved d-pad or a card coming up over it: nothing.

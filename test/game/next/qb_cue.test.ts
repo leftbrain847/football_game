@@ -44,7 +44,7 @@ describe('why it missed', () => {
     expect(qbBodyNote([thrown('hit'), miss], 'behind')?.text).toBe(C.words.hit);
   });
   it('a wrong read speaks first', () => {
-    for (const k of ['picked', 'lateThrow', 'coverage'] as const) expect(qbBodyNote([thrown('run'), miss], k)).toBeNull();
+    for (const k of ['picked', 'lateThrow', 'coverage', 'dropped'] as const) expect(qbBodyNote([thrown('run'), miss], k)).toBeNull();
   });
   it('leaves everything else to the coach’s own note', () => {
     expect(qbBodyNote([thrown('set'), miss])).toBeNull();
