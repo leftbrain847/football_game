@@ -127,7 +127,7 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Nothing merged yet.
 
 ### AN
-- Nothing merged yet.
+- Big hits, drags and gang tackles drawn (`src/game/contact_next.ts` picks, `src/client/game/contact_gang.ts` places; numbers `contact_next_config.ts`): off unless the Next gameplay master switch is on (`FieldPlay.setNextContacts`, each line-up and the pause replay); Watch in 3D and Film stay as today. Needs 3d_engine's `hit`, `drag`, `joinContact`, `pileContact` (`kit_contact.ts` `NextContactApi`): until vendored, nothing new is drawn. Tests: `test/game/contact_next.test.ts`, `contact_gang.test.ts`.
 
 ### MO
 - Nothing merged yet.
