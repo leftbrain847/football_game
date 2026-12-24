@@ -236,7 +236,7 @@ import { controlAt, DEFAULT_CONTROL_PLACES, dropControl, picksUpOnLongPress, res
 import { loadRunRealism, runRealismPanel, saveRunRealism } from '../run_realism';
 import { runRealismLayer } from '../../game/run_realism';
 import { DEFAULT_NEXT_SETTINGS, nextLayers } from '../../game/next';
-import { catchPadWords, catchWay, DEFAULT_CATCH_PAD } from '../../game/next/ct_pad';
+import { catchCallout, catchPadWords, catchWay, DEFAULT_CATCH_PAD } from '../../game/next/ct_pad';
 import { loadNext, nextPanel, saveNext } from './next/panel';
 import { sharedLevel, sharedLevelWords } from '../../game/shared_level';
 import { DEFAULT_STICK_PACE, autoPaceLayer, paceStep, paceZone, type PaceZone } from '../../game/pace';
@@ -1571,7 +1571,7 @@ export function runGame(
   // Watching: nobody is yours to steer, on either side of the ball.
   const defending = () => !watching && stage.kind === 'theirs' && stage.step !== 'call';
   /** Your pass is in the air and you may say how it is caught (feature `ct`, src/game/next/ct_pad.ts); else null. */
-  const catchNow = () => (!watching && yours() ? catchPlan(curr, cfg()) : null);
+  const catchNow = () => (!watching && yours() && !(curr.ball.status === 'inFlight' && curr.ball.tip) ? catchPlan(curr, cfg()) : null);
   /** Fingers on the d-pad during the flight, and where they landed: one lifted after the catch as a tap is not a pitch. */
   const catchTouches = new Map<number, Vec>();
   const dpr = () => Math.min(window.devicePixelRatio || 1, C.stage.maxPixelRatio);
@@ -3182,6 +3182,9 @@ export function runGame(
       // Oklahoma Run pops its own words with the points for a beat (`drillScore`); a move that was held still says so.
       if (said && !(drillRun && said.tone === 'good')) hud.pop(drillRun ? OKLAHOMA.words.held : said.text, said.tone, MV.calloutMs);
     }
+    // The catch itself (feature `ct`): a toe tap, a ball jarred loose, a tip.
+    const caughtWord = curr.events.length > 0 ? catchCallout(curr.events, yours()) : null;
+    if (caughtWord) hud.pop(caughtWord.text, caughtWord.tone, MV.calloutMs);
     if (defending()) {
       humanId = curr.human?.id ?? humanId;
       const said = curr.events.length > 0 ? calloutFor(curr.events, humanId, D) : null;

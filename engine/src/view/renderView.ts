@@ -75,7 +75,7 @@ function actionOf(d: Stone, state: PlayState, config: ResolvedConfig): PlayerAct
     if (state.yac?.kind === 'catch' && recent(state.yac.catchMs, now, v.catchPoseMs)) return 'catch';
     return 'carry';
   }
-  if (ball.status === 'inFlight' && !ball.lateral && d.role === 'QB' && recent(ball.launchMs, now, v.throwPoseMs)) return 'throw';
+  if (ball.status === 'inFlight' && !ball.lateral && !ball.tip && d.role === 'QB' && recent(ball.launchMs, now, v.throwPoseMs)) return 'throw';
   if (lineActive(state) && engagementOf(state.line, d.id)) return 'engaged';
   if (d.block && d.block.untilMs > now) return 'engaged';
   const speed = Math.abs(d.vel.x) + Math.abs(d.vel.y);

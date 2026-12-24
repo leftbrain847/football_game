@@ -6,6 +6,7 @@ import { endPlay } from './endPlay';
 import { startYac } from './yac';
 import { contestBoost, humanOf } from './human';
 import { catchEdge, catchPlan, gather } from './next/ct_catch';
+import { catchHolds, popUp, tipFlight } from './next/ct_contest';
 import { passerOf, type PlayState, diskOf } from './state';
 
 /** Ball position at `timeMs` (linear flight from launch to the target point). */
@@ -35,10 +36,21 @@ export function arriveBall(state: PlayState, config: ResolvedConfig): PlayState 
   // How the receiver goes for it (`next.ct`; null when off).
   const plan = catchPlan(state, config);
   if (plan) {
-    flight = { ...flight, catchEdge: catchEdge(state, plan, ball.to, config) };
-    state = { ...state, events: [...state.events, { type: 'catchCall', ...plan, timeMs: state.timeMs }] };
+    const { contested, ...edge } = catchEdge(state, plan, ball.to, config);
+    flight = { ...flight, catchEdge: edge, ...(ball.tip ? tipFlight(config) : {}) };
+    if (!ball.tip) state = { ...state, events: [...state.events, { type: 'catchCall', ...plan, contested, timeMs: state.timeMs }] };
   }
-  const { kind, winnerId, odds, rng } = resolveContest(state, ball.to, config, thrower, flight);
+  let { kind, winnerId, odds, rng } = resolveContest(state, ball.to, config, thrower, flight);
+  if (plan) {
+    // Feet in bounds, a hit as it gets there, and a ball knocked away that stays alive.
+    const held = catchHolds({ ...state, rng }, winnerId, plan, ball.to, config);
+    state = held.state;
+    rng = state.rng;
+    if (!held.holds) { kind = held.knocked ? 'tipped' : 'noContest'; winnerId = null; odds = null; }
+    const up = kind === 'tipped' ? popUp(state, config) : null;
+    if (up?.popped) return up.state;
+    if (up) rng = up.state.rng;
+  }
   const caught = kind === 'receiverWins';
   if (lat) {
     // A lateral: caught, the carry goes on; picked off, it's a turnover; dropped, the ball is dead where it lands.
@@ -52,7 +64,7 @@ export function arriveBall(state: PlayState, config: ResolvedConfig): PlayState 
   const missYds = target ? Math.max(0, distance(target.pos, ball.to) - diskParams(config, target).catchRadiusYds) : null;
   if (caught && winnerId && config.yac.enabled) {
     const carry = startYac({ ...state, rng }, winnerId, ball.targetId, odds, ball.to.y, config);
-    return plan ? gather(carry, plan, config) : carry;
+    return plan && !ball.tip ? gather(carry, plan, config) : carry;
   }
   return endPlay({ ...state, rng }, kind, 'arrival', config, {
     yards: caught ? ball.to.y - state.losY : 0,

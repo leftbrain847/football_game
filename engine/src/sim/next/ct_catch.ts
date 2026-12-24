@@ -35,6 +35,14 @@ export function autoCatchCall(state: PlayState, to: Vec, config: ResolvedConfig)
   return yds <= A.hitYds ? 'secure' : 'run';
 }
 
+/** How well he is placed against his man for a ball from `from` to `to`: 1 with the man behind him, −1 with the man in front (nearer the passer). */
+export function bodyPosition(me: Vec, man: Vec, from: Vec, to: Vec, fullYds: number): number {
+  const len = distance(from, to);
+  if (len === 0) return 0;
+  const ahead = ((man.x - me.x) * (to.x - from.x) + (man.y - me.y) * (to.y - from.y)) / len;
+  return Math.max(-1, Math.min(1, ahead / fullYds));
+}
+
 export interface CatchPlan {
   receiverId: string;
   call: CatchCall;
@@ -53,18 +61,21 @@ export function catchPlan(state: PlayState, config: ResolvedConfig): CatchPlan |
 export function callCatch(state: PlayState, call: CatchCall, config: ResolvedConfig): PlayState {
   const ball = state.ball;
   if (!config.next.ct.enabled || !config.next.ct.calls[call] || ball.status !== 'inFlight' || ball.lateral) return state;
-  if (ball.arriveMs - state.timeMs < config.next.ct.lateMs) return state;
+  if (ball.tip || ball.arriveMs - state.timeMs < config.next.ct.lateMs) return state;
   return { ...state, catchCall: { call, launchMs: ball.launchMs } };
 }
 
 /** What the plan does to the contest at `to`: the receiver's edge, and the ball's own. */
-export function catchEdge(state: PlayState, plan: CatchPlan, to: Vec, config: ResolvedConfig): { id: string; bonus: number; reachScale: number; ground: number } {
+export function catchEdge(state: PlayState, plan: CatchPlan, to: Vec, config: ResolvedConfig): { id: string; bonus: number; reachScale: number; ground: number; contested: boolean } {
   const C = config.next.ct, spec = C.calls[plan.call];
   const me = diskOf(state.disks, plan.receiverId);
   const near = nearestDefender(state, to);
   const contested = !!near && near.yds <= Math.max(C.auto.contestYds, diskParams(config, near.d).catchRadiusYds);
   const height = contested && me ? spec.perInch * tallerBy(me, near.d, config) : 0;
-  return { id: plan.receiverId, bonus: (contested ? spec.contested : spec.open) + height, reachScale: spec.reachScale, ground: spec.ground };
+  // A tip is anyone's: no call, no position, just whoever gets a hand to it.
+  if (state.ball.status === 'inFlight' && state.ball.tip) return { id: plan.receiverId, bonus: 0, reachScale: 1, ground: 0, contested };
+  const inside = contested && me && state.ball.status === 'inFlight' ? C.position.score * bodyPosition(me.pos, near.d.pos, state.ball.from, to, C.position.fullYds) : 0;
+  return { id: plan.receiverId, bonus: (contested ? spec.contested : spec.open) + height + inside, reachScale: spec.reachScale * C.track.reachScale, ground: spec.ground + C.track.ground, contested };
 }
 
 /** Just caught by the planned receiver: he gathers himself as the call has it (his speed now, and his top speed for a while). */

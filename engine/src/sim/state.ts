@@ -106,6 +106,8 @@ export type BallState =
       /** Absolute times, in ms. */
       launchMs: number;
       arriveMs: number;
+      /** Knocked up in the air at the catch (`next.ct.tip`): anyone's ball, once. */
+      tip?: true;
     }
   | { status: 'dead'; pos: Vec };
 
@@ -175,7 +177,13 @@ export type SimEvent =
   /** The person's defender dove at the carrier (`made` = brought him down). */
   | { type: 'dive'; defenderId: string; carrierId: string; timeMs: number; made: boolean }
   /** The ball came down: how its receiver went for it (`next.ct`), called by the person or picked for him. */
-  | { type: 'catchCall'; receiverId: string; call: CatchCall; by: 'person' | 'auto'; timeMs: number }
+  | { type: 'catchCall'; receiverId: string; call: CatchCall; by: 'person' | 'auto'; contested: boolean; timeMs: number }
+  /** The ball came down by a line (`next.ct.feet`): did he get his feet in? */
+  | { type: 'toeTap'; playerId: string; made: boolean; timeMs: number }
+  /** A hit as the ball got there jarred it out of his hands (`next.ct.hit`). */
+  | { type: 'jarred'; receiverId: string; defenderId: string; timeMs: number }
+  /** A ball knocked away popped up in the air (`next.ct.tip`). */
+  | { type: 'tip'; at: Vec; to: Vec; arriveMs: number; timeMs: number }
   /** The person's rusher tried a move on his blocker (`made` = he's free). */
   | { type: 'rushMove'; defenderId: string; timeMs: number; made: boolean }
   /** The carrier made a move (`sim/moves.ts`): whom it was on and how it went, with its timing share (0–1). */
