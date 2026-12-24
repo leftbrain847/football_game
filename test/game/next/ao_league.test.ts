@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { applyPresnapInputs, createPlay, step, type DefenseCall, type PlayerInput, type PlayState } from '../../../engine/src';
 import { COL, PLAY_KINDS, playJob, recomputeKick, replayPlay, startJob, stateCheck } from '../../../src/league';
 import { isRefused, LeagueGame, TakenInputs, type YourLineup } from '../../../src/game/league_game';
-import { biteLayer, smartLeaguePlay } from '../../../src/game/next/ao_calls';
+import { biteLayer, leagueKickNow, smartLeaguePlay } from '../../../src/game/next/ao_calls';
+import type { PeekedStep } from '../../../src/league/match';
 import { NEXT_AO } from '../../../src/game/next/ao';
 import { parityGames, type ParityGame } from '../../league/stepper_fixtures';
 
@@ -91,24 +92,42 @@ describe('smarter offense in a league game', () => {
     let asked = 0;
     lg.theirKicker = () => { asked++; return true; };
     let l = lg.lineUp({ defense: COVER3 });
-    // Until they have the ball short of the last down: your snaps line up as ever.
+    // Until they have the ball: your snaps line up as ever.
     for (let i = 0; i < 300 && !lg.done && asked === 0; i++) { lg.step(); l = lg.lineUp({ defense: COVER3 }); }
     expect(asked).toBe(1);
     if (!l || isRefused(l) || 'ov' in l) throw new Error('no kick');
     expect(l.kind).toBe('kick');
     const wh = lg.view().log!, n = wh.plays.length, offense = l.series.drive.offense;
-    expect(l.series.drive.down).toBeLessThan(4);
-    lg.theirKicker = null;
-    lg.step();
+    lg.step(l);
     const row = wh.plays[n]!;
     expect(PLAY_KINDS[row[COL.kind]!]).toBe('fieldGoal');
     expect(row[COL.offense]).toBe(offense);
     expect(recomputeKick(wh, n).kick.distanceYds).toBeCloseTo(row[COL.kickYds]! / 100, 1);
-    // Asked for once: the next step is the sim's own.
-    const next = lg.upcoming(), m = wh.plays.length;
-    lg.step();
-    if (next?.kind === 'snap') expect(PLAY_KINDS[wh.plays[m]![COL.kind]!]).toBe('scrimmage');
     while (!lg.done) lg.step();
+  });
+  it('a kick asked for and not taken is forgotten: switched off, watched or simmed on, the game is the sim’s', () => {
+    const g = byName('standard 2'), want = JSON.stringify(playJob(g.ctx, g.job)), lg = start(g, 0, false);
+    lg.theirKicker = () => true;
+    let kicks = 0;
+    while (!lg.done) {
+      const l = lg.lineUp({ defense: COVER3 });
+      if (l && !isRefused(l) && !('ov' in l) && l.kind === 'kick') kicks++;
+      if (kicks % 2) lg.simDrive(); else lg.step();
+    }
+    expect(kicks).toBeGreaterThan(2);
+    expect(JSON.stringify(lg.finish())).toBe(want);
+  });
+  it('the kicker’s decision reads the snap’s own clock, score and kicker', () => {
+    const lg = start(byName('standard full length'), 0, false), v = lg.view();
+    let p = lg.upcoming();
+    while (p && p.kind !== 'snap') { lg.step(); p = lg.upcoming(); }
+    if (p?.kind !== 'snap') throw new Error('no snap');
+    const snap = p, at = (secondsLeft: number, yardsToGoal: number, quarter = 2): PeekedStep => ({ ...snap, series: { ...snap.series, drive: { ...snap.series.drive, yardsToGoal } }, clock: { ...snap.clock, quarter, secondsLeft } });
+    expect(leagueKickNow(v, at(5, 15))).toBe(true);
+    expect(leagueKickNow(v, at(50, 15))).toBe(false);
+    expect(leagueKickNow(v, at(5, 80))).toBe(false);
+    expect(leagueKickNow(v, at(5, 15, 3))).toBe(false);
+    expect(leagueKickNow(v, { n: 1, series: snap.series, clock: snap.clock, timeouts: [], kind: 'over' })).toBe(false);
   });
   it('a play not in their book is refused before anything moves', () => {
     const g = byName('adaptive 0'), run = startJob(g.ctx, g.job), before = run.view().n;

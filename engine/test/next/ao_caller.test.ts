@@ -129,15 +129,17 @@ describe('smarter offense: the caller', () => {
   });
   it('takes the points when there is time for a kick and nothing else', () => {
     const v = (half: number, over: Partial<AoView> = {}): AoView => view({ down: 2, lead: -2, clock: clock(half), ...over });
-    expect(aoKickNow(v(6), 0.9, 4, C)).toBe(true);
-    expect(aoKickNow(v(30), 0.9, 4, C)).toBe(false);
-    expect(aoKickNow(v(6), 0.3, 4, C)).toBe(false);
-    // The last down has its own rule; no clock, no hurry.
-    expect(aoKickNow(v(6, { down: 4 }), 0.9, 4, C)).toBe(false);
-    expect(aoKickNow(v(6, { clock: null }), 0.9, 4, C)).toBe(false);
+    expect(aoKickNow(v(6), 0.9, C)).toBe(true);
+    expect(aoKickNow(v(30), 0.9, C)).toBe(false);
+    expect(aoKickNow(v(6), 0.3, C)).toBe(false);
+    // On the last down too; no clock, no hurry; at the goal line a play still fits.
+    expect(aoKickNow(v(6, { down: 4 }), 0.9, C)).toBe(true);
+    expect(aoKickNow(v(8, { yardsToGoal: 1 }), 0.9, C)).toBe(false);
+    expect(aoKickNow(v(4, { yardsToGoal: 1 }), 0.9, C)).toBe(true);
+    expect(aoKickNow(v(6, { clock: null }), 0.9, C)).toBe(false);
     // Late in the game only when three points help; before halftime always.
-    for (const lead of [-4, 1]) expect(aoKickNow(v(6, { lead }), 0.9, 4, C)).toBe(false);
-    for (const lead of [-14, 14]) expect(aoKickNow(v(6, { lead, clock: clock(6, { secondHalf: false }) }), 0.9, 4, C)).toBe(true);
+    for (const lead of [-4, 1]) expect(aoKickNow(v(6, { lead }), 0.9, C)).toBe(false);
+    for (const lead of [-14, 14]) expect(aoKickNow(v(6, { lead, clock: clock(6, { secondHalf: false }) }), 0.9, C)).toBe(true);
   });
   it('a fake is bitten on as hard as the runs before it earned, and the next one starts over', () => {
     const runs = (yards: number, n: number): AoSnap[] => Array.from({ length: n }, () => snap('outsideZone', 'zone', { yards }));

@@ -4,7 +4,9 @@
 - 20:49 | item 27: the caller and its quick-play hook pushed (`ao-smart_offense`)
 - 20:56 | PR #430 opened
 - 21:01 | review: pass with nits, 9 findings. Fixed: late-game logic (kicks, runs on third and long), tries, the off test, honest numbers, a measuring script
-- 21:19 | #430 brought onto main after #428. Waiting behind it: season games (`ao-season_games`), your weak man (`ao-weak_man`)
+- 21:19 | #430 brought onto main after #428; waiting for CI (133 runs queued at 21:37)
+- 21:43 | built and waiting behind #430, each on the one before: `ao-season_games`, `ao-end_of_half` (kicks), `ao-weak_man`, `ao-setups` (play action, screen tests). Season games and kicks reviewed: a stuck picker, a stale kick and silly last downs found and fixed
+- **For IN:** merge `ao-setups`: it holds everything above.
 
 ## Questions
 
