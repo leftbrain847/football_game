@@ -8,3 +8,5 @@ Off by default, under the "Passing" switch of Next gameplay. Tap to pass is stil
 - **He works to it.** Only for a ball put to a side of him on purpose (a drag, or a person's tap on the ground 0.4 to 3 yards off his dot), over the last 450 ms, to where it was meant to go. Working to where it really came down erased the passer's miss: covered throws went from 40% to 74% complete, and even dragging toward the defender won.
 
 Measured headless (2,000 snaps, six coverage shells, a scripted person throwing to one of his three best-placed covered men; completed / picked): feature off 37.1 / 10.8; on, a plain tap 40.0 / 9.4, dragged away from the defender 48.0 / 8.0, dragged toward him 36.6 / 10.5. The engine's own QB: 65.7 / 1.3 off, 65.9 / 1.1 on. Not tried on a phone.
+
+Exploit search (2026-12-23, the 8 pass plays, 5 receivers, 4 hold times, 4 drags of 2 yards, 72 snaps each): no new money play. The best dragged snap is 31.5 yards (smash, the slot man, held 2.5 s), where a plain tap already gets 29.1. Averages, yards / picked: tap 7.2 / 5.5%, up the field 8.4 / 5.9, back 5.6 / 5.2, outside 7.2 / 5.1, inside 7.0 / 5.3.

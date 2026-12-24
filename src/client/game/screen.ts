@@ -240,7 +240,7 @@ import { DEFAULT_NEXT_SETTINGS, NEXT_FEATURES, nextLayers } from '../../game/nex
 import { FEEL_FEATURES, feelOn } from '../../game/feel/settings';
 import { FeelSound } from './feel_sound';
 import { kickHeard } from '../../game/feel/crowd';
-import { DEFAULT_PLACEMENT_DRAG, placementOffset, placementSpot, placementWords } from '../../game/next/placement_drag';
+import { DEFAULT_PLACEMENT_DRAG, placementOffset, placementSpot, placementWords, PLACEMENT_HINT } from '../../game/next/placement_drag';
 import { loadNext, nextPanel, saveNext } from './next/panel';
 import { BC_GAUGE, stumbleCallout } from '../../game/next/bc';
 import { drawBalance } from './next/bc_draw';
@@ -572,7 +572,7 @@ export function runGame(
     hud.clearHelpHighlight();
     blur();
     helpAt = hold();
-    hud.showHelp(controlsHelp(coarse ? 'touch' : 'keys', undefined, undefined, undefined, { twoSpeed: pace.stick, clocked: !!game.clock && !repRun, side: controlsSide, throwControl }), coarse ? '' : 'Press ? to open this any time.', closeHelp, (id) => (id === 'twoThumbs' ? twoThumbsSvg(thumbSides(landscape(), controlsSide)) : null));
+    hud.showHelp(controlsHelp(coarse ? 'touch' : 'keys', undefined, undefined, undefined, { twoSpeed: pace.stick, clocked: !!game.clock && !repRun, side: controlsSide, throwControl, placement: placementOn() }), coarse ? '' : 'Press ? to open this any time.', closeHelp, (id) => (id === 'twoThumbs' ? twoThumbsSvg(thumbSides(landscape(), controlsSide)) : null));
   }
   function closeHelp(): void {
     if (helpAt === null) return;
@@ -2636,7 +2636,7 @@ export function runGame(
       watchControls();
     } else if (yours()) {
       hud.controls();
-      hint(drillRun ? '' : curr.call.type === 'run' ? 'Dial steers · tap to pitch it' : 'Throw when a dot lights up');
+      hint(drillRun ? '' : curr.call.type === 'run' ? 'Dial steers · tap to pitch it' : placementOn() ? PLACEMENT_HINT : 'Throw when a dot lights up');
     } else {
       defenseLiveControls();
       hint('Dial steers · tap the field to switch');
@@ -4251,10 +4251,12 @@ export function runGame(
   }
 
   /** Ball placement (src/game/next/placement_drag.ts): a finger landing on a receiver's dot may drag the ball off him. Never on the camera dial. */
+  /** By this snap's own config: a switch flipped since the line-up counts from the next one. */
+  function placementOn(): boolean {
+    return !tut && cfg().next.qb.enabled && cfg().next.qb.placement.enabled;
+  }
   function placeStart(p: Vec, id: number): { place?: { receiverId: string; at: Vec } } {
-    // By this snap's own config: a switch flipped since the line-up counts from the next one.
-    const on = cfg().next.qb.enabled && cfg().next.qb.placement.enabled;
-    if (tut || camTouch?.id === id || !on) return {};
+    if (camTouch?.id === id || !placementOn()) return {};
     const { w, h } = viewport();
     const dot = dotUnder(p, dots.curr.map((d) => ({ receiverId: d.receiverId, spot: d.at, at: field.screenAt(venue.camera, d.at, w, h) })), TAP);
     return dot ? { place: { receiverId: dot.receiverId, at: p } } : {};

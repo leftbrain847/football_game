@@ -21,6 +21,10 @@ export interface PlacementDragConfig {
 
 export const DEFAULT_PLACEMENT_DRAG: PlacementDragConfig = { fullPx: 64, minYds: 0.8, maxYds: 2.2, bulletMs: 650, sidelineYds: 0.5 };
 
+/** The help sheet's row, and what the line under the score adds as you drop back: only while the feature is on. */
+export const PLACEMENT_HELP = { action: 'Place the ball', how: 'Press a glowing dot, drag a little and let go: ahead of his run leads him, behind it is a back shoulder ball. Pull it away from his man. Keep holding for a bullet; slide back to where you started to call it off' };
+export const PLACEMENT_HINT = 'Throw when a dot lights up · drag to place it';
+
 /** How far off his dot a drag of `(dx, dy)` screen px puts the ball, in field yards; `null` within `slopPx`: no drag. */
 export function placementOffset(dx: number, dy: number, slopPx: number, yawDeg: number, c: PlacementDragConfig = DEFAULT_PLACEMENT_DRAG): Vec | null {
   const px = Math.hypot(dx, dy);
