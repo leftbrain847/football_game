@@ -277,7 +277,7 @@ describe('a tip', () => {
   it('each defender says once whether he plays the ball or the man', () => {
     const C = fullConfig({ next: { ct: { enabled: true, tip: { chance: 1 } } } });
     let tipped = 0;
-    for (let seed = 1; seed <= 60; seed++) {
+    for (let seed = 1; seed <= 150; seed++) {
       let s = createPlay(C, { seed, down: 1, distance: 10, yardsToGoal: 60 }), was = 0;
       const first: PlayerInput[] = [{ type: 'callPlay', playId: PASSES[seed % PASSES.length]! }, { type: 'snap' }];
       for (let i = 0; i < 1500 && s.phase !== 'resolved'; i++) { s = step(s, i === 0 ? first : [], C); if (s.events.some((e) => e.type === 'tip')) was++; }
@@ -286,7 +286,7 @@ describe('a tip', () => {
       const who = (s.decisions ?? []).filter((d) => d[1] === 'catchPoint').map((d) => d[0]);
       expect(new Set(who).size).toBe(who.length);
     }
-    expect(tipped).toBeGreaterThan(2);
+    expect(tipped).toBeGreaterThan(5);
   });
   it('is over with once: never a second tip, always an end', () => {
     for (let seed = 1; seed <= 40; seed++) {

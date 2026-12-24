@@ -7,7 +7,7 @@ it('one arrival a pass, at the first catch point', () => {
   const C = resolveConfig(DEFAULT_GAME_CONFIG, { next: { ct: { enabled: true, tip: { chance: 1 } } } });
   const passes = DEFAULT_GAME_CONFIG.plays.entries.filter((p) => p.type === 'pass').map((p) => p.id);
   let tips = 0;
-  for (let seed = 1; seed <= 60; seed++) {
+  for (let seed = 1; seed <= 150; seed++) {
     let s: PlayState = createPlay(C, { seed, down: 1, distance: 10, yardsToGoal: 60 }), arrivals = 0, tipped = false;
     const first: PlayerInput[] = [{ type: 'callPlay', playId: passes[seed % passes.length]! }, { type: 'snap' }];
     for (let i = 0; i < 1500 && s.phase !== 'resolved'; i++) {
@@ -20,5 +20,5 @@ it('one arrival a pass, at the first catch point', () => {
     }
     if (tipped) { tips++; expect(arrivals).toBe(1); }
   }
-  expect(tips).toBeGreaterThan(2);
+  expect(tips).toBeGreaterThan(5);
 });

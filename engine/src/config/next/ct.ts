@@ -120,7 +120,7 @@ export interface NextCtConfig {
 
 export const DEFAULT_NEXT_CT: NextCtConfig = {
   enabled: false,
-  // Set together so completions and interceptions stay near today's (docs/away/lanes/ct.md has the counts).
+  // Set together, for the computer's passing to stay near today's and no one call to be the best habit for a person (docs/away/lanes/ct.md has the counts).
   calls: {
     high: { contested: 0, open: -0.04, ground: 0.02, perInch: 0.015, reachScale: 1.12, speedShare: 0.42, gatherMs: 400 },
     secure: { contested: -0.32, open: 0, ground: -0.15, perInch: 0, reachScale: 1, speedShare: 0.76, gatherMs: 250 },
