@@ -5,13 +5,21 @@ One line per event (ET). Played headless from the real page on a stepped clock, 
 - 21:01 | armed: repo confirmed, rules, orders and queue read, wake-up set.
 - 21:31 | found why nobody is caught from behind (list, 1); evidence on PU's #451, which fixes it.
 - 21:44 | See the catch: the camera shows the receiver while your pass is in the air (slot `pl`, off by default), PR opened.
+- 21:55 | tries were announced as "No gain" and "4th & Goal": fixed, #460.
+- 22:07 | sideways, the Carrier row took half the screen on every franchise run: a strip now, #465, held for J's look.
+- 22:12 | numbers to RU (#438), CV (#445) and PU (#451) as PR comments.
+- 22:22 | words over words and over the thumbs after the whistle: fixed, #470.
+- 22:26 | everything of PL's settled for IN on `pl-for_all_features`.
+- 22:40 | five headless games on everything gathered (quick and franchise, both ways up): no page error, no play without a whistle.
 
 ## Worst five things
-1. **Chasers never tackle from behind.** A safety closes to 1.5 yd, slows, drops back and closes again for 40 to 60 yards, with three more in a line behind him. He runs at where the carrier was up to 394 ms ago. Fixed by PU's #451 (4 of 4 replayed states end in a tackle).
-2. **You can't see a deep ball's receiver.** He is off the screen for up to the first half of the flight, sideways and upright, so go up / secure / run is a guess. Fixed by See the catch.
-3. **The throw can be for the wrong man.** A tap on one man's dot names the receiver nearest to that spot now (13% of throws, mostly slants): the catch call, "Intended for" and the target stat go to him. `next.qb.placement` (QB2, #446) picks the right man; to check once it is in `in-all_features`.
-4. **Deep on the first read is a money play** (four verticals, drive, mesh: 26 to 27 yd a throw against the base defense). TQ has the numbers; CV, MN and PU own the answers.
-5. **Words over words.** "STUMBLING!" and "KEPT HIS FEET!" sit on the result line after the whistle, and the moves hint covers the carrier's name upright.
+1. **Chasers never tackle from behind.** A safety closes to 1.5 yd, slows, drops back and closes again for 40 to 60 yards, with three more in a line behind him. He runs at where the carrier was up to 394 ms ago. Fixed by PU's #451 (4 of 4 replayed states end in a tackle). It is not in `in-all_features` yet.
+2. **The go ball up the sideline into two-deep.** Lit from 1.25 s, 26 yd downfield, caught more than half the time: mesh, stick, four verticals and the back screen's clear-out all have it. With everything on it is still 15 to 19 yd a call. CV has the seeds (#445).
+3. **You can't see a deep ball's receiver** for up to the first half of the flight, so go up / secure / run is a guess. Fixed by See the catch (#456).
+4. **Sweep is too good in a real game.** 9 yd a carry over 21 franchise carries at the default level (Pro), 4 yd on the engine alone against the base call. TQ and RF: look at it with the screen's own difficulty layer on.
+5. **The throw can be for the wrong man.** A tap on one man's dot named the receiver nearest to that spot now (13% of throws). CT and QB2 both fix it; 10% still go wrong with everything gathered at 22:08, before either was in.
+
+Balance with everything gathered at 22:08 plus `pu`, scripted thumb, engine only: 4.7 yd a run (6.8 with it all off), 10.6 a pass (16.8). That is the best this offense has felt to play all night.
 
 ## Questions for J
 none
