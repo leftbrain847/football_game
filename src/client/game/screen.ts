@@ -240,7 +240,7 @@ import { DEFAULT_NEXT_SETTINGS, nextLayers } from '../../game/next';
 import { loadNext, nextPanel, saveNext } from './next/panel';
 import { BC_GAUGE, stumbleCallout } from '../../game/next/bc';
 import { drawBalance } from './next/bc_draw';
-import { STAR_TAG, starCallout, starTags } from '../../game/next/st';
+import { STAR_TAG, starCallout, starTags, tagFits } from '../../game/next/st';
 import { drawStarTags } from './next/st_draw';
 import { sharedLevel, sharedLevelWords } from '../../game/shared_level';
 import { DEFAULT_STICK_PACE, autoPaceLayer, paceStep, paceZone, type PaceZone } from '../../game/pace';
@@ -3179,7 +3179,8 @@ export function runGame(
     // A star's rule decided it (next gameplay): said first, so a word about your own move or stumble this tick takes its place.
     if (curr.events.length > 0) {
       const star = starCallout(curr.events, watching ? null : defending() ? 'defense' : 'offense');
-      if (star) hud.pop(star.text, star.tone, MV.calloutMs);
+      // Oklahoma Run pops its own words with the points for a broken tackle (`drillScore`).
+      if (star && !(drillRun && star.tone === 'good')) hud.pop(star.text, star.tone, MV.calloutMs);
     }
     // Your carrier's move met its man (or, watching, any carrier's: the AI makes moves too): the word pops over the play.
     if ((yours() || watching) && curr.events.length > 0) {
@@ -3450,6 +3451,8 @@ export function runGame(
     const inPocket = !watching && yours() && momentOf(curr) === 'throw';
     const hidden = underRoutes(), rushed = rushNow();
     hud.drawDial(!hidden && (controlsOn || carrying) ? dialCentre() : null, thumb?.knob ?? turnTouch?.knob ?? null, T.dial.radiusPx, dpr(), carrying || !!turnTouch, pace.stick && !inPocket ? { innerR: T.dial.radiusPx * DEFAULT_STICK_PACE.innerShare, sprint: !!thumb && paceNow === 'sprint' } : null, inPocket ? POCKET_STICK_LOOK : DEFAULT_STICK_LOOK, C.pad);
+    // Under the controls drawn from here on.
+    drawStars(w, h);
     if (throwControl === 'sling') drawSlingRingNow(w, h, performance.now());
     if (dialOn() && !placing && !hidden) drawCameraDial(hud.overlay, cameraCentre(), PL.radiusPx.camera, camYaw, !!camTouch?.on, curr.phase === 'live');
     if (placing) drawPlacing(hud.overlay, shownPlaces(placesNow(), PL) as Record<ControlId, Vec>, PL.radiusPx, PL.labels, placing.drag?.id ?? null);
@@ -3466,7 +3469,6 @@ export function runGame(
     drawStumble(w, h, alpha);
     drawPointers(w, h);
     drawTags(w, h, alpha);
-    drawStars(w, h);
     drawGhost(w, h, dtS);
   }
 
@@ -3477,8 +3479,9 @@ export function runGame(
     if (tags.length === 0) return;
     drawStarTags(hud.overlay, tags.flatMap((t) => {
       const p = currV.players.find((q) => q.id === t.id);
-      const at = p ? field.screenPoint(venue.camera, p.pos, STAR_TAG.aboveYds, w, h) : null;
-      return at && !at.behind ? [{ x: at.at.x, y: at.at.y, lines: t.lines }] : [];
+      const at = p ? field.screenPoint(venue.camera, p.pos, t.below ? 0 : STAR_TAG.aboveYds, w, h) : null;
+      // Only a man on the screen: a tag held at the edge would look like someone else's.
+      return at && !at.behind && tagFits(at.at, w, h) ? [{ x: at.at.x, y: at.at.y + (t.below ? STAR_TAG.belowPx : 0), lines: t.lines, below: t.below }] : [];
     }));
   }
 

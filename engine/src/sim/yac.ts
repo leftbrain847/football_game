@@ -242,7 +242,8 @@ export function yacTick(state: PlayState, config: ResolvedConfig): PlayState {
     disks[i] = { ...d, stunUntilMs: now + (through ? config.next.st.power.stunMs : (style === 'dive' ? TS.dive.missStunFactor : 1) * y.tackle.missStunMs * missStun(d, config)) };
     // A blocker's man reaching out and missing isn't a broken tackle: only a free defender's miss is.
     if (!held) events.push({ type: 'brokenTackle', defenderId: d.id, timeMs: now, ...(glance ? { glance } : {}) });
-    // A power back runs through the first man (`next.st`): it costs him speed, not the play.
+    // A power back runs through the first man (`next.st`): it costs him speed, not the play (with lane BC's
+    // stumbles on, it can jar him off balance as any broken tackle can).
     if (through) {
       starRan = true;
       events.push({ type: 'star', style: 'power', playerId: carrier.id, otherId: d.id, timeMs: now });

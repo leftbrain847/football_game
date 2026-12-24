@@ -36,7 +36,7 @@ export interface NextStConfig {
     stunMs: number;
   };
   /**
-   * Burner: another gear once he is at full speed and headed upfield. Counter: make him turn or get in his way (a cut
+   * Burner: another gear once he is running as fast as he is trying to and headed upfield. Counter: make him turn or get in his way (a cut
    * drops him out of it), or keep a man deep.
    */
   burner: {
@@ -62,10 +62,10 @@ export interface NextStConfig {
     underYds: number;
   };
   /**
-   * Hammer: meeting the carrier square and at speed, he stops him where he is, and a power back too. Counter: make him
+   * Hammer: running into the carrier square and at speed, he stops him where he is, and a power back too. Counter: make him
    * miss, since he is out of the play longer.
    */
-  hammer: { speedYps: number; squareCos: number; missStunFactor: number };
+  hammer: { /** His speed into the carrier. */ speedYps: number; squareCos: number; missStunFactor: number };
   /**
    * Ball hawk: with time to read a ball in the air he gets more of it (`bonus` on his score) and holds on more often.
    * Counter: a quick, hard throw, down before `airMs`.

@@ -23,14 +23,15 @@ export const STAR_WORDS: Record<Star, { name: string; beat: string }> = {
   closer: { name: 'Closer', beat: 'Throw early or double him' },
 };
 
-export interface StarTag { id: string; lines: string[] }
+/** `below`: a man deep in the backfield, whose tag would hide the line: it hangs under his feet. */
+export interface StarTag { id: string; lines: string[]; below: boolean }
 
 /** The tags over the stars before the snap: number and style, and for the other team's men how to beat them. None after the snap. */
-export function starTags(s: Pick<PlayState, 'phase' | 'disks'>, mySide: 'offense' | 'defense' | null, jerseyOf: (id: string) => number | null | undefined): StarTag[] {
+export function starTags(s: Pick<PlayState, 'phase' | 'disks' | 'losY'>, mySide: 'offense' | 'defense' | null, jerseyOf: (id: string) => number | null | undefined): StarTag[] {
   if (s.phase !== 'presnap') return [];
   return s.disks.filter((d) => d.star).map((d) => {
     const w = STAR_WORDS[d.star!], n = jerseyOf(d.id);
-    return { id: d.id, lines: [`\u2605 ${typeof n === 'number' ? `#${n} ` : ''}${w.name}`, ...(mySide !== null && d.side !== mySide ? [w.beat] : [])] };
+    return { id: d.id, lines: [`\u2605 ${typeof n === 'number' ? `#${n} ` : ''}${w.name}`, ...(mySide !== null && d.side !== mySide ? [w.beat] : [])], below: d.side === 'offense' && s.losY - d.pos.y > STAR_TAG.backfieldYds };
   });
 }
 
@@ -50,23 +51,28 @@ export function starCallout(events: readonly SimEvent[], mySide: 'offense' | 'de
 /** How a tag looks, px. */
 export const STAR_TAG = {
   font: '600 11px system-ui, sans-serif', beatFont: '500 10px system-ui, sans-serif', text: '#ffd76a', beat: '#f2f2ee', back: 'rgba(12,16,24,0.82)', edge: 'rgba(255,215,106,0.55)',
-  rowPx: 14, padX: 6, padY: 3, gapPx: 3, edgePx: 4, aboveYds: 2.9,
+  rowPx: 14, padX: 6, padY: 3, gapPx: 3, edgePx: 4, aboveYds: 2.9, belowPx: 12, offPx: 8, backfieldYds: 2.5, line: 'rgba(255,215,106,0.7)',
 };
 
-export interface TagBox { x: number; y: number; w: number; h: number; lines: string[] }
+/** Is this spot (css px) on the screen, near enough? */
+export const tagFits = (at: { x: number; y: number }, w: number, h: number, look = STAR_TAG): boolean => at.x >= -look.offPx && at.x <= w + look.offPx && at.y >= 0 && at.y <= h;
 
-/** Tags kept on the screen and off each other: the ones lower on the screen (nearer men) hold their place, the rest move up. `y` is each tag's bottom. */
-export function placeTags(tags: readonly { x: number; y: number; w: number; h: number; lines: string[] }[], screenW: number, look = STAR_TAG): TagBox[] {
+export interface TagIn { x: number; y: number; w: number; h: number; lines: string[]; below?: boolean }
+/** Where a tag goes, and the spot it is about (`at`: over his head, or under his feet). */
+export interface TagBox { x: number; y: number; w: number; h: number; lines: string[]; at: { x: number; y: number }; below: boolean }
+
+/** Tags kept on the screen and off each other: the ones lower on the screen (nearer men) hold their place, the rest move up. `y` is each tag's bottom, or its top when it hangs `below`. */
+export function placeTags(tags: readonly TagIn[], screenW: number, look = STAR_TAG): TagBox[] {
   const out: TagBox[] = [];
   for (const t of [...tags].sort((a, b) => b.y - a.y || a.x - b.x)) {
     const x = Math.max(look.edgePx, Math.min(t.x - t.w / 2, screenW - t.w - look.edgePx));
-    let y = t.y - t.h;
+    let y = t.below ? t.y : t.y - t.h;
     // Each pass lifts it over a tag it touches; every lift clears at least one, so this ends.
     for (let hit = true; hit; ) {
       hit = false;
       for (const o of out) if (x < o.x + o.w && o.x < x + t.w && y < o.y + o.h + look.gapPx && o.y < y + t.h + look.gapPx) { y = o.y - t.h - look.gapPx; hit = true; }
     }
-    out.push({ x, y, w: t.w, h: t.h, lines: t.lines });
+    out.push({ x, y, w: t.w, h: t.h, lines: t.lines, at: { x: t.x, y: t.y }, below: !!t.below });
   }
   return out;
 }

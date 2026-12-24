@@ -10,6 +10,7 @@ import * as det from '../../math/det';
 import type { Vec } from '../../math/vec';
 import { speedShare, weightOf } from '../body';
 import { ratingOf } from '../ratings';
+import { stumbleOf } from './bc_stumble';
 import type { Contestant } from '../contest';
 import { compareIds, type PlayState, type Stone } from '../state';
 
@@ -60,25 +61,25 @@ function helpNear(state: Pick<PlayState, 'line' | 'timeMs'>, disks: readonly Sto
     && det.hypot(d.pos.x - c.pos.x, d.pos.y - c.pos.y) <= yds);
 }
 
-/** Does a power back run through this tackle, which would have held? Once a play. `low`: the man dove at his legs. */
+/** Does a power back run through this tackle, which would have held? Once a play, never while stumbling (lane BC). `low`: the man dove at his legs. */
 export function runsThrough(state: PlayState, disks: readonly Stone[], carrier: Stone, tackler: Stone, low: boolean, config: ResolvedConfig): boolean {
-  if (carrier.star !== 'power' || state.starRan || low || tackler.star === 'hammer') return false;
+  if (carrier.star !== 'power' || state.starRan || low || stumbleOf(state, carrier.id) || tackler.star === 'hammer') return false;
   const P = config.next.st.power;
   return speedShare(carrier, config) >= P.speedShare && !helpNear(state, disks, carrier, tackler.id, P.helpYds);
 }
 
-/** How much a burner's top speed is lifted now. Read only off the man himself, so where he will be stays exact. */
+/** How much a burner's top speed (`topYps`: as he runs now, a carrier's or a slower pace included) is lifted. Read only off the man himself, so where he will be stays exact. */
 export function burnerGear(d: Stone, topYps: number, config: ResolvedConfig): number {
   if (d.star !== 'burner' || topYps <= 0) return 1;
   const B = config.next.st.burner, v = det.hypot(d.vel.x, d.vel.y);
   return v >= B.speedShare * topYps && d.vel.y >= B.upfieldCos * v ? B.gear : 1;
 }
 
-/** What a move that beat `beatenId` does to the wait for the carrier's next one. */
-export function shiftyCooldown(state: PlayState, carrier: Stone, beatenId: string | null, config: ResolvedConfig): number {
-  if (carrier.star !== 'shifty' || beatenId === null) return 1;
+/** The wait for the carrier's next move after one that beat `beatenId`: shorter for a shifty man, never less than the move itself. */
+export function shiftyCooldown(state: PlayState, carrier: Stone, beatenId: string | null, move: { cooldownMs: number; durationMs: number }, config: ResolvedConfig): number {
+  if (carrier.star !== 'shifty' || beatenId === null) return move.cooldownMs;
   const S = config.next.st.shifty;
-  return helpNear(state, state.disks, carrier, beatenId, S.helpYds) ? 1 : S.cooldownFactor;
+  return helpNear(state, state.disks, carrier, beatenId, S.helpYds) ? move.cooldownMs : Math.min(move.cooldownMs, Math.max(move.durationMs, move.cooldownMs * S.cooldownFactor));
 }
 
 /** The men at the ball, with a possession receiver's edge added, unless a defender is under him. */
@@ -104,6 +105,8 @@ function hawking(state: Pick<PlayState, 'disks' | 'ball'>, id: string, config: R
 
 /** The men at the ball with what their styles add: a possession receiver's edge, a ball hawk's read of a long throw. */
 export function starContest(men: Contestant[], state: Pick<PlayState, 'disks' | 'ball'>, from: Vec, target: Vec, config: ResolvedConfig): Contestant[] {
+  // A lateral is a toss, not a jump ball: nobody's style changes it.
+  if (state.ball.status === 'inFlight' && state.ball.lateral) return men;
   return possessionEdge(men, state, from, target, config).map((m) => (hawking(state, m.id, config) ? { ...m, bonus: (m.bonus ?? 0) + config.next.st.ballHawk.bonus } : m));
 }
 
@@ -117,8 +120,10 @@ export function hammered(tackler: Stone, carrier: Stone, config: ResolvedConfig)
   if (tackler.star !== 'hammer') return false;
   const H = config.next.st.hammer;
   const ox = tackler.pos.x - carrier.pos.x, oy = tackler.pos.y - carrier.pos.y;
-  const gap = det.hypot(ox, oy), v = det.hypot(tackler.vel.x, tackler.vel.y), cv = det.hypot(carrier.vel.x, carrier.vel.y);
-  if (v < H.speedYps) return false;
+  const gap = det.hypot(ox, oy), cv = det.hypot(carrier.vel.x, carrier.vel.y);
+  // His own speed into the carrier: backing away from him is no hit.
+  const into = gap === 0 ? det.hypot(tackler.vel.x, tackler.vel.y) : -(tackler.vel.x * ox + tackler.vel.y * oy) / gap;
+  if (into < H.speedYps) return false;
   return gap === 0 || cv < config.sim.restSpeedEpsilon || (carrier.vel.x * ox + carrier.vel.y * oy) / (cv * gap) >= H.squareCos;
 }
 
