@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createPlay, fromJsonl, runPlay, step, tackled, toJsonl, yacTick, type DeepPartial, type GameConfig, type PlayerInput, type PlayState, type Ratings, type ResolvedConfig, type Stone } from '../../src';
-import { bigHit, gripOrDown } from '../../src/sim/next/tk_grip';
+import { bigHit, finishHeld, gripOrDown } from '../../src/sim/next/tk_grip';
 import { hitAim, hitChanceFactor, hitLeanedOdds, hitPower, jarFactor, styleAtContact } from '../../src/sim/next/tk_hit';
 import { SETUP, fullConfig, play } from '../helpers';
 
@@ -118,6 +118,12 @@ describe('what it does', () => {
     // A hit that costs the ball says so too.
     const lost = fullConfig({ yac: { fumbles: { chancePerTackle: 1, offenseRecoveryChance: 0 } }, ...TK() }), p = pair();
     expect(bigHit(p.s, p.c, p.t, lost, 0.7, tackled).events.find((e) => e.type === 'fumble')).toMatchObject({ hit: 0.7, recoveredById: p.t.id });
+  });
+  it('a second man who hits hard jars the ball; one who just falls on does not', () => {
+    const loud = fullConfig({ yac: { fumbles: { chancePerTackle: 0.12 } }, ...TK({ grip: { holdMs: 1000, perEdgeMs: 0, spreadMs: 0 } }) });
+    const { s, c, t } = pair(), held = gripOrDown(s, c, t, loud, 'wrap', true, tackled), second = s.disks.filter((d) => d.role === 'LB')[1]!;
+    const hard = out((x) => finishHeld({ ...held, rng: x.rng }, second, loud, tackled, 1)), soft = out((x) => finishHeld({ ...held, rng: x.rng }, second, loud, tackled));
+    expect(hard).toBeGreaterThan(2 * soft);
   });
   it('a hard second man ends a wrap on the spot, and the tackle is his', () => {
     const cfg: ResolvedConfig = fullConfig({ yac: { fumbles: { enabled: false } }, ...TK({ grip: { holdMs: 1000, perEdgeMs: 0, spreadMs: 0, helpMs: 400 } }) });

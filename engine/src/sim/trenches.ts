@@ -1,3 +1,4 @@
+import { graspOrSack, isGrasping } from './next/tk_sack';
 import { bodiesOn, bodyRadius, contactYds, sizeOf } from './collide';
 import type { ResolvedConfig } from '../config/game';
 import { dutiesOf } from './duties';
@@ -638,7 +639,7 @@ export function trenchTick(state: PlayState, config: ResolvedConfig): PlayState 
     const qr = sizeOf(config, qbNow);
     for (const id of line.rushers) {
       const r = get(id);
-      if (!r || (r.stunUntilMs !== null && r.stunUntilMs > now)) continue;
+      if (!r || (r.stunUntilMs !== null && r.stunUntilMs > now) || isGrasping(state, id)) continue;
       const s = L.sack;
       // Still blocked, he can only reach round his man once the pocket has caved in on the passer.
       const held = engaged(id);
@@ -648,7 +649,7 @@ export function trenchTick(state: PlayState, config: ResolvedConfig): PlayState 
       const roll = nextFloat(rng);
       rng = roll.state;
       const next: PlayState = { ...state, disks, rng, events, line: { ...line, engagements, freeUntil }, ...(decisions ? { decisions } : {}) };
-      if (roll.value < chance) return sack(next, qbNow, r, config);
+      if (roll.value < chance) return config.next.tk.enabled ? graspOrSack(next, qbNow, r, config, sack) : sack(next, qbNow, r, config);
       put({ ...r, stunUntilMs: now + s.missStunMs });
     }
   }

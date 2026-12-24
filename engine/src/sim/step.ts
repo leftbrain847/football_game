@@ -15,7 +15,8 @@ import { drillTick } from './drill';
 import { moveTick, setPace, startMove } from './moves';
 import { stumbleTick } from './next/bc_stumble';
 import { aiMoveTick } from './aiMoves';
-import { trenchTick } from './trenches';
+import { sack, trenchTick } from './trenches';
+import { graspThrow, graspTick } from './next/tk_sack';
 import { separate } from './collide';
 import { releaseTick } from './release';
 import { handoffTick, rereadLane } from './run';
@@ -64,6 +65,9 @@ function stepTick(state: PlayState, inputs: PlayerInput[], config: ResolvedConfi
       else if (input.type === 'pace') s = setPace(s, input.share);
       // A designed run has no throws (and no QB decisions); neither has a QB who tucked it and ran.
       else if (s.call.type === 'run' || s.yac) continue;
+      // A rusher has him (`next.tk.sack`): no running off, and his arm may be hit as he throws.
+      else if (s.grasp && input.type === 'scramble') continue;
+      else if (s.grasp && (input.type === 'throw' || input.type === 'throwAt' || input.type === 'throwAway') && (s = graspThrow(s, config, sack)).phase !== 'live') break;
       else if (input.type === 'throw') s = throwTo(s, input.receiverId, config, input.style, input.speedYdsPerS);
       else if (input.type === 'throwAt') s = throwToSpot(s, { x: input.x, y: input.y }, config, input.style, input.speedYdsPerS);
       else if (input.type === 'throwAway') s = throwAway(s, config);
@@ -73,7 +77,7 @@ function stepTick(state: PlayState, inputs: PlayerInput[], config: ResolvedConfi
     if (s.yac && config.yac.lateral.aiChancePerTick > 0) s = aiLateralTick(s, config);
     // An engine-run carrier's own moves (`moves.ai`; never one a person drives).
     if (s.yac && s.phase === 'live') s = aiMoveTick(s, config);
-    if (s.phase === 'live' && s.call.type === 'pass') s = qbTick(s, config);
+    if (s.phase === 'live' && s.call.type === 'pass' && !s.grasp) s = qbTick(s, config);
     if (s.phase === 'live') s = joinRush(s, config);
   }
   s = s.phase !== 'resolved' ? moveDisks(s, config, config.sim.tickMs) : { ...s, tick: s.tick + 1, timeMs: s.timeMs + config.sim.tickMs };
@@ -83,6 +87,7 @@ function stepTick(state: PlayState, inputs: PlayerInput[], config: ResolvedConfi
   if (hike) s = snap(s, config);
   if (s.phase === 'live') s = rereadLane(handoffTick(s, config), config);
   if (s.phase === 'live') s = trenchTick(s, config);
+  if (s.grasp) s = graspTick(s, config, sack);
   // Bodies don't overlap (`body.collision`): after everyone has moved and the blocks are placed.
   if (s.phase === 'live') s = separate(s, config);
   if (s.phase === 'live') s = releaseTick(s, config);

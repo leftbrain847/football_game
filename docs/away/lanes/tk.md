@@ -9,5 +9,8 @@
 - 21:00 item 1 is PR #435.
 - 21:12 item 2's independent review: fail (fumbles up a quarter or more, and my note said otherwise from too small a sample). Retuned at ten times the chance, now level; the second man gets the tackle; small men bounce off; styles stay out of careers. A second review follows.
 - 21:26 ankle tackles built and tested on top of BC's stumble: `tk-ankle_tackles`. No PR until BC's is on main (no stacking). For IN: this branch is all of TK plus `bc-stumble` 506fbd27, conflicts already resolved.
+- 21:36 item 2's second review: pass with nits, both fixed.
+- 21:38 both numbered items built, so the next-best tackling gap: sacks (`tk-sacks`). Held in the grasp with a moment to throw, and the ball can come out. Before this no sack ever lost the ball.
 
 ## Questions
+- Q1: how often should a sack cost the ball? Recommendation and default taken: about 1 sack in 9 comes loose, half of those lost (`stripFactor` 5). It is my judgment; TQ may have a sourced number.
