@@ -17,7 +17,7 @@ export const DEFAULT_QB_CUE: QbCueConfig = {
   set: { color: '#8dffb0', opacity: 0.75 },
   hit: { from: 0.35, color: '#ffb347', opacity: 0.95 },
   words: {
-    run: 'On the run: it drifted with you. Set your feet',
+    run: 'On the run: set your feet first',
     across: 'Across your body: it died short',
     backFoot: 'Off your back foot: it sailed',
     hit: 'Hit as you threw: let it go sooner',

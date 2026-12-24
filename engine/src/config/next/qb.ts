@@ -15,11 +15,14 @@ export interface ThrowBodyConfig {
   /** Feet set this long is as set as he gets, in ms; the miss then shrinks by `setBonus` (less on the way there). */
   setMs: number;
   setBonus: number;
-  /** Running across the field: added per yd/s, `offHandPerYdPerS` more running away from his throwing arm (every passer is right-handed). */
-  run: { perYdPerS: number; offHandPerYdPerS: number; driftPerYdPerS: number };
+  /**
+   * Running across the field: added per yd/s, `offHandPerYdPerS` more running away from his throwing arm (every passer
+   * is right-handed). Running upfield: per yd/s past `stepUpYdsPerS` (a step up into the throw is free).
+   */
+  run: { perYdPerS: number; offHandPerYdPerS: number; driftPerYdPerS: number; stepUpYdsPerS: number };
   /** Throwing back against the way he runs across the field, per yd/s (scaled by how far back): added, and short. */
   across: { perYdPerS: number; shortPerYdPerS: number };
-  /** Drifting back as he throws downfield, per yd/s: added, and long. */
+  /** Drifting back as he throws downfield, per yd/s: added, and long. Not in his own drop (rhythm throws): only when a person backs him up. */
   backFoot: { perYdPerS: number; longPerYdPerS: number };
   /**
    * A rusher who gets to him before the ball is gone (where the rusher will be when it leaves his hand): all of it at
@@ -42,7 +45,7 @@ export const DEFAULT_NEXT_QB: NextQbConfig = {
     setSpeedYdsPerS: 1,
     setMs: 400,
     setBonus: 0.04,
-    run: { perYdPerS: 0.05, offHandPerYdPerS: 0.025, driftPerYdPerS: 0.06 },
+    run: { perYdPerS: 0.05, offHandPerYdPerS: 0.025, driftPerYdPerS: 0.06, stepUpYdsPerS: 2 },
     across: { perYdPerS: 0.14, shortPerYdPerS: 0.1 },
     backFoot: { perYdPerS: 0.1, longPerYdPerS: 0.09 },
     hit: { nearYds: 1.2, farYds: 2.4, engagedShare: 0.5, error: 0.9, short: 0.5 },
