@@ -10,6 +10,7 @@ import { EDITOR } from '../teams/editor';
 import { BROADCAST, createBroadcast } from '3d_engine/index.js';
 import {
   anyRunOf,
+  isQbPlay,
   qbPlays,
   canMove,
   stumbleOf,
@@ -1756,7 +1757,7 @@ export function runGame(
    * `pickerCards()`, the same list less any play that can't be drawn. Worked out once per snap and situation.
    */
   /** The engine's plays on offer: with Running quarterback on (src/game/next/mq.ts), a quick game's picker has his runs too. */
-  const offered = (): PlayDef[] => [...cfg().plays.entries, ...(lg || tut || repRun ? [] : qbPlays(cfg()))];
+  const offered = (): PlayDef[] => [...cfg().plays.entries, ...(lg || tut || repRun || opts.leagueRules ? [] : qbPlays(cfg()))];
   type PickerPlay = { id: string; type: 'run' | 'pass'; label: string; note: string };
   let pickerMemo: { np: NextPlay; key: string; list: PickerPlay[] } | null = null;
   const situationKey = (): string => { const d = game.series.drive; return `${d.offense}|${d.down}|${d.distance}|${d.yardsToGoal}|${game.try?.option ? 'try' : ''}`; };
@@ -2542,6 +2543,11 @@ export function runGame(
     }
     // Your call sets which difficulty applies: line up again with this snap's layer (nothing has moved yet).
     if (!tut) newSnap(null, [...designLayer(id), ...difficultyFor(id, 'offense'), ...flipLayers(flip)], designLayer(id)[0] ?? {});
+    // A quarterback run whose feature was switched off since its card was drawn: say so and draw the picker again.
+    if (isQbPlay(id) && !qbPlays(cfg()).some((p) => p.id === id)) {
+      callout('That play is switched off');
+      return showPicker();
+    }
     playId = id;
     callNow(id);
     stage = advance(stage, { type: 'called' });

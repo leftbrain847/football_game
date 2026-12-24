@@ -4,7 +4,7 @@
  * `plays.entries`, so nothing that reads the book changes; the game screen asks for them (`qbPlays`).
  */
 import type { ResolvedConfig } from '../../config/game';
-import type { MqRunDef } from '../../config/next/mq';
+import { DEFAULT_NEXT_MQ, type MqRunDef } from '../../config/next/mq';
 import type { RunCallDef } from '../../config/plays';
 import type { RunPlayDef } from '../../config/run';
 import type { PlayCall, PlayState, Stone } from '../state';
@@ -13,6 +13,9 @@ const defs = (config: ResolvedConfig): readonly MqRunDef[] => (config.next.mq.en
 
 /** The quarterback's plays on offer now (none with the feature off). */
 export const qbPlays = (config: ResolvedConfig): RunCallDef[] => defs(config).map((r) => ({ id: r.id, label: r.label, type: 'run', runId: r.id, side: 'strong' }));
+
+/** Whether this is the id of one of the quarterback's plays, on offer now or not. */
+export const isQbPlay = (playId: string): boolean => DEFAULT_NEXT_MQ.designed.runs.some((r) => r.id === playId);
 
 /** One of the quarterback's runs by id, else undefined. */
 export const qbRunOf = (config: ResolvedConfig, runId: string): MqRunDef | undefined => defs(config).find((r) => r.id === runId);
@@ -39,6 +42,7 @@ export function lineUpUnder(state: PlayState, call: PlayCall, config: ResolvedCo
 
 /** Hook for the tackle: how much further the pile falls on a sneak (0 for anyone else, or once he is through). */
 export function pilePush(state: PlayState, carrier: Stone, config: ResolvedConfig): number {
-  if (state.call.type !== 'run' || carrier.role !== 'QB' || Math.abs(carrier.pos.y - state.losY) > config.next.mq.designed.pushToYds) return 0;
+  const P = config.next.mq.designed.push, past = carrier.pos.y - state.losY;
+  if (state.call.type !== 'run' || carrier.role !== 'QB' || past < -P.fromYds || past > P.toYds || Math.abs(carrier.pos.x - state.spotX) > P.besideYds) return 0;
   return qbRunOf(config, state.call.runId)?.pushYds ?? 0;
 }

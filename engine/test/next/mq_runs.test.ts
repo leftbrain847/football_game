@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { pilePush } from '../../src/sim/next/mq_runs';
 import { DEFAULT_GAME_CONFIG, applyPresnapInputs, createPlay, deepMerge, defenseLayer, designedCarrierOf, playDefOf, qbPlays, resolveConfig, step, type DeepPartial, type GameConfig, type PlayState } from '../../src';
 
 const SHELLS = ['zone', 'cover3', 'man', 'cover1', 'quarters'] as const;
@@ -59,6 +60,22 @@ describe("the quarterback's own runs (next.mq.designed)", () => {
     expect(made).toBeLessThan(0.9);
     expect(mean(draw)).toBeGreaterThan(2);
     expect(mean(draw)).toBeLessThan(mean(yards('draw', 300, false)) + 1);
+  });
+
+  it('the pile moves only in the middle at the line: it never saves him from a loss', () => {
+    const cfg = cfgOf(true), s = step(lineUp(cfg, 2, 'qbSneak'), [{ type: 'snap' }], cfg);
+    const at = (y: number, x = 0) => pilePush(s, { ...qbOf(s), pos: { x: s.spotX + x, y: s.losY + y } }, cfg);
+    expect([at(-1.5), at(-0.6), at(3), at(0, 4)]).toEqual([0, 0, 0, 0]);
+    expect(at(0)).toBeGreaterThan(0);
+    const draw = step(lineUp(cfg, 2, 'draw'), [{ type: 'snap' }], cfg);
+    expect(pilePush(draw, { ...qbOf(draw), pos: { x: draw.spotX, y: draw.losY } }, cfg)).toBe(0);
+  });
+
+  it('lines up right however the run is set', () => {
+    const cfg = cfgOf(true), fresh = createPlay(cfg, { seed: 2, down: 1, distance: 10, yardsToGoal: 50 });
+    const under = applyPresnapInputs(fresh, [{ type: 'setRun', runId: 'qbSneak' }], cfg).state;
+    expect(under.losY - qbOf(under).pos.y).toBeCloseTo(2);
+    expect(qbOf(applyPresnapInputs(under, [{ type: 'setRun', runId: 'power' }], cfg).state).pos).toEqual(qbOf(fresh).pos);
   });
 
   it('a person steers him once he goes', () => {
