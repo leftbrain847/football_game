@@ -9,11 +9,11 @@ const snapOf = (cfg: ReturnType<typeof cfgOf>, seed: number, playId = 'fourVerti
   step(createPlay(cfg, { seed, down: 1, distance: 10, yardsToGoal: 60 }), [{ type: 'callPlay', playId }, { type: 'snap' }], cfg);
 const depth = (s: PlayState, id: string) => s.losY - s.disks.find((d) => d.id === id)!.pos.y;
 
-/** Share of 150 snaps the passer is down by `byMs`, going to `toDepth` from 1.9 s (`null`: he stays put). */
+/** Share of 300 snaps the passer is down by `byMs`, going to `toDepth` from 1.9 s (`null`: he stays put). */
 function sackedBy(byMs: number, toDepth: number | null, on = true): number {
   const cfg = cfgOf(on, 0, LONG);
   let down = 0;
-  for (let seed = 1; seed <= 150; seed++) {
+  for (let seed = 1; seed <= 300; seed++) {
     let s = snapOf(cfg, seed), moving = false, set = false;
     while (s.phase === 'live' && s.timeMs < byMs) {
       const at = depth(s, 'o0');
@@ -23,7 +23,7 @@ function sackedBy(byMs: number, toDepth: number | null, on = true): number {
     }
     if (s.result?.reason === 'sack') down++;
   }
-  return down / 150;
+  return down / 300;
 }
 
 describe('a pocket with a shape (next.ol)', () => {
@@ -76,6 +76,36 @@ describe('a pocket with a shape (next.ol)', () => {
     const six = Object.values(slideProtection([...front, man('lb', -5, 'defense'), man('s', 7, 'defense')], line, 0));
     expect(six).not.toContain('s');
     expect(new Set(six).size).toBe(5);
+  });
+
+  it('a man you send late yourself leaves your end his corner', () => {
+    const cfg = cfgOf(true, 0, LONG);
+    let joined = 0;
+    for (let seed = 1; seed <= 10; seed++) {
+      let s = step(snapOf(cfg, seed), [{ type: 'controlDefender', defenderId: 'd10' }], cfg);
+      const edges = s.line!.edges;
+      expect(edges).toEqual(['d0', 'd3']);
+      while (s.phase === 'live' && s.timeMs < 4000 && s.line && !s.line.rushers.includes('d10')) {
+        const me = s.disks.find((d) => d.id === 'd10')!, qb = s.disks.find((d) => d.id === 'o0')!;
+        s = step(s, [{ type: 'defSteer', x: qb.pos.x - me.pos.x, y: qb.pos.y - me.pos.y }], cfg);
+      }
+      if (s.line?.rushers.includes('d10')) joined++;
+      expect(s.line?.edges).toEqual(edges);
+    }
+    expect(joined).toBeGreaterThan(5);
+  });
+
+  it("the engine's passer sets his feet to throw", () => {
+    const cfg = cfgOf(true);
+    let throws = 0;
+    for (let seed = 1; seed <= 60; seed++) {
+      let s = snapOf(cfg, seed);
+      while (s.phase === 'live' && s.ball.status === 'held') {
+        s = step(s, [], cfg);
+        if (s.phase === 'live' && s.qb.windup) { throws++; expect(s.qb.move?.y ?? 0).toBe(0); }
+      }
+    }
+    expect(throws).toBeGreaterThan(50);
   });
 
   it("the engine's passer climbs from an edge at his shoulder; a person's never moves by himself", () => {
