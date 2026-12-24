@@ -6,6 +6,7 @@ import type { PlayState, Stone } from './state';
 import { speedScale } from './yac';
 import { lineCommands } from './trenches';
 import { moveSteer, paceFactor } from './moves';
+import { paceSpeed } from './next/bc_chain';
 import { stumbleSpeed, stumbleTurn } from './next/bc_stumble';
 import { humanCommand } from './human';
 import { pocketCommand } from './pocket';
@@ -33,7 +34,7 @@ export function moveDisks(state: PlayState, config: ResolvedConfig, advanceMs = 
     // A person's carrier at the pace he chose (`moves.pace`): 1 for anyone else, or during a move.
     // Making up ground in man coverage (`next.mn.recover`): 1 for everyone else.
     const lift = recoverFactor(state, d, config);
-    const slow = speedScale(d, state.timeMs, config, state.yac) * (mv?.speed ?? 1) * trafficFactor(state, d, config) * paceFactor(state, d, config) * fatigueFactor(state, d, config) * (state.mnRubs ? rubFactor(state, d, config) : 1) * stumbleSpeed(state, d.id, config) * lift;
+    const slow = speedScale(d, state.timeMs, config, state.yac) * (mv?.speed ?? 1) * trafficFactor(state, d, config) * paceFactor(state, d, config) * fatigueFactor(state, d, config) * stumbleSpeed(state, d.id, config) * paceSpeed(state, d.id, config) * (state.mnRubs ? rubFactor(state, d, config) : 1) * lift;
     const mine = d.id === humanId ? human : null;
     // An engine-run defender on the carrier breaks down as he closes (`defense.breakdown`; not one in the trenches).
     // A waiting drill tackler (`config/drill.ts`) stands until he wakes.

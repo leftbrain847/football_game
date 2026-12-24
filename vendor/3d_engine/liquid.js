@@ -161,6 +161,19 @@ export const LIQUID = {
   },
 };
 
+// Reuse (queue 0.0.06): spills and fountains are the water preset in other colours. A fountain basin is plain water;
+// wine and soup are dark, still puddles with no foam (a knocked-over glass, a dropped pot).
+const still = (base, depthColor, foam) => ({
+  ...LIQUID.presets.water, base,
+  depth: { ...LIQUID.presets.water.depth, color: depthColor, amount: 0.5 },
+  pattern: { ...LIQUID.presets.water.pattern, color: foam, amount: 0.12, alpha: 0.12 },
+  flow: { ...LIQUID.presets.water.flow, speed: [0.003, 0.002], warpSpeed: [-0.002, 0.003] },
+  ripple: { ...LIQUID.presets.water.ripple, amount: 0.015 },
+  opacity: 0.85,
+});
+LIQUID.presets.wine = still('#4a0c18', '#1c0408', '#7a2a3a');
+LIQUID.presets.soup = still('#b0802e', '#5a3a12', '#d8b46a');
+
 // ---------- noise (pure, no DOM) ----------
 function rng(seed) {
   let a = seed >>> 0 || 1;

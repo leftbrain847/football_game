@@ -14,7 +14,7 @@
 import * as THREE from 'three';
 import { parseGltf } from './gltf.js';
 import { gltfUrl } from './asset_urls.js';
-import { createMotionState, requestAction, stepMotion, MOTION } from './motion_state.js';
+import { createMotionState, requestAction, stepMotion, currentAction, MOTION } from './motion_state.js';
 import { createFoot, stepFoot, footTarget, trackGround, createLean, stepLean, windowContact } from './motion_layers.js';
 
 export { MOTION };
@@ -86,6 +86,7 @@ const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _m = new THREE.
 const _r = new THREE.Vector3(), _f = new THREE.Vector3(), _l = new THREE.Vector3(), _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3(), _v4 = new THREE.Vector3(), _v5 = new THREE.Vector3(), _v6 = new THREE.Vector3();
 const _q3 = new THREE.Quaternion(), _q4 = new THREE.Quaternion(), _q5 = new THREE.Quaternion(), _q6 = new THREE.Quaternion(), _q7 = new THREE.Quaternion(), _m2 = new THREE.Matrix4();
 const _s = new THREE.Vector3(), _w = new THREE.Vector3(), _wq = new THREE.Quaternion();
+const _hp = new THREE.Vector3(), _kp = new THREE.Vector3(), _ka = new THREE.Vector3(), _kb = new THREE.Vector3();
 /** A bone's world position / rotation from its matrixWorld (current: the callers update matrices first). */
 const wpos = (b, v) => v.setFromMatrixPosition(b.matrixWorld);
 const wquat = (b, q) => { b.matrixWorld.decompose(_w, q, _s); return q; };
@@ -147,11 +148,13 @@ export function createMotion(figure, lib, o = {}) {
   // the clips' hip height is the library rig's; a taller or shorter body scales it
   const hips = bones[MOTION_RIG.root];
   const hipScale = (o.hipsY ?? hipHeight(root)) / lib.restHipsY;
-  const touched = [];
+  // what the layers changed this frame, to put back before the mixer writes again: records made once and used again
+  const touched = []; let used = 0;
   const layers = { plant: o.plant ?? MOTION.plant.on, lean: o.lean ?? MOTION.lean.on };
   const legs = {}; for (const s of ['left', 'right']) { const b = MOTION_RIG.legs[s].map((n) => bones[n]); if (b.every(Boolean)) legs[s] = b; }
   const feet = { left: createFoot(), right: createFoot() }, lean = createLean();
-  let floorY = Infinity, lastRoot = null;
+  const LEGS = Object.entries(legs).map(([side, [up, knee, ankle, toe]]) => ({ side, up, knee, ankle, toe, base: [0, 0, 0], goal: [0, 0, 0] })), _last = new THREE.Vector3(), _fq = new THREE.Quaternion(), _step = { toe: null, height: 0, vy: 0, contact: null, jump: false, floor: 0 };
+  let floorY = Infinity, lastRoot = null, planting = true;
   const m = {
     state: st, mixer, layers, feet, lean,
     setAction(name, params) { requestAction(st, name, params); return m; },
@@ -162,10 +165,9 @@ export function createMotion(figure, lib, o = {}) {
       for (const s of plan.samples) { if (s.weight <= 0) continue; const a = actionFor(s.clip, s.mask); a.time = s.time; a.setEffectiveWeight(a.getEffectiveWeight() + s.weight); }
       // the mixer writes a bone only when its value changed since its last write, so what the layers below changed
       // (hip scale, IK) is put back first: the scene holds exactly what the mixer last wrote
-      for (const [b, q, p] of touched) { b.quaternion.copy(q); b.position.copy(p); }
+      for (let i = 0; i < used; i++) { const t = touched[i]; t.b.quaternion.copy(t.q); t.b.position.copy(t.p); }
       mixer.update(0);
-      touched.length = 0;
-      const touch = (b) => { if (b && !touched.some((t) => t[0] === b)) touched.push([b, b.quaternion.clone(), b.position.clone()]); };
+      used = 0;
       touch(hips); if (plan.ik && plan.ik.weight > 0) for (const s of plan.ik.hand === 'both' ? ['left', 'right'] : [plan.ik.hand]) for (const n of MOTION_RIG.arms[s]) touch(bones[n]);
       if (hips && hipScale !== 1) hips.position.multiplyScalar(hipScale); // clips are the library rig's size
       if (o.facing !== false) root.rotation.y = plan.facing;
@@ -175,15 +177,18 @@ export function createMotion(figure, lib, o = {}) {
       const doLean = layers.lean && level <= MOTION.lean.maxLevel && hips && dt > 0;
       const doPlant = layers.plant && level <= MOTION.plant.maxLevel && dt > 0;
       // the toes as the clip put them (before the lean tilts them): their ground heights and the lowest one yet
-      if (doPlant) for (const [side, leg] of Object.entries(legs)) { const c = wpos(leg[3], _v1), y = c.y; (feet[side].clipPos ||= new THREE.Vector3()).copy(c); feet[side].clipY = y; feet[side].h = trackGround(feet[side], y, dt, MOTION.plant); floorY = Math.min(floorY, y); }
+      if (doPlant) for (const { side, toe } of LEGS) { const foot = feet[side], c = wpos(toe, _v1), y = c.y; (foot.clipPos ||= new THREE.Vector3()).copy(c); foot.clipY = y; foot.h = trackGround(foot, y, dt, MOTION.plant); floorY = Math.min(floorY, y); }
       if (doLean) {
         const speed = st.params.speed ?? (lastRoot && !jump ? moved / dt : 0);
         stepLean(lean, { speed, facing: root.rotation.y }, dt, MOTION.lean);
         if (Math.abs(lean.side) > 1e-4 || Math.abs(lean.forward) > 1e-4) leanBody(rootAt);
       }
-      if (doPlant) plantFeet(dt, jump, doLean, plan.samples); else for (const f of Object.values(feet)) Object.assign(f, createFoot());
-      lastRoot = rootAt.clone();
+      if (doPlant) plantFeet(dt, jump, doLean, plan.samples); else if (planting) { Object.assign(feet.left, createFoot()); Object.assign(feet.right, createFoot()); }
+      planting = doPlant; lastRoot = _last.copy(rootAt);
       if (plan.ik && plan.ik.at && plan.ik.weight > 0) reach(plan.ik);
+      if (plan.follow) follow(plan.follow); else followed.set(0, 0, 0);
+      if (figure.hands) { const a = currentAction(st); if (a !== gripFor) { gripFor = a; const g = lib.table.actions[a]?.grips; if (g || hadGrips) for (const s of ['left', 'right']) figure.hands.grip(s, g?.[s] ?? null); hadGrips = !!g; } }
+      figure.hands?.update(dt); // real fingers, where the figure has them (src/hands.js)
       return { events: plan.events, plan };
     },
     dispose() { mixer.stopAllAction(); mixer.uncacheRoot(root); },
@@ -199,33 +204,55 @@ export function createMotion(figure, lib, o = {}) {
   }
   function plantFeet(dt, jump, leaning, samples) {
     const floor = floorY; // the toe joint's lowest: the sole under it on the ground
-    for (const [side, [up, knee, ankle, toe]] of Object.entries(legs)) {
+    for (const L of LEGS) {
+      const { side, up, knee, ankle, toe, base } = L;
       const T = wpos(toe, _v1), A = wpos(ankle, _v2), foot = feet[side];
       const vy = foot.lastY == null ? 0 : (foot.clipY - foot.lastY) / dt; foot.lastY = foot.clipY;
       // the lean pivots at the ground under the body, so it would lift or sink a foot set off to the side: a foot near
       // the ground stays where the clip put it, a foot high in its swing rides the lean (MOTION.plant.leanFeet m)
       const g = leaning ? Math.max(0, Math.min(1, 1 - foot.h / MOTION.plant.leanFeet)) : 0;
-      const base = [T.x + (foot.clipPos.x - T.x) * g, T.y + (foot.clipPos.y - T.y) * g, T.z + (foot.clipPos.z - T.z) * g];
+      base[0] = T.x + (foot.clipPos.x - T.x) * g; base[1] = T.y + (foot.clipPos.y - T.y) * g; base[2] = T.z + (foot.clipPos.z - T.z) * g;
       // down by the clips' own contact windows where they have them (the bake measured them), else by the height test
-      const contact = windowContact(samples, lib.table.clips, side, MOTION.plant);
-      const lock = stepFoot(foot, { toe: base, height: foot.h, vy, contact, jump, floor }, dt, MOTION.plant);
-      const goal = footTarget(base, lock, floor);
+      const contact = lib.table.actions[currentAction(st)]?.plant === false ? false : windowContact(samples, lib.table.clips, side, MOTION.plant); // an act puts its own feet down
+      _step.toe = base; _step.height = foot.h; _step.vy = vy; _step.contact = contact; _step.jump = jump; _step.floor = floor;
+      const lock = stepFoot(foot, _step, dt, MOTION.plant), goal = footTarget(base, lock, floor, L.goal);
       if (lock.weight <= 0 && g === 0 && T.y >= floor) continue;
       // the ankle goes where the toe's goal puts it, the foot keeping its animated rotation (heel lifts as it rolls)
       const target = _v3.set(goal[0] - T.x + A.x, goal[1] - T.y + A.y, goal[2] - T.z + A.z);
       // out of the leg's reach (the body ran on): the step ends here; the foot lets go and catches up as it lifts
       const H0 = wpos(up, _v5), reachLen = H0.distanceTo(wpos(knee, _v4)) + _v4.distanceTo(A);
       if (foot.planted && H0.distanceTo(target) > reachLen * MOTION.plant.reach) { foot.planted = false; foot.needLift = true; foot.reason = 'reach'; }
-      for (const b of [up, knee, ankle]) touch2(b);
-      const footQ = wquat(ankle, _q6).clone(), K = wpos(knee, _v4), H = wpos(up, _v5);
+      touch(up); touch(knee); touch(ankle);
+      const footQ = wquat(ankle, _fq), K = wpos(knee, _v4), H = wpos(up, _v5);
       const bend = _v6.copy(K).sub(H.add(A).multiplyScalar(0.5));
       if (bend.lengthSq() < 1e-6) bend.set(0, 0, 1).applyQuaternion(root.getWorldQuaternion(_q7)); // a straight leg: the knee points forward
       const pole = bend.normalize().add(K);
+      // a soft knee: the planted leg keeps at least MOTION.plant.minKnee of bend (or the clip's own, if straighter), so
+      // the knee never snaps straight while the body runs on over the lock; the foot slips the last few mm instead
+      const hp = wpos(up, _hp), kp = wpos(knee, _kp), l1 = hp.distanceTo(kp), l2 = kp.distanceTo(A);
+      const clipBend = Math.PI - _ka.subVectors(hp, kp).angleTo(_kb.subVectors(A, kp));
+      const soft = Math.min(clipBend, (MOTION.plant.minKnee * Math.PI) / 180), dMax = Math.sqrt(l1 * l1 + l2 * l2 + 2 * l1 * l2 * Math.cos(soft));
+      const toT = _ka.subVectors(target, hp), dT = toT.length();
+      if (dT > dMax) target.copy(hp).addScaledVector(toT, dMax / dT);
       twoBoneIK(up, knee, ankle, target, pole, 1);
       ankle.quaternion.copy(wquat(knee, _q7).invert().multiply(footQ)); ankle.updateMatrixWorld(true);
     }
   }
-  function touch2(b) { if (b && !touched.some((t) => t[0] === b)) touched.push([b, b.quaternion.clone(), b.position.clone()]); }
+  let gripFor = null, hadGrips = false; const followed = new THREE.Vector3(), _go = new THREE.Vector3(), _at = new THREE.Vector3(), _pl = new THREE.Vector3(), _hq = new THREE.Quaternion();
+  /** Move the working hands by how far the thing is from where the clip expects it (body space), the hand's own turn kept. */
+  function follow(f) {
+    _go.set(f.target[0] - f.anchor[0], f.target[1] - f.anchor[1], f.target[2] - f.anchor[2]).clampLength(0, MOTION.follow.max); followed.copy(_go);
+    root.getWorldQuaternion(_q7); _go.applyQuaternion(_q7);
+    for (const s of f.hands) {
+      const [u, l, e] = MOTION_RIG.arms[s].map((n) => bones[n]); if (!u || !l || !e) continue; touch(u); touch(l); touch(e);
+      wquat(e, _hq); wpos(e, _at).add(_go); wpos(l, _pl).sub(wpos(u, _v1)).multiplyScalar(2).add(_v1); // the elbow keeps its side
+      twoBoneIK(u, l, e, _at, _pl, f.weight); e.quaternion.copy(wquat(l, _q7).invert().multiply(_hq)); e.updateMatrixWorld(true); root.getWorldQuaternion(_q7);
+    }
+  }
+  function touch(b) {
+    if (!b) return; for (let i = 0; i < used; i++) if (touched[i].b === b) return;
+    const t = touched[used] ||= { b: null, q: new THREE.Quaternion(), p: new THREE.Vector3() }; used++; t.b = b; t.q.copy(b.quaternion); t.p.copy(b.position);
+  }
   function reach(ik) {
     const sides = ik.hand === 'both' ? ['left', 'right'] : [ik.hand];
     for (const s of sides) {

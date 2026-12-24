@@ -194,8 +194,11 @@ import {
   mayGoOn,
   DEFAULT_WARM,
   LEAN_WARM,
+  sliceDue,
   rosterWarmList,
+  SPREAD_WARM,
   type LeanWarmConfig,
+  type SpreadWarmConfig,
   type WarmConfig,
 } from '../../game';
 import { backBy, cameraView, carryShift, drawnView, drawShift, endRep, OKLAHOMA, oklahomaSnap, onBy, repPoints, scoreEvents, startOklahoma, type OklahomaSession } from '../../game/oklahoma';
@@ -236,9 +239,12 @@ import { flickArmOf, DEFAULT_FLICK_THROW, DEFAULT_FLICK_TUNING, flickLabel, flic
 import { controlAt, DEFAULT_CONTROL_PLACES, dropControl, picksUpOnLongPress, resolvePlaces, shownPlaces, withHudTop, type ControlId, type LayoutKind } from '../../game/control_places';
 import { loadRunRealism, runRealismPanel, saveRunRealism } from '../run_realism';
 import { runRealismLayer } from '../../game/run_realism';
-import { DEFAULT_NEXT_SETTINGS, nextLayers } from '../../game/next';
+import { DEFAULT_NEXT_SETTINGS, NEXT_FEATURES, nextLayers } from '../../game/next';
+import { FEEL_FEATURES, feelOn } from '../../game/feel/settings';
+import { FeelSound } from './feel_sound';
+import { kickHeard } from '../../game/feel/crowd';
 import { loadNext, nextPanel, saveNext } from './next/panel';
-import { BC_GAUGE, stumbleCallout } from '../../game/next/bc';
+import { BC_GAUGE, chainWord, freezeCallout, stumbleCallout } from '../../game/next/bc';
 import { drawBalance } from './next/bc_draw';
 import { sharedLevel, sharedLevelWords } from '../../game/shared_level';
 import { DEFAULT_STICK_PACE, autoPaceLayer, paceStep, paceZone, type PaceZone } from '../../game/pace';
@@ -326,6 +332,8 @@ export interface GameScreenConfig {
   warm: WarmConfig;
   /** Lean warm-up: only the men on the field, each at the detail he is drawn at; the incoming units pre-built at a change of possession (src/game/warm.ts `LEAN_WARM`). */
   lean: LeanWarmConfig;
+  /** Where the warm-up's slices go: split, spaced out, never while the ball is live (src/game/warm.ts `SPREAD_WARM`). */
+  spread: SpreadWarmConfig;
   /** The pause menu: how many snaps keep their drawn frames, how long the play-by-play is, its keys (src/game/pause_menu.ts). */
   pause: PauseMenuConfig;
 }
@@ -348,6 +356,7 @@ export const DEFAULT_GAME_SCREEN: GameScreenConfig = {
   coach: DEFAULT_COACH,
   warm: DEFAULT_WARM,
   lean: LEAN_WARM,
+  spread: SPREAD_WARM,
   pause: DEFAULT_PAUSE_MENU,
 };
 
@@ -536,6 +545,7 @@ export function runGame(
     void Promise.resolve().then(() => venue.renderer.compileAsync(venue.scene, venue.camera)).then(ready, ready);
   }
   const sound = new Sound(C.sound);
+  const feelSound = new FeelSound(sound, C.sound);
   // The tap that started the game is a gesture: audio can start now (and any later tap resumes it).
   sound.unlock();
   // The Controls sheet (the pause menu's Controls, "?" on the screen in Learn to play, or the ? key): the game holds still while it's open.
@@ -658,7 +668,7 @@ export function runGame(
       ...(shared ? [] : [nextPanel(nextGame, (n) => {
         nextGame = n;
         saveNext(diffStore, n);
-      })]),
+      }, [...NEXT_FEATURES, ...FEEL_FEATURES])]),
       // The camera choice applies at once (the rig eases to the new shot), with the saved Custom views and their save row.
       viewPickerPanel({ mode: () => camPreset, views: () => customViews, pickMode: (m) => { stepFrom = null; setCamMode(m); playerRow.paint(); }, pickSlot: (i) => { stepFrom = null; setCustomView(i); playerRow.paint(); }, save: (i) => { saveCustom(i); playerRow.paint(); }, adjust: () => { closeSheet(); openAdjust(); } }),
       // The defense's camera options (./defense_camera.ts); Classic has neither.
@@ -873,7 +883,7 @@ export function runGame(
       replay.opened();
       hud.hideSheet();
       const title = `${l.situation} · ${l.text}`;
-      openReplay3d(seatedReel(r.reel), { home, away, title, screen: { ...C.screen, camera: CAM }, realPlayers: C.realPlayers, onClose: () => {
+      openReplay3d(seatedReel(r.reel), { home, away, title, screen: { ...C.screen, camera: CAM }, realPlayers: C.realPlayers, nextContacts: nextGame.on, onClose: () => {
         replay.ended();
         if (sheetAt !== null && !stopped) showPause();
       } });
@@ -992,6 +1002,7 @@ export function runGame(
   const field = new FieldPlay(venue.scene, opts.kit ?? STAND_IN_KIT, sides, ['home', 'away'], size, yardM, sport.field.endZoneYds);
   // Each man built at the detail he is drawn at, other levels when first needed but never mid-snap (src/game/warm.ts `LEAN_WARM`).
   field.lean = C.lean;
+  field.splitWarm = C.spread.split;
   // Every new figure's detail levels go up to the GPU as he is built, so a level switch later never stalls (FieldPlay.prewarmLevels).
   field.warmDraw = () => venue.drawOffscreen();
   // The real players load in the background (their own chunk); the stand-ins play until then, or if it fails. Not in
@@ -1011,16 +1022,26 @@ export function runGame(
   // while a snap is live), so the turnover line-up builds (almost) nothing. No other roster warm-up: a man the list
   // didn't cover is built when he lines up, at the detail he is drawn at.
   let incoming: (() => void)[] = [];
-  const preBuildIncoming = (nextOffense: 0 | 1): void => {
+  /** The frame the last slice that built something ran in. */
+  let incomingAt = -Infinity;
+  let incomingRest = C.spread.turnoverRestFrames;
+  const preBuildIncoming = (nextOffense: 0 | 1, rest = C.spread.turnoverRestFrames): void => {
+    incomingRest = rest;
     const lu = pauseLineups();
     incoming = lu ? field.incomingJobs(rosterWarmList(lu, nextOffense, C.lean.incoming), C.lean.incomingDetail) : [];
   };
+  /** The other units, from the moment the real players are in: spread over the pauses, so the break has little left to build. */
+  const preBuildEarly = (): void => {
+    if (C.spread.early) preBuildIncoming(np.offense === 0 ? 1 : 0, C.spread.incomingRestFrames);
+  };
   const warmKit = (kit: PlayerKit): void => {
     const { jobs, teams } = field.warmJobs(kit);
+    let slicedAt = -Infinity;
     const slice = (): void => {
       if (stopped) return;
       // Not before the field's own first frames (its shaders link then): wait for `afterFrames` of them.
-      if (framesDrawn < C.warm.afterFrames) return later(slice);
+      if (framesDrawn < C.warm.afterFrames || !sliceDue(curr.phase, framesDrawn - slicedAt, drillRun ? [] : C.spread.holdPhases, C.spread.restFrames)) return later(slice);
+      slicedAt = framesDrawn;
       perfRun('warm', () => runSlice(jobs, () => performance.now(), C.warm));
       if (jobs.length) return later(slice);
       // Then its shaders, linked off the field, before the players come in.
@@ -1028,8 +1049,10 @@ export function runGame(
         .catch(() => undefined)
         .then(() => {
           if (stopped) return;
-          if (canSwapKit(curr.phase)) perfRun('kit swap', () => field.useKit(kit, true, teams));
-          else kitReady = { kit, teams };
+          if (canSwapKit(curr.phase)) {
+            perfRun('kit swap', () => field.useKit(kit, true, teams));
+            preBuildEarly();
+          } else kitReady = { kit, teams };
         });
     };
     later(slice);
@@ -2144,13 +2167,17 @@ export function runGame(
     sentSteer = { x: 0, y: 0 };
     keys = dealReceiverKeys(curr, K);
     tints = receiverTints(keys, K, lookTints(C.tints, drawnLook()));
+    const kitIn = !!kitReady;
     if (kitReady) {
       const ready = kitReady;
       perfRun('kit swap', () => field.useKit(ready.kit, false, ready.teams));
       kitReady = null;
     }
     field.setUnpainted(drillRun ? new Set() : uniformIds(highlight, followedSpots()), false);
+    field.setNextContacts(nextGame.on);
     perfRun('line-up', () => field.setPlay(currV, np.offense, jerseysOf(np.onField), figureBodiesOf(np.setup, np.onField), looksOf(Object.fromEntries(Object.entries(np.onField).map(([spot, p]) => [spot, p.id])))));
+    // Once they stand on the field: the pre-build takes the detail most of them are drawn at.
+    if (kitIn) preBuildEarly();
   }
 
   // The lined-up snap a league step hands `newSnap`.
@@ -2182,7 +2209,10 @@ export function runGame(
     if (d.kind !== 'snap') {
       game = g.state();
       leagueMilestones(before);
-      if (d.kind === 'banner') leagueBanner(d.banner);
+      if (d.kind === 'banner') {
+        leagueBanner(d.banner);
+        hearKick(d.records[0]);
+      }
       stage = d.kind === 'over' ? { kind: 'final' } : advance(stage, { type: 'skipped', next: nextOf(game) });
       return enter(stage);
     }
@@ -2457,11 +2487,14 @@ export function runGame(
     hint('Tap a defender to play him');
   }
 
-  /** Play this defender (now, for the ring, and as an input for the engine). */
+  /**
+   * Play this defender (now, for the ring, and as an input for the engine). Mid-play the state is left to the next tick:
+   * a dive pressed just before the switch is still in `pending` and belongs to the man you were playing.
+   */
   function takeDefender(id: string | null): void {
     if (!id || id === humanId) return;
     const input: PlayerInput = { type: 'controlDefender', defenderId: id };
-    curr = applyHumanInputs(curr, [input], cfg());
+    if (curr.phase !== 'live') curr = applyHumanInputs(curr, [input], cfg());
     pending.push(input);
     humanId = id;
   }
@@ -2879,6 +2912,7 @@ export function runGame(
     if (!k) return false;
     game = k.game;
     const good = k.record.headline === 'Field goal good';
+    hearKick(k.record);
     hud.showBanner(`${ours ? home.abbreviation : away.abbreviation}: ${k.record.headline}`, withClockNote(k.record.detail), good ? (ours ? 'good' : 'bad') : 'plain', F.resultHoldMs);
     stage = advance(stage, { type: 'skipped', next: nextOf(game) });
     enter(stage);
@@ -2892,6 +2926,7 @@ export function runGame(
     if (!k) return false;
     game = k.game;
     const good = k.record.headline === 'Extra point good';
+    hearKick(k.record);
     hud.showBanner(`${scorer === 0 ? home.abbreviation : away.abbreviation}: ${k.record.headline}`, withClockNote(k.record.detail), good ? (scorer === 0 ? 'good' : 'bad') : 'plain', F.resultHoldMs);
     stage = advance(stage, { type: 'skipped', next: nextOf(game) });
     enter(stage);
@@ -3173,18 +3208,22 @@ export function runGame(
     // The coaching note's facts: your carrier's moves (with how soon his man would reach him), your release, the arrival.
     if ((yours() || tut) && !watching && curr.events.length > 0) coachIn.push(...coachFacts(prev, curr, cfg(), openTrack, prev.yac?.carrierId ?? curr.yac?.carrierId ?? null));
     if (curr.events.some((e) => e.type === 'throw' || e.type === 'scramble')) attempted = true;
-    if (curr.events.length > 0) sound.play(cuesFor(curr.events, { bigPlayYds: F.bigPlayYds, speed: speed(), yours: yours() || defending() }, C.sound));
+    if (curr.events.length > 0) {
+      const heard = { bigPlayYds: F.bigPlayYds, speed: speed(), yours: yours() || defending() };
+      if (feelOn(nextGame, 'feel-sound')) feelSound.tick(prev, curr, heard, crowdHome() === np.offense);
+      else sound.play(cuesFor(curr.events, heard, C.sound));
+    }
     // Your carrier's move met its man (or, watching, any carrier's: the AI makes moves too): the word pops over the play.
     if ((yours() || watching) && curr.events.length > 0) {
-      const tripped = stumbleCallout(curr.events, prev.yac?.carrierId ?? null);
+      const tripped = stumbleCallout(curr.events, prev.yac?.carrierId ?? null) ?? freezeCallout(curr.events, curr.yac?.carrierId ?? null);
       if (tripped) hud.pop(tripped.text, tripped.tone, MV.calloutMs);
-      const said = tripped ? null : moveCallout(curr.events, curr.yac?.carrierId ?? null, MV);
+      const said = tripped ? null : chainWord(curr.events, curr.yac?.carrierId ?? null, moveCallout(curr.events, curr.yac?.carrierId ?? null, MV));
       // Oklahoma Run pops its own words with the points for a beat (`drillScore`); a move that was held still says so.
       if (said && !(drillRun && said.tone === 'good')) hud.pop(drillRun ? OKLAHOMA.words.held : said.text, said.tone, MV.calloutMs);
     }
     if (defending()) {
       humanId = curr.human?.id ?? humanId;
-      const said = curr.events.length > 0 ? calloutFor(curr.events, humanId, D) : null;
+      const said = curr.events.length > 0 ? calloutFor(curr.events, prev.human?.id ?? humanId, D) : null;
       if (said) callout(said);
     }
     if (wasPre && curr.phase !== 'presnap') onSnapped();
@@ -3315,6 +3354,40 @@ export function runGame(
     if (!yours() || curr.phase !== 'presnap' || c.type !== 'run') return [];
     const def = cfg().run.plays.find((p) => p.id === c.runId);
     return def && !drillRun ? runHoleDots({ losY: curr.losY, spotX: curr.spotX, dir: c.dir, hole: def.hole }, guideOpacity('run', difficulty.run)) : [];
+  }
+
+  /** The team the crowd roots for, as the screen counts them (you are 0): yours, unless you are the visitors. */
+  const crowdHome = (): 0 | 1 => (lg?.seat === 1 ? 1 : 0);
+
+  /** Game-day sound for a kick that is only a banner (no snap is drawn). */
+  function hearKick(record: PlayRecord | undefined): void {
+    if (!feelOn(nextGame, 'feel-sound')) return;
+    const h = kickHeard(record, crowdHome());
+    if (h.kick) feelSound.kick(h.reaction);
+  }
+
+  /** Game-day sound, once a frame: what the crowd sees now (`src/game/feel/crowd.ts`); null = off. */
+  function hearCrowd(dtS: number): void {
+    if (!feelOn(nextGame, 'feel-sound')) {
+      // Switched off while the stand was up: it sits down again.
+      if (feelSound.standing > 0 && !cheerUntil) venue.stadium.cheer(0);
+      return feelSound.off();
+    }
+    const s = game.series.score, k = game.clock, home0 = crowdHome();
+    const air = curr.ball.status === 'inFlight' && !curr.ball.lateral ? curr.ball.to.y - curr.losY : null;
+    const runner = curr.yac ? curr.disks.find((d) => d.id === curr.yac?.carrierId) : undefined;
+    feelSound.frame(dtS * 1000, {
+      atTheLine: !paused() && !drillRun && !tut && (curr.phase === 'live' || (curr.phase === 'presnap' && (stage.kind === 'presnap' || (stage.kind === 'theirs' && stage.step === 'presnap')))),
+      live: curr.phase === 'live' && !paused(),
+      homeBall: np.offense === home0,
+      situation: curr.situation,
+      lead: s[home0] - s[home0 === 0 ? 1 : 0],
+      secondsLeft: k && k.quarter >= cfg0Of().clock.quarters ? k.secondsLeft : null,
+      airYds: air,
+      runYds: runner ? runner.pos.y - curr.losY : null,
+    }, np, yours());
+    // The stand is up as it sounds (lessons and reps keep their own cheer).
+    if (!tut && !repRun) venue.stadium.cheer(feelSound.standing);
   }
 
   function draw(dtS: number, alpha: number): void {
@@ -3668,10 +3741,15 @@ export function runGame(
       if (n === 8) acc = 0;
     }
     // A change of possession's pre-build, one new body a frame at most, never mid-snap.
-    if (incoming.length && !C.lean.incoming.holdPhases.includes(curr.phase)) perfRun('incoming', () => runSlice(incoming, () => performance.now(), { ...C.warm, sliceMs: C.lean.incomingSliceMs }));
+    if (incoming.length && sliceDue(curr.phase, framesDrawn - incomingAt, C.lean.incoming.holdPhases, incomingRest)) {
+      const t0 = performance.now();
+      perfRun('incoming', () => runSlice(incoming, () => performance.now(), { ...C.warm, sliceMs: C.lean.incomingSliceMs }));
+      if (performance.now() - t0 >= C.lean.incomingSliceMs) incomingAt = framesDrawn;
+    }
     perfPlay(curr.phase === 'live');
     // Animation and camera slow with the play (sim time per frame), so feet stay planted at any game speed.
     // Under a replay from the pause menu the field isn't drawn (the replay has its own; the game is held).
+    hearCrowd(dtS);
     if (!replay.open) draw(running() ? dtS * gameSpeed : dtS, running() ? Math.min(1, acc / tickMs) : 1);
     raf = requestAnimationFrame(frame);
   }
@@ -4470,6 +4548,7 @@ export function runGame(
     window.removeEventListener('blur', blur);
     field.dispose();
     venue.dispose();
+    feelSound.off();
     sound.dispose();
   }
 
