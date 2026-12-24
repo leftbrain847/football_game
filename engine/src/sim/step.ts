@@ -13,6 +13,8 @@ import { throwAway, throwTo, throwToSpot } from './throwBall';
 import { yacTick } from './yac';
 import { drillTick } from './drill';
 import { moveTick, setPace, startMove } from './moves';
+import { rhythmTick } from './next/bc_chain';
+import { aiReach, reachTick, startReach } from './next/bc_reach';
 import { stumbleTick } from './next/bc_stumble';
 import { aiMoveTick } from './aiMoves';
 import { startLine, trenchTick } from './trenches';
@@ -85,6 +87,7 @@ function stepTick(state: PlayState, inputs: PlayerInput[], config: ResolvedConfi
     }
     if (s.yac && config.yac.lateral.aiChancePerTick > 0) s = aiLateralTick(s, config);
     // An engine-run carrier's own moves (`moves.ai`; never one a person drives).
+    if (config.next.bc.enabled && s.yac && aiReach(s, config)) s = startReach(s, config);
     if (s.yac && s.phase === 'live') s = aiMoveTick(s, config);
     // Receivers who adjust (`next.mn.adjust`): before the QB looks.
     if (s.phase === 'live' && config.next.mn.enabled && config.next.mn.adjust.enabled) s = adjustRoutesTick(s, config);
@@ -113,6 +116,8 @@ function stepTick(state: PlayState, inputs: PlayerInput[], config: ResolvedConfi
   if (s.phase === 'live') s = moveTick(s, config);
   // Next gameplay: the carrier's stumbles (`sim/next/bc_stumble.ts`).
   if (config.next.bc.enabled || s.stumble) s = stumbleTick(s, move, config);
+  if (config.next.bc.enabled) s = rhythmTick(s, config);
+  if (s.reach) s = reachTick(s, config);
   const overtime = s.timeMs - (s.snapTimeMs ?? s.timeMs) >= config.sim.maxPlayDurationMs;
   if (s.phase === 'live' && !s.yac && s.ball.status !== 'inFlight' && overtime) s = endPlay(s, 'noContest', 'timeout', config);
   return s.phase === 'resolved' ? s : observe(s, config);

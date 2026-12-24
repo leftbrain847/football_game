@@ -4,6 +4,7 @@ import type { Vec } from '../math/vec';
 import { weightOf } from './body';
 import { diskParams } from './diskParams';
 import { fieldLength, goalLineY } from './field';
+import { skinnyBody } from './next/bc_reach';
 import type { Engagement, PlayState, Stone } from './state';
 
 /**
@@ -78,7 +79,7 @@ export function separate(state: PlayState, config: ResolvedConfig): PlayState {
   const bodies: Body[] = new Array(n);
   for (let i = 0; i < n; i++) {
     const d = disks[i]!;
-    bodies[i] = { x: d.pos.x, y: d.pos.y, r: bodyRadius(d, config), w: -1, route: coverage && d.side === 'offense' && d.path?.kind === 'route' };
+    bodies[i] = { x: d.pos.x, y: d.pos.y, r: bodyRadius(d, config) * skinnyBody(state, d.id, config), w: -1, route: coverage && d.side === 'offense' && d.path?.kind === 'route' };
   }
   // Inertia, worked out only for men in an overlap.
   const inertia = (i: number): number => {
