@@ -36,7 +36,7 @@ describe("the quarterback's legs (next.mq)", () => {
     const run = (on: boolean, legs: Partial<typeof FAST>) => {
       let runs = 0, yards = 0, escapes = 0;
       for (let seed = 1; seed <= 500; seed++) {
-        const cfg = cfgOf(on, seed, { next: { ol: { enabled: true } } });
+        const cfg = cfgOf(on, seed);
         let s = snapOf(cfg, seed, legs), ran = false;
         while (s.phase === 'live') { s = step(s, [], cfg); ran ||= s.events.some((e) => e.type === 'scramble'); }
         if (s.mq && s.mq.lane !== null) escapes++;
