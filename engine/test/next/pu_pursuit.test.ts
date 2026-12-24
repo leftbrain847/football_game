@@ -129,6 +129,14 @@ describe('the team', () => {
     expect(lag(50)).toBeCloseTo(P.cutback.behindYds * P.cutback.averageShare, 6);
     expect(lag(0)).toBeCloseTo(0, 6);
   });
+  it('a backside man too far across isn\'t kept home, and nobody is sent out of bounds', () => {
+    const far = field(on, { x: 6, y: 5 }, [{ at: { x: 34, y: 45 } }, { at: { x: 26 - P.cutback.maxAcrossYds - 1.5, y: 46 } }, { at: { x: 30, y: 70 } }]);
+    expect(Object.values(jobsOf(far))).not.toContain('cutback');
+    const edge = field(on, { x: 3, y: 5 }, [{ at: { x: 6, y: 42 } }, { at: { x: 1.2, y: 47 }, awareness: 99 }, { at: { x: 8, y: 70 } }], { x: 2.5, y: 40 });
+    const wide = fullConfig({ next: { pu: { enabled: true, cutback: { behindYds: 20 } } } });
+    expect(jobsOf(edge)['d1']).toBe('cutback');
+    expect(pointOf(edge, 'd1', wide).x).toBe(1);
+  });
   it('men who can\'t catch him fan out: no two aim at the same spot', () => {
     const s = field(on, { x: 0, y: 9.5 }, [{ at: { x: 24, y: 30 } }, { at: { x: 26, y: 30 } }, { at: { x: 28, y: 30 } }, { at: { x: 27, y: 28 } }, { at: { x: 26, y: 66 } }]);
     const pts = ['d0', 'd1', 'd2', 'd3'].map((id) => pointOf(s, id));
@@ -230,8 +238,15 @@ describe('the last man', () => {
     expect(jobsOf(s)).toEqual({ d0: 'force', d1: 'last' });
   });
   it('with no help coming he makes the tackle', () => {
-    const s = alone({ at: { x: 26, y: 20 } });
-    expect(pointOf(s, 'd0').y).toBeLessThan(46.01);
+    const s = alone({ at: { x: 26, y: 20 } }, 5.5);
+    expect(pointOf(s, 'd0').y).toBeLessThan(45.51);
+    // Only the distance to his help makes the difference.
+    expect(pointOf(s, 'd0', fullConfig({ next: { pu: { enabled: true, last: { helpYds: 99 } } } })).y).toBeGreaterThan(45.51);
+  });
+  it('of two helpers the nearer one counts: he shades the carrier to him', () => {
+    const s = field(on, UP, [{ at: { x: 26, y: 45.5 } }, { at: { x: 31.5, y: 36 }, vel: { x: -1, y: 7 } }, { at: { x: 22, y: 36.5 }, vel: { x: 1, y: 7 } }]);
+    expect(jobsOf(s)['d0']).toBe('last');
+    expect(pointOf(s, 'd0').x).toBeGreaterThan(26);
   });
   it('with his goal line behind him he makes the tackle', () => {
     const near = { x: 26, y: 0 };

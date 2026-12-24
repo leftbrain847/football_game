@@ -81,7 +81,7 @@ describe('where he runs', () => {
     const p = visionAim(c, { ...state, line, yac: { ...state.yac!, kind: 'run' } }, on)!;
     expect(p.x).toBeCloseTo(c.pos.x, 6);
   });
-  it('goes round a man in front rather than into him: that is what being met square costs', () => {
+  it('goes round a man closing on him from just off his line: that is what being met square costs', () => {
     const head = [{ at: { x: 26.4, y: 44 }, vel: { x: 0, y: -4 } }];
     expect(across(head)).toBeLessThan(-0.1);
     expect(across(head, { cfg: fullConfig({ next: { pu: { enabled: true, vision: { squareYds: 0 } } } }) })).toBeCloseTo(0, 6);
