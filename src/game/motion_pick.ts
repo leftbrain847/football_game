@@ -45,6 +45,8 @@ export interface MotionPickConfig {
   catchFrom: Partial<Record<string, number>>;
   /** The drawn ball goes from his hands to the tuck over this, s (eased), as the carry's arm tucks it. */
   catchTuckS: number;
+  /** A pump fake: the throw's clip at this rate, cut off after `sec` (before its release), back to the ball at his chest. */
+  pump: { rate: number; sec: number };
   /**
    * Where the ball meets him (A2): at or above this height, yds off the turf, the catch is high (`catch_high`). Default
    * 1.6 yd (4.8 ft): about the top of the shoulders on a 6-foot player.
@@ -79,6 +81,8 @@ export const DEFAULT_MOTION_PICK: MotionPickConfig = {
   catchHoldS: { catch: 0.3, catch_over: 0.35, catch_high: 0.42, catch_low: 0.45 },
   catchFrom: { catch: 0.2 },
   catchTuckS: 0.15,
+  // The clip lets the ball go at 0.65 s: 0.45 s at 1.15 stops the arm at 0.52, elbow up and coming.
+  pump: { rate: 1.15, sec: 0.45 },
   catchHighYds: 1.6,
   catchLowYds: 1.0,
   catchBehindYds: 0.5,
@@ -190,10 +194,10 @@ const clamp = (x: number, [lo, hi]: [number, number]) => Math.min(hi, Math.max(l
 const stumbleFall = (events: readonly SimEvent[], carrierId: string | null): boolean => events.some((e) => e.type === 'stumble' && e.phase === 'fall' && e.carrierId === carrierId);
 
 /** The one-shot this player's events start, if any (the last that applies wins). */
-export function cueOf(i: MotionInput, c: MotionPickConfig): { action: string; rate: number; from?: number; holds?: boolean } | null {
-  let cue: { action: string; rate: number; from?: number; holds?: boolean } | null = null;
-  const set = (action: string, rate = 1, from?: number, holds?: boolean) => {
-    cue = { action, rate, ...(from ? { from } : {}), ...(holds ? { holds } : {}) };
+export function cueOf(i: MotionInput, c: MotionPickConfig): { action: string; rate: number; from?: number; holds?: boolean; forS?: number } | null {
+  let cue: { action: string; rate: number; from?: number; holds?: boolean; forS?: number } | null = null;
+  const set = (action: string, rate = 1, from?: number, holds?: boolean, forS?: number) => {
+    cue = { action, rate, ...(from ? { from } : {}), ...(holds ? { holds } : {}), ...(forS ? { forS } : {}) };
   };
   // A catch by where the ball meets him (`catchAt`): high, low, then on the run or from behind over the shoulder, else at the ball.
   const setCatch = () => {
@@ -209,6 +213,7 @@ export function cueOf(i: MotionInput, c: MotionPickConfig): { action: string; ra
   const tripped = stumbleFall(i.events, i.id);
   for (const e of i.events) {
     switch (e.type) {
+      case 'pumpFake': if (i.role === 'QB' && i.side === 'offense') set('throw', c.pump.rate, 0, false, c.pump.sec); break; // the throw, stopped before the ball would go
       case 'handoff': if (e.fromId === i.id) set('handoff'); else if (e.toId === i.id) set('handoff_take'); break;
       case 'catch': if (e.receiverId === i.id) setCatch(); break;
       case 'interception': if (e.defenderId === i.id) setCatch(); break;
@@ -283,7 +288,7 @@ export function pickMotion(st: PickState, i: MotionInput, c: MotionPickConfig = 
     const n = cueOf(i, c);
     if (n) {
       const from = n.from ?? 0, hold = n.holds ? c.catchHoldS[n.action] : undefined;
-      const lenS = hold ?? ((c.clipSec[CLIP_OF[n.action] ?? n.action] ?? fallbackSec) - from) / n.rate;
+      const lenS = n.forS ?? hold ?? ((c.clipSec[CLIP_OF[n.action] ?? n.action] ?? fallbackSec) - from) / n.rate;
       cue = { action: n.action, rate: n.rate, untilMs: i.timeMs + lenS * 1000, ...(from ? { from } : {}) };
       fresh = true;
       slid = n.action === 'slide';
@@ -517,7 +522,7 @@ export function contactsOf(
         const car = cid ? by.get(cid) : undefined;
         if (!car || out.some((k) => k.bId === car.id) || stumbleFall(view.events, car.id)) break;
         // A touchdown spotted ahead of his body (forward progress over the plane) is a tackle too; one he ran or caught in isn't.
-        const progress = e.result.reason === 'touchdown' && view.ball.status === 'dead' && !!view.ball.pos && view.ball.pos.y - car.pos.y > c.progressTd.aheadYds && !view.events.some((x) => x.type === 'catch');
+        const progress = e.result.reason === 'touchdown' && view.ball.status === 'dead' && !!view.ball.pos && view.ball.pos.y - car.pos.y > c.progressTd.aheadYds && !view.events.some((x) => x.type === 'catch' && x.timeMs === e.timeMs);
         if (e.result.reason !== 'whistle' && !progress) break;
         let best: ContactBody | null = null, bd = progress ? c.progressTd.reachYds : c.whistleReachYds;
         for (const p of view.players) {

@@ -27,6 +27,7 @@ import { noThrow, optionTick, riding } from './next/pb_option';
 import { applyHumanInputs, joinRush } from './human';
 import { duRushTick } from './next/du_rush';
 import { pocketCross, setQbMove } from './pocket';
+import { startPump } from './next/qb_pump';
 
 /**
  * Advance the play by `dt` ms (default one tick), as whole fixed ticks so the
@@ -75,6 +76,7 @@ function stepTick(state: PlayState, inputs: PlayerInput[], config: ResolvedConfi
       else if (input.type === 'throwAt') s = throwToSpot(s, { x: input.x, y: input.y }, config, input.style, input.speedYdsPerS);
       else if (input.type === 'throwAway') s = throwAway(s, config);
       else if (input.type === 'scramble') s = startScramble(s, config);
+      else if (input.type === 'pumpFake') s = startPump(s, input.x, input.y, config);
       else if (input.type === 'qbMove') s = setQbMove(s, input.x, input.y, config);
     }
     if (s.yac && config.yac.lateral.aiChancePerTick > 0) s = aiLateralTick(s, config);

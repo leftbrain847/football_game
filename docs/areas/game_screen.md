@@ -78,6 +78,8 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - No post-whistle pile slide (J, 2026-12-19; docs/decisions/run_precision_drawn.md last bullet): `Contacts` no longer slides a whistle pile onto the dead-ball spot (`spotFix`, `spotShare`, `SETTLE_S`, `handOf` and `update`'s spot argument removed); the carrier and tackler are drawn exactly where the pair's clips put them. The ball shows the spot at the next line-up (`lineUpBall`, `src/game/frame.ts`, used by `World.placeBall`). Trade-off: a downed carrier lies a median 2.1 m past the spot (the fall's momentum). Exception, the goal line (`ContactTimingConfig.goalLine`, J 2026-12-19 01:30): a pile spotted inside the 6 is moved along the field during the clip only, so the carrier's root and hand end short of the line without a TD and over it with one (`Contacts.goalMove`; `World.deadBall` passes the spot and goal lines). `handReachM` 1.1 m × the carrier's body scale (the kit's hand measured up to ~1.06 m from the hips); the zone edge is inclusive by `edgeYds`. Tests: `test/game/pile_no_slide.test.ts`; `run_precision` checks the spot against the engine.
 - A beaten move now emits a brokenTackle (engine, A1, 2026-12-17). A league game's injury roll reads it as a 'missed' contact, so game results and injuries change; the goldens in `test/league/` are re-pinned (long fingerprint too). Plays and inputs change because the event stream gained the event.
 
+- Late frames keep their events (`src/game/undrawn_events.ts`): two ticks in one frame used to lose the first one's hit, catch, handoff or move (a throw is held by its action and survived). `undrawn.add` wraps every ticked view, `clear` after `field.frame`; anything new that draws a ticked view must go through it. Test: `test/game/undrawn_events.test.ts` (the harness records `rec.drawn`).
+
 ## Next gameplay lanes
 Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its own block.
 
@@ -88,7 +90,8 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Stumble (item 3): the `stumble` event plays the kit's `stumble` / `stumble_l` by side, ends on `recover`, and a fall plays `fall_forward` with no tackle pair (`stumbleFall` in `motion_pick.ts`: the credited tackler may be yards away). Words and the balance gauge: `src/game/next/bc.ts`, drawn by `drawStumble` (screen.ts, `next/bc_draw.ts`) at the runner and round the stick. Tests: `test/game/next/bc.test.ts`.
 
 ### QB
-- Nothing merged yet.
+- The passer's feet (`src/game/next/qb_cue.ts`, only while `next.qb` is on for the snap): `cueNow` puts the move cue's ring under your QB (green as his feet set, amber when he is about to be hit), and `qbBodyNote` says how a missed throw left his hand, unless the coach's note names a wrong read (`readFirst`). Not in lessons, not while watching. Test: `test/game/next/qb_cue.test.ts`.
+- Pump fake (`src/game/next/qb_pump.ts`): while you hold the ball on a live pass the d-pad fakes (`pumpOn`): an arm at once, a swipe from the middle as it lifts, at the dot nearest that way. `cueOf` plays the throw's clip cut off before its release; `Overlay.pump` puts the ball in his right hand. Tap to pass untouched. Test: `test/game/next/qb_pump.test.ts`.
 
 ### CT
 - Catch calls (feature `ct`, `src/game/next/ct_pad.ts`): while your pass is up the d-pad (or W, S, D) says go up / secure / run; `catchNow` in screen.ts, words by `drawPadCalls` (✓ yours, • his own pick). `catchTouches`: a finger that called it and lifts after the catch is not a pitch. Tests: `test/game/next/ct_pad.test.ts` (set `window.localStorage` yourself: the harness has none).

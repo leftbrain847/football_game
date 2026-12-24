@@ -191,7 +191,7 @@ type MoveEvent = Extract<SimEvent, { type: 'move' }>;
 export const MOVE_AFTER_NONE = -1_000_000;
 
 /** The engine's input types, as `fact_input.type` codes. */
-export const INPUT_TYPES = ['tick', 'throw', 'throwAt', 'throwAway', 'scramble', 'steer', 'lateral', 'move', 'setRoute', 'setMotion', 'setQbSlide', 'callPlay', 'setRun', 'snap', 'controlDefender', 'defSteer', 'defAction', 'pace', 'qbMove', 'catchCall', 'lineCall', 'defMove'] as const satisfies readonly PlayerInput['type'][];
+export const INPUT_TYPES = ['tick', 'throw', 'throwAt', 'throwAway', 'scramble', 'steer', 'lateral', 'move', 'setRoute', 'setMotion', 'setQbSlide', 'callPlay', 'setRun', 'snap', 'controlDefender', 'defSteer', 'defAction', 'pace', 'qbMove', 'catchCall', 'lineCall', 'defMove', 'pumpFake'] as const satisfies readonly PlayerInput['type'][];
 
 /**
  * `fact_input` columns: play (row index into `plays`), tick, type (`INPUT_TYPES`), x, y (steer and throw-at; x the share of a pace), s and
@@ -346,7 +346,7 @@ export class LogWriter {
     switch (i.type) {
       case 'throw': r.s = this.string(i.receiverId); r.t = this.string(i.style); r.e = i.speedYdsPerS ?? 0; break;
       case 'throwAt': r.x = i.x; r.y = i.y; r.t = this.string(i.style); r.e = i.speedYdsPerS ?? 0; break;
-      case 'steer': case 'defSteer': case 'qbMove': r.x = i.x; r.y = i.y; break;
+      case 'steer': case 'defSteer': case 'qbMove': case 'pumpFake': r.x = i.x; r.y = i.y; break;
       case 'lateral': r.s = this.string(i.receiverId); break;
       case 'move': r.s = this.string(i.move); r.e = i.dir ?? 0; break;
       case 'defMove': r.s = this.string(i.move); r.e = i.dir ?? 0; break;
@@ -381,7 +381,7 @@ export function inputOf(wh: Pick<Warehouse, 'strings'>, row: readonly number[]):
   switch (type) {
     case 'throw': input = { type, receiverId: str(s)!, ...opt('style', str(t) as never), ...opt('speedYdsPerS', e === 0 ? undefined : e) }; break;
     case 'throwAt': input = { type, x, y, ...opt('style', str(t) as never), ...opt('speedYdsPerS', e === 0 ? undefined : e) }; break;
-    case 'steer': case 'defSteer': case 'qbMove': input = { type, x, y }; break;
+    case 'steer': case 'defSteer': case 'qbMove': case 'pumpFake': input = { type, x, y }; break;
     case 'lateral': input = { type, receiverId: str(s)! }; break;
     case 'move': input = { type, move: str(s) as never, ...opt('dir', dir) }; break;
     case 'defMove': input = { type, move: str(s) as never, ...opt('dir', dir) }; break;
