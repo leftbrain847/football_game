@@ -16,8 +16,13 @@ All times ET, 2026-12-23. Newest last. The tools are in `test/realism/next/` (`n
 - 22:50 | `tq-defense_gathered` d2b93c63 stacks the pieces KI, PT, BZ and PB left for IN on top of build 2.
 - 23:00 | full computer games: that build scored 15.2 points a team. OL's `feelYds` is the main lever; my earlier 5 was too much, about 4.25 is right. OL has set 4.15.
 - 23:07 | IN's 22:58 build (5de4207c) measured: on target almost everywhere. Results below.
+- 23:25 | corrected on #447: my 23:07 search left out PB's new plays, and the newest build (b8337318, all of TK) is a little under target. Also found there: `carrier_strip.test.ts` fails, from a stale line 432 in `game.css`; the one-line fix is in the comment.
 
-## The result (IN's `in-all_features` 5de4207c, 22:58; every ready feature on)
+## The newest build (b8337318, 23:00; all of TK added)
+
+150 full computer games: 19.1 points a team, 3.88 yd a carry, 6.55 yd an attempt, 5.72 net, 2.39 sacks, 39.1% on third down. A little under target on points, runs and passes. Run ladder 8.1 / 6.1 / 5.3 / 4.5 / 4.2. How much of the drop from the build below is TK and how much is chance is not settled: that one had only 50 games.
+
+## The build before it (IN's `in-all_features` 5de4207c, 22:58; every ready feature on)
 
 | per team per game, 50 full computer games | points | yd a carry | yd an attempt | net yd a dropback | sacks |
 | --- | --- | --- | --- | --- | --- |
@@ -29,14 +34,14 @@ All times ET, 2026-12-23. Newest last. The tools are in `test/realism/next/` (`n
 | --- | --- | --- |
 | you run, thumb only | 8.1 yd | 6.9 yd |
 | you pass, reading the field | 13.9 yd | 8.1 yd |
-| best single passing habit found | 33.5 yd (late slant) | 16.5 yd (mesh to X at 1.4 s) |
+| best single passing habit found | 33.5 yd (late slant) | 17.0 yd (PB's back screen thrown deep to Z); 16.5 on today's plays (mesh to X at 1.4 s) |
 | best mashed button on a run | 12.6 yd (juke) | none in the top eight; a timed juke gains 9 to 11 |
 | you steer a linebacker at the passer | sacked 10% | sacked 13% |
 | run ladder, Rookie / Pro / All-Pro / Legend / Hall of Fame | 11.9 / 8.1 / 6.6 / 4.7 / 3.8 | 8.2 / 6.2 / 5.4 / 4.5 / 4.3 |
 
 All-Pro is inside its 5-8 band. Rookie is 1.9 over Pro (target 2, each number about ±0.4). A soak of 2,340 snaps found none that hangs, breaks or fails to replay.
 
-**Still open:** deep throws against two-deep zones (four verticals, smash; for CV), the `scramble` trap (MQ), and computer passing against a person who leaves the rush alone (4.9 yd, a little low). Numbers only: nobody in this lane looked at the pictures.
+**Still open:** PB's new plays thrown deep (back screen 17.0 yd, RPO stick 15.4, tight end screen 15.1) and its jet sweep and end-around (0.2 and 0.4 yd); deep throws against two-deep zones (four verticals, smash; for CV), the `scramble` trap (MQ), and computer passing against a person who leaves the rush alone (4.9 yd, a little low). Numbers only: nobody in this lane looked at the pictures.
 
 ## Baseline (no Next feature on)
 
