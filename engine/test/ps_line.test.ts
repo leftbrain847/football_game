@@ -213,7 +213,7 @@ describe('the hard count', () => {
       expect(step(s, [count(1), count(1)], you).atLine).toEqual(a.atLine);
       expect(canLineCall(b, count(3), you)).toBe(false);
     }
-    expect(one / 400).toBeGreaterThan(0.05);
+    expect(one / 400).toBeGreaterThan(0.02);
     expect(one / 400).toBeLessThan(0.2);
     expect(two).toBeLessThan(one);
   });

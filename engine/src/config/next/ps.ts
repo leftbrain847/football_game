@@ -67,6 +67,6 @@ export const DEFAULT_NEXT_PS: NextPsConfig = {
   corners: { pressYds: 2.8, offYds: 9 },
   press: { reachYds: 4.5, win: 0.8, perEdge: 0.3, jamMs: 600, readShare: 0.15, stickMs: 2500, lostMs: 300 },
   show: { count: 2, depthYds: 1.8, gapYds: 1.6, sellMs: 400, keepBack: 0.35, perAwareness: 0.3 },
-  count: { jump: 0.03, perAwareness: 0.03, again: 0.4, max: 2, jumpMs: 900, overYds: 0.6, backMs: 300, offBalanceMs: 500, satShedFactor: 1.15 },
+  count: { jump: 0.016, perAwareness: 0.016, again: 0.4, max: 2, jumpMs: 700, overYds: 0.5, backMs: 300, offBalanceMs: 500, satShedFactor: 1.15 },
   tell: { blitz: 0.7, bluff: 0.12, perAwareness: 0.4 },
 };
