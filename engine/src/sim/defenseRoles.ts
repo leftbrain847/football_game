@@ -2,7 +2,6 @@ import type { ResolvedConfig } from '../config/game';
 import type { PlayState, Stone } from './state';
 import { ratingFactor } from './ratings';
 import { fieldLength } from './field';
-import { eyesOn, slowestBreakMs } from './next/cv_eyes';
 
 /** A deep defender lined up past the midpoint of the underneath and deep zone depths. */
 export const isDeep = (d: Stone, losY: number, config: ResolvedConfig): boolean =>
@@ -30,7 +29,6 @@ export const reactionDelayOf = (d: Stone, config: ResolvedConfig): number =>
 /** The longest any defender looks back (observations older than this can be dropped). */
 export const longestReactMs = (config: ResolvedConfig): number =>
   Math.max(
-    eyesOn(config) ? slowestBreakMs(config) : 0,
     Math.ceil(config.defense.reactionDelayMs / Math.max(1e-6, 1 - config.ratings.effects.awareness)),
     config.defense.ballBreak.underneathReactMs,
     config.defense.ballBreak.deepReactMs,

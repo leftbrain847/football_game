@@ -2,10 +2,9 @@ import type { ResolvedConfig } from '../../config/game';
 import * as det from '../../math/det';
 import { clamp, length, type Vec } from '../../math/vec';
 import { depthScale } from '../defenseRoles';
-import { observedAt } from '../observe';
 import { compareIds, isActiveDefender, passerOf, type Assignment, type Observation, type PlayState, type Stone } from '../state';
 import type { SteerCommand } from '../steering';
-import { breakBase, breakMs, eyesOn, planEyes, type Look } from './cv_eyes';
+import { breakBase, eyesOn, lateFactor, planEyes, sawThrow, type Look } from './cv_eyes';
 
 /**
  * Zones that match (`next.cv`, off by default): the underneath zones of any call share out the receivers as one unit
@@ -23,7 +22,9 @@ export interface CvMemory {
   /** Eyes (`next.cv.eyes`): where the passer has looked, who is ready to jump a stare, and how far across each man leaned at the throw. */
   looks: Look[];
   jump: Record<string, string | -1 | 1>;
-  lean: Record<string, number>;
+  lean: Record<string, Vec>;
+  /** While a throw is in the air: who sees it sooner or later than his usual time, and by what factor. */
+  late?: Record<string, number>;
 }
 
 export interface ZonePlan {
@@ -109,10 +110,17 @@ export function planZones(state: PlayState, seen: Observation, assignments: Reco
   deep.sort((a, b) => compareIds(a.d.id, b.d.id));
   const had = state.defense.cv?.has ?? {}, ran = state.defense.cv?.carry ?? [];
   const has = new Map<string, string | null>();
-  const eyes = eyesOn(config) ? planEyes(state, seen, assignments, config) : null;
+  const eyes = eyesOn(config) ? planEyes(state, seen, assignments, config, steered) : null;
   const memory: CvMemory = { has: {}, carry: [], looks: eyes?.looks ?? [], jump: eyes?.jump ?? {}, lean: {} };
-  if (eyes && state.ball.status === 'inFlight') memory.lean = state.defense.cv?.lean ?? {};
-  else if (eyes) for (const [id, v] of eyes.lean) memory.lean[id] = v.x;
+  if (eyes) for (const [id, v] of eyes.lean) memory.lean[id] = v;
+  if (eyes && state.ball.status === 'inFlight') {
+    const { from, to, targetId } = state.ball;
+    memory.late = state.defense.cv?.late ?? {};
+    if (!state.defense.cv?.late) for (const d of state.disks) {
+      const f = assignments[d.id]?.type === 'zone' ? lateFactor(d, eyes.lean.get(d.id)?.x ?? 0, eyes.jump[d.id], from, to, targetId, config) : 1;
+      if (f !== 1) memory.late[d.id] = f;
+    }
+  }
   const z = config.defense.zone;
   // The deep zones first: one man each, nearest across, who runs deep or is already past the underneath zones (a deep crosser).
   const past = state.losY + depthScale(state.losY, config) * z.underneathDepthYds + z.carryYds;
@@ -232,7 +240,7 @@ export function zoneCommand(d: Stone, a: ZoneAssignment, plan: ZonePlan, seen: O
   if (id === undefined) return null;
   const c = matchCommand(d, a, plan, id, seen, state, speed, config);
   const lean = plan.lean.get(d.id);
-  if (!lean || (id !== null && plan.carry.has(id))) return c;
+  if (!lean || (id !== null && plan.carry.has(id)) || sawThrow(d, a, state, config)) return c;
   if (c.type !== 'seek') return { type: 'seek', point: { x: d.pos.x + lean.x, y: d.pos.y + lean.y }, speed, arrive: true };
   // A tracking command's point is a velocity ahead of him: the lean closes at the same rate as the rest of it.
   const k = c.arrive ? 1 : config.defense.trackGainPerS;
@@ -241,15 +249,13 @@ export function zoneCommand(d: Stone, a: ZoneAssignment, plan: ZonePlan, seen: O
 }
 
 /**
- * Breaking on a throw with the eyes on: on his own clock (`breakMs`) and within his range or his lane, he drives at
+ * Breaking on a throw with the eyes on: on his own clock (`sawThrow`) and within his range or his lane, he drives at
  * where it comes down. `null` = he hasn't seen it, or it isn't his.
  */
 export function zoneBreak(d: Stone, a: ZoneAssignment, inLane: (to: Vec) => boolean, state: PlayState, speed: number, config: ResolvedConfig): SteerCommand | null {
-  if (state.ball.status !== 'inFlight') return null;
-  const base = breakBase(a, config);
-  const b = observedAt(state, breakMs(d, base.reactMs, state.ball.from, state.ball.to, state.ball.targetId, state, config)).ball;
-  if (b.status !== 'inFlight') return null;
-  return det.hypot(b.to.x - d.pos.x, b.to.y - d.pos.y) <= base.rangeYds || inLane(b.to) ? { type: 'seek', point: b.to, speed, arrive: config.defense.ballBreak.arrive } : null;
+  const b = state.ball;
+  if (b.status !== 'inFlight' || !sawThrow(d, a, state, config)) return null;
+  return det.hypot(b.to.x - d.pos.x, b.to.y - d.pos.y) <= breakBase(a, config).rangeYds || inLane(b.to) ? { type: 'seek', point: b.to, speed, arrive: config.defense.ballBreak.arrive } : null;
 }
 
 /** His match (or his spot), as `planZones` shared it out. */

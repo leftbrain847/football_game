@@ -1,7 +1,7 @@
 import type { ResolvedConfig } from '../../config/game';
 import * as det from '../../math/det';
 import { clamp, type Vec } from '../../math/vec';
-import { reactionDelayOf } from '../defenseRoles';
+import { longestReactMs, reactionDelayOf } from '../defenseRoles';
 import { ratingFactor } from '../ratings';
 import { holder, isActiveDefender, type Assignment, type Observation, type PlayState, type Stone } from '../state';
 
@@ -31,26 +31,33 @@ export interface EyesPlan {
   looks: Look[];
 }
 
-/** Where the passer is looking now (`undefined` = he hasn't got the ball, so the last look stands). */
-export function lookOf(state: PlayState, config: ResolvedConfig): Look['at'] | undefined {
+/** Where the passer is looking now (`undefined` = he hasn't got the ball, so the last look stands). `was`: the look before. */
+export function lookOf(state: PlayState, config: ResolvedConfig, was: Look['at'] = null): Look['at'] | undefined {
   const qb = holder(state);
   if (!qb || state.yac || state.call.type !== 'pass') return undefined;
   if (state.qb.windup) return state.qb.windup.away ? null : state.qb.windup.targetId;
   if (config.qb.policy === 'player') {
-    const x = state.qb.move?.x ?? 0;
-    return Math.abs(x) < config.next.cv.eyes.shoulderShare ? null : x < 0 ? -1 : 1;
+    const E = config.next.cv.eyes;
+    const x = state.qb.move?.x ?? 0, side = x < 0 ? -1 : 1;
+    // Once turned, his shoulders stay turned until he eases off further (a thumb near the edge doesn't flicker).
+    return Math.abs(x) < (was === side ? E.shoulderShare / 2 : E.shoulderShare) ? null : side;
   }
   return state.qb.progression[state.qb.read] ?? null;
 }
 
-/** The looks so far with this tick's added; anything nobody can still be reacting to is dropped. */
+/**
+ * The looks so far with this tick's added. A flicker (shorter than `flickerMs`, then back to the look before it) never
+ * happened. Dropped: looks ended before anybody's reaction time.
+ */
 export function noteLook(state: PlayState, config: ResolvedConfig): Look[] {
   const looks = state.defense.cv?.looks ?? [];
-  const at = lookOf(state, config);
-  const last = looks[looks.length - 1];
+  const last = looks[looks.length - 1], before = looks[looks.length - 2];
+  const at = lookOf(state, config, last?.at);
   if (at === undefined || (last && last.at === at)) return looks;
-  const keep = config.next.cv.eyes.looksKept;
-  return [...looks, { sinceMs: state.timeMs, at }].slice(-keep);
+  if (last && before && before.at === at && state.timeMs - last.sinceMs < config.next.cv.eyes.flickerMs) return looks.slice(0, -1);
+  const cut = state.timeMs - longestReactMs(config);
+  const first = looks.findIndex((_, i) => (looks[i + 1]?.sinceMs ?? state.timeMs) > cut);
+  return [...(first < 0 ? [] : looks.slice(first)), { sinceMs: state.timeMs, at }];
 }
 
 /** The look a defender sees: the last one that began at least his reaction time ago, and how long he has seen it. */
@@ -68,23 +75,27 @@ function onLine(p: Vec, from: Vec, to: Vec): Vec {
 }
 
 /** How each zone defender plays the passer's eyes this tick. */
-export function planEyes(state: PlayState, seen: Observation, assignments: Record<string, Assignment>, config: ResolvedConfig): EyesPlan {
+export function planEyes(state: PlayState, seen: Observation, assignments: Record<string, Assignment>, config: ResolvedConfig, steered?: (id: string) => boolean): EyesPlan {
   const E = config.next.cv.eyes;
   const looks = noteLook(state, config);
   const lean = new Map<string, Vec>();
   const jump: EyesPlan['jump'] = {};
   let near = E.jumpReachYds, first: { id: string; at: string } | null = null;
   const qb = holder(state);
-  if (!qb) return { lean, jump: state.defense.cv?.jump ?? {}, looks };
+  // Thrown: each man keeps leaning as he was until he sees it (`sawThrow`); nobody gets a tell from the ball going.
+  if (!qb) return { lean: new Map(Object.entries(state.defense.cv?.lean ?? {})), jump: state.defense.cv?.jump ?? {}, looks };
   for (const d of state.disks) {
     const a = assignments[d.id];
-    if (!a || a.type !== 'zone' || !isActiveDefender(d)) continue;
+    if (!a || a.type !== 'zone' || !isActiveDefender(d) || steered?.(d.id)) continue;
     const look = seenLook(d, looks, state, config);
     if (!look || look.at === null) continue;
-    const share = clamp((look.heldMs - E.noticeMs) / Math.max(1, E.stareMs - E.noticeMs), 0, 1);
+    // A glance at a receiver moves nobody at once; shoulders do.
+    const notice = typeof look.at === 'number' ? 0 : E.noticeMs;
+    const share = clamp((look.heldMs - notice) / Math.max(1, E.stareMs - notice), 0, 1);
     const most = (a.deep ? E.deepLeanYds : E.leanYds) * share;
     if (typeof look.at === 'number') {
-      if (most > 0) lean.set(d.id, { x: look.at * most, y: 0 });
+      // The far side comes over; the men already on that side stay home and wait for the throw.
+      if (most > 0 && (d.pos.x - qb.pos.x) * look.at < E.homeYds) lean.set(d.id, { x: look.at * most, y: 0 });
       if (!a.deep && look.heldMs >= E.stareMs) jump[d.id] = look.at;
       continue;
     }
@@ -110,27 +121,24 @@ export function planEyes(state: PlayState, seen: Observation, assignments: Recor
 }
 
 /**
- * How late a zone defender breaks on this throw: his reaction time by awareness, quicker when he was jumping that
- * receiver, slower when the look he was following pointed him the other way.
+ * How a zone defender's time to see this throw changes, by what he was doing about the passer's eyes when it went:
+ * quicker when he was jumping it, slower when he leaned the other way. Settled once, at the throw.
  */
-export function breakMs(d: Stone, base: number, from: Vec, to: Vec, targetId: string, state: PlayState, config: ResolvedConfig): number {
-  const E = config.next.cv.eyes, cv = state.defense.cv;
-  const ms = base / ratingFactor(d, 'awareness', E.breakAwareness, config.ratings);
-  const ready = cv?.jump[d.id];
-  if (ready !== undefined) return ms * ((typeof ready === 'string' ? ready === targetId : (to.x - from.x) * ready > 0) ? E.jumpFactor : E.fooledFactor);
-  const lean = cv?.lean[d.id] ?? 0;
-  const wrong = Math.abs(lean) >= E.fooledYds && (to.x - d.pos.x) * lean < 0;
-  return wrong ? ms * E.fooledFactor : ms;
+export function lateFactor(d: Stone, lean: number, ready: string | -1 | 1 | undefined, from: Vec, to: Vec, targetId: string, config: ResolvedConfig): number {
+  const E = config.next.cv.eyes;
+  if (ready !== undefined) return (typeof ready === 'string' ? ready === targetId : (to.x - from.x) * ready > 0) ? E.jumpFactor : E.fooledFactor;
+  return Math.abs(lean) >= E.fooledYds && (to.x - d.pos.x) * lean < 0 ? E.fooledFactor : 1;
 }
 
-/** The longest anyone can take to see a throw with this on (`longestReactMs` keeps that much of what they saw). */
-export const slowestBreakMs = (config: ResolvedConfig): number => {
-  const b = config.defense.ballBreak, E = config.next.cv.eyes;
-  const least = Math.max(1e-6, 1 - E.breakAwareness * Math.max(1, config.ratings.underdrive ?? 1));
-  return Math.ceil((Math.max(b.underneathReactMs, b.deepReactMs) * Math.max(1, E.fooledFactor)) / Math.max(least, config.ratings.minFactor ?? 0.05));
-};
+/** Has he seen the throw? On his own clock (awareness, and `lateFactor`), from when the ball leaves the passer's hand. */
+export function sawThrow(d: Stone, a: ZoneAssignment, state: PlayState, config: ResolvedConfig): boolean {
+  const b = state.ball;
+  if (b.status !== 'inFlight') return false;
+  const ms = breakBase(a, config).reactMs / ratingFactor(d, 'awareness', config.next.cv.eyes.breakAwareness, config.ratings);
+  return state.timeMs - b.launchMs >= ms * (state.defense.cv?.late?.[d.id] ?? 1);
+}
 
-/** Is this zone deep, for the break? */
+/** How late and how far a zone defender breaks on a throw, before awareness. */
 export const breakBase = (a: ZoneAssignment, config: ResolvedConfig): { reactMs: number; rangeYds: number } => {
   const b = config.defense.ballBreak;
   if (a.technique === 'trap') return config.defense.trap;

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_GAME_CONFIG, coverageDefense, createPlay, defenseLayer, resolveConfig, runPlay, step, type Assignment, type DeepPartial, type LayeredConfig, type PlayState, type PlayerInput, type ResolvedConfig, type Stone, type Vec } from '../src';
-import { longestReactMs, reactionDelayOf } from '../src/sim/defenseRoles';
-import { breakMs, lookOf, planEyes, seenLook, slowestBreakMs, type Look } from '../src/sim/next/cv_eyes';
+import { reactionDelayOf } from '../src/sim/defenseRoles';
+import { lateFactor, lookOf, noteLook, planEyes, sawThrow, seenLook, type Look } from '../src/sim/next/cv_eyes';
 import { feed, fullConfig, idle, play } from './helpers';
 
 /** Zone defenders who read the passer's eyes (`next.cv.eyes`, sim/next/cv_eyes.ts). */
@@ -41,8 +41,10 @@ describe('where the passer looks', () => {
 });
 
 describe('what the zones do about it', () => {
-  const s0 = live(person, 30), los = s0.losY, x = s0.spotX;
-  const at: Record<string, Assignment> = { d4: zone(x - 6, los + 6), d5: zone(x + 6, los + 6), d9: zone(x, los + 15, true) };
+  const began = live(person, 30), los = began.losY, x = began.spotX;
+  const at: Record<string, Assignment> = { d4: zone(x - 6, los + 6), d5: zone(x + 6, los + 6), d9: zone(x + 2, los + 15, true) };
+  // Everybody on his spot, the passer behind the ball.
+  const s0: PlayState = { ...began, disks: began.disks.map((d) => { const a = at[d.id]; return a?.type === 'zone' ? { ...d, pos: a.landmark } : d.role === 'QB' ? { ...d, pos: { x, y: los - 6 } } : d; }) };
   const seen = (s: PlayState) => ({ timeMs: s.timeMs, offense: [{ id: 'o1', pos: { x: x + 12, y: los + 8 }, vel: { x: 0, y: 0 } }], ball: s.ball });
   const looked = (held: number, look: Look['at']): PlayState => {
     const s = { ...s0, timeMs: 5000, qb: { ...s0.qb, move: { x: typeof look === 'number' ? look : 0, y: 0 } } };
@@ -60,18 +62,62 @@ describe('what the zones do about it', () => {
     expect(planEyes(looked(E.stareMs - 50, 1), seen(s0), at, person).jump).toEqual({});
     expect(planEyes(looked(E.stareMs, 1), seen(s0), at, person).jump).toEqual({ d4: 1, d5: 1 });
   });
-  it('a throw the way he looked is broken on sooner, one behind the look later, and awareness quickens both', () => {
-    const d = man(s0, 'd4'), from = { x, y: los - 6 }, right = { x: d.pos.x + 9, y: los + 8 }, left = { x: x - 18, y: los + 8 };
-    const staring = withLooks(s0, [], { jump: { d4: 1 } }), leaning = withLooks(s0, [], { lean: { d4: 2 } }), none = withLooks(s0, []);
-    const ms = (s: PlayState, to: Vec, who = d) => breakMs(who, 150, from, to, 'o1', s, person);
-    expect(ms(none, right)).toBe(150);
-    expect(ms(staring, { ...right, x: x + 9 })).toBeCloseTo(150 * E.jumpFactor);
-    expect(ms(staring, left)).toBeCloseTo(150 * E.fooledFactor);
-    expect(ms(leaning, left)).toBeCloseTo(150 * E.fooledFactor);
-    expect(ms(none, right, { ...d, ratings: { awareness: 99 } })).toBeLessThan(150);
-    expect(ms(none, right, { ...d, ratings: { awareness: 1 } })).toBeGreaterThan(150);
-    expect(longestReactMs(person)).toBeGreaterThanOrEqual(slowestBreakMs(person));
+  it('the men already on the side he points to stay home; the far side comes over', () => {
+    const lean = planEyes(looked(E.stareMs, 1), seen(s0), at, person).lean;
+    expect(lean.get('d4')?.x).toBeCloseTo(E.leanYds);
+    expect(lean.has('d5')).toBe(false);
   });
+  it('a man a person plays neither leans nor uses up the jump', () => {
+    const s = { ...looked(E.stareMs, 'o1'), qb: { ...s0.qb, move: undefined } } as PlayState;
+    const near = planEyes(s, seen(s0), at, on).jump;
+    expect(near).toEqual({ d5: 'o1' });
+    const other = planEyes(s, seen(s0), at, on, (id) => id === 'd5');
+    expect(other.lean.has('d5')).toBe(false);
+    expect(other.jump).not.toHaveProperty('d5');
+  });
+  it('a throw where he looked is seen sooner, one behind the look later', () => {
+    const d = man(s0, 'd4'), from = { x, y: los - 6 }, right = { x: x + 9, y: los + 8 }, left = { x: x - 18, y: los + 8 };
+    expect(lateFactor(d, 0, undefined, from, right, 'o1', person)).toBe(1);
+    expect(lateFactor(d, 0, 1, from, right, 'o1', person)).toBe(E.jumpFactor);
+    expect(lateFactor(d, 0, 1, from, left, 'o1', person)).toBe(E.fooledFactor);
+    expect(lateFactor(d, 0, 'o1', from, left, 'o1', person)).toBe(E.jumpFactor);
+    expect(lateFactor(d, 2, undefined, from, left, 'o1', person)).toBe(E.fooledFactor);
+  });
+  it('he breaks on his own clock from when the ball leaves the hand, quicker the more aware he is', () => {
+    const zoned = at['d4'] as Extract<Assignment, { type: 'zone' }>;
+    const thrown = (ms: number): PlayState => ({ ...s0, timeMs: 5000 + ms, ball: { status: 'inFlight', from: { x, y: los - 6 }, to: { x, y: los + 8 }, targetId: 'o1', style: 'touch', lateral: null, launchMs: 5000, arriveMs: 6000 } });
+    const when = (awareness: number): number => { let ms = -300; while (!sawThrow({ ...man(s0, 'd4'), ratings: { awareness } }, zoned, thrown(ms), person)) ms += 10; return ms; };
+    expect(when(50)).toBe(150);
+    expect(when(99)).toBeLessThan(150);
+    expect(when(1)).toBeGreaterThan(150);
+    expect(when(99)).toBeGreaterThan(0);
+  });
+  it('a flickering thumb is one look, not many', () => {
+    let s: PlayState = withLooks(s0, []);
+    for (let i = 0; i < 40; i++) {
+      s = { ...s, timeMs: 3000 + i * 50, qb: { ...s.qb, move: { x: i % 4 === 3 ? 0 : -0.8, y: 0 } } };
+      s = withLooks(s, noteLook(s, person));
+    }
+    const last = s.defense.cv!.looks.filter((l) => l.at === -1).pop()!;
+    expect(last.sinceMs).toBe(3000);
+    expect(s.defense.cv!.looks.length).toBeLessThanOrEqual(2);
+  });
+});
+
+/** A person's snap, scripted: drift one way, set, throw to the man on the right (or don't). */
+function snapTo(tick: number, throwIt: boolean): PlayState {
+  const cfg = resolveConfig(DEFAULT_GAME_CONFIG, { qb: { policy: 'player' } }, ON, defenseLayer({ packageId: 'nickel', coverage: 'zone', blitzers: 0 }));
+  let s = createPlay(cfg, { seed: 11, down: 1, distance: 10, yardsToGoal: 60 });
+  s = step(step(s, [{ type: 'callPlay', playId: 'curlFlat' }], cfg), [{ type: 'snap' }], cfg);
+  for (let i = 0; i < tick; i++) s = step(s, i < 20 ? [] : i < 40 ? [{ type: 'qbMove', x: -0.7, y: 0 }] : i === 40 && throwIt ? [{ type: 'throw', receiverId: 'o2' }] : [{ type: 'qbMove', x: -0.7, y: 0 }], cfg);
+  return s;
+}
+it('nobody gets a tell from the throw: until the ball leaves his hand the zones move just as if he had kept it', () => {
+  const spots = (s: PlayState) => s.disks.filter((d) => d.side === 'defense' && s.defense.assignments?.[d.id]?.type === 'zone').map((d) => [d.id, d.pos]);
+  const thrown = snapTo(41, true), kept = snapTo(41, false);
+  expect(thrown.ball.status).toBe('inFlight');
+  expect(kept.ball.status).toBe('held');
+  expect(spots(thrown)).toEqual(spots(kept));
 });
 
 /** A person drifts `drift` from 1.0 to 2.0 s, sets, and at 2.4 s throws to the man on the right; how far the nearest defender is when it comes down. */
@@ -99,11 +145,10 @@ function gap(drift: number, eyes: boolean, seeds: number): number {
 }
 
 describe('in play', () => {
-  it('looking them off opens the throw back the other way', { timeout: 120_000 }, () => {
-    expect(gap(-0.7, true, 25)).toBeGreaterThan(gap(-0.7, false, 25) * 1.1);
-  });
-  it('a passer who stands still tells them nothing', () => {
-    expect(gap(0, true, 4)).toBeCloseTo(gap(0, false, 4), 6);
+  it('looking them off opens the throw back the other way; pointing at it closes it', { timeout: 120_000 }, () => {
+    const away = gap(-0.7, true, 25);
+    expect(away).toBeGreaterThan(gap(-0.7, false, 25) * 1.2);
+    expect(away).toBeGreaterThan(gap(0.7, true, 25) * 1.2);
   });
   it('off with the slot: the looks are never kept, and turning only the eyes off leaves the matching', () => {
     const snap = (layer: DeepPartial<LayeredConfig>): PlayState => {

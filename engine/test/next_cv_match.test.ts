@@ -159,8 +159,7 @@ function batch(layer: DeepPartial<LayeredConfig>, coverages: CoverageType[], see
       const config = resolveConfig(DEFAULT_GAME_CONFIG, layer, defenseLayer({ packageId: 'nickel', coverage, blitzers: 0 }));
       const inputs = [{ tick: 0, input: { type: 'callPlay' as const, playId: p.id } }, { tick: 1, input: { type: 'snap' as const } }];
       const r = runPlay({ config, setup: { seed: Math.imul(i, 2654435761) >>> 0, down: 1, distance: 10, yardsToGoal: 60 }, inputs, log: false });
-      // How far back the defense remembers isn't part of the play.
-      out.push({ events: JSON.stringify({ ...r.state, observed: [] }), yards: r.state.result!.yards });
+      out.push({ events: JSON.stringify(r.state), yards: r.state.result!.yards });
     }
   }
   return out;
