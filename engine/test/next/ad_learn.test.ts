@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { adCall, adLayer, adRead, adSnapOf, callDefense, createPlay, DEFAULT_GAME_CONFIG, defenseLayer, resolveConfig, runPlay, step, type AdSnap, type DeepPartial, type DefenseCall, type LayeredConfig, type PlaySetup, type SimEvent } from '../../src';
+import { AD_KINDS } from '../../src/config/next/ad_learn';
 
 const base = DEFAULT_GAME_CONFIG;
 const L = base.next.ad.learn;
@@ -103,15 +104,26 @@ describe('smarter defense: how it plays it', () => {
     expect(l.run!.lbReadMs!).toBeLessThan(cfg.run.lbReadMs);
     expect(l.plays!.biteMs!).toBeGreaterThan(cfg.plays.biteMs);
   });
-  it('sitting on a pass: slower to a run', () => {
-    for (const kind of ['short', 'medium', 'deep', 'fake'] as const) expect(adLayer(read({ kind }), cfg, spot(3))!.run!.lbReadMs!, kind).toBeGreaterThan(cfg.run.lbReadMs);
+  it('sitting on a longer pass or the fake: slower to a run', () => {
+    for (const kind of ['medium', 'deep', 'fake'] as const) expect(adLayer(read({ kind }), cfg, spot(3))!.run!.lbReadMs!, kind).toBeGreaterThan(cfg.run.lbReadMs);
   });
-  it('squatting on the short throws gives up depth behind them; bailing gives up room under', () => {
-    const s = adLayer(read({ kind: 'short' }), cfg, spot(3))!.defense!, d = adLayer(read({ kind: 'deep' }), cfg, spot(3))!.defense!;
+  it('squatting on the short throws gives up depth behind them; staying deep gives up the run', () => {
+    const s = adLayer(read({ kind: 'short' }), cfg, spot(3))!.defense!, d = adLayer(read({ kind: 'deep' }), cfg, spot(3))!;
     expect(s.ballBreak!.underneathReactMs!).toBeLessThan(cfg.defense.ballBreak.underneathReactMs);
     expect(s.zone!.carryYds!).toBeLessThan(cfg.defense.zone.carryYds);
-    expect(d.zone!.deepDepthYds!).toBeGreaterThan(cfg.defense.zone.deepDepthYds);
-    expect(d.man!.cushionYds!).toBeGreaterThan(cfg.defense.man.cushionYds);
+    expect(d.defense!.zone!.deepCushionYds!).toBeGreaterThan(cfg.defense.zone.deepCushionYds);
+    expect(d.run!.secondaryReadMs!).toBeGreaterThan(cfg.run.secondaryReadMs);
+  });
+  it('every number it moves is there, moves, and moves less at half a lean', () => {
+    for (const kind of AD_KINDS) {
+      expect(L.keys[kind].length, kind).toBeGreaterThan(0);
+      const half = adLayer({ ...read({ kind }), key: kind, keyBy: 0.5, side: 0 }, cfg, spot(3))!, full = adLayer({ ...read({ kind }), key: kind, keyBy: 1, side: 0 }, cfg, spot(3))!;
+      for (const { at } of L.keys[kind]) {
+        const v = (o: unknown) => at.split('.').reduce<unknown>((x, k) => (x as Record<string, unknown>)[k], o) as number;
+        expect(Math.abs(v(full) - v(cfg)), at).toBeGreaterThan(Math.abs(v(half) - v(cfg)));
+        expect(Math.sign(v(full) - v(cfg)), at).toBe(Math.sign(v(half) - v(cfg)));
+      }
+    }
   });
   it('leans to the side you favour of your formation, flipped or not', () => {
     const yds = (side: -1 | 0 | 1, mirror: boolean) => adLayer(read({ side }), resolveConfig(base, ON, { formation: { mirror } }), spot(3))?.defense?.shade?.yds ?? 0;
@@ -175,7 +187,7 @@ describe('smarter defense: what goes on film', () => {
 
 describe('smarter defense: off means off', () => {
   it('the numbers in the config change no snap while the switch is off, nor by being on alone', () => {
-    const odd: DeepPartial<LayeredConfig> = { next: { ad: { learn: { maxSwap: 1, keys: { shadeYds: 9 } } } } };
+    const odd: DeepPartial<LayeredConfig> = { next: { ad: { learn: { maxSwap: 1, shadeYds: 9 } } } };
     for (const p of ['power', 'slants', 'paBoot']) for (let i = 1; i <= 8; i++) {
       expect(snap(p, i, [odd]).state).toEqual(snap(p, i).state);
       expect(snap(p, i, [ON]).state).toEqual(snap(p, i).state);

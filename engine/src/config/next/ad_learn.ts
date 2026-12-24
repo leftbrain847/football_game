@@ -7,6 +7,9 @@ export type AdKind = (typeof AD_KINDS)[number];
 /** EPA a snap each kind of play (in `AD_KINDS` order) makes against a call. */
 export type AdHeld = readonly [run: number, short: number, medium: number, deep: number, fake: number];
 
+/** One number of the engine's config (`at`, its dotted path) moved: multiplied by `times`, then `add` added. */
+export interface AdMove { at: string; times?: number; add?: number }
+
 /** What the defense learns from your calls in this game (`sim/next/ad_learn.ts`). */
 export interface AdLearnConfig {
   /** Snaps of film kept, and how many it takes for one to count half (recent calls weigh more). */
@@ -23,6 +26,8 @@ export interface AdLearnConfig {
   /** A swap's draw: weight = the coordinator's odds × e^(`perEpa` × EPA saved); no call falls under `menuFloor` of the menu. */
   perEpa: number;
   menuFloor: number;
+  /** Calls made to stop the run: a defense keying on a pass never leans further into them, whatever `holds` says. */
+  runCalls: readonly CoverageType[];
   /** Air yards past the line: under `shortAirYds` is a short throw, from `deepAirYds` a deep one. */
   shortAirYds: number;
   deepAirYds: number;
@@ -34,29 +39,17 @@ export interface AdLearnConfig {
   sideFull: number;
   /** A concept called `times` in your last `window` snaps is a pet play: its kind is keyed on by `extra` more. */
   pet: { window: number; times: number; extra: number };
-  /** How it plays what it keys on, at a full lean; each has its price. */
-  keys: {
-    /** On the run: linebackers read it this much sooner, and bite this much longer on a fake. */
-    run: { readFaster: number; biteLonger: number };
-    /** On any pass: linebackers read a run this much later. */
-    pass: { readSlower: number };
-    /** On the fake: they bite this much shorter. */
-    fake: { biteShorter: number };
-    /** On the short game: underneath men break sooner and from further, sit shallower and carry less (the window behind them). */
-    short: { reactFaster: number; rangeYds: number; shallowerYds: number; carryLessYds: number };
-    /** On the middle distance: underneath men drop deeper and break from further (the flats and drags are free). */
-    medium: { deeperYds: number; rangeYds: number };
-    /** On the deep ball: deep men and man cushions back off (room underneath). */
-    deep: { deeperYds: number; cushionYds: number; manCushionYds: number };
-    /** On a side: the whole defense lines up this far over (the engine holds it to `defense.shade.maxYds`); the other side is light. */
-    shadeYds: number;
-  };
+  /**
+   * How it plays what it keys on at a full lean (a part lean goes part of the way): numbers of the snap's own config,
+   * moved. Every key has its price, measured in docs/decisions/next_ad.md.
+   */
+  keys: Record<AdKind, readonly AdMove[]>;
+  /** On a side: the whole defense lines up this far over (the engine holds it to `defense.shade.maxYds`); the other side is light. */
+  shadeYds: number;
   /** What each call allows, without and with a blitzer. Measured: see docs/decisions/next_ad.md. */
   holds: Record<CoverageType, readonly [AdHeld, AdHeld]>;
   salt: number;
 }
-
-const Z: AdHeld = [0, 0, 0, 0, 0];
 
 export const DEFAULT_AD_LEARN: AdLearnConfig = {
   window: 40,
@@ -67,6 +60,7 @@ export const DEFAULT_AD_LEARN: AdLearnConfig = {
   maxSwap: 0.65,
   perEpa: 6,
   menuFloor: 0.02,
+  runCalls: ['runBlitz'],
   shortAirYds: 7,
   deepAirYds: 16,
   sideYds: { run: 1.5, pass: 3 },
@@ -75,14 +69,69 @@ export const DEFAULT_AD_LEARN: AdLearnConfig = {
   sideFull: 0.7,
   pet: { window: 10, times: 4, extra: 0.35 },
   keys: {
-    run: { readFaster: 0.7, biteLonger: 0.8 },
-    pass: { readSlower: 0.8 },
-    fake: { biteShorter: 0.6 },
-    short: { reactFaster: 0.5, rangeYds: 2, shallowerYds: 1.5, carryLessYds: 3 },
-    medium: { deeperYds: 2, rangeYds: 1 },
-    deep: { deeperYds: 3, cushionYds: 1.5, manCushionYds: 1.5 },
-    shadeYds: 2,
+    // A safety comes down, the backers are up and everyone fills at once: less for the run, more behind them.
+    run: [
+      { at: 'formation.defenseAlignment.safetyDepthYds', add: -2 },
+      { at: 'formation.defenseAlignment.lbDepthYds', add: -0.5 },
+      { at: 'run.secondaryReadMs', times: 0.7 },
+      { at: 'run.lbReadMs', times: 0.7 },
+      { at: 'plays.biteMs', times: 1.7 },
+    ],
+    // Corners sit on the quick throw and break early; what runs behind them has room.
+    short: [
+      { at: 'formation.defenseAlignment.cbDepthYds', add: -2 },
+      { at: 'defense.man.cushionYds', add: -1 },
+      { at: 'defense.ballBreak.underneathReactMs', times: 0.4 },
+      { at: 'defense.ballBreak.underneathRangeYds', add: 2 },
+      { at: 'defense.zone.underneathDepthYds', add: -1.8 },
+      { at: 'defense.zone.carryYds', add: -3 },
+    ],
+    // Everyone reads the passer and drives on the throw a beat sooner; the box is light and late to a run.
+    medium: [
+      { at: 'defense.ballBreak.underneathReactMs', times: 0.4 },
+      { at: 'defense.ballBreak.deepReactMs', times: 0.6 },
+      { at: 'defense.match.leadS', add: 0.3 },
+      { at: 'formation.defenseAlignment.cbDepthYds', add: 1.5 },
+      { at: 'formation.defenseAlignment.lbDepthYds', add: 1.5 },
+      { at: 'formation.defenseAlignment.safetyDepthYds', add: 2 },
+      { at: 'run.lbReadMs', times: 1.8 },
+      { at: 'run.secondaryReadMs', times: 1.5 },
+    ],
+    // The deep men stay on top and see the ball leave; the box is light and late to a run.
+    deep: [
+      { at: 'defense.ballBreak.deepReactMs', times: 0.4 },
+      { at: 'defense.zone.deepCushionYds', add: 2 },
+      { at: 'formation.defenseAlignment.lbDepthYds', add: 1.5 },
+      { at: 'formation.defenseAlignment.safetyDepthYds', add: 2 },
+      { at: 'run.lbReadMs', times: 1.8 },
+      { at: 'run.secondaryReadMs', times: 1.5 },
+    ],
+    // Nobody steps up for the fake and the deep men stay home: so a real run gets a head start.
+    fake: [
+      { at: 'plays.biteMs', times: 0.3 },
+      { at: 'defense.ballBreak.deepReactMs', times: 0.5 },
+      { at: 'defense.ballBreak.underneathReactMs', times: 0.5 },
+      { at: 'formation.defenseAlignment.lbDepthYds', add: 1.5 },
+      { at: 'formation.defenseAlignment.safetyDepthYds', add: 2 },
+      { at: 'run.lbReadMs', times: 1.8 },
+      { at: 'run.secondaryReadMs', times: 1.5 },
+    ],
   },
-  holds: { zone: [Z, Z], cover3: [Z, Z], man: [Z, Z], hybrid: [Z, Z], cover1: [Z, Z], quarters: [Z, Z], sink: [Z, Z], trap: [Z, Z], runBlitz: [Z, Z], tampa: [Z, Z], poach: [Z, Z] },
+  shadeYds: 2,
+  // Every base play against every call, 150 snaps each (`SNAPS=150 npm run tune -- test/realism/matrix`, 2026-12-23): the
+  // engine's own QB throwing, neutral league lineups, no difficulty. Averaged over the plays of a kind.
+  holds: {
+    zone: [[0.26, 0.12, 0.17, 0.23, -0.05], [0.08, 0.38, 0.64, 0.37, 0.06]],
+    cover3: [[0.15, 0.08, 0.08, -0.16, -0.01], [0.05, 0.3, 0.28, -0.34, -0.18]],
+    man: [[-0.07, 0.09, 0.37, 0.01, 0.59], [-0.28, 0.32, 0.47, 0.05, 0.1]],
+    hybrid: [[-0.05, 0.15, 0.37, 0.06, 0.53], [0.07, 0.42, 0.54, 0.8, 0.14]],
+    cover1: [[-0.14, 0.03, 0.07, 0.02, 0.66], [-0.05, 0.32, 0.47, 0.24, 0.33]],
+    quarters: [[0.18, 0.18, 0.05, -0.24, 0.75], [0.21, 0.56, 0.49, -0.36, -0.2]],
+    sink: [[0.14, 0.24, 0.0, -0.02, 0.16], [-0.02, 0.35, 0.44, 0.08, -0.01]],
+    trap: [[0.26, 0.22, 0.22, 0.32, 0.67], [0.08, 0.47, 0.64, 0.43, 0.24]],
+    runBlitz: [[-0.3, 0.02, 0.12, -0.38, 0.56], [-0.27, 0.3, 0.4, -0.49, -0.16]],
+    tampa: [[-0.05, 0.17, 0.14, -0.55, 0.27], [-0.09, 0.6, 0.63, 0.0, 0.05]],
+    poach: [[0.0, 0.12, -0.23, -0.29, 0.36], [0.1, 0.51, 0.04, -0.39, -0.21]],
+  },
   salt: 0x51ed270b,
 };

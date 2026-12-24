@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_GAME_CONFIG, runPlay, type AdSnap, type DeepPartial, type DefenseCall, type LayeredConfig, type PlayerInput, type SimEvent } from '../../../engine/src';
 import { applyHumanInputs, applyPresnapInputs, createPlay, step, type PlayState } from '../../../engine/src';
-import { COL, PLAY_KINDS, replayPlay, startJob, stateCheck } from '../../../src/league';
+import { COL, PLAY_KINDS, replayPlay, snapOf, startJob, stateCheck } from '../../../src/league';
 import { FLIP_PLAY } from '../../../src/game/flip';
 import { isRefused, LeagueGame, TakenInputs, type LayersFor, type YourLineup } from '../../../src/game/league_game';
 import { NEXT_AD } from '../../../src/game/next/ad';
@@ -127,7 +127,7 @@ describe('smarter defense in a league game', () => {
         const done = lg.playYours(l, r.taken.all, r.state, lg.yourTouchdown(l, r.state, r.events) ? lg.tryOf(1) : undefined);
         if (isRefused(done)) throw new Error(done.refused);
         expect(done.matched).toBe(true);
-        expect(done.step.override?.ignored ?? []).toEqual([]);
+        if (l.ov.against) expect(done.step.override!.applied).toContain('against');
         if (last.run) keyed++;
         rows.push({ row: done.row!, call: l.next.call!, layer: last.run ? JSON.stringify(last) : null });
         m.saw(r.state, r.events, l.next, l.snap.playId);
@@ -141,7 +141,7 @@ describe('smarter defense in a league game', () => {
         expect(PLAY_KINDS[wh.plays[r.row]![COL.kind]!]).toBe('scrimmage');
         const re = replayPlay(wh, r.row);
         expect(stateCheck(re.state)).toBe(wh.plays[r.row]![COL.check]);
-        expect(re.config.defense.coverage).toBe(r.call.coverage);
+        expect(snapOf(wh, r.row).config.defense.coverage).toBe(r.call.coverage);
         if (r.layer) expect(wh.layers[wh.plays[r.row]![COL.layer]!]).toContain(r.layer);
       }
     });

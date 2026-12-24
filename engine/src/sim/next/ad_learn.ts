@@ -17,7 +17,7 @@ import type { GameConfig, LayeredConfig, ResolvedConfig } from '../../config/gam
 import { AD_KINDS, type AdKind, type AdLearnConfig } from '../../config/next/ad_learn';
 import type { DefenseCall } from '../../config/plays';
 import * as det from '../../math/det';
-import type { DeepPartial } from '../../math/merge';
+import { atPath, deepMerge, type DeepPartial } from '../../math/merge';
 import { pickWeighted } from '../../math/pickWeighted';
 import { drawer } from '../../math/rng';
 import { yardageBand } from '../../series/callers';
@@ -143,6 +143,7 @@ export function adCall(film: readonly AdSnap[], situation: Pick<Situation, 'dist
       const held = L.holds[coverage][blitzers > 0 ? 1 : 0];
       let gain = 0;
       AD_KINDS.forEach((k, i) => { gain -= (read.share[k] - read.usual[k]) * (held[i] ?? 0); });
+      if (read.key !== 'run' && L.runCalls.includes(coverage)) gain = Math.min(0, gain);
       const prior = Math.max(odds[coverage], L.menuFloor * total) * (c.blitzers > 0 ? (blitzers > 0 ? c.blitzChance[band] : 1 - c.blitzChance[band]) : 1);
       menu.push({ coverage, blitzers, w: prior * det.exp(L.perEpa * gain) });
     }
@@ -156,35 +157,18 @@ export function adCall(film: readonly AdSnap[], situation: Pick<Situation, 'dist
  * snap, so a difficulty's numbers are scaled, not replaced). Null: nothing to key on.
  */
 export function adLayer(read: AdRead, config: ResolvedConfig, setup: PlaySetup): DeepPartial<LayeredConfig> | null {
-  const L: AdLearnConfig = config.next.ad.learn, K = L.keys, D = config.defense, n = (v: number) => Math.round(v * 1000) / 1000;
-  const defense: DeepPartial<LayeredConfig['defense']> = {}, out: DeepPartial<LayeredConfig> = {};
-  const by = read.keyBy;
-  if (read.key === 'run') {
-    // Sitting on the run: the backers are gone at the snap, and they go for the fake too.
-    out.run = { lbReadMs: n(config.run.lbReadMs * (1 - K.run.readFaster * by)) };
-    out.plays = { biteMs: n(config.plays.biteMs * (1 + K.run.biteLonger * by)) };
-  } else if (read.key !== null) {
-    // Sitting on the pass: the backers are slow to a run.
-    out.run = { lbReadMs: n(config.run.lbReadMs * (1 + K.pass.readSlower * by)) };
-    if (read.key === 'fake') out.plays = { biteMs: n(config.plays.biteMs * (1 - K.fake.biteShorter * by)) };
-    if (read.key === 'short') {
-      // Squatting: they drive on the quick throw, and what runs behind them is open.
-      defense.ballBreak = { underneathReactMs: n(D.ballBreak.underneathReactMs * (1 - K.short.reactFaster * by)), underneathRangeYds: n(D.ballBreak.underneathRangeYds + K.short.rangeYds * by) };
-      defense.zone = { underneathDepthYds: n(D.zone.underneathDepthYds - K.short.shallowerYds * by), carryYds: n(D.zone.carryYds - K.short.carryLessYds * by) };
-    } else if (read.key === 'medium') {
-      // Walling the digs and crossers: deeper drops, the flats and drags are free.
-      defense.zone = { underneathDepthYds: n(D.zone.underneathDepthYds + K.medium.deeperYds * by) };
-      defense.ballBreak = { underneathRangeYds: n(D.ballBreak.underneathRangeYds + K.medium.rangeYds * by) };
-    } else if (read.key === 'deep') {
-      // Bailing: nothing over the top, more room underneath.
-      defense.zone = { deepDepthYds: n(D.zone.deepDepthYds + K.deep.deeperYds * by), deepCushionYds: n(D.zone.deepCushionYds + K.deep.cushionYds * by) };
-      defense.man = { cushionYds: n(D.man.cushionYds + K.deep.manCushionYds * by) };
+  const L: AdLearnConfig = config.next.ad.learn, n = (v: number) => Math.round(v * 1000) / 1000;
+  let out: DeepPartial<LayeredConfig> = {};
+  if (read.key !== null) {
+    for (const m of L.keys[read.key]) {
+      const v = m.at.split('.').reduce<unknown>((o, k) => (o as Record<string, unknown> | undefined)?.[k], config);
+      if (typeof v !== 'number') throw new Error(`smarter defense: no number at ${m.at}`);
+      out = deepMerge(out, atPath(m.at, n(v * (1 + ((m.times ?? 1) - 1) * read.keyBy) + (m.add ?? 0) * read.keyBy)) as DeepPartial<LayeredConfig>);
     }
   }
   const { spotX, spots } = presnapSpots(config, setup);
   const strong = strongSideOf({ disks: spots as unknown as PlayState['disks'], spotX, ...(config.formation.mirror ? { mirror: true as const } : {}) });
   const lean = Math.abs(read.side) < L.sideFrom ? 0 : Math.max(-1, Math.min(1, read.side / L.sideFull));
-  if (lean !== 0) defense.shade = { yds: n(D.shade.yds + lean * strong * K.shadeYds) };
-  if (Object.keys(defense).length) out.defense = defense;
+  if (lean !== 0) out = deepMerge(out, { defense: { shade: { yds: n(config.defense.shade.yds + lean * strong * L.shadeYds) } } });
   return Object.keys(out).length ? out : null;
 }
