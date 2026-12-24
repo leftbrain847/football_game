@@ -4,7 +4,8 @@
  * three.js draws every shadow with one depth material. It keeps one shader choice per material, and a skinned mesh (the
  * body) needs another than a rigid one (the helmet), so with 22 men it worked the shader out again for nearly every
  * mesh of every frame: the biggest single cost of a frame's own work (measured 2026-12-23, docs/decisions/smoothness.md).
- * A second depth material of the same settings, on the skinned meshes only, leaves each with one shader for good.
+ * A second depth material of the same settings, on the skinned meshes only, leaves each with one shader (but for the one man
+ * a replay's close look gives a face: his body morphs and his gear doesn't).
  */
 import * as THREE from 'three';
 
