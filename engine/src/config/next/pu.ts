@@ -16,6 +16,8 @@ export interface NextPuConfig {
     reckon: number;
     /** Added to `reckon` per unit of awareness (−1 to 1), held to 0–1. */
     reckonPerAwareness: number;
+    /** From this near, yd, his allowance grows to all of it as he closes (0 = never). A cut still fools him: this is only how far on he puts the run he saw. */
+    liveYds: number;
     /** Nobody aims further ahead than this, s (a man who can't catch him runs to cut him off there). */
     horizonS: number;
     /** A man running the wrong way gets there later: seconds per radian he must turn. */
@@ -111,7 +113,7 @@ export interface NextPuConfig {
 
 export const DEFAULT_NEXT_PU: NextPuConfig = {
   enabled: false,
-  read: { awareness: 0.3, reckon: 0.8, reckonPerAwareness: 0.25, horizonS: 3, turnSPerRad: 0.18 },
+  read: { awareness: 0.3, reckon: 0.8, reckonPerAwareness: 0.25, liveYds: 5, horizonS: 3, turnSPerRad: 0.18 },
   team: { forceYds: 0.4, squeezeYds: 0.8, sameSideS: 0.6, sideYds: 3, keepS: 0.5 },
   cutback: { minAcrossYps: 2.5, keepShare: 0.5, behindYds: 3, averageShare: 0.5, maxAcrossYds: 14 },
   lane: { laterS: 0.12, fanYds: 4 },

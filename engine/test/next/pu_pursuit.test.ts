@@ -94,6 +94,19 @@ describe('the angle', () => {
     expect(pointOf(smart, 'd0').y).toBeGreaterThan(pointOf(slow, 'd0').y + 0.5);
     expect(pursuitReactMs(smart.disks[1]!, smart, on)).toBeLessThan(pursuitReactMs(slow.disks[1]!, slow, on));
   });
+  it('up close he goes for where the carrier is now; further off a poor reader still aims behind him', () => {
+    const old = fullConfig({ next: { pu: { enabled: true, read: { liveYds: 0 } } } });
+    const gain = (at: V): number => {
+      const s = field(on, UP, [{ at, awareness: 5 }, { at: { x: 26, y: 70 } }]);
+      return pointOf(s, 'd0').y - pointOf(s, 'd0', old).y;
+    };
+    expect(gain({ x: 28, y: 40.5 })).toBeGreaterThan(0.2);
+    expect(gain({ x: 26 + P.read.liveYds + 1, y: 41 })).toBeCloseTo(0, 6);
+    // A cut he hasn't seen still fools him there: he goes on along the old line.
+    const s = field(on, { x: 6, y: 5 }, [{ at: { x: 28, y: 42 } }, { at: { x: 26, y: 70 } }]);
+    const cut: PlayState = { ...s, disks: s.disks.map((d) => (d.side === 'offense' ? { ...d, vel: { x: -6, y: 5 } } : d)) };
+    expect(pointOf(cut, 'd0')).toEqual(pointOf(s, 'd0'));
+  });
   it('a cut is chased on the old line until he has seen it', () => {
     const s = field(on, { x: 6, y: 5 }, [{ at: { x: 36, y: 46 } }, { at: { x: 26, y: 70 } }]);
     const cut: PlayState = { ...s, disks: s.disks.map((d) => (d.side === 'offense' ? { ...d, vel: { x: -6, y: 5 } } : d)) };

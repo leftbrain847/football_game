@@ -5,6 +5,7 @@
  * readFigureAssets / readMotionLibrary carry no request code, so the Play build works offline. This chunk loads only
  * when the first portrait or real player is drawn.
  */
+import { applyEngineLook } from './engine_look';
 import body from '3d_engine/kits/football/assets/players/body.gltf?gz';
 import bodyBin from '3d_engine/kits/football/assets/players/body.bin?gz';
 import morphs from '3d_engine/kits/football/assets/players/body.morphs.json?gz';
@@ -15,6 +16,8 @@ import light from '3d_engine/kits/football/assets/players/skin_light.webp?inline
 import medium from '3d_engine/kits/football/assets/players/skin_medium.webp?inline';
 import dark from '3d_engine/kits/football/assets/players/skin_dark.webp?inline';
 import normal from '3d_engine/kits/football/assets/players/skin_normal.webp?inline';
+
+applyEngineLook();
 
 export const SKINS = { light, medium, dark };
 export const NORMAL = normal;
