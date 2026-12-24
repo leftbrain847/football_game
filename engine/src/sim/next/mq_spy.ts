@@ -4,6 +4,7 @@
  * and mirrors the passer, and comes for him once he sees him leave; the grass he left is the throw that beats it.
  * With nobody in an underneath zone (straight man) there is no spy. A defense a person calls plays only what he called. Pure; the play's own rolls are untouched.
  */
+import { techniquesOf } from '../../config/defense';
 import type { ResolvedConfig } from '../../config/game';
 import { nextFloat } from '../../math/rng';
 import type { Vec } from '../../math/vec';
@@ -49,7 +50,9 @@ export function answerTick(state: PlayState, config: ResolvedConfig): PlayState 
   if (!A.enabled || state.mqAnswer || state.phase !== 'live' || state.call.type !== 'pass' || state.yac || !state.defense.assignments) return state;
   const qb = holder(state);
   if (!qb) return state;
-  const spy = !state.human && draw(state.rng) < answerChance(qb, config) ? spyOf(state) : null;
+  // (A run blitz sells out: its linebackers have no one to spare.)
+  const sold = techniquesOf(config, config.defense.coverage).runBlitz;
+  const spy = !state.human && !sold && draw(state.rng) < answerChance(qb, config) ? spyOf(state) : null;
   return { ...state, mqAnswer: { spyId: spy?.id ?? null } };
 }
 
