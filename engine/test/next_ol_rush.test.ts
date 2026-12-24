@@ -121,6 +121,80 @@ describe('a rush with a plan (next.ol.rush)', () => {
     expect(rate(500)).toBeGreaterThan(rate(0) * 1.2);
   });
 
+  it('when the counter comes is drawn each snap, the same way on both sides', () => {
+    const cfg = cfgOf(PLAIN);
+    const of = (id: string) => Array.from({ length: 300 }, (_, i) => snapOf(cfg, i + 1).line!.plan!.counterMs[id]!);
+    const mean = (x: number[]) => x.reduce((a, b) => a + b, 0) / x.length;
+    const left = of('d0'), right = of('d3');
+    expect(new Set(left).size).toBeGreaterThan(250);
+    expect(Math.abs(mean(left) - mean(right))).toBeLessThan(50);
+  });
+
+  it('an aware blocker reads the counter', () => {
+    const sheds = (awareness: number, counterRead: number) => {
+      const cfg = cfgOf({ ...PLAIN, moves: { counterRead } }, 0, LONG);
+      let n = 0;
+      for (let seed = 1; seed <= 200; seed++) {
+        let s = snapOf(cfg, seed, (d) => (d.role === 'OL' ? { ...d, ratings: { ...d.ratings, awareness } } : d));
+        while (s.phase === 'live' && s.timeMs - s.snapTimeMs! < 2400) { s = step(s, [], cfg); n += s.events.filter((e) => e.type === 'shed').length; }
+      }
+      return n;
+    };
+    expect(sheds(10, 0.5)).toBeGreaterThan(sheds(97, 0.5) * 1.2);
+    expect(sheds(10, 0)).toBe(sheds(97, 0));
+  });
+
+  it('a block slides the way the move goes: out on a speed rush, in on the counter', () => {
+    const out = (across: number) => {
+      const phase = { acrossYdsPerS: across };
+      const cfg = cfgOf({ ...PLAIN, moves: { phases: { power: phase, speed: phase, bull: phase } } }, 0, LONG);
+      let sum = 0, n = 0;
+      for (let seed = 1; seed <= 30; seed++) {
+        let s = snapOf(cfg, seed);
+        while (s.phase === 'live' && s.timeMs - s.snapTimeMs! < 1100) s = step(s, [], cfg);
+        for (const id of ['d1', 'd2']) { const d = at(s, id); sum += (d.pos.x - s.spotX) * Math.sign(d.home.x - s.spotX); n++; }
+      }
+      return sum / n;
+    };
+    expect(out(1)).toBeGreaterThan(out(0) + 0.2);
+    expect(out(-1)).toBeLessThan(out(0) - 0.2);
+  });
+
+  it('passing off: a double team gives up a man, and nobody jumps across', () => {
+    const cfg = cfgOf({ stunts: { chance: 1 } }, 0, LONG);
+    let passed = 0;
+    for (let seed = 1; seed <= 80; seed++) {
+      let s = snapOf(cfg, seed);
+      while (s.phase === 'live' && s.timeMs - s.snapTimeMs! < 2600) {
+        const was = s;
+        s = step(s, [], cfg);
+        const off = eventOf(s, 'passOff');
+        if (!off) continue;
+        passed++;
+        const pair = was.line!.engagements.find((e) => e.blockerIds.includes(off.blockerId))!.blockerIds;
+        expect(pair).toHaveLength(2);
+        const stays = pair.find((id) => id !== off.blockerId)!;
+        expect(s.line!.assignments[off.blockerId]).toBe(off.rusherId);
+        expect(Math.hypot(at(s, stays).pos.x - at(was, stays).pos.x, at(s, stays).pos.y - at(was, stays).pos.y)).toBeLessThan(0.65);
+      }
+    }
+    expect(passed).toBeGreaterThan(30);
+  });
+
+  it('one late blitzer at most, and no likelier with more of them called', () => {
+    const cfgs = [1, 2, 3].map((b) => cfgOf({ stunts: { chance: 0 }, delay: { chance: 0.25 } }, b));
+    for (const cfg of cfgs) {
+      let n = 0;
+      for (let seed = 1; seed <= 400; seed++) {
+        const late = Object.keys(snapOf(cfg, seed).line!.plan!.late).length;
+        expect(late).toBeLessThanOrEqual(1);
+        n += late;
+      }
+      expect(n / 400).toBeGreaterThan(0.17);
+      expect(n / 400).toBeLessThan(0.33);
+    }
+  });
+
   it('never plans for the man you control, and hands him over mid-stunt', () => {
     const cfg = cfgOf(ENDS_IN, 0, LONG);
     let s = createPlay(cfg, { seed: 4, down: 1, distance: 10, yardsToGoal: 60 });
