@@ -15,6 +15,7 @@ import { observedAt } from '../observe';
 import { ratingDelta } from '../ratings';
 import { compareIds, diskOf, type Engagement, type LineState, type PlayState, type Stone } from '../state';
 import type { SteerCommand } from '../steering';
+import { alleyCommand, finishCommand } from './rf2_alley';
 
 /** A gap: the blockers either side of it (`null` = the outside), and where it was at the snap. */
 export interface RfGap { left: string | null; right: string | null; x: number }
@@ -232,6 +233,9 @@ function orderOf(state: PlayState, d: Stone, config: ResolvedConfig): SteerComma
     if (state.timeMs < rf.readAt[d.id]! || (carried && ball.y > los + C.post.untilYds)) return null;
     return { type: 'seek', point: { x: ball.x, y: Math.max(los, ball.y) + C.post.overYds * near }, speed, arrive: true };
   }
+  // A run outside: the safety coming up has the alley (`rf.alley`, rf2_alley.ts).
+  const alley = finishCommand(state, d, speed, config) ?? alleyCommand(state, d, key, speed, config);
+  if (alley) return alley;
   if (declared(state, ball, config)) return null;
   // The ball is outside the last blocker, or about to be: whoever has that edge stays outside it, everyone else runs to it.
   const last = rf.gaps.length - 1, soon = ball.x + (carried ? key.vel.x * C.edge.seeS : 0);

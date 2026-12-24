@@ -1,3 +1,5 @@
+import { DEFAULT_NEXT_ALLEY, type NextAlleyConfig } from './rf2_alley';
+
 /** Run defense (lane RF of docs/away/queue.md). Gap fits, force and spill, linebackers who shed. Off by default: with `enabled` false nothing here is read. */
 export interface NextRfConfig {
   enabled: boolean;
@@ -27,6 +29,8 @@ export interface NextRfConfig {
   shed: { factor: number; perShedding: number; acrossYds: number; depthYds: number };
   /** The last safety keeps this far over the ball (less near the goal) until it is `untilYds` past the line. */
   post: { overYds: number; untilYds: number };
+  /** A safety fills inside the corner on a run outside (lane RF2). */
+  alley: NextAlleyConfig;
 }
 
 export const DEFAULT_NEXT_RF: NextRfConfig = {
@@ -41,4 +45,5 @@ export const DEFAULT_NEXT_RF: NextRfConfig = {
   edge: { outsideYds: 3, hipYds: 0.4, upfieldYds: 1, leadS: 0.35, seeS: 0.4, cornerYds: 2.5, closeYds: 3.5 },
   shed: { factor: 1.5, perShedding: 0.6, acrossYds: 1.6, depthYds: 2.5 },
   post: { overYds: 8, untilYds: 3 },
+  alley: DEFAULT_NEXT_ALLEY,
 };
