@@ -76,6 +76,8 @@ export interface CellSpec {
   blitzers?: number;
   level?: DifficultyId;
   features?: string;
+  /** What you say at the line, every snap (a feature's own pre-snap inputs; an engine without them ignores them). Costs a tick, so compare with `() => []`. */
+  atLine?: (s: PlayState) => PlayerInput[];
   /** More layers, last (a config to try). */
   extra?: DeepPartial<LayeredConfig>;
 }
@@ -116,6 +118,7 @@ export function playSnap(c: CellSpec, i: number, seed: number): { g: GameState; 
   };
   const me = c.defend ? defenderFor(c.defend, s, config) : null;
   go([{ type: 'callPlay', playId: c.playId }, ...(me ? [{ type: 'controlDefender' as const, defenderId: me }] : [])]);
+  if (c.atLine) go(c.atLine(s));
   go([{ type: 'snap' }]);
   for (let k = 0; k < 1500 && s.phase === 'live'; k++) go(script(s, config));
   return { g, config, end: s, events, inputs };
