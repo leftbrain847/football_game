@@ -82,7 +82,8 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Nothing merged yet.
 
 ### WX
-- Nothing merged yet.
+- Weather (`next.wx.weather`, own switch `on`; `sim/next/wx_weather.ts`): `gameSky(seed)` picks one sky a game (62% clear), `weatherLayer` makes a snap's layer (wind and spiral go through `qb.wind`/`qb.flight`, turned round for team 1; a league that sets its own keeps it). Hooks: `cached()` in `sim/diskParams.ts` (footing, hands), the fumble chance in `sim/yac.ts`. Test: `engine/test/next_wx_weather.test.ts`.
+- Not yet: kicks resolved between snaps (`aiKick`, extra points, league kicks) feel no weather.
 
 ### AN
 - Nothing merged yet.

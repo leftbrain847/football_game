@@ -44,8 +44,8 @@ export const DEFAULT_NEXT_WEATHER: NextWeatherConfig = {
   strength: 0,
   effects: {
     clear: NONE,
-    rain: { accel: 0.1, turn: 0.16, speed: 0.02, hands: 0.1, fumble: 0.9, spiral: 0.1, thinAir: 0, windYdsPerS: 3 },
-    snow: { accel: 0.18, turn: 0.24, speed: 0.05, hands: 0.07, fumble: 0.6, spiral: 0.06, thinAir: 0, windYdsPerS: 3 },
+    rain: { accel: 0.1, turn: 0.16, speed: 0.02, hands: 0.12, fumble: 0.6, spiral: 0.1, thinAir: 0, windYdsPerS: 3 },
+    snow: { accel: 0.18, turn: 0.24, speed: 0.05, hands: 0.07, fumble: 0.4, spiral: 0.06, thinAir: 0, windYdsPerS: 3 },
     wind: { ...NONE, windYdsPerS: 11 },
     heat: { ...NONE, hands: 0.02, fumble: 0.2, thinAir: 0.08 },
   },

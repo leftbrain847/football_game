@@ -22,7 +22,7 @@ export const WEATHER_WORDS = {
   /** Miles an hour in a yard a second. */
   mphPerYdS: 2.045,
   /** Below this a breeze isn't worth a word. */
-  sayWindMph: 5,
+  sayWindMph: 8,
   sky: {
     clear: '',
     rain: 'Rain: wet ball, slippery cuts',
