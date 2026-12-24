@@ -154,7 +154,7 @@ export const DEFAULT_NEXT_KI_RETURNS: NextKiReturnsConfig = {
     coreFreeChance: 0.2,
     freeMs: 2500,
     lead: { gapYds: 9, jitterYds: 3, angleYds: 5 },
-    onHim: { chance: 0.12, gapYds: 4 },
+    onHim: { chance: 0, gapYds: 4 },
     trailYds: 7,
     second: { men: 4, gapYds: 17 },
     third: { gapYds: 27 },

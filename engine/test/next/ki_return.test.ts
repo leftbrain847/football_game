@@ -180,7 +180,8 @@ describe('played returns', () => {
     // Long enough to play: the median punt return runs about 1.8 s.
     expect(punts.secs).toBeGreaterThan(1.6);
     expect(punts.secs).toBeLessThan(3);
-    expect(punts.short).toBeGreaterThan(20);
+    // The first man is never right on him as it lands (a punt like that is fair caught), so a return of nothing is rare.
+    expect(punts.short).toBeLessThan(40);
     expect(punts.long).toBeGreaterThan(5);
     expect(punts.tds).toBeLessThanOrEqual(4);
     const kicks = run(kickSpec);
