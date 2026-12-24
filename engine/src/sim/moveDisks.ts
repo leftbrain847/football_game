@@ -21,8 +21,8 @@ export function moveDisks(state: PlayState, config: ResolvedConfig, advanceMs = 
   // While the passer holds the ball the trenches steer the protectors and the rushers.
   const trenches = lineCommands(state, config);
   // An option's key (`sim/next/pb_option.ts`) has his own orders.
-  const read = state.option ? optionCommands(state, config) : null;
-  const line = read ? { ...trenches, ...read } : trenches;
+  const keyed = state.option ? optionCommands(state, config) : null;
+  const line = keyed ? { ...trenches, ...keyed } : trenches;
   // The person's defender, while he steers him (or after he went up for the ball); `null` leaves him to the AI.
   const human = humanCommand(state, config);
   const humanId = human ? state.human?.id : undefined;
