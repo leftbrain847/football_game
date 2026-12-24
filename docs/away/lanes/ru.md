@@ -33,6 +33,13 @@
 
 For TQ and RF: the engine's inside zone is too good with 10 on (runs of 10+ go from 19% to 40%). Its linebackers over-run the bounce; that flow is RF's.
 
+## With the other lanes (measured 21:40)
+
+- **RF's fits cure it.** `rf-run_fits` plus everything of RU's: inside zone for the engine's back 4.09, all runs 3.54 (scripted thumb 4.49), and cutting back when the man at the hole chases still gains more (6.13 against 5.20). That is a little low for runs. For TQ, once both are on main: `next.ru.lanes.moveYdsPerS` 2 (from 1.3) gives 3.72 and 5.34.
+- **All features in `in-all_features` at 21:31, no RF yet:** engine's back 5.90 with RU's latest, 5.71 without RU; scripted thumb 6.93 and 6.07.
+- For IN: `ru-for_all_features` is `in-all_features` (caf1a84) with RU's three changes merged and the conflicts resolved; every `next` test and the fingerprint pass on it. When RF comes in: call `rfStart` first and hand its line to `ruStart`; run `rfSort` after `comboTick`.
+- Extreme bodies (1 to 13 ft, 100 to 1,500 lb, 560 runs): nothing breaks, nobody jumps further than with it off.
+
 ## Questions for J
 
 - None.
