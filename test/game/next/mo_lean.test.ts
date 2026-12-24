@@ -41,7 +41,7 @@ it('plays the plant it is told to, over his run, only on a figure built for it',
     let low = Infinity;
     for (let i = 1; i <= 30; i++) {
       const act = i > 10 ? { name: 'plant_l', t: (i - 11) / 60, leftS: 0.4, rate: 1, from: 0, over: false } : null;
-      f.animate({ action: 'run', role: 'RB', speedMps: 4, carrying: false, move: null, id: 'a', timeMs: i * 16, tick: i, events: [], move3d: { way: 'forward', leanTo: 0, acts: { act, fresh: i === 11, driving: false, chopping: false, passer: false } } }, 0.07, 1 / 60);
+      f.animate({ action: 'run', role: 'RB', speedMps: 4, carrying: false, move: null, id: 'a', timeMs: i * 16, tick: i, events: [], move3d: { way: 'forward', leanTo: 0, acts: { act, fresh: i === 11, driving: false, chopping: false, pivoting: false, passer: false, waiting: false } } }, 0.07, 1 / 60);
       f.root.updateMatrixWorld(true);
       low = Math.min(low, f.root.getObjectByName('Hips')!.getWorldPosition(new THREE.Vector3()).y);
     }

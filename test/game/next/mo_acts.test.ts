@@ -1,7 +1,7 @@
 /** Movement's moments (src/game/next/mo_acts.ts): when a man plants, brakes, which throw and which catch, and what he plays. */
 import { describe, expect, it } from 'vitest';
 import type { SimEvent } from '../../../engine/src';
-import { catchFor, DEFAULT_ACTS as C, inHands, inThrowHand, lookOf, newActs, stepActs, throwFor, throwWatch, workAction, type ActInput, type ActState } from '../../../src/game/next/mo_acts';
+import { catchFor, DEFAULT_ACTS as C, inHands, inThrowHand, lookOf, newActs, stepActs, swayRate, throwFor, throwWatch, workAction, type ActInput, type ActState } from '../../../src/game/next/mo_acts';
 import { FOOTBALL_WORK } from '3d_engine/kits/football/motion/work.js';
 import { FOOTBALL_ACTIONS } from '3d_engine/kits/football/motions.js';
 
@@ -47,6 +47,17 @@ describe('planting and braking', () => {
   it('pulling up from a run brakes; easing down does not', () => {
     expect(path((t) => ({ x: 0, y: Math.max(0, 6 - Math.max(0, t - 0.3) * 9) }), 1.5).began).toEqual(['brake']);
     expect(path((t) => ({ x: 0, y: Math.max(0, 6 - t * 2) }), 3).began).toEqual([]);
+  });
+  it('standing, he turns on the spot with small steps', () => {
+    let st = stepActs(newActs(), man({ way: 'still' }), 1 / 60);
+    st = stepActs(st, man({ way: 'still', facing: DOWN + 0.05 }), 1 / 60);
+    expect(st.pivoting).toBe(true);
+    expect(stepActs(st, man({ way: 'still', facing: DOWN + 0.05 }), 1 / 60).pivoting).toBe(false);
+    expect(workAction('idle', { act: null, fresh: false, driving: false, chopping: false, pivoting: true, passer: false, waiting: false }, 'still', { loop: true, speedMps: 0 })).toBe('chop_feet');
+  });
+  it('a cut he runs out of at speed ends there', () => {
+    const { st } = path(cut(1), 0.45);
+    expect(stepActs(st, man({ vel: { x: -7, y: 0 }, tick: 9 }), 1 / 60).act).toBeNull();
   });
   it('a start drives out until he is up to speed', () => {
     const at = (s: number) => path((t) => ({ x: 0, y: Math.min(8, t * 6) }), s).st.driving;
@@ -96,7 +107,7 @@ describe('throws and catches', () => {
 });
 
 describe('what he plays', () => {
-  const none = { act: null, fresh: false, driving: false, chopping: false, passer: false }, run = { loop: true, speedMps: 3 };
+  const none = { act: null, fresh: false, driving: false, chopping: false, pivoting: false, passer: false, waiting: false }, run = { loop: true, speedMps: 3 };
   const act = (name: string, over = false) => ({ ...none, act: { name, t: 0, leftS: 1, rate: 1, from: 0, over } });
   it('a plant goes over a run or a carry, never over a one-shot or a block; a throw goes over anything', () => {
     expect(workAction('run', act('plant_l'), 'forward', run)).toBe('plant_l');
@@ -123,6 +134,13 @@ describe('what he plays', () => {
     expect(inHands('carry', null)).toBe(false);
     expect(inHands('toe_tap_l', { name: 'toe_tap_l', t: 0.5, leftS: 0.1, rate: 1, from: 0, over: true })).toBe(false);
   });
+  it('a linebacker or a back waits for the snap in a live base, each at his own pace; a receiver keeps his stance', () => {
+    expect(workAction('stance2', { ...none, waiting: true }, 'still', run)).toBe('ready');
+    expect(workAction('stance2', none, 'still', run)).toBe('stance2');
+    const paces = ['d4', 'd5', 'd6', 'd7', 'd8', 'd9', 'd10'].map(swayRate);
+    expect(new Set(paces).size).toBe(paces.length);
+    for (const r of paces) { expect(r).toBeGreaterThanOrEqual(0.8); expect(r).toBeLessThan(1.2); }
+  });
   it('names only actions 3d_engine has', () => {
     const names = new Set<string>();
     for (const pick of ['run', 'carry', 'idle', 'qb_drop', 'pass_set']) for (const way of ['still', 'forward', 'back', 'left', 'right'] as const)
@@ -144,5 +162,6 @@ describe('where he looks', () => {
     const air = { ...v, ball: { status: 'inFlight', carrierId: null, pos: { x: 20, y: 38 } } };
     expect([lookOf(cb, air), lookOf(wr, air), lookOf(ol, air)]).toEqual(['ball', 'ball', null]);
     expect(lookOf(cb, { ...v, phase: 'resolved' })).toBeNull();
+    expect([lookOf(cb, { ...v, phase: 'presnap' }), lookOf(qb, { ...v, phase: 'presnap' })]).toEqual([v.ball.pos, null]);
   });
 });

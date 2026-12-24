@@ -7,7 +7,7 @@ import type { PlayerAction, PlayerView, SimEvent, Vec } from '../../../engine/sr
 import { isPasser, turnTo, watchOf, type Watch, type WatchView, type Way } from './mo_move';
 
 export interface ActConfig {
-  /** A cut: his run turning this fast (rad/s) for `forS`, at a speed in this range (m/s): the plant plays from `from` s in, at `rate`. */
+  /** A cut: his run turning this fast (rad/s) for `forS`, at a speed in this range (m/s; past it he is off and running, and it ends): the plant plays from `from` s in, at `rate`. */
   plant: { turn: number; forS: number; mps: [number, number]; from: number; rate: number; lastS: number };
   /** A stop: slowing at least this hard (m/s²) for `forS`, from at least `fromMps`, once he is under `underMps`. */
   brake: { decel: number; forS: number; fromMps: number; underMps: number; rate: number; lastS: number };
@@ -26,10 +26,12 @@ export interface ActConfig {
   catching: { sidelineYds: number; tapMps: number; turnMps: number; tapS: number; turnS: number };
   /** A defender this near the ball carrier (yd) and this slow (m/s) chops his feet. */
   chop: { yds: number; mps: number };
+  /** Standing, he turns on the spot faster than this (rad/s) with small steps, not on fixed feet. */
+  pivot: number;
 }
 
 export const DEFAULT_ACTS: ActConfig = {
-  plant: { turn: 3, forS: 0.07, mps: [2.2, 5.5], from: 0.08, rate: 1.25, lastS: 0.34 },
+  plant: { turn: 3, forS: 0.07, mps: [2.2, 4.6], from: 0.08, rate: 1.25, lastS: 0.34 },
   brake: { decel: 5, forS: 0.09, fromMps: 3.4, underMps: 3.6, rate: 1.15, lastS: 0.48 },
   restS: 0.7,
   drive: { on: 3, off: 1, mps: 5.5 },
@@ -37,6 +39,7 @@ export const DEFAULT_ACTS: ActConfig = {
   throwing: { stillMps: 1.3, setMps: 3.2, backDeg: 110, aheadDeg: 40, lastS: 0.8 },
   catching: { sidelineYds: 1.6, tapMps: 4, turnMps: 3.2, tapS: 0.62, turnS: 0.6 },
   chop: { yds: 3.2, mps: 2 },
+  pivot: 1.2,
 };
 
 /** A one-shot under way, `t` s in: `over`: it goes over a clip the events picked (a throw, a catch); a plant or a brake never does. */
@@ -58,12 +61,15 @@ export interface ActState {
   /** The fastest he went lately, m/s (falls away over about a second). */
   peak: number;
   driving: boolean;
+  /** The way his body faced last frame, and whether he is turning on the spot. */
+  facing: number | null;
+  pivoting: boolean;
   /** Where his last throw went. */
   aim: Vec | null;
   tick: number;
 }
 
-export const newActs = (): ActState => ({ act: null, fresh: false, speed: 0, moving: null, accel: 0, turning: 0, cutS: 0, stopS: 0, sinceS: Infinity, peak: 0, driving: false, aim: null, tick: -1 });
+export const newActs = (): ActState => ({ act: null, fresh: false, speed: 0, moving: null, accel: 0, turning: 0, cutS: 0, stopS: 0, sinceS: Infinity, peak: 0, driving: false, facing: null, pivoting: false, aim: null, tick: -1 });
 
 /** What the field tells it about one man this frame. */
 export interface ActInput {
@@ -115,6 +121,8 @@ export function stepActs(st: ActState, i: ActInput, dtS: number, c: ActConfig = 
     cutS: Math.abs(turning) >= c.plant.turn && speed >= c.plant.mps[0] && speed <= c.plant.mps[1] && i.way === 'forward' ? st.cutS + dtS : 0,
     stopS: accel <= -c.brake.decel && peak >= c.brake.fromMps && speed <= c.brake.underMps && i.way === 'forward' ? st.stopS + dtS : 0,
     sinceS: st.sinceS + dtS,
+    facing: i.facing,
+    pivoting: i.way === 'still' && st.facing !== null && Math.abs(turnTo(st.facing, i.facing)) / dtS > c.pivot,
     driving: i.way === 'forward' && speed < c.drive.mps && accel > (st.driving ? c.drive.off : c.drive.on),
   };
   const start = (name: string, leftS: number, rate = 1, from = 0, over = false) => {
@@ -134,6 +142,7 @@ export function stepActs(st: ActState, i: ActInput, dtS: number, c: ActConfig = 
       }
     }
   }
+  if (n.act?.name.startsWith('plant') && speed > c.plant.mps[1]) n.act = null;
   if (!i.free) {
     if (n.act && !n.act.over) n.act = null;
     n.cutS = n.stopS = 0;
@@ -154,8 +163,8 @@ export function throwWatch(st: ActState): Watch | undefined {
   return { at: st.aim, when: name === 'throw_set' || name === 'throw_back' ? 'square' : 'glance' };
 }
 
-/** What the kit is told about a man's moments this frame. `passer`: he has the ball to throw (not a runner yet). */
-export interface ActShown { act: Act | null; fresh: boolean; driving: boolean; chopping: boolean; passer: boolean }
+/** What the kit is told about a man's moments this frame. `passer`: he has the ball to throw (not a runner yet); `waiting`: a linebacker or a back in his stance before the snap. */
+export interface ActShown { act: Act | null; fresh: boolean; driving: boolean; chopping: boolean; pivoting: boolean; passer: boolean; waiting: boolean }
 
 /** The loops of the work set, by the loop the picker has him in and how he moves. */
 const WORK_LOOP: Record<string, Partial<Record<Way, string>>> = {
@@ -180,8 +189,10 @@ function goesOver(act: Act, pick: string, loop: boolean): boolean {
 export function workAction(pick: string, s: ActShown, way: Way, o: { loop: boolean; speedMps: number }): string {
   if (s.act && goesOver(s.act, pick, o.loop)) return !s.act.over && pick === 'carry' ? `${s.act.name}_carry` : s.act.name;
   if (!o.loop) return pick;
+  if (pick === 'stance2') return s.waiting ? 'ready' : pick;
   if (s.passer && (pick === 'qb_drop' || pick === 'carry')) return way === 'forward' && o.speedMps > ROLL_MPS ? 'qb_roll' : PASSER_LOOP[way];
   if (way === 'forward' && s.driving && (pick === 'run' || pick === 'carry')) return pick === 'run' ? 'drive_out' : 'drive_out_carry';
+  if (s.pivoting && way === 'still' && (pick === 'run' || pick === 'idle')) return 'chop_feet';
   if (pick === 'run' && s.chopping && way === 'forward') return 'chop_feet';
   return WORK_LOOP[pick]?.[way] ?? pick;
 }
@@ -190,10 +201,12 @@ export function workAction(pick: string, s: ActShown, way: Way, o: { loop: boole
 export const DEFAULT_LOOK_YDS = 1.3;
 
 /**
- * Who or what a man keeps his eyes on in a live play: the ball in the air (everyone but the line), else a defender the man
+ * Who or what a man keeps his eyes on: before the snap the ball; in a live play the ball in the air (everyone but the line), else a defender the man
  * who has it, a pass blocker the nearest rusher, a receiver who has stopped his passer. Null: where his clip looks.
  */
 export function lookOf(p: Pick<PlayerView, 'id' | 'side' | 'role' | 'action' | 'pos' | 'vel'>, v: WatchView): Vec | 'ball' | null {
+  // Before the snap the backs, receivers and linebackers watch the ball; the linemen and the passer keep their stances.
+  if (v.phase === 'presnap') return p.role === 'OL' || p.role === 'DL' || p.role === 'QB' ? null : v.ball.pos;
   if (v.phase === 'live' && isPasser(p, v)) return Math.hypot(p.vel.x, p.vel.y) > 3 ? watchOf(p, v)!.at : null;
   if (v.phase !== 'live' || v.ball.carrierId === p.id || p.action === 'engaged' || p.action === 'down' || p.action === 'tackle') return null;
   if (v.ball.status === 'inFlight') return p.role === 'OL' || p.role === 'DL' ? null : 'ball';
@@ -211,4 +224,11 @@ export const THROW_HAND = { releaseS: 0.1, outS: 0.12 };
 export const inThrowHand = (t: number, c = THROW_HAND): number => {
   const k = Math.min(1, Math.max(0, (t - c.releaseS) / c.outS));
   return 1 - k * k * (3 - 2 * k);
+};
+
+/** A man's own pace for the loops he waits in (from his id), so eleven of them never sway as one. */
+export const swayRate = (id: string): number => {
+  let h = 0;
+  for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) % 997;
+  return 0.8 + 0.4 * (h / 997);
 };
