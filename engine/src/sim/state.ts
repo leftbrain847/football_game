@@ -3,6 +3,7 @@ import type { DuRush } from './next/du_rush';
 import type { Fight } from './next/ru_lanes';
 import type { RuLine } from './next/ru_second_level';
 import type { OptionState } from './next/pb_option';
+import type { RfLine } from './next/rf_fits';
 import { isReceiverRole, type DiskRole } from '../config/disk';
 import type { AfterCatch, PathEnd } from '../config/path';
 import type { Ratings } from '../config/ratings';
@@ -374,6 +375,8 @@ export interface LineState {
   pullers?: string[];
   /** Run blocking past the line (`next.ru`, sim/next/ru_second_level.ts). Absent with it off. */
   ru?: RuLine;
+  /** Run fits that hold (`next.rf`, sim/next/rf_fits.ts). Absent with it off. */
+  rf?: RfLine;
 }
 
 /** The defender the person controls (playing defense). */

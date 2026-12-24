@@ -97,7 +97,7 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - `src/game/next/ru.ts` is ready: the settings row "Run blocking" turns on `next.ru` (engine notes, RU). No drawing or control of its own.
 
 ### OL
-- Nothing merged yet.
+- Pocket and rush (`src/game/next/ol.ts`) is ready: all of it is engine play, nothing extra is drawn. Backs and ends still use today's pass-set and block clips; a sliding tackle faces his man (the engine sets `facing`), so he plays the backpedal clip.
 
 ### CV
 - Nothing merged yet.
@@ -154,7 +154,7 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Nothing merged yet.
 
 ### RF
-- Nothing merged yet.
+- `src/game/next/rf.ts` is ready: the settings row "Run defense" turns on `next.rf` (engine notes, RF). No drawing or control of its own.
 
 ### MQ
 - Nothing merged yet.
