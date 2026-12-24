@@ -17,5 +17,7 @@
 - 22:51 strip sack reviewed (PASS WITH NITS, nits fixed). Items 17 and 18, the stretch switch and three extras are built, reviewed and in IN's test build. 40 defensive plays with every lane's features on and random inputs: no error. Nothing left to build before the gates: #431 waits on CI (359 runs queued), then PRs in this order: `du-ball_and_hits`, `du-get_off`, `du-strip_sack`.
 - 22:51 told their lanes: `ad_look.ts` (`Math.hypot`) and `ps_line.ts` (`**`) fail `det.test.ts`.
 
+- 00:13 wind-down (IN, 23:55): #431 was green so far, then conflicted again in `state.ts`; left as it is. The rest of the lane is on `du-ball_and_hits`, `du-get_off` and `du-strip_sack` (each holds the one before), pushed, no PR opened. Hourly wake-ups that only read `orders.md`.
+
 ## Questions
 None yet.
