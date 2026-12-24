@@ -1347,12 +1347,15 @@ export function runGame(
     return type ? [difficultyLayer(base, difficulty, axisOfPlay(type), side)] : [];
   };
   /** The screen's layers on a league snap you play (`LeagueGame.lineUp`), as on any snap played here: difficulty, pace, run realism. */
-  const leagueLayers: LayersFor = (type, side, peeked) => [...(type ? [difficultyLayer(base, difficulty, axisOfPlay(type), side)] : []), ...paceLayers(), ...realismLayers(), ...skyLayers(skyNow(), side === 'offense' ? 0 : 1, base),
-    ...(peeked?.kind === 'snap' ? stamina.layers({ offense: lg!.side(peeked.snap.offense), config: peeked.snap.config, onField: peeked.snap.onField }, lg!.state(peeked)) : [])];
+  const leagueLayers: LayersFor = (type, side) => [...(type ? [difficultyLayer(base, difficulty, axisOfPlay(type), side)] : []), ...paceLayers(), ...realismLayers()];
+  // Conditions (lane WX) go on every league snap you play, whatever lines it up: the picker's peek, a call, a card.
+  // The tired men of the snap just peeked go with the weather's layer (stamina).
+  if (lg) lg.conditions = (side, peeked) => [...skyLayers(skyNow(), side === 'offense' ? 0 : 1, base),
+    ...(peeked.kind === 'snap' ? stamina.layers({ offense: lg.side(peeked.snap.offense), config: peeked.snap.config, onField: peeked.snap.onField }, lg.state(peeked)) : [])];
   /** Your named carrier on a league snap: a non-back needs `run.carrierRoles` (a layer, logged in `dim_layer`), unless the design already adds it. Only a chosen non-back adds anything, so default snaps stay as they were. */
   /** The picker's id of the play being lined up (set by `call`). */
   let calling = '';
-  const carrierLeagueLayers: LayersFor = (type, side, peeked) => [...leagueLayers(type, side, peeked), ...(side === 'offense' ? carrierLayers(carrier?.role ?? null, carrierIdOf(designOf(calling)?.program)) : [])];
+  const carrierLeagueLayers: LayersFor = (type, side) => [...leagueLayers(type, side), ...(side === 'offense' ? carrierLayers(carrier?.role ?? null, carrierIdOf(designOf(calling)?.program)) : [])];
   let playId = '';
   // The AI's brain: its staff's (franchise games), else the engine's callers. Never in the tutorial or reps.
   const ai: AiCaller | null = opts.staff && !opts.tutorial && !opts.rep ? staffCaller(opts.staff) : null;

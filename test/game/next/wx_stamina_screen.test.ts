@@ -1,10 +1,16 @@
 /** Stamina on the real game screen, run headless (test/game/tap_screen_harness.ts): the next snap carries the tired men. */
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { config, hooks, key, lineUp, rec, stop, wait } from '../tap_screen_harness';
 import { DEFAULT_GAME_CONFIG, type GameConfig } from '../../../engine/src';
 import { SKIES, type Sky } from '../../../engine/src/config/next/wx_weather';
 import { deepMerge } from '../../../engine/src/math/merge';
 import { NEXT_STORE } from '../../../src/client/game/next/panel';
+import { startJob } from '../../../src/league';
+import { parityGames, type ParityGame } from '../../league/stepper_fixtures';
+
+/** The league fixture, built once: it takes a while cold. */
+let fixture: ParityGame;
+beforeAll(() => { fixture = parityGames().find((x) => x.name === 'standard 2')!; }, 180_000);
 
 /** Every game under one sky, and work so dear (with no rest) that one run tires the men who did it. */
 const hard = (sky: Sky): GameConfig => deepMerge(DEFAULT_GAME_CONFIG, {
@@ -51,6 +57,12 @@ describe('stamina on the game screen', () => {
     const hot = await oneRunThenLineUp('heat');
     expect(most(hot)).toBeGreaterThan(most(clear));
   }, 60_000);
+  it('is on the league snaps you play (the game\'s conditions)', async () => {
+    store({ on: true, off: [] });
+    // A league game takes its rules from the league, so the dear work goes in there.
+    const run = startJob({ ...fixture.ctx, game: deepMerge(fixture.ctx.game, { engine: { next: hard('clear').next } }) }, fixture.job);
+    expect(most(await oneRunThenLineUp('clear', { run }))).toBeGreaterThan(DEFAULT_GAME_CONFIG.next.wx.stamina.effects.from);
+  }, 90_000);
   it('is off by default, and with Conditions turned off', async () => {
     for (const v of [null, { on: true, off: ['wx'] }]) {
       if (v) store(v);
