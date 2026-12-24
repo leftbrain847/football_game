@@ -91,7 +91,9 @@ export interface NextKiReturnsConfig {
     armTackleFactor: number;
     /** A blocker gets in front of his man, this far toward the ball, yards. */
     leadYds: number;
-    /** He waits for him no further than this ahead of the ball, yards. */
+    /** He stays at least this far ahead of the ball (he leads the runner, not waits for him to go by)… */
+    minAheadYds: number;
+    /** …and waits for him no further than this ahead, yards. */
     cushionYds: number;
     /** A man this far behind the ball is past blocking, yards. */
     behindYds: number;
@@ -135,7 +137,7 @@ export const DEFAULT_NEXT_KI_RETURNS: NextKiReturnsConfig = {
   },
   catchSpreadXYds: 14,
   cover: { laneMarginYds: 4, speedShare: 0.95, startSpeedShare: 0.8, convergeYds: 9, squeezeYds: 14, squeezeShare: 0.6, safetyDepthYds: 12, safetyBreakYds: 14 },
-  block: { durationMs: 900, cooldownMs: 1200, defenderSlow: 0.3, blockerSlow: 0.3, armTackleFactor: 0.15, leadYds: 1.2, cushionYds: 14, behindYds: 3, escortAheadYds: 5, escortSpreadYds: 4 },
+  block: { durationMs: 900, cooldownMs: 1200, defenderSlow: 0.3, blockerSlow: 0.3, armTackleFactor: 0.15, leadYds: 1.2, minAheadYds: 5, cushionYds: 14, behindYds: 3, escortAheadYds: 5, escortSpreadYds: 4 },
   maxMs: 25000,
 };
 
