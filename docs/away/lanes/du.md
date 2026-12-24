@@ -14,5 +14,8 @@
 
 - 22:16 `du-get_off` reviewed twice (PASS WITH NITS, nits fixed), Controls sheet added. `du-strip_sack` built, review next. #431 brought up to `main` after #449 and back in the CI queue. All of it is in IN's test build. Found with everything on: zone matching makes the passer hold the ball on quick calls, sacks 6% to 17% (told CV, #445).
 
+- 22:51 strip sack reviewed (PASS WITH NITS, nits fixed). Items 17 and 18, the stretch switch and three extras are built, reviewed and in IN's test build. 40 defensive plays with every lane's features on and random inputs: no error. Nothing left to build before the gates: #431 waits on CI (359 runs queued), then PRs in this order: `du-ball_and_hits`, `du-get_off`, `du-strip_sack`.
+- 22:51 told their lanes: `ad_look.ts` (`Math.hypot`) and `ps_line.ts` (`**`) fail `det.test.ts`.
+
 ## Questions
 None yet.
