@@ -5,7 +5,7 @@ import type { NextFeature } from './types';
 export const NEXT_BC: NextFeature = {
   id: 'bc',
   title: 'Ball carrier',
-  note: 'Stumbles you can save: push the stick the way the arrow points. Moves flow into each other, and the same one twice works less. Ease the stick, then push out, to freeze a man. Close to the line, ↑ reaches for it.',
+  note: 'Stumbles you can save: push the stick the way the arrow points. Moves flow into each other, and the same one twice works less. Ease the stick, then push out, to freeze a man. Near the goal line, or the sticks from third down, ↑ dives for it.',
   ready: true,
   layer: { next: { bc: { enabled: true } } },
 };

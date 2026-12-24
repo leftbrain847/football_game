@@ -93,6 +93,9 @@ describe('the reach on the screen (BC)', () => {
     const input = [{ kind: 'press' as const, move: 'truck' as const, timeMs: 1000, ready: true }], hit = { ...tackle, timeMs: 1200 };
     expect(coachNote([{ type: 'reach', carrierId: 'o5', line: 'sticks', timeMs: 1150 }, hit], input, { moves: DEFAULT_MOVES.moves })).toBeNull();
     expect(coachNote([hit], input, { moves: DEFAULT_MOVES.moves })?.key).toBe('late');
+    // Nor does a move before it, or a press during it, get the blame.
+    const juke: SimEvent = { type: 'move', carrierId: 'o5', move: 'juke', dir: 1, outcome: 'held', defenderId: 'd8', timing: 0.2, timeMs: 600 }, dive: SimEvent = { type: 'reach', carrierId: 'o5', line: 'goal', timeMs: 1000 };
+    expect(coachNote([juke, dive, hit], [...input, { kind: 'press', move: 'juke', timeMs: 1100, ready: false }], { moves: DEFAULT_MOVES.moves })).toBeNull();
   });
   it('lays out, and stays down after it, scored or not', () => {
     const reach: SimEvent = { type: 'reach', carrierId: 'o5', line: 'goal', timeMs: 1000 };
