@@ -1,13 +1,14 @@
 /** Next gameplay's Movement (src/game/next/mo_move.ts): how a man is drawn moving, against what he watches. */
 import * as THREE from 'three';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { createPlay, DEFAULT_GAME_CONFIG, renderView, resolveConfig, step, type RenderView } from '../../../engine/src';
+import { createPlay, deepMerge, DEFAULT_GAME_CONFIG, renderView, resolveConfig, step, type RenderView } from '../../../engine/src';
 import { DEFAULT_MOVE_DRAW as C, facingFor, movedAction, newMoveDraw, stepMoveDraw, turnTo, WAY_ACTION, watchOf, wayOf, type MoveDrawState, type Watch } from '../../../src/game/next/mo_move';
 import { drawHas, NEXT_DRAWING } from '../../../src/game/next/drawing';
 import { DEFAULT_NEXT_SETTINGS, NEXT_FEATURES } from '../../../src/game/next';
 import { FieldPlay } from '../../../src/client/game/world';
 import { yawOf } from '../../../src/game/frame';
 import { shownFacing } from '../../../src/game/passer_facing';
+import { newGame, nextPlay } from '../../../src/game';
 import { newTeam } from '../../../src/teams';
 import type { FigureInput, PlayerKit, PlayerOptions } from '../../../src/client/game/players';
 
@@ -165,5 +166,32 @@ describe('on the field', () => {
     expect(seen.filter((x) => x.id === qb.id).at(-1)!.input.move3d!.acts!.act?.name).toMatch(/^throw_/);
     const b = f.ballWorld();
     expect([b.x, b.y, b.z]).toEqual([HAND.x, HAND.y, HAND.z]);
+  });
+  it('a person throwing on the slide keeps the ball in his hand until it launches, and the others watch it', () => {
+    const { kit, seen } = recorder(), a = newTeam();
+    const n = nextPlay(newGame(21, DEFAULT_GAME_CONFIG), DEFAULT_GAME_CONFIG, null, null, [], true), cfg = resolveConfig(deepMerge(n.config, { qb: { policy: 'player' } } as never));
+    let s = createPlay(cfg, n.setup);
+    s = step(s, [{ type: 'callPlay', playId: 'curlFlat' }, { type: 'snap' }], cfg);
+    const seq: RenderView[] = [renderView(s, cfg)];
+    for (let k = 0; k < 50 && s.phase === 'live'; k++) {
+      s = step(s, k === 14 ? [{ type: 'qbMove', x: 1, y: 0 }] : k === 26 ? [{ type: 'throwAt', x: 30, y: 60 }] : [], cfg);
+      seq.push(renderView(s, cfg));
+    }
+    const at = seq.findIndex((v) => v.events.some((e) => e.type === 'throw')), qb = seq[at - 1]!.ball.carrierId!, pinned = seq[at]!.ball.pos;
+    const launch = seq.findIndex((v, k) => k > at && Math.hypot(v.ball.pos.x - pinned.x, v.ball.pos.y - pinned.y) > 0.3);
+    const man = seq[launch - 1]!.players.find((p) => p.id === qb)!;
+    expect(Math.hypot(man.pos.x - pinned.x, man.pos.y - pinned.y)).toBeGreaterThan(0.4); // he slid on from where he asked
+    const f = new FieldPlay({ add() {} }, kit, [a, { ...a, seed: a.seed + 1 }], ['home', 'away'], { widthYds: 53.3, totalYds: 120 }, 0.9144, 10);
+    f.setMovement(true);
+    f.setPlay(seq[0]!, 0);
+    const o = { routes: [], snapMs: null, dots: [], snappedId: null, aim: null, landing: null, tints: {}, selectedId: null, showTints: false, carrierId: null, camera: { x: 0, y: 5, z: 0 }, lens: { fovDeg: 14, device: 'phone' as const } };
+    for (let k = 1; k <= launch + 5; k++) for (const al of [1 / 3, 2 / 3, 1]) {
+      f.frame(seq[k - 1]!, seq[k]!, al, 1 / 60, o);
+      if (k < at) continue;
+      const b = f.ballWorld();
+      if (k < launch) expect(Math.hypot(b.x - HAND.x, b.y - HAND.y, b.z - HAND.z), `tick ${k - at} of ${launch - at}`).toBeLessThan(1e-9);
+      if (k === launch + 5) expect(Math.hypot(b.x - HAND.x, b.z - HAND.z)).toBeGreaterThan(1);
+    }
+    expect(seen.some((x) => x.input.side === 'defense' && x.input.move3d?.look)).toBe(true);
   });
 });

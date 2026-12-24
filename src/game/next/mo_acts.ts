@@ -24,7 +24,7 @@ export interface ActConfig {
   throwing: {
     /** How fast the clip winds up until the ball is away (a person's throw leaves 0.25 s after he asks, the auto QB's at once), and how fast it whips after. */
     windRate: number; whipRate: number;
-    /** The ball this far from him (yd) is away. */
+    /** The ball this far (yd) from where it was when he began is away (it waits there for its launch while he slides on). */
     awayYds: number;
     stillMps: number;
     setMps: number; backDeg: number; aheadDeg: number; lastS: number
@@ -45,7 +45,7 @@ export const DEFAULT_ACTS: ActConfig = {
   restS: 0.7,
   drive: { on: 3, off: 1, mps: 5.5 },
   readS: 0.06,
-  throwing: { windRate: 0.42, whipRate: 1.2, awayYds: 0.4, stillMps: 1.3, setMps: 3.2, backDeg: 110, aheadDeg: 40, lastS: 0.8 },
+  throwing: { windRate: 0.42, whipRate: 1.2, awayYds: 0.3, stillMps: 1.3, setMps: 3.2, backDeg: 110, aheadDeg: 40, lastS: 0.8 },
   catching: { sidelineYds: 1.6, tapMps: 4, endMps: 4.6, turnMps: 3.2, tapS: 0.7, turnS: 0.6 },
   // 3d_engine's catch has the hands at the ball 0.2 s in, and the picker's own catch starts there (`catchFrom`).
   reach: { leadS: 0.2, onRunMps: 4, lastS: 0.55, withinYds: 3.5 },
@@ -79,12 +79,14 @@ export interface ActState {
   pivotS: number;
   /** Where his last throw went, or the last one thrown to him. */
   aim: Vec | null;
+  /** Where the ball was when his throw began; null once it is away (or he throws nothing). */
+  ballFrom: Vec | null;
   /** When the ball thrown to him gets there (sim ms), until he reaches for it. */
   dueMs: number | null;
   tick: number;
 }
 
-export const newActs = (): ActState => ({ act: null, fresh: false, speed: 0, moving: null, accel: 0, turning: 0, cutS: 0, stopS: 0, sinceS: Infinity, peak: 0, driving: false, facing: null, pivotRate: 0, pivoting: false, pivotS: 0, aim: null, dueMs: null, tick: -1 });
+export const newActs = (): ActState => ({ act: null, fresh: false, speed: 0, moving: null, accel: 0, turning: 0, cutS: 0, stopS: 0, sinceS: Infinity, peak: 0, driving: false, facing: null, pivotRate: 0, pivoting: false, pivotS: 0, aim: null, ballFrom: null, dueMs: null, tick: -1 });
 
 /** What the field tells it about one man this frame. */
 export interface ActInput {
@@ -101,8 +103,8 @@ export interface ActInput {
   /** Sim time as drawn (between ticks), ms. */
   timeMs: number;
   events: readonly SimEvent[];
-  /** How far the ball in the air is from him, yd (null: not in the air). */
-  ballYds: number | null;
+  /** The ball in the air, on the ground's plane (null: not in the air). */
+  ball: Vec | null;
   /** On his feet and in nobody's hands: free to plant or brake. */
   free: boolean;
   way: Way;
@@ -110,8 +112,7 @@ export interface ActInput {
 
 /** The throw for his platform: how fast he moves, and where the target is off his run (degrees, his left +). */
 export function throwFor(speedMps: number, offDeg: number, c: ActConfig['throwing'] = DEFAULT_ACTS.throwing): string {
-  if (speedMps > c.stillMps && Math.abs(offDeg) > c.backDeg) return 'throw_back';
-  if (speedMps < c.setMps) return 'throw_set';
+  if (speedMps < c.setMps) return speedMps > c.stillMps && Math.abs(offDeg) > c.backDeg ? 'throw_back' : 'throw_set';
   return Math.abs(offDeg) <= c.aheadDeg ? 'throw_run' : offDeg > 0 ? 'throw_open' : 'throw_across';
 }
 
@@ -139,7 +140,7 @@ export function stepActs(st: ActState, i: ActInput, dtS: number, c: ActConfig = 
   const pivotRate = st.pivotRate + ((st.facing === null ? 0 : Math.abs(turnTo(st.facing, i.facing)) / dtS) - st.pivotRate) * (1 - Math.exp(-dtS / c.pivot.readS));
   const pivoting = i.way === 'still' && (st.pivoting ? pivotRate > c.pivot.off || st.pivotS < c.pivot.forS : pivotRate > c.pivot.on);
   const n: ActState = {
-    act: st.act && st.act.leftS > dtS ? { ...st.act, t: st.act.t + dtS * st.act.rate, leftS: st.act.leftS - dtS } : null, fresh: false, speed, moving, accel, turning, peak, aim: st.aim, dueMs: st.dueMs, tick: i.tick,
+    act: st.act && st.act.leftS > dtS ? { ...st.act, t: st.act.t + dtS * st.act.rate, leftS: st.act.leftS - dtS } : null, fresh: false, speed, moving, accel, turning, peak, aim: st.aim, ballFrom: st.ballFrom, dueMs: st.dueMs, tick: i.tick,
     cutS: Math.abs(turning) >= c.plant.turn && speed >= c.plant.mps[0] && speed <= c.plant.mps[1] && i.way === 'forward' ? st.cutS + dtS : 0,
     stopS: accel <= -c.brake.decel && peak >= c.brake.fromMps && speed <= c.brake.underMps && i.way === 'forward' ? st.stopS + dtS : 0,
     sinceS: st.sinceS + dtS,
@@ -160,6 +161,8 @@ export function stepActs(st: ActState, i: ActInput, dtS: number, c: ActConfig = 
         const to = Math.atan2(e.target.y - i.pos.y, e.target.x - i.pos.x);
         start(throwFor(speed, moving === null ? 0 : turnTo(moving, to) * DEG, c.throwing), c.throwing.lastS, c.throwing.windRate, 0, true);
         n.aim = e.target;
+        // Already on its way (the auto passer's launches at once): nothing to wait for.
+        n.ballFrom = i.ball && Math.hypot(i.ball.x - i.pos.x, i.ball.y - i.pos.y) < c.throwing.awayYds ? i.ball : null;
       }
       if (e.type === 'throw') n.dueMs = e.receiverId === i.id ? e.arriveMs : null, n.aim = i.action === 'throw' || e.receiverId === i.id ? e.target : n.aim;
       else if (e.type === 'catch' && e.receiverId === i.id) {
@@ -182,7 +185,10 @@ export function stepActs(st: ActState, i: ActInput, dtS: number, c: ActConfig = 
     }
   }
   if (n.act && /^(toe_tap|catch_turn)/.test(n.act.name) && speed > c.catching.endMps) n.act = null;
-  if (n.act?.name.startsWith('throw_')) n.act = { ...n.act, rate: i.ballYds !== null && i.ballYds < c.throwing.awayYds && n.act.t < THROW_HAND.releaseS ? c.throwing.windRate : c.throwing.whipRate };
+  if (n.act?.name.startsWith('throw_')) {
+    if (n.ballFrom && (!i.ball || Math.hypot(i.ball.x - n.ballFrom.x, i.ball.y - n.ballFrom.y) > c.throwing.awayYds)) n.ballFrom = null;
+    n.act = { ...n.act, rate: n.ballFrom && n.act.t < THROW_HAND.releaseS ? c.throwing.windRate : c.throwing.whipRate };
+  }
   if (n.act?.name.startsWith('plant') && speed > c.plant.mps[1]) n.act = null;
   if (!i.free) {
     if (n.act && !n.act.over) n.act = null;
