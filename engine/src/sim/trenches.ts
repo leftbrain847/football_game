@@ -10,7 +10,7 @@ import { endPlay } from './endPlay';
 import { pursuitPoint } from './pursuit';
 import { ratingDelta } from './ratings';
 import { massUnits } from './body';
-import { armScale, sizedTackle } from './next/bz_size';
+import { armScale, shedScale, sizedTackle } from './next/bz_size';
 import { compareIds, diskIndex, diskOf, holder, inTrenches, type Engagement, type LineState, type PlayState, type Stone } from './state';
 import type { Tendencies } from '../config/learning';
 import type { SteerCommand } from './steering';
@@ -612,7 +612,7 @@ export function trenchTick(state: PlayState, config: ResolvedConfig): PlayState 
     const double = blockers.length > 1 ? L.shed.doubleTeamFactor : 1;
     // A passer on the move: the edge he's gone to gets off his block to force him, the far edge chases (`defense.contain`).
     const contain = !run && ball.role === 'QB' ? containShedPerS(state, e.rusherId, line.rushers, ball, config) : 0;
-    const perS = (shed.basePerS + shed.growthPerS2 * playS + contain) * Math.max(shed.minFactor, 1 + shed.perPower * diff) * double * (rm?.shedFactor ?? 1);
+    const perS = (shed.basePerS + shed.growthPerS2 * playS + contain) * Math.max(shed.minFactor, 1 + shed.perPower * diff) * double * (rm?.shedFactor ?? 1) * shedScale(r, blockers, config);
     const roll = nextFloat(rng);
     rng = roll.state;
     if (roll.value < perS * dt) {
@@ -644,7 +644,7 @@ export function trenchTick(state: PlayState, config: ResolvedConfig): PlayState 
       // Still blocked, he can only reach round his man once the pocket has caved in on the passer.
       const held = engaged(id);
       if (held && s.engagedFactor <= 0) continue;
-      if (distance(r.pos, qbNow.pos) > qr + sizeOf(config, r) + (bodiesOn(config) ? config.body.collision.sackArmYds * armScale(r, config) : L.sack.marginYds) + (held ? s.engagedReachYds : 0)) continue;
+      if (distance(r.pos, qbNow.pos) > qr + sizeOf(config, r) + (bodiesOn(config) ? config.body.collision.sackArmYds * (held ? 1 : armScale(r, config)) : L.sack.marginYds) + (held ? s.engagedReachYds : 0)) continue;
       const chance = sizedTackle(s.chancePerTick + s.perTackling * ratingDelta(r, 'tackling', config.ratings) - s.perElusiveness * ratingDelta(qbNow, 'elusiveness', config.ratings), r, qbNow, config) * (held ? s.engagedFactor : 1);
       const roll = nextFloat(rng);
       rng = roll.state;

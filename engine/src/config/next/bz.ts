@@ -33,6 +33,11 @@ export interface NextBzConfig {
   /** Mass past the usual clamp (`body.maxUnits`), in units per log of weight: blocks, contact moves. */
   massUnitsPerLog: number;
   /**
+   * A block's shed rate × e^(`shedPerLog` × log of the rusher's bulk / his blockers' average bulk). Bulk is a man's
+   * weight share, and for a small man × his height share to `perSmallHeightLog` (nothing to lean on).
+   */
+  block: { shedPerLog: number; perSmallHeightLog: number };
+  /**
    * Log-odds of a tackle or sack per log of (tackler's weight share / carrier's), and per log of a small tackler's
    * height share (he only gets the ankles).
    */
@@ -52,16 +57,17 @@ export const DEFAULT_NEXT_BZ: NextBzConfig = {
   ordinary: { heightIn: { min: 64, max: 84 }, weightLb: { min: 150, max: 380 } },
   move: {
     loadHeightPower: 1.5,
-    // Legs: top speed goes with the square root of leg length.
-    speed: { height: 0.5, load: -0.35, min: 0.4, max: 1.25 },
+    // Legs: top speed goes with about the square root of leg length, a little less for a man who has to turn and stop.
+    speed: { height: 0.4, load: -0.45, min: 0.4, max: 1.2 },
     accel: { height: -0.15, load: -0.35, min: 0.5, max: 1.3 },
     turn: { height: -0.3, load: -0.2, min: 0.5, max: 1.5 },
   },
   room: { maxRadiusYds: 0.85 },
   armPower: 1,
-  catch: { reachPower: 1, minScale: 0.25, highPointPerLog: 2 },
-  massUnitsPerLog: 3,
-  tackle: { perWeightLog: 2.5, perSmallHeightLog: 0.6 },
+  catch: { reachPower: 0.8, minScale: 0.25, highPointPerLog: 1.2 },
+  massUnitsPerLog: 2,
+  block: { shedPerLog: 1.5, perSmallHeightLog: 0.6 },
+  tackle: { perWeightLog: 1.8, perSmallHeightLog: 0.6 },
   fall: { perWeightLog: 1, perTallYd: 0.5, maxYds: 2.5 },
   shove: { power: 0.6, min: 0.15, max: 2.5 },
   hurdlePerLog: 2,

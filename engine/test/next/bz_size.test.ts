@@ -5,7 +5,7 @@ import { massUnits, weightEdgeUnits } from '../../src/sim/body';
 import { bodyRadius } from '../../src/sim/collide';
 import { diskParams } from '../../src/sim/diskParams';
 import { moveChance } from '../../src/sim/moves';
-import { sizedBat, sizedFall, sizeShares } from '../../src/sim/next/bz_size';
+import { shedScale, sizedBat, sizedFall, sizeShares } from '../../src/sim/next/bz_size';
 import type { Stone } from '../../src/sim/state';
 import { tackleChance, tackleReach } from '../../src/sim/yac';
 
@@ -79,13 +79,23 @@ describe('extreme bodies', () => {
     expect(massUnits(man('DL', GIANT), on)).toBeGreaterThan(massUnits(man('DL', GIANT), off));
     expect(weightEdgeUnits(man('RB', GIANT), man('S', TINY), on)).toBeGreaterThan(off.body.maxUnits);
     const t = (tackler: Body, carrier: Body) => tackleChance(man('S', tackler), man('RB', carrier), on);
-    expect(t(MAN, GIANT)).toBeLessThan(0.6);
+    expect(t(MAN, GIANT)).toBeLessThan(0.7);
     expect(t(TINY, GIANT)).toBeLessThan(t(MAN, GIANT));
     expect(t(GIANT, TINY)).toBeGreaterThan(t(MAN, MAN));
     expect(t(GIANT, GIANT)).toBeCloseTo(tackleChance(man('S', GIANT), man('RB', GIANT), off), 1);
     expect(tackleReach(on, man('RB', MAN), man('S', GIANT))).toBeGreaterThan(tackleReach(on, man('RB', MAN), man('S', MAN)));
     expect(sizedFall(man('S', MAN), man('RB', GIANT), on)).toBeGreaterThan(1);
     expect(sizedFall(man('S', GIANT), man('RB', MAN), on)).toBeLessThan(0);
+  });
+
+  it('decide a block by bulk, evenly matched men as before', () => {
+    const b = (...xs: Body[]) => xs.map((body) => ({ body }));
+    expect(shedScale({ body: MAN }, b(MAN, MAN), on)).toBe(1);
+    expect(shedScale({ body: GIANT }, b(MAN), off)).toBe(1);
+    expect(shedScale({ body: GIANT }, b(GIANT), on)).toBeCloseTo(1, 9);
+    expect(shedScale({ body: MAN }, b(TINY), on)).toBeGreaterThan(5);
+    expect(shedScale({ body: MAN }, b(GIANT), on)).toBeLessThan(0.2);
+    expect(shedScale({ body: GIANT }, b(MAN, GIANT), on)).toBeLessThan(shedScale({ body: GIANT }, b(MAN, MAN), on));
   });
 
   it('are hurdled, or not, by height', () => {

@@ -81,6 +81,16 @@ export function extraMassUnits(p: Sized, config: SizeConfig): number {
   return l === 0 || config.body.maxUnits > DEFAULT_BODY.maxUnits ? 0 : config.next!.bz.massUnitsPerLog * l;
 }
 
+/** Times a block's shed rate for the men in it: a giant runs over a child, and no child sheds a giant. */
+export function shedScale(rusher: Sized, blockers: readonly Sized[], config: SizeConfig): number {
+  if (!sizesOn(config) || blockers.length === 0) return 1;
+  const B = config.next!.bz.block;
+  const lnBulk = (p: Sized): number => lnW(p, config) + B.perSmallHeightLog * Math.min(0, lnH(p, config));
+  const r = lnBulk(rusher), bs = blockers.map(lnBulk);
+  if (r === 0 && bs.every((b) => b === 0)) return 1;
+  return det.exp(B.shedPerLog * (r - det.log(bs.reduce((a, b) => a + det.exp(b), 0) / bs.length)));
+}
+
 /** Times his arms' reach. */
 export function armScale(p: Sized, config: SizeConfig): number {
   const s = sizeShares(p, config);
