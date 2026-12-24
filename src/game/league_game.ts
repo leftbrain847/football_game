@@ -149,7 +149,7 @@ function recordsOf(wh: Warehouse, rows: readonly number[], ids: ReadonlyMap<numb
     }
     const outcome = (SERIES_OUTCOMES[r[COL.outcome]!] ?? 'continue') as SeriesOutcome, yards = r[COL.yards]! / 100;
     const res = replayPlay(wh, i).state.result;
-    out.push({ offense, playId: id, outcome, yards, ...(res ? describePlay(res, outcome, yards) : { headline: outcome, detail: '' }) });
+    out.push({ offense, playId: id, outcome, yards, ...(res ? describePlay(res, outcome, yards, { toGo: r[COL.distance]! }) : { headline: outcome, detail: '' }) });
   }
   return out;
 }

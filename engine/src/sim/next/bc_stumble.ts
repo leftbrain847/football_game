@@ -102,7 +102,8 @@ export function startStumble(state: PlayState, byId: string, severity: number, c
   const C = config.next.bc.stumble;
   const carrier = state.yac && state.phase === 'live' ? diskOf(state.disks, state.yac.carrierId) : undefined;
   const by = diskOf(state.disks, byId);
-  if (!carrier || !by) return state;
+  // In a man's arms (`next.tk`) he can't stagger off anywhere: the hold decides.
+  if (!carrier || !by || state.yac?.grip) return state;
   const now = state.timeMs;
   const on = stumbleOf(state, carrier.id);
   // Two hands on him in one tick are one hit.

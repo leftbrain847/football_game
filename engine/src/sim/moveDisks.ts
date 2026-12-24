@@ -4,6 +4,7 @@ import { afterCatchPolicy, defensePolicy } from '../policies/registry';
 import { advanceDisk } from './advanceDisk';
 import type { PlayState, Stone } from './state';
 import { speedScale } from './yac';
+import { isHolding } from './next/tk_grip';
 import { lineCommands } from './trenches';
 import { moveSteer, paceFactor } from './moves';
 import { paceSpeed } from './next/bc_chain';
@@ -12,12 +13,16 @@ import { sidelineCommand } from './next/mq_legs';
 import { spyCommand } from './next/mq_spy';
 import { humanCommand } from './human';
 import { pocketCommand } from './pocket';
+import { optionCommands } from './next/pb_option';
 import { breakdownCommand, countRun, fatigueFactor } from './realism';
 
 /** Steer every disk one tick: offense follows its path, defense its policy (which may update its memory). With `advanceMs`, the tick and the clock move on too. */
 export function moveDisks(state: PlayState, config: ResolvedConfig, advanceMs = 0): PlayState {
   // While the passer holds the ball the trenches steer the protectors and the rushers.
-  const line = lineCommands(state, config);
+  const trenches = lineCommands(state, config);
+  // An option's key (`sim/next/pb_option.ts`) has his own orders.
+  const read = state.option ? optionCommands(state, config) : null;
+  const line = read ? { ...trenches, ...read } : trenches;
   // The person's defender, while he steers him (or after he went up for the ball); `null` leaves him to the AI.
   const human = humanCommand(state, config);
   const humanId = human ? state.human?.id : undefined;
@@ -41,7 +46,7 @@ export function moveDisks(state: PlayState, config: ResolvedConfig, advanceMs = 
     const mine = d.id === humanId ? human : null;
     // An engine-run defender on the carrier breaks down as he closes (`defense.breakdown`; not one in the trenches).
     // A waiting drill tackler (`config/drill.ts`) stands until he wakes.
-    const asked = d.dormant ? ({ type: 'stop' } as const) : d.side === 'defense' ? (mine ?? line[d.id] ?? breakdownCommand(state, d, commands[d.id], config) ?? { type: 'stop' as const }) : ((pocket?.id === d.id ? pocket.cmd : undefined) ?? mv?.cmd ?? offense[d.id] ?? line[d.id]);
+    const asked = d.dormant ? ({ type: 'stop' } as const) : isHolding(state.yac, d.id) ? ({ type: 'coast' } as const) : d.side === 'defense' ? (mine ?? line[d.id] ?? breakdownCommand(state, d, commands[d.id], config) ?? { type: 'stop' as const }) : ((pocket?.id === d.id ? pocket.cmd : undefined) ?? mv?.cmd ?? offense[d.id] ?? line[d.id]);
     // A move that lifts his top speed (a burst) lifts the speed he's asked to run too, or the command would cap it.
     const lifted = mv && mv.speed > 1 && asked?.type === 'seek' ? { ...asked, speed: asked.speed * mv.speed } : asked;
     // The ball carrier plants and drives on a cut past 90° (`sim.turnCost.carrierPlant`), not during a move.

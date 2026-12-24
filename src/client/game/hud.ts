@@ -16,6 +16,7 @@ import { isHex } from '../../teams/spec';
 import { h, mount } from '../teams/svg';
 import { el } from '../ui';
 import type { LineChoice as ChipChoice } from '../../game/line_choices';
+import { betweenThumbs } from '../../game/carrier_strip';
 
 export interface Side {
   abbr: string;
@@ -556,11 +557,12 @@ export class Hud {
     return this.hint.classList.contains('show') ? Math.max(top, this.hint.getBoundingClientRect().bottom) : top;
   }
 
-  /** How far up over the field a chips card (route or carrier) at the bottom reaches, px; 0 with none, or docked beside it. */
+  /** How far up over the field a chips card (route or carrier) at the bottom reaches, px; 0 with none, docked beside it, or a short row between the thumbs. */
   cardCover(): number {
     const card = this.bottom.querySelector('.route-chips');
     if (!card) return 0;
     const c = card.getBoundingClientRect(), f = this.canvas.getBoundingClientRect();
+    if (betweenThumbs(c, f)) return 0;
     return c.left < f.right - 1 && c.top < f.bottom ? Math.max(0, f.bottom - c.top) : 0;
   }
 
