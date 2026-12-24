@@ -1,5 +1,6 @@
 /** Every body size (`next.bz`): off or ordinary bodies change nothing; past the band size moves, reaches, hits and fits like it. */
 import { describe, expect, it } from 'vitest';
+import { renderView } from '../../src/view/renderView';
 import { createPlay, DEFAULT_GAME_CONFIG, deepMerge, resolveConfig, runPlay, type Body, type GameConfig, type PlaySetup, type ResolvedConfig } from '../../src';
 import { diveChance } from '../../src/sim/human';
 import { massUnits, weightEdgeUnits } from '../../src/sim/body';
@@ -152,6 +153,24 @@ describe('extreme bodies', () => {
     for (let i = 0; i < 400; i++) if (at(GIANT, i * 7919 + 1).id) n++;
     expect(n / 400).toBeGreaterThan(0.3);
     expect(n / 400).toBeLessThan(0.55);
+  });
+
+  it('are thrown to and from at their own height, in the view only', () => {
+    const fly = (config: ResolvedConfig, who: 'QB' | 'target', b: Body | null, t: number): number => {
+      const s = createPlay(config, base(3)), qb = s.disks.find((d) => d.role === 'QB')!, wr = s.disks.find((d) => d.role === 'WR')!;
+      const sizedMan = who === 'QB' ? qb.id : wr.id;
+      return renderView({
+        ...s, phase: 'live', timeMs: 1000 * t, disks: s.disks.map((d) => (d.id === sizedMan && b ? { ...d, body: b } : d)),
+        ball: { status: 'inFlight', from: qb.pos, to: { x: wr.pos.x, y: wr.pos.y + 10 }, targetId: wr.id, style: 'normal', lateral: null, launchMs: 0, arriveMs: 1000 },
+      } as unknown as Parameters<typeof renderView>[0], config).ball.height;
+    };
+    const { releaseYds, catchYds } = on.view.ball;
+    expect(fly(on, 'QB', MAN, 0)).toBe(releaseYds);
+    expect(fly(on, 'target', MAN, 1)).toBe(catchYds);
+    expect(fly(on, 'QB', GIANT, 0)).toBeCloseTo(releaseYds * (156 / 84), 6);
+    expect(fly(on, 'target', GIANT, 1)).toBeCloseTo(catchYds * (156 / 84), 6);
+    expect(fly(on, 'target', TINY, 1)).toBeCloseTo(catchYds * (12 / 64), 6);
+    for (const t of [0, 0.3, 1]) expect(fly(off, 'target', GIANT, t)).toBe(fly(off, 'target', null, t));
   });
 
   it('every mix of sizes ends its play with finite numbers', () => {

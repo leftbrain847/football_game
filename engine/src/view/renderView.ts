@@ -4,7 +4,8 @@ import type { Vec } from '../math/vec';
 import { ballPosition } from '../sim/ballFlight';
 import { goalLineY } from '../sim/field';
 import { engagementOf, lineActive } from '../sim/trenches';
-import type { Phase, PlayState, SimEvent, Side, Stone } from '../sim/state';
+import { diskOf, passerOf, type Phase, type PlayState, type SimEvent, type Side, type Stone } from '../sim/state';
+import { tallness } from '../sim/next/bz_size';
 
 export const PLAYER_ACTIONS = ['stance', 'idle', 'run', 'block', 'engaged', 'throw', 'catch', 'carry', 'tackle', 'down'] as const;
 /**
@@ -94,7 +95,10 @@ function ballView(state: PlayState, config: ResolvedConfig): BallView {
   const flightS = Math.max(1e-6, (ball.arriveMs - ball.launchMs) / 1000);
   const t = Math.min(1, Math.max(0, (state.timeMs - ball.launchMs) / (ball.arriveMs - ball.launchMs)));
   const apex = (b.gravityYdsPerS2 * flightS * flightS) / 8;
-  const height = b.releaseYds + (b.catchYds - b.releaseYds) * t + 4 * apex * t * (1 - t);
+  // It leaves the thrower's hand and comes down at the target's, however tall they are (`next.bz`; 1 for ordinary men).
+  const from = ball.lateral ? diskOf(state.disks, ball.lateral.fromId) : passerOf(state);
+  const release = b.releaseYds * tallness(from, config), caught = b.catchYds * tallness(diskOf(state.disks, ball.targetId), config);
+  const height = release + (caught - release) * t + 4 * apex * t * (1 - t);
   return { status: 'inFlight', pos: { ...pos }, height, carrierId: null };
 }
 

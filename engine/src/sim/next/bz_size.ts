@@ -103,6 +103,9 @@ export function bulkShed(rusher: Sized, blockers: readonly Sized[], config: Size
 /** A person's rush move, for the same men. */
 export const bulkMove = (chance: number, rusher: Sized, blockers: readonly Sized[], config: SizeConfig): number => shifted(chance, bulkEdge(rusher, blockers, config));
 
+/** How tall he is drawn holding or catching a ball, against an ordinary man (view only: `view/renderView.ts`). */
+export const tallness = (p: Sized | undefined, config: SizeConfig): number => (p ? sizeShares(p, config)?.h ?? 1 : 1);
+
 /** Times his arms' reach. */
 export function armScale(p: Sized, config: SizeConfig): number {
   const s = sizeShares(p, config);

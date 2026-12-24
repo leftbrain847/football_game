@@ -124,10 +124,10 @@ export interface Overlay {
 }
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
-/** Where the ball is against a player this frame, for the catch clip (`CatchAt`): its height, and how far back of him along his facing (yds). */
-const catchPlace = (curr: RenderView, p: RenderView['players'][number]): CatchAt => {
+/** Where the ball is against a player this frame, for the catch clip (`CatchAt`): its height (on a neutral body: over `tall`, `heightOf`), and how far back of him along his facing (yds). */
+const catchPlace = (curr: RenderView, p: RenderView['players'][number], tall: number): CatchAt => {
   const dx = curr.ball.pos.x - p.pos.x, dy = curr.ball.pos.y - p.pos.y;
-  return { height: curr.ball.height, behind: -(Math.cos(p.facing) * dx + Math.sin(p.facing) * dy) };
+  return { height: curr.ball.height / tall, behind: -(Math.cos(p.facing) * dx + Math.sin(p.facing) * dy) };
 };
 const lerpAngle = (a: number, b: number, t: number) => {
   let d = (b - a) % (2 * Math.PI);
@@ -702,7 +702,7 @@ export class FieldPlay {
           id: p.id, side: p.side, playType: curr.playType, timeMs: curr.timeMs, tick: curr.tick, events: curr.events,
           dead,
           backward: !h && along < -this.m.backwardShare * Math.hypot(p.vel.x, p.vel.y), eye: o.camera, force: h?.force ?? null,
-          catchAt: catchPlace(curr, p),
+          catchAt: catchPlace(curr, p, this.heightOf(p.id)),
         },
         moved,
         dtS,
