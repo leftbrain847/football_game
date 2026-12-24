@@ -43,7 +43,7 @@ describe('a spy on a running quarterback (next.mq.answer)', () => {
 
   it('mirrors him across the line, then comes for him when he steps up, and can sack him', () => {
     const cfg = cfgOf(ALWAYS, 'zone', PERSON);
-    let mirrored = 0, rushed = 0, sacks = 0, n = 0;
+    let mirrored = 0, rushed = 0, sacks = 0, n = 0, up = 0;
     for (let seed = 1; seed <= 80; seed++) {
       // (Not the boot, where he leaves by design.)
       if (PLAYS[seed % 8] === 'paBoot') continue;
@@ -56,13 +56,17 @@ describe('a spy on a running quarterback (next.mq.answer)', () => {
       // He steps up to two yards behind the line and holds it there.
       s = step(s, [{ type: 'qbMove', x: 0, y: 1 }], cfg);
       while (s.phase === 'live' && s.disks.find((d) => d.role === 'QB')!.pos.y < s.losY - 2) s = step(s, [], cfg);
-      if (s.phase === 'live') s = step(s, [{ type: 'qbMove', x: 0, y: 0 }], cfg);
+      // (Sacked on the way up: nothing for the spy to see.)
+      if (s.phase !== 'live') continue;
+      up++;
+      s = step(s, [{ type: 'qbMove', x: 0, y: 0 }], cfg);
       s = until(s, 6000, cfg);
       if (s.line?.rushers.includes(id)) rushed++;
       if (s.result?.reason === 'sack' && 'tacklerId' in s.result && s.result.tacklerId === id) sacks++;
     }
     expect(mirrored).toBeGreaterThan(n * 0.6);
-    expect(rushed).toBeGreaterThan(n * 0.6);
+    expect(up).toBeGreaterThan(10);
+    expect(rushed).toBeGreaterThan(up * 0.6);
     expect(sacks).toBeGreaterThan(3);
   });
 
