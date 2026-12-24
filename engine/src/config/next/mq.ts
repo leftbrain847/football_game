@@ -71,14 +71,15 @@ export interface MqAnswerConfig {
 /** One of the quarterback's runs: a run play whose `backPath` is his own, from the ball's spot. `underYds`: he lines up under center, this far behind the line. */
 export interface MqRunDef extends RunPlayDef {
   underYds?: number;
-  /** The men behind him push the pile: hit within `pushToYds` of the line, he falls this much further on. */
+  /** The men behind him push the pile: hit in the middle at the line (`push`), he falls this much further on. */
   pushYds?: number;
 }
 
 /** Runs designed for the quarterback (`sim/next/mq_runs.ts`). Offered in quick games while the feature is on. */
 export interface MqDesignedConfig {
   enabled: boolean;
-  pushToYds: number;
+  /** Where the pile can push him: from `fromYds` behind the line to `toYds` past it, within `besideYds` of the ball's spot. Hit deeper than that he goes down where he is hit. */
+  push: { fromYds: number; toYds: number; besideYds: number };
   runs: MqRunDef[];
 }
 
@@ -108,7 +109,7 @@ export const DEFAULT_NEXT_MQ: NextMqConfig = {
   },
   designed: {
     enabled: true,
-    pushToYds: 2,
+    push: { fromYds: 0.5, toYds: 2, besideYds: 2.5 },
     runs: [
       {
         id: 'qbDraw',
