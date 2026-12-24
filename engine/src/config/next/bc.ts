@@ -96,7 +96,7 @@ export const DEFAULT_NEXT_BC: NextBcConfig = {
     start: 0.75, severityCost: 0.5, hitAgainCost: 0.35,
     fallPerS: 0.9, fallAtSpeedPerS: 0.4, stickPerS: 3, idleStick: 0.25, aiStick: 0.55, aiPerAwareness: 0.2, aiSpread: 0.45,
     ratingsPerS: { agility: 0.5, strength: 0.25 },
-    speedAtZero: 0.6, turnScale: 0.4, hitSpeedKeep: 0.9, lurchYps: 1.6, leanAcross: 0.6, leanPerSeverity: 1.6,
+    speedAtZero: 0.6, turnScale: 0.4, hitSpeedKeep: 0.9, lurchYps: 1.6, leanAcross: 0.6, leanPerSeverity: 2.6,
     tackleFactor: 1.15, fumbleFactor: 1.5, fallYds: 1, graceMs: 500,
   },
 };
