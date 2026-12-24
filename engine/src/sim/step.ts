@@ -17,6 +17,7 @@ import { aiMoveTick } from './aiMoves';
 import { trenchTick } from './trenches';
 import { separate } from './collide';
 import { releaseTick } from './release';
+import { adjustRoutesTick } from './next/mn_adjust';
 import { handoffTick, rereadLane } from './run';
 import type { PlayState } from './state';
 import { applyHumanInputs, joinRush } from './human';
@@ -72,6 +73,8 @@ function stepTick(state: PlayState, inputs: PlayerInput[], config: ResolvedConfi
     if (s.yac && config.yac.lateral.aiChancePerTick > 0) s = aiLateralTick(s, config);
     // An engine-run carrier's own moves (`moves.ai`; never one a person drives).
     if (s.yac && s.phase === 'live') s = aiMoveTick(s, config);
+    // Receivers who adjust (`next.mn.adjust`): before the QB looks.
+    if (s.phase === 'live' && config.next.mn.enabled && config.next.mn.adjust.enabled) s = adjustRoutesTick(s, config);
     if (s.phase === 'live' && s.call.type === 'pass') s = qbTick(s, config);
     if (s.phase === 'live') s = joinRush(s, config);
   }
