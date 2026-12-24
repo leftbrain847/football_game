@@ -13,7 +13,7 @@ import { createQuickSteps } from '3d_engine/kits/football/steps.js';
 import { bakeInto } from '3d_engine/motion_bake.js';
 import { keyedClip, mirrorKeyed } from '3d_engine/motion_author.js';
 import { footballOutfit } from '3d_engine/kits/football/outfit.js';
-import { bodyOf } from '3d_engine/kits/football/bodies.js';
+import { BODY_MEASURES, bodyOf } from '3d_engine/kits/football/bodies.js';
 import { GET_UP, kitContact } from './kit_contact';
 import motionsMeta from '3d_engine/kits/football/assets/players/motions.json?raw';
 import { DEFAULT_MOVES, type MoveKind } from '../../../engine/src';
@@ -26,6 +26,7 @@ import type { FigureDetail } from '../../game/figure_detail';
 import { LEAN_WARM } from '../../game/warm';
 import { movedAction } from '../../game/next/mo_move';
 import { inHands, swayRate, workAction } from '../../game/next/mo_acts';
+import { BZ_DRAW, buildWidth, bzMeasures, girthOf, girthScale, isOrdinary, lyingLift, strideMps } from '../../game/next/bz_draw';
 
 export const ENGINE_KIT_UI = {
   /** Detail level a figure is built at (0 nearest) when the field doesn't say (`PlayerOptions.detail`), until it picks one from how big he is drawn (`detailLevel`). */
@@ -45,12 +46,19 @@ export const ENGINE_KIT_UI = {
   positionAlias: { OT: 'T', OG: 'G' } as Record<string, string>,
 };
 
+const BZ_MEASURES = bzMeasures(BODY_MEASURES);
+
 /**
  * A figure's body (3d_engine's `bodyOf`): with measures, his own position's build moved by his height (overall scale)
  * and weight (build); without, his role's neutral build at scale 1, exactly as before.
+ * `everySize` (src/game/next/bz_draw.ts): bodies past the ordinary band at their true height, with a `girth`.
  */
-export function figureBody(opts: Pick<PlayerOptions, 'role' | 'body'>): { spec: unknown; scale: number; type: string } {
+export function figureBody(opts: Pick<PlayerOptions, 'role' | 'body' | 'everySize'>): { spec: unknown; scale: number; type: string; girth?: number } {
   const b = opts.body, pos = b?.position ? (ENGINE_KIT_UI.positionAlias[b.position] ?? b.position) : opts.role;
+  if (b && opts.everySize && !isOrdinary(b)) {
+    const out = bodyOf({ heightIn: b.heightIn, weightLb: b.weightLb, position: pos }, BZ_MEASURES);
+    return { ...out, girth: girthOf(opts.role, b, buildWidth(b)) };
+  }
   return bodyOf(b ? { heightIn: b.heightIn, weightLb: b.weightLb, position: pos } : { position: pos });
 }
 
@@ -131,7 +139,14 @@ export async function loadEngineKit(): Promise<PlayerKit> {
     size.add(fig.root);
     const root = new THREE.Group();
     root.add(size);
-    const motion = createMotion(fig, opts.movement ? workLib() : lib, { facing: false });
+    const sized = body.girth !== undefined, girth = body.girth ?? 1;
+    // The motion measures his hips' height in the world, scale and all, and `size` then scales it again: a body far from
+    // its type's height would float or sink by that much (a 7'0" receiver stood 0.17 m up). With every body size on he is
+    // measured at scale 1; off, everyone stays as he has always been drawn.
+    if (opts.everySize) size.scale.setScalar(1);
+    const motion = createMotion(fig, opts.movement ? workLib() : lib, { facing: false, ...(sized && body.scale < BZ_DRAW.plantFromScale ? { plant: false } : {}) });
+    size.scale.setScalar(body.scale);
+    const stride = (mps: number): number => (sized ? strideMps(mps, body.scale) : mps / body.scale);
     const gaze = opts.movement ? createGaze(fig.skeleton) : null;
     // A foot his body has turned or slid away from picks up and steps instead of dragging.
     const steps = opts.movement ? createQuickSteps(fig.skeleton, { twoBoneIK }) : null;
@@ -139,6 +154,22 @@ export async function loadEngineKit(): Promise<PlayerKit> {
     const bone = (name: string) => (fig.skeleton?.bones ?? []).find((b: any) => b.name === name) ?? null;
     const hands = { left: bone(ENGINE_KIT_UI.ballBone.left), right: bone(ENGINE_KIT_UI.ballBone.right) };
     const handAt = new THREE.Vector3();
+    // Every body size: his girth goes across his body's own axis (hips to neck) as he stands, stoops or lies.
+    const spine = { hips: bone('Hips'), neck: bone('Neck') }, axis = new THREE.Vector3(), low = new THREE.Vector3();
+    // His head keeps its own shape: the neck gives back some of the girth, the head the rest.
+    if (girth !== 1) {
+      const neckK = girth ** -BZ_DRAW.neckKeeps, headK = girth ** (BZ_DRAW.neckKeeps - BZ_DRAW.headKeeps);
+      bone('Neck')?.scale.set(neckK, 1, neckK);
+      bone('Head')?.scale.set(headK, 1, headK);
+    }
+    const widen = (): void => {
+      if (!spine.hips || !spine.neck) return;
+      size.updateWorldMatrix(true, true);
+      size.worldToLocal(spine.neck.getWorldPosition(axis)).sub(size.worldToLocal(spine.hips.getWorldPosition(low))).normalize();
+      const k = girthScale(girth, axis);
+      size.scale.set(k.x * body.scale, k.y * body.scale, k.z * body.scale);
+      size.position.y = lyingLift(girth, axis) * body.scale;
+    };
     // The arm with the ball (+1 his left): what his action tucks it in, held through actions that don't say.
     let ballTo = 1, ballSide = 1;
     // How tucked the ball is after a catch (0 out in his hands, 1 in the carry) and where his hands hold it.
@@ -165,9 +196,9 @@ export async function loadEngineKit(): Promise<PlayerKit> {
         size.updateWorldMatrix(false, false); // the feet and the lean below read it this frame
         const acts = opts.movement && !f ? mv?.acts : undefined, act = acts?.act ?? null;
         const loop = f ? f.action : movedAction(acts ? workAction(r.pick.action, acts, mv!.way, { loop: !st.cue, speedMps: input.speedMps }) : r.pick.action, mv?.way);
-        if (f) motion.setAction(f.action, { speed: input.speedMps / body.scale, rate: f.rate ?? 1 });
+        if (f) motion.setAction(f.action, { speed: stride(input.speedMps), rate: f.rate ?? 1 });
         else if (act && loop.startsWith(act.name)) motion.setAction(loop, { speed: input.speedMps / body.scale, rate: act.rate, ...(acts!.fresh ? { restart: true, ...(act.from ? { from: act.from } : {}) } : {}) });
-        else motion.setAction(loop, { speed: r.pick.speed / body.scale, rate: loop === 'ready' || loop === 'qb_set' ? swayRate(input.id ?? '') : r.pick.rate, ...(r.pick.restart ? { restart: true } : {}), ...(r.pick.from ? { from: r.pick.from } : {}) });
+        else motion.setAction(loop, { speed: stride(r.pick.speed), rate: loop === 'ready' || loop === 'qb_set' ? swayRate(input.id ?? '') : r.pick.rate, ...(r.pick.restart ? { restart: true } : {}), ...(r.pick.from ? { from: r.pick.from } : {}) });
         ballTo = ballSideOf(FOOTBALL_BALL_HAND[f ? f.action : r.pick.action], ballTo);
         ballSide = ballSideStep(ballSide, ballTo, dtS, cfg.ballSwapS);
         // A catch's finish has it in his hands at once (it arrived there); a passer brings it up to his chest.
@@ -179,6 +210,7 @@ export async function loadEngineKit(): Promise<PlayerKit> {
         if (steps && !f && (fig.level ?? 0) < 2) steps.step(motion.feet, dtS);
         // Too far off to see a face turn, he keeps his clip's head.
         if (gaze && (fig.level ?? 0) < 2) gaze.look(f ? null : (mv?.look ?? null), dtS);
+        if (girth !== 1) widen();
       },
       // The field picks his level from how big he is drawn (src/game/figure_detail.ts), not 3d_engine's metres from the eye.
       detail: {
@@ -214,6 +246,7 @@ export async function loadEngineKit(): Promise<PlayerKit> {
         return { at: handsAt, tucked: tuckEase(tucked) };
       },
       scale: body.scale,
+      ...(sized ? { girth } : {}),
       dispose() {
         motion.dispose();
         fig.dispose();

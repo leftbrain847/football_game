@@ -7,6 +7,7 @@ import { fieldLength, goalLineY } from './field';
 import { skinnyBody } from './next/bc_reach';
 import { wallsOff } from './next/mn_press';
 import type { Engagement, PlayState, Stone } from './state';
+import { sizedRadius, sizesOn, type SizeConfig } from './next/bz_size';
 
 /**
  * Bodies in space (`body.collision`, J 2026-12-06): every player is a circle the size of his body, and no two overlap.
@@ -16,10 +17,13 @@ import type { Engagement, PlayState, Stone } from './state';
  */
 
 /** His body radius (yd): his role's, moved by his weight against his role's neutral, clamped. */
-export function bodyRadius(p: Pick<Stone, 'role' | 'body'>, config: Pick<ResolvedConfig, 'body'>): number {
+export function bodyRadius(p: Pick<Stone, 'role' | 'body'>, config: SizeConfig): number {
   const C = config.body.collision;
   const base = C.radiusYds[p.role];
   if (!p.body) return base;
+  // Past any real size (`next.bz`, off by default).
+  const sized = sizesOn(config) ? sizedRadius(p, config, (b) => bodyRadius({ role: p.role, body: b }, { body: config.body })) : null;
+  if (sized !== null) return sized;
   const r = base + C.perLbYds * (p.body.weightLb - config.body.neutral[p.role].weightLb);
   return r < C.minRadiusYds ? C.minRadiusYds : r > C.maxRadiusYds ? C.maxRadiusYds : r;
 }
@@ -31,7 +35,7 @@ export const bodiesOn = (config: Pick<ResolvedConfig, 'body'>): boolean => confi
 export const sizeOf = (config: ResolvedConfig, d: Stone): number => (bodiesOn(config) ? bodyRadius(d, config) : diskParams(config, d).radiusYds);
 
 /** Two bodies touching, center to center (yd). */
-export const contactYds = (a: Pick<Stone, 'role' | 'body'>, b: Pick<Stone, 'role' | 'body'>, config: Pick<ResolvedConfig, 'body'>): number => bodyRadius(a, config) + bodyRadius(b, config);
+export const contactYds = (a: Pick<Stone, 'role' | 'body'>, b: Pick<Stone, 'role' | 'body'>, config: SizeConfig): number => bodyRadius(a, config) + bodyRadius(b, config);
 
 /** Whether the pair can bump (`collision.offenseTeammates`, `defenseTeammates`; never the passer with a teammate). */
 function bumps(a: Stone, b: Stone, carrying: boolean, config: ResolvedConfig): boolean {

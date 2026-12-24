@@ -122,6 +122,7 @@ import {
   type KickTaken,
   tryChoices,
   finishPlay as finishGamePlay,
+  resultTone,
   LiveLog,
   fromWorld,
   keyAction,
@@ -180,6 +181,7 @@ import {
   coachNote,
   DEFAULT_COACH,
   trackOpen,
+  type TestSetup,
   withTestSetup,
   addRep,
   DEFAULT_TEST_SETUP,
@@ -219,12 +221,13 @@ import {
 import { backBy, cameraView, carryShift, drawnView, drawShift, endRep, OKLAHOMA, oklahomaSnap, onBy, repPoints, scoreEvents, startOklahoma, type OklahomaSession } from '../../game/oklahoma';
 import { ageOf, DEFAULT_MILESTONE_CONFIG, figureBodiesOf, jerseysOf, kickersOf, milestoneText, pickMilestone, shortName, snapMilestones, withoutPlayers, type GameBox, type GameMilestones, type Milestone, type PlayerId, type Position, type TeamLineup } from '../../franchise';
 import { axisOfPlay, difficultyLayer, edgeOf, guideOpacity, type DifficultySide } from '../../game/difficulty';
+import { tryBanner, trySituation } from '../../game/try_words';
 import { runHoleDots, type RunHoleDot } from '../../game/run_guide';
 import { sideWords, thumbSides, thumbsLine } from '../../game/two_thumbs';
 import { POCKET_IDLE, pocketStep, pocketTick, type PocketStickState } from '../../game/pocket_stick';
 import { DEFAULT_SLING_RING, ringGeometry, ringPull } from '../../game/sling_ring';
 import { snapFaded } from '../../game/hud_fade';
-import { bugClock } from '../../game/score_bug';
+import { bugClock, bugDown } from '../../game/score_bug';
 import { controlSpots, DEFAULT_CONTROLS_LAYOUT, DEFAULT_FLICK_PAD, DEFAULT_STICK_LOOK, POCKET_STICK_LOOK, padArmOf, padLitAt, PAD_ARMS, type ControlsLayout, type FlickPadConfig, type PadArm } from '../../game/flick_pad';
 import { DIFFICULTY_COPY, difficultyPanel, loadDifficulty, saveDifficulty, storage } from '../difficulty';
 import { loadTries, triesLayer } from '../tries';
@@ -257,15 +260,17 @@ import { controlAt, DEFAULT_CONTROL_PLACES, dropControl, picksUpOnLongPress, res
 import { loadRunRealism, runRealismPanel, saveRunRealism } from '../run_realism';
 import { runRealismLayer } from '../../game/run_realism';
 import { DEFAULT_NEXT_SETTINGS, nextHas, NEXT_FEATURES, nextLayers } from '../../game/next';
-import { catchPadWords, catchWay, DEFAULT_CATCH_PAD } from '../../game/next/ct_pad';
+import { catchCallout, catchPadWords, catchWay, DEFAULT_CATCH_PAD } from '../../game/next/ct_pad';
 import { DEFAULT_DU_PAD, duArms, duCallout, duChoices, duHelp, duInput, duSwipe, duWords } from '../../game/next/du_pad';
 import { drawDuBall, drawDuCue, drawDuTap } from './next/du_draw';
 import { CLEAR_SKY, skyFor, skyLayers, skyWords, type GameSky } from '../../game/next/wx_weather';
 import { drawPrecip } from './next/weather';
 import { luminance } from '../../game/team_paint';
 import { qbBodyCue, qbBodyNote } from '../../game/next/qb_cue';
-import { smartPlay } from '../../game/next/ao_calls';
-import { guidedRun, optionCue, pbHint, OPTION_CUE, pbAxis, pbGuideOf, pickerBook } from '../../game/next/pb_screen';
+import { biteLayer, checkPlay, leagueCheck, leagueKickNow, smartLeaguePlay, theirKicks, theirPlayOf } from '../../game/next/ao_calls';
+import { NEXT_PB } from '../../game/next/pb';
+import { pbAiPlay } from '../../game/next/pb_ai';
+import { guidedRun, optionCue, pbHint, OPTION_CUE, pbAxis, pbGuideOf, pbKind, pickerBook } from '../../game/next/pb_screen';
 import { DEFAULT_PLACEMENT_DRAG, placementOffset, placementSpot, placementWords, PLACEMENT_HINT } from '../../game/next/placement_drag';
 import { StaminaTrack, windedWord } from '../../game/next/wx_stamina';
 import { NEXT_PT } from '../../game/next/pt';
@@ -278,12 +283,15 @@ import { topPlayScore, DEFAULT_TOP_PLAY } from '../../game/presentation/top_play
 import { cardEl, CardDeck } from './presentation/deck';
 import { replayCaption } from '../../game/presentation/replay_caption';
 import { betweenPlays, DEFAULT_BETWEEN_PLAYS, noteSnap, startBetween } from '../../game/presentation/between_plays';
+import { catchLook, CATCH_CAMERA } from '../../game/next/pl_catch_camera';
 import { loadNext, nextPanel, saveNext } from './next/panel';
 import { BC_GAUGE, BC_NO_DOWNS, BC_WORDS, chainWord, freezeCallout, stumbleCallout } from '../../game/next/bc';
 import { drawBalance } from './next/bc_draw';
 import { KickPlay } from './next/kick';
 import { fieldGoalDistance, ratingDelta, type KickPress } from '../../../engine/src';
 import { ENGINE_FOURTH, kickOffers, type KickOffer } from '../../game/next/ki_offer';
+import { bzTestSetup, heldSetup, keepStored } from '../../game/next/bz_setup';
+import { carrierZoom, zoomShot, zoomStep } from '../../game/next/bz_draw';
 import { sharedLevel, sharedLevelWords } from '../../game/shared_level';
 import { DEFAULT_STICK_PACE, autoPaceLayer, paceStep, paceZone, type PaceZone } from '../../game/pace';
 import { loadTestSetup, saveTestSetup, TEST_SETUP_COPY, testSetupPanel, type PlayerSource } from '../test_setup';
@@ -294,7 +302,7 @@ import { adjustFrom, CAMERA_PRESETS, presetFraming, viewBase } from '../../game/
 import { POINTERS, RADAR, aimAtPointer, edgePointers, radarPick, radarView, type EdgeMarker, type RadarView } from '../../game/pointers';
 import type { TeamSpec } from '../../teams';
 import type { Warehouse } from '../../league/playlog';
-import type { GameRun } from '../../league/match';
+import type { GameRun, PeekedStep } from '../../league/match';
 import { isRefused, LeagueGame, TakenInputs, type Banner, type LayersFor, type SnapPlayback, type YourLineup } from '../../game/league_game';
 import { drawLogo } from '../teams/draw';
 import { mount, type SvgNode } from '../teams/svg';
@@ -446,6 +454,9 @@ export const REP_COPY = {
 export function preloadRealPlayers(): void {
   if (DEFAULT_GAME_SCREEN.realPlayers) void loadRealPlayers().catch(() => undefined);
 }
+
+/** When they change the play at the line against the look you show (Smarter offense): up until their snap. */
+const CHECK_WORDS = 'They check the play';
 
 const randomSeed = (): number => crypto.getRandomValues(new Uint32Array(1))[0] ?? 1;
 
@@ -635,27 +646,35 @@ export function runGame(
   }
   /** The tutorial's Test setup (src/client/test_setup.ts), in the same sheet: who plays each spot, from the next snap. */
   function openTestSetup(): void {
+    // Every body size widens the sheet's limits; without it the sheet and the snap hold what is stored to today's, and
+    // an edit leaves the others' stored sizes alone (src/game/next/bz_setup.ts).
+    const wide = nextHas(nextGame, 'bz');
     if (repRun) {
       const spots = repSlots(np, repPlayId(repRun.play));
       const c: TestSetupConfig = {
-        ...REP_TEST_SETUP,
+        ...bzTestSetup(REP_TEST_SETUP, wide),
         labels: { ...REP_TEST_SETUP.labels, ...Object.fromEntries(spots.map((x) => [x.slot, x.label])) },
         customPosition: { ...REP_TEST_SETUP.customPosition, ...Object.fromEntries(spots.map((x) => [x.slot, x.position])) },
       };
+      let shown = heldSetup(repTest, c);
       return hud.showSheet(TEST_SETUP_COPY.title, [
-        testSetupPanel(repTest, (s) => {
-          repTest = s;
-          saveTestSetup(diffStore, s, REP_TEST_SETUP);
+        testSetupPanel(shown, (s) => {
+          repTest = keepStored(repTest, shown, s);
+          shown = s;
+          saveTestSetup(diffStore, repTest, REP_TEST_SETUP);
         }, repRun.players ?? (() => Promise.resolve([])), c, { slots: spots.map((x) => x.slot), teams: true }),
       ], closeSheet);
     }
     const t = opts.tutorial;
     if (!t) return;
+    const c = bzTestSetup(DEFAULT_TEST_SETUP, wide);
+    let shown = heldSetup(testSetup, c);
     hud.showSheet(TEST_SETUP_COPY.title, [
-      testSetupPanel(testSetup, (s) => {
-        testSetup = s;
-        saveTestSetup(diffStore, s);
-      }, t.players ?? (() => Promise.resolve([]))),
+      testSetupPanel(shown, (s) => {
+        testSetup = keepStored(testSetup, shown, s);
+        shown = s;
+        saveTestSetup(diffStore, testSetup);
+      }, t.players ?? (() => Promise.resolve([])), c),
     ], closeSheet);
   }
   function openSettings(): void {
@@ -1205,6 +1224,7 @@ export function runGame(
   let behindDefense = loadDefenseCamera(diffStore, 'flip');
   let myPlayer = loadDefenseCamera(diffStore, 'player');
   let camFollow: Follow | null = null;
+  let catchFollow: Follow | null = null;
   const onDefense = () => stage.kind === 'theirs' && !watching && CAM.style !== 'classic';
   const flipDeg = () => (behindDefense && onDefense() ? DEFENSE_CAMERA.flip.turnDeg : 0);
   const onPlayer = () => myPlayer && onDefense() && adjustAt === null;
@@ -1273,7 +1293,9 @@ export function runGame(
   // Stamina (lane WX, src/game/next/wx_stamina.ts): games only, never a shared level, the tutorial or reps.
   const stamina = new StaminaTrack(() => !shared && !opts.tutorial && !opts.rep && !opts.drill && nextHas(nextGame, 'wx'));
   // The tutorial's test setup: who plays each spot of the lessons (stored, so a scenario runs again).
-  let testSetup = loadTestSetup(diffStore);
+  let testSetup = loadTestSetup(diffStore, bzTestSetup(DEFAULT_TEST_SETUP, true));
+  /** What a snap plays of a stored setup: held to today's limits unless every body size is on. */
+  const setupNow = (s: TestSetup): TestSetup => heldSetup(s, bzTestSetup(DEFAULT_TEST_SETUP, nextHas(nextGame, 'bz')));
   // Play rep: the play, your side, the rep under way, the reps so far, the defense (offense side: which call it faces;
   // defense side: your call, kept from rep to rep until you change it), and its own test setup (teams and spots).
   // Oklahoma Run plays as a rep of its own play (src/game/oklahoma.ts): same flow, its own snaps and whistle.
@@ -1285,7 +1307,7 @@ export function runGame(
   let repTally: RepTally = { reps: [] };
   let repCallIx = 0;
   let repDefId: string | null = null;
-  let repTest = repRun ? loadTestSetup(diffStore, REP_TEST_SETUP) : EMPTY_TEST_SETUP;
+  let repTest = repRun ? loadTestSetup(diffStore, bzTestSetup(REP_TEST_SETUP, true)) : EMPTY_TEST_SETUP;
   // Play rep's look (src/game/toy.ts): each side one solid colour, like toy soldiers (brought-in players too), unless
   // the gear's Players row puts the uniforms back. Only reps are painted.
   let toyLook = loadToyLook(diffStore);
@@ -1422,10 +1444,13 @@ export function runGame(
   let qrGo: (() => void) | null = null;
   let radarNow: RadarView | null = null;
   let markers: EdgeMarker[] = [];
+  const pbOn = (): boolean => nextLayers(nextGame).some((l) => l.next?.pb?.enabled);
   /** The difficulty layer for a snap whose offense called `id`: the setting for its kind of play, from your side of the ball. */
   const difficultyFor = (id: string, side: DifficultySide): DeepPartial<LayeredConfig>[] => {
     const type = base.plays.entries.find((x) => x.id === id)?.type ?? pbAxis(id, (k) => edgeOf(difficulty, axisOfPlay(k), side)) ?? designOf(id)?.program.kind ?? (aiPlay?.playId === id ? aiPlay.entry?.program.kind : undefined) ?? (repRun && repPlayId(repRun.play) === id ? repPlayType(repRun.play, base) : undefined);
-    return type ? [difficultyLayer(base, difficulty, axisOfPlay(type), side)] : [];
+    // New plays switched off since this one was offered (a picker was up): it is still played, the next snap is without.
+    const late = pbKind(id) && !pbOn() ? [NEXT_PB.layer] : [];
+    return [...(type ? [difficultyLayer(base, difficulty, axisOfPlay(type), side)] : []), ...late];
   };
   /** The screen's layers on a league snap you play (`LeagueGame.lineUp`), as on any snap played here: difficulty, pace, run realism. */
   const leagueLayers: LayersFor = (type, side, peeked) => [...(type ? [difficultyLayer(base, difficulty, axisOfPlay(type), side)] : []), ...paceLayers(), ...realismLayers(), ...skyLayers(skyNow(), side === 'offense' ? 0 : 1, base),
@@ -1439,11 +1464,23 @@ export function runGame(
   const ai: AiCaller | null = opts.staff && !opts.tutorial && !opts.rep ? staffCaller(opts.staff) : null;
   // Your staff's brain: it calls your side only while you watch or Sim drive (J, 2026-12-11). None: the engine's callers.
   const yourCaller: AiCaller | null = opts.yourStaff && !opts.tutorial && !opts.rep ? staffCaller(opts.yourStaff) : null;
+  /** Loaded boxes they have seen on this snap (`checkPlay`): each one, and their next lineup is a fresh call. */
+  let checkUp = false;
+  let looks = { seed: -1, n: 0 };
+  const looksNow = (): number => (looks.seed === playSeed(game) ? looks.n : 0);
   /** The AI's play on its ball: with Smarter offense on (src/game/next/ao.ts) it reads this game's log, else its usual caller. */
-  const theirPlay = (): AiPlay => (nextHas(nextGame, 'ao') && !tut ? smartPlay(game, base, opts.staff && !opts.rep ? opts.staff : null, liveLog?.wh ?? null) : aiPlayOf(game, base, ai));
+  const theirPlay = (): AiPlay => theirNext(theirPlayOf(tut ? DEFAULT_NEXT_SETTINGS : nextGame, game, base, ai, opts.staff && !opts.rep ? opts.staff : null, liveLog?.wh ?? null, lineups, looksNow()));
+  if (lg) lg.theirCaller = (p, again) => (nextHas(nextGame, 'ao') ? smartLeaguePlay(lg.view(), p, again) : null);
+  if (lg) lg.theirKicker = (p) => nextHas(nextGame, 'ao') && leagueKickNow(lg.view(), p);
+  if (lg) lg.theirLayers = (s) => (nextHas(nextGame, 'ao') ? biteLayer(s.playId, s.config, lg.view().base, lg.view().log, s.offense) : []);
+  if (lg) lg.theirChecker = (p, again) => (nextHas(nextGame, 'ao') ? leagueCheck(lg.view(), p, again) : { saw: false, play: null });
+  /** The same on a snap of the screen's own loop: their play action, bitten on as hard as their runs have earned. */
+  const theirBite = (id: string): DeepPartial<LayeredConfig>[] => (nextHas(nextGame, 'ao') && !repRun && !game.try ? biteLayer(id, aiPlay?.layer ? resolveConfig(base, aiPlay.layer) : base, base, game.series.plays ? liveLog?.wh ?? null : null, 1) : []);
   /** Who calls each side of this snap: your staff only while watching (you call your own snaps), theirs always. */
   const callers = (): AiCallers => [watching ? yourCaller : null, ai];
   // The AI's play for the snap on its ball (its staff's program and layer, or an engine play); watching, your staff's on yours.
+  /** Their play. In a quick game with New plays on, some of their calls are new ones too (src/game/next/pb_ai.ts). */
+  const theirNext = (play: AiPlay): AiPlay => (pbOn() && !lg && !tut && !repRun && !ai ? pbAiPlay(play, game, base) : play);
   let aiPlay: AiPlay | null = null;
   // Your designed plays: a called one lines up in its own formation (its program's layer, how your staff runs it).
   // Your staff's book (src/game/staff_book.ts, Q4): in a franchise game your picker is the book your staff calls from
@@ -1507,6 +1544,7 @@ export function runGame(
   let forcedPlay: string | null = null;
   let devPaused = false;
   let camScale = 1;
+  let bodyZoom = 1;
   let camOn: { id: string; dist: number; yaw: number; height: number } | null = null;
   let snapMs: number | null = null;
   let selectedId: string | null = null;
@@ -1684,9 +1722,9 @@ export function runGame(
   // Watching: nobody is yours to steer, on either side of the ball.
   const defending = () => !watching && stage.kind === 'theirs' && stage.step !== 'call';
   /** Your pass is in the air and you may say how it is caught (feature `ct`, src/game/next/ct_pad.ts); else null. */
-  const catchNow = () => (!watching && yours() ? catchPlan(curr, cfg()) : null);
-  /** Fingers on the d-pad during the flight, and where they landed: one lifted after the catch as a tap is not a pitch. */
-  const catchTouches = new Map<number, Vec>();
+  const catchNow = () => (!watching && yours() && !(curr.ball.status === 'inFlight' && curr.ball.tip) ? catchPlan(curr, cfg()) : null);
+  /** Fingers on the d-pad during the flight, and where they landed. Lifted after the catch, a tap is not a pitch and a swipe made in the air (`swiped`) is not a move. */
+  const catchTouches = new Map<number, { from: Vec; swiped: boolean }>();
   // Your defender (src/game/next/du_pad.ts): the d-pad on defense. The fingers off the stick: whether each has made its move, or acted as it landed.
   const DU = DEFAULT_DU_PAD;
   const duOn = () => defending() && curr.phase === 'live' && cfg().next.du.enabled;
@@ -1827,7 +1865,7 @@ export function runGame(
 
   // --- the HUD ------------------------------------------------------------------------------------------------------
   function refreshScore(): void {
-    const off = game.series.drive.offense;
+    const at = bugDown(game), off = at.offense;
     hud.score([
       { abbr: home.abbreviation, score: game.series.score[0], logo: drawLogo(home, 'bug-home'), color: home.palette.primary, you: true, ball: off === 0 && stage.kind !== 'final' },
       { abbr: away.abbreviation, score: game.series.score[1], logo: drawLogo(away, 'bug-away'), color: away.palette.primary, you: false, ball: off === 1 && stage.kind !== 'final' },
@@ -1855,8 +1893,8 @@ export function runGame(
     // The bug's clock cell: the game clock (timeouts as pips), else the snap or drive count.
     const clock = F.snapLimit !== undefined ? `Snap ${Math.min(d.plays + 1, F.snapLimit)} of ${F.snapLimit}` : game.clock ? bugClock(game.series, game.clock, cfg0Of(), game.hurry ? YC.words.hurryLine : null) : `Drive ${game.drives[d.offense]}/${F.drivesPerTeam}`;
     if (stage.kind === 'final') hud.setSituation('Final');
-    else hud.setSituation(downAndDistance(d.down, d.distance, d.yardsToGoal), clock, ballOn(d.yardsToGoal, own, theirs, sport.field.lengthYds));
-    venue.drawBoards({ left: `${home.abbreviation} ${game.series.score[0]}`, right: `${away.abbreviation} ${game.series.score[1]}`, mid: stage.kind === 'final' ? 'FINAL' : downAndDistance(d.down, d.distance, d.yardsToGoal) });
+    else hud.setSituation(trySituation(game) ?? downAndDistance(d.down, d.distance, d.yardsToGoal), clock, game.try && !game.try.option ? '' : ballOn(d.yardsToGoal, own, theirs, sport.field.lengthYds));
+    venue.drawBoards({ left: `${home.abbreviation} ${game.series.score[0]}`, right: `${away.abbreviation} ${game.series.score[1]}`, mid: stage.kind === 'final' ? 'FINAL' : trySituation(game) ?? downAndDistance(d.down, d.distance, d.yardsToGoal) });
   }
 
   function hint(text: string): void {
@@ -2226,7 +2264,7 @@ export function runGame(
       const lb = lessonBase(tut.config, lessonIx);
       const type = l ? resolveConfig(lb).plays.entries.find((x) => x.id === l.playId)?.type : undefined;
       const lp = lessonPlay(tut.config, lessonIx, [...(type ? [difficultyLayer(lb, difficulty, axisOfPlay(type), 'offense')] : []), ...paceLayers(), ...realismLayers(), BC_NO_DOWNS]);
-      const t = withTestSetup(createPlay(lp.config, lp.setup), lp.setup, testSetup);
+      const t = withTestSetup(createPlay(lp.config, lp.setup), lp.setup, setupNow(testSetup));
       np = { offense: 0, setup: t.setup, config: lp.config, onField: t.onField };
       juked = false;
     } else if (drillRun && drillSession) np = oklahomaSnap(base, drillSession, [...extra, ...paceLayers(), ...realismLayers(), BC_NO_DOWNS]);
@@ -2285,6 +2323,8 @@ export function runGame(
       perfRun('kit swap', () => field.useKit(ready.kit, false, ready.teams));
       kitReady = null;
     }
+    // Every body size: bodies past the ordinary limits at their true size, on the snaps the engine plays them so.
+    field.everySize = np.config.next.bz.enabled;
     field.setUnpainted(drillRun ? new Set() : uniformIds(highlight, followedSpots()), false);
     perfRun('line-up', () => field.setPlay(currV, np.offense, jerseysOf(np.onField), figureBodiesOf(np.setup, np.onField), looksOf(Object.fromEntries(Object.entries(np.onField).map(([spot, p]) => [spot, p.id])))));
     // Once they stand on the field: the pre-build takes the detail most of them are drawn at.
@@ -2314,9 +2354,9 @@ export function runGame(
    * the row has it and the field plays the row's replay back (held at tick 1 until the snap shows); a step with no snap
    * is a banner and the game goes on.
    */
-  function leagueNext(): void {
+  function leagueNext(lined: PeekedStep | null = null): void {
     const g = lg!, before = game;
-    const d = g.next();
+    const d = g.next(lined);
     if (d.kind !== 'snap') {
       game = g.state();
       leagueMilestones(before);
@@ -2353,7 +2393,7 @@ export function runGame(
     if (!l || isRefused(l) || !('ov' in l)) {
       // Not expected: a refused lineup is the sim's step instead, and you're told why.
       if (isRefused(l)) callout(l.refused);
-      return leagueNext();
+      return leagueNext(isRefused(l) ? null : l);
     }
     game = g.state(l.peeked);
     const ours = l.snap.offense === 0;
@@ -2581,7 +2621,7 @@ export function runGame(
       hud.controls(hud.defensePicker(`Defense · ${repRun.name}`, cards, callDefense));
       return hint('Pick your call: they run it at you');
     }
-    hud.controls(hud.easeIn(easeMs, F.pickerRisePx, hud.defensePicker(`Defense · ${downAndDistance(d.down, d.distance, d.yardsToGoal)} · ${ballOn(d.yardsToGoal, away.abbreviation, home.abbreviation, sport.field.lengthYds)}`, cards, callDefense)));
+    hud.controls(hud.easeIn(easeMs, F.pickerRisePx, hud.defensePicker(`Defense · ${trySituation(game) ?? game.try ? 'Their try' : downAndDistance(d.down, d.distance, d.yardsToGoal)} · ${ballOn(d.yardsToGoal, away.abbreviation, home.abbreviation, sport.field.lengthYds)}`, cards, callDefense)));
     const sky = skyHint();
     if (sky) hud.setHint(sky);
     else hint('Pick a defense');
@@ -2600,7 +2640,9 @@ export function runGame(
     if (!p) return;
     if (lg) {
       // A league game: their play is their staff's (or the engine caller's), your call and layers go on the step's snap.
-      const l = lg.lineUp({ defense: yourDefenseCall(p, np.setup, base, defSeed()) }, leagueLayers);
+      const l = lg.lineUp({ defense: yourDefenseCall(p, np.setup, base, defSeed()), check: true }, leagueLayers);
+      // They kick after all (Smarter offense turned on while you picked): no snap of yours, the step is taken.
+      if (l && !isRefused(l) && !('ov' in l) && l.kind === 'kick') return leagueNext(l);
       if (!l || isRefused(l) || !('ov' in l)) return callout(isRefused(l) ? l.refused : 'No snap to defend');
       defCallId = id;
       lineUpYours(l);
@@ -2608,19 +2650,31 @@ export function runGame(
       takeDefender(lastPick && curr.disks.some((d) => d.id === lastPick && d.side === 'defense') ? lastPick : defaultDefender(curr, cfg()));
       stage = advance(stage, { type: 'called' });
       theirSnapAt = theirSnapDue = performance.now() + theirCadenceMs();
-      return theirPresnapControls();
+      theirPresnapControls();
+      return l.checked ? theyChecked() : undefined;
     }
     defCallId = id;
     if (repRun) repDefId = id;
     // Their call sets which difficulty applies (the setting for their kind of play, from your side: defending).
     playId = repRun ? repPlayId(repRun.play) : (aiPlay ?? (aiPlay = forcedPlay ? { playId: forcedPlay } : theirPlay())).playId;
-    newSnap(yourDefenseCall(p, np.setup, base, defSeed()), difficultyFor(playId, 'defense'));
+    newSnap(yourDefenseCall(p, np.setup, base, defSeed()), [...difficultyFor(playId, 'defense'), ...theirBite(playId)]);
     callNow(playId);
+    // Smarter offense: a run called into a loaded box may be checked at the line, once they see how you line up.
+    const look = nextHas(nextGame, 'ao') && !repRun && !tut && !forcedPlay && !game.try && aiPlay ? checkPlay(game, base, opts.staff && !opts.rep ? opts.staff : null, liveLog?.wh ?? null, lineups, aiPlay, curr, looksNow()) : null;
+    if (look?.saw) looks = { seed: playSeed(game), n: looksNow() + 1 };
+    const check = look?.play ?? null;
+    if (check) {
+      aiPlay = check;
+      playId = check.playId;
+      newSnap(yourDefenseCall(p, np.setup, base, defSeed()), [...difficultyFor(playId, 'defense'), ...theirBite(playId)]);
+      callNow(playId);
+    }
     coverage = coverageLines(curr, cfg(), C.defense.marks);
     takeDefender(lastPick && curr.disks.some((d) => d.id === lastPick && d.side === 'defense') ? lastPick : defaultDefender(curr, cfg()));
     stage = advance(stage, { type: 'called' });
     theirSnapAt = theirSnapDue = performance.now() + theirCadenceMs();
     theirPresnapControls();
+    if (check) theyChecked();
   }
 
   /** How long they take at the line: with your defender on, never quite the same (from the snap's own seed). */
@@ -2704,10 +2758,18 @@ export function runGame(
   }
 
   /** A word on your last press, briefly, where the hint goes. */
+  /** They changed the play at the line: the words stay until their snap, however long a pause holds it. */
+  function theyChecked(): void {
+    window.clearTimeout(calloutTimer);
+    hud.setHint(CHECK_WORDS);
+    checkUp = true;
+  }
+
   function callout(text: string): void {
     hud.setHint(text);
     window.clearTimeout(calloutTimer);
     calloutTimer = window.setTimeout(() => hud.setHint(''), D.calloutMs);
+    checkUp = false;
   }
 
   /** The big action button (the bottom corner away from the run stick), labelled for the moment. */
@@ -2893,6 +2955,8 @@ export function runGame(
 
   function onSnapped(): void {
     deck.clear();
+    if (checkUp) hud.setHint('');
+    checkUp = false;
     snapMs = curr.snapTimeMs ?? curr.timeMs;
     selectedId = null;
     stage = advance(stage, { type: 'snapped' });
@@ -2973,6 +3037,8 @@ export function runGame(
     const { down, distance, yardsToGoal } = game.series.drive, clockWas = game.clock ?? null, trying = !!game.try;
     // A watched league snap is the sim's: its step is in the log before it is drawn, so it isn't followed snap by snap.
     const followed = !trying && (!lg || !!lgMine);
+    const tried = !!game.try?.option;
+    // A try's snap is told as a try (its record's words), good or not for whoever ran it.
     const r = finishPlay(curr);
     whistledAt = now;
     if (followed) between = noteSnap(between, { offense: r.offense, down, distance, yardsToGoal, yards: r.yards, outcome: r.outcome, kind: curr.call.type, start: clockWas, after: game.clock ?? null }, game.log, betweenCfg());
@@ -2988,13 +3054,14 @@ export function runGame(
       venue.stadium.cheer(1);
       cheerUntil = now + C.cheerMs;
     }
-    const good = r.offense === 0 ? ['touchdown', 'firstDown'].includes(r.outcome) || r.yards >= 4 : ['interception', 'fumbleLost', 'turnoverOnDowns', 'safety'].includes(r.outcome) || r.yards <= 0;
-    const bad = r.offense === 0 ? ['interception', 'fumbleLost', 'turnoverOnDowns', 'safety'].includes(r.outcome) || r.yards < 0 : r.outcome === 'touchdown' || r.outcome === 'firstDown';
     const who = r.offense === 1 ? `${away.abbreviation}: ` : '';
     // Your stop gets the credit; with franchise rosters, so do the players who made the play.
-    const words = spiked ? { headline: AW.words.spiked, detail: AW.words.spikedDetail } : curr.result ? describePlay(curr.result, r.outcome, r.yards, { onField: np.onField, you: r.offense === 1 ? humanId : null }) : r;
+    const words = spiked ? { headline: AW.words.spiked, detail: AW.words.spikedDetail } : curr.result ? describePlay(curr.result, r.outcome, r.yards, { onField: np.onField, you: r.offense === 1 ? humanId : null, toGo: np.setup.distance }) : r;
     if (ptOn()) offerReplay(r, down, spiked, clockWas, words.headline);
-    hud.showBanner(`${who}${words.headline}`, withClockNote([words.detail, lg ? lgAfter : ''].filter(Boolean).join(' · ')), good ? 'good' : bad ? 'bad' : 'plain', F.resultHoldMs);
+    const tone = resultTone(r);
+    // A try says whether it was good (src/game/try_words.ts): it has no yards to tell.
+    const t = tried && !spiked ? tryBanner(r) : { words, good: tone === 'good', bad: tone === 'bad' };
+    hud.showBanner(`${who}${t.words.headline}`, withClockNote([t.words.detail, lg ? lgAfter : ''].filter(Boolean).join(' · ')), t.good ? 'good' : t.bad ? 'bad' : 'plain', F.resultHoldMs);
     // The coaching note: a quiet line after your snaps (your throws and your carrier's moves), when it's on.
     if (COACH.inGames && r.offense === 0 && !watching && !spiked) {
       const said = coachNote(tape, coachIn, cfg().moves, COACH), note = qbBodyNote(tape, said?.key) ?? said;
@@ -3084,10 +3151,11 @@ export function runGame(
   function repSpec(yourCall: DefenseCall | null = null): RepSpec {
     const r = repRun!;
     const teams: RepSpec['teams'] = {};
-    if (repTest.teams?.offense) teams.offense = lineupOfTestTeam(repTest.teams.offense);
-    if (repTest.teams?.defense) teams.defense = lineupOfTestTeam(repTest.teams.defense);
+    const test = setupNow(repTest);
+    if (test.teams?.offense) teams.offense = lineupOfTestTeam(test.teams.offense);
+    if (test.teams?.defense) teams.defense = lineupOfTestTeam(test.teams.defense);
     const call = repSide === 'offense' ? (r.calls[repCallIx]?.call ?? null) : yourCall;
-    return { play: r.play, side: repSide, call, teams, test: repTest };
+    return { play: r.play, side: repSide, call, teams, test };
   }
 
   /** Line up the next rep: on offense the play is called at once (hike when ready); on defense, your call first. */
@@ -3231,7 +3299,7 @@ export function runGame(
   function aiKicks(): boolean {
     if (lg || repRun || (stage.kind !== 'theirs' && !(stage.kind === 'call' && watching))) return false;
     const ours = stage.kind === 'call';
-    const k = aiKick(game, base, F, (ours ? yourCaller : ai) ?? (kicking() ? ENGINE_FOURTH : null), lineups, liveLog ?? undefined, kickLayers());
+    const k = aiKick(game, base, F, (ours ? yourCaller : theirKicks(tut ? DEFAULT_NEXT_SETTINGS : nextGame, base, ai, lineups)) ?? (kicking() ? ENGINE_FOURTH : null), lineups, liveLog ?? undefined, kickLayers());
     if (!k) return false;
     if (kicking()) {
       // The figures on the field are the last snap's: line this team up if it was the other side's ball.
@@ -3613,6 +3681,9 @@ export function runGame(
       const youId = watching ? null : defending() ? curr.human?.id ?? humanId : prev.yac?.carrierId ?? (prev.ball.status === 'held' ? prev.ball.carrierId : qbOf()?.id ?? null);
       feel.tick(prev, curr.events, { impact: feelOn(nextGame, 'feel-impact'), haptics: feelOn(nextGame, 'feel-haptics'), youId });
     }
+    // The catch itself (feature `ct`): a toe tap, a ball jarred loose, a tip.
+    const caughtWord = curr.events.length > 0 ? catchCallout(curr.events, yours()) : null;
+    if (caughtWord) hud.pop(caughtWord.text, caughtWord.tone, MV.calloutMs);
     if (defending()) {
       humanId = curr.human?.id ?? humanId;
       const said = curr.events.length > 0 ? (duCallout(curr.events, prev.human?.id ?? humanId, DU) ?? calloutFor(curr.events, prev.human?.id ?? humanId, D)) : null;
@@ -3785,7 +3856,7 @@ export function runGame(
       holes: runHolesNow(),
       snappedId: aim?.dot?.receiverId ?? null,
       aim: aim?.spot ?? null,
-      landing: curr.ball.status === 'inFlight' && curr.phase === 'live' ? curr.ball.to : null,
+      landing: curr.ball.status === 'inFlight' && !curr.loose && curr.phase === 'live' ? curr.ball.to : null,
       tints: defMarks.length > 0 || lineShown.length > 0 ? { ...tints, ...Object.fromEntries([...defMarks, ...lineShown].map((l) => [l.id, l.color])) } : tints,
       selectedId,
       // Oklahoma Run: the back has his ring from the line-up (the engine's QB holds the ball until the snap).
@@ -3849,6 +3920,8 @@ export function runGame(
     const rigShot = drillRun && curr.phase === 'resolved' && drillHeldShot ? drillHeldShot : drillRigZ === 0 ? rig.update(shotIn, dtS) : backBy(rig.update(onBy(shotIn, drillRigZ), dtS), drillRigZ);
     drillHeldShot = drillRun && curr.phase === 'resolved' ? rigShot : null;
     // Play-testing (dev only): the same shot from nearer or farther along its line of sight.
+    // Every body size: nearer a very small carrier, back from a very big one (1 for everyone else, and while the camera is on your defender).
+    bodyZoom = zoomStep(bodyZoom, np.config.next.bz.enabled && curr.yac && !onPlayer() ? carrierZoom(np.setup.bodies?.[curr.yac.carrierId]?.heightIn) : 1, dtS);
     const k = camScale;
     // The camera dial's turn: round the point the rig looks at (in front of the stands); square, the rig's own place.
     // On the fixed camera (the presets and the sliders) the rig only says what to look at: its place and lens are fixed.
@@ -3859,15 +3932,20 @@ export function runGame(
       const a = prevV.players.find((p) => p.id === humanId)?.pos, b = currV.players.find((p) => p.id === humanId)?.pos;
       camFollow = followStep(camFollow, b ? humanId : null, b ? toWorld({ x: (a ?? b).x + (b.x - (a ?? b).x) * alpha, y: (a ?? b).y + (b.y - (a ?? b).y) * alpha }, 0, np.offense, size, yardM) : rigShot.look, dtS);
     } else camFollow = null;
-    const shot = camFollow ? shotOn(rigShot, camFollow.at) : rigShot;
+    // Next gameplay, See the catch: your pass in the air is watched from the man it is for, then glides back to the rig.
+    if (nextHas(nextGame, 'pl') && !watching && !tut && camModeNow() === 'fixed' && !onPlayer()) {
+      const see = yours() ? catchLook(curr, cfg(), (currV.timeMs - prevV.timeMs) * (alpha - 1)) : null;
+      catchFollow = followStep(catchFollow, see ? see.id : 'rig', see ? toWorld(see.at, 0, np.offense, size, yardM) : rigShot.look, dtS, { ...DEFENSE_CAMERA, follow: CATCH_CAMERA.follow });
+    } else catchFollow = null;
+    const shot = camFollow ? shotOn(rigShot, camFollow.at) : catchFollow ? shotOn(rigShot, catchFollow.at) : rigShot;
     const label = camLabel();
     if (label !== camShown) hud.setCamera((camShown = label));
     const side = attackSign(np.offense) * (flipDeg() ? -1 : 1);
     if (side !== sideDrawn) fixedHeld = null;
     sideDrawn = side;
-    const fixed = camModeNow() === 'fixed' ? fixedCamera({ shot, yawDeg: yawNow(), adjust: { ...adj, zoom: adj.zoom * k }, aspect: w / Math.max(1, h), field: { size, yardM }, from: fixedHeld && { held: fixedHeld, dtS } }, CAM) : null;
+    const fixed = camModeNow() === 'fixed' ? fixedCamera({ shot, yawDeg: yawNow(), adjust: { ...adj, zoom: adj.zoom * k * bodyZoom }, aspect: w / Math.max(1, h), field: { size, yardM }, from: fixedHeld && { held: fixedHeld, dtS } }, CAM) : null;
     fixedHeld = fixed?.held ?? null;
-    const placed = dialedPos(shot, yawNow(), CAM, { size, yardM }, DIAL);
+    const placed = dialedPos(zoomShot(shot, bodyZoom), yawNow(), CAM, { size, yardM }, DIAL);
     const scaled = { x: shot.look.x + (placed.x - shot.look.x) * k, y: shot.look.y + (placed.y - shot.look.y) * k, z: shot.look.z + (placed.z - shot.look.z) * k };
     const at = fixed ? fixed.pos : overrideCamera(scaled, shot.look, adj);
     venue.camera.position.set(at.x, at.y, at.z);
@@ -3882,7 +3960,7 @@ export function runGame(
     const on = camOn ? field.rootOf(camOn.id) : null;
     if (camOn && on) {
       venue.camera.position.set(on.x + Math.sin(camOn.yaw) * camOn.dist, camOn.height, on.z + Math.cos(camOn.yaw) * camOn.dist);
-      venue.camera.lookAt(on.x, 0.8, on.z);
+      venue.camera.lookAt(on.x, 0.8 * field.heightOf(camOn.id), on.z);
     }
     feel.moveCamera(venue.camera, shot.look, np.offense);
     if (venueReady) venue.render(dtS);
@@ -3900,9 +3978,10 @@ export function runGame(
     if (throwControl === 'sling') drawSlingRingNow(w, h, performance.now());
     if (dialOn() && !placing && !hidden) drawCameraDial(hud.overlay, cameraCentre(), PL.radiusPx.camera, camYaw, !!camTouch?.on, curr.phase === 'live');
     if (placing) drawPlacing(hud.overlay, shownPlaces(placesNow(), PL) as Record<ControlId, Vec>, PL.radiusPx, PL.labels, placing.drag?.id ?? null);
+    const catching = controlsOn && !hidden ? catchNow() : null;
     if (controlsOn && !defending() && !hidden) {
       const lit = padLitAt(padLast, performance.now(), C.pad);
-      hud.drawPad(padCentre(), PAD_ARMS, C.pad, canFlick || rushed.hurry || pumpOn(), lit?.arm ?? null, lit?.t ?? 0);
+      hud.drawPad(padCentre(), PAD_ARMS, C.pad, canFlick || rushed.hurry || pumpOn() || !!catching, lit?.arm ?? null, lit?.t ?? 0);
     }
     if (controlsOn && !hidden && duOn()) drawDu(w, h, alpha);
     // After the pad: HIKE sits on top of its middle.
@@ -3923,7 +4002,6 @@ export function runGame(
     // Close to the goal line or the line to gain, ↑ is a dive for it (next gameplay).
     if (canFlick && !rushed.hurry && reachReady(curr, 'truck', cfg())) drawPadCalls(hud.overlay, padCentre(), PAD_WAYS.map((way) => (way === 'up' ? BC_WORDS.reach : '')), SWIPE);
     if (controlsOn && rushed.hurry) drawPadCalls(hud.overlay, padCentre(), PAD_WAYS.map((way) => (way === 'up' ? AW.labels.hurry : way === 'down' && rushed.spike ? AW.labels.spike : '')), SWIPE);
-    const catching = controlsOn && !hidden ? catchNow() : null;
     if (catching) drawPadCalls(hud.overlay, padCentre(), catchPadWords(PAD_WAYS, catching), SWIPE);
     if (turned && canTurn() && !hidden) drawHoldDial(hud.overlay, holdCentre(), PRE.dialR, holdS, PRE.words.unit, holdTouch !== null);
     if (sling) hud.drawPull({ x: sling.start.x, y: sling.start.y }, { x: sling.start.x + sling.pull.x, y: sling.start.y + sling.pull.y });
@@ -3984,7 +4062,7 @@ export function runGame(
       if (!followedSpots().has(p.id)) continue;
       const a = prev.get(p.id) ?? p.pos;
       const pos = { x: a.x + (p.pos.x - a.x) * alpha, y: a.y + (p.pos.y - a.y) * alpha };
-      const at = field.screenPoint(venue.camera, pos, HIGHLIGHT.tag.aboveYds, w, h);
+      const at = field.screenPoint(venue.camera, pos, HIGHLIGHT.tag.aboveYds * field.heightOf(p.id), w, h);
       if (at.behind) continue;
       const who = np.onField[p.id];
       const text = tagText(who?.jersey ?? null, who?.lastName ?? null);
@@ -4339,13 +4417,13 @@ export function runGame(
       // With the ball to throw it is a tap on the field too, until it swipes: the lift throws, or the hold a bullet.
       if (!(throwControl === 'tap' && canThrow())) return;
     }
+    if (stage.kind === 'live' && within(p, padCentre(), PL.radiusPx.moves)) carryRun = carryOn(carryRun, now, AW);
     if (!placing && !covered && catchNow() && within(p, padCentre(), PL.radiusPx.moves)) {
-      catchTouches.set(e.pointerId, { ...p });
+      catchTouches.set(e.pointerId, { from: { ...p }, swiped: false });
       const g = padGesture(p, p, 0, 0, padCentre(), PL.longPressMs, SWIPE);
       if (g?.kind === 'way') pending.push({ type: 'catchCall', call: catchWay(g.way) });
       return;
     }
-    if (stage.kind === 'live' && within(p, padCentre(), PL.radiusPx.moves)) carryRun = carryOn(carryRun, now, AW);
     // After the whistle, your ball again: a press on the d-pad waits for its lift (`rushLift`).
     if (rushNow().hurry && within(p, padCentre(), PL.radiusPx.moves)) {
       padTouches.set(e.pointerId, { start: { ...p }, hit: null, centre: { ...padCentre() }, ...viewport() });
@@ -4546,11 +4624,19 @@ export function runGame(
     if (thumb && pocket && pocketRaw) pocketIn(pocketStep(pocket, screenSampleToField({ ...pocketRaw, at: now }, yawNow(), DIAL)));
     else if (thumb) sendSteer();
   }
+  /** A finger on the d-pad during the flight, now at `p`: far enough from where it landed, it calls the catch its way (once). */
+  function catchSwipe(id: number, p: Vec): void {
+    const c = catchTouches.get(id);
+    if (!c || c.swiped || !catchNow() || Math.hypot(p.x - c.from.x, p.y - c.from.y) < SWIPE.swipeMinPx) return;
+    c.swiped = true;
+    pending.push({ type: 'catchCall', call: catchWay(padWay(p.x - c.from.x, p.y - c.from.y)) });
+  }
   function move(e: PointerEvent): void {
     if (kick.active) return kick.move(e.pointerId, local(e));
     const t = touches.get(e.pointerId);
     const p = local(e);
     const now = performance.now();
+    catchSwipe(e.pointerId, p);
     if (t) {
       t.moved = Math.max(t.moved, Math.hypot(p.x - t.x, p.y - t.y));
       t.samples.push({ ...p, at: now });
@@ -4705,6 +4791,7 @@ export function runGame(
       } else hud.setHint(CONTROL_PLACES.noRoom, true);
       return;
     }
+    catchSwipe(e.pointerId, p);
     const catchFrom = catchTouches.get(e.pointerId);
     catchTouches.delete(e.pointerId);
     const d = padTouches.get(e.pointerId);
@@ -4788,6 +4875,7 @@ export function runGame(
       return;
     }
     if (aiming && aiming.key === null) return release(now);
+    if (catchFrom?.swiped) return;
     if (curr.yac && yours() && t) {
       // Off the dial while carrying: a tap pitches it; a flick is a move, read as the finger lifts (timed from when it
       // started to move, so resting it until the moment is right still flicks); a resting thumb does nothing.
@@ -4801,10 +4889,6 @@ export function runGame(
       if (catchFrom) return;
       lateralTaps = { count: (lateralTaps?.count ?? 0) + 1, at: now };
       return;
-    }
-    // Still in the air: a swipe on the d-pad calls the catch its way.
-    if (catchFrom && catchNow() && Math.hypot(p.x - catchFrom.x, p.y - catchFrom.y) >= SWIPE.swipeMinPx) {
-      return void pending.push({ type: 'catchCall', call: catchWay(padWay(p.x - catchFrom.x, p.y - catchFrom.y)) });
     }
     if (!sling || e.pointerId !== sling.id) return;
     sling.samples.push({ ...p, at: now });
@@ -5135,6 +5219,7 @@ export function runGame(
     duTouches.delete(id);
     if (lineTouch?.id === id) lineTouch = null;
     if (linePad?.id === id) linePad = null;
+    catchTouches.delete(id);
     if (flick?.id === id) flick = null;
     if (tapDown?.id === id) tapDown = null;
     if (sling?.id === id) sling = null;
@@ -5147,6 +5232,7 @@ export function runGame(
     touches.delete(id);
   }
   function blur(): void {
+    catchTouches.clear();
     held.clear();
     lineTouch = linePad = null;
     aiming = null;
@@ -5222,6 +5308,8 @@ export function runGame(
       enter({ kind: 'theirs', step: 'call' });
     };
     // Hold their snap, snap now, and run ticks at once (SwiftShader draws a few frames a second).
+    // Watch, as the pause menu's button does.
+    hooks['watch'] = () => startWatching();
     hooks['holdSnap'] = () => (theirSnapAt = null);
     hooks['force'] = (id: string | null) => (forcedPlay = id);
     hooks['human'] = () => humanId;
@@ -5257,6 +5345,8 @@ export function runGame(
     // Where a man stands on the screen now, px (to press on him).
     hooks['at'] = (id: string) => receiverScreen(id);
     hooks['markers'] = () => markers;
+    // The catch dots as drawn (where, how open): a scripted person throws to them as a thumb would.
+    hooks['dots'] = () => dots.curr;
     hooks['snap'] = () => snapNow();
     hooks['ff'] = (n: number, until?: string) => {
       for (let i = 0; i < n && running(); i++) {

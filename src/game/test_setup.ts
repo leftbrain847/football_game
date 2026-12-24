@@ -61,6 +61,8 @@ export interface TestSetupConfig {
   limits: { heightIn: { min: number; max: number }; weightLb: { min: number; max: number }; rating: { min: number; max: number }; jersey: { min: number; max: number } };
   /** A new made-up player starts here. */
   custom: { heightIn: number; weightLb: number; rating: number };
+  /** Bodies offered as one tap in a made-up player's sheet (src/game/next/bz_setup.ts). None: no such row. */
+  quick?: readonly { label: string; heightIn: number; weightLb: number }[];
   /** Players kept per depth chart slot when a whole team is brought in. */
   teamDepth: number;
 }
