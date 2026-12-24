@@ -62,13 +62,13 @@ describe('the lane', () => {
     expect(settle(carry([at])).lane!.heading.x).toBeLessThan(-0.2);
   });
   it('gets all the way to a new lane, without stopping at one on the way', () => {
-    const men = [{ x: 0, y: 4 }, { x: 1.5, y: 5 }, { x: 4, y: 4 }, { x: 7, y: 2 }];
-    const s = carry(men), fresh = settle(s, 40).lane!;
-    const turned = { ...settle(carry([], { x: 7, y: 7 }), 40), pick: null };
-    let r: Reads = { ...turned, lane: { ...turned.lane!, heading: { x: Math.SQRT1_2, y: Math.SQRT1_2 } } };
+    // Shut close on the right, half shut in the middle, open at 45 degrees left; the mark starts out pointing right.
+    const men = [{ x: 1.3, y: 2.4 }, { x: 2.3, y: 1.8 }, { x: 2.8, y: 0.8 }, { x: 0, y: 5.2 }, { x: -1.5, y: 5.6 }, { x: -3.1, y: 5.4 }].map((m) => ({ ...m, held: true }));
+    const s = carry(men), right = { x: Math.SQRT1_2, y: Math.SQRT1_2 };
+    let r: Reads = { ...NO_READS, pick: right, lane: { heading: right, yds: 9, show: 1 } };
     for (let i = 0; i < 40; i++) r = readPlay(r, s, cfg, []);
-    expect(r.lane!.heading.x).toBeCloseTo(fresh.heading.x, 2);
-    expect(r.lane!.heading.x * r.pick!.x + r.lane!.heading.y * r.pick!.y).toBeGreaterThan(0.999);
+    expect(r.lane!.heading.x).toBeCloseTo(-Math.SQRT1_2, 2);
+    expect(r.lane!.yds).toBeGreaterThan(8);
   });
   it('goes quiet once he is running it, and goes away when there is none', () => {
     expect(settle(carry([])).lane!.show).toBeCloseTo(R.lane.onItShow);
