@@ -194,6 +194,10 @@ interface Figure {
 /** `PlayerFigure.detail.set`'s option while a snap is live: switch only to a level already built. */
 const NO_BUILD = { build: false } as const;
 
+/** One man's warm-up as jobs for `runSlice`: with `split`, his body, his gear and his helmet each on its own, where the kit can. Read when each runs. */
+const warmSteps = (kit: PlayerKit, team: () => unknown, opts: () => PlayerOptions, split: boolean): (() => void)[] =>
+  [...(split && kit.warmBody ? [() => kit.warmBody!(team(), opts())] : []), () => kit.warm!(team(), opts()), ...(split && kit.warmPieces ? [() => kit.warmPieces!(team(), opts())] : [])];
+
 export class FieldPlay {
   private readonly group = new THREE.Group();
   /** How figure detail is picked (src/game/figure_detail.ts). */
@@ -207,6 +211,8 @@ export class FieldPlay {
    * The game screen sets its own (`holdLevelPhases`: none mid-snap); this default holds nowhere (the replay viewer).
    */
   lean: LeanWarmConfig = { ...LEAN_WARM, holdLevelPhases: [] };
+  /** A man's warm-up as three jobs (`SPREAD_WARM.split`); the replay viewer leaves it off. */
+  splitWarm = false;
   /** Each man's detail at the last line-up (by player id): a man still on the field is built at it again. */
   private readonly lastDetail = new Map<string, FigureDetail>();
   /** The camera and lens of the last frame drawn (`pickDetail`), to tell the detail a man is drawn at before his figure exists. */
@@ -386,9 +392,9 @@ export class FieldPlay {
     const teams = this.makeTeams(kit);
     const last = this.last;
     if (!kit.warm || !last) return { jobs: [], teams };
-    const warm = kit.warm.bind(kit);
     // Each at the detail he will be drawn at when the kit comes in (read when the job runs: the camera has settled by then).
-    return { jobs: last.view.players.map((p, i) => () => warm(teams[this.teamOf(p, last.offense)], { ...this.optionsOf(p, i, last.offense, last.numbers, last.bodies, last.looks), detail: this.lineUpDetail(p, last.offense) })), teams };
+    const opts = (p: RenderView['players'][number], i: number): PlayerOptions => ({ ...this.optionsOf(p, i, last.offense, last.numbers, last.bodies, last.looks), detail: this.lineUpDetail(p, last.offense) });
+    return { jobs: last.view.players.flatMap((p, i) => warmSteps(kit, () => teams[this.teamOf(p, last.offense)], () => opts(p, i), this.splitWarm)), teams };
   }
 
   /**
@@ -401,9 +407,8 @@ export class FieldPlay {
   incomingJobs(list: readonly WarmBody[], detail: FigureDetail | null = null): (() => void)[] {
     const kit = this.kit, teams = this.teams;
     if (!kit.warm || !teams) return [];
-    const warm = kit.warm.bind(kit);
     const d = detail ?? this.commonDetail() ?? this.lean.fallbackDetail;
-    return list.map((w) => () => warm(teams[w.team], { role: 'OL', number: w.number, skin: SKIN_TONES[0]!, bulk: 0, body: w.body, detail: d }));
+    return list.flatMap((w) => warmSteps(kit, () => teams[w.team], () => ({ role: 'OL', number: w.number, skin: SKIN_TONES[0]!, bulk: 0, body: w.body, detail: d }), this.splitWarm));
   }
 
   /** The team on the ball in the play on the field (0 before any). */
@@ -427,6 +432,9 @@ export class FieldPlay {
       if (!p) continue;
       const fig = kit.player(teams[team], { ...this.optionsOf(p, i, last.offense, last.numbers, last.bodies, last.looks), detail: this.lineUpDetail(p, last.offense) });
       figs.push(fig);
+      // In the paint he will wear: the toy look's plastic needs shaders of its own.
+      const paint = this.paintOf(p);
+      if (paint) this.heldPaint.push(paintSolid(fig.root, paint));
       g.add(fig.root);
       // Every built level shown, so their shaders link now, not on first use (lazy levels: the one he is drawn at).
       for (const p of fig.detail?.parts ?? []) p.visible = true;
@@ -466,8 +474,7 @@ export class FieldPlay {
     const team: Team = this.teamOf(p, offense);
     const d = detail ?? this.lineUpDetail(p, offense);
     const fig = this.kit.player(this.teams![team], { ...this.optionsOf(p, i, offense, numbers, bodies, looks), detail: d });
-    const s = this.solid;
-    const paint = !s || this.unpainted.has(p.id) ? null : 'team' in s ? s.team[team] : s[p.side];
+    const paint = this.paintOf(p, offense);
     const toy = paint ? paintSolid(fig.root, paint) : null;
     trimShadows(fig.root, this.skinnedDepth);
     this.group.add(fig.root);
@@ -476,6 +483,15 @@ export class FieldPlay {
     this.group.add(shadow);
     return { fig, shadow, last: null, speed: 0, toy, detail: fig.detail ? d : null, ask: fig.detail ? { share: 0, prev: null, tris: fig.detail.tris } : null };
   }
+
+  /** The solid colour `p` is painted under the look in force; null: his uniform. */
+  private paintOf(p: RenderView['players'][number], offense: Team = this.last?.offense ?? this.offense): string | null {
+    const s = this.solid;
+    return !s || this.unpainted.has(p.id) ? null : 'team' in s ? s.team[this.teamOf(p, offense)] : s[p.side];
+  }
+
+  /** Paint `precompile` linked shaders with: kept, because three drops a shader with the last material that uses it. */
+  private readonly heldPaint: { dispose(): void }[] = [];
 
   /** The man built with his face (a replay's close look), by player id; null: nobody. */
   private closeId: string | null = null;
@@ -1044,6 +1060,7 @@ export class FieldPlay {
     this.shadowTex.dispose();
     this.glowTex.dispose();
     this.skinnedDepth.dispose();
+    for (const p of this.heldPaint) p.dispose();
     this.group.removeFromParent();
   }
 }
