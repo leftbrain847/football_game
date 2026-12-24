@@ -16,7 +16,9 @@ J, 2026-12-18: no stall before the snap or after the whistle. Lane PF of the 202
   | Draw calls a frame | 234 | 197 | 77 |
   | Shader programs | 17 | 12 | 8 |
   | Page's own work a frame, median of two runs side by side | not run | 5.8 and 6.1 ms | 4.6 and 4.4 ms |
-- **What is left:** one job is still 30-60 ms here, and can't be split further from the game's side: `gearLevel` and `applyBodyFat` in 3d_engine's `figures.js` and `body_fat.js`. The first one also pays about 100-150 ms once for tables. A worker would take it all off the page, but the one-page build allows none.
+- **What is left:**
+  - One building step is still 30-60 ms here for a far body and up to about 230 ms for a close one, inside 3d_engine (`gearLevel`, `applyBodyFat`). 3D_engine #348 halves the gear part. The first step also pays 100-250 ms once for tables, right after you pick a team. A worker would take it all off the page, but the one-page build allows none.
+  - **Held sideways**, the field's canvas is 456 px wide beside the play picker and 844 for the snap, so its drawing surface is rebuilt twice a play: 0.4-0.9 s headless, all of it in setting the canvas size. Software graphics surely make that worse than a phone does; nobody has timed a phone. The fix is to leave the canvas full width and shift the picture beside the picker (three's `setViewOffset`), which touches taps, the camera fit and the picker's layout.
 - **Not done, J's call:** 3d_engine means close bodies to share a bake, but snaps each control on its own, so nearly every man is his own: 42 bodies in two teams' four units. Reading builds to the nearest 2 BMI points (at most about 7 lb off, height exact) makes it 16. It changes "each figure his own body" (bodies_on_the_field.md), so it waits.
 
 ## Measured (2026-12-23, headless, 8 plays, --nodraw --profile)
