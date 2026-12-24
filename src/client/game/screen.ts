@@ -2292,6 +2292,8 @@ export function runGame(
     }
     lgPlay = null;
     lgMine = null;
+    // An extra point still to be drawn is told in words instead.
+    const pat = lgPat;
     lgPat = null;
     theirSnapAt = null;
     pickerAt = null;
@@ -2299,7 +2301,7 @@ export function runGame(
     const r = lg!.sim();
     game = lg!.state();
     leagueMilestones(before);
-    leagueBanner(r.banner);
+    leagueBanner(pat ? { ...r.banner, detail: `${pat.banner.headline} · ${r.banner.detail}` } : r.banner);
     stage = advance({ kind: 'theirs', step: 'call' }, { type: 'skipped', next: nextOf(game) });
     enter(stage);
   }
@@ -3223,7 +3225,7 @@ export function runGame(
       mileNow = pickMilestone(hits, M.followed);
     }
     lgAfter = w.after;
-    return { record: w.record ?? { offense: np.offense, playId, outcome: 'continue', yards: 0, headline: '', detail: '' }, pat: w.pat };
+    return { record: w.record ?? { offense: np.offense, playId, outcome: 'continue', yards: 0, headline: '', detail: '' }, pat: leagueKicks() ? w.pat() : null };
   }
   // A league snap's try and kicks after it, in words for its banner.
   let lgAfter = '';
