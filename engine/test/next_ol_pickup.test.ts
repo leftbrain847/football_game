@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_GAME_CONFIG, createPlay, deepMerge, defenseLayer, resolveConfig, step, type PlayState } from '../src';
 
-const cfgOf = (pickup: boolean) =>
-  resolveConfig(deepMerge(DEFAULT_GAME_CONFIG, { next: { ol: { enabled: true, pickup: { enabled: pickup } } } }), defenseLayer({ packageId: 'nickel', coverage: 'zone', blitzers: 0 }));
+const cfgOf = (pickup: boolean, blitzers = 0) =>
+  resolveConfig(deepMerge(DEFAULT_GAME_CONFIG, { next: { ol: { enabled: true, pickup: { enabled: pickup } } } }), defenseLayer({ packageId: 'nickel', coverage: 'zone', blitzers }));
 const PLAYS = ['curlFlat', 'fourVerticals', 'smash', 'drive'];
 
 /** The person steers `id` straight at the passer from the snap (until `untilMs`, then lets go); `awareness` for every blocker. */
@@ -57,6 +57,50 @@ describe('blitz pickup (next.ol.pickup)', () => {
       expect(blitz(cfg, seed, 'd5', 300).blockedBy).toEqual([]);
       expect(blitz(cfg, seed, null).s.line?.coming).toBeUndefined();
     }
+  });
+
+  it('a fake costs you nothing but a step: let go once a blocker has you and he stops, and a back runs his route', () => {
+    // [extra blitzers at the snap, the man steered]: a spare lineman takes d5; with five coming the back takes d7.
+    for (const [blitzers, id, from] of [[0, 'd5', 1], [1, 'd7', 0]] as const) {
+      const cfg = cfgOf(true, blitzers);
+      let taken = 0, backs = 0;
+      for (let seed = 1; seed <= 40; seed++) {
+        let s = step(createPlay(cfg, { seed, down: 1, distance: 10, yardsToGoal: 60 }), [{ type: 'callPlay', playId: 'fourVerticals' }, { type: 'controlDefender', defenderId: id }, { type: 'snap' }], cfg);
+        let by: string | null = null, letGoMs = 0;
+        while (s.phase === 'live' && s.ball.status === 'held' && !s.yac) {
+          const me = s.disks.find((d) => d.id === id)!, qb = s.disks.find((d) => d.id === 'o0')!;
+          if (!by && s.line?.coming?.[id]?.by && me.pos.y > s.losY + from) { by = s.line.coming[id]!.by; letGoMs = s.timeMs; taken++; if (by === 'o5') backs++; }
+          // Then he runs the other way.
+          s = step(s, [{ type: 'defSteer', x: by ? me.pos.x - qb.pos.x : qb.pos.x - me.pos.x, y: by ? me.pos.y - qb.pos.y : qb.pos.y - me.pos.y }], cfg);
+          if (by && s.timeMs > letGoMs + 1000 && s.line) {
+            expect(s.line.coming?.[id], `seed ${seed}`).toBeUndefined();
+            if (by !== 'o5') expect(s.disks.find((d) => d.id === by)!.pos.y).toBeLessThan(s.losY + 1);
+          }
+        }
+      }
+      expect(taken).toBeGreaterThan(5);
+      if (blitzers) expect(backs).toBe(taken);
+    }
+  });
+
+  it('replays bit for bit with a chip and a pickup in it, through JSON on every tick', () => {
+    const cfg = cfgOf(true);
+    const go = (json: boolean) => {
+      let s = createPlay(cfg, { seed: 4, down: 1, distance: 10, yardsToGoal: 60 });
+      s = { ...s, disks: s.disks.map((d) => (d.id === 'd3' ? { ...d, ratings: { passRush: 95, strength: 95, speed: 95 } } : d)) };
+      s = step(s, [{ type: 'callPlay', playId: 'fourVerticals' }, { type: 'controlDefender', defenderId: 'd4' }, { type: 'snap' }], cfg);
+      const seen = new Set<string>();
+      while (s.phase === 'live') {
+        s = step(s, s.ball.status === 'held' ? [{ type: 'defSteer', x: 0.4, y: -1 }] : [], cfg);
+        if (json) s = JSON.parse(JSON.stringify(s)) as PlayState;
+        for (const e of s.events) seen.add(e.type);
+        if (s.line?.coming?.['d4']?.by) seen.add('pickup');
+      }
+      return { end: JSON.stringify(s), seen };
+    };
+    const a = go(false), b = go(true);
+    expect(a.seen.has('chip') && a.seen.has('pickup')).toBe(true);
+    expect(b.end).toBe(a.end);
   });
 
   it('a sharper line sees him sooner', () => {
