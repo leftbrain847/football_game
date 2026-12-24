@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { SimEvent } from '../../../engine/src';
 import { contactsOf, cueOf, DEFAULT_MOTION_PICK, newPickState, pickMotion, type MotionInput } from '../../../src/game/motion_pick';
-import { BC_GAUGE, BC_WORDS, gaugeColor, gaugeSpan, stumbleCallout } from '../../../src/game/next/bc';
+import { BC_GAUGE, BC_WORDS, chainWord, freezeCallout, gaugeColor, gaugeSpan, stumbleCallout } from '../../../src/game/next/bc';
 
 const ev = (phase: 'start' | 'recover' | 'fall', side: -1 | 1 = 1): SimEvent => ({ type: 'stumble', phase, carrierId: 'o5', defenderId: 'd8', side, timeMs: 1000 });
 const tackle: SimEvent = { type: 'tackle', tacklerId: 'd8', carrierId: 'o5', timeMs: 1000, yards: 4 };
@@ -49,5 +49,23 @@ describe('the balance gauge (BC)', () => {
     expect(gaugeSpan(1)).toBeCloseTo(Math.PI);
     expect(gaugeSpan(3)).toBe(gaugeSpan(1));
     expect([0.1, 0.5, 0.9].map((b) => gaugeColor(b))).toEqual([BC_GAUGE.low, BC_GAUGE.mid, BC_GAUGE.high]);
+  });
+});
+
+describe('the words for chained moves and a freeze (BC)', () => {
+  const spin = (over: object): SimEvent => ({ type: 'move', carrierId: 'o5', move: 'spin', dir: 0, outcome: 'beat', defenderId: 'd8', timing: 1, timeMs: 1000, ...over } as SimEvent);
+  const said = { text: 'Spun free!', tone: 'good' } as const;
+  it('counts a chain you win, and leaves the rest alone', () => {
+    expect(chainWord([spin({ chain: 1 })], 'o5', said)?.text).toBe('Spun free! ×2');
+    expect(chainWord([spin({})], 'o5', said)).toEqual(said);
+    expect(chainWord([spin({ chain: 1 })], 'o1', said)).toEqual(said);
+    expect(chainWord([spin({ chain: 1, outcome: 'held' })], 'o5', { text: 'Wrapped up', tone: 'bad' })?.text).toBe('Wrapped up');
+    expect(chainWord([spin({ chain: 1 })], 'o5', null)).toBeNull();
+  });
+  it('says so only when he froze', () => {
+    const h = (froze: boolean): SimEvent => ({ type: 'hesitate', carrierId: 'o5', defenderId: 'd8', froze, timeMs: 1000 });
+    expect(freezeCallout([h(true)], 'o5')?.text).toBe(BC_WORDS.froze);
+    expect(freezeCallout([h(false)], 'o5')).toBeNull();
+    expect(freezeCallout([h(true)], 'o1')).toBeNull();
   });
 });
