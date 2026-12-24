@@ -77,6 +77,13 @@ export function pbHint(state: PlayState, config: ResolvedConfig, guide: number, 
   return (o.kind === 'read' ? c.hints.read : c.hints.rpo).replace('{key}', guide < c.cueFrom ? c.key[o.kind] : c.key.tagged);
 }
 
+/** The run whose hole the guide marks: the call's own, the one an option may give, or a reverse's second half. */
+export function guidedRun(state: PlayState, config: ResolvedConfig): { runId: string; dir: 1 | -1 } | undefined {
+  const call = state.call.type === 'run' ? state.call : optionCallOf(state);
+  const reverse = call && wideOf(state, config)?.reverse;
+  return call && reverse && state.call.type === 'run' && state.call.wideId ? { runId: reverse, dir: call.dir === 1 ? -1 : 1 } : call;
+}
+
 /** An RPO is a run or a pass by what you do with it, so the harder of your two settings applies (`edge`: each one's). */
 export function pbAxis(id: string, edge: (kind: PlayDef['type']) => number): PlayDef['type'] | undefined {
   const e = DEFAULT_NEXT_PB.entries.find((x) => x.id === id);

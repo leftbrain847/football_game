@@ -23,7 +23,6 @@ import {
   applyPlay,
   houseRuling,
   isReceiver,
-  optionCallOf,
   runDefOf,
   renderView,
   type PlayDef,
@@ -237,7 +236,7 @@ import { controlAt, DEFAULT_CONTROL_PLACES, dropControl, picksUpOnLongPress, res
 import { loadRunRealism, runRealismPanel, saveRunRealism } from '../run_realism';
 import { runRealismLayer } from '../../game/run_realism';
 import { DEFAULT_NEXT_SETTINGS, nextLayers } from '../../game/next';
-import { optionCue, pbHint, OPTION_CUE, pbAxis, pbKind, pickerBook } from '../../game/next/pb_screen';
+import { guidedRun, optionCue, pbHint, OPTION_CUE, pbAxis, pbKind, pickerBook } from '../../game/next/pb_screen';
 import { loadNext, nextPanel, saveNext } from './next/panel';
 import { sharedLevel, sharedLevelWords } from '../../game/shared_level';
 import { DEFAULT_STICK_PACE, autoPaceLayer, paceStep, paceZone, type PaceZone } from '../../game/pace';
@@ -3310,8 +3309,8 @@ export function runGame(
 
   /** The run guide's hole dots (A9): your run, before the snap, at the play's designed hole (`RunPlayDef.hole`). */
   function runHolesNow(): RunHoleDot[] {
-    // An option play (src/game/next/pb_screen.ts) shows the hole of the run it may become.
-    const c = curr.call.type === 'run' ? curr.call : optionCallOf(curr);
+    // An option play shows the hole of the run it may become, a reverse the one the ball ends up at (src/game/next/pb_screen.ts).
+    const c = guidedRun(curr, cfg());
     if (!yours() || curr.phase !== 'presnap' || !c) return [];
     const def = runDefOf(cfg(), c.runId);
     return def && !drillRun ? runHoleDots({ losY: curr.losY, spotX: curr.spotX, dir: c.dir, hole: def.hole }, guideOpacity('run', difficulty.run)) : [];

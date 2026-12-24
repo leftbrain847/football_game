@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { applyPresnapInputs, createPlay, DEFAULT_GAME_CONFIG, resolveConfig, step } from '../../../engine/src';
 import { DEFAULT_NEXT_PB } from '../../../engine/src/config/next/pb';
 import { nextLayers } from '../../../src/game/next';
-import { optionCue, pbHint, OPTION_CUE, pbAxis, pbKind, pickerBook } from '../../../src/game/next/pb_screen';
+import { guidedRun, optionCue, pbHint, OPTION_CUE, pbAxis, pbKind, pickerBook } from '../../../src/game/next/pb_screen';
 import { catchDots } from '../../../src/game/controls';
 import { DEFAULT_PAD_PLAYS, playFacts } from '../../../src/game/pad_plays';
 import { DEFAULT_CONTROLS } from '../../../src/game';
@@ -41,6 +41,35 @@ describe('new plays in the picker', () => {
       expect(strokes.size, p.id).toBe(p.type === 'run' ? 1 : 2);
     }
     expect(playFacts({ id: 'readOption', type: 'run' }, { config: on, setup }, false, DEFAULT_PAD_PLAYS)).toMatchObject({ kind: 'run', holeYds: 1.6 });
+  });
+});
+
+describe('screens and receiver carries', () => {
+  it('a card for each: a screen shows where he waits, a carry the way he runs, a reverse the fake too', () => {
+    const fresh = createPlay(on, setup);
+    const paths = (id: string) => walk(playDiagram(fresh, id, on)).filter((n) => n.tag === 'path' && n.attrs.fill === 'none').length;
+    for (const e of DEFAULT_NEXT_PB.entries.filter((x) => x.screen && x.type === 'pass')) {
+      const routes = e.type === 'pass' ? Object.keys(e.routes).length : 0;
+      expect(paths(e.id), e.id).toBe(2 * (routes + 1));
+    }
+    expect(paths('jetSweep')).toBe(2);
+    expect(paths('endAround')).toBe(4);
+    expect(paths('reverse')).toBe(4);
+  });
+
+  it('the hole dots mark where the ball ends up', () => {
+    const jet = guidedRun(lined('jetSweep'), on)!, reverse = guidedRun(lined('reverse'), on)!;
+    expect(reverse).toEqual({ runId: 'endAround', dir: jet.dir });
+    expect(guidedRun(lined('readOption'), on)?.runId).toBe('zoneRide');
+    expect(guidedRun(lined('power'), on)?.runId).toBe('power');
+    expect(guidedRun(lined('slants'), on)).toBeUndefined();
+  });
+
+  it('hints for both, and a dot on the screen man', () => {
+    expect(pbHint(lined('rbScreen'), on, 1)).toBe(OPTION_CUE.hints.screen);
+    expect(pbHint(lined('reverse'), on, 1)).toBe(OPTION_CUE.hints.wide);
+    const s = step(step(lined('bubbleScreen'), [{ type: 'snap' }], on), [], on);
+    expect(catchDots(s, on, DEFAULT_CONTROLS.dots).map((d) => d.receiverId)).toContain('o4');
   });
 });
 
