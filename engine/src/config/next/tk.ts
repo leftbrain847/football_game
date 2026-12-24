@@ -78,10 +78,36 @@ export interface TkHitConfig {
   finishPower: number;
 }
 
+/** In the grasp (`sim/next/tk_sack.ts`): what a sack that lands does. `edge` as in `TkGripConfig`, the passer's. */
+export interface TkSackConfig {
+  /** How long he stays up with a man on him, ms: `holdMs` + `perEdgeMs` × edge ± `spreadMs`; under `minMs` he is down at once, as before. */
+  holdMs: number;
+  perEdgeMs: number;
+  spreadMs: number;
+  minMs: number;
+  maxMs: number;
+  /** Hit with this much power (`hitPower`) he is down on the spot. */
+  hitPower: number;
+  /** His top speed meanwhile is multiplied by this. */
+  slow: number;
+  /** Chance he shakes a lone man off when the time is up: `escape` + `perEdgeEscape` × edge, at most `maxEscape`. */
+  escape: number;
+  perEdgeEscape: number;
+  maxEscape: number;
+  /** Throwing with a man on him: the chance his arm is hit, which is the sack, the strip `armStrip` times likelier. */
+  armHit: number;
+  armStrip: number;
+  /** The ball out as he goes down: a tackle's fumble chance (`yac.fumbles`) × `stripFactor`, × `blindFactor` from behind him, × a hit's jar, at most `maxStrip`. */
+  stripFactor: number;
+  blindFactor: number;
+  maxStrip: number;
+}
+
 export interface NextTkConfig {
   enabled: boolean;
   grip: TkGripConfig;
   hit: TkHitConfig;
+  sack: TkSackConfig;
 }
 
 export const DEFAULT_NEXT_TK: NextTkConfig = {
@@ -110,5 +136,13 @@ export const DEFAULT_NEXT_TK: NextTkConfig = {
     lean: 5, evenPower: 0.5, minPower: 0.3,
     chance: 0.92, offLoss: 1, bouncePerWeight: 0.12, minChance: 0.35, whiffStunFactor: 2.2,
     jar: 1.2, wrapJar: 0.83, finishPower: 0.6,
+  },
+  // Measured on 6,000 third-and-9 passes with the engine's passer (2026-12-23), off → on: sacks 12.3 → 12.1% of snaps
+  // for the same 7.1 yd; about half are held for a moment first, one in thirty of those shakes free; the ball comes out
+  // on 11% of sacks (never before) and the defense gets it on 6%. How often it should is a judgment, not a sourced target.
+  sack: {
+    holdMs: 400, perEdgeMs: 250, spreadMs: 200, minMs: 150, maxMs: 700, hitPower: 0.6, slow: 0.25,
+    escape: 0.16, perEdgeEscape: 0.12, maxEscape: 0.3,
+    armHit: 0.45, armStrip: 1.5, stripFactor: 5, blindFactor: 1.4, maxStrip: 0.35,
   },
 };
