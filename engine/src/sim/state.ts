@@ -162,7 +162,8 @@ export type SimEvent =
   | { type: 'tackle'; tacklerId: string; carrierId: string; timeMs: number; yards: number; helperIds?: string[]; /** A big hit (`config.next.tk`): how hard, 0–1. */ hit?: number }
   /** A tackler has the carrier wrapped and he's still up (`config.next.tk`); `holders` = how many now have him. */
   | { type: 'wrap'; tacklerId: string; carrierId: string; holders: number; timeMs: number }
-  | { type: 'fumble'; carrierId: string; recoveredById: string; timeMs: number }
+  /** `hit`: a big hit jarred it out (`config.next.tk`): how hard, 0–1. */
+  | { type: 'fumble'; carrierId: string; recoveredById: string; timeMs: number; hit?: number }
   | { type: 'touchdown'; scorerId: string; timeMs: number }
   | { type: 'interception'; defenderId: string; timeMs: number }
   /** `defenderId`: the defender nearest the ball when it arrives, if within `resolution.breakupReachYds` (absent = none). */
@@ -409,6 +410,11 @@ export interface PlayState {
   tendencies?: Readonly<Record<string, Tendencies>>;
   /** The AI decisions made for players this play, in order (config/learning.ts): the host adds the play's EPA to each. */
   decisions?: readonly DecisionRecord[];
+  /**
+   * Tackle styles called with `config.next.tk` on (`DECISIONS.tackle` index by player id). Kept apart from `decisions`:
+   * those become his record, and records steer simmed games, which never play with the feature on.
+   */
+  tkStyles?: Readonly<Record<string, number>>;
   /** The defender the person controls, if any (`null` = the AI plays all eleven). */
   human: HumanDefender | null;
 }

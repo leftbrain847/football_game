@@ -66,6 +66,8 @@ export interface TkHitConfig {
   /** It holds this many times as often as a wrap run straight at him, less `offLoss` × (1 − the cosine off his line), never under `minChance`. */
   chance: number;
   offLoss: number;
+  /** …and less this per `body.lbPerUnit` the carrier outweighs him: the small man bounces off. */
+  bouncePerWeight: number;
   minChance: number;
   /** A whiff keeps him out this many times as long as a missed wrap (`yac.tackle.missStunMs`). */
   whiffStunFactor: number;
@@ -116,14 +118,15 @@ export const DEFAULT_NEXT_TK: NextTkConfig = {
     moves: ['truck', 'stiffArm', 'spin', 'protect'], moveFactor: 0.25, failMs: 100,
     closeYps: 4,
   },
-  // With both on, the same 1,000 snaps of each: about one tackle in ten is a big hit on runs (one in fifteen on catches),
-  // one hit in five whiffs, power about 0.8 when they land. Yards 4.98 a carry and 11.11 a catch for engine carriers
-  // (4.90 and 10.97 off); fumbles over all four sets 57 → 54, so no more than today (too few to say fewer).
+  // Measured on 4,000 snaps of each kind at ten times the fumble chance, so fumbles can be counted (2026-12-23): 17% of
+  // the tackles on runs and 8–9% on catches end in a hit (a second man's included). Fumbles a tackle, off → on: runs
+  // 16.8 → 16.6% (engine carrier) and 15.7 → 17.4% (a person's), catches 18.8 → 17.1% and 15.4 → 12.6%; all together
+  // 16.7 → 16.4%. With `jar` 3 they had gone up by a quarter to two thirds. engine/test/next/tkHit.test.ts holds it.
   hit: {
     fromYps: 4, fullYps: 13, ownYps: 2.5, perWeight: 0.12, perStrength: 0.15,
     lean: 5, evenPower: 0.5, minPower: 0.3,
-    chance: 0.92, offLoss: 1, minChance: 0.35, whiffStunFactor: 2.2,
-    jar: 3, wrapJar: 0.8, finishPower: 0.6,
+    chance: 0.92, offLoss: 1, bouncePerWeight: 0.12, minChance: 0.35, whiffStunFactor: 2.2,
+    jar: 1.2, wrapJar: 0.83, finishPower: 0.6,
   },
   trip: { carrierYps: 5, fromBehindCos: 0.5, closingYps: -0.6, landFactor: 0.5, chance: 0.35, perStretch: 0.4, severity: 0.6 },
 };
