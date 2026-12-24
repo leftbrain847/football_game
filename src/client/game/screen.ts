@@ -234,8 +234,8 @@ import { flickArmOf, DEFAULT_FLICK_THROW, DEFAULT_FLICK_TUNING, flickLabel, flic
 import { controlAt, DEFAULT_CONTROL_PLACES, dropControl, picksUpOnLongPress, resolvePlaces, shownPlaces, withHudTop, type ControlId, type LayoutKind } from '../../game/control_places';
 import { loadRunRealism, runRealismPanel, saveRunRealism } from '../run_realism';
 import { runRealismLayer } from '../../game/run_realism';
-import { DEFAULT_NEXT_SETTINGS, nextHas, nextLayers } from '../../game/next';
-import { smartPlay } from '../../game/next/ao_calls';
+import { DEFAULT_NEXT_SETTINGS, nextLayers } from '../../game/next';
+import { theirPlayOf } from '../../game/next/ao_calls';
 import { loadNext, nextPanel, saveNext } from './next/panel';
 import { sharedLevel, sharedLevelWords } from '../../game/shared_level';
 import { DEFAULT_STICK_PACE, autoPaceLayer, paceStep, paceZone, type PaceZone } from '../../game/pace';
@@ -1338,7 +1338,7 @@ export function runGame(
   // Your staff's brain: it calls your side only while you watch or Sim drive (J, 2026-12-11). None: the engine's callers.
   const yourCaller: AiCaller | null = opts.yourStaff && !opts.tutorial && !opts.rep ? staffCaller(opts.yourStaff) : null;
   /** The AI's play on its ball: with Smarter offense on (src/game/next/ao.ts) it reads this game's log, else its usual caller. */
-  const theirPlay = (): AiPlay => (nextHas(nextGame, 'ao') && !tut ? smartPlay(game, base, opts.staff && !opts.rep ? opts.staff : null, liveLog?.wh ?? null) : aiPlayOf(game, base, ai));
+  const theirPlay = (): AiPlay => theirPlayOf(tut ? DEFAULT_NEXT_SETTINGS : nextGame, game, base, ai, opts.staff && !opts.rep ? opts.staff : null, liveLog?.wh ?? null);
   /** Who calls each side of this snap: your staff only while watching (you call your own snaps), theirs always. */
   const callers = (): AiCallers => [watching ? yourCaller : null, ai];
   // The AI's play for the snap on its ball (its staff's program and layer, or an engine play); watching, your staff's on yours.

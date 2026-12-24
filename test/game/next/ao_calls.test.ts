@@ -2,11 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_GAME_CONFIG, resolveConfig, runPlay, type DefenseCall, type SimEvent } from '../../../engine/src';
 import { DEFAULT_DEFENSE_CALLS, yourDefenseCall } from '../../../src/game/defense';
 import { LiveLog } from '../../../src/game/live_log';
-import { aoHistory, shapeOfProgram, smartPlay, staffBook } from '../../../src/game/next/ao_calls';
+import { aoHistory, shapeOfProgram, smartPlay, staffBook, theirPlayOf } from '../../../src/game/next/ao_calls';
 import { NEXT_AO } from '../../../src/game/next/ao';
 import { DEFAULT_SCREEN } from '../../../src/game';
 import { aiPlayOf, aiSnapOf, finishPlay, newGame, nextPlay, playSeed, simTheirDrive, theirCall, type GameState } from '../../../src/game/session';
-import type { LiveStaff } from '../../../src/game/staff_calls';
+import { staffCaller, type LiveStaff } from '../../../src/game/staff_calls';
 import { generateFranchise } from '../../../src/franchise';
 import { newAdaptState } from '../../../src/league/adapt/learn';
 import { baseBook } from '../../../src/league/adapt/program';
@@ -39,11 +39,22 @@ const f = generateFranchise(11), adapt = newAdaptState(f), them = f.league.teams
 const staffOf = (): LiveStaff => ({ staff: adapt.staffs[them]!, opponentMix: {} });
 
 describe('smarter offense on the game screen', () => {
-  it('off, their calls are the usual caller’s; Sim drive never uses it', () => {
-    for (let s = 1; s < 30; s++) {
-      const g = newGame(s, base, true);
-      expect(aiPlayOf(g, base, null)).toEqual({ playId: theirCall(g, base) });
+  it('off, their calls are the usual caller’s, snap for snap; on, they change, but never on a try; Sim drive never uses it', () => {
+    const { log } = play(17, 12, () => 'cover3'), staff = staffOf(), ai = staffCaller(staff), OFF = { on: false, off: [] }, PART = { on: true, off: ['ao'] }, ON = { on: true, off: [] };
+    let changed = 0, tries = 0;
+    for (let s = 1; s < 60; s++) {
+      const g1 = newGame(s, base, true), g: GameState = { ...g1, series: { ...g1.series, plays: 12, drive: { ...g1.series.drive, offense: 1 } } };
+      for (const [caller, st] of [[null, null], [ai, staff]] as const) {
+        const usual = aiPlayOf(g, base, caller);
+        for (const next of [OFF, PART]) expect(theirPlayOf(next, g, base, caller, st, log.wh)).toEqual(usual);
+        if (theirPlayOf(ON, g, base, caller, st, log.wh).playId !== usual.playId) changed++;
+        const t: GameState = { ...g, try: { team: 1, after: g.series, option: { points: 2, yardsToGoal: 2 } } };
+        expect(theirPlayOf(ON, t, base, caller, st, log.wh)).toEqual(aiPlayOf(t, base, caller));
+        tries++;
+      }
     }
+    expect(changed).toBeGreaterThan(30);
+    expect(tries).toBe(118);
     expect(resolveConfig(base).next.ao.enabled).toBe(false);
     const g0 = newGame(5, base), g = { ...g0, series: { ...g0.series, drive: { ...g0.series.drive, offense: 1 as const } } };
     expect(simTheirDrive(g, base, F).records[0]!.playId).toBe(theirCall(g, base));
