@@ -397,7 +397,7 @@ export function preloadRealPlayers(): void {
   if (DEFAULT_GAME_SCREEN.realPlayers) void loadRealPlayers().catch(() => undefined);
 }
 
-/** When they change the play at the line against the look you show (Smarter offense). */
+/** When they change the play at the line against the look you show (Smarter offense): up until their snap. */
 const CHECK_WORDS = 'They check the play';
 
 const randomSeed = (): number => crypto.getRandomValues(new Uint32Array(1))[0] ?? 1;
@@ -2446,7 +2446,7 @@ export function runGame(
       stage = advance(stage, { type: 'called' });
       theirSnapAt = performance.now() + C.theirPresnapMs;
       theirPresnapControls();
-      return l.checked ? callout(CHECK_WORDS) : undefined;
+      return l.checked ? callout(CHECK_WORDS, C.theirPresnapMs) : undefined;
     }
     defCallId = id;
     if (repRun) repDefId = id;
@@ -2467,7 +2467,7 @@ export function runGame(
     stage = advance(stage, { type: 'called' });
     theirSnapAt = performance.now() + C.theirPresnapMs;
     theirPresnapControls();
-    if (check) callout(CHECK_WORDS);
+    if (check) callout(CHECK_WORDS, C.theirPresnapMs);
   }
 
   function theirPresnapControls(): void {
@@ -2504,10 +2504,10 @@ export function runGame(
   }
 
   /** A word on your last press, briefly, where the hint goes. */
-  function callout(text: string): void {
+  function callout(text: string, ms = D.calloutMs): void {
     hud.setHint(text);
     window.clearTimeout(calloutTimer);
-    calloutTimer = window.setTimeout(() => hud.setHint(''), D.calloutMs);
+    calloutTimer = window.setTimeout(() => hud.setHint(''), ms);
   }
 
   /** The big action button (the bottom corner away from the run stick), labelled for the moment. */
