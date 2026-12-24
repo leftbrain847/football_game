@@ -53,6 +53,8 @@ export type PbPlayDef = PlayDef & {
   optionRunId?: string;
   wide?: PbWideSpec;
   screen?: PbScreenSpec;
+  /** Play action whose safeties may bite too. */
+  shot?: true;
 };
 
 export interface PbOptionConfig {
@@ -110,6 +112,18 @@ export interface NextPbConfig {
     /** Linebackers go with the fake at this share of their speed until this long after the receiver has the ball, ms. */
     biteSpeed: number;
     biteMs: number;
+  };
+  shot: {
+    /** Chance each safety comes up at the fake, less `perAwareness` per point of his awareness edge, held to the limits. */
+    biteChance: number;
+    perAwareness: number;
+    minChance: number;
+    maxChance: number;
+    /** He comes up from `seeMs` to `biteMs` after the snap, at this share of his speed, toward this depth past the line (yards). */
+    seeMs: number;
+    biteMs: number;
+    speed: number;
+    depthYds: number;
   };
   screen: {
     /** Yards between the linemen out in front. */
@@ -181,6 +195,8 @@ export const PB_PLAYS: PbPlayDef[] = [
   { id: 'bubbleScreen', depth: 'short', label: 'Bubble screen', type: 'pass', routes: { Z: 'slant', Y: 'seam' }, qbSlideId: 'hold', fake: null, reads: ['H', 'Z'], screen: { target: 'H', side: 'own', from: 'man', path: [{ x: -0.5, y: -1.6 }, { x: 4, y: -1.8 }, { x: 9, y: -0.6, speed: 0.7 }], linemen: [], releaseMs: 300, leadX: 9, leadY: 2, throwMs: 350 } },
   { id: 'tunnelScreen', depth: 'short', label: 'Tunnel screen', type: 'pass', routes: { Z: 'go', Y: 'seam', RB: 'flat' }, qbSlideId: 'hold', fake: null, reads: ['X', 'RB'], screen: { target: 'X', side: 'own', from: 'man', path: [{ x: 0.3, y: 0.6 }, { x: -8, y: -1.4 }, { x: -13, y: 0.5, speed: 0.7 }], linemen: [0, 1], releaseMs: 350, leadX: 13, leadY: 1.5, throwMs: 900 } },
   { id: 'teScreen', depth: 'short', label: 'Tight end screen', type: 'pass', routes: { X: 'dig', Z: 'go', H: 'drag' }, qbSlideId: 'drop', fake: null, reads: ['Y', 'H'], screen: { target: 'Y', side: 'strong', from: 'ball', path: [{ x: 5, y: -1.6, speed: 0.15 }, { x: 9, y: -2.4, speed: 0.7 }, { x: 13, y: -0.8, speed: 0.6 }], linemen: [0, 1, 2], releaseMs: 650, leadX: 12, leadY: 1.5, throwMs: 1350 } },
+  { id: 'paPostCross', depth: 'deep', label: 'PA post-cross', type: 'pass', routes: { X: 'post', Z: 'dig', H: 'flat' }, qbSlideId: 'drop', fake: { runId: 'insideZone' }, reads: ['X', 'Z', 'H'], shot: true },
+  { id: 'paSlotPost', depth: 'deep', label: 'PA slot post', type: 'pass', routes: { H: 'post', X: 'dig', Z: 'go', Y: 'flat' }, qbSlideId: 'drop', fake: { runId: 'power' }, reads: ['H', 'X', 'Y', 'Z'], shot: true },
 ];
 
 export const DEFAULT_NEXT_PB: NextPbConfig = {
@@ -207,5 +223,6 @@ export const DEFAULT_NEXT_PB: NextPbConfig = {
     stalk: { reachYds: 14, gapYds: 1.8 },
   },
   wide: { meshYds: 1.8, carrySpeed: 0.95, lateMs: 2200, reverseY: -4.2, biteSpeed: 0.5, biteMs: 0 },
+  shot: { biteChance: 0.3, perAwareness: 0.35, minChance: 0.1, maxChance: 0.8, seeMs: 250, biteMs: 1100, speed: 0.8, depthYds: 4 },
   screen: { gapYds: 2.4, reachYds: 16, blockGapYds: 1.6 },
 };

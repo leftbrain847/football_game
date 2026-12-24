@@ -68,6 +68,7 @@ describe('screens and receiver carries', () => {
   it('hints for both, and a dot on the screen man', () => {
     expect(pbHint(lined('rbScreen'), on, 1)).toBe(OPTION_CUE.hints.screen);
     expect(pbHint(lined('reverse'), on, 1)).toBe(OPTION_CUE.hints.wide);
+    expect(pbHint(lined('paSlotPost'), on, 1)).toBe(OPTION_CUE.hints.shot);
     const s = step(step(lined('bubbleScreen'), [{ type: 'snap' }], on), [], on);
     expect(catchDots(s, on, DEFAULT_CONTROLS.dots).map((d) => d.receiverId)).toContain('o4');
   });

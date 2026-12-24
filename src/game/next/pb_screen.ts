@@ -2,7 +2,7 @@
  * New plays on the game screen (lane PB): the picker's list, the read cue and the words. Pure; `screen.ts` calls it.
  * With the feature off every function gives what the screen had before.
  */
-import { bookOf, optionCallOf, optionKeyOf, screenOf, wideOf, type PlayDef, type PlayState, type ResolvedConfig } from '../../../engine/src';
+import { bookOf, isShot, optionCallOf, optionKeyOf, screenOf, wideOf, type PlayDef, type PlayState, type ResolvedConfig } from '../../../engine/src';
 import { DEFAULT_NEXT_PB } from '../../../engine/src/config/next/pb';
 
 export interface OptionCueConfig {
@@ -22,7 +22,7 @@ export interface OptionCueConfig {
   aboveYds: number;
   /** What the hints call the man to read: with the tag over him, and without it. */
   key: { tagged: string; read: string; rpo: string };
-  hints: { read: string; rpo: string; liveRead: string; liveRpo: string; screen: string; liveScreen: string; wide: string };
+  hints: { read: string; rpo: string; liveRead: string; liveRpo: string; screen: string; liveScreen: string; wide: string; shot: string; liveShot: string };
 }
 
 export const OPTION_CUE: OptionCueConfig = {
@@ -44,6 +44,8 @@ export const OPTION_CUE: OptionCueConfig = {
     screen: 'Tap HIKE · let the rush come · tap the dot behind the line',
     liveScreen: 'Wait for the blockers · tap the dot behind the line',
     wide: 'Tap HIKE · the receiver takes it · then steer with the run stick',
+    shot: 'Tap HIKE · watch the safeties at the fake · they come up: throw it over them',
+    liveShot: 'Safeties up: over the top · safeties back: the man underneath',
   },
 };
 
@@ -71,6 +73,7 @@ export function optionCue(state: PlayState, config: ResolvedConfig, guide: numbe
 export function pbHint(state: PlayState, config: ResolvedConfig, guide: number, c: OptionCueConfig = OPTION_CUE): string | null {
   if (screenOf(state, config)) return state.phase === 'presnap' ? c.hints.screen : c.hints.liveScreen;
   if (state.phase === 'presnap' && wideOf(state, config)) return c.hints.wide;
+  if (isShot(state, config)) return state.phase === 'presnap' ? c.hints.shot : c.hints.liveShot;
   const o = optionCallOf(state);
   if (!o) return null;
   if (state.phase !== 'presnap') return o.kind === 'read' ? c.hints.liveRead : c.hints.liveRpo;

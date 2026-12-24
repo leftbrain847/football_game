@@ -7,6 +7,7 @@ import { progressionOf } from './progression';
 import { callReleases } from './release';
 import { slotsOf, strongSideOf } from './playbook';
 import { snapScreen } from './next/pb_screen';
+import { snapShot } from './next/pb_shot';
 import { snapWide } from './next/pb_wide';
 import { optionCallOf, optionLine, snapOption } from './next/pb_option';
 
@@ -31,7 +32,7 @@ export function snap(state: PlayState, config: ResolvedConfig): PlayState {
   const ran: PlayState = play && state.call.type === 'run' ? snapWide({ ...state, disks }, config) ?? snapRun({ ...state, disks }, play, state.call.dir, config) : optionCallOf(state) ? snapOption({ ...state, disks }, config, snapRun) : snapFake({ ...state, disks }, config);
   // Each receiver's release off the line (`routes.release`): before the QB reads the routes' timing.
   // (A screen's own paths go on last: sim/next/pb_screen.ts.)
-  const live = callReleases(config.next.pb.enabled ? snapScreen(ran, config, slotsOf(state), strongSideOf(state)) : ran, config);
+  const live = callReleases(config.next.pb.enabled ? snapShot(snapScreen(ran, config, slotsOf(state), strongSideOf(state)), config) : ran, config);
   const qb = { ...live.qb, progression: progressionOf(live, config), read: 0, readSinceMs: null, pressuredSinceMs: null };
   return { ...live, qb, phase: 'live', snapTimeMs: state.timeMs, line: optionLine(live, config, startLine), events: [...state.events, { type: 'snap', timeMs: state.timeMs }] };
 }

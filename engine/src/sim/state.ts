@@ -1,5 +1,6 @@
 import type { OptionState } from './next/pb_option';
 import type { ScreenState } from './next/pb_screen';
+import type { ShotState } from './next/pb_shot';
 import type { WideState } from './next/pb_wide';
 import { isReceiverRole, type DiskRole } from '../config/disk';
 import type { AfterCatch, PathEnd } from '../config/path';
@@ -392,6 +393,8 @@ export interface PlayState {
   /** A receiver carry's (`sim/next/pb_wide.ts`) or a screen's (`sim/next/pb_screen.ts`); absent on every other play. */
   wide?: WideState;
   screen?: ScreenState;
+  /** A shot play's safeties (`sim/next/pb_shot.ts`). */
+  shot?: ShotState;
   /** The defender the person controls, if any (`null` = the AI plays all eleven). */
   human: HumanDefender | null;
 }

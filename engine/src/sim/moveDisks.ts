@@ -10,6 +10,7 @@ import { humanCommand } from './human';
 import { pocketCommand } from './pocket';
 import { optionCommands } from './next/pb_option';
 import { screenCommands } from './next/pb_screen';
+import { shotCommands } from './next/pb_shot';
 import { wideCommands, wideSpeed } from './next/pb_wide';
 import { breakdownCommand, countRun, fatigueFactor } from './realism';
 
@@ -18,7 +19,7 @@ export function moveDisks(state: PlayState, config: ResolvedConfig, advanceMs = 
   // While the passer holds the ball the trenches steer the protectors and the rushers.
   const trenches = lineCommands(state, config);
   // New plays (`sim/next/pb_*.ts`): an option's key, a reverse's two men, a screen's linemen have their own orders.
-  const read = state.option ? optionCommands(state, config) : state.wide ? wideCommands(state, config) : state.screen ? screenCommands(state, config) : null;
+  const read = state.option ? optionCommands(state, config) : state.wide ? wideCommands(state, config) : state.screen ? screenCommands(state, config) : state.shot ? shotCommands(state, config) : null;
   const line = read ? { ...trenches, ...read } : trenches;
   // The person's defender, while he steers him (or after he went up for the ball); `null` leaves him to the AI.
   const human = humanCommand(state, config);
