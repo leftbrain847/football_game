@@ -41,7 +41,7 @@ const drive = ({ seed, side, maxTicks }) => {
     const st = g.play();
     if (side === 'offense') {
       if (!thrown && st.phase !== 'dead' && !st.yac && st.call?.kind !== 'run' && t === throwAt) {
-        const rec = st.disks.filter((d) => /^o/.test(d.id) && /WR|TE|RB/.test(d.role ?? ''));
+        const rec = st.disks.filter((d) => d.side === 'offense' && d.path);
         const r = rec[Math.floor(rnd() * rec.length)];
         if (r) { const i = { type: 'throw', receiverId: r.id, style: rnd() < 0.5 ? 'bullet' : 'touch' }; g.send(i); sent.push([t, i]); }
         thrown = true;
