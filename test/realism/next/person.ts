@@ -62,10 +62,15 @@ export const DEEP_READER: PassHabit = { ...READER, take: 'deepest' };
 /** The ordinary player: reads the field, leans off tacklers, no moves. */
 export const ORDINARY: Person = { id: 'ordinary', pass: READER, carry: { kind: 'thumb' } };
 
+/** From seeing a button light to pressing it, ms: about a quick simple reaction. */
+export const REACT_MS = 250;
+
 /** A defender's habit: which man he takes and when he presses the button. */
 export type DefendHabit =
   /** The default man, run at the ball from the snap, the button pressed the first tick it does something (nobody's thumb is that quick). */
   | 'chase'
+  /** The same with a real thumb: the button `REACT_MS` after it lights, if it still does something. */
+  | 'human'
   /** The same without the button: only the stick. */
   | 'stick'
   /** Hands off until the ball is thrown or carried, then switches to the nearest man and chases. */
@@ -158,14 +163,14 @@ export function offenseScript(p: Person): (s: PlayState, config: ResolvedConfig)
 
 /** The man a habit starts with: a rusher takes the widest lineman (the lower id of two), the rest the game's default. */
 export function defenderFor(h: DefendHabit, s: PlayState, config: ResolvedConfig): string | null {
-  if (h === 'chase' || h === 'stick' || h === 'switcher') return defaultDefender(s, config);
+  if (h === 'chase' || h === 'human' || h === 'stick' || h === 'switcher') return defaultDefender(s, config);
   const wide = s.disks.filter((d) => d.side === 'defense' && d.role === 'DL').sort((a, b) => Math.abs(b.pos.x - s.spotX) - Math.abs(a.pos.x - s.spotX) || (a.id < b.id ? -1 : 1));
   return wide[0]?.id ?? defaultDefender(s, config);
 }
 
 /** One snap's defense script. */
 export function defenseScript(h: DefendHabit): (s: PlayState, config: ResolvedConfig) => PlayerInput[] {
-  let switched = false;
+  let switched = false, litMs: number | null = null;
   return (s, config) => {
     if (s.phase !== 'live') return [];
     const out: PlayerInput[] = [];
@@ -184,7 +189,12 @@ export function defenseScript(h: DefendHabit): (s: PlayState, config: ResolvedCo
     const at = b.status === 'inFlight' ? b.to : (carrierOf(s) ?? passerOf(s))?.pos;
     if (at) out.push({ type: 'defSteer', ...unitTo(me.pos, at) });
     if (h === 'stick') return out;
-    if (h !== 'chase' && h !== 'switcher' && h !== 'button' && defenderAction(s, config) === 'rushMove') {
+    if (h === 'human') {
+      if (!defenderAction(s, config)) litMs = null;
+      else litMs ??= s.timeMs;
+      if (litMs === null || s.timeMs - litMs < REACT_MS) return out;
+    }
+    if (h !== 'chase' && h !== 'human' && h !== 'switcher' && h !== 'button' && defenderAction(s, config) === 'rushMove') {
       const dir = me.pos.x >= s.spotX ? 1 : -1;
       return [...out, { type: 'defMove', move: h, ...(h === 'bull' ? {} : { dir }) } as unknown as PlayerInput];
     }
