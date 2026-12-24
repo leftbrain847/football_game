@@ -39,6 +39,7 @@ import {
   type FourthDownCall,
   type GameClock,
   type GameConfig,
+  type KickResult,
   type LayeredConfig,
   type PlayResult,
   type PlaySetup,
@@ -356,25 +357,44 @@ export function aiSnapOf(g: GameState, base: GameConfig, callers: AiCallers, pla
   };
 }
 
+/** A kick taken on the screen: the game after it, its words, and what the screen draws it from. */
+export interface KickTaken {
+  game: GameState;
+  record: PlayRecord;
+  call: Exclude<FourthDownCall, 'go'> | 'extraPoint';
+  kick: KickResult;
+  /** The kick's own seed, and the game as it was kicked from. */
+  seed: number;
+  from: SeriesState;
+}
+
 /**
  * The AI's kick on fourth down, when its staff calls one (`AiCaller.fourth`): a punt, or a field goal (and the kickoff
  * after a good one), run by the engine's special teams with its kicker and punter, the clock as a league game runs it.
- * Null: it goes for it (a snap like any other), or it isn't fourth down, or there's no staff.
+ * Null: it goes for it (a snap like any other), or it isn't fourth down, or there's no staff. `layers`: as `kickDown`.
  */
-export function aiKick(g: GameState, base: GameConfig, flow: Pick<FlowConfig, 'drivesPerTeam' | 'theirDrives' | 'snapLimit'>, ai: AiCaller | null, lineups: Lineups = null, log?: LiveLog): { game: GameState; record: PlayRecord; call: Exclude<FourthDownCall, 'go'> } | null {
-  const cfg = resolveConfig(base);
+export function aiKick(g: GameState, base: GameConfig, flow: Pick<FlowConfig, 'drivesPerTeam' | 'theirDrives' | 'snapLimit'>, ai: Pick<AiCaller, 'fourth'> | null, lineups: Lineups = null, log?: LiveLog, layers: readonly DeepPartial<LayeredConfig>[] = []): KickTaken | null {
+  const cfg = resolveConfig(base, ...layers);
   if (!ai || g.over || g.try || g.series.drive.down < cfg.sport.series.downsPerSeries) return null;
   const call = ai.fourth(g, cfg);
-  if (call === 'go') return null;
-  const offense = g.series.drive.offense, s = playSeed(g);
+  return call === 'go' ? null : kickDown(g, base, flow, call, lineups, log, layers);
+}
+
+/**
+ * Kick it now, on any down: a punt or a field goal by the team with the ball (an AI staff's call, or yours).
+ * `layers`: what it is kicked under on top of the game's rules (your press, `next.ki`), kept with its row in the log.
+ */
+export function kickDown(g: GameState, base: GameConfig, flow: Pick<FlowConfig, 'drivesPerTeam' | 'theirDrives' | 'snapLimit'>, call: Exclude<FourthDownCall, 'go'>, lineups: Lineups = null, log?: LiveLog, layers: readonly DeepPartial<LayeredConfig>[] = []): KickTaken {
+  const cfg = resolveConfig(base, ...layers);
+  const offense = g.series.drive.offense, s = playSeed(g), seed = Math.imul(s, 17) >>> 0;
   const men = lineups ? kickersOf(lineups[offense]) : { kicker: {}, punter: {} };
-  const k = call === 'punt' ? punt(g.series, cfg, Math.imul(s, 17) >>> 0, men.punter) : fieldGoal(g.series, cfg, Math.imul(s, 17) >>> 0, men.kicker);
-  log?.kick(g, call, Math.imul(s, 17) >>> 0, lineups ? (call === 'punt' ? (lineups[offense].slots.P[0] ?? lineups[offense].slots.K[0]) : lineups[offense].slots.K[0]) : undefined, k);
+  const k = call === 'punt' ? punt(g.series, cfg, seed, men.punter) : fieldGoal(g.series, cfg, seed, men.kicker);
+  log?.kick(g, call, seed, lineups ? (call === 'punt' ? (lineups[offense].slots.P[0] ?? lineups[offense].slots.K[0]) : lineups[offense].slots.K[0]) : undefined, k, layers);
   let series = k.series;
   let clock = g.clock ? afterPlay(g.series, series, g.clock, clockEventOfKick(k.kick, cfg), cfg) : g.clock;
   if (call === 'fieldGoal' && k.kick.good && !(clock && clock.phase === 'final')) {
     const ko = kickoff(series, cfg, Math.imul(s, 31) >>> 0);
-    log?.kick({ ...g, series }, 'kickoff', Math.imul(s, 31) >>> 0, undefined, ko);
+    log?.kick({ ...g, series }, 'kickoff', Math.imul(s, 31) >>> 0, undefined, ko, layers);
     clock = clock ? afterPlay(series, ko.series, clock, clockEventOfKick(ko.kick, cfg), cfg) : clock;
     series = ko.series;
   }
@@ -384,23 +404,24 @@ export function aiKick(g: GameState, base: GameConfig, flow: Pick<FlowConfig, 'd
     : { headline: k.kick.good ? 'Field goal good' : 'Field goal no good', detail: `${yds} yards` };
   const record: PlayRecord = { offense, playId: call, outcome: 'continue', yards: 0, ...words };
   const g2: GameState = { ...g, log: [...g.log, record], ...(clock ? { clock, clockNote: null } : {}) };
-  return { game: possession(g2, offense, series, flow, cfg), record, call };
+  return { game: possession(g2, offense, series, flow, cfg), record, call, kick: k.kick, seed, from: g.series };
 }
 
 /**
  * The extra point, once it's the try picked (`TryChoice.kick`): the scorer's kicker kicks it as a league game does
  * (`extraPoint`, the play log's `extraPoint` row), untimed, then the kickoff stands. Null: no kick is waiting.
+ * `layers`: as `kickDown`.
  */
-export function kickTry(g: GameState, base: GameConfig, flow: Pick<FlowConfig, 'drivesPerTeam' | 'theirDrives' | 'snapLimit'>, lineups: Lineups = null, log?: LiveLog): { game: GameState; record: PlayRecord } | null {
+export function kickTry(g: GameState, base: GameConfig, flow: Pick<FlowConfig, 'drivesPerTeam' | 'theirDrives' | 'snapLimit'>, lineups: Lineups = null, log?: LiveLog, layers: readonly DeepPartial<LayeredConfig>[] = []): KickTaken | null {
   const t = g.try;
   if (!t?.option?.kick) return null;
-  const cfg = resolveConfig(base), seed = Math.imul(playSeed(g), 19) >>> 0;
+  const cfg = resolveConfig(base, ...layers), seed = Math.imul(playSeed(g), 19) >>> 0;
   const men = lineups ? kickersOf(lineups[t.team]) : { kicker: {}, punter: {} };
   const k = extraPoint(t.after, cfg, seed, men.kicker);
-  log?.kick({ ...g, series: t.after }, 'extraPoint', seed, lineups ? lineups[t.team].slots.K[0] : undefined, k);
+  log?.kick({ ...g, series: t.after }, 'extraPoint', seed, lineups ? lineups[t.team].slots.K[0] : undefined, k, layers);
   const record: PlayRecord = { offense: t.team, playId: 'extraPoint', outcome: 'continue', yards: 0, headline: k.kick.blocked ? 'Extra point blocked' : k.kick.good ? 'Extra point good' : 'Extra point no good', detail: '' };
   const clock = g.clock ? afterPlay(t.after, k.series, g.clock, { playSeconds: 0, stop: 'untimed' }, cfg) : g.clock;
-  return { game: possession({ ...g, try: null, log: [...g.log, record], ...(clock ? { clock } : {}) }, t.team, k.series, flow, cfg), record };
+  return { game: possession({ ...g, try: null, log: [...g.log, record], ...(clock ? { clock } : {}) }, t.team, k.series, flow, cfg), record, call: 'extraPoint', kick: k.kick, seed, from: t.after };
 }
 
 /** Who to name in a play's words: the players on the field (franchise rosters; empty in quick play) and the defender you play. */
@@ -408,6 +429,24 @@ export interface PlayNames {
   onField?: Readonly<Record<string, Pick<LineupPlayer, 'firstName' | 'lastName' | 'jersey'>>>;
   /** The spot you played on defense: your tackle, sack or pick is credited to you. */
   you?: string | null;
+  /** The yards to go at the snap, so a gain that came up short never rounds up to them ("Gain of 10" on 1st & 10, now 2nd & inches). */
+  toGo?: number;
+}
+
+/** A gain in whole yards as it is told: to the nearest, but short of the yards to go as the screen told them when he was stopped short. */
+export function gainShown(yards: number, outcome: SeriesOutcome, toGo?: number): number {
+  const y = Math.round(yards);
+  const short = (outcome === 'continue' || outcome === 'turnoverOnDowns') && toGo !== undefined && yards > 0 && yards < toGo;
+  return short ? Math.min(y, Math.max(0, Math.round(toGo) - 1)) : y;
+}
+
+const GAVE_IT_UP: readonly SeriesOutcome[] = ['interception', 'fumbleLost', 'turnoverOnDowns', 'safety'];
+
+/** How a result reads to you (its banner's color): a ball given up is bad for the offense however far it went. */
+export function resultTone(r: Pick<PlayRecord, 'offense' | 'outcome' | 'yards'>): 'good' | 'bad' | 'plain' {
+  const gaveUp = GAVE_IT_UP.includes(r.outcome), moved = r.outcome === 'touchdown' || r.outcome === 'firstDown';
+  if (r.offense === 0) return gaveUp || (!moved && r.yards < 0) ? 'bad' : moved || r.yards >= 4 ? 'good' : 'plain';
+  return gaveUp || (!moved && r.yards <= 0) ? 'good' : moved ? 'bad' : 'plain';
 }
 
 /**
@@ -416,7 +455,7 @@ export interface PlayNames {
  * picked it off); without, it stays generic (the game log, quick play). An empty detail means nothing more to say.
  */
 export function describePlay(result: PlayResult, outcome: SeriesOutcome, yards: number, names: PlayNames = {}): { headline: string; detail: string } {
-  const y = Math.round(yards);
+  const y = gainShown(yards, outcome, names.toGo);
   const gain = y > 0 ? `Gain of ${y}` : y < 0 ? `Loss of ${-y}` : 'No gain';
   const name = (id: string | null): string | null => {
     const p = id ? names.onField?.[id] : undefined;
@@ -483,7 +522,7 @@ export function finishPlay(g: GameState, play: PlayState, playId: string, cfg: R
   }
   const series = applyPlay(g.series, play, cfg, tape?.events);
   const last = series.last ?? { outcome: 'continue' as const, yards: 0 };
-  const words = describePlay(result, last.outcome, last.yards);
+  const words = describePlay(result, last.outcome, last.yards, { toGo: g.series.drive.distance });
   const record: PlayRecord = { offense, playId, outcome: last.outcome, yards: last.yards, ...words };
   // The box keeps each player's longest run and catch (`withLongs`), so careers can tell a career long.
   const tallied = tape && Object.keys(tape.onField).length ? withLongs(g.box, tallyPlay(g.box, play, tape.events, tape.onField, last.outcome, last.yards, houseRuling(series.last, cfg))) : g.box;
