@@ -15,6 +15,7 @@
 - 22:15 sacks' independent review: fail when on (a play could be a throw and a sack, a stale wind-up, strip sacks not sacks to house rules, the wrong man credited with the strip). All fixed, each with a test. Second review next.
 - 21:56 ankle tackles' independent review: fail (men who would have got there dived and took themselves out, which gave free long runs). Being rebuilt as a last man's last chance.
 - 22:25 sacks' second review: pass with nits, all fixed.
+- 23:06 #435 was green on every run but conflicted with #461 (chained moves); merged main once more.
 
 ## Questions
 - Q1: how often should a sack cost the ball? Recommendation and default taken: about 1 sack in 9 comes loose, half of those lost (`stripFactor` 5). It is my judgment; TQ may have a sourced number.
