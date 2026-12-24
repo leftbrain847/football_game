@@ -136,7 +136,7 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Nothing merged yet.
 
 ### PF
-- Nothing merged yet.
+- Input to response (docs/decisions/input_response.md, `src/game/input_response.ts`; on only while Next gameplay is on): a fresh press runs the next tick on the next frame and owes the time (`earlyTick`, `acc` below 0). Gotchas: `draw` blends from `lead.view`, not `prevV`; the camera reads `lead.cam` while `acc < 0`; clear `lead` wherever `currV = prevV` is reset. `test/game/input_response_screen.test.ts` with `MEASURE=1` prints the latency table.
 
 ### PT
 - Nothing merged yet.

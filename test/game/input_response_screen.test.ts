@@ -273,7 +273,7 @@ describe.each([1, 0.25])('press after press, game speed %s', (speed) => {
 
 describe('the switch on the screen', () => {
   it.each([['off by default', null, false], ['on with Next gameplay', JSON.stringify({ on: true, off: [] }), true]] as const)('%s', { timeout: 60_000 }, async (_name, stored, early) => {
-    localStorage.clear();
+    localStorage.removeItem(NEXT_STORE.key);
     if (stored) localStorage.setItem(NEXT_STORE.key, stored);
     Object.assign(window, { localStorage });
     const { DEFAULT_GAME_SCREEN } = await import('../../src/client/game/screen');
@@ -282,8 +282,8 @@ describe('the switch on the screen', () => {
     // Presses at several phases of the 50 ms tick: some must land where waiting would show.
     for (const phase of [0, 16, 32, 48]) {
       await lineUp(390, 844, 'pass', { config: { ...DEFAULT_GAME_SCREEN, realPlayers: false } });
-      await wait(200 + phase);
       rec.steps.length = 0;
+      await wait(200 + phase);
       key(' ');
       await wait(300);
       const at = rec.steps.map((s) => s.at);
@@ -291,7 +291,7 @@ describe('the switch on the screen', () => {
       expect(hooks.play().phase).toBe('live');
       stop();
     }
-    localStorage.clear();
+    localStorage.removeItem(NEXT_STORE.key);
     // A plain clock never runs two ticks nearer than a tick less the frame it is read on.
     if (early) expect(soonest).toBeLessThan(48);
     else expect(soonest).toBeGreaterThanOrEqual(48);
