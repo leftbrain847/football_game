@@ -9,14 +9,14 @@ export interface CatchPadConfig {
   words: Record<CatchCall, string>;
   /** In front of the word in force: your call, or his own pick. */
   marks: Record<CatchPlan['by'], string>;
-  /** Keys, lower case. */
+  /** Keys, lower case: none that means something else the moment he has it (pitches, moves). */
   keys: Record<string, CatchCall>;
 }
 
 export const DEFAULT_CATCH_PAD: CatchPadConfig = {
   words: { high: 'Go up', secure: 'Secure', run: 'Run' },
   marks: { person: '✓ ', auto: '• ' },
-  keys: { w: 'high', s: 'secure', d: 'run' },
+  keys: { i: 'high', k: 'secure', j: 'run', l: 'run' },
 };
 
 /** What a way on the d-pad asks for: up and its diagonals, down and its diagonals, else on the run. */

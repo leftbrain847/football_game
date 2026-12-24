@@ -288,6 +288,8 @@ export interface CarryState {
   bestMs: number;
   /** An arm tackle he ran through (`yac.armTackle`): his top speed × `factor` until `untilMs`. Absent: none. */
   armSlow?: { untilMs: number; factor: number };
+  /** Gathering himself after going up for the catch or securing it (`next.ct`): his top speed × `factor` until `untilMs`. Absent: none. */
+  gather?: { untilMs: number; factor: number };
 }
 
 /** One rusher locked up with one or more blockers. */

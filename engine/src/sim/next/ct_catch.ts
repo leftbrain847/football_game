@@ -41,10 +41,10 @@ export interface CatchPlan {
   by: 'person' | 'auto';
 }
 
-/** Who goes for the pass in the air and how, as things stand now; `null` with the feature off or no pass up. */
+/** Who goes for the pass in the air and how, as things stand now; `null` with the feature off, no pass up, or the nearest man simply taking it (`resolution.winner`). */
 export function catchPlan(state: PlayState, config: ResolvedConfig): CatchPlan | null {
   const ball = state.ball;
-  if (!config.next.ct.enabled || state.phase !== 'live' || ball.status !== 'inFlight' || ball.lateral) return null;
+  if (!config.next.ct.enabled || state.phase !== 'live' || ball.status !== 'inFlight' || ball.lateral || config.resolution.winner === 'nearest') return null;
   const mine = state.catchCall?.launchMs === ball.launchMs ? state.catchCall.call : null;
   return { receiverId: ball.targetId, call: mine ?? autoCatchCall(state, ball.to, config), by: mine ? 'person' : 'auto' };
 }
@@ -64,7 +64,9 @@ export function catchEdge(state: PlayState, plan: CatchPlan, to: Vec, config: Re
   const near = nearestDefender(state, to);
   const contested = !!near && near.yds <= Math.max(C.auto.contestYds, diskParams(config, near.d).catchRadiusYds);
   const height = contested && me ? spec.perInch * tallerBy(me, near.d, config) : 0;
-  return { id: plan.receiverId, bonus: (contested ? spec.contested : spec.open) + height, reachScale: spec.reachScale, ground: spec.ground };
+  // A ball he can't reach is no easier or harder for anyone else.
+  const reaches = !!me && distance(me.pos, to) <= Math.min(diskParams(config, me).catchRadiusYds, config.resolution.incompleteRadiusYds) * spec.reachScale;
+  return { id: plan.receiverId, bonus: (contested ? spec.contested : spec.open) + height, reachScale: spec.reachScale, ground: reaches ? spec.ground : 0 };
 }
 
 /** Just caught by the planned receiver: he gathers himself as the call has it (his speed now, and his top speed for a while). */
@@ -74,6 +76,6 @@ export function gather(state: PlayState, plan: CatchPlan, config: ResolvedConfig
   return {
     ...state,
     disks: state.disks.map((d) => (d.id === plan.receiverId ? { ...d, vel: { x: d.vel.x * spec.speedShare, y: d.vel.y * spec.speedShare } } : d)),
-    yac: { ...state.yac, armSlow: { factor: spec.speedShare, untilMs: state.timeMs + spec.gatherMs } },
+    yac: { ...state.yac, gather: { factor: spec.speedShare, untilMs: state.timeMs + spec.gatherMs } },
   };
 }

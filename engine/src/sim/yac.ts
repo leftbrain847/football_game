@@ -38,7 +38,7 @@ export function afterCatchOf(d: Stone): AfterCatch {
 /** Speed multiplier for a player this tick: held up in a block, or stumbling after a missed tackle. */
 export function speedScale(d: Stone, now: number, config: ResolvedConfig, carry: CarryState | null = null): number {
   const y = config.yac;
-  if (d.id === carry?.carrierId) return (carry.kind === 'run' ? y.carrier.runSpeedFactor : y.carrier.speedFactor) * (carry.armSlow && carry.armSlow.untilMs > now ? carry.armSlow.factor : 1);
+  if (d.id === carry?.carrierId) return (carry.kind === 'run' ? y.carrier.runSpeedFactor : y.carrier.speedFactor) * (carry.armSlow && carry.armSlow.untilMs > now ? carry.armSlow.factor : 1) * (carry.gather && carry.gather.untilMs > now ? carry.gather.factor : 1);
   if (d.block && d.block.untilMs > now) return d.side === 'defense' ? y.block.defenderSlow : y.block.blockerSlow;
   if (active(d.stunUntilMs, now)) return y.tackle.stunSlow;
   return 1;
