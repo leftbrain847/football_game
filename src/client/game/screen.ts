@@ -2455,7 +2455,7 @@ export function runGame(
 
   /**
    * Play this defender (now, for the ring, and as an input for the engine). Mid-play the state is left to the next tick:
-   * a dive or jump pressed just before the switch is still in `pending` and belongs to the man you were playing.
+   * a dive pressed just before the switch is still in `pending` and belongs to the man you were playing.
    */
   function takeDefender(id: string | null): void {
     if (!id || id === humanId) return;
@@ -3181,7 +3181,7 @@ export function runGame(
     }
     if (defending()) {
       humanId = curr.human?.id ?? humanId;
-      const said = curr.events.length > 0 ? calloutFor(curr.events, humanId, D) : null;
+      const said = curr.events.length > 0 ? calloutFor(curr.events, prev.human?.id ?? humanId, D) : null;
       if (said) callout(said);
     }
     if (wasPre && curr.phase !== 'presnap') onSnapped();
