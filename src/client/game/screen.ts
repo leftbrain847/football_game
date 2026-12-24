@@ -2105,6 +2105,8 @@ export function runGame(
     else if (repRun) np = repSnap(base, repSpec(yourCall), repN, [...extra, ...paceLayers(), ...realismLayers()]);
     else if (lg && lgNext) np = lgNext;
     else {
+      // A new game: the defense has seen nothing yet.
+      if (game.series.plays === 0) adMemory.clear();
       const aiSnap = aiSnapOf(game, base, callers(), aiPlay, yourOffense), layers = watching ? realismLayers() : [...extra, ...paceLayers(), ...realismLayers()];
       const up = (defense = aiSnap.defense, last: readonly DeepPartial<LayeredConfig>[] = []) => nextPlay(game, base, yourCall, lineups, [...layers, ...last], watching, defense ? { ...aiSnap, defense } : aiSnap);
       np = watching ? up() : adMemory.lineUp(up(), (n) => n, base, up);
@@ -2112,7 +2114,6 @@ export function runGame(
     paceNow = 'free';
     sentPace = 1;
     // A new game (first snap) starts a new log (reps keep none).
-    if (!tut && !repRun && !lg && (!liveLog || game.series.plays === 0)) adMemory.clear();
     if (!tut && !repRun && !lg && (!liveLog || game.series.plays === 0)) liveLog = new LiveLog({ seed: game.seed, home: home.id, away: away.id, engine: [engineLayer], ...(opts.ep ? { ep: opts.ep } : {}) });
     liveLog?.begin();
     // A league snap of yours is lined up again (a new call, an audible): nothing pressed for the last one counts.
@@ -3002,7 +3003,7 @@ export function runGame(
       mileSeen.push(...hits);
       mileNow = pickMilestone(hits, M.followed);
     }
-    if (np.offense === 0 && !watching && !game.try) adMemory.saw(state, tape, np, playId);
+    if (np.offense === 0 && !watching && !game.try && !tut && !repRun) adMemory.saw(state, tape, np, playId);
     game = res.game;
     return res.record;
   }
