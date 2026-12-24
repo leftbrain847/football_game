@@ -116,13 +116,13 @@ export function fightOdds(d: Stone, r: Stone, config: ResolvedConfig): { jam: nu
 }
 
 /**
- * Each live tick of a pass, while the passer has the ball: pair up on the first one, let a held receiver go when his
- * time is up, and settle each press the moment they meet (a hold goes into the receiver's own path, so the passer's
+ * Each live tick of a pass: pair up on the first one, let a held receiver go when his time is up (whatever has become of
+ * the ball), and while the passer has it settle each press the moment they meet (a hold goes into the receiver's own path, so the passer's
  * read of his route stays exact).
  */
 export function pressTick(state: PlayState, config: ResolvedConfig): PlayState {
-  if (!pressOn(config) || state.call.type !== 'pass' || state.yac) return state;
-  if (!state.mn) return state.defense.assignments ? { ...state, mn: pairUp(state, state.defense.assignments, config) } : state;
+  if (!pressOn(config) || state.call.type !== 'pass') return state;
+  if (!state.mn) return state.defense.assignments && !state.yac ? { ...state, mn: pairUp(state, state.defense.assignments, config) } : state;
   const P = config.next.mn.press, now = state.timeMs, sinceSnap = now - (state.snapTimeMs ?? now);
   let { disks, events } = state;
   let man = state.mn.man;
@@ -142,7 +142,7 @@ export function pressTick(state: PlayState, config: ResolvedConfig): PlayState {
       continue;
     }
     // Too late, too deep, the ball is out, or he stuttered and still stands there: no jam (yet).
-    if (state.ball.status !== 'held' || sinceSnap > P.windowMs || r.pos.y - state.losY > P.maxDepthYds) {
+    if (state.yac || state.ball.status !== 'held' || sinceSnap > P.windowMs || r.pos.y - state.losY > P.maxDepthYds) {
       man = { ...man, [id]: { ...m, press: 'none' } };
       continue;
     }

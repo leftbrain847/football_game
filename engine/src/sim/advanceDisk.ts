@@ -6,6 +6,7 @@ import { diskParams } from './diskParams';
 import { bodiesOn, bodyRadius } from './collide';
 import { ratingFactor } from './ratings';
 import { followPath } from './pathFollow';
+import { routeCut } from './next/mn_breaks';
 import type { Stone, Phase } from './state';
 import { integrate, type SteerCommand } from './steering';
 
@@ -33,13 +34,17 @@ export function advanceDisk(
   const turn = turnScale * route;
   const accel = disk.path?.jam && !command && timeMs < disk.path.jam.untilMs ? base.accel * disk.path.jam.accel : base.accel;
   // Field by field (one fixed shape, no spread of a frozen object on the hot path).
-  const params: DiskParams = speedScale === 1 && turn === 1 && accel === base.accel ? base : {
+  let params: DiskParams = speedScale === 1 && turn === 1 && accel === base.accel ? base : {
     radiusYds: base.radiusYds, maxSpeed: base.maxSpeed * speedScale, accel, turnRate: base.turnRate * turn,
     catchRadiusYds: base.catchRadiusYds, contestAttribute: base.contestAttribute,
   };
   let path = disk.path;
   let cmd = command ?? STOP;
-  if (!command && path) ({ path, command: cmd } = followPath(path, disk.pos, timeMs, params, config.sim));
+  // Sharper routes (`next.mn.breaks`): the stem's lean, and out of his break he turns and drives by his route running.
+  const sharp = !command && path?.sellYds !== undefined;
+  if (!command && path) ({ path, command: cmd } = followPath(path, disk.pos, timeMs, params, config.sim, sharp ? config.next.mn.breaks.sell.lastYds : 0));
+  const cut = sharp && path && cmd.type === 'seek' ? routeCut(disk, path, config) : null;
+  if (cut) params = { ...params, turnRate: params.turnRate * cut.turn, accel: params.accel * cut.accel };
   const dt = config.sim.tickMs / 1000;
   // His heading as last worked out (the angle of the same velocity, so the same number), else integrate works it out.
   const seen = headings.get(disk.id);
@@ -49,9 +54,9 @@ export function advanceDisk(
   // A coverage defender before the catch already pays for momentum by his plant and drive (`defense.plant`).
   const covering = !carrier && cmd.type === 'seek' && cmd.plant === true;
   // `'exempt'`: a carrier in a move runs the move's own speed and turn: no turn cost on top.
-  const agility = tc.enabled && carrier !== 'exempt' && (tc.who === 'all' || carrier) && !covering ? base.turnRate * route : undefined;
+  const agility = tc.enabled && carrier !== 'exempt' && (tc.who === 'all' || carrier) && !covering ? base.turnRate * route * (cut ? cut.turn : 1) : undefined;
   // The field's edges hold his body (`body.collision`), else his disk.
-  const moved = reflectFieldEdges(integrate(disk, cmd, params, config.sim, dt, heading, agility), bodiesOn(config) ? bodyRadius(disk, config) : params.radiusYds, config);
+  const moved = reflectFieldEdges(integrate(disk, cmd, params, cut ? cut.sim : config.sim, dt, heading, agility), bodiesOn(config) ? bodyRadius(disk, config) : params.radiusYds, config);
   const { pos, vel, crossedLos } = applyLos(moved, disk, params.radiusYds, phase, losY, config);
   let facing = disk.facing;
   if (length(vel) > config.sim.restSpeedEpsilon) {

@@ -43,6 +43,8 @@ export interface ActivePath {
   holdUntilMs?: number;
   /** Knocked off his stride at the line (`next.mn.press`): his acceleration × `accel` until this absolute time. */
   jam?: { untilMs: number; accel: number };
+  /** A sharper route (`next.mn.breaks`): how far across he leans away from his first break (0 = a straight stem). Absent: the feature is off. */
+  sellYds?: number;
 }
 
 /** A player. */
