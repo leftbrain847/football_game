@@ -5,6 +5,7 @@ import { diskParams } from './diskParams';
 import { endPlay } from './endPlay';
 import { startYac } from './yac';
 import { contestBoost, humanOf } from './human';
+import { throughCatch } from './next/qb_placement';
 import { passerOf, type PlayState, diskOf } from './state';
 
 /** Ball position at `timeMs` (linear flight from launch to the target point). */
@@ -24,7 +25,7 @@ export function arriveBall(state: PlayState, config: ResolvedConfig): PlayState 
   // The passer (or whoever tossed a lateral) can't catch his own ball.
   const thrower = lat ? lat.fromId : (passerOf(state)?.id ?? null);
   const boost = contestBoost(state, config);
-  let flight: Flight = { from: ball.from, style: ball.style, boost, ...(lat ? { onlyOffenseId: ball.targetId, targetRadiusScale: config.yac.lateral.catchRadiusScale, targetBonus: config.yac.lateral.catchBonus } : {}) };
+  let flight: Flight = { from: ball.from, style: ball.style, boost, ...(ball.place ? { place: ball.place } : {}), ...(lat ? { onlyOffenseId: ball.targetId, targetRadiusScale: config.yac.lateral.catchRadiusScale, targetBonus: config.yac.lateral.catchBonus } : {}) };
   // A thrown ball: each engine-run defender in reach plays the ball or the man (`defense.catchPoint`).
   if (!lat) {
     const calls = catchPointCalls(state, ball.to, config, thrower, flight, humanOf(state)?.id ?? null);
@@ -43,7 +44,7 @@ export function arriveBall(state: PlayState, config: ResolvedConfig): PlayState 
   // How far the intended receiver was from getting a hand on it (0 = in reach).
   const target = diskOf(state.disks, ball.targetId);
   const missYds = target ? Math.max(0, distance(target.pos, ball.to) - diskParams(config, target).catchRadiusYds) : null;
-  if (caught && winnerId && config.yac.enabled) return startYac({ ...state, rng }, winnerId, ball.targetId, odds, ball.to.y, config);
+  if (caught && winnerId && config.yac.enabled) return startYac(throughCatch({ ...state, rng }, winnerId, ball.place, config), winnerId, ball.targetId, odds, ball.to.y, config);
   return endPlay({ ...state, rng }, kind, 'arrival', config, {
     yards: caught ? ball.to.y - state.losY : 0,
     targetId: ball.targetId,

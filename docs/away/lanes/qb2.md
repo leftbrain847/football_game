@@ -1,0 +1,13 @@
+# Lane QB2 (ball placement, item 6)
+
+- 20:38 the guide split lane QB between its two chats; this one is QB2 (its test push is `qb-armed_2`).
+- 20:47 started item 6 on `qb2-ball_placement`.
+- 21:05 measured and tuned: first try made every deliberate drag win (the receiver erased the passer's miss); fixed, numbers in docs/decisions/ball_placement.md.
+- 21:09 played it in headless Chrome at 390x844 and 844x390: ring, callout and catch all show.
+- 21:12 PR #446 opened. 21:15 independent review: pass with nits; the drag now reads the snap's own config, tests tightened, notes say what a tap beside a dot does.
+- 21:17 off is `main` to the bit: 55,354 ticks hashed the same (engine and a person's throws).
+- 21:17 with #429 taken in (scratch merge, every conflict is "keep both"; branch `qb2-with_body`), all tests of both pass. For lane QB and TQ: on this harness #429 alone moves the engine's QB from 65.7% on 1,798 throws to 69.8% on 1,658 (he throws it away more). Its own 160-game check read level, so look before turning it on.
+
+## Questions
+- Q1: a drag held 650 ms leaves as a bullet. Recommendation and default: keep it; one number (`DEFAULT_PLACEMENT_DRAG.bulletMs`) if it feels early on a phone.
+- Q2: shares files with #429 (qb slot, `launch`). Default: whichever merges second takes main in and keeps both `body` and `placement`.

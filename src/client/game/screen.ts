@@ -213,7 +213,7 @@ import { openingSpeed, saveSpeed, speedPanel } from '../game_speed';
 import { loadPace, pacePanel, savePace } from '../pace';
 import { controlsSidePanel, loadControlsSide, saveControlsSide } from '../controls_side';
 import { CONTROL_PLACES, loadLayouts, resetLayouts, saveLayout } from './control_places';
-import { DEFAULT_TAP_THROW, tapHold, tapRelease, tapThrowInput, type TapDot } from '../../game/tap_throw';
+import { DEFAULT_TAP_THROW, dotUnder, tapHold, tapRelease, tapThrowInput, type TapDot } from '../../game/tap_throw';
 import { groundAt } from './ground_at';
 import { controlsOff, THROW_METHOD, throwMethod, throwStickOn } from '../../game/throw_method';
 import { loadThrowControl, saveThrowControl, throwControlPanel } from './throw_control';
@@ -238,6 +238,7 @@ import { runRealismLayer } from '../../game/run_realism';
 import { DEFAULT_NEXT_SETTINGS, nextLayers } from '../../game/next';
 import { qbBodyCue, qbBodyNote } from '../../game/next/qb_cue';
 import { DEFAULT_PUMP_CONTROL as PUMP, pumpAim, pumpShown } from '../../game/next/qb_pump';
+import { DEFAULT_PLACEMENT_DRAG, placementOffset, placementSpot, placementWords } from '../../game/next/placement_drag';
 import { loadNext, nextPanel, saveNext } from './next/panel';
 import { sharedLevel, sharedLevelWords } from '../../game/shared_level';
 import { DEFAULT_STICK_PACE, autoPaceLayer, paceStep, paceZone, type PaceZone } from '../../game/pace';
@@ -1472,7 +1473,7 @@ export function runGame(
   let snapThrow: { spot: Vec; style: ThrowStyle } | null = null;
   // Tap to throw: the finger down on the field (its landing point and time), and whether its hold already threw the bullet.
   const TAP = DEFAULT_TAP_THROW;
-  let tapDown: { id: number; start: Sample; fired: boolean } | null = null;
+  let tapDown: { id: number; start: Sample; fired: boolean; /** The dot it landed on, while ball placement is on, and where the finger is. */ place?: { receiverId: string; at: Vec } } | null = null;
   let steerTouch: number | null = null;
   let thumb: { heading: Vec; knob: Vec } | null = null;
   // The steering thumb's gestures: carrier moves from the stick itself (src/game/stick_moves.ts).
@@ -3193,7 +3194,8 @@ export function runGame(
     // While the ball is live everything but the clock fades near transparent and the controls you aren't touching dim
     // (src/game/hud_fade.ts; J, 2026-12-06); all back at the whistle.
     hud.snapFade(snapFaded(curr.phase));
-    if (curr.events.some((e) => e.type === 'throw')) hud.setHint('');
+    if (curr.events.some((e) => e.type === 'throw')) hud.setHint(yours() && !watching && curr.ball.status === 'inFlight' ? placementWords(curr.ball.place) : '');
+    else if (prev.ball.status === 'inFlight' && prev.ball.place && curr.ball.status !== 'inFlight') hud.setHint('');
     // A carry starts (the handoff or the catch): the moves hint, for your first few carries.
     if (tut && curr.events.some((e) => e.type === 'move' && e.outcome === 'beat')) juked = true;
     if (!prev.yac && curr.yac && tut) {
@@ -3680,6 +3682,8 @@ export function runGame(
   };
   function aimTarget(): { spot: Vec; dot: CatchDot | null } | null {
     if (throwControl === 'flick') return flickAimNow();
+    const placed = tapDown?.place && !tapDown.fired && canThrow() ? placedSpot(tapDown) : null;
+    if (placed) return { spot: placed, dot: null };
     const qb = qbOf();
     const spot = sling && qb && canAim() ? slingSpot(qb.pos, sling.pull, T) : null;
     if (!spot || !qb) return null;
@@ -3878,13 +3882,14 @@ export function runGame(
     // Tap to throw: a finger on open field (not on a control; the camera dial counts as field until it swipes) throws at once on a quick tap, or as a bullet once held.
     if (throwControl === 'tap' && (tapDown === null || (tapDown.id === camTouch?.id && !tapDown.fired)) && (e.pointerType !== 'mouse' || e.button === 0) && canThrow() && (camTouch?.id === e.pointerId || !controlAt(p, placesNow(), PL)) && !within(p, dialCentre(), T.dial.grabRadiusPx)) {
       const id = e.pointerId;
-      tapDown = { id, start: { ...p, at: now }, fired: false };
+      tapDown = { id, start: { ...p, at: now }, fired: false, ...placeStart(p, id) };
       attempted = true;
       pressTimers.set(id, setTimeout(() => {
         pressTimers.delete(id);
         const d = tapDown, moved = touches.get(id)?.moved ?? 0;
         if (!d || d.id !== id || d.fired) return;
         const verdict = tapHold(performance.now() - d.start.at, moved, TAP);
+        if (verdict === 'cancel' && d.place) return holdPlaced(d);
         if (verdict !== 'bullet') return;
         // On the dial, a thumb already creeping is a slow turn, not a hold.
         if (camTouch?.id === id && moved > DIAL.stillPx) {
@@ -3997,6 +4002,7 @@ export function runGame(
       placing.drag.at = p;
       return;
     }
+    if (tapDown?.place && e.pointerId === tapDown.id) tapDown.place.at = p;
     if (flick && e.pointerId === flick.id) {
       flick.samples.push({ ...p, at: now });
       trimTrail(flick.samples, now, FT.windowMs * 4);
@@ -4119,6 +4125,7 @@ export function runGame(
       tapDown = null;
       const style = tapRelease(now - d.start.at, t?.moved ?? 0, d.fired, TAP);
       if (style) tapThrow(d.start, style);
+      else if (d.place && !d.fired) placedThrow({ ...d, place: { ...d.place, at: p } }, 'touch');
       return;
     }
     if (e.pointerId === steerTouch && pocket) {
@@ -4198,6 +4205,35 @@ export function runGame(
     const input = tapThrowInput(at, shown, fieldAt(at), qb.pos, style, TAP);
     if (input) pending.push(input);
     return !!input;
+  }
+
+  /** Ball placement (src/game/next/placement_drag.ts): a finger landing on a receiver's dot may drag the ball off him. Never on the camera dial. */
+  function placeStart(p: Vec, id: number): { place?: { receiverId: string; at: Vec } } {
+    // By this snap's own config: a switch flipped since the line-up counts from the next one.
+    const on = cfg().next.qb.enabled && cfg().next.qb.placement.enabled;
+    if (tut || camTouch?.id === id || !on) return {};
+    const { w, h } = viewport();
+    const dot = dotUnder(p, dots.curr.map((d) => ({ receiverId: d.receiverId, spot: d.at, at: field.screenAt(venue.camera, d.at, w, h) })), TAP);
+    return dot ? { place: { receiverId: dot.receiverId, at: p } } : {};
+  }
+  /** Where a dragged finger puts the ball now, off its receiver's dot as it runs; `null` when it isn't dragged (or he has no dot). */
+  function placedSpot(d: NonNullable<typeof tapDown>): Vec | null {
+    const dot = d.place && dots.curr.find((o) => o.receiverId === d.place?.receiverId);
+    const off = d.place && placementOffset(d.place.at.x - d.start.x, d.place.at.y - d.start.y, TAP.slopPx, yawNow());
+    return dot && off ? placementSpot(dot.at, off, cfg().sport.field.widthYds) : null;
+  }
+  function placedThrow(d: NonNullable<typeof tapDown>, style: ThrowStyle): boolean {
+    const spot = placedSpot(d), qb = qbOf();
+    const input = spot && qb && canThrow() ? tapThrowInput(d.start, [], spot, qb.pos, style, TAP) : null;
+    if (input) pending.push(input);
+    return !!input;
+  }
+  /** Dragged and still down: the bullet leaves at `bulletMs`. */
+  function holdPlaced(d: NonNullable<typeof tapDown>): void {
+    pressTimers.set(d.id, setTimeout(() => {
+      pressTimers.delete(d.id);
+      if (tapDown === d && !d.fired) d.fired = placedThrow(d, 'bullet');
+    }, Math.max(0, d.start.at + DEFAULT_PLACEMENT_DRAG.bulletMs - performance.now())));
   }
 
   /** The flick's ball speed for the input: only a finite number above 0 is ever sent (Infinity or NaN would play as no speed, and not log). */
@@ -4500,6 +4536,8 @@ export function runGame(
     };
     hooks['pause'] = (on: boolean) => (devPaused = on);
     hooks['camScale'] = (k: number) => (camScale = k);
+    // Each receiver's catch dot now: its field spot and where it is on the screen.
+    hooks['dotsAt'] = () => dots.curr.map((d) => ({ id: d.receiverId, spot: d.at, at: field.screenAt(venue.camera, d.at, viewport().w, viewport().h) }));
     hooks['presnapCam'] = () => ({ holdS, turned, holding: camHold });
     hooks['padOffer'] = () => ({ offer: padOffer, playId: lg ? lgPick : playId, flip });
     hooks['camOn'] = (o: typeof camOn) => (camOn = o);

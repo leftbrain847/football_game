@@ -50,6 +50,7 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Tuned to today's box score over 160 games. AI passers almost never throw across the body, so that part is tested on a person's throws only. Every passer is right-handed.
 - Pump fake (`sim/next/qb_pump.ts`, numbers `next.qb.pump`; input `pumpFake`, a person's only): up to `men` zone men whose break it is may bite (seeded, by awareness, less each pump of the down) and `coverageDefense` sends them to the spot from `ballBreak` reaction time for `biteMs`; men in man coverage don't. A throw inside `armMs` is wild. The engine's own QB never fakes. `pumpFake` is the last code in `INPUT_TYPES` (src/league/playlog.ts): append after it, never before.
 - Tests: `engine/test/next/qbPump.test.ts`, `engine/test/next/qbBody.test.ts`. Next: ball placement (item 6, branch `qb2-ball_placement`).
+- Ball placement (`sim/next/qb_placement.ts`, numbers `next.qb.placement`; docs/decisions/ball_placement.md): `placeBall` in `launch` sets the aim and `ball.place` (lead / backShoulder / side / sitting; high / chest / low); `placementEdge` in the contest, `toBall` in `moveDisks`, `throughCatch` before `startYac`, the catch height in `renderView`. No rolls. Gotcha: the receiver works to `place.spot`, never to `ball.to`, or the passer's miss is erased. Test: `engine/test/next/qb_placement.test.ts`.
 
 ### CT
 - Nothing merged yet.
