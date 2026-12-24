@@ -16,5 +16,5 @@ export interface NextMnRecoverConfig {
 }
 
 // 1.12 (150 snaps each in man, a scripted throw 2.5 s after the snap to the slot man): slants 31.4 to 24.8 yds a snap, smash 26.3 to 19.8;
-// he ends about on his man's shoulder (`lostYds`), level or a step in front. A throw on time (slants at 1.8 s, verticals at 1.4 s) moves by a yard or less.
+// A throw on time (slants at 1.8 s, verticals at 1.4 s) moves by a yard or less.
 export const DEFAULT_NEXT_MN_RECOVER: NextMnRecoverConfig = { enabled: true, afterMs: 1400, lostYds: 1.5, runShare: 0.8, factor: 1.12, perSpeed: 0.05, min: 1, max: 1.18 };
