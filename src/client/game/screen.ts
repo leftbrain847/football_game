@@ -238,7 +238,7 @@ import { DEFAULT_NEXT_SETTINGS, NEXT_FEATURES, nextHas, nextLayers } from '../..
 import { NEXT_PT } from '../../game/next/pt';
 import { QUICK_REPLAY_WORDS, QuickReplay } from './presentation/quick_replay';
 import { cardEl, CardDeck } from './presentation/deck';
-import { betweenPlays, noteSnap, startBetween } from '../../game/presentation/between_plays';
+import { betweenPlays, DEFAULT_BETWEEN_PLAYS, noteSnap, startBetween } from '../../game/presentation/between_plays';
 import { loadNext, nextPanel, saveNext } from './next/panel';
 import { sharedLevel, sharedLevelWords } from '../../game/shared_level';
 import { DEFAULT_STICK_PACE, autoPaceLayer, paceStep, paceZone, type PaceZone } from '../../game/pace';
@@ -1072,7 +1072,7 @@ export function runGame(
   const ptOn = (): boolean => nextHas(nextGame, NEXT_PT.id, [NEXT_PT]);
   let replayer: QuickReplay | null = null;
   // The cards between plays (src/game/presentation/between_plays.ts): followed all game, shown only while it's on.
-  let between = startBetween(game.log);
+  let between = startBetween(game.log, game.series.plays);
   const deck = new CardDeck();
   // Whether this game's final whistle has been reported (`onFinal` fires once per game).
   let credited = false;
@@ -2368,18 +2368,23 @@ export function runGame(
     showBetween();
   }
 
+  /** The card rules under this league's quarters and downs. */
+  const betweenCfg = () => ({ ...DEFAULT_BETWEEN_PLAYS, story: { ...DEFAULT_BETWEEN_PLAYS.story, quarters: cfg0Of().clock.quarters, lastDown: sport.series.downsPerSeries } });
+
   /** The cards for the snap being called (none in the hurry-up, a lesson or a rep). */
   function showBetween(): void {
     const calling = stage.kind === 'call' || (stage.kind === 'theirs' && stage.step === 'call') || (watching && (stage.kind === 'presnap' || stage.kind === 'theirs'));
-    if (!calling || tut || repRun || qrGo) return;
+    // Watching a league game, the log runs a step ahead of the picture: a card would tell the play before it is drawn.
+    if (!calling || tut || repRun || qrGo || (lg && watching)) return deck.clear();
     if (game.log.length === 0 && between.snaps > 0) between = startBetween();
     // The men as they line up today, the hurt left out.
     const hurt = new Set(lg ? lg.view().injuries.map((x) => x.id) : []);
     const ls = ptOn() ? pauseLineups() : null;
-    const b = betweenPlays(between, game, ls && [withoutPlayers(ls[0], hurt), withoutPlayers(ls[1], hurt)]);
+    const b = betweenPlays(between, game, ls && [withoutPlayers(ls[0], hurt), withoutPlayers(ls[1], hurt)], betweenCfg());
+    // The same snap again (Change play): what is up stays up.
+    if (b.next === between) return;
     between = b.next;
-    if (!ptOn() || game.hurry) return deck.clear();
-    if (b.cards.length === 0) return;
+    if (!ptOn() || game.hurry || b.cards.length === 0) return deck.clear();
     // Over the field, under the HUD's sheets.
     if (!deck.root.isConnected) hud.phone.insertBefore(deck.root, hud.pad);
     const colors = [home.palette.primary, away.palette.primary] as const;
@@ -2711,9 +2716,11 @@ export function runGame(
     else if (yours() && spikeOf !== np) lastCall = called ? { id: called, flip } : null;
     rushes = null;
     const { down, distance, yardsToGoal } = game.series.drive, clockWas = game.clock ?? null, trying = !!game.try;
+    // A watched league snap is the sim's: its step is in the log before it is drawn, so it isn't followed snap by snap.
+    const followed = !trying && (!lg || !!lgMine);
     const r = finishPlay(curr);
     whistledAt = now;
-    if (!trying) between = noteSnap(between, { offense: r.offense, down, distance, yardsToGoal, yards: r.yards, outcome: r.outcome, kind: curr.call.type, start: clockWas, after: game.clock ?? null }, game.log);
+    if (followed) between = noteSnap(between, { offense: r.offense, down, distance, yardsToGoal, yards: r.yards, outcome: r.outcome, kind: curr.call.type, start: clockWas, after: game.clock ?? null }, game.log, betweenCfg());
     // A flip is for the one snap: the next picker draws the plays as drawn.
     flip = false;
     carrier = null;
@@ -4530,6 +4537,7 @@ export function runGame(
   function stop(): void {
     if (stopped) return;
     stopped = true;
+    deck.clear();
     closeSave?.();
     cancelAnimationFrame(raf);
     clearPress();

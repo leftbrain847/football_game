@@ -49,19 +49,19 @@ export interface Drive {
 export type Conversions = readonly [number, number];
 export interface DownTally { third: Conversions; fourth: Conversions }
 
-/** Plain JSON: the drive under way and each team's third and fourth downs so far this game (by team). */
+/** Plain JSON: the drive under way and each team's money downs so far this game (by team): the last down (`fourth`) and the one before it (`third`). */
 export interface DriveStory {
   drive: Drive | null;
   downs: readonly [DownTally, DownTally];
 }
 
 /** How a drive ended. */
-export type DriveResult = 'touchdown' | 'fieldGoal' | 'missedFieldGoal' | 'punt' | 'interception' | 'fumble' | 'downs' | 'safety' | 'half' | 'game';
+export type DriveResult = 'touchdown' | 'fieldGoal' | 'missedFieldGoal' | 'punt' | 'interception' | 'fumble' | 'downs' | 'safety' | 'half' | 'regulation' | 'game' | 'blockedPunt' | 'blockedFieldGoal';
 
 /** What the screen knows about a drive's end that its last snap doesn't say. */
 export interface DriveEnd {
   /** A kick or a whistle that ended the drive. Ignored when the last snap itself ended it (a score or a turnover). */
-  by?: 'fieldGoal' | 'missedFieldGoal' | 'punt' | 'half' | 'game';
+  by?: 'fieldGoal' | 'missedFieldGoal' | 'blockedFieldGoal' | 'punt' | 'blockedPunt' | 'half' | 'regulation' | 'game';
   /** Whose drive ended: given, a drive of the other team's gets no card. */
   offense?: Team;
   /** The clock after the kick or at the whistle, for time of possession. */
@@ -92,10 +92,11 @@ export interface DriveStoryWords {
   /** "{yards}-yd {kind}". */
   biggest: string;
   kinds: Record<SnapKind, string>;
-  kickers: { third: string; fourth: string; goal: string; redZone: string };
-  /** By team, "{made} of {tried}". */
-  thirdDowns: readonly [string, string];
-  fourthDowns: readonly [string, string];
+  /** "{Down} down" for the money downs, by the down's own number (a league can play five). */
+  downs: readonly string[];
+  kickers: { money: string; goal: string; redZone: string };
+  /** By team, "{made} of {tried}" on "{down}". */
+  conversions: readonly [string, string];
   /** "{plays} {playWord}, {yards} {yardWord} this drive". */
   soFar: string;
 }
@@ -107,8 +108,8 @@ export interface DriveStoryConfig {
   minPlays: number;
   /** A touchdown counts as a first down, as the pro box score counts it. */
   touchdownIsFirstDown: boolean;
-  /** The down a card starts at (third: the money downs are 3rd and 4th). */
-  moneyDown: number;
+  /** The downs in a series (`sport.series.downsPerSeries`): the last two are the money downs. */
+  lastDown: number;
   /** The red zone: this many yards from the goal line or nearer. */
   redZoneYds: number;
   /** A conversion count is shown once the team has tried this many this game (this one not counted). */
@@ -122,7 +123,7 @@ export const DEFAULT_DRIVE_STORY: DriveStoryConfig = {
   quarters: 4,
   minPlays: 3,
   touchdownIsFirstDown: true,
-  moneyDown: 3,
+  lastDown: 4,
   redZoneYds: 20,
   minAttempts: { third: 2, fourth: 1 },
   minSoFarPlays: 2,
@@ -138,6 +139,9 @@ export const DEFAULT_DRIVE_STORY: DriveStoryConfig = {
       downs: 'Turnover on downs',
       safety: 'Safety',
       half: 'End of half',
+      regulation: 'End of regulation',
+      blockedPunt: 'Blocked punt',
+      blockedFieldGoal: 'Blocked field goal',
       game: 'End of game',
     },
     plays: ['play', 'plays'],
@@ -148,9 +152,9 @@ export const DEFAULT_DRIVE_STORY: DriveStoryConfig = {
     possession: 'time',
     biggest: 'Longest: {yards}-yd {kind}',
     kinds: { run: 'run', pass: 'pass' },
-    kickers: { third: 'Third down', fourth: 'Fourth down', goal: 'Goal to go', redZone: 'Red zone' },
-    thirdDowns: ['{made} of {tried} on third down today', 'They are {made} of {tried} on third down today'],
-    fourthDowns: ['{made} of {tried} on fourth down today', 'They are {made} of {tried} on fourth down today'],
+    downs: ['First', 'Second', 'Third', 'Fourth', 'Fifth', 'Sixth'],
+    kickers: { money: '{down} down', goal: 'Goal to go', redZone: 'Red zone' },
+    conversions: ['{made} of {tried} on {down} down today', 'They are {made} of {tried} on {down} down today'],
     soFar: '{plays} {playWord}, {yards} {yardWord} this drive',
   },
 };
@@ -184,7 +188,7 @@ export function addDriveSnap(story: DriveStory, snap: DriveSnap, c: DriveStoryCo
   const drive: Drive = underWay(story.drive, snap.offense, snap.start, c)
     ? { ...story.drive, snaps: [...story.drive.snaps, snap] }
     : { offense: snap.offense, snaps: [snap], closed: false };
-  const which = snap.down === 3 ? 'third' : snap.down === 4 ? 'fourth' : null;
+  const which = snap.down === c.lastDown - 1 ? 'third' : snap.down === c.lastDown ? 'fourth' : null;
   if (!which) return { ...story, drive };
   // Converted: the line to gain was reached. (A house rule that replays the down still counts as a try.)
   const made = snap.outcome === 'firstDown' || snap.outcome === 'touchdown' ? 1 : 0;
@@ -310,25 +314,25 @@ export interface DownCard {
   fact: string | null;
 }
 
-/** The card for the snap coming up: only 3rd and 4th down, goal to go, or the drive's first snap in the red zone. */
+/** The card for the snap coming up: only the last two downs (3rd and 4th), goal to go, or the drive's first snap in the red zone. */
 export function downCard(story: DriveStory, next: NextSnap, c: DriveStoryConfig = DEFAULT_DRIVE_STORY): DownCard | null {
   const snaps = underWay(story.drive, next.offense, next.clock ?? null, c) ? story.drive.snaps : [];
-  const money = next.down >= c.moneyDown;
+  const money = next.down >= c.lastDown - 1;
   const goal = next.distance >= next.yardsToGoal;
   const enteringRedZone = next.yardsToGoal <= c.redZoneYds && !snaps.some((s) => s.yardsToGoal <= c.redZoneYds);
   if (!money && !goal && !enteringRedZone) return null;
 
-  const stake: DownStake = next.down === 4 ? 'fourth' : money ? 'third' : goal ? 'goal' : 'redZone';
+  const stake: DownStake = next.down === c.lastDown ? 'fourth' : money ? 'third' : goal ? 'goal' : 'redZone';
   const W = c.words;
+  const name = W.downs[next.down - 1] ?? `${next.down}th`;
   let fact: string | null = null;
   if (stake === 'third' || stake === 'fourth') {
     const [made, tried] = story.downs[next.offense][stake];
-    const t = (stake === 'third' ? W.thirdDowns : W.fourthDowns)[next.offense];
-    if (tried >= c.minAttempts[stake]) fact = fill(t, { made, tried });
+    if (tried >= c.minAttempts[stake]) fact = fill(W.conversions[next.offense], { made, tried, down: name.toLowerCase() });
   } else if (snaps.length >= c.minSoFarPlays) {
     const plays = snaps.length;
     const yards = snaps.reduce((n, s) => n + gainOf(s), 0);
     fact = fill(W.soFar, { plays, playWord: word(plays, W.plays), yards, yardWord: word(yards, W.yards) });
   }
-  return { team: next.offense, stake, kicker: W.kickers[stake], title: downAndDistance(next.down, next.distance, next.yardsToGoal), fact };
+  return { team: next.offense, stake, kicker: money ? fill(W.kickers.money, { down: name }) : W.kickers[stake === 'goal' ? 'goal' : 'redZone'], title: downAndDistance(next.down, next.distance, next.yardsToGoal), fact };
 }
