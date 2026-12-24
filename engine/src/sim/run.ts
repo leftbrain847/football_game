@@ -6,7 +6,7 @@ import { diskParams } from './diskParams';
 import { fieldLength } from './field';
 import { compareIds, holder, type ActivePath, type CarryState, type PlayState, type Stone, diskOf } from './state';
 import { drawToRun, engagementOf, namedCarrierOf, runPlayOf } from './trenches';
-import { laneRoom, lanesOf } from './next/ru_lanes';
+import { laneRead, lanesOf } from './next/ru_lanes';
 import { setDecision, shrunkEpaEdges } from './learning';
 
 /** The back who carries a designed run: the first running back. */
@@ -67,8 +67,11 @@ export function snapRun(state: PlayState, play: RunPlayDef, dir: 1 | -1, config:
 /** How open a lane at `x` is: room from the nearest defender not tied up in a block at its spot on the line, less `run.readCostPerYd` per yard off the design. */
 function laneScore(state: PlayState, play: RunPlayDef, dir: 1 | -1, x: number, config: ResolvedConfig): number {
   const y = state.losY + play.hole.y;
-  // Lanes that develop (`next.ru.lanes`): he sees the men in blocks too, and past the line.
-  if (state.line?.ru && config.next.ru.lanes.enabled) return laneRoom(state, x, y, (id) => !!engagementOf(state.line, id), config) - config.run.readCostPerYd * Math.abs((x - state.spotX) * dir - play.hole.x);
+  // Lanes that develop (`next.ru.lanes`): he reads the grass between the bodies, the way there and who is past it.
+  if (state.line?.ru && config.next.ru.lanes.enabled) {
+    const me = state.yac ? diskOf(state.disks, state.yac.carrierId) : designedCarrierOf(state, config);
+    if (me) return laneRead(state, me, x, (id) => !!engagementOf(state.line, id), config) - config.next.ru.lanes.read.perOff * Math.abs((x - state.spotX) * dir - play.hole.x);
+  }
   const free = state.disks.filter((d) => d.side === 'defense' && !engagementOf(state.line, d.id));
   const room = free.reduce((m, d) => Math.min(m, distance(d.pos, { x, y })), config.sport.field.widthYds);
   const off = Math.abs((x - state.spotX) * dir - play.hole.x);

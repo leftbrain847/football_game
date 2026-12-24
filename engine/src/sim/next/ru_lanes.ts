@@ -1,6 +1,7 @@
 import type { ResolvedConfig } from '../../config/game';
 import type { RunPlayDef } from '../../config/run';
 import { distance, type Vec } from '../../math/vec';
+import { diskParams } from '../diskParams';
 import { sideDraw } from '../learning';
 import { ratingDelta } from '../ratings';
 import type { Engagement, PlayState, Stone } from '../state';
@@ -62,16 +63,25 @@ export function laneBlock(state: PlayState, e: Engagement, play: RunPlayDef, dir
   return { drive, speed: plain + L.moveYdsPerS * won * fresh };
 }
 
-/** How open a lane is to a back who sees the blocks: room from every defender at the line and just past it, a man in a block counting `heldYds` further off. */
-export function laneRoom(state: PlayState, x: number, y: number, held: (id: string) => boolean, config: ResolvedConfig): number {
-  const L = config.next.ru.lanes;
-  let room = config.sport.field.widthYds;
+/**
+ * What a back sees in a lane (`lanes.read`), in yards: the clear grass across the line either side of it (every body
+ * counts, blockers too), less the way he must run across to it, less the free men who will be waiting past it by the
+ * time he is there.
+ */
+export function laneRead(state: PlayState, me: Stone, x: number, held: (id: string) => boolean, config: ResolvedConfig): number {
+  const R = config.next.ru.lanes.read;
+  const los = state.losY;
+  let clear = R.maxClearYds;
+  let waiting = 0;
+  const eta = distance(me.pos, { x, y: los }) / Math.max(1, diskParams(config, me).maxSpeed);
   for (const d of state.disks) {
-    if (d.side !== 'defense') continue;
-    const gap = Math.min(distance(d.pos, { x, y }), distance(d.pos, { x, y: y + L.seeYds })) + (held(d.id) ? L.heldYds : 0);
-    if (gap < room) room = gap;
+    if (d.id === me.id || d.role === 'QB') continue;
+    if (d.pos.y > los - R.bandYds && d.pos.y < los + R.bandYds) clear = Math.min(clear, Math.abs(d.pos.x - x));
+    if (d.side !== 'defense' || held(d.id)) continue;
+    const then = { x: d.pos.x + d.vel.x * eta, y: d.pos.y + d.vel.y * eta };
+    if (distance(then, { x, y: los + R.pastYds }) < R.pastYds) waiting++;
   }
-  return room;
+  return R.perClear * clear - R.perAcross * Math.abs(me.pos.x - x) - R.perWaiting * waiting;
 }
 
 /** The lanes a back may read on this play: the play's own, and the ones the scheme opens (`lanes.reads`), nearest the design first on a tie. */
