@@ -30,6 +30,7 @@ export function pocketQb(state: PlayState): Stone | null {
 /** His top pocket speed where he stands: `speedShare` inside the box (`boxYds` of the ball's spot across), `rolloutSpeedShare` outside it. */
 export function pocketSpeed(state: PlayState, qb: Stone, config: ResolvedConfig): number {
   const P = config.qb.pocket;
+  if (state.qb.escaping && config.next.mq.enabled) return diskParams(config, qb).maxSpeed * config.next.mq.escape.speedShare;
   const out = Math.abs(qb.pos.x - state.spotX) > P.boxYds;
   return diskParams(config, qb).maxSpeed * (out ? P.rolloutSpeedShare : P.speedShare);
 }

@@ -21,6 +21,7 @@ import { releaseTick } from './release';
 import { handoffTick, rereadLane } from './run';
 import type { PlayState } from './state';
 import { applyHumanInputs, joinRush } from './human';
+import { passerFeet } from './next/mq_feet';
 import { pocketCross, setQbMove } from './pocket';
 
 /**
@@ -74,6 +75,8 @@ function stepTick(state: PlayState, inputs: PlayerInput[], config: ResolvedConfi
     // An engine-run carrier's own moves (`moves.ai`; never one a person drives).
     if (s.yac && s.phase === 'live') s = aiMoveTick(s, config);
     if (s.phase === 'live' && s.call.type === 'pass') s = qbTick(s, config);
+    // The engine's own passer moves off a free rusher (`next.mq.feet`).
+    if (config.next.mq.enabled && s.phase === 'live') s = passerFeet(s, config);
     if (s.phase === 'live') s = joinRush(s, config);
   }
   s = s.phase !== 'resolved' ? moveDisks(s, config, config.sim.tickMs) : { ...s, tick: s.tick + 1, timeMs: s.timeMs + config.sim.tickMs };
