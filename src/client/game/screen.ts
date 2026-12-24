@@ -297,6 +297,8 @@ import { FeelSound } from './feel_sound';
 import { kickHeard } from '../../game/feel/crowd';
 import { catchLook, CATCH_CAMERA } from '../../game/next/pl_catch_camera';
 import { MQ_OFF } from '../../game/next/mq';
+import { FieldFx } from './next/field_fx';
+import { surfaceOf } from '../../game/next/fx_field';
 import { loadNext, nextPanel, saveNext } from './next/panel';
 import { BC_GAUGE, BC_NO_DOWNS, BC_WORDS, chainWord, freezeCallout, stumbleCallout } from '../../game/next/bc';
 import { drawBalance } from './next/bc_draw';
@@ -746,6 +748,7 @@ export function runGame(
         nextGame = n;
         field.setMovement(drawHas(n, 'mo'));
         saveNext(diffStore, n);
+        applyFieldFx();
       }, [...NEXT_FEATURES, NEXT_PT, ...feelRows(typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function')])]),
       // The camera choice applies at once (the rig eases to the new shot), with the saved Custom views and their save row.
       viewPickerPanel({ mode: () => camPreset, views: () => customViews, pickMode: (m) => { stepFrom = null; setCamMode(m); playerRow.paint(); }, pickSlot: (i) => { stepFrom = null; setCustomView(i); playerRow.paint(); }, save: (i) => { saveCustom(i); playerRow.paint(); }, adjust: () => { closeSheet(); openAdjust(); } }),
@@ -1311,6 +1314,15 @@ export function runGame(
   // Smarter defense (lane AD): what it has seen you call this game. Read only while its switch is on.
   const adMemory = new AdMemory();
   const adBoard = () => ({ secondsLeft: game.clock ? callContext(game.clock, cfg0Of()).secondsLeft : null, lead: game.series.score[0] - game.series.score[1], try: !!game.try });
+  // Field effects (lane FX) follow their switch at once.
+  let fieldFxOn = false;
+  const applyFieldFx = (): void => {
+    const on = nextHas(nextGame, 'fx');
+    if (on === fieldFxOn) return;
+    fieldFxOn = on;
+    field.setFx(on ? (look) => new FieldFx(venue.scene, look) : null);
+    field.fx?.warm((g) => venue.compileAhead(g));
+  };
   const realismLayers = (): DeepPartial<LayeredConfig>[] => {
     const l = runRealismLayer(realism);
     return [...(Object.keys(l).length ? [l] : []), ...nextLayers(nextGame)];
@@ -1359,6 +1371,7 @@ export function runGame(
     field.setSolid(figurePaint);
   };
   field.setLook(drawnLook());
+  applyFieldFx();
   paintFigures();
   // Highlights on a painted look (src/game/highlight.ts): players you follow (the franchise's follow list, by the spot
   // each plays this snap) and the men in the play. `devFollow` (dev hook): spots to treat as followed in any game.
@@ -2426,6 +2439,8 @@ export function runGame(
     field.everySize = np.config.next.bz.enabled;
     field.setUnpainted(drillRun ? new Set() : uniformIds(highlight, followedSpots()), false);
     field.setNextContacts(nextGame.on);
+    // The field is as wet or as white as this game's sky (lane WX).
+    field.fx?.setSurface(surfaceOf(skyNow().sky));
     perfRun('line-up', () => field.setPlay(currV, np.offense, jerseysOf(np.onField), figureBodiesOf(np.setup, np.onField), looksOf(Object.fromEntries(Object.entries(np.onField).map(([spot, p]) => [spot, p.id])))));
     // Once they stand on the field: the pre-build takes the detail most of them are drawn at.
     if (kitIn) preBuildEarly();
@@ -4005,6 +4020,7 @@ export function runGame(
     if (lgMine && curr.phase !== 'resolved') taken.add(curr.tick, pending);
     curr = played ?? step(curr, pending, cfg());
     frames.push(curr);
+    field.fx?.hear(curr.events);
     pending = [];
     tape.push(...curr.events);
     stamina.tick(prev, curr, cfg());
@@ -5788,6 +5804,8 @@ export function runGame(
     hooks['dots'] = () => dots.curr;
     hooks['snap'] = () => snapNow();
     hooks['reads'] = () => reads;
+    // Field effects: what the turf has done, and the share drawn.
+    hooks['fx'] = () => (field.fx ? { ...field.fx.count, quality: field.fx.quality } : null);
     hooks['ff'] = (n: number, until?: string) => {
       for (let i = 0; i < n && running(); i++) {
         tick(performance.now());
