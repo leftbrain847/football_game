@@ -117,7 +117,8 @@ describe('blitz pickup (next.ol.pickup)', () => {
 
   it('six come and five block: the back takes the sixth man, and nobody gets home untouched', () => {
     for (const on of [true, false]) {
-      const cfg = cfgOf(on, 2);
+      // Without help: no pickup and no chip (a chip alone also slows the free man).
+      const cfg = on ? cfgOf(true, 2) : resolveConfig(cfgOf(false, 2), { next: { ol: { chip: { enabled: false } } } });
       let untouched = 0, took = 0;
       for (let seed = 1; seed <= 80; seed++) {
         let s = step(createPlay(cfg, { seed, down: 1, distance: 10, yardsToGoal: 60 }), [{ type: 'callPlay', playId: PLAYS[seed % PLAYS.length]! }, { type: 'snap' }], cfg);
