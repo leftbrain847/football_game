@@ -29,8 +29,8 @@ export interface CrowdConfig {
   down: readonly [number, number, number, number];
   short: number;
   shortYds: number;
-  redZone: number;
-  redZoneYds: number;
+  nearGoal: number;
+  nearGoalYds: number;
   /** A one-score game late on: up to this much more, over the last `lateS` seconds. */
   late: number;
   lateS: number;
@@ -60,8 +60,8 @@ export const DEFAULT_CROWD: CrowdConfig = {
   down: [0.04, 0.1, 0.34, 0.5],
   short: 0.06,
   shortYds: 2,
-  redZone: 0.12,
-  redZoneYds: 20,
+  nearGoal: 0.12,
+  nearGoalYds: 20,
   late: 0.28,
   lateS: 300,
   closePts: 8,
@@ -87,7 +87,7 @@ export function crowdTarget(s: CrowdScene, c: CrowdConfig = DEFAULT_CROWD): numb
   const { down, distance, yardsToGoal } = s.situation;
   let up = c.down[Math.min(4, Math.max(1, Math.round(down))) - 1]!;
   if (distance <= c.shortYds) up += c.short;
-  if (yardsToGoal <= c.redZoneYds) up += c.redZone;
+  if (yardsToGoal <= c.nearGoalYds) up += c.nearGoal;
   if (s.secondsLeft !== null && Math.abs(s.lead) <= c.closePts) up += c.late * clamp01(1 - s.secondsLeft / c.lateS);
   if (s.homeBall) up *= c.hush;
   // Once the ball is going somewhere nobody hushes; the visitors' long ones bring a gasp, not a roar.

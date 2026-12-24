@@ -79,7 +79,7 @@ describe('what a tick sounds like', () => {
 });
 
 describe('the crowd', () => {
-  it('rises with the down, short yardage, the red zone and a close finish', () => {
+  it('rises with the down, short yardage, the goal line near and a close finish', () => {
     const t = (o: Partial<CrowdScene>) => crowdTarget(scene(o));
     expect(t({ situation: sit(3) })).toBeGreaterThan(t({ situation: sit(2) }));
     expect(t({ situation: sit(4) })).toBeGreaterThan(t({ situation: sit(3) }));
