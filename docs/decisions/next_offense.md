@@ -31,5 +31,16 @@
   - Approximate: the men are read from the formation the staff first called, or the standard one in the screen's own loop, for every play it weighs; a lineman reporting eligible counts as a slot man.
 - **It checks at the line.** Lined up to play a snap you defend, a run called into a loaded box (eight men within 8 yards of the ball and at most one deep, outside its 8) becomes a pass half the time, from the same formation, and the screen says so until the snap. Not with a late lead to protect. It reads only where your men stand (`aoLook`): of today's calls that is the run blitz alone, since every other call, blitzes included, lines up the same way. A defense you design with eight up and one deep reads as one too, whatever it plays: a bluff that works.
   - Change your defense after they have seen a loaded box and they call that snap afresh, whether or not they checked (`aoSeedAgain`), so lining up twice tells you nothing. The first version went back to the run it had just checked out of; the review found it.
-  - MEASURED_CHECK
-- **Against a franchise staff's own calls** (all of the above on, rosters, a small adaptive league one season in, 100 games a side, five-minute quarters; standard errors about 0.03 expected points a snap and 0.13 touchdowns a game), the staff's caller to this one: run blitz 0.148 to 0.291 and 2.37 to 3.13 touchdowns; Cover 3 0.156 to 0.243 and 2.61 to 2.72; zero blitz 0.183 to 0.260 and 2.67 to 3.00; mixed at random 0.200 to 0.257 and 2.61 to 2.89; Cover 2 0.267 to 0.321 and 3.59 to 3.67; Quarters 0.309 to 0.361 and 2.98 to 3.10. Better in all six; one by one only the run blitz and Cover 3 are clear of noise.
+  - Measured (`ao_measure.ts check 200 <habit>`, the check off to on, standard errors in brackets): a run blitz every snap, 0.049 to 0.157 (0.019) expected points a snap and 1.86 to 2.28 (0.08) touchdowns a game; a run blitz on short yardage only, 0.086 to 0.144 (0.018) and 1.90 to 2.13 (0.09).
+- **Against a franchise staff's own calls** (`ao_measure.ts staff 100 <habit>`: all of the above, rosters, a small adaptive league one season in, five-minute quarters; standard errors about 0.03 expected points a snap, 0.04 for Cover 2, and 0.14 touchdowns a game), the staff's own caller to this one:
+
+  | You call | Expected points a snap | Touchdowns a game |
+  | --- | --- | --- |
+  | Run blitz | 0.189 to 0.306 | 2.75 to 3.03 |
+  | Cover 3 | 0.140 to 0.243 | 2.38 to 2.70 |
+  | Zero blitz | 0.185 to 0.252 | 2.66 to 3.01 |
+  | Quarters | 0.283 to 0.347 | 2.79 to 2.95 |
+  | Anything, at random | 0.194 to 0.170 | 2.57 to 2.61 |
+  | Cover 2 | 0.253 to 0.171 | 3.59 to 3.13 |
+
+  Run blitz and Cover 3 are clear of noise; zero blitz and Quarters lean the same way; at random is even. **Cover 2 is its weak spot:** worse here, a little better in an earlier run of 100 other games (0.267 to 0.321, 3.59 to 3.67), so at best even. Cover 2 is still the call it scores most against, so sitting in it is no way to beat it. Next: find out why.
