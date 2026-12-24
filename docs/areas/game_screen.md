@@ -127,14 +127,11 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Nothing merged yet.
 
 ### AN
-<<<<<<< HEAD
-=======
 - Tackles (item 19): big hits, a wrapped man dragged, a second man in, one on the pile. `src/game/contact_next.ts` picks, `src/client/game/contact_gang.ts` places the extra bodies, numbers in `src/game/contact_next_config.ts`. Off unless the Next gameplay master switch is on (`FieldPlay.setNextContacts`, set each line-up and in the pause replay); Watch in 3D and Film stay as they were.
 - Drags need lane TK's `wrap` event and gang tackles use its `helperIds`; both are read loosely, so neither lane waits for the other. Without them, men within reach join.
 - Gotcha: a second man joins only if he is there within 0.16 s of the fall (3d_engine `CONTACT.joinLate`), else he lands on the pile. Two men never take the same place.
 - Gap: a truck or spin tried inside a drag keeps the drag clip.
 - Tests: `test/game/contact_next.test.ts`, `test/game/contact_gang.test.ts`.
->>>>>>> origin/main
 
 ### MO
 - Nothing merged yet.
