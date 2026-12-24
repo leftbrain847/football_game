@@ -258,7 +258,7 @@ import { loadRunRealism, runRealismPanel, saveRunRealism } from '../run_realism'
 import { runRealismLayer } from '../../game/run_realism';
 import { DEFAULT_NEXT_SETTINGS, nextHas, NEXT_FEATURES, nextLayers } from '../../game/next';
 import { catchPadWords, catchWay, DEFAULT_CATCH_PAD } from '../../game/next/ct_pad';
-import { DEFAULT_DU_PAD, duArms, duCallout, duChoices, duInput, duSwipe, duWords } from '../../game/next/du_pad';
+import { DEFAULT_DU_PAD, duArms, duCallout, duChoices, duHelp, duInput, duSwipe, duWords } from '../../game/next/du_pad';
 import { drawDuBall, drawDuCue, drawDuTap } from './next/du_draw';
 import { CLEAR_SKY, skyFor, skyLayers, skyWords, type GameSky } from '../../game/next/wx_weather';
 import { drawPrecip } from './next/weather';
@@ -615,7 +615,8 @@ export function runGame(
     blur();
     helpAt = hold();
     const line = nextHas(nextGame, 'ps') && !tut && !drillRun ? [lineHelp(coarse)] : [];
-    hud.showHelp([...controlsHelp(coarse ? 'touch' : 'keys', undefined, undefined, undefined, { twoSpeed: pace.stick, clocked: !!game.clock && !repRun, side: controlsSide, throwControl, placement: placementOn() }), ...line], coarse ? '' : 'Press ? to open this any time.', closeHelp, (id) => (id === 'twoThumbs' ? twoThumbsSvg(thumbSides(landscape(), controlsSide)) : null));
+    const sheet = controlsHelp(coarse ? 'touch' : 'keys', undefined, undefined, undefined, { twoSpeed: pace.stick, clocked: !!game.clock && !repRun, side: controlsSide, throwControl, placement: placementOn() });
+    hud.showHelp([...(cfg().next.du.enabled ? duHelp(sheet, coarse) : sheet), ...line], coarse ? '' : 'Press ? to open this any time.', closeHelp, (id) => (id === 'twoThumbs' ? twoThumbsSvg(thumbSides(landscape(), controlsSide)) : null));
   }
   function closeHelp(): void {
     if (helpAt === null) return;
@@ -3614,7 +3615,7 @@ export function runGame(
     }
     if (defending()) {
       humanId = curr.human?.id ?? humanId;
-      const said = curr.events.length > 0 ? (duCallout(curr.events, humanId, DU) ?? calloutFor(curr.events, prev.human?.id ?? humanId, D)) : null;
+      const said = curr.events.length > 0 ? (duCallout(curr.events, prev.human?.id ?? humanId, DU) ?? calloutFor(curr.events, prev.human?.id ?? humanId, D)) : null;
       if (duOn() && curr.events.some((e) => e.type === 'engage' && e.rusherId === humanId) && duBlocks < DU.hint.times) {
         duBlocks++;
         hud.setHint(touchFirst ? DU.hint.touch : DU.hint.keys);
