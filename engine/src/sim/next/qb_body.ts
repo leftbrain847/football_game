@@ -48,14 +48,16 @@ export function qbHitShare(state: PlayState, qb: Stone, releaseMs: number, confi
   let most = 0;
   for (const id of line.rushers) {
     const r = state.disks.find((d) => d.id === id);
-    if (!r || (r.stunUntilMs !== null && r.stunUntilMs > state.timeMs)) continue;
+    if (!r) continue;
+    // Still in a block, or just missed the sack and in his face: part of a hit.
+    const part = !!engagementOf(line, r.id) || (r.stunUntilMs !== null && r.stunUntilMs > state.timeMs);
     // The nearest he gets on the way (a man running past him is not further away for it).
     const rx = r.pos.x - qb.pos.x, ry = r.pos.y - qb.pos.y;
     const vx = r.vel.x - qb.vel.x, vy = r.vel.y - qb.vel.y;
     const v2 = vx * vx + vy * vy;
     const t = v2 > 0 ? clamp(-(rx * vx + ry * vy) / v2, 0, s) : 0;
     const near = det.hypot(rx + vx * t, ry + vy * t);
-    const share = clamp((H.farYds - near) / Math.max(1e-6, H.farYds - H.nearYds), 0, 1) * (engagementOf(line, r.id) ? H.engagedShare : 1);
+    const share = clamp((H.farYds - near) / Math.max(1e-6, H.farYds - H.nearYds), 0, 1) * (part ? H.engagedShare : 1);
     if (share > most) most = share;
   }
   return most;

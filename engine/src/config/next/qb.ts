@@ -26,7 +26,7 @@ export interface ThrowBodyConfig {
   backFoot: { perYdPerS: number; longPerYdPerS: number };
   /**
    * A rusher who gets to him before the ball is gone (where the rusher will be when it leaves his hand): all of it at
-   * `nearYds`, none at `farYds`, `engagedShare` of it from a man still in a block. On top of `qb.pressure.errorFactor`.
+   * `nearYds`, none at `farYds`, `engagedShare` of it from a man still in a block or who has just missed the sack. On top of `qb.pressure.errorFactor`.
    */
   hit: { nearYds: number; farYds: number; engagedShare: number; error: number; short: number };
   /** The most the miss leans, as a share of its radius. */
