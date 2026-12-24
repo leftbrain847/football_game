@@ -1,7 +1,7 @@
 /** Run fits that hold (`next.rf`, lane RF): off changes nothing; on, every gap has a man, the edge holds, linebackers read, scrape and shed, a safety fills late. */
 import { describe, expect, it } from 'vitest';
 import { runPlay, step, type DeepPartial, type GameConfig, type PlayState, type ResolvedConfig, type Stone } from '../src';
-import { gapX, gapsInOrder, keyOf, rfCommand, rfShedFactor } from '../src/sim/next/rf_fits';
+import { gapX, gapsInOrder, keyOf, rfCommand, rfShedFactor, rfSort } from '../src/sim/next/rf_fits';
 import { SETUP, feed, fullConfig, play } from './helpers';
 
 const RUNS = ['insideZone', 'outsideZone', 'sweep', 'toss', 'power', 'counter', 'draw'];
@@ -131,6 +131,41 @@ describe('on', () => {
     expect(s).toBeDefined();
     const cmd = rfCommand(s!, man(s!, rf.post!), cfg);
     expect(cmd?.type === 'seek' && cmd.point.y).toBeGreaterThanOrEqual(s!.losY + cfg.next.rf.post.overYds);
+  });
+
+  it('near the goal they play shallower: nobody waits deep in the end zone', () => {
+    const s = ticks(on, 'insideZone', 2).find((x) => x.yac && Object.keys(x.line!.rf!.support).length > 0)!, id = Object.keys(s.line!.rf!.support)[0]!;
+    const depth = (losY: number): number => {
+      const moved: PlayState = { ...s, losY, observed: [], disks: s.disks.map((d) => ({ ...d, pos: { x: d.pos.x, y: d.pos.y + losY - s.losY } })) };
+      const cmd = rfCommand(moved, man(moved, id), on);
+      return cmd?.type === 'seek' ? cmd.point.y - losY : Number.NaN;
+    };
+    const goal = s.losY + 70;
+    expect(depth(goal - 1)).toBeLessThan(depth(goal - 60) / 2);
+  });
+
+  it('a lineman sees a cut at once; a linebacker does not', () => {
+    const all = ticks(on, 'insideZone', 2).filter((x) => x.yac && x.phase === 'live'), s = all[Math.min(20, all.length - 1)]!, id = s.yac!.carrierId;
+    const cut: PlayState = { ...s, disks: s.disks.map((d) => (d.id === id ? { ...d, vel: { x: -9, y: 0 } } : d)) };
+    const seen = (role: string) => keyOf(cut, cut.line!, s.disks.find((d) => d.role === role)!, on)!.vel.x;
+    expect(seen('DL')).toBe(-9);
+    expect(seen('LB')).not.toBe(-9);
+  });
+
+  it('your teammates leave you your gap while you are near it, and cover for you once you leave', () => {
+    const s = ticks(on, 'insideZone', 2).find((x) => Object.keys(x.line?.rf?.support ?? {}).length > 1)!, id = Object.keys(s.line!.rf!.support)[0]!;
+    const due = (stick: number, away = 0): Record<string, number> => {
+      const st: PlayState = { ...s, human: { id, steer: { x: stick, y: 0 }, jump: null, moveReadyMs: 0 }, disks: s.disks.map((d) => (d.id === id ? { ...d, pos: { x: d.pos.x + away, y: d.pos.y } } : d)), line: { ...s.line!, rf: { ...s.line!.rf!, sortAtMs: 0 } } };
+      return rfSort(st, on).line!.rf!.support;
+    };
+    const his = due(0.03)[id]!;
+    expect(his).toBeDefined();
+    // Move him to his gap, then well away from it: the same press of the stick.
+    const gap = gapX(s, s.line!.rf!.gaps[his]!, on), at = gap - man(s, id).pos.x;
+    expect(due(1, at)[id]).toBeDefined();
+    const covered = due(1, at + (gap > s.spotX ? 20 : -20));
+    expect(covered).not.toHaveProperty(id);
+    expect(Object.keys(covered).length).toBeGreaterThan(0);
   });
 
   it('a blocked man sheds sooner with the ball at him, more so a good shedder', () => {

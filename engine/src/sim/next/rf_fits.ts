@@ -9,7 +9,8 @@ import type { RunPlayDef } from '../../config/run';
 import { techniquesOf } from '../../config/defense';
 import { clamp, distance, type Vec } from '../../math/vec';
 import { diskParams } from '../diskParams';
-import { reactionDelayOf } from '../defenseRoles';
+import { depthScale, reactionDelayOf } from '../defenseRoles';
+import { isSteering } from '../human';
 import { observedAt } from '../observe';
 import { ratingDelta } from '../ratings';
 import { compareIds, diskOf, type Engagement, type LineState, type PlayState, type Stone } from '../state';
@@ -79,7 +80,7 @@ export function rfStart(state: PlayState, line: LineState, play: RunPlayDef, dir
   const backers = front.filter((d) => d.role !== 'DL');
   const safeties = state.disks.filter((d) => d.side === 'defense' && d.role === 'S' && !backers.some((b) => b.id === d.id));
   const corners = state.disks.filter((d) => d.side === 'defense' && d.role === 'CB');
-  const read = (d: Stone, ms: number): number => state.timeMs + (blitzers.includes(d.id) ? 0 : Math.max(Math.min(ms, C.read.minMs), ms * (1 - C.read.perAwareness * ratingDelta(d, 'awareness', config.ratings))));
+  const read = (d: Stone, ms: number): number => state.timeMs + (blitzers.includes(d.id) ? 0 : ms * Math.max(0, 1 - C.read.perAwareness * ratingDelta(d, 'awareness', config.ratings)));
   const readAt = Object.fromEntries([...backers.map((d) => [d.id, read(d, R.lbReadMs * C.read.backerFactor)] as const), ...[...safeties, ...corners].map((d) => [d.id, read(d, R.secondaryReadMs * C.read.secondaryFactor)] as const)]);
   const rf: RfLine = {
     startMs: state.timeMs,
@@ -127,7 +128,8 @@ export function keyOf(state: PlayState, line: LineState, d: Stone, config: Resol
   const ball = state.ball;
   const carrier = state.yac && ball.status === 'held' ? diskOf(state.disks, ball.carrierId) : undefined;
   // He sees the ball a beat late (`defense.reactionDelayMs`, which difficulty moves; sooner for an aware man) and reckons on from there: a cut beats him.
-  const lag = reactionDelayOf(d, config) * config.next.rf.read.lagFactor;
+  // A lineman is right there: he plays the ball he sees.
+  const lag = line.rf?.front[d.id] !== undefined ? 0 : reactionDelayOf(d, config) * config.next.rf.read.lagFactor;
   if (carrier) {
     const seen = lag > 0 ? observedAt(state, lag) : null;
     const o = seen?.offense.find((x) => x.id === carrier.id);
@@ -156,20 +158,15 @@ const engagedIn = (line: LineState, id: string): Engagement | undefined => line.
 /** Has the ball declared: carried past the line? Then everyone pursues. */
 const declared = (state: PlayState, ball: Vec, config: ResolvedConfig): boolean => state.yac?.kind === 'run' && ball.y > state.losY + config.run.fit.declareYds;
 
-/** The run support sorts out the open gaps (every `sort.everyMs`): the most urgent gap first, to whoever gets there soonest. */
-export function rfSort(state: PlayState, config: ResolvedConfig): PlayState {
-  const line = state.line;
-  if (!line?.rf || state.phase !== 'live') return state;
-  const rf = settle(state, line.rf, config);
-  if (state.timeMs < rf.sortAtMs) return rf === line.rf ? state : { ...state, line: { ...line, rf } };
+/** The open gaps shared out among the run support (`without`: a man who is on his own), most urgent first, left to right. */
+function shareOut(state: PlayState, line: LineState, rf: RfLine, without: string | null, config: ResolvedConfig): Record<string, number> {
   const C = config.next.rf;
-  const human = state.human && (state.human.steer.x !== 0 || state.human.steer.y !== 0) ? state.human.id : null;
   const men = Object.keys(rf.readAt).flatMap((id) => {
     const d = diskOf(state.disks, id);
-    return d && id !== rf.post && !rf.corners.includes(id) && id !== human && rf.readAt[id]! <= state.timeMs && !engagedIn(line, id) ? [d] : [];
+    return d && id !== rf.post && !rf.corners.includes(id) && id !== without && rf.readAt[id]! <= state.timeMs && !engagedIn(line, id) ? [d] : [];
   });
   const xs = rf.gaps.map((g) => gapX(state, g, config));
-  const onLine = state.disks.filter((d) => d.side === 'defense' && (rf.front[d.id] !== undefined || d.id === human) && Math.abs(d.pos.y - state.losY) <= config.run.secondLevelYds);
+  const onLine = state.disks.filter((d) => d.side === 'defense' && (rf.front[d.id] !== undefined || d.id === without) && Math.abs(d.pos.y - state.losY) <= config.run.secondLevelYds);
   const plugged = xs.map((x) => onLine.some((d) => Math.abs(d.pos.x - x) <= C.plugYds));
   const support: Record<string, number> = {};
   const keys = men.flatMap((d) => keyOf(state, line, d, config) ?? []);
@@ -187,21 +184,44 @@ export function rfSort(state: PlayState, config: ResolvedConfig): PlayState {
     const at = gapsInOrder(take.length < across.length ? take.map((g) => g.x) : across.map((d) => d.pos.x), take.length < across.length ? across.map((d) => d.pos.x) : take.map((g) => g.x));
     at.forEach((to, from) => { if (take.length < across.length) support[across[to]!.id] = take[from]!.i; else support[across[from]!.id] = take[to]!.i; });
   }
+  return support;
+}
+
+/** The run support sorts out the open gaps (every `sort.everyMs`): the most urgent gap first, to whoever gets there soonest. */
+export function rfSort(state: PlayState, config: ResolvedConfig): PlayState {
+  const line = state.line;
+  if (!line?.rf || state.phase !== 'live') return state;
+  const rf = settle(state, line.rf, config);
+  if (state.timeMs < rf.sortAtMs) return rf === line.rf ? state : { ...state, line: { ...line, rf } };
+  const C = config.next.rf;
+  const me = state.human ? diskOf(state.disks, state.human.id) : undefined;
+  const all = shareOut(state, line, rf, null, config);
+  const yours = me && (rf.front[me.id] ?? all[me.id]);
+  // A person steering his man is trusted with his gap while he is near it; once he leaves it, the rest cover without him.
+  const away = me !== undefined && isSteering(state, config) && (yours === undefined || Math.abs(me.pos.x - gapX(state, rf.gaps[yours]!, config)) > C.trustYds);
+  const support = away ? shareOut(state, line, rf, me!.id, config) : all;
   return { ...state, line: { ...line, rf: { ...rf, support, sortAtMs: state.timeMs + C.sort.everyMs } } };
 }
 
 /** The order for one free man in the run defense, or `null` = pursue the ball (or, for a safety who hasn't read run, play his coverage). */
 export function rfCommand(state: PlayState, d: Stone, config: ResolvedConfig): SteerCommand | null {
+  const cmd = orderOf(state, d, config);
+  return cmd?.type === 'seek' ? { ...cmd, point: { x: clamp(cmd.point.x, 0, config.sport.field.widthYds), y: cmd.point.y } } : cmd;
+}
+
+function orderOf(state: PlayState, d: Stone, config: ResolvedConfig): SteerCommand | null {
   const line = state.line, rf = line?.rf;
   if (!line || !rf) return null;
   const C = config.next.rf, F = config.run.fit, los = state.losY;
   const key = keyOf(state, line, d, config);
   if (!key) return null;
+  // Near the goal there is less room to give: every depth past the line shrinks with the coverage's (`defense.compress`).
+  const near = depthScale(los, config), fillYds = C.fill.fillYds * near;
   const ball = key.pos, carried = state.yac?.kind === 'run';
   const speed = diskParams(config, d).maxSpeed * config.defense.speedMultiplier;
   if (d.id === rf.post) {
     if (state.timeMs < rf.readAt[d.id]! || (carried && ball.y > los + C.post.untilYds)) return null;
-    return { type: 'seek', point: { x: ball.x, y: Math.max(los + C.post.overYds, ball.y + C.post.overYds) }, speed, arrive: true };
+    return { type: 'seek', point: { x: ball.x, y: Math.max(los, ball.y) + C.post.overYds * near }, speed, arrive: true };
   }
   if (declared(state, ball, config)) return null;
   // The ball is outside the last blocker, or about to be: whoever has that edge stays outside it, everyone else runs to it.
@@ -215,7 +235,7 @@ export function rfCommand(state: PlayState, d: Stone, config: ResolvedConfig): S
     if (carried && Math.abs(ball.x - x) <= F.releaseYds) return null;
     if (side !== 0 && (ball.x - state.spotX) * side >= 0) {
       // The end man on the ball's side: outside it (force) or tight off the last blocker's hip (spill).
-      const want = rf.spill ? x - side * (F.outsideGapYds - C.edge.insideYds) : side * Math.max(side * x, side * ball.x + C.edge.outsideYds);
+      const want = rf.spill ? x - side * (F.outsideGapYds - C.edge.hipYds) : side * Math.max(side * x, side * ball.x + C.edge.outsideYds);
       return { type: 'seek', point: { x: want, y: los - C.edge.upfieldYds }, speed, arrive: false };
     }
     // The end man away from the ball stays home; the rest slide with it.
@@ -225,15 +245,13 @@ export function rfCommand(state: PlayState, d: Stone, config: ResolvedConfig): S
   const gap = rf.support[d.id];
   if (gap === undefined) return null;
   const edge = gap === 0 ? -1 : gap === last ? 1 : 0;
-  if (wide !== 0) return carried && edge === wide ? { type: 'seek', point: { x: ball.x + key.vel.x * C.edge.leadS + wide * C.edge.outsideYds, y: Math.max(los - C.edge.upfieldYds, Math.min(d.pos.y, los + C.fill.fillYds)) }, speed, arrive: false } : carried ? null : { type: 'seek', point: { x: ball.x, y: los + C.fill.fillYds }, speed, arrive: true };
+  if (wide !== 0) return carried && edge === wide ? { type: 'seek', point: { x: ball.x + key.vel.x * C.edge.leadS + wide * C.edge.outsideYds, y: Math.max(los - C.edge.upfieldYds, Math.min(d.pos.y, los + fillYds)) }, speed, arrive: false } : carried ? null : { type: 'seek', point: { x: ball.x, y: los + fillYds }, speed, arrive: true };
   const x = gapX(state, rf.gaps[gap]!, config);
-  // He takes the ball on at the line, not in the backfield: until it is nearly there he holds his ground.
-  if (carried && Math.abs(ball.x - x) <= F.releaseYds && ball.y >= los - C.fill.pressYds) return null;
   const back = rf.backId ? diskOf(state.disks, rf.backId) : undefined;
   const t = threatS(key, x, los, back ? diskParams(config, back).maxSpeed : speed, config);
   const L = C.fill, wait = clamp((t - L.nowS) / Math.max(0.01, L.lateS - L.nowS), 0, 1);
   const deep = rf.safeties.includes(d.id) ? L.safetyYds : L.patientYds;
-  return { type: 'seek', point: { x, y: los + (F.fillYds < 0 ? F.fillYds : L.fillYds) + (deep - L.fillYds) * wait }, speed, arrive: true };
+  return { type: 'seek', point: { x, y: los + (F.fillYds < 0 ? F.fillYds : fillYds) + (deep * near - fillYds) * wait }, speed, arrive: true };
 }
 
 /** The corner on the side the ball runs to comes up outside it, once he has read run: he turns it back in, he doesn't chase it from inside. */
