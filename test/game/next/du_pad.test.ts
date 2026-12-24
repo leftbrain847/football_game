@@ -226,18 +226,37 @@ describe.each([['upright', 390, 844], ['sideways', 844, 390]] as const)('the d-p
     expect(moves()).toEqual([{ type: 'defMove', move: 'getOff' }]);
     expect(canGetOff(hooks.play(), config())).toBe(false);
   });
-  it('mashing through the snap gets nothing, and a fast swipe after the tap still goes', async () => {
+  it.each(['pad', 'Space'])('mashing (%s) through the snap spends the get-off, and says so', async (how) => {
     await atTheLine();
-    key(' ');
+    const hit = () => (how === 'pad' ? press(places().moves).up() : key(' '));
+    hit();
     await wait(100);
     game().snap();
     await wait(100);
-    rec.sent.length = 0;
-    key(' ');
-    await wait(60);
-    expect(moves()).toEqual([]);
     expect(rec.hints).toContain(DEFAULT_DU_PAD.words.guessed);
-    stop();
+    rec.sent.length = 0;
+    hit();
+    await wait(60);
+    expect(sent('defMove')).toEqual([]);
+  });
+  it('their snap comes sooner or later than the usual with the feature on, within its bounds', async () => {
+    const took = async (on: boolean) => {
+      localStorage.setItem('football-game.next-gameplay.v1', JSON.stringify({ on, off: [] }));
+      Object.assign(window, { localStorage });
+      await start({}, w, h);
+      game().theirBall();
+      await wait(1500);
+      key('1');
+      let ms = 0;
+      while (hooks.play().phase === 'presnap' && ms < 6000) { await wait(50); ms += 50; }
+      stop();
+      return ms;
+    };
+    const usual = await took(false), now = await took(true);
+    expect(Math.abs(now - usual)).toBeGreaterThan(100);
+    expect(Math.abs(now - usual)).toBeLessThanOrEqual(DEFAULT_DU_PAD.snapVaryMs + 100);
+  });
+  it('a fast swipe after the tap still goes', async () => {
     await atTheLine();
     game().snap();
     await wait(100);

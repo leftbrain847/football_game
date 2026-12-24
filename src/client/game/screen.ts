@@ -2512,8 +2512,8 @@ export function runGame(
 
   /** Off the ball. A press just before the snap was a guess, and spends it (mashing never beats watching the ball). */
   let earlyPress = -Infinity, snappedAt = -Infinity;
+  const canGo = () => canGetOff(curr, cfg()) && snappedAt - earlyPress > DU.guessMs;
   function getOff(): void {
-    if (snappedAt - earlyPress <= DU.guessMs) return callout(DU.words.guessed);
     if (!pending.some((i) => i.type === 'defMove')) pending.push({ type: 'defMove', move: 'getOff' });
   }
 
@@ -2530,7 +2530,7 @@ export function runGame(
       const spot = field.screenPoint(venue.camera, { x: was.x + (to.x - was.x) * alpha, y: was.y + (to.y - was.y) * alpha }, 1.2, w, h);
       if (!spot.behind) drawDuBall(hud.overlay, spot.at, { ...ballCue, bestInMs: ballCue.bestInMs + (1 - alpha) * cfg().sim.tickMs });
     }
-    if (canGetOff(curr, cfg())) drawDuTap(hud.overlay, padCentre(), DU.tap.getOff);
+    if (canGo()) drawDuTap(hud.overlay, padCentre(), DU.tap.getOff);
     else if (action) drawDuTap(hud.overlay, padCentre(), action === 'tackle' && actionLabel(action, curr, D) === D.labels.sack ? DU.tap.sack : DU.tap[action]);
     const man = cue && currV.players.find((q) => q.id === cue.blockerId);
     if (!cue || !man) return;
@@ -3254,6 +3254,7 @@ export function runGame(
     if (wasPre && curr.phase !== 'presnap') {
       snappedAt = performance.now();
       onSnapped();
+      if (duOn() && canGetOff(curr, cfg()) && !canGo()) callout(DU.words.guessed);
     }
     // Tutorial: the lesson card steps aside once someone carries the ball (it would cover the tacklers he's reading); before
     // that (a pass lesson's drop and routes) it stays, so its words are there while you read them.
@@ -3884,7 +3885,7 @@ export function runGame(
         const onPad = within(p, padCentre(), PL.radiusPx.moves);
         // Nothing to choose between: the action goes as the finger lands, as the big button's did.
         // The first moments of a rush, a tap is off the ball at once; the same finger can still swipe a move.
-        const off = onPad && canGetOff(curr, cfg());
+        const off = onPad && canGo();
         if (off) getOff();
         const now1 = off || (onPad && !duRushCue(curr, cfg()) && Object.keys(duChoices(curr, cfg(), DU)).length === 0);
         if (now1 && !off) defAct();
@@ -4416,7 +4417,7 @@ export function runGame(
       }
       if (D.action.includes(key)) {
         e.preventDefault();
-        if (!e.repeat && canGetOff(curr, cfg())) getOff();
+        if (!e.repeat && canGo()) getOff();
         else if (!e.repeat) defAct();
         return;
       }
