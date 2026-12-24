@@ -7,7 +7,7 @@
 - 21:19 | #430 brought onto main after #428; waiting for CI (133 runs queued at 21:37)
 - 21:43 | built and reviewed on their own branches: season games, kicks, the weak man, play action, screen tests. Reviews found and fixed: a stuck picker, a stale kick, silly last downs, a phantom blitz in the weak-man read, claims worded too kindly
 - 22:33 | #430 went green after 100 minutes but conflicted with main. Since it had to run again, it now carries all of the reviewed work of item 27
-- 23:17 | the check at the line passed its third review (pass with nits; no bug found). Its test gaps are closed bar small ones listed in the PR. Its PR follows #430
+- 23:17 | the check at the line passed its third review (pass with nits; no bug found). Its test gaps are closed bar small ones listed in the PR. #430 conflicted with main again (#442, kicking), so its CI had to restart anyway and it now carries this too: one PR for the whole item
 - **For IN:** `ao-for_all_features` is this lane merged into the all-features build
 
 ## Questions

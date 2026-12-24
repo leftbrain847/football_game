@@ -86,6 +86,7 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 
 ### BC
 - Stumble (item 3): the `stumble` event plays the kit's `stumble` / `stumble_l` by side, ends on `recover`, and a fall plays `fall_forward` with no tackle pair (`stumbleFall` in `motion_pick.ts`: the credited tackler may be yards away). Words and the balance gauge: `src/game/next/bc.ts`, drawn by `drawStumble` (screen.ts, `next/bc_draw.ts`) at the runner and round the stick. Tests: `test/game/next/bc.test.ts`.
+- Chains (item 4): same presses; `chainWord` adds ×2 to a won move's word, `freezeCallout` says a man froze. The hesitation is the two-speed stick's inner ring, then out.
 
 ### QB
 - Nothing merged yet.
@@ -121,7 +122,7 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Smarter offense (`next.ao`; docs/decisions/next_offense.md): `src/game/next/ao_calls.ts` `smartPlay` reads this game's log (`aoHistory`) and picks the AI's play; the screen's `theirPlay` calls it when the switch is on, else `aiPlayOf`. In a league game run by the stepper (`opts.run`), `LeagueGame.theirCaller` asks `smartLeaguePlay` on the snaps you defend and the step takes it as `SnapOverride.theirPlay`; watched and simmed snaps keep their staff's. `theirKicks` (own loop) and `LeagueGame.theirKicker` decide its kicks. Check at the line: `callDefense` asks `theirCheckOf` (own loop) or `LeagueGame.theirChecker` once you line up; `looks` / `LeagueGame.seen` count the loaded boxes seen on the snap, so a changed defense gets a fresh call; a card passes `card: true` to `lineUp` so drawing it counts nothing. Real screen: `test/game/next/ao_screen.test.ts` (not covered: `looks` cleared by a new game from the final card). Tests: `test/game/next/ao_calls.test.ts`, `ao_league.test.ts`.
 
 ### KI
-- Nothing merged yet.
+- `kickDown` (session.ts) kicks on any down, for you or an AI staff (`aiKick` calls it); it, `aiKick` and `kickTry` take `layers` (your press, `next.ki`), kept on the kick's log row, and hand back the kick, its seed and where it was kicked from. Test: `test/game/next/ki_session.test.ts`.
 
 ### WX
 - Nothing merged yet.

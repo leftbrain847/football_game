@@ -242,7 +242,7 @@ import { FeelSound } from './feel_sound';
 import { kickHeard } from '../../game/feel/crowd';
 import { biteLayer, leagueCheck, leagueKickNow, smartLeaguePlay, theirCheckOf, theirKicks, theirPlayOf } from '../../game/next/ao_calls';
 import { loadNext, nextPanel, saveNext } from './next/panel';
-import { BC_GAUGE, stumbleCallout } from '../../game/next/bc';
+import { BC_GAUGE, chainWord, freezeCallout, stumbleCallout } from '../../game/next/bc';
 import { drawBalance } from './next/bc_draw';
 import { sharedLevel, sharedLevelWords } from '../../game/shared_level';
 import { DEFAULT_STICK_PACE, autoPaceLayer, paceStep, paceZone, type PaceZone } from '../../game/pace';
@@ -3227,9 +3227,9 @@ export function runGame(
     }
     // Your carrier's move met its man (or, watching, any carrier's: the AI makes moves too): the word pops over the play.
     if ((yours() || watching) && curr.events.length > 0) {
-      const tripped = stumbleCallout(curr.events, prev.yac?.carrierId ?? null);
+      const tripped = stumbleCallout(curr.events, prev.yac?.carrierId ?? null) ?? freezeCallout(curr.events, curr.yac?.carrierId ?? null);
       if (tripped) hud.pop(tripped.text, tripped.tone, MV.calloutMs);
-      const said = tripped ? null : moveCallout(curr.events, curr.yac?.carrierId ?? null, MV);
+      const said = tripped ? null : chainWord(curr.events, curr.yac?.carrierId ?? null, moveCallout(curr.events, curr.yac?.carrierId ?? null, MV));
       // Oklahoma Run pops its own words with the points for a beat (`drillScore`); a move that was held still says so.
       if (said && !(drillRun && said.tone === 'good')) hud.pop(drillRun ? OKLAHOMA.words.held : said.text, said.tone, MV.calloutMs);
     }
