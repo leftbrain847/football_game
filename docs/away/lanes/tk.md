@@ -12,5 +12,7 @@
 - 21:36 item 2's second review: pass with nits, both fixed.
 - 21:38 both numbered items built, so the next-best tackling gap: sacks (`tk-sacks`). Held in the grasp with a moment to throw, and the ball can come out. Before this no sack ever lost the ball.
 
+- 21:45 words on screen for wraps, grabs, hits and strips: `tk-words` (on top of `tk-ankle_tackles`; seen in real games at 844x390). For IN: this is now the branch with all of TK.
+
 ## Questions
 - Q1: how often should a sack cost the ball? Recommendation and default taken: about 1 sack in 9 comes loose, half of those lost (`stripFactor` 5). It is my judgment; TQ may have a sourced number.
