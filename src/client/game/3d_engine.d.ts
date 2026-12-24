@@ -164,6 +164,7 @@ declare module '3d_engine/motion.js' {
   /** The motion library from a glTF file the caller reads (no request code). */
   export function readMotionLibrary(path: string, table: unknown, o: { read: (path: string) => Promise<ArrayBuffer>; restHipsY?: number }): Promise<any>;
   export function createMotion(figure: unknown, lib: unknown, o?: { facing?: boolean; hipsY?: number; plant?: boolean; lean?: boolean }): any;
+  export const twoBoneIK: unknown;
 }
 /** The motion state machine on its own (pure: what `createMotion` plays, without bones). */
 declare module '3d_engine/motion_state.js' {
@@ -178,6 +179,26 @@ declare module '3d_engine/kits/football/motions.js' {
   /** The hand each carrying action holds the ball in ('right' for the mirrored moves). */
   export const FOOTBALL_BALL_HAND: Record<string, 'left' | 'right'>;
   export function footballMotionTable(meta: unknown): { clips: Record<string, { duration: number; speed: number; loop: boolean }>; actions: Record<string, unknown> };
+}
+
+/** Movement clips baked at load over the football library, eyes that follow a point, and feet that step instead of dragging (kits/football/motion/work.js, gaze.js, steps.js). */
+declare module '3d_engine/kits/football/motion/work.js' {
+  export const WORK_CLIP_NAMES: string[];
+  export const FOOTBALL_WORK: { actions: Record<string, Record<string, unknown>> };
+  export function withFootballWork<T>(lib: T, skeleton: unknown, engine: { bakeInto: unknown; keyedClip: unknown; mirrorKeyed: unknown }): T;
+}
+declare module '3d_engine/kits/football/gaze.js' {
+  export function createGaze(skeleton: unknown): { weight: number; release(): void; look(point: { x: number; y: number; z: number } | null, dt: number): void };
+}
+declare module '3d_engine/kits/football/steps.js' {
+  export function createQuickSteps(skeleton: unknown, engine: { twoBoneIK: unknown }): { release(): void; step(feet: unknown, dt: number): void };
+}
+declare module '3d_engine/motion_bake.js' {
+  export const bakeInto: unknown;
+}
+declare module '3d_engine/motion_author.js' {
+  export const keyedClip: unknown;
+  export const mirrorKeyed: unknown;
 }
 
 /** Paired contact (pure): which clips two colliding players play and where each stands (kits/football/contact.js). */
@@ -212,7 +233,7 @@ declare module '3d_engine/kits/football/bodies.js' {
   export const BODY_MEASURES: { typical: Record<string, { heightIn: number; weightLb: number }>; scale: [number, number] } & Record<string, unknown>;
   export function bmiOf(heightIn: number, weightLb: number): number;
   export function bodyScale(type: string, heightIn: number): number;
-  export function bodyOf(o?: { heightIn?: number; weightLb?: number; position?: string; type?: string }): { type: string; spec: { kind: 'character'; values: Record<string, number> }; scale: number; bmi: number };
+  export function bodyOf(o?: { heightIn?: number; weightLb?: number; position?: string; type?: string }, M?: typeof BODY_MEASURES): { type: string; spec: { kind: 'character'; values: Record<string, number> }; scale: number; bmi: number };
 }
 declare module '*?url' { const url: string; export default url; }
 declare module '*?raw' { const text: string; export default text; }

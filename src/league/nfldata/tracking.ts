@@ -114,6 +114,8 @@ export class Tracker {
       case 'handoff': this.ballOut = true; this.take(e.toId, s.losY); break;
       case 'directSnap': this.ballOut = true; this.take(e.toId, s.losY); break;
       case 'catch': { const c = s.disks.find((d) => d.id === e.receiverId); this.take(e.receiverId, c ? c.pos.y : s.losY); break; }
+      // A live ball (`next.bl`): the hit names him; the `fumble` comes only once somebody has it.
+      case 'looseBall': if (this.ffBy < 0) this.ffBy = slotOf(e.tacklerId); break;
       case 'fumble': { const c = s.disks.find((d) => d.id === e.carrierId), n = c ? nearest(s.disks, c.pos) : null; if (n && this.ffBy < 0) this.ffBy = slotOf(n.d.id); break; }
       case 'tackle': {
         if (this.tklBy < 0) this.tklBy = slotOf(e.tacklerId);

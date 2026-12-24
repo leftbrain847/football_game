@@ -7,6 +7,7 @@ import { startYac } from './yac';
 import { contestBoost, humanOf } from './human';
 import { catchEdge, catchPlan, drawCatch, drawnMeetYds, gather, settleReceiver } from './next/ct_catch';
 import { catchHolds, popUp, tipFlight } from './next/ct_contest';
+import { throughCatch } from './next/qb_placement';
 import { passerOf, type PlayState, diskOf } from './state';
 
 /** Ball position at `timeMs` (linear flight from launch to the target point). */
@@ -27,7 +28,7 @@ export function arriveBall(state: PlayState, config: ResolvedConfig): PlayState 
   // The passer (or whoever tossed a lateral) can't catch his own ball.
   const thrower = lat ? lat.fromId : (passerOf(state)?.id ?? null);
   const boost = contestBoost(state, config);
-  let flight: Flight = { from: ball.from, style: ball.style, boost, ...(lat ? { onlyOffenseId: ball.targetId, targetRadiusScale: config.yac.lateral.catchRadiusScale, targetBonus: config.yac.lateral.catchBonus } : {}) };
+  let flight: Flight = { from: ball.from, style: ball.style, boost, ...(ball.place && !ball.tip ? { place: ball.place } : {}), ...(lat ? { onlyOffenseId: ball.targetId, targetRadiusScale: config.yac.lateral.catchRadiusScale, targetBonus: config.yac.lateral.catchBonus } : {}) };
   // A thrown ball: each engine-run defender in reach plays the ball or the man (`defense.catchPoint`); on a tip he has said it already, and everyone plays the ball.
   if (!lat && !ball.tip) {
     const calls = catchPointCalls(state, ball.to, config, thrower, flight, humanOf(state)?.id ?? null);
@@ -65,7 +66,7 @@ export function arriveBall(state: PlayState, config: ResolvedConfig): PlayState 
   const target = diskOf(state.disks, ball.targetId);
   const missYds = target ? Math.max(0, distance(target.pos, ball.to) - diskParams(config, target).catchRadiusYds) : null;
   if (caught && winnerId && config.yac.enabled) {
-    const carry = startYac({ ...state, rng }, winnerId, ball.targetId, odds, ball.to.y, config);
+    const carry = startYac(throughCatch({ ...state, rng }, winnerId, ball.tip ? undefined : ball.place, config), winnerId, ball.targetId, odds, ball.to.y, config);
     return plan && !ball.tip ? gather(carry, plan, config) : carry;
   }
   return endPlay({ ...state, rng }, kind, 'arrival', config, {

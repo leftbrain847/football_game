@@ -11,6 +11,7 @@ import { qbTick, scrambleNow, startScramble } from './qbTick';
 import { snap } from './snap';
 import { throwAway, throwTo, throwToSpot } from './throwBall';
 import { yacTick } from './yac';
+import { looseTick } from './next/bl_loose';
 import { drillTick } from './drill';
 import { moveTick, setPace, startMove } from './moves';
 import { rhythmTick } from './next/bc_chain';
@@ -18,6 +19,7 @@ import { aiReach, reachTick, startReach } from './next/bc_reach';
 import { stumbleTick } from './next/bc_stumble';
 import { aiMoveTick } from './aiMoves';
 import { startLine, trenchTick } from './trenches';
+import { rushTick } from './next/ol_rush';
 import { separate } from './collide';
 import { releaseTick } from './release';
 import { lineTick } from './next/ps_line';
@@ -103,6 +105,8 @@ function stepTick(state: PlayState, inputs: PlayerInput[], config: ResolvedConfi
 
   if (hike) s = snap(s, config);
   if (s.phase === 'live') s = rereadLane(s.wide ? wideTick(s, config) : handoffTick(s, config), config);
+  // Rush moves, stunts and late blitzes (`next.ol.rush`).
+  if (s.phase === 'live' && config.next.ol.enabled) s = rushTick(s, config);
   if (s.phase === 'live') s = duRushTick(trenchTick(s, config), config);
   // Bodies don't overlap (`body.collision`): after everyone has moved and the blocks are placed.
   if (s.phase === 'live') s = separate(s, config);
@@ -111,7 +115,7 @@ function stepTick(state: PlayState, inputs: PlayerInput[], config: ResolvedConfi
   // Drill rows (`config/drill.ts`): wake, spawn and drop before the tackles are tried.
   if (s.phase === 'live' && s.drill) s = drillTick(s, config);
   if (s.phase === 'live') s = duHitTick(duFeetTick(s, config), config);
-  if (s.phase === 'live') s = s.yac ? yacTick(s, config) : duCatchTick(s, arriveBall(s, config), config);
+  if (s.phase === 'live') s = s.loose ? looseTick(s, config) : s.yac ? yacTick(s, config) : duCatchTick(s, arriveBall(s, config), config);
   const move = s.moves?.active ?? null;
   if (s.phase === 'live') s = moveTick(s, config);
   // Next gameplay: the carrier's stumbles (`sim/next/bc_stumble.ts`).
