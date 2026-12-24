@@ -25,6 +25,18 @@ describe('screens', () => {
     expect(SCREENS.map((s) => s.spec.target)).toEqual(['RB', 'H', 'X', 'Y']);
   });
 
+  it('an engine QB throws it on time, unless a defender stands on it', () => {
+    const at = (coveredYds: number, id: string, seed: number) => {
+      const r = run(on({ next: { pb: { screen: { coveredYds } } } }), id, seed);
+      const snap = events(r).find((e) => e.type === 'snap')!.timeMs, thrown = events(r).find((e) => e.type === 'throw');
+      return thrown ? thrown.timeMs - snap : Infinity;
+    };
+    for (const { id, spec } of SCREENS) for (let seed = 1; seed <= 6; seed++) {
+      expect(at(0, id, seed), `${id} ${seed}`).toBeLessThan(spec.throwMs + 400);
+      expect(at(60, id, seed), `${id} ${seed}`).toBeGreaterThan(at(0, id, seed));
+    }
+  });
+
   it('thrown on time, it is mostly caught, behind the line or on it, and he runs with it', () => {
     for (const { id, spec } of SCREENS) {
       let caught = 0;

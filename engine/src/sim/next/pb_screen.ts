@@ -78,7 +78,10 @@ export function screenTick(state: PlayState, config: ResolvedConfig, throwTo: (s
     };
     s = { ...s, line, disks: s.disks.map((d) => (go.has(d.id) ? { ...d, split: true as const } : d)), screen: { ...sc, out: true } };
   }
-  if (config.qb.policy !== 'player' && t >= spec.throwMs && holder(s) && !s.yac && !s.qb.windup) return throwTo(s, sc.targetId, config);
+  // An engine-run QB doesn't throw it into a man standing on it: then he plays the snap out like any pass.
+  const to = diskOf(s.disks, sc.targetId);
+  const covered = !to || s.disks.some((d) => d.side === 'defense' && distance(d.pos, to.pos) <= config.next.pb.screen.coveredYds);
+  if (config.qb.policy !== 'player' && !covered && t >= spec.throwMs && holder(s) && !s.yac && !s.qb.windup) return throwTo(s, sc.targetId, config);
   return s;
 }
 

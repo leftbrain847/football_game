@@ -6,8 +6,8 @@ import { endPlay } from './endPlay';
 import { startYac } from './yac';
 import { contestBoost, humanOf } from './human';
 import { catchEdge, catchPlan, drawCatch, drawnMeetYds, gather, settleReceiver } from './next/ct_catch';
-import { catchHolds, popUp, tipFlight } from './next/ct_contest';
 import { throughCatch } from './next/qb_placement';
+import { catchHolds, popUp, tipFlight } from './next/ct_contest';
 import { passerOf, type PlayState, diskOf } from './state';
 
 /** Ball position at `timeMs` (linear flight from launch to the target point). */

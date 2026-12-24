@@ -123,6 +123,7 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 
 ### PB
 - Option plays (`src/game/next/pb_screen.ts`): `pickerBook` adds them to quick games' picker while New plays is on (never a league, lesson or rep); `optionCue` tags the man to read (READ, then GIVE / KEEP / THROW on Rookie and the next level; READ only below that; nothing at Hall of Fame), drawn by `drawOptionCue` in screen.ts with `Hud.drawTags`; `pbHint` is the hint line, `guidedRun` the run whose hole the dots mark (a reverse's second half). Tests: `test/game/next/pb_screen.test.ts`, `pb_play.test.ts` (the real screen, headless).
+- On their ball (`src/game/next/pb_ai.ts`): in a quick game with New plays on, about a third of their calls become an added play of the same kind (`PB_AI.share`, `weights`), seeded by the snap; never on a try, inside the 6 or from a staff. `theirNext` in screen.ts is the one hook. No hint gives the play away.
 
 ### PS
 - Calls at the line (`src/game/next/ps_controls.ts` pure, `lineMove`/`lineManAt`/`lineLift` in screen.ts; engine half in docs/areas/engine.md): on only when the snap's own config has `next.ps` (`lineCallsOn`), never in a lesson, a drill or while watching. Your ball: a press on a man waits for its lift (`lineTouch`): flick a receiver (or his edge arrow) = hot route, a back or tight end straight back = he blocks, the line left or right = slide, tap a linebacker = Mike, tap your QB = hard count. Their ball: the d-pad (`linePad`) shifts, presses or backs off, its middle shows blitz; a flick on a defender gives him a job (`jobOf`: at the line he comes, away he drops, across he has that flat; the press still takes him); their snap waits `settleMs` after a call (`theirSnapDue` bounds it). J's d-pad play map is untouched. No button added: Block is one more chip on the route card.
@@ -132,7 +133,7 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Nothing merged yet.
 
 ### AO
-- Smarter offense (`next.ao`; docs/decisions/next_offense.md): `src/game/next/ao_calls.ts` `smartPlay` reads this game's log (`aoHistory`) and picks the AI's play; the screen's `theirPlay` calls it when the switch is on, else `aiPlayOf`. League games run by the stepper (`opts.run`) don't use it yet. Test: `test/game/next/ao_calls.test.ts`.
+- Smarter offense (`next.ao`; docs/decisions/next_offense.md): `src/game/next/ao_calls.ts` `smartPlay` reads this game's log (`aoHistory`) and picks the AI's play; the screen's `theirPlay` calls it when the switch is on, else `aiPlayOf`. In a league game run by the stepper (`opts.run`), `LeagueGame.theirCaller` asks `smartLeaguePlay` on the snaps you defend and the step takes it as `SnapOverride.theirPlay`; watched and simmed snaps keep their staff's. `theirKicks` (own loop) and `LeagueGame.theirKicker` decide its kicks. Tests: `test/game/next/ao_calls.test.ts`, `ao_league.test.ts`.
 
 ### KI
 - Kicks on the screen (`next/ki.ts`, quick games only: the league's stepper keeps its own fourth downs): on your fourth down, or late in a half, the picker offers a field goal or a punt (`src/game/next/ki_offer.ts`); `KickPlay` (`src/client/game/next/kick.ts`) then has the field, the camera and the thumb until `onDone`. Press → `ki_meter.ts`; flight, from what the engine decided → `ki_flight.ts`; men and camera as `RenderView`s → `ki_scene.ts`. A team with no staff kicks by the engine's chart (`ENGINE_FOURTH`). Anything that moves the game under a kick must call `kick.settle()` first (the pause menu does). No kick clip exists: the kicker strides through it. Tests: `test/game/next/ki_kick_screen.test.ts`, `ki_screen_run.test.ts`; dev hooks `spot`, `callKick`.
@@ -197,6 +198,8 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - See the catch (slot `pl`, off): `src/game/next/pl_catch_camera.ts` picks who a ball in the air is for (`projectDisk` on his route) and where to look; `catchFollow` in `draw` (screen.ts) glides there and back with `followStep`. Fixed camera only; distance, angle and lens are the preset's. `ballTrim` still reads the rig's own shot. Dev hook `__game.dots()`. Test: `test/game/next/pl_catch_camera.test.ts`.
 
 ### PD
+- Results in words: `resultTone` (banner color: a lost ball is red for the offense however far it went), `gainShown` (never rounds up to the sticks; pass `toGo` to `describePlay`), `wholeSpot` (never the 0), `bugDown` (src/game/score_bug.ts: "Try" and the scorer's ball while a try is pending). Test: `test/game/result_words.test.ts`.
+- Held sideways: the quarter card runs in two columns (it showed the offense only), and the hint sits over the field beside an open picker.
 - A press and a switch in the same tick: mid-play `takeDefender` (screen.ts) leaves the state to the next tick, so the dive stays with the man who pressed it and the logged snap replays. Test: `test/game/switch_after_press.test.ts`.
 
 ## Next
