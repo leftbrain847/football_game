@@ -920,7 +920,7 @@ export function runGame(
       replay.opened();
       hud.hideSheet();
       const title = `${l.situation} · ${l.text}`;
-      openReplay3d(seatedReel(r.reel), { home, away, title, screen: { ...C.screen, camera: CAM }, realPlayers: C.realPlayers, onClose: () => {
+      openReplay3d(seatedReel(r.reel), { home, away, title, screen: { ...C.screen, camera: CAM }, realPlayers: C.realPlayers, nextContacts: nextGame.on, onClose: () => {
         replay.ended();
         if (sheetAt !== null && !stopped) showPause();
       } });
@@ -2272,6 +2272,7 @@ export function runGame(
       kitReady = null;
     }
     field.setUnpainted(drillRun ? new Set() : uniformIds(highlight, followedSpots()), false);
+    field.setNextContacts(nextGame.on);
     perfRun('line-up', () => field.setPlay(currV, np.offense, jerseysOf(np.onField), figureBodiesOf(np.setup, np.onField), looksOf(Object.fromEntries(Object.entries(np.onField).map(([spot, p]) => [spot, p.id])))));
     // Once they stand on the field: the pre-build takes the detail most of them are drawn at.
     if (kitIn) preBuildEarly();

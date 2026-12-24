@@ -135,7 +135,18 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Stamina (`src/game/next/wx_stamina.ts`): pool of energy per man, tallied in `tick`, settled at the whistle, sent as a layer (league snaps: `LayersFor`'s `peeked`). Simmed drives tire nobody; a watched league snap's rest lands one snap late. "winded" shows on the receiver's route chips only.
 
 ### AN
-- Nothing merged yet.
+- Tackles (item 19): big hits, a wrapped man dragged, a second man in, one on the pile. `src/game/contact_next.ts` picks, `src/client/game/contact_gang.ts` places the extra bodies, numbers in `src/game/contact_next_config.ts`. Off unless the Next gameplay master switch is on (`FieldPlay.setNextContacts`, set each line-up and in the pause replay); Watch in 3D and Film stay as they were.
+- Drags need lane TK's `wrap` event and gang tackles use its `helperIds`; both are read loosely, so neither lane waits for the other. Without them, men within reach join.
+- Gotcha: a second man joins only if he is there within 0.16 s of the fall (3d_engine `CONTACT.joinLate`), else he lands on the pile. Two men never take the same place.
+- After the whistle (`src/client/game/contact_whistle.ts`): the pile gets up last man on first and nearby teammates celebrate a big hit, a sack or a touchdown. It only fills the time the screen gives; `endingLeftS` never counts it. Test: `test/game/contact_whistle.test.ts`.
+- Gap: a truck or spin tried inside a drag keeps the drag clip.
+- Tests: `test/game/contact_next.test.ts`, `test/game/contact_gang.test.ts`.
+- Blocks (same switch): a locked pair locks up or drives at its own pace (roles swapped on a bull rush), a shed throws the blocker aside, and a whistle can finish a block in a pancake (about 2.8% of run-play locks). `src/game/block_next.ts` picks, `src/client/game/contact_blocks.ts` places (not `Contacts.runs`), numbers under `blocks` in `contact_next_config.ts`.
+- Gotcha: the shed clip carries the blocker's body about 1 m from his root; when it ends the root moves under him over the same `shedOutS` the clip takes to fade out (`Held.fade`, both linear), so the body stays put. Snapping it shows as a jump.
+- Nobody slides (same switch, `src/client/game/contact_steps.ts`, numbers under `steps`): a lunge is capped at 13 m/s and closes the rest as the clip falls, a get-up moves the root under the hips over its own fade, and a beaten man runs back to the sim at a man's pace however long it takes (`Member.back`; a new contact can take him on the way). Before, they were drawn at up to 60 m/s. Test: `test/game/contact_steps.test.ts`.
+- Known: most trucked men (15 of 18 in 4 seeded games) are running again in the sim within 0.3 s, so the leash cuts their fall and they stay up. Drawing cannot fix that honestly; the engine would have to keep them down.
+- Double teams: the second man (`Helper` in `contact_blocks.ts`) stands at the lock's spacing 55 to 80 degrees round the defender and plays the first man's half; if the first man leaves, the next frame the block is his.
+- Gaps: a yac block that just expires has no release move. Tests: `test/game/contact_blocks.test.ts`.
 
 ### MO
 - **Movement** (`src/game/next/mo_move.ts`, item 21): a drawing feature, so its switch is `NEXT_DRAWING` (`src/game/next/drawing.ts`, `drawHas(settings, 'mo')`), not `NEXT_FEATURES`; the panel lists both. On: `FieldPlay.setMovement` keeps a `MoveDrawState` per man; `watchOf` says what he watches, `wayOf` picks still / forward / back / left / right, and his body faces the way that gait's feet go (`facingFor`), so `movedAction` can swap the run (or the pass set) for the backpedal or a shuffle. Ball carriers, one-shots, paired contact and anyone engaged are untouched. Watch in 3D reads the same stored switch. Applies at once, not from the next snap. Tests: `test/game/next/mo_move.test.ts`, `mo_lean.test.ts` (the real figure).

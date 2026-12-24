@@ -149,8 +149,8 @@ export async function loadEngineKit(): Promise<PlayerKit> {
         size.rotation.y = -turn;
         size.updateWorldMatrix(false, false); // the feet and the lean below read it this frame
         const loop = f ? '' : movedAction(r.pick.action, mv?.way);
-        if (f) motion.setAction(f.action, { speed: input.speedMps / body.scale, rate: f.rate ?? 1 });
-        else motion.setAction(loop, { speed: r.pick.speed / body.scale, rate: r.pick.rate, ...(r.pick.restart ? { restart: true } : {}), ...(r.pick.from ? { from: r.pick.from } : {}) });
+        if (f) motion.setAction(f.action, { speed: input.speedMps / body.scale, rate: f.rate ?? 1, ...(f.from ? { from: f.from } : {}), ...(input.fade !== undefined ? { fade: input.fade } : {}) });
+        else motion.setAction(loop, { speed: r.pick.speed / body.scale, rate: r.pick.rate, ...(r.pick.restart ? { restart: true } : {}), ...(r.pick.from ? { from: r.pick.from } : {}), ...(input.fade !== undefined ? { fade: input.fade } : {}) });
         ballTo = ballSideOf(FOOTBALL_BALL_HAND[f ? f.action : r.pick.action], ballTo);
         ballSide = ballSideStep(ballSide, ballTo, dtS, cfg.ballSwapS);
         tucked = tuckStep(tucked, f ? f.action : r.pick.action, dtS, cfg.catchTuckS);

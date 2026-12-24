@@ -6,6 +6,7 @@
  * carrier's move is retimed so the clip lasts as long as the move does in the sim. Between one-shots, the player's
  * state picks a loop (a stance, the run blend, a pass set, a block, lying down).
  */
+import { DEFAULT_CONTACT_NEXT, type ContactNextConfig } from './contact_next_config';
 import { DEFAULT_MOVES, type DiskRole, type MoveKind, type PlayerAction, type SimEvent, type Vec } from '../../engine/src';
 
 export interface MotionPickConfig {
@@ -324,7 +325,7 @@ export function pickMotion(st: PickState, i: MotionInput, c: MotionPickConfig = 
  * (juked or spun: he lunges at the line the carrier left and goes down), 'shoved' (stiff-armed: he stumbles off the arm,
  * shoved aside) and 'ripped' (a stiff-arm that failed: he rips through the arm, on his sim spot).
  */
-export type ContactKind = 'tackle' | 'truck' | 'broken' | 'block' | 'miss' | 'shoved' | 'ripped';
+export type ContactKind = 'tackle' | 'truck' | 'broken' | 'block' | 'miss' | 'shoved' | 'ripped' | 'drag';
 
 /**
  * When a move's contact starts. `passed`: also once the two open up past their closest (the sim's shove landed); the
@@ -365,9 +366,17 @@ export interface Contact {
    * right, the clip as 3d_engine has it). A man who rips through it rips with the arm on that side (kit_contact.ts `soloClip`).
    */
   arm?: -1 | 1;
+  /** Lane AN: which block pair (3d_engine's 'block' options); absent: locked up. */
+  variant?: { drive?: boolean; shed?: 'l' | 'r'; pancake?: boolean };
+  /** Lane AN (`contact_next.ts`, only with `ContactPickConfig.next.enabled`): a big hit, the men who join, the men who fall on the pile. */
+  hit?: boolean;
+  join?: { id: string; angle: number }[];
+  pile?: { id: string; angle: number }[];
 }
 
 export interface ContactPickConfig {
+  /** Lane AN: big hits, drags and gang tackles; off by default (`contact_next_config.ts`). */
+  next?: ContactNextConfig;
   /** Metres per yard. */
   yardM: number;
   /** 3d_engine's head-on cone (`CONTACT.front`): within it a tackle is head-on. */
@@ -397,6 +406,7 @@ export interface ContactPickConfig {
 }
 
 export const DEFAULT_CONTACT_PICK: ContactPickConfig = {
+  next: DEFAULT_CONTACT_NEXT,
   yardM: 0.9144,
   frontRad: (50 * Math.PI) / 180,
   sackFrontRad: (20 * Math.PI) / 180,

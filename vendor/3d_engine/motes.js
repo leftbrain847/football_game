@@ -76,6 +76,20 @@ export const MOTES = {
   },
 };
 
+// Reuse (queue 0.0.06): smoke is the embers' rising motion in greys, soft and slow: a cigar on a balcony, a chimney, a
+// stove pipe. Normal blending (smoke darkens what's behind it), bigger and longer-lived than a spark.
+MOTES.presets.smoke = {
+  ...MOTES.presets.embers,
+  count: 24, // budget: <= 40
+  size: 0.07, sizeSpread: 0.5,
+  hot: '#d8d4cc', mid: '#a8a49c', dark: '#6a6862', cool: 0.5,
+  opacity: 0.32, blending: 'normal',
+  volume: { radius: 0.12, height: 1.4 },
+  life: [3.5, 6.0], fade: { in: 0.15, out: 0.6 },
+  spawnFrac: 0.3, wanderFrac: 0.6, turns: 0.8,
+  flicker: { depth: 0, rate: 0 },
+};
+
 const TAU = 2 * Math.PI;
 const fract = (x) => x - Math.floor(x);
 const clamp01 = (x) => Math.min(1, Math.max(0, x));
