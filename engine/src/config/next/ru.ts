@@ -85,7 +85,7 @@ export interface NextRuConfig {
      * of the line, at most `maxClearYds`) − `perAcross` × the yards across to it − `perWaiting` × the free men who will be
      * within `pastYds` of the spot that far past the line − `perOff` × the yards off the design.
      */
-    read: { perClear: number; maxClearYds: number; bandYds: number; perAcross: number; perWaiting: number; pastYds: number; perOff: number; /** He may aim this far either side of a lane's own spot, to the middle of the grass. */ nudgeYds: number; /** …and changes lanes before the line for one this much better. */ recutYds: number };
+    read: { perClear: number; maxClearYds: number; bandYds: number; perAcross: number; perWaiting: number; pastYds: number; perOff: number; /** He may aim this far either side of a lane's own spot, to the middle of the grass. */ nudgeYds: number };
     /** Lanes he may take besides the play's own, in yards from the hole. */
     reads: Record<RunScheme, readonly number[]>;
   };
