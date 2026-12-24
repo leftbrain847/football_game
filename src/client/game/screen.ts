@@ -15,6 +15,7 @@ import {
   canRun,
   defaultDefender,
   defenderAction,
+  type DefenderAction,
   duBallCue,
   duRushCue,
   duSwitchTo,
@@ -1576,7 +1577,7 @@ export function runGame(
   // Your defender (src/game/next/du_pad.ts): the d-pad on defense. The fingers off the stick: whether each has made its move, or acted as it landed.
   const DU = DEFAULT_DU_PAD;
   const duOn = () => defending() && curr.phase === 'live' && cfg().next.du.enabled;
-  const duTouches = new Map<number, { start: Vec; onPad: boolean; blocked: boolean; fired: boolean; acted: boolean }>();
+  const duTouches = new Map<number, { start: Vec; onPad: boolean; action: DefenderAction | null; fired: boolean; acted: boolean }>();
   let duBlocks = 0;
   const dpr = () => Math.min(window.devicePixelRatio || 1, C.stage.maxPixelRatio);
   // The field's box: the 3D canvas (the overlay matches it). On a phone held sideways the play picker docks beside the
@@ -2471,13 +2472,13 @@ export function runGame(
     const input: PlayerInput = { type: 'controlDefender', defenderId: id };
     curr = applyHumanInputs(curr, [input], cfg());
     pending.push(input);
-    humanId = id;
+    humanId = curr.human?.id ?? id;
   }
 
   /** Switch to the defender nearest the ball (a tap on the field, or Q). */
   function switchNearest(): void {
     if (!defending() || curr.phase !== 'live') return;
-    const id = (duOn() ? duSwitchTo(curr, cfg()) : null) ?? nearestDefenderToBall(curr);
+    const id = duOn() ? duSwitchTo(curr, cfg()) : nearestDefenderToBall(curr);
     if (id && id !== humanId) {
       takeDefender(id);
       sentSteer = { x: 0, y: 0 };
@@ -3305,13 +3306,6 @@ export function runGame(
   }
 
   function update(now: number): void {
-    // A thumb resting on the pad with a swipe to choose from: the one-button play, once it is clear it isn't one.
-    for (const [id, du] of duTouches) {
-      const t = touches.get(id);
-      if (!t || !du.onPad || du.blocked || du.fired || du.acted || now - t.at < DU.restMs || t.moved > DU.restPx || !duOn() || duRushCue(curr, cfg())) continue;
-      if (defenderAction(curr, cfg())) defAct();
-      du.acted = true;
-    }
     // The stick in the pocket: held past the rim he tucks it; once he's a runner (that, or across the line) it steers him.
     if (pocket && !curr.yac) pocketIn(pocketTick(pocket, now));
     else if (pocket) {
@@ -3870,7 +3864,7 @@ export function runGame(
         // Nothing to choose between: the action goes as the finger lands, as the big button's did.
         const now1 = onPad && !duRushCue(curr, cfg()) && Object.keys(duChoices(curr, cfg(), DU)).length === 0;
         if (now1) defAct();
-        duTouches.set(e.pointerId, { start: { ...p }, onPad, blocked: duRushCue(curr, cfg()) !== null, fired: false, acted: now1 });
+        duTouches.set(e.pointerId, { start: { ...p }, onPad, action: defenderAction(curr, cfg()), fired: false, acted: now1 });
       } else if (e.pointerType === 'mouse') mouseSteer = fieldAt(p);
       return;
     }
@@ -4099,9 +4093,9 @@ export function runGame(
       if (du.fired || !defending()) return;
       const way = duSwipe(du.start, p, du.onPad, DU);
       if (way) return duWay(way);
-      // On the pad any lift that wasn't a swipe is the one-button move, however slow, while he is still blocked (a thumb
-      // that was waiting for the ring never dives because he came free); off it only a tap switches.
-      if (du.onPad) return void (!du.acted && (du.blocked ? duRushCue(curr, cfg()) !== null : !!t && now - t.at <= T.tapMaxMs) && defAct());
+      // On the pad any lift that wasn't a swipe is the one-button play, however slow, if it is still the play it landed
+      // on (a thumb waiting for the ring never dives because he came free); off it only a tap switches.
+      if (du.onPad) return void (!du.acted && du.action !== null && defenderAction(curr, cfg()) === du.action && defAct());
       if (t && now - t.at <= T.tapMaxMs && t.moved <= T.tapMaxMovePx) switchNearest();
       return;
     }
@@ -4485,7 +4479,7 @@ export function runGame(
   function keyup(e: KeyboardEvent): void {
     const key = e.key.toLowerCase();
     if (aiming?.key === key) release(performance.now());
-    if (K.steer[key] || key === DU.strafeKey) {
+    if (K.steer[key] || (key === DU.strafeKey && held.has(key))) {
       held.delete(key);
       sendSteer();
     }

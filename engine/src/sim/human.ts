@@ -5,7 +5,7 @@ import type { ContestBoost } from './contest';
 import { diskParams } from './diskParams';
 import type { PlayerInput } from './inputs';
 import { ratingDelta } from './ratings';
-import { duBallMove, duBodyCommand, duContestBoost, duStrafeSpeed, duWhiff } from './next/du_ball';
+import { duBallMove, duBodyCommand, duCarry, duContestBoost, duInTheAir, duStrafeSpeed, duWhiff } from './next/du_ball';
 import { duRushMove, rushesFor } from './next/du_rush';
 import { compareIds, holder, type PlayState, type Stone } from './state';
 import type { SteerCommand } from './steering';
@@ -163,10 +163,12 @@ export function applyHumanInputs(state: PlayState, inputs: readonly PlayerInput[
   let s = state;
   for (const input of inputs) {
     if (input.type === 'controlDefender') {
+      // Gone up for this ball, you are with him until it is down (`next.du`).
+      if (duInTheAir(s, config)) continue;
       if (input.defenderId !== s.human?.id) s = duWhiff(s, config);
       if (input.defenderId === null) s = { ...s, human: null };
       else if (isDefender(s.disks.find((d) => d.id === input.defenderId))) {
-        s = { ...s, human: { id: input.defenderId, steer: { x: 0, y: 0 }, jump: null, moveReadyMs: s.human?.moveReadyMs ?? 0, ...rushesFor(s.human, input.defenderId) } };
+        s = { ...s, human: { id: input.defenderId, steer: { x: 0, y: 0 }, jump: null, moveReadyMs: s.human?.moveReadyMs ?? 0, ...rushesFor(s.human, input.defenderId), ...duCarry(s.human) } };
       }
     } else if (input.type === 'defSteer' && s.human) {
       s = { ...s, human: { ...s.human, steer: { x: input.x, y: input.y } } };
@@ -191,7 +193,7 @@ export function humanCommand(state: PlayState, config: ResolvedConfig): SteerCom
   const me = humanOf(state);
   const human = state.human;
   if (!me || !human || state.phase !== 'live') return null;
-  const speed = diskParams(config, me).maxSpeed * config.defense.speedMultiplier * duStrafeSpeed(state, config);
+  const speed = diskParams(config, me).maxSpeed * config.defense.speedMultiplier;
   const ball = state.ball;
   const body = duBodyCommand(state, me, config);
   if (body && !(lineActive(state) && engagementOf(state.line, me.id))) return body;
@@ -199,7 +201,7 @@ export function humanCommand(state: PlayState, config: ResolvedConfig): SteerCom
   if (!isSteering(state, config) || (lineActive(state) && engagementOf(state.line, me.id))) return null;
   const len = length(human.steer);
   const aim = config.defender.aimYds;
-  return { type: 'seek', point: { x: me.pos.x + (human.steer.x / len) * aim, y: me.pos.y + (human.steer.y / len) * aim }, speed, arrive: false };
+  return { type: 'seek', point: { x: me.pos.x + (human.steer.x / len) * aim, y: me.pos.y + (human.steer.y / len) * aim }, speed: speed * duStrafeSpeed(state, config), arrive: false };
 }
 
 /**

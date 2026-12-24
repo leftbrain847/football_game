@@ -106,7 +106,7 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Nothing merged yet.
 
 ### DU
-- The d-pad on defense (`src/game/next/du_pad.ts` rules and words, `src/client/game/next/du_draw.ts` the ring; `duWay`, `drawDu`, `duTouches` in screen.ts): only while `cfg().next.du.enabled` and the ball is live. `duChoices` is the one table of what each way does now (rush, ball in the air, man with the ball); marks, words and input all read it. A swipe fires before the lift; the one-button play is a tap, on landing when there is nothing to swipe for, else on the lift or after `restMs`; a thumb that landed on a block never dives because he came free. The big button is not drawn. A tap elsewhere switches (`duSwitchTo`: who gets there first). The stick's inner ring strafes (`duShare`), only with the two-speed stick on. Tests: `test/game/next/du_pad.test.ts`.
+- The d-pad on defense (`src/game/next/du_pad.ts` rules and words, `src/client/game/next/du_draw.ts` the ring; `duWay`, `drawDu`, `duTouches` in screen.ts): only while `cfg().next.du.enabled` and the ball is live. `duChoices` is the one table of what each way does now (rush, ball in the air, man with the ball); marks, words and input all read it. A swipe fires before the lift; the one-button play is a tap, on landing when there is nothing to swipe for, else on the lift, and only if it is still the play it landed on. The big button is not drawn. A tap elsewhere switches (`duSwitchTo`: who gets there first). The stick's inner ring strafes (`duShare`), only with the two-speed stick on. Tests: `test/game/next/du_pad.test.ts`.
 - Gap: the rusher's spin plays the swim clip, a swat the high catch, until 3D_engine has them.
 
 ### PB

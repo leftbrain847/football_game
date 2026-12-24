@@ -5,7 +5,7 @@ import { PAD_WAYS } from '../../../src/game/pad_swipe';
 import { rushAction } from '../../../src/game/motion_pick';
 import { duRing, DU_LOOK } from '../../../src/client/game/next/du_draw';
 import { INPUT_TYPES, inputOf, LogWriter } from '../../../src/league/playlog';
-import { duRushCue, nearestDefenderToBall, type PlayerInput } from '../../../engine/src';
+import { ballHolder, duRushCue, nearestDefenderToBall, type PlayerInput } from '../../../engine/src';
 import { config } from '../tap_screen_harness';
 
 const RUSH: DuChoices = DEFAULT_DU_PAD.rush;
@@ -90,6 +90,8 @@ describe.each([['upright', 390, 844], ['sideways', 844, 390]] as const)('the d-p
     await wait(60);
     expect(sent('defMove')).toHaveLength(1);
     expect(sent('defAction')).toHaveLength(0);
+    stop();
+    await rushing(w, h, true);
     press(pad).up();
     await wait(60);
     expect(sent('defAction')).toHaveLength(1);
@@ -163,6 +165,23 @@ describe.each([['upright', 390, 844], ['sideways', 844, 390]] as const)('the d-p
     await wait(60);
     expect(sent('defMove').length + sent('defAction').length).toBe(0);
   }, 60_000);
+  it('by the man with the ball, a thumb may wait on the pad: a swipe up is the hit, never a dive first', async () => {
+    await rushing(w, h, true);
+    game().take(hooks.play().disks.find((d) => d.role === 'S')!.id);
+    await wait(60);
+    const s = hooks.play(), ball = ballHolder(s)!;
+    Object.assign(s.disks.find((d) => d.id === game().human())!, { pos: { x: ball.pos.x, y: ball.pos.y + 2.4 }, vel: { x: 0, y: 0 } });
+    expect(duChoices(s, config()).up?.move).toBe('hit');
+    rec.sent.length = 0;
+    const pad = places().moves, f = press(pad);
+    await wait(20);
+    f.move(pad.x, pad.y - 30);
+    await wait(60);
+    f.up();
+    await wait(60);
+    expect(sent('defAction')).toHaveLength(0);
+    expect(sent('defMove')).toEqual([{ type: 'defMove', move: 'hit' }]);
+  });
   it('the stick’s inner ring strafes, past it he runs; off, both are a full steer', async () => {
     for (const on of [true, false]) {
       await rushing(w, h, on);

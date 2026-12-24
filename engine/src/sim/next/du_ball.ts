@@ -39,6 +39,13 @@ export const isBallMove = (m: DefMove): m is DuBallMove => (BALL_MOVES as readon
 /** Launched, or hands up, right now. */
 export const handsUp = (human: HumanDefender | null, now: number): boolean => (human?.du?.handsUntilMs ?? -1) > now;
 
+/** Your man has gone up for the ball in the air: a switch waits until it is down. */
+export const duInTheAir = (state: PlayState, config: ResolvedConfig): boolean =>
+  config.next.du.enabled && state.phase === 'live' && state.ball.status === 'inFlight' && state.human?.jump?.how !== undefined && state.human.jump.launchMs === state.ball.launchMs;
+
+/** What goes with you to the next man: the wait before hands can go up again (as `moveReadyMs` does). */
+export const duCarry = (human: HumanDefender | null): Pick<HumanDefender, 'du'> => (human?.du?.handsReadyMs === undefined ? {} : { du: { handsReadyMs: human.du.handsReadyMs } });
+
 /** What he could do with the ball right now (the d-pad's words read this). */
 export function duBallMoves(state: PlayState, config: ResolvedConfig): DuBallMove[] {
   const D = config.next.du;

@@ -22,9 +22,6 @@ export interface DuPadConfig {
   rush: DuChoices;
   /** What each way does the rest of the time, when that move is on. */
   ball: DuChoices;
-  /** A finger resting on the pad with more than one thing on offer takes the one-button play after this long, ms, if it has moved less than `restPx`. */
-  restMs: number;
-  restPx: number;
   /** Held on a keyboard: strafe. The stick's inner ring does it on a phone, sending this share of a full steer. */
   strafeKey: string;
   strafeShare: number;
@@ -59,11 +56,9 @@ export const DEFAULT_DU_PAD: DuPadConfig = {
     upRight: { move: 'hit', label: '' },
     down: { move: 'hands', label: 'Hands up' },
   },
-  restMs: 110,
-  restPx: 10,
   strafeKey: 'v',
   strafeShare: 0.5,
-  keys: { s: 'down', a: 'left', d: 'right', e: 'upLeft', r: 'upRight', w: 'up', z: 'downLeft', x: 'downRight' },
+  keys: { h: 'down', a: 'left', d: 'right', e: 'upLeft', r: 'upRight', w: 'up', z: 'downLeft', x: 'downRight' },
   tap: { playBall: 'Swat', tackle: 'Dive', sack: 'Sack', rushMove: 'Rip' },
   words: {
     won: { swim: 'Swam past him!', rip: 'Ripped through!', bull: 'Driving him back!', spin: 'Spun him!' },
@@ -79,7 +74,7 @@ export const DEFAULT_DU_PAD: DuPadConfig = {
   },
   hint: {
     touch: 'Swipe the pad as the ring closes · lean him with the stick, then go the other way',
-    keys: 'A D swim · E R rip · W bull · Z X spin, as the ring closes · S hands up',
+    keys: 'A D swim · E R rip · W bull · Z X spin, as the ring closes · H hands up',
     times: 2,
   },
   pops: ['BIG HIT!', 'Batted down!', 'Clean win!'],

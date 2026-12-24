@@ -39,7 +39,7 @@ const tally = (m: 'pick' | 'swat' | null, lead?: number) => {
 };
 
 describe('off', () => {
-  it('none of it does anything: the same play, and no state', () => {
+  it('none of it does anything: the same play, and no state; a short steer is a full one', () => {
     for (let seed = 1; seed <= 10; seed++) {
       const cfg = fullConfig(), setup = { ...SETUP, seed, yardsToGoal: 70 };
       const base = [{ tick: 0, input: control('d5') }, { tick: 0, input: { type: 'callPlay', playId: 'mesh' } as PlayerInput }, { tick: 1, input: { type: 'snap' } as PlayerInput }];
@@ -50,6 +50,8 @@ describe('off', () => {
       expect(a.human && 'du' in a.human).toBe(false);
     }
     const s = passLive(OFF, 3);
+    const go = (k: number) => { let p = step(s, [{ type: 'defSteer', x: k, y: 0 }], OFF); for (let i = 0; i < 12; i++) p = step(p, [], OFF); return disk(p, 'd5'); };
+    expect(go(0.4)).toEqual(go(1));
     expect([duBallMoves(s, OFF), duBallCue(s, OFF)]).toEqual([[], null]);
   });
 });
@@ -179,13 +181,18 @@ describe('hands up', () => {
     expect(batted(D.hands.upMs + 200)).toBe(0);
     expect(batted(100, 4)).toBe(0);
   });
-  it('stops his feet, and comes down again', () => {
-    const s = passLive(ON, 6, 20, play(ON, SETUP).disks.find((d) => d.role === 'DL')!.id);
-    const up = step(s, [move('hands')], ON);
-    if (duBallMoves(s, ON).includes('hands')) {
-      expect(up.human!.du!.handsUntilMs).toBeGreaterThan(up.timeMs);
-      expect(duBallMoves(up, ON)).not.toContain('hands');
-    } else expect(up.human!.du?.handsUntilMs).toBeUndefined();
+  it('stops his feet, and can’t go up again at once, not even through another man', () => {
+    // A free man 4 yards from the passer, coming.
+    let s = passLive(ON, 6);
+    const id = s.human!.id, qb = ballHolder(s)!;
+    s = at({ ...s, line: null }, id, { x: qb.pos.x, y: qb.pos.y + 6 }, { x: 0, y: -5 });
+    expect(duBallMoves(s, ON)).toContain('hands');
+    let up = step(s, [{ type: 'defSteer', x: 0, y: -1 }, move('hands')], ON), on = step(s, [{ type: 'defSteer', x: 0, y: -1 }], ON);
+    for (let i = 0; i < 4; i++) { up = step(up, [], ON); on = step(on, [], ON); }
+    expect(speedOf(disk(up, id).vel)).toBeLessThan(0.6 * speedOf(disk(on, id).vel));
+    const other = s.disks.find((d) => d.side === 'defense' && d.id !== id)!.id;
+    const back = step(step(up, [control(other)], ON), [control(id)], ON);
+    expect(duBallMoves(back, ON)).not.toContain('hands');
   });
 });
 
@@ -213,14 +220,29 @@ describe('strafing and switching', () => {
     for (let seed = 1; seed <= 10; seed++) {
       let s = passLive(ON, seed);
       s = step(s, [{ type: 'throw', receiverId: s.disks.find(isReceiver)!.id }], ON);
-      const near = nearestDefenderToBall(s)!;
       const a = duSwitchTo(s, ON)!;
       expect(a).not.toBe(s.human!.id);
       const b = duSwitchTo(step(s, [control(a)], ON), ON);
       expect(b).not.toBe(a);
-      expect(s.line?.engagements.some((e) => e.rusherId === a) ?? false).toBe(false);
-      expect(near).toBeTruthy();
     }
+    // While he still holds it, the men in blocks are nearer: none of them is taken.
+    let skipped = 0;
+    for (let seed = 1; seed <= 10; seed++) {
+      const s = passLive(ON, seed, 20), held = (id: string) => s.line!.engagements.some((e) => e.rusherId === id);
+      expect(held(duSwitchTo(s, ON)!)).toBe(false);
+      if (held(nearestDefenderToBall(s)!)) skipped++;
+    }
+    expect(skipped).toBeGreaterThan(3);
+  });
+  it('gone up for the ball, a switch waits: no walking away from a bad jump', () => {
+    let s = passLive(ON, 4);
+    s = feed(s, [{ type: 'throw', receiverId: s.disks.find(isReceiver)!.id }], ON);
+    if (s.ball.status !== 'inFlight') throw new Error('no throw');
+    const id = s.human!.id;
+    s = step(at(s, id, { x: s.ball.to.x + 1, y: s.ball.to.y }), [move('pick')], ON);
+    const other = s.disks.find((d) => d.side === 'defense' && d.id !== id)!.id;
+    const tried = step(s, [control(other)], ON);
+    expect(tried).toEqual(step(s, [], ON));
   });
 });
 
