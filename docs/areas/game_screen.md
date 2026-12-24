@@ -148,7 +148,8 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Next: feel the hold and buzz on a real phone; `hitsOf` rates many sacks 0, so sacks rarely hold.
 
 ### PF
-- Nothing merged yet.
+- Building the players (docs/decisions/smoothness.md, `SPREAD_WARM`): a kit's `warmBody`, `warm` and `warmPieces` are one man's three jobs (`warmSteps` in world.ts), run by `sliceDue`; `preBuildEarly` starts the other units once the real players are in. New work that builds figures goes through these, never in one go at a line-up. `precompile` paints its figures and keeps the paint (`heldPaint`): three drops a shader with its last material.
+- Frame cost (docs/decisions/smoothness.md, `src/client/game/shadow_cost.ts`): `trimShadows` runs on every figure built and after every level built late; a new way of adding meshes to a figure must call it too, or three works a shader out again per mesh per frame. `Stage.drawOffscreen`'s target must be the kind frames are drawn to (`warmTarget`): on phones it carries three's `isXRRenderTarget` flag (three 0.160: re-check on an upgrade), with post effects (desktop) it is an ordinary one. Measure with `tools/smoothness/measure.mjs`. Known, left: the toy paint is one material on skinned and rigid meshes, which costs the same way in the main pass (`paint_levels.test.ts` pins one material per man).
 
 ### PT
 - Nothing merged yet.
