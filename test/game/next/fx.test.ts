@@ -14,7 +14,7 @@ function run(vel: (t: number) => [number, number], s: number, o: { live?: boolea
     x += vx * dtS;
     z += vz * dtS;
     const me: FxMan = { id: 'o5', x, z, vx, vz, ...(o.weightLb ? { weightLb: o.weightLb } : {}) };
-    out.push(...stepFieldFx(m, o.other ? [me, o.other] : [me], { dtS, live: o.live ?? true, tick: Math.floor(i / 3), events: o.events?.(Math.floor(i / 3)) ?? [], surface: o.surface ?? 'grass' }));
+    out.push(...stepFieldFx(m, o.other ? [me, o.other] : [me], { dtS, live: o.live ?? true, events: (i % 3 === 0 && o.events?.(i / 3)) || [], surface: o.surface ?? 'grass' }));
   }
   return out;
 }
@@ -66,7 +66,7 @@ describe('field effects: what the turf does (FX)', () => {
     for (const lb of [100, 1500]) expect(power(lb)).toBeLessThanOrEqual(1);
   });
   it('a man put somewhere else (a line-up, a drill) did not cut to get there', () => {
-    const m = newFxMemory(), at = (x: number, vx: number) => stepFieldFx(m, [{ id: 'a', x, z: 0, vx, vz: 0 }], { dtS, live: true, tick: x, events: [], surface: 'grass' });
+    const m = newFxMemory(), at = (x: number, vx: number) => stepFieldFx(m, [{ id: 'a', x, z: 0, vx, vz: 0 }], { dtS, live: true, events: [], surface: 'grass' });
     at(0, 6);
     expect(at(FIELD_FX.jumpM + 1, -6)).toEqual([]);
     expect(at(FIELD_FX.jumpM + 1, -6)).toEqual([]);

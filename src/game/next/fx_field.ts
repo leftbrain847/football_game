@@ -62,34 +62,31 @@ export interface TurfAct {
 
 interface Track { x: number; z: number; sx: number; sz: number; sinceCut: number; ran: number }
 interface Falling { id: string; inS: number; dx: number; dz: number; power: number; dent: number }
-export interface FxMemory { men: Map<string, Track>; falling: Falling[]; tick: number }
-export const newFxMemory = (): FxMemory => ({ men: new Map(), falling: [], tick: -1 });
+export interface FxMemory { men: Map<string, Track>; falling: Falling[] }
+export const newFxMemory = (): FxMemory => ({ men: new Map(), falling: [] });
 
 const share = (v: number, from: number, full: number): number => Math.min(1, Math.max(0, (v - from) / (full - from)));
 const atLeast = (least: number, k: number): number => least + (1 - least) * k;
 
 /**
  * One drawn frame. `live`: the ball is in play (nobody cuts before the snap or after the whistle, but a man already
- * falling still lands). `tick`: the engine's, so its events count once however many frames it is drawn for.
+ * falling still lands). `events`: the engine's since the last frame drawn, each handed over once.
  */
-export function stepFieldFx(m: FxMemory, men: readonly FxMan[], f: { dtS: number; live: boolean; tick: number; events: readonly SimEvent[]; surface: TurfSurface }, c: FieldFxConfig = FIELD_FX): TurfAct[] {
+export function stepFieldFx(m: FxMemory, men: readonly FxMan[], f: { dtS: number; live: boolean; events: readonly SimEvent[]; surface: TurfSurface }, c: FieldFxConfig = FIELD_FX): TurfAct[] {
   const out: TurfAct[] = [];
   if (!(f.dtS > 0)) return out;
   const at = new Map(men.map((p) => [p.id, p]));
   const heavy = (p: FxMan | undefined): number => Math.min(c.weight.limits[1], Math.max(c.weight.limits[0], Math.sqrt((p?.weightLb ?? c.weight.lb) / c.weight.lb)));
   // Who goes down on this tick, from the speeds just before it (the whistle stops everyone at once).
-  if (f.tick !== m.tick) {
-    m.tick = f.tick;
-    for (const e of f.events) {
-      const who = goesDown(e);
-      if (!who || m.falling.some((x) => x.id === who.id)) continue;
-      const a = m.men.get(who.id), b = who.by ? m.men.get(who.by) : undefined;
-      if (!a) continue;
-      const vx = a.sx + (b?.sx ?? 0), vz = a.sz + (b?.sz ?? 0), n = Math.hypot(vx, vz);
-      const hit = (b ? Math.hypot(a.sx - b.sx, a.sz - b.sz) : Math.hypot(a.sx, a.sz)) * heavy(at.get(who.id));
-      const k = share(hit, c.land.fromMps, c.land.fullMps), soft = b ? 1 : c.land.trip;
-      m.falling.push({ id: who.id, inS: c.land.afterS, dx: n > 0.1 ? vx / n : 0, dz: n > 0.1 ? vz / n : 1, power: atLeast(c.land.least, k) * (b ? 1 : 0.7), dent: share(hit, c.land.dentFrom, c.land.fullMps) * soft });
-    }
+  for (const e of f.events) {
+    const who = goesDown(e);
+    if (!who || m.falling.some((x) => x.id === who.id)) continue;
+    const a = m.men.get(who.id), b = who.by ? m.men.get(who.by) : undefined;
+    if (!a) continue;
+    const vx = a.sx + (b?.sx ?? 0), vz = a.sz + (b?.sz ?? 0), n = Math.hypot(vx, vz);
+    const hit = (b ? Math.hypot(a.sx - b.sx, a.sz - b.sz) : Math.hypot(a.sx, a.sz)) * heavy(at.get(who.id));
+    const k = share(hit, c.land.fromMps, c.land.fullMps), soft = b ? 1 : c.land.trip;
+    m.falling.push({ id: who.id, inS: c.land.afterS, dx: n > 0.1 ? vx / n : 0, dz: n > 0.1 ? vz / n : 1, power: atLeast(c.land.least, k) * (b ? 1 : 0.7), dent: share(hit, c.land.dentFrom, c.land.fullMps) * soft });
   }
   m.falling = m.falling.filter((x) => {
     x.inS -= f.dtS;

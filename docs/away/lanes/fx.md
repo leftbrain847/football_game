@@ -12,4 +12,4 @@
 - Nobody has seen it on a phone.
 
 ## Questions for J
-- Effects switch off by themselves when frames of a play average over 24 ms, so a phone held at 30 frames a second never shows them. Recommendation and default taken: keep it so, since smoothness comes first.
+- Effects switch off by themselves when frames of a play average over 24 ms, so a phone held at 30 frames a second loses them about a second into a play. Recommendation and default taken: keep it so, since smoothness comes first.

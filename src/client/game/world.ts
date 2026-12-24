@@ -608,7 +608,6 @@ export class FieldPlay {
   setFx(make: ((look: FieldLook) => FieldFx) | null): void {
     this.fx?.dispose();
     this.fx = make ? make(this.fieldLook) : null;
-    if (this.warmDraw) this.fx?.warm(this.warmDraw);
   }
 
   /** The men as drawn, for the field effects: where each is shown, and the sim's velocity for him, world m/s. */

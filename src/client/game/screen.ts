@@ -1183,6 +1183,7 @@ export function runGame(
     if (on === fieldFxOn) return;
     fieldFxOn = on;
     field.setFx(on ? (look) => new FieldFx(venue.scene, look) : null);
+    field.fx?.warm((g) => venue.renderer.compileAsync(g, venue.camera, venue.scene));
   };
   const realismLayers = (): DeepPartial<LayeredConfig>[] => {
     const l = runRealismLayer(realism);
@@ -3190,6 +3191,7 @@ export function runGame(
     if (lgMine && curr.phase !== 'resolved') taken.add(curr.tick, pending);
     curr = played ?? step(curr, pending, cfg());
     frames.push(curr);
+    field.fx?.hear(curr.events);
     pending = [];
     tape.push(...curr.events);
     if (drillSession && curr.events.length > 0) drillScore(curr.events);
