@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { RenderView, SimEvent } from '../../../engine/src';
 import { FieldFx, type DrawnField } from '../../../src/client/game/next/field_fx';
 import { FIELD_LOOK } from '../../../src/game/field_look';
+import { Stage } from '../../../src/client/game/stage';
 import { FieldPlay } from '../../../src/client/game/world';
 import { newTeam } from '../../../src/teams';
 import { NEXT_FEATURES, nextHas, nextLayers } from '../../../src/game/next';
@@ -111,6 +112,44 @@ describe('the field holds them (FX)', () => {
     const at = (y: number): number => (f as any).w({ x: 0, y }).z;
     f.shiftDrawn(20);
     expect(scene.children.find((c: any) => c.name === 'turf_fx').position.z).toBeCloseTo(at(0) - at(20));
+  });
+});
+
+describe('the stage links shaders ahead (FX)', () => {
+  /** A stage without its venue or WebGL: only what `compileAhead` and `dispose` touch. */
+  const stage = (post: boolean) => {
+    const log: string[] = [];
+    let settle: { ok(): void; no(e: Error): void } = { ok() {}, no() {} }, target: unknown = null;
+    const renderer = {
+      getRenderTarget: () => target, setRenderTarget: (t: unknown) => { target = t; }, dispose: () => log.push('renderer gone'),
+      compileAsync: () => { log.push(target ? 'for a target' : 'for the canvas'); return new Promise<void>((ok, no) => { settle = { ok, no }; }); },
+    };
+    const part = { dispose() {} }, s: any = Object.assign(Object.create(Stage.prototype), { renderer, post, linking: new Set(), warmTarget: null, light: part, built: { field: part, stadium: part }, composer: null });
+    return { s: s as Stage, log, target: () => target, settle: () => settle };
+  };
+  const turn = () => new Promise((ok) => setTimeout(ok, 0));
+  it('for the canvas on a phone, for the finished frame on a desktop, and puts the target back', () => {
+    for (const post of [false, true]) {
+      const t = stage(post);
+      void t.s.compileAhead({});
+      expect(t.log).toEqual([post ? 'for a target' : 'for the canvas']);
+      expect(t.target()).toBeNull();
+    }
+  });
+  it('leaving the screen mid-link keeps the renderer until the link ends, well or badly; otherwise it goes at once', async () => {
+    for (const end of ['ok', 'no'] as const) {
+      const t = stage(false);
+      t.s.compileAhead({}).catch(() => undefined);
+      t.s.dispose();
+      expect(t.log).not.toContain('renderer gone');
+      if (end === 'ok') t.settle().ok();
+      else t.settle().no(new Error('context lost'));
+      await turn();
+      expect(t.log).toContain('renderer gone');
+    }
+    const idle = stage(false);
+    idle.s.dispose();
+    expect(idle.log).toEqual(['renderer gone']);
   });
 });
 
