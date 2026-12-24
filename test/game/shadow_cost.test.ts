@@ -66,6 +66,11 @@ describe('the players\' shadows, cheaper', () => {
       field.figures.get('QB1').fig.root.traverse((o: any) => { if (o.isMesh && o.castShadow) casts.push(o); });
       expect(casts.some((o) => o.isSkinnedMesh), `at ${z} m`).toBe(true);
       expect(casts.filter((o) => o.isSkinnedMesh && o.customDepthMaterial !== field.skinnedDepth).map((o) => o.name), `at ${z} m`).toEqual([]);
+      // Bounds given, so three has none to measure; nobody is culled by them.
+      const skinned: any[] = [];
+      field.figures.get('QB1').fig.root.traverse((o: any) => { if (o.isSkinnedMesh) skinned.push(o); });
+      expect(skinned.length).toBeGreaterThan(1);
+      expect(skinned.every((o) => o.boundingSphere && o.frustumCulled === false), `at ${z} m`).toBe(true);
       expect(casts.filter((o) => SHADOW_COST.castless.includes(o.name))).toEqual([]);
       const names = new Set<string>();
       field.figures.get('QB1').fig.root.traverse((o: any) => names.add(o.name));

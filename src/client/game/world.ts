@@ -20,7 +20,7 @@ import { jerseyNumber, SKIN_TONES, type PlayerFigure, type PlayerKit, type Playe
 import { Contacts, type DeadBall } from './contact';
 import { paintSolid } from './toy';
 import { drawAsOne } from './one_draw';
-import { skinnedDepthMaterial, trimShadows } from './shadow_cost';
+import { giveBounds, skinnedDepthMaterial, trimShadows } from './shadow_cost';
 import { DEFAULT_FIELD_LOOK, litTint, lookMarks, type FieldLook, type FigurePaint } from '../../game/field_look';
 import { HIGHLIGHT, type FigureMark } from '../../game/highlight';
 import type { FigureBody } from '../../franchise/bridge';
@@ -518,6 +518,7 @@ export class FieldPlay {
     const toy = paint ? paintSolid(fig.root, paint) : null;
     if (toy && fig.detail?.sets) drawAsOne(fig.detail.sets, toy);
     trimShadows(fig.root, this.skinnedDepth);
+    giveBounds(fig.root);
     this.group.add(fig.root);
     const shadow = new THREE.Mesh(this.shadowGeo, this.blobMat(this.m.shadow));
     shadow.scale.setScalar(this.m.shadow.radiusM * 2);
@@ -860,6 +861,7 @@ export class FieldPlay {
       if (last) this.levelWait = this.levelRest;
       f.detail = to;
       trimShadows(f.fig.root, this.skinnedDepth);
+      giveBounds(f.fig.root);
       // A level built since he was painted comes in his uniform: the toy look's paint goes on it too.
       if (f.toy) {
         const mat = f.toy;

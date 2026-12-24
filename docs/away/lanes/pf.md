@@ -9,6 +9,7 @@
 - 21:59 | 3D_engine #348: football gear builds in about half the time, same geometry. Green and reviewed at 22:08, not merged: my session was not allowed to merge there.
 - 22:07 | A camera that goes close (the kicking screen) built 22 finer bodies in one frame, 3.7 s headless. Now one at a time.
 - 22:25 | A painted man is one draw: 234 draw calls a frame at the start of the night, 77 now. Branch `pf-one_draw`, built on #439; its PR opens once #439 merges.
+- 22:50 | A turnover in the first plays: 1.0-1.4 s down to about 0.3 s. Men nobody has built wear the closest built body for one line-up. Branch `pf-early_turnover`, on top of `pf-one_draw`.
 
 ## Questions
 

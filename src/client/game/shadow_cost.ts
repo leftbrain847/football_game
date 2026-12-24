@@ -18,6 +18,19 @@ export interface ShadowCostConfig {
 
 export const SHADOW_COST: ShadowCostConfig = { ownSkinnedDepth: true, castless: ['strap', 'mask'] };
 
+/** About a man, standing at his root: centre height and radius, metres. */
+const MAN = { up: 0.95, radius: 1.6 };
+
+/**
+ * A skinned mesh's bounds, given instead of measured. three measures a new one by posing every vertex on the page, only
+ * to sort the draws by depth, for figures that are never culled: about 30 ms a line-up headless.
+ */
+export function giveBounds(root: { traverse: (f: (o: any) => void) => void }): void {
+  root.traverse((o: any) => {
+    if (o.isSkinnedMesh && !o.frustumCulled && !o.boundingSphere) o.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, MAN.up, 0), MAN.radius);
+  });
+}
+
 /** The same settings as three's own shadow material (WebGLShadowMap `_depthMaterial`). */
 export const skinnedDepthMaterial = (): any => new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
 
