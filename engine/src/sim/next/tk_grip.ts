@@ -161,7 +161,7 @@ export function gripTick(state: PlayState, config: ResolvedConfig, down: Down): 
   }
   // Down, at his forward progress; the men who helped are named on the tackle.
   const help = holders.slice(1).map((h) => h.id);
-  const end = down(s, { ...carrier, pos: { x: carrier.pos.x, y: next.bestY } }, first, config, 'wrap', 1 + G.stripPerHelper * help.length);
+  const end = down({ ...s, yac: letGo(yac) }, { ...carrier, pos: { x: carrier.pos.x, y: next.bestY } }, first, config, 'wrap', 1 + G.stripPerHelper * help.length);
   return help.length ? { ...end, events: end.events.map((e) => (e.type === 'tackle' ? { ...e, helperIds: help } : e)) } : end;
 }
 

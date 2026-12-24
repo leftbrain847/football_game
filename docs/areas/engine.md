@@ -40,7 +40,8 @@ Files other areas import (changing these can break them; typecheck and tests cat
 Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its own block.
 
 ### TK
-- Nothing merged yet.
+- Wraps, drags, gang tackles (`next.tk`, `sim/next/tk_grip.ts`): the tackle roll in `yacTick` is unchanged; when it lands, `gripOrDown` either brings him down as before or sets `CarryState.grip`. Held: `gripSpeed` in `speedScale`, holders coast (`isHolding` in `moveDisks`) and are placed on him by `gripTick` (first thing in `yacTick`); any free defender who reaches him joins and ends it. Down always goes through `tackled` (spot = furthest he got while held). A person fights out with truck, stiff-arm, spin or protect only (`gripAllows`, `gripMoveFactor` in `moves.ts`).
+- For the drawing (AN): event `wrap` { tacklerId, carrierId, holders } when each man gets on him, `tackle.helperIds` for who helped; `renderView` shows holders as `engaged`. Tests: `engine/test/next/tkGrip.test.ts`. A hit, a dive and an arm out of a block still end it at once.
 
 ### BC
 - Nothing merged yet.
