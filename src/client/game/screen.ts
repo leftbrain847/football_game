@@ -213,6 +213,7 @@ import { loadPace, pacePanel, savePace } from '../pace';
 import { controlsSidePanel, loadControlsSide, saveControlsSide } from '../controls_side';
 import { CONTROL_PLACES, loadLayouts, resetLayouts, saveLayout } from './control_places';
 import { DEFAULT_TAP_THROW, tapHold, tapRelease, tapThrowInput, type TapDot } from '../../game/tap_throw';
+import { blendShare, DEFAULT_INPUT_RESPONSE, pushedAfter, sameHold, tickEarly, viewBetween, type InputResponseConfig, type Pushed } from '../../game/input_response';
 import { groundAt } from './ground_at';
 import { controlsOff, THROW_METHOD, throwMethod, throwStickOn } from '../../game/throw_method';
 import { loadThrowControl, saveThrowControl, throwControlPanel } from './throw_control';
@@ -291,6 +292,8 @@ import type { ReplayReel } from '../../game/replay_reel';
 import './game.css';
 
 export interface GameScreenConfig {
+  /** A fresh press doesn't wait for its tick (src/game/input_response.ts; `early: false` for the plain clock). */
+  response: InputResponseConfig;
   screen: ScreenConfig;
   controls: ControlsConfig;
   stage: StageConfig;
@@ -345,6 +348,7 @@ export const DEFAULT_GAME_SCREEN: GameScreenConfig = {
   warm: DEFAULT_WARM,
   lean: LEAN_WARM,
   pause: DEFAULT_PAUSE_MENU,
+  response: DEFAULT_INPUT_RESPONSE,
 };
 
 /** The first-run tutorial on this screen (src/game/tutorial.ts): its lessons, and where to go after (`skip` or the end card's Play). */
@@ -1382,6 +1386,12 @@ export function runGame(
   let prevV = currV;
   let pending: PlayerInput[] = [];
   let acc = 0;
+  // Input to response (src/game/input_response.ts): after an early tick, what the picture blends from until the next one
+  // (where it was drawn, and the clock then), what the camera frames while the tick is owed (the plain clock's), and which
+  // sticks the engine was last told are pushed.
+  type CamSees = { state: PlayState; view: RenderView; prev: RenderView; dots: CatchDot[] };
+  let lead: { view: RenderView; dots: CatchDot[]; fromMs: number; cam: CamSees } | null = null;
+  let pushed: Pushed = {};
   let keys: ReceiverKeys = {};
   let tints: Record<string, string> = {};
   let dots: { prev: CatchDot[]; curr: CatchDot[] } = { prev: [], curr: [] };
@@ -2122,6 +2132,8 @@ export function runGame(
     currV = prevV = viewOf(curr, cfg());
     pending = [];
     acc = 0;
+    lead = null;
+    pushed = {};
     snapMs = null;
     selectedId = null;
     whistledAt = null;
@@ -2190,6 +2202,8 @@ export function runGame(
     curr = prev = d.playback.first;
     frames.begin(curr);
     currV = prevV = viewOf(curr, cfg());
+    lead = null;
+    pushed = {};
     playId = d.snap.playId;
     callNow(playId);
     stage = advance(stage, { type: 'called' });
@@ -3158,6 +3172,8 @@ export function runGame(
     frames.push(curr);
     prev = curr;
     prevV = currV;
+    lead = null;
+    pushed = pushedAfter(pushed, pending);
     liveLog?.inputs(curr.tick, pending);
     // Your league snap: every input at the tick the engine took it, for the step to run the snap again from them.
     if (lgMine && curr.phase !== 'resolved') taken.add(curr.tick, pending);
@@ -3319,10 +3335,12 @@ export function runGame(
     const shown = marksShown({ phase: curr.phase, yours: yours(), callType: curr.call.type, qbHolds: qbHolds(), carrying: !!curr.yac, picking: stage.kind === 'call' });
     const aim = demoAimNow() ?? aimTarget();
     const defMarks = stage.kind === 'theirs' && curr.phase === 'presnap' ? coverage : [];
-    field.frame(prevV, currV, alpha, dtS, {
+    // What this frame blends from: the last tick's view, or after an early tick where he was drawn then.
+    const from = lead?.view ?? prevV;
+    field.frame(from, currV, alpha, dtS, {
       routes: shown.routes ? routeView : defMarks,
       snapMs,
-      dots: blendDots(dots.prev, dots.curr, alpha),
+      dots: blendDots(lead?.dots ?? dots.prev, dots.curr, alpha),
       // The pass target discs fade with your passing game level (on your pass only; the AI's are never guided).
       guide: yours() ? guideOpacity('pass', difficulty.pass) : 1,
       // The run guide: on your run, before the snap, dots at its designed hole (faded by the running game level).
@@ -3337,6 +3355,7 @@ export function runGame(
       showTints: shown.tints,
       camera: venue.camera.position,
       lens: { fovDeg: venue.camera.fov, device: venue.device },
+      // A move's clip starts from the newest tick's start: after an early tick it does not wait for the picture's clock to get there.
       move: moveShown(curr, prevV.timeMs + (currV.timeMs - prevV.timeMs) * alpha),
       cue: cueNow(),
       marks: marksNow(),
@@ -3348,20 +3367,22 @@ export function runGame(
       rigOffense = np.offense;
     }
     const lessonNow = lesson();
+    // The camera stays on the plain clock: until an early tick's time is paid it frames what it would have framed.
+    const seen: CamSees = lead && acc < 0 ? lead.cam : { state: curr, view: currV, prev: prevV, dots: dots.curr };
     // Oklahoma Run frames the back and the men near him, not the whole field of waiting rows (`cameraView`).
     const framing = {
-      view: drillRun ? cameraView(currV) : currV, prev: drillRun ? cameraView(prevV) : prevV, offense: np.offense, routePoints: curr.call.type === 'pass' ? routes.flatMap((r) => r.points) : [], ballTarget: curr.ball.status === 'inFlight' ? curr.ball.to : null, size, yardM, tickMs: cfg().sim.tickMs,
-      ...(stage.kind === 'theirs' ? { defense: { you: youPos() } } : {}),
+      view: drillRun ? cameraView(seen.view) : seen.view, prev: drillRun ? cameraView(seen.prev) : seen.prev, offense: np.offense, routePoints: seen.state.call.type === 'pass' ? routes.flatMap((r) => r.points) : [], ballTarget: seen.state.ball.status === 'inFlight' ? seen.state.ball.to : null, size, yardM, tickMs: cfg().sim.tickMs,
+      ...(stage.kind === 'theirs' ? { defense: { you: youPos(seen.state) } } : {}),
       // Your pass before the throw: the catch dots stay on the screen (every mode, the tutorial too).
-      ...(yours() && dots.curr.length ? { catchPoints: dots.curr.map((d) => d.at) } : {}),
+      ...(yours() && seen.dots.length ? { catchPoints: seen.dots.map((d) => d.at) } : {}),
       // A lesson: its players, fitted between the card and the controls.
-      ...(lessonNow ? { keep: lessonKeep(lessonNow, currV), band: freeBand(h) } : {}),
+      ...(lessonNow ? { keep: lessonKeep(lessonNow, seen.view), band: freeBand(h) } : {}),
     };
     // The framing under the player's camera (the presets and Auto leave J's shot as it is; its distance comes below).
     const moded = withCameraMode(cameraInput(framing, CAM, w / Math.max(1, h)), camModeNow() === 'fixed' ? 'auto' : camModeNow() as CameraMode, framing, CAM);
     // The ball in the middle of the screen behind the play (src/game/camera.ts `aimShot`; `ballTrim` closes the loop on
     // where the moving rig really looked last frame); held sideways on the sideline shot, your carry placed across.
-    const carryFit = stage.kind !== 'theirs' && !!curr.yac;
+    const carryFit = stage.kind !== 'theirs' && !!seen.state.yac;
     const shotIn = aimShot(moded, framing, CAM, ballTrim, carryFit);
     rigCfg.behind['ahead'] = shotIn.ahead;
     rigCfg.frame['tight'] = shotIn.frameTight ?? rigTight;
@@ -3373,7 +3394,7 @@ export function runGame(
       rigCfg.behind['back'] = shotIn.behind.back;
       rigCfg.behind['height'] = shotIn.behind.height;
     }
-    const carrier = shotIn.behind && curr.yac ? np.onField[curr.yac.carrierId] : undefined;
+    const carrier = shotIn.behind && seen.state.yac ? np.onField[seen.state.yac.carrierId] : undefined;
     if ((carrier?.id ?? null) !== faceCamId) {
       faceCamId = carrier?.id ?? null;
       const face = carrier ? facePortrait(carrier.id, 'thumb', { helmet: true }) : null;
@@ -3398,7 +3419,7 @@ export function runGame(
     const adj = camAdjust.value() ?? lined(camValues());
     // My player: the same shot, looking at the man you control where he is drawn this frame.
     if (onPlayer()) {
-      const a = prevV.players.find((p) => p.id === humanId)?.pos, b = currV.players.find((p) => p.id === humanId)?.pos;
+      const a = from.players.find((p) => p.id === humanId)?.pos, b = currV.players.find((p) => p.id === humanId)?.pos;
       camFollow = followStep(camFollow, b ? humanId : null, b ? toWorld({ x: (a ?? b).x + (b.x - (a ?? b).x) * alpha, y: (a ?? b).y + (b.y - (a ?? b).y) * alpha }, 0, np.offense, size, yardM) : rigShot.look, dtS);
     } else camFollow = null;
     const shot = camFollow ? shotOn(rigShot, camFollow.at) : rigShot;
@@ -3464,7 +3485,7 @@ export function runGame(
   function drawTags(w: number, h: number, alpha: number): void {
     if (!highlight.followed.tag || !painted() || !running()) return;
     const tags: { x: number; y: number; text: string }[] = [];
-    const prev = new Map(prevV.players.map((p) => [p.id, p.pos]));
+    const prev = new Map((lead?.view ?? prevV).players.map((p) => [p.id, p.pos]));
     for (const p of currV.players) {
       if (!followedSpots().has(p.id)) continue;
       const a = prev.get(p.id) ?? p.pos;
@@ -3570,6 +3591,7 @@ export function runGame(
     if (demoMs === null) return;
     demoMs = null;
     acc = 0;
+    lead = null;
     const l = lesson();
     if (l) hint(say(lessonWords(l, throwControl).hint));
   }
@@ -3639,6 +3661,7 @@ export function runGame(
     const tickMs = cfg().sim.tickMs;
     if (!paused()) demoStep(dtS * 1000);
     if (running() && !devPaused && !paused() && demoMs === null) {
+      const drawnMs = acc;
       acc += dtS * 1000 * speed();
       let n = 0;
       while (acc >= tickMs && n < 8) {
@@ -3647,14 +3670,33 @@ export function runGame(
         n++;
       }
       if (n === 8) acc = 0;
+      if (n === 0) earlyTick(now, drawnMs, tickMs);
     }
     // A change of possession's pre-build, one new body a frame at most, never mid-snap.
     if (incoming.length && !C.lean.incoming.holdPhases.includes(curr.phase)) perfRun('incoming', () => runSlice(incoming, () => performance.now(), { ...C.warm, sliceMs: C.lean.incomingSliceMs }));
     perfPlay(curr.phase === 'live');
     // Animation and camera slow with the play (sim time per frame), so feet stay planted at any game speed.
     // Under a replay from the pause menu the field isn't drawn (the replay has its own; the game is held).
-    if (!replay.open) draw(running() ? dtS * gameSpeed : dtS, running() ? Math.min(1, acc / tickMs) : 1);
+    if (!replay.open) draw(running() ? dtS * gameSpeed : dtS, running() ? blendShare(acc, lead?.fromMs ?? 0, tickMs) : 1);
     raf = requestAnimationFrame(frame);
+  }
+
+  /**
+   * A fresh press waiting: the next tick now, the time owed, the picture blending on from where it was drawn
+   * (src/game/input_response.ts). Never in Oklahoma Run (its drawn field moves), a league snap played back, or a shared
+   * score.
+   */
+  function earlyTick(now: number, drawnMs: number, tickMs: number): void {
+    if (shared !== null || drillRun || (lg && !lgMine) || lgTryOpen || !tickEarly(pending, pushed, drawnMs, acc, tickMs, C.response)) return;
+    const from = lead?.view ?? prevV;
+    // The ball changing hands under the blend: this one waits for its tick.
+    if (!sameHold(from, currV)) return;
+    const share = blendShare(drawnMs, lead?.fromMs ?? 0, tickMs);
+    const cam: CamSees = { state: curr, view: currV, prev: prevV, dots: dots.curr };
+    const next = { view: viewBetween(from, currV, share), dots: blendDots(lead?.dots ?? dots.prev, dots.curr, share), fromMs: drawnMs - tickMs, cam };
+    tick(now);
+    acc -= tickMs;
+    lead = next;
   }
 
   /** The tackler a move would land on now (your carries only), once the timing is good enough to show. */
@@ -3694,7 +3736,7 @@ export function runGame(
     if (!spot || !qb || spot.y < qb.pos.y) return null;
     return { spot, dot: snapToDot(spot, qb.pos, dots.curr, snapRule()) };
   }
-  const youPos = (): Vec | null => curr.disks.find((d) => d.id === humanId)?.pos ?? null;
+  const youPos = (s: PlayState = curr): Vec | null => s.disks.find((d) => d.id === humanId)?.pos ?? null;
   const steerVector = (): Vec => {
     if (thumb) return stickHeading(thumb, T.dial.deadZonePx, yawNow(), DIAL);
     const from = defending() ? youPos() : curr.yac ? (curr.disks.find((d) => d.id === curr.yac?.carrierId)?.pos ?? null) : null;
