@@ -1682,7 +1682,7 @@ export function runGame(
   const duTouches = new Map<number, { start: Vec; onPad: boolean; action: DefenderAction | null; fired: boolean; acted: boolean }>();
   let duBlocks = 0;
   // What a tap on the pad is for now; blocked, a rush move even while the next one isn't ready (it will be when the ring closes).
-  const duAction = (): DefenderAction | null => (duRushCue(curr, cfg()) ? 'rushMove' : defenderAction(curr, cfg()));
+  const duAction = (): DefenderAction | null => (duRushCue(yourMan(), cfg()) ? 'rushMove' : defenderAction(yourMan(), cfg()));
   const dpr = () => Math.min(window.devicePixelRatio || 1, C.stage.maxPixelRatio);
   // The field's box: the 3D canvas (the overlay matches it). On a phone held sideways the play picker docks beside the
   // field and the canvas narrows to the rest (game.css), so the camera frames the play in what's left uncovered.
@@ -2621,6 +2621,9 @@ export function runGame(
     humanId = id;
   }
 
+  /** The play as the man you are on now sees it: a switch made since the last tick is still on its way to the engine (`takeDefender`). */
+  const yourMan = (): PlayState => (humanId && curr.phase === 'live' && curr.human?.id !== humanId ? applyHumanInputs(curr, [{ type: 'controlDefender', defenderId: humanId }], cfg()) : curr);
+
   /** Switch to the defender nearest the ball (a tap on the field, or Q). */
   function switchNearest(): void {
     if (!defending() || curr.phase !== 'live') return;
@@ -2641,7 +2644,7 @@ export function runGame(
   /** A way on the d-pad (a swipe, a flick or a key): his move for the moment, sent at once. */
   function duWay(way: PadArm): void {
     if (!duOn() || pending.some((i) => (i.type === 'defMove' && i.move !== 'getOff') || i.type === 'defAction')) return;
-    const input = duInput(way, duChoices(curr, cfg(), DU), yawNow());
+    const input = duInput(way, duChoices(yourMan(), cfg(), DU), yawNow());
     if (!input) return;
     pending.push(input);
     padLast = { arm: way, at: performance.now() };
@@ -2649,7 +2652,7 @@ export function runGame(
 
   /** Off the ball. A press just before the snap was a guess, and spends it (mashing never beats watching the ball). */
   let earlyPress = -Infinity, snappedAt = -Infinity;
-  const canGo = () => canGetOff(curr, cfg()) && snappedAt - earlyPress > DU.guessMs;
+  const canGo = () => canGetOff(yourMan(), cfg()) && snappedAt - earlyPress > DU.guessMs;
   function getOff(): void {
     if (!pending.some((i) => i.type === 'defMove')) pending.push({ type: 'defMove', move: 'getOff' });
   }
@@ -4300,7 +4303,7 @@ export function runGame(
         // The first moments of a rush, a tap is off the ball at once; the same finger can still swipe a move.
         const off = onPad && canGo();
         if (off) getOff();
-        const now1 = off || (onPad && !duRushCue(curr, cfg()) && Object.keys(duChoices(curr, cfg(), DU)).length === 0);
+        const now1 = off || (onPad && !duRushCue(yourMan(), cfg()) && Object.keys(duChoices(yourMan(), cfg(), DU)).length === 0);
         if (now1 && !off) defAct();
         duTouches.set(e.pointerId, { start: { ...p }, onPad, action: duAction(), fired: false, acted: now1 });
       } else if (e.pointerType === 'mouse') mouseSteer = fieldAt(p);

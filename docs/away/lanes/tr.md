@@ -6,7 +6,7 @@
 - 22:38 | Review of #472 said FAIL: arrow keys could not do the pocket drill, and drifting back passed it. Fixed both (it now checks how deep he threw from) and tested the wrong ways; second review asked for.
 - 22:46 | Hot-route drill (PS): lessons block calls at the line, so this one alone allows the flick on a receiver. Played through in a browser.
 - 22:51 | Rush drill (DU): the first lesson on defense (`LessonConfig.defend`): one blocker, a passer who holds the ball, a move as the ring closes. Played to a win in a browser.
-- 22:51 | For IN and DU: 4 tests in `test/game/next/du_pad.test.ts` fail on `in-all_features` at 5fab0359 without my changes too. Looking for the cause.
+- 22:51 | For IN and DU: 4 tests in `test/game/next/du_pad.test.ts` fail on `in-all_features` at 5fab0359 without my changes too. Cause: PD's switch-after-press makes a mid-play switch wait a tick, and DU's d-pad read the old man in that tick. Fixed (`yourMan` in `screen.ts`; both lanes' tests pass together), here and alone on `tr-switch_then_press`, cut from `in-all_features`. DU's PR needs the same once PD's and DU's are both on main.
 - 22:42 | Second review of #472: pass with nits, fixed. Removed a question filed here at 22:36: it said the two-speed stick is off by default. It is on, so the freeze move works as shipped.
 
 ## Questions
