@@ -15,12 +15,17 @@ import { nobodyHas, pocketOn } from './ol_pocket';
 
 export const pickupOn = (state: PlayState, config: ResolvedConfig): boolean => config.next.ol.pickup.enabled && state.call.type === 'pass' && pocketOn(state, config);
 
+/** How fast he is closing on the passer (yd/s; less than 0: going away). */
+function closingOn(d: Stone, passer: Stone): number {
+  const dx = passer.pos.x - d.pos.x, dy = passer.pos.y - d.pos.y, len = det.hypot(dx, dy);
+  return len > 0 ? (d.vel.x * dx + d.vel.y * dy) / len : 0;
+}
+
 /** A defender off the line's count who is coming at the passer now. */
 function isComing(d: Stone, passer: Stone, state: PlayState, config: ResolvedConfig): boolean {
   const C = config.next.ol.pickup;
   if (d.side !== 'defense') return false;
-  const dx = passer.pos.x - d.pos.x, dy = passer.pos.y - d.pos.y, len = det.hypot(dx, dy);
-  const closing = len > 0 ? (d.vel.x * dx + d.vel.y * dy) / len : 0;
+  const closing = closingOn(d, passer);
   // Heading at him, not only nearer him (a corner breaking on a short route comes back too).
   return closing >= C.closingYdsPerS && closing >= C.straightCos * det.hypot(d.vel.x, d.vel.y) && d.pos.y - state.losY <= closing * C.watchS;
 }
@@ -66,20 +71,24 @@ export function pickupTick(state: PlayState, passer: Stone, config: ResolvedConf
   let disks = state.disks;
   // The first look after the snap counts who nobody has.
   const first = state.timeMs - (state.snapTimeMs ?? state.timeMs) <= config.sim.tickMs;
-  for (const d of state.disks) {
-    if (d.side !== 'defense') continue;
+  // Several to choose from: the one nearest the passer first.
+  const men = state.disks.filter((d) => d.side === 'defense');
+  if (line.rushers.length > Object.keys(line.assignments).length + 1) men.sort((a, b) => det.hypot(a.pos.x - passer.pos.x, a.pos.y - passer.pos.y) - det.hypot(b.pos.x - passer.pos.x, b.pos.y - passer.pos.y) || compareIds(a.id, b.id));
+  for (const d of men) {
     const now = coming?.[d.id];
     // In the count at the snap and someone has him: the line's job. (`joinRush` adds a man later: he stays on this list.)
     const counted = !now && line.rushers.includes(d.id);
+    // A blitz that comes late (`next.ol.rush`) isn't counted: the line has to see him first, by that plan's own rule.
+    if (counted && line.plan?.late[d.id]) continue;
     if (counted && (!nobodyHas(d, line) || !first)) continue;
     const blocked = line.engagements.some((e) => e.rusherId === d.id);
-    if (!blocked && !counted && !now?.counted && !isComing(d, passer, state, config)) {
+    if (!blocked && !counted && !(now?.counted ? closingOn(d, passer) >= 0 : isComing(d, passer, state, config))) {
       // He has pulled out: nobody chases him (a moment's wobble, or a man past the line, doesn't count).
       if (!now || (now.by && (d.pos.y < state.losY || state.timeMs - now.lastMs < C.graceMs))) continue;
       const back = now.by !== null && line.assignments[now.by] === undefined ? now.by : null;
       if (back) disks = disks.map((m) => (m.id === back && m.path ? { ...m, path: { ...m.path, startMs: m.path.startMs + state.timeMs - (now.byMs ?? state.timeMs) } } : m));
       set(d.id, null);
-      // Off the count again, if a block had put him on it (nobody on this list was on it at the snap).
+      // Off the count: a block had put him on it, or he was called to come and has turned back.
       if (rushers.includes(d.id)) rushers = rushers.filter((id) => id !== d.id);
       continue;
     }

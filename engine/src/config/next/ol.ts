@@ -1,4 +1,5 @@
 import type { OffenseRole } from '../disk';
+import { DEFAULT_OL_RUSH, type OlRushConfig } from './ol_rush';
 
 /** Pocket and rush (lane OL of docs/away/queue.md). A pocket with a shape, stunts and rush moves. Off by default: with `enabled` false nothing here is read. */
 export interface NextOlConfig {
@@ -6,6 +7,8 @@ export interface NextOlConfig {
   pocket: OlPocketConfig;
   chip: OlChipConfig;
   pickup: OlPickupConfig;
+  /** Moves with counters, stunts and late blitzes. */
+  rush: OlRushConfig;
 }
 
 /**
@@ -114,4 +117,5 @@ export const DEFAULT_NEXT_OL: NextOlConfig = {
     slowMs: 650, speedFactor: 0.45, steadyMs: 1600, shedFactor: 0.45, perMass: 0.15,
   },
   pickup: { enabled: true, watchS: 0.9, closingYdsPerS: 2.5, straightCos: 0.94, seeMs: 250, perAwarenessMs: 200, backRoles: ['RB'], reachYds: 5, graceMs: 300, guardYds: 1.6, stepYds: 0.5, armShare: 0.7 },
+  rush: DEFAULT_OL_RUSH,
 };
