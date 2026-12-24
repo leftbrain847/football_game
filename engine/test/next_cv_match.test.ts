@@ -194,13 +194,12 @@ describe('in play', () => {
   it('off: nothing it is set to is read, and nothing is carried in the state', { timeout: 60_000 }, () => {
     const plain = batch({}, ['zone', 'cover3'], 2);
     const off = batch({ next: { cv: { enabled: false, match: { leadS: 5, squeezeYds: 30, reachYds: 99 } } } }, ['zone', 'cover3'], 2);
-    expect(off.every((x, i) => x.events === plain[i]!.events)).toBe(true);
+    expect(off).toEqual(plain);
     expect(plain.some((p) => p.events.includes('"cv"'))).toBe(false);
   });
   it('leaves run plays exactly as they were', { timeout: 60_000 }, () => {
     const runs = (layer: DeepPartial<LayeredConfig>) => batch(layer, ['zone', 'cover3'], 1, 'run');
-    const a = runs(ON), b = runs({});
-    expect(a.every((x, i) => x.events === b[i]!.events)).toBe(true);
+    expect(runs(ON)).toEqual(runs({}));
   });
   it('a logged snap replays bit for bit with it on', () => {
     const config = resolveConfig(DEFAULT_GAME_CONFIG, ON, defenseLayer({ packageId: 'nickel', coverage: 'zone', blitzers: 0 }));

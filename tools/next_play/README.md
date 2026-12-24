@@ -1,6 +1,6 @@
 # Next gameplay: tools for the build of everything
 
-Only on `in-all_features` (lane IN), which is never merged. Run from the repo root.
+Made for the away run of 2026-12-23 (lane IN). Run from the repo root.
 
 - `gather.sh [branch ...]`: lane branches in, one at a time; a conflict or a failing typecheck or test is undone and named.
 - `node tools/next_play/fuzz.mjs --n 400 --base <a checkout of main>`: the engine alone. Everything off plays `main`'s snaps tick for tick; each ready feature alone and all together hold up (no exception, no NaN, every play ends, the same snap twice is the same). A line names the seed.
