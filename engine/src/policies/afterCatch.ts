@@ -6,6 +6,7 @@ import { isActiveDefender, isFieldBlocker, isReceiver, passerOf, type PlayState,
 import type { SteerCommand } from '../sim/steering';
 import { afterCatchOf } from '../sim/yac';
 import { lineActive } from '../sim/trenches';
+import { visionAim } from '../sim/next/pu_vision';
 import * as det from '../math/det';
 
 /** Offense brains after the catch: where the carrier runs and how blockers pick their man. */
@@ -79,7 +80,7 @@ export const heuristicAfterCatch: AfterCatchPolicy = {
       // A run with nobody steering follows the designed hole (the lane he read), then finds daylight.
       if (lane && man.pos.y < lane.untilY && (!steering || centred)) aim = { x: lane.x, y: lane.untilY + config.yac.carrier.lookaheadYds };
       else if (steering && !(centred && state.yac?.kind === 'run')) aim = steeredAim(man, state.control, config);
-      else aim = carrierAim(man, defenders, config);
+      else aim = (!steering && config.next.pu.enabled ? visionAim(man, state, config) : null) ?? carrierAim(man, defenders, config);
       // An engine-run carrier steers round the bodies in his way (`body.collision.avoid`); a person's goes where he's steered.
       if (!steering || centred) aim = aroundBodies(man, aim, state, config);
       out[man.id] = { type: 'seek', point: aim, speed: manSpeed, arrive: false };

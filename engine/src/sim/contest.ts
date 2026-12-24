@@ -42,6 +42,11 @@ export interface Flight {
   catchEdge?: { id: string; bonus: number; reachScale: number; ground: number };
   /** How the passer placed it (`next.qb.placement`). */
   place?: BallPlace;
+  /** A tipped ball (`next.ct.tip`): everyone's reach is multiplied by this, and his score gets `everyScore`. */
+  everyReachScale?: number;
+  everyScore?: number;
+  /** The chance a defender who gets there first holds on, in place of the usual ones. */
+  interceptChance?: number;
 }
 
 /** One contestant's edge from the person's timing: added score, reach multiplier, and his own interception chance (`null` = the usual). */
@@ -107,7 +112,7 @@ export function contestantsAt(state: PlayState, target: Vec, config: ResolvedCon
     if (d.id === excludeId || (d.side === 'offense' && flight?.onlyOffenseId !== undefined && d.id !== flight.onlyOffenseId)) continue;
     const p = diskParams(config, d);
     const isTarget = d.id === flight?.onlyOffenseId;
-    const scale = isTarget ? (flight?.targetRadiusScale ?? 1) : 1;
+    const scale = (isTarget ? (flight?.targetRadiusScale ?? 1) : 1) * (flight?.everyReachScale ?? 1);
     const boost = flight?.boost && flight.boost.id === d.id ? flight.boost : null;
     const edge = flight?.catchEdge?.id === d.id ? flight.catchEdge : null;
     const reach = Math.min(p.catchRadiusYds, config.resolution.incompleteRadiusYds) * scale * (boost?.reachScale ?? 1) * (edge?.reachScale ?? 1);
@@ -115,7 +120,7 @@ export function contestantsAt(state: PlayState, target: Vec, config: ResolvedCon
     if (dist > reach) continue;
     const closingSpeed = dist > 0 ? (d.vel.x * (target.x - d.pos.x) + d.vel.y * (target.y - d.pos.y)) / dist : 0;
     const man = flight?.playMan?.includes(d.id) ? config.defense.catchPoint.manBonus : 0;
-    const bonus = (flight ? styleBonus(d.side, d.pos, target, p.catchRadiusYds, flight, config) : 0) + (isTarget ? (flight?.targetBonus ?? 0) : 0) + (boost?.bonus ?? 0) + highPoint(d, config) + man + (edge?.bonus ?? 0) + (flight?.place ? placementEdge(d, target, flight.place, state, config) : 0);
+    const bonus = (flight ? styleBonus(d.side, d.pos, target, p.catchRadiusYds, flight, config) : 0) + (isTarget ? (flight?.targetBonus ?? 0) : 0) + (boost?.bonus ?? 0) + highPoint(d, config) + man + (edge?.bonus ?? 0) + (flight?.place ? placementEdge(d, target, flight.place, state, config) : 0) + (flight?.everyScore ?? 0);
     out.push({ id: d.id, side: d.side, dist, closingSpeed, contestAttribute: p.contestAttribute, catchRadiusYds: p.catchRadiusYds * scale * (boost?.reachScale ?? 1) * (edge?.reachScale ?? 1), bonus });
   }
   return out;
@@ -172,7 +177,7 @@ export function resolveContest(state: PlayState, target: Vec, config: ResolvedCo
   const winner = contestants[w];
   if (!winner) return { kind: 'noContest', winnerId: null, odds: null, rng: draw.state };
   const boost = flight?.boost && flight.boost.id === winner.id ? flight.boost : null;
-  const usual = boost?.interceptChance ?? (flight?.playMan?.includes(winner.id) ? config.defense.catchPoint.manInterceptChance : config.resolution.interceptChance);
+  const usual = boost?.interceptChance ?? flight?.interceptChance ?? (flight?.playMan?.includes(winner.id) ? config.defense.catchPoint.manInterceptChance : config.resolution.interceptChance);
   // A man playing the receiver, not the ball, is no hawk on it.
   const interceptChance = config.next.st.enabled && !flight?.playMan?.includes(winner.id) ? hawkChance(state, winner.id, usual, config) : usual;
   if (winner.side === 'defense' && interceptChance < 1) {
