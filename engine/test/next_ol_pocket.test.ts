@@ -79,6 +79,28 @@ describe('a pocket with a shape (next.ol)', () => {
     expect(dodgeFactor(at('d3', 0), { ...up, pos: { x: s.spotX + 9, y: qb.pos.y } }, s, cfg)).toBe(1); // out of the pocket
   });
 
+  it('played through: a free end beside a passer on his way up gets him far less often in that moment', () => {
+    const caught = (factor: number): number => {
+      const cfg = cfgOf(true, 0, { ...LONG, next: { ol: { pocket: { dodge: { factor } } } } });
+      let n = 0;
+      for (let seed = 1; seed <= 120; seed++) {
+        let s = snapOf(cfg, seed);
+        while (s.phase === 'live' && s.timeMs < 1500) s = step(s, [], cfg);
+        if (s.phase !== 'live' || !s.line) continue;
+        // The end is off his block, at the shoulder of a passer already climbing.
+        const qb = s.disks.find((d) => d.id === 'o0')!;
+        s = { ...s, qb: { ...s.qb, move: { x: 0, y: 1 } }, line: { ...s.line, engagements: s.line.engagements.filter((e) => e.rusherId !== 'd3'), freeUntil: { ...s.line.freeUntil, d3: s.timeMs + 5000 } },
+          disks: s.disks.map((d) => (d.id === 'o0' ? { ...d, vel: { x: 0, y: 3 } } : d.id === 'd3' ? { ...d, pos: { x: qb.pos.x + 1.1, y: qb.pos.y }, vel: { x: 0, y: 0 }, stunUntilMs: null } : d)) };
+        s = step(s, [], cfg);
+        if (s.events.some((e) => e.type === 'sack' && e.rusherId === 'd3')) n++;
+      }
+      return n;
+    };
+    const plain = caught(1);
+    expect(plain).toBeGreaterThan(40);
+    expect(caught(0.25)).toBeLessThan(plain / 2);
+  });
+
   it('slides to a man outside the end: the tackle takes him, nobody crosses, and extra rushers come free from outside', () => {
     const man = (id: string, x: number, side: 'offense' | 'defense') => ({ id, side, home: { x, y: 0 } }) as unknown as Stone;
     const line = [-3.2, -1.6, 0, 1.6, 3.2].map((x, i) => man(`b${i}`, x, 'offense'));
