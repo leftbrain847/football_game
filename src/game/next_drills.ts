@@ -3,9 +3,9 @@
  * screen, one idea and a few seconds long, tried again at once after a miss. A drill shows only while its feature is
  * in force, so with Next gameplay off there are none. Pure.
  */
-import type { SimEvent } from '../../engine/src';
+import { DEFAULT_GAME_CONFIG, type SimEvent } from '../../engine/src';
 import { nextHas, type NextSettings } from './next';
-import { DEFAULT_TUTORIAL, type DrillId, type LessonConfig, type TutorialConfig } from './tutorial';
+import { completedPass, DEFAULT_TUTORIAL, type DrillId, type LessonConfig, type TutorialConfig } from './tutorial';
 
 export interface NextDrill {
   /** The Next feature it teaches (src/game/next/<id>.ts). */
@@ -17,6 +17,12 @@ export const DRILL_COPY = { title: 'New moves', one: 'One quick drill', many: '{
 
 /** Your carrier kept his feet: a stumble he recovered from. */
 export const keptHisFeet = (events: readonly SimEvent[]): boolean => events.some((e) => e.type === 'stumble' && e.phase === 'recover');
+
+/** The pocket drill's throw counts from here, ms: a passer who only stood there has been sacked by now. */
+export const POCKET_HELD_MS = 2600;
+
+/** A completed pass thrown after the rush had time to get home: he stepped up and bought it. */
+export const boughtTime = (events: readonly SimEvent[]): boolean => completedPass(events) && events.some((e) => e.type === 'throw' && e.timeMs >= POCKET_HELD_MS);
 
 export const NEXT_DRILLS: readonly NextDrill[] = [
   {
@@ -43,6 +49,38 @@ export const NEXT_DRILLS: readonly NextDrill[] = [
       jukePasses: false,
       throwDrill: false,
       passWhen: keptHisFeet,
+      ghost: false,
+      thumbs: false,
+      frameYds: null,
+    },
+  },
+  {
+    feature: 'ol',
+    lesson: {
+      id: 'pocket',
+      title: 'Step up',
+      step: 'Step up in the pocket',
+      hint: { touch: 'The edge is coming round. Push the stick up, let him run by, then throw', keys: 'The edge is coming round. Hold up, let him run by, then throw (A)' },
+      retry: 'Again. Step up first, let the rush run by, then throw',
+      carryHint: null,
+      playId: 'drillPocket',
+      // This snap's edge gets off his block in time to sack a passer who stands still, on every difficulty.
+      setup: { seed: 6 },
+      layer: {
+        // The five in front of you against four rushers, and one man open on a dig.
+        formation: {
+          offenseCount: 7, lineCount: 5, defenseCount: 4, defensePackageId: 'drillFour',
+          defensePackages: [...DEFAULT_GAME_CONFIG.formation.defensePackages, { id: 'drillFour', label: 'Four rushers', counts: { DL: 4, LB: 0, CB: 0, S: 0 } }],
+        },
+        plays: { entries: [...DEFAULT_GAME_CONFIG.plays.entries, { id: 'drillPocket', label: 'Dig', type: 'pass', depth: 'medium', routes: { X: 'dig' }, qbSlideId: null, fake: null, reads: ['X'] }] },
+        // Only the edges can get home, and an edge you have stepped up past is out of it.
+        next: { ol: { enabled: true, pocket: { edgeShedFactor: 1, inside: { shedFactor: 0 }, reach: { insideFactor: 0, pastFactor: 0 }, depth: { pastShedFactor: 0, deepFromYds: 4.4, deepShedPerYd: 12, maxShedFactor: 20 } } } },
+      },
+      onlyDot: 'o1',
+      passYds: null,
+      jukePasses: false,
+      throwDrill: true,
+      passWhen: boughtTime,
       ghost: false,
       thumbs: false,
       frameYds: null,
