@@ -259,7 +259,7 @@ import { controlAt, DEFAULT_CONTROL_PLACES, dropControl, picksUpOnLongPress, res
 import { loadRunRealism, runRealismPanel, saveRunRealism } from '../run_realism';
 import { runRealismLayer } from '../../game/run_realism';
 import { DEFAULT_NEXT_SETTINGS, nextHas, NEXT_FEATURES, nextLayers } from '../../game/next';
-import { catchPadWords, catchWay, DEFAULT_CATCH_PAD } from '../../game/next/ct_pad';
+import { catchCallout, catchPadWords, catchWay, DEFAULT_CATCH_PAD } from '../../game/next/ct_pad';
 import { DEFAULT_DU_PAD, duArms, duCallout, duChoices, duHelp, duInput, duSwipe, duWords } from '../../game/next/du_pad';
 import { drawDuBall, drawDuCue, drawDuTap } from './next/du_draw';
 import { CLEAR_SKY, skyFor, skyLayers, skyWords, type GameSky } from '../../game/next/wx_weather';
@@ -1708,9 +1708,9 @@ export function runGame(
   // Watching: nobody is yours to steer, on either side of the ball.
   const defending = () => !watching && stage.kind === 'theirs' && stage.step !== 'call';
   /** Your pass is in the air and you may say how it is caught (feature `ct`, src/game/next/ct_pad.ts); else null. */
-  const catchNow = () => (!watching && yours() ? catchPlan(curr, cfg()) : null);
-  /** Fingers on the d-pad during the flight, and where they landed: one lifted after the catch as a tap is not a pitch. */
-  const catchTouches = new Map<number, Vec>();
+  const catchNow = () => (!watching && yours() && !(curr.ball.status === 'inFlight' && curr.ball.tip) ? catchPlan(curr, cfg()) : null);
+  /** Fingers on the d-pad during the flight, and where they landed. Lifted after the catch, a tap is not a pitch and a swipe made in the air (`swiped`) is not a move. */
+  const catchTouches = new Map<number, { from: Vec; swiped: boolean }>();
   // Your defender (src/game/next/du_pad.ts): the d-pad on defense. The fingers off the stick: whether each has made its move, or acted as it landed.
   const DU = DEFAULT_DU_PAD;
   const duOn = () => defending() && curr.phase === 'live' && cfg().next.du.enabled;
@@ -3643,6 +3643,9 @@ export function runGame(
       const youId = watching ? null : defending() ? curr.human?.id ?? humanId : prev.yac?.carrierId ?? (prev.ball.status === 'held' ? prev.ball.carrierId : qbOf()?.id ?? null);
       feel.tick(prev, curr.events, { impact: feelOn(nextGame, 'feel-impact'), haptics: feelOn(nextGame, 'feel-haptics'), youId });
     }
+    // The catch itself (feature `ct`): a toe tap, a ball jarred loose, a tip.
+    const caughtWord = curr.events.length > 0 ? catchCallout(curr.events, yours()) : null;
+    if (caughtWord) hud.pop(caughtWord.text, caughtWord.tone, MV.calloutMs);
     if (defending()) {
       humanId = curr.human?.id ?? humanId;
       const said = curr.events.length > 0 ? (duCallout(curr.events, prev.human?.id ?? humanId, DU) ?? calloutFor(curr.events, prev.human?.id ?? humanId, D)) : null;
@@ -3937,9 +3940,10 @@ export function runGame(
     if (throwControl === 'sling') drawSlingRingNow(w, h, performance.now());
     if (dialOn() && !placing && !hidden) drawCameraDial(hud.overlay, cameraCentre(), PL.radiusPx.camera, camYaw, !!camTouch?.on, curr.phase === 'live');
     if (placing) drawPlacing(hud.overlay, shownPlaces(placesNow(), PL) as Record<ControlId, Vec>, PL.radiusPx, PL.labels, placing.drag?.id ?? null);
+    const catching = controlsOn && !hidden ? catchNow() : null;
     if (controlsOn && !defending() && !hidden) {
       const lit = padLitAt(padLast, performance.now(), C.pad);
-      hud.drawPad(padCentre(), PAD_ARMS, C.pad, canFlick || rushed.hurry || pumpOn(), lit?.arm ?? null, lit?.t ?? 0);
+      hud.drawPad(padCentre(), PAD_ARMS, C.pad, canFlick || rushed.hurry || pumpOn() || !!catching, lit?.arm ?? null, lit?.t ?? 0);
     }
     if (controlsOn && !hidden && duOn()) drawDu(w, h, alpha);
     // After the pad: HIKE sits on top of its middle.
@@ -3960,7 +3964,6 @@ export function runGame(
     // Close to the goal line or the line to gain, ↑ is a dive for it (next gameplay).
     if (canFlick && !rushed.hurry && reachReady(curr, 'truck', cfg())) drawPadCalls(hud.overlay, padCentre(), PAD_WAYS.map((way) => (way === 'up' ? BC_WORDS.reach : '')), SWIPE);
     if (controlsOn && rushed.hurry) drawPadCalls(hud.overlay, padCentre(), PAD_WAYS.map((way) => (way === 'up' ? AW.labels.hurry : way === 'down' && rushed.spike ? AW.labels.spike : '')), SWIPE);
-    const catching = controlsOn && !hidden ? catchNow() : null;
     if (catching) drawPadCalls(hud.overlay, padCentre(), catchPadWords(PAD_WAYS, catching), SWIPE);
     if (turned && canTurn() && !hidden) drawHoldDial(hud.overlay, holdCentre(), PRE.dialR, holdS, PRE.words.unit, holdTouch !== null);
     if (sling) hud.drawPull({ x: sling.start.x, y: sling.start.y }, { x: sling.start.x + sling.pull.x, y: sling.start.y + sling.pull.y });
@@ -4376,13 +4379,13 @@ export function runGame(
       // With the ball to throw it is a tap on the field too, until it swipes: the lift throws, or the hold a bullet.
       if (!(throwControl === 'tap' && canThrow())) return;
     }
+    if (stage.kind === 'live' && within(p, padCentre(), PL.radiusPx.moves)) carryRun = carryOn(carryRun, now, AW);
     if (!placing && !covered && catchNow() && within(p, padCentre(), PL.radiusPx.moves)) {
-      catchTouches.set(e.pointerId, { ...p });
+      catchTouches.set(e.pointerId, { from: { ...p }, swiped: false });
       const g = padGesture(p, p, 0, 0, padCentre(), PL.longPressMs, SWIPE);
       if (g?.kind === 'way') pending.push({ type: 'catchCall', call: catchWay(g.way) });
       return;
     }
-    if (stage.kind === 'live' && within(p, padCentre(), PL.radiusPx.moves)) carryRun = carryOn(carryRun, now, AW);
     // After the whistle, your ball again: a press on the d-pad waits for its lift (`rushLift`).
     if (rushNow().hurry && within(p, padCentre(), PL.radiusPx.moves)) {
       padTouches.set(e.pointerId, { start: { ...p }, hit: null, centre: { ...padCentre() }, ...viewport() });
@@ -4583,11 +4586,19 @@ export function runGame(
     if (thumb && pocket && pocketRaw) pocketIn(pocketStep(pocket, screenSampleToField({ ...pocketRaw, at: now }, yawNow(), DIAL)));
     else if (thumb) sendSteer();
   }
+  /** A finger on the d-pad during the flight, now at `p`: far enough from where it landed, it calls the catch its way (once). */
+  function catchSwipe(id: number, p: Vec): void {
+    const c = catchTouches.get(id);
+    if (!c || c.swiped || !catchNow() || Math.hypot(p.x - c.from.x, p.y - c.from.y) < SWIPE.swipeMinPx) return;
+    c.swiped = true;
+    pending.push({ type: 'catchCall', call: catchWay(padWay(p.x - c.from.x, p.y - c.from.y)) });
+  }
   function move(e: PointerEvent): void {
     if (kick.active) return kick.move(e.pointerId, local(e));
     const t = touches.get(e.pointerId);
     const p = local(e);
     const now = performance.now();
+    catchSwipe(e.pointerId, p);
     if (t) {
       t.moved = Math.max(t.moved, Math.hypot(p.x - t.x, p.y - t.y));
       t.samples.push({ ...p, at: now });
@@ -4742,6 +4753,7 @@ export function runGame(
       } else hud.setHint(CONTROL_PLACES.noRoom, true);
       return;
     }
+    catchSwipe(e.pointerId, p);
     const catchFrom = catchTouches.get(e.pointerId);
     catchTouches.delete(e.pointerId);
     const d = padTouches.get(e.pointerId);
@@ -4825,6 +4837,7 @@ export function runGame(
       return;
     }
     if (aiming && aiming.key === null) return release(now);
+    if (catchFrom?.swiped) return;
     if (curr.yac && yours() && t) {
       // Off the dial while carrying: a tap pitches it; a flick is a move, read as the finger lifts (timed from when it
       // started to move, so resting it until the moment is right still flicks); a resting thumb does nothing.
@@ -4838,10 +4851,6 @@ export function runGame(
       if (catchFrom) return;
       lateralTaps = { count: (lateralTaps?.count ?? 0) + 1, at: now };
       return;
-    }
-    // Still in the air: a swipe on the d-pad calls the catch its way.
-    if (catchFrom && catchNow() && Math.hypot(p.x - catchFrom.x, p.y - catchFrom.y) >= SWIPE.swipeMinPx) {
-      return void pending.push({ type: 'catchCall', call: catchWay(padWay(p.x - catchFrom.x, p.y - catchFrom.y)) });
     }
     if (!sling || e.pointerId !== sling.id) return;
     sling.samples.push({ ...p, at: now });
@@ -5172,6 +5181,7 @@ export function runGame(
     duTouches.delete(id);
     if (lineTouch?.id === id) lineTouch = null;
     if (linePad?.id === id) linePad = null;
+    catchTouches.delete(id);
     if (flick?.id === id) flick = null;
     if (tapDown?.id === id) tapDown = null;
     if (sling?.id === id) sling = null;
@@ -5184,6 +5194,7 @@ export function runGame(
     touches.delete(id);
   }
   function blur(): void {
+    catchTouches.clear();
     held.clear();
     lineTouch = linePad = null;
     aiming = null;

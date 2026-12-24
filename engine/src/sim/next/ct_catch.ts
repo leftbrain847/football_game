@@ -6,9 +6,10 @@
 import type { ResolvedConfig } from '../../config/game';
 import type { CatchCall } from '../../config/next/ct';
 import { distance, type Vec } from '../../math/vec';
+import { trajectory } from '../advanceDisk';
 import { diskParams } from '../diskParams';
 import { goalLineY } from '../field';
-import { diskOf, type PlayState, type Stone } from '../state';
+import { diskOf, isReceiver, type PlayState, type SimEvent, type Stone } from '../state';
 
 /** His height against the man's, by their bodies (a role's neutral body when unknown), in inches. */
 function tallerBy(a: Stone, b: Stone, config: ResolvedConfig): number {
@@ -37,36 +38,135 @@ export function autoCatchCall(state: PlayState, to: Vec, config: ResolvedConfig)
   return yds <= A.hitYds ? 'secure' : 'run';
 }
 
+/** How well he is placed against his man for a ball from `from` to `to`: 1 with the man behind him, −1 with the man in front (nearer the passer). */
+export function bodyPosition(me: Vec, man: Vec, from: Vec, to: Vec, fullYds: number): number {
+  const len = distance(from, to);
+  if (len === 0) return 0;
+  const ahead = ((man.x - me.x) * (to.x - from.x) + (man.y - me.y) * (to.y - from.y)) / len;
+  return Math.max(-1, Math.min(1, ahead / fullYds));
+}
+
+/** The man the pass in the air is for (`catchFor`), else the one the throw named; '' with none up. */
+export function receiverOf(state: PlayState): string {
+  const ball = state.ball;
+  if (ball.status !== 'inFlight') return '';
+  return state.catchFor?.launchMs === ball.launchMs ? state.catchFor.id : ball.targetId;
+}
+
+/**
+ * Once a pass, on the tick it goes up: whose route really meets it (`track.namedYds`). When that isn't the man the throw
+ * named, he is named instead everywhere the name goes: the ball, this tick's `throw` event and the passer's decision, so the coach, the
+ * stats and "Intended for" speak of him too. Mostly a throw to a spot; also a throw to a man that misses him by yards. No rolls.
+ */
+export function settleReceiver(state: PlayState, config: ResolvedConfig): PlayState {
+  const ball = state.ball;
+  if (!config.next.ct.enabled || config.resolution.winner === 'nearest' || ball.status !== 'inFlight' || ball.lateral || state.catchFor?.launchMs === ball.launchMs) return state;
+  const ticks = Math.max(1, Math.ceil((ball.arriveMs - state.timeMs) / config.sim.tickMs));
+  const missOf = (d: Stone): number => distance(trajectory(d, config, state.losY, state.timeMs).at(ticks).pos, ball.to);
+  const named = diskOf(state.disks, ball.targetId);
+  let best = named ? { id: named.id, yds: missOf(named) - config.next.ct.track.namedYds } : { id: ball.targetId, yds: Infinity };
+  for (const d of state.disks) {
+    if (d.id === ball.targetId || !isReceiver(d)) continue;
+    const yds = missOf(d);
+    if (yds < best.yds) best = { id: d.id, yds };
+  }
+  const settled: PlayState = { ...state, catchFor: { launchMs: ball.launchMs, id: best.id } };
+  if (best.id === ball.targetId) return settled;
+  const D = state.qb.decision;
+  return {
+    ...settled,
+    ball: { ...ball, targetId: best.id },
+    events: state.events.map((e) => (e.type === 'throw' && e.receiverId === ball.targetId ? { ...e, receiverId: best.id } : e)),
+    qb: D?.type === 'throw' ? { ...state.qb, decision: { ...D, targetId: best.id } } : state.qb,
+  };
+}
+
 export interface CatchPlan {
   receiverId: string;
   call: CatchCall;
   by: 'person' | 'auto';
 }
 
-/** Who goes for the pass in the air and how, as things stand now; `null` with the feature off or no pass up. */
+/** Who goes for the pass in the air and how, as things stand now; `null` with the feature off, no pass up, or the nearest man simply taking it (`resolution.winner`). */
 export function catchPlan(state: PlayState, config: ResolvedConfig): CatchPlan | null {
   const ball = state.ball;
-  if (!config.next.ct.enabled || state.phase !== 'live' || ball.status !== 'inFlight' || ball.lateral) return null;
+  if (!config.next.ct.enabled || state.phase !== 'live' || ball.status !== 'inFlight' || ball.lateral || config.resolution.winner === 'nearest') return null;
   const mine = state.catchCall?.launchMs === ball.launchMs ? state.catchCall.call : null;
-  return { receiverId: ball.targetId, call: mine ?? autoCatchCall(state, ball.to, config), by: mine ? 'person' : 'auto' };
+  return { receiverId: receiverOf(state), call: mine ?? autoCatchCall(state, ball.to, config), by: mine ? 'person' : 'auto' };
+}
+
+/** Will he only just get to it (`meet.low`)? Never when he goes up. */
+function goesDown(me: Stone, plan: CatchPlan, to: Vec, leftMs: number, config: ResolvedConfig): boolean {
+  const short = distance(me.pos, to) - diskParams(config, me).maxSpeed * (Math.max(0, leftMs) / 1000);
+  return plan.call !== 'high' && short >= config.next.ct.meet.lowFromYds;
+}
+
+/**
+ * One tick of a pass in the air, for the drawing (`meet`): where its arc will end (bending toward the plan of the
+ * moment, never jumping) and the tick each man puts his hands out. Only `catchDraw` and `handsOut` events: no rolls, nothing decided.
+ */
+export function drawCatch(state: PlayState, config: ResolvedConfig): PlayState {
+  const plan = catchPlan(state, config), ball = state.ball;
+  const me = plan && diskOf(state.disks, plan.receiverId);
+  if (!plan || !me || ball.status !== 'inFlight') return state;
+  const M = config.next.ct.meet, left = ball.arriveMs - state.timeMs;
+  const low = goesDown(me, plan, ball.to, left, config);
+  const tallYds = (me.body?.heightIn ?? config.body.neutral[me.role].heightIn) / 36;
+  const want = tallYds * (low ? M.low : M.byCall[plan.call]);
+  const was = state.catchDraw?.launchMs === ball.launchMs ? state.catchDraw : null;
+  const most = (M.bendYps * tallYds * config.sim.tickMs) / 1000;
+  const yds = was ? was.yds + Math.max(-most, Math.min(most, want - was.yds)) : want;
+  const how = low ? 'low' : plan.call === 'high' ? 'high' : 'level';
+  const lead = low ? M.lowReachMs : M.reachMs[plan.call];
+  // His hands are out already: a change of plan changes them, whatever its own lead (on the run he pulls them back in).
+  const reaches = !ball.tip && (was?.reach ? was.reach !== how && left >= M.settleMs : left <= lead);
+  const next: PlayState = { ...state, catchDraw: { launchMs: ball.launchMs, yds, reach: reaches ? how : (was?.reach ?? null), ...(was?.tipYds !== undefined ? { tipYds: was.tipYds } : {}) } };
+  if (!reaches) return next;
+  const events: SimEvent[] = [{ type: 'handsOut', playerId: me.id, how, leftMs: left, timeMs: state.timeMs }];
+  const near = how === 'high' ? nearestDefender(state, ball.to) : null;
+  if (near && near.yds <= config.next.ct.auto.contestYds) events.push({ type: 'handsOut', playerId: near.d.id, how, leftMs: left, timeMs: state.timeMs });
+  return { ...next, events: [...state.events, ...events] };
+}
+
+/** How high the pass in the air is drawn to meet him, yards; null when nothing says (the feature off, or not up yet). */
+export const drawnMeetYds = (state: PlayState): number | null =>
+  state.ball.status === 'inFlight' && state.catchDraw?.launchMs === state.ball.launchMs ? state.catchDraw.yds : null;
+
+/** Where the pass in the air is drawn, `pos` being where it is: bent to his hands at the end (`meet.handsMs`) when it is in his reach. Drawing only. */
+export function drawnBallPos(state: PlayState, pos: Vec, config: ResolvedConfig): Vec {
+  const ball = state.ball, plan = catchPlan(state, config), C = config.next.ct;
+  const me = plan && diskOf(state.disks, plan.receiverId);
+  if (!plan || !me || ball.status !== 'inFlight') return pos;
+  const u = Math.max(0, Math.min(1, 1 - (ball.arriveMs - state.timeMs) / C.meet.handsMs));
+  if (u === 0) return pos;
+  const reach = Math.min(diskParams(config, me).catchRadiusYds, config.resolution.incompleteRadiusYds) * C.calls[plan.call].reachScale * C.track.reachScale;
+  const k = u * u * (3 - 2 * u) * Math.max(0, Math.min(1, (reach - distance(me.pos, ball.to)) / C.meet.handsYds));
+  return { x: pos.x + (me.pos.x - pos.x) * k, y: pos.y + (me.pos.y - pos.y) * k };
 }
 
 /** The person's call for the ball in the air; the last one in time stands. Ignored with no pass up, or too late. */
 export function callCatch(state: PlayState, call: CatchCall, config: ResolvedConfig): PlayState {
   const ball = state.ball;
   if (!config.next.ct.enabled || !config.next.ct.calls[call] || ball.status !== 'inFlight' || ball.lateral) return state;
-  if (ball.arriveMs - state.timeMs < config.next.ct.lateMs) return state;
+  if (ball.tip || ball.arriveMs - state.timeMs < config.next.ct.lateMs) return state;
   return { ...state, catchCall: { call, launchMs: ball.launchMs } };
 }
 
 /** What the plan does to the contest at `to`: the receiver's edge, and the ball's own. */
-export function catchEdge(state: PlayState, plan: CatchPlan, to: Vec, config: ResolvedConfig): { id: string; bonus: number; reachScale: number; ground: number } {
+export function catchEdge(state: PlayState, plan: CatchPlan, to: Vec, config: ResolvedConfig): { id: string; bonus: number; reachScale: number; ground: number; contested: boolean } {
   const C = config.next.ct, spec = C.calls[plan.call];
   const me = diskOf(state.disks, plan.receiverId);
   const near = nearestDefender(state, to);
   const contested = !!near && near.yds <= Math.max(C.auto.contestYds, diskParams(config, near.d).catchRadiusYds);
   const height = contested && me ? spec.perInch * tallerBy(me, near.d, config) : 0;
-  return { id: plan.receiverId, bonus: (contested ? spec.contested : spec.open) + height, reachScale: spec.reachScale, ground: spec.ground };
+  // A tip is anyone's: no call, no position, just whoever gets a hand to it.
+  if (state.ball.status === 'inFlight' && state.ball.tip) return { id: plan.receiverId, bonus: 0, reachScale: 1, ground: 0, contested };
+  const inside = contested && me && state.ball.status === 'inFlight' ? C.position.score * bodyPosition(me.pos, near.d.pos, state.ball.from, to, C.position.fullYds) : 0;
+  const alone = contested && plan.by === 'auto' && plan.call === 'high' ? C.auto.highEdge : 0;
+  // A ball he can't reach is no easier or harder for anyone else.
+  const reachScale = spec.reachScale * C.track.reachScale;
+  const reaches = !!me && distance(me.pos, to) <= Math.min(diskParams(config, me).catchRadiusYds, config.resolution.incompleteRadiusYds) * reachScale;
+  return { id: plan.receiverId, bonus: (contested ? spec.contested : spec.open) + height + inside + alone, reachScale, ground: reaches ? spec.ground + C.track.ground : 0, contested };
 }
 
 /** Just caught by the planned receiver: he gathers himself as the call has it (his speed now, and his top speed for a while). */
@@ -76,6 +176,6 @@ export function gather(state: PlayState, plan: CatchPlan, config: ResolvedConfig
   return {
     ...state,
     disks: state.disks.map((d) => (d.id === plan.receiverId ? { ...d, vel: { x: d.vel.x * spec.speedShare, y: d.vel.y * spec.speedShare } } : d)),
-    yac: { ...state.yac, armSlow: { factor: spec.speedShare, untilMs: state.timeMs + spec.gatherMs } },
+    yac: { ...state.yac, gather: { factor: spec.speedShare, untilMs: state.timeMs + spec.gatherMs } },
   };
 }

@@ -15,6 +15,7 @@ import { stumbleSpeed, stumbleTurn } from './next/bc_stumble';
 import { humanCommand } from './human';
 import { duTurn } from './next/du_ball';
 import { looseCommands, looseDown } from './next/bl_loose';
+import { trackCommand } from './next/ct_contest';
 import { pocketCommand } from './pocket';
 import { optionCommands } from './next/pb_option';
 import { toBall } from './next/qb_placement';
@@ -51,6 +52,8 @@ export function moveDisks(state: PlayState, config: ResolvedConfig, advanceMs = 
   const placed = toBall(state, config);
   // A loose ball (`next.bl`): everyone's after it.
   const loose = state.loose ? looseCommands(state, config) : null;
+  // The receiver goes to where the pass is really coming down (`next.ct.track`; null when off).
+  const tracker = trackCommand(state, config);
   const lateralUp = state.ball.status === 'inFlight' && state.ball.lateral !== null;
   const offense = state.yac || lateralUp ? afterCatchPolicy(config.yac.policy).commands(state, config) : {};
   // Receivers blocking downfield on a run (`next.ru.stalk`), from the snap.  Not one about to get the ball (`state.wide`).
@@ -65,7 +68,7 @@ export function moveDisks(state: PlayState, config: ResolvedConfig, advanceMs = 
     const mine = d.id === humanId && !(state.loose && looseDown(state.loose, d.id)) ? human : null;
     // An engine-run defender on the carrier breaks down as he closes (`defense.breakdown`; not one in the trenches).
     // A waiting drill tackler (`config/drill.ts`) stands until he wakes.
-    const asked = loose?.[d.id] && !(mine && d.side === 'defense') ? loose[d.id] : reachOf(state, d.id) ? ({ type: 'coast' } as const) : d.dormant ? ({ type: 'stop' } as const) : isHolding(state.yac, d.id) ? ({ type: 'coast' } as const) : d.side === 'defense' ? (mine ?? line[d.id] ?? fill?.[d.id] ?? breakdownCommand(state, d, commands[d.id], config) ?? { type: 'stop' as const }) : (keyed?.[d.id] ?? (pocket?.id === d.id ? pocket.cmd : undefined) ?? mv?.cmd ?? (d.id === state.wide?.carrierId ? undefined : stalk?.[d.id]) ?? offense[d.id] ?? line[d.id] ?? (placed?.id === d.id ? placed.cmd : undefined));
+    const asked = loose?.[d.id] && !(mine && d.side === 'defense') ? loose[d.id] : reachOf(state, d.id) ? ({ type: 'coast' } as const) : d.dormant ? ({ type: 'stop' } as const) : isHolding(state.yac, d.id) ? ({ type: 'coast' } as const) : d.side === 'defense' ? (mine ?? line[d.id] ?? fill?.[d.id] ?? breakdownCommand(state, d, commands[d.id], config) ?? { type: 'stop' as const }) : (keyed?.[d.id] ?? (pocket?.id === d.id ? pocket.cmd : undefined) ?? (tracker?.id === d.id ? tracker.cmd : undefined) ?? mv?.cmd ?? (d.id === state.wide?.carrierId ? undefined : stalk?.[d.id]) ?? offense[d.id] ?? line[d.id] ?? (placed?.id === d.id ? placed.cmd : undefined));
     // A move that lifts his top speed (a burst) lifts the speed he's asked to run too, or the command would cap it.
     const lifted = mv && mv.speed > 1 && asked?.type === 'seek' ? { ...asked, speed: asked.speed * mv.speed } : asked;
     // The ball carrier plants and drives on a cut past 90° (`sim.turnCost.carrierPlant`), not during a move.
