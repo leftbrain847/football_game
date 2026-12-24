@@ -350,6 +350,7 @@
 .ts-num { width: 100%; box-sizing: border-box; }
 .ts-each summary { min-height: 36px; line-height: 36px; font-size: 13px; color: var(--g-dim); cursor: pointer; }
 .game .ts-use { min-height: 40px; padding: 0 20px; border: 0; background: var(--c-select); color: var(--c-select-ink); font-weight: var(--fw-heavy); }
+.game .ts-quick { min-height: 44px; }
 .game .ts-clear-all { align-self: flex-start; }
 
 /* Tutorial instructions: boxed and bold so they read at a glance, but compact (two lines at most) and under the top

@@ -5,6 +5,7 @@
  *
  * Pure: no DOM.
  */
+import { PLACEMENT_HELP } from './next/placement_drag';
 import type { MoveKind } from '../../engine/src';
 import { DEFAULT_CONTROLS, type ControlsConfig } from './controls';
 import { DEFAULT_DEFENSE_CONTROLS, type DefenseControlsConfig } from './defense_controls';
@@ -51,7 +52,7 @@ const SPEED = { action: 'Speed', how: 'He always runs full speed' };
 const TWO_SPEED = { action: 'Two-speed stick', how: 'Thumb inside the inner ring: he jogs to let blocks set up; past it: he sprints' };
 
 /** The Controls sheet for touch or for a keyboard (and mouse). */
-export function controlsHelp(mode: HelpMode, c: ControlsConfig = DEFAULT_CONTROLS, mv: MoveControlsConfig = DEFAULT_MOVE_CONTROLS, d: DefenseControlsConfig = DEFAULT_DEFENSE_CONTROLS, pace: { twoSpeed?: boolean; clocked?: boolean; side?: ControlsSide; throwControl?: ThrowControl } = {}, yc: YourClockConfig = DEFAULT_YOUR_CLOCK): HelpSection[] {
+export function controlsHelp(mode: HelpMode, c: ControlsConfig = DEFAULT_CONTROLS, mv: MoveControlsConfig = DEFAULT_MOVE_CONTROLS, d: DefenseControlsConfig = DEFAULT_DEFENSE_CONTROLS, pace: { twoSpeed?: boolean; clocked?: boolean; side?: ControlsSide; throwControl?: ThrowControl; /** Ball placement is on (Next gameplay's Passing). */ placement?: boolean } = {}, yc: YourClockConfig = DEFAULT_YOUR_CLOCK): HelpSection[] {
   const touch = mode === 'touch';
   const receivers = keys(c.receivers, ' ');
   const steer = keys(Object.keys(c.steer), ' ');
@@ -83,6 +84,7 @@ export function controlsHelp(mode: HelpMode, c: ControlsConfig = DEFAULT_CONTROL
         ? control === 'tap' ? [
             { action: 'Throw', how: 'Tap the field, or tap a receiver\'s glowing dot to throw to it; the ball goes where you tap' },
             { action: 'Bullet', how: 'Hold your finger down: it throws a bullet after a moment, without waiting for you to let go' },
+            ...(pace.placement ? [PLACEMENT_HELP] : []),
             { action: 'Move', how: sideWords('Run stick (bottom left): moves the QB in the pocket; push past its rim and hold to tuck and run', pace.side) },
             { action: 'Turn the camera', how: sideWords('Swipe the see-through camera dial (over the d-pad) with your right thumb, before and after the snap; a tap on it goes through to the field', pace.side) },
             { action: 'Move the controls', how: 'Settings › Controls layout, or press and hold one before the snap' },

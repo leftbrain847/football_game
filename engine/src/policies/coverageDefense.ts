@@ -14,7 +14,8 @@ import { compareIds, diskOf, isActiveDefender, type Assignment, type Stone, type
 import type { SteerCommand } from '../sim/steering';
 import type { DefensePolicy } from './defensePolicy';
 import { preSnapSpot, readDelay } from '../sim/next/ps_line';
-import { planZones, zoneCommand, type ZonePlan } from '../sim/next/cv_match';
+import { planZones, zoneBreak, zoneCommand, type ZonePlan } from '../sim/next/cv_match';
+import { eyesOn } from '../sim/next/cv_eyes';
 
 type Seen = Observation['offense'][number];
 
@@ -381,7 +382,11 @@ function liveCommand(d: Stone, a: Assignment, seen: Observation, state: PlayStat
   // Each defender sees the throw on its own clock: underneath ones read the QB, deep ones are later but range further.
   const br = throwBreak(d, a, lane, state, config), inLane = br.inLane;
   const ball = observedAt(state, br.reactMs).ball;
-  if (ball.status === 'inFlight' && (distance(d.pos, ball.to) <= br.rangeYds || inLane(ball.to))) {
+  // Next gameplay: a zone man reading the passer breaks on his own clock (`next.cv.eyes`, sim/next/cv_eyes.ts).
+  const reads = !!plan && eyesOn(config) && a.type === 'zone' && !(a.deep && poacher(a, lane, config));
+  const broke = reads && a.type === 'zone' ? zoneBreak(d, a, inLane, state, speed, config) : null;
+  if (broke) return broke;
+  if (!reads && ball.status === 'inFlight' && (distance(d.pos, ball.to) <= br.rangeYds || inLane(ball.to))) {
     return { type: 'seek', point: ball.to, speed, arrive: config.defense.ballBreak.arrive };
   }
   if (a.type === 'man') {
@@ -523,7 +528,8 @@ function tellOf(state: PlayState, view: Observation, shown: Record<string, Assig
 function bitten(d: Stone, state: PlayState, config: ResolvedConfig, boxId: string | undefined): boolean {
   if (state.call.type !== 'pass' || state.ball.status !== 'held' || state.yac) return false;
   const fake = d.role === 'LB' && state.call.fake ? config.plays.biteMs : 0;
-  const blitz = boxId !== undefined && (d.role === 'LB' || d.id === boxId) ? config.defense.runBlitz.biteMs : 0;
+  // Given a job at the line (`next.ps`), a run blitz's men do that instead; a fake still fools him.
+  const blitz = !d.job && boxId !== undefined && (d.role === 'LB' || d.id === boxId) ? config.defense.runBlitz.biteMs : 0;
   const ms = Math.max(fake, blitz);
   if (ms <= 0) return false;
   const elapsed = state.timeMs - (state.snapTimeMs ?? state.timeMs);
@@ -572,7 +578,7 @@ export const coverageDefense: DefensePolicy = {
     // Pattern matching underneath: the receivers shared out once for the whole unit (as the slowest common read sees them).
     const matched = live && config.defense.match.enabled ? matchUnderneath(state, view, assignments, config) : null;
     const shift = matched ? launchShiftOf(state, view, config) : 0;
-    const plan = live && !state.yac && state.call.type === 'pass' && config.next.cv.enabled ? planZones(state, view, assignments, launchShiftOf(state, view, config), config, steered) : null;
+    const plan = live && !state.yac && state.call.type === 'pass' && config.next.cv.enabled ? planZones(state, view, assignments, observedAt(state, config.defense.reactionDelayMs), config, steered) : null;
     const lanes = live ? deepLanes(state, assignments, config) : null;
     const carried = lanes ? carryDeep(state, view, assignments, lanes, config) : null;
     const carriedIds = new Set(carried?.values() ?? []);
@@ -582,7 +588,7 @@ export const coverageDefense: DefensePolicy = {
       if (d.side !== 'defense' || steered?.(d.id)) continue;
       const a = assignments[d.id];
       // Walked up before the snap (`next.ps`): showing blitz, or a blitzer's tell.
-      const up = live ? null : preSnapSpot(d, state, () => rushersOf(state, config), config);
+      const up = live ? null : preSnapSpot(d, state, () => rushersOf(state, config), config, a?.type === 'zone');
       const speed = diskParams(config, d).maxSpeed * config.defense.speedMultiplier * (rotating ? disguise.rotationSpeed : 1);
       if (up) {
         commands[d.id] = { type: 'seek', point: up, speed, arrive: true };
