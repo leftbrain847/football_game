@@ -145,6 +145,6 @@ describe('the marks on the turf', () => {
     expect(op(0.25)).toBeCloseTo(op(1) / 4);
   });
   it('a lane shorter than a chevron leaves that chevron out', () => {
-    expect(drawn(shown({ lane: { heading: { x: 0, y: 1 }, yds: 3, show: 1 } }))).toHaveLength(2);
+    expect(drawn(shown({ lane: { heading: { x: 0, y: 1 }, yds: 2, show: 1 } }))).toHaveLength(2);
   });
 });

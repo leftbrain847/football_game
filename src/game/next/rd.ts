@@ -95,10 +95,10 @@ export const DEFAULT_READ_LOOK: ReadLook = {
   edge: '#10151d',
   opacity: 0.85,
   edgeOpacity: 0.45,
-  maxGrow: 1.6,
-  late: { from: 3.2, to: 1.3, widthM: 0.09 },
-  lane: { atYds: [2.2, 3.4, 4.6], sizeM: 0.42 },
-  threat: { aheadM: 0.75, sizeM: [0.4, 0.62] },
+  maxGrow: 1.8,
+  late: { from: 3.2, to: 1.3, widthM: 0.16 },
+  lane: { atYds: [1.9, 3, 4.1], sizeM: 0.75 },
+  threat: { aheadM: 1.1, sizeM: [0.7, 1.05] },
 };
 
 export interface LateRead { receiverId: string; /** Time left, 1 = just warned, 0 = shut. */ left: number }
