@@ -33,13 +33,13 @@ export const BEAST = {
   // tones: colours a part can have. mix: how far from the side's own colour towards `to`. grain: drawn as wood. 'team' is the pure colour.
   tones: {
     team: { mix: 0, to: '#ffffff', rough: 0.42 },
-    wood: { mix: 0.88, to: '#8a6f4a', rough: 0.68, grain: true },
-    wood_pale: { mix: 0.88, to: '#ab8d60', rough: 0.68, grain: true },
-    wood_dark: { mix: 0.88, to: '#5a4530', rough: 0.7, grain: true },
+    wood: { mix: 0.96, to: '#8a6f4a', rough: 0.68, grain: true },
+    wood_pale: { mix: 0.96, to: '#ab8d60', rough: 0.68, grain: true },
+    wood_dark: { mix: 0.96, to: '#5a4530', rough: 0.7, grain: true },
     iron: { mix: 0.9, to: '#2b2d32', rough: 0.42 },
-    rope: { mix: 0.86, to: '#b7a37c', rough: 0.8 },
+    rope: { mix: 0.94, to: '#b7a37c', rough: 0.8 },
     stone: { mix: 0.74, to: '#c3beb2', rough: 0.7 },
-    hide: { mix: 0.76, to: '#b79a72', rough: 0.72 },
+    hide: { mix: 0.9, to: '#b79a72', rough: 0.72 },
     bronze: { mix: 0.97, to: '#a87f38', rough: 0.36 },   // new tones go last: packed shapes hold a tone's number
   },
 };
