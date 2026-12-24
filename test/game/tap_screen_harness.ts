@@ -15,7 +15,9 @@ import type { PlayState, PlayerInput } from '../../engine/src';
 const recorded = vi.hoisted(() => ({
   sent: [] as unknown[],
   /** Every step the screen took: the state it started from and what it was handed. */
-  steps: [] as { state: unknown; inputs: unknown[] }[],
+  steps: [] as { state: unknown; inputs: unknown[]; at: number; out: unknown }[],
+  /** Set to be told what each frame draws: the two views the field blends, how far between them, and what goes over it. */
+  onDraw: null as null | ((prev: unknown, curr: unknown, alpha: number, overlay: unknown) => void),
   camera: null as unknown,
   config: null as unknown,
   pad: null as unknown,
@@ -104,9 +106,10 @@ vi.mock('../../engine/src', async (original) => {
     ...real,
     step: (s: PlayState, inputs: PlayerInput[], c: Parameters<typeof real.step>[2]) => {
       rec.sent.push(...inputs);
-      rec.steps.push({ state: s, inputs: [...inputs] });
+      const out = real.step(s, inputs, c);
+      rec.steps.push({ state: s, inputs: [...inputs], at: performance.now(), out });
       rec.config = c;
-      return real.step(s, inputs, c);
+      return out;
     },
   };
 });
@@ -184,9 +187,10 @@ vi.mock('../../src/client/game/world', () => ({
       return dom.anything({
         // Whose ball it is, as `World.setPlay` is told: their ball is drawn the other way.
         setPlay: (_view: unknown, o: 0 | 1) => { offense = o; },
-        frame: (view: { offense?: 0 | 1 }, curr: { tick: number; events: { type: string }[] }) => {
+        frame: (view: { offense?: 0 | 1 }, curr: { tick: number; events: { type: string }[] }, alpha: number, _dtS: number, overlay: unknown) => {
           offense = view?.offense ?? offense;
           rec.drawn.push({ tick: curr.tick, events: curr.events });
+          rec.onDraw?.(view, curr, alpha, overlay);
         },
         screenPoint: point,
         screenAt: (camera: InstanceType<typeof THREE.PerspectiveCamera>, at: { x: number; y: number }, w: number, h: number) => point(camera, at, 1, w, h).at,
@@ -266,6 +270,7 @@ beforeEach(() => {
 afterEach(() => {
   stop();
   rec.cover = 0;
+  rec.onDraw = null;
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
