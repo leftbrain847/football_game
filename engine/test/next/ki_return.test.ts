@@ -177,9 +177,9 @@ describe('played returns', () => {
     const punts = run(puntSpec);
     expect(punts.mean).toBeGreaterThan(on.specialTeams.punt.returnYds - 2.5);
     expect(punts.mean).toBeLessThan(on.specialTeams.punt.returnYds + 2.5);
-    // Long enough to play: the median punt return runs about 3 s.
-    expect(punts.secs).toBeGreaterThan(2.4);
-    expect(punts.secs).toBeLessThan(3.8);
+    // Long enough to play: the median punt return runs about 1.8 s.
+    expect(punts.secs).toBeGreaterThan(1.6);
+    expect(punts.secs).toBeLessThan(3);
     expect(punts.short).toBeGreaterThan(20);
     expect(punts.long).toBeGreaterThan(5);
     expect(punts.tds).toBeLessThanOrEqual(4);
@@ -188,6 +188,54 @@ describe('played returns', () => {
     expect(kicks.endOwn).toBeLessThan(on.specialTeams.kickoff.returnStartYds + 4);
     expect(kicks.tds).toBeLessThanOrEqual(6);
   }, 30000);
+});
+
+describe('played returns: a punt struck by hand', () => {
+  const series: SeriesState = { ...startSeries(on), drive: { ...startSeries(on).drive, offense: 0, yardsToGoal: 70 } };
+  const struckBy = (power: number, aim: number): ResolvedConfig => resolveConfig(DEFAULT_GAME_CONFIG, ON, { next: { ki: { press: { power, aim } } } });
+
+  it('is fielded where it came down, and one that went out is never returned', () => {
+    let returns = 0, out = 0;
+    for (const aim of [-1, -0.6, -0.2, 0, 0.3, 0.7, 1]) {
+      const config = struckBy(1, aim);
+      for (let seed = 1; seed <= 40; seed++) {
+        const f = fieldPunt(series, config, seed);
+        const { struck } = punt(series, config, seed);
+        expect(struck).toBeDefined();
+        if (struck!.outOfBounds) {
+          out++;
+          expect(f.outcome).not.toBe('return');
+          expect(returnable(series, config, seed)).toBe(false);
+        }
+        if (f.outcome !== 'return') continue;
+        returns++;
+        expect(f.spec.catchX).toBeCloseTo(Math.max(2, Math.min(config.sport.field.widthYds - 2, struck!.landX)));
+        expect(f.spec.grossYds).toBeCloseTo(struck!.grossYds);
+      }
+    }
+    expect(returns).toBeGreaterThan(20);
+    expect(out).toBeGreaterThan(20);
+  });
+
+  it('the return play itself carries no press, whatever layers came before', () => {
+    const config = struckBy(0.9, 0.5);
+    const f = [1, 2, 3, 4, 5, 6, 7, 8].map((seed) => fieldPunt(series, config, seed)).find((x) => x.outcome === 'return');
+    expect(f).toBeDefined();
+    if (f?.outcome !== 'return') return;
+    const r = returnSetup(f.spec, config)!;
+    const played = resolveConfig(DEFAULT_GAME_CONFIG, ON, { next: { ki: { press: { power: 0.9, aim: 0.5 } } } }, r.layer);
+    expect(played.next.ki.press).toBeNull();
+    expect(played.next.ki.returns.play).not.toBeNull();
+    // And a struck kick's config asks for no return.
+    expect(config.next.ki.returns.play).toBeNull();
+  });
+
+  it('gathering the punt slows him for under half a second and no more', () => {
+    const { state } = lineUp(puntSpec(4));
+    expect(state.yac!.armSlow!.untilMs - state.timeMs).toBeLessThanOrEqual(450);
+    expect(state.yac!.armSlow!.factor).toBeGreaterThanOrEqual(0.5);
+    expect(lineUp(kickSpec(4)).state.yac!.armSlow).toBeUndefined();
+  });
 });
 
 describe('played returns: the series', () => {
