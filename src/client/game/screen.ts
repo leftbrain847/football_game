@@ -2392,8 +2392,6 @@ export function runGame(
   }
 
   function enter(s: Stage): void {
-    // Whatever brought it (the replay's end, a skip, Sim ▸▸ from the menu): a replay never outlives its result.
-    replayer?.stop();
     // Any stage entered is a new snap (yours, theirs, watched, after a kick or a change of sides) unless Change play
     // brought you back to this snap's picker: only then does a flip hold (src/game/flip.ts `flipOnEnter`).
     flip = flipOnEnter(flip, recalled);
@@ -2492,6 +2490,8 @@ export function runGame(
    * played in it; Continue goes on to `s`. Watching passes the quarter over; the tutorial and reps have no clock.
    */
   function quarterCardBefore(s: Stage): boolean {
+    // First thing on any stage entered (`enter`): whatever brought it, a replay never outlives its result.
+    replayer?.stop();
     if (!game.clock || tut || repRun || !(s.kind === 'call' || s.kind === 'final' || (s.kind === 'theirs' && s.step === 'call'))) return false;
     const q = endedQuarter(game.clock, qrShown);
     if (q === null) return false;
