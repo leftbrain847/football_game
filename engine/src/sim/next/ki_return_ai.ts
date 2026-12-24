@@ -75,7 +75,7 @@ export const kiReturnBlockers: AfterCatchPolicy = {
       const spot = (b: Stone): { x: number; y: number } => {
         const speed = diskParams(config, b).maxSpeed;
         const p = pursuitPoint(b.pos, d.pos, d.vel, speed, config);
-        return { x: p.x + ux * lead, y: Math.min(p.y + uy * lead, ball.pos.y + B.cushionYds) };
+        return { x: p.x + ux * lead, y: Math.max(ball.pos.y + B.minAheadYds, Math.min(p.y + uy * lead, ball.pos.y + B.cushionYds)) };
       };
       let pick = 0, best = Number.POSITIVE_INFINITY;
       for (let i = 0; i < free.length; i++) {
@@ -90,9 +90,11 @@ export const kiReturnBlockers: AfterCatchPolicy = {
       const b = free.splice(pick, 1)[0]!;
       const speed = diskParams(config, b).maxSpeed;
       const s = spot(b);
-      // Close: straight into him. Else to the spot, slowing onto it to wait for him.
-      const close = det.hypot(b.pos.x - d.pos.x, b.pos.y - d.pos.y) <= B.leadYds * 2;
-      out[b.id] = close ? { type: 'seek', point: d.pos, speed, arrive: false } : { type: 'seek', point: s, speed, arrive: true };
+      // Close, or his man nearly on the runner: straight at him. Else to the spot, slowing onto it to wait while the runner is well behind.
+      const close = det.hypot(b.pos.x - d.pos.x, b.pos.y - d.pos.y) <= B.leadYds * 2 || d.pos.y - ball.pos.y < B.minAheadYds;
+      out[b.id] = close
+        ? { type: 'seek', point: pursuitPoint(b.pos, d.pos, d.vel, speed, config), speed, arrive: false }
+        : { type: 'seek', point: s, speed, arrive: b.pos.y - ball.pos.y > B.cushionYds };
     }
     // Nobody left to take: out in front of him.
     free.forEach((b, i) => {
