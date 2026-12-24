@@ -10,7 +10,7 @@ export interface QbCueConfig {
   set: { color: string; opacity: number };
   /** About to be hit: from this much of a hit, this color. */
   hit: { from: number; color: string; opacity: number };
-  /** The coach's notes that beat this one: the read was the mistake, not the feet. */
+  /** The coach's notes that beat this one: the read was the mistake, or his hands were, not the feet. */
   readFirst: readonly CoachKey[];
   /** After a miss, what to fix (only the ways that pull a ball off line). */
   words: Partial<Record<Platform, string>>;
@@ -19,7 +19,7 @@ export interface QbCueConfig {
 export const DEFAULT_QB_CUE: QbCueConfig = {
   set: { color: '#8dffb0', opacity: 0.75 },
   hit: { from: 0.35, color: '#ffb347', opacity: 0.95 },
-  readFirst: ['picked', 'lateThrow', 'coverage'],
+  readFirst: ['picked', 'lateThrow', 'coverage', 'dropped'],
   words: {
     run: 'Thrown on the run: set your feet first',
     across: 'Thrown across your body: turn or set first',
