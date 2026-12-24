@@ -220,6 +220,7 @@ import { backBy, cameraView, carryShift, drawnView, drawShift, endRep, OKLAHOMA,
 import { ageOf, DEFAULT_MILESTONE_CONFIG, figureBodiesOf, jerseysOf, kickersOf, milestoneText, pickMilestone, shortName, snapMilestones, withoutPlayers, type GameBox, type GameMilestones, type Milestone, type PlayerId, type Position, type TeamLineup } from '../../franchise';
 import { axisOfPlay, difficultyLayer, edgeOf, guideOpacity, type DifficultySide } from '../../game/difficulty';
 import { runHoleDots, type RunHoleDot } from '../../game/run_guide';
+import { AdMemory } from '../../game/next/ad_plan';
 import { sideWords, thumbSides, thumbsLine } from '../../game/two_thumbs';
 import { POCKET_IDLE, pocketStep, pocketTick, type PocketStickState } from '../../game/pocket_stick';
 import { DEFAULT_SLING_RING, ringGeometry, ringPull } from '../../game/sling_ring';
@@ -1242,6 +1243,8 @@ export function runGame(
   // Next gameplay (src/game/next/): the same snaps as run realism; never where scores are shared at one level.
   let nextGame = shared ? DEFAULT_NEXT_SETTINGS : loadNext(diffStore);
   field.setMovement(drawHas(nextGame, 'mo'));
+  // Smarter defense (lane AD): what it has seen you call this game. Read only while its switch is on.
+  const adMemory = new AdMemory();
   const realismLayers = (): DeepPartial<LayeredConfig>[] => {
     const l = runRealismLayer(realism);
     return [...(Object.keys(l).length ? [l] : []), ...nextLayers(nextGame)];
@@ -2200,7 +2203,10 @@ export function runGame(
     } else hud.controls(...(car ? [hud.routeChips('', [], null, () => {}, () => {}, undefined, callout, car)] : []));
     // Where the d-pad calls plays, the call is named (it changes under your thumb), and ⇄ when it is flipped.
     const called = canFlip() ? `${playName(lg ? (lgPick ?? playId) : playId)}${flip ? ' ⇄' : ''} · ` : '';
-    hint(called + (pbHint(curr, cfg(), pbGuide()) ?? (lineCallsOn() && curr.call.type === 'pass' && yourPlays > 0 ? LC.words.hintPass : curr.call.type === 'run' ? 'Tap HIKE · then steer with the run stick' : throwControl === 'tap' ? 'Tap HIKE · then tap the field or a dot to throw · hold for a bullet · tap a receiver for routes' : throwControl === 'flick' ? 'Tap HIKE · then flick from the throw stick · tap a receiver for routes' : 'Tap HIKE · then pull back to throw · tap a receiver for routes')));
+    const read = adMemory.words();
+    // The help fades after a few plays; what the defense is sitting on doesn't.
+    if (read && yourPlays >= C.hintPlays && !tut && !watching) hud.setHint(read);
+    else hint((read ? `${read} · ` : '') + called + (pbHint(curr, cfg(), pbGuide()) ?? (lineCallsOn() && curr.call.type === 'pass' && yourPlays > 0 ? LC.words.hintPass : curr.call.type === 'run' ? 'Tap HIKE · then steer with the run stick' : throwControl === 'tap' ? 'Tap HIKE · then tap the field or a dot to throw · hold for a bullet · tap a receiver for routes' : throwControl === 'flick' ? 'Tap HIKE · then flick from the throw stick · tap a receiver for routes' : 'Tap HIKE · then pull back to throw · tap a receiver for routes')));
   }
 
   // --- the flow -----------------------------------------------------------------------------------------------------
@@ -2219,8 +2225,12 @@ export function runGame(
     else if (repRun) np = repSnap(base, repSpec(yourCall), repN, [...extra, ...paceLayers(), ...realismLayers()]);
     else if (lg && lgNext) np = lgNext;
     else {
+      // A new game: the defense has seen nothing yet.
+      if (game.series.plays === 0) adMemory.clear();
       const aiSnap = aiSnapOf(game, base, callers(), aiPlay, yourOffense);
-      np = stamina.lineUp((more) => nextPlay(game, base, yourCall, lineups, [...(watching ? realismLayers() : [...extra, ...paceLayers(), ...realismLayers()]), ...skyLayers(skyNow(), game.series.drive.offense, base), ...more], watching, aiSnap), game);
+      const layers = [...(watching ? realismLayers() : [...extra, ...paceLayers(), ...realismLayers()]), ...skyLayers(skyNow(), game.series.drive.offense, base)];
+      const up = (defense = aiSnap.defense, last: readonly DeepPartial<LayeredConfig>[] = []) => stamina.lineUp((more) => nextPlay(game, base, yourCall, lineups, [...layers, ...more, ...last], watching, defense ? { ...aiSnap, defense } : aiSnap), game);
+      np = watching ? up() : adMemory.lineUp(up(), (n) => n, base, up);
     }
     stamina.begin();
     paceNow = 'free';
@@ -2663,7 +2673,8 @@ export function runGame(
   function callout(text: string): void {
     hud.setHint(text);
     window.clearTimeout(calloutTimer);
-    calloutTimer = window.setTimeout(() => hud.setHint(''), D.calloutMs);
+    // Back to what the defense is sitting on, if you're still at the line.
+    calloutTimer = window.setTimeout(() => hud.setHint(stage.kind === 'presnap' && !tut && !watching ? (adMemory.words() ?? '') : ''), D.calloutMs);
   }
 
   /** The big action button (the bottom corner away from the run stick), labelled for the moment. */
@@ -2703,7 +2714,8 @@ export function runGame(
       // A league game: the play your staff runs for this card (an engine play, or your design in its book), you as the
       // passer and your layers; or a word that it can't (a play not in the book) and the picker stays.
       // A named non-back adds the carrier layer; every other snap lines up with the screen's own layers, as before.
-      const l = carrierLayers(carrier?.role ?? null, carrierIdOf(designOf(id)?.program)).length ? lg.lineUp({ play: id, flip }, carrierLeagueLayers) : lg.lineUp({ play: id, flip }, leagueLayers);
+      const g = lg, layersFor = carrierLayers(carrier?.role ?? null, carrierIdOf(designOf(id)?.program)).length ? carrierLeagueLayers : leagueLayers;
+      const l = adMemory.lineUp(g.lineUp({ play: id, flip }, layersFor), (x) => (x && 'ov' in x ? x.next : null), base, (against, last) => g.lineUp({ play: id, flip, against, last }, layersFor));
       if (!l || isRefused(l) || !('ov' in l)) {
         const why = isRefused(l) ? l.refused : 'No snap to call';
         callout(why);
@@ -3287,6 +3299,7 @@ export function runGame(
   function finishYourLeaguePlay(l: YourLineup, state: PlayState): PlayRecord {
     const g = lg!, before = game;
     lgMine = null;
+    if (np.offense === 0) adMemory.saw(state, tape, np, playId);
     // The quarter report counts the scrimmage snaps you played, by the quarter they were in.
     if (game.clock) {
       const after = applyPlay(game.series, state, cfg(), tape);
@@ -3340,6 +3353,7 @@ export function runGame(
       mileSeen.push(...hits);
       mileNow = pickMilestone(hits, M.followed);
     }
+    if (np.offense === 0 && !watching && !game.try && !tut && !repRun) adMemory.saw(state, tape, np, playId);
     game = res.game;
     return res.record;
   }

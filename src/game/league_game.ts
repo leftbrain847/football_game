@@ -160,9 +160,10 @@ export const isRefused = (x: unknown): x is Refused => !!x && typeof x === 'obje
 
 /**
  * What you call on a snap you play: your play on your ball (a picker id), flipped or not (`flip`:
- * src/game/flip.ts, your ball only), your call on theirs.
+ * src/game/flip.ts, your ball only), your call on theirs. On your ball `against` is the call the defense makes once it
+ * has read you, and `last` the layers it plays it with, after every other (src/game/next/ad_plan.ts; absent: its own).
  */
-export interface YourSnap { play?: string; flip?: boolean; defense?: DefenseCall }
+export interface YourSnap { play?: string; flip?: boolean; defense?: DefenseCall; against?: DefenseCall; last?: readonly DeepPartial<LayeredConfig>[] }
 
 /**
  * The screen's own layers on a snap you play, by the kind of play the offense runs and your side of the ball: your
@@ -328,11 +329,12 @@ export class LeagueGame {
         if (isRefused(id)) return id;
         ov.play = id;
       }
+      if (you.against) ov.against = you.against;
     } else if (you.defense) ov.defense = you.defense;
     const called = this.tryPeek(ov);
     if (!called || isRefused(called) || called.kind !== 'snap') return called;
     const type = called.snap.config.plays.entries.find((p) => p.id === called.snap.playId)?.type;
-    const layers = [...(offense ? [YOU_PLAY, ...flipLayers(!!you.flip)] : []), ...layersFor(type, offense ? 'offense' : 'defense', called)].filter((l) => Object.keys(l).length > 0);
+    const layers = [...(offense ? [YOU_PLAY, ...flipLayers(!!you.flip)] : []), ...layersFor(type, offense ? 'offense' : 'defense', called), ...(offense ? (you.last ?? []) : [])].filter((l) => Object.keys(l).length > 0);
     if (layers.length) ov.layers = layers;
     const p = layers.length ? this.tryPeek(ov) : called;
     if (!p || isRefused(p) || p.kind !== 'snap') return p;
