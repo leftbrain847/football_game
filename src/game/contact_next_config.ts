@@ -32,6 +32,8 @@ export interface BlocksConfig {
   blockerLeashM: number;
   /** The blocker's stagger fades into his own pick over this long, s, his root moving under his body as it does. */
   shedOutS: number;
+  /** The part of 3d_engine's bk_shed clip, s, over which his steps carry his body off his root. */
+  shedStepS: [number, number];
   /** Pancake: only a lock the whistle ends, this old (s), driven back at least this fast (m/s)… */
   pancakeMinS: number;
   pancakeMinMps: number;
@@ -58,6 +60,7 @@ export const DEFAULT_BLOCKS: BlocksConfig = {
   shedderLeashM: 0.9,
   blockerLeashM: 2.2,
   shedOutS: 0.2,
+  shedStepS: [0.3, 0.8],
   pancakeMinS: 0.4,
   pancakeMinMps: 0.9,
   pancakeBallYds: 4,
@@ -124,6 +127,8 @@ export interface ContactNextConfig {
     upMaxS: number;
     /** How long 3d_engine fades into a get-up (its action's `fade`), s. */
     fadeS: number;
+    /** A man standing too close steps out of the pile's way at most this fast, world m/s. */
+    clearMps: number;
     /** After a big hit, a sack or a touchdown: up to `men` teammates within `yds` (yd) celebrate, from `fromS` after the whistle, `eachS` apart. */
     cheer: { men: number; yds: number; fromS: number; eachS: number };
   };
@@ -148,5 +153,5 @@ export const DEFAULT_CONTACT_NEXT: ContactNextConfig = {
   blocks: DEFAULT_BLOCKS,
   steps: { landMps: 11, landMaxMps: 13, gainMps: 2.5, minMps: 5, topMps: 10.5, turnS: 0.15 },
   fromS: { fall_back: 0.1 },
-  whistle: { enabled: false, lieS: 0.15, eachS: 0.25, upRate: 2.2, upMaxS: 1.4, fadeS: 0.15, cheer: { men: 2, yds: 9, fromS: 0.5, eachS: 0.35 } },
+  whistle: { enabled: false, lieS: 0.15, eachS: 0.25, upRate: 2.2, upMaxS: 1.4, fadeS: 0.15, clearMps: 2, cheer: { men: 2, yds: 9, fromS: 0.5, eachS: 0.35 } },
 };

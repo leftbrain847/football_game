@@ -30,7 +30,7 @@ import {
 } from '../../game/motion_pick';
 import { beatenAfter, nextContactsOf, wrapOf, type BeatenMemory } from '../../game/contact_next';
 import { Blocks } from './contact_blocks';
-import { Drags, placeExtras, type Extra } from './contact_gang';
+import { Drags, placeExtras, toward, type Extra } from './contact_gang';
 import { lungeIn, rootUnder, runBack } from './contact_steps';
 import { cheersFor, placeUp, type Cheer, type Lying } from './contact_whistle';
 import type { ContactExtra, ContactPair, PlayerKit, Root2 } from './players';
@@ -135,6 +135,8 @@ export class Contacts {
   private overS = 0;
   /** Lane AN: men a contact put down who are back on their feet. */
   private risen = new Set<string>();
+  /** Lane AN: how far each man standing by the pile has been eased out of it (world m). */
+  private stoodOff = new Map<string, { x: number; z: number }>();
   private beaten: BeatenMemory = {};
   /** The players at the last tick read (lane AN: how fast each was coming in). */
   private before = new Map<string, RenderView['players'][number]>();
@@ -175,6 +177,7 @@ export class Contacts {
     this.cheers = [];
     this.overS = 0;
     this.risen.clear();
+    this.stoodOff.clear();
     this.beaten = {};
     this.before.clear();
   }
@@ -255,7 +258,7 @@ export class Contacts {
         this.blocks.events(view.events, sim, N.blocks);
         const td = view.events.find((e) => e.type === 'touchdown'), big = r.contacts.find((c) => c.holds === 'both' && ((c.hit && !this.drags.holds(c.aId)) || c.sack));
         const hero = td ? td.scorerId : big?.aId;
-        if (hero && N.whistle.enabled) this.cheers = cheersFor(view, hero, new Set(r.contacts.flatMap((c) => (c.kind === 'block' ? [] : [c.aId, c.bId, ...(c.join ?? []).map((m) => m.id), ...(c.pile ?? []).map((m) => m.id)]))), N.whistle);
+        if (hero && N.whistle.enabled) this.cheers = cheersFor(view, hero, new Set([...this.runs.flatMap((x) => x.members.map((m) => m.id)), ...r.contacts.flatMap((c) => (c.kind === 'block' ? [] : [c.aId, c.bId, ...(c.join ?? []).map((m) => m.id), ...(c.pile ?? []).map((m) => m.id)]))]), N.whistle);
       }
       for (const c of r.contacts) {
         // A dragging man is in one contact at a time: a block waits; anything else takes him from where he is drawn.
@@ -359,7 +362,8 @@ export class Contacts {
             if (st.stage === 'done') return false;
             m.releaseS = releaseS;
             if (lying) this.risen.add(m.id);
-            out.set(m.id, { root: mix(m.last ?? placed[m.who], s, ease(st.k)), force: null });
+            // Up by the whistle, he stays up: the sim's last tick may still have him falling.
+            out.set(m.id, { root: mix(m.last ?? placed[m.who], s, ease(st.k)), force: lying && view.phase !== 'live' && this.pick.next?.enabled && this.pick.next.whistle.enabled ? { action: 'idle' } : null });
             return true;
         }
       });
@@ -423,7 +427,13 @@ export class Contacts {
     if (circles.length > 0 && w > 0)
       for (const [id, s] of sim) {
         if (out.has(id)) continue;
-        const c = clearOf(s, circles, this.timing.clearM, w * w * (3 - 2 * w));
+        let c = clearOf(s, circles, this.timing.clearM, w * w * (3 - 2 * w));
+        if (this.pick.next?.enabled && this.pick.next.whistle.enabled) {
+          // He steps out of the way of men getting up; he isn't pushed along with them.
+          const o = toward(this.stoodOff.get(id) ?? { x: 0, z: 0 }, { x: c.x - s.x, z: c.z - s.z }, this.pick.next.whistle.clearMps * dtS);
+          this.stoodOff.set(id, o);
+          c = { x: s.x + o.x, z: s.z + o.z };
+        }
         if (c.x !== s.x || c.z !== s.z) out.set(id, { root: { x: c.x, z: c.z, heading: s.heading }, force: null });
       }
     // A beaten man who has got up by the whistle stays up, though the sim's last tick still has him out of the play.
