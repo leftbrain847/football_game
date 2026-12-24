@@ -75,8 +75,8 @@ function onLine(p: Vec, from: Vec, to: Vec): Vec {
   return { x: from.x + dx * t, y: from.y + dy * t };
 }
 
-/** How each zone defender plays the passer's eyes this tick. */
-export function planEyes(state: PlayState, seen: Observation, assignments: Record<string, Assignment>, config: ResolvedConfig, steered?: (id: string) => boolean): EyesPlan {
+/** How each zone defender plays the passer's eyes this tick; `from`: where they see him. */
+export function planEyes(state: PlayState, seen: Observation, assignments: Record<string, Assignment>, config: ResolvedConfig, steered?: (id: string) => boolean, from: Vec | undefined = holder(state)?.pos): EyesPlan {
   const E = config.next.cv.eyes;
   const looks = noteLook(state, config);
   const lean = new Map<string, Vec>();
@@ -84,7 +84,7 @@ export function planEyes(state: PlayState, seen: Observation, assignments: Recor
   let near = E.jumpReachYds, first: { id: string; at: string } | null = null;
   const qb = holder(state);
   // Thrown: each man keeps leaning as he was until he sees it (`sawThrow`): the throw itself is no tell.
-  if (!qb) return { lean: new Map(Object.entries(state.defense.cv?.lean ?? {})), jump: state.defense.cv?.jump ?? {}, looks };
+  if (!qb || !from) return { lean: new Map(Object.entries(state.defense.cv?.lean ?? {})), jump: state.defense.cv?.jump ?? {}, looks };
   for (const d of state.disks) {
     const a = assignments[d.id];
     if (!a || a.type !== 'zone' || !isActiveDefender(d) || steered?.(d.id)) continue;
@@ -96,14 +96,14 @@ export function planEyes(state: PlayState, seen: Observation, assignments: Recor
     const most = (a.deep ? E.deepLeanYds : E.leanYds) * share;
     if (typeof look.at === 'number') {
       // The far side comes over; the men already on that side stay home and wait for the throw.
-      if (most > 0 && (d.pos.x - qb.pos.x) * look.at < E.homeYds) lean.set(d.id, { x: look.at * most, y: 0 });
+      if (most > 0 && (d.pos.x - from.x) * look.at < E.homeYds) lean.set(d.id, { x: look.at * most, y: 0 });
       if (!a.deep && look.heldMs >= E.stareMs) jump[d.id] = look.at;
       continue;
     }
     const target = seen.offense.find((o) => o.id === look.at);
     if (!target) continue;
     // Deep: across, toward the man he looks at. Underneath: into the line of the throw, never downhill to it.
-    const line = onLine(d.pos, qb.pos, target.pos);
+    const line = onLine(d.pos, from, target.pos);
     const to = a.deep ? { x: target.pos.x, y: d.pos.y } : { x: line.x, y: Math.max(d.pos.y, line.y) };
     const off = { x: to.x - d.pos.x, y: to.y - d.pos.y };
     const far = det.hypot(off.x, off.y);

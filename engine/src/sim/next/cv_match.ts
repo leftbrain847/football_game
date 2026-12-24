@@ -124,7 +124,7 @@ export function planZones(state: PlayState, seen: Observation, assignments: Reco
   deep.sort((a, b) => compareIds(a.d.id, b.d.id));
   const had = state.defense.cv?.has ?? {}, ran = state.defense.cv?.carry ?? [];
   const has = new Map<string, string | null>();
-  const eyes = eyesOn(config) ? planEyes(state, seen, assignments, config, steered) : null;
+  const eyes = eyesOn(config) ? planEyes(state, seen, assignments, config, steered, qbAt) : null;
   // On their men while the passer runs around, the underneath zones aren't watching his eyes.
   if (eyes && plaster && state.ball.status === 'held') for (const { d } of under) { eyes.lean.delete(d.id); delete eyes.jump[d.id]; }
   const memory: CvMemory = { has: {}, carry: [], looks: eyes?.looks ?? [], jump: eyes?.jump ?? {}, lean: {}, ...(plaster ? { out: true as const } : {}) };
@@ -302,7 +302,7 @@ function matchCommand(d: Stone, a: ZoneAssignment, plan: ZonePlan, id: string | 
   const mine = id === null ? undefined : seen.offense.find((o) => o.id === id);
   if (!mine) {
     // No guarding grass: into the throwing lane of the nearest threat, but only so far off his spot.
-    const qb = passerOf(state);
+    const from = plan.passer;
     let threat: Vec | null = null, best = Infinity;
     for (const r of seen.offense) {
       const p = now(r, seen, state);
@@ -311,8 +311,8 @@ function matchCommand(d: Stone, a: ZoneAssignment, plan: ZonePlan, id: string | 
       if (far < best) { best = far; threat = p; }
     }
     if (plan.attacks === d.id && plan.passer) return { type: 'seek', point: plan.passer, speed, arrive: false };
-    if (!threat || !qb) return { type: 'seek', point: at, speed, arrive: true };
-    const lane = { x: threat.x + (qb.pos.x - threat.x) * M.laneShare, y: threat.y + (qb.pos.y - threat.y) * M.laneShare };
+    if (!threat || !from) return { type: 'seek', point: at, speed, arrive: true };
+    const lane = { x: threat.x + (from.x - threat.x) * M.laneShare, y: threat.y + (from.y - threat.y) * M.laneShare };
     const off = { x: lane.x - at.x, y: lane.y - at.y };
     const share = Math.min(1, M.squeezeYds / Math.max(1e-6, length(off)));
     return { type: 'seek', point: { x: at.x + off.x * share, y: Math.max(at.y, at.y + off.y * share) }, speed, arrive: true };
