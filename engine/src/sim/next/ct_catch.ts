@@ -146,10 +146,12 @@ function bendWanted(me: Stone, plan: CatchPlan, ball: Extract<PlayState['ball'],
 
 /**
  * Where the ball is drawn, `pos` being where it is: a pass in the air bent to his hands (`catchDraw.bend`), and a pass that
- * has just hit the ground where that flight came down, so it never hops back. Drawing only.
+ * has just hit the ground where that flight came down, so it never hops back. Picked off, it is in the hands that took it. Drawing only.
  */
 export function drawnBallPos(state: PlayState, pos: Vec): Vec {
   const ball = state.ball, bend = state.catchDraw?.bend;
+  const taker = bend && ball.status === 'dead' && state.result?.kind === 'defenderWins' && state.result.reason === 'arrival' ? diskOf(state.disks, state.result.winnerId ?? '') : undefined;
+  if (taker) return { ...taker.pos };
   const his = ball.status === 'inFlight' ? state.catchDraw?.launchMs === ball.launchMs : ball.status === 'dead' && state.result?.reason === 'arrival';
   return bend && his ? { x: pos.x + bend.x, y: pos.y + bend.y } : pos;
 }

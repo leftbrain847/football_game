@@ -81,21 +81,25 @@ describe('where the ball meets him', () => {
     const most = (M.handsYps * ON.sim.tickMs) / 1000 + 1e-9;
     const TIPS = fullConfig({ next: { ct: { enabled: true, tip: { chance: 0.7 } } } });
     const passes = DEFAULT_GAME_CONFIG.plays.entries.filter((p) => p.type === 'pass').map((p) => p.id);
-    const seen = { bent: 0, drops: 0, bentDrops: 0, tips: 0, bentTips: 0 }; let fastest = 0;
+    const seen = { bent: 0, drops: 0, bentDrops: 0, tips: 0, bentTips: 0, picks: 0, caught: 0 }; let fastest = 0;
     for (const cfg of [ON, TIPS]) for (let seed = 1; seed <= 90; seed++) {
       let s = createPlay(cfg, { seed, down: 1, distance: 10, yardsToGoal: 60 }), was: { x: number; y: number } | null = null, wasTip = false;
       for (let i = 0; i < 1500 && s.phase !== 'resolved' && !s.yac; i++) {
         const air = s.ball.status === 'inFlight' ? s.ball : null;
         s = step(s, i === 0 ? [{ type: 'callPlay', playId: passes[seed % passes.length]! }, { type: 'snap' }] : air && air.arriveMs - s.timeMs === 150 ? say((['high', 'secure', 'run'] as const)[seed % 3]!) : [], cfg);
+        if (s.yac) { seen.caught++; expect(s.catchDraw).toBeUndefined(); }
         if (s.ball.status === 'held') { was = null; continue; }
         const v = renderView(s, cfg).ball.pos, p = ballPosition(s)!, off = { x: v.x - p.x, y: v.y - p.y };
         if (was) {
           const by = Math.hypot(off.x - was.x, off.y - was.y), bent = Math.hypot(was.x, was.y) > 0.3;
-          expect(by).toBeLessThanOrEqual(most);
+          if (s.result?.kind !== 'defenderWins') expect(by).toBeLessThanOrEqual(most);
           fastest = Math.max(fastest, by);
           if (bent) seen.bent++;
           // It lands, or is knocked up, exactly where that flight was drawn coming down.
-          if (s.ball.status === 'dead') { seen.drops++; if (bent) seen.bentDrops++; expect(by).toBeLessThan(1e-9); }
+          if (s.ball.status === 'dead' && s.result?.kind === 'defenderWins') {
+            // Picked off: it is in the hands of the man who took it.
+            seen.picks++; expect(v).toEqual(s.disks.find((d) => d.id === s.result!.winnerId)!.pos);
+          } else if (s.ball.status === 'dead') { seen.drops++; if (bent) seen.bentDrops++; expect(by).toBeLessThan(1e-9); }
           else if (s.ball.tip && !wasTip) { seen.tips++; if (bent) seen.bentTips++; expect(by).toBeLessThan(1e-9); }
         }
         was = off; wasTip = s.ball.status === 'inFlight' && !!s.ball.tip;
@@ -104,6 +108,8 @@ describe('where the ball meets him', () => {
     expect(seen.bent).toBeGreaterThan(50);
     expect(seen.bentDrops).toBeGreaterThan(5);
     expect(seen.bentTips).toBeGreaterThan(3);
+    expect(seen.picks).toBeGreaterThan(0);
+    expect(seen.caught).toBeGreaterThan(20);
     expect(fastest).toBeGreaterThan(0.1);
   });
   it('a tip lets go of the bend and flies true again', () => {
