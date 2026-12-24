@@ -32,7 +32,7 @@ const playOut = (s0: PlayState, input: PlayerInput, cfg: ResolvedConfig): PlaySt
 };
 
 describe('off', () => {
-  it('every snap is the same to the bit, for the engine\'s QB and a person\'s throws, and nothing is recorded', () => {
+  it('its numbers are never read, for the engine\'s QB or a person\'s throws, and nothing is recorded (that off is today\'s play: the goldens)', () => {
     for (const seed of [1, 2, 3, 4, 5, 6]) for (const policy of ['player', undefined]) {
       const base = fullConfig(policy ? { qb: { policy } } as never : {});
       // The numbers changed, the switch still off: nothing reads them.
