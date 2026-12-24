@@ -59,6 +59,7 @@ interface Member {
   lay: Root2 | null;
   upT: number;
   back: boolean;
+  home: boolean;
 }
 
 interface Run {
@@ -356,8 +357,12 @@ export class Contacts {
               const to = runBack(m.at, s, simMps.get(m.id) ?? 0, dtS, steps);
               if (lying) this.risen.add(m.id);
               m.back = true;
-              if (to) put({ root: to, force: lying && view.phase !== 'live' && this.pick.next?.enabled && this.pick.next.whistle.enabled ? { action: 'idle' } : null });
-              return to !== null;
+              // The step that gets him there is still his.
+              if (to || !m.home) put({ root: to ?? s, force: lying && view.phase !== 'live' && this.pick.next?.enabled && this.pick.next.whistle.enabled ? { action: 'idle' } : null });
+              if (to) return true;
+              const last = !m.home;
+              m.home = true;
+              return last;
             }
             if (st.stage === 'done') return false;
             m.releaseS = releaseS;
@@ -549,7 +554,7 @@ export class Contacts {
     const members: Member[] = held.map((who) => {
       let rest = pair.loop ? null : pair.rest(who);
       if (rest && knock && who === 'a') rest = { ...rest, x: rest.x + knock.x, z: rest.z + knock.z };
-      return { who, id: who === 'a' ? c.aId : c.bId, rest, releaseS: null, last: null, cutS: null, at: who === 'a' ? a : b, lay: null, upT: 0, back: false };
+      return { who, id: who === 'a' ? c.aId : c.bId, rest, releaseS: null, last: null, cutS: null, at: who === 'a' ? a : b, lay: null, upT: 0, back: false, home: false };
     });
     // A beaten man is up again when the sim has him back in the play (he lies at least `minLieS`).
     const lieS = c.downMs !== undefined && c.atMs !== undefined ? Math.max(this.timing.minLieS, c.downMs / 1000 - (nowMs - c.atMs) / 1000 - pair.duration - this.getUpOf(pair) / getUpRateOf(this.getUpOf(pair), this.timing)) : null;
