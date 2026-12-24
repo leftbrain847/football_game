@@ -36,7 +36,7 @@ export type FigureInput = Omit<PoseInput, 'phase'> & {
   eye?: { x: number; y: number; z: number };
   /** A contact's action for him this frame (his half of a pair, lying, getting up), over what his own picker would play. */
   force?: { action: string; rate?: number; from?: number } | null;
-  /** Lane AN: the cross-fade into what he plays this frame, s (a root re-based under his hips takes none). */
+  /** Lane AN: the cross-fade into what he plays this frame, s (his root moves under his hips over the same time). */
   fade?: number;
 };
 
