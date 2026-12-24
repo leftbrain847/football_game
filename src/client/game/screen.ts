@@ -2657,6 +2657,8 @@ export function runGame(
    * played in it; Continue goes on to `s`. Watching passes the quarter over; the tutorial and reps have no clock.
    */
   function quarterCardBefore(s: Stage): boolean {
+    // First thing on any stage entered (`enter`): whatever brought it, a replay never outlives its result.
+    replayer?.stop();
     if (!game.clock || tut || repRun || !(s.kind === 'call' || s.kind === 'final' || (s.kind === 'theirs' && s.step === 'call'))) return false;
     const q = endedQuarter(game.clock, qrShown);
     if (q === null) return false;
@@ -2709,7 +2711,7 @@ export function runGame(
       hud.controls(hud.defensePicker(`Defense · ${repRun.name}`, cards, callDefense));
       return hint('Pick your call: they run it at you');
     }
-    hud.controls(hud.easeIn(easeMs, F.pickerRisePx, hud.defensePicker(`Defense · ${game.try ? 'Their try' : downAndDistance(d.down, d.distance, d.yardsToGoal)} · ${ballOn(d.yardsToGoal, away.abbreviation, home.abbreviation, sport.field.lengthYds)}`, cards, callDefense)));
+    hud.controls(hud.easeIn(easeMs, F.pickerRisePx, hud.defensePicker(`Defense · ${trySituation(game) ?? downAndDistance(d.down, d.distance, d.yardsToGoal)} · ${ballOn(d.yardsToGoal, away.abbreviation, home.abbreviation, sport.field.lengthYds)}`, cards, callDefense)));
     const sky = skyHint();
     if (sky) hud.setHint(sky);
     else hint('Pick a defense');
@@ -2776,14 +2778,14 @@ export function runGame(
   }
 
   /**
-   * Play this defender (now, for the ring, and as an input for the engine). Mid-play the state is left to the next tick:
-   * a dive pressed just before the switch is still in `pending` and belongs to the man you were playing.
+   * Play this defender (now, for the ring and for a press right after, and as an input for the engine). With a press
+   * already waiting in `pending` the state is left to the next tick: that dive belongs to the man you were playing.
    */
   function takeDefender(id: string | null): void {
     // (Gone up for the ball, he is yours until it is down.)
     if (!id || id === humanId || duInTheAir(curr, cfg())) return;
     const input: PlayerInput = { type: 'controlDefender', defenderId: id };
-    if (curr.phase !== 'live') curr = applyHumanInputs(curr, [input], cfg());
+    if (curr.phase !== 'live' || !pending.some((i) => i.type !== 'controlDefender' && i.type !== 'defSteer')) curr = applyHumanInputs(curr, [input], cfg());
     pending.push(input);
     humanId = id;
   }
@@ -3157,11 +3159,10 @@ export function runGame(
     }
     const who = r.offense === 1 ? `${away.abbreviation}: ` : '';
     // Your stop gets the credit; with franchise rosters, so do the players who made the play.
-    const words = spiked ? { headline: AW.words.spiked, detail: AW.words.spikedDetail } : curr.result ? describePlay(curr.result, r.outcome, r.yards, { onField: np.onField, you: r.offense === 1 ? humanId : null, toGo: np.setup.distance }) : r;
+    const words = spiked ? { headline: AW.words.spiked, detail: AW.words.spikedDetail } : curr.result ? describePlay(curr.result, r.outcome, r.yards, { onField: np.onField, you: r.offense === 1 ? humanId : null, toGo: distance }) : r;
     if (ptOn()) offerReplay(r, down, spiked, clockWas, words.headline);
-    const tone = resultTone(r);
     // A try says whether it was good (src/game/try_words.ts): it has no yards to tell.
-    const t = tried && !spiked ? tryBanner(r) : { words, good: tone === 'good', bad: tone === 'bad' };
+    const tone = resultTone(r), t = tried && !spiked ? tryBanner(r) : { words, good: tone === 'good', bad: tone === 'bad' };
     hud.showBanner(`${who}${t.words.headline}`, withClockNote([t.words.detail, lg ? lgAfter : ''].filter(Boolean).join(' · ')), t.good ? 'good' : t.bad ? 'bad' : 'plain', F.resultHoldMs);
     // The coaching note: a quiet line after your snaps (your throws and your carrier's moves), when it's on.
     if (COACH.inGames && r.offense === 0 && !watching && !spiked) {
