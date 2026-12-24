@@ -11,6 +11,8 @@
 - 21:52 `ps-defender_jobs` (on top of the hard count): flick one of your defenders to blitz him, drop him or give him the flat.
 - 22:49 the last fixes on the hard count and the defender jobs reviewed: PASS WITH NITS on both (19513f06, 2e176fc9). Fixed since: a safety told to blitz stood still against a run; the log test now carries a hard count and jobs. Played 9 offense and 3 defense snaps in Chrome on the gathered build, no errors.
 
+- 23:58 wind-down. #436 (head fd8125f0, reviewed) conflicts with `main` again (#429, #454, #473 and others; import lines, one draw call), left as it is. `ps-hard_count` and `ps-defender_jobs` (contains the hard count and #436) are pushed, no PR yet: one at a time after #436. For IN: `ps-for_all_features` is `in-all_features` plus this lane's one fix it lacks (a safety told to blitz comes from the snap on a run).
+
 ## Questions
 - Showing blitz can make an engine-run offense keep its back in (35% of passes), which costs it its checkdown. Recommendation: keep; default taken: on, inside the switch.
 - Against you, a blitzing linebacker walks up before 70% of snaps, and one who isn't coming 12% of the time: without a tell there is nothing to answer. Recommendation: keep; default taken: on, inside the switch.
