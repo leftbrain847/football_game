@@ -273,7 +273,7 @@ import { QUICK_REPLAY_WORDS, QuickReplay } from './presentation/quick_replay';
 import { drawHas } from '../../game/next/drawing';
 import { DEFAULT_PUMP_CONTROL as PUMP, pumpAim, pumpShown } from '../../game/next/qb_pump';
 import { UndrawnEvents } from '../../game/undrawn_events';
-import { DEFAULT_LINE_CONTROLS as LC, defensePad, defensePadWords, flickKeeps, hotRoute, keepMove, lineHelp, lineKey, lineManOf, mikeMove, protectionMarks, showMove, slideMove, snapAfterCall, caughtJumping, countMove, type LineMan, type LineMove } from '../../game/next/ps_controls';
+import { DEFAULT_LINE_CONTROLS as LC, defensePad, defensePadWords, flickKeeps, hotRoute, jobMove, jobOf, keepMove, lineHelp, lineKey, lineManOf, mikeMove, protectionMarks, showMove, slideMove, snapAfterCall, caughtJumping, countMove, type LineMan, type LineMove } from '../../game/next/ps_controls';
 import { loadNext, nextPanel, saveNext } from './next/panel';
 import { BC_GAUGE, BC_NO_DOWNS, BC_WORDS, chainWord, freezeCallout, stumbleCallout } from '../../game/next/bc';
 import { drawBalance } from './next/bc_draw';
@@ -1505,7 +1505,7 @@ export function runGame(
   let whistledAt: number | null = null;
   let theirSnapAt: number | null = null;
   // Calls at the line (src/game/next/ps_controls.ts): a finger on a man, or on the d-pad on defense; when their snap was due.
-  let lineTouch: { id: number; man: string; kind: LineMan; w: number; h: number } | null = null;
+  let lineTouch: { id: number; man: string; kind: LineMan | 'defender'; w: number; h: number } | null = null;
   let linePad: { id: number; start: Vec; centre: Vec; w: number; h: number } | null = null;
   let theirSnapDue = 0;
   // Oklahoma Run: the next rep's auto snap once he's lined up (`OKLAHOMA.snapDelayMs`).
@@ -2815,14 +2815,15 @@ export function runGame(
     window.setTimeout(() => hud.root.removeEventListener('click', stop, { capture: true }), LC.ghostClickMs);
   }
   /** A finger that landed on a man at the line lifts, `d` px from where it landed: a tap or a flick on him. */
-  function lineLift(t: { man: string; kind: LineMan }, d: Vec): void {
+  function lineLift(t: { man: string; kind: LineMan | 'defender' }, d: Vec): void {
     const man = curr.disks.find((x) => x.id === t.man);
-    if (!man || stage.kind !== 'presnap' || !lineCallsOn()) return;
+    if (!man || !(t.kind === 'defender' ? defending() : stage.kind === 'presnap') || !lineCallsOn()) return;
     const far = Math.hypot(d.x, d.y), flicked = far >= LC.flickPx;
     // Between a tap and a flick: on a receiver still a tap (his card), on anyone else nothing.
     if (!flicked && far > LC.tapPx && t.kind !== 'receiver') return;
     // The field's own ways (y up the field), whatever the camera's turn.
     const s = flicked ? screenSampleToField({ x: d.x, y: d.y }, yawNow(), DIAL) : null, f = s && { x: s.x, y: -s.y };
+    if (t.kind === 'defender') return f ? lineMove(jobMove(curr, t.man, jobOf(man, f), cfg(), LC)) : undefined;
     if (t.kind === 'passer') return flicked ? undefined : lineMove(countMove(curr, cfg(), LC));
     if (t.kind === 'backer') return flicked ? undefined : lineMove(mikeMove(curr, t.man, cfg(), LC));
     // The line slides on a flick across, not on one up or down that missed someone else.
@@ -4266,6 +4267,8 @@ export function runGame(
         if (hit) {
           lastPick = hit;
           takeDefender(hit);
+          // The same finger may flick him a job (`jobOf`), read as it lifts.
+          if (lineCallsOn() && lineTouch === null) lineTouch = { id: e.pointerId, man: hit, kind: 'defender', ...viewport() };
         }
         return;
       }

@@ -12,7 +12,7 @@ import { isReceiverRole, type DiskRole } from '../config/disk';
 import type { AfterCatch, PathEnd } from '../config/path';
 import type { Ratings } from '../config/ratings';
 import type { Body } from '../config/body';
-import type { CoverageType } from '../config/defense';
+import type { CoverageType, Duty } from '../config/defense';
 import type { PursuitJobs } from './next/pu_pursuit';
 import type { ContestKind } from '../config/sport';
 import type { ThrowStyle } from '../config/qb';
@@ -107,6 +107,8 @@ export interface Stone {
   dormant?: true;
   /** A drill tackler who was beaten and gave up (`dormant` too): he doesn't wake again until he is lined up in a new row. */
   beaten?: true;
+  /** A defender given a job at the line (`next.ps`, sim/next/ps_jobs.ts); absent: the call's. */
+  job?: Duty;
 }
 
 /** Drill rows' progress (`sim/drill.ts`): where the carry began, the next row's depth, rows lined up so far. */

@@ -62,6 +62,16 @@ export function lineActive(state: PlayState): boolean {
  * `blitzers` linebackers, nearest the ball first.
  */
 export function rushersOf(state: Pick<PlayState, 'disks' | 'spotX'>, config: ResolvedConfig): string[] {
+  if (!state.disks.some((d) => d.job)) return calledRushers(state, config);
+  // Jobs given at the line (`next.ps`): whoever the call sends, less the men told to drop, plus the men told to come.
+  // A blitzer keeps his place in the call's count, so nobody extra comes with him and nobody comes for him.
+  const called = calledRushers({ ...state, disks: state.disks.map(({ job: _, ...d }) => d) }, config);
+  const told = (id: string): string | undefined => state.disks.find((d) => d.id === id)?.job?.kind;
+  return [...called.filter((id) => told(id) === undefined || told(id) === 'pressure'), ...state.disks.filter((d) => d.job?.kind === 'pressure' && !called.includes(d.id)).map((d) => d.id)];
+}
+
+/** Who the call and the coach's jobs send. */
+function calledRushers(state: Pick<PlayState, 'disks' | 'spotX'>, config: ResolvedConfig): string[] {
   const r = config.defense.rush;
   // The coach's jobs (`defense.duties`): a man told to `pressure` rushes; a man in a rushing role (a lineman) or a linebacker with a valid guard, cover or watch drops out of the rush and plays it (J, 2026-12-13).
   const job = (id: string) => (Object.hasOwn(config.defense.duties, id) ? config.defense.duties[id]?.kind : undefined);
@@ -120,10 +130,10 @@ function passLine(state: PlayState, config: ResolvedConfig): LineState | null {
   const rushers = rushersOf(state, config);
   const protectors = state.disks.filter((d) => d.side === 'offense' && hasRole(config.line.protectors, d) && inTrenches(d));
   if (rushers.length === 0 || protectors.length === 0) return null;
-  // Protection called at the line (`next.ps`).
-  const called = protection(state, rushers, protectors, config);
-  if (called) return called;
   const byId = new Map(state.disks.map((d) => [d.id, d]));
+  // Protection called at the line (`next.ps`); the pocket keeps its shape round it (`next.ol`).
+  const called = protection(state, rushers, protectors, config);
+  if (called) return config.next.ol.enabled ? { ...called, edges: edgesOf(rushers.map((id) => byId.get(id)).filter((d): d is Stone => !!d), state.spotX, config) } : called;
   // A pocket with a shape (`next.ol`): the line slides to its rushers.
   if (config.next.ol.enabled) {
     const men = rushers.map((id) => byId.get(id)).filter((d): d is Stone => !!d);
