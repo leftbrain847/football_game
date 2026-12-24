@@ -18,6 +18,8 @@ export interface BlocksConfig {
   rate: [number, number];
   /** A man let out of a block walks back to his sim spot this fast, over the sim's own movement (m/s). */
   backMps: number;
+  /** A lock eases in no faster than this over the distance a man has to come (m/s). */
+  easeInMps: number;
   /** A shed is drawn only off a lock at least this old, s. */
   shedMinAgeS: number;
   /** The side he goes is read this long after the shed, s, and the shed clips start this far in. */
@@ -47,6 +49,7 @@ export const DEFAULT_BLOCKS: BlocksConfig = {
   maxMps: 2.4,
   rate: [0.15, 2],
   backMps: 2.5,
+  easeInMps: 5,
   shedMinAgeS: 0.15,
   shedDecideS: 0.1,
   shedderUntilS: 0.47,

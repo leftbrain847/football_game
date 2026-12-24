@@ -56,8 +56,9 @@ interface Lock {
   stage: 'held' | 'shedding' | 'shed' | 'pancake';
   /** Seconds into the stage. */
   stageT: number;
-  /** Where the defender's sim spot was when he got off. */
+  /** Where the defender's sim spot was when he got off, and how far from it he is still drawn. */
   got: Root2 | null;
+  off: Off | null;
   shed: { pair: ContactPair; hips: { x: number; z: number }; defender: boolean } | null;
   pancake: ContactPair | null;
 }
@@ -130,7 +131,7 @@ export class Blocks {
       aId: c.aId, bId: c.bId, lock, drive: drive?.driveMps ? drive : null, bull: bull?.driveMps ? bull : null,
       make: (v, A, B) => pairOf(v, A, B),
       t: 0, mode: 'lock', modeT: 0, from: { a: start(c.aId, a, sa), b: start(c.bId, b, sb) }, at: { a, b },
-      mid: { x: (sa.x + sb.x) / 2, z: (sa.z + sb.z) / 2 }, vel: null, along: 0, stage: 'held', stageT: 0, got: null, shed: null, pancake: null,
+      mid: { x: (sa.x + sb.x) / 2, z: (sa.z + sb.z) / 2 }, vel: null, along: 0, stage: 'held', stageT: 0, got: null, off: null, shed: null, pancake: null,
     });
   }
 
@@ -151,6 +152,7 @@ export class Blocks {
       l.stage = 'shedding';
       l.stageT = 0;
       l.got = s;
+      l.off = offOf(l.at.b, s);
     }
   }
 
@@ -231,7 +233,9 @@ export class Blocks {
     const pair = l.mode === 'drive' ? l.drive! : l.mode === 'bull' ? l.bull! : l.lock;
     const lp = l.mode === 'bull' ? lockPlace(sb, sa, pair.align) : lockPlace(sa, sb, pair.align);
     const to = l.mode === 'bull' ? { a: lp.b, b: lp.a } : lp;
-    const w = ease(l.t / T.lockEaseS);
+    // A man who has farther to come takes longer, so nobody jumps into his place.
+    const far = Math.max(Math.hypot(l.from.a.x, l.from.a.z), Math.hypot(l.from.b.x, l.from.b.z));
+    const w = ease(l.t / Math.max(T.lockEaseS, far / c.easeInMps));
     const rate = pair.driveMps ? Math.min(c.rate[1], Math.max(c.rate[0], mps / pair.driveMps)) : 1;
     for (const [id, s, who] of [[l.aId, sa, 'a'], [l.bId, sb, 'b']] as const) {
       const off = offOf(to[who], s), f = l.from[who];
@@ -245,7 +249,7 @@ export class Blocks {
   /** Just off: the blocker holds his ground and the other man is on the sim, until the side he goes is clear. */
   private shedding(l: Lock, sa: Root2, sb: Root2, dtS: number, c: BlocksConfig, out: Map<string, Held>): void {
     if (l.stageT < c.shedDecideS) {
-      l.at.b = this.toward(l.at.b, sb, dtS, c);
+      l.at.b = this.toward(l, sb, dtS, c);
       out.set(l.aId, { root: l.at.a, force: { action: l.lock.action.a } });
       out.set(l.bId, { root: l.at.b, force: { action: l.lock.action.b } });
       return;
@@ -277,7 +281,7 @@ export class Blocks {
       this.letGo(l.bId, l.at.b, sb);
     }
     if (S.defender) {
-      l.at.b = this.toward(l.at.b, sb, dtS, c);
+      l.at.b = this.toward(l, sb, dtS, c);
       out.set(l.bId, { root: l.at.b, force: { action: S.pair.action.b, from: c.shedDecideS } });
     }
     if (t >= S.pair.duration || Math.hypot(body.x - sa.x, body.z - sa.z) > c.blockerLeashM) {
@@ -290,12 +294,11 @@ export class Blocks {
     return true;
   }
 
-  /** A drawn root a frame closer to the sim's: it goes with the sim and closes the gap at `backMps`. */
-  private toward(at: Root2, sim: Root2, dtS: number, c: BlocksConfig): Root2 {
-    const dx = sim.x - at.x, dz = sim.z - at.z, d = Math.hypot(dx, dz), step = c.backMps * dtS;
-    // Never faster than he could run the gap and the sim's own pace.
-    const k = d <= step || d === 0 ? 1 : step / d;
-    return { x: at.x + dx * k, z: at.z + dz * k, heading: at.heading };
+  /** The man who got off, a frame on: with the sim, the gap he is still drawn at closing at `backMps`. */
+  private toward(l: Lock, sim: Root2, dtS: number, c: BlocksConfig): Root2 {
+    const o = l.off!, d = Math.hypot(o.x, o.z), k = d === 0 ? 0 : Math.max(0, d - c.backMps * dtS) / d;
+    l.off = { x: o.x * k, z: o.z * k, h: o.h };
+    return onto(sim, l.off);
   }
 
   /** The whistle on a held block: does it finish with the defender on his back? */

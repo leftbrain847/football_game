@@ -132,6 +132,9 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Gotcha: a second man joins only if he is there within 0.16 s of the fall (3d_engine `CONTACT.joinLate`), else he lands on the pile. Two men never take the same place.
 - Gap: a truck or spin tried inside a drag keeps the drag clip.
 - Tests: `test/game/contact_next.test.ts`, `test/game/contact_gang.test.ts`.
+- Blocks (same switch): a locked pair locks up or drives at its own pace (roles swapped on a bull rush), a shed throws the blocker aside, and a whistle can finish a block in a pancake (about 2.8% of run-play locks). `src/game/block_next.ts` picks, `src/client/game/contact_blocks.ts` places (not `Contacts.runs`), numbers under `blocks` in `contact_next_config.ts`.
+- Gotcha: the shed clip carries the blocker's body about 1 m from his root; when it ends the root is re-based under him with no cross-fade (`Held.fade`, `Held.speed`), so root and shadow jump while the body doesn't.
+- Gaps: a second blocker on a double team keeps his own gait; a yac block that just expires has no release move. Tests: `test/game/contact_blocks.test.ts`.
 
 ### MO
 - Nothing merged yet.

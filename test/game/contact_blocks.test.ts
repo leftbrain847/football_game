@@ -1,0 +1,184 @@
+/** Lane AN, blocks drawn as blocks: lock or drive, shed, pancake; off as today. */
+import { describe, expect, it } from 'vitest';
+import type { RenderView, SimEvent } from '../../engine/src';
+import motionsMeta from '../../vendor/3d_engine/kits/football/assets/players/motions.json';
+import { toWorld, yawOf } from '../../src/game';
+import { blockModeOf, pancakes, shedSideOf } from '../../src/game/block_next';
+import { DEFAULT_BLOCKS } from '../../src/game/contact_next_config';
+import { withNextContacts } from '../../src/game/contact_next';
+import { DEFAULT_CONTACT_PICK } from '../../src/game/motion_pick';
+import { Contacts, type Held } from '../../src/client/game/contact';
+import { kitContact } from '../../src/client/game/kit_contact';
+import type { PlayerKit, Root2 } from '../../src/client/game/players';
+import { drawPlay, playViews, DT, SIZE, YARD_M } from './contact_blocks_drive';
+import { CLIP_SEC } from './move_anim_harness';
+
+const C = DEFAULT_BLOCKS;
+const kit = { name: 'blocks', contact: kitContact(motionsMeta, CLIP_SEC) } as unknown as PlayerKit;
+
+describe('the picks', () => {
+  it('drives along the block, either way, with hysteresis; locks when slow or sideways; lets go when too fast', () => {
+    expect(blockModeOf('lock', 0.6, 0.6, 2.2, C)).toBe('drive');
+    expect(blockModeOf('lock', -0.6, 0.6, 2.2, C)).toBe('bull');
+    expect(blockModeOf('lock', 0.25, 0.25, 2.2, C)).toBe('lock');
+    expect(blockModeOf('drive', 0.25, 0.25, 2.2, C)).toBe('drive');
+    expect(blockModeOf('drive', 0.1, 0.1, 2.2, C)).toBe('lock');
+    expect(blockModeOf('lock', 0.1, 1, 2.2, C)).toBe('lock');
+    expect(blockModeOf('drive', 3, 3, 2.2, C)).toBe('loose');
+  });
+  it('throws the blocker away from the side the man goes', () => {
+    // Facing +z (heading 0) his left is +x.
+    expect(shedSideOf(0, { x: 0.3, z: 0 })).toBe('r');
+    expect(shedSideOf(0, { x: -0.3, z: 0 })).toBe('l');
+  });
+  it('pancakes only with a reason from the sim', () => {
+    const c = { ...C, pancakeShare: 1 };
+    const p = { aId: 'a', bId: 'b', timeMs: 1000, ageS: 1, drivenMps: 1.5, ballYds: 9, clear: true };
+    expect(pancakes(p, c)).toBe(true);
+    for (const no of [{ ageS: 0.1 }, { drivenMps: 0.2 }, { drivenMps: -2 }, { ballYds: 1 }, { clear: false }]) expect(pancakes({ ...p, ...no }, c)).toBe(false);
+    expect(pancakes(p, { ...C, pancakeShare: 0 })).toBe(false);
+  });
+});
+
+// A blocker 'ol' and a defender 'dl', field yards, the defender `gap` downfield.
+type P = { id: string; x: number; y: number; action?: string };
+const view = (tick: number, ps: P[], events: object[] = [], phase: RenderView['phase'] = 'live', ball = { x: 25, y: 70 }): RenderView => ({
+  tick, timeMs: tick * 50, phase, events: events as SimEvent[],
+  ball: { status: phase === 'live' ? 'held' : 'dead', carrierId: null, pos: ball, height: 1 },
+  players: ps.map(({ id, x, y, action = 'engaged' }) => ({ id, side: id === 'ol' ? 'offense' : 'defense', role: 'DL', pos: { x, y }, vel: { x: 0, y: 0 }, facing: id === 'ol' ? Math.PI / 2 : -Math.PI / 2, action })),
+}) as unknown as RenderView;
+const ENGAGE = { type: 'engage', blockerId: 'ol', rusherId: 'dl', timeMs: 50 };
+const pair = (dx: number, dy: number, action = 'engaged'): P[] => [{ id: 'ol', x: 25 + dx, y: 50 + dy }, { id: 'dl', x: 25 + dx, y: 51.2 + dy, action }];
+
+function drawer(c = new Contacts(kit, withNextContacts(true))) {
+  const last = new Map<string, Root2>();
+  let before: RenderView | null = null;
+  return {
+    c,
+    draw(v: RenderView): Map<string, Held> {
+      let held = new Map<string, Held>();
+      for (let f = 0; f < 3; f++) {
+        // Blended between the two ticks, as the screen draws them.
+        const t = (f + 1) / 3, was = new Map((before ?? v).players.map((p) => [p.id, p.pos]));
+        const sim = new Map(v.players.map((p) => { const a = was.get(p.id) ?? p.pos; const q = toWorld({ x: a.x + (p.pos.x - a.x) * t, y: a.y + (p.pos.y - a.y) * t }, 0, 0, SIZE, YARD_M); return [p.id, { x: q.x, z: q.z, heading: yawOf(p.facing, 0) }]; }));
+        held = c.update(v, DT, new Map([...sim].map(([i, s]) => [i, last.get(i) ?? s])), sim);
+        for (const [i, s] of sim) last.set(i, held.get(i)?.root ?? s);
+      }
+      before = v;
+      return held;
+    },
+  };
+}
+/** Engaged, then moving together `stepY`/`stepX` yards a tick. */
+function moving(stepX: number, stepY: number, ticks = 12) {
+  const d = drawer();
+  let held = d.draw(view(1, pair(0, 0), [ENGAGE]));
+  for (let k = 2; k <= ticks; k++) held = d.draw(view(k, pair((k - 1) * stepX, (k - 1) * stepY)));
+  return { d, held };
+}
+const actions = (h: Map<string, Held>) => [h.get('ol')?.force?.action, h.get('dl')?.force?.action];
+
+describe('lock and drive', () => {
+  it('stands locked when still, drives at his pace, and swaps the roles when the defender walks him back', () => {
+    expect(actions(moving(0, 0).held)).toEqual(['block_lock', 'block_lock']);
+    // 0.04 yd a tick is 0.73 m/s.
+    const fwd = moving(0, 0.04).held;
+    expect(actions(fwd)).toEqual(['bk_drive', 'bk_driven']);
+    expect(fwd.get('ol')!.force!.rate).toBeCloseTo((0.04 * 20 * YARD_M) / 1.2, 1);
+    expect(actions(moving(0, -0.04).held)).toEqual(['bk_driven', 'bk_drive']);
+    expect(actions(moving(0.04, 0).held)).toEqual(['block_lock', 'block_lock']);
+  });
+});
+
+describe('shed', () => {
+  const shed = (side: -1 | 1) => {
+    const d = drawer();
+    d.draw(view(1, pair(0, 0), [ENGAGE]));
+    for (let k = 2; k <= 10; k++) d.draw(view(k, pair(0, 0)));
+    const off = (n: number): P[] => [{ id: 'ol', x: 25, y: 50 }, { id: 'dl', x: 25 + side * 0.08 * n, y: 51.2, action: 'run' }];
+    const seen: (string | undefined)[][] = [];
+    for (let k = 11; k <= 40; k++) seen.push(actions(d.draw(view(k, off(k - 10), k === 11 ? [{ type: 'shed', rusherId: 'dl', timeMs: 550 }] : []))));
+    return { d, seen };
+  };
+  it('the blocker plays the losing half to one side or the other; the man who beat him is soon his own man', () => {
+    const names = [-1, 1].map((s) => {
+      const { seen, d } = shed(s as -1 | 1);
+      const mine = seen.map((x) => x[0]).find((a) => a?.startsWith('bk_shed_'))!;
+      expect(seen.some((x) => x[1] === `bk_shedder_${mine.at(-1)}`)).toBe(true);
+      expect(seen.at(-1)).toEqual([undefined, undefined]);
+      expect(d.c.playing()).toEqual([]);
+      return mine;
+    });
+    expect(new Set(names)).toEqual(new Set(['bk_shed_l', 'bk_shed_r']));
+  });
+});
+
+describe('the whistle', () => {
+  const end = (ball: { x: number; y: number }) => {
+    const d = drawer(new Contacts(kit, { ...withNextContacts(true), next: { ...withNextContacts(true).next!, blocks: { ...C, pancakeShare: 1 } } }));
+    d.draw(view(1, pair(0, 0), [ENGAGE]));
+    for (let k = 2; k <= 16; k++) d.draw(view(k, pair(0, (k - 1) * 0.07)));
+    const held = d.draw(view(17, pair(0, 15 * 0.07, 'idle'), [], 'resolved', ball));
+    return { d, held };
+  };
+  it('a man driven back far from the ball is pancaked; near it he is not', () => {
+    const far = end({ x: 45, y: 70 });
+    expect(actions(far.held)).toEqual(['bk_pancake', 'bk_pancaked']);
+    expect(far.d.c.endingLeftS()).toBeGreaterThan(0);
+    expect(actions(end({ x: 25, y: 52 }).held)).toEqual([undefined, undefined]);
+  });
+});
+
+describe('seeded plays', () => {
+  const plays = playViews(2);
+  /** Every block man's drawn root each frame, and what goes wrong. */
+  const run = () => {
+    let dup = 0, pops = 0, frames = 0, ends = 0, cakes = 0, sheds = 0;
+    const trace: number[] = [];
+    for (const views of plays) {
+      const prev = new Map<string, { x: number; z: number; sx: number; sz: number }>(), seen = new Map<string, string>();
+      drawPlay(views, true, (f) => {
+        frames++;
+        const ids = f.playing.flatMap((r) => r.held);
+        dup += ids.length - new Set(ids).size;
+        for (const r of f.playing) if (r.kind === 'block') {
+          const stage = (r as { stage?: string }).stage!, key = r.aId + r.bId;
+          if (seen.get(key) !== stage) { if (stage === 'shed') sheds++; if (stage === 'pancake') cakes++; }
+          seen.set(key, stage);
+        }
+        const blockers = new Set(f.playing.filter((r) => r.kind === 'block').flatMap((r) => r.held));
+        for (const [id, s] of f.sim) {
+          const d = f.drawn.get(id)!, was = prev.get(id);
+          prev.set(id, { x: d.x, z: d.z, sx: s.x, sz: s.z });
+          if (!was || !blockers.has(id)) continue;
+          trace.push(Math.round(d.x * 100), Math.round(d.z * 100));
+          const moved = Math.hypot(d.x - was.x, d.z - was.z);
+          if (moved > 0.35 && moved - Math.hypot(s.x - was.sx, s.z - was.sz) > 0.2) pops++;
+        }
+      });
+      if (views.at(-1)!.playType === 'run') ends += seen.size;
+    }
+    return { dup, pops, frames, ends, cakes, sheds, trace };
+  };
+  it('nobody is placed twice or pops, pancakes are rare, sheds happen, and the same play draws the same', () => {
+    const a = run(), b = run();
+    expect(a.dup).toBe(0);
+    expect(a.pops).toBe(0);
+    expect(a.sheds).toBeGreaterThan(20);
+    expect(a.cakes).toBeGreaterThan(0);
+    expect(a.cakes / a.ends).toBeLessThan(0.06);
+    expect(b).toEqual(a);
+  }, 300000);
+  it('off is as today: the same with the switch off as with no switch, and no block clip of its own', () => {
+    for (const views of plays.slice(0, 40)) {
+      const a = new Contacts(kit), b = new Contacts(kit, { ...DEFAULT_CONTACT_PICK, next: undefined });
+      const da = drawer(a), db = drawer(b);
+      for (const v of views) {
+        if (v.phase === 'presnap') continue;
+        const x = da.draw(v);
+        expect([...x]).toEqual([...db.draw(v)]);
+        for (const h of x.values()) expect(h.force?.action.startsWith('bk_') ?? false).toBe(false);
+      }
+    }
+  });
+});
