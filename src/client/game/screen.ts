@@ -1183,7 +1183,7 @@ export function runGame(
     if (on === fieldFxOn) return;
     fieldFxOn = on;
     field.setFx(on ? (look) => new FieldFx(venue.scene, look) : null);
-    field.fx?.warm((g) => venue.renderer.compileAsync(g, venue.camera, venue.scene));
+    field.fx?.warm((g) => venue.compileAhead(g));
   };
   const realismLayers = (): DeepPartial<LayeredConfig>[] => {
     const l = runRealismLayer(realism);
