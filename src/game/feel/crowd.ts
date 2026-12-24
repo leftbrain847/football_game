@@ -123,6 +123,12 @@ export function reactionTo(r: PlayResult, s: Situation, homeBall: boolean, c: Cr
   return { level: glad ? size : size * c.visitors, mood: glad ? 1 : -1, groan: !glad && size >= c.groanFrom };
 }
 
+/** The stand's answer to a kick at the posts: `forHome` = the home team kicked it. */
+export function kickReaction(good: boolean, forHome: boolean, extraPoint: boolean, c: CrowdConfig = DEFAULT_CROWD): Reaction {
+  const glad = good === forHome, size = good && extraPoint ? c.react.bigGain * 0.6 : good ? c.react.conversion * 1.3 : c.react.takeaway * 0.8;
+  return { level: glad ? size : size * c.visitors, mood: glad ? 1 : -1, groan: !glad && size >= c.groanFrom };
+}
+
 export interface CrowdState {
   /** How loud, 0-1. */
   level: number;
@@ -144,6 +150,9 @@ export function crowdStep(s: CrowdState, target: number, dtMs: number, c: CrowdC
   const left = r ? r.leftMs - dtMs : 0;
   return { level: clamp01(s.level + (want - s.level) * k), mood: s.mood + ((r?.mood ?? 0) - s.mood) * m, react: r && left > 0 ? { ...r, leftMs: left } : null };
 }
+
+/** How far out of their seats they are, 0-1 (the drawn stand): up for a big down or a big play, down when it goes wrong. */
+export const crowdStanding = (s: CrowdState): number => (s.mood < -0.2 ? 0 : clamp01((s.level - 0.3) / 0.5));
 
 /** The volume of the three loops: people talking, the roar, and the cheering (whoops and claps) when it's good. */
 export function crowdMix(s: CrowdState): { murmur: number; roar: number; cheer: number } {

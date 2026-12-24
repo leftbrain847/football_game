@@ -5,8 +5,8 @@
  */
 import type { PlayState } from '../../../engine/src';
 import type { CueContext, SoundConfig } from '../../game/sound';
-import { crowdMix, crowdStep, crowdTarget, QUIET_CROWD, reactionTo, withReaction, type CrowdScene, type CrowdState } from '../../game/feel/crowd';
-import { cadenceCues, gameDayCues, type SampleCue } from '../../game/feel/cues';
+import { crowdMix, crowdStanding, crowdStep, crowdTarget, QUIET_CROWD, reactionTo, withReaction, type CrowdScene, type CrowdState, type Reaction } from '../../game/feel/crowd';
+import { cadenceCues, DEFAULT_FEEL_CUES, gameDayCues, type SampleCue } from '../../game/feel/cues';
 import { hitsOf } from '../../game/feel/hits';
 import { RECIPES, SAMPLE_IDS, type SampleId } from '../../game/feel/synth';
 import type { Sound } from './audio';
@@ -17,6 +17,8 @@ export const FEEL_MIX = {
   roar: 0.42,
   cheer: 0.3,
   groan: 0.4,
+  /** The groan comes this long after a kick's boot. */
+  kickMs: 350,
   /** Each loop plays once left and once right, this much slower on the right: wide, and never the same bar twice. */
   spread: 0.8,
   detune: 0.94,
@@ -51,13 +53,22 @@ export class FeelSound {
     const { samples, kept } = gameDayCues(now.events, hitsOf(before, now.events), now.tick, ctx, undefined, this.plain);
     this.sound.play(kept);
     for (const s of samples) this.playSample(s);
-    for (const e of now.events) {
-      if (e.type !== 'ball_down') continue;
-      const r = reactionTo(e.result, now.situation, homeBall);
-      if (!r) continue;
-      this.crowd = withReaction(this.crowd, r);
-      if (r.groan) this.playSample({ kind: 'sample', id: 'groan', gain: FEEL_MIX.groan, delayMs: 180 });
-    }
+    for (const e of now.events) if (e.type === 'ball_down') this.react(reactionTo(e.result, now.situation, homeBall), 180);
+  }
+
+  /** A kick shown by its banner alone (no snap is drawn): the boot, then the stand. `r` null = a punt. */
+  kick(r: Reaction | null): void {
+    this.playSample({ kind: 'sample', id: 'boot', gain: DEFAULT_FEEL_CUES.boot, delayMs: 0 });
+    this.react(r, FEEL_MIX.kickMs);
+  }
+
+  /** How far the stand is out of its seats (0-1). */
+  get standing(): number { return crowdStanding(this.crowd); }
+
+  private react(r: Reaction | null, delayMs: number): void {
+    if (!r) return;
+    this.crowd = withReaction(this.crowd, r);
+    if (r.groan) this.playSample({ kind: 'sample', id: 'groan', gain: FEEL_MIX.groan, delayMs });
   }
 
   /** Once a drawn frame. `snap` is the snap lined up (its identity): a new one at the line starts the cadence. */
