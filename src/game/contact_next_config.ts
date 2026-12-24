@@ -65,6 +65,19 @@ export const DEFAULT_BLOCKS: BlocksConfig = {
   pancakeShare: 0.5,
 };
 
+/** How fast a body in a live contact may be drawn moving (world m/s): nobody slides. */
+export interface StepsConfig {
+  /** A tackler's lunge, from where he is to his place on the carrier; up to the second if he would be late for the hit. */
+  landMps: number;
+  landMaxMps: number;
+  /** Back to the sim after a miss or a knock-down: this much faster than the sim moves him, within these. */
+  gainMps: number;
+  minMps: number;
+  topMps: number;
+  /** He turns to the sim's heading over about this long, s. */
+  turnS: number;
+}
+
 export interface ContactNextConfig {
   enabled: boolean;
   /** A tackle whose closing speed along the line between the two is at least this (m/s) is a big hit (about the top fifth)… */
@@ -96,6 +109,7 @@ export interface ContactNextConfig {
   /** A tackle by the man already hanging on starts both clips this far in, s: past their run-up, so nobody stands up first. */
   wrappedFromS: number;
   blocks: BlocksConfig;
+  steps: StepsConfig;
   /** Both clips start this far in, s, by the carrier's clip: past the part where he is still standing (the captured fall begins from a man at rest; ours is running). */
   fromS: Partial<Record<string, number>>;
   /** After the whistle's pile has played out, for as long as the screen waits (it never waits longer for it). */
@@ -132,6 +146,7 @@ export const DEFAULT_CONTACT_NEXT: ContactNextConfig = {
   dragRate: [0.4, 2.2],
   wrappedFromS: 0.2,
   blocks: DEFAULT_BLOCKS,
+  steps: { landMps: 11, landMaxMps: 13, gainMps: 2.5, minMps: 5, topMps: 10.5, turnS: 0.15 },
   fromS: { fall_back: 0.1 },
   whistle: { enabled: false, lieS: 0.15, eachS: 0.25, upRate: 2.2, upMaxS: 1.4, fadeS: 0.15, cheer: { men: 2, yds: 9, fromS: 0.5, eachS: 0.35 } },
 };
