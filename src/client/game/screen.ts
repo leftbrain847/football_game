@@ -234,7 +234,8 @@ import { flickArmOf, DEFAULT_FLICK_THROW, DEFAULT_FLICK_TUNING, flickLabel, flic
 import { controlAt, DEFAULT_CONTROL_PLACES, dropControl, picksUpOnLongPress, resolvePlaces, shownPlaces, withHudTop, type ControlId, type LayoutKind } from '../../game/control_places';
 import { loadRunRealism, runRealismPanel, saveRunRealism } from '../run_realism';
 import { runRealismLayer } from '../../game/run_realism';
-import { DEFAULT_NEXT_SETTINGS, nextLayers } from '../../game/next';
+import { DEFAULT_NEXT_SETTINGS, nextHas, nextLayers } from '../../game/next';
+import { catchLook, CATCH_CAMERA } from '../../game/next/pl_catch_camera';
 import { loadNext, nextPanel, saveNext } from './next/panel';
 import { sharedLevel, sharedLevelWords } from '../../game/shared_level';
 import { DEFAULT_STICK_PACE, autoPaceLayer, paceStep, paceZone, type PaceZone } from '../../game/pace';
@@ -1121,6 +1122,7 @@ export function runGame(
   let behindDefense = loadDefenseCamera(diffStore, 'flip');
   let myPlayer = loadDefenseCamera(diffStore, 'player');
   let camFollow: Follow | null = null;
+  let catchFollow: Follow | null = null;
   const onDefense = () => stage.kind === 'theirs' && !watching && CAM.style !== 'classic';
   const flipDeg = () => (behindDefense && onDefense() ? DEFENSE_CAMERA.flip.turnDeg : 0);
   const onPlayer = () => myPlayer && onDefense() && adjustAt === null;
@@ -3401,7 +3403,12 @@ export function runGame(
       const a = prevV.players.find((p) => p.id === humanId)?.pos, b = currV.players.find((p) => p.id === humanId)?.pos;
       camFollow = followStep(camFollow, b ? humanId : null, b ? toWorld({ x: (a ?? b).x + (b.x - (a ?? b).x) * alpha, y: (a ?? b).y + (b.y - (a ?? b).y) * alpha }, 0, np.offense, size, yardM) : rigShot.look, dtS);
     } else camFollow = null;
-    const shot = camFollow ? shotOn(rigShot, camFollow.at) : rigShot;
+    // Next gameplay, See the catch: your pass in the air is watched from the man it is for, then glides back to the rig.
+    if (nextHas(nextGame, 'pl') && !watching && camModeNow() === 'fixed' && !onPlayer()) {
+      const see = yours() ? catchLook(curr, cfg(), (currV.timeMs - prevV.timeMs) * (alpha - 1)) : null;
+      catchFollow = followStep(catchFollow, see ? see.id : 'rig', see ? toWorld(see.at, 0, np.offense, size, yardM) : rigShot.look, dtS, { ...DEFENSE_CAMERA, follow: CATCH_CAMERA.follow });
+    } else catchFollow = null;
+    const shot = camFollow ? shotOn(rigShot, camFollow.at) : catchFollow ? shotOn(rigShot, catchFollow.at) : rigShot;
     const label = camLabel();
     if (label !== camShown) hud.setCamera((camShown = label));
     const side = attackSign(np.offense) * (flipDeg() ? -1 : 1);
@@ -4494,6 +4501,8 @@ export function runGame(
       for (let i = 0; i < max && running() && !f(curr); i++) tick(performance.now());
       return curr.tick;
     };
+    // The catch dots as drawn (where, how open): a scripted person throws to them as a thumb would.
+    hooks['dots'] = () => dots.curr;
     hooks['snap'] = () => snapNow();
     hooks['ff'] = (n: number, until?: string) => {
       for (let i = 0; i < n && running(); i++) {

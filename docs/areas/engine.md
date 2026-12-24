@@ -127,7 +127,7 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Nothing merged yet.
 
 ### PL
-- Nothing merged yet.
+- `next.pl` is a switch only (the camera reads it, `docs/areas/game_screen.md`); no engine code reads it.
 
 ### PD
 - Nothing merged yet.
