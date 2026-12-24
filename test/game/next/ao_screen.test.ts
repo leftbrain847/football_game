@@ -147,6 +147,34 @@ describe('smarter offense on the game screen itself', () => {
   it('… some of them, not all, and the second call is mostly another play', () => {
     for (const n of Object.values(league)) expect(n).toBeGreaterThan(0);
   });
+  it('in a season game with the switch off, a run blitz never moves them: the staff\'s call, and no words', async () => {
+    (window as unknown as { localStorage: Storage }).localStorage = localStorage;
+    localStorage.setItem(NEXT_STORE.key, JSON.stringify({ on: true, off: ['ao', ...OTHERS] }));
+    const D = DEFAULT_GAME_SCREEN.defense, plays = [...D.plays].sort((a, b) => Number(b.id === 'runBlitz') - Number(a.id === 'runBlitz'));
+    const g = parityGames().find((x) => x.name === 'standard full length')!;
+    let n = 0, wouldCheck = 0;
+    for (let seed = 1; seed < 13; seed++) {
+      const run = startJob(g.ctx, { ...g.job, seed });
+      stop();
+      await start({ run, seat: 1, config: { ...DEFAULT_GAME_SCREEN, realPlayers: false, defense: { ...D, plays } } });
+      if (stage().kind !== 'theirs' || stage().step !== 'call') continue;
+      const v = run.view(), usual = run.peek({ team: 1 })!;
+      if (usual.kind !== 'snap') continue;
+      rec.hints.length = 0;
+      key('1');
+      game()['holdSnap']!();
+      await wait(300);
+      const d = config().defense;
+      expect(d.coverage).toBe('runBlitz');
+      expect(hooks.play().playId).toBe(usual.snap.playId);
+      expect(rec.hints).not.toContain('They check the play');
+      n++;
+      if (leagueCheck(v, run.peek({ team: 1, defense: { packageId: config().formation.defensePackageId!, coverage: d.coverage, blitzers: d.rush.blitzers } })!).play) wouldCheck++;
+    }
+    expect(n).toBeGreaterThan(3);
+    // Switched on, some of these would have been checked.
+    expect(wouldCheck).toBeGreaterThan(0);
+  }, 60000);
   it('in a season game, away: their snaps are its calls, carry its settings and are the rows of the log', async () => {
     (window as unknown as { localStorage: Storage }).localStorage = localStorage;
     localStorage.setItem(NEXT_STORE.key, JSON.stringify({ on: true, off: OTHERS }));
