@@ -17,13 +17,14 @@ describe('words after the whistle', () => {
     const word = px('.game:has(.hud-banner.show) .hud-pop'), note = px('.game:not(.tutorial):not(.rep) .hud-note'), mile = px('.game:not(.tutorial):not(.rep) .hud-mile');
     expect(word).toBeGreaterThanOrEqual(95);
     expect(note - word).toBeGreaterThanOrEqual(44);
-    expect(mile - note).toBeGreaterThanOrEqual(40);
+    // (A note can take two lines.)
+    expect(mile - note).toBeGreaterThanOrEqual(54);
     // The stick and the d-pad start 562 px down an 844 px phone.
     expect(0.27 * 844 + mile + 36).toBeLessThan(562);
   });
   it('sideways the result replaces the word, and the hint keeps to the field beside a docked card', () => {
     const wide = css.slice(css.indexOf('@media (orientation: landscape) and (max-height: 560px)'));
     expect(wide).toMatch(/\.game:has\(\.hud-banner\.show\) \.hud-pop \{ visibility: hidden; \}/);
-    expect(wide).toMatch(/:has\(\.hud-bottom > :is\(\.picker, \.route-chips\)\) \.hud-hint \{ left: calc\(\(100% - var\(--g-panel\)\) \/ 2\)/);
+    expect(wide).toMatch(/:has\(\.hud-bottom > :is\(\.picker, \.route-chips:not\(\.carrier-only\)\)\) \.hud-hint \{ left: calc\(\(100% - var\(--g-panel\)\) \/ 2\)/);
   });
 });
