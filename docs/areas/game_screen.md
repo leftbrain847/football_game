@@ -89,6 +89,7 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 
 ### QB
 - The passer's feet (`src/game/next/qb_cue.ts`, only while `next.qb` is on for the snap): `cueNow` puts the move cue's ring under your QB (green as his feet set, amber when he is about to be hit), and `qbBodyNote` says how a missed throw left his hand, unless the coach's note names a wrong read (`readFirst`). Not in lessons, not while watching. Test: `test/game/next/qb_cue.test.ts`.
+- Pump fake (`src/game/next/qb_pump.ts`): while you hold the ball on a live pass the d-pad fakes (`pumpOn`): an arm at once, a swipe from the middle as it lifts, at the dot nearest that way. `cueOf` plays the throw's clip cut off before its release; `Overlay.pump` puts the ball in his right hand. Tap to pass untouched. Test: `test/game/next/qb_pump.test.ts`.
 
 ### CT
 - Nothing merged yet.

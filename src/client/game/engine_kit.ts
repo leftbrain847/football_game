@@ -162,8 +162,8 @@ export async function loadEngineKit(): Promise<PlayerKit> {
           return [...new Set([...(fig.levels ?? []).flatMap((ms: unknown[], k: number) => (built(k) ? ms : [])), ...(fig.pieces ?? []).flatMap((ps: unknown[], k: number) => (built(k) ? ps : []))])];
         },
       },
-      hand() {
-        const hand = ballSide < 0 ? hands.right : hands.left;
+      hand(side?: 'left' | 'right') {
+        const hand = side ? hands[side] : ballSide < 0 ? hands.right : hands.left;
         return hand ? hand.getWorldPosition(handAt) : null;
       },
       ballSide: () => ballSide,

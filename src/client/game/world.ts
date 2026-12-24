@@ -120,6 +120,8 @@ export interface Overlay {
   guide?: number;
   /** The run guide's hole dots (`runHoleDots`, src/game/run_guide.ts); omitted or empty = none. */
   holes?: readonly { at: Vec; opacity: number }[];
+  /** A pump fake under way: how far the ball has gone up into his throwing hand (0 at his chest, 1 in the hand). */
+  pump?: { playerId: string; share: number } | null;
 }
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -702,6 +704,9 @@ export class FieldPlay {
     }
     this.pickDetail(o, curr.phase);
     this.placeBall(prev, curr, alpha, o.snapMs);
+    // A pump fake: the ball goes up in his throwing hand and comes back.
+    const up = o.pump ? this.figures.get(o.pump.playerId)?.fig.hand?.('right') : null;
+    if (up && o.pump) this.ball.position.lerp(up, o.pump.share);
     // Lines across the field.
     this.los.position.copy(this.w({ x: this.size.widthYds / 2, y: curr.losY }, this.m.lift / this.yardM));
     // No line to gain when it's goal to go: the goal line is the line.

@@ -1,9 +1,10 @@
 /** The pump fake's control (src/game/next/qb_pump.ts): which way it fakes, then the d-pad on the headless screen. */
 import { afterEach, describe, expect, it } from 'vitest';
 import { hooks, live, places, press, rec, screenAt, stop, thrown, wait } from '../tap_screen_harness';
-import { DEFAULT_PUMP_CONTROL as C, pumpAim } from '../../../src/game/next/qb_pump';
+import { DEFAULT_MOTION_PICK, newPickState, pickMotion, type MotionInput } from '../../../src/game/motion_pick';
+import { DEFAULT_PUMP_CONTROL as C, pumpAim, pumpShown } from '../../../src/game/next/qb_pump';
 import { NEXT_STORE } from '../../../src/client/game/next/panel';
-import type { PlayerInput } from '../../../engine/src';
+import type { PlayerInput, PlayState } from '../../../engine/src';
 
 const qb = { x: 26, y: 20 };
 
@@ -25,6 +26,31 @@ describe('where a press fakes to', () => {
     expect(pumpAim('right', 0, qb, [])).not.toBeNull();
     const turned = pumpAim('up', 40, qb, [])!;
     expect(Math.abs(turned.x - qb.x)).toBeGreaterThan(5);
+  });
+});
+
+describe('how it looks', () => {
+  it('the arm goes, stops before the ball would, and only his', () => {
+    const at = (role: 'QB' | 'WR', t: number, st = newPickState()) => {
+      const i: MotionInput = { id: 'p', role, side: 'offense', action: 'carry', playType: 'pass', speedMps: 0, backward: false, carrying: true, tick: t, timeMs: t * 50, events: t === 1 ? [{ type: 'pumpFake', target: qb, bit: [], timeMs: 50 }] : [] };
+      return pickMotion(st, i);
+    };
+    let r = at('QB', 0);
+    const acts: string[] = [];
+    for (let t = 1; t <= 14; t++) { r = at('QB', t, r.state); acts.push(r.pick.action); }
+    expect(acts[0]).toBe('throw');
+    expect(acts.filter((a) => a === 'throw')).toHaveLength(Math.ceil((DEFAULT_MOTION_PICK.pump.sec * 1000) / 50));
+    expect(acts.at(-1)).toBe('qb_drop');
+    expect(at('WR', 1).pick.action).not.toBe('throw');
+  });
+  it('the ball goes up in his hand and comes back', () => {
+    const s = { phase: 'live', yac: null, ball: { status: 'held', carrierId: 'q' }, disks: [{ id: 'q', role: 'QB', side: 'offense' }], qb: { pump: { aim: qb, atMs: 1000, count: 1, bites: {} } } } as unknown as PlayState;
+    const share = (ms: number) => pumpShown(s, 1000 + ms)?.share ?? 0;
+    expect(share(0)).toBe(0);
+    expect(share(C.ball.upMs)).toBe(1);
+    expect(share(C.ball.downFromMs)).toBe(1);
+    expect(share(C.ball.downFromMs + C.ball.downMs)).toBe(0);
+    expect(pumpShown({ ...s, qb: {} } as unknown as PlayState, 1100)).toBeNull();
   });
 });
 
