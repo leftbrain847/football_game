@@ -2407,7 +2407,7 @@ export function runGame(
       hud.controls(hud.defensePicker(`Defense · ${repRun.name}`, cards, callDefense));
       return hint('Pick your call: they run it at you');
     }
-    hud.controls(hud.easeIn(easeMs, F.pickerRisePx, hud.defensePicker(`Defense · ${downAndDistance(d.down, d.distance, d.yardsToGoal)} · ${ballOn(d.yardsToGoal, away.abbreviation, home.abbreviation, sport.field.lengthYds)}`, cards, callDefense)));
+    hud.controls(hud.easeIn(easeMs, F.pickerRisePx, hud.defensePicker(`Defense · ${trySituation(game) ?? downAndDistance(d.down, d.distance, d.yardsToGoal)} · ${ballOn(d.yardsToGoal, away.abbreviation, home.abbreviation, sport.field.lengthYds)}`, cards, callDefense)));
     hint('Pick a defense');
   }
 
