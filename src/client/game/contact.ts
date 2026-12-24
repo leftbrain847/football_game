@@ -311,7 +311,7 @@ export class Contacts {
     const circles: { x: number; z: number }[] = [];
     let w = 0;
     for (const run of this.runs) {
-      if (run.c.holds !== 'both') continue;
+      if (run.c.holds !== 'both' || view.phase === 'live') continue;
       w = Math.max(w, Math.min(1, run.t / this.timing.clearEaseS));
       for (const m of run.members) {
         const h = out.get(m.id);
