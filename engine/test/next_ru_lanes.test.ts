@@ -77,6 +77,44 @@ describe('the block turns its man', () => {
     expect(at(2)).toBeNull();
   });
 
+  it('he is moved while the block is fresh, then only pushed; a double team waits for its second man', () => {
+    const s = snapped(on, 'insideZone', 1, 1);
+    const def = on.run.plays.find((p) => p.id === 'insideZone')!;
+    const e = { rusherId: 'd1', blockerIds: ['o7'], contact: { x: 20, y: 30 }, sinceMs: s.timeMs, drive: { x: 0, y: 1 }, fight: 'chase' as const, holeSide: -1 as const };
+    const late = { ...s, timeMs: s.timeMs + on.next.ru.lanes.freshS * 1000 };
+    expect(laneBlock(s, e, def, 1, 0, 0.6, false, 0.05, on)!.speed).toBeCloseTo(0.6 + on.next.ru.lanes.moveYdsPerS, 9);
+    expect(laneBlock(late, e, def, 1, 0, 0.6, false, 0.05, on)!.speed).toBeCloseTo(0.6, 9);
+    expect(laneBlock(s, e, def, 1, 0, 0.6, true, 0.05, on)).toEqual({ drive: e.drive, speed: 0.6 });
+  });
+
+  it('linemen chase at the odds of the scheme', () => {
+    const d: Stone = { ...man(play(on), 'd1'), ratings: {} };
+    const share = (scheme: 'zone' | 'gap'): number => {
+      let n = 0;
+      for (let rng = 1; rng <= 2000; rng++) if (fightOf(d, rng * 7919, scheme, on) === 'chase') n++;
+      return n / 2000;
+    };
+    expect(share('zone')).toBeCloseTo(on.next.ru.lanes.chaseZone, 1);
+    expect(share('gap')).toBeCloseTo(on.next.ru.lanes.chaseGap, 1);
+    expect(share('zone')).toBeGreaterThan(share('gap') + 0.03);
+  });
+
+  it('a linebacker gets off his block sooner than a lineman (`climb.shedFactor`)', () => {
+    const held = (shedFactor: number): number => {
+      const cfg = fullConfig({ next: { ru: { enabled: true, climb: { shedFactor } } } });
+      let n = 0;
+      for (let seed = 1; seed <= 30; seed++) {
+        let s = snapped(cfg, 'draw', seed, 1);
+        for (let k = 0; k < 80 && s.phase === 'live'; k++) {
+          s = step(s, [], cfg);
+          n += (s.line?.engagements ?? []).filter((e) => man(s, e.rusherId).role === 'LB').length;
+        }
+      }
+      return n;
+    };
+    expect(held(6)).toBeLessThan(held(1) * 0.85);
+  });
+
   it('a less aware defender over-runs it more often', () => {
     const s = play(on), d = atHole(snapped(on, 'insideZone', 1, 1), on);
     const chases = (awareness: number): number => {
@@ -149,6 +187,16 @@ describe('the read', () => {
     const cut = read(1.6, 2.6, 3.8, 5);
     expect(cut.x - base.spotX).toBeLessThan(0.5);
     expect(cut.read).toBeLessThan(0);
+  });
+
+  it('he sees men who are blocked too: a wall of blocks at the hole sends him elsewhere', () => {
+    const def = on.run.plays.find((p) => p.id === 'insideZone')!;
+    const base = snapped(on, 'insideZone', 1, 1);
+    const back: Stone = { ...man(base, 'o5'), pos: { x: base.spotX + 1, y: base.losY - 3 }, vel: { x: 0, y: 6 } };
+    const wall = [0.9, 1.7, 2.5].map((x, i): Stone => ({ ...man(base, `d${i}`), pos: { x: base.spotX + x, y: base.losY }, vel: { x: 0, y: 0 } }));
+    const engagements = wall.map((d) => ({ rusherId: d.id, blockerIds: [], contact: d.pos, sinceMs: base.timeMs, drive: { x: 0, y: 1 } }));
+    const lane = readLane({ ...base, disks: [back, ...wall], line: { ...base.line!, engagements } }, def, 1, on, back.id);
+    expect(lane.read).not.toBe(0);
   });
 
   it('on real plays the lane kind saved for the back is the one he ran', () => {

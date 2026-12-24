@@ -132,6 +132,15 @@ describe('on', () => {
     expect(stuck).toBeLessThan(5);
   });
 
+  it('a puller with nobody at the hole does not stop to join a teammate\'s block', () => {
+    let joined = 0;
+    for (const id of ['power', 'counter']) for (const dir of [1, -1] as const) for (let seed = 1; seed <= 25; seed++) {
+      const all = ticks(on, id, seed, dir), pullers = all[0]!.line!.pullers!;
+      if (all.some((s) => s.line?.engagements.some((e) => pullers.includes(e.blockerIds[1] ?? '')))) joined++;
+    }
+    expect(joined).toBe(0);
+  });
+
   it('a man just off a block is left alone until he can be blocked again', () => {
     const s = ticks(on, 'counter', 3, -1)[0]!, line = s.line!;
     const kicker = Object.entries(line.assignments).find(([b, r]) => line.pullers!.includes(b) && man(s, r!).role === 'DL')!;
