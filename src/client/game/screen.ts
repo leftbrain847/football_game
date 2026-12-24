@@ -10,6 +10,7 @@ import { EDITOR } from '../teams/editor';
 import { BROADCAST, createBroadcast } from '3d_engine/index.js';
 import {
   canMove,
+  stumbleOf,
   applyHumanInputs,
   applyPresnapInputs,
   canRun,
@@ -74,6 +75,7 @@ import {
   DEFAULT_MOVE_CONTROLS,
   moveCue,
   moveInput,
+  headingOnScreen,
   moveCallout,
   motionOf,
   moveShown,
@@ -235,14 +237,16 @@ import { defenseCameraRow, loadDefenseCamera, saveDefenseCamera } from './defens
 import { flickArmOf, DEFAULT_FLICK_THROW, DEFAULT_FLICK_TUNING, flickLabel, flickMarkWords, flickMph, flickRelease as releaseRule, flickSpeed, dpadHike, presnapPress, reachYds, trimTrail, within } from '../../game/flick_throw';
 import { controlAt, DEFAULT_CONTROL_PLACES, dropControl, picksUpOnLongPress, resolvePlaces, shownPlaces, withHudTop, type ControlId, type LayoutKind } from '../../game/control_places';
 import { loadRunRealism, runRealismPanel, saveRunRealism } from '../run_realism';
-import { runRealismLayer } from '../../game/run_realism';
-import { DEFAULT_NEXT_SETTINGS, nextHas, nextLayers } from '../../game/next';
-import { loadNext, nextPanel, saveNext } from './next/panel';
 import { KickPlay, type KickAsk } from './next/kick';
 import type { KickCall } from '../../game/next/ki_scene';
 import { fieldGoalDistance, ratingDelta, type KickPress, type SeriesState, type Team } from '../../../engine/src';
 import { finishReturn, kickOnside, kickoffDue, onsideTime, kickoffToReturn, puntToReturn, RETURN_PLAY_ID, returnPlay, type KickToReturn } from '../../game/next/ki_return_game';
 import { ENGINE_FOURTH, kickOffers, type KickOffer } from '../../game/next/ki_offer';
+import { runRealismLayer } from '../../game/run_realism';
+import { DEFAULT_NEXT_SETTINGS, nextHas, nextLayers } from '../../game/next';
+import { loadNext, nextPanel, saveNext } from './next/panel';
+import { BC_GAUGE, stumbleCallout } from '../../game/next/bc';
+import { drawBalance } from './next/bc_draw';
 import { sharedLevel, sharedLevelWords } from '../../game/shared_level';
 import { DEFAULT_STICK_PACE, autoPaceLayer, paceStep, paceZone, type PaceZone } from '../../game/pace';
 import { loadTestSetup, saveTestSetup, TEST_SETUP_COPY, testSetupPanel, type PlayerSource } from '../test_setup';
@@ -3454,7 +3458,9 @@ export function runGame(
     if (curr.events.length > 0) sound.play(cuesFor(curr.events, { bigPlayYds: F.bigPlayYds, speed: speed(), yours: yours() || defending() }, C.sound));
     // Your carrier's move met its man (or, watching, any carrier's: the AI makes moves too): the word pops over the play.
     if ((yours() || watching) && curr.events.length > 0) {
-      const said = moveCallout(curr.events, curr.yac?.carrierId ?? null, MV);
+      const tripped = stumbleCallout(curr.events, prev.yac?.carrierId ?? null);
+      if (tripped) hud.pop(tripped.text, tripped.tone, MV.calloutMs);
+      const said = tripped ? null : moveCallout(curr.events, curr.yac?.carrierId ?? null, MV);
       // Oklahoma Run pops its own words with the points for a beat (`drillScore`); a move that was held still says so.
       if (said && !(drillRun && said.tone === 'good')) hud.pop(drillRun ? OKLAHOMA.words.held : said.text, said.tone, MV.calloutMs);
     }
@@ -3732,9 +3738,22 @@ export function runGame(
     if (controlsOn && rushed.hurry) drawPadCalls(hud.overlay, padCentre(), PAD_WAYS.map((way) => (way === 'up' ? AW.labels.hurry : way === 'down' && rushed.spike ? AW.labels.spike : '')), SWIPE);
     if (turned && canTurn() && !hidden) drawHoldDial(hud.overlay, holdCentre(), PRE.dialR, holdS, PRE.words.unit, holdTouch !== null);
     if (sling) hud.drawPull({ x: sling.start.x, y: sling.start.y }, { x: sling.start.x + sling.pull.x, y: sling.start.y + sling.pull.y });
+    drawStumble(w, h, alpha);
     drawPointers(w, h);
     drawTags(w, h, alpha);
     drawGhost(w, h, dtS);
+  }
+
+  /** Your runner off balance (next gameplay, ./next/bc_draw.ts): the gauge at his feet and round the stick that saves him. */
+  function drawStumble(w: number, h: number, alpha: number): void {
+    const s = curr.yac && curr.phase === 'live' ? stumbleOf(curr, curr.yac.carrierId) : null;
+    if (!s || !yours() || watching) return;
+    const now = currV.players.find((p) => p.id === s.carrierId), was = prevV.players.find((p) => p.id === s.carrierId) ?? now;
+    if (!now || !was) return;
+    const toward = headingOnScreen(s.lean, yawNow());
+    const at = field.screenAt(venue.camera, { x: was.pos.x + (now.pos.x - was.pos.x) * alpha, y: was.pos.y + (now.pos.y - was.pos.y) * alpha }, w, h);
+    drawBalance(hud.overlay, at, BC_GAUGE.runnerPx, toward, s.balance, BC_GAUGE);
+    drawBalance(hud.overlay, dialCentre(), T.dial.radiusPx + BC_GAUGE.stickGapPx, toward, s.balance, BC_GAUGE);
   }
 
   /** This frame's highlights: followed players and the men in the play (src/game/highlight.ts). */
