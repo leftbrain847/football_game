@@ -113,7 +113,7 @@ export interface NextAoConfig {
     priorThrows: number;
     capEpa: number;
   };
-  /** What each pass gains (expected points a snap, measured) when the man over a slot is weak, and when its receiver is a star; `any`: a pass with no row. */
+  /** What each pass gains (expected points a snap, measured and shrunk by a fifth) when the man over a slot is weak, and when its receiver is a star; `any`: a pass with no row. */
   man: Record<string, { weak: Record<ReceiverSlot, number>; star: Record<ReceiverSlot, number> }>;
   /** Who each pass goes to, as shares of its snaps (measured); a pass with no row uses `readShare` down its reads. */
   share: Record<string, Partial<Record<ReceiverSlot, number>>>;
@@ -187,15 +187,15 @@ export const DEFAULT_NEXT_AO: NextAoConfig = {
     results: 1, priorThrows: 4, capEpa: 3,
   },
   man: {
-    slants: { weak: { X: 0.1, Z: 0.07, Y: 0.05, H: 0.11, RB: -0.01 }, star: { X: 0.31, Z: 0.13, Y: -0.05, H: 0.21, RB: 0.1 } },
-    fourVerticals: { weak: { X: 0.02, Z: 0.05, Y: 0.1, H: 0, RB: 0.03 }, star: { X: -0.06, Z: 0.02, Y: 0.06, H: -0.02, RB: 0.06 } },
-    mesh: { weak: { X: 0.03, Z: -0.01, Y: 0.05, H: -0.03, RB: 0 }, star: { X: 0.1, Z: 0.02, Y: -0.05, H: -0.09, RB: 0.02 } },
-    smash: { weak: { X: -0.01, Z: 0.01, Y: 0.05, H: -0.01, RB: -0.02 }, star: { X: -0.01, Z: 0.11, Y: 0.07, H: -0.01, RB: 0.13 } },
-    paBoot: { weak: { X: -0.05, Z: 0, Y: 0.01, H: 0.07, RB: -0.04 }, star: { X: 0.25, Z: -0.03, Y: 0.01, H: 0.05, RB: 0.03 } },
-    stick: { weak: { X: 0.11, Z: 0, Y: 0.02, H: 0.23, RB: 0 }, star: { X: 0.07, Z: -0.01, Y: 0.04, H: 0.42, RB: 0.01 } },
-    curlFlat: { weak: { X: 0.02, Z: -0.01, Y: -0.01, H: 0.07, RB: 0.02 }, star: { X: 0.08, Z: 0.02, Y: 0.05, H: 0.13, RB: 0.02 } },
-    drive: { weak: { X: 0.04, Z: 0.06, Y: 0.11, H: 0, RB: 0.09 }, star: { X: 0.05, Z: 0.31, Y: 0.04, H: 0.11, RB: 0.05 } },
-    any: { weak: { X: 0.03, Z: 0.02, Y: 0.05, H: 0.06, RB: 0.01 }, star: { X: 0.1, Z: 0.07, Y: 0.02, H: 0.1, RB: 0.05 } },
+    slants: { weak: { X: 0.08, Z: 0.06, Y: 0.04, H: 0.09, RB: -0.01 }, star: { X: 0.25, Z: 0.1, Y: -0.04, H: 0.17, RB: 0.08 } },
+    fourVerticals: { weak: { X: 0.02, Z: 0.04, Y: 0.08, H: 0, RB: 0.02 }, star: { X: -0.05, Z: 0.02, Y: 0.05, H: -0.02, RB: 0.05 } },
+    mesh: { weak: { X: 0.02, Z: -0.01, Y: 0.04, H: -0.02, RB: 0 }, star: { X: 0.08, Z: 0.02, Y: -0.04, H: -0.07, RB: 0.02 } },
+    smash: { weak: { X: -0.01, Z: 0.01, Y: 0.04, H: -0.01, RB: -0.02 }, star: { X: -0.01, Z: 0.09, Y: 0.06, H: -0.01, RB: 0.1 } },
+    paBoot: { weak: { X: -0.04, Z: 0, Y: 0.01, H: 0.06, RB: -0.03 }, star: { X: 0.2, Z: -0.02, Y: 0.01, H: 0.04, RB: 0.02 } },
+    stick: { weak: { X: 0.09, Z: 0, Y: 0.02, H: 0.18, RB: 0 }, star: { X: 0.06, Z: -0.01, Y: 0.03, H: 0.34, RB: 0.01 } },
+    curlFlat: { weak: { X: 0.02, Z: -0.01, Y: -0.01, H: 0.06, RB: 0.02 }, star: { X: 0.06, Z: 0.02, Y: 0.04, H: 0.1, RB: 0.02 } },
+    drive: { weak: { X: 0.03, Z: 0.05, Y: 0.09, H: 0, RB: 0.07 }, star: { X: 0.04, Z: 0.25, Y: 0.03, H: 0.09, RB: 0.04 } },
+    any: { weak: { X: 0.02, Z: 0.02, Y: 0.04, H: 0.05, RB: 0.01 }, star: { X: 0.08, Z: 0.06, Y: 0.02, H: 0.08, RB: 0.04 } },
   },
   share: {
     slants: { X: 0.23, Z: 0.04, Y: 0.3, H: 0.17, RB: 0.21 },
