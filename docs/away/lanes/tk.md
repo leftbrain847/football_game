@@ -17,6 +17,7 @@
 - 22:21 ankle tackles rebuilt with the words on `tk-heel_dives` (on top of `tk-sacks`). For IN: use this branch for all of TK; `tk-ankle_tackles` and `tk-words` are out of date and give runners free long runs.
 - 22:25 sacks' second review: pass with nits, all fixed.
 - 22:30 For IN: `tk-gathered_for_in` is `in-all_features` 8abaf02b plus all of TK, conflicts resolved; engine/test/next, test/game/next and the golden pass, except 4 tests in `test/game/next/du_pad.test.ts` that fail on `in-all_features` without it too (for DU).
+- 22:32 ankle tackles' second review: pass with nits, all fixed. All of TK is built and reviewed; what's left is CI and merging, in this order: #435, `tk-big_hits`, `tk-sacks`, `tk-heel_dives`.
 
 ## Questions
 - Q1: how often should a sack cost the ball? Recommendation and default taken: about 1 sack in 9 comes loose, half of those lost (`stripFactor` 5). It is my judgment; TQ may have a sourced number.

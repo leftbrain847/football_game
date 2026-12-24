@@ -3540,8 +3540,9 @@ export function runGame(
       feel.tick(prev, curr.events, { impact: feelOn(nextGame, 'feel-impact'), haptics: feelOn(nextGame, 'feel-haptics'), youId });
     }
     // Tackling (next gameplay, src/game/next/tk.ts): a wrap you can fight, a hit, the ball out. A move's or a stumble's own word comes first.
-    if (!drillRun && curr.events.length > 0 && !stumbleCallout(curr.events, prev.yac?.carrierId ?? null) && !moveCallout(curr.events, curr.yac?.carrierId ?? null, MV)) {
-      const word = tkCallout(prev, curr, { yours: yours() && !watching, defending: defending() }, tkTold);
+    const spoken = (yours() || watching) && !!(stumbleCallout(curr.events, prev.yac?.carrierId ?? null) ?? moveCallout(curr.events, curr.yac?.carrierId ?? null, MV));
+    if (!drillRun && curr.events.length > 0 && !spoken) {
+      const word = tkCallout(prev, curr, { yours: yours() && !watching, defending: defending() }, tkTold, canMove(curr, cfg(), 'truck') || canMove(curr, cfg(), 'spin'));
       if (word) hud.pop(word.text, word.tone, MV.calloutMs);
       if (word?.hint) tkTold = { ...tkTold, [word.hint]: tkTold[word.hint] + 1 };
     }
