@@ -182,7 +182,7 @@ export function repLine(np: Pick<NextPlay, 'offense' | 'setup' | 'config' | 'onF
   const drive = { ...newDrive(np.offense, sit.yardsToGoal, np.config), down: np.setup.down, distance: np.setup.distance };
   const series = applyPlay({ score: [0, 0], drive, plays: 0, last: null }, state, np.config);
   const last = series.last ?? { outcome: 'continue' as const, yards: 0 };
-  const words = describePlay(result, last.outcome, last.yards, { onField: np.onField, you });
+  const words = describePlay(result, last.outcome, last.yards, { onField: np.onField, you, toGo: np.setup.distance });
   const success = last.outcome === 'touchdown' || last.outcome === 'firstDown' || (last.outcome === 'continue' && last.yards >= REP_SUCCESS_SHARE * np.setup.distance);
   return { n, side, outcome: last.outcome, yards: Math.round(last.yards * 10) / 10, ...words, success };
 }

@@ -14,7 +14,8 @@ import { shortName, type LineupPlayer, type TeamLineup } from '../franchise/brid
 import type { GameBox, StatLine } from '../franchise/career/stats';
 import { COL, KICK_KIND, PLAY_KINDS, type Warehouse } from '../league/playlog';
 import { snapOf } from '../league/replay';
-import { downAndDistance } from './frame';
+import { gainShown } from './session';
+import { downAndDistance, wholeSpot } from './frame';
 import { reelOfStates, replayReel, type ReelPerson, type ReplayReel } from './replay_reel';
 
 export interface PauseMenuConfig {
@@ -101,8 +102,8 @@ function fieldLength(wh: Warehouse, g: number): number {
 
 /** Where the ball is for the offense: "own 25", "opp 35", "midfield". */
 export function spotWords(yardsToGoal: number, length: number): string {
-  const half = length / 2;
-  return yardsToGoal === half ? 'midfield' : yardsToGoal > half ? `own ${Math.round(length - yardsToGoal)}` : `opp ${Math.round(yardsToGoal)}`;
+  const y = wholeSpot(yardsToGoal, length), half = length / 2;
+  return y === half ? 'midfield' : y > half ? `own ${Math.round(length) - y}` : `opp ${y}`;
 }
 
 /** Row `i` in words, as the play-by-play lists it. */
@@ -121,7 +122,7 @@ export function pbpLine(wh: Warehouse, i: number, abbr: readonly [string, string
     const good = at('outcome') === 2;
     return { row: i, offense, situation: `${who} · try from the ${Math.round(at('yardsToGoal'))}`, text: `${name} · ${good ? 'Try good' : 'Try no good'}`, big: good, replay };
   }
-  const outcome = SERIES_OUTCOMES[at('outcome')] ?? 'continue', y = Math.round(at('yards') / 100);
+  const outcome = SERIES_OUTCOMES[at('outcome')] ?? 'continue', y = gainShown(at('yards') / 100, outcome, at('distance'));
   const thrown = at('tt') >= 0, caught = at('carrier') >= 0;
   const gain = thrown && !caught && outcome !== 'interception' ? 'Incomplete' : y > 0 ? `Gain of ${y}` : y < 0 ? `Loss of ${-y}` : 'No gain';
   const result = outcome === 'touchdown' ? `Touchdown, ${y} yards` : outcome === 'interception' ? 'Intercepted' : outcome === 'fumbleLost' ? 'Fumble lost' : outcome === 'safety' ? 'Safety' : outcome === 'turnoverOnDowns' ? `${gain} · turnover on downs` : outcome === 'firstDown' ? `${gain} · 1st down` : gain;
