@@ -43,7 +43,7 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Nothing merged yet.
 
 ### BC
-- Nothing merged yet.
+- Stumbles (item 3, `sim/next/bc_stumble.ts`, numbers `next.bc.stumble`): a free tackler's miss, a truck or stiff-arm, or a tackle that only glances off (`glances`, asked in `yacTick` of a tackle that would hold) sets `PlayState.stumble`. `balance` 0-1 drains, his ratings and the stick along `lean` bring it back; 1 = `stumble` event `recover`, 0 = he goes down where he falls and the man who tripped him gets the `tackle`. Holding the way of the lean is best, hard hits lean wider (`leanPerSeverity`). All draws are side draws (`mix`): a snap where nothing glances or stumbles is identical to off. No move but `protect` meanwhile. TK: call `startStumble(state, defenderId, severity, config)`; the tick runs whenever `state.stumble` is set, BC's switch or not. Tests: `engine/test/next/bc_stumble.test.ts`.
 
 ### QB
 - Nothing merged yet.
@@ -56,7 +56,9 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Next: lanes that develop by scheme, and a cutback when the defense over-runs.
 
 ### OL
-- Nothing merged yet.
+- Pocket with a shape (`next.ol.pocket`, `sim/next/ol_pocket.ts`; hooks in `sim/trenches.ts`): the widest rusher a side is an edge (`isEdge`), his blocker kick-slides, mirrors and rides him round an arc to a corner behind the passer; the inside is a firm wall; the line slides to its rushers (`slideProtection`). Passer stepped up past the edge: he is ridden by. Drifted past 7.6 yd: he gets off far more. The engine's passer climbs by himself (`climbPocket`, through `qb.move`) and feels an edge from 4.1 yd, not 4.5.
+- Gotcha: the engine passer's sacks swing hard on `edge.feelYds` (4.5: 0.9 a game, 4.1: 2.2, 3.8: 4.2; 60 games each). The rush clock (a passer who never throws) does not move with it.
+- No rolls added. The edges are fixed at the snap (`LineState.edges`): a stunt, or a man you send late yourself, doesn't change who is one. Test: `engine/test/next_ol_pocket.test.ts`.
 
 ### CV
 - Nothing merged yet.
