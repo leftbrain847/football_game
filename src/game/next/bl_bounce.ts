@@ -13,9 +13,11 @@ export interface DeadBounceConfig {
   maxYps: number;
   /** It lies still by now, s (a replay holds 1.8 s after the whistle). */
   maxS: number;
+  /** …slowing toward it this hard at most, yd/s each s. */
+  easeYps2: number;
 }
 
-export const DEFAULT_DEAD_BOUNCE: DeadBounceConfig = { fromYds: 1.3, share: 0.35, maxYps: 8, maxS: 1.7 };
+export const DEFAULT_DEAD_BOUNCE: DeadBounceConfig = { fromYds: 1.3, share: 0.35, maxYps: 8, maxS: 1.7, easeYps2: 5 };
 
 export interface BouncePoint {
   dx: number;
@@ -40,6 +42,8 @@ export function deadBounce(vel: { x: number; y: number }, seed: number, c: DeadB
   };
   hit(Math.sqrt(2 * B.gravityYdsPerS2 * c.fromYds));
   while (at < c.maxS && speed > 0.05) {
+    // Out of time it eases to a stop, never dead in its tracks.
+    speed = Math.min(speed, c.easeYps2 * (c.maxS - at));
     const s = rolling ? R.legMs / 1000 : (2 * up) / B.gravityYdsPerS2;
     const vx = Math.cos(dir) * speed, vy = Math.sin(dir) * speed;
     legs.push({ at, s, x, y, vx, vy, up, g: rolling ? 0 : B.gravityYdsPerS2 });

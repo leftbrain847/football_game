@@ -14,6 +14,8 @@ describe('an incomplete pass bounces on (drawing only)', () => {
         expect(Math.hypot(p.dx - was.dx, p.dy - was.dy)).toBeLessThan(0.02 * DEFAULT_DEAD_BOUNCE.maxYps + 1e-6);
         was = p;
       }
+      const S = DEFAULT_DEAD_BOUNCE.maxS, a = at(S - 0.1), b = at(S);
+      expect(Math.hypot(b.dx - a.dx, b.dy - a.dy) / 0.1).toBeLessThan(1.6);
       expect(at(DEFAULT_DEAD_BOUNCE.maxS + 1).moving).toBe(false);
       expect(Math.hypot(was.dx, was.dy)).toBeLessThan(10);
     }
