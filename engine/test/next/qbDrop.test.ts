@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createLog, createPlay, fromJsonl, inputsFromLog, recordTick, runPlay, step, toJsonl, type PlayState, type ResolvedConfig, type SimEvent } from '../../src';
+import { createLog, createPlay, fitDrop, fromJsonl, inputsFromLog, recordTick, runPlay, step, toJsonl, type PlayState, type ResolvedConfig, type SimEvent } from '../../src';
 import { SETUP, fullConfig } from '../helpers';
 
 const on = (drop: object = {}) => ({ next: { qb: { enabled: true, drop } } });
@@ -27,6 +27,12 @@ describe('the computer’s drop fits the play (next.qb.drop)', () => {
     for (const id of ['slants', 'fourVerticals']) expect(depthOf(on(), id, 'player')).toBe(depthOf({}, id, 'player'));
     expect(pathOf(ai, 'paBoot')).toEqual(pathOf(off, 'paBoot'));
     expect(pathOf(ai, 'slants')).not.toEqual(pathOf(off, 'slants'));
+  });
+  it('only a pass, and only where he ends up', () => {
+    const s = snapped(off, 'slants'), qb = s.disks.find((d) => d.role === 'QB')!, w = { x: qb.pos.x, y: qb.pos.y - 1, speed: 0.6, breakAtMs: null };
+    const path = { ...qb.path!, waypoints: [w, { ...w, y: w.y - 1 }] };
+    expect(fitDrop(path, s, ai)!.waypoints).toEqual([w, { ...w, y: w.y - 1 - ai.next.qb.drop.short }]);
+    expect(fitDrop(path, { ...s, call: { type: 'run', runId: 'insideZone', dir: 1 } }, ai)).toBe(path);
   });
   it('a pass with no depth of its own, or none called, takes the medium drop', () => {
     const plain = (cfg: ResolvedConfig) => step(createPlay(cfg, { ...SETUP, yardsToGoal: 60 }), [{ type: 'snap' }], cfg).disks.find((d) => d.role === 'QB')!.path;

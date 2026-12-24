@@ -3,6 +3,7 @@ import { nextFloat } from '../../math/rng';
 import { clamp, distance } from '../../math/vec';
 import type { PumpState } from './qb_pump_bite';
 import { deepLanes, throwBreak } from '../../policies/coverageDefense';
+import { fieldLength } from '../field';
 import { ratingFactor } from '../ratings';
 import { compareIds, holder, type PlayState, type Stone } from '../state';
 
@@ -36,7 +37,7 @@ export function pumpBiteChance(d: Stone, count: number, config: ResolvedConfig):
 export function startPump(state: PlayState, x: number, y: number, config: ResolvedConfig): PlayState {
   if (!Number.isFinite(x) || !Number.isFinite(y) || !canPump(state, config)) return state;
   const P = config.next.qb.pump;
-  const aim = { x: clamp(x, 0, config.sport.field.widthYds), y: clamp(y, 0, config.sport.field.lengthYds) };
+  const aim = { x: clamp(x, 0, config.sport.field.widthYds), y: clamp(y, 0, fieldLength(config.sport)) };
   const count = (state.qb.pump?.count ?? 0) + 1;
   const bites: PumpState['bites'] = {};
   let rng = state.rng;

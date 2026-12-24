@@ -87,8 +87,9 @@ export const DEFAULT_NEXT_QB: NextQbConfig = {
   // Aimed away from the throw, then thrown as he recovers: against zone it beats holding the ball as long (cover 3 31% v 25%,
   // quarters 27% v 20%, fewer picks), against man it costs, and throwing on time beats both (1,400 seeded throws each).
   pump: { armMs: 300, againMs: 600, chance: 0.55, men: 2, repeat: 0.45, biteMs: 450, awareness: 0.5, wild: 0.6 },
-  // 100 AI games each, without / with: 2.1 / 2.4 sacks a game (the pros: 2.2 to 2.5), and 95 / 39% of them at 7 yards; points, completions and
-  // yards an attempt level. Steering him off the rush as well was built and cut: small enough to keep sacks honest it moved
+  // 100 AI games each, without / with: 2.1 / 2.4 sacks a game (the pros: 2.2 to 2.5), and 95 / 41% of them at 7 yards; points, completions and
+  // yards an attempt level. `deep` stays small because of next.ol's depth rule: on four verticals with both on, 0.9 cost about half as
+  // many sacks again (436 v 281 in 1,500 plays; 0.5: 333). Steering him off the rush as well was built and cut: small enough to keep sacks honest it moved
   // him 0.1 yard, and any more made him nearly impossible to sack (0.9 a game).
-  drop: { enabled: true, short: -1, medium: 0, deep: 0.9 },
+  drop: { enabled: true, short: -1, medium: 0, deep: 0.5 },
 };
