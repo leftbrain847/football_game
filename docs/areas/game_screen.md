@@ -85,7 +85,8 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Nothing merged yet.
 
 ### BC
-- Nothing merged yet.
+- Stumble (item 3): the `stumble` event plays the kit's `stumble` / `stumble_l` by side, ends on `recover`, and a fall plays `fall_forward` with no tackle pair (`stumbleFall` in `motion_pick.ts`: the credited tackler may be yards away). Words and the balance gauge: `src/game/next/bc.ts`, drawn by `drawStumble` (screen.ts, `next/bc_draw.ts`) at the runner and round the stick. Tests: `test/game/next/bc.test.ts`.
+- Chains (item 4): same presses; `chainWord` adds ×2 to a won move's word, `freezeCallout` says a man froze. The hesitation is the two-speed stick's inner ring, then out.
 
 ### QB
 - Nothing merged yet.
@@ -97,7 +98,7 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Nothing merged yet.
 
 ### OL
-- Nothing merged yet.
+- Pocket and rush (`src/game/next/ol.ts`) is ready: all of it is engine play, nothing extra is drawn. Backs and ends still use today's pass-set and block clips; a sliding tackle faces his man (the engine sets `facing`), so he plays the backpedal clip.
 
 ### CV
 - Nothing merged yet.
@@ -134,7 +135,7 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Nothing merged yet.
 
 ### AU
-- Nothing merged yet.
+- **Game-day sound** (`src/game/feel/`, `src/client/game/feel_sound.ts`; on only with the Next gameplay master, own row "Game-day sound"): never reaches the engine. `hits.ts` = how hard each contact was (0-1, shared by sound, kick and vibration; calibrated so about 1 tackle in 4 is `big`), `cues.ts` = which samples a tick plays, `crowd.ts` = how loud the stand is and its mood (roots for you, or for them when you are the visitors: `crowdHome` in screen.ts), `synth.ts` = the samples, made in code, one a frame and never mid-snap. Off, `Sound` plays exactly as before. Tests: `test/game/feel/`. Gotcha: a phone speaker plays almost nothing under 300 Hz, so a hit's weight is `SYNTH.pads.*.punch`, not `thud`. The drawn stand rises with the noise (`crowdStanding`; not in lessons and reps). A kick that is only a banner is heard through `hearKick` in screen.ts, from its game-log line. Gap: nobody has listened to it on a phone yet; an extra point kicked in the same league step as its touchdown makes no sound of its own.
 
 ### PF
 - Nothing merged yet.
@@ -173,7 +174,7 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Nothing merged yet.
 
 ### PD
-- Nothing merged yet.
+- A press and a switch in the same tick: mid-play `takeDefender` (screen.ts) leaves the state to the next tick, so the dive stays with the man who pressed it and the logged snap replays. Test: `test/game/switch_after_press.test.ts`.
 
 ## Next
 - A design naming a non-back carrier (`carrierIdOf(program)`, league area) is drawn right on its picker card (`diagram.ts` `runLine`/`playDiagram` take `carrierId`), but the screen's live `applyNow({ type: 'callPlay' ... })` calls don't pass `carrierId` yet, so played live it falls back to the first back: pass it where a designed play is called.
