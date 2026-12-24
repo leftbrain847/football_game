@@ -52,6 +52,11 @@ describe('hands out before it gets there', () => {
     const b = pickMotion(a.state, at(1200, [reach('level', 200)]), C);
     expect(b.pick).toMatchObject({ action: 'catch', restart: true });
     expect(pickMotion(a.state, at(1200, [reach('high', 200)]), C).pick.restart).toBeUndefined();
+    // At a run they come down and his legs carry on.
+    expect(pickMotion(a.state, at(1200, [reach('level', 200)], C.catchOnRunMps + 1), C).pick.action).toBe('run');
+    // A late one is held to the same mark in the clip: started further in, it ends that much sooner.
+    const got2 = pickMotion(late.state, at(1250, [{ ...got, timeMs: 1250 } as SimEvent]), C);
+    expect(got2.state.cue!.untilMs).toBeCloseTo(Math.max(1250 + C.catchTuckS * 1000, 1000 - 150 + C.catchHoldS['catch_high']! * 1000));
   });
   it('by where it comes, but never a standing catch at a run; a hit still knocks him down', () => {
     expect(pickMotion(newPickState(), at(1000, [reach('low')]), C).pick.action).toBe('catch_low');

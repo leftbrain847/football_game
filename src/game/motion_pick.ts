@@ -278,6 +278,8 @@ export function pickMotion(st: PickState, i: MotionInput, c: MotionPickConfig = 
   let cue = st.cue, fresh = false, slid = st.slid ?? false;
   if (i.tick !== st.tick) {
     const n = cueOf(i, c);
+    // Hands up, then told to take it on the run: they come down and his legs carry on.
+    if (cue?.reachMs !== undefined && i.speedMps > c.catchOnRunMps && i.events.some((e) => e.type === 'handsOut' && e.playerId === i.id && e.how === 'level')) cue = null;
     // Already reaching for it: the same clip goes on, to the mark where the ball is secure if it is his.
     if (n && cue?.reachMs !== undefined && CATCH_ACTIONS.includes(n.action) && (!n.reach || n.action === cue.action)) {
       if (n.holds) cue = { ...cue, untilMs: Math.max(i.timeMs + c.catchTuckS * 1000, cue.reachMs! + (c.catchHoldS[cue.action] ?? 0) * 1000) };

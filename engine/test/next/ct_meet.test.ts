@@ -45,7 +45,7 @@ describe('where the ball meets him', () => {
     expect(fly(up({ off: 9, leftMs: 600 }), { 500: 'high' }).reaches.map((r) => r.how)).toEqual(['high']);
   });
   it('whatever changes, and whenever, the end of the arc never moves faster than it may', () => {
-    const most = (M.bendYps * ON.sim.tickMs) / 1000 + 1e-9;
+    const most = (M.bendYps * (78 / 36) * ON.sim.tickMs) / 1000 + 1e-9; // nobody in these is taller than 6'6"
     const passes = DEFAULT_GAME_CONFIG.plays.entries.filter((p) => p.type === 'pass').map((p) => p.id);
     let moved = 0, flown = 0;
     const check = (states: PlayState[]) => {
@@ -66,6 +66,10 @@ describe('where the ball meets him', () => {
     }
     expect(moved).toBeGreaterThan(20);
     expect(flown).toBeGreaterThan(moved);
+  });
+  it('a giant’s hands go further, and the arc keeps up with them', () => {
+    const at = (heightIn: number) => caughtAt(fly(up({ heightIn, leftMs: 700 }), { 200: 'high' }).states.at(-1)!).heightYds / (heightIn / 36);
+    expect(at(156)).toBeCloseTo(at(72));
   });
   it('the arc ends there, and a tip goes up from there; off, both are as they were', () => {
     const s = fly(up({ leftMs: 700 }), { 600: 'high' }).states.filter((x) => x.ball.status === 'inFlight' && !x.ball.tip).at(-1)! as PlayState & { ball: Air };
@@ -90,6 +94,8 @@ describe('hands out', () => {
     expect(fly(up({ leftMs: 900 }), { 700: 'high', 300: 'secure' }).reaches.map((x) => x.how)).toEqual(['high', 'level']);
     expect(fly(up({ leftMs: 900 }), { 700: 'secure', 200: 'high' }).reaches.map((x) => [x.how, x.leftMs])).toEqual([['level', 200], ['high', 150]]);
     expect(fly(up({ leftMs: 900 }), { 700: 'high', 100: 'secure' }).reaches.map((x) => x.how)).toEqual(['high']);
+    // Told to run with it after all, his hands come back in.
+    expect(fly(up({ leftMs: 900 }), { 700: 'high', 300: 'run' }).reaches.map((x) => x.how)).toEqual(['high', 'level']);
     // Called late, he still gets his hands up.
     expect(fly(up({ leftMs: 900 }), { 300: 'high' }).reaches.map((x) => [x.how, x.leftMs])).toEqual([['high', 250]]);
   });

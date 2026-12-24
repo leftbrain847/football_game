@@ -100,11 +100,12 @@ export function drawCatch(state: PlayState, config: ResolvedConfig): PlayState {
   const tallYds = (me.body?.heightIn ?? config.body.neutral[me.role].heightIn) / 36;
   const want = tallYds * (low ? M.low : M.byCall[plan.call]);
   const was = state.catchDraw?.launchMs === ball.launchMs ? state.catchDraw : null;
-  const most = (M.bendYps * config.sim.tickMs) / 1000;
+  const most = (M.bendYps * tallYds * config.sim.tickMs) / 1000;
   const yds = was ? was.yds + Math.max(-most, Math.min(most, want - was.yds)) : want;
   const how = low ? 'low' : plan.call === 'high' ? 'high' : 'level';
   const lead = low ? M.lowReachMs : M.reachMs[plan.call];
-  const reaches = !ball.tip && left <= lead && was?.reach !== how && (!was?.reach || left >= M.settleMs);
+  // His hands are out already: a change of plan changes them, whatever its own lead (on the run he pulls them back in).
+  const reaches = !ball.tip && (was?.reach ? was.reach !== how && left >= M.settleMs : left <= lead);
   const next: PlayState = { ...state, catchDraw: { launchMs: ball.launchMs, yds, reach: reaches ? how : (was?.reach ?? null), ...(was?.tipYds !== undefined ? { tipYds: was.tipYds } : {}) } };
   if (!reaches) return next;
   const events: SimEvent[] = [{ type: 'handsOut', playerId: me.id, how, leftMs: left, timeMs: state.timeMs }];
