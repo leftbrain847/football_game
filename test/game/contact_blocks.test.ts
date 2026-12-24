@@ -182,6 +182,45 @@ describe('a double team', () => {
     // He looks along the line to the defender.
     expect(Math.cos(o2.heading - Math.atan2(dl.x - o2.x, dl.z - o2.z))).toBeGreaterThan(0.95);
   });
+  it('on a bull rush he is walked back with the first man, no closer and no farther', () => {
+    const d = drawer(), bull = (k: number) => { const b = v(k); return { ...b, players: b.players.map((p) => ({ ...p, pos: { x: p.pos.x, y: p.pos.y - 0.04 * k } })) } as RenderView; };
+    let held = new Map<string, Held>();
+    for (let k = 1; k <= 22; k++) held = d.draw(bull(k));
+    expect(['ol', 'o2', 'dl'].map((id) => held.get(id)!.force!.action)).toEqual(['bk_driven', 'bk_driven', 'bk_drive']);
+    const at = (id: string) => held.get(id)!.root, far = (id: string) => Math.hypot(at(id).x - at('dl').x, at(id).z - at('dl').z);
+    expect(Math.abs(far('o2') - far('ol'))).toBeLessThan(0.15);
+  });
+  it('comes in on his own side, left or right', () => {
+    const side = (x: number) => {
+      const d = drawer();
+      let held = new Map<string, Held>();
+      for (let k = 1; k <= 20; k++) { const b = v(k); held = d.draw({ ...b, players: b.players.map((p) => (p.id === 'o2' ? { ...p, pos: { x, y: 50.3 } } : p)) } as RenderView); }
+      const b = held.get('dl')!.root, o = held.get('o2')!.root;
+      return Math.sin(Math.atan2(o.x - b.x, o.z - b.z) - b.heading);
+    };
+    expect(Math.sign(side(25.7))).toBe(-Math.sign(side(24.3)));
+    expect(Math.abs(side(25.7))).toBeGreaterThan(Math.sin(C.helpRad[0]) - 0.02);
+  });
+  it('lets go at the whistle, when he moves on, and when a new play lines up', () => {
+    const helping = (d: ReturnType<typeof drawer>) => d.c.playing().some((r) => (r as { stage?: string }).stage === 'help');
+    const { d } = run(20);
+    expect(helping(d)).toBe(true);
+    d.draw({ ...v(21), phase: 'resolved' } as RenderView);
+    expect(helping(d)).toBe(false);
+    const e = run(20).d, off = v(21);
+    e.draw({ ...off, players: off.players.map((p) => (p.id === 'o2' ? { ...p, action: 'run' } : p)) } as RenderView);
+    expect(helping(e)).toBe(false);
+    const g = run(20).d;
+    g.c.reset();
+    expect(g.c.playing()).toEqual([]);
+  });
+  it('left alone with him, neither takes his hands off for a frame', () => {
+    const d = drawer();
+    for (let k = 1; k <= 24; k++) {
+      const h = d.draw(v(k, 14));
+      if (k >= 10) for (const id of ['o2', 'dl']) expect(h.get(id)?.force?.action, `${k} ${id}`).toBeDefined();
+    }
+  });
   it('left alone with him, he takes the block over without a jump', () => {
     const { d, held, worst } = run(30, 14);
     expect(d.c.playing().map((r) => [r.aId, r.bId, r.held])).toEqual([['o2', 'dl', ['o2', 'dl']]]);
