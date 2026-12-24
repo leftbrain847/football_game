@@ -49,7 +49,7 @@ it('smarter defense: habits and their answers', { timeout: 7_200_000 }, () => {
   // The habit against itself, a run into every lean (the price of sitting on a pass) and passes into a lean on the run; `ALL=1` for every pair.
   const want = (habit: string, k: string) => !!process.env.ALL || habit === k || k === 'run' || (habit === 'run' && (k === 'medium' || k === 'deep'));
   const habits = Object.keys(HABITS).filter((h) => !process.env.ONLY || process.env.ONLY.split(',').includes(h));
-  const off = Object.fromEntries(Object.entries(HABITS).filter(([k]) => habits.some((h) => want(h, k))).map(([k, p]) => [k, cell(p, null, from)]));
+  const off = Object.fromEntries(Object.entries(HABITS).filter(([k]) => !!process.env.LOOK || habits.some((h) => want(h, k))).map(([k, p]) => [k, cell(p, null, from)]));
   rows.push(`${'film \\ call'.padEnd(14)}${Object.keys(off).map((k) => k.padStart(18)).join('')}`, `${'(not learning)'.padEnd(14)}${Object.values(off).map((c) => `${c.epa.toFixed(2)} ${c.yds.toFixed(1)}y`.padStart(18)).join('')}`);
   // `LOOK=1`: the disguises alone (no film), at whatever rate `OVERLOOK` sets.
   if (process.env.LOOK) rows.push(`${'(disguise)'.padEnd(14)}${Object.keys(off).map((k) => { const c = cell(HABITS[k]!, [], from, true); return `${(c.epa - off[k]!.epa).toFixed(2)} ${(c.yds - off[k]!.yds).toFixed(1)}y`.padStart(18); }).join('')}  ${JSON.stringify(shown)}`);
