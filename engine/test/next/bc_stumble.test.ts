@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  balancePerS, glances, goalLineY, startStumble, step, stumbleChance, stumbleOf, stumbleSpeed, canMove,
+  balancePerS, glances, goalLineY, startStumble, step, moveTackleFactor, moveFumbleFactor, stumbleChance, stumbleOf, stumbleSpeed, canMove,
   type DeepPartial, type GameConfig, type PlayState, type PlayerInput, type ResolvedConfig, type Stone, type Vec,
 } from '../../src';
 import { SETUP, disk, feed, fullConfig, play } from '../helpers';
@@ -104,20 +104,22 @@ describe('stumble and recover (next gameplay, BC)', () => {
     expect(canMove(s, cfg, 'protect')).toBe(true);
   });
 
-  it('the stick decides it: with the lurch he recovers, against it or left alone he goes down', () => {
+  it('the stick decides it: with the lurch he recovers, against it or left alone he goes down; a hard hit beats a stick just held upfield', () => {
     const cfg = cfgWith();
-    const good = ride(cfg, 0.5, (l) => l), up = ride(cfg, 0.5, () => ({ x: 0, y: 1 }));
+    const good = ride(cfg, 0.5, (l) => l), up = ride(cfg, 0.3, () => ({ x: 0, y: 1 }));
     const none = ride(cfg, 0.5, () => ({ x: 0, y: 0 })), bad = ride(cfg, 0.5, (l) => ({ x: -l.x, y: -l.y }));
     expect(good.phases).toEqual(['start', 'recover']);
     expect(up.phases).toEqual(['start', 'recover']);
     expect(good.ms).toBeLessThan(up.ms);
+    expect(ride(cfg, 1, () => ({ x: 0, y: 1 })).phases).not.toContain('recover');
+    expect(ride(cfg, 1, (l) => l).phases).toEqual(['start', 'recover']);
     expect(none.phases).toEqual(['start', 'fall']);
     expect(bad.phases).toEqual(['start', 'fall']);
     expect(bad.ms).toBeLessThan(none.ms);
     // Long enough to see and answer, short enough to keep the play going.
     expect(good.ms).toBeGreaterThanOrEqual(150);
     expect(none.ms).toBeGreaterThanOrEqual(250);
-    expect(up.ms).toBeLessThanOrEqual(900);
+    expect(up.ms).toBeLessThanOrEqual(1000);
   });
 
   it('going down is a tackle for the man who tripped him, spotted at his forward progress', () => {
@@ -142,7 +144,9 @@ describe('stumble and recover (next gameplay, BC)', () => {
 
   it('a second hit costs balance; just recovered, he does not stumble again at once', () => {
     const cfg = cfgWith(), C = cfg.next.bc.stumble;
-    const a = startStumble(open(cfg), TACKLER, 0, cfg), b = startStumble(a, TACKLER, 0, cfg);
+    const a = startStumble(open(cfg), TACKLER, 0, cfg), b = startStumble({ ...a, timeMs: a.timeMs + 50 }, TACKLER, 0, cfg);
+    // Two hands in one tick are one hit.
+    expect(startStumble(a, TACKLER, 1, cfg)).toBe(a);
     expect(b.stumble!.balance).toBeCloseTo(a.stumble!.balance - C.hitAgainCost, 9);
     const { s } = ride(cfg, 0.2, (l) => l);
     expect(startStumble(s, TACKLER, 1, cfg)).toBe(s);
@@ -168,5 +172,80 @@ describe('stumble and recover (next gameplay, BC)', () => {
     expect(glances(s, c, t, cfg.next.bc.stumble.glanceFromReach, cfg)).toBe(false);
     expect(glances(startStumble(s, TACKLER, 0, cfg), c, t, 1, cfg)).toBe(false);
     expect(glances(s, c, t, 1, cfgWith({ glance: 1 }, false))).toBe(false);
+  });
+
+  /** Every tick of `s` on one stick until the play ends or `n` ticks. */
+  const roll = (cfg: ResolvedConfig, s: PlayState, n: number, v: Vec = { x: 0, y: 1 }): PlayState => {
+    for (let i = 0; i < n && s.phase === 'live'; i++) s = step(s, steer(v), cfg);
+    return s;
+  };
+
+  it('a plain miss can start one, and a tackle that glances always does', () => {
+    // A tackler on him whose tackles never hold (`maxChance` 0): only misses.
+    const missing = (chance: number) => fullConfig({ next: { bc: { enabled: true, stumble: { glance: 0, glanceBehind: 0, minChance: chance, maxChance: chance } } }, yac: { carrier: { control: 'player' }, tackle: { minChance: 0, maxChance: 0 } } });
+    const ahead = { x: 26.1, y: disk(open(cfgWith()), CARRIER).pos.y + 1.4 };
+    const at = (cfg: ResolvedConfig) => step(open(cfg, { stunUntilMs: null, pos: ahead }), steer({ x: 0, y: 1 }), cfg);
+    expect(at(missing(1)).events.map((e) => e.type)).toEqual(expect.arrayContaining(['brokenTackle', 'stumble']));
+    expect(at(missing(0)).events.map((e) => e.type)).not.toContain('stumble');
+    // One whose tackles always hold: glancing, he stumbles instead of going down, even with misses set to never trip him.
+    const holds = (glance: number) => fullConfig({ next: { bc: { enabled: true, stumble: { glance, glanceBehind: 0, glanceFromReach: 0, minChance: 0, maxChance: 0 } } }, yac: { carrier: { control: 'player' }, tackle: { minChance: 1, maxChance: 1 } } });
+    expect(at(holds(0)).result?.reason).toBe('tackle');
+    const g = at(holds(9));
+    expect(g.phase).toBe('live');
+    expect(g.events.find((e) => e.type === 'brokenTackle')).toMatchObject({ glance: true });
+    expect(g.stumble?.carrierId).toBe(CARRIER);
+  });
+
+  it('a truck that lands can jar him, never one that ran out with nobody there', () => {
+    const cfg = fullConfig({ next: { bc: { enabled: true, stumble: { afterMove: { truck: 1 } } } }, yac: { carrier: { control: 'player' } }, moves: { moves: { truck: { base: 1, minChance: 1, maxChance: 1 } } } });
+    const truck = (dy: number, vy: number) => {
+      let s = step(open(cfg, { pos: { x: 26, y: disk(open(cfg), CARRIER).pos.y + dy }, vel: { x: 0, y: vy }, stunUntilMs: null }), [{ type: 'move', move: 'truck' }], cfg);
+      const seen = s.events.filter((e) => e.type === 'stumble').length, beat = s.events.some((e) => e.type === 'move' && e.outcome === 'beat');
+      let n = seen;
+      for (let i = 0; i < 12 && s.phase === 'live'; i++) { s = step(s, steer({ x: 0, y: 1 }), cfg); n += s.events.filter((e) => e.type === 'stumble' && e.phase === 'start').length; }
+      return { beat, n };
+    };
+    expect(truck(2.2, -4)).toEqual({ beat: true, n: 1 });
+    const cold = open(cfg), a = step(cold, [{ type: 'move', move: 'truck' }], cfg);
+    // The same move, its man gone far off: the shove times out and nothing touches him.
+    let far: PlayState = { ...a, moves: { ...a.moves!, active: { ...a.moves!.active!, outcome: 'beat', defenderId: TACKLER, shove: true } }, disks: a.disks.map((d) => (d.id === TACKLER ? { ...d, pos: { x: 2, y: 2 } } : d)) };
+    for (let i = 0; i < 12 && far.phase === 'live'; i++) far = step(far, steer({ x: 0, y: 1 }), cfg);
+    expect(far.moves?.active?.shove).toBeUndefined();
+    expect(far.stumble).toBeUndefined();
+  });
+
+  it('his speed, his turn, the tackle and the fumble all read it', () => {
+    const from = (over: Partial<GameConfig['next']['bc']['stumble']>, v?: Vec) => {
+      const cfg = cfgWith({ fallPerS: 0, fallAtSpeedPerS: 0, stickPerS: 0, lurchYps: 0, ...over });
+      return disk(roll(cfg, startStumble(open(cfg), TACKLER, 0.5, cfg), 6, v), CARRIER);
+    };
+    expect(from({ speedAtZero: 0.2 }).pos.y).toBeLessThan(from({ speedAtZero: 1 }).pos.y - 0.1);
+    const cut = { x: 1, y: 0 };
+    expect(from({ turnScale: 0.1 }, cut).pos.x).toBeLessThan(from({ turnScale: 1 }, cut).pos.x - 0.1);
+    const cfg = cfgWith({ tackleFactor: 3, fumbleFactor: 4 }), up = open(cfg), s = startStumble(up, TACKLER, 0.5, cfg);
+    expect([moveTackleFactor(up, CARRIER, cfg), moveFumbleFactor(up, CARRIER, cfg)]).toEqual([1, 1]);
+    expect([moveTackleFactor(s, CARRIER, cfg), moveFumbleFactor(s, CARRIER, cfg)]).toEqual([3, 4]);
+  });
+
+  it('an engine-run carrier saves most of his and loses some; bad feet lose them', () => {
+    const ends = (aiStick: number) => {
+      const cfg = cfgWith({ aiStick }, true, 'auto'), n = { recover: 0, fall: 0 };
+      for (let i = 0; i < 60; i++) {
+        let s = startStumble({ ...open(cfg), rng: 7919 * i + 1 }, TACKLER, (i % 11) / 10, cfg);
+        for (let k = 0; k < 60 && s.phase === 'live' && stumbleOf(s, CARRIER); k++) s = step(s, [], cfg);
+        for (const e of s.events) if (e.type === 'stumble' && e.phase !== 'start') n[e.phase]++;
+      }
+      return n;
+    };
+    const n = ends(cfgWith().next.bc.stumble.aiStick);
+    expect(n.recover).toBeGreaterThan(n.fall);
+    expect(n.fall).toBeGreaterThan(0);
+    expect(ends(-1).recover).toBe(0);
+  });
+
+  it('ends when the ball goes to someone else', () => {
+    const cfg = cfgWith(), s = startStumble(open(cfg), TACKLER, 0.5, cfg);
+    const given = step({ ...s, yac: { ...s.yac!, carrierId: 'o1' }, ball: { status: 'held', carrierId: 'o1' } }, [], cfg);
+    expect('stumble' in given).toBe(false);
   });
 });

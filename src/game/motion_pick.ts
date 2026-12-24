@@ -175,6 +175,8 @@ export interface PickState {
   cue: { action: string; untilMs: number; rate: number; from?: number } | null;
   tick: number;
   slid?: boolean;
+  /** Went down on his own out of a stumble (over the goal line nobody has the tackle): he stays on his front. */
+  tripped?: boolean;
 }
 
 export const newPickState = (): PickState => ({ cue: null, tick: -1 });
@@ -270,6 +272,7 @@ export function loopOf(i: MotionInput, c: MotionPickConfig): MotionPick {
 /** One frame: read new events (once per tick), keep a holding one-shot, else the loop. */
 export function pickMotion(st: PickState, i: MotionInput, c: MotionPickConfig = DEFAULT_MOTION_PICK): { state: PickState; pick: MotionPick } {
   let cue = st.cue, fresh = false, slid = st.slid ?? false;
+  let tripped = (st.tripped ?? false) || (i.tick !== st.tick && stumbleFall(i.events, i.id));
   if (i.tick !== st.tick) {
     // He has his feet again: the stagger ends there and he runs on.
     if (cue && i.events.some((e) => e.type === 'stumble' && e.phase === 'recover' && e.carrierId === i.id)) cue = null;
@@ -284,7 +287,7 @@ export function pickMotion(st: PickState, i: MotionInput, c: MotionPickConfig = 
   }
   // A one-shot holds until its clip is done; a new play (presnap) clears it.
   if (cue && (i.timeMs >= cue.untilMs || i.action === 'stance')) cue = null;
-  if (i.action === 'stance') slid = false;
+  if (i.action === 'stance') slid = tripped = false;
   let pick: MotionPick;
   if (cue) {
     pick = { action: cue.action, speed: i.speedMps, rate: cue.rate };
@@ -293,8 +296,9 @@ export function pickMotion(st: PickState, i: MotionInput, c: MotionPickConfig = 
       if (cue.from) pick.from = cue.from;
     }
   } else if (slid && i.dead) pick = { action: 'down_back', speed: 0, rate: 1 }; // he gave himself up: he stays down
+  else if (tripped && i.dead) pick = { action: 'down', speed: 0, rate: 1 };
   else pick = loopOf(i, c);
-  return { state: { cue, tick: i.tick, ...(slid ? { slid } : {}) }, pick };
+  return { state: { cue, tick: i.tick, ...(slid ? { slid } : {}), ...(tripped ? { tripped } : {}) }, pick };
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
