@@ -20,7 +20,7 @@ export function callChips(state: PlayState, config: ResolvedConfig, diffOf: (r: 
   const line = state.line;
   if (!chipsOn(config) || !line || line.mode !== 'pass' || state.call.type !== 'pass' || state.call.fake) return state;
   // A rusher nobody has: the back is needed for him (`next.ol.pickup`), not for a chip.
-  const short = line.rushers.some((id) => nobodyHas({ id }, line));
+  const short = config.next.ol.pickup.enabled && line.rushers.some((id) => nobodyHas({ id }, line));
   const early = new Set(state.qb.progression.slice(0, C.keepReads));
   const free = state.disks
     .filter((d) => isReceiver(d) && d.path?.kind === 'route' && !early.has(d.id) && (C.roles as string[]).includes(d.role) && !(short && d.role === 'RB'))

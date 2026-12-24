@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { feltWithin, isEdge, nobodyHas } from '../src/sim/next/ol_pocket';
 import { DEFAULT_GAME_CONFIG, createPlay, deepMerge, defenseLayer, resolveConfig, step, type PlayState } from '../src';
 
 const cfgOf = (pickup: boolean, blitzers = 0) =>
@@ -122,7 +123,7 @@ describe('blitz pickup (next.ol.pickup)', () => {
         let s = step(createPlay(cfg, { seed, down: 1, distance: 10, yardsToGoal: 60 }), [{ type: 'callPlay', playId: PLAYS[seed % PLAYS.length]! }, { type: 'snap' }], cfg);
         expect(s.line!.rushers).toHaveLength(6);
         // The back is needed for the sixth man; a tight end may still chip him.
-        expect(Object.keys(s.line!.chips ?? {})).not.toContain('o5');
+        if (on) expect(Object.keys(s.line!.chips ?? {})).not.toContain('o5');
         const met = new Set<string>();
         while (s.phase === 'live') {
           s = step(s, [], cfg);
@@ -138,6 +139,48 @@ describe('blitz pickup (next.ol.pickup)', () => {
         expect(took).toBe(0);
       }
     }
+  });
+
+  it('a called blitzer you turn back is let go too, and the back does not follow him', () => {
+    const cfg = cfgOf(true, 2);
+    let turned = 0;
+    for (let seed = 1; seed <= 20; seed++) {
+      let s = step(createPlay(cfg, { seed, down: 1, distance: 10, yardsToGoal: 60 }), [{ type: 'callPlay', playId: 'fourVerticals' }, { type: 'controlDefender', defenderId: 'd5' }, { type: 'snap' }], cfg);
+      expect(s.line!.rushers).toContain('d5');
+      while (s.phase === 'live' && s.ball.status === 'held' && !s.yac) {
+        const me = s.disks.find((d) => d.id === 'd5')!, qb = s.disks.find((d) => d.id === 'o0')!, way = s.timeMs < 400 ? 1 : -1;
+        s = step(s, [{ type: 'defSteer', x: way * (qb.pos.x - me.pos.x), y: way * (qb.pos.y - me.pos.y) }], cfg);
+        if (s.timeMs > 1500 && s.line) {
+          turned++;
+          expect(s.line.rushers, `seed ${seed}`).not.toContain('d5');
+          expect(s.line.coming?.['d5'], `seed ${seed}`).toBeUndefined();
+        }
+      }
+    }
+    expect(turned).toBeGreaterThan(20);
+  });
+
+  it('seven come: the back takes the unblocked man nearest the passer', () => {
+    const cfg = cfgOf(true, 3);
+    const base = resolveConfig(cfg, defenseLayer({ packageId: 'base43', coverage: 'man', blitzers: 3 }));
+    for (let seed = 1; seed <= 10; seed++) {
+      let s = step(createPlay(base, { seed, down: 1, distance: 10, yardsToGoal: 60 }), [{ type: 'callPlay', playId: 'fourVerticals' }, { type: 'snap' }], base);
+      const open = s.line!.rushers.filter((id) => !Object.values(s.line!.assignments).includes(id));
+      expect(open.length).toBe(2);
+      while (s.phase === 'live' && !Object.values(s.line?.coming ?? {}).some((c) => c.by)) s = step(s, [], base);
+      const qb = s.disks.find((d) => d.id === 'o0')!;
+      const far = (id: string) => { const d = s.disks.find((x) => x.id === id)!; return Math.hypot(d.pos.x - qb.pos.x, d.pos.y - qb.pos.y); };
+      const taken = Object.keys(s.line!.coming!).find((id) => s.line!.coming![id]!.by)!;
+      expect(far(taken)).toBeLessThanOrEqual(Math.min(...open.map(far)) + 0.3);
+    }
+  });
+
+  it("the engine's passer sees a man nobody has from the full distance, not only at his shoulder", () => {
+    const six = cfgOf(true, 2), s = step(createPlay(six, { seed: 1, down: 1, distance: 10, yardsToGoal: 60 }), [{ type: 'callPlay', playId: 'curlFlat' }, { type: 'snap' }], six);
+    const open = s.disks.find((d) => s.line!.rushers.includes(d.id) && nobodyHas(d, s.line!))!;
+    const edge = s.disks.find((d) => isEdge(d, s) && !nobodyHas(d, s.line!))!;
+    expect(feltWithin(open, 4.5, s, six)).toBe(4.5);
+    expect(feltWithin(edge, 4.5, s, six)).toBe(six.next.ol.pocket.edge.feelYds);
   });
 
   it('never takes the back off a draw', () => {
