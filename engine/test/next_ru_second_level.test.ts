@@ -1,7 +1,7 @@
 /** Run blocking past the line (`next.ru`, lane RU): off changes nothing; on, double teams climb, pullers kick out and receivers block. */
 import { describe, expect, it } from 'vitest';
 import { distance, runPlay, step, type DeepPartial, type GameConfig, type PlayState, type ResolvedConfig, type Stone } from '../src';
-import { climbPoint, downfieldBlock, pullStep, stalkCommands } from '../src/sim/next/ru_second_level';
+import { climbPoint, downfieldBlock, leadTarget, pullStep, stalkCommands } from '../src/sim/next/ru_second_level';
 import { SETUP, feed, fullConfig, play } from './helpers';
 
 const RUNS = ['insideZone', 'outsideZone', 'sweep', 'toss', 'power', 'counter', 'draw'];
@@ -54,7 +54,7 @@ describe('on', () => {
 
   it('a double team forms on inside zone, then one man leaves it and blocks a linebacker', () => {
     let doubles = 0, climbs = 0, before = 0;
-    for (let seed = 1; seed <= 30; seed++) {
+    for (let seed = 1; seed <= 90; seed++) {
       const helped = new Set<string>();
       for (const s of ticks(on, 'insideZone', seed)) for (const e of s.line?.engagements ?? []) {
         if (e.blockerIds.length > 1) e.blockerIds.forEach((b) => helped.add(b));
@@ -63,8 +63,8 @@ describe('on', () => {
       if (helped.size || climbs > before) doubles++;
       before = climbs;
     }
-    expect(doubles).toBeGreaterThan(25);
-    expect(climbs).toBeGreaterThan(10);
+    expect(doubles).toBeGreaterThan(75);
+    expect(climbs).toBeGreaterThan(30);
   });
 
   it('a more aware helper leaves the double sooner', () => {
@@ -113,6 +113,41 @@ describe('on', () => {
     const first: PlayState = { ...snap!, timeMs: snap!.snapTimeMs! + on.sim.tickMs };
     for (const id of snap!.line!.pullers!) expect(man(pullStep(first, snap!.spotX + 20, on), id).vel).toEqual({ x: on.next.ru.lead.stepYdsPerS, y: 0 });
     expect(pullStep(first, 0, fullConfig({ next: { ru: { enabled: true, lead: { enabled: false } } } }))).toBe(first);
+  });
+
+  it('power: the puller has the linebacker nearest the hole and the man who climbs the other', () => {
+    const s = ticks(on, 'power', 3)[0]!, line = s.line!, hole = s.spotX + on.run.plays.find((p) => p.id === 'power')!.hole.x;
+    const lbs = line.rushers.map((id) => man(s, id)).filter((d) => d.pos.y - s.losY > on.run.secondLevelYds).sort((a, b) => Math.abs(a.pos.x - hole) - Math.abs(b.pos.x - hole));
+    expect(line.assignments[line.pullers![0]!]).toBe(lbs[0]!.id);
+    expect(line.assignments[line.ru!.combos[0]!.climberId]).toBe(lbs[1]!.id);
+  });
+
+  it('a puller goes past the lineman in front of him on his way to the hole', () => {
+    let stuck = 0;
+    for (let seed = 1; seed <= 20; seed++) {
+      const all = ticks(on, 'power', seed), puller = all[0]!.line!.pullers![0]!;
+      const over = all[0]!.disks.filter((d) => d.role === 'DL').sort((a, b) => Math.abs(a.pos.x - man(all[0]!, puller).pos.x) - Math.abs(b.pos.x - man(all[0]!, puller).pos.x))[0]!;
+      if (all.slice(0, 16).some((s) => s.line?.engagements.some((e) => e.rusherId === over.id && e.blockerIds.includes(puller)))) stuck++;
+    }
+    expect(stuck).toBeLessThan(5);
+  });
+
+  it('a puller with nobody at the hole does not stop to join a teammate\'s block', () => {
+    let joined = 0;
+    for (const id of ['power', 'counter']) for (const dir of [1, -1] as const) for (let seed = 1; seed <= 25; seed++) {
+      const all = ticks(on, id, seed, dir), pullers = all[0]!.line!.pullers!;
+      if (all.some((s) => s.line?.engagements.some((e) => pullers.includes(e.blockerIds[1] ?? '')))) joined++;
+    }
+    expect(joined).toBe(0);
+  });
+
+  it('a man just off a block is left alone until he can be blocked again', () => {
+    const s = ticks(on, 'counter', 3, -1)[0]!, line = s.line!;
+    const kicker = Object.entries(line.assignments).find(([b, r]) => line.pullers!.includes(b) && man(s, r!).role === 'DL')!;
+    const rushers = line.rushers.map((id) => man(s, id)), b = man(s, kicker[0]);
+    const spot = { x: man(s, kicker[1]!).pos.x, y: s.losY };
+    expect(leadTarget(s, line, b, spot, [], {}, 0, rushers, on)?.id).toBe(kicker[1]);
+    expect(leadTarget(s, line, b, spot, [], { [kicker[1]!]: 500 }, 0, rushers, on)?.id).not.toBe(kicker[1]);
   });
 
   it('a climbing blocker aims ahead of a linebacker on the move, on the ball side of him', () => {

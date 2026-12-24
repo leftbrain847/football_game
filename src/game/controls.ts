@@ -162,9 +162,9 @@ export function catchDots(state: PlayState, config: ResolvedConfig, style: DotSt
   if (state.phase !== 'live' || state.call.type !== 'pass' || state.ball.status !== 'held') return [];
   const qb = state.disks.find((d) => d.role === 'QB');
   if (!qb || state.ball.carrierId !== qb.id) return [];
-  // A read option has nobody to throw to; an RPO only the men on routes.
+  // New plays: a read option has nobody to throw to; an RPO and a screen only the men on routes.
   if (noThrow(state)) return [];
-  const out = state.option ? new Set(state.disks.filter((d) => d.routeId !== null).map((d) => d.id)) : null;
+  const out = state.option || state.screen ? new Set(state.disks.filter((d) => (d.routeId !== null && d.path !== null) || d.id === state.screen?.targetId).map((d) => d.id)) : null;
   return computeWindows(state, config, 0).filter((w) => !out || out.has(w.receiverId)).map((w) => ({ receiverId: w.receiverId, at: w.throwNow.target, open: openness(w.throwNow.marginYds, style.closedMarginYds, style.openMarginYds) }));
 }
 

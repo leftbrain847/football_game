@@ -29,6 +29,8 @@ const recorded = vi.hoisted(() => ({
   /** The last sheet put up, and whether "?" was put on the screen. */
   sheet: null as unknown,
   helpOnScreen: false,
+  /** Every view the field was given to draw, in order. */
+  drawn: [] as { tick: number; events: { type: string }[] }[],
   /** The score bug's line and clock cell as last set. */
   situation: null as unknown,
 }));
@@ -179,7 +181,10 @@ vi.mock('../../src/client/game/world', () => ({
       return dom.anything({
         // Whose ball it is, as `World.setPlay` is told: their ball is drawn the other way.
         setPlay: (_view: unknown, o: 0 | 1) => { offense = o; },
-        frame: (view: { offense?: 0 | 1 }) => { offense = view?.offense ?? offense; },
+        frame: (view: { offense?: 0 | 1 }, curr: { tick: number; events: { type: string }[] }) => {
+          offense = view?.offense ?? offense;
+          rec.drawn.push({ tick: curr.tick, events: curr.events });
+        },
         screenPoint: point,
         screenAt: (camera: InstanceType<typeof THREE.PerspectiveCamera>, at: { x: number; y: number }, w: number, h: number) => point(camera, at, 1, w, h).at,
         screenOf: (camera: InstanceType<typeof THREE.PerspectiveCamera>, view: { players: { id: string; pos: { x: number; y: number } }[] }, ids: string[], w: number, h: number) =>

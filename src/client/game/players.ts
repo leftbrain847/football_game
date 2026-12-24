@@ -96,7 +96,7 @@ export interface PlayerFigure {
   root: any;
   animate(input: FigureInput, movedM: number, dtS: number): void;
   /** Where his ball hand is (world metres), when the kit knows its bones. */
-  hand?(): { x: number; y: number; z: number } | null;
+  hand?(side?: 'left' | 'right'): { x: number; y: number; z: number } | null;
   /**
    * The side he carries the ball on, in his own frame: +1 his left, −1 his right, eased between while it changes hands
    * (3d_engine's mirrored moves tuck it in the right arm). Absent: the carry's own side (`WorldMetrics.carry.side`).
@@ -135,6 +135,10 @@ export interface PlayerKit {
   disposeTeam(team: unknown): void;
   /** Do the slow part of building this player ahead (the kit's caches: a body's sewn gear), so `player` is quick later. Kits without caches leave it out. */
   warm?(team: unknown, opts: PlayerOptions): void;
+  /** The first half of `warm` (his body's shape), so the two halves can run in different frames. `warm` alone does both. */
+  warmBody?(team: unknown, opts: PlayerOptions): void;
+  /** After `warm`: the rest a first `player` of this body would build (his helmet), so the line-up builds nothing. */
+  warmPieces?(team: unknown, opts: PlayerOptions): void;
   /** The paired clips for a collision (kits with contact animation): a and b where each is shown now; `scale`: each body's size (default 1). */
   contact?(c: Contact, a: Root2, b: Root2, scale?: { a: number; b: number }, o?: { lungeMps?: number; lungeMaxS?: number }): ContactPair | null;
 }
