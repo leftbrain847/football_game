@@ -76,6 +76,9 @@ describe('the Next gameplay drills', () => {
         const drift = play('pocket', (s) => [...(s.timeMs >= from ? [{ type: 'qbMove' as const, ...way }] : []), ...(s.timeMs >= 2700 ? [{ type: 'throw' as const, receiverId: 'o1' }] : [])], { level });
         expect(drift.verdict).not.toBe('pass');
       }
+      // A push and let go: too short a one isn't a step up, anything from there to well up the pocket is.
+      const nudge = (forMs: number) => play('pocket', (s) => [...(s.timeMs >= 600 ? [{ type: 'qbMove' as const, x: 0, y: s.timeMs < 600 + forMs ? 1 : 0 }] : []), ...(s.timeMs >= 3000 ? [{ type: 'throw' as const, receiverId: 'o1' }] : [])], { level }).verdict;
+      expect([200, 600, 900, 1200].map(nudge)).toEqual(['miss', 'pass', 'pass', 'pass']);
       // Holding it all the way up makes him a runner, and the screen says so.
       expect(play('pocket', (s) => (s.timeMs >= 300 ? [{ type: 'qbMove', x: 0, y: 1 }] : []), { level }).verdict).toBe('qbRun');
     }

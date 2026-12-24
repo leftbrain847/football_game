@@ -63,7 +63,7 @@ export const NEXT_DRILLS: readonly NextDrill[] = [
       step: 'Step up in the pocket',
       hike: 'The rush will come round you. Step up a little with the stick, let it run by, then throw. Tap HIKE',
       hint: { touch: 'Push the stick up a little, then let go. Wait for the rush to run by, then throw', keys: 'Drag the stick up a little with the mouse, then let go. Wait for the rush to run by, then throw (A)' },
-      retry: 'Again. Step up a little, wait for the rush to run by, then throw',
+      retry: 'Again. Step up a bit further, wait for the rush to run by, then throw',
       carryHint: null,
       playId: 'drillPocket',
       // This snap's edge gets off his block in time to sack a passer who stands still, on every difficulty.
