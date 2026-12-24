@@ -238,6 +238,7 @@ import { DEFAULT_NEXT_SETTINGS, NEXT_FEATURES, nextHas, nextLayers } from '../..
 import { NEXT_PT } from '../../game/next/pt';
 import { QUICK_REPLAY_WORDS, QuickReplay } from './presentation/quick_replay';
 import { cardEl, CardDeck } from './presentation/deck';
+import { replayCaption } from '../../game/presentation/replay_caption';
 import { betweenPlays, noteSnap, startBetween } from '../../game/presentation/between_plays';
 import { loadNext, nextPanel, saveNext } from './next/panel';
 import { sharedLevel, sharedLevelWords } from '../../game/shared_level';
@@ -2726,12 +2727,12 @@ export function runGame(
       venue.stadium.cheer(1);
       cheerUntil = now + C.cheerMs;
     }
-    if (ptOn()) offerReplay(r, down, spiked, clockWas);
     const good = r.offense === 0 ? ['touchdown', 'firstDown'].includes(r.outcome) || r.yards >= 4 : ['interception', 'fumbleLost', 'turnoverOnDowns', 'safety'].includes(r.outcome) || r.yards <= 0;
     const bad = r.offense === 0 ? ['interception', 'fumbleLost', 'turnoverOnDowns', 'safety'].includes(r.outcome) || r.yards < 0 : r.outcome === 'touchdown' || r.outcome === 'firstDown';
     const who = r.offense === 1 ? `${away.abbreviation}: ` : '';
     // Your stop gets the credit; with franchise rosters, so do the players who made the play.
     const words = spiked ? { headline: AW.words.spiked, detail: AW.words.spikedDetail } : curr.result ? describePlay(curr.result, r.outcome, r.yards, { onField: np.onField, you: r.offense === 1 ? humanId : null }) : r;
+    if (ptOn()) offerReplay(r, down, spiked, clockWas, words.headline);
     hud.showBanner(`${who}${words.headline}`, withClockNote([words.detail, lg ? lgAfter : ''].filter(Boolean).join(' · ')), good ? 'good' : bad ? 'bad' : 'plain', F.resultHoldMs);
     // The coaching note: a quiet line after your snaps (your throws and your carrier's moves), when it's on.
     if (COACH.inGames && r.offense === 0 && !watching && !spiked) {
@@ -2756,14 +2757,15 @@ export function runGame(
   const nextButton = (text: string): HTMLElement => el('button', { className: `next${landscape() && rushNow().hurry && padCentre().x > viewport().w / 2 ? ' other-side' : ''}`, text, onClick: () => goOn() });
 
   /** The snap just whistled, to the quick replay: it says whether it earns one. */
-  function offerReplay(r: PlayRecord, down: number, spiked: boolean, was: GameState['clock']): void {
+  function offerReplay(r: PlayRecord, down: number, spiked: boolean, was: GameState['clock'], headline: string): void {
     replayer ??= newQuickReplay();
     const row = frames.rows[frames.rows.length - 1], drawn = row === undefined ? undefined : frames.frames(row);
     // The quarter it was played in: by now the clock may stand at the start of the next one.
     const now = game.clock, ending = !!was && (was.quarter === cfg0Of().clock.quarters / 2 || was.quarter >= cfg0Of().clock.quarters);
     replayer.offer({ outcome: r.outcome, yards: r.yards, events: tape, down, hurry: !!game.hurry || spiked, halfLeftS: !ending ? null : now && now.quarter === was!.quarter ? now.secondsLeft : 0 },
       // Only this snap's own frames (a snap the log refused keeps none).
-      drawn && drawn[drawn.length - 1] === curr ? drawn : null, cfg());
+      drawn && drawn[drawn.length - 1] === curr ? drawn : null, cfg(),
+      (id) => replayCaption({ id, name: np.onField[id] ? shortName(np.onField[id]!) : null, headline, outcome: r.outcome, yards: r.yards, events: tape, states: drawn ?? [] }));
   }
   function newQuickReplay(): QuickReplay {
     const layer = el('div', { className: 'qrp-layer' });

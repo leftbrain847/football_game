@@ -8,6 +8,7 @@ import { renderView } from '../../../../engine/src';
 import { el } from '../../ui';
 import { toWorld, moveShown, type FieldSize } from '../../../game';
 import { DEFAULT_QUICK_REPLAY, framesAt, glideTo, losCrossedAt, planReplay, replayAt, replayKey, replayShot, replaySide, replayWorthy, type QuickReplayConfig, type ReplayCamera, type ReplayFacts, type ReplayPlan, type ReplayWhy } from '../../../game/presentation/quick_replay';
+import type { ReplayCaption } from '../../../game/presentation/replay_caption';
 import { applyLosShift } from '../los_shift';
 import type { Overlay } from '../world';
 import './quick_replay.css';
@@ -50,12 +51,16 @@ export class QuickReplay {
   private shownTick = 0;
   /** Snaps since the last one shown. */
   private since = Infinity;
+  private caption: ((id: string) => ReplayCaption) | null = null;
   private readonly tag: HTMLElement;
+  private readonly words: HTMLElement;
   private readonly wipe: HTMLElement;
 
   constructor(private readonly host: QuickReplayHost, readonly cfg: QuickReplayConfig = DEFAULT_QUICK_REPLAY) {
     this.wipe = el('div', { className: 'qrp-wipe' });
     this.tag = el('div', { className: 'qrp-tag', text: QUICK_REPLAY_WORDS.tag });
+    this.words = el('div', { className: 'qrp-words' });
+    host.layer.appendChild(this.words);
     host.layer.appendChild(this.wipe);
     host.layer.appendChild(this.tag);
   }
@@ -65,8 +70,8 @@ export class QuickReplay {
   /** The field is the replay's now. */
   get drawing(): boolean { return this.phase === 'play' || this.phase === 'out'; }
 
-  /** A snap is over: does it earn one? `states`: its frames as drawn. Returns why, or null. */
-  offer(f: Omit<ReplayFacts, 'since'>, states: readonly PlayState[] | null, config: ResolvedConfig): ReplayWhy | null {
+  /** A snap is over: does it earn one? `states`: its frames as drawn; `caption`: the words for the man followed. Returns why, or null. */
+  offer(f: Omit<ReplayFacts, 'since'>, states: readonly PlayState[] | null, config: ResolvedConfig, caption: ((id: string) => ReplayCaption) | null = null): ReplayWhy | null {
     this.stop();
     const why = replayWorthy({ ...f, since: this.since }, this.cfg);
     this.since++;
@@ -77,6 +82,7 @@ export class QuickReplay {
     this.plan = planReplay(key, snap.timeMs, states[states.length - 1]!.timeMs, this.cfg);
     this.states = states;
     this.config = config;
+    this.caption = caption;
     this.phase = 'armed';
     this.at = 0;
     this.lastNow = null;
@@ -126,7 +132,20 @@ export class QuickReplay {
     this.side = replaySide(this.place(this.plan!.startMs)?.x ?? 0);
     this.since = 0;
     this.tag.className = 'qrp-tag show';
+    this.say();
     this.host.onStart();
+  }
+
+  /** The caption up: his name, the result, the facts. Text goes in as text. */
+  private say(): void {
+    const c = this.caption?.(this.plan!.key.id);
+    if (!c) return;
+    this.words.replaceChildren(
+      ...(c.name ? [el('div', { className: 'qrp-name', text: c.name })] : []),
+      el('div', { className: 'qrp-head', text: c.headline }),
+      ...(c.facts.length ? [el('div', { className: 'qrp-facts', text: c.facts.join(' · ') })] : []),
+    );
+    this.words.className = 'qrp-words show';
   }
 
   /** Frame `i` as the field reads it. */
@@ -190,6 +209,8 @@ export class QuickReplay {
     this.views.clear();
     this.cam = null;
     this.tag.className = 'qrp-tag';
+    this.words.className = 'qrp-words';
+    this.caption = null;
     if (was) this.host.onStop();
   }
 }
