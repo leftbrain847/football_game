@@ -36,7 +36,7 @@ export const DEFAULT_HITS: HitConfig = {
   weightLbs: 225,
   perLb: 0.002,
   share: { tackle: 1, sack: 1.15, broken: 0.6, block: 0.7, line: 0.5 },
-  least: { tackle: 0.12, sack: 0.4, broken: 0.1, block: 0.04, line: 0.04 },
+  least: { tackle: 0.12, sack: 0.6, broken: 0.1, block: 0.04, line: 0.04 },
 };
 
 const clamp01 = (v: number): number => Math.min(1, Math.max(0, v));
