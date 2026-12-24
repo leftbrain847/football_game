@@ -162,7 +162,7 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Nothing merged yet.
 
 ### PU
-- Nothing merged yet.
+- `src/game/next/pu.ts` is ready: the "Pursuit" switch in the gear sheet's Next gameplay section turns on `next.pu` (docs/decisions/team_pursuit.md). No drawing or controls. For a mark or a caption: `state.defense.pursuit` names each free defender's job while the ball is carried.
 
 ### RF
 - `src/game/next/rf.ts` is ready: the settings row "Run defense" turns on `next.rf` (engine notes, RF). No drawing or control of its own.

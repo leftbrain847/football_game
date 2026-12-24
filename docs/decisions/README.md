@@ -151,3 +151,4 @@ One file per topic. Read the file for the area you're changing before you change
 - [Ball placement](ball_placement.md): Next gameplay, off by default: press a receiver's dot and drag a little to put the ball off him (same `throwAt`, plain tap unchanged); height answers the coverage; numbers in `next.qb.placement`.
 - [Next gameplay](next_gameplay.md): J (2026-12-23): on-field features behind switches, each in its own slot (`engine/src/config/next/`, `src/game/next/`), all off by default, one master switch in the gear sheet; sims and goldens unchanged.
 - [Smoothness](smoothness.md): how frame time and hitches are measured headless (`tools/smoothness/`), and what was fixed: building the players in small spaced steps, their shadows, the warm-up draw.
+- [Team pursuit](team_pursuit.md): J (2026-12-23), Next gameplay `pu`, off by default: the free defenders share out the carrier (force, squeeze, cutback, last man, lanes); poor readers take bad angles.
