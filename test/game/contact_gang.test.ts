@@ -146,3 +146,62 @@ describe('off is exactly today, over seeded plays', () => {
     expect(frames).toBeGreaterThan(1000);
   }, 120_000);
 });
+
+describe('the vendored kit, over seeded plays', () => {
+  const wh = loggedGames(1)[0]!;
+  const views = (i: number): RenderView[] => {
+    const out: RenderView[] = [];
+    replayPlay(wh, i, { each: (s, c) => { out.push(renderView(s, c)); } });
+    return out;
+  };
+  it('has the big hit, the drag, the second man and the pile, and each finds its place', () => {
+    const contact = kitContact(motionsMeta, CLIP_SEC), b: Root2 = { x: 0, z: 0, heading: 0 }, a: Root2 = { x: 0.2, z: 1.6, heading: Math.PI };
+    const c = { kind: 'tackle' as const, aId: 'a', bId: 'b', angle: 0, frontRad: DEFAULT_CONTACT_PICK.frontRad, dive: false, sack: false, speedMps: 5, holds: 'both' as const };
+    expect(contact({ ...c, hit: true }, a, b)!.action).toEqual({ a: 'tk_hit', b: 'blown_back' });
+    const drag = contact({ ...c, kind: 'drag', holds: 'a', angle: Math.PI }, { x: 0, z: -1, heading: 0 }, b)!;
+    expect(drag.loop).toBe(true);
+    expect(drag.loopMps).toBeGreaterThan(1);
+    const pair = contact(c, a, b)!, join = pair.join!({ x: 1.6, z: 0, heading: 0 }, Math.PI / 2, 1)!, pile = pair.pile!({ x: 2, z: 1.5, heading: 0 }, 1)!;
+    expect(join.action).toBe('jn_front_l');
+    expect(pile.action).toBe('pile_on');
+    expect(pair.join!({ x: 6, z: 0, heading: 0 }, Math.PI / 2, 1)).toBeNull();
+  });
+  it('nobody is placed twice, nobody jumps, and the same play draws the same', () => {
+    let extras = 0, plays = 0;
+    for (let i = 0; i < wh.plays.length && plays < 40; i++) {
+      if (isKickRow(wh.plays[i]!)) continue;
+      plays++;
+      const vs = views(i), c = new Contacts(kit(), withNextContacts(true)), d = drawer(c), again = drawer(new Contacts(kit(), withNextContacts(true)));
+      const run = (k: { draw: typeof d.draw }) => [...vs, ...Array<RenderView>(20).fill(vs.at(-1)!)].map((v) => k.draw(v));
+      const first = run(d);
+      expect(run(again)).toEqual(first);
+      extras += c.playing().reduce((n, r) => n + Math.max(0, r.held.length - 2), 0);
+      const today = new Contacts(kit()), t = drawer(today);
+      run(t);
+      // the new tackles jump no further in a frame than today's do on the same play (the lunge aside)
+      expect(d.worst()).toBeLessThan(Math.max(0.35, t.worst() + 0.05));
+    }
+    expect(extras).toBeGreaterThan(5);
+  }, 120_000);
+  it('switched off between plays, the next one draws as if it had never been on', () => {
+    const c = new Contacts(kit(), withNextContacts(true)), d = drawer(c);
+    const plays = wh.plays.map((_, i) => i).filter((i) => !isKickRow(wh.plays[i]!)).slice(0, 12);
+    for (const i of plays.slice(0, 6)) for (const v of views(i)) d.draw(v);
+    for (const i of plays.slice(6)) {
+      c.usePick(withNextContacts(false));
+      c.reset();
+      const a = drawer(c), b = drawer(new Contacts(kit()));
+      for (const v of views(i)) expect(a.draw(v)).toEqual(b.draw(v));
+    }
+  }, 120_000);
+  it('the men after the first never hold the next play up', () => {
+    const c = on(), d = drawer(c);
+    d.draw(view(1, at(50)));
+    d.draw(view(2, at(50), [tackleEv], 'resolved'), 1);
+    const off = new Contacts(kit(FAKE), withNextContacts(false)), o = drawer(off);
+    o.draw(view(1, at(50)));
+    o.draw(view(2, at(50), [tackleEv], 'resolved'), 1);
+    expect(c.playing()[0]!.held.length).toBeGreaterThan(2);
+    expect(c.endingLeftS()).toBeCloseTo(off.endingLeftS(), 9);
+  });
+});

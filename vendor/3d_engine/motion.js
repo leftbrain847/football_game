@@ -13,7 +13,6 @@
 // one library serves every figure on the rig.
 import * as THREE from 'three';
 import { parseGltf } from './gltf.js';
-import { createClipMirror } from './motion_mirror.js';
 import { gltfUrl } from './asset_urls.js';
 import { createMotionState, requestAction, stepMotion, currentAction, MOTION } from './motion_state.js';
 import { createFoot, stepFoot, footTarget, trackGround, createLean, stepLean, windowContact } from './motion_layers.js';
@@ -62,14 +61,10 @@ export async function readMotionLibrary(path, table, o = {}) {
 export function motionLibrary(gltf, table, o = {}) {
   const clips = {};
   for (const c of gltf.animations) {
-    if (!table.clips[c.name]) continue;
+    const info = table.clips[c.name]; if (!info) continue;
     for (const t of c.tracks) if (t.values instanceof Int16Array || t.values instanceof Int8Array) { const f = new Float32Array(t.values.length); const s = t.values instanceof Int16Array ? 32767 : 127; for (let i = 0; i < f.length; i++) f[i] = Math.max(-1, t.values[i] / s); t.values = f; }
-    clips[c.name] = c;
+    clips[c.name] = info.loop ? closeLoop(c, info.duration) : c;
   }
-  // clips the file leaves out as another's mirror (table.clips[name].mirrorOf) are built from it here
-  let mirror = null;
-  for (const [n, info] of Object.entries(table.clips)) if (!clips[n] && clips[info.mirrorOf]) clips[n] = (mirror ||= createClipMirror(gltf.scene))(clips[info.mirrorOf], n);
-  for (const [n, c] of Object.entries(clips)) if (table.clips[n].loop) closeLoop(c, table.clips[n].duration);
   return { clips, table, restHipsY: o.restHipsY ?? hipHeight(gltf.scene) };
 }
 

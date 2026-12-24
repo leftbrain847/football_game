@@ -82,13 +82,6 @@ export class Blocks {
     return l.stage === 'shed' && !l.shed!.defender ? [l.aId] : [l.aId, l.bId];
   }
 
-  /** Seconds until a pancake has played out. */
-  endingLeftS(): number {
-    let left = 0;
-    for (const l of this.locks) if (l.stage === 'pancake') left = Math.max(left, l.pancake!.duration - l.stageT);
-    return left;
-  }
-
   /** A man lined up somewhere new: nothing of his block is left (no walk back). */
   drop(id: string): void {
     this.locks = this.locks.filter((l) => l.aId !== id && l.bId !== id);

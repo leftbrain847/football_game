@@ -124,7 +124,7 @@ describe('the whistle', () => {
   it('a man driven back far from the ball is pancaked; near it he is not', () => {
     const far = end({ x: 45, y: 70 });
     expect(actions(far.held)).toEqual(['bk_pancake', 'bk_pancaked']);
-    expect(far.d.c.endingLeftS()).toBeGreaterThan(0);
+    expect(far.d.c.endingLeftS()).toBe(0); // it never holds the next play up
     expect(actions(end({ x: 25, y: 52 }).held)).toEqual([undefined, undefined]);
   });
 });

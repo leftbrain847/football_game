@@ -167,9 +167,9 @@ export const FOOTBALL_ACTION_LABELS = {
  */
 export const FOOTBALL_BALL_HAND = Object.fromEntries(Object.entries(FOOTBALL_ACTIONS).filter(([, a]) => a.ik?.at === MOTION_POINTS.tuck || a.ik?.at === MOTION_POINTS.tuckR).map(([n, a]) => [n, a.ik.hand]));
 
-/** The motion table for src/motion_state.js, given the clip facts from motions.json ({ clips: { name: { frames, fps, speed, loop, contact, mirrorOf } } }; contact: the feet's windows, for planting; mirrorOf: the clip the library builds it from). */
+/** The motion table for src/motion_state.js, given the clip facts from motions.json ({ clips: { name: { frames, fps, speed, loop, contact } } }; contact: the feet's windows, for planting). */
 export function footballMotionTable(meta) {
   const clips = {};
-  for (const [n, c] of Object.entries(meta.clips)) clips[n] = { duration: c.frames / c.fps, speed: c.speed, loop: c.loop !== false, ...(c.contact ? { contact: c.contact } : {}), ...(c.mirrorOf ? { mirrorOf: c.mirrorOf } : {}) };
+  for (const [n, c] of Object.entries(meta.clips)) clips[n] = { duration: c.frames / c.fps, speed: c.speed, loop: c.loop !== false, ...(c.contact ? { contact: c.contact } : {}) };
   return { clips, actions: FOOTBALL_ACTIONS };
 }
