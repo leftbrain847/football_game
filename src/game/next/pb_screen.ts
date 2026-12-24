@@ -88,6 +88,12 @@ export function guidedRun(state: PlayState, config: ResolvedConfig): { runId: st
   return call && reverse && state.call.type === 'run' && state.call.wideId ? { runId: reverse, dir: call.dir === 1 ? -1 : 1 } : call;
 }
 
+/** How much help a play's level gives: an RPO only as much as the harder of your two settings. */
+export function pbGuideOf(id: string, guide: (kind: PlayDef['type']) => number): number {
+  const e = DEFAULT_NEXT_PB.entries.find((x) => x.id === id);
+  return e?.option?.kind === 'rpo' ? Math.min(guide('run'), guide('pass')) : guide(e?.type ?? 'pass');
+}
+
 /** An RPO is a run or a pass by what you do with it, so the harder of your two settings applies (`edge`: each one's). */
 export function pbAxis(id: string, edge: (kind: PlayDef['type']) => number): PlayDef['type'] | undefined {
   const e = DEFAULT_NEXT_PB.entries.find((x) => x.id === id);
