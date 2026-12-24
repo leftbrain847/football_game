@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { applyPresnapInputs, createPlay, step, type DefenseCall, type PlayerInput, type PlayState } from '../../../engine/src';
 import { COL, PLAY_KINDS, playJob, recomputeKick, replayPlay, startJob, stateCheck } from '../../../src/league';
 import { isRefused, LeagueGame, TakenInputs, type YourLineup } from '../../../src/game/league_game';
-import { biteLayer, leagueKickNow, smartLeaguePlay } from '../../../src/game/next/ao_calls';
+import { biteLayer, leagueCheck, leagueKickNow, smartLeaguePlay } from '../../../src/game/next/ao_calls';
 import type { PeekedStep } from '../../../src/league/match';
 import { NEXT_AO } from '../../../src/game/next/ao';
 import { parityGames, type ParityGame } from '../../league/stepper_fixtures';
@@ -76,6 +76,29 @@ describe('smarter offense in a league game', () => {
     const wh = lg.view().log!;
     expect(wh.layers[wh.plays[r.row!]![COL.layer]!]).toContain('biteMs');
     expect(stateCheck(replayPlay(wh, r.row!).state)).toBe(stateCheck(local.state));
+  });
+  it('a check at the line is the snap you play: only when you line up to play, and it replays', () => {
+    const RUN_BLITZ: DefenseCall = { packageId: 'base43', coverage: 'runBlitz', blitzers: 0 };
+    let checks = 0;
+    for (const name of ['standard full length', 'adaptive 2']) {
+      const lg = start(byName(name), 0, true);
+      lg.theirChecker = (p) => leagueCheck(lg.view(), p);
+      for (let n = 0; n < 60 && !lg.done; n++) {
+        const card = lined(lg, RUN_BLITZ);
+        if (!card) { lg.step(); continue; }
+        expect(card.checked).toBeUndefined();
+        const l = lg.lineUp({ defense: RUN_BLITZ, check: true }, () => [NEXT_AO.layer]) as YourLineup;
+        if (!l.checked) { expect(l.snap.playId).toBe(card.snap.playId); lg.step(); continue; }
+        checks++;
+        expect(l.snap.playId).not.toBe(card.snap.playId);
+        expect(l.ov.theirPlay).toBe(l.snap.playId);
+        const local = playIt(l), r = lg.playYours(l, local.taken.all, local.state);
+        if (isRefused(r)) throw new Error(r.refused);
+        expect(r.matched).toBe(true);
+        expect(stateCheck(replayPlay(lg.view().log!, r.row!).state)).toBe(stateCheck(local.state));
+      }
+    }
+    expect(checks).toBeGreaterThan(2);
   });
   it('off, or watched, the game is the sim’s', () => {
     const g = byName('adaptive 2'), want = JSON.stringify(playJob(g.ctx, g.job));

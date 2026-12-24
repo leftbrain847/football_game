@@ -3,7 +3,7 @@
  * game's own log by the engine's game-long caller (engine/src/sim/next/ao_caller.ts). It reads finished snaps only:
  * your call for the snap to come is not an argument here, so it cannot be used.
  */
-import { aoBite, aoBook, aoCall, aoMen, createPlay, secondsLeftInGame, secondsLeftInHalf, resolveConfig, type AoDecision, type AoMan, type AoPlay, type AoSnap, type AoView, type CoverageType, type DeepPartial, type GameConfig, type LayeredConfig, type SeriesState, type GameClock, type PlaySetup, type ResolvedConfig, type Team, aoKickNow, aoNoPunt, callContext, fieldGoalDistance, fourthDownCall, kickChance, type Kicker } from '../../../engine/src';
+import { aoBite, aoBook, aoCall, aoChecks, aoLook, aoMen, createPlay, secondsLeftInGame, secondsLeftInHalf, resolveConfig, type AoDecision, type AoMan, type AoPlay, type AoSnap, type AoView, type CoverageType, type DeepPartial, type GameConfig, type LayeredConfig, type SeriesState, type GameClock, type PlaySetup, type PlayState, type ResolvedConfig, type Team, aoKickNow, aoNoPunt, callContext, fieldGoalDistance, fourthDownCall, kickChance, type Kicker } from '../../../engine/src';
 import type { NextAoConfig } from '../../../engine/src/config/next/ao';
 import { compileProgram, type PlayProgram } from '../../league/adapt/program';
 import { DEFAULT_CALLER_CONFIG, playWeights, type TeamStaff } from '../../league/adapt/staff';
@@ -70,20 +70,29 @@ export function staffBook(staff: TeamStaff, sit: { down: number; distance: numbe
   return staff.book.map((e, i) => ({ ...shapeOfProgram(e.program), prior: w[i]! }));
 }
 
+/** Which of a staff's plays line up exactly as `playId` does. */
+const alikeIn = (staff: TeamStaff, playId: string): ((id: string) => boolean) => {
+  const f = (id: string): string | undefined => { const e = staff.book.find((x) => x.program.id === id); return e && JSON.stringify(e.program.formation); }, own = f(playId);
+  return (id) => f(id) === own;
+};
+
 /**
  * The computer's play on its ball: from its staff's book (franchise), else the engine's. `log`: this game's log so far.
  * Not for tries (`theirPlayOf`).
  */
-export function smartPlay(g: GameState, base: GameConfig, staff: LiveStaff | null, log: Warehouse | null, lineups: Lineups = null): AiPlay & { decision?: AoDecision } {
+export function smartPlay(g: GameState, base: GameConfig, staff: LiveStaff | null, log: Warehouse | null, lineups: Lineups = null, check: { look: CoverageType; called: AiPlay } | null = null): AiPlay & { decision?: AoDecision } {
   const c = aoConfig(base), { sit } = situationOfGame(g), offense = g.series.drive.offense;
-  // Lined up with the usual coordinator's package for the men, before you have called anything.
+  // Lined up with the usual coordinator's package for the men, whatever you call.
   const np = nextPlay(g, base, null, lineups);
-  const view = aoView({ seed: g.seed, snapSeed: playSeed(g), series: g.series, clock: g.clock ?? null, kicks: true }, aoHistory(g.series.plays ? log : null, offense, base), base, menOf(np.config, np.setup, np.onField, c));
+  const view0 = aoView({ seed: g.seed, snapSeed: playSeed(g), series: g.series, clock: g.clock ?? null, kicks: true }, aoHistory(g.series.plays ? log : null, offense, base), base, menOf(np.config, np.setup, np.onField, c));
+  const view = check ? { ...view0, look: check.look } : view0;
   if (!staff) {
-    const book = aoBook(base.plays.entries, sit.distance, base.offenseCaller, base.defenseCaller), decision = aoCall(view, book, c, base.defenseCaller);
+    const all = aoBook(base.plays.entries, sit.distance, base.offenseCaller, base.defenseCaller), book = check ? checkBook(all, () => true) : all, decision = aoCall(view, book, c, base.defenseCaller);
     return { playId: book[decision.index]!.id, decision };
   }
-  const decision = aoCall(view, staffBook(staff.staff, sit, base), c, base.defenseCaller), entry = staff.staff.book[decision.index]!;
+  const all = staffBook(staff.staff, sit, base), book = check ? checkBook(all, alikeIn(staff.staff, check.called.playId)) : all;
+  if (!book.some((p) => p.prior > 0)) return check ? check.called : staffPlay(staff, g, base);
+  const decision = aoCall(view, book, c, base.defenseCaller), entry = staff.staff.book[decision.index]!;
   // Compiled as the staff's own call would be (staffPlay), so the snap is logged and replayed the same way.
   const { layerSeed } = staffPlay(staff, g, base);
   return { entry, playId: entry.program.id, layer: compileProgram(entry.program, entry.mastery, layerSeed, DEFAULT_CALLER_CONFIG.mastery), layerSeed, decision };
@@ -93,11 +102,13 @@ export function smartPlay(g: GameState, base: GameConfig, staff: LiveStaff | nul
  * The computer's play in a league game run by the stepper (src/game/league_game.ts `LeagueGame.theirCaller`): a play id
  * from its staff's book (a standard league: the engine's), for the snap `p` lines up. Null when `p` isn't a snap.
  */
-export function smartLeaguePlay(v: GameView, p: PeekedStep): string | null {
+export function smartLeaguePlay(v: GameView, p: PeekedStep, look: CoverageType | null = null): string | null {
   if (p.kind !== 'snap') return null;
   const offense = p.series.drive.offense, d = p.series.drive, seed = v.log?.games[0]?.seed ?? 0;
-  const c = aoConfig(v.base), view = aoView({ seed, snapSeed: p.snap.setup.seed, series: p.series, clock: p.clock, kicks: true }, aoHistory(v.log, offense, v.base), v.base, menOf(p.snap.config, p.snap.setup, p.snap.onField, c));
-  const book = v.staffs ? staffBook(v.staffs[offense].staff, d, v.base) : aoBook(v.base.plays.entries, d.distance, v.base.offenseCaller, v.base.defenseCaller);
+  const c = aoConfig(v.base), view0 = aoView({ seed, snapSeed: p.snap.setup.seed, series: p.series, clock: p.clock, kicks: true }, aoHistory(v.log, offense, v.base), v.base, menOf(p.snap.config, p.snap.setup, p.snap.onField, c));
+  const staff = v.staffs?.[offense].staff, all = staff ? staffBook(staff, d, v.base) : aoBook(v.base.plays.entries, d.distance, v.base.offenseCaller, v.base.defenseCaller);
+  const book = look ? checkBook(all, staff ? alikeIn(staff, p.snap.playId) : () => true) : all, view = look ? { ...view0, look } : view0;
+  if (!book.some((x) => x.prior > 0)) return p.snap.playId;
   return book[aoCall(view, book, c, v.base.defenseCaller).index]!.id;
 }
 
@@ -120,6 +131,30 @@ export function biteLayer(playId: string, config: Pick<GameConfig, 'plays'>, bas
 }
 
 const kickView = (g: Pick<GameState, 'series' | 'clock' | 'seed'>, base: GameConfig): AoView => aoView({ seed: g.seed, snapSeed: 0, series: g.series, clock: g.clock ?? null, kicks: true }, [], base);
+
+/** The passes it may check to: lined up as the play called (a staff's program in the same formation), so nobody moves. */
+const checkBook = (book: readonly AoPlay[], alike: (id: string) => boolean): AoPlay[] => book.map((p) => (p.kind === 'pass' && alike(p.id) ? p : { ...p, prior: 0 }));
+
+/**
+ * Their check at the line on the screen's own loop, once you are lined up (`state`): a run called into a loaded box
+ * becomes a pass that beats it, or null (it stays with the call). It reads where your men stand, not your call.
+ */
+export function checkPlay(g: GameState, base: GameConfig, staff: LiveStaff | null, log: Warehouse | null, lineups: Lineups, called: AiPlay, state: PlayState): AiPlay | null {
+  const c = aoConfig(base), look = aoLook(state, c), type = called.entry?.program.kind ?? base.plays.entries.find((p) => p.id === called.playId)?.type;
+  if (!type || !aoChecks({ kind: type }, look, playSeed(g), c)) return null;
+  const to = smartPlay(g, base, staff, log, lineups, { look: look!, called });
+  return to.playId === called.playId ? null : to;
+}
+
+/** The same in a league game run by the stepper (`LeagueGame.theirChecker`): `p` is the snap with your defense on it. */
+export function leagueCheck(v: GameView, p: PeekedStep): string | null {
+  if (p.kind !== 'snap') return null;
+  const c = aoConfig(v.base), look = aoLook(createPlay(p.snap.config, p.snap.setup), c), offense = p.series.drive.offense;
+  const book = v.staffs?.[offense].staff.book, type = book?.find((e) => e.program.id === p.snap.playId)?.program.kind ?? v.base.plays.entries.find((x) => x.id === p.snap.playId)?.type;
+  if (!type || !aoChecks({ kind: type }, look, p.snap.setup.seed, c)) return null;
+  const id = smartLeaguePlay(v, p, look!);
+  return id === p.snap.playId ? null : id;
+}
 
 /** Whether the computer kicks a field goal now, on any down, with the half running out. */
 export function kickNow(g: Pick<GameState, 'series' | 'clock' | 'seed'>, base: GameConfig, kicker: Kicker = {}): boolean {

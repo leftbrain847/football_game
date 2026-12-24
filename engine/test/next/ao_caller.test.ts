@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AO_MODES, aoBite, aoBook, aoCall, aoMode, aoWeights, callOffense, DEFAULT_GAME_CONFIG, habitEdges, matchupEdges, openingScript, readDefense, type AoMan, type AoPlay, type AoSnap, type AoView, type CoverageType, type ReceiverSlot, aoKickNow } from '../../src';
+import { AO_MODES, aoChecks, aoLook, aoBite, aoBook, aoCall, aoMode, aoWeights, callOffense, COVERAGE_TYPES, createPlay, DEFAULT_GAME_CONFIG, defenseLayer, habitEdges, matchupEdges, openingScript, readDefense, type AoMan, type AoPlay, resolveConfig, type AoSnap, type AoView, type PlayState, type CoverageType, type ReceiverSlot, aoKickNow } from '../../src';
 import { DEFAULT_NEXT_AO as C } from '../../src/config/next/ao';
 
 const base = DEFAULT_GAME_CONFIG, D = base.defenseCaller;
@@ -148,5 +148,17 @@ describe('smarter offense: the caller', () => {
     expect(aoBite(runs(2, 3), C)).toBeGreaterThan(aoBite(runs(0, 3), C));
     expect(aoBite(runs(9, 30), C)).toBe(C.bite.most);
     expect(aoBite([...runs(9, 9), snap('paBoot', 'zone')], C)).toBe(C.bite.cold);
+  });
+  it('checks out of a run into a loaded box, only by where your men stand', () => {
+    const line = (coverage: CoverageType, blitzers = 0, yardsToGoal = 60): PlayState => createPlay(resolveConfig(base, defenseLayer({ packageId: 'base43', coverage, blitzers })), { seed: 1, down: 1, distance: 10, yardsToGoal });
+    expect(aoLook(line('runBlitz'), C)).toBe('runBlitz');
+    // Every other call lines up alike: nothing to see, a blitz included.
+    for (const cov of COVERAGE_TYPES) if (cov !== 'runBlitz') for (const b of [0, 2]) expect(aoLook(line(cov, b), C)).toBeNull();
+    expect(aoLook(line('runBlitz', 0, 3), C)).toBeNull();
+    const often = Array.from({ length: 400 }, (_, s) => aoChecks({ kind: 'run' }, 'runBlitz', s * 7919, C)).filter(Boolean).length / 400;
+    expect(often).toBeGreaterThan(C.check.chance - 0.1);
+    expect(often).toBeLessThan(C.check.chance + 0.1);
+    expect(aoChecks({ kind: 'pass' }, 'runBlitz', 1, C)).toBe(false);
+    for (let s = 0; s < 50; s++) expect(aoChecks({ kind: 'run' }, null, s, C)).toBe(false);
   });
 });

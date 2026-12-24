@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_GAME_CONFIG, createPlay, resolveConfig, runPlay, type AoMan, type DefenseCall, type SimEvent } from '../../../engine/src';
+import { DEFAULT_GAME_CONFIG, createPlay, resolveConfig, runPlay, type AoMan, type DefenseCall, type PlayState, type SimEvent } from '../../../engine/src';
 import { DEFAULT_DEFENSE_CALLS, yourDefenseCall } from '../../../src/game/defense';
 import { LiveLog } from '../../../src/game/live_log';
-import { aoConfig, aoHistory, biteLayer, menOf, shapeOfProgram, smartPlay, staffBook, theirPlayOf, theirKicks } from '../../../src/game/next/ao_calls';
+import { aoConfig, aoHistory, biteLayer, checkPlay, menOf, shapeOfProgram, smartPlay, staffBook, theirPlayOf, theirKicks } from '../../../src/game/next/ao_calls';
 import { NEXT_AO } from '../../../src/game/next/ao';
 import { DEFAULT_SCREEN } from '../../../src/game';
-import { aiPlayOf, aiSnapOf, finishPlay, newGame, nextPlay, playSeed, simTheirDrive, theirCall, type GameState, type Lineups, aiKick } from '../../../src/game/session';
+import { aiPlayOf, aiSnapOf, finishPlay, newGame, nextPlay, playSeed, simTheirDrive, theirCall, type AiPlay, type GameState, type Lineups, aiKick } from '../../../src/game/session';
 import { staffCaller, type LiveStaff } from '../../../src/game/staff_calls';
 import { generateFranchise, matchLineups } from '../../../src/franchise';
 import { newAdaptState } from '../../../src/league/adapt/learn';
@@ -84,6 +84,33 @@ describe('smarter offense: play action', () => {
     }
     expect(bites[0]).toBeLessThan(base.plays.biteMs);
     expect(bites[1]).toBeGreaterThan(bites[0]!);
+  });
+});
+
+describe('smarter offense: the check at the line', () => {
+  const at = (seed: number): GameState => { const g = newGame(seed, base, true); return { ...g, series: { ...g.series, plays: 9, drive: { ...g.series.drive, offense: 1 } } }; };
+  const lined = (g: GameState, called: AiPlay, id: string, staff: LiveStaff | null): PlayState => {
+    const call = yourDefenseCall(DEFAULT_DEFENSE_CALLS.plays.find((x) => x.id === id)!, g.series.drive, base, playSeed(g)), np = nextPlay(g, base, call, null, [], false, staff ? { offense: called } : {});
+    return createPlay(np.config, np.setup);
+  };
+  it('a run against a run blitz becomes a pass about half the time; against anything else it stands', () => {
+    for (const staff of [null, staffOf()]) {
+      let runs = 0, checks = 0;
+      for (let s = 1; s < 120; s++) {
+        const g = at(s), called = smartPlay(g, base, staff, null), kind = called.entry?.program.kind ?? base.plays.entries.find((p) => p.id === called.playId)!.type;
+        const to = checkPlay(g, base, staff, null, null, called, lined(g, called, 'runBlitz', staff));
+        for (const id of ['cover3', 'zeroBlitz']) expect(checkPlay(g, base, staff, null, null, called, lined(g, called, id, staff))).toBeNull();
+        if (kind === 'pass') { expect(to).toBeNull(); continue; }
+        runs++;
+        if (!to) continue;
+        checks++;
+        expect(to.entry?.program.kind ?? base.plays.entries.find((p) => p.id === to.playId)!.type).toBe('pass');
+        if (called.entry) expect(to.entry!.program.formation).toEqual(called.entry.program.formation);
+      }
+      expect(runs).toBeGreaterThan(20);
+      expect(checks / runs).toBeGreaterThan(0.25);
+      expect(checks / runs).toBeLessThan(0.75);
+    }
   });
 });
 

@@ -81,6 +81,8 @@ export interface AoView {
   drivePlays: number;
   /** The first snap after taking the ball away. */
   suddenChange: boolean;
+  /** The defense lined up as this at the line (`aoLook`): read as what it is about to play, whatever it has shown before. */
+  look?: CoverageType;
   /** Its receivers for this snap, when the host knows them. */
   men?: readonly AoMan[];
   /** This offense's snaps this game, oldest first. */
@@ -109,8 +111,12 @@ export function aoEdge(p: Pick<AoPlay, 'key' | 'kind' | 'depth'>, coverage: Cove
  * What the defense is likely to play here, from what it has shown: recent snaps and like distances count most, on top
  * of an ordinary coordinator's odds worth `read.priorSnaps` snaps. `sure`: 0 before a snap is seen, toward 1.
  */
-export function readDefense(v: Pick<AoView, 'distance' | 'history'>, c: NextAoConfig, d: DefenseCallerConfig): { coverage: Record<CoverageType, number>; blitz: number; sure: number } {
+export function readDefense(v: Pick<AoView, 'distance' | 'history' | 'look'>, c: NextAoConfig, d: DefenseCallerConfig): { coverage: Record<CoverageType, number>; blitz: number; sure: number } {
   const band = bandOf(v.distance, d), coverage = {} as Record<CoverageType, number>;
+  if (v.look) {
+    for (const t of COVERAGE_TYPES) coverage[t] = t === v.look ? 1 : 0;
+    return { coverage, blitz: 0, sure: 1 };
+  }
   const total = COVERAGE_TYPES.reduce((a, t) => a + Math.max(0, d.coverage[band][t]), 0) || 1;
   const usualBlitz = d.blitzers > 0 ? d.blitzChance[band] : 0;
   for (const t of COVERAGE_TYPES) coverage[t] = (Math.max(0, d.coverage[band][t]) / total) * c.read.priorSnaps;
@@ -240,6 +246,17 @@ function setupFactor(p: AoPlay, v: AoView, c: NextAoConfig): number {
   }
   return 1;
 }
+
+/** What the defense shows at the line, from where its men stand and nothing else: a loaded box, or null. */
+export function aoLook(state: Pick<PlayState, 'disks' | 'spotX' | 'losY' | 'situation'>, c: NextAoConfig): CoverageType | null {
+  const K = c.check, men = state.disks.filter((x) => x.side === 'defense').map((x) => ({ wide: Math.abs(x.pos.x - state.spotX), deep: x.pos.y - state.losY }));
+  const box = men.filter((m) => m.wide <= K.boxWideYds && m.deep <= K.boxDeepYds).length, back = men.filter((m) => m.deep >= K.deepYds).length;
+  return state.situation.yardsToGoal > K.minYardsToGoal && box >= K.boxMen && back <= K.deepMen ? K.looksLike : null;
+}
+
+/** Whether it checks out of `play` at this look: a run into a loaded box, as often as `check.chance` (seeded). */
+export const aoChecks = (play: Pick<AoPlay, 'kind'>, look: CoverageType | null, seed: number, c: NextAoConfig): boolean =>
+  look !== null && play.kind === 'run' && drawer((seed ^ c.check.salt) >>> 0)() < c.check.chance;
 
 /** How hard the linebackers bite on play action, times the usual: what the runs since the last fake have earned. */
 export function aoBite(history: readonly AoSnap[], c: NextAoConfig): number {

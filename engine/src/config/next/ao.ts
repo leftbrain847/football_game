@@ -51,6 +51,12 @@ export interface NextAoConfig {
    * `stuffedYds` or less counts `stuffed`), up to `most`.
    */
   bite: { cold: number; perRun: number; goodYds: number; good: number; stuffedYds: number; stuffed: number; most: number };
+  /**
+   * The check at the line: a run called into a loaded box (`boxMen` or more within `boxWideYds` of the ball and
+   * `boxDeepYds` of the line, at most `deepMen` beyond `deepYds`) becomes a pass, this often. It is read as `looksLike`. Not from
+   * `minYardsToGoal` or closer, where every defense crowds the line.
+   */
+  check: { chance: number; boxMen: number; boxWideYds: number; boxDeepYds: number; deepMen: number; deepYds: number; minYardsToGoal: number; looksLike: CoverageType; salt: number };
   /** The opening script: its lines (shuffled by the game's seed), and when it holds. */
   script: {
     snaps: number;
@@ -165,6 +171,7 @@ export const DEFAULT_NEXT_AO: NextAoConfig = {
     { plays: ['fourVerticals'], after: ['slants', 'stick', 'curlFlat', 'smash'], need: 2, ready: 1.5, cold: 0.8 },
   ],
   bite: { cold: 0.6, perRun: 0.3, goodYds: 4, good: 1.5, stuffedYds: 1, stuffed: 0.5, most: 2 },
+  check: { chance: 0.5, boxMen: 8, boxWideYds: 8, boxDeepYds: 7, deepMen: 1, deepYds: 9, minYardsToGoal: 8, looksLike: 'runBlitz', salt: 0x6e1d9a43 },
   script: {
     snaps: 8,
     lines: ['insideRun', 'short', 'outsideRun', 'medium', 'insideRun', 'short', 'outsideRun', 'deep'],
