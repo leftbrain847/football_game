@@ -65,7 +65,7 @@ export function laneMargin(state: PlayState, qb: Stone, x: number, config: Resol
   for (const d of state.disks) {
     if (d.id === qb.id) continue;
     if (d.side === 'defense' && free(state, d)) {
-      const v = diskParams(config, d).maxSpeed, late = state.line?.rushers.includes(d.id) ? 0 : L.coverS;
+      const v = diskParams(config, d).maxSpeed, late = state.line?.rushers.includes(d.id) || d.id === state.mqAnswer?.spyId ? 0 : L.coverS;
       for (let at = L.stepYds; at <= look; at += L.stepYds) {
         const spot = { x: qb.pos.x + u.x * at, y: qb.pos.y + u.y * at };
         margin = Math.min(margin, late + distance(d.pos, spot) / v - at / speed);

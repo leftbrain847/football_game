@@ -17,6 +17,7 @@ import * as det from '../math/det';
 import { DECISIONS } from '../config/learning';
 import type { RushMove } from '../config/line';
 import { decisionOf, learnedOdds, pickOption, sideDraw } from './learning';
+import { containPoint, containShedFactor } from './next/mq_spy';
 import { climbPocket, edgesOf, edgeRushPoint, feltWithin, heldReachFactor, isEdge, kickSetPoint, pocketMove, pocketOn, slideProtection } from './next/ol_pocket';
 
 const unit = (from: Vec, to: Vec, fallback: Vec): Vec => {
@@ -397,7 +398,7 @@ export function lineCommands(state: PlayState, config: ResolvedConfig): Record<s
     // A passer on the move gets an angle taken on him too (`defense.contain.leadPasser`).
     const lead = ball.role !== 'QB' || (config.defense.contain.enabled && config.defense.contain.leadPasser);
     // A pocket with a shape (`next.ol`): a free edge rusher goes round, not through.
-    const point = fit ?? (config.next.ol.enabled ? edgeRushPoint(r, ball, state, config) : null) ?? (lead ? pursuitPoint(r.pos, ball.pos, ball.vel, speed, config, ball.id === state.yac?.carrierId) : ball.pos);
+    const point = fit ?? (config.next.mq.enabled ? containPoint(r, ball, state, config) : null) ?? (config.next.ol.enabled ? edgeRushPoint(r, ball, state, config) : null) ?? (lead ? pursuitPoint(r.pos, ball.pos, ball.vel, speed, config, ball.id === state.yac?.carrierId) : ball.pos);
     out[id] = { type: 'seek', point, speed, arrive: false };
   }
   const fit = line.mode === 'run' ? runAim(state, config) : ball.pos;
@@ -633,7 +634,7 @@ export function trenchTick(state: PlayState, config: ResolvedConfig): PlayState 
     const double = blockers.length > 1 ? L.shed.doubleTeamFactor : 1;
     // A passer on the move: the edge he's gone to gets off his block to force him, the far edge chases (`defense.contain`).
     const contain = !run && ball.role === 'QB' ? containShedPerS(state, e.rusherId, line.rushers, ball, config) : 0;
-    const perS = (shed.basePerS + shed.growthPerS2 * playS + contain) * Math.max(shed.minFactor, 1 + shed.perPower * diff) * double * (rm?.shedFactor ?? 1) * (shaped?.shedFactor ?? 1);
+    const perS = (shed.basePerS + shed.growthPerS2 * playS + contain) * Math.max(shed.minFactor, 1 + shed.perPower * diff) * double * (rm?.shedFactor ?? 1) * (shaped?.shedFactor ?? 1) * (config.next.mq.enabled && !run ? containShedFactor(state, e.rusherId, ball, config) : 1);
     const roll = nextFloat(rng);
     rng = roll.state;
     if (roll.value < perS * dt) {

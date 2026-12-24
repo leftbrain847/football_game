@@ -7,6 +7,7 @@ import type { ContestKind } from '../config/sport';
 import type { ThrowStyle } from '../config/qb';
 import type { StumbleState } from './next/bc_stumble';
 import type { MqState } from './next/mq_legs';
+import type { MqAnswer } from './next/mq_spy';
 import type { MoveKind } from '../config/moves';
 import type { DecisionRecord, Tendencies } from '../config/learning';
 import type { Vec } from '../math/vec';
@@ -388,6 +389,8 @@ export interface PlayState {
   stumble?: StumbleState;
   /** The passer's legs (`sim/next/mq_legs.ts`); absent until he first looks to run, so never with the feature off. */
   mq?: MqState;
+  /** The defense's answer to a running quarterback (`sim/next/mq_spy.ts`); absent until it is decided, so never with the feature off. */
+  mqAnswer?: MqAnswer;
   /** The AI chooser's memory for an engine-run carrier (`sim/aiMoves.ts`; absent until he first sees a tackler). */
   aiMove?: AiMoveMemory;
   /** Players' own decision records by player id, from the setup (`PlaySetup.tendencies`); read by AI decisions. */

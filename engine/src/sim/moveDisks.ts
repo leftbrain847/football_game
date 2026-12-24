@@ -8,6 +8,7 @@ import { lineCommands } from './trenches';
 import { moveSteer, paceFactor } from './moves';
 import { stumbleSpeed, stumbleTurn } from './next/bc_stumble';
 import { sidelineCommand } from './next/mq_legs';
+import { spyCommand } from './next/mq_spy';
 import { humanCommand } from './human';
 import { pocketCommand } from './pocket';
 import { breakdownCommand, countRun, fatigueFactor } from './realism';
@@ -29,6 +30,8 @@ export function moveDisks(state: PlayState, config: ResolvedConfig, advanceMs = 
   // Next gameplay: a quarterback steps out of bounds rather than take a hit (`sim/next/mq_legs.ts`).
   const out = config.next.mq.enabled ? sidelineCommand(state, config) : null;
   if (out) offense[out.id] = out.cmd;
+  const spy = config.next.mq.enabled ? spyCommand(state, config) : null;
+  if (spy) commands[spy.id] = spy.cmd;
   const disks = state.disks.map((d): Stone => {
     // A carrier's move (sim/moves.ts) changes his speed and turn, and a juke steps him across.
     const mv = moveSteer(state, d, config);

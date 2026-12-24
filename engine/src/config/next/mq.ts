@@ -3,6 +3,7 @@ export interface NextMqConfig {
   enabled: boolean;
   escape: MqEscapeConfig;
   runner: MqRunnerConfig;
+  answer: MqAnswerConfig;
 }
 
 /**
@@ -51,6 +52,20 @@ export interface MqRunnerConfig {
   fightGoalYds: number;
 }
 
+/** The defense's answer (`sim/next/mq_spy.ts`), on a pass against a passer who can run: the engine's defenses only, one or the other, once a play. */
+export interface MqAnswerConfig {
+  enabled: boolean;
+  /** The chance of an answer: `chance` for an average passer, plus `perSpeed` at a speed 50 over average, up to `maxChance`; `spyShare` of them a spy (contain when nobody is free to). */
+  chance: number;
+  perSpeed: number;
+  maxChance: number;
+  spyShare: number;
+  /** The spy mirrors him `depthYds` past the line, `leadS` ahead of his drift, and comes for him once he is `wideYds` across from the ball's spot or within `nearLineYds` of the line. */
+  spy: { depthYds: number; leadS: number; wideYds: number; nearLineYds: number };
+  /** Contain: a free edge aims `outYds` outside the passer until he is within `closeYds`. A blocked one's chance to get off × `shedFactor` with the passer in the pocket, × `outShedFactor` once he has come out on his side. */
+  contain: { outYds: number; closeYds: number; shedFactor: number; outShedFactor: number };
+}
+
 export const DEFAULT_NEXT_MQ: NextMqConfig = {
   enabled: false,
   escape: {
@@ -68,4 +83,13 @@ export const DEFAULT_NEXT_MQ: NextMqConfig = {
     line: { atYds: 1.5, pastYds: 3, goS: 0, holdMs: 500, holdShare: 0.5 },
   },
   runner: { safeAfterMs: 100, slideMs: 330, slideYds: 1.6, sidelineYds: 6, sidelineThreatYds: 7, sidelineUpYds: 2.5, fightSticksYds: 2.5, fightGoalYds: 4 },
+  answer: {
+    enabled: true,
+    chance: 0.05,
+    perSpeed: 0.5,
+    maxChance: 0.5,
+    spyShare: 0.6,
+    spy: { depthYds: 4, leadS: 0.3, wideYds: 3.5, nearLineYds: 4.5 },
+    contain: { outYds: 1.8, closeYds: 2.5, shedFactor: 0.75, outShedFactor: 1.8 },
+  },
 };
