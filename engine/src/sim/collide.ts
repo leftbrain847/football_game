@@ -4,6 +4,7 @@ import type { Vec } from '../math/vec';
 import { weightOf } from './body';
 import { diskParams } from './diskParams';
 import { fieldLength, goalLineY } from './field';
+import { wallsOff } from './next/mn_press';
 import type { Engagement, PlayState, Stone } from './state';
 
 /**
@@ -46,11 +47,13 @@ interface Body { x: number; y: number; r: number; w: number; route: boolean }
  * Whether defender `d` gives way to the receiver `r` on his route (`collision.receiverRight`): only the man covering
  * him (man on him, or a zone defender, one not rushing); rushers and blitzers never.
  */
-function covers(d: Stone, r: Stone, state: PlayState): boolean {
+function covers(d: Stone, r: Stone, state: PlayState, config: ResolvedConfig): boolean {
   if (d.side !== 'defense') return false;
   if (state.line?.rushers.includes(d.id)) return false;
   const a = state.defense.assignments?.[d.id];
   if (!a) return false;
+  // A presser who won or drew at the line stands in his way (`next.mn.press`).
+  if (state.mn && wallsOff(d, r, state, config)) return false;
   return a.type === 'zone' || a.targetId === r.id;
 }
 
@@ -113,8 +116,8 @@ export function separate(state: PlayState, config: ResolvedConfig): PlayState {
         const nx = d > 1e-9 ? dx / d : 1, ny = d > 1e-9 ? dy / d : 0;
         // Shares: a covering man gives way to a receiver on his route; else by inertia.
         let sa: number;
-        if (b.route && covers(da, db, state)) sa = 1;
-        else if (a.route && covers(db, da, state)) sa = 0;
+        if (b.route && covers(da, db, state, config)) sa = 1;
+        else if (a.route && covers(db, da, state, config)) sa = 0;
         else {
           const wa = inertia(i), wb = inertia(j);
           sa = wb / (wa + wb);

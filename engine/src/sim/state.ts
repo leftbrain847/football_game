@@ -9,6 +9,7 @@ import type { MoveKind } from '../config/moves';
 import type { DecisionRecord, Tendencies } from '../config/learning';
 import type { Vec } from '../math/vec';
 import type { QbDecision } from '../policies/qbPolicy';
+import type { MnState, PressOutcome } from './next/mn_press';
 
 export const PHASES = ['presnap', 'live', 'resolved'] as const;
 export type Phase = (typeof PHASES)[number];
@@ -40,6 +41,8 @@ export interface ActivePath {
   afterCatch: AfterCatch;
   /** A stutter release (`routes.release`): he stands until this absolute time, then runs the route; cleared once he goes. */
   holdUntilMs?: number;
+  /** Knocked off his stride at the line (`next.mn.press`): his acceleration × `accel` until this absolute time. */
+  jam?: { untilMs: number; accel: number };
 }
 
 /** A player. */
@@ -173,6 +176,8 @@ export type SimEvent =
   | { type: 'jump'; defenderId: string; timeMs: number; quality: number }
   /** The person's defender dove at the carrier (`made` = brought him down). */
   | { type: 'dive'; defenderId: string; carrierId: string; timeMs: number; made: boolean }
+  /** A receiver and the man pressing him met at the line (`next.mn.press`): how it went for the defender. */
+  | { type: 'press'; defenderId: string; receiverId: string; outcome: PressOutcome; timeMs: number }
   /** The person's rusher tried a move on his blocker (`made` = he's free). */
   | { type: 'rushMove'; defenderId: string; timeMs: number; made: boolean }
   /** The carrier made a move (`sim/moves.ts`): whom it was on and how it went, with its timing share (0–1). */
@@ -383,6 +388,8 @@ export interface PlayState {
   tendencies?: Readonly<Record<string, Tendencies>>;
   /** The AI decisions made for players this play, in order (config/learning.ts): the host adds the play's EPA to each. */
   decisions?: readonly DecisionRecord[];
+  /** Press and man coverage (`next.mn`), from the first live tick of a pass while it is on; absent otherwise. */
+  mn?: MnState;
   /** The defender the person controls, if any (`null` = the AI plays all eleven). */
   human: HumanDefender | null;
 }

@@ -61,7 +61,8 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Nothing merged yet.
 
 ### MN
-- Nothing merged yet.
+- Press and trail (`next.mn.press`, item 15; `config/next/mn_press.ts`, `sim/next/mn_press.ts`): man calls only. `createPlay` lines a corner or safety over a split receiver up at his leverage (inside; outside a slot in Cover 1), on the line if he presses (`press.call` `auto`/`press`/`off`; a side draw). `pressTick` (step, before `releaseTick`) settles one fight per pair, whoever put the defender there (so a coach's spot or PS's press works): `press` event with `jammed`/`draw`/`beaten`. The receiver's cost lives in his own path (`holdUntilMs`, `jam`), so projections stay exact. `manSpot` is the hook in `coverageDefense`'s man branch.
+- Measured (neutral, 7 pass plays x 60 seeds): man 71.9% / 5.74 yds off, 73.1% / 5.60 on; Cover 1 66.2% / 5.04 off, 61.0% / 5.76 on.
 
 ### DU
 - Nothing merged yet.

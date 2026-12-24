@@ -4,7 +4,7 @@ import type { NextFeature } from './types';
 export const NEXT_MN: NextFeature = {
   id: 'mn',
   title: 'Man and routes',
-  note: 'Press, trail and sharper breaks.',
-  ready: false,
+  note: 'Corners press and fight at the line; a jam costs the route, a beaten press opens a window.',
+  ready: true,
   layer: { next: { mn: { enabled: true } } },
 };

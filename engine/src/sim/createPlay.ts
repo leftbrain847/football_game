@@ -9,6 +9,8 @@ import { generateFormation, type FormationSpot } from './formation';
 import { snapshot } from './observe';
 import type { PlayState, Situation, Stone } from './state';
 import { startDrill } from './drill';
+import { assignCoverage } from '../policies/coverageDefense';
+import { lineUpMan, pressOn } from './next/mn_press';
 
 export interface PlaySetup extends Situation {
   seed: number;
@@ -102,7 +104,10 @@ export function createPlay(config: ResolvedConfig, setup: PlaySetup): PlayState 
     playId: null,
   };
   const t = setup.tendencies && Object.keys(setup.tendencies).length ? setup.tendencies : null;
-  return startDrill(disguise({ ...state, observed: [snapshot(state)], ...(t ? { tendencies: t } : {}), ...(config.formation.mirror ? { mirror: true as const } : {}) }, config), config);
+  const lined = disguise({ ...state, observed: [snapshot(state)], ...(t ? { tendencies: t } : {}), ...(config.formation.mirror ? { mirror: true as const } : {}) }, config);
+  // Next gameplay (`next.mn.press`): man defenders line up with their leverage, pressers on the line.
+  const up = pressOn(config) ? lineUpMan(lined, config, assignCoverage(lined, snapshot(lined), config, lined.defense.look ?? config.defense.coverage)) : lined;
+  return startDrill(up, config);
 }
 
 /** Maybe show a different coverage pre-snap (seeded); only draws when disguises are on. */

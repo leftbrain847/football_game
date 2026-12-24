@@ -17,6 +17,7 @@ import { aiMoveTick } from './aiMoves';
 import { trenchTick } from './trenches';
 import { separate } from './collide';
 import { releaseTick } from './release';
+import { pressTick } from './next/mn_press';
 import { handoffTick, rereadLane } from './run';
 import type { PlayState } from './state';
 import { applyHumanInputs, joinRush } from './human';
@@ -84,6 +85,7 @@ function stepTick(state: PlayState, inputs: PlayerInput[], config: ResolvedConfi
   if (s.phase === 'live') s = trenchTick(s, config);
   // Bodies don't overlap (`body.collision`): after everyone has moved and the blocks are placed.
   if (s.phase === 'live') s = separate(s, config);
+  if (s.phase === 'live' && config.next.mn.enabled) s = pressTick(s, config);
   if (s.phase === 'live') s = releaseTick(s, config);
   // Drill rows (`config/drill.ts`): wake, spawn and drop before the tackles are tried.
   if (s.phase === 'live' && s.drill) s = drillTick(s, config);

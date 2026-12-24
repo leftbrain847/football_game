@@ -11,6 +11,7 @@ import { observedAt } from '../sim/observe';
 import { techniquesOf, type CoverageType } from '../config/defense';
 import { compareIds, diskOf, isActiveDefender, type Assignment, type Stone, type Observation, type PlayState } from '../sim/state';
 import type { SteerCommand } from '../sim/steering';
+import { manAlign, manSpot, pressOn, trailReactMs } from '../sim/next/mn_press';
 import type { DefensePolicy } from './defensePolicy';
 
 type Seen = Observation['offense'][number];
@@ -355,7 +356,7 @@ function liveCommand(d: Stone, a: Assignment, seen: Observation, state: PlayStat
   // A deep zone (whoever plays it) reads the throw like a deep defender.
   // A poaching safety (`defense.poach`) reads the passer: he sees the throw as soon as an underneath zone does.
   const br = a.type === 'zone' && a.deep ? { reactMs: poacher(a, lane, config) ? config.defense.poach.reactMs : b.deepReactMs, rangeYds: b.deepRangeYds } : (techniqueBreak(a, config) ?? ballBreakFor(d, state, config));
-  const ball = observedAt(state, br.reactMs).ball;
+  const ball = observedAt(state, a.type === 'man' ? trailReactMs(d, br.reactMs, state, config) : br.reactMs).ball;
   // A deep zone with a lane (`zone.deepLane`) also breaks on any ball coming down in his lane past the underneath zones: it's his.
   // (A ball led past the sideline counts where it crosses it: the widest lane runs to the sideline.)
   const inLane = (to: Vec): boolean => {
@@ -372,6 +373,9 @@ function liveCommand(d: Stone, a: Assignment, seen: Observation, state: PlayStat
     const m = config.defense.man;
     // Keep the cushion, but don't come downhill to it: hold depth until the receiver eats it up; then run with him.
     const y = Math.min(p.y + Math.max(m.cushionYds, m.maxCushionYds), Math.max(p.y + m.cushionYds, d.pos.y));
+    // Next gameplay (`next.mn.press`): press, leverage and trail; null = as below.
+    const next = manSpot(d, p, r.vel, y, speed, state, config);
+    if (next) return track(d, next.spot, next.vel, speed, config);
     return track(d, { x: inside(p.x, m.leverageYds, state), y }, r.vel, speed, config);
   }
   const z = config.defense.zone;
@@ -573,7 +577,8 @@ export const coverageDefense: DefensePolicy = {
       } else {
         const shownX = alignX(d, a, view, config);
         const x = tell?.id === d.id ? shownX + (tell.x - shownX) * disguise.tell : shownX;
-        commands[d.id] = { type: 'seek', point: { x, y: d.home.y }, speed, arrive: true };
+        const up = pressOn(config) && a.type === 'man' && tell?.id !== d.id ? manAlign(d, a, view.offense.find((o) => o.id === a.targetId)?.pos, d.home.y, state, config) : null;
+        commands[d.id] = { type: 'seek', point: up ?? { x, y: d.home.y }, speed, arrive: true };
       }
     }
     return { commands, memory: { assignments: live ? assignments : null, look: state.defense.look } };

@@ -31,9 +31,10 @@ export function advanceDisk(
   // Route running sharpens cuts on a route (exactly 1 for a neutral player, so projections stay exact).
   const route = disk.path?.kind === 'route' && !command ? ratingFactor(disk, 'routeRunning', config.ratings.effects.routeRunning, config.ratings) : 1;
   const turn = turnScale * route;
+  const accel = disk.path?.jam && !command && timeMs < disk.path.jam.untilMs ? base.accel * disk.path.jam.accel : base.accel;
   // Field by field (one fixed shape, no spread of a frozen object on the hot path).
-  const params: DiskParams = speedScale === 1 && turn === 1 ? base : {
-    radiusYds: base.radiusYds, maxSpeed: base.maxSpeed * speedScale, accel: base.accel, turnRate: base.turnRate * turn,
+  const params: DiskParams = speedScale === 1 && turn === 1 && accel === base.accel ? base : {
+    radiusYds: base.radiusYds, maxSpeed: base.maxSpeed * speedScale, accel, turnRate: base.turnRate * turn,
     catchRadiusYds: base.catchRadiusYds, contestAttribute: base.contestAttribute,
   };
   let path = disk.path;
