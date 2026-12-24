@@ -4,7 +4,7 @@ import type { NextFeature } from './types';
 export const NEXT_QB: NextFeature = {
   id: 'qb',
   title: 'Passing',
-  note: 'Set your feet to throw true. On the run, across the body, off the back foot or hit, the ball misses its own way.',
+  note: 'Throw with your feet set. On the run, across the body, off the back foot or hit, the ball misses its own way.',
   ready: true,
   layer: { next: { qb: { enabled: true } } },
 };

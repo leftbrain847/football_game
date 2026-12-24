@@ -8,7 +8,24 @@ import type { RatingKey } from '../ratings';
 /** The moves a person's blocked defender can make (`{ type: 'defMove', move, dir }`). */
 export const RUSH_MOVES = ['swim', 'rip', 'bull', 'spin'] as const;
 export type DuRushMove = (typeof RUSH_MOVES)[number];
-export type DefMove = DuRushMove;
+/** What else he can be told: how to play the ball in the air, get his hands up at the line, or throw himself into a hit. */
+export const BALL_MOVES = ['pick', 'swat', 'hands', 'hit'] as const;
+export type DuBallMove = (typeof BALL_MOVES)[number];
+/** `getOff`: off the ball with the snap. */
+export type DefMove = DuRushMove | DuBallMove | 'getOff';
+
+/** Going up for a ball in the air one way or the other, in place of `defender.playBall`'s numbers (same range and timing). */
+export interface DuJumpSpec {
+  /** Added to his contest score, and to his reach (a share of it), at perfect timing. */
+  bonus: number;
+  reachScale: number;
+  /** Winning the ball he holds on this often at perfect timing (0 = he only ever knocks it away). */
+  interceptChance: number;
+  /** Gone up too soon: taken off his contest score. */
+  earlyPenalty: number;
+  /** If the receiver comes down with it, he is out of the play this long, ms. */
+  beatenStunMs: number;
+}
 
 export interface DuMoveSpec {
   /** Chance for an even matchup, pressed at middling timing against a blocker standing square. */
@@ -60,6 +77,32 @@ export interface NextDuConfig {
     /** A win leaves him unblockable for `freeMs` to `cleanFreeMs` (worst to best timing), off the block at `burstYdsPerS` to `cleanBurstYdsPerS`, `aside` yards across for each yard on. */
     win: { freeMs: number; cleanFreeMs: number; burstYdsPerS: number; cleanBurstYdsPerS: number; aside: number };
   };
+  /**
+   * Off the ball: a man in the rush who goes within `windowMs` of the snap, once. Best up to `bestMs` after it, nothing
+   * at the window's end. He fires out at `yps` to `bestYps`, and for `edgeMs` after the snap the blocker is that much
+   * later: `edge` at best is added to a move's chance.
+   */
+  getOff: { windowMs: number; bestMs: number; yps: number; bestYps: number; edge: number; edgeMs: number };
+  /** Go for the pick, or just knock it down. */
+  jump: Record<'pick' | 'swat', DuJumpSpec>;
+  /**
+   * Hands up as he throws: up for `upMs` (his rush stops, and a block gives `giveYdsPerS` back), again after `cooldownMs`.
+   * A throw past him within `reachYds` of the passer and `laneDeg` of its line is batted with `chance`, plus `perInch`
+   * over his position's height, less `perYd` from the passer.
+   */
+  hands: { upMs: number; cooldownMs: number; giveYdsPerS: number; reachYds: number; laneDeg: number; chance: number; perInch: number; perYd: number; maxChance: number };
+  /**
+   * The hit: he launches along his line at `speed` times his top speed for `lungeMs`, no steering. Reaching the man with
+   * the ball, his usual chance is multiplied by `worst` to `best` by timing: best `idealMs` after the press, worst
+   * `windowMs` from that. From `bigAt` timing it is a big hit (`yac.tackleStyle.hit`: stopped cold, more fumbles). No
+   * one there, or a hit that slides off, leaves him down for `missStunMs`. He can start one from `rangeYds` away.
+   */
+  hit: { rangeYds: number; speed: number; lungeMs: number; idealMs: number; windowMs: number; worst: number; best: number; bigAt: number; missStunMs: number };
+  /**
+   * Strafing (a `defSteer` shorter than `below`; the stick inside its inner ring): he slides at `speed` of his top speed
+   * with his eyes on the ball and turns `turn` times quicker; for `breakMs` after, he breaks on it as quickly.
+   */
+  strafe: { below: number; speed: number; turn: number; breakMs: number };
 }
 
 export const DEFAULT_NEXT_DU: NextDuConfig = {
@@ -85,4 +128,12 @@ export const DEFAULT_NEXT_DU: NextDuConfig = {
     bull: { ydsPerS: 2.4, ms: 600, shortYds: 1.3, anchorMs: 1100 },
     win: { freeMs: 700, cleanFreeMs: 1300, burstYdsPerS: 3, cleanBurstYdsPerS: 5.5, aside: 0.7 },
   },
+  getOff: { windowMs: 500, bestMs: 200, yps: 2, bestYps: 5, edge: 0.05, edgeMs: 1300 },
+  jump: {
+    pick: { bonus: 0.4, reachScale: 0.2, interceptChance: 0.5, earlyPenalty: 0.9, beatenStunMs: 1100 },
+    swat: { bonus: 1.3, reachScale: 0.5, interceptChance: 0, earlyPenalty: 0.35, beatenStunMs: 300 },
+  },
+  hands: { upMs: 450, cooldownMs: 1000, giveYdsPerS: 0.8, reachYds: 7, laneDeg: 22, chance: 0.7, perInch: 0.03, perYd: 0.05, maxChance: 0.75 },
+  hit: { rangeYds: 7, speed: 1.1, lungeMs: 300, idealMs: 150, windowMs: 200, worst: 0.4, best: 0.9, bigAt: 0.6, missStunMs: 1200 },
+  strafe: { below: 0.8, speed: 0.6, turn: 3, breakMs: 350 },
 };
