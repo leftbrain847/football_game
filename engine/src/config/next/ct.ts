@@ -89,6 +89,17 @@ export interface CatchTipConfig {
   interceptChance: number;
 }
 
+/** How high the ball meets his hands, as a share of his own height, for the drawing (nothing is decided by it). */
+export interface CatchMeetConfig {
+  byCall: Record<CatchCall, number>;
+  /** A ball he only just gets to: he goes down for it (unless he went up). */
+  low: number;
+  /** That is one still this far off when it arrives, yards. */
+  lowFromYds: number;
+  /** A new call moves the end of the ball's arc over this long, ms. */
+  easeMs: number;
+}
+
 export interface NextCtConfig {
   enabled: boolean;
   calls: Record<CatchCall, CatchCallSpec>;
@@ -109,6 +120,7 @@ export interface NextCtConfig {
   feet: CatchFeetConfig;
   hit: CatchHitConfig;
   tip: CatchTipConfig;
+  meet: CatchMeetConfig;
 }
 
 export const DEFAULT_NEXT_CT: NextCtConfig = {
@@ -130,4 +142,5 @@ export const DEFAULT_NEXT_CT: NextCtConfig = {
   },
   hit: { withinMs: 250, chance: 0.12, perYps: 0.025, freeYps: 3, perHands: 0.1, perStrength: 0.06, byCall: { high: 1.4, secure: 0.55, run: 1.15 }, maxChance: 0.6 },
   tip: { chance: 0.3, minYds: 0.6, maxYds: 2.5, hangMs: 450, reachScale: 0.6, score: -0.55, interceptChance: 0.75 },
+  meet: { byCall: { high: 1.32, secure: 0.6, run: 0.72 }, low: 0.25, lowFromYds: 0.9, easeMs: 180 },
 };

@@ -5,7 +5,7 @@ import { diskParams } from './diskParams';
 import { endPlay } from './endPlay';
 import { startYac } from './yac';
 import { contestBoost, humanOf } from './human';
-import { catchEdge, catchPlan, gather } from './next/ct_catch';
+import { catchEdge, catchPlan, gather, meetHeightYds } from './next/ct_catch';
 import { catchHolds, popUp, tipFlight } from './next/ct_contest';
 import { passerOf, type PlayState, diskOf } from './state';
 
@@ -38,7 +38,7 @@ export function arriveBall(state: PlayState, config: ResolvedConfig): PlayState 
   if (plan) {
     const { contested, ...edge } = catchEdge(state, plan, ball.to, config);
     flight = { ...flight, catchEdge: edge, ...(ball.tip ? tipFlight(config) : {}) };
-    if (!ball.tip) state = { ...state, events: [...state.events, { type: 'catchCall', ...plan, contested, timeMs: state.timeMs }] };
+    if (!ball.tip) state = { ...state, events: [...state.events, { type: 'catchCall', ...plan, contested, at: { ...ball.to }, heightYds: meetHeightYds(state, config), timeMs: state.timeMs }] };
   }
   let { kind, winnerId, odds, rng } = resolveContest(state, ball.to, config, thrower, flight);
   if (plan) {

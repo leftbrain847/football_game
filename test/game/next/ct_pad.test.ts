@@ -35,7 +35,7 @@ describe('the words', () => {
   it('pops a word for the catch: good or bad for you, whichever side you are', () => {
     const toe = (made: boolean) => ({ type: 'toeTap', playerId: 'o1', made, timeMs: 0 }) as const;
     const got = { type: 'catch', receiverId: 'o1', timeMs: 0, yards: 9 } as const;
-    const how = (contested: boolean) => ({ type: 'catchCall', receiverId: 'o1', call: 'high', by: 'auto', contested, timeMs: 0 }) as const;
+    const how = (contested: boolean) => ({ type: 'catchCall', receiverId: 'o1', call: 'high', by: 'auto', contested, at: { x: 0, y: 0 }, heightYds: 2, timeMs: 0 }) as const;
     expect(catchCallout([toe(true), got], true)).toEqual({ text: 'Toe tap!', tone: 'good' });
     expect(catchCallout([toe(true), got], false)?.tone).toBe('bad');
     expect(catchCallout([toe(false)], true)).toEqual({ text: 'Out of bounds', tone: 'bad' });

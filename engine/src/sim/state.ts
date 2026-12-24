@@ -176,8 +176,8 @@ export type SimEvent =
   | { type: 'jump'; defenderId: string; timeMs: number; quality: number }
   /** The person's defender dove at the carrier (`made` = brought him down). */
   | { type: 'dive'; defenderId: string; carrierId: string; timeMs: number; made: boolean }
-  /** The ball came down: how its receiver went for it (`next.ct`), called by the person or picked for him. */
-  | { type: 'catchCall'; receiverId: string; call: CatchCall; by: 'person' | 'auto'; contested: boolean; timeMs: number }
+  /** The ball came down: how its receiver went for it (`next.ct`), called by the person or picked for him, and where it met him. */
+  | { type: 'catchCall'; receiverId: string; call: CatchCall; by: 'person' | 'auto'; contested: boolean; at: Vec; heightYds: number; timeMs: number }
   /** The ball came down by a line (`next.ct.feet`): did he get his feet in? */
   | { type: 'toeTap'; playerId: string; made: boolean; timeMs: number }
   /** A hit as the ball got there jarred it out of his hands (`next.ct.hit`). */
@@ -376,8 +376,8 @@ export interface PlayState {
   control: Vec;
   /** The person's chosen pace for his carrier (`pace` input, `moves.pace`): a share of his speed. Absent: full. */
   pace?: number;
-  /** How the person wants the pass in the air caught, and which throw it was for (`next.ct`). Absent until he says. */
-  catchCall?: { call: CatchCall; launchMs: number };
+  /** How the person wants the pass in the air caught, which throw it was for, when he said it and how high it was to be met until then (`next.ct`). Absent until he says. */
+  catchCall?: { call: CatchCall; launchMs: number; atMs: number; fromYds: number };
   /** Set from the catch until the ball is down. */
   yac: CarryState | null;
   /** The offense's call (set pre-snap; a pass unless a run is called). */

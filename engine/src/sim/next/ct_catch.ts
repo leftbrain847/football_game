@@ -57,12 +57,27 @@ export function catchPlan(state: PlayState, config: ResolvedConfig): CatchPlan |
   return { receiverId: ball.targetId, call: mine ?? autoCatchCall(state, ball.to, config), by: mine ? 'person' : 'auto' };
 }
 
+/** How high off the turf the pass in the air will meet its receiver, yards, as things stand; 0 with no plan (`catchPlan`). */
+export function meetHeightYds(state: PlayState, config: ResolvedConfig): number {
+  const plan = catchPlan(state, config), ball = state.ball;
+  const me = plan && diskOf(state.disks, plan.receiverId);
+  if (!plan || !me || ball.status !== 'inFlight') return 0;
+  const M = config.next.ct.meet, tallYds = (me.body?.heightIn ?? config.body.neutral[me.role].heightIn) / 36;
+  const left = Math.max(0, ball.arriveMs - state.timeMs) / 1000;
+  const short = distance(me.pos, ball.to) - diskParams(config, me).maxSpeed * left;
+  const at = tallYds * (plan.call !== 'high' && short >= M.lowFromYds ? M.low : M.byCall[plan.call]);
+  // A call just made: the arc bends to it, it doesn't jump.
+  const c = plan.by === 'person' ? state.catchCall : undefined;
+  const t = c && M.easeMs > 0 ? Math.min(1, (state.timeMs - c.atMs) / M.easeMs) : 1;
+  return c ? c.fromYds + (at - c.fromYds) * t : at;
+}
+
 /** The person's call for the ball in the air; the last one in time stands. Ignored with no pass up, or too late. */
 export function callCatch(state: PlayState, call: CatchCall, config: ResolvedConfig): PlayState {
   const ball = state.ball;
   if (!config.next.ct.enabled || !config.next.ct.calls[call] || ball.status !== 'inFlight' || ball.lateral) return state;
   if (ball.tip || ball.arriveMs - state.timeMs < config.next.ct.lateMs) return state;
-  return { ...state, catchCall: { call, launchMs: ball.launchMs } };
+  return { ...state, catchCall: { call, launchMs: ball.launchMs, atMs: state.timeMs, fromYds: meetHeightYds(state, config) } };
 }
 
 /** What the plan does to the contest at `to`: the receiver's edge, and the ball's own. */
