@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createPlay, duRushCue, step, type PlayerInput, type PlayState, type SimEvent } from '../../../engine/src';
-import { DEFAULT_TUTORIAL, drillsFor, drillsTile, lessonBase, lessonPlay, lessonVerdict, NEXT_DRILLS } from '../../../src/game';
+import { DEFAULT_TUTORIAL, drillKick, drillsFor, drillsTile, lessonBase, lessonPlay, lessonVerdict, NEXT_DRILLS } from '../../../src/game';
 import { DEFAULT_DIFFICULTY, difficultyLayer } from '../../../src/game/difficulty';
 import { DEFAULT_NEXT_SETTINGS, NEXT_FEATURES, nextLayers } from '../../../src/game/next';
 
@@ -129,7 +129,12 @@ describe('the Next gameplay drills', () => {
     };
     for (const level of LEVELS) {
       expect([level, play('highBall', hand('high'), { level }).verdict]).toEqual([level, 'pass']);
-      for (const call of ['secure', 'run', null] as const) expect(play('highBall', hand(call), { level }).verdict).toBe('miss');
+      for (const call of ['secure', 'run', null] as const) {
+        const other = play('highBall', hand(call), { level });
+        expect(other.verdict).toBe('miss');
+        // And he really doesn't catch it: no "Try again" over a big gain.
+        expect(other.tape.some((e) => e.type === 'catch')).toBe(false);
+      }
     }
   });
 
@@ -189,10 +194,28 @@ describe('the Next gameplay drills', () => {
       for (const move of ['swim', 'rip'] as const) for (const off of [0, 80]) expect([level, more.length, move, off, go(hand((ms) => Math.abs(ms - off) < 20, move))]).toEqual([level, more.length, move, off, 'pass']);
       expect(go(hand((ms) => ms > 300))).toBe('miss');
       expect(go(() => [])).toBe('miss');
+      // Mashing, at any beat: only the first try counts, so it is luck, one time in three at best.
+      const beats = [100, 200, 300, 500, 800].flatMap((every) => [0, 150, 300, 450].map((from) => {
+        let next = from;
+        return go((s) => { if (s.timeMs < next) return []; next = s.timeMs + every; return [{ type: 'defMove', move: 'swim', dir: 1 }]; });
+      }));
+      expect([level, more.length, beats.filter((v) => v === 'pass').length <= beats.length / 3]).toEqual([level, more.length, true]);
+    }
+  });
+
+  it('kick: a clean strike is good; short, long or wide is not, whatever the seed', () => {
+    const t = { ...DEFAULT_TUTORIAL, lessons: NEXT_DRILLS.filter((d) => d.lesson.kick).map((d) => d.lesson) };
+    const good = (press: { power: number; aim: number }, seed: number, more: typeof allOn) => {
+      const k = drillKick({ ...t, setup: { ...t.setup, seed } }, 0, press, more).kick;
+      return k.kind !== 'punt' && k.good;
+    };
+    for (const more of [[], allOn]) for (const seed of [7, ...SEEDS]) {
+      for (const p of [{ power: 1, aim: 0 }, { power: 1.05, aim: 0.05 }, { power: 0.95, aim: -0.05 }]) expect([seed, p, good(p, seed, more)]).toEqual([seed, p, true]);
+      for (const p of [{ power: 0.5, aim: 0 }, { power: 1.3, aim: 0 }, { power: 1, aim: 0.5 }, { power: 1, aim: -0.5 }]) expect([seed, p, good(p, seed, more)]).toEqual([seed, p, false]);
     }
   });
 
   it('is deterministic: the same hand, the same play', () => {
-    for (const id of NEXT_DRILLS.map((d) => d.lesson.id)) expect(play(id, steer(up)).s).toEqual(play(id, steer(up)).s);
+    for (const id of NEXT_DRILLS.filter((d) => !d.lesson.kick).map((d) => d.lesson.id)) expect(play(id, steer(up)).s).toEqual(play(id, steer(up)).s);
   });
 });

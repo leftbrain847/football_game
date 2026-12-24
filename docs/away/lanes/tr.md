@@ -8,6 +8,7 @@
 - 22:51 | Rush drill (DU): the first lesson on defense (`LessonConfig.defend`): one blocker, a passer who holds the ball, a move as the ring closes. Played to a win in a browser.
 - 22:51 | For IN and DU: 4 tests in `test/game/next/du_pad.test.ts` fail on `in-all_features` at 5fab0359 without my changes too. Cause: PD's switch-after-press makes a mid-play switch wait a tick, and DU's d-pad read the old man in that tick. Fixed (`yourMan` in `screen.ts`; both lanes' tests pass together), here and alone on `tr-switch_then_press`, cut from `in-all_features`. DU's PR needs the same once PD's and DU's are both on main.
 - 22:55 | **For IN and OL2:** the rush plan (`next.ol.rush`) changes the pocket drill's rush, so whichever of #472 and OL2's PR merges second must add `rush: { enabled: false }` to the `pocket` drill's `next.ol` in `src/game/next_drills.ts` (its test fails without it). Done on `tr-for_all_features`, which now has `in-all_features` at 5710d1f6 merged in: 79 related tests pass.
+- 23:02 | Field goal drill (KI). Review of the six newer drills found real faults, all fixed: Escape and S broke out of the rush lesson, mashing passed it, and the jump ball was caught without going up for it. All ten drills played or skipped in order to the end card in a browser.
 - 22:42 | Second review of #472: pass with nits, fixed. Removed a question filed here at 22:36: it said the two-speed stick is off by default. It is on, so the freeze move works as shipped.
 
 ## Questions

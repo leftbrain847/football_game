@@ -3,9 +3,10 @@
  * screen, one idea and a few seconds long, tried again at once after a miss. A drill shows only while its feature is
  * in force, so with Next gameplay off there are none. Pure.
  */
-import { DEFAULT_GAME_CONFIG, type PlayState, type SimEvent } from '../../engine/src';
+import { DEFAULT_GAME_CONFIG, type DeepPartial, type GameConfig, type KickPress, type LayeredConfig, type PlayState, type SimEvent } from '../../engine/src';
 import { nextHas, type NextSettings } from './next';
-import { completedPass, DEFAULT_TUTORIAL, type DrillId, type LessonConfig, type TutorialConfig } from './tutorial';
+import { kickDown, newGame, type KickTaken } from './session';
+import { completedPass, DEFAULT_TUTORIAL, lessonBase, type DrillId, type LessonConfig, type TutorialConfig } from './tutorial';
 
 export interface NextDrill {
   /** The Next feature it teaches (src/game/next/<id>.ts). */
@@ -55,8 +56,9 @@ export const changedHisRoute = (events: readonly SimEvent[], _from: number | nul
   return completedPass(events) && !!him?.routeId && him.routeId !== CALLED;
 };
 
-/** A rush move beat the man blocking you. */
-export const beatHisBlock = (events: readonly SimEvent[]): boolean => events.some((e) => e.type === 'rushMove' && e.made);
+/** A rush move beat the man blocking you, first try: more than one is mashing, not timing. */
+export const RUSH_TRIES = 1;
+export const beatHisBlock = (events: readonly SimEvent[]): boolean => events.filter((e) => e.type === 'rushMove').slice(0, RUSH_TRIES).some((e) => e.type === 'rushMove' && e.made);
 
 /** A rush move that turns on its timing alone: near the best moment it wins, else he has you. */
 const TIMED = { base: 0, perPower: 0, perRating: 0, timing: 3, counter: 0, vsAnchor: 0 };
@@ -135,7 +137,7 @@ export const NEXT_DRILLS: readonly NextDrill[] = [
       title: 'Two in a row',
       step: 'Chain two moves',
       hint: { touch: 'As he closes, flick a juke (← or →). Then at once a spin (↙ or ↘)', keys: 'As he closes, juke (Q or E). Then at once a spin (R)' },
-      retry: 'Again. Juke as he closes, then a different move straight after',
+      retry: 'Again. Juke a little sooner, then a different move straight after',
       carryHint: null,
       playId: 'insideZone',
       setup: { yardsToGoal: 35 },
@@ -159,7 +161,7 @@ export const NEXT_DRILLS: readonly NextDrill[] = [
       id: 'freeze',
       title: 'Freeze him',
       step: 'Freeze a tackler',
-      hint: { touch: 'Ease the stick halfway as you near him, then push it all the way out', keys: 'With a thumb on the stick: ease it halfway as you near him, then push it all the way out' },
+      hint: { touch: 'As you near him, ease the stick halfway for a moment, then push it all the way out', keys: 'Drag the stick with the mouse: as you near him, ease it halfway for a moment, then all the way out' },
       retry: 'Again. Ease the stick for a moment, close to him, then push out',
       carryHint: null,
       playId: 'insideZone',
@@ -182,7 +184,7 @@ export const NEXT_DRILLS: readonly NextDrill[] = [
       id: 'highBall',
       title: 'Go up for it',
       step: 'Win a jump ball',
-      hike: 'He is covered. Throw it anyway, then ↑ on the d-pad (W) in the air. Tap HIKE',
+      hike: 'He is covered. Let him run, throw it up, then ↑ on the d-pad (W). Tap HIKE',
       hint: { touch: 'Throw to him. While the ball is in the air, ↑ on the d-pad: he goes up for it', keys: 'Throw to him (A). While the ball is in the air, W: he goes up for it' },
       retry: 'Again. Throw, then ↑ on the d-pad before the ball gets there',
       carryHint: null,
@@ -190,8 +192,10 @@ export const NEXT_DRILLS: readonly NextDrill[] = [
       layer: {
         formation: { offenseCount: 2, defenseCount: 1 },
         plays: { entries: [...DEFAULT_GAME_CONFIG.plays.entries, { id: 'drillFade', label: 'Go', type: 'pass', depth: 'deep', routes: { X: 'go' }, qbSlideId: null, fake: null, reads: ['X'] }] },
-        // Going up for it wins; anything else, the corner knocks it down.
-        next: { ct: { enabled: true, calls: { high: { contested: 5, open: 5, ground: -5 }, secure: { contested: -5 }, run: { contested: -5 } }, auto: { highFromYds: 1000 } } },
+        // Going up for it wins it; anything else and he doesn't come down with it.
+        // The lessons' own rule (the nearest man has it) gives way to the real contest here.
+        resolution: DEFAULT_GAME_CONFIG.resolution,
+        next: { ct: { enabled: true, calls: { high: { contested: 5, open: 5, ground: -5 }, secure: { contested: -5, open: -5, ground: 5 }, run: { contested: -5, open: -5, ground: 5 } }, auto: { highFromYds: 1000 } } },
       },
       onlyDot: 'o1', passYds: null, jukePasses: false, throwDrill: true,
       passWhen: wentUpForIt,
@@ -276,7 +280,7 @@ export const NEXT_DRILLS: readonly NextDrill[] = [
       title: 'Beat your block',
       step: 'Rush the passer',
       hint: { touch: 'You rush the passer. Swipe the d-pad sideways (swim) as the ring closes', keys: 'You rush the passer. Press A or D (swim) as the ring closes' },
-      retry: 'Again. Wait for the ring to close, then swipe. Early or late, he has you',
+      retry: 'Again. One try a play: wait for the ring to close, then swipe',
       carryHint: null,
       playId: 'drillRush',
       layer: {
@@ -286,7 +290,7 @@ export const NEXT_DRILLS: readonly NextDrill[] = [
           defensePackages: [...DEFAULT_GAME_CONFIG.formation.defensePackages, { id: 'drillOne', label: 'One rusher', counts: { DL: 1, LB: 0, CB: 0, S: 0 } }],
         },
         plays: { entries: [...DEFAULT_GAME_CONFIG.plays.entries, { id: 'drillRush', label: 'Hitch', type: 'pass', depth: 'short', routes: { X: 'hitch' }, qbSlideId: null, fake: null, reads: ['X'] }] },
-        sim: { pocketTimerMs: 6000 },
+        sim: { pocketTimerMs: 4000 },
         next: { du: { enabled: true, rush: { moves: { swim: TIMED, rip: TIMED, spin: TIMED }, minChance: 0, maxChance: 1, repeat: 0, double: 0 }, getOff: { edge: 0 } } },
       },
       onlyDot: null, passYds: null, jukePasses: false, throwDrill: false,
@@ -295,7 +299,36 @@ export const NEXT_DRILLS: readonly NextDrill[] = [
       ghost: false, thumbs: false, frameYds: null,
     },
   },
+  {
+    feature: 'ki',
+    lesson: {
+      id: 'kick',
+      title: 'Field goal',
+      step: 'Kick a field goal',
+      hint: { touch: 'Hold to swing, slide to aim, let go in the gold', keys: 'Hold Space, aim with \u2190 \u2192, let go in the gold' },
+      retry: 'Again. Let go when the bar is in the gold and the line is between the posts',
+      carryHint: null,
+      playId: 'insideZone',
+      setup: { yardsToGoal: 20 },
+      layer: {
+        // Both elevens, for the line and the rush. Nobody blocks it, and the strike decides: good from a clean one, short or wide from a poor one.
+        formation: DEFAULT_GAME_CONFIG.formation,
+        specialTeams: { fieldGoal: { blockChance: 0 } },
+        next: { ki: { enabled: true, meter: { evenPower: 0.13, evenAimYds: 2.4, driftShare: 0, place: { gain: 60, edgeGain: 60, minShift: -60 } } } },
+      },
+      onlyDot: null, passYds: null, jukePasses: false, throwDrill: false,
+      kick: true,
+      ghost: false, thumbs: false, frameYds: null,
+    },
+  },
 ];
+
+/** A kick lesson's try, from its own spot, struck with this press (null: not struck by hand). `layers`: the features in force. */
+export function drillKick(t: TutorialConfig, i: number, press: KickPress | null, layers: readonly DeepPartial<LayeredConfig>[] = []): KickTaken {
+  const base: GameConfig = lessonBase(t, i), setup = { ...t.setup, ...t.lessons[i]!.setup };
+  const g = newGame(setup.seed, base), drive = { ...g.series.drive, offense: 0 as const, down: 4, distance: setup.distance, yardsToGoal: setup.yardsToGoal };
+  return kickDown({ ...g, series: { ...g.series, drive } }, base, { drivesPerTeam: 1 }, 'fieldGoal', null, undefined, [...layers, ...(press ? [{ next: { ki: { press } } }] : [])]);
+}
 
 /** The drills for the features in force, as a tutorial of their own (null: none to play). */
 export function drillsFor(s: NextSettings, twoSpeedStick = false, drills: readonly NextDrill[] = NEXT_DRILLS, base: TutorialConfig = DEFAULT_TUTORIAL): TutorialConfig | null {

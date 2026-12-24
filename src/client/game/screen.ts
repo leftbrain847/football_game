@@ -171,6 +171,7 @@ import {
   lessonWaitsForHike,
   lessonKeep,
   lessonPlay,
+  drillKick,
   type ScreenBand,
   lessonVerdict,
   nextLesson,
@@ -1800,6 +1801,33 @@ export function runGame(
     // A lesson's own pre-snap screen (no audibles or Change play: they would swap the lesson's play), else the game's.
     if (stage.kind === 'presnap') tut ? lessonPresnap() : presnapControls();
   }
+  /** A kick lesson: the meter comes up over the line; good is a pass, else the same kick again. */
+  function showLessonKick(l: LessonConfig): void {
+    newSnap();
+    const layers = nextLayers(nextGame), look = drillKick(tut!.config, lessonIx, null, layers), cfgNow = resolveConfig(lessonBase(tut!.config, lessonIx), ...layers), T = cfgNow.specialTeams.punt;
+    let k: KickTaken | null = null;
+    refreshScore();
+    kick.start({
+      call: 'fieldGoal', offense: 0, from: look.from, base: currV, config: cfgNow, yours: true,
+      title: `${Math.round(fieldGoalDistance(look.from.drive.yardsToGoal, cfgNow))}-yard field goal`, accuracy: 0, grossYds: T.grossYds,
+      decide: (press) => {
+        k = drillKick(tut!.config, lessonIx, press, layers);
+        return { done: k, config: resolveConfig(cfgNow, { next: { ki: { press } } }), ret: { yds: 0 } };
+      },
+      onDone: () => {
+        if (!k) return;
+        lessonHint = '';
+        missed = !(k.kick.kind !== 'punt' && k.kick.good);
+        ranIt = false;
+        const W = tut!.config.words;
+        hud.showBanner(missed ? W.miss : W.pass, missed ? l.retry : '', missed ? 'bad' : 'good', tut!.config.verdictMs);
+        if (!missed && hud.helpHighlighted) hud.clearHelpHighlight();
+        whistledAt = performance.now();
+        stage = { kind: 'result' };
+      },
+    }, !coarse);
+    hint(missed ? l.retry : say(l.hint));
+  }
   /** A lesson on defense: their play lined up, you on your man, and they snap it after a moment. */
   function lessonDefense(l: LessonConfig): void {
     stage = { kind: 'theirs', step: 'call' };
@@ -1891,8 +1919,13 @@ export function runGame(
     venue.drawBoards({ left: `${home.abbreviation} ${game.series.score[0]}`, right: `${away.abbreviation} ${game.series.score[1]}`, mid: stage.kind === 'final' ? 'FINAL' : trySituation(game) ?? downAndDistance(d.down, d.distance, d.yardsToGoal) });
   }
 
+  // A lesson's words now: back after a callout has said its piece (none once the play has moved past them).
+  let lessonHint = '';
   function hint(text: string): void {
-    if (tut) return hud.setHint(text, true);
+    if (tut) {
+      lessonHint = text;
+      return hud.setHint(text, true);
+    }
     if (watching) return hud.setHint('');
     hud.setHint((yours() ? yourPlays : defPlays) < C.hintPlays ? text : '');
   }
@@ -2467,6 +2500,9 @@ export function runGame(
       leagueYours();
     } else if (repRun && (s.kind === 'call' || (s.kind === 'theirs' && s.step === 'call'))) {
       repEnter();
+    } else if (s.kind === 'call' && tut && lesson()?.kick) {
+      hud.hideThumbs();
+      showLessonKick(lesson()!);
     } else if (s.kind === 'call' && tut && lesson()?.defend) {
       hud.hideThumbs();
       lessonDefense(lesson()!);
@@ -2748,7 +2784,7 @@ export function runGame(
   function callout(text: string): void {
     hud.setHint(text);
     window.clearTimeout(calloutTimer);
-    calloutTimer = window.setTimeout(() => hud.setHint(''), D.calloutMs);
+    calloutTimer = window.setTimeout(() => hud.setHint(tut ? lessonHint : '', !!tut), D.calloutMs);
   }
 
   /** The big action button (the bottom corner away from the run stick), labelled for the moment. */
@@ -2968,6 +3004,7 @@ export function runGame(
   function lessonWhistle(now: number): void {
     const l = lesson();
     if (!tut || !l) return;
+    lessonHint = '';
     whistledAt = now;
     stage = advance(stage, { type: 'whistle' });
     // Every event of the play (the tape), so a throwing drill can tell a completed pass from a QB who ran it.
@@ -3548,6 +3585,8 @@ export function runGame(
     sheetAt = hold();
     const pick = (choice: SkipChoice) => () => {
       closeSheet();
+      // A kick on the screen goes first, struck or not.
+      if (kick.active) kick.settle();
       const to = afterSkip(tut.config, lessonIx, choice);
       if (to.go === 'menu') return endTutorial('menu');
       hud.hideBanner();
@@ -3685,6 +3724,7 @@ export function runGame(
     hud.snapFade(snapFaded(curr.phase));
     if (curr.events.some((e) => e.type === 'throw')) hud.setHint(yours() && !watching && curr.ball.status === 'inFlight' ? placementWords(curr.ball.place) : '');
     else if (prev.ball.status === 'inFlight' && prev.ball.place && curr.ball.status !== 'inFlight') hud.setHint('');
+    if (tut && curr.events.some((e) => e.type === 'throw')) lessonHint = '';
     // A carry starts (the handoff or the catch): the moves hint, for your first few carries.
     if (tut && curr.events.some((e) => e.type === 'move' && e.outcome === 'beat')) juked = true;
     if (tut && thrownFrom === null && curr.events.some((e) => e.type === 'throw')) { const qb = qbOf(); thrownFrom = qb ? curr.losY - qb.pos.y : null; }
@@ -5111,6 +5151,8 @@ export function runGame(
       return takeDefender(id);
     }
     if (!yours()) {
+      // A lesson on defense has no other defense to pick and no drive to sim.
+      if (tut) return;
       if (key === 's' && stage.kind === 'theirs') skipDrive();
       else if (stage.kind === 'theirs' && stage.step === 'call' && digit !== null) {
         const p = C.defense.plays[digit - 1];
