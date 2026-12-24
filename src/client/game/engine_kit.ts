@@ -12,7 +12,7 @@ import { bodyOf } from '3d_engine/kits/football/bodies.js';
 import { GET_UP, kitContact } from './kit_contact';
 import motionsMeta from '3d_engine/kits/football/assets/players/motions.json?raw';
 import { DEFAULT_MOVES, type MoveKind } from '../../../engine/src';
-import { ballSideOf, ballSideStep, DEFAULT_MOTION_PICK, newPickState, pickMotion, tuckEase, tuckStep, type MotionPickConfig, type PickState } from '../../game';
+import { BLOCK_POSES, ballSideOf, ballSideStep, DEFAULT_MOTION_PICK, newPickState, pickMotion, tuckEase, tuckStep, type MotionPickConfig, type PickState } from '../../game';
 import { read, SKINS, NORMAL } from '../faces/assets';
 import { kitUniform } from '../faces/plan';
 import { personFace } from './looks';
@@ -140,7 +140,7 @@ export async function loadEngineKit(): Promise<PlayerKit> {
         st = r.state;
         // A contact's half (or lying, getting up) over his own pick; the speed is how fast he's really moving, so planted feet hold.
         // Clips are the neutral body's: a bigger body covers more ground a stride, so its clips play at speed / scale.
-        const f = input.force;
+        const f = r.pick.overBlock && input.force && BLOCK_POSES.includes(input.force.action) ? null : input.force;
         if (f) motion.setAction(f.action, { speed: input.speedMps / body.scale, rate: f.rate ?? 1 });
         else motion.setAction(r.pick.action, { speed: r.pick.speed / body.scale, rate: r.pick.rate, ...(r.pick.restart ? { restart: true } : {}), ...(r.pick.from ? { from: r.pick.from } : {}) });
         ballTo = ballSideOf(FOOTBALL_BALL_HAND[f ? f.action : r.pick.action], ballTo);

@@ -29,7 +29,7 @@ export function handsTick(state: PlayState, passer: Stone, stalled: readonly str
   for (const id of Object.keys(hands ?? {})) if (!stalled.includes(id)) { const { [id]: _, ...rest } = hands!; hands = rest; }
   for (const id of stalled) {
     const r = diskOf(state.disks, id);
-    if (!r || now < (hands?.[id]?.againMs ?? 0) || det.hypot(r.pos.x - passer.pos.x, r.pos.y - passer.pos.y) > H.reachYds) continue;
+    if (!r || now < (hands?.[id]?.againMs ?? 0) || r.pos.y - passer.pos.y < H.frontYds || det.hypot(r.pos.x - passer.pos.x, r.pos.y - passer.pos.y) > H.reachYds) continue;
     const upUntilMs = now + H.upMs;
     hands = { ...hands, [id]: { upUntilMs, againMs: upUntilMs + H.downMs + H.jitterMs * sideDraw(state.rng, `${id}|hands`, 'rush') } };
     events = [...events, { type: 'handsUp', defenderId: id, timeMs: now }];

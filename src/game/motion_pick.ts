@@ -168,11 +168,16 @@ export interface MotionPick {
   restart?: boolean;
   /** …starting this far into its clip, s. */
   from?: number;
+  /** Hands up at the line: played over the block's own pose (`BLOCK_POSES`), or nobody would see them. */
+  overBlock?: boolean;
 }
+
+/** What a pair locked in a block plays (3d_engine's `block` contact). */
+export const BLOCK_POSES: readonly string[] = ['block_lock'];
 
 /** A player's picker state: the one-shot holding, the last tick whose events were read, and whether he slid (he lies on his back once the play is dead). */
 export interface PickState {
-  cue: { action: string; untilMs: number; rate: number; from?: number } | null;
+  cue: { action: string; untilMs: number; rate: number; from?: number; overBlock?: boolean } | null;
   tick: number;
   slid?: boolean;
   /** Went down on his own out of a stumble (over the goal line nobody has the tackle): he stays on his front. */
@@ -282,7 +287,7 @@ export function pickMotion(st: PickState, i: MotionInput, c: MotionPickConfig = 
     if (n) {
       const from = n.from ?? 0, hold = n.holds ? c.catchHoldS[n.action] : undefined;
       const lenS = hold ?? ((c.clipSec[CLIP_OF[n.action] ?? n.action] ?? fallbackSec) - from) / n.rate;
-      cue = { action: n.action, rate: n.rate, untilMs: i.timeMs + lenS * 1000, ...(from ? { from } : {}) };
+      cue = { action: n.action, rate: n.rate, untilMs: i.timeMs + lenS * 1000, ...(from ? { from } : {}), ...(i.events.some((e) => (e.type === 'handsUp' || e.type === 'bat') && e.defenderId === i.id) ? { overBlock: true } : {}) };
       fresh = true;
       slid = n.action === 'slide';
     }
@@ -292,7 +297,7 @@ export function pickMotion(st: PickState, i: MotionInput, c: MotionPickConfig = 
   if (i.action === 'stance') slid = tripped = false;
   let pick: MotionPick;
   if (cue) {
-    pick = { action: cue.action, speed: i.speedMps, rate: cue.rate };
+    pick = { action: cue.action, speed: i.speedMps, rate: cue.rate, ...(cue.overBlock ? { overBlock: true } : {}) };
     if (fresh) {
       pick.restart = true;
       if (cue.from) pick.from = cue.from;
