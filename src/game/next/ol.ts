@@ -4,7 +4,7 @@ import type { NextFeature } from './types';
 export const NEXT_OL: NextFeature = {
   id: 'ol',
   title: 'Pocket and rush',
-  note: 'The pocket has a shape: step up and the edge runs by, drift back and he has you. Rushers have counters, swap lanes and blitz late.',
+  note: 'The pocket has a shape: step up and the edge runs by, drift back and he has you. Rushers have counters and swap lanes.',
   ready: true,
   layer: { next: { ol: { enabled: true } } },
 };

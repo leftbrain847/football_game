@@ -39,6 +39,7 @@ export class Sound {
   private crowd: GainNode | null = null;
   private noiseBuf: AudioBuffer | null = null;
   private muted: boolean;
+  private bedOn = true;
 
   private readonly onVisibility = (): void => this.follow();
 
@@ -117,6 +118,21 @@ export class Sound {
     }
   }
 
+  /** Where another player of sounds (./feel_sound.ts) plugs in, or null while nothing can sound (no gesture yet, muted). */
+  outlet(): { ctx: AudioContext; node: AudioNode } | null {
+    const ctx = this.live();
+    return ctx && this.master ? { ctx, node: this.master } : null;
+  }
+
+  /** The plain crowd bed on or off (off while Game-day sound's own crowd plays). */
+  setBed(on: boolean): void {
+    if (this.bedOn === on) return;
+    this.bedOn = on;
+    if (!this.ctx || !this.crowd) return;
+    this.crowd.gain.cancelScheduledValues(this.ctx.currentTime);
+    this.crowd.gain.value = on ? this.cfg.crowd.bed : 0;
+  }
+
   private live(): AudioContext | null {
     return this.ctx && this.master && !this.muted && this.ctx.state === 'running' ? this.ctx : null;
   }
@@ -181,7 +197,7 @@ export class Sound {
     depth.gain.value = c.murmurDepth;
     lfo.connect(depth).connect(murmur.gain);
     this.crowd = ctx.createGain();
-    this.crowd.gain.value = c.bed;
+    this.crowd.gain.value = this.bedOn ? c.bed : 0;
     src.connect(lp).connect(murmur).connect(this.crowd).connect(out);
     src.start();
     lfo.start();
@@ -189,7 +205,7 @@ export class Sound {
 
   private swell(level: number): void {
     const ctx = this.ctx;
-    if (!ctx || !this.crowd) return;
+    if (!ctx || !this.crowd || !this.bedOn) return;
     const now = ctx.currentTime;
     const g = this.crowd.gain;
     g.cancelScheduledValues(now);
