@@ -14,6 +14,7 @@ import { moveFumbleFactor, moveTackleFactor } from './moves';
 import { massUnits, momentumUnits } from './body';
 import { leverage } from './height';
 import * as det from '../math/det';
+import { startLoose } from './next/bl_loose';
 import { DECISIONS, type Tendencies } from '../config/learning';
 import { decisionOf, learnedOdds, pickOption, sideDraw } from './learning';
 
@@ -318,6 +319,8 @@ export function tackled(state: PlayState, carrier: Stone, tackler: Stone, config
     const roll = nextFloat(s.rng);
     s = { ...s, rng: roll.state };
     if (roll.value < chance) {
+      // A live ball (`next.bl`): out on the grass for anyone, spotted here all the same.
+      if (config.next.bl.enabled) return startLoose(s, carrier, tackler, spotY, config);
       const rec = nextFloat(s.rng);
       s = { ...s, rng: rec.state };
       const lost = rec.value >= f.offenseRecoveryChance;

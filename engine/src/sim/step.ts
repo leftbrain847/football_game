@@ -11,6 +11,7 @@ import { qbTick, startScramble } from './qbTick';
 import { snap } from './snap';
 import { throwAway, throwTo, throwToSpot } from './throwBall';
 import { yacTick } from './yac';
+import { looseTick } from './next/bl_loose';
 import { drillTick } from './drill';
 import { moveTick, setPace, startMove } from './moves';
 import { aiMoveTick } from './aiMoves';
@@ -87,7 +88,7 @@ function stepTick(state: PlayState, inputs: PlayerInput[], config: ResolvedConfi
   if (s.phase === 'live') s = releaseTick(s, config);
   // Drill rows (`config/drill.ts`): wake, spawn and drop before the tackles are tried.
   if (s.phase === 'live' && s.drill) s = drillTick(s, config);
-  if (s.phase === 'live') s = s.yac ? yacTick(s, config) : arriveBall(s, config);
+  if (s.phase === 'live') s = s.loose ? looseTick(s, config) : s.yac ? yacTick(s, config) : arriveBall(s, config);
   if (s.phase === 'live') s = moveTick(s, config);
   const overtime = s.timeMs - (s.snapTimeMs ?? s.timeMs) >= config.sim.maxPlayDurationMs;
   if (s.phase === 'live' && !s.yac && s.ball.status !== 'inFlight' && overtime) s = endPlay(s, 'noContest', 'timeout', config);

@@ -430,7 +430,7 @@ const rankOf = (k: Contact) => (k.holds === 'both' ? 3 : k.holds === 'a' ? 2 : 1
  * a stronger one (a tackle over a block) wins. `memory` (recent dives) is returned updated.
  */
 export function contactsOf(
-  view: { timeMs: number; players: readonly ContactBody[]; events: readonly SimEvent[]; ball: { carrierId: string | null; status?: string; pos?: Vec } },
+  view: { timeMs: number; players: readonly ContactBody[]; events: readonly SimEvent[]; ball: { carrierId: string | null; status?: string; pos?: Vec; loose?: true } },
   memory: ContactMemory,
   c: ContactPickConfig = DEFAULT_CONTACT_PICK,
 ): { contacts: Contact[]; memory: ContactMemory } {
@@ -488,8 +488,12 @@ export function contactsOf(
         if (kind) add(kind, e.defenderId, e.carrierId, { holds: 'a', meet: c.meet[kind], ...(e.outcome === 'beat' ? { downMs: c.beatMs[e.move] } : {}), ...arm });
         break;
       }
-      case 'tackle':
+      // The hit that jars it loose is the tackle to draw (`next.bl`); the `tackle` event once the offense has it back isn't another.
+      case 'looseBall':
         add('tackle', e.tacklerId, e.carrierId, { dive: e.tacklerId in mem, holds: 'both' });
+        break;
+      case 'tackle':
+        if (!view.ball.loose) add('tackle', e.tacklerId, e.carrierId, { dive: e.tacklerId in mem, holds: 'both' });
         break;
       case 'sack':
         add('tackle', e.rusherId, e.qbId, { sack: true, holds: 'both' });

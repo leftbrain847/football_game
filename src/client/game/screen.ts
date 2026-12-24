@@ -3329,7 +3329,7 @@ export function runGame(
       holes: runHolesNow(),
       snappedId: aim?.dot?.receiverId ?? null,
       aim: aim?.spot ?? null,
-      landing: curr.ball.status === 'inFlight' && curr.phase === 'live' ? curr.ball.to : null,
+      landing: curr.ball.status === 'inFlight' && !curr.loose && curr.phase === 'live' ? curr.ball.to : null,
       tints: defMarks.length > 0 ? { ...tints, ...Object.fromEntries(defMarks.map((l) => [l.id, l.color])) } : tints,
       selectedId,
       // Oklahoma Run: the back has his ring from the line-up (the engine's QB holds the ball until the snap).
