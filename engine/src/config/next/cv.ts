@@ -1,6 +1,55 @@
 /** Zone coverage (lane CV of docs/away/queue.md). Zones that pass receivers off and break on the ball. Off by default: with `enabled` false nothing here is read. */
 export interface NextCvConfig {
   enabled: boolean;
+  match: ZoneMatchNext;
 }
 
-export const DEFAULT_NEXT_CV: NextCvConfig = { enabled: false };
+/**
+ * Zones that match (`sim/next/cv_match.ts`): the underneath zones share out the receivers together, remember who had
+ * whom, run with a vertical the deep zones can't take, and move toward the nearest threat when nobody is in their area.
+ * Distances in yards, times in seconds.
+ */
+export interface ZoneMatchNext {
+  /** Receivers are matched where they'll be this far ahead on their line. */
+  leadS: number;
+  /** A pair's cost: this share of the receiver's distance to the defender's landmark, the rest his distance to the defender himself. */
+  landmarkShare: number;
+  /** The man he already has costs this much less, so two defenders don't trade a receiver back and forth: a teammate takes him when he is this much nearer. */
+  stickYds: number;
+  /** No defender is matched to a receiver whose cost is above this. */
+  reachYds: number;
+  /**
+   * What leaving a receiver to nobody underneath costs: one at the zones' depth, one still in front of them (someone
+   * can rally to him), and one running deep whom a deep zone has. A far receiver whose cost is above it is left.
+   */
+  uncoveredYds: number;
+  uncoveredFrontYds: number;
+  uncoveredDeepYds: number;
+  /** Yards a receiver is in front of a landmark count this share (a flat or a drag is matched by where he is across). */
+  frontWeight: number;
+  /** A receiver still this far behind the line isn't in the pattern yet. */
+  backfieldYds: number;
+  /** The deep zones share out the men running deep across the field: this share of the distance is to the landmark, the rest to the defender. */
+  deepLandmarkShare: number;
+  /** A deep zone doesn't take a man further across than this. */
+  deepReachYds: number;
+  /** He shades this share of the way toward a threat near him that no deep zone has. */
+  looseShade: number;
+  /** With no man, a deep zone slides toward the nearest threat by up to this much. */
+  deepSlideYds: number;
+  /** Running with a vertical, he stays this far under the receiver (the deep zone is over the top). */
+  trailYds: number;
+  /** With no route coming in behind him that nobody deep has, he may come down this far in front of his landmark on the man he has. */
+  downYds: number;
+  /** A route this far past his man, across from his spot, counts as coming in behind him. */
+  behindYds: number;
+  /** With nobody in his area he leaves his landmark by up to this much, toward the nearest threat's throwing lane. */
+  squeezeYds: number;
+  /** How far from the receiver toward the passer that throwing lane spot is (a share of the way). */
+  laneShare: number;
+}
+
+export const DEFAULT_NEXT_CV: NextCvConfig = {
+  enabled: false,
+  match: { leadS: 0.9, landmarkShare: 0.8, stickYds: 2, reachYds: 13, uncoveredYds: 9, uncoveredFrontYds: 8, uncoveredDeepYds: 4, frontWeight: 0.3, backfieldYds: 2, deepLandmarkShare: 0.4, deepReachYds: 20, looseShade: 0.3, deepSlideYds: 6, trailYds: 0.5, downYds: 2, behindYds: 3, squeezeYds: 4, laneShare: 0.15 },
+};

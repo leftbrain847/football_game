@@ -58,7 +58,8 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Nothing merged yet.
 
 ### CV
-- Nothing merged yet.
+- Zones that match (`next.cv.match`, `sim/next/cv_match.ts`, off by default): `coverageDefense` asks `planZones` once a tick (live, before a catch or a run) and `zoneCommand` steers each zone man until the throw; the break on the ball, runs and after the catch are the old code. Deep zones take one deep man each (deep crossers too, the old hole), what they can't take is run with underneath, the rest is shared out at least total cost, a man with nobody slides up to `squeezeYds` toward the nearest threat. Who has whom is `state.defense.cv`, absent while off. Poach safeties keep their own rules.
+- Measured (8 book passes x 7 zone calls, 5,600 snaps each way, seeds not used for tuning): yards a pass play 6.9 to 5.2, 20+ yard gains 10% to 9%, two deep 8.2 to 5.0, completions 65% to 63%, picks 2.5% to 3.4% of throws.
 
 ### MN
 - Nothing merged yet.
