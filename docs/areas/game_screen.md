@@ -144,6 +144,9 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 
 ### AU
 - **Game-day sound** (`src/game/feel/`, `src/client/game/feel_sound.ts`; on only with the Next gameplay master, own row "Game-day sound"): never reaches the engine. `hits.ts` = how hard each contact was (0-1, shared by sound, kick and vibration; calibrated so about 1 tackle in 4 is `big`), `cues.ts` = which samples a tick plays, `crowd.ts` = how loud the stand is and its mood (roots for you, or for them when you are the visitors: `crowdHome` in screen.ts), `synth.ts` = the samples, made in code, one a frame and never mid-snap. Off, `Sound` plays exactly as before. Tests: `test/game/feel/`. Gotcha: a phone speaker plays almost nothing under 300 Hz, so a hit's weight is `SYNTH.pads.*.punch`, not `thud`. The drawn stand rises with the noise (`crowdStanding`; not in lessons and reps). A kick that is only a banner is heard through `hearKick` in screen.ts, from its game-log line. Gap: nobody has listened to it on a phone yet; an extra point kicked in the same league step as its touchdown makes no sound of its own.
+- Big hits (`feel-impact`) and Vibration (`feel-haptics`), off with the master switch: `src/game/feel/impact.ts` (pure, `DEFAULT_IMPACT`), `src/client/game/feel_impact.ts`; hooks in `screen.ts` (tick, frame, draw, the press handlers). Turn off: the gear sheet's two rows, or the master switch.
+- Presentation only: a held frame gives the engine no time and skips `field.frame`; a press, or a waiting move or throw, ends it. The kick moves the camera without turning it (at most 1% of screen height), so taps agree.
+- Next: feel the hold and kick on a real phone. iPhone browsers have no vibration, so its row shows only where the phone can (`feelRows`).
 
 ### PF
 - Building the players (docs/decisions/smoothness.md, `SPREAD_WARM`): a kit's `warmBody`, `warm` and `warmPieces` are one man's three jobs (`warmSteps` in world.ts), run by `sliceDue`; `preBuildEarly` starts the other units once the real players are in. New work that builds figures goes through these, never in one go at a line-up. `precompile` paints its figures and keeps the paint (`heldPaint`): three drops a shader with its last material.
@@ -184,6 +187,8 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 
 ### PD
 - A press and a switch in the same tick: mid-play `takeDefender` (screen.ts) leaves the state to the next tick, so the dive stays with the man who pressed it and the logged snap replays. Test: `test/game/switch_after_press.test.ts`.
+- Results in words: `resultTone` (banner color: a lost ball is red for the offense however far it went), `gainShown` (never rounds up to the sticks; pass `toGo` to `describePlay`), `wholeSpot` (never the 0), `bugDown` (src/game/score_bug.ts: "Try" and the scorer's ball while a try is pending). Test: `test/game/result_words.test.ts`.
+- Held sideways: the quarter card runs in two columns (it showed the offense only), and the hint sits over the field beside an open picker.
 
 ## Next
 - A design naming a non-back carrier (`carrierIdOf(program)`, league area) is drawn right on its picker card (`diagram.ts` `runLine`/`playDiagram` take `carrierId`), but the screen's live `applyNow({ type: 'callPlay' ... })` calls don't pass `carrierId` yet, so played live it falls back to the first back: pass it where a designed play is called.

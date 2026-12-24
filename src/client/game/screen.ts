@@ -107,6 +107,7 @@ import {
   kickTry,
   tryChoices,
   finishPlay as finishGamePlay,
+  resultTone,
   LiveLog,
   fromWorld,
   keyAction,
@@ -209,7 +210,7 @@ import { sideWords, thumbSides, thumbsLine } from '../../game/two_thumbs';
 import { POCKET_IDLE, pocketStep, pocketTick, type PocketStickState } from '../../game/pocket_stick';
 import { DEFAULT_SLING_RING, ringGeometry, ringPull } from '../../game/sling_ring';
 import { snapFaded } from '../../game/hud_fade';
-import { bugClock } from '../../game/score_bug';
+import { bugClock, bugDown } from '../../game/score_bug';
 import { controlSpots, DEFAULT_CONTROLS_LAYOUT, DEFAULT_FLICK_PAD, DEFAULT_STICK_LOOK, POCKET_STICK_LOOK, padArmOf, padLitAt, PAD_ARMS, type ControlsLayout, type FlickPadConfig, type PadArm } from '../../game/flick_pad';
 import { DIFFICULTY_COPY, difficultyPanel, loadDifficulty, saveDifficulty, storage } from '../difficulty';
 import { loadTries, triesLayer } from '../tries';
@@ -219,6 +220,7 @@ import { controlsSidePanel, loadControlsSide, saveControlsSide } from '../contro
 import { CONTROL_PLACES, loadLayouts, resetLayouts, saveLayout } from './control_places';
 import { DEFAULT_TAP_THROW, tapHold, tapRelease, tapThrowInput, type TapDot } from '../../game/tap_throw';
 import { groundAt } from './ground_at';
+import { FeelImpact } from './feel_impact';
 import { controlsOff, THROW_METHOD, throwMethod, throwStickOn } from '../../game/throw_method';
 import { loadThrowControl, saveThrowControl, throwControlPanel } from './throw_control';
 import { mountThrowTuning } from './throw_tuning'; // TEMP-UAT
@@ -240,8 +242,7 @@ import { controlAt, DEFAULT_CONTROL_PLACES, dropControl, picksUpOnLongPress, res
 import { loadRunRealism, runRealismPanel, saveRunRealism } from '../run_realism';
 import { runRealismLayer } from '../../game/run_realism';
 import { DEFAULT_NEXT_SETTINGS, NEXT_FEATURES, nextLayers } from '../../game/next';
-import { drawHas } from '../../game/next/drawing';
-import { FEEL_FEATURES, feelOn } from '../../game/feel/settings';
+import { feelOn, feelRows } from '../../game/feel/settings';
 import { FeelSound } from './feel_sound';
 import { kickHeard } from '../../game/feel/crowd';
 import { loadNext, nextPanel, saveNext } from './next/panel';
@@ -249,6 +250,7 @@ import { BC_GAUGE, chainWord, freezeCallout, stumbleCallout } from '../../game/n
 import { drawBalance } from './next/bc_draw';
 import { sharedLevel, sharedLevelWords } from '../../game/shared_level';
 import { DEFAULT_STICK_PACE, autoPaceLayer, paceStep, paceZone, type PaceZone } from '../../game/pace';
+import { drawHas } from '../../game/next/drawing';
 import { loadTestSetup, saveTestSetup, TEST_SETUP_COPY, testSetupPanel, type PlayerSource } from '../test_setup';
 import { CAMERA_CHOICE, loadCameraMode, loadCameraStyle, loadRadar, radarPanel, saveCameraMode, saveRadar } from '../camera_mode';
 import { CUSTOM_VIEWS, leaveForStandard, nextView, openingView, pickCustomView, pickedView, saveCustomView, viewAdjust, type CustomView } from '../../game/custom_views';
@@ -670,7 +672,7 @@ export function runGame(
         nextGame = n;
         field.setMovement(drawHas(n, 'mo'));
         saveNext(diffStore, n);
-      }, [...NEXT_FEATURES, ...FEEL_FEATURES])]),
+      }, [...NEXT_FEATURES, ...feelRows(typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function')])]),
       // The camera choice applies at once (the rig eases to the new shot), with the saved Custom views and their save row.
       viewPickerPanel({ mode: () => camPreset, views: () => customViews, pickMode: (m) => { stepFrom = null; setCamMode(m); playerRow.paint(); }, pickSlot: (i) => { stepFrom = null; setCustomView(i); playerRow.paint(); }, save: (i) => { saveCustom(i); playerRow.paint(); }, adjust: () => { closeSheet(); openAdjust(); } }),
       // The defense's camera options (./defense_camera.ts); Classic has neither.
@@ -1412,6 +1414,7 @@ export function runGame(
   let prevV = currV;
   let pending: PlayerInput[] = [];
   let acc = 0;
+  const feel = new FeelImpact();
   let keys: ReceiverKeys = {};
   let tints: Record<string, string> = {};
   let dots: { prev: CatchDot[]; curr: CatchDot[] } = { prev: [], curr: [] };
@@ -1730,7 +1733,7 @@ export function runGame(
 
   // --- the HUD ------------------------------------------------------------------------------------------------------
   function refreshScore(): void {
-    const off = game.series.drive.offense;
+    const at = bugDown(game), off = at.offense;
     hud.score([
       { abbr: home.abbreviation, score: game.series.score[0], logo: drawLogo(home, 'bug-home'), color: home.palette.primary, you: true, ball: off === 0 && stage.kind !== 'final' },
       { abbr: away.abbreviation, score: game.series.score[1], logo: drawLogo(away, 'bug-away'), color: away.palette.primary, you: false, ball: off === 1 && stage.kind !== 'final' },
@@ -1758,8 +1761,8 @@ export function runGame(
     // The bug's clock cell: the game clock (timeouts as pips), else the snap or drive count.
     const clock = F.snapLimit !== undefined ? `Snap ${Math.min(d.plays + 1, F.snapLimit)} of ${F.snapLimit}` : game.clock ? bugClock(game.series, game.clock, cfg0Of(), game.hurry ? YC.words.hurryLine : null) : `Drive ${game.drives[d.offense]}/${F.drivesPerTeam}`;
     if (stage.kind === 'final') hud.setSituation('Final');
-    else hud.setSituation(downAndDistance(d.down, d.distance, d.yardsToGoal), clock, ballOn(d.yardsToGoal, own, theirs, sport.field.lengthYds));
-    venue.drawBoards({ left: `${home.abbreviation} ${game.series.score[0]}`, right: `${away.abbreviation} ${game.series.score[1]}`, mid: stage.kind === 'final' ? 'FINAL' : downAndDistance(d.down, d.distance, d.yardsToGoal) });
+    else hud.setSituation(at.line, clock, at.spot ? ballOn(d.yardsToGoal, own, theirs, sport.field.lengthYds) : '');
+    venue.drawBoards({ left: `${home.abbreviation} ${game.series.score[0]}`, right: `${away.abbreviation} ${game.series.score[1]}`, mid: stage.kind === 'final' ? 'FINAL' : at.line });
   }
 
   function hint(text: string): void {
@@ -2152,6 +2155,7 @@ export function runGame(
     currV = prevV = viewOf(curr, cfg());
     pending = [];
     acc = 0;
+    feel.reset();
     snapMs = null;
     selectedId = null;
     whistledAt = null;
@@ -2443,7 +2447,7 @@ export function runGame(
       hud.controls(hud.defensePicker(`Defense · ${repRun.name}`, cards, callDefense));
       return hint('Pick your call: they run it at you');
     }
-    hud.controls(hud.easeIn(easeMs, F.pickerRisePx, hud.defensePicker(`Defense · ${downAndDistance(d.down, d.distance, d.yardsToGoal)} · ${ballOn(d.yardsToGoal, away.abbreviation, home.abbreviation, sport.field.lengthYds)}`, cards, callDefense)));
+    hud.controls(hud.easeIn(easeMs, F.pickerRisePx, hud.defensePicker(`Defense · ${game.try ? 'Their try' : downAndDistance(d.down, d.distance, d.yardsToGoal)} · ${ballOn(d.yardsToGoal, away.abbreviation, home.abbreviation, sport.field.lengthYds)}`, cards, callDefense)));
     hint('Pick a defense');
   }
 
@@ -2717,6 +2721,8 @@ export function runGame(
     if (watching) lastCall = null;
     else if (yours() && spikeOf !== np) lastCall = called ? { id: called, flip } : null;
     rushes = null;
+    // A try's snap is told as a try (its record's words), good or not for whoever ran it.
+    const tried = game.try?.option ? game.series.score[game.try.team] : null;
     const r = finishPlay(curr);
     whistledAt = now;
     // A flip is for the one snap: the next picker draws the plays as drawn.
@@ -2731,12 +2737,11 @@ export function runGame(
       venue.stadium.cheer(1);
       cheerUntil = now + C.cheerMs;
     }
-    const good = r.offense === 0 ? ['touchdown', 'firstDown'].includes(r.outcome) || r.yards >= 4 : ['interception', 'fumbleLost', 'turnoverOnDowns', 'safety'].includes(r.outcome) || r.yards <= 0;
-    const bad = r.offense === 0 ? ['interception', 'fumbleLost', 'turnoverOnDowns', 'safety'].includes(r.outcome) || r.yards < 0 : r.outcome === 'touchdown' || r.outcome === 'firstDown';
     const who = r.offense === 1 ? `${away.abbreviation}: ` : '';
     // Your stop gets the credit; with franchise rosters, so do the players who made the play.
-    const words = spiked ? { headline: AW.words.spiked, detail: AW.words.spikedDetail } : curr.result ? describePlay(curr.result, r.outcome, r.yards, { onField: np.onField, you: r.offense === 1 ? humanId : null }) : r;
-    hud.showBanner(`${who}${words.headline}`, withClockNote([words.detail, lg ? lgAfter : ''].filter(Boolean).join(' · ')), good ? 'good' : bad ? 'bad' : 'plain', F.resultHoldMs);
+    const words = spiked ? { headline: AW.words.spiked, detail: AW.words.spikedDetail } : curr.result && tried === null ? describePlay(curr.result, r.outcome, r.yards, { onField: np.onField, you: r.offense === 1 ? humanId : null, toGo: np.setup.distance }) : r;
+    const tone = tried === null ? resultTone(r) : (game.series.score[r.offense] > tried) === (r.offense === 0) ? 'good' : 'bad';
+    hud.showBanner(`${who}${words.headline}`, withClockNote([words.detail, lg ? lgAfter : ''].filter(Boolean).join(' · ')), tone, F.resultHoldMs);
     // The coaching note: a quiet line after your snaps (your throws and your carrier's moves), when it's on.
     if (COACH.inGames && r.offense === 0 && !watching && !spiked) {
       const note = coachNote(tape, coachIn, cfg().moves, COACH);
@@ -3224,6 +3229,11 @@ export function runGame(
       // Oklahoma Run pops its own words with the points for a beat (`drillScore`); a move that was held still says so.
       if (said && !(drillRun && said.tone === 'good')) hud.pop(drillRun ? OKLAHOMA.words.held : said.text, said.tone, MV.calloutMs);
     }
+    // Big hits and vibration (./feel_impact.ts): your snaps, and watched ones at normal speed.
+    if (watching ? speed() <= 1 : yours() || defending()) {
+      const youId = watching ? null : defending() ? curr.human?.id ?? humanId : prev.yac?.carrierId ?? (prev.ball.status === 'held' ? prev.ball.carrierId : qbOf()?.id ?? null);
+      feel.tick(prev, curr.events, { impact: feelOn(nextGame, 'feel-impact'), haptics: feelOn(nextGame, 'feel-haptics'), youId });
+    }
     if (defending()) {
       humanId = curr.human?.id ?? humanId;
       const said = curr.events.length > 0 ? calloutFor(curr.events, prev.human?.id ?? humanId, D) : null;
@@ -3401,7 +3411,8 @@ export function runGame(
     const shown = marksShown({ phase: curr.phase, yours: yours(), callType: curr.call.type, qbHolds: qbHolds(), carrying: !!curr.yac, picking: stage.kind === 'call' });
     const aim = demoAimNow() ?? aimTarget();
     const defMarks = stage.kind === 'theirs' && curr.phase === 'presnap' ? coverage : [];
-    field.frame(prevV, currV, alpha, dtS, {
+    // Held on a big hit, the figures stand exactly as last drawn.
+    if (!feel.holding) field.frame(prevV, currV, alpha, dtS, {
       routes: shown.routes ? routeView : defMarks,
       snapMs,
       dots: blendDots(dots.prev, dots.curr, alpha),
@@ -3508,6 +3519,7 @@ export function runGame(
       venue.camera.position.set(on.x + Math.sin(camOn.yaw) * camOn.dist, camOn.height, on.z + Math.cos(camOn.yaw) * camOn.dist);
       venue.camera.lookAt(on.x, 0.8, on.z);
     }
+    feel.moveCamera(venue.camera, shot.look, np.offense);
     if (venueReady) venue.render(dtS);
     // The dial while you carry the ball; the pull while you aim.
     // While you hold the ball on a pass the dial shows too: it moves him in the pocket (src/game/pocket_stick.ts).
@@ -3733,8 +3745,13 @@ export function runGame(
     if (!paused() && !devPaused) presnapCamStep(dtS, now);
     const tickMs = cfg().sim.tickMs;
     if (!paused()) demoStep(dtS * 1000);
+    if (!running() || devPaused || paused() || demoMs !== null) feel.still();
+    // A big hit holds the picture a few frames: no time passes for the game, so its ticks and inputs are the same.
+    // A move or a throw waiting for the engine (a gesture mid-touch, the tap's hold) ends it: it isn't made to wait.
+    if (pending.some((i) => i.type !== 'steer' && i.type !== 'defSteer' && i.type !== 'pace')) feel.release();
+    const frozen = feel.frame(dtS * 1000);
     if (running() && !devPaused && !paused() && demoMs === null) {
-      acc += dtS * 1000 * speed();
+      if (!frozen) acc += dtS * 1000 * speed();
       let n = 0;
       while (acc >= tickMs && n < 8) {
         tick(now);
@@ -3753,7 +3770,7 @@ export function runGame(
     // Animation and camera slow with the play (sim time per frame), so feet stay planted at any game speed.
     // Under a replay from the pause menu the field isn't drawn (the replay has its own; the game is held).
     hearCrowd(dtS);
-    if (!replay.open) draw(running() ? dtS * gameSpeed : dtS, running() ? Math.min(1, acc / tickMs) : 1);
+    if (!replay.open) draw(frozen ? 0 : running() ? dtS * gameSpeed : dtS, running() ? Math.min(1, acc / tickMs) : 1);
     raf = requestAnimationFrame(frame);
   }
 
@@ -3849,6 +3866,7 @@ export function runGame(
   /** A press on a button or on a chips card (its blank parts too) is that element's, never the field's. */
   const onControl = (e: Event) => e.target instanceof Element && e.target.closest('button, a, .route-chips') !== null;
   function down(e: PointerEvent): void {
+    feel.release();
     sound.unlock();
     if (onControl(e)) return;
     // The demo throws: a press anywhere ends them. A press off the dial goes on as itself (a thumb already on the QB
@@ -4105,6 +4123,7 @@ export function runGame(
     } else if (mouseSteer && e.pointerType === 'mouse') mouseSteer = fieldAt(p);
   }
   function up(e: PointerEvent): void {
+    feel.release();
     const t = touches.get(e.pointerId);
     touches.delete(e.pointerId);
     const now = performance.now();
@@ -4302,6 +4321,7 @@ export function runGame(
   }
 
   function keydown(e: KeyboardEvent): void {
+    feel.release();
     if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
     if (e.key === '?' && adjustAt === null) {
       e.preventDefault();
@@ -4565,6 +4585,8 @@ export function runGame(
       enter({ kind: 'theirs', step: 'call' });
     };
     // Hold their snap, snap now, and run ticks at once (SwiftShader draws a few frames a second).
+    // Watch, as the pause menu's button does.
+    hooks['watch'] = () => startWatching();
     hooks['holdSnap'] = () => (theirSnapAt = null);
     hooks['force'] = (id: string | null) => (forcedPlay = id);
     hooks['human'] = () => humanId;

@@ -41,7 +41,7 @@ import {
 } from '../franchise';
 import { RATING_KEYS, type Ratings } from '../../engine/src';
 import { compileProgram, type PlayProgram } from '../league/adapt/program';
-import { describePlay, YOU_PLAY, type NextPlay } from './session';
+import { describePlay, gainShown, YOU_PLAY, type NextPlay } from './session';
 import { slotSpots, withTestSetup, TEST_SLOTS, type TestSetup, type TestSlot } from './test_setup';
 
 export type RepSide = 'offense' | 'defense';
@@ -182,7 +182,7 @@ export function repLine(np: Pick<NextPlay, 'offense' | 'setup' | 'config' | 'onF
   const drive = { ...newDrive(np.offense, sit.yardsToGoal, np.config), down: np.setup.down, distance: np.setup.distance };
   const series = applyPlay({ score: [0, 0], drive, plays: 0, last: null }, state, np.config);
   const last = series.last ?? { outcome: 'continue' as const, yards: 0 };
-  const words = describePlay(result, last.outcome, last.yards, { onField: np.onField, you });
+  const words = describePlay(result, last.outcome, last.yards, { onField: np.onField, you, toGo: np.setup.distance });
   const success = last.outcome === 'touchdown' || last.outcome === 'firstDown' || (last.outcome === 'continue' && last.yards >= REP_SUCCESS_SHARE * np.setup.distance);
   return { n, side, outcome: last.outcome, yards: Math.round(last.yards * 10) / 10, ...words, success };
 }
@@ -210,7 +210,7 @@ export function repMark(r: RepLine): string {
   if (r.outcome === 'touchdown') return 'TD';
   if (r.outcome === 'interception') return 'INT';
   if (r.outcome === 'fumbleLost') return 'FUM';
-  const y = Math.round(r.yards);
+  const y = gainShown(r.yards, r.outcome, REP_CONFIG.situation.distance);
   return y > 0 ? `+${y}` : y < 0 ? `−${-y}` : '0';
 }
 
