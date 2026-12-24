@@ -1,0 +1,149 @@
+import { describe, expect, it } from 'vitest';
+import { DEFAULT_GAME_CONFIG, runPlay, type AdSnap, type DeepPartial, type DefenseCall, type LayeredConfig, type PlayerInput, type SimEvent } from '../../../engine/src';
+import { applyHumanInputs, applyPresnapInputs, createPlay, step, type PlayState } from '../../../engine/src';
+import { COL, PLAY_KINDS, replayPlay, startJob, stateCheck } from '../../../src/league';
+import { FLIP_PLAY } from '../../../src/game/flip';
+import { isRefused, LeagueGame, TakenInputs, type LayersFor, type YourLineup } from '../../../src/game/league_game';
+import { NEXT_AD } from '../../../src/game/next/ad';
+import { AD_WORDS, AdMemory, adWords } from '../../../src/game/next/ad_plan';
+import { newGame, nextPlay, type GameState, type NextPlay } from '../../../src/game/session';
+import { parityGames } from '../../league/stepper_fixtures';
+
+const base = DEFAULT_GAME_CONFIG;
+const game = (seed: number): GameState => newGame(seed, base);
+
+/** The own loop's snap, as screen.ts `newSnap` builds it. */
+const own = (g: GameState, layers: readonly DeepPartial<LayeredConfig>[], m: AdMemory, design: DeepPartial<LayeredConfig>[] = []): NextPlay => {
+  const up = (defense?: DefenseCall, last: readonly DeepPartial<LayeredConfig>[] = []) => nextPlay(g, base, null, null, [...design, ...layers, ...last], false, defense ? { defense } : {});
+  return m.lineUp(up(), (n) => n, base, up);
+};
+
+/** Run a snap to the whistle and show it to the memory. */
+const played = (np: NextPlay, playId: string, m: AdMemory): PlayState => {
+  const events: SimEvent[] = [];
+  const cfg = { ...np.config, qb: { ...np.config.qb, policy: base.qb.policy } } as typeof np.config;
+  const r = runPlay({ config: cfg, setup: np.setup, inputs: [{ tick: 0, input: { type: 'callPlay', playId } }, { tick: 1, input: { type: 'snap' } }], inputsAt: (s) => (events.push(...s.events), []), log: false });
+  events.push(...r.state.events);
+  m.saw(r.state, events, np, playId);
+  return r.state;
+};
+
+/** A memory that has watched `n` snaps of a play. */
+const watched = (playId: string, n: number): AdMemory => {
+  const m = new AdMemory();
+  for (let i = 0; i < n; i++) played(nextPlay(game(900 + i), base, null, null, [NEXT_AD.layer]), playId, m);
+  return m;
+};
+
+describe('smarter defense on the game screen', () => {
+  it('switched off, the snap is the one it was given, whatever is on film', () => {
+    const m = watched('power', 14);
+    expect(m.seen.length).toBeGreaterThan(8);
+    for (let s = 1; s <= 20; s++) expect(own(game(s), [], m)).toEqual(nextPlay(game(s), base));
+    expect(m.words()).toBeNull();
+  });
+
+  it('switched on with no film, the call and layers are the ones it was given', () => {
+    for (let s = 1; s <= 20; s++) expect(own(game(s), [NEXT_AD.layer], new AdMemory())).toEqual(nextPlay(game(s), base, null, null, [NEXT_AD.layer]));
+  });
+
+  it('with film it plays you, and logs the layers it plays with', () => {
+    const m = watched('power', 14);
+    const np = own(game(3), [NEXT_AD.layer], m);
+    expect(m.words()).toBe(AD_WORDS.key.run);
+    expect(np.layers!.length).toBe(3); // you as the passer, the switch, the key
+    expect(np.config.plays.biteMs).toBeGreaterThan(base.plays.biteMs);
+    expect(np.config.defense.coverage).toBe(np.call!.coverage);
+  });
+
+  it('never reads the play you called: the same call and keys whatever you line up from the same formation', () => {
+    const m = watched('slants', 14), T = 'zz', plays = base.plays.entries;
+    for (let s = 1; s <= 30; s++) {
+      // A designed play's layer replaces the book with itself, as `compileProgram` does.
+      const each = plays.map((p) => own(game(s), [NEXT_AD.layer], m, [{ plays: { entries: [{ ...p, id: T }] } }]));
+      for (const n of each) {
+        expect(n.call).toEqual(each[0]!.call);
+        expect(n.layers!.at(-1)).toEqual(each[0]!.layers!.at(-1));
+      }
+    }
+  });
+
+  it('their ball is none of its business', () => {
+    const g = game(5), theirs: GameState = { ...g, series: { ...g.series, drive: { ...g.series.drive, offense: 1 } } };
+    const m = watched('power', 14);
+    expect(own(theirs, [NEXT_AD.layer], m)).toEqual(nextPlay(theirs, base, null, null, [NEXT_AD.layer]));
+  });
+
+  it('a new game starts with no film', () => {
+    const m = watched('power', 6);
+    m.clear();
+    expect(m.seen).toEqual([] satisfies AdSnap[]);
+  });
+
+  it('says nothing until it is sure', () => {
+    expect(adWords(null)).toBeNull();
+    expect(adWords({ snaps: 3, share: {} as never, usual: {} as never, sure: 0.2, key: 'run', keyBy: 0.2, side: 0.1, pet: null })).toBeNull();
+    expect(adWords({ snaps: 9, share: {} as never, usual: {} as never, sure: 0.2, key: null, keyBy: 0, side: -0.7, pet: null })).toBe(AD_WORDS.side.weak);
+  });
+
+  it('reads a flipped snap from your side of the formation', () => {
+    const m = watched('power', 14), yds = (flip: boolean) => own(game(7), [NEXT_AD.layer], m, flip ? [FLIP_PLAY] : []).config.defense.shade.yds;
+    expect(Math.abs(yds(false))).toBeGreaterThan(0);
+    expect(yds(true)).toBeCloseTo(-yds(false));
+  });
+});
+
+describe('smarter defense in a league game', () => {
+  const layersFor: LayersFor = () => [NEXT_AD.layer];
+  const run = (l: YourLineup) => {
+    const cfg = l.snap.config, taken = new TakenInputs(), call: PlayerInput = { type: 'callPlay', playId: l.snap.playId };
+    taken.begin();
+    let curr = applyPresnapInputs(createPlay(cfg, l.snap.setup), [call], cfg).state, pending: PlayerInput[] = [call];
+    const events: SimEvent[] = [], script: Record<number, PlayerInput[]> = { 9: [{ type: 'snap' }], 20: [{ type: 'steer', x: 0.3, y: 1 }], 60: [{ type: 'throwAway' }] };
+    for (let i = 0; curr.phase !== 'resolved' && i < 5000; i++) {
+      pending.push(...(script[curr.tick] ?? []));
+      taken.add(curr.tick, pending);
+      curr = step(applyHumanInputs(curr, [], cfg), pending, cfg);
+      pending = [];
+      events.push(...curr.events);
+    }
+    return { state: curr, events, taken };
+  };
+
+  for (const name of ['standard 2', 'adaptive 3']) {
+    it(`${name}: its call and keys are the row's, filmed as played, and the row replays bit for bit`, () => {
+      const g = parityGames().find((x) => x.name === name)!, lg = new LeagueGame(startJob(g.ctx, g.job)), base = lg.view().base, m = new AdMemory();
+      let yours = 0, keyed = 0, swapped = 0;
+      const rows: { row: number; call: DefenseCall; layer: string | null }[] = [];
+      for (let i = 0; i < 400 && !lg.done && yours < 22; i++) {
+        const pre = lg.upcoming();
+        if (!pre || pre.kind !== 'snap' || pre.snap.offense !== 0) { lg.step(); continue; }
+        const first = lg.lineUp({ play: 'power' }, layersFor);
+        const l = m.lineUp(first, (x) => (x && 'ov' in x ? x.next : null), base, (against, last) => lg.lineUp({ play: 'power', against, last }, layersFor));
+        if (!l || isRefused(l) || !('ov' in l)) { lg.step(); continue; }
+        if (l.ov.against && first && 'ov' in first && JSON.stringify(first.next.call) !== JSON.stringify(l.next.call)) swapped++;
+        const r = run(l);
+        const last = l.ov.layers!.at(-1) as DeepPartial<LayeredConfig>;
+        const done = lg.playYours(l, r.taken.all, r.state, lg.yourTouchdown(l, r.state, r.events) ? lg.tryOf(1) : undefined);
+        if (isRefused(done)) throw new Error(done.refused);
+        expect(done.matched).toBe(true);
+        expect(done.step.override?.ignored ?? []).toEqual([]);
+        if (last.run) keyed++;
+        rows.push({ row: done.row!, call: l.next.call!, layer: last.run ? JSON.stringify(last) : null });
+        m.saw(r.state, r.events, l.next, l.snap.playId);
+        yours++;
+      }
+      expect(yours).toBeGreaterThan(10);
+      expect(keyed).toBeGreaterThan(5);
+      expect(swapped).toBeGreaterThan(0);
+      const wh = lg.view().log!;
+      for (const r of rows) {
+        expect(PLAY_KINDS[wh.plays[r.row]![COL.kind]!]).toBe('scrimmage');
+        const re = replayPlay(wh, r.row);
+        expect(stateCheck(re.state)).toBe(wh.plays[r.row]![COL.check]);
+        expect(re.config.defense.coverage).toBe(r.call.coverage);
+        if (r.layer) expect(wh.layers[wh.plays[r.row]![COL.layer]!]).toContain(r.layer);
+      }
+    });
+  }
+});
