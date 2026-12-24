@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { camera, config, dotsNow, hooks, live, screenAt, stop, wait } from '../tap_screen_harness';
 import { computeWindows, createPlay, DEFAULT_GAME_CONFIG, isReceiver, resolveConfig, step, type PlayerInput, type PlayState } from '../../../engine/src';
 import { catchLook, CATCH_CAMERA, meantFor } from '../../../src/game/next/pl_catch_camera';
+import { NEXT_FEATURES } from '../../../src/game/next';
 import { NEXT_STORE } from '../../../src/client/game/next/panel';
 
 const C = resolveConfig(DEFAULT_GAME_CONFIG);
@@ -61,7 +62,8 @@ describe('who a ball in the air is for, and where to look', () => {
 
 /** The deepest man's pass, thrown the same way each time: where he and the landing spot are on the screen, tick by tick. */
 async function deepBall(on: boolean, w: number, h: number) {
-  localStorage.setItem(NEXT_STORE.key, JSON.stringify({ on, off: [] }));
+  // This feature alone, or nothing: the others change the play itself.
+  localStorage.setItem(NEXT_STORE.key, JSON.stringify({ on: true, off: NEXT_FEATURES.map((f) => f.id).filter((id) => !on || id !== 'pl') }));
   Object.assign(window, { localStorage });
   await live(w, h, 900);
   const g = hooks as unknown as { play: () => PlayState; send: (i: PlayerInput) => void };
