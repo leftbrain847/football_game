@@ -29,10 +29,11 @@ describe('their fourth down', () => {
     expect(h().kick().active).toBe(true);
     // The game moves on only once the picture is over.
     expect(h().game().log).toHaveLength(0);
-    await wait(12000);
+    await wait(16000);
     expect(h().kick().active).toBe(false);
-    expect(h().game().log.map((r) => r.playId)).toEqual(['punt']);
-    expect(h().game().series.drive.offense).toBe(0);
+    await wait(12000);
+    expect(h().game().log).toHaveLength(1);
+    expect(['punt', 'puntReturn']).toContain(h().game().log[0]!.playId);
     expect(h().stage()).toMatchObject({ kind: 'call' });
   });
   it('a tap once it is up skips the rest, and the punt counts once', async () => {
@@ -44,6 +45,7 @@ describe('their fourth down', () => {
     press({ x: 200, y: 400 }).up();
     await wait(50);
     expect(h().kick().active).toBe(false);
+    await wait(12000);
     expect(h().game().log).toHaveLength(1);
   });
 });
@@ -112,7 +114,49 @@ describe('your kick', () => {
     f.up();
     await wait(1500);
     expect(rec.sent).toEqual([]);
-    await wait(9000);
-    expect(h().game().log.map((r) => r.playId)).toEqual(['punt']);
+    await wait(16000);
+    expect(h().game().log).toHaveLength(1);
+  });
+});
+
+describe('a punt run back', () => {
+  /** Punts from one spot after another until one is run back (each spot rolls its own punt). */
+  const untilReturned = async (offense: 0 | 1): Promise<void> => {
+    for (let ytg = 80; ytg > 50; ytg--) {
+      h().spot(4, ytg, offense);
+      await wait(offense === 1 ? 200 : 1500);
+      if (offense === 0) {
+        h().callKick('punt');
+        const f = press({ x: 200, y: 600 });
+        await wait(1050);
+        f.up();
+      }
+      for (let i = 0; i < 200 && h().kick().active; i++) await wait(50);
+      if (hooks.play().yac?.kind && hooks.play().phase === 'live' && h().game().log.length === 0) return;
+      await start({ clocked: true });
+    }
+    throw new Error('no punt was returned');
+  };
+  it('theirs: you carry it with the stick, live from the catch, and the game goes on once', async () => {
+    on(true);
+    await start({ clocked: true });
+    await untilReturned(1);
+    expect(h().stage()).toEqual({ kind: 'live' });
+    const s0 = hooks.play(), man = s0.disks.find((d) => d.id === s0.yac!.carrierId)!;
+    expect(man.side).toBe('offense');
+    for (let i = 0; i < 400 && hooks.play().phase !== 'resolved'; i++) await wait(50);
+    expect(h().game().log.map((r) => r.playId)).toEqual(['puntReturn']);
+    await wait(6000);
+    expect(h().game().log).toHaveLength(1);
+    expect(['call', 'theirs']).toContain(h().stage().kind);
+  });
+  it('yours: you play a cover man', async () => {
+    on(true);
+    await start({ clocked: true });
+    await untilReturned(0);
+    expect(h().stage()).toEqual({ kind: 'theirs', step: 'live' });
+    await wait(100);
+    const s = hooks.play(), id = s.human?.id;
+    expect(s.disks.find((d) => d.id === id)?.side).toBe('defense');
   });
 });

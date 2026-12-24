@@ -28,6 +28,8 @@ export interface NextKiPursuit {
 export interface NextKiReturnsConfig {
   /** The return to line up. Null (default): every play is a scrimmage play. `returnSetup` sets it in its layer. */
   play: NextKiReturnPlay | null;
+  /** This punt's return is played as its own snap: `punt` stops where it is fielded (the ball there, no return yards). */
+  fielded: boolean;
   /** The formation role the returner plays with (speed, body): a receiver role. */
   returnerRole: 'RB' | 'WR';
   punt: {
@@ -137,6 +139,7 @@ export interface NextKiReturnsConfig {
 
 export const DEFAULT_NEXT_KI_RETURNS: NextKiReturnsConfig = {
   play: null,
+  fielded: false,
   returnerRole: 'RB',
   punt: {
     pursuit: { speedShare: 0.6, controlYds: 10, controlShare: 1 },

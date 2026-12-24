@@ -175,7 +175,7 @@ export function punt(series: SeriesState, config: ResolvedConfig, seed: number, 
     return { series: changeOfPossession(series, config.sport.series.touchbackYardsToGoal, config, kick), kick, ...how };
   }
   const fair = struck?.outOfBounds || landing <= P.noReturnInsideYds || rand() < P.fairCatchChance;
-  const ret = fair ? 0 : Math.max(0, P.returnYds + P.returnSpreadYds * (2 * rand() - 1)) * (struck?.returnShare ?? 1);
+  const ret = fair || (config.next.ki.enabled && config.next.ki.returns.fielded) ? 0 : Math.max(0, P.returnYds + P.returnSpreadYds * (2 * rand() - 1)) * (struck?.returnShare ?? 1);
   const theirs = len - landing - ret;
   if (theirs <= 0) {
     const kick = { ...base, distanceYds: gross, returnYds: len - landing, returnTd: true, points: config.sport.scoring[config.sport.outcomeMapping.receiverWinsInGoal] ?? 0, scoredBy: other(team) };
