@@ -10,7 +10,6 @@ import type { Vec } from '../../math/vec';
 import { reactionDelayOf } from '../defenseRoles';
 import { diskParams } from '../diskParams';
 import { observedAt } from '../observe';
-import { pursuitPoint } from '../pursuit';
 import { ratingDelta } from '../ratings';
 import { compareIds, diskOf, holder, type PlayState, type Stone } from '../state';
 import type { SteerCommand } from '../steering';
@@ -54,18 +53,32 @@ export function answerTick(state: PlayState, config: ResolvedConfig): PlayState 
   return { ...state, mqAnswer: { spyId: spy?.id ?? null } };
 }
 
-/** The spy's man has left the pocket or is coming up through it, as far as he has seen. */
-const leaving = (state: PlayState, at: Vec, config: ResolvedConfig): boolean =>
-  Math.abs(at.x - state.spotX) > config.next.mq.answer.spy.wideYds || at.y > state.losY - config.next.mq.answer.spy.nearLineYds;
+/** What the spy sees of the passer now, on his own reaction delay. */
+function seenBy(spy: Stone, qb: Stone, state: PlayState, config: ResolvedConfig): { pos: Vec; vel: Vec } | undefined {
+  return observedAt(state, reactionDelayOf(spy, config)).offense.find((o) => o.id === qb.id);
+}
 
-/** Hook for moveDisks: where the spy goes while the passer holds the ball. He sees him on his own reaction delay. */
+/** The passer has left the pocket, or is coming up through it from where he lined up. */
+function leaving(state: PlayState, qb: Stone, at: Vec, config: ResolvedConfig): boolean {
+  const S = config.next.mq.answer.spy;
+  return Math.abs(at.x - state.spotX) > S.wideYds || (at.y > state.losY - S.nearLineYds && at.y > qb.home.y + S.stepUpYds);
+}
+
+/** Hook for step: once he sees the passer leave, the spy is a rusher (he can be blocked, and he can make the sack). */
+export function spyRushTick(state: PlayState, config: ResolvedConfig): PlayState {
+  const id = state.mqAnswer?.spyId, qb = holder(state), line = state.line;
+  if (!id || !qb || state.yac || state.phase !== 'live' || line?.mode !== 'pass' || line.rushers.includes(id)) return state;
+  const spy = diskOf(state.disks, id), seen = spy && seenBy(spy, qb, state, config);
+  return seen && leaving(state, qb, seen.pos, config) ? { ...state, line: { ...line, rushers: [...line.rushers, id] } } : state;
+}
+
+/** Hook for moveDisks: the spy mirrors the passer while he holds the ball. Fooled first by a play fake, like any linebacker; a rusher once he goes. */
 export function spyCommand(state: PlayState, config: ResolvedConfig): { id: string; cmd: SteerCommand } | null {
-  const id = state.mqAnswer?.spyId ?? null, qb = holder(state);
-  if (!id || !qb || state.yac || state.phase !== 'live') return null;
-  const spy = diskOf(state.disks, id);
-  const seen = spy && observedAt(state, reactionDelayOf(spy, config)).offense.find((o) => o.id === qb.id);
+  const id = state.mqAnswer?.spyId, qb = holder(state);
+  if (!id || !qb || state.yac || state.phase !== 'live' || state.line?.rushers.includes(id)) return null;
+  if (state.call.type === 'pass' && state.call.fake && state.timeMs - (state.snapTimeMs ?? state.timeMs) < config.plays.biteMs) return null;
+  const spy = diskOf(state.disks, id), seen = spy && seenBy(spy, qb, state, config);
   if (!spy || !seen) return null;
-  const S = config.next.mq.answer.spy, speed = diskParams(config, spy).maxSpeed * config.defense.speedMultiplier;
-  if (leaving(state, seen.pos, config)) return { id, cmd: { type: 'seek', point: pursuitPoint(spy.pos, seen.pos, seen.vel, speed, config), speed, arrive: false } };
-  return { id, cmd: { type: 'seek', point: { x: seen.pos.x + seen.vel.x * S.leadS, y: state.losY + S.depthYds }, speed, arrive: true } };
+  const S = config.next.mq.answer.spy;
+  return { id, cmd: { type: 'seek', point: { x: seen.pos.x + seen.vel.x * S.leadS, y: state.losY + S.depthYds }, speed: diskParams(config, spy).maxSpeed * config.defense.speedMultiplier, arrive: true } };
 }
