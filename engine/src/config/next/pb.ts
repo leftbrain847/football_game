@@ -95,6 +95,10 @@ export interface PbOptionConfig {
   misread: number;
   /** A key a person steers has crashed once he is this much closer to the ball than he lined up, yards. */
   crashedYds: number;
+  /** …and, on an RPO, this much more toward the ball than toward the receiver (coming up at him is covering him), yards. */
+  crashedOverYds: number;
+  /** This close to the receiver he is covering him, however he got there. */
+  onTargetYds: number;
   /** A keeper heads this far outside the key's spot, yards. */
   keepOutsideYds: number;
   /** Receivers with no route close on a man off the line within `reachYds` during the ride, stopping `gapYds` in front of him. */
@@ -242,6 +246,8 @@ export const DEFAULT_NEXT_PB: NextPbConfig = {
     readMs: 650,
     misread: 0.2,
     crashedYds: 1.5,
+    crashedOverYds: 0.1,
+    onTargetYds: 2,
     keepOutsideYds: 2,
     stalk: { reachYds: 14, gapYds: 1.8 },
   },

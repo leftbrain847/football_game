@@ -5,7 +5,7 @@
  * of these, which takes `next.pb.enabled`.
  */
 import type { ResolvedConfig } from '../../config/game';
-import type { PbPlayDef } from '../../config/next/pb';
+import type { PbOptionConfig, PbPlayDef } from '../../config/next/pb';
 import type { PlayDef, ReceiverSlot } from '../../config/plays';
 import type { RunPlayDef } from '../../config/run';
 import { clamp, distance, type Vec } from '../../math/vec';
@@ -30,6 +30,9 @@ export interface OptionState {
   stage: 'ride' | 'gave' | 'pulled';
   /** An engine-run QB's read, made at the snap: he'll pull it. */
   pulls: boolean;
+  /** Where the key stood at the snap, and whether a person has steered him since: then he is read by what he did. */
+  from: Vec;
+  played: boolean;
   /** When it left `ride`, ms. */
   decidedMs: number | null;
 }
@@ -114,7 +117,7 @@ export function snapOption(
     : o.kind === 'read' ? { x: key.pos.x + away * C.sit.outYds, y: state.losY + C.sit.pastYds }
     : { x: state.spotX + ((target?.pos.x ?? key.pos.x) - state.spotX) * C.drop.share, y: state.losY + C.drop.depthYds };
   const plan = key && sideDraw(state.rng, key.id, 'rush') < C.crash[o.kind] ? 'crash' : 'sit';
-  const option: OptionState = { kind: o.kind, keyId: key?.id ?? null, plan, sitAt, pulls: false, stage: 'ride', decidedMs: null };
+  const option: OptionState = { kind: o.kind, keyId: key?.id ?? null, plan, sitAt, pulls: false, stage: 'ride', from: key?.pos ?? sitAt, played: false, decidedMs: null };
   const qb = holder(state);
   return { ...ran, disks, option: { ...option, pulls: !!qb && !!key && readsPull(state, qb, key, plan, config) } };
 }
@@ -146,10 +149,14 @@ function readsPull(state: PlayState, qb: Stone, key: Stone, plan: OptionState['p
   return sideDraw(state.rng, `${qb.id}>${key.id}`, 'scramble') < wrong ? plan !== 'crash' : plan === 'crash';
 }
 
-/** The same read of a key a person steers: he crashed if he came at least `yds` toward the ball since the snap; the QB misreads him as often. */
-function pullsOff(state: PlayState, o: OptionState, key: Stone | undefined, yds: number): boolean {
+/** The same read of a key a person steers: he crashed if he came at least `crashedYds` toward the ball since the snap; the QB misreads him as often. */
+function pullsOff(state: PlayState, o: OptionState, key: Stone | undefined, C: PbOptionConfig): boolean {
   if (!key) return false;
-  const ball = { x: state.spotX, y: state.losY - 4 }, crashed = distance(key.home, ball) - distance(key.pos, ball) >= yds;
+  const ball = { x: state.spotX, y: state.losY - 4 };
+  const gained = (to: Vec): number => distance(o.from, to) - distance(key.pos, to);
+  // An RPO's key who comes up at the receiver is covering him, not crashing.
+  const targetId = optionCallOf(state)?.targetId, target = targetId ? diskOf(state.disks, targetId) : undefined;
+  const crashed = gained(ball) >= C.crashedYds && (!target || (gained(ball) - gained(target.pos) >= C.crashedOverYds && distance(key.pos, target.pos) > C.onTargetYds));
   const wrong = o.pulls !== (o.plan === 'crash');
   return crashed !== wrong;
 }
@@ -177,14 +184,16 @@ export function optionTick(
   const m = state.qb.move;
   const person = config.qb.policy === 'player';
   // A person playing the key is read by what he does, not by the choice the seed made for him.
-  const pulls = state.human?.id === o.keyId && o.keyId !== null ? pullsOff(state, o, diskOf(state.disks, o.keyId), C.crashedYds) : o.pulls;
+  const steer = state.human && state.human.id === o.keyId ? state.human.steer : null;
+  const played = o.played || (!!steer && (steer.x !== 0 || steer.y !== 0));
+  const pulls = played && o.keyId !== null ? pullsOff(state, o, diskOf(state.disks, o.keyId), C) : o.pulls;
   const pulled = person ? !!m && t >= C.pullFromMs && det.hypot(m.x, m.y) >= C.pullShare : t >= C.readMs && pulls;
   if (pulled) {
     const next: PlayState = { ...state, option: { ...o, stage: 'pulled', decidedMs: now } };
     if (o.kind === 'read') return keepIt(next, qb, config, engine.keep);
     return { ...next, line: toPassLine(next, engine.startLine(next, config)) };
   }
-  if (t < C.rideMs) return state;
+  if (t < C.rideMs) return played === o.played ? state : { ...state, option: { ...o, played } };
   // The give: from here it is the run, and `handoffTick` makes the exchange.
   const { move: _, ...rest } = state.qb;
   return { ...state, qb: rest, call: { type: 'run', runId: call.runId, dir: call.dir }, option: { ...o, stage: 'gave', decidedMs: now } };

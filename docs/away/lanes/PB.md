@@ -10,6 +10,8 @@
 - 21:47 | item 24 reviewed again at 4e4efe56: PASS WITH NITS, fixed (the edge man lets go once the ball is pitched on; no stuck reverse after motion). Shot plays reviewed at 11a6008b: PASS WITH NITS; the deep ball paid as well when they stayed. Fixed: a safety who stays now goes over the top. At Pro, EPA a snap: they come up, deep 1.31 and short 0.37; they stay, deep 0.28 and short 0.75. With average men and no difficulty layer the deep ball still gains more yards when they stay (9 against 5), but it works 1 time in 5 against 1 in 2.
 - 22:01 | with New run blocking on, nobody blocked the outside linebacker on a jet sweep (53% of them lost yards): the back now leads. Last review's findings fixed, tests included.
 - 22:19 | extra, on pb-they_run_them: in quick games about a third of their calls are new plays too, their QB reads you when you play the key man, and he holds a covered screen. Tried and dropped: a hitch and go (20 to 30 yd a snap at Pro however the corner played it).
+- 22:33 | pb-they_run_them reviewed: FAIL, now fixed. Switching New plays off with the defense picker up left their call unknown; the QB measured the key man from where he lined up, not where he stood at the snap.
+- 22:33 | for the guide: branch `pb-gathered_for_in` is today's in-all_features with these branches, conflicts settled; `pb-gathered_they_run` adds the computer's new plays. test/game/next/du_pad.test.ts (lane DU) already fails 4 tests on in-all_features without either; with the second branch 2 more fail, because it relies on which play the computer calls on its first snap. Naming that play in the test's setup (the screen's `force` hook) would settle those 2.
 
 ## Questions
 None yet.
