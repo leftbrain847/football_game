@@ -2,7 +2,7 @@
 
 Item 41. Worst-things list first, log below it, questions at the bottom.
 
-How it was played: whole games through the real `screen.ts`, headless (about 7 s a game): your defense by thumbs, Sim drive, and Watch; every feature off, all on, and each ready one alone; season games on the league's stepper, home and away, overtime and house rules. Every snap in the log is replayed and compared bit for bit; score, downs and clock are checked every frame. Then the real page at 390x844 and 844x390, reading the pictures: pickers, kicks, tries, quarter cards, the last two minutes, the final, replays, and two random players mashing for four minutes. About 140 games in all. The game tester itself is not committed.
+How it was played: whole games through the real `screen.ts`, headless (about 7 s a game): your defense by thumbs, Sim drive, and Watch; every feature off, all on, and each ready one alone; season games on the league's stepper, home and away, overtime and house rules. Every snap in the log is replayed and compared bit for bit; score, downs and clock are checked every frame. Then the real page at 390x844 and 844x390, reading the pictures: pickers, kicks, tries, quarter cards, the last two minutes, the final, replays, and two random players mashing for four minutes. More than 100 whole games in all. The game tester itself is not committed.
 
 ## Worst things (ranked)
 
@@ -28,7 +28,7 @@ How it was played: whole games through the real `screen.ts`, headless (about 7 s
 - 22:50 | #450 broke DU's pad on the all-features build (switch, then press in one tick). Fixed in #476, reviewed, 34,000 fuzzed ticks.
 - 23:00 | `pd-for_all_features`: the all-features build with #450, #458 and #476 in, conflicts settled. Notes left for PT on tests that will fail when its later branches open.
 - 23:08 | last round: 24 games, all clean.
-- 23:18 | open: #458 and #476, both reviewed, both waiting for CI (336 runs queued). No new item from here.
+- 23:12 | open: #458 and #476, both reviewed, both waiting for CI (336 runs queued). No new item from here.
 
 ## Questions
 
