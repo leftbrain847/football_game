@@ -36,29 +36,35 @@ export interface NextKiReturnsConfig {
     pursuit: NextKiPursuit;
     /** Fielding it: the returner runs at `factor` of his speed for the first `ms` (the engine's carry slow). */
     gather: { ms: number; factor: number };
-    /** Hang time: `hangBaseS` + `hangPerYdS` × gross, seconds. */
-    hangBaseS: number;
-    hangPerYdS: number;
-    /** Seeded either way on each punt's hang time, seconds (a line drive is what gets run back). */
-    hangJitterS: number;
     /** Chance a gunner beats his jammer clean, and each man in the middle slips the wall: he can't be blocked for `freeMs`. */
     gunnerFreeChance: number;
     coreFreeChance: number;
     freeMs: number;
-    /** The two gunners: released this long after the punt, covering ground at this pace (yd/s) until the catch. */
-    gunner: { releaseS: number; paceYdsPerS: number; minGapYds: number };
-    /** The other eight: held up at the line longer. */
-    core: { releaseS: number; paceYdsPerS: number; minGapYds: number };
-    /** The first man down: one gunner (a seeded side) this far off at the catch, coming at him from `angleYds` across. */
+    /** Wave one, the first man down: one gunner (a seeded side) this far off at the catch, coming at him from `angleYds` across. */
     lead: { gapYds: number; jitterYds: number; angleYds: number };
+    /** Now and then (this chance) he is right there as it comes down: unblocked, this far off (the 0 to 3 yard return). */
+    onHim: { chance: number; gapYds: number };
     /** The other gunner arrives this much behind him, yards. */
     trailYds: number;
+    /** Wave two: this many of the eight in the middle (the lanes nearest the ball), this far off; the rest are wave three. */
+    second: { men: number; gapYds: number };
+    third: { gapYds: number };
+    /**
+     * The punt itself moves waves two and three: each yard of gross past `grossYds` leaves them `perGrossYd` further off,
+     * and seeded hang (either way, up to `hangJitterS` seconds) brings them `hangYdsPerS` closer for each second of it.
+     */
+    grossYds: number;
+    perGrossYd: number;
+    hangJitterS: number;
+    hangYdsPerS: number;
+    /** How long a punt's block holds, ms (kickoffs: `block.durationMs`). */
+    blockMs: number;
     /** The punter, last man back: this far behind the line he kicked from. */
     safetyBehindYds: number;
     /** Seeded either way on how far off each man is… and, much less, on his lane across the field. */
     jitterYds: number;
     laneJitterYds: number;
-    /** Two blockers on the gunners (this far in front of them), the other eight spread across at a share of the core's gap. */
+    /** Two blockers on the gunners (this far in front of them), the other eight spread across at a share of wave two's gap. */
     jammerYds: number;
     wallShare: NextKiSpot;
   };
@@ -142,23 +148,26 @@ export const DEFAULT_NEXT_KI_RETURNS: NextKiReturnsConfig = {
   fielded: false,
   returnerRole: 'RB',
   punt: {
-    pursuit: { speedShare: 0.6, controlYds: 10, controlShare: 1 },
-    gather: { ms: 2800, factor: 0.3 },
-    hangBaseS: 2.2,
-    hangPerYdS: 0.045,
-    hangJitterS: 0.7,
-    gunnerFreeChance: 0.7,
+    pursuit: { speedShare: 0.9, controlYds: 10, controlShare: 0.7 },
+    gather: { ms: 450, factor: 0.5 },
+    gunnerFreeChance: 0.2,
     coreFreeChance: 0.2,
     freeMs: 2500,
-    gunner: { releaseS: 0.3, paceYdsPerS: 9.2, minGapYds: 3 },
-    core: { releaseS: 0.6, paceYdsPerS: 8.2, minGapYds: 35 },
-    lead: { gapYds: 22, jitterYds: 28, angleYds: 5 },
+    lead: { gapYds: 9, jitterYds: 3, angleYds: 5 },
+    onHim: { chance: 0.12, gapYds: 4 },
     trailYds: 7,
+    second: { men: 4, gapYds: 17 },
+    third: { gapYds: 27 },
+    grossYds: 46,
+    perGrossYd: 0.3,
+    hangJitterS: 0.7,
+    hangYdsPerS: 7,
+    blockMs: 900,
     safetyBehindYds: 6,
-    jitterYds: 13,
+    jitterYds: 3,
     laneJitterYds: 1.2,
     jammerYds: 2,
-    wallShare: { gapYds: 0.55, jitterYds: 0.15 },
+    wallShare: { gapYds: 0.65, jitterYds: 0.15 },
   },
   kickoff: {
     pursuit: { speedShare: 1, controlYds: 10, controlShare: 1 },
@@ -180,7 +189,6 @@ export const DEFAULT_NEXT_KI_RETURNS: NextKiReturnsConfig = {
   maxMs: 25000,
 };
 
-/** Kicking (lane KI of docs/away/queue.md). A kick meter, and kicks you can see. Off by default: with `enabled` false nothing here is read. */
 /** How a kick was struck: what the meter gives and the play log keeps (`next.ki.press`). */
 export interface KickPress {
   /** Leg on it: 1 is a full, clean swing; under it is short, over it is overkicked. */
@@ -223,6 +231,7 @@ export interface KickMeterConfig {
   driftShare: number;
 }
 
+/** Kicking (lane KI of docs/away/queue.md). A kick meter, and kicks you can see. Off by default: with `enabled` false nothing here is read. */
 export interface NextKiConfig {
   enabled: boolean;
   /** The strike of this one kick (yours, from the meter); null: the engine kicks it, as ever. */
