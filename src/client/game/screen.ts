@@ -3723,6 +3723,8 @@ export function runGame(
     if (!paused()) demoStep(dtS * 1000);
     if (!running() || devPaused || paused() || demoMs !== null) feel.still();
     // A big hit holds the picture a few frames: no time passes for the game, so its ticks and inputs are the same.
+    // A move or a throw waiting for the engine (a gesture mid-touch, the tap's hold) ends it: it isn't made to wait.
+    if (pending.some((i) => i.type !== 'steer' && i.type !== 'defSteer' && i.type !== 'pace')) feel.release();
     const frozen = feel.frame(dtS * 1000);
     if (running() && !devPaused && !paused() && demoMs === null) {
       if (!frozen) acc += dtS * 1000 * speed();

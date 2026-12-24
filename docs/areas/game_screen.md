@@ -133,7 +133,9 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 - Nothing merged yet.
 
 ### AU
-- Nothing merged yet.
+- Big hits (`feel-impact`) and Vibration (`feel-haptics`), off with the master switch: `src/game/feel/impact.ts` (pure, `DEFAULT_IMPACT`), `src/client/game/feel_impact.ts`; hooks in `screen.ts` (tick, frame, draw, the press handlers). Turn off: the gear sheet's two rows, or the master switch.
+- Presentation only: a held frame gives the engine no time and skips `field.frame`; a press, or a waiting move or throw, ends it. The kick moves the camera without turning it (at most 1% of screen height), so taps agree.
+- Next: feel the hold and buzz on a real phone; `hitsOf` rates many sacks 0, so sacks rarely hold.
 
 ### PF
 - Nothing merged yet.
