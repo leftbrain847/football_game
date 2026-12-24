@@ -1654,6 +1654,9 @@ export function runGame(
   });
   function openAdjust(): void {
     if (adjustAt !== null) return;
+    // The camera being adjusted is the game's, not a replay's.
+    if (replayer?.showing) replayer.finish();
+    else replayer?.stop();
     blur();
     adjustAt = hold();
     hud.root.classList.add('cam-adjust-on');
@@ -4918,8 +4921,10 @@ export function runGame(
     // The quarter card: Enter, Space or Esc goes on; other keys wait.
     if (qrGo) {
       if (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape') {
+        // Enter on "Top play" is that button's, and a key still held from skipping the top play is spent.
+        if (e.target instanceof HTMLElement && e.target.classList.contains('top-play') && e.key !== 'Escape') return;
         e.preventDefault();
-        qrGo();
+        if (!e.repeat) qrGo();
       }
       return;
     }

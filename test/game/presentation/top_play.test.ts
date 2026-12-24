@@ -84,6 +84,24 @@ describe('on the screen', () => {
     expect([!!up('final'), stopped]).toEqual([true, true]);
     expect([h().stage().kind, JSON.stringify(h().game())]).toEqual(['final', game]);
   });
+  it('a new game (Play again) has no top play until it has one', async () => {
+    await lastSnapOf(4);
+    press1('qr-go');
+    expect(!!up('top-play')).toBe(true);
+    find(find(rec.controls as El[], 'final-actions')!.children!, '')!.listeners!.get('click')![0]!({});
+    await wait(1500);
+    C.min = 9999;
+    const g = h().game();
+    expect(g.log).toEqual([]);
+    Object.assign(g.clock!, { quarter: 2, secondsLeft: 1 });
+    key('r');
+    key('1');
+    await wait(1000);
+    key(' ');
+    for (let i = 0; i < 400 && h().play().phase !== 'resolved'; i++) await wait(50);
+    await wait(5000);
+    expect([!!up('qr-card'), !!up('top-play')]).toEqual([true, false]);
+  });
   it('the half’s report offers it and still goes on; off, neither card has it', async () => {
     await lastSnapOf(2);
     expect(!!up('qr-card')).toBe(true);
