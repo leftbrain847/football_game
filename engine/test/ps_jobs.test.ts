@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_GAME_CONFIG, assignCoverage, canLineCall, createPlay, defenseLayer, jobId, lineCall, observedAt, resolveConfig, rushersOf, step, type JobKind, type PlayState, type PlayerInput } from '../src';
+import { DEFAULT_GAME_CONFIG, applyPresnapInputs, assignCoverage, boxSafetyOf, canLineCall, createPlay, defenseLayer, jobId, lineCall, observedAt, resolveConfig, rushersOf, step, type JobKind, type PlayState, type PlayerInput } from '../src';
 
 /** A defender's job given at the line (`next.ps`, sim/next/ps_jobs.ts). */
 const cfg = resolveConfig(DEFAULT_GAME_CONFIG, defenseLayer({ packageId: 'nickel', coverage: 'cover1', blitzers: 0 }), { next: { ps: { enabled: true } } });
@@ -17,6 +17,23 @@ describe('a job at the line', () => {
       expect(covers(s)[id]).toBeUndefined();
       expect(JSON.stringify(lined([job(id, 'blitz'), job(id, null)]))).toBe(JSON.stringify(base));
     }
+  });
+  it('a blitzer told to blitz is no extra man; told to drop, nobody comes in his place', () => {
+    const one = resolveConfig(cfg, defenseLayer({ packageId: 'nickel', coverage: 'cover1', blitzers: 1 })), base = lined([], one), rush = rushersOf(base, one);
+    const id = base.disks.find((d) => d.role === 'LB' && rush.includes(d.id))!.id;
+    expect(rushersOf(lined([job(id, 'blitz')], one), one).sort()).toEqual([...rush].sort());
+    expect(rushersOf(lined([job(id, 'hook')], one), one).sort()).toEqual(rush.filter((r) => r !== id).sort());
+  });
+  it('the screen applies a call at once and the step applies it again: a job and a shift in one tick end the same as from the log', () => {
+    for (const dir of [-1, 1] as const) for (const id of ['d0', 'd1', 'd2', 'd3', 'd4', 'd5']) for (const calls of [[job(id, 'hook'), lineCall('shift', dir)], [lineCall('shift', dir), job(id, 'deep')]]) {
+      const s = lined(), logged = step(s, calls, cfg), live = step(applyPresnapInputs(s, calls, cfg).state, calls, cfg);
+      expect(JSON.stringify(live), `${id} ${dir}`).toBe(JSON.stringify(logged));
+    }
+  });
+  it('a run blitz\'s box safety told to drop doesn\'t bite at the line first', () => {
+    const rb = resolveConfig(cfg, defenseLayer({ packageId: 'base43', coverage: 'runBlitz', blitzers: 0 })), base = lined([], rb), id = boxSafetyOf(base, rb)!.id;
+    const depth = (calls: PlayerInput[]): number => { let s = step(lined(calls, rb), [{ type: 'snap' }], rb); for (let k = 0; k < 10; k++) s = step(s, [], rb); return s.disks.find((d) => d.id === id)!.pos.y; };
+    expect(depth([job(id, 'deep')])).toBeGreaterThan(depth([]) + 1);
   });
   it('a drop: a lineman leaves the rush for the nearest hook, a linebacker goes deep on his side, a flat is the flat asked for', () => {
     const base = lined(), dl = idOf(base, 'DL'), lb = idOf(base, 'LB'), cb = idOf(base, 'CB');

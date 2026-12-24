@@ -65,12 +65,14 @@ export function rushersOf(state: Pick<PlayState, 'disks' | 'spotX'>, config: Res
   const linemen = state.disks.filter((d) => d.side === 'defense' && hasRole(r.roles, d) && job(d.id) !== 'pressure');
   const dropped = dutiesOf(state.disks, linemen, config);
   const front = state.disks.filter((d) => d.side === 'defense' && (hasRole(r.roles, d) || job(d.id) === 'pressure') && !dropped.has(d.id)).map((d) => d.id);
-  const lbPool = state.disks.filter((d) => d.side === 'defense' && d.role === 'LB' && !front.includes(d.id) && !dropped.has(d.id));
+  const lbPool = state.disks.filter((d) => d.side === 'defense' && d.role === 'LB' && (!!d.job || (!front.includes(d.id) && !dropped.has(d.id))));
   const dutied = dutiesOf(state.disks, lbPool, config);
   const lbs = lbPool
-    .filter((d) => !dutied.has(d.id))
+    .filter((d) => !!d.job || !dutied.has(d.id))
     .sort((a, b) => Math.abs(a.home.x - state.spotX) - Math.abs(b.home.x - state.spotX) || compareIds(a.id, b.id))
     .slice(0, Math.max(0, r.blitzers + (techniquesOf(config, config.defense.coverage).runBlitz ? config.defense.runBlitz.extraRushers : 0)))
+    // A blitzer given a job at the line (`next.ps`) keeps his place in the count: told to come he is no extra man, told to drop nobody comes for him.
+    .filter((d) => !d.job)
     .map((d) => d.id);
   return [...front, ...lbs];
 }

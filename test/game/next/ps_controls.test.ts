@@ -67,7 +67,11 @@ describe('what a flick or a tap asks for', () => {
       const s0 = lined(id, jumpy), one = step(s0, [countMove(s0, jumpy)!.input], jumpy);
       expect(caughtJumping(s0)).toBe(false);
       expect(caughtJumping(one)).toBe(true);
-      const two = step(one, [countMove(one, jumpy)!.input], jumpy);
+      // Not again while he is over there.
+      expect(countMove(one, jumpy)).toBeNull();
+      let set = one;
+      for (let k = 0; k < 60; k++) set = step(set, [], jumpy);
+      const two = step(set, [countMove(set, jumpy)!.input], jumpy);
       expect(two.atLine!.counts).toBe(2);
       expect(countMove(two, jumpy)).toBeNull();
     }

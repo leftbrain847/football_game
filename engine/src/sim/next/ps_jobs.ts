@@ -16,15 +16,17 @@ export const JOB_KINDS: readonly JobKind[] = ['blitz', 'deep', 'hook', 'flatLeft
 export const jobId = (defenderId: string, kind: JobKind | null): string => `${defenderId}|${kind ?? ''}`;
 
 /** What a `job` call's id asks for; null when it names nobody on defense, or no job there is. */
-export function jobAsked(id: string | null, state: Pick<PlayState, 'disks' | 'spotX'>, config: ResolvedConfig): { man: Stone; duty: Duty | null } | null {
+export function jobAsked(id: string | null, state: Pick<PlayState, 'disks' | 'spotX' | 'atLine'>, config: ResolvedConfig): { man: Stone; duty: Duty | null } | null {
   const [who, kind] = (id ?? '').split('|');
   const man = state.disks.find((d) => d.id === who && d.side === 'defense');
   if (!man || kind === undefined) return null;
   if (kind === '') return { man, duty: null };
   if (kind === 'blitz') return { man, duty: { kind: 'pressure' } };
   if (!Object.hasOwn(JOB_AREAS, kind)) return null;
+  // From where he first lined up: a shift made in the same moment can't change which area it is.
+  const from = (state.atLine?.homes?.[man.id] ?? man.home).x;
   const areas = JOB_AREAS[kind as keyof typeof JOB_AREAS].filter((a) => Object.hasOwn(config.defense.areas, a));
-  const off = (a: string): number => Math.abs(state.spotX + config.defense.areas[a]!.x - man.home.x);
+  const off = (a: string): number => Math.abs(state.spotX + config.defense.areas[a]!.x - from);
   const area = [...areas].sort((a, b) => off(a) - off(b))[0];
   return area === undefined ? null : { man, duty: { kind: 'cover', area } };
 }

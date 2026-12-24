@@ -72,7 +72,7 @@ export const DEFAULT_LINE_CONTROLS: LineControlsConfig = {
     job: { blitz: 'He blitzes', deep: 'He drops deep', hook: 'He drops into coverage', flatLeft: 'He takes the flat', flatRight: 'He takes the flat' }, jobOff: 'Back to the call',
     pad: { line: ['\u25c0 Line', 'Line \u25b6'], press: 'Press', off: 'Off' },
     hintPass: 'Tap HIKE \u00b7 flick a receiver for a hot route \u00b7 flick your line to slide it \u00b7 tap the linebacker you think is coming (the Mike)',
-    hintDefense: 'Tap a defender to play him \u00b7 flick one at the line to blitz him \u00b7 the d-pad moves your front',
+    hintDefense: 'Tap a defender to play him \u00b7 flick one toward the line to blitz him \u00b7 the d-pad moves your front',
     help: {
       title: 'At the line',
       rows: [
