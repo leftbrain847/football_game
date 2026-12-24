@@ -15,6 +15,7 @@ import type { GameBox, StatLine } from '../franchise/career/stats';
 import { COL, KICK_KIND, PLAY_KINDS, type Warehouse } from '../league/playlog';
 import { snapOf } from '../league/replay';
 import { downAndDistance } from './frame';
+import { RETURN_PLAY_ID } from './next/ki_return_game';
 import { reelOfStates, replayReel, type ReelPerson, type ReplayReel } from './replay_reel';
 
 export interface PauseMenuConfig {
@@ -105,6 +106,9 @@ export function spotWords(yardsToGoal: number, length: number): string {
   return yardsToGoal === half ? 'midfield' : yardsToGoal > half ? `own ${Math.round(length - yardsToGoal)}` : `opp ${Math.round(yardsToGoal)}`;
 }
 
+/** The kick returns by their snap's id. */
+const RETURN_NAMES: Readonly<Record<string, string>> = { [RETURN_PLAY_ID.punt]: 'Punt return', [RETURN_PLAY_ID.kickoff]: 'Kick return' };
+
 /** Row `i` in words, as the play-by-play lists it. */
 export function pbpLine(wh: Warehouse, i: number, abbr: readonly [string, string], length: number, buffered: (row: number) => boolean = () => false): PbpLine {
   const r = wh.plays[i]!, at = (c: keyof typeof COL): number => r[COL[c]]!;
@@ -122,6 +126,12 @@ export function pbpLine(wh: Warehouse, i: number, abbr: readonly [string, string
     return { row: i, offense, situation: `${who} · try from the ${Math.round(at('yardsToGoal'))}`, text: `${name} · ${good ? 'Try good' : 'Try no good'}`, big: good, replay };
   }
   const outcome = SERIES_OUTCOMES[at('outcome')] ?? 'continue', y = Math.round(at('yards') / 100);
+  // A kick run back (src/game/next/ki_return_game.ts): no down, and it starts where it was fielded.
+  const back = p.kind === 'engine' ? RETURN_NAMES[p.id] : undefined;
+  if (back) {
+    const how = outcome === 'touchdown' ? `Touchdown, ${y} yards` : outcome === 'fumbleLost' ? 'Fumble lost' : outcome === 'safety' ? 'Safety' : `${y} yards`;
+    return { row: i, offense, situation: `${who} · fielded at ${where}`, text: `${back} · ${how}`, big: outcome !== 'continue', replay };
+  }
   const thrown = at('tt') >= 0, caught = at('carrier') >= 0;
   const gain = thrown && !caught && outcome !== 'interception' ? 'Incomplete' : y > 0 ? `Gain of ${y}` : y < 0 ? `Loss of ${-y}` : 'No gain';
   const result = outcome === 'touchdown' ? `Touchdown, ${y} yards` : outcome === 'interception' ? 'Intercepted' : outcome === 'fumbleLost' ? 'Fumble lost' : outcome === 'safety' ? 'Safety' : outcome === 'turnoverOnDowns' ? `${gain} · turnover on downs` : outcome === 'firstDown' ? `${gain} · 1st down` : gain;

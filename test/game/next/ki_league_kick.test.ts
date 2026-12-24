@@ -23,7 +23,7 @@ function play(i: number, seat: 0 | 1, layers: DeepPartial<LayeredConfig>[] | nul
       kicks.push(k);
       continue;
     }
-    const d = lg.next();
+    const d = lg.next(true);
     if (d.kind === 'banner' && d.kick) theirs.push(d.kick);
     if (d.kind === 'snap') lg.whistle();
   }
@@ -76,7 +76,7 @@ describe('your extra point in a league game', () => {
         // Your snap as the sim would run it, but handed in as yours.
         const inputs = l.snap.inputs, r = runPlay({ config: l.snap.config, setup: l.snap.setup, inputs: inputs.map((x) => ({ tick: x.tick, input: x.input })), log: false });
         const td = lg.yourTouchdown(l, r.state);
-        const p = lg.playYours(l, inputs, r.state, td ? lg.tryOf(0) : undefined, undefined, press(1, wide ? 1 : 0));
+        const p = lg.playYours(lg.withKick(l, press(1, wide ? 1 : 0)), inputs, r.state, td ? lg.tryOf(0) : undefined);
         if (isRefused(p)) throw new Error(p.refused);
         if (!p.pat) continue;
         pats++;

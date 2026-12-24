@@ -45,7 +45,8 @@ export function kickoffDue(g: GameState): boolean {
 export function kickoffToReturn(g: GameState, base: GameConfig, layers: Layers = []): KickToReturn | null {
   const cfg = resolveConfig(base, ...layers);
   if (!cfg.next.ki.enabled || !kickoffDue(g)) return null;
-  const seed = Math.imul(playSeed(g), 37) >>> 0;
+  // A kickoff return leaves the play count alone, so the log's length tells one kickoff from the next.
+  const seed = Math.imul(playSeed(g) ^ Math.imul(g.log.length + 1, 0x9e3779b1), 37) >>> 0;
   if (drawer((seed ^ 0x5a17) >>> 0)() >= cfg.next.ki.kickoffs.returnChance) return null;
   const { spec, kick } = returnKick(g.series, cfg, seed);
   return { from: g, seed, kick, spec, struck: { grossYds: spec.grossYds, landX: cfg.sport.field.widthYds - spec.catchX, outOfBounds: false, returnShare: 1 }, layers };
@@ -89,15 +90,16 @@ export function returnPlay(p: KickToReturn, base: GameConfig, lineups: Lineups =
 export function finishReturn(p: KickToReturn, np: NextPlay, play: PlayState, events: readonly SimEvent[], base: GameConfig, flow: Pick<FlowConfig, 'drivesPerTeam' | 'theirDrives' | 'snapLimit'>, lineups: Lineups = null, log?: LiveLog): { game: GameState; record: PlayRecord; row: number | null } {
   const g = p.from, cfg = resolveConfig(base, ...p.layers), receiver = np.offense, kicking = receiver === 0 ? 1 : 0, off = p.spec.kind === 'kickoff';
   const { series, kick } = applyReturn(g.series, play, p.kick, cfg);
-  // A kickoff's clock is run with the score's gap, before this screen gets it: the return itself takes none.
-  const clock = g.clock && !off ? afterPlay(g.series, series, g.clock, clockEventOfKick(kick, cfg), cfg) : g.clock;
-  const yds = Math.round(kick.returnYds), lost = play.result?.kind === 'fumbleLost';
+  // A kickoff's clock is run with the score's gap, before this screen gets it: the return itself takes none (but overtime
+  // counts its possession, and may be over with it).
+  const clock = g.clock ? afterPlay(g.series, series, g.clock, off ? { playSeconds: 0, stop: 'untimed' } : clockEventOfKick(kick, cfg), cfg) : g.clock;
+  const yds = Math.round(kick.returnYds), lost = play.result?.kind === 'fumbleLost', against = kick.scoredBy === kicking, safety = against && !lost;
   const said = describePlay(play.result!, kick.returnTd ? 'touchdown' : 'continue', kick.returnYds, { onField: np.onField });
   const by = said.detail.replace(/^Run by /, '').replace(/^\d+-yard run( by )?/, '');
   const record: PlayRecord = {
-    offense: receiver, playId: RETURN_PLAY_ID[p.spec.kind], outcome: kick.returnTd ? 'touchdown' : lost ? 'fumbleLost' : 'continue', yards: kick.returnYds,
-    headline: kick.returnTd ? `${off ? 'Kick' : 'Punt'} return touchdown!` : lost ? 'Fumbled the return' : yds > 0 ? `Returned ${yds}` : yds < 0 ? `Return loses ${-yds}` : 'No return',
-    detail: [off ? 'Kickoff' : `${Math.round(kick.distanceYds)}-yard punt`, by].filter((x) => x && x !== 'Run').join(' · '),
+    offense: receiver, playId: RETURN_PLAY_ID[p.spec.kind], outcome: kick.returnTd ? 'touchdown' : safety ? 'safety' : lost ? 'fumbleLost' : 'continue', yards: kick.returnYds,
+    headline: kick.returnTd ? `${off ? 'Kick' : 'Punt'} return touchdown!` : safety ? 'Safety' : lost ? 'Fumbled the return' : yds > 0 ? `Returned ${yds}` : yds < 0 ? `Return loses ${-yds}` : 'No return',
+    detail: safety ? 'Two points the other way' : [against ? 'Touchdown the other way' : '', off ? 'Kickoff' : `${Math.round(kick.distanceYds)}-yard punt`, by].filter((x) => x && x !== 'Run').join(' · '),
   };
   let row: number | null = null;
   if (log) {
@@ -112,7 +114,7 @@ export function finishReturn(p: KickToReturn, np: NextPlay, play: PlayState, eve
   const tries = cfg.specialTeams.tries.mode === 'xfl' ? tryOptions(cfg).length > 0 : !!g.kickTries;
   if (kick.returnTd && tries) return { game: { ...done, series, try: { team: receiver, after: series, option: null } }, record, row };
   // His ball where a kickoff's return ends: the drive goes on, nothing changed hands since.
-  if (off && series.drive.offense === receiver) return { game: { ...done, series, gap: null }, record, row };
+  if (off && series.drive.offense === receiver) return { game: { ...done, series, gap: null, over: clock?.phase === 'final' }, record, row };
 
   return { game: possession(done, off ? receiver : kicking, series, flow, cfg), record, row };
 }

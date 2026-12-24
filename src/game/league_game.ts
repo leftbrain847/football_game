@@ -386,12 +386,12 @@ export class LeagueGame {
    * if you went for two, is your staff's call run as the sim runs it. Inputs the step would refuse come back as words
    * and the run is unchanged.
    */
-  playYours(l: YourLineup, inputs: readonly TimedInput[], local: PlayState, tryPick?: SnapOverride['try'], picked?: string, kick?: SnapOverride['kick']): PlayedStep | Refused {
+  playYours(l: YourLineup, inputs: readonly TimedInput[], local: PlayState, tryPick?: SnapOverride['try'], picked?: string): PlayedStep | Refused {
     // The stepper's own checks, before the step begins (once it has begun, a refusal would break the run).
     if (!inputs.some((x) => x.tick === 0 && x.input.type === 'callPlay') || !inputs.some((x) => x.input.type === 'snap')) return { refused: 'the snap was not called and snapped' };
     if (inputs.some((x) => x.input.type === 'callPlay' && x.input.playId !== l.snap.playId)) return { refused: 'a call that is not the snap\'s play' };
     // Inputs at or after the whistle's tick never reach the engine (`runPlay` stops at the resolved state): not logged.
-    const ov: SnapOverride = { ...l.ov, inputs: inputs.filter((x) => x.tick < local.tick), ...(tryPick !== undefined ? { try: tryPick } : {}), ...(kick?.length ? { kick } : {}) };
+    const ov: SnapOverride = { ...l.ov, inputs: inputs.filter((x) => x.tick < local.tick), ...(tryPick !== undefined ? { try: tryPick } : {}) };
     try {
       this.run.peek(ov);
     } catch (e) {
@@ -433,6 +433,9 @@ export class LeagueGame {
     return out;
   }
 
+  /** Your lined-up snap with your press on the extra point it may earn (`SnapOverride.kick`). */
+  withKick(l: YourLineup, layers: readonly DeepPartial<LayeredConfig>[]): YourLineup { return { ...l, ov: { ...l.ov, kick: layers } }; }
+
   /** Take the step of your kick, struck under `layers` (your press). Null: the step wasn't a kick after all. */
   kickYours(layers: readonly DeepPartial<LayeredConfig>[]): LeagueKick | null {
     const before = this.view().series.drive.offense;
@@ -467,14 +470,14 @@ export class LeagueGame {
 
   /**
    * The screen's next move: take a step and say what to draw. A step with a scrimmage snap is drawn from its row and
-   * waits for `whistle`; one without is a banner (its kicks in words).
+   * waits for `whistle`; one without is a banner (its kicks in words; `kicks`: its fourth-down kick to draw, too).
    */
-  next(): NextDraw {
+  next(kicks = false): NextDraw {
     const r = this.step();
     if (!r) return { kind: 'over' };
     const snap = r.snaps.find((x) => x.kind === 'scrimmage');
     if (!snap) {
-      return { kind: 'banner', records: r.records, banner: this.bannerOf(r.records), kick: this.kickOf(r) };
+      return { kind: 'banner', records: r.records, banner: this.bannerOf(r.records), ...(kicks ? { kick: this.kickOf(r) } : {}) };
     }
     this.drawing = { step: r, snap };
     const wh = this.view().log!;

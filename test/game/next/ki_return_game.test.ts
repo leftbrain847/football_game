@@ -4,6 +4,7 @@ import { createPlay, DEFAULT_GAME_CONFIG, resolveConfig, step, type DeepPartial,
 import { generateFranchise, matchLineups } from '../../../src/franchise';
 import { DEFAULT_SCREEN, kickDown, LiveLog, newGame, type GameState, type Lineups } from '../../../src/game';
 import { finishReturn, kickoffDue, kickoffToReturn, puntToReturn, returnPlay, type KickToReturn } from '../../../src/game/next/ki_return_game';
+import { pbpLine } from '../../../src/game/pause_menu';
 import { recomputeKick, replayPlay, stateCheck } from '../../../src/league';
 import { COL, kickCheck, PLAY_KINDS } from '../../../src/league/playlog';
 
@@ -128,5 +129,58 @@ describe('a kickoff run back', () => {
     const mean = starts.reduce((a, b) => a + b, 0) / starts.length;
     expect(mean).toBeGreaterThan(20);
     expect(mean).toBeLessThan(36);
+  });
+});
+
+describe('the game after a return', () => {
+  const opened = (seed: number) => newGame(seed, base, true);
+  /** A finished return made up by its result, so the rare ends can be checked. */
+  const ending = (p: KickToReturn, how: 'touchdown' | 'fumble' | 'safety') => {
+    const { np, s } = run(p, true), len = 120, r = s.result!;
+    const at = how === 'touchdown' ? 111 : how === 'safety' ? 5 : 40;
+    const play: PlayState = { ...s, ball: { ...s.ball, status: 'dead', pos: { x: 26, y: at } } as PlayState['ball'], result: { ...r, yards: at - s.losY, ...(how === 'touchdown' ? { outcome: 'touchdown', reason: 'touchdown' } : how === 'fumble' ? { kind: 'fumbleLost' } : { outcome: 'complete' }) } as PlayState['result'] };
+    expect(len).toBe(120);
+    return { np, play };
+  };
+  it('one kickoff\'s seed is not the next one\'s, so a touchdown cannot repeat itself for ever', () => {
+    const g = opened(244), rec = { offense: 0 as const, playId: 'kickReturn', outcome: 'touchdown' as const, yards: 98, headline: '', detail: '' };
+    const all = Array.from({ length: 12 }, (_, n) => kickoffToReturn({ ...g, log: Array.from({ length: n }, () => rec) }, base, on)?.seed).filter((x) => x !== undefined);
+    expect(all.length).toBeGreaterThan(3);
+    expect(new Set(all).size).toBe(all.length);
+  });
+  const overtime = (score: [number, number], possessions: [number, number]): KickToReturn => {
+    for (let s = 1; ; s++) {
+      const g = opened(s), t: GameState = { ...g, log: [{ offense: 0, playId: 'fieldGoal', outcome: 'continue', yards: 0, headline: 'Field goal good', detail: '' }], series: { ...g.series, score, drive: { ...g.series.drive, offense: 1 } }, clock: { ...g.clock!, quarter: 5, overtime: { possessions } } };
+      const p = kickoffToReturn(t, base, on);
+      if (p) return p;
+    }
+  };
+  it('overtime: a lost fumble is their possession, so the game you lead is over; a return to go ahead ends it too', () => {
+    const p = overtime([3, 0], [1, 0]), f = ending(p, 'fumble');
+    const lost = finishReturn(p, f.np, f.play, [], base, flow, lineups).game;
+    expect(lost.clock!.overtime!.possessions).toEqual([1, 1]);
+    expect(lost.over).toBe(true);
+    const t = ending(p, 'touchdown'), won = finishReturn(p, t.np, t.play, [], base, flow, lineups).game;
+    expect(won.series.score[1]).toBe(6);
+    expect(won.clock!.phase).toBe('final');
+    expect(won.over).toBe(true);
+    // Brought down in the field: their drive, still to play.
+    const { np, s, events } = run(p, true), on1 = finishReturn(p, np, s, events, base, flow, lineups).game;
+    if (on1.series.drive.offense === 1 && on1.series.score[1] === 0) expect(on1.over).toBe(false);
+  });
+  it('a safety is called one', () => {
+    for (const s of seeds) {
+      const g = fourth(s, 1, 60), p = puntToReturn(g, base, lineups, on);
+      if (!p) continue;
+      const e = ending(p, 'safety'), r = finishReturn(p, e.np, e.play, [], base, flow, lineups);
+      expect(r.record).toMatchObject({ outcome: 'safety', headline: 'Safety' });
+      expect(r.game.series.score).toEqual([0, 2]);
+      return;
+    }
+  });
+  it('the play-by-play says what it was', () => {
+    const p = overtime([3, 0], [1, 0]), log = new LiveLog({ seed: 1, home: you, away: them, engine: [{}] }), { np, s, events } = run(p, true, log);
+    finishReturn(p, np, s, events, base, flow, lineups, log);
+    expect(pbpLine(log.wh, 0, ['YOU', 'THM'], 100)).toMatchObject({ situation: expect.stringMatching(/^THM · fielded at own \d$/), text: expect.stringMatching(/^Kick return · /) });
   });
 });

@@ -743,7 +743,12 @@ export function runGame(
       saving: 'Saving…', saved: 'Saved: this is now your team\'s depth chart.', failed: 'Not saved',
     },
   };
-  const pauseLog = (): Warehouse | null => (lg ? lg.view().log : liveLog?.wh ?? null);
+  // A league kick still in the air is in the run's log already: the menu doesn't tell how it ends.
+  let untold: number | null = null;
+  const pauseLog = (): Warehouse | null => {
+    const wh = lg ? lg.view().log : liveLog?.wh ?? null;
+    return wh && untold !== null && kick.active ? { ...wh, plays: wh.plays.slice(0, untold) } : wh;
+  };
   // --- Save to reel (src/client/film/save_play.ts, loaded on the tap): a snap of this game's log, onto the device's shelf.
   // While its sheet is up the game is held and the keys are the sheet's.
   let saving = false, closeSave: (() => void) | null = null;
@@ -2199,7 +2204,8 @@ export function runGame(
    */
   function leagueNext(): void {
     const g = lg!, before = game;
-    const d = g.next();
+    untold = g.view().log!.plays.length;
+    const d = g.next(leagueKicks());
     if (d.kind === 'banner' && d.kick && leagueKicks()) return showLeagueKick(d.kick, before);
     if (d.kind !== 'snap') {
       game = g.state();
@@ -2294,11 +2300,11 @@ export function runGame(
   function enter(s: Stage): void {
     // Any stage entered is a new snap (yours, theirs, watched, after a kick or a change of sides) unless Change play
     // brought you back to this snap's picker: only then does a flip hold (src/game/flip.ts `flipOnEnter`).
-    returning = null;
-    kick.drop();
     flip = flipOnEnter(flip, recalled);
     recalled = false;
     if (quarterCardBefore(s)) return;
+    returning = null;
+    kick.drop();
     stage = s;
     // Every new snap starts centered, the dial back at its default (Change play is the same snap).
     if (!sameSnap && (s.kind === 'call' || (s.kind === 'theirs' && s.step === 'call'))) {
@@ -3060,6 +3066,7 @@ export function runGame(
       call: p.call, team: 0, from: game.series, mine: true, config: resolveConfig(base, { next: { ki: { enabled: true } } }),
       decide: (press) => {
         const layers: DeepPartial<LayeredConfig>[] = [{ next: { ki: { enabled: true, press } } }];
+        untold = lg!.view().log!.plays.length;
         k = lg!.kickYours(layers);
         // Not expected (it was peeked as your kick): the step stands, whatever it was.
         if (!k) throw new Error('the league step was not the kick it was lined up as');
@@ -3075,8 +3082,9 @@ export function runGame(
       call: 'extraPoint', team: 0, from: game.series, mine: true, config: resolveConfig(base, { next: { ki: { enabled: true } } }), onBack: back,
       decide: (press) => {
         const layers: DeepPartial<LayeredConfig>[] = [{ next: { ki: { enabled: true, press } } }];
+        untold = lg!.view().log!.plays.length;
         lgTry = lg!.tryOf(i);
-        lgTaken = finishYourLeaguePlay(mine, curr, layers);
+        lgTaken = finishYourLeaguePlay(lg!.withKick(mine, layers), curr);
         // The clock ran out on the touchdown: no try was kicked, so there is none to draw.
         return lgTaken.pat ? { done: lgTaken.pat, config: resolveConfig(base, ...layers) } : null;
       },
@@ -3148,7 +3156,7 @@ export function runGame(
    * A league snap you played, over: its step is taken through the stepper's live path with the inputs you gave, tick
    * by tick, and your try (`LeagueGame.playYours`); its row is the snap you played. The game is the run's after it.
    */
-  function finishYourLeaguePlay(l: YourLineup, state: PlayState, press?: DeepPartial<LayeredConfig>[]): { record: PlayRecord; pat: LeagueKick | null } {
+  function finishYourLeaguePlay(l: YourLineup, state: PlayState): { record: PlayRecord; pat: LeagueKick | null } {
     const g = lg!, before = game;
     lgMine = null;
     // The quarter report counts the scrimmage snaps you played, by the quarter they were in.
@@ -3157,7 +3165,7 @@ export function runGame(
       const note = np.offense === 0 ? coachNote(tape, coachIn, cfg().moves, COACH) : null;
       qrTally = addSnap(qrTally, { quarter: game.clock.quarter, side: np.offense === 0 ? 'offense' : 'defense', play: state, events: tape, outcome: after.last?.outcome ?? 'continue', yards: after.last?.yards ?? 0, note, ruling: houseRuling(after.last, cfg()) });
     }
-    const r = g.playYours(l, taken.all, state, lgTry, lgPick, press);
+    const r = g.playYours(l, taken.all, state, lgTry, lgPick);
     let records: PlayRecord[];
     if (isRefused(r)) {
       // Not expected (the screen sends what the step takes): the sim's snap stands in for it, and you're told.

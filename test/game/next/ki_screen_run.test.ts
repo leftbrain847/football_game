@@ -260,29 +260,40 @@ describe('what a kick leaves behind', () => {
     expect(h().log()).toBeGreaterThan(rows);
     expect(h().game().try).toBeNull();
   });
-  it('a thumb left on the stick from the snap before does not hold it for ever', async () => {
+  it('a thumb left on the stick through the whistle into their punt is let go of, and the stick answers after it', async () => {
     on(true);
+    let tried = 0;
     await start({ clocked: true });
-    const at = places().run;
-    const held = press(at);
-    h().spot(4, 75, 1);
-    await wait(500);
-    expect(h().kick().active).toBe(true);
-    held.up();
-    for (let i = 0; i < 600 && h().stage().kind !== 'call'; i++) {
-      await wait(50);
-      if (h().stage().kind === 'live') {
-        rec.sent.length = 0;
-        const f = press(at);
-        f.move(at.x + 30, at.y - 30);
-        await wait(100);
-        expect((rec.sent as { type: string }[]).some((x) => x.type === 'steer')).toBe(true);
-        f.up();
-        return;
+    for (let ytg = 80; ytg > 60 && !tried; ytg -= 4) {
+      h().spot(3, ytg, 1);
+      await wait(1500);
+      key('1');
+      for (let i = 0; i < 200 && !(h().stage().step === 'live' && hooks.play().phase === 'live'); i++) await wait(50);
+      const at = places().run, held = press(at);
+      held.move(at.x + 20, at.y);
+      for (let i = 0; i < 400 && !h().kick().active; i++) {
+        await wait(50);
+        if (h().stage().kind === 'theirs' && h().stage().step === 'call' && !h().kick().active && h().game().series.drive.down !== 4) break;
+        if (h().stage().kind === 'call') break;
       }
+      if (!h().kick().active) { held.up(); continue; }
+      await wait(300);
+      held.up();
+      tried++;
+      for (let i = 0; i < 500 && (h().kick().active || h().stage().kind === 'live'); i++) await wait(50);
+      // On to a snap of theirs again: the stick has to steer.
+      h().spot(1, 60, 1);
+      await wait(1500);
+      key('1');
+      for (let i = 0; i < 200 && !(h().stage().step === 'live' && hooks.play().phase === 'live'); i++) await wait(50);
+      rec.sent.length = 0;
+      const f = press(at);
+      f.move(at.x + 30, at.y - 30);
+      await wait(150);
+      expect((rec.sent as { type: string }[]).some((x) => x.type === 'defSteer' || x.type === 'steer')).toBe(true);
+      f.up();
     }
-    // Not run back: your next snap's stick is free all the same.
-    expect(h().kick().active).toBe(false);
+    expect(tried).toBe(1);
   });
   it('a hold lost with the window is no kick', async () => {
     on(true);

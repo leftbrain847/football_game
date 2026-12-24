@@ -4,6 +4,8 @@
 - 20:47 item 28: kick model on ki-kick_model; 21:03 PR #442.
 - 21:22 review of both diffs: model passes with nits (fixed); screen failed on two real bugs (stuck after backing out of an extra point, dead stick after a kick). Both fixed with tests.
 - 21:26 the meter, drawn kicks, punt and kickoff returns, and franchise kicks on ki-kicks_on_screen (PR open, second review running).
+- 21:37 second review: passes with nits. Fixed: a kickoff touchdown that could repeat for ever, overtime possessions on returns, safeties named, no spoilers in the pause menu, and a test that really guards the stick fix. Franchise extra points are struck too.
+- For IN: take ki-kicks_on_screen only; it holds everything on the other ki- branches.
 
 Questions for J (default taken in brackets)
 - In franchise games your staff still decides on fourth down; you strike the kick. Do you want to make the call too? [left with the staff, as you decided for go-for-it]
