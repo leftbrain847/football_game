@@ -1135,6 +1135,8 @@ export function runGame(
   // Game-day presentation (src/game/next/pt.ts): the quick replay after a big play, on this field, from those frames.
   const ptOn = (): boolean => nextHas(nextGame, NEXT_PT.id, [NEXT_PT]);
   let replayer: QuickReplay | null = null;
+  /** Fingers down while a top play is shown: it doesn't end under one, or its click would land on the card coming back. */
+  const topPress = new Set<number>();
   // The best snap drawn so far, to show again at the half and at the end.
   let top: { score: number; saved: SavedReplay; seed: number } | null = null;
   // The cards between plays (src/game/presentation/between_plays.ts): followed all game, shown only while it's on.
@@ -3730,7 +3732,7 @@ export function runGame(
       snapNow();
     }
     // A count under way, or a finger on the d-pad, holds the result up for the next press.
-    if (replayer?.showing) replayer.tick(now, 0, true, true);
+    if (replayer?.showing) replayer.tick(now, 0, true, topPress.size === 0);
     else if (replayer?.busy && whistledAt !== null && !devPaused) {
       // It neither starts nor ends under a count or a finger on the d-pad: the hurry-up comes first.
       if (replayer.tick(now, now - whistledAt, endSeen(now), !rushCounting(rushes, now, AW) && padTouches.size === 0)) goOn();
@@ -4308,6 +4310,7 @@ export function runGame(
     // A second finger landing meanwhile doesn't change what the first one's click is.
     if (e.isPrimary !== false) wentOn = false;
     sound.unlock();
+    if (replayer?.showing) topPress.add(e.pointerId);
     if (onControl(e)) return;
     if (kick.active) return kick.down(e.pointerId, local(e), performance.now());
     // A top play being shown, or a replay while watching, takes the press; its click ends it (`skipReplay`).
@@ -4927,7 +4930,7 @@ export function runGame(
         // Enter on "Top play" is that button's, and a key still held from skipping the top play is spent.
         if (e.target instanceof HTMLElement && e.target.classList.contains('top-play') && e.key !== 'Escape') return;
         e.preventDefault();
-        if (!e.repeat) qrGo();
+        if (!e.repeat || !ptOn()) qrGo();
       }
       return;
     }
@@ -5110,6 +5113,7 @@ export function runGame(
   function blur(): void {
     held.clear();
     lineTouch = linePad = null;
+    topPress.clear();
     aiming = null;
     sling = null;
     flick = null;
@@ -5143,6 +5147,7 @@ export function runGame(
   hud.pad.addEventListener('pointermove', move);
   hud.pad.addEventListener('pointerup', up);
   hud.pad.addEventListener('pointercancel', cancel);
+  for (const t of ['pointerup', 'pointercancel'] as const) hud.pad.addEventListener(t, (e: PointerEvent) => topPress.delete(e.pointerId));
   window.addEventListener('keydown', keydown);
   window.addEventListener('keyup', keyup);
   window.addEventListener('blur', blur);

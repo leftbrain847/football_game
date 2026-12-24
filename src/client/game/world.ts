@@ -92,10 +92,10 @@ export const DEFAULT_MARKS: MarksConfig = {
   whistleStopS: 0.3,
 };
 
-/** Extras drawn this frame, in the offense's frame (yards). */
 /** Whose ball it is and who the men are, by spot (`FieldPlay.setPlay`). */
 export interface FieldCast { offense: Team; numbers: Record<string, number>; bodies: Record<string, FigureBody>; looks: Record<string, FigureLook> }
 
+/** Extras drawn this frame, in the offense's frame (yards). */
 export interface Overlay {
   routes: { id: string; points: Vec[] }[];
   /** Sim time of the snap (route lines fade after it), or null before. */
