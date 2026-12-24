@@ -158,7 +158,9 @@ export type SimEvent =
   | { type: 'scramble'; qbId: string; timeMs: number }
   | { type: 'directSnap'; toId: string; timeMs: number }
   /** The carrier is brought down (`yards` = where the ball is spotted, from the LOS). */
-  | { type: 'tackle'; tacklerId: string; carrierId: string; timeMs: number; yards: number }
+  | { type: 'tackle'; tacklerId: string; carrierId: string; timeMs: number; yards: number; helperIds?: string[] }
+  /** A tackler has the carrier wrapped and he's still up (`config.next.tk`); `holders` = how many now have him. */
+  | { type: 'wrap'; tacklerId: string; carrierId: string; holders: number; timeMs: number }
   | { type: 'fumble'; carrierId: string; recoveredById: string; timeMs: number }
   | { type: 'touchdown'; scorerId: string; timeMs: number }
   | { type: 'interception'; defenderId: string; timeMs: number }
@@ -285,6 +287,24 @@ export interface CarryState {
   bestMs: number;
   /** An arm tackle he ran through (`yac.armTackle`): his top speed × `factor` until `untilMs`. Absent: none. */
   armSlow?: { untilMs: number; factor: number };
+  /** Wrapped up and dragging (`config.next.tk`, sim/next/tk_grip.ts). Absent: nobody has him. */
+  grip?: CarryGrip;
+}
+
+/** A carrier held by one or more tacklers, still on his feet. */
+export interface CarryGrip {
+  /** Who has him (the first is the tackler of record) and where each hangs on, from the carrier's center, yards. */
+  holders: { id: string; at: Vec }[];
+  sinceMs: number;
+  /** He goes down (or tears loose) at this time. */
+  downAtMs: number;
+  /** Rolled when he was wrapped: alone on him, the tackler loses him when the time is up. */
+  loose: boolean;
+  /** His speed as he was hit, and what the hold allows, as shares of his top speed. */
+  from: number;
+  slow: number;
+  /** Furthest upfield he got while held: his forward progress. */
+  bestY: number;
 }
 
 /** One rusher locked up with one or more blockers. */

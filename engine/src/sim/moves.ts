@@ -11,6 +11,7 @@ import { diskOf } from './state';
 import type { SteerCommand } from './steering';
 import { engagementOf, lineActive } from './trenches';
 import { carrierDown, tackleReach } from './yac';
+import { gripAllows, gripMoveFactor } from './next/tk_grip';
 
 /**
  * Ball-carrier moves (`config.moves`). A `move` input starts one if someone is carrying the ball, it's off cooldown
@@ -117,7 +118,7 @@ export function moveChance(spec: MoveSpec, carrier: Stone, tackler: Stone, threa
  */
 export function canMove(state: PlayState, config: ResolvedConfig, kind?: MoveKind): boolean {
   const c = carrierOf(state);
-  if (!c || state.phase !== 'live' || !config.moves.enabled || c.side !== 'offense') return false;
+  if (!c || state.phase !== 'live' || !config.moves.enabled || c.side !== 'offense' || !gripAllows(state.yac, kind, config)) return false;
   const m = state.moves?.carrierId === c.id ? state.moves : undefined;
   if (!m) return true;
   if (m.active?.kind === 'slide') return false;
@@ -207,7 +208,7 @@ export function startMove(state: PlayState, kind: MoveKind, dir: -1 | 1 | undefi
       defenderId = tackler.id;
       const roll = nextFloat(rng);
       rng = roll.state;
-      const chance = moveChance(spec, carrier, tackler, threat, config, kind) * timing * fresh;
+      const chance = moveChance(spec, carrier, tackler, threat, config, kind) * timing * fresh * gripMoveFactor(state.yac, config);
       outcome = roll.value < chance ? 'beat' : 'held';
     }
     // Beaten: out of it from now; the shove waits for the hit (`moveTick`).
