@@ -100,6 +100,13 @@ describe('underneath zones', () => {
     expect(planOf(frozen(on, { ...cover2, d8: zone(27, los + 15, true) }, men), men).carry.size).toBe(0);
   });
 
+  it('lets a vertical go once he is well past everybody underneath', () => {
+    const at = { d4: zone(26, los + 6) }, end = los + on.defense.zone.underneathDepthYds + on.defense.zone.carryYds + on.next.cv.match.carryToYds;
+    const has = (y: number) => { const men: R[] = [{ id: 'o3', pos: { x: 27, y }, vel: { x: 0, y: 8 } }]; return planOf(frozen(on, at, men, { has: { d4: 'o3' }, carry: ['o3'], looks: [], jump: {}, lean: {} }), men).has.get('d4'); };
+    expect(has(end - 1)).toBe('o3');
+    expect(has(end + 1)).toBeNull();
+  });
+
   it('comes down on a man in the flat only with no route coming in behind him', () => {
     const flat: R = { id: 'o1', pos: { x: 44, y: los + 1 }, vel: { x: 6, y: 0 } };
     const dig: R = { id: 'o2', pos: { x: 41, y: los + 10 }, vel: { x: 1, y: 0 } };

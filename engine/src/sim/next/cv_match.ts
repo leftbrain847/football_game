@@ -166,7 +166,7 @@ export function planZones(state: PlayState, seen: Observation, assignments: Reco
   });
   // A vertical they can't take is run with underneath, and stays so until he breaks it off.
   const carry = new Set<string>();
-  for (const r of seen.offense) if (!manned.has(r.id) && !taken.has(r.id) && runsDeep(r, state.losY, config)) carry.add(r.id);
+  for (const r of seen.offense) if (!manned.has(r.id) && !taken.has(r.id) && runsDeep(r, state.losY, config) && r.pos.y <= past + M.carryToYds) carry.add(r.id);
   const loose = new Map<string, string[]>();
   const over = new Set(deep.map(({ d }) => has.get(d.id)));
   for (const r of deepMen) {
