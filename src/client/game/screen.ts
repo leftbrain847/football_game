@@ -4286,7 +4286,7 @@ export function runGame(
     wentOn = true;
     goOn();
   };
-  const swallowClick = (e: Event): void => {
+  const spendClick = (e: Event): void => {
     if (!wentOn) return;
     wentOn = false;
     // A key's click (Enter on a button) has no press behind it: it is its own.
@@ -5128,7 +5128,7 @@ export function runGame(
   }
   hud.pad.addEventListener('click', skipReplay);
   hud.pad.addEventListener('pointerdown', down);
-  hud.pad.addEventListener('click', swallowClick, true);
+  hud.pad.addEventListener('click', spendClick, true);
   hud.pad.addEventListener('pointermove', move);
   hud.pad.addEventListener('pointerup', up);
   hud.pad.addEventListener('pointercancel', cancel);
