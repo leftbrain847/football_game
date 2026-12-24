@@ -47,3 +47,6 @@ export * from './next/ki_kick';
 export * from './next/pb_option';
 export * from './next/qb_pump';
 export * from './next/qb_pump_bite';
+export * from './next/pb_wide';
+export * from './next/pb_screen';
+export * from './next/pb_shot';

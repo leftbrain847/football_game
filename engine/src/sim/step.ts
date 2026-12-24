@@ -23,7 +23,9 @@ import { adjustRoutesTick } from './next/mn_adjust';
 import { handoffTick, rereadLane } from './run';
 import type { PlayState } from './state';
 import { callCatch } from './next/ct_catch';
-import { noThrow, optionTick, riding } from './next/pb_option';
+import { noPitch, noThrow, optionTick, riding } from './next/pb_option';
+import { screenTick, setting } from './next/pb_screen';
+import { noWidePitch, wideTick } from './next/pb_wide';
 import { applyHumanInputs, joinRush } from './human';
 import { duRushTick } from './next/du_rush';
 import { pocketCross, setQbMove } from './pocket';
@@ -65,6 +67,7 @@ function stepTick(state: PlayState, inputs: PlayerInput[], config: ResolvedConfi
     if (s.qb.decision !== null) s = { ...s, qb: { ...s.qb, decision: null } };
     for (const input of inputs) {
       if (input.type === 'steer') s = { ...s, control: { x: input.x, y: input.y } };
+      else if (input.type === 'lateral' && (noPitch(s, config) || noWidePitch(s, config))) continue;
       else if (input.type === 'lateral') s = lateral(s, input.receiverId, config);
       else if (input.type === 'move') s = startMove(s, input.move, input.dir, config);
       else if (input.type === 'catchCall') s = callCatch(s, input.call, config);
@@ -86,7 +89,8 @@ function stepTick(state: PlayState, inputs: PlayerInput[], config: ResolvedConfi
     if (s.phase === 'live' && config.next.mn.enabled && config.next.mn.adjust.enabled) s = adjustRoutesTick(s, config);
     // A read option or an RPO (`sim/next/pb_option.ts`): give, keep or pull; the QB's own reads wait for it.
     if (s.phase === 'live' && s.option) s = optionTick(s, config, { keep: scrambleNow, startLine });
-    if (s.phase === 'live' && s.call.type === 'pass' && !riding(s)) s = qbTick(s, config);
+    if (s.phase === 'live' && s.screen) s = screenTick(s, config, throwTo);
+    if (s.phase === 'live' && s.call.type === 'pass' && !riding(s) && !(s.screen && setting(s, config))) s = qbTick(s, config);
     if (s.phase === 'live') s = joinRush(s, config);
   }
   s = s.phase !== 'resolved' ? moveDisks(s, config, config.sim.tickMs) : { ...s, tick: s.tick + 1, timeMs: s.timeMs + config.sim.tickMs };
@@ -94,7 +98,7 @@ function stepTick(state: PlayState, inputs: PlayerInput[], config: ResolvedConfi
   if (s.phase === 'live' && s.qb.move) s = pocketCross(s);
 
   if (hike) s = snap(s, config);
-  if (s.phase === 'live') s = rereadLane(handoffTick(s, config), config);
+  if (s.phase === 'live') s = rereadLane(s.wide ? wideTick(s, config) : handoffTick(s, config), config);
   if (s.phase === 'live') s = duRushTick(trenchTick(s, config), config);
   // Bodies don't overlap (`body.collision`): after everyone has moved and the blocks are placed.
   if (s.phase === 'live') s = separate(s, config);
