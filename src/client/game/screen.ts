@@ -2678,7 +2678,10 @@ export function runGame(
     if (watching) lastCall = null;
     else if (yours() && spikeOf !== np) lastCall = called ? { id: called, flip } : null;
     rushes = null;
+    // A try's snap is told as a try (its record's words), good or not for whoever ran it.
+    const tried = game.try?.option ? game.series.score[game.try.team] : null;
     const r = finishPlay(curr);
+    const tone = tried === null ? resultTone(r) : (game.series.score[r.offense] > tried) === (r.offense === 0) ? 'good' : 'bad';
     whistledAt = now;
     // A flip is for the one snap: the next picker draws the plays as drawn.
     flip = false;
@@ -2694,8 +2697,8 @@ export function runGame(
     }
     const who = r.offense === 1 ? `${away.abbreviation}: ` : '';
     // Your stop gets the credit; with franchise rosters, so do the players who made the play.
-    const words = spiked ? { headline: AW.words.spiked, detail: AW.words.spikedDetail } : curr.result ? describePlay(curr.result, r.outcome, r.yards, { onField: np.onField, you: r.offense === 1 ? humanId : null, toGo: np.setup.distance }) : r;
-    hud.showBanner(`${who}${words.headline}`, withClockNote([words.detail, lg ? lgAfter : ''].filter(Boolean).join(' · ')), resultTone(r), F.resultHoldMs);
+    const words = spiked ? { headline: AW.words.spiked, detail: AW.words.spikedDetail } : curr.result && tried === null ? describePlay(curr.result, r.outcome, r.yards, { onField: np.onField, you: r.offense === 1 ? humanId : null, toGo: np.setup.distance }) : r;
+    hud.showBanner(`${who}${words.headline}`, withClockNote([words.detail, lg ? lgAfter : ''].filter(Boolean).join(' · ')), tone, F.resultHoldMs);
     // The coaching note: a quiet line after your snaps (your throws and your carrier's moves), when it's on.
     if (COACH.inGames && r.offense === 0 && !watching && !spiked) {
       const note = coachNote(tape, coachIn, cfg().moves, COACH);
@@ -4463,6 +4466,8 @@ export function runGame(
       enter({ kind: 'theirs', step: 'call' });
     };
     // Hold their snap, snap now, and run ticks at once (SwiftShader draws a few frames a second).
+    // Watch, as the pause menu's button does.
+    hooks['watch'] = () => startWatching();
     hooks['holdSnap'] = () => (theirSnapAt = null);
     hooks['force'] = (id: string | null) => (forcedPlay = id);
     hooks['human'] = () => humanId;

@@ -410,7 +410,7 @@
   .sit-ball { position: static; width: auto; height: auto; overflow: visible; clip-path: none; }
   .game:not(.tutorial):not(.rep) .hud-bug { top: auto; bottom: max(10px, var(--safe-b)); max-width: 48%; }
   .game:not(.tutorial):not(.rep) .game-phone:has(.hud-bottom > .their-row) .hud-bug { bottom: calc(max(10px, var(--safe-b)) + 62px); }
-  .game-phone:has(.hud-bottom > .final) .hud-bug { visibility: hidden; }
+  .game-phone:has(.hud-bottom > :is(.final, .qr-card)) .hud-bug { visibility: hidden; }
   .hud-hint { top: var(--g-row); }
   /* With the picker or the route chips open, over the field beside them, never cut off by them. */
   .game-phone:has(.hud-bottom > :is(.picker, .route-chips)) .hud-hint { left: calc((100% - var(--g-panel)) / 2); max-width: calc(100% - var(--g-panel) - 24px); }

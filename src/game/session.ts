@@ -412,11 +412,11 @@ export interface PlayNames {
   toGo?: number;
 }
 
-/** A gain in whole yards as it is told: to the nearest, but short of the sticks when he was stopped short of them. */
+/** A gain in whole yards as it is told: to the nearest, but short of the yards to go as the screen told them when he was stopped short. */
 export function gainShown(yards: number, outcome: SeriesOutcome, toGo?: number): number {
   const y = Math.round(yards);
-  const short = (outcome === 'continue' || outcome === 'turnoverOnDowns') && toGo !== undefined && yards < toGo && y >= toGo;
-  return short ? Math.max(0, Math.ceil(toGo) - 1) : y;
+  const short = (outcome === 'continue' || outcome === 'turnoverOnDowns') && toGo !== undefined && yards > 0 && yards < toGo;
+  return short ? Math.min(y, Math.max(0, Math.round(toGo) - 1)) : y;
 }
 
 const GAVE_IT_UP: readonly SeriesOutcome[] = ['interception', 'fumbleLost', 'turnoverOnDowns', 'safety'];

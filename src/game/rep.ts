@@ -41,7 +41,7 @@ import {
 } from '../franchise';
 import { RATING_KEYS, type Ratings } from '../../engine/src';
 import { compileProgram, type PlayProgram } from '../league/adapt/program';
-import { describePlay, YOU_PLAY, type NextPlay } from './session';
+import { describePlay, gainShown, YOU_PLAY, type NextPlay } from './session';
 import { slotSpots, withTestSetup, TEST_SLOTS, type TestSetup, type TestSlot } from './test_setup';
 
 export type RepSide = 'offense' | 'defense';
@@ -210,7 +210,7 @@ export function repMark(r: RepLine): string {
   if (r.outcome === 'touchdown') return 'TD';
   if (r.outcome === 'interception') return 'INT';
   if (r.outcome === 'fumbleLost') return 'FUM';
-  const y = Math.round(r.yards);
+  const y = gainShown(r.yards, r.outcome, REP_CONFIG.situation.distance);
   return y > 0 ? `+${y}` : y < 0 ? `−${-y}` : '0';
 }
 

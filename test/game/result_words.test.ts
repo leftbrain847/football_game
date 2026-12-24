@@ -27,6 +27,8 @@ describe('a gain in words', () => {
   it('stopped short of the sticks never reads as reaching them', () => {
     expect(describePlay(run, 'continue', 9.6, { toGo: 10 }).headline).toBe('Gain of 9');
     expect(describePlay(run, 'turnoverOnDowns', 0.7, { toGo: 1 }).detail).toBe('No gain');
+    // 2.4 to go reads "3rd & 2", so 1.8 of them is not "Gain of 2".
+    expect([gainShown(1.8, 'continue', 2.4), gainShown(8.9, 'continue', 9.4), gainShown(1.2, 'continue', 2.4)]).toEqual([1, 8, 1]);
     expect(gainShown(9.4, 'continue', 10)).toBe(9);
     expect(gainShown(9.6, 'firstDown', 9.5)).toBe(10);
     expect(gainShown(9.6, 'continue')).toBe(10);
