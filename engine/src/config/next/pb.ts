@@ -117,8 +117,10 @@ export interface NextPbConfig {
     reverseY: number;
     /** Linebackers go with the fake at this share of their speed until the receiver has the ball. */
     biteSpeed: number;
+    /** With no fake to carry out, the back leads: from `fromMs` he takes the free man nearest a spot this far to the side and past the line, within `reachYds` of it. */
+    lead: { fromMs: number; x: number; y: number; reachYds: number };
     /** One defender sets the edge `edgeYds` out and `pastYds` past the line, from `jetMs` after the snap on a jet sweep, `fooledMs` behind a fake (at the exchange at the latest). */
-    force: { jetMs: number; fooledMs: number; edgeYds: number; pastYds: number };
+    force: { jetMs: number; fooledMs: number; edgeYds: number; pastYds: number; /** The runner is this far outside him: he lets go and chases. */ passedYds: number };
   };
   shot: {
     /** Chance each safety comes up at the fake, less `perAwareness` per point of his awareness edge, held to the limits. */
@@ -131,6 +133,12 @@ export interface NextPbConfig {
     biteMs: number;
     speed: number;
     depthYds: number;
+    /** One who stayed, nearest the first read, gets over the top of him: this far past him and this share of the way in toward the ball, aiming `capLeadS` ahead of him. */
+    capYds: number;
+    /** …and no shallower than this past the line. */
+    capFloorYds: number;
+    capInside: number;
+    capLeadS: number;
   };
   screen: {
     /** Yards between the linemen out in front. */
@@ -161,7 +169,8 @@ export const PB_RUNS: RunPlayDef[] = [
     scheme: 'zone',
     hole: { x: 10, y: 0.5 },
     reads: [0, 4, -3.5],
-    qbPath: [{ x: 0, y: -4.6, speed: 0.3 }],
+    // The receiver comes behind him: in front, an end turned inside by his block sat on the exchange.
+    qbPath: [{ x: 0, y: -4.8, speed: 0.3 }],
     backPath: [{ x: 0, y: -4 }, { x: 10, y: -3 }],
     handoffAfterMs: 0,
     pullers: [],
@@ -195,7 +204,7 @@ export const PB_PLAYS: PbPlayDef[] = [
   { id: 'readOption', label: 'Read option', type: 'run', runId: 'zoneRide', side: 'strong', option: { kind: 'read' } },
   { id: 'rpoGlance', depth: 'short', label: 'RPO glance', type: 'pass', routes: { H: 'in', X: 'hitch', Z: 'hitch' }, qbSlideId: 'hold', fake: null, reads: ['H', 'X', 'Z'], option: { kind: 'rpo', target: 'H' }, optionRunId: 'zoneRide' },
   { id: 'rpoStick', depth: 'short', label: 'RPO stick', type: 'pass', routes: { Y: 'hitch', H: 'flat', Z: 'go' }, qbSlideId: 'hold', fake: null, reads: ['Y', 'H', 'Z'], option: { kind: 'rpo', target: 'Y' }, optionRunId: 'zoneRide' },
-  { id: 'jetSweep', label: 'Jet sweep', type: 'run', runId: 'jetSweep', side: 'strong', wide: { slot: 'H', path: [{ x: -2.5, y: -3.6 }, { x: 1.5, y: -3.6 }, { x: 10, y: -2.5 }] } },
+  { id: 'jetSweep', label: 'Jet sweep', type: 'run', runId: 'jetSweep', side: 'strong', wide: { slot: 'H', path: [{ x: -2.5, y: -5.4 }, { x: 1.5, y: -5.8 }, { x: 10, y: -3 }] } },
   { id: 'endAround', label: 'End-around', type: 'run', runId: 'endAround', side: 'strong', wide: { slot: 'H', path: [{ x: -5, y: -5.5, speed: 0.7 }, { x: 0, y: -6.6 }, { x: 10, y: -4 }], fakePath: [{ x: 0, y: -4.2, speed: 0.7 }, { x: -4, y: -1 }, { x: -4.5, y: 4 }] } },
   { id: 'reverse', label: 'Reverse', type: 'run', runId: 'reverseOpen', side: 'weak', wide: { slot: 'H', path: [{ x: -6, y: -4.5, speed: 0.7 }, { x: -2, y: -5.5 }, { x: 10, y: -4 }], reverse: 'endAround' } },
   { id: 'rbScreen', depth: 'short', label: 'Back screen', type: 'pass', routes: { X: 'go', Z: 'dig', H: 'seam', Y: 'seam' }, qbSlideId: 'drop', fake: null, reads: ['RB', 'Z'], screen: { target: 'RB', side: 'weak', from: 'ball', path: [{ x: -1.5, y: -4.6, speed: 0.4 }, { x: 5, y: -4, speed: 0.6 }, { x: 11, y: -1, speed: 0.6 }], linemen: [0, 1, 2], releaseMs: 600, leadX: 9, leadY: 1.5, throwMs: 1350 } },
@@ -232,7 +241,7 @@ export const DEFAULT_NEXT_PB: NextPbConfig = {
     keepOutsideYds: 2,
     stalk: { reachYds: 14, gapYds: 1.8 },
   },
-  wide: { meshYds: 1.8, carrySpeed: 0.9, lateMs: 2200, reverseY: -4.2, biteSpeed: 0.5, force: { jetMs: 450, fooledMs: 1100, edgeYds: 9, pastYds: 0.5 } },
-  shot: { biteChance: 0.3, perAwareness: 0.35, minChance: 0.1, maxChance: 0.8, seeMs: 250, biteMs: 1100, speed: 0.8, depthYds: 4 },
+  wide: { meshYds: 1.8, carrySpeed: 0.9, lateMs: 2200, reverseY: -4.2, biteSpeed: 0.5, lead: { fromMs: 0, x: 7, y: 1, reachYds: 6 }, force: { jetMs: 450, fooledMs: 1100, edgeYds: 9, pastYds: 0.5, passedYds: 1 } },
+  shot: { biteChance: 0.3, perAwareness: 0.35, minChance: 0.1, maxChance: 0.8, seeMs: 250, biteMs: 1100, speed: 0.8, depthYds: 4, capYds: 5, capFloorYds: 19, capInside: 0.1, capLeadS: 0.5 },
   screen: { gapYds: 2.4, reachYds: 16, blockGapYds: 1.6 },
 };
