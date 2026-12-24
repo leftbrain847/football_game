@@ -2712,7 +2712,7 @@ export function runGame(
     hud.showBanner(`${who}${words.headline}`, withClockNote([words.detail, lg ? lgAfter : ''].filter(Boolean).join(' · ')), good ? 'good' : bad ? 'bad' : 'plain', F.resultHoldMs);
     // The coaching note: a quiet line after your snaps (your throws and your carrier's moves), when it's on.
     if (COACH.inGames && r.offense === 0 && !watching && !spiked) {
-      const said = coachNote(tape, coachIn, cfg().moves, COACH), note = qbBodyNote(tape, said?.key) ?? said;
+      const said = coachNote(tape, coachIn, cfg().moves, COACH), note = qbBodyNote(tape, said?.key, coachIn) ?? said;
       if (note) hud.note(note.text, note.tone, COACH.gameMs);
     }
     // A milestone on the snap: its caption, a line above the coach's (src/franchise/career/milestones.ts).
@@ -2792,7 +2792,7 @@ export function runGame(
       cheerUntil = now + C.cheerMs;
     }
     if (repSide === 'offense') {
-      const said = coachNote(tape, coachIn, cfg().moves, COACH), note = qbBodyNote(tape, said?.key) ?? said;
+      const said = coachNote(tape, coachIn, cfg().moves, COACH), note = qbBodyNote(tape, said?.key, coachIn) ?? said;
       if (note) hud.note(note.text, note.tone, COACH.gameMs);
       yourPlays++;
     } else defPlays++;
