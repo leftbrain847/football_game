@@ -5,6 +5,7 @@ import { runPlayOf, startLine } from './trenches';
 import { snapFake, snapRun } from './run';
 import { progressionOf } from './progression';
 import { callReleases } from './release';
+import { answerShow, keptIn } from './next/ps_line';
 
 /**
  * Pre-snap → live. Every receiver starts its route from where it is now,
@@ -12,9 +13,12 @@ import { callReleases } from './release';
  * slide; the pocket timer starts (it is measured from `snapTimeMs`); the
  * line sets its protection against the rushers.
  */
-export function snap(state: PlayState, config: ResolvedConfig): PlayState {
+export function snap(presnap: PlayState, config: ResolvedConfig): PlayState {
+  const state = answerShow(presnap, config);
   const disks = state.disks.map((d): Stone => {
     if (d.side !== 'offense' || (d.role !== 'QB' && !isReceiver(d))) return d;
+    // Kept in to block (`next.ps`): no route.
+    if (keptIn(state, d.id)) return { ...d, path: null };
     const vel = config.sim.motionCarriesMomentum ? d.vel : { x: 0, y: 0 };
     const isQb = d.role === 'QB';
     const def = isQb

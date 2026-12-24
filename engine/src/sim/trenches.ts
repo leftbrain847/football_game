@@ -17,6 +17,7 @@ import * as det from '../math/det';
 import { DECISIONS } from '../config/learning';
 import type { RushMove } from '../config/line';
 import { decisionOf, learnedOdds, pickOption, sideDraw } from './learning';
+import { protection, shedScale } from './next/ps_line';
 
 const unit = (from: Vec, to: Vec, fallback: Vec): Vec => {
   const dx = to.x - from.x;
@@ -113,6 +114,9 @@ function passLine(state: PlayState, config: ResolvedConfig): LineState | null {
   const rushers = rushersOf(state, config);
   const protectors = state.disks.filter((d) => d.side === 'offense' && hasRole(config.line.protectors, d) && inTrenches(d));
   if (rushers.length === 0 || protectors.length === 0) return null;
+  // Protection called at the line (`next.ps`).
+  const called = protection(state, rushers, protectors, config);
+  if (called) return called;
   const byId = new Map(state.disks.map((d) => [d.id, d]));
   const order = [...rushers].sort((a, b) => {
     const da = Math.abs((byId.get(a)?.pos.x ?? 0) - state.spotX);
@@ -611,7 +615,7 @@ export function trenchTick(state: PlayState, config: ResolvedConfig): PlayState 
     const double = blockers.length > 1 ? L.shed.doubleTeamFactor : 1;
     // A passer on the move: the edge he's gone to gets off his block to force him, the far edge chases (`defense.contain`).
     const contain = !run && ball.role === 'QB' ? containShedPerS(state, e.rusherId, line.rushers, ball, config) : 0;
-    const perS = (shed.basePerS + shed.growthPerS2 * playS + contain) * Math.max(shed.minFactor, 1 + shed.perPower * diff) * double * (rm?.shedFactor ?? 1);
+    const perS = (shed.basePerS + shed.growthPerS2 * playS + contain) * Math.max(shed.minFactor, 1 + shed.perPower * diff) * double * (rm?.shedFactor ?? 1) * shedScale(state, e.rusherId, config);
     const roll = nextFloat(rng);
     rng = roll.state;
     if (roll.value < perS * dt) {

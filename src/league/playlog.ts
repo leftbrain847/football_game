@@ -191,7 +191,7 @@ type MoveEvent = Extract<SimEvent, { type: 'move' }>;
 export const MOVE_AFTER_NONE = -1_000_000;
 
 /** The engine's input types, as `fact_input.type` codes. */
-export const INPUT_TYPES = ['tick', 'throw', 'throwAt', 'throwAway', 'scramble', 'steer', 'lateral', 'move', 'setRoute', 'setMotion', 'setQbSlide', 'callPlay', 'setRun', 'snap', 'controlDefender', 'defSteer', 'defAction', 'pace', 'qbMove'] as const satisfies readonly PlayerInput['type'][];
+export const INPUT_TYPES = ['tick', 'throw', 'throwAt', 'throwAway', 'scramble', 'steer', 'lateral', 'move', 'setRoute', 'setMotion', 'setQbSlide', 'callPlay', 'setRun', 'snap', 'controlDefender', 'defSteer', 'defAction', 'pace', 'qbMove', 'lineCall'] as const satisfies readonly PlayerInput['type'][];
 
 /**
  * `fact_input` columns: play (row index into `plays`), tick, type (`INPUT_TYPES`), x, y (steer and throw-at; x the share of a pace), s and
@@ -356,6 +356,7 @@ export class LogWriter {
       case 'callPlay': r.s = this.string(i.playId); if (i.carrierId !== undefined) r.t = this.string(i.carrierId); break;
       case 'setRun': r.s = this.string(i.runId); r.e = i.dir ?? 0; if (i.carrierId !== undefined) r.t = this.string(i.carrierId); break;
       case 'controlDefender': r.s = this.string(i.defenderId); break;
+      case 'lineCall': r.s = this.string(i.call); r.t = this.string(i.id); r.e = i.dir; break;
       default: break;
     }
     this.wh.inputs.push([play, tick, INPUT_TYPES.indexOf(i.type), r.x, r.y, r.s, r.t, r.e]);
@@ -388,6 +389,7 @@ export function inputOf(wh: Pick<Warehouse, 'strings'>, row: readonly number[]):
     case 'callPlay': input = { type, playId: str(s)!, ...opt('carrierId', str(t) as never) }; break;
     case 'setRun': input = { type, runId: str(s) ?? null, ...opt('dir', dir), ...opt('carrierId', str(t) as never) }; break;
     case 'controlDefender': input = { type, defenderId: str(s) ?? null }; break;
+    case 'lineCall': input = { type, call: str(s) as never, id: str(t) ?? null, dir: e as -1 | 0 | 1 }; break;
     default: input = { type } as PlayerInput;
   }
   return { tick, input };

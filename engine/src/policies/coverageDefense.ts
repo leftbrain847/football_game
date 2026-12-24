@@ -12,6 +12,7 @@ import { techniquesOf, type CoverageType } from '../config/defense';
 import { compareIds, diskOf, isActiveDefender, type Assignment, type Stone, type Observation, type PlayState } from '../sim/state';
 import type { SteerCommand } from '../sim/steering';
 import type { DefensePolicy } from './defensePolicy';
+import { preSnapSpot } from '../sim/next/ps_line';
 
 type Seen = Observation['offense'][number];
 
@@ -558,8 +559,12 @@ export const coverageDefense: DefensePolicy = {
     for (const d of state.disks) {
       if (d.side !== 'defense' || steered?.(d.id)) continue;
       const a = assignments[d.id];
+      // Walked up before the snap (`next.ps`): showing blitz, or a blitzer's tell.
+      const up = live ? null : preSnapSpot(d, state, () => rushersOf(state, config), config);
       const speed = diskParams(config, d).maxSpeed * config.defense.speedMultiplier * (rotating ? disguise.rotationSpeed : 1);
-      if (!a) {
+      if (up) {
+        commands[d.id] = { type: 'seek', point: up, speed, arrive: true };
+      } else if (!a) {
         // Rushers (the trenches steer them while the passer has the ball): afterwards they play the ball where they are.
         commands[d.id] = live ? liveCommand(d, { type: 'zone', landmark: d.pos }, viewOf(d), state, speed, config) : { type: 'seek', point: d.home, speed, arrive: true };
       } else if (live && bitten(d, state, config, boxId)) {

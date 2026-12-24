@@ -17,6 +17,7 @@ import { aiMoveTick } from './aiMoves';
 import { trenchTick } from './trenches';
 import { separate } from './collide';
 import { releaseTick } from './release';
+import { checkRelease } from './next/ps_line';
 import { handoffTick, rereadLane } from './run';
 import type { PlayState } from './state';
 import { applyHumanInputs, joinRush } from './human';
@@ -85,6 +86,7 @@ function stepTick(state: PlayState, inputs: PlayerInput[], config: ResolvedConfi
   // Bodies don't overlap (`body.collision`): after everyone has moved and the blocks are placed.
   if (s.phase === 'live') s = separate(s, config);
   if (s.phase === 'live') s = releaseTick(s, config);
+  if (s.atLine && s.phase === 'live') s = checkRelease(s, config);
   // Drill rows (`config/drill.ts`): wake, spawn and drop before the tackles are tried.
   if (s.phase === 'live' && s.drill) s = drillTick(s, config);
   if (s.phase === 'live') s = s.yac ? yacTick(s, config) : arriveBall(s, config);
