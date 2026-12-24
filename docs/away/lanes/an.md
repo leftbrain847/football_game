@@ -5,7 +5,7 @@
 - 21:20 | 3D_engine #345 open: drive, shed, pancake; mirrored clips built on load so the file stays under its 320 KB budget.
 - 21:26 | item 19 game half up: watched on the real field with TK's branch merged locally. Wraps, drags and gang tackles line up.
 - 22:27 | 3D_engine #345 merged (blocks). Clips were thinned to fit the 320 KB budget instead of being mirrored on load.
-- 22:35 | #454 (item 19) reviewed, waiting only on its last CI run. Ready behind it, each on its own branch, reviewed and pushed: `an-blocks_drawn` (item 20), `an-after_whistle` (stretch), `an-no_sliding`, `an-double_teams`. They become PRs one at a time from main; none is stacked as a PR.
+- 23:31 | #454 (item 19) merged. Ready behind it, each on its own branch, reviewed and pushed: `an-blocks_drawn` (item 20), `an-after_whistle` (stretch), `an-no_sliding`, `an-double_teams`. They become PRs one at a time from main; none is stacked as a PR.
 - 22:45 | `an-for_all_features` for lane IN: all of the above merged onto `in-all_features` with conflicts settled.
 
 ## For the guide
