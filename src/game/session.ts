@@ -48,6 +48,7 @@ import {
   type SeriesOutcome,
   type SeriesState,
   type SimEvent,
+  type StruckPunt,
   type Team,
 } from '../../engine/src';
 import { emptyBox, kickersOf, lineupFor, shortName, tallyPlay, withLongs, withPersonnel, type GameBox, type LineupPlayer, type TeamLineup } from '../franchise';
@@ -366,6 +367,8 @@ export interface KickTaken {
   /** The kick's own seed, and the game as it was kicked from. */
   seed: number;
   from: SeriesState;
+  /** A punt struck by hand: where it came down. */
+  struck?: StruckPunt;
 }
 
 /**
@@ -388,7 +391,8 @@ export function kickDown(g: GameState, base: GameConfig, flow: Pick<FlowConfig, 
   const cfg = resolveConfig(base, ...layers);
   const offense = g.series.drive.offense, s = playSeed(g), seed = Math.imul(s, 17) >>> 0;
   const men = lineups ? kickersOf(lineups[offense]) : { kicker: {}, punter: {} };
-  const k = call === 'punt' ? punt(g.series, cfg, seed, men.punter) : fieldGoal(g.series, cfg, seed, men.kicker);
+  const punted = call === 'punt' ? punt(g.series, cfg, seed, men.punter) : null;
+  const k = punted ?? fieldGoal(g.series, cfg, seed, men.kicker);
   log?.kick(g, call, seed, lineups ? (call === 'punt' ? (lineups[offense].slots.P[0] ?? lineups[offense].slots.K[0]) : lineups[offense].slots.K[0]) : undefined, k, layers);
   let series = k.series;
   let clock = g.clock ? afterPlay(g.series, series, g.clock, clockEventOfKick(k.kick, cfg), cfg) : g.clock;
@@ -404,7 +408,7 @@ export function kickDown(g: GameState, base: GameConfig, flow: Pick<FlowConfig, 
     : { headline: k.kick.good ? 'Field goal good' : 'Field goal no good', detail: `${yds} yards` };
   const record: PlayRecord = { offense, playId: call, outcome: 'continue', yards: 0, ...words };
   const g2: GameState = { ...g, log: [...g.log, record], ...(clock ? { clock, clockNote: null } : {}) };
-  return { game: possession(g2, offense, series, flow, cfg), record, call, kick: k.kick, seed, from: g.series };
+  return { game: possession(g2, offense, series, flow, cfg), record, call, kick: k.kick, seed, from: g.series, ...(punted?.struck ? { struck: punted.struck } : {}) };
 }
 
 /**
