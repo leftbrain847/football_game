@@ -1178,7 +1178,7 @@ export function runGame(
   let nextGame = shared ? DEFAULT_NEXT_SETTINGS : loadNext(diffStore);
   // Smarter defense (lane AD): what it has seen you call this game. Read only while its switch is on.
   const adMemory = new AdMemory();
-  const adBoard = () => ({ secondsLeft: game.clock ? callContext(game.clock, cfg0Of()).secondsLeft : null, lead: game.series.score[0] - game.series.score[1] });
+  const adBoard = () => ({ secondsLeft: game.clock ? callContext(game.clock, cfg0Of()).secondsLeft : null, lead: game.series.score[0] - game.series.score[1], try: !!game.try });
   const realismLayers = (): DeepPartial<LayeredConfig>[] => {
     const l = runRealismLayer(realism);
     return [...(Object.keys(l).length ? [l] : []), ...nextLayers(nextGame)];

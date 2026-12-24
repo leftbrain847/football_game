@@ -14,22 +14,25 @@ import type { PlaySetup } from '../createPlay';
 import type { Situation } from '../state';
 import { adMoved } from './ad_learn';
 
-/** The scoreboard: seconds left in the game (null: no clock) and how far ahead the offense is. */
-export interface AdBoard { secondsLeft: number | null; lead: number }
+/** The scoreboard: seconds left in the game (null: no clock), how far ahead the offense is, and whether this is a try after a touchdown. */
+export interface AdBoard { secondsLeft: number | null; lead: number; try?: boolean }
 
-/** The spot this snap is, or null: an ordinary one. */
-export function adSpotOf(s: Situation, board: AdBoard, C: AdSpotConfig): AdSpotId | null {
+/** The spot this snap is, or null: an ordinary one. `lateSeconds`: when the game's own clock rules call it late. */
+export function adSpotOf(s: Situation, board: AdBoard, C: AdSpotConfig, lateSeconds: number): AdSpotId | null {
   if (!C.enabled) return null;
   if (s.yardsToGoal <= C.goalYds) return 'goal';
-  const t = board.secondsLeft;
-  if (t !== null && board.lead < 0 && -board.lead <= C.prevent.scores && t <= C.prevent.seconds && s.yardsToGoal >= C.prevent.minYardsToGoal) return 'prevent';
-  if (t !== null && board.lead > 0 && board.lead <= C.killClock.scores && t <= C.killClock.seconds) return 'killClock';
-  return s.down >= C.sticks.fromDown && s.distance >= C.sticks.minDistance ? 'sticks' : null;
+  // A try is one untimed snap: no sticks and no clock.
+  if (board.try) return null;
+  const P = C.prevent, left = board.secondsLeft, late = (share: number) => left !== null && left <= share * lateSeconds, behind = -board.lead;
+  const short = s.distance < P.minDistance || (behind <= P.fieldGoal.points && s.yardsToGoal <= P.fieldGoal.yardsToGoal);
+  if (behind > 0 && behind <= P.scores && late(P.lateShare) && s.yardsToGoal >= P.minYardsToGoal && !short) return 'prevent';
+  if (s.down >= C.sticks.fromDown && s.distance >= C.sticks.minDistance) return 'sticks';
+  return board.lead > 0 && board.lead <= C.killClock.scores && late(C.killClock.lateShare) ? 'killClock' : null;
 }
 
 /** The spot it plays on this snap and its call, or null: its own call stands. The package stays the coordinator's. */
-export function adSpotCall(s: Situation, board: AdBoard, base: Pick<GameConfig, 'defenseCaller'>, C: AdSpotConfig, call: DefenseCall, seed: number): { spot: AdSpotId; call: DefenseCall } | null {
-  const spot = adSpotOf(s, board, C), rand = drawer((seed ^ C.salt) >>> 0);
+export function adSpotCall(s: Situation, board: AdBoard, base: Pick<GameConfig, 'defenseCaller' | 'clock'>, C: AdSpotConfig, call: DefenseCall, seed: number): { spot: AdSpotId; call: DefenseCall } | null {
+  const spot = adSpotOf(s, board, C, base.clock.ai.lateSeconds), rand = drawer((seed ^ C.salt) >>> 0);
   if (!spot || rand() >= C.rules[spot].chance) return null;
   const R = C.rules[spot], coverage = pickWeighted(COVERAGE_TYPES.filter((c) => (R.calls[c] ?? 0) > 0), (c) => R.calls[c] ?? 0, rand()) ?? call.coverage;
   return { spot, call: { packageId: call.packageId, coverage, blitzers: rand() < R.blitz ? Math.max(1, base.defenseCaller.blitzers) : 0 } };
@@ -39,6 +42,6 @@ export function adSpotCall(s: Situation, board: AdBoard, base: Pick<GameConfig, 
 export function adSpotLayer(spot: AdSpotId, config: ResolvedConfig, setup: PlaySetup): DeepPartial<LayeredConfig> | null {
   const C = config.next.ad.spot;
   let out = adMoved(config, C.rules[spot].moves, 1);
-  if (spot === 'sticks') out = deepMerge(out, { defense: { zone: { underneathDepthYds: Math.max(C.sticks.minDepthYds, Math.min(C.sticks.maxDepthYds, setup.distance - C.sticks.shortYds)) } } });
+  if (spot === 'sticks') out = deepMerge(out, { defense: { zone: { underneathDepthYds: Math.min(C.sticks.maxDepthYds, setup.distance - C.sticks.shortYds) } } });
   return Object.keys(out).length ? out : null;
 }

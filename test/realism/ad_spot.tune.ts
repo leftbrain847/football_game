@@ -17,7 +17,7 @@ const SPOTS: Record<AdSpotId, (i: number) => { down: number; distance: number; y
   goal: (i) => ({ down: 1 + (i % 4), distance: 1 + (i % 3), yardsToGoal: 1 + (i % 3), board: { secondsLeft: null, lead: 0 } }),
   prevent: (i) => ({ down: 1 + (i % 3), distance: [10, 7, 4][i % 3]!, yardsToGoal: 40 + ((i * 17) % 40), board: { secondsLeft: 60, lead: -4 } }),
   killClock: (i) => ({ down: 1 + (i % 3), distance: [10, 7, 4][i % 3]!, yardsToGoal: 30 + ((i * 17) % 50), board: { secondsLeft: 120, lead: 4 } }),
-  sticks: (i) => ({ down: 3, distance: 7 + (i % 9), yardsToGoal: 25 + ((i * 17) % 50), board: { secondsLeft: null, lead: 0 } }),
+  sticks: (i) => ({ down: 3, distance: 8 + (i % 8), yardsToGoal: 25 + ((i * 17) % 50), board: { secondsLeft: null, lead: 0 } }),
 };
 it('the spot', { timeout: 7_200_000 }, () => {
   const snaps = Number(process.env.SNAPS ?? 300), state = leagueOf(1), teams = state.league.teams.map((t) => t.id), rows: string[] = [];
