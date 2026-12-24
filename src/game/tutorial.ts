@@ -26,7 +26,7 @@ import { DEFAULT_TWO_THUMBS, type TwoThumbsConfig } from './two_thumbs';
 
 export type LessonId = 'throw' | 'in' | 'read' | 'run' | DrillId;
 /** The Next gameplay drills (src/game/next_drills.ts). */
-export type DrillId = 'stumble' | 'pocket' | 'chain' | 'freeze' | 'highBall';
+export type DrillId = 'stumble' | 'pocket' | 'chain' | 'freeze' | 'highBall' | 'breakFree' | 'reach';
 
 export interface LessonConfig {
   id: LessonId;

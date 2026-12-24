@@ -2,15 +2,17 @@ import { describe, expect, it } from 'vitest';
 import { createPlay, step, type PlayerInput, type PlayState, type SimEvent } from '../../../engine/src';
 import { DEFAULT_TUTORIAL, drillsFor, drillsTile, lessonBase, lessonPlay, lessonVerdict, NEXT_DRILLS } from '../../../src/game';
 import { DEFAULT_DIFFICULTY, difficultyLayer } from '../../../src/game/difficulty';
-import { DEFAULT_NEXT_SETTINGS, NEXT_FEATURES } from '../../../src/game/next';
+import { DEFAULT_NEXT_SETTINGS, NEXT_FEATURES, nextLayers } from '../../../src/game/next';
 
 const ON = { on: true, off: [] };
 const LEVELS = DEFAULT_DIFFICULTY.levels.map((l) => l.id);
+/** Every ready Next feature, as the screen lays them over a drill when they are all on. */
+const allOn = nextLayers(ON);
 /** A drill alone, as the screen runs it (your difficulty on top), with a hand on the controls. */
-function play(id: string, hand: (s: PlayState) => PlayerInput[], opt: { seed?: number; level?: (typeof LEVELS)[number] } = {}) {
+function play(id: string, hand: (s: PlayState) => PlayerInput[], opt: { seed?: number; level?: (typeof LEVELS)[number] } = {}, more = allOn) {
   const t = { ...DEFAULT_TUTORIAL, lessons: NEXT_DRILLS.filter((d) => d.lesson.id === id).map((d) => d.lesson) };
   const axis = t.lessons[0]!.throwDrill ? 'pass' : 'run';
-  const { config, setup, lesson } = lessonPlay(t, 0, opt.level ? [difficultyLayer(lessonBase(t, 0), { run: opt.level, pass: opt.level }, axis, 'offense')] : []);
+  const { config, setup, lesson } = lessonPlay(t, 0, opt.level ? [difficultyLayer(lessonBase(t, 0), { run: opt.level, pass: opt.level }, axis, 'offense'), ...more] : more);
   let s = createPlay(config, opt.seed === undefined ? setup : { ...setup, seed: opt.seed });
   s = step(s, [{ type: 'callPlay', playId: lesson.playId }, { type: 'snap' }], config);
   const tape: SimEvent[] = [...s.events];
@@ -125,6 +127,32 @@ describe('the Next gameplay drills', () => {
     for (const level of LEVELS) {
       expect([level, play('highBall', hand('high'), { level }).verdict]).toEqual([level, 'pass']);
       for (const call of ['secure', 'run', null] as const) expect(play('highBall', hand(call), { level }).verdict).toBe('miss');
+    }
+  });
+
+  it('break free: a truck or a spin once he has you gets you out; waiting does not', () => {
+    const hand = (move: 'truck' | 'spin' | null, afterMs: number) => {
+      let held: number | null = null;
+      return (s: PlayState): PlayerInput[] => {
+        if (held === null && s.yac?.grip) held = s.timeMs;
+        return [{ type: 'steer', ...up() }, ...(move && held !== null && s.timeMs >= held + afterMs ? [{ type: 'move' as const, move, dir: 1 as const }] : [])];
+      };
+    };
+    for (const level of LEVELS) for (const more of [[], allOn]) {
+      for (const move of ['truck', 'spin'] as const) for (const after of [100, 300, 500]) expect([level, more.length, move, after, play('breakFree', hand(move, after), { level }, more).verdict]).toEqual([level, more.length, move, after, 'pass']);
+      expect(play('breakFree', hand(null, 0), { level }, more).verdict).toBe('miss');
+    }
+  });
+
+  it('reach: up near the line dives for it; just running in is not it', () => {
+    const hand = (from: number | null) => (s: PlayState): PlayerInput[] => {
+      const c = s.disks.find((d) => d.id === s.yac?.carrierId);
+      const left = c ? s.losY + 8 - c.pos.y : 99;
+      return [{ type: 'steer', ...up() }, ...(from !== null && left <= from ? [{ type: 'move' as const, move: 'truck' as const }] : [])];
+    };
+    for (const level of LEVELS) for (const more of [[], allOn]) {
+      for (const from of [0.8, 1.2]) expect([level, more.length, from, play('reach', hand(from), { level }, more).verdict]).toEqual([level, more.length, from, 'pass']);
+      expect(play('reach', hand(null), { level }, more).verdict).toBe('miss');
     }
   });
 

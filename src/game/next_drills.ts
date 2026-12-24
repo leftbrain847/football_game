@@ -37,6 +37,16 @@ export const wentUpForIt = (events: readonly SimEvent[]): boolean => {
   return said?.type === 'catchCall' && said.call === 'high' && events.some((e) => e.type === 'catch' && e.receiverId === said.receiverId);
 };
 
+/** A man had hold of him, and a move got him out. */
+export const brokeFree = (events: readonly SimEvent[]): boolean => {
+  const held = events.findIndex((e) => e.type === 'wrap');
+  return held >= 0 && events.slice(held + 1).some((e) => e.type === 'move' && e.outcome === 'beat');
+};
+/** He dived for the goal line and nobody brought him down short of it. */
+export const reachedIt = (events: readonly SimEvent[]): boolean => events.some((e) => e.type === 'reach' && e.line === 'goal') && !events.some((e) => e.type === 'tackle' || e.type === 'fumble');
+/** No glancing hits: the hit in these drills is the one they are about. */
+const NO_STUMBLE = { glance: 0, chance: 0, chanceBehind: 0, chanceDive: 0, minChance: 0, maxChance: 0 };
+
 /** A move that always beats the man closing on him: these drills teach the timing of the second one. */
 const SURE = { minChance: 1, maxChance: 1, window: { fromMs: 0, toMs: 900, slackMs: 1 } };
 
@@ -120,7 +130,7 @@ export const NEXT_DRILLS: readonly NextDrill[] = [
         defense: { speedMultiplier: 0.9, pursuitRangeYds: 8 },
         yac: { maxMs: 12000 },
         moves: { moves: { juke: SURE, spin: SURE, truck: SURE, stiffArm: SURE, hurdle: SURE } },
-        next: { bc: { enabled: true, chain: { chance: 1 }, stumble: { glance: 0, chance: 0, chanceBehind: 0, chanceDive: 0, minChance: 0, maxChance: 0 } } },
+        next: { bc: { enabled: true, chain: { chance: 1 }, stumble: NO_STUMBLE } },
       },
       onlyDot: null, passYds: null, jukePasses: false, throwDrill: false,
       passWhen: chainedTwo,
@@ -170,6 +180,54 @@ export const NEXT_DRILLS: readonly NextDrill[] = [
       },
       onlyDot: 'o1', passYds: null, jukePasses: false, throwDrill: true,
       passWhen: wentUpForIt,
+      ghost: false, thumbs: false, frameYds: null,
+    },
+  },
+  {
+    feature: 'tk',
+    lesson: {
+      id: 'breakFree',
+      title: 'Fight free',
+      step: 'Break out of a tackle',
+      hint: { touch: 'Run into him. The moment he has you, truck (↑) or spin (↙ or ↘) out of it', keys: 'Run into him. The moment he has you, truck (T) or spin (R) out of it' },
+      retry: 'Again. Wait until he has hold of you, then truck or spin at once',
+      carryHint: null,
+      playId: 'insideZone',
+      setup: { yardsToGoal: 30 },
+      layer: {
+        formation: { offenseCount: 2, receiverRoles: ['RB'], defenseCount: 1, defenseBands: [{ depthYds: 9, weight: 1 }] },
+        defense: { speedMultiplier: 0.9, pursuitRangeYds: 8 },
+        yac: { maxMs: 12000 },
+        moves: { moves: { spin: SURE, truck: SURE, stiffArm: SURE } },
+        // He always wraps, and holds long enough to answer; a move then always works, waiting it out never does.
+        next: {
+          tk: { enabled: true, grip: { holdMs: 1100, spreadMs: 0, perEdgeMs: 0, maxMs: 1100, escape: 0, perEdgeEscape: 0, maxEscape: 0, moveFactor: 1 } },
+          bc: { stumble: NO_STUMBLE },
+        },
+      },
+      onlyDot: null, passYds: null, jukePasses: false, throwDrill: false,
+      passWhen: brokeFree,
+      ghost: false, thumbs: false, frameYds: null,
+    },
+  },
+  {
+    feature: 'bc',
+    lesson: {
+      id: 'reach',
+      title: 'Reach for it',
+      step: 'Dive for the goal line',
+      hint: { touch: 'Run for the goal line. Just short of it, ↑ on the d-pad: he dives and reaches', keys: 'Run for the goal line. Just short of it, T: he dives and reaches' },
+      retry: 'Again. Wait until you are a step or two from the line, then ↑',
+      carryHint: null,
+      playId: 'insideZone',
+      setup: { yardsToGoal: 8 },
+      layer: {
+        formation: { offenseCount: 2, receiverRoles: ['RB'], defenseCount: 0 },
+        yac: { maxMs: 12000 },
+        next: { bc: { enabled: true } },
+      },
+      onlyDot: null, passYds: null, jukePasses: false, throwDrill: false,
+      passWhen: reachedIt,
       ghost: false, thumbs: false, frameYds: null,
     },
   },
