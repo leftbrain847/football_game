@@ -37,6 +37,9 @@ describe('the words', () => {
     expect(skyWords(W, 1, BASE)).toContain('mph into the throw');
     expect(skyWords({ ...W, towardDeg: 90 }, 0, BASE)).toContain('left to right');
     expect(skyWords({ ...W, towardDeg: 359 }, 0, BASE)).toContain('with the throw');
+    const own = { ...BASE, qb: { ...BASE.qb, wind: { speedYdsPerS: 5, towardDeg: 90, gustShare: 0, pushShare: 0.5 } } };
+    expect(skyWords(W, 0, own)).toBe(WEATHER_WORDS.sky.wind);
+    expect(slantOf({ ...W, sky: 'rain', towardDeg: 90 }, 0, own)).toBe(0);
     expect(skyWords({ ...W, sky: 'heat' }, 0, BASE)).toBe(WEATHER_WORDS.sky.heat);
   });
 });
@@ -57,7 +60,7 @@ describe('the drops', () => {
   });
   it('lean with a crosswind, the other way for the other team', () => {
     const across: GameSky = { sky: 'rain', strength: 1, towardDeg: 90 };
-    expect(slantOf(across, 0)).toBeCloseTo(PRECIP.slantMax);
-    expect(slantOf(across, 1)).toBeCloseTo(-PRECIP.slantMax);
+    expect(slantOf(across, 0, BASE)).toBeCloseTo(PRECIP.slantMax);
+    expect(slantOf(across, 1, BASE)).toBeCloseTo(-PRECIP.slantMax);
   });
 });

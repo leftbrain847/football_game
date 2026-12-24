@@ -235,7 +235,7 @@ import { controlAt, DEFAULT_CONTROL_PLACES, dropControl, picksUpOnLongPress, res
 import { loadRunRealism, runRealismPanel, saveRunRealism } from '../run_realism';
 import { runRealismLayer } from '../../game/run_realism';
 import { DEFAULT_NEXT_SETTINGS, nextHas, nextLayers } from '../../game/next';
-import { CLEAR_SKY, skyFor, skyLayers, skyWords, type GameSky } from '../../game/next/wx_weather';
+import { CLEAR_SKY, skyFor, skyLayers, skyWords, slantOf, type GameSky } from '../../game/next/wx_weather';
 import { drawPrecip } from './next/weather';
 import { luminance } from '../../game/team_paint';
 import { loadNext, nextPanel, saveNext } from './next/panel';
@@ -1184,8 +1184,10 @@ export function runGame(
   };
   let boardMemo: { look: typeof fieldLook; light: boolean } | null = null;
   const lightBoard = (): boolean => (boardMemo?.look === fieldLook ? boardMemo : (boardMemo = { look: fieldLook, light: luminance(drawnLook().venue.background) > 0.4 })).light;
-  // The weather in a line over the picker on a drive's first snap (the wind turns round with the ball); else empty.
-  const skyHint = (): string => (!watching && game.series.drive.plays === 0 ? skyWords(skyNow(), game.series.drive.offense, base) : '');
+  // The weather in a line over the picker until this drive's first hike under it (the wind turns round with the ball).
+  let skySaid = '';
+  const skyKey = (): string => `${game.seed}:${game.series.drive.offense}:${game.drives[game.series.drive.offense]}:${skyNow().sky}`;
+  const skyHint = (): string => (!watching && skyKey() !== skySaid ? skyWords(skyNow(), game.series.drive.offense, base) : '');
   // The tutorial's test setup: who plays each spot of the lessons (stored, so a scenario runs again).
   let testSetup = loadTestSetup(diffStore);
   // Play rep: the play, your side, the rep under way, the reps so far, the defense (offense side: which call it faces;
@@ -2424,7 +2426,7 @@ export function runGame(
     }
     hud.controls(hud.easeIn(easeMs, F.pickerRisePx, hud.defensePicker(`Defense · ${downAndDistance(d.down, d.distance, d.yardsToGoal)} · ${ballOn(d.yardsToGoal, away.abbreviation, home.abbreviation, sport.field.lengthYds)}`, cards, callDefense)));
     const sky = skyHint();
-    if (sky) hud.setHint(sky);
+    if (sky) hud.setHint(defPlays < C.hintPlays ? `Pick a defense · ${sky}` : sky);
     else hint('Pick a defense');
   }
 
@@ -2623,6 +2625,7 @@ export function runGame(
 
   function onSnapped(): void {
     snapMs = curr.snapTimeMs ?? curr.timeMs;
+    skySaid = skyKey();
     selectedId = null;
     stage = advance(stage, { type: 'snapped' });
     // The turn made before this snap holds from here. A thumb still on the stick or the seconds is done: lift it first.
@@ -3455,7 +3458,7 @@ export function runGame(
     const inPocket = !watching && yours() && momentOf(curr) === 'throw';
     const hidden = underRoutes(), rushed = rushNow();
     hud.drawDial(!hidden && (controlsOn || carrying) ? dialCentre() : null, thumb?.knob ?? turnTouch?.knob ?? null, T.dial.radiusPx, dpr(), carrying || !!turnTouch, pace.stick && !inPocket ? { innerR: T.dial.radiusPx * DEFAULT_STICK_PACE.innerShare, sprint: !!thumb && paceNow === 'sprint' } : null, inPocket ? POCKET_STICK_LOOK : DEFAULT_STICK_LOOK, C.pad);
-    drawPrecip(hud.overlay, skyNow(), np.offense, performance.now() / 1000, lightBoard());
+    drawPrecip(hud.overlay, skyNow(), slantOf(skyNow(), np.offense, base) * (flipDeg() ? -1 : 1), performance.now() / 1000, lightBoard());
     if (throwControl === 'sling') drawSlingRingNow(w, h, performance.now());
     if (dialOn() && !placing && !hidden) drawCameraDial(hud.overlay, cameraCentre(), PL.radiusPx.camera, camYaw, !!camTouch?.on, curr.phase === 'live');
     if (placing) drawPlacing(hud.overlay, shownPlaces(placesNow(), PL) as Record<ControlId, Vec>, PL.radiusPx, PL.labels, placing.drag?.id ?? null);

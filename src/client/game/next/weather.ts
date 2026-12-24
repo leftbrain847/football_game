@@ -1,12 +1,12 @@
 /** Rain and snow drawn over the field on the screen's 2D overlay (lane WX; src/game/next/wx_weather.ts says where every drop is). */
-import { dropAt, dropCount, PRECIP, slantOf, type GameSky } from '../../../game/next/wx_weather';
+import { dropAt, dropCount, PRECIP, type GameSky } from '../../../game/next/wx_weather';
 
-/** Draw this moment's rain or snow (`t` seconds). Nothing for any other sky. `light`: a light board, so the drops are dark. */
-export function drawPrecip(overlay: HTMLCanvasElement, sky: GameSky, offense: 0 | 1, t: number, light: boolean): void {
+/** Draw this moment's rain or snow (`t` seconds), leaning `slant`. Nothing for any other sky. `light`: a light board, so the drops are dark. */
+export function drawPrecip(overlay: HTMLCanvasElement, sky: GameSky, slant: number, t: number, light: boolean): void {
   if (sky.sky !== 'rain' && sky.sky !== 'snow') return;
   const x = overlay.getContext('2d'), w = overlay.clientWidth, h = overlay.clientHeight;
   if (!x || w <= 0 || h <= 0) return;
-  const slant = slantOf(sky, offense), layers = PRECIP[sky.sky], ink = light ? PRECIP.onLight : PRECIP.onDark;
+  const layers = PRECIP[sky.sky], ink = light ? PRECIP.onLight : PRECIP.onDark;
   x.save();
   x.strokeStyle = x.fillStyle = ink;
   x.lineCap = 'round';

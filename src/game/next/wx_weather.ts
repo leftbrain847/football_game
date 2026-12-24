@@ -28,7 +28,7 @@ export const WEATHER_WORDS = {
     rain: 'Rain: wet ball, slippery cuts',
     snow: 'Snow: slow feet, slow cuts',
     wind: 'Windy: long throws drift',
-    heat: 'Hot day: thin air, sweaty hands',
+    heat: 'Hot day: sweaty hands',
   },
   // Clockwise from downfield, a quarter turn each.
   wind: ['with the throw', 'left to right', 'into the throw', 'right to left'],
@@ -36,11 +36,12 @@ export const WEATHER_WORDS = {
 
 /**
  * The weather in one line for a snap by team `offense` ("Rain: wet ball, slippery cuts"; "Windy: long throws drift ·
- * 19 mph into the throw"). Directions are the passer's. Empty on a clear day.
+ * 19 mph into the throw"). Directions are the passer's. Empty on a clear day. The wind is the weather's own: a league
+ * whose rules set theirs keeps it, so nothing is said of it here.
  */
 export function skyWords(sky: GameSky, offense: 0 | 1, base: GameConfig): string {
   if (sky.sky === 'clear') return '';
-  const W = WEATHER_WORDS, mph = Math.round(base.next.wx.weather.effects[sky.sky].windYdsPerS * sky.strength * W.mphPerYdS);
+  const W = WEATHER_WORDS, mph = base.qb.wind ? 0 : Math.round(base.next.wx.weather.effects[sky.sky].windYdsPerS * sky.strength * W.mphPerYdS);
   if (mph < W.sayWindMph) return W.sky[sky.sky];
   const deg = (sky.towardDeg + (offense === 1 ? 180 : 0)) % 360;
   return `${W.sky[sky.sky]} · ${mph} mph ${W.wind[Math.round(deg / 90) % 4]}`;
@@ -92,8 +93,8 @@ export const dropCount = (l: PrecipLayer, strength: number, w: number, h: number
   Math.min(PRECIP.maxDrops, Math.round((l.density * strength * w * h) / 100_000));
 
 /** The rain's lean on the screen: the wind across it (the passer's right is the screen's right on your ball). */
-export const slantOf = (sky: GameSky, offense: 0 | 1): number =>
-  PRECIP.slantMax * sky.strength * Math.sin(((sky.towardDeg + (offense === 1 ? 180 : 0)) * Math.PI) / 180);
+export const slantOf = (sky: GameSky, offense: 0 | 1, base: Pick<GameConfig, 'qb'>): number =>
+  base.qb.wind ? 0 : PRECIP.slantMax * sky.strength * Math.sin(((sky.towardDeg + (offense === 1 ? 180 : 0)) * Math.PI) / 180);
 
 /** Where drop `i` of a layer is after `t` seconds on a `w` by `h` screen (its lower end). */
 export function dropAt(l: PrecipLayer, layer: number, i: number, t: number, w: number, h: number, slant: number): { x: number; y: number } {

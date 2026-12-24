@@ -1,6 +1,6 @@
 /** Weather (lane WX, `next.wx.weather`): off is today's play bit for bit; on, a sky does what it says and replays. */
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_GAME_CONFIG, defenseLayer, callDefense, deepMerge, diskParams, resolveConfig, runPlay, type DeepPartial, type GameConfig, type LayeredConfig, type PlaySetup, type ResolvedConfig, type SimEvent } from '../src';
+import { createPlay, tackled, DEFAULT_GAME_CONFIG, defenseLayer, callDefense, deepMerge, diskParams, resolveConfig, runPlay, type DeepPartial, type GameConfig, type LayeredConfig, type PlaySetup, type ResolvedConfig, type SimEvent } from '../src';
 import { DEFAULT_NEXT_WEATHER, SKIES } from '../src/config/next/wx_weather';
 import { CLEAR_SKY, gameSky, weatherLayer, wetBallFactor, type GameSky } from '../src/sim/next/wx_weather';
 
@@ -73,6 +73,16 @@ describe('on', () => {
     }
     expect(wetBallFactor(at(RAIN))).toBeCloseTo(1 + DEFAULT_NEXT_WEATHER.effects.rain.fumble);
     expect(wetBallFactor(at({ ...RAIN, sky: 'wind' }))).toBe(1);
+  });
+  it('a wet ball comes loose more often on the same tackles', () => {
+    const loose = (g: GameSky): number => {
+      const c = resolveConfig(D, ON, weatherLayer(g, 0, D), { yac: { fumbles: { chancePerTackle: 0.3 } } });
+      const s = createPlay(c, SNAPS[0]!.setup), carrier = s.disks.find((d) => d.id === 'o1')!, by = s.disks.find((d) => d.side === 'defense')!;
+      let n = 0;
+      for (let rng = 0; rng < 400; rng++) if (tackled({ ...s, rng }, carrier, by, c).events.some((e) => e.type === 'fumble')) n++;
+      return n;
+    };
+    expect(loose(RAIN)).toBeGreaterThan(loose(CLEAR_SKY) * 1.3);
   });
   it('the wind turns round with the ball, and a league that sets its own wind or flight keeps it', () => {
     const g: GameSky = { sky: 'wind', strength: 1, towardDeg: 300 };
