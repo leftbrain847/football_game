@@ -1,9 +1,18 @@
-/* Where the between-plays cards sit (./deck.ts): upright under the score bug, over the empty top of the field and clear of
-   the picker; held sideways along the top of the field, left of the picker's panel and between the corner buttons. */
-.bp-deck { position: absolute; z-index: 2; left: 10px; right: 10px; top: calc(var(--g-top) + 52px); display: flex; justify-content: center; pointer-events: none; }
+/* Where the between-plays cards sit (./deck.ts): upright under the score bug and the corner buttons, clear of the picker; held sideways along the top of the field, left of the picker's panel and between the corner buttons. */
+.bp-deck { position: absolute; z-index: 2; left: 10px; right: 10px; top: calc(var(--g-top) + 74px); display: flex; container-type: inline-size; justify-content: center; pointer-events: none; }
 .bp-deck:empty { display: none; }
 .bp-deck > * { flex: 0 1 420px; min-width: 0; }
+/* The hint line shares that place: "Pick a defense" waits for the card (the picker's own title says it too). */
+.game:has(.bp-deck > *) .hud-hint { visibility: hidden; }
 .game:is(.replaying, .cam-adjust-on) .bp-deck { visibility: hidden; }
 @media (orientation: landscape) and (max-height: 560px) {
   .bp-deck { left: calc(max(8px, var(--safe-l)) + 56px); right: calc(var(--g-panel) + 12px); top: var(--g-top); justify-content: flex-start; }
+  /* Beside the open panel there is room for the result and the numbers, or for two lines of advice, not for the small print. */
+  @container (max-width: 480px) {
+    .bp-deck .ds-drive { grid-template-columns: minmax(0, 1fr) auto; }
+    .bp-deck .ds-drive .ds-detail { display: none; }
+    .bp-deck .ds-drive .ds-title.ds-long { font-size: 14px; }
+    .bp-deck .mu-card { max-height: 76px; }
+    .bp-deck .mu-line { -webkit-line-clamp: 2; line-clamp: 2; }
+  }
 }

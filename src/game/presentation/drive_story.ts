@@ -290,7 +290,8 @@ export function driveCard(story: DriveStory, end: DriveEnd = {}, c: DriveStoryCo
     ...(time === null ? [] : [{ value: time, label: W.possession }]),
   ];
   const detail = [
-    `${count(runs, W.runs)} · ${count(passes, W.passes)} · ${count(firstDowns, W.firstDowns)}`,
+    // What there was none of is left out.
+    ([[runs, W.runs], [passes, W.passes], [firstDowns, W.firstDowns]] as const).filter(([n]) => n > 0).map(([n, w]) => count(n, w)).join(' · '),
     ...(biggest ? [fill(W.biggest, { yards: biggest.yards, kind: W.kinds[biggest.kind] })] : []),
   ];
   return { team: drive.offense, result, label: W.drive[drive.offense], title: W.results[result], plays, yards, time, runs, passes, firstDowns, biggest, stats, detail };
