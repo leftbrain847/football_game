@@ -5,8 +5,8 @@
  * concept and how deep it attacks, which side of your formation it went to, and whether it worked. Before the next snap
  * it reads that film (`adRead`): how far your calls in spots like this one sit from what anyone would call there. The
  * further, and the more snaps it has, the more often it swaps its coordinator's call for one that holds what you lean
- * on (`adCall`), and the harder it keys on it (`adLayer`). Every key is a trade: a defense sitting on the run bites on
- * the fake, one squatting on your short stuff leaves the window behind it, one shading your side is light on the other.
+ * on (`adCall`), and the harder it keys on it (`adLayer`). Every key is a trade: a defense sitting on the run is
+ * open behind it, one sitting on a throw is light and late against a run, one shading your side is thin on the other.
  *
  * It is never told the play you have called for this snap: nothing here takes it. Pure and seeded: same film, same
  * snap, same answer, however often you change your play at the line.
@@ -15,7 +15,7 @@ import type { CoverageType } from '../../config/defense';
 import { COVERAGE_TYPES } from '../../config/defense';
 import type { GameConfig, LayeredConfig, ResolvedConfig } from '../../config/game';
 import { AD_KINDS, type AdKind, type AdLearnConfig } from '../../config/next/ad_learn';
-import type { DefenseCall } from '../../config/plays';
+import type { DefenseCall, ReceiverSlot } from '../../config/plays';
 import * as det from '../../math/det';
 import { atPath, deepMerge, type DeepPartial } from '../../math/merge';
 import { pickWeighted } from '../../math/pickWeighted';
@@ -23,7 +23,7 @@ import { drawer } from '../../math/rng';
 import { yardageBand } from '../../series/callers';
 import type { PlaySetup } from '../createPlay';
 import { presnapSpots } from '../createPlay';
-import { strongSideOf } from '../playbook';
+import { slotsOf, strongSideOf } from '../playbook';
 import type { PlayState, SimEvent, Situation } from '../state';
 
 /** One of your snaps as the other sideline saw it. Plain JSON. */
@@ -34,6 +34,10 @@ export interface AdSnap {
   concept: string;
   /** Where the ball went against your formation: 1 the strong side (the tight end's), −1 the weak side, 0 the middle or nowhere. */
   side: -1 | 0 | 1;
+  /** Who the ball was thrown to, by his spot in the formation (null: no throw). */
+  to: ReceiverSlot | null;
+  /** The passer kept it and ran. */
+  ran: boolean;
   yards: number;
 }
 
@@ -76,6 +80,8 @@ export function adSnapOf(end: PlayState, events: readonly SimEvent[], setup: Pic
     kind: end.call.type === 'run' ? 'run' : end.call.fake ? 'fake' : depth,
     concept: playId,
     side: off > wide ? 1 : off < -wide ? -1 : 0,
+    to: thrown?.type === 'throw' ? (slotsOf(home)[thrown.receiverId] ?? null) : null,
+    ran: !run && events.some((e) => e.type === 'scramble'),
     yards: Math.round(res.yards * 10) / 10,
   };
 }
