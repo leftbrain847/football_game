@@ -10,6 +10,11 @@
 - 22:00 #445 went red on the areas check (game screen notes missing for the switch); notes added, main merged, one push.
 - 22:15 Extra item on `cv-plaster`: zones slide with a passer on the move and plaster their men (boots 5.8 to 4.5 yards). First review FAIL (the charge read the live passer, and leaned off him), fixed with tests. TQ's worst habit (slants to the slot at 2.5 s) is 43 yards off, 13 on, six zone calls.
 - Tried and dropped: the man who has the target chasing the ball past his range (no measurable change once the rest was in).
+- 22:33 Pushed `cv-for_all_features`: this lane's finished work as one commit on lane IN's branch, for the test page.
+- 22:52 Third review of `cv-plaster` FAIL (men let go of a deep receiver with the ball in the air), fixed; the goal line leaked with the switch on (two deep 42% touchdowns against 37%), fixed.
+- Watched it in the real page (390x844, quick play): no errors, the safeties move 3 to 4 yards with the drift.
+- Can't cancel superseded CI runs from here (403).
 
 ## Questions
 - The engine's `defense.match.launchShift` (zones slide with a passer on the move) has never done anything: `launchShiftOf` looks for the passer in a list `eligibleOf` has already taken him out of, so the slide is always 0 (3.3 yards on a boot when he is in it). Fixing it for every game moves goldens. Recommendation: fix it with the next golden re-pin. Default taken: left alone; only this lane's switch slides.
+- Should the screen show that your drift moves the zones (a short cue or a line in Learn to play)? Recommendation: yes, a lesson line once the switch is on by default. Default taken: nothing drawn.

@@ -1,7 +1,7 @@
 import type { ResolvedConfig } from '../../config/game';
 import * as det from '../../math/det';
 import { clamp, type Vec } from '../../math/vec';
-import { longestReactMs, reactionDelayOf } from '../defenseRoles';
+import { depthScale, longestReactMs, reactionDelayOf } from '../defenseRoles';
 import { ratingFactor } from '../ratings';
 import { holder, isActiveDefender, type Assignment, type Observation, type PlayState, type Stone } from '../state';
 
@@ -85,6 +85,8 @@ export function planEyes(state: PlayState, seen: Observation, assignments: Recor
   const qb = holder(state);
   // Thrown: each man keeps leaning as he was until he sees it (`sawThrow`): the throw itself is no tell.
   if (!qb || !from) return { lean: new Map(Object.entries(state.defense.cv?.lean ?? {})), jump: state.defense.cv?.jump ?? {}, looks };
+  // Near the goal the zones are packed in, and a lean shrinks with them (`defense.compress`).
+  const packed = depthScale(state.losY, config);
   for (const d of state.disks) {
     const a = assignments[d.id];
     if (!a || a.type !== 'zone' || !isActiveDefender(d) || steered?.(d.id)) continue;
@@ -93,7 +95,7 @@ export function planEyes(state: PlayState, seen: Observation, assignments: Recor
     // A glance at a receiver moves nobody at once; shoulders do.
     const notice = typeof look.at === 'number' ? 0 : E.noticeMs;
     const share = clamp((look.heldMs - notice) / Math.max(1, E.stareMs - notice), 0, 1);
-    const most = (a.deep ? E.deepLeanYds : E.leanYds) * share;
+    const most = (a.deep ? E.deepLeanYds : E.leanYds) * share * packed;
     if (typeof look.at === 'number') {
       // The far side comes over; the men already on that side stay home and wait for the throw.
       if (most > 0 && (d.pos.x - from.x) * look.at < E.homeYds) lean.set(d.id, { x: look.at * most, y: 0 });

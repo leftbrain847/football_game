@@ -2,6 +2,7 @@ import type { ResolvedConfig } from '../../config/game';
 import * as det from '../../math/det';
 import { clamp, length, type Vec } from '../../math/vec';
 import { depthScale } from '../defenseRoles';
+import { fieldLength } from '../field';
 import { compareIds, isActiveDefender, passerOf, type Assignment, type Observation, type PlayState, type Stone } from '../state';
 import type { SteerCommand } from '../steering';
 import { breakBase, eyesOn, lateFactor, planEyes, sawThrow, type Look } from './cv_eyes';
@@ -165,8 +166,9 @@ export function planZones(state: PlayState, seen: Observation, assignments: Reco
     memory.has[d.id] = id;
   });
   // A vertical they can't take is run with underneath, and stays so until he breaks it off.
-  const carry = new Set<string>();
-  for (const r of seen.offense) if (!manned.has(r.id) && !taken.has(r.id) && runsDeep(r, state.losY, config) && r.pos.y <= past + M.carryToYds) carry.add(r.id);
+  // Let go once he is well past everybody short (`carryToYds`), but never with the throw up, nor with nobody deep at all.
+  const carry = new Set<string>(), thrown = all.ball.status !== 'held';
+  for (const r of seen.offense) if (!manned.has(r.id) && !taken.has(r.id) && runsDeep(r, state.losY, config) && (deep.length === 0 || r.pos.y <= past + M.carryToYds || (thrown && ran.includes(r.id)))) carry.add(r.id);
   const loose = new Map<string, string[]>();
   const over = new Set(deep.map(({ d }) => has.get(d.id)));
   for (const r of deepMen) {
@@ -245,7 +247,9 @@ function run(d: Stone, spot: Vec, vel: Vec, speed: number, config: ResolvedConfi
  */
 function deepCommand(d: Stone, a: ZoneAssignment, plan: ZonePlan, seen: Observation, state: PlayState, speed: number, config: ResolvedConfig): SteerCommand {
   const M = config.next.cv.match, z = config.defense.zone;
-  const top = (r: Seen): number => now(r, seen, state).y + z.deepCushionYds + Math.max(0, r.vel.y) * z.deepBailS;
+  // Never past the end line's edge: nobody can catch it behind him there, so near the goal he sits in front of it.
+  const last = fieldLength(config.sport) - M.endLineYds;
+  const top = (r: Seen): number => Math.min(last, now(r, seen, state).y + z.deepCushionYds + Math.max(0, r.vel.y) * z.deepBailS);
   const find = (id: string): Seen | undefined => seen.offense.find((o) => o.id === id);
   const id = plan.has.get(d.id), mine = id ? find(id) : undefined;
   const loose = (plan.loose.get(d.id) ?? []).map(find).filter((r): r is Seen => r !== undefined);
