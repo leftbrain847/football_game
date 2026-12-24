@@ -114,7 +114,7 @@ export function popUp(state: PlayState, config: ResolvedConfig): { state: PlaySt
       rng: far.state,
       ball: { ...ball, from: { ...ball.to }, to, launchMs: state.timeMs, arriveMs, tip: true },
       // It goes up from where it was hit.
-      ...(state.catchDraw ? { catchDraw: { launchMs: state.timeMs, yds: state.catchDraw.yds, reach: null, tipYds: state.catchDraw.yds } } : {}),
+      ...(state.catchDraw ? { catchDraw: { launchMs: state.timeMs, yds: state.catchDraw.yds, bend: state.catchDraw.bend, reach: null, tipYds: state.catchDraw.yds } } : {}),
       catchFor: { launchMs: state.timeMs, id: receiverOf(state) },
       events: [...state.events, { type: 'tip', at: { ...ball.to }, to, arriveMs, timeMs: state.timeMs }],
     },

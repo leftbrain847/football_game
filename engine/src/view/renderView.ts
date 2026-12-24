@@ -90,7 +90,7 @@ function ballView(state: PlayState, config: ResolvedConfig): BallView {
   const ball = state.ball;
   const pos = ballPosition(state) ?? { x: state.spotX, y: state.losY };
   if (ball.status === 'held') return { status: 'held', pos: { ...pos }, height: b.carryYds, carrierId: ball.carrierId };
-  if (ball.status === 'dead') return { status: 'dead', pos: { ...pos }, height: b.groundYds, carrierId: null };
+  if (ball.status === 'dead') return { status: 'dead', pos: { ...drawnBallPos(state, pos) }, height: b.groundYds, carrierId: null };
   // A pass: a parabola from the hand to the catch point, peaking at g·T²/8 over the straight line.
   const flightS = Math.max(1e-6, (ball.arriveMs - ball.launchMs) / 1000);
   const t = Math.min(1, Math.max(0, (state.timeMs - ball.launchMs) / (ball.arriveMs - ball.launchMs)));
@@ -100,7 +100,7 @@ function ballView(state: PlayState, config: ResolvedConfig): BallView {
   // Catch types (`next.ct`): the arc ends where he means to take it.
   const end = drawnMeetYds(state) ?? b.catchYds;
   const height = from + (end - from) * t + 4 * apex * t * (1 - t);
-  return { status: 'inFlight', pos: { ...drawnBallPos(state, pos, config) }, height, carrierId: null };
+  return { status: 'inFlight', pos: { ...drawnBallPos(state, pos) }, height, carrierId: null };
 }
 
 /** The renderer's view of a play state: per-player pose and action, the ball in 3D, the play type and this step's events. */
