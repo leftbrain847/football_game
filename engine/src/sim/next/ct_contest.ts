@@ -23,7 +23,7 @@ const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.m
 /** The receiver's order while the pass comes down: to the ball, timed to meet it; `null` = his route is good (or the feature is off). */
 export function trackCommand(state: PlayState, config: ResolvedConfig): { id: string; cmd: SteerCommand } | null {
   const ball = state.ball;
-  if (!config.next.ct.enabled || state.phase !== 'live' || ball.status !== 'inFlight' || ball.lateral || config.resolution.winner === 'nearest') return null;
+  if (!config.next.ct.enabled || state.phase !== 'live' || ball.status !== 'inFlight' || ball.lateral || state.loose || config.resolution.winner === 'nearest') return null;
   const T = config.next.ct.track, left = ball.arriveMs - state.timeMs;
   const me = diskOf(state.disks, receiverOf(state));
   if (!me || left <= 0 || state.timeMs < ball.launchMs || (left > T.fromMs && !ball.tip)) return null;
