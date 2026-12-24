@@ -19,7 +19,9 @@ import { goalLineY } from '../field';
 import { ratingDelta } from '../ratings';
 import { diskOf, type CarryGrip, type CarryState, type PlayState, type Stone } from '../state';
 import type { TackleStyle } from '../yac';
+import { stumbleOf } from './bc_stumble';
 import { hitPower, jarFactor } from './tk_hit';
+import { trips } from './tk_trip';
 
 /** Brings him down now (`tackled` in sim/yac.ts), handed in so the two files don't import each other. */
 type Down = (state: PlayState, carrier: Stone, tackler: Stone, config: ResolvedConfig, style: TackleStyle, fumbleFactor: number) => PlayState;
@@ -50,13 +52,18 @@ export const escapeChance = (edge: number, G: TkGripConfig): number => clamp(G.e
 
 /**
  * A tackle has landed: down at once, or wrapped and dragging. Only a wrap by a free man on his feet can be dragged; a big
- * hit, a dive and an arm out of a block go as before. One roll for how long he stays up, one for whether he'd tear loose.
+ * hit and an arm out of a block go as before; a dive may only trip him (`tk_trip.ts`; `stretch`: how far past his arms he had to go, 0–1). One roll for how long he stays up, one for whether he'd tear loose.
  */
-export function gripOrDown(state: PlayState, carrier: Stone, tackler: Stone, config: ResolvedConfig, style: TackleStyle, free: boolean, down: Down): PlayState {
+export function gripOrDown(state: PlayState, carrier: Stone, tackler: Stone, config: ResolvedConfig, style: TackleStyle, free: boolean, down: Down, stretch = 0): PlayState {
   const G = config.next.tk.grip;
   const wrapJar = config.next.tk.hit.wrapJar;
   if (style === 'hit') return bigHit(state, carrier, tackler, config, hitPower(tackler, carrier, config), down);
-  if (!state.yac || !free || style !== 'wrap') return down(state, carrier, tackler, config, style, style === 'wrap' ? wrapJar : 1);
+  if (style === 'dive' && state.yac && free) {
+    const t = trips(state, carrier, tackler, stretch, config);
+    return t.tripped ? t.state : down(t.state, carrier, tackler, config, 'dive', 1);
+  }
+  // Off balance already, he has nothing to drag with.
+  if (!state.yac || !free || style !== 'wrap' || stumbleOf(state, carrier.id)) return down(state, carrier, tackler, config, style, style === 'wrap' ? wrapJar : 1);
   const edge = gripEdge(carrier, tackler, config);
   const a = nextFloat(state.rng);
   const holdMs = Math.min(G.maxMs, G.holdMs + G.perEdgeMs * edge + G.spreadMs * (2 * a.value - 1));
@@ -91,7 +98,7 @@ export function bigHit(state: PlayState, carrier: Stone, tackler: Stone, config:
 }
 
 /** Say more on the play's tackle. */
-const tag = (s: PlayState, more: { hit?: number; helperIds?: string[] }): PlayState => ({ ...s, events: s.events.map((e) => (e.type === 'tackle' ? { ...e, ...more } : e)) });
+const tag = (s: PlayState, more: { hit?: number; helperIds?: string[] }): PlayState => ({ ...s, events: s.events.map((e) => (e.type === 'tackle' ? { ...e, ...more } : e.type === 'fumble' && more.hit !== undefined ? { ...e, hit: more.hit } : e)) });
 
 /** Speed share for a held carrier: from the speed he was hit at down to the hold's, over `biteMs`. */
 export function gripSpeed(grip: CarryGrip, now: number, config: ResolvedConfig): number {
@@ -159,7 +166,7 @@ export function gripTick(state: PlayState, config: ResolvedConfig, down: Down): 
   const holders = kept.map((h) => ({ id: h.id, at: closeIn(h.at, r + sizeOf(config, diskOf(state.disks, h.id)!), (G.closeYps * config.sim.tickMs) / 1000) }));
   const events = [...state.events];
   // The hardest anyone joining hits him: enough, and that ends it.
-  let finish = 0;
+  let finish = 0, finisher: string | null = null;
   for (const d of state.disks) {
     if (holders.length >= G.maxHolders) break;
     if (d.side !== 'defense' || d.dormant || stunned(d) || holders.some((h) => h.id === d.id)) continue;
@@ -167,7 +174,8 @@ export function gripTick(state: PlayState, config: ResolvedConfig, down: Down): 
     const at = { x: d.pos.x - carrier.pos.x, y: d.pos.y - carrier.pos.y };
     if (det.hypot(at.x, at.y) > r + sizeOf(config, d) + G.helpReachYds) continue;
     holders.push({ id: d.id, at });
-    finish = Math.max(finish, hitPower(d, carrier, config));
+    const p = hitPower(d, carrier, config);
+    if (p > finish) (finish = p), (finisher = d.id);
     events.push({ type: 'wrap', tacklerId: d.id, carrierId: carrier.id, holders: holders.length, timeMs: now });
   }
   const joined = holders.length > kept.length;
@@ -199,7 +207,8 @@ export function gripTick(state: PlayState, config: ResolvedConfig, down: Down): 
       events: [...events, { type: 'brokenTackle', defenderId: first.id, timeMs: now }],
     };
   }
-  return finishHeld(s, first, config, down, finished ? finish : null);
+  // The man whose hit ended it has the tackle; the men who held him up for it helped.
+  return finished ? finishHeld(s, diskOf(disks, finisher!)!, config, down, finish) : finishHeld(s, first, config, down);
 }
 
 /**

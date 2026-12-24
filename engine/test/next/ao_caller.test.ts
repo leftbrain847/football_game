@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { AO_MODES, aoBook, aoCall, aoMode, aoWeights, callOffense, DEFAULT_GAME_CONFIG, openingScript, readDefense, type AoPlay, type AoSnap, type AoView, type CoverageType } from '../../src';
+import { AO_MODES, aoChecks, aoLook, aoBite, aoBook, aoCall, aoMode, aoWeights, callOffense, COVERAGE_TYPES, createPlay, DEFAULT_GAME_CONFIG, defenseLayer, habitEdges, matchupEdges, openingScript, readDefense, type AoMan, type AoPlay, resolveConfig, type AoSnap, type AoView, type PlayState, type CoverageType, type ReceiverSlot, aoKickNow } from '../../src';
 import { DEFAULT_NEXT_AO as C } from '../../src/config/next/ao';
 
 const base = DEFAULT_GAME_CONFIG, D = base.defenseCaller;
 const book = (distance = 10): AoPlay[] => aoBook(base.plays.entries, distance, base.offenseCaller, D);
-const view = (over: Partial<AoView> = {}): AoView => ({ seed: 7, gameSeed: 3, down: 1, distance: 10, yardsToGoal: 70, lead: 0, clock: null, suddenChange: false, history: [], ...over });
+const view = (over: Partial<AoView> = {}): AoView => ({ seed: 7, gameSeed: 3, down: 1, distance: 10, yardsToGoal: 70, lead: 0, clock: null, kicks: true, drivePlays: 3, suddenChange: false, history: [], ...over });
 const snap = (id: string, coverage: CoverageType, over: Partial<AoSnap> = {}): AoSnap => {
   const p = book().find((x) => x.id === id)!;
   return { id, key: id, kind: p.kind, ...(p.depth ? { depth: p.depth } : {}), coverage, blitzers: 0, down: 1, distance: 10, yards: 4, epa: 0, ...over };
@@ -35,12 +35,14 @@ describe('smarter offense: the caller', () => {
   });
   it('reads your habits: man and run blitzes are punished with what beats them', () => {
     const quiet = seen('zone');
-    expect(share(view({ history: seen('man') }), (p) => p.id === 'fourVerticals')).toBeGreaterThan(share(view({ history: quiet }), (p) => p.id === 'fourVerticals') * 1.5);
+    // Man's worst matchups in the table: the drive concept and four verticals.
+    const beatsMan = (p: AoPlay): boolean => p.id === 'drive' || p.id === 'fourVerticals';
+    expect(share(view({ history: seen('man') }), beatsMan)).toBeGreaterThan(share(view({ history: quiet }), beatsMan) * 1.5);
     expect(share(view({ history: seen('runBlitz') }), (p) => p.kind === 'run')).toBeLessThan(share(view({ history: quiet }), (p) => p.kind === 'run') * 0.8);
   });
   it('knows nothing before a snap is seen, and believes recent snaps and like distances most', () => {
-    const none = readDefense(view(), C, D);
-    expect(none.coverage).toEqual(none.usual);
+    expect(readDefense(view(), C, D).sure).toBe(0);
+    expect(habitEdges(book(), readDefense(view(), C, D), C).every((e) => e === 0 || Object.is(e, -0))).toBe(true);
     const old = readDefense(view({ history: [...seen('man'), ...seen('cover3')] }), C, D);
     expect(old.coverage.cover3).toBeGreaterThan(old.coverage.man);
     const third = seen('man').map((h) => ({ ...h, distance: 1 }));
@@ -74,6 +76,10 @@ describe('smarter offense: the caller', () => {
     expect(aoMode(view({ history: h, down: 2, distance: 1, yardsToGoal: 45 }), C)).toBe('shot');
     expect(aoMode(view({ history: h, suddenChange: true, yardsToGoal: 45 }), C)).toBe('shot');
     expect(aoMode(view({ history: h, down: 2, distance: 1, yardsToGoal: 90 }), C)).toBe('normal');
+    // A big gain counts on its own drive only.
+    const big = [...h.slice(0, -1), snap('drive', 'zone', { yards: 30 })];
+    expect(aoMode(view({ history: big, yardsToGoal: 45 }), C)).toBe('shot');
+    expect(aoMode(view({ history: big, yardsToGoal: 45, drivePlays: 0 }), C)).toBe('normal');
     expect(aoMode(view({ history: [...h, snap('fourVerticals', 'zone')], down: 2, distance: 1, yardsToGoal: 45 }), C)).toBe('normal');
     const deep = (p: AoPlay): boolean => p.depth === 'deep';
     expect(share(view({ history: h, down: 2, distance: 2, yardsToGoal: 45 }), deep)).toBeGreaterThan(share(view({ history: h, down: 2, distance: 2, yardsToGoal: 90 }), deep) * 2);
@@ -85,8 +91,13 @@ describe('smarter offense: the caller', () => {
     expect(share(v(30, { clock: clock(30, { timeouts: 0 }) }), (p) => p.depth === 'deep')).toBeGreaterThan(share(v(115, { yardsToGoal: 30 }), (p) => p.depth === 'deep') * 2);
     expect(aoMode(v(5), C)).toBe('lastPlay');
     expect(share(v(5), (p) => p.depth === 'deep')).toBeCloseTo(1, 10);
-    // Down three in range, a field goal will do: no heave.
-    expect(aoMode(v(5, { lead: -3, yardsToGoal: 25 }), C)).toBe('twoMinute');
+    // No kick follows a snap (it kicks on the last down only): in range with one play left it still goes deep.
+    expect(aoMode(v(5, { lead: -3, yardsToGoal: 25 }), C)).toBe('lastPlay');
+    // Down three with a kicker, a few yards will do; without one it needs them all.
+    const three = (kicks: boolean): number => share(v(50, { lead: -3, yardsToGoal: 45, kicks, clock: clock(50, { timeouts: 1 }) }), (p) => p.depth === 'deep');
+    expect(three(false)).toBeGreaterThan(three(true) * 1.5);
+    // Seconds left at the goal line: throw, whatever timeouts it has.
+    for (const yardsToGoal of [3, 10]) expect(share(v(2, { yardsToGoal, down: 2, distance: Math.min(yardsToGoal, 1) }), (p) => p.kind === 'run')).toBeLessThan(0.25);
     // Before halftime only with a score in reach.
     const first = clock(60, { secondHalf: false, game: 660 });
     expect(aoMode(view({ history: h, lead: 10, clock: first, yardsToGoal: 60 }), C)).toBe('twoMinute');
@@ -96,6 +107,58 @@ describe('smarter offense: the caller', () => {
     const h = seen('zone'), v = view({ history: h, lead: 4, clock: clock(100) });
     expect(aoMode(v, C)).toBe('milk');
     expect(share(v, (p) => p.kind === 'run')).toBeGreaterThan(share(view({ history: h, lead: 4 }), (p) => p.kind === 'run'));
-    expect(share({ ...v, down: 3, distance: 9 }, (p) => p.kind === 'pass')).toBeGreaterThan(share({ ...v, down: 2, distance: 9 }, (p) => p.kind === 'pass'));
+    const pass = (p: AoPlay): boolean => p.kind === 'pass';
+    for (const down of [3, 4]) expect(share({ ...v, down, distance: 12 }, pass)).toBeCloseTo(share(view({ history: h, down, distance: 12 }), pass), 10);
+  });
+  it('throws at the weak man, and keeps going back to whoever is winning today', () => {
+    const h = seen('zone'), man = (slot: ReceiverSlot, weak = 0, star = 0): AoMan => ({ slot, id: slot, weak, star }), all = (h: number, z = 0): AoMan[] => [man('X'), man('Z', 0, z), man('Y'), man('H', h), man('RB')];
+    // A weak man in the slot: stick. A star at Z: the drive concept.
+    const stick = (p: AoPlay): boolean => p.id === 'stick', drive = (p: AoPlay): boolean => p.id === 'drive';
+    expect(share(view({ history: h, men: all(1) }), stick)).toBeGreaterThan(share(view({ history: h, men: all(0) }), stick) * 1.5);
+    expect(share(view({ history: h, men: all(0, 1) }), drive)).toBeGreaterThan(share(view({ history: h, men: all(0) }), drive) * 1.5);
+    expect(share(view({ history: h, men: all(-1) }), stick)).toBeLessThan(share(view({ history: h, men: all(0) }), stick));
+    const thrown = (epa: number): AoSnap[] => h.map((x) => (x.kind === 'pass' ? { ...x, target: 'Z', epa: 0 } : x)).map((x, i) => (x.target && i % 2 ? { ...x, epa } : x));
+    expect(share(view({ history: thrown(2), men: all(0) }), (p) => p.id === 'drive')).toBeGreaterThan(share(view({ history: thrown(-2), men: all(0) }), (p) => p.id === 'drive'));
+  });
+  it('a pass nobody measured shares its throws down its reads', () => {
+    const p: AoPlay = { id: 'x', key: '', kind: 'pass', depth: 'short', reads: ['H', 'X'], prior: 1 }, men: AoMan[] = [{ slot: 'H', id: 'h', weak: 0, star: 0 }, { slot: 'X', id: 'x', weak: 0, star: 0 }];
+    const history = [{ ...snap('stick', 'zone'), target: 'h', epa: 2 }], [pass, run] = matchupEdges([p, { ...p, kind: 'run' }], { men, history }, C);
+    expect(pass).toBeCloseTo((C.readShare[0]! * C.matchup.results * 2) / (1 + C.matchup.priorThrows), 10);
+    expect(run).toBe(0);
+    expect(matchupEdges([p], { men: [{ ...men[0]!, weak: 1 }], history: [] }, C)[0]).toBe(C.man['any']!.weak.H);
+  });
+  it('takes the points when there is time for a kick and nothing else', () => {
+    const v = (half: number, over: Partial<AoView> = {}): AoView => view({ down: 2, lead: -2, clock: clock(half), ...over });
+    expect(aoKickNow(v(6), 0.9, C)).toBe(true);
+    expect(aoKickNow(v(30), 0.9, C)).toBe(false);
+    expect(aoKickNow(v(6), 0.3, C)).toBe(false);
+    // On the last down too; no clock, no hurry; at the goal line a play still fits.
+    expect(aoKickNow(v(6, { down: 4 }), 0.9, C)).toBe(true);
+    expect(aoKickNow(v(8, { yardsToGoal: 1 }), 0.9, C)).toBe(false);
+    expect(aoKickNow(v(4, { yardsToGoal: 1 }), 0.9, C)).toBe(true);
+    expect(aoKickNow(v(6, { clock: null }), 0.9, C)).toBe(false);
+    // Late in the game only when three points help; before halftime always.
+    for (const lead of [-4, 1]) expect(aoKickNow(v(6, { lead }), 0.9, C)).toBe(false);
+    for (const lead of [-14, 14]) expect(aoKickNow(v(6, { lead, clock: clock(6, { secondHalf: false }) }), 0.9, C)).toBe(true);
+  });
+  it('a fake is bitten on as hard as the runs before it earned, and the next one starts over', () => {
+    const runs = (yards: number, n: number): AoSnap[] => Array.from({ length: n }, () => snap('outsideZone', 'zone', { yards }));
+    expect(aoBite([snap('slants', 'zone')], C)).toBe(C.bite.cold);
+    expect(aoBite(runs(6, 3), C)).toBeGreaterThan(aoBite(runs(2, 3), C));
+    expect(aoBite(runs(2, 3), C)).toBeGreaterThan(aoBite(runs(0, 3), C));
+    expect(aoBite(runs(9, 30), C)).toBe(C.bite.most);
+    expect(aoBite([...runs(9, 9), snap('paBoot', 'zone')], C)).toBe(C.bite.cold);
+  });
+  it('checks out of a run into a loaded box, only by where your men stand', () => {
+    const line = (coverage: CoverageType, blitzers = 0, yardsToGoal = 60): PlayState => createPlay(resolveConfig(base, defenseLayer({ packageId: 'base43', coverage, blitzers })), { seed: 1, down: 1, distance: 10, yardsToGoal });
+    expect(aoLook(line('runBlitz'), C)).toBe('runBlitz');
+    // Every other call lines up alike: nothing to see, a blitz included.
+    for (const cov of COVERAGE_TYPES) if (cov !== 'runBlitz') for (const b of [0, 2]) expect(aoLook(line(cov, b), C)).toBeNull();
+    expect(aoLook(line('runBlitz', 0, 3), C)).toBeNull();
+    const often = Array.from({ length: 400 }, (_, s) => aoChecks({ kind: 'run' }, 'runBlitz', 'normal', s * 7919, C)).filter(Boolean).length / 400;
+    expect(often).toBeGreaterThan(C.check.chance - 0.1);
+    expect(often).toBeLessThan(C.check.chance + 0.1);
+    expect(aoChecks({ kind: 'pass' }, 'runBlitz', 'normal', 1, C)).toBe(false);
+    for (let s = 0; s < 50; s++) expect(aoChecks({ kind: 'run' }, null, 'normal', s, C) || aoChecks({ kind: 'run' }, 'runBlitz', 'milk', s, C)).toBe(false);
   });
 });
