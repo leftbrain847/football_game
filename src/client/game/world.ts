@@ -19,6 +19,7 @@ import { resolveUniform } from '../../teams';
 import { jerseyNumber, SKIN_TONES, type PlayerFigure, type PlayerKit, type PlayerOptions, type Root2 } from './players';
 import { Contacts, type DeadBall } from './contact';
 import { paintSolid } from './toy';
+import { skinnedDepthMaterial, trimShadows } from './shadow_cost';
 import { DEFAULT_FIELD_LOOK, litTint, lookMarks, type FieldLook, type FigurePaint } from '../../game/field_look';
 import { HIGHLIGHT, type FigureMark } from '../../game/highlight';
 import type { FigureBody } from '../../franchise/bridge';
@@ -248,6 +249,8 @@ export class FieldPlay {
   private readonly shadowTex = softDisc();
   private readonly glowTex = softDisc(64, '255,255,255', [[0, 1], [0.35, 0.55], [1, 0]]);
   private readonly shadowGeo: any;
+  /** The depth material every skinned mesh casts its shadow through (shadow_cost.ts). */
+  private readonly skinnedDepth = skinnedDepthMaterial();
   private readonly dotGeo: any;
   private readonly ringGeo: any;
 
@@ -466,6 +469,7 @@ export class FieldPlay {
     const s = this.solid;
     const paint = !s || this.unpainted.has(p.id) ? null : 'team' in s ? s.team[team] : s[p.side];
     const toy = paint ? paintSolid(fig.root, paint) : null;
+    trimShadows(fig.root, this.skinnedDepth);
     this.group.add(fig.root);
     const shadow = new THREE.Mesh(this.shadowGeo, this.blobMat(this.m.shadow));
     shadow.scale.setScalar(this.m.shadow.radiusM * 2);
@@ -749,6 +753,7 @@ export class FieldPlay {
       const f = figs[i]!, d = picked[i]!;
       if (d !== f.detail && perfRun('level', () => f.fig.detail!.set(d, hold)) !== false) {
         f.detail = d;
+        trimShadows(f.fig.root, this.skinnedDepth);
         // A level built since he was painted comes in his uniform: the toy look's paint goes on it too.
         if (f.toy) {
           const mat = f.toy;
@@ -1038,6 +1043,7 @@ export class FieldPlay {
     });
     this.shadowTex.dispose();
     this.glowTex.dispose();
+    this.skinnedDepth.dispose();
     this.group.removeFromParent();
   }
 }
