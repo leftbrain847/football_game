@@ -178,6 +178,8 @@ export type SimEvent =
   | { type: 'dive'; defenderId: string; carrierId: string; timeMs: number; made: boolean }
   /** The ball came down: how its receiver went for it (`next.ct`), called by the person or picked for him, and where it met him. */
   | { type: 'catchCall'; receiverId: string; call: CatchCall; by: 'person' | 'auto'; contested: boolean; at: Vec; heightYds: number; timeMs: number }
+  /** The pass is nearly there and he puts his hands out for it (`next.ct.meet`): its receiver, or the man going up with him. */
+  | { type: 'reach'; playerId: string; how: 'high' | 'low' | 'level'; timeMs: number }
   /** The ball came down by a line (`next.ct.feet`): did he get his feet in? */
   | { type: 'toeTap'; playerId: string; made: boolean; timeMs: number }
   /** A hit as the ball got there jarred it out of his hands (`next.ct.hit`). */

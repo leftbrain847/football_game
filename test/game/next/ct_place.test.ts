@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import type { SimEvent } from '../../../engine/src';
 import { catchMet } from '../../../src/game/next/ct_place';
-import { cueOf, DEFAULT_MOTION_PICK, type MotionInput } from '../../../src/game/motion_pick';
+import { cueOf, DEFAULT_MOTION_PICK, newPickState, pickMotion, type MotionInput } from '../../../src/game/motion_pick';
 
 const met = (heightYds: number, at = { x: 0, y: 0 }): SimEvent => ({ type: 'catchCall', receiverId: 'o1', call: 'high', by: 'auto', contested: true, at, heightYds, timeMs: 0 });
 const man = { pos: { x: 0, y: 0 }, facing: Math.PI / 2 };
@@ -19,5 +19,37 @@ describe('catchMet', () => {
   it('against his own height: over a small man’s head is high, at a giant’s knee is low', () => {
     expect(clip(met(1.3), 0.5)).toBe('catch_high');
     expect(clip(met(1.3), 2)).toBe('catch_low');
+  });
+});
+
+describe('hands out before it gets there', () => {
+  const C = DEFAULT_MOTION_PICK;
+  const at = (timeMs: number, events: SimEvent[] = [], speedMps = 1): MotionInput => ({ id: 'o1', role: 'WR', side: 'offense', action: 'run', playType: 'pass', timeMs, tick: timeMs / 50, speedMps, backward: false, carrying: false, events, catchAt: { height: 2.4, behind: 0 } });
+  const reach = (how: 'high' | 'low' | 'level'): SimEvent => ({ type: 'reach', playerId: 'o1', how, timeMs: 1000 });
+  const got: SimEvent = { type: 'catch', receiverId: 'o1', timeMs: 1400, yards: 9 };
+
+  it('the clip starts at the reach and is not started again by the catch', () => {
+    const a = pickMotion(newPickState(), at(1000, [reach('high')]), C);
+    expect(a.pick).toMatchObject({ action: 'catch_high', restart: true });
+    const b = pickMotion(a.state, at(1400, [got]), C);
+    expect(b.pick.action).toBe('catch_high');
+    expect(b.pick.restart).toBeUndefined();
+    // Then he has it tucked.
+    const end = 1400 + C.catchTuckS * 1000;
+    expect(pickMotion(b.state, at(end - 1), C).pick.action).toBe('catch_high');
+    expect(pickMotion(b.state, at(end), C).pick.action).toBe('run');
+  });
+  it('missed, he still plays it out; the man who broke it up isn’t started again either', () => {
+    const a = pickMotion(newPickState(), at(1000, [reach('high')]), C);
+    expect(pickMotion(a.state, at(1450, [{ type: 'incomplete', targetId: 'o1', timeMs: 1400 }]), C).pick.action).toBe('catch_high');
+    const b = pickMotion(a.state, at(1400, [{ type: 'incomplete', targetId: 'x', defenderId: 'o1', timeMs: 1400 }]), C);
+    expect(b.pick.restart).toBeUndefined();
+  });
+  it('by where it comes, but never a standing catch at a run; a hit still knocks him down', () => {
+    expect(pickMotion(newPickState(), at(1000, [reach('low')]), C).pick.action).toBe('catch_low');
+    expect(pickMotion(newPickState(), at(1000, [reach('level')]), C).pick.action).toBe('catch');
+    expect(pickMotion(newPickState(), at(1000, [reach('level')], C.catchOnRunMps + 1), C).pick.action).toBe('run');
+    const a = pickMotion(newPickState(), at(1000, [reach('high')]), C);
+    expect(pickMotion(a.state, at(1450, [{ type: 'tackle', tacklerId: 'd1', carrierId: 'o1', timeMs: 1450, yards: 9 }]), C).pick.action).toBe('fall');
   });
 });

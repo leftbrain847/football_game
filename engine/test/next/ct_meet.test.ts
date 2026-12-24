@@ -54,3 +54,27 @@ describe('where the ball meets him', () => {
     expect(renderView({ ...end, catchCall: undefined }, OFF).ball.height).toBeCloseTo(OFF.view.ball.catchYds);
   });
 });
+
+describe('hands out', () => {
+  const reaches = (s: PlayState) => {
+    const out: { who: string; how: string; left: number }[] = [];
+    while (s.ball.status === 'inFlight' && !s.ball.tip && s.phase === 'live') {
+      const b = s.ball;
+      s = step(s, [], ON);
+      for (const e of s.events) if (e.type === 'reach') out.push({ who: e.playerId, how: e.how, left: b.arriveMs - e.timeMs });
+    }
+    return out;
+  };
+  it('once, in time for the clip; alone on the run he takes it in stride', () => {
+    const s = say(up({ leftMs: 900 }), 'high'), me = (s.ball as { targetId: string }).targetId;
+    const r = reaches(s);
+    expect(r.map((x) => [x.who, x.how])).toEqual([[me, 'high']]);
+    expect(Math.abs(r[0]!.left - M.reachMs.high)).toBeLessThan(ON.sim.tickMs + 1);
+    expect(reaches(up({ leftMs: 900 }))).toEqual([]);
+  });
+  it('a man there to contest it goes up with him', () => {
+    const s = say(up({ leftMs: 900 }), 'high'), cb = s.disks.find((d) => d.role === 'CB')!.id, to = (s.ball as { to: { x: number; y: number } }).to;
+    const near = { ...s, disks: s.disks.map((d) => (d.id === cb ? { ...d, pos: { x: to.x + 1.5, y: to.y } } : d)) };
+    expect(reaches(near).map((x) => x.who)).toContain(cb);
+  });
+});

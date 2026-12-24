@@ -8,7 +8,7 @@ import type { CatchCall } from '../../config/next/ct';
 import { distance, type Vec } from '../../math/vec';
 import { diskParams } from '../diskParams';
 import { goalLineY } from '../field';
-import { diskOf, type PlayState, type Stone } from '../state';
+import { diskOf, type PlayState, type SimEvent, type Stone } from '../state';
 
 /** His height against the man's, by their bodies (a role's neutral body when unknown), in inches. */
 function tallerBy(a: Stone, b: Stone, config: ResolvedConfig): number {
@@ -57,19 +57,37 @@ export function catchPlan(state: PlayState, config: ResolvedConfig): CatchPlan |
   return { receiverId: ball.targetId, call: mine ?? autoCatchCall(state, ball.to, config), by: mine ? 'person' : 'auto' };
 }
 
+/** Will he only just get to it (`meet.low`)? Never when he goes up. */
+function goesDown(me: Stone, plan: CatchPlan, to: Vec, leftMs: number, config: ResolvedConfig): boolean {
+  const short = distance(me.pos, to) - diskParams(config, me).maxSpeed * (Math.max(0, leftMs) / 1000);
+  return plan.call !== 'high' && short >= config.next.ct.meet.lowFromYds;
+}
+
 /** How high off the turf the pass in the air will meet its receiver, yards, as things stand; 0 with no plan (`catchPlan`). */
 export function meetHeightYds(state: PlayState, config: ResolvedConfig): number {
   const plan = catchPlan(state, config), ball = state.ball;
   const me = plan && diskOf(state.disks, plan.receiverId);
   if (!plan || !me || ball.status !== 'inFlight') return 0;
   const M = config.next.ct.meet, tallYds = (me.body?.heightIn ?? config.body.neutral[me.role].heightIn) / 36;
-  const left = Math.max(0, ball.arriveMs - state.timeMs) / 1000;
-  const short = distance(me.pos, ball.to) - diskParams(config, me).maxSpeed * left;
-  const at = tallYds * (plan.call !== 'high' && short >= M.lowFromYds ? M.low : M.byCall[plan.call]);
+  const at = tallYds * (goesDown(me, plan, ball.to, ball.arriveMs - state.timeMs, config) ? M.low : M.byCall[plan.call]);
   // A call just made: the arc bends to it, it doesn't jump.
   const c = plan.by === 'person' ? state.catchCall : undefined;
   const t = c && M.easeMs > 0 ? Math.min(1, (state.timeMs - c.atMs) / M.easeMs) : 1;
   return c ? c.fromYds + (at - c.fromYds) * t : at;
+}
+
+/** The tick he puts his hands out (`meet.reachMs` before it gets there): his `reach`, and that of a man going up with him. Only events. */
+export function reachOut(state: PlayState, config: ResolvedConfig): PlayState {
+  const plan = catchPlan(state, config), ball = state.ball;
+  const me = plan && diskOf(state.disks, plan.receiverId);
+  if (!plan || !me || ball.status !== 'inFlight' || ball.tip) return state;
+  const M = config.next.ct.meet, left = ball.arriveMs - state.timeMs;
+  const low = goesDown(me, plan, ball.to, left, config), lead = low ? M.lowReachMs : M.reachMs[plan.call];
+  if (left > lead || left <= lead - config.sim.tickMs) return state;
+  const events: SimEvent[] = [{ type: 'reach', playerId: me.id, how: low ? 'low' : plan.call === 'high' ? 'high' : 'level', timeMs: state.timeMs }];
+  const near = nearestDefender(state, ball.to);
+  if (plan.call === 'high' && near && near.yds <= config.next.ct.auto.contestYds) events.push({ type: 'reach', playerId: near.d.id, how: 'high', timeMs: state.timeMs });
+  return { ...state, events: [...state.events, ...events] };
 }
 
 /** The person's call for the ball in the air; the last one in time stands. Ignored with no pass up, or too late. */

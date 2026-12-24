@@ -86,6 +86,8 @@ export const DEFAULT_MOTION_PICK: MotionPickConfig = {
 
 /** The actions that hold the ball out in his hands (a catch, an interception), before he tucks it. */
 export const CATCH_ACTIONS: readonly string[] = ['catch', 'catch_over', 'catch_high', 'catch_low'];
+/** The clip for hands put out before the ball gets there (the engine's `reach` event). */
+const REACH_ACTIONS = { high: 'catch_high', low: 'catch_low', level: 'catch' } as const;
 
 /**
  * How tucked the drawn ball is, one frame on: 0 in his hands (the catch's clip is playing: it goes there at once, the
@@ -172,7 +174,8 @@ export interface MotionPick {
 
 /** A player's picker state: the one-shot holding, the last tick whose events were read, and whether he slid (he lies on his back once the play is dead). */
 export interface PickState {
-  cue: { action: string; untilMs: number; rate: number; from?: number } | null;
+  /** `reachMs`: he put his hands out for a pass then (`reach`), and this is that clip. */
+  cue: { action: string; untilMs: number; rate: number; from?: number; reachMs?: number } | null;
   tick: number;
   slid?: boolean;
 }
@@ -182,8 +185,8 @@ export const newPickState = (): PickState => ({ cue: null, tick: -1 });
 const clamp = (x: number, [lo, hi]: [number, number]) => Math.min(hi, Math.max(lo, x));
 
 /** The one-shot this player's events start, if any (the last that applies wins). */
-export function cueOf(i: MotionInput, c: MotionPickConfig): { action: string; rate: number; from?: number; holds?: boolean } | null {
-  let cue: { action: string; rate: number; from?: number; holds?: boolean } | null = null;
+export function cueOf(i: MotionInput, c: MotionPickConfig): { action: string; rate: number; from?: number; holds?: boolean; reach?: boolean } | null {
+  let cue: { action: string; rate: number; from?: number; holds?: boolean; reach?: boolean } | null = null;
   const set = (action: string, rate = 1, from?: number, holds?: boolean) => {
     cue = { action, rate, ...(from ? { from } : {}), ...(holds ? { holds } : {}) };
   };
@@ -203,6 +206,9 @@ export function cueOf(i: MotionInput, c: MotionPickConfig): { action: string; ra
       case 'handoff': if (e.fromId === i.id) set('handoff'); else if (e.toId === i.id) set('handoff_take'); break;
       case 'catch': if (e.receiverId === i.id) setCatch(); break;
       case 'interception': if (e.defenderId === i.id) setCatch(); break;
+      // Hands out before the ball gets there (feature `ct`): the clip runs on through the catch, or through the miss.
+      // A chest-high ball on the run keeps the runner's legs: that clip is the catch's own.
+      case 'reach': if (e.playerId === i.id && !(e.how === 'level' && i.speedMps > c.catchOnRunMps)) cue = { action: REACH_ACTIONS[e.how], rate: 1, reach: true }; break;
       case 'jump': if (e.defenderId === i.id) set('catch_high'); break; // a jump isn't a catch: no hold
       // The defender the incomplete names broke the pass up (A4): the high reaction until a real swat clip (Lane C). No hold.
       case 'incomplete': if (e.defenderId === i.id) set('catch_high'); break;
@@ -266,10 +272,13 @@ export function pickMotion(st: PickState, i: MotionInput, c: MotionPickConfig = 
   let cue = st.cue, fresh = false, slid = st.slid ?? false;
   if (i.tick !== st.tick) {
     const n = cueOf(i, c);
-    if (n) {
+    // Already reaching for it: the same clip goes on, to the mark where the ball is secure if it is his.
+    if (n && cue?.reachMs !== undefined && CATCH_ACTIONS.includes(n.action)) {
+      if (n.holds) cue = { ...cue, untilMs: Math.max(i.timeMs + c.catchTuckS * 1000, cue.reachMs! + (c.catchHoldS[cue.action] ?? 0) * 1000) };
+    } else if (n) {
       const from = n.from ?? 0, hold = n.holds ? c.catchHoldS[n.action] : undefined;
       const lenS = hold ?? ((c.clipSec[CLIP_OF[n.action] ?? n.action] ?? fallbackSec) - from) / n.rate;
-      cue = { action: n.action, rate: n.rate, untilMs: i.timeMs + lenS * 1000, ...(from ? { from } : {}) };
+      cue = { action: n.action, rate: n.rate, untilMs: i.timeMs + lenS * 1000, ...(from ? { from } : {}), ...(n.reach ? { reachMs: i.timeMs } : {}) };
       fresh = true;
       slid = n.action === 'slide';
     }
