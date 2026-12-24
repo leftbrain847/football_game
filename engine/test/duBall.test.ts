@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  ballHolder, contestBoost, duBallCue, duBallMoves, duSwitchTo, hitTiming, humanOf, inputsFromLog, isReceiver, nearestDefenderToBall, runPlay, step,
+  ballHolder, contestBoost, defenderAction, duBallCue, duBallMoves, duSwitchTo, hitTiming, humanOf, inputsFromLog, isReceiver, nearestDefenderToBall, runPlay, step,
   type PlayState, type PlayerInput, type ResolvedConfig, type Vec,
 } from '../src';
 import { BALL_MOVES } from '../src/config/next/du';
@@ -67,6 +67,16 @@ describe('the ball in the air', () => {
   it('a badly timed pick is worth less than a well timed one', () => {
     expect(early.picks).toBeLessThan(pick.picks);
     expect(early.caught).toBeGreaterThan(pick.caught);
+  });
+  it('nobody goes up for a pitch', () => {
+    const cfg = ON;
+    let s = passLive(cfg, 4);
+    s = feed(s, [{ type: 'throw', receiverId: s.disks.find(isReceiver)!.id }], cfg);
+    if (s.ball.status !== 'inFlight') throw new Error('no throw');
+    const near = at(s, s.human!.id, { x: s.ball.to.x + 1, y: s.ball.to.y });
+    expect(defenderAction(near, cfg)).toBe('playBall');
+    const pitch: PlayState = { ...near, ball: { ...s.ball, lateral: { fromId: 'o1', targetId: 'o2', odds: null, catchYards: 0, catchMs: 0, kind: 'run' } as never } };
+    expect([defenderAction(pitch, cfg), duBallMoves(pitch, cfg)]).toEqual([null, []]);
   });
   it('beaten on the pick he is out of the play for a moment', () => {
     let beaten = 0;

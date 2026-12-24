@@ -31,8 +31,10 @@ export interface DuPadConfig {
   tap: Record<DefenderAction | 'sack' | 'getOff', string>;
   /** Their snap comes this much sooner or later than usual, ms, so it has to be watched for. */
   snapVaryMs: number;
+  /** A press on the pad (or Space) this soon before the snap was a guess: no get-off on it, and `words.guessed`. */
+  guessMs: number;
   /** The words for a move, by how it went: won, won cleanly, stopped, stopped because it came too soon or too late for his hands. */
-  words: { won: Record<string, string>; clean: string; stopped: string; early: string; late: string; getOff: { min: number; text: string }[]; cleanAt: number; mistimedUnder: number; bigHit: string; hit: string; whiff: string; bat: string };
+  words: { won: Record<string, string>; clean: string; stopped: string; early: string; late: string; getOff: { min: number; text: string }[]; guessed: string; cleanAt: number; mistimedUnder: number; bigHit: string; hit: string; whiff: string; bat: string };
   /** Said the first few times you are blocked with the ball still back there. */
   hint: { touch: string; keys: string; times: number };
   /** Words big enough to pop over the play. */
@@ -63,6 +65,7 @@ export const DEFAULT_DU_PAD: DuPadConfig = {
   keys: { h: 'down', a: 'left', d: 'right', e: 'upLeft', r: 'upRight', w: 'up', z: 'downLeft', x: 'downRight' },
   tap: { playBall: 'Swat', tackle: 'Dive', sack: 'Sack', rushMove: 'Rip', getOff: 'Go!' },
   snapVaryMs: 900,
+  guessMs: 400,
   words: {
     won: { swim: 'Swam past him!', rip: 'Ripped through!', bull: 'Driving him back!', spin: 'Spun him!' },
     clean: 'Clean win!',
@@ -70,6 +73,7 @@ export const DEFAULT_DU_PAD: DuPadConfig = {
     early: 'Too soon',
     late: 'Too late',
     getOff: [{ min: 0.75, text: 'Great jump!' }, { min: 0.3, text: 'Off the ball' }, { min: 0, text: 'Slow off the ball' }],
+    guessed: 'Watch the ball, don’t guess',
     cleanAt: 0.75,
     mistimedUnder: 0.25,
     bigHit: 'BIG HIT!',

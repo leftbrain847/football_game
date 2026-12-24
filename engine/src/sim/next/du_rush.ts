@@ -22,6 +22,8 @@ export interface DuRush {
   sinceMs: number;
   /** When his next punch lands, ms. */
   punchMs: number;
+  /** When his last one landed, ms (absent: none yet). */
+  lastMs?: number;
   /** −1…1: how far he leans to the rusher's side (+ is the +side of `acrossOf`), and until when a beaten-to-the-spot lean holds. */
   lean: number;
   overUntilMs: number;
@@ -68,11 +70,16 @@ const acrossOf = (toward: Vec): Vec => ({ x: -toward.y, y: toward.x });
 /** The side of `across` that is the field's left or right (`dir`); only a rusher the ball has got behind has them the other way round. */
 const sideOf = (across: Vec, dir: -1 | 1): -1 | 1 => (across.x < -0.25 ? (-dir as -1 | 1) : dir);
 
-/** Timing 0–1 for a press now: 1 at `idealMs` before the punch lands, 0 from `windowMs` either side of that. */
-export function rushTiming(rush: Pick<DuRush, 'punchMs'>, now: number, config: ResolvedConfig): number {
-  const H = config.next.du.rush.hands;
-  return clamp(1 - Math.abs(rush.punchMs - now - H.idealMs) / Math.max(1, H.windowMs), 0, 1);
+/** How far a press now is from the best moment, ms: + too soon (for the next punch), − too late (for the one just gone), whichever is nearer. */
+function rushOff(rush: Pick<DuRush, 'punchMs' | 'lastMs'>, now: number, config: ResolvedConfig): number {
+  const ideal = config.next.du.rush.hands.idealMs;
+  const next = rush.punchMs - now - ideal, last = rush.lastMs === undefined ? -Infinity : rush.lastMs - now - ideal;
+  return Math.abs(last) < Math.abs(next) ? last : next;
 }
+
+/** Timing 0–1 for a press now: 1 at `idealMs` before a punch lands, 0 from `windowMs` either side of that. */
+export const rushTiming = (rush: Pick<DuRush, 'punchMs' | 'lastMs'>, now: number, config: ResolvedConfig): number =>
+  clamp(1 - Math.abs(rushOff(rush, now, config)) / Math.max(1, config.next.du.rush.hands.windowMs), 0, 1);
 
 /** What the blocker shows the person right now (the screen's cue), or `null` while he isn't blocked or the feature is off. */
 export interface DuRushCue {
@@ -126,11 +133,11 @@ export function rushChance(b: { me: Stone; blockers: Stone[] }, move: DuRushMove
 
 /** What a good get-off is still worth to a move now. */
 const getOffEdge = (state: PlayState, config: ResolvedConfig): number => {
-  const G = config.next.du.getOff, q = state.human?.du?.getOff;
-  return q === undefined || state.timeMs - (state.snapTimeMs ?? -Infinity) > G.edgeMs ? 0 : G.edge * q;
+  const G = config.next.du.getOff, off = state.human?.du?.getOff;
+  return !off || off.id !== state.human!.id || state.timeMs - (state.snapTimeMs ?? -Infinity) > G.edgeMs ? 0 : G.edge * off.q;
 };
 
-/** Can your man still beat the snap? In the rush, within the window, once. */
+/** Can your man still beat the snap? In the rush, within the window, one get-off a snap whoever makes it. */
 export function canGetOff(state: PlayState, config: ResolvedConfig): boolean {
   const D = config.next.du, h = state.human;
   return D.enabled && state.phase === 'live' && !!h && state.snapTimeMs !== null && lineActive(state) && state.line!.rushers.includes(h.id) && h.du?.getOff === undefined
@@ -143,7 +150,7 @@ export function duGetOff(state: PlayState, config: ResolvedConfig): PlayState {
   const G = config.next.du.getOff, h = state.human!;
   const after = state.timeMs - state.snapTimeMs!;
   const q = clamp(1 - (after - G.bestMs) / Math.max(1, G.windowMs - G.bestMs), 0, 1);
-  const s: PlayState = { ...state, human: { ...h, du: { ...h.du, getOff: q } }, events: [...state.events, { type: 'getOff', defenderId: h.id, timeMs: state.timeMs, quality: q }] };
+  const s: PlayState = { ...state, human: { ...h, du: { ...h.du, getOff: { id: h.id, q } } }, events: [...state.events, { type: 'getOff', defenderId: h.id, timeMs: state.timeMs, quality: q }] };
   // Not yet met by anyone: he fires out at the ball.
   const me = s.disks.find((d) => d.id === h.id), ball = ballHolder(s);
   if (!me || !ball || engagementOf(s.line, h.id)) return s;
@@ -182,7 +189,7 @@ export function duRushMove(state: PlayState, move: DefMove, dir: -1 | 1 | undefi
     ? { ...rush, used, anchorUntilMs: now + R.bull.anchorMs, driveUntilMs: made ? now + R.bull.ms : rush.driveUntilMs }
     : { ...rush, used, ...(made ? {} : { lean: side, overUntilMs: now + R.setUp.overMs }) };
   const human: HumanDefender = { ...b.human, moveReadyMs: now + M.cooldownMs, rush: next };
-  const events: PlayState['events'] = [...state.events, { type: 'rushMove', defenderId: b.me.id, timeMs: now, made, move, dir: sideOf(across, side), quality: q, early: rush.punchMs - now > R.hands.idealMs }];
+  const events: PlayState['events'] = [...state.events, { type: 'rushMove', defenderId: b.me.id, timeMs: now, made, move, dir: sideOf(across, side), quality: q, early: rushOff(rush, now, config) > 0 }];
   const base = { ...state, rng: roll.state, human, events };
   if (made && !bull) {
     const W = R.win;
@@ -224,7 +231,7 @@ function readHands(state: PlayState, b: Block, config: ResolvedConfig): DuRush {
   const cycle = H.cycleMs * (1 + vary * (2 * sideDraw(state.rng, blockerId, 'rush') - 1));
   // A block met late (you switched to a man already in one) picks up his rhythm at the next punch still to come.
   const behind = Math.floor((now - r.punchMs) / cycle) + 1;
-  return { ...r, punchMs: r.punchMs + behind * cycle };
+  return { ...r, punchMs: r.punchMs + behind * cycle, lastMs: r.punchMs + (behind - 1) * cycle };
 }
 
 /**

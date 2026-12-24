@@ -25,8 +25,8 @@ export interface DuBody {
   /** Hands up until then, and not again before. */
   handsUntilMs?: number;
   handsReadyMs?: number;
-  /** How well he got off the ball, 0–1 (absent: he hasn't tried). */
-  getOff?: number;
+  /** The snap's one get-off: who, and how well, 0–1 (absent: nobody has gone). It goes with you to the next man; its edge stays his. */
+  getOff?: { id: string; q: number };
   /** Last time he was strafing, ms. */
   strafeMs?: number;
 }
@@ -45,8 +45,11 @@ export const handsUp = (human: HumanDefender | null, now: number): boolean => (h
 export const duInTheAir = (state: PlayState, config: ResolvedConfig): boolean =>
   config.next.du.enabled && state.phase === 'live' && state.ball.status === 'inFlight' && state.human?.jump?.how !== undefined && state.human.jump.launchMs === state.ball.launchMs;
 
-/** What goes with you to the next man: the wait before hands can go up again (as `moveReadyMs` does). */
-export const duCarry = (human: HumanDefender | null): Pick<HumanDefender, 'du'> => (human?.du?.handsReadyMs === undefined ? {} : { du: { handsReadyMs: human.du.handsReadyMs } });
+/** What goes with you to the next man: the wait before hands can go up again (as `moveReadyMs` does), and the snap's get-off. */
+export function duCarry(human: HumanDefender | null): Pick<HumanDefender, 'du'> {
+  const { handsReadyMs, getOff } = human?.du ?? {};
+  return handsReadyMs === undefined && !getOff ? {} : { du: { ...(handsReadyMs === undefined ? {} : { handsReadyMs }), ...(getOff ? { getOff } : {}) } };
+}
 
 /** What he could do with the ball right now (the d-pad's words read this). */
 export function duBallMoves(state: PlayState, config: ResolvedConfig): DuBallMove[] {

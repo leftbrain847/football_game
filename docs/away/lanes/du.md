@@ -10,5 +10,7 @@
 
 - 21:29 item 18: review found 3 real problems, fixed; second review passed. Extra on `du-get_off`: beat the snap, too soon and too late words. #431 waits on CI (queued).
 
+- 21:41 `du-get_off` review: FAIL, then fixed ("Too late" could never show; mashing through the snap; one get-off a snap). Second review next. Related tests: 883 passed, 1 skipped before these fixes.
+
 ## Questions
 None yet.

@@ -2503,11 +2503,18 @@ export function runGame(
 
   /** A way on the d-pad (a swipe, a flick or a key): his move for the moment, sent at once. */
   function duWay(way: PadArm): void {
-    if (!duOn() || pending.some((i) => i.type === 'defMove' || i.type === 'defAction')) return;
+    if (!duOn() || pending.some((i) => (i.type === 'defMove' && i.move !== 'getOff') || i.type === 'defAction')) return;
     const input = duInput(way, duChoices(curr, cfg(), DU), yawNow());
     if (!input) return;
     pending.push(input);
     padLast = { arm: way, at: performance.now() };
+  }
+
+  /** Off the ball. A press just before the snap was a guess, and spends it (mashing never beats watching the ball). */
+  let earlyPress = -Infinity, snappedAt = -Infinity;
+  function getOff(): void {
+    if (snappedAt - earlyPress <= DU.guessMs) return callout(DU.words.guessed);
+    if (!pending.some((i) => i.type === 'defMove')) pending.push({ type: 'defMove', move: 'getOff' });
   }
 
   /** The d-pad and the blocker's cue while you play defense. */
@@ -3244,7 +3251,10 @@ export function runGame(
       if (said && DU.pops.includes(said)) hud.pop(said, 'good', DU.popMs);
       else if (said) callout(said);
     }
-    if (wasPre && curr.phase !== 'presnap') onSnapped();
+    if (wasPre && curr.phase !== 'presnap') {
+      snappedAt = performance.now();
+      onSnapped();
+    }
     // Tutorial: the lesson card steps aside once someone carries the ball (it would cover the tacklers he's reading); before
     // that (a pass lesson's drop and routes) it stays, so its words are there while you read them.
     if (tut) hud.root.classList.toggle('live', curr.phase === 'live' && !!curr.yac);
@@ -3857,6 +3867,7 @@ export function runGame(
     if (stage.kind === 'result' || (stage.kind === 'theirs' && stage.step === 'result')) return void (endSeen() && goOn());
     if (defending()) {
       if (curr.phase === 'presnap') {
+        if (within(p, padCentre(), PL.radiusPx.moves)) earlyPress = now;
         const hit = defenderAt(p);
         if (hit) {
           lastPick = hit;
@@ -3874,7 +3885,7 @@ export function runGame(
         // Nothing to choose between: the action goes as the finger lands, as the big button's did.
         // The first moments of a rush, a tap is off the ball at once; the same finger can still swipe a move.
         const off = onPad && canGetOff(curr, cfg());
-        if (off) pending.push({ type: 'defMove', move: 'getOff' });
+        if (off) getOff();
         const now1 = off || (onPad && !duRushCue(curr, cfg()) && Object.keys(duChoices(curr, cfg(), DU)).length === 0);
         if (now1 && !off) defAct();
         duTouches.set(e.pointerId, { start: { ...p }, onPad, action: duAction(), fired: false, acted: now1 });
@@ -4405,7 +4416,7 @@ export function runGame(
       }
       if (D.action.includes(key)) {
         e.preventDefault();
-        if (!e.repeat && canGetOff(curr, cfg())) pending.push({ type: 'defMove', move: 'getOff' });
+        if (!e.repeat && canGetOff(curr, cfg())) getOff();
         else if (!e.repeat) defAct();
         return;
       }
@@ -4425,6 +4436,7 @@ export function runGame(
       }
       return;
     }
+    if (defending() && curr.phase === 'presnap' && D.action.includes(key)) earlyPress = performance.now();
     if (defending() && curr.phase === 'presnap' && D.cycle.includes(key)) {
       e.preventDefault();
       const id = cycleDefender(curr.disks, humanId, e.shiftKey ? -1 : 1);
