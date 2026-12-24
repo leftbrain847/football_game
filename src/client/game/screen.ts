@@ -240,6 +240,7 @@ import { DEFAULT_NEXT_SETTINGS, nextLayers } from '../../game/next';
 import { loadNext, nextPanel, saveNext } from './next/panel';
 import { BC_GAUGE, stumbleCallout } from '../../game/next/bc';
 import { drawBalance } from './next/bc_draw';
+import { tkCallout, type TkTold } from '../../game/next/tk';
 import { sharedLevel, sharedLevelWords } from '../../game/shared_level';
 import { DEFAULT_STICK_PACE, autoPaceLayer, paceStep, paceZone, type PaceZone } from '../../game/pace';
 import { loadTestSetup, saveTestSetup, TEST_SETUP_COPY, testSetupPanel, type PlayerSource } from '../test_setup';
@@ -1168,6 +1169,8 @@ export function runGame(
   // Run realism (test) (../run_realism.ts, src/game/run_realism.ts): the gear sheet's sliders, on every snap the screen
   // plays (Watch too; never Sim drive), from the next snap.
   let realism = shared ? sharedLevel.realism : loadRunRealism(diffStore);
+  // Tackling's hints shown so far this game.
+  let tkTold: TkTold = { held: 0, grabbed: 0 };
   // Next gameplay (src/game/next/): the same snaps as run realism; never where scores are shared at one level.
   let nextGame = shared ? DEFAULT_NEXT_SETTINGS : loadNext(diffStore);
   const realismLayers = (): DeepPartial<LayeredConfig>[] => {
@@ -3181,6 +3184,12 @@ export function runGame(
       const said = tripped ? null : moveCallout(curr.events, curr.yac?.carrierId ?? null, MV);
       // Oklahoma Run pops its own words with the points for a beat (`drillScore`); a move that was held still says so.
       if (said && !(drillRun && said.tone === 'good')) hud.pop(drillRun ? OKLAHOMA.words.held : said.text, said.tone, MV.calloutMs);
+    }
+    // Tackling (next gameplay, src/game/next/tk.ts): a wrap you can fight, a hit, the ball out. A move's or a stumble's own word comes first.
+    if (!drillRun && curr.events.length > 0 && !stumbleCallout(curr.events, prev.yac?.carrierId ?? null) && !moveCallout(curr.events, curr.yac?.carrierId ?? null, MV)) {
+      const word = tkCallout(prev, curr, { yours: yours() && !watching, defending: defending() }, tkTold);
+      if (word) hud.pop(word.text, word.tone, MV.calloutMs);
+      if (word?.hint) tkTold = { ...tkTold, [word.hint]: tkTold[word.hint] + 1 };
     }
     if (defending()) {
       humanId = curr.human?.id ?? humanId;

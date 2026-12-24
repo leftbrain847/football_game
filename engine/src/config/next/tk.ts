@@ -78,6 +78,25 @@ export interface TkHitConfig {
   finishPower: number;
 }
 
+/** Ankle tackles (`sim/next/tk_trip.ts`). The dive's own reach, chance and time on the turf are `yac.tackleStyle.dive`'s. */
+export interface TkTripConfig {
+  /** An engine-run defender out of arm's reach but inside a dive's leaves his feet when the carrier runs at `carrierYps` or more… */
+  carrierYps: number;
+  /** …he is chasing straight from behind (the cosine between his way to the carrier and the carrier's run is at least this)… */
+  fromBehindCos: number;
+  /** …he is slower along that line by at least this, yd/s: he will never get there on his feet… */
+  slowerYps: number;
+  /** …and no other free defender is ahead of the carrier within this many yards: he is the last chance. */
+  helpYds: number;
+  /** Such a dive gets there this many times as often as a dive he had lined up. */
+  landFactor: number;
+  /** Chance a dive that got there only clips him: this from arm's reach, plus `perStretch` at full length. */
+  chance: number;
+  perStretch: number;
+  /** How hard the clip is on his balance (0 a brush, 1 his legs taken; `next.bc.stumble`). */
+  severity: number;
+}
+
 /** In the grasp (`sim/next/tk_sack.ts`): what a sack that lands does. `edge` as in `TkGripConfig`, the passer's. */
 export interface TkSackConfig {
   /** How long he stays up with a man on him, ms: `holdMs` + `perEdgeMs` × edge ± `spreadMs`; under `minMs` he is down at once, as before. */
@@ -108,6 +127,7 @@ export interface NextTkConfig {
   grip: TkGripConfig;
   hit: TkHitConfig;
   sack: TkSackConfig;
+  trip: TkTripConfig;
 }
 
 export const DEFAULT_NEXT_TK: NextTkConfig = {
@@ -142,4 +162,9 @@ export const DEFAULT_NEXT_TK: NextTkConfig = {
     escape: 0.16, perEdgeEscape: 0.12, maxEscape: 0.3,
     armHit: 0.45, armStrip: 1.5, stripFactor: 5, blindFactor: 1.4, maxStrip: 0.35,
   },
+  // Measured on 1,000 runs from a team's own 20 at the engine's defaults, run realism at 1× (2026-12-23), off → on: held
+  // straight upfield 13.49 → 13.69 yd a carry and 23.0 → 23.1% of runs over 20 yd; weaving 8.19 → 8.07; engine carriers
+  // 6.63 → 6.60. A dive on 3–6% of runs, a trip on 2–5%. (Anyone out of reach diving gave free long runs: 40+ from none
+  // to one run in ten.)
+  trip: { carrierYps: 5, fromBehindCos: 0.6, slowerYps: 0.2, helpYds: 5, landFactor: 0.7, chance: 0.35, perStretch: 0.4, severity: 0.6 },
 };

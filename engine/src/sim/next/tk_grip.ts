@@ -21,6 +21,7 @@ import { diskOf, type CarryGrip, type CarryState, type PlayState, type Stone } f
 import type { TackleStyle } from '../yac';
 import { stumbleOf } from './bc_stumble';
 import { hitPower, jarFactor } from './tk_hit';
+import { trips } from './tk_trip';
 
 /** Brings him down now (`tackled` in sim/yac.ts), handed in so the two files don't import each other. */
 type Down = (state: PlayState, carrier: Stone, tackler: Stone, config: ResolvedConfig, style: TackleStyle, fumbleFactor: number) => PlayState;
@@ -51,12 +52,16 @@ export const escapeChance = (edge: number, G: TkGripConfig): number => clamp(G.e
 
 /**
  * A tackle has landed: down at once, or wrapped and dragging. Only a wrap by a free man on his feet can be dragged; a big
- * hit, a dive and an arm out of a block go as before. One roll for how long he stays up, one for whether he'd tear loose.
+ * hit and an arm out of a block go as before; a dive may only trip him (`tk_trip.ts`; `stretch`: how far past his arms he had to go, 0–1). One roll for how long he stays up, one for whether he'd tear loose.
  */
-export function gripOrDown(state: PlayState, carrier: Stone, tackler: Stone, config: ResolvedConfig, style: TackleStyle, free: boolean, down: Down): PlayState {
+export function gripOrDown(state: PlayState, carrier: Stone, tackler: Stone, config: ResolvedConfig, style: TackleStyle, free: boolean, down: Down, stretch = 0): PlayState {
   const G = config.next.tk.grip;
   const wrapJar = config.next.tk.hit.wrapJar;
   if (style === 'hit') return bigHit(state, carrier, tackler, config, hitPower(tackler, carrier, config), down);
+  if (style === 'dive' && state.yac && free) {
+    const t = trips(state, carrier, tackler, stretch, config);
+    return t.tripped ? t.state : down(t.state, carrier, tackler, config, 'dive', 1);
+  }
   // Off balance already, he has nothing to drag with.
   if (!state.yac || !free || style !== 'wrap' || stumbleOf(state, carrier.id)) return down(state, carrier, tackler, config, style, style === 'wrap' ? wrapJar : 1);
   const edge = gripEdge(carrier, tackler, config);
