@@ -30,6 +30,8 @@ import type { PumpState } from './next/qb_pump_bite';
 import type { QbDecision } from '../policies/qbPolicy';
 import type { AtLine } from './next/ps_line';
 import type { CvMemory } from './next/cv_match';
+import type { MnState, PressOutcome } from './next/mn_press';
+import type { MnRubs } from './next/mn_rubs';
 
 export const PHASES = ['presnap', 'live', 'resolved'] as const;
 export type Phase = (typeof PHASES)[number];
@@ -61,6 +63,10 @@ export interface ActivePath {
   afterCatch: AfterCatch;
   /** A stutter release (`routes.release`): he stands until this absolute time, then runs the route; cleared once he goes. */
   holdUntilMs?: number;
+  /** Knocked off his stride at the line (`next.mn.press`): his acceleration × `accel` until this absolute time. */
+  jam?: { untilMs: number; accel: number };
+  /** A sharper route (`next.mn.breaks`): how far across he leans away from his first break (0 = a straight stem). Absent: the feature is off. */
+  sellYds?: number;
   /** Receivers who adjust (`next.mn.adjust`): what he did with his route and when. Absent: nothing, or the feature is off. */
   adjust?: PathAdjust;
 }
@@ -267,6 +273,8 @@ export type SimEvent =
   | { type: 'jarred'; receiverId: string; defenderId: string; timeMs: number }
   /** A ball knocked away popped up in the air (`next.ct.tip`). */
   | { type: 'tip'; at: Vec; to: Vec; arriveMs: number; timeMs: number }
+  /** A receiver and the man pressing him met at the line (`next.mn.press`): how it went for the defender. */
+  | { type: 'press'; defenderId: string; receiverId: string; outcome: PressOutcome; timeMs: number }
   /** The person's rusher tried a move on his blocker (`made` = he's free). */
   | { type: 'rushMove'; defenderId: string; timeMs: number; made: boolean; move?: DuRushMove; dir?: -1 | 1; quality?: number; /** Pressed before the best moment (else at it or after). */ early?: boolean }
   /** The person's man beat the snap (`next.du`): how soon after it, 0–1. */
@@ -587,6 +595,10 @@ export interface PlayState {
    * those become his record, and records steer simmed games, which never play with the feature on.
    */
   tkStyles?: Readonly<Record<string, number>>;
+  /** Press and man coverage (`next.mn`), from the first live tick of a pass while it is on; absent otherwise. */
+  mn?: MnState;
+  /** Man defenders caught in traffic this play (`next.mn.rubs`), from the first one; absent otherwise. */
+  mnRubs?: MnRubs;
   /** The defender the person controls, if any (`null` = the AI plays all eleven). */
   human: HumanDefender | null;
   /** The scramble drill (`next.mn.adjust.scramble`): since when (ms) and which way the passer is going. Absent: none, or the feature is off. */
