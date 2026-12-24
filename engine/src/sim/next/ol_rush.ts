@@ -66,7 +66,7 @@ function callPlan(state: PlayState, line: LineState, config: ResolvedConfig): { 
     const b = Object.keys(assignments).find((k) => assignments[k] === id);
     return b === undefined ? undefined : diskOf(state.disks, b);
   };
-  const plan: RushPlan = { first: {}, counterMs: {}, help: {}, late: {} };
+  const plan: RushPlan = { first: {}, counterMs: {}, help: {}, helpFromMs: state.timeMs + C.help.lookMs, late: {} };
   const events: PlayState['events'] = [];
 
   // Stunts: on each side, the end and the lineman next to him.
@@ -273,6 +273,7 @@ export function rushPhase(e: Engagement, r: Stone, b: Stone, state: PlayState, c
 
 /** The man a spare blocker is helping on (`rush.help`); `null` = whoever the line would send him to (somebody is running free, or his man is gone or has two already). */
 export function rushHelp(b: Stone, line: LineState, engagements: readonly Engagement[], rushers: readonly Stone[], now: number, most: number): Stone | null {
+  if (now < (line.plan?.helpFromMs ?? 0)) return null;
   const id = line.plan?.help[b.id];
   if (id === undefined || line.assignments[b.id] !== null) return null;
   const busy = new Set(engagements.flatMap((e) => e.blockerIds));

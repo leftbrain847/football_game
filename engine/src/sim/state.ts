@@ -355,6 +355,8 @@ export interface RushPlan {
   counterMs: Record<string, number>;
   /** Spare blocker id → the rusher he means to help on. */
   help: Record<string, string>;
+  /** …from when, ms. */
+  helpFromMs: number;
   /**
    * Men who don't come straight away, until they are blocked or passed off: a stunt's looper (behind `leadId`) or a late
    * blitzer. `laneX`: where he turns in; `goMs`: when he did (`null` = not yet), `untilMs`: when he does at the latest;

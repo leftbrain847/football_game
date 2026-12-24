@@ -209,9 +209,9 @@ describe('a rush with a plan (next.ol.rush)', () => {
     }
   });
 
-  it('the spare man helps on the best rusher near him, whichever side he is on', () => {
+  it('parked rule (help): the spare man helps on the best rusher near him, whichever side he is on', () => {
     const doubled = (star: string | null, over: Rush = {}) => {
-      const cfg = cfgOf({ ...PLAIN, ...over }, 0, LONG);
+      const cfg = cfgOf({ ...PLAIN, help: { enabled: true }, ...over }, 0, LONG);
       const n: Record<string, number> = { d0: 0, d1: 0, d2: 0, d3: 0 };
       for (let seed = 1; seed <= 100; seed++) {
         let s = snapOf(cfg, seed, (d) => (d.id === star ? { ...d, ratings: { ...d.ratings, passRush: 95, strength: 90 } } : d));
@@ -231,8 +231,8 @@ describe('a rush with a plan (next.ol.rush)', () => {
     expect(doubled('d2', { help: { enabled: false } }).d2!).toBeLessThan(50);
   });
 
-  it('a man running free comes before the help', () => {
-    const cfg = cfgOf(PLAIN, 0, LONG);
+  it('parked rule (help): a man running free comes before the help', () => {
+    const cfg = cfgOf({ ...PLAIN, help: { enabled: true } }, 0, LONG);
     let s = snapOf(cfg, 1);
     while (Object.values(s.line!.assignments).filter(Boolean).some((id) => !s.line!.engagements.some((e) => e.rusherId === id)) && s.timeMs - s.snapTimeMs! < 1500) s = step(s, [], cfg);
     const line = s.line!, spare = Object.keys(line.plan!.help)[0]!, helping = line.plan!.help[spare]!, other = helping === 'd1' ? 'd2' : 'd1';
