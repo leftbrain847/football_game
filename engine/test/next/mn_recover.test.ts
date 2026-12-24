@@ -56,9 +56,9 @@ describe('recovery in man', () => {
     };
     // On average: on some snaps he is close either way.
     const mean = (rideYds: number) => { const g = Array.from({ length: 20 }, (_, i) => atCatch(rideYds, i + 1)).filter((x): x is number => x !== null); return g.reduce((sum, x) => sum + x, 0) / g.length; };
-    expect(mean(3)).toBeLessThan(mean(0));
+    expect(mean(3)).toBeLessThan(mean(0) - 0.15);
   });
-  it('never gives up a ball he can play: throws on time to every receiver gain no more than without it', () => {
+  it('never gives up a ball he can play: three throws on time that an earlier version gave away gain no more than 2 yards over without it', () => {
     const c = (on: boolean) => cfg(on, 'man', player);
     const mean = (on: boolean, playId: string, id: string, ms: number) => {
       let yards = 0;
