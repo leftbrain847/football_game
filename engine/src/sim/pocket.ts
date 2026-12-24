@@ -9,8 +9,8 @@ import type { SteerCommand } from './steering';
 /**
  * Pocket movement for a person's QB (J, 2026-12-06: "QB needs a circle/dial as well"): the `qbMove` input sets his
  * steering while he holds the ball on a pass (`qb.pocket`). He moves (step up, slide, drift, roll out) and can still
- * throw; once he crosses the line he tucks it and is a runner. The engine's own QB never sends it, so every engine-run
- * play is exactly as before.
+ * throw; once he crosses the line he tucks it and is a runner. The engine's own QB never sends it; only `next.ol` and
+ * `next.mq` (off by default) steer him this way.
  */
 
 /** The `qbMove` input: kept on `qb.move` (length held to 1) while he holds the ball on a pass, not mid-throw. */
