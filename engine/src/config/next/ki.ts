@@ -53,7 +53,9 @@ export interface NextKiReturnsConfig {
     trailYds: number;
     /** The punter, last man back: this far behind the line he kicked from. */
     safetyBehindYds: number;
+    /** Seeded either way on how far off each man is… and, much less, on his lane across the field. */
     jitterYds: number;
+    laneJitterYds: number;
     /** Two blockers on the gunners (this far in front of them), the other eight spread across at a share of the core's gap. */
     jammerYds: number;
     wallShare: NextKiSpot;
@@ -117,6 +119,10 @@ export interface NextKiReturnsConfig {
     minAheadYds: number;
     /** …and waits for him no further than this ahead, yards. */
     cushionYds: number;
+    /** A man further from the ball than this isn't gone after yet: his blocker stays across from him at the cushion, yards. */
+    readYds: number;
+    /** A blocker set on his spot keeps edging upfield at this speed, so he faces the men coming, yd/s. */
+    setSpeed: number;
     /** A man this far behind the ball is past blocking, yards. */
     behindYds: number;
     /** A kickoff's wall: this many men stay abreast ahead of the returner, this far in front and apart, and take whoever comes within `takeYds` of their spot. */
@@ -142,11 +148,12 @@ export const DEFAULT_NEXT_KI_RETURNS: NextKiReturnsConfig = {
     coreFreeChance: 0.2,
     freeMs: 2500,
     gunner: { releaseS: 0.3, paceYdsPerS: 9.2, minGapYds: 3 },
-    core: { releaseS: 0.6, paceYdsPerS: 8.2, minGapYds: 31 },
-    lead: { gapYds: 22, jitterYds: 26, angleYds: 5 },
+    core: { releaseS: 0.6, paceYdsPerS: 8.2, minGapYds: 35 },
+    lead: { gapYds: 22, jitterYds: 28, angleYds: 5 },
     trailYds: 7,
     safetyBehindYds: 6,
-    jitterYds: 6,
+    jitterYds: 13,
+    laneJitterYds: 1.2,
     jammerYds: 2,
     wallShare: { gapYds: 0.55, jitterYds: 0.15 },
   },
@@ -166,7 +173,7 @@ export const DEFAULT_NEXT_KI_RETURNS: NextKiReturnsConfig = {
   },
   catchSpreadXYds: 14,
   cover: { laneMarginYds: 4, deepSpeedShare: 1, startSpeedShare: 0.8, convergeYds: 14, squeezeYds: 14, squeezeShare: 0.75, safetyDepthYds: 20, safetyBreakYds: 30, safetyCloseShare: 1, holdDepthYds: 12, holdBreakYds: 20 },
-  block: { durationMs: 900, cooldownMs: 1200, defenderSlow: 0.3, blockerSlow: 0.3, armTackleFactor: 0.15, leadYds: 1.2, minAheadYds: 5, cushionYds: 14, behindYds: 3, wall: { men: 4, aheadYds: 7, spacingYds: 2.6, takeYds: 7 }, escortAheadYds: 5, escortSpreadYds: 4 },
+  block: { durationMs: 900, cooldownMs: 1200, defenderSlow: 0.3, blockerSlow: 0.3, armTackleFactor: 0.15, leadYds: 1.2, minAheadYds: 5, cushionYds: 14, readYds: 20, setSpeed: 0.6, behindYds: 3, wall: { men: 4, aheadYds: 7, spacingYds: 2.6, takeYds: 7 }, escortAheadYds: 5, escortSpreadYds: 4 },
   maxMs: 25000,
 };
 

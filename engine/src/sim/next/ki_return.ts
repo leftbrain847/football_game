@@ -117,14 +117,14 @@ export function startReturn(state: PlayState, config: ResolvedConfig): PlayState
     gunnerX[lead] = leadX;
     cover.forEach((d, i) => {
       if (i < GUNNERS) down.push(slips(man(d, 'CB', gunnerX[i]!, catchY + (i === lead ? leadGap : leadGap + P.trailYds) + spread(P.jitterYds), speedOf('CB')), P.gunnerFreeChance));
-      else if (i === last) down.push(man(d, 'S', width / 2 + spread(P.jitterYds), catchY + play.grossYds + P.safetyBehindYds, speedOf('S') / 2));
+      else if (i === last) down.push(man(d, 'S', width / 2 + spread(P.laneJitterYds), catchY + play.grossYds + P.safetyBehindYds, speedOf('S') / 2));
       // The eight in the middle leave lanes for the gunners outside them.
-      else down.push(slips(man(d, 'LB', lane(++core, cover.length - 1) + spread(P.jitterYds), catchY + coreGap + spread(P.jitterYds), speedOf('LB')), P.coreFreeChance));
+      else down.push(slips(man(d, 'LB', lane(++core, cover.length - 1) + spread(P.laneJitterYds), catchY + coreGap + spread(P.jitterYds), speedOf('LB')), P.coreFreeChance));
     });
     // Two jammers on the gunners, the rest a wall between him and the pack.
     for (let i = 0; i < GUNNERS; i++) block(i, gunnerX[i]!, down[i]!.pos.y - P.jammerYds);
     const wall = blockers.length - GUNNERS;
-    for (let i = 0; i < wall; i++) block(GUNNERS + i, lane(i + 1, wall + 2) + spread(P.jitterYds), catchY + at(P.wallShare, coreGap));
+    for (let i = 0; i < wall; i++) block(GUNNERS + i, lane(i + 1, wall + 2) + spread(P.laneJitterYds), catchY + at(P.wallShare, coreGap));
   } else {
     const Q = R.kickoff;
     const coverGap = Q.cover.gapYds + spread(Q.hangJitterYds);

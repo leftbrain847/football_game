@@ -104,7 +104,8 @@ export const kiReturnBlockers: AfterCatchPolicy = {
       if (pick) {
         taken.add(pick.id);
         out[b.id] = toward(b, pick);
-      } else out[b.id] = { type: 'seek', point: spot, speed: diskParams(config, b).maxSpeed, arrive: true };
+      } else if (det.hypot(b.pos.x - spot.x, b.pos.y - spot.y) <= 1) out[b.id] = { type: 'seek', point: { x: b.pos.x, y: b.pos.y + B.leadYds }, speed: B.setSpeed, arrive: false };
+      else out[b.id] = { type: 'seek', point: spot, speed: diskParams(config, b).maxSpeed, arrive: true };
     });
     // The nearest threat to the ball gets first pick of the blockers: whoever can get in his way soonest.
     men.sort((a, b) => a.past - b.past || a.gap - b.gap || compareIds(a.d.id, b.d.id));
@@ -115,6 +116,8 @@ export const kiReturnBlockers: AfterCatchPolicy = {
       const lead = Math.min(B.leadYds, gap);
       // Where to meet him: on his way to the ball, led by the time it takes to get there, and no further out than the cushion.
       const spot = (b: Stone): { x: number; y: number } => {
+        // Still far off: stay across from him and let him come.
+        if (gap > B.readYds) return { x: d.pos.x, y: ball.pos.y + B.cushionYds };
         const speed = diskParams(config, b).maxSpeed;
         const p = pursuitPoint(b.pos, d.pos, d.vel, speed, config);
         return { x: p.x + ux * lead, y: Math.max(ball.pos.y + B.minAheadYds, Math.min(p.y + uy * lead, ball.pos.y + B.cushionYds)) };
@@ -136,7 +139,10 @@ export const kiReturnBlockers: AfterCatchPolicy = {
       const speed = diskParams(config, b).maxSpeed;
       // Close, chasing, or his man nearly on the runner: straight at him. Else to the spot, slowing onto it while the runner is well behind.
       const close = past || det.hypot(b.pos.x - d.pos.x, b.pos.y - d.pos.y) <= B.leadYds * 2 || d.pos.y - ball.pos.y < B.minAheadYds;
-      out[b.id] = close ? toward(b, d) : { type: 'seek', point: spot(b), speed, arrive: b.pos.y - ball.pos.y > B.cushionYds };
+      const to = spot(b);
+      // On his spot with the man still coming: edge upfield, facing him.
+      if (!close && det.hypot(b.pos.x - to.x, b.pos.y - to.y) <= 1) out[b.id] = { type: 'seek', point: { x: b.pos.x, y: b.pos.y + B.leadYds }, speed: B.setSpeed, arrive: false };
+      else out[b.id] = close ? toward(b, d) : { type: 'seek', point: to, speed, arrive: true };
     }
     // Nobody left to take: out in front of him.
     free.forEach((b, i) => {
