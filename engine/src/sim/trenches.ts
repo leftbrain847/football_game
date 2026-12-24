@@ -10,6 +10,7 @@ import { endPlay } from './endPlay';
 import { pursuitPoint } from './pursuit';
 import { ratingDelta } from './ratings';
 import { massUnits } from './body';
+import { armScale, sizedTackle } from './next/bz_size';
 import { compareIds, diskIndex, diskOf, holder, inTrenches, type Engagement, type LineState, type PlayState, type Stone } from './state';
 import type { Tendencies } from '../config/learning';
 import type { SteerCommand } from './steering';
@@ -643,8 +644,8 @@ export function trenchTick(state: PlayState, config: ResolvedConfig): PlayState 
       // Still blocked, he can only reach round his man once the pocket has caved in on the passer.
       const held = engaged(id);
       if (held && s.engagedFactor <= 0) continue;
-      if (distance(r.pos, qbNow.pos) > qr + sizeOf(config, r) + (bodiesOn(config) ? config.body.collision.sackArmYds : L.sack.marginYds) + (held ? s.engagedReachYds : 0)) continue;
-      const chance = (s.chancePerTick + s.perTackling * ratingDelta(r, 'tackling', config.ratings) - s.perElusiveness * ratingDelta(qbNow, 'elusiveness', config.ratings)) * (held ? s.engagedFactor : 1);
+      if (distance(r.pos, qbNow.pos) > qr + sizeOf(config, r) + (bodiesOn(config) ? config.body.collision.sackArmYds * armScale(r, config) : L.sack.marginYds) + (held ? s.engagedReachYds : 0)) continue;
+      const chance = sizedTackle(s.chancePerTick + s.perTackling * ratingDelta(r, 'tackling', config.ratings) - s.perElusiveness * ratingDelta(qbNow, 'elusiveness', config.ratings), r, qbNow, config) * (held ? s.engagedFactor : 1);
       const roll = nextFloat(rng);
       rng = roll.state;
       const next: PlayState = { ...state, disks, rng, events, line: { ...line, engagements, freeUntil }, ...(decisions ? { decisions } : {}) };

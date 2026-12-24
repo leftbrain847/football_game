@@ -9,6 +9,7 @@ import { ratingFactor } from './ratings';
 import { pressureOn } from './trenches';
 import * as det from '../math/det';
 import { battedBy } from './height';
+import { sizedBat } from './next/bz_size';
 import { flightTimeFactor, rangeYds, speedRangeYds, spiralScatter, windShare } from './flight';
 
 export interface Aim {
@@ -189,7 +190,8 @@ export function launch(
     events: [...state.events, { type: 'throw', receiverId: targetId, timeMs: state.timeMs, target: to, arriveMs, style }],
   };
   // Height (`body.height.bat`, off by default): a tall defender at the line in the lane can bat it down.
-  const bat = battedBy(thrown, qb, to, config);
+  const usual = battedBy(thrown, qb, to, config);
+  const bat = usual.id ? usual : sizedBat({ ...thrown, rng: usual.rng }, qb, to, config);
   return bat.id ? endPlay({ ...thrown, rng: bat.rng }, 'tipped', 'arrival', config, { targetId }) : thrown;
 }
 
