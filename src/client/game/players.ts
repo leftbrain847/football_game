@@ -11,6 +11,7 @@ import { DEFAULT_POSE, easePose, moveFlair, nextPhase, bodyPose, STAND, type Pos
 import type { CatchAt, Contact } from '../../game/motion_pick';
 import type { FigureBody } from '../../franchise/bridge';
 import type { FigureDetail } from '../../game/figure_detail';
+import { isOrdinary, standInSize } from '../../game/next/bz_draw';
 import type { FigureLook } from '../../game/figure_look';
 import type { Way } from '../../game/next/mo_move';
 import type { ActShown } from '../../game/next/mo_acts';
@@ -81,6 +82,8 @@ export interface PlayerOptions {
   bulk: number;
   /** His own body (franchise rosters: the engine's body for this snap, and his position). None: his role's neutral build. */
   body?: FigureBody;
+  /** Every body size (src/game/next/bz_draw.ts): his body drawn at its true size, past the ordinary limits. */
+  everySize?: boolean;
   /** Who he is and his own skin (from his face, `figureLooksOf`), when the host knows him; `skin` above is then his. */
   look?: FigureLook;
   /** Build his face too (close-up bake, a few seconds and ~60 MB: one man at a time, a replay's close look only). Needs `look.personId` and a face from the host. */
@@ -114,6 +117,8 @@ export interface PlayerFigure {
   caught?(): { at: { x: number; y: number; z: number }; tucked: number } | null;
   /** His overall size against the kit's neutral body (1 when the kit doesn't size bodies): contact pairs and the carried ball scale by it. */
   scale?: number;
+  /** Width and depth over that size (every body size only; absent: 1). */
+  girth?: number;
   /**
    * Detail levels (kits that draw more than one): what each costs in triangles and how to switch. The field picks them
    * from how big he is drawn (src/game/figure_detail.ts). Absent: one level, always.
@@ -340,6 +345,9 @@ function player(teamRes: unknown, o: PlayerOptions): PlayerFigure {
   const AL = arm(1);
   const AR = arm(-1);
 
+  // Every body size: the stand-in at his true height and width (without it a stand-in is one size, whoever he is).
+  const big = o.everySize && o.body && !isOrdinary(o.body) ? standInSize(o.role, o.body) : null;
+  if (big) root.scale.set(big.scale * big.girth, big.scale, big.scale * big.girth);
   root.traverse((x: any) => {
     if (x.isMesh) x.castShadow = false;
   });
@@ -366,8 +374,9 @@ function player(teamRes: unknown, o: PlayerOptions): PlayerFigure {
   apply(pose);
   return {
     root,
+    ...(big ? { scale: big.scale, girth: big.girth } : {}),
     animate(input, movedM, dtS) {
-      phase = nextPhase(phase, movedM, DEFAULT_POSE);
+      phase = nextPhase(phase, movedM / (big?.scale ?? 1), DEFAULT_POSE);
       pose = easePose(pose, bodyPose({ ...input, phase }, DEFAULT_POSE), dtS, DEFAULT_POSE);
       apply(pose);
       // A carrier's move: lean into a juke, spin round, leave the turf on a hurdle.

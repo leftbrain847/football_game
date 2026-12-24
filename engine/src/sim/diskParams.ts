@@ -7,6 +7,7 @@ import { heightMovesParams, withHeight } from './height';
 import type { Body } from '../config/body';
 import { weatheredParams } from './next/wx_weather';
 import { staminaParams } from './next/wx_stamina';
+import { sizedParams, sizesOn } from './next/bz_size';
 
 /** Params for unrated players, per resolved config and player (a resolved config is never mutated). */
 const memo = new WeakMap<ResolvedConfig, Map<string, Map<string, Readonly<DiskParams>>>>();
@@ -33,7 +34,7 @@ function compute(config: ResolvedConfig, stone: Who): DiskParams {
 
 /** Role defaults, then the per-instance override, then the player's ratings, then his height (`body.height`, off by default). Shared and frozen: never mutate the result. */
 export function diskParams(config: ResolvedConfig, stone: Who): Readonly<DiskParams> {
-  if (stone.body && heightMovesParams(config)) return tall(config, stone, rated(config, stone));
+  if (stone.body && (heightMovesParams(config) || sizesOn(config))) return tall(config, stone, rated(config, stone));
   return rated(config, stone);
 }
 
@@ -42,7 +43,7 @@ const heightMemo = new WeakMap<Body, { base: Readonly<DiskParams>; config: Resol
 function tall(config: ResolvedConfig, stone: Who, base: Readonly<DiskParams>): Readonly<DiskParams> {
   const hit = heightMemo.get(stone.body!);
   if (hit && hit.base === base && hit.config === config) return hit.out;
-  const out = withHeight(base, stone, config);
+  const out = sizedParams(withHeight(base, stone, config), stone, config);
   heightMemo.set(stone.body!, { base, config, out });
   return out;
 }

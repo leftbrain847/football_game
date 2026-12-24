@@ -28,6 +28,7 @@ import './game.css';
 import './replay3d.css';
 import { drawHas } from '../../game/next/drawing';
 import { loadNext } from './next/panel';
+import { carrierZoom, zoomShot, zoomStep } from '../../game/next/bz_draw';
 
 export interface Replay3dOptions {
   /** The two teams (home, away), whose uniforms the figures wear. */
@@ -131,6 +132,7 @@ export function openReplay3d(reel: ReplayReel, o: Replay3dOptions): () => void {
   let pendingKit: { kit: PlayerKit; teams: [unknown, unknown] } | null = null;
   // Until the real players are in (or `kitWaitMs` passed), the lead-in holds: the first look is the real thing.
   let waiting = o.realPlayers !== false;
+  field.everySize = reel.config.next.bz.enabled;
   const lineUp = (): void => {
     field.setPlay(reel.views[reel.start]!, reel.offense, reel.numbers, reel.bodies, looksOf(reel.players));
     rig.snap();
@@ -227,7 +229,7 @@ export function openReplay3d(reel: ReplayReel, o: Replay3dOptions): () => void {
   }
 
   let last = performance.now();
-  let raf = 0;
+  let raf = 0, bodyZoom = 1;
   function frame(now: number): void {
     if (stopped) return;
     const dtS = Math.min(0.1, Math.max(0, (now - last) / 1000));
@@ -261,12 +263,14 @@ export function openReplay3d(reel: ReplayReel, o: Replay3dOptions): () => void {
       rigCfg.behind['back'] = shot0.behind.back;
       rigCfg.behind['height'] = shot0.behind.height;
     }
-    const shot = rig.update(shot0, simDt);
+    // Every body size: the live camera's zoom on a very small or very big carrier (1 for everyone else).
+    bodyZoom = zoomStep(bodyZoom, field.everySize && curr.yac ? carrierZoom(reel.bodies[curr.yac.carrierId]?.heightIn) : 1, simDt);
+    const shot = zoomShot(rig.update(shot0, simDt), bodyZoom);
     // The close-up eases in from the TV shot and back out; off (the default) the shot is the rig's, untouched.
     closeBlend = blendStep(closeBlend, closeOn && !closing, dtS, DEFAULT_CLOSE.easeS);
     const stand = closeBlend > 0.001 && focusId ? field.standOf(focusId) : null;
     if (stand) {
-      const c = closeShot(stand), k = closeBlend;
+      const c = closeShot(stand, DEFAULT_CLOSE, field.heightOf(focusId!)), k = closeBlend;
       venue.camera.position.set(shot.pos.x + (c.pos.x - shot.pos.x) * k, shot.pos.y + (c.pos.y - shot.pos.y) * k, shot.pos.z + (c.pos.z - shot.pos.z) * k);
       venue.camera.fov = shot.fov + (c.fov - shot.fov) * k;
       venue.camera.updateProjectionMatrix();
