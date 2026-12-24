@@ -10,6 +10,7 @@
 - 21:47 second review of the reach: FAIL, fixed. Covering the ball all the way with a big squeeze was the best play at every distance (3rd and 1 75% against 68% running plain), so the squeeze is now small. After it, 1,500 runs each: 3rd and 1 plain 69.1%, covered 69.9%, diving at first sight 39.9%; from the 3 40.7%, 41.6%, 40.1%. A dive is for the last yard, not a money play.
 - 21:58 #461 (item 4) open. 21:58 third review of the reach: FAIL, fixed: on first down 835 of 856 hurdles near the sticks still became dives, so the line to gain now counts only from third down.
 - 22:07 fourth review of the reach (6518ab45): PASS WITH NITS, nits fixed.
+- 22:14 tried and dropped: a tackler who steps across with a juke he has seen (13.9 to 13.4 yd a carry for timed juke spam, not worth the code).
 - `bc-for_all_features`: all of this on top of `in-all_features` at 5b5750f7, conflicts resolved, for IN. 900 random plays with every ready feature on: none hung, all replayed exactly.
 - For TK: `startStumble(state, tacklerId, severity 0-1, config)` in `engine/src/sim/next/bc_stumble.ts` starts one, whether or not BC's switch is on; the tick, the fall and the tackle credit follow by themselves.
 
