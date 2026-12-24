@@ -17,6 +17,7 @@ import * as det from '../math/det';
 import { DECISIONS } from '../config/learning';
 import type { RushMove } from '../config/line';
 import { decisionOf, learnedOdds, pickOption, sideDraw } from './learning';
+import { jobsNow } from './next/ps_jobs';
 import { protection, shedScale } from './next/ps_line';
 
 const unit = (from: Vec, to: Vec, fallback: Vec): Vec => {
@@ -58,7 +59,8 @@ export function lineActive(state: PlayState): boolean {
 export function rushersOf(state: Pick<PlayState, 'disks' | 'spotX'>, config: ResolvedConfig): string[] {
   const r = config.defense.rush;
   // The coach's jobs (`defense.duties`): a man told to `pressure` rushes; a man in a rushing role (a lineman) or a linebacker with a valid guard, cover or watch drops out of the rush and plays it (J, 2026-12-13).
-  const job = (id: string) => (Object.hasOwn(config.defense.duties, id) ? config.defense.duties[id]?.kind : undefined);
+  const jobs = jobsNow(state.disks, config);
+  const job = (id: string) => (Object.hasOwn(jobs, id) ? jobs[id]?.kind : undefined);
   const linemen = state.disks.filter((d) => d.side === 'defense' && hasRole(r.roles, d) && job(d.id) !== 'pressure');
   const dropped = dutiesOf(state.disks, linemen, config);
   const front = state.disks.filter((d) => d.side === 'defense' && (hasRole(r.roles, d) || job(d.id) === 'pressure') && !dropped.has(d.id)).map((d) => d.id);

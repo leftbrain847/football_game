@@ -15,14 +15,15 @@ import { distance, type Vec } from '../../math/vec';
 import { findPath, pathFor } from '../../routes/resolvePath';
 import { depthScale } from '../defenseRoles';
 import type { PlayerInput } from '../inputs';
+import { jobAsked } from './ps_jobs';
 import { ratingDelta } from '../ratings';
 import { rushersOf } from '../trenches';
 import { compareIds, isReceiver, passerOf, type LineState, type PlayState, type Stone } from '../state';
 
-export const LINE_CALLS = ['slide', 'keepIn', 'mike', 'shift', 'corners', 'showBlitz', 'hardCount'] as const;
+export const LINE_CALLS = ['slide', 'keepIn', 'mike', 'shift', 'corners', 'showBlitz', 'hardCount', 'job'] as const;
 export type LineCallKind = (typeof LINE_CALLS)[number];
 
-/** `dir`: slide and shift -1 left, 1 right (the offense's left and right), 0 none; corners -1 press, 1 off, 0 as called; keepIn and showBlitz 1 on, 0 off. hardCount: `id` is which count of this snap it is ('1', '2'), so the same one never works twice. */
+/** `dir`: slide and shift -1 left, 1 right (the offense's left and right), 0 none; corners -1 press, 1 off, 0 as called; keepIn and showBlitz 1 on, 0 off. hardCount: `id` is which count of this snap it is ('1', '2'), so the same one never works twice. job: `id` is the man and his job (`jobId`). */
 export type LineCallInput = { type: 'lineCall'; call: LineCallKind; id: string | null; dir: -1 | 0 | 1 };
 
 /** The calls in force on this snap. */
@@ -68,6 +69,7 @@ export function canLineCall(state: PlayState, input: LineCallInput, config: Reso
     case 'shift': return state.disks.some((d) => d.role === 'DL');
     case 'corners': return state.disks.some((d) => d.role === 'CB');
     case 'hardCount': return Number(input.id) === (state.atLine?.counts ?? 0) + 1 && Number(input.id) <= config.next.ps.count.max;
+    case 'job': return jobAsked(input.id, state, config) !== null;
     case 'showBlitz': return state.disks.some((d) => d.side === 'defense' && d.role === 'LB');
   }
 }
@@ -85,6 +87,15 @@ export function applyLineCall(state: PlayState, input: LineCallInput, config: Re
     }
     case 'shift': return lineUp(state, { ...a, shift: input.dir }, config);
     case 'corners': return lineUp(state, { ...a, corners: input.dir }, config);
+    case 'job': {
+      const j = jobAsked(input.id, state, config);
+      if (!j) return state;
+      return { ...state, disks: state.disks.map((d): Stone => {
+        if (d.id !== j.man.id) return d;
+        const { job: _, ...rest } = d;
+        return j.duty ? { ...rest, job: j.duty } : rest;
+      }) };
+    }
     case 'hardCount': {
       const C = config.next.ps.count, n = (a.counts ?? 0) + 1;
       const jumped = state.disks.flatMap((d) => {

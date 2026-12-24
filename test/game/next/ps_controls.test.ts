@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_GAME_CONFIG, createPlay, defenseLayer, resolveConfig, step, type PlayState, type PlayerInput } from '../../../engine/src';
-import { DEFAULT_LINE_CONTROLS as LC, caughtJumping, countMove, defensePad, defensePadWords, flickKeeps, hotRoute, keepMove, lineHelp, lineKey, mikeMove, protectionMarks, showMove, slideMove, snapAfterCall, type LineMove } from '../../../src/game/next/ps_controls';
+import { DEFAULT_LINE_CONTROLS as LC, caughtJumping, countMove, defensePad, defensePadWords, flickKeeps, hotRoute, jobMove, jobOf, keepMove, lineHelp, lineKey, mikeMove, protectionMarks, showMove, slideMove, snapAfterCall, type LineMove } from '../../../src/game/next/ps_controls';
 import { PAD_WAYS } from '../../../src/game/pad_swipe';
 import { dom, hooks, key, lineUp, places, press, rec, screenAt, wait } from '../tap_screen_harness';
 
@@ -72,6 +72,14 @@ describe('what a flick or a tap asks for', () => {
       expect(countMove(two, jumpy)).toBeNull();
     }
   });
+  it('a flick on a defender: at the line he comes, away he drops, across he has the flat, twice is the call again', () => {
+    expect([jobOf({ role: 'LB' }, { x: 3, y: -40 }), jobOf({ role: 'LB' }, { x: 0, y: 40 }), jobOf({ role: 'DL' }, { x: 0, y: 40 }), jobOf({ role: 'CB' }, { x: -40, y: 5 })]).toEqual(['blitz', 'deep', 'hook', 'flatLeft']);
+    const lb = s.disks.find((d) => d.role === 'LB')!.id, once = after(s, jobMove(s, lb, 'blitz', cfg));
+    expect(man(once, lb).job).toEqual({ kind: 'pressure' });
+    expect(jobMove(once, lb, 'blitz', cfg)!.word).toBe(LC.words.jobOff);
+    expect(man(after(once, jobMove(once, lb, 'blitz', cfg)), lb).job).toBeUndefined();
+    expect(man(after(once, jobMove(once, lb, 'deep', cfg)), lb).job?.kind).toBe('cover');
+  });
   it('nothing on a run but the defense, and nothing with the feature off', () => {
     const run = lined('insideZone'), plain = resolveConfig(cfg, { next: { ps: { enabled: false } } });
     expect(slideMove(run, 1, cfg)).toBeNull();
@@ -111,6 +119,8 @@ async function flick(id: string, dx = 0, dy = 0): Promise<void> {
   f.up();
   await wait(150);
 }
+/** Where a man stands on the screen on their ball (`screenAt` is your ball's way round). */
+const theirScreen = (_: { x: number; y: number }): { x: number; y: number } => (hooks as unknown as { at: (id: string) => { x: number; y: number } }).at(first('LB', 'defense')[0]!);
 const first = (role: string, side = 'offense') => game().play().disks.filter((d) => d.role === role && d.side === side).map((d) => d.id);
 
 for (const [w, h] of [[390, 844], [844, 390]] as const) {
@@ -138,6 +148,7 @@ for (const [w, h] of [[390, 844], [844, 390]] as const) {
     it('their ball: the d-pad shifts, presses and shows blitz, and their snap waits for it', async () => {
       on();
       await lineUp(w, h, 'pass');
+      rec.sent.length = 0;
       game().theirBall();
       await wait(3000);
       key('1');
@@ -151,9 +162,18 @@ for (const [w, h] of [[390, 844], [844, 390]] as const) {
       expect(game().play().atLine!.show.length).toBeGreaterThan(0);
       await swipe(0, 0);
       expect(game().play().atLine!.show).toEqual([]);
+      // A flick down the screen on a linebacker sends him; the press alone takes him, as ever.
+      const lb = first('LB', 'defense')[0]!, at = theirScreen(man(game().play(), lb).pos), f = press(at);
+      await wait(30);
+      f.move(at.x, at.y + 40);
+      f.up();
+      await wait(150);
+      expect(game().play().human?.id).toBe(lb);
+      expect(man(game().play(), lb).job).toEqual({ kind: 'pressure' });
       expect(game().play().phase).toBe('presnap');
+      expect(sent('snap')).toEqual([]);
       await wait(6000);
-      expect(game().play().phase).not.toBe('presnap');
+      expect(sent('snap').length).toBeGreaterThan(0);
     });
 
     it('a receiver off the screen takes his hot route at his edge arrow', async () => {
