@@ -84,6 +84,7 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 
 ### TK
 - The row for Tackling is ready in the gear sheet's Next gameplay list (`src/game/next/tk.ts`). No drawing of its own yet: a man hanging on the carrier shows as `engaged` (`renderView`), so he plays the block loop until AN's wrap-and-drag clips land. The engine side is in docs/areas/engine.md.
+- Big hits (`next.tk.hit`) come from the engine: `tackle.hit`, `fumble.hit` and `brokenTackle.whiff` say how hard (0–1), for whoever draws or sounds them. The row's note in `src/game/next/tk.ts` mentions them.
 
 ### BC
 - Stumble (item 3): the `stumble` event plays the kit's `stumble` / `stumble_l` by side, ends on `recover`, and a fall plays `fall_forward` with no tackle pair (`stumbleFall` in `motion_pick.ts`: the credited tackler may be yards away). Words and the balance gauge: `src/game/next/bc.ts`, drawn by `drawStumble` (screen.ts, `next/bc_draw.ts`) at the runner and round the stick. Tests: `test/game/next/bc.test.ts`.
