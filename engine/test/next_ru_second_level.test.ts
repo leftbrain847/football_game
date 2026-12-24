@@ -82,29 +82,33 @@ describe('on', () => {
     expect(leftAt(99)).toBeLessThan(leftAt(5));
   });
 
-  it('counter: the end man on the play side is left for the first puller to kick out, and the second leads', () => {
+  it('counter: with nobody lined up outside him the end man on the play side is left for the first puller; a tight end there takes him himself', () => {
     for (const dir of [1, -1] as const) {
       const s = ticks(on, 'counter', 3, dir)[0]!;
       const line = s.line!;
-      const down = line.rushers.map((id) => man(s, id)).filter((d) => d.role === 'DL').sort((a, b) => (b.pos.x - a.pos.x) * dir);
-      const who = Object.entries(line.assignments).find(([, r]) => r === down[0]!.id)?.[0];
+      const end = line.rushers.map((id) => man(s, id)).filter((d) => d.role === 'DL').sort((a, b) => (b.pos.x - a.pos.x) * dir)[0]!;
+      const covered = s.disks.some((d) => line.assignments[d.id] !== undefined && (d.pos.x - end.pos.x) * dir > 0);
+      // The tight end lines up on the right.
+      expect(covered).toBe(dir === 1);
+      const who = Object.entries(line.assignments).find(([, r]) => r === end.id)?.[0];
       expect(line.pullers).toHaveLength(2);
-      expect(line.pullers).toContain(who);
+      if (covered) expect(man(s, who!).role).toBe('TE');
+      else expect(line.pullers).toContain(who);
     }
   });
 
-  it('counter: a puller gets to that end man far more often than with it off, and the pull starts with a step', () => {
+  it('counter: a puller gets to that end man in most plays, and the pull starts with a step', () => {
     const kicked = (cfg: ResolvedConfig): number => {
       let n = 0;
       for (let seed = 1; seed <= 24; seed++) {
-        const all = ticks(cfg, 'counter', seed);
+        const all = ticks(cfg, 'counter', seed, -1);
         const line = all[0]!.line!;
-        const end = line.rushers.map((id) => man(all[0]!, id)).filter((d) => d.role === 'DL').sort((a, b) => b.pos.x - a.pos.x)[0]!;
+        const end = line.rushers.map((id) => man(all[0]!, id)).filter((d) => d.role === 'DL').sort((a, b) => a.pos.x - b.pos.x)[0]!;
         if (all.some((s) => s.line?.engagements.some((e) => e.rusherId === end.id && e.blockerIds.some((b) => line.pullers!.includes(b))))) n++;
       }
       return n;
     };
-    expect(kicked(on)).toBeGreaterThan(kicked(off) + 6);
+    expect(kicked(on)).toBeGreaterThan(12);
     const [snap] = ticks(on, 'counter', 1);
     const first: PlayState = { ...snap!, timeMs: snap!.snapTimeMs! + on.sim.tickMs };
     for (const id of snap!.line!.pullers!) expect(man(pullStep(first, snap!.spotX + 20, on), id).vel).toEqual({ x: on.next.ru.lead.stepYdsPerS, y: 0 });

@@ -6,7 +6,7 @@ export interface NextRuConfig {
    * blocker looking `reachYds` to the side the scheme steps to (zone the play side, gap the back side). A lineman
    * nobody takes costs `freeYds` of that total, so one too far from everybody is left for a puller.
    */
-  match: { enabled: boolean; reachYds: number; freeYds: number; /** Two men leading: the end man on the play side is kicked out by the first. */ kickOut: boolean };
+  match: { enabled: boolean; reachYds: number; freeYds: number; /** Two men leading and nobody lined up outside the end man on the play side: the first kicks him out. */ kickOut: boolean; /** The men who lead get the linebacker nearest the hole, the climbers the rest (off: the other way round). */ leadFirst: boolean };
   /**
    * Combination blocks: a lineman with nobody on the line starts on the nearest teammate's down lineman (a double team),
    * then one of the two climbs to the linebacker. He climbs once the linebacker comes within `cueYds` of him, once they
@@ -61,7 +61,7 @@ export interface NextRuConfig {
 
 export const DEFAULT_NEXT_RU: NextRuConfig = {
   enabled: false,
-  match: { enabled: true, reachYds: 0.6, freeYds: 6, kickOut: true },
+  match: { enabled: true, reachYds: 0.6, freeYds: 6, kickOut: true, leadFirst: true },
   combo: { enabled: true, reachYds: 2.6, cueYds: 2.6, holdMs: 300, latestMs: 900, reactMs: 100, perAwareness: 0.8, burstYdsPerS: 2.5, joinYdsPerS: 6 },
   lead: { enabled: true, aheadYds: 1.5, rangeYds: 5, stepYdsPerS: 2 },
   climb: { enabled: true, lead: 0.8, maxLeadYds: 3 },

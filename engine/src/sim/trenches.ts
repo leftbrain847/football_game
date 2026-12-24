@@ -509,18 +509,18 @@ export function trenchTick(state: PlayState, config: ResolvedConfig): PlayState 
   for (const [bid, assigned] of entriesOf(line.assignments)) {
     const b = get(bid);
     if (!b || engaged(bid)) continue;
-    const help = lead && helpTarget(line, b, engagements, freeUntil, now, rushers, config);
-    const led = lead && !help ? leadTarget(state, line, b, lead, engagements, freeUntil, now, rushers, config) : undefined;
-    // A man leading through with nobody at the hole joins no block on his way.
-    let target = help ?? led ?? blockTarget(b, assigned, engagements, freeUntil, now, rushers, config);
-    if (line.ru && led === null && target && engaged(target.id)) target = null;
-    if (!target) continue;
-    // Bodies (`body.collision`): a block starts when the two bodies meet, and a blocker who runs into another free
-    // rusher on his way blocks the man in front of him.
     const bodies = bodiesOn(config);
     const reachOf = (t: Stone): number => bodies
       ? contactYds(b, t, config) + config.body.collision.contactMarginYds
       : diskParams(config, b).radiusYds + diskParams(config, t).radiusYds + (run ? config.run.engageMarginYds : L.engageMarginYds);
+    const help = lead && helpTarget(line, b, engagements, freeUntil, now, rushers, config);
+    const led = lead && !help ? leadTarget(state, line, b, lead, engagements, freeUntil, now, rushers, config) : undefined;
+    // A man leading through with nobody at the hole blocks only a man in his way.
+    const through = lead && led === null ? leadThrough(b, lead, state, config) : null;
+    let target = help ?? led ?? (through ? metRusher(b, through, rushers, engagements, freeUntil, now, reachOf, config.body.collision.meetConeCos) : blockTarget(b, assigned, engagements, freeUntil, now, rushers, config));
+    if (!target) continue;
+    // Bodies (`body.collision`): a block starts when the two bodies meet, and a blocker who runs into another free
+    // rusher on his way blocks the man in front of him.
     if (distance(b.pos, target.pos) > reachOf(target)) {
       if (!bodies) continue;
       // A puller's way is along the line (he runs past the man over him, and kicks out one who crosses his path).
