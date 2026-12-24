@@ -26,6 +26,7 @@ import { protection, shedScale } from './next/ps_line';
 import { laneBlock, laneFight } from './next/ru_lanes';
 import { climbing, climbPoint, comboTick, helpTarget, leadTarget, leadSpot, leadThrough, pullStep, stepTo, isCombo, ruStart } from './next/ru_second_level';
 import { rfCommand, rfShedFactor, rfSort, rfStart } from './next/rf_fits';
+import { rushCommand, rushPhase } from './next/ol_rush';
 
 const unit = (from: Vec, to: Vec, fallback: Vec): Vec => {
   const dx = to.x - from.x;
@@ -401,6 +402,12 @@ export function lineCommands(state: PlayState, config: ResolvedConfig): Record<s
   for (const id of line.rushers) {
     const r = byId.get(id);
     if (!r) continue;
+    // A stunt's looper or a late blitzer (`next.ol.rush`) has his own way in.
+    const planned = line.plan && !engagementOf(line, id) ? rushCommand(r, ball, state, config) : null;
+    if (planned) {
+      out[id] = planned;
+      continue;
+    }
     if (engagementOf(line, id)) {
       out[id] = { type: 'stop' };
       continue;
@@ -551,10 +558,6 @@ export function trenchTick(state: PlayState, config: ResolvedConfig): PlayState 
     const b = get(bid);
     if (!b || engaged(bid)) continue;
     const picked = line.coming ? pickedUpBy(bid, line, disks, now) : null;
-    let target = picked && !engaged(picked.id) ? picked : blockTarget(b, assigned, engagements, freeUntil, now, rushers, config);
-    if (!target) continue;
-    // Bodies (`body.collision`): a block starts when the two bodies meet, and a blocker who runs into another free
-    // rusher on his way blocks the man in front of him.
     const bodies = bodiesOn(config);
     const reachOf = (t: Stone): number => bodies
       ? contactYds(b, t, config) + config.body.collision.contactMarginYds
@@ -563,7 +566,7 @@ export function trenchTick(state: PlayState, config: ResolvedConfig): PlayState 
     const led = lead && !help ? leadTarget(state, line, b, lead, engagements, freeUntil, now, rushers, config) : undefined;
     // A man leading through with nobody at the hole blocks only a man in his way.
     const through = lead && led === null ? leadThrough(b, lead, state, config) : null;
-    let target = help ?? led ?? (through ? metRusher(b, through, rushers, engagements, freeUntil, now, reachOf, config.body.collision.meetConeCos) : blockTarget(b, assigned, engagements, freeUntil, now, rushers, config));
+    let target = (picked && !engaged(picked.id) ? picked : undefined) ?? help ?? led ?? (through ? metRusher(b, through, rushers, engagements, freeUntil, now, reachOf, config.body.collision.meetConeCos) : blockTarget(b, assigned, engagements, freeUntil, now, rushers, config));
     if (!target) continue;
     // Bodies (`body.collision`): a block starts when the two bodies meet, and a blocker who runs into another free
     // rusher on his way blocks the man in front of him.
@@ -600,7 +603,7 @@ export function trenchTick(state: PlayState, config: ResolvedConfig): PlayState 
     } else {
       // A pass rusher the engine plays calls his rush move when he's first engaged (a side draw: no roll spent).
       if (!run && RM.enabled && target.id !== state.human?.id && decisionOf({ decisions }, target.id, 'rush') < 0) {
-        const option = pickOption(rushMoveOdds(config, state.tendencies?.[target.id]), sideDraw(rngT, target.id, 'rush'));
+        const option = line.plan?.first[target.id] ?? pickOption(rushMoveOdds(config, state.tendencies?.[target.id]), sideDraw(rngT, target.id, 'rush'));
         decisions = [...(decisions ?? []), [target.id, 'rush', option]];
       }
       const contact = { x: (b.pos.x + target.pos.x) / 2, y: (b.pos.y + target.pos.y) / 2 };
@@ -620,7 +623,7 @@ export function trenchTick(state: PlayState, config: ResolvedConfig): PlayState 
     const blockers = e.blockerIds.map(get).filter((b): b is Stone => !!b);
     if (!r || blockers.length === 0) continue;
     // A pass rush is played with his move (`power`, the plain matchup, until he's called one).
-    const rm = run ? null : rushMoveOf({ decisions }, r.id, config);
+    const rm = run ? null : rushPhase(e, r, blockers[0]!, { ...state, decisions }, config) ?? rushMoveOf({ decisions }, r.id, config);
     const diff = engagementDiff(r, blockers, config, line.mode) + (rm?.rating ? rm.ratingWeight * (ratingDelta(r, rm.rating, config.ratings) - ratingDelta(blockers[0]!, rm.rating, config.ratings)) : 0);
     const rr = sizeOf(config, r);
     let u: Vec;
