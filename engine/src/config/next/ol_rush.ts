@@ -98,5 +98,5 @@ export const DEFAULT_OL_RUSH: OlRushConfig = {
   },
   stunts: { chance: 0.16, most: 1, tackleFirst: 0.6, apartYds: 3.6, endFromYds: 2.8, crashDepthYds: 1, dragYdsPerS: 1.9, dragMs: 700, loopDepthYds: 0.9, loopMs: 1100, laneYds: 0.2 },
   delay: { chance: 0.25, fromMs: 650, spreadMs: 450, creepToYds: 2.6, creepYdsPerS: 1.8, gapReachYds: 3.5 },
-  seen: { insideMs: 1400, outsideMs: 950, blitzMs: 450, perAwarenessMs: 350, spreadMs: 700, reachYds: 2.6 },
+  seen: { insideMs: 1400, outsideMs: 950, blitzMs: 300, perAwarenessMs: 350, spreadMs: 700, reachYds: 2.6 },
 };
