@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SimEvent } from '../../engine/src';
-import { heldSpeed, POCKET_ACTIONS, tuckStep, ballSideOf, ballSideStep, contactsOf, DEFAULT_MOTION_PICK, moveAction, newPickState, pickMotion, type MotionInput, type MotionPickConfig } from '../../src/game';
+import { handOver, heldSpeed, POCKET_ACTIONS, tuckStep, ballSideOf, ballSideStep, contactsOf, DEFAULT_MOTION_PICK, moveAction, newPickState, pickMotion, type MotionInput, type MotionPickConfig } from '../../src/game';
 
 const C: MotionPickConfig = { ...DEFAULT_MOTION_PICK, clipSec: { juke: 0.78, juke_r: 0.78, slide: 1.2, truck: 0.8, spin: 0.85, wrap: 0.7, fall: 0.9, handoff: 1, handoff_take: 0.9 }, moveMs: { juke: 350, truck: 350, spin: 450 } };
 const base: MotionInput = { id: 'rb', role: 'RB', side: 'offense', action: 'carry', playType: 'run', timeMs: 1000, tick: 20, speedMps: 7, backward: false, carrying: true, events: [] };
@@ -151,6 +151,15 @@ describe('motion picks', () => {
     expect(heldSpeed(0.1, 1 / 60, 3, 11)).toBeCloseTo(6);
     expect(heldSpeed(5, 1 / 60, 3, 11)).toBe(11);
     expect(heldSpeed(0, 0, 6.5, 11)).toBe(6.5);
+  });
+
+  it('a ball handed over crosses for a moment, eased, and only then', () => {
+    expect(handOver(1000, 1000, 200)).toBe(0);
+    expect(handOver(1100, 1000, 200)).toBeCloseTo(0.5);
+    expect(handOver(1150, 1000, 200)!).toBeGreaterThan(0.75);
+    expect(handOver(1200, 1000, 200)).toBeNull();
+    expect(handOver(900, 1000, 200)).toBeNull();
+    expect(handOver(1000, 1000, 0)).toBeNull();
   });
 
   it('every action it can pick is in the kit', async () => {

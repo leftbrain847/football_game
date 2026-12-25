@@ -97,6 +97,24 @@ describe('after the throw the passer faces the ball, and nobody snaps round in a
     expect(shownFacing({ ...cb, action: 'tackle' as never }, held)).toBe(cb.facing);
   });
 
+  it('the handoff: on a run he faces the back he gives it to, then the ball; far apart or running hard, the engine\'s facing', () => {
+    const rb = { ...qb, id: 'o5', role: 'RB' as const, pos: { x: qb.pos.x + 1, y: qb.pos.y + 1 } };
+    const wr = { ...qb, id: 'o3', role: 'WR' as const, pos: { x: qb.pos.x - 0.5, y: qb.pos.y } };
+    const run = (ball: Parameters<typeof view>[0], players = [qb, rb, wr]) => ({ ...view(ball), playType: 'run' as const, players });
+    const his = { status: 'held' as const, carrierId: qb.id, pos: qb.pos };
+    expect(shownFacing(qb, run(his))).toBeCloseTo(Math.PI / 4);
+    // No back near enough: as the engine has him.
+    expect(shownFacing(qb, run(his, [qb, { ...rb, pos: { x: qb.pos.x + DEFAULT_PASSER_FACING.mesh.yds + 1, y: qb.pos.y } }, wr]))).toBe(qb.facing);
+    // Given: he watches the ball go while it is near and he isn't running hard.
+    const given = { status: 'held' as const, carrierId: rb.id, pos: { x: qb.pos.x, y: qb.pos.y + 2 } };
+    expect(shownFacing(qb, run(given))).toBeCloseTo(Math.PI / 2);
+    expect(shownFacing(qb, run({ ...given, pos: { x: qb.pos.x, y: qb.pos.y + DEFAULT_PASSER_FACING.mesh.afterYds + 1 } }))).toBe(qb.facing);
+    expect(shownFacing({ ...qb, vel: { x: DEFAULT_PASSER_FACING.mesh.maxYps + 0.5, y: 0 } }, run(his))).toBe(qb.facing);
+    // A defender has it (a fumble recovered): nothing to watch.
+    expect(shownFacing(qb, run({ ...given, carrierId: 'd1' }))).toBe(qb.facing);
+    expect(shownFacing(qb, { ...run(his), phase: 'presnap' })).toBe(qb.facing);
+  });
+
   it('turnToward goes the short way round, by no more than the step, and lands exactly', () => {
     expect(turnToward(0, 1, 0.25)).toBeCloseTo(0.25);
     expect(turnToward(0, -1, 0.25)).toBeCloseTo(-0.25);

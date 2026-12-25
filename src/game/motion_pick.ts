@@ -131,6 +131,16 @@ export const tuckStep = (share: number, action: string, dtS: number, tuckS: numb
  */
 export const heldSpeed = (movedM: number, dtS: number, wasMps: number, maxMps: number): number => (dtS > 0 ? Math.min(maxMps, movedM / dtS) : wasMps);
 
+/**
+ * A ball changing hands with no flight (a handoff; the graphics pass, 2026-12-25: it used to jump the yard between them
+ * in one frame): how far it is from the giver's hand (0) to the taker's carry (1) at `nowMs`, eased, for `overMs` after
+ * the change at `atMs`. Null outside that (before it: a replay wound back; after: he has it).
+ */
+export const handOver = (nowMs: number, atMs: number, overMs: number): number | null => {
+  if (!(overMs > 0) || nowMs < atMs || nowMs >= atMs + overMs) return null;
+  return tuckEase((nowMs - atMs) / overMs);
+};
+
 /** A tucked share as drawn: eased in and out (smoothstep). */
 export const tuckEase = (share: number): number => share * share * (3 - 2 * share);
 

@@ -11,7 +11,7 @@ import { lineUpBall, toWorld, yawOf, type FieldSize } from '../../game/frame';
 import { DEFAULT_PASSER_FACING, shownFacing, turnToward } from '../../game/passer_facing';
 import type { CatchDot } from '../../game/controls';
 import type { MoveShown } from '../../game/moves';
-import { DEFAULT_CONTACT_PICK, DEFAULT_CONTACT_TIMING, heldSpeed } from '../../game/motion_pick';
+import { DEFAULT_CONTACT_PICK, DEFAULT_CONTACT_TIMING, handOver, heldSpeed } from '../../game/motion_pick';
 import { withNextContacts } from '../../game/contact_next';
 import { DEFAULT_DOT_LOOK, DEFAULT_MARK_SIZING, dotLook, markScale, type DotLook, type MarkSizing } from '../../game/marks';
 import { ndcToScreen } from '../../game/pointers';
@@ -53,6 +53,8 @@ export interface MarksConfig {
   sizing: MarkSizing;
   /** How long the snap takes from the centre to the QB, ms (sim time). */
   snapFlightMs: number;
+  /** A ball changing hands with no flight (a handoff) is drawn crossing from the giver's hand to the taker's carry over this, ms (sim time; `handOver`). */
+  handOverMs: number;
   /** The ball: half-length and radius, metres, and its leather colour. */
   ball: { halfLengthM: number; radiusM: number; color: string; lace: string };
   /**
@@ -84,6 +86,7 @@ export const DEFAULT_MARKS: MarksConfig = {
   dotLook: DEFAULT_DOT_LOOK,
   sizing: DEFAULT_MARK_SIZING,
   snapFlightMs: 300,
+  handOverMs: 220,
   ball: { halfLengthM: 0.15, radiusM: 0.088, color: '#6b3a1e', lace: '#f2f2ee' },
   shadow: { radiusM: 0.55, opacity: 0.35 },
   ballShadow: { radiusM: 0.32, perM: 0.03, opacity: 0.55 },
@@ -881,9 +884,18 @@ export class FieldPlay {
     return markScale(Math.hypot(q.x - o.camera.x, o.camera.y, q.z - o.camera.z), this.m.sizing);
   }
 
+  /** Who held the ball last frame (null: nobody, it was loose or in the air), and the handoff being drawn: who gave it, and when (sim ms). */
+  private heldBy: string | null = null;
+  private given: { from: string; atMs: number } | null = null;
+
   private placeBall(prev: RenderView, curr: RenderView, alpha: number, snapMs: number | null): void {
     const b = curr.ball;
     const a = prev.ball;
+    const nowMs = lerp(prev.timeMs, curr.timeMs, alpha);
+    const holder = b.status === 'held' && curr.phase !== 'presnap' ? b.carrierId : null;
+    if (holder && this.heldBy && holder !== this.heldBy) this.given = { from: this.heldBy, atMs: prev.timeMs };
+    if (!holder || (this.given && nowMs < this.given.atMs)) this.given = null;
+    this.heldBy = holder;
     const carrier = b.status === 'held' ? curr.players.find((p) => p.id === b.carrierId) : undefined;
     const fig = carrier ? this.figures.get(carrier.id) : undefined;
     this.ballShadow.visible = b.status === 'inFlight';
@@ -928,6 +940,10 @@ export class FieldPlay {
         const t = snapT / this.m.snapFlightMs;
         this.ball.position.set(lerp(s.x, tx, t), lerp(0.3, ty, t) + Math.sin(t * Math.PI) * 0.3, lerp(s.z, tz, t));
       } else this.ball.position.set(tx, ty, tz);
+      // Handed over: it crosses from the giver's hand to him, not in one frame.
+      const share = this.given ? handOver(nowMs, this.given.atMs, this.m.handOverMs) : null;
+      const from = share === null ? null : this.figures.get(this.given!.from)?.fig.hand?.();
+      if (from && share !== null) this.ball.position.set(lerp(from.x, tx, share), lerp(from.y, ty, share), lerp(from.z, tz, share));
       this.ball.rotation.set(-0.5, yaw, 0);
       return;
     }
