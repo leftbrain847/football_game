@@ -1,7 +1,7 @@
 // Frames of one replayed snap, headless, for looking at the graphics (dev/clip.html; never part of the app).
 //   npx vite --port 5199 &        (the dev server; the page is /football-game/dev/clip.html)
 //   node tools/clip/shoot.mjs <out dir> [--kind pass|run] [--n 0] [--seed 31] [--at 0,400,800 | --around throw] [--step 100] [--count 8]
-//        [--yaw deg] [--pitch deg] [--zoom x] [--close] [--follow QB|o3] [--look broadcast|toy] [--size 1280x720] [--url http://127.0.0.1:5199]
+//        [--yaw deg] [--pitch deg] [--zoom x] [--close] [--follow QB|o3] [--look broadcast|toy] [--size 1280x720] [--phone] [--dpr 2.6] [--url http://127.0.0.1:5199]
 // Times are sim ms from the lined-up state; `--around throw` centres them on the release. The camera flags are the
 // replay's free camera (src/game/free_cam.ts). Software GPU: slow, and the look is this machine's, not a phone's.
 // Needs Playwright (PLAYWRIGHT_FROM: a folder it resolves from); it is not a dependency of the app.
@@ -16,7 +16,9 @@ const has = (f) => process.argv.includes(f), val = (f, d) => (has(f) ? process.a
 const [W, H] = val('--size', '1280x720').split('x').map(Number);
 mkdirSync(out, { recursive: true });
 const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
-const page = await (await b.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: 1 })).newPage();
+// --phone: a phone's user agent, touch and pixel ratio, so the page takes its phone budgets (3d_engine `PHONE`).
+const PHONE_UA = 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36';
+const page = await (await b.newContext(has('--phone') ? { viewport: { width: W, height: H }, deviceScaleFactor: +val('--dpr', 2.6), hasTouch: true, isMobile: true, userAgent: PHONE_UA } : { viewport: { width: W, height: H }, deviceScaleFactor: 1 })).newPage();
 page.on('pageerror', (e) => console.error('pageerror', String(e)));
 page.on('console', (m) => { if (m.type() === 'error') console.error('console', m.text()); });
 const q = new URLSearchParams({ kind: val('--kind', 'pass'), n: val('--n', '0'), seed: val('--seed', '31'), game: val('--game', '0') });

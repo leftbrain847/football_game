@@ -885,6 +885,14 @@ export class FieldPlay {
       const k = fig.fig.scale ?? 1, up = c.up * k, side = fig.fig.ballSide ? Math.abs(c.side) * fig.fig.ballSide() : c.side;
       const hx = root.position.x + (Math.sin(yaw) * c.fwd + Math.cos(yaw) * side) * k;
       const hz = root.position.z + (Math.cos(yaw) * c.fwd - Math.sin(yaw) * side) * k;
+      if (snapT < 0) {
+        // Between the last lined-up tick and the snap's the frames blend toward a state that already has it in his hands:
+        // it is still on the line (it used to jump to his hip for those frames, then back for the snap's flight).
+        const q = this.w(lineUpBall(prev), this.m.ball.radiusM / this.yardM);
+        this.ball.position.set(q.x, q.y, q.z);
+        this.ball.rotation.set(0, this.offense === 0 ? 0 : Math.PI, 0);
+        return;
+      }
       if (snapT >= 0 && snapT < this.m.snapFlightMs) {
         const s = this.w({ x: curr.spotX, y: curr.losY });
         const t = snapT / this.m.snapFlightMs;

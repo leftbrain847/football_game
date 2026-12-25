@@ -256,6 +256,7 @@ export function openReplay3d(reel: ReplayReel, o: Replay3dOptions): () => void {
     /** Play on and hold exactly at `ms`. */
     until: (ms: number) => { stopAt = ms; clock = { ...clock, playing: true }; },
     real: () => realIn,
+    view: () => reel.views[reelAt(clock, reel).curr]!,
     camera: () => ({ x: venue.camera.position.x, y: venue.camera.position.y, z: venue.camera.position.z }),
   };
   (window as unknown as { __replay?: unknown }).__replay = hooks;
