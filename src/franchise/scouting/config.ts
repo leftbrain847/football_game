@@ -33,7 +33,7 @@ export const FACET_LABELS: Record<FacetKey, string> = {
   speed: 'Speed', acceleration: 'Burst', agility: 'Agility', strength: 'Strength', passBlock: 'Pass block', runBlock: 'Run block',
   passRush: 'Pass rush', blockShedding: 'Block shedding', tackling: 'Tackling', hands: 'Hands', routeRunning: 'Route running',
   throwPower: 'Arm strength', throwAccuracy: 'Accuracy', coverage: 'Coverage', awareness: 'Football IQ', elusiveness: 'Elusiveness',
-  ballSecurity: 'Ball security', kickPower: 'Leg strength', kickAccuracy: 'Kick accuracy', potential: 'Ceiling',
+  ballSecurity: 'Ball security', kickPower: 'Leg strength', kickAccuracy: 'Kick accuracy', jumping: 'Jumping', potential: 'Ceiling',
   workEthic: 'Coachability', composure: 'Competitiveness', leadership: 'Leadership', loyalty: 'Loyalty', ambition: 'Ambition',
   injuryRisk: 'Injury risk',
 };

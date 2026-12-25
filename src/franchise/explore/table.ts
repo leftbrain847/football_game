@@ -48,7 +48,7 @@ export const RATING_LABELS: Record<RatingKey, readonly [label: string, short: st
   passBlock: ['Pass block', 'PBK'], runBlock: ['Run block', 'RBK'], passRush: ['Pass rush', 'PRU'], blockShedding: ['Block shedding', 'BSH'],
   tackling: ['Tackling', 'TAK'], hands: ['Hands', 'HND'], routeRunning: ['Route running', 'RTE'], coverage: ['Coverage', 'COV'],
   awareness: ['Awareness', 'AWR'], throwPower: ['Throw power', 'THP'], throwAccuracy: ['Throw accuracy', 'THA'],
-  ballSecurity: ['Ball security', 'BSC'], elusiveness: ['Elusiveness', 'ELU'], kickPower: ['Kick power', 'KPW'], kickAccuracy: ['Kick accuracy', 'KAC'],
+  ballSecurity: ['Ball security', 'BSC'], elusiveness: ['Elusiveness', 'ELU'], kickPower: ['Kick power', 'KPW'], kickAccuracy: ['Kick accuracy', 'KAC'], jumping: ['Jumping', 'JMP'],
 };
 
 const PERSONALITY_LABELS: Record<PersonalityKey, readonly [string, string]> = {
