@@ -134,6 +134,7 @@ describe('what a picker offers beside its cards (J, 2026-12-25: "Add watch/ sim 
     for (const at of ['call', 'theirsCall'] as const) {
       expect(inPicker({ at, busy: true })).toEqual([]);
       expect(inPicker({ at, watching: true })).toEqual([]);
+      for (const m of Object.values(modes)) expect(inPicker({ ...m, at, watching: true })).toEqual([]);
       expect(inPicker({ at, over: true })).toEqual([]);
     }
   });

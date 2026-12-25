@@ -123,7 +123,8 @@ export function menuButtons(s: MenuState, places: Record<HudButton, ButtonPlace>
 
 /** The buttons drawn in a picker now (your play picker or your defense picker), in order. */
 export function pickerButtons(s: MenuState, places: Record<HudButton, ButtonPlace> = BUTTON_PLACES): HudButton[] {
-  if (s.at !== 'call' && s.at !== 'theirsCall') return [];
+  // Never while watching: no picker is drawn then (a watched league game would otherwise offer its Sim here).
+  if ((s.at !== 'call' && s.at !== 'theirsCall') || s.watching) return [];
   const now = applies(s);
   return HUD_BUTTONS.filter((id) => now[id] && places[id].inPicker === true);
 }
