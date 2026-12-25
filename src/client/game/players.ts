@@ -30,6 +30,8 @@ export type FigureInput = Omit<PoseInput, 'phase'> & {
   backward?: boolean;
   /** The whistle has gone. */
   dead?: boolean;
+  /** Before the snap (`MotionInput.shifting`). */
+  shifting?: boolean;
   events?: readonly SimEvent[];
   /** Where the ball meets him, for a catch or an interception (`CatchAt`, src/game/motion_pick.ts). */
   catchAt?: CatchAt;

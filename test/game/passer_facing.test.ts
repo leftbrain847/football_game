@@ -122,3 +122,41 @@ describe('after the throw the passer faces the ball, and nobody snaps round in a
     expect(later.pick.restart).toBeUndefined();
   });
 });
+
+describe('before the snap a man who has stopped faces the line (J, 2026-12-25)', () => {
+  const pre = { playType: 'pass' as const, phase: 'presnap' as const, ball: { status: 'held' as const, carrierId: null, pos: { x: 26, y: 34 }, height: 0 } };
+  const man = (side: 'offense' | 'defense', facing: number, vx: number) => ({ id: 'x', role: 'CB' as const, side, action: 'stance' as const, pos: { x: 10, y: 40 }, vel: { x: vx, y: 0 }, facing });
+
+  it('a defender who shifted sideways and stopped is drawn facing the offense, not the way he last moved', () => {
+    expect(shownFacing(man('defense', 0, 0) as never, pre as never)).toBeCloseTo(-DOWNFIELD);
+    expect(shownFacing(man('defense', Math.PI, 0.2) as never, pre as never)).toBeCloseTo(-DOWNFIELD);
+    expect(shownFacing(man('offense', 0, 0) as never, pre as never)).toBeCloseTo(DOWNFIELD);
+  });
+
+  it('while he is on his way he faces where he goes', () => {
+    expect(shownFacing(man('defense', 0, 5) as never, pre as never)).toBe(0);
+    expect(shownFacing(man('offense', Math.PI, -9) as never, pre as never)).toBe(Math.PI);
+    expect(DEFAULT_PASSER_FACING.presnap.setYps).toBeGreaterThan(0);
+  });
+
+  it('a real pre-snap motion: every man ends set and square to the line, whatever the engine left him facing', () => {
+    let s: PlayState = createPlay(cfg, { seed: 3, down: 1, distance: 10, yardsToGoal: 70 });
+    const mover = s.disks.find((d) => d.side === 'offense' && d.role === 'WR')!;
+    s = step(s, [{ type: 'setMotion', diskId: mover.id, motionId: 'jet' }], cfg);
+    let turned = false, ranFacingTravel = false;
+    for (let i = 0; i < 400; i++) {
+      s = step(s, [], cfg);
+      const v = renderView(s, cfg);
+      for (const p of v.players) if (p.side === 'defense' && Math.hypot(p.vel.x, p.vel.y) > 2) ranFacingTravel ||= Math.abs(Math.cos(shownFacing(p, v)) ) > 0.5;
+    }
+    expect(s.phase).toBe('presnap');
+    const v = renderView(s, cfg);
+    for (const p of v.players) {
+      expect(Math.hypot(p.vel.x, p.vel.y)).toBeLessThan(0.01);
+      if (Math.abs(Math.sin(p.facing)) < 0.9) turned = true;
+      expect(shownFacing(p, v), p.id).toBeCloseTo(p.side === 'offense' ? DOWNFIELD : -DOWNFIELD);
+    }
+    expect(turned, 'the engine left someone turned, so the rule had something to fix').toBe(true);
+    expect(ranFacingTravel).toBe(true);
+  });
+});

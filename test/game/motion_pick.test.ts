@@ -161,3 +161,18 @@ describe('motion picks', () => {
     for (const n of names) expect(FOOTBALL_ACTIONS[n], n).toBeDefined();
   });
 });
+
+describe('before the snap a man on the move runs, he does not slide in his stance (J, 2026-12-25)', () => {
+  const pre = (speedMps: number, role = 'CB'): MotionInput => ({ id: 'd1', role: role as MotionInput['role'], side: 'defense', action: 'stance', playType: 'pass', timeMs: 0, tick: 0, events: [], speedMps, carrying: false, dead: false, backward: false, shifting: true });
+  const loop = (i: MotionInput) => pickMotion(newPickState(), i, DEFAULT_MOTION_PICK).pick.action;
+
+  it('standing: his stance; shifting: the run', () => {
+    expect(loop(pre(0))).toBe('stance2');
+    expect(loop(pre(0, 'DL'))).toBe('stance3');
+    expect(loop(pre(DEFAULT_MOTION_PICK.shiftMps + 0.01))).toBe('run');
+    expect(loop(pre(5))).toBe('run');
+    expect(loop(pre(DEFAULT_MOTION_PICK.shiftMps - 0.01))).toBe('stance2');
+    // Not told he is shifting (anything but the pre-snap frame): his stance, as before.
+    expect(loop({ ...pre(5), shifting: false })).toBe('stance2');
+  });
+});
