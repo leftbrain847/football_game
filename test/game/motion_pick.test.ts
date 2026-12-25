@@ -118,6 +118,35 @@ describe('motion picks', () => {
     expect(tuckStep(0.9, scramble, C.catchTuckS, C.catchTuckS)).toBe(1);
   });
 
+  it('the ball on its way to him: a slow receiver reaches for it before it arrives, and the catch takes the clip up', () => {
+    const wr: MotionInput = { ...base, id: 'o3', role: 'WR', action: 'run', playType: 'pass', carrying: false, speedMps: 1 };
+    const thrown: SimEvent = { type: 'throw', receiverId: 'o3', timeMs: 2000, target: { x: 0, y: 0 }, arriveMs: 3000, style: 'bullet' } as SimEvent;
+    let r = pickMotion(newPickState(), { ...wr, timeMs: 2000, tick: 40, events: [thrown] }, C);
+    expect(r.pick.action).toBe('run');
+    r = pickMotion(r.state, { ...wr, timeMs: 2600, tick: 52 }, C);
+    expect(r.pick.action).toBe('run');
+    r = pickMotion(r.state, { ...wr, timeMs: 3000 - C.catchReadyS * 1000, tick: 54 }, C);
+    expect(r.pick).toMatchObject({ action: 'catch', restart: true });
+    // Slowed so the clip is `catchFrom` in when the ball is due.
+    expect(r.pick.rate * C.catchReadyS).toBeCloseTo(C.catchFrom.catch!);
+    const held = pickMotion(r.state, { ...wr, timeMs: 2900, tick: 58 }, C);
+    expect(held.pick).toMatchObject({ action: 'catch' });
+    expect(held.pick.restart).toBeUndefined();
+    // The catch itself restarts it from `catchFrom`, at full rate.
+    const caught = pickMotion(held.state, { ...wr, timeMs: 3000, tick: 60, events: [{ type: 'catch', receiverId: 'o3' } as SimEvent] }, C);
+    expect(caught.pick).toMatchObject({ action: 'catch', restart: true, from: C.catchFrom.catch, rate: 1 });
+    // No catch (broken up): the reach lets go just after the ball was due.
+    const missed = pickMotion(held.state, { ...wr, timeMs: 3000 + C.catchReadyGraceS * 1000, tick: 63 }, C);
+    expect(missed.pick.action).toBe('run');
+    // On the run, nobody else, and with the reach off: no reach.
+    const fast = pickMotion(pickMotion(newPickState(), { ...wr, speedMps: 8, timeMs: 2000, tick: 40, events: [thrown] }, C).state, { ...wr, speedMps: 8, timeMs: 2800, tick: 56 }, C);
+    expect(fast.pick.action).toBe('run');
+    const other = pickMotion(pickMotion(newPickState(), { ...wr, id: 'o4', timeMs: 2000, tick: 40, events: [thrown] }, C).state, { ...wr, id: 'o4', timeMs: 2800, tick: 56 }, C);
+    expect(other.pick.action).toBe('run');
+    const off = { ...C, catchReadyS: 0 };
+    expect(pickMotion(pickMotion(newPickState(), { ...wr, timeMs: 2000, tick: 40, events: [thrown] }, off).state, { ...wr, timeMs: 2800, tick: 56 }, off).pick.action).toBe('run');
+  });
+
   it('every action it can pick is in the kit', async () => {
     const { FOOTBALL_ACTIONS } = await import('3d_engine/kits/football/motions.js');
     const names = ['stance_qb_gun', 'stance3', 'stance2', 'down', 'idle', 'throw', 'catch', 'catch_over', 'catch_high', 'bull_rush', 'block_drive', 'block', 'pass_set', 'qb_drop', 'carry', 'backpedal', 'run',

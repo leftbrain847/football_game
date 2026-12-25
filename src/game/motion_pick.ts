@@ -44,6 +44,15 @@ export interface MotionPickConfig {
   catchHoldS: Record<string, number>;
   /** Where the catch clip starts, s in, by action: the hands are out at the ball (its reach peaks at 0.22 s). One-shots only (3d_engine has no `from` for an upper layer, so `catch_over` plays from its top). */
   catchFrom: Partial<Record<string, number>>;
+  /**
+   * The reach before the catch (the graphics pass, 2026-12-25: he stood arms down until the ball hit him, then the catch
+   * clip popped in hands-out): the throw names its receiver and when it arrives, so this long before, s, he starts the
+   * catch clip from its top, slowed so it is `catchFrom` in when the ball gets there (where the catch itself takes it up).
+   * Only a receiver slower than `catchOnRunMps` (the plain `catch`: a running one's catch is arms over his stride). 0: no reach.
+   */
+  catchReadyS: number;
+  /** The reach lets go this long after the ball was due, s, if no catch came (broken up, picked off, dropped). */
+  catchReadyGraceS: number;
   /** The drawn ball goes from his hands to the tuck over this, s (eased), as the carry's arm tucks it. */
   catchTuckS: number;
   /**
@@ -86,6 +95,8 @@ export const DEFAULT_MOTION_PICK: MotionPickConfig = {
   // catch_high and catch_low hold to their clips' secure marks (0.42 s and 0.45 s, the kit's `events.secure`).
   catchHoldS: { catch: 0.3, catch_over: 0.35, catch_high: 0.42, catch_low: 0.45 },
   catchFrom: { catch: 0.2 },
+  catchReadyS: 0.32,
+  catchReadyGraceS: 0.12,
   catchTuckS: 0.15,
   throwFrom: 0.55,
   throwRate: 1,
@@ -193,6 +204,8 @@ export interface PickState {
   slid?: boolean;
   /** Went down on his own out of a stumble (over the goal line nobody has the tackle): he stays on his front. */
   tripped?: boolean;
+  /** The ball is on its way to him: when his reach starts and when the ball is due (sim ms). */
+  ready?: { atMs: number; dueMs: number };
 }
 
 export const newPickState = (): PickState => ({ cue: null, tick: -1 });
@@ -202,19 +215,23 @@ const clamp = (x: number, [lo, hi]: [number, number]) => Math.min(hi, Math.max(l
 /** Whether this carrier went down on his own this tick, out of a stumble: the man credited with the tackle isn't on him. */
 const stumbleFall = (events: readonly SimEvent[], carrierId: string | null): boolean => events.some((e) => e.type === 'stumble' && e.phase === 'fall' && e.carrierId === carrierId);
 
+/** The catch he makes by where the ball meets him (`catchAt`): high, low, then on the run or from behind over the shoulder, else at the ball. */
+export function catchAction(i: MotionInput, c: MotionPickConfig): string {
+  const at = i.catchAt;
+  return at && at.height >= c.catchHighYds ? 'catch_high'
+    : at && at.height < c.catchLowYds ? 'catch_low'
+    : i.speedMps > c.catchOnRunMps || (at && at.behind >= c.catchBehindYds) ? 'catch_over'
+    : 'catch';
+}
+
 /** The one-shot this player's events start, if any (the last that applies wins). */
 export function cueOf(i: MotionInput, c: MotionPickConfig): { action: string; rate: number; from?: number; holds?: boolean } | null {
   let cue: { action: string; rate: number; from?: number; holds?: boolean } | null = null;
   const set = (action: string, rate = 1, from?: number, holds?: boolean) => {
     cue = { action, rate, ...(from ? { from } : {}), ...(holds ? { holds } : {}) };
   };
-  // A catch by where the ball meets him (`catchAt`): high, low, then on the run or from behind over the shoulder, else at the ball.
   const setCatch = () => {
-    const at = i.catchAt;
-    const a = at && at.height >= c.catchHighYds ? 'catch_high'
-      : at && at.height < c.catchLowYds ? 'catch_low'
-      : i.speedMps > c.catchOnRunMps || (at && at.behind >= c.catchBehindYds) ? 'catch_over'
-      : 'catch';
+    const a = catchAction(i, c);
     set(a, 1, c.catchFrom[a], true);
   };
   // A man this tick's move beat (a juke or a hurdle) keeps his reaction: a broken tackle on him in the same tick doesn't drop him.
@@ -305,6 +322,20 @@ export function pickMotion(st: PickState, i: MotionInput, c: MotionPickConfig = 
       slid = n.action === 'slide';
     }
   }
+  // The ball is thrown to him: his reach waits for it (`catchReadyS`).
+  let ready = st.ready;
+  if (i.tick !== st.tick && c.catchReadyS > 0) for (const e of i.events) if (e.type === 'throw' && e.receiverId === i.id) ready = { atMs: e.arriveMs - c.catchReadyS * 1000, dueMs: e.arriveMs };
+  if (ready && (fresh || i.action === 'stance' || i.dead || i.timeMs >= ready.dueMs)) ready = undefined;
+  if (ready && !cue && i.timeMs >= ready.atMs) {
+    // Standing or drifting only: on the run the catch is the arms-only one over his stride, from its top. The ball is still
+    // up in its arc, so where it will meet him is not known yet: the plain catch's reach, which any catch takes up.
+    const a = 'catch', from = c.catchFrom[a];
+    if (from && i.speedMps <= c.catchOnRunMps) {
+      cue = { action: a, rate: from / c.catchReadyS, untilMs: ready.dueMs + c.catchReadyGraceS * 1000 };
+      fresh = true;
+    }
+    ready = undefined;
+  }
   // A one-shot holds until its clip is done; a new play (presnap) clears it.
   if (cue && (i.timeMs >= cue.untilMs || i.action === 'stance')) cue = null;
   if (i.action === 'stance') slid = tripped = false;
@@ -318,7 +349,7 @@ export function pickMotion(st: PickState, i: MotionInput, c: MotionPickConfig = 
   } else if (slid && i.dead) pick = { action: 'down_back', speed: 0, rate: 1 }; // he gave himself up: he stays down
   else if (tripped && i.dead) pick = { action: 'down', speed: 0, rate: 1 };
   else pick = loopOf(i, c);
-  return { state: { cue, tick: i.tick, ...(slid ? { slid } : {}), ...(tripped ? { tripped } : {}) }, pick };
+  return { state: { cue, tick: i.tick, ...(slid ? { slid } : {}), ...(tripped ? { tripped } : {}), ...(ready ? { ready } : {}) }, pick };
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
