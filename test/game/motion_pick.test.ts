@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SimEvent } from '../../engine/src';
-import { ballSideOf, ballSideStep, contactsOf, DEFAULT_MOTION_PICK, moveAction, newPickState, pickMotion, type MotionInput, type MotionPickConfig } from '../../src/game';
+import { POCKET_ACTIONS, tuckStep, ballSideOf, ballSideStep, contactsOf, DEFAULT_MOTION_PICK, moveAction, newPickState, pickMotion, type MotionInput, type MotionPickConfig } from '../../src/game';
 
 const C: MotionPickConfig = { ...DEFAULT_MOTION_PICK, clipSec: { juke: 0.78, juke_r: 0.78, slide: 1.2, truck: 0.8, spin: 0.85, wrap: 0.7, fall: 0.9, handoff: 1, handoff_take: 0.9 }, moveMs: { juke: 350, truck: 350, spin: 450 } };
 const base: MotionInput = { id: 'rb', role: 'RB', side: 'offense', action: 'carry', playType: 'run', timeMs: 1000, tick: 20, speedMps: 7, backward: false, carrying: true, events: [] };
@@ -106,6 +106,16 @@ describe('motion picks', () => {
     expect(pickMotion(newPickState(), { ...base, dead: true, speedMps: 0.3 }, C).pick.action).toBe('idle');
     expect(pickMotion(newPickState(), { ...base, dead: true, speedMps: 3 }, C).pick.action).toBe('carry');
     expect(pickMotion(newPickState(), { ...base, speedMps: 0.3 }, C).pick.action).toBe('carry');
+  });
+
+  it('the passer in the pocket holds the ball out in his hands; running with it, he tucks it', () => {
+    const drop = pickMotion(newPickState(), { ...base, role: 'QB', playType: 'pass', backward: true, speedMps: 3 }, C).pick.action;
+    expect(POCKET_ACTIONS).toContain(drop);
+    expect(tuckStep(1, drop, 0.016, C.catchTuckS)).toBe(0);
+    const scramble = pickMotion(newPickState(), { ...base, role: 'QB', playType: 'pass', backward: false, speedMps: 6 }, C).pick.action;
+    expect(POCKET_ACTIONS).not.toContain(scramble);
+    expect(tuckStep(0, scramble, C.catchTuckS / 2, C.catchTuckS)).toBeCloseTo(0.5);
+    expect(tuckStep(0.9, scramble, C.catchTuckS, C.catchTuckS)).toBe(1);
   });
 
   it('every action it can pick is in the kit', async () => {

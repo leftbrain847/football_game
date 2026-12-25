@@ -98,11 +98,17 @@ export const DEFAULT_MOTION_PICK: MotionPickConfig = {
 export const CATCH_ACTIONS: readonly string[] = ['catch', 'catch_over', 'catch_high', 'catch_low'];
 
 /**
+ * The passer's pocket actions (the graphics pass, 2026-12-25): he holds the ball in both hands at his chest through his
+ * stance and drop, so it is drawn there, not at the carry's hip spot. Running with it (a scramble), he tucks it.
+ */
+export const POCKET_ACTIONS: readonly string[] = ['qb_drop', 'stance_qb_gun'];
+
+/**
  * How tucked the drawn ball is, one frame on: 0 in his hands (the catch's clip is playing: it goes there at once, the
- * ball arrived there), else eased toward 1 (the tuck) over `tuckS`.
+ * ball arrived there; or he is the passer in the pocket), else eased toward 1 (the tuck) over `tuckS`.
  */
 export const tuckStep = (share: number, action: string, dtS: number, tuckS: number): number =>
-  CATCH_ACTIONS.includes(action) ? 0 : tuckS > 0 ? Math.min(1, share + dtS / tuckS) : 1;
+  CATCH_ACTIONS.includes(action) || POCKET_ACTIONS.includes(action) ? 0 : tuckS > 0 ? Math.min(1, share + dtS / tuckS) : 1;
 
 /** A tucked share as drawn: eased in and out (smoothstep). */
 export const tuckEase = (share: number): number => share * share * (3 - 2 * share);

@@ -915,14 +915,14 @@ export class FieldPlay {
         this.ball.rotation.set(0, this.offense === 0 ? 0 : Math.PI, 0);
         return;
       }
+      // Out in his hands (just caught, or the passer in the pocket), then into the tuck as his arm takes it there.
+      const caught = fig.fig.caught?.();
+      const tx = caught ? lerp(caught.at.x, hx, caught.tucked) : hx, ty = caught ? lerp(caught.at.y, up, caught.tucked) : up, tz = caught ? lerp(caught.at.z, hz, caught.tucked) : hz;
       if (snapT >= 0 && snapT < this.m.snapFlightMs) {
         const s = this.w({ x: curr.spotX, y: curr.losY });
         const t = snapT / this.m.snapFlightMs;
-        this.ball.position.set(lerp(s.x, hx, t), lerp(0.3, up, t) + Math.sin(t * Math.PI) * 0.3, lerp(s.z, hz, t));
-      } else this.ball.position.set(hx, up, hz);
-      // Just caught: the ball is out in his hands, then goes into the tuck as his arm takes it there.
-      const caught = fig.fig.caught?.();
-      if (caught) this.ball.position.set(lerp(caught.at.x, hx, caught.tucked), lerp(caught.at.y, up, caught.tucked), lerp(caught.at.z, hz, caught.tucked));
+        this.ball.position.set(lerp(s.x, tx, t), lerp(0.3, ty, t) + Math.sin(t * Math.PI) * 0.3, lerp(s.z, tz, t));
+      } else this.ball.position.set(tx, ty, tz);
       this.ball.rotation.set(-0.5, yaw, 0);
       return;
     }
