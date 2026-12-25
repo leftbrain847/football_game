@@ -4,7 +4,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { BUTTON_PLACES, HUD_BUTTONS, menuButtons, onScreen, type HudButton, type MenuState } from '../../src/game/hud_buttons';
+import { BUTTON_PLACES, HUD_BUTTONS, menuButtons, onScreen, pickerButtons, type HudButton, type MenuState } from '../../src/game/hud_buttons';
 
 const quick: MenuState = {
   tutorial: false, rep: false, drill: false, league: false, noWatch: false, clocked: true, watching: false, takingOver: false,
@@ -39,7 +39,7 @@ describe('where each button lives', () => {
       'hud-pause', 'hud-cam', 'hud-help-btn', 'PS.words.flip',
       // Prompts the game can't go on without.
       'help-close', 'sheet-done', 'thumbs-go', 'tab', 'play-card', 'chip', 'coach-suggest-pick', 'hurry-pick', 'try-opt', 'next',
-      'def-action', 'W.play', 'W.again', "'Play again'", "'Menu'", "'Next ▸'", 'CONTROL_PLACES.reset', 'CONTROL_PLACES.done',
+      'picker-act', 'def-action', 'W.play', 'W.again', "'Play again'", "'Menu'", "'Next ▸'", 'CONTROL_PLACES.reset', 'CONTROL_PLACES.done',
       // Inside the pause menu or a sheet.
       'pm-tab', 'pm-watch', 'pm-str', 'm.name', 'pm-save', 'pm-act', 'W.reset', 'W.confirmNo', 'CONTROL_PLACES.place',
       'TEST_SETUP_COPY.open', 'skip-drill', 'W.skipAll', 'W.skipStay',
@@ -117,5 +117,39 @@ describe('what the pause menu offers', () => {
     const seen = new Set<HudButton>();
     for (const m of Object.values(modes)) for (const at of stages) for (const watching of [false, true]) for (const id of got({ ...m, at, watching })) seen.add(id);
     expect([...seen].sort()).toEqual(HUD_BUTTONS.filter((id) => !onScreen(id, false)).sort());
+  });
+});
+
+describe('what a picker offers beside its cards (J, 2026-12-25: "Add watch/ sim back to the playcall menu")', () => {
+  const inPicker = (s: Partial<MenuState>) => pickerButtons({ ...quick, ...s });
+
+  it('your play picker: Watch; your defense picker: Sim drive and Watch; both stay in the pause menu too', () => {
+    expect(inPicker({})).toEqual(['watch']);
+    expect(inPicker({ at: 'theirsCall' })).toEqual(['sim', 'watch']);
+    for (const at of ['call', 'theirsCall'] as const) for (const id of inPicker({ at })) expect(got({ at })).toContain(id);
+  });
+
+  it('only while a picker is up: never at the line, live, at the whistle, the final, or while something holds the row', () => {
+    for (const at of stages) if (at !== 'call' && at !== 'theirsCall') expect(inPicker({ at }), at).toEqual([]);
+    for (const at of ['call', 'theirsCall'] as const) {
+      expect(inPicker({ at, busy: true })).toEqual([]);
+      expect(inPicker({ at, watching: true })).toEqual([]);
+      for (const m of Object.values(modes)) expect(inPicker({ ...m, at, watching: true })).toEqual([]);
+      expect(inPicker({ at, over: true })).toEqual([]);
+    }
+  });
+
+  it('a game without Watch keeps Sim drive on defense; reps and Learn to play get neither', () => {
+    expect(inPicker({ noWatch: true })).toEqual([]);
+    expect(inPicker({ noWatch: true, at: 'theirsCall' })).toEqual(['sim']);
+    for (const m of [modes['rep']!, modes['tutorial']!, modes['oklahoma']!]) for (const at of ['call', 'theirsCall'] as const) expect(inPicker({ ...m, at })).toEqual([]);
+  });
+
+  it('only buttons the table marks, and the picker never offers one the menu would not', () => {
+    expect(HUD_BUTTONS.filter((id) => BUTTON_PLACES[id].inPicker)).toEqual(['sim', 'watch']);
+    for (const [name, m] of Object.entries(modes)) for (const at of stages) for (const watching of [false, true]) {
+      const menu = got({ ...m, at, watching });
+      for (const id of inPicker({ ...m, at, watching })) expect(menu, `${id} ${name} ${at}`).toContain(id);
+    }
   });
 });

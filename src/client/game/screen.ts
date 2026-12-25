@@ -301,7 +301,7 @@ import { figureMarks, HIGHLIGHT, involvedIds, tagText, uniformIds } from '../../
 import { highlightPanel, loadHighlight, saveHighlight } from './highlight';
 import { fieldLookPanel, loadFieldLook, saveFieldLook } from '../field_look';
 import { hikeSpots as hikeSpotEls } from './hike_spots';
-import { BUTTON_PLACES, menuButtons, onScreen, type HudButton, type MenuState } from '../../game/hud_buttons';
+import { BUTTON_PLACES, menuButtons, onScreen, pickerButtons, type HudButton, type MenuState } from '../../game/hud_buttons';
 import { DEFAULT_GAME_DEPTH, DEPTH_STRINGS, DEPTH_UNITS, depthChanges, depthOnLeave, depthSlotRows, GAME_CHART, InGameDepth, isGameChart, savedOrders, withStart, withString, type DepthString, type DepthUnit, type GameDepth, type SlotOrder, type Youth } from '../../game/game_depth';
 import { boxScore, depthRows, DEFAULT_PAUSE_MENU, FrameBuffer, pauseReel, playByPlay, ReplayGate, type PauseMenuConfig, type PbpLine } from '../../game/pause_menu';
 import type { ReplayReel } from '../../game/replay_reel';
@@ -1892,8 +1892,21 @@ export function runGame(
 
   /** Over your picker, Flip (src/game/flip.ts): pressed, the cards are drawn again to the side you'll run them. */
   function flipRow(): HTMLElement[] {
-    return canFlip() ? [el('div', { className: 'clock-row' }, [flipButton(() => { flip = !flip; showPicker(); })])] : [];
+    const row = [...(canFlip() ? [flipButton(() => { flip = !flip; showPicker(); })] : []), ...pickerActs()];
+    return row.length ? [el('div', { className: 'clock-row' }, row)] : [];
   }
+  /** Watch ▸ and Sim drive ▸▸ in a picker (src/game/hud_buttons.ts `pickerButtons`): what the pause menu's do. */
+  function pickerActs(): HTMLElement[] {
+    const W = PAUSE_WORDS.actions;
+    const acts = { watch: { text: W.watch, run: startWatching }, sim: { text: W.simDrive, run: skipDrive } };
+    return pickerButtons(menuState()).flatMap((id) => {
+      if (id !== 'watch' && id !== 'sim') return [];
+      const b = el('button', { className: `picker-act ghost small clock-btn picker-${id}`, text: acts[id].text, onClick: acts[id].run });
+      b.dataset['act'] = id;
+      return [b];
+    });
+  }
+  const pickerActsRow = (): HTMLElement[] => { const a = pickerActs(); return a.length ? [el('div', { className: 'clock-row' }, a)] : []; };
   /** With the hurry-up on: your last calls, one tap each (newest first). */
   function hurryRow(): HTMLElement[] {
     if (!game.hurry || watching || tut || repRun) return [];
@@ -2451,7 +2464,7 @@ export function runGame(
       hud.controls(hud.defensePicker(`Defense · ${repRun.name}`, cards, callDefense));
       return hint('Pick your call: they run it at you');
     }
-    hud.controls(hud.easeIn(easeMs, F.pickerRisePx, hud.defensePicker(`Defense · ${game.try ? 'Their try' : downAndDistance(d.down, d.distance, d.yardsToGoal)} · ${ballOn(d.yardsToGoal, away.abbreviation, home.abbreviation, sport.field.lengthYds)}`, cards, callDefense)));
+    hud.controls(hud.easeIn(easeMs, F.pickerRisePx, hud.defensePicker(`Defense · ${game.try ? 'Their try' : downAndDistance(d.down, d.distance, d.yardsToGoal)} · ${ballOn(d.yardsToGoal, away.abbreviation, home.abbreviation, sport.field.lengthYds)}`, cards, callDefense, pickerActsRow())));
     hint('Pick a defense');
   }
 

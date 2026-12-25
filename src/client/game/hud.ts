@@ -609,7 +609,7 @@ export class Hud {
   }
 
   /** Your defensive call when they have the ball: the calls as cards with the coverage drawn. */
-  defensePicker(head: string, cards: { id: string; label: string; blurb: string; diagram: SvgNode }[], onPick: (id: string) => void): HTMLElement {
+  defensePicker(head: string, cards: { id: string; label: string; blurb: string; diagram: SvgNode }[], onPick: (id: string) => void, top: readonly HTMLElement[] = []): HTMLElement {
     const grid = el(
       'div',
       { className: 'picker-grid def-grid' },
@@ -619,7 +619,7 @@ export class Hud {
         return b;
       }),
     );
-    return el('div', { className: 'picker def-picker' }, [el('div', { className: 'picker-head' }, [el('span', { className: 'picker-title', text: head })]), grid]);
+    return el('div', { className: 'picker def-picker' }, [el('div', { className: 'picker-head' }, [el('span', { className: 'picker-title', text: head })]), ...top, grid]);
   }
 
   /** Route chips for the receiver picked pre-snap. */
