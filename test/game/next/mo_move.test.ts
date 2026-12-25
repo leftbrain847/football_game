@@ -122,6 +122,8 @@ describe('on the field', () => {
     f.setPlay(views[0]!, 0);
     const o = { routes: [], snapMs: null, dots: [], snappedId: null, aim: null, landing: null, tints: {}, selectedId: null, showTints: false, carrierId: null, camera: { x: 0, y: 5, z: 0 }, lens: { fovDeg: 14, device: 'phone' as const } };
     for (let i = 1; i < views.length; i++) for (const al of [1 / 3, 2 / 3, 1]) f.frame(views[i - 1]!, views[i]!, al, 1 / 60, o);
+    // A drawn turn is eased (`turnToward`; a man watching the ball turns his head slowly): held on the last tick, every man finishes his.
+    for (let k = 0; k < 240; k++) f.frame(views[views.length - 1]!, views[views.length - 1]!, 1, 1 / 60, o);
     // The next play starts with nobody mid-act.
     f.setPlay(views[0]!, 0);
     expect((f as unknown as { acts: Map<string, unknown> }).acts.size).toBe(0);

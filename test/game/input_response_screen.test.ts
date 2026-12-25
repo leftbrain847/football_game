@@ -150,7 +150,14 @@ async function run(s: Scenario, response: InputResponseConfig, offset: number | 
     await wait(TOTAL_MS - offset - liftMs);
   }
   rec.onDraw = null;
-  const steps = rec.timed.map((x) => ({ at: x.at, inputs: x.inputs as PlayerInput[], view: renderView(x.out as PlayState, rec.config as Parameters<typeof renderView>[1]) }));
+  // The game's own steps. The picture also asks the engine what is coming (`comingThrow`: a throw to turn the passer to)
+  // and throws the answer away: those steps run ahead of the game, so a tick's own step is the last one taken for it,
+  // and no tick past the last one drawn was the game's.
+  const drawnTo = Math.max(...frames.map((f) => f.tickTimeMs));
+  const byTime = new Map<number, (typeof rec.timed)[number]>();
+  for (const x of rec.timed) byTime.set((x.out as PlayState).timeMs, x);
+  const own = [...byTime.entries()].filter(([t]) => t <= drawnTo).sort((a, b) => a[0] - b[0]).map(([, x]) => x);
+  const steps = own.map((x) => ({ at: x.at, inputs: x.inputs as PlayerInput[], view: renderView(x.out as PlayState, rec.config as Parameters<typeof renderView>[1]) }));
   return { id, pressAt: pressAt - t0, liftMs, frames: frames.map((f) => ({ ...f, at: f.at - t0 })), steps: steps.map((x) => ({ ...x, at: x.at - t0 })) };
 }
 
@@ -237,7 +244,10 @@ describe.each(SCENARIOS)('input to response: $name', (s) => {
     const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
     if (s.stick) return void expect(out['on']).toEqual(out['off']);
     // (His first drawn step can be the second tick's: only the first is brought forward, so that one is never later.)
-    expect(mean(out['on']!.map((t) => t.drawn))).toBeLessThanOrEqual(mean(out['off']!.map((t) => t.drawn)));
+    // A passer no longer spins round on his throw (`shownFacing`: he keeps facing downfield), so in this window he may not
+    // move at all: then what answers the press is his animation, checked next.
+    const moved = (m: 'on' | 'off') => out[m]!.map((t) => t.drawn);
+    if ([...moved('on'), ...moved('off')].every(Number.isFinite)) expect(mean(moved('on'))).toBeLessThanOrEqual(mean(moved('off')));
     for (const k of ['enter', 'anim'] as const) {
       expect(stats(out['on']!.map((t) => t[k])).med, k).toBeLessThanOrEqual(stats(out['off']!.map((t) => t[k])).med);
       expect(mean(out['on']!.map((t) => t[k])), k).toBeLessThan(mean(out['off']!.map((t) => t[k])));
