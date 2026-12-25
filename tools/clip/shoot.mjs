@@ -35,17 +35,19 @@ if (!has('--standins')) {
 }
 await page.evaluate((s) => window.__replay.speed(s), +val('--speed', 0.25));
 const clip = await page.evaluate(() => window.__clip);
-console.log(JSON.stringify(clip));
+console.log(JSON.stringify({ ...clip, players: undefined, events: undefined }), clip.events.map((e) => `${e.type}@${e.ms}`).join(' '));
 const step = +val('--step', 100), count = +val('--count', 8);
 let times;
 if (has('--at')) times = val('--at').split(',').map(Number);
 else {
-  const mid = val('--around', 'throw') === 'throw' && clip.throwMs != null ? clip.throwMs : +val('--around', 0);
+  // --around throw | <event type> (its first time) | <ms>
+  const ar = val('--around', 'throw'), ev = clip.events.find((e) => e.type === ar);
+  const mid = ev ? ev.ms : ar === 'throw' && clip.throwMs != null ? clip.throwMs : +ar || 0;
   times = Array.from({ length: count }, (_, i) => Math.round(mid + (i - Math.floor(count / 2)) * step));
 }
 await page.evaluate((c) => { if (c.close) document.querySelector('.r3d-closeup')?.click(); window.__replay.free.set({ yawDeg: c.yaw, pitchDeg: c.pitch, zoom: c.zoom }); }, { yaw: +val('--yaw', 0), pitch: +val('--pitch', 0), zoom: +val('--zoom', 1), close: has('--close') });
 let followId = null;
-if (has('--follow')) { const f = val('--follow'); const id = clip.players.find((p) => p.id === f || p.role === f)?.id; followId = id; await page.evaluate((id) => window.__replay.follow(id), id); }
+if (has('--follow')) { const f = val('--follow'); const id = f === 'ball' ? 'ball' : clip.players.find((p) => p.id === f || p.role === f)?.id; followId = id; await page.evaluate((id) => window.__replay.follow(id), id); }
 await page.addStyleTag({ content: '.r3d-top,.r3d-bar,.r3d-view,.r3d-hint{display:none!important}' });
 for (const t of times) {
   // Play on to `t` at the replay's own pace (animation is driven frame by frame), then hold and draw.
@@ -54,6 +56,6 @@ for (const t of times) {
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
   const at = Math.round(await page.evaluate(() => window.__replay.clock().at));
   await page.screenshot({ path: join(out, `t${String(at).padStart(5, '0')}.png`) });
-  console.log('shot', at, JSON.stringify(await page.evaluate((id) => ({ cam: window.__replay.camera(), who: id ? window.__replay.standOf(id) : null }), followId), (k, v) => (typeof v === 'number' ? +v.toFixed(2) : v)));
+  console.log('shot', at, JSON.stringify(await page.evaluate((id) => ({ cam: window.__replay.camera(), who: id && id !== 'ball' ? window.__replay.standOf(id) : null }), followId), (k, v) => (typeof v === 'number' ? +v.toFixed(2) : v)));
 }
 await b.close();

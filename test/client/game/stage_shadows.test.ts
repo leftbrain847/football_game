@@ -66,3 +66,36 @@ describe('the game\'s day light', () => {
     expect(dayLight({ time: 'day' })).toBe('day');
   });
 });
+
+describe('the studio light and what the toy plastic reflects', () => {
+  it('the studio keeps the engine\'s key direction and white sky fill, with a darker fill from below', async () => {
+    const { studioLight } = await import('../../../src/client/game/stage');
+    const st = studioLight(DEFAULT_STAGE, '#07080a') as unknown as { background: number; key: { intensity: number; elevation: number }; hemi: { sky: number; ground: number; intensity: number }; env: number };
+    expect(st.background).toBe(0x07080a);
+    expect(st.hemi.sky).toBe(0xffffff);
+    expect(st.hemi.ground).toBeLessThan(0x808080);
+    expect(st.key.elevation).toBe(50);
+    expect(st.key.intensity).toBe(DEFAULT_STAGE.studio!.key);
+    const plain = studioLight({}, '#101010') as unknown as { hemi: { ground: number }; background: number };
+    expect(plain.hemi.ground).toBe(0xffffff);
+    expect(plain.background).toBe(0x101010);
+  });
+
+  it('the reflected studio is bright overhead, dim at the horizon, dark below, with two rim strips behind', async () => {
+    const { studioLevel, TOY_LOOK } = await import('../../../src/game/toy');
+    const st = TOY_LOOK.finish.studio;
+    expect(studioLevel(0, 0)).toBeCloseTo(st.top, 1);
+    expect(studioLevel(0, 0.5)).toBeCloseTo(st.horizon, 1);
+    expect(studioLevel(0, 1)).toBeCloseTo(st.floor, 2);
+    for (const s of st.strips) {
+      const mid = (st.stripElDeg[0]! + st.stripElDeg[1]!) / 2, v = (90 - mid) / 180;
+      expect(studioLevel(s.azDeg / 360, v)).toBeGreaterThan(studioLevel(((s.azDeg + 90) % 360) / 360, v) + 0.2);
+    }
+    for (let u = 0; u <= 1; u += 0.05) for (let v = 0; v <= 1; v += 0.05) {
+      const l = studioLevel(u, v);
+      expect(l).toBeGreaterThanOrEqual(0);
+      expect(l).toBeLessThanOrEqual(1);
+    }
+    expect(TOY_LOOK.finish.env).toBeGreaterThan(0);
+  });
+});

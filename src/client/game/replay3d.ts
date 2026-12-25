@@ -307,7 +307,7 @@ export function openReplay3d(reel: ReplayReel, o: Replay3dOptions): () => void {
     const k = stand ? closeBlend : 0, c = stand ? closeShot(stand) : shot;
     const mix = (a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }) => ({ x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, z: a.z + (b.z - a.z) * k });
     // A followed man (the dev clip page's): the whole shot slides so its look point is on him.
-    const on = followId ? field.standOf(followId) : null;
+    const on = followId === 'ball' ? field.ballAt() : followId ? field.standOf(followId) : null;
     const base = { pos: mix(shot.pos, c.pos), look: mix(shot.look, c.look), fov: shot.fov + (c.fov - shot.fov) * k };
     if (on) {
       const dx = on.x - base.look.x, dz = on.z - base.look.z;

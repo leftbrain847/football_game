@@ -32,6 +32,7 @@ function main(): void {
       row: i, ticks: reel.states.length, start: reel.start, tickMs: reel.config.sim.tickMs,
       throwMs: throwAt < 0 ? null : (throwAt - reel.start) * reel.config.sim.tickMs,
       call: reel.states[reel.start]!.call,
+      events: reel.views.flatMap((v, k) => v.events.map((e) => ({ ms: (k - reel.start) * reel.config.sim.tickMs, type: e.type }))).filter((e, k, all) => all.findIndex((x) => x.type === e.type && x.ms === e.ms) === k && e.ms >= 0),
       players: reel.views[reel.start]!.players.map((p) => ({ id: p.id, role: p.role })),
     };
     // `?stage={...}`: StageConfig overrides as JSON (a light preset to try: {"time":{...}}).
