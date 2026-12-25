@@ -6,7 +6,7 @@ import { exhibitionLayer, loadExhibition, loadExhibitionBook, saveExhibition, sa
 import { walk } from '../../src/client/teams/svg';
 import { limitsOf, standardDist } from '../../src/league/sandbox';
 import { DEFAULT_TRY_IT, tryRule as tryRuleDirect } from '../../src/league/sandbox/tryit';
-import { CONDITION_ITEMS, OUTCOME_ITEMS, filterItems } from '../../src/client/sandbox/picker';
+import { CONDITION_ITEMS, OUTCOME_ITEMS, filterItems, focusesField } from '../../src/client/sandbox/picker';
 import { RULE_CONDITIONS, RULE_GROUPS, RULE_OUTCOMES } from '../../engine/src';
 
 const memory = () => { const m = new Map<string, string>(); return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), m }; };
@@ -198,5 +198,14 @@ describe('one League rules screen', () => {
     const league = src('league/screen.ts');
     expect(league).not.toContain('rulesTab(');
     expect(league).not.toContain('leagueRules');
+  });
+});
+
+describe('the rule picker and the on-screen keyboard (J, 2026-12-25)', () => {
+  const env = (matches: boolean) => ({ matchMedia: (q: string) => ({ matches: matches && q.includes('pointer: fine') && q.includes('hover: hover') }) });
+  it('puts the caret in its field only for someone at a keyboard: a phone keeps its keyboard down', () => {
+    expect(focusesField(env(true))).toBe(true);
+    expect(focusesField(env(false))).toBe(false);
+    expect(focusesField({})).toBe(false);
   });
 });
