@@ -4,6 +4,7 @@
  * SVG shapes and coloured in office.css (the glass is the top of the picture, where the menu leaves it open; the floor runs down behind the menu): no images, nothing from elsewhere, classes only (the CSP forbids inline
  * styles). Decorative. Everything that places a shape is in `OFFICE`.
  */
+import { officeTv } from './office_tv';
 import { h, mount, type Attrs, type SvgNode } from './teams/svg';
 import { el } from './ui';
 import './office.css';
@@ -157,7 +158,8 @@ export function officeBackdrop(): HTMLElement {
     ...room(o),
     ...desk(o),
   ]);
-  const b = el('div', { className: 'title-backdrop office' }, [el('div', { className: 'office-frame' }, [mount(scene) as unknown as HTMLElement]), el('div', { className: 'title-shade office-shade' })]);
+  // The TV hangs in the right wall, over the picture and under the shade (office_tv.ts: there only with enough reels).
+  const b = el('div', { className: 'title-backdrop office' }, [el('div', { className: 'office-frame' }, [mount(scene) as unknown as HTMLElement, officeTv()]), el('div', { className: 'title-shade office-shade' })]);
   b.setAttribute('aria-hidden', 'true');
   return b;
 }

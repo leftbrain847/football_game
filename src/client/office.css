@@ -45,3 +45,14 @@
 .office-shade { background: linear-gradient(180deg, rgba(5, 7, 10, 0.14) 0%, rgba(5, 7, 10, 0.02) 22%, rgba(5, 7, 10, 0.1) 37%, rgba(5, 7, 10, 0.62) 50%, rgba(5, 7, 10, 0.93) 66%, #05070a 100%); }
 /* The line under the name sits on the skyline: a shadow so it reads. */
 .menu.title .title-tag { color: var(--c-ink); text-shadow: 0 1px 2px rgba(5, 7, 10, 0.9), 0 0 14px rgba(5, 7, 10, 0.75); }
+/* The TV (office_tv.ts): a black set on an arm from the ceiling, in front of the right wall's glass, 16:9. Placed in
+   shares of the picture, so it stays on the wall at any size. */
+.office-tv { position: absolute; left: 66%; top: 5.4%; width: 31%; }
+.office-tv[hidden] { display: none; }
+.office-tv-arm { margin: 0 auto; width: 5%; height: 0; padding-top: 9%; background: linear-gradient(90deg, #2a3038, #5b636e 50%, #2a3038); }
+.office-tv-set { position: relative; padding: 2.2%; border-radius: 4px; background: #0a0c10; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.14), 0 10px 26px rgba(0, 0, 0, 0.55), 0 0 34px rgba(120, 170, 255, 0.16);
+  transform: perspective(600px) rotateY(-9deg); transform-origin: 100% 50%; }
+.office-tv-screen { position: relative; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 2px; background: radial-gradient(120% 90% at 50% 40%, #1c2a3d, #06080c 75%); }
+/* Reduced motion: the set hangs, showing a still field. */
+.office-tv.still .office-tv-screen { background: repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.5) 0 1px, transparent 1px 12.5%), linear-gradient(180deg, #2f7a3e, #1f5a2c); }
+

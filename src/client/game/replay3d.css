@@ -29,3 +29,5 @@
 .r3d-tv[hidden] { display: none; }
 .r3d-hint { position: absolute; left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom, 0px) + 84px); margin: 0; text-align: center; color: var(--c-ink-2); font-size: 12px; pointer-events: none; text-shadow: 0 1px 2px var(--c-bg); }
 .r3d-hint[hidden] { display: none; }
+/* Inside the page (the title screen's TV): the field fills its host, under whatever the host draws over it. */
+.r3d.r3d-embed { position: absolute; inset: 0; z-index: auto; overflow: hidden; background: #05070a; pointer-events: none; }
