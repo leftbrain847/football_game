@@ -4,6 +4,7 @@
  * `OFFICE_TV.minReels` it hangs a screen on the right wall and plays every saved snap in turn, round and round, on
  * the 3D field (the replay's `embed`). The field's code loads only then. Pure parts first; the DOM is `officeTv`.
  */
+import type { FieldLookId } from '../game/field_look';
 import type { ReelEntry } from '../league/store/reels';
 import { el } from './ui';
 
@@ -20,6 +21,8 @@ export const OFFICE_TV = {
   maxSnapMs: 45_000,
   /** After this many snaps in a row that wouldn't replay, the TV goes dark. */
   maxFails: 6,
+  /** The field look on the screen: a TV shows a broadcast (green grass, team colours), whatever look the player plays in. */
+  look: 'broadcast' as FieldLookId,
 };
 
 export interface TvReel { entries: readonly ReelEntry[] }
@@ -81,7 +84,7 @@ async function play(tv: HTMLElement, screen: HTMLElement, list: readonly ReelEnt
       const home = who.team(g.home) ?? red, away0 = who.team(g.away) ?? blue, away = away0.id === home.id ? blue : away0;
       close = openReplay3d(replayReel(wh, 0, (id) => who.person(id)), {
         home, away, config: { ...DEFAULT_REPLAY_3D, speed: 1 },
-        embed: { host: screen, end: () => window.setTimeout(next, OFFICE_TV.gapMs) },
+        embed: { host: screen, end: () => window.setTimeout(next, OFFICE_TV.gapMs), look: OFFICE_TV.look },
       });
       fails = 0;
       cut = window.setTimeout(next, OFFICE_TV.maxSnapMs);

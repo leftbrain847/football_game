@@ -11,7 +11,7 @@ import { BROADCAST, createBroadcast } from '3d_engine/index.js';
 import type { TeamSpec } from '../../teams';
 import { chosenCameraStyle } from '../camera_mode';
 import { DEFAULT_MOTION_PICK, cameraInput, rigFor, dimsOf, moveShown, rigConfig, rigVariantFor, replayScreen, type FieldSize, type ScreenConfig } from '../../game';
-import { lookFor, lookPaint } from '../../game/field_look';
+import { lookFor, lookPaint, parseFieldLook, type FieldLookId } from '../../game/field_look';
 import { DEFAULT_REPLAY_3D, throwAhead, reelAt, reelClock, reelLengthMs, reelRestart, reelStep, reelToggle, type Replay3dConfig, type ReplayReel } from '../../game/replay_reel';
 import { applyClose, blendStep, closeFocusOf, closeShot, DEFAULT_CLOSE } from '../../game/replay_close';
 import { runSlice, DEFAULT_WARM } from '../../game/warm';
@@ -55,7 +55,7 @@ export interface Replay3dOptions {
    * A small screen inside the page (the title screen's TV, src/client/office_tv.ts): the field fills `host`, with no
    * controls, no dialog, no keys and no hands on the camera; `end` is called once when the snap has played.
    */
-  embed?: { host: HTMLElement; end: () => void };
+  embed?: { host: HTMLElement; end: () => void; /** The field look to draw in, whatever the player has set (a TV shows a broadcast). */ look?: FieldLookId };
 }
 
 export const REPLAY_3D_WORDS = {
@@ -132,7 +132,7 @@ export function openReplay3d(reel: ReplayReel, o: Replay3dOptions): () => void {
     closeBtn.focus();
   }
 
-  const look = lookFor(loadFieldLook(readStore()), [o.home.palette, o.away.palette]);
+  const look = lookFor(o.embed?.look ? parseFieldLook(o.embed.look) : loadFieldLook(readStore()), [o.home.palette, o.away.palette]);
   const venue = new Stage(canvas, o.home, o.away, o.stage ?? DEFAULT_STAGE, dimsOf(field0), look);
   const field = new FieldPlay(venue.scene, STAND_IN_KIT, sides, ['home', 'away'], size, yardM, field0.endZoneYds);
   // Every new figure's detail levels go up to the GPU as he is built, so a level switch later never stalls (FieldPlay.prewarmLevels).

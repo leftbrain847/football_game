@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { OFFICE_TV, tvNext, tvOn, tvPlaylist } from '../../src/client/office_tv';
+import { FIELD_LOOK } from '../../src/game/field_look';
 import type { ReelEntry } from '../../src/league/store/reels';
 
 const entry = (label: string): ReelEntry => ({ label } as unknown as ReelEntry);
@@ -33,5 +34,15 @@ describe('the office TV', () => {
     expect(src).toMatch(/import\('\.\/game\/replay3d'\)/);
     // text and markup: nothing a player typed goes in as HTML, no inline styles
     expect(src).not.toMatch(/innerHTML|\.style\./);
+  });
+
+  it('shows a broadcast: the green-grass look whatever the player plays in, asked of the replay and not stored', () => {
+    expect(OFFICE_TV.look).toBe('broadcast');
+    expect(FIELD_LOOK.looks.some((l) => l.id === OFFICE_TV.look)).toBe(true);
+    const tv = readFileSync('src/client/office_tv.ts', 'utf8'), replay = readFileSync('src/client/game/replay3d.ts', 'utf8');
+    expect(tv).toContain('look: OFFICE_TV.look');
+    expect(tv).not.toContain('saveFieldLook');
+    // the replay takes the embed's look ahead of the stored one, and only for an embed
+    expect(replay).toContain('o.embed?.look ? parseFieldLook(o.embed.look) : loadFieldLook(readStore())');
   });
 });
