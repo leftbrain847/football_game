@@ -4,6 +4,8 @@ import { COL, DEFAULT_LEAGUE_SIM_CONFIG, gameSeed, isKickRow, newSeason, newWorl
 import { pickPlays } from '../../src/league/store/digest';
 import { DEFAULT_REPLAY_3D, throwAhead, reelAt, reelClock, reelLengthMs, reelRestart, reelStep, reelToggle, replayReel } from '../../src/game/replay_reel';
 import { smallFranchise } from '../league/fixtures';
+import { SnapPlayback } from '../../src/game/league_game';
+import { throwWithin } from '../../src/game/passer_facing';
 
 /** One logged league game, and a "kept" warehouse of a few of its snaps (as the keep chunk holds them: packed and unpacked). */
 function logged(): { wh: Warehouse; kept: Warehouse; rows: number[]; state: ReturnType<typeof smallFranchise> } {
@@ -97,5 +99,27 @@ describe('Watch in 3D: the replay reel', () => {
     expect(throwAhead(reel, 0, 2)).toBeNull();
     expect(throwAhead(reel, 3, 5)).toBeNull();
     expect(throwAhead(reel, 4, 5)).toBeNull();
+  });
+
+  it('a watched league snap knows its throw ahead: the playback peeks at its own recording', () => {
+    let checked = 0;
+    for (let row = 0; row < wh.plays.length && checked < 3; row++) {
+      if (isKickRow(wh.plays[row]!)) continue;
+      const seen: PlayState[] = [];
+      replayPlay(wh, row, { observe: (st) => { seen.push(st); } });
+      const at = seen.findIndex((st) => st.events.some((e) => e.type === 'throw'));
+      if (at < 8) continue;
+      const thrown = seen[at]!.events.find((e) => e.type === 'throw') as { target: { x: number; y: number } };
+      const want = { atMs: seen[at]!.timeMs, target: { x: thrown.target.x, y: thrown.target.y } };
+      // The playback, five states before the throw: peeking finds it; out of reach, nothing.
+      const pb = new SnapPlayback(wh, row);
+      while (pb.peek(0)!.timeMs < seen[at - 5]!.timeMs) expect(pb.next(true)).not.toBeNull();
+      const from = seen[at - 6]!;
+      expect(throwWithin(from, 10, (_s, k) => pb.peek(k))).toEqual(want);
+      expect(throwWithin(from, 4, (_s, k) => pb.peek(k))).toBeNull();
+      expect(pb.peek(seen.length)).toBeNull();
+      checked++;
+    }
+    expect(checked).toBeGreaterThan(0);
   });
 });

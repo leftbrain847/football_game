@@ -2,7 +2,7 @@
  * Which way a player is drawn facing. The engine turns a disk to its velocity, so a passer who drops back faces his own
  * end line. Presentation only: the sim never reads this.
  */
-import type { PlayerView, RenderView } from '../../engine/src';
+import type { PlayerView, PlayState, RenderView } from '../../engine/src';
 
 /** Radians: π/2 = downfield (the offense's attacking direction, the engine's frame). */
 export const DOWNFIELD = Math.PI / 2;
@@ -96,6 +96,25 @@ export function aimFacing(p: PlayerView, view: Pick<RenderView, 'ball' | 'timeMs
   if (view.timeMs >= due.atMs || view.timeMs < due.atMs - leadS * 1000) return null;
   const dx = due.target.x - p.pos.x, dy = due.target.y - p.pos.y;
   return Math.hypot(dx, dy) < 1e-6 ? null : Math.atan2(dy, dx);
+}
+
+/**
+ * A throw that is coming in a live game (J, 2026-12-25: "I want the qb ... facing their target downfield while
+ * throwing"): the next `ticks` states after `from`, as `next` hands them (the engine stepped on with nothing pressed,
+ * or a watched league snap's own recording), and the first throw among them: when it leaves his hand and where it is
+ * going, for `aimFacing` and the wind-up. Null when none is that near, the play ends first, or `next` has no more.
+ * Only a passer the engine throws for can be known ahead; your own throw is your tap.
+ */
+export function throwWithin(from: PlayState, ticks: number, next: (s: PlayState, k: number) => PlayState | null): { atMs: number; target: { x: number; y: number } } | null {
+  let s = from;
+  for (let k = 0; k < ticks; k++) {
+    const n = next(s, k);
+    if (!n) return null;
+    for (const e of n.events) if (e.type === 'throw') return { atMs: n.timeMs, target: { x: e.target.x, y: e.target.y } };
+    if (n.phase !== 'live') return null;
+    s = n;
+  }
+  return null;
 }
 
 /** A number in [0, 1) that is one player's own (FNV-1a of his id): what makes two men doing the same thing not do it as one. */
