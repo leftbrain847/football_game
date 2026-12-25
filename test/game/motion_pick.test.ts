@@ -162,6 +162,12 @@ describe('motion picks', () => {
     expect(handOver(1000, 1000, 0)).toBeNull();
   });
 
+  it('men standing idle play the stand each at his own rate, inside the two', () => {
+    const rates = ['o6', 'o7', 'o8'].map((id) => pickMotion(newPickState(), { ...base, id, role: 'OL', action: 'idle', carrying: false, speedMps: 0 }, C).pick);
+    for (const r of rates) { expect(r.action).toBe('idle'); expect(r.rate).toBeGreaterThanOrEqual(C.idleRate[0]); expect(r.rate).toBeLessThan(C.idleRate[1]); }
+    expect(new Set(rates.map((r) => r.rate)).size).toBe(3);
+  });
+
   it('every action it can pick is in the kit', async () => {
     const { FOOTBALL_ACTIONS } = await import('3d_engine/kits/football/motions.js');
     const names = ['stance_qb_gun', 'stance3', 'stance2', 'down', 'idle', 'throw', 'catch', 'catch_over', 'catch_high', 'bull_rush', 'block_drive', 'block', 'pass_set', 'qb_drop', 'carry', 'backpedal', 'run',

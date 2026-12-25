@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { perfRun } from './debug_perf';
 import type { RenderView, Team, Vec } from '../../../engine/src';
 import { lineUpBall, toWorld, yawOf, type FieldSize } from '../../game/frame';
-import { DEFAULT_PASSER_FACING, shownFacing, turnToward } from '../../game/passer_facing';
+import { shownFacing, turnRate, turnToward } from '../../game/passer_facing';
 import type { CatchDot } from '../../game/controls';
 import type { MoveShown } from '../../game/moves';
 import { DEFAULT_CONTACT_PICK, DEFAULT_CONTACT_TIMING, handOver, heldSpeed } from '../../game/motion_pick';
@@ -752,7 +752,7 @@ export class FieldPlay {
       const r = h ? h.root : s;
       f.fig.root.position.set(r.x, 0, r.z);
       // Nobody snaps round in a tick: a man on his own feet turns through it (a pair's clip places its own two).
-      f.fig.root.rotation.y = h || !f.last ? r.heading : turnToward(f.fig.root.rotation.y, r.heading, DEFAULT_PASSER_FACING.maxTurnRadPerS * dtS);
+      f.fig.root.rotation.y = h || !f.last ? r.heading : turnToward(f.fig.root.rotation.y, r.heading, turnRate(p, curr) * dtS);
       const moved = f.last ? Math.hypot(r.x - f.last.x, r.z - f.last.z) : 0;
       f.last = { x: r.x, z: r.z };
       // A held body moves as the pair moves him (the planted-feet layer needs his real speed); else the sim's speed.
