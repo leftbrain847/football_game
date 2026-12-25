@@ -21,7 +21,7 @@ import { el } from '../ui';
 import { routeLines } from './diagram';
 import { STAND_IN_KIT, type PlayerKit } from './players';
 import { loadRealPlayers } from './real_players';
-import { DEFAULT_STAGE, Stage } from './stage';
+import { DEFAULT_STAGE, Stage, type StageConfig } from './stage';
 import { FieldPlay } from './world';
 import { FREE_CAM_WORDS, freeCamHands } from './free_cam';
 import { looksOf } from './looks';
@@ -40,6 +40,8 @@ export interface Replay3dOptions {
   onClose?: () => void;
   config?: Replay3dConfig;
   screen?: ScreenConfig;
+  /** The stage's settings (the dev clip page tries lights with it); absent: `DEFAULT_STAGE`. */
+  stage?: StageConfig;
   /** Swap in the real players once they load (off: the stand-ins only). */
   realPlayers?: boolean;
   /** A "Save video" button under the field; the host closes the replay and records it (src/client/film/export.ts). */
@@ -120,7 +122,7 @@ export function openReplay3d(reel: ReplayReel, o: Replay3dOptions): () => void {
   closeBtn.focus();
 
   const look = lookFor(loadFieldLook(readStore()), [o.home.palette, o.away.palette]);
-  const venue = new Stage(canvas, o.home, o.away, DEFAULT_STAGE, dimsOf(field0), look);
+  const venue = new Stage(canvas, o.home, o.away, o.stage ?? DEFAULT_STAGE, dimsOf(field0), look);
   const field = new FieldPlay(venue.scene, STAND_IN_KIT, sides, ['home', 'away'], size, yardM, field0.endZoneYds);
   // Every new figure's detail levels go up to the GPU as he is built, so a level switch later never stalls (FieldPlay.prewarmLevels).
   field.warmDraw = () => venue.drawOffscreen();
@@ -318,6 +320,7 @@ export function openReplay3d(reel: ReplayReel, o: Replay3dOptions): () => void {
     // The close-up keeps the face centred, and so does a view the player has turned (it orbits its look point).
     applyLosShift(venue.camera, CAM_ADJUST_DEFAULT.losPct, free.moved ? 0 : 1 - k);
     venue.camera.lookAt(drawn.look.x, drawn.look.y, drawn.look.z);
+    venue.focusShadows(field.spread());
     venue.render(simDt);
     if (o.record && !waiting && !recorded) {
       o.record.frame(canvas);

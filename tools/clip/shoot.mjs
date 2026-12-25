@@ -21,8 +21,10 @@ const PHONE_UA = 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (K
 const page = await (await b.newContext(has('--phone') ? { viewport: { width: W, height: H }, deviceScaleFactor: +val('--dpr', 2.6), hasTouch: true, isMobile: true, userAgent: PHONE_UA } : { viewport: { width: W, height: H }, deviceScaleFactor: 1 })).newPage();
 page.on('pageerror', (e) => console.error('pageerror', String(e)));
 page.on('console', (m) => { if (m.type() === 'error') console.error('console', m.text()); });
+// --stage '<json>': StageConfig overrides (dev/clip.ts).
 const q = new URLSearchParams({ kind: val('--kind', 'pass'), n: val('--n', '0'), seed: val('--seed', '31'), game: val('--game', '0') });
 if (has('--look')) await page.addInitScript((l) => localStorage.setItem('football-game.field-look.v1', l), val('--look'));
+if (has('--stage')) q.set('stage', val('--stage'));
 await page.goto(`${val('--url', 'http://127.0.0.1:5199')}/football-game/dev/clip.html?${q}`);
 await page.waitForFunction(() => document.body.dataset.ready, null, { timeout: 180000 });
 await page.waitForFunction(() => window.__replay && window.__replay.ready(), null, { timeout: 180000, polling: 200 });
