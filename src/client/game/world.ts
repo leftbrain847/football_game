@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { perfRun } from './debug_perf';
 import type { RenderView, Team, Vec } from '../../../engine/src';
 import { lineUpBall, toWorld, yawOf, type FieldSize } from '../../game/frame';
-import { shownFacing } from '../../game/passer_facing';
+import { DEFAULT_PASSER_FACING, shownFacing, turnToward } from '../../game/passer_facing';
 import type { CatchDot } from '../../game/controls';
 import type { MoveShown } from '../../game/moves';
 import { DEFAULT_CONTACT_PICK, DEFAULT_CONTACT_TIMING } from '../../game/motion_pick';
@@ -721,7 +721,8 @@ export class FieldPlay {
       const h = held.get(p.id);
       const r = h ? h.root : s;
       f.fig.root.position.set(r.x, 0, r.z);
-      f.fig.root.rotation.y = r.heading;
+      // Nobody snaps round in a tick: a man on his own feet turns through it (a pair's clip places its own two).
+      f.fig.root.rotation.y = h || !f.last ? r.heading : turnToward(f.fig.root.rotation.y, r.heading, DEFAULT_PASSER_FACING.maxTurnRadPerS * dtS);
       const moved = f.last ? Math.hypot(r.x - f.last.x, r.z - f.last.z) : 0;
       f.last = { x: r.x, z: r.z };
       // A held body moves as the pair moves him (the planted-feet layer needs his real speed); else the sim's speed.
@@ -884,6 +885,14 @@ export class FieldPlay {
       const k = fig.fig.scale ?? 1, up = c.up * k, side = fig.fig.ballSide ? Math.abs(c.side) * fig.fig.ballSide() : c.side;
       const hx = root.position.x + (Math.sin(yaw) * c.fwd + Math.cos(yaw) * side) * k;
       const hz = root.position.z + (Math.cos(yaw) * c.fwd - Math.sin(yaw) * side) * k;
+      if (snapT < 0) {
+        // Between the last lined-up tick and the snap's the frames blend toward a state that already has it in his hands:
+        // it is still on the line (it used to jump to his hip for those frames, then back for the snap's flight).
+        const q = this.w(lineUpBall(prev), this.m.ball.radiusM / this.yardM);
+        this.ball.position.set(q.x, q.y, q.z);
+        this.ball.rotation.set(0, this.offense === 0 ? 0 : Math.PI, 0);
+        return;
+      }
       if (snapT >= 0 && snapT < this.m.snapFlightMs) {
         const s = this.w({ x: curr.spotX, y: curr.losY });
         const t = snapT / this.m.snapFlightMs;

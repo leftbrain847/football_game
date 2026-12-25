@@ -51,6 +51,13 @@ export interface MotionPickConfig {
    * 1.6 yd (4.8 ft): about the top of the shoulders on a 6-foot player.
    */
   catchHighYds: number;
+  /**
+   * The throw (J, 2026-12-24): the ball leaves as the sim's throw happens, so the clip starts `throwFrom` s in, cocked,
+   * just short of its release (3d_engine's `throw` lets go at 0.65 s), and plays out its follow-through as a one-shot.
+   * Before, it started from its wind-up after the ball had gone and was cut off 0.3 s in (the view's throw pose).
+   */
+  throwFrom: number;
+  throwRate: number;
   /** Below this height, yds, the catch is low (`catch_low`): under the waist. Default 1.0 yd (3 ft). */
   catchLowYds: number;
   /**
@@ -80,6 +87,8 @@ export const DEFAULT_MOTION_PICK: MotionPickConfig = {
   catchHoldS: { catch: 0.3, catch_over: 0.35, catch_high: 0.42, catch_low: 0.45 },
   catchFrom: { catch: 0.2 },
   catchTuckS: 0.15,
+  throwFrom: 0.55,
+  throwRate: 1,
   catchHighYds: 1.6,
   catchLowYds: 1.0,
   catchBehindYds: 0.5,
@@ -207,6 +216,8 @@ export function cueOf(i: MotionInput, c: MotionPickConfig): { action: string; ra
   const tripped = stumbleFall(i.events, i.id);
   for (const e of i.events) {
     switch (e.type) {
+      // The passer (the view shows his throw on the tick the ball leaves): the whip and the follow-through.
+      case 'throw': if (i.role === 'QB' && i.side === 'offense' && i.action === 'throw') set('throw', c.throwRate, c.throwFrom); break;
       case 'handoff': if (e.fromId === i.id) set('handoff'); else if (e.toId === i.id) set('handoff_take'); break;
       case 'catch': if (e.receiverId === i.id) setCatch(); break;
       case 'interception': if (e.defenderId === i.id) setCatch(); break;
