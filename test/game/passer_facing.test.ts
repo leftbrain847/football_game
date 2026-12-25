@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createPlay, DEFAULT_GAME_CONFIG, deepMerge, renderView, resolveConfig, step, type PlayState, type RenderView } from '../../engine/src';
 import { DEFAULT_MOTION_PICK, newPickState, pickMotion, shownFacing, type MotionInput } from '../../src/game';
+import { DEFAULT_PASSER_FACING, DOWNFIELD, turnToward } from '../../src/game/passer_facing';
 
 const cfg = resolveConfig(deepMerge(DEFAULT_GAME_CONFIG, {}));
 const YARD_M = 0.9144, BACKWARD_SHARE = 0.5;
@@ -49,5 +50,58 @@ describe('the passer is drawn downfield and alive until the throw', () => {
       s = step(s, [{ type: 'steer', x: 0, y: 0 }], cfg);
     }
     throw new Error('the ball was never released');
+  });
+});
+
+describe('after the throw the passer faces the ball, and nobody snaps round in a tick', () => {
+  const qb = { id: 'o0', role: 'QB', side: 'offense', pos: { x: 26, y: 20 }, vel: { x: 0, y: -1 }, facing: -Math.PI / 2, action: 'throw' } as unknown as RenderView['players'][number];
+  const view = (ball: Partial<RenderView['ball']>, phase: RenderView['phase'] = 'live') => ({ playType: 'pass' as const, phase, ball: { status: 'inFlight', pos: { x: 26, y: 20 }, height: 2, carrierId: null, ...ball } as RenderView['ball'] });
+
+  it('holding it he faces downfield; the ball just out of his hand, still downfield', () => {
+    expect(shownFacing(qb, view({ status: 'held', carrierId: 'o0' }))).toBe(DOWNFIELD);
+    expect(shownFacing(qb, view({ pos: { x: 26.5, y: 20.5 } }))).toBe(DOWNFIELD);
+  });
+
+  it('the ball away to his left front, he faces it (not the engine\'s facing, his own end line)', () => {
+    const f = shownFacing(qb, view({ pos: { x: 16, y: 30 } }));
+    expect(f).toBeCloseTo(Math.atan2(10, -10));
+    expect(Math.sin(f)).toBeGreaterThan(0);
+  });
+
+  it('caught or picked off, he still watches it; running hard, he faces where he runs', () => {
+    expect(shownFacing(qb, view({ status: 'held', carrierId: 'o3', pos: { x: 40, y: 35 } }))).toBeCloseTo(Math.atan2(15, 14));
+    const running = { ...qb, vel: { x: 0, y: -(DEFAULT_PASSER_FACING.watchMaxYps + 1) } };
+    expect(shownFacing(running, view({ pos: { x: 16, y: 30 } }))).toBe(qb.facing);
+  });
+
+  it('before the snap, on a run, and for anyone else: the engine\'s facing', () => {
+    expect(shownFacing(qb, view({ status: 'held', carrierId: null, pos: { x: 26, y: 25 } }, 'presnap'))).toBe(qb.facing);
+    expect(shownFacing(qb, { ...view({ pos: { x: 16, y: 30 } }), playType: 'run' })).toBe(qb.facing);
+    expect(shownFacing({ ...qb, role: 'WR' }, view({ pos: { x: 16, y: 30 } }))).toBe(qb.facing);
+  });
+
+  it('turnToward goes the short way round, by no more than the step, and lands exactly', () => {
+    expect(turnToward(0, 1, 0.25)).toBeCloseTo(0.25);
+    expect(turnToward(0, -1, 0.25)).toBeCloseTo(-0.25);
+    expect(turnToward(3, -3, 0.1)).toBeCloseTo(3.1); // across ±π
+    expect(turnToward(0.2, 0.3, 0.25)).toBe(0.3);
+    expect(turnToward(1, 1, 0)).toBe(1);
+  });
+
+  it('a real throw: one tick after the ball leaves the passer plays the throw from its release, facing the throw', () => {
+    let s: PlayState = createPlay(cfg, { seed: 3, down: 1, distance: 10, yardsToGoal: 70 });
+    s = step(s, [{ type: 'snap' }], cfg);
+    const receiverId = s.disks.find((d) => d.role === 'WR' && d.side === 'offense')!.id;
+    for (let i = 0; i < 400 && s.ball.status !== 'inFlight'; i++) s = step(s, i > 20 ? [{ type: 'throw', receiverId }] : [{ type: 'steer', x: 0, y: 0 }], cfg);
+    expect(s.ball.status).toBe('inFlight');
+    const v = renderView(s, cfg), p = v.players.find((x) => x.role === 'QB' && x.side === 'offense')!;
+    const input: MotionInput = { id: p.id, role: p.role, side: p.side, action: p.action, playType: v.playType, timeMs: v.timeMs, tick: v.tick, events: v.events, speedMps: 0, carrying: false, dead: false, backward: false };
+    const pickCfg = { ...DEFAULT_MOTION_PICK, clipSec: { throw: 1.45 } };
+    const first = pickMotion(newPickState(), input, pickCfg);
+    expect(first.pick).toMatchObject({ action: 'throw', restart: true, from: DEFAULT_MOTION_PICK.throwFrom });
+    // It holds through the follow-through, well past the view's 0.3 s throw pose.
+    const later = pickMotion(first.state, { ...input, action: 'run', tick: v.tick + 10, timeMs: v.timeMs + 500, events: [] }, pickCfg);
+    expect(later.pick.action).toBe('throw');
+    expect(later.pick.restart).toBeUndefined();
   });
 });
