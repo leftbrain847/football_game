@@ -27,6 +27,7 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - `src/league/playlog` (used by client_shell, game_screen)
 
 ## Current state
+- [Rules reach everyone](../decisions/rules_reach_everyone.md): a snap's EPA adds `rulePoints` (`adapt/epa.ts`): what a house rule put on the scoreboard for it, found by applying the same snap without the house rules. Used in `match.ts` and `adapt/learn.ts`, behind `DEFAULT_EPA_CONFIG.rulePoints` (off) / `GameSimConfig.rulePoints`: on, it moves the stepper's pinned adaptive games (their fixture league has a house rule), so turning it on is a re-pin PR that needs J's OK. Leagues with no house rules are untouched either way. Gotcha: don't compute it from the score alone, a return touchdown by the defense is not a rule's points (a first version did, and the stepper's pinned games caught it). Next there: the league's shared decision record, rating value on draft boards, jumping.
 - `recomputeKick` (replay.ts) applies the kick row's `layer` when it has one (a kick struck on the game screen, `next.ki`); league kicks have none.
 - The League section looks back only (Story, Trends, Seasons, Plays with the league's variety charts; docs/decisions/reorg_2026_12_22.md). Players, hall and staff styles are in Roster, film in Film, rules in Design, simming on Team (`src/client/league/sim_panel.ts`), storage in Team's File menu.
 - `applySetup` on a preseason start (no draft on): players reshaped, then every depth chart made again; `firstSeasonOf` = the season the rules start with (`src/league/lab/setup.ts`).
