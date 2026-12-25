@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createPlay, DEFAULT_GAME_CONFIG, deepMerge, renderView, resolveConfig, step, type PlayState, type RenderView } from '../../engine/src';
 import { DEFAULT_MOTION_PICK, newPickState, pickMotion, shownFacing, type MotionInput } from '../../src/game';
-import { DEFAULT_PASSER_FACING, DOWNFIELD, turnToward } from '../../src/game/passer_facing';
+import { DEFAULT_PASSER_FACING, DOWNFIELD, isWatching, ownShare, turnRate, turnToward } from '../../src/game/passer_facing';
 
 const cfg = resolveConfig(deepMerge(DEFAULT_GAME_CONFIG, {}));
 const YARD_M = 0.9144, BACKWARD_SHARE = 0.5;
@@ -95,6 +95,44 @@ describe('after the throw the passer faces the ball, and nobody snaps round in a
     expect(shownFacing(cb, view({ pos: { x: 5, y: 45 } }))).toBe(cb.facing);
     expect(shownFacing(cb, { ...held, playType: 'run' })).toBe(cb.facing);
     expect(shownFacing({ ...cb, action: 'tackle' as never }, held)).toBe(cb.facing);
+  });
+
+  it('the handoff: on a run he faces the back he gives it to, then the ball; far apart or running hard, the engine\'s facing', () => {
+    const rb = { ...qb, id: 'o5', role: 'RB' as const, pos: { x: qb.pos.x + 1, y: qb.pos.y + 1 } };
+    const wr = { ...qb, id: 'o3', role: 'WR' as const, pos: { x: qb.pos.x - 0.5, y: qb.pos.y } };
+    const run = (ball: Parameters<typeof view>[0], players = [qb, rb, wr]) => ({ ...view(ball), playType: 'run' as const, players });
+    const his = { status: 'held' as const, carrierId: qb.id, pos: qb.pos };
+    expect(shownFacing(qb, run(his))).toBeCloseTo(Math.PI / 4);
+    // No back near enough: as the engine has him.
+    expect(shownFacing(qb, run(his, [qb, { ...rb, pos: { x: qb.pos.x + DEFAULT_PASSER_FACING.mesh.yds + 1, y: qb.pos.y } }, wr]))).toBe(qb.facing);
+    // Given: he watches the ball go while it is near and he isn't running hard.
+    const given = { status: 'held' as const, carrierId: rb.id, pos: { x: qb.pos.x, y: qb.pos.y + 2 } };
+    expect(shownFacing(qb, run(given))).toBeCloseTo(Math.PI / 2);
+    expect(shownFacing(qb, run({ ...given, pos: { x: qb.pos.x, y: qb.pos.y + DEFAULT_PASSER_FACING.mesh.afterYds + 1 } }))).toBe(qb.facing);
+    expect(shownFacing({ ...qb, vel: { x: DEFAULT_PASSER_FACING.mesh.maxYps + 0.5, y: 0 } }, run(his))).toBe(qb.facing);
+    // A defender has it (a fumble recovered): nothing to watch.
+    expect(shownFacing(qb, run({ ...given, carrierId: 'd1' }))).toBe(qb.facing);
+    expect(shownFacing(qb, { ...run(his), phase: 'presnap' })).toBe(qb.facing);
+  });
+
+  it('standing by: an idle man turns to watch the ball, at his own pace; before the snap, moving, or with it close, he does not', () => {
+    const ol = { ...qb, id: 'o7', role: 'OL' as const, vel: { x: 0, y: 0 }, facing: Math.PI / 2, action: 'idle' as const };
+    const away = view({ pos: { x: ol.pos.x + 10, y: ol.pos.y } });
+    expect(isWatching(ol, away)).toBe(true);
+    expect(shownFacing(ol, away)).toBeCloseTo(0);
+    // Either side, after the whistle too.
+    expect(shownFacing({ ...ol, side: 'defense' as const, id: 'd2' }, { ...away, phase: 'resolved' as const })).toBeCloseTo(0);
+    expect(shownFacing(ol, view({ pos: { x: ol.pos.x + 10, y: ol.pos.y } }, 'presnap'))).toBe(ol.facing);
+    expect(shownFacing({ ...ol, vel: { x: 0, y: DEFAULT_PASSER_FACING.watch.maxYps + 0.2 } }, away)).toBe(ol.facing);
+    expect(shownFacing({ ...ol, action: 'block' as never }, away)).toBe(ol.facing);
+    expect(shownFacing(ol, view({ pos: { x: ol.pos.x + DEFAULT_PASSER_FACING.watch.minBallYds - 0.5, y: ol.pos.y } }))).toBe(ol.facing);
+    // His own turning pace, inside the two; a man doing anything else turns at the full rate.
+    const [lo, hi] = DEFAULT_PASSER_FACING.watch.turnRadPerS;
+    const rates = ['o6', 'o7', 'o8', 'o9', 'o10'].map((id) => turnRate({ ...ol, id }, away));
+    for (const r of rates) { expect(r).toBeGreaterThanOrEqual(lo); expect(r).toBeLessThan(hi); }
+    expect(new Set(rates).size).toBe(rates.length);
+    expect(turnRate({ ...ol, action: 'run' as never }, away)).toBe(DEFAULT_PASSER_FACING.maxTurnRadPerS);
+    expect(ownShare('o7')).toBe(ownShare('o7'));
   });
 
   it('turnToward goes the short way round, by no more than the step, and lands exactly', () => {

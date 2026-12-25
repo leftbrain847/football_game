@@ -6,6 +6,7 @@
  * carrier's move is retimed so the clip lasts as long as the move does in the sim. Between one-shots, the player's
  * state picks a loop (a stance, the run blend, a pass set, a block, lying down).
  */
+import { ownShare } from './passer_facing';
 import { DEFAULT_CONTACT_NEXT, type ContactNextConfig } from './contact_next_config';
 import { DEFAULT_MOVES, type DiskRole, type MoveKind, type PlayerAction, type SimEvent, type Vec } from '../../engine/src';
 
@@ -53,6 +54,8 @@ export interface MotionPickConfig {
    * Only a receiver slower than `catchOnRunMps` (the plain `catch`: a running one's catch is arms over his stride). 0: no reach.
    */
   catchReadyS: number;
+  /** A man standing idle plays the stand at his own rate between these two (`ownShare` of his id), so a row of them doesn't breathe as one. */
+  idleRate: [number, number];
   /** The reach lets go this long after the ball was due, s, if no catch came (broken up, picked off, dropped). */
   catchReadyGraceS: number;
   /** The drawn ball goes from his hands to the tuck over this, s (eased), as the carry's arm tucks it. */
@@ -98,6 +101,7 @@ export const DEFAULT_MOTION_PICK: MotionPickConfig = {
   // catch_high and catch_low hold to their clips' secure marks (0.42 s and 0.45 s, the kit's `events.secure`).
   catchHoldS: { catch: 0.3, catch_over: 0.35, catch_high: 0.42, catch_low: 0.45 },
   catchFrom: { catch: 0.2 },
+  idleRate: [0.8, 1.25],
   catchReadyS: 0.32,
   catchReadyGraceS: 0.12,
   catchTuckS: 0.15,
@@ -130,6 +134,16 @@ export const tuckStep = (share: number, action: string, dtS: number, tuckS: numb
  * stand mid-stride for as long as it was paused (the graphics pass, 2026-12-25).
  */
 export const heldSpeed = (movedM: number, dtS: number, wasMps: number, maxMps: number): number => (dtS > 0 ? Math.min(maxMps, movedM / dtS) : wasMps);
+
+/**
+ * A ball changing hands with no flight (a handoff; the graphics pass, 2026-12-25: it used to jump the yard between them
+ * in one frame): how far it is from the giver's hand (0) to the taker's carry (1) at `nowMs`, eased, for `overMs` after
+ * the change at `atMs`. Null outside that (before it: a replay wound back; after: he has it).
+ */
+export const handOver = (nowMs: number, atMs: number, overMs: number): number | null => {
+  if (!(overMs > 0) || nowMs < atMs || nowMs >= atMs + overMs) return null;
+  return tuckEase((nowMs - atMs) / overMs);
+};
 
 /** A tucked share as drawn: eased in and out (smoothstep). */
 export const tuckEase = (share: number): number => share * share * (3 - 2 * share);
@@ -289,7 +303,7 @@ export function cueOf(i: MotionInput, c: MotionPickConfig): { action: string; ra
 
 /** The loop for his state when no one-shot holds. */
 export function loopOf(i: MotionInput, c: MotionPickConfig): MotionPick {
-  const speed = i.speedMps, at = (action: string) => ({ action, speed, rate: 1 });
+  const speed = i.speedMps, at = (action: string) => ({ action, speed, rate: action === 'idle' ? c.idleRate[0] + (c.idleRate[1] - c.idleRate[0]) * ownShare(i.id) : 1 });
   if (i.dead && speed < c.standMps && (i.action === 'run' || i.action === 'carry' || i.action === 'catch')) return at('idle');
   switch (i.action) {
     case 'stance':

@@ -26,22 +26,36 @@ export interface PasserFacingConfig {
    * is on his way somewhere and faces where he goes. The engine leaves a disk facing the way it last moved.
    */
   presnap: { setYps: number };
+  /**
+   * The handoff (the graphics pass, 2026-12-25: he handed it off behind his back, the engine's facing being his own path):
+   * on a run, a quarterback moving no faster than `maxYps` faces the back he is about to give it to (the nearest RB
+   * within `yds`) while he has the ball, and the ball once a teammate within `afterYds` has it.
+   */
+  mesh: { yds: number; afterYds: number; maxYps: number };
+  /**
+   * Standing by (the graphics pass, 2026-12-25: once the ball was thrown the line and the passer stood in a row, eyes
+   * front, while the play went on behind them): a man the engine has idle, moving no faster than `maxYps`, turns to watch
+   * the ball when it is `minBallYds` or more away, each at his own pace between `turnRadPerS`'s two (`ownShare` of his id),
+   * so they don't turn as one.
+   */
+  watch: { maxYps: number; minBallYds: number; turnRadPerS: [number, number] };
   /** A drawn figure turns no faster than this, rad/s (`turnToward`): a facing that flips in one tick is turned through, not snapped. */
   maxTurnRadPerS: number;
 }
 
-export const DEFAULT_PASSER_FACING: PasserFacingConfig = { watchMaxYps: 3, minBallYds: 1.5, coverage: { maxYps: 5.2, minYps: 1.4, awayShare: 0.1, maxLeanRad: 0.9 }, presnap: { setYps: 0.4 }, maxTurnRadPerS: 14 };
+export const DEFAULT_PASSER_FACING: PasserFacingConfig = { watchMaxYps: 3, minBallYds: 1.5, coverage: { maxYps: 5.2, minYps: 1.4, awayShare: 0.1, maxLeanRad: 0.9 }, presnap: { setYps: 0.4 }, mesh: { yds: 2.5, afterYds: 5, maxYps: 4.5 }, watch: { maxYps: 0.6, minBallYds: 3, turnRadPerS: [2.2, 5] }, maxTurnRadPerS: 14 };
 
 /**
  * The facing a player is drawn with. The QB on a pass keeps his face downfield from the snap through his drop until the
- * throw leaves his hand (the engine would turn him to his backpedal). Once it is away he faces the ball: where he threw
+ * throw leaves his hand (the engine would turn him to his backpedal). On a run he faces the back he hands it to (`mesh`). Once it is away he faces the ball: where he threw
  * it, then the catch (J, 2026-12-24: "qb throwing (he faces the wrong way)": he used to snap round to the engine's
  * facing, his back to the throw, the moment he let go). A defender dropping into coverage faces the ball (`coverage`).
- * Everyone else keeps the engine's facing.
+ * A man standing by watches the ball (`watch`). Everyone else keeps the engine's facing.
  */
-export function shownFacing(p: PlayerView, view: Pick<RenderView, 'playType' | 'ball'> & { phase?: RenderView['phase'] }, cfg: PasserFacingConfig = DEFAULT_PASSER_FACING): number {
+export function shownFacing(p: PlayerView, view: Pick<RenderView, 'playType' | 'ball'> & { phase?: RenderView['phase']; players?: RenderView['players'] }, cfg: PasserFacingConfig = DEFAULT_PASSER_FACING): number {
   const ball = view.ball;
   if (view.phase === 'presnap') return Math.hypot(p.vel.x, p.vel.y) < cfg.presnap.setYps ? (p.side === 'offense' ? DOWNFIELD : -DOWNFIELD) : p.facing;
+  if (isWatching(p, view, cfg)) return Math.atan2(ball.pos.y - p.pos.y, ball.pos.x - p.pos.x);
   if (p.side === 'defense') {
     if (view.playType !== 'pass' || ball.status !== 'held' || ball.carrierId === null || p.action !== 'run') return p.facing;
     const speed = Math.hypot(p.vel.x, p.vel.y), bx = ball.pos.x - p.pos.x, by = ball.pos.y - p.pos.y, far = Math.hypot(bx, by);
@@ -49,13 +63,49 @@ export function shownFacing(p: PlayerView, view: Pick<RenderView, 'playType' | '
     if ((p.vel.x * bx + p.vel.y * by) / (speed * far) > -cfg.coverage.awayShare) return p.facing;
     return turnToward(Math.atan2(-p.vel.y, -p.vel.x), Math.atan2(by, bx), cfg.coverage.maxLeanRad);
   }
-  if (!(p.role === 'QB' && p.side === 'offense' && view.playType === 'pass')) return p.facing;
+  if (!(p.role === 'QB' && p.side === 'offense')) return p.facing;
+  if (view.playType === 'run') {
+    if (ball.status !== 'held' || ball.carrierId === null || Math.hypot(p.vel.x, p.vel.y) > cfg.mesh.maxYps) return p.facing;
+    const to = (q: { x: number; y: number }, within: number): number => {
+      const dx = q.x - p.pos.x, dy = q.y - p.pos.y, far = Math.hypot(dx, dy);
+      return far > within || far < 1e-6 ? p.facing : Math.atan2(dy, dx);
+    };
+    if (ball.carrierId !== p.id) return (view.players ?? []).some((q) => q.id === ball.carrierId && q.side === 'offense') ? to(ball.pos, cfg.mesh.afterYds) : p.facing;
+    let back: { x: number; y: number } | null = null, best = Infinity;
+    for (const q of view.players ?? []) {
+      const far = Math.hypot(q.pos.x - p.pos.x, q.pos.y - p.pos.y);
+      if (q.role === 'RB' && q.side === 'offense' && far < best) { best = far; back = q.pos; }
+    }
+    return back ? to(back, cfg.mesh.yds) : p.facing;
+  }
+  if (view.playType !== 'pass') return p.facing;
   if (ball.status === 'held' && ball.carrierId === p.id) return DOWNFIELD;
   // Nobody has it and nobody has thrown it (the snap is on its way): the engine's facing, as it was.
   if (ball.status === 'held' && ball.carrierId === null) return p.facing;
   if (Math.hypot(p.vel.x, p.vel.y) > cfg.watchMaxYps) return p.facing;
   const dx = ball.pos.x - p.pos.x, dy = ball.pos.y - p.pos.y;
   return Math.hypot(dx, dy) < cfg.minBallYds ? DOWNFIELD : Math.atan2(dy, dx);
+}
+
+/** A number in [0, 1) that is one player's own (FNV-1a of his id): what makes two men doing the same thing not do it as one. */
+export function ownShare(id: string): number {
+  let h = 0x811c9dc5;
+  for (let k = 0; k < id.length; k++) h = Math.imul(h ^ id.charCodeAt(k), 0x01000193) >>> 0;
+  return (h >>> 0) / 2 ** 32;
+}
+
+/** Whether he is standing by, watching the ball (`watch`). */
+export function isWatching(p: PlayerView, view: Pick<RenderView, 'ball'> & { phase?: RenderView['phase'] }, cfg: PasserFacingConfig = DEFAULT_PASSER_FACING): boolean {
+  if (p.action !== 'idle' || view.phase === 'presnap' || view.ball.carrierId === p.id) return false;
+  if (Math.hypot(p.vel.x, p.vel.y) > cfg.watch.maxYps) return false;
+  return Math.hypot(view.ball.pos.x - p.pos.x, view.ball.pos.y - p.pos.y) >= cfg.watch.minBallYds;
+}
+
+/** How fast his drawn figure may turn this frame, rad/s: a man standing by turns his own unhurried way, anyone else at `maxTurnRadPerS`. */
+export function turnRate(p: PlayerView, view: Pick<RenderView, 'ball'> & { phase?: RenderView['phase'] }, cfg: PasserFacingConfig = DEFAULT_PASSER_FACING): number {
+  if (!isWatching(p, view, cfg)) return cfg.maxTurnRadPerS;
+  const [lo, hi] = cfg.watch.turnRadPerS;
+  return lo + (hi - lo) * ownShare(p.id);
 }
 
 /** `from` turned toward `to` (radians, the short way round) by at most `maxRad`. */
