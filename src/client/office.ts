@@ -4,6 +4,7 @@
  * SVG shapes and coloured in office.css (the glass is the top of the picture, where the menu leaves it open; the floor runs down behind the menu): no images, nothing from elsewhere, classes only (the CSP forbids inline
  * styles). Decorative. Everything that places a shape is in `OFFICE`.
  */
+import { h, mount, type Attrs, type SvgNode } from './teams/svg';
 import { el } from './ui';
 import './office.css';
 
@@ -41,15 +42,8 @@ export const OFFICE = {
   sun: [286, 246, 150, 40],
 };
 
-const NS = 'http://www.w3.org/2000/svg';
-type Attrs = Record<string, string | number>;
-const s = (tag: string, cls: string, attrs: Attrs = {}, kids: SVGElement[] = []): SVGElement => {
-  const n = document.createElementNS(NS, tag);
-  if (cls) n.setAttribute('class', cls);
-  for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, String(v));
-  for (const k of kids) n.appendChild(k);
-  return n;
-};
+/** One shape: its class and attributes (a plain tree, mounted once by the teams' SVG helper; no namespace URL here: the Play bundle check refuses URL-shaped text). */
+const s = (tag: string, cls: string, attrs: Attrs = {}, kids: SvgNode[] = []): SvgNode => h(tag, cls ? { class: cls, ...attrs } : attrs, kids);
 const pts = (p: readonly (readonly [number, number])[]): string => p.map(([x, y]) => `${x},${y}`).join(' ');
 
 /** A wall's line (the glass's top or its sill) at x: straight from the screen's edge to the corner. */
@@ -65,8 +59,8 @@ export const litHash = (a: number, b: number, seed = OFFICE.windows.seed): numbe
   return (h >>> 0) / 4294967296;
 };
 
-function skyline(o = OFFICE): SVGElement[] {
-  const out: SVGElement[] = [];
+function skyline(o = OFFICE): SvgNode[] {
+  const out: SvgNode[] = [];
   for (const [x, y, rx, ry] of o.clouds) out.push(s('ellipse', 'of-cloud', { cx: x!, cy: y!, rx: rx!, ry: ry! }));
   for (const [x, w, top] of o.far) out.push(s('rect', 'of-far', { x: x!, y: top!, width: w!, height: o.edge.sill - top! }));
   for (const [x, , h] of o.spires) out.push(s('rect', 'of-near', { x: x! - 1, y: o.spires.find((p) => p[0] === x)![1]! - h!, width: 2, height: h! }));
@@ -80,8 +74,8 @@ function skyline(o = OFFICE): SVGElement[] {
   return out;
 }
 
-function room(o = OFFICE): SVGElement[] {
-  const C = o.corner, E = o.edge, out: SVGElement[] = [];
+function room(o = OFFICE): SvgNode[] {
+  const C = o.corner, E = o.edge, out: SvgNode[] = [];
   // the ceiling and the floor, each one shape from edge to corner to edge
   out.push(s('polygon', 'of-ceiling', { points: pts([[0, 0], [o.w, 0], [o.w, E.top], [C.x, C.top], [0, E.top]]) }));
   out.push(s('polygon', 'of-floor', { points: pts([[0, E.sill], [C.x, C.sill], [o.w, E.sill], [o.w, o.h], [0, o.h]]) }));
@@ -103,8 +97,8 @@ function room(o = OFFICE): SVGElement[] {
 }
 
 /** The stadium: the bowl's outside wall, the stands' lit rim, the field, the towers and their lamps. */
-function stadium(o = OFFICE): SVGElement[] {
-  const S = o.stadium, out: SVGElement[] = [];
+function stadium(o = OFFICE): SvgNode[] {
+  const S = o.stadium, out: SvgNode[] = [];
   out.push(s('ellipse', 'of-st-glow', { cx: S.x, cy: S.y - 6, rx: S.rx * 1.25, ry: S.ry * 2.6 }));
   for (const [dx, h] of S.towers) {
     const x = S.x + dx!, top = S.y - h!;
@@ -122,11 +116,11 @@ function stadium(o = OFFICE): SVGElement[] {
 }
 
 /** One play on a sheet, drawn about (0, 0): the line and backfield as Os, the defence as Xs, three routes. */
-export function playSheet(w: number, h: number): SVGElement[] {
-  const out: SVGElement[] = [s('rect', 'of-sheet', { x: -w / 2, y: -h / 2, width: w, height: h, rx: 1.5 })];
+export function playSheet(w: number, h: number): SvgNode[] {
+  const out: SvgNode[] = [s('rect', 'of-sheet', { x: -w / 2, y: -h / 2, width: w, height: h, rx: 1.5 })];
   const los = h * 0.08, r = w * 0.028;
-  const o = (x: number, y: number): SVGElement => s('circle', 'of-o', { cx: x, cy: y, r });
-  const x = (cx: number, cy: number): SVGElement => s('path', 'of-x', { d: `M${cx - r} ${cy - r} l${2 * r} ${2 * r} M${cx + r} ${cy - r} l${-2 * r} ${2 * r}` });
+  const o = (x: number, y: number): SvgNode => s('circle', 'of-o', { cx: x, cy: y, r });
+  const x = (cx: number, cy: number): SvgNode => s('path', 'of-x', { d: `M${cx - r} ${cy - r} l${2 * r} ${2 * r} M${cx + r} ${cy - r} l${-2 * r} ${2 * r}` });
   for (const dx of [-0.16, -0.08, 0, 0.08, 0.16]) out.push(o(w * dx, los));
   out.push(o(-w * 0.38, los), o(w * 0.38, los), o(w * 0.26, los + r * 2.4), o(0, los + h * 0.16), o(0, los + h * 0.3));
   for (const dx of [-0.12, -0.04, 0.04, 0.12]) out.push(x(w * dx, los - h * 0.1));
@@ -140,7 +134,7 @@ export function playSheet(w: number, h: number): SVGElement[] {
 }
 
 /** The desk and its stack of plays, each sheet turned a little, lying on the top. */
-function desk(o = OFFICE): SVGElement[] {
+function desk(o = OFFICE): SvgNode[] {
   const D = o.desk, P = o.sheets, t = D.top;
   const front = pts([t[3]! as [number, number], t[2]! as [number, number], [t[2]![0]!, t[2]![1]! + D.edge], [t[3]![0]!, t[3]![1]! + D.edge]]);
   return [
@@ -163,7 +157,7 @@ export function officeBackdrop(): HTMLElement {
     ...room(o),
     ...desk(o),
   ]);
-  const b = el('div', { className: 'title-backdrop office' }, [el('div', { className: 'office-frame' }, [scene as unknown as HTMLElement]), el('div', { className: 'title-shade office-shade' })]);
+  const b = el('div', { className: 'title-backdrop office' }, [el('div', { className: 'office-frame' }, [mount(scene) as unknown as HTMLElement]), el('div', { className: 'title-shade office-shade' })]);
   b.setAttribute('aria-hidden', 'true');
   return b;
 }
