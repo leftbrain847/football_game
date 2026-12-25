@@ -51,6 +51,11 @@ export interface Replay3dOptions {
    * frame once the players are in (the drawing buffer is only readable then), and `end` is called once at the end.
    */
   record?: { shape: 'portrait' | 'landscape'; frame: (canvas: HTMLCanvasElement) => void; end: () => void };
+  /**
+   * A small screen inside the page (the title screen's TV, src/client/office_tv.ts): the field fills `host`, with no
+   * controls, no dialog, no keys and no hands on the camera; `end` is called once when the snap has played.
+   */
+  embed?: { host: HTMLElement; end: () => void };
 }
 
 export const REPLAY_3D_WORDS = {
@@ -113,13 +118,19 @@ export function openReplay3d(reel: ReplayReel, o: Replay3dOptions): () => void {
     const save = o.onSaveVideo;
     bar.appendChild(el('button', { className: 'r3d-btn r3d-video', text: VIDEO_WORDS.button, onClick: () => { close(); save(); } }));
   }
-  const root = el('div', { className: o.record ? `r3d r3d-rec ${o.record.shape}` : 'r3d' }, o.record ? [canvas] : [canvas, top, note, hint, viewBar, bar]);
-  let recorded = false;
-  root.setAttribute('role', 'dialog');
-  root.setAttribute('aria-modal', 'true');
-  root.setAttribute('aria-label', o.title || 'Replay');
-  document.body.appendChild(root);
-  closeBtn.focus();
+  const bare = !!o.record || !!o.embed;
+  const root = el('div', { className: o.embed ? 'r3d r3d-embed' : o.record ? `r3d r3d-rec ${o.record.shape}` : 'r3d' }, bare ? [canvas] : [canvas, top, note, hint, viewBar, bar]);
+  let recorded = false, embedEnded = false;
+  if (o.embed) {
+    root.setAttribute('aria-hidden', 'true');
+    o.embed.host.appendChild(root);
+  } else {
+    root.setAttribute('role', 'dialog');
+    root.setAttribute('aria-modal', 'true');
+    root.setAttribute('aria-label', o.title || 'Replay');
+    document.body.appendChild(root);
+    closeBtn.focus();
+  }
 
   const look = lookFor(loadFieldLook(readStore()), [o.home.palette, o.away.palette]);
   const venue = new Stage(canvas, o.home, o.away, o.stage ?? DEFAULT_STAGE, dimsOf(field0), look);
@@ -207,7 +218,7 @@ export function openReplay3d(reel: ReplayReel, o: Replay3dOptions): () => void {
   for (const b of speedBtns) b.addEventListener('click', () => { clock = { ...clock, speed: Number(b.dataset['speed']) }; showClock(); });
   closeBtn.addEventListener('click', () => close());
   // A recording keeps the TV shot: no hands on the canvas.
-  const free = freeCamHands(canvas, { enabled: () => !o.record, onChange: () => { tvBtn.hidden = !free.moved; hint.hidden = true; } });
+  const free = freeCamHands(canvas, { enabled: () => !bare, onChange: () => { tvBtn.hidden = !free.moved; hint.hidden = true; } });
   zoomInBtn.addEventListener('click', () => free.zoomStep(1));
   zoomOutBtn.addEventListener('click', () => free.zoomStep(-1));
   tvBtn.addEventListener('click', () => free.reset());
@@ -218,7 +229,7 @@ export function openReplay3d(reel: ReplayReel, o: Replay3dOptions): () => void {
     else if (e.key === 'r') restart();
     else free.key(e);
   };
-  window.addEventListener('keydown', onKey);
+  if (!o.embed) window.addEventListener('keydown', onKey);
   showClock();
 
   // The real players: sewn a figure at a time when the page is idle, then swapped in while the play is lined up (now,
@@ -330,6 +341,11 @@ export function openReplay3d(reel: ReplayReel, o: Replay3dOptions): () => void {
         if (stopped) return;
       }
     }
+    if (o.embed && !waiting && !clock.playing && !embedEnded) {
+      embedEnded = true;
+      o.embed.end();
+      if (stopped) return;
+    }
     raf = requestAnimationFrame(frame);
   }
   raf = requestAnimationFrame(frame);
@@ -344,7 +360,7 @@ export function openReplay3d(reel: ReplayReel, o: Replay3dOptions): () => void {
     field.dispose();
     venue.dispose();
     root.remove();
-    opener?.focus?.();
+    if (!o.embed) opener?.focus?.();
     o.onClose?.();
   }
   return close;
