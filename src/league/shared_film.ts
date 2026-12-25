@@ -24,7 +24,7 @@ export interface SharedFilmConfig {
 }
 
 /**
- * Off until its fingerprint re-pin (it changes every league's results from the second week on): `tries` 24 is two of a
+ * On since its fingerprint re-pin, 2026-12-25 (it changes every league's results from the second week on): `tries` 24 is two of a
  * player's own priors (`moves.ai.learn.priorTries` 12), so the league's film outweighs his doubt and his own tries
  * outweigh the league's once he has a few dozen.
  */

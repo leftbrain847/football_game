@@ -175,7 +175,7 @@ export const DEFAULT_USAGE_CONFIG: UsageConfig = {
   decay: 0.6,
   production: { priorSnaps: 400, pointsPerEpa: 60, maxPointsPerEpa: 300, maxPoints: 15 },
   bodies: { priorSnaps: 600, pointsPerEpa: 60, maxPoints: 40, minSnaps: 150, binLb: 20, prefPoints: 80 },
-  // Off until its fingerprint re-pin. Ridge 150: a rating's spread at a position is about 8-12 points (variance near
+  // On since its fingerprint re-pin (2026-12-25). Ridge 150: a rating's spread at a position is about 8-12 points (variance near
   // 100), so a rating needs more than a position's worth of clean evidence before it is believed.
   ratings: { enabled: true, ridge: 150, priorPlayers: 30, minPlayers: 12, pointsPerEpa: 60, maxPoints: 10, prefPoints: 80, maxPref: 0.25 },
   moves: {

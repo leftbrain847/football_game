@@ -22,9 +22,8 @@ export interface EpaConfig {
    */
   counted: { touchdown: number; safety: number };
   /**
-   * Add `rulePoints` to a snap's EPA when the league has house rules. Off until its re-pin: a league simmed with a
-   * points rule learns differently with it on, which moves the pinned adaptive games (test/league/stepper.test.ts),
-   * and a pin moves only with J's OK (docs/decisions/goldens.md). `GameSimConfig.rulePoints` overrides it for a game.
+   * Add `rulePoints` to a snap's EPA when the league has house rules. On since its re-pin (J, 2026-12-25): a league simmed
+   * with a points rule learns from what the rule pays. `GameSimConfig.rulePoints` overrides it for a game.
    */
   rulePoints: boolean;
   /** The prior: the engine's table. */
