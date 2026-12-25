@@ -247,6 +247,8 @@ describe.each(SCENARIOS)('input to response: $name', (s) => {
     // A passer no longer spins round on his throw (`shownFacing`: he keeps facing downfield), so in this window he may not
     // move at all: then what answers the press is his animation, checked next.
     const moved = (m: 'on' | 'off') => out[m]!.map((t) => t.drawn);
+    // Wherever today's ticks drew him moving, the early tick does too.
+    moved('off').forEach((t, i) => { if (Number.isFinite(t)) expect(Number.isFinite(moved('on')[i]), `drawn, run ${i}`).toBe(true); });
     if ([...moved('on'), ...moved('off')].every(Number.isFinite)) expect(mean(moved('on'))).toBeLessThanOrEqual(mean(moved('off')));
     for (const k of ['enter', 'anim'] as const) {
       expect(stats(out['on']!.map((t) => t[k])).med, k).toBeLessThanOrEqual(stats(out['off']!.map((t) => t[k])).med);
