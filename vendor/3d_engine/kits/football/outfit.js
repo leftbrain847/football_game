@@ -16,12 +16,13 @@ export const OUTFIT = {
     tuckSink: 0.8, tuckDepth: 0.025, // the tucked hem lies down on the skin inside the waistband (fraction of thick, over m)
     hemBelowHip: 0.03,         // jersey bottom, from the hip joint (tucked into the pants, which rise to waistAboveHip: kept
                                // short of the glutes, where coarse levels' hem would poke through the pants)
-    neck: { side: 0.078, front: 0.092, back: 0.072, squash: 0.95, shift: 0.0, below: 0.11 }, // the neck opening (radius by direction, m)
+    neck: { side: 0.078, front: 0.092, back: 0.072, squash: 0.95, shift: 0.0, below: 0.15, taper: 0.8, scoop: 0.5, belowBack: 0.04, backTurn: 1.5 }, // the neck opening (radius by direction, m): a funnel, full radius down to `below * (1 - taper)` under the neck, closed at `below`
     // shoulder pads under the jersey: wide (past the shoulder joint), a flat top over the shoulders (above the arm joint),
     // a chest and back plate, the cloth draping straight down from them (never closer than `drape` to the skin)
-    pads: { wide: 0.12, side: 0.03, cap: -0.05, top: 0.085, bottom: 0.0, front: 0.045, back: 0.05, round: 0.05, exp: 3.8, drape: 0.024, curve: 1.6, reach: 0.22, tuck: 0.16, fall: 0.12 },
+    pads: { wide: 0.085, side: 0.016, cap: -0.04, top: 0.074, bottom: 0.0, front: 0.03, back: 0.05, round: 0.06, exp: 2.9, slope: 0.2, drape: 0.008, curve: 1.6, reach: 0.22, tuck: 0.24, fall: 0.2 },
     noPads: { wide: 0.035, side: 0.012, front: 0.015, back: 0.015, top: -0.05, cap: -0.12, round: 0.05 }, // a shirt with no pads (officials)
     smooth: 40,                // smoothing passes over the body of the jersey (the skin's detail doesn't show through)
+    spine: { half: 0.07, keep: 0.6 }, // down the spine (within `half` of the midline) the cloth is set straight back onto the pads; a furrow wall's point travels at most `keep` of its way to the midline
     collarRise: 0.07,          // the jersey rises from the collar onto the pads over this much (m, along the cloth)
     ride: 0.95,                // how much the padded part of the jersey rides the chest bone rather than the skin under it
     rideInboard: 0.07,         // ... fading out over this much (m) inboard of the shoulder joint
@@ -31,9 +32,9 @@ export const OUTFIT = {
     bridge: 0.012, hollow: 0.05, // the cloth spans hollows (up to `hollow` deep, m) to within `bridge` of the trunk's convex envelope
     collarBand: 0.016, yokeBand: 0.11, stripeWidth: 0.018, stripeGap: 0.012, stripeFromHem: 0.022,
   },
-  pants: { waistAboveHip: 0.075, belowKnee: 0.07, thick: 0.01, thighPad: 0.013, smooth: 0.35, thighSpan: [0.28, 0.74], kneePad: 0.02, hipPad: 0.008, crotchSmooth: 24, over: 0.004, belt: 0.018, stripeWidth: 0.016,
+  pants: { waistAboveHip: 0.075, belowKnee: 0.07, thick: 0.01, thighPad: 0.008, smooth: 0.08, thighSpan: [0.28, 0.74], kneePad: 0.02, cuff: { rise: 0.04, thick: 0.007 }, hipPad: 0.008, crotchSmooth: 24, bridge: { wide: [0.11, 0.04], down: [0.2, 0.12] }, over: 0.004, belt: 0.018, stripeWidth: 0.016,
     // the seat: the cloth stands off the glutes (m, most at the fullest point) and bridges the cleft instead of following it
-    seat: { ease: 0.02, cleft: 0.03, cleftWidth: 0.06, top: 0.06, bottom: -0.2, back: [0.0, 0.07], smooth: 0.8 } },
+    seat: { ease: 0.012, cleft: 0.03, cleftWidth: 0.06, top: 0.06, bottom: -0.2, back: [0.0, 0.07], smooth: 0.8 } },
   socks: { overlap: 0.035, aboveAnkle: 0.03, thick: 0.004, stripeWidth: 0.02, stripeTop: 0.05 },
   cleats: { collar: 0.055, toeBox: [0.044, 0.03], thick: 0.009, sole: 0.014, soleBand: 0.016, sections: 16, around: 20, exp: 2.4, laces: [0.3, 0.7], laceWidth: 0.6,
             studs: [[0.08, -0.7], [0.08, 0.7], [0.2, 0], [0.62, -0.8], [0.62, 0.8], [0.78, -0.6], [0.78, 0.6], [0.9, 0]], studSize: [0.007, 0.011] },
@@ -74,9 +75,23 @@ export function footballGarments(u = {}) {
   const neckOpen = (p, ctx) => {
     const n = ctx.j('Neck'), N = J.neck, dx = p.x - n.x, dz = p.z - (n.z + N.shift), th = Math.atan2(dx, dz);
     const R = N.side + (N.front - N.side) * Math.max(0, Math.cos(th)) ** 2 + (N.back - N.side) * Math.max(0, -Math.cos(th)) ** 2;
-    return Math.hypot(dx * N.squash, dz) - R; // > 0 outside the opening
+    // a funnel, not a cylinder: the opening narrows to nothing `below` the neck, so its edge crosses the chest at a slope
+    // (a cylinder's wall ran straight down the chest, and every dip in it, the cleft between the pecs, cut a slit)
+    // round the back the funnel closes much sooner (`belowBack`): the collar runs high and nearly straight across the
+    // base of the neck (J, 2026-12-25, from photos: "match the photos - specifically the back collar"; it was the
+    // front's V again); `backTurn` shapes how soon the sides give way to it
+    const bk = Math.max(0, -Math.cos(th)) ** (N.backTurn ?? 1), below = N.below + ((N.belowBack ?? N.below) - N.below) * bk * bk * (3 - 2 * bk);
+    const t = Math.min(1, Math.max(0, (p.y - (n.y - below)) / (below * N.taper)));
+    return Math.hypot(dx * N.squash, dz) - R * t ** N.scoop; // > 0 outside the opening
   };
-  const collarDist = (p, ctx) => Math.max(neckOpen(p, ctx), ctx.j('Neck').y - J.neck.below - p.y);
+  const collarDist = (p, ctx) => neckOpen(p, ctx);
+  // how far a point is below the back collar's line (0 round the front and sides): the jersey's rise onto the pads goes
+  // by this at the back, not by the distance from the neck's axis, which the furrow down the spine is nearer to than
+  // the muscle each side of it (the cloth stayed down in it: a dark slit through the nameplate)
+  const backDrop = (p, ctx) => {
+    const n = ctx.j('Neck'), N = J.neck, th = Math.atan2(p.x - n.x, p.z - (n.z + N.shift)), bk = Math.max(0, -Math.cos(th)) ** (N.backTurn ?? 1);
+    return bk * bk * (3 - 2 * bk) * (n.y - (N.belowBack ?? N.below) - p.y);
+  };
   const hemY = (ctx) => ctx.j('Hips').y + J.hemBelowHip;
   // the pads and the jersey hung on them: per figure, a boxy section by height. At the pads it is pad-wide and deep;
   // below, the cloth drapes straight from the pad's edge to the hem, never closer than `drape` to the skin (the body's
@@ -97,13 +112,14 @@ export function footballGarments(u = {}) {
       const t = Math.max(0, (y - hem) / (bottom - hem)), base = env[k](hem) + sg * P.drape, line = base + (atPad[k] - base) * t ** P.curve;
       return sg > 0 ? Math.max(line, env[k](y) + P.drape) : Math.min(line, env[k](y) - P.drape);
     };
-    return (ctx._pads = { ext, env, top, bottom, hem, round: P.round, exp: P.exp });
+    return (ctx._pads = { ext, env, top, bottom, hem, round: P.round, exp: P.exp, slope: P.slope || 0 });
   };
   // inside the pads' hull? (the top is flat over the shoulders with rounded edges; the neck passes through)
   const insideHull = (x, y, z, ctx) => {
-    const H = shape(ctx); if (y < H.hem - 0.02 || y > H.top) return false;
+    // the top slopes down from the neck to the shoulder's point (`slope`, m per m across), as pads do
+    const H = shape(ctx), top = H.top - H.slope * Math.abs(x); if (y < H.hem - 0.02 || y > top) return false;
     let x0 = H.ext('x0', y), x1 = H.ext('x1', y), z0 = H.ext('z0', y), z1 = H.ext('z1', y);
-    if (y > H.top - H.round) { const k = H.round - Math.sqrt(Math.max(0, H.round ** 2 - (y - (H.top - H.round)) ** 2)); x0 += k; x1 -= k; z0 += k * 0.7; z1 -= k * 0.7; }
+    if (y > top - H.round) { const k = H.round - Math.sqrt(Math.max(0, H.round ** 2 - (y - (top - H.round)) ** 2)); x0 += k; x1 -= k; z0 += k * 0.7; z1 -= k * 0.7; }
     const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, hx = (x1 - x0) / 2, hz = (z1 - z0) / 2;
     return (Math.abs(x - cx) / hx) ** H.exp + (Math.abs(z - cz) / hz) ** H.exp < 1;
   };
@@ -112,13 +128,25 @@ export function footballGarments(u = {}) {
     const inside = (t) => insideHull(p.x + n.x * t, p.y + n.y * t, p.z + n.z * t, ctx);
     let t = 0; while (t < J.pads.reach && inside(t)) t += 0.006;
     if (t > 0) { let lo = t - 0.006, hi = t; for (let k = 0; k < 6; k++) { const m = (lo + hi) / 2; if (inside(m)) lo = m; else hi = m; } t = hi; } // the hull's surface, not a step
+    // down the spine the skin's normals lean in toward each other (the furrow's two walls): pushed their full way the
+    // two sides cross and the cloth turns inside out there (a slit in the nameplate). A wall's point stops short of
+    // the midline; `settle` then sets it straight back onto the hull.
+    const lean = -n.x * Math.sign(p.x);
+    if (n.z < 0 && lean > 0.05 && p.y > shape(ctx).bottom && Math.abs(p.x) < J.spine.half) t = Math.min(t, (J.spine.keep * Math.abs(p.x)) / lean);
     // below the plates the stretch cloth falls back onto the body within `fall` (a tight jersey, not a tent to the hem)
     const H = shape(ctx); return t * sm(H.bottom - J.pads.fall, H.bottom, p.y) * sm(H.hem + J.pads.tuck * 0.3, H.hem + J.pads.tuck, p.y);
   };
   // stretch cloth spans hollows instead of following them (a navel, the dip under the chest, the small of the back):
   // a cloth point a little inside the trunk's convex envelope (within `hollow` of it) is set out onto it, less `bridge`
   const settle = (q, ctx) => {
-    const H = shape(ctx); if (q.y < H.hem || q.y > H.bottom) return;
+    const H = shape(ctx);
+    // the upper back near the spine: a point still inside the pads' hull goes straight back onto it (eased off toward the collar, as the rise is)
+    if (q.y > H.bottom && Math.abs(q.x) < J.spine.half && q.z < (H.ext('z1', q.y) + H.ext('z0', q.y)) / 2 && insideHull(q.x, q.y, q.z, ctx)) {
+      let lo = 0, hi = J.pads.reach; for (let k = 0; k < 12; k++) { const m = (lo + hi) / 2; if (insideHull(q.x, q.y, q.z - m, ctx)) lo = m; else hi = m; }
+      q.z -= hi * sm(0, J.collarRise, Math.max(0, collarDist(q, ctx), backDrop(q, ctx))) * sm(J.spine.half, J.spine.half * 0.6, Math.abs(q.x));
+      return;
+    }
+    if (q.y < H.hem || q.y > H.bottom) return;
     const k = sm(H.hem, H.hem + 0.04, q.y), lim = J.thick - J.bridge, D = J.hollow;
     const out = (v, edge, sg) => { const gap = sg * (edge - v) + lim; return gap > 0 && gap < D ? v + sg * gap * k * (1 - sm(D * 0.6, D, gap)) : v; };
     q.z = q.z > (H.env.z1(q.y) + H.env.z0(q.y)) / 2 ? out(q.z, H.env.z1(q.y), 1) : out(q.z, H.env.z0(q.y), -1);
@@ -126,7 +154,7 @@ export function footballGarments(u = {}) {
   };
   const padded = (p, n, ctx, w, e) => {
     const a = Math.min(1, 2 * (w(ARM('Left')) + w(ARM('Right'))));
-    const ease = sm(0, J.collarRise, Math.max(0, collarDist(p, ctx))); // the jersey rises off the neck over the pads' collar (by position, so jersey and sleeve agree on their seam)
+    const ease = sm(0, J.collarRise, Math.max(0, collarDist(p, ctx), backDrop(p, ctx))); // the jersey rises off the neck over the pads' collar (by position, so jersey and sleeve agree on their seam)
     // tucked: inside the waistband the hidden hem lies down on the skin (by `tuckSink` of its thickness, over `tuckDepth`
     // below the band's top), so the pants hug the jersey above it and coarse levels' hem can't poke through
     const band = ctx.j('Hips').y + OUTFIT.pants.waistAboveHip, sink = J.tuckSink * sm(band, band - J.tuckDepth, p.y) * (1 - a);
@@ -184,12 +212,15 @@ export function footballGarments(u = {}) {
       const seat = (SE.ease + SE.cleft * sm(SE.cleftWidth, 0, Math.abs(p.x))) * sm(hz - SE.back[0], hz - SE.back[1], p.z) * sm(hy + SE.bottom, hy + SE.bottom * 0.4, p.y) * sm(hy + SE.top, hy + SE.top * 0.3, p.y);
       // over the tuck the waistband hugs the jersey (the jersey's thickness plus `over`), no lip standing off it
       const tw = sm(H.hem - 0.03, H.hem + 0.008, p.y) * (1 - crotch);
-      return PA.thick * (1 - tw) + Math.max(thigh + knee + hip + seat, tuck);
+      // the elastic cuff below the knee: over its `rise` the cloth and the knee pad close down onto the leg, so the hem
+      // grips the calf instead of standing open off the pad
+      const cuff = sm(0, PA.cuff.rise, p.y - (kneeY(ctx) - PA.belowKnee));
+      return PA.cuff.thick + cuff * (PA.thick * (1 - tw) + Math.max(thigh + knee + hip + seat, tuck) - PA.cuff.thick);
     },
     coords: (p, ctx) => { const s = side(p), a = ctx.around(p, `${s}UpLeg`, `${s}Leg`, [s === 'Left' ? 1 : -1, 0, 0]); return [a * O.prints.legRadius, ctx.j('Hips').y + PA.waistAboveHip - p.y, Math.cos(a)]; },
     // the crotch bridged like cloth, not pinched into the skin
     // the front of the waist and the crotch smoothed like stretched cloth (no ledge under a belly, no pinch)
-    smooth: { passes: PA.crotchSmooth, mask: (p, ctx) => Math.max(PA.smooth, sm(0.2, 0.08, Math.abs(p.x)) * sm(ctx.j('Hips').y - 0.34, ctx.j('Hips').y - 0.22, p.y) * (p.z > ctx.j('Hips').z - 0.04 || Math.abs(p.x) < 0.06 ? 1 : 0.3), PA.seat.smooth * sm(ctx.j('Hips').z - PA.seat.back[0], ctx.j('Hips').z - PA.seat.back[1], p.z) * sm(ctx.j('Hips').y + PA.seat.bottom, ctx.j('Hips').y + PA.seat.bottom * 0.4, p.y) * sm(ctx.j('Hips').y + PA.seat.top, ctx.j('Hips').y, p.y)) },
+    smooth: { passes: PA.crotchSmooth, mask: (p, ctx) => Math.max(PA.smooth, sm(PA.bridge.wide[0], PA.bridge.wide[1], Math.abs(p.x)) * sm(ctx.j('Hips').y - PA.bridge.down[0], ctx.j('Hips').y - PA.bridge.down[1], p.y) * (p.z > ctx.j('Hips').z - 0.04 || Math.abs(p.x) < 0.06 ? 1 : 0.3), PA.seat.smooth * sm(ctx.j('Hips').z - PA.seat.back[0], ctx.j('Hips').z - PA.seat.back[1], p.z) * sm(ctx.j('Hips').y + PA.seat.bottom, ctx.j('Hips').y + PA.seat.bottom * 0.4, p.y) * sm(ctx.j('Hips').y + PA.seat.top, ctx.j('Hips').y, p.y)) },
   };
   const ankleY = (ctx) => (ctx.j('LeftFoot').y + ctx.j('RightFoot').y) / 2;
   const C = O.cleats;
@@ -343,7 +374,8 @@ export function footballPieces(T, u, fit, cells, detail, atlas) {
   }
   const h = u.helmet, parts = buildHelmet(THREE, h, fit, detail), paint = helmetPaint(h, fit, cells);
   const shell = T.paintedShellMaterial({ color: h.shell, finish: HELMET.finish[h.finish] || HELMET.finish.gloss, stripes: paint.stripes, decals: detail === 'near' ? paint.decals : [], atlas });
-  const mask = new THREE.MeshStandardMaterial({ color: h.facemask, roughness: 0.35, metalness: 0.2 });
+  // the mask's geometry carries its colours: the bars in the facemask colour, the shell's ear ports and vents dark
+  const mask = new THREE.MeshStandardMaterial({ color: '#ffffff', vertexColors: true, roughness: 0.35, metalness: 0.2, side: THREE.DoubleSide });
   const strap = new THREE.MeshStandardMaterial({ color: '#efefef', roughness: 0.55, side: THREE.DoubleSide });
   const meshes = [{ geometry: parts.shell, material: shell, name: 'shell' }, { geometry: parts.mask, material: mask, name: 'mask' }, { geometry: parts.strap, material: strap, name: 'strap' }];
   if (parts.visor && u.visor) {
