@@ -167,6 +167,7 @@ declare module '3d_engine/motion.js' {
   /** The motion library from a glTF file the caller reads (no request code). */
   export function readMotionLibrary(path: string, table: unknown, o: { read: (path: string) => Promise<ArrayBuffer>; restHipsY?: number }): Promise<any>;
   export function createMotion(figure: unknown, lib: unknown, o?: { facing?: boolean; hipsY?: number; plant?: boolean; lean?: boolean }): any;
+  export const twoBoneIK: unknown;
 }
 /** The motion state machine on its own (pure: what `createMotion` plays, without bones). */
 declare module '3d_engine/motion_state.js' {
@@ -185,10 +186,52 @@ declare module '3d_engine/kits/football/motions.js' {
   export function footballMotionTable(meta: unknown): { clips: Record<string, { duration: number; speed: number; loop: boolean }>; actions: Record<string, unknown> };
 }
 
+/** Movement clips baked at load over the football library, eyes that follow a point, and feet that step instead of dragging (kits/football/motion/work.js, gaze.js, steps.js). */
+declare module '3d_engine/kits/football/motion/work.js' {
+  export const WORK_CLIP_NAMES: string[];
+  export const FOOTBALL_WORK: { actions: Record<string, Record<string, unknown>> };
+  export function withFootballWork<T>(lib: T, skeleton: unknown, engine: { bakeInto: unknown; keyedClip: unknown; mirrorKeyed: unknown }): T;
+}
+declare module '3d_engine/kits/football/gaze.js' {
+  export function createGaze(skeleton: unknown): { weight: number; release(): void; look(point: { x: number; y: number; z: number } | null, dt: number): void };
+}
+declare module '3d_engine/kits/football/steps.js' {
+  export function createQuickSteps(skeleton: unknown, engine: { twoBoneIK: unknown }): { release(): void; step(feet: unknown, dt: number): void };
+}
+declare module '3d_engine/motion_bake.js' {
+  export const bakeInto: unknown;
+}
+declare module '3d_engine/motion_author.js' {
+  export const keyedClip: unknown;
+  export const mirrorKeyed: unknown;
+}
+
+/** What a field gives up when it is played on: bits off a cut, a stride and a landing, and the marks that stay (kits/football/turf_fx.js). */
+declare module '3d_engine/kits/football/turf_fx.js' {
+  export interface TurfThrow { dx?: number; dz?: number; power?: number; dent?: number }
+  /** A ring of instances: one interleaved array of vec4 `fields`; upload `range` when `version` moves, then `sent()`. */
+  export interface TurfPool {
+    readonly array: Float32Array; readonly stride: number; readonly fields: readonly string[]; readonly range: { start: number; count: number };
+    readonly count: number; readonly version: number; readonly visible: boolean; sent(): void;
+  }
+  export interface TurfFx {
+    readonly bits: TurfPool; readonly marks: TurfPool; readonly uniforms: Record<'bits' | 'marks', Record<string, { value: number | number[] }>>;
+    readonly offset: { x: number; z: number }; readonly surface: string; readonly quality: number;
+    update(dt: number): void;
+    cut(x: number, z: number, p?: TurfThrow): void; stride(x: number, z: number, p?: TurfThrow): void; land(x: number, z: number, p?: TurfThrow): void;
+    setSurface(name: string, colors?: { bit?: string; dirt?: string; puff?: string; mark?: string } | null): void;
+    setQuality(q: number): void; setLight(v: number): void; shift(dx: number, dz: number): void; clear(): void;
+  }
+  export function createTurfFx(o?: { surface?: string; colors?: Record<string, string>; cap?: { bits?: number; marks?: number }; seed?: number; light?: number; size?: number }): TurfFx;
+  export const TURF_SHADERS: Record<'bits' | 'marks', { vertex: string; fragment: string }>;
+  export const TURF_QUAD: { position: readonly number[]; index: readonly number[] };
+}
 /** Paired contact (pure): which clips two colliding players play and where each stands (kits/football/contact.js). */
 declare module '3d_engine/kits/football/contact.js' {
   export interface ContactRoot { x: number; z: number; heading: number }
   export interface PairedContact {
+    /** A block that travels (the drive): its pace (m/s, at rate 1) along a's facing. */
+    drive?: { mps: number; heading: number };
     pair: string; kind: string; side: string; angle: number; swapped: boolean; loop: boolean;
     align: { x: number; z: number; yaw: number }; contactAt: number; duration: number; carry: string; speed: number;
     a: ContactRoot & { action: string; delay: number }; b: ContactRoot & { action: string; delay: number };
@@ -197,7 +240,7 @@ declare module '3d_engine/kits/football/contact.js' {
     start: { a: ContactRoot; b: ContactRoot };
   }
   export const CONTACT: { front: number; behind: number; warp: number; [k: string]: unknown };
-  export function pairedContact(kind: 'tackle' | 'truck' | 'broken' | 'block', a: Partial<ContactRoot> & { x: number; z: number }, b: Partial<ContactRoot> & { x: number; z: number }, o?: { angle?: number; speed?: number; dive?: boolean; winner?: 'a' | 'b'; meta?: unknown; scale?: { a: number; b: number }; lungeMps?: number; cfg?: Record<string, unknown> }): PairedContact;
+  export function pairedContact(kind: 'tackle' | 'truck' | 'broken' | 'block', a: Partial<ContactRoot> & { x: number; z: number }, b: Partial<ContactRoot> & { x: number; z: number }, o?: { angle?: number; speed?: number; dive?: boolean; winner?: 'a' | 'b'; drive?: boolean; shed?: 'l' | 'r'; pancake?: boolean; meta?: unknown; scale?: { a: number; b: number }; lungeMps?: number; cfg?: Record<string, unknown> }): PairedContact;
   export function placeAt(pc: PairedContact, t: number, from?: { a?: ContactRoot; b?: ContactRoot }): { a: ContactRoot; b: ContactRoot };
   export function restAt(pc: PairedContact, who: 'a' | 'b', meta?: unknown, t?: number): ContactRoot & { action: 'down' | 'down_back' | null };
   export function hitAngle(from: { x: number; z: number }, on: ContactRoot): number;
@@ -217,7 +260,7 @@ declare module '3d_engine/kits/football/bodies.js' {
   export const BODY_MEASURES: { typical: Record<string, { heightIn: number; weightLb: number }>; scale: [number, number] } & Record<string, unknown>;
   export function bmiOf(heightIn: number, weightLb: number): number;
   export function bodyScale(type: string, heightIn: number): number;
-  export function bodyOf(o?: { heightIn?: number; weightLb?: number; position?: string; type?: string }): { type: string; spec: { kind: 'character'; values: Record<string, number> }; scale: number; bmi: number };
+  export function bodyOf(o?: { heightIn?: number; weightLb?: number; position?: string; type?: string }, M?: typeof BODY_MEASURES): { type: string; spec: { kind: 'character'; values: Record<string, number> }; scale: number; bmi: number };
 }
 declare module '*?url' { const url: string; export default url; }
 declare module '*?raw' { const text: string; export default text; }

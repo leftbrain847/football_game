@@ -1,3 +1,4 @@
+import { wetBallFactor } from './next/wx_weather';
 import { bodiesOn, bodyRadius, contactYds, sizeOf } from './collide';
 import type { ResolvedConfig } from '../config/game';
 import type { AfterCatch } from '../config/path';
@@ -11,12 +12,21 @@ import { ratingDelta } from './ratings';
 import { engagementDiff, engagementOf, lineActive } from './trenches';
 import type { Engagement } from './state';
 import { moveFumbleFactor, moveTackleFactor } from './moves';
+import { reachArm } from './next/bc_reach';
 import { glances } from './next/bc_stumble';
+import { slideSafe } from './next/mq_legs';
+import { pilePush } from './next/mq_runs';
+import { hammered, missStun, runsThrough } from './next/st_stars';
 import { massUnits, momentumUnits } from './body';
 import { leverage } from './height';
+import { downfieldBlock } from './next/ru_second_level';
+import { armScale, sizedFall, sizedTackle } from './next/bz_size';
 import * as det from '../math/det';
+import { startLoose } from './next/bl_loose';
 import { DECISIONS, type Tendencies } from '../config/learning';
 import { furthest, gripOrDown, gripSpeed, gripTick, released } from './next/tk_grip';
+import { hitChanceFactor, hitLeanedOdds, hitPower, styleAtContact } from './next/tk_hit';
+import { divesAtHeels } from './next/tk_trip';
 import { decisionOf, learnedOdds, pickOption, sideDraw } from './learning';
 
 /** A tackle style (`DECISIONS.tackle`): wrap, hit or dive. */
@@ -40,8 +50,8 @@ export function afterCatchOf(d: Stone): AfterCatch {
 /** Speed multiplier for a player this tick: held up in a block, or stumbling after a missed tackle. */
 export function speedScale(d: Stone, now: number, config: ResolvedConfig, carry: CarryState | null = null): number {
   const y = config.yac;
-  if (d.id === carry?.carrierId) return (carry.kind === 'run' ? y.carrier.runSpeedFactor : y.carrier.speedFactor) * (carry.armSlow && carry.armSlow.untilMs > now ? carry.armSlow.factor : 1) * (carry.grip ? gripSpeed(carry.grip, now, config) : 1);
-  if (d.block && d.block.untilMs > now) return d.side === 'defense' ? y.block.defenderSlow : y.block.blockerSlow;
+  if (d.id === carry?.carrierId) return (carry.kind === 'run' ? y.carrier.runSpeedFactor : y.carrier.speedFactor) * (carry.armSlow && carry.armSlow.untilMs > now ? carry.armSlow.factor : 1) * (carry.gather && carry.gather.untilMs > now ? carry.gather.factor : 1) * (carry.grip ? gripSpeed(carry.grip, now, config) : 1);
+  if (d.block && d.block.untilMs > now) return d.side === 'defense' ? (d.block.slow ?? y.block.defenderSlow) : y.block.blockerSlow;
   if (active(d.stunUntilMs, now)) return y.tackle.stunSlow;
   return 1;
 }
@@ -64,12 +74,12 @@ function down(state: PlayState, carrier: Stone, reason: 'tackle' | 'outOfBounds'
 }
 
 /** The carrier goes down (for `sim/moves.ts`: a slide). */
-export const carrierDown = (state: PlayState, carrier: Stone, reason: 'tackle' | 'outOfBounds' | 'touchdown' | 'whistle', config: ResolvedConfig): PlayState => down(state, carrier, reason, config);
+export const carrierDown = (state: PlayState, carrier: Stone, reason: 'tackle' | 'outOfBounds' | 'touchdown' | 'whistle', config: ResolvedConfig, spotY = carrier.pos.y): PlayState => down(state, carrier, reason, config, spotY);
 
 /** How close (center to center, yd) a tackler gets his arms on the carrier: `yac.tackle.reachYds`, else both disks' radii + `marginYds`. */
 export function tackleReach(config: ResolvedConfig, carrier: Stone, tackler: Stone): number {
   // Bodies (`body.collision`): the two bodies plus the tackler's arms.
-  if (bodiesOn(config)) return contactYds(carrier, tackler, config) + config.body.collision.armYds;
+  if (bodiesOn(config)) return contactYds(carrier, tackler, config) + config.body.collision.armYds * armScale(tackler, config);
   const t = config.yac.tackle;
   return t.reachYds ?? diskParams(config, carrier).radiusYds + diskParams(config, tackler).radiusYds + t.marginYds;
 }
@@ -128,7 +138,7 @@ export function tackleChance(tackler: Stone, carrier: Stone, config: ResolvedCon
     t.perElusiveness * ratingDelta(carrier, 'elusiveness', r) -
     t.perCarrierStrength * ratingDelta(carrier, 'strength', r) +
     bodyTackle(tackler, carrier, config);
-  return Math.max(t.minChance, Math.min(t.maxChance, c));
+  return sizedTackle(Math.max(t.minChance, Math.min(t.maxChance, c)), tackler, carrier, config);
 }
 
 /**
@@ -194,8 +204,10 @@ export function yacTick(state: PlayState, config: ResolvedConfig): PlayState {
   // The sideline takes his body (`body.collision`), else his disk.
   const r = sizeOf(config, carrier);
 
-  if (carrier.pos.y >= goalLineY(config.sport)) return down(state, carrier, 'touchdown', config);
-  if (y.sidelineEndsPlay && (carrier.pos.x <= r + EDGE_EPS_YDS || carrier.pos.x >= config.sport.field.widthYds - r - EDGE_EPS_YDS)) {
+  // Diving with the ball out (`next.bc.reach`): the ball breaks the plane, and his body isn't out until he lands.
+  const arm = reachArm(state, carrier.id, config);
+  if (carrier.pos.y + arm >= goalLineY(config.sport)) return down(state, carrier, 'touchdown', config, Math.max(goalLineY(config.sport), carrier.pos.y));
+  if (y.sidelineEndsPlay && !arm && (carrier.pos.x <= r + EDGE_EPS_YDS || carrier.pos.x >= config.sport.field.widthYds - r - EDGE_EPS_YDS)) {
     return down(state, carrier, 'outOfBounds', config);
   }
 
@@ -213,10 +225,13 @@ export function yacTick(state: PlayState, config: ResolvedConfig): PlayState {
 
   // Tackles first (a man already on him gets his try before anyone can block him): defenders in reach each get one try per tick; one tied up in a block gets a weaker one.
   let rng = state.rng;
-  const TS = y.tackleStyle;
-  let decisions = state.decisions;
+  const TS = y.tackleStyle, TK = config.next.tk;
+  let decisions = state.decisions, tkStyles = state.tkStyles;
   let slowed = yac.armSlow;
-  for (let i = 0; i < disks.length; i++) {
+  // Next gameplay: down in his slide, nobody can hit the quarterback.
+  const isDown = config.next.mq.enabled && slideSafe(state, config);
+  let starRan = state.starRan;
+  for (let i = 0; i < disks.length && !isDown; i++) {
     const d = disks[i];
     if (!d || d.side !== 'defense' || d.dormant || yac.grip || active(d.stunUntilMs, now)) continue;
     // Still in a run block: a hand on a carrier who runs within reach (`run.engagedTackle`), better if he's winning it.
@@ -227,26 +242,46 @@ export function yacTick(state: PlayState, config: ResolvedConfig): PlayState {
     // A free defender the engine plays calls his tackle style once the carrier is in his reach, a dive's included (a side draw: no roll).
     let style: TackleStyle = 'wrap';
     if (!held && TS.enabled && d.id !== state.human?.id) {
-      let o = decisionOf({ decisions }, d.id, 'tackle');
+      let o = TK.enabled ? (tkStyles?.[d.id] ?? -1) : decisionOf({ decisions }, d.id, 'tackle');
       if (o < 0) {
         if (dist > reach + TS.dive.reachYds) continue;
-        o = pickOption(tackleStyleOdds(config, state.tendencies?.[d.id]), sideDraw(rng, d.id, 'tackle'));
-        decisions = [...(decisions ?? []), [d.id, 'tackle', o]];
+        const odds = tackleStyleOdds(config, state.tendencies?.[d.id]);
+        o = pickOption(TK.enabled ? hitLeanedOdds(odds, hitPower(d, carrier, config), config) : odds, sideDraw(rng, d.id, 'tackle'));
+        if (TK.enabled) tkStyles = { ...tkStyles, [d.id]: o };
+        else decisions = [...(decisions ?? []), [d.id, 'tackle', o]];
       }
       style = DECISIONS.tackle[o]!;
     }
+    // Broken away from him and nobody in front: he leaves his feet for the ankles (`next.tk.trip`).
+    const heels = TK.enabled && style === 'wrap' && !held && !d.block && d.id !== state.human?.id && divesAtHeels(state, d, carrier, dist - reach, TS.dive.reachYds, config);
+    if (heels) style = 'dive';
     if (dist > reach + (style === 'dive' ? TS.dive.reachYds : 0)) continue;
+    if (TK.enabled) style = styleAtContact(style, hitPower(d, carrier, config), config);
     const roll = nextFloat(rng);
     rng = roll.state;
-    const styleFactor = style === 'hit' ? TS.hit.chanceFactor : style === 'dive' ? TS.dive.chanceFactor : 1;
-    let glance = false;
-    if (roll.value < tackleChance(d, carrier, config) * approachFactor(d, carrier, config) * (d.block ? y.tackle.blockedFactor : 1) * heldFactor * moveTackleFactor(state, carrier.id, config) * styleFactor * geom.chance && !(glance = !held && glances(state, carrier, d, dist / reach, config))) {
-      const hit: PlayState = { ...state, disks, rng, events, ...(decisions ? { decisions } : {}) };
-      return config.next.tk.enabled ? gripOrDown(hit, carrier, d, config, style, !held && !d.block, tackled) : tackled(hit, carrier, d, config, style);
+    const styleFactor = style === 'hit' ? (TK.enabled ? hitChanceFactor(d, carrier, config) : TS.hit.chanceFactor) : style === 'dive' ? TS.dive.chanceFactor * (heels ? TK.trip.landFactor : 1) : 1;
+    let glance = false, through = false;
+    if (roll.value < tackleChance(d, carrier, config) * approachFactor(d, carrier, config) * (d.block ? y.tackle.blockedFactor : 1) * heldFactor * moveTackleFactor(state, carrier.id, config) * styleFactor * geom.chance && !(through = !held && !starRan && runsThrough(state, disks, carrier, d, style === 'dive', config)) && !(glance = !held && glances(state, carrier, d, dist / reach, config))) {
+      const hit: PlayState = { ...state, disks, rng, events, ...(starRan ? { starRan } : {}), ...(decisions ? { decisions } : {}), ...(tkStyles ? { tkStyles } : {}) };
+      return TK.enabled ? gripOrDown(hit, carrier, d, config, style, !held && !d.block, tackled, (dist - reach) / TS.dive.reachYds) : tackled(hit, carrier, d, config, style);
     }
-    disks[i] = { ...d, stunUntilMs: now + (style === 'dive' ? TS.dive.missStunFactor : 1) * y.tackle.missStunMs };
+    disks[i] = { ...d, stunUntilMs: now + (through ? config.next.st.power.stunMs : (style === 'dive' ? TS.dive.missStunFactor : TK.enabled && style === 'hit' ? TK.hit.whiffStunFactor : 1) * y.tackle.missStunMs * missStun(d, config)) };
+    // Short of his heels: he never touched him.
+    if (heels && !glance) {
+      events.push({ type: 'dive', defenderId: d.id, carrierId: carrier.id, timeMs: now, made: false });
+      continue;
+    }
     // A blocker's man reaching out and missing isn't a broken tackle: only a free defender's miss is.
-    if (!held) events.push({ type: 'brokenTackle', defenderId: d.id, timeMs: now, ...(glance ? { glance } : {}) });
+    if (!held) events.push({ type: 'brokenTackle', defenderId: d.id, timeMs: now, ...(glance ? { glance } : TK.enabled && style === 'hit' && !through ? { whiff: hitPower(d, carrier, config) } : {}) });
+    // A power back runs through the first man (`next.st`): it costs him speed, not the play (with lane BC's
+    // stumbles on, it can jar him off balance as any broken tackle can).
+    if (through) {
+      starRan = true;
+      events.push({ type: 'star', style: 'power', playerId: carrier.id, otherId: d.id, timeMs: now });
+      const ci = disks.findIndex((x) => x.id === carrier.id), keep = config.next.st.power.speedKeep;
+      disks[ci] = { ...disks[ci]!, vel: { x: disks[ci]!.vel.x * keep, y: disks[ci]!.vel.y * keep } };
+      continue;
+    }
     // An arm tackle from the side or behind still costs him speed (`yac.armTackle`).
     if (!held && y.armTackle.strength > 0) {
       const was = slowed;
@@ -275,9 +310,12 @@ export function yacTick(state: PlayState, config: ResolvedConfig): PlayState {
     });
     const target = disks[ti];
     if (!target) continue;
-    const untilMs = now + y.block.durationMs;
+    // A receiver's block on a run holds by his leverage and the matchup, never in the back (`next.ru.stalk`).
+    const held = state.line?.ru && yac.kind === 'run' && config.next.ru.stalk.enabled ? downfieldBlock(b, target, carrier, config) : undefined;
+    if (held === null) continue;
+    const untilMs = now + (held?.ms ?? y.block.durationMs);
     disks[bi] = { ...b, block: { withId: target.id, untilMs } };
-    disks[ti] = { ...target, block: { withId: b.id, untilMs } };
+    disks[ti] = { ...target, block: { withId: b.id, untilMs, ...(held ? { slow: held.slow } : {}) } };
     events.push({ type: 'block', blockerId: b.id, defenderId: target.id, timeMs: now });
   }
 
@@ -285,7 +323,7 @@ export function yacTick(state: PlayState, config: ResolvedConfig): PlayState {
   const gained = carrier.pos.y > yac.bestY;
   const slowYac = slowed === yac.armSlow ? yac : { ...yac, armSlow: slowed! };
   const carry = gained ? { ...slowYac, bestY: carrier.pos.y, bestMs: now } : slowYac;
-  const next = { ...state, disks, rng, events, yac: carry, ...(decisions ? { decisions } : {}) };
+  const next = { ...state, disks, rng, events, yac: carry, ...(starRan ? { starRan } : {}), ...(decisions ? { decisions } : {}), ...(tkStyles ? { tkStyles } : {}) };
   const stalled = y.stallMs > 0 && now - carry.bestMs >= y.stallMs;
   return now - yac.catchMs >= y.maxMs || stalled ? down(next, carrier, 'whistle', config) : next;
 }
@@ -315,18 +353,27 @@ export function tackled(state: PlayState, carrier: Stone, tackler: Stone, config
   const goal = goalLineY(config.sport);
   // A big hit stops him short; a diver lets him fall on over him (`yac.tackleStyle`).
   const TS = config.yac.tackleStyle, maxFall = config.yac.tackle.maxFallYds;
-  const fall = fallForward(tackler, carrier, config);
-  const progress = style === 'hit' ? Math.max(-maxFall, fall - TS.hit.stopYds) : style === 'dive' ? Math.min(maxFall, fall + TS.dive.fallYds) : fall;
+  // Next gameplay: the pile moves on a quarterback sneak.
+  const stopped = hammered(tackler, carrier, config);
+  const fall = fallForward(tackler, carrier, config) + (config.next.mq.enabled ? pilePush(state, carrier, config) : 0);
+  const falls = sizedFall(tackler, carrier, config) + (style === 'hit' ? Math.max(-maxFall, fall - TS.hit.stopYds) : style === 'dive' ? Math.min(maxFall, fall + TS.dive.fallYds) : fall);
+  // A hammer (`next.st`) meeting him square: no ground past where they met.
+  const progress = stopped ? Math.min(0, falls) : falls;
   // Real forward progress (`yac.tackle.forwardProgressOnly`): being driven back costs no ground.
-  const spotY = carrier.pos.y + (config.yac.tackle.forwardProgressOnly ? Math.max(0, progress) : progress);
+  // Laid out with the ball ahead of him (`next.bc.reach`) he has done his falling: the further of the two, not both.
+  const arm = reachArm(state, carrier.id, config);
+  const spotY = carrier.pos.y + (arm > 0 && arm > progress ? arm : config.yac.tackle.forwardProgressOnly ? Math.max(0, progress) : progress);
   const f = config.yac.fumbles;
   let s = state;
+  if (stopped) s = { ...s, events: [...s.events, { type: 'star', style: 'hammer', playerId: tackler.id, otherId: carrier.id, timeMs: s.timeMs }] };
   if (f.enabled && spotY < goal) {
     const r = config.ratings;
-    const chance = fumbleFactor * (style === 'hit' ? TS.hit.fumbleFactor : 1) * moveFumbleFactor(state, carrier.id, config) * Math.max(0, f.chancePerTackle - f.perBallSecurity * ratingDelta(carrier, 'ballSecurity', r) + f.perTacklerStrength * ratingDelta(tackler, 'strength', r));
+    const chance = fumbleFactor * wetBallFactor(config) * (style === 'hit' ? TS.hit.fumbleFactor : 1) * moveFumbleFactor(state, carrier.id, config) * Math.max(0, f.chancePerTackle - f.perBallSecurity * ratingDelta(carrier, 'ballSecurity', r) + f.perTacklerStrength * ratingDelta(tackler, 'strength', r));
     const roll = nextFloat(s.rng);
     s = { ...s, rng: roll.state };
     if (roll.value < chance) {
+      // A live ball (`next.bl`): out on the grass for anyone, spotted here all the same. Not in drill rows: nobody there to win it.
+      if (config.next.bl.enabled && !state.drill) return startLoose(s, carrier, tackler, spotY, config);
       const rec = nextFloat(s.rng);
       s = { ...s, rng: rec.state };
       const lost = rec.value >= f.offenseRecoveryChance;

@@ -5,10 +5,12 @@ import { nextFloat } from '../math/rng';
 import { clamp, distance, type Vec } from '../math/vec';
 import { diskParams } from './diskParams';
 import { highPoint } from './height';
+import { placementEdge, type BallPlace } from './next/qb_placement';
 import type { PlayState, Side } from './state';
 import * as det from '../math/det';
 import { noteDecision, shrunkEpaEdges, softmax } from './learning';
 import type { Tendencies } from '../config/learning';
+import { hawkChance, starContest } from './next/st_stars';
 
 export interface Contestant {
   id: string;
@@ -36,6 +38,15 @@ export interface Flight {
   boost?: ContestBoost | null;
   /** Defenders playing the man at the catch point (`defense.catchPoint`): their bonus, and their own interception chance. */
   playMan?: readonly string[];
+  /** How the receiver goes for it (`next.ct`, `sim/next/ct_catch.ts`): his edge, and what it adds to the ball's own score. */
+  catchEdge?: { id: string; bonus: number; reachScale: number; ground: number };
+  /** How the passer placed it (`next.qb.placement`). */
+  place?: BallPlace;
+  /** A tipped ball (`next.ct.tip`): everyone's reach is multiplied by this, and his score gets `everyScore`. */
+  everyReachScale?: number;
+  everyScore?: number;
+  /** The chance a defender who gets there first holds on, in place of the usual ones. */
+  interceptChance?: number;
 }
 
 /** One contestant's edge from the person's timing: added score, reach multiplier, and his own interception chance (`null` = the usual). */
@@ -56,13 +67,14 @@ export interface ContestOdds {
 }
 
 /** `score = w_d·(1 − dist/catchRadius) + w_v·closingSpeed + w_a·contestAttribute + bonus`, softmaxed (with the ground, when it plays). */
-export function contestOdds(contestants: Contestant[], config: ResolvedConfig): ContestOdds {
+export function contestOdds(contestants: Contestant[], config: ResolvedConfig, groundAdd = 0): ContestOdds {
   const w = config.resolution.weights;
   const scores = contestants.map(
     (c) => w.distance * (1 - c.dist / c.catchRadiusYds) + w.closingSpeed * c.closingSpeed + w.attribute * c.contestAttribute + (c.bonus ?? 0),
   );
   const t = config.resolution.temperature;
-  const g = config.resolution.groundScore;
+  const base = config.resolution.groundScore;
+  const g = base === null ? null : base + groundAdd;
   const max = Math.max(...scores, g ?? Number.NEGATIVE_INFINITY);
   const exps = scores.map((s) => det.exp((s - max) / t));
   const groundExp = g === null ? 0 : det.exp((g - max) / t);
@@ -100,15 +112,16 @@ export function contestantsAt(state: PlayState, target: Vec, config: ResolvedCon
     if (d.id === excludeId || (d.side === 'offense' && flight?.onlyOffenseId !== undefined && d.id !== flight.onlyOffenseId)) continue;
     const p = diskParams(config, d);
     const isTarget = d.id === flight?.onlyOffenseId;
-    const scale = isTarget ? (flight?.targetRadiusScale ?? 1) : 1;
+    const scale = (isTarget ? (flight?.targetRadiusScale ?? 1) : 1) * (flight?.everyReachScale ?? 1);
     const boost = flight?.boost && flight.boost.id === d.id ? flight.boost : null;
-    const reach = Math.min(p.catchRadiusYds, config.resolution.incompleteRadiusYds) * scale * (boost?.reachScale ?? 1);
+    const edge = flight?.catchEdge?.id === d.id ? flight.catchEdge : null;
+    const reach = Math.min(p.catchRadiusYds, config.resolution.incompleteRadiusYds) * scale * (boost?.reachScale ?? 1) * (edge?.reachScale ?? 1);
     const dist = distance(d.pos, target);
     if (dist > reach) continue;
     const closingSpeed = dist > 0 ? (d.vel.x * (target.x - d.pos.x) + d.vel.y * (target.y - d.pos.y)) / dist : 0;
     const man = flight?.playMan?.includes(d.id) ? config.defense.catchPoint.manBonus : 0;
-    const bonus = (flight ? styleBonus(d.side, d.pos, target, p.catchRadiusYds, flight, config) : 0) + (isTarget ? (flight?.targetBonus ?? 0) : 0) + (boost?.bonus ?? 0) + highPoint(d, config) + man;
-    out.push({ id: d.id, side: d.side, dist, closingSpeed, contestAttribute: p.contestAttribute, catchRadiusYds: p.catchRadiusYds * scale * (boost?.reachScale ?? 1), bonus });
+    const bonus = (flight ? styleBonus(d.side, d.pos, target, p.catchRadiusYds, flight, config) : 0) + (isTarget ? (flight?.targetBonus ?? 0) : 0) + (boost?.bonus ?? 0) + highPoint(d, config) + man + (edge?.bonus ?? 0) + (flight?.place ? placementEdge(d, target, flight.place, state, config) : 0) + (flight?.everyScore ?? 0);
+    out.push({ id: d.id, side: d.side, dist, closingSpeed, contestAttribute: p.contestAttribute, catchRadiusYds: p.catchRadiusYds * scale * (boost?.reachScale ?? 1) * (edge?.reachScale ?? 1), bonus });
   }
   return out;
 }
@@ -138,7 +151,8 @@ export function isContested(state: PlayState, config: ResolvedConfig, slackYds: 
 
 /** The one resolution function: who comes down with the ball at `target`. */
 export function resolveContest(state: PlayState, target: Vec, config: ResolvedConfig, excludeId: string | null, flight: Flight | null = null): ContestResult {
-  const contestants = contestantsAt(state, target, config, excludeId, flight);
+  const men = contestantsAt(state, target, config, excludeId, flight);
+  const contestants = config.next.st.enabled && flight ? starContest(men, state, flight.from, target, config) : men;
   if (contestants.length === 0) return { kind: 'noContest', winnerId: null, odds: null, rng: state.rng };
   if (config.resolution.winner === 'nearest') {
     // The ball reaches the closest man first. "Odds" = how clear it was: 1 alone, ½ when the next man was as close.
@@ -147,7 +161,7 @@ export function resolveContest(state: PlayState, target: Vec, config: ResolvedCo
     const odds = second ? second.dist / Math.max(1e-9, first.dist + second.dist) : 1;
     return { kind: first.side === 'offense' ? 'receiverWins' : 'defenderWins', winnerId: first.id, odds, rng: state.rng };
   }
-  const { probabilities, tipped } = contestOdds(contestants, config);
+  const { probabilities, tipped } = contestOdds(contestants, config, flight?.catchEdge?.ground);
   if (tipped) return { kind: 'tipped', winnerId: null, odds: null, rng: state.rng };
   const draw = nextFloat(state.rng);
   let acc = 0;
@@ -163,7 +177,9 @@ export function resolveContest(state: PlayState, target: Vec, config: ResolvedCo
   const winner = contestants[w];
   if (!winner) return { kind: 'noContest', winnerId: null, odds: null, rng: draw.state };
   const boost = flight?.boost && flight.boost.id === winner.id ? flight.boost : null;
-  const interceptChance = boost?.interceptChance ?? (flight?.playMan?.includes(winner.id) ? config.defense.catchPoint.manInterceptChance : config.resolution.interceptChance);
+  const usual = boost?.interceptChance ?? flight?.interceptChance ?? (flight?.playMan?.includes(winner.id) ? config.defense.catchPoint.manInterceptChance : config.resolution.interceptChance);
+  // A man playing the receiver, not the ball, is no hawk on it.
+  const interceptChance = config.next.st.enabled && !flight?.playMan?.includes(winner.id) ? hawkChance(state, winner.id, usual, config) : usual;
   if (winner.side === 'defense' && interceptChance < 1) {
     // He got there first: does he hold on, or knock it away?
     const pick = nextFloat(draw.state);

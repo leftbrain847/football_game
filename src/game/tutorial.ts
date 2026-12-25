@@ -24,7 +24,9 @@ import { DEFAULT_THROW_DEMO, type ThrowDemoConfig } from './throw_demo';
 import type { ThrowControl } from './flick_throw';
 import { DEFAULT_TWO_THUMBS, type TwoThumbsConfig } from './two_thumbs';
 
-export type LessonId = 'throw' | 'in' | 'read' | 'run';
+export type LessonId = 'throw' | 'in' | 'read' | 'run' | DrillId;
+/** The Next gameplay drills (src/game/next_drills.ts). */
+export type DrillId = 'stumble' | 'pocket' | 'chain' | 'freeze' | 'highBall' | 'breakFree' | 'reach' | 'hotRoute' | 'rush' | 'kick';
 
 export interface LessonConfig {
   id: LessonId;
@@ -34,6 +36,8 @@ export interface LessonConfig {
   step: string;
   /** The one line of instruction (touch, and keyboard on a PC). */
   hint: { touch: string; keys: string };
+  /** Its own words while it waits for HIKE (first try and retries): absent, the shared ones (`lessonHikeWords`). */
+  hike?: string;
   /** Shown again after a miss. */
   retry: string;
   /** With the flick (the default throw control, src/game/flick_throw.ts): its own words; absent, `hint` and `retry` serve both. */
@@ -62,6 +66,17 @@ export interface LessonConfig {
    * drill teaches the read, not the odds. Absent = any completed pass.
    */
   leaveCovered?: boolean;
+  /**
+   * A drill on a Next control (src/game/next_drills.ts): passed when this says so of the play's events. `thrownFromYds`:
+   * how far behind the line the passer let the ball go (null: no throw).
+   */
+  passWhen?: (events: readonly SimEvent[], thrownFromYds: number | null, play: Partial<Pick<PlayState, 'disks'>>) => boolean;
+  /** Before HIKE his route can be changed with a flick (`next.ps`); no lesson but this one allows a call at the line. */
+  hotRoute?: true;
+  /** On defense: the defender you play. Their passer holds the ball (nobody throws it for him), and they snap it themselves. */
+  defend?: string;
+  /** No snap: a field goal from the lesson's spot, kicked on the meter (`drillKick`, src/game/next_drills.ts); good passes. */
+  kick?: true;
   /** The demo throws before the first try (src/game/throw_demo.ts, once a run of the tutorial), then the ghost thumb until the first attempt. */
   ghost: boolean;
   /** Before this lesson's first snap (touch only): the two-thumbs card (src/game/two_thumbs.ts), tapped away to snap. */
@@ -282,11 +297,14 @@ export function lessonBase(t: TutorialConfig, i: number): GameConfig {
   return deepMerge(DEFAULT_GAME_CONFIG, t.base, lesson.layer);
 }
 
+/** A Next drill's own feature numbers, over the feature layers too: some switch on with every number of theirs. */
+export const drillOwn = (lesson: Pick<LessonConfig, 'layer'>): DeepPartial<LayeredConfig>[] => (lesson.layer.next ? [{ next: lesson.layer.next }] : []);
+
 /** A lesson's engine config (you throw and you carry) and its setup. `extra`: layers on top (the game screen's difficulty layer). */
 export function lessonPlay(t: TutorialConfig, i: number, extra: readonly DeepPartial<LayeredConfig>[] = []): { config: ResolvedConfig; setup: PlaySetup; lesson: LessonConfig } {
   const lesson = t.lessons[i];
   if (!lesson) throw new Error(`no lesson ${i}`);
-  return { config: resolveConfig(lessonBase(t, i), YOU_PLAY, ...extra), setup: { ...t.setup, ...lesson.setup }, lesson };
+  return { config: resolveConfig(lessonBase(t, i), YOU_PLAY, ...extra, ...drillOwn(lesson)), setup: { ...t.setup, ...lesson.setup }, lesson };
 }
 
 /** A completed forward pass, by the engine's events: a throw (no scramble before it), then that receiver's catch. */
@@ -317,11 +335,15 @@ export function manCovered(play: Partial<Pick<PlayState, 'defense'>>): Set<strin
  * passes only on a completed forward pass (a read, `leaveCovered`: to a man nobody covers; `play.defense` holds the
  * coverage); the carry needs a juke or `passYds`.
  */
-export function lessonVerdict(lesson: LessonConfig, play: Pick<PlayState, 'result'> & Partial<Pick<PlayState, 'defense'>>, events: readonly SimEvent[], juked: boolean): LessonVerdict {
+export function lessonVerdict(lesson: LessonConfig, play: Pick<PlayState, 'result'> & Partial<Pick<PlayState, 'defense' | 'disks'>>, events: readonly SimEvent[], juked: boolean, thrownFromYds: number | null = null): LessonVerdict {
+  const ranIt = lesson.throwDrill && events.some((e) => e.type === 'scramble') && !events.some((e) => e.type === 'throw');
+  // Only the kick itself passes a kick lesson (the screen says so).
+  if (lesson.kick) return 'miss';
+  if (lesson.passWhen) return lesson.passWhen(events, thrownFromYds, play) ? 'pass' : ranIt ? 'qbRun' : 'miss';
   const r = play.result;
   if (lesson.throwDrill) {
     if (completedPass(events)) return lesson.leaveCovered && manCovered(play).has(thrownTo(events) ?? '') ? 'covered' : 'pass';
-    return events.some((e) => e.type === 'scramble') && !events.some((e) => e.type === 'throw') ? 'qbRun' : 'miss';
+    return ranIt ? 'qbRun' : 'miss';
   }
   if (!r || (r.outcome !== 'catch' && r.outcome !== 'touchdown' && r.outcome !== 'run')) return 'miss';
   if (lesson.passYds === null && !lesson.jukePasses) return 'pass';

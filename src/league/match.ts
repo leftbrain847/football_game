@@ -362,6 +362,23 @@ export interface SnapOverride {
   play?: string;
   /** On defense: the call. */
   defense?: DefenseCall;
+  /**
+   * On offense: the call the other team makes against you, in place of its staff's (the game screen's Next gameplay
+   * defense, which has read your calls this game: src/game/next/ad_plan.ts). It is the snap's call like any other: run,
+   * logged and filmed as the one played.
+   */
+  against?: DefenseCall;
+  /**
+   * On defense: the other team's play, picked by a smarter caller than its staff's (next gameplay's Smarter offense,
+   * src/game/next/ao_calls.ts), named as `play` is from that team's book. The rest of its call (how well it runs it, the
+   * side) stays its staff's. Only the game screen sets it; absent: its own caller, as in every sim.
+   */
+  theirPlay?: string;
+  /**
+   * On defense: the other team kicks a field goal now (`true`), on any down, the half running out, where its own call is a
+   * snap. Set by the game screen as `theirPlay` is. Not its staff's decision, so none of its fourth-down film.
+   */
+  theirKick?: true;
   /** On offense, on the last down: go, punt or kick. Ignored on any other down. */
   fourth?: FourthDownCall;
   /** After its touchdown: `kick` or `two`; with XFL tries (`specialTeams.tries.mode`) the option's index in `tryOptions`. */
@@ -383,6 +400,12 @@ export interface SnapOverride {
    * the lateral layer), so its row replays. Not on the try's snap.
    */
   layers?: readonly DeepPartial<LayeredConfig>[];
+  /**
+   * On offense: what its kick in this step (on fourth down, or the extra point after its touchdown) is kicked under on
+   * top of the game's rules (your press on the game screen, `next.ki`). Logged on the kick's row, so `recomputeKick` gives
+   * it back. Ignored when the step has no such kick.
+   */
+  kick?: readonly DeepPartial<LayeredConfig>[];
   /**
    * Before this snap: call one of its timeouts (`true`: if it has one left), or not (`false`), in place of the clock rule.
    * Reported applied only when it decides something (a timeout called, or one the rule would call kept).
@@ -671,13 +694,13 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
     logW.carrierMoves(at, r.counted ?? r.events, (id) => SLOTS.indexOf(id as (typeof SLOTS)[number]), r.tracker?.moveAfter());
   };
   /** A kick's row: the series as the kick found it, its seed and kicker, and what it did (./replay.ts `recomputeKick`). */
-  const logKick = (n: number, kind: PlayKind, before: SeriesState, kickSeed: number, who: LineupPlayer | undefined, k: { series: SeriesState; kick: KickResult }): void => {
+  const logKick = (n: number, kind: PlayKind, before: SeriesState, kickSeed: number, who: LineupPlayer | undefined, k: { series: SeriesState; kick: KickResult }, layers: readonly DeepPartial<LayeredConfig>[] = []): void => {
     if (!logW) return;
     const d = before.drive, off = d.offense;
     logW.play({
       game: 0, n, kind: PLAY_KINDS.indexOf(kind), quarter: clock.quarter, clock: Math.round(clock.secondsLeft * 10), offense: off,
       scoreOff: before.score[off], scoreDef: before.score[off === 0 ? 1 : 0], down: d.down, distance: d.distance, yardsToGoal: d.yardsToGoal, spotX: d.spotX, seed: kickSeed,
-      program: -1, family: -1, ctx: -1, call: -1, layer: -1, unitO: -1, unitD: -1, outcome: kickFlags(k.kick), carrier: -1, check: kickCheck(k.kick, k.series),
+      program: -1, family: -1, ctx: -1, call: -1, layer: layers.length ? logW.layer(JSON.stringify(layers)) : -1, unitO: -1, unitD: -1, outcome: kickFlags(k.kick), carrier: -1, check: kickCheck(k.kick, k.series),
       kicker: who && kind !== 'kickoff' ? logW.player({ id: who.id, ratings: who.ratings, ...(who.body ? { body: who.body } : {}) }, who) : -1,
       kickYds: Math.round(k.kick.distanceYds * 100), returnYds: Math.round(k.kick.returnYds * 100),
     });
@@ -762,13 +785,14 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
   const checkOverride = (ov: SnapOverride | undefined): void => {
     if (!ov) return;
     if (ov.team !== 0 && ov.team !== 1) throw new Error(`override team ${String(ov.team)}`);
-    const play = (id: string | undefined, what: string): void => {
+    const play = (id: string | undefined, what: string, team: Team = ov.team): void => {
       if (id === undefined) return;
-      const ok = o.staffs ? o.staffs[ov.team].staff.book.some((e) => e.program.id === id) : base.plays.entries.some((p) => p.id === id);
+      const ok = o.staffs ? o.staffs[team].staff.book.some((e) => e.program.id === id) : base.plays.entries.some((p) => p.id === id);
       if (!ok) throw new Error(`${what}: no play ${id} ${o.staffs ? "in the team's book" : 'in the engine'}`);
     };
     play(ov.play, 'play');
     play(ov.tryPlay, 'tryPlay');
+    play(ov.theirPlay, 'theirPlay', ov.team === 0 ? 1 : 0);
     const call = (d: DefenseCall | undefined, what: string): void => {
       if (d === undefined) return;
       if (!base.formation.defensePackages.some((p) => p.id === d.packageId)) throw new Error(`${what}: no defense package ${d.packageId}`);
@@ -776,6 +800,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
       if (!Number.isInteger(d.blitzers) || d.blitzers < 0 || d.blitzers > 11) throw new Error(`${what}: ${d.blitzers} blitzers`);
     };
     call(ov.defense, 'defense');
+    call(ov.against, 'against');
     call(ov.tryDefense, 'tryDefense');
     if (ov.fourth !== undefined && !['go', 'punt', 'fieldGoal'].includes(ov.fourth)) throw new Error(`fourth: ${String(ov.fourth)}`);
     if (ov.try !== undefined) {
@@ -784,6 +809,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
       if (!ok) throw new Error(`try ${String(ov.try)} under ${xfl ? 'XFL' : 'kick'} tries`);
     }
     if (ov.layers !== undefined && (!Array.isArray(ov.layers) || ov.layers.some((l) => !l || typeof l !== 'object' || Array.isArray(l)))) throw new Error('layers: not a list of engine layers');
+    if (ov.kick !== undefined && (!Array.isArray(ov.kick) || ov.kick.some((l) => !l || typeof l !== 'object' || Array.isArray(l) || !sameJson(l, JSON.parse(JSON.stringify(l)) as unknown)))) throw new Error('kick: not a list of plain engine layers');
     // The row stores layers as JSON: a layer JSON can't carry exactly (NaN, Infinity, undefined, functions) would not replay.
     if (ov.layers?.some((l) => !sameJson(l, JSON.parse(JSON.stringify(l)) as unknown))) throw new Error('layers: not plain JSON (a value the play log could not replay)');
     if (ov.timeout !== undefined && typeof ov.timeout !== 'boolean') throw new Error(`timeout: ${String(ov.timeout)}`);
@@ -881,6 +907,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
       } else call = mine?.fourth ?? fourthDownCall(sr, cfg, ctx, {}, plans[offense]?.risk ?? 1);
       if (mine?.fourth !== undefined) used.push('fourth');
     }
+    if (theirs?.theirKick && call === 'go') { call = 'fieldGoal'; fourthKey = null; wpf = null; used.push('theirKick'); }
     const fourth = { fourthKey, wpf };
     if (call !== 'go') return { ...head, kind: 'kick' as const, offense, call, fourth };
     const raw = playSetupOf(sr, s), sit = sr.drive;
@@ -899,6 +926,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
       const offS = o.staffs[offense], def = o.staffs[offense === 0 ? 1 : 0];
       let pcall = callProgram(offS.staff, sit, base, s * 13);
       if (mine?.play !== undefined) { pcall = programCall(offS.staff, mine.play, s * 13); used.push('play'); }
+      else if (theirs?.theirPlay !== undefined) { pcall = programCall(offS.staff, theirs.theirPlay, s * 13); used.push('theirPlay'); }
       playId = pcall.entry.program.id;
       entry = pcall.entry;
       // The side of the call: a play the player picked keeps his side (his Flip is in his layers).
@@ -915,9 +943,11 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
         strong = d.strong;
       }
       dcall = callCounter(def.staff, sit, base, pcall.layer, def.opponentMix, s * 7, DEFAULT_CALLER_CONFIG, counters[offense === 0 ? 1 : 0], undefined, pkgNote);
+      if (mine?.against) { dcall = mine.against; used.push('against'); }
       if (theirs?.defense) { dcall = theirs.defense; used.push('defense'); }
-      // The defense's lean on the side this offense favours (its own call only; a player's call is played as he made it).
-      else if (def.opponentSides) {
+      // The defense's lean on the side this offense favours (its own call only; a player's call is played as he made it,
+      // and `against` brings its own shade).
+      else if (!mine?.against && def.opponentSides) {
         const r = resolveConfig(base, defenseLayer(dcall));
         leanLayer = sideLeanLayer(r, techniquesOf(r, dcall.coverage).runBlitz, def.opponentSides, side.sit, strong, saltedUnit(s, sideCfg.salt), sideCfg);
       }
@@ -934,8 +964,10 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
       pc = resolveConfig(base, pcall.layer, defenseLayer(dcall), famL, ...(latLayer ? [latLayer] : []), ...(flipLayer ? [flipLayer] : []), ...(leanLayer ? [leanLayer] : []), ...(designLayer ? [designLayer] : []), ...own);
     } else {
       dcall = callDefense(raw, base, s * 7);
+      if (mine?.against) { dcall = mine.against; used.push('against'); }
       if (theirs?.defense) { dcall = theirs.defense; used.push('defense'); }
       playId = callOffense(raw, callBase[offense]!, s * 13);
+      if (theirs?.theirPlay !== undefined) { playId = theirs.theirPlay; used.push('theirPlay'); }
       if (mine?.play !== undefined) { playId = mine.play; used.push('play'); }
       // No staff, no film: the engine's caller flips at the prior (a play the player picked keeps his side).
       else flipLayer = callFlipPrior(s, flipCfg);
@@ -948,7 +980,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
     let audible: Audible | null = null;
     const acfg = cfgSim.audible ?? DEFAULT_AUDIBLE_CONFIG;
     // A snap a person plays (his play, defense, inputs or layers, on either side) has no audibles: the screen draws that snap itself, from his calls.
-    const personPlays = !!ov && (ov.play !== undefined || ov.defense !== undefined || !!ov.inputs?.length || !!ov.layers?.length);
+    const personPlays = !!ov && (ov.play !== undefined || ov.theirPlay !== undefined || ov.defense !== undefined || !!ov.inputs?.length || !!ov.layers?.length);
     if (entry && acfg.enabled && !personPlays) {
       const prog = entry.program, sim = simInputs(playId, carrierIdOf(prog), motionsOf(prog));
       let eng: ReturnType<typeof presnapView> | undefined;
@@ -1000,12 +1032,14 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
     if (P.kind === 'kick') {
       const call = P.call;
       {
-        const k = call === 'punt' ? punt(series, cfg, s * 17, kick[offense].punter) : fieldGoal(series, cfg, s * 17, kick[offense].kicker);
+        const own = ov?.team === offense && ov.kick?.length ? ov.kick : [], kcfg = own.length ? resolveConfig(base, ...own) : cfg;
+        if (own.length) used.add('kick');
+        const k = call === 'punt' ? punt(series, kcfg, s * 17, kick[offense].punter) : fieldGoal(series, kcfg, s * 17, kick[offense].kicker);
         if (fourthKey) {
           const d = series.drive, e = kickEpa(ep, d, offense, k);
           addTapeLine((tape.decisions ??= {}), fourthKey, [1, 0, k.kick.good ? 1 : 0, 0, 0, tapeEpa(e)]);
         }
-        logKick(n, call, series, s * 17, call === 'punt' ? kickMen[offense]!.punter : kickMen[offense]!.kicker, k);
+        logKick(n, call, series, s * 17, call === 'punt' ? kickMen[offense]!.punter : kickMen[offense]!.kicker, k, own);
         step(k.series, clockEventOfKick(k.kick, cfg));
         if (k.kick.good && call === 'fieldGoal' && !over()) {
           const ko = kickoff(series, cfg, s * 31);
@@ -1134,9 +1168,11 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
         if (logW) logRow({ n, kind: 1, offense: scorer, raw: raw2, layerSeed: e2 ? ((s * 29) ^ 0x2545f491) >>> 0 : 0, playId: id2, entry: e2, dcall: d2c, famV: famOf(o.staffs?.[scorer === 0 ? 1 : 0].staff, id2), onField: p2.onField, outcome: r2.kick.good ? 2 : 0, yards: t.state.result?.yards ?? 0, epa: 0, play: t.state, events: t.events, inputs: inputs2 });
         step(r2.series, clockEventOfKick(r2.kick, cfg));
       } else {
-        const x = extraPoint(series, cfg, s * 19, kick[scorer].kicker);
+        const own = mineT?.kick?.length ? mineT.kick : [];
+        if (own.length) used.add('kick');
+        const x = extraPoint(series, own.length ? resolveConfig(base, ...own) : cfg, s * 19, kick[scorer].kicker);
         if (tryKey) addTapeLine((tape.decisions ??= {}), tryKey, [1, 0, x.kick.good ? 1 : 0, 0, 0, tapeEpa(x.kick.points)]);
-        logKick(n, 'extraPoint', series, s * 19, kickMen[scorer]!.kicker, x);
+        logKick(n, 'extraPoint', series, s * 19, kickMen[scorer]!.kicker, x, own);
         step(x.series, clockEventOfKick(x.kick, cfg));
       }
     }

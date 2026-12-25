@@ -1,5 +1,8 @@
 import type { MoveKind } from '../config/moves';
+import type { CatchCall } from '../config/next/ct';
+import type { DefMove } from '../config/next/du';
 import type { ThrowStyle } from '../config/qb';
+import type { LineCallInput } from './next/ps_line';
 
 /**
  * Events fed to `step`. Pre-snap: routes, motions, slide, `snap`. Live:
@@ -18,6 +21,8 @@ export type PlayerInput =
   /** Throw to a spot on the field (yards); whoever gets there plays it. `speedYdsPerS` as on `throw`. */
   | { type: 'throwAt'; x: number; y: number; style?: ThrowStyle; speedYdsPerS?: number }
   | { type: 'throwAway' }
+  /** A pump fake at a spot on the field (yards), the ball kept (`next.qb`, off by default; sim/next/qb_pump.ts). */
+  | { type: 'pumpFake'; x: number; y: number }
   /** The QB tucks it and runs (while he holds the ball on a pass, before he's thrown): from then on he's the carrier. */
   | { type: 'scramble' }
   /**
@@ -27,6 +32,8 @@ export type PlayerInput =
   | { type: 'qbMove'; x: number; y: number }
   /** Steer the ball carrier after the catch: a direction (x across, y downfield); 0,0 = straight upfield. */
   | { type: 'steer'; x: number; y: number }
+  /** A pass is in the air: how your receiver goes for it (`next.ct`; ignored while that is off). The last one in time stands. */
+  | { type: 'catchCall'; call: CatchCall }
   /** After a catch: toss it to a teammate level with or behind the carrier (never forward). */
   | { type: 'lateral'; receiverId: string }
   /** The ball carrier makes a move (`config.moves`); `dir` −1 / +1: a juke to his left / right, a stiff-arm with that arm, a spin that way. */
@@ -46,4 +53,8 @@ export type PlayerInput =
   /** Defense: steer the controlled defender (x across, y downfield, the offense's frame); 0,0 = let go (the AI plays his assignment). */
   | { type: 'defSteer'; x: number; y: number }
   /** Defense: the context action (play the ball in the air, dive at the carrier, or a rush move while blocked); see `defenderAction`. */
-  | { type: 'defAction' };
+  | { type: 'defAction' }
+  /** Before the snap, with `next.ps` on: a protection, the Mike or a defensive shift (sim/next/ps_line.ts). */
+  | LineCallInput
+  /** Defense, `next.du` only (else ignored): a chosen move by the controlled defender; `dir` −1 / +1 = to the field's left / right (absent: he picks). See `sim/next/du_rush.ts`. */
+  | { type: 'defMove'; move: DefMove; dir?: -1 | 1 };

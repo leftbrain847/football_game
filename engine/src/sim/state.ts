@@ -1,19 +1,40 @@
+import type { DuRushMove } from '../config/next/du';
+import type { DuRush } from './next/du_rush';
+import type { Fight } from './next/ru_lanes';
+import type { RuLine } from './next/ru_second_level';
 import type { OptionState } from './next/pb_option';
+import type { ScreenState } from './next/pb_screen';
+import type { ShotState } from './next/pb_shot';
+import type { WideState } from './next/pb_wide';
+import type { DuBody } from './next/du_ball';
+import type { RfLine } from './next/rf_fits';
 import { isReceiverRole, type DiskRole } from '../config/disk';
 import type { AfterCatch, PathEnd } from '../config/path';
 import type { Ratings } from '../config/ratings';
 import type { Body } from '../config/body';
-import type { CoverageType } from '../config/defense';
+import type { CoverageType, Duty } from '../config/defense';
+import type { PursuitJobs } from './next/pu_pursuit';
 import type { ContestKind } from '../config/sport';
 import type { ThrowStyle } from '../config/qb';
 import type { CarryRhythm } from './next/bc_chain';
+import type { ReachState } from './next/bc_reach';
+import type { GraspState } from './next/tk_sack';
 import type { StumbleState } from './next/bc_stumble';
+import type { MqState } from './next/mq_legs';
+import type { MqAnswer } from './next/mq_spy';
+import type { StarStyle } from '../config/next/st';
 import type { MoveKind } from '../config/moves';
+import type { CatchCall } from '../config/next/ct';
 import type { DecisionRecord, Tendencies } from '../config/learning';
 import type { Vec } from '../math/vec';
 import type { Platform } from './next/qb_body';
+import type { BallPlace } from './next/qb_placement';
+import type { PumpState } from './next/qb_pump_bite';
 import type { QbDecision } from '../policies/qbPolicy';
+import type { AtLine } from './next/ps_line';
 import type { CvMemory } from './next/cv_match';
+import type { MnState, PressOutcome } from './next/mn_press';
+import type { MnRubs } from './next/mn_rubs';
 
 export const PHASES = ['presnap', 'live', 'resolved'] as const;
 export type Phase = (typeof PHASES)[number];
@@ -45,7 +66,16 @@ export interface ActivePath {
   afterCatch: AfterCatch;
   /** A stutter release (`routes.release`): he stands until this absolute time, then runs the route; cleared once he goes. */
   holdUntilMs?: number;
+  /** Knocked off his stride at the line (`next.mn.press`): his acceleration × `accel` until this absolute time. */
+  jam?: { untilMs: number; accel: number };
+  /** A sharper route (`next.mn.breaks`): how far across he leans away from his first break (0 = a straight stem). Absent: the feature is off. */
+  sellYds?: number;
+  /** Receivers who adjust (`next.mn.adjust`): what he did with his route and when. Absent: nothing, or the feature is off. */
+  adjust?: PathAdjust;
 }
+
+/** `read`: past his break, telling man from zone; `away` from a man, `sit` in the zone's hole; `scramble`: his spot in the drill, going with the passer (`dir`). */
+export type PathAdjust = { kind: 'read' | 'away' | 'sit'; atMs: number } | { kind: 'scramble'; atMs: number; dir: -1 | 1 };
 
 /** A player. */
 export interface Stone {
@@ -72,7 +102,7 @@ export interface Stone {
   /** Offense only: the disk centre has been past the LOS since the snap. */
   crossedLos: boolean;
   /** Locked in a block with `withId` until `untilMs` (both players carry it). */
-  block: { withId: string; untilMs: number } | null;
+  block: { withId: string; untilMs: number; /** The blocked man's speed share, when the block sets its own (`next.ru.stalk`). */ slow?: number } | null;
   /** Defenders: after a missed tackle, slowed and unable to tackle until this time, ms. */
   stunUntilMs: number | null;
   /** Defenders: can't be blocked again until this time (just shed a block), ms. */
@@ -87,6 +117,10 @@ export interface Stone {
   dormant?: true;
   /** A drill tackler who was beaten and gave up (`dormant` too): he doesn't wake again until he is lined up in a new row. */
   beaten?: true;
+  /** How a star plays (`sim/next/st_stars.ts`), set when the play is made. Absent: no star, or the feature off. */
+  star?: StarStyle;
+  /** A defender given a job at the line (`next.ps`, sim/next/ps_jobs.ts); absent: the call's. */
+  job?: Duty;
 }
 
 /** Drill rows' progress (`sim/drill.ts`): where the carry began, the next row's depth, rows lined up so far. */
@@ -110,8 +144,43 @@ export type BallState =
       /** Absolute times, in ms. */
       launchMs: number;
       arriveMs: number;
+      /** Where on his man it was put, and how high (`next.qb` on only). */
+      place?: BallPlace;
+      /** Knocked up in the air at the catch (`next.ct.tip`): anyone's ball, once. */
+      tip?: true;
     }
   | { status: 'dead'; pos: Vec };
+
+/** How a loose ball was won: fallen on, dived for, picked up on the run, or out of bounds (nobody). */
+export interface LooseRecovery {
+  playerId: string | null;
+  how: 'fall' | 'dive' | 'scoop' | 'outOfBounds';
+  at: Vec;
+}
+
+/** A fumble on the ground or in the air (`next.bl`, `sim/next/bl_loose.ts`); `ball` is its current hop. */
+export interface LooseBall {
+  carrierId: string;
+  tacklerId: string;
+  /** Where the tackle spots the ball: it stands whoever recovers. */
+  spot: Vec;
+  /** The carry it ended. */
+  carry: CarryState | null;
+  /** The side it falls kindly for (`recover.against`). */
+  leans: Side;
+  sinceMs: number;
+  /** This hop: its run (yd/s), its height at the start and its speed up. */
+  vel: Vec;
+  fromYds: number;
+  upYps: number;
+  rolling: boolean;
+  /** Player id → when he may try for it again, ms. */
+  tries: Readonly<Record<string, number>>;
+  /** When the person with the ball's side last pressed for it (`pressLoose`), ms. */
+  pressMs?: number;
+  /** Set once somebody has it. */
+  recovery: LooseRecovery | null;
+}
 
 export interface Situation {
   down: number;
@@ -158,39 +227,75 @@ export type SimEvent =
   | { type: 'engage'; blockerId: string; rusherId: string; timeMs: number }
   /** A back or tight end bumps a rusher on his way into his route (`next.ol.chip`). */
   | { type: 'chip'; blockerId: string; rusherId: string; timeMs: number }
+  /** Two linemen swap lanes: `leadId` goes first, `looperId` comes round behind him (`next.ol.rush`). */
+  | { type: 'stunt'; leadId: string; looperId: string; timeMs: number }
+  /** A called linebacker blitz that comes late (`next.ol.rush`). */
+  | { type: 'delayedBlitz'; rusherId: string; timeMs: number }
+  /** A blocker leaves a double team for a man coming late (`next.ol.rush`). */
+  | { type: 'passOff'; blockerId: string; rusherId: string; timeMs: number }
+  /** A stalled rusher gets his hands up in the throwing lane (`next.ol.hands`). */
+  | { type: 'handsUp'; defenderId: string; timeMs: number; untilMs: number }
   /** A rusher gets off his block. */
   | { type: 'shed'; rusherId: string; timeMs: number }
   | { type: 'sack'; rusherId: string; qbId: string; timeMs: number; yards: number }
   | { type: 'handoff'; fromId: string; toId: string; timeMs: number }
   | { type: 'scramble'; qbId: string; timeMs: number }
+  /** A pump fake at `target` (`next.qb` on only): the defenders who bit. */
+  | { type: 'pumpFake'; target: Vec; bit: string[]; timeMs: number }
   | { type: 'directSnap'; toId: string; timeMs: number }
   /** The carrier is brought down (`yards` = where the ball is spotted, from the LOS). */
-  | { type: 'tackle'; tacklerId: string; carrierId: string; timeMs: number; yards: number; helperIds?: string[] }
+  | { type: 'tackle'; tacklerId: string; carrierId: string; timeMs: number; yards: number; helperIds?: string[]; /** A big hit (`config.next.tk`): how hard, 0–1. */ hit?: number }
   /** A tackler has the carrier wrapped and he's still up (`config.next.tk`); `holders` = how many now have him. */
   | { type: 'wrap'; tacklerId: string; carrierId: string; holders: number; timeMs: number }
-  | { type: 'fumble'; carrierId: string; recoveredById: string; timeMs: number }
+  /** The hit jarred it out and it's live (`next.bl`); the `fumble` event follows once somebody has it. */
+  | { type: 'looseBall'; carrierId: string; tacklerId: string; at: Vec; timeMs: number }
+  /** `live`: it was loose until now (`next.bl`, after a `looseBall`); absent, won in the tackle itself. */
+  /** `hit`: a big hit jarred it out (`config.next.tk`): how hard, 0–1. */
+  | { type: 'fumble'; carrierId: string; recoveredById: string; timeMs: number; live?: true; hit?: number }
   | { type: 'touchdown'; scorerId: string; timeMs: number }
   | { type: 'interception'; defenderId: string; timeMs: number }
   /** `defenderId`: the defender nearest the ball when it arrives, if within `resolution.breakupReachYds` (absent = none). */
   | { type: 'incomplete'; targetId: string | null; defenderId?: string; timeMs: number }
   /** `glance` (next gameplay): it would have held, but only clipped him, and sends him stumbling. */
-  | { type: 'brokenTackle'; defenderId: string; timeMs: number; glance?: true }
+  | { type: 'brokenTackle'; defenderId: string; timeMs: number; glance?: true; /** He went for the big hit and missed (`config.next.tk`): how hard it would have been, 0–1. */ whiff?: number }
+  /** The passer shook off a rusher who had him (`config.next.tk.sack`). Not a `brokenTackle`: those are a runner's. */
+  | { type: 'shakeOff'; qbId: string; defenderId: string; timeMs: number }
   /** A waiting drill tackler comes alive (`config/drill.ts`). */
   | { type: 'wake'; playerId: string; timeMs: number }
   | { type: 'lateral'; fromId: string; toId: string; timeMs: number; arriveMs: number }
   | { type: 'ball_down'; timeMs: number; result: PlayResult }
   /** The person's defender went up for the ball (`quality` 0–1: his timing; 0 = too soon). */
-  | { type: 'jump'; defenderId: string; timeMs: number; quality: number }
+  | { type: 'jump'; defenderId: string; timeMs: number; quality: number; how?: 'pick' | 'swat' }
+  /** The person's man got a hand on a throw at the line (`next.du`). */
+  | { type: 'bat'; defenderId: string; timeMs: number }
   /** The person's defender dove at the carrier (`made` = brought him down). */
-  | { type: 'dive'; defenderId: string; carrierId: string; timeMs: number; made: boolean }
+  | { type: 'dive'; defenderId: string; carrierId: string; timeMs: number; made: boolean; how?: 'hit' | 'bigHit' }
+  /** The ball came down: how its receiver went for it (`next.ct`), called by the person or picked for him, and where it met him. */
+  | { type: 'catchCall'; receiverId: string; call: CatchCall; by: 'person' | 'auto'; contested: boolean; at: Vec; heightYds: number; timeMs: number }
+  /** The pass is nearly there and he puts his hands out for it, `leftMs` before it gets there (`next.ct.meet`): its receiver, or the man going up with him. Again only if how he goes for it changed. */
+  | { type: 'handsOut'; playerId: string; how: 'high' | 'low' | 'level'; leftMs: number; timeMs: number }
+  /** The ball came down by a line (`next.ct.feet`): did he get his feet in? */
+  | { type: 'toeTap'; playerId: string; side: Side; made: boolean; timeMs: number }
+  /** A hit as the ball got there jarred it out of his hands (`next.ct.hit`). */
+  | { type: 'jarred'; receiverId: string; defenderId: string; timeMs: number }
+  /** A ball knocked away popped up in the air (`next.ct.tip`). */
+  | { type: 'tip'; at: Vec; to: Vec; arriveMs: number; timeMs: number }
+  /** A receiver and the man pressing him met at the line (`next.mn.press`): how it went for the defender. */
+  | { type: 'press'; defenderId: string; receiverId: string; outcome: PressOutcome; timeMs: number }
   /** The person's rusher tried a move on his blocker (`made` = he's free). */
-  | { type: 'rushMove'; defenderId: string; timeMs: number; made: boolean }
+  | { type: 'rushMove'; defenderId: string; timeMs: number; made: boolean; move?: DuRushMove; dir?: -1 | 1; quality?: number; /** Pressed before the best moment (else at it or after). */ early?: boolean }
+  /** The person's man beat the snap (`next.du`): how soon after it, 0–1. */
+  | { type: 'getOff'; defenderId: string; timeMs: number; quality: number }
   /** The carrier made a move (`sim/moves.ts`): whom it was on and how it went, with its timing share (0–1). */
   | { type: 'move'; carrierId: string; move: MoveKind; dir: -1 | 0 | 1; outcome: MoveOutcome; defenderId: string | null; timing: number; timeMs: number; chain?: number }
   /** Next gameplay (`sim/next/bc_chain.ts`): the carrier changed pace on a tackler in front of him, who froze or didn't. (A `move`'s `chain`: how many moves in a row it makes, past the first.) */
   | { type: 'hesitate'; carrierId: string; defenderId: string; froze: boolean; timeMs: number }
+  /** Next gameplay (`sim/next/bc_reach.ts`): the carrier dives with the ball out for the goal line or the line to gain. */
+  | { type: 'reach'; carrierId: string; line: 'goal' | 'sticks'; timeMs: number }
   /** Next gameplay (`sim/next/bc_stumble.ts`): the carrier is knocked off balance by `defenderId`, gets his feet back or goes down; `side`: +1 to his right, −1 his left. */
-  | { type: 'stumble'; phase: 'start' | 'recover' | 'fall'; carrierId: string; defenderId: string; side: -1 | 1; timeMs: number };
+  | { type: 'stumble'; phase: 'start' | 'recover' | 'fall'; carrierId: string; defenderId: string; side: -1 | 1; timeMs: number }
+  /** Next gameplay (`sim/next/st_stars.ts`): a star's rule decided something: he did it to (or for lack of) `otherId`. */
+  | { type: 'star'; style: StarStyle; playerId: string; otherId: string | null; timeMs: number };
 
 /** How a move went: beat the tackler, was held up by him, found nobody to work on, or needed nobody (burst, protect, slide). */
 export type MoveOutcome = 'beat' | 'held' | 'whiff' | 'clear';
@@ -251,6 +356,8 @@ export interface DefenseMemory {
   assignments: Record<string, Assignment> | null;
   /** The coverage shown pre-snap when it differs from the one played (a disguise); `null` = honest. */
   look: CoverageType | null;
+  /** Who has which job chasing the carrier (`config.next.pu`, sim/next/pu_pursuit.ts). Absent with it off. */
+  pursuit?: PursuitJobs;
   /** Next gameplay's zones (`next.cv`): who has whom. Absent while it's off. */
   cv?: CvMemory;
 }
@@ -285,6 +392,8 @@ export interface QbState {
   move?: Vec;
   /** Absolute ms his feet got set, `null` while he moves (`next.qb` on only). */
   setSinceMs?: number | null;
+  /** His last pump fake this down (`next.qb` on only). */
+  pump?: PumpState;
 }
 
 /** The carry after a catch or a handoff. */
@@ -292,7 +401,7 @@ export interface CarryState {
   /** A carry after a catch, or a run (after the handoff). */
   kind: 'catch' | 'run';
   /** A run's lane: the auto carrier heads for `x` until he is past `untilY`, then runs to daylight (`null` = daylight now). */
-  lane: { x: number; untilY: number } | null;
+  lane: { x: number; untilY: number; /** Which of the play's lanes it is, in yards from the hole (`next.ru.lanes`). */ read?: number } | null;
   carrierId: string;
   catchMs: number;
   catchYards: number;
@@ -303,6 +412,8 @@ export interface CarryState {
   bestMs: number;
   /** An arm tackle he ran through (`yac.armTackle`): his top speed × `factor` until `untilMs`. Absent: none. */
   armSlow?: { untilMs: number; factor: number };
+  /** Gathering himself after going up for the catch or securing it (`next.ct`): his top speed × `factor` until `untilMs`. Absent: none. */
+  gather?: { untilMs: number; factor: number };
   /** Wrapped up and dragging (`config.next.tk`, sim/next/tk_grip.ts). Absent: nobody has him. */
   grip?: CarryGrip;
 }
@@ -334,6 +445,9 @@ export interface Engagement {
   sinceMs: number;
   /** Run blocks: the way the blocker drives the defender (unit vector); `null` on pass blocks (toward the passer). */
   drive: Vec | null;
+  /** Run blocks with `next.ru.lanes`: how the lineman plays this snap, and the side of the hole he was met on (+1 past it as the play runs). */
+  fight?: Fight;
+  holeSide?: 1 | -1;
   /** A double team: the side of the first blocker the second goes to (+1 along (-u.y, u.x) of the block's line), picked when he joins (`line.double`). */
   side?: 1 | -1;
   /** A double team: where the second man stands now, −1 to 1 of a full place beside the first; slides toward `side`. */
@@ -342,7 +456,7 @@ export interface Engagement {
 
 /** What the offense is running: a pass (routes) or a designed run (`dir` +1 = to the right, −1 = to the left). */
 /** `option` (`config/next/pb.ts`): a pass that may be given as this run instead. */
-export type PlayCall = { type: 'pass'; fake?: { runId: string; dir: 1 | -1 }; option?: { kind: 'read' | 'rpo'; runId: string; dir: 1 | -1; targetId?: string } } | { type: 'run'; runId: string; dir: 1 | -1; carrierId?: string };
+export type PlayCall = { type: 'pass'; fake?: { runId: string; dir: 1 | -1 }; option?: { kind: 'read' | 'rpo'; runId: string; dir: 1 | -1; targetId?: string }; screen?: { targetId: string; dir: 1 | -1 } } | { type: 'run'; runId: string; dir: 1 | -1; carrierId?: string; wideId?: string };
 
 /** The trenches on a pass play: who rushes, who blocks whom, who is locked up. */
 export interface LineState {
@@ -351,7 +465,7 @@ export interface LineState {
    * for the run (each defender is driven away along his block's drive).
    */
   mode: 'pass' | 'run';
-  /** Defenders the line deals with (pass: rushers; run: the box), fixed at the snap. */
+  /** Defenders the line deals with (pass: rushers; run: the box), fixed at the snap but for a man who joins the rush (a person's defender, a spy). */
   rushers: string[];
   /** Blocker id → the rusher he's responsible for (`null` = spare: helps where he can). */
   assignments: Record<string, string | null>;
@@ -360,8 +474,8 @@ export interface LineState {
   freeUntil: Record<string, number>;
   /** Run fits (`run.fit`): box defender id → the x of the gap he plays until the ball declares. Absent on a pass. */
   fits?: Record<string, number>;
-  /** Unexpected blitzers (`next.ol.pickup`): defender id → when he started coming, when he last was, and the blocker who has seen him (`null` until one has) and since when. Absent until one comes. */
-  coming?: Record<string, { sinceMs: number; lastMs: number; by: string | null; byMs?: number }>;
+  /** Unexpected blitzers (`next.ol.pickup`): defender id → when he started coming, when he last was, and the blocker who has seen him (`null` until one has) and since when. `counted`: he was in the count, with nobody left to block him. Absent until one comes. */
+  coming?: Record<string, { sinceMs: number; lastMs: number; by: string | null; byMs?: number; counted?: true }>;
   /** Chips (`next.ol.chip`): chipper id → the edge he bumps on his way out, until he has or gives up. Absent when nobody chips. */
   chips?: Record<string, { rusherId: string; untilMs: number }>;
   /** Edges who have been chipped: rusher id → when, ms. Absent until one is. */
@@ -370,6 +484,32 @@ export interface LineState {
   edges?: string[];
   /** A gap scheme's pulling linemen (`run.plays[].pullers`), fixed at the snap. Absent when none pull. */
   pullers?: string[];
+  /** Run blocking past the line (`next.ru`, sim/next/ru_second_level.ts). Absent with it off. */
+  ru?: RuLine;
+  /** Run fits that hold (`next.rf`, sim/next/rf_fits.ts). Absent with it off. */
+  rf?: RfLine;
+  /** The rush's plan (`next.ol.rush`), called at the snap. Absent with the feature off. */
+  plan?: RushPlan;
+  /** Stalled rushers with their hands up (`next.ol.hands`): from when they can bat a ball, until when, and when they may go up again. Absent until one does. */
+  hands?: Record<string, { fromMs: number; upUntilMs: number; againMs: number }>;
+}
+
+/** What the rushers mean to do this snap (`sim/next/ol_rush.ts`). */
+export interface RushPlan {
+  /** Rusher id → his first move, an index into `DECISIONS.rush`. */
+  first: Record<string, number>;
+  /** Rusher id → how much later than `moves.firstMs` into a block his counter comes, ms. */
+  counterMs: Record<string, number>;
+  /** Spare blocker id → the rusher he means to help on. */
+  help: Record<string, string>;
+  /** …from when, ms. */
+  helpFromMs: number;
+  /**
+   * Men who don't come straight away, until they are blocked or passed off: a stunt's looper (behind `leadId`) or a late
+   * blitzer. `laneX`: where he turns in; `goMs`: when he did (`null` = not yet), `untilMs`: when he does at the latest;
+   * `seenMs`: when the line has seen him (he can't be blocked before).
+   */
+  late: Record<string, { kind: 'loop' | 'delay'; leadId?: string; laneX: number | null; goMs: number | null; untilMs: number; seenMs: number }>;
 }
 
 /** The defender the person controls (playing defense). */
@@ -378,9 +518,15 @@ export interface HumanDefender {
   /** The dial (x across, y downfield); 0,0 = let go: the AI plays him. */
   steer: Vec;
   /** He went up for the ball in the air: when, and which throw (its launch time). */
-  jump: { atMs: number; launchMs: number } | null;
+  jump: { atMs: number; launchMs: number; /** Chosen (`next.du`): for the pick, or to knock it down. */ how?: 'pick' | 'swat' } | null;
   /** His next pass-rush move can't come before this, ms. */
   moveReadyMs: number;
+  /** The blocker he is working against (`next.du`, sim/next/du_rush.ts); absent with the feature off. */
+  rush?: DuRush;
+  /** Launched into a hit, or hands up (`next.du`, sim/next/du_ball.ts); absent until he has done either. */
+  du?: DuBody;
+  /** The same for the other men you have rushed with this play, by id. */
+  rushes?: Record<string, DuRush>;
 }
 
 /** The whole simulation state. Plain JSON: no classes, no functions. */
@@ -408,8 +554,16 @@ export interface PlayState {
   control: Vec;
   /** The person's chosen pace for his carrier (`pace` input, `moves.pace`): a share of his speed. Absent: full. */
   pace?: number;
+  /** The man the pass in the air is really for (`next.ct`): whose route meets it, whoever a tap on the field named. */
+  catchFor?: { launchMs: number; id: string };
+  /** How the person wants the pass in the air caught, and which throw it was for (`next.ct`). Absent until he says. */
+  catchCall?: { call: CatchCall; launchMs: number };
+  /** The pass in the air as it is drawn (`next.ct.meet`): how high it will meet him, how far off its true line it is bent to his hands, how he has put his hands out, and for a tip the height it went up from. Decides nothing. */
+  catchDraw?: { launchMs: number; yds: number; bend: Vec; reach: 'high' | 'low' | 'level' | null; tipYds?: number };
   /** Set from the catch until the ball is down. */
   yac: CarryState | null;
+  /** A live loose ball (`next.bl`), kept after the whistle. Absent: none this play. */
+  loose?: LooseBall;
   /** The offense's call (set pre-snap; a pass unless a run is called). */
   call: PlayCall;
   /** The playbook entry called with `callPlay`, if any. */
@@ -418,14 +572,28 @@ export interface PlayState {
   /** Drill rows (`config/drill.ts`), only while they're on. */
   drill?: DrillState;
   mirror?: true;
+  /** Calls made at the line (`next.ps`, sim/next/ps_line.ts). Absent until the first. */
+  atLine?: AtLine;
   /** Pass protection and pass rush, from the snap (`null` when nobody rushes, e.g. small-sided play). */
   line: LineState | null;
+  /** The passer in a rusher's arms, still up (`config.next.tk.sack`, sim/next/tk_sack.ts). Absent: nobody has him. */
+  grasp?: GraspState;
   /** The carrier's moves, from his first one (absent until then). */
   moves?: CarrierMoves;
   /** The carrier off balance (`sim/next/bc_stumble.ts`); absent until his first stumble, so never with the feature off. */
   stumble?: StumbleState;
   /** The carry's rhythm (`sim/next/bc_chain.ts`): moves used and chained, a change of pace; absent with the feature off. */
   bc?: CarryRhythm;
+  /** He is diving with the ball out (`sim/next/bc_reach.ts`). */
+  reach?: ReachState;
+  /** The passer's legs (`sim/next/mq_legs.ts`); absent until he first looks to run, so never with the feature off. */
+  mq?: MqState;
+  /** The defense's answer to a running quarterback (`sim/next/mq_spy.ts`); absent until it is decided, so never with the feature off. */
+  mqAnswer?: MqAnswer;
+  /** Where the quarterback stood before a sneak brought him under center (`sim/next/mq_runs.ts`); absent otherwise. */
+  mqFrom?: Vec;
+  /** A power back has run through his man this play (`sim/next/st_stars.ts`); absent until he does. */
+  starRan?: true;
   /** The AI chooser's memory for an engine-run carrier (`sim/aiMoves.ts`; absent until he first sees a tackler). */
   aiMove?: AiMoveMemory;
   /** Players' own decision records by player id, from the setup (`PlaySetup.tendencies`); read by AI decisions. */
@@ -434,8 +602,24 @@ export interface PlayState {
   decisions?: readonly DecisionRecord[];
   /** A read option's or an RPO's progress (`sim/next/pb_option.ts`); absent on every other play. */
   option?: OptionState;
+  /** A receiver carry's (`sim/next/pb_wide.ts`) or a screen's (`sim/next/pb_screen.ts`); absent on every other play. */
+  wide?: WideState;
+  screen?: ScreenState;
+  /** A shot play's safeties (`sim/next/pb_shot.ts`). */
+  shot?: ShotState;
+  /**
+   * Tackle styles called with `config.next.tk` on (`DECISIONS.tackle` index by player id). Kept apart from `decisions`:
+   * those become his record, and records steer simmed games, which never play with the feature on.
+   */
+  tkStyles?: Readonly<Record<string, number>>;
+  /** Press and man coverage (`next.mn`), from the first live tick of a pass while it is on; absent otherwise. */
+  mn?: MnState;
+  /** Man defenders caught in traffic this play (`next.mn.rubs`), from the first one; absent otherwise. */
+  mnRubs?: MnRubs;
   /** The defender the person controls, if any (`null` = the AI plays all eleven). */
   human: HumanDefender | null;
+  /** The scramble drill (`next.mn.adjust.scramble`): since when (ms) and which way the passer is going. Absent: none, or the feature is off. */
+  scrambleDrill?: { sinceMs: number; dir: -1 | 1 };
 }
 
 /**
@@ -473,6 +657,8 @@ export const isFieldBlocker = (d: Stone): boolean => isReceiver(d) || d.split ==
 
 /** In the trenches: not a lineman gone out for a pass, nor one split out wide. */
 export const inTrenches = (d: Stone): boolean => d.eligible !== true && d.split !== true;
+/** In a trench block, on either side of it. */
+export const engagedIn = (line: LineState | null, id: string): boolean => !!line && line.engagements.some((e) => e.rusherId === id || e.blockerIds.includes(id));
 /** The passer. */
 export const passerOf = (state: Pick<PlayState, 'disks'>): Stone | undefined => state.disks.find((d) => d.role === 'QB');
 

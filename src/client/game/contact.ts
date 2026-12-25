@@ -29,13 +29,19 @@ import {
   type ContactTimingConfig,
 } from '../../game/motion_pick';
 import { beatenAfter, nextContactsOf, wrapOf, type BeatenMemory } from '../../game/contact_next';
-import { Drags, placeExtras, type Extra } from './contact_gang';
+import { Blocks } from './contact_blocks';
+import { Drags, placeExtras, toward, type Extra } from './contact_gang';
+import { lungeIn, rootUnder, runBack } from './contact_steps';
+import { cheersFor, placeUp, type Cheer, type Lying } from './contact_whistle';
 import type { ContactExtra, ContactPair, PlayerKit, Root2 } from './players';
 
 /** What a contact does to one player this frame: where his root goes and what he plays (null: his own pick). */
 export interface Held {
   root: Root2;
   force: { action: string; rate?: number; from?: number } | null;
+  /** Lane AN: the cross-fade into what he plays (s), and the ground speed to show it at (his root was re-based). */
+  fade?: number;
+  speed?: number;
 }
 
 interface Member {
@@ -48,6 +54,12 @@ interface Member {
   last: Root2 | null;
   /** Let go on the leash at this t (s), or null. */
   cutS: number | null;
+  /** Lane AN (contact_steps.ts): where he was drawn last frame, where he lay as he started up and how long ago, and whether he is on his way back to the sim. */
+  at: Root2;
+  lay: Root2 | null;
+  upT: number;
+  back: boolean;
+  home: boolean;
 }
 
 interface Run {
@@ -75,6 +87,8 @@ interface Run {
 /** A move's contact waiting for the two to meet. */
 /** Opening this far (m) past their closest means the two have passed it (a frame's jitter is far less). */
 const PASSED_M = 0.1;
+/** A man propped on others (his clip leaves him neither on his back nor flat) gets up as one lying on his front; the clip's length, s. */
+const UP_FRONT = { action: 'get_up', s: 3.4 };
 /** A lunge this short is none (the kit wants a positive time). */
 const NO_LUNGE_S = 1e-3;
 /** Nobody runs faster than this (m/s): a slow frame's step is not a teleport. */
@@ -116,6 +130,14 @@ export class Contacts {
   private leans = new Map<string, { x: number; z: number }>();
   private tick = -1;
   private drags = new Drags();
+  private blocks = new Blocks();
+  /** Lane AN: who celebrates the play that just ended, and seconds since the whistle. */
+  private cheers: Cheer[] = [];
+  private overS = 0;
+  /** Lane AN: men a contact put down who are back on their feet. */
+  private risen = new Set<string>();
+  /** Lane AN: how far each man standing by the pile has been eased out of it (world m). */
+  private stoodOff = new Map<string, { x: number; z: number }>();
   private beaten: BeatenMemory = {};
   /** The players at the last tick read (lane AN: how fast each was coming in). */
   private before = new Map<string, RenderView['players'][number]>();
@@ -152,6 +174,11 @@ export class Contacts {
     this.moved = { x: 0, z: 0 };
     this.simWas.clear();
     this.drags.reset();
+    this.blocks.reset();
+    this.cheers = [];
+    this.overS = 0;
+    this.risen.clear();
+    this.stoodOff.clear();
     this.beaten = {};
     this.before.clear();
   }
@@ -163,7 +190,7 @@ export class Contacts {
 
   /** The pairs playing now (kind, who, seconds in): for the move harness and debugging. */
   playing(): { kind: Contact['kind']; aId: string; bId: string; t: number; held: string[] }[] {
-    return this.runs.map((r) => ({ kind: r.c.kind, aId: r.c.aId, bId: r.c.bId, t: r.t, held: [...r.members.map((m) => m.id), ...r.extras.map((e) => e.id)] }));
+    return [...this.runs.map((r) => ({ kind: r.c.kind, aId: r.c.aId, bId: r.c.bId, t: r.t, held: [...r.members.map((m) => m.id), ...r.extras.map((e) => e.id)] })), ...this.blocks.playing()];
   }
 
   /** The move contacts waiting for the two to meet. */
@@ -201,8 +228,10 @@ export class Contacts {
 
   private advance(view: RenderView, dtS: number, shown: Map<string, Root2>, sim: Map<string, Root2>, dead: DeadBall | null): Map<string, Held> {
     if (!this.kit.contact) return new Map();
+    const simMps = new Map<string, number>();
     for (const [id, s] of sim) {
       const was = this.simWas.get(id);
+      simMps.set(id, was && dtS > 0 ? Math.hypot(s.x - was.x, s.z - was.z) / dtS : 0);
       if (was && Math.hypot(s.x - was.x, s.z - was.z) > this.timing.teleportM + TOP_MPS * dtS) {
         this.pending = this.pending.filter((p) => p.c.aId !== id && p.c.bId !== id);
         for (const run of this.runs) {
@@ -210,6 +239,7 @@ export class Contacts {
           run.extras = run.extras.filter((e) => e.id !== id);
         }
         this.drags.take([id], true);
+        this.blocks.drop(id);
         this.leans.delete(id);
       }
       this.simWas.set(id, { x: s.x, z: s.z });
@@ -218,7 +248,7 @@ export class Contacts {
       this.tick = view.tick;
       const N = this.pick.next?.enabled ? this.pick.next : null;
       const r = N
-        ? nextContactsOf(view, this.memory, this.pick, { before: this.before, beaten: this.beaten, busy: new Set(this.runs.filter((x) => x.c.holds !== 'none').flatMap((x) => x.members.map((m) => m.id))) })
+        ? nextContactsOf(view, this.memory, this.pick, { before: this.before, beaten: this.beaten, busy: new Set(this.runs.filter((x) => x.c.holds !== 'none').flatMap((x) => x.members.filter((m) => !m.back).map((m) => m.id))) })
         : contactsOf(view, this.memory, this.pick);
       this.memory = r.memory;
       if (N) {
@@ -226,6 +256,10 @@ export class Contacts {
         this.before = new Map(view.players.map((p) => [p.id, p]));
         const w = wrapOf(view.events);
         if (w) this.drag(w.holderId, w.carrierId, view, shown, sim);
+        this.blocks.events(view.events, sim, N.blocks);
+        const td = view.events.find((e) => e.type === 'touchdown'), big = r.contacts.find((c) => c.holds === 'both' && ((c.hit && !this.drags.holds(c.aId)) || c.sack));
+        const hero = td ? td.scorerId : big?.aId;
+        if (hero && N.whistle.enabled) this.cheers = cheersFor(view, hero, new Set([...this.runs.flatMap((x) => x.members.map((m) => m.id)), ...r.contacts.flatMap((c) => (c.kind === 'block' ? [] : [c.aId, c.bId, ...(c.join ?? []).map((m) => m.id), ...(c.pile ?? []).map((m) => m.id)]))]), N.whistle);
       }
       for (const c of r.contacts) {
         // A dragging man is in one contact at a time: a block waits; anything else takes him from where he is drawn.
@@ -250,6 +284,7 @@ export class Contacts {
     });
     const out = new Map<string, Held>();
     const by = new Map(view.players.map((p) => [p.id, p]));
+    const steps = this.pick.next?.enabled ? this.pick.next.steps : null, upFadeS = this.pick.next?.whistle.fadeS ?? 0;
     this.runs = this.runs.filter((run) => {
       run.t += dtS;
       if (run.pair.loop) return this.lock(run, by, sim, out);
@@ -280,6 +315,10 @@ export class Contacts {
         if (run.pair.follow && m.who === 'a') placed.a = s;
         const lying = !!m.rest?.action;
         const live = run.c.holds !== 'both';
+        const put = (h: Held) => {
+          out.set(m.id, h);
+          m.at = h.root;
+        };
         const stageOf = (releaseS: number) => contactStage(run.t, { duration: run.pair.duration, lying, live, getUpS: m.rest?.getUpS ?? 0, releaseS, cutS: m.cutS, ...(run.lieS !== null ? { lieS: run.lieS } : {}) }, this.timing);
         // The leash: a man the sim has back in the play, drawn too far from it in his clip or lying, is let go now. Not a
         // tracked a before the hands land (`ContactTimingConfig.track`): he is on the carrier by design, wherever the sim
@@ -296,31 +335,52 @@ export class Contacts {
           case 'pair': {
             // Before his half starts he runs (b on to the hit; a his lunge to his place): his own gait at the drawn speed.
             const late = run.t < (m.who === 'b' ? run.pair.delayB : (run.pair.delayA ?? 0));
-            out.set(m.id, { root: placed[m.who], force: { action: late ? this.timing.leadAction[m.who] : run.pair.action[m.who], ...(run.fromS ? { from: run.fromS } : {}) } });
+            if (steps && live && m.who === 'a' && !run.pair.follow) placed.a = lungeIn(m.at, placed.a, (run.track?.untilS ?? run.pair.contactS ?? 0) - run.t + dtS, dtS, steps);
+            put({ root: placed[m.who], force: { action: late ? this.timing.leadAction[m.who] : run.pair.action[m.who], ...(run.fromS && !late ? { from: run.fromS } : {}) } });
             m.last = placed[m.who];
             return true;
           }
           case 'down':
             // Lying as his clip left him (its last frame); the get-up starts from the root under his hips.
-            out.set(m.id, { root: placed[m.who], force: { action: run.pair.action[m.who] } });
+            put({ root: placed[m.who], force: { action: run.pair.action[m.who] } });
             m.last = m.rest;
             return true;
           case 'getup':
-            out.set(m.id, { root: m.rest!, force: { action: m.rest!.getUp ?? 'idle', rate: getUpRateOf(m.rest!.getUpS, this.timing, m.cutS !== null) } });
+            m.lay ??= m.at;
+            m.upT += dtS;
+            put({ root: steps ? rootUnder(m.lay, m.rest!, m.upT, upFadeS) : m.rest!, force: { action: m.rest!.getUp ?? 'idle', rate: getUpRateOf(m.rest!.getUpS, this.timing, m.cutS !== null) } });
             return true;
           case 'release':
+          case 'done':
+            // He runs back at a man's pace, however long that takes; a tackle or a drag can have him on the way (a block waits: he is not there yet).
+            if (steps && live) {
+              const to = runBack(m.at, s, simMps.get(m.id) ?? 0, dtS, steps);
+              if (lying) this.risen.add(m.id);
+              m.back = true;
+              // The step that gets him there is still his.
+              if (to || !m.home) put({ root: to ?? s, force: lying && view.phase !== 'live' && this.pick.next?.enabled && this.pick.next.whistle.enabled ? { action: to ? this.timing.leadAction.a : 'idle' } : null });
+              if (to) return true;
+              const last = !m.home;
+              m.home = true;
+              return last;
+            }
+            if (st.stage === 'done') return false;
             m.releaseS = releaseS;
-            out.set(m.id, { root: mix(m.last ?? placed[m.who], s, ease(st.k)), force: null });
+            if (lying) this.risen.add(m.id);
+            // Up by the whistle, he stays up: the sim's last tick may still have him falling.
+            out.set(m.id, { root: mix(m.last ?? placed[m.who], s, ease(st.k)), force: lying && view.phase !== 'live' && this.pick.next?.enabled && this.pick.next.whistle.enabled ? { action: 'idle' } : null });
             return true;
-          default:
-            return false;
         }
       });
       const shift = run.goal ? ease(run.t / Math.max(1e-6, this.timing.goalLine.share * run.pair.duration)) : 0;
       if (run.extras.length) placeExtras(run.extras, run.t, { x: (run.goal?.x ?? 0) * shift, z: (run.goal?.z ?? 0) * shift }, dtS, this.pick.next!.maxMps, out);
+      if (this.pick.next?.enabled && this.pick.next.whistle.enabled && run.c.holds === 'both' && run.t > run.pair.duration) placeUp(this.lying(run), run.t - Math.max(run.pair.duration, ...run.extras.map((e) => e.part.duration)), this.pick.next.whistle, out);
       return run.members.length > 0;
     });
-    if (this.pick.next?.enabled) this.drags.frame(view, sim, dtS, this.pick.next, this.pick.yardM, out);
+    if (this.pick.next?.enabled) {
+      this.drags.frame(view, sim, dtS, this.pick.next, this.pick.yardM, out);
+      this.blocks.frame(view, sim, dtS, this.pick.next.blocks, this.timing, out);
+    }
     // The reach before the hit: defenders closing on the carrier lean in toward him (the sim tackles at arm's length),
     // eased in and out at `lean.rateYps` so nobody pops (the whistle, a hand-off, a man running by).
     const L = this.timing.lean, yd = this.pick.yardM, target = new Map<string, { x: number; z: number }>();
@@ -356,7 +416,7 @@ export class Contacts {
     const circles: { x: number; z: number }[] = [];
     let w = 0;
     for (const run of this.runs) {
-      if (run.c.holds !== 'both') continue;
+      if (run.c.holds !== 'both' || view.phase === 'live') continue;
       w = Math.max(w, Math.min(1, run.t / this.timing.clearEaseS));
       for (const e of run.extras) {
         circles.push(e.at);
@@ -372,10 +432,43 @@ export class Contacts {
     if (circles.length > 0 && w > 0)
       for (const [id, s] of sim) {
         if (out.has(id)) continue;
-        const c = clearOf(s, circles, this.timing.clearM, w * w * (3 - 2 * w));
+        let c = clearOf(s, circles, this.timing.clearM, w * w * (3 - 2 * w));
+        if (this.pick.next?.enabled && this.pick.next.whistle.enabled) {
+          // He steps out of the way of men getting up; he isn't pushed along with them.
+          const o = toward(this.stoodOff.get(id) ?? { x: 0, z: 0 }, { x: c.x - s.x, z: c.z - s.z }, this.pick.next.whistle.clearMps * dtS);
+          this.stoodOff.set(id, o);
+          c = { x: s.x + o.x, z: s.z + o.z };
+        }
         if (c.x !== s.x || c.z !== s.z) out.set(id, { root: { x: c.x, z: c.z, heading: s.heading }, force: null });
       }
+    // A beaten man who has got up by the whistle stays up, though the sim's last tick still has him out of the play.
+    if (this.pick.next?.enabled && this.pick.next.whistle.enabled && view.phase !== 'live')
+      for (const id of this.risen) {
+        const s = sim.get(id), at = out.get(id);
+        if (s && !busy.has(id) && !at?.force) out.set(id, { root: at?.root ?? s, force: { action: 'idle' } });
+      }
+    if (this.cheers.length && view.phase !== 'live') {
+      this.overS += dtS;
+      for (const c of this.cheers) {
+        const at = out.get(c.id)?.root ?? sim.get(c.id);
+        if (at && !busy.has(c.id) && this.overS >= c.fromS) out.set(c.id, { root: at, force: { action: 'celebrate' } });
+      }
+    }
     return out;
+  }
+
+  /** Lane AN: the men of a settled pile, bottom to top: the carrier, his tackler, whoever joined, whoever landed on them. */
+  private lying(run: Run): Lying[] {
+    const g = run.goal ?? { x: 0, z: 0 }, men: Lying[] = [];
+    for (const who of ['b', 'a'] as const) {
+      const m = run.members.find((x) => x.who === who);
+      if (m?.rest) men.push({ id: m.id, at: { x: m.rest.x + g.x, z: m.rest.z + g.z, heading: m.rest.heading }, up: m.rest.getUp ?? UP_FRONT.action, upS: m.rest.getUpS || UP_FRONT.s });
+    }
+    for (const e of run.extras) {
+      const r = e.part.rest();
+      if (r) men.push({ id: e.id, at: { x: r.x + g.x, z: r.z + g.z, heading: e.at.heading }, up: UP_FRONT.action, upS: UP_FRONT.s });
+    }
+    return men;
   }
 
   /** How far b has run on from the pair's start until the hands land (or now, before): a keeps his place on him that far. */
@@ -413,15 +506,17 @@ export class Contacts {
   private drag(holderId: string, carrierId: string, view: RenderView, shown: Map<string, Root2>, sim: Map<string, Root2>): void {
     const h = shown.get(holderId), c = sim.get(carrierId), a = view.players.find((p) => p.id === holderId), b = view.players.find((p) => p.id === carrierId);
     if (!h || !c || !a || !b || !this.kit.contact) return;
-    const mine = (r: Run) => r.members.some((m) => m.id === holderId || m.id === carrierId);
+    const mine = (r: Run) => r.members.some((m) => !m.back && (m.id === holderId || m.id === carrierId));
     if (this.runs.some((r) => r.c.holds !== 'none' && mine(r))) return;
     const contact: Contact = { kind: 'drag', aId: holderId, bId: carrierId, angle: hitAngleOf(a.pos, b), frontRad: this.pick.frontRad, dive: false, sack: false, speedMps: speedOf(b) * this.pick.yardM, holds: 'a' };
     const pair = this.kit.contact(contact, h, c, { a: this.scaleOf(holderId), b: this.scaleOf(carrierId) });
     if (!pair?.loop) return;
     this.pending = this.pending.filter((p) => ![p.c.aId, p.c.bId].some((id) => id === holderId || id === carrierId));
-    for (const r of this.runs) if (mine(r)) r.members = r.members.filter((m) => m.id !== holderId && m.id !== carrierId);
+    // Out of whatever he was in, a man still running back from a miss too: he is in one contact at a time.
+    for (const r of this.runs) r.members = r.members.filter((m) => m.id !== holderId && m.id !== carrierId);
     this.runs = this.runs.filter((r) => r.members.length > 0);
-    this.drags.start(holderId, carrierId, pair, h, c);
+    this.blocks.take([holderId, carrierId], sim);
+    this.drags.start(holderId, carrierId, pair, h, c, sim.get(holderId) ?? h);
   }
 
   private begin(c: Contact, shown: Map<string, Root2>, nowMs: number, dead: DeadBall | null, side: 'offense' | 'defense' | undefined): void {
@@ -430,6 +525,14 @@ export class Contacts {
     // A player is in one contact at a time: a block gives way to anything; anything else ends what he was in.
     const busy = this.runs.filter((r) => r.c.aId === c.aId || r.c.bId === c.aId || r.c.aId === c.bId || r.c.bId === c.bId);
     if (c.kind === 'block' && busy.length > 0) return;
+    if (this.pick.next?.enabled) {
+      // Lane AN: blocks are their own (lock, drive, shed, pancake); anything else takes a man from his.
+      if (c.kind === 'block') {
+        if (!this.drags.holds(c.aId) && !this.drags.holds(c.bId)) this.blocks.add(c, this.kit.contact, a, b, this.simWas, { a: this.scaleOf(c.aId), b: this.scaleOf(c.bId) }, this.pick.next.blocks);
+        return;
+      }
+      this.blocks.take([c.aId, c.bId], this.simWas);
+    }
     for (const r of busy) r.members = r.members.filter((m) => m.id !== c.aId && m.id !== c.bId);
     for (const r of this.runs) r.extras = r.extras.filter((e) => e.id !== c.aId && e.id !== c.bId);
     this.runs = this.runs.filter((r) => r.members.length > 0);
@@ -452,10 +555,11 @@ export class Contacts {
     const members: Member[] = held.map((who) => {
       let rest = pair.loop ? null : pair.rest(who);
       if (rest && knock && who === 'a') rest = { ...rest, x: rest.x + knock.x, z: rest.z + knock.z };
-      return { who, id: who === 'a' ? c.aId : c.bId, rest, releaseS: null, last: null, cutS: null };
+      return { who, id: who === 'a' ? c.aId : c.bId, rest, releaseS: null, last: null, cutS: null, at: who === 'a' ? a : b, lay: null, upT: 0, back: false, home: false };
     });
     // A beaten man is up again when the sim has him back in the play (he lies at least `minLieS`).
     const lieS = c.downMs !== undefined && c.atMs !== undefined ? Math.max(this.timing.minLieS, c.downMs / 1000 - (nowMs - c.atMs) / 1000 - pair.duration - this.getUpOf(pair) / getUpRateOf(this.getUpOf(pair), this.timing)) : null;
+    const fromS = wrapped ? this.pick.next!.wrappedFromS : this.pick.next?.enabled && this.pick.next.whistle.enabled && c.kind === 'tackle' ? this.pick.next.fromS[pair.action.b] : undefined;
     // The third bodies: only those the kit has a clip for; the rest stay as today (leaning, stood clear).
     const extras: Extra[] = [];
     const extra = (id: string, part: ContactExtra | null | undefined, from: Root2): boolean => {
@@ -468,6 +572,7 @@ export class Contacts {
       this.pending = this.pending.filter((p) => p.c.aId !== id && p.c.bId !== id);
       this.leans.delete(id);
       this.drags.take([id], true);
+      this.blocks.take([id], this.simWas);
       extras.push({ id, part, from, at: from });
       return true;
     };
@@ -480,7 +585,7 @@ export class Contacts {
       const root = shown.get(m.id);
       if (root) extra(m.id, pair.pile?.(root, this.scaleOf(m.id)), root);
     }
-    this.runs.push({ c, pair, extras, ...(wrapped ? { fromS: this.pick.next!.wrappedFromS } : {}), t: 0, start: { a, b }, members, ending: null, knock, lieS, track, goal: this.goalMove(pair, { a, b }, dead, side, this.scaleOf(c.bId)) });
+    this.runs.push({ c, pair, extras, ...(fromS ? { fromS } : {}), t: 0, start: { a, b }, members, ending: null, knock, lieS, track, goal: this.goalMove(pair, { a, b }, dead, side, this.scaleOf(c.bId)) });
   }
 
   /** Two blockers locked up: squared up about their sim spots while both are engaged, eased in and back out. */

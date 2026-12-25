@@ -142,9 +142,19 @@ export function pocketMove(e: Engagement, r: Stone, passer: Stone, diff: number,
   return { step: { x: (ax / left) * go, y: (-ay / left) * go }, shedFactor };
 }
 
-/** How near a free rusher is before the engine's own passer feels him: an edge comes from the side (`edge.feelYds`). A person's passer: `yds`, as before. */
+/** A rusher in the count with no blocker for him (more came than the line has men). */
+export const nobodyHas = (r: Pick<Stone, 'id'>, line: Pick<LineState, 'assignments'>): boolean => !Object.values(line.assignments).includes(r.id);
+
+/** How near a free rusher is before the engine's own passer feels him: an edge comes from the side (`edge.feelYds`). A man nobody has is in plain sight, and a person's passer: `yds`, as before. */
 export function feltWithin(r: Stone, yds: number, state: PlayState, config: ResolvedConfig): number {
-  return config.qb.policy !== 'player' && pocketOn(state, config) && isEdge(r, state) ? Math.min(yds, config.next.ol.pocket.edge.feelYds) : yds;
+  return config.qb.policy !== 'player' && pocketOn(state, config) && isEdge(r, state) && !nobodyHas(r, state.line!) ? Math.min(yds, config.next.ol.pocket.edge.feelYds) : yds;
+}
+
+/** What a free rusher's sack chance is multiplied by: an edge at the shoulder of a passer who is stepping up mostly grabs air (`dodge`). */
+export function dodgeFactor(r: Stone, passer: Stone, state: PlayState, config: ResolvedConfig): number {
+  const D = config.next.ol.pocket.dodge;
+  const inside = Math.abs(passer.pos.x - state.spotX) <= config.qb.pocket.boxYds;
+  return inside && isEdge(r, state) && passer.vel.y >= D.fromYdsPerS && r.pos.y - passer.pos.y <= D.levelYds ? D.factor : 1;
 }
 
 /** What a still-blocked rusher's chance to reach round for the passer is multiplied by (`reach`). */

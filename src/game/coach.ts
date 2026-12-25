@@ -20,8 +20,8 @@ export type CoachInput =
   /** The release: how open the target was then (0–1), and the most open he had been, and when. */
   | { kind: 'release'; receiverId: string; timeMs: number; open: number; peakOpen: number; peakAtMs: number }
   /** The ball arriving: how far it landed behind the receiver along his run (negative: out in front of him), and the
-   *  nearest defender to where it landed, yards. */
-  | { kind: 'arrive'; receiverId: string; behindYds: number; coverYds: number };
+   *  nearest defender to where it landed, yards. `offYds`: how far from him it landed, any way. */
+  | { kind: 'arrive'; receiverId: string; behindYds: number; coverYds: number; offYds?: number };
 
 export interface CoachConfig {
   /** Show the note after your snaps outside the tutorial too (practice, quick play), as a quiet line. */
@@ -60,6 +60,7 @@ export interface CoachConfig {
     behind: string;
     ahead: string;
     dropped: string;
+    batted: string;
     overTop: string;
     tight: string;
     caughtLate: string;
@@ -99,6 +100,7 @@ export const DEFAULT_COACH: CoachConfig = {
     behind: 'Behind him',
     ahead: 'Overthrown: out in front of him',
     dropped: 'On him, but it didn’t stick',
+    batted: 'Batted down: throw past raised hands, or over them',
     overTop: 'Touch over the top: nice',
     tight: 'Bullet into a tight window: nice',
     caughtLate: 'Caught, but late: let it go sooner',
@@ -136,6 +138,8 @@ const lastOf = <T>(xs: readonly T[], f: (x: T) => boolean): T | undefined => {
  */
 export function coachNote(events: readonly SimEvent[], inputs: readonly CoachInput[], moves: Pick<MovesConfig, 'moves'>, c: CoachConfig = DEFAULT_COACH): CoachNote | null {
   const W = c.words;
+  // A dive for the line (next gameplay) ends the run: the last thing he did, with no note of its own.
+  if (events.some((e) => e.type === 'reach')) return null;
   // The last move that met a man speaks; a whiff at nobody only when no move did.
   const onMan = (e: SimEvent) => e.type === 'move' && windowOf(moves, e.move) !== null && (e.outcome === 'beat' || e.outcome === 'held');
   const move = (lastOf(events, onMan) ?? lastOf(events, (e) => e.type === 'move' && windowOf(moves, e.move) !== null && e.outcome === 'whiff')) as Ev<'move'> | undefined;
@@ -171,6 +175,7 @@ export function coachNote(events: readonly SimEvent[], inputs: readonly CoachInp
   if (after.some((e) => e.type === 'interception')) return { text: W.picked, tone: 'bad', key: 'picked' };
   const caught = after.find((e) => e.type === 'catch') as Ev<'catch'> | undefined;
   if (!caught) {
+    if (after.some((e) => e.type === 'bat')) return { text: W.batted, tone: 'bad', key: 'batted' };
     if (late) return { text: W.lateThrow, tone: 'bad', key: 'lateThrow' };
     if (covered) return { text: W.coverage, tone: 'bad', key: 'coverage' };
     if (behind) return { text: W.behind, tone: 'bad', key: 'behind' };
@@ -212,7 +217,7 @@ export function arrivalFacts(before: PlayState, receiverId: string, target: { x:
   const behindYds = -((target.x - r.pos.x) * dir.x + (target.y - r.pos.y) * dir.y);
   let coverYds = Infinity;
   for (const d of before.disks) if (d.side === 'defense') coverYds = Math.min(coverYds, Math.hypot(d.pos.x - target.x, d.pos.y - target.y));
-  return { kind: 'arrive', receiverId, behindYds, coverYds };
+  return { kind: 'arrive', receiverId, behindYds, coverYds, offYds: Math.hypot(target.x - r.pos.x, target.y - r.pos.y) };
 }
 
 /** The move fact for a `move` event, from the state the engine played it on (`before`). */
@@ -231,7 +236,8 @@ export function coachFacts(before: PlayState, after: PlayState, config: Resolved
   for (const e of after.events) {
     if (e.type === 'move' && (carrierId === null || e.carrierId === carrierId)) out.push(moveFacts(before, config, e));
     else if (e.type === 'throw') out.push(releaseFacts(track, e));
-    else if ((e.type === 'catch' || e.type === 'incomplete' || e.type === 'interception') && before.ball.status === 'inFlight' && !before.ball.lateral) {
+    // Where the pass itself came down: a tip's second flight (`ball.tip`) is not the throw.
+    else if ((e.type === 'catch' || e.type === 'incomplete' || e.type === 'interception' || e.type === 'tip') && before.ball.status === 'inFlight' && !before.ball.lateral && !before.ball.tip) {
       const f = arrivalFacts(before, before.ball.targetId, before.ball.to);
       if (f) out.push(f);
     }

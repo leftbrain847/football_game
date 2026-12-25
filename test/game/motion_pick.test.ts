@@ -13,6 +13,14 @@ describe('motion picks', () => {
     expect(pick('WR')).toBe('stance2');
   });
 
+  it('hands at the line: a jam locks both men up, a receiver who slips it swims past', () => {
+    const act = (id: string, outcome: 'jammed' | 'draw' | 'beaten') =>
+      pickMotion(newPickState(), { ...base, id, role: id === 'cb' ? 'CB' : 'WR', side: id === 'cb' ? 'defense' : 'offense', action: 'run', carrying: false, events: [{ type: 'press', defenderId: 'cb', receiverId: 'wr', outcome, timeMs: 1000 }] }, C).pick.action;
+    expect([act('cb', 'jammed'), act('wr', 'jammed'), act('wr', 'draw')]).toEqual(['block_engage', 'block_engage', 'block_engage']);
+    expect([act('cb', 'beaten'), act('wr', 'beaten')]).toEqual(['block_engage', 'rush_swim']);
+    expect(act('someone', 'jammed')).not.toBe('block_engage');
+  });
+
   it('a juke plays its cut the way the sim steps, from the plant, at its own pace, then the carry comes back', () => {
     const ev = (dir: -1 | 1): SimEvent => ({ type: 'move', carrierId: 'rb', move: 'juke', dir, outcome: 'beat', defenderId: 'd', timing: 1, timeMs: 1000 });
     // The captured juke breaks to his left; a step to his right (+1) is its mirror.
@@ -25,6 +33,21 @@ describe('motion picks', () => {
     expect(r.pick.restart).toBeUndefined();
     r = pickMotion(r.state, { ...base, tick: 22, timeMs: 1000 + holdMs + 10 }, C);
     expect(r.pick.action).toBe('carry');
+  });
+
+  it('hands up at the line show over his block, for him alone, then the block comes back', () => {
+    const dl: MotionInput = { ...base, id: 'd1', role: 'DL', side: 'defense', action: 'engaged', playType: 'pass', carrying: false, speedMps: 0.3, events: [{ type: 'handsUp', defenderId: 'd1', timeMs: 1000, untilMs: 1850 }] };
+    let r = pickMotion(newPickState(), dl, C);
+    expect(r.pick).toMatchObject({ action: 'catch_high', overBlock: true, rate: 1 });
+    // Held overhead for as long as they can bat a ball, then down.
+    r = pickMotion(r.state, { ...dl, events: [], tick: 36, timeMs: 1800 }, C);
+    expect(r.pick).toMatchObject({ action: 'catch_high', overBlock: true, rate: 0 });
+    // The whistle lets them down too.
+    expect(pickMotion(r.state, { ...dl, events: [], tick: 36, timeMs: 1800, dead: true }, C).pick.rate).toBe(1);
+    r = pickMotion(r.state, { ...dl, events: [], tick: 37, timeMs: 1850 }, C);
+    expect(r.pick.action).toBe('bull_rush');
+    expect(r.pick.overBlock).toBeUndefined();
+    expect(pickMotion(newPickState(), { ...dl, id: 'd2' }, C).pick.overBlock).toBeUndefined();
   });
 
   it('the spin and the stiff-arm play the way he asked: his left plays the mirror, none asked for the clip as it is', () => {

@@ -191,7 +191,7 @@ type MoveEvent = Extract<SimEvent, { type: 'move' }>;
 export const MOVE_AFTER_NONE = -1_000_000;
 
 /** The engine's input types, as `fact_input.type` codes. */
-export const INPUT_TYPES = ['tick', 'throw', 'throwAt', 'throwAway', 'scramble', 'steer', 'lateral', 'move', 'setRoute', 'setMotion', 'setQbSlide', 'callPlay', 'setRun', 'snap', 'controlDefender', 'defSteer', 'defAction', 'pace', 'qbMove'] as const satisfies readonly PlayerInput['type'][];
+export const INPUT_TYPES = ['tick', 'throw', 'throwAt', 'throwAway', 'scramble', 'steer', 'lateral', 'move', 'setRoute', 'setMotion', 'setQbSlide', 'callPlay', 'setRun', 'snap', 'controlDefender', 'defSteer', 'defAction', 'pace', 'qbMove', 'catchCall', 'lineCall', 'defMove', 'pumpFake'] as const satisfies readonly PlayerInput['type'][];
 
 /**
  * `fact_input` columns: play (row index into `plays`), tick, type (`INPUT_TYPES`), x, y (steer and throw-at; x the share of a pace), s and
@@ -346,16 +346,19 @@ export class LogWriter {
     switch (i.type) {
       case 'throw': r.s = this.string(i.receiverId); r.t = this.string(i.style); r.e = i.speedYdsPerS ?? 0; break;
       case 'throwAt': r.x = i.x; r.y = i.y; r.t = this.string(i.style); r.e = i.speedYdsPerS ?? 0; break;
-      case 'steer': case 'defSteer': case 'qbMove': r.x = i.x; r.y = i.y; break;
+      case 'steer': case 'defSteer': case 'qbMove': case 'pumpFake': r.x = i.x; r.y = i.y; break;
       case 'lateral': r.s = this.string(i.receiverId); break;
       case 'move': r.s = this.string(i.move); r.e = i.dir ?? 0; break;
+      case 'defMove': r.s = this.string(i.move); r.e = i.dir ?? 0; break;
       case 'pace': r.x = i.share; break;
+      case 'catchCall': r.s = this.string(i.call); break;
       case 'setRoute': r.s = this.string(i.diskId); r.t = this.string(i.routeId); break;
       case 'setMotion': r.s = this.string(i.diskId); r.t = this.string(i.motionId); break;
       case 'setQbSlide': r.s = this.string(i.slideId); break;
       case 'callPlay': r.s = this.string(i.playId); if (i.carrierId !== undefined) r.t = this.string(i.carrierId); break;
       case 'setRun': r.s = this.string(i.runId); r.e = i.dir ?? 0; if (i.carrierId !== undefined) r.t = this.string(i.carrierId); break;
       case 'controlDefender': r.s = this.string(i.defenderId); break;
+      case 'lineCall': r.s = this.string(i.call); r.t = this.string(i.id); r.e = i.dir; break;
       default: break;
     }
     this.wh.inputs.push([play, tick, INPUT_TYPES.indexOf(i.type), r.x, r.y, r.s, r.t, r.e]);
@@ -378,16 +381,19 @@ export function inputOf(wh: Pick<Warehouse, 'strings'>, row: readonly number[]):
   switch (type) {
     case 'throw': input = { type, receiverId: str(s)!, ...opt('style', str(t) as never), ...opt('speedYdsPerS', e === 0 ? undefined : e) }; break;
     case 'throwAt': input = { type, x, y, ...opt('style', str(t) as never), ...opt('speedYdsPerS', e === 0 ? undefined : e) }; break;
-    case 'steer': case 'defSteer': case 'qbMove': input = { type, x, y }; break;
+    case 'steer': case 'defSteer': case 'qbMove': case 'pumpFake': input = { type, x, y }; break;
     case 'lateral': input = { type, receiverId: str(s)! }; break;
     case 'move': input = { type, move: str(s) as never, ...opt('dir', dir) }; break;
+    case 'defMove': input = { type, move: str(s) as never, ...opt('dir', dir) }; break;
     case 'pace': input = { type, share: x }; break;
+    case 'catchCall': input = { type, call: str(s) as never }; break;
     case 'setRoute': input = { type, diskId: str(s)!, routeId: str(t) ?? null }; break;
     case 'setMotion': input = { type, diskId: str(s)!, motionId: str(t) ?? null }; break;
     case 'setQbSlide': input = { type, slideId: str(s) ?? null }; break;
     case 'callPlay': input = { type, playId: str(s)!, ...opt('carrierId', str(t) as never) }; break;
     case 'setRun': input = { type, runId: str(s) ?? null, ...opt('dir', dir), ...opt('carrierId', str(t) as never) }; break;
     case 'controlDefender': input = { type, defenderId: str(s) ?? null }; break;
+    case 'lineCall': input = { type, call: str(s) as never, id: str(t) ?? null, dir: e as -1 | 0 | 1 }; break;
     default: input = { type } as PlayerInput;
   }
   return { tick, input };

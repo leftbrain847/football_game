@@ -7,10 +7,15 @@ import { endPlay } from './endPlay';
 import { holder, isReceiver, type PlayState, type Stone } from './state';
 import { ratingFactor } from './ratings';
 import { pressureOn } from './trenches';
+import { closerHurry } from './next/st_stars';
 import * as det from '../math/det';
 import { battedBy } from './height';
 import { throwBody, type ThrowBody } from './next/qb_body';
+import { handsBat, handsOn } from './next/ol_hands';
+import { placeBall } from './next/qb_placement';
+import { sizedBat } from './next/bz_size';
 import { flightTimeFactor, rangeYds, speedRangeYds, spiralScatter, windShare } from './flight';
+import { duBat } from './next/du_ball';
 
 export interface Aim {
   target: Vec;
@@ -123,15 +128,16 @@ export function movingErrorFactor(qb: Pick<Stone, 'pos' | 'vel'>, aim: Vec, conf
  * distance and the style's error, shrinks with accuracy, and grows when a
  * free rusher is in the passer's face (`pressure`) or he throws on the move. `speed`: the ball's speed out of his hand
  * when a person set it (yd/s), for the wind's time aloft; absent, `qb.ballSpeed`. `body`: what his body does to it
- * (`next.qb`), in place of `movingErrorFactor`.
+ * (`next.qb`), in place of `movingErrorFactor`. `rushed`: a closer bearing down on him (`next.st`), 1 for none.
  */
-export function scatter(qb: Stone, aim: Vec, rng: number, config: ResolvedConfig, style: ThrowStyle = config.qb.defaultThrowStyle, pressure = false, speed?: number, body?: ThrowBody): { to: Vec; rng: number } {
+export function scatter(qb: Stone, aim: Vec, rng: number, config: ResolvedConfig, style: ThrowStyle = config.qb.defaultThrowStyle, pressure = false, speed?: number, body?: ThrowBody, rushed = 1): { to: Vec; rng: number } {
   const radius =
     throwErrorRadius(distance(qb.pos, aim), config.qb.accuracy, touchOf(qb, config)) *
     config.qb.throwStyles[style].errorFactor *
     (pressure ? config.qb.pressure.errorFactor : 1) *
     (body ? body.factor : movingErrorFactor(qb, aim, config)) *
-    spiralScatter(config.qb.flight);
+    spiralScatter(config.qb.flight) *
+    rushed;
   const angle = nextFloat(rng);
   const reach = nextFloat(angle.state);
   const r = radius * Math.sqrt(reach.value);
@@ -169,12 +175,19 @@ export function launch(
    * wind's time aloft and his range (`speedRangeYds`); a ball that comes down short arrives when it gets there.
    */
   speed?: number,
+  /** A person's throw to a spot: he aimed off the catch dots he sees (`next.qb.placement`). */
+  offDots = false,
 ): PlayState {
   const qb = holder(state);
   if (!qb) return state;
+  const placed = placeBall(state, qb, aim, totalMs, offDots ? (r) => aimAt(qb, r, state, config).target : null, config);
+  if (placed) {
+    aim = placed.aim;
+    targetId = placed.place.receiverId;
+  }
   const flySpeed = speed === undefined ? undefined : speed * movingSpeedShare(state, qb, aim, config);
   const body = config.next.qb.enabled ? throwBody(state, qb, aim, releaseMs, config) : undefined;
-  const aimed = scatter(qb, aim, state.rng, config, style, pressureOn(state, config), flySpeed, body);
+  const aimed = scatter(qb, aim, state.rng, config, style, pressureOn(state, config), flySpeed, body, config.next.st.enabled ? closerHurry(state, qb, config) : 1);
   const { rng } = aimed;
   // Gravity (`qb.flight`): past the arm's longest throw the ball comes down short, on the same line. A person's own
   // speed has its own range (as v²/g: a soft ball falls short even at the standard gravity).
@@ -186,15 +199,22 @@ export function launch(
   // The scatter never carries the target past a sideline (the aim was held inside it).
   const to = { x: clamp(reached.x, 0, config.sport.field.widthYds), y: reached.y };
   const arriveMs = state.timeMs + (short && speed !== undefined ? Math.min(totalMs, ticksTo(qb, to, config, style, state, speed) * config.sim.tickMs) : totalMs);
-  const thrown: PlayState = {
+  const flown: PlayState = {
     ...state,
     rng,
-    ball: { status: 'inFlight', from: { ...qb.pos }, to, targetId, style, lateral: null, launchMs: state.timeMs + releaseMs, arriveMs },
+    ball: { status: 'inFlight', from: { ...qb.pos }, to, targetId, style, lateral: null, launchMs: state.timeMs + releaseMs, arriveMs, ...(placed ? { place: placed.place } : {}) },
     events: [...state.events, { type: 'throw', receiverId: targetId, timeMs: state.timeMs, target: to, arriveMs, style, ...(body ? { platform: body.platform } : {}) }],
   };
+  // A man far taller than the passer bats it down (`next.bz`, off by default); a try that misses has spent its roll.
+  const tall = sizedBat(flown, qb, to, config);
+  if (tall.id) return endPlay({ ...flown, rng: tall.rng }, 'tipped', 'arrival', config, { targetId });
+  const thrown = tall.rng === flown.rng ? flown : { ...flown, rng: tall.rng };
   // Height (`body.height.bat`, off by default): a tall defender at the line in the lane can bat it down.
   const bat = battedBy(thrown, qb, to, config);
-  return bat.id ? endPlay({ ...thrown, rng: bat.rng }, 'tipped', 'arrival', config, { targetId }) : thrown;
+  if (bat.id) return endPlay({ ...thrown, rng: bat.rng }, 'tipped', 'arrival', config, { targetId });
+  // Raised hands at the line: the engine's rushers' (`next.ol.hands`), then your own man's (`next.du`).
+  const past = handsBat(handsOn(config) ? { ...thrown, rng: bat.rng } : thrown, qb, to, targetId, speed === undefined ? 1 : speed / (config.qb.ballSpeed * arm), config);
+  return past.phase === 'resolved' ? past : duBat(past, qb, to, targetId, config);
 }
 
 /**
@@ -226,7 +246,7 @@ export function throwToSpot(state: PlayState, spot: Vec, config: ResolvedConfig,
   if (!target) return state;
   const speed = inputBallSpeed(qb, speedYdsPerS, config);
   const totalMs = ticksTo(qb, to, config, style, state, speed) * config.sim.tickMs;
-  const thrown = launch(state, target.id, to, totalMs, config, style, undefined, speed);
+  const thrown = launch(state, target.id, to, totalMs, config, style, undefined, speed, true);
   return { ...thrown, qb: { ...thrown.qb, decision: { type: 'throw', targetId: target.id, target: to, flightMs: flownMs(thrown, state, totalMs, speed) } } };
 }
 

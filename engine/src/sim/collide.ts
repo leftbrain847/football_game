@@ -4,7 +4,10 @@ import type { Vec } from '../math/vec';
 import { weightOf } from './body';
 import { diskParams } from './diskParams';
 import { fieldLength, goalLineY } from './field';
+import { skinnyBody } from './next/bc_reach';
+import { wallsOff } from './next/mn_press';
 import type { Engagement, PlayState, Stone } from './state';
+import { sizedRadius, sizesOn, type SizeConfig } from './next/bz_size';
 
 /**
  * Bodies in space (`body.collision`, J 2026-12-06): every player is a circle the size of his body, and no two overlap.
@@ -14,10 +17,13 @@ import type { Engagement, PlayState, Stone } from './state';
  */
 
 /** His body radius (yd): his role's, moved by his weight against his role's neutral, clamped. */
-export function bodyRadius(p: Pick<Stone, 'role' | 'body'>, config: Pick<ResolvedConfig, 'body'>): number {
+export function bodyRadius(p: Pick<Stone, 'role' | 'body'>, config: SizeConfig): number {
   const C = config.body.collision;
   const base = C.radiusYds[p.role];
   if (!p.body) return base;
+  // Past any real size (`next.bz`, off by default).
+  const sized = sizesOn(config) ? sizedRadius(p, config, (b) => bodyRadius({ role: p.role, body: b }, { body: config.body })) : null;
+  if (sized !== null) return sized;
   const r = base + C.perLbYds * (p.body.weightLb - config.body.neutral[p.role].weightLb);
   return r < C.minRadiusYds ? C.minRadiusYds : r > C.maxRadiusYds ? C.maxRadiusYds : r;
 }
@@ -29,7 +35,7 @@ export const bodiesOn = (config: Pick<ResolvedConfig, 'body'>): boolean => confi
 export const sizeOf = (config: ResolvedConfig, d: Stone): number => (bodiesOn(config) ? bodyRadius(d, config) : diskParams(config, d).radiusYds);
 
 /** Two bodies touching, center to center (yd). */
-export const contactYds = (a: Pick<Stone, 'role' | 'body'>, b: Pick<Stone, 'role' | 'body'>, config: Pick<ResolvedConfig, 'body'>): number => bodyRadius(a, config) + bodyRadius(b, config);
+export const contactYds = (a: Pick<Stone, 'role' | 'body'>, b: Pick<Stone, 'role' | 'body'>, config: SizeConfig): number => bodyRadius(a, config) + bodyRadius(b, config);
 
 /** Whether the pair can bump (`collision.offenseTeammates`, `defenseTeammates`; never the passer with a teammate). */
 function bumps(a: Stone, b: Stone, carrying: boolean, config: ResolvedConfig): boolean {
@@ -46,11 +52,13 @@ interface Body { x: number; y: number; r: number; w: number; route: boolean }
  * Whether defender `d` gives way to the receiver `r` on his route (`collision.receiverRight`): only the man covering
  * him (man on him, or a zone defender, one not rushing); rushers and blitzers never.
  */
-function covers(d: Stone, r: Stone, state: PlayState): boolean {
+function covers(d: Stone, r: Stone, state: PlayState, config: ResolvedConfig): boolean {
   if (d.side !== 'defense') return false;
   if (state.line?.rushers.includes(d.id)) return false;
   const a = state.defense.assignments?.[d.id];
   if (!a) return false;
+  // A presser who won or drew at the line stands in his way (`next.mn.press`).
+  if (state.mn && wallsOff(d, r, state, config)) return false;
   return a.type === 'zone' || a.targetId === r.id;
 }
 
@@ -75,10 +83,11 @@ export function separate(state: PlayState, config: ResolvedConfig): PlayState {
   // Before a throw or a catch, a receiver on his route has the right of way over a man covering him.
   const coverage = C.receiverRight && !state.yac && state.ball.status === 'held' && state.call.type === 'pass';
   const carrying = !!state.yac;
+  const skinnies = config.next.bc.enabled;
   const bodies: Body[] = new Array(n);
   for (let i = 0; i < n; i++) {
     const d = disks[i]!;
-    bodies[i] = { x: d.pos.x, y: d.pos.y, r: bodyRadius(d, config), w: -1, route: coverage && d.side === 'offense' && d.path?.kind === 'route' };
+    bodies[i] = { x: d.pos.x, y: d.pos.y, r: skinnies ? bodyRadius(d, config) * skinnyBody(state, d.id, config) : bodyRadius(d, config), w: -1, route: coverage && d.side === 'offense' && d.path?.kind === 'route' };
   }
   // Inertia, worked out only for men in an overlap.
   const inertia = (i: number): number => {
@@ -113,8 +122,8 @@ export function separate(state: PlayState, config: ResolvedConfig): PlayState {
         const nx = d > 1e-9 ? dx / d : 1, ny = d > 1e-9 ? dy / d : 0;
         // Shares: a covering man gives way to a receiver on his route; else by inertia.
         let sa: number;
-        if (b.route && covers(da, db, state)) sa = 1;
-        else if (a.route && covers(db, da, state)) sa = 0;
+        if (b.route && covers(da, db, state, config)) sa = 1;
+        else if (a.route && covers(db, da, state, config)) sa = 0;
         else {
           const wa = inertia(i), wb = inertia(j);
           sa = wb / (wa + wb);

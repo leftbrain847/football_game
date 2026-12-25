@@ -1,8 +1,10 @@
+import { anyRunOf, lineUpUnder } from './next/mq_runs';
 import type { ResolvedConfig } from '../config/game';
 import { findPath, pathFor } from '../routes/resolvePath';
 import { canRun } from './ratings';
 import { expandPlay } from './playbook';
 import type { PlayerInput } from './inputs';
+import { applyLineCall, clearProtection, releaseKept } from './next/ps_line';
 import { isReceiver, type Stone, type PlayState } from './state';
 
 const isRunner = (d: Stone | undefined): d is Stone => !!d && isReceiver(d);
@@ -60,7 +62,7 @@ export function applyPresnapInputs(state: PlayState, inputs: PlayerInput[], conf
     switch (input.type) {
       case 'setRoute': {
         if (!canSetRoute(s, input.diskId, input.routeId, config).ok) break;
-        s = updateDisk(s, input.diskId, (d) => ({ ...d, routeId: input.routeId }));
+        s = releaseKept(updateDisk(s, input.diskId, (d) => ({ ...d, routeId: input.routeId })), input.diskId);
         break;
       }
       case 'setMotion': {
@@ -78,16 +80,22 @@ export function applyPresnapInputs(state: PlayState, inputs: PlayerInput[], conf
       }
       case 'setRun': {
         if (input.runId === null) s = { ...s, call: s.call.type === 'pass' ? s.call : { type: 'pass' } };
-        else if (config.run.plays.some((p) => p.id === input.runId)) s = { ...s, call: { type: 'run', runId: input.runId, dir: input.dir === -1 ? -1 : 1, ...(input.carrierId !== undefined ? { carrierId: input.carrierId } : {}) } };
+        else if (anyRunOf(config, input.runId)) s = { ...s, call: { type: 'run', runId: input.runId, dir: input.dir === -1 ? -1 : 1, ...(input.carrierId !== undefined ? { carrierId: input.carrierId } : {}) } };
+        // Next gameplay: a sneak lines the quarterback up under center, any other call puts him back.
+        if (config.next.mq.enabled) s = lineUpUnder(s, s.call, config);
         break;
       }
       case 'callPlay': {
         const play = expandPlay(s, input.playId, config);
         if (!play) break;
-        s = applyPresnapInputs(s, play.inputs, config).state;
+        s = applyPresnapInputs(clearProtection(s), play.inputs, config).state;
         s = { ...s, call: play.call.type === 'run' && input.carrierId !== undefined ? { ...play.call, carrierId: input.carrierId } : play.call, playId: input.playId };
+        if (config.next.mq.enabled) s = lineUpUnder(s, s.call, config);
         break;
       }
+      case 'lineCall':
+        s = applyLineCall(s, input, config);
+        break;
       case 'snap':
         hike = true;
         break;

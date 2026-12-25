@@ -4,7 +4,7 @@ import type { NextFeature } from './types';
 export const NEXT_DU: NextFeature = {
   id: 'du',
   title: 'Your defender',
-  note: 'Rush moves, hit stick, swat or pick.',
-  ready: false,
+  note: 'On defense, the d-pad: beat a block, go for the pick or knock it down, lay a hit, get your hands up. Press as the ring closes.',
+  ready: true,
   layer: { next: { du: { enabled: true } } },
 };

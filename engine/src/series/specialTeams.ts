@@ -8,7 +8,7 @@ import { flightTimeFactor, windShare } from '../sim/flight';
 import type { ConversionOption } from '../config/sport';
 import type { PlaySetup } from '../sim/createPlay';
 import { ratingDelta } from '../sim/ratings';
-import { struckChance, struckPunt } from '../sim/next/ki_kick';
+import { struckChance, struckPunt, type StruckPunt } from '../sim/next/ki_kick';
 import type { PlayState, SimEvent } from '../sim/state';
 import { matchCustomRule } from '../rules/custom';
 import { newDrive, type DriveState, type SeriesState, type Team } from './series';
@@ -139,7 +139,7 @@ function changeOfPossession(series: SeriesState, theirYardsToGoal: number, confi
 }
 
 /** A touchdown on a return: the returning team scores and kicks off (a touchback for the other side). */
-function returnTouchdown(series: SeriesState, returner: Team, kick: KickResult, config: ResolvedConfig): SeriesState {
+export function returnTouchdown(series: SeriesState, returner: Team, kick: KickResult, config: ResolvedConfig): SeriesState {
   const score: [number, number] = [...series.score];
   score[returner] += config.sport.scoring[config.sport.outcomeMapping.receiverWinsInGoal] ?? 0;
   return { ...series, score, plays: series.plays + 1, drive: newDrive(other(returner), config.specialTeams.kickoff.touchbackYardsToGoal, config), lastKick: kick };
@@ -149,9 +149,9 @@ function returnTouchdown(series: SeriesState, returner: Team, kick: KickResult, 
  * A punt from the line of scrimmage (seeded): gross distance by the punter's
  * power, a touchback in the end zone, no return when it's downed deep,
  * otherwise a fair catch or a return; rarely blocked (the other team takes
- * over at the line).
+ * over at the line). `struck`: how a punt struck by hand (`next.ki`) came down, for drawing it.
  */
-export function punt(series: SeriesState, config: ResolvedConfig, seed: number, punter: Kicker = {}): { series: SeriesState; kick: KickResult } {
+export function punt(series: SeriesState, config: ResolvedConfig, seed: number, punter: Kicker = {}): { series: SeriesState; kick: KickResult; struck?: StruckPunt } {
   const P = config.specialTeams.punt;
   const d = series.drive;
   const team = d.offense;
@@ -168,20 +168,21 @@ export function punt(series: SeriesState, config: ResolvedConfig, seed: number, 
   // Struck by hand (`next.ki`): the press's leg and aim; null, and the punter's own, otherwise.
   const struck = struckPunt(flown, d.spotX, config);
   const gross = struck ? struck.grossYds : flown;
+  const how = struck ? { struck } : {};
   const landing = d.yardsToGoal - gross;
   if (landing <= 0) {
     const kick = { ...base, distanceYds: d.yardsToGoal, touchback: true };
-    return { series: changeOfPossession(series, config.sport.series.touchbackYardsToGoal, config, kick), kick };
+    return { series: changeOfPossession(series, config.sport.series.touchbackYardsToGoal, config, kick), kick, ...how };
   }
   const fair = struck?.outOfBounds || landing <= P.noReturnInsideYds || rand() < P.fairCatchChance;
-  const ret = fair ? 0 : Math.max(0, P.returnYds + P.returnSpreadYds * (2 * rand() - 1)) * (struck?.returnShare ?? 1);
+  const ret = fair || (config.next.ki.enabled && config.next.ki.returns.fielded) ? 0 : Math.max(0, P.returnYds + P.returnSpreadYds * (2 * rand() - 1)) * (struck?.returnShare ?? 1);
   const theirs = len - landing - ret;
   if (theirs <= 0) {
     const kick = { ...base, distanceYds: gross, returnYds: len - landing, returnTd: true, points: config.sport.scoring[config.sport.outcomeMapping.receiverWinsInGoal] ?? 0, scoredBy: other(team) };
-    return { series: returnTouchdown(series, other(team), kick, config), kick };
+    return { series: returnTouchdown(series, other(team), kick, config), kick, ...how };
   }
   const kick = { ...base, distanceYds: gross, returnYds: ret };
-  return { series: changeOfPossession(series, theirs, config, kick), kick };
+  return { series: changeOfPossession(series, theirs, config, kick), kick, ...how };
 }
 
 /**
@@ -295,6 +296,15 @@ export function applyTwoPoint(series: SeriesState, play: PlayState, config: Reso
   return { series: { ...series, score, plays: series.plays + 1, lastKick: kick }, kick };
 }
 
+/** An onside kick (`next.ki.onside`, seeded): short, and now and then the kicking team falls on it; else the receivers have a short field. `good`: recovered. */
+function onsideKick(series: SeriesState, base: KickResult, config: ResolvedConfig, seed: number): { series: SeriesState; kick: KickResult } {
+  const O = config.next.ki.onsideKick, rand = drawer(seed), receiver = series.drive.offense, len = config.sport.field.lengthYds;
+  const goes = O.goesYds[0] + (O.goesYds[1] - O.goesYds[0]) * rand(), recovered = rand() < O.recoverChance;
+  const kick: KickResult = { ...base, touchback: false, good: recovered, distanceYds: goes };
+  const spot = O.fromYds + goes;
+  return { series: { ...series, drive: newDrive(recovered ? other(receiver) : receiver, recovered ? len - spot : spot, config), lastKick: kick }, kick };
+}
+
 /**
  * The kickoff after a score (`applyPlay`, `fieldGoal` and the conversion
  * leave the receiving team on offense): a touchback by default; with
@@ -306,6 +316,7 @@ export function kickoff(series: SeriesState, config: ResolvedConfig, seed: numbe
   const receiver = series.drive.offense;
   const base: KickResult = { kind: 'kickoff', team: other(receiver), good: true, blocked: false, distanceYds: 0, returnYds: 0, touchback: K.mode === 'touchback', returnTd: false, points: 0, scoredBy: null };
   const len = config.sport.field.lengthYds;
+  if (config.next.ki.enabled && config.next.ki.onside) return onsideKick(series, base, config, seed);
   if (K.mode === 'touchback') return { series: { ...series, drive: newDrive(receiver, K.touchbackYardsToGoal, config), lastKick: base }, kick: base };
   const rand = drawer(seed);
   if (rand() < K.returnTdChance) {

@@ -1,4 +1,6 @@
 import type { OffenseRole } from '../disk';
+import { DEFAULT_OL_HANDS, type OlHandsConfig } from './ol_hands';
+import { DEFAULT_OL_RUSH, type OlRushConfig } from './ol_rush';
 
 /** Pocket and rush (lane OL of docs/away/queue.md). A pocket with a shape, stunts and rush moves. Off by default: with `enabled` false nothing here is read. */
 export interface NextOlConfig {
@@ -6,6 +8,10 @@ export interface NextOlConfig {
   pocket: OlPocketConfig;
   chip: OlChipConfig;
   pickup: OlPickupConfig;
+  /** Moves with counters, stunts and late blitzes. */
+  rush: OlRushConfig;
+  /** What a stalled rusher does (needs `rush`). */
+  hands: OlHandsConfig;
 }
 
 /**
@@ -36,6 +42,8 @@ export interface OlPocketConfig {
   depth: { slackYds: number; pastShedFactor: number; pastSpeedFactor: number; deepFromYds: number; deepShedPerYd: number; maxShedFactor: number };
   /** A man still blocked who reaches round for the passer: his chance × `insideFactor` in the wall, × `pastFactor` for an edge the passer has stepped up past. */
   reach: { insideFactor: number; pastFactor: number };
+  /** Stepping up out of an edge's arms: against a passer climbing at `fromYdsPerS` or more, a free edge who is no more than `levelYds` in front of him gets him with only `factor` of his chance (a miss leaves him stumbling, as any missed sack does). */
+  dodge: { fromYdsPerS: number; levelYds: number; factor: number };
   /** Off his block an edge comes at this speed, in yd/s (he was already running round the arc). The engine's own passer feels an edge only within `feelYds` (he comes from the side, not in front of him). */
   edge: { burstYdsPerS: number; feelYds: number };
   /**
@@ -80,7 +88,7 @@ export interface OlPickupConfig {
   closingYdsPerS: number;
   /** …and his way is at the passer: within this cosine of it. */
   straightCos: number;
-  /** How long he has to be coming before the blocker sees it, for an average man; `perAwareness` off it at 100 awareness (added at 0). */
+  /** How long he has to be coming before the blocker sees it, for an average man (no time at all for a rusher the line could count before the snap and has nobody for); `perAwareness` off it at 100 awareness (added at 0). */
   seeMs: number;
   perAwarenessMs: number;
   /** Who may leave his route for it, and from how far: he has to be behind the line, within `reachYds` of the man's way to the passer, and able to cut him off in time (else he stays the passer's outlet). */
@@ -102,11 +110,12 @@ export const DEFAULT_NEXT_OL: NextOlConfig = {
     rush: { outYds: 0.9, turnDepthYds: 3, crashAtYds: 2.2, crashDepthYds: 1 },
     corner: { outYds: 3.3, depthYds: 7.8, perPowerYds: 0.8, minOutYds: 2.2 },
     arc: { baseYdsPerS: 2.1, perPowerYdsPerS: 1, minYdsPerS: 0.8, maxYdsPerS: 3.4 },
-    edgeShedFactor: 1.8,
-    inside: { shedFactor: 0.95, pushFactor: 0.6, squeezeShare: 0.35 },
-    depth: { slackYds: -0.2, pastShedFactor: 0.2, pastSpeedFactor: 0.45, deepFromYds: 7.6, deepShedPerYd: 1.6, maxShedFactor: 5 },
+    edgeShedFactor: 0.9,
+    inside: { shedFactor: 0.7, pushFactor: 0.6, squeezeShare: 0.35 },
+    depth: { slackYds: -0.2, pastShedFactor: 0.2, pastSpeedFactor: 0.45, deepFromYds: 7.6, deepShedPerYd: 2.4, maxShedFactor: 8 },
     reach: { insideFactor: 0.35, pastFactor: 0.3 },
-    edge: { burstYdsPerS: 6, feelYds: 4 },
+    dodge: { fromYdsPerS: 1.5, levelYds: 0.7, factor: 0.25 },
+    edge: { burstYdsPerS: 6, feelYds: 4.05 },
     climb: { enabled: true, afterMs: 1700, edgeYds: 3.8, levelYds: 1.2, roomYds: 2.4, toDepthYds: 4.6, share: 0.7 },
   },
   chip: {
@@ -114,4 +123,6 @@ export const DEFAULT_NEXT_OL: NextOlConfig = {
     slowMs: 650, speedFactor: 0.45, steadyMs: 1600, shedFactor: 0.45, perMass: 0.15,
   },
   pickup: { enabled: true, watchS: 0.9, closingYdsPerS: 2.5, straightCos: 0.94, seeMs: 250, perAwarenessMs: 200, backRoles: ['RB'], reachYds: 5, graceMs: 300, guardYds: 1.6, stepYds: 0.5, armShare: 0.7 },
+  rush: DEFAULT_OL_RUSH,
+  hands: DEFAULT_OL_HANDS,
 };

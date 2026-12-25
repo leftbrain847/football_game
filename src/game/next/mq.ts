@@ -4,7 +4,10 @@ import type { NextFeature } from './types';
 export const NEXT_MQ: NextFeature = {
   id: 'mq',
   title: 'Running quarterback',
-  note: 'Designed runs, scrambles and safer slides.',
-  ready: false,
+  note: 'He escapes through a lane with his eyes up, and slides or steps out before the hit.',
+  ready: true,
   layer: { next: { mq: { enabled: true } } },
 };
+
+/** Said when a quarterback run is called after its feature was switched off. */
+export const MQ_OFF = 'That play is switched off';

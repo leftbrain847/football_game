@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { applyPresnapInputs, createPlay, DEFAULT_GAME_CONFIG, resolveConfig, step } from '../../../engine/src';
 import { DEFAULT_NEXT_PB } from '../../../engine/src/config/next/pb';
 import { nextLayers } from '../../../src/game/next';
-import { optionCue, optionHint, OPTION_CUE, pbAxis, pbGuideOf, pbKind, pickerBook } from '../../../src/game/next/pb_screen';
+import { guidedRun, optionCue, pbHint, OPTION_CUE, pbAxis, pbGuideOf, pbKind, pickerBook } from '../../../src/game/next/pb_screen';
 import { catchDots } from '../../../src/game/controls';
 import { DEFAULT_PAD_PLAYS, playFacts } from '../../../src/game/pad_plays';
 import { DEFAULT_CONTROLS } from '../../../src/game';
@@ -47,6 +47,40 @@ describe('new plays in the picker', () => {
   });
 });
 
+describe('screens and receiver carries', () => {
+  it('a card for each: a screen shows where he waits, a carry the way he runs, a reverse the fake too', () => {
+    const fresh = createPlay(on, setup);
+    const paths = (id: string) => walk(playDiagram(fresh, id, on)).filter((n) => n.tag === 'path' && n.attrs.fill === 'none').length;
+    for (const e of DEFAULT_NEXT_PB.entries.filter((x) => x.screen && x.type === 'pass')) {
+      const routes = e.type === 'pass' ? Object.keys(e.routes).length : 0;
+      expect(paths(e.id), e.id).toBe(2 * (routes + 1));
+    }
+    expect(paths('jetSweep')).toBe(2);
+    expect(paths('endAround')).toBe(4);
+    expect(paths('reverse')).toBe(4);
+  });
+
+  it('the hole dots mark where the ball ends up', () => {
+    const jet = guidedRun(lined('jetSweep'), on)!, reverse = guidedRun(lined('reverse'), on)!;
+    expect(reverse).toEqual({ runId: 'endAround', dir: jet.dir });
+    expect(guidedRun(lined('readOption'), on)?.runId).toBe('zoneRide');
+    expect(guidedRun(lined('power'), on)?.runId).toBe('power');
+    expect(guidedRun(lined('slants'), on)).toBeUndefined();
+  });
+
+  it('hints for both, and a dot on the screen man', () => {
+    expect(pbHint(lined('rbScreen'), on, 1)).toBe(OPTION_CUE.hints.screen);
+    expect(pbHint(lined('reverse'), on, 1)).toBe(OPTION_CUE.hints.wide);
+    expect(pbHint(lined('paPostCross'), on, 1)).toBe(OPTION_CUE.hints.shot);
+    // On a reverse the back's half says to wait; once the receiver has it, or nobody will, the screen's own hint is back.
+    const r = step(lined('reverse'), [{ type: 'snap' }], on);
+    expect(pbHint(r, on, 1)).toBe(OPTION_CUE.hints.reverseWait);
+    expect(pbHint({ ...r, wide: { ...r.wide!, gotMs: 900 } }, on, 1)).toBeNull();
+    const s = step(step(lined('bubbleScreen'), [{ type: 'snap' }], on), [], on);
+    expect(catchDots(s, on, DEFAULT_CONTROLS.dots).map((d) => d.receiverId)).toContain('o4');
+  });
+});
+
 describe('the read cue', () => {
   it('READ over the key at the line, then the answer once he shows it, by level', () => {
     for (const [id, crash, word] of [['readOption', 1, 'KEEP'], ['readOption', 0, 'GIVE'], ['rpoGlance', 1, 'THROW'], ['rpoGlance', 0, 'GIVE']] as const) {
@@ -66,13 +100,13 @@ describe('the read cue', () => {
   });
 
   it('hints say what to do; other plays keep the screen\'s own', () => {
-    expect(optionHint(lined('readOption'), 1)).toContain('the man marked READ');
-    expect(optionHint(lined('rpoGlance'), 1)).toContain('the man marked READ');
+    expect(pbHint(lined('readOption'), on, 1)).toContain('the man marked READ');
+    expect(pbHint(lined('rpoGlance'), on, 1)).toContain('the man marked READ');
     // Hall of Fame has no tag, so the words say who.
-    expect(optionHint(lined('readOption'), 0)).toContain(OPTION_CUE.key.read);
-    expect(optionHint(lined('rpoGlance'), 0)).toContain(OPTION_CUE.key.rpo);
-    expect(optionHint(lined('slants'), 1)).toBeNull();
-    expect(optionHint(lined('power'), 1)).toBeNull();
+    expect(pbHint(lined('readOption'), on, 0)).toContain(OPTION_CUE.key.read);
+    expect(pbHint(lined('rpoGlance'), on, 0)).toContain(OPTION_CUE.key.rpo);
+    expect(pbHint(lined('slants'), on, 1)).toBeNull();
+    expect(pbHint(lined('power'), on, 1)).toBeNull();
   });
 
   it('dots: none on a read option, only the men on routes on an RPO', () => {

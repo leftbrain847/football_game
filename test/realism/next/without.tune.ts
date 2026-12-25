@@ -9,6 +9,8 @@ import { ORDINARY } from './person';
 it('without: all the features, less one at a time', { timeout: 7_200_000 }, () => {
   const env = process.env, snaps = Number(env['SNAPS'] ?? 60), kind = env['KIND'] ?? 'pass', yours = env['SIDE'] === 'your';
   const ready = NEXT_FEATURES.filter((f) => f.ready).map((f) => f.id), ids = env['IDS']?.split(',') ?? ready;
+  // Leaving out a feature that isn't on would read as "adds nothing".
+  for (const id of ids) if (!ready.includes(id)) throw new Error(`${id} is not ready: ${ready.join(' ')}`);
   const plays = DEFAULT_PLAYS.entries.filter((p) => p.type === kind).map((p) => p.id);
   const run = (features: string): Tally => sum(plays.map((playId, k) => measureCell({ playId, features, ...(yours ? { person: ORDINARY } : { defend: null }) }, snaps, 11 + k * 1000)));
   const all = run(ready.join(',')), none = run('');

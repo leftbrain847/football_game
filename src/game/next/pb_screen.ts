@@ -2,7 +2,7 @@
  * New plays on the game screen (lane PB): the picker's list, the read cue and the words. Pure; `screen.ts` calls it.
  * With the feature off every function gives what the screen had before.
  */
-import { bookOf, optionCallOf, optionKeyOf, type PlayDef, type PlayState, type ResolvedConfig } from '../../../engine/src';
+import { bookOf, isShot, optionCallOf, optionKeyOf, screenOf, wideOf, type PlayDef, type PlayState, type ResolvedConfig } from '../../../engine/src';
 import { DEFAULT_NEXT_PB } from '../../../engine/src/config/next/pb';
 
 export interface OptionCueConfig {
@@ -22,7 +22,7 @@ export interface OptionCueConfig {
   aboveYds: number;
   /** What the hints call the man to read: with the tag over him, and without it. */
   key: { tagged: string; read: string; rpo: string };
-  hints: { read: string; rpo: string; liveRead: string; liveRpo: string };
+  hints: { read: string; rpo: string; liveRead: string; liveRpo: string; screen: string; liveScreen: string; wide: string; shot: string; liveShot: string; reverseWait: string };
 }
 
 export const OPTION_CUE: OptionCueConfig = {
@@ -41,6 +41,12 @@ export const OPTION_CUE: OptionCueConfig = {
     rpo: 'Tap HIKE · watch {key} · he comes up: tap a dot to throw · he drops: let it go',
     liveRead: 'He crashes: push the stick · he waits: hands off',
     liveRpo: 'He comes up: tap a dot · he drops: hands off',
+    screen: 'Tap HIKE · let the rush come · tap the dot behind the line',
+    liveScreen: 'Wait for the blockers · tap the dot behind the line',
+    wide: 'Tap HIKE · the receiver takes it · then steer with the run stick',
+    shot: 'Tap HIKE · watch the safeties at the fake · they come up: throw it over them',
+    liveShot: 'Safeties up: over the top · safeties back: the man underneath',
+    reverseWait: 'He hands it on · the receiver is yours to steer',
   },
 };
 
@@ -64,12 +70,22 @@ export function optionCue(state: PlayState, config: ResolvedConfig, guide: numbe
   return { id: o.keyId, text: o.plan === 'sit' ? c.give : o.kind === 'read' ? c.keep : c.throwIt, go: true };
 }
 
-/** The hint for an option play lined up or live at a guide opacity (`null`: the screen's own). */
-export function optionHint(state: PlayState, guide: number, c: OptionCueConfig = OPTION_CUE): string | null {
+/** The hint for an added play lined up or live at a guide opacity (`null`: the screen's own). */
+export function pbHint(state: PlayState, config: ResolvedConfig, guide: number, c: OptionCueConfig = OPTION_CUE): string | null {
+  if (screenOf(state, config)) return state.phase === 'presnap' ? c.hints.screen : c.hints.liveScreen;
+  if (wideOf(state, config)) return state.phase === 'presnap' ? c.hints.wide : wideOf(state, config)!.reverse && state.wide?.gotMs === null ? c.hints.reverseWait : null;
+  if (isShot(state, config)) return state.phase === 'presnap' ? c.hints.shot : c.hints.liveShot;
   const o = optionCallOf(state);
   if (!o) return null;
   if (state.phase !== 'presnap') return o.kind === 'read' ? c.hints.liveRead : c.hints.liveRpo;
   return (o.kind === 'read' ? c.hints.read : c.hints.rpo).replace('{key}', guide < c.cueFrom ? c.key[o.kind] : c.key.tagged);
+}
+
+/** The run whose hole the guide marks: the call's own, the one an option may give, or a reverse's second half. */
+export function guidedRun(state: PlayState, config: ResolvedConfig): { runId: string; dir: 1 | -1 } | undefined {
+  const call = state.call.type === 'run' ? state.call : optionCallOf(state);
+  const reverse = call && wideOf(state, config)?.reverse;
+  return call && reverse && state.call.type === 'run' && state.call.wideId ? { runId: reverse, dir: call.dir === 1 ? -1 : 1 } : call;
 }
 
 /** How much help a play's level gives: an RPO only as much as the harder of your two settings. */

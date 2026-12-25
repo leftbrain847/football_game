@@ -10,7 +10,7 @@ import { contactYds } from '../collide';
 import { diskParams } from '../diskParams';
 import { compareIds, diskOf, isReceiver, type LineState, type PlayState, type Stone } from '../state';
 import type { SteerCommand } from '../steering';
-import { isEdge, sideOf } from './ol_pocket';
+import { isEdge, nobodyHas, sideOf } from './ol_pocket';
 
 export const chipsOn = (config: ResolvedConfig): boolean => config.next.ol.enabled && config.next.ol.chip.enabled;
 
@@ -19,9 +19,11 @@ export function callChips(state: PlayState, config: ResolvedConfig, diffOf: (r: 
   const C = config.next.ol.chip;
   const line = state.line;
   if (!chipsOn(config) || !line || line.mode !== 'pass' || state.call.type !== 'pass' || state.call.fake) return state;
+  // A rusher nobody has: the back is needed for him (`next.ol.pickup`), not for a chip.
+  const short = config.next.ol.pickup.enabled && line.rushers.some((id) => nobodyHas({ id }, line));
   const early = new Set(state.qb.progression.slice(0, C.keepReads));
   const free = state.disks
-    .filter((d) => isReceiver(d) && d.path?.kind === 'route' && !early.has(d.id) && (C.roles as string[]).includes(d.role))
+    .filter((d) => isReceiver(d) && d.path?.kind === 'route' && !early.has(d.id) && (C.roles as string[]).includes(d.role) && !(short && d.role === 'RB'))
     .sort((a, b) => (C.roles as string[]).indexOf(a.role) - (C.roles as string[]).indexOf(b.role) || compareIds(a.id, b.id));
   const needs: { r: Stone; diff: number }[] = [];
   for (const id of line.rushers) {

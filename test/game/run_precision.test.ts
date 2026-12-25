@@ -32,6 +32,9 @@ describe('run precision: a touchdown on forward progress', () => {
     expect(td(108.7 + C.progressTd.aheadYds / 2)).toEqual([]);
     expect(td(110, [{ type: 'catch', receiverId: 'rb', timeMs: 1000, yards: 20 }])).toEqual([]);
   });
+  it('a catch a tick earlier, drawn in the same late frame, does not cancel the pile', () => {
+    expect(td(110, [{ type: 'catch', receiverId: 'rb', timeMs: 950, yards: 20 }])).toHaveLength(1);
+  });
 });
 
 describe('run precision: the ball shows the spot at the next line-up', () => {

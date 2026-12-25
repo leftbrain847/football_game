@@ -1,7 +1,11 @@
 import type { ResolvedConfig } from '../config/game';
+import type { PbPlayDef } from '../config/next/pb';
 import type { PlayDef, ReceiverSlot } from '../config/plays';
 import type { PlayerInput } from './inputs';
+import { qbPlays } from './next/mq_runs';
 import { bookOf, expandOption } from './next/pb_option';
+import { screenCallOf } from './next/pb_screen';
+import { expandWide } from './next/pb_wide';
 import { compareIds, isReceiver, type PlayCall, type PlayState, type Stone } from './state';
 
 /** Where each receiver lines up (see `ReceiverSlot`): receiver id → slot. Flipped (`mirror`), `X` and `Z` trade sides. */
@@ -34,7 +38,7 @@ export function strongSideOf(state: Pick<PlayState, 'disks' | 'spotX' | 'mirror'
 }
 
 /** A playbook entry by id. */
-export const playDefOf = (config: ResolvedConfig, playId: string): PlayDef | undefined => bookOf(config).find((p) => p.id === playId);
+export const playDefOf = (config: ResolvedConfig, playId: string): PlayDef | undefined => bookOf(config).find((p) => p.id === playId) ?? qbPlays(config).find((p) => p.id === playId);
 
 /**
  * What calling a playbook play means, as the pre-snap inputs it stands for
@@ -45,7 +49,7 @@ export function expandPlay(state: PlayState, playId: string, config: ResolvedCon
   const def = playDefOf(config, playId);
   if (!def) return null;
   const strong = strongSideOf(state);
-  const option = expandOption(state, def, slotsOf(state), strong);
+  const option = expandOption(state, def, slotsOf(state), strong) ?? expandWide(def, slotsOf(state), strong);
   if (option) return option;
   if (def.type === 'run') {
     const dir = def.side === 'strong' ? strong : strong === 1 ? -1 : 1;
@@ -62,6 +66,6 @@ export function expandPlay(state: PlayState, playId: string, config: ResolvedCon
   const boot = (toStrong: boolean) => ((toStrong ? drawnStrong : -drawnStrong) === 1 ? 'bootRight' : 'bootLeft');
   const slide = def.qbSlideId === 'bootWeak' ? boot(false) : def.qbSlideId === 'bootStrong' ? boot(true) : def.qbSlideId;
   inputs.push({ type: 'setQbSlide', slideId: slide });
-  const call: PlayCall = def.fake ? { type: 'pass', fake: { runId: def.fake.runId, dir: strong } } : { type: 'pass' };
+  const call: PlayCall = { type: 'pass', ...(def.fake ? { fake: { runId: def.fake.runId, dir: strong } } : {}), ...screenCallOf(state, (def as PbPlayDef).screen, slots, strong) };
   return { inputs, call };
 }

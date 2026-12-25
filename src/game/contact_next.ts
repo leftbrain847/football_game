@@ -15,6 +15,12 @@ export { DEFAULT_CONTACT_NEXT, type ContactNextConfig } from './contact_next_con
 export const withNextContacts = (on: boolean, c: ContactPickConfig = DEFAULT_CONTACT_PICK): ContactPickConfig =>
   ({ ...c, next: { ...(c.next ?? DEFAULT_CONTACT_NEXT), enabled: on } });
 
+/** All of lane AN on or off: the contacts, and the get-ups and celebrations after the whistle. */
+export const withNextWhistle = (on: boolean, c: ContactPickConfig = DEFAULT_CONTACT_PICK): ContactPickConfig => {
+  const p = withNextContacts(on, c);
+  return { ...p, next: { ...p.next!, whistle: { ...p.next!.whistle, enabled: on } } };
+};
+
 /** Beaten men: defender id → sim ms until which he is out of the play. */
 export type BeatenMemory = Record<string, number>;
 
@@ -61,8 +67,9 @@ function gangUp(k: Contact, view: View, by: ReadonlyMap<string, ContactBody>, c:
   const out: Contact = { ...k };
   const hit = impactOf(was(a), car, c.yardM);
   // A sack is a big hit only off a real run at him, which the two speeds already ask; a dive never is.
-  if (!k.dive && hit.closing >= N.hitMps && hit.own >= N.hitMinMps) out.hit = true;
-  const event = view.events.find((e) => e.type === 'tackle' && e.carrierId === k.bId) as { helperIds?: readonly string[] } | undefined;
+  const event = view.events.find((e) => e.type === 'tackle' && e.carrierId === k.bId) as { helperIds?: readonly string[]; hit?: number } | undefined;
+  // Lane TK says which tackles were big hits (`hit`, how hard); without it, the speeds do.
+  if (!k.dive && (event?.hit !== undefined || (hit.closing >= N.hitMps && hit.own >= N.hitMinMps))) out.hit = true;
   const free = (p: ContactBody) =>
     p.side === 'defense' && !taken.has(p.id) && !ctx.busy?.has(p.id) && !((ctx.beaten?.[p.id] ?? 0) > view.timeMs) &&
     p.action !== 'engaged' && p.action !== 'down' && p.action !== 'stance';

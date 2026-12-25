@@ -27,6 +27,9 @@ import { FREE_CAM_WORDS, freeCamHands } from './free_cam';
 import { looksOf } from './looks';
 import './game.css';
 import './replay3d.css';
+import { drawHas } from '../../game/next/drawing';
+import { loadNext } from './next/panel';
+import { carrierZoom, zoomShot, zoomStep } from '../../game/next/bz_draw';
 
 export interface Replay3dOptions {
   /** The game's Next gameplay master switch: tackles drawn as the field drew them (lane AN). */
@@ -137,6 +140,7 @@ export function openReplay3d(reel: ReplayReel, o: Replay3dOptions): () => void {
   const field = new FieldPlay(venue.scene, STAND_IN_KIT, sides, ['home', 'away'], size, yardM, field0.endZoneYds);
   // Every new figure's detail levels go up to the GPU as he is built, so a level switch later never stalls (FieldPlay.prewarmLevels).
   field.warmDraw = () => venue.drawOffscreen();
+  field.setMovement(drawHas(loadNext(readStore()), 'mo'));
   field.setNextContacts(!!o.nextContacts);
   field.setLook(look);
   field.setSolid(lookPaint(look, null, [o.home.palette, o.away.palette]));
@@ -156,6 +160,7 @@ export function openReplay3d(reel: ReplayReel, o: Replay3dOptions): () => void {
   let pendingKit: { kit: PlayerKit; teams: [unknown, unknown] } | null = null;
   // Until the real players are in (or `kitWaitMs` passed), the lead-in holds: the first look is the real thing.
   let waiting = o.realPlayers !== false;
+  field.everySize = reel.config.next.bz.enabled;
   const lineUp = (): void => {
     field.setPlay(reel.views[reel.start]!, reel.offense, reel.numbers, reel.bodies, looksOf(reel.players));
     rig.snap();
@@ -275,7 +280,7 @@ export function openReplay3d(reel: ReplayReel, o: Replay3dOptions): () => void {
   (window as unknown as { __replay?: unknown }).__replay = hooks;
 
   let last = performance.now();
-  let raf = 0;
+  let raf = 0, bodyZoom = 1;
   function frame(now: number): void {
     if (stopped) return;
     const dtS = Math.min(0.1, Math.max(0, (now - last) / 1000));
@@ -292,7 +297,7 @@ export function openReplay3d(reel: ReplayReel, o: Replay3dOptions): () => void {
     venue.resize(w, h);
     field.frame(prevV, currV, at.alpha, simDt, {
       routes: [], snapMs, dots: [], snappedId: null, aim: null,
-      landing: curr.ball.status === 'inFlight' && curr.phase === 'live' ? curr.ball.to : null,
+      landing: curr.ball.status === 'inFlight' && !curr.loose && curr.phase === 'live' ? curr.ball.to : null,
       tints: {}, selectedId: null, carrierId: null, showTints: false,
       camera: venue.camera.position,
       lens: { fovDeg: venue.camera.fov, device: venue.device },
@@ -311,12 +316,14 @@ export function openReplay3d(reel: ReplayReel, o: Replay3dOptions): () => void {
       rigCfg.behind['back'] = shot0.behind.back;
       rigCfg.behind['height'] = shot0.behind.height;
     }
-    const shot = rig.update(shot0, simDt);
+    // Every body size: the live camera's zoom on a very small or very big carrier (1 for everyone else).
+    bodyZoom = zoomStep(bodyZoom, field.everySize && curr.yac ? carrierZoom(reel.bodies[curr.yac.carrierId]?.heightIn) : 1, simDt);
+    const shot = zoomShot(rig.update(shot0, simDt), bodyZoom);
     // The close-up eases in from the TV shot and back out; off (the default) the shot is the rig's, untouched.
     closeBlend = blendStep(closeBlend, closeOn && !closing, dtS, DEFAULT_CLOSE.easeS);
     const stand = closeBlend > 0.001 && focusId ? field.standOf(focusId) : null;
     // The shot to draw: the rig's, eased toward the close-up, then turned and zoomed by the player's free camera.
-    const k = stand ? closeBlend : 0, c = stand ? closeShot(stand) : shot;
+    const k = stand ? closeBlend : 0, c = stand ? closeShot(stand, DEFAULT_CLOSE, field.heightOf(focusId!)) : shot;
     const mix = (a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }) => ({ x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, z: a.z + (b.z - a.z) * k });
     // A followed man (the dev clip page's): the whole shot slides so its look point is on him.
     const on = followId === 'ball' ? field.ballAt() : followId ? field.standOf(followId) : null;

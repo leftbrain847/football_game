@@ -25,7 +25,7 @@ function frozen(cfg: ResolvedConfig, assignments: Record<string, Assignment>, me
     }),
   };
 }
-const planOf = (s: PlayState, men: R[], cfg = on): ZonePlan => planZones(s, { timeMs: s.timeMs, offense: men, ball: s.ball }, s.defense.assignments!, 0, cfg)!;
+const planOf = (s: PlayState, men: R[], cfg = on): ZonePlan => planZones(s, { timeMs: s.timeMs, offense: men, ball: s.ball }, s.defense.assignments!, { timeMs: s.timeMs, offense: men, ball: s.ball }, cfg)!;
 /** Where he is steered: the point, seen from where he stands. */
 const steer = (s: PlayState, id: string, cfg = on): Vec => {
   const c = coverageDefense.commands(s, cfg).commands[id]!;
@@ -55,7 +55,7 @@ describe('underneath zones', () => {
   it('passes a crosser off to the next zone, and does not trade him back and forth in between', () => {
     const owner = (x: number, had?: string) => {
       const men = [crosser(x)];
-      const p = planOf(frozen(on, two, men, had ? { has: { [had]: 'o1' }, carry: [] } : undefined), men);
+      const p = planOf(frozen(on, two, men, had ? { has: { [had]: 'o1' }, carry: [], looks: [], jump: {}, lean: {} } : undefined), men);
       return p.has.get('d4') ? 'd4' : p.has.get('d5') ? 'd5' : null;
     };
     expect(owner(12, 'd4')).toBe('d4');
@@ -93,11 +93,27 @@ describe('underneath zones', () => {
     const alone = frozen(on, { d4: zone(26, los + 6) }, men);
     expect(planOf(alone, men).has.get('d4')).toBe('o3');
     // A man a person steers gets nobody, so his teammates cover for him.
-    const steered = planZones(s, { timeMs: s.timeMs, offense: men, ball: s.ball }, s.defense.assignments!, 0, on, (id) => id === 'd9')!;
+    const steered = planZones(s, { timeMs: s.timeMs, offense: men, ball: s.ball }, s.defense.assignments!, { timeMs: s.timeMs, offense: men, ball: s.ball }, on, (id) => id === 'd9')!;
     expect(steered.has.has('d9')).toBe(false);
     expect([...steered.has.values()]).not.toContain(undefined);
     // With a third deep zone in the middle there is nothing to carry.
     expect(planOf(frozen(on, { ...cover2, d8: zone(27, los + 15, true) }, men), men).carry.size).toBe(0);
+  });
+
+  it('lets a vertical go once he is well past everybody underneath, but not with the throw up, nor with nobody deep', () => {
+    const end = los + on.defense.zone.underneathDepthYds + on.defense.zone.carryYds + on.next.cv.match.carryToYds;
+    const wide: R[] = [{ id: 'o1', pos: { x: 6, y: los + 14 }, vel: { x: 0, y: 8 } }, { id: 'o2', pos: { x: 47, y: los + 14 }, vel: { x: 0, y: 8 } }];
+    const has = (y: number, two = true, up = false): string | null | undefined => {
+      const men: R[] = [...wide, { id: 'o3', pos: { x: 27, y }, vel: { x: 0, y: 8 } }];
+      const at: Record<string, Assignment> = { d4: zone(26, los + 6), ...(two ? { d9: zone(14, los + 15, true), d10: zone(39, los + 15, true) } : {}) };
+      const s0 = frozen(on, at, men, { has: { d4: 'o3', d9: 'o1', d10: 'o2' }, carry: ['o3'], looks: [], jump: {}, lean: {} });
+      const s: PlayState = up ? { ...s0, ball: { status: 'inFlight', from: { x: 27, y: los - 6 }, to: { x: 27, y: y + 10 }, targetId: 'o3', style: 'touch', lateral: null, launchMs: s0.timeMs - 200, arriveMs: s0.timeMs + 900 } } : s0;
+      return planOf(s, men).has.get('d4');
+    };
+    expect(has(end - 1)).toBe('o3');
+    expect(has(end + 1)).toBeNull();
+    expect(has(end + 1, true, true)).toBe('o3');
+    expect(has(end + 1, false)).toBe('o3');
   });
 
   it('comes down on a man in the flat only with no route coming in behind him', () => {
@@ -114,6 +130,15 @@ describe('underneath zones', () => {
 });
 
 describe('deep zones', () => {
+  it('do not back up past the end line', () => {
+    const end = on.sport.field.lengthYds + 2 * on.sport.field.endZoneYds;
+    const men: R[] = [{ id: 'o1', pos: { x: 30, y: end - 12 }, vel: { x: 0, y: 9 } }];
+    const s = frozen(on, { d9: zone(33, end - 14, true) }, men);
+    // Where his steering settles: his spot plus the pull toward it, the receiver's own run left out of it.
+    const d = s.disks.find((x) => x.id === 'd9')!;
+    expect(d.pos.y + steer(s, 'd9').y / on.defense.trackGainPerS).toBeLessThanOrEqual(end - on.next.cv.match.endLineYds + 1e-6);
+  });
+
   it('stay on top of a deep crosser, who used to run past a safety standing on his landmark', () => {
     const crosser: R[] = [{ id: 'o1', pos: { x: 30, y: los + 14 }, vel: { x: 6, y: 6 } }];
     const at = { d9: zone(37, los + 15, true) };
@@ -129,7 +154,7 @@ describe('deep zones', () => {
       { id: 'o3', pos: { x: 27, y: los + 18 }, vel: { x: 0, y: 8 } },
     ];
     const at = { d4: zone(26, los + 6), d9: zone(14, los + 15, true), d10: zone(39, los + 15, true) };
-    const s = frozen(on, at, men, { has: { d4: 'o3' }, carry: ['o3'] });
+    const s = frozen(on, at, men, { has: { d4: 'o3' }, carry: ['o3'], looks: [], jump: {}, lean: {} });
     const p = planOf(s, men);
     // The linebacker keeps running with him...
     expect(p.has.get('d4')).toBe('o3');

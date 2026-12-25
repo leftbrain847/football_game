@@ -8,11 +8,17 @@ import { isReceiverRole } from '../config/disk';
 import { dutiesOf, watchTargetOf } from '../sim/duties';
 import { diskParams } from '../sim/diskParams';
 import { observedAt } from '../sim/observe';
+import { pumpBite } from '../sim/next/qb_pump_bite';
 import { techniquesOf, type CoverageType } from '../config/defense';
 import { compareIds, diskOf, isActiveDefender, type Assignment, type Stone, type Observation, type PlayState } from '../sim/state';
 import type { SteerCommand } from '../sim/steering';
+import { manAlign, manSpot, pressOn, trailReactMs } from '../sim/next/mn_press';
+import { plasterBall, plasterCushion, plasterOn } from '../sim/next/mn_adjust';
+import { ridesHisMan } from '../sim/next/mn_recover';
 import type { DefensePolicy } from './defensePolicy';
-import { planZones, zoneCommand, type ZonePlan } from '../sim/next/cv_match';
+import { preSnapSpot, readDelay } from '../sim/next/ps_line';
+import { planZones, zoneBreak, zoneCommand, type ZonePlan } from '../sim/next/cv_match';
+import { eyesOn } from '../sim/next/cv_eyes';
 
 type Seen = Observation['offense'][number];
 
@@ -343,27 +349,65 @@ export function carryDeep(state: PlayState, seen: Observation, assignments: Reco
   return out;
 }
 
+/** How this defender takes a throw: how late he sees it, and which balls he breaks on (one coming down within `rangeYds` of him, or in his deep lane). */
+export interface ThrowBreak {
+  reactMs: number;
+  rangeYds: number;
+  inLane(to: Vec): boolean;
+}
+
+export const throwBreak = (d: Stone, a: Assignment, lane: DeepLane | undefined, state: Pick<PlayState, 'losY'>, config: ResolvedConfig): ThrowBreak => {
+  const br = breakOf(d, a, lane, state, config);
+  return { reactMs: br.reactMs, rangeYds: br.rangeYds, inLane: (to) => inDeepLane(to, a, lane, state, config) };
+};
+
+/** His clock and range on a throw (`throwBreak`, without building one). */
+function breakOf(d: Stone, a: Assignment, lane: DeepLane | undefined, state: Pick<PlayState, 'losY'>, config: ResolvedConfig): { reactMs: number; rangeYds: number } {
+  const b = config.defense.ballBreak;
+  // A deep zone (whoever plays it) reads the throw like a deep defender.
+  // A poaching safety (`defense.poach`) reads the passer: he sees the throw as soon as an underneath zone does.
+  return a.type === 'zone' && a.deep ? { reactMs: poacher(a, lane, config) ? config.defense.poach.reactMs : b.deepReactMs, rangeYds: b.deepRangeYds } : (techniqueBreak(a, config) ?? ballBreakFor(d, state, config));
+}
+
+/**
+ * A deep zone with a lane (`zone.deepLane`) also breaks on any ball coming down in his lane past the underneath zones: it's his.
+ * (A ball led past the sideline counts where it crosses it: the widest lane runs to the sideline.)
+ */
+function inDeepLane(to: Vec, a: Assignment, lane: DeepLane | undefined, state: Pick<PlayState, 'losY'>, config: ResolvedConfig): boolean {
+  if (!lane || a.type !== 'zone' || !a.deep) return false;
+  const x = clamp(to.x, 0, config.sport.field.widthYds);
+  return x >= lane.lo && x <= lane.hi && to.y >= state.losY + config.defense.zone.underneathDepthYds;
+}
+
+// Lookups by id of their own, so the loop over the defenders (every tick) builds no closure over the man it is on.
+const seenAt = (seen: Observation, id: string): Vec | undefined => seen.offense.find((o) => o.id === id)?.pos;
+const passerSpot = (state: PlayState): Vec | undefined => state.disks.find((o) => o.side === 'offense' && o.role === 'QB')?.pos;
+/** Plastering: the receiver he took, where he sees him now, over the top of him. */
+function plasterTrack(d: Stone, receiverId: string, deep: boolean, seen: Observation, state: PlayState, speed: number, config: ResolvedConfig): SteerCommand {
+  const r = seen.offense.find((o) => o.id === receiverId)!, p = reckon(r, seen, state, config);
+  return track(d, { x: p.x, y: p.y + plasterCushion(deep, config) }, r.vel, speed, config);
+}
+
+/** On a run, still playing his pass job (`run.secondaryReadMs`): the secondary, and anyone in a deep zone. */
+export const stillReadingRun = (d: Stone, a: Assignment | undefined, state: PlayState, config: ResolvedConfig): boolean =>
+  state.yac?.kind === 'run' && state.timeMs - (state.snapTimeMs ?? state.timeMs) < config.run.secondaryReadMs && d.job?.kind !== 'pressure' && (!config.run.front.includes(d.role as never) || (a?.type === 'zone' && !!a.deep));
+
 function liveCommand(d: Stone, a: Assignment, seen: Observation, state: PlayState, speed: number, config: ResolvedConfig, match?: UnderneathMatch, lane?: DeepLane, carry?: { mine: string | undefined; others: ReadonlySet<string> }, plan?: ZonePlan | null): SteerCommand {
   // A catch is as obvious as a throw: each defender sees it on his ball-reaction clock, not the slower read of routes.
   // A run: the secondary, and anyone playing a deep zone (Tampa's Mike), plays pass until it reads run (`run.secondaryReadMs`).
-  const readingRun = state.yac?.kind === 'run' && state.timeMs - (state.snapTimeMs ?? state.timeMs) < config.run.secondaryReadMs && (!config.run.front.includes(d.role as never) || (a.type === 'zone' && !!a.deep));
+  const readingRun = stillReadingRun(d, a, state, config);
   const range = config.defense.pursuitRangeYds;
   const carrier = state.yac && range !== null ? state.disks.find((o) => o.id === state.yac?.carrierId) : undefined;
   if (carrier && range !== null && distance(d.pos, carrier.pos) > range) return { type: 'seek', point: { x: carrier.pos.x, y: d.home.y }, speed, arrive: true };
   if (state.yac && !readingRun) return pursue(d, observedAt(state, ballBreakFor(d, state, config).reactMs), state.yac.carrierId, speed, config);
   // Each defender sees the throw on its own clock: underneath ones read the QB, deep ones are later but range further.
-  const b = config.defense.ballBreak;
-  // A deep zone (whoever plays it) reads the throw like a deep defender.
-  // A poaching safety (`defense.poach`) reads the passer: he sees the throw as soon as an underneath zone does.
-  const br = a.type === 'zone' && a.deep ? { reactMs: poacher(a, lane, config) ? config.defense.poach.reactMs : b.deepReactMs, rangeYds: b.deepRangeYds } : (techniqueBreak(a, config) ?? ballBreakFor(d, state, config));
-  const ball = observedAt(state, br.reactMs).ball;
-  // A deep zone with a lane (`zone.deepLane`) also breaks on any ball coming down in his lane past the underneath zones: it's his.
-  // (A ball led past the sideline counts where it crosses it: the widest lane runs to the sideline.)
-  const inLane = (to: Vec): boolean => {
-    const x = clamp(to.x, 0, config.sport.field.widthYds);
-    return !!lane && a.type === 'zone' && !!a.deep && x >= lane.lo && x <= lane.hi && to.y >= state.losY + config.defense.zone.underneathDepthYds;
-  };
-  if (ball.status === 'inFlight' && (distance(d.pos, ball.to) <= br.rangeYds || inLane(ball.to))) {
+  const br = breakOf(d, a, lane, state, config);
+  const ball = observedAt(state, a.type === 'man' ? trailReactMs(d, br.reactMs, state, config) : br.reactMs).ball;
+  // Next gameplay: a zone man reading the passer breaks on his own clock (`next.cv.eyes`, sim/next/cv_eyes.ts).
+  const reads = !!plan && eyesOn(config) && a.type === 'zone' && !(a.deep && poacher(a, lane, config));
+  const broke = reads && a.type === 'zone' ? zoneBreak(d, a, throwBreak(d, a, lane, state, config).inLane, state, speed, config) : null;
+  if (broke) return broke;
+  if (!reads && ball.status === 'inFlight' && (distance(d.pos, ball.to) <= br.rangeYds || inDeepLane(ball.to, a, lane, state, config)) && !ridesHisMan(d, a, ball, state, config)) {
     return { type: 'seek', point: ball.to, speed, arrive: config.defense.ballBreak.arrive };
   }
   if (a.type === 'man') {
@@ -373,6 +417,9 @@ function liveCommand(d: Stone, a: Assignment, seen: Observation, state: PlayStat
     const m = config.defense.man;
     // Keep the cushion, but don't come downhill to it: hold depth until the receiver eats it up; then run with him.
     const y = Math.min(p.y + Math.max(m.cushionYds, m.maxCushionYds), Math.max(p.y + m.cushionYds, d.pos.y));
+    // Next gameplay (`next.mn.press`): press, leverage and trail; null = as below.
+    const next = manSpot(d, p, r.vel, y, speed, state, config);
+    if (next) return track(d, next.spot, next.vel, speed, config);
     return track(d, { x: inside(p.x, m.leverageYds, state), y }, r.vel, speed, config);
   }
   // Next gameplay, zones that match (`next.cv`, sim/next/cv_match.ts). A poaching safety keeps his own rules.
@@ -505,7 +552,8 @@ function tellOf(state: PlayState, view: Observation, shown: Record<string, Assig
 function bitten(d: Stone, state: PlayState, config: ResolvedConfig, boxId: string | undefined): boolean {
   if (state.call.type !== 'pass' || state.ball.status !== 'held' || state.yac) return false;
   const fake = d.role === 'LB' && state.call.fake ? config.plays.biteMs : 0;
-  const blitz = boxId !== undefined && (d.role === 'LB' || d.id === boxId) ? config.defense.runBlitz.biteMs : 0;
+  // Given a job at the line (`next.ps`), a run blitz's men do that instead; a fake still fools him.
+  const blitz = !d.job && boxId !== undefined && (d.role === 'LB' || d.id === boxId) ? config.defense.runBlitz.biteMs : 0;
   const ms = Math.max(fake, blitz);
   if (ms <= 0) return false;
   const elapsed = state.timeMs - (state.snapTimeMs ?? state.timeMs);
@@ -539,7 +587,7 @@ export const coverageDefense: DefensePolicy = {
     const views = new Map<number, Observation>();
     const live = state.phase === 'live';
     const viewOf = (d: Stone): Observation => {
-      const delay = reactionDelayOf(d, config);
+      const delay = readDelay(d, reactionDelayOf(d, config), state, config);
       let v = views.get(delay);
       if (!v) views.set(delay, (v = eligibleAt(delay)));
       return v;
@@ -554,22 +602,44 @@ export const coverageDefense: DefensePolicy = {
     // Pattern matching underneath: the receivers shared out once for the whole unit (as the slowest common read sees them).
     const matched = live && config.defense.match.enabled ? matchUnderneath(state, view, assignments, config) : null;
     const shift = matched ? launchShiftOf(state, view, config) : 0;
-    const plan = live && !state.yac && state.call.type === 'pass' && config.next.cv.enabled ? planZones(state, view, assignments, launchShiftOf(state, view, config), config, steered) : null;
+    const plan = live && !state.yac && state.call.type === 'pass' && config.next.cv.enabled ? planZones(state, view, assignments, observedAt(state, config.defense.reactionDelayMs), config, steered) : null;
     const lanes = live ? deepLanes(state, assignments, config) : null;
     const carried = lanes ? carryDeep(state, view, assignments, lanes, config) : null;
+    // The scramble drill's answer (`next.mn.adjust.plaster`): zone defenders take the men working back to a loose passer.
+    const plaster = live && state.scrambleDrill ? plasterOn(state, config) : null;
     const carriedIds = new Set(carried?.values() ?? []);
     // A run blitz: the box safety (`defense.runBlitz`), who bites with the linebackers on a pass.
     const boxId = live ? boxSafetyOf(state, config)?.id : undefined;
     for (const d of state.disks) {
       if (d.side !== 'defense' || steered?.(d.id)) continue;
       const a = assignments[d.id];
+      // Walked up before the snap (`next.ps`): showing blitz, or a blitzer's tell.
+      const up = live ? null : preSnapSpot(d, state, () => rushersOf(state, config), config, a?.type === 'zone');
       const speed = diskParams(config, d).maxSpeed * config.defense.speedMultiplier * (rotating ? disguise.rotationSpeed : 1);
-      if (!a) {
+      const rally = live && state.scrambleDrill ? plasterBall(d, observedAt(state, ballBreakFor(d, state, config).reactMs).ball, state, config) : null;
+      if (up) {
+        commands[d.id] = { type: 'seek', point: up, speed, arrive: true };
+      } else if (!a && live && d.job?.kind === 'pressure' && state.call.type === 'run' && !state.yac) {
+        // Told at the line to come (`next.ps`), and it's a run: he comes from the snap, at the passer's spot, not only once the back has it.
+        commands[d.id] = { type: 'seek', point: passerSpot(state) ?? d.pos, speed, arrive: false };
+      } else if (!a) {
         // Rushers (the trenches steer them while the passer has the ball): afterwards they play the ball where they are.
         commands[d.id] = live ? liveCommand(d, { type: 'zone', landmark: d.pos }, viewOf(d), state, speed, config) : { type: 'seek', point: d.home, speed, arrive: true };
       } else if (live && bitten(d, state, config, boxId)) {
         commands[d.id] = { type: 'seek', point: biteSpot(d, state, config), speed, arrive: true };
+      } else if (live && plaster?.has(d.id)) {
+        // Where he sees him now, on his own clock.
+        const cmd = plasterTrack(d, plaster.get(d.id)!.id, a.type === 'zone' && !!a.deep, viewOf(d), state, speed, config);
+        commands[d.id] = cmd.type === 'seek' && config.defense.plant ? { ...cmd, plant: true } : cmd;
+      } else if (rally) {
+        commands[d.id] = { type: 'seek', point: rally, speed, arrive: config.defense.ballBreak.arrive, ...(config.defense.plant ? { plant: true } : {}) };
       } else if (live) {
+        // He bit on a pump fake (`next.qb`).
+        const bit = pumpBite(d, a, state, speed, config);
+        if (bit) {
+          commands[d.id] = bit.type === 'seek' && config.defense.plant ? { ...bit, plant: true } : bit;
+          continue;
+        }
         const m = matched?.has(d.id) ? { receiverId: matched.get(d.id) ?? null, shift } : undefined;
         const mine = carried?.get(d.id);
         const cmd = liveCommand(d, a, viewOf(d), state, speed, config, m, lanes?.get(d.id), carried ? { mine, others: mine ? new Set([...carriedIds].filter((id) => id !== mine)) : carriedIds } : undefined, plan);
@@ -578,7 +648,8 @@ export const coverageDefense: DefensePolicy = {
       } else {
         const shownX = alignX(d, a, view, config);
         const x = tell?.id === d.id ? shownX + (tell.x - shownX) * disguise.tell : shownX;
-        commands[d.id] = { type: 'seek', point: { x, y: d.home.y }, speed, arrive: true };
+        const up = pressOn(config) && a.type === 'man' && tell?.id !== d.id ? manAlign(d, a, seenAt(view, a.targetId), state, config) : null;
+        commands[d.id] = { type: 'seek', point: up ?? { x, y: d.home.y }, speed, arrive: true };
       }
     }
     return { commands, memory: { assignments: live ? assignments : null, look: state.defense.look, ...(plan ? { cv: plan.memory } : {}) } };

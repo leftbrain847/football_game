@@ -6,14 +6,17 @@ import type { Vec } from '../math/vec';
 import { diskParams } from './diskParams';
 import { ratingDelta } from './ratings';
 import { speedShare, weightEdgeUnits } from './body';
+import { shoveScale, sizedHurdle } from './next/bz_size';
 import type { ActiveMove, CarrierMoves, MoveOutcome, PlayState, SimEvent, Stone } from './state';
 import { diskOf } from './state';
 import type { SteerCommand } from './steering';
 import { engagementOf, lineActive } from './trenches';
 import { carrierDown, tackleReach } from './yac';
-import { gripAllows, gripMoveFactor } from './next/tk_grip';
 import { canChain, chainOdds, chainSpec, holdMove, noteMove } from './next/bc_chain';
+import { reachFumble, reachOf, reachReady, startReach } from './next/bc_reach';
 import { stumbleFumbleFactor, stumbleOf, stumbleTackleFactor } from './next/bc_stumble';
+import { gripAllows, gripMoveFactor } from './next/tk_grip';
+import { missStun, shiftyCooldown } from './next/st_stars';
 
 /**
  * Ball-carrier moves (`config.moves`). A `move` input starts one if someone is carrying the ball, it's off cooldown
@@ -111,7 +114,8 @@ export function moveChance(spec: MoveSpec, carrier: Stone, tackler: Stone, threa
   }
   for (const [k, w] of Object.entries(spec.carrier) as [keyof typeof spec.carrier, number][]) p += w * ratingDelta(carrier, k, r);
   for (const [k, w] of Object.entries(spec.tackler) as [keyof typeof spec.tackler, number][]) p -= w * ratingDelta(tackler, k, r);
-  return Math.max(spec.minChance, Math.min(spec.maxChance, p));
+  const chance = Math.max(spec.minChance, Math.min(spec.maxChance, p));
+  return kind === 'hurdle' ? sizedHurdle(chance, carrier, tackler, config) : chance;
 }
 
 /**
@@ -121,6 +125,9 @@ export function moveChance(spec: MoveSpec, carrier: Stone, tackler: Stone, threa
 export function canMove(state: PlayState, config: ResolvedConfig, kind?: MoveKind): boolean {
   const c = carrierOf(state);
   if (!c || state.phase !== 'live' || !config.moves.enabled || c.side !== 'offense' || !gripAllows(state.yac, kind, config)) return false;
+  // Next gameplay: a dive with the ball out can't be called back; close to a line this press may be one.
+  if (reachOf(state, c.id)) return false;
+  if (reachReady(state, kind, config)) return true;
   // Stumbling (next gameplay): no new move until he has his feet, but he can cover the ball.
   if (kind !== 'protect' && stumbleOf(state, c.id)) return false;
   const m = state.moves?.carrierId === c.id ? state.moves : undefined;
@@ -186,6 +193,7 @@ export function paceFactor(state: PlayState, d: Stone, config: ResolvedConfig): 
 /** A `move` input: start the move (one seeded roll if it works on a tackler). Ignored when `canMove` is false. */
 export function startMove(state: PlayState, kind: MoveKind, dir: -1 | 1 | undefined, config: ResolvedConfig): PlayState {
   if (!canMove(state, config, kind)) return state;
+  if (reachReady(state, kind, config)) return startReach(state, config);
   // Pressed before the move it follows is done (next gameplay): it waits its turn.
   const held = holdMove(state, kind, dir, config);
   if (held) return held;
@@ -219,14 +227,14 @@ export function startMove(state: PlayState, kind: MoveKind, dir: -1 | 1 | undefi
       outcome = roll.value < chance ? 'beat' : 'held';
     }
     // Beaten: out of it from now; the shove waits for the hit (`moveTick`).
-    if (outcome === 'beat' && tackler) disks = disks.map((d) => (d.id === tackler.id ? { ...d, stunUntilMs: now + spec.beatMs } : d));
+    if (outcome === 'beat' && tackler) disks = disks.map((d) => (d.id === tackler.id ? { ...d, stunUntilMs: now + spec.beatMs * missStun(d, config) } : d));
     if (outcome === 'held') exposed = { untilMs: now + spec.durationMs + spec.exposedMs, tackleFactor: spec.failTackleFactor, fumbleFactor: spec.fumbleFactor };
   }
   // The momentum cost.
   disks = disks.map((d) => (d.id === carrier.id && spec.speedKeep !== 1 ? { ...d, vel: { x: d.vel.x * spec.speedKeep, y: d.vel.y * spec.speedKeep } } : d));
   const hop = spec.hopYds > 0 && side !== 0 ? { hop: { yds: spec.hopYds * fresh, done: 0 } } : {};
   const active: ActiveMove = { kind, dir: side, outcome, defenderId, startMs: now, untilMs: now + spec.durationMs, axis, ...(outcome === 'beat' && spec.shoveYds > 0 ? { shove: true as const } : {}), ...hop };
-  const moves: CarrierMoves = { carrierId: carrier.id, stamina: Math.max(0, stamina - spec.cost), staminaMs: now, cooldownUntilMs: now + spec.cooldownMs, active, exposed };
+  const moves: CarrierMoves = { carrierId: carrier.id, stamina: Math.max(0, stamina - spec.cost), staminaMs: now, cooldownUntilMs: now + shiftyCooldown(state, carrier, outcome === 'beat' ? defenderId : null, spec, config), active, exposed };
   const moveEvent: SimEvent = { type: 'move', carrierId: carrier.id, move: kind, dir: side, outcome, defenderId, timing, timeMs: now };
   // A beaten tackler is a broken tackle too (once per defender per tick; no RNG).
   const beaten = outcome === 'beat' ? defenderId : null;
@@ -285,11 +293,11 @@ export function moveTackleFactor(state: PlayState, carrierId: string, config: Re
 /** Hook for fumbles (only read when `yac.fumbles.enabled`): protecting the ball lowers it; a risky move raises it. */
 export function moveFumbleFactor(state: PlayState, carrierId: string, config: ResolvedConfig): number {
   const m = state.moves, off = stumbleFumbleFactor(state, carrierId, config);
-  if (!m || m.carrierId !== carrierId) return off;
+  if (!m || m.carrierId !== carrierId) return reachFumble(state, carrierId, off, config);
   const a = activeMove(state);
   const own = a ? config.moves.moves[a.kind].fumbleFactor : 1;
   const exp = m.exposed && m.exposed.untilMs > state.timeMs ? m.exposed.fumbleFactor : 1;
-  return own * exp * off;
+  return reachFumble(state, carrierId, own * exp * off, config);
 }
 
 /**
@@ -307,7 +315,8 @@ function shoveTick(state: PlayState, c: Stone, a: ActiveMove, config: ResolvedCo
   const right = { x: a.axis.y, y: -a.axis.x };
   const side = right.x * away.x + right.y * away.y >= 0 ? 1 : -1;
   const dir = spec.shoveAside ? { x: right.x * side, y: right.y * side } : away;
-  const disks = state.disks.map((d) => (d.id === t.id ? { ...d, pos: { x: d.pos.x + dir.x * spec.shoveYds, y: d.pos.y + dir.y * spec.shoveYds } } : d));
+  const yds = spec.shoveYds * shoveScale(c, t, config);
+  const disks = state.disks.map((d) => (d.id === t.id ? { ...d, pos: { x: d.pos.x + dir.x * yds, y: d.pos.y + dir.y * yds } } : d));
   const { shove: _done, ...rest } = a;
   void _done;
   return { ...state, disks, moves: { ...state.moves!, active: rest } };

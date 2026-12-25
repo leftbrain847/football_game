@@ -47,6 +47,8 @@ export interface MotionPickConfig {
   catchHoldS: Record<string, number>;
   /** Where the catch clip starts, s in, by action: the hands are out at the ball (its reach peaks at 0.22 s). One-shots only (3d_engine has no `from` for an upper layer, so `catch_over` plays from its top). */
   catchFrom: Partial<Record<string, number>>;
+  /** When the hands are at the ball in each clip a man reaches with, s in (the engine's `handsOut`, feature `ct`): a late reach starts further in. */
+  reachAtS: Partial<Record<string, number>>;
   /**
    * The reach before the catch (the graphics pass, 2026-12-25: he stood arms down until the ball hit him, then the catch
    * clip popped in hands-out): the throw names its receiver and when it arrives, so this long before, s, he starts the
@@ -60,6 +62,10 @@ export interface MotionPickConfig {
   catchReadyGraceS: number;
   /** The drawn ball goes from his hands to the tuck over this, s (eased), as the carry's arm tucks it. */
   catchTuckS: number;
+  /** A pump fake: the throw's clip at this rate, cut off after `sec` (before its release), back to the ball at his chest. */
+  pump: { rate: number; sec: number };
+  /** Hands up at the line: the clip stops this far in (s), hands overhead, until they come down. */
+  handsHoldS: number;
   /**
    * Where the ball meets him (A2): at or above this height, yds off the turf, the catch is high (`catch_high`). Default
    * 1.6 yd (4.8 ft): about the top of the shoulders on a 6-foot player.
@@ -108,10 +114,14 @@ export const DEFAULT_MOTION_PICK: MotionPickConfig = {
   // catch_high and catch_low hold to their clips' secure marks (0.42 s and 0.45 s, the kit's `events.secure`).
   catchHoldS: { catch: 0.3, catch_over: 0.35, catch_high: 0.42, catch_low: 0.45 },
   catchFrom: { catch: 0.2 },
+  handsHoldS: 0.3,
+  reachAtS: { catch: 0.2, catch_high: 0.4, catch_low: 0.35 },
   idleRate: [0.8, 1.25],
   catchReadyS: 0.32,
   catchReadyGraceS: 0.12,
   catchTuckS: 0.15,
+  // The clip lets the ball go at 0.65 s: 0.45 s at 1.15 stops the arm at 0.52, elbow up and coming.
+  pump: { rate: 1.15, sec: 0.45 },
   throwFrom: 0.55,
   throwRate: 1,
   throwReadyS: 0.45,
@@ -123,6 +133,8 @@ export const DEFAULT_MOTION_PICK: MotionPickConfig = {
 
 /** The actions that hold the ball out in his hands (a catch, an interception), before he tucks it. */
 export const CATCH_ACTIONS: readonly string[] = ['catch', 'catch_over', 'catch_high', 'catch_low'];
+/** The clip for hands put out before the ball gets there (the engine's `handsOut` event). */
+const REACH_ACTIONS = { high: 'catch_high', low: 'catch_low', level: 'catch' } as const;
 
 /**
  * The passer's pocket actions (the graphics pass, 2026-12-25): he holds the ball in both hands at his chest through his
@@ -214,6 +226,9 @@ const CLIP_OF: Record<string, string> = {
 };
 const fallbackSec = 0.8;
 
+/** A chosen rush move's clip (`next.du`): the rip has a side; a bull locks up; a spin plays the swim until there is a rusher's spin. */
+export const rushAction = (move: string, dir?: -1 | 1): 'rush_rip' | 'rush_rip_l' | 'rush_swim' | 'block_engage' => (move === 'rip' ? (dir === -1 ? 'rush_rip_l' : 'rush_rip') : move === 'bull' ? 'block_engage' : 'rush_swim');
+
 export interface MotionInput {
   id: string;
   role: DiskRole;
@@ -248,14 +263,23 @@ export interface MotionPick {
   restart?: boolean;
   /** …starting this far into its clip, s. */
   from?: number;
+  /** Hands up at the line: played over the block's own pose (`BLOCK_POSES`), or nobody would see them. */
+  overBlock?: boolean;
 }
+
+/** Hands up at the line: the high catch's reach, held at the top (`handsHoldS`). */
+export const HANDS_UP = 'catch_high';
+
+/** What a pair locked in a block plays (3d_engine's `block` contact). */
+export const BLOCK_POSES: readonly string[] = ['block_lock'];
 
 /** A player's picker state: the one-shot holding, the last tick whose events were read, and whether he slid (he lies on his back once the play is dead). */
 export interface PickState {
-  cue: { action: string; untilMs: number; rate: number; from?: number; /** A wind-up before the throw: the throw takes it up. */ ready?: boolean } | null;
+  /** `reachMs`: he put his hands out for a pass then (`handsOut`), and this is that clip. */
+  cue: { action: string; untilMs: number; rate: number; from?: number; reachMs?: number; /** Hands up at the line: held overhead from here (ms) until `untilMs`. */ holdFromMs?: number; /** A wind-up before the throw: the throw takes it up. */ ready?: boolean } | null;
   tick: number;
   slid?: boolean;
-  /** Went down on his own out of a stumble (over the goal line nobody has the tackle): he stays on his front. */
+  /** Went down on his own, out of a stumble or a dive for the line (nobody may have the tackle): he stays on his front. */
   tripped?: boolean;
   /** The ball is on its way to him: when his reach starts and when the ball is due (sim ms). */
   ready?: { atMs: number; dueMs: number };
@@ -278,10 +302,10 @@ export function catchAction(i: MotionInput, c: MotionPickConfig): string {
 }
 
 /** The one-shot this player's events start, if any (the last that applies wins). */
-export function cueOf(i: MotionInput, c: MotionPickConfig): { action: string; rate: number; from?: number; holds?: boolean } | null {
-  let cue: { action: string; rate: number; from?: number; holds?: boolean } | null = null;
-  const set = (action: string, rate = 1, from?: number, holds?: boolean) => {
-    cue = { action, rate, ...(from ? { from } : {}), ...(holds ? { holds } : {}) };
+export function cueOf(i: MotionInput, c: MotionPickConfig): { action: string; rate: number; from?: number; holds?: boolean; forS?: number; reach?: boolean } | null {
+  let cue: { action: string; rate: number; from?: number; holds?: boolean; forS?: number; reach?: boolean } | null = null;
+  const set = (action: string, rate = 1, from?: number, holds?: boolean, forS?: number) => {
+    cue = { action, rate, ...(from ? { from } : {}), ...(holds ? { holds } : {}), ...(forS ? { forS } : {}) };
   };
   const setCatch = () => {
     const a = catchAction(i, c);
@@ -292,24 +316,46 @@ export function cueOf(i: MotionInput, c: MotionPickConfig): { action: string; ra
   const tripped = stumbleFall(i.events, i.id);
   for (const e of i.events) {
     switch (e.type) {
+      case 'pumpFake': if (i.role === 'QB' && i.side === 'offense') set('throw', c.pump.rate, 0, false, c.pump.sec); break; // the throw, stopped before the ball would go
       // The passer (the view shows his throw on the tick the ball leaves): the whip and the follow-through.
       case 'throw': if (i.role === 'QB' && i.side === 'offense' && i.action === 'throw') set('throw', c.throwRate, c.throwFrom); break;
       case 'handoff': if (e.fromId === i.id) set('handoff'); else if (e.toId === i.id) set('handoff_take'); break;
       case 'catch': if (e.receiverId === i.id) setCatch(); break;
       case 'interception': if (e.defenderId === i.id) setCatch(); break;
+      // Hands out before the ball gets there (feature `ct`): the clip runs on through the catch, or through the miss.
+      // A chest-high ball on the run keeps the runner's legs: that clip is the catch's own.
+      case 'handsOut': if (e.playerId === i.id && !(e.how === 'level' && i.speedMps > c.catchOnRunMps)) {
+        const a = REACH_ACTIONS[e.how], late = Math.max(0, (c.reachAtS[a] ?? 0) - e.leftMs / 1000);
+        cue = { action: a, rate: 1, reach: true, ...(late > 0 ? { from: late } : {}) };
+      } break;
       case 'jump': if (e.defenderId === i.id) set('catch_high'); break; // a jump isn't a catch: no hold
       // The defender the incomplete names broke the pass up (A4): the high reaction until a real swat clip (Lane C). No hold.
-      case 'incomplete': if (e.defenderId === i.id) set('catch_high'); break;
+      case 'incomplete': if (e.defenderId === i.id && !i.events.some((x) => x.type === 'bat' && x.defenderId === i.id)) set('catch_high'); break;
       case 'engage': if (e.blockerId === i.id) set('block_engage'); break;
-      case 'shed': if (e.rusherId === i.id) set('rush_rip'); break;
-      case 'rushMove': if (e.defenderId === i.id) set(e.made ? 'rush_swim' : 'rush_rip'); break;
-      case 'tackle': if (stumbleFall(i.events, e.carrierId)) break; if (e.tacklerId === i.id) set('tackle_wrap'); else if (e.carrierId === i.id) set('fall'); break;
+      // A shed by his own rush move keeps that move's clip (below).
+      case 'shed': if (e.rusherId === i.id && !i.events.some((x) => x.type === 'rushMove' && x.move !== undefined && x.defenderId === i.id)) set('rush_rip'); break;
+      // Hands at the line (`next.mn.press`): a jam or a draw locks both up for a beat; a receiver who slips it swims past the strike.
+      case 'press':
+        if (e.defenderId === i.id) set('block_engage');
+        else if (e.receiverId === i.id) set(e.outcome === 'beaten' ? 'rush_swim' : 'block_engage');
+        break;
+      case 'rushMove': if (e.defenderId === i.id) set(e.move !== undefined ? rushAction(e.move, e.dir) : e.made ? 'rush_swim' : 'rush_rip'); break;
+      // The hit that jars it loose (`next.bl`) is the tackle to show, not the one told once the offense has it back.
+      case 'looseBall': if (e.tacklerId === i.id) set('tackle_wrap'); else if (e.carrierId === i.id) set('fall'); break;
+      case 'tackle': if (stumbleFall(i.events, e.carrierId) || i.events.some((x) => x.type === 'fumble' && x.live)) break; if (e.tacklerId === i.id) set('tackle_wrap'); else if (e.carrierId === i.id) set('fall'); break;
       case 'sack': if (e.rusherId === i.id) set('tackle_wrap'); else if (e.qbId === i.id) set('fall'); break;
-      case 'dive': if (e.defenderId === i.id) set('tackle_dive'); break;
+      case 'dive': if (e.defenderId === i.id) set(e.how && e.made ? 'tackle_wrap' : 'tackle_dive'); break;
+      case 'bat': if (e.defenderId === i.id) set('catch_high'); break;
+      // Next gameplay: hands up in the throwing lane.
+      case 'handsUp': if (e.defenderId === i.id) set(HANDS_UP); break;
       case 'brokenTackle': if (e.defenderId === i.id && !beaten) set('fall'); break;
+      // A rusher the passer shook off goes down (`next.tk.sack`).
+      case 'shakeOff': if (e.defenderId === i.id) set('fall'); break;
       case 'touchdown': if (e.scorerId === i.id && !tripped) set('celebrate'); break;
       // Next gameplay: a change of pace froze him: he plants, caught flat-footed.
       case 'hesitate': if (e.defenderId === i.id && e.froze) set('cut'); break;
+      // Next gameplay: laid out with the ball for the line.
+      case 'reach': if (e.carrierId === i.id) set('tackle_dive'); break;
       // Next gameplay: knocked off balance he staggers to that side; going down on his own he falls on his front.
       case 'stumble': if (e.carrierId === i.id && e.phase !== 'recover') set(e.phase === 'fall' ? 'fall_forward' : e.side > 0 ? 'stumble' : 'stumble_l'); break;
       case 'move': {
@@ -364,17 +410,26 @@ export function loopOf(i: MotionInput, c: MotionPickConfig): MotionPick {
 /** One frame: read new events (once per tick), keep a holding one-shot, else the loop. */
 export function pickMotion(st: PickState, i: MotionInput, c: MotionPickConfig = DEFAULT_MOTION_PICK): { state: PickState; pick: MotionPick } {
   let cue = st.cue, fresh = false, slid = st.slid ?? false;
-  let tripped = (st.tripped ?? false) || (i.tick !== st.tick && stumbleFall(i.events, i.id));
+  let tripped = (st.tripped ?? false) || (i.tick !== st.tick && (stumbleFall(i.events, i.id) || i.events.some((e) => e.type === 'reach' && e.carrierId === i.id)));
   if (i.tick !== st.tick) {
     // He has his feet again: the stagger ends there and he runs on.
     if (cue && i.events.some((e) => e.type === 'stumble' && e.phase === 'recover' && e.carrierId === i.id)) cue = null;
-    const n = cueOf(i, c);
-    if (n) {
+    // A ball he bats finds his hands up already.
+    const n = cue?.holdFromMs !== undefined && i.events.some((e) => e.type === 'bat' && e.defenderId === i.id) ? null : cueOf(i, c);
+    // Hands up, then told to take it on the run: they come down and his legs carry on.
+    if (cue?.reachMs !== undefined && i.speedMps > c.catchOnRunMps && i.events.some((e) => e.type === 'handsOut' && e.playerId === i.id && e.how === 'level')) cue = null;
+    // Already reaching for it: the same clip goes on, to the mark where the ball is secure if it is his.
+    if (n && cue?.reachMs !== undefined && CATCH_ACTIONS.includes(n.action) && (!n.reach || n.action === cue.action)) {
+      if (n.holds) cue = { ...cue, untilMs: Math.max(i.timeMs + c.catchTuckS * 1000, cue.reachMs! + (c.catchHoldS[cue.action] ?? 0) * 1000) };
+    // Laid out over the goal line he doesn't leap up to celebrate.
+    } else if (n && !(tripped && n.action === 'celebrate')) {
       const from = n.from ?? 0, hold = n.holds ? c.catchHoldS[n.action] : undefined;
-      const lenS = hold ?? ((c.clipSec[CLIP_OF[n.action] ?? n.action] ?? fallbackSec) - from) / n.rate;
+      const lenS = n.forS ?? hold ?? ((c.clipSec[CLIP_OF[n.action] ?? n.action] ?? fallbackSec) - from) / n.rate;
       // His wind-up is already this throw: it plays on through the release (a restart would snap his arm back).
       const on = !!cue?.ready && cue.action === n.action;
-      cue = { action: n.action, rate: n.rate, untilMs: i.timeMs + lenS * 1000, ...(from && !on ? { from } : {}) };
+      cue = { action: n.action, rate: n.rate, untilMs: i.timeMs + lenS * 1000, ...(from && !on ? { from } : {}), ...(n.reach ? { reachMs: i.timeMs - from * 1000 } : {}) };
+      const up = i.events.find((e) => e.type === 'handsUp' && e.defenderId === i.id);
+      if (up?.type === 'handsUp' && n.action === HANDS_UP) cue = { ...cue, untilMs: up.untilMs, holdFromMs: i.timeMs + c.handsHoldS * 1000 };
       fresh = !on;
       slid = n.action === 'slide';
     }
@@ -405,7 +460,7 @@ export function pickMotion(st: PickState, i: MotionInput, c: MotionPickConfig = 
   if (i.action === 'stance') slid = tripped = false;
   let pick: MotionPick;
   if (cue) {
-    pick = { action: cue.action, speed: i.speedMps, rate: cue.rate };
+    pick = { action: cue.action, speed: i.speedMps, rate: cue.holdFromMs !== undefined && i.timeMs >= cue.holdFromMs && !i.dead ? 0 : cue.rate, ...(cue.holdFromMs !== undefined ? { overBlock: true } : {}) };
     if (fresh) {
       pick.restart = true;
       if (cue.from) pick.from = cue.from;
@@ -467,6 +522,8 @@ export interface Contact {
    * right, the clip as 3d_engine has it). A man who rips through it rips with the arm on that side (kit_contact.ts `soloClip`).
    */
   arm?: -1 | 1;
+  /** Lane AN: which block pair (3d_engine's 'block' options); absent: locked up. */
+  variant?: { drive?: boolean; shed?: 'l' | 'r'; pancake?: boolean };
   /** Lane AN (`contact_next.ts`, only with `ContactPickConfig.next.enabled`): a big hit, the men who join, the men who fall on the pile. */
   hit?: boolean;
   join?: { id: string; angle: number }[];
@@ -553,6 +610,9 @@ export function sideOf(angle: number, frontRad: number, behindRad: number): 'fro
   return a > 0 ? 'left' : 'right';
 }
 
+/** The memory's mark that a loose ball's hit has been drawn. */
+const LOOSE = 'loose ball';
+
 /** Recent dives (defender id → sim ms), carried tick to tick, so a tackle that follows a dive plays the shoestring. */
 export type ContactMemory = Record<string, number>;
 
@@ -564,13 +624,13 @@ const rankOf = (k: Contact) => (k.holds === 'both' ? 3 : k.holds === 'a' ? 2 : 1
  * a stronger one (a tackle over a block) wins. `memory` (recent dives) is returned updated.
  */
 export function contactsOf(
-  view: { timeMs: number; players: readonly ContactBody[]; events: readonly SimEvent[]; ball: { carrierId: string | null; status?: string; pos?: Vec } },
+  view: { timeMs: number; players: readonly ContactBody[]; events: readonly SimEvent[]; ball: { carrierId: string | null; status?: string; pos?: Vec; loose?: { carrierId: string; tacklerId: string } } },
   memory: ContactMemory,
   c: ContactPickConfig = DEFAULT_CONTACT_PICK,
 ): { contacts: Contact[]; memory: ContactMemory } {
   const by = new Map(view.players.map((p) => [p.id, p]));
   const mem: ContactMemory = {};
-  for (const [id, t] of Object.entries(memory)) if (view.timeMs - t <= c.diveWindowMs) mem[id] = t;
+  for (const [id, t] of Object.entries(memory)) if (id === LOOSE ? view.ball.loose : view.timeMs - t <= c.diveWindowMs) mem[id] = t;
   const out: Contact[] = [];
   const beatKind = (e: Extract<SimEvent, { type: 'move' }>): ContactKind | null =>
     e.move === 'truck' ? 'truck' : e.move === 'stiffArm' ? 'shoved' : c.missMoves.includes(e.move) ? 'miss' : null;
@@ -623,7 +683,7 @@ export function contactsOf(
         break;
       }
       case 'tackle':
-        if (stumbleFall(view.events, e.carrierId)) break;
+        if (view.ball.loose || stumbleFall(view.events, e.carrierId)) break;
         add('tackle', e.tacklerId, e.carrierId, { dive: e.tacklerId in mem, holds: 'both' });
         break;
       case 'sack':
@@ -635,7 +695,7 @@ export function contactsOf(
         const car = cid ? by.get(cid) : undefined;
         if (!car || out.some((k) => k.bId === car.id) || stumbleFall(view.events, car.id)) break;
         // A touchdown spotted ahead of his body (forward progress over the plane) is a tackle too; one he ran or caught in isn't.
-        const progress = e.result.reason === 'touchdown' && view.ball.status === 'dead' && !!view.ball.pos && view.ball.pos.y - car.pos.y > c.progressTd.aheadYds && !view.events.some((x) => x.type === 'catch');
+        const progress = e.result.reason === 'touchdown' && view.ball.status === 'dead' && !!view.ball.pos && view.ball.pos.y - car.pos.y > c.progressTd.aheadYds && !view.events.some((x) => x.type === 'catch' && x.timeMs === e.timeMs);
         if (e.result.reason !== 'whistle' && !progress) break;
         let best: ContactBody | null = null, bd = progress ? c.progressTd.reachYds : c.whistleReachYds;
         for (const p of view.players) {
@@ -651,6 +711,13 @@ export function contactsOf(
       default:
         break;
     }
+  }
+  // The hit that jars a ball loose (`next.bl`) is the tackle to draw; the `tackle` event once the offense has it back isn't
+  // another. Read off the ball, not the event: a slow frame can play several ticks and show only the last one's events.
+  const L = view.ball.loose;
+  if (L && mem[LOOSE] === undefined) {
+    mem[LOOSE] = view.timeMs;
+    add('tackle', L.tacklerId, L.carrierId, { dive: L.tacklerId in mem, holds: 'both' });
   }
   return { contacts: out, memory: mem };
 }

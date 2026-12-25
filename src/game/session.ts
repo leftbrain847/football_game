@@ -48,6 +48,7 @@ import {
   type SeriesOutcome,
   type SeriesState,
   type SimEvent,
+  type StruckPunt,
   type Team,
 } from '../../engine/src';
 import { emptyBox, kickersOf, lineupFor, shortName, tallyPlay, withLongs, withPersonnel, type GameBox, type LineupPlayer, type TeamLineup } from '../franchise';
@@ -63,6 +64,8 @@ export interface PlayRecord {
   yards: number;
   headline: string;
   detail: string;
+  /** A kick that was blocked (a league game's record, whose words don't say it). */
+  blocked?: true;
 }
 
 export interface GameState {
@@ -96,6 +99,8 @@ export interface GameState {
    * stops. Absent: off.
    */
   hurry?: boolean;
+  /** A league game: this gap ran with the hurry-up that you have since turned off (its clock is saved; stamina rests as hurried). */
+  hurried?: boolean;
   /**
    * The game as it stood before the last `betweenSnaps` (and what you chose in it), so your timeout or hurry-up pressed
    * while you call the next play runs that gap again with your choice in place of your coach's rule. None: no gap yet.
@@ -148,6 +153,8 @@ export interface AiCaller {
   defense(g: GameState, base: GameConfig, offense: DeepPartial<LayeredConfig>): DefenseCall;
   /** Its fourth-down call (go, punt, field goal). */
   fourth(g: GameState, cfg: ResolvedConfig): FourthDownCall;
+  /** A field goal before the last down, with the half running out (Smarter offense, src/game/next/ao_calls.ts). Absent: never. */
+  early?(g: GameState, cfg: ResolvedConfig): boolean;
   /** Its XFL try (an index into `tryOptions`). */
   tryPick(g: GameState, cfg: ResolvedConfig): number;
 }
@@ -366,17 +373,19 @@ export interface KickTaken {
   /** The kick's own seed, and the game as it was kicked from. */
   seed: number;
   from: SeriesState;
+  /** A punt struck by hand: where it came down. */
+  struck?: StruckPunt;
 }
 
 /**
  * The AI's kick on fourth down, when its staff calls one (`AiCaller.fourth`): a punt, or a field goal (and the kickoff
  * after a good one), run by the engine's special teams with its kicker and punter, the clock as a league game runs it.
- * Null: it goes for it (a snap like any other), or it isn't fourth down, or there's no staff. `layers`: as `kickDown`.
+ * Null: it goes for it (a snap like any other), or it isn't fourth down (nor `early`), or there's no staff. `layers`: as `kickDown`.
  */
-export function aiKick(g: GameState, base: GameConfig, flow: Pick<FlowConfig, 'drivesPerTeam' | 'theirDrives' | 'snapLimit'>, ai: Pick<AiCaller, 'fourth'> | null, lineups: Lineups = null, log?: LiveLog, layers: readonly DeepPartial<LayeredConfig>[] = []): KickTaken | null {
+export function aiKick(g: GameState, base: GameConfig, flow: Pick<FlowConfig, 'drivesPerTeam' | 'theirDrives' | 'snapLimit'>, ai: Pick<AiCaller, 'fourth' | 'early'> | null, lineups: Lineups = null, log?: LiveLog, layers: readonly DeepPartial<LayeredConfig>[] = []): KickTaken | null {
   const cfg = resolveConfig(base, ...layers);
-  if (!ai || g.over || g.try || g.series.drive.down < cfg.sport.series.downsPerSeries) return null;
-  const call = ai.fourth(g, cfg);
+  if (!ai || g.over || g.try) return null;
+  const call = g.series.drive.down >= cfg.sport.series.downsPerSeries ? ai.fourth(g, cfg) : ai.early?.(g, cfg) ? 'fieldGoal' : 'go';
   return call === 'go' ? null : kickDown(g, base, flow, call, lineups, log, layers);
 }
 
@@ -388,7 +397,8 @@ export function kickDown(g: GameState, base: GameConfig, flow: Pick<FlowConfig, 
   const cfg = resolveConfig(base, ...layers);
   const offense = g.series.drive.offense, s = playSeed(g), seed = Math.imul(s, 17) >>> 0;
   const men = lineups ? kickersOf(lineups[offense]) : { kicker: {}, punter: {} };
-  const k = call === 'punt' ? punt(g.series, cfg, seed, men.punter) : fieldGoal(g.series, cfg, seed, men.kicker);
+  const punted = call === 'punt' ? punt(g.series, cfg, seed, men.punter) : null;
+  const k = punted ?? fieldGoal(g.series, cfg, seed, men.kicker);
   log?.kick(g, call, seed, lineups ? (call === 'punt' ? (lineups[offense].slots.P[0] ?? lineups[offense].slots.K[0]) : lineups[offense].slots.K[0]) : undefined, k, layers);
   let series = k.series;
   let clock = g.clock ? afterPlay(g.series, series, g.clock, clockEventOfKick(k.kick, cfg), cfg) : g.clock;
@@ -404,7 +414,7 @@ export function kickDown(g: GameState, base: GameConfig, flow: Pick<FlowConfig, 
     : { headline: k.kick.good ? 'Field goal good' : 'Field goal no good', detail: `${yds} yards` };
   const record: PlayRecord = { offense, playId: call, outcome: 'continue', yards: 0, ...words };
   const g2: GameState = { ...g, log: [...g.log, record], ...(clock ? { clock, clockNote: null } : {}) };
-  return { game: possession(g2, offense, series, flow, cfg), record, call, kick: k.kick, seed, from: g.series };
+  return { game: possession(g2, offense, series, flow, cfg), record, call, kick: k.kick, seed, from: g.series, ...(punted?.struck ? { struck: punted.struck } : {}) };
 }
 
 /**
@@ -541,7 +551,7 @@ const tryBox = (b: GameBox, play: PlayState, tape?: PlayTape, ruling: HouseRulin
  * The game after a play by `offense` left `series`: possessions counted, and the end when a side is out of drives or
  * snaps. A clocked game ends only at the clock's final whistle, and runs the time to the next snap (`betweenSnaps`).
  */
-function possession(g: GameState, offense: Team, series: SeriesState, flow: Pick<FlowConfig, 'drivesPerTeam' | 'theirDrives' | 'snapLimit'>, cfg: ResolvedConfig): GameState {
+export function possession(g: GameState, offense: Team, series: SeriesState, flow: Pick<FlowConfig, 'drivesPerTeam' | 'theirDrives' | 'snapLimit'>, cfg: ResolvedConfig): GameState {
   const changed = series.drive.offense !== offense;
   const next = series.drive.offense;
   const drives: [number, number] = [...g.drives];
@@ -558,15 +568,18 @@ function possession(g: GameState, offense: Team, series: SeriesState, flow: Pick
   return { ...g, series, drives, over };
 }
 
+/** Kicks on a simmed drive for a team with no staff (Next gameplay's Kicking): who calls fourth down, and what they are kicked under. Absent: it always goes for it. */
+export interface SimKicks extends Pick<AiCaller, 'fourth'> { layers: readonly DeepPartial<LayeredConfig>[] }
+
 /**
  * Run one of the AI's plays headless (Skip): call, snap, step to the whistle. `yours`: your staff, which calls your
  * defense on Sim drive (none: the engine's caller, as before).
  */
-export function simTheirPlay(g0: GameState, base: GameConfig, flow: Pick<FlowConfig, 'drivesPerTeam' | 'theirDrives' | 'snapLimit'>, lineups: Lineups = null, log?: LiveLog, ai: AiCaller | null = null, yours: AiCaller | null = null): { game: GameState; record: PlayRecord } {
+export function simTheirPlay(g0: GameState, base: GameConfig, flow: Pick<FlowConfig, 'drivesPerTeam' | 'theirDrives' | 'snapLimit'>, lineups: Lineups = null, log?: LiveLog, ai: AiCaller | null = null, yours: AiCaller | null = null, kicks: SimKicks | null = null): { game: GameState; record: PlayRecord } {
   const g = aiTry(g0, base, ai);
   const pat = kickTry(g, base, flow, lineups, log);
   if (pat) return pat;
-  const kicked = aiKick(g, base, flow, ai, lineups, log);
+  const kicked = aiKick(g, base, flow, ai ?? kicks, lineups, log, kicks?.layers);
   if (kicked) return kicked;
   const play = aiPlayOf(g, base, ai);
   const n = nextPlay(g, base, null, lineups, [], false, aiSnapOf(g, base, [yours, ai], play));
@@ -580,11 +593,11 @@ export function simTheirPlay(g0: GameState, base: GameConfig, flow: Pick<FlowCon
 }
 
 /** Sim the rest of the AI's possession (Skip): until you have the ball back or the game ends. `yours`: your staff, on defense. */
-export function simTheirDrive(g: GameState, base: GameConfig, flow: Pick<FlowConfig, 'drivesPerTeam' | 'theirDrives' | 'snapLimit' | 'maxPlaysPerDrive'>, lineups: Lineups = null, log?: LiveLog, ai: AiCaller | null = null, yours: AiCaller | null = null): { game: GameState; records: PlayRecord[] } {
+export function simTheirDrive(g: GameState, base: GameConfig, flow: Pick<FlowConfig, 'drivesPerTeam' | 'theirDrives' | 'snapLimit' | 'maxPlaysPerDrive'>, lineups: Lineups = null, log?: LiveLog, ai: AiCaller | null = null, yours: AiCaller | null = null, kicks: SimKicks | null = null): { game: GameState; records: PlayRecord[] } {
   let game = g;
   const records: PlayRecord[] = [];
   for (let i = 0; i < flow.maxPlaysPerDrive && !game.over && (game.try ? game.try.team === 1 : game.series.drive.offense === 1); i++) {
-    const r = simTheirPlay(game, base, flow, lineups, log, ai, yours);
+    const r = simTheirPlay(game, base, flow, lineups, log, ai, yours, kicks);
     game = r.game;
     records.push(r.record);
   }

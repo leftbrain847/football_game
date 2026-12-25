@@ -122,12 +122,46 @@ export interface HesitationConfig {
   burstTo: number;
 }
 
+/** Reaching for the goal line or the line to gain (`sim/next/bc_reach.ts`). */
+export interface ReachConfig {
+  /** Whether the line to gain counts (off where there are no downs: lessons, Oklahoma Run). */
+  sticks: boolean;
+  /** The line must be this close ahead of him, yd. */
+  rangeYds: number;
+  /** The ball this far ahead of his body in the dive, yd, plus this per inch over his role's usual height. */
+  armYds: number;
+  armPerInch: number;
+  /** How long he is in the air, ms, and at least how fast, yd/s. */
+  diveMs: number;
+  lungeYps: number;
+  /** Running across, he still goes at least this much upfield (against 1 across). */
+  minUpfield: number;
+  /** Tackled with the ball out, he fumbles this many times likelier. */
+  fumbleFactor: number;
+  /** A truck press is a truck when a man this square in front (cosine) is this soon, ms; else, in range, a reach. */
+  truckHeadOn: number;
+  truckMs: number;
+  /** An engine-run carrier dives this close to it, yd, with a tackler this soon, ms: this chance each tick of it. */
+  aiYds: number;
+  aiMs: number;
+  aiChance: number;
+  /** The line to gain counts from this down on (a dive ends the run). */
+  sticksDown: number;
+}
+
+/** Covering the ball (`protect`): his body between others × `bodyShare`. */
+export interface SkinnyConfig {
+  bodyShare: number;
+}
+
 /** Ball carrier (lane BC of docs/away/queue.md). Stumbles, chained moves and change of pace. Off by default: with `enabled` false nothing here is read (another feature may still start a stumble). */
 export interface NextBcConfig {
   enabled: boolean;
   stumble: StumbleConfig;
   chain: ChainConfig;
   pace: HesitationConfig;
+  reach: ReachConfig;
+  skinny: SkinnyConfig;
 }
 
 export const DEFAULT_NEXT_BC: NextBcConfig = {
@@ -153,4 +187,11 @@ export const DEFAULT_NEXT_BC: NextBcConfig = {
     carrier: { agility: 0.15, elusiveness: 0.15 }, tackler: { awareness: 0.3 }, maxChance: 0.95,
     freezeSpeed: 0.25, freezeMs: 500, burstTo: 0.9,
   },
+  // Arms and ball: about 0.9 yd on a 6-foot man lying out.
+  reach: {
+    sticks: true, rangeYds: 2.5, armYds: 0.9, armPerInch: 0.015, diveMs: 300, lungeYps: 5.5, minUpfield: 0.6, fumbleFactor: 5,
+    truckHeadOn: 0.8, truckMs: 400, aiYds: 2.2, aiMs: 300, aiChance: 0.3, sticksDown: 3,
+  },
+  // At 0.6, with the traffic's slowing cut too, covering up all the way was the best play at every distance.
+  skinny: { bodyShare: 0.9 },
 };

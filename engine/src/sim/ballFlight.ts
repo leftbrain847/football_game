@@ -5,6 +5,9 @@ import { diskParams } from './diskParams';
 import { endPlay } from './endPlay';
 import { startYac } from './yac';
 import { contestBoost, humanOf } from './human';
+import { catchEdge, catchPlan, drawCatch, drawnMeetYds, gather, settleReceiver } from './next/ct_catch';
+import { throughCatch } from './next/qb_placement';
+import { catchHolds, popUp, tipFlight } from './next/ct_contest';
 import { passerOf, type PlayState, diskOf } from './state';
 
 /** Ball position at `timeMs` (linear flight from launch to the target point). */
@@ -19,19 +22,38 @@ export function ballPosition(state: PlayState, timeMs = state.timeMs): { x: numb
 /** When a ball in flight reaches its target point, resolve the contest there (once). */
 export function arriveBall(state: PlayState, config: ResolvedConfig): PlayState {
   const ball = state.ball;
-  if (ball.status !== 'inFlight' || state.timeMs < ball.arriveMs) return state;
+  if (ball.status !== 'inFlight') return state;
+  if (state.timeMs < ball.arriveMs) return drawCatch(settleReceiver(state, config), config);
   const lat = ball.lateral;
   // The passer (or whoever tossed a lateral) can't catch his own ball.
   const thrower = lat ? lat.fromId : (passerOf(state)?.id ?? null);
   const boost = contestBoost(state, config);
-  let flight: Flight = { from: ball.from, style: ball.style, boost, ...(lat ? { onlyOffenseId: ball.targetId, targetRadiusScale: config.yac.lateral.catchRadiusScale, targetBonus: config.yac.lateral.catchBonus } : {}) };
-  // A thrown ball: each engine-run defender in reach plays the ball or the man (`defense.catchPoint`).
-  if (!lat) {
+  let flight: Flight = { from: ball.from, style: ball.style, boost, ...(ball.place && !ball.tip ? { place: ball.place } : {}), ...(lat ? { onlyOffenseId: ball.targetId, targetRadiusScale: config.yac.lateral.catchRadiusScale, targetBonus: config.yac.lateral.catchBonus } : {}) };
+  // A thrown ball: each engine-run defender in reach plays the ball or the man (`defense.catchPoint`); on a tip he has said it already, and everyone plays the ball.
+  if (!lat && !ball.tip) {
     const calls = catchPointCalls(state, ball.to, config, thrower, flight, humanOf(state)?.id ?? null);
     state = calls.state;
     if (calls.playMan.length) flight = { ...flight, playMan: calls.playMan };
   }
-  const { kind, winnerId, odds, rng } = resolveContest(state, ball.to, config, thrower, flight);
+  // How the receiver goes for it (`next.ct`; null when off).
+  const plan = catchPlan(state, config);
+  if (plan) {
+    const { contested, ...edge } = catchEdge(state, plan, ball.to, config);
+    flight = { ...flight, catchEdge: edge, ...(ball.tip ? tipFlight(config) : {}) };
+    if (!ball.tip) state = { ...state, events: [...state.events, { type: 'catchCall', ...plan, contested, at: { ...ball.to }, heightYds: drawnMeetYds(state) ?? config.view.ball.catchYds, timeMs: state.timeMs }] };
+  }
+  let brokenUpBy: string | undefined;
+  let { kind, winnerId, odds, rng } = resolveContest(state, ball.to, config, thrower, flight);
+  if (plan) {
+    // Feet in bounds, a hit as it gets there, and a ball knocked away that stays alive.
+    const held = catchHolds({ ...state, rng }, winnerId, plan, ball.to, config);
+    state = held.state;
+    rng = state.rng;
+    if (!held.holds) { kind = held.knocked ? 'tipped' : 'noContest'; winnerId = null; odds = null; brokenUpBy = held.by; }
+    const up = kind === 'tipped' ? popUp(state, config) : null;
+    if (up?.popped) return up.state;
+    if (up) rng = up.state.rng;
+  }
   const caught = kind === 'receiverWins';
   if (lat) {
     // A lateral: caught, the carry goes on; picked off, it's a turnover; dropped, the ball is dead where it lands.
@@ -43,7 +65,12 @@ export function arriveBall(state: PlayState, config: ResolvedConfig): PlayState 
   // How far the intended receiver was from getting a hand on it (0 = in reach).
   const target = diskOf(state.disks, ball.targetId);
   const missYds = target ? Math.max(0, distance(target.pos, ball.to) - diskParams(config, target).catchRadiusYds) : null;
-  if (caught && winnerId && config.yac.enabled) return startYac({ ...state, rng }, winnerId, ball.targetId, odds, ball.to.y, config);
+  if (caught && winnerId && config.yac.enabled) {
+    const carry = startYac(throughCatch({ ...state, rng }, winnerId, ball.tip ? undefined : ball.place, config), winnerId, ball.targetId, odds, ball.to.y, config);
+    // Caught: that flight is done being drawn, so nothing of it is left for a lateral.
+    const done = plan ? { ...carry, catchDraw: undefined } : carry;
+    return plan && !ball.tip ? gather(done, plan, config) : done;
+  }
   return endPlay({ ...state, rng }, kind, 'arrival', config, {
     yards: caught ? ball.to.y - state.losY : 0,
     targetId: ball.targetId,
@@ -51,5 +78,6 @@ export function arriveBall(state: PlayState, config: ResolvedConfig): PlayState 
     odds,
     missYds,
     ballPos: ball.to,
+    ...(brokenUpBy ? { brokenUpBy } : {}),
   });
 }

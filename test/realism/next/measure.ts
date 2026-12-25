@@ -68,6 +68,8 @@ export function epaOf(before: SeriesState, end: PlayState, config: ResolvedConfi
 
 export interface CellSpec {
   playId: string;
+  /** For a play outside the base book (a feature's own): run or pass, which picks the difficulty setting. */
+  type?: 'run' | 'pass';
   /** Your ball: who you are. Their ball: how you defend. */
   person?: Person;
   defend?: DefendHabit | null;
@@ -76,6 +78,8 @@ export interface CellSpec {
   blitzers?: number;
   level?: DifficultyId;
   features?: string;
+  /** What you say at the line, every snap (a feature's own pre-snap inputs; an engine without them ignores them). Costs a tick, so compare with `() => []`. */
+  atLine?: (s: PlayState) => PlayerInput[];
   /** More layers, last (a config to try). */
   extra?: DeepPartial<LayeredConfig>;
 }
@@ -92,7 +96,7 @@ function lineups(home: string, away: string): ReturnType<typeof matchLineups> {
 export function snapOf(c: CellSpec, i: number, seed: number): { g: GameState; n: ReturnType<typeof nextPlay> } {
   const offense: 0 | 1 = c.person ? 0 : 1;
   const g = situation(i, seed, offense);
-  const type = base.plays.entries.find((p) => p.id === c.playId)?.type ?? 'pass';
+  const type = c.type ?? base.plays.entries.find((p) => p.id === c.playId)?.type ?? 'pass';
   const level = c.level ?? 'pro';
   const teams = leagueOf(1).league.teams.map((t) => t.id);
   const home = teams[i % teams.length]!, pick = teams[(i * 7 + 3) % teams.length]!;
@@ -116,6 +120,7 @@ export function playSnap(c: CellSpec, i: number, seed: number): { g: GameState; 
   };
   const me = c.defend ? defenderFor(c.defend, s, config) : null;
   go([{ type: 'callPlay', playId: c.playId }, ...(me ? [{ type: 'controlDefender' as const, defenderId: me }] : [])]);
+  if (c.atLine) go(c.atLine(s));
   go([{ type: 'snap' }]);
   for (let k = 0; k < 1500 && s.phase === 'live'; k++) go(script(s, config));
   return { g, config, end: s, events, inputs };

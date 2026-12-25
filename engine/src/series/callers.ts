@@ -7,6 +7,8 @@ import { pickWeighted } from '../math/pickWeighted';
 import { drawer } from '../math/rng';
 import type { Situation } from '../sim/state';
 
+export * from '../sim/next/ao_caller';
+
 type Band = 'short' | 'medium' | 'long';
 
 /** Short, medium or long yardage for the coordinators. */

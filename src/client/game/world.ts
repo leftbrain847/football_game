@@ -4,6 +4,7 @@
  * each receiver's tint). Reads the engine's `RenderView`s, blended between ticks; places everything through the
  * view flip (src/game/frame.ts).
  */
+import { deadBounce } from '../../game/next/bl_bounce';
 import * as THREE from 'three';
 import { perfRun } from './debug_perf';
 import type { RenderView, Team, Vec } from '../../../engine/src';
@@ -13,7 +14,8 @@ import { ballBounce } from '../../game/ball_bounce';
 import type { CatchDot } from '../../game/controls';
 import type { MoveShown } from '../../game/moves';
 import { DEFAULT_CONTACT_PICK, DEFAULT_CONTACT_TIMING, DEFAULT_MOTION_PICK, ballOut, handOver, heldSpeed, throwLagMs } from '../../game/motion_pick';
-import { withNextContacts } from '../../game/contact_next';
+import { carrySpot, heightSize, ringSize, shadowSize } from '../../game/next/bz_draw';
+import { withNextWhistle } from '../../game/contact_next';
 import { DEFAULT_DOT_LOOK, DEFAULT_MARK_SIZING, dotLook, markScale, type DotLook, type MarkSizing } from '../../game/marks';
 import { ndcToScreen } from '../../game/pointers';
 import type { TeamSpec, UniformSet } from '../../teams';
@@ -21,14 +23,21 @@ import { resolveUniform } from '../../teams';
 import { jerseyNumber, SKIN_TONES, type PlayerFigure, type PlayerKit, type PlayerOptions, type Root2 } from './players';
 import { Contacts, type DeadBall } from './contact';
 import { paintSolid } from './toy';
-import { skinnedDepthMaterial, trimShadows } from './shadow_cost';
+import { drawAsOne } from './one_draw';
+import { giveBounds, skinnedDepthMaterial, trimShadows } from './shadow_cost';
 import { DEFAULT_FIELD_LOOK, litTint, lookMarks, type FieldLook, type FigurePaint } from '../../game/field_look';
 import { HIGHLIGHT, type FigureMark } from '../../game/highlight';
 import type { FigureBody } from '../../franchise/bridge';
 import { DEFAULT_FIGURE_DETAIL, detailScratch, FIGURE_DETAILS, pickDetails, screenShare, wantedDetail, type DetailAsk, type FigureDetail, type FigureDetailConfig } from '../../game/figure_detail';
 import type { FigureLook } from '../../game/figure_look';
 import type { CatchAt } from '../../game/motion_pick';
+import { isPasser, newMoveDraw, stepMoveDraw, watchOf, type MoveDrawState } from '../../game/next/mo_move';
+import { DEFAULT_ACTS, inThrowHand, lookOf, newActs, stepActs, throwWatch, DEFAULT_LOOK_YDS, type ActShown, type ActState } from '../../game/next/mo_acts';
+import type { ReadsShown } from '../../game/next/rd';
+import { alongOf, ReadMarks } from './next/rd_draw';
+import { catchMet } from '../../game/next/ct_place';
 import { LEAN_WARM, warmKeyOf, type LeanWarmConfig, type WarmBody } from '../../game/warm';
+import type { FieldFx } from './next/field_fx';
 
 export interface MarksConfig {
   /** Height above the turf for painted overlays, metres (above the field's own paint). */
@@ -72,6 +81,8 @@ export interface MarksConfig {
   maxShownMps: number;
   /** After the whistle, a runner's shown speed winds down with this time constant, s. */
   whistleStopS: number;
+  /** An incomplete pass bounces on with its flight's speed if that was drawn this recently, sim ms. */
+  bounceFreshMs: number;
 }
 
 export const DEFAULT_MARKS: MarksConfig = {
@@ -97,7 +108,11 @@ export const DEFAULT_MARKS: MarksConfig = {
   carry: { fwd: 0.22, side: -0.2, up: 1.02 },
   maxShownMps: 11,
   whistleStopS: 0.3,
+  bounceFreshMs: 500,
 };
+
+/** Whose ball it is and who the men are, by spot (`FieldPlay.setPlay`). */
+export interface FieldCast { offense: Team; numbers: Record<string, number>; bodies: Record<string, FigureBody>; looks: Record<string, FigureLook> }
 
 /** Extras drawn this frame, in the offense's frame (yards). */
 export interface Overlay {
@@ -131,6 +146,10 @@ export interface Overlay {
   guide?: number;
   /** The run guide's hole dots (`runHoleDots`, src/game/run_guide.ts); omitted or empty = none. */
   holes?: readonly { at: Vec; opacity: number }[];
+  /** A pump fake under way: how far the ball has gone up into his throwing hand (0 at his chest, 1 in the hand). */
+  pump?: { playerId: string; share: number } | null;
+  /** Reading the play (next gameplay, ./next/rd_draw.ts): omitted or null = none. */
+  reads?: ReadsShown | null;
 }
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -188,6 +207,10 @@ const overlayMat = (color: string, opacity = 1) =>
   new THREE.MeshBasicMaterial({ color: new THREE.Color(color), transparent: true, opacity, depthWrite: false, toneMapped: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
 
 interface Figure {
+  /** The level the camera wants him at, which he may still be waiting for (`levelRest`). */
+  want: FigureDetail | null;
+  /** Whether his gear at a level is sewn already (a kit that can say). */
+  sewn: ((d: FigureDetail) => boolean) | null;
   fig: PlayerFigure;
   shadow: any;
   last: { x: number; z: number } | null;
@@ -204,9 +227,17 @@ interface Figure {
 /** `PlayerFigure.detail.set`'s option while a snap is live: switch only to a level already built. */
 const NO_BUILD = { build: false } as const;
 
+/** A painted man's last step: built, painted and merged once (one_draw.ts), so his line-up finds his helmet and his one shape made. */
+function warmPainted(kit: PlayerKit, team: unknown, opts: PlayerOptions): void {
+  const f = kit.player(team, opts), paint = paintSolid(f.root, '#ffffff');
+  if (f.detail?.sets) drawAsOne(f.detail.sets, paint);
+  f.dispose();
+  paint.dispose();
+}
+
 /** One man's warm-up as jobs for `runSlice`: with `split`, his body, his gear and his helmet each on its own, where the kit can. Read when each runs. */
-const warmSteps = (kit: PlayerKit, team: () => unknown, opts: () => PlayerOptions, split: boolean): (() => void)[] =>
-  [...(split && kit.warmBody ? [() => kit.warmBody!(team(), opts())] : []), () => kit.warm!(team(), opts()), ...(split && kit.warmPieces ? [() => kit.warmPieces!(team(), opts())] : [])];
+const warmSteps = (kit: PlayerKit, team: () => unknown, opts: () => PlayerOptions, split: boolean, painted: boolean): (() => void)[] =>
+  [...(split && kit.warmBody ? [() => kit.warmBody!(team(), opts())] : []), () => kit.warm!(team(), opts()), ...(split && kit.warmPieces ? [() => (painted ? warmPainted(kit, team(), opts()) : kit.warmPieces!(team(), opts()))] : [])];
 
 export class FieldPlay {
   private readonly group = new THREE.Group();
@@ -214,6 +245,8 @@ export class FieldPlay {
   detailCfg: FigureDetailConfig = DEFAULT_FIGURE_DETAIL;
   /** Draws the scene once off screen (the host's renderer): `prewarmLevels` runs it after each new set of figures. None: no prewarm. */
   warmDraw: (() => void) | null = null;
+  /** Next gameplay's field effects (./next/field_fx.ts), while the screen has them on. */
+  fx: FieldFx | null = null;
   /** How long the last prewarm took, ms (0: none needed). */
   lastPrewarmMs = 0;
   /**
@@ -223,6 +256,20 @@ export class FieldPlay {
   lean: LeanWarmConfig = { ...LEAN_WARM, holdLevelPhases: [] };
   /** A man's warm-up as three jobs (`SPREAD_WARM.split`); the replay viewer leaves it off. */
   splitWarm = false;
+  /** Frames between two men whose finer level is built (`SPREAD_WARM.levelRestFrames`); 0: all at once, as the replay viewer does. */
+  levelRest = 0;
+  /** With `levelRest`: men a frame who take a level already sewn (`SPREAD_WARM.sewnAtOnce`). */
+  sewnAtOnce = 4;
+  /** New bodies one line-up builds (`SPREAD_WARM.buildAtLineUp`); the rest are lent one that is built. Infinity: everyone his own, always. */
+  buildAtLineUp = Infinity;
+  private builtNow = 0;
+  private readonly borrowed: WarmBody[] = [];
+  /** Who wears a borrowed body in this line-up, and which. */
+  private readonly lent = new Map<string, FigureBody>();
+  private redrawing = false;
+  /** The level most men were drawn at as this line-up came on: where bodies are borrowed, and built for those who borrowed. */
+  lineUpLevel: FigureDetail = 'far';
+  private levelWait = 0;
   /** The bodies `incomingJobs` has built for these teams' caches (team, body, detail). */
   private preBuilt: { teams: unknown; keys: Set<string> } = { teams: null, keys: new Set() };
   /** Each man's detail at the last line-up (by player id): a man still on the field is built at it again. */
@@ -235,6 +282,12 @@ export class FieldPlay {
   private readonly detailAsks: DetailAsk[] = [];
   private readonly detailBuf = detailScratch();
   private figures = new Map<string, Figure>();
+  /** Every body size (src/game/next/bz_draw.ts): bodies past the ordinary limits at their true size. The host sets it from the snap's config before `setPlay`. */
+  everySize = false;
+  /** Next gameplay's Movement (src/game/next/mo_move.ts): how each man is drawn moving; off, the sim's own facing. */
+  private movement = false;
+  private readonly moveDraw = new Map<string, MoveDrawState>();
+  private readonly acts = new Map<string, ActState>();
   private teams: [unknown, unknown] | null = null;
   private offense: Team = 0;
   private contacts: Contacts;
@@ -260,6 +313,8 @@ export class FieldPlay {
   private readonly dots = new Map<string, { disc: any; ring: any; glow: any }>();
   /** Run guide hole dots, one mesh each, grown as needed (`drawHoles`). */
   private readonly holeMeshes: any[] = [];
+  /** Made the first time a read shows. */
+  private reads: ReadMarks | null = null;
   private readonly tintRings = new Map<string, any>();
   private readonly aim: any;
   private readonly aimEdge: any;
@@ -333,7 +388,7 @@ export class FieldPlay {
 
   /** Big hits, drags and gang tackles on or off (the Next gameplay master switch), from the next line-up. */
   setNextContacts(on: boolean): void {
-    this.contactPick = withNextContacts(on);
+    this.contactPick = withNextWhistle(on);
     this.contacts.usePick(this.contactPick);
   }
 
@@ -369,12 +424,12 @@ export class FieldPlay {
     return wantedDetail(screenShare(cfg.heightM, dist, L.fovDeg), null, cfg);
   }
 
-  /** The detail most men on the field are drawn at now (ties: the coarser); null: none picked yet. */
+  /** The detail most men on the field are drawn at now, or wait to be (ties: the coarser); null: none picked yet. */
   commonDetail(): FigureDetail | null {
     let best: FigureDetail | null = null, most = 0;
     for (const d of FIGURE_DETAILS) {
       let n = 0;
-      for (const f of this.figures.values()) if (f.detail === d) n++;
+      for (const f of this.figures.values()) if ((this.levelRest > 0 ? f.want ?? f.detail : f.detail) === d) n++;
       if (n > 0 && n >= most) {
         best = d;
         most = n;
@@ -414,7 +469,7 @@ export class FieldPlay {
     if (!kit.warm || !last) return { jobs: [], teams };
     // Each at the detail he will be drawn at when the kit comes in (read when the job runs: the camera has settled by then).
     const opts = (p: RenderView['players'][number], i: number): PlayerOptions => ({ ...this.optionsOf(p, i, last.offense, last.numbers, last.bodies, last.looks), detail: this.lineUpDetail(p, last.offense) });
-    return { jobs: last.view.players.flatMap((p, i) => warmSteps(kit, () => teams[this.teamOf(p, last.offense)], () => opts(p, i), this.splitWarm)), teams };
+    return { jobs: last.view.players.flatMap((p, i) => warmSteps(kit, () => teams[this.teamOf(p, last.offense)], () => opts(p, i), this.splitWarm, !!this.solid)), teams };
   }
 
   /**
@@ -432,9 +487,9 @@ export class FieldPlay {
     const done = this.preBuilt.keys;
     return list.flatMap((w) => {
       // Built in an earlier pause: nothing left to do for him.
-      const key = `${w.team}|${w.body.heightIn}|${w.body.weightLb}|${w.body.position}|${d}`;
+      const key = `${w.team}|${w.body.heightIn}|${w.body.weightLb}|${w.body.position}|${d}|${this.everySize}|${!!this.solid}`;
       if (done.has(key)) return [];
-      const steps = warmSteps(kit, () => teams[w.team], () => ({ role: 'OL', number: w.number, skin: SKIN_TONES[0]!, bulk: 0, body: w.body, detail: d }), this.splitWarm);
+      const steps = warmSteps(kit, () => teams[w.team], () => ({ role: 'OL', number: w.number, skin: SKIN_TONES[0]!, bulk: 0, body: w.body, detail: d, ...(this.everySize ? { everySize: true } : {}) }), this.splitWarm, !!this.solid);
       const last = steps.pop()!;
       return [...steps, () => { last(); done.add(key); }];
     });
@@ -494,9 +549,10 @@ export class FieldPlay {
       number: numbers[p.id] ?? jerseyNumber(p.role, i + team * 11),
       skin: look?.skin ?? SKIN_TONES[(i * 5 + team * 3 + this.sides[team].seed) % SKIN_TONES.length]!,
       bulk: p.role === 'OL' || p.role === 'DL' ? 1 : p.role === 'TE' || p.role === 'LB' ? 0.45 : 0,
-      ...(bodies[p.id] ? { body: bodies[p.id] } : {}),
+      ...(bodies[p.id] ? { body: bodies[p.id], ...(this.everySize ? { everySize: true } : {}) } : {}),
       ...(look ? { look } : {}),
       ...(p.id === this.closeId ? { closeFace: true } : {}),
+      ...(this.movement ? { movement: true } : {}),
     };
   }
 
@@ -507,16 +563,59 @@ export class FieldPlay {
   private buildFigure(p: RenderView['players'][number], i: number, detail?: FigureDetail): Figure {
     const { offense, numbers, bodies, looks } = this.last!;
     const team: Team = this.teamOf(p, offense);
-    const d = detail ?? this.lineUpDetail(p, offense);
-    const fig = this.kit.player(this.teams![team], { ...this.optionsOf(p, i, offense, numbers, bodies, looks), detail: d });
+    const opts = this.dressable(p, team, this.optionsOf(p, i, offense, numbers, bodies, looks));
+    const d = this.readyDetail(detail ?? this.lineUpDetail(p, offense), team, opts);
+    const fig = this.kit.player(this.teams![team], { ...opts, detail: d });
     const paint = this.paintOf(p, offense);
     const toy = paint ? paintSolid(fig.root, paint) : null;
+    if (toy && fig.detail?.sets) drawAsOne(fig.detail.sets, toy);
     trimShadows(fig.root, this.skinnedDepth);
+    giveBounds(fig.root);
     this.group.add(fig.root);
     const shadow = new THREE.Mesh(this.shadowGeo, this.blobMat(this.m.shadow));
-    shadow.scale.setScalar(this.m.shadow.radiusM * 2);
+    shadow.scale.setScalar(this.m.shadow.radiusM * 2 * shadowSize(fig));
     this.group.add(shadow);
-    return { fig, shadow, last: null, speed: 0, toy, detail: fig.detail ? d : null, ask: fig.detail ? { share: 0, prev: null, tris: fig.detail.tris } : null };
+    return { fig, shadow, last: null, speed: 0, toy, detail: fig.detail ? d : null, ask: fig.detail ? { share: 0, prev: null, tris: fig.detail.tris } : null, want: null, sewn: this.kit.ready && !opts.closeFace ? (x) => this.kit.ready!(this.teams![team], opts, x) : null };
+  }
+
+  /**
+   * His options as he can be built now. A line-up builds `buildAtLineUp` new bodies; past that, a man whose own isn't
+   * built wears the closest of his kind that is, until his own is, and his own goes on the list (`takeBorrowed`): a
+   * turnover in the first plays brought on 22 men nobody had built, 1.3 s in one frame headless.
+   */
+  private dressable(p: RenderView['players'][number], team: Team, opts: PlayerOptions): PlayerOptions {
+    const kit = this.kit, t = this.teams![team];
+    if (!opts.body || opts.closeFace || !kit.ready || !kit.closestBuilt || this.buildAtLineUp === Infinity) return opts;
+    if (!(this.redrawing && this.lent.has(p.id)) && FIGURE_DETAILS.some((x) => kit.ready!(t, opts, x))) return opts;
+    // Drawn again as he stands (a highlight, a new paint): the body he has.
+    const has = this.lent.get(p.id);
+    if (has) return { ...opts, body: has };
+    if (this.redrawing) return opts;
+    if (this.builtNow < this.buildAtLineUp) {
+      this.builtNow++;
+      return opts;
+    }
+    // Where most men are drawn there are the most bodies to choose from.
+    for (const x of [this.lineUpLevel, ...FIGURE_DETAILS]) {
+      const body = kit.closestBuilt(t, opts, x);
+      if (!body || !kit.ready(t, { ...opts, body }, x)) continue;
+      this.borrowed.push({ team, id: p.id, number: opts.number, body: opts.body });
+      this.lent.set(p.id, body);
+      return { ...opts, body };
+    }
+    return opts;
+  }
+
+  /** The men lined up in a borrowed body since the last call: their own are to be built (`incomingJobs`) for the next line-up. */
+  takeBorrowed(): WarmBody[] {
+    return this.borrowed.splice(0);
+  }
+
+  /** `d`, or while levels are built one at a time the finest coarser one whose gear is already sewn (none: `far`): `pickDetail` brings him up. */
+  private readyDetail(d: FigureDetail, team: Team, opts: PlayerOptions): FigureDetail {
+    const kit = this.kit;
+    if (!(this.levelRest > 0) || !kit.ready || opts.closeFace) return d;
+    return FIGURE_DETAILS.slice(FIGURE_DETAILS.indexOf(d)).find((x) => kit.ready!(this.teams![team], opts, x)) ?? 'far';
   }
 
   /** The solid colour `p` is painted under the look in force; null: his uniform. */
@@ -593,10 +692,62 @@ export class FieldPlay {
     return f ? { x: f.fig.root.position.x, z: f.fig.root.position.z, heading: f.fig.root.rotation.y } : null;
   }
 
+  /** Turn Next gameplay's Movement on or off (from the next frame). */
+  setMovement(on: boolean): void {
+    if (on === this.movement) return;
+    this.movement = on;
+    if (on) this.kit.movement?.(); // while the settings sheet is up, not at the next line-up
+    this.moveDraw.clear();
+    this.acts.clear();
+  }
+
+  /** `p`'s way of moving this frame (Movement on): his facing and lean, from the velocity he is drawn moving at this tick and what he watches. */
+  private drawnMove(a: RenderView['players'][number], p: RenderView['players'][number], prev: RenderView, curr: RenderView, alpha: number, dtS: number): MoveDrawState {
+    const ahead = lerpAngle(shownFacing(a, prev), shownFacing(p, curr), alpha), was = this.moveDraw.get(p.id), acts = this.acts.get(p.id), thrown = acts && throwWatch(acts);
+    // Lined up, or after the whistle: as he is.
+    const next = curr.phase === 'presnap' || !was ? newMoveDraw(ahead) : curr.phase === 'resolved' ? was
+      : stepMoveDraw(was, { pos: p.pos, vel: { x: p.vel.x * this.yardM, y: p.vel.y * this.yardM }, ahead, watch: thrown ?? watchOf(p, curr) }, dtS);
+    this.moveDraw.set(p.id, next);
+    return next;
+  }
+
+  /** `p`'s moments this frame (Movement on): a plant, a brake, a throw or a catch's finish, and whether he drives out or chops his feet. */
+  private stepActs(p: RenderView['players'][number], curr: RenderView, mv: MoveDrawState, loose: boolean, timeMs: number, dtS: number): ActShown {
+    const y = this.yardM, live = curr.phase === 'live';
+    const st = stepActs(this.acts.get(p.id) ?? newActs(), {
+      id: p.id, action: p.action, vel: { x: p.vel.x * y, y: p.vel.y * y }, facing: mv.facing, pos: p.pos, widthYds: this.size.widthYds, tick: curr.tick, timeMs, events: curr.events, way: mv.way,
+      ball: curr.ball.status === 'inFlight' ? curr.ball.pos : null,
+      free: live && loose && p.action !== 'engaged' && p.action !== 'block' && !isPasser(p, curr),
+    }, dtS);
+    this.acts.set(p.id, st);
+    const c = DEFAULT_ACTS.chop, has = live && p.side === 'defense' && st.speed < c.mps ? curr.players.find((x) => x.id === curr.ball.carrierId) : undefined;
+    return { act: st.act, fresh: st.fresh, driving: st.driving && live, settled: st.stillS >= DEFAULT_ACTS.pivot.afterS, pivoting: st.pivoting && live, passer: live && isPasser(p, curr), waiting: curr.phase === 'presnap' && p.side === 'defense' && p.role !== 'DL', chopping: !!has && curr.carry && Math.hypot(has.pos.x - p.pos.x, has.pos.y - p.pos.y) < c.yds };
+  }
+
+  /** Where `p` looks (world m): the ball in the air, the man who has it, or the rusher he sets for (`lookOf`); null: where his clip does. */
+  private lookAt(p: RenderView['players'][number], prev: RenderView, curr: RenderView, alpha: number): { x: number; y: number; z: number } | null {
+    const at = lookOf(p, curr);
+    if (!at) return null;
+    const b = curr.ball, air = at === 'ball';
+    const q = air ? this.w({ x: lerp(prev.ball.pos.x, b.pos.x, alpha), y: lerp(prev.ball.pos.y, b.pos.y, alpha) }, lerp(prev.ball.height, b.height, alpha)) : this.w(at, DEFAULT_LOOK_YDS);
+    return { x: q.x, y: q.y, z: q.z };
+  }
+
   /** Paint each side (or each team) one solid color (the toy-soldier look), or put the uniforms back (null); the play on the field is redrawn. */
   setSolid(colours: FigurePaint): void {
     this.solid = colours && ('team' in colours || colours.offense || colours.defense) ? colours : null;
-    if (this.last) this.setPlay(this.last.view, this.last.offense, this.last.numbers, this.last.bodies, this.last.looks);
+    if (this.last) this.redraw();
+  }
+
+  /** The play on the field built again as it stands: the same men in the same bodies. */
+  private redraw(): void {
+    const l = this.last!;
+    this.redrawing = true;
+    try {
+      this.setPlay(l.view, l.offense, l.numbers, l.bodies, l.looks);
+    } finally {
+      this.redrawing = false;
+    }
   }
 
   /** Who keeps his uniform under a painted look (by player id); the play on the field is redrawn when it changes. */
@@ -604,7 +755,7 @@ export class FieldPlay {
     const same = ids.size === this.unpainted.size && [...ids].every((i) => this.unpainted.has(i));
     if (same) return;
     this.unpainted = new Set(ids);
-    if (redraw && this.last && this.solid) this.setPlay(this.last.view, this.last.offense, this.last.numbers, this.last.bodies, this.last.looks);
+    if (redraw && this.last && this.solid) this.redraw();
   }
 
   /** A blob under a player or the ball: a dark shadow, or a soft pool of light when the look gives it a color. */
@@ -620,6 +771,7 @@ export class FieldPlay {
    */
   setLook(look: FieldLook): void {
     this.fieldLook = look;
+    this.fx?.setLook(look);
     this.m = lookMarks(this.baseMarks, look);
     const [leather, lace] = this.ball.children;
     leather?.material.color.set(this.m.ball.color);
@@ -647,10 +799,16 @@ export class FieldPlay {
   setPlay(view: RenderView, offense: Team, numbers: Record<string, number> = {}, bodies: Record<string, FigureBody> = {}, looks: Record<string, FigureLook> = {}): void {
     this.offense = offense;
     this.last = { view, offense, numbers, bodies, looks };
+    if (!this.redrawing) {
+      this.builtNow = 0;
+      this.borrowed.length = 0;
+      this.lent.clear();
+      this.lineUpLevel = this.commonDetail() ?? this.lean.fallbackDetail;
+    }
     // Who was on the field keeps the detail he was drawn at (a level he has, so nothing new is built for him).
     if (this.figures.size) {
       this.lastDetail.clear();
-      for (const [id, f] of this.figures) if (f.detail) this.lastDetail.set(id, f.detail);
+      for (const [id, f] of this.figures) if (f.detail) this.lastDetail.set(id, this.levelRest > 0 ? f.want ?? f.detail : f.detail);
     }
     for (const f of this.figures.values()) {
       f.fig.dispose();
@@ -658,11 +816,31 @@ export class FieldPlay {
       f.shadow.removeFromParent();
     }
     this.figures.clear();
+    this.moveDraw.clear();
+    this.acts.clear();
     this.contacts.reset();
+    this.fx?.newPlay();
     if (!this.teams) return;
     view.players.forEach((p, i) => this.figures.set(p.id, this.buildFigure(p, i)));
     this.routeKey = '';
     this.prewarmLevels();
+  }
+
+  /** Who is on the field, as `setPlay` was told: kept with a snap to show it again later. */
+  cast(): FieldCast | null {
+    const l = this.last;
+    return l && { offense: l.offense, numbers: l.numbers, bodies: l.bodies, looks: l.looks };
+  }
+
+  /**
+   * The snap on the field again from `view` (./presentation/quick_replay.ts): the same men in the same bodies and
+   * numbers, on their feet, with no contact under way; or an earlier snap's (`cast`). Whose ball it is, or null when no
+   * play has been set.
+   */
+  replayFrom(view: RenderView, l: FieldCast | null = this.last): Team | null {
+    if (!l) return null;
+    this.setPlay(view, l.offense, l.numbers, l.bodies, l.looks);
+    return l.offense;
   }
 
   /**
@@ -678,6 +856,26 @@ export class FieldPlay {
       if (f.last) f.last = { x: f.last.x - dx, z: f.last.z - dz };
     }
     this.contacts.shift(dx, dz);
+    this.fx?.shift(-dx, -dz);
+  }
+
+  /** Field effects on (made for this look) or off (null: gone, marks and all). */
+  setFx(make: ((look: FieldLook) => FieldFx) | null): void {
+    this.fx?.dispose();
+    this.fx = make ? make(this.fieldLook) : null;
+  }
+
+  /** The men as drawn, for the field effects: where each is shown, and the sim's velocity for him, world m/s. */
+  private drawFx(curr: RenderView, dtS: number): void {
+    if (!this.fx) return;
+    const o = this.w({ x: 0, y: 0 }), bodies = this.last?.bodies;
+    const men = curr.players.flatMap((p) => {
+      const f = this.figures.get(p.id);
+      if (!f) return [];
+      const v = this.w(p.vel), weightLb = bodies?.[p.id]?.weightLb;
+      return [{ id: p.id, x: f.fig.root.position.x, z: f.fig.root.position.z, vx: v.x - o.x, vz: v.z - o.z, ...(weightLb === undefined ? {} : { weightLb }) }];
+    });
+    this.fx.frame({ view: curr, men, dtS });
   }
 
   /** Seconds of animation until the whistle's tackle or pile has played out (`Contacts.endingLeftS`): 0 when none plays. */
@@ -691,10 +889,16 @@ export class FieldPlay {
     return view.players
       .filter((p) => ids.includes(p.id))
       .map((p) => {
-        const q = this.w(p.pos, 1);
+        const q = this.w(p.pos, this.heightOf(p.id));
         v.set(q.x, q.y, q.z).project(camera);
         return { id: p.id, at: { x: ((v.x + 1) / 2) * w, y: ((1 - v.y) / 2) * h } };
       });
+  }
+
+  /** How tall `id` is drawn against an ordinary man (1 unless he is drawn at his true size, `everySize`). */
+  heightOf(id: string): number {
+    const f = this.figures.get(id);
+    return f ? heightSize(f.fig) : 1;
   }
 
   /** A field point (the offense's frame, yards; `heightYds` up) on screen, CSS px, and whether it's behind the camera (edge pointers). */
@@ -744,8 +948,11 @@ export class FieldPlay {
       // Lined up somewhere new this tick (a drill tackler): he is there, not on his way.
       const a = Math.hypot(p.pos.x - was.pos.x, p.pos.y - was.pos.y) * this.yardM > DEFAULT_CONTACT_TIMING.teleportM ? p : was;
       const q = this.w({ x: lerp(a.pos.x, p.pos.x, alpha), y: lerp(a.pos.y, p.pos.y, alpha) });
-      const lead = DEFAULT_MOTION_PICK.throwReadyS;
-      sim.set(p.id, { x: q.x, z: q.z, heading: yawOf(lerpAngle(aimFacing(a, prev, o.throwDue, lead) ?? shownFacing(a, prev), aimFacing(p, curr, o.throwDue, lead) ?? shownFacing(p, curr), alpha), this.offense) });
+      // Movement on: his own drawn facing (it keeps its state every frame); a throw the picture knows is coming still turns him to it.
+      const lead = DEFAULT_MOTION_PICK.throwReadyS, aimA = aimFacing(a, prev, o.throwDue, lead), aimP = aimFacing(p, curr, o.throwDue, lead);
+      const own = this.movement ? this.drawnMove(a, p, prev, curr, alpha, dtS).facing : null;
+      const facing = own !== null && aimP === null ? own : lerpAngle(aimA ?? shownFacing(a, prev), aimP ?? shownFacing(p, curr), alpha);
+      sim.set(p.id, { x: q.x, z: q.z, heading: yawOf(facing, this.offense) });
       shown.set(p.id, f.last ? { x: f.fig.root.position.x, z: f.fig.root.position.z, heading: f.fig.root.rotation.y } : sim.get(p.id)!);
     }
     // A whistle-ending pile lands where its clip puts it (the ball shows the spot at the next line-up, `lineUpBall`), kept
@@ -763,12 +970,14 @@ export class FieldPlay {
       const moved = f.last ? Math.hypot(r.x - f.last.x, r.z - f.last.z) : 0;
       f.last = { x: r.x, z: r.z };
       // A held body moves as the pair moves him (the planted-feet layer needs his real speed); else the sim's speed.
-      let speed = h ? heldSpeed(moved, dtS, f.speed, this.m.maxShownMps) : Math.hypot(p.vel.x, p.vel.y) * this.yardM;
+      const mv = this.movement ? this.moveDraw.get(p.id) : undefined;
+      let speed = h ? (h.speed ?? heldSpeed(moved, dtS, f.speed, this.m.maxShownMps)) : Math.hypot(p.vel.x, p.vel.y) * this.yardM;
       // After the whistle the view stops: a runner winds down to a stand instead of running on in place.
       const dead = curr.phase === 'resolved';
       if (dead && !h) speed = f.speed * Math.exp(-dtS / this.m.whistleStopS);
       f.speed = speed;
       const move = o.move && o.move.carrierId === p.id ? o.move : null;
+      const acts = mv && this.stepActs(p, curr, mv, !h?.force, lerp(prev.timeMs, curr.timeMs, alpha), dtS);
       const facing = shownFacing(p, curr);
       const along = Math.cos(facing) * p.vel.x + Math.sin(facing) * p.vel.y;
       f.fig.animate(
@@ -776,18 +985,24 @@ export class FieldPlay {
           action: p.action, role: p.role, speedMps: speed, carrying: curr.ball.carrierId === p.id && live, move,
           id: p.id, side: p.side, playType: curr.playType, timeMs: curr.timeMs, tick: curr.tick, events: curr.events,
           dead, shifting: !live,
-          backward: !h && along < -this.m.backwardShare * Math.hypot(p.vel.x, p.vel.y), eye: o.camera, force: h?.force ?? null,
-          catchAt: catchPlace(curr, p),
+          backward: !h && along < -this.m.backwardShare * Math.hypot(p.vel.x, p.vel.y), eye: o.camera, force: h?.force ?? null, ...(h?.fade !== undefined ? { fade: h.fade } : {}),
+          catchAt: catchMet(curr.events, p, f.fig.scale ?? 1) ?? catchPlace(curr, p),
           throwDueMs: o.throwDue?.atMs ?? null,
+          ...(mv ? { move3d: { way: mv.way, leanTo: mv.leanTo, acts: acts!, look: this.lookAt(p, prev, curr, alpha) } } : {}),
         },
         moved,
         dtS,
       );
-      f.shadow.position.set(r.x + 0.15, this.m.lift, r.z + 0.1);
+      const cast = shadowSize(f.fig);
+      f.shadow.position.set(r.x + 0.15 * cast, this.m.lift, r.z + 0.1 * cast);
     }
+    this.drawFx(curr, dtS);
     this.pickDetail(o, curr.phase);
     if (o.throwDue) this.dueMs = o.throwDue.atMs;
     this.placeBall(prev, curr, alpha, o.snapMs, dtS);
+    // A pump fake: the ball goes up in his throwing hand and comes back.
+    const up = o.pump ? this.figures.get(o.pump.playerId)?.fig.hand?.('right') : null;
+    if (up && o.pump) this.ball.position.lerp(up, o.pump.share);
     // Lines across the field.
     this.los.position.copy(this.w({ x: this.size.widthYds / 2, y: curr.losY }, this.m.lift / this.yardM));
     // No line to gain when it's goal to go: the goal line is the line.
@@ -802,6 +1017,7 @@ export class FieldPlay {
     }
     this.drawDots(o, curr);
     this.drawHoles(o);
+    this.drawReads(o);
   }
 
   /**
@@ -831,16 +1047,37 @@ export class FieldPlay {
     }
     if (figs.length === 0) return;
     const picked = pickDetails(asks, o.lens.device, cfg, this.detailBuf);
-    for (let i = 0; i < figs.length; i++) {
+    // One at a time (`levelRest`): men whose level is built take it now; of the rest, the biggest on screen has his built.
+    const oneByOne = this.levelRest > 0;
+    let quick = this.sewnAtOnce;
+    let next = -1;
+    this.levelWait--;
+    for (let k = 0; k <= figs.length; k++) {
+      const last = k === figs.length;
+      if (last && (next < 0 || hold || this.levelWait > 0)) break;
+      const i = last ? next : k;
       const f = figs[i]!, d = picked[i]!;
-      if (d !== f.detail && perfRun('level', () => f.fig.detail!.set(d, hold)) !== false) {
-        f.detail = d;
-        trimShadows(f.fig.root, this.skinnedDepth);
-        // A level built since he was painted comes in his uniform: the toy look's paint goes on it too.
-        if (f.toy) {
-          const mat = f.toy;
-          f.fig.root.traverse((o: any) => { if (o.isMesh && o.material !== mat) o.material = mat; });
-        }
+      f.want = d;
+      if (d === f.detail) continue;
+      // Waiting is for gear not sewn yet: a new figure of a body whose gear is there takes it now.
+      const wait = oneByOne && !last && !(!hold && quick > 0 && f.sewn?.(d) && quick--);
+      let to = d;
+      if (perfRun('level', () => f.fig.detail!.set(d, wait ? NO_BUILD : hold)) === false) {
+        if (next < 0 || f.ask!.share > figs[next]!.ask!.share) next = i;
+        // Meanwhile the finest level in between that is there.
+        const between = oneByOne ? FIGURE_DETAILS.slice(FIGURE_DETAILS.indexOf(d) + 1, FIGURE_DETAILS.indexOf(f.detail ?? 'far')).find((x) => f.fig.detail!.set(x, !hold && f.sewn?.(x) ? undefined : NO_BUILD) !== false) : undefined;
+        if (!between) continue;
+        to = between;
+      }
+      if (last) this.levelWait = this.levelRest;
+      f.detail = to;
+      trimShadows(f.fig.root, this.skinnedDepth);
+      giveBounds(f.fig.root);
+      // A level built since he was painted comes in his uniform: the toy look's paint goes on it too.
+      if (f.toy) {
+        const mat = f.toy;
+        f.fig.root.traverse((o: any) => { if (o.isMesh && o.material !== mat) o.material = mat; });
+        if (f.fig.detail?.sets) drawAsOne(f.fig.detail.sets, mat);
       }
     }
   }
@@ -893,6 +1130,20 @@ export class FieldPlay {
     return markScale(Math.hypot(q.x - o.camera.x, o.camera.y, q.z - o.camera.z), this.m.sizing);
   }
 
+  /** An incomplete pass still hopping (`src/game/next/bl_bounce.ts`), and for how long. */
+  private bounce: { at: ReturnType<typeof deadBounce>; s: number } | null = null;
+
+  /** The last flight drawn: how fast it was going, and when (sim ms). */
+  private flew: { vel: Vec; timeMs: number } | null = null;
+
+  /** The ball's shadow under it at `q` (world m): wider and fainter the higher it is. */
+  private shadowUnder(q: { x: number; y: number; z: number }): void {
+    const S = this.m.ballShadow, up = q.y;
+    this.ballShadow.position.set(q.x, this.m.lift * 2, q.z);
+    this.ballShadow.scale.setScalar(2 * (S.radiusM + S.perM * up));
+    this.ballShadow.material.opacity = S.opacity / (1 + up * S.perM * 2);
+  }
+
   /** Who held the ball last frame (null: nobody, it was loose or in the air), and the handoff being drawn: who gave it, and when (sim ms). */
   private heldBy: string | null = null;
   private given: { from: string; atMs: number } | null = null;
@@ -907,6 +1158,7 @@ export class FieldPlay {
 
   private placeBall(prev: RenderView, curr: RenderView, alpha: number, snapMs: number | null, dtS = 0): void {
     const b = curr.ball;
+    if (!b.lively) this.bounce = null;
     const a = prev.ball;
     const nowMs = lerp(prev.timeMs, curr.timeMs, alpha);
     const holder = b.status === 'held' && curr.phase !== 'presnap' ? b.carrierId : null;
@@ -923,7 +1175,7 @@ export class FieldPlay {
     this.ballShadow.visible = b.status === 'inFlight';
     // A carrier taken down in a pair: the ball goes down in his hand.
     const downed = this.contacts.downedCarrier();
-    const hand = downed && (b.status === 'dead' || b.carrierId === downed) ? this.figures.get(downed)?.fig.hand?.() : null;
+    const hand = downed && !b.loose && (b.status === 'dead' || b.carrierId === downed) ? this.figures.get(downed)?.fig.hand?.() : null;
     if (hand && curr.phase !== 'presnap') {
       this.ballShadow.visible = false;
       this.ball.position.set(hand.x, Math.max(this.m.ball.radiusM, hand.y), hand.z);
@@ -942,12 +1194,12 @@ export class FieldPlay {
       const snapT = snapMs === null ? Infinity : lerp(prev.timeMs, curr.timeMs, alpha) - snapMs;
       const root = fig.fig.root;
       const yaw = root.rotation.y;
-      const c = this.m.carry;
       // The carry spot is the neutral body's: a bigger or smaller body carries it higher or lower, further out or in.
       // A figure that knows which arm has it (+1 his left: a body's +x) carries it on that side.
-      const k = fig.fig.scale ?? 1, up = c.up * k, side = fig.fig.ballSide ? Math.abs(c.side) * fig.fig.ballSide() : c.side;
-      const hx = root.position.x + (Math.sin(yaw) * c.fwd + Math.cos(yaw) * side) * k;
-      const hz = root.position.z + (Math.cos(yaw) * c.fwd - Math.sin(yaw) * side) * k;
+      const own = this.m.carry, side0 = fig.fig.ballSide ? Math.abs(own.side) * fig.fig.ballSide() : own.side;
+      const { fwd, side, k, up } = carrySpot({ ...own, side: side0 }, fig.fig, this.m.ball.radiusM);
+      const hx = root.position.x + (Math.sin(yaw) * fwd + Math.cos(yaw) * side) * k;
+      const hz = root.position.z + (Math.cos(yaw) * fwd - Math.sin(yaw) * side) * k;
       if (snapT < 0) {
         // Between the last lined-up tick and the snap's the frames blend toward a state that already has it in his hands:
         // it is still on the line (it used to jump to his hip for those frames, then back for the snap's flight).
@@ -973,6 +1225,24 @@ export class FieldPlay {
     }
     const pos = { x: lerp(a.pos.x, b.pos.x, alpha), y: lerp(a.pos.y, b.pos.y, alpha) };
     const h = lerp(a.height, b.height, alpha);
+    // An incomplete pass hops and rolls on from where it fell (`next.bl`), once its last tick of flight is drawn: the spot
+    // and the play are the engine's, dead.
+    if (a.status === 'inFlight' && curr.timeMs > prev.timeMs) {
+      const s = (curr.timeMs - prev.timeMs) / 1000;
+      this.flew = { vel: { x: (b.pos.x - a.pos.x) / s, y: (b.pos.y - a.pos.y) / s }, timeMs: curr.timeMs };
+    }
+    if (b.lively && !(a.status === 'inFlight' && alpha < 1)) {
+      const fresh = this.flew && Math.abs(curr.timeMs - this.flew.timeMs) <= this.m.bounceFreshMs;
+      this.bounce ??= { at: deadBounce(fresh ? this.flew!.vel : { x: 0, y: 0 }, curr.timeMs), s: 0 };
+      const p = this.bounce.at(this.bounce.s);
+      this.bounce.s += dtS;
+      const q = this.w({ x: b.pos.x + p.dx, y: b.pos.y + p.dy }, p.height);
+      this.ball.position.set(q.x, Math.max(this.m.ball.radiusM, q.y), q.z);
+      if (p.moving) this.ball.rotation.set(this.bounce.s * 11, this.bounce.s * 7, 0);
+      this.ballShadow.visible = p.height > 0;
+      this.shadowUnder(q);
+      return;
+    }
     const q = this.w(pos, h);
     const from = this.ball.position.clone();
     this.ball.position.set(q.x, Math.max(this.m.ball.radiusM, q.y), q.z);
@@ -998,15 +1268,23 @@ export class FieldPlay {
         return;
       }
     } else if (b.status !== 'inFlight') { this.flight = null; this.landedS = null; }
+    if (b.status === 'inFlight' && this.movement) this.leaveHand();
     if (b.status === 'inFlight') {
       const d = this.ball.position.clone().sub(from);
-      if (d.lengthSq() > 1e-6) this.ball.lookAt(this.ball.position.clone().add(d));
-      const S = this.m.ballShadow;
-      const up = q.y;
-      this.ballShadow.position.set(q.x, this.m.lift * 2, q.z);
-      this.ballShadow.scale.setScalar(2 * (S.radiusM + S.perM * up));
-      this.ballShadow.material.opacity = S.opacity / (1 + up * S.perM * 2);
+      // A loose ball tumbles; a pass flies nose first.
+      if (b.loose) this.ball.rotation.set(curr.timeMs / 90, curr.timeMs / 140, 0);
+      else if (d.lengthSq() > 1e-6) this.ball.lookAt(this.ball.position.clone().add(d));
+      this.shadowUnder(q);
     } else this.ball.rotation.set(0, this.ball.rotation.y, Math.PI / 2);
+  }
+
+  /** The ball just thrown leaves with the thrower's hand (Movement on): the sim has it away the moment the throw starts. */
+  private leaveHand(): void {
+    for (const [id, a] of this.acts) {
+      const w = a.act?.name.startsWith('throw_') ? inThrowHand(a.act.t) : 0;
+      const at = w > 0 ? this.figures.get(id)?.fig.throwHand?.() : null;
+      if (at) this.ball.position.lerp(at, w);
+    }
   }
 
   /** The run guide: a dot per hole point, faded by its opacity (the run level's guide), none when there are none. */
@@ -1027,6 +1305,17 @@ export class FieldPlay {
       m.visible = true;
     });
     for (let i = holes.length; i < this.holeMeshes.length; i++) this.holeMeshes[i].visible = false;
+  }
+
+  private drawReads(o: Overlay): void {
+    if (o.reads) this.reads ??= new ReadMarks(this.group, this.m.dotRadiusM, this.m.lift);
+    if (!this.reads) return;
+    this.reads.draw(o.reads ?? null, {
+      feet: (id) => this.figures.get(id)?.fig.root.position ?? null,
+      dot: (id) => { const d = o.dots.find((x) => x.receiverId === id); return d ? this.w(d.at) : null; },
+      along: (v) => alongOf((p) => this.w(p), v),
+      grow: (q) => this.grow(q, o),
+    }, this.yardM);
   }
 
   private drawDots(o: Overlay, curr: RenderView): void {
@@ -1105,7 +1394,7 @@ export class FieldPlay {
         r.material.color.set(tint);
         const f = this.figures.get(p.id);
         if (f) r.position.set(f.fig.root.position.x, this.m.lift * 3, f.fig.root.position.z);
-        r.scale.setScalar((o.selectedId === p.id ? 1.5 : 1) * Math.min(this.grow(r.position, o), 1.4));
+        r.scale.setScalar((f ? ringSize(f.fig) : 1) * (o.selectedId === p.id ? 1.5 : 1) * Math.min(this.grow(r.position, o), 1.4));
         r.visible = true;
       }
     for (const [id, r] of this.tintRings) if (!tinted.has(id)) r.visible = false;
@@ -1113,7 +1402,7 @@ export class FieldPlay {
     this.carrierRing.visible = !!carrier;
     if (carrier) {
       this.carrierRing.position.set(carrier.fig.root.position.x, this.m.lift * 3, carrier.fig.root.position.z);
-      this.carrierRing.scale.setScalar(1.25 * Math.min(this.grow(carrier.fig.root.position, o), 1.6));
+      this.carrierRing.scale.setScalar(ringSize(carrier.fig) * 1.25 * Math.min(this.grow(carrier.fig.root.position, o), 1.6));
     }
     this.drawMarks(o);
     const cue = o.cue ? this.figures.get(o.cue.defenderId) : null;
@@ -1122,7 +1411,7 @@ export class FieldPlay {
       this.cueRing.material.color.set(o.cue.color);
       this.cueRing.material.opacity = o.cue.opacity * o.cue.share;
       this.cueRing.position.set(cue.fig.root.position.x, this.m.lift * 3, cue.fig.root.position.z);
-      this.cueRing.scale.setScalar(1.15 * Math.min(this.grow(cue.fig.root.position, o), 1.6));
+      this.cueRing.scale.setScalar(ringSize(cue.fig) * 1.15 * Math.min(this.grow(cue.fig.root.position, o), 1.6));
     }
   }
 
@@ -1152,7 +1441,7 @@ export class FieldPlay {
         r.material.color.set(R.color);
         r.material.opacity = R.opacity;
         r.position.set(f.fig.root.position.x, this.m.lift * 3, f.fig.root.position.z);
-        r.scale.setScalar(R.scale * Math.min(this.grow(r.position, o), 1.6));
+        r.scale.setScalar(ringSize(f.fig) * R.scale * Math.min(this.grow(r.position, o), 1.6));
         r.visible = true;
         shown.add(id);
       }
@@ -1171,6 +1460,7 @@ export class FieldPlay {
   }
 
   dispose(): void {
+    this.setFx(null);
     for (const f of this.figures.values()) { f.fig.dispose(); f.toy?.dispose(); }
     this.figures.clear();
     if (this.teams) for (const t of this.teams) this.kit.disposeTeam(t);
