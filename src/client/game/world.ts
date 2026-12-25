@@ -12,7 +12,7 @@ import { aimFacing, shownFacing, turnRate, turnToward } from '../../game/passer_
 import { ballBounce } from '../../game/ball_bounce';
 import type { CatchDot } from '../../game/controls';
 import type { MoveShown } from '../../game/moves';
-import { DEFAULT_CONTACT_PICK, DEFAULT_CONTACT_TIMING, DEFAULT_MOTION_PICK, handOver, heldSpeed } from '../../game/motion_pick';
+import { DEFAULT_CONTACT_PICK, DEFAULT_CONTACT_TIMING, DEFAULT_MOTION_PICK, ballOut, handOver, heldSpeed, throwLagMs } from '../../game/motion_pick';
 import { withNextContacts } from '../../game/contact_next';
 import { DEFAULT_DOT_LOOK, DEFAULT_MARK_SIZING, dotLook, markScale, type DotLook, type MarkSizing } from '../../game/marks';
 import { ndcToScreen } from '../../game/pointers';
@@ -56,6 +56,8 @@ export interface MarksConfig {
   snapFlightMs: number;
   /** A ball changing hands with no flight (a handoff) is drawn crossing from the giver's hand to the taker's carry over this, ms (sim time; `handOver`). */
   handOverMs: number;
+  /** A thrown ball eases from the passer's hand onto its flight over this, ms (sim time; `ballOut`). */
+  throwOutMs: number;
   /** The ball: half-length and radius, metres, and its leather colour. */
   ball: { halfLengthM: number; radiusM: number; color: string; lace: string };
   /**
@@ -88,6 +90,7 @@ export const DEFAULT_MARKS: MarksConfig = {
   sizing: DEFAULT_MARK_SIZING,
   snapFlightMs: 300,
   handOverMs: 220,
+  throwOutMs: 160,
   ball: { halfLengthM: 0.15, radiusM: 0.088, color: '#6b3a1e', lace: '#f2f2ee' },
   shadow: { radiusM: 0.55, opacity: 0.35 },
   ballShadow: { radiusM: 0.32, perM: 0.03, opacity: 0.55 },
@@ -783,6 +786,7 @@ export class FieldPlay {
       f.shadow.position.set(r.x + 0.15, this.m.lift, r.z + 0.1);
     }
     this.pickDetail(o, curr.phase);
+    if (o.throwDue) this.dueMs = o.throwDue.atMs;
     this.placeBall(prev, curr, alpha, o.snapMs, dtS);
     // Lines across the field.
     this.los.position.copy(this.w({ x: this.size.widthYds / 2, y: curr.losY }, this.m.lift / this.yardM));
@@ -892,6 +896,10 @@ export class FieldPlay {
   /** Who held the ball last frame (null: nobody, it was loose or in the air), and the handoff being drawn: who gave it, and when (sim ms). */
   private heldBy: string | null = null;
   private given: { from: string; atMs: number } | null = null;
+  /** A pass just thrown: who threw it, when, and how long his hand still has it (`ballOut`). */
+  private thrown: { by: string; atMs: number; lagMs: number } | null = null;
+  /** The last throw the screen said was coming (`Overlay.throwDue`): when. His wind-up was timed to it. */
+  private dueMs: number | null = null;
 
   /** The pass in the air: its ground velocity (world m/s), and once it has hit the turf uncaught, how long ago (s). */
   private flight: { vx: number; vz: number } | null = null;
@@ -904,6 +912,11 @@ export class FieldPlay {
     const holder = b.status === 'held' && curr.phase !== 'presnap' ? b.carrierId : null;
     if (holder && this.heldBy && holder !== this.heldBy) this.given = { from: this.heldBy, atMs: prev.timeMs };
     if (!holder || (this.given && nowMs < this.given.atMs)) this.given = null;
+    // Thrown this tick: the frames from here ease the ball out of his hand (below).
+    if (a.status === 'held' && a.carrierId && b.status === 'inFlight' && curr.events.some((e) => e.type === 'throw')) {
+      const timed = this.dueMs !== null && Math.abs(this.dueMs - curr.timeMs) <= curr.timeMs - prev.timeMs;
+      if (this.thrown?.atMs !== curr.timeMs) this.thrown = { by: a.carrierId, atMs: curr.timeMs, lagMs: timed ? 0 : throwLagMs() };
+    } else if (b.status !== 'inFlight' || (this.thrown && nowMs < this.thrown.atMs - (curr.timeMs - prev.timeMs))) this.thrown = null;
     this.heldBy = holder;
     const carrier = b.status === 'held' ? curr.players.find((p) => p.id === b.carrierId) : undefined;
     const fig = carrier ? this.figures.get(carrier.id) : undefined;
@@ -963,6 +976,11 @@ export class FieldPlay {
     const q = this.w(pos, h);
     const from = this.ball.position.clone();
     this.ball.position.set(q.x, Math.max(this.m.ball.radiusM, q.y), q.z);
+    // Out of his hand: it stays in the throwing hand until the arm lets go, then eases onto the flight the game gave it.
+    const out = this.thrown ? ballOut(Math.max(0, nowMs - this.thrown.atMs), this.thrown.lagMs, this.m.throwOutMs) : null;
+    const thrower = out === null ? undefined : this.figures.get(this.thrown!.by)?.fig;
+    const arm = thrower?.playing?.() === 'throw' ? thrower.caught?.()?.at : undefined;
+    if (arm && out !== null) this.ball.position.set(lerp(arm.x, q.x, out), lerp(arm.y, Math.max(this.m.ball.radiusM, q.y), out), lerp(arm.z, q.z, out));
     // A pass that hit the turf hops on along its flight and comes to rest (`ballBounce`); anything else: no bounce.
     if (b.status === 'inFlight' && a.status === 'inFlight' && curr.timeMs > prev.timeMs) {
       const p0 = this.w(a.pos), p1 = this.w(b.pos), s = (curr.timeMs - prev.timeMs) / 1000;
