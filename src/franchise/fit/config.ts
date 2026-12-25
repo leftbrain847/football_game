@@ -136,7 +136,7 @@ export const RATING_LABELS: Record<RatingKey, string> = {
   runBlock: 'run block', passRush: 'pass rush', blockShedding: 'block shedding', tackling: 'tackling', hands: 'hands',
   routeRunning: 'route running', coverage: 'coverage', awareness: 'awareness', throwPower: 'throw power',
   throwAccuracy: 'accuracy', ballSecurity: 'ball security', elusiveness: 'elusiveness', kickPower: 'kick power',
-  kickAccuracy: 'kick accuracy',
+  kickAccuracy: 'kick accuracy', jumping: 'jumping',
 };
 
 /** Band = the position's body mean ± `bandSd` standard deviations (1.5). */
