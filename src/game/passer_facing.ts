@@ -20,11 +20,17 @@ export interface PasserFacingConfig {
    * to its velocity, so they all dropped with their backs to the play.
    */
   coverage: { maxYps: number; minYps: number; awayShare: number; maxLeanRad: number };
+  /**
+   * Before the snap (J, 2026-12-25: "defenders face sideways and glide ... and then stay facing sideways until the ball
+   * is snapped"): a man moving slower than `setYps`, yd/s, is set and faces the line (his own side's way); faster, he
+   * is on his way somewhere and faces where he goes. The engine leaves a disk facing the way it last moved.
+   */
+  presnap: { setYps: number };
   /** A drawn figure turns no faster than this, rad/s (`turnToward`): a facing that flips in one tick is turned through, not snapped. */
   maxTurnRadPerS: number;
 }
 
-export const DEFAULT_PASSER_FACING: PasserFacingConfig = { watchMaxYps: 3, minBallYds: 1.5, coverage: { maxYps: 5.2, minYps: 1.4, awayShare: 0.1, maxLeanRad: 0.9 }, maxTurnRadPerS: 14 };
+export const DEFAULT_PASSER_FACING: PasserFacingConfig = { watchMaxYps: 3, minBallYds: 1.5, coverage: { maxYps: 5.2, minYps: 1.4, awayShare: 0.1, maxLeanRad: 0.9 }, presnap: { setYps: 0.4 }, maxTurnRadPerS: 14 };
 
 /**
  * The facing a player is drawn with. The QB on a pass keeps his face downfield from the snap through his drop until the
@@ -35,8 +41,9 @@ export const DEFAULT_PASSER_FACING: PasserFacingConfig = { watchMaxYps: 3, minBa
  */
 export function shownFacing(p: PlayerView, view: Pick<RenderView, 'playType' | 'ball'> & { phase?: RenderView['phase'] }, cfg: PasserFacingConfig = DEFAULT_PASSER_FACING): number {
   const ball = view.ball;
+  if (view.phase === 'presnap') return Math.hypot(p.vel.x, p.vel.y) < cfg.presnap.setYps ? (p.side === 'offense' ? DOWNFIELD : -DOWNFIELD) : p.facing;
   if (p.side === 'defense') {
-    if (view.playType !== 'pass' || view.phase === 'presnap' || ball.status !== 'held' || ball.carrierId === null || p.action !== 'run') return p.facing;
+    if (view.playType !== 'pass' || ball.status !== 'held' || ball.carrierId === null || p.action !== 'run') return p.facing;
     const speed = Math.hypot(p.vel.x, p.vel.y), bx = ball.pos.x - p.pos.x, by = ball.pos.y - p.pos.y, far = Math.hypot(bx, by);
     if (speed < cfg.coverage.minYps || speed > cfg.coverage.maxYps || far < cfg.minBallYds) return p.facing;
     if ((p.vel.x * bx + p.vel.y * by) / (speed * far) > -cfg.coverage.awayShare) return p.facing;
@@ -44,8 +51,8 @@ export function shownFacing(p: PlayerView, view: Pick<RenderView, 'playType' | '
   }
   if (!(p.role === 'QB' && p.side === 'offense' && view.playType === 'pass')) return p.facing;
   if (ball.status === 'held' && ball.carrierId === p.id) return DOWNFIELD;
-  // Before the snap nobody has thrown anything: the engine's facing, as it was.
-  if (view.phase === 'presnap' || (ball.status === 'held' && ball.carrierId === null)) return p.facing;
+  // Nobody has it and nobody has thrown it (the snap is on its way): the engine's facing, as it was.
+  if (ball.status === 'held' && ball.carrierId === null) return p.facing;
   if (Math.hypot(p.vel.x, p.vel.y) > cfg.watchMaxYps) return p.facing;
   const dx = ball.pos.x - p.pos.x, dy = ball.pos.y - p.pos.y;
   return Math.hypot(dx, dy) < cfg.minBallYds ? DOWNFIELD : Math.atan2(dy, dx);

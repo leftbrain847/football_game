@@ -34,6 +34,8 @@ export interface MotionPickConfig {
   backpedalMps: number;
   /** After the whistle, a runner slower than this (m/s) stands (the view stops; his legs shouldn't run on in place). */
   standMps: number;
+  /** Before the snap a man moving faster than this, m/s, is drawn running to his new spot (slower, he holds his stance). */
+  shiftMps: number;
   /** The ball changes arms (a mirrored move tucks it in the right, `ballSideOf`) over about this long, s (eased). */
   ballSwapS: number;
   /**
@@ -91,6 +93,7 @@ export const DEFAULT_MOTION_PICK: MotionPickConfig = {
   catchOnRunMps: 4,
   backpedalMps: 1.2,
   standMps: 0.6,
+  shiftMps: 0.35,
   ballSwapS: 0.08,
   // catch_high and catch_low hold to their clips' secure marks (0.42 s and 0.45 s, the kit's `events.secure`).
   catchHoldS: { catch: 0.3, catch_over: 0.35, catch_high: 0.42, catch_low: 0.45 },
@@ -192,6 +195,8 @@ export interface MotionInput {
   catchAt?: CatchAt;
   /** The whistle has gone (the play is over; the caller winds his speed down). */
   dead?: boolean;
+  /** Before the snap and on the move (a man in motion, a defender shifting with him): faster than `shiftMps` he runs. */
+  shifting?: boolean;
 }
 
 export interface MotionPick {
@@ -288,6 +293,8 @@ export function loopOf(i: MotionInput, c: MotionPickConfig): MotionPick {
   if (i.dead && speed < c.standMps && (i.action === 'run' || i.action === 'carry' || i.action === 'catch')) return at('idle');
   switch (i.action) {
     case 'stance':
+      // Lined up but on the move (a man in motion, a defender shifting with him): he runs there, he doesn't slide in his stance.
+      if (i.shifting && speed > c.shiftMps) return at(i.backward && speed > c.backpedalMps ? 'backpedal' : 'run');
       return at(i.role === 'QB' ? 'stance_qb_gun' : i.role === 'OL' || i.role === 'DL' ? 'stance3' : 'stance2');
     case 'down':
       return at('down');
