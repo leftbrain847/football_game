@@ -121,6 +121,13 @@ export const POCKET_ACTIONS: readonly string[] = ['qb_drop', 'stance_qb_gun'];
 export const tuckStep = (share: number, action: string, dtS: number, tuckS: number): number =>
   CATCH_ACTIONS.includes(action) || POCKET_ACTIONS.includes(action) ? 0 : tuckS > 0 ? Math.min(1, share + dtS / tuckS) : 1;
 
+/**
+ * How fast a body a contact is moving is shown going, m/s: what he covered this frame, capped at `maxMps` (a one-frame
+ * jump is not a sprint). A frame with no time in it (the replay paused) keeps the speed he had: he used to drop to a
+ * stand mid-stride for as long as it was paused (the graphics pass, 2026-12-25).
+ */
+export const heldSpeed = (movedM: number, dtS: number, wasMps: number, maxMps: number): number => (dtS > 0 ? Math.min(maxMps, movedM / dtS) : wasMps);
+
 /** A tucked share as drawn: eased in and out (smoothstep). */
 export const tuckEase = (share: number): number => share * share * (3 - 2 * share);
 
