@@ -81,7 +81,7 @@ describe('after the throw the passer faces the ball, and nobody snaps round in a
   });
 
   it('coverage: a defender dropping away from a held ball backpedals, his back to his path, leaning to the ball', () => {
-    const cb = { ...qb, id: 'd6', role: 'CB', side: 'defense' as const, pos: { x: 5, y: 59 }, vel: { x: 0, y: 3 }, facing: Math.PI / 2, action: 'run' as const };
+    const cb = { ...qb, id: 'd6', role: 'CB' as const, side: 'defense' as const, pos: { x: 5, y: 59 }, vel: { x: 0, y: 3 }, facing: Math.PI / 2, action: 'run' as const };
     const held = view({ status: 'held', carrierId: 'o0', pos: { x: 5, y: 45 } });
     // The ball straight behind his path: he faces it squarely.
     expect(shownFacing(cb, held)).toBeCloseTo(-Math.PI / 2);
