@@ -6,7 +6,7 @@
  * team ids, and each spot's body (the row's players, `figureBodiesOf`) and jersey when the host knows him. The
  * playback clock (`reelCursor`) is pure too: play, pause, restart and speed are only where it reads. Pure.
  */
-import { renderView, type PlaySetup, type PlayState, type RenderView, type ResolvedConfig, type Team } from '../../engine/src';
+import { renderView, type PlaySetup, type PlayState, type RenderView, type ResolvedConfig, type Team, type Vec } from '../../engine/src';
 import { figureBodiesOf, type FigureBody } from '../franchise/bridge';
 import type { Position } from '../franchise/positions';
 import { COL, SLOTS, type Warehouse } from '../league/playlog';
@@ -137,6 +137,19 @@ export function reelAt(c: Pick<ReelClock, 'at'>, reel: Pick<ReplayReel, 'states'
   const curr = Math.min(last, reel.start + k + 1);
   const prev = Math.min(last, reel.start + k);
   return { prev, curr, alpha: curr === prev ? 1 : ticks - k };
+}
+
+/**
+ * The next throw after view `curr`, within `aheadTicks` (the replay knows what is coming: the passer winds up for it,
+ * `MotionPickConfig.throwReadyS`): when it leaves his hand (the time of the view that carries the throw) and where it
+ * is going. Null when none is that near.
+ */
+export function throwAhead(reel: Pick<ReplayReel, 'views'>, curr: number, aheadTicks: number): { atMs: number; target: Vec } | null {
+  for (let k = Math.max(0, curr + 1); k < reel.views.length && k <= curr + aheadTicks; k++) {
+    const v = reel.views[k]!;
+    for (const e of v.events) if (e.type === 'throw') return { atMs: v.timeMs, target: { x: e.target.x, y: e.target.y } };
+  }
+  return null;
 }
 
 /** Restart: the lead-in again, still at the chosen speed, playing. */

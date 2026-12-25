@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { renderView, type PlayState } from '../../engine/src';
 import { COL, DEFAULT_LEAGUE_SIM_CONFIG, gameSeed, isKickRow, newSeason, newWorld, nextWeekGames, packWarehouse, playGame, replayPlay, stateCheck, unpackWarehouse, type Warehouse } from '../../src/league';
 import { pickPlays } from '../../src/league/store/digest';
-import { DEFAULT_REPLAY_3D, reelAt, reelClock, reelLengthMs, reelRestart, reelStep, reelToggle, replayReel } from '../../src/game/replay_reel';
+import { DEFAULT_REPLAY_3D, throwAhead, reelAt, reelClock, reelLengthMs, reelRestart, reelStep, reelToggle, replayReel } from '../../src/game/replay_reel';
 import { smallFranchise } from '../league/fixtures';
 
 /** One logged league game, and a "kept" warehouse of a few of its snaps (as the keep chunk holds them: packed and unpacked). */
@@ -86,5 +86,16 @@ describe('Watch in 3D: the replay reel', () => {
   it('a kick row has no reel', () => {
     const k = wh.plays.findIndex((p) => isKickRow(p));
     expect(() => replayReel(wh, k)).toThrow(/kick/);
+  });
+
+  it('the throw ahead: the next throw within reach, with the time of the view that carries it and where it goes', () => {
+    const at = (timeMs: number, events: unknown[] = []) => ({ timeMs, events }) as never;
+    const reel = { views: [at(0), at(50), at(100), at(150, [{ type: 'throw', target: { x: 12, y: 40 } }]), at(200)] };
+    expect(throwAhead(reel, 0, 3)).toEqual({ atMs: 150, target: { x: 12, y: 40 } });
+    expect(throwAhead(reel, 2, 1)).toEqual({ atMs: 150, target: { x: 12, y: 40 } });
+    // Out of reach, already at it, or past it: none.
+    expect(throwAhead(reel, 0, 2)).toBeNull();
+    expect(throwAhead(reel, 3, 5)).toBeNull();
+    expect(throwAhead(reel, 4, 5)).toBeNull();
   });
 });

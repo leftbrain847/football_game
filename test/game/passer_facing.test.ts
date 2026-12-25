@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createPlay, DEFAULT_GAME_CONFIG, deepMerge, renderView, resolveConfig, step, type PlayState, type RenderView } from '../../engine/src';
 import { DEFAULT_MOTION_PICK, newPickState, pickMotion, shownFacing, type MotionInput } from '../../src/game';
-import { DEFAULT_PASSER_FACING, DOWNFIELD, isWatching, ownShare, turnRate, turnToward } from '../../src/game/passer_facing';
+import { aimFacing, DEFAULT_PASSER_FACING, DOWNFIELD, isWatching, ownShare, turnRate, turnToward } from '../../src/game/passer_facing';
 
 const cfg = resolveConfig(deepMerge(DEFAULT_GAME_CONFIG, {}));
 const YARD_M = 0.9144, BACKWARD_SHARE = 0.5;
@@ -133,6 +133,17 @@ describe('after the throw the passer faces the ball, and nobody snaps round in a
     expect(new Set(rates).size).toBe(rates.length);
     expect(turnRate({ ...ol, action: 'run' as never }, away)).toBe(DEFAULT_PASSER_FACING.maxTurnRadPerS);
     expect(ownShare('o7')).toBe(ownShare('o7'));
+  });
+
+  it('a throw known ahead: from the lead before it he faces where it is going; not before, not after, not without the ball', () => {
+    const due = { atMs: 3000, target: { x: qb.pos.x + 10, y: qb.pos.y + 10 } };
+    const his = (timeMs: number) => ({ ...view({ status: 'held', carrierId: qb.id }), timeMs });
+    expect(aimFacing(qb, his(2700), due, 0.45)).toBeCloseTo(Math.PI / 4);
+    expect(aimFacing(qb, his(2500), due, 0.45)).toBeNull();
+    expect(aimFacing(qb, his(3000), due, 0.45)).toBeNull();
+    expect(aimFacing(qb, his(2700), null, 0.45)).toBeNull();
+    expect(aimFacing(qb, { ...view({ status: 'held', carrierId: 'o5' }), timeMs: 2700 }, due, 0.45)).toBeNull();
+    expect(aimFacing({ ...qb, role: 'WR' as const }, his(2700), due, 0.45)).toBeNull();
   });
 
   it('turnToward goes the short way round, by no more than the step, and lands exactly', () => {

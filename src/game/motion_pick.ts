@@ -72,6 +72,13 @@ export interface MotionPickConfig {
    */
   throwFrom: number;
   throwRate: number;
+  /**
+   * The wind-up, where the throw is known ahead (a replay: `MotionInput.throwDueMs`): this long before the ball leaves, s,
+   * the passer starts the throw clip timed so its release (`throwReleaseS` in, 3d_engine's mark) lands on the throw; the
+   * throw event then lets it play on. Live, nobody knows a throw is coming: the clip starts at `throwFrom` as before.
+   */
+  throwReadyS: number;
+  throwReleaseS: number;
   /** Below this height, yds, the catch is low (`catch_low`): under the waist. Default 1.0 yd (3 ft). */
   catchLowYds: number;
   /**
@@ -107,6 +114,8 @@ export const DEFAULT_MOTION_PICK: MotionPickConfig = {
   catchTuckS: 0.15,
   throwFrom: 0.55,
   throwRate: 1,
+  throwReadyS: 0.45,
+  throwReleaseS: 0.65,
   catchHighYds: 1.6,
   catchLowYds: 1.0,
   catchBehindYds: 0.5,
@@ -207,6 +216,8 @@ export interface MotionInput {
   events: readonly SimEvent[];
   /** Where the ball meets him, for a catch or an interception (`CatchAt`); absent: the speed rule alone. */
   catchAt?: CatchAt;
+  /** When this passer's next throw leaves his hand (sim ms), where it is known ahead (a replay). */
+  throwDueMs?: number | null;
   /** The whistle has gone (the play is over; the caller winds his speed down). */
   dead?: boolean;
   /** Before the snap and on the move (a man in motion, a defender shifting with him): faster than `shiftMps` he runs. */
@@ -225,7 +236,7 @@ export interface MotionPick {
 
 /** A player's picker state: the one-shot holding, the last tick whose events were read, and whether he slid (he lies on his back once the play is dead). */
 export interface PickState {
-  cue: { action: string; untilMs: number; rate: number; from?: number } | null;
+  cue: { action: string; untilMs: number; rate: number; from?: number; /** A wind-up before the throw: the throw takes it up. */ ready?: boolean } | null;
   tick: number;
   slid?: boolean;
   /** Went down on his own out of a stumble (over the goal line nobody has the tackle): he stays on his front. */
@@ -345,8 +356,10 @@ export function pickMotion(st: PickState, i: MotionInput, c: MotionPickConfig = 
     if (n) {
       const from = n.from ?? 0, hold = n.holds ? c.catchHoldS[n.action] : undefined;
       const lenS = hold ?? ((c.clipSec[CLIP_OF[n.action] ?? n.action] ?? fallbackSec) - from) / n.rate;
-      cue = { action: n.action, rate: n.rate, untilMs: i.timeMs + lenS * 1000, ...(from ? { from } : {}) };
-      fresh = true;
+      // His wind-up is already this throw: it plays on through the release (a restart would snap his arm back).
+      const on = !!cue?.ready && cue.action === n.action;
+      cue = { action: n.action, rate: n.rate, untilMs: i.timeMs + lenS * 1000, ...(from && !on ? { from } : {}) };
+      fresh = !on;
       slid = n.action === 'slide';
     }
   }
@@ -363,6 +376,13 @@ export function pickMotion(st: PickState, i: MotionInput, c: MotionPickConfig = 
       fresh = true;
     }
     ready = undefined;
+  }
+  // A throw known ahead: he winds up so the release lands on it.
+  const due = i.throwDueMs;
+  if (due !== undefined && due !== null && !cue && c.throwReadyS > 0 && i.role === 'QB' && i.side === 'offense' && i.carrying && i.timeMs < due && i.timeMs >= due - c.throwReadyS * 1000) {
+    const from = Math.max(0, c.throwReleaseS - (due - i.timeMs) / 1000);
+    cue = { action: 'throw', rate: 1, untilMs: due + c.catchReadyGraceS * 1000, ready: true, ...(from ? { from } : {}) };
+    fresh = true;
   }
   // A one-shot holds until its clip is done; a new play (presnap) clears it.
   if (cue && (i.timeMs >= cue.untilMs || i.action === 'stance')) cue = null;
