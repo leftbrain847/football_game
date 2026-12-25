@@ -80,6 +80,23 @@ describe('after the throw the passer faces the ball, and nobody snaps round in a
     expect(shownFacing({ ...qb, role: 'WR' }, view({ pos: { x: 16, y: 30 } }))).toBe(qb.facing);
   });
 
+  it('coverage: a defender dropping away from a held ball backpedals, his back to his path, leaning to the ball', () => {
+    const cb = { ...qb, id: 'd6', role: 'CB', side: 'defense' as const, pos: { x: 5, y: 59 }, vel: { x: 0, y: 3 }, facing: Math.PI / 2, action: 'run' as const };
+    const held = view({ status: 'held', carrierId: 'o0', pos: { x: 5, y: 45 } });
+    // The ball straight behind his path: he faces it squarely.
+    expect(shownFacing(cb, held)).toBeCloseTo(-Math.PI / 2);
+    // The ball far to one side: his back stays to his path, turned to it by no more than the lean.
+    const wide = shownFacing(cb, view({ status: 'held', carrierId: 'o0', pos: { x: 30, y: 45 } }));
+    expect(wide).toBeCloseTo(-Math.PI / 2 + DEFAULT_PASSER_FACING.coverage.maxLeanRad);
+    // Turned to run (too fast), standing, closing on the ball, the ball in the air, or a run: the engine's facing.
+    expect(shownFacing({ ...cb, vel: { x: 0, y: DEFAULT_PASSER_FACING.coverage.maxYps + 0.1 } }, held)).toBe(cb.facing);
+    expect(shownFacing({ ...cb, vel: { x: 0, y: 0.5 } }, held)).toBe(cb.facing);
+    expect(shownFacing({ ...cb, vel: { x: 0, y: -3 } }, held)).toBe(cb.facing);
+    expect(shownFacing(cb, view({ pos: { x: 5, y: 45 } }))).toBe(cb.facing);
+    expect(shownFacing(cb, { ...held, playType: 'run' })).toBe(cb.facing);
+    expect(shownFacing({ ...cb, action: 'tackle' as never }, held)).toBe(cb.facing);
+  });
+
   it('turnToward goes the short way round, by no more than the step, and lands exactly', () => {
     expect(turnToward(0, 1, 0.25)).toBeCloseTo(0.25);
     expect(turnToward(0, -1, 0.25)).toBeCloseTo(-0.25);

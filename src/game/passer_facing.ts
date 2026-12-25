@@ -12,21 +12,37 @@ export interface PasserFacingConfig {
   watchMaxYps: number;
   /** A ball nearer than this, yds, gives no direction worth turning to (it has only just left his hand): he stays downfield. */
   minBallYds: number;
+  /**
+   * Coverage (J, 2026-12-24, the graphics pass): on a pass, while the ball is still held, a defender on his own feet who
+   * moves away from the ball (his velocity at least `awayShare` of his speed against the line to it) between `minYps`
+   * and `maxYps` is drawn backpedalling: his back to where he is going, turned toward the ball by at most `maxLeanRad`,
+   * so his eyes stay on the quarterback. Faster, he has turned to run (the engine's facing). The engine turns every disk
+   * to its velocity, so they all dropped with their backs to the play.
+   */
+  coverage: { maxYps: number; minYps: number; awayShare: number; maxLeanRad: number };
   /** A drawn figure turns no faster than this, rad/s (`turnToward`): a facing that flips in one tick is turned through, not snapped. */
   maxTurnRadPerS: number;
 }
 
-export const DEFAULT_PASSER_FACING: PasserFacingConfig = { watchMaxYps: 3, minBallYds: 1.5, maxTurnRadPerS: 14 };
+export const DEFAULT_PASSER_FACING: PasserFacingConfig = { watchMaxYps: 3, minBallYds: 1.5, coverage: { maxYps: 5.2, minYps: 1.4, awayShare: 0.1, maxLeanRad: 0.9 }, maxTurnRadPerS: 14 };
 
 /**
  * The facing a player is drawn with. The QB on a pass keeps his face downfield from the snap through his drop until the
  * throw leaves his hand (the engine would turn him to his backpedal). Once it is away he faces the ball: where he threw
  * it, then the catch (J, 2026-12-24: "qb throwing (he faces the wrong way)": he used to snap round to the engine's
- * facing, his back to the throw, the moment he let go). Everyone else keeps the engine's facing.
+ * facing, his back to the throw, the moment he let go). A defender dropping into coverage faces the ball (`coverage`).
+ * Everyone else keeps the engine's facing.
  */
 export function shownFacing(p: PlayerView, view: Pick<RenderView, 'playType' | 'ball'> & { phase?: RenderView['phase'] }, cfg: PasserFacingConfig = DEFAULT_PASSER_FACING): number {
-  if (!(p.role === 'QB' && p.side === 'offense' && view.playType === 'pass')) return p.facing;
   const ball = view.ball;
+  if (p.side === 'defense') {
+    if (view.playType !== 'pass' || view.phase === 'presnap' || ball.status !== 'held' || ball.carrierId === null || p.action !== 'run') return p.facing;
+    const speed = Math.hypot(p.vel.x, p.vel.y), bx = ball.pos.x - p.pos.x, by = ball.pos.y - p.pos.y, far = Math.hypot(bx, by);
+    if (speed < cfg.coverage.minYps || speed > cfg.coverage.maxYps || far < cfg.minBallYds) return p.facing;
+    if ((p.vel.x * bx + p.vel.y * by) / (speed * far) > -cfg.coverage.awayShare) return p.facing;
+    return turnToward(Math.atan2(-p.vel.y, -p.vel.x), Math.atan2(by, bx), cfg.coverage.maxLeanRad);
+  }
+  if (!(p.role === 'QB' && p.side === 'offense' && view.playType === 'pass')) return p.facing;
   if (ball.status === 'held' && ball.carrierId === p.id) return DOWNFIELD;
   // Before the snap nobody has thrown anything: the engine's facing, as it was.
   if (view.phase === 'presnap' || (ball.status === 'held' && ball.carrierId === null)) return p.facing;
