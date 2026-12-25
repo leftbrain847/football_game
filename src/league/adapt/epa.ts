@@ -22,16 +22,15 @@ export interface EpaConfig {
    */
   counted: { touchdown: number; safety: number };
   /**
-   * Add `rulePoints` to a snap's EPA when the league has house rules. Off until its re-pin: a league simmed with a
-   * points rule learns differently with it on, which moves the pinned adaptive games (test/league/stepper.test.ts),
-   * and a pin moves only with J's OK (docs/decisions/goldens.md). `GameSimConfig.rulePoints` overrides it for a game.
+   * Add `rulePoints` to a snap's EPA when the league has house rules. On since its re-pin (J, 2026-12-25): a league simmed
+   * with a points rule learns from what the rule pays. `GameSimConfig.rulePoints` overrides it for a game.
    */
   rulePoints: boolean;
   /** The prior: the engine's table. */
   table: EpaTable;
 }
 
-export const DEFAULT_EPA_CONFIG: EpaConfig = { distanceEdges: [3, 7], fieldStepYds: 10, priorSnaps: 40, touchdown: 6.95, safety: 2, counted: { touchdown: 6, safety: 2 }, rulePoints: false, table: DEFAULT_EPA_TABLE };
+export const DEFAULT_EPA_CONFIG: EpaConfig = { distanceEdges: [3, 7], fieldStepYds: 10, priorSnaps: 40, touchdown: 6.95, safety: 2, counted: { touchdown: 6, safety: 2 }, rulePoints: true, table: DEFAULT_EPA_TABLE };
 
 /** Fitted expected points: `[samples, sum of next-score points]` per situation key. */
 export type EpModel = Record<string, [number, number]>;

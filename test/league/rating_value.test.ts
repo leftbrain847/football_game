@@ -1,8 +1,8 @@
 /**
  * Which ratings produce (src/league/usage, `UsageConfig.ratings`): the usage film's residual (what a man did past
  * what his overall expects) regressed on every rating at once. When the film says a rating wins at a position, men
- * with more of it are worth more there: on the depth chart, in their worth, on draft boards. Off (the default until its
- * re-pin) or with no film, nothing changes.
+ * with more of it are worth more there: on the depth chart, in their worth, on draft boards. Switched off
+ * (on is the default since 2026-12-25) or with no film, nothing changes.
  */
 import { describe, expect, it } from 'vitest';
 import { RATING_KEYS, type RatingKey } from '../../engine/src';
@@ -35,11 +35,12 @@ function filmPaying(f: FranchiseState, key: RatingKey, per: number): UsageTape {
 }
 
 describe('which ratings produce', () => {
-  it('off (the default) keeps nothing and changes nothing', () => {
-    expect(DEFAULT_USAGE_CONFIG.ratings.enabled).toBe(false);
-    const u = learnUsage(undefined, filmPaying(f0, 'agility', 0.02), f0, f0);
+  it('on by default; switched off it keeps nothing and changes nothing', () => {
+    expect(DEFAULT_USAGE_CONFIG.ratings.enabled).toBe(true);
+    const OFF = { ...DEFAULT_USAGE_CONFIG, ratings: { ...DEFAULT_USAGE_CONFIG.ratings, enabled: false } };
+    const u = learnUsage(undefined, filmPaying(f0, 'agility', 0.02), f0, f0, OFF);
     expect(u.ratings).toBeUndefined();
-    const m = usageModel(u), rb = backs(f0)[0]!;
+    const m = usageModel(u, {}, OFF), rb = backs(f0)[0]!;
     expect(m.ratingPoints(null, 'RB', f0.players[rb]!.ratings)).toBe(0);
     expect(m.ratingPrefs(f0.league.teams[0]!.id)).toEqual({});
     expect(m.ratingValues('RB')).toEqual([]);

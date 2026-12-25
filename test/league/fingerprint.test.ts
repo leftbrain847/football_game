@@ -19,6 +19,7 @@ import { SMALL, smallFranchise } from './fixtures';
 const LONG = !!process.env.LONG;
 
 const EXPECTED = {
+  // plays, long (and PLAY_LOG.engineVersion's first half): Rules reach everyone switched on (J approved 2026-12-25, docs/decisions/rules_reach_everyone.md): the hurdle's odds and the AI's lean to it read jumping (plays, long); house-rule points count in a snap's value, players start from their position's shared record, teams value the ratings that produce (long). inputs and games did not move. Before that,
   // plays, inputs, long (and PLAY_LOG.engineVersion's first half): jumping is a rating (J, 2026-12-25, docs/decisions/jumping.md). No result changed: every ratings table in the hashed data has one more entry and saves are version 8; with that entry and the version left out of the hash, all three return to the pins before (and games did not move). Before that,
   // plays, inputs, games, long (and PLAY_LOG.engineVersion): spot = real forward progress (J approved 2026-12-18, docs/decisions/spot_forward_progress.md): `yac.tackle.forwardProgressOnly` on, a tackled carrier is spotted at contact y + max(0, fall), so a driven-back one is no longer spotted behind the contact. Old -> new (on main 20aefe3): plays 70ecc8eb -> bd142854, inputs 1dc3e4ca -> 01a3828e, games da7d4010 -> 2c18af5d (game results change), long 0ccf3a28 -> 8aee0ccb (LONG=1). Before that,
   // plays, inputs, games (and PLAY_LOG.engineVersion's halves): a beaten move (juke, hurdle, stiff-arm, spin) now emits a brokenTackle for the beaten defender in the same tick (sim/moves.ts, no RNG), which is a 'missed' contact in the injury roll (src/league/injury.ts), and the event stream carries it (J approved 2026-12-17, A1 of the overnight run). Old -> new (on main 6bf2df80, after A3): plays 992ce2fe -> 70ecc8eb, inputs 262ad1cb -> 1dc3e4ca, games be8a0ffe -> da7d4010 (game results change too, through the injury roll), long ef9563c3 -> 0ccf3a28 (LONG=1, 2026-12-17). The long pin before A3 was 0caf340d, which main had stopped computing (it computed b433563e); that drift predates this change and is not fixed here, see docs/overnight/findings/long_drift.md. Before that,
@@ -65,7 +66,7 @@ const EXPECTED = {
   // bounds, the sideline reads his body, only his cover man yields to a receiver, the bend picks the roomier side; arm 1.0.
   // plays, inputs and long (A3, J approved 2026-12-17 11:36): an incomplete pass that arrives names the defender nearest
   // the ball within 2 yd (`incomplete.defenderId`, sim/endPlay.ts); the new field moves the event stream. Games unchanged.
-  plays: '1a4c4050426ffaee43a43df1e3646b12',
+  plays: 'd76b168ae3a843df052c71f8a034132d',
   inputs: 'ac0c8abedc8576366fbbcb60b774be6e',
   // games (and PLAY_LOG.engineVersion's second half) and long (J, 2026-12-06, fourth down by win probability,
   // src/league/adapt/wp.ts): an adaptive game's tape carries its win-probability samples (`Tape.wp`) and a ready model
@@ -80,7 +81,7 @@ const EXPECTED = {
   // across positions, rotation shares, position value, roster targets, worth by production) and rosters held full, on top
   // of the one chooser. Before: the one chooser (above). Before: run or pass learned from the film (above). Before: rush moves, tackle styles, releases (above). Before: touch or bullet, ball or man, the back's lane, laterals (above). Before: AI moves by their worth in points, QB scramble and pressure decisions; before, AI moves by their odds and players' decision records; before, the juke's lateral hop (above). Before: the shove at the hit, stiff-armed and spun men out 1.1 s, a trucked man out 2.4 s (above). Before: engine-run carriers' moves.
   // long (A3, see plays above): re-pinned with the same change; A1 re-pins it again to 0ccf3a28 (see plays above).
-  long: 'fb240e6d4ad9b6dbbb176ec5debc26f5',
+  long: '151da33efdcf328e11138daaa74e4734',
 };
 
 /** A 128-bit hash (four 32-bit multiply-xorshift lanes) over strings and float bits: plain code, no node APIs. */

@@ -254,7 +254,7 @@ export const DEFAULT_AI_MOVES: AiMovesConfig = {
     spin: { prior: -0.4, perChance: 3, perWeightUnit: -0.5, perOwnUnit: -1.5, perInch: 0, ratings: { agility: 0.5, elusiveness: 0.6 }, perSquare: -0.5 },
     stiffArm: { prior: -0.3, perChance: 3, perWeightUnit: 0.6, perOwnUnit: 1.5, perInch: 0.08, ratings: { strength: 0.7 }, perSquare: 0.3 },
     truck: { prior: -0.1, perChance: 3, perWeightUnit: 1.2, perOwnUnit: 2.5, perInch: 0, ratings: { strength: 0.9 }, perSquare: 1 },
-    hurdle: { prior: -2.5, perChance: 2, perWeightUnit: -0.5, perOwnUnit: -1, perInch: 0.05, ratings: { agility: 0.6 }, perSquare: 0.5 },
+    hurdle: { prior: -2.5, perChance: 2, perWeightUnit: -0.5, perOwnUnit: -1, perInch: 0.05, ratings: { jumping: 0.45, agility: 0.15 }, perSquare: 0.5 },
   },
   timing: { biasMs: 0, sdMs: 220, perAwareness: 0.5, minSdMs: 40 },
   // Juke and spin away from the man, the stiff-arm at him; within half a yard of his line he's square (about a body's
@@ -371,7 +371,8 @@ export const DEFAULT_MOVES: MovesConfig = {
       speedKeep: 0.9,
       window: { fromMs: 100, toMs: 350, slackMs: 150 },
       base: 0.4,
-      carrier: { agility: 0.3, speed: 0.05 },
+      // J, 2026-12-25: jumping is its own rating; it carries the hurdle, agility and speed a little.
+      carrier: { jumping: 0.25, agility: 0.05, speed: 0.05 },
       tackler: { tackling: 0.15, awareness: 0.1 },
       headOn: 0.2,
       minChance: 0.03,
