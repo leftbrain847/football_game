@@ -122,6 +122,7 @@ export async function loadEngineKit(): Promise<PlayerKit> {
     root.add(size);
     const motion = createMotion(fig, lib, { facing: false });
     let st: PickState = newPickState();
+    let playing = '';
     const bone = (name: string) => (fig.skeleton?.bones ?? []).find((b: any) => b.name === name) ?? null;
     const hands = { left: bone(ENGINE_KIT_UI.ballBone.left), right: bone(ENGINE_KIT_UI.ballBone.right) };
     const handAt = new THREE.Vector3();
@@ -143,6 +144,7 @@ export async function loadEngineKit(): Promise<PlayerKit> {
         const f = input.force;
         if (f) motion.setAction(f.action, { speed: input.speedMps / body.scale, rate: f.rate ?? 1, ...(f.from ? { from: f.from } : {}) });
         else motion.setAction(r.pick.action, { speed: r.pick.speed / body.scale, rate: r.pick.rate, ...(r.pick.restart ? { restart: true } : {}), ...(r.pick.from ? { from: r.pick.from } : {}) });
+        playing = f ? `${f.action} (forced)` : r.pick.action;
         ballTo = ballSideOf(FOOTBALL_BALL_HAND[f ? f.action : r.pick.action], ballTo);
         ballSide = ballSideStep(ballSide, ballTo, dtS, cfg.ballSwapS);
         tucked = tuckStep(tucked, f ? f.action : r.pick.action, dtS, cfg.catchTuckS);
@@ -167,6 +169,7 @@ export async function loadEngineKit(): Promise<PlayerKit> {
         return hand ? hand.getWorldPosition(handAt) : null;
       },
       ballSide: () => ballSide,
+      playing: () => playing,
       caught() {
         if (tucked >= 1 || !hands.left || !hands.right) return null;
         hands.left.getWorldPosition(handsAt);

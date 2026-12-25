@@ -11,7 +11,7 @@ import { lineUpBall, toWorld, yawOf, type FieldSize } from '../../game/frame';
 import { DEFAULT_PASSER_FACING, shownFacing, turnToward } from '../../game/passer_facing';
 import type { CatchDot } from '../../game/controls';
 import type { MoveShown } from '../../game/moves';
-import { DEFAULT_CONTACT_PICK, DEFAULT_CONTACT_TIMING } from '../../game/motion_pick';
+import { DEFAULT_CONTACT_PICK, DEFAULT_CONTACT_TIMING, heldSpeed } from '../../game/motion_pick';
 import { withNextContacts } from '../../game/contact_next';
 import { DEFAULT_DOT_LOOK, DEFAULT_MARK_SIZING, dotLook, markScale, type DotLook, type MarkSizing } from '../../game/marks';
 import { ndcToScreen } from '../../game/pointers';
@@ -574,6 +574,11 @@ export class FieldPlay {
   }
 
   /** Where `id` stands now (scene metres) and the way he faces (his root's yaw); null when he isn't on the field. */
+  /** The action a figure is playing now, as its kit names it (dev: looking at the graphics). */
+  playingOf(id: string): string | null {
+    return this.figures.get(id)?.fig.playing?.() ?? null;
+  }
+
   standOf(id: string): { x: number; z: number; heading: number } | null {
     const f = this.figures.get(id);
     return f ? { x: f.fig.root.position.x, z: f.fig.root.position.z, heading: f.fig.root.rotation.y } : null;
@@ -748,7 +753,7 @@ export class FieldPlay {
       const moved = f.last ? Math.hypot(r.x - f.last.x, r.z - f.last.z) : 0;
       f.last = { x: r.x, z: r.z };
       // A held body moves as the pair moves him (the planted-feet layer needs his real speed); else the sim's speed.
-      let speed = h ? (dtS > 0 ? Math.min(this.m.maxShownMps, moved / dtS) : 0) : Math.hypot(p.vel.x, p.vel.y) * this.yardM;
+      let speed = h ? heldSpeed(moved, dtS, f.speed, this.m.maxShownMps) : Math.hypot(p.vel.x, p.vel.y) * this.yardM;
       // After the whistle the view stops: a runner winds down to a stand instead of running on in place.
       const dead = curr.phase === 'resolved';
       if (dead && !h) speed = f.speed * Math.exp(-dtS / this.m.whistleStopS);
@@ -915,14 +920,14 @@ export class FieldPlay {
         this.ball.rotation.set(0, this.offense === 0 ? 0 : Math.PI, 0);
         return;
       }
+      // Out in his hands (just caught, or the passer in the pocket), then into the tuck as his arm takes it there.
+      const caught = fig.fig.caught?.();
+      const tx = caught ? lerp(caught.at.x, hx, caught.tucked) : hx, ty = caught ? lerp(caught.at.y, up, caught.tucked) : up, tz = caught ? lerp(caught.at.z, hz, caught.tucked) : hz;
       if (snapT >= 0 && snapT < this.m.snapFlightMs) {
         const s = this.w({ x: curr.spotX, y: curr.losY });
         const t = snapT / this.m.snapFlightMs;
-        this.ball.position.set(lerp(s.x, hx, t), lerp(0.3, up, t) + Math.sin(t * Math.PI) * 0.3, lerp(s.z, hz, t));
-      } else this.ball.position.set(hx, up, hz);
-      // Just caught: the ball is out in his hands, then goes into the tuck as his arm takes it there.
-      const caught = fig.fig.caught?.();
-      if (caught) this.ball.position.set(lerp(caught.at.x, hx, caught.tucked), lerp(caught.at.y, up, caught.tucked), lerp(caught.at.z, hz, caught.tucked));
+        this.ball.position.set(lerp(s.x, tx, t), lerp(0.3, ty, t) + Math.sin(t * Math.PI) * 0.3, lerp(s.z, tz, t));
+      } else this.ball.position.set(tx, ty, tz);
       this.ball.rotation.set(-0.5, yaw, 0);
       return;
     }

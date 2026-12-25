@@ -254,7 +254,7 @@ export function openReplay3d(reel: ReplayReel, o: Replay3dOptions): () => void {
     pause: () => { clock = { ...clock, playing: false }; showClock(); },
     play: () => { clock = { ...clock, playing: true }; showClock(); },
     speed: (s: number) => { clock = { ...clock, speed: s }; showClock(); },
-    restart, focusId, standOf: (id: string) => field.standOf(id), follow: (id: string | null) => { followId = id; },
+    restart, focusId, standOf: (id: string) => field.standOf(id), playingOf: (id: string) => field.playingOf(id), follow: (id: string | null) => { followId = id; },
     /** Play on and hold exactly at `ms`. */
     until: (ms: number) => { stopAt = ms; clock = { ...clock, playing: true }; },
     real: () => realIn,
