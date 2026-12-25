@@ -86,14 +86,13 @@ describe.skipIf(!LONG)('a rule that pays for hurdles gets hurdles (LONG)', () =>
       return +(h / Math.max(1, all)).toFixed(4);
     };
     const curve = (rules: object, shared: boolean): number[] => {
-      const cfg = { ...SMALL, game: { ...SMALL.game, engine: { clock: { quarterSeconds: 120 } }, sharedFilm: { ...DEFAULT_SHARED_FILM, enabled: shared } } };
+      const cfg = { ...SMALL, game: { ...SMALL.game, rulePoints: true, engine: { clock: { quarterSeconds: 120 } }, sharedFilm: { ...DEFAULT_SHARED_FILM, enabled: shared } } };
       const out: number[] = [];
       let was: Record<string, Tendencies> = {};
       simYears(setRules(newWorld(smallFranchise(11), { adaptive: true }), rules), Number(process.env.YEARS ?? 4), cfg, (x) => { out.push(share(x, was)); was = x.tendencies ?? {}; });
       return out;
     };
     const paysOn = curve({ customRules: { list: [PAYS] } }, true), paysOff = curve({ customRules: { list: [PAYS] } }, false), plainOn = curve({}, true);
-    // eslint-disable-next-line no-console
     console.log(`hurdles as a share of carriers' moves: pays, shared ${paysOn.join(' → ')}; pays, own records only ${paysOff.join(' → ')}; standard rules, shared ${plainOn.join(' → ')}`);
     expect(paysOn[paysOn.length - 1]!).toBeGreaterThan(2 * paysOff[paysOff.length - 1]!);
     expect(paysOn[paysOn.length - 1]!).toBeGreaterThan(2 * plainOn[plainOn.length - 1]!);
