@@ -1,7 +1,7 @@
 /**
  * The house-rule builder's sentence chips: "WHEN [a lateral ▾] AND [the ball touches the ground ▾] THEN [incomplete
  * pass ▾]". A chip is a button; tapping it opens a bottom sheet with a search box and the catalogue grouped (Passing,
- * Running, Ball, Field, Down & distance, Who). Keyboard: the search box takes focus, ↓/↑ walk the list, Enter picks,
+ * Running, Ball, Field, Down & distance, Who). Keyboard: at a desk the search box takes focus (on a phone it waits for a tap), ↓/↑ walk the list, Enter picks,
  * Escape closes, and focus goes back to the chip. A choice that takes a number, a position or a move asks for it on
  * a second step of the same sheet. DOM only; the catalogue and its words are the engine's (`config/customRules.ts`).
  */
@@ -28,6 +28,20 @@ export function filterItems(items: readonly PickItem[], q: string): PickItem[] {
   return items.filter((it) => { const hay = fold(`${it.label} ${it.help} ${it.group}`); return words.every((w) => hay.includes(w)); });
 }
 
+/**
+ * Does opening a sheet put the caret in its text field? Only for someone at a keyboard (a mouse or trackpad that
+ * hovers). On a phone a focused field raises the on-screen keyboard over the list the sheet just opened to show
+ * (J, 2026-12-25: "the typing menu popping up makes no sense"); there the field is typed in when tapped.
+ */
+export const focusesField = (env: { matchMedia?: (q: string) => { matches: boolean } } = globalThis as never): boolean =>
+  typeof env.matchMedia === 'function' && env.matchMedia('(hover: hover) and (pointer: fine)').matches;
+
+/** The sheet's new step starts at its top, with the control that finishes it on screen. */
+function showStep(body: HTMLElement, last: HTMLElement | undefined): void {
+  body.scrollTop = 0;
+  last?.scrollIntoView?.({ block: 'nearest' });
+}
+
 interface ParamValue { n?: number; role?: DiskRole }
 
 /** The second step: a number (− / field / +), a position or a move, then Done. */
@@ -48,8 +62,7 @@ function paramStep(body: HTMLElement, title: string, p: RuleParam, isMove: boole
     ok.type = 'button';
     f.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); ok.click(); } });
     body.replaceChildren(head, el('div', { className: 'sb-stepper' }, [minus, f, plus, el('span', { className: 'sb-pick-unit', text: p.kind === 'number' && p.unit ? p.unit : p.label.toLowerCase() })]), ok);
-    f.focus();
-    f.select();
+    if (focusesField()) { f.focus(); f.select(); } else { (document.activeElement as HTMLElement | null)?.blur?.(); showStep(body, ok); }
     return;
   }
   const opts: { v: ParamValue; text: string; on: boolean }[] = isMove
@@ -62,7 +75,9 @@ function paramStep(body: HTMLElement, title: string, p: RuleParam, isMove: boole
     return b;
   });
   body.replaceChildren(head, el('div', { className: 'sb-pick-pills' }, btns));
-  (btns.find((b) => b.classList.contains('on')) ?? btns[0])?.focus();
+  // preventScroll: the browser's own scroll to the focused pill would move the sheet's list, not show the whole step
+  (btns.find((b) => b.classList.contains('on')) ?? btns[0])?.focus({ preventScroll: true });
+  showStep(body, btns[btns.length - 1]);
 }
 
 /**
@@ -128,7 +143,7 @@ export function openPicker(o: {
     tweak.type = 'button';
     sh.body.insertBefore(tweak, sh.body.firstChild);
   }
-  search.focus();
+  if (focusesField()) search.focus();
   list.querySelector<HTMLElement>('.sb-pick-item.on')?.scrollIntoView?.({ block: 'nearest' });
   return sh.close;
 }

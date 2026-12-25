@@ -53,7 +53,7 @@ describe('contracts and the cap', () => {
   it('a save from before contracts gets them in the migration', () => {
     const v6 = JSON.parse(JSON.stringify({ ...f, version: 6, players: Object.fromEntries(Object.entries(f.players).map(([id, p]) => [id, { ...p, contract: null }])) })) as FranchiseState;
     const m = migrateFranchise(v6) as FranchiseState;
-    expect(m.version).toBe(7);
+    expect(m.version).toBe(8);
     expect(validateFranchise(m).ok).toBe(true);
     expect(Object.values(m.players).filter((p) => p.contract).length).toBe(Object.values(f.players).filter((p) => p.contract).length);
     expect(m).toEqual(migrateFranchise(JSON.parse(JSON.stringify(v6))));

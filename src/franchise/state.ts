@@ -5,19 +5,20 @@
  * FRANCHISE_VERSION and push a step onto FRANCHISE_MIGRATIONS (never edit an old step); `migrateFranchise` runs a
  * save through every step from its version. fr-save wraps this in slots with metadata.
  */
-import { RATING_KEYS } from '../../engine/src';
+import { RATING_KEYS, type Ratings } from '../../engine/src';
 import { validateLeague, type LeagueSpec } from '../teams';
 import { startClock } from './clock';
 import { draftErrors } from './draft/validate';
 import { DEFAULT_FRANCHISE_CONFIG, DEV_CURVES, PERSONALITY_KEYS, PHASES, SANDBOX_PLAYER_BOUNDS, TRAITS, type FranchiseConfig } from './config';
-import { isPosition } from './positions';
+import { isPosition, POSITION_SPECS } from './positions';
+import { jumpingOf } from './ratings';
 import { emptyDepthChart, emptyRoster, rosterIssues, ROSTER_LISTS, type Issue } from './roster';
 import { franchiseIdOf, playerIdOf } from './seeds';
 import type { FranchiseState, Player } from './types';
 import { withContracts } from './contracts/contracts';
 import { DEFAULT_TAPE_SEASONS, trimFilm, type FilmOf } from '../league/film';
 
-export const FRANCHISE_VERSION = 7;
+export const FRANCHISE_VERSION = 8;
 
 type Json = Record<string, unknown>;
 const isObj = (v: unknown): v is Json => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -77,7 +78,24 @@ export const FRANCHISE_MIGRATIONS: ((s: Json) => Json)[] = [
     if (!isObj(s['players']) || !isObj(s['rosters']) || !isObj(s['clock']) || !isObj(s['league'])) return out;
     try { return withContracts(out as unknown as FranchiseState) as unknown as Json; } catch { return out; }
   },
+  // v8: jumping is a rating (J, 2026-12-25). Everyone saved without one (players, and prospects wherever the save
+  // keeps them) gets it worked out from the rest of him, the way a new player's is (`jumpingOf`).
+  (s) => withJumping(s) as Json,
 ];
+
+/** Every saved person (anything with a position and a ratings table) given the jumping rating he lacks. */
+function withJumping(v: unknown): unknown {
+  if (Array.isArray(v)) return v.map(withJumping);
+  if (!isObj(v)) return v;
+  const out: Json = {};
+  for (const [k, x] of Object.entries(v)) out[k] = withJumping(x);
+  const r = out['ratings'], pos = out['position'];
+  if (isObj(r) && typeof r['agility'] === 'number' && typeof r['jumping'] !== 'number' && isPosition(pos)) {
+    const spec = POSITION_SPECS[pos], num = (x: unknown, d: number): number => (typeof x === 'number' && Number.isFinite(x) ? x : d);
+    out['ratings'] = { ...r, jumping: jumpingOf(pos, r as Partial<Ratings>, { heightIn: num(out['heightIn'], spec.heightIn.mean), weightLb: num(out['weightLb'], spec.weightLb.mean) }) };
+  }
+  return out;
+}
 
 /** A saved season summary with film to slim (anything else in a history is left to the validator). */
 const isFilm = (h: unknown): h is FilmOf => isObj(h) && isObj(h['tape']) && isObj(h['tape']['plays']);

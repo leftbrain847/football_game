@@ -33,9 +33,13 @@ export type FigureInput = Omit<PoseInput, 'phase'> & {
   backward?: boolean;
   /** The whistle has gone. */
   dead?: boolean;
+  /** Before the snap (`MotionInput.shifting`). */
+  shifting?: boolean;
   events?: readonly SimEvent[];
   /** Where the ball meets him, for a catch or an interception (`CatchAt`, src/game/motion_pick.ts). */
   catchAt?: CatchAt;
+  /** When this passer's next throw leaves his hand (sim ms), where it is known ahead (the replay). */
+  throwDueMs?: number | null;
   eye?: { x: number; y: number; z: number };
   /** Next gameplay's Movement (src/game/next/mo_move.ts): the way he moves against the way he faces, and the heading his lean reads. Absent: off. */
   move3d?: { way: Way; leanTo: number; acts?: ActShown; look?: { x: number; y: number; z: number } | null };
@@ -133,6 +137,8 @@ export interface PlayerFigure {
   ballSide?(): number;
   /** Where his throwing hand is now (world m), for a ball leaving it. Absent: the kit has no hands. */
   throwHand?(): { x: number; y: number; z: number } | null;
+  /** The action he is playing now, as the kit names it (looking at the graphics: `tools/clip`). */
+  playing?(): string;
   /**
    * The ball out in his hands after a catch or an interception, until he tucks it: where it is between his hands (world
    * metres) and how tucked it is (0 in his hands … 1 in the carry, eased; `tuckStep`). Absent or null: tucked.

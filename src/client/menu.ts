@@ -12,7 +12,7 @@ import { DIFFICULTY_COPY, showSettings } from './difficulty';
 import { drillsNow, startDrills, startTutorial } from './tutorial';
 import { GAUNTLET_UI, showGauntlet } from './gauntlet/screen';
 import { DEFAULT_TUTORIAL, DRILL_COPY, drillsTile } from '../game';
-import { stadiumBackdrop } from './stadium';
+import { officeBackdrop } from './office';
 import { markRoute } from './shell/shell';
 import { el, render } from './ui';
 
@@ -20,14 +20,14 @@ import { el, render } from './ui';
 const menuTile = (title: string, sub: string, onClick: () => void): HTMLElement =>
   el('button', { className: 'title-tile', onClick }, [el('b', { text: title }), el('span', { text: sub })]);
 
-/** The title screen: the game's name over a stadium at night, Play first, then the quick modes. */
+/** The title screen: the game's name over a corner office above the city (office.ts), Play first, then the quick modes. */
 export function showMenu(): void {
   markRoute('play');
   const drills = drillsNow();
   render(el('main', { className: 'menu title' }, [
-    stadiumBackdrop(),
+    officeBackdrop(),
     el('header', { className: 'title-head' }, [
-      el('span', { className: 'title-kicker', text: 'Under the lights' }),
+      el('span', { className: 'title-kicker', text: 'The front office' }),
       el('h1', { className: 'title-name', text: config.title }),
       el('p', { className: 'title-tag', text: 'Call the play. Read the field. Make the throw.' }),
     ]),

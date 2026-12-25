@@ -12,6 +12,7 @@
  * - how many men each position really used a team-season.
  * Everything is counted from real snaps; nothing is told what should work.
  */
+import { RATING_KEYS } from '../../../engine/src';
 import { CHART_SLOTS, type ChartSlot } from '../../franchise/chart/config';
 import type { Position } from '../../franchise/positions';
 import { overallOf } from '../../franchise/ratings';
@@ -26,6 +27,14 @@ export type Evidence = [number, number, number, number, number];
  * the slope's standard error; a six-long line from an older state has none, so it never moves a weight).
  */
 export type PosStats = [number, number, number, number, number, number, number?, number?];
+
+/**
+ * A role position's rating sums, for the ridge regression of residual EPA a snap on every rating at once (K =
+ * `RATING_KEYS.length`), flat: weight, player-seasons, Σw·y, then Σw·x (K), Σw·x·y (K), Σw·xⱼ·xₖ (the upper triangle
+ * by rows, K(K+1)/2). A line of another length (the rating list changed) starts over.
+ */
+export type RatingStats = number[];
+export const ratingStatsLength = (k: number = RATING_KEYS.length): number => 3 + 2 * k + (k * (k + 1)) / 2;
 
 /** One AI depth chart move: who, from where (his position), to which slot, a trial or on the evidence. */
 export interface UsageMove { year: number; team: TeamId; id: PlayerId; from: Position; to: ChartSlot; trial: boolean; weightLb: number; gain: number }
@@ -55,6 +64,8 @@ export interface UsageState {
   rot: Record<TeamId, Partial<Record<ChartSlot, RotLine>>>;
   /** Role position → [team-seasons, men used]. */
   used: Partial<Record<Position, [number, number]>>;
+  /** Role position → rating sums (`UsageConfig.ratings`; absent when off or in an older state). */
+  ratings?: Partial<Record<Position, RatingStats>>;
   /** The newest seasons' report lines (`keepLog`). */
   log: UsageSeasonLog[];
 }
@@ -107,6 +118,11 @@ export function learnUsage(prev: UsageState | undefined, film: UsageTape | undef
   for (const [p, s] of Object.entries(base.touch) as [Position, [number, number, number]][]) out.touch[p] = scale(s, d);
   for (const [t, slots] of Object.entries(base.rot)) { const o: Partial<Record<ChartSlot, RotLine>> = {}; for (const [s, l] of Object.entries(slots) as [ChartSlot, RotLine][]) o[s] = scale(l, d); out.rot[t] = o; }
   for (const [p, u] of Object.entries(base.used) as [Position, [number, number]][]) out.used[p] = scale(u, d);
+  const K = RATING_KEYS.length, RL = ratingStatsLength(K);
+  if (cfg.ratings.enabled) {
+    out.ratings = {};
+    for (const [p, s] of Object.entries(base.ratings ?? {}) as [Position, RatingStats][]) if (s.length === RL) out.ratings[p] = s.map((x) => Math.round(x * d * 1e4) / 1e4);
+  }
   if (!film) return out;
   out.seasons = base.seasons + 1;
 
@@ -163,8 +179,20 @@ export function learnUsage(prev: UsageState | undefined, film: UsageTape | undef
       const obs = (nEff * e1 + tn * e2) / wRes / 100, exp = slope * (overallOf(pos, p.ratings) - meanX);
       const bk = bodyKeyAt(pos, p.weightLb, cfg.bodies.binLb), b = out.bodies[bk] ?? [0, 0];
       out.bodies[bk] = [r2(b[0] + wRes), r2(b[1] + wRes * (obs - exp) * 100)];
+      // The same residual against each of his ratings (which ratings produce here, past overall).
+      if (out.ratings) {
+        const s = out.ratings[pos] && out.ratings[pos]!.length === RL ? out.ratings[pos]! : (out.ratings[pos] = new Array<number>(RL).fill(0));
+        const y = obs - exp, x = RATING_KEYS.map((k) => p.ratings[k] ?? 0);
+        s[0]! += wRes; s[1]! += 1; s[2]! += wRes * y;
+        let at = 3 + 2 * K;
+        for (let j = 0; j < K; j++) {
+          s[3 + j]! += wRes * x[j]!; s[3 + K + j]! += wRes * x[j]! * y;
+          for (let k = j; k < K; k++) s[at++]! += wRes * x[j]! * x[k]!;
+        }
+      }
     }
   }
+  for (const s of Object.values(out.ratings ?? {})) for (let i = 0; i < s.length; i++) s[i] = Math.round(s[i]! * 1e4) / 1e4;
   for (const [k, n] of snapsByRole) {
     if (n < cfg.targets.usedSnaps) continue;
     const [team, , pos] = k.split('|') as [TeamId, string, Position];
@@ -183,6 +211,34 @@ export function learnUsage(prev: UsageState | undefined, film: UsageTape | undef
     r[slot as ChartSlot] = [r2(o[0] + l[0]), r2(o[1] + l[1]), r2(o[2] + l[2]), r2(o[3] + l[3])];
   }
   return out;
+}
+
+/**
+ * What each rating is worth at a position, from its sums: the ridge fit of residual EPA a snap on all the ratings
+ * (centred), shrunk by `priorPlayers`. `slope[k]`: EPA a snap per point of `RATING_KEYS[k]`; `mean[k]`: the position's
+ * average of it. Null without `minPlayers` player-seasons.
+ */
+export function ratingFit(s: RatingStats | undefined, cfg: UsageConfig['ratings'] = DEFAULT_USAGE_CONFIG.ratings): { slope: number[]; mean: number[]; n: number } | null {
+  const K = RATING_KEYS.length;
+  if (!s || s.length !== ratingStatsLength(K) || s[0]! <= 0 || s[1]! < cfg.minPlayers) return null;
+  const w = s[0]!, n = s[1]!, my = s[2]! / w, mean = RATING_KEYS.map((_, k) => s[3 + k]! / w);
+  // (Sxx + ridge·I) β = Sxy, centred, solved by elimination with pivoting.
+  const A: number[][] = [];
+  let at = 3 + 2 * K;
+  for (let j = 0; j < K; j++) { A.push(new Array<number>(K + 1).fill(0)); }
+  for (let j = 0; j < K; j++) for (let k = j; k < K; k++) { const v = s[at++]! / w - mean[j]! * mean[k]!; A[j]![k] = v; A[k]![j] = v; }
+  for (let j = 0; j < K; j++) { A[j]![j]! += cfg.ridge; A[j]![K] = s[3 + K + j]! / w - mean[j]! * my; }
+  for (let c = 0; c < K; c++) {
+    let piv = c;
+    for (let r = c + 1; r < K; r++) if (Math.abs(A[r]![c]!) > Math.abs(A[piv]![c]!)) piv = r;
+    if (Math.abs(A[piv]![c]!) < 1e-12) return null;
+    [A[c], A[piv]] = [A[piv]!, A[c]!];
+    for (let r = c + 1; r < K; r++) { const f = A[r]![c]! / A[c]![c]!; if (f) for (let k = c; k <= K; k++) A[r]![k]! -= f * A[c]![k]!; }
+  }
+  const beta = new Array<number>(K).fill(0);
+  for (let r = K - 1; r >= 0; r--) { let v = A[r]![K]!; for (let k = r + 1; k < K; k++) v -= A[r]![k]! * beta[k]!; beta[r] = v / A[r]![r]!; }
+  const shrink = n / (n + cfg.priorPlayers);
+  return { slope: beta.map((b) => b * shrink), mean, n };
 }
 
 /** Add a season's report line, keeping the newest `keep`. */

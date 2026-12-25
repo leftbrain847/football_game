@@ -7,7 +7,7 @@
  * (passing, running, front, secondary) and is thin in another (`GenConfig.units`, `unitTilt`).
  */
 import { withContracts } from './contracts/contracts';
-import { RATING_KEYS, type Ratings } from '../../engine/src';
+import type { Ratings } from '../../engine/src';
 import { generateLeague, seeded, type LeagueConfig, type LeagueSpec, type Rand } from '../teams';
 import { DEFAULT_FRANCHISE_CONFIG, DEV_CURVES, PERSONALITY_KEYS, TRAIT_IDS, type DevCurveId, type FranchiseConfig, type TraitId } from './config';
 import { DEPTH_SLOT_SPECS, emptySlots, isDepthSlot, type DepthSlot } from './depth';
@@ -16,7 +16,7 @@ import { DEFAULT_GEN, type GenConfig, type Tier } from './genconfig';
 import { FIRST_NAMES, LAST_NAMES, ORIGINS } from './names';
 import { careerAges } from './player';
 import { POSITION_SPECS, POSITIONS, RATING_FLOOR, type Position } from './positions';
-import { baselineOf, overallOf } from './ratings';
+import { baselineOf, DRAWN_RATING_KEYS, jumpingOf, overallOf } from './ratings';
 import { deriveSeed, playerIdOf } from './seeds';
 import { DEFAULT_OUTLIER_CONFIG, maybeOutlier, type OutlierConfig } from './outliers';
 import { newFranchise } from './state';
@@ -54,11 +54,13 @@ export function generatePlayerCore(rand: Rand, ctx: PlayerContext, gen: GenConfi
   const dh = heightIn - spec.heightIn.mean, dw = (weightLb - spec.weightLb.mean) / 10;
   const level = tier.offset + (ctx.tilt ?? 0) + gauss(rand) * gen.talentSd;
   const ratings = {} as Ratings;
-  for (const k of RATING_KEYS) {
+  for (const k of DRAWN_RATING_KEYS) {
     const base = baselineOf(ctx.position, k), body = (gen.heightEffect[k] ?? 0) * dh + (gen.weightEffect[k] ?? 0) * dw;
     const v = base <= RATING_FLOOR ? base + gauss(rand) * gen.offSkillSd + level * 0.3 : base + level + body + gauss(rand) * gen.ratingSd;
     ratings[k] = Math.round(clamp(v, 0, gen.ratingCap));
   }
+  // Jumping is worked out from the rest of him, not drawn (src/franchise/ratings.ts `JUMPING`).
+  ratings.jumping = jumpingOf(ctx.position, ratings, { heightIn, weightLb }, gen.ratingCap);
   const shift = careerAges({ devCurve: 'standard', position: ctx.position }).declineAge - DEV_CURVES.standard.declineAge;
   const ageSpec = ctx.rookie?.age ?? tier.age;
   const age = Math.round(clamp(ageSpec.mean + gauss(rand) * ageSpec.sd, cfg.ages.min + (ctx.rookie ? 0 : 1), 36 + shift));

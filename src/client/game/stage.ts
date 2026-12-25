@@ -30,11 +30,32 @@ export interface StageConfig {
    * 2026-12-11). Small triangles keep the depth right.
    */
   groundGrid: number;
+  /**
+   * The sun's shadow map is fitted to the play each frame (`Stage.focusShadows`), not spread over the whole stadium:
+   * as built it covers about 400 m, so a texel was 10 cm on a desktop and 40 cm on a phone and a player's shadow was a
+   * smudge. Fitted, it covers the 22 and a margin (a circle of `minM` to `maxM` radius, in `stepM` steps so the
+   * sharpness doesn't breathe), and moves a whole texel at a time so edges don't crawl. `liftM`: how far up its line
+   * the light stands from the play (it must clear the stands' roof). Absent: the stadium-wide map, as built.
+   */
+  shadows?: { minM: number; maxM: number; marginM: number; stepM: number; liftM: number };
+  /**
+   * The day light as the game sets it, over 3d_engine's `VENUE_LIGHT.day` (J, 2026-12-24, the graphics pass): a
+   * stronger sun and less fill from the sky, at a lower exposure, so white cloth keeps its folds instead of burning out
+   * (as built: sun 2.6, hemi 0.45, env 0.55, exposure 0.62, contrast 1.06) and a body's shadow side reads. Used when
+   * `time` is 'day'; absent: the engine's preset.
+   */
+  day?: { sun: number; hemi: number; env: number; exposure: number; contrast: number };
+  /**
+   * The studio light (the toy looks) as the game sets it, over 3d_engine's `VENUE_LIGHT.studio`: as built the fill is
+   * the same white from above and below, so a figure has no underside and reads flat. `ground` is the fill from below
+   * (#rrggbb), `hemi` its strength, `key` the key light's. Absent: the engine's preset.
+   */
+  studio?: { ground: string; hemi: number; key: number };
   /** No goal posts (Oklahoma Run's endless field, docs/decisions/oklahoma_run.md); absent or false: the preset's. */
   noGoals?: boolean;
 }
 
-export const DEFAULT_STAGE: StageConfig = { time: 'day', post: 'desktop', maxPixelRatio: 2, camera: { near: 0.5, far: 2500 }, logoPx: 256, groundGrid: 16 };
+export const DEFAULT_STAGE: StageConfig = { time: 'day', post: 'desktop', maxPixelRatio: 2, camera: { near: 0.5, far: 2500 }, logoPx: 256, groundGrid: 16, day: { sun: 3.1, hemi: 0.28, env: 0.38, exposure: 0.52, contrast: 1.08 }, studio: { ground: '#4a4f5c', hemi: 1.25, key: 2.7 }, shadows: { minM: 16, maxM: 52, marginM: 5, stepM: 6, liftM: 220 } };
 
 /**
  * A four-cornered plane (as three.js's PlaneGeometry lays them out: 0 1 / 2 3) cut into `n` x `n` squares, its positions,
@@ -122,6 +143,48 @@ export function warmTarget(post: boolean, screenColorSpace: string): any {
   return t;
 }
 
+/** The venue light for `cfg.time`: the engine's preset, with the game's day numbers over its 'day' (`StageConfig.day`). */
+export function dayLight(cfg: Pick<StageConfig, 'time' | 'day'>): VenueTime {
+  const D = cfg.day, base = (VENUE_LIGHT as Record<string, any>)['day'];
+  if (cfg.time !== 'day' || !D || !base) return cfg.time;
+  return {
+    ...base, sun: { ...base.sun, intensity: D.sun }, hemi: { ...base.hemi, intensity: D.hemi }, env: D.env, exposure: D.exposure,
+    look: { ...base.look, grade: { ...base.look?.grade, contrast: D.contrast } },
+  } as VenueTime;
+}
+
+/** The studio light on a `background` (#rrggbb): the engine's preset with the game's fill from below (`StageConfig.studio`). */
+export function studioLight(cfg: Pick<StageConfig, 'studio'>, background: string): VenueTime {
+  const base = (VENUE_LIGHT as Record<string, any>)['studio'], G = cfg.studio, bg = parseInt(background.slice(1), 16);
+  if (!G) return { ...base, background: bg } as VenueTime;
+  return { ...base, background: bg, key: { ...base.key, intensity: G.key }, hemi: { ...base.hemi, ground: parseInt(G.ground.slice(1), 16), intensity: G.hemi } } as VenueTime;
+}
+
+/**
+ * The shadow map's radius for a play spread `spreadM` from its middle: the spread and a margin, up to the next step,
+ * inside the limits. It grows at once and shrinks only when a whole step is spare, so it doesn't flip at a boundary.
+ */
+export function shadowRadius(now: number, spreadM: number, S: NonNullable<StageConfig['shadows']>): number {
+  const want = Math.min(S.maxM, Math.max(S.minM, Math.ceil((spreadM + S.marginM) / S.stepM) * S.stepM));
+  return want < now && now - (spreadM + S.marginM) < 2 * S.stepM && now <= S.maxM ? now : want;
+}
+
+/**
+ * Where the shadow map is centred for a play at `c`: `c` moved onto the map's texel grid (`texelM` a texel), measured
+ * across the light's line `dir` (unit, light toward... from the play up to the light), so the map slides whole texels.
+ */
+export function shadowCentre(c: { x: number; z: number }, dir: { x: number; y: number; z: number }, texelM: number): { x: number; z: number } {
+  // The map's own axes: right = up × dir (flat on the ground), over = dir × right.
+  const rl = Math.hypot(dir.z, dir.x) || 1, rx = dir.z / rl, rz = -dir.x / rl;
+  const ox = dir.y * rz, oy = dir.z * rx - dir.x * rz, oz = -dir.y * rx;
+  const u = c.x * rx + c.z * rz, v = c.x * ox + c.z * oz;
+  const du = Math.round(u / texelM) * texelM - u, dv = Math.round(v / texelM) * texelM - v;
+  // Back onto the ground along the light's line: the same texels, the point at height 0.
+  const px = c.x + rx * du + ox * dv, py = oy * dv, pz = c.z + rz * du + oz * dv;
+  const t = dir.y !== 0 ? py / dir.y : 0;
+  return { x: px - dir.x * t, z: pz - dir.z * t };
+}
+
 export class Stage {
   readonly renderer: any;
   readonly scene: any;
@@ -172,7 +235,7 @@ export class Stage {
 
   /** The venue's own light (`cfg.time`), or the studio with the look's flat background. */
   private lightFor(look: FieldLook): VenueLight {
-    const preset = look.venue.light === 'studio' ? { ...VENUE_LIGHT.studio, background: parseInt(look.venue.background.slice(1), 16) } : this.cfg.time;
+    const preset = look.venue.light === 'studio' ? studioLight(this.cfg, look.venue.background) : dayLight(this.cfg);
     return lightVenue(this.scene, this.renderer, preset, this.stadium.plan, { device: this.device });
   }
 
@@ -188,11 +251,44 @@ export class Stage {
     }
     this.built = this.buildVenue(look);
     this.light = this.lightFor(look);
+    this.shadowR = 0;
     this.look = { ...LOOK, ...this.light.look };
     if (this.post && this.size.w > 0) {
       const { w, h } = this.size;
       this.size = { w: 0, h: 0 };
       this.resize(w, h);
+    }
+  }
+
+  private shadowR = 0;
+  private readonly shadowDirs = new WeakMap<object, { x: number; y: number; z: number }>();
+
+  /**
+   * Fit the shadow map to the play: `c` is the middle of the men on the field and `r` how far the farthest stands from
+   * it (scene metres; `FieldPlay.spread`). Only what the shadow map covers changes: every light keeps its direction.
+   */
+  focusShadows(c: { x: number; z: number; r: number }): void {
+    const S = this.cfg.shadows;
+    if (!S) return;
+    const r = shadowRadius(this.shadowR, c.r, S);
+    this.shadowR = r;
+    for (const l of this.light.lights as any[]) {
+      if (!l.castShadow) continue;
+      let d = this.shadowDirs.get(l);
+      if (!d) {
+        const v = new THREE.Vector3().subVectors(l.position, l.target.position).normalize();
+        this.shadowDirs.set(l, (d = { x: v.x, y: v.y, z: v.z }));
+      }
+      const at = shadowCentre(c, d, (2 * r) / l.shadow.mapSize.x);
+      l.target.position.set(at.x, 0, at.z);
+      l.position.set(at.x + d.x * S.liftM, d.y * S.liftM, at.z + d.z * S.liftM);
+      l.target.updateMatrixWorld();
+      const cam = l.shadow.camera;
+      if (cam.right !== r) {
+        cam.left = -r; cam.right = r; cam.top = r; cam.bottom = -r;
+        cam.near = 1; cam.far = S.liftM + r + 40;
+        cam.updateProjectionMatrix();
+      }
     }
   }
 

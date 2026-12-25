@@ -3,7 +3,7 @@
  * at weaker schools, plus noise), so a monster line at a lower-division school may mean less than it seems.
  */
 import { POSITION_SPECS, type Position } from '../positions';
-import { overallOf } from '../ratings';
+import { baselineOf, overallOf } from '../ratings';
 import { RATING_KEYS, type Ratings } from '../../../engine/src';
 import type { FacetKey } from './config';
 import { clamp, roundTo } from './rand';
@@ -45,7 +45,7 @@ export function productionOf(pos: Position, signal: Partial<Record<FacetKey, num
   const seen = {} as Ratings;
   for (const k of RATING_KEYS) seen[k] = signal[k] ?? truth[k];
   const base = {} as Ratings;
-  for (const k of RATING_KEYS) base[k] = (POSITION_SPECS[pos].baseline[k] ?? 30) + classOffset;
+  for (const k of RATING_KEYS) base[k] = baselineOf(pos, k) + classOffset;
   return overallOf(pos, seen) - overallOf(pos, base);
 }
 

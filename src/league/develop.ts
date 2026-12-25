@@ -2,14 +2,14 @@
  * A year of a player's life: he grows toward his potential, holds at his peak, then declines (legs first). Pure and
  * seeded: `deriveSeed(seed, 'develop', year, id)` drives every draw, so a player's arc never depends on anyone else's.
  */
-import { RATING_KEYS, type Ratings } from '../../engine/src';
+import type { Ratings } from '../../engine/src';
 import { seeded } from '../teams';
 import { DEFAULT_FRANCHISE_CONFIG, DEV_CURVES, type FranchiseConfig } from '../franchise/config';
 import { gauss } from '../franchise/generate';
 import { DEFAULT_GEN } from '../franchise/genconfig';
 import { ageOf, careerAges } from '../franchise/player';
 import { POSITION_SPECS } from '../franchise/positions';
-import { overallOf } from '../franchise/ratings';
+import { DRAWN_RATING_KEYS, JUMPING, overallOf } from '../franchise/ratings';
 import { deriveSeed } from '../franchise/seeds';
 import type { Player } from '../franchise/types';
 import { DEFAULT_LEAGUE_SIM_CONFIG, type AgingConfig } from './config';
@@ -52,12 +52,16 @@ export function developPlayer(p: Player, year: number, seed: number, cfg: AgingC
   const weights = POSITION_SPECS[p.position].overall as Partial<Record<keyof Ratings, number>>;
   const physical = new Set<string>(cfg.physical.keys);
   const ratings = { ...p.ratings };
-  for (const k of RATING_KEYS) {
+  for (const k of DRAWN_RATING_KEYS) {
     const inOverall = (weights[k] ?? 0) > 0;
     let d = delta * (inOverall ? 1 : cfg.offOverallShare);
     if (physical.has(k)) d *= delta > 0 ? cfg.physical.growthShare : cfg.physical.extra;
     ratings[k] = Math.round(clamp(p.ratings[k] + d + (rand() - 0.5), ratingFloor, ratingCap));
   }
+  // Jumping follows the ratings it comes from (`JUMPING.grow`), without a draw of its own.
+  let jump = 0;
+  for (const [k, w] of Object.entries(JUMPING.grow) as [keyof Ratings, number][]) jump += w * (ratings[k] - p.ratings[k]);
+  ratings.jumping = Math.round(clamp(p.ratings.jumping + jump, ratingFloor, ratingCap));
   const { peakAge } = careerAges(p), w = cfg.weight;
   const up = ageOf(p, year) >= peakAge ? w.upAfterPeak : 0.5;
   const dw = Math.round((rand() < up ? 1 : -1) * rand() * w.perYearMax);

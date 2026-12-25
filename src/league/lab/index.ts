@@ -26,7 +26,7 @@ import {
   type Ratings,
   type SimEvent,
 } from '../../../engine/src';
-import { CHART_SLOT_IDS, CHART_SLOTS, POSITION_SPECS, RATING_FLOOR, overallOf, toEngineRatings, withPersonnel, type ChartSlot, type LineupPlayer, type Position, type TeamLineup } from '../../franchise';
+import { baselineOf, CHART_SLOT_IDS, CHART_SLOTS, POSITION_SPECS, RATING_FLOOR, overallOf, toEngineRatings, withPersonnel, type ChartSlot, type LineupPlayer, type Position, type TeamLineup } from '../../franchise';
 import { RATING_KEYS } from '../../../engine/src';
 import { hashNormal } from '../../franchise/trade';
 import { deriveSeed } from '../../franchise/seeds';
@@ -67,7 +67,7 @@ export interface LabResult {
 function labPlayer(slot: ChartSlot, n: number, swing: number, weightLb: number): LineupPlayer {
   const pos = CHART_SLOTS[slot].position, spec = POSITION_SPECS[pos];
   const franchise = {} as Ratings;
-  for (const k of RATING_KEYS) franchise[k] = (spec.baseline[k] ?? RATING_FLOOR) + (spec.overall[k] ? swing : 0);
+  for (const k of RATING_KEYS) franchise[k] = baselineOf(pos, k) + (spec.overall[k] ? swing : 0);
   const ratings = toEngineRatings(pos, franchise);
   return {
     id: `lab-${slot}-${n}`, firstName: 'Lab', lastName: pos, jersey: n + 1, position: pos, ratings, overall: overallOf(pos, ratings),

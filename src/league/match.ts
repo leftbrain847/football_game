@@ -79,7 +79,7 @@ import { applyLineChange, lineChangeViolations, presnapView, refuseLineChanges, 
 import { audiblesOf, DEFAULT_AUDIBLE_CONFIG, type Audible } from './adapt/audible';
 import { viewOfProgram } from './adapt/legality/view';
 import { callKeyOf, inventorOf, kickCheck, kickFlags, LogWriter, stateCheck, outcomeCode, PLAY_KINDS, PLAY_LOG, PROGRAM_ORIGINS, SLOTS, type PlayColumn, type PlayKind, type Warehouse } from './playlog';
-import { DEFAULT_EPA_CONFIG, epAt, epKey, situationOf, snapEpa, type EpModel } from './adapt/epa';
+import { DEFAULT_EPA_CONFIG, epAt, epKey, rulePoints, situationOf, snapEpa, type EpModel } from './adapt/epa';
 import { emptyUsage, mergeUsage, recordSnap, type SideUse, type UsageTape } from './usage/record';
 
 /** What a league game leaves behind: the score (home, away), the box, and a few counts for the history. */
@@ -1073,7 +1073,11 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
     {
       const d = series.drive, ok = succeeded(d.down, d.distance, last.yards, last.outcome, cfgSim.success);
       const to = last.outcome === 'interception' || last.outcome === 'fumbleLost' ? 1 : 0;
-      const nd = after.drive, epa = snapEpa(ep, d, last.outcome, { down: nd.down, distance: nd.distance, yardsToGoal: nd.yardsToGoal, sameOffense: nd.offense === offense });
+      // What the snap was worth: field position, plus what a house rule put on the scoreboard for it (`rulePoints`:
+      // the same snap applied without the house rules is the comparison; standard rules skip it).
+      const plain = (cfgSim.rulePoints ?? DEFAULT_EPA_CONFIG.rulePoints) && pc.customRules.list.length ? applyPlay(series, play, { ...pc, customRules: { ...pc.customRules, list: [] } }, events) : null;
+      const ruled = plain ? rulePoints(series.score, { score: after.score, outcome: last.outcome }, { score: plain.score, outcome: plain.last?.outcome ?? 'continue' }, offense) : 0;
+      const nd = after.drive, epa = snapEpa(ep, d, last.outcome, { down: nd.down, distance: nd.distance, yardsToGoal: nd.yardsToGoal, sameOffense: nd.offense === offense }) + ruled;
       const line: TapeLine = [1, Math.round(last.yards) || 0, ok ? 1 : 0, last.outcome === 'touchdown' ? 1 : 0, to, tapeEpa(epa)];
       const sk = situationOf(d, base), dk = `${dcall.coverage}+${dcall.blitzers}`;
       pending.push([epKey(d, DEFAULT_EPA_CONFIG), offense]);

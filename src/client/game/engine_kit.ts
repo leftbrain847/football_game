@@ -171,6 +171,7 @@ export async function loadEngineKit(): Promise<PlayerKit> {
     // A foot his body has turned or slid away from picks up and steps instead of dragging.
     const steps = opts.movement ? createQuickSteps(fig.skeleton, { twoBoneIK }) : null;
     let st: PickState = newPickState();
+    let playing = '';
     const bone = (name: string) => (fig.skeleton?.bones ?? []).find((b: any) => b.name === name) ?? null;
     const hands = { left: bone(ENGINE_KIT_UI.ballBone.left), right: bone(ENGINE_KIT_UI.ballBone.right) };
     const handAt = new THREE.Vector3();
@@ -202,7 +203,7 @@ export async function loadEngineKit(): Promise<PlayerKit> {
       animate(input: FigureInput, _movedM: number, dtS: number) {
         const r = pickMotion(st, {
           id: input.id ?? '', role: input.role, side: input.side ?? 'offense', action: input.action, playType: input.playType ?? 'pass',
-          timeMs: input.timeMs ?? 0, tick: input.tick ?? 0, speedMps: input.speedMps, backward: input.backward ?? false, carrying: input.carrying, events: input.events ?? [], dead: input.dead ?? false, catchAt: input.catchAt,
+          timeMs: input.timeMs ?? 0, tick: input.tick ?? 0, speedMps: input.speedMps, backward: input.backward ?? false, carrying: input.carrying, events: input.events ?? [], dead: input.dead ?? false, shifting: input.shifting ?? false, catchAt: input.catchAt, throwDueMs: input.throwDueMs,
         }, cfg);
         st = r.state;
         // A contact's half (or lying, getting up) over his own pick; the speed is how fast he's really moving, so planted feet hold.
@@ -219,6 +220,7 @@ export async function loadEngineKit(): Promise<PlayerKit> {
         if (f) motion.setAction(f.action, { speed: stride(input.speedMps), rate: f.rate ?? 1, ...(f.from ? { from: f.from } : {}), ...(input.fade !== undefined ? { fade: input.fade } : {}) });
         else if (act && loop.startsWith(act.name)) motion.setAction(loop, { speed: input.speedMps / body.scale, rate: act.rate, ...(acts!.fresh ? { restart: true, ...(act.from ? { from: act.from } : {}) } : {}) });
         else motion.setAction(loop, { speed: stride(r.pick.speed), rate: loop === 'ready' || loop === 'qb_set' ? swayRate(input.id ?? '') : r.pick.rate, ...(r.pick.restart ? { restart: true } : {}), ...(r.pick.from ? { from: r.pick.from } : {}), ...(input.fade !== undefined ? { fade: input.fade } : {}) });
+        playing = f ? `${f.action} (forced)` : r.pick.action;
         ballTo = ballSideOf(FOOTBALL_BALL_HAND[f ? f.action : r.pick.action], ballTo);
         ballSide = ballSideStep(ballSide, ballTo, dtS, cfg.ballSwapS);
         // A catch's finish has it in his hands at once (it arrived there); a passer brings it up to his chest.
@@ -262,7 +264,10 @@ export async function loadEngineKit(): Promise<PlayerKit> {
       },
       throwHand: () => (hands.right ? hands.right.getWorldPosition(handAt) : null),
       ballSide: () => ballSide,
+      playing: () => playing,
       caught() {
+        // Winding up: it is in his throwing hand.
+        if (playing === 'throw' && hands.right) return { at: hands.right.getWorldPosition(handsAt), tucked: 0 };
         // Laid out for the line (next gameplay), it is out in his ball hand, not tucked at a standing man's ribs.
         const out = !!st.tripped;
         if (out && hands.left && hands.right) return { at: (ballSide < 0 ? hands.right : hands.left).getWorldPosition(handsAt), tucked: 0 };
