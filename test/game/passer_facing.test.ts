@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createPlay, DEFAULT_GAME_CONFIG, deepMerge, renderView, resolveConfig, step, type PlayState, type RenderView } from '../../engine/src';
 import { DEFAULT_MOTION_PICK, newPickState, pickMotion, shownFacing, type MotionInput } from '../../src/game';
-import { aimFacing, DEFAULT_PASSER_FACING, DOWNFIELD, isWatching, ownShare, turnRate, turnToward } from '../../src/game/passer_facing';
+import { aimFacing, throwWithin, DEFAULT_PASSER_FACING, DOWNFIELD, isWatching, ownShare, turnRate, turnToward } from '../../src/game/passer_facing';
 
 const cfg = resolveConfig(deepMerge(DEFAULT_GAME_CONFIG, {}));
 const YARD_M = 0.9144, BACKWARD_SHARE = 0.5;
@@ -207,5 +207,36 @@ describe('before the snap a man who has stopped faces the line (J, 2026-12-25)',
     }
     expect(turned, 'the engine left someone turned, so the rule had something to fix').toBe(true);
     expect(ranFacingTravel).toBe(true);
+  });
+});
+
+describe('a throw the engine is about to make, known ahead in a live game', () => {
+  const st = (timeMs: number, events: unknown[] = [], phase = 'live') => ({ timeMs, events, phase }) as never;
+  const line = [st(50), st(100), st(150, [{ type: 'throw', target: { x: 12, y: 40 } }]), st(200)];
+  const walk = (_s: unknown, k: number) => line[k] ?? null;
+
+  it('finds the first throw within reach: when it leaves his hand and where it is going', () => {
+    expect(throwWithin(st(0), 3, walk)).toEqual({ atMs: 150, target: { x: 12, y: 40 } });
+    expect(throwWithin(st(0), 10, walk)).toEqual({ atMs: 150, target: { x: 12, y: 40 } });
+  });
+
+  it('none when it is out of reach, the states run out, or the play ends first', () => {
+    expect(throwWithin(st(0), 2, walk)).toBeNull();
+    expect(throwWithin(st(0), 5, () => null)).toBeNull();
+    const dead = [st(50), st(100, [], 'resolved'), st(150, [{ type: 'throw', target: { x: 1, y: 1 } }])];
+    expect(throwWithin(st(0), 5, (_s, k) => dead[k] ?? null)).toBeNull();
+  });
+
+  it('each step is handed the state before it, so the engine can be stepped on from it', () => {
+    const seen: number[] = [];
+    throwWithin(st(0), 3, (s, k) => { seen.push((s as { timeMs: number }).timeMs); return line[k] ?? null; });
+    expect(seen).toEqual([0, 50, 100]);
+  });
+
+  it('with it, the passer faces his target from the wind-up on, in the live picture as in a replay', () => {
+    const qb = { id: 'q', side: 'offense', role: 'QB', pos: { x: 26, y: 20 }, vel: { x: 0, y: 0 }, facing: 0, action: 'run' } as never;
+    const view = { timeMs: 100, ball: { status: 'held', carrierId: 'q', pos: { x: 26, y: 20 }, height: 1 } } as never;
+    const due = throwWithin(st(100), 3, (_s, k) => [st(150), st(200, [{ type: 'throw', target: { x: 46, y: 20 } }])][k] ?? null);
+    expect(aimFacing(qb, view, due, 0.45)).toBeCloseTo(0);   // toward the right sideline, not downfield
   });
 });

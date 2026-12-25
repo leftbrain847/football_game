@@ -305,6 +305,8 @@ import { BUTTON_PLACES, menuButtons, onScreen, pickerButtons, type HudButton, ty
 import { DEFAULT_GAME_DEPTH, DEPTH_STRINGS, DEPTH_UNITS, depthChanges, depthOnLeave, depthSlotRows, GAME_CHART, InGameDepth, isGameChart, savedOrders, withStart, withString, type DepthString, type DepthUnit, type GameDepth, type SlotOrder, type Youth } from '../../game/game_depth';
 import { boxScore, depthRows, DEFAULT_PAUSE_MENU, FrameBuffer, pauseReel, playByPlay, ReplayGate, type PauseMenuConfig, type PbpLine } from '../../game/pause_menu';
 import type { ReplayReel } from '../../game/replay_reel';
+import { throwWithin } from '../../game/passer_facing';
+import { DEFAULT_MOTION_PICK } from '../../game/motion_pick';
 import './game.css';
 
 export interface GameScreenConfig {
@@ -1414,6 +1416,8 @@ export function runGame(
   }
   let currV: RenderView = viewOf(curr, np.config);
   let prevV = currV;
+  // A throw the engine is about to make (src/game/passer_facing.ts `throwWithin`): the passer turns to it and winds up.
+  let throwDue: { atMs: number; target: { x: number; y: number } } | null = null;
   let pending: PlayerInput[] = [];
   let acc = 0;
   const feel = new FeelImpact();
@@ -2628,6 +2632,7 @@ export function runGame(
     else if (input.type === 'setMotion') lineMade.push(input);
     curr = applyPresnapInputs(curr, [input], cfg()).state;
     currV = viewOf(curr, cfg());
+    throwDue = null;
     pending.push(input);
     routes = routeLines(curr, cfg(), 3);
   }
@@ -3205,6 +3210,30 @@ export function runGame(
   }
 
   // --- the clock ----------------------------------------------------------------------------------------------------
+  /**
+   * The throw coming within the wind-up, when the engine throws for the passer (a watched game, or their ball): the
+   * engine stepped ahead with nothing pressed, or a watched league snap's recording. Your own throw is your tap: null.
+   * `pressed`: something reached the engine this tick, so what was worked out ahead may no longer hold. Otherwise the
+   * state kept ahead moves on one step a tick (one engine step, not the whole reach again).
+   */
+  let ahead: { state: PlayState; tick: number } | null = null;
+  function comingThrow(pressed: boolean): { atMs: number; target: { x: number; y: number } } | null {
+    if (opts.drill || (yours() && !watching) || curr.phase !== 'live' || curr.call.type !== 'pass' || curr.ball.status !== 'held' || curr.ball.carrierId === null || curr.yac) {
+      ahead = null;
+      return null;
+    }
+    const c = cfg(), reach = Math.ceil((DEFAULT_MOTION_PICK.throwReadyS * 1000) / c.sim.tickMs) + 1;
+    if (lg && !lgMine) return throwWithin(curr, reach, (_s, k) => lgPlay?.peek(k) ?? null);
+    if (!pressed && throwDue && throwDue.atMs > curr.timeMs) return throwDue;
+    const on = (st: PlayState): PlayState => {
+      const n = step(st, [], c);
+      ahead = { state: n, tick: n.tick };
+      return n;
+    };
+    if (!pressed && ahead && ahead.tick === curr.tick + reach - 1) return throwWithin(ahead.state, 1, on);
+    return throwWithin(curr, reach, on);
+  }
+
   function tick(now: number): void {
     if (mouseSteer) sendSteer();
     // A watched league snap is its row played back (`SnapPlayback`): the replay's next state, held at tick 1 until the
@@ -3222,6 +3251,7 @@ export function runGame(
     frames.push(curr);
     prev = curr;
     prevV = currV;
+    const pressed = pending.length > 0;
     liveLog?.inputs(curr.tick, pending);
     // Your league snap: every input at the tick the engine took it, for the step to run the snap again from them.
     if (lgMine && curr.phase !== 'resolved') taken.add(curr.tick, pending);
@@ -3289,6 +3319,7 @@ export function runGame(
       snapThrow = null;
     }
     currV = viewOf(curr, cfg());
+    throwDue = comingThrow(pressed);
     // Oklahoma Run: a long run near the drawn field's end moves the drawing on (yard lines repeat: the turf looks the
     // same); last frame's view and the camera move with it, so nothing on the screen jumps.
     if (drillRun && drillShift !== null && curr.phase === 'live') {
@@ -3442,6 +3473,7 @@ export function runGame(
       aim: aim?.spot ?? null,
       landing: curr.ball.status === 'inFlight' && curr.phase === 'live' ? curr.ball.to : null,
       tints: defMarks.length > 0 ? { ...tints, ...Object.fromEntries(defMarks.map((l) => [l.id, l.color])) } : tints,
+      throwDue,
       selectedId,
       // Oklahoma Run: the back has his ring from the line-up (the engine's QB holds the ball until the snap).
       carrierId: defending() && curr.phase !== 'resolved' ? humanId : shown.carrierRing && curr.yac ? curr.yac.carrierId : drillRun && curr.phase === 'presnap' ? currV.ball.carrierId : null,
@@ -4670,6 +4702,8 @@ export function runGame(
       return curr.tick;
     };
     hooks['snap'] = () => snapNow();
+    // The throw the picture knows is coming (`comingThrow`), and when the game is: for the look-ahead's own check.
+    hooks['throwDue'] = () => (throwDue ? { ...throwDue, nowMs: curr.timeMs } : null);
     hooks['ff'] = (n: number, until?: string) => {
       for (let i = 0; i < n && running(); i++) {
         tick(performance.now());
