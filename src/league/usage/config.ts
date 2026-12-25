@@ -177,7 +177,7 @@ export const DEFAULT_USAGE_CONFIG: UsageConfig = {
   bodies: { priorSnaps: 600, pointsPerEpa: 60, maxPoints: 40, minSnaps: 150, binLb: 20, prefPoints: 80 },
   // Off until its fingerprint re-pin. Ridge 150: a rating's spread at a position is about 8-12 points (variance near
   // 100), so a rating needs more than a position's worth of clean evidence before it is believed.
-  ratings: { enabled: false, ridge: 150, priorPlayers: 30, minPlayers: 12, pointsPerEpa: 60, maxPoints: 10, prefPoints: 80, maxPref: 0.25 },
+  ratings: { enabled: true, ridge: 150, priorPlayers: 30, minPlayers: 12, pointsPerEpa: 60, maxPoints: 10, prefPoints: 80, maxPref: 0.25 },
   moves: {
     slots: ['RB', 'RB2', 'X', 'Z', 'H', 'Y', 'Y2', 'LT', 'LG', 'C', 'RG', 'RT', 'LE', 'LDT', 'RDT', 'RE', 'WLB', 'MLB', 'SLB', 'CB1', 'CB2', 'NB', 'FS', 'SS'],
     margin: 2,

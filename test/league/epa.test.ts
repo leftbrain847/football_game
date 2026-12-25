@@ -80,8 +80,8 @@ describe('EPA by down and distance', () => {
     const plain = perLane(game([])), paid = perLane(game([{ when: [{ id: 'run' }], then: { id: 'offensePoints', n: 3 } }]));
     expect(Math.abs(plain)).toBeLessThan(1.5);
     expect(paid - plain).toBeGreaterThan(2);
-    // Switched off (the default until its re-pin), the rule's points stay out of the film: the game is what it was.
-    expect(DEFAULT_EPA_CONFIG.rulePoints).toBe(false);
+    // On by default. Switched off, the rule's points stay out of the film: the game is what it was.
+    expect(DEFAULT_EPA_CONFIG.rulePoints).toBe(true);
     const off = perLane(game([{ when: [{ id: 'run' }], then: { id: 'offensePoints', n: 3 } }], false));
     expect(Math.abs(off - plain)).toBeLessThan(1.5);
   }, 120_000);

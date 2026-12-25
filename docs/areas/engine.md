@@ -18,6 +18,7 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - `engine/src/sim/moves` (used by game_screen)
 
 ## Current state
+- The hurdle reads `jumping` since 2026-12-25 (`moves.moves.hurdle.carrier`, `moves.ai.lean.hurdle.ratings`); the note below saying nothing reads it is from before.
 - `Ratings.jumping` (last in `RATING_KEYS`; [Jumping](../decisions/jumping.md)): nothing in the sim reads it yet. The hurdle's odds and the AI's lean to it are next, with the values in the decision file; that change moves results, so it lands with a re-pin. A missing rating plays at neutral, as every rating does.
 - Drill rows (`config/drill.ts`, `sim/drill.ts`, off by default; docs/decisions/oklahoma_run.md): a seeded pool of waiting tacklers (`Stone.dormant`: stance, no tackles, no threat) in rows downfield; they wake near the carrier and play as defenders after the catch; far-behind men and extra chasers are recycled into rows ahead (same ids). Hooks: `createPlay` → `startDrill`; `step` runs `drillTick` before `yacTick`; `moveDisks` stops dormant men; `threatOf` and the yac tackle loop skip them. Test: `engine/test/drill.test.ts`.
 - Pure, deterministic, golden-fingerprinted (`test/league/fingerprint.test.ts`); see `engine/README.md` for what it plays.

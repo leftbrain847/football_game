@@ -35,11 +35,12 @@ function filmPaying(f: FranchiseState, key: RatingKey, per: number): UsageTape {
 }
 
 describe('which ratings produce', () => {
-  it('off (the default) keeps nothing and changes nothing', () => {
-    expect(DEFAULT_USAGE_CONFIG.ratings.enabled).toBe(false);
-    const u = learnUsage(undefined, filmPaying(f0, 'agility', 0.02), f0, f0);
+  it('on by default; switched off it keeps nothing and changes nothing', () => {
+    expect(DEFAULT_USAGE_CONFIG.ratings.enabled).toBe(true);
+    const OFF = { ...DEFAULT_USAGE_CONFIG, ratings: { ...DEFAULT_USAGE_CONFIG.ratings, enabled: false } };
+    const u = learnUsage(undefined, filmPaying(f0, 'agility', 0.02), f0, f0, OFF);
     expect(u.ratings).toBeUndefined();
-    const m = usageModel(u), rb = backs(f0)[0]!;
+    const m = usageModel(u, {}, OFF), rb = backs(f0)[0]!;
     expect(m.ratingPoints(null, 'RB', f0.players[rb]!.ratings)).toBe(0);
     expect(m.ratingPrefs(f0.league.teams[0]!.id)).toEqual({});
     expect(m.ratingValues('RB')).toEqual([]);

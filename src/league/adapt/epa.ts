@@ -31,7 +31,7 @@ export interface EpaConfig {
   table: EpaTable;
 }
 
-export const DEFAULT_EPA_CONFIG: EpaConfig = { distanceEdges: [3, 7], fieldStepYds: 10, priorSnaps: 40, touchdown: 6.95, safety: 2, counted: { touchdown: 6, safety: 2 }, rulePoints: false, table: DEFAULT_EPA_TABLE };
+export const DEFAULT_EPA_CONFIG: EpaConfig = { distanceEdges: [3, 7], fieldStepYds: 10, priorSnaps: 40, touchdown: 6.95, safety: 2, counted: { touchdown: 6, safety: 2 }, rulePoints: true, table: DEFAULT_EPA_TABLE };
 
 /** Fitted expected points: `[samples, sum of next-score points]` per situation key. */
 export type EpModel = Record<string, [number, number]>;

@@ -28,7 +28,7 @@ export interface SharedFilmConfig {
  * player's own priors (`moves.ai.learn.priorTries` 12), so the league's film outweighs his doubt and his own tries
  * outweigh the league's once he has a few dozen.
  */
-export const DEFAULT_SHARED_FILM: SharedFilmConfig = { enabled: false, tries: 24, priorTries: 20, minTries: 3 };
+export const DEFAULT_SHARED_FILM: SharedFilmConfig = { enabled: true, tries: 24, priorTries: 20, minTries: 3 };
 
 /** The league's records by group (a position): every player's record in the group, summed. */
 export type LeagueFilm = Record<string, Tendencies>;

@@ -57,10 +57,11 @@ describe('the league\'s shared record', () => {
     expect(edges[HURDLE]!).toBeLessThan(0);
   });
 
-  it('switched off (the default until its re-pin), every record is the player\'s own', () => {
-    expect(DEFAULT_SHARED_FILM.enabled).toBe(false);
-    expect(withLeagueFilm(records, players)).toBe(records);
-    expect(lesson(records.a)).toEqual({});
+  it('on by default; switched off, every record is the player\'s own', () => {
+    expect(DEFAULT_SHARED_FILM.enabled).toBe(true);
+    const OFF = { ...DEFAULT_SHARED_FILM, enabled: false };
+    expect(withLeagueFilm(records, players, OFF)).toBe(records);
+    expect(lesson(records.a, OFF)).toEqual({});
   });
 
   it('changes no record it is given, and keeps the record of a player who left', () => {
