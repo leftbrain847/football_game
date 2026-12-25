@@ -15,6 +15,8 @@ import type { UsageConfig } from './usage/config';
 import type { AudibleConfig } from './adapt/audible';
 
 export interface GameSimConfig {
+  /** Count house-rule points in a snap's EPA (`rulePoints`, adapt/epa.ts). Absent: `DEFAULT_EPA_CONFIG.rulePoints` (off until its re-pin). */
+  rulePoints?: boolean;
   /** Engine overrides for league games (full-length quarters by default: a season's numbers read like a real one). */
   engine: DeepPartial<GameConfig>;
   /** Snaps after which a game is called (a guard against a clock that never runs out; never reached in practice). */

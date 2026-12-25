@@ -16,11 +16,22 @@ export interface EpaConfig {
   /** What a touchdown is worth to the snap that scored it (six plus the try), and a safety against it. */
   touchdown: number;
   safety: number;
+  /**
+   * The scoreboard points `touchdown` and `safety` above already count (the standard game's six and two). `rulePoints`
+   * takes them off each side of its comparison, so a rule that turns a play into a score isn't counted twice.
+   */
+  counted: { touchdown: number; safety: number };
+  /**
+   * Add `rulePoints` to a snap's EPA when the league has house rules. Off until its re-pin: a league simmed with a
+   * points rule learns differently with it on, which moves the pinned adaptive games (test/league/stepper.test.ts),
+   * and a pin moves only with J's OK (docs/decisions/goldens.md). `GameSimConfig.rulePoints` overrides it for a game.
+   */
+  rulePoints: boolean;
   /** The prior: the engine's table. */
   table: EpaTable;
 }
 
-export const DEFAULT_EPA_CONFIG: EpaConfig = { distanceEdges: [3, 7], fieldStepYds: 10, priorSnaps: 40, touchdown: 6.95, safety: 2, table: DEFAULT_EPA_TABLE };
+export const DEFAULT_EPA_CONFIG: EpaConfig = { distanceEdges: [3, 7], fieldStepYds: 10, priorSnaps: 40, touchdown: 6.95, safety: 2, counted: { touchdown: 6, safety: 2 }, rulePoints: false, table: DEFAULT_EPA_TABLE };
 
 /** Fitted expected points: `[samples, sum of next-score points]` per situation key. */
 export type EpModel = Record<string, [number, number]>;
@@ -50,6 +61,27 @@ export function snapEpa(model: EpModel, before: Spot, outcome: string, after: Sp
   if (outcome === 'safety') return -cfg.safety - ep0;
   const ep1 = epAt(model, after, cfg);
   return (after.sameOffense ? ep1 : -ep1) - ep0;
+}
+
+/**
+ * The points a house rule put on the scoreboard for this snap, to its offense (a rule for the defense counts
+ * against). `after` is the series as the game ruled the snap; `plain` is the same snap applied with no house rules.
+ * Each side's points beyond what its outcome is already worth to `snapEpa` (a touchdown, a safety) are compared, so
+ * a rule that only changes the ruling (a catch called incomplete) adds nothing here: `snapEpa` reads the ruled
+ * outcome. A return score by the defense is in both and cancels. Standard rules: the caller skips this (0).
+ */
+export function rulePoints(
+  before: readonly [number, number],
+  after: { score: readonly [number, number]; outcome: string },
+  plain: { score: readonly [number, number]; outcome: string },
+  offense: 0 | 1,
+  cfg: EpaConfig = DEFAULT_EPA_CONFIG,
+): number {
+  const other = offense === 0 ? 1 : 0;
+  const beyond = (x: { score: readonly [number, number]; outcome: string }): number =>
+    x.score[offense] - before[offense] - (x.score[other] - before[other])
+    - (x.outcome === 'touchdown' ? cfg.counted.touchdown : x.outcome === 'safety' ? -cfg.counted.safety : 0);
+  return beyond(after) - beyond(plain);
 }
 
 /** The situation a caller plans for: early or late downs × short, medium or long to go (e.g. `late-long`, third and long). */
