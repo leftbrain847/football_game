@@ -1,0 +1,30 @@
+/* The title screen's corner office (office.ts): SVG shapes coloured here. Late in the day: a deep sky up where the
+   name sits (so it reads in white), warm at the horizon, the city lit below. Colours are this picture's own. */
+.title-backdrop.office { background: #0c1a30; }
+/* The drawing keeps its own shape (a tall phone) and covers the screen from the top, centred. */
+.office-frame { position: absolute; left: 50%; top: 0; width: max(100vw, calc(100dvh * 400 / 860)); aspect-ratio: 400 / 860; transform: translateX(-50%); }
+/* A wide screen: the same room, wider (the glass keeps the top of the screen). */
+@media (min-aspect-ratio: 1/1) { .office-frame { width: 100vw; height: 240dvh; aspect-ratio: auto; } }
+.office-scene { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.office-frame { background: linear-gradient(180deg, #0a1a36 0%, #143560 9%, #2c5c93 18%, #7f9dbd 25%, #efc699 29.5%, #f7dcb2 31%, #f7dcb2 100%); }
+.of-sky { fill: transparent; }
+.of-sun { fill: rgba(255, 214, 150, 0.4); filter: blur(18px); }
+.of-cloud { fill: rgba(255, 226, 196, 0.5); filter: blur(2px); }
+.of-far { fill: #5d789c; }
+.of-near { fill: #1a2740; }
+.of-lit { fill: #ffd58a; opacity: 0.9; }
+.of-haze { fill: rgba(240, 190, 140, 0.16); }
+/* the left wall's glass takes a little of the room's light */
+.of-glass { fill: rgba(255, 255, 255, 0.05); }
+.of-ceiling { fill: #e9edf2; }
+.of-floor { fill: #cdbfae; }
+.of-board { stroke: rgba(90, 70, 50, 0.22); stroke-width: 1; }
+.of-frame { stroke: #f2f4f7; stroke-width: 3; stroke-linecap: square; }
+.of-head, .of-sill { stroke-width: 6; }
+.of-rail { stroke-width: 2; }
+.of-column { fill: #f5f6f8; }
+.of-column-shade { fill: rgba(40, 60, 90, 0.16); }
+/* Darker than the room so the menu reads; the top stays open for the sky and the name. */
+.office-shade { background: linear-gradient(180deg, rgba(5, 7, 10, 0.14) 0%, rgba(5, 7, 10, 0.02) 22%, rgba(5, 7, 10, 0.1) 37%, rgba(5, 7, 10, 0.62) 50%, rgba(5, 7, 10, 0.93) 66%, #05070a 100%); }
+/* The line under the name sits on the skyline: a shadow so it reads. */
+.menu.title .title-tag { color: var(--c-ink); text-shadow: 0 1px 2px rgba(5, 7, 10, 0.9), 0 0 14px rgba(5, 7, 10, 0.75); }
