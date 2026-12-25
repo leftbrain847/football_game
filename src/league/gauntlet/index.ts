@@ -10,9 +10,9 @@
  * A run is fully described by its record (`GauntletRun`: date, spec, picks, attempts with their inputs, spends):
  * `runState` folds it, so a host can verify a run later by re-simming each attempt from its seed. Pure.
  */
-import { DEFAULT_GAME_CONFIG, RATING_KEYS, deepMerge, runPlay, type DeepPartial, type SimEvent, type GameConfig, type RatingKey, type Ratings } from '../../../engine/src';
+import { DEFAULT_GAME_CONFIG, deepMerge, runPlay, type DeepPartial, type SimEvent, type GameConfig, type RatingKey, type Ratings } from '../../../engine/src';
 import { POSITION_SPECS, RATING_FLOOR, overallOf, toEngineRatings, type ChartSlot, type LineupPlayer, type Position, type TeamLineup } from '../../franchise';
-import { DEFAULT_RATING_MAP } from '../../franchise/ratings';
+import { DEFAULT_RATING_MAP, DRAWN_RATING_KEYS, jumpingOf } from '../../franchise/ratings';
 import { FIRST_NAMES, LAST_NAMES } from '../../franchise/names';
 import { deriveSeed } from '../../franchise/seeds';
 import { averageLineup } from '../../game/rep';
@@ -110,7 +110,7 @@ function drawPlayer(seed: number, pos: GauntletPos, n: number, round: number, sl
   const mean = raw.reduce((a, x) => a + x, 0) / raw.length;
   const z = Object.fromEntries(groups.map((g, i) => [g, raw[i]! - mean + talent])) as Record<RatingGroup, number>;
   const ratings = {} as Ratings;
-  for (const k of RATING_KEYS) {
+  for (const k of DRAWN_RATING_KEYS) {
     const g = (Object.keys(RATING_GROUPS) as RatingGroup[]).find((x) => (RATING_GROUPS[x] as readonly RatingKey[]).includes(k))!;
     const base = POSITION_SPECS[pos].baseline[k];
     if (base === undefined || z[g] === undefined) { ratings[k] = base ?? RATING_FLOOR; continue; }
@@ -119,6 +119,8 @@ function drawPlayer(seed: number, pos: GauntletPos, n: number, round: number, sl
   }
   const heightIn = Math.round(valueAt(wide(pos, 'heightIn', V.heightIqrScale, V.heightIn), heightZ));
   const weightLb = Math.round(valueAt(wide(pos, 'weightLb', V.weightIqrScale, V.weightLb), weightZ));
+  // Jumping is worked out from the rest of him, not drawn (src/franchise/ratings.ts `JUMPING`).
+  ratings.jumping = jumpingOf(pos, ratings, { heightIn, weightLb });
   const top = groups.reduce((a, g) => (z[g] > z[a] ? g : a), groups[0]!);
   const tag = weightZ > cfg.tagBodyZ ? 'Giant' : weightZ < -cfg.tagBodyZ ? 'Featherweight' : TAGS[top];
   const [lo, hi] = POSITION_SPECS[pos].numbers[0] ?? [1, 99];

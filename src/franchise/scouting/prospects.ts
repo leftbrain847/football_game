@@ -3,10 +3,10 @@
  * rumours), and who gets invited where. Seeded per class (`deriveSeed(seed, 'class', year, i)` per prospect), so a
  * class never depends on anything drawn before it.
  */
-import { RATING_KEYS, type Ratings } from '../../../engine/src';
+import type { Ratings } from '../../../engine/src';
 import { DEFAULT_FRANCHISE_CONFIG, DEV_CURVE_IDS, PERSONALITY_KEYS, type DevCurveId, type FranchiseConfig, type PersonalityKey, type TraitId } from '../config';
 import { POSITIONS, POSITION_SPECS, RATING_FLOOR, type Position } from '../positions';
-import { baselineOf, overallOf } from '../ratings';
+import { baselineOf, DRAWN_RATING_KEYS, jumpingOf, overallOf } from '../ratings';
 import { deriveSeed } from '../seeds';
 import { DEFAULT_SCOUTING_CONFIG, FLAG_IDS, GROUP_OF, PHYSICAL_KEYS, type FacetKey, type FlagId, type ScoutingConfig, type StoryKind } from './config';
 import { facetsFor, prospectValue } from './facets';
@@ -72,7 +72,7 @@ function makeProspect(seed: number, year: number, i: number, position: Position,
   if (has('two_sport') || has('late_start')) { growthBonus += 4; talent -= 2; }
 
   const ratings = {} as Ratings;
-  for (const k of RATING_KEYS) {
+  for (const k of DRAWN_RATING_KEYS) {
     const listed = spec.baseline[k] !== undefined;
     let v = listed ? baselineOf(position, k) + talent + gauss(rand, 0, C.keySd) : RATING_FLOOR + gauss(rand, 0, C.keySd);
     if (k === 'strength') v += 3 * wz;
@@ -80,6 +80,8 @@ function makeProspect(seed: number, year: number, i: number, position: Position,
     if (has('two_sport') && PHYSICAL_KEYS.includes(k)) v += 3;
     ratings[k] = Math.round(clamp(v, 1, 99));
   }
+  // Jumping is worked out from the rest of him, not drawn (src/franchise/ratings.ts `JUMPING`).
+  ratings.jumping = jumpingOf(position, ratings, { heightIn, weightLb }, 99, 1);
   const overall = overallOf(position, ratings);
   const growth = Math.max(0, gauss(rand, C.growthBase + C.growthPerYoungerYear * (C.growthPivotAge - age) + growthBonus, C.growthSd));
   const potential = Math.round(clamp(overall + growth, overall, 99));

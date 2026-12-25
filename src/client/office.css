@@ -1,0 +1,61 @@
+/* The title screen's corner office (office.ts): SVG shapes coloured here. Late in the day: a deep sky up where the
+   name sits (so it reads in white), warm at the horizon, the city lit below. Colours are this picture's own. */
+.title-backdrop.office { background: #0c1a30; }
+/* The drawing keeps its own shape (a tall phone) and covers the screen from the top, centred. */
+.office-frame { position: absolute; left: 50%; top: 0; width: max(100vw, calc(100dvh * 400 / 860)); aspect-ratio: 400 / 860; transform: translateX(-50%); }
+/* A wide screen: the same room, wider (the glass keeps the top of the screen). */
+@media (min-aspect-ratio: 1/1) { .office-frame { width: 100vw; height: 240dvh; aspect-ratio: auto; } }
+.office-scene { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.office-frame { background: linear-gradient(180deg, #0a1a36 0%, #143560 9%, #2c5c93 18%, #7f9dbd 25%, #efc699 29.5%, #f7dcb2 31%, #f7dcb2 100%); }
+.of-sky { fill: transparent; }
+.of-sun { fill: rgba(255, 214, 150, 0.4); filter: blur(18px); }
+.of-cloud { fill: rgba(255, 226, 196, 0.5); filter: blur(2px); }
+.of-far { fill: #5d789c; }
+.of-near { fill: #1a2740; }
+.of-lit { fill: #ffd58a; opacity: 0.9; }
+.of-haze { fill: rgba(240, 190, 140, 0.16); }
+/* the left wall's glass takes a little of the room's light */
+.of-glass { fill: rgba(255, 255, 255, 0.05); }
+.of-ceiling { fill: #e9edf2; }
+.of-floor { fill: #cdbfae; }
+.of-board { stroke: rgba(90, 70, 50, 0.22); stroke-width: 1; }
+.of-frame { stroke: #f2f4f7; stroke-width: 3; stroke-linecap: square; }
+.of-head, .of-sill { stroke-width: 6; }
+.of-rail { stroke-width: 2; }
+.of-column { fill: #f5f6f8; }
+.of-column-shade { fill: rgba(40, 60, 90, 0.16); }
+.of-st-glow { fill: rgba(255, 244, 205, 0.34); filter: blur(9px); }
+.of-st-mast { stroke: #0e1626; stroke-width: 1.6; }
+.of-st-lamp { fill: #fffbe6; }
+.of-st-flare { fill: rgba(255, 250, 220, 0.75); filter: blur(4px); }
+.of-st-wall { fill: #0f1a2c; }
+.of-st-bowl { fill: #9fb0c8; }
+.of-st-stands { fill: #33425c; }
+.of-st-field { fill: #3fa052; }
+.of-st-line { stroke: rgba(255, 255, 255, 0.7); stroke-width: 0.6; }
+.of-desk-shadow { fill: rgba(40, 28, 16, 0.28); filter: blur(6px); }
+.of-desk-top { fill: #20252d; }
+.of-desk-edge { fill: #0f1217; }
+.of-sheet { fill: #fffdf6; stroke: rgba(60, 50, 30, 0.35); stroke-width: 0.6; }
+.of-o { fill: none; stroke: #1d2a3d; stroke-width: 1.5; }
+.of-x { fill: none; stroke: #b3261e; stroke-width: 1.5; stroke-linecap: round; }
+.of-route { fill: none; stroke: #1d2a3d; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
+.of-run { stroke: #b3261e; stroke-dasharray: 2.5 2; }
+/* Darker than the room so the menu reads; the top stays open for the sky and the name. */
+.office-shade { background: linear-gradient(180deg, rgba(5, 7, 10, 0.14) 0%, rgba(5, 7, 10, 0.02) 22%, rgba(5, 7, 10, 0.1) 37%, rgba(5, 7, 10, 0.62) 50%, rgba(5, 7, 10, 0.93) 66%, #05070a 100%); }
+/* The line under the name sits on the skyline: a shadow so it reads. */
+.menu.title .title-tag { color: var(--c-ink); text-shadow: 0 1px 2px rgba(5, 7, 10, 0.9), 0 0 14px rgba(5, 7, 10, 0.75); }
+/* The TV (office_tv.ts): a black set on an arm from the ceiling, in front of the right wall's glass, 16:9. Placed in
+   shares of the picture, so it stays on the wall at any size. */
+.office-tv { position: absolute; left: 66%; top: 5.4%; width: 31%; }
+.office-tv[hidden] { display: none; }
+.office-tv-arm { margin: 0 auto; width: 5%; height: 0; padding-top: 9%; background: linear-gradient(90deg, #2a3038, #5b636e 50%, #2a3038); }
+.office-tv-set { position: relative; padding: 2.2%; border-radius: 4px; background: #0a0c10; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.14), 0 10px 26px rgba(0, 0, 0, 0.55), 0 0 34px rgba(120, 170, 255, 0.16);
+  transform: perspective(600px) rotateY(-9deg); transform-origin: 100% 50%; }
+.office-tv-screen { position: relative; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 2px; background: radial-gradient(120% 90% at 50% 40%, #1c2a3d, #06080c 75%); }
+/* A set on a wall is lit and tight on the action: the field's picture is brightened and its middle fills the screen
+   (the replay itself stays as the player has it set; this is only the TV's picture). */
+.office-tv-screen canvas { filter: brightness(1.25) saturate(1.15); transform: scale(1.55); transform-origin: 50% 58%; }
+/* Reduced motion: the set hangs, showing a still field. */
+.office-tv.still .office-tv-screen { background: repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.5) 0 1px, transparent 1px 12.5%), linear-gradient(180deg, #2f7a3e, #1f5a2c); }
+

@@ -8,10 +8,11 @@ import * as THREE from 'three';
 import { perfRun } from './debug_perf';
 import type { RenderView, Team, Vec } from '../../../engine/src';
 import { lineUpBall, toWorld, yawOf, type FieldSize } from '../../game/frame';
-import { shownFacing } from '../../game/passer_facing';
+import { aimFacing, shownFacing, turnRate, turnToward } from '../../game/passer_facing';
+import { ballBounce } from '../../game/ball_bounce';
 import type { CatchDot } from '../../game/controls';
 import type { MoveShown } from '../../game/moves';
-import { DEFAULT_CONTACT_PICK, DEFAULT_CONTACT_TIMING } from '../../game/motion_pick';
+import { DEFAULT_CONTACT_PICK, DEFAULT_CONTACT_TIMING, DEFAULT_MOTION_PICK, ballOut, handOver, heldSpeed, throwLagMs } from '../../game/motion_pick';
 import { withNextContacts } from '../../game/contact_next';
 import { DEFAULT_DOT_LOOK, DEFAULT_MARK_SIZING, dotLook, markScale, type DotLook, type MarkSizing } from '../../game/marks';
 import { ndcToScreen } from '../../game/pointers';
@@ -53,6 +54,10 @@ export interface MarksConfig {
   sizing: MarkSizing;
   /** How long the snap takes from the centre to the QB, ms (sim time). */
   snapFlightMs: number;
+  /** A ball changing hands with no flight (a handoff) is drawn crossing from the giver's hand to the taker's carry over this, ms (sim time; `handOver`). */
+  handOverMs: number;
+  /** A thrown ball eases from the passer's hand onto its flight over this, ms (sim time; `ballOut`). */
+  throwOutMs: number;
   /** The ball: half-length and radius, metres, and its leather colour. */
   ball: { halfLengthM: number; radiusM: number; color: string; lace: string };
   /**
@@ -84,6 +89,8 @@ export const DEFAULT_MARKS: MarksConfig = {
   dotLook: DEFAULT_DOT_LOOK,
   sizing: DEFAULT_MARK_SIZING,
   snapFlightMs: 300,
+  handOverMs: 220,
+  throwOutMs: 160,
   ball: { halfLengthM: 0.15, radiusM: 0.088, color: '#6b3a1e', lace: '#f2f2ee' },
   shadow: { radiusM: 0.55, opacity: 0.35 },
   ballShadow: { radiusM: 0.32, perM: 0.03, opacity: 0.55 },
@@ -94,6 +101,8 @@ export const DEFAULT_MARKS: MarksConfig = {
 
 /** Extras drawn this frame, in the offense's frame (yards). */
 export interface Overlay {
+  /** The next throw, where it is known ahead (the replay): when it leaves the passer's hand (sim ms) and where it is going. He winds up for it. */
+  throwDue?: { atMs: number; target: Vec } | null;
   routes: { id: string; points: Vec[] }[];
   /** Sim time of the snap (route lines fade after it), or null before. */
   snapMs: number | null;
@@ -551,7 +560,34 @@ export class FieldPlay {
     this.prewarmLevels();
   }
 
+  /** Where the ball is drawn now, scene metres. */
+  ballAt(): { x: number; y: number; z: number } { return this.ball.position; }
+
+  private readonly spreadOut = { x: 0, z: 0, r: 0 };
+  /** The middle of the men on the field and how far the farthest stands from it, scene metres (the shadow map's fit, `Stage.focusShadows`). One object, reused. */
+  spread(): { x: number; z: number; r: number } {
+    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+    for (const f of this.figures.values()) {
+      const p = f.fig.root.position;
+      if (p.x < minX) minX = p.x;
+      if (p.x > maxX) maxX = p.x;
+      if (p.z < minZ) minZ = p.z;
+      if (p.z > maxZ) maxZ = p.z;
+    }
+    const o = this.spreadOut;
+    if (minX > maxX) { o.x = o.z = o.r = 0; return o; }
+    o.x = (minX + maxX) / 2;
+    o.z = (minZ + maxZ) / 2;
+    o.r = Math.hypot(maxX - minX, maxZ - minZ) / 2;
+    return o;
+  }
+
   /** Where `id` stands now (scene metres) and the way he faces (his root's yaw); null when he isn't on the field. */
+  /** The action a figure is playing now, as its kit names it (dev: looking at the graphics). */
+  playingOf(id: string): string | null {
+    return this.figures.get(id)?.fig.playing?.() ?? null;
+  }
+
   standOf(id: string): { x: number; z: number; heading: number } | null {
     const f = this.figures.get(id);
     return f ? { x: f.fig.root.position.x, z: f.fig.root.position.z, heading: f.fig.root.rotation.y } : null;
@@ -708,7 +744,8 @@ export class FieldPlay {
       // Lined up somewhere new this tick (a drill tackler): he is there, not on his way.
       const a = Math.hypot(p.pos.x - was.pos.x, p.pos.y - was.pos.y) * this.yardM > DEFAULT_CONTACT_TIMING.teleportM ? p : was;
       const q = this.w({ x: lerp(a.pos.x, p.pos.x, alpha), y: lerp(a.pos.y, p.pos.y, alpha) });
-      sim.set(p.id, { x: q.x, z: q.z, heading: yawOf(lerpAngle(shownFacing(a, prev), shownFacing(p, curr), alpha), this.offense) });
+      const lead = DEFAULT_MOTION_PICK.throwReadyS;
+      sim.set(p.id, { x: q.x, z: q.z, heading: yawOf(lerpAngle(aimFacing(a, prev, o.throwDue, lead) ?? shownFacing(a, prev), aimFacing(p, curr, o.throwDue, lead) ?? shownFacing(p, curr), alpha), this.offense) });
       shown.set(p.id, f.last ? { x: f.fig.root.position.x, z: f.fig.root.position.z, heading: f.fig.root.rotation.y } : sim.get(p.id)!);
     }
     // A whistle-ending pile lands where its clip puts it (the ball shows the spot at the next line-up, `lineUpBall`), kept
@@ -721,11 +758,12 @@ export class FieldPlay {
       const h = held.get(p.id);
       const r = h ? h.root : s;
       f.fig.root.position.set(r.x, 0, r.z);
-      f.fig.root.rotation.y = r.heading;
+      // Nobody snaps round in a tick: a man on his own feet turns through it (a pair's clip places its own two).
+      f.fig.root.rotation.y = h || !f.last ? r.heading : turnToward(f.fig.root.rotation.y, r.heading, turnRate(p, curr) * dtS);
       const moved = f.last ? Math.hypot(r.x - f.last.x, r.z - f.last.z) : 0;
       f.last = { x: r.x, z: r.z };
       // A held body moves as the pair moves him (the planted-feet layer needs his real speed); else the sim's speed.
-      let speed = h ? (dtS > 0 ? Math.min(this.m.maxShownMps, moved / dtS) : 0) : Math.hypot(p.vel.x, p.vel.y) * this.yardM;
+      let speed = h ? heldSpeed(moved, dtS, f.speed, this.m.maxShownMps) : Math.hypot(p.vel.x, p.vel.y) * this.yardM;
       // After the whistle the view stops: a runner winds down to a stand instead of running on in place.
       const dead = curr.phase === 'resolved';
       if (dead && !h) speed = f.speed * Math.exp(-dtS / this.m.whistleStopS);
@@ -737,9 +775,10 @@ export class FieldPlay {
         {
           action: p.action, role: p.role, speedMps: speed, carrying: curr.ball.carrierId === p.id && live, move,
           id: p.id, side: p.side, playType: curr.playType, timeMs: curr.timeMs, tick: curr.tick, events: curr.events,
-          dead,
+          dead, shifting: !live,
           backward: !h && along < -this.m.backwardShare * Math.hypot(p.vel.x, p.vel.y), eye: o.camera, force: h?.force ?? null,
           catchAt: catchPlace(curr, p),
+          throwDueMs: o.throwDue?.atMs ?? null,
         },
         moved,
         dtS,
@@ -747,7 +786,8 @@ export class FieldPlay {
       f.shadow.position.set(r.x + 0.15, this.m.lift, r.z + 0.1);
     }
     this.pickDetail(o, curr.phase);
-    this.placeBall(prev, curr, alpha, o.snapMs);
+    if (o.throwDue) this.dueMs = o.throwDue.atMs;
+    this.placeBall(prev, curr, alpha, o.snapMs, dtS);
     // Lines across the field.
     this.los.position.copy(this.w({ x: this.size.widthYds / 2, y: curr.losY }, this.m.lift / this.yardM));
     // No line to gain when it's goal to go: the goal line is the line.
@@ -853,9 +893,31 @@ export class FieldPlay {
     return markScale(Math.hypot(q.x - o.camera.x, o.camera.y, q.z - o.camera.z), this.m.sizing);
   }
 
-  private placeBall(prev: RenderView, curr: RenderView, alpha: number, snapMs: number | null): void {
+  /** Who held the ball last frame (null: nobody, it was loose or in the air), and the handoff being drawn: who gave it, and when (sim ms). */
+  private heldBy: string | null = null;
+  private given: { from: string; atMs: number } | null = null;
+  /** A pass just thrown: who threw it, when, and how long his hand still has it (`ballOut`). */
+  private thrown: { by: string; atMs: number; lagMs: number } | null = null;
+  /** The last throw the screen said was coming (`Overlay.throwDue`): when. His wind-up was timed to it. */
+  private dueMs: number | null = null;
+
+  /** The pass in the air: its ground velocity (world m/s), and once it has hit the turf uncaught, how long ago (s). */
+  private flight: { vx: number; vz: number } | null = null;
+  private landedS: number | null = null;
+
+  private placeBall(prev: RenderView, curr: RenderView, alpha: number, snapMs: number | null, dtS = 0): void {
     const b = curr.ball;
     const a = prev.ball;
+    const nowMs = lerp(prev.timeMs, curr.timeMs, alpha);
+    const holder = b.status === 'held' && curr.phase !== 'presnap' ? b.carrierId : null;
+    if (holder && this.heldBy && holder !== this.heldBy) this.given = { from: this.heldBy, atMs: prev.timeMs };
+    if (!holder || (this.given && nowMs < this.given.atMs)) this.given = null;
+    // Thrown this tick: the frames from here ease the ball out of his hand (below).
+    if (a.status === 'held' && a.carrierId && b.status === 'inFlight' && curr.events.some((e) => e.type === 'throw')) {
+      const timed = this.dueMs !== null && Math.abs(this.dueMs - curr.timeMs) <= curr.timeMs - prev.timeMs;
+      if (this.thrown?.atMs !== curr.timeMs) this.thrown = { by: a.carrierId, atMs: curr.timeMs, lagMs: timed ? 0 : throwLagMs() };
+    } else if (b.status !== 'inFlight' || (this.thrown && nowMs < this.thrown.atMs - (curr.timeMs - prev.timeMs))) this.thrown = null;
+    this.heldBy = holder;
     const carrier = b.status === 'held' ? curr.players.find((p) => p.id === b.carrierId) : undefined;
     const fig = carrier ? this.figures.get(carrier.id) : undefined;
     this.ballShadow.visible = b.status === 'inFlight';
@@ -868,6 +930,8 @@ export class FieldPlay {
       return;
     }
     if (curr.phase === 'presnap') {
+      this.flight = null;
+      this.landedS = null;
       // On the ball, at the line, until the snap: the engine's spot (where the last play's dead ball was spotted).
       const q = this.w(lineUpBall(curr), this.m.ball.radiusM / this.yardM);
       this.ball.position.set(q.x, q.y, q.z);
@@ -884,14 +948,26 @@ export class FieldPlay {
       const k = fig.fig.scale ?? 1, up = c.up * k, side = fig.fig.ballSide ? Math.abs(c.side) * fig.fig.ballSide() : c.side;
       const hx = root.position.x + (Math.sin(yaw) * c.fwd + Math.cos(yaw) * side) * k;
       const hz = root.position.z + (Math.cos(yaw) * c.fwd - Math.sin(yaw) * side) * k;
+      if (snapT < 0) {
+        // Between the last lined-up tick and the snap's the frames blend toward a state that already has it in his hands:
+        // it is still on the line (it used to jump to his hip for those frames, then back for the snap's flight).
+        const q = this.w(lineUpBall(prev), this.m.ball.radiusM / this.yardM);
+        this.ball.position.set(q.x, q.y, q.z);
+        this.ball.rotation.set(0, this.offense === 0 ? 0 : Math.PI, 0);
+        return;
+      }
+      // Out in his hands (just caught, or the passer in the pocket), then into the tuck as his arm takes it there.
+      const caught = fig.fig.caught?.();
+      const tx = caught ? lerp(caught.at.x, hx, caught.tucked) : hx, ty = caught ? lerp(caught.at.y, up, caught.tucked) : up, tz = caught ? lerp(caught.at.z, hz, caught.tucked) : hz;
       if (snapT >= 0 && snapT < this.m.snapFlightMs) {
         const s = this.w({ x: curr.spotX, y: curr.losY });
         const t = snapT / this.m.snapFlightMs;
-        this.ball.position.set(lerp(s.x, hx, t), lerp(0.3, up, t) + Math.sin(t * Math.PI) * 0.3, lerp(s.z, hz, t));
-      } else this.ball.position.set(hx, up, hz);
-      // Just caught: the ball is out in his hands, then goes into the tuck as his arm takes it there.
-      const caught = fig.fig.caught?.();
-      if (caught) this.ball.position.set(lerp(caught.at.x, hx, caught.tucked), lerp(caught.at.y, up, caught.tucked), lerp(caught.at.z, hz, caught.tucked));
+        this.ball.position.set(lerp(s.x, tx, t), lerp(0.3, ty, t) + Math.sin(t * Math.PI) * 0.3, lerp(s.z, tz, t));
+      } else this.ball.position.set(tx, ty, tz);
+      // Handed over: it crosses from the giver's hand to him, not in one frame.
+      const share = this.given ? handOver(nowMs, this.given.atMs, this.m.handOverMs) : null;
+      const from = share === null ? null : this.figures.get(this.given!.from)?.fig.hand?.();
+      if (from && share !== null) this.ball.position.set(lerp(from.x, tx, share), lerp(from.y, ty, share), lerp(from.z, tz, share));
       this.ball.rotation.set(-0.5, yaw, 0);
       return;
     }
@@ -900,6 +976,28 @@ export class FieldPlay {
     const q = this.w(pos, h);
     const from = this.ball.position.clone();
     this.ball.position.set(q.x, Math.max(this.m.ball.radiusM, q.y), q.z);
+    // Out of his hand: it stays in the throwing hand until the arm lets go, then eases onto the flight the game gave it.
+    const out = this.thrown ? ballOut(Math.max(0, nowMs - this.thrown.atMs), this.thrown.lagMs, this.m.throwOutMs) : null;
+    const thrower = out === null ? undefined : this.figures.get(this.thrown!.by)?.fig;
+    const arm = thrower?.playing?.() === 'throw' ? thrower.caught?.()?.at : undefined;
+    if (arm && out !== null) this.ball.position.set(lerp(arm.x, q.x, out), lerp(arm.y, Math.max(this.m.ball.radiusM, q.y), out), lerp(arm.z, q.z, out));
+    // A pass that hit the turf hops on along its flight and comes to rest (`ballBounce`); anything else: no bounce.
+    if (b.status === 'inFlight' && a.status === 'inFlight' && curr.timeMs > prev.timeMs) {
+      const p0 = this.w(a.pos), p1 = this.w(b.pos), s = (curr.timeMs - prev.timeMs) / 1000;
+      this.flight = { vx: (p1.x - p0.x) / s, vz: (p1.z - p0.z) / s };
+    }
+    if (b.status === 'dead' && b.carrierId === null && this.flight) {
+      // The tick it comes down in, it is still coming down (the frames blend to its landing).
+      if (a.status === 'inFlight') this.landedS = 0;
+      else {
+        this.landedS = (this.landedS ?? 0) + dtS;
+        const mps = Math.hypot(this.flight.vx, this.flight.vz);
+        const hop = ballBounce(this.landedS, mps);
+        if (mps > 1e-6) this.ball.position.set(q.x + (this.flight.vx / mps) * hop.along, this.m.ball.radiusM + hop.up, q.z + (this.flight.vz / mps) * hop.along);
+        this.ball.rotation.set(hop.spin, Math.atan2(this.flight.vx, this.flight.vz), 0);
+        return;
+      }
+    } else if (b.status !== 'inFlight') { this.flight = null; this.landedS = null; }
     if (b.status === 'inFlight') {
       const d = this.ball.position.clone().sub(from);
       if (d.lengthSq() > 1e-6) this.ball.lookAt(this.ball.position.clone().add(d));

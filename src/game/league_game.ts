@@ -77,6 +77,9 @@ export class SnapPlayback {
   get last(): PlayState { return this.frames[this.frames.length - 1]!; }
   get done(): boolean { return this.at >= this.frames.length - 1; }
 
+  /** The state `k` steps after the next one (0: the next), without taking it; null past the whistle. */
+  peek(k: number): PlayState | null { return this.frames[this.at + 1 + k] ?? null; }
+
   /** The next state, or null while it holds for the snap (or once played out). `snapShown`: the screen showed the snap now. */
   next(snapShown: boolean): PlayState | null {
     if (snapShown) this.released = true;

@@ -19,19 +19,21 @@ import { fingerprint, parityGames, type ParityGame } from './stepper_fixtures';
  * and 1 moved (an audible changed their snaps), the rest of the results did not, and every log hash moved with the stamp.
  * And once more for the beaten move's brokenTackle (A1 of the overnight run, J approved 2026-12-17): every result and every log hash moved (the injury roll reads the new contact); the old pairs are in git history at 91b6d4f.
  * And once more for spot = real forward progress (J approved 2026-12-18, docs/decisions/spot_forward_progress.md, `yac.tackle.forwardProgressOnly` on): a driven-back carrier is spotted at the contact y, so every result but standard 1's moved and every log hash moved; standard 1's log moved by one real spot change (a field position 64 -> 65 and the next snap ~0.015 yd further on, log 31540 -> 31539 characters) with its result unchanged, besides the stamp (review of #377); the old pairs are in git history at 20aefe3.
+ * And once more for jumping as a rating (J, 2026-12-25, docs/decisions/jumping.md): every result hash stands (no game changed); every log hash moved, because each player's ratings in the log have one more entry and the log carries the new `PLAY_LOG.engineVersion`.
+ * And once more for Rules reach everyone switched on (J approved 2026-12-25, docs/decisions/rules_reach_everyone.md): the hurdle reads jumping, house-rule points count in a snap's value, the shared record and rating value are on. Results moved for standard 3, the xfl + house rule game and the five adaptive games; every log hash moved (the new `PLAY_LOG.engineVersion`).
  */
 const EXPECTED: Record<string, [string, string]> = {
-  'standard 1': ['c50359002b8abae1:8104', 'af1ff398d8516003:31539'],
-  'standard 2': ['eeb8e5df6bbda234:11200', 'bfee60b2f1f1760f:36929'],
-  'standard 3': ['5dae5c24a3687fd2:11544', 'f003b8bf76865757:38035'],
-  'standard full length': ['a33b2882acda96f6:17697', '87b9f4ac2c491edc:57940'],
-  'standard overtime': ['2c6a53b3ba7210d0:10839', 'e42a5276472a355a:37913'],
-  'standard xfl + house rule': ['d6324c5360dac0be:10378', '8f68dcf426c74be4:37180'],
-  'adaptive 0': ['d60c1999b6848bf5:12439', '662619ee71f41bfa:36910'],
-  'adaptive 1': ['eec8b183d2b6f079:12304', '8092a9fd5c3d0b7e:34367'],
-  'adaptive 2': ['837fb9e819e33942:13377', '6ed463a5186263e2:37748'],
-  'adaptive 3': ['62c203f28a1a5f19:14488', '97e5ce3d7ac0b80f:37647'],
-  'adaptive injuries + rotation': ['bd61e0c4b46d30ec:20724', '4843f39586300087:53137'],
+  'standard 1': ['c50359002b8abae1:8104', 'c10d59d6ba99220f:32397'],
+  'standard 2': ['eeb8e5df6bbda234:11200', '41b3fe28a26237ce:37761'],
+  'standard 3': ['cdc4a6e15d9864b5:10944', '964b68012a2f46f2:37281'],
+  'standard full length': ['a33b2882acda96f6:17697', 'b361e3dc2b21f905:58850'],
+  'standard overtime': ['2c6a53b3ba7210d0:10839', '66514a7fbcef2bd8:38797'],
+  'standard xfl + house rule': ['96d7d413a07aa0eb:10378', 'b6ce0fc13a4004de:38051'],
+  'adaptive 0': ['db6b6f21b70e5448:14271', 'f136e10c1cadb119:39848'],
+  'adaptive 1': ['b275cdcd9f57450d:14219', 'efa2e852451cde84:41578'],
+  'adaptive 2': ['8132dd379de5785e:13300', 'c3c01ab7cd087129:36631'],
+  'adaptive 3': ['1f426c8e64aa55fc:11804', '2d2d723b7694be30:34146'],
+  'adaptive injuries + rotation': ['255b7f71b1b88ec8:18995', 'ccec65af67576119:53850'],
 };
 
 const games = parityGames();

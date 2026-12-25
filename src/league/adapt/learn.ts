@@ -32,7 +32,7 @@ import { type Tape, type TapeLine } from '../match';
 import { DEFAULT_PREFS_CONFIG, type PrefsConfig } from './prefs';
 import { refitWp, type WpModel } from './wp';
 import { conversionsOf } from './decisions';
-import { DEFAULT_EPA_CONFIG, refitEp, snapEpa, type EpaConfig, type EpModel } from './epa';
+import { DEFAULT_EPA_CONFIG, refitEp, rulePoints, snapEpa, type EpaConfig, type EpModel } from './epa';
 import { DEFAULT_MUTATE_CONFIG, ideaFrom, type MutateConfig } from './mutate';
 import { playName } from './names';
 import { programLegal } from './legality/view';
@@ -305,7 +305,10 @@ export function practiceTotal(state: FranchiseState, teamId: TeamId, program: Pl
     const r = runPlay({ config: pc, setup: p.setup, inputs: callInputs(program.id, carrierIdOf(program), motionsOf(program)), ...(seen ? { inputsAt: (st: PlayState) => { seen.push(...st.events); return []; } } : {}), log: false });
     const after = applyPlay(series, r.state, pc, seen ? [...seen, ...r.state.events] : undefined), last = after.last ?? { outcome: 'continue' as const, yards: 0 };
     const nd = after.drive;
-    total += snapEpa(ep, series.drive, last.outcome, { down: nd.down, distance: nd.distance, yardsToGoal: nd.yardsToGoal, sameOffense: nd.offense === series.drive.offense }, cfg.epa);
+    // What a house rule put on the scoreboard for the rep counts too (`rulePoints`; standard rules skip it).
+    const plain = seen && cfg.epa.rulePoints ? applyPlay(series, r.state, { ...pc, customRules: { ...pc.customRules, list: [] } }, [...seen, ...r.state.events]) : null;
+    const ruled = plain ? rulePoints(series.score, { score: after.score, outcome: last.outcome }, { score: plain.score, outcome: plain.last?.outcome ?? 'continue' }, series.drive.offense, cfg.epa) : 0;
+    total += snapEpa(ep, series.drive, last.outcome, { down: nd.down, distance: nd.distance, yardsToGoal: nd.yardsToGoal, sameOffense: nd.offense === series.drive.offense }, cfg.epa) + ruled;
   }
   return total;
 }

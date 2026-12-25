@@ -8,7 +8,7 @@ import type { Table } from './table';
 
 /** Ratings in the order a scout reads them: the body's tools, the head, then the skills by side of the ball. */
 export const RATING_ORDER: readonly RatingKey[] = [
-  'speed', 'acceleration', 'agility', 'strength', 'awareness',
+  'speed', 'acceleration', 'agility', 'jumping', 'strength', 'awareness',
   'throwPower', 'throwAccuracy', 'ballSecurity', 'elusiveness', 'hands', 'routeRunning', 'passBlock', 'runBlock',
   'passRush', 'blockShedding', 'tackling', 'coverage', 'kickPower', 'kickAccuracy',
 ];

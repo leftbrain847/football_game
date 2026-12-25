@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_GAME_CONFIG } from '../../engine/src';
-import { epAt, refitEp, situationOf, snapEpa } from '../../src/league/adapt/epa';
+import { DEFAULT_GAME_CONFIG, type CustomRule } from '../../engine/src';
+import { DEFAULT_EPA_CONFIG, epAt, refitEp, rulePoints, situationOf, snapEpa } from '../../src/league/adapt/epa';
 import { callCounter, type TeamStaff } from '../../src/league/adapt/staff';
 import { playGame } from '../../src/league/match';
+import { DEFAULT_LEAGUE_SIM_CONFIG } from '../../src/league';
 import { smallFranchise } from './fixtures';
 
 const spot = (down: number, distance: number, yardsToGoal: number) => ({ down, distance, yardsToGoal });
@@ -47,6 +48,43 @@ describe('EPA by down and distance', () => {
     expect(plays.reduce((x, l) => x + l[5], 0)).toBe(sits.reduce((x, l) => x + l[5], 0));
     expect(Object.values(g.tape.ep).reduce((x, v) => x + v[0], 0)).toBe(snaps);
   }, 60_000);
+
+  it('rule points: what a house rule put on the scoreboard, beyond what the outcome is already worth', () => {
+    const at = (score: [number, number], outcome: string) => ({ score, outcome });
+    // no rule fired: the snap as ruled is the snap without rules
+    expect(rulePoints([7, 3], at([13, 3], 'touchdown'), at([13, 3], 'touchdown'), 0)).toBe(0);
+    // a return score by the defense is the standard game's, not a rule's
+    expect(rulePoints([7, 3], at([7, 9], 'interception'), at([7, 9], 'interception'), 0)).toBe(0);
+    // a bonus to the offense, on an ordinary play and on top of a touchdown
+    expect(rulePoints([7, 3], at([8, 3], 'continue'), at([7, 3], 'continue'), 0)).toBe(1);
+    expect(rulePoints([0, 0], at([8, 0], 'touchdown'), at([6, 0], 'touchdown'), 0)).toBe(2);
+    // a bonus to the defense counts against the offense; the away side on offense reads the same
+    expect(rulePoints([7, 3], at([7, 5], 'interception'), at([7, 3], 'interception'), 0)).toBe(-2);
+    expect(rulePoints([7, 3], at([7, 6], 'firstDown'), at([7, 3], 'firstDown'), 1)).toBe(3);
+    // a rule that only changes the ruling adds nothing here: snapEpa already reads the ruled outcome
+    expect(rulePoints([0, 0], at([0, 0], 'incomplete'), at([6, 0], 'touchdown'), 0)).toBe(0);
+    expect(rulePoints([0, 0], at([6, 0], 'touchdown'), at([0, 0], 'continue'), 0)).toBe(0);
+  });
+
+  it('a house rule that pays the offense for a run is on the film and in what the backs learn from', () => {
+    const f = smallFranchise();
+    const [a, b] = f.league.teams;
+    const game = (rules: CustomRule[], rulePoints = true) => playGame(f, a!.id, b!.id, 5, { config: { ...DEFAULT_LEAGUE_SIM_CONFIG.game, rulePoints, engine: { clock: { quarterSeconds: 60 }, customRules: { list: rules } } } });
+    // What every back's lane read earned a try (the `runLane` decision is made on designed runs only).
+    const perLane = (g: ReturnType<typeof game>) => {
+      let n = 0, e = 0;
+      for (const t of Object.values(g.learned ?? {})) { const r = t.runLane ?? []; for (let i = 0; i < r.length; i += 2) { n += r[i] ?? 0; e += r[i + 1] ?? 0; } }
+      expect(n).toBeGreaterThan(5);
+      return e / 100 / n;
+    };
+    const plain = perLane(game([])), paid = perLane(game([{ when: [{ id: 'run' }], then: { id: 'offensePoints', n: 3 } }]));
+    expect(Math.abs(plain)).toBeLessThan(1.5);
+    expect(paid - plain).toBeGreaterThan(2);
+    // On by default. Switched off, the rule's points stay out of the film: the game is what it was.
+    expect(DEFAULT_EPA_CONFIG.rulePoints).toBe(true);
+    const off = perLane(game([{ when: [{ id: 'run' }], then: { id: 'offensePoints', n: 3 } }], false));
+    expect(Math.abs(off - plain)).toBeLessThan(1.5);
+  }, 120_000);
 
   it("a defense avoids the call that's been beaten in this situation, not in others", () => {
     const staff: TeamStaff = { teamId: 't', style: { runLean: 0, trust: 1, curiosity: 0, copycat: 0 }, book: [], beliefs: {},

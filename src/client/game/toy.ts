@@ -5,13 +5,34 @@
  * and its row in the gear sheet.
  */
 import * as THREE from 'three';
-import { parseToyLook, TOY_LOOK, type ToyLook } from '../../game/toy';
+import { parseToyLook, studioLevel, TOY_LOOK, type ToyLook } from '../../game/toy';
 import type { KeyValue } from '../teams/store';
 import { el } from '../ui';
 
+let studio: any = null;
+/** The studio the plastic reflects (`studioLevel`), drawn once a page; three turns it into its own reflection map on first use. */
+export function studioMap(): any {
+  if (studio) return studio;
+  const st = TOY_LOOK.finish.studio, h = st.px, w = h * 2, data = new Uint8Array(w * h * 4);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const l = Math.round(255 * studioLevel((x + 0.5) / w, (y + 0.5) / h, st)), i = (y * w + x) * 4;
+      data[i] = data[i + 1] = data[i + 2] = l;
+      data[i + 3] = 255;
+    }
+  }
+  studio = new THREE.DataTexture(data, w, h, THREE.RGBAFormat);
+  studio.mapping = THREE.EquirectangularReflectionMapping;
+  studio.colorSpace = THREE.SRGBColorSpace;
+  studio.flipY = true;
+  studio.magFilter = studio.minFilter = THREE.LinearFilter;
+  studio.needsUpdate = true;
+  return studio;
+}
+
 /** Paint everything under `root` in `hex`; returns the material (the caller disposes it with the figure; its emissive is the highlight glow). */
 export function paintSolid(root: { traverse: (f: (o: any) => void) => void }, hex: string, finish = TOY_LOOK.finish): { dispose(): void; color: any; emissive: any } {
-  const mat = new THREE.MeshStandardMaterial({ color: new THREE.Color(hex), roughness: finish.roughness, metalness: finish.metalness });
+  const mat = new THREE.MeshStandardMaterial({ color: new THREE.Color(hex), roughness: finish.roughness, metalness: finish.metalness, ...(finish.env > 0 ? { envMap: studioMap(), envMapIntensity: finish.env } : {}) });
   root.traverse((o: any) => {
     if (o.isMesh) o.material = mat;
   });

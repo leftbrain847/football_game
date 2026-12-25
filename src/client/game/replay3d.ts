@@ -10,9 +10,9 @@ import { CAM_ADJUST_DEFAULT } from '../../game/camera_adjust';
 import { BROADCAST, createBroadcast } from '3d_engine/index.js';
 import type { TeamSpec } from '../../teams';
 import { chosenCameraStyle } from '../camera_mode';
-import { cameraInput, rigFor, dimsOf, moveShown, rigConfig, rigVariantFor, replayScreen, type FieldSize, type ScreenConfig } from '../../game';
-import { lookFor, lookPaint } from '../../game/field_look';
-import { DEFAULT_REPLAY_3D, reelAt, reelClock, reelRestart, reelStep, reelToggle, type Replay3dConfig, type ReplayReel } from '../../game/replay_reel';
+import { DEFAULT_MOTION_PICK, cameraInput, rigFor, dimsOf, moveShown, rigConfig, rigVariantFor, replayScreen, type FieldSize, type ScreenConfig } from '../../game';
+import { lookFor, lookPaint, parseFieldLook, type FieldLookId } from '../../game/field_look';
+import { DEFAULT_REPLAY_3D, throwAhead, reelAt, reelClock, reelLengthMs, reelRestart, reelStep, reelToggle, type Replay3dConfig, type ReplayReel } from '../../game/replay_reel';
 import { applyClose, blendStep, closeFocusOf, closeShot, DEFAULT_CLOSE } from '../../game/replay_close';
 import { runSlice, DEFAULT_WARM } from '../../game/warm';
 import { loadFieldLook } from '../field_look';
@@ -21,8 +21,9 @@ import { el } from '../ui';
 import { routeLines } from './diagram';
 import { STAND_IN_KIT, type PlayerKit } from './players';
 import { loadRealPlayers } from './real_players';
-import { DEFAULT_STAGE, Stage } from './stage';
+import { DEFAULT_STAGE, Stage, type StageConfig } from './stage';
 import { FieldPlay } from './world';
+import { FREE_CAM_WORDS, freeCamHands } from './free_cam';
 import { looksOf } from './looks';
 import './game.css';
 import './replay3d.css';
@@ -39,6 +40,8 @@ export interface Replay3dOptions {
   onClose?: () => void;
   config?: Replay3dConfig;
   screen?: ScreenConfig;
+  /** The stage's settings (the dev clip page tries lights with it); absent: `DEFAULT_STAGE`. */
+  stage?: StageConfig;
   /** Swap in the real players once they load (off: the stand-ins only). */
   realPlayers?: boolean;
   /** A "Save video" button under the field; the host closes the replay and records it (src/client/film/export.ts). */
@@ -48,6 +51,11 @@ export interface Replay3dOptions {
    * frame once the players are in (the drawing buffer is only readable then), and `end` is called once at the end.
    */
   record?: { shape: 'portrait' | 'landscape'; frame: (canvas: HTMLCanvasElement) => void; end: () => void };
+  /**
+   * A small screen inside the page (the title screen's TV, src/client/office_tv.ts): the field fills `host`, with no
+   * controls, no dialog, no keys and no hands on the camera; `end` is called once when the snap has played.
+   */
+  embed?: { host: HTMLElement; end: () => void; /** The field look to draw in, whatever the player has set (a TV shows a broadcast). */ look?: FieldLookId };
 }
 
 export const REPLAY_3D_WORDS = {
@@ -60,6 +68,7 @@ export const REPLAY_3D_WORDS = {
   closeFailed: 'Could not build the close-up.',
   speed: (s: number): string => (s === 0.25 ? '¼×' : s === 0.5 ? '½×' : s === 0.75 ? '¾×' : `${s}×`),
   loading: 'Bringing the players out…',
+  view: FREE_CAM_WORDS,
 };
 
 const readStore = (): Storage | null => {
@@ -95,21 +104,36 @@ export function openReplay3d(reel: ReplayReel, o: Replay3dOptions): () => void {
   const closeUpBtn = el('button', { className: 'r3d-btn r3d-closeup', text: REPLAY_3D_WORDS.closeUp });
   closeUpBtn.setAttribute('aria-pressed', 'false');
   const bar = el('div', { className: 'r3d-bar' }, [restartBtn, playBtn, el('div', { className: 'r3d-speeds' }, speedBtns), closeUpBtn]);
+  // The free camera (J, 2026-12-24): drag to look around, pinch or scroll to zoom; these are the same by button.
+  const zoomInBtn = el('button', { className: 'r3d-btn r3d-zoom', text: '+' });
+  zoomInBtn.setAttribute('aria-label', REPLAY_3D_WORDS.view.zoomIn);
+  const zoomOutBtn = el('button', { className: 'r3d-btn r3d-zoom', text: '−' });
+  zoomOutBtn.setAttribute('aria-label', REPLAY_3D_WORDS.view.zoomOut);
+  const tvBtn = el('button', { className: 'r3d-btn r3d-tv', text: REPLAY_3D_WORDS.view.reset });
+  tvBtn.hidden = true;
+  const viewBar = el('div', { className: 'r3d-view' }, [zoomInBtn, zoomOutBtn, tvBtn]);
+  const hint = el('p', { className: 'r3d-hint', text: REPLAY_3D_WORDS.view.hint });
   const top = el('div', { className: 'r3d-top' }, [el('p', { className: 'r3d-title', text: o.title ?? '' }), closeBtn]);
   if (o.onSaveVideo) {
     const save = o.onSaveVideo;
     bar.appendChild(el('button', { className: 'r3d-btn r3d-video', text: VIDEO_WORDS.button, onClick: () => { close(); save(); } }));
   }
-  const root = el('div', { className: o.record ? `r3d r3d-rec ${o.record.shape}` : 'r3d' }, o.record ? [canvas] : [canvas, top, note, bar]);
-  let recorded = false;
-  root.setAttribute('role', 'dialog');
-  root.setAttribute('aria-modal', 'true');
-  root.setAttribute('aria-label', o.title || 'Replay');
-  document.body.appendChild(root);
-  closeBtn.focus();
+  const bare = !!o.record || !!o.embed;
+  const root = el('div', { className: o.embed ? 'r3d r3d-embed' : o.record ? `r3d r3d-rec ${o.record.shape}` : 'r3d' }, bare ? [canvas] : [canvas, top, note, hint, viewBar, bar]);
+  let recorded = false, embedEnded = false;
+  if (o.embed) {
+    root.setAttribute('aria-hidden', 'true');
+    o.embed.host.appendChild(root);
+  } else {
+    root.setAttribute('role', 'dialog');
+    root.setAttribute('aria-modal', 'true');
+    root.setAttribute('aria-label', o.title || 'Replay');
+    document.body.appendChild(root);
+    closeBtn.focus();
+  }
 
-  const look = lookFor(loadFieldLook(readStore()), [o.home.palette, o.away.palette]);
-  const venue = new Stage(canvas, o.home, o.away, DEFAULT_STAGE, dimsOf(field0), look);
+  const look = lookFor(o.embed?.look ? parseFieldLook(o.embed.look) : loadFieldLook(readStore()), [o.home.palette, o.away.palette]);
+  const venue = new Stage(canvas, o.home, o.away, o.stage ?? DEFAULT_STAGE, dimsOf(field0), look);
   const field = new FieldPlay(venue.scene, STAND_IN_KIT, sides, ['home', 'away'], size, yardM, field0.endZoneYds);
   // Every new figure's detail levels go up to the GPU as he is built, so a level switch later never stalls (FieldPlay.prewarmLevels).
   field.warmDraw = () => venue.drawOffscreen();
@@ -127,6 +151,7 @@ export function openReplay3d(reel: ReplayReel, o: Replay3dOptions): () => void {
   const snapMs = reel.snap < reel.states.length ? reel.views[reel.snap]!.timeMs : null;
 
   let clock = reelClock(cfg);
+  let followId: string | null = null, stopAt: number | null = null, realIn = false;
   let stopped = false;
   let pendingKit: { kit: PlayerKit; teams: [unknown, unknown] } | null = null;
   // Until the real players are in (or `kitWaitMs` passed), the lead-in holds: the first look is the real thing.
@@ -176,6 +201,7 @@ export function openReplay3d(reel: ReplayReel, o: Replay3dOptions): () => void {
     clock = reelRestart(clock, cfg);
     if (pendingKit) {
       field.useKit(pendingKit.kit, false, pendingKit.teams);
+      realIn = true;
       pendingKit = null;
     }
     lineUp();
@@ -191,13 +217,19 @@ export function openReplay3d(reel: ReplayReel, o: Replay3dOptions): () => void {
   restartBtn.addEventListener('click', restart);
   for (const b of speedBtns) b.addEventListener('click', () => { clock = { ...clock, speed: Number(b.dataset['speed']) }; showClock(); });
   closeBtn.addEventListener('click', () => close());
+  // A recording keeps the TV shot: no hands on the canvas.
+  const free = freeCamHands(canvas, { enabled: () => !bare, onChange: () => { tvBtn.hidden = !free.moved; hint.hidden = true; } });
+  zoomInBtn.addEventListener('click', () => free.zoomStep(1));
+  zoomOutBtn.addEventListener('click', () => free.zoomStep(-1));
+  tvBtn.addEventListener('click', () => free.reset());
   const onKey = (e: KeyboardEvent): void => {
     if (e.key === 'Escape') { e.preventDefault(); close(); }
     else if (o.record) return;
     else if (e.key === ' ' || e.key === 'k') { e.preventDefault(); playBtn.click(); }
     else if (e.key === 'r') restart();
+    else free.key(e);
   };
-  window.addEventListener('keydown', onKey);
+  if (!o.embed) window.addEventListener('keydown', onKey);
   showClock();
 
   // The real players: sewn a figure at a time when the page is idle, then swapped in while the play is lined up (now,
@@ -217,6 +249,7 @@ export function openReplay3d(reel: ReplayReel, o: Replay3dOptions): () => void {
         if (jobs.length) return later(slice);
         if (clock.at <= 0) {
           field.useKit(kit, false, teams);
+          realIn = true;
           lineUp();
         } else pendingKit = { kit, teams };
         waiting = false;
@@ -226,6 +259,21 @@ export function openReplay3d(reel: ReplayReel, o: Replay3dOptions): () => void {
     }).catch(() => { waiting = false; showClock(); });
   }
 
+  // For tests and the dev clip page (dev/clip.ts): where the replay stands, and its controls without the taps.
+  const hooks = {
+    clock: () => clock, lengthMs: reelLengthMs(reel), ready: () => !waiting, free,
+    pause: () => { clock = { ...clock, playing: false }; showClock(); },
+    play: () => { clock = { ...clock, playing: true }; showClock(); },
+    speed: (s: number) => { clock = { ...clock, speed: s }; showClock(); },
+    restart, focusId, standOf: (id: string) => field.standOf(id), playingOf: (id: string) => field.playingOf(id), follow: (id: string | null) => { followId = id; },
+    /** Play on and hold exactly at `ms`. */
+    until: (ms: number) => { stopAt = ms; clock = { ...clock, playing: true }; },
+    real: () => realIn,
+    view: () => reel.views[reelAt(clock, reel).curr]!,
+    camera: () => ({ x: venue.camera.position.x, y: venue.camera.position.y, z: venue.camera.position.z }),
+  };
+  (window as unknown as { __replay?: unknown }).__replay = hooks;
+
   let last = performance.now();
   let raf = 0;
   function frame(now: number): void {
@@ -234,6 +282,7 @@ export function openReplay3d(reel: ReplayReel, o: Replay3dOptions): () => void {
     last = now;
     const wasPlaying = clock.playing;
     if (!waiting) clock = reelStep(clock, dtS, reel, cfg);
+    if (stopAt !== null && clock.at >= stopAt) { clock = { ...clock, at: stopAt, playing: false }; stopAt = null; }
     if (wasPlaying !== clock.playing) showClock();
     const at = reelAt(clock, reel);
     const prevV = reel.views[at.prev]!, currV = reel.views[at.curr]!, curr = reel.states[at.curr]!;
@@ -249,6 +298,7 @@ export function openReplay3d(reel: ReplayReel, o: Replay3dOptions): () => void {
       lens: { fovDeg: venue.camera.fov, device: venue.device },
       move: moveShown(curr, prevV.timeMs + (currV.timeMs - prevV.timeMs) * at.alpha),
       cue: null,
+      throwDue: throwAhead(reel, at.curr, Math.ceil((DEFAULT_MOTION_PICK.throwReadyS * 1000) / reel.config.sim.tickMs) + 1),
     });
     const shot0 = cameraInput({
       view: currV, prev: prevV, offense: reel.offense, routePoints, ballTarget: curr.ball.status === 'inFlight' ? curr.ball.to : null,
@@ -265,20 +315,24 @@ export function openReplay3d(reel: ReplayReel, o: Replay3dOptions): () => void {
     // The close-up eases in from the TV shot and back out; off (the default) the shot is the rig's, untouched.
     closeBlend = blendStep(closeBlend, closeOn && !closing, dtS, DEFAULT_CLOSE.easeS);
     const stand = closeBlend > 0.001 && focusId ? field.standOf(focusId) : null;
-    if (stand) {
-      const c = closeShot(stand), k = closeBlend;
-      venue.camera.position.set(shot.pos.x + (c.pos.x - shot.pos.x) * k, shot.pos.y + (c.pos.y - shot.pos.y) * k, shot.pos.z + (c.pos.z - shot.pos.z) * k);
-      venue.camera.fov = shot.fov + (c.fov - shot.fov) * k;
-      venue.camera.updateProjectionMatrix();
-      applyLosShift(venue.camera, CAM_ADJUST_DEFAULT.losPct, 1 - k); // Close-up keeps the face centred
-      venue.camera.lookAt(shot.look.x + (c.look.x - shot.look.x) * k, shot.look.y + (c.look.y - shot.look.y) * k, shot.look.z + (c.look.z - shot.look.z) * k);
-    } else {
-      venue.camera.position.set(shot.pos.x, shot.pos.y, shot.pos.z);
-      venue.camera.fov = shot.fov;
-      venue.camera.updateProjectionMatrix();
-      applyLosShift(venue.camera, CAM_ADJUST_DEFAULT.losPct);
-      venue.camera.lookAt(shot.look.x, shot.look.y, shot.look.z);
+    // The shot to draw: the rig's, eased toward the close-up, then turned and zoomed by the player's free camera.
+    const k = stand ? closeBlend : 0, c = stand ? closeShot(stand) : shot;
+    const mix = (a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }) => ({ x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, z: a.z + (b.z - a.z) * k });
+    // A followed man (the dev clip page's): the whole shot slides so its look point is on him.
+    const on = followId === 'ball' ? field.ballAt() : followId ? field.standOf(followId) : null;
+    const base = { pos: mix(shot.pos, c.pos), look: mix(shot.look, c.look), fov: shot.fov + (c.fov - shot.fov) * k };
+    if (on) {
+      const dx = on.x - base.look.x, dz = on.z - base.look.z;
+      base.pos.x += dx; base.pos.z += dz; base.look.x = on.x; base.look.z = on.z;
     }
+    const drawn = free.shot(base);
+    venue.camera.position.set(drawn.pos.x, drawn.pos.y, drawn.pos.z);
+    venue.camera.fov = drawn.fov;
+    venue.camera.updateProjectionMatrix();
+    // The close-up keeps the face centred, and so does a view the player has turned (it orbits its look point).
+    applyLosShift(venue.camera, CAM_ADJUST_DEFAULT.losPct, free.moved ? 0 : 1 - k);
+    venue.camera.lookAt(drawn.look.x, drawn.look.y, drawn.look.z);
+    venue.focusShadows(field.spread());
     venue.render(simDt);
     if (o.record && !waiting && !recorded) {
       o.record.frame(canvas);
@@ -287,6 +341,11 @@ export function openReplay3d(reel: ReplayReel, o: Replay3dOptions): () => void {
         o.record.end();
         if (stopped) return;
       }
+    }
+    if (o.embed && !waiting && !clock.playing && !embedEnded) {
+      embedEnded = true;
+      o.embed.end();
+      if (stopped) return;
     }
     raf = requestAnimationFrame(frame);
   }
@@ -297,10 +356,12 @@ export function openReplay3d(reel: ReplayReel, o: Replay3dOptions): () => void {
     stopped = true;
     cancelAnimationFrame(raf);
     window.removeEventListener('keydown', onKey);
+    free.dispose();
+    if ((window as unknown as { __replay?: unknown }).__replay === hooks) delete (window as unknown as { __replay?: unknown }).__replay;
     field.dispose();
     venue.dispose();
     root.remove();
-    opener?.focus?.();
+    if (!o.embed) opener?.focus?.();
     o.onClose?.();
   }
   return close;

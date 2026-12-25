@@ -45,6 +45,8 @@ export interface Ratings {
   kickPower: number;
   /** Kicker / punter: hitting it true (field-goal and extra-point make chance). */
   kickAccuracy: number;
+  /** Getting off the ground. Nothing in the sim reads it yet; the hurdle (`moves.moves.hurdle.carrier`, the AI's lean to it) is first (docs/decisions/jumping.md). */
+  jumping: number;
 }
 
 export type RatingKey = keyof Ratings;
@@ -69,6 +71,7 @@ export const RATING_KEYS: readonly RatingKey[] = [
   'elusiveness',
   'kickPower',
   'kickAccuracy',
+  'jumping',
 ];
 
 /**

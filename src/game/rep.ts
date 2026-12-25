@@ -27,6 +27,7 @@ import {
   type Team,
 } from '../../engine/src';
 import {
+  baselineOf,
   CHART_SLOT_IDS,
   CHART_SLOTS,
   POSITION_SPECS,
@@ -70,7 +71,7 @@ export const REP_CONFIG = {
 /** A franchise position's league-average starter: the baseline on every rating (the floor where the position never uses one). */
 export function averageRatings(pos: Position): Ratings {
   const out = {} as Ratings;
-  for (const k of RATING_KEYS) out[k] = POSITION_SPECS[pos].baseline[k] ?? RATING_FLOOR;
+  for (const k of RATING_KEYS) out[k] = baselineOf(pos, k);
   return out;
 }
 

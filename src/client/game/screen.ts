@@ -229,6 +229,7 @@ import { loadThrowControl, saveThrowControl, throwControlPanel } from './throw_c
 import { mountThrowTuning } from './throw_tuning'; // TEMP-UAT
 import { mountCameraAdjust } from './camera_adjust';
 import { applyLosShift } from './los_shift';
+import { freeCamHands } from './free_cam';
 import { overrideCamera, type CamAdjust } from '../../game/camera_adjust';
 import { drawCameraDial, drawHike, drawHoldDial, drawPadCalls, drawMarks, drawPlacing, drawStartRing, drawTrail } from './flick_draw';
 import { padPick, type PadDirection, type PadPlay } from '../../game/pad_plays';
@@ -300,10 +301,12 @@ import { figureMarks, HIGHLIGHT, involvedIds, tagText, uniformIds } from '../../
 import { highlightPanel, loadHighlight, saveHighlight } from './highlight';
 import { fieldLookPanel, loadFieldLook, saveFieldLook } from '../field_look';
 import { hikeSpots as hikeSpotEls } from './hike_spots';
-import { BUTTON_PLACES, menuButtons, onScreen, type HudButton, type MenuState } from '../../game/hud_buttons';
+import { BUTTON_PLACES, menuButtons, onScreen, pickerButtons, type HudButton, type MenuState } from '../../game/hud_buttons';
 import { DEFAULT_GAME_DEPTH, DEPTH_STRINGS, DEPTH_UNITS, depthChanges, depthOnLeave, depthSlotRows, GAME_CHART, InGameDepth, isGameChart, savedOrders, withStart, withString, type DepthString, type DepthUnit, type GameDepth, type SlotOrder, type Youth } from '../../game/game_depth';
 import { boxScore, depthRows, DEFAULT_PAUSE_MENU, FrameBuffer, pauseReel, playByPlay, ReplayGate, type PauseMenuConfig, type PbpLine } from '../../game/pause_menu';
 import type { ReplayReel } from '../../game/replay_reel';
+import { throwWithin } from '../../game/passer_facing';
+import { DEFAULT_MOTION_PICK } from '../../game/motion_pick';
 import './game.css';
 
 export interface GameScreenConfig {
@@ -1413,6 +1416,8 @@ export function runGame(
   }
   let currV: RenderView = viewOf(curr, np.config);
   let prevV = currV;
+  // A throw the engine is about to make (src/game/passer_facing.ts `throwWithin`): the passer turns to it and winds up.
+  let throwDue: { atMs: number; target: { x: number; y: number } } | null = null;
   let pending: PlayerInput[] = [];
   let acc = 0;
   const feel = new FeelImpact();
@@ -1891,8 +1896,21 @@ export function runGame(
 
   /** Over your picker, Flip (src/game/flip.ts): pressed, the cards are drawn again to the side you'll run them. */
   function flipRow(): HTMLElement[] {
-    return canFlip() ? [el('div', { className: 'clock-row' }, [flipButton(() => { flip = !flip; showPicker(); })])] : [];
+    const row = [...(canFlip() ? [flipButton(() => { flip = !flip; showPicker(); })] : []), ...pickerActs()];
+    return row.length ? [el('div', { className: 'clock-row' }, row)] : [];
   }
+  /** Watch ▸ and Sim drive ▸▸ in a picker (src/game/hud_buttons.ts `pickerButtons`): what the pause menu's do. */
+  function pickerActs(): HTMLElement[] {
+    const W = PAUSE_WORDS.actions;
+    const acts = { watch: { text: W.watch, run: startWatching }, sim: { text: W.simDrive, run: skipDrive } };
+    return pickerButtons(menuState()).flatMap((id) => {
+      if (id !== 'watch' && id !== 'sim') return [];
+      const b = el('button', { className: `picker-act ghost small clock-btn picker-${id}`, text: acts[id].text, onClick: acts[id].run });
+      b.dataset['act'] = id;
+      return [b];
+    });
+  }
+  const pickerActsRow = (): HTMLElement[] => { const a = pickerActs(); return a.length ? [el('div', { className: 'clock-row' }, a)] : []; };
   /** With the hurry-up on: your last calls, one tap each (newest first). */
   function hurryRow(): HTMLElement[] {
     if (!game.hurry || watching || tut || repRun) return [];
@@ -2450,7 +2468,7 @@ export function runGame(
       hud.controls(hud.defensePicker(`Defense · ${repRun.name}`, cards, callDefense));
       return hint('Pick your call: they run it at you');
     }
-    hud.controls(hud.easeIn(easeMs, F.pickerRisePx, hud.defensePicker(`Defense · ${game.try ? 'Their try' : downAndDistance(d.down, d.distance, d.yardsToGoal)} · ${ballOn(d.yardsToGoal, away.abbreviation, home.abbreviation, sport.field.lengthYds)}`, cards, callDefense)));
+    hud.controls(hud.easeIn(easeMs, F.pickerRisePx, hud.defensePicker(`Defense · ${game.try ? 'Their try' : downAndDistance(d.down, d.distance, d.yardsToGoal)} · ${ballOn(d.yardsToGoal, away.abbreviation, home.abbreviation, sport.field.lengthYds)}`, cards, callDefense, pickerActsRow())));
     hint('Pick a defense');
   }
 
@@ -2614,6 +2632,7 @@ export function runGame(
     else if (input.type === 'setMotion') lineMade.push(input);
     curr = applyPresnapInputs(curr, [input], cfg()).state;
     currV = viewOf(curr, cfg());
+    throwDue = null;
     pending.push(input);
     routes = routeLines(curr, cfg(), 3);
   }
@@ -3191,6 +3210,30 @@ export function runGame(
   }
 
   // --- the clock ----------------------------------------------------------------------------------------------------
+  /**
+   * The throw coming within the wind-up, when the engine throws for the passer (a watched game, or their ball): the
+   * engine stepped ahead with nothing pressed, or a watched league snap's recording. Your own throw is your tap: null.
+   * `pressed`: something reached the engine this tick, so what was worked out ahead may no longer hold. Otherwise the
+   * state kept ahead moves on one step a tick (one engine step, not the whole reach again).
+   */
+  let ahead: { state: PlayState; tick: number } | null = null;
+  function comingThrow(pressed: boolean): { atMs: number; target: { x: number; y: number } } | null {
+    if (opts.drill || (yours() && !watching) || curr.phase !== 'live' || curr.call.type !== 'pass' || curr.ball.status !== 'held' || curr.ball.carrierId === null || curr.yac) {
+      ahead = null;
+      return null;
+    }
+    const c = cfg(), reach = Math.ceil((DEFAULT_MOTION_PICK.throwReadyS * 1000) / c.sim.tickMs) + 1;
+    if (lg && !lgMine) return throwWithin(curr, reach, (_s, k) => lgPlay?.peek(k) ?? null);
+    if (!pressed && throwDue && throwDue.atMs > curr.timeMs) return throwDue;
+    const on = (st: PlayState): PlayState => {
+      const n = step(st, [], c);
+      ahead = { state: n, tick: n.tick };
+      return n;
+    };
+    if (!pressed && ahead && ahead.tick === curr.tick + reach - 1) return throwWithin(ahead.state, 1, on);
+    return throwWithin(curr, reach, on);
+  }
+
   function tick(now: number): void {
     if (mouseSteer) sendSteer();
     // A watched league snap is its row played back (`SnapPlayback`): the replay's next state, held at tick 1 until the
@@ -3208,6 +3251,7 @@ export function runGame(
     frames.push(curr);
     prev = curr;
     prevV = currV;
+    const pressed = pending.length > 0;
     liveLog?.inputs(curr.tick, pending);
     // Your league snap: every input at the tick the engine took it, for the step to run the snap again from them.
     if (lgMine && curr.phase !== 'resolved') taken.add(curr.tick, pending);
@@ -3275,6 +3319,7 @@ export function runGame(
       snapThrow = null;
     }
     currV = viewOf(curr, cfg());
+    throwDue = comingThrow(pressed);
     // Oklahoma Run: a long run near the drawn field's end moves the drawing on (yard lines repeat: the turf looks the
     // same); last frame's view and the camera move with it, so nothing on the screen jumps.
     if (drillRun && drillShift !== null && curr.phase === 'live') {
@@ -3428,6 +3473,7 @@ export function runGame(
       aim: aim?.spot ?? null,
       landing: curr.ball.status === 'inFlight' && curr.phase === 'live' ? curr.ball.to : null,
       tints: defMarks.length > 0 ? { ...tints, ...Object.fromEntries(defMarks.map((l) => [l.id, l.color])) } : tints,
+      throwDue,
       selectedId,
       // Oklahoma Run: the back has his ring from the line-up (the engine's QB holds the ball until the snap).
       carrierId: defending() && curr.phase !== 'resolved' ? humanId : shown.carrierRing && curr.yac ? curr.yac.carrierId : drillRun && curr.phase === 'presnap' ? currV.ball.carrierId : null,
@@ -3509,13 +3555,17 @@ export function runGame(
     const placed = dialedPos(shot, yawNow(), CAM, { size, yardM }, DIAL);
     const scaled = { x: shot.look.x + (placed.x - shot.look.x) * k, y: shot.look.y + (placed.y - shot.look.y) * k, z: shot.look.z + (placed.z - shot.look.z) * k };
     const at = fixed ? fixed.pos : overrideCamera(scaled, shot.look, adj);
-    venue.camera.position.set(at.x, at.y, at.z);
+    // Watching, the shot is the player's to turn and zoom (the free camera, over whatever the game's camera gives).
+    if (!watching && watchCam.moved) watchCam.reset();
+    const seen = watching && watchCam.moved ? watchCam.shot({ pos: at, look: shot.look, fov: fixed ? fixed.fovDeg : rigShot.fov }) : null;
+    const eye = seen ? seen.pos : at, lookAt = seen ? seen.look : shot.look;
+    venue.camera.position.set(eye.x, eye.y, eye.z);
     venue.camera.fov = fixed ? fixed.fovDeg : rigShot.fov;
     venue.camera.updateProjectionMatrix();
     // The line of scrimmage slider (J, 2026-12-13): draw the look point `losPct` % up the screen, not at the middle
     // (a vertical shift of the projection; the inverse follows, so taps and screen points agree).
-    applyLosShift(venue.camera, adj.losPct);
-    venue.camera.lookAt(shot.look.x, shot.look.y, shot.look.z);
+    applyLosShift(venue.camera, adj.losPct, seen ? 0 : 1);
+    venue.camera.lookAt(lookAt.x, lookAt.y, lookAt.z);
     ballTrim = shotVariantFor(CAM, w / Math.max(1, h)) === 'behind' ? ballTrimStep(ballTrim, framing, rigShot, dtS, CAM) : NO_OFFSET;
     // Play-testing (dev only): a close look at one player from a set angle.
     const on = camOn ? field.rootOf(camOn.id) : null;
@@ -3524,6 +3574,7 @@ export function runGame(
       venue.camera.lookAt(on.x, 0.8, on.z);
     }
     feel.moveCamera(venue.camera, shot.look, np.offense);
+    venue.focusShadows(field.spread());
     if (venueReady) venue.render(dtS);
     // The dial while you carry the ball; the pull while you aim.
     // While you hold the ball on a pass the dial shows too: it moves him in the pocket (src/game/pocket_stick.ts).
@@ -3895,8 +3946,8 @@ export function runGame(
       const at = local(e), c = dialCentre();
       if (Math.hypot(at.x - c.x, at.y - c.y) <= T.dial.grabRadiusPx) return;
     }
+    // Watching: the canvas is the free camera's (`watchCam`); its tap goes on after a whistle.
     if (watching) {
-      if ((stage.kind === 'result' || (stage.kind === 'theirs' && stage.step === 'result')) && endSeen()) goOn();
       return;
     }
     const p = local(e);
@@ -4398,8 +4449,9 @@ export function runGame(
     const key = e.key.toLowerCase();
     // C: the next camera choice (Tight, Wide, Auto, then each used Custom view), at any moment of the game.
     if (key === 'c' && !e.ctrlKey && !e.metaKey && !e.altKey) return stepView();
-    // Watching: T takes over; Enter or Space goes on after a whistle; nothing else steers anyone.
+    // Watching: T takes over; Enter or Space goes on after a whistle; the arrows, + − and 0 are the free camera's.
     if (watching) {
+      if (watchCam.key(e)) return;
       if (key === 't') takeOver();
       else if ((stage.kind === 'result' || (stage.kind === 'theirs' && stage.step === 'result')) && (K.next.includes(key) || K.hike.includes(key)) && endSeen()) goOn();
       return;
@@ -4560,6 +4612,18 @@ export function runGame(
     sendSteer();
   }
 
+  // Watching (J, 2026-12-24): drag to look around, pinch or scroll to zoom, double tap (or 0) for the TV view again
+  // (src/game/free_cam.ts). A tap after the whistle still goes on. No button: only ❚❚ and the camera toggle live on
+  // the screen (src/game/hud_buttons.ts).
+  const watchCam = freeCamHands(hud.pad, {
+    enabled: () => watching && !hud.thumbsOpen,
+    skip: onControl,
+    onTap: () => {
+      if (!((stage.kind === 'result' || (stage.kind === 'theirs' && stage.step === 'result')) && endSeen())) return false;
+      goOn();
+      return true;
+    },
+  });
   hud.pad.addEventListener('pointerdown', down);
   hud.pad.addEventListener('pointermove', move);
   hud.pad.addEventListener('pointerup', up);
@@ -4588,6 +4652,7 @@ export function runGame(
     window.removeEventListener('keydown', keydown);
     window.removeEventListener('keyup', keyup);
     window.removeEventListener('blur', blur);
+    watchCam.dispose();
     field.dispose();
     venue.dispose();
     feelSound.off();
@@ -4637,6 +4702,8 @@ export function runGame(
       return curr.tick;
     };
     hooks['snap'] = () => snapNow();
+    // The throw the picture knows is coming (`comingThrow`), and when the game is: for the look-ahead's own check.
+    hooks['throwDue'] = () => (throwDue ? { ...throwDue, nowMs: curr.timeMs } : null);
     hooks['ff'] = (n: number, until?: string) => {
       for (let i = 0; i < n && running(); i++) {
         tick(performance.now());

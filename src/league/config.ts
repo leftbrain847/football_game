@@ -2,6 +2,7 @@
  * The self-running league's settings: every number src/league reads, each with its documented default. Nothing in
  * src/league hard-codes a count, a chance or a weight.
  */
+import type { SharedFilmConfig } from './shared_film';
 import { DEFAULT_TAPE_SEASONS } from './film';
 import type { DeepPartial, GameConfig } from '../../engine/src';
 import { DEFAULT_CALENDAR, type CalendarConfig } from '../franchise/config';
@@ -15,6 +16,8 @@ import type { UsageConfig } from './usage/config';
 import type { AudibleConfig } from './adapt/audible';
 
 export interface GameSimConfig {
+  /** Count house-rule points in a snap's EPA (`rulePoints`, adapt/epa.ts). Absent: `DEFAULT_EPA_CONFIG.rulePoints` (on since its re-pin, 2026-12-25). */
+  rulePoints?: boolean;
   /** Engine overrides for league games (full-length quarters by default: a season's numbers read like a real one). */
   engine: DeepPartial<GameConfig>;
   /** Snaps after which a game is called (a guard against a clock that never runs out; never reached in practice). */
@@ -35,6 +38,11 @@ export interface GameSimConfig {
    * the defense shows. Absent: `DEFAULT_AUDIBLE_CONFIG` (on); `{ ...DEFAULT_AUDIBLE_CONFIG, enabled: false }` is the football before.
    */
   audible?: AudibleConfig;
+  /**
+   * What the league has learned, shared with every player (./shared_film.ts): each player's decisions start from what
+   * each choice has earned players at his position. Absent: `DEFAULT_SHARED_FILM`.
+   */
+  sharedFilm?: SharedFilmConfig;
 }
 
 /** A team's game plan on the engine's own levers (see `GameSimConfig.plans`). */

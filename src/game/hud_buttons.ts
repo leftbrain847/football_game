@@ -22,6 +22,11 @@ export interface ButtonPlace {
   tutorialPlace?: 'screen' | 'menu';
   /** Choosing it closes the menu first (it acts on the field, or opens a sheet of its own). */
   closes: boolean;
+  /**
+   * Also drawn in the play picker and the defense picker, beside the cards (J, 2026-12-25: "Add watch/ sim back to
+   * the playcall menu"). It stays in the pause menu too.
+   */
+  inPicker?: boolean;
 }
 
 /**
@@ -34,8 +39,8 @@ export const BUTTON_PLACES: Record<HudButton, ButtonPlace> = {
   // The d-pad changes the play at the line (FG7); this opens all the cards again, for any play it doesn't reach.
   changePlay: { place: 'menu', closes: true },
   takeOver: { place: 'menu', closes: true },
-  sim: { place: 'menu', closes: true },
-  watch: { place: 'menu', closes: true },
+  sim: { place: 'menu', closes: true, inPicker: true },
+  watch: { place: 'menu', closes: true, inPicker: true },
   timeout: { place: 'menu', closes: true },
   hurry: { place: 'menu', closes: true },
   changeDefense: { place: 'menu', closes: true },
@@ -114,4 +119,12 @@ function applies(s: MenuState): Record<HudButton, boolean> {
 export function menuButtons(s: MenuState, places: Record<HudButton, ButtonPlace> = BUTTON_PLACES): HudButton[] {
   const now = applies(s);
   return HUD_BUTTONS.filter((id) => now[id] && !onScreen(id, s.tutorial, places));
+}
+
+/** The buttons drawn in a picker now (your play picker or your defense picker), in order. */
+export function pickerButtons(s: MenuState, places: Record<HudButton, ButtonPlace> = BUTTON_PLACES): HudButton[] {
+  // Never while watching: no picker is drawn then (a watched league game would otherwise offer its Sim here).
+  if ((s.at !== 'call' && s.at !== 'theirsCall') || s.watching) return [];
+  const now = applies(s);
+  return HUD_BUTTONS.filter((id) => now[id] && places[id].inPicker === true);
 }

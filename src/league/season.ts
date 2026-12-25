@@ -5,6 +5,7 @@
  * `gameSeed` + `playGame`) and hand the results to `applyWeek` in any order: the season comes out the same.
  * Injuries (injury.ts) are the season's ledger: a week heals everyone a week, and its games add the new ones.
  */
+import { DEFAULT_SHARED_FILM, withLeagueFilm } from './shared_film';
 import { addLines, type StatLine } from '../franchise/career/stats';
 import { generateSchedule, teamPlaces, weekGames, type Schedule, type ScheduledGame, type TeamPlace } from '../franchise/season';
 import { deriveSeed } from '../franchise/seeds';
@@ -91,7 +92,17 @@ export interface GameContext {
  */
 export function withFilm(ctx: GameContext, s: LeagueSeason): GameContext {
   const c = ctx.coaching ? { ...ctx, film: s.tape, ...(s.charts ? { charts: s.charts } : {}) } : ctx;
-  return ctx.learnBase ? { ...c, tendencies: addRecords(ctx.learnBase, s.learned) } : c;
+  if (!ctx.learnBase) return c;
+  const own = addRecords(ctx.learnBase, s.learned), shared = ctx.game.sharedFilm ?? DEFAULT_SHARED_FILM;
+  // Each rostered player's record starts from what the league's film says each choice earns at his position.
+  return { ...c, tendencies: shared.enabled ? withLeagueFilm(own, rosteredPositions(ctx.franchise), shared) : own };
+}
+
+/** Every rostered player's position, by id. */
+function rosteredPositions(f: FranchiseState): Record<PlayerId, string> {
+  const out: Record<PlayerId, string> = {};
+  for (const r of Object.values(f.rosters)) for (const id of [...r.active, ...r.practice, ...r.reserve]) { const p = f.players[id]; if (p) out[id] = p.position; }
+  return out;
 }
 
 /** Two sets of decision records added player by player (a new object; neither is changed). */
