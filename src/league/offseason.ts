@@ -13,7 +13,7 @@
  * Pure and seeded: every draw comes from `deriveSeed(seed, label, year, ...)`.
  */
 import { DEFAULT_FRANCHISE_CONFIG, type FranchiseConfig } from '../franchise/config';
-import { DEFAULT_DRAFT_CONFIG, bodyKey, draftOf, finishDraft, roundOf, simRest, startDraft, withPosPrefs, type DraftConfig, type DraftPick } from '../franchise/draft';
+import { DEFAULT_DRAFT_CONFIG, bodyKey, draftOf, finishDraft, roundOf, simRest, startDraft, withPosPrefs, withRatingPrefs, type DraftConfig, type DraftPick, type DraftState } from '../franchise/draft';
 import { autoDepthChart, pickJersey } from '../franchise/generate';
 import { dropPins, pinTable } from '../franchise/pins';
 import { DEFAULT_GEN } from '../franchise/genconfig';
@@ -148,11 +148,12 @@ export type Prefs = Record<TeamId, Record<string, number>>;
  * 3. The rookie draft, `order` = each round's teams (worst record first); `prefs` tilt the boards toward bodies a staff
  * likes; `posPrefs` toward positions its film says are worth more (src/league/usage: learned / prior − 1 per position).
  */
-export function runDraft(state: FranchiseState, order: readonly TeamId[], prefs?: Prefs, prefBinLb = 10, posPrefs?: Record<TeamId, Partial<Record<string, number>>>, feed: DraftFeed = {}): FranchiseState {
+export function runDraft(state: FranchiseState, order: readonly TeamId[], prefs?: Prefs, prefBinLb = 10, posPrefs?: Record<TeamId, Partial<Record<string, number>>>, feed: DraftFeed = {}, ratingPrefs?: DraftState['ratingPrefs']): FranchiseState {
   const draftYear = state.clock.year - 1;
   const cls = addScoutingClass(state, draftYear);
   let s = startDraft(cls.state, 'rookie', undefined, undefined, undefined, { pool: cls.ids, teamOrder: order, ...(prefs ? { prefs, prefBinLb } : {}) });
   if (posPrefs && Object.values(posPrefs).some((p) => Object.keys(p).length)) s = withPosPrefs(s, posPrefs);
+  if (ratingPrefs) s = withRatingPrefs(s, ratingPrefs);
   feed.open?.(s);
   if (feed.picks?.length) s = withFedPicks(s, feed.picks);
   s = simRest(s);

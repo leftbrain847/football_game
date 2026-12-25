@@ -153,7 +153,9 @@ export function offseason(w: LeagueWorld, season: LeagueSeason, cfg: LeagueSimCo
   const order = [...ranked].reverse();
   if (season.champion) { order.splice(order.indexOf(season.champion), 1); order.push(season.champion); }
   const posPrefs = advice && model ? Object.fromEntries(f.league.teams.map((t) => [t.id, model.posPrefs(t.id)])) : undefined;
-  f = step(f, runDraft(f, order, prefs, cfg.game.weightBinLb, posPrefs, draft), 'draft');
+  // Which ratings the film says produce at each position, past overall (src/league/usage, `ratings`): none when off.
+  const ratingPrefs = advice && model && model.seasons > 0 && model.cfg.ratings.enabled ? Object.fromEntries(f.league.teams.map((t) => [t.id, model.ratingPrefs(t.id)])) : undefined;
+  f = step(f, runDraft(f, order, prefs, cfg.game.weightBinLb, posPrefs, draft, ratingPrefs), 'draft');
   // Everyone else aged a year already: a player with no experience drafted this year is a rookie from this class.
   const drafted = Object.values(f.players).filter((p) => p.experience === 0 && p.draft?.year === season.year).length;
   f = step(f, freeAgency(f, order, cfg, fcfg, prefs, acfg.prefs.faPoints, advice), 'freeAgency');

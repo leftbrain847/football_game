@@ -20,7 +20,8 @@ import type { FranchiseState, Player, PlayerId, TeamId } from '../../franchise/t
 import { DEFAULT_ROTATION, type RotationConfig } from '../config';
 import { labOf, labPrefs } from '../lab';
 import { DEFAULT_USAGE_CONFIG, type UsageConfig } from './config';
-import { bodyKeyAt, slopeOf, type Evidence, type UsageMove, type UsageSeasonLog, type UsageState } from './learn';
+import { RATING_KEYS, type RatingKey, type Ratings } from '../../../engine/src';
+import { bodyKeyAt, ratingFit, slopeOf, type Evidence, type UsageMove, type UsageSeasonLog, type UsageState } from './learn';
 import type { RotLine } from './record';
 
 export interface UsageModel {
@@ -47,9 +48,25 @@ export interface UsageModel {
    * (`<position>:<weight bin of binLb>`): `bodyPoints` over `bodies.prefPoints`. Empty with no film.
    */
   bodyPrefs(team: TeamId, binLb: number): Record<string, number>;
+  /**
+   * Overall points the league's film gives a man's ratings at a position, past what overall already counts
+   * (`UsageConfig.ratings`): each rating against the position's average, times what the film says it is worth. 0 with
+   * no film or switched off.
+   */
+  ratingPoints(team: TeamId | null, pos: Position, ratings: Ratings): number;
+  /**
+   * The same for a draft board (`DraftState.ratingPrefs`): per position, a value preference `base + Σ w[rating] ×
+   * the prospect's rating`, held to ±`max`. Empty with no film or switched off.
+   */
+  ratingPrefs(team: TeamId): Partial<Record<Position, RatingPref>>;
+  /** What each rating is worth at a position: overall points per rating point, for reports (largest first). Empty with no film. */
+  ratingValues(pos: Position): [RatingKey, number][];
   /** His overall plus his production at the slot he played most (overall points). */
   worth(p: Pick<Player, 'position' | 'ratings'> & { id?: PlayerId }): number;
 }
+
+/** A board's lean on ratings at a position (see `UsageModel.ratingPrefs`). */
+export interface RatingPref { base: number; w: Partial<Record<RatingKey, number>>; max: number }
 
 const clamp = (x: number, a: number, b: number): number => Math.max(a, Math.min(b, x));
 const logit = (p: number): number => Math.log(p / (1 - p));
@@ -164,8 +181,35 @@ export function usageModel(state: UsageState | null | undefined, o: { trust?: Re
     if (w <= 0) return 0;
     return r3(clamp((perEpa(pos, cfg.bodies.pointsPerEpa) * clamp(trust(team), 0, 2) * (e / 100)) / (w + cfg.bodies.priorSnaps), -cfg.bodies.maxPoints, cfg.bodies.maxPoints));
   };
+  const fits = new Map<Position, ReturnType<typeof ratingFit>>();
+  const fitOf = (pos: Position) => { let v = fits.get(pos); if (v === undefined) fits.set(pos, (v = cfg.ratings.enabled ? ratingFit(s?.ratings?.[pos], cfg.ratings) : null)); return v; };
+  const ratingPoints = (team: TeamId | null, pos: Position, ratings: Ratings): number => {
+    const f = fitOf(pos);
+    if (!f) return 0;
+    let e = 0;
+    for (let k = 0; k < RATING_KEYS.length; k++) e += f.slope[k]! * ((ratings[RATING_KEYS[k]!] ?? 0) - f.mean[k]!);
+    return r3(clamp(perEpa(pos, cfg.ratings.pointsPerEpa) * clamp(team === null ? 1 : trust(team), 0, 2) * e, -cfg.ratings.maxPoints, cfg.ratings.maxPoints));
+  };
   return {
-    cfg, seasons, trust, prodPoints,
+    cfg, seasons, trust, prodPoints, ratingPoints,
+    ratingPrefs(team) {
+      const out: Partial<Record<Position, RatingPref>> = {};
+      for (const pos of POSITIONS) {
+        const f = fitOf(pos);
+        if (!f) continue;
+        const per = (perEpa(pos, cfg.ratings.pointsPerEpa) * clamp(trust(team), 0, 2)) / cfg.ratings.prefPoints, w: Partial<Record<RatingKey, number>> = {};
+        let base = 0;
+        for (let k = 0; k < RATING_KEYS.length; k++) { const v = Math.round(per * f.slope[k]! * 1e6) / 1e6; if (v) { w[RATING_KEYS[k]!] = v; base -= v * f.mean[k]!; } }
+        if (Object.keys(w).length) out[pos] = { base: Math.round(base * 1e6) / 1e6, w, max: cfg.ratings.maxPref };
+      }
+      return out;
+    },
+    ratingValues(pos) {
+      const f = fitOf(pos);
+      if (!f) return [];
+      const per = perEpa(pos, cfg.ratings.pointsPerEpa);
+      return RATING_KEYS.map((k, i): [RatingKey, number] => [k, r3(per * f.slope[i]!)]).filter(([, v]) => v !== 0).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]));
+    },
     ownSnaps: (id, slot) => s?.players[id]?.[slot]?.[4] ?? 0,
     bodyPoints,
     bodySnaps: (pos, weightLb) => bodyLine(pos, weightLb)[0],
@@ -203,7 +247,7 @@ export function usageModel(state: UsageState | null | undefined, o: { trust?: Re
     },
     rotation: (team, base = DEFAULT_ROTATION) => learnedRotation(s?.rot[team], base, trust(team), cfg),
     worth(p) {
-      const base = overallOf(p.position, p.ratings);
+      const base = overallOf(p.position, p.ratings) + ratingPoints(null, p.position, p.ratings);
       const ev = p.id ? s?.players[p.id] : undefined;
       if (!ev) return base;
       // His production where he played most.

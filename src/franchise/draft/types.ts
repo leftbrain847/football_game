@@ -38,4 +38,10 @@ export interface DraftState {
    * on top of 1 per position. Absent: every position is valued as the trade model values it.
    */
   posPrefs?: Record<TeamId, Partial<Record<string, number>>>;
+  /**
+   * Teams' rating preferences (an adaptive league's staffs, from the usage film: which ratings produce at a position
+   * past overall): per position, a value multiplier on top of 1 of `base + Σ w[rating] × the prospect's rating`, held
+   * to ±`max`. Absent: ratings are worth what overall says.
+   */
+  ratingPrefs?: Record<TeamId, Partial<Record<string, { base: number; w: Partial<Record<string, number>>; max: number }>>>;
 }
