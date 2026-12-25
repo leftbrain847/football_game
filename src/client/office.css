@@ -53,6 +53,9 @@
 .office-tv-set { position: relative; padding: 2.2%; border-radius: 4px; background: #0a0c10; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.14), 0 10px 26px rgba(0, 0, 0, 0.55), 0 0 34px rgba(120, 170, 255, 0.16);
   transform: perspective(600px) rotateY(-9deg); transform-origin: 100% 50%; }
 .office-tv-screen { position: relative; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 2px; background: radial-gradient(120% 90% at 50% 40%, #1c2a3d, #06080c 75%); }
+/* A set on a wall is lit and tight on the action: the field's picture is brightened and its middle fills the screen
+   (the replay itself stays as the player has it set; this is only the TV's picture). */
+.office-tv-screen canvas { filter: brightness(1.25) saturate(1.15); transform: scale(1.55); transform-origin: 50% 58%; }
 /* Reduced motion: the set hangs, showing a still field. */
 .office-tv.still .office-tv-screen { background: repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.5) 0 1px, transparent 1px 12.5%), linear-gradient(180deg, #2f7a3e, #1f5a2c); }
 
