@@ -80,3 +80,18 @@ export const DEFAULT_NEXT: NextConfig = {
   wx: DEFAULT_NEXT_WX,
   pl: DEFAULT_NEXT_PL,
 };
+
+/**
+ * Every feature switched on, as one layer (J, 2026-12-25: every mode plays them: league sims, watched and played games).
+ * The engine's own defaults stay off, so its tests keep reading the plain engine; a game mode lays this over its config.
+ * `rf.alley` goes with run defense, as the game screen's switch sets it.
+ */
+export const NEXT_ALL_ON: { next: { [K in keyof NextConfig]: { enabled: true } } & { rf: { enabled: true; alley: { enabled: true } } } } = {
+  next: {
+    tk: { enabled: true }, bc: { enabled: true }, qb: { enabled: true }, ct: { enabled: true }, ru: { enabled: true }, ol: { enabled: true },
+    cv: { enabled: true }, mn: { enabled: true }, du: { enabled: true }, pb: { enabled: true }, ps: { enabled: true }, ad: { enabled: true },
+    ao: { enabled: true }, ki: { enabled: true }, bl: { enabled: true }, pu: { enabled: true }, rf: { enabled: true, alley: { enabled: true } },
+    mq: { enabled: true }, st: { enabled: true }, bz: { enabled: true }, fx: { enabled: true }, rd: { enabled: true }, wx: { enabled: true },
+    pl: { enabled: true },
+  },
+};
