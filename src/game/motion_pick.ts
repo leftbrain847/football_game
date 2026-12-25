@@ -154,6 +154,22 @@ export const handOver = (nowMs: number, atMs: number, overMs: number): number | 
   return tuckEase((nowMs - atMs) / overMs);
 };
 
+/**
+ * A thrown ball leaving the hand (J, 2026-12-25: "the ball should come out of his hand naturally"; it used to jump from
+ * his chest to the flight's start the tick he threw, the arm coming through a tenth of a second after it had gone):
+ * how far the drawn ball is from his throwing hand (0) to where the game has it (1), `sinceMs` after the throw. It
+ * stays in the hand for `lagMs` (until the clip's release; 0 where the wind-up was timed to the throw), then eases
+ * onto its flight over `outMs`. Null once it is on its flight (or before the throw). The game's ball is untouched.
+ */
+export const ballOut = (sinceMs: number, lagMs: number, outMs: number): number | null => {
+  if (sinceMs < 0 || !(outMs > 0) || sinceMs >= lagMs + outMs) return null;
+  return sinceMs <= lagMs ? 0 : tuckEase((sinceMs - lagMs) / outMs);
+};
+
+/** How long after a throw nobody saw coming the clip's hand lets go, ms: it starts `throwFrom` in and releases at `throwReleaseS`. */
+export const throwLagMs = (c: Pick<MotionPickConfig, 'throwFrom' | 'throwReleaseS' | 'throwRate'> = DEFAULT_MOTION_PICK): number =>
+  Math.max(0, ((c.throwReleaseS - c.throwFrom) * 1000) / Math.max(1e-6, c.throwRate));
+
 /** A tucked share as drawn: eased in and out (smoothstep). */
 export const tuckEase = (share: number): number => share * share * (3 - 2 * share);
 

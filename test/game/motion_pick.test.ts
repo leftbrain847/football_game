@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SimEvent } from '../../engine/src';
-import { handOver, heldSpeed, POCKET_ACTIONS, tuckStep, ballSideOf, ballSideStep, contactsOf, DEFAULT_MOTION_PICK, moveAction, newPickState, pickMotion, type MotionInput, type MotionPickConfig } from '../../src/game';
+import { ballOut, throwLagMs, handOver, heldSpeed, POCKET_ACTIONS, tuckStep, ballSideOf, ballSideStep, contactsOf, DEFAULT_MOTION_PICK, moveAction, newPickState, pickMotion, type MotionInput, type MotionPickConfig } from '../../src/game';
 
 const C: MotionPickConfig = { ...DEFAULT_MOTION_PICK, clipSec: { juke: 0.78, juke_r: 0.78, slide: 1.2, truck: 0.8, spin: 0.85, wrap: 0.7, fall: 0.9, handoff: 1, handoff_take: 0.9 }, moveMs: { juke: 350, truck: 350, spin: 450 } };
 const base: MotionInput = { id: 'rb', role: 'RB', side: 'offense', action: 'carry', playType: 'run', timeMs: 1000, tick: 20, speedMps: 7, backward: false, carrying: true, events: [] };
@@ -214,3 +214,33 @@ describe('before the snap a man on the move runs, he does not slide in his stanc
     expect(loop({ ...pre(5), shifting: false })).toBe('stance2');
   });
 });
+
+describe('a thrown ball leaves the hand (J, 2026-12-25: "the ball should come out of his hand naturally")', () => {
+  it('stays in the hand until the arm lets go, then eases onto its flight, and is the game\'s ball after that', () => {
+    expect(ballOut(0, 100, 160)).toBe(0);
+    expect(ballOut(100, 100, 160)).toBe(0);
+    expect(ballOut(180, 100, 160)).toBeCloseTo(0.5);
+    const late = ballOut(250, 100, 160)!;
+    expect(late).toBeGreaterThan(0.9);
+    expect(late).toBeLessThan(1);
+    expect(ballOut(260, 100, 160)).toBeNull();
+    expect(ballOut(5000, 100, 160)).toBeNull();
+    // Never backwards: it only moves away from the hand.
+    let last = 0;
+    for (let t = 0; t < 260; t += 10) { const s = ballOut(t, 100, 160)!; expect(s).toBeGreaterThanOrEqual(last); last = s; }
+  });
+
+  it('a wind-up timed to the throw lets go at once; before the throw, or with no easing, nothing', () => {
+    expect(ballOut(0, 0, 160)).toBe(0);
+    expect(ballOut(80, 0, 160)).toBeCloseTo(0.5);
+    expect(ballOut(-1, 100, 160)).toBeNull();
+    expect(ballOut(50, 100, 0)).toBeNull();
+  });
+
+  it('the hand lets go when the clip does: its release, less where a live throw starts it', () => {
+    expect(throwLagMs()).toBeCloseTo((DEFAULT_MOTION_PICK.throwReleaseS - DEFAULT_MOTION_PICK.throwFrom) * 1000);
+    expect(throwLagMs({ throwFrom: 0.7, throwReleaseS: 0.65, throwRate: 1 })).toBe(0);
+    expect(throwLagMs({ throwFrom: 0.45, throwReleaseS: 0.65, throwRate: 2 })).toBeCloseTo(100);
+  });
+});
+
