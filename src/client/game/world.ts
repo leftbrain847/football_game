@@ -551,6 +551,25 @@ export class FieldPlay {
     this.prewarmLevels();
   }
 
+  private readonly spreadOut = { x: 0, z: 0, r: 0 };
+  /** The middle of the men on the field and how far the farthest stands from it, scene metres (the shadow map's fit, `Stage.focusShadows`). One object, reused. */
+  spread(): { x: number; z: number; r: number } {
+    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+    for (const f of this.figures.values()) {
+      const p = f.fig.root.position;
+      if (p.x < minX) minX = p.x;
+      if (p.x > maxX) maxX = p.x;
+      if (p.z < minZ) minZ = p.z;
+      if (p.z > maxZ) maxZ = p.z;
+    }
+    const o = this.spreadOut;
+    if (minX > maxX) { o.x = o.z = o.r = 0; return o; }
+    o.x = (minX + maxX) / 2;
+    o.z = (minZ + maxZ) / 2;
+    o.r = Math.hypot(maxX - minX, maxZ - minZ) / 2;
+    return o;
+  }
+
   /** Where `id` stands now (scene metres) and the way he faces (his root's yaw); null when he isn't on the field. */
   standOf(id: string): { x: number; z: number; heading: number } | null {
     const f = this.figures.get(id);

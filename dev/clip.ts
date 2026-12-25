@@ -9,6 +9,7 @@ import { DEFAULT_LEAGUE_SIM_CONFIG, gameSeed, isKickRow, newSeason, newWorld, ne
 import { replayReel } from '../src/game/replay_reel';
 import { franchiseLook } from '../src/client/game/watch3d';
 import { openReplay3d } from '../src/client/game/replay3d';
+import { DEFAULT_STAGE, type StageConfig } from '../src/client/game/stage';
 
 function main(): void {
   const q = new URLSearchParams(location.search);
@@ -33,7 +34,9 @@ function main(): void {
       call: reel.states[reel.start]!.call,
       players: reel.views[reel.start]!.players.map((p) => ({ id: p.id, role: p.role })),
     };
-    openReplay3d(reel, { home, away, title: `row ${i} (${kind} ${n})` });
+    // `?stage={...}`: StageConfig overrides as JSON (a light preset to try: {"time":{...}}).
+    const stage = q.get('stage') ? { ...DEFAULT_STAGE, ...(JSON.parse(q.get('stage')!) as Partial<StageConfig>) } : undefined;
+    openReplay3d(reel, { home, away, title: `row ${i} (${kind} ${n})`, ...(stage ? { stage } : {}) });
     document.body.dataset['ready'] = '1';
     return;
   }

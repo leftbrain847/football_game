@@ -3529,6 +3529,7 @@ export function runGame(
       venue.camera.lookAt(on.x, 0.8, on.z);
     }
     feel.moveCamera(venue.camera, shot.look, np.offense);
+    venue.focusShadows(field.spread());
     if (venueReady) venue.render(dtS);
     // The dial while you carry the ball; the pull while you aim.
     // While you hold the ball on a pass the dial shows too: it moves him in the pocket (src/game/pocket_stick.ts).
