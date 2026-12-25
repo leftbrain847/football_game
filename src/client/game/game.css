@@ -589,3 +589,6 @@
 
 /* The frame overlay, only with #debug or ?debug=1 (debug_perf.ts). */
 .debug-perf { position: absolute; top: 44px; left: 50%; transform: translateX(-50%); z-index: 50; max-width: 70%; padding: 4px 6px; border-radius: 4px; background: rgba(0,0,0,.72); color: #e8ffe8; font: 11px/1.35 ui-monospace, Menlo, monospace; white-space: pre-wrap; pointer-events: none; }
+/* Watching: back to the TV view once the free camera has been turned or zoomed (screen.ts `watchTv`). */
+.watch-tv { position: absolute; right: 10px; top: calc(var(--g-top) + 104px); z-index: 5; min-height: 44px; padding: 0 14px; border-radius: 999px; background: var(--g-glass); border: 1px solid var(--g-line); color: inherit; font: inherit; font-size: 13px; cursor: pointer; }
+.watch-tv[hidden] { display: none; }

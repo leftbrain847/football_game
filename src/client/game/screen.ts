@@ -229,6 +229,7 @@ import { loadThrowControl, saveThrowControl, throwControlPanel } from './throw_c
 import { mountThrowTuning } from './throw_tuning'; // TEMP-UAT
 import { mountCameraAdjust } from './camera_adjust';
 import { applyLosShift } from './los_shift';
+import { FREE_CAM_WORDS, freeCamHands } from './free_cam';
 import { overrideCamera, type CamAdjust } from '../../game/camera_adjust';
 import { drawCameraDial, drawHike, drawHoldDial, drawPadCalls, drawMarks, drawPlacing, drawStartRing, drawTrail } from './flick_draw';
 import { padPick, type PadDirection, type PadPlay } from '../../game/pad_plays';
@@ -3509,13 +3510,17 @@ export function runGame(
     const placed = dialedPos(shot, yawNow(), CAM, { size, yardM }, DIAL);
     const scaled = { x: shot.look.x + (placed.x - shot.look.x) * k, y: shot.look.y + (placed.y - shot.look.y) * k, z: shot.look.z + (placed.z - shot.look.z) * k };
     const at = fixed ? fixed.pos : overrideCamera(scaled, shot.look, adj);
-    venue.camera.position.set(at.x, at.y, at.z);
+    // Watching, the shot is the player's to turn and zoom (the free camera, over whatever the game's camera gives).
+    if (!watching && watchCam.moved) watchCam.reset();
+    const seen = watching && watchCam.moved ? watchCam.shot({ pos: at, look: shot.look, fov: fixed ? fixed.fovDeg : rigShot.fov }) : null;
+    const eye = seen ? seen.pos : at, lookAt = seen ? seen.look : shot.look;
+    venue.camera.position.set(eye.x, eye.y, eye.z);
     venue.camera.fov = fixed ? fixed.fovDeg : rigShot.fov;
     venue.camera.updateProjectionMatrix();
     // The line of scrimmage slider (J, 2026-12-13): draw the look point `losPct` % up the screen, not at the middle
     // (a vertical shift of the projection; the inverse follows, so taps and screen points agree).
-    applyLosShift(venue.camera, adj.losPct);
-    venue.camera.lookAt(shot.look.x, shot.look.y, shot.look.z);
+    applyLosShift(venue.camera, adj.losPct, seen ? 0 : 1);
+    venue.camera.lookAt(lookAt.x, lookAt.y, lookAt.z);
     ballTrim = shotVariantFor(CAM, w / Math.max(1, h)) === 'behind' ? ballTrimStep(ballTrim, framing, rigShot, dtS, CAM) : NO_OFFSET;
     // Play-testing (dev only): a close look at one player from a set angle.
     const on = camOn ? field.rootOf(camOn.id) : null;
@@ -3895,8 +3900,8 @@ export function runGame(
       const at = local(e), c = dialCentre();
       if (Math.hypot(at.x - c.x, at.y - c.y) <= T.dial.grabRadiusPx) return;
     }
+    // Watching: the canvas is the free camera's (`watchCam`); its tap goes on after a whistle.
     if (watching) {
-      if ((stage.kind === 'result' || (stage.kind === 'theirs' && stage.step === 'result')) && endSeen()) goOn();
       return;
     }
     const p = local(e);
@@ -4398,8 +4403,9 @@ export function runGame(
     const key = e.key.toLowerCase();
     // C: the next camera choice (Tight, Wide, Auto, then each used Custom view), at any moment of the game.
     if (key === 'c' && !e.ctrlKey && !e.metaKey && !e.altKey) return stepView();
-    // Watching: T takes over; Enter or Space goes on after a whistle; nothing else steers anyone.
+    // Watching: T takes over; Enter or Space goes on after a whistle; the arrows, + − and 0 are the free camera's.
     if (watching) {
+      if (watchCam.key(e)) return;
       if (key === 't') takeOver();
       else if ((stage.kind === 'result' || (stage.kind === 'theirs' && stage.step === 'result')) && (K.next.includes(key) || K.hike.includes(key)) && endSeen()) goOn();
       return;
@@ -4560,6 +4566,23 @@ export function runGame(
     sendSteer();
   }
 
+  // Watching (J, 2026-12-24): drag to look around, pinch or scroll to zoom, double tap for the TV view again
+  // (src/game/free_cam.ts). A tap after the whistle still goes on.
+  const watchTv = el('button', { className: 'watch-tv', text: FREE_CAM_WORDS.reset });
+  watchTv.type = 'button';
+  watchTv.hidden = true;
+  hud.pad.appendChild(watchTv);
+  const watchCam = freeCamHands(hud.pad, {
+    enabled: () => watching && !hud.thumbsOpen,
+    skip: onControl,
+    onChange: () => { watchTv.hidden = !watchCam.moved; },
+    onTap: () => {
+      if (!((stage.kind === 'result' || (stage.kind === 'theirs' && stage.step === 'result')) && endSeen())) return false;
+      goOn();
+      return true;
+    },
+  });
+  watchTv.addEventListener('click', () => watchCam.reset());
   hud.pad.addEventListener('pointerdown', down);
   hud.pad.addEventListener('pointermove', move);
   hud.pad.addEventListener('pointerup', up);
@@ -4588,6 +4611,7 @@ export function runGame(
     window.removeEventListener('keydown', keydown);
     window.removeEventListener('keyup', keyup);
     window.removeEventListener('blur', blur);
+    watchCam.dispose();
     field.dispose();
     venue.dispose();
     feelSound.off();

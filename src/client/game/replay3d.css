@@ -11,7 +11,7 @@
 .r3d-btn:focus-visible { outline: 2px solid var(--c-focus); }
 .r3d-close { background: var(--c-surface-2); }
 .r3d-speed { min-width: 40px; font-size: 14px; color: var(--c-ink-2); }
-.r3d-closeup { font-size: 14px; color: var(--c-ink-2); }
+.r3d-closeup { font-size: 14px; color: var(--c-ink-2); white-space: nowrap; padding: 0 10px; }
 .r3d-closeup.on { background: var(--c-accent-soft); color: var(--c-accent); }
 .r3d-speed.on { background: var(--c-accent-soft); color: var(--c-accent); }
 /* Recording (src/client/film/export.ts): the field at the video's shape, whatever the screen's. */
@@ -19,3 +19,13 @@
 .r3d.r3d-rec .r3d-canvas { position: absolute; top: 0; left: 0; flex: none; }
 .r3d.r3d-rec.portrait .r3d-canvas { width: 360px; height: 640px; }
 .r3d.r3d-rec.landscape .r3d-canvas { width: 640px; height: 360px; }
+/* The free camera's buttons (zoom, back to the TV view) up the right edge, and its one-line hint until the first touch. */
+.r3d-canvas { cursor: grab; }
+.r3d-canvas:active { cursor: grabbing; }
+.r3d-view { position: absolute; right: calc(env(safe-area-inset-right, 0px) + 10px); top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+.r3d-zoom, .r3d-tv { background: var(--c-glass); border: 1px solid var(--c-line-2); }
+.r3d-zoom { font-size: 22px; line-height: 1; }
+.r3d-tv { padding: 0 12px; font-size: 13px; }
+.r3d-tv[hidden] { display: none; }
+.r3d-hint { position: absolute; left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom, 0px) + 84px); margin: 0; text-align: center; color: var(--c-ink-2); font-size: 12px; pointer-events: none; text-shadow: 0 1px 2px var(--c-bg); }
+.r3d-hint[hidden] { display: none; }
