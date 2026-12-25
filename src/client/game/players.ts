@@ -35,6 +35,8 @@ export type FigureInput = Omit<PoseInput, 'phase'> & {
   events?: readonly SimEvent[];
   /** Where the ball meets him, for a catch or an interception (`CatchAt`, src/game/motion_pick.ts). */
   catchAt?: CatchAt;
+  /** When this passer's next throw leaves his hand (sim ms), where it is known ahead (the replay). */
+  throwDueMs?: number | null;
   eye?: { x: number; y: number; z: number };
   /** A contact's action for him this frame (his half of a pair, lying, getting up), over what his own picker would play. */
   force?: { action: string; rate?: number; from?: number } | null;

@@ -168,6 +168,29 @@ describe('motion picks', () => {
     expect(new Set(rates.map((r) => r.rate)).size).toBe(3);
   });
 
+  it('a throw known ahead: the passer winds up so the release lands on it, and the throw lets the clip play on', () => {
+    const P = { ...C, clipSec: { ...C.clipSec, throw: 1.45 } };
+    const qb: MotionInput = { ...base, id: 'o0', role: 'QB', playType: 'pass', action: 'carry', carrying: true, speedMps: 0.5, backward: false, throwDueMs: 3000 };
+    // Too early: still in the pocket.
+    expect(pickMotion(newPickState(), { ...qb, timeMs: 3000 - P.throwReadyS * 1000 - 50, tick: 50 }, P).pick.action).toBe('qb_drop');
+    const wound = pickMotion(newPickState(), { ...qb, timeMs: 2600, tick: 52 }, P);
+    expect(wound.pick).toMatchObject({ action: 'throw', restart: true });
+    // 0.4 s to go: the clip starts that far short of its release.
+    expect(wound.pick.from).toBeCloseTo(P.throwReleaseS - 0.4);
+    const thrown: SimEvent = { type: 'throw', receiverId: 'o3', timeMs: 3000, target: { x: 0, y: 0 }, arriveMs: 3900, style: 'bullet' } as SimEvent;
+    const away = pickMotion(wound.state, { ...qb, action: 'throw', carrying: false, timeMs: 3000, tick: 60, events: [thrown] }, P);
+    expect(away.pick.action).toBe('throw');
+    expect(away.pick.restart).toBeUndefined();
+    expect(away.pick.from).toBeUndefined();
+    // Not known ahead (live): nothing until the throw, then the clip from `throwFrom`, as before.
+    const live = { ...qb, throwDueMs: null };
+    expect(pickMotion(newPickState(), { ...live, timeMs: 2600, tick: 52 }, P).pick.action).toBe('qb_drop');
+    expect(pickMotion(newPickState(), { ...live, action: 'throw', carrying: false, timeMs: 3000, tick: 60, events: [thrown] }, P).pick).toMatchObject({ action: 'throw', restart: true, from: P.throwFrom });
+    // Somebody else, or a passer without the ball: no wind-up.
+    expect(pickMotion(newPickState(), { ...qb, role: 'WR', timeMs: 2600, tick: 52 }, P).pick.action).not.toBe('throw');
+    expect(pickMotion(newPickState(), { ...qb, carrying: false, action: 'run', timeMs: 2600, tick: 52 }, P).pick.action).not.toBe('throw');
+  });
+
   it('every action it can pick is in the kit', async () => {
     const { FOOTBALL_ACTIONS } = await import('3d_engine/kits/football/motions.js');
     const names = ['stance_qb_gun', 'stance3', 'stance2', 'down', 'idle', 'throw', 'catch', 'catch_over', 'catch_high', 'bull_rush', 'block_drive', 'block', 'pass_set', 'qb_drop', 'carry', 'backpedal', 'run',

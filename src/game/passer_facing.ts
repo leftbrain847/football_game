@@ -87,6 +87,17 @@ export function shownFacing(p: PlayerView, view: Pick<RenderView, 'playType' | '
   return Math.hypot(dx, dy) < cfg.minBallYds ? DOWNFIELD : Math.atan2(dy, dx);
 }
 
+/**
+ * A throw known ahead (a replay): from `leadS` before it leaves his hand the passer faces where it is going, not just
+ * downfield. Null when there is none, it isn't his, or it is not time yet.
+ */
+export function aimFacing(p: PlayerView, view: Pick<RenderView, 'ball' | 'timeMs'>, due: { atMs: number; target: { x: number; y: number } } | null | undefined, leadS: number): number | null {
+  if (!due || p.role !== 'QB' || p.side !== 'offense' || view.ball.status !== 'held' || view.ball.carrierId !== p.id) return null;
+  if (view.timeMs >= due.atMs || view.timeMs < due.atMs - leadS * 1000) return null;
+  const dx = due.target.x - p.pos.x, dy = due.target.y - p.pos.y;
+  return Math.hypot(dx, dy) < 1e-6 ? null : Math.atan2(dy, dx);
+}
+
 /** A number in [0, 1) that is one player's own (FNV-1a of his id): what makes two men doing the same thing not do it as one. */
 export function ownShare(id: string): number {
   let h = 0x811c9dc5;

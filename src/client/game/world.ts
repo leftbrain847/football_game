@@ -8,11 +8,11 @@ import * as THREE from 'three';
 import { perfRun } from './debug_perf';
 import type { RenderView, Team, Vec } from '../../../engine/src';
 import { lineUpBall, toWorld, yawOf, type FieldSize } from '../../game/frame';
-import { shownFacing, turnRate, turnToward } from '../../game/passer_facing';
+import { aimFacing, shownFacing, turnRate, turnToward } from '../../game/passer_facing';
 import { ballBounce } from '../../game/ball_bounce';
 import type { CatchDot } from '../../game/controls';
 import type { MoveShown } from '../../game/moves';
-import { DEFAULT_CONTACT_PICK, DEFAULT_CONTACT_TIMING, handOver, heldSpeed } from '../../game/motion_pick';
+import { DEFAULT_CONTACT_PICK, DEFAULT_CONTACT_TIMING, DEFAULT_MOTION_PICK, handOver, heldSpeed } from '../../game/motion_pick';
 import { withNextContacts } from '../../game/contact_next';
 import { DEFAULT_DOT_LOOK, DEFAULT_MARK_SIZING, dotLook, markScale, type DotLook, type MarkSizing } from '../../game/marks';
 import { ndcToScreen } from '../../game/pointers';
@@ -98,6 +98,8 @@ export const DEFAULT_MARKS: MarksConfig = {
 
 /** Extras drawn this frame, in the offense's frame (yards). */
 export interface Overlay {
+  /** The next throw, where it is known ahead (the replay): when it leaves the passer's hand (sim ms) and where it is going. He winds up for it. */
+  throwDue?: { atMs: number; target: Vec } | null;
   routes: { id: string; points: Vec[] }[];
   /** Sim time of the snap (route lines fade after it), or null before. */
   snapMs: number | null;
@@ -739,7 +741,8 @@ export class FieldPlay {
       // Lined up somewhere new this tick (a drill tackler): he is there, not on his way.
       const a = Math.hypot(p.pos.x - was.pos.x, p.pos.y - was.pos.y) * this.yardM > DEFAULT_CONTACT_TIMING.teleportM ? p : was;
       const q = this.w({ x: lerp(a.pos.x, p.pos.x, alpha), y: lerp(a.pos.y, p.pos.y, alpha) });
-      sim.set(p.id, { x: q.x, z: q.z, heading: yawOf(lerpAngle(shownFacing(a, prev), shownFacing(p, curr), alpha), this.offense) });
+      const lead = DEFAULT_MOTION_PICK.throwReadyS;
+      sim.set(p.id, { x: q.x, z: q.z, heading: yawOf(lerpAngle(aimFacing(a, prev, o.throwDue, lead) ?? shownFacing(a, prev), aimFacing(p, curr, o.throwDue, lead) ?? shownFacing(p, curr), alpha), this.offense) });
       shown.set(p.id, f.last ? { x: f.fig.root.position.x, z: f.fig.root.position.z, heading: f.fig.root.rotation.y } : sim.get(p.id)!);
     }
     // A whistle-ending pile lands where its clip puts it (the ball shows the spot at the next line-up, `lineUpBall`), kept
@@ -772,6 +775,7 @@ export class FieldPlay {
           dead, shifting: !live,
           backward: !h && along < -this.m.backwardShare * Math.hypot(p.vel.x, p.vel.y), eye: o.camera, force: h?.force ?? null,
           catchAt: catchPlace(curr, p),
+          throwDueMs: o.throwDue?.atMs ?? null,
         },
         moved,
         dtS,

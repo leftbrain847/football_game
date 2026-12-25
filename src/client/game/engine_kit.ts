@@ -136,7 +136,7 @@ export async function loadEngineKit(): Promise<PlayerKit> {
       animate(input: FigureInput, _movedM: number, dtS: number) {
         const r = pickMotion(st, {
           id: input.id ?? '', role: input.role, side: input.side ?? 'offense', action: input.action, playType: input.playType ?? 'pass',
-          timeMs: input.timeMs ?? 0, tick: input.tick ?? 0, speedMps: input.speedMps, backward: input.backward ?? false, carrying: input.carrying, events: input.events ?? [], dead: input.dead ?? false, shifting: input.shifting ?? false, catchAt: input.catchAt,
+          timeMs: input.timeMs ?? 0, tick: input.tick ?? 0, speedMps: input.speedMps, backward: input.backward ?? false, carrying: input.carrying, events: input.events ?? [], dead: input.dead ?? false, shifting: input.shifting ?? false, catchAt: input.catchAt, throwDueMs: input.throwDueMs,
         }, cfg);
         st = r.state;
         // A contact's half (or lying, getting up) over his own pick; the speed is how fast he's really moving, so planted feet hold.
@@ -171,6 +171,8 @@ export async function loadEngineKit(): Promise<PlayerKit> {
       ballSide: () => ballSide,
       playing: () => playing,
       caught() {
+        // Winding up: it is in his throwing hand.
+        if (playing === 'throw' && hands.right) return { at: hands.right.getWorldPosition(handsAt), tucked: 0 };
         if (tucked >= 1 || !hands.left || !hands.right) return null;
         hands.left.getWorldPosition(handsAt);
         handsAt.add(hands.right.getWorldPosition(otherHand)).multiplyScalar(0.5);

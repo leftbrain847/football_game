@@ -10,9 +10,9 @@ import { CAM_ADJUST_DEFAULT } from '../../game/camera_adjust';
 import { BROADCAST, createBroadcast } from '3d_engine/index.js';
 import type { TeamSpec } from '../../teams';
 import { chosenCameraStyle } from '../camera_mode';
-import { cameraInput, rigFor, dimsOf, moveShown, rigConfig, rigVariantFor, replayScreen, type FieldSize, type ScreenConfig } from '../../game';
+import { DEFAULT_MOTION_PICK, cameraInput, rigFor, dimsOf, moveShown, rigConfig, rigVariantFor, replayScreen, type FieldSize, type ScreenConfig } from '../../game';
 import { lookFor, lookPaint } from '../../game/field_look';
-import { DEFAULT_REPLAY_3D, reelAt, reelClock, reelLengthMs, reelRestart, reelStep, reelToggle, type Replay3dConfig, type ReplayReel } from '../../game/replay_reel';
+import { DEFAULT_REPLAY_3D, throwAhead, reelAt, reelClock, reelLengthMs, reelRestart, reelStep, reelToggle, type Replay3dConfig, type ReplayReel } from '../../game/replay_reel';
 import { applyClose, blendStep, closeFocusOf, closeShot, DEFAULT_CLOSE } from '../../game/replay_close';
 import { runSlice, DEFAULT_WARM } from '../../game/warm';
 import { loadFieldLook } from '../field_look';
@@ -298,6 +298,7 @@ export function openReplay3d(reel: ReplayReel, o: Replay3dOptions): () => void {
       lens: { fovDeg: venue.camera.fov, device: venue.device },
       move: moveShown(curr, prevV.timeMs + (currV.timeMs - prevV.timeMs) * at.alpha),
       cue: null,
+      throwDue: throwAhead(reel, at.curr, Math.ceil((DEFAULT_MOTION_PICK.throwReadyS * 1000) / reel.config.sim.tickMs) + 1),
     });
     const shot0 = cameraInput({
       view: currV, prev: prevV, offense: reel.offense, routePoints, ballTarget: curr.ball.status === 'inFlight' ? curr.ball.to : null,
