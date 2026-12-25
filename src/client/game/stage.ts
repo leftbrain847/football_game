@@ -45,11 +45,17 @@ export interface StageConfig {
    * `time` is 'day'; absent: the engine's preset.
    */
   day?: { sun: number; hemi: number; env: number; exposure: number; contrast: number };
+  /**
+   * The studio light (the toy looks) as the game sets it, over 3d_engine's `VENUE_LIGHT.studio`: as built the fill is
+   * the same white from above and below, so a figure has no underside and reads flat. `ground` is the fill from below
+   * (#rrggbb), `hemi` its strength, `key` the key light's. Absent: the engine's preset.
+   */
+  studio?: { ground: string; hemi: number; key: number };
   /** No goal posts (Oklahoma Run's endless field, docs/decisions/oklahoma_run.md); absent or false: the preset's. */
   noGoals?: boolean;
 }
 
-export const DEFAULT_STAGE: StageConfig = { time: 'day', post: 'desktop', maxPixelRatio: 2, camera: { near: 0.5, far: 2500 }, logoPx: 256, groundGrid: 16, day: { sun: 3.1, hemi: 0.28, env: 0.38, exposure: 0.47, contrast: 1.08 }, shadows: { minM: 16, maxM: 52, marginM: 5, stepM: 6, liftM: 220 } };
+export const DEFAULT_STAGE: StageConfig = { time: 'day', post: 'desktop', maxPixelRatio: 2, camera: { near: 0.5, far: 2500 }, logoPx: 256, groundGrid: 16, day: { sun: 3.1, hemi: 0.28, env: 0.38, exposure: 0.52, contrast: 1.08 }, studio: { ground: '#4a4f5c', hemi: 1.25, key: 2.7 }, shadows: { minM: 16, maxM: 52, marginM: 5, stepM: 6, liftM: 220 } };
 
 /**
  * A four-cornered plane (as three.js's PlaneGeometry lays them out: 0 1 / 2 3) cut into `n` x `n` squares, its positions,
@@ -147,6 +153,13 @@ export function dayLight(cfg: Pick<StageConfig, 'time' | 'day'>): VenueTime {
   } as VenueTime;
 }
 
+/** The studio light on a `background` (#rrggbb): the engine's preset with the game's fill from below (`StageConfig.studio`). */
+export function studioLight(cfg: Pick<StageConfig, 'studio'>, background: string): VenueTime {
+  const base = (VENUE_LIGHT as Record<string, any>)['studio'], G = cfg.studio, bg = parseInt(background.slice(1), 16);
+  if (!G) return { ...base, background: bg } as VenueTime;
+  return { ...base, background: bg, key: { ...base.key, intensity: G.key }, hemi: { ...base.hemi, ground: parseInt(G.ground.slice(1), 16), intensity: G.hemi } } as VenueTime;
+}
+
 /**
  * The shadow map's radius for a play spread `spreadM` from its middle: the spread and a margin, up to the next step,
  * inside the limits. It grows at once and shrinks only when a whole step is spare, so it doesn't flip at a boundary.
@@ -222,7 +235,7 @@ export class Stage {
 
   /** The venue's own light (`cfg.time`), or the studio with the look's flat background. */
   private lightFor(look: FieldLook): VenueLight {
-    const preset = look.venue.light === 'studio' ? { ...VENUE_LIGHT.studio, background: parseInt(look.venue.background.slice(1), 16) } : dayLight(this.cfg);
+    const preset = look.venue.light === 'studio' ? studioLight(this.cfg, look.venue.background) : dayLight(this.cfg);
     return lightVenue(this.scene, this.renderer, preset, this.stadium.plan, { device: this.device });
   }
 

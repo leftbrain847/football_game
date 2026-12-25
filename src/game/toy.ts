@@ -27,7 +27,16 @@ export const TOY_LOOK = {
   heading: 'Players',
   note: 'Each side in one solid colour, like toy soldiers: the play\'s shape at a glance. Uniforms puts the teams\' own kit back on.',
   /** The plastic's finish (three's standard material). */
-  finish: { roughness: 0.42, metalness: 0.02 },
+  finish: {
+    roughness: 0.42, metalness: 0.02,
+    /**
+     * What the plastic reflects (the graphics pass, J 2026-12-24): a soft studio drawn once (`studioMap`): a wide light
+     * overhead, two strips behind for a rim, dark below. `env` is how strongly (0: none, as before); the map's numbers
+     * are 0..1 brightness and degrees.
+     */
+    env: 0.55,
+    studio: { px: 128, top: 1, horizon: 0.16, floor: 0.02, strips: [{ azDeg: 130, widthDeg: 26, level: 0.9 }, { azDeg: 250, widthDeg: 26, level: 0.9 }], stripElDeg: [5, 55] },
+  },
 };
 
 export const DEFAULT_TOY_LOOK: ToyLook = TOY_LOOK.looks[0]!;
@@ -44,3 +53,24 @@ export function toyColour(look: ToyLook, side: ToySide): string | null {
   const c = look.colours?.[side] ?? null;
   return c && HEX.test(c) ? c.toLowerCase() : null;
 }
+
+/**
+ * The studio the toy plastic reflects, as an equirectangular picture `px` high and `2 px` wide: brightness 0..1 for
+ * the pixel at column `u` (0..1 round the horizon) and row `v` (0 straight up, 1 straight down). Pure.
+ */
+export function studioLevel(u: number, v: number, st: typeof TOY_LOOK.finish.studio = TOY_LOOK.finish.studio): number {
+  const elDeg = 90 - v * 180, azDeg = u * 360;
+  // Overhead to the horizon: the soft box fades out; below the horizon: the dark floor.
+  const up = Math.max(0, elDeg) / 90;
+  let level = elDeg >= 0 ? st.horizon + (st.top - st.horizon) * up * up : st.floor + (st.horizon - st.floor) * Math.max(0, 1 + elDeg / 20);
+  for (const s of st.strips) {
+    const d = Math.abs(((azDeg - s.azDeg + 540) % 360) - 180);
+    if (d <= s.widthDeg / 2 && elDeg >= st.stripElDeg[0]! && elDeg <= st.stripElDeg[1]!) {
+      // Soft at its edges.
+      const edge = Math.min(1, (s.widthDeg / 2 - d) / (s.widthDeg / 6));
+      level = Math.max(level, level + (s.level - level) * edge);
+    }
+  }
+  return Math.min(1, Math.max(0, level));
+}
+

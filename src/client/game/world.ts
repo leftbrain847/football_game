@@ -551,6 +551,9 @@ export class FieldPlay {
     this.prewarmLevels();
   }
 
+  /** Where the ball is drawn now, scene metres. */
+  ballAt(): { x: number; y: number; z: number } { return this.ball.position; }
+
   private readonly spreadOut = { x: 0, z: 0, r: 0 };
   /** The middle of the men on the field and how far the farthest stands from it, scene metres (the shadow map's fit, `Stage.focusShadows`). One object, reused. */
   spread(): { x: number; z: number; r: number } {
