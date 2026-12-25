@@ -1,4 +1,4 @@
-// The living version: live/<Project>.html, the current build as one self-contained page. The index's nightly refresh
+// The living version: live/<the first snapshot's project name>.html, the current build as one self-contained page. The index's nightly refresh
 // finds it on the default branch and links it as the project's current version (its homepage tile opens it), next to
 // the frozen day build in snapshots/. Unlike a day snapshot it is rewritten on every change: run `npm run live` and
 // commit the file with any change that should show on the site.
@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { join } from 'node:path';
 
 const { file } = JSON.parse(readFileSync('dist/demo/name.txt', 'utf8'));
-// The snapshot is named "YYYY-MM-DD - <Project>"; the living version is the project's name alone.
+// The snapshot is named "YYYY-MM-DD - <Project>"; the living version's title is the project's name alone.
 const project = file.replace(/^\d{4}-\d{2}-\d{2} - /, '');
 const built = readFileSync('dist/demo/page.html', 'utf8');
 // The opt-in must be in the page's head (before its first script), not just anywhere in the text.
