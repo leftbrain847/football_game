@@ -9,6 +9,7 @@ import { perfRun } from './debug_perf';
 import type { RenderView, Team, Vec } from '../../../engine/src';
 import { lineUpBall, toWorld, yawOf, type FieldSize } from '../../game/frame';
 import { shownFacing, turnRate, turnToward } from '../../game/passer_facing';
+import { ballBounce } from '../../game/ball_bounce';
 import type { CatchDot } from '../../game/controls';
 import type { MoveShown } from '../../game/moves';
 import { DEFAULT_CONTACT_PICK, DEFAULT_CONTACT_TIMING, handOver, heldSpeed } from '../../game/motion_pick';
@@ -778,7 +779,7 @@ export class FieldPlay {
       f.shadow.position.set(r.x + 0.15, this.m.lift, r.z + 0.1);
     }
     this.pickDetail(o, curr.phase);
-    this.placeBall(prev, curr, alpha, o.snapMs);
+    this.placeBall(prev, curr, alpha, o.snapMs, dtS);
     // Lines across the field.
     this.los.position.copy(this.w({ x: this.size.widthYds / 2, y: curr.losY }, this.m.lift / this.yardM));
     // No line to gain when it's goal to go: the goal line is the line.
@@ -888,7 +889,11 @@ export class FieldPlay {
   private heldBy: string | null = null;
   private given: { from: string; atMs: number } | null = null;
 
-  private placeBall(prev: RenderView, curr: RenderView, alpha: number, snapMs: number | null): void {
+  /** The pass in the air: its ground velocity (world m/s), and once it has hit the turf uncaught, how long ago (s). */
+  private flight: { vx: number; vz: number } | null = null;
+  private landedS: number | null = null;
+
+  private placeBall(prev: RenderView, curr: RenderView, alpha: number, snapMs: number | null, dtS = 0): void {
     const b = curr.ball;
     const a = prev.ball;
     const nowMs = lerp(prev.timeMs, curr.timeMs, alpha);
@@ -908,6 +913,8 @@ export class FieldPlay {
       return;
     }
     if (curr.phase === 'presnap') {
+      this.flight = null;
+      this.landedS = null;
       // On the ball, at the line, until the snap: the engine's spot (where the last play's dead ball was spotted).
       const q = this.w(lineUpBall(curr), this.m.ball.radiusM / this.yardM);
       this.ball.position.set(q.x, q.y, q.z);
@@ -952,6 +959,23 @@ export class FieldPlay {
     const q = this.w(pos, h);
     const from = this.ball.position.clone();
     this.ball.position.set(q.x, Math.max(this.m.ball.radiusM, q.y), q.z);
+    // A pass that hit the turf hops on along its flight and comes to rest (`ballBounce`); anything else: no bounce.
+    if (b.status === 'inFlight' && a.status === 'inFlight' && curr.timeMs > prev.timeMs) {
+      const p0 = this.w(a.pos), p1 = this.w(b.pos), s = (curr.timeMs - prev.timeMs) / 1000;
+      this.flight = { vx: (p1.x - p0.x) / s, vz: (p1.z - p0.z) / s };
+    }
+    if (b.status === 'dead' && b.carrierId === null && this.flight) {
+      // The tick it comes down in, it is still coming down (the frames blend to its landing).
+      if (a.status === 'inFlight') this.landedS = 0;
+      else {
+        this.landedS = (this.landedS ?? 0) + dtS;
+        const mps = Math.hypot(this.flight.vx, this.flight.vz);
+        const hop = ballBounce(this.landedS, mps);
+        if (mps > 1e-6) this.ball.position.set(q.x + (this.flight.vx / mps) * hop.along, this.m.ball.radiusM + hop.up, q.z + (this.flight.vz / mps) * hop.along);
+        this.ball.rotation.set(hop.spin, Math.atan2(this.flight.vx, this.flight.vz), 0);
+        return;
+      }
+    } else if (b.status !== 'inFlight') { this.flight = null; this.landedS = null; }
     if (b.status === 'inFlight') {
       const d = this.ball.position.clone().sub(from);
       if (d.lengthSq() > 1e-6) this.ball.lookAt(this.ball.position.clone().add(d));

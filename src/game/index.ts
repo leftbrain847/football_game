@@ -2,6 +2,7 @@
 export * from './config';
 export * from './frame';
 export * from './passer_facing';
+export * from './ball_bounce';
 export * from './field_spec';
 export * from './camera';
 export * from './user_view';
