@@ -70,8 +70,12 @@ describe('after the throw the passer faces the ball, and nobody snaps round in a
 
   it('caught or picked off, he still watches it; running hard, he faces where he runs', () => {
     expect(shownFacing(qb, view({ status: 'held', carrierId: 'o3', pos: { x: 40, y: 35 } }))).toBeCloseTo(Math.atan2(15, 14));
-    const running = { ...qb, vel: { x: 0, y: -(DEFAULT_PASSER_FACING.watchMaxYps + 1) } };
-    expect(shownFacing(running, view({ pos: { x: 16, y: 30 } }))).toBe(qb.facing);
+    const fast = DEFAULT_PASSER_FACING.watchMaxYps + 1;
+    const upfield = { ...qb, facing: 1.2, vel: { x: 0, y: fast } };
+    expect(shownFacing(upfield, view({ pos: { x: 16, y: 30 } }))).toBe(1.2);
+    // Never backwards (J, 2026-12-25): still backing away from the throw, he watches the ball, not his own end line.
+    const backing = { ...qb, facing: -Math.PI / 2, vel: { x: 0, y: -fast } };
+    expect(shownFacing(backing, view({ pos: { x: 16, y: 30 } }))).toBeCloseTo(Math.atan2(10, -10));
   });
 
   it('before the snap, on a run, and for anyone else: the engine\'s facing', () => {

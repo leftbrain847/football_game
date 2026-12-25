@@ -82,7 +82,9 @@ export function shownFacing(p: PlayerView, view: Pick<RenderView, 'playType' | '
   if (ball.status === 'held' && ball.carrierId === p.id) return DOWNFIELD;
   // Nobody has it and nobody has thrown it (the snap is on its way): the engine's facing, as it was.
   if (ball.status === 'held' && ball.carrierId === null) return p.facing;
-  if (Math.hypot(p.vel.x, p.vel.y) > cfg.watchMaxYps) return p.facing;
+  // Running hard he faces where he runs, unless that is back toward his own end line (J, 2026-12-25: "never
+  // backwards"): still backing away from the throw, he watches it like a man standing.
+  if (Math.hypot(p.vel.x, p.vel.y) > cfg.watchMaxYps && Math.sin(p.facing) >= 0) return p.facing;
   const dx = ball.pos.x - p.pos.x, dy = ball.pos.y - p.pos.y;
   return Math.hypot(dx, dy) < cfg.minBallYds ? DOWNFIELD : Math.atan2(dy, dx);
 }
