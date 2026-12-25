@@ -29,6 +29,20 @@ describe('the corner office', () => {
     expect((OFFICE.edge.sill / OFFICE.h) * 838).toBeLessThan(0.48 * 664);
   });
 
+  it('the stadium sits in the left window, lit towers and all, and the plays lie on the desk in the right foreground', () => {
+    const S = OFFICE.stadium;
+    expect(S.x + S.rx).toBeLessThan(OFFICE.corner.x - OFFICE.column.half);
+    for (const [dx, h] of S.towers) expect(S.y - h! - 6).toBeGreaterThan(wallY(S.x + dx!, 'top'));
+    const xs = OFFICE.desk.top.map((p) => p[0]!), ys = OFFICE.desk.top.map((p) => p[1]!);
+    expect(Math.min(...xs)).toBeGreaterThan(OFFICE.corner.x);
+    expect(OFFICE.sheets.at.length).toBeGreaterThanOrEqual(3);
+    for (const [x, y] of OFFICE.sheets.at) {
+      expect(x!).toBeGreaterThan(Math.min(...xs) + OFFICE.sheets.w / 2);
+      expect(y!).toBeGreaterThan(Math.min(...ys));
+      expect(y!).toBeLessThan(Math.max(...ys));
+    }
+  });
+
   it('which windows are lit never changes, and about the set share are', () => {
     expect(litHash(3, 9)).toBe(litHash(3, 9));
     let lit = 0;

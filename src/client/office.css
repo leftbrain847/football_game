@@ -24,6 +24,23 @@
 .of-rail { stroke-width: 2; }
 .of-column { fill: #f5f6f8; }
 .of-column-shade { fill: rgba(40, 60, 90, 0.16); }
+.of-st-glow { fill: rgba(255, 244, 205, 0.34); filter: blur(9px); }
+.of-st-mast { stroke: #0e1626; stroke-width: 1.6; }
+.of-st-lamp { fill: #fffbe6; }
+.of-st-flare { fill: rgba(255, 250, 220, 0.75); filter: blur(4px); }
+.of-st-wall { fill: #0f1a2c; }
+.of-st-bowl { fill: #9fb0c8; }
+.of-st-stands { fill: #33425c; }
+.of-st-field { fill: #3fa052; }
+.of-st-line { stroke: rgba(255, 255, 255, 0.7); stroke-width: 0.6; }
+.of-desk-shadow { fill: rgba(40, 28, 16, 0.28); filter: blur(6px); }
+.of-desk-top { fill: #20252d; }
+.of-desk-edge { fill: #0f1217; }
+.of-sheet { fill: #fffdf6; stroke: rgba(60, 50, 30, 0.35); stroke-width: 0.6; }
+.of-o { fill: none; stroke: #1d2a3d; stroke-width: 1.5; }
+.of-x { fill: none; stroke: #b3261e; stroke-width: 1.5; stroke-linecap: round; }
+.of-route { fill: none; stroke: #1d2a3d; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
+.of-run { stroke: #b3261e; stroke-dasharray: 2.5 2; }
 /* Darker than the room so the menu reads; the top stays open for the sky and the name. */
 .office-shade { background: linear-gradient(180deg, rgba(5, 7, 10, 0.14) 0%, rgba(5, 7, 10, 0.02) 22%, rgba(5, 7, 10, 0.1) 37%, rgba(5, 7, 10, 0.62) 50%, rgba(5, 7, 10, 0.93) 66%, #05070a 100%); }
 /* The line under the name sits on the skyline: a shadow so it reads. */

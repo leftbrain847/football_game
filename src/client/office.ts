@@ -26,6 +26,17 @@ export const OFFICE = {
   clouds: [[76, 112, 56, 5], [168, 150, 36, 4], [306, 104, 62, 6], [352, 160, 34, 4]],
   /** The spire on the tallest near towers: [x, base y, height]. */
   spires: [[115, 150, 34], [269, 138, 40]],
+  /**
+   * The stadium out the left window (J, 2026-12-25): a lit bowl low in the glass, in front of the skyline. Centre,
+   * the bowl's radii, the field's share of them, and its light towers as [x offset, height].
+   */
+  stadium: { x: 82, y: 224, rx: 72, ry: 16, wall: 16, field: 0.62, towers: [[-62, 44], [-26, 54], [30, 54], [64, 44]] },
+  /**
+   * The desk in the right foreground with a stack of plays drawn up on it (J, 2026-12-25): the top's four corners,
+   * its front edge's depth, and the sheets as [x, y, turn in degrees] of each one's centre, the last on top.
+   */
+  desk: { top: [[262, 222], [400, 212], [400, 300], [206, 300]], edge: 7 },
+  sheets: { w: 78, h: 54, skew: -14, squash: 0.6, at: [[334, 246, -10], [344, 243, 7], [338, 239, -2]] },
   /** The low sun's glow on the horizon: centre and radii. */
   sun: [286, 246, 150, 40],
 };
@@ -91,15 +102,66 @@ function room(o = OFFICE): SVGElement[] {
   return out;
 }
 
+/** The stadium: the bowl's outside wall, the stands' lit rim, the field, the towers and their lamps. */
+function stadium(o = OFFICE): SVGElement[] {
+  const S = o.stadium, out: SVGElement[] = [];
+  out.push(s('ellipse', 'of-st-glow', { cx: S.x, cy: S.y - 6, rx: S.rx * 1.25, ry: S.ry * 2.6 }));
+  for (const [dx, h] of S.towers) {
+    const x = S.x + dx!, top = S.y - h!;
+    out.push(s('line', 'of-st-mast', { x1: x, y1: S.y, x2: x, y2: top }));
+    out.push(s('rect', 'of-st-lamp', { x: x - 6, y: top - 4, width: 12, height: 5, rx: 1 }));
+    out.push(s('ellipse', 'of-st-flare', { cx: x, cy: top - 1, rx: 13, ry: 7 }));
+  }
+  out.push(s('path', 'of-st-wall', { d: `M${S.x - S.rx} ${S.y} v${S.wall} a${S.rx} ${S.ry} 0 0 0 ${2 * S.rx} 0 v${-S.wall} Z` }));
+  out.push(s('ellipse', 'of-st-bowl', { cx: S.x, cy: S.y, rx: S.rx, ry: S.ry }));
+  out.push(s('ellipse', 'of-st-stands', { cx: S.x, cy: S.y + 1, rx: S.rx * 0.86, ry: S.ry * 0.8 }));
+  const fx = S.rx * S.field, fy = S.ry * S.field * 0.72;
+  out.push(s('rect', 'of-st-field', { x: S.x - fx, y: S.y + 2 - fy, width: 2 * fx, height: 2 * fy, rx: 2 }));
+  for (let i = 1; i < 8; i++) { const x = S.x - fx + (2 * fx * i) / 8; out.push(s('line', 'of-st-line', { x1: x, y1: S.y + 2 - fy, x2: x, y2: S.y + 2 + fy })); }
+  return out;
+}
+
+/** One play on a sheet, drawn about (0, 0): the line and backfield as Os, the defence as Xs, three routes. */
+export function playSheet(w: number, h: number): SVGElement[] {
+  const out: SVGElement[] = [s('rect', 'of-sheet', { x: -w / 2, y: -h / 2, width: w, height: h, rx: 1.5 })];
+  const los = h * 0.08, r = w * 0.028;
+  const o = (x: number, y: number): SVGElement => s('circle', 'of-o', { cx: x, cy: y, r });
+  const x = (cx: number, cy: number): SVGElement => s('path', 'of-x', { d: `M${cx - r} ${cy - r} l${2 * r} ${2 * r} M${cx + r} ${cy - r} l${-2 * r} ${2 * r}` });
+  for (const dx of [-0.16, -0.08, 0, 0.08, 0.16]) out.push(o(w * dx, los));
+  out.push(o(-w * 0.38, los), o(w * 0.38, los), o(w * 0.26, los + r * 2.4), o(0, los + h * 0.16), o(0, los + h * 0.3));
+  for (const dx of [-0.12, -0.04, 0.04, 0.12]) out.push(x(w * dx, los - h * 0.1));
+  for (const dx of [-0.2, 0, 0.2]) out.push(x(w * dx, los - h * 0.24));
+  out.push(x(-w * 0.38, los - h * 0.16), x(w * 0.38, los - h * 0.16), x(-w * 0.14, los - h * 0.42), x(w * 0.14, los - h * 0.42));
+  // routes: a post from the left, an out from the right, the back's swing
+  out.push(s('path', 'of-route', { d: `M${-w * 0.38} ${los - r} v${-h * 0.26} l${w * 0.14} ${-h * 0.16}` }));
+  out.push(s('path', 'of-route', { d: `M${w * 0.38} ${los - r} v${-h * 0.2} h${-w * 0.14}` }));
+  out.push(s('path', 'of-route of-run', { d: `M0 ${los + h * 0.3} q${w * 0.16} ${-h * 0.02} ${w * 0.22} ${-h * 0.3}` }));
+  return out;
+}
+
+/** The desk and its stack of plays, each sheet turned a little, lying on the top. */
+function desk(o = OFFICE): SVGElement[] {
+  const D = o.desk, P = o.sheets, t = D.top;
+  const front = pts([t[3]! as [number, number], t[2]! as [number, number], [t[2]![0]!, t[2]![1]! + D.edge], [t[3]![0]!, t[3]![1]! + D.edge]]);
+  return [
+    s('polygon', 'of-desk-shadow', { points: pts([[t[3]![0]! - 14, t[3]![1]! + D.edge], [o.w, t[2]![1]! + D.edge], [o.w, t[2]![1]! + D.edge + 60], [t[3]![0]! - 50, t[3]![1]! + D.edge + 60]]) }),
+    s('polygon', 'of-desk-top', { points: pts(t as unknown as [number, number][]) }),
+    s('polygon', 'of-desk-edge', { points: front }),
+    ...P.at.map(([x, y, turn]) => s('g', 'of-sheet-g', { transform: `translate(${x} ${y}) rotate(${turn}) skewX(${P.skew}) scale(1 ${P.squash})` }, playSheet(P.w, P.h))),
+  ];
+}
+
 export function officeBackdrop(): HTMLElement {
   const o = OFFICE;
   const scene = s('svg', 'office-scene', { viewBox: `0 0 ${o.w} ${o.h}`, preserveAspectRatio: 'none', focusable: 'false' }, [
     s('rect', 'of-sky', { x: 0, y: 0, width: o.w, height: o.h }),
     s('ellipse', 'of-sun', { cx: o.sun[0]!, cy: o.sun[1]!, rx: o.sun[2]!, ry: o.sun[3]! }),
     ...skyline(o),
+    ...stadium(o),
     s('rect', 'of-haze', { x: 0, y: o.corner.sill - 70, width: o.w, height: o.edge.sill - o.corner.sill + 70 }),
     s('polygon', 'of-glass', { points: pts([[0, o.edge.top], [o.corner.x, o.corner.top], [o.corner.x, o.corner.sill], [0, o.edge.sill]]) }),
     ...room(o),
+    ...desk(o),
   ]);
   const b = el('div', { className: 'title-backdrop office' }, [el('div', { className: 'office-frame' }, [scene as unknown as HTMLElement]), el('div', { className: 'title-shade office-shade' })]);
   b.setAttribute('aria-hidden', 'true');
