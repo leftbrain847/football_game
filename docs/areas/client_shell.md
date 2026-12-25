@@ -26,6 +26,7 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - `src/client/controls_side` (used by game_screen)
 
 ## Current state
+- The game is called Breaking Football ([name](../decisions/name.md)): title, app config, installed app. The app id, the first snapshot and the live file's name keep the old one; `demo/live.mjs` names the live file after the first snapshot.
 - The office TV shows a broadcast: `OFFICE_TV.look` (`'broadcast'`) is passed to the replay's `embed.look`, and `office.css` brightens the picture and scales its middle to fill the screen (`.office-tv-screen canvas`). The player's own field look is neither read nor changed by it.
 - The office TV (`src/client/office_tv.ts`, `OFFICE_TV`): hangs in the title screen's right wall at 5 reels over all shelves and loops their snaps on the 3D field through the replay's `embed`. Gotcha: it polls `isConnected` to stop when the menu goes; anything that re-renders the menu starts it again after `startMs`.
 - The title screen's backdrop is the corner office (`src/client/office.ts` + `office.css`, numbers in `OFFICE`; [decision](../decisions/title_office.md)); `stadium.ts` is now only the first-run intro's. Next: the TV in the right wall that loops saved reels once there are five clips.
