@@ -39,7 +39,7 @@ describe('where each button lives', () => {
       'hud-pause', 'hud-cam', 'hud-help-btn', 'PS.words.flip',
       // Prompts the game can't go on without.
       'help-close', 'sheet-done', 'thumbs-go', 'tab', 'play-card', 'chip', 'coach-suggest-pick', 'hurry-pick', 'try-opt', 'next',
-      'picker-act', 'def-action', 'W.play', 'W.again', "'Play again'", "'Menu'", "'Next ▸'", 'CONTROL_PLACES.reset', 'CONTROL_PLACES.done',
+      'picker-act', 'def-action', 'W.play', 'W.again', 'QUICK_REPLAY_WORDS.topButton', "'Play again'", "'Menu'", "'Next ▸'", 'CONTROL_PLACES.reset', 'CONTROL_PLACES.done',
       // Inside the pause menu or a sheet.
       'pm-tab', 'pm-watch', 'pm-str', 'm.name', 'pm-save', 'pm-act', 'W.reset', 'W.confirmNo', 'CONTROL_PLACES.place',
       'TEST_SETUP_COPY.open', 'skip-drill', 'W.skipAll', 'W.skipStay',

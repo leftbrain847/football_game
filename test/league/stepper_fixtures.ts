@@ -3,11 +3,16 @@
  * under XFL tries and a house rule, an adaptive league one season in (film, win probability, usage, learned rotation,
  * decision records) with house rules, and an adaptive game with injuries raised and rotation lowered so both happen.
  */
+import { vi } from 'vitest';
 import type { CustomRule, DeepPartial, GameConfig } from '../../engine/src';
 import { DEFAULT_LEAGUE_SIM_CONFIG, coachingOf, newSeason, newWorld, setRules, simYears, weekJobs, type GameContext, type GameJob, type GameSimConfig, type InjuryConfig, type LeagueSimConfig, type LeagueWorld } from '../../src/league';
 import type { FranchiseState } from '../../src/franchise';
 import { DEFAULT_AUDIBLE_CONFIG } from '../../src/league/adapt/audible';
 import { SMALL, smallFranchise } from './fixtures';
+
+// Every file that uses these builds a season first: about 13 s alone, up to 28 on a slow CI machine, so the usual 30 s
+// is no guard against a hang here. How fast the engine is has its own check (engine/test/speedBudget.test.ts).
+vi.setConfig({ testTimeout: 90_000 });
 
 /** A tiny league: 4 teams, 3 games, so one adaptive season is quick. */
 export const TINY: LeagueSimConfig = { ...SMALL, calendar: { ...SMALL.calendar, regularSeasonWeeks: 4 }, schedule: { ...SMALL.schedule, gamesPerSeason: 3, byeWindow: { first: 2, last: 3 } }, playoffs: { ...SMALL.playoffs, perConference: 2 } };
