@@ -229,7 +229,7 @@ import { loadThrowControl, saveThrowControl, throwControlPanel } from './throw_c
 import { mountThrowTuning } from './throw_tuning'; // TEMP-UAT
 import { mountCameraAdjust } from './camera_adjust';
 import { applyLosShift } from './los_shift';
-import { FREE_CAM_WORDS, freeCamHands } from './free_cam';
+import { freeCamHands } from './free_cam';
 import { overrideCamera, type CamAdjust } from '../../game/camera_adjust';
 import { drawCameraDial, drawHike, drawHoldDial, drawPadCalls, drawMarks, drawPlacing, drawStartRing, drawTrail } from './flick_draw';
 import { padPick, type PadDirection, type PadPlay } from '../../game/pad_plays';
@@ -4566,23 +4566,18 @@ export function runGame(
     sendSteer();
   }
 
-  // Watching (J, 2026-12-24): drag to look around, pinch or scroll to zoom, double tap for the TV view again
-  // (src/game/free_cam.ts). A tap after the whistle still goes on.
-  const watchTv = el('button', { className: 'watch-tv', text: FREE_CAM_WORDS.reset });
-  watchTv.type = 'button';
-  watchTv.hidden = true;
-  hud.pad.appendChild(watchTv);
+  // Watching (J, 2026-12-24): drag to look around, pinch or scroll to zoom, double tap (or 0) for the TV view again
+  // (src/game/free_cam.ts). A tap after the whistle still goes on. No button: only ❚❚ and the camera toggle live on
+  // the screen (src/game/hud_buttons.ts).
   const watchCam = freeCamHands(hud.pad, {
     enabled: () => watching && !hud.thumbsOpen,
     skip: onControl,
-    onChange: () => { watchTv.hidden = !watchCam.moved; },
     onTap: () => {
       if (!((stage.kind === 'result' || (stage.kind === 'theirs' && stage.step === 'result')) && endSeen())) return false;
       goOn();
       return true;
     },
   });
-  watchTv.addEventListener('click', () => watchCam.reset());
   hud.pad.addEventListener('pointerdown', down);
   hud.pad.addEventListener('pointermove', move);
   hud.pad.addEventListener('pointerup', up);

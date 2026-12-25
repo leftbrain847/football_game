@@ -1,7 +1,7 @@
 # Camera
 
 - **Free camera while watching** (J, 2026-12-24: "in watch mode (replay or live) I'd like to be able to zoom in and out and rotate the camera at ease"; `src/game/free_cam.ts`, `DEFAULT_FREE_CAM`). Watching only: the 3D replay, and a live game under Watch ▸. Never while you play a snap (the canvas is the controls' then) and never in a recorded video.
-  - **Hands:** one finger or the mouse drags the view round (0.3° a pixel) and up and down; two fingers or the wheel zoom (x0.25 to x16); + and − buttons in the replay; a double tap, the TV view button or 0 puts the TV shot back. Arrow keys turn and tilt.
+  - **Hands:** one finger or the mouse drags the view round (0.3° a pixel) and up and down; two fingers or the wheel zoom (x0.25 to x16); a double tap or 0 puts the TV shot back; the replay also has + and − and a TV view button (the game screen gets no new button: only ❚❚ and the camera toggle live there, J 2026-12-21). Arrow keys turn and tilt.
   - **What it is:** a turn, a tilt and a zoom over the shot the game's camera gives each frame, round that shot's look point. So it still follows the ball, and the TV shot is exactly as before until it is touched. Zoomed in, the look point rises to a player's middle. The camera stays over the grass (2° to 88° up, never under 0.35 m, 2.2 m to 160 m away).
   - **Changed with it:** while watching, a press no longer goes on after the whistle; a tap does (a drag there turns the view instead). Enter and Space go on as before.
   - **Not done:** following a chosen player, and a scrub bar (animation is stepped forward only, so going back needs more than a slider).
