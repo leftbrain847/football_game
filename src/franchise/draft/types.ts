@@ -59,4 +59,9 @@ export interface DraftState {
    * him (talent and role), the way a depth chart scores him. Absent: a man is his scouted overall.
    */
   usagePoints?: Record<TeamId, Record<PlayerId, number>>;
+  /**
+   * The most `usagePoints` move a prospect's price on a board, either way (overall points; a price doubles every
+   * `doublingPoints`). His role on the roster and the cut after the draft read the points as they are. Absent: no limit.
+   */
+  usagePointsMax?: number;
 }

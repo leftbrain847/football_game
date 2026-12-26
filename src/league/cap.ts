@@ -15,7 +15,7 @@ import {
 } from '../franchise/contracts';
 import { pinTable } from '../franchise/pins';
 import { ageOf, overall } from '../franchise/player';
-import type { FranchiseState, PlayerId, TeamId } from '../franchise/types';
+import type { FranchiseState, Player, PlayerId, TeamId } from '../franchise/types';
 import type { TradeSides } from '../franchise/trade';
 import type { TxKind, Transaction } from './transactions';
 
@@ -64,8 +64,9 @@ export function settle(before: FranchiseState, after: FranchiseState, year: numb
 /**
  * Deals that ended before `year`: each team, best first, keeps the players it values (percentile ≥ `resignPct`, age ≤
  * `resignMaxAge`) at their market value while it stays `resignRoom` under the cap; the rest walk into free agency.
+ * `worth`: what the market prices a man by; `worthTo`: each team's own worth for its men (`UsageConfig.oneWorth`).
  */
-export function expireContracts(state: FranchiseState, year: number, cfg: ContractConfig = DEFAULT_CONTRACT_CONFIG, worth?: WorthFn): { state: FranchiseState; moves: Transaction[] } {
+export function expireContracts(state: FranchiseState, year: number, cfg: ContractConfig = DEFAULT_CONTRACT_CONFIG, worth?: WorthFn, worthTo?: (t: TeamId, p: Player) => number): { state: FranchiseState; moves: Transaction[] } {
   const market = marketOf(state, worth), players = { ...state.players }, rosters: FranchiseState['rosters'] = {};
   const moves: Transaction[] = [];
   const s0: FranchiseState = { ...state, players };
@@ -76,10 +77,12 @@ export function expireContracts(state: FranchiseState, year: number, cfg: Contra
     // Room from the deals that carry on.
     let room = cfg.cap * (1 - cfg.resignRoom) - payroll({ ...s0, rosters: { ...state.rosters, [t]: { ...r, active: r.active.filter((id) => !ending.includes(id)), practice: r.practice.filter((id) => !ending.includes(id)), reserve: r.reserve.filter((id) => !ending.includes(id)) } } }, t, year);
     const practice = new Set(r.practice);
-    const value = worth ?? overall;
+    // One worth (`worthTo`): the team's own worth for him orders its list and places him in the market; his price is the market's.
+    const value = worthTo ? (p: Player): number => worthTo(t, p) : worth ?? overall;
+    const mine: typeof market = worthTo ? Object.assign({ ...market }, { worth: (p: Parameters<WorthFn>[0]) => worthTo(t, p as Player) }) : market;
     const order = [...ending].sort((a, b) => value(players[b]!) - value(players[a]!) || (a < b ? -1 : 1));
     for (const id of order) {
-      const p = players[id]!, pct = percentileOf(market, p);
+      const p = players[id]!, pct = percentileOf(mine, p);
       if (!practice.has(id) && pct >= cfg.resignPct && ageOf(p, year) <= cfg.resignMaxAge) {
         const c = veteranContract(p, year, market, state.seed, cfg);
         if (capHit(c, year) <= room) {

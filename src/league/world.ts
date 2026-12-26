@@ -24,6 +24,7 @@ import { capCuts, expireContracts, settle, tradeFits, type Step } from './cap';
 import { addToLedger, emptyLedger, injuryMoves, openingCharts, withMoves, type Ledger, type Transaction } from './transactions';
 import { DEFAULT_ADAPT_CONFIG, adaptOffseason, newAdaptState, type AdaptConfig, type AdaptState, type PracticeMemo } from './adapt/learn';
 import type { TeamId } from '../franchise/types';
+import type { Position } from '../franchise/positions';
 import type { DraftPick } from '../franchise/draft';
 import { DEFAULT_TRADE_CONFIG } from '../franchise/trade';
 import type { DraftFeed, HeightPrefs, UsageAdvice } from './offseason';
@@ -107,6 +108,25 @@ export function weekStep(w: LeagueWorld, cfg: Pick<LeagueSimConfig, 'inSeason'> 
   return (s) => inSeasonDepth(input, s, ucfg);
 }
 
+/**
+ * Each team's film points for every prospect in `pool` and for its own men (active and practice squad), as the draft
+ * carries them (`DraftState.usagePoints`, `UsageConfig.oneWorth`): `attrPoints` at the man's own position, the number
+ * re-signing, free agency and trades read too; zeros left out. A board prices a prospect by them (held to
+ * `oneWorth.maxDraftPoints`) and reads his role by them; the cut after the draft keeps by them.
+ */
+export function draftPoints(model: UsageModel, s: FranchiseState, pool: readonly PlayerId[]): Record<TeamId, Record<PlayerId, number>> {
+  return Object.fromEntries(s.league.teams.map((t) => {
+    const out: Record<PlayerId, number> = {};
+    for (const id of [...pool, ...(s.rosters[t.id]?.active ?? []), ...(s.rosters[t.id]?.practice ?? [])]) {
+      const p = s.players[id];
+      if (!p) continue;
+      const v = model.attrPoints(t.id, p.position, p);
+      if (v) out[id] = v;
+    }
+    return [t.id, out];
+  }));
+}
+
 /** The offseason after `season`, from the season's final state to the next season's opening day. */
 export function offseason(w: LeagueWorld, season: LeagueSeason, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, fcfg: FranchiseConfig = DEFAULT_FRANCHISE_CONFIG, acfg: AdaptConfig = DEFAULT_ADAPT_CONFIG, model?: UsageModel, draft: DraftFeed = {}): { world: LeagueWorld; moves: SeasonSummary['moves']; usageMoves?: UsageMove[] } {
   // An adaptive league's staffs value the bodies their film says win (this season's film included).
@@ -151,10 +171,10 @@ export function offseason(w: LeagueWorld, season: LeagueSeason, cfg: LeagueSimCo
     posPoints: (t, pos) => model.cfg.value.faPoints * (model.weights(t)[pos] / prior[pos] - 1),
     targets: model.targets(),
     positionWeight: model.leagueWeights(),
-    ...(one ? { sizePoints: (t, p) => model.sizePoints(t, p.position, p) } : {}),
+    ...(one ? { worthTo: (t: TeamId, p: Player) => model.worthTo(t, p), points: (t: TeamId, p: Player, pos: Position) => model.attrPoints(t, pos, p) } : {}),
     ...(heights ? { heightPref: (t, p) => heights.prefs[t]?.[heightKeyAt(p.position, p.heightIn, heights.binIn)] ?? 0 } : {}),
   } : undefined;
-  if (C) { const e = expireContracts(f, year, C, advice?.worth); f = e.state; moves.push(...e.moves); }
+  if (C) { const e = expireContracts(f, year, C, advice?.worth, advice?.worthTo); f = e.state; moves.push(...e.moves); }
   // Worst record first (ties by the season's tiebreakers, reversed); the champion picks last.
   const ranked = rankTeams(f, season, f.league.teams.map((t) => t.id));
   const order = [...ranked].reverse();
@@ -162,12 +182,7 @@ export function offseason(w: LeagueWorld, season: LeagueSeason, cfg: LeagueSimCo
   const posPrefs = advice && model ? Object.fromEntries(f.league.teams.map((t) => [t.id, model.posPrefs(t.id)])) : undefined;
   // Which ratings the film says produce at each position, past overall (src/league/usage, `ratings`): none when off.
   const ratingPrefs = advice && model && model.seasons > 0 && model.cfg.ratings.enabled && !one ? Object.fromEntries(f.league.teams.map((t) => [t.id, model.ratingPrefs(t.id)])) : undefined;
-  // Each team's points for every prospect and for its own men (a board reads a prospect's role against them).
-  const points = one && model ? (s: FranchiseState, pool: readonly PlayerId[]): Record<TeamId, Record<PlayerId, number>> => Object.fromEntries(s.league.teams.map((t) => {
-    const out: Record<PlayerId, number> = {};
-    for (const id of [...pool, ...(s.rosters[t.id]?.active ?? [])]) { const p = s.players[id]; if (!p) continue; const v = Math.round(model.attrPoints(t.id, p.position, p) * 1000) / 1000; if (v) out[id] = v; }
-    return [t.id, out];
-  })) : undefined;
+  const points = one && model ? { of: (s: FranchiseState, pool: readonly PlayerId[]) => draftPoints(model, s, pool), max: model.cfg.oneWorth.maxDraftPoints } : undefined;
   f = step(f, runDraft(f, order, prefs, cfg.game.weightBinLb, posPrefs, draft, ratingPrefs, heights, points), 'draft');
   // Everyone else aged a year already: a player with no experience drafted this year is a rookie from this class.
   const drafted = Object.values(f.players).filter((p) => p.experience === 0 && p.draft?.year === season.year).length;

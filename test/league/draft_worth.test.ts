@@ -4,28 +4,31 @@
  * free agency, the number a depth chart adds, instead of a few percent on his value. Ships off (its re-pin turns it on).
  */
 import { describe, expect, it } from 'vitest';
-import { type FranchiseState, type Player, type PlayerId, type TeamId } from '../../src/franchise';
-import { boardsFor, draftOf, startDraft, withUsagePoints } from '../../src/franchise/draft';
+import { NEXT_ALL_ON } from '../../engine/src';
+import { generateFranchise, type FranchiseState, type Player, type PlayerId, type TeamId } from '../../src/franchise';
+import { boardsFor, draftOf, finishDraft, simRest, startDraft, withUsagePoints } from '../../src/franchise/draft';
 import { slotScore } from '../../src/franchise/generate';
-import { DEFAULT_TRADE_CONFIG } from '../../src/franchise/trade';
-import { freeAgency, runDraft } from '../../src/league/offseason';
+import { DEFAULT_CONTRACT_CONFIG } from '../../src/franchise/contracts';
+import type { Position } from '../../src/franchise/positions';
+import { DEFAULT_TRADE_CONFIG, DEFAULT_TRADE_MODELS, perceive, tradeContext } from '../../src/franchise/trade';
+import { expireContracts } from '../../src/league/cap';
+import { newWorld, simYear, type LeagueSimConfig } from '../../src/league';
+import { freeAgency, runDraft, tradeModelsOf } from '../../src/league/offseason';
 import { DEFAULT_USAGE_CONFIG, type UsageConfig } from '../../src/league/usage/config';
 import { usageScore } from '../../src/league/usage/depth';
-import { usageModel, type UsageModel } from '../../src/league/usage/model';
+import { usageModel } from '../../src/league/usage/model';
+import { draftPoints, usageModelOf } from '../../src/league/world';
 import { SMALL, smallFranchise } from './fixtures';
 import { GIVEN_EPA, givenFilmYear, tallWinsFilm } from './height_measure';
 
 const HEIGHTS_ON: UsageConfig = { ...DEFAULT_USAGE_CONFIG, heights: { ...DEFAULT_USAGE_CONFIG.heights, enabled: true } };
+const ONE: UsageConfig = { ...HEIGHTS_ON, oneWorth: { ...DEFAULT_USAGE_CONFIG.oneWorth, enabled: true } };
 const mean = (xs: number[]): number => xs.reduce((a, b) => a + b, 0) / Math.max(1, xs.length);
-/** Each team's film points for the pool's prospects and its own men, as the offseason hands them to the draft. */
-const pointsFrom = (model: UsageModel) => (s: FranchiseState, pool: readonly PlayerId[]): Record<TeamId, Record<PlayerId, number>> =>
-  Object.fromEntries(s.league.teams.map((t) => [t.id, Object.fromEntries([...pool, ...s.rosters[t.id]!.active].map((id): [PlayerId, number] => [id, model.attrPoints(t.id, s.players[id]!.position, s.players[id]!)]).filter(([, v]) => v))]));
-
 describe('one worth', () => {
   const f0 = smallFranchise(31), team = f0.league.teams[0]!.id;
 
   it('ships off', () => {
-    expect(DEFAULT_USAGE_CONFIG.oneWorth.enabled).toBe(false);
+    expect(DEFAULT_USAGE_CONFIG.oneWorth).toEqual({ enabled: false, maxDraftPoints: 7 });
   });
 
   it('the points are the ones a depth chart adds: weight bin, height bin and attributes, on his rating', () => {
@@ -34,7 +37,6 @@ describe('one worth', () => {
     const pts = model.attrPoints(team, 'WR', wr);
     expect(pts).toBe(model.bodyPoints(team, 'WR', wr.weightLb) + model.heightPoints(team, 'WR', wr.heightIn) + model.ratingPoints(team, 'WR', wr));
     expect(pts).toBeGreaterThan(5);
-    expect(model.sizePoints(team, 'WR', wr)).toBe(model.bodyPoints(team, 'WR', wr.weightLb) + model.heightPoints(team, 'WR', wr.heightIn));
     expect(usageScore(model, team, wr, 'X')).toBe(slotScore('X', wr) + pts);
   });
 
@@ -66,7 +68,7 @@ describe('one worth', () => {
       const cut = cls(plain).map((p) => p.heightIn).sort((a, b) => a - b)[Math.floor(cls(plain).length / 2)]!;
       const model = usageModel(tallWinsFilm(cut, undefined, GIVEN_EPA), {}, HEIGHTS_ON);
       const mult = runDraft(at, order, undefined, 10, undefined, {}, undefined, { prefs: Object.fromEntries(order.map((t) => [t, model.heightPrefs(t)])), binIn: HEIGHTS_ON.heights.binIn });
-      const one = runDraft(at, order, undefined, 10, undefined, {}, undefined, undefined, pointsFrom(model));
+      const one = runDraft(at, order, undefined, 10, undefined, {}, undefined, undefined, { of: (s, pool) => draftPoints(model, s, pool), max: DEFAULT_USAGE_CONFIG.oneWorth.maxDraftPoints });
       const last = Math.max(...Object.values(plain.players).map((p) => (!f.players[p.id] && p.draft?.pick) || 0)) + 1;
       const slot = (p: Player): number => (p.draft && p.draft.round > 0 ? p.draft.pick : last);
       // How much later the short receivers go than the tall ones, and the drafted receivers' mean height.
@@ -78,9 +80,9 @@ describe('one worth', () => {
       gapPlain += gap(plain) / 4; gapMult += gap(mult) / 4; gapOne += gap(one) / 4;
       inPlain += tall(plain) / 4; inMult += tall(mult) / 4; inOne += tall(one) / 4;
     }
-    // Measured (2026-12-26): short receivers go 4.6 picks later than tall ones with no film, 5.6 with the multiplier
-    // (+1.1) and 27.1 with points (+22.5); the first three receivers taken are 73.75, 73.75 and 74.92 in; all drafted
-    // receivers 73.41, 73.56 and 73.66 in.
+    // Measured (2026-12-27): short receivers go 4.6 picks later than tall ones with no film, 5.6 with the multiplier
+    // (+1.1) and 27.4 with points (+22.9; the film's 8.4 points priced at the board's 7); the first three receivers
+    // taken are 73.75, 73.75 and 74.92 in; all drafted receivers 73.41, 73.56 and 73.76 in.
     expect(gapMult - gapPlain).toBeLessThan(3);
     expect(gapOne - gapPlain).toBeGreaterThan(15);
     expect(gapOne - gapPlain).toBeGreaterThan(5 * Math.max(1, gapMult - gapPlain));
@@ -89,18 +91,107 @@ describe('one worth', () => {
     expect(inOne).toBeGreaterThan(inMult);
   });
 
-  it('free agency: a team signs the size its film backs, by the points in full', () => {
+  it('worth: the market reads his size too, at the league\'s trust; a team\'s own worth at its own; off, as before', () => {
+    const film = tallWinsFilm(74, undefined, GIVEN_EPA);
+    const off = usageModel(film, { trust: { [team]: 0.5 } }, HEIGHTS_ON), on = usageModel(film, { trust: { [team]: 0.5 } }, ONE);
+    const wr = { ...Object.values(f0.players).find((p) => p.position === 'WR')!, id: 'nobody' };
+    const tall = { ...wr, heightIn: 78 }, short = { ...wr, heightIn: 70 };
+    // Off: height is not in a man's worth, and a team's worth is the market's.
+    expect(off.worth(tall)).toBe(off.worth(short));
+    expect(off.worthTo(team, tall)).toBe(off.worth(tall));
+    // On: his overall plus the points for him, the league's (trust 1) for a market and the team's for the team.
+    expect(on.worth(tall)).toBe(slotScore('X', tall) + on.attrPoints(null, 'WR', tall));
+    expect(on.worthTo(team, tall)).toBe(slotScore('X', tall) + on.attrPoints(team, 'WR', tall));
+    expect(on.worth(tall) - on.worth(short)).toBeGreaterThan(10);
+    expect(on.attrPoints(team, 'WR', tall)).toBeCloseTo(on.attrPoints(null, 'WR', tall) / 2, 2);
+  });
+
+  it('one number: the depth chart, the draft and its cut, re-signing, free agency and the trade model read the same points for a man', () => {
+    const model = usageModel(tallWinsFilm(74, undefined, GIVEN_EPA), { trust: { [team]: 0.8 } }, ONE);
+    const id = f0.rosters[team]!.active.find((x) => f0.players[x]!.position === 'WR')!;
+    const f = { ...f0, players: { ...f0.players, [id]: { ...f0.players[id]!, heightIn: 78 } } }, p = f.players[id]!;
+    const pts = model.attrPoints(team, 'WR', p);
+    expect(pts).toBeGreaterThan(4);
+    // Depth chart.
+    expect(usageScore(model, team, p, 'X')).toBe(slotScore('X', p) + model.prodPoints(id, 'X', p) + pts);
+    // The draft (the board's role read) and the cut after it.
+    expect(draftPoints(model, f, [])[team]![id]).toBe(pts);
+    // Re-signing and free agency (`worthTo`), with his production.
+    expect(model.worthTo(team, p)).toBe(slotScore('X', p) + pts);
+    // The trade model's read of him.
+    const advice = { worth: model.worth, worthTo: (t: TeamId, q: Player) => model.worthTo(t, q), points: (t: TeamId, q: Player, pos: Position) => model.attrPoints(t, pos, q) };
+    const plain = perceive(tradeContext(f), team, id).current, read = perceive(tradeContext(f, DEFAULT_TRADE_CONFIG, tradeModelsOf(advice)), team, id).current;
+    expect(read - plain).toBeCloseTo(pts, 9);
+    expect(tradeModelsOf({ worth: model.worth })).toBe(DEFAULT_TRADE_MODELS);
+    // Worked out once: asked again, the same parts are looked up (the model keeps them for its life).
+    expect(model.attrPoints(team, 'WR', p)).toBe(pts);
+  });
+
+  it('re-signing: a team keeps the man its film backs, by its own worth for him, at the market\'s price', () => {
+    const year = f0.clock.year + 1, model = usageModel(tallWinsFilm(74, undefined, GIVEN_EPA), {}, ONE);
+    const wrs = f0.rosters[team]!.active.filter((x) => f0.players[x]!.position === 'WR');
+    // Every deal over; every receiver short but one tall one at a time.
+    const world = (tallId: PlayerId): FranchiseState => ({ ...f0, players: Object.fromEntries(Object.entries(f0.players).map(([x, q]) => [x, { ...q, contract: null, ...(q.position === 'WR' ? { heightIn: x === tallId ? 78 : 73 } : {}) }])) as FranchiseState['players'] });
+    const kept = (f: FranchiseState, to?: (t: TeamId, q: Player) => number): Set<PlayerId> => new Set(expireContracts(f, year, DEFAULT_CONTRACT_CONFIG, usageModel(undefined).worth, to).moves.filter((m) => m.kind === 'resign' && m.team === team).map((m) => m.player));
+    // Some receiver the team lets walk on his ratings is kept when its film backs his height.
+    const saved = wrs.filter((x) => !kept(world(x)).has(x) && kept(world(x), (t, q) => model.worthTo(t, q)).has(x));
+    expect(saved.length).toBeGreaterThan(0);
+    // Without `worthTo` nothing reads the film: the same men are kept whoever is tall.
+    expect(kept(world(wrs[0]!))).toEqual(kept(world(wrs[1]!)));
+  });
+
+  it('free agency: a team signs the size the film backs, through that worth', () => {
     const wrs = f0.rosters[team]!.active.filter((id) => f0.players[id]!.position === 'WR').sort();
     const [a, b] = wrs as [PlayerId, PlayerId];
     // Two free receivers the same but for height; one team a receiver short.
-    const twin: Player = { ...f0.players[a]!, id: 'twin', heightIn: 90 }, short: Player = { ...f0.players[a]!, heightIn: 70 };
+    const twin: Player = { ...f0.players[a]!, id: 'twin', heightIn: 78 }, short: Player = { ...f0.players[a]!, heightIn: 70 };
     const r = f0.rosters[team]!;
     const f: FranchiseState = { ...f0, players: { ...f0.players, [a]: short, twin }, rosters: { ...f0.rosters, [team]: { ...r, active: r.active.filter((id) => id !== a && id !== b) } } };
     const cfg = { ...SMALL, contracts: undefined } as typeof SMALL;
-    const advice = (pts: number) => ({ worth: (p: Pick<Player, 'position' | 'ratings' | 'heightIn' | 'weightLb'>) => usageModel(undefined).worth(p), sizePoints: (_t: TeamId, p: Pick<Player, 'heightIn'>) => (p.heightIn >= 88 ? pts : 0) });
     const signedFirst = (s: FranchiseState): PlayerId => s.rosters[team]!.active.filter((id) => !f.rosters[team]!.active.includes(id))[0]!;
-    expect(signedFirst(freeAgency(f, [team], cfg, undefined, undefined, 30, advice(1)))).toBe('twin');
-    expect(signedFirst(freeAgency(f, [team], cfg, undefined, undefined, 30, advice(-1)))).toBe(a);
+    const worthOf = (cut: number, epa: number) => ({ worth: usageModel(tallWinsFilm(cut, undefined, epa), {}, { ...HEIGHTS_ON, oneWorth: { ...DEFAULT_USAGE_CONFIG.oneWorth, enabled: true } }).worth });
+    expect(signedFirst(freeAgency(f, [team], cfg, undefined, undefined, 30, worthOf(74, GIVEN_EPA)))).toBe('twin');
+    // Film that says the short win (every height under 200 in "wins" is no verdict; so: tall lose).
+    expect(signedFirst(freeAgency(f, [team], cfg, undefined, undefined, 30, worthOf(74, -GIVEN_EPA)))).toBe(a);
+  });
+
+  it('the draft carries each team\'s points for the class and its own men; a board\'s price moves by at most maxDraftPoints (twice or half)', () => {
+    const open = startDraft(f0, 'rookie'), pool = draftOf(open)!.pool;
+    // Film far past the caps: 10 points of height either way.
+    const model = usageModel(tallWinsFilm(74, undefined, 0.6), {}, ONE), pts = draftPoints(model, open, pool);
+    const wrs = pool.filter((id) => open.players[id]!.position === 'WR');
+    const tall = wrs.find((id) => open.players[id]!.heightIn >= 76)!, short = wrs.find((id) => open.players[id]!.heightIn < 72)!;
+    expect(pts[team]![tall]).toBe(model.attrPoints(team, 'WR', open.players[tall]!));
+    expect(pts[team]![tall]).toBeGreaterThan(7);
+    expect(pts[team]![short]).toBeLessThan(-7);
+    // Its own receivers too (the role a board reads, the cut), and nobody else's.
+    const mine = f0.rosters[team]!.active.filter((id) => f0.players[id]!.position === 'WR');
+    expect(mine.every((id) => pts[team]![id] !== undefined)).toBe(true);
+    expect(f0.rosters[f0.league.teams[1]!.id]!.active.some((id) => pts[team]![id] !== undefined)).toBe(false);
+    // On the board the price is held to twice and half.
+    const value = (s: FranchiseState, id: PlayerId): number => boardsFor(s, draftOf(s)!).teams[team]!.byPos.WR.find((x) => x.id === id)!.value;
+    const capped = withUsagePoints(open, pts, DEFAULT_USAGE_CONFIG.oneWorth.maxDraftPoints), free = withUsagePoints(open, pts);
+    expect(draftOf(capped)!.usagePointsMax).toBe(7);
+    expect(value(capped, tall)).toBeCloseTo(value(open, tall) * 2, 6);
+    expect(value(capped, short)).toBeCloseTo(value(open, short) / 2, 6);
+    expect(value(free, tall)).toBeGreaterThan(value(open, tall) * 2.2);
+  });
+
+  it('the cut after the draft keeps by the same worth: a film-backed man is not drafted for and then cut', () => {
+    // Full rosters: the picks put each team over the limit, so `finishDraft` cuts down.
+    const done = simRest(startDraft(f0, 'rookie')), d = draftOf(done)!, plain = finishDraft(done);
+    const had = [...f0.rosters[team]!.active, ...d.picks.filter((p) => p.teamId === team).map((p) => p.playerId)];
+    const cutOf = (s: FranchiseState): PlayerId[] => had.filter((id) => !s.rosters[team]!.active.includes(id));
+    const victim = cutOf(plain)[0]!;
+    expect(victim).toBeDefined();
+    // The same picks; the team's film gives the man it would cut first 40 points.
+    const backed = finishDraft(withUsagePoints(done, { [team]: { [victim]: 40 } }));
+    expect(backed.rosters[team]!.active).toContain(victim);
+    expect(cutOf(backed).length).toBe(cutOf(plain).length);
+    // Another team's points are not this team's, and no points is the plain cut.
+    const other = f0.league.teams[1]!.id;
+    expect(finishDraft(withUsagePoints(done, { [other]: { [victim]: 40 } })).rosters[team]).toEqual(plain.rosters[team]);
+    expect(finishDraft(withUsagePoints(done, {})).rosters).toEqual(plain.rosters);
   });
 });
 
@@ -115,13 +206,53 @@ describe('a league drafts for what its film says wins', () => {
     try { one = givenFilmYear(true); } finally { DEFAULT_USAGE_CONFIG.oneWorth.enabled = false; }
     // The class is the same either way.
     expect(one.classIn).toBe(mult.classIn);
-    // Mean overall pick, measured (2026-12-26): tall 41.3 / 39 / 6.8, short 13 / 20.7 / 39 (off / multipliers / one
-    // worth); receivers taken in rounds 1-3: 72, 72, 74 in. Seeds 12-14 go the same way, by less (the decision file).
+    // Mean overall pick, measured (2026-12-27): tall 41.3 / 39 / 10.5, short 13 / 20.7 / 44 (off / multipliers / one
+    // worth); receivers taken in rounds 1-3: 72, 72, 74.5 in. Seeds 12-14 are in the decision file.
     expect(one.tallPick).toBeLessThan(mult.tallPick - 10);
     expect(one.shortPick).toBeGreaterThan(mult.shortPick + 10);
     const lead = (y: typeof off): number => y.shortPick - y.tallPick;
     expect(lead(one) - lead(off)).toBeGreaterThan(3 * (lead(mult) - lead(off)));
     expect(one.earlyIn).toBeGreaterThan(mult.earlyIn + 1);
     expect(one.startersIn).toBeGreaterThan(off.startersIn);
+  });
+});
+
+/**
+ * The measurement behind the board's cap (`LONG=1` only; nothing asserted beyond film existing: the numbers are the
+ * report, in docs/decisions/every_attribute_evaluated.md). An adaptive league of ordinary bodies with every switch and
+ * the noise bars on (`MINZ`, default 2.5; `BARS=0`: the film folded as shipped) plays `YEARS` seasons (default 4; `TEAMS` 8, 16 or 32; `SEED`; 2-minute
+ * quarters); after each, what every staff's film gives every prospect of a fresh draft class (`attrPoints`): the
+ * spread, the share at a cap, and the value multipliers a board would make of it.
+ */
+describe.skipIf(!process.env.LONG)('measured: the points a draft class gets from a league\'s own film', () => {
+  it('prints a line a season', { timeout: 3_600_000 }, () => {
+    const n = Number(process.env.TEAMS ?? 8), years = Number(process.env.YEARS ?? 4), seed = Number(process.env.SEED ?? 11), z = Number(process.env.MINZ ?? 2.5);
+    const C = DEFAULT_USAGE_CONFIG, shipped = structuredClone(C);
+    // `BARS=0`: the film folded as shipped today (no height bins, weight bins by snaps, no bar on the regression).
+    if (process.env.BARS === '0') Object.assign(C, structuredClone({ ...shipped, oneWorth: { ...shipped.oneWorth, enabled: true } }));
+    else Object.assign(C, structuredClone({ ...shipped, oneWorth: { ...shipped.oneWorth, enabled: true }, heights: { ...shipped.heights, enabled: true, minZ: z }, ratings: { ...shipped.ratings, minZ: z, measures: { ...shipped.ratings.measures, enabled: true } }, bodies: { ...shipped.bodies, byPlayers: { ...shipped.bodies.byPlayers, enabled: true, minZ: z } } }));
+    try {
+      const cfg: LeagueSimConfig = { ...SMALL, game: { ...SMALL.game, engine: { ...NEXT_ALL_ON, clock: { quarterSeconds: 120 } } } };
+      const D = DEFAULT_TRADE_CONFIG.player.doublingPoints, r2 = (x: number): number => Math.round(x * 100) / 100, mult = (x: number): number => r2(2 ** (x / D));
+      let w = newWorld(generateFranchise(seed, { league: { conferences: 1, divisionsPerConference: 2, teamsPerDivision: n / 2 } }), { adaptive: true });
+      for (let y = 1; y <= years; y++) {
+        w = simYear(w, cfg);
+        const model = usageModelOf(w), open = startDraft(w.franchise, 'rookie'), pool = draftOf(open)!.pool.map((id) => open.players[id]!);
+        const all: number[] = [], per: Record<string, number> = {};
+        let capped = 0, nonzero = 0;
+        for (const t of w.franchise.league.teams) for (const p of pool) {
+          const b = model.bodyPoints(t.id, p.position, p.weightLb), h = model.heightPoints(t.id, p.position, p.heightIn), r = model.ratingPoints(t.id, p.position, p), v = b + h + r;
+          all.push(v);
+          if (v) { nonzero++; per[p.position] = Math.max(per[p.position] ?? 0, Math.abs(v)); }
+          if (Math.abs(b) >= C.bodies.maxPoints || Math.abs(h) >= C.heights.maxPoints || Math.abs(r) >= C.ratings.maxPoints) capped++;
+        }
+        all.sort((a, b) => a - b);
+        const q = (f: number): number => all[Math.min(all.length - 1, Math.floor(f * all.length))]!;
+        expect(model.seasons).toBeGreaterThan(0);
+        console.log(`POINTS teams=${n} seed=${seed} ${process.env.BARS === '0' ? 'as shipped' : `minZ=${z}`} season=${y} ${JSON.stringify({ prospects: pool.length, pairs: all.length, nonzero: r2(nonzero / all.length), atCap: r2(capped / all.length), min: r2(all[0]!), p1: r2(q(0.01)), p5: r2(q(0.05)), p50: r2(q(0.5)), p95: r2(q(0.95)), p99: r2(q(0.99)), max: r2(all[all.length - 1]!), over7: r2(all.filter((v) => Math.abs(v) > D).length / all.length), multP5: mult(q(0.05)), multP95: mult(q(0.95)), multMin: mult(all[0]!), multMax: mult(all[all.length - 1]!), byPos: Object.fromEntries(Object.entries(per).map(([k, v]) => [k, r2(v)])) })}`);
+      }
+    } finally {
+      Object.assign(C, shipped);
+    }
   });
 });

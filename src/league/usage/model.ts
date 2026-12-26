@@ -89,18 +89,25 @@ export interface UsageModel {
    */
   ratingValues(pos: Position): [AttributeKey, number][];
   /**
-   * Overall points the film gives a man's size at a position: his weight bin's and his height bin's (`bodyPoints` +
-   * `heightPoints`), added to `from` in that order.
+   * Overall points the film gives the man himself at a position, past his overall: his weight bin's, his height bin's
+   * and his attributes' (`bodyPoints`, `heightPoints`, `ratingPoints`), added to `from` in that order. The one number
+   * every roster decision adds to his rating: a depth chart (with his own production) and, with
+   * `UsageConfig.oneWorth`, the draft, the cut after it, re-signing, free agency and trades (`worthTo`). `team` null:
+   * the league's read (trust 1). Worked out once per team, position and man and kept for the model's life (a model
+   * is one fold of the film: new film, new model).
    */
-  sizePoints(team: TeamId, pos: Position, p: Pick<Player, 'heightIn' | 'weightLb'>, from?: number): number;
+  attrPoints(team: TeamId | null, pos: Position, p: Evaluated, from?: number): number;
   /**
-   * Overall points the film gives the man himself at a position, past his overall: his size's (`sizePoints`) and his
-   * attributes' (`ratingPoints`), added to `from` in that order. The one number a depth chart adds to his rating
-   * (with his own production), and, with `UsageConfig.oneWorth`, the draft and free agency too.
+   * His overall plus his production at the slot he played most (overall points), plus his attributes' points at the
+   * league's trust: what a market, which has no one staff, prices him by. With `UsageConfig.oneWorth`, his size's
+   * too: `worthTo(null, p)`.
    */
-  attrPoints(team: TeamId, pos: Position, p: Evaluated, from?: number): number;
-  /** His overall plus his production at the slot he played most (overall points). */
   worth(p: Pick<Player, 'position'> & Evaluated & { id?: PlayerId }): number;
+  /**
+   * With `UsageConfig.oneWorth`: a team's own worth for a man, his overall plus `attrPoints(team, …)` at his position
+   * plus his production. `team` null: the league's. Switched off it is `worth`, whatever the team.
+   */
+  worthTo(team: TeamId | null, p: Pick<Player, 'position'> & Evaluated & { id?: PlayerId }): number;
 }
 
 /** A board's lean on ratings at a position (see `UsageModel.ratingPrefs`). */
@@ -211,19 +218,21 @@ export function usageModel(state: UsageState | null | undefined, o: { trust?: Re
   const byPlayers = cfg.bodies.byPlayers.enabled;
   const bodyLines = byPlayers && s ? Object.fromEntries(Object.entries(s.bodies).filter(([, b]) => b.length === HEIGHT_LINE)) : s?.bodies;
   const bodyLine = (pos: Position, weightLb: number): HeightLine => binLine(bodyLines, pos, weightLb, cfg.bodies.binLb);
-  const bodyPoints = (team: TeamId, pos: Position, weightLb: number): number => {
+  // `team` null: the league's read (trust 1), as `ratingPoints`.
+  const trustOf = (team: TeamId | null): number => (team === null ? 1 : trust(team));
+  const bodyPoints = (team: TeamId | null, pos: Position, weightLb: number): number => {
     const [w, e] = bodyLine(pos, weightLb);
     if (w <= 0) return 0;
-    if (byPlayers) { const v = binMean(bodyLine(pos, weightLb), cfg.bodies.byPlayers); return v ? r3(clamp(perEpa(pos, cfg.bodies.pointsPerEpa) * clamp(trust(team), 0, 2) * v, -cfg.bodies.maxPoints, cfg.bodies.maxPoints)) : 0; }
-    return r3(clamp((perEpa(pos, cfg.bodies.pointsPerEpa) * clamp(trust(team), 0, 2) * (e / 100)) / (w + cfg.bodies.priorSnaps), -cfg.bodies.maxPoints, cfg.bodies.maxPoints));
+    if (byPlayers) { const v = binMean(bodyLine(pos, weightLb), cfg.bodies.byPlayers); return v ? r3(clamp(perEpa(pos, cfg.bodies.pointsPerEpa) * clamp(trustOf(team), 0, 2) * v, -cfg.bodies.maxPoints, cfg.bodies.maxPoints)) : 0; }
+    return r3(clamp((perEpa(pos, cfg.bodies.pointsPerEpa) * clamp(trustOf(team), 0, 2) * (e / 100)) / (w + cfg.bodies.priorSnaps), -cfg.bodies.maxPoints, cfg.bodies.maxPoints));
   };
   // Lines without their men (kept before they were counted) are not read: they start over at the next fold.
   const heightLines = cfg.heights.enabled ? s?.heights : undefined, heightFilm = !!heightLines && Object.values(heightLines).some((b) => b.length === HEIGHT_LINE);
   const heightLine = (pos: Position, heightIn: number): HeightLine => binLine(heightFilm ? heightLines : undefined, pos, heightIn, cfg.heights.binIn);
-  const heightPoints = (team: TeamId, pos: Position, heightIn: number): number => {
+  const heightPoints = (team: TeamId | null, pos: Position, heightIn: number): number => {
     const v = binMean(heightLine(pos, heightIn), cfg.heights);
     if (!v) return 0;
-    return r3(clamp(perEpa(pos, cfg.heights.pointsPerEpa) * clamp(trust(team), 0, 2) * v, -cfg.heights.maxPoints, cfg.heights.maxPoints));
+    return r3(clamp(perEpa(pos, cfg.heights.pointsPerEpa) * clamp(trustOf(team), 0, 2) * v, -cfg.heights.maxPoints, cfg.heights.maxPoints));
   };
   // Sums with body measures are read only when they hold them in their own units (`UsageState.ownUnits`).
   const ratingsReadable = cfg.ratings.enabled && (!cfg.ratings.measures.enabled || s?.ownUnits === true);
@@ -238,10 +247,34 @@ export function usageModel(state: UsageState | null | undefined, o: { trust?: Re
     for (let k = 0; k < keys.length; k++) e += f.slope[k]! * (x[k]! - f.mean[k]!);
     return r3(clamp(perEpa(pos, cfg.ratings.pointsPerEpa) * clamp(team === null ? 1 : trust(team), 0, 2) * e, -cfg.ratings.maxPoints, cfg.ratings.maxPoints));
   };
+  // A man's three parts per team and position, worked out once and looked up (keyed by the player object: a changed
+  // man is a new object). The parts are kept apart so the sum is added in the same order as ever.
+  const parts = new WeakMap<object, Map<string, readonly [number, number, number]>>();
+  const partsOf = (team: TeamId | null, pos: Position, p: Evaluated): readonly [number, number, number] => {
+    let m = parts.get(p);
+    if (!m) parts.set(p, (m = new Map()));
+    const k = `${team ?? ''}|${pos}`;
+    let v = m.get(k);
+    if (!v) m.set(k, (v = [bodyPoints(team, pos, p.weightLb), heightPoints(team, pos, p.heightIn), ratingPoints(team, pos, p)]));
+    return v;
+  };
+  const attrPoints = (team: TeamId | null, pos: Position, p: Evaluated, from = 0): number => { const v = partsOf(team, pos, p); return from + v[0] + v[1] + v[2]; };
+  const worthTo = (team: TeamId | null, p: Pick<Player, 'position'> & Evaluated & { id?: PlayerId }): number => {
+    const o = overallOf(p.position, p.ratings);
+    // One worth: his size and attributes at the team's trust; off, the league's read of his attributes only, as before.
+    const base = cfg.oneWorth.enabled ? attrPoints(team, p.position, p, o) : o + ratingPoints(null, p.position, p);
+    const ev = p.id ? s?.players[p.id] : undefined;
+    if (!ev) return base;
+    // His production where he played most.
+    let best: ChartSlot | null = null, n = -1;
+    for (const [slot, e] of Object.entries(ev) as [ChartSlot, Evidence][]) if (e[4] > n) { n = e[4]; best = slot; }
+    return best ? base + prodPoints(p.id!, best, p) : base;
+  };
   return {
     cfg, seasons, trust, prodPoints, ratingPoints,
-    sizePoints: (team, pos, p, from = 0) => from + bodyPoints(team, pos, p.weightLb) + heightPoints(team, pos, p.heightIn),
-    attrPoints: (team, pos, p, from = 0) => from + bodyPoints(team, pos, p.weightLb) + heightPoints(team, pos, p.heightIn) + ratingPoints(team, pos, p),
+    attrPoints,
+    worth: (p) => worthTo(null, p),
+    worthTo,
     ratingPrefs(team) {
       const out: Partial<Record<Position, RatingPref>> = {};
       for (const pos of POSITIONS) {
@@ -319,15 +352,6 @@ export function usageModel(state: UsageState | null | undefined, o: { trust?: Re
       return out;
     },
     rotation: (team, base = DEFAULT_ROTATION) => learnedRotation(s?.rot[team], base, trust(team), cfg),
-    worth(p) {
-      const base = overallOf(p.position, p.ratings) + ratingPoints(null, p.position, p);
-      const ev = p.id ? s?.players[p.id] : undefined;
-      if (!ev) return base;
-      // His production where he played most.
-      let best: ChartSlot | null = null, n = -1;
-      for (const [slot, e] of Object.entries(ev) as [ChartSlot, Evidence][]) if (e[4] > n) { n = e[4]; best = slot; }
-      return best ? base + prodPoints(p.id!, best, p) : base;
-    },
   };
 }
 

@@ -22,7 +22,7 @@ import { POSITIONS, type Position } from '../franchise/positions';
 import { DEFAULT_SCOUTING_CONFIG, generateClass, generateSchools } from '../franchise/scouting';
 import type { Prospect } from '../franchise/scouting/types';
 import { deriveSeed, playerIdOf } from '../franchise/seeds';
-import { DEFAULT_TRADE_CONFIG, evaluateTrade, executeTrade, hashUnit, playerAsset, tradeContext, type TradeSides } from '../franchise/trade';
+import { DEFAULT_FIT_MODEL, DEFAULT_TRADE_CONFIG, DEFAULT_TRADE_MODELS, evaluateTrade, executeTrade, hashUnit, playerAsset, tradeContext, type TradeModels, type TradeSides } from '../franchise/trade';
 import type { FranchiseState, Player, PlayerId, TeamId } from '../franchise/types';
 import { seeded } from '../teams';
 import { DEFAULT_LEAGUE_SIM_CONFIG, type LeagueSimConfig } from './config';
@@ -148,17 +148,18 @@ export type Prefs = Record<TeamId, Record<string, number>>;
  * 3. The rookie draft, `order` = each round's teams (worst record first); `prefs` tilt the boards toward bodies a staff
  * likes; `posPrefs` toward positions its film says are worth more (src/league/usage: learned / prior − 1 per position);
  * `heights` toward the heights its film says win at a position (`UsageModel.heightPrefs`, by `binIn` inches).
- * `points`: each team's film points per man, added to his overall (`DraftState.usagePoints`; `UsageConfig.oneWorth`).
+ * `points`: each team's film points per man, added to his overall (`DraftState.usagePoints`; `UsageConfig.oneWorth`),
+ * and the most they move a price on a board (`max`).
  */
 export interface HeightPrefs { prefs: Prefs; binIn: number }
-export function runDraft(state: FranchiseState, order: readonly TeamId[], prefs?: Prefs, prefBinLb = 10, posPrefs?: Record<TeamId, Partial<Record<string, number>>>, feed: DraftFeed = {}, ratingPrefs?: DraftState['ratingPrefs'], heights?: HeightPrefs, points?: (withClass: FranchiseState, pool: readonly PlayerId[]) => DraftState['usagePoints']): FranchiseState {
+export function runDraft(state: FranchiseState, order: readonly TeamId[], prefs?: Prefs, prefBinLb = 10, posPrefs?: Record<TeamId, Partial<Record<string, number>>>, feed: DraftFeed = {}, ratingPrefs?: DraftState['ratingPrefs'], heights?: HeightPrefs, points?: { of: (withClass: FranchiseState, pool: readonly PlayerId[]) => DraftState['usagePoints']; max?: number }): FranchiseState {
   const draftYear = state.clock.year - 1;
   const cls = addScoutingClass(state, draftYear);
   let s = startDraft(cls.state, 'rookie', undefined, undefined, undefined, { pool: cls.ids, teamOrder: order, ...(prefs ? { prefs, prefBinLb } : {}) });
   if (posPrefs && Object.values(posPrefs).some((p) => Object.keys(p).length)) s = withPosPrefs(s, posPrefs);
   if (ratingPrefs) s = withRatingPrefs(s, ratingPrefs);
   if (heights) s = withHeightPrefs(s, heights.prefs, heights.binIn);
-  if (points) s = withUsagePoints(s, points(cls.state, cls.ids));
+  if (points) s = withUsagePoints(s, points.of(cls.state, cls.ids), points.max);
   feed.open?.(s);
   if (feed.picks?.length) s = withFedPicks(s, feed.picks);
   s = simRest(s);
@@ -208,11 +209,12 @@ export interface UsageAdvice {
   /** A team's value preference for a man's height at his position (a multiplier on top of 1, as `Prefs`; free agency). */
   heightPref?: (t: TeamId, p: Pick<Player, 'position' | 'heightIn'>) => number;
   /**
-   * Overall points a team's film gives a man's size at his position (`UsageModel.sizePoints`: his weight bin's and his
-   * height bin's, in full, as a depth chart adds them; `UsageConfig.oneWorth`). With it the field film is not also in
-   * `prefs` or `heightPref`. His attributes' points are already in `worth`.
+   * One worth (`UsageConfig.oneWorth`): a team's own worth for a man (`UsageModel.worthTo`: his overall, its film's
+   * points for him, his production). With it free agency and the trade search read it in place of `worth`.
    */
-  sizePoints?: (t: TeamId, p: Pick<Player, 'position' | 'heightIn' | 'weightLb'>) => number;
+  worthTo?: (t: TeamId, p: Player) => number;
+  /** One worth: a team's film points for a man at a position (`UsageModel.attrPoints`); the trade model adds them to its read of him. */
+  points?: (t: TeamId, p: Player, pos: Position) => number;
 }
 
 /**
@@ -235,7 +237,7 @@ export function freeAgency(state: FranchiseState, order: readonly TeamId[], cfg:
   const ask = (id: PlayerId): number => { let v = asking.get(id); if (v === undefined) { v = C && market ? capHit(veteranContract(players[id]!, year, market, state.seed, C), year) : 0; asking.set(id, v); } return v; };
   const fits = (t: TeamId, id: PlayerId): boolean => !C || ask(id) <= space[t]!;
   // A player's worth to a team: his overall (plus his production), plus what its staff thinks of his body and position.
-  const worth = (t: TeamId, id: PlayerId): number => { const p = s.players[id]!; return (usage ? usage.worth(p) + (usage.posPoints?.(t, p.position) ?? 0) : overall(p)) + prefPoints * ((prefs?.[t]?.[bodyKey(p, cfg.game.weightBinLb)] ?? 0) + (usage?.heightPref?.(t, p) ?? 0)) + (usage?.sizePoints?.(t, p) ?? 0); };
+  const worth = (t: TeamId, id: PlayerId): number => { const p = s.players[id]!; return (usage ? (usage.worthTo ? usage.worthTo(t, p) : usage.worth(p)) + (usage.posPoints?.(t, p.position) ?? 0) : overall(p)) + prefPoints * ((prefs?.[t]?.[bodyKey(p, cfg.game.weightBinLb)] ?? 0) + (usage?.heightPref?.(t, p) ?? 0)); };
   const best = (t: TeamId, pos?: Position, any = false): PlayerId | null => {
     let top: PlayerId | null = null, v = -Infinity;
     for (const id of pool) { const p = s.players[id]!; if (pos && p.position !== pos) continue; if (!any && !fits(t, id)) continue; const o = worth(t, id); if (o > v || (o === v && top !== null && id < top)) { v = o; top = id; } }
@@ -317,6 +319,17 @@ export function freeAgency(state: FranchiseState, order: readonly TeamId[], cfg:
 }
 
 /**
+ * The trade model an adaptive league's staffs value by. One worth (`UsageAdvice.points`): a team reads a man at his fit
+ * at a position plus its film's points for him there, so a trade is weighed on the number its depth chart, draft
+ * board and free agency read. Without it: the trade model as it is.
+ */
+export function tradeModelsOf(usage?: UsageAdvice): TradeModels {
+  const points = usage?.points;
+  if (!points) return DEFAULT_TRADE_MODELS;
+  return { ...DEFAULT_TRADE_MODELS, fit: { ...DEFAULT_FIT_MODEL, fitAt: (st, team, p, pos, c, learned) => DEFAULT_FIT_MODEL.fitAt(st, team, p, pos, c, learned) + points(team, p, pos) } };
+}
+
+/**
  * 5. AI trades: each team looks at its weakest starting spot (its best player there against the league's best-per-team
  * median), finds a team whose backup there beats its starter, and offers its own backup at the spot that team is
  * weakest. Neither side gives a man from a position it would leave under its roster minimum. Both sides must accept
@@ -326,11 +339,13 @@ export function aiTrades(state: FranchiseState, order: readonly TeamId[], cfg: L
   let s = state;
   const done: TradeSides[] = [], year = state.clock.year, starters = cfg.trades.starters;
   // Worth: overall, or (an adaptive league) overall plus production. Gaps are weighed by what each position is worth.
-  const value = (id: PlayerId): number => (usage ? usage.worth(s.players[id]!) : overall(s.players[id]!));
+  // One worth: each team's own (`worthTo`), a team's read of its own men and of the man it is after.
+  const value = (t: TeamId, id: PlayerId): number => (usage ? (usage.worthTo ? usage.worthTo(t, s.players[id]!) : usage.worth(s.players[id]!)) : overall(s.players[id]!));
+  const models = tradeModelsOf(usage);
   const tcfg = usage?.positionWeight ? { ...DEFAULT_TRADE_CONFIG, player: { ...DEFAULT_TRADE_CONFIG.player, positionWeight: usage.positionWeight } } : DEFAULT_TRADE_CONFIG;
   const weightOf = (p: Position): number => (usage?.positionWeight ? usage.positionWeight[p] / DEFAULT_TRADE_CONFIG.player.positionWeight[p] : 1);
-  const at = (t: TeamId, p: Position): PlayerId[] => s.rosters[t]!.active.filter((id) => s.players[id]!.position === p).sort((a, b) => value(b) - value(a) || (a < b ? -1 : 1));
-  const starterOvr = (t: TeamId, p: Position): number => { const ids = at(t, p).slice(0, starters[p]); return ids.length ? ids.reduce((x, id) => x + value(id), 0) / ids.length : 0; };
+  const at = (t: TeamId, p: Position): PlayerId[] => s.rosters[t]!.active.filter((id) => s.players[id]!.position === p).sort((a, b) => value(t, b) - value(t, a) || (a < b ? -1 : 1));
+  const starterOvr = (t: TeamId, p: Position): number => { const ids = at(t, p).slice(0, starters[p]); return ids.length ? ids.reduce((x, id) => x + value(t, id), 0) / ids.length : 0; };
   const gapOf = (t: TeamId): [Position, number][] => {
     const out: [Position, number][] = [];
     for (const p of POSITIONS) {
@@ -345,19 +360,19 @@ export function aiTrades(state: FranchiseState, order: readonly TeamId[], cfg: L
     const [need, gap] = gapOf(t)[0]!;
     if (gap >= 0) continue;
     const worst = at(t, need).slice(0, starters[need]).pop();
-    const bar = worst ? value(worst) : 0;
+    const bar = worst ? value(t, worst) : 0;
     // Partners: a backup at the spot who'd start here, from a team that stays at its roster minimum there without him.
     const spare = (o: TeamId, p: Position): boolean => at(o, p).length > (fcfg.roster.positionMins[p] ?? 0);
-    const partners = order.filter((o) => o !== t && spare(o, need) && at(o, need).slice(starters[need]).some((id) => value(id) > bar && !traded.has(id)));
+    const partners = order.filter((o) => o !== t && spare(o, need) && at(o, need).slice(starters[need]).some((id) => value(t, id) > bar && !traded.has(id)));
     if (!partners.length) continue;
     const other = partners[Math.floor(hashUnit(state.seed, 'trade-partner', year, n, t) * partners.length)]!;
-    const get = at(other, need).slice(starters[need]).find((id) => value(id) > bar && !traded.has(id))!;
+    const get = at(other, need).slice(starters[need]).find((id) => value(t, id) > bar && !traded.has(id))!;
     const theirNeed = gapOf(other).map(([p]) => p).filter((p) => p !== need);
     let give: PlayerId | undefined;
     for (const p of theirNeed) { if (!spare(t, p)) continue; give = at(t, p).slice(starters[p]).find((id) => !traded.has(id)); if (give) break; }
     if (!give) continue;
     const sides: TradeSides = { teamId: t, otherTeamId: other, gives: [playerAsset(give)], gets: [playerAsset(get)] };
-    const ctx = tradeContext(s, tcfg);
+    const ctx = tradeContext(s, tcfg, models);
     const mine = evaluateTrade(ctx, sides, fcfg.roster);
     const theirs = evaluateTrade(ctx, { teamId: other, otherTeamId: t, gives: sides.gets, gets: sides.gives }, fcfg.roster);
     if (!mine.accept || !theirs.accept) continue;

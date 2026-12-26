@@ -74,8 +74,8 @@ function buildBoards(state: FranchiseState, d: DraftState, cfg: DraftConfig, tcf
       const pref = d.prefs?.[t.id]?.[bodyKey(p, d.prefBinLb ?? 10)] ?? 0, posPref = d.posPrefs?.[t.id]?.[p.position] ?? 0;
       const rp = d.ratingPrefs?.[t.id]?.[p.position];
       const hp = d.heightPrefs && d.heightBinIn ? d.heightPrefs[t.id]?.[heightKey(p, d.heightBinIn)] : undefined;
-      // The film's points for him are overall points: the talent value doubles every `doublingPoints` of them.
-      const pts = pointsOf(d, t.id, id), film = pts ? exp((pts * LN2) / tcfg.player.doublingPoints) : 1;
+      // The film's points for him are overall points: the talent value doubles every `doublingPoints` of them (held to `usagePointsMax`).
+      const max = d.usagePointsMax ?? Infinity, pts = Math.max(-max, Math.min(max, pointsOf(d, t.id, id))), film = pts ? exp((pts * LN2) / tcfg.player.doublingPoints) : 1;
       let lean = 0;
       if (rp) { lean = rp.base; for (const [k, w] of Object.entries(rp.w)) lean += (w ?? 0) * attributeOf(p, k); lean = Math.max(-rp.max, Math.min(rp.max, lean)); }
       byPos[p.position].push({ id, value: tv.base * tv.longevity * noiseOf(state.seed, d, t.id, id, cfg) * (1 + pref) * Math.max(0, 1 + posPref) * (rp ? 1 + lean : 1) * (hp ? Math.max(0, 1 + hp) : 1) * film });
@@ -87,15 +87,15 @@ function buildBoards(state: FranchiseState, d: DraftState, cfg: DraftConfig, tcf
 }
 
 // One set of boards in memory: the draft being run. The key names everything the boards depend on.
-let cached: { key: string; boards: Boards; state: FranchiseState; points: DraftState['usagePoints'] } | null = null;
+let cached: { key: string; boards: Boards; state: FranchiseState; points: DraftState['usagePoints']; max: number | undefined } | null = null;
 
 /** The AI boards for a draft (built once per draft and kept; the rosters and players they read don't change mid-draft). */
 export function boardsFor(state: FranchiseState, d: DraftState, cfg: DraftConfig = DEFAULT_DRAFT_CONFIG, tcfg: TradeConfig = DEFAULT_TRADE_CONFIG): Boards {
   const key = `${state.id}|${state.seed}|${d.kind}|${d.year}|${d.pool.length}|${d.pool[0] ?? ''}|${d.pool[d.pool.length - 1] ?? ''}|${d.prefs ? JSON.stringify(d.prefs) : ''}|${d.posPrefs ? JSON.stringify(d.posPrefs) : ''}|${d.ratingPrefs ? JSON.stringify(d.ratingPrefs) : ''}|${d.heightPrefs ? JSON.stringify(d.heightPrefs) : ''}`;
-  const sameInputs = cached && cached.key === key && cached.state.players === state.players && cached.state.rosters === state.rosters && cached.points === d.usagePoints;
+  const sameInputs = cached && cached.key === key && cached.state.players === state.players && cached.state.rosters === state.rosters && cached.points === d.usagePoints && cached.max === d.usagePointsMax;
   if (sameInputs && cfg === DEFAULT_DRAFT_CONFIG && tcfg === DEFAULT_TRADE_CONFIG) return cached!.boards;
   const boards = buildBoards(state, d, cfg, tcfg);
-  if (cfg === DEFAULT_DRAFT_CONFIG && tcfg === DEFAULT_TRADE_CONFIG) cached = { key, boards, state, points: d.usagePoints };
+  if (cfg === DEFAULT_DRAFT_CONFIG && tcfg === DEFAULT_TRADE_CONFIG) cached = { key, boards, state, points: d.usagePoints, max: d.usagePointsMax };
   return boards;
 }
 

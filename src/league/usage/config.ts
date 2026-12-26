@@ -245,7 +245,18 @@ export interface UsageConfig {
    * overall; the separate value multipliers from the same film (`bodyPrefs`, `heightPrefs`, `ratingPrefs`, a few
    * percent of a value at most) are not handed to them. Off: the multipliers, as before.
    */
-  oneWorth: { enabled: boolean };
+  oneWorth: {
+    enabled: boolean;
+    /**
+     * The most a team's film moves a prospect's price on its draft board, either way (overall points, the sum of his
+     * weight bin's, height bin's and attributes'; `DraftState.usagePointsMax`). Only the price: a board's value is
+     * exponential in overall, every other decision adds and compares points, held by the parts' own caps. 7 is the board's `doublingPoints`: at most twice or half his value. Measured with
+     * the noise bars on at 2.5 (the decision file): an 8-team league gave no prospect more than 0.2 points in four
+     * seasons; a 32-team league gave up to +11.3 and -6.5 after its first season (3% of team-prospect pairs past 7,
+     * gone by the second season, so chance), which uncapped is x3.1 on a value.
+     */
+    maxDraftPoints: number;
+  };
   /** Roster targets by position: the plan's counts moved by learned value and by how many men a position really used. */
   targets: {
     /** Exponent on learned / prior value. */
@@ -283,7 +294,7 @@ export const DEFAULT_USAGE_CONFIG: UsageConfig = {
   inSeason: { enabled: true, fromWeek: 3, maxPerWeek: 1, margin: 4, minOwnSnaps: 200, bodyMinSnaps: 300, promoteDepth: 2, trialChance: 0.02, holdWeeks: 4, undoMargin: 8 },
   rotation: { priorSnaps: 300, perEpa: 4, maxShift: 1, floor: 0.4, ceiling: 0.97 },
   // Ships off: on, drafts and free agency move from the first offseason with film (its own re-pin PR, goldens.md).
-  oneWorth: { enabled: false },
+  oneWorth: { enabled: false, maxDraftPoints: 7 },
   value: { priorPlayers: 60, priorCv: 0.5, minScaleZ: 2, touchRate: { RB: 0.54, TE: 0.135, WR: 0.087 }, touchPriorSnaps: 2000, touchExp: 0.5, maxRatio: 2.5, minSnaps: 50, faPoints: 6 },
   targets: { valueExp: 0.5, usedSnaps: 40, usedWeight: 0.5, cushion: 1 },
 };
