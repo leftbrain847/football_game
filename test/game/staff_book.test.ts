@@ -101,7 +101,9 @@ describe('your picker is your staff\'s book', () => {
     const list = staffBookPlays(staff, at(1, 10, 75), base, engine, labels);
     for (const p of list.filter((x) => x.entry.origin === 'invented')) {
       expect(p.label).toBe(p.entry.program.name);
-      expect(p.note).toBe(W.from(labels(p.entry.parent!.slice(5))!));
+      // His parent's name: a standard play's label, or the name of the invention he came from when that is still in the book.
+      const parent = staff.book.find((e) => e.program.id === p.entry.parent)?.program;
+      expect(p.note).toBe(W.from(parent && !parent.id.startsWith('base.') ? parent.name || parent.id : labels(p.entry.parent!.slice(5))!));
     }
     for (const p of list.filter((x) => x.entry.origin === 'base')) expect(p.note).toBe('');
     // A copy and a design (made up on this staff's book).

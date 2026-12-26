@@ -40,8 +40,16 @@ export interface DraftState {
   posPrefs?: Record<TeamId, Partial<Record<string, number>>>;
   /**
    * Teams' rating preferences (an adaptive league's staffs, from the usage film: which ratings produce at a position
-   * past overall): per position, a value multiplier on top of 1 of `base + Σ w[rating] × the prospect's rating`, held
-   * to ±`max`. Absent: ratings are worth what overall says.
+   * past overall): per position, a value multiplier on top of 1 of `base + Σ w[attribute] × the prospect's own value
+   * of it` (a rating, or a number of his own such as `heightIn` or `weightLb`), held to ±`max`. Absent: ratings are
+   * worth what overall says.
    */
   ratingPrefs?: Record<TeamId, Partial<Record<string, { base: number; w: Partial<Record<string, number>>; max: number }>>>;
+  /**
+   * Teams' height preferences (an adaptive league's staffs, from the usage film: which heights produce at a position
+   * past ratings and weight): a value multiplier on top of 1 per `<position>:<height bin>` (bin = height rounded down
+   * to `heightBinIn` inches). Absent: every height is valued the same.
+   */
+  heightPrefs?: Record<TeamId, Record<string, number>>;
+  heightBinIn?: number;
 }

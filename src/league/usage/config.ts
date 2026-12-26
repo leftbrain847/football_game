@@ -39,15 +39,58 @@ export interface UsageConfig {
     prefPoints: number;
   };
   /**
+   * Heights on the field (J, 2026-12-26: "if x truly drives y and y truly drives a meaningful change to epa ... then x
+   * should be found and drafted for"): a body is height and weight, so next to `bodies` every player-season's residual
+   * is also kept by `<role position>:<height bin>`. It is the residual left after his weight bin's own learned effect
+   * (the shrunk mean `bodies` gives his weight), so a tall and heavy man is not counted twice: weight keeps everything
+   * it had, height gets what weight does not explain. Same decay, same shrinkage and the same uses as `bodies` (depth
+   * charts, moves, trials, the draft, free agency); its points add to the weight's.
+   */
+  heights: {
+    /** Off: height is worth nothing to a staff, nothing kept (the league as it was before heights). */
+    enabled: boolean;
+    priorSnaps: number;
+    /** Overall points per point of shrunk residual EPA a snap (the position's 1 / slope when larger, as `bodies`), times trust. */
+    pointsPerEpa: number;
+    maxPoints: number;
+    /** Snaps a height needs at a position before a staff moves a man there on his body's strength alone (with `bodies.minSnaps`). */
+    minSnaps: number;
+    /** Height bin (inches). */
+    binIn: number;
+    /** Draft and free agency: a height's points over this are its value preference (a multiplier on top of 1). */
+    prefPoints: number;
+    /** The most a height preference moves a draft or free-agent value, either way. */
+    maxPref: number;
+  };
+  /**
    * Ratings on the field (J, 2026-12-25: "getting ... all rule changes to influence how ... teams draft"): which
    * ratings produce at each role position, past what overall already expects. Every player-season's residual (the same
    * one `bodies` reads) is regressed on his ratings, all of them at once (ridge), so when a rule starts paying for
    * something (hurdles: agility, jumping) the ratings behind it gain value there, and lose it when it stops. The result
    * moves depth charts, a player's worth and draft boards.
+   *
+   * It runs over every evaluated attribute of a player, not only his ratings (J, 2026-12-26: "EVERY attribute about a
+   * player ... should always be getting evaluated"): the one list in ./attributes.ts, every rating and every body
+   * measure (`measures`). What it regresses is the residual left after the weight and height bins' own effects
+   * (`bodies`, `heights`), so the bins and the regression add without counting one effect twice: the bins take what a
+   * size does, bends and all; the regression takes what is left, over every attribute.
    */
   ratings: {
     /** Off: ratings are worth what overall says, nothing kept. */
     enabled: boolean;
+    /**
+     * Body measures (height, weight) as features next to the ratings.
+     * Off: the regression is over the ratings alone and reads the residual before the bins, exactly as it did before
+     * measures (the ablation switch; sums kept under the other list start over either way).
+     */
+    measures: {
+      enabled: boolean;
+      /**
+       * A standard deviation of a measure at a position (`POSITION_SPECS`) is this many points to the regression: a
+       * rating's spread at a position is about 8-12 points, so the ridge treats a measure as it treats a rating.
+       */
+      sdPoints: number;
+    };
     /**
      * The ridge, in rating points squared: each rating's slope is pulled toward zero as if every rating had this much
      * more spread with no effect. Larger: slower to believe, steadier with few players.
@@ -106,7 +149,7 @@ export interface UsageConfig {
     margin: number;
     /** Each man's own snaps at the slot (career, decayed, plus the season so far) before his evidence counts. */
     minOwnSnaps: number;
-    /** Snaps a body needs at a position before a man is moved there on its strength alone. */
+    /** Snaps a body (its weight, and its height) needs at a position before a man is moved there on its strength alone. */
     bodyMinSnaps: number;
     /** Backups looked at for a promotion: the first this many in the starter's slot who start nowhere else on his side. */
     promoteDepth: number;
@@ -175,9 +218,12 @@ export const DEFAULT_USAGE_CONFIG: UsageConfig = {
   decay: 0.6,
   production: { priorSnaps: 400, pointsPerEpa: 60, maxPointsPerEpa: 300, maxPoints: 15 },
   bodies: { priorSnaps: 600, pointsPerEpa: 60, maxPoints: 40, minSnaps: 150, binLb: 20, prefPoints: 80 },
+  // The same trust in film as `bodies` (same prior, points and floor); 2-inch bins: a position's men span about 8 inches,
+  // so a bin and its two half-counted neighbours hold most of a position, as a 20 lb weight bin does.
+  heights: { enabled: true, priorSnaps: 600, pointsPerEpa: 60, maxPoints: 40, minSnaps: 150, binIn: 2, prefPoints: 80, maxPref: 0.25 },
   // On since its fingerprint re-pin (2026-12-25). Ridge 150: a rating's spread at a position is about 8-12 points (variance near
   // 100), so a rating needs more than a position's worth of clean evidence before it is believed.
-  ratings: { enabled: true, ridge: 150, priorPlayers: 30, minPlayers: 12, pointsPerEpa: 60, maxPoints: 10, prefPoints: 80, maxPref: 0.25 },
+  ratings: { enabled: true, measures: { enabled: true, sdPoints: 10 }, ridge: 150, priorPlayers: 30, minPlayers: 12, pointsPerEpa: 60, maxPoints: 10, prefPoints: 80, maxPref: 0.25 },
   moves: {
     slots: ['RB', 'RB2', 'X', 'Z', 'H', 'Y', 'Y2', 'LT', 'LG', 'C', 'RG', 'RT', 'LE', 'LDT', 'RDT', 'RE', 'WLB', 'MLB', 'SLB', 'CB1', 'CB2', 'NB', 'FS', 'SS'],
     margin: 2,
