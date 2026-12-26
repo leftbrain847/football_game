@@ -38,6 +38,8 @@ export const PLAY_LOG = {
    * game newer than its own schema (it would replay those throws at the engine's speed); older ones read as before.
    * Unversioned (stays 7, J's call, UAT stage): `fact_input.t` on `callPlay`/`setRun` carries the carrier id (`carrierId`; absent = the
    * default carrier). A reader older than this change replays the default carrier; there is no version guard.
+   * Unversioned too (stays 7 until J says otherwise): a `dim_program` program may carry `concept` (a new play,
+   * adapt/program.ts). A reader older than that gene replays the snap as its plain run or pass; there is no version guard.
    */
   schema: 7,
   /**

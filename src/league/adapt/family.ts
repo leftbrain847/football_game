@@ -1,7 +1,8 @@
 /**
  * Concept families: a play program (program.ts) classified by its shape, so the copies and invented variants of one
  * idea count as one idea. A pass is its primary target's route (the first read that has a route), how deep that
- * route goes and roughly how long the QB holds the ball before it's there; a run is its scheme. Names and ids never
+ * route goes and roughly how long the QB holds the ball before it's there; a run is its scheme; one of the engine's new
+ * plays (`PlayProgram.concept`) is that play (`run:jet_sweep`, `pass:screen_back`, `pass:rpo`). Names and ids never
  * count: two programs with the same shape are the same family, whoever drew them. Pure; every cut point is in
  * `FamilyConfig`.
  *
@@ -19,7 +20,7 @@
  * reach his break at `receiverYps`. A route with one leg "breaks" `openYds` into it.
  */
 import { RECEIVER_SLOTS, type Waypoint } from '../../../engine/src';
-import type { PlayProgram, RouteGene } from './program';
+import { conceptEntry, type PlayProgram, type RouteGene } from './program';
 
 export const ROUTE_TYPES = ['screen', 'flat', 'cross', 'slant', 'out', 'curl', 'dig', 'corner', 'post', 'seam', 'go', 'wheel'] as const;
 export type RouteType = (typeof ROUTE_TYPES)[number];
@@ -60,6 +61,11 @@ export interface FamilyConfig {
   wheelReleaseDy: number;
   /** Run families by the engine's run id (anything else: `run:<runId>`). */
   runSchemes: Record<string, string>;
+  /**
+   * New plays' families by the engine's entry id (`PlayProgram.concept.play`; anything else: the entry id), after
+   * `run:` or `pass:`: what the play is, whoever runs it and however its other routes were bent.
+   */
+  concepts: Record<string, string>;
 }
 
 export const DEFAULT_FAMILY_CONFIG: FamilyConfig = {
@@ -75,6 +81,10 @@ export const DEFAULT_FAMILY_CONFIG: FamilyConfig = {
   runSchemes: {
     insideZone: 'inside_zone', outsideZone: 'outside_zone', sweep: 'perimeter', toss: 'perimeter',
     power: 'power', counter: 'counter', iso: 'iso', draw: 'draw', directPower: 'qb_run',
+  },
+  concepts: {
+    readOption: 'read_option', rpoGlance: 'rpo', rpoStick: 'rpo', jetSweep: 'jet_sweep', endAround: 'end_around', reverse: 'reverse',
+    rbScreen: 'screen_back', bubbleScreen: 'screen_bubble', tunnelScreen: 'screen_tunnel', teScreen: 'screen_tight_end', paPostCross: 'shot',
   },
 };
 
@@ -141,6 +151,8 @@ export function throwBand(sec: number, cfg: FamilyConfig = DEFAULT_FAMILY_CONFIG
 
 /** A program's family: `pass:<route>/<depth>/<time to throw>` or `run:<scheme>`. */
 export function familyOf(p: PlayProgram, cfg: FamilyConfig = DEFAULT_FAMILY_CONFIG): string {
+  // A new play is its own family (the engine's design, not its other routes): `run:jet_sweep`, `pass:screen_back`.
+  if (p.concept && conceptEntry(p)) return `${p.kind}:${cfg.concepts?.[p.concept.play] ?? p.concept.play}`;
   if (p.kind === 'run') { const id = p.run?.runId ?? 'unknown'; return `run:${cfg.runSchemes[id] ?? id}`; }
   const pr = primaryRoute(p);
   if (!pr) return 'pass:none';
