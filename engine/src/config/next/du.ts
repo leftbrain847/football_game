@@ -105,6 +105,30 @@ export interface NextDuConfig {
    * with his eyes on the ball and turns `turn` times quicker; for `breakMs` after, he breaks on it as quickly.
    */
   strafe: { below: number; speed: number; turn: number; breakMs: number };
+  /**
+   * Engine-run defenders play the ball as a person can (`sim/next/du_ai.ts`; docs/decisions/ai_defender_moves.md): a man
+   * within `defender.playBall.rangeYds` of where a pass comes down goes up for the pick, swats it, or plays it as he
+   * always did, whichever is worth most. The jump is the person's own (`jump`, `defender.playBall`'s timing, the beaten
+   * man's time on the ground): nothing here changes what a jump does, only who may choose one. Off (the default, and
+   * whenever `enabled` above is off): nobody but the person's man goes up.
+   */
+  ai: {
+    enabled: boolean;
+    /**
+     * When he goes up: `defender.playBall.idealMs` before the ball, off by up to `errMs` either way (a seeded side
+     * draw, once a throw), the error `perAwareness` smaller at an awareness one full step over the league's middle
+     * (and as much larger one under), never under `minErrMs`.
+     */
+    timing: { errMs: number; perAwareness: number; minErrMs: number };
+    /**
+     * What each ending is worth to the defense in expected points, against the catch: a `pick`, a `breakup` (any
+     * incompletion), and each second a man who went up and was beaten lies out of the play (`beatenPerS`). On fourth
+     * down an incompletion already hands the ball over, so a pick is worth only the breakup. Estimates, not measured.
+     */
+    value: { pick: number; breakup: number; beatenPerS: number };
+    /** He goes up only when the better jump beats playing it as always by this many expected points. */
+    minEdge: number;
+  };
 }
 
 export const DEFAULT_NEXT_DU: NextDuConfig = {
@@ -138,4 +162,5 @@ export const DEFAULT_NEXT_DU: NextDuConfig = {
   hands: { upMs: 450, cooldownMs: 1000, giveYdsPerS: 0.8, reachYds: 7, laneDeg: 22, chance: 0.7, perInch: 0.03, perYd: 0.05, maxChance: 0.75 },
   hit: { rangeYds: 7, speed: 1.1, lungeMs: 300, idealMs: 150, windowMs: 200, worst: 0.4, best: 0.9, bigAt: 0.6, missStunMs: 1200, strip: 0.2, perBallSecurity: 0.12 },
   strafe: { below: 0.8, speed: 0.6, turn: 3, breakMs: 350 },
+  ai: { enabled: false, timing: { errMs: 200, perAwareness: 0.5, minErrMs: 40 }, value: { pick: 4, breakup: 1.2, beatenPerS: 0.6 }, minEdge: 0.05 },
 };

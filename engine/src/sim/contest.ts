@@ -36,6 +36,8 @@ export interface Flight {
   targetBonus?: number;
   /** The person's defender went up for this ball (`sim/human.ts`). */
   boost?: ContestBoost | null;
+  /** Engine-run defenders who went up for it (`next.du.ai`, `sim/next/du_ai.ts`): the same edge, one each. */
+  boosts?: readonly ContestBoost[];
   /** Defenders playing the man at the catch point (`defense.catchPoint`): their bonus, and their own interception chance. */
   playMan?: readonly string[];
   /** How the receiver goes for it (`next.ct`, `sim/next/ct_catch.ts`): his edge, and what it adds to the ball's own score. */
@@ -65,6 +67,10 @@ export interface ContestOdds {
   /** Top two scores are from opposite sides and within `tipMargin`. */
   tipped: boolean;
 }
+
+/** The edge of the man who went up for this ball, if `id` did: the person's man, or an engine-run one. */
+const boostOf = (flight: Flight | null, id: string): ContestBoost | null =>
+  (flight?.boost && flight.boost.id === id ? flight.boost : flight?.boosts?.find((b) => b.id === id)) ?? null;
 
 /** `score = w_d·(1 − dist/catchRadius) + w_v·closingSpeed + w_a·contestAttribute + bonus`, softmaxed (with the ground, when it plays). */
 export function contestOdds(contestants: Contestant[], config: ResolvedConfig, groundAdd = 0): ContestOdds {
@@ -113,7 +119,7 @@ export function contestantsAt(state: PlayState, target: Vec, config: ResolvedCon
     const p = diskParams(config, d);
     const isTarget = d.id === flight?.onlyOffenseId;
     const scale = (isTarget ? (flight?.targetRadiusScale ?? 1) : 1) * (flight?.everyReachScale ?? 1);
-    const boost = flight?.boost && flight.boost.id === d.id ? flight.boost : null;
+    const boost = boostOf(flight, d.id);
     const edge = flight?.catchEdge?.id === d.id ? flight.catchEdge : null;
     const reach = Math.min(p.catchRadiusYds, config.resolution.incompleteRadiusYds) * scale * (boost?.reachScale ?? 1) * (edge?.reachScale ?? 1);
     const dist = distance(d.pos, target);
@@ -176,7 +182,7 @@ export function resolveContest(state: PlayState, target: Vec, config: ResolvedCo
   }
   const winner = contestants[w];
   if (!winner) return { kind: 'noContest', winnerId: null, odds: null, rng: draw.state };
-  const boost = flight?.boost && flight.boost.id === winner.id ? flight.boost : null;
+  const boost = boostOf(flight, winner.id);
   const usual = boost?.interceptChance ?? flight?.interceptChance ?? (flight?.playMan?.includes(winner.id) ? config.defense.catchPoint.manInterceptChance : config.resolution.interceptChance);
   // A man playing the receiver, not the ball, is no hawk on it.
   const interceptChance = config.next.st.enabled && !flight?.playMan?.includes(winner.id) ? hawkChance(state, winner.id, usual, config) : usual;
@@ -205,13 +211,14 @@ export function catchPointOdds(config: ResolvedConfig, record?: Tendencies): num
  * order, written down as his `catchPoint` decision). The state with the rolls spent and the decisions, and who plays
  * the man. Off, `nearest` resolution or nobody in reach: the state as it was, nobody.
  */
-export function catchPointCalls(state: PlayState, target: Vec, config: ResolvedConfig, excludeId: string | null, flight: Flight, humanId: string | null): { state: PlayState; playMan: string[] } {
+export function catchPointCalls(state: PlayState, target: Vec, config: ResolvedConfig, excludeId: string | null, flight: Flight, humanId: string | null, wentUp: readonly string[] = []): { state: PlayState; playMan: string[] } {
   const C = config.defense.catchPoint;
   if (!C.enabled || config.resolution.winner === 'nearest') return { state, playMan: [] };
   let s = state;
   const playMan: string[] = [];
   for (const c of contestantsAt(state, target, config, excludeId, flight)) {
-    if (c.side !== 'defense' || c.id === humanId) continue;
+    // A man who has gone up for it (`next.du.ai`) has said how he plays it.
+    if (c.side !== 'defense' || c.id === humanId || wentUp.includes(c.id)) continue;
     const odds = catchPointOdds(config, state.tendencies?.[c.id]);
     const roll = nextFloat(s.rng);
     const option = roll.value < (odds[0] ?? 1) ? 0 : 1;

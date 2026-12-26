@@ -7,6 +7,7 @@ import type { ScreenState } from './next/pb_screen';
 import type { ShotState } from './next/pb_shot';
 import type { WideState } from './next/pb_wide';
 import type { DuBody } from './next/du_ball';
+import type { DuAiCalls } from './next/du_ai';
 import type { RfLine } from './next/rf_fits';
 import { isReceiverRole, type DiskRole } from '../config/disk';
 import type { AfterCatch, PathEnd } from '../config/path';
@@ -612,6 +613,8 @@ export interface PlayState {
    * which contact can change (`styleAtContact`). The call itself is also in `decisions`, so it reaches his record.
    */
   tkStyles?: Readonly<Record<string, number>>;
+  /** Engine-run defenders' calls on the ball in the air (`next.du.ai`, sim/next/du_ai.ts); absent until one is near a throw. */
+  duAi?: DuAiCalls;
   /** Press and man coverage (`next.mn`), from the first live tick of a pass while it is on; absent otherwise. */
   mn?: MnState;
   /** Man defenders caught in traffic this play (`next.mn.rubs`), from the first one; absent otherwise. */
