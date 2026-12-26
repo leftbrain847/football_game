@@ -253,6 +253,9 @@ function filmByCall(defense: Readonly<Record<string, Belief>>): Map<string, Beli
   return out;
 }
 
+/** A tilt on the chooser's weights over a decision's options (same order, any scale): what a game in progress adds to the film. */
+export type CallLean = (options: readonly Pick<DefenseCall, 'coverage' | 'blitzers'>[], weights: readonly number[]) => number[];
+
 /**
  * The staff's defensive call, through the one chooser (`choose.ts`), in two decisions.
  *
@@ -265,8 +268,10 @@ function filmByCall(defense: Readonly<Record<string, Belief>>): Map<string, Beli
  * opponent's mix (each matchup shrunk toward the call's mean), plus how it does in this situation against its mean,
  * negated. So the scheme sets where a staff starts, the film moves it, and when the offenses move on, so does it.
  * `sk` overrides the situation key (a try: `TRY_SITUATION`). `note.packageSituation` gets the package's situation.
+ * `lean` (./ingame.ts: what the offense has shown in this game) tilts the chooser's weights before the draw; with it,
+ * `note.own` gets the call the same draw would have made without it. Absent: the call as it always was.
  */
-export function callCounter(staff: TeamStaff, sit: Situation, base: GameConfig, withOffense: DeepPartial<LayeredConfig>, oppMix: Readonly<Record<string, number>>, seed: number, cfg: CallerConfig = DEFAULT_CALLER_CONFIG, memo: CounterMemo = counterMemo(), sk: string = situationOf(sit, base), note?: { packageSituation?: string }): DefenseCall {
+export function callCounter(staff: TeamStaff, sit: Situation, base: GameConfig, withOffense: DeepPartial<LayeredConfig>, oppMix: Readonly<Record<string, number>>, seed: number, cfg: CallerConfig = DEFAULT_CALLER_CONFIG, memo: CounterMemo = counterMemo(), sk: string = situationOf(sit, base), note?: { packageSituation?: string; own?: Pick<DefenseCall, 'coverage' | 'blitzers'> }, lean?: CallLean): DefenseCall {
   const c = base.defenseCaller, band = yardageBand(sit.distance, base), a = cfg.adaptive, who = chooserOf(staff.style);
   const shown = resolveConfig(deepMerge(base, withOffense as DeepPartial<GameConfig>));
   const wr = receiversOnField(shown);
@@ -321,8 +326,11 @@ export function callCounter(staff: TeamStaff, sit: Situation, base: GameConfig, 
     const { mean, e } = known;
     return -(e + shrink(staff.defense[`${key}@${sk}`], mean + offset, a.sitPriorSnaps) - mean - offset);
   });
-  const w = chooseWeights(options.map((o) => o.w), values, who, a);
-  const pick = options[pickIndex(w, unit(seed, 3))] ?? { coverage: 'zone' as CoverageType, blitzers: 0 };
+  const chosen = chooseWeights(options.map((o) => o.w), values, who, a), r = unit(seed, 3);
+  // What it has seen this game (`lean`) tilts the weights the chooser gave; the draw is the same one.
+  const w = lean ? lean(options, chosen) : chosen;
+  const pick = options[pickIndex(w, r)] ?? { coverage: 'zone' as CoverageType, blitzers: 0 };
+  if (lean && note) { const o = options[pickIndex(chosen, r)]; note.own = { coverage: o?.coverage ?? 'zone', blitzers: o?.blitzers ?? 0 }; }
   return { packageId: packageId ?? '', coverage: pick.coverage, blitzers: pick.blitzers };
 }
 
