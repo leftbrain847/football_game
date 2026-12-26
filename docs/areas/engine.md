@@ -18,6 +18,7 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - `engine/src/sim/moves` (used by game_screen)
 
 ## Current state
+- `aoClockFactor` (`sim/next/ao_caller.ts`, 2026-12-27): the caller's clock factor (two-minute drill, last play, a lead to protect), exported under that name (it was the private `clockFactor`; same arithmetic, no snap moved) so a league's own caller can take only the clock's part ([decision](../decisions/league_checks.md)). The engine still has no kneel and no spike: a league game cannot end a half with either.
 - `adSaves` (`sim/next/ad_learn.ts`, 2026-12-26): the EPA a call saves against a read, split out of `adCall` (same arithmetic, no snap moved) so a league staff's own chooser can be tilted by it (`src/league/adapt/ingame.ts`, [decision](../decisions/in_game_reads.md)). The engine's callers (`callOffense`, `callDefense`) have no Smarter defense or Smarter offense hook of their own: a host calls `adCall` / `aoCall` over them.
 - `NEXT_ALL_ON` (`config/next/index.ts`, 2026-12-25): one layer with every Next gameplay switch on. The engine's own defaults stay off, so its tests read the plain engine; the game modes lay it over (the league's `DEFAULT_LEAGUE_SIM_CONFIG`). Flipping the defaults themselves broke 139 engine tests that pin the plain engine: don't.
 - The hurdle reads `jumping` since 2026-12-25 (`moves.moves.hurdle.carrier`, `moves.ai.lean.hurdle.ratings`); the note below saying nothing reads it is from before.

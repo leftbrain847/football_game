@@ -1,0 +1,80 @@
+/**
+ * The end of a half in a league game (docs/decisions/league_checks.md): an AI offense plays the clock. Before this a
+ * league game's only clock sense was its tempo and timeouts (engine `clock.ai`) and the fourth-down chart's late rows;
+ * a staff called the last snap of a half like the first.
+ *
+ * Told, not found, and said so: these are the engine's own Smarter offense rules (`next.ao`: `twoMinute`, `milk`,
+ * `endOfHalf`; engine/src/sim/next/ao_caller.ts), reused as they are, because a staff's film has no clock or score in
+ * it (situations are early or late downs × distance) and the league's win-probability model has no way to value "one
+ * more snap with nine seconds left". What a staff's film does say still decides the play: the clock only multiplies
+ * the weights its own chooser gave (`aoClockFactor`).
+ *
+ * - The mode (`lateMode`): the engine's `lastPlay`, `twoMinute` or `milk`, else none.
+ * - The play: the caller's own weights × the engine's factor for the mode (fewer runs and more of the field in a
+ *   two-minute drill, deep only on the last play, runs with a lead to protect).
+ * - The kick: a field goal on any down with seconds left (`aoKickNow`), and no punt when behind with the game about to
+ *   end (`aoNoPunt`).
+ * - The tempo: the hurry-up and its timeouts whenever it is in a two-minute drill (the engine's clock rule never
+ *   stops the clock for a team that is ahead before halftime), the slow snap with a lead, and the usual tempo when it is
+ *   backed up with the half ending (the clock rule hurries there; the caller says never).
+ *
+ * Not here, because the engine has neither play: the kneel and the spike. Pure: the same game, the same answer.
+ */
+import {
+  aoClockFactor, aoKickNow, aoMode, aoNoPunt, aiSnapSeconds, fieldGoalDistance, kickChance,
+  type AoPlay, type AoView, type GameClock, type Kicker, type ResolvedConfig, type SeriesState,
+} from '../../../engine/src';
+import type { NextAoConfig } from '../../../engine/src/config/next/ao';
+import { aoViewOf } from './ingame';
+
+export interface LateConfig {
+  /**
+   * The league's switch, on top of the engine's (`next.ao.enabled`, whose numbers these are). Off (as shipped): the
+   * league before, bit for bit. On, every league's games change (a standard league's too: its engine caller plays the
+   * clock the same way), so it is a golden re-pin and its own PR (docs/decisions/goldens.md).
+   */
+  enabled: boolean;
+}
+export const DEFAULT_LATE_CONFIG: LateConfig = { enabled: false };
+
+export type LateMode = 'lastPlay' | 'twoMinute' | 'milk';
+
+/** The game before a snap as the engine's caller reads the clock and the score (no history: only its clock rules are used). */
+export const lateView = (series: Readonly<SeriesState>, clock: Readonly<GameClock>, cfg: ResolvedConfig): AoView =>
+  aoViewOf({ seed: 0, snapSeed: 0, series, clock, kicks: true }, [], cfg);
+
+/** The engine's clock mode for the snap, or null when the clock decides nothing (its shot and script are not the league's). */
+export function lateMode(v: AoView, c: NextAoConfig): LateMode | null {
+  const m = aoMode({ ...v, again: true }, c);
+  return m === 'lastPlay' || m === 'twoMinute' || m === 'milk' ? m : null;
+}
+
+/** What the mode multiplies each play's weight by (the engine's `aoClockFactor`). */
+export const lateFactors = (plays: readonly Pick<AoPlay, 'kind' | 'depth'>[], v: AoView, mode: LateMode, c: NextAoConfig): number[] => plays.map((p) => aoClockFactor(p, v, mode, c));
+
+/** `w` × the mode's factors; `w` itself when the mode leaves nothing to call (a last play with no deep pass in the book). */
+export function lateWeights(w: readonly number[], factors: readonly number[]): readonly number[] {
+  const out = w.map((x, i) => x * factors[i]!);
+  return out.some((x) => x > 0) ? out : w;
+}
+
+/** A field goal now, on any down: the half is running out and it is likely enough (`aoKickNow`, the kicker's own chance). */
+export const lateKick = (v: AoView, cfg: ResolvedConfig, kicker: Kicker, c: NextAoConfig): boolean =>
+  aoKickNow(v, kickChance(fieldGoalDistance(v.yardsToGoal, cfg), cfg, kicker), c);
+
+/** Behind with the game about to end: a punt gives it away (`aoNoPunt`). */
+export const lateNoPunt = (v: AoView, c: NextAoConfig): boolean => aoNoPunt(v, c);
+
+/** Whether the mode hurries: the drill and the last play. */
+export const lateHurries = (mode: LateMode | null): boolean => mode === 'twoMinute' || mode === 'lastPlay';
+
+/**
+ * The play clock an offense uses before its snap: the hurry-up in a drill, the slow snap with a lead to protect, the
+ * usual tempo before halftime when it is not in a drill (backed up: nothing to hurry for), else the clock rule's.
+ */
+export function lateSnapSeconds(series: Readonly<SeriesState>, clock: Readonly<GameClock>, mode: LateMode | null, secondHalf: boolean, cfg: ResolvedConfig): number {
+  const A = cfg.clock.ai, most = Math.max(0, clock.playClock - 1);
+  if (lateHurries(mode)) return Math.min(A.hurrySeconds, most);
+  if (mode === 'milk') return Math.min(A.milkSeconds, most);
+  return secondHalf ? aiSnapSeconds(series as SeriesState, clock as GameClock, cfg) : Math.min(A.normalSeconds, most);
+}
