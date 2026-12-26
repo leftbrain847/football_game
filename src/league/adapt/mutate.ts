@@ -10,6 +10,7 @@ import { clampToField } from './field';
 import { programLegal } from './legality/view';
 import { DEFAULT_NEW_PLAYS, conceptLegal, mutateConcept, toConcept, type NewPlaysConfig } from './concept';
 import { ROUTE_LIBRARY, RUN_LIBRARY, slotRoutesOf, type PlayProgram, type RouteGene } from './program';
+import { DEFAULT_ADAPTIVE_CONFIG, chooseWeights, pickIndex, type AdaptiveConfig, type Chooser } from './choose';
 
 export interface MutateConfig {
   /** Chance an idea is a cross of two plays of the same kind (else a mutation of one). */
@@ -159,4 +160,39 @@ export function ideaFrom(parents: readonly PlayProgram[], rand: Rand, cfg: Mutat
   if (q.concept && !conceptLegal(q, base)) return null;
   // On the field: routes pulled back inside the sideline margin (null: no route can be, so no idea).
   return clampToField(q, base, cfg.sidelineYds ?? undefined);
+}
+
+/** What invention leans on (ingredients.ts): the league's believed ingredient worths and the staff that reads them. */
+export interface IdeaLean {
+  /** Each candidate's worth by its ingredients (EPA a snap; 0 = nothing believed about it). */
+  value: (p: PlayProgram) => number;
+  /** Ideas drawn the usual way to pick among (under 2: no lean). */
+  candidates: number;
+  /** The staff: its trust scales the lean, its exploration the floor (the one chooser's). */
+  who: Chooser;
+  adaptive?: AdaptiveConfig;
+  /** An idea the staff could not use (the league's formation rules): never an option. Absent: every idea is. */
+  usable?: (p: PlayProgram) => boolean;
+}
+
+/**
+ * An idea, leaning toward what the film believes its ingredients earn. The staff draws `candidates` ideas exactly as
+ * `ideaFrom` draws one, and picks among them through the one chooser (choose.ts): each idea's prior is its draw (all
+ * equal), its value the summed worth of its ingredients. So the lean is a tilt on the existing draw: every idea is
+ * one `ideaFrom` could have made (the same edits, the same field and formation rules), an idea is never less likely
+ * than the chooser's exploration floor leaves it, and with nothing believed (equal values) the pick is the draw.
+ *
+ * The first draw decides whether there is an idea at all: when it comes out as none (off the field) or unusable, so
+ * does this, as it would have without the lean, so a lean never changes how often a staff has an idea. Without
+ * `lean` this is `ideaFrom`: the same draws from `rand`, the same idea.
+ */
+export function leanedIdea(parents: readonly PlayProgram[], rand: Rand, cfg: MutateConfig = DEFAULT_MUTATE_CONFIG, base: GameConfig = DEFAULT_GAME_CONFIG, lean?: IdeaLean): PlayProgram | null {
+  const first = ideaFrom(parents, rand, cfg, base);
+  if (!lean || lean.candidates < 2) return first;
+  const ok = (p: PlayProgram | null): p is PlayProgram => !!p && (lean.usable?.(p) ?? true);
+  if (!ok(first)) return first;
+  const options = [first];
+  for (let i = 1; i < lean.candidates; i++) { const q = ideaFrom(parents, rand, cfg, base); if (ok(q)) options.push(q); }
+  const w = chooseWeights(options.map(() => 1), options.map(lean.value), lean.who, lean.adaptive ?? DEFAULT_ADAPTIVE_CONFIG);
+  return options[pickIndex(w, rand())]!;
 }

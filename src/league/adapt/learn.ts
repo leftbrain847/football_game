@@ -30,16 +30,18 @@ import { seeded } from '../../teams';
 import { DEFAULT_LEAGUE_SIM_CONFIG, type GameSimConfig } from '../config';
 import { type Tape, type TapeLine } from '../match';
 import { DEFAULT_PREFS_CONFIG, type PrefsConfig } from './prefs';
+import type { HeightLine } from '../usage/learn';
 import { refitWp, type WpModel } from './wp';
 import { conversionsOf } from './decisions';
 import { DEFAULT_EPA_CONFIG, refitEp, rulePoints, snapEpa, type EpaConfig, type EpModel } from './epa';
-import { DEFAULT_MUTATE_CONFIG, ideaFrom, type MutateConfig } from './mutate';
+import { DEFAULT_MUTATE_CONFIG, leanedIdea, type IdeaLean, type MutateConfig } from './mutate';
+import { DEFAULT_INGREDIENT_CONFIG, addLines, foldResiduals, unitLines, ingredientLines, ingredientWorth, ingredientsOf, worthOf, type IngredientConfig, type PlayUnit, type Residuals } from './ingredients';
 import { playName } from './names';
 import { programLegal } from './legality/view';
 import { baseBook, callInputs, carrierIdOf, compileProgram, motionsOf, type PlayProgram } from './program';
 import { defenseOffseason, type DefenseBook } from './defense_book';
 import { DEFAULT_SCHEME_CONFIG, type SchemeConfig } from './scheme';
-import { DEFAULT_CALLER_CONFIG, bookMean, scoreOf, type Belief, type BookEntry, type CallerConfig, type Style, type TeamStaff } from './staff';
+import { DEFAULT_CALLER_CONFIG, TRY_SITUATION, bookMean, chooserOf, scoreOf, type Belief, type BookEntry, type CallerConfig, type Style, type TeamStaff } from './staff';
 
 export interface AdaptConfig {
   /** Share of last year's beliefs kept before this season's film is added (old film fades). */
@@ -119,6 +121,11 @@ export interface AdaptConfig {
   mutate: MutateConfig;
   epa: EpaConfig;
   prefs: PrefsConfig;
+  /**
+   * What each ingredient of a play earns across the plays that carry it (ingredients.ts), and invention's lean on it.
+   * Absent or `enabled: false`: no such evidence is kept and ideas are drawn exactly as before.
+   */
+  ingredients?: IngredientConfig;
 }
 
 export const DEFAULT_ADAPT_CONFIG: AdaptConfig = {
@@ -140,6 +147,7 @@ export const DEFAULT_ADAPT_CONFIG: AdaptConfig = {
   mutate: DEFAULT_MUTATE_CONFIG,
   epa: DEFAULT_EPA_CONFIG,
   prefs: DEFAULT_PREFS_CONFIG,
+  ingredients: DEFAULT_INGREDIENT_CONFIG,
 };
 
 /** A play's life in the league: who drew it up, when, how far it spread, and when the last team dropped it. */
@@ -175,6 +183,17 @@ export interface AdaptState {
   defenses?: DefenseBook;
   /** Rules the staffs last studied (a change resets what they know). */
   rulesKey: string;
+  /**
+   * Each program's film against its kind (ingredients.ts `foldResiduals`): what the league reads each ingredient's
+   * worth from. League-wide, like the film itself. Absent with the ingredient switch off, and in every older save
+   * (the evidence then starts with the next season's film).
+   */
+  residuals?: Residuals;
+  /**
+   * What the league's practice has shown of each ingredient (ingredients.ts `unitLines`, one line an ingredient: every
+   * idea taken to practice against the other ideas of its kind, faded like the film). Absent as `residuals` is.
+   */
+  practiced?: Record<string, HeightLine>;
 }
 
 /** A staff's mutation size (the sandbox's coaches): more edits per idea and bigger bends (at least one edit). */
@@ -371,6 +390,8 @@ export interface AdaptOffseasonOptions {
   practice?: PracticeMemo;
   /** Only these staffs (the rest are left out of the result): a host working out practice scores ahead, a share per thread. */
   teams?: readonly TeamId[];
+  /** Sees every idea a staff takes to practice, whether it was kept, and its practice (snaps run, EPA over them): a measurement's eyes; changes nothing. */
+  onIdea?: (team: TeamId, idea: PlayProgram, kept: boolean, practice: { snaps: number; epa: number }) => void;
 }
 
 /**
@@ -407,6 +428,15 @@ export function adaptOffseason(state: FranchiseState, a: AdaptState, tape: Tape,
   };
   const full = cfg.invent.snaps, screen = screenSnaps(cfg);
   const practice = (t: TeamId, program: PlayProgram, mastery: number, pseed: number, ep: EpModel): number => practiced(t, program, mastery, pseed, ep, 0, full, 0) / full;
+  // The league's ingredient film (ingredients.ts): this season's residuals folded in, then what each ingredient is
+  // believed to be worth. League-wide: the film is public, and one staff's twenty plays are too few programs to say.
+  const ing = cfg.ingredients?.enabled ? cfg.ingredients : null;
+  const residuals = ing ? foldResiduals(a.residuals, tape.sits ?? {}, (pid) => lore[pid]?.program, keep, ing, TRY_SITUATION) : undefined;
+  // Film and practice are each read against their own average play, then their lines add: one belief an ingredient.
+  const worth = ing && residuals ? ingredientWorth(addLines(ing.practice ? a.practiced : undefined, ingredientLines(residuals, (pid) => lore[pid]?.program, (p) => ingredientsOf(p, ing), ing.capSnaps)), ing.rule) : {};
+  /** Every idea practiced this offseason (kept or not): next offseason's practice evidence. */
+  const practicedNow: PlayUnit[] = [];
+  const believed = ing !== null && Object.keys(worth).length > 0;
   const only = o.teams ? new Set(o.teams) : null;
   const teamIds = state.league.teams.map((t) => t.id).filter((t) => !only || only.has(t));
   for (const t of teamIds) {
@@ -446,7 +476,9 @@ export function adaptOffseason(state: FranchiseState, a: AdaptState, tape: Tape,
       // The idea keeps its first parent's id until it's renamed: that's its lineage. A user's design stays the user's:
       // what a staff grows from it is the staff's own.
       // An idea off the field (a route past the sideline margin that can't be pulled back) isn't a play: none this time.
-      const made = ideaFrom(parents, rand, st.style.mutation === undefined ? cfg.mutate : scaledMutate(cfg.mutate, st.style.mutation), fieldBase);
+      // With the ingredient film on and something believed, the idea leans toward ingredients that have paid (`leanedIdea`).
+      const lean: IdeaLean | undefined = believed ? { value: (p) => worthOf(ingredientsOf(p, ing!), worth), candidates: ing!.candidates, who: chooserOf(st.style), adaptive: cfg.caller.adaptive, usable: (p) => programLegal(p, legalBase) } : undefined;
+      const made = leanedIdea(parents, rand, st.style.mutation === undefined ? cfg.mutate : scaledMutate(cfg.mutate, st.style.mutation), fieldBase, lean);
       if (!made || !programLegal(made, legalBase)) continue;
       const { origin: _user, ...raw } = made;
       const parent = raw.id, id = `${t}.${year}.${i}`;
@@ -463,9 +495,11 @@ export function adaptOffseason(state: FranchiseState, a: AdaptState, tape: Tape,
       if (screen) {
         // The quick cut: the first `screen` snaps; a clear loser goes now, the rest carry the same sum on to the end.
         const first = practiced(t, idea, cfg.mastery.invented, pseed, ep, 0, screen, 0);
-        if (first / screen < bar - cfg.invent.screen.margin) { report.cut = (report.cut ?? 0) + 1; continue; }
+        if (first / screen < bar - cfg.invent.screen.margin) { report.cut = (report.cut ?? 0) + 1; practicedNow.push({ p: idea, w: screen, e: first * 100 }); o.onIdea?.(t, idea, false, { snaps: screen, epa: first }); continue; }
         mine = practiced(t, idea, cfg.mastery.invented, pseed, ep, screen, full, first) / full;
       } else mine = practice(t, idea, cfg.mastery.invented, pseed, ep);
+      practicedNow.push({ p: idea, w: full, e: mine * full * 100 });
+      o.onIdea?.(t, idea, mine >= bar, { snaps: full, epa: mine * full });
       if (mine < bar) continue;
       idea.name = playName(rand, names);
       names.add(idea.name);
@@ -503,5 +537,7 @@ export function adaptOffseason(state: FranchiseState, a: AdaptState, tape: Tape,
   for (const [t, m] of Object.entries(tape.teams)) mix[t] = Object.fromEntries(Object.entries(m).map(([k, l]) => [k, (l as TapeLine)[0]]));
   // The defense book: designs on film are picked up (nothing happens for a league with no defense designs).
   const dd = a.defenses ? defenseOffseason(a, staffs, tape, year, seed, teamIds, deepMerge(deepMerge(DEFAULT_GAME_CONFIG, game.engine), rules), proof, cfg) : null;
-  return { adapt: { staffs: dd ? dd.staffs : staffs, lore, mix, ep, ...(wp ? { wp } : {}), ...(dd ? { defenses: dd.defenses } : {}), rulesKey }, report };
+  // A program the lore has forgotten takes its residual with it.
+  if (residuals) for (const pid of Object.keys(residuals)) if (!lore[pid]) delete residuals[pid];
+  return { adapt: { staffs: dd ? dd.staffs : staffs, lore, mix, ep, ...(wp ? { wp } : {}), ...(dd ? { defenses: dd.defenses } : {}), rulesKey, ...(residuals ? { residuals } : {}), ...(ing?.practice ? { practiced: addLines(a.practiced, unitLines(practicedNow, (p) => ingredientsOf(p, ing)), keep, ing.forgetSnaps) } : {}) }, report };
 }
