@@ -37,24 +37,53 @@ export interface UsageConfig {
     binLb: number;
     /** Draft and free agency: a body's points over this are its value preference (a multiplier on top of 1, as `prefs.ts`). */
     prefPoints: number;
+    /**
+     * The weight bins believed as the height bins are (`BinRule`, ./learn.ts): by player-seasons, and only when clear of
+     * their own noise. On, a bin keeps its men beside its snaps (a four-number line; two-number lines start over), its
+     * mean is shrunk by `priorPlayers`, says nothing under `minPlayers` or within `minZ` standard errors of zero, and a
+     * body is tried at a position by `minPlayers` (not `minSnaps`, in season or out). Off: shrunk by snaps
+     * (`priorSnaps`, `minSnaps`), as it was, and saved lines are untouched.
+     */
+    byPlayers: { enabled: boolean; priorPlayers: number; minPlayers: number; minZ: number };
   };
   /**
    * Heights on the field (J, 2026-12-26: "if x truly drives y and y truly drives a meaningful change to epa ... then x
    * should be found and drafted for"): a body is height and weight, so next to `bodies` every player-season's residual
    * is also kept by `<role position>:<height bin>`. It is the residual left after his weight bin's own learned effect
    * (the shrunk mean `bodies` gives his weight), so a tall and heavy man is not counted twice: weight keeps everything
-   * it had, height gets what weight does not explain. Same decay, same shrinkage and the same uses as `bodies` (depth
-   * charts, moves, trials, the draft, free agency); its points add to the weight's.
+   * it had, height gets what weight does not explain. Same decay and the same uses as `bodies` (depth charts, moves,
+   * trials, the draft, free agency); its points add to the weight's.
+   *
+   * Its evidence is counted in player-seasons, not snaps: what a man does past his overall is the same error on every
+   * snap he plays, so a thousand snaps of one man are one piece of evidence about his height, not a thousand. Each bin
+   * keeps, beside its snap weight, how many player-seasons stand behind it (a season's count is the effective number of
+   * men: all of them when they played alike, about one when one man played nearly all of it), and it is shrunk and
+   * gated by that count, as the regression beside it (`ratings.priorPlayers`, `ratings.minPlayers`).
+   *
+   * And a height must stand clear of its own noise (`minZ`), the rule position value already keeps (`value.minScaleZ`:
+   * "a regression that can't tell its slope from noise must not move a weight"): the men of one height differ, so their
+   * mean has a standard error, and a mean chance alone would give is worth nothing (`heightMean`, ./learn.ts).
    */
   heights: {
     /** Off: height is worth nothing to a staff, nothing kept (the league as it was before heights). */
     enabled: boolean;
-    priorSnaps: number;
+    /** A bin's mean is shrunk as if this many more player-seasons of that height showed nothing. */
+    priorPlayers: number;
+    /**
+     * A height (its bin and half of each neighbour's) with fewer player-seasons than this says nothing: no points, no
+     * preference, and no move on the body's strength alone.
+     */
+    minPlayers: number;
+    /**
+     * A height's mean must be more than this many of its own standard errors from zero to be worth anything; past that
+     * it counts by how far past (1 − (minZ × error / mean)²). 2: about one bin in twenty passes on chance alone, and
+     * then only just.
+     */
+    minZ: number;
     /** Overall points per point of shrunk residual EPA a snap (the position's 1 / slope when larger, as `bodies`), times trust. */
     pointsPerEpa: number;
+    /** The most a height moves a man's score, either way (overall points): what all his other attributes together may (`ratings.maxPoints`). */
     maxPoints: number;
-    /** Snaps a height needs at a position before a staff moves a man there on his body's strength alone (with `bodies.minSnaps`). */
-    minSnaps: number;
     /** Height bin (inches). */
     binIn: number;
     /** Draft and free agency: a height's points over this are its value preference (a multiplier on top of 1). */
@@ -86,8 +115,10 @@ export interface UsageConfig {
     measures: {
       enabled: boolean;
       /**
-       * A standard deviation of a measure at a position (`POSITION_SPECS`) is this many points to the regression: a
-       * rating's spread at a position is about 8-12 points, so the ridge treats a measure as it treats a rating.
+       * A standard deviation of a measure, as the film itself has it at the position (the snap-weighted spread of the
+       * men who played there, from the regression's own sums), is this many points to the ridge: a rating's spread at
+       * a position is about 8-12 points, so the ridge treats a measure as it treats a rating, whatever bodies the
+       * league has (ordinary ones, or a sandbox's 54 to 96 inch receivers).
        */
       sdPoints: number;
     };
@@ -100,6 +131,13 @@ export interface UsageConfig {
     priorPlayers: number;
     /** No value from fewer player-seasons than this at a position. */
     minPlayers: number;
+    /**
+     * An attribute's slope must be more than this many of its own standard errors from zero to be worth anything; past
+     * that it counts by how far past (1 − (minZ × error / slope)²), the rule the bins keep. 0: every slope counts as
+     * fitted (as it was), and the sums are kept as they were; above 0 the sums hold two more numbers (Σw·y², Σw²: the
+     * residual spread and the effective number of men), so sums kept without them start over.
+     */
+    minZ: number;
     /** Overall points per point of expected residual EPA a snap (the position's 1 / slope when larger, as `bodies`), times trust. */
     pointsPerEpa: number;
     /** The most a man's ratings move his score, either way (overall points). */
@@ -149,7 +187,7 @@ export interface UsageConfig {
     margin: number;
     /** Each man's own snaps at the slot (career, decayed, plus the season so far) before his evidence counts. */
     minOwnSnaps: number;
-    /** Snaps a body (its weight, and its height) needs at a position before a man is moved there on its strength alone. */
+    /** Snaps a body's weight needs at a position before a man is moved there on its strength alone (a height's bar is `heights.minPlayers`, in season as out). */
     bodyMinSnaps: number;
     /** Backups looked at for a promotion: the first this many in the starter's slot who start nowhere else on his side. */
     promoteDepth: number;
@@ -217,13 +255,15 @@ export const DEFAULT_USAGE_CONFIG: UsageConfig = {
   enabled: true,
   decay: 0.6,
   production: { priorSnaps: 400, pointsPerEpa: 60, maxPointsPerEpa: 300, maxPoints: 15 },
-  bodies: { priorSnaps: 600, pointsPerEpa: 60, maxPoints: 40, minSnaps: 150, binLb: 20, prefPoints: 80 },
-  // The same trust in film as `bodies` (same prior, points and floor); 2-inch bins: a position's men span about 8 inches,
-  // so a bin and its two half-counted neighbours hold most of a position, as a 20 lb weight bin does.
-  heights: { enabled: false, priorSnaps: 600, pointsPerEpa: 60, maxPoints: 40, minSnaps: 150, binIn: 2, prefPoints: 80, maxPref: 0.25 },
-  // On since its fingerprint re-pin (2026-12-25). Ridge 150: a rating's spread at a position is about 8-12 points (variance near
+  bodies: { priorSnaps: 600, pointsPerEpa: 60, maxPoints: 40, minSnaps: 150, binLb: 20, prefPoints: 80, byPlayers: { enabled: false, priorPlayers: 30, minPlayers: 12, minZ: 2 } },
+  // Off until its re-pin (the switch-on is these four defaults: `heights.enabled`, `ratings.measures.enabled`,
+  // `ratings.minZ` 2, `bodies.byPlayers.enabled`). The regression's own trust in film (`ratings`: prior 30
+  // player-seasons, none under 12) and its cap, and position value's bar for telling a number from noise
+  // (`value.minScaleZ`, 2 standard errors);
+  heights: { enabled: false, priorPlayers: 30, minPlayers: 12, minZ: 2, pointsPerEpa: 60, maxPoints: 10, binIn: 2, prefPoints: 80, maxPref: 0.25 },
+  // On since its fingerprint re-pin (2026-12-25); body measures in it and its standard-error bar ship off. Ridge 150: a rating's spread at a position is about 8-12 points (variance near
   // 100), so a rating needs more than a position's worth of clean evidence before it is believed.
-  ratings: { enabled: true, measures: { enabled: false, sdPoints: 10 }, ridge: 150, priorPlayers: 30, minPlayers: 12, pointsPerEpa: 60, maxPoints: 10, prefPoints: 80, maxPref: 0.25 },
+  ratings: { enabled: true, measures: { enabled: false, sdPoints: 10 }, ridge: 150, priorPlayers: 30, minPlayers: 12, minZ: 0, pointsPerEpa: 60, maxPoints: 10, prefPoints: 80, maxPref: 0.25 },
   moves: {
     slots: ['RB', 'RB2', 'X', 'Z', 'H', 'Y', 'Y2', 'LT', 'LG', 'C', 'RG', 'RT', 'LE', 'LDT', 'RDT', 'RE', 'WLB', 'MLB', 'SLB', 'CB1', 'CB2', 'NB', 'FS', 'SS'],
     margin: 2,

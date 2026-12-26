@@ -5,16 +5,15 @@
  * evaluated list or has a written reason it is not a football attribute. And the regression really reads them: a
  * season in which height alone pays makes height worth points, on the chart, in a man's worth and on the board.
  */
-import './attributes_on';
+import { SHIPPED } from './attributes_on';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_GAME_CONFIG, RATING_KEYS, type Body, type RatingKey, type Ratings } from '../../engine/src';
 import { overall, type FranchiseState, type Player, type PlayerId } from '../../src/franchise';
 import { boardsFor, draftOf, startDraft, withRatingPrefs } from '../../src/franchise/draft';
-import { POSITIONS, POSITION_SPECS } from '../../src/franchise/positions';
-import { ATTRIBUTE_KEYS, BODY_KEYS, PLAYER_FIELDS, featuresOf, isBodyKey, measureAt } from '../../src/league/usage/attributes';
+import { ATTRIBUTE_KEYS, BODY_KEYS, PLAYER_FIELDS, featuresOf, isBodyKey } from '../../src/league/usage/attributes';
 import { DEFAULT_USAGE_CONFIG, type UsageConfig } from '../../src/league/usage/config';
 import { usageScore } from '../../src/league/usage/depth';
-import { evaluatedKeys, learnUsage, ratingStatsLength } from '../../src/league/usage/learn';
+import { evaluatedKeys, learnUsage, ratingFit, ratingStatsLength } from '../../src/league/usage/learn';
 import { usageModel } from '../../src/league/usage/model';
 import { emptyUsage, type UsageTape } from '../../src/league/usage/record';
 import { smallFranchise } from './fixtures';
@@ -74,16 +73,18 @@ describe('the guard: nothing about a player is left out without a reason', () =>
     for (const p of everyone) for (const [k, v] of Object.entries(p)) if (typeof v === 'number') numbers.add(k);
     expect([...numbers].filter((k) => !(PLAYER_FIELDS as Record<string, { evaluated: boolean }>)[k]!.evaluated).sort()).toEqual(['birthYear', 'experience', 'jersey', 'potential']);
   });
-  it('a body measure is read in the position\'s own standard deviations, so the ridge treats it as it treats a rating', () => {
-    for (const pos of POSITIONS) for (const k of BODY_KEYS) {
-      const s = POSITION_SPECS[pos][k];
-      expect(s.sd).toBeGreaterThan(0);
-      expect(measureAt(pos, k, s.mean, 10)).toBe(0);
-      expect(measureAt(pos, k, s.mean + s.sd, 10)).toBeCloseTo(10, 9);
-    }
-    const p = everyone[0]!, x = featuresOf('RB', p, ATTRIBUTE_KEYS, 10);
+  it('as shipped it is off until its re-pin: the four switches (these tests turn theirs on, ./attributes_on.ts)', () => {
+    expect(SHIPPED.heights.enabled).toBe(false);
+    expect(SHIPPED.ratings.measures.enabled).toBe(false);
+    expect(SHIPPED.ratings.minZ).toBe(0);
+    expect(SHIPPED.bodies.byPlayers.enabled).toBe(false);
+    expect(SHIPPED.ratings.enabled).toBe(true);
+    expect(C.heights.enabled && C.ratings.measures.enabled).toBe(true);
+  });
+  it('the regression is handed each attribute in its own units: rating points, inches, pounds', () => {
+    const p = everyone[0]!, x = featuresOf(p, ATTRIBUTE_KEYS);
     expect(x.length).toBe(ATTRIBUTE_KEYS.length);
-    ATTRIBUTE_KEYS.forEach((k, i) => expect(x[i]).toBe(isBodyKey(k) ? measureAt('RB', k, p[k], 10) : p.ratings[k]));
+    ATTRIBUTE_KEYS.forEach((k, i) => expect(x[i]).toBe(isBodyKey(k) ? p[k] : p.ratings[k]));
   });
 });
 
@@ -156,11 +157,59 @@ describe('the regression reads every attribute', () => {
     const r = learnUsage(undefined, film, f, f, RATINGS_ONLY);
     expect(r.ratings!.RB!.length).toBe(ratingStatsLength(RATING_KEYS.length));
     expect(usageModel(r, {}, RATINGS_ONLY).ratingValues('RB').some(([k]) => isBodyKey(k))).toBe(false);
+    // Sums with measures kept before they were in their own units (no `ownUnits`): not read, and started over at the next fold.
+    const { ownUnits: _own, ...scaled } = u;
+    expect(u.ownUnits).toBe(true);
+    expect(r.ownUnits).toBeUndefined();
+    expect(usageModel(scaled, {}, NO_BINS).ratingPoints(null, 'RB', f.players[tall]!)).toBe(0);
+    const again = learnUsage(scaled, film, f, f, NO_BINS);
+    expect(again.ownUnits).toBe(true);
+    expect(again.ratings!.RB![1]).toBe(learnUsage(undefined, film, f, f, NO_BINS).ratings!.RB![1]);
     // Sums of the ratings-only length read under the whole list (a league saved before measures): not misread, started over.
     expect(usageModel(r).ratingPoints(null, 'RB', f.players[tall]!)).toBe(0);
     const next = learnUsage(r, film, f, f, NO_BINS);
     expect(next.ratings!.RB!.length).toBe(ratingStatsLength(ATTRIBUTE_KEYS.length));
     expect(next.ratings!.RB![1]).toBe(r.ratings!.RB![1]);
+  });
+});
+
+describe('a body measure is read by the film\'s own spread, whatever bodies the league has', () => {
+  /** The backs' heights stretched `k` times about 73 inches (a sandbox league: k = 5 is 18 to 128 inches). */
+  const stretched = (k: number): FranchiseState => { const f = tallAndShort(f0); return { ...f, players: { ...f.players, ...Object.fromEntries(backs(f).map((id) => [id, { ...f.players[id]!, heightIn: 73 + k * (f.players[id]!.heightIn - 73) }])) } }; };
+  /** Film that pays the same for the same place in the league's own spread: `per` EPA a touch per inch of an ordinary league. */
+  const fitOf = (k: number) => {
+    const f = stretched(k), film = filmPaying(f, (p) => p.heightIn / k, 0.02);
+    let u = learnUsage(undefined, film, f, f, NO_BINS);
+    u = learnUsage(u, film, f, f, NO_BINS);
+    return { f, u, m: usageModel(u, {}, NO_BINS), fit: ratingFit(u.ratings!.RB, C.ratings)! };
+  };
+  const one = fitOf(1), five = fitOf(5), at = ATTRIBUTE_KEYS.indexOf('heightIn');
+  it('a standard deviation of height on the film is sdPoints points to the ridge', () => {
+    const sd = (f: FranchiseState): number => { const h = backs(f).map((id) => f.players[id]!.heightIn), m = h.reduce((a, b) => a + b, 0) / h.length; return Math.sqrt(h.reduce((a, b) => a + (b - m) ** 2, 0) / h.length); };
+    expect(one.fit.unit[at]! * C.ratings.measures.sdPoints).toBeCloseTo(sd(one.f), 3);
+    expect(five.fit.unit[at]! * C.ratings.measures.sdPoints).toBeCloseTo(sd(five.f), 3);
+    // A rating is its own unit.
+    expect(one.fit.unit[ATTRIBUTE_KEYS.indexOf('speed')]).toBe(1);
+  });
+  it('a league whose heights spread five times as wide learns the same worth for the same man in it', () => {
+    const ids = backs(one.f);
+    for (const id of ids) {
+      const a = one.m.ratingPoints(null, 'RB', one.f.players[id]!), b = five.m.ratingPoints(null, 'RB', five.f.players[id]!);
+      expect(b).toBeCloseTo(a, 2);
+      expect(Math.abs(b)).toBeLessThan(C.ratings.maxPoints);
+    }
+    // Its slope is per inch, so five times smaller where an inch is a fifth of the difference; the report's number is the same.
+    expect(five.fit.slope[at]! * 5).toBeCloseTo(one.fit.slope[at]!, 6);
+    const v = (m: typeof one.m): number => m.ratingValues('RB').find(([k]) => k === 'heightIn')![1];
+    expect(v(five.m)).toBeCloseTo(v(one.m), 2);
+  });
+  it('a measure every man shares has no spread: no slope, and the fit still stands', () => {
+    const f: FranchiseState = { ...f0, players: { ...f0.players, ...Object.fromEntries(backs(f0).map((id) => [id, { ...f0.players[id]!, heightIn: 70 }])) } };
+    const film = filmPaying(f, (p) => p.ratings.speed, 0.004);
+    const u = learnUsage(learnUsage(undefined, film, f, f, NO_BINS), film, f, f, NO_BINS), fit = ratingFit(u.ratings!.RB, C.ratings)!;
+    expect(fit.slope[at]).toBe(0);
+    expect(fit.slope[ATTRIBUTE_KEYS.indexOf('speed')]!).toBeGreaterThan(0);
+    expect(usageModel(u, {}, NO_BINS).ratingPrefs(f.league.teams[0]!.id).RB!.w.heightIn).toBeUndefined();
   });
 });
 
