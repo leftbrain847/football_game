@@ -988,7 +988,8 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
       let cur = viewOfProgram(prog, base);
       audible = audiblesOf(
         acfg,
-        { kind: prog.kind, call: dcall, hasMotion: motionsOf(prog).length > 0, carrierNamed: carrierIdOf(prog) !== undefined, seed: s },
+        // A new play (`concept`) stands as designed: its carrier is the design's and nobody goes in motion off its mesh (a hot route still may).
+        { kind: prog.kind, call: dcall, hasMotion: motionsOf(prog).length > 0 || !!prog.concept, carrierNamed: carrierIdOf(prog) !== undefined || !!prog.concept, seed: s },
         () => ({ state: engine().state, config: engine().config, overall: (id) => p.onField[id]?.overall }),
         (c) => {
           if (lineChangeViolations(cur, c, base.formationRules, engine()).length) return false;

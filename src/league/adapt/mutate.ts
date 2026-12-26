@@ -7,6 +7,8 @@
 import { DEFAULT_GAME_CONFIG, RECEIVER_SLOTS, type GameConfig, type ReceiverRole, type ReceiverSlot } from '../../../engine/src';
 import type { Rand } from '../../teams';
 import { clampToField } from './field';
+import { programLegal } from './legality/view';
+import { DEFAULT_NEW_PLAYS, conceptLegal, mutateConcept, toConcept, type NewPlaysConfig } from './concept';
 import { ROUTE_LIBRARY, RUN_LIBRARY, slotRoutesOf, type PlayProgram, type RouteGene } from './program';
 
 export interface MutateConfig {
@@ -29,6 +31,11 @@ export interface MutateConfig {
    * same room the play designer's `legalityOf` gives an alignment.
    */
   sidelineYds: number | null;
+  /**
+   * New plays (concept.ts): an edit may turn a play into one of the engine's added plays where the league's rules have
+   * them on. Absent or `enabled: false`: ideas are drawn exactly as before them.
+   */
+  newPlays?: NewPlaysConfig;
 }
 
 export const DEFAULT_MUTATE_CONFIG: MutateConfig = {
@@ -37,6 +44,7 @@ export const DEFAULT_MUTATE_CONFIG: MutateConfig = {
   qbDepths: [1, 3, 5, 7],
   minWr: 1,
   sidelineYds: null,
+  newPlays: DEFAULT_NEW_PLAYS,
 };
 
 const pick = <T>(rand: Rand, xs: readonly T[]): T => xs[Math.floor(rand() * xs.length)]!;
@@ -45,10 +53,22 @@ const r1 = (v: number): number => Math.round(v * 10) / 10 || 0;
 const clone = (p: PlayProgram): PlayProgram => JSON.parse(JSON.stringify(p)) as PlayProgram;
 const libRoute = (rand: Rand): RouteGene => { const r = pick(rand, ROUTE_LIBRARY); return { waypoints: r.waypoints.map((w) => ({ ...w })), end: r.end }; };
 
-/** One small edit. */
-export function mutateOnce(p: PlayProgram, rand: Rand, cfg: MutateConfig = DEFAULT_MUTATE_CONFIG): PlayProgram {
+/** Are new plays among the ideas? The config's switch and the league's own (`next.pb.enabled`). */
+const newPlaysOn = (cfg: MutateConfig, base: GameConfig): cfg is MutateConfig & { newPlays: NewPlaysConfig } => !!cfg.newPlays?.enabled && base.next.pb.enabled;
+
+/** One small edit. `base`: the league's rules (new plays are drawn only where they have them on; the default has them off). */
+export function mutateOnce(p: PlayProgram, rand: Rand, cfg: MutateConfig = DEFAULT_MUTATE_CONFIG, base: GameConfig = DEFAULT_GAME_CONFIG): PlayProgram {
+  let roll = rand();
+  // A new play keeps to its own edits (and is left alone where they are off: its engine part is not an ordinary gene).
+  // An edit the league's formation rules refuse leaves it as it was.
+  if (p.concept) { const m = newPlaysOn(cfg, base) ? mutateConcept(p, roll, rand, base, cfg.bendYds, cfg.newPlays) : p; return m === p || programLegal(m, base) ? m : p; }
+  if (newPlaysOn(cfg, base)) {
+    // `chance` of the edits turn the play into a new play of its kind; the rest are the ordinary edits, in their old shares.
+    const c = cfg.newPlays.chance;
+    if (roll < c) { const made = toConcept(p, rand, base, cfg.newPlays); if (made && programLegal(made, base)) return made; roll = roll / c; }
+    else roll = (roll - c) / (1 - c);
+  }
   const q = clone(p);
-  const roll = rand();
   if (q.kind === 'run' && q.run) {
     if (roll < 0.35) q.run.side = q.run.side === 'strong' ? 'weak' : 'strong';
     else if (roll < 0.7) q.run.runId = pick(rand, RUN_LIBRARY).id;
@@ -113,6 +133,8 @@ export function depthOf(routes: Partial<Record<ReceiverSlot, RouteGene>>): 'shor
 /** A cross: each slot's route (or the run's parts) from either parent, the formation from one. */
 export function cross(a: PlayProgram, b: PlayProgram, rand: Rand): PlayProgram {
   const q = clone(a);
+  // A new play's engine part isn't crossed: only who is on the field comes from the other parent.
+  if (a.concept || b.concept) { if (rand() < 0.5 && !b.formation.spots && !a.formation.spots) q.formation = { ...q.formation, receivers: [...b.formation.receivers] }; return q; }
   if (rand() < 0.5) q.formation = clone(b).formation;
   if (q.kind === 'run' && b.run) { if (rand() < 0.5) q.run!.runId = b.run.runId; return q; }
   if (q.pass && b.pass) {
@@ -132,7 +154,9 @@ export function ideaFrom(parents: readonly PlayProgram[], rand: Rand, cfg: Mutat
   const mates = parents.filter((p) => p.kind === a.kind && p.id !== a.id);
   let q = mates.length && rand() < cfg.crossChance ? cross(a, pick(rand, mates), rand) : a;
   const edits = 1 + Math.floor(rand() * cfg.maxEdits);
-  for (let i = 0; i < edits; i++) q = mutateOnce(q, rand, cfg);
+  for (let i = 0; i < edits; i++) q = mutateOnce(q, rand, cfg, base);
+  // A new play the league can't line up (a cross took its man off the field) is no idea.
+  if (q.concept && !conceptLegal(q, base)) return null;
   // On the field: routes pulled back inside the sideline margin (null: no route can be, so no idea).
   return clampToField(q, base, cfg.sidelineYds ?? undefined);
 }
