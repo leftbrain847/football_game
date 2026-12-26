@@ -22,7 +22,7 @@ import { DEFAULT_ROTATION, type RotationConfig } from '../config';
 import { labOf, labPrefs } from '../lab';
 import { DEFAULT_USAGE_CONFIG, type UsageConfig } from './config';
 import { featuresOf, isBodyKey, type AttributeKey, type Evaluated } from './attributes';
-import { HEIGHT_LINE, binLine, binMean, evaluatedKeys, ratingFit, slopeOf, type Evidence, type HeightLine, type UsageMove, type UsageSeasonLog, type UsageState } from './learn';
+import { HEIGHT_LINE, binLine, binMean, evaluatedKeys, ratingFit, sizeLine, slopeOf, type Evidence, type UsageMove, type UsageSeasonLog, type UsageState } from './learn';
 import type { RotLine } from './record';
 
 export interface UsageModel {
@@ -42,13 +42,13 @@ export interface UsageModel {
   heightPoints(team: TeamId, pos: Position, heightIn: number): number;
   /** Snaps of film behind a height at a position (0 with none or switched off). */
   heightSnaps(pos: Position, heightIn: number): number;
-  /** Player-seasons behind a height at a position: what its points are shrunk and gated by (`heights.minPlayers`). */
+  /** Men behind a height at a position (a neighbour bin's count half): what its points are shrunk and gated by (`heights.minPlayers`). */
   heightPlayers(pos: Position, heightIn: number): number;
   /** Whether there is any height film to read (on, and the state has some): without it height decides nothing. */
   heightFilm: boolean;
   /**
    * A man's body tried at a position: enough snaps behind his weight there (`bodies.minSnaps`) and, where there is
-   * height film, enough player-seasons behind his height too (`heights.minPlayers`).
+   * height film, enough men behind his height too (`heights.minPlayers`).
    */
   bodyTried(pos: Position, p: Pick<Player, 'heightIn' | 'weightLb'>): boolean;
   /**
@@ -196,19 +196,20 @@ export function usageModel(state: UsageState | null | undefined, o: { trust?: Re
     const pos = CHART_SLOTS[slot].position;
     return e ? r3(clamp(perEpa(pos, cfg.production.pointsPerEpa) * evidenceEdge(e, p, pos), -cfg.production.maxPoints, cfg.production.maxPoints)) : 0;
   };
-  // Kept by players (`bodies.byPlayers`), only lines with their men are read, by the bins' rule; else by snaps, as before.
-  const byPlayers = cfg.bodies.byPlayers.enabled;
-  const bodyLines = byPlayers && s ? Object.fromEntries(Object.entries(s.bodies).filter(([, b]) => b.length === HEIGHT_LINE)) : s?.bodies;
-  const bodyLine = (pos: Position, weightLb: number): HeightLine => binLine(bodyLines, pos, weightLb, cfg.bodies.binLb);
+  // Kept by players (`bodies.byPlayers`), the lines built from the men are read, by the bins' rule; else the snap
+  // lines (two numbers), as before. Each way reads only its own shape.
+  const byPlayers = cfg.bodies.byPlayers.enabled, bodyLines = s?.bodies;
+  const menLine = (pos: Position, weightLb: number) => sizeLine(bodyLines, pos, weightLb, cfg.bodies.binLb);
+  const bodySnaps = (pos: Position, weightLb: number): number => (byPlayers ? menLine(pos, weightLb)?.[0] ?? 0 : binLine(bodyLines, pos, weightLb, cfg.bodies.binLb)[0]);
   const bodyPoints = (team: TeamId, pos: Position, weightLb: number): number => {
-    const [w, e] = bodyLine(pos, weightLb);
+    if (byPlayers) { const v = binMean(menLine(pos, weightLb), cfg.bodies.byPlayers); return v ? r3(clamp(perEpa(pos, cfg.bodies.pointsPerEpa) * clamp(trust(team), 0, 2) * v, -cfg.bodies.maxPoints, cfg.bodies.maxPoints)) : 0; }
+    const [w, e] = binLine(bodyLines, pos, weightLb, cfg.bodies.binLb);
     if (w <= 0) return 0;
-    if (byPlayers) { const v = binMean(bodyLine(pos, weightLb), cfg.bodies.byPlayers); return v ? r3(clamp(perEpa(pos, cfg.bodies.pointsPerEpa) * clamp(trust(team), 0, 2) * v, -cfg.bodies.maxPoints, cfg.bodies.maxPoints)) : 0; }
     return r3(clamp((perEpa(pos, cfg.bodies.pointsPerEpa) * clamp(trust(team), 0, 2) * (e / 100)) / (w + cfg.bodies.priorSnaps), -cfg.bodies.maxPoints, cfg.bodies.maxPoints));
   };
-  // Lines without their men (kept before they were counted) are not read: they start over at the next fold.
+  // Lines of an older shape (sums kept before the men had rows) are not read: they start over at the next fold.
   const heightLines = cfg.heights.enabled ? s?.heights : undefined, heightFilm = !!heightLines && Object.values(heightLines).some((b) => b.length === HEIGHT_LINE);
-  const heightLine = (pos: Position, heightIn: number): HeightLine => binLine(heightFilm ? heightLines : undefined, pos, heightIn, cfg.heights.binIn);
+  const heightLine = (pos: Position, heightIn: number) => sizeLine(heightLines, pos, heightIn, cfg.heights.binIn);
   const heightPoints = (team: TeamId, pos: Position, heightIn: number): number => {
     const v = binMean(heightLine(pos, heightIn), cfg.heights);
     if (!v) return 0;
@@ -255,11 +256,11 @@ export function usageModel(state: UsageState | null | undefined, o: { trust?: Re
     },
     ownSnaps: (id, slot) => s?.players[id]?.[slot]?.[4] ?? 0,
     bodyPoints,
-    bodySnaps: (pos, weightLb) => bodyLine(pos, weightLb)[0],
+    bodySnaps,
     heightPoints, heightFilm,
-    heightSnaps: (pos, heightIn) => heightLine(pos, heightIn)[0],
-    heightPlayers: (pos, heightIn) => heightLine(pos, heightIn)[2],
-    bodyTried: (pos, p) => (byPlayers ? bodyLine(pos, p.weightLb)[2] >= cfg.bodies.byPlayers.minPlayers : bodyLine(pos, p.weightLb)[0] >= cfg.bodies.minSnaps) && (!heightFilm || heightLine(pos, p.heightIn)[2] >= cfg.heights.minPlayers),
+    heightSnaps: (pos, heightIn) => heightLine(pos, heightIn)?.[0] ?? 0,
+    heightPlayers: (pos, heightIn) => heightLine(pos, heightIn)?.[1] ?? 0,
+    bodyTried: (pos, p) => (byPlayers ? (menLine(pos, p.weightLb)?.[1] ?? 0) >= cfg.bodies.byPlayers.minPlayers : bodySnaps(pos, p.weightLb) >= cfg.bodies.minSnaps) && (!heightFilm || (heightLine(pos, p.heightIn)?.[1] ?? 0) >= cfg.heights.minPlayers),
     heightPrefs(team) {
       const out: Record<string, number> = {}, bin = cfg.heights.binIn;
       for (const k of Object.keys(heightLines ?? {}).sort()) {
