@@ -41,6 +41,14 @@ export function withPosPrefs(state: FranchiseState, posPrefs: DraftState['posPre
   return withDraft(state, posPrefs && Object.keys(posPrefs).length ? { ...rest, posPrefs } : rest);
 }
 
+/** The draft in progress with teams' height preferences set (`undefined` or empty: none). No draft: the franchise as is. */
+export function withHeightPrefs(state: FranchiseState, heightPrefs: DraftState['heightPrefs'], heightBinIn: number): FranchiseState {
+  const d = draftOf(state);
+  if (!d) return state;
+  const { heightPrefs: _old, heightBinIn: _bin, ...rest } = d;
+  return withDraft(state, heightPrefs && Object.values(heightPrefs).some((p) => Object.keys(p).length) ? { ...rest, heightPrefs, heightBinIn } : rest);
+}
+
 /** The draft in progress with teams' rating preferences set (`undefined` or empty: none). No draft: the franchise as is. */
 export function withRatingPrefs(state: FranchiseState, ratingPrefs: DraftState['ratingPrefs']): FranchiseState {
   const d = draftOf(state);

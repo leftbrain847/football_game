@@ -13,7 +13,7 @@
  * Pure and seeded: every draw comes from `deriveSeed(seed, label, year, ...)`.
  */
 import { DEFAULT_FRANCHISE_CONFIG, type FranchiseConfig } from '../franchise/config';
-import { DEFAULT_DRAFT_CONFIG, bodyKey, draftOf, finishDraft, roundOf, simRest, startDraft, withPosPrefs, withRatingPrefs, type DraftConfig, type DraftPick, type DraftState } from '../franchise/draft';
+import { DEFAULT_DRAFT_CONFIG, bodyKey, draftOf, finishDraft, roundOf, simRest, startDraft, withHeightPrefs, withPosPrefs, withRatingPrefs, type DraftConfig, type DraftPick, type DraftState } from '../franchise/draft';
 import { autoDepthChart, pickJersey } from '../franchise/generate';
 import { dropPins, pinTable } from '../franchise/pins';
 import { DEFAULT_GEN } from '../franchise/genconfig';
@@ -146,14 +146,17 @@ export type Prefs = Record<TeamId, Record<string, number>>;
 
 /**
  * 3. The rookie draft, `order` = each round's teams (worst record first); `prefs` tilt the boards toward bodies a staff
- * likes; `posPrefs` toward positions its film says are worth more (src/league/usage: learned / prior − 1 per position).
+ * likes; `posPrefs` toward positions its film says are worth more (src/league/usage: learned / prior − 1 per position);
+ * `heights` toward the heights its film says win at a position (`UsageModel.heightPrefs`, by `binIn` inches).
  */
-export function runDraft(state: FranchiseState, order: readonly TeamId[], prefs?: Prefs, prefBinLb = 10, posPrefs?: Record<TeamId, Partial<Record<string, number>>>, feed: DraftFeed = {}, ratingPrefs?: DraftState['ratingPrefs']): FranchiseState {
+export interface HeightPrefs { prefs: Prefs; binIn: number }
+export function runDraft(state: FranchiseState, order: readonly TeamId[], prefs?: Prefs, prefBinLb = 10, posPrefs?: Record<TeamId, Partial<Record<string, number>>>, feed: DraftFeed = {}, ratingPrefs?: DraftState['ratingPrefs'], heights?: HeightPrefs): FranchiseState {
   const draftYear = state.clock.year - 1;
   const cls = addScoutingClass(state, draftYear);
   let s = startDraft(cls.state, 'rookie', undefined, undefined, undefined, { pool: cls.ids, teamOrder: order, ...(prefs ? { prefs, prefBinLb } : {}) });
   if (posPrefs && Object.values(posPrefs).some((p) => Object.keys(p).length)) s = withPosPrefs(s, posPrefs);
   if (ratingPrefs) s = withRatingPrefs(s, ratingPrefs);
+  if (heights) s = withHeightPrefs(s, heights.prefs, heights.binIn);
   feed.open?.(s);
   if (feed.picks?.length) s = withFedPicks(s, feed.picks);
   s = simRest(s);
@@ -200,6 +203,8 @@ export interface UsageAdvice {
   posPoints?: (t: TeamId, pos: Position) => number;
   targets?: Record<Position, number>;
   positionWeight?: Record<Position, number>;
+  /** A team's value preference for a man's height at his position (a multiplier on top of 1, as `Prefs`; free agency). */
+  heightPref?: (t: TeamId, p: Pick<Player, 'position' | 'heightIn'>) => number;
 }
 
 /**
@@ -222,7 +227,7 @@ export function freeAgency(state: FranchiseState, order: readonly TeamId[], cfg:
   const ask = (id: PlayerId): number => { let v = asking.get(id); if (v === undefined) { v = C && market ? capHit(veteranContract(players[id]!, year, market, state.seed, C), year) : 0; asking.set(id, v); } return v; };
   const fits = (t: TeamId, id: PlayerId): boolean => !C || ask(id) <= space[t]!;
   // A player's worth to a team: his overall (plus his production), plus what its staff thinks of his body and position.
-  const worth = (t: TeamId, id: PlayerId): number => { const p = s.players[id]!; return (usage ? usage.worth(p) + (usage.posPoints?.(t, p.position) ?? 0) : overall(p)) + prefPoints * (prefs?.[t]?.[bodyKey(p, cfg.game.weightBinLb)] ?? 0); };
+  const worth = (t: TeamId, id: PlayerId): number => { const p = s.players[id]!; return (usage ? usage.worth(p) + (usage.posPoints?.(t, p.position) ?? 0) : overall(p)) + prefPoints * ((prefs?.[t]?.[bodyKey(p, cfg.game.weightBinLb)] ?? 0) + (usage?.heightPref?.(t, p) ?? 0)); };
   const best = (t: TeamId, pos?: Position, any = false): PlayerId | null => {
     let top: PlayerId | null = null, v = -Infinity;
     for (const id of pool) { const p = s.players[id]!; if (pos && p.position !== pos) continue; if (!any && !fits(t, id)) continue; const o = worth(t, id); if (o > v || (o === v && top !== null && id < top)) { v = o; top = id; } }

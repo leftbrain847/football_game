@@ -88,6 +88,7 @@ export function inSeasonConfig(cfg: UsageConfig): UsageConfig {
     ...cfg,
     moves: { ...cfg.moves, margin: I.margin, minOwnSnaps: I.minOwnSnaps, maxPerTeam: I.maxPerWeek },
     bodies: { ...cfg.bodies, minSnaps: I.bodyMinSnaps },
+    heights: { ...cfg.heights, minSnaps: I.bodyMinSnaps },
     explore: { ...cfg.explore, chance: I.trialChance },
   };
 }

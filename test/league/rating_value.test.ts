@@ -5,12 +5,12 @@
  * (on is the default since 2026-12-25) or with no film, nothing changes.
  */
 import { describe, expect, it } from 'vitest';
-import { RATING_KEYS, type RatingKey } from '../../engine/src';
+import type { RatingKey } from '../../engine/src';
 import { overall, type FranchiseState, type PlayerId } from '../../src/franchise';
 import { boardsFor, draftOf, startDraft, withRatingPrefs } from '../../src/franchise/draft';
 import { DEFAULT_USAGE_CONFIG, type UsageConfig } from '../../src/league/usage/config';
 import { usageScore } from '../../src/league/usage/depth';
-import { learnUsage, ratingFit, ratingStatsLength } from '../../src/league/usage/learn';
+import { evaluatedKeys, learnUsage, ratingFit, ratingStatsLength } from '../../src/league/usage/learn';
 import { usageModel } from '../../src/league/usage/model';
 import { emptyUsage, type UsageTape } from '../../src/league/usage/record';
 import { smallFranchise } from './fixtures';
@@ -41,28 +41,28 @@ describe('which ratings produce', () => {
     const u = learnUsage(undefined, filmPaying(f0, 'agility', 0.02), f0, f0, OFF);
     expect(u.ratings).toBeUndefined();
     const m = usageModel(u, {}, OFF), rb = backs(f0)[0]!;
-    expect(m.ratingPoints(null, 'RB', f0.players[rb]!.ratings)).toBe(0);
+    expect(m.ratingPoints(null, 'RB', f0.players[rb]!)).toBe(0);
     expect(m.ratingPrefs(f0.league.teams[0]!.id)).toEqual({});
     expect(m.ratingValues('RB')).toEqual([]);
   });
 
   it('with no film, on changes nothing either', () => {
     const m = usageModel(undefined, {}, ON), rb = backs(f0)[0]!;
-    expect(m.ratingPoints(null, 'RB', f0.players[rb]!.ratings)).toBe(0);
+    expect(m.ratingPoints(null, 'RB', f0.players[rb]!)).toBe(0);
     expect(m.worth({ ...f0.players[rb]!, id: rb })).toBe(overall(f0.players[rb]!));
   });
 
   it('a season in which agile backs out-produce their overall makes agility worth points at back, and only there', () => {
     let u = learnUsage(undefined, filmPaying(f0, 'agility', 0.02), f0, f0, ON);
     u = learnUsage(u, filmPaying(f0, 'agility', 0.02), f0, f0, ON);
-    expect(u.ratings!.RB!.length).toBe(ratingStatsLength());
+    expect(u.ratings!.RB!.length).toBe(ratingStatsLength(evaluatedKeys().length));
     const m = usageModel(u, {}, ON), values = m.ratingValues('RB');
     expect(values[0]![0]).toBe('agility');
     expect(values[0]![1]).toBeGreaterThan(0);
     expect(m.ratingValues('WR')).toEqual([]);
     // The most agile back gains, the least agile loses, both bounded; the depth score and his worth move with it.
     const ids = backs(f0).sort((a, b) => f0.players[a]!.ratings.agility - f0.players[b]!.ratings.agility), slow = ids[0]!, quick = ids[ids.length - 1]!;
-    const pts = (id: PlayerId): number => m.ratingPoints(null, 'RB', f0.players[id]!.ratings);
+    const pts = (id: PlayerId): number => m.ratingPoints(null, 'RB', f0.players[id]!);
     expect(pts(quick)).toBeGreaterThan(0.5);
     expect(pts(slow)).toBeLessThan(-0.5);
     for (const id of ids) expect(Math.abs(pts(id))).toBeLessThanOrEqual(ON.ratings.maxPoints);
@@ -103,7 +103,8 @@ describe('which ratings produce', () => {
     const u = learnUsage(undefined, filmPaying(f0, 'agility', 0.02), f0, f0, ON);
     const old = { ...u, ratings: { RB: u.ratings!.RB!.slice(0, -3) } };
     const next = learnUsage(old, filmPaying(f0, 'agility', 0.02), f0, f0, ON);
-    expect(next.ratings!.RB!.length).toBe(ratingStatsLength(RATING_KEYS.length));
+    // The list is whatever is evaluated: the ratings, and the body measures too when their switch is on (src/league/usage/attributes.ts).
+    expect(next.ratings!.RB!.length).toBe(ratingStatsLength(evaluatedKeys().length));
     expect(next.ratings!.RB![1]).toBe(u.ratings!.RB![1]);
   });
 });

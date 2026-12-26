@@ -59,7 +59,7 @@ export const minSalary = (p: Pick<Player, 'experience'>, cfg: ContractConfig = D
   cfg.minSalary[Math.min(cfg.minSalary.length - 1, Math.max(0, p.experience))]!;
 
 /** What a player is worth on the market's yardstick: his overall, or (an adaptive league) his overall plus his production. */
-export type WorthFn = (p: Pick<Player, 'position' | 'ratings'> & { id?: string }) => number;
+export type WorthFn = (p: Pick<Player, 'position' | 'ratings' | 'heightIn' | 'weightLb'> & { id?: string }) => number;
 
 /** The league's overalls by position (rostered players, at the position they're listed at), sorted: the market's yardstick (and the worth it was measured by). */
 export type Market = Record<Position, number[]> & { worth?: WorthFn };
@@ -81,7 +81,7 @@ export function marketOf(state: FranchiseState, worth?: WorthFn): Market {
  */
 const pricedAt = (p: Pick<Player, 'position' | 'trainedAt'>): Position[] => (p.trainedAt && p.trainedAt !== p.position ? [p.position, p.trainedAt] : [p.position]);
 
-function percentileAt(market: Market, p: Pick<Player, 'position' | 'ratings'> & { id?: string }, pos: Position): number {
+function percentileAt(market: Market, p: Parameters<WorthFn>[0], pos: Position): number {
   const q = { ...p, position: pos }, xs = market[pos], o = market.worth ? market.worth(q) : overall(q);
   if (!xs.length) return 0.5;
   let below = 0, same = 0;
@@ -90,7 +90,7 @@ function percentileAt(market: Market, p: Pick<Player, 'position' | 'ratings'> & 
 }
 
 /** His percentile (0–1) at his position: the share of the league's players there below him, ties counted half (the higher of `pricedAt`). */
-export function percentileOf(market: Market, p: Pick<Player, 'position' | 'trainedAt' | 'ratings'> & { id?: string }): number {
+export function percentileOf(market: Market, p: Parameters<WorthFn>[0] & Pick<Player, 'trainedAt'>): number {
   return Math.max(...pricedAt(p).map((pos) => percentileAt(market, p, pos)));
 }
 

@@ -4,6 +4,7 @@
  * With no film (a new league, a non-adaptive one) every answer here is today's rule exactly:
  * - `prodPoints`: overall points a player's own evidence at a slot adds (shrunk toward what his ratings expect there);
  * - `bodyPoints`: overall points the league's film gives his build at a slot's position (residual past ratings);
+ * - `heightPoints`: the same for his height, from what his weight leaves unexplained (adds to `bodyPoints`);
  * - `weights`: each team's value per position (the trade model's `positionWeight`, or the rules lab's for a new
  *   league's first season, as the prior), moved by the EPA a one-sd better man there swings (shrunk by its standard
  *   error, so noise moves nothing) and by how often the ball goes to the position against the standard game;
@@ -13,15 +14,15 @@
  */
 import { CHART_SLOTS, type ChartSlot } from '../../franchise/chart/config';
 import { DEFAULT_GEN } from '../../franchise/genconfig';
-import { POSITIONS, type Position } from '../../franchise/positions';
+import { POSITIONS, POSITION_SPECS, type Position } from '../../franchise/positions';
 import { overallOf } from '../../franchise/ratings';
 import { DEFAULT_TRADE_CONFIG } from '../../franchise/trade';
 import type { FranchiseState, Player, PlayerId, TeamId } from '../../franchise/types';
 import { DEFAULT_ROTATION, type RotationConfig } from '../config';
 import { labOf, labPrefs } from '../lab';
 import { DEFAULT_USAGE_CONFIG, type UsageConfig } from './config';
-import { RATING_KEYS, type RatingKey, type Ratings } from '../../../engine/src';
-import { bodyKeyAt, ratingFit, slopeOf, type Evidence, type UsageMove, type UsageSeasonLog, type UsageState } from './learn';
+import { featuresOf, isBodyKey, type AttributeKey, type Evaluated } from './attributes';
+import { binLine, evaluatedKeys, ratingFit, slopeOf, type Evidence, type UsageMove, type UsageSeasonLog, type UsageState } from './learn';
 import type { RotLine } from './record';
 
 export interface UsageModel {
@@ -34,6 +35,25 @@ export interface UsageModel {
   ownSnaps(id: PlayerId, slot: ChartSlot): number;
   bodyPoints(team: TeamId, pos: Position, weightLb: number): number;
   bodySnaps(pos: Position, weightLb: number): number;
+  /**
+   * Overall points the league's film gives his height at a position, past his ratings and his weight
+   * (`UsageConfig.heights`); adds to `bodyPoints`. 0 with no height film or switched off.
+   */
+  heightPoints(team: TeamId, pos: Position, heightIn: number): number;
+  /** Snaps of film behind a height at a position (0 with none or switched off). */
+  heightSnaps(pos: Position, heightIn: number): number;
+  /** Whether there is any height film to read (on, and the state has some): without it height decides nothing. */
+  heightFilm: boolean;
+  /**
+   * A man's body tried at a position: enough snaps behind his weight there (`bodies.minSnaps`) and, where there is
+   * height film, behind his height too (`heights.minSnaps`).
+   */
+  bodyTried(pos: Position, p: Pick<Player, 'heightIn' | 'weightLb'>): boolean;
+  /**
+   * A team's height preferences from the field film, keyed `<position>:<height bin of heights.binIn>`: `heightPoints`
+   * over `heights.prefPoints`, held to ±`heights.maxPref` (the bins with film and their neighbours). Empty with none.
+   */
+  heightPrefs(team: TeamId): Record<string, number>;
   /** A team's value per position (multiplier on the trade model's starter value). */
   weights(team: TeamId): Record<Position, number>;
   /** The league's (trust 1, no lab): what reports and the trade model read. */
@@ -49,24 +69,28 @@ export interface UsageModel {
    */
   bodyPrefs(team: TeamId, binLb: number): Record<string, number>;
   /**
-   * Overall points the league's film gives a man's ratings at a position, past what overall already counts
-   * (`UsageConfig.ratings`): each rating against the position's average, times what the film says it is worth. 0 with
-   * no film or switched off.
+   * Overall points the league's film gives a man's attributes at a position, past what overall and the size bins
+   * already count (`UsageConfig.ratings`): every evaluated attribute (each rating, each body measure, ./attributes.ts)
+   * against the position's average, times what the film says it is worth. 0 with no film or switched off.
    */
-  ratingPoints(team: TeamId | null, pos: Position, ratings: Ratings): number;
+  ratingPoints(team: TeamId | null, pos: Position, p: Evaluated): number;
   /**
-   * The same for a draft board (`DraftState.ratingPrefs`): per position, a value preference `base + Σ w[rating] ×
-   * the prospect's rating`, held to ±`max`. Empty with no film or switched off.
+   * The same for a draft board (`DraftState.ratingPrefs`): per position, a value preference `base + Σ w[attribute] ×
+   * the prospect's own value of it` (a rating, or his height in inches or weight in pounds), held to ±`max`. Empty
+   * with no film or switched off.
    */
   ratingPrefs(team: TeamId): Partial<Record<Position, RatingPref>>;
-  /** What each rating is worth at a position: overall points per rating point, for reports (largest first). Empty with no film. */
-  ratingValues(pos: Position): [RatingKey, number][];
+  /**
+   * What each evaluated attribute is worth at a position: overall points per rating point (a body measure: per
+   * `measures.sdPoints`-th of the position's standard deviation of it), for reports (largest first). Empty with no film.
+   */
+  ratingValues(pos: Position): [AttributeKey, number][];
   /** His overall plus his production at the slot he played most (overall points). */
-  worth(p: Pick<Player, 'position' | 'ratings'> & { id?: PlayerId }): number;
+  worth(p: Pick<Player, 'position'> & Evaluated & { id?: PlayerId }): number;
 }
 
 /** A board's lean on ratings at a position (see `UsageModel.ratingPrefs`). */
-export interface RatingPref { base: number; w: Partial<Record<RatingKey, number>>; max: number }
+export interface RatingPref { base: number; w: Partial<Record<AttributeKey, number>>; max: number }
 
 const clamp = (x: number, a: number, b: number): number => Math.max(a, Math.min(b, x));
 const logit = (p: number): number => Math.log(p / (1 - p));
@@ -169,25 +193,28 @@ export function usageModel(state: UsageState | null | undefined, o: { trust?: Re
     const pos = CHART_SLOTS[slot].position;
     return e ? r3(clamp(perEpa(pos, cfg.production.pointsPerEpa) * evidenceEdge(e, p, pos), -cfg.production.maxPoints, cfg.production.maxPoints)) : 0;
   };
-  const bodyLine = (pos: Position, weightLb: number): [number, number] => {
-    const bin = cfg.bodies.binLb, at = (w: number) => s?.bodies[bodyKeyAt(pos, w, bin)];
-    // His bin, and half of each neighbour's: a body a few pounds off still reads the film.
-    let w = 0, e = 0;
-    for (const [dw, k] of [[0, 1], [-bin, 0.5], [bin, 0.5]] as const) { const b = at(weightLb + dw); if (b) { w += k * b[0]; e += k * b[1]; } }
-    return [w, e];
-  };
+  const bodyLine = (pos: Position, weightLb: number): [number, number] => binLine(s?.bodies, pos, weightLb, cfg.bodies.binLb);
   const bodyPoints = (team: TeamId, pos: Position, weightLb: number): number => {
     const [w, e] = bodyLine(pos, weightLb);
     if (w <= 0) return 0;
     return r3(clamp((perEpa(pos, cfg.bodies.pointsPerEpa) * clamp(trust(team), 0, 2) * (e / 100)) / (w + cfg.bodies.priorSnaps), -cfg.bodies.maxPoints, cfg.bodies.maxPoints));
   };
+  const heightLines = cfg.heights.enabled ? s?.heights : undefined, heightFilm = !!heightLines && Object.keys(heightLines).length > 0;
+  const heightLine = (pos: Position, heightIn: number): [number, number] => binLine(heightLines, pos, heightIn, cfg.heights.binIn);
+  const heightPoints = (team: TeamId, pos: Position, heightIn: number): number => {
+    const [w, e] = heightLine(pos, heightIn);
+    if (w <= 0) return 0;
+    return r3(clamp((perEpa(pos, cfg.heights.pointsPerEpa) * clamp(trust(team), 0, 2) * (e / 100)) / (w + cfg.heights.priorSnaps), -cfg.heights.maxPoints, cfg.heights.maxPoints));
+  };
   const fits = new Map<Position, ReturnType<typeof ratingFit>>();
   const fitOf = (pos: Position) => { let v = fits.get(pos); if (v === undefined) fits.set(pos, (v = cfg.ratings.enabled ? ratingFit(s?.ratings?.[pos], cfg.ratings) : null)); return v; };
-  const ratingPoints = (team: TeamId | null, pos: Position, ratings: Ratings): number => {
+  const keys = evaluatedKeys(cfg.ratings), sdPoints = cfg.ratings.measures.sdPoints;
+  const ratingPoints = (team: TeamId | null, pos: Position, p: Evaluated): number => {
     const f = fitOf(pos);
     if (!f) return 0;
+    const x = featuresOf(pos, p, keys, sdPoints);
     let e = 0;
-    for (let k = 0; k < RATING_KEYS.length; k++) e += f.slope[k]! * ((ratings[RATING_KEYS[k]!] ?? 0) - f.mean[k]!);
+    for (let k = 0; k < keys.length; k++) e += f.slope[k]! * (x[k]! - f.mean[k]!);
     return r3(clamp(perEpa(pos, cfg.ratings.pointsPerEpa) * clamp(team === null ? 1 : trust(team), 0, 2) * e, -cfg.ratings.maxPoints, cfg.ratings.maxPoints));
   };
   return {
@@ -197,9 +224,18 @@ export function usageModel(state: UsageState | null | undefined, o: { trust?: Re
       for (const pos of POSITIONS) {
         const f = fitOf(pos);
         if (!f) continue;
-        const per = (perEpa(pos, cfg.ratings.pointsPerEpa) * clamp(trust(team), 0, 2)) / cfg.ratings.prefPoints, w: Partial<Record<RatingKey, number>> = {};
+        const per = (perEpa(pos, cfg.ratings.pointsPerEpa) * clamp(trust(team), 0, 2)) / cfg.ratings.prefPoints, w: Partial<Record<AttributeKey, number>> = {};
         let base = 0;
-        for (let k = 0; k < RATING_KEYS.length; k++) { const v = Math.round(per * f.slope[k]! * 1e6) / 1e6; if (v) { w[RATING_KEYS[k]!] = v; base -= v * f.mean[k]!; } }
+        for (let k = 0; k < keys.length; k++) {
+          const key = keys[k]!, v = Math.round(per * f.slope[k]! * 1e6) / 1e6;
+          if (!v) continue;
+          base -= v * f.mean[k]!;
+          if (!isBodyKey(key)) { w[key] = v; continue; }
+          // A body measure: the board reads his inches or pounds, so the weight is per unit of those and the position's
+          // own average goes into the base (the scaling of `measureAt`, undone).
+          const spec = POSITION_SPECS[pos][key], raw = Math.round(((v * sdPoints) / spec.sd) * 1e9) / 1e9;
+          w[key] = raw; base -= raw * spec.mean;
+        }
         if (Object.keys(w).length) out[pos] = { base: Math.round(base * 1e6) / 1e6, w, max: cfg.ratings.maxPref };
       }
       return out;
@@ -208,11 +244,27 @@ export function usageModel(state: UsageState | null | undefined, o: { trust?: Re
       const f = fitOf(pos);
       if (!f) return [];
       const per = perEpa(pos, cfg.ratings.pointsPerEpa);
-      return RATING_KEYS.map((k, i): [RatingKey, number] => [k, r3(per * f.slope[i]!)]).filter(([, v]) => v !== 0).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]));
+      return keys.map((k, i): [AttributeKey, number] => [k, r3(per * f.slope[i]!)]).filter(([, v]) => v !== 0).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]));
     },
     ownSnaps: (id, slot) => s?.players[id]?.[slot]?.[4] ?? 0,
     bodyPoints,
     bodySnaps: (pos, weightLb) => bodyLine(pos, weightLb)[0],
+    heightPoints, heightFilm,
+    heightSnaps: (pos, heightIn) => heightLine(pos, heightIn)[0],
+    bodyTried: (pos, p) => bodyLine(pos, p.weightLb)[0] >= cfg.bodies.minSnaps && (!heightFilm || heightLine(pos, p.heightIn)[0] >= cfg.heights.minSnaps),
+    heightPrefs(team) {
+      const out: Record<string, number> = {}, bin = cfg.heights.binIn;
+      for (const k of Object.keys(heightLines ?? {}).sort()) {
+        const [pos, h] = k.split(':') as [Position, string];
+        for (const at of [Number(h) - bin, Number(h), Number(h) + bin]) {
+          const key = `${pos}:${at}`;
+          if (key in out) continue;
+          const v = r3(clamp(heightPoints(team, pos, at) / cfg.heights.prefPoints, -cfg.heights.maxPref, cfg.heights.maxPref));
+          if (Math.abs(v) >= 0.005) out[key] = v;
+        }
+      }
+      return out;
+    },
     bodyPrefs(team, binLb) {
       const out: Record<string, number> = {};
       for (const k of Object.keys(s?.bodies ?? {})) {
@@ -247,7 +299,7 @@ export function usageModel(state: UsageState | null | undefined, o: { trust?: Re
     },
     rotation: (team, base = DEFAULT_ROTATION) => learnedRotation(s?.rot[team], base, trust(team), cfg),
     worth(p) {
-      const base = overallOf(p.position, p.ratings) + ratingPoints(null, p.position, p.ratings);
+      const base = overallOf(p.position, p.ratings) + ratingPoints(null, p.position, p);
       const ev = p.id ? s?.players[p.id] : undefined;
       if (!ev) return base;
       // His production where he played most.

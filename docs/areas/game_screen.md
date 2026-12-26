@@ -28,6 +28,7 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - `src/game/two_thumbs` (used by client_shell)
 
 ## Current state
+- Staff book notes (`src/game/staff_book.ts` `noteOf`): an invented play's note names its parent, and the parent can itself be an invention still in the book, not only a standard play. `test/game/staff_book.test.ts` now states that rule (it assumed a standard parent, which stops holding once coaches evaluate every attribute and books differ).
 - Next gameplay is on by default since 2026-12-25 (`DEFAULT_NEXT_SETTINGS`); shared-level games use `NEXT_NONE`, lessons follow your switch. `nextLayers` also returns an off layer for each feature not in force, because a league game's config arrives with all of them on. Not done: Sim drive in a quick (non-league) game still plays the plain engine.
 - Tries in words (`src/game/try_words.ts`, 2026-12-23): while `game.try` is up the score bug says "Try" or "1-pt try" in the down's place, and the whistle's banner is the try's own record ("Try good · +1"), never `describePlay`'s yards. Test: `test/game/try_words.test.ts`.
 - Carrier row held sideways (2026-12-23): alone (a run at the line) it is a one-row strip over the score bug, not a docked panel, so the field keeps its full width (`game.css` `.carrier-only`; `src/game/carrier_strip.ts` tells `Hud.cardCover` it covers no control). A route card and the pickers still dock. Test: `test/game/carrier_strip.test.ts`.
