@@ -54,10 +54,6 @@ import {
   type Team,
   type Tendencies,
   addTendency,
-  adCall,
-  adSnapOf,
-  aoBook,
-  aoCall,
   houseRuling,
   ruledEvents,
   creditOf,
@@ -73,7 +69,7 @@ import { callFlip, callFlipPrior, DEFAULT_FLIP_CONFIG, drawnStrength, flipKey, f
 import { addSide, DEFAULT_SIDE_CONFIG, type SideFilm } from './adapt/side';
 import { callCounter, callProgram, counterMemo, DEFAULT_CALLER_CONFIG, DEFAULT_FAMILIARITY, familiarity, familiarityLayer, callKey, PACKAGE_DECISION, TRY_SITUATION, unit as saltedUnit, type BookEntry, type FamiliarityConfig, type TeamStaff } from './adapt/staff';
 import { decisionKey, pickIndex } from './adapt/choose';
-import { DEFAULT_INGAME_CONFIG, adLean, adPlayed, aoSnapOf, aoStaffWeights, aoViewOf, biteLayerOf, emptyFilm, emptyReads, menOf, shapeOfEngine, shapeOfProgram, staffBook, type InGameFilm, type ReadCounts } from './adapt/ingame';
+import { DEFAULT_INGAME_CONFIG, emptyFilm, emptyReads, filmMemo, mixNow, playWeightsNow, type FilmMemo, type InGameFilm, type ReadCounts } from './adapt/ingame';
 import { callFourth, callLateral, callTry, tryOptionsOf, DEFAULT_DECISIONS_CONFIG, FOURTH_DECISION, FOURTH_WP_DECISION, kickEpa, LATERAL_DECISION, TRY_DECISION } from './adapt/decisions';
 import { addWpSample, mergeWpSamples, wpKey, wpOf, type WpBin, type WpModel, type WpSpot } from './adapt/wp';
 import { familyOf } from './adapt/family';
@@ -514,11 +510,11 @@ export interface GameView {
   config: ResolvedConfig;
   staffs: readonly [GameStaff, GameStaff] | null;
   /**
-   * What reading the game did so far (./adapt/ingame.ts), by team (home, away): calls made with a read on and those it
-   * changed, snaps keyed, a man sent, a disguise shown. Null with Smarter defense and Smarter offense both off.
+   * What reading the game did so far (./adapt/ingame.ts), by team (home, away): calls made with film of this game to
+   * read, and those the read changed. Null when nothing reads: the league's switch off, both sides' off, or no staffs.
    */
   reads: readonly [ReadCounts, ReadCounts] | null;
-  /** The game's own film so far, by the team with the ball (./adapt/ingame.ts): the run's own lists, later steps add to them. */
+  /** The game's own film so far, by the team with the ball (./adapt/ingame.ts): a frozen copy, as of this view. */
   film: Readonly<InGameFilm>;
 }
 
@@ -678,17 +674,21 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
   const flipCfg = DEFAULT_FLIP_CONFIG, sideCfg = DEFAULT_SIDE_CONFIG;
   // Each defensive staff's film and its opponent's mix, worked out once for the game (they don't change in it).
   const counters = [counterMemo(), counterMemo()] as const;
-  // Reading the game in front of you (./adapt/ingame.ts, docs/decisions/in_game_reads.md): with Smarter defense or
-  // Smarter offense on (`next.ad`, `next.ao`), each offense's snaps so far in this game, as the other sideline saw them
-  // and as its own coordinator did. Both off: never written, never read.
-  const AD = cfg.next.ad, AO = cfg.next.ao, IG = cfgSim.ingame ?? DEFAULT_INGAME_CONFIG;
-  // The league's own switch (`InGameConfig.enabled`) over the two features': off, nothing here is kept or read.
-  const adOn = IG.enabled && AD.enabled, aoOn = IG.enabled && AO.enabled;
+  // Reading the game in front of you (./adapt/ingame.ts, docs/decisions/in_game_reads.md): each offense's snaps so far in
+  // this game (the play it ran, the call it met), counted into each staff's estimate of what the other will do now; the
+  // staff's own film says what beats it. The league's own switch (`InGameConfig.enabled`), then one a side (`next.ad`:
+  // the defense reads; `next.ao`: the offense reads). It is a staff's film that values a read, so a league with no
+  // staffs reads nothing. Off: never written, never read.
+  const IG = cfgSim.ingame ?? DEFAULT_INGAME_CONFIG;
+  const adOn = IG.enabled && !!o.staffs && cfg.next.ad.enabled, aoOn = IG.enabled && !!o.staffs && cfg.next.ao.enabled;
   const film = emptyFilm(), reads = adOn || aoOn ? emptyReads() : null;
+  // What each staff's own film says, in the form the read uses (it does not change during a game): worked out when first read.
+  const filmMemos: [FilmMemo | null, FilmMemo | null] = [null, null];
+  const filmOf = (team: Team): FilmMemo => (filmMemos[team] ??= filmMemo(o.staffs![team].staff));
   // The play log: written only when asked (it adds nothing to the game itself).
   const logW = o.log ? new LogWriter() : null;
   const tag = typeof o.log === 'object' ? o.log : {};
-  if (logW) logW.game({ seed, home, away, ...(tag.season !== undefined ? { season: tag.season } : {}), ...(tag.week !== undefined ? { week: tag.week } : {}), engine: [cfgSim.engine, o.engine ?? {}], ...(o.staffs ? { familiarity: fam } : {}), schema: PLAY_LOG.schema, engineVersion: PLAY_LOG.engineVersion });
+  if (logW) logW.game({ seed, home, away, ...(tag.season !== undefined ? { season: tag.season } : {}), ...(tag.week !== undefined ? { week: tag.week } : {}), engine: [cfgSim.engine, o.engine ?? {}], ...(o.staffs ? { familiarity: fam } : {}), ...(adOn || aoOn ? { ingame: { ...IG } } : {}), schema: PLAY_LOG.schema, engineVersion: PLAY_LOG.engineVersion });
   /** One row of the log: the snap's inputs as built here (live ones as input rows), and what came of it. */
   const logRow = (r: { n: number; kind: number; offense: Team; raw: PlaySetup; layerSeed: number; playId: string; entry: BookEntry | null; dcall: DefenseCall; famV: number; extra?: string | null; onField: Record<string, LineupPlayer>; outcome: number; yards: number; epa: number; play: PlayState; events: readonly SimEvent[]; counted?: readonly SimEvent[]; tracker?: Tracker; inputs?: readonly TimedInput[] | null }): void => {
     if (!logW) return;
@@ -941,46 +941,26 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
     // The override's own layers (a live snap's), after everything the sim puts on it.
     const own = ov?.layers?.length ? ov.layers : [];
     if (own.length) used.push('layers');
-    // Each unit reads what the other has shown in this game, unless its call is not its own: an offense whose play a
-    // person picked, or the screen picked for it (`theirPlay`: the screen's own Smarter offense), and a defense whose call
-    // a person made, or that faces a person's snap (his play, his inputs or layers, or `against`: the screen's own
-    // Smarter defense reads him there, src/game/next/ad_plan.ts, and a second read would key twice).
+    // Each unit reads what the other has called in this game (./adapt/ingame.ts), unless its call is not its own: an
+    // offense whose play a person picked, or the screen picked for it (`theirPlay`: the screen's own Smarter offense),
+    // and a defense whose call a person made, or that faces a person's snap (his play, his inputs or layers, or
+    // `against`: there the screen's own Smarter defense reads him, src/game/next/ad_plan.ts, and one read is enough).
     const readO = aoOn && mine?.play === undefined && theirs?.theirPlay === undefined;
     const readD = adOn && !theirs?.defense && !(mine && (mine.play !== undefined || mine.against !== undefined || !!mine.inputs?.length || !!mine.layers?.length));
     const defTeam: Team = offense === 0 ? 1 : 0;
-    // What the reads did on this snap (the step counts it; a peek only looks).
-    const read: { play: boolean | null; call: boolean | null; keyed: boolean; man: boolean; look: string | null } = { play: null, call: null, keyed: false, man: false, look: null };
-    // The offense's receivers against the men they would draw, lined up against the usual coordinator's call: read before the defense calls.
-    const aoMenFor = (...offL: DeepPartial<LayeredConfig>[]) => {
-      const lined = resolveConfig(base, ...offL, defenseLayer(callDefense(raw, offL.length ? resolveConfig(base, ...offL) : base, s * 7)));
-      const m = personnelOf(lined, raw, offense, s);
-      return menOf(lined, m.setup, m.onField, AO);
-    };
-    const aoView = (men: ReturnType<typeof menOf>) => aoViewOf({ seed, snapSeed: raw.seed, series: sr, clock: ck, kicks: true }, film.ao[offense], cfg, men);
-    // Smarter offense: the bite a fake has earned; Smarter defense: its key, the man it sends, what it shows.
-    let readLayers: DeepPartial<LayeredConfig>[] = [];
-    const readOn = (before: readonly DeepPartial<LayeredConfig>[], adRead: ReturnType<typeof adLean>['read'] | null): ResolvedConfig => {
-      const first = resolveConfig(base, ...before);
-      const bite = readO ? biteLayerOf(playId, first, film.ao[offense], AO) : [];
-      // An override's own layers stay last, as on any snap.
-      const lined = (more: readonly DeepPartial<LayeredConfig>[]): ResolvedConfig => (bite.length || more.length || own.length ? resolveConfig(base, ...before, ...bite, ...more, ...own) : first);
-      if (!adRead) { readLayers = bite; return lined([]); }
-      const a = adPlayed(film.ad[offense], adRead, lined, personnelOf(lined([]), raw, offense, s).setup, IG);
-      read.keyed = a.keyed; read.man = a.man; read.look = a.look;
-      readLayers = [...bite, ...a.layers];
-      return lined(a.layers);
-    };
+    // What the reads did on this snap (the step counts it; a peek only looks). Null: no read (off, or no film yet).
+    const read: { play: boolean | null; call: boolean | null } = { play: null, call: null };
     if (o.staffs) {
       const offS = o.staffs[offense], def = o.staffs[offense === 0 ? 1 : 0];
       let pcall = callProgram(offS.staff, sit, base, s * 13);
       if (mine?.play !== undefined) { pcall = programCall(offS.staff, mine.play, s * 13); used.push('play'); }
       else if (theirs?.theirPlay !== undefined) { pcall = programCall(offS.staff, theirs.theirPlay, s * 13); used.push('theirPlay'); }
       else if (readO) {
-        // Its chooser's weights, tilted by what this defense has shown today; the draw is the one its own call used.
-        const w = aoStaffWeights(aoView(aoMenFor(pcall.layer)), staffBook(offS.staff, sit, base), AO, base);
+        // Its chooser's weights with each play valued against the calls this defense is making today (its own film says
+        // what each play makes against each call); the draw is the one its own call used.
+        const w = playWeightsNow(offS.staff, sit, situationOf(sit, base), base, film[offense], filmOf(offense), IG);
         const e = w ? offS.staff.book[pickIndex(w, saltedUnit(s * 13, 2))] : undefined;
-        read.play = !!e && e.program.id !== pcall.entry.program.id;
-        if (e && read.play) pcall = programCall(offS.staff, e.program.id, s * 13);
+        if (e) { read.play = e.program.id !== pcall.entry.program.id; if (read.play) pcall = programCall(offS.staff, e.program.id, s * 13); }
       }
       playId = pcall.entry.program.id;
       entry = pcall.entry;
@@ -997,10 +977,11 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
         side = { sit: flipSituation(pcall.entry.program.kind, d.side) };
         strong = d.strong;
       }
-      // Smarter defense: its chooser's weights, tilted by what this offense has shown today (the same draw).
-      const lean = readD ? adLean(film.ad[offense], sit, base, AD.learn) : null;
-      dcall = callCounter(def.staff, sit, base, pcall.layer, def.opponentMix, s * 7, DEFAULT_CALLER_CONFIG, counters[offense === 0 ? 1 : 0], undefined, pkgNote, lean?.lean);
-      if (lean) read.call = !!pkgNote.own && (pkgNote.own.coverage !== dcall.coverage || pkgNote.own.blitzers !== dcall.blitzers);
+      // The defense's read: the opponent mix its chooser weighs is the season's blended with what this offense has
+      // called today (the same film values it, the same draw picks).
+      const mix = readD ? mixNow(def.opponentMix, film[offense], situationOf(sit, base), () => filmOf(defTeam), IG) : null;
+      dcall = callCounter(def.staff, sit, base, pcall.layer, def.opponentMix, s * 7, DEFAULT_CALLER_CONFIG, counters[defTeam], undefined, pkgNote, mix);
+      if (mix) read.call = !!pkgNote.own && (pkgNote.own.coverage !== dcall.coverage || pkgNote.own.blitzers !== dcall.blitzers);
       if (mine?.against) { dcall = mine.against; used.push('against'); }
       if (theirs?.defense) { dcall = theirs.defense; used.push('defense'); }
       // The defense's lean on the side this offense favours (its own call only; a player's call is played as he made it,
@@ -1019,31 +1000,20 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
         latKey = decisionKey(LATERAL_DECISION, lat.sit, lat.option);
         if (lat.rate !== cfg.yac.lateral.aiChancePerTick) latLayer = { yac: { lateral: { aiChancePerTick: lat.rate } } };
       }
-      const before = [pcall.layer, defenseLayer(dcall), famL, ...(latLayer ? [latLayer] : []), ...(flipLayer ? [flipLayer] : []), ...(leanLayer ? [leanLayer] : []), ...(designLayer ? [designLayer] : [])];
-      pc = readO || readD ? readOn(before, lean?.read ?? null) : resolveConfig(base, ...before, ...own);
+      pc = resolveConfig(base, pcall.layer, defenseLayer(dcall), famL, ...(latLayer ? [latLayer] : []), ...(flipLayer ? [flipLayer] : []), ...(leanLayer ? [leanLayer] : []), ...(designLayer ? [designLayer] : []), ...own);
     } else {
       dcall = callDefense(raw, base, s * 7);
-      // A standard league has no staffs: its coordinators are the engine's, and so are their reads (`adCall`, `aoCall`).
-      const seen = readD ? adCall(film.ad[offense], raw, base, AD.learn, dcall, s * 7) : null;
-      if (seen) { read.call = seen.call.coverage !== dcall.coverage || seen.call.blitzers !== dcall.blitzers; dcall = seen.call; }
       if (mine?.against) { dcall = mine.against; used.push('against'); }
       if (theirs?.defense) { dcall = theirs.defense; used.push('defense'); }
       playId = callOffense(raw, callBase[offense]!, s * 13);
-      if (readO) {
-        const book = aoBook(base.plays.entries, raw.distance, callBase[offense]!.offenseCaller, base.defenseCaller);
-        const to = book[aoCall(aoView(aoMenFor()), book, AO, base.defenseCaller).index]!.id;
-        read.play = to !== playId;
-        playId = to;
-      }
       if (theirs?.theirPlay !== undefined) { playId = theirs.theirPlay; used.push('theirPlay'); }
       if (mine?.play !== undefined) { playId = mine.play; used.push('play'); }
       // No staff, no film: the engine's caller flips at the prior (a play the player picked keeps his side).
       else flipLayer = callFlipPrior(s, flipCfg);
-      const before = [defenseLayer(dcall), ...(flipLayer ? [flipLayer] : [])];
-      pc = readO || readD ? readOn(before, seen?.read ?? null) : resolveConfig(base, ...before, ...own);
+      pc = resolveConfig(base, defenseLayer(dcall), ...(flipLayer ? [flipLayer] : []), ...own);
     }
     // The row's extra layers as JSON text, taken now: a layer object changed while a live step waits can't change the row.
-    const extra = latLayer || flipLayer || leanLayer || designLayer || readLayers.length || own.length ? JSON.stringify([...(latLayer ? [latLayer] : []), ...(flipLayer ? [flipLayer] : []), ...(leanLayer ? [leanLayer] : []), ...(designLayer ? [designLayer] : []), ...readLayers, ...own]) : null;
+    const extra = latLayer || flipLayer || leanLayer || designLayer || own.length ? JSON.stringify([...(latLayer ? [latLayer] : []), ...(flipLayer ? [flipLayer] : []), ...(leanLayer ? [leanLayer] : []), ...(designLayer ? [designLayer] : []), ...own]) : null;
     const p = personnelOf(pc, raw, offense, s);
     // The AI offense's audibles at the line (adaptive staffs only; a side the player calls never audibles): what it sees is the defense's call.
     let audible: Audible | null = null;
@@ -1126,7 +1096,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
     if (reads) {
       const ro = reads[offense].offense, rd = reads[P.defTeam].defense, r = P.read;
       if (r.play !== null) { ro[0]++; if (r.play) ro[1]++; }
-      if (r.call !== null) { rd[0]++; if (r.call) rd[1]++; if (r.keyed) rd[2]++; if (r.man) rd[3]++; if (r.look) rd[4]++; }
+      if (r.call !== null) { rd[0]++; if (r.call) rd[1]++; }
     }
     const team = offense === 0 ? home : away;
     const { setup, onField } = keep(P.personnel);
@@ -1184,12 +1154,8 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
         const who = onField[spot];
         if (who) (learned ??= {})[who.id] = addTendency(learned[who.id], decision, option, 1, tapeEpa(creditOf(decision, epa)));
       }
-      // The game's own film (./adapt/ingame.ts): this snap as the other sideline saw it, and as its own coordinator did.
-      if (adOn) { const sn = adSnapOf(play, events, raw, playId, pc); if (sn) film.ad[offense] = [...film.ad[offense], sn].slice(-AD.learn.window); }
-      if (aoOn) {
-        const shape = entry ? shapeOfProgram(entry.program) : shapeOfEngine(playId, base), thrown = events.find((e) => e.type === 'throw');
-        if (shape) film.ao[offense].push(aoSnapOf(shape, dcall, d, last.yards, tapeEpa(epa), thrown?.type === 'throw' ? (onField[thrown.receiverId]?.id ?? thrown.receiverId) : undefined));
-      }
+      // The game's own film (./adapt/ingame.ts): the situation, the play run and the call it met, whoever called them.
+      if (reads) film[offense].push([situationOf(d, base), playId, callKey(dcall)]);
       if (logW) {
         logRow({ n, kind: 0, offense, raw, layerSeed: entry ? ((s * 13) ^ 0x2545f491) >>> 0 : 0, playId, entry, dcall, famV: famOf(o.staffs?.[offense === 0 ? 1 : 0].staff, playId), extra, onField, outcome: outcomeCode(last.outcome), yards: last.yards, epa: tapeEpa(epa), play, events, counted, inputs, ...(tracker ? { tracker } : {}) });
       }
@@ -1289,7 +1255,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
     view: (): GameView => Object.freeze({
       home, away, n, done, series, clock, score: Object.freeze([series.score[0], series.score[1]] as const), plays, box, injuries: Object.freeze([...injuries]), lineups: Object.freeze([lineups[0], lineups[1]] as const),
       resting: Object.freeze([resting[0], resting[1]] as const), log: logW ? logW.wh : null, base, config: cfg, staffs: o.staffs ?? null,
-      reads: reads ? frozenCopy(reads) : null, film,
+      reads: reads ? frozenCopy(reads) : null, film: frozenCopy(film),
     }),
     step: (ov?: SnapOverride): StepResult => {
       const g = live(ov);
