@@ -278,7 +278,7 @@ import { fieldGoalDistance, ratingDelta, type KickPress, type SeriesState, type 
 import { finishReturn, kickOnside, kickoffDue, onsideTime, kickoffToReturn, puntToReturn, RETURN_PLAY_ID, returnPlay, type KickToReturn } from '../../game/next/ki_return_game';
 import { ENGINE_FOURTH, kickOffers, type KickOffer } from '../../game/next/ki_offer';
 import { runRealismLayer } from '../../game/run_realism';
-import { DEFAULT_NEXT_SETTINGS, nextHas, NEXT_FEATURES, nextLayers } from '../../game/next';
+import { NEXT_NONE, nextHas, NEXT_FEATURES, nextLayers } from '../../game/next';
 import { catchCallout, catchPadWords, catchWay, DEFAULT_CATCH_PAD } from '../../game/next/ct_pad';
 import { DEFAULT_DU_PAD, duArms, duCallout, duChoices, duHelp, duInput, duSwipe, duWords } from '../../game/next/du_pad';
 import { drawDuBall, drawDuCue, drawDuTap } from './next/du_draw';
@@ -1325,7 +1325,7 @@ export function runGame(
   // Tackling's hints shown so far this game.
   let tkTold: TkTold = { held: 0, grabbed: 0 };
   // Next gameplay (src/game/next/): the same snaps as run realism; never where scores are shared at one level.
-  let nextGame = shared ? DEFAULT_NEXT_SETTINGS : loadNext(diffStore);
+  let nextGame = shared ? NEXT_NONE : loadNext(diffStore);
   field.setMovement(drawHas(nextGame, 'mo'));
   // Smarter defense (lane AD): what it has seen you call this game. Read only while its switch is on.
   const adMemory = new AdMemory();
@@ -1540,7 +1540,7 @@ export function runGame(
   let looks = { seed: -1, n: 0 };
   const looksNow = (): number => (looks.seed === playSeed(game) ? looks.n : 0);
   /** The AI's play on its ball: with Smarter offense on (src/game/next/ao.ts) it reads this game's log, else its usual caller. */
-  const theirPlay = (): AiPlay => theirNext(theirPlayOf(tut ? DEFAULT_NEXT_SETTINGS : nextGame, game, base, ai, opts.staff && !opts.rep ? opts.staff : null, liveLog?.wh ?? null, lineups, looksNow()));
+  const theirPlay = (): AiPlay => theirNext(theirPlayOf(tut ? NEXT_NONE : nextGame, game, base, ai, opts.staff && !opts.rep ? opts.staff : null, liveLog?.wh ?? null, lineups, looksNow()));
   if (lg) lg.theirCaller = (p, again) => (nextHas(nextGame, 'ao') ? smartLeaguePlay(lg.view(), p, again) : null);
   if (lg) lg.theirKicker = (p) => nextHas(nextGame, 'ao') && leagueKickNow(lg.view(), p);
   if (lg) lg.theirLayers = (s) => (nextHas(nextGame, 'ao') ? biteLayer(s.playId, s.config, lg.view().base, lg.view().log, s.offense) : []);
@@ -2425,7 +2425,8 @@ export function runGame(
       // A new game: the defense has seen nothing yet.
       if (game.series.plays === 0) adMemory.clear();
       const aiSnap = aiSnapOf(game, base, callers(), aiPlay, yourOffense);
-      const layers = [...(watching ? realismLayers() : [...extra, ...paceLayers(), ...realismLayers()]), ...skyLayers(skyNow(), game.series.drive.offense, base)];
+      // (A new play offered before its switch went off is still played: its late layer goes after the switches', `difficultyFor`.)
+      const layers = [...(watching ? realismLayers() : [...extra, ...paceLayers(), ...realismLayers(), ...extra.filter((l) => l === NEXT_PB.layer)]), ...skyLayers(skyNow(), game.series.drive.offense, base)];
       const up = (defense = aiSnap.defense, last: readonly DeepPartial<LayeredConfig>[] = []) => stamina.lineUp((more) => nextPlay(game, base, yourCall, lineups, [...layers, ...more, ...last], watching, defense ? { ...aiSnap, defense } : aiSnap), game);
       np = watching ? up() : adMemory.lineUp(up(), (n) => n, base, up, adBoard());
     }
@@ -3500,7 +3501,7 @@ export function runGame(
     if (lg || repRun || (stage.kind !== 'theirs' && !(stage.kind === 'call' && watching))) return false;
     const ours = stage.kind === 'call';
     // On the screen a punt may be run back, so it is only logged once it is known which (`showKick`).
-    const k = aiKick(game, base, F, (ours ? yourCaller : theirKicks(tut ? DEFAULT_NEXT_SETTINGS : nextGame, base, ai, lineups)) ?? (kicking() ? ENGINE_FOURTH : null), lineups, kicking() ? undefined : liveLog ?? undefined, kickLayers());
+    const k = aiKick(game, base, F, (ours ? yourCaller : theirKicks(tut ? NEXT_NONE : nextGame, base, ai, lineups)) ?? (kicking() ? ENGINE_FOURTH : null), lineups, kicking() ? undefined : liveLog ?? undefined, kickLayers());
     if (!k) return false;
     if (kicking()) {
       showKick(k.call, false);

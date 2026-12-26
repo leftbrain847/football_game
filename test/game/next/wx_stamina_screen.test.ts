@@ -65,9 +65,9 @@ describe('stamina on the game screen', () => {
     const run = startJob({ ...fixture.ctx, game: deepMerge(fixture.ctx.game, { engine: { next: hard('clear').next } }) }, fixture.job);
     expect(most(await oneRunThenLineUp('clear', { run }))).toBeGreaterThan(DEFAULT_GAME_CONFIG.next.wx.stamina.effects.from);
   }, 90_000);
-  it('is off by default, and with Conditions turned off', async () => {
-    for (const v of [null, { on: true, off: ['wx'] }]) {
-      if (v) store(v);
+  it('is off with Next gameplay switched off, and with Conditions turned off', async () => {
+    for (const v of [{ on: false, off: [] }, { on: true, off: ['wx'] }]) {
+      store(v);
       expect(await oneRunThenLineUp('clear')).toEqual({});
     }
   }, 60_000);

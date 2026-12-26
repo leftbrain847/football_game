@@ -39,7 +39,10 @@ export interface NextSettings {
   off: string[];
 }
 
-export const DEFAULT_NEXT_SETTINGS: NextSettings = { on: false, off: [] };
+/** On for every game (J, 2026-12-25: every mode plays them); the gear sheet turns the lot, or one, off for your own games. */
+export const DEFAULT_NEXT_SETTINGS: NextSettings = { on: true, off: [] };
+/** None of them: games shared at one level, which play the plain engine (lessons and reps follow your switch). */
+export const NEXT_NONE: NextSettings = { on: false, off: [] };
 
 /** The features in force. */
 export const nextOn = (s: NextSettings, features: readonly NextFeature[] = NEXT_FEATURES): NextFeature[] =>
@@ -49,6 +52,28 @@ export const nextOn = (s: NextSettings, features: readonly NextFeature[] = NEXT_
 export const nextHas = (s: NextSettings, id: string, features: readonly NextFeature[] = NEXT_FEATURES): boolean =>
   nextOn(s, features).some((f) => f.id === id);
 
-/** One engine layer per feature in force. */
-export const nextLayers = (s: NextSettings, features: readonly NextFeature[] = NEXT_FEATURES): DeepPartial<LayeredConfig>[] =>
-  nextOn(s, features).map((f) => f.layer);
+/** A feature's layer with every switch it sets turned off instead (`rf` sets two: its own and `alley`'s). */
+const switchedOff = (o: object): Record<string, unknown> => {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(o)) {
+    if (k === 'enabled') out[k] = false;
+    else if (v && typeof v === 'object' && !Array.isArray(v)) {
+      const inner = switchedOff(v as object);
+      if (Object.keys(inner).length) out[k] = inner;
+    }
+  }
+  return out;
+};
+const offLayer = (f: NextFeature): DeepPartial<LayeredConfig> => {
+  const next = switchedOff((f.layer as { next?: object }).next ?? {});
+  return Object.keys(next).length ? ({ next } as DeepPartial<LayeredConfig>) : {};
+};
+
+/**
+ * One engine layer per feature: its own when it is in force, and its switches turned off when it is not, because a
+ * league game's config comes with every feature on (`NEXT_ALL_ON`) and a game played over it must be able to turn one off.
+ */
+export const nextLayers = (s: NextSettings, features: readonly NextFeature[] = NEXT_FEATURES): DeepPartial<LayeredConfig>[] => {
+  const on = new Set(nextOn(s, features).map((f) => f.id));
+  return features.map((f) => (on.has(f.id) ? f.layer : offLayer(f))).filter((l) => Object.keys(l).length > 0);
+};

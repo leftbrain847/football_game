@@ -12,6 +12,7 @@ import { DEFAULT_TAP_THROW } from '../../src/game/tap_throw';
 import { controlsOff, THROW_METHOD, throwMethod, throwStickOn } from '../../src/game/throw_method';
 import { THROW_CONTROL } from '../../src/client/game/throw_control';
 import { saveLayout } from '../../src/client/game/control_places';
+import { NEXT_STORE } from '../../src/client/game/next/panel';
 
 const P = { ...DEFAULT_CONTROL_PLACES, off: controlsOff() };
 const pads = () => resolvePlaces(NO_PLACES, dom.size.w, dom.size.h, null, 'stickLeft', P, 'pass');
@@ -60,6 +61,9 @@ describe.each(SCREENS)('in the game (%i x %i)', (w, h) => {
 
   it.each(['flick', 'sling'])('a stored %s pick plays as tap: a tap throws; a flick or a pull does not', async (pick) => {
     store(pick);
+    // Next gameplay off: on (the default), Passing's ball placement throws on a drag that starts on a receiver's dot, as
+    // the pull below does held sideways.
+    localStorage.setItem(NEXT_STORE.key, JSON.stringify({ on: false, off: [] }));
     expect(window.localStorage.getItem(THROW_CONTROL.key)).toBe(pick);
     await live(w, h);
     // On open field just under the QB: a flick from where the throw stick sat would now start under the d-pad.

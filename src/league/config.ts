@@ -4,7 +4,7 @@
  */
 import type { SharedFilmConfig } from './shared_film';
 import { DEFAULT_TAPE_SEASONS } from './film';
-import type { DeepPartial, GameConfig } from '../../engine/src';
+import { NEXT_ALL_ON, type DeepPartial, type GameConfig } from '../../engine/src';
 import { DEFAULT_CALENDAR, type CalendarConfig } from '../franchise/config';
 import { DEFAULT_SCHEDULE_CONFIG, type ScheduleConfig } from '../franchise/season';
 import type { RatingKey } from '../../engine/src';
@@ -207,7 +207,8 @@ export interface LeagueSimConfig {
 }
 
 export const DEFAULT_LEAGUE_SIM_CONFIG: LeagueSimConfig = {
-  game: { engine: { clock: { quarterSeconds: 900 } }, maxPlays: 1000, success: [0.4, 0.6, 1, 1], weightBinLb: 10, injury: DEFAULT_INJURY_CONFIG, rotation: DEFAULT_ROTATION },
+  // Every league game plays the Next gameplay features (`NEXT_ALL_ON`), as the game screen does by default.
+  game: { engine: { clock: { quarterSeconds: 900 }, ...NEXT_ALL_ON }, maxPlays: 1000, success: [0.4, 0.6, 1, 1], weightBinLb: 10, injury: DEFAULT_INJURY_CONFIG, rotation: DEFAULT_ROTATION },
   calendar: DEFAULT_CALENDAR,
   schedule: DEFAULT_SCHEDULE_CONFIG,
   aging: {

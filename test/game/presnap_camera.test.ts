@@ -8,6 +8,7 @@ import { camera, hooks, key, lineUp, places, press, rec, stop, wait } from './ta
 import { DEFAULT_CONTROL_PLACES, DEFAULT_CONTROLS } from '../../src/game';
 import { DEFAULT_PRESNAP_CAMERA as C, holdDialCentre, holdStep, scrollHold, startHold, stickTurn } from '../../src/game/presnap_camera';
 import type { PlayState, PlayerInput } from '../../engine/src';
+import { NEXT_STORE } from '../../src/client/game/next/panel';
 
 const T = DEFAULT_CONTROLS.touch.dial;
 
@@ -109,6 +110,12 @@ describe.each(CASES)('in the game, a $play at $w x $h', ({ play, w, h }) => {
   });
 
   it('a scrolled number holds that long instead, and the next snap is back to centered and 3', async () => {
+    // The run, with Next gameplay off: on (the default), Run blocking, Run defense, Pursuit, At the line or Smarter defense
+    // gets this run down sooner, and the next line-up centers the camera before its 5 seconds are up.
+    if (play === 'run') {
+      localStorage.setItem(NEXT_STORE.key, JSON.stringify({ on: false, off: [] }));
+      Object.assign(window, { localStorage });
+    }
     await lineUp(w, h, play);
     const turned = await turn(500, -1);
     expect(turned).toBeLessThan(-10);

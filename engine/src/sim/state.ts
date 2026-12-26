@@ -608,8 +608,8 @@ export interface PlayState {
   /** A shot play's safeties (`sim/next/pb_shot.ts`). */
   shot?: ShotState;
   /**
-   * Tackle styles called with `config.next.tk` on (`DECISIONS.tackle` index by player id). Kept apart from `decisions`:
-   * those become his record, and records steer simmed games, which never play with the feature on.
+   * Tackle styles called with `config.next.tk` on (`DECISIONS.tackle` index by player id): the style he plays this snap,
+   * which contact can change (`styleAtContact`). The call itself is also in `decisions`, so it reaches his record.
    */
   tkStyles?: Readonly<Record<string, number>>;
   /** Press and man coverage (`next.mn`), from the first live tick of a pass while it is on; absent otherwise. */

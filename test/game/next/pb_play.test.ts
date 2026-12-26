@@ -8,8 +8,8 @@ const game = () => hooks as unknown as { play: () => PlayState };
 
 /** Call the eighth run card: the first added one (there are seven standard runs). */
 async function lined(on = true): Promise<void> {
-  // The harness's window has no storage of its own: give it one, with New plays on or nothing saved.
-  const saved = on ? JSON.stringify({ on: true, off: [] }) : null;
+  // The harness's window has no storage of its own: give it one, with New plays on or Next gameplay switched off.
+  const saved = JSON.stringify({ on, off: [] });
   Object.assign(window, { localStorage: { getItem: (k: string) => (k === 'football-game.next-gameplay.v1' ? saved : null), setItem: () => {}, removeItem: () => {} } });
   await start({});
   key('r');

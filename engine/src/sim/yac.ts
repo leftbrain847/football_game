@@ -247,8 +247,9 @@ export function yacTick(state: PlayState, config: ResolvedConfig): PlayState {
         if (dist > reach + TS.dive.reachYds) continue;
         const odds = tackleStyleOdds(config, state.tendencies?.[d.id]);
         o = pickOption(TK.enabled ? hitLeanedOdds(odds, hitPower(d, carrier, config), config) : odds, sideDraw(rng, d.id, 'tackle'));
+        // Called once a play and written to his record either way: every mode plays with the feature on, so he learns from it.
         if (TK.enabled) tkStyles = { ...tkStyles, [d.id]: o };
-        else decisions = [...(decisions ?? []), [d.id, 'tackle', o]];
+        decisions = [...(decisions ?? []), [d.id, 'tackle', o]];
       }
       style = DECISIONS.tackle[o]!;
     }

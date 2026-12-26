@@ -11,6 +11,7 @@ import { DEFAULT_FLICK_THROW } from '../../src/game/flick_throw';
 import { controlsOff } from '../../src/game/throw_method';
 import { CONTROLS_SIDE } from '../../src/client/controls_side';
 import { CONTROL_PLACES } from '../../src/client/game/control_places';
+import { NEXT_STORE } from '../../src/client/game/next/panel';
 
 const P = { ...DEFAULT_CONTROL_PLACES, off: controlsOff() };
 const SCREENS = [[390, 844], [844, 390], [360, 640]] as const;
@@ -91,20 +92,33 @@ describe('the defender\'s action button', () => {
   type Theirs = { theirBall: () => void; holdSnap: () => void; snap: () => void };
   const button = () => (rec.controls as { className: string }[]).find((c) => String(c.className).includes('def-action'));
 
+  /** Their ball, a defense called and snapped. */
+  async function defending(w: number, h: number): Promise<void> {
+    await lineUp(w, h, 'pass');
+    const g = hooks as unknown as Theirs;
+    g.theirBall();
+    await wait(500);
+    key('1');
+    await wait(500);
+    g.snap();
+    await wait(300);
+  }
+
   it.each(SCREENS)('%i x %i: takes the corner away from the run stick', async (w, h) => {
+    // Next gameplay off: on (the default), Your defender puts the action in the middle of the d-pad and there is no button.
+    localStorage.setItem(NEXT_STORE.key, JSON.stringify({ on: false, off: [] }));
     for (const side of SIDES) {
       use(side);
-      await lineUp(w, h, 'pass');
-      const g = hooks as unknown as Theirs;
-      g.theirBall();
-      await wait(500);
-      key('1');
-      await wait(500);
-      g.snap();
-      await wait(300);
+      await defending(w, h);
       expect(button()?.className.split(' ').includes('left'), side).toBe(side === 'stickRight');
       stop();
     }
+  });
+
+  it.each(SCREENS)('%i x %i: with Your defender on (the default) there is no button', async (w, h) => {
+    await defending(w, h);
+    expect(hooks.play().phase).toBe('live');
+    expect(button()).toBeUndefined();
   });
 
   /** The button's box as game.css puts it: upright by the base rule, sideways by the landscape one (no safe insets). */

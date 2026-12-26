@@ -63,7 +63,7 @@ describe('the d-pad while you hold the ball', () => {
   afterEach(stop);
   const pumps = () => (rec.sent as PlayerInput[]).filter((i) => i.type === 'pumpFake');
   const go = async (on: boolean, w = 390, h = 844) => {
-    if (on) localStorage.setItem(NEXT_STORE.key, '{"on":true,"off":[]}');
+    localStorage.setItem(NEXT_STORE.key, JSON.stringify({ on, off: [] }));
     Object.assign(window, { localStorage });
     await live(w, h);
   };

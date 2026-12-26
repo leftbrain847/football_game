@@ -4,7 +4,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { createPlay, deepMerge, DEFAULT_GAME_CONFIG, renderView, resolveConfig, step, type RenderView } from '../../../engine/src';
 import { DEFAULT_MOVE_DRAW as C, facingFor, movedAction, newMoveDraw, stepMoveDraw, turnTo, WAY_ACTION, watchOf, wayOf, type MoveDrawState, type Watch } from '../../../src/game/next/mo_move';
 import { drawHas, NEXT_DRAWING } from '../../../src/game/next/drawing';
-import { DEFAULT_NEXT_SETTINGS, NEXT_FEATURES } from '../../../src/game/next';
+import { DEFAULT_NEXT_SETTINGS, NEXT_FEATURES, NEXT_NONE } from '../../../src/game/next';
 import { FieldPlay } from '../../../src/client/game/world';
 import { yawOf } from '../../../src/game/frame';
 import { shownFacing } from '../../../src/game/passer_facing';
@@ -87,8 +87,10 @@ describe('the way a man moves', () => {
 });
 
 describe('the switch', () => {
-  it('is off by default, follows the master switch and the off list, and shares no id with an engine feature', () => {
-    expect(drawHas(DEFAULT_NEXT_SETTINGS, 'mo')).toBe(false);
+  it('is on by default, follows the master switch and the off list, and shares no id with an engine feature', () => {
+    expect(drawHas(DEFAULT_NEXT_SETTINGS, 'mo')).toBe(true);
+    expect(drawHas(NEXT_NONE, 'mo')).toBe(false);
+    expect(drawHas({ on: false, off: [] }, 'mo')).toBe(false);
     expect(drawHas({ on: true, off: [] }, 'mo')).toBe(true);
     expect(drawHas({ on: true, off: ['mo'] }, 'mo')).toBe(false);
     for (const d of NEXT_DRAWING) expect(NEXT_FEATURES.some((f) => f.id === d.id)).toBe(false);

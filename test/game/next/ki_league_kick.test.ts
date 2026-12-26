@@ -4,7 +4,7 @@ import { runPlay, type DeepPartial, type LayeredConfig } from '../../../engine/s
 import { COL, isKickRow, kickCheck, PLAY_KINDS } from '../../../src/league/playlog';
 import { playJob, recomputeKick, startJob, type GameResult } from '../../../src/league';
 import { isRefused, LeagueGame, type LeagueKick } from '../../../src/game/league_game';
-import { parityGames } from '../../league/stepper_fixtures';
+import { parityGames, type ParityGame } from '../../league/stepper_fixtures';
 
 const games = parityGames().filter((g) => ['standard full length', 'adaptive 0', 'adaptive 1', 'adaptive 2'].includes(g.name));
 const press = (power: number, aim: number): DeepPartial<LayeredConfig>[] => [{ next: { ki: { enabled: true, press: { power, aim } } } }];
@@ -90,7 +90,10 @@ describe('an extra point you watch in a league game', () => {
 describe('your extra point in a league game', () => {
   it('your press is on the try of the snap you scored on, and its row plays again', () => {
     let pats = 0, good = 0;
-    for (const g of parityGames().filter((x) => x.name.startsWith('standard') && !x.name.includes('xfl'))) for (const seat of [0, 1] as const) {
+    // Kicking alone over the plain engine (every other feature switched off, as the gear sheet can): these snaps are the
+    // sim's inputs handed in as yours, and with every feature on that hand scores too rarely to count tries (2 in 12 games).
+    const plain = (g: ParityGame): ParityGame => { const { next: _next, ...engine } = g.ctx.game.engine as { next?: unknown }; return { ...g, ctx: { ...g.ctx, game: { ...g.ctx.game, engine } } }; };
+    for (const g of parityGames().filter((x) => x.name.startsWith('standard') && !x.name.includes('xfl')).map(plain)) for (const seat of [0, 1] as const) {
       const lg = new LeagueGame(startJob(g.ctx, g.job), ['YOU', 'THM'], seat), wide = seat === 1;
       for (let n = 0; n < 3000 && !lg.done; n++) {
         const l = lg.lineUp({});

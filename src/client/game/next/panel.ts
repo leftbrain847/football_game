@@ -7,8 +7,8 @@ import { DEFAULT_NEXT_SETTINGS, NEXT_FEATURES, type NextFeature, type NextSettin
 
 export const NEXT_STORE = {
   key: 'football-game.next-gameplay.v1',
-  heading: 'Next gameplay (test)',
-  note: 'New on-field football. Turn it all on, then switch off any part you don\u2019t like. From the next snap.',
+  heading: 'Next gameplay',
+  note: 'New on-field football, on in every game. Switch off any part you don\u2019t like in the games you play. From the next snap.',
   all: 'Next gameplay',
 };
 

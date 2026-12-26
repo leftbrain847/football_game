@@ -29,3 +29,4 @@ export * from './customRules';
 export * from './formationRules';
 export * from './learning';
 export * from './next/ct';
+export { NEXT_ALL_ON } from './next';

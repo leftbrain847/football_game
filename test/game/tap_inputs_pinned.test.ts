@@ -8,6 +8,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { dotsNow, hooks, lineUp, live, places, press, qb, rec, screenAt, settle, stop, thrown, wait } from './tap_screen_harness';
 import { CUSTOM_VIEWS, DEFAULT_CONTROL_PLACES, DEFAULT_CONTROLS } from '../../src/game';
 import { DEFAULT_TAP_THROW as C } from '../../src/game/tap_throw';
+import { NEXT_STORE } from '../../src/client/game/next/panel';
 
 /** A `throwAt` to a field spot (yards), to six places. */
 const throwAt = (x: number, y: number, style: 'touch' | 'bullet') => ({ type: 'throwAt', x: expect.closeTo(x, 6), y: expect.closeTo(y, 6), style });
@@ -100,6 +101,10 @@ describe.each(SCREENS)('tap to pass: the inputs the game screen sends ($name)', 
   });
 
   it('near a leading dot: the pass goes to the dot\'s spot, not the tapped one (touch and bullet)', async () => {
+    // Next gameplay off: the dots' literal spots are the plain game's. On (the default), Man and routes has the receivers
+    // pressed and breaking differently, so the same dot is somewhere else.
+    localStorage.setItem(NEXT_STORE.key, JSON.stringify({ on: false, off: [] }));
+    Object.assign(window, { localStorage });
     await live(w, h);
     let d = dotsNow()[dotIx]!;
     let s = screenAt(d.at);

@@ -22,6 +22,12 @@ export interface BlocksConfig {
   backMps: number;
   /** A lock eases in no faster than this over the distance a man has to come (m/s). */
   easeInMps: number;
+  /**
+   * A man in a block (either of the pair, or a double team's second man) is never drawn moving more than this (m/s)
+   * faster than the sim moves him: when the sim shifts one of them at once (a stiff-arm's shove, a block passed off) the
+   * pair turns to its new line over a few frames. Above the ease-in's own top speed (1.5 × `easeInMps`), so only a jump is eased.
+   */
+  slewMps: number;
   /** A shed is drawn only off a lock at least this old, s. */
   shedMinAgeS: number;
   /** The side he goes is read this long after the shed, s, and the shed clips start this far in. */
@@ -36,7 +42,11 @@ export interface BlocksConfig {
   shedOutS: number;
   /** The part of 3d_engine's bk_shed clip, s, over which his steps carry his body off his root. */
   shedStepS: [number, number];
-  /** Pancake: only a lock the whistle ends, this old (s), driven back at least this fast (m/s)… */
+  /**
+   * Pancake: only a lock the whistle ends, this old (s), driven back at least this fast (m/s)… (1.1 since 2026-12-26:
+   * with Run blocking on in every game the sim drives far more locks back at the whistle, and 0.9 pancaked 7.3% of
+   * run-play locks on the two seeded games, 43 in 95 run plays, against about 2.8% on the plain engine; 1.1 gives 4.9%.)
+   */
   pancakeMinS: number;
   pancakeMinMps: number;
   /** …this far (yd) from the dead ball, nobody else within `pancakeClearM` of where they fall… */
@@ -57,6 +67,7 @@ export const DEFAULT_BLOCKS: BlocksConfig = {
   rate: [0.15, 2],
   backMps: 2.5,
   easeInMps: 5,
+  slewMps: 8,
   shedMinAgeS: 0.15,
   shedDecideS: 0.1,
   shedderUntilS: 0.47,
@@ -65,7 +76,7 @@ export const DEFAULT_BLOCKS: BlocksConfig = {
   shedOutS: 0.2,
   shedStepS: [0.3, 0.8],
   pancakeMinS: 0.4,
-  pancakeMinMps: 0.9,
+  pancakeMinMps: 1.1,
   pancakeBallYds: 4,
   pancakeClearM: 0.8,
   pancakeShare: 0.5,
@@ -82,6 +93,19 @@ export interface StepsConfig {
   topMps: number;
   /** He turns to the sim's heading over about this long, s. */
   turnS: number;
+  /**
+   * The sim has a beaten man back in the play long before his clip is over (it only stuns him, the engine's
+   * `yac.tackle.missStunMs`; his miss or fall and the get-up are drawn for a second or more), and he can tackle again
+   * from wherever the sim has him. A tackle is drawn from where he is drawn, in at most `ContactTimingConfig.lungeMaxS`
+   * (a longer gap is run faster), so a man drawn 2.6 m from his sim spot made the hit at 25 m/s. So from `nearFromS` (s)
+   * into his contact, while the sim has him within `nearYds` (yd) of the ball carrier and not losing more than
+   * `nearLosingYps` (yd/s) on him, he is let go once he is drawn `nearLeashM` (m) from his sim spot, not the full
+   * `leashM`: he is up and running back (`gainMps`) before he can have him.
+   */
+  nearLeashM: number;
+  nearFromS: number;
+  nearYds: number;
+  nearLosingYps: number;
 }
 
 export interface ContactNextConfig {
@@ -154,7 +178,7 @@ export const DEFAULT_CONTACT_NEXT: ContactNextConfig = {
   dragRate: [0.4, 2.2],
   wrappedFromS: 0.2,
   blocks: DEFAULT_BLOCKS,
-  steps: { landMps: 11, landMaxMps: 13, gainMps: 2.5, minMps: 5, topMps: 10.5, turnS: 0.15 },
+  steps: { landMps: 11, landMaxMps: 13, gainMps: 2.5, minMps: 5, topMps: 10.5, turnS: 0.15, nearLeashM: 1.2, nearFromS: 0.4, nearYds: 2.5, nearLosingYps: 1 },
   fromS: { fall_back: 0.1 },
   whistle: { enabled: false, lieS: 0.15, eachS: 0.25, upRate: 2.2, upMaxS: 1.4, fadeS: 0.15, clearMps: 2, cheer: { men: 2, yds: 9, fromS: 0.5, eachS: 0.35 } },
 };

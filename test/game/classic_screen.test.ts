@@ -3,11 +3,19 @@
  * expected shots in ../fixtures/classic_screen_before_trio.json were recorded by running `classicShots` on the screen
  * before the presets (src at 4adcd02), where the stored choices were tight, auto and wide.
  */
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import before from '../fixtures/classic_screen_before_trio.json';
 import { classicShots, SIZES } from './classic_screen_shots';
+import { NEXT_STORE } from '../../src/client/game/next/panel';
 
 const WAS = { tight: 'tight', medium: 'auto', wide: 'wide' } as const;
+
+// Next gameplay off: the shots were recorded on the plain game. On (the default), Run blocking, Run defense, At the line
+// and Smarter defense each play the run differently, and the live shot follows the ball.
+beforeEach(() => {
+  localStorage.setItem(NEXT_STORE.key, JSON.stringify({ on: false, off: [] }));
+  Object.assign(window, { localStorage });
+});
 
 describe.each(Object.entries(WAS))('Classic under %s draws Classic’s %s shot, as before', (now, was) => {
   for (const [name, w, h] of SIZES) {
