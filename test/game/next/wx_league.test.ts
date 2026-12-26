@@ -43,6 +43,8 @@ describe('weather in a league game', () => {
     expect(clear.matched).toEqual(Array(8).fill(true));
     const wh = snow.lg.view().log!;
     for (const row of snow.rows) expect(stateCheck(replayPlay(wh, row).state)).toBe(wh.plays[row]![COL.check]);
+    // The weather's mark on a result (what the play-by-play words read) comes back from the row as it was played.
+    snow.rows.forEach((row, i) => expect(replayPlay(wh, row).state.result?.weather).toEqual(snow.ends[i]!.result?.weather));
     expect(snow.ends[0]!.disks).not.toEqual(clear.ends[0]!.disks);
   });
 });

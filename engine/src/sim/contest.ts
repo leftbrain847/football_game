@@ -11,6 +11,7 @@ import * as det from '../math/det';
 import { noteDecision, shrunkEpaEdges, softmax } from './learning';
 import type { Tendencies } from '../config/learning';
 import { hawkChance, starContest } from './next/st_stars';
+import { handsLost } from './next/wx_weather';
 
 export interface Contestant {
   id: string;
@@ -132,6 +133,11 @@ export interface ContestResult {
   /** The winner's probability. */
   odds: number | null;
   rng: number;
+  /**
+   * Nobody held on, and with dry hands the same roll is a catch by the offense: the weather's share of every man's
+   * hands (`handsLost`) is what put it on the ground. Read for the words only (`PlayResult.weather`).
+   */
+  dryCatch?: true;
 }
 
 /** A ball in flight that both sides can play at its target (within catch radius + `slackYds`). */
@@ -175,7 +181,7 @@ export function resolveContest(state: PlayState, target: Vec, config: ResolvedCo
     }
   }
   const winner = contestants[w];
-  if (!winner) return { kind: 'noContest', winnerId: null, odds: null, rng: draw.state };
+  if (!winner) return { kind: 'noContest', winnerId: null, odds: null, rng: draw.state, ...(w === -1 && dryCatch(contestants, draw.value, config, flight?.catchEdge?.ground) ? { dryCatch: true as const } : {}) };
   const boost = flight?.boost && flight.boost.id === winner.id ? flight.boost : null;
   const usual = boost?.interceptChance ?? flight?.interceptChance ?? (flight?.playMan?.includes(winner.id) ? config.defense.catchPoint.manInterceptChance : config.resolution.interceptChance);
   // A man playing the receiver, not the ball, is no hawk on it.
@@ -188,6 +194,22 @@ export function resolveContest(state: PlayState, target: Vec, config: ResolvedCo
   }
   const kind = winner.side === 'offense' ? 'receiverWins' : 'defenderWins';
   return { kind, winnerId: winner.id, odds: probabilities[w] ?? null, rng: draw.state };
+}
+
+/**
+ * The same roll with the weather's share of every man's hands given back: does an offense man come down with it? No
+ * roll is spent and nothing is changed; false with no weather on the hands.
+ */
+function dryCatch(contestants: Contestant[], roll: number, config: ResolvedConfig, groundAdd?: number): boolean {
+  const lost = handsLost(config);
+  if (!(lost > 0)) return false;
+  const { probabilities } = contestOdds(contestants.map((c) => ({ ...c, contestAttribute: c.contestAttribute + lost })), config, groundAdd);
+  let acc = 0;
+  for (let i = 0; i < contestants.length; i++) {
+    acc += probabilities[i] ?? 0;
+    if (roll < acc) return contestants[i]!.side === 'offense';
+  }
+  return false;
 }
 
 /**

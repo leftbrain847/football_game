@@ -1365,7 +1365,8 @@ export function runGame(
   // The weather in a line over the picker until this drive's first hike under it (the wind turns round with the ball).
   let skySaid = '';
   const skyKey = (): string => `${game.seed}:${game.series.drive.offense}:${game.drives[game.series.drive.offense]}:${skyNow().sky}`;
-  const skyHint = (): string => (!watching && skyKey() !== skySaid ? skyWords(skyNow(), game.series.drive.offense, base) : '');
+  // After that hike the sky stays up in a word ("Rain", "Windy · 19 mph into the throw"), so a snap is never picked without it.
+  const skyHint = (): string => (watching ? '' : skyWords(skyNow(), game.series.drive.offense, base, skyKey() === skySaid));
   // The tutorial's test setup: who plays each spot of the lessons (stored, so a scenario runs again).
   let testSetup = loadTestSetup(diffStore, bzTestSetup(DEFAULT_TEST_SETUP, true));
   /** What a snap plays of a stored setup: held to today's limits unless every body size is on. */
