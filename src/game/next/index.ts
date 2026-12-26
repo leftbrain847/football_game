@@ -41,7 +41,7 @@ export interface NextSettings {
 
 /** On for every game (J, 2026-12-25: every mode plays them); the gear sheet turns the lot, or one, off for your own games. */
 export const DEFAULT_NEXT_SETTINGS: NextSettings = { on: true, off: [] };
-/** None of them: lessons, reps and games shared at one level, which play the plain engine. */
+/** None of them: games shared at one level, which play the plain engine (lessons and reps follow your switch). */
 export const NEXT_NONE: NextSettings = { on: false, off: [] };
 
 /** The features in force. */
