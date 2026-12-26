@@ -134,7 +134,7 @@ export function depthOf(routes: Partial<Record<ReceiverSlot, RouteGene>>): 'shor
 export function cross(a: PlayProgram, b: PlayProgram, rand: Rand): PlayProgram {
   const q = clone(a);
   // A new play's engine part isn't crossed: only who is on the field comes from the other parent.
-  if (a.concept || b.concept) { if (rand() < 0.5 && !b.formation.spots) q.formation = { ...q.formation, receivers: [...b.formation.receivers] }; return q; }
+  if (a.concept || b.concept) { if (rand() < 0.5 && !b.formation.spots && !a.formation.spots) q.formation = { ...q.formation, receivers: [...b.formation.receivers] }; return q; }
   if (rand() < 0.5) q.formation = clone(b).formation;
   if (q.kind === 'run' && b.run) { if (rand() < 0.5) q.run!.runId = b.run.runId; return q; }
   if (q.pass && b.pass) {

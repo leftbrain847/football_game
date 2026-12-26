@@ -197,6 +197,7 @@ describe('a rule that pays for a new play gets it found', () => {
     const pays = curve({ customRules: { list: [PAYS] } }), standard = curve({});
     // Season 1 is the standard book either way: nobody holds one until an offseason's ideas.
     expect(pays[0]).toBe(0);
+    expect(standard.at(-1)).toBe(0);
     expect(pays.at(-1)!).toBeGreaterThan(standard.at(-1)! + 0.1);
   });
 });
