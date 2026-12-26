@@ -24,17 +24,21 @@ import { fingerprint, parityGames, type ParityGame } from './stepper_fixtures';
  * And once more for the Next gameplay features in every league game (J, 2026-12-25, docs/decisions/next_gameplay.md): the one fixture on the league's default config (`standard full length`) plays a different game; every other result hash stands; every log hash moved with the engine version stamp.
  */
 const EXPECTED: Record<string, [string, string]> = {
-  'standard 1': ['c50359002b8abae1:8104', '9fd7f15d7fa94b2b:32397'],
-  'standard 2': ['eeb8e5df6bbda234:11200', '3989b43f23fcd47d:37761'],
-  'standard 3': ['cdc4a6e15d9864b5:10944', 'af218ba63aa38806:37281'],
-  'standard full length': ['3a129769c67be0c3:17146', 'd9a62b0def86d4d1:61436'],
-  'standard overtime': ['2c6a53b3ba7210d0:10839', '6e4d66e05649d3c8:38797'],
-  'standard xfl + house rule': ['96d7d413a07aa0eb:10378', '421646564b48fe46:38051'],
-  'adaptive 0': ['db6b6f21b70e5448:14271', '5cdbd05f5dcf6e4c:39848'],
-  'adaptive 1': ['b275cdcd9f57450d:14219', '47eecccb5ccea82b:41578'],
-  'adaptive 2': ['8132dd379de5785e:13300', 'e57ffa6a52e691f6:36631'],
-  'adaptive 3': ['1f426c8e64aa55fc:11804', '427721ce9afd1042:34146'],
-  'adaptive injuries + rotation': ['255b7f71b1b88ec8:18995', 'f67c5810666b2fa6:53850'],
+  // Every attribute evaluated at bar 2.5 and in-game reads switched on (J, 2026-12-27): the five adaptive results moved
+  // (their staffs read the game in front of them); the six standard results stand, and every log hash moved with the
+  // `PLAY_LOG.engineVersion` stamp (the standard logs are otherwise the same, byte counts and all). Ablation = the five
+  // defaults off returns the previous pins.
+  'standard 1': ['c50359002b8abae1:8104', '37a9841a9465b772:32397'],
+  'standard 2': ['eeb8e5df6bbda234:11200', '0234d714e182aa27:37761'],
+  'standard 3': ['cdc4a6e15d9864b5:10944', 'acac5229e53e640b:37281'],
+  'standard full length': ['3a129769c67be0c3:17146', '4c4a20b4dbca0bb7:61436'],
+  'standard overtime': ['2c6a53b3ba7210d0:10839', '016ac11f6e14218d:38797'],
+  'standard xfl + house rule': ['96d7d413a07aa0eb:10378', '66d5b9e5f3aa8158:38051'],
+  'adaptive 0': ['113950820645a354:13149', '22285995cec6ce0f:37844'],
+  'adaptive 1': ['63822180e4d6a5d6:14394', 'bac68eeeeee04174:40255'],
+  'adaptive 2': ['cad71fac0e22ce90:13400', '9c9defeadba94f87:39402'],
+  'adaptive 3': ['3dd1ab1ee8878231:11718', '21c1d6ec1beac5a4:34871'],
+  'adaptive injuries + rotation': ['f4eb0e7e684e9c17:21544', '502646b014dec19b:56107'],
 };
 
 const games = parityGames();

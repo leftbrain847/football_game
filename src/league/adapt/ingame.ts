@@ -12,18 +12,9 @@
  *
  * With no film of this game, a staff with no film of its own, or the switch off, the call is the one it would have made.
  * Pure: same film and snap, same answer, which is why a peek and its step agree.
- *
- * The second half of this file is glue the GAME SCREEN's Smarter offense uses (src/game/next/ao_calls.ts: the engine's
- * caller over a staff's book, on snaps a person plays); the league's own read above uses none of it.
  */
-import {
-  aoBite, aoMen, createPlay, secondsLeftInGame, secondsLeftInHalf,
-  type AoMan, type AoPlay, type AoSnap, type AoView, type DeepPartial, type GameClock,
-  type GameConfig, type LayeredConfig, type PlaySetup, type ResolvedConfig, type SeriesState,
-} from '../../../engine/src';
-import type { NextAoConfig } from '../../../engine/src/config/next/ao';
+import type { GameConfig } from '../../../engine/src';
 import { DEFAULT_ADAPTIVE_CONFIG, shrink, type Belief } from './choose';
-import type { PlayProgram } from './program';
 import { DEFAULT_CALLER_CONFIG, playWeights, type CallerConfig, type Situation, type TeamStaff } from './staff';
 
 /**
@@ -63,7 +54,13 @@ export interface InGameConfig {
    */
   sitSnaps: number;
 }
-export const DEFAULT_INGAME_CONFIG: InGameConfig = { enabled: false, seasonSnaps: DEFAULT_ADAPTIVE_CONFIG.priorSnaps, sitSnaps: DEFAULT_ADAPTIVE_CONFIG.sitPriorSnaps };
+export const DEFAULT_INGAME_CONFIG: InGameConfig = { enabled: true, seasonSnaps: DEFAULT_ADAPTIVE_CONFIG.priorSnaps, sitSnaps: DEFAULT_ADAPTIVE_CONFIG.sitPriorSnaps };
+
+/**
+ * The read a logged game was played under, from its game row (`DimGame.ingame`, ../playlog.ts): what the row says, and
+ * OFF when it says nothing (a game nobody read in, or one logged before the read was on by default), never the default.
+ */
+export const ingameOfRow = (g: { ingame?: InGameConfig }): InGameConfig => g.ingame ?? { ...DEFAULT_INGAME_CONFIG, enabled: false };
 
 /** Which column of a `SeenSnap` a unit reads: the defense the plays (1), the offense the calls (2). */
 export const SEEN_PLAY = 1, SEEN_CALL = 2;
@@ -164,54 +161,4 @@ export function mixNow(seasonMix: Readonly<Record<string, number>>, film: readon
   let total = 0;
   for (const v of Object.values(seasonMix)) total += v;
   return tendencyNow(total > 0 ? seasonMix : memo().plays, film, SEEN_PLAY, sk, ig);
-}
-
-// --- the game screen's Smarter offense over a staff's book (src/game/next/ao_calls.ts); not the league's read ----------
-
-type Shape = Pick<AoPlay, 'id' | 'key' | 'kind' | 'depth' | 'reads'>;
-
-/** A book program as the caller knows it: the standard play it is, else the nearest one by its run, or its fake. */
-export function shapeOfProgram(p: PlayProgram): Shape {
-  const own = p.id.startsWith('base.') ? p.id.slice('base.'.length) : null;
-  if (p.kind === 'run') return { id: p.id, key: own ?? p.run?.runId ?? '', kind: 'run' };
-  return { id: p.id, key: own ?? (p.pass?.fakeRunId ? 'paBoot' : ''), kind: 'pass', depth: p.pass?.depth ?? 'medium', ...(p.pass ? { reads: p.pass.reads } : {}) };
-}
-
-/** An engine play as the caller knows it (null: not in the book). */
-export function shapeOfEngine(id: string, base: Pick<GameConfig, 'plays'>): Shape | null {
-  const e = base.plays.entries.find((x) => x.id === id);
-  return e ? { id: e.id, key: e.id, kind: e.type, ...(e.type === 'pass' ? { depth: e.depth ?? 'medium' } : {}) } : null;
-}
-
-/** The staff's book at the odds its own film gives each play here (benched and illegal plays stay at zero). */
-export function staffBook(staff: TeamStaff, sit: Situation, base: GameConfig): AoPlay[] {
-  const w = playWeights(staff, sit, base);
-  return staff.book.map((e, i) => ({ ...shapeOfProgram(e.program), prior: w[i]! }));
-}
-
-/** The game before a snap, as the offense's caller reads it. `cfg`: the game's resolved config (its clock). */
-export function aoViewOf(g: { seed: number; snapSeed: number; series: Readonly<SeriesState>; clock: Readonly<GameClock> | null; kicks: boolean }, history: readonly AoSnap[], cfg: ResolvedConfig, men: readonly AoMan[] = []): AoView {
-  const d = g.series.drive, k = g.clock, out = g.series.last?.outcome;
-  return {
-    seed: g.snapSeed, gameSeed: g.seed, down: d.down, distance: d.distance, yardsToGoal: d.yardsToGoal,
-    lead: g.series.score[d.offense] - g.series.score[d.offense === 0 ? 1 : 0],
-    clock: k ? { half: secondsLeftInHalf(k, cfg), game: secondsLeftInGame(k, cfg), secondHalf: k.quarter > Math.ceil(cfg.clock.quarters / 2), timeouts: k.timeouts[d.offense] } : null,
-    kicks: g.kicks, drivePlays: d.plays,
-    suddenChange: d.plays === 0 && (out === 'interception' || out === 'fumbleLost' || out === 'turnoverOnDowns'),
-    men, history,
-  };
-}
-
-/** The receivers and their matchups for a snap lined up as `config` and `setup` (`onField`: who they are). */
-export const menOf = (config: ResolvedConfig, setup: PlaySetup, onField: Readonly<Record<string, { id: string }>>, c: NextAoConfig): AoMan[] =>
-  aoMen(createPlay(config, setup), config, (spot) => onField[spot]?.id ?? spot, c);
-
-/**
- * The layer a play-action snap carries: the bite its runs today have earned (`aoBite`). None on any other play.
- * `config`: the snap's own, whose playbook holds the play called.
- */
-export function biteLayerOf(playId: string, config: Pick<GameConfig, 'plays'>, history: readonly AoSnap[], c: NextAoConfig): DeepPartial<LayeredConfig>[] {
-  const p = config.plays.entries.find((e) => e.id === playId);
-  if (p?.type !== 'pass' || !p.fake) return [];
-  return [{ plays: { biteMs: Math.round(config.plays.biteMs * aoBite(history, c)) } }];
 }
