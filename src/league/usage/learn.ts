@@ -9,17 +9,19 @@
  *   what a better player at that position is worth, the way the rules lab measures it, but from real seasons;
  * - bodies: each player-season's evidence past what his ratings expect, by role position and weight bin; and what is
  *   left of it after his weight bin's own effect, by role position and height bin (`heights`);
+ *   with any of the one-rule switches on, both are rebuilt at every fold from one row per man (`UsageState.men`: his
+ *   decayed career residual at the role position), so a man is one piece of evidence however many seasons he plays;
  * - each team's rotating slots with the starter on and resting;
  * - how many men each position really used a team-season.
  * Everything is counted from real snaps; nothing is told what should work.
  */
-import { RATING_KEYS } from '../../../engine/src';
+import { RATING_KEYS, type RatingKey } from '../../../engine/src';
 import { CHART_SLOTS, type ChartSlot } from '../../franchise/chart/config';
 import type { Position } from '../../franchise/positions';
 import { overallOf } from '../../franchise/ratings';
 import type { FranchiseState, PlayerId, TeamId } from '../../franchise/types';
 import { DEFAULT_USAGE_CONFIG, type UsageConfig } from './config';
-import { ATTRIBUTE_KEYS, featuresOf, isBodyKey, type AttributeKey } from './attributes';
+import { ATTRIBUTE_KEYS, BODY_KEYS, featuresOf, isBodyKey, type AttributeKey, type BodyKey } from './attributes';
 import { useKeyOf, type RotLine, type UsageTape } from './record';
 
 /** A player's evidence at a slot: on/off weight and its summed edge (hundredths × weight), touches and their edge, snaps. */
@@ -36,7 +38,9 @@ export type PosStats = [number, number, number, number, number, number, number?,
  * by rows, K(K+1)/2). Every x is in its own units (a rating's points, inches, pounds: `featuresOf`); the fit puts the
  * body measures on a rating's footing from these same sums. With the standard-error bar on (`ratings.minZ` above 0)
  * two more close the line: Σw·y² and Σw² (the residual's spread and the effective number of men, which the slopes'
- * standard errors need). A line of another length (the list changed, or the bar was switched) starts over.
+ * standard errors need), and the whole line is rebuilt at every fold from one row per man (`UsageState.men`: w his
+ * career weight, x and y his career means), its second number the effective number of men. A line of another length
+ * (the list changed, or the bar was switched) starts over.
  */
 export type RatingStats = number[];
 export const ratingStatsLength = (k: number, cfg?: Pick<UsageConfig['ratings'], 'minZ'>): number => 3 + 2 * k + (k * (k + 1)) / 2 + (cfg && cfg.minZ > 0 ? 2 : 0);
@@ -63,16 +67,24 @@ export interface UsageState {
   players: Record<PlayerId, Partial<Record<ChartSlot, Evidence>>>;
   /**
    * `<role position>:<weight bin>` → [weight, Σ residual EPA a snap × weight (hundredths)]; with
-   * `bodies.byPlayers` on, a four-number line as `heights` (its men counted), and two-number lines start over.
+   * `bodies.byPlayers` on, a line as `heights` (rebuilt from `men` at every fold); each way reads only its own shape.
    */
   bodies: Record<string, [number, number] | HeightLine>;
   /**
-   * `<role position>:<height bin>` → [weight, Σ (residual EPA a snap − his weight bin's shrunk mean) × weight
-   * (hundredths), player-seasons, Σ (each man's own share of that sum)²] (`UsageConfig.heights`; absent when off or in
-   * an older state). The last two are what the bin is shrunk and gated by: how many men stand behind it and
-   * how far apart they are. A shorter line (kept before they were counted) starts over.
+   * `<role position>:<height bin>` → what the film says of that height there, ready to read (`HeightLine`: snaps, men,
+   * the mean of residual EPA a snap less each man's weight bin's shrunk mean, its z, men to spare;
+   * `UsageConfig.heights`; absent when off or in an older state). Rebuilt from `men` at every fold. A line of another
+   * length (an older state's sums) is not read.
    */
   heights?: Record<string, HeightLine>;
+  /**
+   * One row per man: player → role position → his career there (`ManRow`), decayed by `UsageConfig.men.decay`. Kept
+   * with any of the one-rule switches on (`keepsMen`); the bins (`heights`, and `bodies` kept by players) and the
+   * barred regression's sums are rebuilt from these rows at every fold, so a man who plays six seasons is one man's
+   * word, not six. Men who left the league stay until their weight falls under `men.minWeight` (their film is still
+   * film about their kind of body). Absent when off or in an older state; a row of another length starts over.
+   */
+  men?: Record<PlayerId, Partial<Record<Position, ManRow>>>;
   /** Role position → regression sums. */
   pos: Partial<Record<Position, PosStats>>;
   /** Role position → [touches, Σ EPA (hundredths), on-field snaps]: the league's touches there. */
@@ -103,55 +115,129 @@ export const bodyKeyAt = (pos: Position, weightLb: number, binLb: number): strin
 /** A height's key: the role position and the height rounded down to `binIn` inches. */
 export const heightKeyAt = (pos: Position, heightIn: number, binIn: number): string => `${pos}:${Math.floor(heightIn / binIn) * binIn}`;
 /**
- * What the film holds for a size `v` at a position, from a binned line (`bodies` or `heights`): his bin and half of
- * each neighbour's (a body a little off still reads the film). [weight, Σ residual × weight (hundredths)].
+ * What the film holds for a weight at a position when the weight bins are kept by snaps (two-number lines, as they
+ * always were): his bin and half of each neighbour's. [weight, Σ residual × weight (hundredths)]. Lines of any other
+ * length (bins kept by men) are not snap sums and are not read.
  */
-export function binLine(lines: Readonly<Record<string, readonly number[]>> | undefined, pos: Position, v: number, bin: number): HeightLine {
-  let w = 0, e = 0, n = 0, q = 0;
-  if (lines) for (const [dv, k] of [[0, 1], [-bin, 0.5], [bin, 0.5]] as const) { const b = lines[`${pos}:${Math.floor((v + dv) / bin) * bin}`]; if (b) { w += k * b[0]!; e += k * b[1]!; n += k * (b[2] ?? 0); q += k * (b[3] ?? 0); } }
-  return [w, e, n, q];
+export function binLine(lines: Readonly<Record<string, readonly number[]>> | undefined, pos: Position, v: number, bin: number): [number, number] {
+  let w = 0, e = 0;
+  if (lines) for (const [dv, k] of [[0, 1], [-bin, 0.5], [bin, 0.5]] as const) { const b = lines[`${pos}:${Math.floor((v + dv) / bin) * bin}`]; if (b && b.length === 2) { w += k * b[0]!; e += k * b[1]!; } }
+  return [w, e];
 }
 
 /**
- * A height bin: snap weight W, Σ residual × weight E (hundredths), player-seasons n, and Q = Σ over its men of (his own
- * residual × weight)², which with the other three gives the mean's standard error (`binMean`). The weight bins keep
- * the same line with `bodies.byPlayers` on.
+ * What the film says of a size at a position, ready to read (the height bins; the weight bins with `bodies.byPlayers`
+ * on): [snaps of film, men behind it, mean residual (EPA a snap), z, men to spare]. Built from the men's rows at every
+ * fold (`sizeLines`): the film is the bin's own and half of each neighbour's, the mean is taken against the position's
+ * own, z is its distance from zero in its own standard errors and the last number is what the bar reads (`barAt`).
  */
-export type HeightLine = [number, number, number, number];
-/** The length of a height line: one kept shorter (before its men were counted) is not read and starts over. */
-export const HEIGHT_LINE = 4;
+export type HeightLine = [number, number, number, number, number];
+/** The length of such a line: one of another length (an older state's sums) is not read and starts over. */
+export const HEIGHT_LINE = 5;
+/** A z beyond counting (every man exactly alike): kept finite so a saved state holds it. */
+const Z_MAX = 1e6;
+const zOf = (x: number, variance: number): number => (variance > 0 ? Math.max(-Z_MAX, Math.min(Z_MAX, x / Math.sqrt(variance))) : x === 0 ? 0 : x > 0 ? Z_MAX : -Z_MAX);
+/** The line of a size at a position, if the film has one in today's shape. */
+export function sizeLine(lines: Readonly<Record<string, readonly number[]>> | undefined, pos: Position, v: number, bin: number): HeightLine | undefined {
+  const l = lines?.[`${pos}:${Math.floor(v / bin) * bin}`];
+  return l && l.length === HEIGHT_LINE ? (l as unknown as HeightLine) : undefined;
+}
+/** One man of a position for `sizeLines`: his bin (his size rounded down to the bin), career weight, mean residual (EPA a snap). */
+export interface BinMan { at: number; w: number; y: number }
+/**
+ * A position's men into its sizes' lines (`HeightLine`), one term a man, for every bin with film and each neighbour
+ * of one. A size reads its own bin's men whole and each neighbour's by half (a body a little off still reads the film):
+ * - snaps: Σ k·w (k = 1 own bin, ½ a neighbour's); men: the bins' effective numbers of men, a neighbour's by half
+ *   (how much film there is: what the mean is shrunk and gated by);
+ * - the mean: the line's weighted mean residual. Centred (`men.centre`), it is taken against the position's own mean,
+ *   so it says how men of this size did against the others at their position;
+ * - z: the mean over its standard error, each man one term whatever he did in which season, so it is right whether a
+ *   man's error stays with him or is drawn afresh, and whatever the men's snaps. Not centred: error² = Σ (aᵢ / A)²
+ *   (yᵢ − mean)² (aᵢ = k·wᵢ). Centred, the mean is a difference between the line and its position, and its z is that
+ *   of the slope θ in the weighted fit y = α + θ·k: θ = Σ wᵢ(kᵢ − k̄)yᵢ / Σ wᵢ(kᵢ − k̄)², error² = Σ wᵢ²(kᵢ − k̄)²uᵢ² /
+ *   (Σ wᵢ(kᵢ − k̄)²)², uᵢ the fit's residual (for whole bins: each side's own spread over its own men, added). Both
+ *   are scaled by n / (n − 1) for the men to spare;
+ * - men to spare: the effective number of men less one, of the line or, centred, of the smaller of the line and the
+ *   rest of the position. None: no error can be told (z 0), and nothing is believed.
+ */
+export function sizeLines(men: readonly BinMan[], bin: number, centre: boolean): Map<number, HeightLine> {
+  const out = new Map<number, HeightLine>(), bins = new Map<number, BinMan[]>();
+  let W = 0, WY = 0;
+  for (const m of men) { if (!(m.w > 0)) continue; const l = bins.get(m.at); if (l) l.push(m); else bins.set(m.at, [m]); W += m.w; WY += m.w * m.y; }
+  if (!(W > 0)) return out;
+  const own = new Map([...bins].map(([at, l]) => [at, effectivePlayers(l.map((m) => m.w))])), keys = new Set<number>();
+  for (const at of bins.keys()) for (const k of [at - bin, at, at + bin]) keys.add(k);
+  for (const key of [...keys].sort((a, b) => a - b)) {
+    const share = (at: number): number => (at === key ? 1 : at === key - bin || at === key + bin ? 0.5 : 0);
+    let A = 0, AY = 0, A2 = 0, n = 0;
+    for (const [at, l] of bins) { const k = share(at); if (!k) continue; n += k * own.get(at)!; for (const m of l) { const a = k * m.w; A += a; AY += a * m.y; A2 += a * a; } }
+    if (!(A > 0)) continue;
+    const line = AY / A, nLine = (A * A) / A2;
+    let mean = line, z = 0, left = nLine - 1;
+    if (!centre) {
+      let v = 0;
+      for (const [at, l] of bins) { const k = share(at); if (k) for (const m of l) v += ((k * m.w) / A) ** 2 * (m.y - line) ** 2; }
+      if (left > 0) z = zOf(mean, (v * nLine) / left);
+    } else {
+      mean = line - WY / W;
+      const kBar = A / W;
+      let sxx = 0, sxy = 0, B = 0, B2 = 0;
+      for (const [at, l] of bins) { const k = share(at), d = k - kBar; for (const m of l) { sxx += m.w * d * d; sxy += m.w * d * m.y; const b = m.w * (1 - k); B += b; B2 += b * b; } }
+      left = Math.min(nLine, B2 > 0 ? (B * B) / B2 : 0) - 1;
+      if (sxx > 1e-9 * W && left > 0) {
+        const theta = sxy / sxx, alpha = WY / W - theta * kBar;
+        let v = 0;
+        for (const [at, l] of bins) { const k = share(at), d = k - kBar; for (const m of l) v += (m.w * d * (m.y - alpha - theta * k)) ** 2; }
+        z = zOf(theta, (v / (sxx * sxx)) * ((left + 1) / left));
+      }
+    }
+    out.set(key, [r2(A), r2(n), Math.round(mean * 1e6) / 1e6, r4(z), r2(Math.max(0, left))]);
+  }
+  return out;
+}
 /** How far a bin is believed (`binMean`): the height bins' own numbers, and the weight bins' with `bodies.byPlayers` on. */
 export type BinRule = { priorPlayers: number; minPlayers: number; minZ: number };
 /**
- * What the film says a size is worth, in EPA a snap, from its line (`binLine` of `heights`, or of `bodies` kept by
+ * What the film says a size is worth, in EPA a snap, from its line (`sizeLine` of `heights`, or of `bodies` kept by
  * players): the mean residual of the men of that size, believed only as far as the evidence goes, by two plain rules.
- * - Player-seasons, not snaps: a man's error against his overall is one draw however long he plays. The mean is shrunk
- *   toward nothing by how many player-seasons stand behind it (`priorPlayers`), and is nothing at all under `minPlayers`.
- * - Clear of its own noise: the men of one height differ from each other, so their mean has a standard error (their
- *   spread over the root of their number). A mean within `minZ` standard errors of zero is what chance alone gives and
- *   is worth nothing; past that it counts by how far past, 1 − (minZ × error / mean)²: nothing at `minZ`, three
- *   quarters at twice it. A height that truly produces clears this as film comes in; a lucky pair of men does not.
- *
- * The standard error is the weighted mean's own: error² = Σ (wᵢ / W)² (rᵢ − mean)², each man's distance from the mean
- * by his share of the snaps (a man with a handful of snaps is far from it and counts for almost nothing). From the
- * sums kept: (Q − E² / n) / W², times n / (n − 1); exact when the men played alike.
+ * - Men, not snaps or seasons: a man's error against his overall is one draw however long he plays. The mean is shrunk
+ *   toward nothing by how many men stand behind it (`priorPlayers`), and is nothing at all under `minPlayers`.
+ * - Clear of its own noise: the men of one size differ from each other, so their mean has a standard error
+ *   (`sizeLines`). A mean within the bar of zero is what chance alone gives and is worth nothing; past it, it counts
+ *   by how far past (`clearOf`). The bar is `minZ` standard errors when there are many men and rises when there are
+ *   few (`barAt`), because a spread judged from a handful of men is itself a guess. A size that truly produces clears
+ *   this as men come in; a lucky few do not.
  */
-export function binMean([w, e, n, q]: Readonly<HeightLine>, cfg: BinRule): number {
-  if (w <= 0 || n < cfg.minPlayers || n <= 1) return 0;
-  const m = e / 100 / w;
-  if (m === 0) return 0;
-  const error = Math.sqrt((Math.max(0, q - (e * e) / n) / 1e4 / (w * w)) * (n / (n - 1)));
-  return m * (n / (n + cfg.priorPlayers)) * (error > 0 ? clearOf(m / error, cfg.minZ) : 1);
+export function binMean(line: Readonly<HeightLine> | undefined, cfg: BinRule): number {
+  if (!line || line[0] <= 0 || line[1] < cfg.minPlayers) return 0;
+  const [, n, mean, z, left] = line;
+  if (mean === 0 || !(left > 0)) return 0;
+  return mean * (n / (n + cfg.priorPlayers)) * clearOf(z, barAt(cfg.minZ, left));
 }
 /**
- * The player-seasons behind snap weights, one per man: the effective number, (Σw)² / Σw². Every man when they played
- * alike; about one when one man played nearly all the snaps (his bin is then one man's word, whatever its snap count).
+ * The effective number of men behind snap weights, (Σw)² / Σw²: every man when they played alike; about one when one
+ * man played nearly all the snaps (his bin is then one man's word, whatever its snap count).
  */
 export function effectivePlayers(weights: Iterable<number>): number {
   let s = 0, q = 0;
   for (const w of weights) { s += w; q += w * w; }
   return q > 0 ? (s * s) / q : 0;
 }
+
+/**
+ * A man's career at a role position, older seasons decayed (`UsageConfig.men.decay`): [weight, Σ residual × weight
+ * (hundredths), Σ height × weight, Σ weight (lb) × weight], and with the regression's bar on, Σ rating × weight for
+ * every rating (`RATING_KEYS` order). His attributes are kept as career means by the same weights as his residual:
+ * the residual of a season belongs with the ratings and body he played it with, so the mean residual belongs with
+ * the mean attributes (exactly, if what an attribute is worth held still), and a man who has left the league or
+ * since changed still reads as the man who played the snaps.
+ */
+export type ManRow = number[];
+/** Whether the rows are kept: any switch whose evidence is counted in men. */
+export const keepsMen = (cfg: UsageConfig): boolean => cfg.heights.enabled || cfg.bodies.byPlayers.enabled || barred(cfg);
+/** Whether the regression is held to its bar (and so rebuilt from the rows). */
+const barred = (cfg: UsageConfig): boolean => cfg.ratings.enabled && cfg.ratings.minZ > 0;
+export const manRowLength = (cfg: UsageConfig): number => 4 + (barred(cfg) ? RATING_KEYS.length : 0);
 
 /**
  * A regression's slope (EPA a snap per overall point) and mean overall: `slope` shrunk toward no slope by
@@ -174,26 +260,74 @@ export function slopeOf(s: PosStats | undefined, priorPlayers: number): { slope:
 /** The smallest standard error a slope is given (a perfect line still has some doubt). */
 const SE_FLOOR = 1e-6;
 
-/** A season's men by bin: each man's snaps in it and his residual over them (hundredths × snaps); a man at two slots of a position is one man. */
-type BinMen = Map<string, Map<PlayerId, [number, number]>>;
-function addMan(men: BinMen, key: string, id: PlayerId, w: number, e: number): void {
-  let m = men.get(key);
-  if (!m) men.set(key, (m = new Map()));
-  const o = m.get(id) ?? [0, 0];
-  m.set(id, [o[0] + w, o[1] + e]);
+/** Where a body measure sits in a man's row (the type forces every measure of a body in). */
+const ROW_BODY: Record<BodyKey, number> = { heightIn: 2, weightLb: 3 };
+const r4 = (x: number): number => Math.round(x * 1e4) / 1e4;
+
+/**
+ * Rebuild what is counted in men from the men's rows (`UsageState.men`), one term a man: the weight bins (kept by
+ * players), the height bins, and the barred regression's sums, down the same chain as ever (the weight bins read his
+ * career residual; the height bins read it less his weight bin's shrunk mean; the regression less both). The whole
+ * chain is rebuilt each fold, so every step reads the others as they are now. With `men.centre`, each size's mean is
+ * taken against its position's own (`sizeLines`): it says how its men did against the others at their position, so a
+ * position whose residuals all sit off zero does not carry every one of its sizes past the bar together.
+ */
+function foldMen(out: UsageState, cfg: UsageConfig): void {
+  if (!out.men) return;
+  const byPlayers = cfg.bodies.byPlayers.enabled;
+  // Every row in a fixed order (player, then position); y his mean residual (hundredths), measures his career means.
+  const rows: { pos: Position; r: ManRow; w: number; y: number; body: Record<BodyKey, number> }[] = [];
+  for (const id of Object.keys(out.men).sort()) for (const pos of (Object.keys(out.men[id]!) as Position[]).sort()) {
+    const r = out.men[id]![pos]!, w = r[0]!;
+    // A career mean a hair under a whole inch or pound (rounding) must not fall into the bin below.
+    if (w > 0) rows.push({ pos, r, w, y: r[1]! / w, body: Object.fromEntries(BODY_KEYS.map((k) => [k, r2(r[ROW_BODY[k]]! / w)])) as Record<BodyKey, number> });
+  }
+  /** The rows' lines by size, position by position: each man's residual `y` (hundredths) and his bin. */
+  const lines = (y: readonly number[], atOf: (x: (typeof rows)[number]) => number, bin: number): Record<string, HeightLine> => {
+    const byPos = new Map<Position, BinMan[]>(), out: Record<string, HeightLine> = {};
+    rows.forEach((x, i) => { const m = { at: Math.floor(atOf(x) / bin) * bin, w: x.w, y: y[i]! / 100 }, l = byPos.get(x.pos); if (l) l.push(m); else byPos.set(x.pos, [m]); });
+    for (const pos of [...byPos.keys()].sort()) for (const [at, line] of sizeLines(byPos.get(pos)!, bin, cfg.men.centre)) out[`${pos}:${at}`] = line;
+    return out;
+  };
+  const y0 = rows.map((x) => x.y);
+  if (byPlayers) out.bodies = lines(y0, (x) => x.body.weightLb, cfg.bodies.binLb);
+  const byWeight = rows.map((x) => weightMean(out, cfg, x.pos, x.body.weightLb));
+  if (out.heights) out.heights = lines(y0.map((y, i) => y - byWeight[i]! * 100), (x) => x.body.heightIn, cfg.heights.binIn);
+  if (!out.ratings || !barred(cfg)) return;
+  const keys = evaluatedKeys(cfg.ratings), K = keys.length, RL = ratingStatsLength(K, cfg.ratings);
+  const at = keys.map((k) => (isBodyKey(k) ? ROW_BODY[k] : 4 + RATING_KEYS.indexOf(k as RatingKey)));
+  out.ratings = {};
+  rows.forEach((x, i) => {
+    const s = (out.ratings![x.pos] ??= new Array<number>(RL).fill(0)), w = x.w;
+    const y = y0[i]! / 100 - (cfg.ratings.measures.enabled ? byWeight[i]! + (out.heights ? heightMean(out, cfg, x.pos, x.body.heightIn) : 0) : 0);
+    addToSums(s, w, y, at.map((j) => x.r[j]! / w), K, true);
+  });
+  // The second number: the effective number of men (what the fit is shrunk and gated by).
+  for (const s of Object.values(out.ratings)) { s[1] = s[RL - 1]! > 0 ? (s[0]! * s[0]!) / s[RL - 1]! : 0; for (let i = 0; i < s.length; i++) s[i] = r4(s[i]!); }
 }
-/** Add a season's men to their bins' lines: snaps, residual, player-seasons (the effective number of men), Σ (a man's residual)². */
-function foldMen(lines: Record<string, HeightLine>, men: BinMen): void {
-  for (const [key, m] of men) {
-    const h = lines[key] ?? [0, 0, 0, 0], all = [...m.values()];
-    const w = all.reduce((a, [wi]) => a + wi, 0), e = all.reduce((a, [, ei]) => a + ei, 0), q = all.reduce((a, [, ei]) => a + ei * ei, 0);
-    lines[key] = [r2(h[0] + w), r2(h[1] + e), r2(h[2] + effectivePlayers(all.map(([wi]) => wi))), r2(h[3] + q)];
+/** One man (or, with no bar, one player-season) into a position's attribute sums (`RatingStats`); the count is the caller's. */
+function addToSums(s: RatingStats, w: number, y: number, f: readonly number[], K: number, bar: boolean): void {
+  s[0]! += w; s[2]! += w * y;
+  if (bar) { s[s.length - 2]! += w * y * y; s[s.length - 1]! += w * w; }
+  let at = 3 + 2 * K;
+  for (let j = 0; j < K; j++) {
+    s[3 + j]! += w * f[j]!; s[3 + K + j]! += w * f[j]! * y;
+    for (let k = j; k < K; k++) s[at++]! += w * f[j]! * f[k]!;
   }
 }
+/** What a man's weight already explains of his residual (EPA a snap): his weight bin's shrunk mean, as the model reads it. */
+function weightMean(out: UsageState, cfg: UsageConfig, pos: Position, weightLb: number): number {
+  if (cfg.bodies.byPlayers.enabled) return binMean(sizeLine(out.bodies, pos, weightLb, cfg.bodies.binLb), cfg.bodies.byPlayers);
+  const l = binLine(out.bodies, pos, weightLb, cfg.bodies.binLb);
+  return l[1] / 100 / (l[0] + cfg.bodies.priorSnaps);
+}
+/** The same for his height (what the height bins have claimed). */
+const heightMean = (out: UsageState, cfg: UsageConfig, pos: Position, heightIn: number): number => binMean(sizeLine(out.heights, pos, heightIn, cfg.heights.binIn), cfg.heights);
 
 /**
  * Fold a season's usage film into the state. `played`: the franchise the season was played with (its ratings say
- * what each man was expected to do). Players no longer in `now` are dropped.
+ * what each man was expected to do). Players no longer in `now` are dropped from the per-player evidence; their rows
+ * (`men`) stay while their weight counts.
  */
 export function learnUsage(prev: UsageState | undefined, film: UsageTape | undefined, played: FranchiseState, now: FranchiseState, cfg: UsageConfig = DEFAULT_USAGE_CONFIG): UsageState {
   const base = prev ?? newUsageState(), d = cfg.decay;
@@ -204,25 +338,33 @@ export function learnUsage(prev: UsageState | undefined, film: UsageTape | undef
     for (const [s, e] of Object.entries(slots) as [ChartSlot, Evidence][]) { const x = scale(e, d); if (x[0] + x[2] >= 0.5 || x[4] >= 1) o[s] = x; }
     if (Object.keys(o).length) out.players[id] = o;
   }
-  const byPlayers = cfg.bodies.byPlayers.enabled;
-  // Kept by players, a line without its men (two numbers) starts over; kept by snaps, every line stays as it is.
-  for (const [k, b] of Object.entries(base.bodies)) if (!byPlayers || b.length === HEIGHT_LINE) out.bodies[k] = scale(b as number[], d) as [number, number] | HeightLine;
-  if (cfg.heights.enabled) {
-    out.heights = {};
-    for (const [k, b] of Object.entries(base.heights ?? {})) if (b.length === HEIGHT_LINE) out.heights[k] = scale(b, d);
+  const byPlayers = cfg.bodies.byPlayers.enabled, viaMen = barred(cfg);
+  // Kept by snaps, every snap line (two numbers) stays as it is; kept by players, the lines are rebuilt from the men (`foldMen`).
+  if (!byPlayers) for (const [k, b] of Object.entries(base.bodies)) if (b.length === 2) out.bodies[k] = scale(b, d);
+  if (cfg.heights.enabled) out.heights = {};
+  if (keepsMen(cfg)) {
+    // The men's rows, older seasons decayed; a row under the floor is dropped, one of another length starts over.
+    out.men = {};
+    const len = manRowLength(cfg);
+    for (const [id, at] of Object.entries(base.men ?? {})) {
+      const o: Partial<Record<Position, ManRow>> = {};
+      for (const [pos, r] of Object.entries(at) as [Position, ManRow][]) { if (r.length !== len) continue; const x = r.map((v) => r4(v * cfg.men.decay)); if (x[0]! >= cfg.men.minWeight) o[pos] = x; }
+      if (Object.keys(o).length) out.men[id] = o;
+    }
   }
   for (const [p, s] of Object.entries(base.pos) as [Position, PosStats][]) out.pos[p] = scale(s as number[], d) as PosStats;
   for (const [p, s] of Object.entries(base.touch) as [Position, [number, number, number]][]) out.touch[p] = scale(s, d);
   for (const [t, slots] of Object.entries(base.rot)) { const o: Partial<Record<ChartSlot, RotLine>> = {}; for (const [s, l] of Object.entries(slots) as [ChartSlot, RotLine][]) o[s] = scale(l, d); out.rot[t] = o; }
   for (const [p, u] of Object.entries(base.used) as [Position, [number, number]][]) out.used[p] = scale(u, d);
-  const keys = evaluatedKeys(cfg.ratings), K = keys.length, RL = ratingStatsLength(K, cfg.ratings), bar = cfg.ratings.minZ > 0;
+  const keys = evaluatedKeys(cfg.ratings), K = keys.length, RL = ratingStatsLength(K, cfg.ratings);
   if (cfg.ratings.enabled) {
     out.ratings = {};
     const sameUnits = !cfg.ratings.measures.enabled || base.ownUnits === true;
-    if (sameUnits) for (const [p, s] of Object.entries(base.ratings ?? {}) as [Position, RatingStats][]) if (s.length === RL) out.ratings[p] = s.map((x) => Math.round(x * d * 1e4) / 1e4);
+    // Held to the bar, the sums are rebuilt from the men (`foldMen`); else they are kept and decayed as they were.
+    if (sameUnits && !viaMen) for (const [p, s] of Object.entries(base.ratings ?? {}) as [Position, RatingStats][]) if (s.length === RL) out.ratings[p] = s.map((x) => Math.round(x * d * 1e4) / 1e4);
     if (cfg.ratings.measures.enabled) out.ownUnits = true;
   }
-  if (!film) return out;
+  if (!film) { foldMen(out, cfg); return out; }
   out.seasons = base.seasons + 1;
 
   // The league's side averages (EPA a snap, hundredths) and each team's side lines.
@@ -256,9 +398,7 @@ export function learnUsage(prev: UsageState | undefined, film: UsageTape | undef
   // Each player's evidence, his body's residual, and the men each position used.
   const usedNow: Record<string, Partial<Record<Position, number>>> = {};
   const snapsByRole = new Map<string, number>();
-  /** Kept by players: each weight bin's men this season (`addMan`), folded in after the lines. */
-  const weightMen: BinMen = new Map();
-  /** Each line's residual, kept for the heights and the regression (read after every weight bin has the season in). */
+  /** Each line's residual, kept for the men's rows and the regression. */
   const residuals: { id: PlayerId; pos: Position; p: FranchiseState['players'][string]; w: number; res: number }[] = [];
   for (const { team, id, slot, l } of lines) {
     const pos = posOfSlot(slot);
@@ -280,39 +420,34 @@ export function learnUsage(prev: UsageState | undefined, film: UsageTape | undef
     if (wRes > 0 && p) {
       const { slope, meanX } = slopeOf(out.pos[pos], cfg.value.priorPlayers);
       const obs = (nEff * e1 + tn * e2) / wRes / 100, exp = slope * (overallOf(pos, p.ratings) - meanX);
-      const bk = bodyKeyAt(pos, p.weightLb, cfg.bodies.binLb);
-      if (byPlayers) addMan(weightMen, bk, id, wRes, wRes * (obs - exp) * 100);
-      else { const b = out.bodies[bk] ?? [0, 0]; out.bodies[bk] = [r2(b[0] + wRes), r2(b[1] + wRes * (obs - exp) * 100)]; }
-      if (out.heights || out.ratings) residuals.push({ id, pos, p, w: wRes, res: obs - exp });
+      if (!byPlayers) { const bk = bodyKeyAt(pos, p.weightLb, cfg.bodies.binLb), b = out.bodies[bk] ?? [0, 0]; out.bodies[bk] = [r2(b[0] + wRes), r2(b[1] + wRes * (obs - exp) * 100)]; }
+      if (out.men || out.ratings) residuals.push({ id, pos, p, w: wRes, res: obs - exp });
     }
   }
-  // What a man's size already explains of his residual: his weight bin's shrunk mean, as the model reads it.
-  foldMen(out.bodies as Record<string, HeightLine>, weightMen);
-  const byWeight = (pos: Position, weightLb: number): number => { const l = binLine(out.bodies, pos, weightLb, cfg.bodies.binLb); return byPlayers ? binMean(l, cfg.bodies.byPlayers) : l[1] / 100 / (l[0] + cfg.bodies.priorSnaps); };
-  const byHeight = (pos: Position, heightIn: number): number => binMean(binLine(out.heights, pos, heightIn, cfg.heights.binIn), cfg.heights);
-  // Heights: the same residual, less what his weight already explains, so the two add without counting a tall and
-  // heavy man twice.
-  if (out.heights) {
-    const men: BinMen = new Map();
-    for (const x of residuals) addMan(men, heightKeyAt(x.pos, x.p.heightIn, cfg.heights.binIn), x.id, x.w, x.w * (x.res - byWeight(x.pos, x.p.weightLb)) * 100);
-    foldMen(out.heights, men);
+  // The season into each man's row at the role position: a man at two slots of a position, or on two teams, is one man.
+  if (out.men) {
+    const len = manRowLength(cfg), touched = new Set<ManRow>();
+    for (const x of residuals) {
+      const r = ((out.men[x.id] ??= {})[x.pos] ??= new Array<number>(len).fill(0));
+      r[0]! += x.w; r[1]! += x.w * x.res * 100;
+      for (const k of BODY_KEYS) r[ROW_BODY[k]]! += x.w * x.p[k];
+      if (len > 4) RATING_KEYS.forEach((k, j) => { r[4 + j]! += x.w * (x.p.ratings[k] ?? 0); });
+      touched.add(r);
+    }
+    for (const r of touched) for (let i = 0; i < r.length; i++) r[i] = r4(r[i]!);
   }
-  // The regression: the residual against every evaluated attribute at once (which of them produce here, past overall).
-  // With body measures in it, it reads what the bins leave (less the weight bin's and the height bin's shrunk means),
-  // so a size's effect is counted once: by the bins first, and only what they have not claimed by the regression.
-  if (out.ratings) for (const x of residuals) {
+  // What is counted in men, rebuilt from the rows: the bins and, held to its bar, the regression.
+  foldMen(out, cfg);
+  // The regression with no bar, as it was: the season's residuals against every evaluated attribute at once (which of
+  // them produce here, past overall). With body measures in it, it reads what the bins leave (less the weight bin's and
+  // the height bin's shrunk means), so a size's effect is counted once: by the bins first, then by the regression.
+  if (out.ratings && !viaMen) for (const x of residuals) {
     const s = out.ratings[x.pos] && out.ratings[x.pos]!.length === RL ? out.ratings[x.pos]! : (out.ratings[x.pos] = new Array<number>(RL).fill(0));
-    const y = cfg.ratings.measures.enabled ? x.res - byWeight(x.pos, x.p.weightLb) - (out.heights ? byHeight(x.pos, x.p.heightIn) : 0) : x.res;
-    const f = featuresOf(x.p, keys), wRes = x.w;
-    s[0]! += wRes; s[1]! += 1; s[2]! += wRes * y;
-    if (bar) { s[RL - 2]! += wRes * y * y; s[RL - 1]! += wRes * wRes; }
-    let at = 3 + 2 * K;
-    for (let j = 0; j < K; j++) {
-      s[3 + j]! += wRes * f[j]!; s[3 + K + j]! += wRes * f[j]! * y;
-      for (let k = j; k < K; k++) s[at++]! += wRes * f[j]! * f[k]!;
-    }
+    const y = cfg.ratings.measures.enabled ? x.res - weightMean(out, cfg, x.pos, x.p.weightLb) - (out.heights ? heightMean(out, cfg, x.pos, x.p.heightIn) : 0) : x.res;
+    s[1]! += 1;
+    addToSums(s, x.w, y, featuresOf(x.p, keys), K, false);
   }
-  for (const s of Object.values(out.ratings ?? {})) for (let i = 0; i < s.length; i++) s[i] = Math.round(s[i]! * 1e4) / 1e4;
+  if (!viaMen) for (const s of Object.values(out.ratings ?? {})) for (let i = 0; i < s.length; i++) s[i] = Math.round(s[i]! * 1e4) / 1e4;
   for (const [k, n] of snapsByRole) {
     if (n < cfg.targets.usedSnaps) continue;
     const [team, , pos] = k.split('|') as [TeamId, string, Position];
@@ -343,10 +478,11 @@ export function learnUsage(prev: UsageState | undefined, film: UsageTape | undef
  * these same sums): its standard deviation there counts as `measures.sdPoints` points, so `unit` is that deviation over
  * `sdPoints`. The ridge then pulls a measure toward zero as hard as it pulls a rating, in a league of ordinary bodies or
  * of any (a measure every man shares has no spread and no slope). With `minZ` above 0 each slope is then held to the
- * bins' rule: worth nothing within `minZ` of its own standard errors of zero, and by how far past (`slopeZ`, `clearOf`);
- * `z` is each slope over its error. Null without `minPlayers` player-seasons, or from sums kept under another list.
+ * bins' rule: worth nothing within the bar of its own standard errors of zero, and by how far past (`slopeZ`, `barAt`,
+ * `clearOf`); `z` is each slope over its error, `bar` what it had to clear. Null without `minPlayers` men (player-seasons
+ * with no bar), or from sums kept under another list.
  */
-export function ratingFit(s: RatingStats | undefined, cfg: UsageConfig['ratings'] = DEFAULT_USAGE_CONFIG.ratings): { slope: number[]; mean: number[]; unit: number[]; n: number; z?: number[] } | null {
+export function ratingFit(s: RatingStats | undefined, cfg: UsageConfig['ratings'] = DEFAULT_USAGE_CONFIG.ratings): { slope: number[]; mean: number[]; unit: number[]; n: number; z?: number[]; bar?: number } | null {
   const keys = evaluatedKeys(cfg), K = keys.length;
   if (!s || s.length !== ratingStatsLength(K, cfg) || s[0]! <= 0 || s[1]! < cfg.minPlayers) return null;
   const w = s[0]!, n = s[1]!, my = s[2]! / w, mean = keys.map((_, k) => s[3 + k]! / w);
@@ -382,26 +518,41 @@ export function ratingFit(s: RatingStats | undefined, cfg: UsageConfig['ratings'
   const slope = beta.map((b, j) => (unit[j] === 1 ? b * shrink : unit[j]! > 0 ? (b * shrink) / unit[j]! : 0));
   if (!S || !c0) return { slope, mean, unit, n };
   // The bar: each slope against its own standard error, and worth only as far as it stands clear of it.
-  const z = slopeZ(S, c0, beta, cfg.ridge, s[s.length - 2]! / w - my * my, (w * w) / s[s.length - 1]!);
-  return { slope: slope.map((b, j) => b * clearOf(z[j]!, cfg.minZ)), mean, unit, n, z };
+  const { z, left } = slopeZ(S, c0, beta, cfg.ridge, s[s.length - 2]! / w - my * my, (w * w) / s[s.length - 1]!);
+  const bar = barAt(cfg.minZ, left);
+  return { slope: slope.map((b, j) => b * clearOf(z[j]!, bar)), mean, unit, n, z, bar };
 }
 /** How much of a number stands clear of its noise at `z` standard errors from zero: none within `minZ`, 1 − (minZ / z)² past it. */
 export const clearOf = (z: number, minZ: number): number => (minZ <= 0 ? 1 : Math.max(0, 1 - (minZ / z) ** 2));
+/**
+ * The bar when the standard error was itself judged from `left` men to spare: the distance from zero that chance
+ * reaches as rarely as it reaches `minZ` when the error is known exactly (Student's t for the same two-sided odds, by
+ * its usual series in 1 / left). Many men: `minZ`. Twelve: 2.26 for 2. Three: 3.3. None to spare: no bar can be cleared.
+ */
+export function barAt(minZ: number, left: number): number {
+  if (minZ <= 0) return minZ;
+  if (!(left > 0)) return Infinity;
+  const z = minZ, z3 = z ** 3, z5 = z ** 5, z7 = z ** 7;
+  return z + (z3 + z) / (4 * left) + (5 * z5 + 16 * z3 + 3 * z) / (96 * left ** 2) + (3 * z7 + 19 * z5 + 17 * z3 - 15 * z) / (384 * left ** 3);
+}
 /**
  * Each ridge slope over its standard error. With S the attributes' spread, c their pull on the residual, A = S + ridge
  * and β = A⁻¹c: the residual's variance is what the fit leaves (Syy − 2β·c + β·Sβ), over the men left after the fit
  * has spent its own (n − tr(A⁻¹S) − 1); a slope's variance is that over n times the diagonal of A⁻¹ S A⁻¹. n is the
  * effective number of men, (Σw)² / Σw². It treats the men as independent draws of one spread, weighted by their snaps:
- * the ordinary standard error of a weighted ridge fit, not a robust one. No men left over: every z is 0 (nothing clear).
+ * the ordinary standard error of a weighted ridge fit, not a robust one. The sums it reads hold one term a man (his
+ * career), so the men are independent whether a man's error stays with him or not; where luck alone is the error and
+ * the men's weights differ, it errs on the strict side (the effective number is under the head count). No men left
+ * over: every z is 0 (nothing clear). `left`: the men left after the fit has spent its own (what `barAt` reads).
  */
-function slopeZ(S: number[][], c: number[], beta: number[], ridge: number, syy: number, n: number): number[] {
-  const K = beta.length, zero = new Array<number>(K).fill(0);
+export function slopeZ(S: number[][], c: number[], beta: number[], ridge: number, syy: number, n: number): { z: number[]; left: number } {
+  const K = beta.length, zero = new Array<number>(K).fill(0), none = { z: zero, left: 0 };
   // A⁻¹ by Gauss-Jordan with pivoting.
   const M = S.map((r, j) => [...r.map((v, k) => (j === k ? v + ridge : v)), ...zero.map((_, k) => (j === k ? 1 : 0))]);
   for (let col = 0; col < K; col++) {
     let piv = col;
     for (let r = col + 1; r < K; r++) if (Math.abs(M[r]![col]!) > Math.abs(M[piv]![col]!)) piv = r;
-    if (Math.abs(M[piv]![col]!) < 1e-12) return zero;
+    if (Math.abs(M[piv]![col]!) < 1e-12) return none;
     [M[col], M[piv]] = [M[piv]!, M[col]!];
     const d = M[col]![col]!;
     for (let k = 0; k < 2 * K; k++) M[col]![k]! /= d;
@@ -411,11 +562,11 @@ function slopeZ(S: number[][], c: number[], beta: number[], ridge: number, syy: 
   // B = A⁻¹ S; its trace is what the fit spends, and the diagonal of B A⁻¹ is each slope's variance per unit of the residual's.
   const B = inv.map((r) => zero.map((_, k) => r.reduce((a, v, i) => a + v * S[i]![k]!, 0)));
   const spent = B.reduce((a, r, j) => a + r[j]!, 0), left = n - spent - 1;
-  if (!(left > 0)) return zero;
+  if (!(left > 0)) return none;
   let fit = 0, bSb = 0;
   for (let j = 0; j < K; j++) { fit += beta[j]! * c[j]!; for (let k = 0; k < K; k++) bSb += beta[j]! * S[j]![k]! * beta[k]!; }
   const variance = (Math.max(0, syy - 2 * fit + bSb) * n) / left;
-  return beta.map((b, j) => { const v = (variance / n) * B[j]!.reduce((a, x, i) => a + x * inv[i]![j]!, 0); return v > 0 ? b / Math.sqrt(v) : b === 0 ? 0 : Infinity; });
+  return { z: beta.map((b, j) => { const v = (variance / n) * B[j]!.reduce((a, x, i) => a + x * inv[i]![j]!, 0); return v > 0 ? b / Math.sqrt(v) : b === 0 ? 0 : Infinity; }), left };
 }
 /** A body measure's variance (inches², pounds²) under which the film has no spread of it to learn from. */
 const MIN_SPREAD = 1e-6;
