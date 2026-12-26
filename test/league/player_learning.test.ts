@@ -283,7 +283,10 @@ describe('the defense and the receivers lean the same way (rush moves, tackle st
     const bullNone = qbShare('rush', 2, undefined, 3), bullCost = qbShare('rush', 2, qbRecord('rush', [0, 120, 0.05], [1, 40, 0.05], [2, 40, -0.5]), 3);
     if (process.env.REPORT) console.log(`speed rushes: ${none.share.toFixed(3)} of ${none.n} with no record, ${paid.share.toFixed(3)} when they've paid; bull rushes ${bullNone.share.toFixed(3)} -> ${bullCost.share.toFixed(3)} when they've cost`);
     expect(none.n).toBeGreaterThan(200);
-    expect(paid.share).toBeGreaterThan(2.5 * none.share);
+    // League games play Pocket and rush (`next.ol`) since 2026-12-25: its rush plan adds the matchup to the same lean, so
+    // he starts from a higher share (measured 0.336 -> 0.685, where the plain engine's bar was 2.5 times a smaller one).
+    expect(paid.share).toBeGreaterThan(1.75 * none.share);
+    expect(paid.share).toBeGreaterThan(0.6);
     expect(bullCost.share).toBeLessThan(bullNone.share / 2);
   });
 

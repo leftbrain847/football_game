@@ -161,11 +161,14 @@ describe('the whole game', () => {
     expect(now / today).toBeGreaterThan(0.75);
     expect(now / today).toBeLessThan(1.25);
   }, 60_000);
-  it('a called style is kept for the play but never written to his record', () => {
+  it('a called style is kept for the play and written to his record, once a man', () => {
     let styles = 0;
     for (let seed = 1; seed <= 20; seed++) {
       const r = snap(on, seed).state;
-      expect((r.decisions ?? []).some((d) => d[1] === 'tackle')).toBe(false);
+      // (J, 2026-12-25: every mode plays the feature, so what he called is what he learns from.)
+      const called = (r.decisions ?? []).filter((d) => d[1] === 'tackle');
+      expect(called.map((d) => d[0]).sort()).toEqual(Object.keys(r.tkStyles ?? {}).sort());
+      for (const d of called) expect(r.tkStyles![d[0]]).toBe(d[2]);
       styles += Object.keys(r.tkStyles ?? {}).length;
     }
     expect(styles).toBeGreaterThan(10);
