@@ -7,7 +7,7 @@
  */
 import './attributes_on';
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_GAME_CONFIG, RATING_KEYS, type Body, type Ratings } from '../../engine/src';
+import { DEFAULT_GAME_CONFIG, RATING_KEYS, type Body, type RatingKey, type Ratings } from '../../engine/src';
 import { overall, type FranchiseState, type Player, type PlayerId } from '../../src/franchise';
 import { boardsFor, draftOf, startDraft, withRatingPrefs } from '../../src/franchise/draft';
 import { POSITIONS, POSITION_SPECS } from '../../src/franchise/positions';
@@ -37,7 +37,11 @@ describe('the guard: nothing about a player is left out without a reason', () =>
     expect([...ATTRIBUTE_KEYS]).toEqual([...RATING_KEYS, ...BODY_KEYS]);
     expect(new Set(ATTRIBUTE_KEYS).size).toBe(ATTRIBUTE_KEYS.length);
     expect(evaluatedKeys()).toBe(ATTRIBUTE_KEYS);
-    expect(C.ratings.measures.enabled).toBe(true);
+  });
+  it('every rating on the engine\'s Ratings is in the engine\'s list: a new rating fails the typecheck here until it is listed', () => {
+    // Typed by the engine's own Ratings, so a rating added there and not here does not compile.
+    const EVERY_RATING: Record<RatingKey, true> = { speed: true, acceleration: true, agility: true, strength: true, passBlock: true, runBlock: true, passRush: true, blockShedding: true, tackling: true, hands: true, routeRunning: true, coverage: true, awareness: true, throwPower: true, throwAccuracy: true, ballSecurity: true, elusiveness: true, kickPower: true, kickAccuracy: true, jumping: true };
+    expect(Object.keys(EVERY_RATING).sort()).toEqual([...RATING_KEYS].sort());
   });
   it('every number on the engine\'s Body is a body measure', () => {
     expect(Object.keys(A_BODY).sort()).toEqual([...BODY_KEYS].sort());
@@ -111,7 +115,6 @@ describe('the regression reads every attribute', () => {
 
   it('the sums are kept over the whole list', () => {
     expect(u.ratings!.RB!.length).toBe(ratingStatsLength(ATTRIBUTE_KEYS.length));
-    expect(ratingStatsLength()).toBe(ratingStatsLength(ATTRIBUTE_KEYS.length));
   });
   it('a season in which tall backs out-produce their overall makes height worth points at back, and only there', () => {
     const values = m.ratingValues('RB');

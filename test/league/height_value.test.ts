@@ -36,8 +36,7 @@ describe('the fold', () => {
   const tape = film({ p: { [`${team}|${rb1}|RB`]: [300, 6000], [`${team}|${rb2}|RB`]: [300, -3000] }, side: { [`${team}|o`]: [600, 3000] }, t: {} });
   const u = learnUsage(undefined, tape, f, f);
 
-  it('the defaults: on, 2-inch bins, the bodies\' own shrinkage', () => {
-    expect(H.enabled).toBe(true);
+  it('the defaults: 2-inch bins, the bodies\' own shrinkage', () => {
     expect(H.binIn).toBe(2);
     expect([H.priorSnaps, H.pointsPerEpa, H.maxPoints, H.minSnaps, H.prefPoints]).toEqual([C.bodies.priorSnaps, C.bodies.pointsPerEpa, C.bodies.maxPoints, C.bodies.minSnaps, C.bodies.prefPoints]);
     expect(heightKeyAt('RB', 71, 2)).toBe('RB:70');

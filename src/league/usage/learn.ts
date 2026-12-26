@@ -36,7 +36,7 @@ export type PosStats = [number, number, number, number, number, number, number?,
  * by rows, K(K+1)/2). A line of another length (the rating list changed) starts over.
  */
 export type RatingStats = number[];
-export const ratingStatsLength = (k: number = ATTRIBUTE_KEYS.length): number => 3 + 2 * k + (k * (k + 1)) / 2;
+export const ratingStatsLength = (k: number): number => 3 + 2 * k + (k * (k + 1)) / 2;
 /** The attributes the regression runs over: the whole evaluated list; the ratings alone with `measures` off. */
 export const evaluatedKeys = (cfg: UsageConfig['ratings'] = DEFAULT_USAGE_CONFIG.ratings): readonly AttributeKey[] => (cfg.measures.enabled ? ATTRIBUTE_KEYS : RATING_KEYS);
 
