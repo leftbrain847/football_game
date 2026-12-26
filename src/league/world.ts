@@ -24,6 +24,7 @@ import { capCuts, expireContracts, settle, tradeFits, type Step } from './cap';
 import { addToLedger, emptyLedger, injuryMoves, openingCharts, withMoves, type Ledger, type Transaction } from './transactions';
 import { DEFAULT_ADAPT_CONFIG, adaptOffseason, newAdaptState, type AdaptConfig, type AdaptState, type PracticeMemo } from './adapt/learn';
 import type { TeamId } from '../franchise/types';
+import type { PlayProgram } from './adapt/program';
 import type { DraftPick } from '../franchise/draft';
 import { DEFAULT_TRADE_CONFIG } from '../franchise/trade';
 import type { DraftFeed, HeightPrefs, UsageAdvice } from './offseason';
@@ -188,7 +189,7 @@ export function afterSeason(w: LeagueWorld, season: LeagueSeason, ruled: LeagueS
   let world = o.world, adapt: SeasonSummary['adapt'];
   if (usage && model) world = { ...world, usage: withUsageLog(pruneUsage(usage, world.franchise.players), usageLine(model, season.year + 1, o.usageMoves ?? [], ruled.game.rotation, world.franchise.league.teams.map((t) => t.id))) };
   if (w.adapt) {
-    const a = adaptOffseason(world.franchise, w.adapt, season.tape, season.year + 1, w.rules, ruled.game, acfg, x.practice ? { practice: new Map(x.practice) } : {});
+    const a = adaptOffseason(world.franchise, w.adapt, season.tape, season.year + 1, w.rules, ruled.game, acfg, { ...(x.practice ? { practice: new Map(x.practice) } : {}), ...(x.onIdea ? { onIdea: x.onIdea } : {}) });
     // Defensive schemes grow from the offenses each staff faced and the league's best defenses (scheme.ts).
     const allowed = Object.fromEntries(Object.entries(season.records).map(([t, r]) => [t, r.pa / Math.max(1, r.w + r.l + r.t)]));
     const staffs = evolveSchemes(a.adapt.staffs, { games: season.games, allowed, mix: a.adapt.mix }, world.franchise.seed, season.year + 1, acfg.scheme, acfg.caller);
@@ -209,6 +210,8 @@ export interface AfterSeasonOptions {
   practice?: readonly (readonly [string, number])[];
   /** The draft room's picks (src/league/myseason): made as the person made them, the AI the rest. None: the AI's draft. */
   draft?: readonly DraftPick[];
+  /** Sees every idea a staff takes to practice and whether it was kept (`AdaptOffseasonOptions.onIdea`; changes nothing). */
+  onIdea?: (team: TeamId, idea: PlayProgram, kept: boolean, practice: { snaps: number; epa: number }) => void;
 }
 
 /** The offseason up to the staffs' own (the history, careers, the ledger, usage, the franchise's offseason). */
