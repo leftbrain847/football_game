@@ -3,9 +3,10 @@
  * the weight bins every player-season's residual is kept by `<role position>:<height bin>` too, after his weight bin's
  * own effect is taken out. The weight evidence is untouched; with no height film nothing changes; with it, height
  * points add to the body's in depth charts, moves, the draft and free agency.
- * `LONG=1` adds the league measurement: receivers made any height, heights on against off (`YEARS` seasons, default 4).
+ * The measurement on whole leagues (does noise move decisions, does a real height effect get found) is
+ * `LONG=1 test/league/attribute_evidence.test.ts`.
  */
-import './attributes_on';
+import { SHIPPED } from './attributes_on';
 import { describe, expect, it } from 'vitest';
 import { type FranchiseState, type Player, type PlayerId, type TeamId } from '../../src/franchise';
 import { boardsFor, draftOf, startDraft, withHeightPrefs } from '../../src/franchise/draft';
@@ -13,13 +14,12 @@ import { freeAgency, freeAgents, runDraft } from '../../src/league/offseason';
 import { DEFAULT_USAGE_CONFIG, type UsageConfig } from '../../src/league/usage/config';
 import { teamMoves, usageDepthCharts, usageScore } from '../../src/league/usage/depth';
 import { inSeasonConfig } from '../../src/league/usage/inseason';
-import { binLine, heightKeyAt, learnUsage, newUsageState, type UsageState } from '../../src/league/usage/learn';
+import { binLine, effectivePlayers, heightKeyAt, binMean, learnUsage, newUsageState, type UsageState } from '../../src/league/usage/learn';
 import { usageModel } from '../../src/league/usage/model';
 import { emptyUsage, type UsageTape } from '../../src/league/usage/record';
 import { SMALL, smallFranchise } from './fixtures';
-import { givenFilmYear, heightReport, printHeights } from './height_measure';
+import { givenFilmYear } from './height_measure';
 
-const LONG = !!process.env.LONG;
 const C = DEFAULT_USAGE_CONFIG, H = C.heights;
 const OFF: UsageConfig = { ...C, heights: { ...H, enabled: false } };
 const f0 = smallFranchise(31), team = f0.league.teams[0]!.id;
@@ -36,9 +36,13 @@ describe('the fold', () => {
   const tape = film({ p: { [`${team}|${rb1}|RB`]: [300, 6000], [`${team}|${rb2}|RB`]: [300, -3000] }, side: { [`${team}|o`]: [600, 3000] }, t: {} });
   const u = learnUsage(undefined, tape, f, f);
 
-  it('the defaults: 2-inch bins, the bodies\' own shrinkage', () => {
+  it('the defaults: off as shipped, 2-inch bins, the regression\'s own trust in film (player-seasons) and its cap', () => {
+    expect(SHIPPED.heights.enabled).toBe(false);
+    expect({ ...SHIPPED.heights, enabled: true }).toEqual(H);
     expect(H.binIn).toBe(2);
-    expect([H.priorSnaps, H.pointsPerEpa, H.maxPoints, H.minSnaps, H.prefPoints]).toEqual([C.bodies.priorSnaps, C.bodies.pointsPerEpa, C.bodies.maxPoints, C.bodies.minSnaps, C.bodies.prefPoints]);
+    expect([H.priorPlayers, H.minPlayers, H.maxPoints]).toEqual([C.ratings.priorPlayers, C.ratings.minPlayers, C.ratings.maxPoints]);
+    expect(H.minZ).toBe(C.value.minScaleZ);
+    expect([H.pointsPerEpa, H.prefPoints]).toEqual([C.bodies.pointsPerEpa, C.bodies.prefPoints]);
     expect(heightKeyAt('RB', 71, 2)).toBe('RB:70');
     expect(heightKeyAt('RB', 96.5, 2)).toBe('RB:96');
   });
@@ -48,6 +52,29 @@ describe('the fold', () => {
     expect(tall[0] + short[0]).toBeCloseTo(both[0], 1);
     expect(tall[1]).toBeGreaterThan(0);
     expect(short[1]).toBeLessThan(0);
+    // One man a bin: one player-season each, however many snaps he played; and no spread between a bin's men (one man).
+    expect([tall[2], short[2]]).toEqual([1, 1]);
+    expect(tall[3] / (tall[1] * tall[1])).toBeCloseTo(1, 4);
+  });
+  it('player-seasons are counted by man, not by snap or by slot', () => {
+    expect(effectivePlayers([300, 300, 300])).toBeCloseTo(3, 9);
+    // One man played nearly all of it: the bin is about one man's word.
+    expect(effectivePlayers([900, 5, 5, 5, 5])).toBeLessThan(1.1);
+    expect(effectivePlayers([])).toBe(0);
+    // Three receivers of one height on a team, one of them at two slots: three player-seasons, not four.
+    const [a, b, c] = ofPos(f0, team, 'WR') as [PlayerId, PlayerId, PlayerId];
+    const g = withBodies(f0, { [a]: { heightIn: 74 }, [b]: { heightIn: 74 }, [c]: { heightIn: 75 } });
+    const t = film({ p: { [`${team}|${a}|X`]: [200, 0], [`${team}|${a}|Z`]: [200, 0], [`${team}|${b}|Z`]: [400, 0], [`${team}|${c}|H`]: [400, 0] }, side: { [`${team}|o`]: [1600, 0] }, t: {} });
+    const once = learnUsage(undefined, t, g, g);
+    expect(Object.keys(once.heights!)).toEqual(['WR:74']);
+    expect(once.heights!['WR:74']![2]).toBeGreaterThan(2.9);
+    expect(once.heights!['WR:74']![2]).toBeLessThanOrEqual(3);
+    // Men of one height who differ: the bin keeps their spread (Σ (each man's residual × weight)², against the bin's own).
+    const apart = film({ p: { [`${team}|${a}|X`]: [400, 4000], [`${team}|${b}|Z`]: [400, -4000], [`${team}|${c}|H`]: [400, 0] }, side: { [`${team}|o`]: [1200, 0] }, t: {} });
+    const spread = ([w, e, n, q]: readonly number[]): number => (q! - (e! * e!) / n!) / (w! * w!);
+    expect(spread(learnUsage(undefined, apart, g, g).heights!['WR:74']!)).toBeGreaterThan(spread(once.heights!['WR:74']!) + 1);
+    // A second season of the same men adds three more, after the first is decayed.
+    expect(learnUsage(once, t, g, g).heights!['WR:74']![2]).toBeCloseTo(once.heights!['WR:74']![2] * (1 + C.decay), 1);
   });
   it('it is the residual left after his weight bin\'s shrunk mean: weight keeps its share, height gets the rest', () => {
     // One weight bin holds both men, so its shrunk mean comes off each: the two heights sum to the bin's residual less that.
@@ -80,6 +107,8 @@ describe('the fold', () => {
     for (const k of Object.keys(u.heights!)) {
       expect(next.heights![k]![0]).toBeCloseTo(u.heights![k]![0] * C.decay, 1);
       expect(next.heights![k]![1]).toBeCloseTo(u.heights![k]![1] * C.decay, 1);
+      expect(next.heights![k]![2]).toBeCloseTo(u.heights![k]![2] * C.decay, 2);
+      expect(next.heights![k]![3]).toBeCloseTo(u.heights![k]![3] * C.decay, 0);
     }
     expect(next.bodies['RB:200']![0]).toBeCloseTo(u.bodies['RB:200']![0] * C.decay, 1);
   });
@@ -95,6 +124,14 @@ describe('the fold', () => {
     expect(usageModel(idle).heightFilm).toBe(false);
     expect(Object.keys(learnUsage(older, tape, f, f).heights!).sort()).toEqual(['RB:70', 'RB:80']);
   });
+  it('bins kept before their men were counted (two or three numbers) are not read, and start over at the next fold', () => {
+    const old = { ...newUsageState(), seasons: 1, heights: { 'RB:80': [50_000, 3_000_000], 'RB:60': [50_000, -3_000_000, 500] } } as unknown as UsageState;
+    const m = usageModel(old);
+    expect(m.heightFilm).toBe(false);
+    expect(m.heightPoints(team, 'RB', 80)).toBe(0);
+    expect(learnUsage(old, undefined, f, f).heights).toEqual({});
+    expect(learnUsage(old, tape, f, f).heights).toEqual(u.heights);
+  });
   it('switched off, a state\'s heights are dropped and nothing reads them', () => {
     expect(learnUsage(u, undefined, f, f, OFF).heights).toBeUndefined();
     const m = usageModel(u, {}, OFF);
@@ -107,10 +144,14 @@ describe('the fold', () => {
   });
 });
 
-/** A state whose film says a height wins (or loses) at a position: `snaps` a bin at `epa` a snap past ratings and weight. */
-function heightState(lines: Record<string, [number, number]>): UsageState {
+/**
+ * A state whose film says a height wins (or loses) at a position: `players` player-seasons a bin, `snaps` in all, at
+ * `epa` a snap past ratings and weight, the men `sd` EPA a snap apart (0: every man the same, as clear as film gets).
+ */
+const lineOf = (snaps: number, epa: number, players: number, sd = 0): [number, number, number, number] => [snaps, snaps * epa * 100, players, players * (snaps / players) ** 2 * (epa * epa + sd * sd) * 1e4];
+function heightState(lines: Record<string, [number, number, number, number?]>): UsageState {
   const s: UsageState = { ...newUsageState(), seasons: 2, heights: {} };
-  for (const [k, [snaps, epa]] of Object.entries(lines)) s.heights![k] = [snaps, snaps * epa * 100];
+  for (const [k, l] of Object.entries(lines)) s.heights![k] = lineOf(...l);
   return s;
 }
 
@@ -120,45 +161,79 @@ describe('the points', () => {
     expect(m.heightPoints(team, 'WR', 90)).toBe(0);
     expect(m.heightSnaps('WR', 90)).toBe(0);
     expect(m.heightPrefs(team)).toEqual({});
-    expect(usageModel(heightState({ 'WR:88': [2000, 0.2] })).heightPoints(team, 'RB', 88)).toBe(0);
+    expect(usageModel(heightState({ 'WR:88': [2000, 0.2, 40] })).heightPoints(team, 'RB', 88)).toBe(0);
   });
-  it('shrunk by how much film there is, and by the staff\'s trust', () => {
-    const few = usageModel(heightState({ 'WR:88': [200, 0.1] })), many = usageModel(heightState({ 'WR:88': [4000, 0.1] }));
+  it('shrunk by how many player-seasons there are (not how many snaps), and by the staff\'s trust', () => {
+    const few = usageModel(heightState({ 'WR:88': [4000, 0.1, 15] })), many = usageModel(heightState({ 'WR:88': [4000, 0.1, 200] }));
     expect(few.heightPoints(team, 'WR', 88)).toBeGreaterThan(0);
     expect(many.heightPoints(team, 'WR', 88)).toBeGreaterThan(few.heightPoints(team, 'WR', 88));
-    // With no slope film a point of EPA a snap is `pointsPerEpa` points: 0.1 a snap, shrunk by snaps / (snaps + prior).
-    expect(few.heightPoints(team, 'WR', 88)).toBeCloseTo(H.pointsPerEpa * 0.1 * (200 / (200 + H.priorSnaps)), 3);
+    // With no slope film a point of EPA a snap is `pointsPerEpa` points: 0.1 a snap, shrunk by players / (players + prior).
+    expect(few.heightPoints(team, 'WR', 88)).toBeCloseTo(H.pointsPerEpa * 0.1 * (15 / (15 + H.priorPlayers)), 3);
+    expect(binMean(lineOf(4000, 0.1, 15), H)).toBeCloseTo(0.1 * (15 / (15 + H.priorPlayers)), 9);
+    // The same men playing ten times the snaps are no more evidence.
+    expect(usageModel(heightState({ 'WR:88': [40_000, 0.1, 15] })).heightPoints(team, 'WR', 88)).toBe(few.heightPoints(team, 'WR', 88));
     expect(many.heightPoints(team, 'WR', 89)).toBe(many.heightPoints(team, 'WR', 88));
-    const s = heightState({ 'WR:88': [4000, 0.1] });
+    const s = heightState({ 'WR:88': [4000, 0.1, 200] });
     const doubter = usageModel(s, { trust: { [team]: 0.5 } }), believer = usageModel(s, { trust: { [team]: 1.5 } });
     expect(doubter.heightPoints(team, 'WR', 88)).toBeCloseTo(many.heightPoints(team, 'WR', 88) / 2, 2);
     expect(believer.heightPoints(team, 'WR', 88)).toBeGreaterThan(many.heightPoints(team, 'WR', 88));
     expect(usageModel(s, { trust: { [team]: 0 } }).heightPoints(team, 'WR', 88)).toBe(0);
   });
+  it('one or two men are not a verdict: under minPlayers a height is worth nothing, whatever their snaps say', () => {
+    // Two men, 50,000 snaps, a huge edge: the flaw this replaces gave them a 12-point swing.
+    const m = usageModel(heightState({ 'WR:88': [50_000, 5, 2], 'WR:60': [50_000, -5, H.minPlayers - 0.5] }));
+    expect(m.heightSnaps('WR', 88)).toBe(50_000);
+    expect(m.heightPlayers('WR', 88)).toBe(2);
+    expect(m.heightPoints(team, 'WR', 88)).toBe(0);
+    expect(m.heightPoints(team, 'WR', 60)).toBe(0);
+    expect(m.heightPrefs(team)).toEqual({});
+    expect(usageModel(heightState({ 'WR:60': [50_000, -5, H.minPlayers] })).heightPoints(team, 'WR', 60)).toBe(-H.maxPoints);
+  });
+  it('a height must stand clear of its own noise: a mean within minZ standard errors of zero is worth nothing', () => {
+    // 40 player-seasons at +0.1 EPA a snap. The men 0.5 apart: the mean's standard error is 0.5 / √40 = 0.079 (39 degrees
+    // of freedom: 0.080), so 0.1 is 1.25 errors from zero: chance. The men 0.1 apart: 6.2 errors: believed nearly whole.
+    const noisy = usageModel(heightState({ 'WR:88': [4000, 0.1, 40, 0.5] })), clear = usageModel(heightState({ 'WR:88': [4000, 0.1, 40, 0.1] })), exact = usageModel(heightState({ 'WR:88': [4000, 0.1, 40] }));
+    expect(noisy.heightPoints(team, 'WR', 88)).toBe(0);
+    expect(noisy.heightPrefs(team)).toEqual({});
+    const error = Math.sqrt((0.1 * 0.1 * 40) / 39 / 40);
+    expect(clear.heightPoints(team, 'WR', 88)).toBeCloseTo(exact.heightPoints(team, 'WR', 88) * (1 - ((H.minZ * error) / 0.1) ** 2), 2);
+    expect(clear.heightPoints(team, 'WR', 88)).toBeGreaterThan(0.85 * exact.heightPoints(team, 'WR', 88));
+    // Right at the bar it is nothing, and it grows from there with no jump: at twice the bar, three quarters.
+    const at = (z: number): number => binMean(lineOf(4000, 0.1, 40, Math.sqrt(39) * (0.1 / z)), H);
+    expect(at(H.minZ)).toBeCloseTo(0, 9);
+    expect(at(H.minZ * 1.01)).toBeLessThan(0.005);
+    expect(at(H.minZ * 2)).toBeCloseTo(0.75 * 0.1 * (40 / (40 + H.priorPlayers)), 6);
+    // A losing height is held to the same bar.
+    expect(usageModel(heightState({ 'WR:60': [4000, -0.1, 40, 0.5] })).heightPoints(team, 'WR', 60)).toBe(0);
+    expect(usageModel(heightState({ 'WR:60': [4000, -0.1, 40, 0.1] })).heightPoints(team, 'WR', 60)).toBeLessThan(0);
+  });
   it('a height that loses costs points; both ways held to maxPoints', () => {
-    const m = usageModel(heightState({ 'WR:88': [50_000, 5], 'WR:60': [50_000, -5], 'WR:70': [3000, -0.1] }));
+    const m = usageModel(heightState({ 'WR:88': [50_000, 5, 500], 'WR:60': [50_000, -5, 500], 'WR:70': [3000, -0.1, 40] }));
     expect(m.heightPoints(team, 'WR', 88)).toBe(H.maxPoints);
     expect(m.heightPoints(team, 'WR', 60)).toBe(-H.maxPoints);
     expect(m.heightPoints(team, 'WR', 70)).toBeLessThan(0);
     expect(m.heightPoints(team, 'WR', 70)).toBeGreaterThan(-H.maxPoints);
   });
   it('a height a bin off reads half of its neighbour\'s film; two bins off, none', () => {
-    const m = usageModel(heightState({ 'WR:88': [2000, 0.1] }));
+    const m = usageModel(heightState({ 'WR:88': [2000, 0.1, 40] }));
     expect(m.heightSnaps('WR', 88)).toBe(2000);
     expect(m.heightSnaps('WR', 90)).toBe(1000);
     expect(m.heightSnaps('WR', 86)).toBe(1000);
     expect(m.heightSnaps('WR', 92)).toBe(0);
+    expect([m.heightPlayers('WR', 88), m.heightPlayers('WR', 90), m.heightPlayers('WR', 92)]).toEqual([40, 20, 0]);
     expect(m.heightPoints(team, 'WR', 90)).toBeGreaterThan(0);
     expect(m.heightPoints(team, 'WR', 90)).toBeLessThan(m.heightPoints(team, 'WR', 88));
     expect(m.heightPoints(team, 'WR', 92)).toBe(0);
   });
   it('preferences for the draft: the points over prefPoints, the bins with film and their neighbours, held to maxPref', () => {
-    const m = usageModel(heightState({ 'WR:88': [2000, 0.1], 'CB:70': [50_000, -5] }));
+    const m = usageModel(heightState({ 'WR:88': [2000, 0.1, 40], 'CB:70': [50_000, -5, 500] }));
     const p = m.heightPrefs(team);
     expect(Object.keys(p).sort()).toEqual(['CB:68', 'CB:70', 'CB:72', 'WR:86', 'WR:88', 'WR:90']);
     expect(p['WR:88']).toBeCloseTo(m.heightPoints(team, 'WR', 88) / H.prefPoints, 3);
     expect(p['WR:90']!).toBeLessThan(p['WR:88']!);
-    expect(p['CB:70']).toBe(-H.maxPref);
+    // The most a height is worth (`maxPoints`) over `prefPoints`, inside ±maxPref.
+    expect(p['CB:70']).toBe(-H.maxPoints / H.prefPoints);
+    expect(Math.abs(p['CB:70']!)).toBeLessThanOrEqual(H.maxPref);
   });
 });
 
@@ -166,7 +241,7 @@ describe('depth charts and moves', () => {
   const wrs = ofPos(f0, team, 'WR');
   it('a man\'s score at a slot adds his height\'s points to his body\'s', () => {
     const p = { ...f0.players[wrs[0]!]!, heightIn: 88 };
-    const s = heightState({ 'WR:88': [4000, 0.1] });
+    const s = heightState({ 'WR:88': [4000, 0.1, 100] });
     const on = usageModel(s), off = usageModel(s, {}, OFF);
     expect(usageScore(on, team, p, 'X') - usageScore(off, team, p, 'X')).toBeCloseTo(on.heightPoints(team, 'WR', 88), 6);
     expect(usageScore(on, team, { ...p, heightIn: 72 }, 'X')).toBe(usageScore(off, team, { ...p, heightIn: 72 }, 'X'));
@@ -176,7 +251,7 @@ describe('depth charts and moves', () => {
     // The last receiver on the chart is made 88 inches; everyone else stays as he is.
     const last = wrs.filter((id) => ![before.X[0], before.Z[0], before.H[0]].includes(id))[0]!;
     const f = withBodies(f0, { [last]: { heightIn: 88 } });
-    const s = heightState({ 'WR:88': [20_000, 0.6] });
+    const s = heightState({ 'WR:88': [20_000, 0.6, 200] });
     const quiet = { ...C, explore: { ...C.explore, chance: 0 } };
     const on = usageDepthCharts(f, usageModel(s, {}, quiet), 2027).state.depthCharts[team]!.slots;
     expect([on.X[0], on.Z[0], on.H[0]]).toContain(last);
@@ -188,29 +263,37 @@ describe('depth charts and moves', () => {
     const big = { heightIn: 76, weightLb: 305 };
     expect(usageModel(s).bodyTried('RB', big)).toBe(true);
     expect(usageModel(s).bodyTried('RB', { heightIn: 76, weightLb: 200 })).toBe(false);
-    const withHeights: UsageState = { ...s, heights: { 'RB:70': [2000, 0] } };
+    const withHeights: UsageState = { ...s, heights: { 'RB:70': [2000, 0, H.minPlayers, 0] } };
     expect(usageModel(withHeights).bodyTried('RB', big)).toBe(false);
     expect(usageModel(withHeights).bodyTried('RB', { heightIn: 70, weightLb: 305 })).toBe(true);
     expect(usageModel(withHeights, {}, OFF).bodyTried('RB', big)).toBe(true);
-    // In season the bar is the in-season one, for height as for weight.
+    // Many snaps of too few men of that height are not a trial of it.
+    expect(usageModel({ ...s, heights: { 'RB:70': [20_000, 0, H.minPlayers - 1, 0] } }).bodyTried('RB', { heightIn: 70, weightLb: 305 })).toBe(false);
+    // In season the weight's bar is the in-season one; a height's is its player-seasons, in season as out.
     const I = inSeasonConfig(C);
-    expect(I.heights.minSnaps).toBe(C.inSeason.bodyMinSnaps);
     expect(I.bodies.minSnaps).toBe(C.inSeason.bodyMinSnaps);
+    expect(I.heights).toEqual(C.heights);
   });
   it('a man moves across positions for his height: a tall backup receiver to running back when tall backs win', () => {
     const ch = f0.depthCharts[team]!.slots;
     const wr = wrs.filter((id) => ![ch.X[0], ch.Z[0], ch.H[0]].includes(id))[0]!;
     const f = withBodies(f0, { [wr]: { heightIn: 88 } });
     // Every back's weight has film that says nothing; the film on 88-inch backs says they win.
-    const s: UsageState = { ...newUsageState(), seasons: 2, bodies: {}, heights: { 'RB:88': [20_000, 20_000 * 60] } };
+    const s: UsageState = { ...newUsageState(), seasons: 2, bodies: {}, heights: { 'RB:88': lineOf(20_000, 0.6, 200) } };
     for (let lb = 160; lb <= 260; lb += 20) s.bodies[`RB:${lb}`] = [2000, 0];
     const quiet = { ...C, explore: { ...C.explore, chance: 0 } };
-    const moves = teamMoves(f, team, usageModel(s, { trust: { [team]: 1.5 } }, quiet), 2027);
+    // As shipped a height is worth at most `maxPoints` (10), less than a man gives up off his position (`moves.farPenalty`,
+    // 12): height alone does not carry a receiver to running back.
+    expect(H.maxPoints).toBeLessThan(C.moves.farPenalty);
+    expect(teamMoves(f, team, usageModel(s, { trust: { [team]: 1.5 } }, quiet), 2027)).toEqual([]);
+    // A league set to let a height be worth more than that: he moves, on the height film.
+    const worthMore = { ...quiet, heights: { ...H, maxPoints: 40 } };
+    const moves = teamMoves(f, team, usageModel(s, { trust: { [team]: 1.5 } }, worthMore), 2027);
     expect(moves.map((m) => [m.id, m.from, m.trial])).toEqual([[wr, 'WR', false]]);
     expect(moves[0]!.to).toMatch(/^RB2?$/);
-    expect(teamMoves(f, team, usageModel(s, { trust: { [team]: 1.5 } }, { ...quiet, heights: { ...H, enabled: false } }), 2027)).toEqual([]);
+    expect(teamMoves(f, team, usageModel(s, { trust: { [team]: 1.5 } }, { ...worthMore, heights: { ...worthMore.heights, enabled: false } }), 2027)).toEqual([]);
     // The same film with the man an ordinary height: nobody moves.
-    expect(teamMoves(f0, team, usageModel(s, { trust: { [team]: 1.5 } }, quiet), 2027)).toEqual([]);
+    expect(teamMoves(f0, team, usageModel(s, { trust: { [team]: 1.5 } }, worthMore), 2027)).toEqual([]);
   });
 });
 
@@ -271,20 +354,11 @@ describe('a league acts on its height film', () => {
     const on = givenFilmYear(true), off = givenFilmYear(false);
     // The class and who it holds are the same either way; what the staffs make of it is not.
     expect(on.classIn).toBe(off.classIn);
-    expect(on.startersIn).toBeGreaterThan(off.startersIn + 1);
+    // A height is one of several things a staff weighs (at most `maxPoints`, as much as all a man's ratings past his
+    // overall), so the starters get a little taller, not a lot (seeds 11-14: +0.25, +0.21, +0.54, +1.54 in).
+    expect(on.startersIn).toBeGreaterThan(off.startersIn);
     // The draft: short receivers go later, and the tall ones' lead over them grows (overall pick numbers).
     expect(on.shortPick).toBeGreaterThan(off.shortPick);
     expect(on.tallPick - on.shortPick).toBeLessThan(off.tallPick - off.shortPick);
-  });
-});
-
-describe('a league whose receivers are any height', () => {
-  it.runIf(LONG)('report: heights on against off, the receivers drafted and started', { timeout: 7_200_000 }, () => {
-    const years = Number(process.env.YEARS ?? 4);
-    const on = heightReport(true, years), off = heightReport(false, years);
-    // eslint-disable-next-line no-console
-    console.log(`${printHeights('heights on', on)}\n${printHeights('heights off', off)}`);
-    expect(on.filmBins).toBeGreaterThan(0);
-    expect(off.filmBins).toBe(0);
   });
 });

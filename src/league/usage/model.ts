@@ -14,7 +14,7 @@
  */
 import { CHART_SLOTS, type ChartSlot } from '../../franchise/chart/config';
 import { DEFAULT_GEN } from '../../franchise/genconfig';
-import { POSITIONS, POSITION_SPECS, type Position } from '../../franchise/positions';
+import { POSITIONS, type Position } from '../../franchise/positions';
 import { overallOf } from '../../franchise/ratings';
 import { DEFAULT_TRADE_CONFIG } from '../../franchise/trade';
 import type { FranchiseState, Player, PlayerId, TeamId } from '../../franchise/types';
@@ -22,7 +22,7 @@ import { DEFAULT_ROTATION, type RotationConfig } from '../config';
 import { labOf, labPrefs } from '../lab';
 import { DEFAULT_USAGE_CONFIG, type UsageConfig } from './config';
 import { featuresOf, isBodyKey, type AttributeKey, type Evaluated } from './attributes';
-import { binLine, evaluatedKeys, ratingFit, slopeOf, type Evidence, type UsageMove, type UsageSeasonLog, type UsageState } from './learn';
+import { HEIGHT_LINE, binLine, binMean, evaluatedKeys, ratingFit, slopeOf, type Evidence, type HeightLine, type UsageMove, type UsageSeasonLog, type UsageState } from './learn';
 import type { RotLine } from './record';
 
 export interface UsageModel {
@@ -42,11 +42,13 @@ export interface UsageModel {
   heightPoints(team: TeamId, pos: Position, heightIn: number): number;
   /** Snaps of film behind a height at a position (0 with none or switched off). */
   heightSnaps(pos: Position, heightIn: number): number;
+  /** Player-seasons behind a height at a position: what its points are shrunk and gated by (`heights.minPlayers`). */
+  heightPlayers(pos: Position, heightIn: number): number;
   /** Whether there is any height film to read (on, and the state has some): without it height decides nothing. */
   heightFilm: boolean;
   /**
    * A man's body tried at a position: enough snaps behind his weight there (`bodies.minSnaps`) and, where there is
-   * height film, behind his height too (`heights.minSnaps`).
+   * height film, enough player-seasons behind his height too (`heights.minPlayers`).
    */
   bodyTried(pos: Position, p: Pick<Player, 'heightIn' | 'weightLb'>): boolean;
   /**
@@ -82,7 +84,8 @@ export interface UsageModel {
   ratingPrefs(team: TeamId): Partial<Record<Position, RatingPref>>;
   /**
    * What each evaluated attribute is worth at a position: overall points per rating point (a body measure: per
-   * `measures.sdPoints`-th of the position's standard deviation of it), for reports (largest first). Empty with no film.
+   * `measures.sdPoints`-th of the film's standard deviation of it there, so the two compare), for reports (largest
+   * first). Empty with no film.
    */
   ratingValues(pos: Position): [AttributeKey, number][];
   /** His overall plus his production at the slot he played most (overall points). */
@@ -193,26 +196,33 @@ export function usageModel(state: UsageState | null | undefined, o: { trust?: Re
     const pos = CHART_SLOTS[slot].position;
     return e ? r3(clamp(perEpa(pos, cfg.production.pointsPerEpa) * evidenceEdge(e, p, pos), -cfg.production.maxPoints, cfg.production.maxPoints)) : 0;
   };
-  const bodyLine = (pos: Position, weightLb: number): [number, number] => binLine(s?.bodies, pos, weightLb, cfg.bodies.binLb);
+  // Kept by players (`bodies.byPlayers`), only lines with their men are read, by the bins' rule; else by snaps, as before.
+  const byPlayers = cfg.bodies.byPlayers.enabled;
+  const bodyLines = byPlayers && s ? Object.fromEntries(Object.entries(s.bodies).filter(([, b]) => b.length === HEIGHT_LINE)) : s?.bodies;
+  const bodyLine = (pos: Position, weightLb: number): HeightLine => binLine(bodyLines, pos, weightLb, cfg.bodies.binLb);
   const bodyPoints = (team: TeamId, pos: Position, weightLb: number): number => {
     const [w, e] = bodyLine(pos, weightLb);
     if (w <= 0) return 0;
+    if (byPlayers) { const v = binMean(bodyLine(pos, weightLb), cfg.bodies.byPlayers); return v ? r3(clamp(perEpa(pos, cfg.bodies.pointsPerEpa) * clamp(trust(team), 0, 2) * v, -cfg.bodies.maxPoints, cfg.bodies.maxPoints)) : 0; }
     return r3(clamp((perEpa(pos, cfg.bodies.pointsPerEpa) * clamp(trust(team), 0, 2) * (e / 100)) / (w + cfg.bodies.priorSnaps), -cfg.bodies.maxPoints, cfg.bodies.maxPoints));
   };
-  const heightLines = cfg.heights.enabled ? s?.heights : undefined, heightFilm = !!heightLines && Object.keys(heightLines).length > 0;
-  const heightLine = (pos: Position, heightIn: number): [number, number] => binLine(heightLines, pos, heightIn, cfg.heights.binIn);
+  // Lines without their men (kept before they were counted) are not read: they start over at the next fold.
+  const heightLines = cfg.heights.enabled ? s?.heights : undefined, heightFilm = !!heightLines && Object.values(heightLines).some((b) => b.length === HEIGHT_LINE);
+  const heightLine = (pos: Position, heightIn: number): HeightLine => binLine(heightFilm ? heightLines : undefined, pos, heightIn, cfg.heights.binIn);
   const heightPoints = (team: TeamId, pos: Position, heightIn: number): number => {
-    const [w, e] = heightLine(pos, heightIn);
-    if (w <= 0) return 0;
-    return r3(clamp((perEpa(pos, cfg.heights.pointsPerEpa) * clamp(trust(team), 0, 2) * (e / 100)) / (w + cfg.heights.priorSnaps), -cfg.heights.maxPoints, cfg.heights.maxPoints));
+    const v = binMean(heightLine(pos, heightIn), cfg.heights);
+    if (!v) return 0;
+    return r3(clamp(perEpa(pos, cfg.heights.pointsPerEpa) * clamp(trust(team), 0, 2) * v, -cfg.heights.maxPoints, cfg.heights.maxPoints));
   };
+  // Sums with body measures are read only when they hold them in their own units (`UsageState.ownUnits`).
+  const ratingsReadable = cfg.ratings.enabled && (!cfg.ratings.measures.enabled || s?.ownUnits === true);
   const fits = new Map<Position, ReturnType<typeof ratingFit>>();
-  const fitOf = (pos: Position) => { let v = fits.get(pos); if (v === undefined) fits.set(pos, (v = cfg.ratings.enabled ? ratingFit(s?.ratings?.[pos], cfg.ratings) : null)); return v; };
-  const keys = evaluatedKeys(cfg.ratings), sdPoints = cfg.ratings.measures.sdPoints;
+  const fitOf = (pos: Position) => { let v = fits.get(pos); if (v === undefined) fits.set(pos, (v = ratingsReadable ? ratingFit(s?.ratings?.[pos], cfg.ratings) : null)); return v; };
+  const keys = evaluatedKeys(cfg.ratings);
   const ratingPoints = (team: TeamId | null, pos: Position, p: Evaluated): number => {
     const f = fitOf(pos);
     if (!f) return 0;
-    const x = featuresOf(pos, p, keys, sdPoints);
+    const x = featuresOf(p, keys);
     let e = 0;
     for (let k = 0; k < keys.length; k++) e += f.slope[k]! * (x[k]! - f.mean[k]!);
     return r3(clamp(perEpa(pos, cfg.ratings.pointsPerEpa) * clamp(team === null ? 1 : trust(team), 0, 2) * e, -cfg.ratings.maxPoints, cfg.ratings.maxPoints));
@@ -227,14 +237,11 @@ export function usageModel(state: UsageState | null | undefined, o: { trust?: Re
         const per = (perEpa(pos, cfg.ratings.pointsPerEpa) * clamp(trust(team), 0, 2)) / cfg.ratings.prefPoints, w: Partial<Record<AttributeKey, number>> = {};
         let base = 0;
         for (let k = 0; k < keys.length; k++) {
-          const key = keys[k]!, v = Math.round(per * f.slope[k]! * 1e6) / 1e6;
+          // A body measure's weight is per inch or pound, as the board reads the prospect: small numbers, so kept finer.
+          const key = keys[k]!, v = Math.round(per * f.slope[k]! * (isBodyKey(key) ? 1e9 : 1e6)) / (isBodyKey(key) ? 1e9 : 1e6);
           if (!v) continue;
           base -= v * f.mean[k]!;
-          if (!isBodyKey(key)) { w[key] = v; continue; }
-          // A body measure: the board reads his inches or pounds, so the weight is per unit of those and the position's
-          // own average goes into the base (the scaling of `measureAt`, undone).
-          const spec = POSITION_SPECS[pos][key], raw = Math.round(((v * sdPoints) / spec.sd) * 1e9) / 1e9;
-          w[key] = raw; base -= raw * spec.mean;
+          w[key] = v;
         }
         if (Object.keys(w).length) out[pos] = { base: Math.round(base * 1e6) / 1e6, w, max: cfg.ratings.maxPref };
       }
@@ -244,14 +251,15 @@ export function usageModel(state: UsageState | null | undefined, o: { trust?: Re
       const f = fitOf(pos);
       if (!f) return [];
       const per = perEpa(pos, cfg.ratings.pointsPerEpa);
-      return keys.map((k, i): [AttributeKey, number] => [k, r3(per * f.slope[i]!)]).filter(([, v]) => v !== 0).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]));
+      return keys.map((k, i): [AttributeKey, number] => [k, r3(per * f.slope[i]! * f.unit[i]!)]).filter(([, v]) => v !== 0).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]));
     },
     ownSnaps: (id, slot) => s?.players[id]?.[slot]?.[4] ?? 0,
     bodyPoints,
     bodySnaps: (pos, weightLb) => bodyLine(pos, weightLb)[0],
     heightPoints, heightFilm,
     heightSnaps: (pos, heightIn) => heightLine(pos, heightIn)[0],
-    bodyTried: (pos, p) => bodyLine(pos, p.weightLb)[0] >= cfg.bodies.minSnaps && (!heightFilm || heightLine(pos, p.heightIn)[0] >= cfg.heights.minSnaps),
+    heightPlayers: (pos, heightIn) => heightLine(pos, heightIn)[2],
+    bodyTried: (pos, p) => (byPlayers ? bodyLine(pos, p.weightLb)[2] >= cfg.bodies.byPlayers.minPlayers : bodyLine(pos, p.weightLb)[0] >= cfg.bodies.minSnaps) && (!heightFilm || heightLine(pos, p.heightIn)[2] >= cfg.heights.minPlayers),
     heightPrefs(team) {
       const out: Record<string, number> = {}, bin = cfg.heights.binIn;
       for (const k of Object.keys(heightLines ?? {}).sort()) {
@@ -267,7 +275,7 @@ export function usageModel(state: UsageState | null | undefined, o: { trust?: Re
     },
     bodyPrefs(team, binLb) {
       const out: Record<string, number> = {};
-      for (const k of Object.keys(s?.bodies ?? {})) {
+      for (const k of Object.keys(bodyLines ?? {})) {
         const [pos, w] = k.split(':') as [Position, string];
         for (let lb = Number(w); lb < Number(w) + cfg.bodies.binLb; lb += binLb) {
           const key = `${pos}:${Math.floor(lb / binLb) * binLb}`;

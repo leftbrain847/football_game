@@ -10,7 +10,6 @@
  * football attribute. `test/league/attributes.test.ts` checks the same against real generated players.
  */
 import { RATING_KEYS, type Body, type RatingKey } from '../../../engine/src';
-import { POSITION_SPECS, type Position } from '../../franchise/positions';
 import type { Player } from '../../franchise/types';
 
 /** Every measure of a body: the type forces each of `Body`'s fields in, and nothing else. */
@@ -54,19 +53,12 @@ export const PLAYER_FIELDS: Record<keyof Required<Player>, FieldUse> = {
   contract: { evaluated: false, why: 'what he is paid; the cap reads it' },
 };
 
-/**
- * A body measure as the regression reads it at a role position: standard scores of the position's own spread
- * (`POSITION_SPECS`), times `sdPoints`, so a standard deviation of height or weight is `sdPoints` points, about a
- * rating's spread at a position. The ridge then pulls a measure toward zero as hard as it pulls a rating.
- */
-export function measureAt(pos: Position, k: BodyKey, v: number, sdPoints: number): number {
-  const s = POSITION_SPECS[pos][k];
-  return ((v - s.mean) / s.sd) * sdPoints;
-}
-
 /** What the regression needs of a man. */
 export type Evaluated = Pick<Player, 'ratings' | BodyKey>;
 
-/** A man's value on each of `keys` at a role position: his ratings as they are, his body measures scaled (`measureAt`). */
-export const featuresOf = (pos: Position, p: Evaluated, keys: readonly AttributeKey[], sdPoints: number): number[] =>
-  keys.map((k) => (isBodyKey(k) ? measureAt(pos, k, p[k], sdPoints) : p.ratings[k] ?? 0));
+/**
+ * A man's value on each of `keys`, each in its own units: a rating in rating points, his height in inches, his weight
+ * in pounds. Nothing is scaled here: the fit puts a body measure on a rating's footing by the film's own spread of it
+ * at the position (`ratingFit`, ./learn.ts), so it is right whatever bodies the league has.
+ */
+export const featuresOf = (p: Evaluated, keys: readonly AttributeKey[]): number[] => keys.map((k) => (isBodyKey(k) ? p[k] : p.ratings[k] ?? 0));
