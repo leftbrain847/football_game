@@ -16,7 +16,7 @@
  * **The sticks never bring a tick forward.** A thumb's first sample out of the dead zone is often not where it is going;
  * ticking on it at once left the final direction a whole tick behind (measured: docs/decisions/input_response.md).
  *
- * Pure and clock-free. Off by default (`early: false`: the screen exactly as it was); on with Next gameplay's master
+ * Pure and clock-free. On with Next gameplay, which is on by default (`early: false`: the screen exactly as it was); on with Next gameplay's master
  * switch (`withNext`), until J picks what becomes the default.
  */
 import type { PlayerInput, PlayerView, RenderView } from '../../engine/src';

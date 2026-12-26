@@ -15,7 +15,9 @@ import { DEFAULT_INPUT_RESPONSE, viewBetween, type InputResponseConfig } from '.
 
 const env = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env ?? {};
 const MEASURE = !!env['MEASURE'];
-const OFF: InputResponseConfig = { ...DEFAULT_INPUT_RESPONSE, early: false };
+// Off is the plain clock, said outright: `withNext` would bring ticks forward here too, now that Next gameplay is on in
+// every game (the default since 2026-12-25). Both runs play the same game, every feature on; only the clock differs.
+const OFF: InputResponseConfig = { ...DEFAULT_INPUT_RESPONSE, early: false, withNext: false };
 const ON: InputResponseConfig = { ...DEFAULT_INPUT_RESPONSE, early: true };
 /** Presses this many ms apart in phase: the tick is 50 and a frame 16, so these walk both. */
 const OFFSETS = Array.from({ length: MEASURE ? 29 : 7 }, (_, i) => i * (MEASURE ? 7 : 29));
@@ -423,7 +425,12 @@ describe('a snap played with it on', () => {
 });
 
 describe('the switch on the screen', () => {
-  it.each([['off by default', null, false], ['on with Next gameplay', JSON.stringify({ on: true, off: [] }), true]] as const)('%s', { timeout: 60_000 }, async (_name, stored, early) => {
+  // Next gameplay is on in every game (the default since 2026-12-25), and early ticks come with its master switch.
+  it.each([
+    ['on by default (nothing stored)', null, true],
+    ['on with Next gameplay stored on', JSON.stringify({ on: true, off: [] }), true],
+    ['off with Next gameplay switched off', JSON.stringify({ on: false, off: [] }), false],
+  ] as const)('%s', { timeout: 60_000 }, async (_name, stored, early) => {
     localStorage.removeItem(NEXT_STORE.key);
     if (stored) localStorage.setItem(NEXT_STORE.key, stored);
     Object.assign(window, { localStorage });

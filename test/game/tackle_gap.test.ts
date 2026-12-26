@@ -68,12 +68,20 @@ describe('logged league snaps: drawn tacklers connect', () => {
  */
 describe('a tracked man is on the carrier when the hands land, even when the sim has already knocked him aside', () => {
   const SEARCH_GAMES = 4, LEASHED_YDS = 0.25;
+  // The plain engine's games (the league's own config less `NEXT_ALL_ON`), chosen on purpose: the subject is a truck the
+  // leash would cut, about 1 truck in 13 there (5 of 67 in the first 10 games, among them the two named above), and
+  // league games with every Next gameplay feature on (the default since 2026-12-25) have none in their first 10 (0 of
+  // 60 trucks; no one feature accounts for it: with any one off they turn up again, about 1 in 20). With the features
+  // on, a truck's hands landing on him is held by the test above (`atContact.max`, a default league game), though no
+  // truck there is one the leash would cut.
+  const { next: _next, ...plainEngine } = DEFAULT_LEAGUE_SIM_CONFIG.game.engine as { next?: unknown };
+  const PLAIN_GAME = { ...DEFAULT_LEAGUE_SIM_CONFIG.game, engine: plainEngine };
   const f = generateFranchise(2027), s = newSeason(f, DEFAULT_LEAGUE_SIM_CONFIG), list: ReturnType<typeof weekGames> = [];
   for (let w = 1; w <= s.schedule.weeks && list.length < SEARCH_GAMES; w++) list.push(...weekGames(s.schedule, w));
   const played = new Map<number, Warehouse>();
   const game = (index: number): Warehouse => {
     const g = list[index]!;
-    if (!played.has(index)) played.set(index, playGame(f, g.home, g.away, gameSeed(f, s.year, g.id), { config: DEFAULT_LEAGUE_SIM_CONFIG.game, log: true }).log!);
+    if (!played.has(index)) played.set(index, playGame(f, g.home, g.away, gameSeed(f, s.year, g.id), { config: PLAIN_GAME, log: true }).log!);
     return played.get(index)!;
   };
   /** A row's drawn trucks: yards short when the hands land, with the screen's timing or tracking off; and whether it's flipped. */

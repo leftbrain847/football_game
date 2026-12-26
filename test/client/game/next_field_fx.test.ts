@@ -6,7 +6,7 @@ import { FIELD_LOOK } from '../../../src/game/field_look';
 import { Stage } from '../../../src/client/game/stage';
 import { FieldPlay } from '../../../src/client/game/world';
 import { newTeam } from '../../../src/teams';
-import { NEXT_FEATURES, nextHas, nextLayers } from '../../../src/game/next';
+import { DEFAULT_NEXT_SETTINGS, NEXT_FEATURES, nextHas, nextLayers } from '../../../src/game/next';
 
 const toy = FIELD_LOOK.looks[0]!, grass = FIELD_LOOK.looks.find((l) => !l.flat)!;
 function rig() {
@@ -154,11 +154,19 @@ describe('the stage links shaders ahead (FX)', () => {
 });
 
 describe('the switch (FX)', () => {
-  it('is ready, off until Next gameplay is on, and has its own switch', () => {
+  it('is ready, on by default, off with Next gameplay off, and has its own switch', () => {
+    const on = { next: { fx: { enabled: true } } }, off = { next: { fx: { enabled: false } } };
     expect(NEXT_FEATURES.find((f) => f.id === 'fx')?.ready).toBe(true);
+    expect(nextHas(DEFAULT_NEXT_SETTINGS, 'fx')).toBe(true);
     expect(nextHas({ on: false, off: [] }, 'fx')).toBe(false);
     expect(nextHas({ on: true, off: [] }, 'fx')).toBe(true);
     expect(nextHas({ on: true, off: ['fx'] }, 'fx')).toBe(false);
-    expect(nextLayers({ on: false, off: [] })).toEqual([]);
+    expect(nextLayers(DEFAULT_NEXT_SETTINGS)).toContainEqual(on);
+    // Not in force, its layer switches it off (a league game's config comes with every feature on); nothing is switched on.
+    for (const s of [{ on: true, off: ['fx'] }, { on: false, off: [] }]) {
+      expect(nextLayers(s)).toContainEqual(off);
+      expect(nextLayers(s)).not.toContainEqual(on);
+    }
+    expect(JSON.stringify(nextLayers({ on: false, off: [] }))).not.toContain('"enabled":true');
   });
 });

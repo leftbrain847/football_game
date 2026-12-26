@@ -68,5 +68,8 @@ describe('XFL try', () => {
       if (a.score.join() !== b.score.join()) differ++;
     }
     expect(differ).toBeGreaterThan(0);
-  });
+    // Eight league games: with every Next gameplay feature on (league games since 2026-12-25) a game takes about twice as
+    // long to sim (these eight: 16.9 s against the plain engine's 8.6 s on an idle 4-core machine), past the default 30 s
+    // on a busy one. The time is the cost of the features, not of the XFL rule; nothing asserted here changed.
+  }, 120_000);
 });
