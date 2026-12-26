@@ -25,7 +25,7 @@ import { fingerprint, parityGames, type ParityGame } from './stepper_fixtures';
  */
 const EXPECTED: Record<string, [string, string]> = {
   // Every attribute evaluated at bar 2.5 and in-game reads switched on (J, 2026-12-27): the five adaptive results moved
-  // (their staffs read the game in front of them); the six standard results stand, and every log hash moved with the
+  // (their staffs evaluate every attribute; the in-game reads are what move `games`); the six standard results stand, and every log hash moved with the
   // `PLAY_LOG.engineVersion` stamp (the standard logs are otherwise the same, byte counts and all). Ablation = the five
   // defaults off returns the previous pins.
   'standard 1': ['c50359002b8abae1:8104', '37a9841a9465b772:32397'],

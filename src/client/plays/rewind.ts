@@ -76,7 +76,7 @@ export async function snapshotAt(store: PlaysStore, from: FranchiseState, season
   const user = snap.userTeamId ?? null;
   let cur = franchiseOf(worldAtSeason(snap, laterOf(from)), user);
   const n = season - at;
-  const run = simSeasons(cur, n, (p) => o.share?.(p.share), async (x) => { cur = x; }, { ...o.sim, config: configOfSnapshot(snap), ...(o.pool ? { pool: o.pool } : {}) });
+  const run = simSeasons(cur, n, (p) => o.share?.(p.share), async (x) => { cur = x; }, { ...o.sim, config: snap.config, ...(o.pool ? { pool: o.pool } : {}) });
   const abort = (): void => run.stop();
   o.signal?.addEventListener('abort', abort);
   try {
@@ -84,7 +84,7 @@ export async function snapshotAt(store: PlaysStore, from: FranchiseState, season
     if (o.signal?.aborted || r.seasons < n) throw stopped(o.signal);
     if (r.error) throw new Error(r.error);
   } finally { o.signal?.removeEventListener('abort', abort); }
-  return snapshotOf(worldOf(cur), configOfSnapshot(snap), user);
+  return snapshotOf(worldOf(cur), snap.config, user);
 }
 
 /**

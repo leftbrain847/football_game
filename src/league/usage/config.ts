@@ -285,8 +285,8 @@ export const DEFAULT_USAGE_CONFIG: UsageConfig = {
   // height effect found once found and let no more noise through than 0.6 (docs/decisions/every_attribute_evaluated.md).
   men: { decay: 0.8, minWeight: 10, centre: true },
   bodies: { priorSnaps: 600, pointsPerEpa: 60, maxPoints: 40, minSnaps: 150, binLb: 20, prefPoints: 80, byPlayers: { enabled: true, priorPlayers: 30, minPlayers: 12, minZ: 2.5 } },
-  // On since 2026-12-27 with the bar at 2.5 (J: "switch everything on"). The switch-on was these four defaults: `heights.enabled`, `ratings.measures.enabled`,
-  // `ratings.minZ` 2, `bodies.byPlayers.enabled`). The regression's own trust in film (`ratings`: prior 30
+  // On since 2026-12-27 (J: "switch everything on"); the bar at 2.5 is the independent review's recommendation, not a number J chose, and is unmeasured (measurements were at 2). The switch-on was these four defaults: `heights.enabled`, `ratings.measures.enabled`,
+  // `ratings.minZ` 2.5, `bodies.byPlayers.enabled`). The regression's own trust in film (`ratings`: prior 30
   // player-seasons, none under 12) and its cap, and position value's bar for telling a number from noise
   // (`value.minScaleZ`, 2 standard errors);
   heights: { enabled: true, priorPlayers: 30, minPlayers: 12, minZ: 2.5, pointsPerEpa: 60, maxPoints: 10, binIn: 2, prefPoints: 80, maxPref: 0.25 },
