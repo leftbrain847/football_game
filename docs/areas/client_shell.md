@@ -26,6 +26,7 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - `src/client/controls_side` (used by game_screen)
 
 ## Current state
+- Rewind and old snapshots (2026-12-27): a re-run of a stored season (`src/client/plays/rewind.ts` `rerun`) plays under `configOfSnapshot`, so a snapshot written before in-game reads were on replays with reads off. The bridge to a later season (`snapshotAt`) is a new sim and keeps the snapshot's own config.
 - The game is called Breaking Football ([name](../decisions/name.md)): title, app config, installed app. The app id, the first snapshot and the live file's name keep the old one; `demo/live.mjs` names the live file after the first snapshot.
 - The office TV shows a broadcast: `OFFICE_TV.look` (`'broadcast'`) is passed to the replay's `embed.look`, and `office.css` brightens the picture and scales its middle to fill the screen (`.office-tv-screen canvas`). The player's own field look is neither read nor changed by it.
 - The office TV (`src/client/office_tv.ts`, `OFFICE_TV`): hangs in the title screen's right wall at 5 reels over all shelves and loops their snaps on the 3D field through the replay's `embed`. Gotcha: it polls `isConnected` to stop when the menu goes; anything that re-renders the menu starts it again after `startMs`.
