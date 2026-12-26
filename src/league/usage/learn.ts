@@ -7,7 +7,8 @@
  *   position's league average, per snap of his role);
  * - each role position's regression of on-field EPA a snap (centred on the league's side) on the man's overall there:
  *   what a better player at that position is worth, the way the rules lab measures it, but from real seasons;
- * - bodies: each player-season's evidence past what his ratings expect, by role position and weight bin;
+ * - bodies: each player-season's evidence past what his ratings expect, by role position and weight bin; and what is
+ *   left of it after his weight bin's own effect, by role position and height bin (`heights`);
  * - each team's rotating slots with the starter on and resting;
  * - how many men each position really used a team-season.
  * Everything is counted from real snaps; nothing is told what should work.
@@ -18,6 +19,7 @@ import type { Position } from '../../franchise/positions';
 import { overallOf } from '../../franchise/ratings';
 import type { FranchiseState, PlayerId, TeamId } from '../../franchise/types';
 import { DEFAULT_USAGE_CONFIG, type UsageConfig } from './config';
+import { ATTRIBUTE_KEYS, featuresOf, type AttributeKey } from './attributes';
 import { useKeyOf, type RotLine, type UsageTape } from './record';
 
 /** A player's evidence at a slot: on/off weight and its summed edge (hundredths × weight), touches and their edge, snaps. */
@@ -29,12 +31,14 @@ export type Evidence = [number, number, number, number, number];
 export type PosStats = [number, number, number, number, number, number, number?, number?];
 
 /**
- * A role position's rating sums, for the ridge regression of residual EPA a snap on every rating at once (K =
- * `RATING_KEYS.length`), flat: weight, player-seasons, Σw·y, then Σw·x (K), Σw·x·y (K), Σw·xⱼ·xₖ (the upper triangle
+ * A role position's attribute sums, for the ridge regression of residual EPA a snap on every evaluated attribute at
+ * once (K = `evaluatedKeys(cfg.ratings).length`: every rating and every body measure, ./attributes.ts), flat: weight, player-seasons, Σw·y, then Σw·x (K), Σw·x·y (K), Σw·xⱼ·xₖ (the upper triangle
  * by rows, K(K+1)/2). A line of another length (the rating list changed) starts over.
  */
 export type RatingStats = number[];
-export const ratingStatsLength = (k: number = RATING_KEYS.length): number => 3 + 2 * k + (k * (k + 1)) / 2;
+export const ratingStatsLength = (k: number): number => 3 + 2 * k + (k * (k + 1)) / 2;
+/** The attributes the regression runs over: the whole evaluated list; the ratings alone with `measures` off. */
+export const evaluatedKeys = (cfg: UsageConfig['ratings'] = DEFAULT_USAGE_CONFIG.ratings): readonly AttributeKey[] => (cfg.measures.enabled ? ATTRIBUTE_KEYS : RATING_KEYS);
 
 /** One AI depth chart move: who, from where (his position), to which slot, a trial or on the evidence. */
 export interface UsageMove { year: number; team: TeamId; id: PlayerId; from: Position; to: ChartSlot; trial: boolean; weightLb: number; gain: number }
@@ -56,6 +60,11 @@ export interface UsageState {
   players: Record<PlayerId, Partial<Record<ChartSlot, Evidence>>>;
   /** `<role position>:<weight bin>` → [weight, Σ residual EPA a snap × weight (hundredths)]. */
   bodies: Record<string, [number, number]>;
+  /**
+   * `<role position>:<height bin>` → [weight, Σ (residual EPA a snap − his weight bin's shrunk mean) × weight
+   * (hundredths)] (`UsageConfig.heights`; absent when off or in an older state).
+   */
+  heights?: Record<string, [number, number]>;
   /** Role position → regression sums. */
   pos: Partial<Record<Position, PosStats>>;
   /** Role position → [touches, Σ EPA (hundredths), on-field snaps]: the league's touches there. */
@@ -64,7 +73,7 @@ export interface UsageState {
   rot: Record<TeamId, Partial<Record<ChartSlot, RotLine>>>;
   /** Role position → [team-seasons, men used]. */
   used: Partial<Record<Position, [number, number]>>;
-  /** Role position → rating sums (`UsageConfig.ratings`; absent when off or in an older state). */
+  /** Role position → attribute sums, ratings and body measures (`UsageConfig.ratings`; absent when off or in an older state). */
   ratings?: Partial<Record<Position, RatingStats>>;
   /** The newest seasons' report lines (`keepLog`). */
   log: UsageSeasonLog[];
@@ -78,6 +87,17 @@ const r2 = (x: number): number => Math.round(x * 100) / 100;
 const scale = <T extends number[]>(l: Readonly<T>, k: number): T => l.map((x) => r2(x * k)) as T;
 const posOfSlot = (slot: string): Position | null => (slot in CHART_SLOTS ? CHART_SLOTS[slot as ChartSlot].position : null);
 export const bodyKeyAt = (pos: Position, weightLb: number, binLb: number): string => `${pos}:${Math.floor(weightLb / binLb) * binLb}`;
+/** A height's key: the role position and the height rounded down to `binIn` inches. */
+export const heightKeyAt = (pos: Position, heightIn: number, binIn: number): string => `${pos}:${Math.floor(heightIn / binIn) * binIn}`;
+/**
+ * What the film holds for a size `v` at a position, from a binned line (`bodies` or `heights`): his bin and half of
+ * each neighbour's (a body a little off still reads the film). [weight, Σ residual × weight (hundredths)].
+ */
+export function binLine(lines: Readonly<Record<string, [number, number]>> | undefined, pos: Position, v: number, bin: number): [number, number] {
+  let w = 0, e = 0;
+  if (lines) for (const [dv, k] of [[0, 1], [-bin, 0.5], [bin, 0.5]] as const) { const b = lines[`${pos}:${Math.floor((v + dv) / bin) * bin}`]; if (b) { w += k * b[0]; e += k * b[1]; } }
+  return [w, e];
+}
 
 /**
  * A regression's slope (EPA a snap per overall point) and mean overall: `slope` shrunk toward no slope by
@@ -114,11 +134,15 @@ export function learnUsage(prev: UsageState | undefined, film: UsageTape | undef
     if (Object.keys(o).length) out.players[id] = o;
   }
   for (const [k, b] of Object.entries(base.bodies)) out.bodies[k] = scale(b, d);
+  if (cfg.heights.enabled) {
+    out.heights = {};
+    for (const [k, b] of Object.entries(base.heights ?? {})) out.heights[k] = scale(b, d);
+  }
   for (const [p, s] of Object.entries(base.pos) as [Position, PosStats][]) out.pos[p] = scale(s as number[], d) as PosStats;
   for (const [p, s] of Object.entries(base.touch) as [Position, [number, number, number]][]) out.touch[p] = scale(s, d);
   for (const [t, slots] of Object.entries(base.rot)) { const o: Partial<Record<ChartSlot, RotLine>> = {}; for (const [s, l] of Object.entries(slots) as [ChartSlot, RotLine][]) o[s] = scale(l, d); out.rot[t] = o; }
   for (const [p, u] of Object.entries(base.used) as [Position, [number, number]][]) out.used[p] = scale(u, d);
-  const K = RATING_KEYS.length, RL = ratingStatsLength(K);
+  const keys = evaluatedKeys(cfg.ratings), K = keys.length, RL = ratingStatsLength(K);
   if (cfg.ratings.enabled) {
     out.ratings = {};
     for (const [p, s] of Object.entries(base.ratings ?? {}) as [Position, RatingStats][]) if (s.length === RL) out.ratings[p] = s.map((x) => Math.round(x * d * 1e4) / 1e4);
@@ -157,6 +181,8 @@ export function learnUsage(prev: UsageState | undefined, film: UsageTape | undef
   // Each player's evidence, his body's residual, and the men each position used.
   const usedNow: Record<string, Partial<Record<Position, number>>> = {};
   const snapsByRole = new Map<string, number>();
+  /** Each line's residual, kept for the heights and the regression (read after every weight bin has the season in). */
+  const residuals: { pos: Position; p: FranchiseState['players'][string]; w: number; res: number }[] = [];
   for (const { team, id, slot, l } of lines) {
     const pos = posOfSlot(slot);
     if (!pos) continue;
@@ -179,17 +205,30 @@ export function learnUsage(prev: UsageState | undefined, film: UsageTape | undef
       const obs = (nEff * e1 + tn * e2) / wRes / 100, exp = slope * (overallOf(pos, p.ratings) - meanX);
       const bk = bodyKeyAt(pos, p.weightLb, cfg.bodies.binLb), b = out.bodies[bk] ?? [0, 0];
       out.bodies[bk] = [r2(b[0] + wRes), r2(b[1] + wRes * (obs - exp) * 100)];
-      // The same residual against each of his ratings (which ratings produce here, past overall).
-      if (out.ratings) {
-        const s = out.ratings[pos] && out.ratings[pos]!.length === RL ? out.ratings[pos]! : (out.ratings[pos] = new Array<number>(RL).fill(0));
-        const y = obs - exp, x = RATING_KEYS.map((k) => p.ratings[k] ?? 0);
-        s[0]! += wRes; s[1]! += 1; s[2]! += wRes * y;
-        let at = 3 + 2 * K;
-        for (let j = 0; j < K; j++) {
-          s[3 + j]! += wRes * x[j]!; s[3 + K + j]! += wRes * x[j]! * y;
-          for (let k = j; k < K; k++) s[at++]! += wRes * x[j]! * x[k]!;
-        }
-      }
+      if (out.heights || out.ratings) residuals.push({ pos, p, w: wRes, res: obs - exp });
+    }
+  }
+  // What a man's size already explains of his residual: his weight bin's shrunk mean, as the model reads it.
+  const byWeight = (pos: Position, weightLb: number): number => { const [w, e] = binLine(out.bodies, pos, weightLb, cfg.bodies.binLb); return e / 100 / (w + cfg.bodies.priorSnaps); };
+  const byHeight = (pos: Position, heightIn: number): number => { const [w, e] = binLine(out.heights, pos, heightIn, cfg.heights.binIn); return e / 100 / (w + cfg.heights.priorSnaps); };
+  // Heights: the same residual, less what his weight already explains, so the two add without counting a tall and
+  // heavy man twice.
+  if (out.heights) for (const x of residuals) {
+    const hk = heightKeyAt(x.pos, x.p.heightIn, cfg.heights.binIn), h = out.heights[hk] ?? [0, 0];
+    out.heights[hk] = [r2(h[0] + x.w), r2(h[1] + x.w * (x.res - byWeight(x.pos, x.p.weightLb)) * 100)];
+  }
+  // The regression: the residual against every evaluated attribute at once (which of them produce here, past overall).
+  // With body measures in it, it reads what the bins leave (less the weight bin's and the height bin's shrunk means),
+  // so a size's effect is counted once: by the bins first, and only what they have not claimed by the regression.
+  if (out.ratings) for (const x of residuals) {
+    const s = out.ratings[x.pos] && out.ratings[x.pos]!.length === RL ? out.ratings[x.pos]! : (out.ratings[x.pos] = new Array<number>(RL).fill(0));
+    const y = cfg.ratings.measures.enabled ? x.res - byWeight(x.pos, x.p.weightLb) - (out.heights ? byHeight(x.pos, x.p.heightIn) : 0) : x.res;
+    const f = featuresOf(x.pos, x.p, keys, cfg.ratings.measures.sdPoints), wRes = x.w;
+    s[0]! += wRes; s[1]! += 1; s[2]! += wRes * y;
+    let at = 3 + 2 * K;
+    for (let j = 0; j < K; j++) {
+      s[3 + j]! += wRes * f[j]!; s[3 + K + j]! += wRes * f[j]! * y;
+      for (let k = j; k < K; k++) s[at++]! += wRes * f[j]! * f[k]!;
     }
   }
   for (const s of Object.values(out.ratings ?? {})) for (let i = 0; i < s.length; i++) s[i] = Math.round(s[i]! * 1e4) / 1e4;
@@ -214,14 +253,15 @@ export function learnUsage(prev: UsageState | undefined, film: UsageTape | undef
 }
 
 /**
- * What each rating is worth at a position, from its sums: the ridge fit of residual EPA a snap on all the ratings
- * (centred), shrunk by `priorPlayers`. `slope[k]`: EPA a snap per point of `RATING_KEYS[k]`; `mean[k]`: the position's
- * average of it. Null without `minPlayers` player-seasons.
+ * What each evaluated attribute is worth at a position, from its sums: the ridge fit of residual EPA a snap on all of
+ * them (centred), shrunk by `priorPlayers`. `slope[k]`: EPA a snap per point of `evaluatedKeys(cfg)[k]` (a body
+ * measure in its scaled points, `measureAt`); `mean[k]`: the position's average of it. Null without `minPlayers`
+ * player-seasons, or from sums kept under another list.
  */
 export function ratingFit(s: RatingStats | undefined, cfg: UsageConfig['ratings'] = DEFAULT_USAGE_CONFIG.ratings): { slope: number[]; mean: number[]; n: number } | null {
-  const K = RATING_KEYS.length;
+  const keys = evaluatedKeys(cfg), K = keys.length;
   if (!s || s.length !== ratingStatsLength(K) || s[0]! <= 0 || s[1]! < cfg.minPlayers) return null;
-  const w = s[0]!, n = s[1]!, my = s[2]! / w, mean = RATING_KEYS.map((_, k) => s[3 + k]! / w);
+  const w = s[0]!, n = s[1]!, my = s[2]! / w, mean = keys.map((_, k) => s[3 + k]! / w);
   // (Sxx + ridge·I) β = Sxy, centred, solved by elimination with pivoting.
   const A: number[][] = [];
   let at = 3 + 2 * K;

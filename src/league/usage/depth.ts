@@ -31,14 +31,14 @@ const STAY: readonly Position[] = ['QB', 'K', 'P'];
 export function usageScore(model: UsageModel, team: TeamId, p: Player, slot: DepthSlot): number {
   const pos = CHART_SLOTS[slot].position, rated = slotScore(slot, p);
   const base = rated > -Infinity ? rated : overallOf(pos, p.ratings) - model.cfg.moves.farPenalty;
-  return base + model.prodPoints(p.id, slot, p) + model.bodyPoints(team, pos, p.weightLb) + model.ratingPoints(team, pos, p.ratings);
+  return base + model.prodPoints(p.id, slot, p) + model.bodyPoints(team, pos, p.weightLb) + model.heightPoints(team, pos, p.heightIn) + model.ratingPoints(team, pos, p);
 }
 
 /** The adjustment `autoDepthChart` adds to a rated man's score (production and body). */
 const adviceOf = (state: FranchiseState, model: UsageModel, team: TeamId): ChartAdvice['adjust'] => (slot, id) => {
   if (!SCRIMMAGE(slot) || model.seasons === 0) return 0;
   const p = state.players[id]!;
-  return model.prodPoints(id, slot, p) + model.bodyPoints(team, CHART_SLOTS[slot].position, p.weightLb) + model.ratingPoints(team, CHART_SLOTS[slot].position, p.ratings);
+  return model.prodPoints(id, slot, p) + model.bodyPoints(team, CHART_SLOTS[slot].position, p.weightLb) + model.heightPoints(team, CHART_SLOTS[slot].position, p.heightIn) + model.ratingPoints(team, CHART_SLOTS[slot].position, p);
 };
 
 /**
@@ -61,7 +61,7 @@ export function teamMoves(state: FranchiseState, team: TeamId, model: UsageModel
   for (const s of DEFAULT_GEN.fillOrder) if (SCRIMMAGE(s)) { const h = chart.slots[s][0]; if (h && !startsAt.has(h)) startsAt.set(h, s); }
   const score = (p: Player, s: DepthSlot): number => usageScore(model, team, p, s);
   const out: UsageMove[] = [], used = new Set<PlayerId>();
-  const enough = (p: Player, s: DepthSlot): boolean => model.ownSnaps(p.id, s) >= C.moves.minOwnSnaps || model.bodySnaps(CHART_SLOTS[s].position, p.weightLb) >= C.bodies.minSnaps;
+  const enough = (p: Player, s: DepthSlot): boolean => model.ownSnaps(p.id, s) >= C.moves.minOwnSnaps || model.bodyTried(CHART_SLOTS[s].position, p);
   const candidates = (s: DepthSlot): Player[] => roster.active.map((id) => state.players[id]!).filter((p) => p && healthy(p.id) && !pinned.has(p.id) && !used.has(p.id) && !STAY.includes(p.position) && p.position !== CHART_SLOTS[s].position);
   // Moves on the evidence: every man who'd gain the team enough at a slot.
   const offers: UsageMove[] = [];
@@ -101,7 +101,7 @@ export function teamMoves(state: FranchiseState, team: TeamId, model: UsageModel
       let best: [Player, number] | null = null;
       for (const c of candidates(s)) {
         if (startsAt.has(c.id)) continue;
-        const untried = model.bodySnaps(pos, c.weightLb) < C.bodies.minSnaps;
+        const untried = !model.bodyTried(pos, c);
         const v = score(c, s) + (untried ? C.explore.curiosity : 0) + hashUnit(state.seed, 'usage-explore-man', ...key, team, c.id);
         if (v >= incScore - C.explore.maxGap && (!best || v > best[1])) best = [c, v];
       }

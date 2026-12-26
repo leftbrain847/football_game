@@ -26,9 +26,9 @@ import { DEFAULT_ADAPT_CONFIG, adaptOffseason, newAdaptState, type AdaptConfig, 
 import type { TeamId } from '../franchise/types';
 import type { DraftPick } from '../franchise/draft';
 import { DEFAULT_TRADE_CONFIG } from '../franchise/trade';
-import type { DraftFeed, UsageAdvice } from './offseason';
+import type { DraftFeed, HeightPrefs, UsageAdvice } from './offseason';
 import { DEFAULT_USAGE_CONFIG, type UsageConfig } from './usage/config';
-import { learnUsage, pruneUsage, withUsageLog, type UsageMove, type UsageState } from './usage/learn';
+import { heightKeyAt, learnUsage, pruneUsage, withUsageLog, type UsageMove, type UsageState } from './usage/learn';
 import { usageLine, usageModel, type UsageModel } from './usage/model';
 import { usageDepthCharts } from './usage/depth';
 import { liveFilmsOf, staffsWithLiveFilm } from './livefilm';
@@ -141,11 +141,14 @@ export function offseason(w: LeagueWorld, season: LeagueSeason, cfg: LeagueSimCo
   // An adaptive league's staffs value players by production as well as ratings, positions by what the film says
   // they swing, and size their rosters by it (src/league/usage); with no film these are today's numbers.
   const prior = DEFAULT_TRADE_CONFIG.player.positionWeight;
+  // Which heights the film says win at each position, past ratings and weight (`UsageConfig.heights`): none without height film.
+  const heights: HeightPrefs | undefined = model && model.seasons > 0 && model.heightFilm ? { prefs: Object.fromEntries(w.franchise.league.teams.map((t) => [t.id, model.heightPrefs(t.id)])), binIn: model.cfg.heights.binIn } : undefined;
   const advice: UsageAdvice | undefined = model && model.seasons > 0 ? {
     worth: model.worth,
     posPoints: (t, pos) => model.cfg.value.faPoints * (model.weights(t)[pos] / prior[pos] - 1),
     targets: model.targets(),
     positionWeight: model.leagueWeights(),
+    ...(heights ? { heightPref: (t, p) => heights.prefs[t]?.[heightKeyAt(p.position, p.heightIn, heights.binIn)] ?? 0 } : {}),
   } : undefined;
   if (C) { const e = expireContracts(f, year, C, advice?.worth); f = e.state; moves.push(...e.moves); }
   // Worst record first (ties by the season's tiebreakers, reversed); the champion picks last.
@@ -155,7 +158,7 @@ export function offseason(w: LeagueWorld, season: LeagueSeason, cfg: LeagueSimCo
   const posPrefs = advice && model ? Object.fromEntries(f.league.teams.map((t) => [t.id, model.posPrefs(t.id)])) : undefined;
   // Which ratings the film says produce at each position, past overall (src/league/usage, `ratings`): none when off.
   const ratingPrefs = advice && model && model.seasons > 0 && model.cfg.ratings.enabled ? Object.fromEntries(f.league.teams.map((t) => [t.id, model.ratingPrefs(t.id)])) : undefined;
-  f = step(f, runDraft(f, order, prefs, cfg.game.weightBinLb, posPrefs, draft, ratingPrefs), 'draft');
+  f = step(f, runDraft(f, order, prefs, cfg.game.weightBinLb, posPrefs, draft, ratingPrefs, heights), 'draft');
   // Everyone else aged a year already: a player with no experience drafted this year is a rookie from this class.
   const drafted = Object.values(f.players).filter((p) => p.experience === 0 && p.draft?.year === season.year).length;
   f = step(f, freeAgency(f, order, cfg, fcfg, prefs, acfg.prefs.faPoints, advice), 'freeAgency');

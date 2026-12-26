@@ -33,7 +33,7 @@ export type Measure = 'heightIn' | 'weightLb' | RatingGroup;
 export const MEASURES: readonly Measure[] = ['heightIn', 'weightLb', ...RATING_GROUP_IDS];
 
 export const MEASURE_LABELS: Record<Measure, { label: string; unit: string; help: string }> = {
-  heightIn: { label: 'Height', unit: 'in', help: 'Height in inches. In games it changes nothing by itself today; the generator ties ratings to it.' },
+  heightIn: { label: 'Height', unit: 'in', help: 'Height in inches. The size laws read it outside 64 to 84 in, and coaches learn what it is worth at each position.' },
   weightLb: { label: 'Weight', unit: 'lb', help: 'Weight in pounds: every block, tackle and fall forward reads it.' },
   athletic: { label: 'Speed & agility', unit: '', help: 'Speed, acceleration and agility.' },
   power: { label: 'Strength', unit: '', help: 'Raw power in blocks, rushes and tackles.' },
