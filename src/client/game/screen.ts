@@ -1348,6 +1348,8 @@ export function runGame(
   let skyMemo: { seed: number; on: boolean; sky: GameSky } | null = null;
   const skyNow = (): GameSky => {
     if (shared || opts.tutorial || opts.rep || opts.drill) return CLEAR_SKY;
+    // A league game that plays its own conditions: its sky, whatever the switch here says (the league's games have it).
+    if (lg?.sky) return lg.sky;
     const on = nextHas(nextGame, 'wx');
     if (skyMemo?.seed !== game.seed || skyMemo.on !== on) skyMemo = { seed: game.seed, on, sky: skyFor(on, game.seed, base) };
     return skyMemo.sky;

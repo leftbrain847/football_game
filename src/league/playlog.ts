@@ -219,6 +219,8 @@ export interface DimGame {
   familiarity?: FamiliarityConfig;
   schema: number;
   engineVersion: string;
+  /** The game's sky when the league's own loop played the conditions (match.ts): sky, strength 0–1, wind in the home team's frame. Absent: none was. */
+  sky?: { sky: string; strength: number; towardDeg: number };
   /** The final score, [home, away], written when the game ends (games logged before it have none). */
   final?: [number, number];
 }

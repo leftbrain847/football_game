@@ -14,7 +14,12 @@ export type OnField = Readonly<Record<string, { id: string | number }>>;
 /** What of a snap the pool reads. */
 export type StaminaSnap = Pick<NextPlay, 'offense' | 'config'> & { onField: OnField };
 /** What of the game the pool reads: which game, who has the ball, and what has happened to the clock. */
-export type StaminaGame = Pick<GameState, 'seed' | 'series' | 'drives' | 'clock' | 'hurry' | 'hurried' | 'gap'>;
+export type StaminaGame = Pick<GameState, 'seed' | 'drives' | 'hurry' | 'hurried' | 'gap'> & {
+  series: Pick<GameState['series'], 'plays'>;
+  clock?: { quarter: number; timeouts: readonly [number, number] } | null;
+  /** A league game's own loop (src/league/match.ts): a hurried gap counts for whichever team has the ball, not only team 0 (you). */
+  anyHurry?: boolean;
+};
 
 /** The game as the last snap found it: what the next gap is measured from. */
 export interface StaminaMark {
@@ -112,7 +117,7 @@ export function gapOf(mark: StaminaMark | null, g: StaminaGame, config: Resolved
     changed, quarters,
     half: quarters > 0 && mark.quarter! <= halfQ && now.quarter! > halfQ,
     timeouts: now.timeouts !== null && mark.timeouts !== null ? Math.max(0, mark.timeouts - now.timeouts) : 0,
-    hurry: !changed && now.offense === 0 && ranHurried(g),
+    hurry: !changed && (g.anyHurry || now.offense === 0) && ranHurried(g),
   };
 }
 
