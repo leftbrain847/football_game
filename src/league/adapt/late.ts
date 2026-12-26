@@ -13,10 +13,12 @@
  * - The play: the caller's own weights × the engine's factor for the mode (fewer runs and more of the field in a
  *   two-minute drill, deep only on the last play, runs with a lead to protect).
  * - The kick: a field goal on any down with seconds left (`aoKickNow`), and no punt when behind with the game about to
- *   end (`aoNoPunt`).
+ *   end (`aoNoPunt`). With a timeout and the seconds for it, one more play before that kick (`LateConfig.playFirst`).
  * - The tempo: the hurry-up and its timeouts whenever it is in a two-minute drill (the engine's clock rule never
  *   stops the clock for a team that is ahead before halftime), the slow snap with a lead, and the usual tempo when it is
- *   backed up with the half ending (the clock rule hurries there; the caller says never).
+ *   backed up with the half ending (the clock rule hurries there; the caller says never). A team about to punt is not in
+ *   a drill: the clock rule's tempo and timeouts only.
+ * - A play the clock picked is kept off the play film staffs learn from (match.ts), as its kicks are off the fourth-down film.
  *
  * Not here, because the engine has neither play: the kneel and the spike. Pure: the same game, the same answer.
  */
@@ -34,8 +36,16 @@ export interface LateConfig {
    * clock the same way), so it is a golden re-pin and its own PR (docs/decisions/goldens.md).
    */
   enabled: boolean;
+  /**
+   * One more play before the field goal: the engine's rule (`aoKickNow`) kicks as soon as the seconds are short, timeouts
+   * or not. With a timeout left, before its last down, and at least the engine's seconds for a play
+   * (`next.ao.twoMinute.playSeconds`) plus `kickSeconds` for the kick on the clock, a league offense runs a play first
+   * and stops the clock after it (the drill's timeout); the kick comes on the next step.
+   */
+  playFirst: { kickSeconds: number };
 }
-export const DEFAULT_LATE_CONFIG: LateConfig = { enabled: false };
+/** Defaults: off; one more play when a timeout and 6 + 2 seconds are left (so at 8 or 9 seconds; under that it kicks). */
+export const DEFAULT_LATE_CONFIG: LateConfig = { enabled: false, playFirst: { kickSeconds: 2 } };
 
 export type LateMode = 'lastPlay' | 'twoMinute' | 'milk';
 
@@ -62,8 +72,15 @@ export function lateWeights(w: readonly number[], factors: readonly number[]): r
 export const lateKick = (v: AoView, cfg: ResolvedConfig, kicker: Kicker, c: NextAoConfig): boolean =>
   aoKickNow(v, kickChance(fieldGoalDistance(v.yardsToGoal, cfg), cfg, kicker), c);
 
+/** One more play before the kick (`LateConfig.playFirst`): a timeout left, not its last down, and the seconds for a play and the kick. */
+export const latePlaysFirst = (v: AoView, lastDown: boolean, late: Pick<LateConfig, 'playFirst'>, c: NextAoConfig): boolean =>
+  !!v.clock && !lastDown && v.clock.timeouts > 0 && v.clock.half >= c.twoMinute.playSeconds + late.playFirst.kickSeconds;
+
 /** Behind with the game about to end: a punt gives it away (`aoNoPunt`). */
 export const lateNoPunt = (v: AoView, c: NextAoConfig): boolean => aoNoPunt(v, c);
+
+/** Whether the mode forces the play (a last play's deep shot, a lead's run to burn the clock): such a snap is kept off the play film. */
+export const clockForces = (mode: LateMode | null): boolean => mode === 'lastPlay' || mode === 'milk';
 
 /** Whether the mode hurries: the drill and the last play. */
 export const lateHurries = (mode: LateMode | null): boolean => mode === 'twoMinute' || mode === 'lastPlay';

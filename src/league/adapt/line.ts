@@ -6,13 +6,15 @@
  *
  * - What the look could be: the staff knows how each call on its film lines up against the formation it is in (the
  *   engine's own alignment, with no disguise), so the calls behind a look are the ones that line up the same way, at the
- *   odds the league makes them (its film's counts, blended with this game's when the game keeps film). A look no call on
- *   its film lines up as is not read.
+ *   odds the league makes them: its season film's counts, with this game's calls counted in only when its offense reads
+ *   the game (the in-game read's switches, ./ingame.ts; off, the season film alone and no film of the game is kept). A
+ *   look no call on its film lines up as is not read.
  * - What beats it: the staff's own film of each play against each call (`TeamStaff.defense`, `<call>|<play>`), shrunk
  *   as the chooser shrinks it everywhere else (./ingame.ts `playEdges`).
  * - Whether to check: the chooser's own weights with that value in them (`playWeights`' `plus`), over the plays it can
  *   get to from where it stands, drawn with the draw its first call used. So with nothing learned from the look the
- *   call stands exactly, and the more its film says the look hurts the call, the likelier it leaves it. It never checks
+ *   call stands exactly; weight the look takes off the called play makes leaving it likelier, though how often it leaves
+ *   also depends on where the other plays' weights moved (it is a re-draw, not a rate). It never checks
  *   to a play its film rates worse against the look than the one called.
  *
  * It reads the shown alignment only, never the call: under a disguise it is fooled, as it should be. The defense does
@@ -109,8 +111,10 @@ export function lookValues(staff: Pick<TeamStaff, 'book' | 'defense'>, q: Readon
  *
  * `called`: the play called; `w0`: the weights it was drawn from, with the draw `u`; `w1`: the same weights with the
  * look in them; `values`: `lookValues`. The draw is carried over: where `u` fell inside the called play's own share of
- * `w0` is where it falls among the plays it can check to (`can`), so if the look moved no weight the call stands, and it
- * leaves the call as often as the look took weight off it.
+ * `w0` is where it falls among the plays it can check to (`can`), so if the look moved no weight the call stands. When
+ * the look only moves weight from the plays before the others in the book onto the rest (the tested shape: runs halved,
+ * passes up), a call is left exactly as often as weight left it; in general it is a re-draw, and how often a call is
+ * left depends on where every play's weight moved.
  */
 export function checkTo(book: readonly { program: { kind: 'run' | 'pass' } }[], called: number, w0: readonly number[], w1: readonly number[], u: number, values: readonly number[], can: (i: number) => boolean, cfg: Pick<LineCheckConfig, 'from' | 'to' | 'minGainEpa'> = DEFAULT_LINE_CHECK_CONFIG): number | null {
   const own = book[called];

@@ -6,6 +6,7 @@ import { DEFAULT_GAME_CONFIG, deepMerge, runPlay, type DeepPartial, type GameCon
 import { DEFAULT_LEAGUE_SIM_CONFIG, startJob, type GameContext, type GameJob, type GameResult, type GameSimConfig } from '../../src/league';
 import type { PreparedSnap } from '../../src/league/match';
 import { COL, isKickRow, PLAY_KINDS } from '../../src/league/playlog';
+import { DEFAULT_LATE_CONFIG } from '../../src/league/adapt/late';
 import { CHECK_DECISION, DEFAULT_LINE_CHECK_CONFIG, type LineCheckConfig } from '../../src/league/adapt/line';
 import { played } from './ingame_measure';
 
@@ -13,7 +14,7 @@ import { played } from './ingame_measure';
 export const checksGame = (check: boolean, late: boolean, quarterSeconds = 900, more: Partial<LineCheckConfig> = {}, engine: DeepPartial<GameConfig> = {}): GameSimConfig => ({
   ...DEFAULT_LEAGUE_SIM_CONFIG.game,
   lineCheck: { ...DEFAULT_LINE_CHECK_CONFIG, enabled: check, ...more },
-  late: { enabled: late },
+  late: { ...DEFAULT_LATE_CONFIG, enabled: late },
   engine: deepMerge(deepMerge(DEFAULT_LEAGUE_SIM_CONFIG.game.engine as GameConfig, { clock: { quarterSeconds } } as DeepPartial<GameConfig>), engine) as DeepPartial<GameConfig>,
 });
 

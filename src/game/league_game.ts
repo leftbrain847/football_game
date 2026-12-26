@@ -301,7 +301,7 @@ export class LeagueGame {
     const before = this.view().series.drive.offense;
     const kick = lined !== null && lined === this.asked;
     this.asked = null;
-    return this.took(this.run.step(kick ? { team: this.seat, ...this.clockOv(), theirKick: true } : this.clockOv()), before);
+    return this.took(this.run.step(kick ? { ...this.clockOv(), theirKick: true } : this.clockOv()), before);
   }
 
   /** A step just taken: its records and snaps, the drive count, and your clock choices spent. */
@@ -320,11 +320,16 @@ export class LeagueGame {
 
   // --- snaps you play --------------------------------------------------------------------------------------------
 
-  /** Your clock choices for this gap as an override's fields (none: undefined). The hurry-up only on your ball, while the clock runs. */
-  private clockOv(): SnapOverride | undefined {
+  /**
+   * Your clock choices for this gap as an override's fields. The hurry-up only on your ball, while the clock runs.
+   * Always in your team's name, choices or none: every step and look ahead on the screen is the seat's, so the league's
+   * end-of-half rules for an AI offense (src/league/adapt/late.ts: its timeouts, tempo, the early field goal, no punt
+   * late, the clock's plays) and its check at the line are never made for your side (docs/decisions/league_checks.md).
+   * With no choice in it the override changes nothing else: the step is the sim's own.
+   */
+  private clockOv(): SnapOverride {
     const v = this.view();
     const hurry = (this.gap.hurry || (this.hurryOn && v.clock.running)) && v.series.drive.offense === this.seat;
-    if (!this.gap.timeout && !hurry) return undefined;
     return { team: this.seat, ...(this.gap.timeout ? { timeout: true } : {}), ...(hurry ? { hurry: true } : {}) };
   }
 
@@ -364,7 +369,7 @@ export class LeagueGame {
    */
   lineUp(you: YourSnap, layersFor: LayersFor = () => []): YourLineup | PeekedStep | Refused | null {
     const clock = this.clockOv();
-    const ov: SnapOverride = { team: this.seat, ...(clock ?? {}) };
+    const ov: SnapOverride = { ...clock };
     this.asked = null;
     const first = this.tryPeek(ov);
     if (!first || isRefused(first) || first.kind !== 'snap') return first;
@@ -492,7 +497,7 @@ export class LeagueGame {
   /** Take the step of your kick, struck under `layers` (your press). Null: the step wasn't a kick after all. */
   kickYours(layers: readonly DeepPartial<LayeredConfig>[]): LeagueKick | null {
     const before = this.view().series.drive.offense;
-    const r = this.took(this.run.step({ team: this.seat, ...(this.clockOv() ?? {}), kick: layers }), before);
+    const r = this.took(this.run.step({ ...this.clockOv(), kick: layers }), before);
     return this.kickOf(r);
   }
 

@@ -11,8 +11,10 @@ import type { DefenseDesign } from '../../src/league/adapt/defense_design';
 import { kickersOf } from '../../src/franchise';
 import { filmMemo, playEdges } from '../../src/league/adapt/ingame';
 import { CHECK_DECISION, DEFAULT_LINE_CHECK_CONFIG, callsBehind, checkTo, lookValues, shownLook } from '../../src/league/adapt/line';
-import { DEFAULT_LATE_CONFIG, lateFactors, lateKick, lateMode, lateNoPunt, lateSnapSeconds, lateView, lateWeights } from '../../src/league/adapt/late';
+import { clockForces, DEFAULT_LATE_CONFIG, lateFactors, lateKick, lateMode, lateNoPunt, latePlaysFirst, lateSnapSeconds, lateView, lateWeights } from '../../src/league/adapt/late';
 import { decisionKey, pickIndex } from '../../src/league/adapt/choose';
+import { FOURTH_DECISION } from '../../src/league/adapt/decisions';
+import { DEFAULT_INGAME_CONFIG } from '../../src/league/adapt/ingame';
 import { callOfKey, PLAY_KINDS } from '../../src/league/playlog';
 import { callProgram, playWeights, type TeamStaff } from '../../src/league/adapt/staff';
 import { freshWorld, leagueJobs, played, seasonedWorld } from './ingame_measure';
@@ -51,7 +53,7 @@ describe('the check: the chooser\'s own weights with the look in them, the first
     for (const u of draws) expect(checkTo(book, pickIndex(w0, u), w0, w0, u, better, any)).toBeNull();
   });
 
-  it('it leaves a call as often as the look took weight off it, for a play the look favours', () => {
+  it('when the look moves weight off the first plays in the book onto the rest (runs halved, passes up), a call is left as often as weight left it', () => {
     // The look halves the runs and gives it to the passes.
     const w1 = [0.1, 0.15, 0.45, 0.3];
     let left = 0, runs = 0;
@@ -188,6 +190,21 @@ describe('a league game with the checks on', () => {
     expect(JSON.stringify(live.finish())).toBe(straight);
   });
 
+  it('the check follows the in-game read\'s switch: with the reads off it uses the season film alone and no film of the game is kept; on, this game\'s calls are counted in', () => {
+    const off = adaptive(true), a = played(off).result;
+    expect(off.view().reads).toBeNull();
+    expect(off.view().film).toEqual([[], []]);
+    expect(off.view().checks![0][0] + off.view().checks![1][0]).toBeGreaterThan(0);
+    // The same staffs with the reads on keep the game's film and blend it into what they expect behind a look.
+    const on = adaptiveWith({ ...checksGame(true, false, 240), ingame: { ...DEFAULT_INGAME_CONFIG, enabled: true } }), b = played(on).result;
+    expect(on.view().film[0].length + on.view().film[1].length).toBeGreaterThan(0);
+    expect(JSON.stringify(b)).not.toBe(JSON.stringify(a));
+    // And the reads on with the checks off keep the same film as before: the check adds none of its own.
+    const reads = adaptiveWith({ ...checksGame(false, false, 240), ingame: { ...DEFAULT_INGAME_CONFIG, enabled: true } });
+    played(reads);
+    expect(reads.view().film[0].length + reads.view().film[1].length).toBeGreaterThan(0);
+  });
+
   it('each check is on the game\'s row (the snap, the play first called, the look shown), counted in the view and on the tape', () => {
     const run = adaptive(true), r = played(run).result, wh = r.log!, checks = wh.games[0]!.checks!;
     expect(checks.length).toBeGreaterThan(0);
@@ -213,7 +230,7 @@ describe('a league game with the checks on', () => {
     const tuned = checksGame(true, true, 240, { chance: 0.5 });
     const first = played(adaptiveWith(tuned)).result, row = first.log!.games[0]!;
     expect(row.lineCheck).toEqual({ ...DEFAULT_LINE_CHECK_CONFIG, enabled: true, chance: 0.5 });
-    expect(row.late).toEqual({ enabled: true });
+    expect(row.late).toEqual({ ...DEFAULT_LATE_CONFIG, enabled: true });
     expect(JSON.stringify(first)).not.toBe(JSON.stringify(played(adaptive(true, true)).result));
     const again = startGame(w.franchise, row.home, row.away, row.seed, { config: { ...checksGame(false, false), engine: deepMerge(row.engine[0] as GameConfig, row.engine[1] as GameConfig), lineCheck: row.lineCheck!, late: row.late! }, log: true, staffs: staffsOf(c, row.home, row.away)!, ep: c.ep });
     expect(JSON.stringify(played(again).result)).toBe(JSON.stringify(first));
@@ -336,6 +353,24 @@ describe('the end of a half: the engine\'s own clock rules, for a league offense
     expect(lateKick(view(4, 8, 3, 2, 15), cfg, kicker, AO)).toBe(false);
   });
 
+  it('one more play before the kick: with a timeout, a down to spare and the seconds for a play and the kick; else the kick now', () => {
+    const need = AO.twoMinute.playSeconds + DEFAULT_LATE_CONFIG.playFirst.kickSeconds, L = DEFAULT_LATE_CONFIG;
+    expect(need).toBeLessThanOrEqual(AO.endOfHalf.kickWithinSeconds);
+    const g = at(2, need, 0, 1, 20), v = lateView(g.series, g.clock, cfg);
+    expect(v.clock!.timeouts).toBeGreaterThan(0);
+    expect(latePlaysFirst(v, false, L, AO)).toBe(true);
+    expect(latePlaysFirst(v, true, L, AO)).toBe(false);
+    const short = at(2, need - 1, 0, 1, 20);
+    expect(latePlaysFirst(lateView(short.series, short.clock, cfg), false, L, AO)).toBe(false);
+    const none = lateView(g.series, { ...g.clock, timeouts: [0, 3] }, cfg);
+    expect(latePlaysFirst(none, false, L, AO)).toBe(false);
+    expect(latePlaysFirst(v, false, { playFirst: { kickSeconds: 100 } }, AO)).toBe(false);
+  });
+
+  it('the clock forces a last play and a lead\'s run (kept off the play film); a drill\'s play is the caller\'s own', () => {
+    expect([clockForces('lastPlay'), clockForces('milk'), clockForces('twoMinute'), clockForces(null)]).toEqual([true, true, false, false]);
+  });
+
   it('behind with the game about to end: no punt', () => {
     expect(lateNoPunt(view(4, 50, -3, 4), AO)).toBe(true);
     expect(lateNoPunt(view(4, 50, 3, 4), AO)).toBe(false);
@@ -364,15 +399,43 @@ describe('the end of a half: the engine\'s own clock rules, for a league offense
 
   describe('in league games', () => {
     const { ctx, jobs } = leagueJobs(true, 2), std = leagueJobs(false, 1);
-    const scan = (late: boolean, world: typeof ctx, job: (typeof jobs)[number]): { early: number; missed: number; punts: number } => {
-      const run = startGameOf(world, job, checksGame(false, late, 300)), v0 = run.view(), out = { early: 0, missed: 0, punts: 0 };
+    type Scan = { early: number; missed: number; punts: number; first: number; firstKicked: number; stopped: number; leadPunts: number; forced: number; drill: number };
+    const scan = (late: boolean, world: typeof ctx, job: (typeof jobs)[number], game: GameSimConfig = checksGame(false, late, 300)): Scan => {
+      const run = startGameOf(world, job, game), v0 = run.view(), AO = v0.config.next.ao, L = game.late!, out: Scan = { early: 0, missed: 0, punts: 0, first: 0, firstKicked: 0, stopped: 0, leadPunts: 0, forced: 0, drill: 0 };
+      const downs = v0.config.sport.series.downsPerSeries, half = Math.ceil(v0.config.clock.quarters / 2);
+      // The team that ran a play first, with a timeout to stop the clock for the kick.
+      let owed: number | null = null;
+      let fourthFilm = 0;
       for (;;) {
         const p = run.peek();
         if (!p) break;
         if (p.kind !== 'over') {
           const off = p.series.drive.offense, lv = lateView(p.series, p.clock, v0.config), kicker = kickersOf(run.view().lineups[off]).kicker;
           // A snap where the clock says kick, and a punt where it says never.
-          if (p.kind === 'snap' && lateKick(lv, v0.config, kicker, AO)) out.missed++;
+          const first = lateKick(lv, v0.config, kicker, AO) && latePlaysFirst(lv, p.series.drive.down >= downs, L, AO);
+          if (p.kind === 'snap' && lateKick(lv, v0.config, kicker, AO) && !first) out.missed++;
+          if (late && first) {
+            // A timeout and the seconds for a play and the kick: the play first, never the last play's deep shot alone, and the timeout is still its.
+            expect(p.kind).toBe('snap');
+            expect(lv.clock!.half).toBeGreaterThanOrEqual(AO.twoMinute.playSeconds + L.playFirst.kickSeconds);
+            expect(p.clock.timeouts[off]).toBeGreaterThan(0);
+            out.first++;
+          }
+          // A team about to punt is in no drill: before halftime it neither hurries nor spends a timeout unless the clock rule (behind, or level) would.
+          const now = run.view(), own = run.peek({ team: off });
+          // After the play its clock is stopped for the kick: if it still ran, in the same half and still in a drill, the timeout is called.
+          if (owed === now.series.drive.offense && now.clock.running && now.clock.phase !== 'final' && lateMode(lateView(now.series, now.clock, v0.config), AO) !== null && own?.kind !== 'kick') { expect(p.timeouts).toContain(owed); out.stopped++; }
+          if (owed === now.series.drive.offense && p.kind === 'kick' && p.call === 'fieldGoal') out.firstKicked++;
+          owed = late && first ? off : null;
+          if (late && p.kind === 'kick' && p.call === 'punt' && now.clock.quarter <= half && lateMode(lateView(now.series, now.clock, v0.config), AO) !== null) {
+            out.leadPunts++;
+            expect(JSON.stringify(p)).toBe(JSON.stringify(own));
+            if (now.series.score[off] > now.series.score[off === 0 ? 1 : 0]) expect(p.timeouts).not.toContain(off);
+          }
+          if (late && p.kind === 'snap' && clockForces(lateMode(lv, AO))) out.forced++;
+          if (late && p.kind === 'snap' && lateMode(lv, AO) === 'twoMinute') out.drill++;
+          // Fourth down's film: its staff's own decision only (the clock's kick and the clock's go are not on it).
+          if (late && p.series.drive.down >= downs && own && own.kind === p.kind && (p.kind !== 'kick' || (own.kind === 'kick' && own.call === p.call))) fourthFilm++;
           if (p.kind === 'kick' && p.call === 'punt' && lateNoPunt(lv, AO)) out.punts++;
           if (p.kind === 'kick' && p.call === 'fieldGoal' && p.series.drive.down < v0.config.sport.series.downsPerSeries) {
             out.early++;
@@ -383,9 +446,19 @@ describe('the end of a half: the engine\'s own clock rules, for a league offense
         }
         if (run.step().done) break;
       }
+      if (late) {
+        const v = run.view(), tape = run.finish().tape, sum = (o: Record<string, readonly number[]>): number => Object.values(o).reduce((a, l) => a + l[0]!, 0);
+        // The clock's forced plays (a last play, a lead's run) are counted, and are not on the film staffs learn plays from; the calls they met are.
+        const picks = v.clockPicks![0] + v.clockPicks![1];
+        expect(picks).toBe(out.forced);
+        expect(sum(tape.plays)).toBe(sum(tape.defense) - picks);
+        expect(sum(tape.sits)).toBe(sum(tape.defSits) - picks);
+        expect(sum(tape.matchups)).toBe(sum(tape.plays));
+        if (world === ctx) expect(sum(Object.fromEntries(Object.entries(tape.decisions ?? {}).filter(([k]) => k.startsWith(`${FOURTH_DECISION}@`))))).toBeLessThanOrEqual(fourthFilm);
+      } else expect(run.view().clockPicks).toBeNull();
       return out;
     };
-    const total = (late: boolean, world: typeof ctx, js: typeof jobs) => js.map((j) => scan(late, world, j)).reduce((a, b) => ({ early: a.early + b.early, missed: a.missed + b.missed, punts: a.punts + b.punts }));
+    const total = (late: boolean, world: typeof ctx, js: typeof jobs): Scan => js.map((j) => scan(late, world, j)).reduce((a, b) => Object.fromEntries(Object.keys(a).map((k) => [k, a[k as keyof Scan] + b[k as keyof Scan]])) as Scan);
 
     it('with seconds left in a half and a field goal in range the team kicks, on any down, and a team behind at the end never punts: adaptive and standard leagues alike', () => {
       const on = total(true, ctx, jobs), off = total(false, ctx, jobs);
@@ -393,12 +466,33 @@ describe('the end of a half: the engine\'s own clock rules, for a league offense
       expect(on.punts).toBe(0);
       expect(on.early).toBeGreaterThan(0);
       expect(off.early).toBe(0);
+      // The clock's plays are off the play film (checked game by game in `scan`); a drill's are its own and stay on it.
+      expect(on.forced).toBeGreaterThan(0);
+      expect(on.drill).toBeGreaterThan(0);
       expect(off.missed).toBeGreaterThan(0);
       const sOn = total(true, std.ctx, std.jobs), sOff = total(false, std.ctx, std.jobs);
       expect(sOn.missed).toBe(0);
       expect(sOn.punts).toBe(0);
       expect(sOff.early).toBe(0);
       expect(sOn.early + sOff.missed).toBeGreaterThan(0);
+      // Punts before halftime with the clock in a mode: each is the team's own step (no drill's hurry or timeout before it; checked in `scan`).
+      expect(on.leadPunts + sOn.leadPunts).toBeGreaterThan(0);
+    });
+
+    it('with a timeout and the seconds for a play and the kick, the offense plays first and stops the clock after it; with that turned off it kicks at once', () => {
+      // The engine's window for the kick widened (40 seconds) so the case comes up at all (a drill spends its timeouts early, so it is rare: once in
+      // these 12 games, and there the play left the clock stopped; the timeout after a play that leaves it running is asserted in `scan` when it happens).
+      const wide = { next: { ao: { endOfHalf: { kickWithinSeconds: 40 } } } };
+      const on = checksGame(false, true, 300, {}, wide), never: GameSimConfig = { ...on, late: { ...on.late!, playFirst: { kickSeconds: 1e9 } } };
+      const sum = (x: Scan[], k: keyof Scan): number => x.reduce((t, y) => t + y[k], 0);
+      const more = leagueJobs(true, 6).jobs;
+      const a = more.map((j) => scan(true, ctx, j, on)), b = jobs.map((j) => scan(true, ctx, j, never));
+      expect(sum(a, 'first')).toBeGreaterThan(0);
+      expect(sum(a, 'firstKicked')).toBeGreaterThan(0);
+      expect(sum(a, 'missed')).toBe(0);
+      expect(sum(b, 'first')).toBe(0);
+      expect(sum(b, 'missed')).toBe(0);
+      expect(sum(b, 'early')).toBeGreaterThan(0);
     });
 
     it('a team ahead late runs the ball and one behind throws it: more than with the switch off', () => {
@@ -412,7 +506,7 @@ describe('the end of a half: the engine\'s own clock rules, for a league offense
         const a = played(startGameOf(world, j, checksGame(false, true, 300))).result;
         expect(JSON.stringify(a)).toBe(JSON.stringify(played(startGameOf(world, j, checksGame(false, true, 300))).result));
         expect(JSON.stringify(a)).not.toBe(JSON.stringify(played(startGameOf(world, j, checksGame(false, false, 300))).result));
-        expect(a.log!.games[0]!.late).toEqual({ enabled: true });
+        expect(a.log!.games[0]!.late).toEqual({ ...DEFAULT_LATE_CONFIG, enabled: true });
         replays(a.log!);
       }
     });

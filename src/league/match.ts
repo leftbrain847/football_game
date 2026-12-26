@@ -72,7 +72,7 @@ import { callCounter, callProgram, counterMemo, DEFAULT_CALLER_CONFIG, DEFAULT_F
 import { decisionKey, pickIndex } from './adapt/choose';
 import { DEFAULT_INGAME_CONFIG, SEEN_CALL, emptyFilm, emptyReads, filmMemo, mixNow, playEdges, playWeightsNow, shapeOfProgram, tendencyNow, type FilmMemo, type InGameFilm, type ReadCounts } from './adapt/ingame';
 import { CHECK_DECISION, DEFAULT_LINE_CHECK_CONFIG, callsBehind, checkTo, lookValues, shownLook } from './adapt/line';
-import { DEFAULT_LATE_CONFIG, lateFactors, lateHurries, lateKick, lateMode, lateNoPunt, lateSnapSeconds, lateView, lateWeights, type LateMode } from './adapt/late';
+import { clockForces, DEFAULT_LATE_CONFIG, lateFactors, lateHurries, lateKick, lateMode, lateNoPunt, latePlaysFirst, lateSnapSeconds, lateView, lateWeights, type LateMode } from './adapt/late';
 import { callFourth, callLateral, callTry, tryOptionsOf, DEFAULT_DECISIONS_CONFIG, FOURTH_DECISION, FOURTH_WP_DECISION, kickEpa, LATERAL_DECISION, TRY_DECISION } from './adapt/decisions';
 import { addWpSample, mergeWpSamples, wpKey, wpOf, type WpBin, type WpModel, type WpSpot } from './adapt/wp';
 import { familyOf } from './adapt/family';
@@ -524,6 +524,8 @@ export interface GameView {
    * the defense showed, and those it checked out of its call on. Null with the league's switch off, or no staffs.
    */
   checks: readonly [LineCounts, LineCounts] | null;
+  /** Snaps whose play the clock forced (a last play, a lead's clock-burning run; not a drill's) (./adapt/late.ts), by team (home, away): they are not on the play film. Null with the end of a half off. */
+  clockPicks: readonly [number, number] | null;
 }
 
 /** A team's looks at the line in a game: `[snaps its staff read the look on, snaps it checked on]`. */
@@ -704,15 +706,15 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
   const LC = cfgSim.lineCheck ?? DEFAULT_LINE_CHECK_CONFIG, LATE = cfgSim.late ?? DEFAULT_LATE_CONFIG;
   const AO = cfg.next.ao, checksOn = LC.enabled && !!o.staffs && AO.enabled, lateOn = LATE.enabled && AO.enabled;
   const lineCounts: [LineCounts, LineCounts] | null = checksOn ? [[0, 0], [0, 0]] : null;
-  // The film is kept for whoever reads it: the in-game reads, and a check's estimate of the calls this defense makes.
-  const keepFilm = !!reads || checksOn;
+  // Snaps whose play the clock picked (the end of a half), by team: kept off the play film (below).
+  const clockPicks: [number, number] | null = lateOn ? [0, 0] : null;
   const inSecondHalf = (c: GameClock): boolean => c.quarter > Math.ceil(cfg.clock.quarters / 2);
   // An honest alignment: how a call lines up when it is what it shows (the staff's knowledge of each call's look).
   const HONEST: DeepPartial<LayeredConfig> = { defense: { disguise: { rate: 0 } } };
   // The play log: written only when asked (it adds nothing to the game itself).
   const logW = o.log ? new LogWriter() : null;
   const tag = typeof o.log === 'object' ? o.log : {};
-  if (logW) logW.game({ seed, home, away, ...(tag.season !== undefined ? { season: tag.season } : {}), ...(tag.week !== undefined ? { week: tag.week } : {}), engine: [cfgSim.engine, o.engine ?? {}], ...(o.staffs ? { familiarity: fam } : {}), ...(adOn || aoOn ? { ingame: { ...IG } } : {}), ...(checksOn ? { lineCheck: { ...LC, from: [...LC.from], to: [...LC.to] } } : {}), ...(lateOn ? { late: { ...LATE } } : {}), schema: PLAY_LOG.schema, engineVersion: PLAY_LOG.engineVersion });
+  if (logW) logW.game({ seed, home, away, ...(tag.season !== undefined ? { season: tag.season } : {}), ...(tag.week !== undefined ? { week: tag.week } : {}), engine: [cfgSim.engine, o.engine ?? {}], ...(o.staffs ? { familiarity: fam } : {}), ...(adOn || aoOn ? { ingame: { ...IG } } : {}), ...(checksOn ? { lineCheck: { ...LC, from: [...LC.from], to: [...LC.to] } } : {}), ...(lateOn ? { late: { ...LATE, playFirst: { ...LATE.playFirst } } } : {}), schema: PLAY_LOG.schema, engineVersion: PLAY_LOG.engineVersion });
   /** One row of the log: the snap's inputs as built here (live ones as input rows), and what came of it. */
   const logRow = (r: { n: number; kind: number; offense: Team; raw: PlaySetup; layerSeed: number; playId: string; entry: BookEntry | null; dcall: DefenseCall; famV: number; extra?: string | null; onField: Record<string, LineupPlayer>; outcome: number; yards: number; epa: number; play: PlayState; events: readonly SimEvent[]; counted?: readonly SimEvent[]; tracker?: Tracker; inputs?: readonly TimedInput[] | null }): void => {
     if (!logW) return;
@@ -911,6 +913,14 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
   // A defense design is checked against the league's rules once per run (only teams that have one pay for it).
   const designChecked = new WeakMap<DefenseDesign, boolean>();
   const designAllowed = (d: DefenseDesign): boolean => { let ok = designChecked.get(d); if (ok === undefined) designChecked.set(d, ok = isDefenseLegal(d, base)); return ok; };
+  /** The team's own fourth-down call as the game stands (its staff's chooser, else the engine's chart): pure. */
+  const ownFourth = (sr: SeriesState, ck: GameClock, offense: Team, s: number): { call: FourthDownCall; staff: ReturnType<typeof callFourth> | null } => {
+    const ctx = callContext(ck, cfg);
+    if (!o.staffs) return { call: fourthDownCall(sr, cfg, ctx, {}, plans[offense]?.risk ?? 1), staff: null };
+    const t = ck.timeouts, wctx = o.wp ? { model: o.wp, ep, timeouts: [t[offense], t[offense === 0 ? 1 : 0]] as const } : undefined;
+    const f = callFourth(o.staffs[offense].staff, sr, cfg, ctx, s, DEFAULT_CALLER_CONFIG, DEFAULT_DECISIONS_CONFIG, wctx);
+    return { call: f.call, staff: f };
+  };
   const plan = (ov: SnapOverride | undefined) => {
     const used: OverrideField[] = [];
     const n1 = n + 1, s = snapSeed(seed, n1);
@@ -920,13 +930,16 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
     // The end of a half (./adapt/late.ts): an AI offense's clock mode before the gap (a team an override speaks for
     // keeps its own clock: the override's timeout and hurry, else the clock rule).
     const lateGap = lateOn && !(ov && ov.team === off0);
-    const mode0: LateMode | null = lateGap ? lateMode(lateView(series, c, cfg), AO) : null;
+    // On its last down, about to punt (its own call as the game stands, unless the clock forbids the punt): it is not
+    // driving, so no drill's hurry-up or timeouts for it; only the clock rule's (behind, or level).
+    const punting = lateGap && series.drive.down >= cfg.sport.series.downsPerSeries && ownFourth(series, c, off0, s).call === 'punt' && !lateNoPunt(lateView(series, c, cfg), AO);
+    const mode0: LateMode | null = lateGap && !punting ? lateMode(lateView(series, c, cfg), AO) : null;
     for (const team of [off0 === 0 ? 1 : 0, off0] as Team[]) {
       const own = ov && ov.team === team && ov.timeout !== undefined;
       // In a drill the offense stops a running clock while it has a timeout, ahead or not (the clock rule: only behind, or level).
       // Before halftime and not in one (backed up), it lets the clock go: it is not hurrying either (`lateSnapSeconds`).
       const drill = team === off0 && lateHurries(mode0) && c.phase !== 'final' && c.running && c.timeouts[team] > 0;
-      const rule = team === off0 && lateGap && !inSecondHalf(c) ? drill : aiWantsTimeout(series, c, team, cfg) || drill;
+      const rule = team === off0 && lateGap && !punting && !inSecondHalf(c) ? drill : aiWantsTimeout(series, c, team, cfg) || drill;
       // Applied when it decides something: a timeout called (one was left), or one the clock rule would have called kept.
       if (own && (ov.timeout! ? c.timeouts[team] > 0 : rule)) used.push('timeout');
       if (own ? ov.timeout! && c.timeouts[team] > 0 : rule) {
@@ -937,7 +950,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
     // The hurry-up is the offense's, and only `true` changes anything (`false` is the tempo rule).
     const hurry = !!ov && ov.team === off0 && ov.hurry === true;
     if (hurry) used.push('hurry');
-    const gap = beforeSnap(series, c, hurry ? hurrySnapSeconds(c, cfg) : lateGap ? lateSnapSeconds(series, c, mode0, inSecondHalf(c), cfg) : aiSnapSeconds(series, c, cfg), cfg);
+    const gap = beforeSnap(series, c, hurry ? hurrySnapSeconds(c, cfg) : lateGap && !punting ? lateSnapSeconds(series, c, mode0, inSecondHalf(c), cfg) : aiSnapSeconds(series, c, cfg), cfg);
     const head = { n: n1, s, gap, timeouts, used };
     if (gap.clock.phase === 'final') return { ...head, kind: 'over' as const };
     const sr = gap.series, ck = gap.clock;
@@ -948,13 +961,12 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
     // line waits for what came of it.
     let fourthKey: string | null = null, wpf: typeof wpFourth = null, call: FourthDownCall = 'go';
     if (sr.drive.down >= cfg.sport.series.downsPerSeries) {
-      if (o.staffs) {
-        const t = ck.timeouts, wctx = o.wp ? { model: o.wp, ep, timeouts: [t[offense], t[offense === 0 ? 1 : 0]] as const } : undefined;
-        const f = callFourth(o.staffs[offense].staff, sr, cfg, ctx, s, DEFAULT_CALLER_CONFIG, DEFAULT_DECISIONS_CONFIG, wctx);
-        call = mine?.fourth ?? f.call;
-        fourthKey = decisionKey(FOURTH_DECISION, f.sit, call);
-        if (f.view && o.wp) wpf = { key: decisionKey(FOURTH_WP_DECISION, f.sit, call), team: offense, before: f.view.before, model: o.wp };
-      } else call = mine?.fourth ?? fourthDownCall(sr, cfg, ctx, {}, plans[offense]?.risk ?? 1);
+      const f = ownFourth(sr, ck, offense, s);
+      call = mine?.fourth ?? f.call;
+      if (f.staff) {
+        fourthKey = decisionKey(FOURTH_DECISION, f.staff.sit, call);
+        if (f.staff.view && o.wp) wpf = { key: decisionKey(FOURTH_WP_DECISION, f.staff.sit, call), team: offense, before: f.staff.view.before, model: o.wp };
+      }
       if (mine?.fourth !== undefined) used.push('fourth');
     }
     if (theirs?.theirKick && call === 'go') { call = 'fieldGoal'; fourthKey = null; wpf = null; used.push('theirKick'); }
@@ -962,8 +974,16 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
     // seconds left, on any down, and no punt when behind with the game about to end. The clock's rule, not its staff's
     // decision, so none of its fourth-down film.
     const lateO = lateOn && !mine;
-    const lv = lateO ? lateView(sr, ck, cfg) : null, mode: LateMode | null = lv ? lateMode(lv, AO) : null;
-    if (lv && call === 'go' && lateKick(lv, cfg, kick[offense].kicker, AO)) { call = 'fieldGoal'; fourthKey = null; wpf = null; }
+    const lv = lateO ? lateView(sr, ck, cfg) : null;
+    let mode: LateMode | null = lv ? lateMode(lv, AO) : null;
+    // With a timeout and the seconds for one more play and then the kick (`LateConfig.playFirst`), it plays first: the
+    // drill's timeout stops the clock after it, and the kick comes then. The engine's rule alone kicks at once.
+    const playFirst = !!lv && latePlaysFirst(lv, sr.drive.down >= cfg.sport.series.downsPerSeries, LATE, AO);
+    if (lv && call === 'go' && lateKick(lv, cfg, kick[offense].kicker, AO)) {
+      if (!playFirst) { call = 'fieldGoal'; fourthKey = null; wpf = null; }
+      // A play to get closer, not the half's last: the drill's play, not the last play's deep shot.
+      else if (mode === 'lastPlay') mode = 'twoMinute';
+    }
     else if (lv && call === 'punt' && lateNoPunt(lv, AO)) { call = 'go'; fourthKey = null; wpf = null; }
     const fourth = { fourthKey, wpf };
     if (call !== 'go') return { ...head, kind: 'kick' as const, offense, call, fourth };
@@ -991,6 +1011,9 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
     // The look the offense's staff read at the line and what it did about it (null: it read none).
     let line: { look: string; from: string; to: string | null } | null = null;
     let personnelNow: ReturnType<typeof personnelOf> | null = null;
+    // The clock forced the play (a last play's deep shot, a run to burn the clock): not the caller's own choice. A
+    // two-minute drill's play is still its own (the clock leans on the mix; it does not pick the play).
+    let clockPicked = false;
     if (o.staffs) {
       const offS = o.staffs[offense], def = o.staffs[offense === 0 ? 1 : 0];
       let pcall = callProgram(offS.staff, sit, base, s * 13);
@@ -1014,6 +1037,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
         w0 = lateWeights(drawnFrom(), factors);
         const e = offS.staff.book[pickIndex(w0, u13)];
         if (e && e.program.id !== pcall.entry.program.id) pcall = programCall(offS.staff, e.program.id, s * 13);
+        clockPicked = clockForces(mode);
       }
       playId = pcall.entry.program.id;
       entry = pcall.entry;
@@ -1069,7 +1093,8 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
           if (plus < 0 || !(COVERAGE_TYPES as readonly string[]).includes(coverage) || !Number.isInteger(blitzers)) return null;
           return shownLook(createPlay(resolveConfig(base, called.layer, defenseLayer({ packageId: dcall.packageId, coverage, blitzers }), ...(flipLayer ? [flipLayer] : []), HONEST), setupNow), K);
         };
-        const q = callsBehind(look, tendencyNow(memo.calls, film[offense], SEEN_CALL, sk, IG) ?? memo.calls, lookOf);
+        // The calls it expects: its season film, with this game's calls counted in when its offense reads the game (the in-game read's own switch).
+        const q = callsBehind(look, (aoOn ? tendencyNow(memo.calls, film[offense], SEEN_CALL, sk, IG) : null) ?? memo.calls, lookOf);
         if (q) {
           const edges = playEdges(offS.staff, q, memo), book = offS.staff.book, i0 = book.indexOf(called.entry);
           // Film that says nothing of this look (a staff with none): nothing read, the call stands.
@@ -1103,7 +1128,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
         // The end of a half: the engine caller's own odds × what the clock makes of each play.
         const cb = callBase[offense]!, book = aoBook(cb.plays.entries, raw.distance, cb.offenseCaller, base.defenseCaller);
         const w = lateWeights(book.map((p) => p.prior), lateFactors(book, lv, mode, AO));
-        if (w.some((x) => x > 0)) playId = book[pickIndex(w, saltedUnit(s * 13, 2))]!.id;
+        if (w.some((x) => x > 0)) { playId = book[pickIndex(w, saltedUnit(s * 13, 2))]!.id; clockPicked = clockForces(mode); }
       }
       if (theirs?.theirPlay !== undefined) { playId = theirs.theirPlay; used.push('theirPlay'); }
       if (mine?.play !== undefined) { playId = mine.play; used.push('play'); }
@@ -1137,7 +1162,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
       );
     }
     const snapNow: PreparedSnap = { kind: 'scrimmage', n: n1, offense, config: pc, setup: p.setup, playId, defense: dcall, onField: p.onField, inputs: audible ? audibledInputs(simInputs(playId, audible.carrierId ?? carrierIdOf(entry?.program), motionsOf(entry?.program)), audible) : simInputs(playId, carrierIdOf(entry?.program), motionsOf(entry?.program)) };
-    return { ...head, kind: 'snap' as const, offense, fourth, raw, dcall, pc, playId, entry, pkgNote, latKey, flipK, side, designId, extra, personnel: p, snap: snapNow, audible, read, defTeam, line };
+    return { ...head, kind: 'snap' as const, offense, fourth, raw, dcall, pc, playId, entry, pkgNote, latKey, flipK, side, designId, extra, personnel: p, snap: snapNow, audible, read, defTeam, line, clockPicked };
   };
 
   const peek = (ov?: SnapOverride): PeekedStep | null => {
@@ -1197,6 +1222,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
       if (r.play !== null) { ro[0]++; if (r.play) ro[1]++; }
       if (r.call !== null) { rd[0]++; if (r.call) rd[1]++; }
     }
+    if (clockPicks && P.clockPicked) clockPicks[offense]++;
     if (lineCounts && P.line) { lineCounts[offense][0]++; if (P.line.to !== null) lineCounts[offense][1]++; }
     const team = offense === 0 ? home : away;
     const { setup, onField } = keep(P.personnel);
@@ -1226,12 +1252,15 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
       const line: TapeLine = [1, Math.round(last.yards) || 0, ok ? 1 : 0, last.outcome === 'touchdown' ? 1 : 0, to, tapeEpa(epa)];
       const sk = situationOf(d, base), dk = `${dcall.coverage}+${dcall.blitzers}`;
       pending.push([epKey(d, DEFAULT_EPA_CONFIG), offense]);
-      addTapeLine(tape.plays, playId, line);
+      // A play the clock picked (a last-play shot, a run to burn the clock) says little about the play: it stays off the
+      // film staffs learn plays from (the play, its situation, its matchup, the team's mix). The call it met is still filmed.
+      const ownPick = !P.clockPicked;
+      if (ownPick) addTapeLine(tape.plays, playId, line);
       addTapeLine(tape.defense, dk, line);
-      addTapeLine(tape.matchups, `${dk}|${playId}`, line);
-      addTapeLine(tape.sits, `${playId}@${sk}`, line);
+      if (ownPick) addTapeLine(tape.matchups, `${dk}|${playId}`, line);
+      if (ownPick) addTapeLine(tape.sits, `${playId}@${sk}`, line);
       addTapeLine(tape.defSits, `${dk}@${sk}`, line);
-      addTapeLine((tape.teams[team] ??= {}), playId, line);
+      if (ownPick) addTapeLine((tape.teams[team] ??= {}), playId, line);
       if (o.staffs) {
         const dec = (tape.decisions ??= {});
         if (fourthKey) addTapeLine(dec, fourthKey, line);
@@ -1257,7 +1286,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
         if (who) (learned ??= {})[who.id] = addTendency(learned[who.id], decision, option, 1, tapeEpa(creditOf(decision, epa)));
       }
       // The game's own film (./adapt/ingame.ts): the situation, the play run and the call it met, whoever called them.
-      if (keepFilm) film[offense].push([situationOf(d, base), playId, callKey(dcall)]);
+      if (reads) film[offense].push([situationOf(d, base), playId, callKey(dcall)]);
       if (logW) {
         logRow({ n, kind: 0, offense, raw, layerSeed: entry ? ((s * 13) ^ 0x2545f491) >>> 0 : 0, playId, entry, dcall, famV: famOf(o.staffs?.[offense === 0 ? 1 : 0].staff, playId), extra, onField, outcome: outcomeCode(last.outcome), yards: last.yards, epa: tapeEpa(epa), play, events, counted, inputs, ...(tracker ? { tracker } : {}) });
         // A check goes on the game's row by the snap's n: the play called, the look shown (the row holds the play run).
@@ -1359,7 +1388,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
     view: (): GameView => Object.freeze({
       home, away, n, done, series, clock, score: Object.freeze([series.score[0], series.score[1]] as const), plays, box, injuries: Object.freeze([...injuries]), lineups: Object.freeze([lineups[0], lineups[1]] as const),
       resting: Object.freeze([resting[0], resting[1]] as const), log: logW ? logW.wh : null, base, config: cfg, staffs: o.staffs ?? null,
-      reads: reads ? frozenCopy(reads) : null, film: frozenCopy(film), checks: lineCounts ? frozenCopy(lineCounts) : null,
+      reads: reads ? frozenCopy(reads) : null, film: frozenCopy(film), checks: lineCounts ? frozenCopy(lineCounts) : null, clockPicks: clockPicks ? frozenCopy(clockPicks) : null,
     }),
     step: (ov?: SnapOverride): StepResult => {
       const g = live(ov);
