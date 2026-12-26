@@ -23,6 +23,7 @@ import {
   type ReceiverSlot,
   type Waypoint,
 } from '../../../engine/src';
+import { PB_PLAYS, PB_RUNS, type PbPlayDef } from '../../../engine/src/config/next/pb';
 import { seeded } from '../../teams';
 import { gauss } from '../../franchise/generate';
 
@@ -95,6 +96,22 @@ export interface RunGene {
   carrierSpot?: number;
 }
 
+/**
+ * A new play (the engine's `next.pb`: read option, RPO, jet sweep, end-around, reverse, screens, the play-action shot).
+ * The program is the engine's own entry: its option, receiver carry, screen or shot is taken from `PB_PLAYS` as it is,
+ * so nothing about how the play works is written twice. What the staff owns is the rest of the program: who is on the
+ * field, the side of a run, the other receivers' routes, and (a receiver carry) which man takes it.
+ */
+export interface ConceptGene {
+  /** The engine's entry this play is (its id in `PB_PLAYS`: `readOption`, `jetSweep`, `rbScreen` …). */
+  play: string;
+  /** A receiver carry by another man: his slot, in place of the entry's. */
+  slot?: ReceiverSlot;
+}
+
+/** The engine's entry a program's concept names, or undefined (no concept, or one this engine doesn't know). */
+export const conceptEntry = (p: Pick<PlayProgram, 'concept'> | null | undefined): PbPlayDef | undefined => (p?.concept ? PB_PLAYS.find((e) => e.id === p.concept!.play) : undefined);
+
 export interface PlayProgram {
   /** Unique in the league (`base.<id>` for the starting book; `<team>.<n>` for one a staff invented). */
   id: string;
@@ -103,6 +120,12 @@ export interface PlayProgram {
   formation: FormationGene;
   pass?: PassGene;
   run?: RunGene;
+  /**
+   * One of the engine's new plays (absent on every program before them: such a program compiles and plays exactly as it
+   * always has). `kind` stays what the call is: a run (read option, receiver carries) or a pass (RPO, screens, the shot).
+   * It only plays as one where the league's rules have New plays on (`next.pb.enabled`); elsewhere it is benched.
+   */
+  concept?: ConceptGene;
   /** Drawn up by the user in the play designer (ids `user.<n>`); absent for the league's own. */
   origin?: 'user';
 }
@@ -192,6 +215,15 @@ export function compileProgram(p: PlayProgram, mastery: number, seed: number, cf
   if (p.formation.line) formation['lineSpots'] = p.formation.line.spots.map((s) => ({ x: s.x, y: s.y }));
   // A named non-back carrier: let his role carry (`run.carrierRoles`); the engine's default is the back alone.
   const who = p.kind === 'run' && p.run?.carrierSpot !== undefined ? { carrierRoles: [...CARRIER_ROLES] } : {};
+  const entry = conceptEntry(p);
+  // A new play's layer: the engine's entry under this program's id, in the book and in `next.pb.entries` (where the
+  // engine looks its option, carry, screen or shot up), with the runs it names.
+  const withConcept = (def: PbPlayDef, rest: Record<string, unknown>): DeepPartial<LayeredConfig> =>
+    ({ formation, ...rest, run: { plays: [...RUN_LIBRARY, ...PB_RUNS], ...who }, plays: { entries: [def] }, next: { pb: { entries: [def] } } }) as DeepPartial<LayeredConfig>;
+  if (entry && entry.type === 'run' && p.kind === 'run' && p.run) {
+    const wide = entry.wide ? { wide: { ...entry.wide, slot: p.concept!.slot ?? entry.wide.slot } } : {};
+    return withConcept({ ...entry, ...wide, id: p.id, label: p.name, side: p.run.side }, {});
+  }
   const runs = { plays: RUN_LIBRARY, ...who };
   if (p.kind === 'run' && p.run) {
     const d = p.run.design, scheme = RUN_LIBRARY.find((r) => r.id === p.run!.runId);
@@ -219,6 +251,13 @@ export function compileProgram(p: PlayProgram, mastery: number, seed: number, cf
     routes.push(path(id, r));
   }
   const def: PassPlayDef = { id: p.id, label: p.name, type: 'pass', routes: ids, qbSlideId: g.qbSlideId, fake: g.fakeRunId ? { runId: g.fakeRunId } : null, depth: g.depth, reads: g.reads };
+  if (entry && entry.type === 'pass') {
+    // The engine's option, screen or shot on this program's own routes (a screen's man has his path, never a route).
+    const { option, optionRunId, screen, shot } = entry;
+    if (screen) delete ids[screen.target];
+    const own: PbPlayDef = { ...def, ...(option ? { option } : {}), ...(optionRunId ? { optionRunId } : {}), ...(screen ? { screen } : {}), ...(shot ? { shot } : {}) };
+    return withConcept(own, { routes: { entries: [...ROUTE_LIBRARY, ...routes.filter((r) => !screen || r.id !== `${p.id}#${screen.target}`)] } });
+  }
   if (g.perPlayer) {
     // Each man his own route (receiver `o<i+1>`); a man with none blocks, whatever his slot's route.
     const byId: Record<string, string | null> = {};

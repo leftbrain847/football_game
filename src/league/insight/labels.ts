@@ -18,6 +18,11 @@ const RUN_WORDS: Record<string, string> = {
   insideZone: 'Inside zone', outsideZone: 'Outside zone', power: 'Power', sweep: 'Sweep', toss: 'Toss', counter: 'Counter',
   draw: 'Draw', iso: 'Iso', trap: 'Trap', zone: 'Zone', gap: 'Gap', perimeter: 'Perimeter', qb: 'QB run', option: 'Option',
 };
+/** The engine's new plays (`PlayProgram.concept`; families `run:jet_sweep`, `pass:screen_back` …, adapt/family.ts). */
+const NEW_PLAY_WORDS: Record<string, string> = {
+  read_option: 'Read option', rpo: 'RPO', jet_sweep: 'Jet sweep', end_around: 'End-around', reverse: 'Reverse',
+  screen_back: 'Back screen', screen_bubble: 'Bubble screen', screen_tunnel: 'Tunnel screen', screen_tight_end: 'Tight end screen', shot: 'Play-action shot',
+};
 const KICK_WORDS: Record<string, string> = { kickoff: 'Kickoff', punt: 'Punt', fieldGoal: 'Field goal', extraPoint: 'Extra point' };
 
 /** "insideZone" → "Inside zone"; "pass" → "Pass". */
@@ -31,6 +36,7 @@ const engineLabel = new Map(DEFAULT_PLAYS.entries.map((p) => [p.id, p.label ?? w
 /** A concept family in words: "Slant · short · quick", "Power run", "Smash". */
 export function familyLabel(f: string): string {
   const [kind = '', rest = ''] = f.split(/:(.*)/s);
+  if ((kind === 'run' || kind === 'pass') && NEW_PLAY_WORDS[rest]) return NEW_PLAY_WORDS[rest]!;
   if (kind === 'run') return `${RUN_WORDS[rest] ?? words(rest)} run`;
   if (kind === 'pass') {
     const [route = 'none', depth, time] = rest.split('/');

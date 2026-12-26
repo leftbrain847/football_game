@@ -6,8 +6,9 @@
  * the line still has its seven. Pure; memoized by the program's content.
  */
 import { DEFAULT_FORMATION_RULES, DEFAULT_GAME_CONFIG, generateFormation, resolveConfig, slotsOf, type GameConfig, type PlayState, type ReceiverSlot } from '../../../../engine/src';
-import { compileProgram, type PlayProgram } from '../program';
+import { compileProgram, conceptEntry, type PlayProgram } from '../program';
 import { RUN_LIBRARY } from '../program';
+import { conceptLegal } from '../concept';
 import { motionVector } from './line_change';
 import { checkFormation, coveredOf, LEGALITY_GEOMETRY, onLine, ruleSetKey } from './rules';
 import type { FormationView, LegalRole, LinedUp, Violation } from './types';
@@ -45,7 +46,7 @@ const memo = new Map<string, FormationView>();
 
 /** The program lined up by the engine, as the rules read it. */
 export function viewOfProgram(p: PlayProgram, base: GameConfig = DEFAULT_GAME_CONFIG, cfg: ProgramViewConfig = PROGRAM_VIEW): FormationView {
-  const key = `${base.sport.field.widthYds}|${base.formation.lineSplitYds}|${JSON.stringify(p.formation)}|${p.kind}|${JSON.stringify(p.pass?.perPlayer?.map((r) => !!r) ?? Object.keys(p.pass?.routes ?? {}).sort())}|${JSON.stringify(p.pass?.linePlayer?.map((r) => !!r) ?? null)}|${p.run?.runId ?? ''}|${p.run?.carrierSpot ?? ''}`;
+  const key = `${base.sport.field.widthYds}|${base.formation.lineSplitYds}|${JSON.stringify(p.formation)}|${p.kind}|${JSON.stringify(p.pass?.perPlayer?.map((r) => !!r) ?? Object.keys(p.pass?.routes ?? {}).sort())}|${JSON.stringify(p.pass?.linePlayer?.map((r) => !!r) ?? null)}|${p.run?.runId ?? ''}|${p.run?.carrierSpot ?? ''}|${p.concept ? JSON.stringify(p.concept) : ''}`;
   const hit = memo.get(key);
   if (hit) return hit;
   const rc = resolveConfig(base, compileProgram(p, 1, 0));
@@ -54,7 +55,9 @@ export function viewOfProgram(p: PlayProgram, base: GameConfig = DEFAULT_GAME_CO
   const slots = slotsOf({ disks: spots.map((s) => ({ ...s, home: s.pos })) as unknown as PlayState['disks'], spotX: cx });
   const direct = p.kind === 'run' && !!RUN_LIBRARY.find((r) => r.id === p.run?.runId)?.directSnap;
   // The carrier: the man the program names (`carrierSpot`), else the first back.
-  const named = p.kind === 'run' && p.run?.carrierSpot !== undefined ? `o${p.run.carrierSpot + 1}` : undefined;
+  // A receiver carry (a new play, `concept`): the man in its slot carries, as the engine hands it to him.
+  const wide = p.kind === 'run' ? conceptEntry(p)?.wide : undefined, wideSlot = wide ? (p.concept!.slot ?? wide.slot) : undefined;
+  const named = p.kind === 'run' && p.run?.carrierSpot !== undefined ? `o${p.run.carrierSpot + 1}` : wideSlot ? Object.entries(slots).find(([, sl]) => sl === wideSlot)?.[0] : undefined;
   const carrier = named ?? spots.filter((s) => s.role === 'RB').sort((a, b) => Number(a.id.slice(1)) - Number(b.id.slice(1)))[0]?.id;
   const counts: Record<string, number> = {};
   const ols = spots.filter((s) => s.role === 'OL').sort((a, b) => Number(a.id.slice(1)) - Number(b.id.slice(1)));
@@ -109,10 +112,11 @@ const configKeys = new WeakMap<GameConfig, string>();
 /** Is a program legal under the league's set? Remembered per program object and rule set (staffs ask every snap). */
 export function programLegal(p: PlayProgram, base: GameConfig = DEFAULT_GAME_CONFIG): boolean {
   let k = configKeys.get(base);
-  if (k === undefined) { k = `${ruleSetKey(base.formationRules)}|${base.sport.field.widthYds}|${base.formation.lineSplitYds}`; configKeys.set(base, k); }
+  if (k === undefined) { k = `${ruleSetKey(base.formationRules)}|${base.sport.field.widthYds}|${base.formation.lineSplitYds}|${base.next.pb.enabled ? 1 : 0}`; configKeys.set(base, k); }
   let m = legalMemo.get(p);
   if (!m) { m = new Map(); legalMemo.set(p, m); }
   let v = m.get(k);
-  if (v === undefined) { v = programViolations(p, base).length === 0; m.set(k, v); }
+  // A new play (`PlayProgram.concept`) is legal only where the league has New plays on and can line it up.
+  if (v === undefined) { v = programViolations(p, base).length === 0 && conceptLegal(p, base); m.set(k, v); }
   return v;
 }
