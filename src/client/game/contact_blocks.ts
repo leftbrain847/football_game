@@ -30,6 +30,18 @@ const ease = (k: number) => {
   return x * x * (3 - 2 * x);
 };
 const offOf = (drawn: Root2, sim: Root2): Off => ({ x: drawn.x - sim.x, z: drawn.z - sim.z, h: wrap(drawn.heading - sim.heading) });
+/**
+ * A block man's root a frame on: at `to`, unless that is more than his own sim step (`simM`, m) and `slewMps` further from
+ * where he was drawn (`at`). The sim can move a blocked man a yard in a tick (a stiff-arm's shove, a block passed off),
+ * and the pair squared up about the two would swing both men there at once: he goes as far as that allows and closes the
+ * rest over the next frames.
+ */
+export function slewTo(at: Root2, to: Root2, simM: number, dtS: number, slewMps: number): Root2 {
+  const d = Math.hypot(to.x - at.x, to.z - at.z), most = simM + slewMps * dtS;
+  if (d <= most) return to;
+  const k = most / d;
+  return { x: at.x + (to.x - at.x) * k, z: at.z + (to.z - at.z) * k, heading: wrap(at.heading + wrap(to.heading - at.heading) * k) };
+}
 const onto = (sim: Root2, o: Off, k = 1): Root2 => ({ x: sim.x + o.x * k, z: sim.z + o.z * k, heading: wrap(sim.heading + o.h * k) });
 
 interface Lock {
@@ -47,6 +59,8 @@ interface Lock {
   at: Record<Who, Root2>;
   /** How the sim had them facing at the last frame. */
   faces: Record<Who, number>;
+  /** Where the sim had each at the last frame he was held (`slewTo`). */
+  was: Record<Who, { x: number; z: number }>;
   /** The midpoint of where the sim has them, and its smoothed pace (world m/s). */
   mid: { x: number; z: number };
   vel: { x: number; z: number } | null;
@@ -79,6 +93,8 @@ interface Helper {
   from: Off;
   t: number;
   at: Root2;
+  /** Where the sim had him at the last frame (`slewTo`). */
+  was: { x: number; z: number };
   /** What it takes to make the block his own if the first man leaves. */
   own: { c: Contact; make: Make; scale: { a: number; b: number } };
 }
@@ -155,7 +171,7 @@ export class Blocks {
       if (turned.has(c.aId)) this.take([c.aId], simWas);
       this.back.delete(c.aId);
       const [least, most] = cfg.helpRad;
-      this.helpers.push({ aId: c.aId, bId: c.bId, round: (round < 0 ? -1 : 1) * Math.min(most, Math.max(least, Math.abs(round))), from: { x: a.x - s.x, z: a.z - s.z, h }, t: 0, at: a, own: { c, make, scale } });
+      this.helpers.push({ aId: c.aId, bId: c.bId, round: (round < 0 ? -1 : 1) * Math.min(most, Math.max(least, Math.abs(round))), from: { x: a.x - s.x, z: a.z - s.z, h }, t: 0, at: a, was: { x: s.x, z: s.z }, own: { c, make, scale } });
       return;
     }
     const pairOf = (variant: Contact['variant'], A: Root2, B: Root2, k = scale) => make({ ...c, ...(variant ? { variant } : {}) }, A, B, k);
@@ -173,7 +189,7 @@ export class Blocks {
     this.locks.push({
       aId: c.aId, bId: c.bId, lock, drive: drive?.driveMps ? drive : null, bull: bull?.driveMps ? bull : null,
       make: (v, A, B) => pairOf(v, A, B),
-      t: 0, mode: 'lock', modeT: 0, from: { a: start(c.aId, a, sa), b: start(c.bId, b, sb) }, at: { a, b }, faces: { a: a.heading, b: b.heading },
+      t: 0, mode: 'lock', modeT: 0, from: { a: start(c.aId, a, sa), b: start(c.bId, b, sb) }, at: { a, b }, faces: { a: a.heading, b: b.heading }, was: { a: { x: sa.x, z: sa.z }, b: { x: sb.x, z: sb.z } },
       mid: { x: (sa.x + sb.x) / 2, z: (sa.z + sb.z) / 2 }, vel: null, along: 0, stage: 'held', stageT: 0, got: null, off: null, shed: null, pancake: null, handsOn,
     });
   }
@@ -281,7 +297,8 @@ export class Blocks {
     const to = { x: b.x + cos * al.x + sin * al.z, z: b.z - sin * al.x + cos * al.z, heading: wrap(yaw + al.yaw) };
     const w = ease(h.t / Math.max(T.lockEaseS, Math.hypot(h.from.x, h.from.z) / c.easeInMps, Math.hypot(to.x - s.x, to.z - s.z) / c.easeInMps));
     const off = offOf(to, s), f = h.from;
-    h.at = onto(s, { x: f.x + (off.x - f.x) * w, z: f.z + (off.z - f.z) * w, h: f.h + wrap(off.h - f.h) * w });
+    h.at = slewTo(h.at, onto(s, { x: f.x + (off.x - f.x) * w, z: f.z + (off.z - f.z) * w, h: f.h + wrap(off.h - f.h) * w }), Math.hypot(s.x - h.was.x, s.z - h.was.z), dtS, c.slewMps);
+    h.was = { x: s.x, z: s.z };
     const mps = Math.hypot(l.vel?.x ?? 0, l.vel?.z ?? 0), rate = pair.driveMps ? { rate: Math.min(c.rate[1], Math.max(c.rate[0], mps / pair.driveMps)) } : {};
     out.set(h.aId, { root: h.at, force: l.mode !== 'loose' && w > 0.5 ? { action: pair.action[l.mode === 'bull' ? 'b' : 'a'], ...rate } : null });
   }
@@ -317,8 +334,9 @@ export class Blocks {
     const rate = pair.driveMps ? Math.min(c.rate[1], Math.max(c.rate[0], mps / pair.driveMps)) : 1;
     for (const [id, s, who] of [[l.aId, sa, 'a'], [l.bId, sb, 'b']] as const) {
       const off = offOf(to[who], s), f = l.from[who];
-      const root = onto(s, { x: f.x + (off.x - f.x) * w, z: f.z + (off.z - f.z) * w, h: f.h + wrap(off.h - f.h) * w });
+      const root = slewTo(l.at[who], onto(s, { x: f.x + (off.x - f.x) * w, z: f.z + (off.z - f.z) * w, h: f.h + wrap(off.h - f.h) * w }), Math.hypot(s.x - l.was[who].x, s.z - l.was[who].z), dtS, c.slewMps);
       l.at[who] = root;
+      l.was[who] = { x: s.x, z: s.z };
       const action = l.mode === 'bull' ? pair.action[who === 'a' ? 'b' : 'a'] : pair.action[who];
       out.set(id, { root, force: l.mode !== 'loose' && (l.handsOn || w > 0.5) ? { action, ...(pair.driveMps ? { rate } : {}) } : null });
     }

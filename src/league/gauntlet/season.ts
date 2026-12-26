@@ -21,7 +21,8 @@ export interface SeasonStageGame { state: FranchiseState; cfg: LeagueSimConfig; 
 /** The league settings a season stage sims with (short games, few weeks, its playoff line). */
 export function seasonSimConfig(stage: Stage, cfg: GauntletConfig = DEFAULT_GAUNTLET, plans?: Record<TeamId, GamePlan>): LeagueSimConfig {
   const S = cfg.season, D = DEFAULT_LEAGUE_SIM_CONFIG;
-  const engine = deepMerge(deepMerge({ clock: { quarterSeconds: S.quarterSeconds } } as GameConfig, GAUNTLET_ENGINE as GameConfig), bendsLayer(stage.bends) as GameConfig);
+  // (Over the league's own layer, so a gauntlet season plays the Next gameplay features like every league game.)
+  const engine = deepMerge(deepMerge({ ...D.game.engine, clock: { quarterSeconds: S.quarterSeconds } } as GameConfig, GAUNTLET_ENGINE as GameConfig), bendsLayer(stage.bends) as GameConfig);
   return {
     ...D,
     game: { ...D.game, engine, ...(plans ? { plans } : {}) },

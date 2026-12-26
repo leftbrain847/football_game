@@ -283,12 +283,20 @@ export class Contacts {
     const out = new Map<string, Held>();
     const by = new Map(view.players.map((p) => [p.id, p]));
     const steps = this.pick.next?.enabled ? this.pick.next.steps : null, upFadeS = this.pick.next?.whistle.fadeS ?? 0;
+    // Lane AN: how far from his sim spot a beaten man may be drawn before he is let go: `leashM`, or less while the sim
+    // has him back at the carrier's heels (`StepsConfig.nearLeashM`), so he is nearly back if he tackles him again.
+    const ball = view.phase === 'live' && view.ball.status === 'held' && view.ball.carrierId ? by.get(view.ball.carrierId) : undefined;
+    const leashOf = (id: string, t: number): number => {
+      const p = by.get(id);
+      if (!steps || t < steps.nearFromS || !ball || !p || p.side === ball.side) return this.timing.leashM;
+      return Math.hypot(ball.pos.x - p.pos.x, ball.pos.y - p.pos.y) <= steps.nearYds && closingOf(p, ball) > -steps.nearLosingYps ? Math.min(this.timing.leashM, steps.nearLeashM) : this.timing.leashM;
+    };
+    for (const run of this.runs) run.t += dtS;
     this.runs = this.runs.filter((run) => {
-      run.t += dtS;
       if (run.pair.loop) return this.lock(run, by, sim, out);
       const placed = run.pair.place(run.t, run.start);
       if (run.track) {
-        const off = this.trackOf(run, run.c.holds === 'both' ? placed.b : sim.get(run.c.bId));
+        const off = this.trackOf(run, run.c.holds === 'both' ? placed.b : (this.pairedAt(run.c.bId, run) ?? sim.get(run.c.bId)));
         placed.a = { ...placed.a, x: placed.a.x + off.x, z: placed.a.z + off.z };
         // Once the hands land his offset is fixed: where he lies (and gets up from) moves with it.
         if (run.t >= run.track.untilS && !run.track.done) {
@@ -298,7 +306,7 @@ export class Contacts {
       }
       if (run.goal) {
         // Rides the fall: all of it in by `share` of the clip, none of it after.
-        const k = ease(run.t / Math.max(1e-6, this.timing.goalLine.share * run.pair.duration));
+        const k = this.goalShare(run);
         placed.a = { ...placed.a, x: placed.a.x + run.goal.x * k, z: placed.a.z + run.goal.z * k };
         placed.b = { ...placed.b, x: placed.b.x + run.goal.x * k, z: placed.b.z + run.goal.z * k };
       }
@@ -324,7 +332,7 @@ export class Contacts {
         const tracking = m.who === 'a' && !!run.track && run.t < run.track.untilS;
         if (live && m.cutS === null && !run.pair.follow && !tracking) {
           const at = m.last ?? placed[m.who], now = stageOf(0).stage;
-          if ((now === 'pair' || now === 'down' || now === 'getup') && Math.hypot(at.x - s.x, at.z - s.z) > this.timing.leashM) m.cutS = run.t;
+          if ((now === 'pair' || now === 'down' || now === 'getup') && Math.hypot(at.x - s.x, at.z - s.z) > leashOf(m.id, run.t)) m.cutS = run.t;
         }
         const from = m.cutS !== null ? (m.last ?? placed[m.who]) : (m.rest ?? placed[m.who]);
         const releaseS = m.releaseS ?? releaseSeconds(Math.hypot(from.x - s.x, from.z - s.z), this.timing);
@@ -370,7 +378,7 @@ export class Contacts {
             return true;
         }
       });
-      const shift = run.goal ? ease(run.t / Math.max(1e-6, this.timing.goalLine.share * run.pair.duration)) : 0;
+      const shift = this.goalShare(run);
       if (run.extras.length) placeExtras(run.extras, run.t, { x: (run.goal?.x ?? 0) * shift, z: (run.goal?.z ?? 0) * shift }, dtS, this.pick.next!.maxMps, out);
       if (this.pick.next?.enabled && this.pick.next.whistle.enabled && run.c.holds === 'both' && run.t > run.pair.duration) placeUp(this.lying(run), run.t - Math.max(run.pair.duration, ...run.extras.map((e) => e.part.duration)), this.pick.next.whistle, out);
       return run.members.length > 0;
@@ -467,6 +475,23 @@ export class Contacts {
       if (r) men.push({ id: e.id, at: { x: r.x + g.x, z: r.z + g.z, heading: e.at.heading }, up: UP_FRONT.action, upS: UP_FRONT.s });
     }
     return men;
+  }
+
+  /** The share of a goal-line move (`Run.goal`) in by `t` s: it rides the fall, all of it in by `share` of the clip. */
+  private goalShare(run: Run): number {
+    return run.goal ? ease(run.t / Math.max(1e-6, this.timing.goalLine.share * run.pair.duration)) : 0;
+  }
+
+  /**
+   * Where another pair draws `id` as its b this frame (the carrier a tackle took a tick after `not`, a broken tackle
+   * still reaching for him, began): a tracked man keeps his place on the carrier as drawn, not on the sim's spot the
+   * tackle's skid has already left. Undefined when no other pair has him.
+   */
+  private pairedAt(id: string, not: Run): Root2 | undefined {
+    const o = this.runs.find((r) => r !== not && !r.pair.loop && r.c.bId === id && r.members.some((m) => m.who === 'b' && !m.back));
+    if (!o) return undefined;
+    const b = o.pair.place(o.t, o.start).b, k = this.goalShare(o);
+    return o.goal ? { ...b, x: b.x + o.goal.x * k, z: b.z + o.goal.z * k } : b;
   }
 
   /** How far b has run on from the pair's start until the hands land (or now, before): a keeps his place on him that far. */

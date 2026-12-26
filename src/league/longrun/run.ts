@@ -25,7 +25,7 @@ export const RUN_PRESETS: Record<RunPreset, PresetDef> = {
     league: { conferences: 1, divisionsPerConference: 2, teamsPerDivision: 4 },
     sim: {
       ...D,
-      game: { ...D.game, engine: { clock: { quarterSeconds: 60 } } },
+      game: { ...D.game, engine: { ...D.game.engine, clock: { quarterSeconds: 60 } } },
       calendar: { ...D.calendar, regularSeasonWeeks: 7 },
       schedule: { ...D.schedule, gamesPerSeason: 6, byeWindow: { first: 2, last: 6 } },
       playoffs: { ...D.playoffs, perConference: 4, byes: 0 },
