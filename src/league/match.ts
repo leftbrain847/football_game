@@ -526,6 +526,28 @@ export interface GameView {
   checks: readonly [LineCounts, LineCounts] | null;
   /** Snaps whose play the clock forced (a last play, a lead's clock-burning run; not a drill's) (./adapt/late.ts), by team (home, away): they are not on the play film. Null with the end of a half off. */
   clockPicks: readonly [number, number] | null;
+  /** The last scrimmage snap played (null before the first): what was called and what came of it. Read only; the game never reads it. */
+  snap: Readonly<SnapNote> | null;
+}
+
+/** A scrimmage snap as a screen or a tryout counts it (`GameView.snap`): the calls, its worth, and any house rule's ruling. */
+export interface SnapNote {
+  /** The step it was played on. */
+  n: number;
+  offense: Team;
+  playId: string;
+  /** The staff's program (an adaptive league), or null: the engine's own play `playId`. */
+  program: PlayProgram | null;
+  coverage: string;
+  blitzers: number;
+  outcome: string;
+  yards: number;
+  /** Expected points added, house-rule points included (as the tape has it, unrounded). */
+  epa: number;
+  /** The house rule that ruled on it (its index in `customRules.list`), or -1. */
+  houseRule: number;
+  /** What the house rules put on the scoreboard for it (`rulePoints`; 0 where the game doesn't count them). */
+  rulePoints: number;
 }
 
 /** A team's looks at the line in a game: `[snaps its staff read the look on, snaps it checked on]`. */
@@ -695,6 +717,8 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
   const IG = cfgSim.ingame ?? DEFAULT_INGAME_CONFIG;
   const adOn = IG.enabled && !!o.staffs && cfg.next.ad.enabled, aoOn = IG.enabled && !!o.staffs && cfg.next.ao.enabled;
   const film = emptyFilm(), reads = adOn || aoOn ? emptyReads() : null;
+  // The last scrimmage snap, for `GameView.snap` (written, never read here).
+  let snapNote: SnapNote | null = null;
   // What each staff's own film says, in the form the read uses (it does not change during a game): worked out when first read.
   const filmMemos: [FilmMemo | null, FilmMemo | null] = [null, null];
   const filmOf = (team: Team): FilmMemo => (filmMemos[team] ??= filmMemo(o.staffs![team].staff));
@@ -1251,6 +1275,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
       const nd = after.drive, epa = snapEpa(ep, d, last.outcome, { down: nd.down, distance: nd.distance, yardsToGoal: nd.yardsToGoal, sameOffense: nd.offense === offense }) + ruled;
       const line: TapeLine = [1, Math.round(last.yards) || 0, ok ? 1 : 0, last.outcome === 'touchdown' ? 1 : 0, to, tapeEpa(epa)];
       const sk = situationOf(d, base), dk = `${dcall.coverage}+${dcall.blitzers}`;
+      snapNote = { n, offense, playId, program: entry?.program ?? null, coverage: dcall.coverage, blitzers: dcall.blitzers, outcome: last.outcome, yards: last.yards, epa, houseRule: after.last?.houseRule ?? -1, rulePoints: ruled };
       pending.push([epKey(d, DEFAULT_EPA_CONFIG), offense]);
       // A play the clock picked (a last-play shot, a run to burn the clock) says little about the play: it stays off the
       // film staffs learn plays from (the play, its situation, its matchup, the team's mix). The call it met is still filmed.
@@ -1388,7 +1413,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
     view: (): GameView => Object.freeze({
       home, away, n, done, series, clock, score: Object.freeze([series.score[0], series.score[1]] as const), plays, box, injuries: Object.freeze([...injuries]), lineups: Object.freeze([lineups[0], lineups[1]] as const),
       resting: Object.freeze([resting[0], resting[1]] as const), log: logW ? logW.wh : null, base, config: cfg, staffs: o.staffs ?? null,
-      reads: reads ? frozenCopy(reads) : null, film: frozenCopy(film), checks: lineCounts ? frozenCopy(lineCounts) : null, clockPicks: clockPicks ? frozenCopy(clockPicks) : null,
+      reads: reads ? frozenCopy(reads) : null, film: frozenCopy(film), checks: lineCounts ? frozenCopy(lineCounts) : null, clockPicks: clockPicks ? frozenCopy(clockPicks) : null, snap: snapNote,
     }),
     step: (ov?: SnapOverride): StepResult => {
       const g = live(ov);
