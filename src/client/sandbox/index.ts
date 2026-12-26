@@ -20,6 +20,7 @@ import {
 } from '../../league/sandbox';
 import { addScoutingClass } from '../../league/offseason';
 import { tryRule, type TryItResult } from '../../league/sandbox/tryit';
+import { DEFAULT_TRY_RUN, startTryRun, type TryRunResult } from '../../league/sandbox/tryrun';
 import { filmPlayer } from '../league/playview';
 import '../league/league.css';
 import { conditionChip, outcomeChip } from './picker';
@@ -32,6 +33,7 @@ import { stayPut } from '../nav/keep';
 import { distEditor } from './boxplot';
 import { loadExhibition, loadExhibitionBook, saveExhibition, saveExhibitionBook } from './store';
 import { sandboxTabs, type SandboxTab } from './tabs';
+import { playTryRun, tryRunView } from './tryrun';
 import './sandbox.css';
 
 export type { SandboxTab } from './tabs';
@@ -75,7 +77,9 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
   let savedBook = JSON.stringify(book);
   let reshapeNow = false;
   let pos: Position = 'RB';
-  const tries = new Map<number, TryItResult>();
+  const tries = new Map<number, TryItResult | TryRunResult>();
+  /** Each rule's Try it size: the quick check (today's, the default) or a run of that many snaps with coaches who adapt. */
+  const trySizes = new Map<number, 'quick' | number>();
 
   /** The rules house rules will play under once applied: the league's rulebook, pending picks, then this draft. */
   const pending = () => pendingConfig((league ? leagueOf(ctx.state!())?.rules : undefined) ?? {}, book, draft);
@@ -268,7 +272,9 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
       problems.replaceChildren(...ps.map((p) => el('li', { text: p })), ...notes.map((p) => el('li', { className: 'sb-note', text: p })));
       sentence.textContent = customRuleWords(r);
     };
-    const changed = (redraw = false): void => { tries.delete(i); paintProblems(); edit(() => {}, redraw); };
+    /** Bumped when a running tryout of this rule should stop (the rule changed). A redraw drops the card, and its run with it. */
+    let tryTurn = 0;
+    const changed = (redraw = false): void => { tries.delete(i); tryTurn++; paintProblems(); edit(() => {}, redraw); };
     const chips = el('div', { className: 'sb-chips' });
     const paintChips = (): void => {
       const kids: Node[] = [el('span', { className: 'sb-word', text: 'When' })];
@@ -292,8 +298,9 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
     on.type = 'checkbox'; on.checked = !r.off;
     on.addEventListener('change', () => { if (on.checked) delete r.off; else r.off = true; changed(); });
     const result = el('div', { className: 'sb-try' });
-    const paintTry = (res: TryItResult | undefined): void => {
+    const paintTry = (res: TryItResult | TryRunResult | undefined): void => {
       if (!res) { result.replaceChildren(); return; }
+      if ('windows' in res) { result.replaceChildren(...tryRunView(res)); return; }
       const pct = Math.round((100 * res.fired) / Math.max(1, res.snaps));
       const kids: Node[] = [el('b', { className: 'sb-try-head', text: res.fired ? `Fired on ${res.fired} of ${res.snaps} snaps (${pct}%)` : `Didn’t fire in ${res.snaps} snaps` })];
       for (const w of res.raised) kids.push(el('p', { className: 'sb-try-raised', text: w }));
@@ -310,18 +317,38 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
     paintTry(tries.get(i));
     const tryBtn = button('Try it', () => {
       const seed = league ? ctx.state!().seed : 1;
+      const turn = ++tryTurn, size = trySizes.get(i) ?? 'quick';
       tryBtn.disabled = true;
-      result.replaceChildren(el('p', { className: 'sb-note', text: 'Playing snaps…' }));
-      requestAnimationFrame(() => {
-        const res = tryRule(r, draft, seed);
-        tries.set(i, res);
-        paintTry(res);
+      const note = el('p', { className: 'sb-note', text: 'Playing snaps…' });
+      note.setAttribute('role', 'status');
+      result.replaceChildren(note);
+      if (size === 'quick') {
+        requestAnimationFrame(() => {
+          const res = tryRule(r, draft, seed);
+          tries.set(i, res);
+          paintTry(res);
+          tryBtn.disabled = false;
+        });
+        return;
+      }
+      // A sized run: played a slice at a time, the page free in between; dropped if the rule changes or the card goes.
+      const alive = (): boolean => turn === tryTurn && result.isConnected;
+      void playTryRun(startTryRun(r, draft, seed, { size }), (n) => { note.textContent = `Playing snaps… ${n.toLocaleString('en-US')} of ${size.toLocaleString('en-US')}`; }, alive).then((res) => {
+        if (res && alive()) tries.set(i, res);
+        if (result.isConnected) paintTry(tries.get(i));
+        tryBtn.disabled = false;
+      }, (e: unknown) => {
+        if (result.isConnected) result.replaceChildren(el('p', { className: 'sb-note', text: `The tryout stopped: ${e instanceof Error ? e.message : String(e)}` }));
         tryBtn.disabled = false;
       });
     }, 'secondary');
+    const sizes = segmented<string>([
+      { id: 'quick', label: 'Quick', note: 'Every play in the book, about 50 to 150 snaps: how often it fires, and the first snap it fired on.' },
+      ...DEFAULT_TRY_RUN.sizes.map((n) => ({ id: String(n), label: n.toLocaleString('en-US'), note: `${n.toLocaleString('en-US')} snaps of games between coaches who adapt: how the calls and the scoring changed over the run.` })),
+    ], String(trySizes.get(i) ?? 'quick'), (id) => { trySizes.set(i, id === 'quick' ? 'quick' : Number(id)); }, 'Try it: how many snaps');
     // Focus goes to Add, not the next rule's Delete (Enter twice would delete two rules).
     const del = button('Delete', () => {
-      list.splice(i, 1); tries.clear(); edit(() => {}, true);
+      list.splice(i, 1); tries.clear(); trySizes.clear(); edit(() => {}, true);
       if (root.contains(document.activeElement)) root.querySelector<HTMLElement>('.sb-add')?.focus({ preventScroll: true });
     }, 'quiet');
     return el('article', { className: `sb-rule ds-card${r.off ? ' off' : ''}` }, [
@@ -329,6 +356,7 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
       chips,
       sentence,
       problems,
+      el('div', { className: 'sb-try-size' }, [el('span', { className: 'sb-word', text: 'Try it on' }), sizes]),
       el('div', { className: 'sb-rule-actions' }, [tryBtn, del]),
       result,
     ]);
