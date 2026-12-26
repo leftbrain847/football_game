@@ -5,6 +5,7 @@
  * points add to the body's in depth charts, moves, the draft and free agency.
  * `LONG=1` adds the league measurement: receivers made any height, heights on against off (`YEARS` seasons, default 4).
  */
+import './attributes_on';
 import { describe, expect, it } from 'vitest';
 import { type FranchiseState, type Player, type PlayerId, type TeamId } from '../../src/franchise';
 import { boardsFor, draftOf, startDraft, withHeightPrefs } from '../../src/franchise/draft';

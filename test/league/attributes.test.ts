@@ -5,6 +5,7 @@
  * evaluated list or has a written reason it is not a football attribute. And the regression really reads them: a
  * season in which height alone pays makes height worth points, on the chart, in a man's worth and on the board.
  */
+import './attributes_on';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_GAME_CONFIG, RATING_KEYS, type Body, type Ratings } from '../../engine/src';
 import { overall, type FranchiseState, type Player, type PlayerId } from '../../src/franchise';

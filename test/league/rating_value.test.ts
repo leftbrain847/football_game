@@ -10,7 +10,7 @@ import { overall, type FranchiseState, type PlayerId } from '../../src/franchise
 import { boardsFor, draftOf, startDraft, withRatingPrefs } from '../../src/franchise/draft';
 import { DEFAULT_USAGE_CONFIG, type UsageConfig } from '../../src/league/usage/config';
 import { usageScore } from '../../src/league/usage/depth';
-import { learnUsage, ratingFit, ratingStatsLength } from '../../src/league/usage/learn';
+import { evaluatedKeys, learnUsage, ratingFit, ratingStatsLength } from '../../src/league/usage/learn';
 import { usageModel } from '../../src/league/usage/model';
 import { emptyUsage, type UsageTape } from '../../src/league/usage/record';
 import { smallFranchise } from './fixtures';
@@ -55,7 +55,7 @@ describe('which ratings produce', () => {
   it('a season in which agile backs out-produce their overall makes agility worth points at back, and only there', () => {
     let u = learnUsage(undefined, filmPaying(f0, 'agility', 0.02), f0, f0, ON);
     u = learnUsage(u, filmPaying(f0, 'agility', 0.02), f0, f0, ON);
-    expect(u.ratings!.RB!.length).toBe(ratingStatsLength());
+    expect(u.ratings!.RB!.length).toBe(ratingStatsLength(evaluatedKeys().length));
     const m = usageModel(u, {}, ON), values = m.ratingValues('RB');
     expect(values[0]![0]).toBe('agility');
     expect(values[0]![1]).toBeGreaterThan(0);
@@ -103,8 +103,8 @@ describe('which ratings produce', () => {
     const u = learnUsage(undefined, filmPaying(f0, 'agility', 0.02), f0, f0, ON);
     const old = { ...u, ratings: { RB: u.ratings!.RB!.slice(0, -3) } };
     const next = learnUsage(old, filmPaying(f0, 'agility', 0.02), f0, f0, ON);
-    // The list is every evaluated attribute now (ratings and body measures, src/league/usage/attributes.ts).
-    expect(next.ratings!.RB!.length).toBe(ratingStatsLength());
+    // The list is whatever is evaluated: the ratings, and the body measures too when their switch is on (src/league/usage/attributes.ts).
+    expect(next.ratings!.RB!.length).toBe(ratingStatsLength(evaluatedKeys().length));
     expect(next.ratings!.RB![1]).toBe(u.ratings!.RB![1]);
   });
 });

@@ -84,8 +84,7 @@ const EXPECTED = {
   // across positions, rotation shares, position value, roster targets, worth by production) and rosters held full, on top
   // of the one chooser. Before: the one chooser (above). Before: run or pass learned from the film (above). Before: rush moves, tackle styles, releases (above). Before: touch or bullet, ball or man, the back's lane, laterals (above). Before: AI moves by their worth in points, QB scramble and pressure decisions; before, AI moves by their odds and players' decision records; before, the juke's lateral hop (above). Before: the shove at the hit, stiff-armed and spun men out 1.1 s, a trucked man out 2.4 s (above). Before: engine-run carriers' moves.
   // long (A3, see plays above): re-pinned with the same change; A1 re-pins it again to 0ccf3a28 (see plays above).
-  // long: every attribute evaluated (J, 2026-12-26, docs/decisions/every_attribute_evaluated.md): coaches read height and weight with the ratings. Ablation: both switches off returns 4d38c238….
-  long: '49d74e832ccb47dd4044ae5c73deab2d',
+  long: '4d38c23887063f59a0d46c20bdf3849d',
 };
 
 /** A 128-bit hash (four 32-bit multiply-xorshift lanes) over strings and float bits: plain code, no node APIs. */

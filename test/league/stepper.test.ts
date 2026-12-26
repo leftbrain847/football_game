@@ -22,7 +22,6 @@ import { fingerprint, parityGames, type ParityGame } from './stepper_fixtures';
  * And once more for jumping as a rating (J, 2026-12-25, docs/decisions/jumping.md): every result hash stands (no game changed); every log hash moved, because each player's ratings in the log have one more entry and the log carries the new `PLAY_LOG.engineVersion`.
  * And once more for Rules reach everyone switched on (J approved 2026-12-25, docs/decisions/rules_reach_everyone.md): the hurdle reads jumping, house-rule points count in a snap's value, the shared record and rating value are on. Results moved for standard 3, the xfl + house rule game and the five adaptive games; every log hash moved (the new `PLAY_LOG.engineVersion`).
  * And once more for the Next gameplay features in every league game (J, 2026-12-25, docs/decisions/next_gameplay.md): the one fixture on the league's default config (`standard full length`) plays a different game; every other result hash stands; every log hash moved with the engine version stamp.
- * And once more for every attribute evaluated (J, 2026-12-26, docs/decisions/every_attribute_evaluated.md): coaches read height and weight with the ratings and height in bins, so the five adaptive games play differently; the six standard ones stand.
  */
 const EXPECTED: Record<string, [string, string]> = {
   'standard 1': ['c50359002b8abae1:8104', '9fd7f15d7fa94b2b:32397'],
@@ -31,11 +30,11 @@ const EXPECTED: Record<string, [string, string]> = {
   'standard full length': ['3a129769c67be0c3:17146', 'd9a62b0def86d4d1:61436'],
   'standard overtime': ['2c6a53b3ba7210d0:10839', '6e4d66e05649d3c8:38797'],
   'standard xfl + house rule': ['96d7d413a07aa0eb:10378', '421646564b48fe46:38051'],
-  'adaptive 0': ['359a18f33eb4a6ae:12641', '666cab0fca3402d4:36636'],
-  'adaptive 1': ['0046f6c2adff9141:13311', '29c3109f387cbe4c:38827'],
-  'adaptive 2': ['b9927bfd17ab64a4:13851', '0ad05927ac76442d:40160'],
-  'adaptive 3': ['5e132cd96f68cdef:13706', '091efac7a7b55af0:38771'],
-  'adaptive injuries + rotation': ['856296fb262d58d1:22090', '96a1a4886a4d882c:59871'],
+  'adaptive 0': ['db6b6f21b70e5448:14271', '5cdbd05f5dcf6e4c:39848'],
+  'adaptive 1': ['b275cdcd9f57450d:14219', '47eecccb5ccea82b:41578'],
+  'adaptive 2': ['8132dd379de5785e:13300', 'e57ffa6a52e691f6:36631'],
+  'adaptive 3': ['1f426c8e64aa55fc:11804', '427721ce9afd1042:34146'],
+  'adaptive injuries + rotation': ['255b7f71b1b88ec8:18995', 'f67c5810666b2fa6:53850'],
 };
 
 const games = parityGames();

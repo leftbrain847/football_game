@@ -220,10 +220,10 @@ export const DEFAULT_USAGE_CONFIG: UsageConfig = {
   bodies: { priorSnaps: 600, pointsPerEpa: 60, maxPoints: 40, minSnaps: 150, binLb: 20, prefPoints: 80 },
   // The same trust in film as `bodies` (same prior, points and floor); 2-inch bins: a position's men span about 8 inches,
   // so a bin and its two half-counted neighbours hold most of a position, as a 20 lb weight bin does.
-  heights: { enabled: true, priorSnaps: 600, pointsPerEpa: 60, maxPoints: 40, minSnaps: 150, binIn: 2, prefPoints: 80, maxPref: 0.25 },
+  heights: { enabled: false, priorSnaps: 600, pointsPerEpa: 60, maxPoints: 40, minSnaps: 150, binIn: 2, prefPoints: 80, maxPref: 0.25 },
   // On since its fingerprint re-pin (2026-12-25). Ridge 150: a rating's spread at a position is about 8-12 points (variance near
   // 100), so a rating needs more than a position's worth of clean evidence before it is believed.
-  ratings: { enabled: true, measures: { enabled: true, sdPoints: 10 }, ridge: 150, priorPlayers: 30, minPlayers: 12, pointsPerEpa: 60, maxPoints: 10, prefPoints: 80, maxPref: 0.25 },
+  ratings: { enabled: true, measures: { enabled: false, sdPoints: 10 }, ridge: 150, priorPlayers: 30, minPlayers: 12, pointsPerEpa: 60, maxPoints: 10, prefPoints: 80, maxPref: 0.25 },
   moves: {
     slots: ['RB', 'RB2', 'X', 'Z', 'H', 'Y', 'Y2', 'LT', 'LG', 'C', 'RG', 'RT', 'LE', 'LDT', 'RDT', 'RE', 'WLB', 'MLB', 'SLB', 'CB1', 'CB2', 'NB', 'FS', 'SS'],
     margin: 2,
