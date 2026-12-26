@@ -5,7 +5,7 @@
  */
 import type { DiskParams } from '../../config/disk';
 import type { GameConfig, LayeredConfig, ResolvedConfig } from '../../config/game';
-import { SKIES, type NextWeatherConfig, type Sky, type SkyEffect } from '../../config/next/wx_weather';
+import { SKIES, type NextWeatherConfig, type Sky, type SkyEffect, type WeatherCause, type WeatherDid } from '../../config/next/wx_weather';
 import type { DeepPartial } from '../../math/merge';
 import { drawer } from '../../math/rng';
 
@@ -76,4 +76,22 @@ export function weatheredParams(p: DiskParams, config: ResolvedConfig): DiskPara
 export function wetBallFactor(config: ResolvedConfig): number {
   const w = effectOf(config);
   return w ? 1 + w.e.fumble * w.k : 1;
+}
+
+/** What the weather takes off every man's hands at the catch (0 when it does nothing): the term a dry catch has back. */
+export function handsLost(config: ResolvedConfig): number {
+  const w = effectOf(config);
+  return w ? w.e.hands * w.k : 0;
+}
+
+/**
+ * The mark for a play this weather decided (`PlayResult.weather`), or undefined with no weather in force: a clear day,
+ * or the slot off, never blames the sky. The caller has already counted that the weather's share was what decided it.
+ * Only ever read for words: nothing in the simulation looks at it.
+ */
+export function weatherDid(config: ResolvedConfig, cause: WeatherCause): WeatherDid | undefined {
+  const X = config.next?.wx;
+  if (!effectOf(config) || !X) return undefined;
+  const wind = cause === 'wind' ? config.qb.wind?.speedYdsPerS : undefined;
+  return { cause, sky: X.weather.sky, ...(wind !== undefined ? { windYdsPerS: wind } : {}) };
 }

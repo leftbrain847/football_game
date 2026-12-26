@@ -5,6 +5,19 @@
 export const SKIES = ['clear', 'rain', 'snow', 'wind', 'heat'] as const;
 export type Sky = (typeof SKIES)[number];
 
+/**
+ * What the weather decided on a play, when it did: `hands` a catch the same roll makes with dry hands, `grip` a fumble
+ * the same roll holds on to with a dry ball, `wind` a throw that lands in its man's reach in still air and out of it in
+ * this wind. Counted at the roll, never guessed; absent on a clear day and whenever the weather's share changed nothing.
+ */
+export type WeatherCause = 'hands' | 'grip' | 'wind';
+export interface WeatherDid {
+  cause: WeatherCause;
+  sky: Sky;
+  /** `wind` only: how hard it blew, yd/s. */
+  windYdsPerS?: number;
+}
+
 /** What one kind of sky does at full strength. */
 export interface SkyEffect {
   /** Footing: shares of acceleration, turning and top speed lost. */

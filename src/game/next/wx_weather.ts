@@ -3,6 +3,7 @@
  * game's seed, its words, and where every drop or flake is at a moment. Pure: the screen passes the time in.
  */
 import type { DeepPartial, GameConfig, LayeredConfig } from '../../../engine/src';
+import type { WeatherDid } from '../../../engine/src/config/next/wx_weather';
 import { CLEAR_SKY, gameSky, weatherLayer, type GameSky } from '../../../engine/src/sim/next/wx_weather';
 
 export type { GameSky };
@@ -30,21 +31,46 @@ export const WEATHER_WORDS = {
     wind: 'Windy: long throws drift',
     heat: 'Hot day: sweaty hands',
   },
+  /** The sky in a word or two: the line over the picker once the drive's first hike has had the full one. */
+  short: { clear: '', rain: 'Rain', snow: 'Snow', wind: 'Windy', heat: 'Hot day' },
   // Clockwise from downfield, a quarter turn each.
   wind: ['with the throw', 'left to right', 'into the throw', 'right to left'],
+  /**
+   * What the weather did to a play, in its result's words, only when the engine counted that it decided it
+   * (`PlayResult.weather`): a catch the same roll makes with dry hands, a fumble the same roll holds on to with a dry
+   * ball, a throw that lands in its man's reach in still air. An empty string says nothing.
+   */
+  did: {
+    hands: { clear: '', rain: 'Dropped: wet ball', snow: 'Dropped: wet ball', wind: '', heat: 'Dropped: sweaty hands' },
+    grip: { clear: '', rain: 'Wet ball slipped out', snow: 'Wet ball slipped out', wind: '', heat: 'Sweaty hands lost it' },
+    wind: 'Throw drifted in the wind',
+  },
 } as const;
+
+/**
+ * The weather's part in a play's result, in a few words ("Dropped: wet ball"), or '' when it had none: no mark from the
+ * engine (a clear day, or the weather's share did not decide the roll), or a wind under the breeze worth a word
+ * (`sayWindMph`, the same line the picker's words use).
+ */
+export function weatherBlurb(did: WeatherDid | undefined): string {
+  if (!did || did.sky === 'clear') return '';
+  const W = WEATHER_WORDS;
+  if (did.cause === 'wind') return Math.round((did.windYdsPerS ?? 0) * W.mphPerYdS) >= W.sayWindMph ? W.did.wind : '';
+  return W.did[did.cause][did.sky];
+}
 
 /**
  * The weather in one line for a snap by team `offense` ("Rain: wet ball, slippery cuts"; "Windy: long throws drift ·
  * 19 mph into the throw"). Directions are the passer's. Empty on a clear day. The wind is the weather's own: a league
- * whose rules set theirs keeps it, so nothing is said of it here.
+ * whose rules set theirs keeps it, so nothing is said of it here. `short`: the sky in a word ("Rain"; "Windy · 19 mph
+ * into the throw"), for every snap after the drive's first.
  */
-export function skyWords(sky: GameSky, offense: 0 | 1, base: GameConfig): string {
+export function skyWords(sky: GameSky, offense: 0 | 1, base: GameConfig, short = false): string {
   if (sky.sky === 'clear') return '';
-  const W = WEATHER_WORDS, mph = base.qb.wind ? 0 : Math.round(base.next.wx.weather.effects[sky.sky].windYdsPerS * sky.strength * W.mphPerYdS);
-  if (mph < W.sayWindMph) return W.sky[sky.sky];
+  const W = WEATHER_WORDS, said = (short ? W.short : W.sky)[sky.sky], mph = base.qb.wind ? 0 : Math.round(base.next.wx.weather.effects[sky.sky].windYdsPerS * sky.strength * W.mphPerYdS);
+  if (mph < W.sayWindMph) return said;
   const deg = (sky.towardDeg + (offense === 1 ? 180 : 0)) % 360;
-  return `${W.sky[sky.sky]} · ${mph} mph ${W.wind[Math.round(deg / 90) % 4]}`;
+  return `${said} · ${mph} mph ${W.wind[Math.round(deg / 90) % 4]}`;
 }
 
 /** How rain and snow look, by depth: the far layer first (small, faint, slow), so the near one passes in front. */
