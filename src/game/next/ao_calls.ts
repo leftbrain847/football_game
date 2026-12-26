@@ -3,10 +3,13 @@
  * game's own log by the engine's game-long caller (engine/src/sim/next/ao_caller.ts). It reads finished snaps only:
  * your call for the snap to come is not an argument here, so it cannot be used.
  */
-import { aoBite, aoBook, aoCall, aoChecks, aoLook, aoMode, aoSeedAgain, aoMen, createPlay, secondsLeftInGame, secondsLeftInHalf, resolveConfig, type AoDecision, type AoMan, type AoPlay, type AoSnap, type AoView, type CoverageType, type DeepPartial, type GameConfig, type LayeredConfig, type SeriesState, type GameClock, type PlaySetup, type PlayState, type ResolvedConfig, type Team, aoKickNow, aoNoPunt, callContext, fieldGoalDistance, fourthDownCall, kickChance, type Kicker } from '../../../engine/src';
+import { aoBite, aoBook, aoCall, aoChecks, aoLook, aoMode, aoSeedAgain, createPlay, resolveConfig, type AoDecision, type AoMan, type AoPlay, type AoSnap, type AoView, type CoverageType, type DeepPartial, type GameConfig, type LayeredConfig, type SeriesState, type GameClock, type PlayState, type Team, aoKickNow, aoNoPunt, callContext, fieldGoalDistance, fourthDownCall, kickChance, type Kicker } from '../../../engine/src';
 import type { NextAoConfig } from '../../../engine/src/config/next/ao';
-import { compileProgram, type PlayProgram } from '../../league/adapt/program';
-import { DEFAULT_CALLER_CONFIG, playWeights, type TeamStaff } from '../../league/adapt/staff';
+import { compileProgram } from '../../league/adapt/program';
+import { DEFAULT_CALLER_CONFIG, type TeamStaff } from '../../league/adapt/staff';
+// The pure parts live with the league, whose own games read the game in front of them too (docs/decisions/in_game_reads.md).
+import { aoViewOf, biteLayerOf, menOf, shapeOfEngine, shapeOfProgram, staffBook } from '../../league/adapt/ingame';
+export { menOf, shapeOfProgram, staffBook };
 import { callOfKey, COL, isKickRow, PLAY_KINDS, SLOTS, type DimProgram, type Warehouse } from '../../league/playlog';
 import type { GameView, PeekedStep } from '../../league/match';
 import { staffPlay, situationOfGame, type LiveStaff } from '../staff_calls';
@@ -18,20 +21,9 @@ import { NEXT_AO } from './ao';
 /** The feature's numbers, as its layer sets them on a game's config. */
 export const aoConfig = (base: GameConfig): NextAoConfig => resolveConfig(base, NEXT_AO.layer).next.ao;
 
-type Shape = Pick<AoPlay, 'id' | 'key' | 'kind' | 'depth' | 'reads'>;
+type Shape = ReturnType<typeof shapeOfProgram>;
 
-/** A book program as the caller knows it: the standard play it is, else the nearest one by its run, or its fake. */
-export function shapeOfProgram(p: PlayProgram): Shape {
-  const own = p.id.startsWith('base.') ? p.id.slice('base.'.length) : null;
-  if (p.kind === 'run') return { id: p.id, key: own ?? p.run?.runId ?? '', kind: 'run' };
-  return { id: p.id, key: own ?? (p.pass?.fakeRunId ? 'paBoot' : ''), kind: 'pass', depth: p.pass?.depth ?? 'medium', ...(p.pass ? { reads: p.pass.reads } : {}) };
-}
-
-function shapeOf(p: DimProgram, base: GameConfig): Shape | null {
-  if (p.kind === 'program') return shapeOfProgram(p.program);
-  const e = base.plays.entries.find((x) => x.id === p.id);
-  return e ? { id: e.id, key: e.id, kind: e.type, ...(e.type === 'pass' ? { depth: e.depth ?? 'medium' } : {}) } : null;
-}
+const shapeOf = (p: DimProgram, base: GameConfig): Shape | null => (p.kind === 'program' ? shapeOfProgram(p.program) : shapeOfEngine(p.id, base));
 
 /** Team `offense`'s finished scrimmage snaps in a game's log, oldest first (tries and kicks left out). */
 export function aoHistory(wh: Warehouse | null, offense: Team, base: GameConfig): AoSnap[] {
@@ -48,27 +40,8 @@ export function aoHistory(wh: Warehouse | null, offense: Team, base: GameConfig)
 }
 
 /** The game before a snap, as the caller reads it. */
-export function aoView(g: { seed: number; snapSeed: number; series: Readonly<SeriesState>; clock: Readonly<GameClock> | null; kicks: boolean }, history: readonly AoSnap[], base: GameConfig, men: readonly AoMan[] = []): AoView {
-  const d = g.series.drive, k = g.clock, cfg = resolveConfig(base), out = g.series.last?.outcome;
-  return {
-    seed: g.snapSeed, gameSeed: g.seed, down: d.down, distance: d.distance, yardsToGoal: d.yardsToGoal,
-    lead: g.series.score[d.offense] - g.series.score[d.offense === 0 ? 1 : 0],
-    clock: k ? { half: secondsLeftInHalf(k, cfg), game: secondsLeftInGame(k, cfg), secondHalf: k.quarter > Math.ceil(cfg.clock.quarters / 2), timeouts: k.timeouts[d.offense] } : null,
-    kicks: g.kicks, drivePlays: d.plays,
-    suddenChange: d.plays === 0 && (out === 'interception' || out === 'fumbleLost' || out === 'turnoverOnDowns'),
-    men, history,
-  };
-}
-
-/** The receivers and their matchups for a snap lined up as `config` and `setup` (`onField`: who they are). */
-export const menOf = (config: ResolvedConfig, setup: PlaySetup, onField: Readonly<Record<string, { id: string }>>, c: NextAoConfig): AoMan[] =>
-  aoMen(createPlay(config, setup), config, (spot) => onField[spot]?.id ?? spot, c);
-
-/** The staff's book at the odds its own film gives each play here (benched and illegal plays stay at zero). */
-export function staffBook(staff: TeamStaff, sit: { down: number; distance: number; yardsToGoal: number }, base: GameConfig): AoPlay[] {
-  const w = playWeights(staff, sit, base);
-  return staff.book.map((e, i) => ({ ...shapeOfProgram(e.program), prior: w[i]! }));
-}
+export const aoView = (g: { seed: number; snapSeed: number; series: Readonly<SeriesState>; clock: Readonly<GameClock> | null; kicks: boolean }, history: readonly AoSnap[], base: GameConfig, men: readonly AoMan[] = []): AoView =>
+  aoViewOf(g, history, resolveConfig(base), men);
 
 /** Their look at the line: whether they saw a loaded box, and what they check to (null: they stay with the call). */
 export interface Checked<T> { saw: boolean; play: T | null }
@@ -128,9 +101,7 @@ export const theirPlayOf = (next: NextSettings, g: GameState, base: GameConfig, 
  * playbook holds the play called.
  */
 export function biteLayer(playId: string, config: Pick<GameConfig, 'plays'>, base: GameConfig, log: Warehouse | null, offense: Team): DeepPartial<LayeredConfig>[] {
-  const p = config.plays.entries.find((e) => e.id === playId);
-  if (p?.type !== 'pass' || !p.fake) return [];
-  return [{ plays: { biteMs: Math.round(config.plays.biteMs * aoBite(aoHistory(log, offense, base), aoConfig(base))) } }];
+  return biteLayerOf(playId, config, aoHistory(log, offense, base), aoConfig(base));
 }
 
 const kickView = (g: Pick<GameState, 'series' | 'clock' | 'seed'>, base: GameConfig): AoView => aoView({ seed: g.seed, snapSeed: 0, series: g.series, clock: g.clock ?? null, kicks: true }, [], base);

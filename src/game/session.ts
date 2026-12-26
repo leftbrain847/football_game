@@ -573,16 +573,18 @@ export interface SimKicks extends Pick<AiCaller, 'fourth'> { layers: readonly De
 
 /**
  * Run one of the AI's plays headless (Skip): call, snap, step to the whistle. `yours`: your staff, which calls your
- * defense on Sim drive (none: the engine's caller, as before).
+ * defense on Sim drive (none: the engine's caller, as before). `layers`: what the snap is played under on top of the
+ * game's rules, as a snap the screen plays gets them (run realism, Next gameplay, the weather), kept with its row in
+ * the log so it replays (none: the plain game, as a shared level plays it).
  */
-export function simTheirPlay(g0: GameState, base: GameConfig, flow: Pick<FlowConfig, 'drivesPerTeam' | 'theirDrives' | 'snapLimit'>, lineups: Lineups = null, log?: LiveLog, ai: AiCaller | null = null, yours: AiCaller | null = null, kicks: SimKicks | null = null): { game: GameState; record: PlayRecord } {
+export function simTheirPlay(g0: GameState, base: GameConfig, flow: Pick<FlowConfig, 'drivesPerTeam' | 'theirDrives' | 'snapLimit'>, lineups: Lineups = null, log?: LiveLog, ai: AiCaller | null = null, yours: AiCaller | null = null, kicks: SimKicks | null = null, layers: readonly DeepPartial<LayeredConfig>[] = []): { game: GameState; record: PlayRecord } {
   const g = aiTry(g0, base, ai);
   const pat = kickTry(g, base, flow, lineups, log);
   if (pat) return pat;
   const kicked = aiKick(g, base, flow, ai ?? kicks, lineups, log, kicks?.layers);
   if (kicked) return kicked;
   const play = aiPlayOf(g, base, ai);
-  const n = nextPlay(g, base, null, lineups, [], false, aiSnapOf(g, base, [yours, ai], play));
+  const n = nextPlay(g, base, null, lineups, layers, false, aiSnapOf(g, base, [yours, ai], play));
   const playId = play.playId;
   // inputsAt sees the state after each step: it collects that step's events for the box score (the last step's are on r.state).
   const events: SimEvent[] = [];
@@ -592,12 +594,12 @@ export function simTheirPlay(g0: GameState, base: GameConfig, flow: Pick<FlowCon
   return done;
 }
 
-/** Sim the rest of the AI's possession (Skip): until you have the ball back or the game ends. `yours`: your staff, on defense. */
-export function simTheirDrive(g: GameState, base: GameConfig, flow: Pick<FlowConfig, 'drivesPerTeam' | 'theirDrives' | 'snapLimit' | 'maxPlaysPerDrive'>, lineups: Lineups = null, log?: LiveLog, ai: AiCaller | null = null, yours: AiCaller | null = null, kicks: SimKicks | null = null): { game: GameState; records: PlayRecord[] } {
+/** Sim the rest of the AI's possession (Skip): until you have the ball back or the game ends. `yours`: your staff, on defense. `layers`: as `simTheirPlay`. */
+export function simTheirDrive(g: GameState, base: GameConfig, flow: Pick<FlowConfig, 'drivesPerTeam' | 'theirDrives' | 'snapLimit' | 'maxPlaysPerDrive'>, lineups: Lineups = null, log?: LiveLog, ai: AiCaller | null = null, yours: AiCaller | null = null, kicks: SimKicks | null = null, layers: readonly DeepPartial<LayeredConfig>[] = []): { game: GameState; records: PlayRecord[] } {
   let game = g;
   const records: PlayRecord[] = [];
   for (let i = 0; i < flow.maxPlaysPerDrive && !game.over && (game.try ? game.try.team === 1 : game.series.drive.offense === 1); i++) {
-    const r = simTheirPlay(game, base, flow, lineups, log, ai, yours, kicks);
+    const r = simTheirPlay(game, base, flow, lineups, log, ai, yours, kicks, layers);
     game = r.game;
     records.push(r.record);
   }

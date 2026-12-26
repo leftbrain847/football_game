@@ -131,6 +131,17 @@ export function adRead(film: readonly AdSnap[], situation: Pick<Situation, 'dist
 }
 
 /**
+ * EPA a call saves against what the film says is coming, over what it allows the usual mix (`holds`): what a swap's draw
+ * leans on. A defense keying on a pass never leans further into a run call. No film: 0 for every call.
+ */
+export function adSaves(read: Pick<AdRead, 'share' | 'usual' | 'key'>, coverage: CoverageType, blitz: boolean, L: Pick<AdLearnConfig, 'holds' | 'runCalls'>): number {
+  const held = L.holds[coverage][blitz ? 1 : 0];
+  let gain = 0;
+  AD_KINDS.forEach((k, i) => { gain -= (read.share[k] - read.usual[k]) * (held[i] ?? 0); });
+  return read.key !== 'run' && L.runCalls.includes(coverage) ? Math.min(0, gain) : gain;
+}
+
+/**
  * The defense's call once it has read you: its coordinator's (or staff's) own `call`, or, up to `maxSwap` of the time as
  * it gets surer, one drawn from the coordinator's odds tilted toward what has held your calls (`holds`: EPA allowed by
  * each call against each kind of play). No film, no lean: `call` untouched. The package stays the coordinator's.
@@ -143,10 +154,7 @@ export function adCall(film: readonly AdSnap[], situation: Pick<Situation, 'dist
   const menu: { coverage: CoverageType; blitzers: number; w: number }[] = [];
   for (const coverage of COVERAGE_TYPES) {
     for (const blitzers of c.blitzers > 0 ? [0, c.blitzers] : [0]) {
-      const held = L.holds[coverage][blitzers > 0 ? 1 : 0];
-      let gain = 0;
-      AD_KINDS.forEach((k, i) => { gain -= (read.share[k] - read.usual[k]) * (held[i] ?? 0); });
-      if (read.key !== 'run' && L.runCalls.includes(coverage)) gain = Math.min(0, gain);
+      const gain = adSaves(read, coverage, blitzers > 0, L);
       const prior = Math.max(odds[coverage], L.menuFloor * total) * (c.blitzers > 0 ? (blitzers > 0 ? c.blitzChance[band] : 1 - c.blitzChance[band]) : 1);
       menu.push({ coverage, blitzers, w: prior * det.exp(L.perEpa * gain) });
     }

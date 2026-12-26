@@ -1320,7 +1320,7 @@ export function runGame(
   /** Auto patience's engine layer for a snap you play (none while watching or when it's off). */
   const paceLayers = (): DeepPartial<LayeredConfig>[] => (pace.auto && !watching ? [autoPaceLayer(true) as DeepPartial<LayeredConfig>] : []);
   // Run realism (test) (../run_realism.ts, src/game/run_realism.ts): the gear sheet's sliders, on every snap the screen
-  // plays (Watch too; never Sim drive), from the next snap.
+  // plays (Watch too, and Sim drive: `simLayers`), from the next snap.
   let realism = shared ? sharedLevel.realism : loadRunRealism(diffStore);
   // Tackling's hints shown so far this game.
   let tkTold: TkTold = { held: 0, grabbed: 0 };
@@ -1352,6 +1352,12 @@ export function runGame(
     if (skyMemo?.seed !== game.seed || skyMemo.on !== on) skyMemo = { seed: game.seed, on, sky: skyFor(on, game.seed, base) };
     return skyMemo.sky;
   };
+  /**
+   * What a simmed drive of theirs (Sim drive in a quick game) is played under: what a watched snap of theirs gets (run
+   * realism, Next gameplay, the weather), so a game is the same football played, watched or simmed (J, 2026-12-26). No
+   * pace layer (nobody is playing it). A shared level's simmed drive stays the plain game, as do lessons.
+   */
+  const simLayers = (): DeepPartial<LayeredConfig>[] => (shared || opts.tutorial ? [] : [...realismLayers(), ...skyLayers(skyNow(), 1, base)]);
   let boardMemo: { look: typeof fieldLook; light: boolean } | null = null;
   const lightBoard = (): boolean => (boardMemo?.look === fieldLook ? boardMemo : (boardMemo = { look: fieldLook, light: luminance(drawnLook().venue.background) > 0.4 })).light;
   // Stamina (lane WX, src/game/next/wx_stamina.ts): games only, never a shared level, the tutorial or reps.
@@ -3943,7 +3949,7 @@ export function runGame(
   function skipDrive(): void {
     if (stage.kind !== 'theirs' || repRun) return;
     if (lg) return leagueSim();
-    const r = simTheirDrive(game, base, F, lineups, liveLog ?? undefined, ai, yourCaller, kicking() ? { ...ENGINE_FOURTH, layers: kickLayers() } : null);
+    const r = simTheirDrive(game, base, F, lineups, liveLog ?? undefined, ai, yourCaller, kicking() ? { ...ENGINE_FOURTH, layers: kickLayers() } : null, simLayers());
     game = r.game;
     const last = r.records[r.records.length - 1];
     const yards = r.records.reduce((n, p) => n + p.yards, 0);
@@ -5987,6 +5993,8 @@ export function runGame(
       enter({ kind: 'theirs', step: 'call' });
     };
     hooks['log'] = () => liveLog?.wh.plays.length ?? 0;
+    // The quick game's play log itself (its rows and their layers): for the checks that replay it.
+    hooks['wh'] = () => liveLog?.wh ?? null;
     hooks['kick'] = () => kick;
     hooks['callKick'] = callKick;
     hooks['watch'] = startWatching;
