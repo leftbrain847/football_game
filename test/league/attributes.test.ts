@@ -217,10 +217,14 @@ describe('the bins and the regression count a size once', () => {
   const f = tallAndShort(f0);
   const film = filmPaying(f, (p) => p.heightIn, 0.02);
   it('with the height bins on, the regression reads what they leave: height is worth less to it than with them off', () => {
-    let a = learnUsage(undefined, film, f, f, NO_BINS), b = learnUsage(undefined, film, f, f);
-    for (let i = 0; i < 3; i++) { a = learnUsage(a, film, f, f, NO_BINS); b = learnUsage(b, film, f, f); }
+    // A small league has two or three backs a height bin, under the twelve a bin needs to speak (four seasons of them are
+    // still those men); here the bins may speak from two, so the chain is what is tested.
+    const FEW: UsageConfig = { ...C, heights: { ...C.heights, minPlayers: 2 } };
+    let a = learnUsage(undefined, film, f, f, NO_BINS), b = learnUsage(undefined, film, f, f, FEW);
+    for (let i = 0; i < 3; i++) { a = learnUsage(a, film, f, f, NO_BINS); b = learnUsage(b, film, f, f, FEW); }
     const alone = usageModel(a, {}, NO_BINS).ratingValues('RB').find(([k]) => k === 'heightIn')![1];
-    const after = usageModel(b).ratingValues('RB').find(([k]) => k === 'heightIn')?.[1] ?? 0;
+    const after = usageModel(b, {}, FEW).ratingValues('RB').find(([k]) => k === 'heightIn')?.[1] ?? 0;
+    expect(usageModel(learnUsage(b, film, f, f), {}, C).ratingValues('RB').find(([k]) => k === 'heightIn')![1]).toBeCloseTo(alone, 2);
     expect(alone).toBeGreaterThan(0);
     expect(after).toBeLessThan(alone);
     expect(after).toBeGreaterThanOrEqual(0);
