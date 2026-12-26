@@ -2425,7 +2425,8 @@ export function runGame(
       // A new game: the defense has seen nothing yet.
       if (game.series.plays === 0) adMemory.clear();
       const aiSnap = aiSnapOf(game, base, callers(), aiPlay, yourOffense);
-      const layers = [...(watching ? realismLayers() : [...extra, ...paceLayers(), ...realismLayers()]), ...skyLayers(skyNow(), game.series.drive.offense, base)];
+      // (A new play offered before its switch went off is still played: its late layer goes after the switches', `difficultyFor`.)
+      const layers = [...(watching ? realismLayers() : [...extra, ...paceLayers(), ...realismLayers(), ...extra.filter((l) => l === NEXT_PB.layer)]), ...skyLayers(skyNow(), game.series.drive.offense, base)];
       const up = (defense = aiSnap.defense, last: readonly DeepPartial<LayeredConfig>[] = []) => stamina.lineUp((more) => nextPlay(game, base, yourCall, lineups, [...layers, ...more, ...last], watching, defense ? { ...aiSnap, defense } : aiSnap), game);
       np = watching ? up() : adMemory.lineUp(up(), (n) => n, base, up, adBoard());
     }

@@ -5,10 +5,10 @@ import { hooks, key, start } from '../tap_screen_harness';
 
 const play = (): PlayState => (hooks as unknown as { play: () => PlayState }).play();
 
-/** Only Running quarterback on (or nothing saved), then the run card at key `k`. */
+/** Only Running quarterback on (or Next gameplay switched off), then the run card at key `k`. */
 async function call(k: string, on = true, opts: Record<string, unknown> = {}): Promise<void> {
   const off = ['tk', 'bc', 'qb', 'ct', 'ru', 'ol', 'cv', 'mn', 'du', 'pb', 'ps', 'ad', 'ao', 'ki', 'bl', 'pu', 'rf', 'st', 'bz', 'fx', 'rd', 'wx'];
-  const saved = on ? JSON.stringify({ on: true, off }) : null;
+  const saved = JSON.stringify({ on, off });
   Object.assign(window, { localStorage: { getItem: (n: string) => (n === 'football-game.next-gameplay.v1' ? saved : null), setItem: () => {}, removeItem: () => {} } });
   await start(opts);
   key('r');

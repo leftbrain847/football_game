@@ -28,6 +28,7 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - `src/game/two_thumbs` (used by client_shell)
 
 ## Current state
+- Next gameplay is on by default since 2026-12-25 (`DEFAULT_NEXT_SETTINGS`); shared-level games use `NEXT_NONE`, lessons follow your switch. `nextLayers` also returns an off layer for each feature not in force, because a league game's config arrives with all of them on. Not done: Sim drive in a quick (non-league) game still plays the plain engine.
 - Tries in words (`src/game/try_words.ts`, 2026-12-23): while `game.try` is up the score bug says "Try" or "1-pt try" in the down's place, and the whistle's banner is the try's own record ("Try good · +1"), never `describePlay`'s yards. Test: `test/game/try_words.test.ts`.
 - Carrier row held sideways (2026-12-23): alone (a run at the line) it is a one-row strip over the score bug, not a docked panel, so the field keeps its full width (`game.css` `.carrier-only`; `src/game/carrier_strip.ts` tells `Hud.cardCover` it covers no control). A route card and the pickers still dock. Test: `test/game/carrier_strip.test.ts`.
 - Words after the whistle (2026-12-23, `game.css`): upright the move's word, the coach's note and the milestone stack under the result (`27% + n px`), off the thumbs' controls; sideways the result hides the word; a hint beside a docked picker or route card is centred over the field left. Tutorial and reps keep their note at the bottom. Test: `test/game/clear_words.test.ts`.

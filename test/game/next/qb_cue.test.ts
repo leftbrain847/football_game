@@ -76,8 +76,8 @@ describe('on the game screen', () => {
     const seen = await run('{"on":true,"off":[]}');
     expect(seen).toContain(hooks.play().disks.find((d) => d.role === 'QB')!.id);
   });
-  it('and never by default', async () => {
-    const seen = await run(null);
+  it('and never with Next gameplay switched off', async () => {
+    const seen = await run('{"on":false,"off":[]}');
     expect(seen.length).toBeGreaterThan(3);
     expect(seen.every((x) => x === undefined)).toBe(true);
   });

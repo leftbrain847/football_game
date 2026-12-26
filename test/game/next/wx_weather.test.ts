@@ -1,7 +1,7 @@
 /** Weather on the game screen (src/game/next/wx_weather.ts): the switch, the words, the drops. */
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_GAME_CONFIG as BASE } from '../../../engine/src';
-import { DEFAULT_NEXT_SETTINGS, nextHas } from '../../../src/game/next';
+import { DEFAULT_NEXT_SETTINGS, NEXT_NONE, nextHas } from '../../../src/game/next';
 import { CLEAR_SKY, dropAt, dropCount, PRECIP, skyFor, skyLayers, skyWords, slantOf, WEATHER_WORDS, type GameSky } from '../../../src/game/next/wx_weather';
 
 const seedOf = (sky: string): number => {
@@ -10,9 +10,11 @@ const seedOf = (sky: string): number => {
 };
 
 describe('the switch', () => {
-  it('is off by default, and off means a clear sky and no layer in any game', () => {
-    const on = nextHas(DEFAULT_NEXT_SETTINGS, 'wx');
+  it('is on by default, off with the master switch off, and off means a clear sky and no layer in any game', () => {
+    expect(nextHas(DEFAULT_NEXT_SETTINGS, 'wx')).toBe(true);
+    const on = nextHas(NEXT_NONE, 'wx');
     expect(on).toBe(false);
+    expect(nextHas({ on: false, off: [] }, 'wx')).toBe(false);
     for (let s = 0; s < 200; s++) expect(skyFor(on, s, BASE)).toEqual(CLEAR_SKY);
     expect(skyLayers(CLEAR_SKY, 0, BASE)).toEqual([]);
   });

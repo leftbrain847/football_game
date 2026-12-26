@@ -52,10 +52,20 @@ export const nextOn = (s: NextSettings, features: readonly NextFeature[] = NEXT_
 export const nextHas = (s: NextSettings, id: string, features: readonly NextFeature[] = NEXT_FEATURES): boolean =>
   nextOn(s, features).some((f) => f.id === id);
 
-/** A feature's layer with every switch it sets turned off instead. */
+/** A feature's layer with every switch it sets turned off instead (`rf` sets two: its own and `alley`'s). */
+const switchedOff = (o: object): Record<string, unknown> => {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(o)) {
+    if (k === 'enabled') out[k] = false;
+    else if (v && typeof v === 'object' && !Array.isArray(v)) {
+      const inner = switchedOff(v as object);
+      if (Object.keys(inner).length) out[k] = inner;
+    }
+  }
+  return out;
+};
 const offLayer = (f: NextFeature): DeepPartial<LayeredConfig> => {
-  const next: Record<string, { enabled: false }> = {};
-  for (const k of Object.keys((f.layer as { next?: object }).next ?? {})) next[k] = { enabled: false };
+  const next = switchedOff((f.layer as { next?: object }).next ?? {});
   return Object.keys(next).length ? ({ next } as DeepPartial<LayeredConfig>) : {};
 };
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { PlayResult, SimEvent, Situation, Stone } from '../../../engine/src';
-import { DEFAULT_NEXT_SETTINGS } from '../../../src/game/next';
+import { DEFAULT_NEXT_SETTINGS, NEXT_NONE } from '../../../src/game/next';
 import { DEFAULT_SOUND } from '../../../src/game/sound';
 import { chanting, crowdMix, crowdStanding, crowdStep, crowdTarget, DEFAULT_CROWD, kickHeard, kickReaction, QUIET_CROWD, reactionTo, withReaction, type CrowdScene } from '../../../src/game/feel/crowd';
 import { cadenceCues, DEFAULT_FEEL_CUES, gameDayCues, padsFor } from '../../../src/game/feel/cues';
@@ -16,9 +16,11 @@ const result = (o: Partial<PlayResult>): PlayResult => ({ kind: 'receiverWins', 
 const ctx = { bigPlayYds: 15, speed: 1, yours: true };
 
 describe('switches', () => {
-  it('nothing is on by default, and each part goes off alone under the master switch', () => {
+  it('every part is on by default, off with the master switch off, and each goes off alone under it', () => {
     for (const f of FEEL_FEATURES) {
-      expect(feelOn(DEFAULT_NEXT_SETTINGS, f.id)).toBe(false);
+      expect(feelOn(DEFAULT_NEXT_SETTINGS, f.id)).toBe(true);
+      expect(feelOn(NEXT_NONE, f.id)).toBe(false);
+      expect(feelOn({ on: false, off: [] }, f.id)).toBe(false);
       expect(feelOn({ on: true, off: [f.id] }, f.id)).toBe(false);
       expect(f.layer).toEqual({});
     }

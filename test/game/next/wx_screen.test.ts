@@ -25,9 +25,9 @@ describe('weather on the game screen', () => {
     expect(weather().weather.sky).toBe('rain');
     expect(rec.hints.some((h) => h.startsWith('Rain'))).toBe(true);
   });
-  it('is off by default, and with Conditions turned off', async () => {
-    for (const v of [null, { on: true, off: ['wx'] }]) {
-      if (v) store(v);
+  it('is off with Next gameplay switched off, and with Conditions turned off', async () => {
+    for (const v of [{ on: false, off: [] }, { on: true, off: ['wx'] }]) {
+      store(v);
       await lineUp(390, 844, 'pass', { seed: RAIN });
       expect(weather().enabled).toBe(false);
       expect(weather().weather.sky).toBe('clear');

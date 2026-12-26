@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createPlay, duRushCue, step, type PlayerInput, type PlayState, type SimEvent } from '../../../engine/src';
 import { DEFAULT_TUTORIAL, drillKick, drillsFor, drillsTile, lessonBase, lessonPlay, lessonVerdict, NEXT_DRILLS } from '../../../src/game';
 import { DEFAULT_DIFFICULTY, difficultyLayer } from '../../../src/game/difficulty';
-import { DEFAULT_NEXT_SETTINGS, NEXT_FEATURES, nextLayers } from '../../../src/game/next';
+import { DEFAULT_NEXT_SETTINGS, NEXT_FEATURES, NEXT_NONE, nextLayers } from '../../../src/game/next';
 
 const ON = { on: true, off: [] };
 const LEVELS = DEFAULT_DIFFICULTY.levels.map((l) => l.id);
@@ -30,7 +30,10 @@ const SEEDS = [1, 2, 3, 4, 5, 6, 8, 9, 10];
 
 describe('the Next gameplay drills', () => {
   it('none while Next gameplay is off, or with their feature switched off', () => {
-    expect(drillsFor(DEFAULT_NEXT_SETTINGS)).toBeNull();
+    expect(drillsFor(NEXT_NONE)).toBeNull();
+    expect(drillsFor({ on: false, off: [] })).toBeNull();
+    // On by default: the default settings offer what the master switch on does.
+    expect(drillsFor(DEFAULT_NEXT_SETTINGS)).toEqual(drillsFor(ON));
     expect(drillsFor({ on: true, off: NEXT_DRILLS.map((d) => d.feature) })).toBeNull();
     expect(drillsFor(ON)!.lessons.length).toBeGreaterThan(0);
     // The freeze needs the two-speed stick: without it there is no such drill.

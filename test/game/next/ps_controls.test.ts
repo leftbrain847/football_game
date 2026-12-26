@@ -113,7 +113,8 @@ describe('what a flick or a tap asks for', () => {
 type Hooks = { play: () => PlayState; theirBall: () => void; stage: () => { kind: string; step?: string } };
 const game = () => hooks as unknown as Hooks;
 const sent = (type: string) => (rec.sent as PlayerInput[]).filter((i) => i.type === type);
-const on = () => ((window as unknown as { localStorage: Storage }).localStorage = localStorage).setItem('football-game.next-gameplay.v1', JSON.stringify({ on: true, off: [] }));
+const store = (on: boolean) => ((window as unknown as { localStorage: Storage }).localStorage = localStorage).setItem('football-game.next-gameplay.v1', JSON.stringify({ on, off: [] }));
+const on = () => store(true);
 /** A finger on a man, moved, lifted. */
 async function flick(id: string, dx = 0, dy = 0): Promise<void> {
   const at = screenAt(man(game().play(), id).pos);
@@ -223,6 +224,7 @@ for (const [w, h] of [[390, 844], [844, 390]] as const) {
     });
 
     it('off: a flick on the line or a back changes nothing', async () => {
+      store(false);
       await lineUp(w, h, 'pass');
       rec.sent.length = 0;
       await flick(first('OL')[2]!, -40, 0);
