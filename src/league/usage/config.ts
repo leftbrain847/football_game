@@ -25,6 +25,30 @@ export interface UsageConfig {
     /** The most production moves his worth, either way (overall points). */
     maxPoints: number;
   };
+  /**
+   * One row per man (./learn.ts `UsageState.men`): what the film says about a kind of man (a height, a weight, an
+   * attribute's slope) is counted in men, so the staffs keep each man's career residual at each role position he
+   * played and rebuild the bins and the barred regression from those rows at every fold. A man's error against his
+   * overall largely stays with him, so his six seasons are one man's word; counted as six they made noise look like
+   * evidence (docs/decisions/every_attribute_evaluated.md). Kept only with one of the switches that reads it on
+   * (`heights.enabled`, `bodies.byPlayers.enabled`, `ratings.minZ` above 0).
+   */
+  men: {
+    /**
+     * A man's career is multiplied by this before each new season is added: the memory of everything counted in men
+     * (the bins' means and the regression's slopes, and the test each is held to). Its own number, apart from `decay`:
+     * a kind of man is judged by how many men of that kind there have been, and they come in slowly, so this memory is
+     * longer than a player's own evidence needs. The cost of a longer one: slower to let go when a rule changes.
+     */
+    decay: number;
+    /**
+     * A row whose weight (snaps of evidence, decayed) has fallen under this is dropped, so the state stays bounded: a
+     * man who has left the league is kept only while his film still counts.
+     */
+    minWeight: number;
+    /** Each bin's residual is taken against its position's own mean (the regression is centred the same way). */
+    centre: boolean;
+  };
   /** Bodies on the field: every player's residual (EPA a snap past his ratings' expectation) by `<role position>:<weight bin>`. */
   bodies: {
     priorSnaps: number;
@@ -38,11 +62,11 @@ export interface UsageConfig {
     /** Draft and free agency: a body's points over this are its value preference (a multiplier on top of 1, as `prefs.ts`). */
     prefPoints: number;
     /**
-     * The weight bins believed as the height bins are (`BinRule`, ./learn.ts): by player-seasons, and only when clear of
-     * their own noise. On, a bin keeps its men beside its snaps (a four-number line; two-number lines start over), its
-     * mean is shrunk by `priorPlayers`, says nothing under `minPlayers` or within `minZ` standard errors of zero, and a
-     * body is tried at a position by `minPlayers` (not `minSnaps`, in season or out). Off: shrunk by snaps
-     * (`priorSnaps`, `minSnaps`), as it was, and saved lines are untouched.
+     * The weight bins believed as the height bins are (`BinRule`, ./learn.ts): by men, and only when clear of their own
+     * noise. On, a bin is its men's line, rebuilt from their rows at every fold (`men`; lines of another length start
+     * over), its mean is shrunk by `priorPlayers`, says nothing under `minPlayers` or within the bar (`minZ` standard
+     * errors, more with few men) of zero, and a body is tried at a position by `minPlayers` (not `minSnaps`, in season
+     * or out). Off: shrunk by snaps (`priorSnaps`, `minSnaps`), as it was, and saved lines are untouched.
      */
     byPlayers: { enabled: boolean; priorPlayers: number; minPlayers: number; minZ: number };
   };
@@ -54,11 +78,11 @@ export interface UsageConfig {
    * it had, height gets what weight does not explain. Same decay and the same uses as `bodies` (depth charts, moves,
    * trials, the draft, free agency); its points add to the weight's.
    *
-   * Its evidence is counted in player-seasons, not snaps: what a man does past his overall is the same error on every
-   * snap he plays, so a thousand snaps of one man are one piece of evidence about his height, not a thousand. Each bin
-   * keeps, beside its snap weight, how many player-seasons stand behind it (a season's count is the effective number of
-   * men: all of them when they played alike, about one when one man played nearly all of it), and it is shrunk and
-   * gated by that count, as the regression beside it (`ratings.priorPlayers`, `ratings.minPlayers`).
+   * Its evidence is counted in men, not snaps or seasons: what a man does past his overall is largely the same error on
+   * every snap and in every season he plays, so a career of one man is one piece of evidence about his height. Each bin
+   * is rebuilt at every fold from its men's rows (`men`) and keeps, beside its snap weight, how many men stand behind
+   * it (the effective number: all of them when they played alike, about one when one man played nearly all of it), and
+   * it is shrunk and gated by that count, as the regression beside it (`ratings.priorPlayers`, `ratings.minPlayers`).
    *
    * And a height must stand clear of its own noise (`minZ`), the rule position value already keeps (`value.minScaleZ`:
    * "a regression that can't tell its slope from noise must not move a weight"): the men of one height differ, so their
@@ -67,17 +91,17 @@ export interface UsageConfig {
   heights: {
     /** Off: height is worth nothing to a staff, nothing kept (the league as it was before heights). */
     enabled: boolean;
-    /** A bin's mean is shrunk as if this many more player-seasons of that height showed nothing. */
+    /** A bin's mean is shrunk as if this many more men of that height showed nothing. */
     priorPlayers: number;
     /**
-     * A height (its bin and half of each neighbour's) with fewer player-seasons than this says nothing: no points, no
+     * A height (its bin and half of each neighbour's) with fewer men than this says nothing: no points, no
      * preference, and no move on the body's strength alone.
      */
     minPlayers: number;
     /**
      * A height's mean must be more than this many of its own standard errors from zero to be worth anything; past that
-     * it counts by how far past (1 − (minZ × error / mean)²). 2: about one bin in twenty passes on chance alone, and
-     * then only just.
+     * it counts by how far past (1 − (bar × error / mean)²). 2: about one bin in twenty passes on chance alone, and
+     * then only just. With few men the bar is higher (`barAt`, ./learn.ts), so the odds stay those.
      */
     minZ: number;
     /** Overall points per point of shrunk residual EPA a snap (the position's 1 / slope when larger, as `bodies`), times trust. */
@@ -133,9 +157,11 @@ export interface UsageConfig {
     minPlayers: number;
     /**
      * An attribute's slope must be more than this many of its own standard errors from zero to be worth anything; past
-     * that it counts by how far past (1 − (minZ × error / slope)²), the rule the bins keep. 0: every slope counts as
-     * fitted (as it was), and the sums are kept as they were; above 0 the sums hold two more numbers (Σw·y², Σw²: the
-     * residual spread and the effective number of men), so sums kept without them start over.
+     * that it counts by how far past (1 − (bar × error / slope)²), the rule the bins keep. 0: every slope counts as
+     * fitted (as it was), and the sums are kept as they were, a term a player-season; above 0 the sums are rebuilt at
+     * every fold from the men's rows (`men`), a term a man, and hold two more numbers (Σw·y², Σw²: the residual spread
+     * and the effective number of men), `priorPlayers` and `minPlayers` then count men, and sums kept without the two
+     * start over.
      */
     minZ: number;
     /** Overall points per point of expected residual EPA a snap (the position's 1 / slope when larger, as `bodies`), times trust. */
@@ -255,6 +281,9 @@ export const DEFAULT_USAGE_CONFIG: UsageConfig = {
   enabled: true,
   decay: 0.6,
   production: { priorSnaps: 400, pointsPerEpa: 60, maxPointsPerEpa: 300, maxPoints: 15 },
+  // Memory 0.8 (a season counts half after three more), longer than `decay`: measured on whole leagues, it kept a real
+  // height effect found once found and let no more noise through than 0.6 (docs/decisions/every_attribute_evaluated.md).
+  men: { decay: 0.8, minWeight: 10, centre: true },
   bodies: { priorSnaps: 600, pointsPerEpa: 60, maxPoints: 40, minSnaps: 150, binLb: 20, prefPoints: 80, byPlayers: { enabled: false, priorPlayers: 30, minPlayers: 12, minZ: 2 } },
   // Off until its re-pin (the switch-on is these four defaults: `heights.enabled`, `ratings.measures.enabled`,
   // `ratings.minZ` 2, `bodies.byPlayers.enabled`). The regression's own trust in film (`ratings`: prior 30
