@@ -57,3 +57,10 @@
 
   Four of five are beaten more, none by two standard errors on its own (together: +0.39 EPA a snap over the four, against -0.10). **Tampa 2 goes the wrong way,** and turnovers went up against all five (35 to 50): the read calls more passes. "Calls changed" is high because the caller's script, set-ups and repeats move a call before any coverage has been shown.
 - **Cost:** a full standard game took 3.0 to 3.5 s with the reads off and on alike on the shared test machine (about 21 ms a snap; the reads add under 1). Its play log is 35% bigger (61,436 to 83,039 characters): the read layers.
+
+## Corrections from the independent review (2026-12-26)
+
+- **The offense's gain is mostly not from reading the defense.** Offense-only read, 8 adaptive games: 54.3 points a game off, 70.4 on, 64.3 with the coverage read removed (`next.ao.habitPull` 0). So about 10 of the 16 points come from the engine's receiver-against-defender tables (`next.ao.man`, `share`, `matchup.*`: rosters, not film) and the offense's own results that day; the coverage read is about 6, inside the noise. Those tables are a third told source beside `holds` and `edge`, and likely the largest.
+- **Written rules are uneven.** The offense gets the script, shot, two-minute, milk, set-up and repeat rules through `aoWeights`; the defense's spot calls were left out as "told". Either both or neither.
+- **A disguise cannot reach a league offense.** The film records the true call and the league never sets `AoView.look`, so `adLook` only moves men. Probably a net cost to the defense (guess).
+- **Before switching on:** settle those three, copy the film handed out in `GameView.film`, record the switch in the log's game row, and widen the one-coverage test past its best case.
