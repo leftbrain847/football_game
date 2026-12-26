@@ -80,9 +80,9 @@ describe('one worth', () => {
       gapPlain += gap(plain) / 4; gapMult += gap(mult) / 4; gapOne += gap(one) / 4;
       inPlain += tall(plain) / 4; inMult += tall(mult) / 4; inOne += tall(one) / 4;
     }
-    // Measured (2026-12-27): short receivers go 4.6 picks later than tall ones with no film, 5.6 with the multiplier
-    // (+1.1) and 27.4 with points (+22.9; the film's 8.4 points priced at the board's 7); the first three receivers
-    // taken are 73.75, 73.75 and 74.92 in; all drafted receivers 73.41, 73.56 and 73.76 in.
+    // Measured (2026-12-27, the film as one row a man): short receivers go 4.6 picks later than tall ones with no film,
+    // 5.8 with the multiplier (+1.3) and 29.9 with points (+25.3; the film gives about 6 points either way); the first
+    // three receivers taken are 73.75, 73.75 and 74.75 in; all drafted receivers 73.41, 73.50 and 73.76 in.
     expect(gapMult - gapPlain).toBeLessThan(3);
     expect(gapOne - gapPlain).toBeGreaterThan(15);
     expect(gapOne - gapPlain).toBeGreaterThan(5 * Math.max(1, gapMult - gapPlain));
@@ -128,7 +128,8 @@ describe('one worth', () => {
   });
 
   it('re-signing: a team keeps the man its film backs, by its own worth for him, at the market\'s price', () => {
-    const year = f0.clock.year + 1, model = usageModel(tallWinsFilm(74, undefined, GIVEN_EPA), {}, ONE);
+    // Film at the height bins' cap (10 points either way).
+    const year = f0.clock.year + 1, model = usageModel(tallWinsFilm(74, undefined, 0.6), {}, ONE);
     const wrs = f0.rosters[team]!.active.filter((x) => f0.players[x]!.position === 'WR');
     // Every deal over; every receiver short but one tall one at a time.
     const world = (tallId: PlayerId): FranchiseState => ({ ...f0, players: Object.fromEntries(Object.entries(f0.players).map(([x, q]) => [x, { ...q, contract: null, ...(q.position === 'WR' ? { heightIn: x === tallId ? 78 : 73 } : {}) }])) as FranchiseState['players'] });
@@ -206,7 +207,7 @@ describe('a league drafts for what its film says wins', () => {
     try { one = givenFilmYear(true); } finally { DEFAULT_USAGE_CONFIG.oneWorth.enabled = false; }
     // The class is the same either way.
     expect(one.classIn).toBe(mult.classIn);
-    // Mean overall pick, measured (2026-12-27): tall 41.3 / 39 / 10.5, short 13 / 20.7 / 44 (off / multipliers / one
+    // Mean overall pick, measured (2026-12-27): tall 41.3 / 39 / 10.5, short 13 / 20.7 / 42 (off / multipliers / one
     // worth); receivers taken in rounds 1-3: 72, 72, 74.5 in. Seeds 12-14 are in the decision file.
     expect(one.tallPick).toBeLessThan(mult.tallPick - 10);
     expect(one.shortPick).toBeGreaterThan(mult.shortPick + 10);
