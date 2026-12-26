@@ -112,7 +112,10 @@ export function offseason(w: LeagueWorld, season: LeagueSeason, cfg: LeagueSimCo
   // An adaptive league's staffs value the bodies their film says win (this season's film included).
   // With the usage film (src/league/usage), every position's bodies too, not only the carriers'.
   const carried = w.adapt ? leaguePrefs(w.adapt.staffs, season.tape, acfg.prefs) : undefined;
-  const prefs = carried && model && model.seasons > 0 ? withFieldPrefs(carried, Object.fromEntries(w.franchise.league.teams.map((t) => [t.id, model.bodyPrefs(t.id, cfg.game.weightBinLb)])), acfg.prefs) : carried;
+  // One worth (`UsageConfig.oneWorth`): the film's points for a man go into his overall in the draft and free agency,
+  // so the same film's value multipliers (bodies, heights, ratings) are not also handed to them.
+  const one = !!model && model.seasons > 0 && model.cfg.oneWorth.enabled;
+  const prefs = carried && model && model.seasons > 0 && !one ? withFieldPrefs(carried, Object.fromEntries(w.franchise.league.teams.map((t) => [t.id, model.bodyPrefs(t.id, cfg.game.weightBinLb)])), acfg.prefs) : carried;
   const year = season.year + 1;
   let f: FranchiseState = { ...w.franchise, clock: { year, phase: 'offseason', week: 0 } };
   // The offseason heals: most injuries are gone by camp; the longest carry into the new season.
@@ -142,12 +145,13 @@ export function offseason(w: LeagueWorld, season: LeagueSeason, cfg: LeagueSimCo
   // they swing, and size their rosters by it (src/league/usage); with no film these are today's numbers.
   const prior = DEFAULT_TRADE_CONFIG.player.positionWeight;
   // Which heights the film says win at each position, past ratings and weight (`UsageConfig.heights`): none without height film.
-  const heights: HeightPrefs | undefined = model && model.seasons > 0 && model.heightFilm ? { prefs: Object.fromEntries(w.franchise.league.teams.map((t) => [t.id, model.heightPrefs(t.id)])), binIn: model.cfg.heights.binIn } : undefined;
+  const heights: HeightPrefs | undefined = model && model.seasons > 0 && model.heightFilm && !one ? { prefs: Object.fromEntries(w.franchise.league.teams.map((t) => [t.id, model.heightPrefs(t.id)])), binIn: model.cfg.heights.binIn } : undefined;
   const advice: UsageAdvice | undefined = model && model.seasons > 0 ? {
     worth: model.worth,
     posPoints: (t, pos) => model.cfg.value.faPoints * (model.weights(t)[pos] / prior[pos] - 1),
     targets: model.targets(),
     positionWeight: model.leagueWeights(),
+    ...(one ? { sizePoints: (t, p) => model.sizePoints(t, p.position, p) } : {}),
     ...(heights ? { heightPref: (t, p) => heights.prefs[t]?.[heightKeyAt(p.position, p.heightIn, heights.binIn)] ?? 0 } : {}),
   } : undefined;
   if (C) { const e = expireContracts(f, year, C, advice?.worth); f = e.state; moves.push(...e.moves); }
@@ -157,8 +161,14 @@ export function offseason(w: LeagueWorld, season: LeagueSeason, cfg: LeagueSimCo
   if (season.champion) { order.splice(order.indexOf(season.champion), 1); order.push(season.champion); }
   const posPrefs = advice && model ? Object.fromEntries(f.league.teams.map((t) => [t.id, model.posPrefs(t.id)])) : undefined;
   // Which ratings the film says produce at each position, past overall (src/league/usage, `ratings`): none when off.
-  const ratingPrefs = advice && model && model.seasons > 0 && model.cfg.ratings.enabled ? Object.fromEntries(f.league.teams.map((t) => [t.id, model.ratingPrefs(t.id)])) : undefined;
-  f = step(f, runDraft(f, order, prefs, cfg.game.weightBinLb, posPrefs, draft, ratingPrefs, heights), 'draft');
+  const ratingPrefs = advice && model && model.seasons > 0 && model.cfg.ratings.enabled && !one ? Object.fromEntries(f.league.teams.map((t) => [t.id, model.ratingPrefs(t.id)])) : undefined;
+  // Each team's points for every prospect and for its own men (a board reads a prospect's role against them).
+  const points = one && model ? (s: FranchiseState, pool: readonly PlayerId[]): Record<TeamId, Record<PlayerId, number>> => Object.fromEntries(s.league.teams.map((t) => {
+    const out: Record<PlayerId, number> = {};
+    for (const id of [...pool, ...(s.rosters[t.id]?.active ?? [])]) { const p = s.players[id]; if (!p) continue; const v = Math.round(model.attrPoints(t.id, p.position, p) * 1000) / 1000; if (v) out[id] = v; }
+    return [t.id, out];
+  })) : undefined;
+  f = step(f, runDraft(f, order, prefs, cfg.game.weightBinLb, posPrefs, draft, ratingPrefs, heights, points), 'draft');
   // Everyone else aged a year already: a player with no experience drafted this year is a rookie from this class.
   const drafted = Object.values(f.players).filter((p) => p.experience === 0 && p.draft?.year === season.year).length;
   f = step(f, freeAgency(f, order, cfg, fcfg, prefs, acfg.prefs.faPoints, advice), 'freeAgency');

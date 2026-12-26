@@ -31,14 +31,14 @@ const STAY: readonly Position[] = ['QB', 'K', 'P'];
 export function usageScore(model: UsageModel, team: TeamId, p: Player, slot: DepthSlot): number {
   const pos = CHART_SLOTS[slot].position, rated = slotScore(slot, p);
   const base = rated > -Infinity ? rated : overallOf(pos, p.ratings) - model.cfg.moves.farPenalty;
-  return base + model.prodPoints(p.id, slot, p) + model.bodyPoints(team, pos, p.weightLb) + model.heightPoints(team, pos, p.heightIn) + model.ratingPoints(team, pos, p);
+  return model.attrPoints(team, pos, p, base + model.prodPoints(p.id, slot, p));
 }
 
 /** The adjustment `autoDepthChart` adds to a rated man's score (production and body). */
 const adviceOf = (state: FranchiseState, model: UsageModel, team: TeamId): ChartAdvice['adjust'] => (slot, id) => {
   if (!SCRIMMAGE(slot) || model.seasons === 0) return 0;
   const p = state.players[id]!;
-  return model.prodPoints(id, slot, p) + model.bodyPoints(team, CHART_SLOTS[slot].position, p.weightLb) + model.heightPoints(team, CHART_SLOTS[slot].position, p.heightIn) + model.ratingPoints(team, CHART_SLOTS[slot].position, p);
+  return model.attrPoints(team, CHART_SLOTS[slot].position, p, model.prodPoints(id, slot, p));
 };
 
 /**

@@ -238,6 +238,14 @@ export interface UsageConfig {
     /** Free agency: overall points per unit of (learned / prior − 1). */
     faPoints: number;
   };
+  /**
+   * One worth for a man in every decision (docs/decisions/every_attribute_evaluated.md, "Drafted for"). On: the draft
+   * and free agency add the film's points for him at his position (`UsageModel.attrPoints`: his weight bin's, his
+   * height bin's, his attributes') straight to his overall, as depth charts do, and the talent valuation prices that
+   * overall; the separate value multipliers from the same film (`bodyPrefs`, `heightPrefs`, `ratingPrefs`, a few
+   * percent of a value at most) are not handed to them. Off: the multipliers, as before.
+   */
+  oneWorth: { enabled: boolean };
   /** Roster targets by position: the plan's counts moved by learned value and by how many men a position really used. */
   targets: {
     /** Exponent on learned / prior value. */
@@ -274,6 +282,8 @@ export const DEFAULT_USAGE_CONFIG: UsageConfig = {
   explore: { chance: 0.35, slots: ['RB', 'RB2', 'H', 'Y', 'LE', 'RE', 'SLB', 'SS'], maxGap: 10, curiosity: 3 },
   inSeason: { enabled: true, fromWeek: 3, maxPerWeek: 1, margin: 4, minOwnSnaps: 200, bodyMinSnaps: 300, promoteDepth: 2, trialChance: 0.02, holdWeeks: 4, undoMargin: 8 },
   rotation: { priorSnaps: 300, perEpa: 4, maxShift: 1, floor: 0.4, ceiling: 0.97 },
+  // Ships off: on, drafts and free agency move from the first offseason with film (its own re-pin PR, goldens.md).
+  oneWorth: { enabled: false },
   value: { priorPlayers: 60, priorCv: 0.5, minScaleZ: 2, touchRate: { RB: 0.54, TE: 0.135, WR: 0.087 }, touchPriorSnaps: 2000, touchExp: 0.5, maxRatio: 2.5, minSnaps: 50, faPoints: 6 },
   targets: { valueExp: 0.5, usedSnaps: 40, usedWeight: 0.5, cushion: 1 },
 };

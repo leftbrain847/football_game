@@ -52,4 +52,11 @@ export interface DraftState {
    */
   heightPrefs?: Record<TeamId, Record<string, number>>;
   heightBinIn?: number;
+  /**
+   * Overall points each team's film gives a man at his own position, past his overall (an adaptive league's staffs,
+   * src/league/usage `attrPoints`: his weight's, his height's, his attributes'), per team and player id: the pool's
+   * prospects and the team's own men, zeros left out. A board adds them to its read of his overall before pricing
+   * him (talent and role), the way a depth chart scores him. Absent: a man is his scouted overall.
+   */
+  usagePoints?: Record<TeamId, Record<PlayerId, number>>;
 }

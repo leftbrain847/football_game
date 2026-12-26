@@ -88,6 +88,17 @@ export interface UsageModel {
    * first). Empty with no film.
    */
   ratingValues(pos: Position): [AttributeKey, number][];
+  /**
+   * Overall points the film gives a man's size at a position: his weight bin's and his height bin's (`bodyPoints` +
+   * `heightPoints`), added to `from` in that order.
+   */
+  sizePoints(team: TeamId, pos: Position, p: Pick<Player, 'heightIn' | 'weightLb'>, from?: number): number;
+  /**
+   * Overall points the film gives the man himself at a position, past his overall: his size's (`sizePoints`) and his
+   * attributes' (`ratingPoints`), added to `from` in that order. The one number a depth chart adds to his rating
+   * (with his own production), and, with `UsageConfig.oneWorth`, the draft and free agency too.
+   */
+  attrPoints(team: TeamId, pos: Position, p: Evaluated, from?: number): number;
   /** His overall plus his production at the slot he played most (overall points). */
   worth(p: Pick<Player, 'position'> & Evaluated & { id?: PlayerId }): number;
 }
@@ -229,6 +240,8 @@ export function usageModel(state: UsageState | null | undefined, o: { trust?: Re
   };
   return {
     cfg, seasons, trust, prodPoints, ratingPoints,
+    sizePoints: (team, pos, p, from = 0) => from + bodyPoints(team, pos, p.weightLb) + heightPoints(team, pos, p.heightIn),
+    attrPoints: (team, pos, p, from = 0) => from + bodyPoints(team, pos, p.weightLb) + heightPoints(team, pos, p.heightIn) + ratingPoints(team, pos, p),
     ratingPrefs(team) {
       const out: Partial<Record<Position, RatingPref>> = {};
       for (const pos of POSITIONS) {

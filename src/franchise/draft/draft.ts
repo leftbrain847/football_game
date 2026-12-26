@@ -49,6 +49,14 @@ export function withHeightPrefs(state: FranchiseState, heightPrefs: DraftState['
   return withDraft(state, heightPrefs && Object.values(heightPrefs).some((p) => Object.keys(p).length) ? { ...rest, heightPrefs, heightBinIn } : rest);
 }
 
+/** The draft in progress with each team's film points per man set (`DraftState.usagePoints`; `undefined` or empty: none). */
+export function withUsagePoints(state: FranchiseState, usagePoints: DraftState['usagePoints']): FranchiseState {
+  const d = draftOf(state);
+  if (!d) return state;
+  const { usagePoints: _old, ...rest } = d;
+  return withDraft(state, usagePoints && Object.values(usagePoints).some((p) => Object.keys(p).length) ? { ...rest, usagePoints } : rest);
+}
+
 /** The draft in progress with teams' rating preferences set (`undefined` or empty: none). No draft: the franchise as is. */
 export function withRatingPrefs(state: FranchiseState, ratingPrefs: DraftState['ratingPrefs']): FranchiseState {
   const d = draftOf(state);

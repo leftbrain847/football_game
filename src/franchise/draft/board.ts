@@ -10,6 +10,7 @@
  *
  * Boards are not saved: they are a pure function of the franchise, rebuilt (and kept in memory) when needed.
  */
+import { exp } from '../../../engine/src/math/det';
 import { DEFAULT_ROSTER_CONFIG, type RosterConfig } from '../config';
 import { DEFAULT_FIT_MODEL, DEFAULT_TRADE_CONFIG, DEFAULT_TRADE_MODELS, hashNormal, perceive, talentValue, tradeContext, type FitModel, type TradeConfig, type TradeContext } from '../trade';
 import { POSITIONS, type Position } from '../positions';
@@ -58,6 +59,10 @@ export const bodyKey = (p: Pick<Player, 'position' | 'weightLb'>, binLb: number)
 /** A height as preferences key it: position and height bin. */
 export const heightKey = (p: Pick<Player, 'position' | 'heightIn'>, binIn: number): string => `${p.position}:${Math.floor(p.heightIn / binIn) * binIn}`;
 
+const LN2 = 0.6931471805599453;
+/** Overall points a team's film gives a man past his overall (`DraftState.usagePoints`; 0 with none). */
+const pointsOf = (d: DraftState, teamId: TeamId, id: PlayerId): number => d.usagePoints?.[teamId]?.[id] ?? 0;
+
 function buildBoards(state: FranchiseState, d: DraftState, cfg: DraftConfig, tcfg: TradeConfig): Boards {
   const ctx = tradeContext(state, tcfg, { ...DEFAULT_TRADE_MODELS, fit: memoFit(DEFAULT_FIT_MODEL) });
   const teams: Record<TeamId, TeamBoard> = {};
@@ -69,9 +74,11 @@ function buildBoards(state: FranchiseState, d: DraftState, cfg: DraftConfig, tcf
       const pref = d.prefs?.[t.id]?.[bodyKey(p, d.prefBinLb ?? 10)] ?? 0, posPref = d.posPrefs?.[t.id]?.[p.position] ?? 0;
       const rp = d.ratingPrefs?.[t.id]?.[p.position];
       const hp = d.heightPrefs && d.heightBinIn ? d.heightPrefs[t.id]?.[heightKey(p, d.heightBinIn)] : undefined;
+      // The film's points for him are overall points: the talent value doubles every `doublingPoints` of them.
+      const pts = pointsOf(d, t.id, id), film = pts ? exp((pts * LN2) / tcfg.player.doublingPoints) : 1;
       let lean = 0;
       if (rp) { lean = rp.base; for (const [k, w] of Object.entries(rp.w)) lean += (w ?? 0) * attributeOf(p, k); lean = Math.max(-rp.max, Math.min(rp.max, lean)); }
-      byPos[p.position].push({ id, value: tv.base * tv.longevity * noiseOf(state.seed, d, t.id, id, cfg) * (1 + pref) * Math.max(0, 1 + posPref) * (rp ? 1 + lean : 1) * (hp ? Math.max(0, 1 + hp) : 1) });
+      byPos[p.position].push({ id, value: tv.base * tv.longevity * noiseOf(state.seed, d, t.id, id, cfg) * (1 + pref) * Math.max(0, 1 + posPref) * (rp ? 1 + lean : 1) * (hp ? Math.max(0, 1 + hp) : 1) * film });
     }
     for (const pos of POSITIONS) byPos[pos].sort((a, b) => b.value - a.value || (a.id < b.id ? -1 : 1));
     teams[t.id] = { byPos };
@@ -80,15 +87,15 @@ function buildBoards(state: FranchiseState, d: DraftState, cfg: DraftConfig, tcf
 }
 
 // One set of boards in memory: the draft being run. The key names everything the boards depend on.
-let cached: { key: string; boards: Boards; state: FranchiseState } | null = null;
+let cached: { key: string; boards: Boards; state: FranchiseState; points: DraftState['usagePoints'] } | null = null;
 
 /** The AI boards for a draft (built once per draft and kept; the rosters and players they read don't change mid-draft). */
 export function boardsFor(state: FranchiseState, d: DraftState, cfg: DraftConfig = DEFAULT_DRAFT_CONFIG, tcfg: TradeConfig = DEFAULT_TRADE_CONFIG): Boards {
   const key = `${state.id}|${state.seed}|${d.kind}|${d.year}|${d.pool.length}|${d.pool[0] ?? ''}|${d.pool[d.pool.length - 1] ?? ''}|${d.prefs ? JSON.stringify(d.prefs) : ''}|${d.posPrefs ? JSON.stringify(d.posPrefs) : ''}|${d.ratingPrefs ? JSON.stringify(d.ratingPrefs) : ''}|${d.heightPrefs ? JSON.stringify(d.heightPrefs) : ''}`;
-  const sameInputs = cached && cached.key === key && cached.state.players === state.players && cached.state.rosters === state.rosters;
+  const sameInputs = cached && cached.key === key && cached.state.players === state.players && cached.state.rosters === state.rosters && cached.points === d.usagePoints;
   if (sameInputs && cfg === DEFAULT_DRAFT_CONFIG && tcfg === DEFAULT_TRADE_CONFIG) return cached!.boards;
   const boards = buildBoards(state, d, cfg, tcfg);
-  if (cfg === DEFAULT_DRAFT_CONFIG && tcfg === DEFAULT_TRADE_CONFIG) cached = { key, boards, state };
+  if (cfg === DEFAULT_DRAFT_CONFIG && tcfg === DEFAULT_TRADE_CONFIG) cached = { key, boards, state, points: d.usagePoints };
   return boards;
 }
 
@@ -144,7 +151,8 @@ function choose(state: FranchiseState, d: DraftState, teamId: TeamId, taken: Rea
   const short = shortfalls(state, group, roster);
   const shortTotal = Object.values(short).reduce((a, b) => a + (b ?? 0), 0);
   const forced = mayForce && d.kind === 'full' && shortTotal > 0 && left <= shortTotal;
-  const current = (id: PlayerId, pos: Position): number => perceive(ctx, teamId, id, pos).current;
+  // His role is read on the same overall the board priced: the scouts' read plus the film's points for him.
+  const current = (id: PlayerId, pos: Position): number => perceive(ctx, teamId, id, pos).current + pointsOf(d, teamId, id);
   let best: BoardChoice | null = null;
   for (const pos of POSITIONS) {
     if (forced && !short[pos]) continue;
