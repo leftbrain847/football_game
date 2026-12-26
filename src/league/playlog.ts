@@ -28,6 +28,7 @@
 import { MOVE_KINDS, SERIES_OUTCOMES, type Body, type Tendencies, type DeepPartial, type SimEvent, type GameConfig, type PlayerInput, type PlayState, type Ratings } from '../../engine/src';
 import type { PlayProgram } from './adapt/program';
 import type { FamiliarityConfig } from './adapt/staff';
+import type { InGameConfig } from './adapt/ingame';
 
 export const PLAY_LOG = {
   /** This file's format. */
@@ -217,6 +218,11 @@ export interface DimGame {
   engine: DeepPartial<GameConfig>[];
   /** The familiarity settings the defenses' layers were built with (adaptive leagues). */
   familiarity?: FamiliarityConfig;
+  /**
+   * The in-game read's settings (./adapt/ingame.ts), on a game some unit read in: with them, the game's seed and its
+   * staffs, the game can be simulated again. Absent: nothing read (the switch off, or a league with no staffs).
+   */
+  ingame?: InGameConfig;
   schema: number;
   engineVersion: string;
   /** The final score, [home, away], written when the game ends (games logged before it have none). */
