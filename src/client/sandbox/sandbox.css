@@ -150,3 +150,9 @@
 .sb-handle.h-min, .sb-handle.h-max { fill: var(--c-surface-4); stroke: var(--c-ink-2); }
 .sb-num[aria-invalid="true"] { border-color: var(--c-bad, var(--c-warn)); }
 .sb-field-error { margin: var(--sp-1) 0 0; color: var(--c-warn); font-size: var(--fs-xs); }
+
+/* Try it at a size: the size choice, the takeaway, and what changed over the run (charts: viz/viz.css) */
+.sb-try-size { display: flex; flex-direction: column; gap: var(--sp-1); margin: var(--sp-2) 0; }
+.sb-try-take { color: var(--c-ink); font-size: var(--fs-sm); }
+.sb-try-chart { margin-top: var(--sp-3); }
+.sb-try-chart-title { margin: 0 0 var(--sp-1); font-size: var(--fs-sm); font-weight: var(--fw-semi); color: var(--c-ink); }

@@ -79,16 +79,22 @@ const SERIES_WORDS: Record<string, string> = {
 /** A play id in words: "outsideZone" → "outside zone". */
 export const playWords = (id: string): string => id.replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase();
 
-const ordinal = (n: number): string => `${n}${n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th'}`;
+export const ordinal = (n: number): string => `${n}${n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th'}`;
 
-export function tryRule(rule: CustomRule, settings: SandboxSettings, seed: number, cfg: TryItConfig = DEFAULT_TRY_IT): TryItResult {
+/** The settings a tryout of `rule` plays with: each knob the rule needs raised (`boosts`), and the words for those raised. */
+export function raisedFor(rule: CustomRule, settings: SandboxSettings, boosts: readonly TryBoost[] = DEFAULT_TRY_IT.boosts): { settings: SandboxSettings; raised: string[] } {
   let s: SandboxSettings = settings;
   const raised: string[] = [];
-  for (const b of cfg.boosts) {
+  for (const b of boosts) {
     if (!rule.when.some((c) => b.needs.includes(c.id))) continue;
     const next = b.raise(s);
     if (next) { s = next; raised.push(b.words); }
   }
+  return { settings: s, raised };
+}
+
+export function tryRule(rule: CustomRule, settings: SandboxSettings, seed: number, cfg: TryItConfig = DEFAULT_TRY_IT): TryItResult {
+  const { settings: s, raised } = raisedFor(rule, settings, cfg.boosts);
   const engine = sandboxEngine({ ...s, houseRules: [{ ...rule, off: false }] });
   const c = resolveConfig(deepMerge<GameConfig>(DEFAULT_GAME_CONFIG, engine as GameConfig));
   const ids = c.plays.entries.map((p) => p.id);
