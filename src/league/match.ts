@@ -732,6 +732,9 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
   let whistles = 0, driveCount: [number, number] = [0, 0];
   const staminaGame = (ck: GameClock, drives: [number, number], hurried: boolean): StaminaGame => ({ seed, series: { plays: whistles }, drives, clock: ck, hurried, anyHurry: true });
   const skyOn = (offense: Team): DeepPartial<LayeredConfig>[] => (sky ? skyLayers(sky, offense, base) : []);
+  // The game as a kick sees it with each team kicking: under the sky (`qb.wind`, `qb.flight`: the engine's kicks and its
+  // kick-or-go chart read them), so a coach knows the wind in his face. No sky, or a clear one: the game itself.
+  const kickCfg: readonly [ResolvedConfig, ResolvedConfig] = sky && sky.sky !== 'clear' ? [resolveConfig(base, ...skyOn(0)), resolveConfig(base, ...skyOn(1))] : [cfg, cfg];
   // Returns and the onside kick (`next.ki`): the league's switch over the feature's.
   const kiOn = (cfgSim.kicking ?? DEFAULT_KICKING_CONFIG).enabled && cfg.next.ki.enabled;
   const kicking: [KickingLine, KickingLine] | null = kiOn ? [{ kickoff: [0, 0, 0, 0], punt: [0, 0, 0, 0], onside: [0, 0] }, { kickoff: [0, 0, 0, 0], punt: [0, 0, 0, 0], onside: [0, 0] }] : null;
@@ -969,11 +972,11 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
     if (sr.drive.down >= cfg.sport.series.downsPerSeries) {
       if (o.staffs) {
         const t = ck.timeouts, wctx = o.wp ? { model: o.wp, ep, timeouts: [t[offense], t[offense === 0 ? 1 : 0]] as const } : undefined;
-        const f = callFourth(o.staffs[offense].staff, sr, cfg, ctx, s, DEFAULT_CALLER_CONFIG, DEFAULT_DECISIONS_CONFIG, wctx);
+        const f = callFourth(o.staffs[offense].staff, sr, kickCfg[offense], ctx, s, DEFAULT_CALLER_CONFIG, DEFAULT_DECISIONS_CONFIG, wctx);
         call = mine?.fourth ?? f.call;
         fourthKey = decisionKey(FOURTH_DECISION, f.sit, call);
         if (f.view && o.wp) wpf = { key: decisionKey(FOURTH_WP_DECISION, f.sit, call), team: offense, before: f.view.before, model: o.wp };
-      } else call = mine?.fourth ?? fourthDownCall(sr, cfg, ctx, {}, plans[offense]?.risk ?? 1);
+      } else call = mine?.fourth ?? fourthDownCall(sr, kickCfg[offense], ctx, {}, plans[offense]?.risk ?? 1);
       if (mine?.fourth !== undefined) used.push('fourth');
     }
     if (theirs?.theirKick && call === 'go') { call = 'fieldGoal'; fourthKey = null; wpf = null; used.push('theirKick'); }
@@ -1167,8 +1170,9 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
     if (P.kind === 'kick') {
       const call = P.call;
       {
-        const own = ov?.team === offense && ov.kick?.length ? ov.kick : [], kcfg = own.length ? resolveConfig(base, ...own) : cfg;
-        if (own.length) used.add('kick');
+        // The sky is over a kick too (`qb.wind`, `qb.flight`: the engine's kicks read them), then your press.
+        const press = ov?.team === offense && ov.kick?.length ? ov.kick : [], own = [...skyOn(offense), ...press], kcfg = press.length ? resolveConfig(base, ...own) : kickCfg[offense];
+        if (press.length) used.add('kick');
         let k: { series: SeriesState; kick: KickResult };
         // A punt that is run back (the engine's own punt, the same ones: `fieldPunt`) is two rows with the league's Kicking
         // on: the punt, stopped where it is fielded, then the return, played.
@@ -1177,7 +1181,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
           const fielded: DeepPartial<LayeredConfig>[] = [...own, { next: { ki: { returns: { fielded: true } } } }];
           logKick(n, 'punt', series, s * 17, kickMen[offense]!.punter, punt(series, resolveConfig(base, ...fielded), s * 17, kick[offense].punter), fielded);
           // The return's own seed is a whole number; a punt struck by hand comes down where it was aimed, seen from the other end.
-          const width = kcfg.sport.field.widthYds, struck = own.length ? punt(series, kcfg, s * 17, kick[offense].punter).struck : undefined;
+          const width = kcfg.sport.field.widthYds, struck = press.length ? punt(series, kcfg, s * 17, kick[offense].punter).struck : undefined;
           const spec: ReturnSpec = { ...f.spec, seed: (s * 17) >>> 0, ...(struck ? { catchX: width - Math.max(1, Math.min(width - 1, struck.landX)) } : {}) };
           k = playReturn(series, { ...f.kick, returnYds: 0, returnTd: false, points: 0, scoredBy: null }, spec, own);
         } else {
@@ -1338,9 +1342,9 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
         if (logW) logRow({ n, kind: 1, offense: scorer, raw: raw2, layerSeed: e2 ? ((s * 29) ^ 0x2545f491) >>> 0 : 0, playId: id2, entry: e2, dcall: d2c, famV: famOf(o.staffs?.[scorer === 0 ? 1 : 0].staff, id2), extra: extra2, onField: p2.onField, outcome: r2.kick.good ? 2 : 0, yards: t.state.result?.yards ?? 0, epa: 0, play: t.state, events: t.events, inputs: inputs2 });
         step(r2.series, clockEventOfKick(r2.kick, cfg));
       } else {
-        const own = mineT?.kick?.length ? mineT.kick : [];
-        if (own.length) used.add('kick');
-        const x = extraPoint(series, own.length ? resolveConfig(base, ...own) : cfg, s * 19, kick[scorer].kicker);
+        const press = mineT?.kick?.length ? mineT.kick : [], own = [...skyOn(scorer), ...press];
+        if (press.length) used.add('kick');
+        const x = extraPoint(series, press.length ? resolveConfig(base, ...own) : kickCfg[scorer], s * 19, kick[scorer].kicker);
         if (tryKey) addTapeLine((tape.decisions ??= {}), tryKey, [1, 0, x.kick.good ? 1 : 0, 0, 0, tapeEpa(x.kick.points)]);
         logKick(n, 'extraPoint', series, s * 19, kickMen[scorer]!.kicker, x, own);
         step(x.series, clockEventOfKick(x.kick, cfg));

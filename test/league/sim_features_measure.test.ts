@@ -2,9 +2,10 @@
  * `LONG=1 npx vitest run test/league/sim_features_measure.test.ts`: what the league's Conditions and Kicking switches do
  * to full-length league games (docs/decisions/next_gameplay.md), printed. Skipped otherwise: it only measures.
  */
+import { writeFileSync } from 'node:fs';
 import { describe, it, vi } from 'vitest';
 import { deepMerge, type DeepPartial, type GameConfig } from '../../engine/src';
-import { COL, DEFAULT_LEAGUE_SIM_CONFIG, isKickRow, playGame, type GameResult, type GameSimConfig } from '../../src/league';
+import { COL, DEFAULT_LEAGUE_SIM_CONFIG, isKickRow, PLAY_KINDS, playGame, type GameResult, type GameSimConfig } from '../../src/league';
 import { smallFranchise } from './fixtures';
 
 vi.setConfig({ testTimeout: 3_600_000 });
@@ -19,9 +20,27 @@ const cfg = (conditions: boolean, kicking: boolean, more: DeepPartial<GameConfig
 const only = (sky: string): DeepPartial<GameConfig> => ({ next: { wx: { weather: { odds: { clear: 0, rain: 0, snow: 0, wind: 0, heat: 0, [sky]: 1 } } } } });
 const sum = (r: GameResult, k: string): number => Object.values(r.box.lines).reduce((n, l) => n + ((l as Record<string, number>)[k] ?? 0), 0);
 const f2 = (x: number): string => x.toFixed(2);
+/** Rain with only some of what it does (`parts`: footing, grip, flight, wind), the rest zeroed: which part moves what. */
+const rainOnly = (...parts: string[]): DeepPartial<GameConfig> => {
+  const has = (k: string): boolean => parts.includes(k), z = <T,>(k: string, v: T): T | Record<string, never> => (has(k) ? {} as Record<string, never> : v);
+  return deepMerge(only('rain'), { next: { wx: { weather: { effects: { rain: { ...z('footing', { accel: 0, turn: 0, speed: 0 }), ...z('grip', { hands: 0, fumble: 0 }), ...z('flight', { spiral: 0 }), ...z('wind', { windYdsPerS: 0 }) } } } } } }) as DeepPartial<GameConfig>;
+};
+/** One game's numbers, for `OUT=<file prefix>`: games are the same seeds in every arm, so arms compare game by game. */
+function line(r: GameResult): Record<string, number> {
+  const k = (name: string): number[][] => r.log!.plays.filter((p) => PLAY_KINDS[p[COL.kind]!] === name);
+  const snaps = r.log!.plays.filter((p) => p[COL.kind] === 0);
+  return {
+    points: r.score[0] + r.score[1], snaps: r.plays, pa: sum(r, 'pa'), pc: sum(r, 'pc'), py: sum(r, 'py'), pi: sum(r, 'pi'), ra: sum(r, 'ra'), ry: sum(r, 'ry'), sk: sum(r, 'sk'),
+    td: snaps.filter((p) => p[COL.outcome] === 2).length, fum: snaps.filter((p) => p[COL.outcome] === 6).length,
+    punts: k('punt').length, fga: k('fieldGoal').length, fgm: k('fieldGoal').filter((p) => (p[COL.outcome]! & 1) === 1).length,
+    xpa: k('extraPoint').length, xpm: k('extraPoint').filter((p) => (p[COL.outcome]! & 1) === 1).length,
+    big: snaps.filter((p) => p[COL.yards]! >= 2000).length, ticks: snaps.reduce((n, p) => n + p[COL.ticks]!, 0), inj: r.injuries.length,
+  };
+}
 
 function report(name: string, c: GameSimConfig): void {
   const t0 = Date.now(), rs = jobs.map((j) => playGame(f, j.home, j.away, j.seed, { config: c, log: true }));
+  if (process.env.OUT) writeFileSync(`${process.env.OUT}${name}.json`, JSON.stringify(rs.map(line)));
   const g = rs.length, tot = (fn: (r: GameResult) => number): number => rs.reduce((n, r) => n + fn(r), 0);
   const pa = tot((r) => sum(r, 'pa')), pc = tot((r) => sum(r, 'pc')), py = tot((r) => sum(r, 'py')), ra = tot((r) => sum(r, 'ra')), ry = tot((r) => sum(r, 'ry'));
   const fum = tot((r) => r.log!.plays.filter((p) => !isKickRow(p) && p[COL.outcome] === 6).length);
@@ -73,6 +92,9 @@ describe.skipIf(!process.env.LONG)('the league switches, measured', () => {
   const arms: [string, GameSimConfig][] = [
     ['off', cfg(false, false)], ['conditions', cfg(true, false)], ['kicking', cfg(false, true)], ['both', cfg(true, true)],
     ['clear', cfg(true, false, only('clear'))], ['rain', cfg(true, false, only('rain'))], ['snow', cfg(true, false, only('snow'))], ['wind', cfg(true, false, only('wind'))], ['heat', cfg(true, false, only('heat'))],
+    ['rainFooting', cfg(true, false, rainOnly('footing'))], ['rainGrip', cfg(true, false, rainOnly('grip'))], ['rainFlight', cfg(true, false, rainOnly('flight', 'wind'))],
+    // `ARM=<NAME> NAME=<name> MORE='<engine overrides, JSON>'`: any other weather, by name.
+    ...(process.env.NAME ? [[process.env.NAME, cfg(true, false, JSON.parse(process.env.MORE ?? '{}') as DeepPartial<GameConfig>)] as [string, GameSimConfig]] : []),
     ['nostamina', cfg(true, false, deepMerge(only('clear'), { next: { wx: { stamina: { on: false } } } }) as DeepPartial<GameConfig>)],
   ];
   for (const [name, c] of arms) it.skipIf(arm !== 'all' && !arm.split(',').includes(name))(name, () => report(name, c));

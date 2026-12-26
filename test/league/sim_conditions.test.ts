@@ -4,10 +4,10 @@
  * teams' stamina, so a game nobody watches has the weather a played one has. Off (as shipped) is the league before.
  */
 import { describe, expect, it, vi } from 'vitest';
-import { createPlay, deepMerge, DEFAULT_GAME_CONFIG, step, type DeepPartial, type GameConfig, type PlayerInput } from '../../engine/src';
+import { createPlay, deepMerge, DEFAULT_GAME_CONFIG, fieldGoalDistance, kickChance, resolveConfig, step, type DeepPartial, type GameConfig, type PlayerInput } from '../../engine/src';
 import { gameSky } from '../../engine/src/sim/next/wx_weather';
 import { isRefused, LeagueGame, TakenInputs } from '../../src/game/league_game';
-import { COL, DEFAULT_LEAGUE_SIM_CONFIG, isKickRow, kickCheck, playGame, recomputeKick, replayPlay, snapOf, startGame, stateCheck, type GameSimConfig, type Warehouse } from '../../src/league';
+import { COL, DEFAULT_LEAGUE_SIM_CONFIG, isKickRow, kickCheck, PLAY_KINDS, playGame, recomputeKick, replayPlay, snapOf, startGame, stateCheck, type GameSimConfig, type Warehouse } from '../../src/league';
 import { smallFranchise } from './fixtures';
 
 vi.setConfig({ testTimeout: 240_000 });
@@ -65,6 +65,51 @@ describe('a league game has a sky', () => {
     expect(filmed.reduce((n, [, l]) => n + l[0], 0)).toBe(r.plays);
     // A clear day is a different game.
     expect(JSON.stringify(playGame(f, A, B, 7, { config: game(true, only('clear')) }).box)).not.toBe(JSON.stringify(r.box));
+  });
+});
+
+describe('kicks are kicked under the sky', () => {
+  // A gale every game, at full strength.
+  const gale = deepMerge(only('wind'), { next: { wx: { weather: { minStrength: 1 } } } }) as DeepPartial<GameConfig>;
+  const kickRows = (wh: Warehouse, kind: string): number[] => wh.plays.map((_, i) => i).filter((i) => PLAY_KINDS[wh.plays[i]![COL.kind]!] === kind);
+
+  it('every field goal, extra point and punt carries the wind in its kicker\'s frame, a field goal is as likely as that wind makes it, and each plays again', () => {
+    let fg = 0, xp = 0, moved = 0;
+    for (const seed of [7, 8, 9]) {
+      const r = playGame(f, A, B, seed, { config: game(true, gale), log: true }), wh = r.log!;
+      const still = resolveConfig(deepMerge(DEFAULT_GAME_CONFIG, game(true, gale).engine) as GameConfig);
+      for (const kind of ['fieldGoal', 'extraPoint', 'punt']) for (const i of kickRows(wh, kind)) {
+        const row = wh.plays[i]!, ls = layersOf(wh, i), under = resolveConfig(deepMerge(DEFAULT_GAME_CONFIG, game(true, gale).engine) as GameConfig, ...ls);
+        // An extra point's row is the drive of the team about to receive: the other team kicks it.
+        const kicker = kind === 'extraPoint' ? 1 - row[COL.offense]! : row[COL.offense]!;
+        expect(under.qb.wind!.speedYdsPerS, `${kind} row ${i}`).toBe(under.next.wx.weather.effects.wind.windYdsPerS);
+        expect(under.qb.wind!.towardDeg).toBe((r.sky!.towardDeg + (kicker === 1 ? 180 : 0)) % 360);
+        // The weather's own numbers for a kick in the wind, not the sandbox's.
+        expect(under.qb.wind!.kick).toEqual(under.next.wx.weather.wind.kick);
+        const k = recomputeKick(wh, i);
+        expect(kickCheck(k.kick, k.after)).toBe(row[COL.check]);
+        if (kind === 'punt') continue;
+        if (kind === 'fieldGoal') fg++; else xp++;
+        const yds = kind === 'fieldGoal' ? fieldGoalDistance(row[COL.yardsToGoal]!, under) : row[COL.kickYds]! / 100;
+        if (kind === 'fieldGoal' && Math.abs(kickChance(yds, under) - kickChance(yds, still)) > 1e-6) moved++;
+      }
+    }
+    expect(fg).toBeGreaterThan(0);
+    expect(xp).toBeGreaterThan(0);
+    // Every field goal's chance is the wind's (a dead crosswind on a chip shot moves it least, never nothing).
+    expect(moved).toBe(fg);
+  });
+
+  it('a clear sky, and the switch off, leave kicks as they were: no layer on any kick row', () => {
+    for (const c of [game(true, only('clear')), game(false)]) {
+      const wh = playGame(f, A, B, 7, { config: c, log: true }).log!;
+      for (let i = 0; i < wh.plays.length; i++) if (isKickRow(wh.plays[i]!)) expect(wh.plays[i]![COL.layer]).toBe(-1);
+    }
+  });
+
+  it('a kickoff has no wind in the engine yet: its row carries no layer', () => {
+    const wh = playGame(f, A, B, 7, { config: game(true, gale), log: true }).log!;
+    for (const i of kickRows(wh, 'kickoff')) expect(wh.plays[i]![COL.layer]).toBe(-1);
   });
 });
 

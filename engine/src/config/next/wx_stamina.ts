@@ -57,7 +57,7 @@ export const DEFAULT_NEXT_STAMINA: NextStaminaConfig = {
   on: true,
   tired: {},
   effects: { from: 0.25, speed: 0.07, accel: 0.12, turn: 0.1, block: 0.12 },
-  work: { speedPower: 2, maxPerSnap: 26, byRole: { CB: 1.8, S: 1.1 }, blockYdsPerS: 5, costPerYd: 0.005, heat: 0.3, perLb: 0.002, maxBodyShare: 0.1 },
+  work: { speedPower: 2, maxPerSnap: 26, byRole: { CB: 1.8, S: 1.1 }, blockYdsPerS: 5, costPerYd: 0.005, heat: 0.6, perLb: 0.002, maxBodyShare: 0.1 },
   rest: { huddle: 0.045, hurry: 0.022, bench: 0.12, change: 0.8, timeout: 0.1, quarter: 0.12, half: 1 },
   windedFrom: 0.5,
 };
