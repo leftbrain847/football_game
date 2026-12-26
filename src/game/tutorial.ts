@@ -132,6 +132,8 @@ const withPlays = (...extra: PassPlayDef[]): PlayDef[] => [...DEFAULT_GAME_CONFI
 
 /** A move that always beats the man closing on him (the drill teaches the moves, not the odds). */
 const SURE_MOVE = { minChance: 1, maxChance: 1, window: { fromMs: 0, toMs: 900, slackMs: 1 } };
+/** The run lesson's moves under Ball carrier (`next.bc.chain`): no odds lost to a repeat or a chained move. */
+const SURE_CHAIN = { chance: 1, repeatFactor: 1, repeatFloor: 1 };
 
 export const DEFAULT_TUTORIAL: TutorialConfig = {
   storageKey: 'fg.tutorial.done',
@@ -231,6 +233,9 @@ export const DEFAULT_TUTORIAL: TutorialConfig = {
         defense: { speedMultiplier: 0.9, pursuitRangeYds: 8 },
         yac: { maxMs: 30000 },
         moves: { stamina: { regenPerS: 10 }, moves: { juke: SURE_MOVE, spin: SURE_MOVE, truck: SURE_MOVE, stiffArm: SURE_MOVE, hurdle: SURE_MOVE } },
+        // With Ball carrier on (lessons follow your switch) a sure move stays sure: the same one again, or one flowed
+        // into, wins as often as the first, and a truck or stiff-arm that won doesn't trip him. `drillOwn` puts this over the feature's layer.
+        next: { bc: { chain: SURE_CHAIN, stumble: { afterMove: { truck: 0, stiffArm: 0 } } } },
       },
       onlyDot: null,
       passYds: 80,

@@ -1,6 +1,7 @@
 import type { ResolvedConfig } from '../config/game';
 import type { ContestKind } from '../config/sport';
 import type { Vec } from '../math/vec';
+import type { WeatherDid } from '../config/next/wx_weather';
 import { goalLineY } from './field';
 import type { BallState, EndReason, PlayState, SimEvent } from './state';
 
@@ -25,6 +26,8 @@ export interface EndDetails {
   brokenUpBy?: string;
   /** Where the ball ends up (defaults to the carrier, else the LOS). */
   ballPos?: Vec;
+  /** The weather decided it (`sim/next/wx_weather.ts` `weatherDid`): onto the result, for the words. */
+  weather?: WeatherDid;
 }
 
 export function endPlay(
@@ -50,6 +53,7 @@ export function endPlay(
       tacklerId: details.tacklerId ?? null,
       odds: details.odds ?? null,
       missYds: details.missYds ?? null,
+      ...(details.weather ? { weather: details.weather } : {}),
   };
   const ball: BallState = details.ballPos ? { status: 'dead', pos: { ...details.ballPos } } : deadBall(state);
   return {

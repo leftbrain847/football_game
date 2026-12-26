@@ -7,6 +7,19 @@ import type { WindKickConfig } from '../qb';
 export const SKIES = ['clear', 'rain', 'snow', 'wind', 'heat'] as const;
 export type Sky = (typeof SKIES)[number];
 
+/**
+ * What the weather decided on a play, when it did: `hands` a catch the same roll makes with dry hands, `grip` a fumble
+ * the same roll holds on to with a dry ball, `wind` a throw that lands in its man's reach in still air and out of it in
+ * this wind. Counted at the roll, never guessed; absent on a clear day and whenever the weather's share changed nothing.
+ */
+export type WeatherCause = 'hands' | 'grip' | 'wind';
+export interface WeatherDid {
+  cause: WeatherCause;
+  sky: Sky;
+  /** `wind` only: how hard it blew, yd/s. */
+  windYdsPerS?: number;
+}
+
 /** What one kind of sky does at full strength. */
 export interface SkyEffect {
   /** Footing: shares of acceleration, turning and top speed lost. */
@@ -43,12 +56,12 @@ export interface NextWeatherConfig {
 }
 
 /**
- * Tuned on paired league games (2026-12-27, docs/decisions/next_gameplay.md): the same 60 full-length games under each
+ * Tuned on paired league games (2026-12-26, docs/decisions/next_gameplay.md): the same 60 full-length games under each
  * sky at full strength. Footing is kept small on purpose. Every man loses the same share, and that favours the side that
  * knows where it is going: with nothing else changed, 20% off acceleration added 9 points a game and 20% off turning
  * 3.5 (and 0.4 yards a carry), while 8% off top speed took 2.4 of 4.5 sacks away. Grip and flight are what make bad
  * weather cost an offense, as on a real field: at these values (160 games) full rain or snow costs about a yard a pass
- * attempt and a tenth off the completion rate (five points a game in rain, two in snow), and a full wind (15 yd/s,
+ * attempt and a tenth off the completion rate (three and a half points a game in rain, two in snow), and a full wind (15 yd/s,
  * about 30 mph) 0.9 yards an attempt and four points.
  */
 const NONE: SkyEffect = { accel: 0, turn: 0, speed: 0, hands: 0, fumble: 0, spiral: 0, thinAir: 0, windYdsPerS: 0 };
@@ -59,7 +72,7 @@ export const DEFAULT_NEXT_WEATHER: NextWeatherConfig = {
   strength: 0,
   effects: {
     clear: NONE,
-    rain: { accel: 0.03, turn: 0.08, speed: 0.02, hands: 0.18, fumble: 0.9, spiral: 0.2, thinAir: 0, windYdsPerS: 4 },
+    rain: { accel: 0.03, turn: 0.08, speed: 0.02, hands: 0.18, fumble: 0.9, spiral: 0.2, thinAir: 0, windYdsPerS: 3 },
     snow: { accel: 0.03, turn: 0.12, speed: 0.03, hands: 0.18, fumble: 0.6, spiral: 0.2, thinAir: 0, windYdsPerS: 3 },
     wind: { ...NONE, windYdsPerS: 15 },
     heat: { ...NONE, hands: 0.06, fumble: 0.35, thinAir: 0.08 },

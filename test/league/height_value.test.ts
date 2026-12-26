@@ -14,7 +14,7 @@ import { freeAgency, freeAgents, runDraft } from '../../src/league/offseason';
 import { DEFAULT_USAGE_CONFIG, type UsageConfig } from '../../src/league/usage/config';
 import { teamMoves, usageDepthCharts, usageScore } from '../../src/league/usage/depth';
 import { inSeasonConfig } from '../../src/league/usage/inseason';
-import { binLine, effectivePlayers, heightKeyAt, binMean, learnUsage, newUsageState, type UsageState } from '../../src/league/usage/learn';
+import { barAt, binLine, effectivePlayers, heightKeyAt, binMean, learnUsage, newUsageState, sizeLines, type HeightLine, type UsageState } from '../../src/league/usage/learn';
 import { usageModel } from '../../src/league/usage/model';
 import { emptyUsage, type UsageTape } from '../../src/league/usage/record';
 import { SMALL, smallFranchise } from './fixtures';
@@ -22,6 +22,8 @@ import { givenFilmYear } from './height_measure';
 
 const C = DEFAULT_USAGE_CONFIG, H = C.heights;
 const OFF: UsageConfig = { ...C, heights: { ...H, enabled: false } };
+/** The bins not centred on their position: the chain's own arithmetic, with two men at a position. */
+const UNCENTRED: UsageConfig = { ...C, men: { ...C.men, centre: false } };
 const f0 = smallFranchise(31), team = f0.league.teams[0]!.id;
 const ofPos = (f: FranchiseState, t: TeamId, pos: string): PlayerId[] => f.rosters[t]!.active.filter((id) => f.players[id]!.position === pos).sort();
 const film = (lines: Partial<UsageTape>): UsageTape => ({ ...emptyUsage(), ...lines });
@@ -34,7 +36,7 @@ describe('the fold', () => {
   // Two backs of one weight, 80 and 70 inches: the tall one's snaps beat the short one's.
   const f = withBodies(f0, { [rb1]: { heightIn: 80, weightLb: 215 }, [rb2]: { heightIn: 70, weightLb: 215 } });
   const tape = film({ p: { [`${team}|${rb1}|RB`]: [300, 6000], [`${team}|${rb2}|RB`]: [300, -3000] }, side: { [`${team}|o`]: [600, 3000] }, t: {} });
-  const u = learnUsage(undefined, tape, f, f);
+  const u = learnUsage(undefined, tape, f, f, UNCENTRED);
 
   it('the defaults: off as shipped, 2-inch bins, the regression\'s own trust in film (player-seasons) and its cap', () => {
     expect(SHIPPED.heights.enabled).toBe(false);
@@ -47,73 +49,83 @@ describe('the fold', () => {
     expect(heightKeyAt('RB', 96.5, 2)).toBe('RB:96');
   });
   it('evidence lands in each man\'s height bin, with the weight of his weight bin\'s', () => {
-    expect(Object.keys(u.heights!).sort()).toEqual(['RB:70', 'RB:80']);
+    // A line for each man's bin and for each bin beside one (which reads half of its film): snaps, men, mean, z, men to spare.
+    expect(Object.keys(u.heights!).sort()).toEqual(['RB:68', 'RB:70', 'RB:72', 'RB:78', 'RB:80', 'RB:82']);
     const tall = u.heights!['RB:80']!, short = u.heights!['RB:70']!, both = u.bodies['RB:200']!;
     expect(tall[0] + short[0]).toBeCloseTo(both[0], 1);
-    expect(tall[1]).toBeGreaterThan(0);
-    expect(short[1]).toBeLessThan(0);
-    // One man a bin: one player-season each, however many snaps he played; and no spread between a bin's men (one man).
-    expect([tall[2], short[2]]).toEqual([1, 1]);
-    expect(tall[3] / (tall[1] * tall[1])).toBeCloseTo(1, 4);
+    expect(tall[2]).toBeGreaterThan(0);
+    expect(short[2]).toBeLessThan(0);
+    // One man a bin, however many snaps he played; and one man's word has no error to judge it by (z 0, none to spare).
+    expect([tall[1], short[1]]).toEqual([1, 1]);
+    expect([tall[3], tall[4]]).toEqual([0, 0]);
+    expect(u.heights!['RB:82']).toEqual([tall[0] / 2, 0.5, tall[2], 0, 0]);
   });
-  it('player-seasons are counted by man, not by snap or by slot', () => {
+  it('evidence is counted by man, not by snap, by slot or by season', () => {
     expect(effectivePlayers([300, 300, 300])).toBeCloseTo(3, 9);
     // One man played nearly all of it: the bin is about one man's word.
     expect(effectivePlayers([900, 5, 5, 5, 5])).toBeLessThan(1.1);
     expect(effectivePlayers([])).toBe(0);
-    // Three receivers of one height on a team, one of them at two slots: three player-seasons, not four.
+    // Three receivers of one height on a team, one of them at two slots: three men, not four.
     const [a, b, c] = ofPos(f0, team, 'WR') as [PlayerId, PlayerId, PlayerId];
     const g = withBodies(f0, { [a]: { heightIn: 74 }, [b]: { heightIn: 74 }, [c]: { heightIn: 75 } });
     const t = film({ p: { [`${team}|${a}|X`]: [200, 0], [`${team}|${a}|Z`]: [200, 0], [`${team}|${b}|Z`]: [400, 0], [`${team}|${c}|H`]: [400, 0] }, side: { [`${team}|o`]: [1600, 0] }, t: {} });
-    const once = learnUsage(undefined, t, g, g);
-    expect(Object.keys(once.heights!)).toEqual(['WR:74']);
-    expect(once.heights!['WR:74']![2]).toBeGreaterThan(2.9);
-    expect(once.heights!['WR:74']![2]).toBeLessThanOrEqual(3);
-    // Men of one height who differ: the bin keeps their spread (Σ (each man's residual × weight)², against the bin's own).
-    const apart = film({ p: { [`${team}|${a}|X`]: [400, 4000], [`${team}|${b}|Z`]: [400, -4000], [`${team}|${c}|H`]: [400, 0] }, side: { [`${team}|o`]: [1200, 0] }, t: {} });
-    const spread = ([w, e, n, q]: readonly number[]): number => (q! - (e! * e!) / n!) / (w! * w!);
-    expect(spread(learnUsage(undefined, apart, g, g).heights!['WR:74']!)).toBeGreaterThan(spread(once.heights!['WR:74']!) + 1);
-    // A second season of the same men adds three more, after the first is decayed.
-    expect(learnUsage(once, t, g, g).heights!['WR:74']![2]).toBeCloseTo(once.heights!['WR:74']![2] * (1 + C.decay), 1);
+    const once = learnUsage(undefined, t, g, g, UNCENTRED);
+    expect(Object.keys(once.heights!)).toEqual(['WR:72', 'WR:74', 'WR:76']);
+    expect(once.heights!['WR:74']![1]).toBeGreaterThan(2.9);
+    expect(once.heights!['WR:74']![1]).toBeLessThanOrEqual(3);
+    expect(once.heights!['WR:76']![1]).toBeCloseTo(once.heights!['WR:74']![1] / 2, 2);
+    // Men of one height who differ: their mean is so many of its own standard errors from zero; men exactly alike, beyond counting.
+    const apart = film({ p: { [`${team}|${a}|X`]: [400, 8000], [`${team}|${b}|Z`]: [400, 2000], [`${team}|${c}|H`]: [400, 5000] }, side: { [`${team}|o`]: [2400, 0] }, t: {} });
+    const alike = film({ p: { [`${team}|${a}|X`]: [400, 5000], [`${team}|${b}|Z`]: [400, 5000], [`${team}|${c}|H`]: [400, 5000] }, side: { [`${team}|o`]: [2400, 0] }, t: {} });
+    const za = learnUsage(undefined, apart, g, g, UNCENTRED).heights!['WR:74']![3], zs = learnUsage(undefined, alike, g, g, UNCENTRED).heights!['WR:74']![3];
+    expect(za).toBeGreaterThan(1);
+    expect(za).toBeLessThan(10);
+    expect(zs).toBeGreaterThan(2 * za);
+    // A second season of the same men is more film of the same three men, not three more.
+    const twice = learnUsage(once, t, g, g, UNCENTRED);
+    expect(twice.heights!['WR:74']![1]).toBeCloseTo(once.heights!['WR:74']![1], 1);
+    expect(twice.heights!['WR:74']![0]).toBeCloseTo(once.heights!['WR:74']![0] * (1 + C.men.decay), 0);
+    expect(Object.keys(twice.men!).sort()).toEqual([a, b, c].sort());
   });
   it('it is the residual left after his weight bin\'s shrunk mean: weight keeps its share, height gets the rest', () => {
     // One weight bin holds both men, so its shrunk mean comes off each: the two heights sum to the bin's residual less that.
     const [bw, be] = binLine(u.bodies, 'RB', 215, C.bodies.binLb), byWeight = be / (bw + C.bodies.priorSnaps);
-    const sum = u.heights!['RB:80']![1] + u.heights!['RB:70']![1];
+    const total = (l: readonly number[]): number => l[2]! * l[0]! * 100;
+    const sum = total(u.heights!['RB:80']!) + total(u.heights!['RB:70']!);
     expect(sum).toBeCloseTo(u.bodies['RB:200']![1] - bw * byWeight, 0);
     // A league whose weight bin alone explains everything (every man of the weight the same height and the same residual)
     // leaves height only what the weight's shrinkage has not yet claimed.
     const same = withBodies(f0, { [rb1]: { heightIn: 80, weightLb: 215 }, [rb2]: { heightIn: 80, weightLb: 215 } });
-    const flat = learnUsage(undefined, film({ p: { [`${team}|${rb1}|RB`]: [300, 6000], [`${team}|${rb2}|RB`]: [300, 6000] }, side: { [`${team}|o`]: [1200, 3000] }, t: {} }), same, same);
+    const flat = learnUsage(undefined, film({ p: { [`${team}|${rb1}|RB`]: [300, 6000], [`${team}|${rb2}|RB`]: [300, 6000] }, side: { [`${team}|o`]: [1200, 3000] }, t: {} }), same, same, UNCENTRED);
     const b = flat.bodies['RB:200']!, h = flat.heights!['RB:80']!;
     expect(h[0]).toBeCloseTo(b[0], 1);
-    expect(Math.abs(h[1])).toBeLessThan(Math.abs(b[1]));
-    expect(h[1] / b[1]).toBeCloseTo(C.bodies.priorSnaps / (b[0] + C.bodies.priorSnaps), 2);
+    expect(Math.abs(total(h))).toBeLessThan(Math.abs(b[1]));
+    expect(total(h) / b[1]).toBeCloseTo(C.bodies.priorSnaps / (b[0] + C.bodies.priorSnaps), 2);
   });
   it('the weight evidence, and everything else, is exactly what it is with heights off', () => {
     const off = learnUsage(undefined, tape, f, f, OFF);
     expect(off.heights).toBeUndefined();
+    expect(off.men).toBeUndefined();
     expect(u.bodies).toEqual(off.bodies);
     // Only the regression differs: with the height bins on it reads what they leave (test/league/attributes.test.ts).
-    const { heights: _h, ratings: _r, ...rest } = u, { ratings: _o, ...restOff } = off;
+    const { heights: _h, men: _m, ratings: _r, ...rest } = u, { ratings: _o, ...restOff } = off;
     expect(rest).toEqual(restOff);
     // With the regression over the ratings alone (measures off) it reads the residual as before, and nothing else moves.
     const plain: UsageConfig = { ...C, ratings: { ...C.ratings, measures: { ...C.ratings.measures, enabled: false } } };
-    const { heights: _p, ...ratingsOnly } = learnUsage(undefined, tape, f, f, plain);
+    const { heights: _p, men: _pm, ...ratingsOnly } = learnUsage(undefined, tape, f, f, plain);
     expect(ratingsOnly).toEqual(learnUsage(undefined, tape, f, f, { ...plain, heights: OFF.heights }));
   });
-  it('decays a season like the bodies', () => {
-    const next = learnUsage(u, undefined, f, f);
+  it('a season with no film: the men\'s careers decay by the men\'s own memory, and they are still the same men', () => {
+    const next = learnUsage(u, undefined, f, f, UNCENTRED), d = C.men.decay;
     for (const k of Object.keys(u.heights!)) {
-      expect(next.heights![k]![0]).toBeCloseTo(u.heights![k]![0] * C.decay, 1);
-      expect(next.heights![k]![1]).toBeCloseTo(u.heights![k]![1] * C.decay, 1);
-      expect(next.heights![k]![2]).toBeCloseTo(u.heights![k]![2] * C.decay, 2);
-      expect(next.heights![k]![3]).toBeCloseTo(u.heights![k]![3] * C.decay, 0);
+      expect(next.heights![k]![0]).toBeCloseTo(u.heights![k]![0] * d, 1);
+      expect(next.heights![k]![1]).toBe(u.heights![k]![1]);
+      expect(next.heights![k]![2]).toBeCloseTo(u.heights![k]![2], 5);
     }
     expect(next.bodies['RB:200']![0]).toBeCloseTo(u.bodies['RB:200']![0] * C.decay, 1);
   });
   it('an older state without heights loads: nothing read until film arrives, then it fills', () => {
-    const { heights: _h, ...old } = u;
+    const { heights: _h, men: _m, ...old } = u;
     const older: UsageState = old;
     const m = usageModel(older);
     expect(m.heightFilm).toBe(false);
@@ -122,15 +134,15 @@ describe('the fold', () => {
     const idle = learnUsage(older, undefined, f, f);
     expect(idle.heights).toEqual({});
     expect(usageModel(idle).heightFilm).toBe(false);
-    expect(Object.keys(learnUsage(older, tape, f, f).heights!).sort()).toEqual(['RB:70', 'RB:80']);
+    expect(Object.keys(learnUsage(older, tape, f, f).heights!)).toEqual(expect.arrayContaining(['RB:70', 'RB:80']));
   });
-  it('bins kept before their men were counted (two or three numbers) are not read, and start over at the next fold', () => {
-    const old = { ...newUsageState(), seasons: 1, heights: { 'RB:80': [50_000, 3_000_000], 'RB:60': [50_000, -3_000_000, 500] } } as unknown as UsageState;
+  it('bins kept before the men had rows (sums of two, three or four numbers) are not read, and start over at the next fold', () => {
+    const old = { ...newUsageState(), seasons: 1, heights: { 'RB:80': [50_000, 3_000_000], 'RB:60': [50_000, -3_000_000, 500], 'RB:70': [50_000, 3_000_000, 500, 1e10] } } as unknown as UsageState;
     const m = usageModel(old);
     expect(m.heightFilm).toBe(false);
     expect(m.heightPoints(team, 'RB', 80)).toBe(0);
     expect(learnUsage(old, undefined, f, f).heights).toEqual({});
-    expect(learnUsage(old, tape, f, f).heights).toEqual(u.heights);
+    expect(learnUsage(old, tape, f, f, UNCENTRED).heights).toEqual(u.heights);
   });
   it('switched off, a state\'s heights are dropped and nothing reads them', () => {
     expect(learnUsage(u, undefined, f, f, OFF).heights).toBeUndefined();
@@ -140,18 +152,24 @@ describe('the fold', () => {
     expect(m.heightSnaps('RB', 80)).toBe(0);
   });
   it('the same film gives the same state (pure)', () => {
-    expect(learnUsage(undefined, tape, f, f)).toEqual(u);
+    expect(learnUsage(undefined, tape, f, f, UNCENTRED)).toEqual(u);
   });
 });
 
 /**
- * A state whose film says a height wins (or loses) at a position: `players` player-seasons a bin, `snaps` in all, at
- * `epa` a snap past ratings and weight, the men `sd` EPA a snap apart (0: every man the same, as clear as film gets).
+ * A height's line as the fold builds it: `players` men who played alike, `snaps` in all, at `epa` a snap past ratings
+ * and weight, the men `sd` EPA a snap apart (0: every man the same, as clear as film gets): the mean's standard error is
+ * sd / √(players − 1).
  */
-const lineOf = (snaps: number, epa: number, players: number, sd = 0): [number, number, number, number] => [snaps, snaps * epa * 100, players, players * (snaps / players) ** 2 * (epa * epa + sd * sd) * 1e4];
+const lineOf = (snaps: number, epa: number, players: number, sd = 0): HeightLine => [snaps, players, epa, sd > 0 ? epa / (sd / Math.sqrt(players - 1)) : Math.sign(epa) * 1e6, players - 1];
+/** A state with those lines, and beside each (as the fold builds them) a line that reads half of its film. */
 function heightState(lines: Record<string, [number, number, number, number?]>): UsageState {
   const s: UsageState = { ...newUsageState(), seasons: 2, heights: {} };
   for (const [k, l] of Object.entries(lines)) s.heights![k] = lineOf(...l);
+  for (const [k, l] of Object.entries(lines)) {
+    const [pos, h] = k.split(':') as [string, string], [snaps, players, mean, z, left] = lineOf(...l);
+    for (const at of [Number(h) - H.binIn, Number(h) + H.binIn]) s.heights![`${pos}:${at}`] ??= [snaps / 2, players / 2, mean, z, left];
+  }
   return s;
 }
 
@@ -163,7 +181,7 @@ describe('the points', () => {
     expect(m.heightPrefs(team)).toEqual({});
     expect(usageModel(heightState({ 'WR:88': [2000, 0.2, 40] })).heightPoints(team, 'RB', 88)).toBe(0);
   });
-  it('shrunk by how many player-seasons there are (not how many snaps), and by the staff\'s trust', () => {
+  it('shrunk by how many men there are (not how many snaps), and by the staff\'s trust', () => {
     const few = usageModel(heightState({ 'WR:88': [4000, 0.1, 15] })), many = usageModel(heightState({ 'WR:88': [4000, 0.1, 200] }));
     expect(few.heightPoints(team, 'WR', 88)).toBeGreaterThan(0);
     expect(many.heightPoints(team, 'WR', 88)).toBeGreaterThan(few.heightPoints(team, 'WR', 88));
@@ -195,14 +213,18 @@ describe('the points', () => {
     const noisy = usageModel(heightState({ 'WR:88': [4000, 0.1, 40, 0.5] })), clear = usageModel(heightState({ 'WR:88': [4000, 0.1, 40, 0.1] })), exact = usageModel(heightState({ 'WR:88': [4000, 0.1, 40] }));
     expect(noisy.heightPoints(team, 'WR', 88)).toBe(0);
     expect(noisy.heightPrefs(team)).toEqual({});
-    const error = Math.sqrt((0.1 * 0.1 * 40) / 39 / 40);
-    expect(clear.heightPoints(team, 'WR', 88)).toBeCloseTo(exact.heightPoints(team, 'WR', 88) * (1 - ((H.minZ * error) / 0.1) ** 2), 2);
+    // The bar: `minZ` errors, a little more because the spread is judged from 40 men (39 to spare), not known.
+    const error = Math.sqrt((0.1 * 0.1 * 40) / 39 / 40), bar = barAt(H.minZ, 39);
+    expect(bar).toBeGreaterThan(H.minZ);
+    expect(bar).toBeLessThan(H.minZ * 1.05);
+    expect(clear.heightPoints(team, 'WR', 88)).toBeCloseTo(exact.heightPoints(team, 'WR', 88) * (1 - ((bar * error) / 0.1) ** 2), 2);
     expect(clear.heightPoints(team, 'WR', 88)).toBeGreaterThan(0.85 * exact.heightPoints(team, 'WR', 88));
     // Right at the bar it is nothing, and it grows from there with no jump: at twice the bar, three quarters.
     const at = (z: number): number => binMean(lineOf(4000, 0.1, 40, Math.sqrt(39) * (0.1 / z)), H);
-    expect(at(H.minZ)).toBeCloseTo(0, 9);
-    expect(at(H.minZ * 1.01)).toBeLessThan(0.005);
-    expect(at(H.minZ * 2)).toBeCloseTo(0.75 * 0.1 * (40 / (40 + H.priorPlayers)), 6);
+    expect(at(H.minZ)).toBe(0);
+    expect(at(bar)).toBeCloseTo(0, 9);
+    expect(at(bar * 1.01)).toBeLessThan(0.005);
+    expect(at(bar * 2)).toBeCloseTo(0.75 * 0.1 * (40 / (40 + H.priorPlayers)), 6);
     // A losing height is held to the same bar.
     expect(usageModel(heightState({ 'WR:60': [4000, -0.1, 40, 0.5] })).heightPoints(team, 'WR', 60)).toBe(0);
     expect(usageModel(heightState({ 'WR:60': [4000, -0.1, 40, 0.1] })).heightPoints(team, 'WR', 60)).toBeLessThan(0);
@@ -215,7 +237,12 @@ describe('the points', () => {
     expect(m.heightPoints(team, 'WR', 70)).toBeGreaterThan(-H.maxPoints);
   });
   it('a height a bin off reads half of its neighbour\'s film; two bins off, none', () => {
-    const m = usageModel(heightState({ 'WR:88': [2000, 0.1, 40] }));
+    // As the fold builds it: forty receivers of 88 inches who played alike, 0.1 a snap past the rest (none here: read uncentred).
+    const built = sizeLines(Array.from({ length: 40 }, () => ({ at: 88, w: 50, y: 0.1 })), H.binIn, false);
+    expect([...built.keys()]).toEqual([86, 88, 90]);
+    expect(built.get(88)).toEqual([2000, 40, 0.1, 1e6, 39]);
+    expect(built.get(90)).toEqual([1000, 20, 0.1, 1e6, 39]);
+    const m = usageModel({ ...newUsageState(), seasons: 2, heights: Object.fromEntries([...built].map(([at, l]) => [`WR:${at}`, l])) });
     expect(m.heightSnaps('WR', 88)).toBe(2000);
     expect(m.heightSnaps('WR', 90)).toBe(1000);
     expect(m.heightSnaps('WR', 86)).toBe(1000);
@@ -263,12 +290,12 @@ describe('depth charts and moves', () => {
     const big = { heightIn: 76, weightLb: 305 };
     expect(usageModel(s).bodyTried('RB', big)).toBe(true);
     expect(usageModel(s).bodyTried('RB', { heightIn: 76, weightLb: 200 })).toBe(false);
-    const withHeights: UsageState = { ...s, heights: { 'RB:70': [2000, 0, H.minPlayers, 0] } };
+    const withHeights: UsageState = { ...s, heights: { 'RB:70': lineOf(2000, 0, H.minPlayers) } };
     expect(usageModel(withHeights).bodyTried('RB', big)).toBe(false);
     expect(usageModel(withHeights).bodyTried('RB', { heightIn: 70, weightLb: 305 })).toBe(true);
     expect(usageModel(withHeights, {}, OFF).bodyTried('RB', big)).toBe(true);
     // Many snaps of too few men of that height are not a trial of it.
-    expect(usageModel({ ...s, heights: { 'RB:70': [20_000, 0, H.minPlayers - 1, 0] } }).bodyTried('RB', { heightIn: 70, weightLb: 305 })).toBe(false);
+    expect(usageModel({ ...s, heights: { 'RB:70': lineOf(20_000, 0, H.minPlayers - 1) } }).bodyTried('RB', { heightIn: 70, weightLb: 305 })).toBe(false);
     // In season the weight's bar is the in-season one; a height's is its player-seasons, in season as out.
     const I = inSeasonConfig(C);
     expect(I.bodies.minSnaps).toBe(C.inSeason.bodyMinSnaps);

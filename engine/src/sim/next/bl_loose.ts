@@ -15,6 +15,7 @@ import { fieldLength } from '../field';
 import { ratingDelta } from '../ratings';
 import { compareIds, type LooseBall, type LooseRecovery, type PlayState, type Stone } from '../state';
 import type { SteerCommand } from '../steering';
+import { weatherDid } from './wx_weather';
 
 const RAD = Math.PI / 180;
 
@@ -143,7 +144,7 @@ function recovered(state: PlayState, l: LooseBall, by: Stone | null, how: LooseR
     loose: { ...l, recovery: { playerId: by?.id ?? null, how, at: { ...at } } },
     events: [...state.events, { type: 'fumble', carrierId: l.carrierId, recoveredById, timeMs: now, live: true }],
   };
-  if (lost) return endPlay(s, 'fumbleLost', 'tackle', config, { yards, targetId, winnerId: recoveredById, tacklerId: l.tacklerId, ballPos: l.spot });
+  if (lost) return endPlay(s, 'fumbleLost', 'tackle', config, { yards, targetId, winnerId: recoveredById, tacklerId: l.tacklerId, ballPos: l.spot, ...(s.wx?.grip ? { weather: weatherDid(config, 'grip') } : {}) });
   const run = l.carry?.kind === 'run';
   return endPlay({ ...s, events: [...s.events, { type: 'tackle', tacklerId: l.tacklerId, carrierId: l.carrierId, timeMs: now, yards }] }, run ? 'run' : 'receiverWins', 'tackle', config, {
     yards, yacYards: run ? 0 : yards - (l.carry?.catchYards ?? yards), targetId, winnerId: l.carrierId, tacklerId: l.tacklerId, odds: l.carry?.odds ?? null, ballPos: l.spot,

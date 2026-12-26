@@ -46,18 +46,26 @@ describe('a league game has a sky', () => {
   });
 
   it('the weather is on every snap (tries too), on the game\'s log and tape, and every row plays again bit for bit', () => {
-    const r = playGame(f, A, B, 7, { config: game(true, only('rain')), log: true }), wh = r.log!;
+    // A downpour (full strength), so the rain's mark is on more than a snap or two.
+    const pour = deepMerge(only('rain'), { next: { wx: { weather: { minStrength: 1 } } } }) as DeepPartial<GameConfig>;
+    const r = playGame(f, A, B, 7, { config: game(true, pour), log: true }), wh = r.log!;
     expect(r.sky!.sky).toBe('rain');
     expect(wh.games[0]!.sky).toEqual(r.sky);
     expect(snaps(wh).length).toBeGreaterThan(40);
+    const marks: string[] = [];
     for (const i of snaps(wh)) {
       const c = snapOf(wh, i).config;
       expect(c.next.wx.weather.sky, `row ${i}`).toBe('rain');
       expect(c.next.wx.weather.strength).toBe(r.sky!.strength);
       // The wind turns round with the ball: one sky, two frames.
       expect(c.qb.wind!.towardDeg).toBe((r.sky!.towardDeg + (wh.plays[i]![COL.offense] === 1 ? 180 : 0)) % 360);
-      expect(stateCheck(replayPlay(wh, i).state), `row ${i}`).toBe(wh.plays[i]![COL.check]);
+      const again = replayPlay(wh, i).state;
+      expect(stateCheck(again), `row ${i}`).toBe(wh.plays[i]![COL.check]);
+      if (again.result?.weather) marks.push(again.result.weather.sky);
     }
+    // The weather's mark (`PlayResult.weather`): some snaps of a rainy league game were decided by the rain, and say so.
+    expect(marks.length).toBeGreaterThan(0);
+    expect(new Set(marks)).toEqual(new Set(['rain']));
     for (let i = 0; i < wh.plays.length; i++) if (isKickRow(wh.plays[i]!)) { const k = recomputeKick(wh, i); expect(kickCheck(k.kick, k.after)).toBe(wh.plays[i]![COL.check]); }
     // The film by sky: every scrimmage snap, as a run or a pass.
     const filmed = Object.entries(r.tape.skies!);

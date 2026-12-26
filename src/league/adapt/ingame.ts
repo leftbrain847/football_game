@@ -1,101 +1,172 @@
 /**
  * Reading the game in front of you (docs/decisions/in_game_reads.md): what each unit of a league game makes of what the
- * other has shown in THIS game, with the engine's own Smarter defense and Smarter offense (`next.ad`, `next.ao`;
- * engine/src/sim/next/ad_*.ts, ao_caller.ts). The film is counted calls and what came of them, kept by the game run
- * (`InGameFilm`, src/league/match.ts); nothing here is handed the call for the snap being chosen.
+ * other has called in THIS game. Found, not told: the game's own counted film (which plays this offense has run, which
+ * calls this defense has made, by situation) moves the staff's estimate of what the opponent will do now, and the
+ * staff's OWN film of what beats what (`TeamStaff.defense`, `<call>|<play>`, the league's real snaps) decides what to do
+ * about it, through the one adaptive chooser (./choose.ts). No engine table says what a read is worth, and no written
+ * rule calls a play. The same mechanism on both sides of the ball:
  *
- * Neither is a second chooser. A staff's weights come from the one adaptive chooser (./choose.ts) as always; the read
- * tilts those weights and the staff's own draw picks from them, so with no film, or with the switch off, the call is the
- * one it would have made. Pure: same film and snap, same answer, which is why a peek and its step agree.
+ * - Defense: the opponent mix `callCounter` already weighs (season film) becomes that mix blended with today's counts.
+ * - Offense: each play's value in the chooser gains what its film says it makes against the calls this defense is
+ *   making today, beyond what it makes against the calls the league usually makes.
+ *
+ * With no film of this game, a staff with no film of its own, or the switch off, the call is the one it would have made.
+ * Pure: same film and snap, same answer, which is why a peek and its step agree.
+ *
+ * The second half of this file is glue the GAME SCREEN's Smarter offense uses (src/game/next/ao_calls.ts: the engine's
+ * caller over a staff's book, on snaps a person plays); the league's own read above uses none of it.
  */
 import {
-  adLayer, adLook, adMen, adRead, adSaves, aoBite, aoMen, aoWeights, createPlay, secondsLeftInGame, secondsLeftInHalf,
-  type AdBook, type AdRead, type AdSnap, type AoMan, type AoPlay, type AoSnap, type AoView, type CoverageType, type DeepPartial, type GameClock,
+  aoBite, aoMen, createPlay, secondsLeftInGame, secondsLeftInHalf,
+  type AoMan, type AoPlay, type AoSnap, type AoView, type DeepPartial, type GameClock,
   type GameConfig, type LayeredConfig, type PlaySetup, type ResolvedConfig, type SeriesState,
 } from '../../../engine/src';
-import type { AdLearnConfig } from '../../../engine/src/config/next/ad_learn';
 import type { NextAoConfig } from '../../../engine/src/config/next/ao';
-import { expish } from './choose';
+import { DEFAULT_ADAPTIVE_CONFIG, shrink, type Belief } from './choose';
 import type { PlayProgram } from './program';
-import { playWeights, type CallLean, type Situation, type TeamStaff } from './staff';
-
-/** A game's film so far, by the team with the ball (home, away): what its offense has shown, and what it has been shown. */
-export interface InGameFilm {
-  /** Each offense's snaps as the other sideline saw them (the defense's read: Smarter defense). */
-  ad: [AdSnap[], AdSnap[]];
-  /** Each offense's snaps with the call it met and what it gained (the offense's read: Smarter offense). */
-  ao: [AoSnap[], AoSnap[]];
-}
-export const emptyFilm = (): InGameFilm => ({ ad: [[], []], ao: [[], []] });
+import { DEFAULT_CALLER_CONFIG, playWeights, type CallerConfig, type Situation, type TeamStaff } from './staff';
 
 /**
- * What the reads did in a game (`GameView.reads`), by team (home, away). Offense: calls made with the read on, and
- * those it changed (the staff's own draw landed on another play). Defense: the same for its calls, then snaps played
- * with a key or a shade, with a man sent with the favourite, and behind a disguise.
+ * One scrimmage snap of this game, as both sidelines have it once it is over: the situation it was called in
+ * (`situationOf`: early or late downs × the distance band, the key a staff's own film uses), the play the offense ran,
+ * and the call the defense made (`callKey`: coverage and rushers).
  */
-export interface ReadCounts { offense: [calls: number, changed: number]; defense: [calls: number, changed: number, keyed: number, men: number, looks: number] }
-export const emptyReads = (): [ReadCounts, ReadCounts] => [{ offense: [0, 0], defense: [0, 0, 0, 0, 0] }, { offense: [0, 0], defense: [0, 0, 0, 0, 0] }];
-
-// --- the defense reads the offense ------------------------------------------------------------------------------------
+export type SeenSnap = readonly [sit: string, play: string, call: string];
+/** A game's film so far, by the team with the ball (home, away): its snaps, in order. */
+export type InGameFilm = [SeenSnap[], SeenSnap[]];
+export const emptyFilm = (): InGameFilm => [[], []];
 
 /**
- * The defense's read of this offense in this spot, and the tilt it puts on its staff's weights: `sure × maxSwap` of the
- * decision is re-weighted by e^(`perEpa` × the EPA each call saves against what is coming), the rest stays the staff's.
- * The engine's swap (`adCall`) is that same share and that same weight over its coordinator's odds; here the odds are
- * the staff's (its scheme and its season's film). No film: `sure` is 0 and the weights come back as they were.
+ * What the reads did in a game (`GameView.reads`), by team (home, away): calls made with film of this game to read, and
+ * those the read changed (the staff's own draw landed on another play, or another call).
  */
-export function adLean(film: readonly AdSnap[], sit: Pick<Situation, 'distance'>, base: AdBook, L: AdLearnConfig): { read: AdRead; lean: CallLean } {
-  const read = adRead(film, sit, base, L), m = Math.max(0, Math.min(1, read.sure * L.maxSwap));
-  const lean: CallLean = (options, w) => {
-    if (!(m > 0)) return [...w];
-    const tilted = options.map((o, i) => Math.max(0, w[i]!) * expish(L.perEpa * adSaves(read, o.coverage, o.blitzers > 0, L)));
-    const total = w.reduce((a, b) => a + Math.max(0, b), 0), sum = tilted.reduce((a, b) => a + b, 0);
-    return w.map((x, i) => (sum > 0 ? (1 - m) * Math.max(0, x) + (m * total * tilted[i]!) / sum : x));
-  };
-  return { read, lean };
-}
+export interface ReadCounts { offense: [calls: number, changed: number]; defense: [calls: number, changed: number] }
+export const emptyReads = (): [ReadCounts, ReadCounts] => [{ offense: [0, 0], defense: [0, 0] }, { offense: [0, 0], defense: [0, 0] }];
 
 export interface InGameConfig {
   /**
-   * The league's own switch over the whole read, on top of the two features' (`next.ad.enabled`, `next.ao.enabled`).
-   * Off (as shipped): a league game keeps no film, leans on nothing and adds no layer: the league before, bit for bit.
-   * Turning it on changes game results, so it is a golden re-pin and its own PR (docs/decisions/goldens.md).
+   * The league's own switch over the whole read, on top of one switch a side (`next.ad.enabled`: the defense reads;
+   * `next.ao.enabled`: the offense reads). Off (as shipped): a league game keeps no film and reads nothing: the league
+   * before, bit for bit. Turning it on changes game results, so it is a golden re-pin and its own PR
+   * (docs/decisions/goldens.md).
    */
   enabled: boolean;
   /**
-   * A league defense leans on its key, and shades to a side, in this many even steps from nothing to all the way (0: the
-   * engine's own, any amount). A lean under half a step is no lean. The same few layers then come up again and again, so a
-   * game's play log keeps one copy of each instead of one a snap (measured in docs/decisions/in_game_reads.md).
+   * Snaps of today's game the opponent's season mix is worth: today's counts over every situation are shrunk toward the
+   * season's shares by this many snaps. The chooser's own `priorSnaps` (./choose.ts): the shrinkage a staff's film gets
+   * everywhere else, not a number tuned for this.
    */
-  leanSteps: number;
+  seasonSnaps: number;
+  /**
+   * Today's counts in the situation at hand are shrunk toward today's mix over every situation by this many snaps (the
+   * chooser's own `sitPriorSnaps`).
+   */
+  sitSnaps: number;
 }
-export const DEFAULT_INGAME_CONFIG: InGameConfig = { enabled: false, leanSteps: 10 };
+export const DEFAULT_INGAME_CONFIG: InGameConfig = { enabled: false, seasonSnaps: DEFAULT_ADAPTIVE_CONFIG.priorSnaps, sitSnaps: DEFAULT_ADAPTIVE_CONFIG.sitPriorSnaps };
 
-/** A read with its key and its side in whole steps (`InGameConfig.leanSteps`); the call's tilt reads the film as it is. */
-export function steppedRead(read: AdRead, cfg: Pick<InGameConfig, 'leanSteps'> = DEFAULT_INGAME_CONFIG): AdRead {
-  if (!(cfg.leanSteps > 0)) return read;
-  const q = (v: number): number => Math.round(v * cfg.leanSteps) / cfg.leanSteps + 0, keyBy = q(read.keyBy);
-  return { ...read, keyBy, key: keyBy > 0 ? read.key : null, side: q(read.side) };
-}
-
-/** How a read defense plays its call: the layers, in order, and what they are. */
-export interface AdPlayed { layers: DeepPartial<LayeredConfig>[]; keyed: boolean; man: boolean; look: string | null }
+/** Which column of a `SeenSnap` a unit reads: the defense the plays (1), the offense the calls (2). */
+export const SEEN_PLAY = 1, SEEN_CALL = 2;
 
 /**
- * How the defense plays the call it made, as the game screen's `AdMemory.lineUp` does (src/game/next/ad_plan.ts): it keys
- * on what it has read (`adLayer`), then sends a man with the receiver the offense keeps throwing to (`adMen`), else shows
- * one thing and plays another (`adLook`). `lined`: the snap's config with these layers after every other; `setup`: the
- * snap with its men on it. Each is built on the snap as the ones before it left it.
+ * The opponent's tendencies as of now, as shares summing to 1: the season's film and today's counts, weighted by counts.
+ *
+ *   overall[x] = (`seasonSnaps` × season share of x + times x was called today) / (`seasonSnaps` + snaps today)
+ *   now[x]     = (`sitSnaps` × overall[x] + times x was called today in this situation) / (`sitSnaps` + snaps today in it)
+ *
+ * So one snap of today moves the estimate a little and a half of them moves it a lot, more in a situation that keeps
+ * coming up. `season`: counts of any scale (the staff's season film; empty: today's counts alone are the overall).
+ * Null with no film of this game: nothing to read, and the caller's own estimate stands exactly.
  */
-export function adPlayed(film: readonly AdSnap[], read: AdRead, lined: (more: readonly DeepPartial<LayeredConfig>[]) => ResolvedConfig, setup: PlaySetup, cfg: Pick<InGameConfig, 'leanSteps'> = DEFAULT_INGAME_CONFIG): AdPlayed {
-  const first = lined([]), key = adLayer(steppedRead(read, cfg), first, setup), layers = key ? [key] : [], keyed = key ? lined(layers) : first;
-  const men = adMen(film, keyed, setup);
-  if (men) return { layers: [...layers, men.layer], keyed: !!key, man: true, look: null };
-  const look = adLook({ config: keyed, setup, seed: setup.seed, passShare: 1 - read.share.run });
-  return { layers: look ? [...layers, look.layer] : layers, keyed: !!key, man: false, look: look ? look.id : null };
+export function tendencyNow(season: Readonly<Record<string, number>>, film: readonly SeenSnap[], col: typeof SEEN_PLAY | typeof SEEN_CALL, sit: string, cfg: Pick<InGameConfig, 'seasonSnaps' | 'sitSnaps'> = DEFAULT_INGAME_CONFIG): Record<string, number> | null {
+  if (!film.length) return null;
+  const all: Record<string, number> = {}, here: Record<string, number> = {};
+  let nHere = 0;
+  for (const s of film) {
+    const x = s[col];
+    all[x] = (all[x] ?? 0) + 1;
+    if (s[0] === sit) { here[x] = (here[x] ?? 0) + 1; nHere++; }
+  }
+  let total = 0;
+  for (const v of Object.values(season)) total += Math.max(0, v);
+  const k1 = total > 0 ? Math.max(0, cfg.seasonSnaps) : 0, k2 = Math.max(0, cfg.sitSnaps), out: Record<string, number> = {};
+  const put = (x: string): void => {
+    if (x in out) return;
+    const overall = (k1 * (total > 0 ? Math.max(0, season[x] ?? 0) / total : 0) + (all[x] ?? 0)) / (k1 + film.length);
+    out[x] = (k2 * overall + (here[x] ?? 0)) / (k2 + nHere);
+  };
+  for (const x of Object.keys(season)) put(x);
+  for (const x of Object.keys(all)) put(x);
+  return out;
 }
 
-// --- the offense reads the defense ------------------------------------------------------------------------------------
+/**
+ * What a staff's film (`TeamStaff.defense`, the league's real snaps by `<call>|<play>`) says in a form a game can keep:
+ * how often the league runs each play and makes each call, each play's EPA over every call, and each cell. A staff's
+ * film does not change during a game, so a game works this out once per staff.
+ */
+export interface FilmMemo { plays: Record<string, number>; calls: Record<string, number>; byPlay: Map<string, Belief>; pooled: number }
+export function filmMemo(staff: Pick<TeamStaff, 'defense'>, cfg: CallerConfig = DEFAULT_CALLER_CONFIG): FilmMemo {
+  const plays: Record<string, number> = {}, calls: Record<string, number> = {}, byPlay = new Map<string, Belief>(), all: Belief = [0, 0];
+  for (const [k, v] of Object.entries(staff.defense)) {
+    const bar = k.indexOf('|');
+    if (bar < 0) continue;
+    const call = k.slice(0, bar), play = k.slice(bar + 1);
+    plays[play] = (plays[play] ?? 0) + v[0];
+    calls[call] = (calls[call] ?? 0) + v[0];
+    const p = byPlay.get(play);
+    if (p) { p[0] += v[0]; p[1] += v[1]; } else byPlay.set(play, [0 + v[0], 0 + v[1]]);
+    all[0] += v[0]; all[1] += v[1];
+  }
+  return { plays, calls, byPlay, pooled: shrink(all, 0, cfg.adaptive.priorSnaps) };
+}
+
+/**
+ * What each play in the book is worth more (or less) today, in EPA a snap, for the calls this defense is making:
+ *
+ *   Σ over calls of (share now − share the league usually makes) × (the play's EPA against that call − its EPA over every call)
+ *
+ * all of it the staff's own film: the play against the call (`<call>|<play>`) shrunk toward the play's own mean by the
+ * chooser's `sitPriorSnaps`, that mean toward every snap's by `priorSnaps` (the hierarchy `callCounter` uses from the
+ * other side). A play with no film against a call gains nothing from it, so a staff with no film is not moved. In book
+ * order; goes into the chooser as an addition to each play's value (`playWeights`' `plus`).
+ */
+export function playEdges(staff: Pick<TeamStaff, 'book' | 'defense'>, now: Readonly<Record<string, number>>, memo: FilmMemo, cfg: CallerConfig = DEFAULT_CALLER_CONFIG): number[] {
+  const a = cfg.adaptive;
+  let usual = 0;
+  for (const v of Object.values(memo.calls)) usual += v;
+  return staff.book.map((e) => {
+    const pid = e.program.id, mean = shrink(memo.byPlay.get(pid), memo.pooled, a.priorSnaps);
+    let edge = 0;
+    for (const [call, share] of Object.entries(now)) {
+      const cell = staff.defense[`${call}|${pid}`];
+      if (cell) edge += (share - (usual > 0 ? (memo.calls[call] ?? 0) / usual : 0)) * (shrink(cell, mean, a.sitPriorSnaps) - mean);
+    }
+    return edge;
+  });
+}
+
+/**
+ * The offense's weights over its book with this game read: the chooser's own (`playWeights`), each play's value plus
+ * what today's calls add to it (`playEdges`). Null with no film of this game: its own call stands.
+ */
+export function playWeightsNow(staff: TeamStaff, sit: Situation, sk: string, base: GameConfig, film: readonly SeenSnap[], memo: FilmMemo, ig: Pick<InGameConfig, 'seasonSnaps' | 'sitSnaps'> = DEFAULT_INGAME_CONFIG, cfg: CallerConfig = DEFAULT_CALLER_CONFIG): number[] | null {
+  const now = tendencyNow(memo.calls, film, SEEN_CALL, sk, ig);
+  return now ? playWeights(staff, sit, base, cfg, sk, playEdges(staff, now, memo, cfg)) : null;
+}
+
+/**
+ * The offense's play mix as the defense reads it now: its season mix (what `callCounter` already weighs; with none, the
+ * plays on the staff's own film, what the league runs) blended with today's counts. Null with no film of this game.
+ */
+export function mixNow(seasonMix: Readonly<Record<string, number>>, film: readonly SeenSnap[], sk: string, memo: () => FilmMemo, ig: Pick<InGameConfig, 'seasonSnaps' | 'sitSnaps'> = DEFAULT_INGAME_CONFIG): Record<string, number> | null {
+  if (!film.length) return null;
+  let total = 0;
+  for (const v of Object.values(seasonMix)) total += v;
+  return tendencyNow(total > 0 ? seasonMix : memo().plays, film, SEEN_PLAY, sk, ig);
+}
+
+// --- the game screen's Smarter offense over a staff's book (src/game/next/ao_calls.ts); not the league's read ----------
 
 type Shape = Pick<AoPlay, 'id' | 'key' | 'kind' | 'depth' | 'reads'>;
 
@@ -134,20 +205,6 @@ export function aoViewOf(g: { seed: number; snapSeed: number; series: Readonly<S
 /** The receivers and their matchups for a snap lined up as `config` and `setup` (`onField`: who they are). */
 export const menOf = (config: ResolvedConfig, setup: PlaySetup, onField: Readonly<Record<string, { id: string }>>, c: NextAoConfig): AoMan[] =>
   aoMen(createPlay(config, setup), config, (spot) => onField[spot]?.id ?? spot, c);
-
-/**
- * A staff's weights over its book once it has read this defense: the chooser's own (`staffBook`'s priors) tilted by the
- * engine's game-long caller (`aoWeights`: the coverages shown, its own results today, set-ups, the script, shots, the
- * clock). In book order. Null: the book has nothing it may call (the staff's own call stands).
- */
-export function aoStaffWeights(view: AoView, book: readonly AoPlay[], c: NextAoConfig, base: Pick<GameConfig, 'defenseCaller'>): number[] | null {
-  return book.some((p) => p.prior > 0) ? aoWeights(view, book, c, base.defenseCaller).weights : null;
-}
-
-/** A finished scrimmage snap as the offense's film keeps it (what `aoHistory` reads back from a play log row). */
-export function aoSnapOf(shape: Shape, call: { coverage: CoverageType; blitzers: number }, d: { down: number; distance: number }, yards: number, epaHundredths: number, target?: string): AoSnap {
-  return { ...shape, ...(target ? { target } : {}), coverage: call.coverage, blitzers: call.blitzers, down: d.down, distance: d.distance, yards: Math.round(yards * 100) / 100, epa: epaHundredths / 100 };
-}
 
 /**
  * The layer a play-action snap carries: the bite its runs today have earned (`aoBite`). None on any other play.
