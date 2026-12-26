@@ -141,6 +141,7 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
       state: () => state, teamId: team.id, onBack: back === home ? home : returnTo(back), backLabel: back === home ? 'Team' : 'Back', tools: chartsTool,
       ...(o2.openPlayerId ? { openPlayerId: o2.openPlayerId } : {}), ...(o2.start ? { start: o2.start } : {}),
       openPlayer: (id, ret) => player(id, ret, 'Roster'),
+      edit: (next) => edit(next, true),
       views: {
         load: () => savedViewsOf(state),
         save: (v) => { edit(storeSavedView(state, v), true); return savedViewsOf(state); },
