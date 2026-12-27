@@ -89,7 +89,7 @@ export function createPlay(config: ResolvedConfig, setup: PlaySetup): PlayState 
     rng: seedRng(setup.seed),
     losY,
     spotX,
-    situation: { down: setup.down, distance: setup.distance, yardsToGoal: setup.yardsToGoal },
+    situation: { down: setup.down, distance: setup.distance, yardsToGoal: setup.yardsToGoal, ...(setup.tryPoints !== undefined && config.next.du.enabled && config.next.du.ai.enabled ? { tryPoints: setup.tryPoints } : {}) },
     snapTimeMs: null,
     disks,
     ball: { status: 'held', carrierId: qb.id },

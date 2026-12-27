@@ -38,6 +38,7 @@ export * from './release';
 export * from './human';
 export * from './next/du_rush';
 export * from './next/du_ball';
+export * from './next/du_ai';
 export * from './progression';
 export * from './moveDisks';
 export * from './body';
