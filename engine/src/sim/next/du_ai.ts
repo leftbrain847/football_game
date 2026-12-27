@@ -3,16 +3,17 @@
  * for the pick, swat it down, or play it as they always did. One physics: the jump is the person's own (`jumpBoost`,
  * `leadQuality` in `du_ball.ts`; the beaten man's time on the ground is `next.du.jump`'s). This file only chooses.
  *
- * The choice is by what each way is worth to the defense in expected points (`ai.value`), from the contest's own odds
- * with his jump in it: no table of outcomes of its own. No play roll is spent choosing (his timing is a side draw), so a
+ * The choice is by what each way is worth to the defense in expected points: the contest's own odds with his jump in
+ * it, times the game's own expected points after each ending (`duAiStakes`). No table of outcomes of its own. No play roll is spent choosing (his timing is a side draw), so a
  * throw nobody goes up for plays exactly as with the switch off. Never the person's man. Pure.
  */
 import type { ResolvedConfig } from '../../config/game';
 import { DECISIONS } from '../../config/learning';
 import { distance } from '../../math/vec';
+import { expectedPoints } from '../../policies/epaLookup';
+import { timingSdMs } from '../aiMoves';
 import { contestantsAt, contestOdds, type ContestBoost, type Flight } from '../contest';
 import { noteDecision, sideDraw } from '../learning';
-import { ratingDelta } from '../ratings';
 import { diskOf, passerOf, type PlayState, type Stone } from '../state';
 import { engagementOf, lineActive } from '../trenches';
 import { jumpBoost, leadQuality } from './du_ball';
@@ -33,14 +34,45 @@ export type DuAiCalls = Readonly<Record<string, DuAiCall>>;
 
 export const duAiOn = (config: ResolvedConfig): boolean => config.next.du.enabled && config.next.du.ai.enabled && config.resolution.winner !== 'nearest';
 
-/** How long before the ball he goes up: the ideal moment, off by his own error on this throw (a side draw: no roll). */
+/**
+ * How long before the ball he goes up: the ideal moment, missed by the timing error every engine-run player has
+ * (`moves.ai.timing`, the carrier's own: a normal error that shrinks with `awareness`). Side draws: no roll.
+ */
 export function duAiLeadMs(d: Stone, rng: number, config: ResolvedConfig): number {
-  const T = config.next.du.ai.timing;
-  const err = Math.max(T.minErrMs, T.errMs * (1 - T.perAwareness * ratingDelta(d, 'awareness', config.ratings)));
-  return config.defender.playBall.idealMs + (2 * sideDraw(rng, d.id, 'ballPlay') - 1) * err;
+  // A normal error from three uniforms (sd of their sum is 1/2), as `aiMoves.ts` draws it.
+  const z = (sideDraw(rng, `${d.id}|a`, 'ballPlay') + sideDraw(rng, `${d.id}|b`, 'ballPlay') + sideDraw(rng, `${d.id}|c`, 'ballPlay') - 1.5) * 2;
+  return config.defender.playBall.idealMs + config.moves.ai.timing.biasMs + z * timingSdMs(d, config);
 }
 
-/** What each way of playing this ball is worth to him now, in expected points to the defense against the catch (`DECISIONS.ballPlay` order). */
+/**
+ * What each ending of this throw is worth to the defense, in expected points: the offense's expected points after it,
+ * negated, from the table the passer values his throw with (`qb.epa`, the one the league's EPA is shrunk toward).
+ * `caught`: down where it lands (what he runs for after is `beaten`'s business). `incomplete`: the next down at the same
+ * spot, or the ball over on downs. `picked`: the defense's ball where it lands (a touchback's spot in its end zone).
+ */
+export function duAiStakes(state: PlayState, config: ResolvedConfig): { caught: number; incomplete: number; picked: number } {
+  const ball = state.ball;
+  const { down, distance: dist, yardsToGoal } = state.situation;
+  const T = config.qb.epa, len = config.sport.field.lengthYds;
+  const ep = (d: number, togo: number, ytg: number): number => expectedPoints(T, d, togo, ytg);
+  /** The defense takes over `ytg` (the offense's) from the goal the offense attacked. */
+  const theirs = (ytg: number): number => { const own = len - ytg; return ep(1, Math.min(config.sport.series.yardsForFirstDown, own), own); };
+  const gain = ball.status === 'inFlight' ? ball.to.y - state.losY : 0;
+  const at = yardsToGoal - gain;
+  const last = down >= config.sport.series.downsPerSeries;
+  const first = gain >= dist;
+  const caught = at <= 0 ? (config.sport.scoring[config.sport.outcomeMapping.receiverWinsInGoal] ?? 0)
+    : first ? ep(1, Math.min(config.sport.series.yardsForFirstDown, at), at) : last ? -theirs(at) : ep(down + 1, dist - gain, at);
+  const incomplete = last ? -theirs(yardsToGoal) : ep(down + 1, dist, yardsToGoal);
+  const picked = -theirs(at <= 0 ? len - config.specialTeams.kickoff.touchbackYardsToGoal : Math.min(at, len - 1));
+  return { caught: -caught, incomplete: -incomplete, picked: -picked };
+}
+
+/**
+ * What each way of playing this ball is worth to him now, in expected points to the defense (`DECISIONS.ballPlay`
+ * order): the contest's own odds with his jump in it, times what each ending is worth (`duAiStakes`), less what a man
+ * beaten in the air gives up while he is on the ground (`ai.beatenEpa`, measured).
+ */
 export function duAiValues(state: PlayState, me: Stone, config: ResolvedConfig): number[] {
   const A = config.next.du.ai, ball = state.ball;
   if (ball.status !== 'inFlight') return DECISIONS.ballPlay.map(() => 0);
@@ -49,8 +81,7 @@ export function duAiValues(state: PlayState, me: Stone, config: ResolvedConfig):
   const then: PlayState = { ...state, disks: state.disks.map((d) => ({ ...d, pos: { x: d.pos.x + d.vel.x * dt, y: d.pos.y + d.vel.y * dt } })) };
   const thrower = passerOf(state)?.id ?? null;
   const others = duAiBoosts(state, config).filter((b) => b.id !== me.id);
-  // On fourth down an incompletion already hands the ball over.
-  const pick = state.situation.down >= 4 ? A.value.breakup : A.value.pick;
+  const V = duAiStakes(state, config);
   return DECISIONS.ballPlay.map((how) => {
     const mine: ContestBoost | null = how === 'play' ? null : jumpBoost(me, how, leadMs, config);
     const flight: Flight = { from: ball.from, style: ball.style, boosts: mine ? [...others, mine] : others };
@@ -59,9 +90,9 @@ export function duAiValues(state: PlayState, me: Stone, config: ResolvedConfig):
     let me_ = 0, offense = 0;
     men.forEach((c, i) => { if (c.id === me.id) me_ = probabilities[i] ?? 0; else if (c.side === 'offense') offense += probabilities[i] ?? 0; });
     const holds = mine?.interceptChance ?? config.resolution.interceptChance;
-    const beaten = how === 'play' ? 0 : (config.next.du.jump[how].beatenStunMs / 1000) * A.value.beatenPerS;
+    const beaten = how === 'play' ? 0 : A.beatenEpa[how];
     // He wins it (a pick or a breakup), someone else or the ground does (a breakup), or it is caught (and he is on the ground).
-    return me_ * (holds * pick + (1 - holds) * A.value.breakup) + (1 - me_ - offense) * A.value.breakup - offense * beaten;
+    return me_ * (holds * V.picked + (1 - holds) * V.incomplete) + (1 - me_ - offense) * V.incomplete + offense * (V.caught - beaten);
   });
 }
 
@@ -81,7 +112,7 @@ export function duAiBoosts(state: PlayState, config: ResolvedConfig): ContestBoo
 export function duAiTick(state: PlayState, config: ResolvedConfig): PlayState {
   const ball = state.ball;
   if (!duAiOn(config) || state.phase !== 'live' || ball.status !== 'inFlight' || ball.lateral !== null || ball.tip) return state;
-  const A = config.next.du.ai, now = state.timeMs, leadMs = ball.arriveMs - now;
+  const now = state.timeMs, leadMs = ball.arriveMs - now;
   let s = state;
   for (const d of state.disks) {
     if (d.side !== 'defense' || d.dormant || d.id === state.human?.id || d.block || (d.stunUntilMs !== null && d.stunUntilMs > now)) continue;
@@ -97,7 +128,8 @@ export function duAiTick(state: PlayState, config: ResolvedConfig): PlayState {
     }
     const values = duAiValues(s, d, config);
     let option = 0;
-    for (let i = 1; i < values.length; i++) if (values[i]! > values[option]! && values[i]! >= values[0]! + A.minEdge) option = i;
+    // The best of them; level, he plays it as always.
+    for (let i = 1; i < values.length; i++) if (values[i]! > values[option]!) option = i;
     const how = option === 0 ? null : (DECISIONS.ballPlay[option] as DuAiHow);
     s = noteDecision({ ...s, duAi: { ...s.duAi, [d.id]: { ...call, atMs: now, how } } }, [d.id, 'ballPlay', option]);
     // The same event a person's jump writes down: who, how well timed, and which.

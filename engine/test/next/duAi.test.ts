@@ -3,7 +3,7 @@
  * swat, or the ordinary play, by what each is worth. Off (as shipped) nothing here runs.
  */
 import { describe, expect, it } from 'vitest';
-import { duAiLeadMs, duAiValues, isReceiver, jumpBoost, runPlay, step, type PlayState, type PlayerInput, type ResolvedConfig, type Vec } from '../../src';
+import { duAiLeadMs, duAiStakes, duAiValues, expectedPoints, isReceiver, jumpBoost, runPlay, step, type PlayState, type PlayerInput, type ResolvedConfig, type Vec } from '../../src';
 import type { Ratings } from '../../src/config/ratings';
 import { SETUP, feed, fullConfig, idle, play } from '../helpers';
 
@@ -93,28 +93,52 @@ describe('on: an engine-run man near the ball chooses', () => {
     expect(sure.picks).toBeGreaterThan(off.picks);
     expect(sure.picks).toBeGreaterThan(stone.picks);
   });
-  it('the risk is real: made to go for the pick, bad hands get fewer and give up more than they do swatting', () => {
-    const forced = cfgOf(true, { value: { pick: 100 } });
-    const bad = tally(forced, { ratings: { hands: 0 } }), good = tally(forced, { ratings: { hands: 100 } });
-    expect(bad.jumps.pick ?? 0).toBeGreaterThan(N / 2);
-    expect(bad.picks).toBeLessThan(good.picks);
-    expect(bad.caught).toBeGreaterThan(stone.caught);
-    expect(bad.yards).toBeGreaterThan(stone.yards);
+  it('the risk is real: beaten in the air, he is on the ground exactly as long as a person\'s man is', () => {
+    const J = ON.next.du.jump;
+    let seen = 0;
+    for (let seed = 1; seed <= N; seed++) {
+      const t = thrown(ON, seed, { ratings: { hands: 100 } });
+      const jump = t.events.find((e): e is Extract<Ev, { type: 'jump' }> => e.type === 'jump' && e.defenderId === MAN);
+      if (!jump?.how || t.state.phase !== 'live' || t.state.ball.status !== 'held') continue;
+      seen++;
+      expect(t.state.disks.find((d) => d.id === MAN)!.stunUntilMs).toBe(t.state.timeMs + J[jump.how].beatenStunMs);
+    }
+    expect(seen).toBeGreaterThan(0);
+  });
+  it('what he weighs is the game\'s own expected points: a pick is worth more than a breakup, a breakup more than a catch, until fourth down', () => {
+    const live = (down: number): PlayState => {
+      let s = idle(feed(play(ON, { ...SETUP, seed: 3, yardsToGoal: 70, down }), [{ type: 'callPlay', playId: 'slants' }, { type: 'snap' }], ON), 14, ON);
+      s = feed(s, [{ type: 'throw', receiverId: s.disks.find(isReceiver)!.id }], ON);
+      return s;
+    };
+    const first = duAiStakes(live(1), ON), fourth = duAiStakes(live(4), ON);
+    expect(first.picked).toBeGreaterThan(first.incomplete);
+    expect(first.incomplete).toBeGreaterThan(first.caught);
+    // The table itself: second and ten at the same spot, negated.
+    expect(first.incomplete).toBeCloseTo(-expectedPoints(ON.qb.epa, 2, 10, 70), 12);
+    // Fourth down: an incompletion is the ball at the line, a pick is the ball further from their goal.
+    expect(fourth.incomplete).toBeCloseTo(expectedPoints(ON.qb.epa, 1, 10, 30), 12);
+    expect(fourth.picked).toBeLessThanOrEqual(fourth.incomplete);
   });
   it('fourth down: an incompletion is the ball already, so nobody risks the pick', () => {
     const fourth = tally(ON, { ratings: { hands: 100 }, down: 4 });
     expect(fourth.jumps.pick ?? 0).toBe(0);
-    expect(fourth.jumps.swat ?? 0).toBeGreaterThan(N / 2);
+    expect(fourth.jumps.swat ?? 0).toBeGreaterThan(sure.jumps.swat ?? 0);
   });
   it('awareness is his timing: a sharper man goes up nearer the moment', () => {
     const sharp = tally(ON, { ratings: { awareness: 100 } }), dull = tally(ON, { ratings: { awareness: 0 } });
-    expect(sharp.quality / total(sharp.jumps)).toBeGreaterThan(dull.quality / total(dull.jumps));
-    const d = ON.next.du.ai.timing, ideal = ON.defender.playBall.idealMs;
+    if (process.env.SHOW) console.log(JSON.stringify({ sharp, dull }));
+    // Near the moment more often, he goes up more often (a man far off it knows, and plays it as always).
+    expect(total(sharp.jumps)).toBeGreaterThan(total(dull.jumps));
+    // The same error every engine-run player has (`moves.ai.timing`), about the same ideal moment.
+    const ideal = ON.defender.playBall.idealMs, T = ON.moves.ai.timing;
     const s = thrown(ON, 3).state.disks.find((x) => x.id === MAN)!;
-    for (let rng = 1; rng < 40; rng++) {
-      expect(Math.abs(duAiLeadMs({ ...s, ratings: { awareness: 100 } }, rng * 7919, ON) - ideal)).toBeLessThanOrEqual(d.errMs * (1 - d.perAwareness) + 1e-9);
-      expect(Math.abs(duAiLeadMs({ ...s, ratings: { awareness: 0 } }, rng * 7919, ON) - ideal)).toBeLessThanOrEqual(d.errMs * (1 + d.perAwareness) + 1e-9);
-    }
+    const miss = (awareness: number): number => { let sum = 0; for (let rng = 1; rng <= 400; rng++) sum += Math.abs(duAiLeadMs({ ...s, ratings: { awareness } }, rng * 7919, ON) - ideal); return sum / 400; };
+    expect(miss(100)).toBeLessThan(miss(50));
+    expect(miss(50)).toBeLessThan(miss(0));
+    // A normal error's mean miss is about 0.8 of its sd.
+    expect(miss(50) / T.sdMs).toBeGreaterThan(0.6);
+    expect(miss(50) / T.sdMs).toBeLessThan(1);
   });
 });
 

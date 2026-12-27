@@ -5,8 +5,8 @@
  * (`GAMES`, `QUARTER` change the batch).
  */
 import { describe, expect, it, vi } from 'vitest';
-import { DECISIONS, deepMerge, type DeepPartial, type GameConfig, type SimEvent } from '../../engine/src';
-import { COL, DEFAULT_LEAGUE_SIM_CONFIG, finishGame, isKickRow, kickCheck, playGame, recomputeKick, replayPlay, startGame, stateCheck, stepSnap, type GameResult, type GameSimConfig, type Warehouse } from '../../src/league';
+import { DECISIONS, createPlay, deepMerge, expectedPoints, step, type DeepPartial, type GameConfig, type PlayState, type PlayerInput, type ResolvedConfig, type SimEvent } from '../../engine/src';
+import { COL, DEFAULT_LEAGUE_SIM_CONFIG, finishGame, isKickRow, kickCheck, playGame, recomputeKick, replayPlay, snapOf, startGame, stateCheck, stepSnap, type GameResult, type GameSimConfig, type Warehouse } from '../../src/league';
 import { fingerprint } from './stepper_fixtures';
 import { smallFranchise } from './fixtures';
 
@@ -75,9 +75,54 @@ describe('a league game with the defenders\' ball play on', () => {
   });
 });
 
+/** The offense's expected points after a completion that ended `yards` past the line (the engine's table, as `duAiStakes`). */
+function epAfter(s: PlayState, config: ResolvedConfig, yards: number): number {
+  const { down, distance, yardsToGoal } = s.situation, at = yardsToGoal - yards, len = config.sport.field.lengthYds, first = config.sport.series.yardsForFirstDown;
+  const ep = (d: number, togo: number, ytg: number): number => expectedPoints(config.qb.epa, d, togo, ytg);
+  if (at <= 0) return config.sport.scoring[config.sport.outcomeMapping.receiverWinsInGoal] ?? 0;
+  if (yards >= distance) return ep(1, Math.min(first, at), at);
+  return down >= config.sport.series.downsPerSeries ? -ep(1, Math.min(first, len - at), len - at) : ep(down + 1, distance - yards, at);
+}
+
+/**
+ * What a beaten jumper costs: every catch in `wh` made over a man who went up, played to the whistle as it was (him on
+ * the ground) and again with him on his feet. Per kind of jump: catches, and the summed EPA and yards he gave up.
+ */
+function beatenCost(wh: Warehouse, into: Record<'pick' | 'swat', { n: number; epa: number; yards: number; skipped: number }>): void {
+  for (let i = 0; i < wh.plays.length; i++) {
+    if (isKickRow(wh.plays[i]!)) continue;
+    const { config, setup, inputs } = snapOf(wh, i);
+    const byTick = new Map<number, PlayerInput[]>();
+    for (const x of inputs) byTick.set(x.tick, [...(byTick.get(x.tick) ?? []), x.input]);
+    const toEnd = (s: PlayState): PlayState => { for (let k = 0; k < 4000 && s.phase !== 'resolved'; k++) s = step(s, byTick.get(s.tick) ?? [], config); return s; };
+    let s = createPlay(config, setup);
+    for (let k = 0; k < 4000 && s.phase !== 'resolved'; k++) {
+      const before = s;
+      s = step(s, byTick.get(s.tick) ?? [], config);
+      const calls = before.duAi;
+      if (!calls || s.duAi || s.phase !== 'live' || s.ball.status !== 'held') continue;
+      const beaten = Object.entries(calls).filter(([, c]) => c.how && before.ball.status === 'inFlight' && c.launchMs === before.ball.launchMs);
+      if (!beaten.length) break;
+      const how = beaten.some(([, c]) => c.how === 'pick') ? 'pick' : 'swat';
+      const ids = beaten.map(([id]) => id);
+      const down = toEnd(s), up = toEnd({ ...s, disks: s.disks.map((d) => (ids.includes(d.id) ? { ...d, stunUntilMs: before.disks.find((x) => x.id === d.id)!.stunUntilMs } : d)) });
+      const o = into[how];
+      const plain = (r: PlayState): boolean => !!r.result && !r.events.some((e) => e.type === 'fumble') && !['fumbleLost', 'interception'].includes(r.result.outcome);
+      if (!plain(down) || !plain(up)) { o.skipped++; break; }
+      o.n++;
+      o.yards += down.result!.yards - up.result!.yards;
+      o.epa += epAfter(s, config, down.result!.yards) - epAfter(s, config, up.result!.yards);
+      break;
+    }
+  }
+}
+
 describe.runIf(LONG)('measured: a batch of league games, on against off (same seeds)', () => {
   it('prints forced fumbles, missed tackles, sacks, passes defended, points and time a game', () => {
     const games = Number(process.env.GAMES ?? 16), quarter = Number(process.env.QUARTER ?? 900);
+    // `AI='{"timing":{"errMs":300}}'` tries other numbers for the on side; `ONLY=on` skips the off side.
+    const more: DeepPartial<GameConfig> = process.env.AI ? { next: { du: { ai: JSON.parse(process.env.AI) } } } : {};
+    const beaten = { pick: { n: 0, epa: 0, yards: 0, skipped: 0 }, swat: { n: 0, epa: 0, yards: 0, skipped: 0 } };
     const line = (on: boolean): Record<string, number | string> => {
       let ms = 0, pts = 0, plays = 0;
       const all: SimEvent[][] = [], bp = DECISIONS.ballPlay.map((): [number, number] => [0, 0]);
@@ -85,11 +130,12 @@ describe.runIf(LONG)('measured: a batch of league games, on against off (same se
         const home = t[g % t.length]!, away = t[(g + 1 + (g >> 2)) % t.length]!;
         if (home === away) continue;
         const t0 = performance.now();
-        const r = playGame(f, home, away, 1000 + g, { config: gameOf(on, quarter), log: true });
+        const r = playGame(f, home, away, 1000 + g, { config: gameOf(on, quarter, on ? more : {}), log: true });
         ms += performance.now() - t0;
         pts += r.score[0] + r.score[1];
         plays += r.plays;
         all.push(...film(r.log!));
+        if (on) beatenCost(r.log!, beaten);
         ballPlays(r).forEach((o, i) => { bp[i]![0] += o[0]; bp[i]![1] += o[1]; });
       }
       const per = (n: number): number => Math.round((n / games) * 100) / 100;
@@ -103,6 +149,7 @@ describe.runIf(LONG)('measured: a batch of league games, on against off (same se
         ...Object.fromEntries(DECISIONS.ballPlay.flatMap((o, i) => [[`${o}Tries`, bp[i]![0]], [`${o}EpaPerTry`, Math.round((bp[i]![1] / Math.max(1, bp[i]![0])) * 1000) / 1000]])),
       };
     };
-    console.log(JSON.stringify([line(false), line(true)], null, 1));
+    console.log(JSON.stringify(process.env.ONLY === 'on' ? [line(true)] : [line(false), line(true)], null, 1));
+    console.log('beaten jumpers (down against on his feet):', JSON.stringify(beaten));
   });
 });

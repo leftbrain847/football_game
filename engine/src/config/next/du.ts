@@ -108,26 +108,21 @@ export interface NextDuConfig {
   /**
    * Engine-run defenders play the ball as a person can (`sim/next/du_ai.ts`; docs/decisions/ai_defender_moves.md): a man
    * within `defender.playBall.rangeYds` of where a pass comes down goes up for the pick, swats it, or plays it as he
-   * always did, whichever is worth most. The jump is the person's own (`jump`, `defender.playBall`'s timing, the beaten
+   * always did, whichever is worth most in expected points. His timing is every engine-run player's (`moves.ai.timing`:
+   * the carrier's own error, by `awareness`). The jump is the person's own (`jump`, `defender.playBall`'s timing, the beaten
    * man's time on the ground): nothing here changes what a jump does, only who may choose one. Off (the default, and
    * whenever `enabled` above is off): nobody but the person's man goes up.
    */
   ai: {
     enabled: boolean;
     /**
-     * When he goes up: `defender.playBall.idealMs` before the ball, off by up to `errMs` either way (a seeded side
-     * draw, once a throw), the error `perAwareness` smaller at an awareness one full step over the league's middle
-     * (and as much larger one under), never under `minErrMs`.
+     * What a man who went up and was beaten to the ball gives up by lying on the ground (`jump.*.beatenStunMs`), in
+     * expected points a catch, by the jump he tried. Measured, not chosen: league snaps replayed from the log, each
+     * beaten jumper's catch played to the whistle with him down and again with him on his feet
+     * (`LONG=1 test/league/ai_defender_moves.test.ts`). Everything else he weighs is the game's own expected points
+     * (`duAiStakes`, `qb.epa`).
      */
-    timing: { errMs: number; perAwareness: number; minErrMs: number };
-    /**
-     * What each ending is worth to the defense in expected points, against the catch: a `pick`, a `breakup` (any
-     * incompletion), and each second a man who went up and was beaten lies out of the play (`beatenPerS`). On fourth
-     * down an incompletion already hands the ball over, so a pick is worth only the breakup. Estimates, not measured.
-     */
-    value: { pick: number; breakup: number; beatenPerS: number };
-    /** He goes up only when the better jump beats playing it as always by this many expected points. */
-    minEdge: number;
+    beatenEpa: Record<'pick' | 'swat', number>;
   };
 }
 
@@ -162,5 +157,5 @@ export const DEFAULT_NEXT_DU: NextDuConfig = {
   hands: { upMs: 450, cooldownMs: 1000, giveYdsPerS: 0.8, reachYds: 7, laneDeg: 22, chance: 0.7, perInch: 0.03, perYd: 0.05, maxChance: 0.75 },
   hit: { rangeYds: 7, speed: 1.1, lungeMs: 300, idealMs: 150, windowMs: 200, worst: 0.4, best: 0.9, bigAt: 0.6, missStunMs: 1200, strip: 0.2, perBallSecurity: 0.12 },
   strafe: { below: 0.8, speed: 0.6, turn: 3, breakMs: 350 },
-  ai: { enabled: false, timing: { errMs: 200, perAwareness: 0.5, minErrMs: 40 }, value: { pick: 4, breakup: 1.2, beatenPerS: 0.6 }, minEdge: 0.05 },
+  ai: { enabled: false, beatenEpa: { pick: 1.05, swat: 0.2 } },
 };
