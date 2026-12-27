@@ -70,9 +70,9 @@ import { callFlip, callFlipPrior, DEFAULT_FLIP_CONFIG, drawnStrength, flipKey, f
 import { addSide, DEFAULT_SIDE_CONFIG, type SideFilm } from './adapt/side';
 import { callCounter, callProgram, counterMemo, DEFAULT_CALLER_CONFIG, DEFAULT_FAMILIARITY, familiarity, familiarityLayer, callKey, PACKAGE_DECISION, playWeights, TRY_SITUATION, unit as saltedUnit, type BookEntry, type FamiliarityConfig, type TeamStaff } from './adapt/staff';
 import { decisionKey, pickIndex } from './adapt/choose';
-import { DEFAULT_INGAME_CONFIG, SEEN_CALL, emptyFilm, emptyReads, filmMemo, mixNow, playEdges, playWeightsNow, shapeOfProgram, tendencyNow, type FilmMemo, type InGameFilm, type ReadCounts } from './adapt/ingame';
+import { DEFAULT_INGAME_CONFIG, SEEN_CALL, emptyFilm, emptyReads, filmMemo, mixNow, playEdges, playWeightsNow, tendencyNow, type FilmMemo, type InGameFilm, type ReadCounts } from './adapt/ingame';
 import { CHECK_DECISION, DEFAULT_LINE_CHECK_CONFIG, callsBehind, checkTo, lookValues, shownLook } from './adapt/line';
-import { clockForces, DEFAULT_LATE_CONFIG, lateFactors, lateHurries, lateKick, lateMode, lateNoPunt, latePlaysFirst, lateSnapSeconds, lateView, lateWeights, type LateMode } from './adapt/late';
+import { clockForces, clockShape, DEFAULT_LATE_CONFIG, lateFactors, lateHurries, lateKick, lateMode, lateNoPunt, latePlaysFirst, lateSnapSeconds, lateView, lateWeights, type LateMode } from './adapt/late';
 import { callFourth, callLateral, callTry, tryOptionsOf, DEFAULT_DECISIONS_CONFIG, FOURTH_DECISION, FOURTH_WP_DECISION, kickEpa, LATERAL_DECISION, TRY_DECISION } from './adapt/decisions';
 import { addWpSample, mergeWpSamples, wpKey, wpOf, type WpBin, type WpModel, type WpSpot } from './adapt/wp';
 import { familyOf } from './adapt/family';
@@ -1053,7 +1053,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
       // The weights its call was drawn from, and the draw, when the clock or the line may yet move it (its own call only).
       const ownCall = mine?.play === undefined && theirs?.theirPlay === undefined;
       const sk = situationOf(sit, base), u13 = saltedUnit(s * 13, 2);
-      const factors = ownCall && lv && mode ? lateFactors(offS.staff.book.map((e) => shapeOfProgram(e.program)), lv, mode, AO) : null;
+      const factors = ownCall && lv && mode ? lateFactors(offS.staff.book.map((e) => clockShape(e.program)), lv, mode, AO) : null;
       const drawnFrom = (): readonly number[] => (readO ? playWeightsNow(offS.staff, sit, sk, base, film[offense], filmOf(offense), IG) : null) ?? playWeights(offS.staff, sit, base, DEFAULT_CALLER_CONFIG, sk);
       let w0: readonly number[] | null = null;
       if (factors) {

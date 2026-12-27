@@ -23,11 +23,11 @@
  * Not here, because the engine has neither play: the kneel and the spike. Pure: the same game, the same answer.
  */
 import {
-  aoClockFactor, aoKickNow, aoMode, aoNoPunt, aiSnapSeconds, fieldGoalDistance, kickChance,
+  aoClockFactor, aoKickNow, aoMode, aoNoPunt, aiSnapSeconds, fieldGoalDistance, kickChance, secondsLeftInGame, secondsLeftInHalf,
   type AoPlay, type AoView, type GameClock, type Kicker, type ResolvedConfig, type SeriesState,
 } from '../../../engine/src';
 import type { NextAoConfig } from '../../../engine/src/config/next/ao';
-import { aoViewOf } from './ingame';
+import type { PlayProgram } from './program';
 
 export interface LateConfig {
   /**
@@ -50,8 +50,20 @@ export const DEFAULT_LATE_CONFIG: LateConfig = { enabled: false, playFirst: { ki
 export type LateMode = 'lastPlay' | 'twoMinute' | 'milk';
 
 /** The game before a snap as the engine's caller reads the clock and the score (no history: only its clock rules are used). */
-export const lateView = (series: Readonly<SeriesState>, clock: Readonly<GameClock>, cfg: ResolvedConfig): AoView =>
-  aoViewOf({ seed: 0, snapSeed: 0, series, clock, kicks: true }, [], cfg);
+export function lateView(series: Readonly<SeriesState>, clock: Readonly<GameClock>, cfg: ResolvedConfig): AoView {
+  const d = series.drive, out = series.last?.outcome;
+  return {
+    seed: 0, gameSeed: 0, down: d.down, distance: d.distance, yardsToGoal: d.yardsToGoal,
+    lead: series.score[d.offense] - series.score[d.offense === 0 ? 1 : 0],
+    clock: { half: secondsLeftInHalf(clock as GameClock, cfg), game: secondsLeftInGame(clock as GameClock, cfg), secondHalf: clock.quarter > Math.ceil(cfg.clock.quarters / 2), timeouts: clock.timeouts[d.offense] },
+    kicks: true, drivePlays: d.plays,
+    suddenChange: d.plays === 0 && (out === 'interception' || out === 'fumbleLost' || out === 'turnoverOnDowns'),
+    men: [], history: [],
+  };
+}
+
+/** What the clock needs to know of a book program: its kind, and a pass's depth (medium when it says none). */
+export const clockShape = (p: PlayProgram): Pick<AoPlay, 'kind' | 'depth'> => (p.kind === 'run' ? { kind: 'run' } : { kind: 'pass', depth: p.pass?.depth ?? 'medium' });
 
 /** The engine's clock mode for the snap, or null when the clock decides nothing (its shot and script are not the league's). */
 export function lateMode(v: AoView, c: NextAoConfig): LateMode | null {

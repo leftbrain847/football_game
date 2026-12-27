@@ -50,7 +50,7 @@ export const PLAY_LOG = {
    * .games, first 8 characters each; that test fails if they drift apart). A play replays exactly only under the
    * same value.
    */
-  engineVersion: 'd76b168a-c49145cd',
+  engineVersion: 'd76b168a-253f1b85',
 };
 
 /** What kind of play a row is. Kicks are not snaps: no program, call, units or inputs (those keys are -1). */
@@ -223,6 +223,9 @@ export interface DimGame {
   /**
    * The in-game read's settings (./adapt/ingame.ts), on a game some unit read in: with them, the game's seed and its
    * staffs, the game can be simulated again. Absent: nothing read (the switch off, or a league with no staffs).
+   * Absent never means "the default": every game that read has it, and a log written before the read was on by default
+   * (2026-12-27) has none, so a game simulated again from its row runs with the read OFF when this is absent
+   * (`ingameOfRow`, ./adapt/ingame.ts; a season from its snapshot: `configOfSnapshot`, ./store/season_log.ts).
    */
   ingame?: InGameConfig;
   /**

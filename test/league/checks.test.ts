@@ -423,8 +423,9 @@ describe('the end of a half: the engine\'s own clock rules, for a league offense
           }
           // A team about to punt is in no drill: before halftime it neither hurries nor spends a timeout unless the clock rule (behind, or level) would.
           const now = run.view(), own = run.peek({ team: off });
-          // After the play its clock is stopped for the kick: if it still ran, in the same half and still in a drill, the timeout is called.
-          if (owed === now.series.drive.offense && now.clock.running && now.clock.phase !== 'final' && lateMode(lateView(now.series, now.clock, v0.config), AO) !== null && own?.kind !== 'kick') { expect(p.timeouts).toContain(owed); out.stopped++; }
+          // After the play its clock is stopped for the kick: if it still ran, in the same half and still in a drill, a timeout is called:
+          // its own, unless the defense (which is asked first) stopped the clock itself, and then it keeps its own.
+          if (owed === now.series.drive.offense && now.clock.running && now.clock.phase !== 'final' && lateMode(lateView(now.series, now.clock, v0.config), AO) !== null && own?.kind !== 'kick') { expect(p.timeouts.length).toBeGreaterThan(0); if (p.timeouts[0] !== owed) expect(p.timeouts).toEqual([owed === 0 ? 1 : 0]); out.stopped++; }
           if (owed === now.series.drive.offense && p.kind === 'kick' && p.call === 'fieldGoal') out.firstKicked++;
           owed = late && first ? off : null;
           if (late && p.kind === 'kick' && p.call === 'punt' && now.clock.quarter <= half && lateMode(lateView(now.series, now.clock, v0.config), AO) !== null) {
@@ -525,19 +526,19 @@ describe.runIf(process.env['LONG'] === '1')('measured (LONG=1)', () => {
   it('full league games with each switch on and off', () => {
     const rounds = Number(process.env['ROUNDS'] ?? 4), { ctx, jobs } = leagueJobs(true, rounds), std = leagueJobs(false, Math.max(1, rounds / 2));
     // Warm the engine before timing anything.
-    checksReport(ctx, jobs.slice(0, 2), checksGame(false, false));
+    checksReport(ctx, jobs.slice(0, 2), checksGame(false, false, 900, {}, {}, true));
     const rows: Record<string, unknown>[] = [];
     let offWin: (string | null)[] = [], offScores: string[] = [];
     for (const [name, world, js, g] of [
-      ['adaptive off', ctx, jobs, checksGame(false, false)], ['adaptive checks', ctx, jobs, checksGame(true, false)], ['adaptive late', ctx, jobs, checksGame(false, true)], ['adaptive both', ctx, jobs, checksGame(true, true)],
-      ['standard off', std.ctx, std.jobs, checksGame(false, false)], ['standard checks', std.ctx, std.jobs, checksGame(true, false)], ['standard late', std.ctx, std.jobs, checksGame(false, true)],
+      ['adaptive off', ctx, jobs, checksGame(false, false, 900, {}, {}, true)], ['adaptive checks', ctx, jobs, checksGame(true, false, 900, {}, {}, true)], ['adaptive late', ctx, jobs, checksGame(false, true, 900, {}, {}, true)], ['adaptive both', ctx, jobs, checksGame(true, true, 900, {}, {}, true)],
+      ['standard off', std.ctx, std.jobs, checksGame(false, false, 900, {}, {}, true)], ['standard checks', std.ctx, std.jobs, checksGame(true, false, 900, {}, {}, true)], ['standard late', std.ctx, std.jobs, checksGame(false, true, 900, {}, {}, true)],
     ] as const) {
       const r = checksReport(world, js, g);
       if (name.endsWith('off')) { offWin = r.winners; offScores = r.scores; }
       const { winners, scores, loaded, plain, ...rest } = r;
       rows.push({ name, ...rest, loaded: JSON.stringify(loaded), plain: JSON.stringify(plain), winnersChanged: winners.filter((x, i) => x !== offWin[i]).length, scoresChanged: scores.filter((x, i) => x !== offScores[i]).length });
     }
-    rows.push({ name: 'paired: each checked snap played both ways', ...pairedChecks(ctx, jobs, checksGame(true, false)) });
+    rows.push({ name: 'paired: each checked snap played both ways', ...pairedChecks(ctx, jobs, checksGame(true, false, 900, {}, {}, true)) });
     console.table(rows);
     process.stdout.write(`\n${JSON.stringify(rows)}\n`);
   });

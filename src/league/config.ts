@@ -19,7 +19,7 @@ import type { LineCheckConfig } from './adapt/line';
 import type { LateConfig } from './adapt/late';
 
 export interface GameSimConfig {
-  /** Reading the game in front of you (./adapt/ingame.ts, docs/decisions/in_game_reads.md). Absent: `DEFAULT_INGAME_CONFIG` (off as shipped). */
+  /** Reading the game in front of you (./adapt/ingame.ts, docs/decisions/in_game_reads.md). Absent: `DEFAULT_INGAME_CONFIG` (on as shipped since 2026-12-27; a season snapshot always writes it, store/season_log.ts `configOfSnapshot`). */
   ingame?: InGameConfig;
   /** The check at the line (./adapt/line.ts, docs/decisions/league_checks.md). Absent: `DEFAULT_LINE_CHECK_CONFIG` (off as shipped). */
   lineCheck?: LineCheckConfig;

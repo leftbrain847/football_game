@@ -6,13 +6,19 @@ import { DEFAULT_GAME_CONFIG, deepMerge, runPlay, type DeepPartial, type GameCon
 import { DEFAULT_LEAGUE_SIM_CONFIG, startJob, type GameContext, type GameJob, type GameResult, type GameSimConfig } from '../../src/league';
 import type { PreparedSnap } from '../../src/league/match';
 import { COL, isKickRow, PLAY_KINDS } from '../../src/league/playlog';
+import { DEFAULT_INGAME_CONFIG } from '../../src/league/adapt/ingame';
 import { DEFAULT_LATE_CONFIG } from '../../src/league/adapt/late';
 import { CHECK_DECISION, DEFAULT_LINE_CHECK_CONFIG, type LineCheckConfig } from '../../src/league/adapt/line';
 import { played } from './ingame_measure';
 
-/** A league game's config with the two switches as given, at a quarter length. */
-export const checksGame = (check: boolean, late: boolean, quarterSeconds = 900, more: Partial<LineCheckConfig> = {}, engine: DeepPartial<GameConfig> = {}): GameSimConfig => ({
+/**
+ * A league game's config with the two switches as given, at a quarter length. `reads`: the in-game reads (./adapt/ingame.ts),
+ * stated here whatever the shipped default is (on since 2026-12-27): off unless asked, so a test of the check or the clock
+ * alone is of that alone; the measurement asks for them on, as shipped.
+ */
+export const checksGame = (check: boolean, late: boolean, quarterSeconds = 900, more: Partial<LineCheckConfig> = {}, engine: DeepPartial<GameConfig> = {}, reads = false): GameSimConfig => ({
   ...DEFAULT_LEAGUE_SIM_CONFIG.game,
+  ingame: { ...DEFAULT_INGAME_CONFIG, enabled: reads },
   lineCheck: { ...DEFAULT_LINE_CHECK_CONFIG, enabled: check, ...more },
   late: { ...DEFAULT_LATE_CONFIG, enabled: late },
   engine: deepMerge(deepMerge(DEFAULT_LEAGUE_SIM_CONFIG.game.engine as GameConfig, { clock: { quarterSeconds } } as DeepPartial<GameConfig>), engine) as DeepPartial<GameConfig>,

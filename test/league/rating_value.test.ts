@@ -2,8 +2,10 @@
  * Which ratings produce (src/league/usage, `UsageConfig.ratings`): the usage film's residual (what a man did past
  * what his overall expects) regressed on every rating at once. When the film says a rating wins at a position, men
  * with more of it are worth more there: on the depth chart, in their worth, on draft boards. Switched off
- * (on is the default since 2026-12-25) or with no film, nothing changes.
+ * (on is the default since 2026-12-25) or with no film, nothing changes. The regression here is over the ratings alone,
+ * with no bar (./attributes_off.ts sets that in full: the body measures, the bar and the bins are their own tests).
  */
+import './attributes_off';
 import { describe, expect, it } from 'vitest';
 import type { RatingKey } from '../../engine/src';
 import { overall, type FranchiseState, type PlayerId } from '../../src/franchise';
