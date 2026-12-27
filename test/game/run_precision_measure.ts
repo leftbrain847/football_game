@@ -7,7 +7,7 @@
 import { goalLineY, type PlayState, type ResolvedConfig } from '../../engine/src';
 import { generateFranchise } from '../../src/franchise';
 import { weekGames } from '../../src/franchise/season';
-import { COL, DEFAULT_LEAGUE_SIM_CONFIG, gameSeed, isKickRow, newSeason, playGame, replayPlay, type Warehouse } from '../../src/league';
+import { COL, DEFAULT_LEAGUE_SIM_CONFIG, gameSeed, isKickRow, newSeason, playGame, replayPlay, type GameSimConfig, type Warehouse } from '../../src/league';
 
 export interface Dist { n: number; p50: number; p90: number; max: number; min: number; mean: number }
 export const dist = (xs: number[]): Dist => {
@@ -41,14 +41,14 @@ export interface MeasureOptions { games?: number; seed?: number; overlapYds?: nu
 
 const d2 = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
 
-/** Logged league games (a 32-team league's first season, standard play). */
-export function loggedGames(games: number, seed = 2027, engine: object = {}): Warehouse[] {
+/** Logged league games (a 32-team league's first season, standard play). `game`: the league's game config (as shipped unless a test states its own). */
+export function loggedGames(games: number, seed = 2027, engine: object = {}, game: GameSimConfig = DEFAULT_LEAGUE_SIM_CONFIG.game): Warehouse[] {
   const f = generateFranchise(seed);
   const s = newSeason(f, DEFAULT_LEAGUE_SIM_CONFIG);
   const list = [];
   for (let w = 1; w <= s.schedule.weeks && list.length < games; w++) list.push(...weekGames(s.schedule, w));
   list.length = Math.min(list.length, games);
-  return list.map((g) => playGame(f, g.home, g.away, gameSeed(f, s.year, g.id), { config: DEFAULT_LEAGUE_SIM_CONFIG.game, log: true, engine }).log!);
+  return list.map((g) => playGame(f, g.home, g.away, gameSeed(f, s.year, g.id), { config: game, log: true, engine }).log!);
 }
 
 export function measureSim(whs: Warehouse[], o: MeasureOptions = {}): SimPrecision {

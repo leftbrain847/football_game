@@ -1,7 +1,7 @@
 # Checks at the line and the end of a half, in league games
 
 - **J, 2026-12-26:** "play-checks at line + end of half should be added" to league games (simmed, watched, played), part of "every feature works in played, watched and simmed". Before this only the quick game's Smarter offense had them (`aoChecks`, `aoKickNow`, the clock modes); a league staff's call ignored what the defense showed and played the last snap of a half like the first.
-- **Two league switches, both ship off; switching either on is its own re-pin PR** ([goldens](goldens.md)). `DEFAULT_LINE_CHECK_CONFIG.enabled` (`src/league/adapt/line.ts`; a game's own in `GameSimConfig.lineCheck`) and `DEFAULT_LATE_CONFIG.enabled` (`src/league/adapt/late.ts`; `GameSimConfig.late`). Off, nothing here is read: every pin in `test/league/` stands. Each diff is one word, `enabled: false` to `enabled: true`. What moves is under "Measured".
+- **Two league switches, both on since 2026-12-27** (J: "switch everything on"; the re-pin and what was measured on that day's main: [switch_on_2](switch_on_2.md)). They shipped off first, each switch-on a re-pin ([goldens](goldens.md)). `DEFAULT_LINE_CHECK_CONFIG.enabled` (`src/league/adapt/line.ts`; a game's own in `GameSimConfig.lineCheck`) and `DEFAULT_LATE_CONFIG.enabled` (`src/league/adapt/late.ts`; `GameSimConfig.late`). Off, nothing here is read: every pin in `test/league/` stands. Each diff is one word, `enabled: false` to `enabled: true`. What moves is under "Measured".
 
 ## The check at the line (found, not told)
 

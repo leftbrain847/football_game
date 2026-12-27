@@ -31,9 +31,9 @@ import type { PlayProgram } from './program';
 
 export interface LateConfig {
   /**
-   * The league's switch, on top of the engine's (`next.ao.enabled`, whose numbers these are). Off (as shipped): the
-   * league before, bit for bit. On, every league's games change (a standard league's too: its engine caller plays the
-   * clock the same way), so it is a golden re-pin and its own PR (docs/decisions/goldens.md).
+   * The league's switch, on top of the engine's (`next.ao.enabled`, whose numbers these are). On as shipped since
+   * 2026-12-27 (docs/decisions/switch_on_2.md): every league's games play the clock (a standard league's too: its
+   * engine caller plays it the same way). Off: the league before, bit for bit.
    */
   enabled: boolean;
   /**
@@ -44,8 +44,8 @@ export interface LateConfig {
    */
   playFirst: { kickSeconds: number };
 }
-/** Defaults: off; one more play when a timeout and 6 + 2 seconds are left (so at 8 or 9 seconds; under that it kicks). */
-export const DEFAULT_LATE_CONFIG: LateConfig = { enabled: false, playFirst: { kickSeconds: 2 } };
+/** Defaults: on; one more play when a timeout and 6 + 2 seconds are left (so at 8 or 9 seconds; under that it kicks). */
+export const DEFAULT_LATE_CONFIG: LateConfig = { enabled: true, playFirst: { kickSeconds: 2 } };
 
 export type LateMode = 'lastPlay' | 'twoMinute' | 'milk';
 

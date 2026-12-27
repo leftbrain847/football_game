@@ -24,21 +24,24 @@ import { fingerprint, parityGames, type ParityGame } from './stepper_fixtures';
  * And once more for the Next gameplay features in every league game (J, 2026-12-25, docs/decisions/next_gameplay.md): the one fixture on the league's default config (`standard full length`) plays a different game; every other result hash stands; every log hash moved with the engine version stamp.
  */
 const EXPECTED: Record<string, [string, string]> = {
-  // Every attribute evaluated at bar 2.5 and in-game reads switched on (J, 2026-12-27): the five adaptive results moved
-  // (their staffs evaluate every attribute; the in-game reads are what move `games`); the six standard results stand, and every log hash moved with the
-  // `PLAY_LOG.engineVersion` stamp (the standard logs are otherwise the same, byte counts and all). Ablation = the five
-  // defaults off returns the previous pins.
-  'standard 1': ['c50359002b8abae1:8104', '37a9841a9465b772:32397'],
-  'standard 2': ['eeb8e5df6bbda234:11200', '0234d714e182aa27:37761'],
-  'standard 3': ['cdc4a6e15d9864b5:10944', 'acac5229e53e640b:37281'],
-  'standard full length': ['3a129769c67be0c3:17146', '4c4a20b4dbca0bb7:61436'],
-  'standard overtime': ['2c6a53b3ba7210d0:10839', '016ac11f6e14218d:38797'],
-  'standard xfl + house rule': ['96d7d413a07aa0eb:10378', '66d5b9e5f3aa8158:38051'],
-  'adaptive 0': ['113950820645a354:13149', '22285995cec6ce0f:37844'],
-  'adaptive 1': ['63822180e4d6a5d6:14394', 'bac68eeeeee04174:40255'],
-  'adaptive 2': ['cad71fac0e22ce90:13400', '9c9defeadba94f87:39402'],
-  'adaptive 3': ['3dd1ab1ee8878231:11718', '21c1d6ec1beac5a4:34871'],
-  'adaptive injuries + rotation': ['f4eb0e7e684e9c17:21544', '502646b014dec19b:56107'],
+  // Switch everything on, second pass (J, 2026-12-26 and 2026-12-27; docs/decisions/switch_on_2.md): the end of a half, checks at
+  // the line, weather and stamina in league games, and one worth in every roster decision (the engine-run defenders' ball
+  // play and the kick returns stay off). One result moved: `standard full length`, the one fixture on the league's default
+  // config (the weather and the clock are in it; before: 3a129769c67be0c3:17146 and log 4c4a20b4dbca0bb7:61436).
+  // Every other result stands (those fixtures run the plain engine, where none of the four is read), and every log hash
+  // moved with the `PLAY_LOG.engineVersion` stamp alone (byte counts unchanged). Ablation = the four defaults off under
+  // the previous stamp returns the previous pins.
+  'standard 1': ['c50359002b8abae1:8104', '329cff5aec738ed5:32397'],
+  'standard 2': ['eeb8e5df6bbda234:11200', '63b6237462913097:37761'],
+  'standard 3': ['cdc4a6e15d9864b5:10944', '9edc34a1df3f2f85:37281'],
+  'standard full length': ['6f7f8328e500f62c:16266', '7a65418e10b9bfd9:84542'],
+  'standard overtime': ['2c6a53b3ba7210d0:10839', '097de8dfd9c18414:38797'],
+  'standard xfl + house rule': ['96d7d413a07aa0eb:10378', '383a8c257250835a:38051'],
+  'adaptive 0': ['113950820645a354:13149', 'b540e19576cfe85a:37844'],
+  'adaptive 1': ['63822180e4d6a5d6:14394', 'fa0903aecd83a078:40255'],
+  'adaptive 2': ['cad71fac0e22ce90:13400', '4011858a5a5b86e2:39402'],
+  'adaptive 3': ['3dd1ab1ee8878231:11718', '8f52b454b98a6ecb:34871'],
+  'adaptive injuries + rotation': ['f4eb0e7e684e9c17:21544', 'b88f58e8ff179e16:56107'],
 };
 
 const games = parityGames();

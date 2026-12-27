@@ -29,9 +29,8 @@ import { DEFAULT_CALLER_CONFIG, type CallerConfig, type TeamStaff } from './staf
 export interface LineCheckConfig {
   /**
    * The league's switch, on top of the engine's (`next.ao.enabled`: Smarter offense, which every league game has on
-   * through `NEXT_ALL_ON`). Off (as shipped): no staff looks, the league before bit for bit. Turning it on changes adaptive
-   * games, so it is a golden re-pin and its own PR (docs/decisions/goldens.md). A league with no staffs has no film to
-   * value a look with: on is off there.
+   * through `NEXT_ALL_ON`). On as shipped since 2026-12-27 (docs/decisions/switch_on_2.md). Off: no staff looks, the
+   * league before bit for bit. A league with no staffs has no film to value a look with: on is off there.
    */
   enabled: boolean;
   /** The share of snaps a staff looks at all (a draw on the snap's seed with `salt`). 1: every snap. */
@@ -47,10 +46,10 @@ export interface LineCheckConfig {
 }
 
 /**
- * Defaults: off; looks on every snap; same formation only; out of and into runs and passes alike; any gain its film
+ * Defaults: on; looks on every snap; same formation only; out of and into runs and passes alike; any gain its film
  * shows. No number here sets how strongly a look moves a call: that is the chooser's own (`AdaptiveConfig`).
  */
-export const DEFAULT_LINE_CHECK_CONFIG: LineCheckConfig = { enabled: false, chance: 1, salt: 0x51c3, sameFormation: true, from: ['run', 'pass'], to: ['run', 'pass'], minGainEpa: 0 };
+export const DEFAULT_LINE_CHECK_CONFIG: LineCheckConfig = { enabled: true, chance: 1, salt: 0x51c3, sameFormation: true, from: ['run', 'pass'], to: ['run', 'pass'], minGainEpa: 0 };
 
 /** The decision's name on film (`Tape.decisions`): `check@<look>|stay` and `check@<look>|check`, by the snap's EPA. */
 export const CHECK_DECISION = 'check';

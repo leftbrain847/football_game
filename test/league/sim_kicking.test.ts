@@ -15,7 +15,9 @@ const f = smallFranchise(11), [A, B, C, D] = f.league.teams.map((t) => t.id) as 
 const game = (on: boolean | null, more: DeepPartial<GameConfig> = {}, quarterSeconds = 300, conditions = false): GameSimConfig => ({
   ...DEFAULT_LEAGUE_SIM_CONFIG.game,
   engine: deepMerge(deepMerge(DEFAULT_LEAGUE_SIM_CONFIG.game.engine as GameConfig, { clock: { quarterSeconds } }), more) as DeepPartial<GameConfig>,
-  ...(on === null ? {} : { kicking: { enabled: on } }), ...(conditions ? { conditions: { enabled: true } } : {}),
+  ...(on === null ? {} : { kicking: { enabled: on } }),
+  // The conditions are stated either way (on by default since 2026-12-27; these games were written with them off unless asked).
+  conditions: { enabled: conditions },
 });
 const idOf = (wh: Warehouse, i: number): string => { const p = wh.programs[wh.plays[i]![COL.program]!]; return !p ? '' : p.kind === 'program' ? p.program.id : p.id; };
 const returnsOf = (wh: Warehouse): number[] => wh.plays.map((_, i) => i).filter((i) => !isKickRow(wh.plays[i]!) && (Object.values(LEAGUE_RETURN_ID) as string[]).includes(idOf(wh, i)));
