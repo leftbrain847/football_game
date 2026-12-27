@@ -4,6 +4,8 @@
  * 2.2–2.4 yd, and the ball is spotted at the carrier's body plus what his momentum carries on, never more than
  * `maxFallYds`. Measured on logged league games replayed from the play log (`run_precision_measure.ts`; `REPORT=1` prints).
  */
+// The whole file states its config (docs/decisions/switch_on_3.md): the engine before carriers chose by expected points and the move and tackle physics that came with it; its configs are built as the file loads. The fall forward and the spot were measured on that engine.
+import '../../engine/test/ev_off';
 import { describe, expect, it } from 'vitest';
 import { aiMoveSide, contactYds, DEFAULT_GAME_CONFIG, deepMerge, fallForward, resolveConfig, tackleReach, type Stone } from '../../engine/src';
 import { dist, loggedGames, measureSim } from './run_precision_measure';

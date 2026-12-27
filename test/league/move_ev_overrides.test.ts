@@ -14,7 +14,9 @@ const ON: DeepPartial<GameConfig> = { moves: { ai: { ev: { enabled: true } } } }
 const P = DEFAULT_GAME_CONFIG.moves.ai.ev.physics;
 const D = DEFAULT_GAME_CONFIG;
 const on = (...layers: DeepPartial<GameConfig>[]) => resolveConfig(layers.reduce<GameConfig>((c, l) => deepMerge(c, l), deepMerge(DEFAULT_GAME_CONFIG, ON)));
-const off = (...layers: DeepPartial<GameConfig>[]) => resolveConfig(layers.reduce<GameConfig>((c, l) => deepMerge(c, l), DEFAULT_GAME_CONFIG));
+// The switch stated off (on by default since 2026-12-27, docs/decisions/switch_on_3.md).
+const OFF: DeepPartial<GameConfig> = { moves: { ai: { ev: { enabled: false } } } };
+const off = (...layers: DeepPartial<GameConfig>[]) => resolveConfig(layers.reduce<GameConfig>((c, l) => deepMerge(c, l), deepMerge(DEFAULT_GAME_CONFIG, OFF)));
 
 describe('the expected-points physics sit under every other layer', () => {
   it('a value nobody changed is the new default; a changed one keeps its proportion; a zero stays zero', () => {

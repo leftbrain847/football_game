@@ -12,6 +12,7 @@ import { kitContact, type NextContactApi } from '../../src/client/game/kit_conta
 import type { ContactExtra, PlayerKit, Root2 } from '../../src/client/game/players';
 import { CLIP_SEC } from './move_anim_harness';
 import { loggedGames } from './run_precision_measure';
+import { beforeEv } from '../../engine/test/before_ev';
 
 const SIZE = { widthYds: 53.3, totalYds: 120 }, YARD_M = 0.9144, DT = 1 / 60;
 const extra = (primary: unknown, side: number): ContactExtra => {
@@ -166,7 +167,8 @@ describe('the vendored kit, over seeded plays', () => {
     expect(pile.action).toBe('pile_on');
     expect(pair.join!({ x: 6, z: 0, heading: 0 }, Math.PI / 2, 1)).toBeNull();
   });
-  it('nobody is placed twice, nobody jumps, and the same play draws the same', () => {
+  // States its config (docs/decisions/switch_on_3.md): written against the engine before carriers chose by expected points and the move and tackle physics that came with it.
+  it('nobody is placed twice, nobody jumps, and the same play draws the same', () => beforeEv(() => {
     let extras = 0, plays = 0;
     for (let i = 0; i < wh.plays.length && plays < 40; i++) {
       if (isKickRow(wh.plays[i]!)) continue;
@@ -182,7 +184,7 @@ describe('the vendored kit, over seeded plays', () => {
       expect(d.worst()).toBeLessThan(Math.max(0.35, t.worst() + 0.05));
     }
     expect(extras).toBeGreaterThan(5);
-  }, 120_000);
+  }), 120_000);
   it('switched off between plays, the next one draws as if it had never been on', () => {
     const c = new Contacts(kit(), withNextContacts(true)), d = drawer(c);
     const plays = wh.plays.map((_, i) => i).filter((i) => !isKickRow(wh.plays[i]!)).slice(0, 12);

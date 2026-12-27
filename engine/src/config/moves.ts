@@ -245,7 +245,8 @@ export interface AiMovesConfig {
    * Choose by expected points (J, 2026-12-26: "epa drives player and coach behavior"; sim/aiMoves.ts `evChoice`,
    * sim/moveRules.ts). On: no `attempt` curve, no `lean` draw and no record shift; he takes the option worth the most
    * points among no move (0) and each kind. A tie goes to the earlier option (no move first). No roll is spent on the
-   * choice, only on his timing. Off (the default until its re-pin): the chooser above, to the bit.
+   * choice, only on his timing. On as shipped since 2026-12-27 (docs/decisions/switch_on_3.md). Off: the chooser above,
+   * to the bit.
    *
    * A kind he plans on a man ends one of three ways, and is worth their odds × what each is worth against no move:
    * - he beats him: the model's odds on this man (`moveChance`, the same a person's move gets) × `value[kind].hit` ×
@@ -328,7 +329,7 @@ export const DEFAULT_AI_MOVES: AiMovesConfig = {
     truck: { hit: 0.68, gain: 0.369, cost: 0.064 },
     hurdle: { hit: 0.57, gain: 0.397, cost: 0.106 },
   },
-  // Off until its re-pin: on, moves and tackles change for everybody (`physics`) and every league game with them.
+  // On since 2026-12-27 (docs/decisions/switch_on_3.md): moves and tackles are `physics` for everybody, in every game.
   // `value` and `brokeAnyway` were measured 2026-12-27 under `physics` on 40 league games played with the switch on
   // (7,636 decisions, each forked six ways; `LONG=1 REPORT=1 GAMES=40 test/league/move_ev_measure.test.ts` prints
   // them): `sent` the share of planned moves sent, `hit` the men beaten over the model's odds summed, `gain`/`gainOpen`
@@ -336,7 +337,7 @@ export const DEFAULT_AI_MOVES: AiMovesConfig = {
   // measured value less its wins); `brokeAnyway` the share of no-move branches with a tackle broken before the whistle,
   // `brokeHeld` the same on branches where a move was sent and held.
   ev: {
-    enabled: false,
+    enabled: true,
     openYds: 10,
     behindYds: 1,
     brokeAnyway: 0.13,

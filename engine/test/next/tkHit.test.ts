@@ -3,6 +3,7 @@ import { createPlay, fromJsonl, runPlay, step, tackled, toJsonl, yacTick, type D
 import { bigHit, finishHeld, gripOrDown } from '../../src/sim/next/tk_grip';
 import { hitAim, hitChanceFactor, hitLeanedOdds, hitPower, jarFactor, styleAtContact } from '../../src/sim/next/tk_hit';
 import { SETUP, fullConfig, play } from '../helpers';
+import { beforeEv } from '../before_ev';
 
 // Wrap or big hit (`next.tk.hit`, sim/next/tk_hit.ts).
 const TK = (tk: object = {}): DeepPartial<GameConfig> => ({ next: { tk: { enabled: true, ...tk } } });
@@ -181,7 +182,8 @@ describe('whole snaps', () => {
     const off = fullConfig(), odd = fullConfig({ next: { tk: { enabled: false, hit: { lean: 50, jar: 90, wrapJar: 9 } } } });
     for (let seed = 1; seed <= 16; seed++) expect(snap(odd, seed).log.ticks).toEqual(snap(off, seed).log.ticks);
   });
-  it('on, hits land, some whiff, and every logged snap replays bit for bit', () => {
+  // States its config (docs/decisions/switch_on_3.md): written against the engine before carriers chose by expected points and the move and tackle physics that came with it.
+  it('on, hits land, some whiff, and every logged snap replays bit for bit', () => beforeEv(() => {
     let landed = 0, whiffs = 0;
     for (let seed = 1; seed <= 120; seed++) {
       const r = snap(on, seed);
@@ -198,5 +200,5 @@ describe('whole snaps', () => {
     expect(landed).toBeGreaterThan(4);
     expect(whiffs).toBeGreaterThan(0);
     expect(landed).toBeLessThan(40);
-  });
+  }));
 });

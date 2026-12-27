@@ -5,6 +5,8 @@
  * small back vs linebacker 17%); full league games check the rate and that scoring holds. `LONG=1` adds the
  * before/after comparison on 40 games (`REPORT=1` prints it).
  */
+// The whole file states its config (docs/decisions/switch_on_3.md): the engine before carriers chose by expected points and the move and tackle physics that came with it; its configs are built as the file loads. These are the old chooser's tests (`attempt`, `lean`, `moves.ai.value`); the chooser by expected points has its own (engine/test/ai_moves_ev.test.ts, move_ev_overrides.test.ts).
+import '../../engine/test/ev_off';
 import { describe, expect, it } from 'vitest';
 import { AI_MOVE_KINDS, aiMoveSide, createPlay, DEFAULT_GAME_CONFIG, deepMerge, resolveConfig, step, type Body, type DeepPartial, type DiskRole, type GameConfig, type PlayState, type Ratings, type ResolvedConfig, type SimEvent, type Stone } from '../../engine/src';
 import { measureMoves } from './ai_moves_measure';

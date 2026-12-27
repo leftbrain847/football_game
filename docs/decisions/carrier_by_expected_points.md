@@ -2,7 +2,7 @@
 
 J, 2026-12-26: "epa drives player and coach behavior", and on the hurdle rule: "NO I DONT WANT YOU SPAMMING HURDLES BECAUSE IT GREENLIGHTS A TEST I CREATED - THE TEST SHOULD GO GREEN BECAUSE EPA DEMANDS IT".
 
-- **What it is** (engine `moves.ai.ev`, `sim/aiMoves.ts` `evChoice`, `sim/moveRules.ts`; **ships off** until its re-pin). An engine-run carrier deciding on a closing tackler takes the option worth the most expected points among no move (0) and each kind (juke, spin, stiff-arm, truck, hurdle). A tie goes to the earlier option, no move first. Nothing is rolled for the choice, only for his timing. There is no bonus for any move, no target rate and nothing tuned toward a count.
+- **What it is** (engine `moves.ai.ev`, `sim/aiMoves.ts` `evChoice`, `sim/moveRules.ts`; shipped off, **on by default since 2026-12-27**: [switch-on](switch_on_3.md)). An engine-run carrier deciding on a closing tackler takes the option worth the most expected points among no move (0) and each kind (juke, spin, stiff-arm, truck, hurdle). A tie goes to the earlier option, no move first. Nothing is rolled for the choice, only for his timing. There is no bonus for any move, no target rate and nothing tuned toward a count.
 - **A planned move ends one of three ways**, and a kind is worth their odds × what each was measured to be worth against no move:
   - **he beats the man**: the same odds a person's move gets (`moveChance`: both men's ratings and bodies, the angle) × `hit` × the share of the move his stamina covers now. Worth `gain`, or `gainOpen` when the nearest other defender ahead of him is 10 yards or more away (`openYds`): the last man beaten is worth about twice one with help behind him.
   - **he sends it and is held**: the rest of `sent`. Costs `held`.

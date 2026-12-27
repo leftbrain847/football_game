@@ -15,6 +15,7 @@ import { SANDBOX_PRESETS, sandboxOf } from '../../src/league/sandbox';
 import { leagueOf, worldOf } from '../../src/league/saved';
 import { startYear } from '../../src/league/runner';
 import type { CustomRule } from '../../engine/src';
+import { beforeOneEp } from './before_one_ep';
 
 const NO_PASSING: CustomRule = { name: 'No forward passes', when: [{ id: 'forwardPass' }], then: { id: 'incomplete' } };
 const SMALL: LabConfig = { ...DEFAULT_LAB_CONFIG, snaps: 20 };
@@ -97,7 +98,8 @@ describe('the lab', () => {
 });
 
 describe('league setup before the first draft', () => {
-  it('applies rules, physics and house rules from season 1, and reshapes this draft’s pool now', () => {
+  // States its config (docs/decisions/switch_on_3.md): written against the league before the one expected-points table.
+  it('applies rules, physics and house rules from season 1, and reshapes this draft’s pool now', () => beforeOneEp(() => {
     const s0 = startFranchise(5, 'pre_draft');
     expect(beforeFirstSeason(s0)).toBe(true);
     const giants = SANDBOX_PRESETS.find((p) => p.id === 'giants')!;
@@ -119,7 +121,7 @@ describe('league setup before the first draft', () => {
     expect(s.rosters).toBe(s0.rosters);
     // Standard rules: nothing applied, nothing in the save but an untouched league.
     expect(setupRules(applySetup(s0, {}))).toEqual({});
-  });
+  }));
 
   it('keeps the lab with the rules it was run under; after the first season setup is refused', () => {
     const s0 = applySetup(startFranchise(6, 'full_draft'), { houseRules: [NO_PASSING] });

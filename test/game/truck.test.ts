@@ -6,6 +6,8 @@
  * safety 19%, a 235 lb back vs a 195 lb corner 35%, a 190 lb back vs a 245 lb linebacker 2% (150 snaps each).
  * After (real weights against each other, retuned truck): 57%, 84%, 17%.
  */
+// The whole file states its config (docs/decisions/switch_on_3.md): the engine before carriers chose by expected points and the move and tackle physics that came with it; its configs are built as the file loads. The truck's win rates were measured on that engine.
+import '../../engine/test/ev_off';
 import { describe, expect, it } from 'vitest';
 import { createPlay, DEFAULT_GAME_CONFIG, deepMerge, renderView, resolveConfig, step, type Body, type DiskRole, type PlayState, type Ratings, type Stone } from '../../engine/src';
 import { classifyGesture, contactsOf, motionOf, DEFAULT_MOVE_CONTROLS, moveCallout, moveCue, moveInput, type Sample } from '../../src/game';

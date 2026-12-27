@@ -6,6 +6,7 @@ import { playerInfoOf } from '../../src/league/runner';
 import { simPlays } from '../../src/league/nfldata/plays';
 import { playerWeeksOf } from '../../src/league/warehouse/lines';
 import { smallFranchise } from './fixtures';
+import { beforeEv } from '../../engine/test/before_ev';
 
 const lp = (id: string): LineupPlayer => ({ id } as LineupPlayer);
 const play = (type: 'run' | 'pass') => ({ disks: [{ id: 'o0', role: 'QB' }], call: { type } } as never);
@@ -47,7 +48,8 @@ describe('a house rule that rules the pass incomplete (box score, play log and p
     expect(tallyPlay(emptyBox(), p, pick, of, 'continue', 0, 'incomplete').lines).toEqual({ qb: { pa: 1 } });
   });
 
-  it('a league game under "a forward pass: incomplete pass": no completions, receptions, yards or picks anywhere', { timeout: 120_000 }, () => {
+  // States its config (docs/decisions/switch_on_3.md): written against the engine before carriers chose by expected points and the move and tackle physics that came with it.
+  it('a league game under "a forward pass: incomplete pass": no completions, receptions, yards or picks anywhere', { timeout: 120_000 }, () => beforeEv(() => {
     const f = smallFranchise();
     const [home, away] = [f.league.teams[0]!.id, f.league.teams[1]!.id];
     const rule: CustomRule = { when: [{ id: 'forwardPass' }], then: { id: 'incomplete' } };
@@ -63,5 +65,5 @@ describe('a house rule that rules the pass incomplete (box score, play log and p
     const lines = playerWeeksOf({ season: 1, week: 1, home, away, box: r.box }, r.log!, playerInfoOf(f));
     expect(lines.reduce((a, l) => a + l.completions + l.receptions + l.passing_yards + l.receiving_yards, 0)).toBe(0);
     expect(lines.reduce((a, l) => a + l.attempts, 0)).toBe(sum('pa'));
-  });
+  }));
 });

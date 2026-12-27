@@ -7,6 +7,8 @@
  * juke 56% → 56% (but 82% of the beaten men turned and made the tackle → under 10%), spin 43% → 43%; every move
  * reached the engine and found its man on every snap.
  */
+// The whole file states its config (docs/decisions/switch_on_3.md): the engine before carriers chose by expected points and the move and tackle physics that came with it; its configs are built as the file loads. A person's move odds and what a beaten man does were measured on that engine.
+import '../../engine/test/ev_off';
 import { describe, expect, it } from 'vitest';
 import { createPlay, DEFAULT_GAME_CONFIG, deepMerge, renderView, resolveConfig, step, type PlayState, type Stone } from '../../engine/src';
 import {

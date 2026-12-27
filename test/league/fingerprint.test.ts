@@ -66,8 +66,15 @@ const EXPECTED = {
   // bounds, the sideline reads his body, only his cover man yields to a receiver, the bend picks the roomier side; arm 1.0.
   // plays, inputs and long (A3, J approved 2026-12-17 11:36): an incomplete pass that arrives names the defender nearest
   // the ball within 2 yd (`incomplete.defenderId`, sim/endPlay.ts); the new field moves the event stream. Games unchanged.
-  plays: 'd76b168ae3a843df052c71f8a034132d',
-  inputs: 'ac0c8abedc8576366fbbcb60b774be6e',
+  // plays, inputs, games, long (and both halves of PLAY_LOG.engineVersion): switch everything on, third pass (J, 2026-12-26;
+  // docs/decisions/switch_on_3.md): engine-run carriers choose a move by expected points, with the move and tackle
+  // physics that come with it for everybody (`moves.ai.ev.enabled`: plays, inputs, games, long), and the one
+  // expected-points table per league (`DEFAULT_ONE_EP.enabled`: games, long). The engine-run defenders' ball play and
+  // the kick returns stay off. Old -> new: plays d76b168a… -> 6be04a38…, inputs ac0c8abe… -> 8a51844f…, games
+  // 7098cc9c… -> 5ee8f7d7…, long 55d584d2… -> fc8caede…. Ablation = the two defaults off under the previous stamp
+  // returns all four previous pins.
+  plays: '6be04a389038c6e71372c202fb0b8771',
+  inputs: '8a51844f0f1b9ec74d218c0039cd60ca',
   // games (and PLAY_LOG.engineVersion's second half) and long (J, 2026-12-06, fourth down by win probability,
   // src/league/adapt/wp.ts): an adaptive game's tape carries its win-probability samples (`Tape.wp`) and a ready model
   // values fourth down by ΔWP; no game here has a ready model, so their snaps play as before. Long: the world keeps the
@@ -82,7 +89,8 @@ const EXPECTED = {
   // docs/decisions/switch_on_2.md): the end of a half, checks at the line, weather and stamina in league games, one
   // worth in every roster decision (the defenders' ball play and the kick returns stay off). Ablation = the four defaults off
   // returns the previous pins (games 253f1b85…, long b978859c…); plays and inputs did not move.
-  games: '7098cc9cfe9b4ff28bbbab43d39dd569',
+  // games, long: switch everything on, third pass (see plays above).
+  games: '5ee8f7d743c48ec70bde9ec82b0cb62e',
   // long: fourth down by win probability (above), on top of body collisions on top of run precision and the offseason's quick cut. Before: bodies in space (above, 2026-12-06). Before: adaptive staffs change depth charts in season (src/league/usage/inseason.ts: after each week, from the film,
   // promotions and moves across positions held stricter than the offseason's, the season carries the charts, the
   // history, ledger and careers keep the changes); plays, inputs and games unchanged (no league season in them), so
@@ -95,7 +103,8 @@ const EXPECTED = {
   // five defaults off returns the previous pins.
   // long: switch everything on, second pass (J, 2026-12-27, see games above). Ablation = the four defaults off returns the
   // previous pin.
-  long: '55d584d230e15b82ac3ba98cf78d1217',
+  // long: switch everything on, third pass (see plays above).
+  long: 'fc8caeded365ced9b0b2c6dcceaef75a',
 };
 
 /** A 128-bit hash (four 32-bit multiply-xorshift lanes) over strings and float bits: plain code, no node APIs. */

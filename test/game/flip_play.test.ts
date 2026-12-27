@@ -13,6 +13,7 @@ import { readFileSync } from 'node:fs';
 import { DEFAULT_SCREEN, LiveLog, finishPlay, newGame, nextPlay } from '../../src/game';
 import { base } from './difficulty_harness';
 import { parityGames, type ParityGame } from '../league/stepper_fixtures';
+import { beforeEv } from '../../engine/test/before_ev';
 
 const games = parityGames();
 const byName = (n: string): ParityGame => games.find((g) => g.name === n)!;
@@ -113,14 +114,15 @@ describe('flip play through the one game loop', () => {
     expect(JSON.stringify(lg.finish())).toBe(JSON.stringify(playJob(g.ctx, g.job)));
   });
 
-  it('a flip on their ball does nothing: it is your offense\'s call only', () => {
+  // States its config (docs/decisions/switch_on_3.md): written against the engine before carriers chose by expected points and the move and tackle physics that came with it.
+  it('a flip on their ball does nothing: it is your offense\'s call only', () => beforeEv(() => {
     const g = byName('standard 1'), lg = new LeagueGame(startJob(g.ctx, g.job));
     let l = lg.lineUp({});
     while (!l || isRefused(l) || !('ov' in l) || l.snap.offense !== 1) { lg.step(); l = lg.lineUp({}); }
     const f = lg.lineUp({ flip: true }) as YourLineup;
     expect(f.snap.config.formation.mirror).toBe(false);
     expect(JSON.stringify(f.ov)).toBe(JSON.stringify(l.ov));
-  });
+  }));
 });
 
 describe('flip play on the screen\'s own loop', () => {

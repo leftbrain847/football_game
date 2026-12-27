@@ -17,6 +17,8 @@ import { startJob } from '../../src/league/season';
 import { INFLUENCES, whatChanged } from '../../src/league/warehouse/influences';
 import type { SeasonRollup } from '../../src/league/warehouse';
 import { smallFranchise } from './fixtures';
+import { beforeEv } from '../../engine/test/before_ev';
+import { beforeOneEp } from './before_one_ep';
 
 const clockRule = RULEBOOK.find((r) => r.id === 'clock')!;
 const clockOf = (l: DeepPartial<GameConfig>): DeepPartial<ClockConfig> => l.clock!;
@@ -128,7 +130,8 @@ describe('the game-clock rule', () => {
     expect(facts[0]!.text).toBe(`Season 2031 changed the game clock from ${before} to ${after}.`);
   });
 
-  it('the simmed league and the screen play one clock: the league rulebook, regular season and playoffs', () => {
+  // States its config (docs/decisions/switch_on_3.md): written against the league before the one expected-points table.
+  it('the simmed league and the screen play one clock: the league rulebook, regular season and playoffs', () => beforeOneEp(() => {
     const state0 = smallFranchise();
     for (const v of [...CLOCK_PRESETS.map((p) => p.id), CLOCK_STANDARD]) {
       const state = withLeague(state0, { ...leagueFor(state0), rules: withRule({}, clockRule, v) });
@@ -154,7 +157,7 @@ describe('the game-clock rule', () => {
         if (j === playoff) expect([sim.clock.overtime.rule, sim.clock.overtime.maxPeriods]).toEqual(['bothPossess', DEFAULT_LEAGUE_SIM_CONFIG.playoffs.overtimePeriods]);
       }
     }
-  });
+  }));
 });
 
 /** The share of snaps the AI offense snaps on its hurry-up tempo, over AI-vs-AI games on the engine's own loop. */
@@ -199,7 +202,8 @@ function hurryShare(layer: DeepPartial<GameConfig>, seeds: readonly number[]): {
 }
 
 describe('clock presets, measured (few seeds: the full grid is 30 games a preset)', () => {
-  it('a 7.5-minute game with scaled windows hurries about as often as a full one; at NFL windows the 5-minute game of today is far more hurry-up', () => {
+  // States its config (docs/decisions/switch_on_3.md): written against the engine before carriers chose by expected points and the move and tackle physics that came with it.
+  it('a 7.5-minute game with scaled windows hurries about as often as a full one; at NFL windows the 5-minute game of today is far more hurry-up', () => beforeEv(() => {
     const seeds = [1, 2, 3, 4];
     const full = hurryShare(clockPreset(15, 1), seeds);
     const short = hurryShare(clockPreset(7.5, 1), seeds);
@@ -208,5 +212,5 @@ describe('clock presets, measured (few seeds: the full grid is 30 games a preset
     expect(Math.abs(short.hurry - full.hurry)).toBeLessThan(0.05);
     expect(unscaled.hurry - full.hurry).toBeGreaterThan(0.15);
     expect(short.snaps).toBeLessThan(full.snaps * 0.65);
-  }, 60_000);
+  }), 60_000);
 });

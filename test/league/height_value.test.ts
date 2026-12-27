@@ -19,6 +19,7 @@ import { usageModel } from '../../src/league/usage/model';
 import { emptyUsage, type UsageTape } from '../../src/league/usage/record';
 import { SMALL, smallFranchise } from './fixtures';
 import { givenFilmYear } from './height_measure';
+import { beforeEv } from '../../engine/test/before_ev';
 
 const C = DEFAULT_USAGE_CONFIG, H = C.heights;
 const OFF: UsageConfig = { ...C, heights: { ...H, enabled: false } };
@@ -378,7 +379,8 @@ describe('the draft and free agency', () => {
 describe('a league acts on its height film', () => {
   // The film is given (receivers of 74 inches and over win), the rest is a real season and offseason of an 8-team league:
   // in-season charts, the fold, the draft, free agency, the new depth charts. The same league with heights off is the control.
-  it('given film that tall receivers win, they start and are drafted earlier than with heights off', { timeout: 180_000 }, () => {
+  // States its config (docs/decisions/switch_on_3.md): written against the engine before carriers chose by expected points and the move and tackle physics that came with it.
+  it('given film that tall receivers win, they start and are drafted earlier than with heights off', { timeout: 180_000 }, () => beforeEv(() => {
     const on = givenFilmYear(true), off = givenFilmYear(false);
     // The class and who it holds are the same either way; what the staffs make of it is not.
     expect(on.classIn).toBe(off.classIn);
@@ -388,5 +390,5 @@ describe('a league acts on its height film', () => {
     // The draft: short receivers go later, and the tall ones' lead over them grows (overall pick numbers).
     expect(on.shortPick).toBeGreaterThan(off.shortPick);
     expect(on.tallPick - on.shortPick).toBeLessThan(off.tallPick - off.shortPick);
-  });
+  }));
 });

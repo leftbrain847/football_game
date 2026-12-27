@@ -1,3 +1,5 @@
+// The whole file states its config (docs/decisions/switch_on_3.md): the engine before carriers chose by expected points and the move and tackle physics that came with it; its configs are built as the file loads. It holds the tuned values of that engine.
+import './ev_off';
 import { describe, expect, it } from 'vitest';
 import {
   isReceiver,

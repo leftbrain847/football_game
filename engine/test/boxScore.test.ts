@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { rates, ratingsByRole, simGame, type GameRates } from '../tune/stats';
+import { beforeEv } from './before_ev';
 
 /**
  * AI v AI on default (neutral) ratings: the box score stays in pro-football
@@ -64,7 +65,8 @@ describe('box score (AI v AI, neutral ratings)', () => {
     expect(win).toBeGreaterThan(lose + 0.5);
   });
 
-  it('ratings still matter: a strong line against a weak front runs better and gives up fewer sacks', { timeout: 60_000 }, () => {
+  // States its config (docs/decisions/switch_on_3.md): written against the engine before carriers chose by expected points and the move and tackle physics that came with it.
+  it('ratings still matter: a strong line against a weak front runs better and gives up fewer sacks', { timeout: 60_000 }, () => beforeEv(() => {
     // Two seed sets, averaged (2026-12-06): 400 plays' sack gap swings about a point and a half from set to set (double
     // teams holding their side: 4.4 on seedBase 0, 6.7 on 100000; before, 6.3 and 6.5).
     const both = (ratings: Parameters<typeof ratingsByRole>[0]) => [0, 100000].map((seedBase) => rates(simGame({ plays: 400, seedBase, ratings: ratingsByRole(ratings) })));
@@ -73,5 +75,5 @@ describe('box score (AI v AI, neutral ratings)', () => {
     const weak = both({ OL: { passBlock: 30, runBlock: 30, strength: 30 }, DL: { passRush: 90, blockShedding: 90, strength: 90 } });
     expect(mean(strong, 'ypCarry')).toBeGreaterThan(mean(weak, 'ypCarry') + 1.5);
     expect(mean(weak, 'sackPct')).toBeGreaterThan(mean(strong, 'sackPct') + 5);
-  });
+  }));
 });

@@ -14,6 +14,7 @@ import { TRY_DECISION } from '../../src/league/adapt/decisions';
 import { decisionKey } from '../../src/league/adapt/choose';
 import { newAdaptState } from '../../src/league/adapt/learn';
 import type { TeamStaff } from '../../src/league/adapt/staff';
+import { beforeEv } from '../../engine/test/before_ev';
 
 // An adapted league under a house rule that changes calling: no forward passes, and staffs whose film has learned it.
 const NO_PASS: CustomRule = { name: 'No forward passes', when: [{ id: 'forwardPass' }], then: { id: 'incomplete' } };
@@ -124,7 +125,8 @@ describe('your staff calls your side while you watch', () => {
     }
   });
 
-  it('Sim drive: your staff calls every defense of their drive (the log keeps each call); without it, the pre-PR game', () => {
+  // States its config (docs/decisions/switch_on_3.md): written against the engine before carriers chose by expected points and the move and tackle physics that came with it.
+  it('Sim drive: your staff calls every defense of their drive (the log keeps each call); without it, the pre-PR game', () => beforeEv(() => {
     const ai = staffCaller(theirs());
     const g0 = newGame(24, base, true);
     const g: GameState = { ...g0, series: { ...g0.series, drive: { ...g0.series.drive, offense: 1 } } };
@@ -152,7 +154,7 @@ describe('your staff calls your side while you watch', () => {
     expect(checked).toBeGreaterThan(2);
     // And Sim drive itself is that loop.
     expect(JSON.stringify(simTheirDrive(g, base, flow, lineups, undefined, ai, y).game)).toBe(JSON.stringify(w));
-  });
+  }));
 
   it('your try is your staff\'s: where its film says go for two, it goes for two where the engine\'s rule kicks', () => {
     const g0 = newGame(26, base, true, true);

@@ -12,6 +12,7 @@ import { DEFAULT_GAME_CONFIG, SERIES_OUTCOMES, type DeepPartial, type GameConfig
 import { DEFAULT_INGAME_CONFIG } from '../adapt/ingame';
 import { DEFAULT_LATE_CONFIG } from '../adapt/late';
 import { DEFAULT_LINE_CHECK_CONFIG } from '../adapt/line';
+import { DEFAULT_ONE_EP } from '../adapt/ep_table';
 import { DEFAULT_USAGE_CONFIG, type UsageConfig } from '../usage/config';
 import { DEFAULT_CONDITIONS_CONFIG, DEFAULT_KICKING_CONFIG, type GameSimConfig, type LeagueSimConfig } from '../config';
 import { COL, KICK_KIND, packWarehouse, PLAY_KINDS, PLAY_LOG, PROGRAM_ORIGINS, SLOTS, unpackWarehouse, type PackedWarehouse, type Warehouse } from '../playlog';
@@ -40,9 +41,11 @@ export interface SeasonSnapshot {
   /**
    * The engine's own defaults the season was played under, for the ones a league config does not carry: `duAi`,
    * engine-run defenders playing the ball (`next.du.ai.enabled`, off as shipped; written so its own switch-on finds every
-   * snapshot saying how it stood). Absent (a snapshot taken before 2026-12-27): off. See `configOfSnapshot`.
+   * snapshot saying how it stood). Absent (a snapshot taken before 2026-12-27): off. `evMoves`: engine-run carriers
+   * choosing a move by expected points, with the physics that come with it (`moves.ai.ev.enabled`, on as shipped since
+   * the third switch-on, docs/decisions/switch_on_3.md). Absent (a snapshot taken before it): off. See `configOfSnapshot`.
    */
-  engineDefaults?: { duAi: boolean };
+  engineDefaults?: { duAi: boolean; evMoves?: boolean };
 }
 
 /** When a season's snapshot is taken. */
@@ -67,10 +70,10 @@ export const wantsSnapshot = (season: number, firstOfRun: boolean, lastSnapshot:
 
 /**
  * A game config with every league switch written out (never left to the default), as a snapshot keeps it: the in-game
- * read, the check at the line, the end of a half, the conditions and the kicking (one worth beside it, in `snapshotOf`). See `configOfSnapshot`.
+ * read, the check at the line, the end of a half, the conditions, the kicking and the one expected-points table (one worth beside it, in `snapshotOf`). See `configOfSnapshot`.
  */
 function saidGame(g: GameSimConfig): GameSimConfig {
-  const lc = g.lineCheck ?? DEFAULT_LINE_CHECK_CONFIG, late = g.late ?? DEFAULT_LATE_CONFIG;
+  const lc = g.lineCheck ?? DEFAULT_LINE_CHECK_CONFIG, late = g.late ?? DEFAULT_LATE_CONFIG, one = g.oneEp ?? DEFAULT_ONE_EP;
   return {
     ...g,
     ingame: { ...(g.ingame ?? DEFAULT_INGAME_CONFIG) },
@@ -78,6 +81,7 @@ function saidGame(g: GameSimConfig): GameSimConfig {
     late: { ...late, playFirst: { ...late.playFirst } },
     conditions: { ...(g.conditions ?? DEFAULT_CONDITIONS_CONFIG) },
     kicking: { ...(g.kicking ?? DEFAULT_KICKING_CONFIG) },
+    oneEp: { ...one, bootstrap: { ...one.bootstrap }, fit: { ...one.fit } },
   };
 }
 
@@ -89,7 +93,7 @@ export function snapshotOf(world: LeagueWorld, config: LeagueSimConfig, userTeam
     world: { ...world, history: keep ? world.history.slice(-keep) : [], hall: [] },
     // Every league switch is always written out (never left to the default), and the engine default a config does not carry: see `configOfSnapshot`.
     config: { ...config, game: saidGame(config.game), oneWorth: { ...(config.oneWorth ?? DEFAULT_USAGE_CONFIG.oneWorth) } },
-    engineDefaults: { duAi: DEFAULT_GAME_CONFIG.next.du.ai.enabled },
+    engineDefaults: { duAi: DEFAULT_GAME_CONFIG.next.du.ai.enabled, evMoves: DEFAULT_GAME_CONFIG.moves.ai.ev.enabled },
   };
 }
 
@@ -106,6 +110,12 @@ const WINDOW_ONE_WORTH: UsageConfig['oneWorth'] = { enabled: true, maxDraftPoint
  * (`engineDefaults.duAi`; absent: off), and where that is not today's default it is laid over the engine overrides
  * (unless they say themselves). A snapshot taken since is played under its config as it is.
  *
+ * The third switch-on (2026-12-27, docs/decisions/switch_on_3.md) is kept the same two ways. The one expected-points
+ * table is a league setting (`game.oneEp`): a snapshot that does not state it is played again with it off. Engine-run
+ * carriers choosing by expected points, and the move and tackle physics that come with it, is an engine default
+ * (`moves.ai.ev.enabled`): the snapshot says how it stood (`engineDefaults.evMoves`; absent: off), laid over the engine
+ * overrides where it is not today's default, as the defenders' is.
+ *
  * One worth (`LeagueSimConfig.oneWorth`, on by default since the same day; it acts in the offseason, so it matters when
  * seasons are simmed on from a snapshot) is kept the same way: a snapshot that does not state it was taken with it off,
  * but for the few written between that switch-on and this field (they carry `engineDefaults` and no `oneWorth`), which
@@ -117,7 +127,10 @@ const WINDOW_ONE_WORTH: UsageConfig['oneWorth'] = { enabled: true, maxDraftPoint
 export function configOfSnapshot(snap: Pick<SeasonSnapshot, 'config' | 'engineDefaults'>): LeagueSimConfig {
   const g = snap.config.game, engine = g.engine as DeepPartial<GameConfig>;
   const duAi = snap.engineDefaults?.duAi ?? false, sayAi = engine.next?.du?.ai?.enabled === undefined && duAi !== DEFAULT_GAME_CONFIG.next.du.ai.enabled;
-  if (g.ingame && g.lineCheck && g.late && g.conditions && g.kicking && snap.config.oneWorth && !sayAi) return snap.config;
+  const evMoves = snap.engineDefaults?.evMoves ?? false, sayEv = engine.moves?.ai?.ev?.enabled === undefined && evMoves !== DEFAULT_GAME_CONFIG.moves.ai.ev.enabled;
+  if (g.ingame && g.lineCheck && g.late && g.conditions && g.kicking && g.oneEp && snap.config.oneWorth && !sayAi && !sayEv) return snap.config;
+  const withAi: DeepPartial<GameConfig> = sayAi ? { ...engine, next: { ...engine.next, du: { ...engine.next?.du, ai: { ...engine.next?.du?.ai, enabled: duAi } } } } : engine;
+  const said: DeepPartial<GameConfig> = sayEv ? { ...withAi, moves: { ...withAi.moves, ai: { ...withAi.moves?.ai, ev: { ...withAi.moves?.ai?.ev, enabled: evMoves } } } } : withAi;
   const off = <T extends { enabled: boolean }>(d: T): T => ({ ...d, enabled: false });
   return {
     ...snap.config,
@@ -129,7 +142,8 @@ export function configOfSnapshot(snap: Pick<SeasonSnapshot, 'config' | 'engineDe
       late: g.late ?? off(DEFAULT_LATE_CONFIG),
       conditions: g.conditions ?? off(DEFAULT_CONDITIONS_CONFIG),
       kicking: g.kicking ?? off(DEFAULT_KICKING_CONFIG),
-      ...(sayAi ? { engine: { ...engine, next: { ...engine.next, du: { ...engine.next?.du, ai: { ...engine.next?.du?.ai, enabled: duAi } } } } as DeepPartial<GameConfig> } : {}),
+      oneEp: g.oneEp ?? off(DEFAULT_ONE_EP),
+      ...(sayAi || sayEv ? { engine: said } : {}),
     },
   };
 }

@@ -66,7 +66,7 @@ export interface GameSimConfig {
   sharedFilm?: SharedFilmConfig;
   /**
    * One expected-points source (./adapt/ep_table.ts, docs/decisions/one_expected_points.md): the engine's deciders and the
-   * league's read the league's own fitted expected points under its rules. Absent: `DEFAULT_ONE_EP` (off: every game as before).
+   * league's read the league's own fitted expected points under its rules. Absent: `DEFAULT_ONE_EP` (on as shipped since 2026-12-27; off: every game as before).
    */
   oneEp?: OneEpConfig;
 }

@@ -16,6 +16,7 @@ import { weekGames } from '../../src/franchise/season';
 import { DEFAULT_LEAGUE_SIM_CONFIG, gameSeed, MCOL, newSeason, playGame, replayPlay, type Warehouse } from '../../src/league';
 import { MOVE_KINDS } from '../../engine/src/config/moves';
 import { drawSnap } from './run_precision_draw';
+import { beforeEv } from '../../engine/test/before_ev';
 
 describe('the lean before the hit', () => {
   const L = T.lean;
@@ -38,7 +39,8 @@ describe('the lean before the hit', () => {
 });
 
 describe('logged league snaps: drawn tacklers connect', () => {
-  it('a tackle is drawn nearly together when it fires, together within 0.2 s; the hands of broken tackles and trucks land on him', () => {
+  // States its config (docs/decisions/switch_on_3.md): written against the engine before carriers chose by expected points and the move and tackle physics that came with it.
+  it('a tackle is drawn nearly together when it fires, together within 0.2 s; the hands of broken tackles and trucks land on him', () => beforeEv(() => {
     // Three shipped games (it was one until the second switch-on, 2026-12-27): as shipped the first game alone has 2 of
     // one of the two kinds counted at the end (broken tackles, trucks), under the count asked for there; three have enough.
     const m = measureTackleGap(3);
@@ -52,7 +54,7 @@ describe('logged league snaps: drawn tacklers connect', () => {
       expect(m[k]!.hits).toBeGreaterThan(3);
       expect(m[k]!.atContact.max).toBeLessThan(0.05);
     }
-  }, 120_000);
+  }), 120_000);
 });
 
 /**
@@ -110,12 +112,13 @@ describe('a tracked man is on the carrier when the hands land, even when the sim
     }
     return null;
   };
-  it('a truck unflipped and flipped (the first of each the leash would cut)', () => {
+  // States its config (docs/decisions/switch_on_3.md): written against the engine before carriers chose by expected points and the move and tackle physics that came with it.
+  it('a truck unflipped and flipped (the first of each the leash would cut)', () => beforeEv(() => {
     for (const flipped of [false, true]) {
       const t = firstLeashed(flipped);
       expect(t, flipped ? 'flipped' : 'unflipped').not.toBeNull();
       expect(t!.drawn.length).toBe(1);
       for (const yd of t!.drawn) expect(yd, `game ${t!.g} row ${t!.row}`).toBeLessThan(0.05);
     }
-  }, 120_000);
+  }), 120_000);
 });

@@ -8,6 +8,7 @@ import { NEXT_AD } from '../../../src/game/next/ad';
 import { AD_WORDS, AdMemory, adWords } from '../../../src/game/next/ad_plan';
 import { newGame, nextPlay, type GameState, type NextPlay } from '../../../src/game/session';
 import { parityGames } from '../../league/stepper_fixtures';
+import { beforeEv } from '../../../engine/test/before_ev';
 
 const base = DEFAULT_GAME_CONFIG;
 /** Learning alone: no disguise, so a layer is a key. */
@@ -179,7 +180,8 @@ describe('smarter defense in a league game', () => {
   };
 
   for (const name of ['standard 2', 'adaptive 3']) {
-    it(`${name}: its call and keys are the row's, filmed as played, and the row replays bit for bit`, () => {
+    // States its config (docs/decisions/switch_on_3.md): written against the engine before carriers chose by expected points and the move and tackle physics that came with it (it counts keys, swaps and men played over the first 34 of your snaps of one fixture game).
+    it(`${name}: its call and keys are the row's, filmed as played, and the row replays bit for bit`, () => beforeEv(() => {
       const g = parityGames().find((x) => x.name === name)!, lg = new LeagueGame(startJob(g.ctx, g.job)), base = lg.view().base, m = new AdMemory();
       let yours = 0, keyed = 0, swapped = 0, looks = 0, men = 0;
       const rows: { row: number; call: DefenseCall; layer: string | null }[] = [];
@@ -220,6 +222,6 @@ describe('smarter defense in a league game', () => {
         expect(snapOf(wh, r.row).config.defense.coverage).toBe(r.call.coverage);
         if (r.layer) expect(wh.layers[wh.plays[r.row]![COL.layer]!]).toContain(r.layer);
       }
-    });
+    }));
   }
 });

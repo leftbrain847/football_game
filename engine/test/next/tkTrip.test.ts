@@ -4,6 +4,7 @@ import { stumbleOf } from '../../src/sim/next/bc_stumble';
 import { gripOrDown } from '../../src/sim/next/tk_grip';
 import { divesAtHeels, tripChance } from '../../src/sim/next/tk_trip';
 import { SETUP, fullConfig, play } from '../helpers';
+import { beforeEv } from '../before_ev';
 
 // Ankle tackles (`next.tk.trip`, sim/next/tk_trip.ts); the stumble itself is lane BC's.
 const TK = (tk: object = {}): DeepPartial<GameConfig> => ({ next: { tk: { enabled: true, ...tk } } });
@@ -74,12 +75,13 @@ describe('when he leaves his feet', () => {
     const bal = (severity: number): number => rngs.map((r) => tick(fullConfig(TK({ trip: { landFactor: 3, chance: 1, severity } })), r).stumble).find((x) => x)!.balance;
     expect(bal(1)).toBeLessThan(bal(0.2));
   });
-  it('a dive that lands but only glances off is a glance, and he stumbles from it', () => {
+  // States its config (docs/decisions/switch_on_3.md): written against the engine before carriers chose by expected points and the move and tackle physics that came with it.
+  it('a dive that lands but only glances off is a glance, and he stumbles from it', () => beforeEv(() => {
     const both = fullConfig({ next: { tk: { enabled: true, trip: { landFactor: 3 } }, bc: { enabled: true, stumble: { glance: 1, glanceFromReach: 0 } } } });
     const seen = rngs.slice(0, 60).map((r) => tick(both, r).events).filter((e) => e.some((x) => x.type === 'brokenTackle' && x.glance));
     expect(seen.length).toBeGreaterThan(20);
     for (const e of seen) expect(e.some((x) => x.type === 'dive')).toBe(false);
-  });
+  }));
   it('with stumbles on, a called dive that misses trips him more often than a missed wrap (BC reads the style from here)', () => {
     const both = fullConfig({ next: { tk: { enabled: true, trip: { carrierYps: 99 } }, bc: { enabled: true, stumble: { chance: 0, chanceBehind: 0, chanceDive: 1, minChance: 0, maxChance: 1, glance: 0, glanceBehind: 0, chanceRatings: {} } } }, yac: { tackle: { minChance: 0, maxChance: 0 } }, moves: { enabled: false } });
     const run = (style: number): number => rngs.slice(0, 80).filter((rng) => {

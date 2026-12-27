@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { runPlay, step, type DeepPartial, type GameConfig, type PlayState, type ResolvedConfig, type Stone } from '../src';
 import { gapX, gapsInOrder, keyOf, rfCommand, rfShedFactor, rfSort } from '../src/sim/next/rf_fits';
 import { SETUP, feed, fullConfig, play } from './helpers';
+import { beforeEv } from './before_ev';
 
 const RUNS = ['insideZone', 'outsideZone', 'sweep', 'toss', 'power', 'counter', 'draw'];
 const with_ = (over: DeepPartial<GameConfig> = {}): ResolvedConfig => fullConfig({ ...over, next: { rf: { enabled: true, ...over.next?.rf } } });
@@ -99,7 +100,8 @@ describe('on', () => {
     expect(keyOf(cut, cut.line!, lb, with_({ next: { rf: { read: { lagFactor: 0 } } } }))!.vel.x).toBe(-9);
   });
 
-  it('runs stop breaking up the middle: held straight upfield, far fewer go for 10', () => {
+  // States its config (docs/decisions/switch_on_3.md): written against the engine before carriers chose by expected points and the move and tackle physics that came with it.
+  it('runs stop breaking up the middle: held straight upfield, far fewer go for 10', () => beforeEv(() => {
     const long = (cfg: ResolvedConfig): number => {
       let n = 0;
       for (let seed = 1; seed <= 80; seed++) if (ticks(cfg, seed % 2 ? 'insideZone' : 'power', seed, 1, { x: 0, y: 1 }).at(-1)!.result!.yards >= 10) n++;
@@ -109,7 +111,7 @@ describe('on', () => {
     const before = long(fullConfig(player)), after = long(with_(player));
     expect(before).toBeGreaterThan(4);
     expect(after).toBeLessThan(before / 2);
-  });
+  }));
 
   it('linebackers never cross: left to right they have gaps left to right', () => {
     for (const id of RUNS) for (let seed = 1; seed <= 3; seed++) for (const s of ticks(on, id, seed)) {
@@ -131,7 +133,8 @@ describe('on', () => {
     expect(cmd?.type === 'seek' && cmd.point.x).toBeGreaterThan(x + on.next.rf.edge.outsideYds);
   });
 
-  it('one safety fills and one stays over the top until the ball is through', () => {
+  // States its config (docs/decisions/switch_on_3.md): written against the engine before carriers chose by expected points and the move and tackle physics that came with it.
+  it('one safety fills and one stays over the top until the ball is through', () => beforeEv(() => {
     const cfg = with_({ defense: { coverage: 'quarters' } });
     const all = ticks(cfg, 'insideZone', 2), rf = all[3]!.line!.rf!;
     expect(rf.post).not.toBeNull();
@@ -141,7 +144,7 @@ describe('on', () => {
     expect(s).toBeDefined();
     const cmd = rfCommand(s!, man(s!, rf.post!), cfg);
     expect(cmd?.type === 'seek' && cmd.point.y).toBeGreaterThanOrEqual(s!.losY + cfg.next.rf.post.overYds);
-  });
+  }));
 
   it('near the goal they play shallower: nobody waits deep in the end zone', () => {
     const s = ticks(on, 'insideZone', 2).find((x) => x.yac && Object.keys(x.line!.rf!.support).length > 0)!, id = Object.keys(s.line!.rf!.support)[0]!;

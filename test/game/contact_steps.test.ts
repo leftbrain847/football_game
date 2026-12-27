@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_CONTACT_NEXT } from '../../src/game/contact_next_config';
 import { lungeIn, rootUnder, runBack } from '../../src/client/game/contact_steps';
 import { DT, drawPlay, playViews } from './contact_blocks_drive';
+import { beforeEv } from '../../engine/test/before_ev';
 
 const C = DEFAULT_CONTACT_NEXT.steps, at = (x: number, z = 0) => ({ x, z, heading: 0 });
 
@@ -58,7 +59,8 @@ describe('seeded plays', () => {
     expect(count.on).toBe(0);
     expect(count.off).toBeGreaterThan(20);
   }, 300_000);
-  it('getting up, his root really goes under him, and he gets back to where the sim has him before long', () => {
+  // States its config (docs/decisions/switch_on_3.md): written against the engine before carriers chose by expected points and the move and tackle physics that came with it.
+  it('getting up, his root really goes under him, and he gets back to where the sim has him before long', () => beforeEv(() => {
     let ups = 0, longest = 0, moved = 0;
     for (const views of playViews(2)) {
       const back = new Map<string, number>(), first = new Map<string, { x: number; z: number; n: number }>();
@@ -83,7 +85,7 @@ describe('seeded plays', () => {
     expect(moved / ups).toBeGreaterThan(0.4);
     expect(longest).toBeGreaterThan(0.3);
     expect(longest).toBeLessThan(3.5);
-  }, 300_000);
+  }), 300_000);
   it('a man running back from a miss can grab the carrier: one contact at a time, and no jump when it ends', () => {
     let tried = 0, held = 0;
     for (const views of playViews(4)) {

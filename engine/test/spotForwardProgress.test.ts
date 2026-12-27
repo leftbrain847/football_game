@@ -1,3 +1,5 @@
+// The whole file states its config (docs/decisions/switch_on_3.md): the engine before carriers chose by expected points and the move and tackle physics that came with it; its configs are built as the file loads. Its contacts are set up for a fall that can land behind the contact (the old fall forward of -0.2).
+import './ev_off';
 import { describe, expect, it } from 'vitest';
 import { applyPlay, ballX, fallForward, goalLineY, newDrive, playSetupOf, spotBetweenHashes, startSeries, tackled, type PlayState, type Stone, type Team } from '../src';
 import { SETUP, fullConfig, play } from './helpers';

@@ -19,6 +19,7 @@ import { isRefused, LeagueGame } from '../../src/game/league_game';
 import type { FranchiseState } from '../../src/franchise';
 import { adaptedWorld, TINY } from '../league/stepper_fixtures';
 import { CLOCK_PRESETS } from '../../src/league/clock_presets';
+import { beforeOneEp } from '../league/before_one_ep';
 
 /** Run a lined-up snap as the screen's frame loop does (the call at tick 0, then one engine step per tick with `script`). */
 function playLocally(l: YourLineup, script: Record<number, PlayerInput[]>): { state: PlayState; events: SimEvent[]; taken: TakenInputs } {
@@ -146,7 +147,8 @@ describe('franchise games on the league stepper', () => {
     expect(simRest(a).log?.games[0]?.seed).toBe(7);
   });
 
-  it('an away game is the league\'s run too, with you seated as its team 1, on the league\'s config', () => {
+  // States its config (docs/decisions/switch_on_3.md): written against the league before the one expected-points table.
+  it('an away game is the league\'s run too, with you seated as its team 1, on the league\'s config', () => beforeOneEp(() => {
     const { state, year } = fixture();
     const job = pendingJobs(year).find((j) => !j.engine)!;
     const away = seasonGame(state, job, job.away, TINY), home = seasonGame(state, job, job.home, TINY);
@@ -159,7 +161,7 @@ describe('franchise games on the league stepper', () => {
     expect(away.run.view().base.specialTeams.tries.mode).toBe('xfl');
     expect(away.run.view().log?.games[0]?.seed).toBe(job.seed);
     expect(() => seasonGame(state, job, 'no_such_team', TINY)).toThrow();
-  });
+  }));
 
   it('an away game, every snap lined up as team 1 and none played: playJob\'s result and log; left part-way: the rest simmed, the same game', () => {
     const { state, year } = fixture();
@@ -279,7 +281,8 @@ describe('franchise games on the league stepper', () => {
     expect(seasonView(saved, me, TINY).season.records).toEqual(seasonView(state, me, TINY).season.records);
   });
 
-  it('the cheap config (`jobBase`) is the run\'s: regular season, a playoff game\'s overtime, every clock preset', () => {
+  // States its config (docs/decisions/switch_on_3.md): written against the league before the one expected-points table.
+  it('the cheap config (`jobBase`) is the run\'s: regular season, a playoff game\'s overtime, every clock preset', () => beforeOneEp(() => {
     const { state, year } = fixture();
     const job = pendingJobs(year)[0]!;
     const playoff = { ...job, engine: { clock: { overtime: { rule: 'bothPossess' as const, maxPeriods: 2 } } } };
@@ -291,7 +294,7 @@ describe('franchise games on the league stepper', () => {
     }
     expect(jobBase(state, job, TINY)).toEqual(seasonRun(state, job, TINY).view().base);
     expect(jobBase(state, playoff, TINY)).toEqual(seasonRun(state, playoff, TINY).view().base);
-  });
+  }));
 
   it('a world changed since the last saved week (a player edited) still runs, from its checkpoint, as the sim carries it on', () => {
     const { state, year } = fixture();

@@ -9,6 +9,7 @@ import { DEFAULT_GAME_CONFIG, NEXT_ALL_ON } from '../../engine/src';
 import { DEFAULT_INGAME_CONFIG, ingameOfRow } from '../../src/league/adapt/ingame';
 import { DEFAULT_LATE_CONFIG } from '../../src/league/adapt/late';
 import { DEFAULT_LINE_CHECK_CONFIG } from '../../src/league/adapt/line';
+import { DEFAULT_ONE_EP } from '../../src/league/adapt/ep_table';
 import { DEFAULT_CONDITIONS_CONFIG, DEFAULT_KICKING_CONFIG } from '../../src/league/config';
 import { configOfSnapshot } from '../../src/league/store/season_log';
 import { DEFAULT_USAGE_CONFIG } from '../../src/league/usage/config';
@@ -148,7 +149,7 @@ describe('the plays store: a season logged, regenerated, exported', () => {
     expect(JSON.stringify(regenerateSeason(JSON.parse(JSON.stringify(snap))))).toBe(on);
   }, 240_000);
 
-  it('a snapshot always states every league switch and the engine default it was played under; one that does not (taken before the second switch-on) plays again with them off', () => {
+  it('a snapshot always states every league switch and the engine defaults it was played under; one that does not (taken before the second switch-on, or the third) plays again with them off', () => {
     // Written out, whatever the config left to the default.
     expect([TINY.game.lineCheck, TINY.game.late, TINY.game.conditions, TINY.game.kicking]).toEqual([undefined, undefined, undefined, undefined]);
     const said = snapshotOf(w0, TINY);
@@ -156,7 +157,12 @@ describe('the plays store: a season logged, regenerated, exported', () => {
     expect(said.config.game.late).toEqual(DEFAULT_LATE_CONFIG);
     expect(said.config.game.conditions).toEqual(DEFAULT_CONDITIONS_CONFIG);
     expect(said.config.game.kicking).toEqual(DEFAULT_KICKING_CONFIG);
-    expect(said.engineDefaults).toEqual({ duAi: DEFAULT_GAME_CONFIG.next.du.ai.enabled });
+    expect(said.engineDefaults).toEqual({ duAi: DEFAULT_GAME_CONFIG.next.du.ai.enabled, evMoves: DEFAULT_GAME_CONFIG.moves.ai.ev.enabled });
+    // The third switch-on (2026-12-27, docs/decisions/switch_on_3.md): the one expected-points table is a league switch, written out too; carriers by expected points is the engine default above. Both on as shipped.
+    expect(TINY.game.oneEp).toBeUndefined();
+    expect(said.config.game.oneEp).toEqual(DEFAULT_ONE_EP);
+    expect(said.config.game.oneEp).not.toBe(DEFAULT_ONE_EP);
+    expect([DEFAULT_ONE_EP.enabled, DEFAULT_GAME_CONFIG.moves.ai.ev.enabled]).toEqual([true, true]);
     // As shipped since 2026-12-27: the check, the end of a half and the conditions on; the kicking and the engine-run defenders' ball play off.
     expect([DEFAULT_LINE_CHECK_CONFIG.enabled, DEFAULT_LATE_CONFIG.enabled, DEFAULT_CONDITIONS_CONFIG.enabled, DEFAULT_KICKING_CONFIG.enabled, DEFAULT_GAME_CONFIG.next.du.ai.enabled]).toEqual([true, true, true, false, false]);
     expect(configOfSnapshot(said)).toBe(said.config);
@@ -165,16 +171,30 @@ describe('the plays store: a season logged, regenerated, exported', () => {
     const rowsOf = (cfg: typeof TINY): string => { let j = startYear(w1, cfg, { log: true }); while (pendingJobs(j).length) j = stepYear(j); return JSON.stringify(packWarehouse(yearLog(j)!)); };
     const offOf = <T extends { enabled: boolean }>(d: T): T => ({ ...d, enabled: false });
     const OFF = { lineCheck: offOf(DEFAULT_LINE_CHECK_CONFIG), late: offOf(DEFAULT_LATE_CONFIG), conditions: offOf(DEFAULT_CONDITIONS_CONFIG), kicking: offOf(DEFAULT_KICKING_CONFIG) };
-    const on = rowsOf(FULL), off = rowsOf({ ...FULL, game: { ...FULL.game, ...OFF } });
+    // The third switch-on's two were off then as well: the one table (a league switch a snapshot from then does not
+    // state) and carriers by expected points (an engine default it does not state): the league before states them off.
+    const EV_OFF = { moves: { ai: { ev: { enabled: false } } } }, ONE_OFF = offOf(DEFAULT_ONE_EP);
+    const on = rowsOf(FULL), off = rowsOf({ ...FULL, game: { ...FULL.game, ...OFF, oneEp: ONE_OFF, engine: { ...FULL.game.engine, ...EV_OFF } } });
     expect(on).not.toBe(off);
-    for (const one of [{ lineCheck: OFF.lineCheck }, { late: OFF.late }, { conditions: OFF.conditions }]) expect(rowsOf({ ...FULL, game: { ...FULL.game, ...one } }), Object.keys(one)[0]).not.toBe(on);
-    // The snapshot as one taken before would be: none of the four stated, no engine defaults.
-    const snap = snapshotOf(w1, FULL), { lineCheck: _c, late: _l, conditions: _w, kicking: _k, ...game } = snap.config.game, { engineDefaults: _e, ...rest } = snap;
+    for (const one of [{ lineCheck: OFF.lineCheck }, { late: OFF.late }, { conditions: OFF.conditions }, { oneEp: ONE_OFF }, { engine: { ...FULL.game.engine, ...EV_OFF } }]) expect(rowsOf({ ...FULL, game: { ...FULL.game, ...one } }), Object.keys(one)[0]).not.toBe(on);
+    // The snapshot as one taken before would be: none of the four stated, no engine defaults (and no one table).
+    const snap = snapshotOf(w1, FULL), { lineCheck: _c, late: _l, conditions: _w, kicking: _k, oneEp: _p, ...game } = snap.config.game, { engineDefaults: _e, ...rest } = snap;
     const old = JSON.parse(JSON.stringify({ ...rest, config: { ...snap.config, game } }));
     const cfg = configOfSnapshot(old);
     expect([cfg.game.lineCheck, cfg.game.late, cfg.game.conditions, cfg.game.kicking]).toEqual([OFF.lineCheck, OFF.late, OFF.conditions, OFF.kicking]);
-    // The engine default it does not state (the defenders' ball play) was off, as it is today: its engine overrides stand.
-    expect(cfg.game.engine).toEqual(old.config.game.engine);
+    expect(cfg.game.oneEp).toEqual(ONE_OFF);
+    // The engine default it does not state that was off as it is today (the defenders' ball play) leaves its engine
+    // overrides as they stand; the one that has gone on since (carriers by expected points) is laid over them, off.
+    expect(cfg.game.engine).toEqual({ ...old.config.game.engine, ...EV_OFF });
+    // One taken between the second switch-on and the third (it says how the defenders stood, nothing of the carriers
+    // or the table) is the same; one that says the carriers stood as today leaves the overrides alone; overrides that
+    // say for themselves are left as they are.
+    const between = { ...old, engineDefaults: { duAi: false } };
+    expect(configOfSnapshot(between).game.engine).toEqual({ ...old.config.game.engine, ...EV_OFF });
+    expect(configOfSnapshot(between).game.oneEp).toEqual(ONE_OFF);
+    expect(configOfSnapshot({ ...old, engineDefaults: { duAi: false, evMoves: DEFAULT_GAME_CONFIG.moves.ai.ev.enabled } }).game.engine).toEqual(old.config.game.engine);
+    const saysEv = { ...old, config: { ...old.config, game: { ...old.config.game, engine: { ...old.config.game.engine, moves: { ai: { ev: { enabled: true } } } } } } };
+    expect((configOfSnapshot(saysEv).game.engine as { moves: unknown }).moves).toEqual({ ai: { ev: { enabled: true } } });
     // Its in-game read was stated, and stays as it said.
     expect(cfg.game.ingame).toEqual(snap.config.game.ingame);
     expect(JSON.stringify(regenerateSeason(old))).toBe(off);

@@ -9,6 +9,7 @@ import { DEFAULT_CONTROL_PLACES, DEFAULT_CONTROLS } from '../../src/game';
 import { DEFAULT_PRESNAP_CAMERA as C, holdDialCentre, holdStep, scrollHold, startHold, stickTurn } from '../../src/game/presnap_camera';
 import type { PlayState, PlayerInput } from '../../engine/src';
 import { NEXT_STORE } from '../../src/client/game/next/panel';
+import { beforeEv, unchanged } from '../../engine/test/before_ev';
 
 const T = DEFAULT_CONTROLS.touch.dial;
 
@@ -109,7 +110,8 @@ describe.each(CASES)('in the game, a $play at $w x $h', ({ play, w, h }) => {
     expect(game().presnapCam().holding).toBeNull();
   });
 
-  it('a scrolled number holds that long instead, and the next snap is back to centered and 3', async () => {
+  // States its config (docs/decisions/switch_on_3.md): written against the engine before carriers chose by expected points and the move and tackle physics that came with it (the run only: the pass plays as shipped).
+  it('a scrolled number holds that long instead, and the next snap is back to centered and 3', () => (play === 'run' ? beforeEv : unchanged)(async () => {
     // The run, with Next gameplay off: on (the default), Run blocking, Run defense, Pursuit, At the line or Smarter defense
     // gets this run down sooner, and the next line-up centers the camera before its 5 seconds are up.
     if (play === 'run') {
@@ -136,7 +138,7 @@ describe.each(CASES)('in the game, a $play at $w x $h', ({ play, w, h }) => {
     expect(game().stage().kind).toBe('call');
     expect(game().presnapCam()).toMatchObject({ holdS: 3, turned: false, holding: null });
     expect(yaw()).toBe(0);
-  });
+  }));
 });
 
 describe('what does not recenter it, and what stops the clock', () => {

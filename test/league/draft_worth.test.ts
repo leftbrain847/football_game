@@ -20,6 +20,7 @@ import { usageModel } from '../../src/league/usage/model';
 import { draftPoints, usageModelOf } from '../../src/league/world';
 import { SMALL, smallFranchise } from './fixtures';
 import { GIVEN_EPA, givenFilmYear, tallWinsFilm } from './height_measure';
+import { beforeSwitchOn3 } from './before_one_ep';
 
 // The config as it ships but for one worth (every attribute on, the three noise bars at 2.5): one worth goes on with the
 // bars or not at all, so it is tested with them. One worth itself is stated either way here (`HEIGHTS_ON`: off, the
@@ -269,7 +270,8 @@ describe('one worth', () => {
 describe('a league drafts for what its film says wins', () => {
   // The film is given (receivers of 74 inches and over win); the rest is a real season and offseason of an 8-team
   // league of ordinary bodies, three ways: the height bins off, the league as shipped (multipliers), and as shipped with one worth.
-  it('given film that tall receivers win, they are drafted far earlier and short ones far later than under the multipliers', { timeout: 400_000 }, () => {
+  // States its config (docs/decisions/switch_on_3.md): written against the league before the one expected-points table and the engine before carriers chose by expected points.
+  it('given film that tall receivers win, they are drafted far earlier and short ones far later than under the multipliers', { timeout: 400_000 }, () => beforeSwitchOn3(() => {
     // The first two leagues with one worth stated off (the multipliers), the third with it on (as shipped).
     const shipped = DEFAULT_USAGE_CONFIG.oneWorth.enabled;
     expect(shipped).toBe(true);
@@ -292,7 +294,7 @@ describe('a league drafts for what its film says wins', () => {
     expect(lead(one)).toBeGreaterThan(0);
     expect(one.earlyIn).toBeGreaterThan(mult.earlyIn + 1);
     expect(one.startersIn).toBeGreaterThan(off.startersIn);
-  });
+  }));
 });
 
 /**

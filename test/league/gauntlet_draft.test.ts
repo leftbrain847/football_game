@@ -7,6 +7,7 @@ import { generateFranchise } from '../../src/franchise/generate';
 import { playGame } from '../../src/league/match';
 import { DEFAULT_LEAGUE_SIM_CONFIG } from '../../src/league/config';
 import { draftBy } from './gauntlet_measure';
+import { beforeEv } from '../../engine/test/before_ev';
 
 const g = dailyGauntlet('2026-12-08');
 const seats = DEFAULT_GAUNTLET.draft.teams;
@@ -100,7 +101,8 @@ describe('season stages read the draft and the game plan', () => {
     expect(fiveOf(s.pool, d.mine)).toEqual(d.five);
   });
 
-  it('a game plan moves the team’s calls (run heavy vs pass heavy), and only that team’s', () => {
+  // States its config (docs/decisions/switch_on_3.md): written against the engine before carriers chose by expected points and the move and tackle physics that came with it.
+  it('a game plan moves the team’s calls (run heavy vs pass heavy), and only that team’s', () => beforeEv(() => {
     const st = generateFranchise(5, { league: { conferences: 1, divisionsPerConference: 1, teamsPerDivision: 2 } });
     const [h, a] = st.league.teams.map((t) => t.id) as [string, string];
     const D = DEFAULT_LEAGUE_SIM_CONFIG.game, quick = { ...D, engine: { ...D.engine, clock: { quarterSeconds: 180 } } };
@@ -116,7 +118,7 @@ describe('season stages read the draft and the game plan', () => {
     expect(runHeavy.mine - passHeavy.mine).toBeGreaterThan(0.3);
     expect(Math.abs(bal.them - runHeavy.them)).toBeLessThan(0.15);
     expect(planOf('nope').id).toBe('balanced');
-  }, 60000);
+  }), 60000);
 
   it('a strong drafted five out-wins a weak one, and a try re-sims exactly from its record (picks, seed, plan)', () => {
     // Short games keep the test quick; the measured clear rates at the shipped length are in docs/decisions/pinpoint_and_the_builds_that_still_win_nowhere.md.

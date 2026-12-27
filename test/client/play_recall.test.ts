@@ -7,12 +7,14 @@ import { playsSink } from '../../src/client/plays/seasons';
 import { simSeasons } from '../../src/client/league/sim';
 import { keptAlong, noteSeen, recallFromStore, seenPlays } from '../../src/client/plays/recall';
 import { SMALL } from '../league/fixtures';
+import { beforeSwitchOn3 } from '../league/before_one_ep';
 
 const TINY = { ...SMALL, calendar: { ...SMALL.calendar, regularSeasonWeeks: 4 }, schedule: { ...SMALL.schedule, gamesPerSeason: 3, byeWindow: { first: 2, last: 3 } }, playoffs: { ...SMALL.playoffs, perConference: 2 } };
 const kv = (): Pick<Storage, 'getItem' | 'setItem'> => { const m = new Map<string, string>(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => void m.set(k, v) }; };
 
 describe('recall from the plays store: kept, rows, or re-simmed', () => {
-  it('a simmed season keeps graded plays; any play comes back exactly, with or without its rows', async () => {
+  // States its config (docs/decisions/switch_on_3.md): written against the league before the one expected-points table and the engine before carriers chose by expected points.
+  it('a simmed season keeps graded plays; any play comes back exactly, with or without its rows', () => beforeSwitchOn3(async () => {
     // Seed 22 (was 21): once every caller flips (docs/decisions/ai_flip.md), seed 21's season kept no play of your team's
     // whose top reasons name it; 22 to 32 all do.
     const f0 = generateFranchise(22, { league: { conferences: 1, divisionsPerConference: 2, teamsPerDivision: 2 } });
@@ -37,7 +39,7 @@ describe('recall from the plays store: kept, rows, or re-simmed', () => {
     expect([c.from, c.exact]).toEqual(['regenerated', true]);
     expect(c.wh.plays[c.row]![COL.check]).toBe(b.wh.plays[b.row]![COL.check]);
     expect(JSON.stringify(c.events)).toBe(JSON.stringify(b.events));
-  }, 120_000);
+  }), 120_000);
 
   it('remembers the plays you opened', () => {
     const s = kv();

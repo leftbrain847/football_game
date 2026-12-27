@@ -5,6 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import { createPlay, EXTRA_RUN_PLAYS, isDrillId, step, renderView, DEFAULT_RUN, type PlayState, type PlayerInput, type ResolvedConfig } from '../src';
 import { fullConfig } from './helpers';
+import { beforeEv } from './before_ev';
 
 /** An Oklahoma rep: the QB split wide, the back alone behind the ball, one man over it, drill rows on a field with no end. */
 function drillConfig(over: Parameters<typeof fullConfig>[0] = {}): ResolvedConfig {
@@ -86,7 +87,8 @@ describe('drill rows', () => {
     expect(s.disks.filter((d) => isDrillId(d.id) && d.dormant && d.pos.y > c.pos.y + 20).length).toBeGreaterThan(2);
   });
 
-  it('beatenGiveUp: a man beaten by a move stops, stays beaten until he is lined up again, and never comes back', () => {
+  // States its config (docs/decisions/switch_on_3.md): written against the engine before carriers chose by expected points and the move and tackle physics that came with it.
+  it('beatenGiveUp: a man beaten by a move stops, stays beaten until he is lined up again, and never comes back', () => beforeEv(() => {
     const cfg = drillConfig({ drill: { enabled: true, beatenGiveUp: true, wholeDefense: true, dropBehindYds: 1, recycleBehindYds: 12 } });
     let beats = 0, recycled = 0;
     for (let seed = 1; seed <= 40; seed++) {
@@ -112,5 +114,5 @@ describe('drill rows', () => {
     }
     expect(beats).toBeGreaterThan(5);
     expect(recycled).toBeGreaterThan(0);
-  });
+  }));
 });

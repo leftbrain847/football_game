@@ -13,8 +13,12 @@ import { DEFAULT_ONE_EP, epRulesKey, epSamples, epTable, leagueEpaConfig, passer
 import { bootstrapEp, seasonBoot, seasonEp } from '../../src/league/ep_bootstrap';
 import { callFourth, fourthEpValues } from '../../src/league/adapt/decisions';
 import { SMALL, smallFranchise } from './fixtures';
+import { beforeEv } from '../../engine/test/before_ev';
 
 const ON: OneEpConfig = { ...DEFAULT_ONE_EP, enabled: true, bootstrap: { games: 4, untilSnaps: 500 } };
+// The switch stated off (on by default since 2026-12-27, docs/decisions/switch_on_3.md): the game as it was.
+const OFF: OneEpConfig = { ...DEFAULT_ONE_EP, enabled: false };
+const PLAIN = { ...SMALL.game, oneEp: OFF };
 
 const resolved = (rules: DeepPartial<GameConfig> = {}): ResolvedConfig => resolveConfig(deepMerge(deepMerge(DEFAULT_GAME_CONFIG, SMALL.game.engine), rules));
 const TD9: DeepPartial<GameConfig> = { sport: { scoring: { touchdown: 9 } } };
@@ -63,9 +67,13 @@ describe('one expected-points source', () => {
     const f = smallFranchise(), [a, b] = f.league.teams.map((t) => t.id) as [string, string], model = film();
     const on = startGame(f, a, b, 7, { config: { ...SMALL.game, oneEp: ON }, ep: model });
     expect(on.view().base.qb.epa).toEqual(epTable(model, resolved(), DEFAULT_EPA_CONFIG, ON));
-    expect(startGame(f, a, b, 7, { config: SMALL.game, ep: model }).view().base.qb.epa).toBe(DEFAULT_EPA_TABLE);
-    expect(startGame(f, a, b, 7, { config: { ...SMALL.game, oneEp: DEFAULT_ONE_EP }, ep: model }).view().base.qb.epa).toBe(DEFAULT_EPA_TABLE);
-    expect(DEFAULT_ONE_EP.enabled).toBe(false);
+    expect(startGame(f, a, b, 7, { config: PLAIN, ep: model }).view().base.qb.epa).toBe(DEFAULT_EPA_TABLE);
+    // On as shipped: a config that does not say is played on the league's table, as the default written out is.
+    expect(DEFAULT_ONE_EP.enabled).toBe(true);
+    const absent = startGame(f, a, b, 7, { config: SMALL.game, ep: model }).view().base.qb.epa;
+    expect(absent).toEqual(epTable(model, resolved(), DEFAULT_EPA_CONFIG, DEFAULT_ONE_EP));
+    expect(absent).not.toEqual(DEFAULT_EPA_TABLE);
+    expect(startGame(f, a, b, 7, { config: { ...SMALL.game, oneEp: DEFAULT_ONE_EP }, ep: model }).view().base.qb.epa).toEqual(absent);
   });
 
   it('scoring values reach the reader by exact reasoning: a 9-point touchdown is worth 9 and the try, and the prior scales', () => {
@@ -141,7 +149,8 @@ describe('one expected-points source', () => {
     expect(kicks(one, true)).toBeLessThan(kicks(three, true) * 0.6);
   });
 
-  it('a house rule\'s points are in it: the bootstrap film under a rule that pays for designed runs is worth more', { timeout: 300_000 }, () => {
+  // States its config (docs/decisions/switch_on_3.md): written against the engine before carriers chose by expected points and the move and tackle physics that came with it.
+  it('a house rule\'s points are in it: the bootstrap film under a rule that pays for designed runs is worth more', { timeout: 300_000 }, () => beforeEv(() => {
     const f = smallFranchise();
     const PAYS: CustomRule = { name: 'Runs pay', when: [{ id: 'run' }], then: { id: 'offensePoints', n: 3 } };
     const game = (rules: DeepPartial<GameConfig>) => ({ ...SMALL.game, engine: deepMerge(SMALL.game.engine as GameConfig, rules) as DeepPartial<GameConfig>, oneEp: ON });
@@ -155,7 +164,7 @@ describe('one expected-points source', () => {
     const [a, b] = f.league.teams.map((t) => t.id) as [string, string];
     const at = (ep: EpModel, rules: DeepPartial<GameConfig>): number => expectedPoints(startGame(f, a, b, 1, { config: game(rules), ep }).view().base.qb.epa, 1, 10, 75);
     expect(at(paid, { customRules: { list: [PAYS] } })).toBeGreaterThan(at(plain, {}) + 0.2);
-  });
+  }));
 
   it('the season\'s start is worked out once and then read: film of another game does not count, thin film gets the bootstrap, a season of film none', { timeout: 300_000 }, () => {
     const f = smallFranchise(), game = { ...SMALL.game, oneEp: ON }, key = epRulesKey(game.engine), model = film();
@@ -180,13 +189,13 @@ describe('one expected-points source', () => {
     // The world: reading never runs the sim; `withEpStart` runs it once and keeps it; a second call is the same world.
     const w = newWorld(f, { adaptive: true });
     expect(coachingOf(w)!.ep).toBe(w.adapt!.ep);
-    expect(coachingOf(w, SMALL.game)!.ep).toBe(w.adapt!.ep);
+    expect(coachingOf(w, PLAIN)!.ep).toBe(w.adapt!.ep);
     expect(coachingOf(w, game)!.ep).toEqual({});
     const kept = withEpStart(w, game);
     expect(kept.ep).toEqual({ ...other, year: f.clock.year });
     expect(withEpStart(kept, game)).toBe(kept);
     expect(coachingOf(kept, game)!.ep).toEqual(other.boot);
-    expect(withEpStart(w, SMALL.game)).toBe(w);
+    expect(withEpStart(w, PLAIN)).toBe(w);
     // What it adds to a save: the bootstrap's sums by situation.
     expect(JSON.stringify(kept.ep).length).toBeLessThan(6000);
   });
@@ -277,9 +286,9 @@ describe('one expected-points source', () => {
     }
     expect(snaps).toBeGreaterThan(20);
     expect(JSON.stringify(playGame(f, a, b, 99, o).log)).toBe(JSON.stringify(wh));
-    // Off (absent, or the default): the same game as ever, and its log names no table.
-    const off = playGame(f, a, b, 99, { config: SMALL.game, ep: model, log: true });
-    expect(JSON.stringify(playGame(f, a, b, 99, { config: { ...SMALL.game, oneEp: DEFAULT_ONE_EP }, ep: model, log: true }))).toBe(JSON.stringify(off));
+    // Off: the same game as ever, and its log names no table. A config that does not say is the default written out (on as shipped).
+    const off = playGame(f, a, b, 99, { config: PLAIN, ep: model, log: true });
+    expect(JSON.stringify(playGame(f, a, b, 99, { config: { ...SMALL.game, oneEp: DEFAULT_ONE_EP }, ep: model, log: true }))).toBe(JSON.stringify(playGame(f, a, b, 99, { config: SMALL.game, ep: model, log: true })));
     expect(off.log!.games[0]!.engine).toHaveLength(2);
     expect(JSON.stringify(off.log!.plays)).not.toBe(JSON.stringify(wh.plays));
   });

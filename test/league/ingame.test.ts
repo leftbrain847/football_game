@@ -15,6 +15,7 @@ import { callOfKey, PLAY_KINDS } from '../../src/league/playlog';
 import { callCounter, callKey, playWeights, type TeamStaff } from '../../src/league/adapt/staff';
 import { freshWorld, gamesReport, leagueJobs, oneCoverageDefense, onePlayOffense, played, readsGame, seasonedWorld } from './ingame_measure';
 import { smallFranchise } from './fixtures';
+import { beforeOneEp } from './before_one_ep';
 
 vi.setConfig({ testTimeout: 240_000 });
 
@@ -237,7 +238,8 @@ describe('a league game with the reads on', () => {
     for (;;) { const p = run.peek()!; if (p.kind === 'snap') return p; run.step(); }
   };
 
-  it('ships on; with the league\'s own switch false both sides\' switches on read nothing: the game is the league before; a config that does not say is the shipped one', () => {
+  // States its config (docs/decisions/switch_on_3.md): the one expected-points table off. With it on a game's film is kept under a key made from its engine overrides (`Tape.epBy`), so the game with the engine's two read switches on and the one with them off are the same plays on tapes that differ by that key.
+  it('ships on; with the league\'s own switch false both sides\' switches on read nothing: the game is the league before; a config that does not say is the shipped one', () => beforeOneEp(() => {
     expect(DEFAULT_INGAME_CONFIG.enabled).toBe(true);
     const off = adaptiveWith({ ...readsGame(true, true, 240), ingame: { ...DEFAULT_INGAME_CONFIG, enabled: false } });
     const a = played(off), on = JSON.stringify(played(adaptive(true, true)).result);
@@ -254,7 +256,7 @@ describe('a league game with the reads on', () => {
     const shipped = adaptiveWith({ ...readsGame(true, true, 240), ingame: DEFAULT_INGAME_CONFIG });
     expect(JSON.stringify(played(absent).result)).toBe(JSON.stringify(played(shipped).result));
     expect(JSON.stringify(played(adaptiveWith({ ...readsGame(true, true, 240), ingame: DEFAULT_INGAME_CONFIG })).result)).toBe(on);
-  });
+  }));
 
   it('the film a view hands out is a frozen copy: a caller cannot write the game\'s film, and a later step does not change an earlier view', () => {
     const run = adaptive(true, true);

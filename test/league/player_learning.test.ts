@@ -4,6 +4,8 @@
  * record's arithmetic; a back whose trucks have paid tries them far more, one whose moves keep failing tries fewer; a
  * league game writes what each decision earned; the record replays exactly from the play log; a season keeps it.
  */
+// The whole file states its config (docs/decisions/switch_on_3.md): the engine before carriers chose by expected points and the move and tackle physics that came with it; its configs are built as the file loads. A carrier's own record leans the old chooser only; with the switch on his record is not added (docs/decisions/carrier_by_expected_points.md).
+import '../../engine/test/ev_off';
 import { describe, expect, it } from 'vitest';
 import { addTendency, catchPointOdds, releaseOdds, rushMoveOdds, tackleStyleOdds, createPlay, creditOf, DECISIONS, DEFAULT_GAME_CONFIG, laneLean, mergeTendencies, pressureOdds, resolveConfig, scrambleChance, shrunkEpaEdges, step, throwStyleOdds, type Body, type DecisionId, type DeepPartial, type DiskRole, type GameConfig, type PlayState, type Ratings, type ResolvedConfig, type Stone, type Tendencies } from '../../engine/src';
 import { lateralChance } from '../../engine/src/rules/aiLateral';

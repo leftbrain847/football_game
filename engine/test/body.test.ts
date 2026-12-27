@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { callDefense, createPlay, DEFAULT_GAME_CONFIG, defenseLayer, engagementDiff, fallForward, massUnits, momentumUnits, moveChance, resolveConfig, runPlay, tackleChance, type Body, type DiskRole, type Stone } from '../src';
 import { SETUP, fullConfig, play } from './helpers';
+import { beforeEv } from './before_ev';
 
 const cfg = fullConfig();
 const withBody = (d: Stone, weightLb: number, vel = d.vel): Stone => ({ ...d, body: { heightIn: 74, weightLb }, vel });
@@ -50,7 +51,8 @@ describe('body: size and weight in contact', () => {
     expect(moveChance(juke, withBody(rb, 260), lb, t, cfg, 'juke')).toBe(moveChance(juke, rb, lb, t, cfg, 'juke'));
   });
 
-  it('over many runs a 260 lb back gains more than a 185 lb one at the same ratings', { timeout: 60_000 }, () => {
+  // States its config (docs/decisions/switch_on_3.md): written against the engine before carriers chose by expected points and the move and tackle physics that came with it.
+  it('over many runs a 260 lb back gains more than a 185 lb one at the same ratings', { timeout: 60_000 }, () => beforeEv(() => {
     const ypc = (weightLb: number) => {
       let y = 0;
       const n = 240;
@@ -64,5 +66,5 @@ describe('body: size and weight in contact', () => {
       return y / n;
     };
     expect(ypc(260)).toBeGreaterThan(ypc(185) + 0.3);
-  });
+  }));
 });

@@ -6,7 +6,8 @@
  * safety are worth here, and the prior scaled to them) and the game's one table (`epTable`: the film fitted to the
  * engine table's shape, handed to the engine as `qb.epa`, so the passer weighs the league's numbers on the snap, and
  * read by every league-side reader of that game through `tableReader`).
- * Pure. Off by default (`DEFAULT_ONE_EP.enabled`): a game is then exactly as before.
+ * Pure. On by default since 2026-12-27 (`DEFAULT_ONE_EP.enabled`, docs/decisions/switch_on_3.md; a season snapshot
+ * always writes it, store/season_log.ts `configOfSnapshot`). Off: a game is exactly as before.
  */
 import { expectedPoints, type DeepPartial, type EpaTable, type GameConfig, type ResolvedConfig } from '../../../engine/src';
 import { DEFAULT_EPA_CONFIG, type EpaConfig, type EpModel } from './epa';
@@ -35,7 +36,7 @@ export interface OneEpConfig {
   cutoffs: boolean;
 }
 
-export const DEFAULT_ONE_EP: OneEpConfig = { enabled: false, bootstrap: { games: 24, untilSnaps: 500 }, fit: { priorSnaps: 8, hingeYds: 35, ordered: true }, cutoffs: true };
+export const DEFAULT_ONE_EP: OneEpConfig = { enabled: true, bootstrap: { games: 24, untilSnaps: 500 }, fit: { priorSnaps: 8, hingeYds: 35, ordered: true }, cutoffs: true };
 
 /** The samples a fitted model holds. */
 export const epSamples = (model: EpModel): number => Object.values(model).reduce((n, v) => n + v[0], 0);
@@ -208,11 +209,17 @@ const stable = (v: unknown): string => {
 
 /**
  * The identity of the game a film's expected points are about: the league's engine overrides with its rulebook merged
- * in (rules, physics, clock, presets; key order does not matter) and the engine's own version (`PLAY_LOG.engineVersion`:
- * the engine's defaults are part of the game), hashed short. Film under another key is film of another game.
+ * in (rules, physics, clock, presets; key order does not matter) and the engine's own version (the engine's defaults
+ * are part of the game), hashed short. Film under another key is film of another game.
+ *
+ * The engine's version is the first half of `PLAY_LOG.engineVersion` (the fingerprint of the engine's own plays, tick
+ * by tick), never the second: that half is the fingerprint of the league's games, and those games' film carries this
+ * key (`Tape.epBy`), so a key that read it would be part of the very hash it is made from, and no stamp could be
+ * pinned (found when the switch went on by default, docs/decisions/switch_on_3.md). So a re-pin that moves the
+ * league's games alone keeps the film; one that moves the engine's plays starts it again.
  */
 export function epRulesKey(engine: unknown, engineVersion: string = PLAY_LOG.engineVersion): string {
-  const s = `${engineVersion}|${stable(engine)}`;
+  const s = `${engineVersion.split('-')[0]}|${stable(engine)}`;
   return `${deriveSeed(1, 'one-ep', s).toString(36)}${deriveSeed(2, 'one-ep', s).toString(36)}`;
 }
 

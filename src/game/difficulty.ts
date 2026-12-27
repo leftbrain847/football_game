@@ -181,7 +181,14 @@ export function difficultyLayer(base: GameConfig, settings: DifficultySettings, 
     run.lbReadMs = Math.round(down(R.lbReadMs, k.runRead));
     run.secondaryReadMs = Math.round(down(R.secondaryReadMs, k.runRead));
   }
-  if (k.tackling) layer.yac = { tackle: { chancePerTick: Math.min(T.maxChance, up(T.chancePerTick, k.tackling)) } };
+  if (k.tackling) {
+    // The tackle chance is one of the values the carriers' expected-points physics lay new defaults under (engine
+    // `withEvPhysics`): a layer's number there is read against the default it replaces and put on the new one. So it is
+    // worked out on the config before those physics, never on the resolved one (that would count them twice: a
+    // level's tackling came out 0.97 / 0.95 too strong, and past the cap at the top).
+    const T0 = b.moves.ai.ev.enabled ? resolveConfig(base, { moves: { ai: { ev: { enabled: false } } } }).yac.tackle : T;
+    layer.yac = { tackle: { chancePerTick: Math.min(T0.maxChance, up(T0.chancePerTick, k.tackling)) } };
+  }
   if (cut > 0) {
     const arm = b.body.collision.armYds;
     if (b.body.collision.enabled) layer.body = { collision: { armYds: Math.max(Math.min(arm, d.minArmYds), arm - cut) } };

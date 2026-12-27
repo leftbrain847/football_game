@@ -4,6 +4,7 @@ import {
   type DeepPartial, type GameConfig, type MoveKind, type PlayState, type PlayerInput, type ResolvedConfig, type Stone,
 } from '../../src';
 import { SETUP, disk, feed, fullConfig, play } from '../helpers';
+import { beforeEv } from '../before_ev';
 
 const CARRIER = 'o5', TACKLER = 'd8';
 const quiet = { glance: 0, glanceBehind: 0, minChance: 0, maxChance: 0, afterMove: { truck: 0, stiffArm: 0 } };
@@ -70,7 +71,8 @@ describe('reaching for the line (next gameplay, BC)', () => {
     expect(s.timeMs - slow.timeMs).toBeLessThanOrEqual(cfg.next.bc.reach.diveMs + 2 * cfg.sim.tickMs);
   });
 
-  it('tackled in the air the spot is the ball, and it comes loose far more often', () => {
+  // States its config (docs/decisions/switch_on_3.md): written against the engine before carriers chose by expected points and the move and tackle physics that came with it.
+  it('tackled in the air the spot is the ball, and it comes loose far more often', () => beforeEv(() => {
     const cfg = cfgWith({}, true, 'player', { yac: { tackle: { minChance: 1, maxChance: 1 }, tackleStyle: { enabled: false } } } as DeepPartial<GameConfig>);
     const at = { [TACKLER]: { dy: 1.2 } };
     const start = open(cfg, 15, at, { losY: goalLineY(cfg.sport) - 24, down: 3 });
@@ -84,7 +86,7 @@ describe('reaching for the line (next gameplay, BC)', () => {
     const air = step(open(cfg, 2.4), press('hurdle'), cfg);
     expect(air.phase).toBe('live');
     expect(moveFumbleFactor(air, CARRIER, cfg)).toBe(cfg.next.bc.reach.fumbleFactor);
-  });
+  }));
 
   it('at the pylon his body can be over the sideline while the ball scores', () => {
     const cfg = cfgWith(), edge = { x: 1.0, vx: -4 };

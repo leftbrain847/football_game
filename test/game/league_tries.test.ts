@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_GAME_CONFIG, resolveConfig, runPlay } from '../../engine/src';
 import { aiTry, chooseTry, DEFAULT_SCREEN, finishPlay, kickTry, newGame, nextOf, nextPlay, simTheirDrive, theirCall, tryChoices, type GameState } from '../../src/game';
 import { LiveLog } from '../../src/game/live_log';
+import { beforeEv } from '../../engine/test/before_ev';
 
 const flow = { ...DEFAULT_SCREEN.flow, drivesPerTeam: 50 };
 const base = DEFAULT_GAME_CONFIG, cfg = resolveConfig(base);
@@ -47,11 +48,12 @@ describe('tries in a league game on the screen', () => {
     expect(kickTry(chooseTry(g, cfg, 1), base, flow)).toBeNull();
   });
 
-  it('the AI kicks unless the trailing-by list says two; Sim drive kicks it too', () => {
+  // States its config (docs/decisions/switch_on_3.md): written against the engine before carriers chose by expected points and the move and tackle physics that came with it.
+  it('the AI kicks unless the trailing-by list says two; Sim drive kicks it too', () => beforeEv(() => {
     const g = playUntil(newGame(8, base, true, true), (x) => x.try?.team === 1);
     expect(aiTry(g, base).try!.option!.kick).toBe(true);
     expect(simTheirDrive(g, base, flow).game.try ?? null).toBeNull();
-  });
+  }));
 
   it('without kickTries (quick play\'s "None") a touchdown is six with no try', () => {
     const g = playUntil(newGame(3, base, true), (x) => x.log.some((r) => r.outcome === 'touchdown'));

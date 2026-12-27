@@ -12,7 +12,7 @@
  * model's (`moveChance`), shrunk toward his own record when the setup carries one (`ai.learn`, `PlaySetup.moveRecords`):
  * a back whose trucks keep working trucks more, one whose jukes keep failing tries fewer.
  *
- * `ai.ev.enabled` (off until its re-pin): the decision is made by expected points instead (`evChoice`): the option
+ * `ai.ev.enabled` (on as shipped since 2026-12-27): the decision is made by expected points instead (`evChoice`): the option
  * worth the most among no move and each kind: a kind's worth is its odds of beating this man, of being held and of
  * never being sent, each times what that was measured to be worth, plus what the league's house rules pay for it
  * (sim/moveRules.ts). No roll on the choice.

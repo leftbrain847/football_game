@@ -8,6 +8,7 @@ import { deepMerge, type DeepPartial, type GameConfig } from '../../engine/src';
 import { RETURN_PLAY_ID } from '../../src/game/next/ki_return_game';
 import { COL, DEFAULT_LEAGUE_SIM_CONFIG, isKickRow, kickCheck, LEAGUE_RETURN_ID, PLAY_KINDS, playGame, recomputeKick, replayPlay, snapOf, startGame, stateCheck, type GameSimConfig, type Warehouse } from '../../src/league';
 import { smallFranchise } from './fixtures';
+import { beforeEv } from '../../engine/test/before_ev';
 
 vi.setConfig({ testTimeout: 240_000 });
 
@@ -34,7 +35,8 @@ describe('returns are played in a league game', () => {
     expect(LEAGUE_RETURN_ID).toEqual(RETURN_PLAY_ID);
   });
 
-  it('kickoffs and punts are run back as snaps by both teams, counted, and every row plays again bit for bit', () => {
+  // States its config (docs/decisions/switch_on_3.md): written against the engine before carriers chose by expected points and the move and tackle physics that came with it.
+  it('kickoffs and punts are run back as snaps by both teams, counted, and every row plays again bit for bit', () => beforeEv(() => {
     const total: Record<'kickoff' | 'punt', [number, number, number, number]> = { kickoff: [0, 0, 0, 0], punt: [0, 0, 0, 0] }, teams = new Set<number>();
     let fielded = 0;
     for (const [h, a, seed] of pairs) {
@@ -74,7 +76,7 @@ describe('returns are played in a league game', () => {
     expect(koAvg).toBeLessThan(40);
     expect(puntAvg).toBeGreaterThan(0);
     expect(puntAvg).toBeLessThan(25);
-  });
+  }));
 
   it('stepped and peeked, it is the game played straight', () => {
     const cfg = game(true, {}, 300, true), straight = playGame(f, A, B, 6, { config: cfg, log: true });

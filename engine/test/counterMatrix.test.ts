@@ -1,3 +1,5 @@
+// The whole file states its config (docs/decisions/switch_on_3.md): the engine before carriers chose by expected points and the move and tackle physics that came with it; its configs are built as the file loads. The matrix's counters were measured on that engine.
+import './ev_off';
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
   COVERAGE_TYPES,

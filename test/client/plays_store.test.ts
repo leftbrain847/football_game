@@ -12,9 +12,11 @@ import { listSlots, loadFranchise, memoryBackend, saveFranchise, SAVE_KEYS } fro
 import { openPool, type WorkerLike } from '../../src/client/league/pool';
 import { DEFAULT_LATE_CONFIG } from '../../src/league/adapt/late';
 import { DEFAULT_LINE_CHECK_CONFIG } from '../../src/league/adapt/line';
+import { DEFAULT_ONE_EP } from '../../src/league/adapt/ep_table';
 import { DEFAULT_CONDITIONS_CONFIG, DEFAULT_KICKING_CONFIG } from '../../src/league/config';
 import { DEFAULT_USAGE_CONFIG } from '../../src/league/usage/config';
 import { SMALL } from '../league/fixtures';
+import { beforeOneEp } from '../league/before_one_ep';
 
 const MB = 1024 * 1024;
 const TINY = { ...SMALL, calendar: { ...SMALL.calendar, regularSeasonWeeks: 4 }, schedule: { ...SMALL.schedule, gamesPerSeason: 3, byeWindow: { first: 2, last: 3 } }, playoffs: { ...SMALL.playoffs, perConference: 2 } };
@@ -114,7 +116,8 @@ describe('league sims fill the play log', () => {
     expect((await importSeason(other, 'not json')).ok).toBe(false);
   }, 300_000);
 
-  it('a sim stopped after week 2 resumes from the saved week and ends the same as one never stopped', async () => {
+  // States its config (docs/decisions/switch_on_3.md): written against the league before the one expected-points table.
+  it('a sim stopped after week 2 resumes from the saved week and ends the same as one never stopped', () => beforeOneEp(async () => {
     const f = mine(), world = worldKey(f);
     const whole = await openPlaysStore({ backend: memoryChunks(), storage: kv(), manager: null });
     let done: FranchiseState | null = null;
@@ -131,7 +134,7 @@ describe('league sims fill the play log', () => {
     const year = (await whole.list(world)).find((c) => c.kind === 'rows')!.season;
     for (const kind of ['rows', 'lines', 'rollup'] as const) expect(JSON.stringify(await st.get({ world, kind, season: year }))).toBe(JSON.stringify(await whole.get({ world, kind, season: year })));
     expect((await st.list(world)).filter((c) => c.kind === 'part').length).toBe(0);
-  }, 300_000);
+  }), 300_000);
 
   it('a new file from week 2 of the second season goes in its own slot and store key, plays on like the original, and an evicted season is made again', async () => {
     const f = mine(), world = worldKey(f), st = await openPlaysStore({ backend: memoryChunks(), storage: kv(), manager: null });
@@ -215,16 +218,21 @@ describe('league sims fill the play log', () => {
   it('a new file reached by playing on from an older snapshot plays the seasons between under that snapshot\'s own settings (a switch it does not state was off), not today\'s defaults', async () => {
     // The league as it was before the second switch-on: the end of a half, the check, the conditions, the kicking and one worth off.
     const off = <T extends { enabled: boolean }>(d: T): T => ({ ...d, enabled: false });
-    const BEFORE = { ...TINY, oneWorth: off(DEFAULT_USAGE_CONFIG.oneWorth), game: { ...TINY.game, lineCheck: off(DEFAULT_LINE_CHECK_CONFIG), late: off(DEFAULT_LATE_CONFIG), conditions: off(DEFAULT_CONDITIONS_CONFIG), kicking: off(DEFAULT_KICKING_CONFIG) } };
+    // The third switch-on's two (docs/decisions/switch_on_3.md) were off then as well: the one expected-points table and,
+    // in the engine, carriers by expected points.
+    const EV_OFF = { moves: { ai: { ev: { enabled: false } } } };
+    const BEFORE = { ...TINY, oneWorth: off(DEFAULT_USAGE_CONFIG.oneWorth), game: { ...TINY.game, engine: { ...TINY.game.engine, ...EV_OFF }, oneEp: off(DEFAULT_ONE_EP), lineCheck: off(DEFAULT_LINE_CHECK_CONFIG), late: off(DEFAULT_LATE_CONFIG), conditions: off(DEFAULT_CONDITIONS_CONFIG), kicking: off(DEFAULT_KICKING_CONFIG) } };
     const f = mine(), world = worldKey(f), st = await openPlaysStore({ backend: memoryChunks(), storage: kv(), manager: null });
     let last: FranchiseState | null = null;
     await simSeasons(f, 1, () => {}, async (x) => { last = x; }, { config: BEFORE, workers: 0, sink: playsSink(st, world) }).done;
     const y1 = f.clock.year, from = last! as FranchiseState;
     // Its first season's snapshot as one taken then would be: none of them stated, no engine defaults. The next season's is gone.
     const snap = (await getSnapshot(st, { world }, y1))!;
-    const { lineCheck: _c, late: _l, conditions: _w, kicking: _k, ...game } = snap.config.game, { engineDefaults: _e, ...rest } = snap, { oneWorth: _o, ...config } = snap.config;
-    const old = JSON.parse(JSON.stringify({ ...rest, config: { ...config, game } })) as SeasonSnapshot;
-    expect([old.config.game.late, old.config.game.conditions, old.config.oneWorth, old.engineDefaults]).toEqual([undefined, undefined, undefined, undefined]);
+    // (The engine override that stated the carriers off is not one a snapshot from then held either: the default was off.)
+    const { lineCheck: _c, late: _l, conditions: _w, kicking: _k, oneEp: _p, engine: stated, ...game } = snap.config.game, { engineDefaults: _e, ...rest } = snap, { oneWorth: _o, ...config } = snap.config;
+    const { moves: _m, ...engine } = stated as { moves?: unknown };
+    const old = JSON.parse(JSON.stringify({ ...rest, config: { ...config, game: { ...game, engine } } })) as SeasonSnapshot;
+    expect([old.config.game.late, old.config.game.conditions, old.config.game.oneEp, old.config.oneWorth, old.engineDefaults]).toEqual([undefined, undefined, undefined, undefined, undefined]);
     await putSnapshot(st, world, old);
     await st.delete({ world, kind: 'snapshot', season: y1 + 1 });
     expect((await rewindChoices(st, from)).map((c) => c.season)).toEqual([y1 + 1, y1]);
@@ -241,6 +249,8 @@ describe('league sims fill the play log', () => {
     expect(made.config.game.late).toEqual(off(DEFAULT_LATE_CONFIG));
     expect(made.config.game.conditions).toEqual(off(DEFAULT_CONDITIONS_CONFIG));
     expect(made.config.oneWorth).toEqual(off(DEFAULT_USAGE_CONFIG.oneWorth));
+    expect(made.config.game.oneEp).toEqual(off(DEFAULT_ONE_EP));
+    expect((made.config.game.engine as { moves?: unknown }).moves).toEqual(EV_OFF.moves);
     // And that is not the league today's defaults play from the same start.
     let today: FranchiseState | null = null;
     await simSeasons(f, 1, () => {}, async (x) => { today = x; }, { config: TINY, workers: 0 }).done;

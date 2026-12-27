@@ -4,6 +4,7 @@ import {
   type DeepPartial, type GameConfig, type PlayState, type PlayerInput, type ResolvedConfig, type Stone, type Vec,
 } from '../../src';
 import { SETUP, disk, feed, fullConfig, play } from '../helpers';
+import { beforeEv } from '../before_ev';
 
 const CARRIER = 'o5', TACKLER = 'd8';
 const cfgWith = (stumble: Partial<GameConfig['next']['bc']['stumble']> = {}, enabled = true, control: 'player' | 'auto' = 'player'): ResolvedConfig =>
@@ -67,7 +68,8 @@ describe('stumble and recover (next gameplay, BC)', () => {
     }
   });
 
-  it('on, a snap where nothing glances or stumbles plays exactly as with it off', () => {
+  // States its config (docs/decisions/switch_on_3.md): written against the engine before carriers chose by expected points and the move and tackle physics that came with it.
+  it('on, a snap where nothing glances or stumbles plays exactly as with it off', () => beforeEv(() => {
     // His own moves off: they have their own numbers with the feature on (bc_chain.test.ts).
     const off = { ...cfgWith({}, false, 'auto') }, on = { ...cfgWith({}, true, 'auto') };
     for (const c of [off, on]) c.moves = { ...c.moves, ai: { ...c.moves.ai, enabled: false } };
@@ -79,7 +81,7 @@ describe('stumble and recover (next gameplay, BC)', () => {
     }
     expect(same).toBeGreaterThan(20);
     expect(stumbled).toBeGreaterThan(2);
-  });
+  }));
 
   it('the same seed and stick replay bit for bit', () => {
     const cfg = cfgWith({ glance: 0.8 });
@@ -168,13 +170,14 @@ describe('stumble and recover (next gameplay, BC)', () => {
     expect(balancePerS(s, s.stumble!, good, cfg)).toBeGreaterThan(balancePerS(s, s.stumble!, c, cfg));
   });
 
-  it('only a tackle at the end of his reach can glance off, never on a man already stumbling', () => {
+  // States its config (docs/decisions/switch_on_3.md): written against the engine before carriers chose by expected points and the move and tackle physics that came with it.
+  it('only a tackle at the end of his reach can glance off, never on a man already stumbling', () => beforeEv(() => {
     const cfg = cfgWith({ glance: 1 }), s = open(cfg), c = disk(s, CARRIER), t = disk(s, TACKLER);
     expect(glances(s, c, t, 1, cfg)).toBe(true);
     expect(glances(s, c, t, cfg.next.bc.stumble.glanceFromReach, cfg)).toBe(false);
     expect(glances(startStumble(s, TACKLER, 0, cfg), c, t, 1, cfg)).toBe(false);
     expect(glances(s, c, t, 1, cfgWith({ glance: 1 }, false))).toBe(false);
-  });
+  }));
 
   /** Every tick of `s` on one stick until the play ends or `n` ticks. */
   const roll = (cfg: ResolvedConfig, s: PlayState, n: number, v: Vec = { x: 0, y: 1 }): PlayState => {

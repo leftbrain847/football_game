@@ -5,6 +5,8 @@
  * and the step taken is the step you were shown. A step you watch or sim is your staff's: your side gets both, as the
  * other side does, the game is the simmed game bit for bit, and a timeout or hurry-up you pressed still wins.
  */
+// The whole file states its config (docs/decisions/switch_on_3.md): the league before the one expected-points table and the engine before carriers chose by expected points; its league a season in is built as the file loads, and its tests count on that league's games (one asks for more than 40 of your snaps in one of them).
+import '../league/switch_on_3_off';
 import { describe, expect, it, vi } from 'vitest';
 import type { Team } from '../../engine/src';
 import { COL, isKickRow, kickCheck, PLAY_KINDS, playJob, recomputeKick, replayPlay, startJob, stateCheck, type GameRun, type Warehouse } from '../../src/league';

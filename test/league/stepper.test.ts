@@ -31,17 +31,24 @@ const EXPECTED: Record<string, [string, string]> = {
   // Every other result stands (those fixtures run the plain engine, where none of the four is read), and every log hash
   // moved with the `PLAY_LOG.engineVersion` stamp alone (byte counts unchanged). Ablation = the four defaults off under
   // the previous stamp returns the previous pins.
-  'standard 1': ['c50359002b8abae1:8104', '329cff5aec738ed5:32397'],
-  'standard 2': ['eeb8e5df6bbda234:11200', '63b6237462913097:37761'],
-  'standard 3': ['cdc4a6e15d9864b5:10944', '9edc34a1df3f2f85:37281'],
-  'standard full length': ['6f7f8328e500f62c:16266', '7a65418e10b9bfd9:84542'],
-  'standard overtime': ['2c6a53b3ba7210d0:10839', '097de8dfd9c18414:38797'],
-  'standard xfl + house rule': ['96d7d413a07aa0eb:10378', '383a8c257250835a:38051'],
-  'adaptive 0': ['113950820645a354:13149', 'b540e19576cfe85a:37844'],
-  'adaptive 1': ['63822180e4d6a5d6:14394', 'fa0903aecd83a078:40255'],
-  'adaptive 2': ['cad71fac0e22ce90:13400', '4011858a5a5b86e2:39402'],
-  'adaptive 3': ['3dd1ab1ee8878231:11718', '8f52b454b98a6ecb:34871'],
-  'adaptive injuries + rotation': ['f4eb0e7e684e9c17:21544', 'b88f58e8ff179e16:56107'],
+  //
+  // Switch everything on, third pass (J, 2026-12-26; docs/decisions/switch_on_3.md): engine-run carriers choose a move by
+  // expected points, with the move and tackle physics that come with it (an engine default, so every fixture plays
+  // another game: every result and every log moved), and the one expected-points table (the five adaptive fixtures play
+  // on their league's table). `standard overtime` is on seed 12 (was 2: that game no longer reaches overtime;
+  // stepper_fixtures.ts). The pairs before are in git history at 6e4c5137. Ablation = the two defaults off under the
+  // previous stamp, on the fixtures as they were, returns every previous pin.
+  'standard 1': ['bba29042f175c4c0:8673', '74b018aee076e3a1:31877'],
+  'standard 2': ['7ed29fe4fac696f5:7876', 'df36aa3512070926:30162'],
+  'standard 3': ['d60f4331ae971b1b:8973', 'c2fab6e1b21fd1f4:32902'],
+  'standard full length': ['b9e026e4f47d5418:15334', 'd32751110f62b6bf:88140'],
+  'standard overtime': ['0216319cef82899e:10299', 'c64ace88e0c50ca6:37631'],
+  'standard xfl + house rule': ['27722f2550d8f4f9:10813', '773f6683ff4aab0d:38323'],
+  'adaptive 0': ['9e584eb6acbf00e1:15787', '7d38b7103c693969:45931'],
+  'adaptive 1': ['9117b1a58bb7987b:12386', '88f9774bd792a736:39210'],
+  'adaptive 2': ['c2933dc856320728:12490', '48f4a283d781703a:39691'],
+  'adaptive 3': ['3eec7eab12c95a5b:13987', '217c5f116706dc71:42443'],
+  'adaptive injuries + rotation': ['9d1b3e3c9bc88796:23399', 'a6eea0580ec85f4d:58890'],
 };
 
 const games = parityGames();

@@ -10,6 +10,7 @@ import {
   AI_MOVE_KINDS, conditionChance, createPlay, moveChance, withEvPhysics, DECISIONS, DEFAULT_GAME_CONFIG, deepMerge, evChoice, freshNow, MOVE_OPTIONS, NO_PLAY, readyBy, soFarWith, resolveConfig, roomBehind, rulePay, rulePointsOf, step, threatOf,
   type AiMoveKind, type Body, type CustomRule, type DeepPartial, type DiskRole, type GameConfig, type MoveOption, type PlaySoFar, type PlayState, type Ratings, type ResolvedConfig, type SimEvent, type Stone,
 } from '../src';
+import { beforeEv } from './before_ev';
 
 interface Who { body?: Body; ratings?: Partial<Ratings> }
 
@@ -50,8 +51,8 @@ const JUMPS = [10, 30, 50, 70, 90, 99];
 const POINTS = [0, 1, 2, 3, 6];
 
 describe('the carrier chooses by expected points', () => {
-  it('ships off, and its options are the record\'s options in the record\'s order', () => {
-    expect(DEFAULT_GAME_CONFIG.moves.ai.ev.enabled).toBe(false);
+  it('ships on (since 2026-12-27, docs/decisions/switch_on_3.md), and its options are the record\'s options in the record\'s order', () => {
+    expect(DEFAULT_GAME_CONFIG.moves.ai.ev.enabled).toBe(true);
     expect([...MOVE_OPTIONS]).toEqual([...DECISIONS.move]);
   });
 
@@ -369,7 +370,8 @@ describe('switched off, and replays', () => {
 describe('the physics that come on with the switch', () => {
   const P = E.physics;
 
-  it('off: no value is touched; on: the named values are the layer\'s, for every kind, and nothing else moves', () => {
+  // States its config (docs/decisions/switch_on_3.md): `plain` is the engine with the switch off, as it shipped when this was written.
+  it('off: no value is touched; on: the named values are the layer\'s, for every kind, and nothing else moves', () => beforeEv(() => {
     const off = configOf([], false), on = configOf([], true);
     const plain = resolveConfig(DEFAULT_GAME_CONFIG);
     expect(off.moves.moves).toEqual(plain.moves.moves);
@@ -387,7 +389,7 @@ describe('the physics that come on with the switch', () => {
     expect(on.next.bc.stumble).toEqual({ ...plain.next.bc.stumble, glance: P.glance, glanceBehind: P.glanceBehind });
     expect({ ...on.yac, tackle: plain.yac.tackle }).toEqual(plain.yac);
     for (const k of ['burst', 'protect', 'slide'] as const) expect(on.moves.moves[k]).toEqual(plain.moves.moves[k]);
-  });
+  }));
 
   it('one physics: a person\'s move on the same man has the same odds as the engine\'s carrier', () => {
     const ai = configOf([], true), person = configOf([], true, { yac: { carrier: { control: 'player' } } });

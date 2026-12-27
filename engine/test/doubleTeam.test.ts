@@ -6,6 +6,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { createPlay, DEFAULT_GAME_CONFIG, resolveConfig, step, type PlayerInput, type PlayState } from '../src';
+import { beforeEv } from './before_ev';
 
 const CFG = resolveConfig(DEFAULT_GAME_CONFIG);
 const TICK_S = CFG.sim.tickMs / 1000;
@@ -51,7 +52,8 @@ function measure(seeds: number) {
 }
 
 describe('double teams', () => {
-  it('the second man in a block keeps his side, and linemen do not jerk side to side', { timeout: 120_000 }, () => {
+  // States its config (docs/decisions/switch_on_3.md): written against the engine before carriers chose by expected points and the move and tackle physics that came with it.
+  it('the second man in a block keeps his side, and linemen do not jerk side to side', { timeout: 120_000 }, () => beforeEv(() => {
     const m = measure(12);
     expect(m.doubles).toBeGreaterThan(50);
     // He moves across the block at about the slide's pace, plus a little shoving from other bodies (before: about
@@ -59,5 +61,5 @@ describe('double teams', () => {
     expect(m.maxJump).toBeLessThanOrEqual(1.5 * CFG.line.double.slideYdsPerS * TICK_S);
     // Before: 23 on 20 seeds (all in doubles, 22 the second man); after: a few, each a man joining a block once.
     expect(m.reversals).toBeLessThanOrEqual(3);
-  });
+  }));
 });
