@@ -38,9 +38,10 @@ describe('the fold', () => {
   const tape = film({ p: { [`${team}|${rb1}|RB`]: [300, 6000], [`${team}|${rb2}|RB`]: [300, -3000] }, side: { [`${team}|o`]: [600, 3000] }, t: {} });
   const u = learnUsage(undefined, tape, f, f, UNCENTRED);
 
-  it('the defaults: off as shipped, 2-inch bins, the regression\'s own trust in film (player-seasons) and its cap', () => {
-    expect(SHIPPED.heights.enabled).toBe(false);
-    expect({ ...SHIPPED.heights, enabled: true }).toEqual(H);
+  it('the defaults: on as shipped at bar 2.5 (here bar 2, the bar these tests were measured at), 2-inch bins, the regression\'s own trust in film (player-seasons) and its cap', () => {
+    expect(SHIPPED.heights.enabled).toBe(true);
+    expect(SHIPPED.heights.minZ).toBe(2.5);
+    expect({ ...SHIPPED.heights, minZ: 2 }).toEqual(H);
     expect(H.binIn).toBe(2);
     expect([H.priorPlayers, H.minPlayers, H.maxPoints]).toEqual([C.ratings.priorPlayers, C.ratings.minPlayers, C.ratings.maxPoints]);
     expect(H.minZ).toBe(C.value.minScaleZ);

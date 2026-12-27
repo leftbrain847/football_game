@@ -21,14 +21,19 @@ import { draftPoints, usageModelOf } from '../../src/league/world';
 import { SMALL, smallFranchise } from './fixtures';
 import { GIVEN_EPA, givenFilmYear, tallWinsFilm } from './height_measure';
 
-const HEIGHTS_ON: UsageConfig = { ...DEFAULT_USAGE_CONFIG, heights: { ...DEFAULT_USAGE_CONFIG.heights, enabled: true } };
+// The config as it ships (every attribute on, the three noise bars at 2.5): one worth goes on with the bars or not at
+// all, so it is tested with them. `ships off, and the bars it needs are on` holds what that means.
+const HEIGHTS_ON: UsageConfig = structuredClone(DEFAULT_USAGE_CONFIG);
 const ONE: UsageConfig = { ...HEIGHTS_ON, oneWorth: { ...DEFAULT_USAGE_CONFIG.oneWorth, enabled: true } };
 const mean = (xs: number[]): number => xs.reduce((a, b) => a + b, 0) / Math.max(1, xs.length);
 describe('one worth', () => {
   const f0 = smallFranchise(31), team = f0.league.teams[0]!.id;
 
-  it('ships off', () => {
+  it('ships off, and the bars it needs are on', () => {
     expect(DEFAULT_USAGE_CONFIG.oneWorth).toEqual({ enabled: false, maxDraftPoints: 7 });
+    const C = DEFAULT_USAGE_CONFIG;
+    expect([C.heights.enabled, C.ratings.measures.enabled, C.bodies.byPlayers.enabled]).toEqual([true, true, true]);
+    expect([C.heights.minZ, C.ratings.minZ, C.bodies.byPlayers.minZ]).toEqual([2.5, 2.5, 2.5]);
   });
 
   it('the points are the ones a depth chart adds: weight bin, height bin and attributes, on his rating', () => {
@@ -198,7 +203,7 @@ describe('one worth', () => {
 
 describe('a league drafts for what its film says wins', () => {
   // The film is given (receivers of 74 inches and over win); the rest is a real season and offseason of an 8-team
-  // league of ordinary bodies, three ways: heights off, heights on as shipped (multipliers), heights on with one worth.
+  // league of ordinary bodies, three ways: the height bins off, the league as shipped (multipliers), and as shipped with one worth.
   it('given film that tall receivers win, they are drafted far earlier and short ones far later than under the multipliers', { timeout: 400_000 }, () => {
     const off = givenFilmYear(false), mult = givenFilmYear(true);
     expect(DEFAULT_USAGE_CONFIG.oneWorth.enabled).toBe(false);
@@ -207,8 +212,8 @@ describe('a league drafts for what its film says wins', () => {
     try { one = givenFilmYear(true); } finally { DEFAULT_USAGE_CONFIG.oneWorth.enabled = false; }
     // The class is the same either way.
     expect(one.classIn).toBe(mult.classIn);
-    // Mean overall pick, measured (2026-12-27): tall 41.3 / 39 / 10.5, short 13 / 20.7 / 42 (off / multipliers / one
-    // worth); receivers taken in rounds 1-3: 72, 72, 74.5 in. Seeds 12-14 are in the decision file.
+    // Mean overall pick, measured at the shipped config (2026-12-27): tall 41.5 / 39.5 / 16, short 31.2 / 21.3 / 35
+    // (off / multipliers / one worth); receivers taken in rounds 1-3: 72, 72, 73.75 in. Seeds 12-14 are in the decision file.
     expect(one.tallPick).toBeLessThan(mult.tallPick - 10);
     expect(one.shortPick).toBeGreaterThan(mult.shortPick + 10);
     const lead = (y: typeof off): number => y.shortPick - y.tallPick;
@@ -221,7 +226,7 @@ describe('a league drafts for what its film says wins', () => {
 /**
  * The measurement behind the board's cap (`LONG=1` only; nothing asserted beyond film existing: the numbers are the
  * report, in docs/decisions/every_attribute_evaluated.md). An adaptive league of ordinary bodies with every switch and
- * the noise bars on (`MINZ`, default 2.5; `BARS=0`: the film folded as shipped) plays `YEARS` seasons (default 4; `TEAMS` 8, 16 or 32; `SEED`; 2-minute
+ * the noise bars on (`MINZ`, default 2.5, as shipped; `BARS=0`: no bars, the film folded as it was before them) plays `YEARS` seasons (default 4; `TEAMS` 8, 16 or 32; `SEED`; 2-minute
  * quarters); after each, what every staff's film gives every prospect of a fresh draft class (`attrPoints`): the
  * spread, the share at a cap, and the value multipliers a board would make of it.
  */
@@ -229,8 +234,8 @@ describe.skipIf(!process.env.LONG)('measured: the points a draft class gets from
   it('prints a line a season', { timeout: 3_600_000 }, () => {
     const n = Number(process.env.TEAMS ?? 8), years = Number(process.env.YEARS ?? 4), seed = Number(process.env.SEED ?? 11), z = Number(process.env.MINZ ?? 2.5);
     const C = DEFAULT_USAGE_CONFIG, shipped = structuredClone(C);
-    // `BARS=0`: the film folded as shipped today (no height bins, weight bins by snaps, no bar on the regression).
-    if (process.env.BARS === '0') Object.assign(C, structuredClone({ ...shipped, oneWorth: { ...shipped.oneWorth, enabled: true } }));
+    // `BARS=0`: the film folded as it was before 2026-12-27 (no height bins, weight bins by snaps, no bar on the regression).
+    if (process.env.BARS === '0') Object.assign(C, structuredClone({ ...shipped, oneWorth: { ...shipped.oneWorth, enabled: true }, heights: { ...shipped.heights, enabled: false }, ratings: { ...shipped.ratings, minZ: 0, measures: { ...shipped.ratings.measures, enabled: false } }, bodies: { ...shipped.bodies, byPlayers: { ...shipped.bodies.byPlayers, enabled: false } } }));
     else Object.assign(C, structuredClone({ ...shipped, oneWorth: { ...shipped.oneWorth, enabled: true }, heights: { ...shipped.heights, enabled: true, minZ: z }, ratings: { ...shipped.ratings, minZ: z, measures: { ...shipped.ratings.measures, enabled: true } }, bodies: { ...shipped.bodies, byPlayers: { ...shipped.bodies.byPlayers, enabled: true, minZ: z } } }));
     try {
       const cfg: LeagueSimConfig = { ...SMALL, game: { ...SMALL.game, engine: { ...NEXT_ALL_ON, clock: { quarterSeconds: 120 } } } };
@@ -250,7 +255,7 @@ describe.skipIf(!process.env.LONG)('measured: the points a draft class gets from
         all.sort((a, b) => a - b);
         const q = (f: number): number => all[Math.min(all.length - 1, Math.floor(f * all.length))]!;
         expect(model.seasons).toBeGreaterThan(0);
-        console.log(`POINTS teams=${n} seed=${seed} ${process.env.BARS === '0' ? 'as shipped' : `minZ=${z}`} season=${y} ${JSON.stringify({ prospects: pool.length, pairs: all.length, nonzero: r2(nonzero / all.length), atCap: r2(capped / all.length), min: r2(all[0]!), p1: r2(q(0.01)), p5: r2(q(0.05)), p50: r2(q(0.5)), p95: r2(q(0.95)), p99: r2(q(0.99)), max: r2(all[all.length - 1]!), over7: r2(all.filter((v) => Math.abs(v) > D).length / all.length), multP5: mult(q(0.05)), multP95: mult(q(0.95)), multMin: mult(all[0]!), multMax: mult(all[all.length - 1]!), byPos: Object.fromEntries(Object.entries(per).map(([k, v]) => [k, r2(v)])) })}`);
+        console.log(`POINTS teams=${n} seed=${seed} ${process.env.BARS === '0' ? 'no bars' : `minZ=${z}`} season=${y} ${JSON.stringify({ prospects: pool.length, pairs: all.length, nonzero: r2(nonzero / all.length), atCap: r2(capped / all.length), min: r2(all[0]!), p1: r2(q(0.01)), p5: r2(q(0.05)), p50: r2(q(0.5)), p95: r2(q(0.95)), p99: r2(q(0.99)), max: r2(all[all.length - 1]!), over7: r2(all.filter((v) => Math.abs(v) > D).length / all.length), multP5: mult(q(0.05)), multP95: mult(q(0.95)), multMin: mult(all[0]!), multMax: mult(all[all.length - 1]!), byPos: Object.fromEntries(Object.entries(per).map(([k, v]) => [k, r2(v)])) })}`);
       }
     } finally {
       Object.assign(C, shipped);

@@ -1,4 +1,4 @@
-import { wetBallFactor } from './next/wx_weather';
+import { weatherDid, wetBallFactor } from './next/wx_weather';
 import { bodiesOn, bodyRadius, contactYds, sizeOf } from './collide';
 import type { ResolvedConfig } from '../config/game';
 import type { AfterCatch } from '../config/path';
@@ -373,13 +373,17 @@ export function tackled(state: PlayState, carrier: Stone, tackler: Stone, config
     const roll = nextFloat(s.rng);
     s = { ...s, rng: roll.state };
     if (roll.value < chance) {
+      // The weather's mark, for the words only: the same roll holds on to a dry ball (the chance with the wet ball's factor left out).
+      const wet = wetBallFactor(config);
+      const grip = wet !== 1 && roll.value >= fumbleFactor * (style === 'hit' ? TS.hit.fumbleFactor : 1) * moveFumbleFactor(state, carrier.id, config) * Math.max(0, f.chancePerTackle - f.perBallSecurity * ratingDelta(carrier, 'ballSecurity', r) + f.perTacklerStrength * ratingDelta(tackler, 'strength', r));
+      if (grip) s = { ...s, wx: { ...s.wx, grip: true } };
       // A live ball (`next.bl`): out on the grass for anyone, spotted here all the same. Not in drill rows: nobody there to win it.
       if (config.next.bl.enabled && !state.drill) return startLoose(s, carrier, tackler, spotY, config);
       const rec = nextFloat(s.rng);
       s = { ...s, rng: rec.state };
       const lost = rec.value >= f.offenseRecoveryChance;
       s = { ...s, events: [...s.events, { type: 'fumble', carrierId: carrier.id, recoveredById: lost ? tackler.id : carrier.id, timeMs: s.timeMs }] };
-      if (lost) return endPlay(s, 'fumbleLost', 'tackle', config, { yards: spotY - s.losY, targetId: s.yac?.targetId ?? carrier.id, winnerId: tackler.id, tacklerId: tackler.id, ballPos: { x: carrier.pos.x, y: spotY } });
+      if (lost) return endPlay(s, 'fumbleLost', 'tackle', config, { yards: spotY - s.losY, targetId: s.yac?.targetId ?? carrier.id, winnerId: tackler.id, tacklerId: tackler.id, ballPos: { x: carrier.pos.x, y: spotY }, ...(grip ? { weather: weatherDid(config, 'grip') } : {}) });
     }
   }
   if (spotY >= goal) return down(s, carrier, 'touchdown', config, goal);

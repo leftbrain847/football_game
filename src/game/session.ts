@@ -54,6 +54,7 @@ import {
 import { emptyBox, kickersOf, lineupFor, shortName, tallyPlay, withLongs, withPersonnel, type GameBox, type LineupPlayer, type TeamLineup } from '../franchise';
 import type { BookEntry } from '../league/adapt/staff';
 import type { FlowConfig } from './config';
+import { weatherBlurb } from './next/wx_weather';
 import type { LiveLog } from './live_log';
 
 /** One play in the game log. */
@@ -473,6 +474,8 @@ export function describePlay(result: PlayResult, outcome: SeriesOutcome, yards: 
   };
   const yours = (id: string | null): boolean => !!names.you && id === names.you;
   const run = result.kind === 'run';
+  // The weather's part, only when the engine counted that it decided the play (src/game/next/wx_weather.ts): first in the detail.
+  const sky = weatherBlurb(result.weather), skyFirst = (rest: string): string => [sky, rest].filter(Boolean).join(' · ');
   // The ball carrier at the whistle (a run's back or QB, a catch's receiver). On a fumble the winner is the defender.
   const carrier = name(result.kind === 'fumbleLost' ? result.targetId : (result.winnerId ?? result.targetId));
   const tackler = name(result.tacklerId);
@@ -493,11 +496,11 @@ export function describePlay(result: PlayResult, outcome: SeriesOutcome, yards: 
       return { headline: 'Intercepted', detail: yours(result.winnerId) ? 'You picked it off!' : by ? `Picked off by ${by}` : '' };
     }
     case 'fumbleLost':
-      return { headline: 'Fumble lost', detail: yours(result.tacklerId) ? 'You forced it!' : tackler ? `Stripped by ${tackler}` : '' };
+      return { headline: 'Fumble lost', detail: skyFirst(yours(result.tacklerId) ? 'You forced it!' : tackler ? `Stripped by ${tackler}` : '') };
     case 'safety':
       return { headline: 'Safety', detail: 'Two points the other way' };
     case 'turnoverOnDowns':
-      if (result.outcome === 'incomplete') return { headline: 'Turnover on downs', detail: 'Incomplete' };
+      if (result.outcome === 'incomplete') return { headline: 'Turnover on downs', detail: ['Incomplete', sky].filter(Boolean).join(' · ') };
       return { headline: 'Turnover on downs', detail: carrier ? `${gain} · ${play}` : gain };
     case 'firstDown':
       return { headline: 'First down', detail: carrier ? `${gain} · ${play}` : gain };
@@ -506,7 +509,7 @@ export function describePlay(result: PlayResult, outcome: SeriesOutcome, yards: 
         const target = name(result.targetId);
         if (result.reason === 'throwaway') return { headline: 'Thrown away', detail: '' };
         if (result.reason === 'pocketExpired') return { headline: 'Held it too long', detail: '' };
-        return { headline: 'Incomplete', detail: result.kind === 'tipped' ? 'Broken up' : target ? `Intended for ${target}` : '' };
+        return { headline: 'Incomplete', detail: skyFirst(result.kind === 'tipped' ? 'Broken up' : target ? `Intended for ${target}` : '') };
       }
       return { headline: gain, detail: `${play}${tackle}` };
     }

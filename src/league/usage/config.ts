@@ -303,15 +303,15 @@ export const DEFAULT_USAGE_CONFIG: UsageConfig = {
   // Memory 0.8 (a season counts half after three more), longer than `decay`: measured on whole leagues, it kept a real
   // height effect found once found and let no more noise through than 0.6 (docs/decisions/every_attribute_evaluated.md).
   men: { decay: 0.8, minWeight: 10, centre: true },
-  bodies: { priorSnaps: 600, pointsPerEpa: 60, maxPoints: 40, minSnaps: 150, binLb: 20, prefPoints: 80, byPlayers: { enabled: false, priorPlayers: 30, minPlayers: 12, minZ: 2 } },
-  // Off until its re-pin (the switch-on is these four defaults: `heights.enabled`, `ratings.measures.enabled`,
-  // `ratings.minZ` 2, `bodies.byPlayers.enabled`). The regression's own trust in film (`ratings`: prior 30
+  bodies: { priorSnaps: 600, pointsPerEpa: 60, maxPoints: 40, minSnaps: 150, binLb: 20, prefPoints: 80, byPlayers: { enabled: true, priorPlayers: 30, minPlayers: 12, minZ: 2.5 } },
+  // On since 2026-12-27 (J: "switch everything on"); the bar at 2.5 is the independent review's recommendation, not a number J chose, and is unmeasured (measurements were at 2). The switch-on was these four defaults: `heights.enabled`, `ratings.measures.enabled`,
+  // `ratings.minZ` 2.5, `bodies.byPlayers.enabled`). The regression's own trust in film (`ratings`: prior 30
   // player-seasons, none under 12) and its cap, and position value's bar for telling a number from noise
   // (`value.minScaleZ`, 2 standard errors);
-  heights: { enabled: false, priorPlayers: 30, minPlayers: 12, minZ: 2, pointsPerEpa: 60, maxPoints: 10, binIn: 2, prefPoints: 80, maxPref: 0.25 },
-  // On since its fingerprint re-pin (2026-12-25); body measures in it and its standard-error bar ship off. Ridge 150: a rating's spread at a position is about 8-12 points (variance near
+  heights: { enabled: true, priorPlayers: 30, minPlayers: 12, minZ: 2.5, pointsPerEpa: 60, maxPoints: 10, binIn: 2, prefPoints: 80, maxPref: 0.25 },
+  // On since its fingerprint re-pin (2026-12-25); body measures in it and its standard-error bar are on since 2026-12-27. Ridge 150: a rating's spread at a position is about 8-12 points (variance near
   // 100), so a rating needs more than a position's worth of clean evidence before it is believed.
-  ratings: { enabled: true, measures: { enabled: false, sdPoints: 10 }, ridge: 150, priorPlayers: 30, minPlayers: 12, minZ: 0, pointsPerEpa: 60, maxPoints: 10, prefPoints: 80, maxPref: 0.25 },
+  ratings: { enabled: true, measures: { enabled: true, sdPoints: 10 }, ridge: 150, priorPlayers: 30, minPlayers: 12, minZ: 2.5, pointsPerEpa: 60, maxPoints: 10, prefPoints: 80, maxPref: 0.25 },
   moves: {
     slots: ['RB', 'RB2', 'X', 'Z', 'H', 'Y', 'Y2', 'LT', 'LG', 'C', 'RG', 'RT', 'LE', 'LDT', 'RDT', 'RE', 'WLB', 'MLB', 'SLB', 'CB1', 'CB2', 'NB', 'FS', 'SS'],
     margin: 2,

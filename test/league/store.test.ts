@@ -5,6 +5,9 @@ import {
   regenerateSeason, seasonExport, seasonsOf, simYear, snapshotOf, startYear, stepYear, STORE_CONFIG, unpackWarehouse, withResults, yearLog,
   CSV_COLUMNS, PLAY_LOG, finishYear, playJob, snapshotKept, thinnedSnapshots, type ChunkMeta, type GameResult, type LeagueWorld, type YearJob,
 } from '../../src/league';
+import { NEXT_ALL_ON } from '../../engine/src';
+import { DEFAULT_INGAME_CONFIG, ingameOfRow } from '../../src/league/adapt/ingame';
+import { configOfSnapshot } from '../../src/league/store/season_log';
 import { SMALL } from './fixtures';
 
 const MB = 1024 * 1024;
@@ -117,6 +120,29 @@ describe('the plays store: a season logged, regenerated, exported', () => {
     expect(snap.world.hall).toEqual([]);
     expect(JSON.stringify(regenerateSeason(snap))).toBe(JSON.stringify(packWarehouse(yearLog(j)!)));
   }, 120_000);
+
+  it('a snapshot always says whether its games read the game in front of them; one that does not (taken before the read was on by default) plays again with the read off', () => {
+    // Written out, whatever the config left to the default.
+    expect(TINY.game.ingame).toBeUndefined();
+    expect(snapshotOf(w0, TINY).config.game.ingame).toEqual(DEFAULT_INGAME_CONFIG);
+    expect(DEFAULT_INGAME_CONFIG.enabled).toBe(true);
+    const OFF = { ...DEFAULT_INGAME_CONFIG, enabled: false };
+    expect(snapshotOf(w0, { ...TINY, game: { ...TINY.game, ingame: OFF } }).config.game.ingame).toEqual(OFF);
+    // A game row that says nothing was not read in: off, never the default.
+    expect(ingameOfRow({})).toEqual(OFF);
+    expect(ingameOfRow({ ingame: DEFAULT_INGAME_CONFIG })).toBe(DEFAULT_INGAME_CONFIG);
+    // A league a season in (its staffs have film), both sides' reads on in the engine: the read moves its games.
+    const w1 = logged.world!, READS = { ...TINY, game: { ...TINY.game, engine: { ...TINY.game.engine, ...NEXT_ALL_ON } } };
+    const rowsOf = (cfg: typeof TINY): string => { let j = startYear(w1, cfg, { log: true }); while (pendingJobs(j).length) j = stepYear(j); return JSON.stringify(packWarehouse(yearLog(j)!)); };
+    const on = rowsOf(READS), off = rowsOf({ ...READS, game: { ...READS.game, ingame: OFF } });
+    expect(on).not.toBe(off);
+    const snap = snapshotOf(w1, READS), { ingame: _i, ...game } = snap.config.game, old = JSON.parse(JSON.stringify({ ...snap, config: { ...snap.config, game } }));
+    expect(old.config.game.ingame).toBeUndefined();
+    expect(configOfSnapshot(old).game.ingame).toEqual(OFF);
+    expect(configOfSnapshot(snap)).toBe(snap.config);
+    expect(JSON.stringify(regenerateSeason(old))).toBe(off);
+    expect(JSON.stringify(regenerateSeason(JSON.parse(JSON.stringify(snap))))).toBe(on);
+  }, 240_000);
 
   it('a snapshot from another engine is refused', () => {
     expect(() => regenerateSeason({ ...snapshotOf(w0, TINY), engineVersion: 'old' })).toThrow(/engine/);
