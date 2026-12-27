@@ -5,7 +5,7 @@
  * snapshots can thin with age (`STORE_CONFIG.retention`) without losing any season. Both report progress and stop
  * when asked. The decisions are pure (src/league/store/rewind.ts); this file moves bytes.
  */
-import { franchiseOf, newDigestState, pendingJobs, snapshotOf, stepYear, withResults, worldOf, type LeagueSave, type LeagueSimConfig, type SeasonSnapshot, type SeasonSummary, type YearJob } from '../../league';
+import { franchiseOf, newDigestState, pendingJobs, configOfSnapshot, snapshotOf, stepYear, withResults, worldOf, type LeagueSave, type LeagueSimConfig, type SeasonSnapshot, type SeasonSummary, type YearJob } from '../../league';
 import { openPool, poolSize, type SimPool } from '../league/pool';
 import type { FranchiseState } from '../../franchise';
 import { lineageOf, lineageWorlds, worldForSeason, type PlaysLineage } from '../../league/store/chunks';
@@ -167,7 +167,7 @@ export async function remakeSeason(store: PlaysStore, state: FranchiseState, sea
     await store.put({ world, kind: 'weeks', season: year }, d.weeks);
   };
   const n = season - snap.season + 1;
-  const run = simSeasons(start, n, (p) => o.onProgress?.(p.share), checked, { ...o.sim, config: snap.config as LeagueSimConfig, sink, policy: { snapshotEvery: Number.MAX_SAFE_INTEGER } });
+  const run = simSeasons(start, n, (p) => o.onProgress?.(p.share), checked, { ...o.sim, config: configOfSnapshot(snap), sink, policy: { snapshotEvery: Number.MAX_SAFE_INTEGER } });
   const abort = (): void => run.stop();
   o.signal?.addEventListener('abort', abort);
   try {

@@ -1,10 +1,12 @@
 /**
  * One rule everywhere (docs/decisions/every_attribute_evaluated.md): evidence is believed by men and only when clear of
  * its own noise. The height bins hold it in height_value.test.ts; here the two places it was added to behind their own
- * switches (the regression's slopes, `ratings.minZ`; the weight bins, `bodies.byPlayers`), both shipped off, and off
- * is exactly what it was; and what all three stand on: one row per man (`UsageState.men`), so a man's seasons are one
+ * switches (the regression's slopes, `ratings.minZ`; the weight bins, `bodies.byPlayers`), both shipped on since
+ * 2026-12-27 at bar 2.5 (`C` here is the league before, set in full by ./attributes_off.ts; the bar tested is 2, the
+ * bar these numbers were measured at), and off is exactly what it was; and what all three stand on: one row per man (`UsageState.men`), so a man's seasons are one
  * man's word whether his luck stays with him or is drawn afresh.
  */
+import { SHIPPED } from './attributes_off';
 import { describe, expect, it } from 'vitest';
 import { RATING_KEYS, type RatingKey } from '../../engine/src';
 import type { FranchiseState, Player, PlayerId } from '../../src/franchise';
@@ -41,7 +43,8 @@ function filmPaying(f: FranchiseState, key: RatingKey, per: number, noise: numbe
 const seasons = (cfg: UsageConfig, per: number, noise: number, n = 4, salt = 1): UsageState => { let u: UsageState | undefined; for (let i = 0; i < n; i++) u = learnUsage(u, filmPaying(f0, 'speed', per, noise, salt * 100 + i), f0, f0, cfg); return u!; };
 
 describe('the regression: a slope is worth only as far as it stands clear of its own standard error', () => {
-  it('ships off (minZ 0): the sums and the fit are what they were', () => {
+  it('off (minZ 0; it ships at 2.5): the sums and the fit are what they were', () => {
+    expect(SHIPPED.ratings.minZ).toBe(2.5);
     expect(C.ratings.minZ).toBe(0);
     const u = seasons(C, 0.004, 0.05);
     expect(u.ratings!.RB!.length).toBe(ratingStatsLength(RATING_KEYS.length));
@@ -104,7 +107,8 @@ describe('the weight bins kept by players', () => {
   const BY_PLAYERS_RAW: UsageConfig = { ...BY_PLAYERS, men: { ...C.men, centre: false } };
   const state = (bodies: UsageState['bodies']): UsageState => ({ ...newUsageState(), seasons: 2, bodies });
 
-  it('ships off: the bins are shrunk by snaps and their lines are two numbers, as they were', () => {
+  it('off (it ships on): the bins are shrunk by snaps and their lines are two numbers, as they were', () => {
+    expect(SHIPPED.bodies.byPlayers.enabled).toBe(true);
     expect(C.bodies.byPlayers.enabled).toBe(false);
     const u = learnUsage(undefined, tape, f, f, C);
     expect(u.bodies['RB:200']!.length).toBe(2);
@@ -181,6 +185,7 @@ describe('one row per man', () => {
 
   it('kept only with a switch that counts men on; off, the state is as it was', () => {
     expect(keepsMen(C)).toBe(false);
+    expect(keepsMen(SHIPPED)).toBe(true);
     expect(career(f0, 1, 2, true, undefined, C).men).toBeUndefined();
     for (const cfg of [BAR, BY_PLAYERS, { ...C, heights: { ...C.heights, enabled: true } }, ALL]) expect(keepsMen(cfg)).toBe(true);
     const u = career(f0, 1, 2, true);

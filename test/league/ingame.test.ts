@@ -1,7 +1,8 @@
 /**
  * Reading the game in front of you (docs/decisions/in_game_reads.md): in a league game both units count what the other
  * has called in this game into their estimate of what it will do now, and their own film says what beats it. One
- * mechanism for offense and defense, no engine table, no written rule. Off (`DEFAULT_INGAME_CONFIG.enabled`, as shipped;
+ * mechanism for offense and defense, no engine table, no written rule. Off (`DEFAULT_INGAME_CONFIG.enabled`, on as shipped
+ * since 2026-12-27;
  * then `next.ad.enabled`, `next.ao.enabled`, a side each) is the league before; `LONG=1` prints the measured numbers.
  */
 import { describe, expect, it, vi } from 'vitest';
@@ -236,16 +237,23 @@ describe('a league game with the reads on', () => {
     for (;;) { const p = run.peek()!; if (p.kind === 'snap') return p; run.step(); }
   };
 
-  it('ships off: the league\'s own switch is false, and with it off both sides\' switches on read nothing: the game is main\'s', () => {
-    expect(DEFAULT_INGAME_CONFIG.enabled).toBe(false);
-    const shipped = adaptiveWith({ ...readsGame(true, true, 240), ingame: DEFAULT_INGAME_CONFIG });
-    const asMain = (() => { const { ingame: _i, ...rest } = readsGame(true, true, 240); return adaptiveWith(rest); })();
-    const a = played(shipped), b = played(asMain);
+  it('ships on; with the league\'s own switch false both sides\' switches on read nothing: the game is the league before; a config that does not say is the shipped one', () => {
+    expect(DEFAULT_INGAME_CONFIG.enabled).toBe(true);
+    const off = adaptiveWith({ ...readsGame(true, true, 240), ingame: { ...DEFAULT_INGAME_CONFIG, enabled: false } });
+    const a = played(off), on = JSON.stringify(played(adaptive(true, true)).result);
     expect(a.reads).toBeNull();
-    expect(shipped.view().film).toEqual([[], []]);
-    expect(JSON.stringify(a.result)).toBe(JSON.stringify(b.result));
+    expect(off.view().film).toEqual([[], []]);
     expect(a.result.log!.games[0]!.ingame).toBeUndefined();
-    expect(JSON.stringify(a.result)).not.toBe(JSON.stringify(played(adaptive(true, true)).result));
+    expect(JSON.stringify(a.result)).not.toBe(on);
+    // Off is the game with neither side's switch on, play for play (the log differs only by the engine switches it records).
+    const neither = played(adaptive(false, false)).result;
+    expect(JSON.stringify(a.result.log!.plays)).toBe(JSON.stringify(neither.log!.plays));
+    expect(JSON.stringify(a.result.tape)).toBe(JSON.stringify(neither.tape));
+    // A config with no `ingame` is the shipped default, written out or not.
+    const absent = (() => { const { ingame: _i, ...rest } = readsGame(true, true, 240); return adaptiveWith(rest); })();
+    const shipped = adaptiveWith({ ...readsGame(true, true, 240), ingame: DEFAULT_INGAME_CONFIG });
+    expect(JSON.stringify(played(absent).result)).toBe(JSON.stringify(played(shipped).result));
+    expect(JSON.stringify(played(adaptiveWith({ ...readsGame(true, true, 240), ingame: DEFAULT_INGAME_CONFIG })).result)).toBe(on);
   });
 
   it('the film a view hands out is a frozen copy: a caller cannot write the game\'s film, and a later step does not change an earlier view', () => {

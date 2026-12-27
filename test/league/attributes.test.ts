@@ -73,13 +73,15 @@ describe('the guard: nothing about a player is left out without a reason', () =>
     for (const p of everyone) for (const [k, v] of Object.entries(p)) if (typeof v === 'number') numbers.add(k);
     expect([...numbers].filter((k) => !(PLAYER_FIELDS as Record<string, { evaluated: boolean }>)[k]!.evaluated).sort()).toEqual(['birthYear', 'experience', 'jersey', 'potential']);
   });
-  it('as shipped it is off until its re-pin: the four switches (these tests turn theirs on, ./attributes_on.ts)', () => {
-    expect(SHIPPED.heights.enabled).toBe(false);
-    expect(SHIPPED.ratings.measures.enabled).toBe(false);
-    expect(SHIPPED.ratings.minZ).toBe(0);
-    expect(SHIPPED.bodies.byPlayers.enabled).toBe(false);
+  it('as shipped it is all on, at bar 2.5 (J, 2026-12-27): the four switches and the three bars (these tests set their own config, ./attributes_on.ts)', () => {
+    expect(SHIPPED.heights.enabled).toBe(true);
+    expect(SHIPPED.ratings.measures.enabled).toBe(true);
+    expect(SHIPPED.bodies.byPlayers.enabled).toBe(true);
     expect(SHIPPED.ratings.enabled).toBe(true);
+    expect([SHIPPED.heights.minZ, SHIPPED.ratings.minZ, SHIPPED.bodies.byPlayers.minZ]).toEqual([2.5, 2.5, 2.5]);
+    // The config these tests run under, whatever ships: the height bins (bar 2) and the measures on, the regression's bar and the weight bins by players off.
     expect(C.heights.enabled && C.ratings.measures.enabled).toBe(true);
+    expect([C.heights.minZ, C.ratings.minZ, C.bodies.byPlayers.enabled, C.bodies.byPlayers.minZ]).toEqual([2, 0, false, 2]);
   });
   it('the regression is handed each attribute in its own units: rating points, inches, pounds', () => {
     const p = everyone[0]!, x = featuresOf(p, ATTRIBUTE_KEYS);
