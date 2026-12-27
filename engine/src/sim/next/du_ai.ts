@@ -88,7 +88,7 @@ export function duAiValues(state: PlayState, me: Stone, config: ResolvedConfig):
   const V = duAiStakes(state, config);
   return DECISIONS.ballPlay.map((how) => {
     const mine: ContestBoost | null = how === 'play' ? null : jumpBoost(me, how, leadMs, config);
-    const flight: Flight = { from: ball.from, style: ball.style, boosts: mine ? [...others, mine] : others };
+    const flight: Flight = { from: ball.from, style: ball.style, jumpable: true, boosts: mine ? [...others, mine] : others };
     const men = contestantsAt(then, ball.to, config, thrower, flight);
     const { probabilities } = contestOdds(men, config);
     let me_ = 0, offense = 0;

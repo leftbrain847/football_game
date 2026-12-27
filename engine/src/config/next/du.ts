@@ -86,6 +86,12 @@ export interface NextDuConfig {
   /** Go for the pick, or just knock it down. */
   jump: Record<'pick' | 'swat', DuJumpSpec>;
   /**
+   * Flat-footed: taken off the contest score of a defender who plays the ball without going up for it (a person's man
+   * nobody pressed for, an engine-run one who chose not to or was never near his moment). A man playing the receiver
+   * (`defense.catchPoint`) is not playing the ball and loses nothing. 0: the ordinary play is worth what it always was.
+   */
+  flat: number;
+  /**
    * Hands up as he throws: up for `upMs` (his rush stops, and a block gives `giveYdsPerS` back), again after `cooldownMs`.
    * A throw past him within `reachYds` of the passer and `laneDeg` of its line is batted with `chance`, plus `perInch`
    * over his position's height, less `perYd` from the passer.
@@ -123,6 +129,15 @@ export interface NextDuConfig {
      * (`duAiStakes`, `qb.epa`).
      */
     beatenEpa: Record<'pick' | 'swat', number>;
+    /**
+     * The physics that go with it, for everybody who plays a ball in the air (a person's man too): laid under the
+     * config as the new defaults of `flat` and of these `jump` values while `enabled` is on (`withJumpPhysics` in
+     * config/game.ts; a value a league, a difficulty level or a drill changed keeps its proportion, `evScaled`). The
+     * ordinary contest was tuned to real football with nobody going up, so a jump on top of it was pure gain; with
+     * these, going up well is how a defender earns what the ordinary play gave him, and not going up costs him.
+     * Calibrated with engine-run defenders on (docs/decisions/defender_jump_physics.md).
+     */
+    physics: { flat: number; jump: { pick: Pick<DuJumpSpec, 'bonus' | 'reachScale' | 'interceptChance'>; swat: Pick<DuJumpSpec, 'bonus' | 'reachScale'> } };
   };
 }
 
@@ -154,8 +169,9 @@ export const DEFAULT_NEXT_DU: NextDuConfig = {
     pick: { bonus: 0.4, reachScale: 0.2, interceptChance: 0.5, earlyPenalty: 0.9, beatenStunMs: 1100 },
     swat: { bonus: 1.3, reachScale: 0.5, interceptChance: 0, earlyPenalty: 0.35, beatenStunMs: 300 },
   },
+  flat: 0,
   hands: { upMs: 450, cooldownMs: 1000, giveYdsPerS: 0.8, reachYds: 7, laneDeg: 22, chance: 0.7, perInch: 0.03, perYd: 0.05, maxChance: 0.75 },
   hit: { rangeYds: 7, speed: 1.1, lungeMs: 300, idealMs: 150, windowMs: 200, worst: 0.4, best: 0.9, bigAt: 0.6, missStunMs: 1200, strip: 0.2, perBallSecurity: 0.12 },
   strafe: { below: 0.8, speed: 0.6, turn: 3, breakMs: 350 },
-  ai: { enabled: false, beatenEpa: { pick: 1.12, swat: 0.08 } },
+  ai: { enabled: false, beatenEpa: { pick: 1.13, swat: 0.17 }, physics: { flat: 0.4, jump: { pick: { bonus: 0.5, reachScale: 0.1, interceptChance: 0.35 }, swat: { bonus: 0.75, reachScale: 0.25 } } } },
 };
