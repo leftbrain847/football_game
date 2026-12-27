@@ -8,7 +8,7 @@ import { DEFAULT_FRANCHISE_CONFIG, type FranchiseConfig } from '../franchise/con
 import { fullName } from '../franchise/player';
 import type { FranchiseState, Player, PlayerId } from '../franchise/types';
 import { DEFAULT_LEAGUE_SIM_CONFIG, type GameSimConfig, type LeagueSimConfig } from './config';
-import { seasonBoot, seasonEp, type SeasonBoot } from './ep_bootstrap';
+import { bootDue, seasonBooting, seasonEp, type EpLearning, type SeasonBoot } from './ep_bootstrap';
 import { DEFAULT_ONE_EP, epRulesKey } from './adapt/ep_table';
 import { addCareers, isNotable, summarize, type CareerTotals, type HallEntry, type SeasonSummary } from './history';
 import { aiTrades, developAll, freeAgency, freeAgents, rebuildDepthCharts, retirements, runDraft, tradeModelsOf } from './offseason';
@@ -125,8 +125,21 @@ export const epStartOf = (w: LeagueWorld, game: GameSimConfig): SeasonBoot | und
  * long run, `measuring`) and `afterSeason` calls it for the year to come, so a saved world carries it.
  */
 export function withEpStart(w: LeagueWorld, game: GameSimConfig): LeagueWorld {
+  const run = epStarting(w, game);
+  for (;;) { const r = run.next(); if (r.done) return r.value; }
+}
+
+/** Would `withEpStart` have to run the bootstrap sim for this world's coming season? Cheap: reads only. */
+export const epStartDue = (w: LeagueWorld, game: GameSimConfig): boolean =>
+  !!w.adapt && (game.oneEp ?? DEFAULT_ONE_EP).enabled && !epStartOf(w, game) && bootDue(w.adapt, game);
+
+/**
+ * `withEpStart` a step at a time: each `next()` plays one bootstrap game and yields how far the sim is (none when no
+ * sim is needed); the return value is `withEpStart`'s world. For a screen that stays alive while it runs.
+ */
+export function* epStarting(w: LeagueWorld, game: GameSimConfig): Generator<EpLearning, LeagueWorld, void> {
   if (!w.adapt || !(game.oneEp ?? DEFAULT_ONE_EP).enabled || epStartOf(w, game)) return w;
-  const b = seasonBoot(w.franchise, w.adapt, game);
+  const b = yield* seasonBooting(w.franchise, w.adapt, game);
   return { ...w, ep: { key: b.key, boot: b.boot, year: w.franchise.clock.year } };
 }
 
