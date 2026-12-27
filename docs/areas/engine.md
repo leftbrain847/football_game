@@ -138,7 +138,9 @@ Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its ow
 ### WX
 - Stamina (`sim/next/wx_stamina.ts`, `config/next/wx_stamina.ts`): the snap's `next.wx.stamina.tired` takes speed, accel, turn (`diskParams`) and block power (`engagementDiff`) from tired men; empty or off = unchanged.
 - Weather (`next.wx.weather`, own switch `on`; `sim/next/wx_weather.ts`): `gameSky(seed)` picks one sky a game (62% clear), `weatherLayer` makes a snap's layer (wind and spiral go through `qb.wind`/`qb.flight`, turned round for team 1; a league that sets its own keeps it). Hooks: `cached()` in `sim/diskParams.ts` (footing, hands), the fumble chance in `sim/yac.ts`. Test: `engine/test/next_wx_weather.test.ts`.
-- Not yet: kicks resolved between snaps (`aiKick`, extra points, league kicks) feel no weather.
+- Weather's values were tuned on paired league games (2026-12-26, [decision](../decisions/next_gameplay.md)): footing is small on purpose (equal footing loss helps the offense: it raised scoring), grip, flight and wind carry the cost; `weather.wind.kick` is the weather's own `WindKickConfig` (it rides `qb.wind.kick` in `weatherLayer`). Changing `DEFAULT_NEXT_WEATHER.effects` or `stamina.work.heat` changes every game played under a sky (screen and league): measure with `LONG=1 ... test/league/sim_features_measure.test.ts` (`NAME=`/`MORE=` for a candidate) before moving one.
+- `weatherLayer` puts the sky's own effect numbers on the layer (`next.wx.weather.effects[sky]`) beside its wind and flight: a logged snap replays after the defaults change. Keep any new weather number that a snap reads on the layer too.
+- Not yet: the quick game's kicks between snaps (`aiKick`, extra points) feel no weather; a league game's field goals, extra points and punts do (league `match.ts`); kickoffs have no wind law.
 
 ### AN
 - Nothing merged yet.

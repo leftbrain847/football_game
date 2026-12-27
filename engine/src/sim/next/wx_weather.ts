@@ -31,7 +31,8 @@ export function gameSky(seed: number, W: NextWeatherConfig): GameSky {
 /**
  * The engine layer for a snap in this weather with team `offense` on the ball (it always attacks +y, so the wind turns
  * round for team 1). Wind and flight go through the engine's own dials (`qb.wind`, `qb.flight`), so a
- * league whose rules already set those keeps its own. Kicks resolved between snaps don't carry this layer yet. Clear: an empty layer.
+ * league whose rules already set those keeps its own. A league game's field goals, extra points and punts are kicked
+ * under it too (src/league/match.ts); the quick game's kicks between snaps are not yet. Clear: an empty layer.
  */
 export function weatherLayer(g: GameSky, offense: 0 | 1, base: Pick<GameConfig, 'qb' | 'next'>): DeepPartial<LayeredConfig> {
   const W = base.next.wx.weather;
@@ -40,7 +41,9 @@ export function weatherLayer(g: GameSky, offense: 0 | 1, base: Pick<GameConfig, 
   const windy = e.windYdsPerS * k > 0 && !base.qb.wind;
   const wet = (e.spiral > 0 || e.thinAir > 0) && !base.qb.flight;
   return {
-    next: { wx: { weather: { sky: g.sky, strength: k } } },
+    // The sky's own numbers ride on the layer (as its wind and flight do below), so a saved snap plays again as it was
+    // played after the defaults are tuned: its footing, grip and fumble are the row's, not the day's.
+    next: { wx: { weather: { sky: g.sky, strength: k, effects: { [g.sky]: { ...e } } } } },
     ...(windy || wet ? {
       qb: {
         ...(windy ? { wind: { speedYdsPerS: e.windYdsPerS * k, towardDeg: (g.towardDeg + (offense === 1 ? 180 : 0)) % 360, ...W.wind } } : {}),
