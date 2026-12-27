@@ -224,7 +224,13 @@ export function gameCheckOf(w: LeagueWorld): number {
   const extra: Record<string, unknown> = { ...w.franchise.extra };
   for (const k of NOT_GAMES) delete extra[k];
   const c = extra['career'];
-  if (isObj(c)) { const { follow: _f, ...rest } = c; extra['career'] = rest; }
+  if (isObj(c)) {
+    const { follow: _f, ...rest } = c;
+    // A career record holding nothing but follows is no record to a game: it checks as a file with none (the first
+    // follow in a file with no record yet writes an empty one around it; it counted as a change to the games).
+    if (Object.values(rest).every((v) => (Array.isArray(v) ? v.length === 0 : isObj(v) && Object.keys(v).length === 0))) delete extra['career'];
+    else extra['career'] = rest;
+  }
   return checkOf({ ...w, franchise: { ...w.franchise, extra } });
 }
 
