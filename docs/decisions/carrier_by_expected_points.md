@@ -112,7 +112,13 @@ With help behind the man and no rule, nobody moves at all (the best move is −0
 
 ## Pins that move when it is switched on
 
-PINS_PLACEHOLDER
+Default flipped on over main at `d169a702`, 2026-12-27, then flipped back:
+
+- `test/league/fingerprint.test.ts` (`LONG=1`): four of its five (every play in the book tick by tick, plays with a person at the controls, the full-length league games, `LONG`).
+- `test/league/stepper.test.ts` (`LONG=1`): one of sixteen, "playGame is bit for bit what it was before the split (results and play logs)".
+- `test/league/ai_moves.test.ts` (without `LONG`): four of the ten that ran, the ones that describe the old chooser (big backs truck, small backs juke, sides, the mirrored clips); its two `LONG` tests (the 10% scoring band, the old value table) describe the old chooser too.
+- `engine/test/moves.test.ts` and `engine/test/carrierMoves.test.ts` pass with it on.
+- Not run with it on: the rest of the suite. Because the physics change a person's moves as well, expect the game screen's move tests (`test/game/`: truck, juke and contact odds) and the realism bands to move too.
 
 ## The same blind spot elsewhere (checked in the code, 2026-12-27)
 
