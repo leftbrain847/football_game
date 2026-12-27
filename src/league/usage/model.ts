@@ -94,9 +94,11 @@ export interface UsageModel {
    * every roster decision adds to his rating: a depth chart (with his own production) and, with
    * `UsageConfig.oneWorth`, the draft, the cut after it, re-signing, free agency and trades (`worthTo`). `team` null:
    * the league's read (trust 1). Worked out once per team, position and man and kept for the model's life (a model
-   * is one fold of the film: new film, new model).
+   * is one fold of the film: new film, new model); a copy of the man reads the same entry.
    */
   attrPoints(team: TeamId | null, pos: Position, p: Evaluated, from?: number): number;
+  /** How many (team, position, man) sums `attrPoints` has worked out so far; every other read was a lookup. */
+  partsWorked(): number;
   /**
    * His overall plus his production at the slot he played most (overall points), plus his attributes' points at the
    * league's trust: what a market, which has no one staff, prices him by. With `UsageConfig.oneWorth`, his size's
@@ -248,15 +250,19 @@ export function usageModel(state: UsageState | null | undefined, o: { trust?: Re
     for (let k = 0; k < keys.length; k++) e += f.slope[k]! * (x[k]! - f.mean[k]!);
     return r3(clamp(perEpa(pos, cfg.ratings.pointsPerEpa) * clamp(team === null ? 1 : trust(team), 0, 2) * e, -cfg.ratings.maxPoints, cfg.ratings.maxPoints));
   };
-  // A man's three parts per team and position, worked out once and looked up (keyed by the player object: a changed
-  // man is a new object). The parts are kept apart so the sum is added in the same order as ever.
+  // A man's three parts per team and position, worked out once and looked up. Keyed by his ratings object and his
+  // height and weight, which is everything the parts read: a copy of him (`{ ...p, position }`, as a market makes)
+  // shares the ratings object and so the entry, and a changed man has new ratings or a new body and so a new one.
+  // Ratings are never changed in place (docs/areas/league.md). The parts are kept apart so the sum is added in the
+  // same order as ever.
   const parts = new WeakMap<object, Map<string, readonly [number, number, number]>>();
+  let worked = 0;
   const partsOf = (team: TeamId | null, pos: Position, p: Evaluated): readonly [number, number, number] => {
-    let m = parts.get(p);
-    if (!m) parts.set(p, (m = new Map()));
-    const k = `${team ?? ''}|${pos}`;
+    let m = parts.get(p.ratings);
+    if (!m) parts.set(p.ratings, (m = new Map()));
+    const k = `${team ?? ''}|${pos}|${p.heightIn}|${p.weightLb}`;
     let v = m.get(k);
-    if (!v) m.set(k, (v = [bodyPoints(team, pos, p.weightLb), heightPoints(team, pos, p.heightIn), ratingPoints(team, pos, p)]));
+    if (!v) { worked++; m.set(k, (v = [bodyPoints(team, pos, p.weightLb), heightPoints(team, pos, p.heightIn), ratingPoints(team, pos, p)])); }
     return v;
   };
   const attrPoints = (team: TeamId | null, pos: Position, p: Evaluated, from = 0): number => { const v = partsOf(team, pos, p); return from + v[0] + v[1] + v[2]; };
@@ -274,6 +280,7 @@ export function usageModel(state: UsageState | null | undefined, o: { trust?: Re
   return {
     cfg, seasons, trust, prodPoints, ratingPoints,
     attrPoints,
+    partsWorked: () => worked,
     worth: (p) => worthTo(null, p),
     worthTo,
     ratingPrefs(team) {

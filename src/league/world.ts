@@ -9,7 +9,7 @@ import { fullName } from '../franchise/player';
 import type { FranchiseState, Player, PlayerId } from '../franchise/types';
 import { DEFAULT_LEAGUE_SIM_CONFIG, type LeagueSimConfig } from './config';
 import { addCareers, isNotable, summarize, type CareerTotals, type HallEntry, type SeasonSummary } from './history';
-import { aiTrades, developAll, freeAgency, freeAgents, rebuildDepthCharts, retirements, runDraft } from './offseason';
+import { aiTrades, developAll, freeAgency, freeAgents, rebuildDepthCharts, retirements, runDraft, tradeModelsOf } from './offseason';
 import { addRecords, playSeason, rankTeams, type Coaching, type LeagueSeason, type WeekStep } from './season';
 import { inSeasonDepth } from './usage/inseason';
 import { depthMoments, depthMoves } from './usage/notes';
@@ -26,13 +26,16 @@ import { DEFAULT_ADAPT_CONFIG, adaptOffseason, newAdaptState, type AdaptConfig, 
 import type { TeamId } from '../franchise/types';
 import type { Position } from '../franchise/positions';
 import type { DraftPick } from '../franchise/draft';
-import { DEFAULT_TRADE_CONFIG } from '../franchise/trade';
+import { DEFAULT_TRADE_CONFIG, DEFAULT_TRADE_MODELS, type TradeModels } from '../franchise/trade';
 import type { DraftFeed, HeightPrefs, UsageAdvice } from './offseason';
 import { DEFAULT_USAGE_CONFIG, type UsageConfig } from './usage/config';
 import { heightKeyAt, learnUsage, pruneUsage, withUsageLog, type UsageMove, type UsageState } from './usage/learn';
 import { usageLine, usageModel, type UsageModel } from './usage/model';
 import { usageDepthCharts } from './usage/depth';
 import { liveFilmsOf, staffsWithLiveFilm } from './livefilm';
+import { DEFAULT_ADJUSTED_CONFIG, type AdjustedConfig } from './adjusted/config';
+import { measureRun, rulesKey } from './adjusted/measure';
+import { seasonOfSums, withSeason, type AdjustedState } from './adjusted/model';
 
 /** How varied the books are: distinct plays in use, the mean book, and how alike two books are on average (0–1). */
 export function bookStats(a: AdaptState): { distinct: number; meanBook: number; overlap: number; invented: number; base: number } {
@@ -76,6 +79,12 @@ export interface LeagueWorld {
    * Absent (a new league, or one from before it): depth charts, rotation and value are today's rules.
    */
   usage?: UsageState;
+  /**
+   * Adjusted overall (src/league/adjusted, docs/decisions/adjusted_overall.md): what each attribute was measured to be
+   * worth at each position, season by season. The commissioner's view only: no staff reads it. Absent until the league
+   * is first measured (`measured`); from then on every offseason measures the league again (`afterSeason`).
+   */
+  adjusted?: AdjustedState;
 }
 
 export const LEAGUE_WORLD_VERSION = 1;
@@ -109,7 +118,19 @@ export function weekStep(w: LeagueWorld, cfg: Pick<LeagueSimConfig, 'inSeason'> 
 }
 
 /**
- * Each team's film points for every prospect in `pool` and for its own men (active and practice squad), as the draft
+ * The trade model the league's staffs weigh a trade by, for anything outside the offseason that weighs one against
+ * them (the trade sheet): with one worth on and film to read, the trade model's fit plus each team's film points for
+ * the man (`tradeModelsOf`), the model the staffs' own offseason trades use; otherwise the trade model as it is.
+ */
+export function leagueTradeModels(w: LeagueWorld, ucfg: UsageConfig = DEFAULT_USAGE_CONFIG): TradeModels {
+  if (!w.adapt || !w.usage || !ucfg.enabled || !ucfg.oneWorth.enabled) return DEFAULT_TRADE_MODELS;
+  const model = usageModelOf(w, ucfg);
+  if (model.seasons <= 0) return DEFAULT_TRADE_MODELS;
+  return tradeModelsOf({ worth: model.worth, points: (t, p, pos) => model.attrPoints(t, pos, p) });
+}
+
+/**
+ * Each team's film points for every prospect in `pool` and for its own men (active, practice squad and reserve), as the draft
  * carries them (`DraftState.usagePoints`, `UsageConfig.oneWorth`): `attrPoints` at the man's own position, the number
  * re-signing, free agency and trades read too; zeros left out. A board prices a prospect by them (held to
  * `oneWorth.maxDraftPoints`) and reads his role by them; the cut after the draft keeps by them.
@@ -117,7 +138,7 @@ export function weekStep(w: LeagueWorld, cfg: Pick<LeagueSimConfig, 'inSeason'> 
 export function draftPoints(model: UsageModel, s: FranchiseState, pool: readonly PlayerId[]): Record<TeamId, Record<PlayerId, number>> {
   return Object.fromEntries(s.league.teams.map((t) => {
     const out: Record<PlayerId, number> = {};
-    for (const id of [...pool, ...(s.rosters[t.id]?.active ?? []), ...(s.rosters[t.id]?.practice ?? [])]) {
+    for (const id of [...pool, ...(s.rosters[t.id]?.active ?? []), ...(s.rosters[t.id]?.practice ?? []), ...(s.rosters[t.id]?.reserve ?? [])]) {
       const p = s.players[id];
       if (!p) continue;
       const v = model.attrPoints(t.id, p.position, p);
@@ -190,7 +211,7 @@ export function offseason(w: LeagueWorld, season: LeagueSeason, cfg: LeagueSimCo
   const t = aiTrades(f, order, cfg, fcfg, C ? (s, sides) => tradeFits(s, sides, year, C) : undefined, advice);
   f = step(f, t.state, 'trade');
   // Still over the cap: cut down to it.
-  if (C) f = step(f, capCuts(f, year, cfg.trades.starters, C, fcfg.roster), 'cuts');
+  if (C) f = step(f, capCuts(f, year, cfg.trades.starters, C, fcfg.roster, advice?.worthTo), 'cuts');
   let usageMoves: UsageMove[] | undefined;
   if (model) { const d = usageDepthCharts(f, model, year); f = d.state; usageMoves = d.moves; }
   else f = rebuildDepthCharts(f);
@@ -223,7 +244,34 @@ export function afterSeason(w: LeagueWorld, season: LeagueSeason, ruled: LeagueS
   // Each player's decision record takes the season's games; players who left the league leave it.
   const tendencies = recordsAfter(w.tendencies ?? {}, season.learned, world.franchise.players);
   // Only the newest seasons keep their full film (film.ts): a long league's save stays small.
-  return { ...world, tendencies, history: trimFilm([...w.history, { ...summary, moves: o.moves, ...(adapt ? { adapt } : {}) }], cfg.history.tapeSeasons) };
+  const next: LeagueWorld = { ...world, tendencies, history: trimFilm([...w.history, { ...summary, moves: o.moves, ...(adapt ? { adapt } : {}) }], cfg.history.tapeSeasons) };
+  // A league that has been measured is measured again every offseason, as it now stands (rosters, staffs, rules).
+  const mcfg = cfg.adjusted ?? (w.adjusted ? DEFAULT_ADJUSTED_CONFIG : undefined);
+  return mcfg ? measured(next, cfg, mcfg) : next;
+}
+
+/** The league's sim settings with its rulebook merged in: what its next games are played with. */
+export const ruledOf = (w: Pick<LeagueWorld, 'rules'>, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG): LeagueSimConfig =>
+  ({ ...cfg, game: { ...cfg.game, engine: deepMerge(cfg.game.engine as GameConfig, w.rules) as DeepPartial<GameConfig> } });
+
+/**
+ * Measuring the league as it stands for its coming season (src/league/adjusted/measure.ts), a step at a time: each
+ * `next()` runs one snap's replays and yields the share done; the return value is the world with the season's weights
+ * kept (`LeagueWorld.adjusted`). A season measured again under the same rules is measured on other games and added to
+ * what is there. For a screen that stays alive while it runs; `measured` runs it straight through.
+ */
+export function* measuring(w: LeagueWorld, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, mcfg: AdjustedConfig = DEFAULT_ADJUSTED_CONFIG): Generator<number, LeagueWorld, void> {
+  const ruled = ruledOf(w, cfg), year = w.franchise.clock.year, key = rulesKey(ruled.game, mcfg);
+  // Measured already this season under these rules: other games and seeds, added to what is there (a smaller error).
+  const had = w.adjusted?.seasons.find((s) => s.year === year && s.key === key);
+  const sums = yield* measureRun({ franchise: w.franchise, ruled, coaching: coachingOf(w), tendencies: w.tendencies }, year, mcfg, undefined, had ? had.rounds ?? 1 : 0);
+  return { ...w, adjusted: withSeason(w.adjusted, seasonOfSums(sums, year, key), mcfg.keepSeasons) };
+}
+
+/** The world with its coming season measured (`measuring`, run to the end). Overseer only: nothing a staff reads changes. */
+export function measured(w: LeagueWorld, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, mcfg: AdjustedConfig = DEFAULT_ADJUSTED_CONFIG): LeagueWorld {
+  const run = measuring(w, cfg, mcfg);
+  for (;;) { const r = run.next(); if (r.done) return r.value; }
 }
 
 export interface AfterSeasonOptions {

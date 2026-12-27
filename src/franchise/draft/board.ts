@@ -151,7 +151,9 @@ function choose(state: FranchiseState, d: DraftState, teamId: TeamId, taken: Rea
   const short = shortfalls(state, group, roster);
   const shortTotal = Object.values(short).reduce((a, b) => a + (b ?? 0), 0);
   const forced = mayForce && d.kind === 'full' && shortTotal > 0 && left <= shortTotal;
-  // His role is read on the same overall the board priced: the scouts' read plus the film's points for him.
+  // His role is read on the same overall the board priced: the scouts' read plus the film's points for him. The
+  // points are for his own position, and that is the only one read here (a board lists a man at his position, and
+  // the group is filtered to it).
   const current = (id: PlayerId, pos: Position): number => perceive(ctx, teamId, id, pos).current + pointsOf(d, teamId, id);
   let best: BoardChoice | null = null;
   for (const pos of POSITIONS) {

@@ -111,9 +111,10 @@ export function tradeFits(state: FranchiseState, sides: TradeSides, year: number
 /**
  * A team over the cap releases players until it isn't: never a pinned player or one its position can't spare
  * (roster minimums), backups before starters, the most room saved first. Returns the state with them off the
- * rosters (settle the move to charge dead money).
+ * rosters (settle the move to charge dead money). `worthTo`: each team's own worth for its men (`UsageConfig.oneWorth`),
+ * which then says who the starters are.
  */
-export function capCuts(state: FranchiseState, year: number, starters: Record<string, number>, cfg: ContractConfig = DEFAULT_CONTRACT_CONFIG, roster: RosterConfig = DEFAULT_ROSTER_CONFIG): FranchiseState {
+export function capCuts(state: FranchiseState, year: number, starters: Record<string, number>, cfg: ContractConfig = DEFAULT_CONTRACT_CONFIG, roster: RosterConfig = DEFAULT_ROSTER_CONFIG, worthTo?: (t: TeamId, p: Player) => number): FranchiseState {
   const pinned = new Set(Object.values(pinTable(state)).flat().map((p) => p.id));
   let s = state;
   for (const t of Object.keys(state.rosters).sort()) {
@@ -123,7 +124,9 @@ export function capCuts(state: FranchiseState, year: number, starters: Record<st
       const r = s.rosters[t]!, all = [...r.active, ...r.practice, ...r.reserve];
       const byPos = new Map<string, PlayerId[]>();
       for (const id of r.active) { const pos = s.players[id]!.position; byPos.set(pos, [...(byPos.get(pos) ?? []), id]); }
-      for (const ids of byPos.values()) ids.sort((a, b) => overall(s.players[b]!) - overall(s.players[a]!) || (a < b ? -1 : 1));
+      // Who starts: by overall, or (one worth, `worthTo`) by the team's own worth, as its depth chart ranks them.
+      const rank = (id: PlayerId): number => (worthTo ? worthTo(t, s.players[id]!) : overall(s.players[id]!));
+      for (const ids of byPos.values()) ids.sort((a, b) => rank(b) - rank(a) || (a < b ? -1 : 1));
       const starter = (id: PlayerId): boolean => { const p = s.players[id]!, list = byPos.get(p.position) ?? []; return list.indexOf(id) >= 0 && list.indexOf(id) < (starters[p.position] ?? 1); };
       const spare = (id: PlayerId): boolean => { const p = s.players[id]!; return !r.active.includes(id) || (byPos.get(p.position)?.length ?? 0) > (roster.positionMins[p.position] ?? 0); };
       const cands = all.filter((id) => !pinned.has(id) && spare(id) && cutSavings(s.players[id]!.contract, year) > 0);

@@ -306,11 +306,12 @@ export function freeAgency(state: FranchiseState, order: readonly TeamId[], cfg:
     }
   }
   // Practice squads: the best young (by room to grow) left.
-  const room = (id: PlayerId): number => { const p = s.players[id]!; return p.potential + overall(p); };
+  // One worth: his overall is the team's own worth for him.
+  const room = (t: TeamId, id: PlayerId): number => { const p = s.players[id]!; return p.potential + (usage?.worthTo ? usage.worthTo(t, p) : overall(p)); };
   for (const t of order) {
     const r = rosters[t]!, want = Math.min(F.practiceFill, R.practiceMax);
     while (r.practice.length < want && (!C || space[t]! >= C.practiceSalary)) {
-      const id = [...pool].filter((x) => s.players[x]!.experience <= 2).sort((a, b) => room(b) - room(a) || (a < b ? -1 : 1))[0];
+      const id = [...pool].filter((x) => s.players[x]!.experience <= 2).sort((a, b) => room(t, b) - room(t, a) || (a < b ? -1 : 1))[0];
       if (!id) break;
       sign(t, id, 'practice');
     }
