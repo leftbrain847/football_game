@@ -19,7 +19,18 @@ import type { LineCheckConfig } from './adapt/line';
 import type { LateConfig } from './adapt/late';
 import type { OneEpConfig } from './adapt/ep_table';
 
+/** One league switch for a group of Next gameplay features the game loop itself has to run (docs/decisions/next_gameplay.md). */
+export interface LoopFeatureConfig { enabled: boolean }
+/** Conditions (`next.wx`): every league game's sky on every snap, and both teams' stamina through it. Ships off (its switch-on is a re-pin PR). */
+export const DEFAULT_CONDITIONS_CONFIG: LoopFeatureConfig = { enabled: false };
+/** Kicking (`next.ki`): kickoff and punt returns played as snaps, and the late onside kick. Ships off (its switch-on is a re-pin PR). */
+export const DEFAULT_KICKING_CONFIG: LoopFeatureConfig = { enabled: false };
+
 export interface GameSimConfig {
+  /** Conditions in every league game (match.ts). Absent: `DEFAULT_CONDITIONS_CONFIG` (off as shipped). Also needs the engine's `next.wx.enabled`. */
+  conditions?: LoopFeatureConfig;
+  /** Returns as snaps and the onside kick in every league game (match.ts). Absent: `DEFAULT_KICKING_CONFIG` (off as shipped). Also needs `next.ki.enabled`. */
+  kicking?: LoopFeatureConfig;
   /** Reading the game in front of you (./adapt/ingame.ts, docs/decisions/in_game_reads.md). Absent: `DEFAULT_INGAME_CONFIG` (on as shipped since 2026-12-27; a season snapshot always writes it, store/season_log.ts `configOfSnapshot`). */
   ingame?: InGameConfig;
   /** The check at the line (./adapt/line.ts, docs/decisions/league_checks.md). Absent: `DEFAULT_LINE_CHECK_CONFIG` (off as shipped). */

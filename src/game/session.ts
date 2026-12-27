@@ -26,6 +26,7 @@ import {
   conversionCall,
   extraPoint,
   twoPointSetup,
+  tryMark,
   callDefense,
   callOffense,
   defenseLayer,
@@ -324,7 +325,8 @@ export type Lineups = readonly [TeamLineup, TeamLineup] | null;
  */
 export function nextPlay(g: GameState, base: GameConfig, yourCall: DefenseCall | null = null, lineups: Lineups = null, extra: readonly DeepPartial<LayeredConfig>[] = [], watch = false, ai: AiSnap = {}): NextPlay {
   const seed = playSeed(g);
-  const setup = playSetupOf(g.series, seed);
+  // A try is marked as one (the engine's `tryMark`: only with `next.du.ai` on), with its option's points.
+  const setup = { ...playSetupOf(g.series, seed), ...(g.try?.option && !g.try.option.kick ? tryMark(base, g.series.drive.yardsToGoal, g.try.option.points) : {}) };
   const offense = g.series.drive.offense;
   const call = offense === 1 && yourCall ? yourCall : (ai.defense ?? callDefense(setup, base, seed));
   // Watching (AI v AI on the game screen): your side is the AI's too, so no player control of the QB or carrier.

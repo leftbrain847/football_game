@@ -134,22 +134,30 @@ export function duBallMove(state: PlayState, move: DefMove, config: ResolvedConf
 }
 
 /** The play-the-ball timing (`defender.playBall`), 0–1; `null` too soon. (As `jumpQuality`, which lives above this file.) */
-function leadQuality(leadMs: number, config: ResolvedConfig): number | null {
+export function leadQuality(leadMs: number, config: ResolvedConfig): number | null {
   const p = config.defender.playBall;
   if (leadMs > p.windowMs) return null;
   return clamp(1 - Math.abs(leadMs - p.idealMs) / Math.max(1, p.idealMs, p.windowMs - p.idealMs), 0, 1);
+}
+
+/**
+ * What a chosen jump is worth at the catch to the man who made it `leadMs` before the ball got there: the one rule for
+ * a person's man and an engine-run one (`sim/next/du_ai.ts`).
+ */
+export function jumpBoost(me: Stone, how: 'pick' | 'swat', leadMs: number, config: ResolvedConfig): ContestBoost {
+  const J: DuJumpSpec = config.next.du.jump[how];
+  const q = leadQuality(leadMs, config);
+  if (q === null) return { id: me.id, bonus: -J.earlyPenalty, reachScale: 1, interceptChance: J.interceptChance === 0 ? 0 : null };
+  const base = config.resolution.interceptChance;
+  const interceptChance = J.interceptChance === 0 ? 0 : clamp(base + q * (J.interceptChance - base) + config.defender.playBall.perHands * ratingDelta(me, 'hands', config.ratings), 0, 1);
+  return { id: me.id, bonus: q * J.bonus, reachScale: 1 + q * J.reachScale, interceptChance };
 }
 
 /** His edge at the catch from a chosen jump; `undefined` when he didn't choose (the ordinary play on the ball stands). */
 export function duContestBoost(state: PlayState, me: Stone, config: ResolvedConfig): ContestBoost | undefined {
   const jump = state.human?.jump, ball = state.ball;
   if (!config.next.du.enabled || !jump?.how || ball.status !== 'inFlight' || jump.launchMs !== ball.launchMs) return undefined;
-  const J: DuJumpSpec = config.next.du.jump[jump.how];
-  const q = leadQuality(ball.arriveMs - jump.atMs, config);
-  if (q === null) return { id: me.id, bonus: -J.earlyPenalty, reachScale: 1, interceptChance: J.interceptChance === 0 ? 0 : null };
-  const base = config.resolution.interceptChance;
-  const interceptChance = J.interceptChance === 0 ? 0 : clamp(base + q * (J.interceptChance - base) + config.defender.playBall.perHands * ratingDelta(me, 'hands', config.ratings), 0, 1);
-  return { id: me.id, bonus: q * J.bonus, reachScale: 1 + q * J.reachScale, interceptChance };
+  return jumpBoost(me, jump.how, ball.arriveMs - jump.atMs, config);
 }
 
 /** Where he goes while launched or with his hands up; `null` = as he otherwise would. */

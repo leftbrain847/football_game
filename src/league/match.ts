@@ -58,13 +58,21 @@ import {
   houseRuling,
   ruledEvents,
   creditOf,
+  applyReturn,
+  drawer,
+  fieldPunt,
+  returnKick,
+  returnSetup,
+  type ReturnSpec,
 } from '../../engine/src';
 import { NO_TRACK, Tracker, endOf, trackCols } from './nfldata/tracking';
 import { CHART_SLOTS, emptyBox, kickersOf, lineupFor, matchLineups, tallyPlay, withoutPlayers, withPersonnel, withSubstitutes, withTendencies, type ChartSlot, type GameBox, type LineupPlayer, type TeamLineup } from '../franchise';
 import { ageOf } from '../franchise/player';
 import { deriveSeed } from '../franchise/seeds';
 import type { FranchiseState, PlayerId, TeamId } from '../franchise/types';
-import { DEFAULT_LEAGUE_SIM_CONFIG, type GameSimConfig, type RotationConfig } from './config';
+import { DEFAULT_CONDITIONS_CONFIG, DEFAULT_KICKING_CONFIG, DEFAULT_LEAGUE_SIM_CONFIG, type GameSimConfig, type RotationConfig } from './config';
+import { CLEAR_SKY, skyFor, skyLayers, type GameSky } from '../game/next/wx_weather';
+import { addWork, settle as settleStamina, staminaPool, tiredLayer, type StaminaGame, type WorkTally } from '../game/next/wx_stamina';
 import { contactsOf, injuryChance, injurySeverity, type Contact, type GameInjury } from './injury';
 import { callFlip, callFlipPrior, DEFAULT_FLIP_CONFIG, drawnStrength, flipKey, flipSituation, sideLeanLayer } from './adapt/flip';
 import { addSide, DEFAULT_SIDE_CONFIG, type SideFilm } from './adapt/side';
@@ -112,7 +120,20 @@ export interface GameResult {
    * summed EPA of the scrimmage snaps he made them on, hundredths). Added to his record (`LeagueWorld.tendencies`).
    */
   learned?: Record<PlayerId, Tendencies>;
+  /**
+   * With the league's Kicking on (`GameSimConfig.kicking`), by team (home, away): the kicks it ran back as snaps
+   * (`[returns, yards, touchdowns, fumbles lost]`, kickoffs and punts apart) and its onside kicks (`[tried, recovered]`).
+   */
+  kicking?: [KickingLine, KickingLine];
+  /** The game's sky (the league's Conditions on, `GameSimConfig.conditions`): one all game, from its seed. Absent: no weather was played. */
+  sky?: GameSky;
 }
+
+export interface KickingLine { kickoff: [number, number, number, number]; punt: [number, number, number, number]; onside: [number, number] }
+/** A return's play id in the log, by kind of kick: the ids the game screen's own returns go by (src/game/next/ki_return_game.ts `RETURN_PLAY_ID`). */
+export const LEAGUE_RETURN_ID = { punt: 'puntReturn', kickoff: 'kickReturn' } as const;
+/** Keeps the returned-or-not draw apart from the kickoff's own (as the game screen's `kickoffToReturn`). */
+const RETURN_DRAW_SALT = 0x5a17;
 
 /** Snaps, yards, successes, touchdowns, turnovers, EPA (summed, in hundredths of a point). */
 export type TapeLine = [number, number, number, number, number, number];
@@ -133,6 +154,8 @@ export interface Tape {
   defSits: Record<string, TapeLine>;
   /** Next-score samples by EP situation (`epKey`): `[snaps, points]`, what the league fits expected points on. */
   ep: EpModel;
+  /** With the league's Conditions on: every snap by the sky it was played under and what was called, `<sky>|run` or `<sky>|pass`. Nothing reads it yet but reports. */
+  skies?: Record<string, TapeLine>;
   /**
    * The same samples by the game they are about (`epRulesKey`, ./adapt/ep_table.ts), written only with one
    * expected-points source on: a season whose rules changed part-way keeps each part's film apart. The history drops it.
@@ -230,6 +253,11 @@ export function mergeTape(a: Tape, b: Tape): Tape {
     out.moves = m;
   }
   if (a.wp || b.wp) out.wp = mergeWpSamples(a.wp, b.wp);
+  if (a.skies || b.skies) {
+    const sk: Record<string, TapeLine> = { ...(a.skies ?? {}) };
+    for (const [key, l] of Object.entries(b.skies ?? {})) addTapeLine(sk, key, l);
+    out.skies = sk;
+  }
   if (a.sides || b.sides) {
     const sd: Record<TeamId, SideFilm> = { ...(a.sides ?? {}) };
     for (const [t, lines] of Object.entries(b.sides ?? {})) {
@@ -274,10 +302,11 @@ const unit = (seed: number, ...labels: (string | number)[]): number => deriveSee
  * Run one snap headless and collect every step's events for the box score, and its contacts (injury.ts). `inputs`: a
  * live snap's, in full; absent, the sim's (its call at tick 0, the snap at tick 1).
  */
-function snap(config: ResolvedConfig, setup: PlaySetup, playId: string, tracker?: Tracker, inputs?: readonly TimedInput[] | null, carrierId?: string, motions?: Motions): { state: PlayState; events: SimEvent[]; contacts: Contact[] } {
+function snap(config: ResolvedConfig, setup: PlaySetup, playId: string, tracker?: Tracker, inputs?: readonly TimedInput[] | null, carrierId?: string, motions?: Motions, work?: WorkTally | null): { state: PlayState; events: SimEvent[]; contacts: Contact[] } {
   const events: SimEvent[] = [], contacts: Contact[] = [];
   let prev: PlayState | null = null;
-  const look = (s: PlayState): void => { if (prev && s.events.length) contacts.push(...contactsOf(prev, s.events)); prev = s; tracker?.see(s); };
+  // `work`: each man's work this snap (stamina, src/game/next/wx_stamina.ts), measured tick by tick as the game screen measures it.
+  const look = (s: PlayState): void => { if (prev && s.events.length) contacts.push(...contactsOf(prev, s.events)); if (work && prev) addWork(work, prev, s, config); prev = s; tracker?.see(s); };
   const r = runPlay({ config, setup, inputs: inputs ? [...inputs] : simInputs(playId, carrierId, motions), inputsAt: (s) => { events.push(...s.events); look(s); return []; }, log: false });
   look(r.state);
   return { state: r.state, events: [...events, ...r.state.events], contacts };
@@ -531,6 +560,13 @@ export interface GameView {
   /** The game's own film so far, by the team with the ball (./adapt/ingame.ts): a frozen copy, as of this view. */
   film: Readonly<InGameFilm>;
   /**
+   * The game's sky when the run itself plays the conditions (`GameSimConfig.conditions`: the weather's layer and the tired
+   * men are on every snap already, so a screen must not add its own). Wind is in the home team's frame. Null: the run adds none.
+   */
+  sky: Readonly<GameSky> | null;
+  /** With the run's own stamina: each man's energy as of the last whistle (1 fresh; a man not here is fresh). Null: no stamina kept. */
+  energy: ReadonlyMap<string, number> | null;
+  /**
    * The checks at the line so far (./adapt/line.ts), by team (home, away): its snaps on which its staff read the look
    * the defense showed, and those it checked out of its call on. Null with the league's switch off, or no staffs.
    */
@@ -744,6 +780,23 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
   // What each staff's own film says, in the form the read uses (it does not change during a game): worked out when first read.
   const filmMemos: [FilmMemo | null, FilmMemo | null] = [null, null];
   const filmOf = (team: Team): FilmMemo => (filmMemos[team] ??= filmMemo(o.staffs![team].staff));
+  // Conditions (`next.wx`, docs/decisions/next_gameplay.md): with the league's switch on the run itself plays them, in
+  // every game: one sky from the game's seed (the one the game screen draws for this game) as a layer on every snap, and
+  // each man's energy kept from whistle to whistle, his tiredness a layer on the next snap he is in. Off: none of it.
+  const wxOn = (cfgSim.conditions ?? DEFAULT_CONDITIONS_CONFIG).enabled && cfg.next.wx.enabled;
+  const sky: GameSky | null = wxOn ? skyFor(true, seed, base) : null;
+  const staminaOn = wxOn && cfg.next.wx.stamina.on;
+  const pool = staminaPool();
+  // Whistles so far (the pool's own count of snaps) and drives begun, by team (a drive's first snap has `drive.plays` 0).
+  let whistles = 0, driveCount: [number, number] = [0, 0];
+  const staminaGame = (ck: GameClock, drives: [number, number], hurried: boolean): StaminaGame => ({ seed, series: { plays: whistles }, drives, clock: ck, hurried, anyHurry: true });
+  const skyOn = (offense: Team): DeepPartial<LayeredConfig>[] => (sky ? skyLayers(sky, offense, base) : []);
+  // The game as a kick sees it with each team kicking: under the sky (`qb.wind`, `qb.flight`: the engine's kicks and its
+  // kick-or-go chart read them), so a coach knows the wind in his face. No sky, or a clear one: the game itself.
+  const kickCfg: readonly [ResolvedConfig, ResolvedConfig] = sky && sky.sky !== 'clear' ? [resolveConfig(base, ...skyOn(0)), resolveConfig(base, ...skyOn(1))] : [cfg, cfg];
+  // Returns and the onside kick (`next.ki`): the league's switch over the feature's.
+  const kiOn = (cfgSim.kicking ?? DEFAULT_KICKING_CONFIG).enabled && cfg.next.ki.enabled;
+  const kicking: [KickingLine, KickingLine] | null = kiOn ? [{ kickoff: [0, 0, 0, 0], punt: [0, 0, 0, 0], onside: [0, 0] }, { kickoff: [0, 0, 0, 0], punt: [0, 0, 0, 0], onside: [0, 0] }] : null;
   // The check at the line (./adapt/line.ts) and the end of a half (./adapt/late.ts), docs/decisions/league_checks.md:
   // each the league's own switch, off as shipped, then the engine's (`next.ao.enabled`: Smarter offense, as the in-game
   // read's offense side). A check is valued by a staff's film, so a league with no staffs has none; the clock is the
@@ -760,7 +813,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
   // The play log: written only when asked (it adds nothing to the game itself).
   const logW = o.log ? new LogWriter() : null;
   const tag = typeof o.log === 'object' ? o.log : {};
-  if (logW) logW.game({ seed, home, away, ...(tag.season !== undefined ? { season: tag.season } : {}), ...(tag.week !== undefined ? { week: tag.week } : {}), engine: [cfgSim.engine, o.engine ?? {}, ...(epLayer ? [epLayer] : [])], ...(o.staffs ? { familiarity: fam } : {}), ...(adOn || aoOn ? { ingame: { ...IG } } : {}), ...(checksOn ? { lineCheck: { ...LC, from: [...LC.from], to: [...LC.to] } } : {}), ...(lateOn ? { late: { ...LATE, playFirst: { ...LATE.playFirst } } } : {}), schema: PLAY_LOG.schema, engineVersion: PLAY_LOG.engineVersion });
+  if (logW) logW.game({ seed, home, away, ...(tag.season !== undefined ? { season: tag.season } : {}), ...(tag.week !== undefined ? { week: tag.week } : {}), engine: [cfgSim.engine, o.engine ?? {}, ...(epLayer ? [epLayer] : [])], ...(o.staffs ? { familiarity: fam } : {}), ...(adOn || aoOn ? { ingame: { ...IG } } : {}), ...(sky ? { sky } : {}), ...(checksOn ? { lineCheck: { ...LC, from: [...LC.from], to: [...LC.to] } } : {}), ...(lateOn ? { late: { ...LATE, playFirst: { ...LATE.playFirst } } } : {}), schema: PLAY_LOG.schema, engineVersion: PLAY_LOG.engineVersion });
   /** One row of the log: the snap's inputs as built here (live ones as input rows), and what came of it. */
   const logRow = (r: { n: number; kind: number; offense: Team; raw: PlaySetup; layerSeed: number; playId: string; entry: BookEntry | null; dcall: DefenseCall; famV: number; extra?: string | null; onField: Record<string, LineupPlayer>; outcome: number; yards: number; epa: number; play: PlayState; events: readonly SimEvent[]; counted?: readonly SimEvent[]; tracker?: Tracker; inputs?: readonly TimedInput[] | null }): void => {
     if (!logW) return;
@@ -965,9 +1018,10 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
   /** The team's own fourth-down call as the game stands (its staff's chooser, else the engine's chart): pure. */
   const ownFourth = (sr: SeriesState, ck: GameClock, offense: Team, s: number): { call: FourthDownCall; staff: ReturnType<typeof callFourth> | null } => {
     const ctx = callContext(ck, cfg);
-    if (!o.staffs) return { call: fourthDownCall(sr, cfg, ctx, {}, plans[offense]?.risk ?? 1), staff: null };
+    // Under the sky (`kickCfg`): the field goal's chance is the one the kick itself will have.
+    if (!o.staffs) return { call: fourthDownCall(sr, kickCfg[offense], ctx, {}, plans[offense]?.risk ?? 1), staff: null };
     const t = ck.timeouts, wctx = o.wp ? { model: o.wp, ep, timeouts: [t[offense], t[offense === 0 ? 1 : 0]] as const } : undefined;
-    const f = callFourth(o.staffs[offense].staff, sr, cfg, ctx, s, DEFAULT_CALLER_CONFIG, DEFAULT_DECISIONS_CONFIG, wctx, oneEp ? { ep, ecfg } : undefined);
+    const f = callFourth(o.staffs[offense].staff, sr, kickCfg[offense], ctx, s, DEFAULT_CALLER_CONFIG, DEFAULT_DECISIONS_CONFIG, wctx, oneEp ? { ep, ecfg } : undefined);
     return { call: f.call, staff: f };
   };
   const plan = (ov: SnapOverride | undefined) => {
@@ -1028,7 +1082,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
     // With a timeout and the seconds for one more play and then the kick (`LateConfig.playFirst`), it plays first: the
     // drill's timeout stops the clock after it, and the kick comes then. The engine's rule alone kicks at once.
     const playFirst = !!lv && latePlaysFirst(lv, sr.drive.down >= cfg.sport.series.downsPerSeries, LATE, AO);
-    if (lv && call === 'go' && lateKick(lv, cfg, kick[offense].kicker, AO)) {
+    if (lv && call === 'go' && lateKick(lv, kickCfg[offense], kick[offense].kicker, AO)) {
       if (!playFirst) { call = 'fieldGoal'; fourthKey = null; wpf = null; }
       // A play to get closer, not the half's last: the drill's play, not the last play's deep shot.
       else if (mode === 'lastPlay') mode = 'twoMinute';
@@ -1048,6 +1102,9 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
     // The override's own layers (a live snap's), after everything the sim puts on it.
     const own = ov?.layers?.length ? ov.layers : [];
     if (own.length) used.push('layers');
+    // The sky over this snap (the wind turns round with the ball), after the calls' own layers and before an override.
+    const wxL = skyOn(offense);
+    let lined: DeepPartial<LayeredConfig>[] = [];
     // Each unit reads what the other has called in this game (./adapt/ingame.ts), unless its call is not its own: an
     // offense whose play a person picked, or the screen picked for it (`theirPlay`: the screen's own Smarter offense),
     // and a defense whose call a person made, or that faces a person's snap (his play, his inputs or layers, or
@@ -1126,7 +1183,11 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
         latKey = decisionKey(LATERAL_DECISION, lat.sit, lat.option);
         if (lat.rate !== cfg.yac.lateral.aiChancePerTick) latLayer = { yac: { lateral: { aiChancePerTick: lat.rate } } };
       }
-      const layersOf = (call: typeof pcall, fam: DeepPartial<GameConfig>): ResolvedConfig => resolveConfig(base, call.layer, defenseLayer(dcall), fam, ...(latLayer ? [latLayer] : []), ...(flipLayer ? [flipLayer] : []), ...(leanLayer ? [leanLayer] : []), ...(designLayer ? [designLayer] : []), ...own);
+      // The sky goes on after the calls' own layers (`lined`: all of them but an override's, for the tired men's layer below).
+      const layersOf = (call: typeof pcall, fam: DeepPartial<GameConfig>): ResolvedConfig => {
+        lined = [call.layer, defenseLayer(dcall), fam, ...(latLayer ? [latLayer] : []), ...(flipLayer ? [flipLayer] : []), ...(leanLayer ? [leanLayer] : []), ...(designLayer ? [designLayer] : []), ...wxL];
+        return resolveConfig(base, ...lined, ...own);
+      };
       pc = layersOf(pcall, famL);
       // The check at the line (./adapt/line.ts): its own call (no override speaks for it), on a snap nobody plays, with the defense lined up. It
       // reads where the men stand (`shown`), never `dcall`. Not while it runs the clock out (as the engine's check).
@@ -1183,11 +1244,22 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
       if (mine?.play !== undefined) { playId = mine.play; used.push('play'); }
       // No staff, no film: the engine's caller flips at the prior (a play the player picked keeps his side).
       else flipLayer = callFlipPrior(s, flipCfg);
-      pc = resolveConfig(base, defenseLayer(dcall), ...(flipLayer ? [flipLayer] : []), ...own);
+      lined = [defenseLayer(dcall), ...(flipLayer ? [flipLayer] : []), ...wxL];
+      pc = resolveConfig(base, ...lined, ...own);
+    }
+    let p = personnelNow ?? personnelOf(pc, raw, offense, s);
+    // Stamina: the men on this snap who are tired, as a layer after the sky and before an override's. Reading the pool
+    // changes nothing (a peek sees what the step will); the snap's work comes off at its whistle (`body`).
+    const drives: [number, number] = [driveCount[0], driveCount[1]];
+    if (sr.drive.plays === 0) drives[offense]++;
+    const sg = staminaGame(ck, drives, hurry);
+    const tired = staminaOn ? tiredLayer(pool, { offense, config: pc, onField: p.onField }, sg) : null;
+    if (tired) {
+      pc = resolveConfig(base, ...lined, tired, ...own);
+      p = personnelOf(pc, raw, offense, s);
     }
     // The row's extra layers as JSON text, taken now: a layer object changed while a live step waits can't change the row.
-    const extra = latLayer || flipLayer || leanLayer || designLayer || own.length ? JSON.stringify([...(latLayer ? [latLayer] : []), ...(flipLayer ? [flipLayer] : []), ...(leanLayer ? [leanLayer] : []), ...(designLayer ? [designLayer] : []), ...own]) : null;
-    const p = personnelNow ?? personnelOf(pc, raw, offense, s);
+    const extra = latLayer || flipLayer || leanLayer || designLayer || wxL.length || tired || own.length ? JSON.stringify([...(latLayer ? [latLayer] : []), ...(flipLayer ? [flipLayer] : []), ...(leanLayer ? [leanLayer] : []), ...(designLayer ? [designLayer] : []), ...wxL, ...(tired ? [tired] : []), ...own]) : null;
     // The AI offense's audibles at the line (adaptive staffs only; a side the player calls never audibles): what it sees is the defense's call.
     let audible: Audible | null = null;
     const acfg = cfgSim.audible ?? DEFAULT_AUDIBLE_CONFIG;
@@ -1211,7 +1283,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
       );
     }
     const snapNow: PreparedSnap = { kind: 'scrimmage', n: n1, offense, config: pc, setup: p.setup, playId, defense: dcall, onField: p.onField, inputs: audible ? audibledInputs(simInputs(playId, audible.carrierId ?? carrierIdOf(entry?.program), motionsOf(entry?.program)), audible) : simInputs(playId, carrierIdOf(entry?.program), motionsOf(entry?.program)) };
-    return { ...head, kind: 'snap' as const, offense, fourth, raw, dcall, pc, playId, entry, pkgNote, latKey, flipK, side, designId, extra, personnel: p, snap: snapNow, audible, read, defTeam, line, clockPicked };
+    return { ...head, kind: 'snap' as const, offense, fourth, raw, dcall, pc, playId, entry, pkgNote, latKey, flipK, side, designId, extra, personnel: p, snap: snapNow, audible, read, defTeam, line, clockPicked, drives, sg };
   };
 
   const peek = (ov?: SnapOverride): PeekedStep | null => {
@@ -1245,20 +1317,30 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
     if (P.kind === 'kick') {
       const call = P.call;
       {
-        const own = ov?.team === offense && ov.kick?.length ? ov.kick : [], kcfg = own.length ? resolveConfig(base, ...own) : cfg;
-        if (own.length) used.add('kick');
-        const k = call === 'punt' ? punt(series, kcfg, s * 17, kick[offense].punter) : fieldGoal(series, kcfg, s * 17, kick[offense].kicker);
+        // The sky is over a kick too (`qb.wind`, `qb.flight`: the engine's kicks read them), then your press.
+        const press = ov?.team === offense && ov.kick?.length ? ov.kick : [], own = [...skyOn(offense), ...press], kcfg = press.length ? resolveConfig(base, ...own) : kickCfg[offense];
+        if (press.length) used.add('kick');
+        let k: { series: SeriesState; kick: KickResult };
+        // A punt that is run back (the engine's own punt, the same ones: `fieldPunt`) is two rows with the league's Kicking
+        // on: the punt, stopped where it is fielded, then the return, played.
+        const f = kiOn && call === 'punt' ? fieldPunt(series, kcfg, s * 17, kick[offense].punter) : null;
+        if (f && f.outcome === 'return') {
+          const fielded: DeepPartial<LayeredConfig>[] = [...own, { next: { ki: { returns: { fielded: true } } } }];
+          logKick(n, 'punt', series, s * 17, kickMen[offense]!.punter, punt(series, resolveConfig(base, ...fielded), s * 17, kick[offense].punter), fielded);
+          // The return's own seed is a whole number; a punt struck by hand comes down where it was aimed, seen from the other end.
+          const width = kcfg.sport.field.widthYds, struck = press.length ? punt(series, kcfg, s * 17, kick[offense].punter).struck : undefined;
+          const spec: ReturnSpec = { ...f.spec, seed: (s * 17) >>> 0, ...(struck ? { catchX: width - Math.max(1, Math.min(width - 1, struck.landX)) } : {}) };
+          k = playReturn(series, { ...f.kick, returnYds: 0, returnTd: false, points: 0, scoredBy: null }, spec, own);
+        } else {
+          k = call === 'punt' ? punt(series, kcfg, s * 17, kick[offense].punter) : fieldGoal(series, kcfg, s * 17, kick[offense].kicker);
+          logKick(n, call, series, s * 17, call === 'punt' ? kickMen[offense]!.punter : kickMen[offense]!.kicker, k, own);
+        }
         if (fourthKey) {
           const d = series.drive, e = kickEpa(ep, d, offense, k, ecfg);
           addTapeLine((tape.decisions ??= {}), fourthKey, [1, 0, k.kick.good ? 1 : 0, 0, 0, tapeEpa(e)]);
         }
-        logKick(n, call, series, s * 17, call === 'punt' ? kickMen[offense]!.punter : kickMen[offense]!.kicker, k, own);
         step(k.series, clockEventOfKick(k.kick, cfg));
-        if (k.kick.good && call === 'fieldGoal' && !over()) {
-          const ko = kickoff(series, cfg, s * 31);
-          logKick(n, 'kickoff', series, s * 31, undefined, ko);
-          step(ko.series, clockEventOfKick(ko.kick, cfg));
-        }
+        if (k.kick.good && call === 'fieldGoal' && !over()) kickOff(s * 31);
         filmWp();
         done = over() || n >= cfgSim.maxPlays;
         return stepped(rows0);
@@ -1280,7 +1362,11 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
     const carrierId = carrierIdOf(entry?.program);
     const inputs = liveInputs(P.audible ? withAudible(given?.length ? given : ov?.inputs, P.snap.inputs, P.audible) : given?.length ? given : ov?.inputs, playId, carrierId, lineCheck(entry?.program, playId, pc, setup, carrierId), motionsOf(entry?.program));
     const tracker = logW ? new Tracker() : undefined;
-    const { state: play, events, contacts } = snap(pc, setup, playId, tracker, inputs, carrierId, motionsOf(entry?.program));
+    const work: WorkTally | null = staminaOn ? {} : null;
+    const { state: play, events, contacts } = snap(pc, setup, playId, tracker, inputs, carrierId, motionsOf(entry?.program), work);
+    // The whistle: the gap before this snap is given back to everyone, then its work comes off the men who did it.
+    if (work) { settleStamina(pool, work, { offense, config: pc, onField }, P.sg); whistles++; }
+    driveCount = P.drives;
     countSnaps(onField);
     contactRolls(contacts, onField, offense, n, 'play');
     plays++;
@@ -1311,6 +1397,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
       if (ownPick) addTapeLine(tape.sits, `${playId}@${sk}`, line);
       addTapeLine(tape.defSits, `${dk}@${sk}`, line);
       if (ownPick) addTapeLine((tape.teams[team] ??= {}), playId, line);
+      if (sky) addTapeLine((tape.skies ??= {}), `${sky.sky}|${play.call.type === 'run' ? 'run' : 'pass'}`, line);
       if (o.staffs) {
         const dec = (tape.decisions ??= {});
         if (fourthKey) addTapeLine(dec, fourthKey, line);
@@ -1360,7 +1447,9 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
       const opt = xfl ? tryOptions(cfg)[typeof forced === 'number' ? forced : staffTry ? staffTry.index : xflTryCall(series, cfg, callContext(clock, cfg))] : undefined;
       if (opt || (forced !== undefined ? forced === 'two' : staffTry ? staffTry.option === 'two' : conversionCall(series, cfg, callContext(clock, cfg)) === 'two')) {
         const raw2 = twoPointSetup(series, cfg, s * 19, opt?.yardsToGoal);
-        let cfg2: ResolvedConfig, id2: string, d2c: DefenseCall, e2: BookEntry | null = null;
+        let cfg2: ResolvedConfig, id2: string, d2c: DefenseCall, e2: BookEntry | null = null, l2: DeepPartial<LayeredConfig>[];
+        // The try is played under the same sky, by the men as tired as the touchdown left them.
+        const wx2 = skyOn(scorer);
         if (o.staffs) {
           const sit2 = { down: 1, distance: raw2.yardsToGoal ?? 2, yardsToGoal: raw2.yardsToGoal ?? 2 };
           // The try's call has its own situation (scored in points, not by a down).
@@ -1368,23 +1457,31 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
           if (mineT?.tryPlay !== undefined) { call = programCall(o.staffs[scorer].staff, mineT.tryPlay, s * 29); used.add('tryPlay'); }
           let d2 = callCounter(o.staffs[scorer === 0 ? 1 : 0].staff, sit2, base, call.layer, o.staffs[scorer === 0 ? 1 : 0].opponentMix, s * 23, DEFAULT_CALLER_CONFIG, counters[scorer === 0 ? 1 : 0], TRY_SITUATION);
           if (theirsT?.tryDefense) { d2 = theirsT.tryDefense; used.add('tryDefense'); }
-          cfg2 = resolveConfig(base, call.layer, defenseLayer(d2), familiarityLayer(o.staffs[scorer === 0 ? 1 : 0].staff, call.entry.program.id, teams, base, fam));
+          l2 = [call.layer, defenseLayer(d2), familiarityLayer(o.staffs[scorer === 0 ? 1 : 0].staff, call.entry.program.id, teams, base, fam)];
+          cfg2 = resolveConfig(base, ...l2, ...wx2);
           id2 = call.entry.program.id;
           d2c = d2;
           e2 = call.entry;
         } else {
           d2c = callDefense(raw2, base, s * 23);
           if (theirsT?.tryDefense) { d2c = theirsT.tryDefense; used.add('tryDefense'); }
-          cfg2 = resolveConfig(base, defenseLayer(d2c));
+          l2 = [defenseLayer(d2c)];
+          cfg2 = resolveConfig(base, ...l2, ...wx2);
           id2 = callOffense(raw2, base, s * 29);
           if (mineT?.tryPlay !== undefined) { id2 = mineT.tryPlay; used.add('tryPlay'); }
         }
-        const p2 = personnel(cfg2, raw2, scorer, s * 37);
+        let p2 = personnel(cfg2, raw2, scorer, s * 37);
+        const sg2 = staminaGame(clock, driveCount, false);
+        const tired2 = staminaOn ? tiredLayer(pool, { offense: scorer, config: cfg2, onField: p2.onField }, sg2) : null;
+        if (tired2) { cfg2 = resolveConfig(base, ...l2, ...wx2, tired2); p2 = personnel(cfg2, raw2, scorer, s * 37); }
+        const extra2 = wx2.length || tired2 ? JSON.stringify([...wx2, ...(tired2 ? [tired2] : [])]) : null;
+        const work2: WorkTally | null = staminaOn ? {} : null;
         const given2 = yield { kind: 'twoPoint', n, offense: scorer, config: cfg2, setup: p2.setup, playId: id2, defense: d2c, onField: p2.onField, inputs: simInputs(id2, carrierIdOf(e2?.program), motionsOf(e2?.program)) };
         if (!given2?.length && ov?.tryInputs?.length) used.add('tryInputs');
         const carrier2 = carrierIdOf(e2?.program);
         const inputs2 = liveInputs(given2?.length ? given2 : ov?.tryInputs, id2, carrier2, lineCheck(e2?.program, id2, cfg2, p2.setup, carrier2), motionsOf(e2?.program));
-        const t = snap(cfg2, p2.setup, id2, undefined, inputs2, carrier2, motionsOf(e2?.program));
+        const t = snap(cfg2, p2.setup, id2, undefined, inputs2, carrier2, motionsOf(e2?.program), work2);
+        if (work2) { settleStamina(pool, work2, { offense: scorer, config: cfg2, onField: p2.onField }, sg2); whistles++; }
         countSnaps(p2.onField);
         contactRolls(t.contacts, p2.onField, scorer, n, 'two');
         // House rules rule on the try's snap too, at its own spot.
@@ -1395,26 +1492,86 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
           addTapeLine(tape.sits, `${id2}@${TRY_SITUATION}`, pts);
           addTapeLine(tape.defSits, `${callKey(d2c)}@${TRY_SITUATION}`, pts);
         }
-        if (logW) logRow({ n, kind: 1, offense: scorer, raw: raw2, layerSeed: e2 ? ((s * 29) ^ 0x2545f491) >>> 0 : 0, playId: id2, entry: e2, dcall: d2c, famV: famOf(o.staffs?.[scorer === 0 ? 1 : 0].staff, id2), onField: p2.onField, outcome: r2.kick.good ? 2 : 0, yards: t.state.result?.yards ?? 0, epa: 0, play: t.state, events: t.events, inputs: inputs2 });
+        if (logW) logRow({ n, kind: 1, offense: scorer, raw: raw2, layerSeed: e2 ? ((s * 29) ^ 0x2545f491) >>> 0 : 0, playId: id2, entry: e2, dcall: d2c, famV: famOf(o.staffs?.[scorer === 0 ? 1 : 0].staff, id2), extra: extra2, onField: p2.onField, outcome: r2.kick.good ? 2 : 0, yards: t.state.result?.yards ?? 0, epa: 0, play: t.state, events: t.events, inputs: inputs2 });
         step(r2.series, clockEventOfKick(r2.kick, cfg));
       } else {
-        const own = mineT?.kick?.length ? mineT.kick : [];
-        if (own.length) used.add('kick');
-        const x = extraPoint(series, own.length ? resolveConfig(base, ...own) : cfg, s * 19, kick[scorer].kicker);
+        const press = mineT?.kick?.length ? mineT.kick : [], own = [...skyOn(scorer), ...press];
+        if (press.length) used.add('kick');
+        const x = extraPoint(series, press.length ? resolveConfig(base, ...own) : kickCfg[scorer], s * 19, kick[scorer].kicker);
         if (tryKey) addTapeLine((tape.decisions ??= {}), tryKey, [1, 0, x.kick.good ? 1 : 0, 0, 0, tapeEpa(x.kick.points)]);
         logKick(n, 'extraPoint', series, s * 19, kickMen[scorer]!.kicker, x, own);
         step(x.series, clockEventOfKick(x.kick, cfg));
       }
     }
-    if ((out === 'touchdown' || out === 'safety') && !over()) {
-      const ko = kickoff(series, cfg, s * 31);
-      logKick(n, 'kickoff', series, s * 31, undefined, ko);
-      step(ko.series, clockEventOfKick(ko.kick, cfg));
-    }
+    if ((out === 'touchdown' || out === 'safety') && !over()) kickOff(s * 31);
     filmWp();
     done = over() || n >= cfgSim.maxPlays;
     return stepped(rows0);
   }
+
+  /**
+   * A kick that is run back, played (`next.ki`, engine/src/sim/next/ki_return.ts): the return is its own snap, the
+   * receiving team's returner and blockers against the kicking team's cover men, all the engine's AI. `before`: the
+   * series the kick was made from; `kicked`: the kick so far (no return yet). The snap is logged as a row of its own (a
+   * scrimmage-kind row whose play id is `LEAGUE_RETURN_ID`), under the sky and the tired men like any other, so it
+   * replays; its contacts roll for injuries. It is no scrimmage snap: not in the box, the tape, the calls or `snaps`.
+   */
+  const playReturn = (before: SeriesState, kicked: KickResult, spec: ReturnSpec, under: readonly DeepPartial<LayeredConfig>[] = []): { series: SeriesState; kick: KickResult } => {
+    const receiver: Team = kicked.team === 0 ? 1 : 0, id = LEAGUE_RETURN_ID[spec.kind];
+    const ucfg = under.length ? resolveConfig(base, ...under) : cfg;
+    const r = returnSetup(spec, ucfg)!;
+    // No line to gain on a return.
+    const raw: PlaySetup = { ...r.setup, distance: spec.catchYardsToGoal };
+    const dcall = callDefense(raw, base, spec.seed * 7);
+    const ls: DeepPartial<LayeredConfig>[] = [...under, ...skyOn(receiver), r.layer];
+    let pcR = resolveConfig(base, defenseLayer(dcall), ...ls), pR = personnel(pcR, raw, receiver, spec.seed);
+    // Fielding it begins the receivers' possession: a new drive for the pool's rest.
+    const drives: [number, number] = [driveCount[0], driveCount[1]];
+    drives[receiver]++;
+    const sg = staminaGame(clock, drives, false);
+    const tired = staminaOn ? tiredLayer(pool, { offense: receiver, config: pcR, onField: pR.onField }, sg) : null;
+    if (tired) { ls.push(tired); pcR = resolveConfig(base, defenseLayer(dcall), ...ls); pR = personnel(pcR, raw, receiver, spec.seed); }
+    const work: WorkTally | null = staminaOn ? {} : null;
+    const t = snap(pcR, pR.setup, id, undefined, null, undefined, undefined, work);
+    if (work) { settleStamina(pool, work, { offense: receiver, config: pcR, onField: pR.onField }, sg); whistles++; }
+    driveCount = drives;
+    contactRolls(t.contacts, pR.onField, receiver, n, 'return');
+    const out = applyReturn(before, t.state, kicked, ucfg);
+    const lost = t.state.result?.kind === 'fumbleLost', line = kicking![receiver][spec.kind];
+    line[0]++; line[1] += Math.round(out.kick.returnYds); if (out.kick.returnTd) line[2]++; if (lost) line[3]++;
+    if (logW) logRow({ n, kind: 0, offense: receiver, raw, layerSeed: 0, playId: id, entry: null, dcall, famV: -1, extra: JSON.stringify(ls), onField: pR.onField, outcome: outcomeCode(out.kick.returnTd ? 'touchdown' : lost ? 'fumbleLost' : 'continue'), yards: out.kick.returnYds, epa: 0, play: t.state, events: t.events });
+    return out;
+  };
+  /**
+   * The kickoff after a score. With the league's Kicking on: a team trailing late goes onside by the engine's rule
+   * (`next.ki.onsideKick`), and `kickoffs.returnChance` of the rest are run back as a snap; the others, and every kickoff
+   * with it off, are the engine's own (`kickoff`).
+   */
+  const kickOff = (ks: number): void => {
+    const receiver = series.drive.offense, kicker: Team = receiver === 0 ? 1 : 0;
+    if (kiOn) {
+      const O = cfg.next.ki.onsideKick, behind = series.score[receiver] - series.score[kicker];
+      if (behind > 0 && behind <= O.aiTrailingBy && clock.quarter === cfg.clock.quarters && clock.secondsLeft <= O.aiSeconds) {
+        const under: DeepPartial<LayeredConfig>[] = [{ next: { ki: { onside: true } } }];
+        const ko = kickoff(series, resolveConfig(base, ...under), ks);
+        kicking![kicker].onside[0]++;
+        if (ko.kick.good) kicking![kicker].onside[1]++;
+        logKick(n, 'kickoff', series, ks, undefined, ko, under);
+        // No time comes off for it (as on the game screen).
+        step(ko.series, { playSeconds: 0, stop: 'untimed' });
+        return;
+      }
+      if (drawer((ks ^ RETURN_DRAW_SALT) >>> 0)() < cfg.next.ki.kickoffs.returnChance) {
+        const { spec, kick: kicked } = returnKick(series, cfg, ks >>> 0);
+        const out = playReturn(series, kicked, spec);
+        step(out.series, clockEventOfKick(out.kick, cfg));
+        return;
+      }
+    }
+    const ko = kickoff(series, cfg, ks);
+    logKick(n, 'kickoff', series, ks, undefined, ko);
+    step(ko.series, clockEventOfKick(ko.kick, cfg));
+  };
 
   let result: GameResult | null = null;
   const finish = (): GameResult => {
@@ -1431,14 +1588,14 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
     const winner = clock.winner === null ? null : clock.winner === 0 ? home : away;
     // The log keeps the final score with the game (a season read from the log alone has its results).
     if (logW) logW.wh.games[0]!.final = [score[0], score[1]];
-    return (result = { home, away, score, winner, overtime: clock.overtime !== null, plays, box, calls, tape, injuries, snaps, ...(logW ? { log: logW.wh } : {}), ...(learned ? { learned } : {}) });
+    return (result = { home, away, score, winner, overtime: clock.overtime !== null, plays, box, calls, tape, injuries, snaps, ...(logW ? { log: logW.wh } : {}), ...(learned ? { learned } : {}), ...(kicking ? { kicking } : {}), ...(sky ? { sky } : {}) });
   };
 
   return {
     view: (): GameView => Object.freeze({
       home, away, n, done, series, clock, score: Object.freeze([series.score[0], series.score[1]] as const), plays, box, injuries: Object.freeze([...injuries]), lineups: Object.freeze([lineups[0], lineups[1]] as const),
       resting: Object.freeze([resting[0], resting[1]] as const), log: logW ? logW.wh : null, base, config: cfg, staffs: o.staffs ?? null,
-      reads: reads ? frozenCopy(reads) : null, film: frozenCopy(film), checks: lineCounts ? frozenCopy(lineCounts) : null, clockPicks: clockPicks ? frozenCopy(clockPicks) : null, snap: snapNote,
+      reads: reads ? frozenCopy(reads) : null, film: frozenCopy(film), checks: lineCounts ? frozenCopy(lineCounts) : null, clockPicks: clockPicks ? frozenCopy(clockPicks) : null, sky, energy: staminaOn ? new Map(pool.energy) : null, snap: snapNote,
     }),
     step: (ov?: SnapOverride): StepResult => {
       const g = live(ov);

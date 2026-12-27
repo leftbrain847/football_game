@@ -18,6 +18,7 @@
  * The screen's league glue lives here, so the tests drive what the screen calls. Pure: no DOM, no clock.
  */
 import { applyPlay, SERIES_OUTCOMES, type DeepPartial, type DefenseCall, type GameClock, type KickResult, type LayeredConfig, type PlayDef, type PlayerInput, type PlayState, type SeriesOutcome, type SeriesState, type SimEvent, type StruckPunt, type Team } from '../../engine/src';
+import type { GameSky } from './next/wx_weather';
 import type { LineupPlayer, TeamLineup } from '../franchise';
 import type { PlayerId } from '../franchise/types';
 import type { GameResult, GameRun, GameView, PeekedStep, PreparedSnap, SnapOverride, StepResult, TimedInput } from '../league/match';
@@ -236,6 +237,13 @@ export class LeagueGame {
   /** The run's own seed (its play log's game row). */
   readonly seed: number;
   /**
+   * The run plays the conditions itself (the league's switch, `GameSimConfig.conditions`): its sky and its tired men are on
+   * every snap already, so `conditions` is never asked (one source: nothing is applied twice). `sky`: that sky as the
+   * screen sees it (wind in your frame), or null.
+   */
+  readonly ownConditions: boolean;
+  readonly sky: GameSky | null;
+  /**
    * Their play on a snap you defend, picked by the game screen instead of their staff (Smarter offense,
    * src/game/next/ao_calls.ts), from the game before the snap; null keeps their staff's. It is asked before your call
    * is put on the snap, and never told it. Absent (the default): their staff's, as in the sim.
@@ -264,6 +272,8 @@ export class LeagueGame {
     if (!v.log) throw new Error('a league game on the screen needs its play log (PlayGameOptions.log)');
     this.who = playersOf(v.lineups);
     this.seed = v.log.games[0]?.seed ?? 0;
+    this.ownConditions = v.sky !== null;
+    this.sky = v.sky ? (seat === 0 ? v.sky : { ...v.sky, towardDeg: (v.sky.towardDeg + 180) % 360 }) : null;
     this.drives[this.side(v.series.drive.offense)] = 1;
   }
 
@@ -403,7 +413,7 @@ export class LeagueGame {
       if (to && !isRefused(to) && to.kind === 'snap') { ov.theirPlay = look.play!; called = to; checked = true; }
     }
     const playId = called.snap.playId, type = called.snap.config.plays.entries.find((p) => p.id === playId)?.type;
-    const layers = [...(offense ? [YOU_PLAY, ...flipLayers(!!you.flip)] : []), ...layersFor(type, offense ? 'offense' : 'defense'), ...(this.conditions?.(offense ? 'offense' : 'defense', called) ?? []), ...(offense ? [] : this.theirLayers?.(called.snap) ?? []), ...(offense ? (you.last ?? []) : [])].filter((l) => Object.keys(l).length > 0);
+    const layers = [...(offense ? [YOU_PLAY, ...flipLayers(!!you.flip)] : []), ...layersFor(type, offense ? 'offense' : 'defense'), ...(this.ownConditions ? [] : this.conditions?.(offense ? 'offense' : 'defense', called) ?? []), ...(offense ? [] : this.theirLayers?.(called.snap) ?? []), ...(offense ? (you.last ?? []) : [])].filter((l) => Object.keys(l).length > 0);
     if (layers.length) ov.layers = layers;
     const p = layers.length ? this.tryPeek(ov) : called;
     if (!p || isRefused(p) || p.kind !== 'snap') return p;

@@ -71,12 +71,17 @@ export const DECISIONS = {
    * `holdMs` late, and a man defender on him may bite and stumble). One a play.
    */
   release: ['stem', 'stutter'],
+  /**
+   * An engine-run defender near a thrown ball (`next.du.ai`, sim/next/du_ai.ts): `play` it as he always did, go up for
+   * the `pick`, or `swat` it down (the person's own jumps, `next.du.jump`). One a throw. Defensive.
+   */
+  ballPlay: ['play', 'pick', 'swat'],
 } as const satisfies Record<string, readonly string[]>;
 export type DecisionId = keyof typeof DECISIONS;
 export const DECISION_IDS = Object.keys(DECISIONS) as DecisionId[];
 
 /** Decisions a defender makes: what they earned is the snap's EPA from the defense's side (negated). */
-export const DEFENSE_DECISIONS: ReadonlySet<DecisionId> = new Set<DecisionId>(['catchPoint', 'rush', 'tackle']);
+export const DEFENSE_DECISIONS: ReadonlySet<DecisionId> = new Set<DecisionId>(['catchPoint', 'rush', 'tackle', 'ballPlay']);
 
 /** What a decision made on a snap worth `epa` to the offense earns its maker: the defense's decisions earn it negated. */
 export const creditOf = (decision: DecisionId, epa: number): number => (DEFENSE_DECISIONS.has(decision) ? -epa : epa);

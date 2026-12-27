@@ -6,6 +6,7 @@ import { endPlay } from './endPlay';
 import { startYac } from './yac';
 import { contestBoost, humanOf } from './human';
 import { catchEdge, catchPlan, drawCatch, drawnMeetYds, gather, settleReceiver } from './next/ct_catch';
+import { duAiBoosts } from './next/du_ai';
 import { throughCatch } from './next/qb_placement';
 import { catchHolds, popUp, tipFlight } from './next/ct_contest';
 import { passerOf, type PlayState, diskOf } from './state';
@@ -29,10 +30,12 @@ export function arriveBall(state: PlayState, config: ResolvedConfig): PlayState 
   // The passer (or whoever tossed a lateral) can't catch his own ball.
   const thrower = lat ? lat.fromId : (passerOf(state)?.id ?? null);
   const boost = contestBoost(state, config);
-  let flight: Flight = { from: ball.from, style: ball.style, boost, ...(ball.place && !ball.tip ? { place: ball.place } : {}), ...(lat ? { onlyOffenseId: ball.targetId, targetRadiusScale: config.yac.lateral.catchRadiusScale, targetBonus: config.yac.lateral.catchBonus } : {}) };
+  // Engine-run defenders who went up for it (`next.du.ai`): the same edge a person's jump earns.
+  const wentUp = state.duAi ? duAiBoosts(state, config) : [];
+  let flight: Flight = { from: ball.from, style: ball.style, boost, ...(wentUp.length ? { boosts: wentUp } : {}), ...(ball.place && !ball.tip ? { place: ball.place } : {}), ...(lat ? { onlyOffenseId: ball.targetId, targetRadiusScale: config.yac.lateral.catchRadiusScale, targetBonus: config.yac.lateral.catchBonus } : {}) };
   // A thrown ball: each engine-run defender in reach plays the ball or the man (`defense.catchPoint`); on a tip he has said it already, and everyone plays the ball.
   if (!lat && !ball.tip) {
-    const calls = catchPointCalls(state, ball.to, config, thrower, flight, humanOf(state)?.id ?? null);
+    const calls = catchPointCalls(state, ball.to, config, thrower, flight, humanOf(state)?.id ?? null, wentUp.map((b) => b.id));
     state = calls.state;
     if (calls.playMan.length) flight = { ...flight, playMan: calls.playMan };
   }
