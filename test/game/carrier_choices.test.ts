@@ -118,7 +118,14 @@ describe('a named carrier in a league snap', () => {
   d.run.scheme = 'directPower';
   const prog = programOf(d);
   const staffs = Object.fromEntries(Object.entries(g.ctx.coaching!.staffs).map(([t, s]) => [t, { ...s, book: [...s.book, { program: prog, mastery: 1, since: 0, origin: 'user' as const }] }]));
-  const start = () => startJob({ ...g.ctx, coaching: { ...g.ctx.coaching!, staffs } }, g.job);
+  // States its config: laterals off in the engine, so no staff makes a lateral call on any snap (`callLateral`). A
+  // staff's lateral rate is its own decision and rides a snap as a layer whenever it is not the league's dial; the
+  // test below asks that a snap with no named carrier logs no layer at all, which is about a snap no staff decision
+  // touched. It held by the fixture: with the one expected-points table on (docs/decisions/switch_on_3.md) the fixture
+  // league's history is another one, its staffs' lateral film says "often" pays more (+1.09 points a try over 31 tries,
+  // against +0.59 over 33), and the same second snap (same seed, same down and spot) is called with it.
+  const game = { ...g.ctx.game, engine: deepMerge((g.ctx.game.engine ?? {}) as GameConfig, { yac: { lateral: { enabled: false } } } as DeepPartial<GameConfig> as GameConfig) as DeepPartial<GameConfig> };
+  const start = () => startJob({ ...g.ctx, game, coaching: { ...g.ctx.coaching!, staffs } }, g.job);
 
   it('a back-designed run called with a TE named and the layer: he gets the ball, the layer and carrier are in the row, and it replays bit for bit; the default snap logs neither', () => {
     const run = start();
