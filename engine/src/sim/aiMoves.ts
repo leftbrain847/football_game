@@ -130,7 +130,7 @@ export function roomBehind(state: Pick<PlayState, 'disks'>, carrier: Stone, tack
   let room = Number.POSITIVE_INFINITY;
   for (const d of state.disks) {
     if (d.side !== 'defense' || d.id === tackler.id || d.pos.y <= carrier.pos.y - behindYds) continue;
-    room = Math.min(room, Math.hypot(d.pos.x - carrier.pos.x, d.pos.y - carrier.pos.y));
+    room = Math.min(room, det.hypot(d.pos.x - carrier.pos.x, d.pos.y - carrier.pos.y));
   }
   return room;
 }
