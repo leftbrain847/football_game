@@ -70,7 +70,7 @@
 - Today's RESULTS are not counted, only today's calls: a play that keeps working today is not valued more for it until the season's film has it. That would be the same found-from-film rule and is the likeliest next step.
 - The side of a call: a defense already leans on an offense's season side record (`sideLeanLayer`); today's sides are not added to it yet.
 - A staff's film by clock and score (what the engine's two-minute and late-lead rules told).
-- An honest disguise (above). The offense's check at the line and the field goal as a half runs out (`aoChecks`, `aoKickNow`) stay the game screen's.
+- An honest disguise (above), and the offense's check at the line and the field goal as a half runs out: since 2026-12-26 the league has its own, behind two switches that ship off ([league_checks](league_checks.md)).
 
 ## The first version (#522) and its review
 

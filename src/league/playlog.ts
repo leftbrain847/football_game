@@ -29,6 +29,8 @@ import { MOVE_KINDS, SERIES_OUTCOMES, type Body, type Tendencies, type DeepParti
 import type { PlayProgram } from './adapt/program';
 import type { FamiliarityConfig } from './adapt/staff';
 import type { InGameConfig } from './adapt/ingame';
+import type { LineCheckConfig } from './adapt/line';
+import type { LateConfig } from './adapt/late';
 
 export const PLAY_LOG = {
   /** This file's format. */
@@ -226,6 +228,17 @@ export interface DimGame {
    * (`ingameOfRow`, ./adapt/ingame.ts; a season from its snapshot: `configOfSnapshot`, ./store/season_log.ts).
    */
   ingame?: InGameConfig;
+  /**
+   * The check at the line's settings and the end of a half's (./adapt/line.ts, ./adapt/late.ts), on a game played with
+   * each on: with them the game can be simulated again. Absent: off.
+   */
+  lineCheck?: LineCheckConfig;
+  late?: LateConfig;
+  /**
+   * The checks at the line, in order: `[n, the play first called, the look shown]` (`n`: the snap's row; the row's own
+   * program is the play it checked to; the look is `<men in the box>-<men deep>`, ./adapt/line.ts `shownLook`). Absent: none.
+   */
+  checks?: [n: number, from: string, look: string][];
   schema: number;
   engineVersion: string;
   /** The final score, [home, away], written when the game ends (games logged before it have none). */
