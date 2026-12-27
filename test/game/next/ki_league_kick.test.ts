@@ -4,9 +4,15 @@ import { runPlay, type DeepPartial, type LayeredConfig } from '../../../engine/s
 import { COL, isKickRow, kickCheck, PLAY_KINDS } from '../../../src/league/playlog';
 import { playJob, recomputeKick, startJob, type GameResult } from '../../../src/league';
 import { isRefused, LeagueGame, type LeagueKick } from '../../../src/game/league_game';
+import { DEFAULT_LATE_CONFIG } from '../../../src/league/adapt/late';
 import { parityGames, type ParityGame } from '../../league/stepper_fixtures';
 
-const games = parityGames().filter((g) => ['standard full length', 'adaptive 0', 'adaptive 1', 'adaptive 2'].includes(g.name));
+// The end of a half and the conditions are stated off (both on by default since 2026-12-27; of these fixtures only
+// `standard full length`, on the league's default config, reads them). With the end of a half on, a game played from a
+// seat is by design not the simmed game (the league never plays the clock for a person: docs/decisions/league_checks.md,
+// test/game/league_game_late.test.ts); with a sky every kick row carries its layer, not only the ones you struck.
+const games: ParityGame[] = parityGames().filter((g) => ['standard full length', 'adaptive 0', 'adaptive 1', 'adaptive 2'].includes(g.name))
+  .map((g) => ({ ...g, ctx: { ...g.ctx, game: { ...g.ctx.game, late: { ...DEFAULT_LATE_CONFIG, enabled: false }, conditions: { enabled: false } } } }));
 const press = (power: number, aim: number): DeepPartial<LayeredConfig>[] => [{ next: { ki: { enabled: true, press: { power, aim } } } }];
 const NONE: DeepPartial<LayeredConfig>[] = [{ next: { ki: { enabled: true } } }];
 

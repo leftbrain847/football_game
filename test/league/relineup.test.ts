@@ -91,9 +91,12 @@ describe('GameRun.relineup: a depth chart for this game only', () => {
   }
 
   it('a peek after it lines up the new men; it never lands inside an open live step', () => {
-    const run = startJob(std.ctx, std.job);
+    // The conditions are stated off (on by default since 2026-12-27): this needs a game whose step after the tenth is a
+    // snap, with a live step to open. Under the fixture's sky the game goes another way and that step is a fourth-down kick.
+    const ctx = { ...std.ctx, game: { ...std.ctx.game, conditions: { enabled: false } } };
+    const run = startJob(ctx, std.job);
     runTo(run, 10);
-    const opening = startJob(std.ctx, std.job).view().lineups[0];
+    const opening = startJob(ctx, std.job).view().lineups[0];
     run.relineup(0, depthLineup(opening, withString(GAME_CHART, ['offense', 'defense'], 'third')));
     expect(run.view().lineups[0].slots.QB[0]!.id).not.toBe(opening.slots.QB[0]!.id);
     const live = run.live();

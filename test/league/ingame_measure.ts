@@ -9,6 +9,8 @@ import { DEFAULT_LEAGUE_SIM_CONFIG, coachingOf, newSeason, newWorld, playGame, s
 import type { GameStaff, TapeLine } from '../../src/league/match';
 import { callOfKey, COL, isKickRow, PLAY_KINDS } from '../../src/league/playlog';
 import { DEFAULT_INGAME_CONFIG, type ReadCounts } from '../../src/league/adapt/ingame';
+import { DEFAULT_LATE_CONFIG } from '../../src/league/adapt/late';
+import { DEFAULT_LINE_CHECK_CONFIG } from '../../src/league/adapt/line';
 import { callKey, type TeamStaff } from '../../src/league/adapt/staff';
 import { shrink } from '../../src/league/adapt/choose';
 import { SMALL, smallFranchise } from './fixtures';
@@ -18,6 +20,9 @@ export const readsGame = (ad: boolean, ao: boolean, quarterSeconds = 900, league
   ...DEFAULT_LEAGUE_SIM_CONFIG.game,
   // The league's own switch is on here; `ad` and `ao` are each feature's.
   ingame: { ...DEFAULT_INGAME_CONFIG, enabled: league },
+  // The check at the line and the end of a half (on by default since 2026-12-27) ride on `ao` too: stated off, so an
+  // arm with `ao` on differs from one with it off by the read alone.
+  lineCheck: { ...DEFAULT_LINE_CHECK_CONFIG, enabled: false }, late: { ...DEFAULT_LATE_CONFIG, enabled: false },
   engine: { clock: { quarterSeconds }, next: { ...NEXT_ALL_ON.next, ad: { enabled: ad }, ao: { enabled: ao } } } as DeepPartial<GameConfig>,
 });
 

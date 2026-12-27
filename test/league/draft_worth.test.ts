@@ -21,16 +21,17 @@ import { draftPoints, usageModelOf } from '../../src/league/world';
 import { SMALL, smallFranchise } from './fixtures';
 import { GIVEN_EPA, givenFilmYear, tallWinsFilm } from './height_measure';
 
-// The config as it ships (every attribute on, the three noise bars at 2.5): one worth goes on with the bars or not at
-// all, so it is tested with them. `ships off, and the bars it needs are on` holds what that means.
-const HEIGHTS_ON: UsageConfig = structuredClone(DEFAULT_USAGE_CONFIG);
+// The config as it ships but for one worth (every attribute on, the three noise bars at 2.5): one worth goes on with the
+// bars or not at all, so it is tested with them. One worth itself is stated either way here (`HEIGHTS_ON`: off, the
+// multipliers; `ONE`: on, as shipped since 2026-12-27). `ships on, and the bars it needs are on` holds the defaults.
+const HEIGHTS_ON: UsageConfig = { ...structuredClone(DEFAULT_USAGE_CONFIG), oneWorth: { ...DEFAULT_USAGE_CONFIG.oneWorth, enabled: false } };
 const ONE: UsageConfig = { ...HEIGHTS_ON, oneWorth: { ...DEFAULT_USAGE_CONFIG.oneWorth, enabled: true } };
 const mean = (xs: number[]): number => xs.reduce((a, b) => a + b, 0) / Math.max(1, xs.length);
 describe('one worth', () => {
   const f0 = smallFranchise(31), team = f0.league.teams[0]!.id;
 
-  it('ships off, and the bars it needs are on', () => {
-    expect(DEFAULT_USAGE_CONFIG.oneWorth).toEqual({ enabled: false, maxDraftPoints: 7 });
+  it('ships on, and the bars it needs are on', () => {
+    expect(DEFAULT_USAGE_CONFIG.oneWorth).toEqual({ enabled: true, maxDraftPoints: 7 });
     const C = DEFAULT_USAGE_CONFIG;
     expect([C.heights.enabled, C.ratings.measures.enabled, C.bodies.byPlayers.enabled]).toEqual([true, true, true]);
     expect([C.heights.minZ, C.ratings.minZ, C.bodies.byPlayers.minZ]).toEqual([2.5, 2.5, 2.5]);
@@ -269,11 +270,16 @@ describe('a league drafts for what its film says wins', () => {
   // The film is given (receivers of 74 inches and over win); the rest is a real season and offseason of an 8-team
   // league of ordinary bodies, three ways: the height bins off, the league as shipped (multipliers), and as shipped with one worth.
   it('given film that tall receivers win, they are drafted far earlier and short ones far later than under the multipliers', { timeout: 400_000 }, () => {
-    const off = givenFilmYear(false), mult = givenFilmYear(true);
-    expect(DEFAULT_USAGE_CONFIG.oneWorth.enabled).toBe(false);
-    DEFAULT_USAGE_CONFIG.oneWorth.enabled = true;
-    let one: ReturnType<typeof givenFilmYear>;
-    try { one = givenFilmYear(true); } finally { DEFAULT_USAGE_CONFIG.oneWorth.enabled = false; }
+    // The first two leagues with one worth stated off (the multipliers), the third with it on (as shipped).
+    const shipped = DEFAULT_USAGE_CONFIG.oneWorth.enabled;
+    expect(shipped).toBe(true);
+    let off: ReturnType<typeof givenFilmYear>, mult: ReturnType<typeof givenFilmYear>, one: ReturnType<typeof givenFilmYear>;
+    try {
+      DEFAULT_USAGE_CONFIG.oneWorth.enabled = false;
+      off = givenFilmYear(false); mult = givenFilmYear(true);
+      DEFAULT_USAGE_CONFIG.oneWorth.enabled = true;
+      one = givenFilmYear(true);
+    } finally { DEFAULT_USAGE_CONFIG.oneWorth.enabled = shipped; }
     // The class is the same either way.
     expect(one.classIn).toBe(mult.classIn);
     // Mean overall pick, measured at the shipped config (2026-12-27): tall 41.5 / 39.5 / 16, short 31.2 / 21.3 / 35

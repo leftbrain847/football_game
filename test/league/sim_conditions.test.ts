@@ -1,7 +1,7 @@
 /**
  * Conditions in every league game (docs/decisions/next_gameplay.md, `GameSimConfig.conditions`): with the league's switch
  * on, the game loop itself gives each game one sky from its seed, puts the weather's layer on every snap and keeps both
- * teams' stamina, so a game nobody watches has the weather a played one has. Off (as shipped) is the league before.
+ * teams' stamina, so a game nobody watches has the weather a played one has. On by default since 2026-12-27; off is the league before.
  */
 import { describe, expect, it, vi } from 'vitest';
 import { createPlay, deepMerge, DEFAULT_GAME_CONFIG, fieldGoalDistance, kickChance, resolveConfig, step, type DeepPartial, type GameConfig, type PlayerInput } from '../../engine/src';
@@ -9,6 +9,7 @@ import { gameSky } from '../../engine/src/sim/next/wx_weather';
 import { isRefused, LeagueGame, TakenInputs } from '../../src/game/league_game';
 import { COL, DEFAULT_LEAGUE_SIM_CONFIG, isKickRow, kickCheck, PLAY_KINDS, playGame, recomputeKick, replayPlay, snapOf, startGame, stateCheck, type GameSimConfig, type Warehouse } from '../../src/league';
 import { DEFAULT_LATE_CONFIG } from '../../src/league/adapt/late';
+import { DEFAULT_CONDITIONS_CONFIG } from '../../src/league/config';
 import { smallFranchise } from './fixtures';
 
 vi.setConfig({ testTimeout: 240_000 });
@@ -37,13 +38,16 @@ describe('a league game has a sky', () => {
     expect(seen.has('clear')).toBe(true);
   });
 
-  it('off (as shipped): no sky, and the game is the one with no switch at all', () => {
-    const none = playGame(f, A, B, 7, { config: game(null), log: true }), off = playGame(f, A, B, 7, { config: game(false), log: true });
-    expect(startGame(f, A, B, 7, { config: game(null) }).view().sky).toBeNull();
-    expect(none.sky).toBeUndefined();
-    expect(none.tape.skies).toBeUndefined();
-    expect(JSON.stringify(off)).toBe(JSON.stringify(none));
-    expect(JSON.stringify(none.log!.layers)).not.toContain('"wx"');
+  it('on (as shipped): the game with no switch at all is the one with it on; off: no sky', () => {
+    expect(DEFAULT_CONDITIONS_CONFIG.enabled).toBe(true);
+    const none = playGame(f, A, B, 7, { config: game(null), log: true }), on = playGame(f, A, B, 7, { config: game(true), log: true }), off = playGame(f, A, B, 7, { config: game(false), log: true });
+    expect(JSON.stringify(on)).toBe(JSON.stringify(none));
+    expect(none.sky).toEqual(startGame(f, A, B, 7, { config: game(true) }).view().sky);
+    expect(startGame(f, A, B, 7, { config: game(false) }).view().sky).toBeNull();
+    expect(off.sky).toBeUndefined();
+    expect(off.tape.skies).toBeUndefined();
+    expect(JSON.stringify(off)).not.toBe(JSON.stringify(none));
+    expect(JSON.stringify(off.log!.layers)).not.toContain('"wx"');
   });
 
   it('the weather is on every snap (tries too), on the game\'s log and tape, and every row plays again bit for bit', () => {

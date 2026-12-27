@@ -5,8 +5,11 @@ import {
   regenerateSeason, seasonExport, seasonsOf, simYear, snapshotOf, startYear, stepYear, STORE_CONFIG, unpackWarehouse, withResults, yearLog,
   CSV_COLUMNS, PLAY_LOG, finishYear, playJob, snapshotKept, thinnedSnapshots, type ChunkMeta, type GameResult, type LeagueWorld, type YearJob,
 } from '../../src/league';
-import { NEXT_ALL_ON } from '../../engine/src';
+import { DEFAULT_GAME_CONFIG, NEXT_ALL_ON } from '../../engine/src';
 import { DEFAULT_INGAME_CONFIG, ingameOfRow } from '../../src/league/adapt/ingame';
+import { DEFAULT_LATE_CONFIG } from '../../src/league/adapt/late';
+import { DEFAULT_LINE_CHECK_CONFIG } from '../../src/league/adapt/line';
+import { DEFAULT_CONDITIONS_CONFIG, DEFAULT_KICKING_CONFIG } from '../../src/league/config';
 import { configOfSnapshot } from '../../src/league/store/season_log';
 import { SMALL } from './fixtures';
 
@@ -143,6 +146,46 @@ describe('the plays store: a season logged, regenerated, exported', () => {
     expect(JSON.stringify(regenerateSeason(old))).toBe(off);
     expect(JSON.stringify(regenerateSeason(JSON.parse(JSON.stringify(snap))))).toBe(on);
   }, 240_000);
+
+  it('a snapshot always states every league switch and the engine default it was played under; one that does not (taken before the second switch-on) plays again with them off', () => {
+    // Written out, whatever the config left to the default.
+    expect([TINY.game.lineCheck, TINY.game.late, TINY.game.conditions, TINY.game.kicking]).toEqual([undefined, undefined, undefined, undefined]);
+    const said = snapshotOf(w0, TINY);
+    expect(said.config.game.lineCheck).toEqual(DEFAULT_LINE_CHECK_CONFIG);
+    expect(said.config.game.late).toEqual(DEFAULT_LATE_CONFIG);
+    expect(said.config.game.conditions).toEqual(DEFAULT_CONDITIONS_CONFIG);
+    expect(said.config.game.kicking).toEqual(DEFAULT_KICKING_CONFIG);
+    expect(said.engineDefaults).toEqual({ duAi: DEFAULT_GAME_CONFIG.next.du.ai.enabled });
+    // As shipped since 2026-12-27: the check, the end of a half and the conditions on; the kicking and the engine-run defenders' ball play off.
+    expect([DEFAULT_LINE_CHECK_CONFIG.enabled, DEFAULT_LATE_CONFIG.enabled, DEFAULT_CONDITIONS_CONFIG.enabled, DEFAULT_KICKING_CONFIG.enabled, DEFAULT_GAME_CONFIG.next.du.ai.enabled]).toEqual([true, true, true, false, false]);
+    expect(configOfSnapshot(said)).toBe(said.config);
+    // A league a season in, every Next feature on in the engine (the switches read it): each of them moves its games.
+    const w1 = logged.world!, FULL = { ...TINY, game: { ...TINY.game, engine: { ...TINY.game.engine, ...NEXT_ALL_ON } } };
+    const rowsOf = (cfg: typeof TINY): string => { let j = startYear(w1, cfg, { log: true }); while (pendingJobs(j).length) j = stepYear(j); return JSON.stringify(packWarehouse(yearLog(j)!)); };
+    const offOf = <T extends { enabled: boolean }>(d: T): T => ({ ...d, enabled: false });
+    const OFF = { lineCheck: offOf(DEFAULT_LINE_CHECK_CONFIG), late: offOf(DEFAULT_LATE_CONFIG), conditions: offOf(DEFAULT_CONDITIONS_CONFIG), kicking: offOf(DEFAULT_KICKING_CONFIG) };
+    const on = rowsOf(FULL), off = rowsOf({ ...FULL, game: { ...FULL.game, ...OFF } });
+    expect(on).not.toBe(off);
+    for (const one of [{ lineCheck: OFF.lineCheck }, { late: OFF.late }, { conditions: OFF.conditions }]) expect(rowsOf({ ...FULL, game: { ...FULL.game, ...one } }), Object.keys(one)[0]).not.toBe(on);
+    // The snapshot as one taken before would be: none of the four stated, no engine defaults.
+    const snap = snapshotOf(w1, FULL), { lineCheck: _c, late: _l, conditions: _w, kicking: _k, ...game } = snap.config.game, { engineDefaults: _e, ...rest } = snap;
+    const old = JSON.parse(JSON.stringify({ ...rest, config: { ...snap.config, game } }));
+    const cfg = configOfSnapshot(old);
+    expect([cfg.game.lineCheck, cfg.game.late, cfg.game.conditions, cfg.game.kicking]).toEqual([OFF.lineCheck, OFF.late, OFF.conditions, OFF.kicking]);
+    // The engine default it does not state (the defenders' ball play) was off, as it is today: its engine overrides stand.
+    expect(cfg.game.engine).toEqual(old.config.game.engine);
+    // Its in-game read was stated, and stays as it said.
+    expect(cfg.game.ingame).toEqual(snap.config.game.ingame);
+    expect(JSON.stringify(regenerateSeason(old))).toBe(off);
+    expect(JSON.stringify(regenerateSeason(JSON.parse(JSON.stringify(snap))))).toBe(on);
+    // A snapshot that says the engine default stood otherwise than today's (the defenders' ball play on) has it laid over
+    // its engine overrides; overrides that say for themselves are left as they are.
+    type Du = { next: { du: { enabled: boolean; ai?: { enabled: boolean } } } };
+    const other = { ...old, engineDefaults: { duAi: !DEFAULT_GAME_CONFIG.next.du.ai.enabled } };
+    expect((configOfSnapshot(other).game.engine as Du).next.du).toEqual({ enabled: true, ai: { enabled: !DEFAULT_GAME_CONFIG.next.du.ai.enabled } });
+    const own = { ...other, config: { ...old.config, game: { ...old.config.game, engine: { ...old.config.game.engine, next: { ...old.config.game.engine.next, du: { enabled: true, ai: { enabled: DEFAULT_GAME_CONFIG.next.du.ai.enabled } } } } } } };
+    expect((configOfSnapshot(own).game.engine as Du).next.du.ai!.enabled).toBe(DEFAULT_GAME_CONFIG.next.du.ai.enabled);
+  }, 480_000);
 
   it('a snapshot from another engine is refused', () => {
     expect(() => regenerateSeason({ ...snapshotOf(w0, TINY), engineVersion: 'old' })).toThrow(/engine/);

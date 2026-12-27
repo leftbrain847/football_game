@@ -9,7 +9,10 @@ import { describe, expect, it } from 'vitest';
 import { COL, isKickRow, kickCheck, recomputeKick, replayPlay, startJob, stateCheck, stepSnap, type SnapOverride, type Warehouse } from '../../src/league';
 import { parityGames } from './stepper_fixtures';
 
-const g = parityGames().find((x) => x.name === 'standard full length')!;
+// The fixture on the league's default config, with the conditions stated off (on by default since 2026-12-27): a row's
+// layers are then the override's alone, as the checks below read them (with a sky its layer comes first on every row).
+const g0 = parityGames().find((x) => x.name === 'standard full length')!;
+const g = { ...g0, ctx: { ...g0.ctx, game: { ...g0.ctx.game, conditions: { enabled: false } } } };
 /** Two difficulty-style settings (a layer on your snaps), before and after the change. */
 const easy = { yac: { lateral: { aiChancePerTick: 0.0123 } } }, hard = { yac: { lateral: { aiChancePerTick: 0.0456 } } };
 

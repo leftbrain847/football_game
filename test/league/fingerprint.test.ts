@@ -78,7 +78,11 @@ const EXPECTED = {
   // games, long (and PLAY_LOG.engineVersion's second half): every attribute evaluated at bar 2.5 and in-game reads switched
   // on (J, 2026-12-27; docs/decisions/every_attribute_evaluated.md, in_game_reads.md). Ablation = the five defaults off
   // returns the previous pins (games c49145cd…, long 4d38c238…); plays and inputs did not move.
-  games: '253f1b853864528aaf2621572f89eeea',
+  // games, long (and PLAY_LOG.engineVersion's second half): switch everything on, second pass (J, 2026-12-26 and 2026-12-27;
+  // docs/decisions/switch_on_2.md): the end of a half, checks at the line, weather and stamina in league games, one
+  // worth in every roster decision (the defenders' ball play and the kick returns stay off). Ablation = the four defaults off
+  // returns the previous pins (games 253f1b85…, long b978859c…); plays and inputs did not move.
+  games: '7098cc9cfe9b4ff28bbbab43d39dd569',
   // long: fourth down by win probability (above), on top of body collisions on top of run precision and the offseason's quick cut. Before: bodies in space (above, 2026-12-06). Before: adaptive staffs change depth charts in season (src/league/usage/inseason.ts: after each week, from the film,
   // promotions and moves across positions held stricter than the offseason's, the season carries the charts, the
   // history, ledger and careers keep the changes); plays, inputs and games unchanged (no league season in them), so
@@ -89,7 +93,9 @@ const EXPECTED = {
   // long (A3, see plays above): re-pinned with the same change; A1 re-pins it again to 0ccf3a28 (see plays above).
   // long: every attribute evaluated at bar 2.5 and in-game reads switched on (J, 2026-12-27, see games above). Ablation = the
   // five defaults off returns the previous pins.
-  long: 'b978859c0d6254040df91e558c5aa6a4',
+  // long: switch everything on, second pass (J, 2026-12-27, see games above). Ablation = the four defaults off returns the
+  // previous pin.
+  long: '55d584d230e15b82ac3ba98cf78d1217',
 };
 
 /** A 128-bit hash (four 32-bit multiply-xorshift lanes) over strings and float bits: plain code, no node APIs. */

@@ -798,7 +798,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
   const kiOn = (cfgSim.kicking ?? DEFAULT_KICKING_CONFIG).enabled && cfg.next.ki.enabled;
   const kicking: [KickingLine, KickingLine] | null = kiOn ? [{ kickoff: [0, 0, 0, 0], punt: [0, 0, 0, 0], onside: [0, 0] }, { kickoff: [0, 0, 0, 0], punt: [0, 0, 0, 0], onside: [0, 0] }] : null;
   // The check at the line (./adapt/line.ts) and the end of a half (./adapt/late.ts), docs/decisions/league_checks.md:
-  // each the league's own switch, off as shipped, then the engine's (`next.ao.enabled`: Smarter offense, as the in-game
+  // each the league's own switch (on as shipped since 2026-12-27), then the engine's (`next.ao.enabled`: Smarter offense, as the in-game
   // read's offense side). A check is valued by a staff's film, so a league with no staffs has none; the clock is the
   // engine's own rules (`next.ao`), so every league plays it. Both read the game's film or clock
   // and write nothing a peek could not: a peek, a live step and a straight step agree.
