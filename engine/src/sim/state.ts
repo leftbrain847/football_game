@@ -190,6 +190,11 @@ export interface Situation {
   distance: number;
   /** Yards from the LOS to the goal line. */
   yardsToGoal: number;
+  /**
+   * A try after a touchdown, worth this many points if it is good (set on the setup by `tryMark`, kept on the play only
+   * with `next.du.ai` on, its one reader); absent on every other snap.
+   */
+  tryPoints?: number;
 }
 
 export const END_REASONS = ['throwaway', 'pocketExpired', 'timeout', 'arrival', 'tackle', 'outOfBounds', 'touchdown', 'whistle', 'lateralDropped', 'sack'] as const;

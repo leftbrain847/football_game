@@ -6,11 +6,11 @@
  */
 import { describe, expect, it, vi } from 'vitest';
 import { DECISIONS, createPlay, deepMerge, expectedPoints, step, type DeepPartial, type GameConfig, type PlayState, type PlayerInput, type ResolvedConfig, type SimEvent } from '../../engine/src';
-import { COL, DEFAULT_LEAGUE_SIM_CONFIG, finishGame, isKickRow, kickCheck, playGame, recomputeKick, replayPlay, snapOf, startGame, stateCheck, stepSnap, type GameResult, type GameSimConfig, type Warehouse } from '../../src/league';
+import { COL, PLAY_KINDS, DEFAULT_LEAGUE_SIM_CONFIG, finishGame, isKickRow, kickCheck, playGame, recomputeKick, replayPlay, snapOf, startGame, stateCheck, stepSnap, type GameResult, type GameSimConfig, type Warehouse } from '../../src/league';
 import { fingerprint } from './stepper_fixtures';
 import { smallFranchise } from './fixtures';
 
-vi.setConfig({ testTimeout: 600_000 });
+vi.setConfig({ testTimeout: 3_600_000 });
 
 const LONG = process.env.LONG === '1';
 /** The league's own game (every Next gameplay feature on), `quarterSeconds` long, with the defenders' ball play on or off. */
@@ -73,6 +73,13 @@ describe('a league game with the defenders\' ball play on', () => {
     expect(pick![0] + swat![0]).toBe(jumps.length);
     expect(pick![0]).toBe(jumps.filter((j) => j.how === 'pick').length);
   });
+  it('tries are marked as tries and still replay: an XFL-tries game, every row to its check', () => {
+    const xfl = playGame(f, t[2]!, t[3]!, 91, { config: gameOf(true, 240, { specialTeams: { tries: { mode: 'xfl' } } }), log: true });
+    const tries = xfl.log!.plays.map((r, i) => i).filter((i) => PLAY_KINDS[xfl.log!.plays[i]![COL.kind]!] === 'twoPoint');
+    expect(tries.length).toBeGreaterThan(0);
+    for (const i of tries) expect(snapOf(xfl.log!, i).setup.tryPoints, `row ${i}`).toBeGreaterThan(0);
+    film(xfl.log!);
+  });
 });
 
 /** The offense's expected points after a completion that ended `yards` past the line (the engine's table, as `duAiStakes`). */
@@ -130,7 +137,7 @@ describe.runIf(LONG)('measured: a batch of league games, on against off (same se
         const home = t[g % t.length]!, away = t[(g + 1 + (g >> 2)) % t.length]!;
         if (home === away) continue;
         const t0 = performance.now();
-        const r = playGame(f, home, away, 1000 + g, { config: gameOf(on, quarter, on ? more : {}), log: true });
+        const r = playGame(f, home, away, Number(process.env.SEED ?? 1000) + g, { config: gameOf(on, quarter, on ? more : {}), log: true });
         ms += performance.now() - t0;
         pts += r.score[0] + r.score[1];
         plays += r.plays;

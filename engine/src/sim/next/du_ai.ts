@@ -47,25 +47,29 @@ export function duAiLeadMs(d: Stone, rng: number, config: ResolvedConfig): numbe
 /**
  * What each ending of this throw is worth to the defense, in expected points: the offense's expected points after it,
  * negated, from the table the passer values his throw with (`qb.epa`, the one the league's EPA is shrunk toward).
- * `caught`: down where it lands (what he runs for after is `beaten`'s business). `incomplete`: the next down at the same
- * spot, or the ball over on downs. `picked`: the defense's ball where it lands (a touchback's spot in its end zone).
+ * `caught`: down where it lands (what he runs for after is `ai.beatenEpa`'s business; `scores`: in the end zone, where
+ * nothing comes after). `incomplete`: the next down at the same spot, or the ball over on downs. `picked`: the
+ * defense's ball where it lands (the touchback's spot in its end zone). On a try (`situation.tryPoints`) there is no
+ * next snap: a catch in the end zone is the try's points, anything else nothing.
  */
-export function duAiStakes(state: PlayState, config: ResolvedConfig): { caught: number; incomplete: number; picked: number } {
+export function duAiStakes(state: PlayState, config: ResolvedConfig): { caught: number; incomplete: number; picked: number; scores: boolean } {
   const ball = state.ball;
-  const { down, distance: dist, yardsToGoal } = state.situation;
-  const T = config.qb.epa, len = config.sport.field.lengthYds;
-  const ep = (d: number, togo: number, ytg: number): number => expectedPoints(T, d, togo, ytg);
-  /** The defense takes over `ytg` (the offense's) from the goal the offense attacked. */
-  const theirs = (ytg: number): number => { const own = len - ytg; return ep(1, Math.min(config.sport.series.yardsForFirstDown, own), own); };
+  const { down, distance: dist, yardsToGoal, tryPoints } = state.situation;
+  const T = config.qb.epa, len = config.sport.field.lengthYds, S = config.sport.series;
   const gain = ball.status === 'inFlight' ? ball.to.y - state.losY : 0;
-  const at = yardsToGoal - gain;
-  const last = down >= config.sport.series.downsPerSeries;
+  const at = yardsToGoal - gain, scores = at <= 0;
+  if (tryPoints !== undefined) return { caught: scores ? -tryPoints : 0, incomplete: 0, picked: 0, scores };
+  const ep = (d: number, togo: number, ytg: number): number => expectedPoints(T, d, togo, ytg);
+  /** The defense's ball, `own` yards from the goal it attacks. */
+  const theirs = (own: number): number => ep(1, Math.min(S.yardsForFirstDown, own), own);
+  const last = down >= S.downsPerSeries;
   const first = gain >= dist;
-  const caught = at <= 0 ? (config.sport.scoring[config.sport.outcomeMapping.receiverWinsInGoal] ?? 0)
-    : first ? ep(1, Math.min(config.sport.series.yardsForFirstDown, at), at) : last ? -theirs(at) : ep(down + 1, dist - gain, at);
-  const incomplete = last ? -theirs(yardsToGoal) : ep(down + 1, dist, yardsToGoal);
-  const picked = -theirs(at <= 0 ? len - config.specialTeams.kickoff.touchbackYardsToGoal : Math.min(at, len - 1));
-  return { caught: -caught, incomplete: -incomplete, picked: -picked };
+  const caught = scores ? (config.sport.scoring[config.sport.outcomeMapping.receiverWinsInGoal] ?? 0)
+    : first ? ep(1, Math.min(S.yardsForFirstDown, at), at) : last ? -theirs(len - at) : ep(down + 1, dist - gain, at);
+  const incomplete = last ? -theirs(len - yardsToGoal) : ep(down + 1, dist, yardsToGoal);
+  // As `turnover` in series/series.ts spots it: where it was caught, or the touchback's spot.
+  const picked = -theirs(scores ? S.touchbackYardsToGoal : Math.min(len - at, len - 1));
+  return { caught: -caught, incomplete: -incomplete, picked: -picked, scores };
 }
 
 /**
@@ -90,7 +94,8 @@ export function duAiValues(state: PlayState, me: Stone, config: ResolvedConfig):
     let me_ = 0, offense = 0;
     men.forEach((c, i) => { if (c.id === me.id) me_ = probabilities[i] ?? 0; else if (c.side === 'offense') offense += probabilities[i] ?? 0; });
     const holds = mine?.interceptChance ?? config.resolution.interceptChance;
-    const beaten = how === 'play' ? 0 : A.beatenEpa[how];
+    // Nothing comes after a catch in the end zone: a man on the ground there gives up no more.
+    const beaten = how === 'play' || V.scores ? 0 : A.beatenEpa[how];
     // He wins it (a pick or a breakup), someone else or the ground does (a breakup), or it is caught (and he is on the ground).
     return me_ * (holds * V.picked + (1 - holds) * V.incomplete) + (1 - me_ - offense) * V.incomplete + offense * (V.caught - beaten);
   });

@@ -259,6 +259,16 @@ export function xflTryCall(series: SeriesState, config: ResolvedConfig, ctx: Cal
 }
 
 /**
+ * What marks a try's setup as one (`Situation.tryPoints`): its points, by where it is snapped from (an XFL option's, else
+ * `twoPoint.points`). Only with `next.du.ai` on, the one reader (a defender weighing the ball in the air), so that off
+ * the setup is what it always was. `points`: the option's own, when the caller has it.
+ */
+export const tryMark = (config: { next: { du: { ai: { enabled: boolean } } }; sport: ResolvedConfig['sport']; specialTeams: ResolvedConfig['specialTeams'] }, yardsToGoal: number, points?: number): { tryPoints?: number } =>
+  config.next.du.ai.enabled
+    ? { tryPoints: points ?? (config.specialTeams.tries.mode === 'xfl' ? config.sport.conversion.tiered.find((o) => o.yardsToGoal === yardsToGoal)?.points : undefined) ?? config.specialTeams.twoPoint.points }
+    : {};
+
+/**
  * A scrimmage try: one snap from `yardsToGoal` (default `twoPoint.yardsToGoal`; an XFL try passes its option's), the
  * scoring team on offense (run it with `createPlay` / `runPlay`).
  */
@@ -268,6 +278,7 @@ export const twoPointSetup = (series: SeriesState, config: ResolvedConfig, seed:
   distance: yardsToGoal,
   yardsToGoal,
   spotX: series.drive.spotX,
+  ...tryMark(config, yardsToGoal),
 });
 
 /**

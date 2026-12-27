@@ -3,7 +3,7 @@
  * swat, or the ordinary play, by what each is worth. Off (as shipped) nothing here runs.
  */
 import { describe, expect, it } from 'vitest';
-import { duAiLeadMs, duAiStakes, duAiValues, expectedPoints, isReceiver, jumpBoost, runPlay, step, type PlayState, type PlayerInput, type ResolvedConfig, type Vec } from '../../src';
+import { duAiLeadMs, duAiStakes, duAiValues, expectedPoints, startSeries, tryMark, twoPointSetup, isReceiver, jumpBoost, runPlay, step, type PlayState, type PlayerInput, type ResolvedConfig, type Vec } from '../../src';
 import type { Ratings } from '../../src/config/ratings';
 import { SETUP, feed, fullConfig, idle, play } from '../helpers';
 
@@ -72,6 +72,30 @@ describe('off', () => {
   });
 });
 
+describe('on, with nobody going up', () => {
+  it('a thrown pass where every call is to play it as always is the off snap, event for event and roll for roll', () => {
+    // A jump that is worth nothing: everyone near the ball weighs it and plays it as always.
+    const never = { jump: { pick: { bonus: -9, reachScale: 0, interceptChance: 0 }, swat: { bonus: -9, reachScale: 0 } } };
+    const on = fullConfig({ next: { du: { enabled: true, ai: { enabled: true }, ...never } }, qb: { policy: 'player' } });
+    const off = fullConfig({ next: { du: { enabled: true, ...never } }, qb: { policy: 'player' } });
+    let calls = 0;
+    for (let seed = 1; seed <= 16; seed++) {
+      const a = thrown(on, seed), b = thrown(off, seed);
+      const mine = a.decisions.filter((d) => d[1] === 'ballPlay');
+      calls += mine.length;
+      expect(mine.every((d) => d[2] === 0)).toBe(true);
+      expect(a.events).toEqual(b.events);
+      expect(a.state.rng).toBe(b.state.rng);
+      // The whole state, but for the calls written down.
+      const { decisions: _d, ...rest } = a.state;
+      void _d;
+      expect({ ...rest, ...(b.state.decisions ? { decisions: b.state.decisions } : {}) }).toEqual(b.state);
+      expect(a.decisions.filter((d) => d[1] !== 'ballPlay')).toEqual(b.decisions);
+    }
+    expect(calls).toBeGreaterThan(16);
+  });
+});
+
 describe('on: an engine-run man near the ball chooses', () => {
   const off = tally(OFF), on = tally(ON);
   const sure = tally(ON, { ratings: { hands: 100 } }), stone = tally(ON, { ratings: { hands: 0 } });
@@ -105,6 +129,19 @@ describe('on: an engine-run man near the ball chooses', () => {
     }
     expect(seen).toBeGreaterThan(0);
   });
+  it('and it costs yards: the catch over a beaten man gains more than the same catch with him on his feet', () => {
+    let down = 0, up = 0, seen = 0;
+    for (let seed = 1; seed <= N; seed++) {
+      const t = thrown(ON, seed, { ratings: { hands: 100 } });
+      if (!t.events.some((e) => e.type === 'jump' && e.defenderId === MAN && e.how === 'pick') || t.state.phase !== 'live' || t.state.ball.status !== 'held') continue;
+      seen++;
+      const end = (s: PlayState): number => idle(s, 240, ON).result?.yards ?? 0;
+      down += end(t.state);
+      up += end({ ...t.state, disks: t.state.disks.map((d) => (d.id === MAN ? { ...d, stunUntilMs: null } : d)) });
+    }
+    expect(seen).toBeGreaterThan(0);
+    expect(down).toBeGreaterThan(up);
+  });
   it('what he weighs is the game\'s own expected points: a pick is worth more than a breakup, a breakup more than a catch, until fourth down', () => {
     const live = (down: number): PlayState => {
       let s = idle(feed(play(ON, { ...SETUP, seed: 3, yardsToGoal: 70, down }), [{ type: 'callPlay', playId: 'slants' }, { type: 'snap' }], ON), 14, ON);
@@ -119,6 +156,28 @@ describe('on: an engine-run man near the ball chooses', () => {
     // Fourth down: an incompletion is the ball at the line, a pick is the ball further from their goal.
     expect(fourth.incomplete).toBeCloseTo(expectedPoints(ON.qb.epa, 1, 10, 30), 12);
     expect(fourth.picked).toBeLessThanOrEqual(fourth.incomplete);
+  });
+  it('a pick in the end zone is the ball at the series\' touchback spot; a try is worth its points and nothing else', () => {
+    const goal = (extra: object): PlayState => {
+      let s = idle(feed(play(ON, { ...SETUP, seed: 3, yardsToGoal: 2, distance: 2, down: 4, ...extra }), [{ type: 'callPlay', playId: 'slants' }, { type: 'snap' }], ON), 14, ON);
+      s = feed(s, [{ type: 'throw', receiverId: s.disks.find(isReceiver)!.id }], ON);
+      if (s.ball.status !== 'inFlight') throw new Error('no throw');
+      return { ...s, ball: { ...s.ball, to: { x: s.ball.to.x, y: s.losY + 5 } } };
+    };
+    const fourth = duAiStakes(goal({}), ON), tryFor = duAiStakes(goal({ tryPoints: 2 }), ON);
+    expect(fourth.scores).toBe(true);
+    expect(fourth.picked).toBeCloseTo(expectedPoints(ON.qb.epa, 1, 10, ON.sport.series.touchbackYardsToGoal), 12);
+    expect(fourth.caught).toBe(-(ON.sport.scoring[ON.sport.outcomeMapping.receiverWinsInGoal] ?? 0));
+    expect(tryFor).toEqual({ caught: -2, incomplete: 0, picked: 0, scores: true });
+    // Short of the line on a try: no good, whatever happens.
+    const short = goal({ tryPoints: 2 });
+    expect(duAiStakes({ ...short, ball: { ...short.ball, to: { x: 0, y: short.losY + 1 } } as PlayState['ball'] }, ON)).toEqual({ caught: 0, incomplete: 0, picked: 0, scores: false });
+    // The mark stays off the play unless the switch is on, and `tryMark` makes none then.
+    expect(play(OFF, { ...SETUP, tryPoints: 2 }).situation).toEqual({ down: SETUP.down, distance: SETUP.distance, yardsToGoal: SETUP.yardsToGoal });
+    expect(tryMark(OFF, 2)).toEqual({});
+    expect(tryMark(ON, 2)).toEqual({ tryPoints: ON.specialTeams.twoPoint.points });
+    expect(twoPointSetup(startSeries(OFF), OFF, 1)).not.toHaveProperty('tryPoints');
+    expect(twoPointSetup(startSeries(ON), ON, 1).tryPoints).toBe(ON.specialTeams.twoPoint.points);
   });
   it('fourth down: an incompletion is the ball already, so nobody risks the pick', () => {
     const fourth = tally(ON, { ratings: { hands: 100 }, down: 4 });

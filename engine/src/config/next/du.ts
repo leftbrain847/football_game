@@ -157,5 +157,5 @@ export const DEFAULT_NEXT_DU: NextDuConfig = {
   hands: { upMs: 450, cooldownMs: 1000, giveYdsPerS: 0.8, reachYds: 7, laneDeg: 22, chance: 0.7, perInch: 0.03, perYd: 0.05, maxChance: 0.75 },
   hit: { rangeYds: 7, speed: 1.1, lungeMs: 300, idealMs: 150, windowMs: 200, worst: 0.4, best: 0.9, bigAt: 0.6, missStunMs: 1200, strip: 0.2, perBallSecurity: 0.12 },
   strafe: { below: 0.8, speed: 0.6, turn: 3, breakMs: 350 },
-  ai: { enabled: false, beatenEpa: { pick: 1.05, swat: 0.2 } },
+  ai: { enabled: false, beatenEpa: { pick: 1.12, swat: 0.08 } },
 };
