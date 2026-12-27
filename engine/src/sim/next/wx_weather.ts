@@ -41,7 +41,9 @@ export function weatherLayer(g: GameSky, offense: 0 | 1, base: Pick<GameConfig, 
   const windy = e.windYdsPerS * k > 0 && !base.qb.wind;
   const wet = (e.spiral > 0 || e.thinAir > 0) && !base.qb.flight;
   return {
-    next: { wx: { weather: { sky: g.sky, strength: k } } },
+    // The sky's own numbers ride on the layer (as its wind and flight do below), so a saved snap plays again as it was
+    // played after the defaults are tuned: its footing, grip and fumble are the row's, not the day's.
+    next: { wx: { weather: { sky: g.sky, strength: k, effects: { [g.sky]: { ...e } } } } },
     ...(windy || wet ? {
       qb: {
         ...(windy ? { wind: { speedYdsPerS: e.windYdsPerS * k, towardDeg: (g.towardDeg + (offense === 1 ? 180 : 0)) % 360, ...W.wind } } : {}),

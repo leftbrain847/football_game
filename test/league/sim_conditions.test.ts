@@ -8,6 +8,7 @@ import { createPlay, deepMerge, DEFAULT_GAME_CONFIG, fieldGoalDistance, kickChan
 import { gameSky } from '../../engine/src/sim/next/wx_weather';
 import { isRefused, LeagueGame, TakenInputs } from '../../src/game/league_game';
 import { COL, DEFAULT_LEAGUE_SIM_CONFIG, isKickRow, kickCheck, PLAY_KINDS, playGame, recomputeKick, replayPlay, snapOf, startGame, stateCheck, type GameSimConfig, type Warehouse } from '../../src/league';
+import { DEFAULT_LATE_CONFIG } from '../../src/league/adapt/late';
 import { smallFranchise } from './fixtures';
 
 vi.setConfig({ testTimeout: 240_000 });
@@ -113,6 +114,47 @@ describe('kicks are kicked under the sky', () => {
       const wh = playGame(f, A, B, 7, { config: c, log: true }).log!;
       for (let i = 0; i < wh.plays.length; i++) if (isKickRow(wh.plays[i]!)) expect(wh.plays[i]![COL.layer]).toBe(-1);
     }
+  });
+
+  it('a field goal the clock asks for (the end of a half, any down) is decided on the chance it is kicked on: the wind\'s', () => {
+    const late: GameSimConfig = { ...game(true, gale, 120), late: { ...DEFAULT_LATE_CONFIG, enabled: true } };
+    const top = resolveConfig(deepMerge(DEFAULT_GAME_CONFIG, late.engine) as GameConfig), E = top.next.ao.endOfHalf;
+    let clock = 0, differs = 0;
+    for (let seed = 1; seed <= 12; seed++) {
+      const wh = playGame(f, A, B, seed, { config: late, log: true }).log!;
+      for (const i of kickRows(wh, 'fieldGoal')) {
+        const row = wh.plays[i]!;
+        if (row[COL.down]! >= top.sport.series.downsPerSeries) continue;
+        clock++;
+        const under = resolveConfig(deepMerge(DEFAULT_GAME_CONFIG, late.engine) as GameConfig, ...layersOf(wh, i)), kicker = { ratings: wh.players[row[COL.kicker]!]!.ratings };
+        const yds = fieldGoalDistance(row[COL.yardsToGoal]!, under), chance = kickChance(yds, under, kicker);
+        // The rule kicked on the chance under this sky (never on the still air's).
+        expect(chance, `seed ${seed} row ${i}`).toBeGreaterThanOrEqual(E.minChance);
+        if (Math.abs(chance - kickChance(yds, top, kicker)) > 1e-6) differs++;
+        const k = recomputeKick(wh, i);
+        expect(kickCheck(k.kick, k.after)).toBe(row[COL.check]);
+      }
+    }
+    expect(clock).toBeGreaterThan(0);
+    expect(differs).toBe(clock);
+  });
+
+  it('a rain snap and a kick play again as they were played after the weather\'s numbers are tuned: the row carries its own', () => {
+    const pour = deepMerge(only('rain'), { next: { wx: { weather: { minStrength: 1 } } } }) as DeepPartial<GameConfig>;
+    const wh = playGame(f, A, B, 7, { config: game(true, pour), log: true }).log!;
+    // The same log read by a later build: every number of rain is different by default (and the wind on a kick).
+    const tuned: DeepPartial<GameConfig> = { next: { wx: { weather: { effects: { rain: { accel: 0.4, turn: 0.4, speed: 0.2, hands: 0.5, fumble: 5, spiral: 0.5, windYdsPerS: 9 } }, wind: { pushShare: 0.4, gustShare: 0.1, kick: { carryPerYdS: 2, missPerYdS: 0.3 } } } } } };
+    const later: Warehouse = { ...wh, games: wh.games.map((g) => ({ ...g, engine: [...g.engine, tuned] })) };
+    for (let i = 0; i < wh.plays.length; i++) {
+      const row = wh.plays[i]!;
+      if (isKickRow(row)) { if (row[COL.layer]! >= 0) { const k = recomputeKick(later, i); expect(kickCheck(k.kick, k.after), `kick ${i}`).toBe(row[COL.check]); } }
+      else expect(stateCheck(replayPlay(later, i).state), `row ${i}`).toBe(row[COL.check]);
+    }
+    // And the numbers do matter: with the row's own taken off it, the later build plays some snaps another way.
+    const bare: Warehouse = { ...later, layers: later.layers.map((l) => JSON.stringify((JSON.parse(l) as { next?: { wx?: { weather?: { effects?: unknown } } } }[]).map((x) => (x.next?.wx?.weather?.effects ? { ...x, next: { ...x.next, wx: { ...x.next.wx, weather: { ...x.next.wx.weather, effects: undefined } } } } : x)))) };
+    let moved = 0;
+    for (const i of snaps(wh)) if (stateCheck(replayPlay(bare, i).state) !== wh.plays[i]![COL.check]) moved++;
+    expect(moved).toBeGreaterThan(0);
   });
 
   it('a kickoff has no wind in the engine yet: its row carries no layer', () => {

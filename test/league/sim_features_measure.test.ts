@@ -19,6 +19,8 @@ const cfg = (conditions: boolean, kicking: boolean, more: DeepPartial<GameConfig
 });
 const only = (sky: string): DeepPartial<GameConfig> => ({ next: { wx: { weather: { odds: { clear: 0, rain: 0, snow: 0, wind: 0, heat: 0, [sky]: 1 } } } } });
 const sum = (r: GameResult, k: string): number => Object.values(r.box.lines).reduce((n, l) => n + ((l as Record<string, number>)[k] ?? 0), 0);
+/** A field goal's length past the line of scrimmage: the end zone and the snap back (yards). */
+const FG_YDS = 17;
 const f2 = (x: number): string => x.toFixed(2);
 /** Rain with only some of what it does (`parts`: footing, grip, flight, wind), the rest zeroed: which part moves what. */
 const rainOnly = (...parts: string[]): DeepPartial<GameConfig> => {
@@ -33,6 +35,8 @@ function line(r: GameResult): Record<string, number> {
     points: r.score[0] + r.score[1], snaps: r.plays, pa: sum(r, 'pa'), pc: sum(r, 'pc'), py: sum(r, 'py'), pi: sum(r, 'pi'), ra: sum(r, 'ra'), ry: sum(r, 'ry'), sk: sum(r, 'sk'),
     td: snaps.filter((p) => p[COL.outcome] === 2).length, fum: snaps.filter((p) => p[COL.outcome] === 6).length,
     punts: k('punt').length, fga: k('fieldGoal').length, fgm: k('fieldGoal').filter((p) => (p[COL.outcome]! & 1) === 1).length,
+    // Field goals by the kick's length (the line of scrimmage + `FG_YDS`): tried and made under 30, 30-39, 40-49, 50 and over.
+    ...Object.fromEntries([[0, 30], [30, 40], [40, 50], [50, 999]].flatMap(([lo, hi]) => { const b = k('fieldGoal').filter((p) => p[COL.yardsToGoal]! + FG_YDS >= lo! && p[COL.yardsToGoal]! + FG_YDS < hi!); return [[`fga${lo}`, b.length], [`fgm${lo}`, b.filter((p) => (p[COL.outcome]! & 1) === 1).length]]; })),
     xpa: k('extraPoint').length, xpm: k('extraPoint').filter((p) => (p[COL.outcome]! & 1) === 1).length,
     big: snaps.filter((p) => p[COL.yards]! >= 2000).length, ticks: snaps.reduce((n, p) => n + p[COL.ticks]!, 0), inj: r.injuries.length,
   };
