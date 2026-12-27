@@ -125,7 +125,7 @@ export function resolveConfig(config: GameConfig, ...layers: DeepPartial<Layered
   // The defense's call plays its own rules on top (`defense.calls[coverage].rules`: the sink's zone depths …).
   const rules = merged.defense.calls[merged.defense.coverage]?.rules;
   const called = rules && Object.keys(rules).length > 0 ? deepMerge<LayeredConfig>(merged, rules as DeepPartial<LayeredConfig>) : merged;
-  return { ...withEvPhysics(called), sport, difficulty } as ResolvedConfig;
+  return { ...withJumpPhysics(withEvPhysics(called)), sport, difficulty } as ResolvedConfig;
 }
 
 /**
@@ -179,5 +179,31 @@ export function withEvPhysics<T extends LayeredConfig>(config: T): T {
       },
     },
     next: { ...config.next, bc: { ...config.next.bc, stumble: { ...S0, glance: evScaled(S0.glance, SD.glance, P.glance), glanceBehind: evScaled(S0.glanceBehind, SD.glanceBehind, P.glanceBehind) } } },
+  };
+}
+
+/**
+ * `next.du.ai.enabled`: its physics (`next.du.ai.physics`, config/next/du.ts) laid under the config as new defaults of
+ * the values they replace, for everybody who plays a ball in the air (a person's man too), each kept in the proportion
+ * it holds to the shipped default (`evScaled`). Off: the config as it came.
+ */
+export function withJumpPhysics<T extends LayeredConfig>(config: T): T {
+  const du = config.next.du;
+  if (!du.ai.enabled) return config;
+  const P = du.ai.physics, D = DEFAULT_GAME_CONFIG.next.du;
+  const of = (how: 'pick' | 'swat', k: 'bonus' | 'reachScale'): number => evScaled(du.jump[how][k], D.jump[how][k], P.jump[how][k]);
+  return {
+    ...config,
+    next: {
+      ...config.next,
+      du: {
+        ...du,
+        flat: evScaled(du.flat, D.flat, P.flat),
+        jump: {
+          pick: { ...du.jump.pick, bonus: of('pick', 'bonus'), reachScale: of('pick', 'reachScale'), interceptChance: evScaled(du.jump.pick.interceptChance, D.jump.pick.interceptChance, P.jump.pick.interceptChance) },
+          swat: { ...du.jump.swat, bonus: of('swat', 'bonus'), reachScale: of('swat', 'reachScale') },
+        },
+      },
+    },
   };
 }

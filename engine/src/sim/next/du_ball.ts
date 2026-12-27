@@ -147,7 +147,8 @@ export function leadQuality(leadMs: number, config: ResolvedConfig): number | nu
 export function jumpBoost(me: Stone, how: 'pick' | 'swat', leadMs: number, config: ResolvedConfig): ContestBoost {
   const J: DuJumpSpec = config.next.du.jump[how];
   const q = leadQuality(leadMs, config);
-  if (q === null) return { id: me.id, bonus: -J.earlyPenalty, reachScale: 1, interceptChance: J.interceptChance === 0 ? 0 : null };
+  // Gone up too soon he has come down: flat-footed like a man who never went up (`flat`), and out of position besides.
+  if (q === null) return { id: me.id, bonus: -J.earlyPenalty - config.next.du.flat, reachScale: 1, interceptChance: J.interceptChance === 0 ? 0 : null };
   const base = config.resolution.interceptChance;
   const interceptChance = J.interceptChance === 0 ? 0 : clamp(base + q * (J.interceptChance - base) + config.defender.playBall.perHands * ratingDelta(me, 'hands', config.ratings), 0, 1);
   return { id: me.id, bonus: q * J.bonus, reachScale: 1 + q * J.reachScale, interceptChance };

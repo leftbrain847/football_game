@@ -3,8 +3,9 @@
  * swat, or the ordinary play, by what each is worth. Off (as shipped) nothing here runs.
  */
 import { describe, expect, it } from 'vitest';
-import { duAiLeadMs, duAiStakes, duAiValues, expectedPoints, startSeries, tryMark, twoPointSetup, isReceiver, jumpBoost, runPlay, step, type PlayState, type PlayerInput, type ResolvedConfig, type Vec } from '../../src';
+import { contestantsAt, contestOdds, type Flight, duAiLeadMs, duAiStakes, duAiValues, expectedPoints, startSeries, tryMark, twoPointSetup, isReceiver, jumpBoost, runPlay, step, type PlayState, type PlayerInput, type ResolvedConfig, type Vec } from '../../src';
 import type { Ratings } from '../../src/config/ratings';
+import { HEIGHT_FULL } from '../../src/config/height';
 import { SETUP, feed, fullConfig, idle, play } from '../helpers';
 
 const cfgOf = (ai: boolean, more: object = {}): ResolvedConfig => fullConfig({ next: { du: { enabled: true, ai: { enabled: ai, ...more } } }, qb: { policy: 'player' } });
@@ -73,11 +74,12 @@ describe('off', () => {
 });
 
 describe('on, with nobody going up', () => {
-  it('a thrown pass where every call is to play it as always is the off snap, event for event and roll for roll', () => {
+  it('a thrown pass where every call is to play it as always is the snap with nobody choosing (same physics), event for event and roll for roll', () => {
     // A jump that is worth nothing: everyone near the ball weighs it and plays it as always.
     const never = { jump: { pick: { bonus: -9, reachScale: 0, interceptChance: 0 }, swat: { bonus: -9, reachScale: 0 } } };
     const on = fullConfig({ next: { du: { enabled: true, ai: { enabled: true }, ...never } }, qb: { policy: 'player' } });
-    const off = fullConfig({ next: { du: { enabled: true, ...never } }, qb: { policy: 'player' } });
+    // The switch's physics (`withJumpPhysics`) are the contest's for everybody, so the off side is given the same ones: what is left is the choosing.
+    const off = fullConfig({ next: { du: { enabled: true, flat: on.next.du.flat, jump: on.next.du.jump } }, qb: { policy: 'player' } });
     let calls = 0;
     for (let seed = 1; seed <= 16; seed++) {
       const a = thrown(on, seed), b = thrown(off, seed);
@@ -201,13 +203,63 @@ describe('on: an engine-run man near the ball chooses', () => {
   });
 });
 
+describe('the physics that come with the switch (`next.du.ai.physics`), for everybody', () => {
+  const P = ON.next.du.ai.physics, D = fullConfig().next.du;
+  it('off, nothing is touched; on, they are the new defaults of `flat` and the jumps', () => {
+    expect(OFF.next.du.flat).toBe(0);
+    expect(OFF.next.du.jump).toEqual(D.jump);
+    expect(ON.next.du.flat).toBe(P.flat);
+    expect(ON.next.du.jump.swat).toEqual({ ...D.jump.swat, ...P.jump.swat });
+    expect(ON.next.du.jump.pick).toEqual({ ...D.jump.pick, ...P.jump.pick });
+    // What a miss costs is not theirs to change.
+    expect(ON.next.du.jump.pick.beatenStunMs).toBe(D.jump.pick.beatenStunMs);
+  });
+  it('a league\'s or a drill\'s own number keeps its proportion on the new default; where the old default was 0, it stands', () => {
+    const twice = cfgOf(true, {}), c = fullConfig({ next: { du: { enabled: true, ai: { enabled: true }, flat: 0.1, jump: { swat: { bonus: D.jump.swat.bonus * 2 }, pick: { interceptChance: 0 } } } } });
+    expect(c.next.du.jump.swat.bonus).toBeCloseTo(P.jump.swat.bonus * 2, 12);
+    expect(c.next.du.jump.pick.interceptChance).toBe(0);
+    expect(c.next.du.flat).toBe(0.1);
+    expect(twice.next.du.jump.swat.bonus).toBe(P.jump.swat.bonus);
+  });
+  /** The contest at a ball that lands on the first receiver, `MAN` a yard off it: his score. */
+  const scoreOf = (cfg: ResolvedConfig, flight: Partial<Flight>): number => {
+    let s = idle(feed(play(cfg, { ...SETUP, seed: 5, yardsToGoal: 70 }), [{ type: 'callPlay', playId: 'slants' }, { type: 'snap' }], cfg), 14, cfg);
+    s = feed(s, [{ type: 'throw', receiverId: s.disks.find(isReceiver)!.id }], cfg);
+    if (s.ball.status !== 'inFlight') throw new Error('no throw');
+    const ball = s.ball, men = contestantsAt(at(s, MAN, { x: ball.to.x + 1, y: ball.to.y }), ball.to, cfg, 'o0', { from: ball.from, style: ball.style, ...flight });
+    return contestOdds(men, cfg).scores[men.findIndex((c) => c.id === MAN)]!;
+  };
+  it('flat-footed: a defender who plays the ball without going up loses `flat`; one who goes up, or plays the man, does not', () => {
+    const plain = scoreOf(OFF, {});
+    expect(scoreOf(ON, {})).toBeCloseTo(plain - P.flat, 12);
+    const up = { id: MAN, bonus: 0, reachScale: 1, interceptChance: null };
+    expect(scoreOf(ON, { boosts: [up] })).toBeCloseTo(plain, 12);
+    // A person's man is no different: pressed (`boost`), or not.
+    expect(scoreOf(ON, { boost: up })).toBeCloseTo(plain, 12);
+    expect(scoreOf(ON, { playMan: [MAN] })).toBeCloseTo(scoreOf(OFF, { playMan: [MAN] }), 12);
+  });
+  it('so going up in time beats standing, standing beats having gone up too soon, and a swat is worth less than it was', () => {
+    const me = thrown(ON, 5).state.disks.find((x) => x.id === MAN)!, mine = thrown(OFF, 5).state.disks.find((x) => x.id === MAN)!;
+    const ideal = ON.defender.playBall.idealMs, early = ON.defender.playBall.windowMs + 1;
+    for (const how of ['pick', 'swat'] as const) {
+      expect(jumpBoost(me, how, ideal, ON).bonus).toBeGreaterThan(-P.flat);
+      // Too soon: flat-footed as if he never went up, and what being early always cost on top.
+      expect(jumpBoost(me, how, early, ON).bonus).toBe(-ON.next.du.jump[how].earlyPenalty - P.flat);
+      expect(jumpBoost(mine, how, early, OFF).bonus).toBe(-D.jump[how].earlyPenalty);
+    }
+    // A swat timed right against a man standing: a smaller gap than the old swat had over the old ordinary play.
+    expect(jumpBoost(me, 'swat', ideal, ON).bonus + P.flat).toBeLessThan(jumpBoost(mine, 'swat', ideal, OFF).bonus);
+    expect(jumpBoost(me, 'swat', ideal, ON).reachScale).toBeLessThan(jumpBoost(mine, 'swat', ideal, OFF).reachScale);
+  });
+});
+
 describe('one physics, and the person\'s man is his own', () => {
   it('the jump an engine-run man makes is the person\'s jump: the same edge from the same function', () => {
     const s = thrown(ON, 5).state.disks.find((x) => x.id === MAN)!;
     const J = ON.next.du.jump, ideal = ON.defender.playBall.idealMs;
     expect(jumpBoost(s, 'swat', ideal, ON)).toEqual({ id: MAN, bonus: J.swat.bonus, reachScale: 1 + J.swat.reachScale, interceptChance: 0 });
     expect(jumpBoost({ ...s, ratings: { hands: 100 } }, 'pick', ideal, ON).interceptChance).toBeCloseTo(J.pick.interceptChance + ON.defender.playBall.perHands, 12);
-    expect(jumpBoost(s, 'pick', ON.defender.playBall.windowMs + 1, ON).bonus).toBe(-J.pick.earlyPenalty);
+    expect(jumpBoost(s, 'pick', ON.defender.playBall.windowMs + 1, ON).bonus).toBe(-J.pick.earlyPenalty - ON.next.du.flat);
   });
   it('the chooser never acts for the man a person has, whatever he does or does not press', () => {
     for (let seed = 1; seed <= 20; seed++) {
@@ -227,6 +279,16 @@ describe('one physics, and the person\'s man is his own', () => {
     expect(swat!).toBeGreaterThan(stand!);
     expect(duAiValues(s, { ...me, ratings: { hands: 100 } }, ON)[1]!).toBeGreaterThan(pick!);
     expect(duAiValues(s, { ...me, ratings: { hands: 0 } }, ON)[1]!).toBeLessThan(pick!);
+    // Height, where the league plays with it (`body.height.highPointPerInch`): the taller man's jump is worth more, the shorter man's less.
+    const tall = fullConfig({ next: { du: { enabled: true, ai: { enabled: true } } }, qb: { policy: 'player' }, body: { height: { highPointPerInch: HEIGHT_FULL.highPointPerInch } } });
+    const n = tall.body.neutral[me.role], of = (inches: number): number[] => {
+      const he = { ...me, body: { ...n, heightIn: n.heightIn + inches } };
+      return duAiValues({ ...s, disks: s.disks.map((x) => (x.id === MAN ? he : x)) }, he, tall);
+    };
+    for (const j of [1, 2]) {
+      expect(of(4)[j]!).toBeGreaterThan(of(0)[j]!);
+      expect(of(-4)[j]!).toBeLessThan(of(0)[j]!);
+    }
   });
 });
 
