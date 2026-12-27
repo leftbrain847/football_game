@@ -233,6 +233,13 @@ export interface LeagueSimConfig {
    */
   inSeason?: Partial<UsageConfig['inSeason']>;
   /**
+   * One worth in every roster decision, in place of `DEFAULT_USAGE_CONFIG.oneWorth` (src/league/usage/config.ts; `usageConfigOf`,
+   * ./world.ts): the switch and its draft cap. Absent: the default (on as shipped since 2026-12-27,
+   * docs/decisions/switch_on_2.md). A season snapshot always writes it (store/season_log.ts), so a season made again
+   * runs its offseason under the setting it was played with.
+   */
+  oneWorth?: UsageConfig['oneWorth'];
+  /**
    * Adjusted overall's measurement (src/league/adjusted): given, every offseason measures the league with these
    * settings. Absent: a league is measured each offseason only once its commissioner has measured it (`measured` in
    * world.ts), with `DEFAULT_ADJUSTED_CONFIG`.

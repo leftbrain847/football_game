@@ -14,7 +14,6 @@ import type { PlayState, ResolvedConfig } from '../../engine/src';
 import { generateFranchise } from '../../src/franchise';
 import { weekGames } from '../../src/franchise/season';
 import { DEFAULT_LEAGUE_SIM_CONFIG, gameSeed, MCOL, newSeason, playGame, replayPlay, type Warehouse } from '../../src/league';
-import { DEFAULT_LATE_CONFIG } from '../../src/league/adapt/late';
 import { MOVE_KINDS } from '../../engine/src/config/moves';
 import { drawSnap } from './run_precision_draw';
 
@@ -38,13 +37,11 @@ describe('the lean before the hit', () => {
   });
 });
 
-const G = DEFAULT_LEAGUE_SIM_CONFIG.game;
 describe('logged league snaps: drawn tacklers connect', () => {
   it('a tackle is drawn nearly together when it fires, together within 0.2 s; the hands of broken tackles and trucks land on him', () => {
-    // The one game this was measured on, its config stated: the league before the second switch-on (2026-12-27: the end of
-    // a half and the conditions off). As shipped the same fixture is another game, with 2 of one of the two kinds
-    // counted at the end (broken tackles, trucks), under the count asked for there.
-    const m = measureTackleGap(1, undefined, { ...G, late: { ...DEFAULT_LATE_CONFIG, enabled: false }, conditions: { enabled: false } });
+    // Three shipped games (it was one until the second switch-on, 2026-12-27): as shipped the first game alone has 2 of
+    // one of the two kinds counted at the end (broken tackles, trucks), under the count asked for there; three have enough.
+    const m = measureTackleGap(3);
     const tk = m.tackle!;
     expect(tk.hits).toBeGreaterThan(50);
     expect(tk.atFire.p50).toBeLessThan(0.25);

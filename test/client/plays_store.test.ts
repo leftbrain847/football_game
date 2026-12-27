@@ -7,9 +7,13 @@ import { exportSeason, importSeason, playsSink } from '../../src/client/plays/se
 import { simSeasons } from '../../src/client/league/sim';
 import { remakeSeason, rewindChoices, startNewFile } from '../../src/client/plays/rewind';
 import { storeParts } from '../../src/client/plays/source';
-import { getBooks, getSnapshot } from '../../src/client/plays/snapshots';
+import { getBooks, getSnapshot, putSnapshot } from '../../src/client/plays/snapshots';
 import { listSlots, loadFranchise, memoryBackend, saveFranchise, SAVE_KEYS } from '../../src/client/franchise/store';
 import { openPool, type WorkerLike } from '../../src/client/league/pool';
+import { DEFAULT_LATE_CONFIG } from '../../src/league/adapt/late';
+import { DEFAULT_LINE_CHECK_CONFIG } from '../../src/league/adapt/line';
+import { DEFAULT_CONDITIONS_CONFIG, DEFAULT_KICKING_CONFIG } from '../../src/league/config';
+import { DEFAULT_USAGE_CONFIG } from '../../src/league/usage/config';
 import { SMALL } from '../league/fixtures';
 
 const MB = 1024 * 1024;
@@ -206,5 +210,40 @@ describe('league sims fill the play log', () => {
     const slotsBefore = (await listSlots(saves)).length;
     await expect(startNewFile(st, saves, last, { season: y3, week: 0, name: 'Stopped', savedAt: '2026-12-04T00:00:00Z', sim: { workers: 0 }, signal: ctl.signal, onProgress: () => ctl.abort() })).rejects.toThrow(/Stopped/);
     expect((await listSlots(saves)).length).toBe(slotsBefore);
+  }, 600_000);
+
+  it('a new file reached by playing on from an older snapshot plays the seasons between under that snapshot\'s own settings (a switch it does not state was off), not today\'s defaults', async () => {
+    // The league as it was before the second switch-on: the end of a half, the check, the conditions, the kicking and one worth off.
+    const off = <T extends { enabled: boolean }>(d: T): T => ({ ...d, enabled: false });
+    const BEFORE = { ...TINY, oneWorth: off(DEFAULT_USAGE_CONFIG.oneWorth), game: { ...TINY.game, lineCheck: off(DEFAULT_LINE_CHECK_CONFIG), late: off(DEFAULT_LATE_CONFIG), conditions: off(DEFAULT_CONDITIONS_CONFIG), kicking: off(DEFAULT_KICKING_CONFIG) } };
+    const f = mine(), world = worldKey(f), st = await openPlaysStore({ backend: memoryChunks(), storage: kv(), manager: null });
+    let last: FranchiseState | null = null;
+    await simSeasons(f, 1, () => {}, async (x) => { last = x; }, { config: BEFORE, workers: 0, sink: playsSink(st, world) }).done;
+    const y1 = f.clock.year, from = last! as FranchiseState;
+    // Its first season's snapshot as one taken then would be: none of them stated, no engine defaults. The next season's is gone.
+    const snap = (await getSnapshot(st, { world }, y1))!;
+    const { lineCheck: _c, late: _l, conditions: _w, kicking: _k, ...game } = snap.config.game, { engineDefaults: _e, ...rest } = snap, { oneWorth: _o, ...config } = snap.config;
+    const old = JSON.parse(JSON.stringify({ ...rest, config: { ...config, game } })) as SeasonSnapshot;
+    expect([old.config.game.late, old.config.game.conditions, old.config.oneWorth, old.engineDefaults]).toEqual([undefined, undefined, undefined, undefined]);
+    await putSnapshot(st, world, old);
+    await st.delete({ world, kind: 'snapshot', season: y1 + 1 });
+    expect((await rewindChoices(st, from)).map((c) => c.season)).toEqual([y1 + 1, y1]);
+
+    const saves = memoryBackend();
+    const r = await startNewFile(st, saves, from, { season: y1 + 1, week: 0, name: 'From before', savedAt: '2026-12-27T00:00:00Z', pool: () => null, sim: { workers: 0 } });
+    const branch = (await loadFranchise(saves, r.slot) as { state: FranchiseState }).state;
+    const canon = (v: unknown): unknown => (Array.isArray(v) ? v.map(canon) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, canon((v as Record<string, unknown>)[k])])) : v);
+    // The new file starts with the league that season left as it was played (but for the file's own place in the store, `extra.plays`).
+    const league = (x: FranchiseState): string => JSON.stringify(canon({ ...x, extra: { ...x.extra, plays: null } }));
+    expect(league(branch)).toBe(league(from));
+    // The new file's own first snapshot says the settings it got there under, so playing on from it stays under them.
+    const made = (await getSnapshot(st, r.lineage, y1 + 1))!;
+    expect(made.config.game.late).toEqual(off(DEFAULT_LATE_CONFIG));
+    expect(made.config.game.conditions).toEqual(off(DEFAULT_CONDITIONS_CONFIG));
+    expect(made.config.oneWorth).toEqual(off(DEFAULT_USAGE_CONFIG.oneWorth));
+    // And that is not the league today's defaults play from the same start.
+    let today: FranchiseState | null = null;
+    await simSeasons(f, 1, () => {}, async (x) => { today = x; }, { config: TINY, workers: 0 }).done;
+    expect(league(today! as FranchiseState)).not.toBe(league(from));
   }, 600_000);
 });

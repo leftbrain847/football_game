@@ -12,6 +12,7 @@ import { DEFAULT_GAME_CONFIG, SERIES_OUTCOMES, type DeepPartial, type GameConfig
 import { DEFAULT_INGAME_CONFIG } from '../adapt/ingame';
 import { DEFAULT_LATE_CONFIG } from '../adapt/late';
 import { DEFAULT_LINE_CHECK_CONFIG } from '../adapt/line';
+import { DEFAULT_USAGE_CONFIG, type UsageConfig } from '../usage/config';
 import { DEFAULT_CONDITIONS_CONFIG, DEFAULT_KICKING_CONFIG, type GameSimConfig, type LeagueSimConfig } from '../config';
 import { COL, KICK_KIND, packWarehouse, PLAY_KINDS, PLAY_LOG, PROGRAM_ORIGINS, SLOTS, unpackWarehouse, type PackedWarehouse, type Warehouse } from '../playlog';
 import { pendingJobs, startYear, stepYear, yearLog } from '../runner';
@@ -66,7 +67,7 @@ export const wantsSnapshot = (season: number, firstOfRun: boolean, lastSnapshot:
 
 /**
  * A game config with every league switch written out (never left to the default), as a snapshot keeps it: the in-game
- * read, the check at the line, the end of a half, the conditions and the kicking. See `configOfSnapshot`.
+ * read, the check at the line, the end of a half, the conditions and the kicking (one worth beside it, in `snapshotOf`). See `configOfSnapshot`.
  */
 function saidGame(g: GameSimConfig): GameSimConfig {
   const lc = g.lineCheck ?? DEFAULT_LINE_CHECK_CONFIG, late = g.late ?? DEFAULT_LATE_CONFIG;
@@ -87,10 +88,13 @@ export function snapshotOf(world: LeagueWorld, config: LeagueSimConfig, userTeam
     kind: 'season-snapshot', v: 2, season: world.franchise.clock.year, engineVersion: PLAY_LOG.engineVersion, userTeamId,
     world: { ...world, history: keep ? world.history.slice(-keep) : [], hall: [] },
     // Every league switch is always written out (never left to the default), and the engine default a config does not carry: see `configOfSnapshot`.
-    config: { ...config, game: saidGame(config.game) },
+    config: { ...config, game: saidGame(config.game), oneWorth: { ...(config.oneWorth ?? DEFAULT_USAGE_CONFIG.oneWorth) } },
     engineDefaults: { duAi: DEFAULT_GAME_CONFIG.next.du.ai.enabled },
   };
 }
+
+/** One worth as it shipped between its switch-on and the day snapshots began to state it (2026-12-27). */
+const WINDOW_ONE_WORTH: UsageConfig['oneWorth'] = { enabled: true, maxDraftPoints: 7 };
 
 /**
  * The settings a snapshot's season is played again under: its own, never today's defaults. A switch a snapshot does not
@@ -102,17 +106,22 @@ export function snapshotOf(world: LeagueWorld, config: LeagueSimConfig, userTeam
  * (`engineDefaults.duAi`; absent: off), and where that is not today's default it is laid over the engine overrides
  * (unless they say themselves). A snapshot taken since is played under its config as it is.
  *
- * Not covered: one worth (`UsageConfig.oneWorth`) and the other usage switches are not in a league config; they act in
- * the offseason and on depth charts, and a season from before they went on is told apart only by its engine stamp
- * (`checkEngine`).
+ * One worth (`LeagueSimConfig.oneWorth`, on by default since the same day; it acts in the offseason, so it matters when
+ * seasons are simmed on from a snapshot) is kept the same way: a snapshot that does not state it was taken with it off,
+ * but for the few written between that switch-on and this field (they carry `engineDefaults` and no `oneWorth`), which
+ * had it on as shipped then (`WINDOW_ONE_WORTH`).
+ *
+ * Not covered: the other usage switches (the height bins, the body measures, the bars: `DEFAULT_USAGE_CONFIG`) are not
+ * in a league config; a season from before they went on is told apart only by its engine stamp (`checkEngine`).
  */
 export function configOfSnapshot(snap: Pick<SeasonSnapshot, 'config' | 'engineDefaults'>): LeagueSimConfig {
   const g = snap.config.game, engine = g.engine as DeepPartial<GameConfig>;
   const duAi = snap.engineDefaults?.duAi ?? false, sayAi = engine.next?.du?.ai?.enabled === undefined && duAi !== DEFAULT_GAME_CONFIG.next.du.ai.enabled;
-  if (g.ingame && g.lineCheck && g.late && g.conditions && g.kicking && !sayAi) return snap.config;
+  if (g.ingame && g.lineCheck && g.late && g.conditions && g.kicking && snap.config.oneWorth && !sayAi) return snap.config;
   const off = <T extends { enabled: boolean }>(d: T): T => ({ ...d, enabled: false });
   return {
     ...snap.config,
+    oneWorth: snap.config.oneWorth ?? (snap.engineDefaults ? { ...WINDOW_ONE_WORTH } : off(DEFAULT_USAGE_CONFIG.oneWorth)),
     game: {
       ...g,
       ingame: g.ingame ?? off(DEFAULT_INGAME_CONFIG),

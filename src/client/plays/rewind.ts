@@ -76,7 +76,9 @@ export async function snapshotAt(store: PlaysStore, from: FranchiseState, season
   const user = snap.userTeamId ?? null;
   let cur = franchiseOf(worldAtSeason(snap, laterOf(from)), user);
   const n = season - at;
-  const run = simSeasons(cur, n, (p) => o.share?.(p.share), async (x) => { cur = x; }, { ...o.sim, config: snap.config, ...(o.pool ? { pool: o.pool } : {}) });
+  // The seasons between are played under the snapshot's own settings (a switch it does not state was off), never today's defaults.
+  const config = configOfSnapshot(snap);
+  const run = simSeasons(cur, n, (p) => o.share?.(p.share), async (x) => { cur = x; }, { ...o.sim, config, ...(o.pool ? { pool: o.pool } : {}) });
   const abort = (): void => run.stop();
   o.signal?.addEventListener('abort', abort);
   try {
@@ -84,7 +86,7 @@ export async function snapshotAt(store: PlaysStore, from: FranchiseState, season
     if (o.signal?.aborted || r.seasons < n) throw stopped(o.signal);
     if (r.error) throw new Error(r.error);
   } finally { o.signal?.removeEventListener('abort', abort); }
-  return snapshotOf(worldOf(cur), snap.config, user);
+  return snapshotOf(worldOf(cur), config, user);
 }
 
 /**
@@ -98,7 +100,7 @@ export const REMAKE_WORDS = {
   rules: (season: number, week: number): string => `Season ${season} can't be made again: its rules changed from week ${week}, and Make again plays a season from its start. Its results and stats stay; only its full play-by-play is gone from this device.`,
   changed: (season: number): string => `Season ${season} can't be made again: it changed while it was being played (a depth chart or a trade mid-season, or games you played yourself on the field), so playing it again from its start would give different games from the ones on record. Its results and stats stay; only its full play-by-play is gone from this device.`,
   offseason: (season: number, target: number): string => `Season ${target} can't be made again from here: the nearest stored start is season ${season}'s, and season ${season} was changed after its last game (a trade or a depth chart change in the draft room's pause), so playing on from it wouldn't reach season ${target} as it was. Its results and stats stay; only its full play-by-play is gone from this device.`,
-  mismatch: (season: number, from: number): string => `Season ${season} can't be made again: ${from === season ? 'playing it again from its start' : `playing on to it from season ${from}'s start (the nearest stored)`} didn't give the results on record${from === season ? '' : ` (something done by hand in between isn't played again, such as your own draft picks)`}, so its games would come out different from the ones that were played. Its results and stats stay; only its full play-by-play is gone from this device.`,
+  mismatch: (season: number, from: number): string => `Season ${season} can't be made again: ${from === season ? 'playing it again from its start' : `playing on to it from season ${from}'s start (the nearest stored)`} didn't give the results on record, so its games would come out different from the ones that were played. That happens when something done by hand isn't played again (such as your own draft picks), or when the season was played under an older version of the game whose settings this version doesn't have. Its results and stats stay; only its full play-by-play is gone from this device.`,
   unrecorded: (season: number): string => `Season ${season} can't be made again: this file has no record of its results to check the games against.`,
 } as const;
 
