@@ -1,6 +1,6 @@
 # The carrier chooses by expected points
 
-J, 2026-12-27: "epa drives player and coach behavior", and on the hurdle rule: "NO I DONT WANT YOU SPAMMING HURDLES BECAUSE IT GREENLIGHTS A TEST I CREATED - THE TEST SHOULD GO GREEN BECAUSE EPA DEMANDS IT".
+J, 2026-12-26: "epa drives player and coach behavior", and on the hurdle rule: "NO I DONT WANT YOU SPAMMING HURDLES BECAUSE IT GREENLIGHTS A TEST I CREATED - THE TEST SHOULD GO GREEN BECAUSE EPA DEMANDS IT".
 
 - **What it is** (engine `moves.ai.ev`, `sim/aiMoves.ts` `evChoice`, `sim/moveRules.ts`; **ships off** until its re-pin). An engine-run carrier deciding on a closing tackler takes the option worth the most expected points among no move (0) and each kind (juke, spin, stiff-arm, truck, hurdle). A tie goes to the earlier option, no move first. Nothing is rolled for the choice, only for his timing. There is no bonus for any move, no target rate and nothing tuned toward a count.
 - **A planned move ends one of three ways**, and a kind is worth their odds × what each was measured to be worth against no move:
@@ -8,20 +8,24 @@ J, 2026-12-27: "epa drives player and coach behavior", and on the hurdle rule: "
   - **he sends it and is held**: the rest of `sent`. Costs `held`.
   - **it is never sent** (the man, or somebody else, gets there first): worth nothing, as no move.
   - **Still recovering from his last move when the man arrives** (the cooldown): nothing can be sent, every kind is worth 0, he takes the hit. Measured: planning one there anyway is worth −0.003 to +0.021 points (± 0.013), nothing.
-- **What the rules pay** (`rulePay`): for each house rule in order, the chance it fires at the whistle, weighed over the same three outcomes, × its points (`offensePoints` +, `defensePoints` −), less the same with no move. First match, as the series scores it. A move never sent earns no "a hurdle"; a tackle is broken for sure when he beats the man and with chance `brokeAnyway` (0.37, measured on the no-move branches) otherwise.
-- **What he can know when he decides.** His to decide: `move` (the kind he gets off, or one he already sent this carry: a rule pays once a play) and `brokenTackle`. Settled: down, distance, field position, a designed run, a scramble, a catch and who made it, who is carrying, yards already gained. Still open (how the play ends: a touchdown, out of bounds, the final gain, a fumble, the tackler, a lateral): a rule that needs one is left out.
+- **What the rules pay** (`rulePay`): for each house rule in order, the chance it fires at the whistle, weighed over the same three outcomes, × its points (`offensePoints` +, `defensePoints` −), less the same with no move. First match, as the series scores it. A move never sent earns no "a hurdle". A tackle is broken for sure when he beats the man; when he is sent and held, with chance `brokeHeld` (0.06, measured on the held branches); with no move sent, `brokeAnyway` (0.13, measured on the no-move branches).
+- **What he can know when he decides.** The play keeps what has happened so far from its own events, tick by tick (`PlayState.soFar`, only with the switch on), read the way the series reads them at the whistle.
+  - His to decide: `move` (the kind he gets off, or one already sent this play by anybody: a rule pays once a play) and `brokenTackle` (settled if any tackle has been broken this play, a plain miss and a glance included).
+  - Settled: a scramble, a forward or backward pass, a catch and who made it and whether behind the line, a lateral thrown and caught; down, distance, field position, a designed run, who is carrying, yards already gained.
+  - Still open: how the play ends (a touchdown, out of bounds, the final gain, a fumble, the tackler) and, where engine carriers may lateral, a lateral that hasn't happened.
+  - **A rule that still could fire but hangs on an open condition stops the count**: he can't know whether it will take the play from the rules after it, so neither it nor any later rule pays him. A rule that can no longer fire is passed over.
 - **The old chooser stays behind the switch**, to the bit (`attempt`, `lean`, the record shift, the old `moves.ai.value`). On, none of those are read, and his own record is not added (its EPA already holds what the rules paid).
-- **Switching it on also changes what a move and a tackle do, for a person as well as the AI** (`moves.ai.ev.physics`, below). Off, nothing is touched: the pins hold.
+- **Switching it on also retunes moves and tackles for people too, toward real-football ranges** (`moves.ai.ev.physics`, below). Off, nothing is touched: the pins hold.
 
 ## First finding: the chooser was right about physics that were wrong
 
 With honest values and the old physics (80 forked league games), every kind was worth more than no move on average (juke +0.069, stiff-arm +0.063, truck +0.043, hurdle +0.036, spin +0.014 points, each ± 0.008), so a carrier moved whenever he had recovered: 115 moves and 77 broken tackles a game, 4.46 yards a carry, 49.8 points. The cause was the physics, the same for a person (every move goes through `startMove`): a held move cost a little speed and a short window of likelier tackles, and the spot never moved back, while a man with no move at all broke a tackle on 37% of these plays and a move sent beat its man about 40% of the time.
 
-## The physics, calibrated against real football (J, 2026-12-27)
+## The physics, calibrated against real football (J, 2026-12-26)
 
 **Calibration targets** (real NFL, a game, both teams): broken or missed tackles 12 to 20; yards a carry 4.2 to 4.5; yards after the catch about 5 a reception; fumbles lost 1.0 to 1.4; points 43 to 46. A failed juke, spin or hurdle should cost what it costs in football: momentum and yards, and a real fumble risk on the showier ones.
 
-**The values that own it** (`moves.ai.ev.physics`; `resolveConfig` writes them over the values named when the switch is on, last, so with it on they are owned there):
+**The values that own it** (`moves.ai.ev.physics`). With the switch on `resolveConfig` lays them **under** every other layer as the new defaults of the values named (`withEvPhysics`, `evScaled`): a value nobody changed becomes the new one; a value a league's physics dial, a difficulty level, the tutorial or a drill changed keeps its proportion to the old default, on the new one. So a league's "tackle force ×0.3" is ×0.3 of the new tackle chance, the tutorial's no fall forward stays none, and a drill's no glancing hits stays none (`test/league/move_ev_overrides.test.ts`).
 
 | value | old | new | why |
 | --- | --- | --- | --- |
@@ -68,7 +72,7 @@ Paired counterfactuals (`test/league/move_ev_measure.ts`; `LONG=1 REPORT=1 GAMES
 | hurdle | 59% | 11.3% | −0.190 ± 0.012 | 0.23 / 0.81 | 0.47 |
 
 - A move planned on an average contact now loses points; it pays where his odds are good and the field behind the man is open.
-- **Checked on 40 fresh games** (another league seed, played with this table): predicted +0.005 points a decision, measured +0.005 ± 0.003; on the tenth of decisions where it moves, predicted +0.047, measured +0.048 ± 0.033; a second fit on those games gave the same table within 0.04 everywhere but the open-field gains (up to 0.14 apart). By quarter of predicted value each kind's measured value rises with the prediction (stiff-arm −0.11, −0.10, −0.10, −0.02 against −0.13, −0.11, −0.08, −0.01).
+- **Checked on 40 fresh games** (another league seed, played with this table): predicted +0.005 points a decision, measured +0.005 ± 0.003; on the tenth of decisions where it moves, predicted +0.047, measured +0.048 ± 0.033; a second fit on those games gave the same table within 0.04 everywhere but the open-field gains (up to 0.14 apart), and a third, on the first 40 games played again with the shipped table (7,844 decisions), within 0.04 but for the truck's gain (0.27 against 0.18) and the open-field gains. By quarter of predicted value each kind's measured value rises with the prediction (stiff-arm −0.11, −0.10, −0.10, −0.02 against −0.13, −0.11, −0.08, −0.01).
 - What explains a move's value, of the things tried on the first 80 games (his odds on the man, room behind the man, the angle, closing speed, time to contact, tacklers already met, distance to the goal, run or pass): his odds, room behind the man, and whether he has recovered from his last move. Those three are the model.
 
 ## The hurdle rule under the new physics (12 league games each, switch on)
@@ -77,13 +81,13 @@ Expected points over no move for one average back on one linebacker, head on, op
 
 | jumping | he beats him | hurdle, no rule | best other | no rule | +1 a hurdle | +1 a hurdle and a broken tackle | +3 a hurdle and a broken tackle |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 20 | 9% | −0.17 | juke 0.02 | juke | hurdle 0.43 | juke (hurdle −0.01) | hurdle 0.30 |
-| 40 | 13% | −0.11 | juke 0.02 | juke | hurdle 0.48 | hurdle 0.08 | hurdle 0.47 |
-| 60 | 18% | −0.05 | juke 0.02 | juke | hurdle 0.54 | hurdle 0.18 | hurdle 0.64 |
-| 80 | 22% | 0.00 | juke 0.02 | juke | hurdle 0.59 | hurdle 0.27 | hurdle 0.81 |
-| 99 | 26% | 0.06 | juke 0.02 | hurdle | hurdle 0.65 | hurdle 0.36 | hurdle 0.97 |
+| 20 | 9% | −0.16 | juke 0.02 | juke | hurdle 0.43 | juke (hurdle −0.05) | hurdle 0.19 |
+| 40 | 13% | −0.11 | juke 0.02 | juke | hurdle 0.48 | hurdle 0.05 | hurdle 0.37 |
+| 60 | 18% | −0.05 | juke 0.02 | juke | hurdle 0.54 | hurdle 0.15 | hurdle 0.55 |
+| 80 | 22% | 0.00 | juke 0.02 | juke | hurdle 0.59 | hurdle 0.25 | hurdle 0.73 |
+| 99 | 26% | 0.06 | juke 0.02 | hurdle | hurdle 0.65 | hurdle 0.34 | hurdle 0.90 |
 
-With help behind the man and no rule, nobody moves at all (the best move is −0.05); with +1 for a hurdle and a broken tackle the 20 jumper takes the hit there and the 40 jumper and up hurdle.
+With help behind the man and no rule, nobody moves at all (the best move is −0.04); with +1 for a hurdle and a broken tackle the poor jumpers take the hit there and the good ones hurdle.
 
 | rule | hurdles a game | won | rule points a game | points a game | yards a carry | lost-fumble snaps | hurdles per 100 touches, by jumping third (low / middle / high) |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -91,20 +95,21 @@ With help behind the man and no rule, nobody moves at all (the best move is −0
 | +1 a hurdle | 78.9 | 14.6 | 82.0 | 112.2 | 2.94 | 2.3 | 76 / 84 / 81 |
 | +3 a hurdle | 78.7 | 14.3 | 245.0 | 275.8 | 3.14 | 2.3 | 78 / 83 / 81 |
 | +6 a hurdle | 78.5 | 13.8 | 489.5 | 519.9 | 3.10 | 2.3 | 78 / 83 / 80 |
-| +1 a hurdle and a broken tackle | 40.5 | 10.9 | 14.2 | 48.8 | 3.48 | 2.2 | 18 / 41 / 64 |
-| +3 a hurdle and a broken tackle | 72.6 | 14.9 | 58.3 | 89.0 | 3.03 | 2.8 | 73 / 77 / 74 |
-| +6 a hurdle and a broken tackle | 78.3 | 14.5 | 119.5 | 146.9 | 3.15 | 3.2 | 79 / 82 / 81 |
+| +1 a hurdle and a broken tackle | 26.4 | 6.8 | 12.2 | 56.6 | 3.74 | 1.5 | 11 / 20 / 49 |
+| +3 a hurdle and a broken tackle | 68.6 | 14.8 | 61.5 | 92.2 | 3.05 | 3.3 | 64 / 73 / 72 |
+| +6 a hurdle and a broken tackle | 76.6 | 15.2 | 124.5 | 156.3 | 3.23 | 3.1 | 74 / 82 / 80 |
 
-- **+1 for a hurdle that breaks a tackle is the rule where jumping decides who hurdles**: 18, 41 and 64 hurdles per 100 touches from the low third of jumpers to the high. The pay is his odds' share of a point, set against what a held hurdle costs him, so a poor jumper's best choice is to leave it. Nothing was tuned to get there.
+- **+1 for a hurdle that breaks a tackle is the rule where jumping decides who hurdles**: 11, 20 and 49 hurdles per 100 touches from the low third of jumpers to the high. The pay is his odds' share of a point, set against what a held hurdle costs him, so a poor jumper's best choice is to leave it. Nothing was tuned to get there.
 - **A rule that pays for "a hurdle" pays for one sent**, beaten man or not (the condition is "the carrier made this move at least once"). He gets one off 59% of the time he plans it, so +1 is worth 0.59 points against a hurdle's cost of at most 0.2: every recovered carrier hurdles the first tackler, whatever his jumping, at +1 the same as at +6. The league pays for it in the open: a yard and more off every carry and twice the fumbles.
-- At +3 and +6 for a hurdle that breaks a tackle the pay swamps the cost again and everybody hurdles.
+- At +3 for a hurdle that breaks a tackle most carriers hurdle (64 / 73 / 72), and at +6 the pay swamps the cost and everybody does.
 - With no rule nobody hurdled in 24 games: only the very best jumpers find it worth anything, and only on the last man.
 
 ## Limits, said plainly
 
 - Only points are valued. A rule whose outcome is a turnover, a penalty, a touchdown or a dead ball counts as 0 here (and still takes the play from later rules), so a rule that punishes a move with a turnover does not yet stop him.
-- Rules that need the play's ending are left out, so "+6 for a hurdle on a touchdown" moves nobody yet.
+- Rules that need the play's ending are not counted, and such a rule also hides the rules listed after it (he can't know whether it will take the play): "+6 for a hurdle on a touchdown" moves nobody yet.
 - He decides only when a tackler closes, so he never hurdles in open field for the point; and he cannot see the score or the clock.
+- `brokeHeld` and `brokeAnyway` are one number each, whoever the men are.
 - `sent` is one number a kind; a move chained off another (Next gameplay) can be sent during the cooldown, which the recovered test ignores (measured worth with the first physics: nothing).
 - The table belongs to these physics and this chooser: measure it again (the harness above) whenever a move's odds or costs change.
 - Yards after the catch (6.2 against about 5) and points (42.8 against 43 to 46) are not at their targets.

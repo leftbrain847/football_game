@@ -26,9 +26,9 @@ import { nextFloat } from '../math/rng';
 import { massUnits, weightEdgeUnits } from './body';
 import { inchesOver } from './height';
 import { canMove, carrierOf, headingOf, moveChance, staminaAt, startMove, threatOf, type Threat } from './moves';
-import { rulePay, type CarrySoFar, type MoveOdds, type MoveOption } from './moveRules';
+import { NO_PLAY, rulePay, type MoveOdds, type MoveOption } from './moveRules';
 import { ratingDelta } from './ratings';
-import type { AiMoveMemory, PlayState, Stone } from './state';
+import type { AiMoveMemory, PlaySoFar, PlayState, Stone } from './state';
 import { diskOf } from './state';
 
 /** Whether the chooser runs for this play's carrier at all. */
@@ -122,14 +122,14 @@ export function aiChoice(carrier: Stone, tackler: Stone, threat: Pick<Threat, 'h
   return { est, values, edges, odds, value, attempt: attemptChance(carrier, value, config, shift) };
 }
 
-/** Nothing sent, nothing broken: a carry's start. */
-export const NO_CARRY: CarrySoFar = { sent: [], broke: false };
-
-/** Room behind the man: how far from the carrier the nearest other defender not behind him is, in yards (none: Infinity). */
-export function roomBehind(state: Pick<PlayState, 'disks'>, carrier: Stone, tackler: Stone): number {
+/**
+ * Room behind the man: how far from the carrier the nearest other defender not behind him is, in yards (none:
+ * Infinity). `behindYds` (`moves.ai.ev.behindYds`): a man up to this far back of the carrier still counts as ahead.
+ */
+export function roomBehind(state: Pick<PlayState, 'disks'>, carrier: Stone, tackler: Stone, behindYds: number): number {
   let room = Number.POSITIVE_INFINITY;
   for (const d of state.disks) {
-    if (d.side !== 'defense' || d.id === tackler.id || d.pos.y <= carrier.pos.y - 1) continue;
+    if (d.side !== 'defense' || d.id === tackler.id || d.pos.y <= carrier.pos.y - behindYds) continue;
     room = Math.min(room, Math.hypot(d.pos.x - carrier.pos.x, d.pos.y - carrier.pos.y));
   }
   return room;
@@ -149,11 +149,11 @@ export function readyBy(state: Pick<PlayState, 'moves' | 'timeMs'>, carrier: Sto
  * `ev` = `base` + `pay`; no move is 0. `pick`: the highest, the earlier option on a tie. `fresh`: each kind's stamina
  * share (1 when not given).
  */
-export function evChoice(state: PlayState, carrier: Stone, tackler: Stone, threat: Pick<Threat, 'headOn' | 'closingYdsPerS'> & { contactMs?: number }, config: ResolvedConfig, soFar: CarrySoFar = NO_CARRY, fresh?: Readonly<Record<AiMoveKind, number>>): { odds: Record<AiMoveKind, MoveOdds>; open: boolean; base: Record<MoveOption, number>; pay: Record<MoveOption, number>; ev: Record<MoveOption, number>; pick: MoveOption } {
+export function evChoice(state: PlayState, carrier: Stone, tackler: Stone, threat: Pick<Threat, 'headOn' | 'closingYdsPerS'> & { contactMs?: number }, config: ResolvedConfig, soFar: PlaySoFar = state.soFar ?? NO_PLAY, fresh?: Readonly<Record<AiMoveKind, number>>): { odds: Record<AiMoveKind, MoveOdds>; open: boolean; base: Record<MoveOption, number>; pay: Record<MoveOption, number>; ev: Record<MoveOption, number>; pick: MoveOption } {
   const E = config.moves.ai.ev;
   const est = moveEstimates(carrier, tackler, threat, config);
   const ready = readyBy(state, carrier, threat.contactMs);
-  const open = roomBehind(state, carrier, tackler) >= E.openYds;
+  const open = roomBehind(state, carrier, tackler, E.behindYds) >= E.openYds;
   const odds = {} as Record<AiMoveKind, MoveOdds>;
   for (const k of AI_MOVE_KINDS) {
     const V = E.value[k];
@@ -235,7 +235,7 @@ function decide(state: PlayState, carrier: Stone, tackler: Stone, threat: Threat
   let move: AiMoveKind | null = null;
   if (config.moves.ai.ev.enabled) {
     // By expected points: no roll on the choice.
-    const pick = evChoice(state, carrier, tackler, threat, config, { sent: mem.sent ?? [], broke: !!mem.broke }, freshNow(state, carrier, config)).pick;
+    const pick = evChoice(state, carrier, tackler, threat, config, state.soFar ?? NO_PLAY, freshNow(state, carrier, config)).pick;
     move = pick === 'none' ? null : pick;
   } else {
     const choice = aiChoice(carrier, tackler, threat, config, state.tendencies?.[carrier.id]);
@@ -262,7 +262,7 @@ function decide(state: PlayState, carrier: Stone, tackler: Stone, threat: Threat
   }
   // Written down for his record (the host adds the play's EPA): no move (0) or the kind he picked.
   const decided = noteDecision(state, [carrier.id, 'move', plan ? MOVE_OPTIONS.indexOf(plan.move) : 0]);
-  return { ...decided, rng, aiMove: { ...mem, carrierId: carrier.id, seen, plan } };
+  return { ...decided, rng, aiMove: { carrierId: carrier.id, seen, plan } };
 }
 
 /** One tick of the chooser (before the players move, like a person's input). */
@@ -291,12 +291,7 @@ export function aiMoveTick(state: PlayState, config: ResolvedConfig): PlayState 
   if (canMove(s, config, plan.move)) {
     const tackler = diskOf(s.disks, plan.defenderId);
     const dir = tackler ? aiMoveSide(plan.move, carrier, tackler, config) : undefined;
-    const sent = startMove(s, plan.move, dir, config);
-    if (!config.moves.ai.ev.enabled) return { ...sent, aiMove: { ...mem, plan: null } };
-    // What he has done this carry, for the rules' pay on his next decision (`moveRules.ts`).
-    const went = sent.events.some((e) => e.type === 'move' && e.carrierId === carrier.id && e.timeMs === s.timeMs && e.move === plan.move);
-    const beat = went && sent.moves?.active?.outcome === 'beat';
-    return { ...sent, aiMove: { ...mem, plan: null, ...(went ? { sent: [...(mem.sent ?? []), plan.move] } : {}), ...(beat || mem.broke ? { broke: true as const } : {}) } };
+    return { ...startMove(s, plan.move, dir, config), aiMove: { ...mem, plan: null } };
   }
   return threat.contactMs < tick ? { ...s, aiMove: { ...mem, plan: null } } : s;
 }

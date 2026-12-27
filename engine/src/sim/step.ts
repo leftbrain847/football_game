@@ -20,6 +20,7 @@ import { stumbleTick } from './next/bc_stumble';
 import { legsTick } from './next/mq_legs';
 import { answerTick, spyRushTick } from './next/mq_spy';
 import { aiMoveTick } from './aiMoves';
+import { noteSoFar } from './moveRules';
 import { sack, startLine, trenchTick } from './trenches';
 import { rushTick } from './next/ol_rush';
 import { graspThrow, graspTick } from './next/tk_sack';
@@ -67,6 +68,11 @@ export function step(state: PlayState, inputs: PlayerInput[], config: ResolvedCo
 
 /** One fixed tick. */
 function stepTick(state: PlayState, inputs: PlayerInput[], config: ResolvedConfig): PlayState {
+  // `moves.ai.ev`: what the play has done so far is kept for the carrier's choice (`sim/moveRules.ts`); off, untouched.
+  return noteSoFar(tickOnce(state, inputs, config), state.events.length, config);
+}
+
+function tickOnce(state: PlayState, inputs: PlayerInput[], config: ResolvedConfig): PlayState {
   let s = state;
   let hike = false;
   // The person's defender: who, the dial, and the action press (live).

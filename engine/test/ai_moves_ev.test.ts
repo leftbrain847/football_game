@@ -7,8 +7,8 @@
  */
 import { describe, expect, it } from 'vitest';
 import {
-  AI_MOVE_KINDS, conditionChance, createPlay, moveChance, withEvPhysics, DECISIONS, DEFAULT_GAME_CONFIG, deepMerge, evChoice, freshNow, MOVE_OPTIONS, NO_CARRY, readyBy, resolveConfig, roomBehind, rulePay, rulePointsOf, step, threatOf,
-  type AiMoveKind, type Body, type CustomRule, type DeepPartial, type DiskRole, type GameConfig, type MoveOption, type PlayState, type Ratings, type ResolvedConfig, type Stone,
+  AI_MOVE_KINDS, conditionChance, createPlay, moveChance, withEvPhysics, DECISIONS, DEFAULT_GAME_CONFIG, deepMerge, evChoice, freshNow, MOVE_OPTIONS, NO_PLAY, readyBy, soFarWith, resolveConfig, roomBehind, rulePay, rulePointsOf, step, threatOf,
+  type AiMoveKind, type Body, type CustomRule, type DeepPartial, type DiskRole, type GameConfig, type MoveOption, type PlaySoFar, type PlayState, type Ratings, type ResolvedConfig, type SimEvent, type Stone,
 } from '../src';
 
 interface Who { body?: Body; ratings?: Partial<Ratings> }
@@ -36,7 +36,7 @@ function oneOnOne(cfg: ResolvedConfig, seed: number, carrier: Who = {}, role: Di
 }
 
 /** The choice on the one tackler, with him in sight. */
-function choiceOf(cfg: ResolvedConfig, carrier: Who = {}, tackler: Who = {}, soFar = NO_CARRY, down = 1) {
+function choiceOf(cfg: ResolvedConfig, carrier: Who = {}, tackler: Who = {}, soFar: PlaySoFar = NO_PLAY, down = 1) {
   const s = oneOnOne(cfg, 1, carrier, 'LB', tackler, 5, down);
   const c = s.disks.find((d) => d.id === s.yac!.carrierId)!;
   const t = threatOf(s, cfg)!;
@@ -86,7 +86,7 @@ describe('the carrier chooses by expected points', () => {
           if (!s.aiMove) continue;
           const c = prev.disks.find((d) => d.id === prev.yac!.carrierId)!;
           const t = threatOf(prev, cfg)!;
-          const want = evChoice(prev, c, prev.disks.find((d) => d.id === t.defenderId)!, t, cfg, NO_CARRY, freshNow(prev, c, cfg)).pick;
+          const want = evChoice(prev, c, prev.disks.find((d) => d.id === t.defenderId)!, t, cfg, NO_PLAY, freshNow(prev, c, cfg)).pick;
           expect(want).not.toBe('none');
           const wrote = s.decisions!.find((d) => d[0] === c.id && d[1] === 'move')!;
           expect(DECISIONS.move[wrote[2]]).toBe(want);
@@ -99,7 +99,7 @@ describe('the carrier chooses by expected points', () => {
   it('with no rules, the rules pay nothing for any option', () => {
     const { s, c, choice } = choiceOf(configOf([]));
     for (const k of MOVE_OPTIONS) expect(choice.pay[k]).toBe(0);
-    expect(Object.values(rulePay(s, c, choice.odds, NO_CARRY, configOf([])))).toEqual(MOVE_OPTIONS.map(() => 0));
+    expect(Object.values(rulePay(s, c, choice.odds, NO_PLAY, configOf([])))).toEqual(MOVE_OPTIONS.map(() => 0));
   });
 
   it('a rule\'s points enter the hurdle\'s worth and nobody else\'s: the chance he gets it off for a hurdle tried, and for one that must break a tackle the chance it beats the man plus a held one\'s chance of breaking one anyway', () => {
@@ -108,7 +108,7 @@ describe('the carrier chooses by expected points', () => {
       const broke = choiceOf(configOf([pays(n, { id: 'brokenTackle' })]), { ratings: { jumping } }).choice;
       const o = any.odds.hurdle;
       expect(any.pay.hurdle).toBeCloseTo(n * (o.beat + o.held), 12);
-      expect(broke.pay.hurdle).toBeCloseTo(n * (o.beat + o.held * E.brokeAnyway), 12);
+      expect(broke.pay.hurdle).toBeCloseTo(n * (o.beat + o.held * E.brokeHeld), 12);
       for (const k of ['juke', 'spin', 'stiffArm', 'truck'] as AiMoveKind[]) {
         expect(any.pay[k]).toBe(0);
         expect(broke.pay[k]).toBe(0);
@@ -166,7 +166,7 @@ describe('the carrier chooses by expected points', () => {
 
   it('a rule pays once a play: a hurdle already made adds nothing to another', () => {
     const cfg = configOf([pays(6)]);
-    const again = choiceOf(cfg, { ratings: { jumping: 30 } }, {}, { sent: ['hurdle'], broke: false }).choice;
+    const again = choiceOf(cfg, { ratings: { jumping: 30 } }, {}, { ...NO_PLAY, sent: ['hurdle'] }).choice;
     // The rule has fired whatever he does now: the same pay for every option (to rounding).
     for (const k of MOVE_OPTIONS) expect(again.pay[k]).toBeCloseTo(0, 12);
     expect(again.pick).toBe(choiceOf(configOf([]), { ratings: { jumping: 30 } }).choice.pick);
@@ -175,17 +175,17 @@ describe('the carrier chooses by expected points', () => {
   it('counts what is settled, leaves out what is still open, and the first rule that fires takes the play', () => {
     const third = pays(3, { id: 'down', n: 3 });
     const got = E.value.hurdle.sent;
-    expect(choiceOf(configOf([third]), {}, {}, NO_CARRY, 3).choice.pay.hurdle).toBeCloseTo(3 * got, 12);
-    expect(choiceOf(configOf([third]), {}, {}, NO_CARRY, 1).choice.pay.hurdle).toBe(0);
+    expect(choiceOf(configOf([third]), {}, {}, NO_PLAY, 3).choice.pay.hurdle).toBeCloseTo(3 * got, 12);
+    expect(choiceOf(configOf([third]), {}, {}, NO_PLAY, 1).choice.pay.hurdle).toBe(0);
     expect(choiceOf(configOf([pays(3, { id: 'run' })])).choice.pay.hurdle).toBeCloseTo(3 * got, 12);
     expect(choiceOf(configOf([pays(3, { id: 'catch' })])).choice.pay.hurdle).toBe(0);
     // How the play ends isn't his to know.
     expect(choiceOf(configOf([pays(6, { id: 'touchdown' })])).choice.pay.hurdle).toBe(0);
     const { s, c, choice } = choiceOf(configOf([]));
     void choice;
-    expect(conditionChance({ id: 'touchdown' }, s, c, 'hurdle', 0, NO_CARRY)).toBeNull();
-    expect(conditionChance({ id: 'gainAtLeast', n: 60 }, s, c, 'hurdle', 0, NO_CARRY)).toBeNull();
-    expect(conditionChance({ id: 'gainAtLeast', n: -50 }, s, c, null, 0, NO_CARRY)).toBe(1);
+    expect(conditionChance({ id: 'touchdown' }, s, c, 'hurdle', 0, NO_PLAY)).toBeNull();
+    expect(conditionChance({ id: 'gainAtLeast', n: 60 }, s, c, 'hurdle', 0, NO_PLAY)).toBeNull();
+    expect(conditionChance({ id: 'gainAtLeast', n: -50 }, s, c, null, 0, NO_PLAY)).toBe(1);
     // First match: 1 point for any hurdle listed first takes the play from 6 for a hurdle on a run.
     expect(choiceOf(configOf([pays(1), pays(6, { id: 'run' })])).choice.pay.hurdle).toBeCloseTo(got, 12);
     expect(choiceOf(configOf([pays(6, { id: 'run' }), pays(1)])).choice.pay.hurdle).toBeCloseTo(6 * got, 12);
@@ -193,13 +193,86 @@ describe('the carrier chooses by expected points', () => {
     expect(choiceOf(configOf([{ ...pays(6), off: true }])).choice.pay.hurdle).toBe(0);
     // A broken tackle alone pays a move only for what it adds to the tackles broken anyway.
     const bt = choiceOf(configOf([{ when: [{ id: 'brokenTackle' }], then: { id: 'offensePoints', n: 2 } }])).choice;
-    for (const k of AI_MOVE_KINDS) expect(bt.pay[k]).toBeCloseTo(2 * bt.odds[k].beat * (1 - E.brokeAnyway), 12);
+    for (const k of AI_MOVE_KINDS) expect(bt.pay[k]).toBeCloseTo(2 * (bt.odds[k].beat + bt.odds[k].held * E.brokeHeld + bt.odds[k].unsent * E.brokeAnyway - E.brokeAnyway), 12);
+  });
+
+  it('a rule that still could fire but hangs on how the play ends stops the count: nothing after it pays; one that cannot fire is passed over', () => {
+    const got = E.value.hurdle.sent;
+    expect(choiceOf(configOf([pays(6, { id: 'touchdown' }), pays(1)])).choice.pay.hurdle).toBe(0);
+    expect(choiceOf(configOf([pays(1), pays(6, { id: 'touchdown' })])).choice.pay.hurdle).toBeCloseTo(got, 12);
+    // A catch can't be made on this run any more: that rule is out of the way.
+    expect(choiceOf(configOf([pays(6, { id: 'catch' }), pays(1)])).choice.pay.hurdle).toBeCloseTo(got, 12);
+    // An open rule about something else entirely still hides what comes after it.
+    const td: CustomRule = { when: [{ id: 'touchdown' }], then: { id: 'offensePoints', n: 2 } };
+    expect(choiceOf(configOf([td, pays(1)])).choice.pay.hurdle).toBe(0);
+  });
+
+  it('a tackle already broken this play, by anybody\'s miss, is settled: the rule pays for the hurdle sent, and a broken tackle alone pays no option more', () => {
+    const { s } = choiceOf(configOf([]));
+    const missed = soFarWith(NO_PLAY, [{ type: 'brokenTackle', defenderId: 'd3', timeMs: s.timeMs } as SimEvent], s);
+    expect(missed.broke).toBe(true);
+    const both = choiceOf(configOf([pays(3, { id: 'brokenTackle' })]), {}, {}, missed).choice;
+    expect(both.pay.hurdle).toBeCloseTo(3 * (both.odds.hurdle.beat + both.odds.hurdle.held), 12);
+    const alone = choiceOf(configOf([{ when: [{ id: 'brokenTackle' }], then: { id: 'offensePoints', n: 2 } }]), {}, {}, missed).choice;
+    for (const k of AI_MOVE_KINDS) expect(alone.pay[k]).toBeCloseTo(0, 12);
+    // A move an earlier carrier sent this play has been paid for too.
+    const sent = soFarWith(NO_PLAY, [{ type: 'move', carrierId: 'o9', move: 'hurdle', dir: 0, outcome: 'held', defenderId: 'd3', timing: 1, timeMs: s.timeMs } as SimEvent], s);
+    expect(choiceOf(configOf([pays(6)]), {}, {}, sent).choice.pay.hurdle).toBeCloseTo(0, 12);
+  });
+
+  it('the play itself keeps what has happened: moves sent and tackles broken are on the state while the switch is on', () => {
+    const cfg = configOf([]);
+    let moves = 0, brokes = 0;
+    for (let seed = 1; seed <= 20; seed++) {
+      let s = oneOnOne(cfg, seed, { ratings: { jumping: 99 } });
+      for (let k = 0; k < 300 && s.phase !== 'resolved'; k++) {
+        s = step(s, [], cfg);
+        for (const e of s.events) {
+          if (e.type === 'move') { moves++; expect(s.soFar?.sent).toContain(e.move); }
+          if (e.type === 'brokenTackle') { brokes++; expect(s.soFar?.broke).toBe(true); }
+        }
+      }
+    }
+    expect(moves).toBeGreaterThan(0);
+    expect(brokes).toBeGreaterThan(0);
+  });
+
+  it('pass facts are settled from the play so far: a forward pass, the catch and who made it, behind the line, a lateral caught', () => {
+    const cfg = configOf([]);
+    const { s, c } = choiceOf(cfg);
+    const up = { type: 'throw', target: { x: 26, y: s.losY + 30 } } as SimEvent, back = { type: 'throw', target: { x: 26, y: s.losY - 30 } } as SimEvent;
+    const caught = soFarWith(soFarWith(NO_PLAY, [up], s), [{ type: 'catch', receiverId: c.id, yards: -2 } as SimEvent], s);
+    expect(caught).toMatchObject({ forwardPass: true, backwardPass: false, caughtBy: [c.role], catchBehindLine: true, lateral: false });
+    expect(soFarWith(NO_PLAY, [back], s)).toMatchObject({ forwardPass: false, backwardPass: true });
+    const ask = (id: string, soFar: PlaySoFar, role?: DiskRole) => conditionChance({ id, ...(role ? { role } : {}) }, s, c, null, 0, soFar, cfg);
+    for (const id of ['forwardPass', 'catch', 'catchBehindLine']) {
+      expect(ask(id, caught)).toBe(1);
+      expect(ask(id, NO_PLAY)).toBe(0);
+    }
+    expect(ask('backwardPass', caught)).toBe(0);
+    expect(ask('caughtBy', caught, c.role)).toBe(1);
+    expect(ask('caughtBy', NO_PLAY, c.role)).toBe(0);
+    // A scramble is the play's own event, as the series reads it.
+    expect(ask('scramble', NO_PLAY)).toBe(0);
+    expect(ask('scramble', soFarWith(NO_PLAY, [{ type: 'scramble', qbId: c.id } as SimEvent], s))).toBe(1);
+    // A lateral's catch is the lateral's, not a reception, as the series reads it.
+    const tossed = soFarWith(soFarWith(caught, [{ type: 'lateral', toId: 'o5' } as SimEvent], s), [{ type: 'catch', receiverId: 'o5', yards: 3 } as SimEvent], s);
+    expect(tossed).toMatchObject({ lateral: true, lateralCaught: true, caughtBy: [c.role] });
+    expect(ask('lateral', tossed)).toBe(1);
+    expect(ask('lateralCaught', tossed)).toBe(1);
+    // One that hasn't happened: it won't, unless engine carriers may toss one, and then he can't know.
+    expect(cfg.yac.lateral.aiChancePerTick).toBe(0);
+    expect(ask('lateral', caught)).toBe(0);
+    const may = configOf([], true, { yac: { lateral: { aiChancePerTick: 0.01 } } });
+    expect(conditionChance({ id: 'lateral' }, s, c, null, 0, caught, may)).toBeNull();
+    // The rule sees it: a hurdle after a catch pays on a catch, not on this run.
+    expect(choiceOf(configOf([pays(3, { id: 'catch' })]), {}, {}, caught).choice.pay.hurdle).toBeCloseTo(3 * E.value.hurdle.sent, 12);
   });
 
   it('a move he has no stamina for can only be held, so he takes the hit', () => {
     const { s, c, man, t } = choiceOf(configOf([]));
     const tired = Object.fromEntries(AI_MOVE_KINDS.map((k) => [k, 0])) as Record<AiMoveKind, number>;
-    const choice = evChoice(s, c, man, t, configOf([]), NO_CARRY, tired);
+    const choice = evChoice(s, c, man, t, configOf([]), NO_PLAY, tired);
     for (const k of AI_MOVE_KINDS) expect(choice.ev[k]).toBeCloseTo(-E.value[k].sent * E.value[k].held, 12);
     expect(choice.pick).toBe('none');
   });
@@ -226,7 +299,7 @@ describe('the carrier chooses by expected points', () => {
     // The same play with a second defender five yards past the tackler.
     const other = s.disks.find((d) => d.side === 'defense' && d.id !== man.id)!;
     const helped: PlayState = { ...s, disks: s.disks.map((d) => (d.id === other.id ? { ...d, pos: { x: c.pos.x, y: c.pos.y + E.openYds - 1 } } : d)) };
-    expect(roomBehind(helped, c, man)).toBeLessThan(E.openYds);
+    expect(roomBehind(helped, c, man, E.behindYds)).toBeLessThan(E.openYds);
     const closed = evChoice(helped, c, man, t, cfg);
     expect(closed.open).toBe(false);
     for (const k of AI_MOVE_KINDS) {
@@ -255,7 +328,7 @@ describe('switched off, and replays', () => {
       const b = carry(ruled, oneOnOne(ruled, seed, { ratings: { jumping: 95 } }));
       expect(b.events).toEqual(a.events);
       expect(b.s.rng).toEqual(a.s.rng);
-      expect(b.s.aiMove?.sent).toBeUndefined();
+      expect(b.s.soFar).toBeUndefined();
     }
   });
 

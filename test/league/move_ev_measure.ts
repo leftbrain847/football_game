@@ -97,7 +97,7 @@ export function forkDecisions(games: number, engine: DeepPartial<GameConfig> = {
         const none = finish(a, forced(c, null), c, null);
         for (const k of AI_MOVE_KINDS) kinds[k] = finish(a, forced(c, k), c, k);
         rows.push({
-          call: a.call.type, est: moveEstimates(carrier, tackler, threat, c), fresh: freshNow(a, carrier, c), ready: readyBy(a, carrier, threat.contactMs), room: roomBehind(a, carrier, tackler),
+          call: a.call.type, est: moveEstimates(carrier, tackler, threat, c), fresh: freshNow(a, carrier, c), ready: readyBy(a, carrier, threat.contactMs), room: roomBehind(a, carrier, tackler, c.moves.ai.ev.behindYds),
           headOn: threat.headOn, closing: threat.closingYdsPerS, contactMs: threat.contactMs, prior: a.aiMove?.seen.length ?? 0, pick: made[2], none: { epa: none.epa, yds: none.yds, fum: none.fum, broke: none.broke }, kinds,
         });
       }
@@ -110,7 +110,7 @@ const mean = (xs: number[]): number => (xs.length ? xs.reduce((a, b) => a + b, 0
 const seOf = (xs: number[]): number => { const m = mean(xs); return Math.sqrt(xs.reduce((a, b) => a + (b - m) ** 2, 0) / Math.max(1, xs.length - 1) / Math.max(1, xs.length)); };
 
 export interface KindFit { sent: number; hit: number; gain: number; gainOpen: number; held: number; /** The kind's whole value over no move with the carrier recovered, and its standard error. */ net: number; se: number; beat: number; /** The same when he had not recovered. */ netBusy: number; seBusy: number }
-export interface TableFit { decisions: number; ready: number; brokeAnyway: number; kinds: Record<AiMoveKind, KindFit> }
+export interface TableFit { decisions: number; ready: number; brokeAnyway: number; /** The share of branches where a move was sent and held that had a tackle broken before the whistle (every kind pooled). */ brokeHeld: number; kinds: Record<AiMoveKind, KindFit> }
 
 /**
  * The table from the forks, over decisions with the carrier recovered: `sent` the share of planned moves sent, `hit`
@@ -132,7 +132,9 @@ export function fitTable(rows: readonly Fork[], openYds: number): TableFit {
     const won = (near.length * gain + open.length * gainOpen) / Math.max(1, ready.length);
     kinds[k] = { sent, hit: beats.length / Math.max(1e-9, ready.reduce((a, r) => a + r.est[k] * r.fresh[k], 0)), gain, gainOpen, held: sent - beat > 0 ? (won - net) / (sent - beat) : 0, net, se: seOf(ready.map(d)), beat, netBusy: mean(busy.map(d)), seBusy: seOf(busy.map(d)) };
   }
-  return { decisions: rows.length, ready: ready.length, brokeAnyway: mean(ready.map((r) => r.none.broke)), kinds };
+  const held: number[] = [];
+  for (const r of ready) for (const k of AI_MOVE_KINDS) if (r.kinds[k].out && r.kinds[k].out !== 'beat') held.push(r.kinds[k].broke);
+  return { decisions: rows.length, ready: ready.length, brokeAnyway: mean(ready.map((r) => r.none.broke)), brokeHeld: mean(held), kinds };
 }
 
 /** What the table says a kind is worth at one decision (the chooser's `base`, config/moves.ts). */

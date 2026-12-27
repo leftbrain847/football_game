@@ -158,10 +158,12 @@ export interface AiMoveLean {
 }
 
 /**
- * The physics that come on with `moves.ai.ev.enabled` (J, 2026-12-27: with the chooser right about expected points,
+ * The physics that come on with `moves.ai.ev.enabled` (J, 2026-12-26: with the chooser right about expected points,
  * "move whenever recovered" won everywhere, which says a failed move was too cheap and a man too easy to beat).
- * `resolveConfig` (config/game.ts `withEvPhysics`) writes these over the values named when the switch is on, last, so
- * with it on they are owned here; with it off nothing is touched. One physics: a person's moves get the same odds and
+ * `resolveConfig` (config/game.ts `withEvPhysics`) lays these under the config as the new defaults of the values
+ * named when the switch is on: a value nobody changed becomes the one here; a value a league, a difficulty level, a
+ * tutorial or a drill changed keeps its proportion to the old default, on the new one (`evScaled`). With it off
+ * nothing is touched. One physics: a person's moves get the same odds and
  * the same costs. Calibrated with the chooser on against real football's per-game ranges
  * (docs/decisions/carrier_by_expected_points.md has the targets, each value old to new and what the games did).
  */
@@ -240,7 +242,7 @@ export interface AiMovesConfig {
   /** Which way a juke, a spin or a stiff-arm goes (`AiMoveSideConfig`, sim/aiMoves.ts `aiMoveSide`). */
   side: AiMoveSideConfig;
   /**
-   * Choose by expected points (J, 2026-12-27: "epa drives player and coach behavior"; sim/aiMoves.ts `evChoice`,
+   * Choose by expected points (J, 2026-12-26: "epa drives player and coach behavior"; sim/aiMoves.ts `evChoice`,
    * sim/moveRules.ts). On: no `attempt` curve, no `lean` draw and no record shift; he takes the option worth the most
    * points among no move (0) and each kind. A tie goes to the earlier option (no move first). No roll is spent on the
    * choice, only on his timing. Off (the default until its re-pin): the chooser above, to the bit.
@@ -256,13 +258,15 @@ export interface AiMovesConfig {
    *
    * Then what the league's house rules pay (`customRules`), weighed over the same three outcomes, less what they pay
    * with no move: points a rule adds for the offense, less points it adds for the defense. `brokeAnyway`: the chance a
-   * tackle is broken between this decision and the whistle without his move beating this man.
+   * tackle is broken between this decision and the whistle with no move sent; `brokeHeld`: the same after a move
+   * that was sent and held. `behindYds`: for `openYds`, a defender up to this far back of the carrier still counts as
+   * ahead of him (a man level with him is in the play).
    *
    * `value` and `brokeAnyway` are measured, never tuned: league games played with this switch on, every decision
    * forked into no move and each kind forced on the same seed, each branch played to the whistle and scored in EPA
    * (docs/decisions/carrier_by_expected_points.md has the run and the numbers).
    */
-  ev: { enabled: boolean; openYds: number; brokeAnyway: number; value: Record<AiMoveKind, { sent: number; hit: number; gain: number; gainOpen: number; held: number }>; physics: EvPhysics };
+  ev: { enabled: boolean; openYds: number; behindYds: number; brokeAnyway: number; brokeHeld: number; value: Record<AiMoveKind, { sent: number; hit: number; gain: number; gainOpen: number; held: number }>; physics: EvPhysics };
 }
 
 const NEUTRAL: Omit<MoveSpec, 'durationMs' | 'cooldownMs' | 'cost'> = {
@@ -329,11 +333,14 @@ export const DEFAULT_AI_MOVES: AiMovesConfig = {
   // (7,636 decisions, each forked six ways; `LONG=1 REPORT=1 GAMES=40 test/league/move_ev_measure.test.ts` prints
   // them): `sent` the share of planned moves sent, `hit` the men beaten over the model's odds summed, `gain`/`gainOpen`
   // the EPA over the no-move branch when he beat the man, `held` the EPA lost per move sent and held (the kind's whole
-  // measured value less its wins); `brokeAnyway` the share of no-move branches with a tackle broken before the whistle.
+  // measured value less its wins); `brokeAnyway` the share of no-move branches with a tackle broken before the whistle,
+  // `brokeHeld` the same on branches where a move was sent and held.
   ev: {
     enabled: false,
     openYds: 10,
+    behindYds: 1,
     brokeAnyway: 0.13,
+    brokeHeld: 0.06,
     value: {
       juke: { sent: 0.68, hit: 0.6, gain: 0.22, gainOpen: 0.63, held: 0.16 },
       spin: { sent: 0.58, hit: 0.47, gain: 0.22, gainOpen: 0.94, held: 0.39 },

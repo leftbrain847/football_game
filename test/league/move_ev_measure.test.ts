@@ -30,7 +30,7 @@ describe.skipIf(!LONG)('measuring what a carrier\'s move is worth, by forking le
     for (const r of rows) if (!r.ready) expect(r.pick).toBe(0);
     if (REPORT) {
       const f2 = (x: number): string => x.toFixed(2), f3 = (x: number): string => x.toFixed(3);
-      console.log(`${GAMES} games, ${fit.decisions} decisions, ${fit.ready} recovered; brokeAnyway ${f2(fit.brokeAnyway)}; picks ${JSON.stringify(rows.reduce<Record<number, number>>((o, r) => ((o[r.pick] = (o[r.pick] ?? 0) + 1), o), {}))}`);
+      console.log(`${GAMES} games, ${fit.decisions} decisions, ${fit.ready} recovered; brokeAnyway ${f2(fit.brokeAnyway)}, brokeHeld ${f2(fit.brokeHeld)}; picks ${JSON.stringify(rows.reduce<Record<number, number>>((o, r) => ((o[r.pick] = (o[r.pick] ?? 0) + 1), o), {}))}`);
       for (const k of AI_MOVE_KINDS) {
         const v = fit.kinds[k];
         console.log(`${k}: { sent: ${f2(v.sent)}, hit: ${f2(v.hit)}, gain: ${f2(v.gain)}, gainOpen: ${f2(v.gainOpen)}, held: ${f2(v.held)} }  whole value ${f3(v.net)} ± ${f3(v.se)}, beats ${f3(v.beat)}; not recovered ${f3(v.netBusy)} ± ${f3(v.seBusy)}`);
