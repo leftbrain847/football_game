@@ -75,7 +75,10 @@ const EXPECTED = {
   // games, long (and PLAY_LOG.engineVersion's second half): every league game plays the Next gameplay features (J, 2026-12-25,
   // docs/decisions/next_gameplay.md: `NEXT_ALL_ON` on the league's config). Ablation: without the layer both return to
   // 2c18af5d… and 151da33e…; plays and inputs did not move.
-  games: 'c49145cdef231acaa0a10e8d9c621cac',
+  // games, long (and PLAY_LOG.engineVersion's second half): every attribute evaluated at bar 2.5 and in-game reads switched
+  // on (J, 2026-12-27; docs/decisions/every_attribute_evaluated.md, in_game_reads.md). Ablation = the five defaults off
+  // returns the previous pins (games c49145cd…, long 4d38c238…); plays and inputs did not move.
+  games: '253f1b853864528aaf2621572f89eeea',
   // long: fourth down by win probability (above), on top of body collisions on top of run precision and the offseason's quick cut. Before: bodies in space (above, 2026-12-06). Before: adaptive staffs change depth charts in season (src/league/usage/inseason.ts: after each week, from the film,
   // promotions and moves across positions held stricter than the offseason's, the season carries the charts, the
   // history, ledger and careers keep the changes); plays, inputs and games unchanged (no league season in them), so
@@ -84,7 +87,9 @@ const EXPECTED = {
   // across positions, rotation shares, position value, roster targets, worth by production) and rosters held full, on top
   // of the one chooser. Before: the one chooser (above). Before: run or pass learned from the film (above). Before: rush moves, tackle styles, releases (above). Before: touch or bullet, ball or man, the back's lane, laterals (above). Before: AI moves by their worth in points, QB scramble and pressure decisions; before, AI moves by their odds and players' decision records; before, the juke's lateral hop (above). Before: the shove at the hit, stiff-armed and spun men out 1.1 s, a trucked man out 2.4 s (above). Before: engine-run carriers' moves.
   // long (A3, see plays above): re-pinned with the same change; A1 re-pins it again to 0ccf3a28 (see plays above).
-  long: '4d38c23887063f59a0d46c20bdf3849d',
+  // long: every attribute evaluated at bar 2.5 and in-game reads switched on (J, 2026-12-27, see games above). Ablation = the
+  // five defaults off returns the previous pins.
+  long: 'b978859c0d6254040df91e558c5aa6a4',
 };
 
 /** A 128-bit hash (four 32-bit multiply-xorshift lanes) over strings and float bits: plain code, no node APIs. */
