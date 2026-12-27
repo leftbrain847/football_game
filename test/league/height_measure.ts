@@ -4,7 +4,7 @@
  */
 import { newWorld, simYear, type LeagueSimConfig, type LeagueWorld } from '../../src/league';
 import { DEFAULT_USAGE_CONFIG } from '../../src/league/usage/config';
-import { newUsageState, type UsageState } from '../../src/league/usage/learn';
+import { manRowLength, newUsageState, type ManRow, type UsageState } from '../../src/league/usage/learn';
 import { SMALL, smallFranchise } from './fixtures';
 
 /** Receivers of any height: the middle half 66 to 90 inches, the limits the sandbox's own. */
@@ -36,10 +36,18 @@ export function heightLine(w: LeagueWorld, before: LeagueWorld): HeightLine {
 /** A tiny league (8 teams, 3 games each, 1-minute quarters): one adaptive season and its offseason in seconds. */
 export const TINY: LeagueSimConfig = { ...SMALL, calendar: { ...SMALL.calendar, regularSeasonWeeks: 4 }, schedule: { ...SMALL.schedule, gamesPerSeason: 3, byeWindow: { first: 2, last: 3 } }, playoffs: { ...SMALL.playoffs, perConference: 2 } };
 
-/** Film that says receivers of `cutIn` inches and over win and shorter ones lose: `players` player-seasons and `snaps` a bin at ±`epa` a snap, every man the same (no spread: a verdict as clear as film gets). */
-export function tallWinsFilm(cutIn: number, snaps = 20_000, epa = 0.6, players = 200): UsageState {
-  const s: UsageState = { ...newUsageState(), seasons: 3, heights: {} }, bin = DEFAULT_USAGE_CONFIG.heights.binIn;
-  for (let h = 40; h <= 120; h += bin) s.heights![`WR:${h}`] = [snaps, snaps * (h >= cutIn ? epa : -epa) * 100, players, (snaps * epa * 100) ** 2 / players];
+/**
+ * Film that says receivers of `cutIn` inches and over win and shorter ones lose: `players` men and `snaps` a bin at
+ * ±`epa` a snap, every man the same (no spread: a verdict as clear as film gets). Given as the staffs keep it: one row
+ * a man (men since gone, 200 lb, every rating 60), and the bins those rows make, so it lasts through the folds.
+ */
+export function tallWinsFilm(cutIn: number, snaps = 20_000, epa = 0.6, players = 60): UsageState {
+  const s: UsageState = { ...newUsageState(), seasons: 3, heights: {}, men: {} }, bin = DEFAULT_USAGE_CONFIG.heights.binIn, w = snaps / players;
+  for (let h = 40; h <= 120; h += bin) {
+    const e = w * (h >= cutIn ? epa : -epa) * 100;
+    s.heights![`WR:${h}`] = [snaps, players, h >= cutIn ? epa : -epa, h >= cutIn ? 1e6 : -1e6, players - 1];
+    for (let i = 0; i < players; i++) { const r: ManRow = new Array<number>(manRowLength(DEFAULT_USAGE_CONFIG)).fill(w * 60); r[0] = w; r[1] = e; r[2] = w * h; r[3] = w * 200; s.men![`film-${h}-${i}`] = { WR: r }; }
+  }
   return s;
 }
 

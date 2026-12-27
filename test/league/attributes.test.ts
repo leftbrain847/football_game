@@ -73,13 +73,15 @@ describe('the guard: nothing about a player is left out without a reason', () =>
     for (const p of everyone) for (const [k, v] of Object.entries(p)) if (typeof v === 'number') numbers.add(k);
     expect([...numbers].filter((k) => !(PLAYER_FIELDS as Record<string, { evaluated: boolean }>)[k]!.evaluated).sort()).toEqual(['birthYear', 'experience', 'jersey', 'potential']);
   });
-  it('as shipped it is off until its re-pin: the four switches (these tests turn theirs on, ./attributes_on.ts)', () => {
-    expect(SHIPPED.heights.enabled).toBe(false);
-    expect(SHIPPED.ratings.measures.enabled).toBe(false);
-    expect(SHIPPED.ratings.minZ).toBe(0);
-    expect(SHIPPED.bodies.byPlayers.enabled).toBe(false);
+  it('as shipped it is all on, at bar 2.5 (J, 2026-12-27): the four switches and the three bars (these tests set their own config, ./attributes_on.ts)', () => {
+    expect(SHIPPED.heights.enabled).toBe(true);
+    expect(SHIPPED.ratings.measures.enabled).toBe(true);
+    expect(SHIPPED.bodies.byPlayers.enabled).toBe(true);
     expect(SHIPPED.ratings.enabled).toBe(true);
+    expect([SHIPPED.heights.minZ, SHIPPED.ratings.minZ, SHIPPED.bodies.byPlayers.minZ]).toEqual([2.5, 2.5, 2.5]);
+    // The config these tests run under, whatever ships: the height bins (bar 2) and the measures on, the regression's bar and the weight bins by players off.
     expect(C.heights.enabled && C.ratings.measures.enabled).toBe(true);
+    expect([C.heights.minZ, C.ratings.minZ, C.bodies.byPlayers.enabled, C.bodies.byPlayers.minZ]).toEqual([2, 0, false, 2]);
   });
   it('the regression is handed each attribute in its own units: rating points, inches, pounds', () => {
     const p = everyone[0]!, x = featuresOf(p, ATTRIBUTE_KEYS);
@@ -217,10 +219,14 @@ describe('the bins and the regression count a size once', () => {
   const f = tallAndShort(f0);
   const film = filmPaying(f, (p) => p.heightIn, 0.02);
   it('with the height bins on, the regression reads what they leave: height is worth less to it than with them off', () => {
-    let a = learnUsage(undefined, film, f, f, NO_BINS), b = learnUsage(undefined, film, f, f);
-    for (let i = 0; i < 3; i++) { a = learnUsage(a, film, f, f, NO_BINS); b = learnUsage(b, film, f, f); }
+    // A small league has two or three backs a height bin, under the twelve a bin needs to speak (four seasons of them are
+    // still those men); here the bins may speak from two, so the chain is what is tested.
+    const FEW: UsageConfig = { ...C, heights: { ...C.heights, minPlayers: 2 } };
+    let a = learnUsage(undefined, film, f, f, NO_BINS), b = learnUsage(undefined, film, f, f, FEW);
+    for (let i = 0; i < 3; i++) { a = learnUsage(a, film, f, f, NO_BINS); b = learnUsage(b, film, f, f, FEW); }
     const alone = usageModel(a, {}, NO_BINS).ratingValues('RB').find(([k]) => k === 'heightIn')![1];
-    const after = usageModel(b).ratingValues('RB').find(([k]) => k === 'heightIn')?.[1] ?? 0;
+    const after = usageModel(b, {}, FEW).ratingValues('RB').find(([k]) => k === 'heightIn')?.[1] ?? 0;
+    expect(usageModel(learnUsage(b, film, f, f), {}, C).ratingValues('RB').find(([k]) => k === 'heightIn')![1]).toBeCloseTo(alone, 2);
     expect(alone).toBeGreaterThan(0);
     expect(after).toBeLessThan(alone);
     expect(after).toBeGreaterThanOrEqual(0);

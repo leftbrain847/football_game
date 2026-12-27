@@ -17,7 +17,7 @@ import type { AudibleConfig } from './adapt/audible';
 import type { InGameConfig } from './adapt/ingame';
 
 export interface GameSimConfig {
-  /** Reading the game in front of you (./adapt/ingame.ts, docs/decisions/in_game_reads.md). Absent: `DEFAULT_INGAME_CONFIG` (off as shipped). */
+  /** Reading the game in front of you (./adapt/ingame.ts, docs/decisions/in_game_reads.md). Absent: `DEFAULT_INGAME_CONFIG` (on as shipped since 2026-12-27; a season snapshot always writes it, store/season_log.ts `configOfSnapshot`). */
   ingame?: InGameConfig;
   /** Count house-rule points in a snap's EPA (`rulePoints`, adapt/epa.ts). Absent: `DEFAULT_EPA_CONFIG.rulePoints` (on since its re-pin, 2026-12-25). */
   rulePoints?: boolean;

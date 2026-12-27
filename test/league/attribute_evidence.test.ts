@@ -14,8 +14,13 @@
  *   (its own film, folded by the shipped rules), the other half's by everything on; in-season chart changes are off so
  *   the charts stand. Wins and points of each half the next season (`FLIP=1` swaps the halves).
  *
+ * - `ARM=replay`: no games. The seasons another run kept (`DUMP=<folder>` on that run; here `SRC=<folder>`,
+ *   `FROM=null|signal`) folded again by the rule as it is now, so two rules (or two memories, `MEM`) are compared on
+ *   the same film and rosters.
+ *
  * `TEAMS` (8 or 16), `YEARS` (default 6), `SEED` (default 11), `QUARTER` (seconds, default 120), `MINZ` (default 2:
- * the bar of all three rules, to try another).
+ * the bar of all three rules, to try another), `MEM` (`men.decay`), `CENTRE=0` (bins not centred on their position),
+ * `MINP` (the men a bin needs before it speaks).
  *
  * The noise floor is measured, not argued: beside the league's own film, films are kept in which a number is swapped
  * for another man's at his position (`phantom`): his height, a rating no snap reads for him (kick accuracy, given a
@@ -25,6 +30,7 @@
  * "Starters moved" is counted on one state, not between two leagues (two leagues part ways at the first different
  * game): the same film and rosters are read with and without the thing in question and the depth charts built both ways.
  */
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { NEXT_ALL_ON, deepMerge, type DeepPartial, type GameConfig } from '../../engine/src';
 import { generateFranchise, type FranchiseState, type Player, type PlayerId, type TeamId } from '../../src/franchise';
@@ -39,7 +45,7 @@ import { playSeason } from '../../src/league/season';
 import { isBodyKey } from '../../src/league/usage/attributes';
 import { DEFAULT_USAGE_CONFIG, type UsageConfig } from '../../src/league/usage/config';
 import { usageDepthCharts } from '../../src/league/usage/depth';
-import { evaluatedKeys, learnUsage, ratingFit, type UsageState } from '../../src/league/usage/learn';
+import { HEIGHT_LINE, barAt, evaluatedKeys, learnUsage, pruneUsage, ratingFit, type UsageState } from '../../src/league/usage/learn';
 import { usageModel, type RatingPref, type UsageModel } from '../../src/league/usage/model';
 import { afterSeason, coachingOf, usageModelOf, weekStep } from '../../src/league/world';
 import { SMALL } from './fixtures';
@@ -51,7 +57,11 @@ const C = DEFAULT_USAGE_CONFIG;
 const SHIPPED: UsageConfig = structuredClone(DEFAULT_USAGE_CONFIG);
 /** The bar every rule keeps (`MINZ` to try another: 2 is what the switch-on sets). */
 const MINZ = Number(process.env.MINZ ?? 2);
-const ALL_ON: UsageConfig = { ...SHIPPED, heights: { ...SHIPPED.heights, enabled: true, minZ: MINZ }, ratings: { ...SHIPPED.ratings, minZ: MINZ, measures: { ...SHIPPED.ratings.measures, enabled: true } }, bodies: { ...SHIPPED.bodies, byPlayers: { ...SHIPPED.bodies.byPlayers, enabled: true, minZ: MINZ } } };
+/** `MEM`: the men's memory (`men.decay`), to try another; `CENTRE=0`: bins not centred on their position. */
+const MEN = { ...SHIPPED.men, ...(process.env.MEM ? { decay: Number(process.env.MEM) } : {}), ...(process.env.CENTRE === '0' ? { centre: false } : {}) };
+/** `MINP`: the men a bin needs before it speaks (`heights.minPlayers` and the weight bins'), to try another. */
+const MINP = process.env.MINP ? { minPlayers: Number(process.env.MINP) } : {};
+const ALL_ON: UsageConfig = { ...SHIPPED, men: MEN, heights: { ...SHIPPED.heights, enabled: true, minZ: MINZ, ...MINP }, ratings: { ...SHIPPED.ratings, minZ: MINZ, measures: { ...SHIPPED.ratings.measures, enabled: true } }, bodies: { ...SHIPPED.bodies, byPlayers: { ...SHIPPED.bodies.byPlayers, enabled: true, minZ: MINZ, ...MINP } } };
 /** Everything on but one rule as it was: the regression with no bar; the weight bins by snaps. */
 const NO_BAR: UsageConfig = { ...ALL_ON, ratings: { ...ALL_ON.ratings, minZ: 0 } };
 const BY_SNAPS: UsageConfig = { ...ALL_ON, bodies: { ...ALL_ON.bodies, byPlayers: { ...ALL_ON.bodies.byPlayers, enabled: false } } };
@@ -118,6 +128,24 @@ function phantom(f: FranchiseState, what: { height?: boolean; weight?: boolean; 
   }]));
   return { ...f, players };
 }
+/**
+ * Every size of a film as a staff reads it (the bin and half of each neighbour's) that has the men to speak: how many,
+ * each one's distance from zero in its own standard errors (`z`), how many are past 2 and past their own bar, and the
+ * ones past the bar by position with their sign (do a position's bins clear together, on one side?).
+ */
+function binZs(lines: Readonly<Record<string, readonly number[]>> | undefined, rule: { minPlayers: number; minZ: number }) {
+  const z: number[] = [], past: Record<string, string> = {};
+  let past2 = 0, pastBar = 0;
+  for (const k of Object.keys(lines ?? {}).sort()) {
+    const pos = k.split(':')[0]!, line = lines![k]!;
+    if (line.length !== HEIGHT_LINE || line[1]! < rule.minPlayers || !(line[4]! > 0)) continue;
+    z.push(r2(line[3]!));
+    if (Math.abs(line[3]!) > 2) past2++;
+    if (Math.abs(line[3]!) > barAt(rule.minZ, line[4]!)) { pastBar++; past[pos] = (past[pos] ?? '') + (line[3]! > 0 ? '+' : '-'); }
+  }
+  const sd = Math.sqrt(z.reduce((a, x) => a + x * x, 0) / Math.max(1, z.length));
+  return { n: z.length, spread: r2(sd), past2, pastBar, past };
+}
 /** The phantom films a run keeps, each folded by its own rule. */
 interface Phantoms { size?: UsageState; sizeNoBar?: UsageState; weight?: UsageState; weightBySnaps?: UsageState }
 const PHANTOM_SIZE = { height: true, rating: true }, PHANTOM_WEIGHT = { weight: true };
@@ -141,7 +169,8 @@ function phantomMeasure(w: LeagueWorld, ph: Phantoms) {
   const keys = evaluatedKeys(ALL_ON.ratings) as readonly string[], z: number[] = [];
   for (const pos of POSITIONS) { const fit = ratingFit(ph.size!.ratings?.[pos], ALL_ON.ratings); if (!fit?.z) continue; z.push(r2(fit.z[keys.indexOf('heightIn')]!)); if (!kicks(pos)) z.push(r2(fit.z[keys.indexOf(PHANTOM_RATING)]!)); }
   return {
-    z,
+    z, zBar: r2(Math.max(0, ...POSITIONS.map((pos) => ratingFit(ph.size!.ratings?.[pos], ALL_ON.ratings)?.bar ?? 0))),
+    heightBinZ: binZs(ph.size!.heights, ALL_ON.heights), weightBinZ: binZs(ph.weight!.bodies, ALL_ON.bodies.byPlayers),
     heightBins: heightBins(ph.size!),
     heightTerm: term(ph.size!, ALL_ON, 'heightIn'), heightTermNoBar: term(ph.sizeNoBar!, NO_BAR, 'heightIn'),
     ratingTerm: term(ph.size!, ALL_ON, PHANTOM_RATING), ratingTermNoBar: term(ph.sizeNoBar!, NO_BAR, PHANTOM_RATING),
@@ -173,6 +202,8 @@ function measure(w: LeagueWorld, before: LeagueWorld) {
     weightBins: part((pos, p) => m.bodyPoints(t0, pos, p.weightLb), { ...m, bodyPoints: () => 0 }),
     weightBinsCap10: [...swing(f, (pos, p) => m10.bodyPoints(t0, pos, p.weightLb)), startersMoved(f, m10, { ...m10, bodyPoints: () => 0 })],
     firsts, firstsMoved,
+    heightBinZ: binZs(w.usage?.heights, C.heights), weightBinZ: binZs(w.usage?.bodies, C.bodies.byPlayers),
+    wrBins: wrBins(w), wrHeightZ: wrHeightZ(w), men: Object.keys(w.usage?.men ?? {}).length,
     carriers: { prefs: carried.length, max: r2(Math.max(0, ...carried)), mean: mean(carried), atCap: carried.filter((v) => v >= 0.25).length },
     wr: heightLine(w, before),
   };
@@ -183,6 +214,11 @@ const wrBins = (w: LeagueWorld): [number, number, number, number][] => {
   const m = usageModel(w.usage), t = w.franchise.league.teams[0]!.id, out: [number, number, number, number][] = [];
   for (let h = 50; h <= 100; h += C.heights.binIn) if (m.heightSnaps('WR', h) > 0) out.push([h, Math.round(m.heightSnaps('WR', h)), r2(m.heightPlayers('WR', h)), m.heightPoints(t, 'WR', h)]);
   return out;
+};
+/** The receivers' height slope in the regression: its distance from zero in its own standard errors, and the bar it had to clear. */
+const wrHeightZ = (w: LeagueWorld): [number, number] | null => {
+  const fit = ratingFit(w.usage?.ratings?.WR, C.ratings), i = (evaluatedKeys(C.ratings) as readonly string[]).indexOf('heightIn');
+  return fit?.z && i >= 0 ? [r2(fit.z[i]!), r2(fit.bar ?? 0)] : null;
 };
 /** The receivers who start (X, Z, H) by height band: how many, of how many. */
 const starterBands = (f: FranchiseState): Record<string, number> => {
@@ -198,6 +234,21 @@ describe('every attribute evaluated: the evidence on whole leagues', () => {
     const cfg: LeagueSimConfig = { ...SMALL, game: { ...SMALL.game, engine: { ...NEXT_ALL_ON, clock: { quarterSeconds: Number(process.env.QUARTER ?? 120) } } }, ...(versus ? { inSeason: { enabled: false } } : {}) };
     if (!off) Object.assign(C, structuredClone(ALL_ON));
     try {
+      if (arm === 'replay') {
+        // The seasons another run kept (`DUMP`), folded again by the rule as it is now: the same film, the same rosters.
+        const [dir, from] = [process.env.SRC!, process.env.FROM ?? 'null'], tag = `replay ${from} teams=${n} seed=${seed}${process.env.MEM ? ` mem=${MEN.decay}` : ''}${MEN.centre ? '' : ' uncentred'}${MINZ === 2 ? '' : ` minZ=${MINZ}`}${process.env.MINP ? ` minPlayers=${process.env.MINP}` : ''}`;
+        let u: UsageState | undefined, ph: Phantoms = {};
+        for (let i = 0; i < years; i++) {
+          const d = JSON.parse(readFileSync(`${dir}/${from}_${n}_${seed}_on_${i}.json`, 'utf8')) as { before: FranchiseState; tape: Parameters<typeof learnUsage>[1]; after: FranchiseState };
+          u = pruneUsage(learnUsage(u, d.tape, d.before, d.before), d.after.players);
+          ph = foldPhantoms(ph, d.tape, d.before);
+          const w = { franchise: d.after, usage: u } as LeagueWorld;
+          // eslint-disable-next-line no-console
+          console.log(`EVIDENCE ${tag} ${JSON.stringify({ ...measure(w, { franchise: d.before } as LeagueWorld), phantom: phantomMeasure(w, ph) })}`);
+        }
+        expect(u!.seasons).toBe(years);
+        return;
+      }
       const franchise = generateFranchise(seed, { league: { conferences: 1, divisionsPerConference: 2, teamsPerDivision: n / 2 } });
       let w = newWorld(franchise, { adaptive: true });
       if (arm === 'signal') w = applySandbox(w, { players: ANY_HEIGHT }, { reshapeNow: true });
@@ -212,6 +263,8 @@ describe('every attribute evaluated: the evidence on whole leagues', () => {
         const ruled: LeagueSimConfig = { ...cfg, game: { ...cfg.game, engine: deepMerge(cfg.game.engine as GameConfig, w.rules) as DeepPartial<GameConfig> } };
         const season = playSeason(w.franchise, ruled, undefined, coachingOf(w), w.tendencies ?? {}, weekStep(w, cfg));
         w = afterSeason(w, season, ruled, cfg);
+        // `DUMP=<folder>`: keep the season (rosters before and after, the usage film) for `ARM=replay`.
+        if (process.env.DUMP) { mkdirSync(process.env.DUMP, { recursive: true }); writeFileSync(`${process.env.DUMP}/${arm}_${n}_${seed}_${off ? 'off' : 'on'}_${i}.json`, JSON.stringify({ before: before.franchise, tape: season.tape.usage, after: w.franchise })); }
         let line: object;
         if (versus) {
           // The season just played, by half (from the second season on the halves' charts differ).

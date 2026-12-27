@@ -36,6 +36,7 @@ import type { AtLine } from './next/ps_line';
 import type { CvMemory } from './next/cv_match';
 import type { MnState, PressOutcome } from './next/mn_press';
 import type { MnRubs } from './next/mn_rubs';
+import type { WeatherDid } from '../config/next/wx_weather';
 
 export const PHASES = ['presnap', 'live', 'resolved'] as const;
 export type Phase = (typeof PHASES)[number];
@@ -216,6 +217,8 @@ export interface PlayResult {
   odds: number | null;
   /** A thrown ball that wasn't caught: how far the intended receiver was from reaching it, in yards (0 = in reach); `null` otherwise. */
   missYds: number | null;
+  /** The weather decided it (`config/next/wx_weather.ts` `WeatherDid`): counted at the roll, for the words only. Absent: it did not. */
+  weather?: WeatherDid;
 }
 
 /** What one `step` call emitted, in order. Reset at the start of every call. */
@@ -565,6 +568,11 @@ export interface PlayState {
   yac: CarryState | null;
   /** A live loose ball (`next.bl`), kept after the whistle. Absent: none this play. */
   loose?: LooseBall;
+  /**
+   * Notes for the weather's mark on the result (`PlayResult.weather`), never read by the simulation: where the thrown
+   * ball now going to `to` lands in still air, and a fumble the wet ball caused. Absent: nothing to note.
+   */
+  wx?: { still?: { to: Vec; at: Vec }; grip?: true };
   /** The offense's call (set pre-snap; a pass unless a run is called). */
   call: PlayCall;
   /** The playbook entry called with `callPlay`, if any. */

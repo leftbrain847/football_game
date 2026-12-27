@@ -130,7 +130,7 @@ export function movingErrorFactor(qb: Pick<Stone, 'pos' | 'vel'>, aim: Vec, conf
  * when a person set it (yd/s), for the wind's time aloft; absent, `qb.ballSpeed`. `body`: what his body does to it
  * (`next.qb`), in place of `movingErrorFactor`. `rushed`: a closer bearing down on him (`next.st`), 1 for none.
  */
-export function scatter(qb: Stone, aim: Vec, rng: number, config: ResolvedConfig, style: ThrowStyle = config.qb.defaultThrowStyle, pressure = false, speed?: number, body?: ThrowBody, rushed = 1): { to: Vec; rng: number } {
+export function scatter(qb: Stone, aim: Vec, rng: number, config: ResolvedConfig, style: ThrowStyle = config.qb.defaultThrowStyle, pressure = false, speed?: number, body?: ThrowBody, rushed = 1): { to: Vec; rng: number; /** Where it lands in still air, when a wind moved it. */ still?: Vec } {
   const radius =
     throwErrorRadius(distance(qb.pos, aim), config.qb.accuracy, touchOf(qb, config)) *
     config.qb.throwStyles[style].errorFactor *
@@ -145,7 +145,7 @@ export function scatter(qb: Stone, aim: Vec, rng: number, config: ResolvedConfig
   const mid = body ? { x: aim.x + body.lean.x * radius, y: aim.y + body.lean.y * radius } : aim;
   const to = { x: mid.x + r * det.cos(theta), y: mid.y + r * det.sin(theta) };
   const wind = config.qb.wind;
-  return wind && wind.speedYdsPerS > 0 ? windBlown(qb, to, reach.state, config, wind, speed) : { to, rng: reach.state };
+  return wind && wind.speedYdsPerS > 0 ? { ...windBlown(qb, to, reach.state, config, wind, speed), still: to } : { to, rng: reach.state };
 }
 
 /** Where the wind carries a ball meant for `to` (a gust roll only when gusts are on). Kept on the field's scale. */
@@ -158,6 +158,13 @@ function windBlown(qb: Stone, to: Vec, rng: number, config: ResolvedConfig, wind
   const a = (wind.towardDeg * Math.PI) / 180;
   // 0° is downfield (+y), 90° is to the offense's right (+x).
   return { to: { x: to.x + push * det.sin(a), y: to.y + push * det.cos(a) }, rng: next };
+}
+
+/** Where a ball meant for `to` comes down: no further than his range, on the same line, and inside the sidelines. */
+function landing(qb: Stone, to: Vec, range: number, config: ResolvedConfig): Vec {
+  const far = distance(qb.pos, to);
+  const reached = far > range ? { x: qb.pos.x + ((to.x - qb.pos.x) * range) / far, y: qb.pos.y + ((to.y - qb.pos.y) * range) / far } : to;
+  return { x: clamp(reached.x, 0, config.sport.field.widthYds), y: reached.y };
 }
 
 /** The QB lets it go toward `aim` on `targetId` (after any release delay). No-op unless the QB holds the ball. */
@@ -198,12 +205,15 @@ export function launch(
   const reached = short ? { x: qb.pos.x + ((aimed.to.x - qb.pos.x) * range) / far, y: qb.pos.y + ((aimed.to.y - qb.pos.y) * range) / far } : aimed.to;
   // The scatter never carries the target past a sideline (the aim was held inside it).
   const to = { x: clamp(reached.x, 0, config.sport.field.widthYds), y: reached.y };
+  // Where the same throw lands in still air (the same arm and sideline), kept for the weather's mark only.
+  const stillAt = aimed.still ? landing(qb, aimed.still, range, config) : undefined;
   const arriveMs = state.timeMs + (short && speed !== undefined ? Math.min(totalMs, ticksTo(qb, to, config, style, state, speed) * config.sim.tickMs) : totalMs);
   const flown: PlayState = {
     ...state,
     rng,
     ball: { status: 'inFlight', from: { ...qb.pos }, to, targetId, style, lateral: null, launchMs: state.timeMs + releaseMs, arriveMs, ...(placed ? { place: placed.place } : {}) },
     events: [...state.events, { type: 'throw', receiverId: targetId, timeMs: state.timeMs, target: to, arriveMs, style, ...(body ? { platform: body.platform } : {}) }],
+    ...(stillAt ? { wx: { ...state.wx, still: { to, at: stillAt } } } : {}),
   };
   // A man far taller than the passer bats it down (`next.bz`, off by default); a try that misses has spent its roll.
   const tall = sizedBat(flown, qb, to, config);

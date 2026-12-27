@@ -165,7 +165,9 @@ describe('moves across positions', () => {
   const big = dts.sort((a, b) => f0.players[b]!.weightLb - f0.players[a]!.weightLb)[0]!, wt = f0.players[big]!.weightLb;
   const s: UsageState = { ...newUsageState(), seasons: 2 };
   for (let lb = 280; lb <= 360; lb += 20) s.bodies[`RB:${lb}`] = [2000, 2000 * 60];
-  const m = usageModel(s, { trust: { [team]: 1.5 } }, { ...DEFAULT_USAGE_CONFIG, explore: { ...DEFAULT_USAGE_CONFIG.explore, chance: 0 } });
+  // The lines above are snap lines (two numbers), read with the weight bins kept by snaps: `bodies.byPlayers` off, set
+  // here (it ships on, where a bin is its men: one_rule.test.ts).
+  const m = usageModel(s, { trust: { [team]: 1.5 } }, { ...DEFAULT_USAGE_CONFIG, bodies: { ...DEFAULT_USAGE_CONFIG.bodies, byPlayers: { ...DEFAULT_USAGE_CONFIG.bodies.byPlayers, enabled: false } }, explore: { ...DEFAULT_USAGE_CONFIG.explore, chance: 0 } });
   it('a big defensive tackle moves to running back when the bodies there win', () => {
     expect(wt).toBeGreaterThan(280);
     const moves = teamMoves(f0, team, m, 2027);

@@ -10,6 +10,7 @@ import { duAiBoosts } from './next/du_ai';
 import { throughCatch } from './next/qb_placement';
 import { catchHolds, popUp, tipFlight } from './next/ct_contest';
 import { passerOf, type PlayState, diskOf } from './state';
+import { weatherDid } from './next/wx_weather';
 
 /** Ball position at `timeMs` (linear flight from launch to the target point). */
 export function ballPosition(state: PlayState, timeMs = state.timeMs): { x: number; y: number } | null {
@@ -46,7 +47,8 @@ export function arriveBall(state: PlayState, config: ResolvedConfig): PlayState 
     if (!ball.tip) state = { ...state, events: [...state.events, { type: 'catchCall', ...plan, contested, at: { ...ball.to }, heightYds: drawnMeetYds(state) ?? config.view.ball.catchYds, timeMs: state.timeMs }] };
   }
   let brokenUpBy: string | undefined;
-  let { kind, winnerId, odds, rng } = resolveContest(state, ball.to, config, thrower, flight);
+  const contest = resolveContest(state, ball.to, config, thrower, flight);
+  let { kind, winnerId, odds, rng } = contest;
   if (plan) {
     // Feet in bounds, a hit as it gets there, and a ball knocked away that stays alive.
     const held = catchHolds({ ...state, rng }, winnerId, plan, ball.to, config);
@@ -68,6 +70,11 @@ export function arriveBall(state: PlayState, config: ResolvedConfig): PlayState 
   // How far the intended receiver was from getting a hand on it (0 = in reach).
   const target = diskOf(state.disks, ball.targetId);
   const missYds = target ? Math.max(0, distance(target.pos, ball.to) - diskParams(config, target).catchRadiusYds) : null;
+  // The weather's mark, for the words only (no roll, nothing changed): the ball nobody held that the same roll catches
+  // with dry hands, or the one that fell out of its man's reach and lands in it in still air.
+  const still = state.wx?.still, clean = kind === 'noContest' && !brokenUpBy && !ball.tip;
+  const blown = clean && !!target && !!missYds && !!still && still.to.x === ball.to.x && still.to.y === ball.to.y && distance(target.pos, still.at) <= diskParams(config, target).catchRadiusYds;
+  const weather = clean && contest.dryCatch ? weatherDid(config, 'hands') : blown ? weatherDid(config, 'wind') : undefined;
   if (caught && winnerId && config.yac.enabled) {
     const carry = startYac(throughCatch({ ...state, rng }, winnerId, ball.tip ? undefined : ball.place, config), winnerId, ball.targetId, odds, ball.to.y, config);
     // Caught: that flight is done being drawn, so nothing of it is left for a lateral.
@@ -82,5 +89,6 @@ export function arriveBall(state: PlayState, config: ResolvedConfig): PlayState 
     missYds,
     ballPos: ball.to,
     ...(brokenUpBy ? { brokenUpBy } : {}),
+    ...(weather ? { weather } : {}),
   });
 }
