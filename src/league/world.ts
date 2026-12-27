@@ -11,7 +11,7 @@ import { DEFAULT_LEAGUE_SIM_CONFIG, type GameSimConfig, type LeagueSimConfig } f
 import { seasonBoot, seasonEp, type SeasonBoot } from './ep_bootstrap';
 import { DEFAULT_ONE_EP, epRulesKey } from './adapt/ep_table';
 import { addCareers, isNotable, summarize, type CareerTotals, type HallEntry, type SeasonSummary } from './history';
-import { aiTrades, developAll, freeAgency, freeAgents, rebuildDepthCharts, retirements, runDraft } from './offseason';
+import { aiTrades, developAll, freeAgency, freeAgents, rebuildDepthCharts, retirements, runDraft, tradeModelsOf } from './offseason';
 import { addRecords, playSeason, rankTeams, type Coaching, type LeagueSeason, type WeekStep } from './season';
 import { inSeasonDepth } from './usage/inseason';
 import { depthMoments, depthMoves } from './usage/notes';
@@ -26,8 +26,9 @@ import { capCuts, expireContracts, settle, tradeFits, type Step } from './cap';
 import { addToLedger, emptyLedger, injuryMoves, openingCharts, withMoves, type Ledger, type Transaction } from './transactions';
 import { DEFAULT_ADAPT_CONFIG, adaptOffseason, newAdaptState, type AdaptConfig, type AdaptState, type PracticeMemo } from './adapt/learn';
 import type { TeamId } from '../franchise/types';
+import type { Position } from '../franchise/positions';
 import type { DraftPick } from '../franchise/draft';
-import { DEFAULT_TRADE_CONFIG } from '../franchise/trade';
+import { DEFAULT_TRADE_CONFIG, DEFAULT_TRADE_MODELS, type TradeModels } from '../franchise/trade';
 import type { DraftFeed, HeightPrefs, UsageAdvice } from './offseason';
 import { DEFAULT_USAGE_CONFIG, type UsageConfig } from './usage/config';
 import { heightKeyAt, learnUsage, pruneUsage, withUsageLog, type UsageMove, type UsageState } from './usage/learn';
@@ -146,12 +147,46 @@ export function weekStep(w: LeagueWorld, cfg: Pick<LeagueSimConfig, 'inSeason'> 
   return (s) => inSeasonDepth(input, s, ucfg);
 }
 
+/**
+ * The trade model the league's staffs weigh a trade by, for anything outside the offseason that weighs one against
+ * them (the trade sheet): with one worth on and film to read, the trade model's fit plus each team's film points for
+ * the man (`tradeModelsOf`), the model the staffs' own offseason trades use; otherwise the trade model as it is.
+ */
+export function leagueTradeModels(w: LeagueWorld, ucfg: UsageConfig = DEFAULT_USAGE_CONFIG): TradeModels {
+  if (!w.adapt || !w.usage || !ucfg.enabled || !ucfg.oneWorth.enabled) return DEFAULT_TRADE_MODELS;
+  const model = usageModelOf(w, ucfg);
+  if (model.seasons <= 0) return DEFAULT_TRADE_MODELS;
+  return tradeModelsOf({ worth: model.worth, points: (t, p, pos) => model.attrPoints(t, pos, p) });
+}
+
+/**
+ * Each team's film points for every prospect in `pool` and for its own men (active, practice squad and reserve), as the draft
+ * carries them (`DraftState.usagePoints`, `UsageConfig.oneWorth`): `attrPoints` at the man's own position, the number
+ * re-signing, free agency and trades read too; zeros left out. A board prices a prospect by them (held to
+ * `oneWorth.maxDraftPoints`) and reads his role by them; the cut after the draft keeps by them.
+ */
+export function draftPoints(model: UsageModel, s: FranchiseState, pool: readonly PlayerId[]): Record<TeamId, Record<PlayerId, number>> {
+  return Object.fromEntries(s.league.teams.map((t) => {
+    const out: Record<PlayerId, number> = {};
+    for (const id of [...pool, ...(s.rosters[t.id]?.active ?? []), ...(s.rosters[t.id]?.practice ?? []), ...(s.rosters[t.id]?.reserve ?? [])]) {
+      const p = s.players[id];
+      if (!p) continue;
+      const v = model.attrPoints(t.id, p.position, p);
+      if (v) out[id] = v;
+    }
+    return [t.id, out];
+  }));
+}
+
 /** The offseason after `season`, from the season's final state to the next season's opening day. */
 export function offseason(w: LeagueWorld, season: LeagueSeason, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, fcfg: FranchiseConfig = DEFAULT_FRANCHISE_CONFIG, acfg: AdaptConfig = DEFAULT_ADAPT_CONFIG, model?: UsageModel, draft: DraftFeed = {}): { world: LeagueWorld; moves: SeasonSummary['moves']; usageMoves?: UsageMove[] } {
   // An adaptive league's staffs value the bodies their film says win (this season's film included).
   // With the usage film (src/league/usage), every position's bodies too, not only the carriers'.
   const carried = w.adapt ? leaguePrefs(w.adapt.staffs, season.tape, acfg.prefs) : undefined;
-  const prefs = carried && model && model.seasons > 0 ? withFieldPrefs(carried, Object.fromEntries(w.franchise.league.teams.map((t) => [t.id, model.bodyPrefs(t.id, cfg.game.weightBinLb)])), acfg.prefs) : carried;
+  // One worth (`UsageConfig.oneWorth`): the film's points for a man go into his overall in the draft and free agency,
+  // so the same film's value multipliers (bodies, heights, ratings) are not also handed to them.
+  const one = !!model && model.seasons > 0 && model.cfg.oneWorth.enabled;
+  const prefs = carried && model && model.seasons > 0 && !one ? withFieldPrefs(carried, Object.fromEntries(w.franchise.league.teams.map((t) => [t.id, model.bodyPrefs(t.id, cfg.game.weightBinLb)])), acfg.prefs) : carried;
   const year = season.year + 1;
   let f: FranchiseState = { ...w.franchise, clock: { year, phase: 'offseason', week: 0 } };
   // The offseason heals: most injuries are gone by camp; the longest carry into the new season.
@@ -181,30 +216,32 @@ export function offseason(w: LeagueWorld, season: LeagueSeason, cfg: LeagueSimCo
   // they swing, and size their rosters by it (src/league/usage); with no film these are today's numbers.
   const prior = DEFAULT_TRADE_CONFIG.player.positionWeight;
   // Which heights the film says win at each position, past ratings and weight (`UsageConfig.heights`): none without height film.
-  const heights: HeightPrefs | undefined = model && model.seasons > 0 && model.heightFilm ? { prefs: Object.fromEntries(w.franchise.league.teams.map((t) => [t.id, model.heightPrefs(t.id)])), binIn: model.cfg.heights.binIn } : undefined;
+  const heights: HeightPrefs | undefined = model && model.seasons > 0 && model.heightFilm && !one ? { prefs: Object.fromEntries(w.franchise.league.teams.map((t) => [t.id, model.heightPrefs(t.id)])), binIn: model.cfg.heights.binIn } : undefined;
   const advice: UsageAdvice | undefined = model && model.seasons > 0 ? {
     worth: model.worth,
     posPoints: (t, pos) => model.cfg.value.faPoints * (model.weights(t)[pos] / prior[pos] - 1),
     targets: model.targets(),
     positionWeight: model.leagueWeights(),
+    ...(one ? { worthTo: (t: TeamId, p: Player) => model.worthTo(t, p), points: (t: TeamId, p: Player, pos: Position) => model.attrPoints(t, pos, p) } : {}),
     ...(heights ? { heightPref: (t, p) => heights.prefs[t]?.[heightKeyAt(p.position, p.heightIn, heights.binIn)] ?? 0 } : {}),
   } : undefined;
-  if (C) { const e = expireContracts(f, year, C, advice?.worth); f = e.state; moves.push(...e.moves); }
+  if (C) { const e = expireContracts(f, year, C, advice?.worth, advice?.worthTo); f = e.state; moves.push(...e.moves); }
   // Worst record first (ties by the season's tiebreakers, reversed); the champion picks last.
   const ranked = rankTeams(f, season, f.league.teams.map((t) => t.id));
   const order = [...ranked].reverse();
   if (season.champion) { order.splice(order.indexOf(season.champion), 1); order.push(season.champion); }
   const posPrefs = advice && model ? Object.fromEntries(f.league.teams.map((t) => [t.id, model.posPrefs(t.id)])) : undefined;
   // Which ratings the film says produce at each position, past overall (src/league/usage, `ratings`): none when off.
-  const ratingPrefs = advice && model && model.seasons > 0 && model.cfg.ratings.enabled ? Object.fromEntries(f.league.teams.map((t) => [t.id, model.ratingPrefs(t.id)])) : undefined;
-  f = step(f, runDraft(f, order, prefs, cfg.game.weightBinLb, posPrefs, draft, ratingPrefs, heights), 'draft');
+  const ratingPrefs = advice && model && model.seasons > 0 && model.cfg.ratings.enabled && !one ? Object.fromEntries(f.league.teams.map((t) => [t.id, model.ratingPrefs(t.id)])) : undefined;
+  const points = one && model ? { of: (s: FranchiseState, pool: readonly PlayerId[]) => draftPoints(model, s, pool), max: model.cfg.oneWorth.maxDraftPoints } : undefined;
+  f = step(f, runDraft(f, order, prefs, cfg.game.weightBinLb, posPrefs, draft, ratingPrefs, heights, points), 'draft');
   // Everyone else aged a year already: a player with no experience drafted this year is a rookie from this class.
   const drafted = Object.values(f.players).filter((p) => p.experience === 0 && p.draft?.year === season.year).length;
   f = step(f, freeAgency(f, order, cfg, fcfg, prefs, acfg.prefs.faPoints, advice), 'freeAgency');
   const t = aiTrades(f, order, cfg, fcfg, C ? (s, sides) => tradeFits(s, sides, year, C) : undefined, advice);
   f = step(f, t.state, 'trade');
   // Still over the cap: cut down to it.
-  if (C) f = step(f, capCuts(f, year, cfg.trades.starters, C, fcfg.roster), 'cuts');
+  if (C) f = step(f, capCuts(f, year, cfg.trades.starters, C, fcfg.roster, advice?.worthTo), 'cuts');
   let usageMoves: UsageMove[] | undefined;
   if (model) { const d = usageDepthCharts(f, model, year); f = d.state; usageMoves = d.moves; }
   else f = rebuildDepthCharts(f);
