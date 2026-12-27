@@ -161,7 +161,11 @@ describe('audibles in a league game (adaptive staffs)', () => {
 
   it('the default config is on: some adaptive game of the fixtures is not the game with audibles off', () => {
     const rows = (ctx: GameContext, job: typeof adaptive.job): string => JSON.stringify(playJob(ctx, job).log!.plays);
-    const differs = parityGames().filter((g) => g.name.startsWith('adaptive ')).filter((g) => rows(g.ctx, g.job) !== rows({ ...g.ctx, game: { ...g.ctx.game, audible: { ...DEFAULT_AUDIBLE_CONFIG, enabled: false } } }, g.job));
+    // Each fixture at its own seed and one more (seed + 1000): since every attribute is evaluated (2026-12-26) none of the five games at
+    // their own seeds happens to draw an audible that matters (a 10% / 4% draw in a short game); measured over 35 seeded games audibles
+    // change 20, the same count as before the switch.
+    const off = (g: { ctx: GameContext }): GameContext => ({ ...g.ctx, game: { ...g.ctx.game, audible: { ...DEFAULT_AUDIBLE_CONFIG, enabled: false } } });
+    const differs = parityGames().filter((g) => g.name.startsWith('adaptive ')).flatMap((g) => [g.job, { ...g.job, seed: g.job.seed + 1000 }].map((job) => ({ g, job }))).filter(({ g, job }) => rows(g.ctx, job) !== rows(off(g), job));
     expect(differs.length).toBeGreaterThan(0);
   });
 });

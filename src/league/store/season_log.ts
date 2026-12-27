@@ -9,6 +9,7 @@
  * carries `PLAY_LOG.engineVersion` and a re-sim under another engine is refused.
  */
 import { SERIES_OUTCOMES } from '../../../engine/src';
+import { DEFAULT_INGAME_CONFIG } from '../adapt/ingame';
 import type { LeagueSimConfig } from '../config';
 import { COL, KICK_KIND, packWarehouse, PLAY_KINDS, PLAY_LOG, PROGRAM_ORIGINS, SLOTS, unpackWarehouse, type PackedWarehouse, type Warehouse } from '../playlog';
 import { pendingJobs, startYear, stepYear, yearLog } from '../runner';
@@ -60,8 +61,20 @@ export function snapshotOf(world: LeagueWorld, config: LeagueSimConfig, userTeam
   const keep = Math.max(0, config.history.tapeSeasons);
   return {
     kind: 'season-snapshot', v: 2, season: world.franchise.clock.year, engineVersion: PLAY_LOG.engineVersion, userTeamId,
-    world: { ...world, history: keep ? world.history.slice(-keep) : [], hall: [] }, config,
+    world: { ...world, history: keep ? world.history.slice(-keep) : [], hall: [] },
+    // The in-game read's settings are always written out (never left to the default): see `configOfSnapshot`.
+    config: { ...config, game: { ...config.game, ingame: { ...(config.game.ingame ?? DEFAULT_INGAME_CONFIG) } } },
   };
+}
+
+/**
+ * The settings a snapshot's season is played again under. A snapshot that does not say whether its games read the game
+ * in front of them (`game.ingame` absent) was taken before the read was on by default (2026-12-27), when absent meant
+ * off: it is played again with the read OFF, never under today's default. `snapshotOf` always writes the field, so a
+ * snapshot taken since says what it was played under.
+ */
+export function configOfSnapshot(snap: Pick<SeasonSnapshot, 'config'>): LeagueSimConfig {
+  return snap.config.game.ingame ? snap.config : { ...snap.config, game: { ...snap.config.game, ingame: { ...DEFAULT_INGAME_CONFIG, enabled: false } } };
 }
 
 /** A snapshot is replayed only under the engine that played it (`PLAY_LOG.engineVersion`). */
@@ -75,7 +88,7 @@ export function checkEngine(snap: Pick<SeasonSnapshot, 'engineVersion' | 'season
  */
 export function regenerateSeason(snap: SeasonSnapshot, o: { allowOtherEngine?: boolean } = {}): PackedWarehouse {
   checkEngine(snap, o);
-  let j = startYear(snap.world, snap.config, { log: true });
+  let j = startYear(snap.world, configOfSnapshot(snap), { log: true });
   while (pendingJobs(j).length) j = stepYear(j);
   return packWarehouse(yearLog(j)!);
 }
