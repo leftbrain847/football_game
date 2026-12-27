@@ -18,7 +18,7 @@
  * (sim/moveRules.ts). No roll on the choice.
  */
 import type { ResolvedConfig } from '../config/game';
-import { AI_MOVE_KINDS, AI_SIDED_KINDS, type AiMoveKind, type AiSidedKind, type MoveKind } from '../config/moves';
+import { AI_MOVE_KINDS, AI_SIDED_KINDS, evCellIndex, type AiMoveKind, type AiSidedKind, type MoveKind } from '../config/moves';
 import { DECISIONS, type Tendencies } from '../config/learning';
 import { noteDecision, shrunkEpaEdges } from './learning';
 import * as det from '../math/det';
@@ -142,21 +142,35 @@ export function readyBy(state: Pick<PlayState, 'moves' | 'timeMs'>, carrier: Sto
   return m.cooldownUntilMs <= state.timeMs + contactMs;
 }
 
+/** The carrier's weight class for the expected-points table (0 light, 1 middle, 2 heavy; `moves.ai.ev.weightCutsLb`). No body: his position's neutral weight. */
+export function evWeightClass(carrier: Pick<Stone, 'role' | 'body'>, config: ResolvedConfig): number {
+  const [light, heavy] = config.moves.ai.ev.weightCutsLb;
+  const lb = carrier.body?.weightLb ?? config.body.neutral[carrier.role].weightLb;
+  return lb < light ? 0 : lb >= heavy ? 2 : 1;
+}
+
+/** The table's cell for this carrier on this man (`config/moves.ts` `evCellIndex`): his weight class, open field behind the man or help, square on or off his line. */
+export function evCellOf(carrier: Pick<Stone, 'role' | 'body'>, room: number, headOn: number, config: ResolvedConfig): number {
+  const E = config.moves.ai.ev;
+  return evCellIndex(evWeightClass(carrier, config), room >= E.openYds, headOn >= E.squareOn);
+}
+
 /**
  * The choice by expected points (`moves.ai.ev`, config/moves.ts has the model). For each kind: `odds`, the chances he
- * beats this man, is held, or never sends it; `base`, what that is worth over no move (`beat` × `gain` or `gainOpen`
- * − `held` × the cost of being held); `pay`, what the house rules add for the option over no move (`rulePay`).
- * `ev` = `base` + `pay`; no move is 0. `pick`: the highest, the earlier option on a tie. `fresh`: each kind's stamina
- * share (1 when not given).
+ * beats this man, is held, or never sends it; `base`, what that is worth over no move (`beat` × the cell's `gain` −
+ * `held` × the cell's cost of being held; `cell`: who is carrying and where, `evCellOf`); `pay`, what the house rules
+ * add for the option over no move (`rulePay`). `ev` = `base` + `pay`; no move is 0. `pick`: the highest, the earlier
+ * option on a tie. `fresh`: each kind's stamina share (1 when not given).
  */
-export function evChoice(state: PlayState, carrier: Stone, tackler: Stone, threat: Pick<Threat, 'headOn' | 'closingYdsPerS'> & { contactMs?: number }, config: ResolvedConfig, soFar: PlaySoFar = state.soFar ?? NO_PLAY, fresh?: Readonly<Record<AiMoveKind, number>>): { odds: Record<AiMoveKind, MoveOdds>; open: boolean; base: Record<MoveOption, number>; pay: Record<MoveOption, number>; ev: Record<MoveOption, number>; pick: MoveOption } {
+export function evChoice(state: PlayState, carrier: Stone, tackler: Stone, threat: Pick<Threat, 'headOn' | 'closingYdsPerS'> & { contactMs?: number }, config: ResolvedConfig, soFar: PlaySoFar = state.soFar ?? NO_PLAY, fresh?: Readonly<Record<AiMoveKind, number>>): { odds: Record<AiMoveKind, MoveOdds>; open: boolean; cell: number; base: Record<MoveOption, number>; pay: Record<MoveOption, number>; ev: Record<MoveOption, number>; pick: MoveOption } {
   const E = config.moves.ai.ev;
   const est = moveEstimates(carrier, tackler, threat, config);
   const ready = readyBy(state, carrier, threat.contactMs);
-  const open = roomBehind(state, carrier, tackler, E.behindYds) >= E.openYds;
+  const room = roomBehind(state, carrier, tackler, E.behindYds);
+  const cell = evCellOf(carrier, room, threat.headOn, config);
   const odds = {} as Record<AiMoveKind, MoveOdds>;
   for (const k of AI_MOVE_KINDS) {
-    const V = E.value[k];
+    const V = E.value[k][cell]!;
     const sent = ready ? Math.max(0, Math.min(1, V.sent)) : 0;
     const beat = Math.min(sent, Math.max(0, est[k] * V.hit * (fresh?.[k] ?? 1)));
     odds[k] = { beat, held: sent - beat, unsent: 1 - sent };
@@ -167,13 +181,13 @@ export function evChoice(state: PlayState, carrier: Stone, tackler: Stone, threa
   const ev = { none: 0 } as Record<MoveOption, number>;
   let pick: MoveOption = 'none';
   for (const k of AI_MOVE_KINDS) {
-    const V = E.value[k];
-    base[k] = odds[k].beat * (open ? V.gainOpen : V.gain) - odds[k].held * V.held;
+    const V = E.value[k][cell]!;
+    base[k] = odds[k].beat * V.gain - odds[k].held * V.held;
     pay[k] = paid[k] - paid.none;
     ev[k] = base[k] + pay[k];
     if (ev[k] > ev[pick]) pick = k;
   }
-  return { odds, open, base, pay, ev, pick };
+  return { odds, open: room >= E.openYds, cell, base, pay, ev, pick };
 }
 
 /** The share of each kind his stamina covers right now (`startMove`'s `fresh`). */

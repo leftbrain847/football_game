@@ -15,7 +15,7 @@ So the cause is in the contest, not the chooser and not his timing: the base pla
 
 ## The fix (`next.du.ai.physics`, laid under by `withJumpPhysics`)
 
-With `next.du.ai.enabled` on, `resolveConfig` lays these **under** every other layer as the new defaults (`withJumpPhysics` in `engine/src/config/game.ts`, after `withEvPhysics`; `evScaled`): a value nobody changed becomes the new one; one a league, a difficulty level or a drill changed keeps its proportion to the old default (an old default of 0 has no proportion: the changed value stands). They are the contest's for **everybody**, a person's man included. Off, nothing is read and nothing moves (pins hold).
+With `next.du.ai.enabled` on, `resolveConfig` lays these **under** every other layer as the new defaults (`withJumpPhysics` in `engine/src/config/game.ts`; `evScaled`): a value nobody changed becomes the new one; one a league, a difficulty level or a drill changed keeps its proportion to the old default (an old default of 0 has no proportion: the changed value stands; since 2026-12-27 a value set to 0 or 1 also stands as stated). They are the contest's for **everybody**, a person's man included. Off, nothing is read and nothing moves (pins hold).
 
 **The rule** (`jumpBoost` in `sim/next/du_ball.ts`, `contestantsAt` in `sim/contest.ts`):
 

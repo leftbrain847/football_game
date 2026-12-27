@@ -7,7 +7,7 @@
  * the forks into the table the chooser reads. Nothing here is a pin: run it (`LONG=1 REPORT=1`,
  * move_ev_measure.test.ts) whenever the moves' odds or costs change, and write the table it prints into the config.
  */
-import { AI_MOVE_KINDS, applyPlay, carrierOf, diskOf, freshNow, moveEstimates, readyBy, roomBehind, startSeries, step, threatOf, type AiMoveKind, type DeepPartial, type GameConfig, type PlayState, type ResolvedConfig } from '../../engine/src';
+import { AI_MOVE_KINDS, applyPlay, carrierOf, diskOf, EV_CELLS, evCellOf, freshNow, moveEstimates, readyBy, roomBehind, startSeries, step, threatOf, type AiMoveKind, type EvCell, type DeepPartial, type GameConfig, type PlayState, type ResolvedConfig } from '../../engine/src';
 import { generateFranchise } from '../../src/franchise';
 import { weekGames } from '../../src/franchise/season';
 import { DEFAULT_LEAGUE_SIM_CONFIG, gameSeed, isKickRow, newSeason, playGame, replayPlay } from '../../src/league';
@@ -22,6 +22,10 @@ export interface Fork {
   fresh: Record<AiMoveKind, number>;
   ready: boolean;
   room: number;
+  /** The table's cell he was in (`evCellOf`), his weight and the key ratings a move's worth might hang on. */
+  cell: number;
+  weightLb: number;
+  role: string;
   headOn: number;
   closing: number;
   contactMs: number;
@@ -33,7 +37,7 @@ export interface Fork {
   kinds: Record<AiMoveKind, Branch & { out: string | null }>;
 }
 
-/** The old chooser with its try pinned and one kind's lean far above the rest: the fork's first tick (the physics already resolved stay). */
+/** The old chooser with its try pinned and one kind's lean far above the rest: the fork's first tick (nothing else in the config changes). */
 const forced = (cfg: ResolvedConfig, kind: AiMoveKind | null): ResolvedConfig => {
   const ai = cfg.moves.ai;
   const lean = { ...ai.lean };
@@ -96,8 +100,9 @@ export function forkDecisions(games: number, engine: DeepPartial<GameConfig> = {
         const kinds = {} as Fork['kinds'];
         const none = finish(a, forced(c, null), c, null);
         for (const k of AI_MOVE_KINDS) kinds[k] = finish(a, forced(c, k), c, k);
+        const room = roomBehind(a, carrier, tackler, c.moves.ai.ev.behindYds);
         rows.push({
-          call: a.call.type, est: moveEstimates(carrier, tackler, threat, c), fresh: freshNow(a, carrier, c), ready: readyBy(a, carrier, threat.contactMs), room: roomBehind(a, carrier, tackler, c.moves.ai.ev.behindYds),
+          call: a.call.type, est: moveEstimates(carrier, tackler, threat, c), fresh: freshNow(a, carrier, c), ready: readyBy(a, carrier, threat.contactMs), room, cell: evCellOf(carrier, room, threat.headOn, c), weightLb: carrier.body?.weightLb ?? c.body.neutral[carrier.role].weightLb, role: carrier.role,
           headOn: threat.headOn, closing: threat.closingYdsPerS, contactMs: threat.contactMs, prior: a.aiMove?.seen.length ?? 0, pick: made[2], none: { epa: none.epa, yds: none.yds, fum: none.fum, broke: none.broke }, kinds,
         });
       }
@@ -109,52 +114,86 @@ export function forkDecisions(games: number, engine: DeepPartial<GameConfig> = {
 const mean = (xs: number[]): number => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
 const seOf = (xs: number[]): number => { const m = mean(xs); return Math.sqrt(xs.reduce((a, b) => a + (b - m) ** 2, 0) / Math.max(1, xs.length - 1) / Math.max(1, xs.length)); };
 
-export interface KindFit { sent: number; hit: number; gain: number; gainOpen: number; held: number; /** The kind's whole value over no move with the carrier recovered, and its standard error. */ net: number; se: number; beat: number; /** The same when he had not recovered. */ netBusy: number; seBusy: number }
+/** A cell's fit: the table's row, then what it was measured on (`n` decisions, `beats`, the whole value over no move and its standard error). */
+export interface CellFit extends EvCell { n: number; beats: number; net: number; se: number }
+export interface KindFit extends CellFit { cells: CellFit[]; /** The same when he had not recovered. */ netBusy: number; seBusy: number }
 export interface TableFit { decisions: number; ready: number; brokeAnyway: number; /** The share of branches where a move was sent and held that had a tackle broken before the whistle (every kind pooled). */ brokeHeld: number; kinds: Record<AiMoveKind, KindFit> }
 
 /**
- * The table from the forks, over decisions with the carrier recovered: `sent` the share of planned moves sent, `hit`
- * the men beaten over the model's odds summed, `gain`/`gainOpen` the EPA over the no-move branch when he beat the man
- * (another defender inside `openYds` / nobody), and `held` what is left of the kind's whole value once its wins are
- * taken out, per move sent and held: so the table gives back each kind's measured value exactly at the average.
+ * How much a thin cell leans on the kind's own row: each is worth this many of its own samples (decisions for `sent`,
+ * expected wins for `hit`, wins for `gain`, held moves for `held`). 0: every cell stands alone.
  */
-export function fitTable(rows: readonly Fork[], openYds: number): TableFit {
+export const SHRINK = { sent: 50, hit: 10, gain: 20, held: 40 };
+export type Shrink = typeof SHRINK;
+const ALONE: Shrink = { sent: 0, hit: 0, gain: 0, held: 0 };
+
+function rowOf(rows: readonly Fork[], k: AiMoveKind): { sent: number; hit: number; gain: number; held: number; n: number; beats: number; expected: number; helds: number; net: number; se: number } {
+  const d = (r: Fork): number => r.kinds[k].epa - r.none.epa;
+  const n = rows.length;
+  const beats = rows.filter((r) => r.kinds[k].out === 'beat');
+  const sents = rows.filter((r) => r.kinds[k].out).length;
+  const expected = rows.reduce((a, r) => a + r.est[k] * r.fresh[k], 0);
+  const net = mean(rows.map(d));
+  const gain = mean(beats.map(d));
+  const helds = sents - beats.length;
+  // What is left of the whole value once the wins are taken out, per move sent and held.
+  const held = helds > 0 ? (beats.length * gain - n * net) / helds : 0;
+  return { sent: n ? sents / n : 0, hit: expected > 0 ? beats.length / expected : 0, gain, held, n, beats: beats.length, expected, helds, net, se: seOf(rows.map(d)) };
+}
+
+/**
+ * The table from the forks, over decisions with the carrier recovered, a row a cell (`evCellOf`: his weight class,
+ * open field or help behind the man, square on or off his line): `sent` the share of planned moves sent, `hit` the
+ * men beaten over the model's odds summed, `gain` the EPA over the no-move branch when he beat the man, and `held`
+ * what is left of the cell's whole value once its wins are taken out, per move sent and held. With no shrinking
+ * (`shrink` all 0) each row gives back its cell's measured value exactly at the average; `SHRINK` leans a thin cell on
+ * the kind's own row.
+ */
+export function fitTable(rows: readonly Fork[], shrink: Shrink = SHRINK): TableFit {
   const ready = rows.filter((r) => r.ready), busy = rows.filter((r) => !r.ready);
   const kinds = {} as Record<AiMoveKind, KindFit>;
   for (const k of AI_MOVE_KINDS) {
     const d = (r: Fork): number => r.kinds[k].epa - r.none.epa;
-    const beats = ready.filter((r) => r.kinds[k].out === 'beat');
-    const sent = mean(ready.map((r) => (r.kinds[k].out ? 1 : 0)));
-    const beat = beats.length / Math.max(1, ready.length);
-    const net = mean(ready.map(d));
-    const near = beats.filter((r) => r.room < openYds), open = beats.filter((r) => r.room >= openYds);
-    const gain = mean(near.map(d)), gainOpen = open.length ? mean(open.map(d)) : gain;
-    const won = (near.length * gain + open.length * gainOpen) / Math.max(1, ready.length);
-    kinds[k] = { sent, hit: beats.length / Math.max(1e-9, ready.reduce((a, r) => a + r.est[k] * r.fresh[k], 0)), gain, gainOpen, held: sent - beat > 0 ? (won - net) / (sent - beat) : 0, net, se: seOf(ready.map(d)), beat, netBusy: mean(busy.map(d)), seBusy: seOf(busy.map(d)) };
+    const all = rowOf(ready, k);
+    const cells: CellFit[] = [];
+    for (let c = 0; c < EV_CELLS; c++) {
+      const x = rowOf(ready.filter((r) => r.cell === c), k);
+      const lean = (own: number, n: number, k0: number, parent: number): number => (n + k0 > 0 ? (own * n + parent * k0) / (n + k0) : parent);
+      cells.push({
+        sent: lean(x.sent, x.n, shrink.sent, all.sent), hit: lean(x.hit, x.expected, shrink.hit, all.hit), gain: lean(x.gain, x.beats, shrink.gain, all.gain), held: lean(x.held, x.helds, shrink.held, all.held),
+        n: x.n, beats: x.beats, net: x.net, se: x.se,
+      });
+    }
+    kinds[k] = { sent: all.sent, hit: all.hit, gain: all.gain, held: all.held, n: all.n, beats: all.beats, net: all.net, se: all.se, cells, netBusy: mean(busy.map(d)), seBusy: seOf(busy.map(d)) };
   }
   const held: number[] = [];
   for (const r of ready) for (const k of AI_MOVE_KINDS) if (r.kinds[k].out && r.kinds[k].out !== 'beat') held.push(r.kinds[k].broke);
   return { decisions: rows.length, ready: ready.length, brokeAnyway: mean(ready.map((r) => r.none.broke)), brokeHeld: mean(held), kinds };
 }
+export const fitAlone = (rows: readonly Fork[]): TableFit => fitTable(rows, ALONE);
+
+export type Table = Record<AiMoveKind, readonly EvCell[]>;
 
 /** What the table says a kind is worth at one decision (the chooser's `base`, config/moves.ts). */
-export function predicted(r: Fork, k: AiMoveKind, table: Record<AiMoveKind, Pick<KindFit, 'sent' | 'hit' | 'gain' | 'gainOpen' | 'held'>>, openYds: number): number {
+export function predicted(r: Fork, k: AiMoveKind, table: Table): number {
   if (!r.ready) return 0;
-  const V = table[k];
+  const V = table[k][r.cell]!;
   const beat = Math.min(V.sent, Math.max(0, r.est[k] * V.hit * r.fresh[k]));
-  return beat * (r.room >= openYds ? V.gainOpen : V.gain) - (V.sent - beat) * V.held;
+  return beat * V.gain - (V.sent - beat) * V.held;
 }
 
-/** The table against forks it was not fitted on: what it predicted the chooser's picks were worth a decision, and what the forks measured. */
-export function calibration(rows: readonly Fork[], table: Record<AiMoveKind, Pick<KindFit, 'sent' | 'hit' | 'gain' | 'gainOpen' | 'held'>>, openYds: number): { predicted: number; measured: number; se: number; none: number } {
-  const exp: number[] = [], got: number[] = [];
+/** The table against forks it was not fitted on: what it predicted the chooser's picks were worth a decision, and what the forks measured; the same over the decisions where it moves; the picks by kind. */
+export function calibration(rows: readonly Fork[], table: Table): { predicted: number; measured: number; se: number; none: number; movedPredicted: number; movedMeasured: number; movedSe: number; picks: Record<AiMoveKind, number> } {
+  const exp: number[] = [], got: number[] = [], mExp: number[] = [], mGot: number[] = [];
+  const picks = Object.fromEntries(AI_MOVE_KINDS.map((k) => [k, 0])) as Record<AiMoveKind, number>;
   let none = 0;
   for (const r of rows) {
     let best: AiMoveKind | null = null, v = 0;
-    for (const k of AI_MOVE_KINDS) { const p = predicted(r, k, table, openYds); if (p > v) { v = p; best = k; } }
+    for (const k of AI_MOVE_KINDS) { const p = predicted(r, k, table); if (p > v) { v = p; best = k; } }
     if (!best) none++;
+    else { picks[best]++; mExp.push(v); mGot.push(r.kinds[best].epa - r.none.epa); }
     exp.push(v);
     got.push(best ? r.kinds[best].epa - r.none.epa : 0);
   }
-  return { predicted: mean(exp), measured: mean(got), se: seOf(got), none: none / Math.max(1, rows.length) };
+  return { predicted: mean(exp), measured: mean(got), se: seOf(got), none: none / Math.max(1, rows.length), movedPredicted: mean(mExp), movedMeasured: mean(mGot), movedSe: seOf(mGot), picks };
 }
