@@ -33,6 +33,7 @@ import { DEFAULT_PREFS_CONFIG, type PrefsConfig } from './prefs';
 import { refitWp, type WpModel } from './wp';
 import { conversionsOf } from './decisions';
 import { DEFAULT_EPA_CONFIG, refitEp, rulePoints, snapEpa, type EpaConfig, type EpModel } from './epa';
+import { DEFAULT_ONE_EP } from './ep_table';
 import { DEFAULT_MUTATE_CONFIG, ideaFrom, type MutateConfig } from './mutate';
 import { playName } from './names';
 import { programLegal } from './legality/view';
@@ -382,7 +383,9 @@ export function adaptOffseason(state: FranchiseState, a: AdaptState, tape: Tape,
   const rulesKey = JSON.stringify(rules), changed = rulesKey !== a.rulesKey;
   const keep = changed ? cfg.keepOnRuleChange : cfg.keep, seed = state.seed;
   // What situations are worth, refit from this season's snaps (old film fades like the beliefs do).
-  const ep = refitEp(a.ep, tape.ep ?? {}, keep);
+  // One expected-points source (./ep_table.ts): film shot under other rules is dropped, not faded; the season just played
+  // (under `rules`) is the model, and next season's bootstrap (../ep_bootstrap.ts) fills it while it is thin.
+  const ep = refitEp(changed && (game.oneEp ?? DEFAULT_ONE_EP).enabled ? {} : a.ep, tape.ep ?? {}, keep);
   const wp = tape.wp || a.wp ? refitWp(a.wp, tape.wp, conversionsOf(tape.decisions), keep) : undefined;
   const lore: Record<string, PlayLore> = {};
   for (const [k, v] of Object.entries(a.lore)) lore[k] = { ...v, snaps: v.snaps + (tape.plays[k]?.[0] ?? 0) };

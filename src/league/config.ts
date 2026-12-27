@@ -17,6 +17,7 @@ import type { AudibleConfig } from './adapt/audible';
 import type { InGameConfig } from './adapt/ingame';
 import type { LineCheckConfig } from './adapt/line';
 import type { LateConfig } from './adapt/late';
+import type { OneEpConfig } from './adapt/ep_table';
 
 export interface GameSimConfig {
   /** Reading the game in front of you (./adapt/ingame.ts, docs/decisions/in_game_reads.md). Absent: `DEFAULT_INGAME_CONFIG` (on as shipped since 2026-12-27; a season snapshot always writes it, store/season_log.ts `configOfSnapshot`). */
@@ -52,6 +53,11 @@ export interface GameSimConfig {
    * each choice has earned players at his position. Absent: `DEFAULT_SHARED_FILM`.
    */
   sharedFilm?: SharedFilmConfig;
+  /**
+   * One expected-points source (./adapt/ep_table.ts, docs/decisions/one_expected_points.md): the engine's deciders and the
+   * league's read the league's own fitted expected points under its rules. Absent: `DEFAULT_ONE_EP` (off: every game as before).
+   */
+  oneEp?: OneEpConfig;
 }
 
 /** A team's game plan on the engine's own levers (see `GameSimConfig.plans`). */

@@ -84,6 +84,7 @@ import { audiblesOf, DEFAULT_AUDIBLE_CONFIG, type Audible } from './adapt/audibl
 import { viewOfProgram } from './adapt/legality/view';
 import { callKeyOf, inventorOf, kickCheck, kickFlags, LogWriter, stateCheck, outcomeCode, PLAY_KINDS, PLAY_LOG, PROGRAM_ORIGINS, SLOTS, type PlayColumn, type PlayKind, type Warehouse } from './playlog';
 import { DEFAULT_EPA_CONFIG, epAt, epKey, rulePoints, situationOf, snapEpa, type EpModel } from './adapt/epa';
+import { DEFAULT_ONE_EP, epTable, leagueEpaConfig, passerCutoffs, tableReader } from './adapt/ep_table';
 import { emptyUsage, mergeUsage, recordSnap, type SideUse, type UsageTape } from './usage/record';
 
 /** What a league game leaves behind: the score (home, away), the box, and a few counts for the history. */
@@ -667,7 +668,17 @@ function programCall(staff: TeamStaff, id: string, seed: number): { entry: BookE
 /** Start a game (see `GameRun`): nothing is played until the first step. */
 export function startGame(state: FranchiseState, home: TeamId, away: TeamId, seed: number, o: PlayGameOptions = {}): GameRun {
   const cfgSim = o.config ?? DEFAULT_LEAGUE_SIM_CONFIG.game;
-  const base = deepMerge(deepMerge(DEFAULT_GAME_CONFIG, cfgSim.engine), o.engine ?? {});
+  const ruled = deepMerge(deepMerge(DEFAULT_GAME_CONFIG, cfgSim.engine), o.engine ?? {});
+  // One expected-points source (./adapt/ep_table.ts, off by default): the league's fitted model, read under this game's
+  // rules, is the engine's table for every snap of the game (one more engine override, logged with the others so a row
+  // replays from the log alone) and what every league-side reader below reads (`ecfg`). Off: `base` is `ruled` itself.
+  const one = cfgSim.oneEp ?? DEFAULT_ONE_EP, oneEp = one.enabled, ruledCfg = oneEp ? resolveConfig(ruled) : null;
+  const table = ruledCfg ? epTable(o.ep ?? {}, ruledCfg, leagueEpaConfig(ruledCfg), one) : null;
+  const ecfg = ruledCfg && table ? tableReader(leagueEpaConfig(ruledCfg), table) : DEFAULT_EPA_CONFIG;
+  // The passer's cut-offs go with the table (they are points on the engine table's scale): same layer, same log entry.
+  // No film under standard scoring: the table is the engine's own, so there is nothing to hand over or log.
+  const epLayer: DeepPartial<GameConfig> | null = table && ruledCfg && table !== ruledCfg.qb.epa ? deepMerge(one.cutoffs ? passerCutoffs(table, DEFAULT_EPA_CONFIG.table, ruledCfg) : {}, { qb: { epa: table } }) : null;
+  const base = epLayer ? deepMerge(ruled, epLayer) : ruled;
   const cfg = resolveConfig(base);
   const given = o.lineups ?? matchLineups(state, home, away);
   if (!given) throw new Error(`no rosters for ${home} or ${away}`);
@@ -704,7 +715,8 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
   // Who those kickers are (the log's kicker column): the same K and P slots `kickersOf` read.
   const kickMen = lineups.map((l) => ({ kicker: l.slots.K[0], punter: l.slots.P[0] ?? l.slots.K[0] }));
   const calls: GameResult['calls'] = [{ run: 0, pass: 0 }, { run: 0, pass: 0 }];
-  const tape = emptyTape(), ep = o.ep ?? {}, teams = state.league.teams.length, fam = o.familiarity ?? DEFAULT_FAMILIARITY;
+  // With one source on, every reader below reads the game's table (`ecfg`), so the model they are handed is empty.
+  const tape = emptyTape(), ep: EpModel = oneEp ? {} : o.ep ?? {}, teams = state.league.teams.length, fam = o.familiarity ?? DEFAULT_FAMILIARITY;
   // Every caller picks the side of its call (./adapt/flip.ts): a staff from its film, the engine's caller by the prior.
   const flipCfg = DEFAULT_FLIP_CONFIG, sideCfg = DEFAULT_SIDE_CONFIG;
   // Each defensive staff's film and its opponent's mix, worked out once for the game (they don't change in it).
@@ -738,7 +750,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
   // The play log: written only when asked (it adds nothing to the game itself).
   const logW = o.log ? new LogWriter() : null;
   const tag = typeof o.log === 'object' ? o.log : {};
-  if (logW) logW.game({ seed, home, away, ...(tag.season !== undefined ? { season: tag.season } : {}), ...(tag.week !== undefined ? { week: tag.week } : {}), engine: [cfgSim.engine, o.engine ?? {}], ...(o.staffs ? { familiarity: fam } : {}), ...(adOn || aoOn ? { ingame: { ...IG } } : {}), ...(checksOn ? { lineCheck: { ...LC, from: [...LC.from], to: [...LC.to] } } : {}), ...(lateOn ? { late: { ...LATE, playFirst: { ...LATE.playFirst } } } : {}), schema: PLAY_LOG.schema, engineVersion: PLAY_LOG.engineVersion });
+  if (logW) logW.game({ seed, home, away, ...(tag.season !== undefined ? { season: tag.season } : {}), ...(tag.week !== undefined ? { week: tag.week } : {}), engine: [cfgSim.engine, o.engine ?? {}, ...(epLayer ? [epLayer] : [])], ...(o.staffs ? { familiarity: fam } : {}), ...(adOn || aoOn ? { ingame: { ...IG } } : {}), ...(checksOn ? { lineCheck: { ...LC, from: [...LC.from], to: [...LC.to] } } : {}), ...(lateOn ? { late: { ...LATE, playFirst: { ...LATE.playFirst } } } : {}), schema: PLAY_LOG.schema, engineVersion: PLAY_LOG.engineVersion });
   /** One row of the log: the snap's inputs as built here (live ones as input rows), and what came of it. */
   const logRow = (r: { n: number; kind: number; offense: Team; raw: PlaySetup; layerSeed: number; playId: string; entry: BookEntry | null; dcall: DefenseCall; famV: number; extra?: string | null; onField: Record<string, LineupPlayer>; outcome: number; yards: number; epa: number; play: PlayState; events: readonly SimEvent[]; counted?: readonly SimEvent[]; tracker?: Tracker; inputs?: readonly TimedInput[] | null }): void => {
     if (!logW) return;
@@ -797,7 +809,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
   const gameSeconds = cfg.clock.quarters * cfg.clock.quarterSeconds;
   const wpSpot = (): { team: Team; spot: WpSpot } => {
     const d = series.drive, b = d.offense, ob: Team = b === 0 ? 1 : 0;
-    return { team: b, spot: { margin: series.score[b] - series.score[ob], leftShare: secondsLeftInGame(clock, cfg) / gameSeconds, ep: epAt(ep, d), timeouts: [clock.timeouts[b], clock.timeouts[ob]] } };
+    return { team: b, spot: { margin: series.score[b] - series.score[ob], leftShare: secondsLeftInGame(clock, cfg) / gameSeconds, ep: epAt(ep, d, ecfg), timeouts: [clock.timeouts[b], clock.timeouts[ob]] } };
   };
   const wpPending: [string, Team][] = [];
   /** `team`'s win probability as the game stands (final: won 1, tied 0.5, lost 0). */
@@ -942,7 +954,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
     const ctx = callContext(ck, cfg);
     if (!o.staffs) return { call: fourthDownCall(sr, cfg, ctx, {}, plans[offense]?.risk ?? 1), staff: null };
     const t = ck.timeouts, wctx = o.wp ? { model: o.wp, ep, timeouts: [t[offense], t[offense === 0 ? 1 : 0]] as const } : undefined;
-    const f = callFourth(o.staffs[offense].staff, sr, cfg, ctx, s, DEFAULT_CALLER_CONFIG, DEFAULT_DECISIONS_CONFIG, wctx);
+    const f = callFourth(o.staffs[offense].staff, sr, cfg, ctx, s, DEFAULT_CALLER_CONFIG, DEFAULT_DECISIONS_CONFIG, wctx, oneEp ? { ep, ecfg } : undefined);
     return { call: f.call, staff: f };
   };
   const plan = (ov: SnapOverride | undefined) => {
@@ -1224,7 +1236,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
         if (own.length) used.add('kick');
         const k = call === 'punt' ? punt(series, kcfg, s * 17, kick[offense].punter) : fieldGoal(series, kcfg, s * 17, kick[offense].kicker);
         if (fourthKey) {
-          const d = series.drive, e = kickEpa(ep, d, offense, k);
+          const d = series.drive, e = kickEpa(ep, d, offense, k, ecfg);
           addTapeLine((tape.decisions ??= {}), fourthKey, [1, 0, k.kick.good ? 1 : 0, 0, 0, tapeEpa(e)]);
         }
         logKick(n, call, series, s * 17, call === 'punt' ? kickMen[offense]!.punter : kickMen[offense]!.kicker, k, own);
@@ -1271,8 +1283,8 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
       // What the snap was worth: field position, plus what a house rule put on the scoreboard for it (`rulePoints`:
       // the same snap applied without the house rules is the comparison; standard rules skip it).
       const plain = (cfgSim.rulePoints ?? DEFAULT_EPA_CONFIG.rulePoints) && pc.customRules.list.length ? applyPlay(series, play, { ...pc, customRules: { ...pc.customRules, list: [] } }, events) : null;
-      const ruled = plain ? rulePoints(series.score, { score: after.score, outcome: last.outcome }, { score: plain.score, outcome: plain.last?.outcome ?? 'continue' }, offense) : 0;
-      const nd = after.drive, epa = snapEpa(ep, d, last.outcome, { down: nd.down, distance: nd.distance, yardsToGoal: nd.yardsToGoal, sameOffense: nd.offense === offense }) + ruled;
+      const ruled = plain ? rulePoints(series.score, { score: after.score, outcome: last.outcome }, { score: plain.score, outcome: plain.last?.outcome ?? 'continue' }, offense, ecfg) : 0;
+      const nd = after.drive, epa = snapEpa(ep, d, last.outcome, { down: nd.down, distance: nd.distance, yardsToGoal: nd.yardsToGoal, sameOffense: nd.offense === offense }, ecfg) + ruled;
       const line: TapeLine = [1, Math.round(last.yards) || 0, ok ? 1 : 0, last.outcome === 'touchdown' ? 1 : 0, to, tapeEpa(epa)];
       const sk = situationOf(d, base), dk = `${dcall.coverage}+${dcall.blitzers}`;
       snapNote = { n, offense, playId, program: entry?.program ?? null, coverage: dcall.coverage, blitzers: dcall.blitzers, outcome: last.outcome, yards: last.yards, epa, houseRule: after.last?.houseRule ?? -1, rulePoints: ruled };

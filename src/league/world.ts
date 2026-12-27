@@ -7,7 +7,9 @@ import { deepMerge, type DeepPartial, type GameConfig } from '../../engine/src';
 import { DEFAULT_FRANCHISE_CONFIG, type FranchiseConfig } from '../franchise/config';
 import { fullName } from '../franchise/player';
 import type { FranchiseState, Player, PlayerId } from '../franchise/types';
-import { DEFAULT_LEAGUE_SIM_CONFIG, type LeagueSimConfig } from './config';
+import { DEFAULT_LEAGUE_SIM_CONFIG, type GameSimConfig, type LeagueSimConfig } from './config';
+import { seasonEp } from './ep_bootstrap';
+import { DEFAULT_ONE_EP } from './adapt/ep_table';
 import { addCareers, isNotable, summarize, type CareerTotals, type HallEntry, type SeasonSummary } from './history';
 import { aiTrades, developAll, freeAgency, freeAgents, rebuildDepthCharts, retirements, runDraft } from './offseason';
 import { addRecords, playSeason, rankTeams, type Coaching, type LeagueSeason, type WeekStep } from './season';
@@ -99,7 +101,12 @@ export const setAdaptive = (w: LeagueWorld, on: boolean, acfg: AdaptConfig = DEF
   ({ ...w, adapt: on ? (w.adapt ?? newAdaptState(w.franchise, acfg)) : null });
 
 /** An adaptive league's coaching for a season; each staff with its team's live film (src/league/livefilm.ts: the snaps you played). */
-export const coachingOf = (w: LeagueWorld): Coaching | undefined => (w.adapt ? { staffs: staffsWithLiveFilm(w.adapt.staffs, liveFilmsOf(w.franchise), w.franchise.clock.year), mix: w.adapt.mix, ep: w.adapt.ep, ...(w.adapt.wp ? { wp: w.adapt.wp } : {}), ...(DEFAULT_USAGE_CONFIG.enabled ? { usage: true } : {}), ...(w.usage && Object.keys(w.usage.rot).length ? { rot: w.usage.rot } : {}) } : undefined);
+/**
+ * `game`: the season's game config with the league's rules merged in (`ruled.game`). With one expected-points source on
+ * in it (`oneEp`, ./adapt/ep_table.ts), the season's model is `seasonEp`: the league's film while it was shot under
+ * the rules in force, and a seeded bootstrap sim under them while that is thin. Without it, or off: `adapt.ep` as ever.
+ */
+export const coachingOf = (w: LeagueWorld, game?: GameSimConfig): Coaching | undefined => (w.adapt ? { staffs: staffsWithLiveFilm(w.adapt.staffs, liveFilmsOf(w.franchise), w.franchise.clock.year), mix: w.adapt.mix, ep: game && (game.oneEp ?? DEFAULT_ONE_EP).enabled ? seasonEp(w.franchise, w.adapt, JSON.stringify(w.rules), game) : w.adapt.ep, ...(w.adapt.wp ? { wp: w.adapt.wp } : {}), ...(DEFAULT_USAGE_CONFIG.enabled ? { usage: true } : {}), ...(w.usage && Object.keys(w.usage.rot).length ? { rot: w.usage.rot } : {}) } : undefined);
 
 /** The staffs' model of the usage film (each team's trust from its staff; the rules lab's record as a new league's prior). */
 export const usageModelOf = (w: LeagueWorld, ucfg: UsageConfig = DEFAULT_USAGE_CONFIG): UsageModel =>
@@ -187,7 +194,7 @@ export function offseason(w: LeagueWorld, season: LeagueSeason, cfg: LeagueSimCo
 /** One year: the season, then the offseason. `onWeek` sees each week as it's played (the broadcast). */
 export function simYear(w: LeagueWorld, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, onWeek?: (s: LeagueSeason) => void, fcfg: FranchiseConfig = DEFAULT_FRANCHISE_CONFIG): LeagueWorld {
   const ruled: LeagueSimConfig = { ...cfg, game: { ...cfg.game, engine: deepMerge(cfg.game.engine as GameConfig, w.rules) as DeepPartial<GameConfig> } };
-  const season = playSeason(w.franchise, ruled, onWeek, coachingOf(w), w.tendencies ?? {}, weekStep(w, cfg));
+  const season = playSeason(w.franchise, ruled, onWeek, coachingOf(w, ruled.game), w.tendencies ?? {}, weekStep(w, cfg));
   return afterSeason(w, season, ruled, cfg, fcfg);
 }
 
