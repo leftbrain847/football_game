@@ -119,6 +119,8 @@ A small adaptive league (8 teams, 6 games and playoffs a season, 5-minute quarte
 
 Moves `games`, `long` and the stepper's `standard full length`; `plays`, `inputs` and the other stepper rows stand. With it on over main at 19b7f465 plus this change (scratch copy, `LONG=1`):
 
+These values predate the second switch-on (switch_on_2.md), which moved main's pins; the switch-on PR recomputes them over the main of its day.
+
 - `games`: `253f1b853864528aaf2621572f89eeea` → `00bbb53410180311c0e62a09cc7b4634`
 - `long`: `b978859c0d6254040df91e558c5aa6a4` → `022572157714c251cea033cb0b219474`
 - stepper `standard full length`: result `3a129769c67be0c3:17146` → `a1479d37f3252b82:16212`, log `4c4a20b4dbca0bb7:61436` → `4777ca399f42f2cd:56645`
