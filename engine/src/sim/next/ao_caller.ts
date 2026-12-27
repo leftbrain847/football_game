@@ -217,8 +217,11 @@ export function openingScript(gameSeed: number, c: NextAoConfig): ScriptLine[] {
   return lines;
 }
 
-/** What the clock and score make of a play, in a two-minute drill or with a lead to protect. */
-function clockFactor(p: AoPlay, v: AoView, mode: AoMode, c: NextAoConfig): number {
+/**
+ * What the clock and score make of a play, in a two-minute drill or with a lead to protect: what its odds are times.
+ * 1 in any other mode. Exported for hosts that keep their own caller and want only the clock's part (a league staff).
+ */
+export function aoClockFactor(p: Pick<AoPlay, 'kind' | 'depth'>, v: Pick<AoView, 'down' | 'distance' | 'yardsToGoal' | 'lead' | 'clock' | 'kicks'>, mode: AoMode, c: NextAoConfig): number {
   if (mode === 'milk') {
     const M = c.milk;
     // Third down and a pass's worth to go: the usual odds. A lead isn't kept by giving the ball back.
@@ -294,7 +297,7 @@ export function aoWeights(v: AoView, plays: readonly AoPlay[], c: NextAoConfig, 
     const again = last?.id === p.id ? c.repeat.last : before?.id === p.id ? c.repeat.before : 1;
     const scripted = script ? (fits(script, p, c) ? c.script.boost : 1) * (v.history.some((h) => h.id === p.id) ? c.script.used : 1) : 1;
     const shot = mode === 'shot' && p.kind === 'pass' && p.depth === 'deep' ? c.shot.boost : 1;
-    return p.prior * tilt * again * scripted * shot * setupFactor(p, v, c) * clockFactor(p, v, mode, c);
+    return p.prior * tilt * again * scripted * shot * setupFactor(p, v, c) * aoClockFactor(p, v, mode, c);
   });
   const total = raw.reduce((a, b) => a + b, 0), priors = plays.reduce((a, p) => a + Math.max(0, p.prior), 0);
   if (!(total > 0)) return { mode, weights: plays.map((p) => (priors > 0 ? Math.max(0, p.prior) / priors : 1 / plays.length)) };

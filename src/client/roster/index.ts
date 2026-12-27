@@ -25,6 +25,7 @@ import { ROSTER_UI, ROSTER_WORDS, SCOPES, SECTIONS, SIDES, type AllTime, type Sc
 import { modelFor, rosterSeasons, type Model, type Seasons } from './data';
 import { ratingRows, statRows, TEAM_SETS } from './team_rows';
 import { teamPage, teamTable } from './teams_view';
+import { whatPaysSection, withAdjusted } from '../league/what_pays';
 import '../nfldata/nfldata.css';
 import './roster.css';
 
@@ -46,6 +47,8 @@ export interface RosterHomeOptions {
   store?: () => Promise<PlaysStore>;
   /** Build on the main thread even where workers exist (tests). */
   noWorker?: boolean;
+  /** Keep a changed franchise (What pays: the league's measurement). Absent: that page only reads. */
+  edit?: (next: FranchiseState) => void;
 }
 
 interface Ui {
@@ -156,9 +159,9 @@ export function openRosterHome(o: RosterHomeOptions): void {
   }
   function arrived(season: number): void {
     if (!root.isConnected) return;
-    if (panel && out && (tableSeason !== season || shownOut !== out)) { tableSeason = season; shownOut = out; panel.setTable(withStats(base, out)); }
-    // All time doesn't read the model: redrawing it would only lose the reader's place.
-    if (ui.section !== 'all_time' && !(ui.section === 'players' && ui.side === 'ratings')) draw();
+    if (panel && out && (tableSeason !== season || shownOut !== out)) { tableSeason = season; shownOut = out; panel.setTable(withAdjusted(withStats(base, out), state)); }
+    // All time and What pays don't read the model: redrawing them would only lose the reader's place (or a measurement under way).
+    if (ui.section !== 'all_time' && ui.section !== 'pays' && !(ui.section === 'players' && ui.side === 'ratings')) draw();
     else if (ui.section === 'players') drawPlayerTools();
   }
 
@@ -185,7 +188,7 @@ export function openRosterHome(o: RosterHomeOptions): void {
     const positions: string[] = [];
     const start: View = ui.side === 'stats' ? { ...ratingsStart, ...statsStart(positions, ui.statSet) } : ratingsStart;
     const p = createPanel({
-      host: box, table: withStats(base, out), start, views: o.views, tools: o.tools, teamChips: false, builtIn, keep: inScope,
+      host: box, table: withAdjusted(withStats(base, out), state), start, views: o.views, tools: o.tools, teamChips: false, builtIn, keep: inScope,
       adjust: (next, prev) => followPositions(next, pickedPositions(prev), pickedPositions(next), ui.statSet),
       // A preset or saved view brings its own columns: the toggle follows them.
       onView: (v) => { const side = sideOf(v); if (side !== ui.side) { ui.side = side; drawPlayers(); } },
@@ -278,6 +281,14 @@ export function openRosterHome(o: RosterHomeOptions): void {
     }, () => (peopleNode ??= seasonsAndStaffs(state, store, openCareer)));
   }
 
+  // What pays: the commissioner's measured weights and adjusted overall (src/client/league/what_pays.ts).
+  function whatPays(): HTMLElement {
+    return whatPaysSection({
+      state: () => state, openPlayer: openCareer,
+      ...(o.edit ? { save: (next: FranchiseState) => { o.edit!(next); state = o.state(); if (panel) panel.setTable(withAdjusted(withStats(base, out), state)); } } : {}),
+    });
+  }
+
   let drawn: Section | null = null;
   function draw(): void {
     teardown();
@@ -299,7 +310,7 @@ export function openRosterHome(o: RosterHomeOptions): void {
       }
       count.replaceChildren(panel.count);
     } else {
-      body.replaceChildren(ui.section === 'teams' ? teams() : ui.section === 'all_time' ? allTime() : graderView(ui.section));
+      body.replaceChildren(ui.section === 'teams' ? teams() : ui.section === 'all_time' ? allTime() : ui.section === 'pays' ? whatPays() : graderView(ui.section));
       const page = body.firstElementChild;
       if (page?.classList.contains('rh-scroll')) keepScroll(page as HTMLElement, `rh-${ui.section}`);
     }
@@ -363,6 +374,6 @@ export function openRosterHome(o: RosterHomeOptions): void {
     ui.season ??= found.list[0]!;
     // Without a worker the build would hold the page: it waits until something needs it.
     if (makeNflDataWorker || ui.side === 'stats' || ui.section === 'week' || ui.section === 'office') load();
-    if (ui.section !== 'all_time') draw();
+    if (ui.section !== 'all_time' && ui.section !== 'pays') draw();
   }, (e: unknown) => { error = e instanceof Error ? e.message : String(e); draw(); });
 }

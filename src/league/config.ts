@@ -15,10 +15,16 @@ import { DEFAULT_CONTRACT_CONFIG, type ContractConfig } from '../franchise/contr
 import type { UsageConfig } from './usage/config';
 import type { AudibleConfig } from './adapt/audible';
 import type { InGameConfig } from './adapt/ingame';
+import type { LineCheckConfig } from './adapt/line';
+import type { LateConfig } from './adapt/late';
 
 export interface GameSimConfig {
   /** Reading the game in front of you (./adapt/ingame.ts, docs/decisions/in_game_reads.md). Absent: `DEFAULT_INGAME_CONFIG` (on as shipped since 2026-12-27; a season snapshot always writes it, store/season_log.ts `configOfSnapshot`). */
   ingame?: InGameConfig;
+  /** The check at the line (./adapt/line.ts, docs/decisions/league_checks.md). Absent: `DEFAULT_LINE_CHECK_CONFIG` (off as shipped). */
+  lineCheck?: LineCheckConfig;
+  /** The end of a half (./adapt/late.ts, docs/decisions/league_checks.md). Absent: `DEFAULT_LATE_CONFIG` (off as shipped). */
+  late?: LateConfig;
   /** Count house-rule points in a snap's EPA (`rulePoints`, adapt/epa.ts). Absent: `DEFAULT_EPA_CONFIG.rulePoints` (on since its re-pin, 2026-12-25). */
   rulePoints?: boolean;
   /** Engine overrides for league games (full-length quarters by default: a season's numbers read like a real one). */
@@ -188,6 +194,8 @@ export interface HistoryConfig {
   ledgerSeasons?: number;
 }
 
+import type { AdjustedConfig } from './adjusted/config';
+
 export interface LeagueSimConfig {
   game: GameSimConfig;
   /** Weeks of the regular season (the schedule fits its games and byes into them). */
@@ -207,6 +215,12 @@ export interface LeagueSimConfig {
    * Absent: the defaults.
    */
   inSeason?: Partial<UsageConfig['inSeason']>;
+  /**
+   * Adjusted overall's measurement (src/league/adjusted): given, every offseason measures the league with these
+   * settings. Absent: a league is measured each offseason only once its commissioner has measured it (`measured` in
+   * world.ts), with `DEFAULT_ADJUSTED_CONFIG`.
+   */
+  adjusted?: AdjustedConfig;
 }
 
 export const DEFAULT_LEAGUE_SIM_CONFIG: LeagueSimConfig = {
