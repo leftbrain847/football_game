@@ -7,7 +7,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import {
-  AI_MOVE_KINDS, conditionChance, createPlay, DECISIONS, DEFAULT_GAME_CONFIG, deepMerge, evChoice, freshNow, MOVE_OPTIONS, NO_CARRY, readyBy, resolveConfig, roomBehind, rulePay, rulePointsOf, step, threatOf,
+  AI_MOVE_KINDS, conditionChance, createPlay, moveChance, withEvPhysics, DECISIONS, DEFAULT_GAME_CONFIG, deepMerge, evChoice, freshNow, MOVE_OPTIONS, NO_CARRY, readyBy, resolveConfig, roomBehind, rulePay, rulePointsOf, step, threatOf,
   type AiMoveKind, type Body, type CustomRule, type DeepPartial, type DiskRole, type GameConfig, type MoveOption, type PlayState, type Ratings, type ResolvedConfig, type Stone,
 } from '../src';
 
@@ -144,6 +144,15 @@ describe('the carrier chooses by expected points', () => {
     expect(low.pick).not.toBe('hurdle');
     expect(low.ev.hurdle).toBeLessThan(low.ev[low.pick]);
     expect(high.pick).toBe('hurdle');
+  });
+
+  it('a point for a hurdle that breaks a tackle moves the back who jumps and not the one who doesn\'t: the pay is his odds\' share', () => {
+    const cfg = configOf([pays(1, { id: 'brokenTackle' })]);
+    const low = choiceOf(cfg, { ratings: { jumping: 20 } }).choice, high = choiceOf(cfg, { ratings: { jumping: 99 } }).choice;
+    expect(high.pay.hurdle).toBeGreaterThan(low.pay.hurdle);
+    expect(high.pick).toBe('hurdle');
+    expect(low.pick).not.toBe('hurdle');
+    expect(low.ev.hurdle).toBeLessThan(low.ev[low.pick]);
   });
 
   it('a rule that pays the defense for a hurdle takes it away from the back who would have', () => {
@@ -283,3 +292,59 @@ describe('switched off, and replays', () => {
     }
   });
 });
+
+describe('the physics that come on with the switch', () => {
+  const P = E.physics;
+
+  it('off: no value is touched; on: the named values are the layer\'s, for every kind, and nothing else moves', () => {
+    const off = configOf([], false), on = configOf([], true);
+    const plain = resolveConfig(DEFAULT_GAME_CONFIG);
+    expect(off.moves.moves).toEqual(plain.moves.moves);
+    expect(off.yac).toEqual(plain.yac);
+    expect(off.next).toEqual(plain.next);
+    expect(withEvPhysics(off)).toBe(off);
+    for (const k of AI_MOVE_KINDS) {
+      expect(on.moves.moves[k]).toEqual({ ...plain.moves.moves[k], ...P.moves[k] });
+      // A failed move costs more than it did, and a neutral man is harder to beat.
+      expect(P.moves[k].base).toBeLessThan(plain.moves.moves[k].base);
+      expect(P.moves[k].speedKeep).toBeLessThanOrEqual(plain.moves.moves[k].speedKeep);
+      expect(P.moves[k].fumbleFactor).toBeGreaterThan(plain.moves.moves[k].fumbleFactor);
+    }
+    expect(on.yac.tackle).toEqual({ ...plain.yac.tackle, ...P.tackle });
+    expect(on.next.bc.stumble).toEqual({ ...plain.next.bc.stumble, glance: P.glance, glanceBehind: P.glanceBehind });
+    expect({ ...on.yac, tackle: plain.yac.tackle }).toEqual(plain.yac);
+    for (const k of ['burst', 'protect', 'slide'] as const) expect(on.moves.moves[k]).toEqual(plain.moves.moves[k]);
+  });
+
+  it('one physics: a person\'s move on the same man has the same odds as the engine\'s carrier', () => {
+    const ai = configOf([], true), person = configOf([], true, { yac: { carrier: { control: 'player' } } });
+    const { c, man, t } = choiceOf(ai);
+    for (const k of AI_MOVE_KINDS) {
+      expect(person.moves.moves[k]).toEqual(ai.moves.moves[k]);
+      expect(moveChance(person.moves.moves[k], c, man, t, person, k)).toBe(moveChance(ai.moves.moves[k], c, man, t, ai, k));
+    }
+  });
+
+  it('a man tackled while exposed after a held move gets no fall forward: never more yards than with the cap lifted, and fewer on some carry', () => {
+    const capped = configOf([], true), free = configOf([], true, { moves: { ai: { ev: { physics: { heldFallYds: 99 } } } } });
+    let less = 0, held = 0;
+    for (let seed = 1; seed <= 60; seed++) {
+      const who = { ratings: { jumping: 99 } };
+      const a = carry(capped, oneOnOne(capped, seed, who)), b = carry(free, oneOnOne(free, seed, who));
+      const first = a.events.find((e) => e.type === 'move');
+      if (first?.type !== 'move' || first.outcome !== 'held') {
+        continue;
+      }
+      held++;
+      const ya = a.s.result?.yards ?? 0, yb = b.s.result?.yards ?? 0;
+      // The same rolls until the tackle: the cap only moves the spot.
+      if (a.s.result?.kind === b.s.result?.kind && a.s.timeMs === b.s.timeMs) {
+        expect(ya).toBeLessThanOrEqual(yb);
+        if (ya < yb) less++;
+      }
+    }
+    expect(held).toBeGreaterThan(0);
+    expect(less).toBeGreaterThan(0);
+  });
+});
+

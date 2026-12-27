@@ -13,7 +13,7 @@ import { DEFAULT_QB, type QbPolicyConfig } from './qb';
 import { DEFAULT_RESOLUTION, type ResolutionConfig } from './resolution';
 import { DEFAULT_PLAYBOOK, type PlaybookConfig } from './playbook';
 import { DEFAULT_YAC, type YacConfig } from './yac';
-import { DEFAULT_MOVES, type MovesConfig } from './moves';
+import { AI_MOVE_KINDS, DEFAULT_MOVES, type MovesConfig } from './moves';
 import { DEFAULT_DRILL, type DrillConfig } from './drill';
 import { DEFAULT_LINE, type LineConfig } from './line';
 import { DEFAULT_RUN, type RunConfig } from './run';
@@ -125,5 +125,23 @@ export function resolveConfig(config: GameConfig, ...layers: DeepPartial<Layered
   // The defense's call plays its own rules on top (`defense.calls[coverage].rules`: the sink's zone depths …).
   const rules = merged.defense.calls[merged.defense.coverage]?.rules;
   const called = rules && Object.keys(rules).length > 0 ? deepMerge<LayeredConfig>(merged, rules as DeepPartial<LayeredConfig>) : merged;
-  return { ...called, sport, difficulty } as ResolvedConfig;
+  return { ...withEvPhysics(called), sport, difficulty } as ResolvedConfig;
+}
+
+/**
+ * `moves.ai.ev.enabled`: its physics (`EvPhysics`, config/moves.ts) written over the values they replace, for
+ * everybody who makes a move or a tackle (a person too). Off: the config as it came.
+ */
+export function withEvPhysics<T extends LayeredConfig>(config: T): T {
+  const ev = config.moves.ai.ev;
+  if (!ev.enabled) return config;
+  const P = ev.physics;
+  const kinds = { ...config.moves.moves };
+  for (const k of AI_MOVE_KINDS) kinds[k] = { ...kinds[k], ...P.moves[k] };
+  return {
+    ...config,
+    moves: { ...config.moves, moves: kinds },
+    yac: { ...config.yac, tackle: { ...config.yac.tackle, ...P.tackle } },
+    next: { ...config.next, bc: { ...config.next.bc, stumble: { ...config.next.bc.stumble, glance: P.glance, glanceBehind: P.glanceBehind } } },
+  };
 }
