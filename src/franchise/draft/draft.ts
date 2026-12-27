@@ -49,6 +49,14 @@ export function withHeightPrefs(state: FranchiseState, heightPrefs: DraftState['
   return withDraft(state, heightPrefs && Object.values(heightPrefs).some((p) => Object.keys(p).length) ? { ...rest, heightPrefs, heightBinIn } : rest);
 }
 
+/** The draft in progress with each team's film points per man set (`DraftState.usagePoints`; `undefined` or empty: none) and the most they move a price (`usagePointsMax`). */
+export function withUsagePoints(state: FranchiseState, usagePoints: DraftState['usagePoints'], usagePointsMax?: number): FranchiseState {
+  const d = draftOf(state);
+  if (!d) return state;
+  const { usagePoints: _old, usagePointsMax: _max, ...rest } = d;
+  return withDraft(state, usagePoints && Object.values(usagePoints).some((p) => Object.keys(p).length) ? { ...rest, usagePoints, ...(usagePointsMax !== undefined ? { usagePointsMax } : {}) } : rest);
+}
+
 /** The draft in progress with teams' rating preferences set (`undefined` or empty: none). No draft: the franchise as is. */
 export function withRatingPrefs(state: FranchiseState, ratingPrefs: DraftState['ratingPrefs']): FranchiseState {
   const d = draftOf(state);
@@ -210,12 +218,13 @@ export function suggestPick(state: FranchiseState, cfg: DraftConfig = DEFAULT_DR
 }
 
 /**
- * Get a team back within the roster limits after the draft: the lowest keep score (overall plus a share of his room
- * to grow) goes first, never below a position's minimum. Young players go to the practice squad when it has room,
+ * Get a team back within the roster limits after the draft: the lowest keep score (overall, plus the team's film
+ * points for him when the draft carries them, plus a share of his room to grow) goes first, never below a position's minimum. Young players go to the practice squad when it has room,
  * the rest are released (free agents). Lists are changed in place (the caller's fresh copies).
  */
-function cutDown(state: FranchiseState, r: Roster, cfg: DraftConfig, fcfg: FranchiseConfig): void {
-  const keep = (id: PlayerId): number => { const p = state.players[id]!, o = overall(p); return o + cfg.cut.potentialWeight * Math.max(0, p.potential - o); };
+function cutDown(state: FranchiseState, r: Roster, cfg: DraftConfig, fcfg: FranchiseConfig, points?: Record<PlayerId, number>): void {
+  // With film points (`DraftState.usagePoints`) he is kept by the overall the board drafted him on; none: his overall.
+  const keep = (id: PlayerId): number => { const p = state.players[id]!, o = overall(p); return o + (points?.[id] ?? 0) + cfg.cut.potentialWeight * Math.max(0, p.potential - o); };
   const lowestFirst = (ids: PlayerId[]): PlayerId[] => [...ids].sort((a, b) => keep(a) - keep(b) || (a < b ? 1 : -1));
   while (r.active.length > fcfg.roster.activeMax) {
     const count = {} as Record<Position, number>;
@@ -255,7 +264,7 @@ export function finishDraft(state: FranchiseState, cfg: DraftConfig = DEFAULT_DR
       if (d.kind === 'rookie' || r.active.length < fcfg.roster.activeMax) r.active.push(pick.playerId);
       else if (r.practice.length < fcfg.roster.practiceMax) r.practice.push(pick.playerId);
     }
-    cutDown(s, r, cfg, fcfg);
+    cutDown(s, r, cfg, fcfg, d.usagePoints?.[t.id]);
   }
   const depthCharts = { ...state.depthCharts };
   for (const t of state.league.teams) depthCharts[t.id] = autoDepthChart(s, t.id, gen);
