@@ -1,13 +1,14 @@
 /**
- * Your side is your own on the screen (src/game/league_game.ts, docs/decisions/league_checks.md): with the league's
- * end-of-half rules and its check at the line on, every step and look ahead the screen takes is in your team's name,
- * so neither is ever made for your side: your kicks, your timeouts and your staff's calls are what they are with the
- * switches off for you, and the step taken is the step you were shown. The other side still gets both.
+ * Your side on the screen with the league's end-of-half rules and its check at the line on (src/game/league_game.ts,
+ * docs/decisions/league_checks.md). A snap or kick you are lined up to play is in your team's name: neither is made
+ * for your side, your kicks, your timeouts and your staff's calls are what they are with the switches off for you,
+ * and the step taken is the step you were shown. A step you watch or sim is your staff's: your side gets both, as the
+ * other side does, the game is the simmed game bit for bit, and a timeout or hurry-up you pressed still wins.
  */
 import { describe, expect, it, vi } from 'vitest';
 import type { Team } from '../../engine/src';
-import { COL, PLAY_KINDS, startJob, type GameRun } from '../../src/league';
-import { LeagueGame } from '../../src/game/league_game';
+import { COL, isKickRow, kickCheck, PLAY_KINDS, playJob, recomputeKick, replayPlay, startJob, stateCheck, type GameRun, type Warehouse } from '../../src/league';
+import { isRefused, LeagueGame } from '../../src/game/league_game';
 import { leagueJobs } from '../league/ingame_measure';
 import { checksGame } from '../league/checks_measure';
 
@@ -18,7 +19,7 @@ describe('a league game on the screen with the end of a half and the checks on',
   const game = checksGame(true, true, 300);
   const start = (i: number): GameRun => startJob({ ...ctx, game, log: true }, jobs[i]!);
 
-  it('for your team the step shown is the step taken (kicks and timeouts), and it is your own: no early field goal, no forced go, no drill timeout you did not call', () => {
+  it('lined up in your name, the step shown is the step taken (kicks and timeouts), and it is your own: no early field goal, no forced go, no drill timeout you did not call', () => {
     let yours = 0, kicks = 0, theirEarly = 0;
     for (let i = 0; i < jobs.length; i++) {
       for (const seat of [0, 1] as Team[]) {
@@ -27,11 +28,11 @@ describe('a league game on the screen with the end of a half and the checks on',
         const own = start(i);
         const downs = lg.view().config.sport.series.downsPerSeries;
         for (;;) {
-          const shown = lg.upcoming(), mine = own.peek({ team: seat });
+          const shown = lg.upcoming(true), mine = own.peek({ team: seat });
           expect(JSON.stringify(shown)).toBe(JSON.stringify(mine));
           if (!shown) break;
           const v = lg.view(), off = v.series.drive.offense, before = v.clock.timeouts;
-          const taken = lg.step()!;
+          const taken = lg.step(shown)!;
           own.step({ team: seat });
           if (shown.kind === 'over') { expect(taken.step.done).toBe(true); break; }
           const after = lg.view();
@@ -46,6 +47,9 @@ describe('a league game on the screen with the end of a half and the checks on',
           if (taken.step.done) break;
         }
         expect(JSON.stringify(lg.run.finish())).toBe(JSON.stringify(own.finish()));
+        // Nothing of the clock's or the line's was done for the seat.
+        expect(lg.view().clockPicks![seat]).toBe(0);
+        expect(lg.view().checks![seat]).toEqual([0, 0]);
       }
     }
     expect(yours).toBeGreaterThan(100);
@@ -58,11 +62,125 @@ describe('a league game on the screen with the end of a half and the checks on',
     const on = new LeagueGame(start(0), ['YOU', 'THM'], 0), off = startJob({ ...ctx, game: checksGame(false, false, 300), log: true }, jobs[0]!);
     let same = 0;
     for (let n = 0; n < 400; n++) {
-      const a = on.upcoming(), b = off.peek();
+      const a = on.upcoming(true), b = off.peek();
       if (!a || !b || JSON.stringify(a) !== JSON.stringify(b)) break;
       same++;
-      on.step(); off.step();
+      on.step(a); off.step();
     }
     expect(same).toBeGreaterThan(5);
+  });
+
+  /** Every row of a log replays to the check it was logged with. */
+  const replays = (wh: Warehouse): void => {
+    for (let i = 0; i < wh.plays.length; i++) {
+      const k = isKickRow(wh.plays[i]!) ? recomputeKick(wh, i) : null;
+      expect(k ? kickCheck(k.kick, k.after) : stateCheck(replayPlay(wh, i).state), `row ${i}`).toBe(wh.plays[i]![COL.check]);
+    }
+  };
+
+  it('watched from your seat, your side is your staff\'s: every step shown and taken is the simmed game\'s, bit for bit, so your team gets the clock\'s field goal, its plays and the check at the line as the other team does', () => {
+    let early = 0, picks = 0, looked = 0, lateRuns = 0, lateSnaps = 0;
+    for (let i = 0; i < jobs.length; i++) {
+      const sim = playJob({ ...ctx, game, log: true }, jobs[i]!);
+      for (const seat of [0, 1] as Team[]) {
+        const lg = new LeagueGame(start(i), ['YOU', 'THM'], seat), plain = start(i);
+        const downs = lg.view().config.sport.series.downsPerSeries;
+        for (;;) {
+          const shown = lg.upcoming();
+          expect(JSON.stringify(shown)).toBe(JSON.stringify(plain.peek()));
+          if (!shown) break;
+          const off = lg.view().series.drive.offense, taken = lg.step()!;
+          plain.step();
+          expect(taken.step.n).toBe(shown.n);
+          if (off === seat && shown.kind === 'kick' && shown.call === 'fieldGoal' && shown.series.drive.down < downs) early++;
+          if (taken.step.done) break;
+        }
+        const r = lg.finish();
+        expect(JSON.stringify(r)).toBe(JSON.stringify(sim));
+        picks += lg.view().clockPicks![seat];
+        looked += lg.view().checks![seat][0];
+        // Ahead in the last four minutes, the seat's offense runs the ball as any team's staff would (counted below).
+        for (const row of r.log!.plays) {
+          if (isKickRow(row) || PLAY_KINDS[row[COL.kind]!] !== 'scrimmage' || row[COL.offense] !== seat || row[COL.quarter] !== 4 || row[COL.clock]! / 10 > 240 || row[COL.scoreOff]! <= row[COL.scoreDef]!) continue;
+          lateSnaps++;
+          if (replayPlay(r.log!, r.log!.plays.indexOf(row)).state.call.type === 'run') lateRuns++;
+        }
+      }
+      replays(sim.log!);
+    }
+    // The seat's own team: the clock's forced plays, looks at the line, and the field goal before fourth down.
+    expect(picks).toBeGreaterThan(0);
+    expect(looked).toBeGreaterThan(0);
+    expect(early).toBeGreaterThan(0);
+    expect(lateSnaps).toBeGreaterThan(0);
+    // It runs to burn the clock while it sits on a lead, as any AI offense does: more than in its own name, where the mix is
+    // the caller's usual one (measured 2026-12-27 on these 8 games from both seats: 18 runs in 39 snaps against about one in ten).
+    expect(lateRuns / lateSnaps).toBeGreaterThan(nameRunShare());
+  });
+
+  /** The same games stepped in each seat's name (as a person lined up would): the seat's run share ahead in the last four minutes. */
+  function nameRunShare(): number {
+    let runs = 0, snaps = 0;
+    for (let i = 0; i < jobs.length; i++) for (const seat of [0, 1] as Team[]) {
+      const own = start(i);
+      while (!own.step({ team: seat }).done);
+      const wh = own.finish().log!;
+      wh.plays.forEach((row, k) => {
+        if (isKickRow(row) || PLAY_KINDS[row[COL.kind]!] !== 'scrimmage' || row[COL.offense] !== seat || row[COL.quarter] !== 4 || row[COL.clock]! / 10 > 240 || row[COL.scoreOff]! <= row[COL.scoreDef]!) return;
+        snaps++;
+        if (replayPlay(wh, k).state.call.type === 'run') runs++;
+      });
+    }
+    expect(snaps).toBeGreaterThan(0);
+    return runs / snaps;
+  }
+
+  it('simmed drive by drive from your seat (Sim), the game is the simmed game too', () => {
+    for (const seat of [0, 1] as Team[]) {
+      const lg = new LeagueGame(start(0), ['YOU', 'THM'], seat);
+      for (let n = 0; n < 400 && !lg.done; n++) lg.sim();
+      expect(lg.done).toBe(true);
+      expect(JSON.stringify(lg.finish())).toBe(JSON.stringify(playJob({ ...ctx, game, log: true }, jobs[0]!)));
+    }
+  });
+
+  it('a timeout you pressed is still yours in a step you watch: it is called, the rest is your staff\'s, and the game\'s rows replay', () => {
+    const lg = new LeagueGame(start(0), ['YOU', 'THM'], 0), plain = start(0);
+    let pressed = 0;
+    for (let n = 0; n < 2000 && !lg.done; n++) {
+      const v = lg.view(), mine = v.series.drive.offense === 0;
+      // Once a quarter's worth of snaps, on your ball with the clock running and a timeout left: press it, then watch.
+      const press = mine && v.clock.running && v.clock.timeouts[0] > 0 && n % 40 === 7;
+      if (press) lg.callTimeout();
+      const ov = { team: 0 as Team, staff: true as const, ...(press ? { timeout: true } : {}) };
+      const shown = lg.upcoming();
+      expect(JSON.stringify(shown)).toBe(JSON.stringify(plain.peek(ov)));
+      if (press && shown) { pressed++; expect(shown.timeouts).toContain(0); }
+      lg.step();
+      plain.step(ov);
+    }
+    expect(pressed).toBeGreaterThan(0);
+    expect(JSON.stringify(lg.finish())).toBe(JSON.stringify(plain.finish()));
+    replays(lg.finish().log!);
+  });
+
+  it('a snap you line up to play is untouched: its override is in your name, and it is the snap the league lines up with nothing done for your side', () => {
+    const lg = new LeagueGame(start(0), ['YOU', 'THM'], 0), own = start(0);
+    let snaps = 0;
+    for (let n = 0; n < 2000 && !lg.done; n++) {
+      const l = lg.lineUp({});
+      if (l && !isRefused(l) && 'ov' in l) {
+        expect(l.ov.staff).toBeUndefined();
+        expect(JSON.stringify(l.peeked)).toBe(JSON.stringify(own.peek(l.ov)));
+        if (l.snap.offense === 0) snaps++;
+      }
+      // The step itself in your name, as a kick or the game's end lined up is taken.
+      const shown = lg.upcoming(true);
+      lg.step(shown);
+      own.step({ team: 0 });
+    }
+    expect(snaps).toBeGreaterThan(40);
+    expect(lg.view().clockPicks![0]).toBe(0);
+    expect(lg.view().checks![0]).toEqual([0, 0]);
   });
 });

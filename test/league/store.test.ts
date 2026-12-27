@@ -11,6 +11,7 @@ import { DEFAULT_LATE_CONFIG } from '../../src/league/adapt/late';
 import { DEFAULT_LINE_CHECK_CONFIG } from '../../src/league/adapt/line';
 import { DEFAULT_CONDITIONS_CONFIG, DEFAULT_KICKING_CONFIG } from '../../src/league/config';
 import { configOfSnapshot } from '../../src/league/store/season_log';
+import { DEFAULT_USAGE_CONFIG } from '../../src/league/usage/config';
 import { SMALL } from './fixtures';
 
 const MB = 1024 * 1024;
@@ -185,6 +186,38 @@ describe('the plays store: a season logged, regenerated, exported', () => {
     expect((configOfSnapshot(other).game.engine as Du).next.du).toEqual({ enabled: true, ai: { enabled: !DEFAULT_GAME_CONFIG.next.du.ai.enabled } });
     const own = { ...other, config: { ...old.config, game: { ...old.config.game, engine: { ...old.config.game.engine, next: { ...old.config.game.engine.next, du: { enabled: true, ai: { enabled: DEFAULT_GAME_CONFIG.next.du.ai.enabled } } } } } } };
     expect((configOfSnapshot(own).game.engine as Du).next.du.ai!.enabled).toBe(DEFAULT_GAME_CONFIG.next.du.ai.enabled);
+  }, 480_000);
+
+  it('a snapshot always states one worth; one that does not (taken before it was on by default) plays its offseasons again with it off, and the field off is the default off', () => {
+    // Written out, whatever the config left to the default (on as shipped).
+    expect(TINY.oneWorth).toBeUndefined();
+    expect(DEFAULT_USAGE_CONFIG.oneWorth).toEqual({ enabled: true, maxDraftPoints: 7 });
+    const said = snapshotOf(w0, TINY), OFF = { ...DEFAULT_USAGE_CONFIG.oneWorth, enabled: false };
+    expect(said.config.oneWorth).toEqual(DEFAULT_USAGE_CONFIG.oneWorth);
+    expect(said.config.oneWorth).not.toBe(DEFAULT_USAGE_CONFIG.oneWorth);
+    expect(snapshotOf(w0, { ...TINY, oneWorth: OFF }).config.oneWorth).toEqual(OFF);
+    expect(configOfSnapshot(said)).toBe(said.config);
+    // As one taken before the second switch-on would be: no one worth, no engine defaults (the league's own switches too).
+    const { lineCheck: _c, late: _l, conditions: _w, kicking: _k, ...game } = said.config.game, { engineDefaults: _e, ...rest } = said, { oneWorth: _o, ...config } = said.config;
+    const old = JSON.parse(JSON.stringify({ ...rest, config: { ...config, game } }));
+    expect(configOfSnapshot(old).oneWorth).toEqual(OFF);
+    // One taken after the switch-on and before snapshots stated it (it carries the engine defaults): on, as shipped then.
+    const between = JSON.parse(JSON.stringify({ ...said, config }));
+    expect(configOfSnapshot(between).oneWorth).toEqual({ enabled: true, maxDraftPoints: 7 });
+    expect(configOfSnapshot(between).game).toEqual(said.config.game);
+    // A year of the league (the season's film of who played where is read in its offseason): one worth moves the league it leaves.
+    const on = JSON.stringify(simYear(w0, TINY)), off = JSON.stringify(simYear(w0, { ...TINY, oneWorth: OFF }));
+    expect(off).not.toBe(on);
+    expect(JSON.stringify(simYear(w0, { ...TINY, oneWorth: { ...DEFAULT_USAGE_CONFIG.oneWorth } }))).toBe(on);
+    expect(JSON.stringify(simYear(w0, configOfSnapshot(JSON.parse(JSON.stringify(said)))))).toBe(on);
+    // The field off is exactly the league with the default itself off (how it stood before the switch-on).
+    const shipped = DEFAULT_USAGE_CONFIG.oneWorth.enabled;
+    try {
+      DEFAULT_USAGE_CONFIG.oneWorth.enabled = false;
+      expect(JSON.stringify(simYear(w0, TINY))).toBe(off);
+    } finally { DEFAULT_USAGE_CONFIG.oneWorth.enabled = shipped; }
+    // So a snapshot that states nothing plays its year on under its own settings: one worth off (its game switches stated as the league's here).
+    expect(JSON.stringify(simYear(old.world, { ...configOfSnapshot(old), game: TINY.game }))).toBe(off);
   }, 480_000);
 
   it('a snapshot from another engine is refused', () => {
