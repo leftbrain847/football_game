@@ -158,6 +158,40 @@ export interface AiMoveLean {
 }
 
 /**
+ * The physics that come on with `moves.ai.ev.enabled` (J, 2026-12-26: with the chooser right about expected points,
+ * "move whenever recovered" won everywhere, which says a failed move was too cheap and a man too easy to beat).
+ * `resolveConfig` (config/game.ts `withEvPhysics`) lays these under the config as the new defaults of the values
+ * named when the switch is on: a value nobody changed becomes the one here; a value a league, a difficulty level, a
+ * tutorial or a drill changed keeps its proportion to the old default, on the new one (`evScaled`). With it off
+ * nothing is touched. One physics: a person's moves get the same odds and
+ * the same costs. Calibrated with the chooser on against real football's per-game ranges
+ * (docs/decisions/carrier_by_expected_points.md has the targets, each value old to new and what the games did).
+ */
+export interface EvPhysics {
+  /**
+   * Per kind, replacing `moves.moves[kind]`'s: `base` (his odds on a neutral man, timed), `speedKeep` (the momentum a
+   * move costs, won or lost), and what being held costs: `failTackleFactor` × likelier tackles and `fumbleFactor` ×
+   * likelier fumbles for `exposedMs`.
+   */
+  moves: Record<AiMoveKind, { base: number; speedKeep: number; failTackleFactor: number; exposedMs: number; fumbleFactor: number }>;
+  /**
+   * Replacing `yac.tackle`'s: `fallForwardYds` (how far a tackled carrier falls forward before his momentum and
+   * strength), and how sure a tackle is with no move at all: `chancePerTick` (neutral men), `maxChance` and
+   * `fromBehindFactor` (a man chasing him).
+   */
+  tackle: { fallForwardYds: number; chancePerTick: number; maxChance: number; fromBehindFactor: number };
+  /**
+   * A carrier tackled while he is exposed after a move that was held (`exposedMs`) falls forward no further than this,
+   * in yards (0: down where he was wrapped up). A man taking the hit square drives through it; one caught mid-move
+   * doesn't. Read by `sim/yac.ts` only with the switch on.
+   */
+  heldFallYds: number;
+  /** Replace `next.bc.stumble.glance` and `glanceBehind`: how often a tackle that would have held only clips him. */
+  glance: number;
+  glanceBehind: number;
+}
+
+/**
  * The AI chooser. Each tick an engine-run carrier sees the free tackler who reaches him soonest (`threatOf`). The
  * first time a tackler comes inside `seeMs` (and is closing at `minClosingYdsPerS` or more) the carrier decides once,
  * on a seeded roll, whether to try a move on him (`attempt`), which one (`lean`, by body, ratings and the angle), and
@@ -207,6 +241,32 @@ export interface AiMovesConfig {
   timing: { biasMs: number; sdMs: number; perAwareness: number; minSdMs: number };
   /** Which way a juke, a spin or a stiff-arm goes (`AiMoveSideConfig`, sim/aiMoves.ts `aiMoveSide`). */
   side: AiMoveSideConfig;
+  /**
+   * Choose by expected points (J, 2026-12-26: "epa drives player and coach behavior"; sim/aiMoves.ts `evChoice`,
+   * sim/moveRules.ts). On: no `attempt` curve, no `lean` draw and no record shift; he takes the option worth the most
+   * points among no move (0) and each kind. A tie goes to the earlier option (no move first). No roll is spent on the
+   * choice, only on his timing. Off (the default until its re-pin): the chooser above, to the bit.
+   *
+   * A kind he plans on a man ends one of three ways, and is worth their odds × what each is worth against no move:
+   * - he beats him: the model's odds on this man (`moveChance`, the same a person's move gets) × `value[kind].hit` ×
+   *   the share of the move his stamina covers now; worth `gain`, or `gainOpen` when the nearest other defender ahead
+   *   of him is `openYds` or more away (the last man beaten is worth far more than one with help behind him);
+   * - he sends it and is held: the rest of `value[kind].sent`; costs `held` (tackled where a man taking the hit might
+   *   have fallen forward or broken it, and the fumbles that come with it);
+   * - it is never sent (the man or somebody else gets there first): the rest; worth nothing, as no move.
+   * A carrier still recovering from his last move when the man arrives can't send one: every kind is worth 0.
+   *
+   * Then what the league's house rules pay (`customRules`), weighed over the same three outcomes, less what they pay
+   * with no move: points a rule adds for the offense, less points it adds for the defense. `brokeAnyway`: the chance a
+   * tackle is broken between this decision and the whistle with no move sent; `brokeHeld`: the same after a move
+   * that was sent and held. `behindYds`: for `openYds`, a defender up to this far back of the carrier still counts as
+   * ahead of him (a man level with him is in the play).
+   *
+   * `value` and `brokeAnyway` are measured, never tuned: league games played with this switch on, every decision
+   * forked into no move and each kind forced on the same seed, each branch played to the whistle and scored in EPA
+   * (docs/decisions/carrier_by_expected_points.md has the run and the numbers).
+   */
+  ev: { enabled: boolean; openYds: number; behindYds: number; brokeAnyway: number; brokeHeld: number; value: Record<AiMoveKind, { sent: number; hit: number; gain: number; gainOpen: number; held: number }>; physics: EvPhysics };
 }
 
 const NEUTRAL: Omit<MoveSpec, 'durationMs' | 'cooldownMs' | 'cost'> = {
@@ -267,6 +327,40 @@ export const DEFAULT_AI_MOVES: AiMovesConfig = {
     stiffArm: { hit: 0.68, gain: 0.378, cost: 0.037 },
     truck: { hit: 0.68, gain: 0.369, cost: 0.064 },
     hurdle: { hit: 0.57, gain: 0.397, cost: 0.106 },
+  },
+  // Off until its re-pin: on, moves and tackles change for everybody (`physics`) and every league game with them.
+  // `value` and `brokeAnyway` were measured 2026-12-27 under `physics` on 40 league games played with the switch on
+  // (7,636 decisions, each forked six ways; `LONG=1 REPORT=1 GAMES=40 test/league/move_ev_measure.test.ts` prints
+  // them): `sent` the share of planned moves sent, `hit` the men beaten over the model's odds summed, `gain`/`gainOpen`
+  // the EPA over the no-move branch when he beat the man, `held` the EPA lost per move sent and held (the kind's whole
+  // measured value less its wins); `brokeAnyway` the share of no-move branches with a tackle broken before the whistle,
+  // `brokeHeld` the same on branches where a move was sent and held.
+  ev: {
+    enabled: false,
+    openYds: 10,
+    behindYds: 1,
+    brokeAnyway: 0.13,
+    brokeHeld: 0.06,
+    value: {
+      juke: { sent: 0.68, hit: 0.6, gain: 0.22, gainOpen: 0.63, held: 0.16 },
+      spin: { sent: 0.58, hit: 0.47, gain: 0.22, gainOpen: 0.94, held: 0.39 },
+      stiffArm: { sent: 0.57, hit: 0.61, gain: 0.3, gainOpen: 0.74, held: 0.25 },
+      truck: { sent: 0.56, hit: 0.55, gain: 0.18, gainOpen: 0.73, held: 0.34 },
+      hurdle: { sent: 0.59, hit: 0.44, gain: 0.23, gainOpen: 0.81, held: 0.47 },
+    },
+    physics: {
+      moves: {
+        juke: { base: 0.25, speedKeep: 0.7, failTackleFactor: 1.5, exposedMs: 400, fumbleFactor: 1.5 },
+        spin: { base: 0.2, speedKeep: 0.6, failTackleFactor: 1.6, exposedMs: 500, fumbleFactor: 2.5 },
+        stiffArm: { base: 0.2, speedKeep: 0.85, failTackleFactor: 1.3, exposedMs: 300, fumbleFactor: 2 },
+        truck: { base: 0.2, speedKeep: 0.7, failTackleFactor: 1.6, exposedMs: 500, fumbleFactor: 2.5 },
+        hurdle: { base: 0.15, speedKeep: 0.6, failTackleFactor: 2.5, exposedMs: 700, fumbleFactor: 3 },
+      },
+      tackle: { fallForwardYds: 1.3, chancePerTick: 0.97, maxChance: 0.99, fromBehindFactor: 0.85 },
+      heldFallYds: 0,
+      glance: 0.03,
+      glanceBehind: 0.03,
+    },
   },
 };
 

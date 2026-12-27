@@ -33,6 +33,7 @@ export * from './next/pb_screen';
 export * from './next/pb_shot';
 export * from './moves';
 export * from './aiMoves';
+export * from './moveRules';
 export * from './learning';
 export * from './release';
 export * from './human';

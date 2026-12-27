@@ -339,6 +339,28 @@ export interface CarrierMoves {
   exposed: { untilMs: number; tackleFactor: number; fumbleFactor: number } | null;
 }
 
+/**
+ * What a play has done so far, as far as a house rule's conditions go (rules/custom.ts `playFacts` reads the same
+ * events at the whistle): kept tick by tick with `moves.ai.ev` on, because a tick's events are gone by the next.
+ */
+export interface PlaySoFar {
+  /** Move kinds any carrier has sent this play. */
+  sent: MoveKind[];
+  /** A tackle was broken (a miss, a glance or a move that beat its man). */
+  broke: boolean;
+  /** The passer tucked it and ran. */
+  scramble: boolean;
+  forwardPass: boolean;
+  backwardPass: boolean;
+  /** Roles of the men who caught a pass (not a lateral), and whether one was behind the line. */
+  caughtBy: DiskRole[];
+  catchBehindLine: boolean;
+  lateral: boolean;
+  lateralCaught: boolean;
+  /** A lateral in the air to this man. */
+  lateralTo: string | null;
+}
+
 /** The AI chooser's memory for one carrier: the tacklers he has decided on, and the move he's waiting to send. */
 export interface AiMoveMemory {
   carrierId: string;
@@ -610,6 +632,8 @@ export interface PlayState {
   starRan?: true;
   /** The AI chooser's memory for an engine-run carrier (`sim/aiMoves.ts`; absent until he first sees a tackler). */
   aiMove?: AiMoveMemory;
+  /** `moves.ai.ev` only (`sim/moveRules.ts` `noteSoFar`): what the play has done so far that a house rule can ask about. */
+  soFar?: PlaySoFar;
   /** Players' own decision records by player id, from the setup (`PlaySetup.tendencies`); read by AI decisions. */
   tendencies?: Readonly<Record<string, Tendencies>>;
   /** The AI decisions made for players this play, in order (config/learning.ts): the host adds the play's EPA to each. */

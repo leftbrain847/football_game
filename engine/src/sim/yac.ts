@@ -359,7 +359,11 @@ export function tackled(state: PlayState, carrier: Stone, tackler: Stone, config
   const fall = fallForward(tackler, carrier, config) + (config.next.mq.enabled ? pilePush(state, carrier, config) : 0);
   const falls = sizedFall(tackler, carrier, config) + (style === 'hit' ? Math.max(-maxFall, fall - TS.hit.stopYds) : style === 'dive' ? Math.min(maxFall, fall + TS.dive.fallYds) : fall);
   // A hammer (`next.st`) meeting him square: no ground past where they met.
-  const progress = stopped ? Math.min(0, falls) : falls;
+  // Wrapped up in a move that didn't work (`moves.ai.ev.physics.heldFallYds`, with the switch on): he isn't driving
+  // forward, so he goes down within that of where he was caught.
+  const ex = config.moves.ai.ev.enabled && state.moves?.carrierId === carrier.id ? state.moves.exposed : null;
+  const heldFalls = ex && ex.untilMs > state.timeMs ? Math.min(falls, config.moves.ai.ev.physics.heldFallYds) : falls;
+  const progress = stopped ? Math.min(0, heldFalls) : heldFalls;
   // Real forward progress (`yac.tackle.forwardProgressOnly`): being driven back costs no ground.
   // Laid out with the ball ahead of him (`next.bc.reach`) he has done his falling: the further of the two, not both.
   const arm = reachArm(state, carrier.id, config);

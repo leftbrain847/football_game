@@ -13,7 +13,7 @@ import { DEFAULT_QB, type QbPolicyConfig } from './qb';
 import { DEFAULT_RESOLUTION, type ResolutionConfig } from './resolution';
 import { DEFAULT_PLAYBOOK, type PlaybookConfig } from './playbook';
 import { DEFAULT_YAC, type YacConfig } from './yac';
-import { DEFAULT_MOVES, type MovesConfig } from './moves';
+import { AI_MOVE_KINDS, DEFAULT_MOVES, type MovesConfig } from './moves';
 import { DEFAULT_DRILL, type DrillConfig } from './drill';
 import { DEFAULT_LINE, type LineConfig } from './line';
 import { DEFAULT_RUN, type RunConfig } from './run';
@@ -125,5 +125,59 @@ export function resolveConfig(config: GameConfig, ...layers: DeepPartial<Layered
   // The defense's call plays its own rules on top (`defense.calls[coverage].rules`: the sink's zone depths …).
   const rules = merged.defense.calls[merged.defense.coverage]?.rules;
   const called = rules && Object.keys(rules).length > 0 ? deepMerge<LayeredConfig>(merged, rules as DeepPartial<LayeredConfig>) : merged;
-  return { ...called, sport, difficulty } as ResolvedConfig;
+  return { ...withEvPhysics(called), sport, difficulty } as ResolvedConfig;
+}
+
+/**
+ * A value under the switch's physics: the new default `next`, kept in the same proportion to it that the value now
+ * holds to the default it replaces (`was`). Untouched (the value is still `was`): exactly `next`. Overridden by a
+ * league's dial, a difficulty level, a tutorial or a drill: their change stands on top of the new default (a ×0.3 is
+ * ×0.3 of the new value; a 0 stays 0). Where the replaced default is 0 there is no proportion: an override stands as
+ * it is.
+ */
+export function evScaled(now: number, was: number, next: number): number {
+  if (now === was) return next;
+  // `+ 0`: never a negative zero.
+  return was === 0 ? now : next * (now / was) + 0;
+}
+
+/**
+ * `moves.ai.ev.enabled`: its physics (`EvPhysics`, config/moves.ts) laid under the config as new defaults for the
+ * values they replace, for everybody who makes a move or a tackle (a person too). Every other layer still counts:
+ * each value keeps the proportion it holds to the shipped default (`evScaled`), so a league's physics dials, a
+ * difficulty level's tackling, the tutorial's and the drills' settings do what they did, on the new values. Off: the
+ * config as it came.
+ */
+export function withEvPhysics<T extends LayeredConfig>(config: T): T {
+  const ev = config.moves.ai.ev;
+  if (!ev.enabled) return config;
+  const P = ev.physics, D = DEFAULT_GAME_CONFIG;
+  const kinds = { ...config.moves.moves };
+  for (const k of AI_MOVE_KINDS) {
+    const now = kinds[k], was = D.moves.moves[k], next = P.moves[k];
+    kinds[k] = {
+      ...now,
+      base: evScaled(now.base, was.base, next.base),
+      speedKeep: evScaled(now.speedKeep, was.speedKeep, next.speedKeep),
+      failTackleFactor: evScaled(now.failTackleFactor, was.failTackleFactor, next.failTackleFactor),
+      exposedMs: evScaled(now.exposedMs, was.exposedMs, next.exposedMs),
+      fumbleFactor: evScaled(now.fumbleFactor, was.fumbleFactor, next.fumbleFactor),
+    };
+  }
+  const T0 = config.yac.tackle, TD = D.yac.tackle, S0 = config.next.bc.stumble, SD = D.next.bc.stumble;
+  return {
+    ...config,
+    moves: { ...config.moves, moves: kinds },
+    yac: {
+      ...config.yac,
+      tackle: {
+        ...T0,
+        fallForwardYds: evScaled(T0.fallForwardYds, TD.fallForwardYds, P.tackle.fallForwardYds),
+        chancePerTick: evScaled(T0.chancePerTick, TD.chancePerTick, P.tackle.chancePerTick),
+        maxChance: evScaled(T0.maxChance, TD.maxChance, P.tackle.maxChance),
+        fromBehindFactor: evScaled(T0.fromBehindFactor, TD.fromBehindFactor, P.tackle.fromBehindFactor),
+      },
+    },
+    next: { ...config.next, bc: { ...config.next.bc, stumble: { ...S0, glance: evScaled(S0.glance, SD.glance, P.glance), glanceBehind: evScaled(S0.glanceBehind, SD.glanceBehind, P.glanceBehind) } } },
+  };
 }
