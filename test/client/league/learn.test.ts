@@ -1,0 +1,113 @@
+/**
+ * Learning the new rules on the client (src/client/league/learn.ts, docs/decisions/one_expected_points.md): with one
+ * expected-points source on, the bootstrap's practice games are played once, with a line saying so, and the file is
+ * saved with their result before the season's first game; opening that file again plays none of them. Off (the
+ * default): nothing to learn, nothing runs.
+ */
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const boots = vi.hoisted(() => ({ games: 0 }));
+// Every bootstrap game is a `playGame` with the switch off inside (src/league/ep_bootstrap.ts): counted here.
+vi.mock('../../../src/league/match', async (actual) => {
+  const m = await actual<typeof import('../../../src/league/match')>();
+  const playGame: typeof m.playGame = (...a) => {
+    if (a[4]?.config?.oneEp?.enabled === false) boots.games++;
+    return m.playGame(...a);
+  };
+  return { ...m, playGame };
+});
+
+import type { FranchiseState } from '../../../src/franchise';
+import { yearNow } from '../../../src/client/franchise/league_run';
+import { chipWords } from '../../../src/client/league/job';
+import { learnRules, learnWords, withLearned } from '../../../src/client/league/learn';
+import { simSeasons, type SimProgress } from '../../../src/client/league/sim';
+import { DEFAULT_ONE_EP, epSamples, type OneEpConfig } from '../../../src/league/adapt/ep_table';
+import type { LeagueSimConfig } from '../../../src/league/config';
+import { leagueOf } from '../../../src/league/saved';
+import { checkpointIn, learningRules, rulesToLearn } from '../../../src/league/store/rewind';
+import { SMALL, smallFranchise } from '../../league/fixtures';
+
+const GAMES = 4;
+const ONE: OneEpConfig = { ...DEFAULT_ONE_EP, enabled: true, bootstrap: { games: GAMES, untilSnaps: 500 } };
+const ON: LeagueSimConfig = { ...SMALL, game: { ...SMALL.game, oneEp: ONE } };
+/** The file as a later visit reads it from the store: every object new. */
+const reopened = (s: FranchiseState): FranchiseState => JSON.parse(JSON.stringify(s)) as FranchiseState;
+
+describe('learning the new rules on the client', () => {
+  beforeEach(() => { boots.games = 0; });
+
+  it('off (the default): nothing to learn, no practice game, the file untouched', async () => {
+    const s = smallFranchise();
+    expect(rulesToLearn(s, SMALL)).toBe(false);
+    const steps: unknown[] = [];
+    expect(await learnRules(s, SMALL, (l) => steps.push(l))).toBe(s);
+    expect(learningRules(s, SMALL).next()).toEqual({ done: true, value: s });
+    expect(steps).toEqual([]);
+    expect(boots.games).toBe(0);
+  });
+
+  it('the words: the plain line, then how far it is', () => {
+    expect(learnWords({ done: 0, games: 24 })).toBe('Learning the new rules: 24 practice games');
+    expect(learnWords({ done: 3, games: 24 })).toBe('Learning the new rules: 24 practice games (3 of 24 played)');
+    expect(chipWords({ season: 1, seasons: 1, year: 2031, stage: 'season', week: 0, weeks: 7, share: 0, secondsLeft: null, learning: { done: 3, games: 24 } })).toBe('Learning the rules · 3 of 24');
+  });
+
+  it('on: learned once, a game at a time, and saved; the file opened again plays no practice game', { timeout: 600_000 }, async () => {
+    const s = smallFranchise();
+    expect(rulesToLearn(s, ON)).toBe(true);
+    const steps: { done: number; games: number }[] = [];
+    const saved = await learnRules(s, ON, (l) => steps.push(l));
+    expect(steps).toEqual(Array.from({ length: GAMES + 1 }, (_, done) => ({ done, games: GAMES })));
+    expect(boots.games).toBe(GAMES);
+    // The saved file carries the start: this year's, for these rules, with the practice games' snaps.
+    const ep = leagueOf(saved)!.ep!;
+    expect(ep.year).toBe(s.clock.year);
+    expect(epSamples(ep.boot)).toBeGreaterThan(100);
+    expect(saved.players).toBe(s.players);
+    // A later visit: nothing to learn, and the year (your own game's context) is built without a practice game.
+    const again = reopened(saved);
+    boots.games = 0;
+    expect(rulesToLearn(again, ON)).toBe(false);
+    expect(await learnRules(again, ON)).toBe(again);
+    const y = yearNow(again, ON);
+    expect(boots.games).toBe(0);
+    expect(y.season.ep).toEqual({ key: ep.key, boot: ep.boot });
+    // The count is a real one: the same file without the saved start has to play them (and gets the same start).
+    const bare = yearNow(reopened(s), ON);
+    expect(boots.games).toBe(GAMES);
+    expect(bare.season.ep).toEqual(y.season.ep);
+    // A file changed while the practice games ran keeps its change and takes the start.
+    const edited: FranchiseState = { ...reopened(s), extra: { ...s.extra, watch: ['x'] } };
+    const both = withLearned(edited, saved);
+    expect(both.extra?.['watch']).toEqual(['x']);
+    expect(leagueOf(both)!.ep).toEqual(ep);
+  });
+
+  it('the league sim learns first, says so, and saves before week 1; stopped and started again, it learns nothing twice', { timeout: 900_000 }, async () => {
+    const s = smallFranchise();
+    const run1: { progress: SimProgress[]; saves: FranchiseState[] } = { progress: [], saves: [] };
+    const first = simSeasons(s, 1, (p) => { run1.progress.push(p); }, async () => {}, {
+      config: ON, workers: 0,
+      // Stop at the first save: the file with the start, before any week is played.
+      onWeek: async (next) => { run1.saves.push(next); first.stop(); },
+    });
+    expect((await first.done).stopped).toBe(true);
+    expect(boots.games).toBe(GAMES);
+    expect(run1.saves).toHaveLength(1);
+    const saved = run1.saves[0]!;
+    expect(checkpointIn(saved)).toBeNull();
+    expect(epSamples(leagueOf(saved)!.ep!.boot)).toBeGreaterThan(100);
+    // Every step so far was the learning line, 0 through all its games; the season had not begun.
+    expect(run1.progress.map((p) => p.learning)).toEqual(Array.from({ length: GAMES + 1 }, (_, done) => ({ done, games: GAMES })));
+    expect(run1.progress.every((p) => p.stage === 'season' && p.week === 0 && p.share === 0)).toBe(true);
+    // The next visit: the sim goes straight to week 1 (stopped at its first save, the week-1 checkpoint).
+    boots.games = 0;
+    const run2: SimProgress[] = [];
+    const second = simSeasons(reopened(saved), 1, (p) => { run2.push(p); }, async () => {}, { config: ON, workers: 0, onWeek: async () => { second.stop(); } });
+    await second.done;
+    expect(boots.games).toBe(0);
+    expect(run2.length).toBeGreaterThan(0);
+    expect(run2.some((p) => p.learning)).toBe(false);
+  });
+});

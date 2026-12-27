@@ -11,6 +11,7 @@ import { canWake, setWakeWanted, wakeWanted } from '../wake_lock';
 import { offersWake, type SimHost } from './job';
 import { holdWakeForSim, leagueSim } from './job_app';
 import { timeLeftWords } from './sim';
+import { learnWords } from './learn';
 import './league.css';
 
 export const SIM_PANEL_UI = {
@@ -57,6 +58,22 @@ export function simPanel(o: SimPanelOptions): HTMLElement {
         return;
       }
       const p = v.progress;
+      if (p.learning) {
+        // Before the year's first game: the practice games its expected points are learned from (./learn.ts).
+        const bar = el('progress', { className: 'lg-progress' });
+        bar.max = p.learning.games; bar.value = p.learning.done;
+        bar.setAttribute('aria-label', 'Practice games played');
+        simBox.replaceChildren(
+          el('div', { className: 'lg-sim-top' }, [live, el('span', { className: 'lg-sim-run', text: learnWords(p.learning) })]),
+          bar,
+          el('div', { className: 'lg-sim-foot' }, [
+            el('span', { className: 'lg-sim-eta', text: 'Once per rulebook. The season starts right after.' }),
+            el('button', { className: 'ghost lg-sim-stop', text: 'Stop', onClick: () => job.stop() }),
+          ]),
+          ...said,
+        );
+        return;
+      }
       const stage = p.stage === 'season' ? `Week ${p.week}` : p.stage === 'playoffs' ? 'Playoffs' : 'Offseason';
       const bar = el('progress', { className: 'lg-progress' });
       bar.max = 1; bar.value = p.share;

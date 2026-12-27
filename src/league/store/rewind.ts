@@ -16,15 +16,17 @@
  */
 import type { FranchiseState, TeamId } from '../../franchise/types';
 import type { DeepPartial, GameConfig } from '../../../engine/src';
-import type { LeagueSimConfig } from '../config';
+import { DEFAULT_LEAGUE_SIM_CONFIG, type LeagueSimConfig } from '../config';
+import { epRulesKey } from '../adapt/ep_table';
+import type { EpLearning } from '../ep_bootstrap';
 import type { Warehouse } from '../playlog';
 import { LOG_ORDER, pendingJobs, startYear, stepYear, weekLog, type AheadGame, type YearJob, type YearLogPart } from '../runner';
 import type { GameResult } from '../match';
 import { playoffJobs, PLAYOFF_WEEK, type GameJob, type PlayoffGame } from '../season';
 import type { PlayerWeek } from '../warehouse/lines';
-import { franchiseOf, worldOf, type LeagueSave } from '../saved';
+import { franchiseOf, leagueFor, withLeague, worldOf, type LeagueSave } from '../saved';
 import type { LeagueSeason } from '../season';
-import type { LeagueWorld } from '../world';
+import { epStartDue, epStarting, ruledOf, type LeagueWorld } from '../world';
 import { lineageOf, type PlaysLineage } from './chunks';
 import { checkEngine, configOfSnapshot, type SeasonSnapshot } from './season_log';
 
@@ -255,6 +257,32 @@ export function carryYear(state: FranchiseState, world: LeagueWorld = yearWorld(
 export function usableCheckpoint(state: FranchiseState, world: LeagueWorld = yearWorld(state)): YearCheckpoint | null {
   const cp = checkpointIn(state);
   return cp && cp.year === world.franchise.clock.year && cp.check === checkOf(world) ? cp : null;
+}
+
+/**
+ * Is there a bootstrap sim to run before this file's year can start or go on (one expected-points source,
+ * ../ep_bootstrap.ts: a league's first season under a rulebook)? Not when the switch is off, the saved league already
+ * carries this year's start for its rules, the league has enough film of this game, or the year in progress keeps its
+ * own (`LeagueSeason.ep` in the checkpoint). Cheap: reads only.
+ */
+export function rulesToLearn(state: FranchiseState, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG): boolean {
+  const w = yearWorld(state), game = ruledOf(w, cfg).game;
+  if (!epStartDue(w, game)) return false;
+  const cp = usableCheckpoint(carryYear(state, w), w);
+  return cp?.season.ep?.key !== epRulesKey(game.engine);
+}
+
+/**
+ * The file with its coming season's expected-points start worked out and saved in its league (`LeagueWorld.ep`), a
+ * bootstrap game at a time: each `next()` plays one and yields how far the sim is; the return value is the file to
+ * save, or `state` itself when there was nothing to learn (`rulesToLearn`). Every host that starts or resumes a year
+ * from this file after that only reads the start (`startYear`, `resumeYear`), so the sim is run once per league, year
+ * and rulebook, never again on open. Run it before the year's first game is built (the league sim, your own game).
+ */
+export function* learningRules(state: FranchiseState, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG): Generator<EpLearning, FranchiseState, void> {
+  if (!rulesToLearn(state, cfg)) return state;
+  const w = yearWorld(state), world = yield* epStarting(w, ruledOf(w, cfg).game);
+  return world.ep ? withLeague(state, { ...leagueFor(state), ep: world.ep }) : state;
 }
 
 // --- going back -------------------------------------------------------------------------------------------------
