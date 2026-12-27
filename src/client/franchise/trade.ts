@@ -8,6 +8,7 @@ import {
   picksOwnedBy, playerAsset, playerValueTo, POSITIONS, repsOf, tradeContext, type MoveOutlook, type Asset, type FranchiseState, type TradeSides,
 } from '../../franchise';
 import { teamName } from '../../teams';
+import { leagueTradeModels, worldOf } from '../../league';
 import { add, chip, openSheet } from '../explore/dom';
 import { el } from '../ui';
 
@@ -30,7 +31,8 @@ export function openTradeSheet(o: TradeSheetOptions): void {
   const { state } = o, me = state.userTeamId, p = state.players[o.playerId];
   const them = state.league.teams.find((t) => state.rosters[t.id]?.active.includes(o.playerId) || state.rosters[t.id]?.practice.includes(o.playerId));
   if (!me || !p || !them) return;
-  const cfg = DEFAULT_TRADE_CONFIG, ctx = tradeContext(state, cfg), offer = new Map<string, Asset>();
+  // The other team weighs the offer as its staff weighs its own trades: with its film's points for each man (one worth).
+  const cfg = DEFAULT_TRADE_CONFIG, ctx = tradeContext(state, cfg, leagueTradeModels(worldOf(state))), offer = new Map<string, Asset>();
   const s = openSheet(o.host, `Trade for ${fullName(p)}`);
   const worth = playerValueTo(ctx, them.id, p.id);
   const verdict = el('section', { className: 'tr-verdict' });

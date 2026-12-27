@@ -14,6 +14,7 @@ import { aiPlayOf, nextPlay, playSeed, type Lineups, type AiCaller, type AiPlay,
 import { kickersOf } from '../../franchise';
 import { nextHas, type NextSettings } from './index';
 import { NEXT_AO } from './ao';
+import { skyLayers } from './wx_weather';
 
 /** The feature's numbers, as its layer sets them on a game's config. */
 export const aoConfig = (base: GameConfig): NextAoConfig => resolveConfig(base, NEXT_AO.layer).next.ao;
@@ -168,14 +169,18 @@ export function leagueCheck(v: GameView, p: PeekedStep, again = 0): Checked<stri
   return { saw: true, play: id === p.snap.playId ? null : id };
 }
 
-/** Whether the computer kicks a field goal now, on any down, with the half running out. */
-export function kickNow(g: Pick<GameState, 'series' | 'clock' | 'seed'>, base: GameConfig, kicker: Kicker = {}): boolean {
-  const cfg = resolveConfig(base), view = kickView(g, base);
+/** Whether the computer kicks a field goal now, on any down, with the half running out. `sky`: the weather's layers over the kick (none: the game itself). */
+export function kickNow(g: Pick<GameState, 'series' | 'clock' | 'seed'>, base: GameConfig, kicker: Kicker = {}, sky: readonly DeepPartial<LayeredConfig>[] = []): boolean {
+  const cfg = resolveConfig(base, ...sky), view = kickView(g, base);
   return aoKickNow(view, kickChance(fieldGoalDistance(view.yardsToGoal, cfg), cfg, kicker), aoConfig(base));
 }
 
-/** The same in a league game run by the stepper (`LeagueGame.theirKicker`). */
-export const leagueKickNow = (v: GameView, p: PeekedStep): boolean => p.kind === 'snap' && kickNow({ seed: 0, series: p.series, clock: p.clock }, v.base, kickersOf(v.lineups[p.series.drive.offense]).kicker);
+/**
+ * The same in a league game run by the stepper (`LeagueGame.theirKicker`). Under the run's own sky (`GameView.sky`, the
+ * league's Conditions on) the chance is the one the kick will be kicked on (match.ts `kickCfg`): one chance to decide and to kick.
+ */
+export const leagueKickNow = (v: GameView, p: PeekedStep): boolean => p.kind === 'snap'
+  && kickNow({ seed: 0, series: p.series, clock: p.clock }, v.base, kickersOf(v.lineups[p.series.drive.offense]).kicker, v.sky ? skyLayers(v.sky, p.series.drive.offense, v.base) : []);
 
 /**
  * Who decides the computer's kicks on the game screen: with Smarter offense on, its staff's fourth downs (in a game

@@ -163,7 +163,9 @@ describe('around it', () => {
       key(' ');
       const mash = async () => { press({ x: p.x, y: p.y + dy }).up(); await wait(gap); };
       for (let i = 0; i < 400 && h().play().phase !== 'resolved'; i++) await mash();
-      for (let i = 0; i < 5; i++) await mash();
+      // Three more past the whistle, not five: wherever the whistle falls inside the mash's cadence, the pause and the two
+      // taps below then land while the result is still up (`flow.resultHoldMs`), at every gap.
+      for (let i = 0; i < 3; i++) await mash();
       expect([h().stage().kind, h().game().hurry ?? false, h().game().log.length]).toEqual(['result', false, n + 1]);
       await wait(C.carryPauseMs);
       await twice(UP);

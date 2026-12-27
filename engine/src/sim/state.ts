@@ -7,6 +7,7 @@ import type { ScreenState } from './next/pb_screen';
 import type { ShotState } from './next/pb_shot';
 import type { WideState } from './next/pb_wide';
 import type { DuBody } from './next/du_ball';
+import type { DuAiCalls } from './next/du_ai';
 import type { RfLine } from './next/rf_fits';
 import { isReceiverRole, type DiskRole } from '../config/disk';
 import type { AfterCatch, PathEnd } from '../config/path';
@@ -189,6 +190,11 @@ export interface Situation {
   distance: number;
   /** Yards from the LOS to the goal line. */
   yardsToGoal: number;
+  /**
+   * A try after a touchdown, worth this many points if it is good (set on the setup by `tryMark`, kept on the play only
+   * with `next.du.ai` on, its one reader); absent on every other snap.
+   */
+  tryPoints?: number;
 }
 
 export const END_REASONS = ['throwaway', 'pocketExpired', 'timeout', 'arrival', 'tackle', 'outOfBounds', 'touchdown', 'whistle', 'lateralDropped', 'sack'] as const;
@@ -644,6 +650,8 @@ export interface PlayState {
    * which contact can change (`styleAtContact`). The call itself is also in `decisions`, so it reaches his record.
    */
   tkStyles?: Readonly<Record<string, number>>;
+  /** Engine-run defenders' calls on the ball in the air (`next.du.ai`, sim/next/du_ai.ts); absent until one is near a throw. */
+  duAi?: DuAiCalls;
   /** Press and man coverage (`next.mn`), from the first live tick of a pass while it is on; absent otherwise. */
   mn?: MnState;
   /** Man defenders caught in traffic this play (`next.mn.rubs`), from the first one; absent otherwise. */

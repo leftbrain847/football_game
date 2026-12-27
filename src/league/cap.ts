@@ -15,7 +15,7 @@ import {
 } from '../franchise/contracts';
 import { pinTable } from '../franchise/pins';
 import { ageOf, overall } from '../franchise/player';
-import type { FranchiseState, PlayerId, TeamId } from '../franchise/types';
+import type { FranchiseState, Player, PlayerId, TeamId } from '../franchise/types';
 import type { TradeSides } from '../franchise/trade';
 import type { TxKind, Transaction } from './transactions';
 
@@ -64,8 +64,9 @@ export function settle(before: FranchiseState, after: FranchiseState, year: numb
 /**
  * Deals that ended before `year`: each team, best first, keeps the players it values (percentile ≥ `resignPct`, age ≤
  * `resignMaxAge`) at their market value while it stays `resignRoom` under the cap; the rest walk into free agency.
+ * `worth`: what the market prices a man by; `worthTo`: each team's own worth for its men (`UsageConfig.oneWorth`).
  */
-export function expireContracts(state: FranchiseState, year: number, cfg: ContractConfig = DEFAULT_CONTRACT_CONFIG, worth?: WorthFn): { state: FranchiseState; moves: Transaction[] } {
+export function expireContracts(state: FranchiseState, year: number, cfg: ContractConfig = DEFAULT_CONTRACT_CONFIG, worth?: WorthFn, worthTo?: (t: TeamId, p: Player) => number): { state: FranchiseState; moves: Transaction[] } {
   const market = marketOf(state, worth), players = { ...state.players }, rosters: FranchiseState['rosters'] = {};
   const moves: Transaction[] = [];
   const s0: FranchiseState = { ...state, players };
@@ -76,10 +77,12 @@ export function expireContracts(state: FranchiseState, year: number, cfg: Contra
     // Room from the deals that carry on.
     let room = cfg.cap * (1 - cfg.resignRoom) - payroll({ ...s0, rosters: { ...state.rosters, [t]: { ...r, active: r.active.filter((id) => !ending.includes(id)), practice: r.practice.filter((id) => !ending.includes(id)), reserve: r.reserve.filter((id) => !ending.includes(id)) } } }, t, year);
     const practice = new Set(r.practice);
-    const value = worth ?? overall;
+    // One worth (`worthTo`): the team's own worth for him orders its list and places him in the market; his price is the market's.
+    const value = worthTo ? (p: Player): number => worthTo(t, p) : worth ?? overall;
+    const mine: typeof market = worthTo ? Object.assign({ ...market }, { worth: (p: Parameters<WorthFn>[0]) => worthTo(t, p as Player) }) : market;
     const order = [...ending].sort((a, b) => value(players[b]!) - value(players[a]!) || (a < b ? -1 : 1));
     for (const id of order) {
-      const p = players[id]!, pct = percentileOf(market, p);
+      const p = players[id]!, pct = percentileOf(mine, p);
       if (!practice.has(id) && pct >= cfg.resignPct && ageOf(p, year) <= cfg.resignMaxAge) {
         const c = veteranContract(p, year, market, state.seed, cfg);
         if (capHit(c, year) <= room) {
@@ -108,9 +111,10 @@ export function tradeFits(state: FranchiseState, sides: TradeSides, year: number
 /**
  * A team over the cap releases players until it isn't: never a pinned player or one its position can't spare
  * (roster minimums), backups before starters, the most room saved first. Returns the state with them off the
- * rosters (settle the move to charge dead money).
+ * rosters (settle the move to charge dead money). `worthTo`: each team's own worth for its men (`UsageConfig.oneWorth`),
+ * which then says who the starters are.
  */
-export function capCuts(state: FranchiseState, year: number, starters: Record<string, number>, cfg: ContractConfig = DEFAULT_CONTRACT_CONFIG, roster: RosterConfig = DEFAULT_ROSTER_CONFIG): FranchiseState {
+export function capCuts(state: FranchiseState, year: number, starters: Record<string, number>, cfg: ContractConfig = DEFAULT_CONTRACT_CONFIG, roster: RosterConfig = DEFAULT_ROSTER_CONFIG, worthTo?: (t: TeamId, p: Player) => number): FranchiseState {
   const pinned = new Set(Object.values(pinTable(state)).flat().map((p) => p.id));
   let s = state;
   for (const t of Object.keys(state.rosters).sort()) {
@@ -120,7 +124,9 @@ export function capCuts(state: FranchiseState, year: number, starters: Record<st
       const r = s.rosters[t]!, all = [...r.active, ...r.practice, ...r.reserve];
       const byPos = new Map<string, PlayerId[]>();
       for (const id of r.active) { const pos = s.players[id]!.position; byPos.set(pos, [...(byPos.get(pos) ?? []), id]); }
-      for (const ids of byPos.values()) ids.sort((a, b) => overall(s.players[b]!) - overall(s.players[a]!) || (a < b ? -1 : 1));
+      // Who starts: by overall, or (one worth, `worthTo`) by the team's own worth, as its depth chart ranks them.
+      const rank = (id: PlayerId): number => (worthTo ? worthTo(t, s.players[id]!) : overall(s.players[id]!));
+      for (const ids of byPos.values()) ids.sort((a, b) => rank(b) - rank(a) || (a < b ? -1 : 1));
       const starter = (id: PlayerId): boolean => { const p = s.players[id]!, list = byPos.get(p.position) ?? []; return list.indexOf(id) >= 0 && list.indexOf(id) < (starters[p.position] ?? 1); };
       const spare = (id: PlayerId): boolean => { const p = s.players[id]!; return !r.active.includes(id) || (byPos.get(p.position)?.length ?? 0) > (roster.positionMins[p.position] ?? 0); };
       const cands = all.filter((id) => !pinned.has(id) && spare(id) && cutSavings(s.players[id]!.contract, year) > 0);
