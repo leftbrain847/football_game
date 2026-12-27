@@ -14,7 +14,9 @@ import { mergeWarehouses, type Warehouse } from './playlog';
 import { playerWeeksOf, type PlayerInfo, type PlayerWeek } from './warehouse/lines';
 import { chartRoles } from './production/role';
 import { applyWeek, gameFranchise, newSeason, nextWeekGames, playJob, playoffJobs, PLAYOFF_WEEK, regularSeasonOver, weekJobs, withFilm, type GameContext, type GameJob, type LeagueSeason } from './season';
-import { afterSeason, coachingOf, weekStep, type LeagueWorld } from './world';
+import { afterSeason, coachingOf, epStartOf, weekStep, withEpStart, type LeagueWorld } from './world';
+import { DEFAULT_ONE_EP, epRulesKey } from './adapt/ep_table';
+import type { SeasonBoot } from './ep_bootstrap';
 import { DEFAULT_ADAPT_CONFIG, type AdaptConfig } from './adapt/learn';
 import type { TeamId } from '../franchise/types';
 import type { DraftPick } from '../franchise/draft';
@@ -54,15 +56,20 @@ export interface YearLogPart { order: number; log: Warehouse; rows?: PlayerWeek[
 export interface YearOptions {
   /** Keep every game's play log (./playlog.ts); `yearLog` merges them. The world comes out the same either way. */
   log?: boolean;
+  /** A season's kept expected-points start (`LeagueSeason.ep`): `resumeYear` hands it over so nothing is worked out again. */
+  epStart?: SeasonBoot;
 }
 
 /** Where a game sits in the season's log: regular-season week and schedule slot, then the playoffs in order. */
 export const LOG_ORDER = { week: 1000, playoffs: 1_000_000 };
 
 /** A year ready to play. */
-export function startYear(w: LeagueWorld, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, o: YearOptions = {}): YearJob {
-  const ruled: LeagueSimConfig = { ...cfg, game: { ...cfg.game, engine: deepMerge(cfg.game.engine as GameConfig, w.rules) as DeepPartial<GameConfig> } };
-  const season = newSeason(w.franchise, ruled), coaching = coachingOf(w);
+export function startYear(w0: LeagueWorld, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, o: YearOptions = {}): YearJob {
+  const ruled: LeagueSimConfig = { ...cfg, game: { ...cfg.game, engine: deepMerge(cfg.game.engine as GameConfig, w0.rules) as DeepPartial<GameConfig> } };
+  // One expected-points source: the season's start is the one handed in (a checkpoint's), else the world's, worked out
+  // here if the world has none yet; it goes on the season, so the checkpoint carries it and a resume reads it.
+  const w: LeagueWorld = o.epStart ? { ...w0, ep: { key: o.epStart.key, boot: o.epStart.boot, year: w0.franchise.clock.year } } : withEpStart(w0, ruled.game), start = o.epStart ?? epStartOf(w, ruled.game);
+  const season: LeagueSeason = { ...newSeason(w.franchise, ruled), ...(start ? { ep: { key: start.key, boot: start.boot } } : {}) }, coaching = coachingOf(w, ruled.game, start);
   const context = withFilm({ franchise: gameFranchise(w.franchise), game: ruled.game, ...(coaching ? { coaching } : {}), ...(o.log ? { log: true } : {}), learnBase: w.tendencies ?? {} }, season);
   return afterWeek({ start: w, ruled, cfg, context, season, week: [], stage: 'season', playoffs: null, world: null, ...(o.log ? { logs: [] } : {}) });
 }
@@ -74,7 +81,12 @@ export function startYear(w: LeagueWorld, cfg: LeagueSimConfig = DEFAULT_LEAGUE_
  * the year keeps them.
  */
 export function resumeYear(w: LeagueWorld, cfg: LeagueSimConfig, season: LeagueSeason, o: YearOptions & { logs?: YearLogPart[] } = {}): YearJob {
-  const j = startYear(w, cfg, o);
+  // The season's own expected-points start, if it is for the game now in force: read, never worked out again.
+  const kept = season.ep && (cfg.game.oneEp ?? DEFAULT_ONE_EP).enabled && season.ep.key === epRulesKey(deepMerge(cfg.game.engine as GameConfig, w.rules)) ? season.ep : undefined;
+  const j = startYear(w, cfg, { ...o, ...(kept ? { epStart: kept } : {}) });
+  // Not for this game (the rulebook changed since): the season carries the new one from here on.
+  if (!kept && j.season.ep) season = { ...season, ep: j.season.ep };
+  else if (!j.season.ep && season.ep) { const { ep: _e, ...rest } = season; season = rest; }
   if (season.year !== j.season.year) throw new Error(`a ${season.year} checkpoint can't resume the ${j.season.year} season`);
   if (season.week === 0) return j;
   // A finished season (its champion crowned): the offseason is next.

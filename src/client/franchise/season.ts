@@ -26,6 +26,7 @@ import { withCharts } from '../../league/usage/inseason';
 import { bookDesigns } from '../../league/designs';
 import { runGame } from '../game/screen';
 import { playedOfResult, seasonGame, simRest } from './league_run';
+import { learnFirst } from '../league/learn_first';
 import type { Warehouse } from '../../league/playlog';
 import { epOf, liveStaffOf, yourCoachOf, type LiveStaff } from '../../game/staff_calls';
 import { addLiveFilm, liveFilmOf } from '../../league/livefilm';
@@ -144,6 +145,8 @@ export function openSeason(o: SeasonScreenOptions): void {
    */
   function play(v: SeasonView, job: GameJob): void {
     if (busy()) { toast('The league is simming: wait for it to stop.', 'bad'); return; }
+    // A first season under a rulebook learns its expected points first (src/client/league/learn_first.ts), then comes back here.
+    if (learnFirst({ state: o.state, save: o.save, busy }, () => play(v, job))) return;
     const state = o.state(), opp = job.home === me ? job.away : job.home;
     // The game as the league plays this job: its context (film, charts, decision records) and its rules and clock.
     const sg = seasonGame(state, job, me);

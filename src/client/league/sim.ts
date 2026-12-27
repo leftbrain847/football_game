@@ -19,6 +19,8 @@ import {
 import type { FranchiseState } from '../../franchise';
 import { carryYear } from '../../league/store/rewind';
 import { openPool, poolSize, type SimPool } from './pool';
+import { learnRules } from './learn';
+import type { EpLearning } from '../../league/ep_bootstrap';
 import { feedPlayed, heldJob, playedFor, playedOf, resultOf, seasonDraftOf, stopHere, weekResults, type PlayedGame, type SeasonStop, type StopWhy } from '../../league/myseason';
 
 export interface SimProgress {
@@ -33,6 +35,11 @@ export interface SimProgress {
   share: number;
   /** Seconds left, once there's enough to go on (null before). */
   secondsLeft: number | null;
+  /**
+   * Set while the year's first step runs instead of a game: the practice games a league's first season under a
+   * rulebook learns its expected points from (./learn.ts). `stage` is 'season' and `week` 0 then.
+   */
+  learning?: EpLearning;
 }
 
 export interface SimRun {
@@ -167,6 +174,14 @@ export function simSeasons(state: FranchiseState, seasons: number, onProgress: (
         const cfg = o.config ?? DEFAULT_LEAGUE_SIM_CONFIG;
         // Games already played are never played again: a file changed since its last saved week (a depth chart, a
         // trade, a rule) carries its year on from the next game (`carryYear`).
+        // One expected-points source (./learn.ts): a first season under a rulebook learns it first, a practice game at
+        // a time, and the file is saved with it before the year is built (so no later open runs them again).
+        {
+          const from = cur, at = n;
+          const learned = await learnRules(from, cfg, (l) => onProgress({ season: at + 1, seasons, year: from.clock.year, stage: 'season', week: 0, weeks: cfg.calendar.regularSeasonWeeks, share: at / seasons, secondsLeft: null, learning: l }), () => stopped);
+          if (stopped) return { seasons: finished, stopped: true };
+          if (learned !== from) { cur = learned; if (o.onWeek) await o.onWeek(cur); }
+        }
         if (n === 0) cur = carryYear(cur);
         const base = withCheckpoint(cur, null), w = yearWorld(cur), year = w.franchise.clock.year;
         const now = o.onWeek || sink ? checkOf(w) : null, game = now !== null ? gameCheckOf(w) : null;

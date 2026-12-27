@@ -132,6 +132,7 @@ export function runProgress(p: SimProgress, before: number, seasons: number): Si
 /** The chip's words: "Simming 2031 · wk 7", "Simming 2031 · playoffs". */
 export function chipWords(p: SimProgress | null): string {
   if (!p) return 'Simming the league';
+  if (p.learning) return `Learning the rules · ${p.learning.done} of ${p.learning.games}`;
   const at = p.stage === 'season' ? `wk ${p.week}` : p.stage === 'playoffs' ? 'playoffs' : 'offseason';
   return `Simming ${p.year} · ${at}`;
 }

@@ -190,6 +190,18 @@ export function fourthDownView(series: SeriesState, config: ResolvedConfig, seco
   return { before, options, best: ranked[0]?.option ?? 'go', tossUp: ranked.length > 1 && ranked[0]!.wp - ranked[1]!.wp <= dcfg.wp.tossUpWp };
 }
 
+/**
+ * Fourth down's options in expected points alone (no win-probability model needed): each option's EPA from what can
+ * come of it under these rules (`fourthOutcomes`: the field goal's points, the touchdown's, the league's conversion
+ * chance) and the league's expected points (`ep`, read with `ecfg`). The same `epa` `fourthDownView` gives.
+ */
+export function fourthEpValues(series: SeriesState, config: ResolvedConfig, ep: EpModel, ecfg: EpaConfig = DEFAULT_EPA_CONFIG, dcfg: DecisionsConfig = DEFAULT_DECISIONS_CONFIG, model?: WpModel): number[] {
+  const d = series.drive, outs = fourthOutcomes(series, config, model, dcfg);
+  const first = (ytg: number): Spot => ({ down: 1, distance: Math.min(config.sport.series.yardsForFirstDown, ytg), yardsToGoal: ytg });
+  const ep0 = epAt(ep, { down: d.down, distance: d.distance, yardsToGoal: d.yardsToGoal }, ecfg);
+  return FOURTH_OPTIONS.map((option) => outs[option].reduce((sum, o) => sum + o.p * (o.pts > 0 ? o.pts : (o.ours ? 1 : -1) * epAt(ep, first(o.ytg), ecfg)), 0) - ep0);
+}
+
 /** A punt needs room (`puntMinYardsToGoal`), a field goal a chance (`minFieldGoalChance`); going for it is always allowed. */
 function allowedOf(series: SeriesState, config: ResolvedConfig, dcfg: DecisionsConfig): (o: string) => boolean {
   const d = series.drive, F = config.specialTeams.fourthDown;
@@ -208,17 +220,25 @@ export function fourthWpValues(film: DecisionFilm | undefined, sit: string, view
  * The staff's fourth-down call: the engine's chart (with the staff's `risk`) is the prior, the film of each call in
  * this situation moves it. A punt needs room (`puntMinYardsToGoal`), a field goal a chance (`minFieldGoalChance`).
  * With the league's win-probability model ready (`w`, and a game clock), each option is valued by ΔWP (`view`);
- * otherwise by its EPA film, as before.
+ * otherwise by its EPA film, as before. `one` (one expected-points source, ./ep_table.ts): the league's expected points
+ * and their reader under this game's rules. With it, the win-probability view reads that config, and without a ready
+ * WP model each option's EPA film is shrunk toward its expected EPA under the rules (`fourthEpValues`) instead of toward
+ * the situation's mean, so what a field goal or a touchdown is worth here moves the call before any film exists.
  */
-export function callFourth(staff: TeamStaff, series: SeriesState, config: ResolvedConfig, ctx: CallContext, seed: number, cfg: CallerConfig = DEFAULT_CALLER_CONFIG, dcfg: DecisionsConfig = DEFAULT_DECISIONS_CONFIG, w?: WpContext): { call: FourthDownCall; sit: string; view?: FourthView } {
+export function callFourth(staff: TeamStaff, series: SeriesState, config: ResolvedConfig, ctx: CallContext, seed: number, cfg: CallerConfig = DEFAULT_CALLER_CONFIG, dcfg: DecisionsConfig = DEFAULT_DECISIONS_CONFIG, w?: WpContext, one?: { ep: EpModel; ecfg: EpaConfig }): { call: FourthDownCall; sit: string; view?: FourthView } {
   const rule = fourthDownCall(series, config, ctx, undefined, staff.style.risk);
   const allowed = allowedOf(series, config, dcfg);
   const sit = fourthSituation(series, config, ctx, dcfg);
   const a = cfg.adaptive, priors = rulePriors(FOURTH_OPTIONS, rule, a, allowed);
   if (w && ctx.secondsLeft !== null && wpReady(w.model)) {
-    const view = fourthDownView(series, config, ctx.secondsLeft, w, dcfg);
+    const view = fourthDownView(series, config, ctx.secondsLeft, w, dcfg, DEFAULT_WP_CONFIG, one?.ecfg ?? DEFAULT_EPA_CONFIG);
     const weights = chooseWeights(priors, fourthWpValues(staff.decisions, sit, view, cfg, dcfg), chooserOf(staff.style), a);
     return { call: FOURTH_OPTIONS[pickIndex(weights, unit(seed, 5))]!, sit, view };
+  }
+  if (one) {
+    const model = fourthEpValues(series, config, one.ep, one.ecfg, dcfg, w?.model);
+    const values = FOURTH_OPTIONS.map((o, i) => shrink(staff.decisions?.[decisionKey(FOURTH_DECISION, sit, o)], model[i]!, a.sitPriorSnaps));
+    return { call: FOURTH_OPTIONS[pickIndex(chooseWeights(priors, values, chooserOf(staff.style), a), unit(seed, 5))]!, sit };
   }
   const call = decide(staff.decisions, FOURTH_DECISION, sit, FOURTH_OPTIONS, priors, chooserOf(staff.style), unit(seed, 5), a) as FourthDownCall;
   return { call, sit };

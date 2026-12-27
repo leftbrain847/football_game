@@ -181,7 +181,7 @@ export function isNotable(c: CareerTotals, cfg: LeagueSimConfig = DEFAULT_LEAGUE
  * within its own season (`staffsOf`); the history keeps the rest.
  */
 function withoutUsage(t: Tape): Tape {
-  if (!t.usage && !t.wp && !t.sides && !t.defDesigns) return t;
-  const { usage: _u, wp: _w, sides: _s, defDesigns: _d, ...rest } = t;
+  if (!t.usage && !t.wp && !t.sides && !t.defDesigns && !t.epBy) return t;
+  const { usage: _u, wp: _w, sides: _s, defDesigns: _d, epBy: _e, ...rest } = t;
   return rest;
 }

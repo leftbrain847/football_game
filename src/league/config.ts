@@ -17,6 +17,7 @@ import type { AudibleConfig } from './adapt/audible';
 import type { InGameConfig } from './adapt/ingame';
 import type { LineCheckConfig } from './adapt/line';
 import type { LateConfig } from './adapt/late';
+import type { OneEpConfig } from './adapt/ep_table';
 
 /** One league switch for a group of Next gameplay features the game loop itself has to run (docs/decisions/next_gameplay.md). */
 export interface LoopFeatureConfig { enabled: boolean }
@@ -63,6 +64,11 @@ export interface GameSimConfig {
    * each choice has earned players at his position. Absent: `DEFAULT_SHARED_FILM`.
    */
   sharedFilm?: SharedFilmConfig;
+  /**
+   * One expected-points source (./adapt/ep_table.ts, docs/decisions/one_expected_points.md): the engine's deciders and the
+   * league's read the league's own fitted expected points under its rules. Absent: `DEFAULT_ONE_EP` (off: every game as before).
+   */
+  oneEp?: OneEpConfig;
 }
 
 /** A team's game plan on the engine's own levers (see `GameSimConfig.plans`). */
