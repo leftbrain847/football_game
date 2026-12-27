@@ -39,6 +39,8 @@ export interface Flight {
   boost?: ContestBoost | null;
   /** Engine-run defenders who went up for it (`next.du.ai`, `sim/next/du_ai.ts`): the same edge, one each. */
   boosts?: readonly ContestBoost[];
+  /** A thrown pass coming down, which a defender can go up for (`next.du.jump`); never a lateral or a tipped ball. Only then is a man who stays down flat-footed (`next.du.flat`). */
+  jumpable?: boolean;
   /** Defenders playing the man at the catch point (`defense.catchPoint`): their bonus, and their own interception chance. */
   playMan?: readonly string[];
   /** How the receiver goes for it (`next.ct`, `sim/next/ct_catch.ts`): his edge, and what it adds to the ball's own score. */
@@ -126,9 +128,10 @@ export function contestantsAt(state: PlayState, target: Vec, config: ResolvedCon
     const dist = distance(d.pos, target);
     if (dist > reach) continue;
     const closingSpeed = dist > 0 ? (d.vel.x * (target.x - d.pos.x) + d.vel.y * (target.y - d.pos.y)) / dist : 0;
-    const man = flight?.playMan?.includes(d.id) ? config.defense.catchPoint.manBonus : 0;
-    // Playing the ball without going up for it (`next.du.flat`; 0 unless engine-run defenders go up too).
-    const flat = flight && d.side === 'defense' && !boost && !man && config.next.du.enabled ? config.next.du.flat : 0;
+    const playsMan = flight?.playMan?.includes(d.id) ?? false;
+    const man = playsMan ? config.defense.catchPoint.manBonus : 0;
+    // Playing a ball he could have gone up for without going up (`next.du.flat`; 0 unless engine-run defenders go up too).
+    const flat = flight?.jumpable && d.side === 'defense' && !boost && !playsMan && config.next.du.enabled ? config.next.du.flat : 0;
     const bonus = (flight ? styleBonus(d.side, d.pos, target, p.catchRadiusYds, flight, config) : 0) + (isTarget ? (flight?.targetBonus ?? 0) : 0) + (boost?.bonus ?? 0) - flat + highPoint(d, config) + man + (edge?.bonus ?? 0) + (flight?.place ? placementEdge(d, target, flight.place, state, config) : 0) + (flight?.everyScore ?? 0);
     out.push({ id: d.id, side: d.side, dist, closingSpeed, contestAttribute: p.contestAttribute, catchRadiusYds: p.catchRadiusYds * scale * (boost?.reachScale ?? 1) * (edge?.reachScale ?? 1), bonus });
   }

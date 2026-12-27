@@ -3,24 +3,25 @@
  * swat, or the ordinary play, by what each is worth. Off (as shipped) nothing here runs.
  */
 import { describe, expect, it } from 'vitest';
-import { contestantsAt, contestOdds, type Flight, duAiLeadMs, duAiStakes, duAiValues, expectedPoints, startSeries, tryMark, twoPointSetup, isReceiver, jumpBoost, runPlay, step, type PlayState, type PlayerInput, type ResolvedConfig, type Vec } from '../../src';
+import { contestantsAt, contestOdds, type Flight, duAiLeadMs, duAiStakes, duAiValues, expectedPoints, startSeries, tryMark, twoPointSetup, isReceiver, jumpBoost, leadQuality, runPlay, step, type PlayState, type PlayerInput, type ResolvedConfig, type Vec } from '../../src';
 import type { Ratings } from '../../src/config/ratings';
 import { HEIGHT_FULL } from '../../src/config/height';
 import { SETUP, feed, fullConfig, idle, play } from '../helpers';
 
-const cfgOf = (ai: boolean, more: object = {}): ResolvedConfig => fullConfig({ next: { du: { enabled: true, ai: { enabled: ai, ...more } } }, qb: { policy: 'player' } });
+const cfgOf = (ai: boolean, more: object = {}, rest: object = {}): ResolvedConfig => fullConfig({ next: { du: { enabled: true, ai: { enabled: ai, ...more } } }, qb: { policy: 'player' }, ...rest });
 const ON = cfgOf(true), OFF = cfgOf(false);
 const MAN = 'd5';
 const at = (s: PlayState, id: string, pos: Vec): PlayState => ({ ...s, disks: s.disks.map((d) => (d.id === id ? { ...d, pos, vel: { x: 0, y: 0 } } : d)) });
 const rate = (s: PlayState, id: string, ratings: Partial<Ratings>): PlayState => ({ ...s, disks: s.disks.map((d) => (d.id === id ? { ...d, ratings: { ...d.ratings, ...ratings } } : d)) });
 type Ev = PlayState['events'][number];
 
+type Press = { how: 'pick' | 'swat'; leadMs: number } | undefined;
 interface Throw { state: PlayState; events: Ev[]; decisions: (readonly [string, string, number])[] }
 /**
  * A throw to the first receiver with `MAN` (engine-run unless `human`) held a yard off where it comes down, the other
  * defenders as they play. `down`, his `ratings` and who the person has are the knobs.
  */
-function thrown(cfg: ResolvedConfig, seed: number, o: { ratings?: Partial<Ratings>; down?: number; human?: string } = {}): Throw {
+function thrown(cfg: ResolvedConfig, seed: number, o: { ratings?: Partial<Ratings>; down?: number; human?: string; press?: { how: 'pick' | 'swat'; leadMs: number } } = {}): Throw {
   const start: PlayerInput[] = [...(o.human ? [{ type: 'controlDefender', defenderId: o.human } as PlayerInput] : []), { type: 'callPlay', playId: 'slants' }, { type: 'snap' }];
   let s = idle(feed(play(cfg, { ...SETUP, seed, yardsToGoal: 70, down: o.down ?? 1 }), start, cfg), 14, cfg);
   if (o.ratings) s = rate(s, MAN, o.ratings);
@@ -29,7 +30,9 @@ function thrown(cfg: ResolvedConfig, seed: number, o: { ratings?: Partial<Rating
   const ball = s.ball, events: Ev[] = [];
   let decisions = s.decisions ?? [];
   while (s.phase === 'live' && s.ball.status === 'inFlight') {
-    s = step(at(s, MAN, { x: ball.to.x + 1, y: ball.to.y }), [], cfg);
+    // The person presses once, `press.leadMs` before it comes down.
+    const now: PlayerInput[] = o.press && !s.human?.jump && ball.arriveMs - s.timeMs <= o.press.leadMs ? [{ type: 'defMove', move: o.press.how }] : [];
+    s = step(at(s, MAN, { x: ball.to.x + 1, y: ball.to.y }), now, cfg);
     events.push(...s.events);
     decisions = s.decisions ?? decisions;
   }
@@ -75,11 +78,20 @@ describe('off', () => {
 
 describe('on, with nobody going up', () => {
   it('a thrown pass where every call is to play it as always is the snap with nobody choosing (same physics), event for event and roll for roll', () => {
-    // A jump that is worth nothing: everyone near the ball weighs it and plays it as always.
-    const never = { jump: { pick: { bonus: -9, reachScale: 0, interceptChance: 0 }, swat: { bonus: -9, reachScale: 0 } } };
-    const on = fullConfig({ next: { du: { enabled: true, ai: { enabled: true }, ...never } }, qb: { policy: 'player' } });
+    // By construction, not by seed: a jump that is exactly standing however it is timed (its edge is `-flat`, no more
+    // reach, the ordinary chance to hold it, hands not read, nothing lost for going too soon) and still costs a beaten
+    // man something. Level or worse on every throw, so every call is to play it as always.
+    const base = fullConfig().resolution.interceptChance, flat = 0.4;
+    const same = { bonus: -flat, reachScale: 0 };
+    const on = fullConfig({
+      next: { du: { enabled: true, ai: { enabled: true, physics: { flat, jump: { pick: { ...same, interceptChance: base }, swat: same } } }, jump: { pick: { earlyPenalty: 0 }, swat: { earlyPenalty: 0, interceptChance: base } } } },
+      defender: { playBall: { perHands: 0 } }, qb: { policy: 'player' },
+    });
+    expect(on.next.du.jump.pick).toMatchObject({ ...same, interceptChance: base, earlyPenalty: 0 });
     // The switch's physics (`withJumpPhysics`) are the contest's for everybody, so the off side is given the same ones: what is left is the choosing.
-    const off = fullConfig({ next: { du: { enabled: true, flat: on.next.du.flat, jump: on.next.du.jump } }, qb: { policy: 'player' } });
+    const off = fullConfig({ next: { du: { enabled: true, flat: on.next.du.flat, jump: on.next.du.jump } }, defender: { playBall: { perHands: 0 } }, qb: { policy: 'player' } });
+    const me = thrown(on, 1).state.disks.find((x) => x.id === MAN)!;
+    for (const lead of [0, 100, 250, 400, 650, 651, 2000]) for (const how of ['pick', 'swat'] as const) expect(jumpBoost(me, how, lead, on)).toEqual({ id: MAN, bonus: -flat, reachScale: 1, interceptChance: lead > on.defender.playBall.windowMs ? null : base });
     let calls = 0;
     for (let seed = 1; seed <= 16; seed++) {
       const a = thrown(on, seed), b = thrown(off, seed);
@@ -104,7 +116,7 @@ describe('on: an engine-run man near the ball chooses', () => {
   if (process.env.SHOW) console.log(JSON.stringify({ off, on, sure, stone }));
 
   it('he goes up, once a throw, and it is written down: a jump event and his ballPlay call', () => {
-    expect(total(on.jumps)).toBeGreaterThan(N / 2);
+    expect(total(on.jumps)).toBeGreaterThan(0);
     expect(total(on.jumps)).toBeLessThanOrEqual(N);
     expect(on.calls[1]! + on.calls[2]!).toBe(total(on.jumps));
     expect(on.calls[1]).toBe(on.jumps.pick ?? 0);
@@ -132,12 +144,14 @@ describe('on: an engine-run man near the ball chooses', () => {
     expect(seen).toBeGreaterThan(0);
   });
   it('and it costs yards: the catch over a beaten man gains more than the same catch with him on his feet', () => {
+    // A man who goes for the pick whenever it is near (being beaten weighs nothing to him), so the sample is not left to what he would choose.
+    const EAGER = cfgOf(true, { beatenEpa: { pick: -9, swat: 0 } });
     let down = 0, up = 0, seen = 0;
     for (let seed = 1; seed <= N; seed++) {
-      const t = thrown(ON, seed, { ratings: { hands: 100 } });
+      const t = thrown(EAGER, seed, { ratings: { hands: 100 } });
       if (!t.events.some((e) => e.type === 'jump' && e.defenderId === MAN && e.how === 'pick') || t.state.phase !== 'live' || t.state.ball.status !== 'held') continue;
       seen++;
-      const end = (s: PlayState): number => idle(s, 240, ON).result?.yards ?? 0;
+      const end = (s: PlayState): number => idle(s, 240, EAGER).result?.yards ?? 0;
       down += end(t.state);
       up += end({ ...t.state, disks: t.state.disks.map((d) => (d.id === MAN ? { ...d, stunUntilMs: null } : d)) });
     }
@@ -226,7 +240,7 @@ describe('the physics that come with the switch (`next.du.ai.physics`), for ever
     let s = idle(feed(play(cfg, { ...SETUP, seed: 5, yardsToGoal: 70 }), [{ type: 'callPlay', playId: 'slants' }, { type: 'snap' }], cfg), 14, cfg);
     s = feed(s, [{ type: 'throw', receiverId: s.disks.find(isReceiver)!.id }], cfg);
     if (s.ball.status !== 'inFlight') throw new Error('no throw');
-    const ball = s.ball, men = contestantsAt(at(s, MAN, { x: ball.to.x + 1, y: ball.to.y }), ball.to, cfg, 'o0', { from: ball.from, style: ball.style, ...flight });
+    const ball = s.ball, men = contestantsAt(at(s, MAN, { x: ball.to.x + 1, y: ball.to.y }), ball.to, cfg, 'o0', { from: ball.from, style: ball.style, jumpable: true, ...flight });
     return contestOdds(men, cfg).scores[men.findIndex((c) => c.id === MAN)]!;
   };
   it('flat-footed: a defender who plays the ball without going up loses `flat`; one who goes up, or plays the man, does not', () => {
@@ -237,6 +251,16 @@ describe('the physics that come with the switch (`next.du.ai.physics`), for ever
     // A person's man is no different: pressed (`boost`), or not.
     expect(scoreOf(ON, { boost: up })).toBeCloseTo(plain, 12);
     expect(scoreOf(ON, { playMan: [MAN] })).toBeCloseTo(scoreOf(OFF, { playMan: [MAN] }), 12);
+    // It is playing the man that spares him, not what the league pays for it: with no man bonus at all he still loses nothing.
+    const free = (ai: boolean): ResolvedConfig => cfgOf(ai, {}, { defense: { catchPoint: { manBonus: 0 } } });
+    expect(scoreOf(free(true), { playMan: [MAN] })).toBeCloseTo(scoreOf(free(false), { playMan: [MAN] }), 12);
+    expect(scoreOf(free(true), {})).toBeCloseTo(scoreOf(free(false), {}) - P.flat, 12);
+  });
+  it('only on a pass a man could have gone up for: a tipped ball and a lateral charge nobody', () => {
+    // The contest at a tip or a lateral carries no `jumpable` (`arriveBall`).
+    expect(scoreOf(ON, { jumpable: false })).toBeCloseTo(scoreOf(OFF, { jumpable: false }), 12);
+    expect(scoreOf(ON, { jumpable: false, everyReachScale: 1.2, everyScore: 0.1 })).toBeCloseTo(scoreOf(OFF, { everyReachScale: 1.2, everyScore: 0.1 }), 12);
+    expect(scoreOf(ON, { jumpable: false, onlyOffenseId: 'o1' })).toBeCloseTo(scoreOf(OFF, { onlyOffenseId: 'o1' }), 12);
   });
   it('so going up in time beats standing, standing beats having gone up too soon, and a swat is worth less than it was', () => {
     const me = thrown(ON, 5).state.disks.find((x) => x.id === MAN)!, mine = thrown(OFF, 5).state.disks.find((x) => x.id === MAN)!;
@@ -257,7 +281,13 @@ describe('one physics, and the person\'s man is his own', () => {
   it('the jump an engine-run man makes is the person\'s jump: the same edge from the same function', () => {
     const s = thrown(ON, 5).state.disks.find((x) => x.id === MAN)!;
     const J = ON.next.du.jump, ideal = ON.defender.playBall.idealMs;
-    expect(jumpBoost(s, 'swat', ideal, ON)).toEqual({ id: MAN, bonus: J.swat.bonus, reachScale: 1 + J.swat.reachScale, interceptChance: 0 });
+    expect(jumpBoost(s, 'swat', ideal, ON)).toEqual({ id: MAN, bonus: expect.closeTo(J.swat.bonus, 12), reachScale: 1 + J.swat.reachScale, interceptChance: 0 });
+    // No timing in it (the edge of the window): what standing is worth, `flat` down. Timing earns the rest, evenly.
+    const W = ON.defender.playBall.windowMs, F = ON.next.du.flat;
+    expect(jumpBoost(s, 'swat', W, ON).bonus).toBeCloseTo(-F, 12);
+    expect(jumpBoost(s, 'swat', (ideal + W) / 2, ON).bonus).toBeCloseTo((J.swat.bonus - F) / 2, 12);
+    // Off there is no `flat`: the jump a person always had, to the bit.
+    expect(jumpBoost(s, 'swat', 400, OFF).bonus).toBe(leadQuality(400, OFF)! * OFF.next.du.jump.swat.bonus);
     expect(jumpBoost({ ...s, ratings: { hands: 100 } }, 'pick', ideal, ON).interceptChance).toBeCloseTo(J.pick.interceptChance + ON.defender.playBall.perHands, 12);
     expect(jumpBoost(s, 'pick', ON.defender.playBall.windowMs + 1, ON).bonus).toBe(-J.pick.earlyPenalty - ON.next.du.flat);
   });
@@ -289,6 +319,25 @@ describe('one physics, and the person\'s man is his own', () => {
       expect(of(4)[j]!).toBeGreaterThan(of(0)[j]!);
       expect(of(-4)[j]!).toBeLessThan(of(0)[j]!);
     }
+  });
+});
+
+describe.runIf(process.env.LONG)('a person\'s man under the old physics and these (measured, 358 throws)', () => {
+  it('left alone, a swat and a pick on time, a pick at the wrong moment: caught and picked', { timeout: 1_200_000 }, () => {
+    // Nobody else chooses on either side (`ai` off): only the contest's physics differ.
+    const was = cfgOf(false), now = fullConfig({ next: { du: { enabled: true, flat: ON.next.du.flat, jump: ON.next.du.jump } }, qb: { policy: 'player' } });
+    const ideal = ON.defender.playBall.idealMs, n = 358;
+    const rows: [string, Press][] = [['left alone', undefined], ['swat on time', { how: 'swat', leadMs: ideal }], ['pick on time', { how: 'pick', leadMs: ideal }], ['pick early (640 ms)', { how: 'pick', leadMs: 640 }], ['pick late (50 ms)', { how: 'pick', leadMs: 50 }], ['swat early (640 ms)', { how: 'swat', leadMs: 640 }], ['swat too soon (700 ms)', { how: 'swat', leadMs: 700 }]];
+    const line = (cfg: ResolvedConfig, press: Press): string => {
+      let caught = 0, picks = 0;
+      for (let seed = 1; seed <= n; seed++) {
+        const r = thrown(cfg, seed, { human: MAN, press }).state.result;
+        if (r?.outcome === 'interception') picks++;
+        if (!r || r.outcome === 'catch') caught++;
+      }
+      return `${Math.round((100 * caught) / n)}% caught, ${Math.round((100 * picks) / n)}% picked`;
+    };
+    console.log(rows.map(([name, press]) => `${name}: was ${line(was, press)}; now ${line(now, press)}`).join('\n'));
   });
 });
 

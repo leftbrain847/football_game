@@ -6,9 +6,9 @@
  */
 import { describe, expect, it, vi } from 'vitest';
 import { DECISIONS, duAiValues, createPlay, deepMerge, expectedPoints, step, type DeepPartial, type GameConfig, type PlayState, type PlayerInput, type ResolvedConfig, type SimEvent } from '../../engine/src';
-import { COL, PLAY_KINDS, DEFAULT_LEAGUE_SIM_CONFIG, finishGame, isKickRow, kickCheck, playGame, recomputeKick, replayPlay, snapOf, startGame, stateCheck, stepSnap, type GameResult, type GameSimConfig, type Warehouse } from '../../src/league';
+import { COL, PLAY_KINDS, DEFAULT_LEAGUE_SIM_CONFIG, finishGame, isKickRow, kickCheck, playGame, recomputeKick, replayPlay, snapOf, startGame, stateCheck, stepSnap, type GameResult, type GameSimConfig, type Warehouse, newWorld, simYear, type LeagueWorld } from '../../src/league';
 import { fingerprint } from './stepper_fixtures';
-import { smallFranchise } from './fixtures';
+import { SMALL, smallFranchise } from './fixtures';
 
 vi.setConfig({ testTimeout: 3_600_000 });
 
@@ -185,3 +185,24 @@ describe.runIf(LONG)('measured: a batch of league games, on against off (same se
     console.log('beaten jumpers (down against on his feet):', JSON.stringify(beaten));
   });
 });
+
+describe.runIf(process.env.LONG && process.env.SEASONS)('an adaptive league\'s seasons with it on and off (measured)', () => {
+  it('season by season: completions, interceptions, points, run share', { timeout: 7_200_000 }, () => {
+    // A small adaptive league (8 teams, 6 games and playoffs a season, `QUARTER` seconds a quarter): staffs and players learn from the film each year.
+    const seasons = Number(process.env.SEASONS), quarter = Number(process.env.QUARTER ?? 300);
+    const run = (on: boolean): string[] => {
+      // The league's own game config (every Next switch on, as league games play), not the fixtures' plain engine.
+      const cfg = { ...SMALL, game: gameOf(on, quarter) };
+      let w: LeagueWorld = newWorld(smallFranchise(Number(process.env.SEED ?? 11)), { adaptive: true });
+      const out: string[] = [];
+      for (let i = 0; i < seasons; i++) {
+        w = simYear(w, cfg);
+        const a = w.history[w.history.length - 1]!.averages;
+        out.push(`${on ? 'on ' : 'off'} season ${i + 1}: comp ${a.compPct} ypa ${a.ypa} ints ${a.ints} points ${a.points} runShare ${a.runShare} sacks ${a.sacks}`);
+      }
+      return out;
+    };
+    console.log([...run(false), ...run(true)].join('\n'));
+  });
+});
+

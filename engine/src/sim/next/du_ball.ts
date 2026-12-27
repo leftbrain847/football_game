@@ -151,7 +151,9 @@ export function jumpBoost(me: Stone, how: 'pick' | 'swat', leadMs: number, confi
   if (q === null) return { id: me.id, bonus: -J.earlyPenalty - config.next.du.flat, reachScale: 1, interceptChance: J.interceptChance === 0 ? 0 : null };
   const base = config.resolution.interceptChance;
   const interceptChance = J.interceptChance === 0 ? 0 : clamp(base + q * (J.interceptChance - base) + config.defender.playBall.perHands * ratingDelta(me, 'hands', config.ratings), 0, 1);
-  return { id: me.id, bonus: q * J.bonus, reachScale: 1 + q * J.reachScale, interceptChance };
+  // A jump with no timing in it is worth what standing is (`flat` down); only its timing earns the rest. `flat` is 0 unless engine-run defenders go up too.
+  const flat = config.next.du.flat;
+  return { id: me.id, bonus: q * (J.bonus + flat) - flat, reachScale: 1 + q * J.reachScale, interceptChance };
 }
 
 /** His edge at the catch from a chosen jump; `undefined` when he didn't choose (the ordinary play on the ball stands). */

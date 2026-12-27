@@ -32,7 +32,7 @@ export function arriveBall(state: PlayState, config: ResolvedConfig): PlayState 
   const boost = contestBoost(state, config);
   // Engine-run defenders who went up for it (`next.du.ai`): the same edge a person's jump earns.
   const wentUp = state.duAi ? duAiBoosts(state, config) : [];
-  let flight: Flight = { from: ball.from, style: ball.style, boost, ...(wentUp.length ? { boosts: wentUp } : {}), ...(ball.place && !ball.tip ? { place: ball.place } : {}), ...(lat ? { onlyOffenseId: ball.targetId, targetRadiusScale: config.yac.lateral.catchRadiusScale, targetBonus: config.yac.lateral.catchBonus } : {}) };
+  let flight: Flight = { from: ball.from, style: ball.style, boost, ...(!lat && !ball.tip ? { jumpable: true } : {}), ...(wentUp.length ? { boosts: wentUp } : {}), ...(ball.place && !ball.tip ? { place: ball.place } : {}), ...(lat ? { onlyOffenseId: ball.targetId, targetRadiusScale: config.yac.lateral.catchRadiusScale, targetBonus: config.yac.lateral.catchBonus } : {}) };
   // A thrown ball: each engine-run defender in reach plays the ball or the man (`defense.catchPoint`); on a tip he has said it already, and everyone plays the ball.
   if (!lat && !ball.tip) {
     const calls = catchPointCalls(state, ball.to, config, thrower, flight, humanOf(state)?.id ?? null, wentUp.map((b) => b.id));
