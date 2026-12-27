@@ -2,15 +2,15 @@
  * The film a league's expected points start from when it has too little of its own under its rules
  * (./adapt/ep_table.ts, docs/decisions/one_expected_points.md): a quick seeded sim of league games under those rules,
  * its snaps counted as the season's are (`Tape.ep`: each snap's next score, in the points the rules put on the
- * scoreboard, a house rule's included). `seasonEp` is the model a season's games are played with: the league's film
- * while it was shot under the rules in force, plus the bootstrap while that film is thin. Pure and seeded: the same
- * league, rules and year give the same model, so nothing of it is saved (a season's own film replaces it).
+ * scoreboard, a house rule's included). `seasonBoot` runs it once as a season starts and its samples are kept with the
+ * season; `seasonEp` is the model the season's games are played with: the league's film of this game plus that kept
+ * bootstrap. Pure and seeded.
  */
 import { deriveSeed } from '../franchise/seeds';
 import type { FranchiseState } from '../franchise/types';
 import type { AdaptState } from './adapt/learn';
 import { refitEp, type EpModel } from './adapt/epa';
-import { DEFAULT_ONE_EP, epSamples, type OneEpConfig } from './adapt/ep_table';
+import { DEFAULT_ONE_EP, epRulesKey, epSamples, type OneEpConfig } from './adapt/ep_table';
 import type { GameSimConfig } from './config';
 import { playGame } from './match';
 
@@ -30,13 +30,41 @@ export function bootstrapEp(state: FranchiseState, game: GameSimConfig, seed: nu
   return ep;
 }
 
+/** A season's start for expected points: the game it is about (`epRulesKey`) and the bootstrap's samples (empty: none was needed). */
+export interface SeasonBoot { key: string; boot: EpModel }
+
+/** The league's film of the game `key` names: `adapt.ep` while that is the game it was shot in, else none. */
+const filmOf = (adapt: Pick<AdaptState, 'ep' | 'epKey'> | null, key: string): EpModel => (adapt && adapt.epKey === key ? adapt.ep : {});
+
 /**
- * The expected points a season is played with. `adapt.ep` counts only while `adapt.rulesKey` (the rules its newest
- * film was shot under) is the rules now in force; film shot under other rules says nothing certain about these, so
- * the season starts from the bootstrap alone. Enough film (`bootstrap.untilSnaps`): the film itself.
+ * Work out a season's start, once: the bootstrap sim under `game` when the league's film of that game holds fewer than
+ * `bootstrap.untilSnaps` samples, else nothing. The one place the sim is run. Its result is kept (the world, the
+ * season and so its checkpoint: `LeagueWorld.ep`, `LeagueSeason.ep`) and read from there, so a season opened again,
+ * resumed, recalled or rewound never runs it again, and nothing that changes after the season starts (a depth chart,
+ * a trade, an injury) can change the table its remaining games are played on.
  */
-export function seasonEp(state: FranchiseState, adapt: Pick<AdaptState, 'ep' | 'rulesKey'> | null, rulesKey: string, game: GameSimConfig, one: OneEpConfig = game.oneEp ?? DEFAULT_ONE_EP): EpModel {
-  const film = adapt && adapt.rulesKey === rulesKey ? adapt.ep : {};
-  if (!one.enabled || one.bootstrap.games <= 0 || epSamples(film) >= one.bootstrap.untilSnaps) return film;
-  return refitEp(film, bootstrapEp(state, game, deriveSeed(state.seed, 'ep', state.clock.year), one.bootstrap.games), 1);
+export function seasonBoot(state: FranchiseState, adapt: Pick<AdaptState, 'ep' | 'epKey'> | null, game: GameSimConfig, one: OneEpConfig = game.oneEp ?? DEFAULT_ONE_EP): SeasonBoot {
+  const key = epRulesKey(game.engine);
+  const thin = one.bootstrap.games > 0 && epSamples(filmOf(adapt, key)) < one.bootstrap.untilSnaps;
+  if (!thin) return { key, boot: {} };
+  // The same league (the very same players, rosters and depth charts), game, year and size: the same sim, so its
+  // result is handed back (a host that asks again before it has saved the world: a game screen opened twice).
+  const id = `${state.seed}|${state.clock.year}|${key}|${one.bootstrap.games}|${JSON.stringify(game.injury)}|${JSON.stringify(game.rotation)}`;
+  const had = memo.get(state.players);
+  if (had && had.id === id && had.rosters === state.rosters && had.depthCharts === state.depthCharts && had.league === state.league && had.extra === state.extra) return { key, boot: had.boot };
+  const boot = bootstrapEp(state, game, deriveSeed(state.seed, 'ep', state.clock.year), one.bootstrap.games);
+  memo.set(state.players, { id, rosters: state.rosters, depthCharts: state.depthCharts, league: state.league, extra: state.extra, boot });
+  return { key, boot };
+}
+
+/** `seasonBoot`'s last result per league (by its players object: gone when the league is). Only saves work: the result is the sim's. */
+const memo = new WeakMap<object, { id: string; rosters: unknown; depthCharts: unknown; league: unknown; extra: unknown; boot: EpModel }>();
+
+/**
+ * The expected points a season's games are played with: the league's film of this game plus the season's kept
+ * bootstrap. Reads only; `start` must be for this game (`key`), else it counts for nothing.
+ */
+export function seasonEp(adapt: Pick<AdaptState, 'ep' | 'epKey'> | null, start: SeasonBoot | undefined, key: string): EpModel {
+  const film = filmOf(adapt, key);
+  return start && start.key === key && Object.keys(start.boot).length ? refitEp(film, start.boot, 1) : film;
 }

@@ -17,6 +17,7 @@ import { emptyTape, mergeTape, playGame, startGame, type GameResult, type GameRu
 import type { TeamStaff } from './adapt/staff';
 import { mixInSeason, withSeasonFilm } from './adapt/learn';
 import type { EpModel } from './adapt/epa';
+import type { SeasonBoot } from './ep_bootstrap';
 import type { WpModel } from './adapt/wp';
 import { carriedInjuries, fromGame, tickInjuries, withInjuries, type SeasonInjury } from './injury';
 import { outOf } from './transactions';
@@ -185,6 +186,11 @@ export interface LeagueSeason {
   charts?: Record<TeamId, DepthChart>;
   /** Each in-season depth chart change, in order. */
   depth?: DepthChange[];
+  /**
+   * One expected-points source (./ep_bootstrap.ts): the season's start, worked out once before its first game and kept
+   * here (so in its checkpoint). Every game of the season is played on the table it gives. Absent: the switch is off.
+   */
+  ep?: SeasonBoot;
 }
 
 /** What a host runs after each finished regular-season week (world.ts `weekStep`: an adaptive league's in-season depth charts). */

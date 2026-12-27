@@ -8,8 +8,8 @@ import { DEFAULT_FRANCHISE_CONFIG, type FranchiseConfig } from '../franchise/con
 import { fullName } from '../franchise/player';
 import type { FranchiseState, Player, PlayerId } from '../franchise/types';
 import { DEFAULT_LEAGUE_SIM_CONFIG, type GameSimConfig, type LeagueSimConfig } from './config';
-import { seasonEp } from './ep_bootstrap';
-import { DEFAULT_ONE_EP } from './adapt/ep_table';
+import { seasonBoot, seasonEp, type SeasonBoot } from './ep_bootstrap';
+import { DEFAULT_ONE_EP, epRulesKey } from './adapt/ep_table';
 import { addCareers, isNotable, summarize, type CareerTotals, type HallEntry, type SeasonSummary } from './history';
 import { aiTrades, developAll, freeAgency, freeAgents, rebuildDepthCharts, retirements, runDraft } from './offseason';
 import { addRecords, playSeason, rankTeams, type Coaching, type LeagueSeason, type WeekStep } from './season';
@@ -66,6 +66,11 @@ export interface LeagueWorld {
   rules: DeepPartial<GameConfig>;
   /** The adaptive league (staffs that learn, invent and copy), or null: every team plays the engine's standard book. */
   adapt: AdaptState | null;
+  /**
+   * One expected-points source (./ep_bootstrap.ts): the coming season's start (the game it is about, the bootstrap's
+   * samples by situation: about 100 pairs of numbers), kept so nothing works it out twice. Absent: off, or not worked out yet.
+   */
+  ep?: SeasonBoot & { year: number };
   /** The newest seasons' transactions and weekly depth charts (transactions.ts); absent in a world from before them. */
   ledger?: Ledger;
   /**
@@ -103,10 +108,28 @@ export const setAdaptive = (w: LeagueWorld, on: boolean, acfg: AdaptConfig = DEF
 /** An adaptive league's coaching for a season; each staff with its team's live film (src/league/livefilm.ts: the snaps you played). */
 /**
  * `game`: the season's game config with the league's rules merged in (`ruled.game`). With one expected-points source on
- * in it (`oneEp`, ./adapt/ep_table.ts), the season's model is `seasonEp`: the league's film while it was shot under
- * the rules in force, and a seeded bootstrap sim under them while that is thin. Without it, or off: `adapt.ep` as ever.
+ * in it (`oneEp`, ./adapt/ep_table.ts), the season's model is `seasonEp`: the league's film of this game plus the
+ * season's kept start (`start`: the season's own, else the world's, `epStartOf`). This only reads: the bootstrap sim is
+ * run by `withEpStart`, once. Without `game`, or off: `adapt.ep` as ever.
  */
-export const coachingOf = (w: LeagueWorld, game?: GameSimConfig): Coaching | undefined => (w.adapt ? { staffs: staffsWithLiveFilm(w.adapt.staffs, liveFilmsOf(w.franchise), w.franchise.clock.year), mix: w.adapt.mix, ep: game && (game.oneEp ?? DEFAULT_ONE_EP).enabled ? seasonEp(w.franchise, w.adapt, JSON.stringify(w.rules), game) : w.adapt.ep, ...(w.adapt.wp ? { wp: w.adapt.wp } : {}), ...(DEFAULT_USAGE_CONFIG.enabled ? { usage: true } : {}), ...(w.usage && Object.keys(w.usage.rot).length ? { rot: w.usage.rot } : {}) } : undefined);
+export const epStartOf = (w: LeagueWorld, game: GameSimConfig): SeasonBoot | undefined => {
+  const e = w.ep;
+  return e && e.year === w.franchise.clock.year && e.key === epRulesKey(game.engine) ? e : undefined;
+};
+
+/**
+ * The world with its coming season's expected-points start worked out and kept (`LeagueWorld.ep`), when one
+ * expected-points source is on and the league is adaptive; the world itself otherwise, or when it already holds this
+ * year's for these rules. Every host calls it before the season's first game (`simYear`, the runner's `startYear`, the
+ * long run, `measuring`) and `afterSeason` calls it for the year to come, so a saved world carries it.
+ */
+export function withEpStart(w: LeagueWorld, game: GameSimConfig): LeagueWorld {
+  if (!w.adapt || !(game.oneEp ?? DEFAULT_ONE_EP).enabled || epStartOf(w, game)) return w;
+  const b = seasonBoot(w.franchise, w.adapt, game);
+  return { ...w, ep: { key: b.key, boot: b.boot, year: w.franchise.clock.year } };
+}
+
+export const coachingOf = (w: LeagueWorld, game?: GameSimConfig, start?: SeasonBoot): Coaching | undefined => (w.adapt ? { staffs: staffsWithLiveFilm(w.adapt.staffs, liveFilmsOf(w.franchise), w.franchise.clock.year), mix: w.adapt.mix, ep: game && (game.oneEp ?? DEFAULT_ONE_EP).enabled ? seasonEp(w.adapt, start ?? epStartOf(w, game), epRulesKey(game.engine)) : w.adapt.ep, ...(w.adapt.wp ? { wp: w.adapt.wp } : {}), ...(DEFAULT_USAGE_CONFIG.enabled ? { usage: true } : {}), ...(w.usage && Object.keys(w.usage.rot).length ? { rot: w.usage.rot } : {}) } : undefined);
 
 /** The staffs' model of the usage film (each team's trust from its staff; the rules lab's record as a new league's prior). */
 export const usageModelOf = (w: LeagueWorld, ucfg: UsageConfig = DEFAULT_USAGE_CONFIG): UsageModel =>
@@ -192,7 +215,8 @@ export function offseason(w: LeagueWorld, season: LeagueSeason, cfg: LeagueSimCo
 }
 
 /** One year: the season, then the offseason. `onWeek` sees each week as it's played (the broadcast). */
-export function simYear(w: LeagueWorld, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, onWeek?: (s: LeagueSeason) => void, fcfg: FranchiseConfig = DEFAULT_FRANCHISE_CONFIG): LeagueWorld {
+export function simYear(w0: LeagueWorld, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, onWeek?: (s: LeagueSeason) => void, fcfg: FranchiseConfig = DEFAULT_FRANCHISE_CONFIG): LeagueWorld {
+  const w = withEpStart(w0, ruledOf(w0, cfg).game);
   const ruled: LeagueSimConfig = { ...cfg, game: { ...cfg.game, engine: deepMerge(cfg.game.engine as GameConfig, w.rules) as DeepPartial<GameConfig> } };
   const season = playSeason(w.franchise, ruled, onWeek, coachingOf(w, ruled.game), w.tendencies ?? {}, weekStep(w, cfg));
   return afterSeason(w, season, ruled, cfg, fcfg);
@@ -217,7 +241,9 @@ export function afterSeason(w: LeagueWorld, season: LeagueSeason, ruled: LeagueS
   const next: LeagueWorld = { ...world, tendencies, history: trimFilm([...w.history, { ...summary, moves: o.moves, ...(adapt ? { adapt } : {}) }], cfg.history.tapeSeasons) };
   // A league that has been measured is measured again every offseason, as it now stands (rosters, staffs, rules).
   const mcfg = cfg.adjusted ?? (w.adjusted ? DEFAULT_ADJUSTED_CONFIG : undefined);
-  return mcfg ? measured(next, cfg, mcfg) : next;
+  // One expected-points source: the coming season's start is worked out now and kept, so the saved world carries it.
+  const booted = withEpStart(next, ruled.game);
+  return mcfg ? measured(booted, cfg, mcfg) : booted;
 }
 
 /** The league's sim settings with its rulebook merged in: what its next games are played with. */
@@ -234,7 +260,7 @@ export function* measuring(w: LeagueWorld, cfg: LeagueSimConfig = DEFAULT_LEAGUE
   const ruled = ruledOf(w, cfg), year = w.franchise.clock.year, key = rulesKey(ruled.game, mcfg);
   // Measured already this season under these rules: other games and seeds, added to what is there (a smaller error).
   const had = w.adjusted?.seasons.find((s) => s.year === year && s.key === key);
-  const sums = yield* measureRun({ franchise: w.franchise, ruled, coaching: coachingOf(w), tendencies: w.tendencies }, year, mcfg, undefined, had ? had.rounds ?? 1 : 0);
+  const sums = yield* measureRun({ franchise: w.franchise, ruled, coaching: coachingOf(withEpStart(w, ruled.game), ruled.game), tendencies: w.tendencies }, year, mcfg, undefined, had ? had.rounds ?? 1 : 0);
   return { ...w, adjusted: withSeason(w.adjusted, seasonOfSums(sums, year, key), mcfg.keepSeasons) };
 }
 

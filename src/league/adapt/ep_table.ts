@@ -10,6 +10,8 @@
  */
 import { expectedPoints, type DeepPartial, type EpaTable, type GameConfig, type ResolvedConfig } from '../../../engine/src';
 import { DEFAULT_EPA_CONFIG, type EpaConfig, type EpModel } from './epa';
+import { deriveSeed } from '../../franchise/seeds';
+import { PLAY_LOG } from '../playlog';
 
 export interface OneEpConfig {
   /** On: every decider in a league game reads the league's expected points (see the file comment). */
@@ -17,20 +19,23 @@ export interface OneEpConfig {
   /**
    * The quick seeded sim a league with too little film under its rules starts from (../ep_bootstrap.ts): `games`
    * league games under those rules, their snaps added to the film as samples. Run while the film holds fewer than
-   * `untilSnaps` samples (a new league, the season after a rule change, a very small league).
+   * `untilSnaps` samples: a new league and the season after a rule change (no film under the rules at all). A season
+   * of film is always more: 8 teams playing 6 games with 1-minute quarters film about 900 snaps, a 32-team league's
+   * 272 full-length games about 36,000 (134 a game), so a league with a season under its rules never bootstraps again.
    */
   bootstrap: { games: number; untilSnaps: number };
   /**
    * The fit (`epTable`): `priorSnaps` snaps of the prior per situation (far fewer than `EpaConfig.priorSnaps`: a few
-   * numbers are fitted, not a mean per situation), and the yards to goal inside which the field's slope may differ
-   * (one of the table's own field points).
+   * numbers are fitted, not a mean per situation), the yards to goal inside which the field's slope may differ
+   * (one of the table's own field points), and `ordered`: fit under the orderings the game guarantees (see `epTable`;
+   * false is the plain least-squares fit, kept for measuring what the constraint does).
    */
-  fit: { priorSnaps: number; hingeYds: number };
+  fit: { priorSnaps: number; hingeYds: number; ordered: boolean };
   /** Put the passer's point cut-offs on the handed table's scale (`passerCutoffs`). Off: the engine's numbers as they are. */
   cutoffs: boolean;
 }
 
-export const DEFAULT_ONE_EP: OneEpConfig = { enabled: false, bootstrap: { games: 24, untilSnaps: 6000 }, fit: { priorSnaps: 8, hingeYds: 35 }, cutoffs: true };
+export const DEFAULT_ONE_EP: OneEpConfig = { enabled: false, bootstrap: { games: 24, untilSnaps: 500 }, fit: { priorSnaps: 8, hingeYds: 35, ordered: true }, cutoffs: true };
 
 /** The samples a fitted model holds. */
 export const epSamples = (model: EpModel): number => Object.values(model).reduce((n, v) => n + v[0], 0);
@@ -38,14 +43,17 @@ export const epSamples = (model: EpModel): number => Object.values(model).reduce
 /**
  * The reader's config under these rules, by exact reasoning from the scoring values: a touchdown is worth what the
  * sport pays for it plus the try (`base.touchdown − base.counted.touchdown`), a safety what the sport pays, and the
- * prior table (drawn for the standard touchdown) is scaled by the touchdown's worth. Standard scoring: `base` itself.
+ * prior table (the game config's own `qb.epa`, drawn for the standard touchdown) is scaled by the touchdown's worth.
+ * Standard scoring on the engine's table: `base` itself.
  */
 export function leagueEpaConfig(config: ResolvedConfig, base: EpaConfig = DEFAULT_EPA_CONFIG): EpaConfig {
   const sc = config.sport.scoring;
   const td = sc[config.sport.outcomeMapping.receiverWinsInGoal] ?? base.counted.touchdown, safety = config.sport.series.safetyPoints;
-  if (td === base.counted.touchdown && safety === base.counted.safety) return base;
+  // The prior's shape is the table the game's own config carries (`qb.epa`: the engine's, or one a rulebook or preset set).
+  const prior = config.qb.epa;
+  if (td === base.counted.touchdown && safety === base.counted.safety && prior === base.table) return base;
   const touchdown = td + (base.touchdown - base.counted.touchdown), k = touchdown / base.touchdown;
-  const table: EpaTable = k === 1 ? base.table : { ...base.table, values: base.table.values.map((d) => d.map((row) => row.map((v) => v * k))) };
+  const table: EpaTable = k === 1 ? prior : { ...prior, values: prior.values.map((d) => d.map((row) => row.map((v) => v * k))) };
   return { ...base, touchdown, safety, counted: { touchdown: td, safety }, table };
 }
 
@@ -76,7 +84,8 @@ function solve(a: number[][], b: number[]): number[] {
  * `priorSnaps` snaps of the prior (`ecfg.table`, already scaled to the league's scoring), so a little film barely moves
  * the prior's shape and film outweighs it as it grows; no film at all is the prior itself. A few numbers from thousands of snaps, where a mean per situation is
  * too noisy for a decider that reads differences between situations (measured: docs/decisions/one_expected_points.md).
- * Sampled at the prior's field points (and one more every `fieldStepYds` on a field longer than they reach), with a
+ * The fit keeps the orderings the game guarantees (`fit.ordered`, see the code): with enough film they hold by
+ * themselves and nothing is constrained. Sampled at the prior's field points (and one more every `fieldStepYds` on a field longer than they reach), with a
  * row per down the sport has; `hingeYds` is one of those points, so the engine's straight lines between points are
  * the fit itself.
  */
@@ -111,7 +120,33 @@ export function epTable(model: EpModel, config: ResolvedConfig, ecfg: EpaConfig 
     if (!(v[0] > 0) || d === undefined || j === undefined || f === undefined || !Number.isFinite(d + j + f)) continue;
     add(row(d, Math.min(j, dists - 1), f * step + (step + 1) / 2), v[1] / v[0], v[0]);
   }
-  const beta = solve(a, b);
+  // The orderings the game guarantees, as constraints on the fit (not a clamp on its output): a later down is never
+  // worth more at the same spot and distance, more yards to go never more, and a yard nearer the goal never less.
+  // Least squares under them, by pooling: fit; where two neighbouring steps come out in the wrong order (thin film,
+  // or fourth-down film that is only the snaps teams chose to go for), give the two one shared number and fit again;
+  // a field slope with the wrong sign is fitted as flat. `col[i]` is the number feature `i` shares (-1: none, zero).
+  const col = Array.from({ length: n }, (_, i) => i);
+  const fitted = (): number[] => {
+    const ids = [...new Set(col.filter((c) => c >= 0))], m = ids.length;
+    const ar: number[][] = Array.from({ length: m }, () => new Array<number>(m).fill(0)), br = new Array<number>(m).fill(0);
+    for (let i = 0; i < n; i++) { const ci = ids.indexOf(col[i]!); if (ci < 0) continue; br[ci]! += b[i]!; for (let k = 0; k < n; k++) { const ck = ids.indexOf(col[k]!); if (ck >= 0) ar[ci]![ck]! += a[i]![k]!; } }
+    const r = solve(ar, br);
+    return col.map((c) => (c < 0 ? 0 : r[ids.indexOf(c)]!));
+  };
+  /** The first step of `from..to` that is above the one before it (the first is measured against zero): pool the two. */
+  const pool = (v: readonly number[], from: number, to: number): boolean => {
+    for (let i = from; i <= to; i++) { const before = i === from ? 0 : v[i - 1]!; if (v[i]! > before + 1e-12) { col[i] = i === from ? -1 : col[i - 1]!; return true; } }
+    return false;
+  };
+  let beta = solve(a, b);
+  for (let guard = 0; one.fit.ordered && guard < 2 * n; guard++) {
+    let changed = pool(beta, 3, 1 + downs) || pool(beta, 2 + downs, n - 1);
+    // The field: worth falls with yards to goal outside the hinge (slope `beta[1]` ≤ 0) and inside it (`beta[1] − beta[2]` ≤ 0).
+    if (!changed && col[1]! >= 0 && beta[1]! > 1e-12) { col[1] = -1; changed = true; }
+    if (!changed && col[2] === 2 && beta[1]! - beta[2]! > 1e-12) { col[2] = col[1]!; changed = true; }
+    if (!changed) break;
+    beta = fitted();
+  }
   const at = (down: number, j: number, ytg: number): number => row(down, j, ytg).reduce((sum, x, i) => sum + x * beta[i]!, 0);
   const values: number[][][] = [];
   for (let d = 1; d <= downs; d++) {
@@ -150,7 +185,8 @@ export function tableScale(t: EpaTable, config: ResolvedConfig): TableScale {
  * holding it and losing the down (`throwThreshold`, `throwMargin`, `patience`, the progression's `minValue`), a deep
  * shot and an open yard are worth yards (`shotValue`, `opennessValue`), an interception is the ball lost
  * (`turnoverPenalty`). Each is multiplied by what the handed table says that thing is worth over what the reference
- * says (`tableScale`). The same table: every factor is exactly 1, the cut-offs as they are.
+ * says (`tableScale`). The same table: every factor is exactly 1, the cut-offs as they are. A worth that is not above
+ * zero on either table (a degenerate table: flat, or one down) has no ratio, and its cut-offs are left as they are.
  */
 export function passerCutoffs(table: EpaTable, reference: EpaTable, config: ResolvedConfig): DeepPartial<GameConfig> {
   const a = tableScale(table, config), b = tableScale(reference, config), q = config.qb, P = q.reads.progression;
@@ -161,6 +197,23 @@ export function passerCutoffs(table: EpaTable, reference: EpaTable, config: Reso
     opennessValue: q.opennessValue * yard, turnoverPenalty: q.turnoverPenalty * turn,
     reads: { progression: { minValue: P.minValue * down, shotValue: P.shotValue * yard } },
   } };
+}
+
+const stable = (v: unknown): string => {
+  if (v === null || typeof v !== 'object') return JSON.stringify(v) ?? 'null';
+  if (Array.isArray(v)) return `[${v.map(stable).join(',')}]`;
+  const o = v as Record<string, unknown>;
+  return `{${Object.keys(o).filter((k) => o[k] !== undefined).sort().map((k) => `${JSON.stringify(k)}:${stable(o[k])}`).join(',')}}`;
+};
+
+/**
+ * The identity of the game a film's expected points are about: the league's engine overrides with its rulebook merged
+ * in (rules, physics, clock, presets; key order does not matter) and the engine's own version (`PLAY_LOG.engineVersion`:
+ * the engine's defaults are part of the game), hashed short. Film under another key is film of another game.
+ */
+export function epRulesKey(engine: unknown, engineVersion: string = PLAY_LOG.engineVersion): string {
+  const s = `${engineVersion}|${stable(engine)}`;
+  return `${deriveSeed(1, 'one-ep', s).toString(36)}${deriveSeed(2, 'one-ep', s).toString(36)}`;
 }
 
 /** The reader's config whose every read is `table` (the game's one table): pass it with an empty model. */

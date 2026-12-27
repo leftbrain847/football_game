@@ -9,7 +9,7 @@ import { deepMerge, type DeepPartial, type GameConfig } from '../../../engine/sr
 import { generateFranchise } from '../../franchise';
 import { DEFAULT_LEAGUE_SIM_CONFIG, type LeagueSimConfig } from '../config';
 import { playSeason } from '../season';
-import { afterSeason, coachingOf, newWorld, weekStep, type LeagueWorld } from '../world';
+import { afterSeason, coachingOf, newWorld, ruledOf, weekStep, withEpStart, type LeagueWorld } from '../world';
 import { baseBook, type PlayProgram } from '../adapt/program';
 import { seasonRecord, type RunMode, type SeasonRecord } from './record';
 
@@ -66,7 +66,7 @@ export function programsOf(w: LeagueWorld): Record<string, PlayProgram> {
 
 /** Play one season (as `simYear`, single-threaded) and its offseason; returns the run after it and the season's record. */
 export function runSeason(run: LongRun): { run: LongRun; record: SeasonRecord } {
-  const cfg = RUN_PRESETS[run.preset].sim, w = run.world;
+  const cfg = RUN_PRESETS[run.preset].sim, w = withEpStart(run.world, ruledOf(run.world, cfg).game);
   const ruled: LeagueSimConfig = { ...cfg, game: { ...cfg.game, engine: deepMerge(cfg.game.engine as GameConfig, w.rules) as DeepPartial<GameConfig> } };
   const programs = programsOf(w);
   const season = playSeason(w.franchise, ruled, undefined, coachingOf(w, ruled.game), undefined, weekStep(w, cfg));

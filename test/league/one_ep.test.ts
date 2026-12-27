@@ -7,14 +7,14 @@
 import { appendFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_EPA_TABLE, DEFAULT_GAME_CONFIG, createPlay, deepMerge, expectedPoints, resolveConfig, step, throwOptions, type CustomRule, type DeepPartial, type GameConfig, type ResolvedConfig, type SeriesState } from '../../engine/src';
-import { COL, coachingOf, isKickRow, newWorld, playGame, replayPlay, setRules, simYears, startGame, stateCheck, type LeagueSimConfig, type LeagueWorld } from '../../src/league';
+import { COL, coachingOf, isKickRow, newWorld, playGame, replayPlay, resumeYear, ruledOf, setRules, simYears, startGame, startYear, stateCheck, stepYear, withEpStart, type LeagueSimConfig, type LeagueWorld } from '../../src/league';
 import { DEFAULT_EPA_CONFIG, epAt, epKey, type EpModel } from '../../src/league/adapt/epa';
-import { DEFAULT_ONE_EP, epSamples, epTable, leagueEpaConfig, passerCutoffs, tableReader, tableScale, type OneEpConfig } from '../../src/league/adapt/ep_table';
-import { bootstrapEp, seasonEp } from '../../src/league/ep_bootstrap';
+import { DEFAULT_ONE_EP, epRulesKey, epSamples, epTable, leagueEpaConfig, passerCutoffs, tableReader, tableScale, type OneEpConfig } from '../../src/league/adapt/ep_table';
+import { bootstrapEp, seasonBoot, seasonEp } from '../../src/league/ep_bootstrap';
 import { callFourth, fourthEpValues } from '../../src/league/adapt/decisions';
 import { SMALL, smallFranchise } from './fixtures';
 
-const ON: OneEpConfig = { ...DEFAULT_ONE_EP, enabled: true, bootstrap: { games: 4, untilSnaps: 6000 } };
+const ON: OneEpConfig = { ...DEFAULT_ONE_EP, enabled: true, bootstrap: { games: 4, untilSnaps: 500 } };
 
 const resolved = (rules: DeepPartial<GameConfig> = {}): ResolvedConfig => resolveConfig(deepMerge(deepMerge(DEFAULT_GAME_CONFIG, SMALL.game.engine), rules));
 const TD9: DeepPartial<GameConfig> = { sport: { scoring: { touchdown: 9 } } };
@@ -116,8 +116,10 @@ describe('one expected-points source', () => {
       expect(o.target).toEqual(was.target);
       if (Math.abs(gain) > 3) expect(o.epa).not.toBeCloseTo(was.epa, 3);
     }
-    const order = (xs: typeof a): string => [...xs].sort((x, y) => y.value - x.value).map((x) => x.receiverId).join();
-    expect(typeof order(b)).toBe('string');
+    // The valuation is the table's: on a table worth twice as much, every catch short of the goal line is worth twice as much.
+    const twice = resolveConfig(deepMerge(deepMerge(DEFAULT_GAME_CONFIG, SMALL.game.engine), { qb: { epa: { ...DEFAULT_EPA_TABLE, values: DEFAULT_EPA_TABLE.values.map((d) => d.map((r) => r.map((v) => 2 * v))) } } }));
+    for (const o of throwOptions(s, twice)) expect(o.epa).toBeCloseTo(2 * a.find((x) => x.receiverId === o.receiverId)!.epa, 9);
+    expect(b.some((o) => Math.abs(o.epa - a.find((x) => x.receiverId === o.receiverId)!.epa) > 0.05)).toBe(true);
   });
 
   it('a field goal worth 1 point changes fourth down at once: its value falls by two points a make, and the staff kicks less', () => {
@@ -155,23 +157,111 @@ describe('one expected-points source', () => {
     expect(at(paid, { customRules: { list: [PAYS] } })).toBeGreaterThan(at(plain, {}) + 0.2);
   });
 
-  it('the season\'s model: film shot under other rules does not count, thin film is filled by the bootstrap, enough film is the film', { timeout: 300_000 }, () => {
-    const f = smallFranchise(), game = { ...SMALL.game, oneEp: ON }, model = film();
-    const big: EpModel = { ...model, x: [ON.bootstrap.untilSnaps, 0] };
-    expect(seasonEp(f, { ep: big, rulesKey: '{}' }, '{}', game)).toBe(big);
-    const stale = seasonEp(f, { ep: big, rulesKey: '{"a":1}' }, '{}', game);
-    expect(stale.x).toBeUndefined();
-    expect(epSamples(stale)).toBeGreaterThan(100);
+  it('the season\'s start is worked out once and then read: film of another game does not count, thin film gets the bootstrap, a season of film none', { timeout: 300_000 }, () => {
+    const f = smallFranchise(), game = { ...SMALL.game, oneEp: ON }, key = epRulesKey(game.engine), model = film();
+    // Enough film of this game: no sim, and the season's model is the film itself.
+    const full = seasonBoot(f, { ep: model, epKey: key }, game);
+    expect(full).toEqual({ key, boot: {} });
+    expect(seasonEp({ ep: model, epKey: key }, full, key)).toBe(model);
+    // Film of another game (other rules, another clock, another engine version): the bootstrap alone.
+    const other = seasonBoot(f, { ep: model, epKey: 'other' }, game);
+    expect(epSamples(other.boot)).toBeGreaterThan(100);
+    expect(seasonEp({ ep: model, epKey: 'other' }, other, key)).toEqual(other.boot);
+    expect(seasonEp({ ep: model }, other, key)).toEqual(other.boot);
+    // Thin film of this game: both.
     const few: EpModel = { [epKey({ down: 1, distance: 10, yardsToGoal: 75 })]: [50, 100] };
-    const thin = seasonEp(f, { ep: few, rulesKey: '{}' }, '{}', game);
-    expect(epSamples(thin)).toBe(50 + epSamples(stale));
-    // Off: the film as it is, no sim.
-    expect(seasonEp(f, { ep: model, rulesKey: '{}' }, '{}', SMALL.game)).toBe(model);
-    // The league's coaching for a season reads it (and only when the season's config asks).
+    expect(epSamples(seasonEp({ ep: few, epKey: key }, seasonBoot(f, { ep: few, epKey: key }, game), key))).toBe(50 + epSamples(other.boot));
+    // A start for another game counts for nothing.
+    expect(seasonEp({ ep: few, epKey: key }, { key: 'other', boot: other.boot }, key)).toBe(few);
+    // The key: order of keys does not matter; the clock, a rule and the engine's version do.
+    expect(epRulesKey({ a: 1, b: { c: 2, d: 3 } })).toBe(epRulesKey({ b: { d: 3, c: 2 }, a: 1 }));
+    expect(epRulesKey({ clock: { quarterSeconds: 60 } })).not.toBe(epRulesKey({ clock: { quarterSeconds: 900 } }));
+    expect(epRulesKey(game.engine, 'x')).not.toBe(key);
+    // The world: reading never runs the sim; `withEpStart` runs it once and keeps it; a second call is the same world.
     const w = newWorld(f, { adaptive: true });
     expect(coachingOf(w)!.ep).toBe(w.adapt!.ep);
     expect(coachingOf(w, SMALL.game)!.ep).toBe(w.adapt!.ep);
-    expect(coachingOf(w, game)!.ep).toEqual(stale);
+    expect(coachingOf(w, game)!.ep).toEqual({});
+    const kept = withEpStart(w, game);
+    expect(kept.ep).toEqual({ ...other, year: f.clock.year });
+    expect(withEpStart(kept, game)).toBe(kept);
+    expect(coachingOf(kept, game)!.ep).toEqual(other.boot);
+    expect(withEpStart(w, SMALL.game)).toBe(w);
+    // What it adds to a save: the bootstrap's sums by situation.
+    expect(JSON.stringify(kept.ep).length).toBeLessThan(6000);
+  });
+
+  it('the fit keeps the orderings the game guarantees, and leaves film that already has them alone', () => {
+    const cfg = resolved(), at = (down: number, distance: number, yardsToGoal: number) => epKey({ down, distance, yardsToGoal });
+    // Thin, lopsided film: a few third downs that all scored, second downs that did not, long to go better than short, a field that gets worse toward the goal.
+    const odd: EpModel = {};
+    for (let y = 5; y < 100; y += 10) { odd[at(3, 10, y)] = [40, 40 * 6]; odd[at(2, 10, y)] = [40, 40 * -2]; odd[at(1, 2, y)] = [30, 30 * -1]; odd[at(1, 10, y)] = [30, 30 * (y / 10)]; }
+    const ordered = (t: ReturnType<typeof epTable>): boolean => {
+      for (const y of t.yardsToGoalPoints) for (const dist of [2, 5, 10]) for (let d = 1; d < 4; d++) if (expectedPoints(t, d + 1, dist, y) > expectedPoints(t, d, dist, y) + 1e-9) return false;
+      for (const y of t.yardsToGoalPoints) for (let d = 1; d <= 4; d++) if (expectedPoints(t, d, 5, y) > expectedPoints(t, d, 2, y) + 1e-9 || expectedPoints(t, d, 10, y) > expectedPoints(t, d, 5, y) + 1e-9) return false;
+      for (let k = 1; k < t.yardsToGoalPoints.length; k++) for (let d = 1; d <= 4; d++) if (expectedPoints(t, d, 10, t.yardsToGoalPoints[k]!) > expectedPoints(t, d, 10, t.yardsToGoalPoints[k - 1]!) + 1e-9) return false;
+      return true;
+    };
+    const plain: OneEpConfig = { ...ON, fit: { ...ON.fit, ordered: false } };
+    expect(ordered(epTable(odd, cfg, DEFAULT_EPA_CONFIG, plain))).toBe(false);
+    expect(ordered(epTable(odd, cfg, DEFAULT_EPA_CONFIG, ON))).toBe(true);
+    // Each wrong ordering alone, too.
+    for (const part of [3, 2, 1]) {
+      const one: EpModel = Object.fromEntries(Object.entries(odd).filter(([k]) => (part === 1 ? k.startsWith('1|') : k.startsWith(`${part}|`) || k.startsWith('1|2'))));
+      expect(ordered(epTable(one, cfg, DEFAULT_EPA_CONFIG, ON))).toBe(true);
+    }
+    // Film that is already in order: the constraint is not active, the table is the plain fit's to the last bit.
+    expect(epTable(film(), cfg, DEFAULT_EPA_CONFIG, ON)).toEqual(epTable(film(), cfg, DEFAULT_EPA_CONFIG, plain));
+    expect(ordered(epTable(film(), cfg))).toBe(true);
+  });
+
+  it('a small league\'s seasons with it on: stepped, resumed and straight through are one world; a depth chart changed mid-season does not move the table; a rule change drops the old film', { timeout: 1_200_000 }, () => {
+    const cfg: LeagueSimConfig = { ...SMALL, game: { ...SMALL.game, oneEp: ON } };
+    const w0 = newWorld(smallFranchise(), { adaptive: true }), keyA = epRulesKey(ruledOf(w0, cfg).game.engine);
+    const straight = simYears(w0, 1, cfg);
+    // The runner, stepped: the same world; its season carried the start from before its first game.
+    let j = startYear(w0, cfg);
+    const table0 = j.context.coaching!.ep;
+    expect(j.season.ep!.key).toBe(keyA);
+    expect(epSamples(j.season.ep!.boot)).toBeGreaterThan(100);
+    expect(table0).toEqual(j.season.ep!.boot);
+    while (j.stage === 'season' && j.season.week < 3) j = stepYear(j);
+    const cp = structuredClone(j.season);
+    while (j.stage !== 'done') j = stepYear(j);
+    expect(JSON.stringify(j.world)).toBe(JSON.stringify(straight));
+    // Resumed from the week-3 season on the world as first saved (no start kept on it): read from the season, the same world.
+    let r = resumeYear(w0, cfg, structuredClone(cp));
+    expect(r.context.coaching!.ep).toEqual(table0);
+    while (r.stage !== 'done') r = stepYear(r);
+    expect(JSON.stringify(r.world)).toBe(JSON.stringify(straight));
+    // Mid-season, every team's depth chart is turned over: a start worked out now would be another one, the resumed season's is not.
+    const f = w0.franchise, turned = { ...w0, franchise: { ...f, depthCharts: Object.fromEntries(Object.entries(f.depthCharts).map(([t, c]) => [t, { ...c, slots: Object.fromEntries(Object.entries(c.slots).map(([slot, ids]) => [slot, [...ids].reverse()])) as typeof c.slots }])) } };
+    expect(startYear(turned, cfg).season.ep!.boot).not.toEqual(cp.ep!.boot);
+    expect(resumeYear(turned, cfg, structuredClone(cp)).context.coaching!.ep).toEqual(table0);
+    // After the season: a season of this game's film (more than the bootstrap's bar), so next season's start holds no sim.
+    const a1 = straight.adapt!, n1 = epSamples(a1.ep);
+    expect(a1.epKey).toBe(keyA);
+    expect(n1).toBeGreaterThan(ON.bootstrap.untilSnaps);
+    expect(straight.ep).toEqual({ key: keyA, year: w0.franchise.clock.year + 1, boot: {} });
+    expect(straight.history.at(-1)!.tape.epBy).toBeUndefined();
+    // The rulebook changes: next season starts from a bootstrap under the new rules alone, and its offseason keeps only its own film.
+    const ruled = setRules(straight, FG1), keyB = epRulesKey(ruledOf(ruled, cfg).game.engine);
+    expect(keyB).not.toBe(keyA);
+    const j2 = startYear(ruled, cfg);
+    expect(j2.season.ep!.key).toBe(keyB);
+    expect(j2.context.coaching!.ep).toEqual(j2.season.ep!.boot);
+    expect(epSamples(j2.season.ep!.boot)).toBeGreaterThan(100);
+    const y2 = simYears(ruled, 1, cfg), a2 = y2.adapt!;
+    expect(a2.epKey).toBe(keyB);
+    expect(epSamples(a2.ep)).toBe(epSamples(y2.history.at(-1)!.tape.ep));
+    // A rulebook changed after week 3 of a season: the offseason keeps the film of the games played under the new rules only.
+    let m = resumeYear(setRules(w0, FG1), cfg, structuredClone(cp));
+    expect(m.season.ep!.key).toBe(keyB);
+    while (m.stage !== 'done') m = stepYear(m);
+    const kept = epSamples(m.world!.adapt!.ep), whole = epSamples(m.world!.history.at(-1)!.tape.ep);
+    expect(m.world!.adapt!.epKey).toBe(keyB);
+    expect(kept).toBeGreaterThan(0);
+    expect(kept).toBeLessThan(whole);
   });
 
   it('a game played on the league\'s table replays bit for bit from its log alone, and twice is the same game', { timeout: 300_000 }, () => {
@@ -208,6 +298,16 @@ describe.skipIf(!LONG)('one expected-points source, measured (LONG)', () => {
     for (const [name, rules] of Object.entries(sets)) {
       const game = { ...SMALL.game, engine: deepMerge({ clock: { quarterSeconds: 300 } } as GameConfig, rules) as DeepPartial<GameConfig> };
       const model = bootstrapEp(f, game, 5, DEFAULT_ONE_EP.bootstrap.games);
+      // The orderings the game guarantees: what fitting under them changes on real bootstrap film (two seeds a rule set).
+      for (const [seed, m] of [[5, model], [6, bootstrapEp(f, game, 6, DEFAULT_ONE_EP.bootstrap.games)]] as const) {
+        const cfg = resolveConfig(deepMerge(DEFAULT_GAME_CONFIG, game.engine)), e = leagueEpaConfig(cfg);
+        const t = epTable(m, cfg, e), plain = epTable(m, cfg, e, { ...DEFAULT_ONE_EP, fit: { ...DEFAULT_ONE_EP.fit, ordered: false } });
+        let gap = 0;
+        t.values.forEach((d, i) => d.forEach((r, k) => r.forEach((v, y) => { gap = Math.max(gap, Math.abs(v - plain.values[i]![k]![y]!)); })));
+        const line = `[one_ep ordered] ${name} seed ${seed}: ${epSamples(m)} snaps, ${Object.keys(m).length} situations, ${JSON.stringify(m).length} bytes kept; largest change from fitting under the orderings ${gap.toFixed(4)} points`;
+        if (process.env.OUT) appendFileSync(process.env.OUT, `${line}\n`);
+        expect(gap).toBeLessThan(0.1);
+      }
       for (const arm of ['off', 'table', 'on'] as const) {
         const on = arm !== 'off';
         const sum: Record<string, number> = {};

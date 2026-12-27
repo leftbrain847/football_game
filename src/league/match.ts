@@ -84,7 +84,7 @@ import { audiblesOf, DEFAULT_AUDIBLE_CONFIG, type Audible } from './adapt/audibl
 import { viewOfProgram } from './adapt/legality/view';
 import { callKeyOf, inventorOf, kickCheck, kickFlags, LogWriter, stateCheck, outcomeCode, PLAY_KINDS, PLAY_LOG, PROGRAM_ORIGINS, SLOTS, type PlayColumn, type PlayKind, type Warehouse } from './playlog';
 import { DEFAULT_EPA_CONFIG, epAt, epKey, rulePoints, situationOf, snapEpa, type EpModel } from './adapt/epa';
-import { DEFAULT_ONE_EP, epTable, leagueEpaConfig, passerCutoffs, tableReader } from './adapt/ep_table';
+import { DEFAULT_ONE_EP, epRulesKey, epTable, leagueEpaConfig, passerCutoffs, tableReader } from './adapt/ep_table';
 import { emptyUsage, mergeUsage, recordSnap, type SideUse, type UsageTape } from './usage/record';
 
 /** What a league game leaves behind: the score (home, away), the box, and a few counts for the history. */
@@ -133,6 +133,11 @@ export interface Tape {
   defSits: Record<string, TapeLine>;
   /** Next-score samples by EP situation (`epKey`): `[snaps, points]`, what the league fits expected points on. */
   ep: EpModel;
+  /**
+   * The same samples by the game they are about (`epRulesKey`, ./adapt/ep_table.ts), written only with one
+   * expected-points source on: a season whose rules changed part-way keeps each part's film apart. The history drops it.
+   */
+  epBy?: Record<string, EpModel>;
   /**
    * Ball-carrier moves aimed at a tackler (engine `move` events with a man to beat): `[attempts, wins]` by
    * `<move>|<carrier position>:<weight bin>|<tackler position>`. Absent on tapes from before the AI chooser.
@@ -209,6 +214,11 @@ export function mergeTape(a: Tape, b: Tape): Tape {
   const out: Tape = { ...emptyTape(), plays: { ...a.plays }, defense: { ...a.defense }, carriers: { ...a.carriers }, teams: { ...a.teams }, matchups: { ...a.matchups }, sits: { ...a.sits }, defSits: { ...a.defSits }, ep: { ...a.ep } };
   for (const k of TAPE_LINES) for (const [key, l] of Object.entries(b[k] ?? {})) addTapeLine(out[k], key, l);
   for (const [key, v] of Object.entries(b.ep ?? {})) { const o = out.ep[key] ?? [0, 0]; out.ep[key] = [o[0] + v[0], o[1] + v[1]]; }
+  if (a.epBy || b.epBy) {
+    const by: Record<string, EpModel> = {};
+    for (const t of [a, b]) for (const [rk, m] of Object.entries(t.epBy ?? {})) { const to = (by[rk] ??= {}); for (const [key, v] of Object.entries(m)) { const o = to[key] ?? [0, 0]; to[key] = [o[0] + v[0], o[1] + v[1]]; } }
+    out.epBy = by;
+  }
   if (a.decisions || b.decisions) {
     const d: Record<string, TapeLine> = { ...(a.decisions ?? {}) };
     for (const [key, l] of Object.entries(b.decisions ?? {})) addTapeLine(d, key, l);
@@ -677,7 +687,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
   const ecfg = ruledCfg && table ? tableReader(leagueEpaConfig(ruledCfg), table) : DEFAULT_EPA_CONFIG;
   // The passer's cut-offs go with the table (they are points on the engine table's scale): same layer, same log entry.
   // No film under standard scoring: the table is the engine's own, so there is nothing to hand over or log.
-  const epLayer: DeepPartial<GameConfig> | null = table && ruledCfg && table !== ruledCfg.qb.epa ? deepMerge(one.cutoffs ? passerCutoffs(table, DEFAULT_EPA_CONFIG.table, ruledCfg) : {}, { qb: { epa: table } }) : null;
+  const epLayer: DeepPartial<GameConfig> | null = table && ruledCfg && table !== ruledCfg.qb.epa ? deepMerge(one.cutoffs ? passerCutoffs(table, ruledCfg.qb.epa, ruledCfg) : {}, { qb: { epa: table } }) : null;
   const base = epLayer ? deepMerge(ruled, epLayer) : ruled;
   const cfg = resolveConfig(base);
   const given = o.lineups ?? matchLineups(state, home, away);
@@ -790,8 +800,11 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
   const famOf = (def: TeamStaff | undefined, pid: string): number => (!def ? -1 : fam.enabled ? familiarity(def, pid, teams, fam) : -2);
   // Snaps waiting for the next score (their EP samples): situation key and the offense.
   let pending: [string, Team][] = [], half = 1;
+  // With one source on, an adaptive league's samples are also kept under the key of the game they are about (the league's
+  // engine overrides): its offseason reads them by key. A game with no staffs has no offseason that would.
+  const epTo: EpModel[] = oneEp && o.staffs ? [tape.ep, (tape.epBy = { [epRulesKey(cfgSim.engine)]: {} })[epRulesKey(cfgSim.engine)]!] : [tape.ep];
   const settle = (scorer: Team | null, pts: number): void => {
-    for (const [k, off] of pending) { const v = tape.ep[k] ?? [0, 0]; tape.ep[k] = [v[0] + 1, v[1] + (scorer === null ? 0 : off === scorer ? pts : -pts)]; }
+    for (const [k, off] of pending) for (const to of epTo) { const v = to[k] ?? [0, 0]; to[k] = [v[0] + 1, v[1] + (scorer === null ? 0 : off === scorer ? pts : -pts)]; }
     pending = [];
   };
   // Points since the last look (a touchdown and its try count together): the next score for every snap waiting on one.
