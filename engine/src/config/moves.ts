@@ -207,6 +207,30 @@ export interface AiMovesConfig {
   timing: { biasMs: number; sdMs: number; perAwareness: number; minSdMs: number };
   /** Which way a juke, a spin or a stiff-arm goes (`AiMoveSideConfig`, sim/aiMoves.ts `aiMoveSide`). */
   side: AiMoveSideConfig;
+  /**
+   * Choose by expected points (J, 2026-12-27: "epa drives player and coach behavior"; sim/aiMoves.ts `evChoice`,
+   * sim/moveRules.ts). On: no `attempt` curve, no `lean` draw and no record shift; he takes the option worth the most
+   * points among no move (0) and each kind. A tie goes to the earlier option (no move first). No roll is spent on the
+   * choice, only on his timing. Off (the default until its re-pin): the chooser above, to the bit.
+   *
+   * A kind he plans on a man ends one of three ways, and is worth their odds × what each is worth against no move:
+   * - he beats him: the model's odds on this man (`moveChance`, the same a person's move gets) × `value[kind].hit` ×
+   *   the share of the move his stamina covers now; worth `gain`, or `gainOpen` when the nearest other defender ahead
+   *   of him is `openYds` or more away (the last man beaten is worth far more than one with help behind him);
+   * - he sends it and is held: the rest of `value[kind].sent`; costs `held` (tackled where a man taking the hit might
+   *   have fallen forward or broken it, and the fumbles that come with it);
+   * - it is never sent (the man or somebody else gets there first): the rest; worth nothing, as no move.
+   * A carrier still recovering from his last move when the man arrives can't send one: every kind is worth 0.
+   *
+   * Then what the league's house rules pay (`customRules`), weighed over the same three outcomes, less what they pay
+   * with no move: points a rule adds for the offense, less points it adds for the defense. `brokeAnyway`: the chance a
+   * tackle is broken between this decision and the whistle without his move beating this man.
+   *
+   * `value` and `brokeAnyway` are measured, never tuned: league games played with this switch on, every decision
+   * forked into no move and each kind forced on the same seed, each branch played to the whistle and scored in EPA
+   * (docs/decisions/carrier_by_expected_points.md has the run and the numbers).
+   */
+  ev: { enabled: boolean; openYds: number; brokeAnyway: number; value: Record<AiMoveKind, { sent: number; hit: number; gain: number; gainOpen: number; held: number }> };
 }
 
 const NEUTRAL: Omit<MoveSpec, 'durationMs' | 'cooldownMs' | 'cost'> = {
@@ -267,6 +291,24 @@ export const DEFAULT_AI_MOVES: AiMovesConfig = {
     stiffArm: { hit: 0.68, gain: 0.378, cost: 0.037 },
     truck: { hit: 0.68, gain: 0.369, cost: 0.064 },
     hurdle: { hit: 0.57, gain: 0.397, cost: 0.106 },
+  },
+  // Off until its re-pin: on, a carrier who has recovered from his last move nearly always finds one worth more than
+  // taking the hit, so every league game changes. Measured 2026-12-27 on 80 league games played with the switch on
+  // (20,385 decisions, each forked six ways; 15,694 with the carrier recovered): `sent` the share of planned moves
+  // sent, `hit` the men beaten over the model's odds summed, `gain`/`gainOpen` the EPA over the no-move branch when he
+  // beat the man, `held` the EPA lost per move sent and held (the kind's whole measured value less its wins);
+  // `brokeAnyway` the share of no-move branches with a tackle broken before the whistle.
+  ev: {
+    enabled: false,
+    openYds: 10,
+    brokeAnyway: 0.37,
+    value: {
+      juke: { sent: 0.79, hit: 0.65, gain: 0.29, gainOpen: 0.61, held: 0.07 },
+      spin: { sent: 0.56, hit: 0.49, gain: 0.35, gainOpen: 0.81, held: 0.20 },
+      stiffArm: { sent: 0.62, hit: 0.62, gain: 0.40, gainOpen: 0.79, held: 0.15 },
+      truck: { sent: 0.57, hit: 0.56, gain: 0.30, gainOpen: 0.86, held: 0.17 },
+      hurdle: { sent: 0.57, hit: 0.45, gain: 0.37, gainOpen: 0.74, held: 0.17 },
+    },
   },
 };
 

@@ -11,6 +11,11 @@
  * (`aiMoveSide`: no roll). A carrier a person drives never gets here. Each move's odds are the
  * model's (`moveChance`), shrunk toward his own record when the setup carries one (`ai.learn`, `PlaySetup.moveRecords`):
  * a back whose trucks keep working trucks more, one whose jukes keep failing tries fewer.
+ *
+ * `ai.ev.enabled` (off until its re-pin): the decision is made by expected points instead (`evChoice`): the option
+ * worth the most among no move and each kind: a kind's worth is its odds of beating this man, of being held and of
+ * never being sent, each times what that was measured to be worth, plus what the league's house rules pay for it
+ * (sim/moveRules.ts). No roll on the choice.
  */
 import type { ResolvedConfig } from '../config/game';
 import { AI_MOVE_KINDS, AI_SIDED_KINDS, type AiMoveKind, type AiSidedKind, type MoveKind } from '../config/moves';
@@ -20,7 +25,8 @@ import * as det from '../math/det';
 import { nextFloat } from '../math/rng';
 import { massUnits, weightEdgeUnits } from './body';
 import { inchesOver } from './height';
-import { canMove, carrierOf, headingOf, moveChance, startMove, threatOf, type Threat } from './moves';
+import { canMove, carrierOf, headingOf, moveChance, staminaAt, startMove, threatOf, type Threat } from './moves';
+import { rulePay, type CarrySoFar, type MoveOdds, type MoveOption } from './moveRules';
 import { ratingDelta } from './ratings';
 import type { AiMoveMemory, PlayState, Stone } from './state';
 import { diskOf } from './state';
@@ -116,6 +122,71 @@ export function aiChoice(carrier: Stone, tackler: Stone, threat: Pick<Threat, 'h
   return { est, values, edges, odds, value, attempt: attemptChance(carrier, value, config, shift) };
 }
 
+/** Nothing sent, nothing broken: a carry's start. */
+export const NO_CARRY: CarrySoFar = { sent: [], broke: false };
+
+/** Room behind the man: how far from the carrier the nearest other defender not behind him is, in yards (none: Infinity). */
+export function roomBehind(state: Pick<PlayState, 'disks'>, carrier: Stone, tackler: Stone): number {
+  let room = Number.POSITIVE_INFINITY;
+  for (const d of state.disks) {
+    if (d.side !== 'defense' || d.id === tackler.id || d.pos.y <= carrier.pos.y - 1) continue;
+    room = Math.min(room, Math.hypot(d.pos.x - carrier.pos.x, d.pos.y - carrier.pos.y));
+  }
+  return room;
+}
+
+/** Whether he will have recovered from his last move by the time the man arrives (`contactMs`; not given: yes). */
+export function readyBy(state: Pick<PlayState, 'moves' | 'timeMs'>, carrier: Stone, contactMs?: number): boolean {
+  const m = state.moves;
+  if (!m || m.carrierId !== carrier.id || contactMs === undefined) return true;
+  return m.cooldownUntilMs <= state.timeMs + contactMs;
+}
+
+/**
+ * The choice by expected points (`moves.ai.ev`, config/moves.ts has the model). For each kind: `odds`, the chances he
+ * beats this man, is held, or never sends it; `base`, what that is worth over no move (`beat` × `gain` or `gainOpen`
+ * − `held` × the cost of being held); `pay`, what the house rules add for the option over no move (`rulePay`).
+ * `ev` = `base` + `pay`; no move is 0. `pick`: the highest, the earlier option on a tie. `fresh`: each kind's stamina
+ * share (1 when not given).
+ */
+export function evChoice(state: PlayState, carrier: Stone, tackler: Stone, threat: Pick<Threat, 'headOn' | 'closingYdsPerS'> & { contactMs?: number }, config: ResolvedConfig, soFar: CarrySoFar = NO_CARRY, fresh?: Readonly<Record<AiMoveKind, number>>): { odds: Record<AiMoveKind, MoveOdds>; open: boolean; base: Record<MoveOption, number>; pay: Record<MoveOption, number>; ev: Record<MoveOption, number>; pick: MoveOption } {
+  const E = config.moves.ai.ev;
+  const est = moveEstimates(carrier, tackler, threat, config);
+  const ready = readyBy(state, carrier, threat.contactMs);
+  const open = roomBehind(state, carrier, tackler) >= E.openYds;
+  const odds = {} as Record<AiMoveKind, MoveOdds>;
+  for (const k of AI_MOVE_KINDS) {
+    const V = E.value[k];
+    const sent = ready ? Math.max(0, Math.min(1, V.sent)) : 0;
+    const beat = Math.min(sent, Math.max(0, est[k] * V.hit * (fresh?.[k] ?? 1)));
+    odds[k] = { beat, held: sent - beat, unsent: 1 - sent };
+  }
+  const paid = rulePay(state, carrier, odds, soFar, config);
+  const base = { none: 0 } as Record<MoveOption, number>;
+  const pay = { none: 0 } as Record<MoveOption, number>;
+  const ev = { none: 0 } as Record<MoveOption, number>;
+  let pick: MoveOption = 'none';
+  for (const k of AI_MOVE_KINDS) {
+    const V = E.value[k];
+    base[k] = odds[k].beat * (open ? V.gainOpen : V.gain) - odds[k].held * V.held;
+    pay[k] = paid[k] - paid.none;
+    ev[k] = base[k] + pay[k];
+    if (ev[k] > ev[pick]) pick = k;
+  }
+  return { odds, open, base, pay, ev, pick };
+}
+
+/** The share of each kind his stamina covers right now (`startMove`'s `fresh`). */
+export function freshNow(state: PlayState, carrier: Stone, config: ResolvedConfig): Record<AiMoveKind, number> {
+  const stamina = staminaAt(state.moves, carrier.id, state.timeMs, config);
+  const out = {} as Record<AiMoveKind, number>;
+  for (const k of AI_MOVE_KINDS) {
+    const cost = config.moves.moves[k].cost;
+    out[k] = cost > 0 ? Math.min(1, stamina / cost) : 1;
+  }
+  return out;
+}
+
 /** His timing error's spread, ms: smaller the better he reads the play. */
 export function timingSdMs(carrier: Stone, config: ResolvedConfig): number {
   const t = config.moves.ai.timing;
@@ -161,19 +232,28 @@ function decide(state: PlayState, carrier: Stone, tackler: Stone, threat: Threat
   };
   const seen = [...mem.seen, tackler.id];
   let plan: AiMoveMemory['plan'] = null;
-  const choice = aiChoice(carrier, tackler, threat, config, state.tendencies?.[carrier.id]);
-  if (roll() < choice.attempt) {
-    const odds = choice.odds;
-    const pick = roll();
-    let acc = 0;
-    let move: AiMoveKind = AI_MOVE_KINDS[AI_MOVE_KINDS.length - 1]!;
-    for (let i = 0; i < AI_MOVE_KINDS.length; i++) {
-      acc += odds[i]!;
-      if (pick < acc) {
-        move = AI_MOVE_KINDS[i]!;
-        break;
+  let move: AiMoveKind | null = null;
+  if (config.moves.ai.ev.enabled) {
+    // By expected points: no roll on the choice.
+    const pick = evChoice(state, carrier, tackler, threat, config, { sent: mem.sent ?? [], broke: !!mem.broke }, freshNow(state, carrier, config)).pick;
+    move = pick === 'none' ? null : pick;
+  } else {
+    const choice = aiChoice(carrier, tackler, threat, config, state.tendencies?.[carrier.id]);
+    if (roll() < choice.attempt) {
+      const odds = choice.odds;
+      const pick = roll();
+      let acc = 0;
+      move = AI_MOVE_KINDS[AI_MOVE_KINDS.length - 1]!;
+      for (let i = 0; i < AI_MOVE_KINDS.length; i++) {
+        acc += odds[i]!;
+        if (pick < acc) {
+          move = AI_MOVE_KINDS[i]!;
+          break;
+        }
       }
     }
+  }
+  if (move) {
     const w = config.moves.moves[move].window;
     // A normal error from three uniforms (sd of their sum is 1/2).
     const z = (roll() + roll() + roll() - 1.5) * 2;
@@ -182,7 +262,7 @@ function decide(state: PlayState, carrier: Stone, tackler: Stone, threat: Threat
   }
   // Written down for his record (the host adds the play's EPA): no move (0) or the kind he picked.
   const decided = noteDecision(state, [carrier.id, 'move', plan ? MOVE_OPTIONS.indexOf(plan.move) : 0]);
-  return { ...decided, rng, aiMove: { carrierId: carrier.id, seen, plan } };
+  return { ...decided, rng, aiMove: { ...mem, carrierId: carrier.id, seen, plan } };
 }
 
 /** One tick of the chooser (before the players move, like a person's input). */
@@ -211,7 +291,12 @@ export function aiMoveTick(state: PlayState, config: ResolvedConfig): PlayState 
   if (canMove(s, config, plan.move)) {
     const tackler = diskOf(s.disks, plan.defenderId);
     const dir = tackler ? aiMoveSide(plan.move, carrier, tackler, config) : undefined;
-    return { ...startMove(s, plan.move, dir, config), aiMove: { ...mem, plan: null } };
+    const sent = startMove(s, plan.move, dir, config);
+    if (!config.moves.ai.ev.enabled) return { ...sent, aiMove: { ...mem, plan: null } };
+    // What he has done this carry, for the rules' pay on his next decision (`moveRules.ts`).
+    const went = sent.events.some((e) => e.type === 'move' && e.carrierId === carrier.id && e.timeMs === s.timeMs && e.move === plan.move);
+    const beat = went && sent.moves?.active?.outcome === 'beat';
+    return { ...sent, aiMove: { ...mem, plan: null, ...(went ? { sent: [...(mem.sent ?? []), plan.move] } : {}), ...(beat || mem.broke ? { broke: true as const } : {}) } };
   }
   return threat.contactMs < tick ? { ...s, aiMove: { ...mem, plan: null } } : s;
 }

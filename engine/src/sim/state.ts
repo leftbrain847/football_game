@@ -340,6 +340,9 @@ export interface AiMoveMemory {
   seen: string[];
   /** The move he'll send once `defenderId` is `fireAtMs` (or less) from contact. */
   plan: { defenderId: string; move: MoveKind; fireAtMs: number } | null;
+  /** `moves.ai.ev` only: the kinds he has sent this carry, and whether one of them beat its man (a broken tackle). */
+  sent?: MoveKind[];
+  broke?: true;
 }
 
 /** What the defense can see: the offense and the ball at one moment. */
