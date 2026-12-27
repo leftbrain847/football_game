@@ -39,7 +39,9 @@ describe('the lean before the hit', () => {
 
 describe('logged league snaps: drawn tacklers connect', () => {
   it('a tackle is drawn nearly together when it fires, together within 0.2 s; the hands of broken tackles and trucks land on him', () => {
-    const m = measureTackleGap(1);
+    // Three shipped games (it was one until the second switch-on, 2026-12-27): as shipped the first game alone has 2 of
+    // one of the two kinds counted at the end (broken tackles, trucks), under the count asked for there; three have enough.
+    const m = measureTackleGap(3);
     const tk = m.tackle!;
     expect(tk.hits).toBeGreaterThan(50);
     expect(tk.atFire.p50).toBeLessThan(0.25);

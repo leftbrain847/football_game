@@ -145,6 +145,12 @@ export function* epStarting(w: LeagueWorld, game: GameSimConfig): Generator<EpLe
 
 export const coachingOf = (w: LeagueWorld, game?: GameSimConfig, start?: SeasonBoot): Coaching | undefined => (w.adapt ? { staffs: staffsWithLiveFilm(w.adapt.staffs, liveFilmsOf(w.franchise), w.franchise.clock.year), mix: w.adapt.mix, ep: game && (game.oneEp ?? DEFAULT_ONE_EP).enabled ? seasonEp(w.adapt, start ?? epStartOf(w, game), epRulesKey(game.engine)) : w.adapt.ep, ...(w.adapt.wp ? { wp: w.adapt.wp } : {}), ...(DEFAULT_USAGE_CONFIG.enabled ? { usage: true } : {}), ...(w.usage && Object.keys(w.usage.rot).length ? { rot: w.usage.rot } : {}) } : undefined);
 
+/**
+ * The usage settings a league config plays under: the defaults, with the config's own one worth where it states it
+ * (`LeagueSimConfig.oneWorth`: a season made again from its snapshot). Nothing stated: `base` itself.
+ */
+export const usageConfigOf = (cfg: Pick<LeagueSimConfig, 'oneWorth'>, base: UsageConfig = DEFAULT_USAGE_CONFIG): UsageConfig => (cfg.oneWorth ? { ...base, oneWorth: { ...cfg.oneWorth } } : base);
+
 /** The staffs' model of the usage film (each team's trust from its staff; the rules lab's record as a new league's prior). */
 export const usageModelOf = (w: LeagueWorld, ucfg: UsageConfig = DEFAULT_USAGE_CONFIG): UsageModel =>
   usageModel(w.usage, { ...(w.adapt ? { trust: Object.fromEntries(Object.entries(w.adapt.staffs).map(([t, s]) => [t, s.style.trust])) } : {}), franchise: w.franchise }, ucfg);
@@ -153,7 +159,8 @@ export const usageModelOf = (w: LeagueWorld, ucfg: UsageConfig = DEFAULT_USAGE_C
  * What runs after each regular-season week (`playSeason`'s and the runner's step): an adaptive league's staffs change
  * their depth charts from the film (src/league/usage/inseason.ts). None for a standard league or with usage off.
  */
-export function weekStep(w: LeagueWorld, cfg: Pick<LeagueSimConfig, 'inSeason'> = DEFAULT_LEAGUE_SIM_CONFIG, base: UsageConfig = DEFAULT_USAGE_CONFIG): WeekStep | undefined {
+export function weekStep(w: LeagueWorld, cfg: Pick<LeagueSimConfig, 'inSeason' | 'oneWorth'> = DEFAULT_LEAGUE_SIM_CONFIG, base0: UsageConfig = DEFAULT_USAGE_CONFIG): WeekStep | undefined {
+  const base = usageConfigOf(cfg, base0);
   const ucfg: UsageConfig = cfg.inSeason ? { ...base, inSeason: { ...base.inSeason, ...cfg.inSeason } } : base;
   if (!w.adapt || !ucfg.enabled || !ucfg.inSeason.enabled) return undefined;
   const input = { franchise: w.franchise, usage: w.usage, trust: Object.fromEntries(Object.entries(w.adapt.staffs).map(([t, st]) => [t, st.style.trust])) };
@@ -344,7 +351,7 @@ function beforeStaffs(w: LeagueWorld, season: LeagueSeason, ruled: LeagueSimConf
   // An adaptive league's staffs study who played where (src/league/usage) before the offseason's moves.
   const usage = w.adapt && DEFAULT_USAGE_CONFIG.enabled ? learnUsage(w.usage, season.tape.usage, w.franchise, w.franchise) : undefined;
   const withCareers: LeagueWorld = { ...w, franchise, careers: addCareers(w.careers, season), ledger, ...(usage ? { usage } : {}) };
-  const model = usage ? usageModelOf(withCareers) : undefined;
+  const model = usage ? usageModelOf(withCareers, usageConfigOf(cfg)) : undefined;
   const o = offseason(withCareers, season, cfg, fcfg, acfg, model, draft);
   return { summary, usage, model, o };
 }

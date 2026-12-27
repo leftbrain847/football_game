@@ -4,6 +4,7 @@ import { DEFAULT_EPA_CONFIG, epAt, refitEp, rulePoints, situationOf, snapEpa } f
 import { callCounter, type TeamStaff } from '../../src/league/adapt/staff';
 import { playGame } from '../../src/league/match';
 import { DEFAULT_LEAGUE_SIM_CONFIG } from '../../src/league';
+import { DEFAULT_LATE_CONFIG } from '../../src/league/adapt/late';
 import { smallFranchise } from './fixtures';
 
 const spot = (down: number, distance: number, yardsToGoal: number) => ({ down, distance, yardsToGoal });
@@ -41,7 +42,9 @@ describe('EPA by down and distance', () => {
   it('a game tapes EPA for every snap, by play and situation, and next-score samples', () => {
     const f = smallFranchise();
     const [a, b] = f.league.teams;
-    const g = playGame(f, a!.id, b!.id, 5, {});
+    // The end of a half stated off: with it on (the default since 2026-12-27) a play the clock forced is kept off the play
+    // film by design (docs/decisions/league_checks.md; asserted in checks.test.ts), so the play film would not hold every snap.
+    const g = playGame(f, a!.id, b!.id, 5, { config: { ...DEFAULT_LEAGUE_SIM_CONFIG.game, late: { ...DEFAULT_LATE_CONFIG, enabled: false } } });
     const plays = Object.values(g.tape.plays), sits = Object.values(g.tape.sits);
     const snaps = plays.reduce((x, l) => x + l[0], 0);
     expect(sits.reduce((x, l) => x + l[0], 0)).toBe(snaps);

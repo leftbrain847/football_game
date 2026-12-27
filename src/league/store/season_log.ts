@@ -8,9 +8,12 @@
  * can be made again at any time. A replay or re-sim is exact only under the engine that played it: the snapshot
  * carries `PLAY_LOG.engineVersion` and a re-sim under another engine is refused.
  */
-import { SERIES_OUTCOMES } from '../../../engine/src';
+import { DEFAULT_GAME_CONFIG, SERIES_OUTCOMES, type DeepPartial, type GameConfig } from '../../../engine/src';
 import { DEFAULT_INGAME_CONFIG } from '../adapt/ingame';
-import type { LeagueSimConfig } from '../config';
+import { DEFAULT_LATE_CONFIG } from '../adapt/late';
+import { DEFAULT_LINE_CHECK_CONFIG } from '../adapt/line';
+import { DEFAULT_USAGE_CONFIG, type UsageConfig } from '../usage/config';
+import { DEFAULT_CONDITIONS_CONFIG, DEFAULT_KICKING_CONFIG, type GameSimConfig, type LeagueSimConfig } from '../config';
 import { COL, KICK_KIND, packWarehouse, PLAY_KINDS, PLAY_LOG, PROGRAM_ORIGINS, SLOTS, unpackWarehouse, type PackedWarehouse, type Warehouse } from '../playlog';
 import { pendingJobs, startYear, stepYear, yearLog } from '../runner';
 import type { LeagueWorld } from '../world';
@@ -34,6 +37,12 @@ export interface SeasonSnapshot {
   config: LeagueSimConfig;
   /** v2: the user's team in the file it was taken from. */
   userTeamId?: TeamId | null;
+  /**
+   * The engine's own defaults the season was played under, for the ones a league config does not carry: `duAi`,
+   * engine-run defenders playing the ball (`next.du.ai.enabled`, off as shipped; written so its own switch-on finds every
+   * snapshot saying how it stood). Absent (a snapshot taken before 2026-12-27): off. See `configOfSnapshot`.
+   */
+  engineDefaults?: { duAi: boolean };
 }
 
 /** When a season's snapshot is taken. */
@@ -56,25 +65,73 @@ export const DEFAULT_SNAPSHOT_POLICY: SnapshotPolicy = { snapshotEvery: 1 };
 export const wantsSnapshot = (season: number, firstOfRun: boolean, lastSnapshot: number | null, p: SnapshotPolicy = DEFAULT_SNAPSHOT_POLICY): boolean =>
   firstOfRun || lastSnapshot === null || season - lastSnapshot >= Math.max(1, p.snapshotEvery);
 
+/**
+ * A game config with every league switch written out (never left to the default), as a snapshot keeps it: the in-game
+ * read, the check at the line, the end of a half, the conditions and the kicking (one worth beside it, in `snapshotOf`). See `configOfSnapshot`.
+ */
+function saidGame(g: GameSimConfig): GameSimConfig {
+  const lc = g.lineCheck ?? DEFAULT_LINE_CHECK_CONFIG, late = g.late ?? DEFAULT_LATE_CONFIG;
+  return {
+    ...g,
+    ingame: { ...(g.ingame ?? DEFAULT_INGAME_CONFIG) },
+    lineCheck: { ...lc, from: [...lc.from], to: [...lc.to] },
+    late: { ...late, playFirst: { ...late.playFirst } },
+    conditions: { ...(g.conditions ?? DEFAULT_CONDITIONS_CONFIG) },
+    kicking: { ...(g.kicking ?? DEFAULT_KICKING_CONFIG) },
+  };
+}
+
 /** The world as a season begins (before `startYear`), with the settings it will be played under. */
 export function snapshotOf(world: LeagueWorld, config: LeagueSimConfig, userTeamId: TeamId | null = null): SeasonSnapshot {
   const keep = Math.max(0, config.history.tapeSeasons);
   return {
     kind: 'season-snapshot', v: 2, season: world.franchise.clock.year, engineVersion: PLAY_LOG.engineVersion, userTeamId,
     world: { ...world, history: keep ? world.history.slice(-keep) : [], hall: [] },
-    // The in-game read's settings are always written out (never left to the default): see `configOfSnapshot`.
-    config: { ...config, game: { ...config.game, ingame: { ...(config.game.ingame ?? DEFAULT_INGAME_CONFIG) } } },
+    // Every league switch is always written out (never left to the default), and the engine default a config does not carry: see `configOfSnapshot`.
+    config: { ...config, game: saidGame(config.game), oneWorth: { ...(config.oneWorth ?? DEFAULT_USAGE_CONFIG.oneWorth) } },
+    engineDefaults: { duAi: DEFAULT_GAME_CONFIG.next.du.ai.enabled },
   };
 }
 
+/** One worth as it shipped between its switch-on and the day snapshots began to state it (2026-12-27). */
+const WINDOW_ONE_WORTH: UsageConfig['oneWorth'] = { enabled: true, maxDraftPoints: 7 };
+
 /**
- * The settings a snapshot's season is played again under. A snapshot that does not say whether its games read the game
- * in front of them (`game.ingame` absent) was taken before the read was on by default (2026-12-27), when absent meant
- * off: it is played again with the read OFF, never under today's default. `snapshotOf` always writes the field, so a
- * snapshot taken since says what it was played under.
+ * The settings a snapshot's season is played again under: its own, never today's defaults. A switch a snapshot does not
+ * state was off when it was taken (absent meant off until the switch went on by default, and `snapshotOf` has written
+ * every one of them out since): the in-game read (`game.ingame`, on by default since 2026-12-27), and, since the second
+ * switch-on (2026-12-27, docs/decisions/switch_on_2.md), the check at the line (`game.lineCheck`), the end of a half
+ * (`game.late`), the conditions (`game.conditions`) and the kicking (`game.kicking`, still off). Engine-run defenders
+ * playing the ball (`next.du.ai.enabled`) is an engine default, not a league setting: the snapshot says how it stood
+ * (`engineDefaults.duAi`; absent: off), and where that is not today's default it is laid over the engine overrides
+ * (unless they say themselves). A snapshot taken since is played under its config as it is.
+ *
+ * One worth (`LeagueSimConfig.oneWorth`, on by default since the same day; it acts in the offseason, so it matters when
+ * seasons are simmed on from a snapshot) is kept the same way: a snapshot that does not state it was taken with it off,
+ * but for the few written between that switch-on and this field (they carry `engineDefaults` and no `oneWorth`), which
+ * had it on as shipped then (`WINDOW_ONE_WORTH`).
+ *
+ * Not covered: the other usage switches (the height bins, the body measures, the bars: `DEFAULT_USAGE_CONFIG`) are not
+ * in a league config; a season from before they went on is told apart only by its engine stamp (`checkEngine`).
  */
-export function configOfSnapshot(snap: Pick<SeasonSnapshot, 'config'>): LeagueSimConfig {
-  return snap.config.game.ingame ? snap.config : { ...snap.config, game: { ...snap.config.game, ingame: { ...DEFAULT_INGAME_CONFIG, enabled: false } } };
+export function configOfSnapshot(snap: Pick<SeasonSnapshot, 'config' | 'engineDefaults'>): LeagueSimConfig {
+  const g = snap.config.game, engine = g.engine as DeepPartial<GameConfig>;
+  const duAi = snap.engineDefaults?.duAi ?? false, sayAi = engine.next?.du?.ai?.enabled === undefined && duAi !== DEFAULT_GAME_CONFIG.next.du.ai.enabled;
+  if (g.ingame && g.lineCheck && g.late && g.conditions && g.kicking && snap.config.oneWorth && !sayAi) return snap.config;
+  const off = <T extends { enabled: boolean }>(d: T): T => ({ ...d, enabled: false });
+  return {
+    ...snap.config,
+    oneWorth: snap.config.oneWorth ?? (snap.engineDefaults ? { ...WINDOW_ONE_WORTH } : off(DEFAULT_USAGE_CONFIG.oneWorth)),
+    game: {
+      ...g,
+      ingame: g.ingame ?? off(DEFAULT_INGAME_CONFIG),
+      lineCheck: g.lineCheck ?? off(DEFAULT_LINE_CHECK_CONFIG),
+      late: g.late ?? off(DEFAULT_LATE_CONFIG),
+      conditions: g.conditions ?? off(DEFAULT_CONDITIONS_CONFIG),
+      kicking: g.kicking ?? off(DEFAULT_KICKING_CONFIG),
+      ...(sayAi ? { engine: { ...engine, next: { ...engine.next, du: { ...engine.next?.du, ai: { ...engine.next?.du?.ai, enabled: duAi } } } } as DeepPartial<GameConfig> } : {}),
+    },
+  };
 }
 
 /** A snapshot is replayed only under the engine that played it (`PLAY_LOG.engineVersion`). */

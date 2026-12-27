@@ -135,8 +135,12 @@ describe('smarter offense in a league game', () => {
     const RUN_BLITZ: DefenseCall = { packageId: 'base43', coverage: 'runBlitz', blitzers: 0 };
     let checks = 0, moved = 0;
     // Every adaptive fixture: their staffs call few runs into a loaded box (5 of 83 snaps here since main's #512), so two games no longer show one.
+    // The conditions are stated off (on by default since 2026-12-27; of these fixtures only `standard full length`, on the
+    // league's default config, reads them). Under that fixture's sky the game goes another way and their caller calls 5
+    // runs in it, not 18, so 5 checks, not 12, and the six games together fall under the count asked for below. On the
+    // same snap the sky and the tired men change neither the call nor the check (measured: docs/decisions/switch_on_2.md).
     for (const name of ['adaptive 0', 'adaptive 1', 'adaptive 2', 'adaptive 3', 'adaptive injuries + rotation', 'standard full length']) {
-      const lg = start(byName(name), 0, true);
+      const g = byName(name), lg = start({ ...g, ctx: { ...g.ctx, game: { ...g.ctx.game, conditions: { enabled: false } } } }, 0, true);
       for (let n = 0; n < 400 && !lg.done; n++) {
         const card = lined(lg, RUN_BLITZ), v = lg.view();
         const to = card && leagueCheck(v, card.peeked).play;

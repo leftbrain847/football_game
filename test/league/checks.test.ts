@@ -1,7 +1,7 @@
 /**
- * The check at the line and the end of a half in a league game (docs/decisions/league_checks.md). Both ship off
- * (`DEFAULT_LINE_CHECK_CONFIG.enabled`, `DEFAULT_LATE_CONFIG.enabled`): off is the league before. `LONG=1` prints the
- * measured numbers.
+ * The check at the line and the end of a half in a league game (docs/decisions/league_checks.md). Both are on by
+ * default since 2026-12-27 (`DEFAULT_LINE_CHECK_CONFIG.enabled`, `DEFAULT_LATE_CONFIG.enabled`); off is the league
+ * before. Every game here states both switches (`checksGame`). `LONG=1` prints the measured numbers.
  */
 import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_GAME_CONFIG, deepMerge, resolveConfig, startClock, startSeries, type GameClock, type GameConfig, type SeriesState } from '../../engine/src';
@@ -155,12 +155,13 @@ describe('a league game with the checks on', () => {
     { ...pair[1], staff: { ...pair[1].staff, style: { ...pair[1].staff.style, schemeMix: { runBlitz: 100_000 } } } },
   ];
 
-  it('off is the league before, and the switch off is the default', () => {
-    expect(DEFAULT_LINE_CHECK_CONFIG.enabled).toBe(false);
-    expect(DEFAULT_LATE_CONFIG.enabled).toBe(false);
+  it('both switches are on by default (a config that does not say is the shipped one); off is the league before', () => {
+    expect(DEFAULT_LINE_CHECK_CONFIG.enabled).toBe(true);
+    expect(DEFAULT_LATE_CONFIG.enabled).toBe(true);
     const plain = startGame(w.franchise, t[2]!, t[3]!, 78, { config: { ...checksGame(false, false, 240), lineCheck: undefined as never, late: undefined as never }, log: true, staffs: pair, ep: c.ep });
     const off = adaptive(false), r = played(off).result;
-    expect(JSON.stringify(r)).toBe(JSON.stringify(played(plain).result));
+    expect(JSON.stringify(played(plain).result)).toBe(JSON.stringify(played(adaptive(true, true)).result));
+    expect(JSON.stringify(r)).not.toBe(JSON.stringify(played(plain).result));
     expect(off.view().checks).toBeNull();
     expect(off.view().film).toEqual([[], []]);
     expect(r.log!.games[0]!.lineCheck).toBeUndefined();

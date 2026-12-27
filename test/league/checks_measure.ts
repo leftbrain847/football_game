@@ -14,13 +14,16 @@ import { played } from './ingame_measure';
 /**
  * A league game's config with the two switches as given, at a quarter length. `reads`: the in-game reads (./adapt/ingame.ts),
  * stated here whatever the shipped default is (on since 2026-12-27): off unless asked, so a test of the check or the clock
- * alone is of that alone; the measurement asks for them on, as shipped.
+ * alone is of that alone; the measurement asks for them on, as shipped. The weather and stamina (`conditions`, on by
+ * default since the second switch-on, 2026-12-27) are stated off for the same reason: these games are the ones the tests'
+ * clock arithmetic was written against (no sky on a kick).
  */
 export const checksGame = (check: boolean, late: boolean, quarterSeconds = 900, more: Partial<LineCheckConfig> = {}, engine: DeepPartial<GameConfig> = {}, reads = false): GameSimConfig => ({
   ...DEFAULT_LEAGUE_SIM_CONFIG.game,
   ingame: { ...DEFAULT_INGAME_CONFIG, enabled: reads },
   lineCheck: { ...DEFAULT_LINE_CHECK_CONFIG, enabled: check, ...more },
   late: { ...DEFAULT_LATE_CONFIG, enabled: late },
+  conditions: { enabled: false },
   engine: deepMerge(deepMerge(DEFAULT_LEAGUE_SIM_CONFIG.game.engine as GameConfig, { clock: { quarterSeconds } } as DeepPartial<GameConfig>), engine) as DeepPartial<GameConfig>,
 });
 

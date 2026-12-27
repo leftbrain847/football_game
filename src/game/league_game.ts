@@ -303,15 +303,18 @@ export class LeagueGame {
   }
 
   /**
-   * Take the next step: the sim's own calls, with your clock in its gap (a timeout you pressed). Null once the game is
-   * over. `lined`: what `lineUp` handed back when it had no snap of yours; a kick `theirKicker` asked for is kicked.
+   * Take the next step. With nothing lined up it is a step you watch or sim: your staff runs your side as the other
+   * team's runs theirs (the end of a half, the check at the line), and only a timeout or hurry-up you pressed is put in
+   * its gap. `lined`: what `lineUp` handed back when it had no snap of yours (a kick, the game's end): that step, taken
+   * as it was shown, in your name; a kick `theirKicker` asked for is kicked. Null once the game is over.
    */
   step(lined: PeekedStep | null = null): LeagueStep | null {
     if (this.done) return null;
     const before = this.view().series.drive.offense;
     const kick = lined !== null && lined === this.asked;
     this.asked = null;
-    return this.took(this.run.step(kick ? { ...this.clockOv(), theirKick: true } : this.clockOv()), before);
+    const ov = this.clockOv(lined !== null);
+    return this.took(this.run.step(kick ? { ...ov, theirKick: true } : ov), before);
   }
 
   /** A step just taken: its records and snaps, the drive count, and your clock choices spent. */
@@ -332,19 +335,23 @@ export class LeagueGame {
 
   /**
    * Your clock choices for this gap as an override's fields. The hurry-up only on your ball, while the clock runs.
-   * Always in your team's name, choices or none: every step and look ahead on the screen is the seat's, so the league's
+   * `yours`: a snap or kick you are lined up to play (`lineUp` and what it hands back): in your name, so the league's
    * end-of-half rules for an AI offense (src/league/adapt/late.ts: its timeouts, tempo, the early field goal, no punt
-   * late, the clock's plays) and its check at the line are never made for your side (docs/decisions/league_checks.md).
-   * With no choice in it the override changes nothing else: the step is the sim's own.
+   * late, the clock's plays) and its check at the line are never made for your side while you play it. Not yours (a
+   * step you watch or sim): your staff's (`SnapOverride.staff`), so your side gets all of that as theirs does, and what
+   * you pressed still wins (docs/decisions/league_checks.md). With nothing pressed that step is the sim's own.
    */
-  private clockOv(): SnapOverride {
+  private clockOv(yours: boolean): SnapOverride {
     const v = this.view();
     const hurry = (this.gap.hurry || (this.hurryOn && v.clock.running)) && v.series.drive.offense === this.seat;
-    return { team: this.seat, ...(this.gap.timeout ? { timeout: true } : {}), ...(hurry ? { hurry: true } : {}) };
+    return { team: this.seat, ...(yours ? {} : { staff: true as const }), ...(this.gap.timeout ? { timeout: true } : {}), ...(hurry ? { hurry: true } : {}) };
   }
 
-  /** The next step as it will go with your clock choices (the gap run, the snap lined up by the sim), the run unchanged. */
-  upcoming(): PeekedStep | null { return this.run.peek(this.clockOv()); }
+  /**
+   * The next step as it will go with your clock choices, the run unchanged: as `step()` takes it (watched or simmed:
+   * your staff's), or with `yours` as a step in your name goes (`lineUp`'s first look; `step(lined)` takes it).
+   */
+  upcoming(yours = false): PeekedStep | null { return this.run.peek(this.clockOv(yours)); }
 
   /** Your timeout, pressed before the next snap (the gap runs again with it). */
   callTimeout(): void { this.gap = { ...this.gap, timeout: true }; }
@@ -378,8 +385,7 @@ export class LeagueGame {
    * to decide.)
    */
   lineUp(you: YourSnap, layersFor: LayersFor = () => []): YourLineup | PeekedStep | Refused | null {
-    const clock = this.clockOv();
-    const ov: SnapOverride = { ...clock };
+    const ov: SnapOverride = { ...this.clockOv(true) };
     this.asked = null;
     const first = this.tryPeek(ov);
     if (!first || isRefused(first) || first.kind !== 'snap') return first;
@@ -507,7 +513,7 @@ export class LeagueGame {
   /** Take the step of your kick, struck under `layers` (your press). Null: the step wasn't a kick after all. */
   kickYours(layers: readonly DeepPartial<LayeredConfig>[]): LeagueKick | null {
     const before = this.view().series.drive.offense;
-    const r = this.took(this.run.step({ ...this.clockOv(), kick: layers }), before);
+    const r = this.took(this.run.step({ ...this.clockOv(true), kick: layers }), before);
     return this.kickOf(r);
   }
 

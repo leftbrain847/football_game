@@ -14,3 +14,6 @@ DEFAULT_USAGE_CONFIG.ratings.measures.enabled = false;
 DEFAULT_USAGE_CONFIG.ratings.minZ = 0;
 DEFAULT_USAGE_CONFIG.bodies.byPlayers.enabled = false;
 DEFAULT_USAGE_CONFIG.bodies.byPlayers.minZ = 2;
+// One worth (`oneWorth`, on by default since the second switch-on, 2026-12-27) is not in that league either: a man's
+// worth is his overall and the league's read of his attributes, as these files assert it. Its own tests: draft_worth.test.ts.
+DEFAULT_USAGE_CONFIG.oneWorth.enabled = false;

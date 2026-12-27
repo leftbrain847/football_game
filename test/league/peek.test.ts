@@ -10,6 +10,8 @@ import { AI_FLIP } from '../../src/league/adapt/flip';
 
 const games = parityGames();
 const byName = (n: string) => games.find((g) => g.name === n)!;
+/** A fixture with the conditions stated off (on by default since 2026-12-27): a row's layers are then the override's alone (with a sky its layer comes first on every row). */
+const noSky = (n: string) => { const g = byName(n); return { ...g, ctx: { ...g.ctx, game: { ...g.ctx.game, conditions: { enabled: false } } } }; };
 
 describe('peek shows the next step without taking it', () => {
   it('every peek is the step that follows, and peeking changes nothing', () => {
@@ -36,7 +38,7 @@ describe('peek shows the next step without taking it', () => {
   });
 
   it('an override\'s layers, timeout and hurry-up are in the peek, the step and the log, and the row replays', () => {
-    const g = byName('standard full length'), run = startJob(g.ctx, g.job);
+    const g = noSky('standard full length'), run = startJob(g.ctx, g.job);
     // Team 0's ball with time on the clock and its timeouts.
     for (let i = 0; i < 300; i++) {
       const p = run.peek();
@@ -171,7 +173,7 @@ describe('review of #248: layers that replay, timeouts and hurry-up that decide 
   });
 
   it('a layer changed while its live step waits does not change the row, and the row replays', () => {
-    const g = byName('standard full length'), run = startJob(g.ctx, g.job);
+    const g = noSky('standard full length'), run = startJob(g.ctx, g.job);
     stepTo(run, (p) => p.kind === 'snap');
     const layer = { yac: { lateral: { aiChancePerTick: 0.0123 } } };
     const it = run.live({ team: 0, layers: [layer] });

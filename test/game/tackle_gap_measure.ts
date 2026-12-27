@@ -4,7 +4,7 @@
  * two are drawn (their root distance less the pair's own spacing, yd) when it fires and over the first frames of the pair,
  * how long until they meet (s, within `meetYds`) and how much of that the carrier spends already in his fall.
  */
-import { isKickRow, replayPlay } from '../../src/league';
+import { isKickRow, replayPlay, type GameSimConfig } from '../../src/league';
 import type { PlayState, ResolvedConfig } from '../../engine/src';
 import { dist, loggedGames, type Dist } from './run_precision_measure';
 import { drawSnap } from './run_precision_draw';
@@ -12,9 +12,9 @@ import { drawSnap } from './run_precision_draw';
 const YARD_M = 0.9144, FPS = 60;
 export interface TackleGap { hits: number; atFire: Dist; at100ms: Dist; at200ms: Dist; meetS: Dist; contactS: Dist; atContact: Dist }
 
-export function measureTackleGap(games: number, meetYds = 0.1): Record<string, TackleGap> {
+export function measureTackleGap(games: number, meetYds = 0.1, game?: GameSimConfig): Record<string, TackleGap> {
   const by: Record<string, { fire: number[]; g100: number[]; g200: number[]; meet: number[]; cs: number[]; ac: number[] }> = {};
-  for (const wh of loggedGames(games))
+  for (const wh of loggedGames(games, undefined, undefined, game))
     for (let i = 0; i < wh.plays.length; i++) {
       if (isKickRow(wh.plays[i]!)) continue;
       const st: PlayState[] = [];

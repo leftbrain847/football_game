@@ -457,6 +457,13 @@ export interface SnapOverride {
   timeout?: boolean;
   /** On its ball, before this snap: the hurry-up (`hurrySnapSeconds`) in place of the tempo rule. `false` (the rule) and the defense's are ignored. */
   hurry?: boolean;
+  /**
+   * The team's staff runs this step, not a person (a drive watched or simmed from its seat on the game screen): its
+   * offense gets what every AI offense gets (the end of a half, ./adapt/late.ts, and the check at the line,
+   * ./adapt/line.ts). Whatever else is given still wins (a timeout or hurry-up the person pressed). With nothing else
+   * given the step is the sim's own, bit for bit. Absent: a team an override speaks for decides for itself.
+   */
+  staff?: true;
 }
 
 /** The hurry-up's play clock: the AI tempo's fast end (`clock.ai.hurrySeconds`), never more than is on the play clock. */
@@ -701,8 +708,8 @@ function checkInputs(g: readonly TimedInput[] | undefined, playId: string | unde
   if (playId !== undefined) for (const x of g) if (x.input.type === 'callPlay' && x.input.playId !== playId) throw new Error(`${what}: calls ${x.input.playId}, the snap's play is ${playId}`);
 }
 
-/** The fields of an override besides its team (`StepResult.override`). */
-export type OverrideField = Exclude<keyof SnapOverride, 'team'>;
+/** The fields of an override besides its team and whose step it is (`StepResult.override`). */
+export type OverrideField = Exclude<keyof SnapOverride, 'team' | 'staff'>;
 
 /** A staff's book entry by program id, called as `callProgram` would have called it with this seed. */
 function programCall(staff: TeamStaff, id: string, seed: number): { entry: BookEntry; layer: DeepPartial<LayeredConfig> } {
@@ -798,7 +805,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
   const kiOn = (cfgSim.kicking ?? DEFAULT_KICKING_CONFIG).enabled && cfg.next.ki.enabled;
   const kicking: [KickingLine, KickingLine] | null = kiOn ? [{ kickoff: [0, 0, 0, 0], punt: [0, 0, 0, 0], onside: [0, 0] }, { kickoff: [0, 0, 0, 0], punt: [0, 0, 0, 0], onside: [0, 0] }] : null;
   // The check at the line (./adapt/line.ts) and the end of a half (./adapt/late.ts), docs/decisions/league_checks.md:
-  // each the league's own switch, off as shipped, then the engine's (`next.ao.enabled`: Smarter offense, as the in-game
+  // each the league's own switch (on as shipped since 2026-12-27), then the engine's (`next.ao.enabled`: Smarter offense, as the in-game
   // read's offense side). A check is valued by a staff's film, so a league with no staffs has none; the clock is the
   // engine's own rules (`next.ao`), so every league plays it. Both read the game's film or clock
   // and write nothing a peek could not: a peek, a live step and a straight step agree.
@@ -961,6 +968,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
     if (ov.layers?.some((l) => !sameJson(l, JSON.parse(JSON.stringify(l)) as unknown))) throw new Error('layers: not plain JSON (a value the play log could not replay)');
     if (ov.timeout !== undefined && typeof ov.timeout !== 'boolean') throw new Error(`timeout: ${String(ov.timeout)}`);
     if (ov.hurry !== undefined && typeof ov.hurry !== 'boolean') throw new Error(`hurry: ${String(ov.hurry)}`);
+    if (ov.staff !== undefined && ov.staff !== true) throw new Error(`staff: ${String(ov.staff)}`);
     checkInputs(ov.inputs, ov.play, 'inputs');
     checkInputs(ov.tryInputs, ov.tryPlay, 'tryInputs');
   };
@@ -996,7 +1004,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
       finished = true;
       const refused = refusedNow.length ? { refused: refusedNow } : {};
       if (!ov) return refusedNow.length ? { ...r, override: { applied: [], ignored: [], ...refused } } : r;
-      const given = (Object.keys(ov) as (keyof SnapOverride)[]).filter((k): k is OverrideField => k !== 'team' && ov[k] !== undefined);
+      const given = (Object.keys(ov) as (keyof SnapOverride)[]).filter((k): k is OverrideField => k !== 'team' && k !== 'staff' && ov[k] !== undefined);
       return { ...r, override: { applied: given.filter((k) => used.has(k)), ignored: given.filter((k) => !used.has(k)), ...refused } };
     } catch (e) {
       broken ??= e instanceof Error ? e : new Error(String(e));
@@ -1030,9 +1038,11 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
     let c = clock;
     const timeouts: Team[] = [];
     const off0 = series.drive.offense;
-    // The end of a half (./adapt/late.ts): an AI offense's clock mode before the gap (a team an override speaks for
+    // A person speaks for the override's team (`staff`: its staff runs this step, so it is an AI team like any other).
+    const person = ov && !ov.staff ? ov.team : null;
+    // The end of a half (./adapt/late.ts): an AI offense's clock mode before the gap (a team a person speaks for
     // keeps its own clock: the override's timeout and hurry, else the clock rule).
-    const lateGap = lateOn && !(ov && ov.team === off0);
+    const lateGap = lateOn && person !== off0;
     // On its last down, about to punt (its own call as the game stands, unless the clock forbids the punt): it is not
     // driving, so no drill's hurry-up or timeouts for it; only the clock rule's (behind, or level).
     const punting = lateGap && series.drive.down >= cfg.sport.series.downsPerSeries && ownFourth(series, c, off0, s).call === 'punt' && !lateNoPunt(lateView(series, c, cfg), AO);
@@ -1073,10 +1083,10 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
       if (mine?.fourth !== undefined) used.push('fourth');
     }
     if (theirs?.theirKick && call === 'go') { call = 'fieldGoal'; fourthKey = null; wpf = null; used.push('theirKick'); }
-    // The end of a half, for an AI offense (a team an override speaks for decides for itself): the field goal with
+    // The end of a half, for an AI offense (a team a person speaks for decides for itself): the field goal with
     // seconds left, on any down, and no punt when behind with the game about to end. The clock's rule, not its staff's
     // decision, so none of its fourth-down film.
-    const lateO = lateOn && !mine;
+    const lateO = lateOn && person !== offense;
     const lv = lateO ? lateView(sr, ck, cfg) : null;
     let mode: LateMode | null = lv ? lateMode(lv, AO) : null;
     // With a timeout and the seconds for one more play and then the kick (`LateConfig.playFirst`), it plays first: the
@@ -1189,10 +1199,10 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
         return resolveConfig(base, ...lined, ...own);
       };
       pc = layersOf(pcall, famL);
-      // The check at the line (./adapt/line.ts): its own call (no override speaks for it), on a snap nobody plays, with the defense lined up. It
+      // The check at the line (./adapt/line.ts): its own call (no person speaks for it), on a snap nobody plays, with the defense lined up. It
       // reads where the men stand (`shown`), never `dcall`. Not while it runs the clock out (as the engine's check).
       const personSnap = !!ov && (ov.play !== undefined || ov.theirPlay !== undefined || ov.defense !== undefined || ov.against !== undefined || !!ov.inputs?.length || !!ov.layers?.length);
-      if (checksOn && ownCall && !mine && !personSnap && mode !== 'milk' && saltedUnit(s, LC.salt) < LC.chance) {
+      if (checksOn && ownCall && person !== offense && !personSnap && mode !== 'milk' && saltedUnit(s, LC.salt) < LC.chance) {
         const memo = filmOf(offense), K = AO.check;
         personnelNow = personnelOf(pc, raw, offense, s);
         const setupNow = personnelNow.setup, look = shownLook(createPlay(pc, setupNow), K), called = pcall;

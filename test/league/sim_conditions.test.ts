@@ -1,7 +1,7 @@
 /**
  * Conditions in every league game (docs/decisions/next_gameplay.md, `GameSimConfig.conditions`): with the league's switch
  * on, the game loop itself gives each game one sky from its seed, puts the weather's layer on every snap and keeps both
- * teams' stamina, so a game nobody watches has the weather a played one has. Off (as shipped) is the league before.
+ * teams' stamina, so a game nobody watches has the weather a played one has. On by default since 2026-12-27; off is the league before.
  */
 import { describe, expect, it, vi } from 'vitest';
 import { createPlay, deepMerge, DEFAULT_GAME_CONFIG, fieldGoalDistance, kickChance, resolveConfig, step, type DeepPartial, type GameConfig, type PlayerInput } from '../../engine/src';
@@ -9,6 +9,7 @@ import { gameSky } from '../../engine/src/sim/next/wx_weather';
 import { isRefused, LeagueGame, TakenInputs } from '../../src/game/league_game';
 import { COL, DEFAULT_LEAGUE_SIM_CONFIG, isKickRow, kickCheck, PLAY_KINDS, playGame, recomputeKick, replayPlay, snapOf, startGame, stateCheck, type GameSimConfig, type Warehouse } from '../../src/league';
 import { DEFAULT_LATE_CONFIG } from '../../src/league/adapt/late';
+import { DEFAULT_CONDITIONS_CONFIG } from '../../src/league/config';
 import { smallFranchise } from './fixtures';
 
 vi.setConfig({ testTimeout: 240_000 });
@@ -37,13 +38,16 @@ describe('a league game has a sky', () => {
     expect(seen.has('clear')).toBe(true);
   });
 
-  it('off (as shipped): no sky, and the game is the one with no switch at all', () => {
-    const none = playGame(f, A, B, 7, { config: game(null), log: true }), off = playGame(f, A, B, 7, { config: game(false), log: true });
-    expect(startGame(f, A, B, 7, { config: game(null) }).view().sky).toBeNull();
-    expect(none.sky).toBeUndefined();
-    expect(none.tape.skies).toBeUndefined();
-    expect(JSON.stringify(off)).toBe(JSON.stringify(none));
-    expect(JSON.stringify(none.log!.layers)).not.toContain('"wx"');
+  it('on (as shipped): the game with no switch at all is the one with it on; off: no sky', () => {
+    expect(DEFAULT_CONDITIONS_CONFIG.enabled).toBe(true);
+    const none = playGame(f, A, B, 7, { config: game(null), log: true }), on = playGame(f, A, B, 7, { config: game(true), log: true }), off = playGame(f, A, B, 7, { config: game(false), log: true });
+    expect(JSON.stringify(on)).toBe(JSON.stringify(none));
+    expect(none.sky).toEqual(startGame(f, A, B, 7, { config: game(true) }).view().sky);
+    expect(startGame(f, A, B, 7, { config: game(false) }).view().sky).toBeNull();
+    expect(off.sky).toBeUndefined();
+    expect(off.tape.skies).toBeUndefined();
+    expect(JSON.stringify(off)).not.toBe(JSON.stringify(none));
+    expect(JSON.stringify(off.log!.layers)).not.toContain('"wx"');
   });
 
   it('the weather is on every snap (tries too), on the game\'s log and tape, and every row plays again bit for bit', () => {
@@ -114,6 +118,54 @@ describe('kicks are kicked under the sky', () => {
       const wh = playGame(f, A, B, 7, { config: c, log: true }).log!;
       for (let i = 0; i < wh.plays.length; i++) if (isKickRow(wh.plays[i]!)) expect(wh.plays[i]![COL.layer]).toBe(-1);
     }
+  });
+
+  it('a kick you strike yourself is under the sky too: the wind\'s layer, then your press; the field goal your staff called for was decided on the chance it is kicked on; every row plays again and the game replays', () => {
+    const cfg = game(true, gale), top = resolveConfig(deepMerge(DEFAULT_GAME_CONFIG, cfg.engine) as GameConfig);
+    const press: DeepPartial<GameConfig> = { next: { ki: { enabled: true, press: { power: 0.6, aim: 0.4 } } } };
+    /** The whole game from `seat`, your fourth-down kicks struck under `press`, every other step your staff's. */
+    const play = (seed: number, seat: 0 | 1) => {
+      const lg = new LeagueGame(startGame(f, A, B, seed, { config: cfg, log: true }), ['YOU', 'THM'], seat), rows: number[] = [];
+      for (let n = 0; n < 3000 && !lg.done; n++) {
+        const p = lg.lineUp({});
+        if (p && !isRefused(p) && !('ov' in p) && p.kind === 'kick' && lg.side(p.team) === 0) {
+          const k = lg.kickYours([press])!;
+          expect(k.call).toBe(p.call);
+          rows.push(k.row);
+        } else lg.step();
+      }
+      return { result: lg.finish(), rows };
+    };
+    let fg = 0, punts = 0;
+    for (const seed of [7, 8, 9]) for (const seat of [0, 1] as const) {
+      const { result, rows } = play(seed, seat), wh = result.log!;
+      for (const i of rows) {
+        const row = wh.plays[i]!, ls = layersOf(wh, i), kind = PLAY_KINDS[row[COL.kind]!]!;
+        expect(row[COL.offense]).toBe(seat);
+        // The sky's layer first (as on every kick of this game), your press after it.
+        expect(ls.length).toBeGreaterThan(1);
+        expect(ls[ls.length - 1]).toEqual(press);
+        const sky = resolveConfig(deepMerge(DEFAULT_GAME_CONFIG, cfg.engine) as GameConfig, ...ls.slice(0, -1)), under = resolveConfig(deepMerge(DEFAULT_GAME_CONFIG, cfg.engine) as GameConfig, ...ls);
+        expect(JSON.stringify(ls.slice(0, -1))).not.toContain('"ki"');
+        expect(under.qb.wind!.speedYdsPerS, `${kind} row ${i}`).toBe(under.next.wx.weather.effects.wind.windYdsPerS);
+        expect(under.qb.wind!.towardDeg).toBe((result.sky!.towardDeg + (seat === 1 ? 180 : 0)) % 360);
+        expect(under.qb.wind).toEqual(sky.qb.wind);
+        const k = recomputeKick(wh, i);
+        expect(kickCheck(k.kick, k.after)).toBe(row[COL.check]);
+        if (kind === 'punt') { punts++; continue; }
+        fg++;
+        // Your staff's call was made on the sky's chance (`kickCfg`), and that is the chance of the kick as struck: the wind's, not the still air's.
+        const kicker = { ratings: wh.players[row[COL.kicker]!]!.ratings }, yds = fieldGoalDistance(row[COL.yardsToGoal]!, under);
+        expect(fieldGoalDistance(row[COL.yardsToGoal]!, sky)).toBe(yds);
+        expect(kickChance(yds, under, kicker)).toBe(kickChance(yds, sky, kicker));
+        expect(Math.abs(kickChance(yds, under, kicker) - kickChance(yds, top, kicker))).toBeGreaterThan(1e-6);
+      }
+      // Every other kick row of the game plays again too, and the game played the same way again is the same game.
+      for (let i = 0; i < wh.plays.length; i++) if (isKickRow(wh.plays[i]!)) { const k = recomputeKick(wh, i); expect(kickCheck(k.kick, k.after)).toBe(wh.plays[i]![COL.check]); }
+      if (seed === 7) expect(JSON.stringify(play(seed, seat).result)).toBe(JSON.stringify(result));
+    }
+    expect(fg).toBeGreaterThan(0);
+    expect(punts).toBeGreaterThan(0);
   });
 
   it('a field goal the clock asks for (the end of a half, any down) is decided on the chance it is kicked on: the wind\'s', () => {
