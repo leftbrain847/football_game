@@ -2,14 +2,14 @@
 import type { Position } from '../../franchise';
 import type { PositionGroup, StatKey } from '../../../vendor/nfl_data/model/config.ts';
 
-export type Section = 'players' | 'teams' | 'week' | 'office' | 'all_time';
+export type Section = 'players' | 'teams' | 'week' | 'office' | 'pays' | 'all_time';
 export type StatsSide = 'stats' | 'ratings';
 export type Scope = 'mine' | 'league' | 'free_agents' | 'draft';
 export type AllTime = 'hall' | 'leaders' | 'seasons';
 
 export const SECTIONS: readonly { id: Section; label: string }[] = [
   { id: 'players', label: 'Players' }, { id: 'teams', label: 'Teams' }, { id: 'week', label: 'This week' },
-  { id: 'office', label: 'Front office' }, { id: 'all_time', label: 'All time' },
+  { id: 'office', label: 'Front office' }, { id: 'pays', label: 'What pays' }, { id: 'all_time', label: 'All time' },
 ];
 export const SIDES: readonly { id: StatsSide; label: string }[] = [{ id: 'stats', label: 'Stats' }, { id: 'ratings', label: 'Ratings' }];
 export const SCOPES: readonly { id: Scope; label: string }[] = [

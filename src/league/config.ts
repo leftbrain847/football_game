@@ -194,6 +194,8 @@ export interface HistoryConfig {
   ledgerSeasons?: number;
 }
 
+import type { AdjustedConfig } from './adjusted/config';
+
 export interface LeagueSimConfig {
   game: GameSimConfig;
   /** Weeks of the regular season (the schedule fits its games and byes into them). */
@@ -213,6 +215,12 @@ export interface LeagueSimConfig {
    * Absent: the defaults.
    */
   inSeason?: Partial<UsageConfig['inSeason']>;
+  /**
+   * Adjusted overall's measurement (src/league/adjusted): given, every offseason measures the league with these
+   * settings. Absent: a league is measured each offseason only once its commissioner has measured it (`measured` in
+   * world.ts), with `DEFAULT_ADJUSTED_CONFIG`.
+   */
+  adjusted?: AdjustedConfig;
 }
 
 export const DEFAULT_LEAGUE_SIM_CONFIG: LeagueSimConfig = {
