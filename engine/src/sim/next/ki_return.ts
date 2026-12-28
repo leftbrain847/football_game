@@ -33,11 +33,10 @@ export function returnSetup(spec: ReturnSpec, config: ResolvedConfig): { setup: 
     setup: { seed, down: 1, distance: config.sport.series.yardsForFirstDown, yardsToGoal: play.catchYardsToGoal, spotX: play.catchX },
     layer: {
       // A return is not a kick being struck: no press reaches it.
-      next: { ki: { press: null, returns: { play } } },
+      // With everyone on his own legs (`run.bodies`) the returner runs like a back, and a punt's cover men at their own speed too.
+      next: { ki: { press: null, returns: { play, ...(config.run.bodies.enabled ? { punt: { pursuit: { speedShare: 1 } } } : {}) } } },
       defense: { policy: 'ki_return' },
       drill: { enabled: false },
-      // The returner stands in the back's role, and a return is its own measured play: the run game's bodies do not reach it.
-      ...(config.run.bodies.enabled ? { run: { bodies: { enabled: false } } } : {}),
       yac: {
         enabled: true,
         policy: 'ki_return',
