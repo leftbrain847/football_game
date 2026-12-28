@@ -1,16 +1,12 @@
-# A move at contact: what it physically is (2026-12-27, 28)
+# A move at contact, and the tackle under it (2026-12-27, 28)
 
-Why this was looked at: with carriers choosing by expected points (`moves.ai.ev`, [carrier_by_expected_points](carrier_by_expected_points.md)) an honest chooser moved at nearly every contact: 114 moves a game against 25, 77 broken tackles against 41, 12.5 points a game more. So a move was nearly free in the engine's physics. This file is the diagnosis, the mechanisms changed, the one calibration, and what is left.
+Why this was looked at: with carriers choosing by expected points (`moves.ai.ev`, [carrier_by_expected_points](carrier_by_expected_points.md)) an honest chooser moved at nearly every contact: 114 moves a game against 25, 77 broken tackles against 41. A move was nearly free. Underneath that, with no move at all a tackler's try failed 27% of the time against football's 12 to 13%. This file is the diagnosis of both, the mechanisms changed, and what is left.
 
-- **What changed** (engine `moves.contact`, **ships off**, to be switched on in the same re-pin as `moves.ai.ev`). Four things football has and the engine did not, and one number:
-  1. **One contest.** The man who held a move has the carrier: no second tackle roll for him to lose.
-  2. **A move takes time.** A juke is worth the share of its hop he has made when the man arrives.
-  3. **Speed counts for the man it belongs to.** In a collision the carrier's speed at the man is for him and the tackler's against him; a man got around at full speed could not change direction.
-  4. **A man is beaten when it happens, and comes back by his own legs.** Not from the moment the move starts, for a fixed time.
-  5. **One calibration** (`moves.contact.baseShift`, −0.34 on every kind's base), set in a one-on-one drill against real-football figures.
-- **Off, every game is bit for bit what it was** (the LONG pins, 21 of 21). It changes a person's moves too, and the old chooser's, so it has its own switch.
-- **The chooser's table has a second copy measured under it** (`moves.ai.ev.contact`), read while it is on.
-- **Where it lands (48 league games, both switches on):** 35.2 points a game (everything off 39.4), 29.7 moves (24.6), 35.4 broken tackles (41.0). With `moves.ai.ev` alone it was 51.9, 113.7 and 77.1.
+- **One switch**, engine `moves.contact`, **ships off**, to go on in the same re-pin as `moves.ai.ev`. Off, every game is bit for bit what it was (the LONG pins, 21 of 21). **No number is tuned in it**: an earlier pass had one calibration (`baseShift`), now removed.
+- **The tackle** (every tackle, move or none): a man who has run the carrier down from behind has him; a clip reads where the man's run is taking him, not that he has just come into reach.
+- **The move**: one contest (the man who held a move has him); a juke takes its time; speed counts for the man it belongs to; a man is beaten when it happens and back by his own legs; and a move's odds start from how often this tackler misses this carrier anyway.
+- **Where it lands, 48 league games, both switches on:** 18.3 broken tackles a game (football: about 14; everything off: 41.0), 28.2 moves, 33.9 points, 3.18 yards a carry. With the switch alone: 15.1 broken tackles a game.
+- **Not right yet, said plainly:** the chooser's table does not predict on a league it never saw (predicted +0.0048 points a decision, measured −0.0023 ± 0.0030); yards a carry and points are under football once tackling is right; nine unedited tests fail with both switches on. All below.
 
 ## The diagnosis, per contact (switch off)
 
@@ -51,69 +47,124 @@ The anchors (seasons and definitions differ between them, so they are a mark to 
 - A team misses about 11.9 to 13% of its tackle tries (nfl.com's 2024 tackling-metrics ranking; an si.com piece on the Giants), about 7.2 a team a game (an si.com piece on the Packers), 14 a game for both.
 - **The engine with every switch off: 41 broken tackles a game over 96 touches, 0.43 a touch; 26% of a tackler's tries fail before any move.** Two to three times real football before any chooser.
 
-## The mechanisms
+## The tackle with no move: what fails, and why
+
+Every tackle try in 24 league games (everything off) was recorded with who, where and how it ended (a scratch copy of the engine that writes each try down; the engine's rolls untouched). 182 tries a game. 71 are by a man still in a run block reaching out (89% fail; they are not counted as broken tackles and are left alone). **108 are by a free man, and 27.4% of those fail** (29.6 a game). On a carrier making no move, per 100 free tries:
+
+| how it failed | per 100 tries | |
+| --- | --- | --- |
+| the roll itself, a wrap | 11.0 | from behind the chance is × 0.7 by the angle alone |
+| a clip (`next.bc.stumble.glance`: "would have held, only clips him") | 9.6 | likelier at the end of his reach and from behind |
+| a dive that only trips him | 1.9 | |
+| run through by a power back (`next.st`) | 1.7 | |
+| a dive that misses | 1.5 | |
+| a hold torn out of (`next.tk.grip`) | 0.8 | |
+| a big hit that whiffs | 0.7 | |
+
+By where the tackler is against the carrier's run (+1 square in front, −1 straight behind), the same tries:
+
+| | tries a game | fail |
+| --- | --- | --- |
+| straight behind (under −0.5) | 21.6 | 36.8% |
+| behind his shoulder (−0.5 to 0) | 25.7 | 30.8% |
+| ahead of his shoulder (0 to 0.5) | 11.2 | 21.6% |
+| in front (0.5 and over) | 25.0 | 17.9% |
+| **in front, a wrap ("good position")** | 20.5 | **13.6%** |
+
+By the rest: the tackler's position barely matters (linemen 25%, linebackers 26%, corners 30%, safeties 28%); the tackling rating not at all in league play (27.1% under 60, 28.5% from 60 up); nobody else within 3 yards 33%, three or more 17%; the tackler 20 to 60 lb lighter 32%, 20 to 60 heavier 23%.
+
+**What is far above football is not the tackle in good position (13.6%, the sourced rate): it is that 57 of 100 tries come from beside or behind the carrier and a third or more of those fail.** Two mechanisms, each "in football this, in the engine that":
+
+**A man who has run him down has him.** In football a faster man who catches a carrier from behind tackles him: the carrier cannot see him, brace or dodge. The tries from behind that fail are the other kind, an arm thrown out as the carrier runs away. In the engine both are one thing: a tackle from behind is scaled toward 0.7 and clips nearly twice as often, by the angle alone, so the worst tackle there is belongs to the man who has just outrun the ball. In these tries the tackler's median speed is 8.9 yd/s and the carrier's 7.4: mostly he is gaining. In the one-on-one drill a corner chasing the average back down from straight behind failed 72% of the time. On: both from-behind costs count only by as much as the carrier is getting away from him (`pullingAway`: the share of the carrier's speed away from the man that the man's own run does not make up; 0 for a man gaining, 1 for a man standing as the carrier runs off). No new number.
+
+**Where his run takes him, not where he first touched.** In football a clipped tackle is a man reaching, getting a hand on a carrier who is going past the end of his arms. In the engine a try is rolled the tick the carrier first comes inside the man's reach, so every try is made at the end of his arms (the middle try is at 0.92 of his reach) whatever is about to happen, and the clip is keyed to exactly that: a linebacker running straight through a back clips him as often as one the back is slipping past. On: the clip reads how close the man's run will bring him if both keep their lines (`passYds`), never more than where he is now. A man running through the carrier does not clip him; one the carrier is slipping past at arm's length can. No new number.
+
+**With both, and nothing else changed** (24 league games, the old chooser):
+
+| | off | on |
+| --- | --- | --- |
+| free tries that fail | 27.4% | 16.1% |
+| ... no move | 27.3% | 16.5% |
+| ... straight behind / behind his shoulder / ahead of it / in front | 36.8 / 30.8 / 21.6 / 17.9% | 21.9 / 16.9 / 10.5 / 14.4% |
+| ... in front, a wrap | 13.6% | 9.8% |
+| failed free tries a game | 29.6 | 15.6 |
+| broken tackles a game (the box score) | 40.0 | 15.4 |
+
+**No level was set.** The instruction allowed one calibration to put an average tackler in good position on an average back at the sourced 12 to 13%. It was not needed: in the drill below, tries from in front fail 8.6% for the average linebacker, 22.4% for the average corner, 9.2% for a lineman and 9.3% for a safety on the average back, 12.3% in the league's mix of tacklers; in league games 16% of all free tries fail and 15 to 16 a game, against football's 12 to 13% and 14.
+
+**The spread** (the drill, tries from in front, dives left out; first try fails):
+
+| | |
+| --- | --- |
+| the average back on a linebacker with tackling 40 / 60 / 80 / 99 | 20.1 / 17.3 / 8.6 / 6.5% |
+| on a corner with tackling 40 / 60 / 80 / 99 | 28.2 / 20.0 / 9.4 / 7.1% |
+| a 185 / 212 / 240 / 260 lb back on the average linebacker | 7.8 / 8.6 / 10.6 / 12.8% |
+| a 185 / 212 / 240 / 260 lb back on the average corner | 16.9 / 22.4 / 28.2 / 30.6% |
+| the back's elusiveness 50 / 70 / 85 / 99, on the average linebacker | 6.5 / 6.5 / 8.6 / 15.8% |
+| the back's strength 50 / 70 / 85 / 99, on the average linebacker | 7.9 / 9.4 / 10.8 / 13.7% |
+
+About 140 tries a row for the linebacker and 85 for the corner, so a figure is good to about ±3 points. The tackling rating does its work against a back who is hard to tackle; against a neutral carrier the chance is at its ceiling (0.97) from a rating of about 60 up, which is why it does not show in league play (where the tackling ratings on the field run 30 to 70). That ceiling was left: it is its own piece.
+
+## The move: the mechanisms
 
 Each is "in football this happens, in the engine it did not".
 
-**1. One contest.** In football a move is how the runner contests the tackle: the juke, the spin or the lowered shoulder is his try at making this man miss. If the man is not fooled, he has a runner who has given up his line, squared up in front of him. In the engine the move was an extra contest in front of the ordinary one: the move's roll already weighs both men, and when the man won it the tackle was then rolled again from scratch with every one of its own ways to fail (a miss, a glancing hit, a hold torn out of, a man run through), and a juke's hop took the carrier out of his reach besides. On: the man who held the move goes with the hop, and his tackle holds while the carrier is exposed.
+**1. One contest.** In football a move is how the runner contests the tackle. If the man is not fooled, he has a runner who has given up his line. In the engine the move was an extra contest in front of the ordinary one: when the man won it, the tackle was then rolled again from scratch, and a juke's hop took the carrier out of his reach besides. On: the man who held the move goes with the hop, and his tackle holds while the carrier is exposed.
 
-**2. A move takes time.** In football a juke started with the man already on you has gone nowhere when he arrives. In the engine a juke is a 1.75-yard hop that takes a quarter of a second (50 ms planted, 200 ms across), and its odds did not know it: the only cost of a late one was the window's fade (half odds at contact). On: the juke's chance is times the share of the hop made when the man arrives (`hopShare`: the hop's own shape, no new number). The moves made at the hit (spin, stiff-arm, truck) and the hurdle keep their windows. The carrier's estimate counts it too (`planShare`): a man first seen a tenth of a second away leaves no juke.
+**2. A move takes time.** A juke is a 1.75-yard hop that takes a quarter of a second, and its odds did not know it. On: the juke's chance is times the share of the hop made when the man arrives (`hopShare`: the hop's own shape). The carrier's estimate counts it too (`planShare`).
 
-**3. Speed counts for the man it belongs to.** In football a collision is won by what each man brings into it, and a tackler flying in cannot change direction while one who has broken down can. In the engine the carrier's speed helped his truck and stiff-arm whichever way he was running (so a man run down from behind was run over), and the tackler's own speed was nowhere but a slight penalty on "closing speed", which counts the carrier's own speed against him. On: each man's speed is the share of his top speed he carries at the other (`into`), weighed by the one number the engine already had for speed in a collision (`body.moves.momentum`, 0.1). For the truck and the stiff-arm the carrier's is for him and the tackler's against him. For the juke, the spin and the hurdle the tackler's is for the carrier. `perClosingYdsPerS` is not read: the time a fast closer leaves is the hop's share.
+**3. Speed counts for the man it belongs to.** In the engine the carrier's speed helped his truck and stiff-arm whichever way he was running, and the tackler's own speed was nowhere. On: each man's speed is the share of his top speed he carries at the other (`into`), weighed by the one number the engine already had (`body.moves.momentum`): in a collision the carrier's is for him and the tackler's against him; in a move that gets out of the way the tackler's is for the carrier. `perClosingYdsPerS` is not read.
 
-**4. Beaten when it happens, back by his own legs.** In football a man run past at full speed is out of the play for a second; one who had broken down and was sidestepped turns and is back. In the engine a beaten man was out from the moment the move started, for the move's own fixed time (0.9 to 2.4 s) whoever he was. On: his time out starts when the two meet (or when the move ends, if they never do); until then he is only kept off the carrier. A man knocked down or shoved off (truck, stiff-arm) is out for the move's `beatMs` from the hit, which is what that number describes. A man got around is out for as long as his own acceleration takes to kill the speed he went by at (his speed ÷ his `accel`: a linebacker at 8 yd/s, 1.1 s; at 3 yd/s, 0.4 s), and never less than any missed tackle (`yac.tackle.missStunMs`, 350 ms). No new number.
+**4. Beaten when it happens, back by his own legs.** In the engine a beaten man was out from the moment the move started, for the move's fixed time. On: his time out starts when the two meet; a man knocked down or shoved off is out for the move's `beatMs` from the hit; a man got around is out for as long as his own acceleration takes to kill the speed he went by at, and never less than any missed tackle.
 
-What the same forks show with the switch on, as shipped (120 league games):
+**5. A move starts from the tackle it is made against.** In football a move is the runner's try at making *this* man miss, and how often it works starts from how often this man misses this runner anyway: a sure tackler square on a light back is hard to shake, a corner on a 250 lb back is not. In the engine every move started from its own fixed base (0.40 to 0.50) whoever the two men were, so with the tackle put right a move beat its man three times as often as doing nothing did, and the earlier pass needed a tuned shift (−0.34) to hold it down, which flattened the truck. On: the move's base is not read. Its chance starts from 1 − the tackle's own chance for these two men (`tackleChance`: tackling, strength, elusiveness, the two bodies), and the move's own terms (its ratings, the angle, the two weights for a collision, each man's speed, its timing) are what it adds or takes away. No number is set for it, and `baseShift` is gone.
 
-| a move sent, beats its man (points against no move, every decision) | juke | spin | stiff-arm | truck | hurdle |
-| --- | --- | --- | --- | --- | --- |
-| all 22,515 decisions | 21% (−0.032) | 19% (−0.060) | 6% (−0.059) | 13% (−0.060) | 17% (−0.054) |
-| contact under 100 ms away | 1% (−0.073) | 16% (−0.033) | 7% | 13% | 10% |
-| 200 to 350 ms | 25% (+0.001) | 22% | 6% | 16% | 21% |
-| the man behind him | 11% | 12% | 9% | 7% | 5% |
-| the man square in front | 26% | 22% | 6% | 17% | 23% |
-| closing at under 4 yd/s | 9% | 11% | 8% | 8% | 5% |
-| closing at 11 yd/s and over | 25% (+0.011) | 23% | 6% | 17% | 24% |
-| light back (under 205 lb) / heavy (230 and over) | 20% / 17% | 19% / 17% | 5% / 9% | 7% / 19% | 16% / 13% |
+## The drill
 
-With no move the man makes the tackle on 39% of these snaps and his try fails on 14% (27% of his tries). A held move now costs what it should: after a held juke the man makes the tackle 59% of the time against 49% with no move, his tackle is broken anyway 1.2% of the time (it was 13%), and the snap is worth 0.271 points against 0.408.
+`test/league/move_drill_measure.ts`: one carrier, one tackler, nobody else, under the league's engine settings. The tackler starts 2.5 to 6 yards off (where the league's carriers decide: contact 0.38 s away in the middle, 0.76 s at the high tenth), up to 75 degrees off the carrier's heading, on a course to cut him off. The men are read off a generated league (seed 4242): the average of its 64 starting backs (212 lb, agility 83, elusiveness 78, strength 62, jumping 83) against each position's average starter, mixed as the league's decisions are (linebacker 44%, corner 25%, lineman 17%, safety 14%). Scored as the sources count: did the first man to reach him miss. 300 tries a position; a figure is good to about ±0.02.
 
-## The drill, and the one calibration
+Two things about the drill changed in this pass and both moved its numbers, so the earlier figures (no move 0.44 to 0.45) are not comparable: the tackler used to start 6 to 10 yards off, which gave the carrier time to run away from him, so most of its tries were tail chases (79% of a corner's), and the engine's from-behind tackle made those fail. With the start where the league decides, off: no move 0.34; on: 0.20.
 
-`test/league/move_drill_measure.ts`: one carrier, one tackler, nobody else, under the league's engine settings. The tackler stands 6 to 10 yards off, up to 75° off the carrier's heading (spread as the league's own decisions are: 30 in a hundred square on, 30 near it, 23 off his line, 17 from the side; the 13 in a hundred made on a man running him down from behind are left out, because a man set behind a back at speed mostly never reaches him), running to cut him off at 5 to 95% of his speed (in the league's decisions a tackler carries 0.12 of his top speed at the carrier at the low tenth, 0.47 in the middle, 0.92 at the high tenth). The carrier is made to use one kind, timed and sided as the league's carriers do it, or none. Scored as the sources count: **did the first man to reach him miss** (a try where the two never met is left out). The men are read off a generated league (seed 4242): the average of its 64 starting backs (212 lb, agility 83, elusiveness 78, strength 62, jumping 83) against each position's average starter, mixed as the league's decisions are (linebacker 44%, corner 25%, lineman 17%, safety 14%). 400 tries a position; a figure is good to about ±0.015.
-
-| the average back on the average tackler: first try missed (got away) | no move | juke | spin | stiff-arm | truck | hurdle |
+| first try missed (got away) | no move | juke | spin | stiff-arm | truck | hurdle |
 | --- | --- | --- | --- | --- | --- | --- |
-| switch off | 0.44 (0.31) | 0.81 (0.70) | 0.69 (0.59) | 0.62 (0.53) | 0.53 (0.45) | 0.68 (0.56) |
-| on, the four mechanisms, no calibration | 0.44 (0.31) | 0.66 (0.60) | 0.69 (0.64) | 0.29 (0.27) | 0.31 (0.30) | 0.57 (0.53) |
-| on, as shipped (`baseShift` −0.34) | 0.44 (0.31) | 0.43 (0.38) | 0.39 (0.36) | 0.10 (0.09) | 0.10 (0.09) | 0.32 (0.29) |
+| switch off | 0.34 (0.23) | 0.86 (0.78) | 0.72 (0.63) | 0.54 (0.46) | 0.55 (0.47) | 0.74 (0.64) |
+| on | 0.20 (0.11) | 0.28 (0.22) | 0.35 (0.28) | 0.09 (0.08) | 0.12 (0.11) | 0.36 (0.30) |
 
-**The anchor could not be the sourced 0.15 itself, and why.** The instruction was to set the base so the average back on the average tackler sits at the sourced rate. In this drill the average tackler misses the average back **44% of the time with no move at all** (linebacker 35%, corner 67%, lineman 27%, safety 54%): the engine's tackle contest is itself three times the sourced figure in the open field (and 26% in league games, twice it). A move set to beat its man 15% of the time, when doing nothing gets by him 44% of the time, would be a move that makes the runner easier to tackle than running at the man; the shift it takes is past −0.7 (at −0.7: juke 0.17, spin 0.08, hurdle 0.08, at the moves' floors), and no carrier choosing by points would ever make one. So the sourced figures are applied as the sources relate them: **an average back forces about as many missed tackles (0.15 a carry) as tacklers miss anyway (12 to 13% of tries), and the best forces about 0.2 a carry more than the average**. The calibration: the average back, with the kind that serves him best, makes the average tackler miss as often as that tackler misses with no move. When the tackle contest itself is brought to the sourced rate, the same rule lands the moves on the sourced numbers; that is not done here (see "what is left").
+On, by body and rating (first try missed):
 
-**One number, on every kind, and what that does to the collisions.** −0.34 puts the juke (the average back's best kind) at 0.43 against 0.44. It is added to all five bases. The truck and the stiff-arm were already under the mark in the drill before it (0.29 to 0.31) and end at 0.10, a floor: in this drill a collision now makes the average tackler miss far less often than running at him does. Shifting only the juke, the spin and the hurdle was built and measured and is not shipped: the drill then looks right (truck 0.31, stiff-arm 0.29) but the league does not. In league games a truck sent then beats its man 41% of the time and a stiff-arm 29%, where that man's try fails 27% of the time with no move, the chooser trucks or stiff-arms on 76 of 96 touches (82.5 moves a game: truck 48.0, stiff-arm 28.0, juke 6.2), and broken tackles go to 51.8 a game and points to 43.9, both further from real football than everything off. So the drill understates collisions (its carrier always runs at 7.5 yd/s into a man who has a cut-off angle; in league play much of the trucking is on corners and on men who have nearly stopped), and the league's own forks say the collisions needed to come down too. One shift on all five is the plain reading of "one calibration" and leaves the league sane; **its known cost is that the truck and the stiff-arm are now weaker than football has them** (league forks: truck beats 13% when sent, stiff-arm 6%; 19% for a heavy back's truck). Putting them right needs a collision measure of their own, which is in "what is left".
+| | no move | juke | spin | stiff-arm | truck | hurdle |
+| --- | --- | --- | --- | --- | --- | --- |
+| 185 / 212 / 240 lb, the average back's ratings | 0.17 / 0.20 / 0.23 | 0.27 / 0.28 / 0.28 | 0.33 / 0.35 / 0.36 | 0.07 / 0.09 / 0.09 | 0.09 / 0.12 / 0.18 | 0.35 / 0.36 / 0.37 |
+| the rating that carries it at 50 / 70 / 85 / 99 | | 0.07 / 0.18 / 0.32 / 0.45 | 0.07 / 0.22 / 0.41 / 0.58 | 0.07 / 0.10 / 0.14 / 0.18 | 0.10 / 0.15 / 0.20 / 0.27 | 0.20 / 0.30 / 0.37 / 0.42 |
+| the league's best back / the 10th of 64 / the median / the worst | 0.35 (best) | 0.50 / 0.36 / 0.26 / 0.12 | 0.66 / 0.46 / 0.33 / 0.14 | 0.25 / 0.08 / 0.08 / 0.09 | 0.38 / 0.18 / 0.12 / 0.12 | 0.59 / 0.44 / 0.35 / 0.24 |
 
-**The drill's own make-up moves the number.** With the tackler only ever in front (within 2.5 yards of the carrier's line) no move gets by him 0.33 of the time and the same rule gives a shift of about −0.53 (measured before the tackler's speed was set to the league's). The league's spread of angles was used because it is the league's.
+(Ratings: agility and elusiveness together for the juke and the spin, strength for the stiff-arm and the truck, jumping for the hurdle.)
 
-**The spread is kept** (same drill, as shipped; first try missed):
+**Against the anchors.** The sources count missed tackles forced a carry, about 0.15 for an average back and 0.31 to 0.34 for the best; a touch in the league draws about one free tackle try, so a try is close to a carry. In this open-field drill the average back makes the first man miss 0.20 of the time doing nothing and 0.28 to 0.36 with a move that suits him; **the league's best back (229 lb, agility and elusiveness 99) 0.35 doing nothing**, and 0.50 to 0.66 with a move. In league games, where most contact is not one on one in the open, 16% of free tries fail. The average is a little over the source and the best is on it doing nothing and over it with a move. Nothing was set to bring these closer.
 
-| | juke | spin | stiff-arm | truck | hurdle |
-| --- | --- | --- | --- | --- | --- |
-| 185 lb / 212 lb / 240 lb, the average back's ratings | 0.43 / 0.43 / 0.44 | 0.39 / 0.39 / 0.40 | 0.08 / 0.10 / 0.11 | 0.08 / 0.10 / 0.13 | 0.33 / 0.32 / 0.32 |
-| the rating that carries it at 50 / 70 / 85 / 99 | 0.20 / 0.37 / 0.46 / 0.55 | 0.13 / 0.29 / 0.43 / 0.52 | 0.08 / 0.11 / 0.15 / 0.20 | 0.09 / 0.11 / 0.15 / 0.21 | 0.17 / 0.26 / 0.34 / 0.39 |
-| the league's best back at it / the 10th of 64 / the median / the worst | 0.61 / 0.52 / 0.43 / 0.32 | 0.57 / 0.47 / 0.37 / 0.22 | 0.18 / 0.10 / 0.10 / 0.10 | not run (see below) | not run |
-
-(Ratings: agility and elusiveness together for the juke and the spin, strength for the stiff-arm and the truck, jumping for the hurdle.) **The best back's juke makes the first man miss 0.61 of the time against the average back's 0.43: 0.18 more, where the sources put the best 0.16 to 0.19 a carry above the average.** In ratio it is 1.4 times, where the sources say 2.1 to 2.3 times: the engine's floor (the tackle contest) is too high for the ratio to come out, and the rating weights were not widened to force it. The juke, the spin and the hurdle keep their spread. **The truck and the stiff-arm do not: at the floor, weight and strength move them by 0.05 to 0.12 where they moved them by 0.19 to 0.27 before the shift** (best back's stiff-arm 0.18 against a median of 0.10, and the 10th and the worst both at the floor). That is flattening, which the instruction said not to do, and it is the same cost as above. The best-back rows for the truck and the hurdle were cut off when the run was stopped for time.
+**The truck and the stiff-arm now go by the two bodies and strength**: nothing for the average back (212 lb, strength 62) against a 241 lb linebacker (0.05), 0.31 for him against a corner; 0.12 to 0.18 across 185 to 240 lb; 0.10 to 0.27 across strength; the best back 0.38. They are no longer flat, and they are low for an ordinary back. The stiff-arm is the weakest move in the engine for everyone but the strongest backs.
 
 ## The spin
 
-In football a spin is for a man who has squared up and committed, with contact made or about to be: the runner turns off the hit, back against the man's momentum. It is the move for when there is no time or room left for a cut.
+In football a spin is for a man who has squared up and committed, with contact made or about to be: the move for when there is no time or room left for a cut.
 
-- **What the engine gives it**: it is made at the hit (window 0 to 350 ms, where the juke's is 150 to 500), and with this switch on a juke needs its quarter second and a spin does not, and a man coming fast is easier to spin off (mechanism 3). In the forks, with contact under a tenth of a second away, a juke beats its man 1% of the time and a spin 16% (points against no move: −0.073 and −0.033), so the spin is now the better of the two when the man is seen late. It is still worth less than no move in every cell measured, so engine carriers spin about once a game (1.1). That is what the measure says, not a number set for it.
-- **What the engine has and its carriers ignore**: a carrier wrapped by one man can still spin, truck or stiff-arm at a quarter of the odds (`next.tk.grip.moves`). A person can; an engine-run carrier decides on a man once, before contact, and never fights a hold with a move. Not built here: it is a second decision with its own measure.
+- **What the engine gives it**: it is made at the hit (window 0 to 350 ms, where the juke's is 150 to 500), a juke needs its quarter second and a spin does not, and a man coming fast is easier to spin off (mechanism 3). In the drill it now beats a juke for the average back (0.35 against 0.28). In league forks it is worth less than no move on average (−0.047 points a decision) and engine carriers spin about once a game.
+- **What the engine has and its carriers ignore**: a carrier wrapped by one man can still spin, truck or stiff-arm at a quarter of the odds (`next.tk.grip.moves`). A person can; an engine-run carrier decides on a man once, before contact, and never fights a hold with a move. Not built here.
 
-## The table under it (`moves.ai.ev.contact`)
+## The table under it (`moves.ai.ev.contact`), and that it does not predict
 
-Twelve cells a kind, measured as the first table was (see [carrier_by_expected_points](carrier_by_expected_points.md)) with the switch on: two rounds to settle, then 120 games of league seed 4242 (23,295 decisions, 22,515 recovered). Checked on 120 games of another league (seed 2027) that the fit never saw: choosing by the table was predicted to be worth +0.0041 points a decision and measured **+0.0002 ± 0.0030**; on the 21% of decisions where it moves, predicted +0.020 and measured +0.001 ± 0.014. So under this switch the chooser's moves are, measured, worth nothing either way: it moves where the table says a move about breaks even, and it does. No move is the choice on 79% of decisions.
+Twelve cells a kind, measured as the first table was, with the switch on: rounds to settle, then 120 games of league seed 4242 (21,792 decisions, 20,436 recovered).
+
+One thing was added to the model: **what a held move costs depends on how often this man would have missed anyway** (`EvCell.miss`, `EvMeasured.perMiss`: the slope of a held move's cost on the tackler's own miss chance, measured within cells; 0.53 to 0.94 points per unit). The first table has neither field and is read as before. The slopes moved a good deal between rounds (the spin's from −0.07 to 0.79), so they are not well pinned.
+
+**Checked on 120 games of another league (seed 2027) that the fit never saw: choosing by the table was predicted to be worth +0.0048 points a decision and measured −0.0023 ± 0.0030; on the 24% of decisions where it moves, predicted +0.020 and measured −0.009 ± 0.013.** Both are a little over two standard errors apart. Before the held-cost term it was +0.0082 against +0.0005 ± 0.0032: the term did not close the gap. **The requirement that the chooser predict out of sample is not met.**
+
+What the forks say about why (20,436 decisions on league 4242):
+
+- **The carrier's odds are right.** Where he puts a juke at 0.30 to 0.45 it beats its man 29% of the time it is sent, a truck 30%, a hurdle 28%, a spin 32%.
+- **A move sent is worth less than no move on average, every kind**: juke −0.029, spin −0.048, stiff-arm −0.032, truck −0.039, hurdle −0.029 points a decision (± 0.006). Only at the top of the odds is it worth something: where the carrier's odds are 0.45 and over, hurdle +0.042, spin +0.034, truck +0.001, juke −0.012 (300 to 500 decisions each); stiff-arm +0.058 at 0.30 and over (102).
+- **The reason is in what no move does.** With no move the man the carrier decided on makes the tackle on only 43% of these snaps; on 51% he never gets a try (the carrier runs away from him and somebody else, or nobody, makes the play); his try fails on 6%. A move that is held gives that man the tackle 56 to 72% of the time, and costs 0.10 to 0.19 points even on the snaps where, left alone, he would never have got there. A move commits the carrier to this man. The table does not know whether this man was going to reach him: its cells are the carrier's weight, help behind the man, and square on or off his line.
+- So what it picks is where the cell's average says a move about breaks even, and picking the best of five noisy near-zero values reads high. A guess, not measured: a term for how likely this man is to reach him (time to contact is the strongest sign: he gets a try on 84% of snaps when contact is under 0.15 s away, 31% when it is over 0.7 s) is what the model lacks.
 
 ## What the league does (48 games, 32 teams, seed 7)
 
@@ -121,47 +172,55 @@ Twelve cells a kind, measured as the first table was (see [carrier_by_expected_p
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | everything off | 39.4 | 3.62 | 41.0 | 24.6 | 6.6 | 2.3 | 3.8 | 11.5 | 0.4 |
 | `moves.ai.ev` only | 51.9 | 4.47 | 77.1 | 113.7 | 61.5 | 0.3 | 39.7 | 9.3 | 2.9 |
-| `moves.contact` only | 35.0 | 3.41 | 30.4 | 4.5 | 1.5 | 0.6 | 0.4 | 1.8 | 0.1 |
-| both | 35.2 | 3.55 | 35.4 | 29.7 | 19.3 | 1.1 | 0.6 | 8.5 | 0.1 |
+| `moves.contact` only | 34.6 | 3.18 | 15.1 | 3.4 | 1.1 | 0.5 | 0.2 | 1.5 | 0.1 |
+| both | 33.9 | 3.18 | 18.3 | 28.2 | 4.4 | 1.1 | 1.0 | 7.8 | 13.9 |
 
-Per game, both teams. 35.4 broken tackles a game is 0.37 a touch, against real football's 14 a game: the moves are no longer what drives it (contact only, with 4.5 moves a game, still has 30.4).
+Per game, both teams. **Broken tackles: 15.1 and 18.3 a game against football's 14.**
 
-By weight, both on, per 100 touches: light backs (under 205 lb) juke 5.1, spin 2.3, truck 0.6 (3.30 yards a carry, 0.29 broken tackles a touch); middle juke 29.3, truck 9.9 (3.67, 0.36); heavy (230 and over) juke 11.5, truck 18.1 (2.52, 0.51). Hurdles by jumping third, per 100 touches: 0.1 / 0.1 / 0.3.
+**Yards a carry and points fall out of the real range once tackling is right: 3.18 yards a carry (football: about 4.3) and 34 points (about 45).** The broken tackles were carrying the running game. That points at blocking and run fits, which is a separate piece; nothing was done here to make it up.
 
-Contact only, the old chooser makes 4.5 moves a game where it made 24.6: its rule is "move when the odds are over a mark", and the odds are now under its mark nearly always. That chooser was not retuned.
+By weight, both on, per 100 touches: light backs (under 205 lb) hurdle 12.2, spin 1.7 (3.14 yards a carry, 0.15 broken tackles a touch); middle hurdle 19.0, truck 12.3, juke 2.6 (3.19, 0.18); heavy (230 and over) juke 17.5, truck 6.6, spin 3.4 (3.17, 0.27). Contact only: 0.11 / 0.16 / 0.24 broken tackles a touch.
+
+**Hurdles, both on, no rule: 13.9 a game, by jumping third 5.9 / 12.8 / 24.6 per 100 touches** (won 21 / 26 / 26%). The table rates the hurdle as the kind nearest to paying (where it is picked on the fitted league: predicted +0.016, measured +0.023), and the better jumpers use it four times as often. Fourteen hurdles a game is not football; it is what the points say under a table that does not yet predict (above), and it was not held down.
+
+Contact only, the old chooser makes 3.4 moves a game where it made 24.6: its rule is "move when the odds are over a mark", and the odds are now under its mark nearly always. It was not retuned; `moves.ai.ev` replaces it.
 
 ### The hurdle rule (24 games each, both on)
 
 | a hurdle is worth a point when | hurdles a game | by jumping third, per 100 touches (won) | points from the rule | points a game |
 | --- | --- | --- | --- | --- |
-| it is tried | 77.0 | 76.9 (16%) / 81.4 (17%) / 81.7 (23%) | 79.8 | 112.8 |
-| it beats its man | 63.8 | 55.9 (16%) / 70.5 (19%) / 73.6 (24%) | 17.8 | 52.1 |
-
-With no rule, 0.1 a game. The carriers hurdle because the points say to, more the better they jump.
+| it is tried | 76.5 | 78.4 (12%) / 80.4 (15%) / 81.7 (23%) | 79.0 | 108.8 |
+| it beats its man | 65.0 | 58.1 (15%) / 73.0 (17%) / 74.2 (23%) | 14.9 | 45.2 |
 
 ## What a person playing will feel (with the switch on)
 
-- **Timing matters more, and a late juke fails.** A juke pressed with the man already on him has made none of its hop and beats nobody; pressed a quarter second earlier it is worth what it was, less the calibration.
-- **Every move beats its man less often.** In the person-control test (ratings near neutral, cue followed): a truck beats its man 8% of the time (the test wants over 20%), a stick spin 18% (wants over 20%), a big back trucking a corner 56% (wants 65%). The truck is the one that will feel wrong: [truck](truck.md) says a neutral back beats a neutral safety about half the time, and with this on he does not.
-- **A move that fails gets him tackled.** The man who was not fooled has him; there is no second chance to slip that man.
+- **Tacklers miss far less.** A defender who catches the runner from behind gets him; a tackle run straight through him is not a clip. Running away from a faster man no longer works a third of the time.
+- **Every move beats its man less often, and by who the two men are.** A neutral back's moves start from how often that tackler misses him, not from 40 to 50%. In the person-control tests (ratings near neutral, cue followed): a truck beats its man 8% of the time (the test wants over 20%), a stick juke 15% (wants over 20%), a big back trucking a corner 55% (wants 65%). [truck](truck.md) says a neutral back beats a neutral safety about half the time; with this on he does not.
+- **Timing matters more, and a late juke fails.** Pressed with the man already on him it has made none of its hop.
+- **A move that fails gets him tackled** by that man; there is no second chance to slip him.
 - **A man beaten at speed stays beaten longer; one who had slowed down is back sooner.**
 
 ## What is left, not done
 
-- **The tackle contest itself.** With no move a tackler's try fails 27% of the time in league games (44% in the open-field drill) against 12 to 13% in football, and that is now nearly all of the 35 broken tackles a game. Corners miss 67% in the drill. Until this is brought down, moves cannot sit at the sourced 0.15 and be worth making. This is the next piece, and it is engine-wide (it moves every score).
-- **The truck and the stiff-arm** are under where football has them and nearly flat across bodies (above). They need their own measure: a collision drill with the league's own speeds and matchups, not the cut-off drill here. A guess, not measured: a shift of about −0.15 for them would put a truck near the no-move rate in league play.
-- **The old chooser** nearly stops moving with this on alone. It is replaced by `moves.ai.ev` in the same switch-on, so it was left.
+- **The chooser does not predict out of sample** (above). The missing term is whether this man will reach him.
+- **Yards a carry and points** are under football with tackling right: blocking and run fits.
+- **The tackle chance's ceiling** (0.97, reached from a tackling rating of about 60 against a neutral carrier): the rating does nothing above it in ordinary league play.
+- **Dives**: 6 a game, 64% fail (half only trip him). Not looked at.
+- **The old chooser** nearly stops moving with this on alone.
 - **A carrier in a hold never fights it with a move** (the spin section).
-- **A second move chained onto a first** drops the first man's pending time out (he is released at once). Rare; not measured.
+- **A second move chained onto a first** drops the first man's pending time out. Rare; not measured.
+- **The recording of tackle tries** was a scratch copy; nothing of it is in the repo. A harness like the drill's would make the table above repeatable.
 
 ## Unedited tests with both switches on (scratch copy)
 
-13 files, 145 tests: 138 pass, 7 fail, none edited.
+13 files, 145 tests: 136 pass, 9 fail, none edited. With the switches off, as shipped, the full suite passes.
 
-- `engine/test/boxScore.test.ts`: runs for a loss 16.75% (band: at most 16). Every other band is in (yards a carry 4.83, yards an attempt 7.20).
-- `engine/test/next_rf_fits.test.ts`, two: "linebackers never cross" (3 where it wants over 6) and "one safety fills" (the snap it looks for is not found). Both read a fixed seed's snaps, which play out differently.
-- `test/game/carrier_moves.test.ts`, three: gesture truck beats 7.8% (wants over 20%); juke 29 beats (wants over 30); stick spin 18.3% (wants over 20%).
-- `test/game/truck.test.ts`: a big back trucking a corner wins 56% (wants 65%).
-- `test/game/difficulty.test.ts` passes on this head. On an earlier head of this branch two of its cases failed, and the trace is: over 6 seeds of 300 snaps, neighbouring easy levels differ by 1.3 to 1.6 times the spread between seeds (run steps −2.04, −1.13, −0.58, −0.67 points with spreads 0.80, 0.48, 0.42, 0.30; one seed of six crosses), so a crossing on one seed is the sample, reshuffled by any change in how carriers play. Measured spread; that it is sampling and not a mechanism is an inference.
+- `engine/test/body.test.ts`, "the truck works better for the bigger man; a juke does not care": a juke now does care a little (0.057 where it wants exactly 0.05), because its odds start from the tackle between the two bodies. The test states the old design.
+- `engine/test/counterMatrix.test.ts`: the best play against `poach` is worth 0.391 points a snap (wants 0.4).
+- `engine/test/next/bc_stumble.test.ts`, two: "a snap where nothing glances or stumbles plays exactly as with it off" (the snap now plays differently) and "a tackle that glances always does" (it finds 0 glances where it wants over 2: its fixture's tackler runs straight at the carrier, which no longer clips).
+- `engine/test/next_rf_fits.test.ts`: "one safety fills" (the snap it looks for is not found).
+- `test/game/carrier_moves.test.ts`, three: gesture truck beats 7.8% (wants over 20%); juke 22 beats (wants over 30); stick juke 15% (wants over 20%).
+- `test/game/truck.test.ts`: a big back trucking a corner wins 55% (wants 65%).
+- `engine/test/boxScore.test.ts` and `test/game/difficulty.test.ts` pass. On an earlier head two difficulty cases failed; the trace: over 6 seeds of 300 snaps, neighbouring easy levels differ by 1.3 to 1.6 times the spread between seeds, so a crossing on one seed is the sample. Measured spread; that it is sampling and not a mechanism is an inference.
 
-The four person-control failures are the calibration, said plainly: these tests hold a person's moves at the old odds, and with this on the odds are lower. They are for the owner to re-set or not when the switch goes on; none was touched.
+These are for the owner to re-set or not when the switch goes on. None was touched.

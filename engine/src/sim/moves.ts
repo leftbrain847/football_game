@@ -11,7 +11,7 @@ import type { ActiveMove, CarrierMoves, MoveOutcome, PlayState, SimEvent, Stone 
 import { diskOf } from './state';
 import type { SteerCommand } from './steering';
 import { engagementOf, lineActive } from './trenches';
-import { carrierDown, tackleReach } from './yac';
+import { carrierDown, tackleChance, tackleReach } from './yac';
 import { canChain, chainOdds, chainSpec, holdMove, noteMove } from './next/bc_chain';
 import { reachFumble, reachOf, reachReady, startReach } from './next/bc_reach';
 import { stumbleFumbleFactor, stumbleOf, stumbleTackleFactor } from './next/bc_stumble';
@@ -143,7 +143,9 @@ export function moveChance(spec: MoveSpec, carrier: Stone, tackler: Stone, threa
   const r = config.ratings;
   const C = config.moves.contact, B = config.body.moves;
   const hits = kind === 'truck' || kind === 'stiffArm';
-  let p = spec.base + spec.headOn * threat.headOn;
+  // `moves.contact`: a move is his try at making this man miss, so it starts from how often this man misses him anyway
+  // (the tackle's own contest between the two, `tackleChance`), not from the move's own fixed `base`.
+  let p = (C.enabled && kind ? 1 - tackleChance(tackler, carrier, config) : spec.base) + spec.headOn * threat.headOn;
   // Contact moves: the heavier man wins more (`body.moves`: the two men's real weights against each other, not each
   // against his position's usual).
   if (hits) p += B[kind] * weightEdgeUnits(carrier, tackler, config);
@@ -151,7 +153,7 @@ export function moveChance(spec: MoveSpec, carrier: Stone, tackler: Stone, threa
     // Each man's speed at the other (`moves.contact`): a collision is won by the carrier's and lost by the tackler's;
     // a man got around at speed could not change direction.
     const his = into(tackler, carrier, config);
-    p += C.baseShift + B.momentum * (hits ? into(carrier, tackler, config) - his : his);
+    p += B.momentum * (hits ? into(carrier, tackler, config) - his : his);
   } else {
     // A carrier at speed hits harder; a man closing fast is a little harder to beat.
     p += spec.perClosingYdsPerS * Math.max(0, threat.closingYdsPerS) + (hits ? B.momentum * speedShare(carrier, config) : 0);

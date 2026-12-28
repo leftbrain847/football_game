@@ -1,5 +1,5 @@
 /**
- * The one-on-one drill behind the moves' calibration (move_drill_measure.ts, engine `moves.contact.baseShift`). The
+ * The one-on-one drill (move_drill_measure.ts), the instrument for the engine's `moves.contact`. The
  * method, not the numbers: a try is the same try every time, it is scored once, and the man the drill reads off the
  * league is the league's. `LONG=1 REPORT=1` prints the drill's table for the shipped config (minutes).
  */

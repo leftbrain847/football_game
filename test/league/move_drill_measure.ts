@@ -1,6 +1,6 @@
 /**
- * The one-on-one drill behind the moves' calibration (engine `moves.contact.baseShift`,
- * docs/decisions/move_contact_physics.md): one carrier, one tackler, nobody else. The carrier is an engine-run back
+ * The one-on-one drill, the instrument for the engine's `moves.contact` (docs/decisions/move_contact_physics.md;
+ * nothing is tuned to it): one carrier, one tackler, nobody else. The carrier is an engine-run back
  * at speed; the tackler stands a few yards ahead, a little off his line, closing; where and how fast is drawn from the
  * trial's own number (no clock, no `Math.random`). The carrier is made to use one kind of move (sent as the league's
  * carriers send it: his own timing, his own side) or none, under the league's engine settings, and the try is scored
@@ -8,9 +8,9 @@
  *
  * `leagueMen` reads the men it is run with off a generated league: the average starting back, each position's average
  * starting defender, and the backs themselves. Nothing here is a pin: run it (`LONG=1 REPORT=1`,
- * move_ev_measure.test.ts) whenever a move's odds change.
+ * move_ev_measure.test.ts) whenever a tackle's or a move's odds change.
  */
-import { AI_MOVE_KINDS, createPlay, DEFAULT_GAME_CONFIG, deepMerge, diskOf, resolveConfig, step, type AiMoveKind, type DeepPartial, type DiskRole, type GameConfig, type PlayState, type Ratings, type ResolvedConfig, type Stone } from '../../engine/src';
+import { AI_MOVE_KINDS, createPlay, DEFAULT_GAME_CONFIG, deepMerge, diskOf, diskParams, resolveConfig, step, type AiMoveKind, type DeepPartial, type DiskRole, type GameConfig, type PlayState, type Ratings, type ResolvedConfig, type Stone } from '../../engine/src';
 import { generateFranchise } from '../../src/franchise';
 import { DEFAULT_LEAGUE_SIM_CONFIG } from '../../src/league';
 
@@ -71,15 +71,17 @@ function draws(trial: number): [number, number, number, number] {
 }
 
 /**
- * How the drill sets the two men: the tackler `distYds` away (from, to), up to `angleDeg` off the carrier's heading on
+ * How the drill sets the two men: the tackler `distYds` away (from, to: where the league's carriers decide, with
+ * contact 0.38 s away in the middle and 0.76 s at the high tenth; further off the carrier has time to run away from him
+ * and the try becomes a tail chase), up to `angleDeg` off the carrier's heading on
  * either side, the draw raised to `anglePower`: square on (cosine 0.95 or more), near it (0.75 or more), off his line
  * (0.5 or more) and from the side come out 30 / 30 / 23 / 17 in a hundred, where the league's own decisions on a man
  * not behind the carrier are 26 / 34 / 22 / 17 (40 forked games). The 13 in a hundred made on a man running him down
  * from behind are left out: a man set behind a back at speed mostly never reaches him. The tackler comes at this
- * share of his speed (from, to: in those decisions a tackler carries 0.12 of his top speed at the carrier at the low
+ * share of his speed at the start (from, to: in those decisions a tackler carries 0.12 of his top speed at the carrier at the low
  * tenth, 0.47 at the middle, 0.92 at the high tenth); the carrier runs at `carrierYdsPerS` (their middle: 7.5).
  */
-export const DRILL = { distYds: [6, 10], angleDeg: 75, anglePower: 1.2, tacklerSpeed: [0.05, 0.95], carrierYdsPerS: 7.5, ticks: 500 } as const;
+export const DRILL = { distYds: [2.5, 6], angleDeg: 75, anglePower: 1.2, tacklerSpeed: [0.05, 0.95], carrierYdsPerS: 7.5, ticks: 500 } as const;
 
 /** One try: what happened between the carrier and the one man. */
 export interface Try {
@@ -110,9 +112,10 @@ export function setUp(play: ResolvedConfig, carrier: Man, tackler: Man, trial: n
   const body = (m: Man): Stone['body'] => ({ heightIn: m.heightIn, weightLb: m.weightLb });
   // He comes at the carrier at a share of his own top speed.
   const top = play.disks.roles[tackler.role].maxSpeed * (DRILL.tacklerSpeed[0] + (DRILL.tacklerSpeed[1] - DRILL.tacklerSpeed[0]) * u3);
-  // He runs to cut the carrier off: at the spot on the carrier's line the two would reach together; if he is too slow
-  // for there to be one, straight at him.
-  const ratio = top / DRILL.carrierYdsPerS, qa = 1 - ratio * ratio, qb = -2 * ahead, qc = dist * dist;
+  // He runs to cut the carrier off: at the spot on the carrier's line the two would reach together, each at his own
+  // top speed (both are at it within a few yards); if he is too slow for there to be one, straight at him.
+  const topOf = (m: Man, like: Stone): number => diskParams(play, { ...like, role: m.role, body: body(m), ratings: m.ratings }).maxSpeed;
+  const ratio = topOf(tackler, s.disks.find((d) => d.id === him)!) / topOf(carrier, c), qa = 1 - ratio * ratio, qb = -2 * ahead, qc = dist * dist;
   const disc = qb * qb - 4 * qa * qc;
   const meet = Math.abs(qa) < 1e-9 ? qc / (2 * ahead) : disc >= 0 ? (-qb - Math.sqrt(disc)) / (2 * qa) : -1;
   const to = meet > 0 ? { x: -across, y: meet - ahead } : { x: -across, y: -ahead };

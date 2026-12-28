@@ -3,11 +3,12 @@
  * only, no counts. Off, nothing is recorded and nothing changes. On: the man a held move was made on goes with a
  * juke's hop and his tackle holds while the carrier is exposed; a juke is worth the share of its hop made when the man
  * arrives; each man's speed at the other counts for the man it belongs to; a beaten man is out from when it happens,
- * for as long as his own legs take; and one shift of every kind's base, set in a drill, is read.
+ * for as long as his own legs take; a move starts from how often this man misses him anyway; and in the tackle
+ * itself a man who has run the carrier down has him, and a clip reads where the man's run takes him.
  */
 import { describe, expect, it } from 'vitest';
 import {
-  AI_MOVE_KINDS, beatenMs, createPlay, DEFAULT_GAME_CONFIG, deepMerge, diskParams, evMeasured, heldManHas, hopShare, into, moveChance, moveEstimates, planShare, resolveConfig, step, threatOf, timingShare,
+  AI_MOVE_KINDS, approachFactor, beatenMs, createPlay, DEFAULT_GAME_CONFIG, deepMerge, diskParams, evMeasured, heldCost, heldManHas, hopShare, into, moveChance, moveEstimates, passYds, planShare, pullingAway, resolveConfig, step, tackleChance, threatOf, timingShare,
   type DeepPartial, type GameConfig, type MoveKind, type PlayState, type Ratings, type ResolvedConfig, type SimEvent, type Stone,
 } from '../src';
 
@@ -202,20 +203,79 @@ describe('a move at contact', () => {
     for (const k of AI_MOVE_KINDS) expect(moveChance(M[k], c, fast, threat, off, k)).toBe(moveChance(M[k], c, still, threat, off, k));
   });
 
-  it('the calibration is one shift of every kind\'s base, read only while it is on', () => {
+  it('a move starts from how often this man misses him anyway, not from its own base', () => {
     const open = Object.fromEntries(AI_MOVE_KINDS.map((k) => [k, { minChance: -1, maxChance: 2 }]));
-    const wide: DeepPartial<GameConfig> = { moves: { contact: { baseShift: -0.2 }, moves: open } };
-    const plain: DeepPartial<GameConfig> = { moves: { contact: { baseShift: 0 }, moves: open } };
     const s = oneOnOne(configOf(true), 1);
     const c = s.disks.find((d) => d.id === s.yac!.carrierId)!, t = s.disks.find((d) => d.id === 'd8')!;
+    const poor: Stone = { ...t, ratings: { ...t.ratings, tackling: 20 } as Ratings };
     const threat = { headOn: 1, closingYdsPerS: 12 };
+    const higher = (k: MoveKind): DeepPartial<GameConfig> => ({ moves: { moves: { ...open, [k]: { minChance: -1, maxChance: 2, base: 0.9 } } } });
     for (const k of AI_MOVE_KINDS) {
-      const A = configOf(true, wide), B = configOf(true, plain), a = configOf(false, wide), b = configOf(false, plain);
-      const moved = moveChance(A.moves.moves[k], c, t, threat, A, k) - moveChance(B.moves.moves[k], c, t, threat, B, k);
+      const on = configOf(true, { moves: { moves: open } }), off = configOf(false, { moves: { moves: open } });
+      const spec = on.moves.moves[k], own = spec.tackler.tackling ?? 0;
+      // On: a poorer tackler misses more with no move, and the move is worth that much more (on top of the move's own tackling term).
+      const moved = moveChance(spec, c, poor, threat, on, k) - moveChance(spec, c, t, threat, on, k);
+      const contest = tackleChance(t, c, on) - tackleChance(poor, c, on);
+      expect(contest).toBeGreaterThan(0);
       // The hurdle's chance is scaled by the two men's sizes afterwards (`next.bz`).
-      if (k === 'hurdle') expect(moved).toBeLessThan(0);
-      else expect(moved).toBeCloseTo(-0.2, 9);
-      expect(moveChance(a.moves.moves[k], c, t, threat, a, k)).toBe(moveChance(b.moves.moves[k], c, t, threat, b, k));
+      if (k === 'hurdle') expect(moved).toBeGreaterThan(0);
+      else expect(moved).toBeCloseTo(contest + own * (79 / 50), 9);
+      // On, the move's own base is not read; off, it is.
+      const hiOn = configOf(true, higher(k)), hiOff = configOf(false, higher(k));
+      expect(moveChance(hiOn.moves.moves[k], c, t, threat, hiOn, k)).toBe(moveChance(spec, c, t, threat, on, k));
+      expect(moveChance(hiOff.moves.moves[k], c, t, threat, hiOff, k)).not.toBe(moveChance(off.moves.moves[k], c, t, threat, off, k));
+    }
+  });
+
+  it('a man who has run him down has him: from behind costs a tackle only by as much as the carrier is getting away', () => {
+    const on = configOf(true), off = configOf(false);
+    const s = oneOnOne(on, 1);
+    const c0 = s.disks.find((d) => d.id === s.yac!.carrierId)!, t0 = s.disks.find((d) => d.id === 'd8')!;
+    const c: Stone = { ...c0, pos: { x: 26, y: 30 }, vel: { x: 0, y: 8 } };
+    const behind = (vy: number): Stone => ({ ...t0, pos: { x: 26, y: 29 }, vel: { x: 0, y: vy } });
+    // Gaining on him, or keeping up: nothing lost. Standing as he runs off: all of it. Half his speed: half.
+    expect(pullingAway(behind(9), c)).toBe(0);
+    expect(pullingAway(behind(8), c)).toBe(0);
+    expect(pullingAway(behind(0), c)).toBe(1);
+    expect(pullingAway(behind(4), c)).toBeCloseTo(0.5, 9);
+    expect(approachFactor(behind(9), c, on)).toBe(1);
+    expect(approachFactor(behind(0), c, on)).toBeCloseTo(on.yac.tackle.fromBehindFactor, 9);
+    expect(approachFactor(behind(4), c, on)).toBeCloseTo(1 - (1 - on.yac.tackle.fromBehindFactor) / 2, 9);
+    // Off: by the angle alone, whoever is gaining.
+    expect(approachFactor(behind(9), c, off)).toBeCloseTo(off.yac.tackle.fromBehindFactor, 9);
+    // A man in front of him: never.
+    expect(pullingAway({ ...t0, pos: { x: 26, y: 32 }, vel: { x: 0, y: 0 } }, c)).toBe(0);
+  });
+
+  it('where his run takes him: a man running through the carrier passes at nothing, one he slips past at where he is', () => {
+    const s = oneOnOne(configOf(true), 1);
+    const c0 = s.disks.find((d) => d.id === s.yac!.carrierId)!, t0 = s.disks.find((d) => d.id === 'd8')!;
+    const c: Stone = { ...c0, pos: { x: 26, y: 30 }, vel: { x: 0, y: 8 } };
+    // Dead on: his line goes through him.
+    expect(passYds({ ...t0, pos: { x: 26, y: 31.5 }, vel: { x: 0, y: -5 } }, c)).toBeCloseTo(0, 9);
+    // Beside him and both running the same way at the same speed: never closer than now.
+    expect(passYds({ ...t0, pos: { x: 27.5, y: 30 }, vel: { x: 0, y: 8 } }, c)).toBeCloseTo(1.5, 9);
+    // The carrier going by a standing man a yard and a half to the side: he passes at a yard and a half.
+    expect(passYds({ ...t0, pos: { x: 27.5, y: 31 }, vel: { x: 0, y: 0 } }, c)).toBeCloseTo(1.5, 9);
+    // Already past him: where he is now.
+    expect(passYds({ ...t0, pos: { x: 27.5, y: 29 }, vel: { x: 0, y: 0 } }, c)).toBeCloseTo(Math.hypot(1.5, 1), 9);
+  });
+
+  it('the chooser counts that a held move costs more against a man who would have missed anyway, only where the table says so', () => {
+    const V = { sent: 0.6, hit: 0.5, gain: 0.3, held: 0.1, miss: 0.1 };
+    expect(heldCost(V, 0.5, 0.1)).toBeCloseTo(0.1, 9);
+    expect(heldCost(V, 0.5, 0.3)).toBeCloseTo(0.2, 9);
+    // No slope, or a cell with no miss chance measured: the cell's cost for everyone.
+    expect(heldCost(V, undefined, 0.3)).toBe(0.1);
+    expect(heldCost({ sent: 0.6, hit: 0.5, gain: 0.3, held: 0.1 }, 0.5, 0.3)).toBe(0.1);
+    // The first table (switch off) has neither; the second has both.
+    const E = DEFAULT_GAME_CONFIG.moves.ai.ev;
+    expect(evMeasured(configOf(false)).perMiss).toBeUndefined();
+    expect(evMeasured(configOf(true)).perMiss).toBeDefined();
+    for (const k of AI_MOVE_KINDS) {
+      expect(E.value[k].every((c) => c.miss === undefined)).toBe(true);
+      expect(E.contact.perMiss?.[k]).toBeTypeOf('number');
+      expect(E.contact.value[k].every((c) => typeof c.miss === 'number')).toBe(true);
     }
   });
 
