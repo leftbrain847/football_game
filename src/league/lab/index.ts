@@ -17,7 +17,10 @@ import {
   callDefense,
   deepMerge,
   defenseLayer,
+  houseRuling,
+  playFacts,
   resolveConfig,
+  ruledEvents,
   runPlay,
   startSeries,
   type DeepPartial,
@@ -43,6 +46,12 @@ export * from './config';
 /** `[snaps, summed EPA, successes, summed yards]`. */
 export type LabLine = [number, number, number, number];
 
+/**
+ * The forward passes of the base snaps (average teams), counted after the league's rules ruled on each snap, as a
+ * league game's box score counts them (`houseRuling`, `ruledEvents`): `[thrown, completed, yards on the completed]`.
+ */
+export type LabPasses = [number, number, number];
+
 export interface LabGroupValue {
   /** EPA a snap with this group strong, and weak (the offense's EPA either way). */
   strong: number;
@@ -59,6 +68,8 @@ export interface LabResult {
   /** Per play type, and per play (`<play id>`), average teams. */
   byType: Partial<Record<LabPlayType, LabLine>>;
   byPlay: Record<string, LabLine>;
+  /** Forward passes thrown and completed (absent in a lab kept from before it was counted). A tally: nothing reads it to decide anything. */
+  passes?: LabPasses;
   /** Per position group (`LAB_GROUPS` ids). */
   groups: Record<string, LabGroupValue>;
 }
@@ -89,8 +100,11 @@ export function labLineup(teamId: string, cfg: LabConfig = DEFAULT_LAB_CONFIG, g
 const emptyLine = (): LabLine => [0, 0, 0, 0];
 const addLine = (l: LabLine, epa: number, ok: boolean, yards: number): void => { l[0]++; l[1] += epa; l[2] += ok ? 1 : 0; l[3] += yards; };
 
+/** What the base part counts: the lines by play type and play, and its forward passes. */
+export interface LabLines { byType: LabResult['byType']; byPlay: Record<string, LabLine>; passes?: LabPasses }
+
 /** One variant: every lab snap, the offense's EPA each (same seeds in every variant), plus the lines for the base. */
-function playVariant(base: GameConfig, cfg: LabConfig, off: TeamLineup, def: TeamLineup, lines?: { byType: LabResult['byType']; byPlay: Record<string, LabLine> }): number[] {
+function playVariant(base: GameConfig, cfg: LabConfig, off: TeamLineup, def: TeamLineup, lines?: LabLines): number[] {
   const len = base.sport.field.lengthYds, width = base.sport.field.widthYds, downs = base.sport.series.downsPerSeries;
   const tdPoints = base.sport.scoring[base.sport.outcomeMapping.receiverWinsInGoal] ?? 0, safety = base.sport.series.safetyPoints;
   const out: number[] = [];
@@ -125,6 +139,12 @@ function playVariant(base: GameConfig, cfg: LabConfig, off: TeamLineup, def: Tea
       const ok = succeeded(down, distance, last.yards, last.outcome, DEFAULT_LEAGUE_SIM_CONFIG.game.success);
       addLine((lines.byType[lp.type] ??= emptyLine()), epa, ok, last.yards);
       addLine((lines.byPlay[playId] ??= emptyLine()), epa, ok, last.yards);
+      const all = [...events, ...r.state.events];
+      if (lines.passes && playFacts(r.state, pc, all).forwardPass) {
+        lines.passes[0]++;
+        // A catch that still stands after the rules ruled (a pass ruled incomplete keeps its throw and nothing after).
+        if (ruledEvents(all, houseRuling(after.last, pc)).some((e) => e.type === 'catch')) { lines.passes[1]++; lines.passes[2] += last.yards; }
+      }
     }
   }
   return out;
@@ -140,7 +160,7 @@ export const labBase = (rules: DeepPartial<GameConfig> = {}): GameConfig => leag
 export type LabPart = { kind: 'base' } | { kind: 'group'; group: string; sign: 1 | -1 };
 
 /** What a part played: the offense's EPA each snap, and (the base) the lines by play type and play. */
-export interface LabPartResult { part: LabPart; epas: number[]; lines?: { byType: LabResult['byType']; byPlay: Record<string, LabLine> } }
+export interface LabPartResult { part: LabPart; epas: number[]; lines?: LabLines }
 
 /** Every part of a lab, in order: the base, then each group strong and weak. */
 export function labParts(groups: readonly LabGroup[] = LAB_GROUPS): LabPart[] {
@@ -151,7 +171,7 @@ export function labParts(groups: readonly LabGroup[] = LAB_GROUPS): LabPart[] {
 export function runLabPart(rules: DeepPartial<GameConfig>, part: LabPart, cfg: LabConfig = DEFAULT_LAB_CONFIG): LabPartResult {
   const base = labBase(rules), avgOff = labLineup('lab-o', cfg), avgDef = labLineup('lab-d', cfg);
   if (part.kind === 'base') {
-    const lines = { byType: {} as LabResult['byType'], byPlay: {} as Record<string, LabLine> };
+    const lines: LabLines = { byType: {}, byPlay: {}, passes: [0, 0, 0] };
     return { part, epas: playVariant(base, cfg, avgOff, avgDef, lines), lines };
   }
   const g = LAB_GROUPS.find((x) => x.id === part.group);
@@ -168,6 +188,7 @@ export function foldLab(results: readonly LabPartResult[]): LabResult {
   const out: LabResult = { snaps: b.epas.length, epa: r3(mean(b.epas)), success: r3(all[0] ? all[2] / all[0] : 0), byType: {}, byPlay: {}, groups: {} };
   for (const t of LAB_PLAY_TYPES) { const l = b.lines.byType[t]; if (l) out.byType[t] = [l[0], r3(l[1]), l[2], Math.round(l[3])]; }
   for (const k of Object.keys(b.lines.byPlay).sort()) { const l = b.lines.byPlay[k]!; out.byPlay[k] = [l[0], r3(l[1]), l[2], Math.round(l[3])]; }
+  if (b.lines.passes) out.passes = [b.lines.passes[0], b.lines.passes[1], Math.round(b.lines.passes[2])];
   for (const g of LAB_GROUPS) {
     const at = (sign: number): LabPartResult | undefined => results.find((r) => r.part.kind === 'group' && r.part.group === g.id && r.part.sign === sign);
     const s = at(1), w = at(-1);
