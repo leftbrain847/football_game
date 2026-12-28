@@ -52,7 +52,7 @@ function measure(seeds: number) {
 
 describe('double teams', () => {
   it('the second man in a block keeps his side, and linemen do not jerk side to side', { timeout: 120_000 }, () => {
-    const m = measure(12);
+    const m = measure(20);
     expect(m.doubles).toBeGreaterThan(50);
     // He moves across the block at about the slide's pace, plus a little shoving from other bodies (before: about
     // 1.45 yd a tick, every tick).

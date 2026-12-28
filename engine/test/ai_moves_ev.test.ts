@@ -21,8 +21,10 @@ type Table = Record<AiMoveKind, EvCell[]>;
 const ROW: EvCell = { sent: 0.6, hit: 0.6, gain: 0.3, held: 0.3 };
 const tableOf = (rows: Partial<Record<AiMoveKind, Partial<EvCell>>> = {}, cells: (k: AiMoveKind, cell: number, row: EvCell) => EvCell = (_k, _c, row) => row): Table =>
   Object.fromEntries(AI_MOVE_KINDS.map((k) => [k, Array.from({ length: EV_CELLS }, (_, c) => cells(k, c, { ...ROW, ...rows[k] }))])) as Table;
+/** This file is the chooser on its own first table (`moves.ai.ev.value`), under the moves it was measured with; at contact it is test/league/moves_on.test.ts and moveContact.test.ts. */
+const PLAIN = deepMerge(DEFAULT_GAME_CONFIG, { moves: { contact: { enabled: false } }, run: { bodies: { enabled: false } } });
 const configOf = (rules: CustomRule[] = [], ev = true, layer: DeepPartial<GameConfig> = {}, table: Table = tableOf()): ResolvedConfig => {
-  const base = deepMerge(deepMerge(DEFAULT_GAME_CONFIG, { moves: { ai: { ev: { enabled: ev } } }, customRules: { list: rules } }), layer);
+  const base = deepMerge(deepMerge(PLAIN, { moves: { ai: { ev: { enabled: ev } } }, customRules: { list: rules } }), layer);
   return resolveConfig({ ...base, moves: { ...base.moves, ai: { ...base.moves.ai, ev: { ...base.moves.ai.ev, value: table } } } });
 };
 /** Every kind but `only` costs far more held than it can win: he never takes it. */
@@ -438,7 +440,7 @@ describe('switched off, and replays', () => {
 
 describe('the switch changes the choice and nothing else', () => {
   it('on, the resolved config is the off config but for the flag: no move\'s odds, no tackle, no spot', () => {
-    const on = resolveConfig(deepMerge(DEFAULT_GAME_CONFIG, { moves: { ai: { ev: { enabled: true } } } })), off = resolveConfig(DEFAULT_GAME_CONFIG);
+    const set = (enabled: boolean): ResolvedConfig => resolveConfig(deepMerge(DEFAULT_GAME_CONFIG, { moves: { ai: { ev: { enabled } } } })), on = set(true), off = set(false);
     expect({ ...on, moves: { ...on.moves, ai: { ...on.moves.ai, ev: { ...on.moves.ai.ev, enabled: false } } } }).toEqual(off);
     expect(on.moves.moves).toEqual(off.moves.moves);
     expect(on.yac).toEqual(off.yac);

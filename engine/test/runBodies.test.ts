@@ -5,7 +5,9 @@
 import { describe, expect, it } from 'vitest';
 import { createPlay, DEFAULT_GAME_CONFIG, deepMerge, diskParams, engagementDiff, resolveConfig, returnSetup, screened, step, tackleReach, type Body, type DeepPartial, type GameConfig, type PlayState, type Ratings, type ResolvedConfig, type Stone } from '../src';
 
-const configOf = (layer: DeepPartial<GameConfig> = {}): ResolvedConfig => resolveConfig(deepMerge(DEFAULT_GAME_CONFIG, layer));
+/** The three switches off, whatever ships: each test turns on what it is about. */
+const OFF = deepMerge(DEFAULT_GAME_CONFIG, { run: { bodies: { enabled: false } }, moves: { contact: { enabled: false }, ai: { ev: { enabled: false } } } } as DeepPartial<GameConfig>);
+const configOf = (layer: DeepPartial<GameConfig> = {}): ResolvedConfig => resolveConfig(deepMerge(OFF, layer));
 const BODIES: DeepPartial<GameConfig> = { run: { bodies: { enabled: true } } };
 const CONTACT: DeepPartial<GameConfig> = { moves: { contact: { enabled: true } } };
 const man = (id: string, role: Stone['role'], body?: Body, ratings: Partial<Ratings> = {}): Stone =>
@@ -164,7 +166,7 @@ describe('kick returns run on everyone\'s own legs', () => {
   const KI = { next: { ki: { enabled: true } } } as DeepPartial<GameConfig>;
   const spec = (kind: 'punt' | 'kickoff', seed: number) => ({ seed, kind, catchYardsToGoal: kind === 'punt' ? 75 : 98, catchX: 26, grossYds: kind === 'punt' ? 46 : 63 });
   const resolved = (kind: 'punt' | 'kickoff', on: boolean, seed = 3) => {
-    const base = deepMerge(DEFAULT_GAME_CONFIG, on ? deepMerge(KI, BODIES) : KI);
+    const base = deepMerge(OFF, on ? deepMerge(KI, BODIES) : KI);
     const set = returnSetup(spec(kind, seed), resolveConfig(base))!;
     return { set, cfg: resolveConfig(base, set.layer) };
   };

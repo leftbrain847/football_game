@@ -111,10 +111,12 @@ describe('on', () => {
     expect(after).toBeLessThan(before / 2);
   });
 
-  it('linebackers never cross: left to right they have gaps left to right', () => {
+  it('linebackers never cross while there are gaps to hold: left to right they have gaps left to right', () => {
     for (const id of RUNS) for (let seed = 1; seed <= 3; seed++) for (const s of ticks(on, id, seed)) {
       // On the tick they sort it out.
       if (s.line?.rf?.sortAtMs !== s.timeMs + on.next.rf.sort.everyMs) continue;
+      // Once the ball is through there are no gaps left to hold: they chase.
+      if (s.yac && man(s, s.yac.carrierId).pos.y > s.losY + on.next.rf.post.untilYds) continue;
       const g = Object.entries(s.line.rf.support).sort((a, b) => man(s, a[0]).pos.x - man(s, b[0]).pos.x).map(([, x]) => x);
       // Bodies are pushed apart after the sort, so two men shoulder to shoulder may have swapped by a hair.
       for (let i = 1; i < g.length; i++) expect(g[i]!).toBeGreaterThan(g[i - 1]!);
@@ -133,11 +135,16 @@ describe('on', () => {
 
   it('one safety fills and one stays over the top until the ball is through', () => {
     const cfg = with_({ defense: { coverage: 'quarters' } });
-    const all = ticks(cfg, 'insideZone', 2), rf = all[3]!.line!.rf!;
-    expect(rf.post).not.toBeNull();
-    expect(rf.safeties).not.toContain(rf.post);
-    expect(rf.spill).toBe(true);
-    const s = all.find((x) => x.yac && x.timeMs > rf.readAt[rf.post!]! && man(x, x.yac.carrierId).pos.y < x.losY + cfg.next.rf.post.untilYds);
+    // The first snap on which he has read the run while the ball is still in front of him.
+    let s: PlayState | undefined, rf!: NonNullable<NonNullable<PlayState['line']>['rf']>;
+    for (let seed = 2; seed <= 12 && !s; seed++) {
+      const all = ticks(cfg, 'insideZone', seed);
+      rf = all[3]!.line!.rf!;
+      expect(rf.post).not.toBeNull();
+      expect(rf.safeties).not.toContain(rf.post);
+      expect(rf.spill).toBe(true);
+      s = all.find((x) => x.yac && x.timeMs > rf.readAt[rf.post!]! && man(x, x.yac.carrierId).pos.y < x.losY + cfg.next.rf.post.untilYds);
+    }
     expect(s).toBeDefined();
     const cmd = rfCommand(s!, man(s!, rf.post!), cfg);
     expect(cmd?.type === 'seek' && cmd.point.y).toBeGreaterThanOrEqual(s!.losY + cfg.next.rf.post.overYds);

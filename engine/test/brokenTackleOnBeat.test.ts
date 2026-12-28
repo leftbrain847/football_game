@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { playFacts, step, type DeepPartial, type GameConfig, type MoveKind, type PlayState, type PlayerInput, type ResolvedConfig, type Stone } from '../src';
+import { diskParams, playFacts, step, type DeepPartial, type GameConfig, type MoveKind, type PlayState, type PlayerInput, type ResolvedConfig, type Stone } from '../src';
 import { disk, feed, fullConfig, play, SETUP } from './helpers';
 
 const CARRIER = 'o5';
@@ -13,14 +13,14 @@ function handedOff(cfg: ResolvedConfig): PlayState {
   return s;
 }
 
-/** The back running straight upfield at 7 yd/s, one tackler `gapYds` dead ahead; everyone else out of the way. */
+/** The back running straight upfield at 7 yd/s, one tackler `gapYds` dead ahead coming at full speed (a hurdle is for a man coming in); everyone else out of the way. */
 function oneOnOne(cfg: ResolvedConfig, gapYds: number): PlayState {
   const s = handedOff(cfg);
   const c = disk(s, CARRIER);
   const at = { x: 26, y: c.pos.y };
   const disks = s.disks.map((d): Stone => {
     if (d.id === CARRIER) return { ...d, pos: at, vel: { x: 0, y: 7 }, facing: Math.PI / 2, block: null };
-    if (d.id === TACKLER) return { ...d, pos: { x: at.x, y: at.y + gapYds }, vel: { x: 0, y: -5 }, block: null, stunUntilMs: null };
+    if (d.id === TACKLER) return { ...d, pos: { x: at.x, y: at.y + gapYds }, vel: { x: 0, y: -diskParams(cfg, d).maxSpeed }, block: null, stunUntilMs: null };
     return { ...d, pos: { x: d.side === 'defense' ? 2 : 50, y: at.y - 15 }, vel: { x: 0, y: 0 }, path: null, block: null };
   });
   return { ...s, disks, line: null };
@@ -35,7 +35,7 @@ describe('a move that beats its tackler also reports a broken tackle', () => {
   for (const kind of ['hurdle', 'juke'] as const) {
     it(`a winning ${kind} emits the move (beat) and one brokenTackle for that defender, in the same tick`, () => {
       const cfg = sure(kind);
-      const after = step(oneOnOne(cfg, 4), [move(kind, 1)], cfg);
+      const after = step(oneOnOne(cfg, kind === 'juke' ? 5 : 4), [move(kind, 1)], cfg);
       const moves = after.events.filter((e) => e.type === 'move');
       expect(moves[0]).toMatchObject({ move: kind, outcome: 'beat', defenderId: TACKLER });
       const broke = after.events.filter((e) => e.type === 'brokenTackle' && e.defenderId === TACKLER);

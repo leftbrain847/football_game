@@ -3,10 +3,12 @@
  * away makes the try no good, `touchdown` makes it good, points outcomes add on top; no rule, the try as played.
  */
 import { describe, expect, it } from 'vitest';
-import { applyTwoPoint, deepMerge, DEFAULT_GAME_CONFIG, houseRuling, resolveConfig, runPlay, startSeries, twoPointSetup, type CustomRule, type DriveState, type GameConfig } from '../src';
+import { applyTwoPoint, deepMerge, DEFAULT_GAME_CONFIG, houseRuling, NEXT_ALL_ON, resolveConfig, runPlay, startSeries, twoPointSetup, type CustomRule, type DriveState, type GameConfig } from '../src';
 
-const withRule = (rule: CustomRule) => resolveConfig(deepMerge(DEFAULT_GAME_CONFIG, { customRules: { list: [rule] } } as Partial<GameConfig> as GameConfig));
-const plain = resolveConfig(DEFAULT_GAME_CONFIG);
+// With every feature on, as games are played (the bare engine scores on about one try in twenty).
+const PLAYED = deepMerge(DEFAULT_GAME_CONFIG, NEXT_ALL_ON);
+const withRule = (rule: CustomRule) => resolveConfig(deepMerge(PLAYED, { customRules: { list: [rule] } } as Partial<GameConfig> as GameConfig));
+const plain = resolveConfig(PLAYED);
 // After a touchdown by team 0: team 1 receives; the try is team 0's snap from the 2.
 const after = { ...startSeries(plain), score: [6, 0] as [number, number], drive: { ...startSeries(plain).drive, offense: 1 as const } };
 

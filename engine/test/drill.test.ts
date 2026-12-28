@@ -89,7 +89,7 @@ describe('drill rows', () => {
   it('beatenGiveUp: a man beaten by a move stops, stays beaten until he is lined up again, and never comes back', () => {
     const cfg = drillConfig({ drill: { enabled: true, beatenGiveUp: true, wholeDefense: true, dropBehindYds: 1, recycleBehindYds: 12 } });
     let beats = 0, recycled = 0;
-    for (let seed = 1; seed <= 40; seed++) {
+    for (let seed = 1; seed <= 80; seed++) {
       let s = snapped(cfg, seed);
       const done = new Set<string>();
       for (let i = 0; i < 1500 && s.phase === 'live'; i++) {

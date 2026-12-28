@@ -65,7 +65,10 @@ describe('run fits', () => {
 
 describe('blocked defenders and traffic', () => {
   it('a defender held in a run block gets a smaller tackle try, larger when he wins the block; 0 turns it off', () => {
-    const { cfg, s } = snapRun();
+    // An even matchup: each man average for his place, or (`run.bodies`, their real weights) two men of one weight.
+    const real = snapRun().cfg.run.bodies.enabled;
+    const { cfg, s: snap } = snapRun();
+    const s = real ? { ...snap, disks: snap.disks.map((d) => ({ ...d, body: { heightIn: 75, weightLb: 300 } })) } : snap;
     const dl = s.disks.find((d) => d.role === 'DL')!;
     const ol = s.disks.find((d) => d.role === 'OL')!;
     const e = { rusherId: dl.id, blockerIds: [ol.id], contact: dl.pos, sinceMs: 0, drive: { x: 0, y: 1 } };
