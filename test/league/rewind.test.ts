@@ -12,8 +12,9 @@ import {
 import { SERIES_OUTCOMES } from '../../engine/src/series/series';
 import { gameCheckOf } from '../../src/league/store/rewind';
 import { SMALL } from './fixtures';
+import { quickLearn } from './quick_learn';
 
-const TINY = { ...SMALL, calendar: { ...SMALL.calendar, regularSeasonWeeks: 4 }, schedule: { ...SMALL.schedule, gamesPerSeason: 3, byeWindow: { first: 2, last: 3 } }, playoffs: { ...SMALL.playoffs, perConference: 2 } };
+const TINY = quickLearn({ ...SMALL, calendar: { ...SMALL.calendar, regularSeasonWeeks: 4 }, schedule: { ...SMALL.schedule, gamesPerSeason: 3, byeWindow: { first: 2, last: 3 } }, playoffs: { ...SMALL.playoffs, perConference: 2 } });
 const start = (): LeagueWorld => newWorld(generateFranchise(21, { league: { conferences: 1, divisionsPerConference: 2, teamsPerDivision: 2 } }), { adaptive: true });
 /** Through JSON, as the store keeps it. */
 const stored = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
