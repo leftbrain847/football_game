@@ -25,7 +25,7 @@ import * as det from '../math/det';
 import { nextFloat } from '../math/rng';
 import { massUnits, weightEdgeUnits } from './body';
 import { inchesOver } from './height';
-import { canMove, carrierOf, headingOf, moveChance, staminaAt, startMove, threatOf, type Threat } from './moves';
+import { canMove, carrierOf, headingOf, hopShare, moveChance, staminaAt, startMove, threatOf, timingShare, type Threat } from './moves';
 import { evMeasured, NO_PLAY, rulePay, type MoveOdds, type MoveOption } from './moveRules';
 import { ratingDelta } from './ratings';
 import type { AiMoveMemory, PlaySoFar, PlayState, Stone } from './state';
@@ -34,10 +34,26 @@ import { diskOf } from './state';
 /** Whether the chooser runs for this play's carrier at all. */
 export const aiMovesOn = (config: ResolvedConfig): boolean => config.moves.enabled && config.moves.ai.enabled && config.yac.carrier.control === 'auto';
 
-/** Each kind's chance to beat this tackler, timed perfectly (`moveChance`: weights, speed, ratings, the angle). */
-export function moveEstimates(carrier: Stone, tackler: Stone, threat: Pick<Threat, 'headOn' | 'closingYdsPerS'>, config: ResolvedConfig): Record<AiMoveKind, number> {
+/**
+ * The share of a kind's odds he can count on for a man arriving in `contactMs` (`moves.contact`): he sends it at his
+ * aim (the middle of its window plus `timing.biasMs`) or now, if the man is already closer than that, and the move is
+ * worth its window's share and the share of its hop made by then. A man seen late leaves no time for a juke.
+ */
+export function planShare(kind: AiMoveKind, contactMs: number, config: ResolvedConfig): number {
+  const spec = config.moves.moves[kind], w = spec.window;
+  if (!w) return 1;
+  const at = Math.min(contactMs, (w.fromMs + w.toMs) / 2 + config.moves.ai.timing.biasMs);
+  return timingShare(at, w) * hopShare(spec, at);
+}
+
+/**
+ * Each kind's chance to beat this tackler, timed perfectly (`moveChance`: weights, speed, ratings, the angle). With
+ * `moves.contact` on and the time to contact given: times the share of it the time left allows (`planShare`).
+ */
+export function moveEstimates(carrier: Stone, tackler: Stone, threat: Pick<Threat, 'headOn' | 'closingYdsPerS'> & { contactMs?: number }, config: ResolvedConfig): Record<AiMoveKind, number> {
   const out = {} as Record<AiMoveKind, number>;
-  for (const k of AI_MOVE_KINDS) out[k] = moveChance(config.moves.moves[k], carrier, tackler, threat, config, k);
+  const timed = config.moves.contact.enabled && threat.contactMs !== undefined ? threat.contactMs : null;
+  for (const k of AI_MOVE_KINDS) out[k] = moveChance(config.moves.moves[k], carrier, tackler, threat, config, k) * (timed === null ? 1 : planShare(k, timed, config));
   return out;
 }
 

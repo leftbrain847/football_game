@@ -323,6 +323,8 @@ export interface ActiveMove {
   axis: Vec;
   /** A beaten man's shove still to come (it lands when they meet, `moveTick`). */
   shove?: true;
+  /** `moves.contact` only: a beaten man's time out still to start (ms; it starts when they meet, `moveTick`). */
+  beaten?: number;
   /** Juke: the lateral hop (`MoveSpec.hopYds`): its full length for this carrier (yards) and how much of it is done. */
   hop?: { yds: number; done: number };
 }
@@ -336,7 +338,7 @@ export interface CarrierMoves {
   cooldownUntilMs: number;
   active: ActiveMove | null;
   /** After a failed move: tackles and fumbles on him are multiplied until `untilMs`. */
-  /** `byId` (`moves.heldMan` only): the man the held move was made on. */
+  /** `byId` (`moves.contact` only): the man the held move was made on. */
   exposed: { untilMs: number; tackleFactor: number; fumbleFactor: number; byId?: string } | null;
 }
 

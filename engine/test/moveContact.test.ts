@@ -1,0 +1,280 @@
+/**
+ * A move at contact (`moves.contact`, sim/moves.ts, sim/yac.ts; docs/decisions/move_contact_physics.md). Mechanisms
+ * only, no counts. Off, nothing is recorded and nothing changes. On: the man a held move was made on goes with a
+ * juke's hop and his tackle holds while the carrier is exposed; a juke is worth the share of its hop made when the man
+ * arrives; each man's speed at the other counts for the man it belongs to; a beaten man is out from when it happens,
+ * for as long as his own legs take; and one shift of every kind's base, set in a drill, is read.
+ */
+import { describe, expect, it } from 'vitest';
+import {
+  AI_MOVE_KINDS, beatenMs, createPlay, DEFAULT_GAME_CONFIG, deepMerge, diskParams, evMeasured, heldManHas, hopShare, into, moveChance, moveEstimates, planShare, resolveConfig, step, threatOf, timingShare,
+  type DeepPartial, type GameConfig, type MoveKind, type PlayState, type Ratings, type ResolvedConfig, type SimEvent, type Stone,
+} from '../src';
+
+const PERSON: DeepPartial<GameConfig> = { yac: { carrier: { control: 'player' } } };
+const configOf = (on: boolean, layer: DeepPartial<GameConfig> = {}): ResolvedConfig =>
+  resolveConfig(deepMerge(deepMerge(deepMerge(DEFAULT_GAME_CONFIG, PERSON), { moves: { contact: { enabled: on } } }), layer));
+
+/** A handed-off run at speed, one sure tackler (he reads everything) `dy` yards ahead and closing, everyone else far away. */
+function oneOnOne(cfg: ResolvedConfig, seed: number, dy = 5): PlayState {
+  let s = step(createPlay(cfg, { seed, down: 1, distance: 10, yardsToGoal: 70 }), [{ type: 'setRun', runId: 'insideZone', dir: 1 }, { type: 'snap' }], cfg);
+  for (let i = 0; i < 80 && !s.yac; i++) s = step(s, [], cfg);
+  const c = s.disks.find((d) => d.id === s.yac?.carrierId)!;
+  const at = { x: 26, y: c.pos.y };
+  const disks = s.disks.map((d): Stone =>
+    d.id === c.id
+      ? { ...d, pos: at, vel: { x: 0, y: 7 } }
+      : d.id === 'd8'
+        ? { ...d, role: 'LB', pos: { x: at.x, y: at.y + dy }, vel: { x: 0, y: -5 }, block: null, stunUntilMs: null, ratings: { ...d.ratings, tackling: 99, awareness: 99 } as Ratings }
+        : { ...d, pos: { x: d.side === 'defense' ? 2 : 50, y: at.y - 15 }, vel: { x: 0, y: 0 }, path: null, block: null },
+  );
+  return { ...s, disks, line: null, moves: undefined, aiMove: undefined };
+}
+
+/** Run on until the man is inside the move's window, send it, and play the carry out. */
+function carry(cfg: ResolvedConfig, seed: number, move: MoveKind) {
+  let s = oneOnOne(cfg, seed);
+  const events: SimEvent[] = [];
+  const frames: PlayState[] = [];
+  let sent = false;
+  for (let k = 0; k < 400 && s.phase !== 'resolved'; k++) {
+    const t = threatOf(s, cfg);
+    const go = !sent && !!t && timingShare(t.contactMs, cfg.moves.moves[move].window!) >= 1;
+    s = step(s, go ? [{ type: 'move', move, ...(move === 'juke' ? { dir: 1 as const } : {}) }] : [], cfg);
+    if (go) sent = true;
+    events.push(...s.events);
+    frames.push(s);
+  }
+  const first = events.find((e) => e.type === 'move' && e.move === move);
+  return { s, events, frames, outcome: first?.type === 'move' ? first.outcome : null, him: first?.type === 'move' ? first.defenderId : null };
+}
+
+const SEEDS = Array.from({ length: 40 }, (_, i) => i + 1);
+const MOVES: MoveKind[] = ['juke', 'spin', 'stiffArm', 'truck', 'hurdle'];
+
+describe('a move at contact', () => {
+  it('ships off; off, nothing is written down about who held him', () => {
+    expect(DEFAULT_GAME_CONFIG.moves.contact.enabled).toBe(false);
+    const off = configOf(false);
+    let held = 0;
+    for (const seed of SEEDS.slice(0, 12)) {
+      const r = carry(off, seed, 'juke');
+      if (r.outcome !== 'held') continue;
+      held++;
+      for (const f of r.frames) expect(f.moves?.exposed?.byId).toBeUndefined();
+    }
+    expect(held).toBeGreaterThan(0);
+    for (const move of MOVES) for (const seed of SEEDS.slice(0, 6)) for (const f of carry(off, seed, move).frames) expect(f.moves?.active?.beaten).toBeUndefined();
+  });
+
+  it('on: the held move names its man', () => {
+    const off = configOf(false), on = configOf(true);
+    let seen = 0;
+    for (const move of MOVES) for (const seed of SEEDS.slice(0, 12)) {
+      const b = carry(on, seed, move);
+      if (b.outcome !== 'held') continue;
+      const f = b.frames.find((x) => x.moves?.exposed)!;
+      expect(f.moves!.exposed!.byId).toBe(b.him);
+      expect(heldManHas(f, f.moves!.carrierId, b.him!, on)).toBe(true);
+      // Nobody else has him, and with the switch off nobody does.
+      for (const d of f.disks) if (d.side === 'defense' && d.id !== b.him) expect(heldManHas(f, f.moves!.carrierId, d.id, on)).toBe(false);
+      expect(heldManHas(f, f.moves!.carrierId, b.him!, off)).toBe(false);
+      seen++;
+    }
+    expect(seen).toBeGreaterThan(0);
+  });
+
+  it('on: while the carrier is exposed, the man who held him never misses, never only clips him and never has a hold torn out of; he makes the tackle', () => {
+    // Glancing hits, drags and big hits all on, and a glancing hit made certain for anybody else: he still holds.
+    const next: DeepPartial<GameConfig> = { next: { bc: { enabled: true, stumble: { glance: 1, glanceFromReach: 0 } }, tk: { enabled: true } } };
+    const on = configOf(true, next), off = configOf(false, next);
+    let held = 0, byHimOn = 0, byHimOff = 0, slippedOff = 0;
+    for (const move of MOVES) for (const seed of SEEDS) {
+      const r = carry(on, seed, move);
+      if (r.outcome !== 'held') continue;
+      held++;
+      const until = r.frames.find((x) => x.moves?.exposed)!.moves!.exposed!.untilMs;
+      for (const e of r.events) {
+        if (e.timeMs >= until) continue;
+        if (e.type === 'brokenTackle') expect(e.defenderId).not.toBe(r.him);
+        if (e.type === 'wrap') expect(e.tacklerId).not.toBe(r.him);
+        if (e.type === 'stumble') expect(e.defenderId).not.toBe(r.him);
+      }
+      if (r.events.some((e) => e.type === 'tackle' && e.tacklerId === r.him && e.timeMs < until)) byHimOn++;
+      const o = carry(off, seed, move);
+      if (o.outcome !== 'held') continue;
+      if (o.events.some((e) => e.type === 'tackle' && e.tacklerId === o.him && e.timeMs < until)) byHimOff++;
+      if (o.events.some((e) => (e.type === 'brokenTackle' && e.defenderId === o.him) || (e.type === 'wrap' && e.tacklerId === o.him))) slippedOff++;
+    }
+    expect(held).toBeGreaterThan(0);
+    expect(byHimOn).toBeGreaterThan(0);
+    // Off, a man who held a move gets a second contest, and loses some of them.
+    expect(byHimOff + slippedOff).toBeGreaterThan(0);
+    expect(slippedOff).toBeGreaterThan(0);
+  });
+
+  it('on: the man who held a juke goes with the hop, by exactly the carrier\'s step; off he stays', () => {
+    const off = configOf(false), on = configOf(true);
+    let seen = 0;
+    for (const seed of SEEDS) {
+      const a = carry(off, seed, 'juke'), b = carry(on, seed, 'juke');
+      if (b.outcome !== 'held' || a.outcome !== 'held') continue;
+      // The first tick of the hop: until then the two plays are the same play.
+      const i = b.frames.findIndex((x) => (x.moves?.active?.hop?.done ?? 0) > 0);
+      if (i < 0) continue;
+      const fb = b.frames[i]!, fa = a.frames[i]!;
+      const by = fb.moves!.active!.hop!.done, axis = fb.moves!.active!.axis, dir = fb.moves!.active!.dir;
+      const side = { x: axis.y * dir, y: -axis.x * dir };
+      const cb = fb.disks.find((d) => d.id === fb.moves!.carrierId)!, ca = fa.disks.find((d) => d.id === cb.id)!;
+      expect(cb.pos).toEqual(ca.pos);
+      const db = fb.disks.find((d) => d.id === b.him)!, da = fa.disks.find((d) => d.id === b.him)!;
+      expect(db.pos.x - da.pos.x).toBeCloseTo(side.x * by, 9);
+      expect(db.pos.y - da.pos.y).toBeCloseTo(side.y * by, 9);
+      seen++;
+    }
+    expect(seen).toBeGreaterThan(0);
+  });
+
+  it('a juke is worth the share of its hop made when the man arrives; the other moves have no hop to make', () => {
+    const J = DEFAULT_GAME_CONFIG.moves.moves.juke;
+    expect(hopShare(J, 0)).toBe(0);
+    expect(hopShare(J, J.hopFromMs)).toBe(0);
+    expect(hopShare(J, J.hopFromMs + J.hopMs / 2)).toBeCloseTo(0.5, 12);
+    expect(hopShare(J, J.hopFromMs + J.hopMs)).toBe(1);
+    expect(hopShare(J, 5000)).toBe(1);
+    for (const k of ['spin', 'stiffArm', 'truck', 'hurdle'] as const) expect(hopShare(DEFAULT_GAME_CONFIG.moves.moves[k], 0)).toBe(1);
+    // In play: pressed with the man already on him it never beats him with the switch on; off, it sometimes does.
+    const late = (cfg: ResolvedConfig, seed: number): string | null => {
+      let s = oneOnOne(cfg, seed, 2.2);
+      for (let k = 0; k < 40; k++) {
+        const t = threatOf(s, cfg);
+        const go = !!t && t.contactMs <= J.hopFromMs;
+        s = step(s, go ? [{ type: 'move', move: 'juke', dir: 1 }] : [], cfg);
+        const e = s.events.find((x) => x.type === 'move');
+        if (e?.type === 'move') return e.outcome;
+        if (s.phase === 'resolved') return null;
+      }
+      return null;
+    };
+    const easy: DeepPartial<GameConfig> = { moves: { moves: { juke: { minChance: 0, window: { fromMs: 0, toMs: 500, slackMs: 300 } } } } };
+    const off = configOf(false, easy), on = configOf(true, easy);
+    let beatOff = 0, sentOn = 0;
+    for (const seed of SEEDS) {
+      if (late(off, seed) === 'beat') beatOff++;
+      const o = late(on, seed);
+      if (o) sentOn++;
+      expect(o).not.toBe('beat');
+    }
+    expect(beatOff).toBeGreaterThan(0);
+    expect(sentOn).toBeGreaterThan(0);
+  });
+
+  it('each man\'s speed at the other: a collision is won by the carrier\'s and lost by the tackler\'s; a man got around at speed is easier', () => {
+    // The moves' floors and caps taken off, so each term shows whole.
+    const open: DeepPartial<GameConfig> = { moves: { moves: Object.fromEntries(AI_MOVE_KINDS.map((k) => [k, { minChance: -1, maxChance: 2 }])) } };
+    const off = configOf(false, open), on = configOf(true, open);
+    const s = oneOnOne(on, 1);
+    const c = s.disks.find((d) => d.id === s.yac!.carrierId)!, t = s.disks.find((d) => d.id === 'd8')!;
+    const threat = { headOn: 1, closingYdsPerS: 12 };
+    const topC = diskParams(on, c).maxSpeed, topT = diskParams(on, t).maxSpeed;
+    expect(into(c, t, on)).toBeCloseTo(7 / topC, 12);
+    expect(into(t, c, on)).toBeCloseTo(5 / topT, 12);
+    expect(into({ ...c, vel: { x: 0, y: -7 } }, t, on)).toBeCloseTo(-7 / topC, 12);
+    expect(into({ ...c, vel: { x: 3, y: 0 } }, t, on)).toBeCloseTo(0, 12);
+    expect(into(c, { ...t, pos: c.pos }, on)).toBe(0);
+    const fast: Stone = { ...t, vel: { x: 0, y: -topT } }, still: Stone = { ...t, vel: { x: 0, y: 0 } };
+    const away: Stone = { ...c, vel: { x: 0, y: -7 } };
+    const M = on.moves.moves;
+    for (const k of ['truck', 'stiffArm'] as const) {
+      // The tackler's speed is against him, exactly as much as his own is for him.
+      expect(moveChance(M[k], c, still, threat, on, k) - moveChance(M[k], c, fast, threat, on, k)).toBeCloseTo(on.body.moves.momentum, 9);
+      // Running away from the man he runs nobody over; off, his speed helped whichever way he ran.
+      expect(moveChance(M[k], away, still, threat, on, k)).toBeLessThan(moveChance(M[k], c, still, threat, on, k));
+      expect(moveChance(M[k], away, still, threat, off, k)).toBe(moveChance(M[k], c, still, threat, off, k));
+    }
+    for (const k of ['juke', 'spin', 'hurdle'] as const) {
+      expect(moveChance(M[k], c, fast, threat, on, k) - moveChance(M[k], c, still, threat, on, k)).toBeCloseTo(on.body.moves.momentum, 9);
+      // The carrier's own speed is no part of getting out of the way, and closing speed is not read.
+      expect(moveChance(M[k], away, still, threat, on, k)).toBe(moveChance(M[k], c, still, threat, on, k));
+      expect(moveChance(M[k], c, still, { headOn: 1, closingYdsPerS: 0 }, on, k)).toBe(moveChance(M[k], c, still, threat, on, k));
+    }
+    // Off, the tackler's own speed is nowhere in the odds.
+    for (const k of AI_MOVE_KINDS) expect(moveChance(M[k], c, fast, threat, off, k)).toBe(moveChance(M[k], c, still, threat, off, k));
+  });
+
+  it('the calibration is one shift of every kind\'s base, read only while it is on', () => {
+    const open = Object.fromEntries(AI_MOVE_KINDS.map((k) => [k, { minChance: -1, maxChance: 2 }]));
+    const wide: DeepPartial<GameConfig> = { moves: { contact: { baseShift: -0.2 }, moves: open } };
+    const plain: DeepPartial<GameConfig> = { moves: { contact: { baseShift: 0 }, moves: open } };
+    const s = oneOnOne(configOf(true), 1);
+    const c = s.disks.find((d) => d.id === s.yac!.carrierId)!, t = s.disks.find((d) => d.id === 'd8')!;
+    const threat = { headOn: 1, closingYdsPerS: 12 };
+    for (const k of AI_MOVE_KINDS) {
+      const A = configOf(true, wide), B = configOf(true, plain), a = configOf(false, wide), b = configOf(false, plain);
+      const moved = moveChance(A.moves.moves[k], c, t, threat, A, k) - moveChance(B.moves.moves[k], c, t, threat, B, k);
+      // The hurdle's chance is scaled by the two men's sizes afterwards (`next.bz`).
+      if (k === 'hurdle') expect(moved).toBeLessThan(0);
+      else expect(moved).toBeCloseTo(-0.2, 9);
+      expect(moveChance(a.moves.moves[k], c, t, threat, a, k)).toBe(moveChance(b.moves.moves[k], c, t, threat, b, k));
+    }
+  });
+
+  it('a beaten man is out from when it happens: knocked down, the move\'s time; got around, as long as his own legs take', () => {
+    const on = configOf(true);
+    const s = oneOnOne(on, 1);
+    const t = s.disks.find((d) => d.id === 'd8')!;
+    const M = on.moves.moves, accel = diskParams(on, t).accel, floor = on.yac.tackle.missStunMs;
+    expect(beatenMs(M.truck, t, on)).toBe(M.truck.beatMs);
+    expect(beatenMs(M.stiffArm, t, on)).toBe(M.stiffArm.beatMs);
+    for (const k of ['juke', 'spin', 'hurdle'] as const) {
+      expect(beatenMs(M[k], { ...t, vel: { x: 0, y: -8 } }, on)).toBeCloseTo((8 / accel) * 1000, 9);
+      expect(beatenMs(M[k], { ...t, vel: { x: 6, y: 0 } }, on)).toBeCloseTo((6 / accel) * 1000, 9);
+      // Broken down and waiting, he is back as fast as from any missed tackle.
+      expect(beatenMs(M[k], { ...t, vel: { x: 0, y: -0.5 } }, on)).toBe(floor);
+    }
+    // In play: until the two meet (or the move ends) his time out has not started; then it runs for exactly that long.
+    let seen = 0;
+    for (const move of MOVES) for (const seed of SEEDS) {
+      const r = carry(on, seed, move);
+      if (r.outcome !== 'beat') continue;
+      const i = r.frames.findIndex((f) => f.moves?.active?.beaten !== undefined);
+      if (i < 0) continue;
+      const j = r.frames.findIndex((f, n) => n > i && f.moves?.active?.kind === move && f.moves.active.beaten === undefined);
+      if (j < 0) continue;
+      const ms = r.frames[i]!.moves!.active!.beaten!, at = r.frames[j]!;
+      const him = at.disks.find((d) => d.id === r.him)!;
+      expect(him.stunUntilMs).toBe(at.timeMs + ms);
+      expect(at.timeMs).toBeLessThanOrEqual(at.moves!.active!.untilMs);
+      // Until then he is kept off the carrier: no tackle of his.
+      expect(r.events.some((e) => e.type === 'tackle' && e.tacklerId === r.him && e.timeMs <= at.timeMs)).toBe(false);
+      seen++;
+    }
+    expect(seen).toBeGreaterThan(0);
+  });
+
+  it('the carrier\'s estimate knows the time left: a man seen late leaves no juke, and the moves made at the hit are whole', () => {
+    const on = configOf(true), off = configOf(false);
+    const s = oneOnOne(on, 1);
+    const c = s.disks.find((d) => d.id === s.yac!.carrierId)!, t = s.disks.find((d) => d.id === 'd8')!;
+    const J = on.moves.moves.juke;
+    expect(planShare('juke', 0, on)).toBe(0);
+    expect(planShare('juke', 2000, on)).toBe(1);
+    expect(planShare('juke', J.hopFromMs + J.hopMs / 2, on)).toBeCloseTo(timingShare(J.hopFromMs + J.hopMs / 2, J.window!) * 0.5, 12);
+    for (const k of ['spin', 'stiffArm', 'truck'] as const) expect(planShare(k, 0, on)).toBe(1);
+    const far = { headOn: 1, closingYdsPerS: 12, contactMs: 800 }, near = { headOn: 1, closingYdsPerS: 12, contactMs: 20 };
+    const a = moveEstimates(c, t, far, on), b = moveEstimates(c, t, near, on);
+    expect(b.juke).toBe(0);
+    expect(a.juke).toBeGreaterThan(0);
+    for (const k of ['spin', 'stiffArm', 'truck'] as const) expect(b[k]).toBe(a[k]);
+    // Off, or with no time given, the estimate is the perfectly timed one.
+    expect(moveEstimates(c, t, near, off)).toEqual(moveEstimates(c, t, { headOn: 1, closingYdsPerS: 12 }, off));
+    expect(moveEstimates(c, t, { headOn: 1, closingYdsPerS: 12 }, on).juke).toBe(a.juke);
+  });
+
+  it('the chooser reads the table measured under these physics while they are on', () => {
+    const E = DEFAULT_GAME_CONFIG.moves.ai.ev;
+    expect(evMeasured(configOf(false))).toBe(configOf(false).moves.ai.ev);
+    expect(evMeasured(configOf(true)).value).toEqual(E.contact.value);
+    expect(evMeasured(configOf(true)).brokeHeld).toBe(E.contact.brokeHeld);
+  });
+});

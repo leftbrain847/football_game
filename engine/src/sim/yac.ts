@@ -262,7 +262,7 @@ export function yacTick(state: PlayState, config: ResolvedConfig): PlayState {
     rng = roll.state;
     const styleFactor = style === 'hit' ? (TK.enabled ? hitChanceFactor(d, carrier, config) : TS.hit.chanceFactor) : style === 'dive' ? TS.dive.chanceFactor * (heels ? TK.trip.landFactor : 1) : 1;
     let glance = false, through = false;
-    // The man who held his move has him (`moves.heldMan`): one contest, already lost.
+    // The man who held his move has him (`moves.contact`): one contest, already lost.
     const has = !held && heldManHas(state, carrier.id, d.id, config);
     if (has || roll.value < tackleChance(d, carrier, config) * approachFactor(d, carrier, config) * (d.block ? y.tackle.blockedFactor : 1) * heldFactor * moveTackleFactor(state, carrier.id, config) * styleFactor * geom.chance && !(through = !held && !starRan && runsThrough(state, disks, carrier, d, style === 'dive', config)) && !(glance = !held && glances(state, carrier, d, dist / reach, config))) {
       const hit: PlayState = { ...state, disks, rng, events, ...(starRan ? { starRan } : {}), ...(decisions ? { decisions } : {}), ...(tkStyles ? { tkStyles } : {}) };

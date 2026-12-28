@@ -29,8 +29,8 @@ import { conditionSpec, outcomeSpec, RULE_MOVES, type CustomRule, type RuleCondi
 import { AI_MOVE_KINDS, type AiMoveKind, type EvMeasured, type MoveKind } from '../config/moves';
 import { passerOf, type PlaySoFar, type PlayState, type SimEvent, type Stone } from './state';
 
-/** The measured table the chooser reads: `moves.ai.ev`'s own, or the one measured with `moves.heldMan` on while it is. */
-export const evMeasured = (config: ResolvedConfig): EvMeasured => (config.moves.heldMan.enabled ? config.moves.ai.ev.heldMan : config.moves.ai.ev);
+/** The measured table the chooser reads: `moves.ai.ev`'s own, or the one measured with `moves.contact` on while it is. */
+export const evMeasured = (config: ResolvedConfig): EvMeasured => (config.moves.contact.enabled ? config.moves.ai.ev.contact : config.moves.ai.ev);
 
 /** The carrier's options on a tackler: no move, or one kind (`DECISIONS.move` order). */
 export type MoveOption = 'none' | AiMoveKind;
