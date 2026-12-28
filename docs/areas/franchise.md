@@ -3,6 +3,7 @@
 Read this before working in this area; update it in every PR that changes the area's code (CI checks). Keep it short: this is the handoff to the next session, not a log. History goes in `docs/decisions/`.
 
 ## Owns
+- Kick units (2026-12-28, [decision](../decisions/moves_one_rule.md)): a played return is manned by `returnPersonnel` (`src/franchise/bridge.ts`), by position, second string first, the returner from KR or PR on the chart, the kicker himself. Only with `run.bodies` on (`kickUnitsOn`); off, the scrimmage lineup as before.
 - `src/franchise/`
 - `src/client/franchise/`
 - `src/client/depth/`

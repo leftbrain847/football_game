@@ -64,6 +64,7 @@ import {
   returnKick,
   returnSetup,
   type ReturnSpec,
+  kickUnitsOn,
 } from '../../engine/src';
 import { NO_TRACK, Tracker, endOf, trackCols } from './nfldata/tracking';
 import { CHART_SLOTS, emptyBox, kickersOf, lineupFor, matchLineups, tallyPlay, withoutPlayers, withPersonnel, withSubstitutes, withTendencies, type ChartSlot, type GameBox, type LineupPlayer, type TeamLineup } from '../franchise';
@@ -760,13 +761,20 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
       const sev = injurySeverity(I, [unit(seed, 'injury-tier', n, me.id), unit(seed, 'injury-kind', n, me.id), unit(seed, 'injury-weeks', n, me.id)]);
       hurt[team].add(me.id);
       lineups[team] = withoutPlayers(full[team], hurt[team]);
+      if (me.id === kickMen[team]!.kicker?.id || me.id === kickMen[team]!.punter?.id) kickersAgain(team);
       injuries.push({ id: me.id, team: teamIds[team], vs: teamIds[team === 0 ? 1 : 0], ...sev, play: n });
     });
   };
   const countSnaps = (onField: Record<string, LineupPlayer>): void => { for (const p of Object.values(onField)) snaps[p.id] = (snaps[p.id] ?? 0) + 1; };
-  const kick = [kickersOf(lineups[0]), kickersOf(lineups[1])] as const;
+  const kick: [ReturnType<typeof kickersOf>, ReturnType<typeof kickersOf>] = [kickersOf(lineups[0]), kickersOf(lineups[1])];
   // Who those kickers are (the log's kicker column): the same K and P slots `kickersOf` read.
   const kickMen = lineups.map((l) => ({ kicker: l.slots.K[0], punter: l.slots.P[0] ?? l.slots.K[0] }));
+  /** The kicker or punter was hurt (covering a kick): the one still standing does both. */
+  const kickersAgain = (team: Team): void => {
+    const { K, P } = lineups[team].slots, kicker = K[0] ?? P[0], punter = P[0] ?? K[0];
+    kickMen[team] = { kicker, punter } as (typeof kickMen)[number];
+    kick[team] = { kicker: kicker ? { ratings: kicker.ratings } : {}, punter: punter ? { ratings: punter.ratings } : {} };
+  };
   const calls: GameResult['calls'] = [{ run: 0, pass: 0 }, { run: 0, pass: 0 }];
   // With one source on, every reader below reads the game's table (`ecfg`), so the model they are handed is empty.
   const tape = emptyTape(), ep: EpModel = oneEp ? {} : o.ep ?? {}, teams = state.league.teams.length, fam = o.familiarity ?? DEFAULT_FAMILIARITY;
@@ -913,7 +921,9 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
     const used: SideUse[] = [];
     const side = (t: Team, as: 'offense' | 'defense'): TeamLineup => {
       const rotation = o.rotation?.[t] ?? cfgSim.rotation;
-      const pre = lineupFor(lineups[t], as, setup, pkg), subs = restingOf(pre, rotation, deriveSeed(s, t));
+      const kick = kickUnitsOn(pc), pre = kick ? lineups[t] : lineupFor(lineups[t], as, setup, pkg);
+      // A kick unit is second-string men already: nobody is rested from it.
+      const subs = restingOf(pre, kick ? {} : rotation, deriveSeed(s, t));
       rest[t] = subs;
       const l = subs.size ? withSubstitutes(pre, subs) : pre;
       if (o.usage) used.push({ team: teamIds[t], side: as, pre, lineup: l, subs, rotation });

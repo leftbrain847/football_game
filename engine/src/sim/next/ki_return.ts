@@ -6,14 +6,15 @@
  * `ki_return_ai.ts`; what the finished return does to the series is `ki_return_series.ts`. Pure and seeded.
  */
 import type { ResolvedConfig, LayeredConfig } from '../../config/game';
-import type { NextKiReturnPlay, NextKiSpot } from '../../config/next/ki';
+import type { NextKiMan, NextKiReturnPlay, NextKiSpot } from '../../config/next/ki';
 import type { DiskRole } from '../../config/disk';
 import type { DeepPartial } from '../../math/merge';
 import { nextFloat } from '../../math/rng';
 import type { PlaySetup } from '../createPlay';
+import { roleSpeed } from '../diskParams';
 import { fieldLength, goalLineY } from '../field';
 import { snapshot } from '../observe';
-import type { PlayState, Stone } from '../state';
+import { isReceiver, type PlayState, type Stone } from '../state';
 
 /** What `returnSetup` takes: the kick as it comes down. */
 export interface ReturnSpec extends NextKiReturnPlay {
@@ -53,6 +54,27 @@ export function returnSetup(spec: ReturnSpec, config: ResolvedConfig): { setup: 
 const BLOCKER_ROLES: readonly DiskRole[] = ['WR', 'WR', 'TE', 'TE', 'TE', 'RB', 'RB', 'WR', 'WR', 'TE'];
 const GUNNERS = 2;
 
+/** The role a unit man plays: his position's; the kicker or punter is the last safety. */
+const roleOf = (m: NextKiMan): DiskRole => (m === 'K' || m === 'P' ? 'S' : m);
+
+/** This play is a kick return with its units by position (`units`, with `run.bodies`): a league sends its kick teams out, not a scrimmage package. */
+export const kickUnitsOn = (config: ResolvedConfig): boolean => config.next.ki.enabled && config.next.ki.returns.play !== null && config.run.bodies.enabled;
+
+/**
+ * Who each spot of a played return is, by position (`units`), and the returner: what a league's personnel fills from
+ * second-string men. Null for every other play, and with `run.bodies` off (the spots then go to the scrimmage lineup).
+ */
+export function returnSpots(state: Pick<PlayState, 'disks' | 'yac'>, config: ResolvedConfig): { kind: NextKiReturnPlay['kind']; returner: string; men: Record<string, NextKiMan> } | null {
+  const play = config.next.ki.returns.play;
+  if (!play || !kickUnitsOn(config) || !state.yac) return null;
+  const men: Record<string, NextKiMan> = {};
+  for (const d of state.disks) if (d.id !== state.yac.carrierId) men[d.id] = d.role as NextKiMan;
+  // `startReturn` lines the cover up in the unit's order: the kicker is the last of them.
+  const cover = state.disks.filter((d) => d.side === 'defense'), last = cover[cover.length - 1];
+  if (last) men[last.id] = play.kind === 'punt' ? 'P' : 'K';
+  return { kind: play.kind, returner: state.yac.carrierId, men };
+}
+
 /** The return lined up and live, or the state untouched (off, or no return asked for). Draws from the play's rng. */
 export function startReturn(state: PlayState, config: ResolvedConfig): PlayState {
   const K = config.next.ki;
@@ -90,13 +112,19 @@ export function startReturn(state: PlayState, config: ResolvedConfig): PlayState
     delete s.eligible;
     return s;
   };
-  const speedOf = (role: DiskRole): number => -config.disks.roles[role].maxSpeed * R[play.kind].pursuit.speedShare * R.cover.startSpeedShare;
+  const speedOf = (role: DiskRole): number => -roleSpeed(config, role) * R[play.kind].pursuit.speedShare * R.cover.startSpeedShare;
   const last = cover.length - 1;
+  // The units by position with real bodies; a side with a man more or less than a unit keeps the old roles for him.
+  const unit = config.run.bodies.enabled ? R.units[play.kind] : null;
+  const coverRole = (i: number, was: DiskRole): DiskRole => (i === last ? 'S' : unit?.cover[i] ? roleOf(unit.cover[i]!) : was);
   const down: Stone[] = [];
   const up: Stone[] = [man(returner, R.returnerRole, catchX, catchY, 0)];
   const block = (i: number, x: number, y: number): void => {
     const d = blockers[i];
-    if (d) up.push(man(d, BLOCKER_ROLES[i % BLOCKER_ROLES.length]!, x, y, 0));
+    if (!d) return;
+    const role = unit?.blockers[i] ? roleOf(unit.blockers[i]!) : BLOCKER_ROLES[i % BLOCKER_ROLES.length]!, b = man(d, role, x, y, 0);
+    // The engine lets receivers block downfield, and a man split out: a linebacker or a back from the defense is one here.
+    up.push(isReceiver(b) ? b : { ...b, split: true });
   };
   const at = (spot: NextKiSpot, of: number): number => of * (spot.gapYds + spread(spot.jitterYds));
 
@@ -122,12 +150,12 @@ export function startReturn(state: PlayState, config: ResolvedConfig): PlayState
     const leadX = clampX(catchX + side * (onHim ? 1 : P.lead.angleYds));
     gunnerX[lead] = leadX;
     cover.forEach((d, i) => {
-      if (i < GUNNERS) down.push(slips(man(d, 'CB', gunnerX[i]!, catchY + (i === lead ? leadGap : P.lead.gapYds + P.trailYds) + spread(i === lead && onHim ? 0 : P.jitterYds), speedOf('CB')), i === lead && onHim ? 1 : P.gunnerFreeChance));
+      if (i < GUNNERS) down.push(slips(man(d, coverRole(i, 'CB'), gunnerX[i]!, catchY + (i === lead ? leadGap : P.lead.gapYds + P.trailYds) + spread(i === lead && onHim ? 0 : P.jitterYds), speedOf(coverRole(i, 'CB'))), i === lead && onHim ? 1 : P.gunnerFreeChance));
       else if (i === last) down.push(man(d, 'S', width / 2 + spread(P.laneJitterYds), catchY + play.grossYds + P.safetyBehindYds, speedOf('S') / 2));
       // The eight in the middle leave lanes for the gunners outside them.
       else {
         const x = lanes[core++]!;
-        down.push(slips(man(d, 'LB', x + spread(P.laneJitterYds), catchY + (near.has(x) ? secondGap : thirdGap) + spread(P.jitterYds), speedOf('LB')), P.coreFreeChance));
+        down.push(slips(man(d, coverRole(i, 'LB'), x + spread(P.laneJitterYds), catchY + (near.has(x) ? secondGap : thirdGap) + spread(P.jitterYds), speedOf(coverRole(i, 'LB'))), P.coreFreeChance));
       }
     });
     // Two jammers on the gunners, the rest a wall between him and the pack.
@@ -141,7 +169,7 @@ export function startReturn(state: PlayState, config: ResolvedConfig): PlayState
     cover.forEach((d, i) => {
       if (i === last) down.push(man(d, 'S', width / 2 + spread(Q.cover.jitterYds), catchY + coverGap + Q.safetyBehindYds, speedOf('S') / 2));
       else {
-        const role: DiskRole = i < GUNNERS ? 'CB' : 'LB';
+        const role = coverRole(i, i < GUNNERS ? 'CB' : 'LB');
         // Gunners (the corners) take the outside lanes.
         const slot = i === 0 ? 0 : i === 1 ? last - 1 : i - 1;
         down.push(slips(man(d, role, lane(slot, last) + spread(1), catchY + coverGap + spread(Q.cover.jitterYds), speedOf(role))));
