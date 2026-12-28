@@ -95,8 +95,12 @@ describe('a league game with the defenders\' ball play on', () => {
     expect(pick![0]).toBe(jumps.filter((j) => j.how === 'pick').length);
   });
   it('tries are marked as tries and still replay: an XFL-tries game, every row to its check', () => {
-    const xfl = playGame(f, t[2]!, t[3]!, 91, { config: gameOf(true, 240, { specialTeams: { tries: { mode: 'xfl' } } }), log: true });
-    const tries = xfl.log!.plays.map((r, i) => i).filter((i) => PLAY_KINDS[xfl.log!.plays[i]![COL.kind]!] === 'twoPoint');
+    // The first of these short games with a touchdown to try after.
+    const game = (seed: number) => playGame(f, t[2]!, t[3]!, seed, { config: gameOf(true, 240, { specialTeams: { tries: { mode: 'xfl' } } }), log: true });
+    const triesOf = (g: ReturnType<typeof game>) => g.log!.plays.map((r, i) => i).filter((i) => PLAY_KINDS[g.log!.plays[i]![COL.kind]!] === 'twoPoint');
+    let xfl = game(91);
+    for (let seed = 92; seed < 96 && !triesOf(xfl).length; seed++) xfl = game(seed);
+    const tries = triesOf(xfl);
     expect(tries.length).toBeGreaterThan(0);
     for (const i of tries) expect(snapOf(xfl.log!, i).setup.tryPoints, `row ${i}`).toBeGreaterThan(0);
     film(xfl.log!);

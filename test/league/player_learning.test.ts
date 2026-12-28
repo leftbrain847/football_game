@@ -5,7 +5,7 @@
  * league game writes what each decision earned; the record replays exactly from the play log; a season keeps it.
  */
 import { describe, expect, it } from 'vitest';
-import { addTendency, catchPointOdds, releaseOdds, rushMoveOdds, tackleStyleOdds, createPlay, creditOf, DECISIONS, DEFAULT_GAME_CONFIG, laneLean, mergeTendencies, pressureOdds, resolveConfig, scrambleChance, shrunkEpaEdges, step, throwStyleOdds, type Body, type DecisionId, type DeepPartial, type DiskRole, type GameConfig, type PlayState, type Ratings, type ResolvedConfig, type Stone, type Tendencies } from '../../engine/src';
+import { addTendency, catchPointOdds, releaseOdds, rushMoveOdds, tackleStyleOdds, createPlay, creditOf, DECISIONS, deepMerge, DEFAULT_GAME_CONFIG, laneLean, mergeTendencies, pressureOdds, resolveConfig, scrambleChance, shrunkEpaEdges, step, throwStyleOdds, type Body, type DecisionId, type DeepPartial, type DiskRole, type GameConfig, type PlayState, type Ratings, type ResolvedConfig, type Stone, type Tendencies } from '../../engine/src';
 import { lateralChance } from '../../engine/src/rules/aiLateral';
 import { generateFranchise } from '../../src/franchise';
 import { measureMoves } from './ai_moves_measure';
@@ -13,7 +13,9 @@ import { SMALL as SMALL_LEAGUE, smallFranchise } from './fixtures';
 import { COL, DEFAULT_LEAGUE_SIM_CONFIG, isKickRow, moveKeyOf, newWorld, packWarehouse, playGame, replayPlay, simYear, stateCheck, unpackWarehouse } from '../../src/league';
 
 interface Who { body?: Body; ratings?: Partial<Ratings> }
-const CFG: ResolvedConfig = resolveConfig(DEFAULT_GAME_CONFIG);
+/** Carriers lean on their own records in the chooser by body and lean; the one by expected points (`moves.ai.ev`) does not read them yet. */
+const BY_RECORD: DeepPartial<GameConfig> = { moves: { contact: { enabled: false }, ai: { ev: { enabled: false } } }, run: { bodies: { enabled: false } } };
+const CFG: ResolvedConfig = resolveConfig(DEFAULT_GAME_CONFIG, BY_RECORD as never);
 const opt = (name: (typeof DECISIONS.move)[number]): number => DECISIONS.move.indexOf(name);
 
 /** A record of the `move` decision from [option, tries, EPA a play]. */
@@ -324,7 +326,8 @@ describe('league games keep the record', () => {
 
   it('a game played with records replays exactly from its play log (the record rides on dim_player)', { timeout: 60_000 }, () => {
     const f = generateFranchise(2027), [home, away] = f.league.teams;
-    const first = playGame(f, home!.id, away!.id, 99, { config: DEFAULT_LEAGUE_SIM_CONFIG.game });
+    const game = { ...DEFAULT_LEAGUE_SIM_CONFIG.game, engine: deepMerge(DEFAULT_LEAGUE_SIM_CONFIG.game.engine as GameConfig, BY_RECORD) };
+    const first = playGame(f, home!.id, away!.id, 99, { config: game });
     // Exaggerate: every move that game counts as a big gain, every no-move a loss.
     const recs: Record<string, Tendencies> = {};
     for (const [id, t] of Object.entries(first.learned ?? {})) {
@@ -332,8 +335,8 @@ describe('league games keep the record', () => {
       DECISIONS.move.forEach((_, i) => { const n = t.move?.[2 * i] ?? 0; if (n) x = addTendency(x, 'move', i, n * 10, (i ? 80 : -40) * n * 10); });
       recs[id] = x;
     }
-    const g = playGame(f, home!.id, away!.id, 4242, { config: DEFAULT_LEAGUE_SIM_CONFIG.game, log: true, tendencies: recs });
-    const plain = playGame(f, home!.id, away!.id, 4242, { config: DEFAULT_LEAGUE_SIM_CONFIG.game });
+    const g = playGame(f, home!.id, away!.id, 4242, { config: game, log: true, tendencies: recs });
+    const plain = playGame(f, home!.id, away!.id, 4242, { config: game });
     const tries = (x: typeof g): number => Object.values(x.tape.moves ?? {}).reduce((a, v) => a + v[0], 0);
     expect(tries(g)).toBeGreaterThan(tries(plain));
     const wh = unpackWarehouse(packWarehouse(g.log!));
