@@ -318,7 +318,7 @@ describe('a move at contact', () => {
       const until = Math.max(...b.frames.filter((f) => f.timeMs <= e.timeMs + DEFAULT_GAME_CONFIG.moves.moves[move].durationMs + tick).map((f) => f.disks.find((d) => d.id === b.him)?.stunUntilMs ?? 0));
       if (b.frames[b.frames.length - 1]!.timeMs < e.timeMs + DEFAULT_GAME_CONFIG.moves.moves[move].durationMs) continue;
       // Never back before it says; and the two meet no later than the move's end, so never later than that allows.
-      const at = b.frames.findIndex((f) => f.events.includes(e)), meetMs = Math.min(threatOf(b.frames[at - 1]!, on)!.contactMs, on.moves.moves[move].durationMs);
+      const at = b.frames.findIndex((f) => f.events.includes(e)), meetMs = Math.min(threatOf(at > 0 ? b.frames[at - 1]! : oneOnOne(on, seed), on)!.contactMs, on.moves.moves[move].durationMs);
       expect(until, `${move} ${seed}`).toBeGreaterThanOrEqual(e.timeMs + e.outMs! - 1e-6);
       expect(until, `${move} ${seed}`).toBeLessThanOrEqual(e.timeMs + on.moves.moves[move].durationMs + (e.outMs! - meetMs) + tick);
       seen++;
