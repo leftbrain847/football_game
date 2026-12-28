@@ -54,8 +54,8 @@ const SEEDS = Array.from({ length: 40 }, (_, i) => i + 1);
 const MOVES: MoveKind[] = ['juke', 'spin', 'stiffArm', 'truck', 'hurdle'];
 
 describe('a move at contact', () => {
-  it('ships off; off, nothing is written down about who held him', () => {
-    expect(DEFAULT_GAME_CONFIG.moves.contact.enabled).toBe(false);
+  it('ships on (2026-12-28); off, nothing is written down about who held him', () => {
+    expect(DEFAULT_GAME_CONFIG.moves.contact.enabled).toBe(true);
     const off = configOf(false);
     let held = 0;
     for (const seed of SEEDS.slice(0, 12)) {

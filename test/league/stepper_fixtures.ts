@@ -46,7 +46,8 @@ export function standardGames(): ParityGame[] {
   out.push({ name: 'standard full length', ctx: { franchise: f, game: DEFAULT_LEAGUE_SIM_CONFIG.game, log: true }, job: { home: t[1]!, away: t[2]!, seed: 5, injuries: [] } });
   const ot: GameSimConfig = { ...SMALL.game, engine: { clock: { quarterSeconds: 60, overtime: { rule: 'bothPossess', maxPeriods: 2 } } } };
   // Seed 2 (was 1): once every caller flips (docs/decisions/ai_flip.md), seed 1 no longer goes to overtime.
-  out.push({ name: 'standard overtime', ctx: { franchise: f, game: ot, log: true }, job: { home: t[0]!, away: t[3]!, seed: 2, injuries: [] } });
+  // Seed 7 (was 2) since the fourth switch-on (docs/decisions/switch_on_4.md), for the same reason; its ablation was run on seed 2.
+  out.push({ name: 'standard overtime', ctx: { franchise: f, game: ot, log: true }, job: { home: t[0]!, away: t[3]!, seed: 7, injuries: [] } });
   const ruled: GameSimConfig = { ...DEFAULT_LEAGUE_SIM_CONFIG.game, engine: { clock: { quarterSeconds: 300 }, customRules: { list: [NO_CATCH] }, specialTeams: { tries: { mode: 'xfl' } } } };
   out.push({ name: 'standard xfl + house rule', ctx: { franchise: f, game: ruled, log: true }, job: { home: t[2]!, away: t[3]!, seed: 44, injuries: [] } });
   return out;

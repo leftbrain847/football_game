@@ -5,7 +5,7 @@ import {
   regenerateSeason, seasonExport, seasonsOf, simYear, snapshotOf, startYear, stepYear, STORE_CONFIG, unpackWarehouse, withResults, yearLog,
   CSV_COLUMNS, PLAY_LOG, finishYear, playJob, snapshotKept, thinnedSnapshots, type ChunkMeta, type GameResult, type LeagueWorld, type YearJob,
 } from '../../src/league';
-import { DEFAULT_GAME_CONFIG, NEXT_ALL_ON } from '../../engine/src';
+import { deepMerge, DEFAULT_GAME_CONFIG, NEXT_ALL_ON } from '../../engine/src';
 import { DEFAULT_INGAME_CONFIG, ingameOfRow } from '../../src/league/adapt/ingame';
 import { DEFAULT_LATE_CONFIG } from '../../src/league/adapt/late';
 import { DEFAULT_LINE_CHECK_CONFIG } from '../../src/league/adapt/line';
@@ -160,14 +160,15 @@ describe('the plays store: a season logged, regenerated, exported', () => {
     expect(said.config.game.late).toEqual(DEFAULT_LATE_CONFIG);
     expect(said.config.game.conditions).toEqual(DEFAULT_CONDITIONS_CONFIG);
     expect(said.config.game.kicking).toEqual(DEFAULT_KICKING_CONFIG);
-    expect(said.engineDefaults).toEqual({ duAi: DEFAULT_GAME_CONFIG.next.du.ai.enabled });
+    expect(said.engineDefaults).toEqual({ duAi: DEFAULT_GAME_CONFIG.next.du.ai.enabled, contact: DEFAULT_GAME_CONFIG.moves.contact.enabled, moveEv: DEFAULT_GAME_CONFIG.moves.ai.ev.enabled, bodies: DEFAULT_GAME_CONFIG.run.bodies.enabled });
     // The third switch-on (2026-12-27, docs/decisions/switch_on_3.md): the one expected-points table is a league switch, written out too, and on as shipped.
     expect(UNSAID.game.oneEp).toBeUndefined();
     expect(said.config.game.oneEp).toEqual(DEFAULT_ONE_EP);
     expect(said.config.game.oneEp).not.toBe(DEFAULT_ONE_EP);
     expect(DEFAULT_ONE_EP.enabled).toBe(true);
-    // As shipped since 2026-12-27: the check, the end of a half and the conditions on; the kicking and the engine-run defenders' ball play off.
-    expect([DEFAULT_LINE_CHECK_CONFIG.enabled, DEFAULT_LATE_CONFIG.enabled, DEFAULT_CONDITIONS_CONFIG.enabled, DEFAULT_KICKING_CONFIG.enabled, DEFAULT_GAME_CONFIG.next.du.ai.enabled]).toEqual([true, true, true, false, false]);
+    // As shipped since 2026-12-27: the check, the end of a half and the conditions on; since 2026-12-28 (docs/decisions/switch_on_4.md) the kicking too, with contact, moves by expected points and real bodies; the engine-run defenders' ball play off.
+    expect([DEFAULT_LINE_CHECK_CONFIG.enabled, DEFAULT_LATE_CONFIG.enabled, DEFAULT_CONDITIONS_CONFIG.enabled, DEFAULT_KICKING_CONFIG.enabled, DEFAULT_GAME_CONFIG.next.du.ai.enabled]).toEqual([true, true, true, true, false]);
+    expect([DEFAULT_GAME_CONFIG.moves.contact.enabled, DEFAULT_GAME_CONFIG.moves.ai.ev.enabled, DEFAULT_GAME_CONFIG.run.bodies.enabled]).toEqual([true, true, true]);
     expect(configOfSnapshot(said)).toBe(said.config);
     // A league a season in, every Next feature on in the engine (the switches read it): each of them moves its games.
     const w1 = logged.world!, FULL = { ...TINY, game: { ...TINY.game, engine: { ...TINY.game.engine, ...NEXT_ALL_ON } } };
@@ -176,7 +177,8 @@ describe('the plays store: a season logged, regenerated, exported', () => {
     const OFF = { lineCheck: offOf(DEFAULT_LINE_CHECK_CONFIG), late: offOf(DEFAULT_LATE_CONFIG), conditions: offOf(DEFAULT_CONDITIONS_CONFIG), kicking: offOf(DEFAULT_KICKING_CONFIG) };
     // The one table was off then as well (a league switch a snapshot from then does not state): the league before states it off.
     const ONE_OFF = offOf(DEFAULT_ONE_EP);
-    const on = rowsOf(FULL), off = rowsOf({ ...FULL, game: { ...FULL.game, ...OFF, oneEp: ONE_OFF } });
+    const on = rowsOf(FULL), ENGINE_OFF = { moves: { contact: { enabled: false }, ai: { ev: { enabled: false } } }, run: { bodies: { enabled: false } } };
+    const off = rowsOf({ ...FULL, game: { ...FULL.game, ...OFF, oneEp: ONE_OFF, engine: deepMerge(FULL.game.engine as never, ENGINE_OFF as never) } });
     expect(on).not.toBe(off);
     for (const one of [{ lineCheck: OFF.lineCheck }, { late: OFF.late }, { conditions: OFF.conditions }, { oneEp: ONE_OFF }]) expect(rowsOf({ ...FULL, game: { ...FULL.game, ...one } }), Object.keys(one)[0]).not.toBe(on);
     // The snapshot as one taken before would be: none of the four stated, no engine defaults (and no one table).
@@ -187,8 +189,9 @@ describe('the plays store: a season logged, regenerated, exported', () => {
     expect(cfg.game.oneEp).toEqual(ONE_OFF);
     // One taken between the second switch-on and the third (it says how the defenders stood, nothing of the table) is the same.
     expect(configOfSnapshot({ ...old, engineDefaults: { duAi: false } }).game.oneEp).toEqual(ONE_OFF);
-    // The engine default it does not state (the defenders' ball play) was off, as it is today: its engine overrides stand.
-    expect(cfg.game.engine).toEqual(old.config.game.engine);
+    // Of the engine defaults it does not state, the defenders' ball play was off, as it is today; the contact physics, moves by expected points
+    // and real bodies were off and are on today: they are laid over its engine overrides, which stand otherwise.
+    expect(cfg.game.engine).toEqual({ ...old.config.game.engine, ...ENGINE_OFF });
     // Its in-game read was stated, and stays as it said.
     expect(cfg.game.ingame).toEqual(snap.config.game.ingame);
     expect(JSON.stringify(regenerateSeason(old))).toBe(off);

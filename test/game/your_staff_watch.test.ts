@@ -54,8 +54,9 @@ const sha = (x: string): string => {
 };
 /** The no-staff Sim drive below as the code before this change played it (main 4536bca).
  * Re-pinned 2026-12-17 (J approved): the value moved from 2762:5f989ef89daf5 only because the brokenTackle
- * push in engine/src/sim/moves.ts adds an event to this drive (with the push disabled this test passes at the old value). */
-const SIM_DRIVE_BEFORE = '2762:441b737e85a36';
+ * push in engine/src/sim/moves.ts adds an event to this drive (with the push disabled this test passes at the old value). * Re-pinned 2026-12-28 (J; docs/decisions/switch_on_4.md): the fourth switch-on changed how the drive plays; with its defaults
+ * back the old value (2762:441b737e85a36) returns. */
+const SIM_DRIVE_BEFORE = '1736:120ffb44d0957d';
 const kindOf = (s: LiveStaff, id: string) => s.staff.book.find((e) => e.program.id === id)?.program.kind;
 
 /** One watched snap as screen.ts builds it: the try and fourth down by the offense's caller, then its play and the defense's call. */
