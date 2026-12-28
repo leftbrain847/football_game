@@ -336,7 +336,8 @@ export interface CarrierMoves {
   cooldownUntilMs: number;
   active: ActiveMove | null;
   /** After a failed move: tackles and fumbles on him are multiplied until `untilMs`. */
-  exposed: { untilMs: number; tackleFactor: number; fumbleFactor: number } | null;
+  /** `byId` (`moves.heldMan` only): the man the held move was made on. */
+  exposed: { untilMs: number; tackleFactor: number; fumbleFactor: number; byId?: string } | null;
 }
 
 /**

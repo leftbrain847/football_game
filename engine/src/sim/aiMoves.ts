@@ -26,7 +26,7 @@ import { nextFloat } from '../math/rng';
 import { massUnits, weightEdgeUnits } from './body';
 import { inchesOver } from './height';
 import { canMove, carrierOf, headingOf, moveChance, staminaAt, startMove, threatOf, type Threat } from './moves';
-import { NO_PLAY, rulePay, type MoveOdds, type MoveOption } from './moveRules';
+import { evMeasured, NO_PLAY, rulePay, type MoveOdds, type MoveOption } from './moveRules';
 import { ratingDelta } from './ratings';
 import type { AiMoveMemory, PlaySoFar, PlayState, Stone } from './state';
 import { diskOf } from './state';
@@ -163,14 +163,14 @@ export function evCellOf(carrier: Pick<Stone, 'role' | 'body'>, room: number, he
  * option on a tie. `fresh`: each kind's stamina share (1 when not given).
  */
 export function evChoice(state: PlayState, carrier: Stone, tackler: Stone, threat: Pick<Threat, 'headOn' | 'closingYdsPerS'> & { contactMs?: number }, config: ResolvedConfig, soFar: PlaySoFar = state.soFar ?? NO_PLAY, fresh?: Readonly<Record<AiMoveKind, number>>): { odds: Record<AiMoveKind, MoveOdds>; open: boolean; cell: number; base: Record<MoveOption, number>; pay: Record<MoveOption, number>; ev: Record<MoveOption, number>; pick: MoveOption } {
-  const E = config.moves.ai.ev;
+  const E = config.moves.ai.ev, M = evMeasured(config);
   const est = moveEstimates(carrier, tackler, threat, config);
   const ready = readyBy(state, carrier, threat.contactMs);
   const room = roomBehind(state, carrier, tackler, E.behindYds);
   const cell = evCellOf(carrier, room, threat.headOn, config);
   const odds = {} as Record<AiMoveKind, MoveOdds>;
   for (const k of AI_MOVE_KINDS) {
-    const V = E.value[k][cell]!;
+    const V = M.value[k][cell]!;
     const sent = ready ? Math.max(0, Math.min(1, V.sent)) : 0;
     const beat = Math.min(sent, Math.max(0, est[k] * V.hit * (fresh?.[k] ?? 1)));
     odds[k] = { beat, held: sent - beat, unsent: 1 - sent };
@@ -181,7 +181,7 @@ export function evChoice(state: PlayState, carrier: Stone, tackler: Stone, threa
   const ev = { none: 0 } as Record<MoveOption, number>;
   let pick: MoveOption = 'none';
   for (const k of AI_MOVE_KINDS) {
-    const V = E.value[k][cell]!;
+    const V = M.value[k][cell]!;
     base[k] = odds[k].beat * V.gain - odds[k].held * V.held;
     pay[k] = paid[k] - paid.none;
     ev[k] = base[k] + pay[k];

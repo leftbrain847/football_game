@@ -14,7 +14,13 @@ import { DEFAULT_LEAGUE_SIM_CONFIG, gameSeed, isKickRow, newSeason, playGame, re
 import { snapEpa } from '../../src/league/adapt/epa';
 
 /** One branch of a fork: the snap's EPA and yards, whether it ended in a lost fumble, whether a tackle was broken after the fork. */
-export interface Branch { epa: number; yds: number; fum: number; broke: number }
+export interface Branch {
+  epa: number; yds: number; fum: number; broke: number;
+  /** The contact with the man he decided on: that man made the tackle; that man missed, was clipped off or was beaten by the move (`brokeHim`; `glanceHim`: a clip; `wrapHim`: he had him wrapped at some point). */
+  byHim: number; brokeHim: number; glanceHim: number; wrapHim: number;
+  /** Yards he made past where he stood at the decision, and how long the play ran on, ms. */
+  ydsAfter: number; ms: number;
+}
 /** One decision, forked: what the carrier could see, the no-move branch, and each kind forced (`out`: the move's result, null if never sent). */
 export interface Fork {
   call: string;
@@ -34,6 +40,9 @@ export interface Fork {
   /** The option the chooser took in the game (`DECISIONS.move` index). */
   pick: number;
   none: Branch;
+  /** The carrier's and the tackler's speed at the decision, yd/s, and the tackler's position. */
+  speed: number;
+  manRole: string;
   kinds: Record<AiMoveKind, Branch & { out: string | null }>;
 }
 
@@ -55,22 +64,26 @@ function scored(s: PlayState, cfg: ResolvedConfig): Pick<Branch, 'epa' | 'yds' |
   return { epa, yds: after.last?.yards ?? 0, fum: s.result?.kind === 'fumbleLost' ? 1 : 0 };
 }
 
-function finish(s0: PlayState, first: ResolvedConfig, cfg: ResolvedConfig, kind: AiMoveKind | null): Branch & { out: string | null } {
+function finish(s0: PlayState, first: ResolvedConfig, cfg: ResolvedConfig, kind: AiMoveKind | null, himId: string): Branch & { out: string | null } {
   let s = step(s0, [], first);
-  let out: string | null = null, broke = 0;
+  let out: string | null = null, broke = 0, byHim = 0, brokeHim = 0, glanceHim = 0, wrapHim = 0;
   const look = (x: PlayState): void => {
     for (const e of x.events) {
       if (out === null && e.type === 'move' && e.move === kind) out = e.outcome;
-      if (e.type === 'brokenTackle') broke = 1;
+      if (e.type === 'brokenTackle') { broke = 1; if (e.defenderId === himId) { brokeHim = 1; if (e.glance) glanceHim = 1; } }
+      if (e.type === 'tackle' && e.tacklerId === himId) byHim = 1;
+      if (e.type === 'wrap' && e.tacklerId === himId) wrapHim = 1;
     }
   };
   look(s);
   for (let k = 0; k < 600 && s.phase !== 'resolved'; k++) { s = step(s, [], cfg); look(s); }
-  return { ...scored(s, cfg), broke, out };
+  const y0 = carrierOf(s0)?.pos.y ?? s0.losY;
+  const dead = !s.result || s.result.kind === 'noContest' || s.result.kind === 'tipped' || s.result.kind === 'defenderWins' || s.result.kind === 'fumbleLost';
+  return { ...scored(s, cfg), broke, out, byHim, brokeHim, glanceHim, wrapHim, ydsAfter: dead ? 0 : s.losY + (s.result?.yards ?? 0) - y0, ms: s.timeMs - s0.timeMs };
 }
 
 /** `games` league games (the first of a season) with the chooser on and `engine` on top, every move decision forked. */
-export function forkDecisions(games: number, engine: DeepPartial<GameConfig> = {}, seed = 2027): Fork[] {
+export function forkDecisions(games: number, engine: DeepPartial<GameConfig> = {}, seed = 2027, ev = true): Fork[] {
   const f = generateFranchise(seed);
   const season = newSeason(f, DEFAULT_LEAGUE_SIM_CONFIG);
   const list = [];
@@ -78,7 +91,7 @@ export function forkDecisions(games: number, engine: DeepPartial<GameConfig> = {
   list.length = Math.min(list.length, games);
   const base = DEFAULT_LEAGUE_SIM_CONFIG.game;
   const layer = engine as { moves?: { ai?: { ev?: object } } };
-  const config = { ...base, engine: { ...base.engine, ...engine, moves: { ...layer.moves, ai: { ...layer.moves?.ai, ev: { ...layer.moves?.ai?.ev, enabled: true } } } } as typeof base.engine };
+  const config = { ...base, engine: { ...base.engine, ...engine, moves: { ...layer.moves, ai: { ...layer.moves?.ai, ev: { ...layer.moves?.ai?.ev, enabled: ev } } } } as typeof base.engine };
   const rows: Fork[] = [];
   for (const g of list) {
     const r = playGame(f, g.home, g.away, gameSeed(f, season.year, g.id), { config, log: true });
@@ -98,12 +111,12 @@ export function forkDecisions(games: number, engine: DeepPartial<GameConfig> = {
         const tackler = threat ? diskOf(a.disks, threat.defenderId) : undefined;
         if (!carrier || !threat || !tackler) continue;
         const kinds = {} as Fork['kinds'];
-        const none = finish(a, forced(c, null), c, null);
-        for (const k of AI_MOVE_KINDS) kinds[k] = finish(a, forced(c, k), c, k);
+        const none = finish(a, forced(c, null), c, null, tackler.id);
+        for (const k of AI_MOVE_KINDS) kinds[k] = finish(a, forced(c, k), c, k, tackler.id);
         const room = roomBehind(a, carrier, tackler, c.moves.ai.ev.behindYds);
         rows.push({
           call: a.call.type, est: moveEstimates(carrier, tackler, threat, c), fresh: freshNow(a, carrier, c), ready: readyBy(a, carrier, threat.contactMs), room, cell: evCellOf(carrier, room, threat.headOn, c), weightLb: carrier.body?.weightLb ?? c.body.neutral[carrier.role].weightLb, role: carrier.role,
-          headOn: threat.headOn, closing: threat.closingYdsPerS, contactMs: threat.contactMs, prior: a.aiMove?.seen.length ?? 0, pick: made[2], none: { epa: none.epa, yds: none.yds, fum: none.fum, broke: none.broke }, kinds,
+          speed: Math.hypot(carrier.vel.x, carrier.vel.y), manRole: tackler.role, headOn: threat.headOn, closing: threat.closingYdsPerS, contactMs: threat.contactMs, prior: a.aiMove?.seen.length ?? 0, pick: made[2], none, kinds,
         });
       }
     }

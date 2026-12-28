@@ -26,8 +26,11 @@
 import type { ResolvedConfig } from '../config/game';
 import { DISK_ROLES, type DiskRole } from '../config/disk';
 import { conditionSpec, outcomeSpec, RULE_MOVES, type CustomRule, type RuleCondition } from '../config/customRules';
-import { AI_MOVE_KINDS, type AiMoveKind, type MoveKind } from '../config/moves';
+import { AI_MOVE_KINDS, type AiMoveKind, type EvMeasured, type MoveKind } from '../config/moves';
 import { passerOf, type PlaySoFar, type PlayState, type SimEvent, type Stone } from './state';
+
+/** The measured table the chooser reads: `moves.ai.ev`'s own, or the one measured with `moves.heldMan` on while it is. */
+export const evMeasured = (config: ResolvedConfig): EvMeasured => (config.moves.heldMan.enabled ? config.moves.ai.ev.heldMan : config.moves.ai.ev);
 
 /** The carrier's options on a tackler: no move, or one kind (`DECISIONS.move` order). */
 export type MoveOption = 'none' | AiMoveKind;
@@ -167,7 +170,7 @@ export interface MoveOdds {
  * and `brokeAnyway` when no move is sent. Zero for every option with no rules.
  */
 export function rulePay(state: PlayState, carrier: Stone, odds: Readonly<Record<AiMoveKind, MoveOdds>>, soFar: PlaySoFar, config: ResolvedConfig): Record<MoveOption, number> {
-  const E = config.moves.ai.ev;
+  const E = evMeasured(config);
   const none = rulesWorth(state, carrier, null, E.brokeAnyway, soFar, config);
   const out = { none } as Record<MoveOption, number>;
   for (const k of AI_MOVE_KINDS) {

@@ -228,7 +228,7 @@ export function startMove(state: PlayState, kind: MoveKind, dir: -1 | 1 | undefi
     }
     // Beaten: out of it from now; the shove waits for the hit (`moveTick`).
     if (outcome === 'beat' && tackler) disks = disks.map((d) => (d.id === tackler.id ? { ...d, stunUntilMs: now + spec.beatMs * missStun(d, config) } : d));
-    if (outcome === 'held') exposed = { untilMs: now + spec.durationMs + spec.exposedMs, tackleFactor: spec.failTackleFactor, fumbleFactor: spec.fumbleFactor };
+    if (outcome === 'held') exposed = { untilMs: now + spec.durationMs + spec.exposedMs, tackleFactor: spec.failTackleFactor, fumbleFactor: spec.fumbleFactor, ...(config.moves.heldMan.enabled && tackler ? { byId: tackler.id } : {}) };
   }
   // The momentum cost.
   disks = disks.map((d) => (d.id === carrier.id && spec.speedKeep !== 1 ? { ...d, vel: { x: d.vel.x * spec.speedKeep, y: d.vel.y * spec.speedKeep } } : d));
@@ -290,6 +290,12 @@ export function moveTackleFactor(state: PlayState, carrierId: string, config: Re
   return own * exp * off;
 }
 
+/** Hook for tackles (`moves.heldMan`): this defender held the carrier's move and the carrier is still exposed, so his tackle holds. */
+export function heldManHas(state: PlayState, carrierId: string, defenderId: string, config: ResolvedConfig): boolean {
+  const ex = config.moves.heldMan.enabled && state.moves?.carrierId === carrierId ? state.moves.exposed : null;
+  return !!ex && ex.byId === defenderId && ex.untilMs > state.timeMs;
+}
+
 /** Hook for fumbles (only read when `yac.fumbles.enabled`): protecting the ball lowers it; a risky move raises it. */
 export function moveFumbleFactor(state: PlayState, carrierId: string, config: ResolvedConfig): number {
   const m = state.moves, off = stumbleFumbleFactor(state, carrierId, config);
@@ -341,7 +347,9 @@ function hopTick(state: PlayState, c: Stone, a: ActiveMove, config: ResolvedConf
   const by = want - hop.done;
   if (by === 0) return state;
   const side = { x: a.axis.y * a.dir, y: -a.axis.x * a.dir };
-  const disks = state.disks.map((d) => (d.id === c.id ? { ...d, pos: { x: d.pos.x + side.x * by, y: d.pos.y + side.y * by } } : d));
+  // The man who held the move wasn't fooled: he goes with the hop (`moves.heldMan`).
+  const with_ = config.moves.heldMan.enabled && a.outcome === 'held' ? a.defenderId : null;
+  const disks = state.disks.map((d) => (d.id === c.id || d.id === with_ ? { ...d, pos: { x: d.pos.x + side.x * by, y: d.pos.y + side.y * by } } : d));
   const { hop: _landed, ...rest } = a;
   void _landed;
   const active: ActiveMove = want >= hop.yds ? rest : { ...a, hop: { yds: hop.yds, done: want } };

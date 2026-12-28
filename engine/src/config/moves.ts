@@ -86,6 +86,17 @@ export interface MovesConfig {
    * bursting or covering up can still truck or juke the man in front). The same move still waits for its cooldown.
    */
   giveWay: MoveKind[];
+  /**
+   * The man who held a move has him (2026-12-27, docs/decisions/move_contact_physics.md; off until its re-pin, with
+   * `ai.ev`). A move is the carrier's try at making this one man miss, and its roll already weighs both men (the
+   * tackler's tackling and awareness against the carrier's ratings and body). Off, a held move's man then gets the
+   * ordinary tackle contest on top, with all its own ways to fail (a miss, a glancing hit, a hold torn out of, a man
+   * run through), and a juke's hop carries the carrier out of his reach: a second chance for free. On: while the
+   * carrier is exposed after a held move (`durationMs` + `exposedMs`), the man it was made on goes with a juke's hop
+   * (he wasn't fooled) and, once the carrier is in his reach, his tackle holds: no second roll, no glance, no hold
+   * to tear out of. Everybody else's tackles are as before. No number is set here: it is one contest or two.
+   */
+  heldMan: { enabled: boolean };
   moves: Record<MoveKind, MoveSpec>;
   /**
    * Pace (J, 2026-12-05): a person's carrier may run below his full speed, by his own choice. Both parts only touch a
@@ -168,6 +179,9 @@ export interface EvCell {
   /** Points lost against no move, per move sent and held. */
   held: number;
 }
+
+/** The measured part of the expected-points model: the table and the two chances a tackle is broken anyway. */
+export interface EvMeasured { brokeAnyway: number; brokeHeld: number; value: Record<AiMoveKind, EvCell[]> }
 
 /** The table's weight classes (by `ev.weightCutsLb`), then help behind the man or open field, then a man off his line or square on. */
 export const EV_WEIGHTS = ['light', 'middle', 'heavy'] as const;
@@ -252,12 +266,15 @@ export interface AiMovesConfig {
    * tackle is broken between this decision and the whistle with no move sent; `brokeHeld`: the same after a move
    * that was sent and held.
    *
+   * `heldMan`: the same three, measured the same way with `moves.heldMan` on (a held move costs more there), and
+   * read in their place while it is (`evMeasured`).
+   *
    * The switch changes the choice and nothing else: no move's odds, no tackle and no spot. `value`, `brokeAnyway`
    * and `brokeHeld` are measured, never tuned: league games played with this switch on, every decision forked into no
    * move and each kind forced on the same seed, each branch played to the whistle and scored in EPA
    * (docs/decisions/carrier_by_expected_points.md has the run and the numbers).
    */
-  ev: { enabled: boolean; openYds: number; behindYds: number; weightCutsLb: [number, number]; squareOn: number; brokeAnyway: number; brokeHeld: number; value: Record<AiMoveKind, EvCell[]> };
+  ev: { enabled: boolean; openYds: number; behindYds: number; weightCutsLb: [number, number]; squareOn: number; brokeAnyway: number; brokeHeld: number; value: Record<AiMoveKind, EvCell[]>; heldMan: EvMeasured };
 }
 
 const NEUTRAL: Omit<MoveSpec, 'durationMs' | 'cooldownMs' | 'cost'> = {
@@ -406,6 +423,84 @@ export const DEFAULT_AI_MOVES: AiMovesConfig = {
         { sent: 0.75, hit: 0.6, gain: 0.47, held: -0.06 }, // heavy, open field, square on
       ],
     },
+    // Measured the same way with `moves.heldMan` on (2026-12-27; docs/decisions/move_contact_physics.md): 120 league
+    // games (27,213 decisions) after two rounds to settle, checked on 120 of another league. Read while it is on.
+    heldMan: {
+      brokeAnyway: 0.36,
+      brokeHeld: 0.08,
+      value: {
+        juke: [
+          { sent: 0.67, hit: 0.54, gain: 0.24, held: 0.14 }, // light, help behind, off his line
+          { sent: 0.79, hit: 0.64, gain: 0.32, held: 0.1 }, // light, help behind, square on
+          { sent: 0.82, hit: 0.66, gain: 0.66, held: 0.19 }, // light, open field, off his line
+          { sent: 0.85, hit: 0.72, gain: 0.66, held: 0.31 }, // light, open field, square on
+          { sent: 0.64, hit: 0.52, gain: 0.25, held: 0.2 }, // middle, help behind, off his line
+          { sent: 0.78, hit: 0.64, gain: 0.26, held: 0.19 }, // middle, help behind, square on
+          { sent: 0.82, hit: 0.68, gain: 0.59, held: 0.27 }, // middle, open field, off his line
+          { sent: 0.84, hit: 0.7, gain: 0.62, held: 0.21 }, // middle, open field, square on
+          { sent: 0.71, hit: 0.64, gain: 0.2, held: 0.24 }, // heavy, help behind, off his line
+          { sent: 0.76, hit: 0.69, gain: 0.24, held: 0.19 }, // heavy, help behind, square on
+          { sent: 0.87, hit: 0.76, gain: 0.31, held: 0.33 }, // heavy, open field, off his line
+          { sent: 0.85, hit: 0.72, gain: 0.32, held: -0.03 }, // heavy, open field, square on
+        ],
+        spin: [
+          { sent: 0.47, hit: 0.39, gain: 0.38, held: 0.24 }, // light, help behind, off his line
+          { sent: 0.59, hit: 0.52, gain: 0.35, held: 0.22 }, // light, help behind, square on
+          { sent: 0.75, hit: 0.65, gain: 0.97, held: 0.32 }, // light, open field, off his line
+          { sent: 0.79, hit: 0.71, gain: 0.88, held: 0.42 }, // light, open field, square on
+          { sent: 0.44, hit: 0.38, gain: 0.35, held: 0.31 }, // middle, help behind, off his line
+          { sent: 0.54, hit: 0.48, gain: 0.25, held: 0.24 }, // middle, help behind, square on
+          { sent: 0.75, hit: 0.66, gain: 0.69, held: 0.34 }, // middle, open field, off his line
+          { sent: 0.77, hit: 0.7, gain: 0.7, held: 0.28 }, // middle, open field, square on
+          { sent: 0.62, hit: 0.6, gain: 0.23, held: 0.23 }, // heavy, help behind, off his line
+          { sent: 0.64, hit: 0.6, gain: 0.23, held: 0.21 }, // heavy, help behind, square on
+          { sent: 0.82, hit: 0.76, gain: 0.48, held: 0.33 }, // heavy, open field, off his line
+          { sent: 0.75, hit: 0.79, gain: 0.37, held: 0.18 }, // heavy, open field, square on
+        ],
+        stiffArm: [
+          { sent: 0.58, hit: 0.51, gain: 0.43, held: 0.21 }, // light, help behind, off his line
+          { sent: 0.64, hit: 0.67, gain: 0.36, held: 0.16 }, // light, help behind, square on
+          { sent: 0.8, hit: 0.76, gain: 0.8, held: 0.18 }, // light, open field, off his line
+          { sent: 0.83, hit: 0.77, gain: 0.76, held: 0.31 }, // light, open field, square on
+          { sent: 0.55, hit: 0.53, gain: 0.33, held: 0.27 }, // middle, help behind, off his line
+          { sent: 0.62, hit: 0.65, gain: 0.31, held: 0.23 }, // middle, help behind, square on
+          { sent: 0.81, hit: 0.72, gain: 0.73, held: 0.32 }, // middle, open field, off his line
+          { sent: 0.81, hit: 0.87, gain: 0.7, held: 0.22 }, // middle, open field, square on
+          { sent: 0.66, hit: 0.59, gain: 0.28, held: 0.21 }, // heavy, help behind, off his line
+          { sent: 0.7, hit: 0.69, gain: 0.3, held: 0.2 }, // heavy, help behind, square on
+          { sent: 0.83, hit: 0.75, gain: 0.5, held: 0.26 }, // heavy, open field, off his line
+          { sent: 0.78, hit: 0.82, gain: 0.41, held: 0.12 }, // heavy, open field, square on
+        ],
+        truck: [
+          { sent: 0.5, hit: 0.44, gain: 0.38, held: 0.23 }, // light, help behind, off his line
+          { sent: 0.61, hit: 0.57, gain: 0.29, held: 0.11 }, // light, help behind, square on
+          { sent: 0.75, hit: 0.68, gain: 1.02, held: 0.26 }, // light, open field, off his line
+          { sent: 0.78, hit: 0.71, gain: 0.87, held: 0.36 }, // light, open field, square on
+          { sent: 0.45, hit: 0.42, gain: 0.33, held: 0.28 }, // middle, help behind, off his line
+          { sent: 0.56, hit: 0.53, gain: 0.28, held: 0.24 }, // middle, help behind, square on
+          { sent: 0.75, hit: 0.65, gain: 0.78, held: 0.32 }, // middle, open field, off his line
+          { sent: 0.77, hit: 0.74, gain: 0.74, held: 0.23 }, // middle, open field, square on
+          { sent: 0.72, hit: 0.69, gain: 0.23, held: 0.18 }, // heavy, help behind, off his line
+          { sent: 0.71, hit: 0.68, gain: 0.21, held: 0.28 }, // heavy, help behind, square on
+          { sent: 0.82, hit: 0.75, gain: 0.46, held: 0.3 }, // heavy, open field, off his line
+          { sent: 0.75, hit: 0.71, gain: 0.59, held: 0.17 }, // heavy, open field, square on
+        ],
+        hurdle: [
+          { sent: 0.49, hit: 0.35, gain: 0.42, held: 0.22 }, // light, help behind, off his line
+          { sent: 0.6, hit: 0.45, gain: 0.39, held: 0.23 }, // light, help behind, square on
+          { sent: 0.76, hit: 0.48, gain: 0.78, held: 0.29 }, // light, open field, off his line
+          { sent: 0.78, hit: 0.59, gain: 0.83, held: 0.33 }, // light, open field, square on
+          { sent: 0.47, hit: 0.37, gain: 0.42, held: 0.31 }, // middle, help behind, off his line
+          { sent: 0.58, hit: 0.45, gain: 0.3, held: 0.29 }, // middle, help behind, square on
+          { sent: 0.76, hit: 0.54, gain: 0.73, held: 0.34 }, // middle, open field, off his line
+          { sent: 0.78, hit: 0.6, gain: 0.67, held: 0.32 }, // middle, open field, square on
+          { sent: 0.62, hit: 0.47, gain: 0.33, held: 0.23 }, // heavy, help behind, off his line
+          { sent: 0.66, hit: 0.53, gain: 0.26, held: 0.18 }, // heavy, help behind, square on
+          { sent: 0.8, hit: 0.61, gain: 0.51, held: 0.38 }, // heavy, open field, off his line
+          { sent: 0.75, hit: 0.56, gain: 0.27, held: 0.2 }, // heavy, open field, square on
+        ],
+      },
+    },
   },
 };
 
@@ -419,6 +514,7 @@ export const DEFAULT_MOVES: MovesConfig = {
   stamina: { max: 1, regenPerS: 0.12 },
   threatYds: 6,
   giveWay: ['burst', 'protect'],
+  heldMan: { enabled: false },
   // Off (the game screen turns it on for your carrier from Settings). 0.6: a jog that waits on a block and still
   // threatens; behind means up to 3 yd back of the block and a body's width across; the lane is shut by a free man
   // within 5 yd ahead and 2 yd either side.
