@@ -166,8 +166,8 @@ describe('the plays store: a season logged, regenerated, exported', () => {
     expect(said.config.game.oneEp).toEqual(DEFAULT_ONE_EP);
     expect(said.config.game.oneEp).not.toBe(DEFAULT_ONE_EP);
     expect(DEFAULT_ONE_EP.enabled).toBe(true);
-    // As shipped since 2026-12-27: the check, the end of a half and the conditions on; since 2026-12-28 (docs/decisions/switch_on_4.md) the kicking too, with contact, moves by expected points and real bodies; the engine-run defenders' ball play off.
-    expect([DEFAULT_LINE_CHECK_CONFIG.enabled, DEFAULT_LATE_CONFIG.enabled, DEFAULT_CONDITIONS_CONFIG.enabled, DEFAULT_KICKING_CONFIG.enabled, DEFAULT_GAME_CONFIG.next.du.ai.enabled]).toEqual([true, true, true, true, false]);
+    // As shipped since 2026-12-27: the check, the end of a half and the conditions on; since 2026-12-28 (docs/decisions/switch_on_4.md) contact, moves by expected points and real bodies too; the kicking and the engine-run defenders' ball play off.
+    expect([DEFAULT_LINE_CHECK_CONFIG.enabled, DEFAULT_LATE_CONFIG.enabled, DEFAULT_CONDITIONS_CONFIG.enabled, DEFAULT_KICKING_CONFIG.enabled, DEFAULT_GAME_CONFIG.next.du.ai.enabled]).toEqual([true, true, true, false, false]);
     expect([DEFAULT_GAME_CONFIG.moves.contact.enabled, DEFAULT_GAME_CONFIG.moves.ai.ev.enabled, DEFAULT_GAME_CONFIG.run.bodies.enabled]).toEqual([true, true, true]);
     expect(configOfSnapshot(said)).toBe(said.config);
     // A league a season in, every Next feature on in the engine (the switches read it): each of them moves its games.

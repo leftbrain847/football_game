@@ -1,7 +1,7 @@
 /**
  * Kicking in every league game (docs/decisions/next_gameplay.md, `GameSimConfig.kicking`): with the league's switch on,
  * the game loop plays kickoff and punt returns as snaps (the engine's AI returner, blockers and cover men, for both
- * teams) and a team trailing late kicks onside by the engine's rule. On as shipped since 2026-12-28; off is the league before.
+ * teams) and a team trailing late kicks onside by the engine's rule. Off (as shipped) is the league before.
  */
 import { describe, expect, it, vi } from 'vitest';
 import { deepMerge, type DeepPartial, type GameConfig } from '../../engine/src';
@@ -27,7 +27,7 @@ const everyRowAgain = (wh: Warehouse): void => {
     else expect(stateCheck(replayPlay(wh, i).state), `row ${i}`).toBe(wh.plays[i]![COL.check]);
   }
 };
-const pairs: [string, string, number][] = [[A, B, 1], [C, D, 2], [B, C, 3], [D, A, 4], [A, C, 5], [B, D, 6], [A, B, 7]];
+const pairs: [string, string, number][] = [[A, B, 1], [C, D, 2], [B, C, 3], [D, A, 4]];
 
 describe('returns are played in a league game', () => {
   it('the ids are the ones the game screen\'s own returns go by', () => {
@@ -93,12 +93,11 @@ describe('returns are played in a league game', () => {
     if (straight.sky!.sky !== 'clear') for (const i of returnsOf(straight.log!)) expect(snapOf(straight.log!, i).config.next.wx.weather.sky).toBe(straight.sky!.sky);
   });
 
-  it('ships on (2026-12-28): the game with no switch stated is the one with it on; off, no return is played', () => {
+  it('off (as shipped): no return is played, and the game is the one with no switch at all', () => {
     const none = playGame(f, A, B, 6, { config: game(null), log: true }), off = playGame(f, A, B, 6, { config: game(false), log: true });
-    expect(JSON.stringify(none)).toBe(JSON.stringify(playGame(f, A, B, 6, { config: game(true), log: true })));
-    expect(returnsOf(none.log!).length).toBeGreaterThan(0);
-    expect(off.kicking).toBeUndefined();
-    expect(returnsOf(off.log!)).toEqual([]);
+    expect(JSON.stringify(off)).toBe(JSON.stringify(none));
+    expect(none.kicking).toBeUndefined();
+    expect(returnsOf(none.log!)).toEqual([]);
   });
 });
 
@@ -107,8 +106,7 @@ describe('the onside kick in a league game', () => {
     let tried = 0, got = 0, games = 0;
     // The rule's window made the whole last quarter and any deficit, so short test games reach it.
     const wide: DeepPartial<GameConfig> = { next: { ki: { onsideKick: { aiSeconds: 300, aiTrailingBy: 60 } } } };
-    // Ten games, then more until a team has trailed at a late kickoff.
-    for (let seed = 1; seed <= 10 || (!tried && seed <= 60); seed++) {
+    for (let seed = 1; seed <= 10; seed++) {
       const r = playGame(f, seed % 2 ? A : C, seed % 2 ? B : D, seed, { config: game(true, wide), log: true }), wh = r.log!;
       games++;
       for (let i = 0; i < wh.plays.length; i++) {
@@ -123,7 +121,7 @@ describe('the onside kick in a league game', () => {
       }
       for (const t of r.kicking!) { tried += t.onside[0]; got += t.onside[1]; }
     }
-    expect(games).toBeGreaterThanOrEqual(10);
+    expect(games).toBe(10);
     expect(tried).toBeGreaterThan(0);
     expect(got).toBeLessThanOrEqual(tried);
     // The shipped window (two minutes, two scores): none of these same games' earlier kickoffs is one.

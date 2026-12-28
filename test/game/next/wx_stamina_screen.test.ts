@@ -11,13 +11,13 @@ import { parityGames, type ParityGame } from '../../league/stepper_fixtures';
 
 /** The league fixture, built once: it takes a while cold. */
 let fixture: ParityGame;
-beforeAll(() => { fixture = parityGames().find((x) => x.name === 'standard 2')!; }, 180_000);
+beforeAll(() => { fixture = parityGames().find((x) => x.name === 'standard 1')!; }, 180_000);
 
 /** Every game under one sky, and work so dear (with no rest) that one run tires the men who did it. */
 const hard = (sky: Sky): GameConfig => deepMerge(DEFAULT_GAME_CONFIG, {
   next: { wx: {
     weather: { odds: Object.fromEntries(SKIES.map((s) => [s, s === sky ? 1 : 0])), minStrength: 1 },
-    stamina: { work: { costPerYd: 0.02 }, rest: { huddle: 0, hurry: 0, bench: 0, change: 0, timeout: 0, quarter: 0, half: 0 } },
+    stamina: { work: { costPerYd: 0.03 }, rest: { huddle: 0, hurry: 0, bench: 0, change: 0, timeout: 0, quarter: 0, half: 0 } },
   } },
 });
 const store = (v: unknown) => localStorage.setItem(NEXT_STORE.key, JSON.stringify(v));

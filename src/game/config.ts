@@ -212,7 +212,7 @@ export interface CameraConfig {
    * Held sideways with the sideline shot on (`landscapeSideline`, `fitCarry`) your carrier stands `carryAtX` of the way
    * across from the side he runs from (null: the rig's own lead), the focus `sideLeadPerMps` m further along per m/s.
    * (Behind the play the ball is in the middle, `ball`; that replaced the carrier held low, `carryAt`, on 2026-12-06.)
-   * The catch dots: the wide shot keeps a box `frame.catchPadYds` round each (`FramingInput.catchPoints`); 3.5 since bodies let a receiver run 0.4 yd nearer the sideline (3 left one dot 2 px off on a slant); 4 since the shot fits evenly round the ball (`centerOnBall`; 3.5 left one dot 1 px over the inset on a slant).
+   * The catch dots: the wide shot keeps a box `frame.catchPadYds` round each (`FramingInput.catchPoints`); 3.5 since bodies let a receiver run 0.4 yd nearer the sideline (3 left one dot 2 px off on a slant); 4 since the shot fits evenly round the ball (`centerOnBall`; 3.5 left one dot 1 px over the inset on a slant); 5 since a back runs on his real legs (`run.bodies`, 0.8 yd/s faster: his dot leads him further, and 4 left it 6 px past the edge).
    */
   band: { rounds: number; fill: number; minAheadM: number; maxAheadM: number; carryAtX: number | null; sideLeadPerMps: number; carrySteps: number };
 }
@@ -320,7 +320,7 @@ export const DEFAULT_SCREEN: ScreenConfig = {
       tight: { boxYds: 6, boxDeepYds: 8, distK: 0.65, followPastYds: 5, keepOffense: { landscape: true, portrait: false } },
       wide: { followPastYds: 15, padYds: 1, leadS: 0.5 },
     },
-    frame: { marginYds: 1, padYds: 1, frameTightM: 5, carryAheadM: 2, quickEaseS: 0.12, quickMs: 450, catchPadYds: 4 },
+    frame: { marginYds: 1, padYds: 1, frameTightM: 5, carryAheadM: 2, quickEaseS: 0.12, quickMs: 450, catchPadYds: 5 },
     band: { rounds: 5, fill: 0.9, minAheadM: -30, maxAheadM: 60, carryAtX: 0.4, sideLeadPerMps: 0.5, carrySteps: 14 },
   },
   flow: { drivesPerTeam: 4, resultHoldMs: 1900, downBeatMs: 650, endSeenMs: 900, endSettleMaxMs: 3500, pickerEaseMs: 320, pickerRisePx: 28, theirSpeed: 1, maxPlaysPerDrive: 40, bigPlayYds: 15 },

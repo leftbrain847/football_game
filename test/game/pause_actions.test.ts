@@ -55,7 +55,8 @@ describe('the pause menu on the game screen', () => {
     expect(action('timeout').disabled).toBe(true);
     key('Escape');
     key('Enter');
-    await wait(4000);
+    // Your next picker, however long this run's result is shown.
+    for (let i = 0; i < 12 && hooks.play().phase !== 'presnap'; i++) await wait(1000);
     key('m');
     expect(action('timeout').disabled).toBe(false);
   });

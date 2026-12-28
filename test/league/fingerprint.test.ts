@@ -67,7 +67,7 @@ const EXPECTED = {
   // plays, inputs and long (A3, J approved 2026-12-17 11:36): an incomplete pass that arrives names the defender nearest
   // the ball within 2 yd (`incomplete.defenderId`, sim/endPlay.ts); the new field moves the event stream. Games unchanged.
   // plays, inputs (and PLAY_LOG.engineVersion): switch on, fourth pass (J, 2026-12-28; docs/decisions/switch_on_4.md): contact physics, carriers moving by expected points,
-  // real bodies, kick returns as snaps, the person's tackle bonus off. Ablation = the five defaults back returns the previous pins (d76b168a…, ac0c8abe…).
+  // real bodies, the person's tackle bonus off. Ablation = the four defaults back returns the previous pins (d76b168a…, ac0c8abe…).
   plays: '46f53d52d0bef57718cbe3bf4f8a5572',
   inputs: 'd869f0730337d3bd11cf0b194aa4c218',
   // games (and PLAY_LOG.engineVersion's second half) and long (J, 2026-12-06, fourth down by win probability,
@@ -89,8 +89,8 @@ const EXPECTED = {
   // and the kick returns stay off). Ablation = the default off returns the previous pins (games 7098cc9c…, long
   // 55d584d2…); plays and inputs did not move.
   // games: switch on, fourth pass (J, 2026-12-28; docs/decisions/switch_on_4.md): contact physics, carriers moving by expected points,
-  // real bodies, kick returns as snaps, the person's tackle bonus off. Ablation = the five defaults back returns the previous pin (d1ba9c97…).
-  games: '5176fe384674dc8b5bc474c85b48568e',
+  // real bodies, the person's tackle bonus off. Ablation = the four defaults back returns the previous pin (d1ba9c97…).
+  games: 'f2008a9db00c822a26bae12b7f42a528',
   // long: fourth down by win probability (above), on top of body collisions on top of run precision and the offseason's quick cut. Before: bodies in space (above, 2026-12-06). Before: adaptive staffs change depth charts in season (src/league/usage/inseason.ts: after each week, from the film,
   // promotions and moves across positions held stricter than the offseason's, the season carries the charts, the
   // history, ledger and careers keep the changes); plays, inputs and games unchanged (no league season in them), so
@@ -106,8 +106,8 @@ const EXPECTED = {
   // long: switch on, third pass (the one expected-points table; J, 2026-12-26, see games above). Ablation = the default
   // off returns the previous pin.
   // long: switch on, fourth pass (J, 2026-12-28; docs/decisions/switch_on_4.md): contact physics, carriers moving by expected points,
-  // real bodies, kick returns as snaps, the person's tackle bonus off. Ablation = the five defaults back returns the previous pin (2076100a…).
-  long: 'dce84bda5763ffc17891238484aa82f1',
+  // real bodies, the person's tackle bonus off. Ablation = the four defaults back returns the previous pin (2076100a…).
+  long: 'f0bf34e9389758235d45e60ea1c84bd2',
 };
 
 /** A 128-bit hash (four 32-bit multiply-xorshift lanes) over strings and float bits: plain code, no node APIs. */

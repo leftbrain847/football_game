@@ -99,7 +99,11 @@ describe('your extra point in a league game', () => {
     // Kicking alone over the plain engine (every other feature switched off, as the gear sheet can): these snaps are the
     // sim's inputs handed in as yours, and with every feature on that hand scores too rarely to count tries (2 in 12 games).
     const plain = (g: ParityGame): ParityGame => { const { next: _next, ...engine } = g.ctx.game.engine as { next?: unknown }; return { ...g, ctx: { ...g.ctx, game: { ...g.ctx.game, engine } } }; };
-    for (const g of parityGames().filter((x) => x.name.startsWith('standard') && !x.name.includes('xfl')).map(plain)) for (const seat of [0, 1] as const) {
+    // The fixture games, then the full-length one on more seeds until there are enough tries to look at.
+    const standard = parityGames().filter((x) => x.name.startsWith('standard') && !x.name.includes('xfl')), full = standard.find((x) => x.name === 'standard full length')!;
+    const more = Array.from({ length: 30 }, (_, i): ParityGame => ({ ...full, job: { ...full.job, seed: 100 + i } }));
+    for (const [k, g] of [...standard, ...more].map(plain).entries()) for (const seat of [0, 1] as const) {
+      if (k >= standard.length && pats > 3 && good > 0) break;
       const lg = new LeagueGame(startJob(g.ctx, g.job), ['YOU', 'THM'], seat), wide = seat === 1;
       for (let n = 0; n < 3000 && !lg.done; n++) {
         const l = lg.lineUp({});
