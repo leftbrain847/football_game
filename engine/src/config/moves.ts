@@ -106,7 +106,7 @@ export interface MoveSpec {
  *
  * - **A move starts from the tackle it is made against.** Off, a move's chance starts from its own fixed `base` (0.40
  *   to 0.50) whoever the two men are. On, `base` is not read: it starts from how often this tackler misses this
- *   carrier anyway (1 − `sim/yac.ts` `tackleChance`: tackling, strength, elusiveness and the two bodies), and the
+ *   carrier anyway (1 − `sim/yac.ts` `tackleHolds`: the roll, how he comes at him, a hit or a dive called, a clip), and the
  *   move's own terms (its ratings, the angle, the two weights, each man's speed, its timing) are what the move adds
  *   to that or takes from it. No number is set for it.
  *

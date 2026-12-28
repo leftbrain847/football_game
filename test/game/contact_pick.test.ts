@@ -107,6 +107,8 @@ describe('contact: which pair', () => {
     // Moves wait for the two to meet as shown (`meet`) and lie the defender down for the engine's stun.
     expect(truck.meet).toEqual(C.meet.truck);
     expect(truck.downMs).toBe(C.beatMs.truck);
+    // The man's own time out, where the engine says it (`moves.contact`): he lies that long, not the move's fixed time.
+    expect(one([rb(), lb], [{ type: 'move', carrierId: 'rb', move: 'truck', dir: 0, outcome: 'beat', defenderId: 'lb', timing: 1, timeMs: 1000, outMs: 640 }])!.downMs).toBe(640);
     // A juke, spin or hurdle that beats him: he lunges and misses, wherever he is.
     const juke = (y: number) => one([rb(), body('lb', 25, y, -up, 4)], [{ type: 'move', carrierId: 'rb', move: 'juke', dir: 1, outcome: 'beat', defenderId: 'lb', timing: 1, timeMs: 1000 }]);
     expect([juke(51)?.kind, juke(51)?.holds]).toEqual(['miss', 'a']);
