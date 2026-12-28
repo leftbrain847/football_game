@@ -16,7 +16,7 @@
  * And a gap every such pair has (a safety is faster than a tight end) is not news: an edge counts only as far as it
  * is also beyond the gap between two league-average starters.
  */
-import { DEFAULT_GAME_CONFIG, ratingDelta, ratingFactor, type DiskRole, type RatingKey } from '../../../engine/src';
+import { DEFAULT_GAME_CONFIG, roleSpeed, ratingDelta, ratingFactor, type DiskRole, type RatingKey } from '../../../engine/src';
 import { shortName, type LineupPlayer, type TeamLineup } from '../../franchise/bridge';
 import type { GameBox, StatLine } from '../../franchise/career/stats';
 import type { ChartSlot } from '../../franchise/chart';
@@ -184,7 +184,7 @@ const cardValue = (p: LineupPlayer, at: Position, key: RatingKey, map: RatingMap
 /** Offense minus defense as the sim itself weighs it; only its sign is used. */
 function engineEdge(rating: MatchupRating, o: LineupPlayer, d: LineupPlayer, pair: MatchupPairing): number {
   const { ratings: r, disks, line } = DEFAULT_GAME_CONFIG;
-  if (rating === 'speed') return disks.roles[pair.offense.role].maxSpeed * ratingFactor(o, 'speed', r.effects.speed, r) - disks.roles[pair.defense.role].maxSpeed * ratingFactor(d, 'speed', r.effects.speed, r);
+  if (rating === 'speed') return roleSpeed(DEFAULT_GAME_CONFIG, pair.offense.role) * ratingFactor(o, 'speed', r.effects.speed, r) - roleSpeed(DEFAULT_GAME_CONFIG, pair.defense.role) * ratingFactor(d, 'speed', r.effects.speed, r);
   if (rating === 'hands') return disks.roles[pair.offense.role].contestAttribute + r.effects.hands * ratingDelta(o, 'hands', r) - disks.roles[pair.defense.role].contestAttribute - r.effects.coverage * ratingDelta(d, 'coverage', r);
   if (rating === 'rush') {
     const w = line.power;

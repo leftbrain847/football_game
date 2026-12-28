@@ -11,7 +11,7 @@ import { endPlay } from './endPlay';
 import { pursuitPoint } from './pursuit';
 import { runDefOf } from './next/pb_option';
 import { ratingDelta } from './ratings';
-import { massUnits } from './body';
+import { massUnits, weightEdgeUnits } from './body';
 import { staminaBlock } from './next/wx_stamina';
 import { armScale, bulkShed, sizedTackle } from './next/bz_size';
 import { compareIds, diskIndex, diskOf, holder, inTrenches, type Engagement, type LineState, type PlayState, type Stone } from './state';
@@ -365,10 +365,16 @@ function power(p: Stone, rushing: boolean, mode: LineState['mode'], config: Reso
     : w.passBlock * ratingDelta(p, 'passBlock', r) + w.strength * ratingDelta(p, 'strength', r));
 }
 
-/** Defender power minus the block's (extra blockers add `line.doubleTeamWeight` of theirs). */
+/**
+ * Defender power minus the block's (extra blockers add `line.doubleTeamWeight` of theirs). With `run.bodies` on, mass in
+ * a run block is each blocker's real weight against the defender's (`weightEdgeUnits`), not each man's against his own
+ * position's average; ratings and strength as before.
+ */
 export function engagementDiff(rusher: Stone, blockers: Stone[], config: ResolvedConfig, mode: LineState['mode'] = 'pass'): number {
-  const block = blockers.reduce((sum, b, i) => sum + power(b, false, mode, config) * (i === 0 ? 1 : config.line.doubleTeamWeight), 0);
-  return staminaBlock(power(rusher, true, mode, config) - block, rusher, blockers, config);
+  // The two bodies against each other (`run.bodies`): each blocker's mass counts as his real weight against the defender's.
+  const real = mode === 'run' && config.run.bodies.enabled;
+  const block = blockers.reduce((sum, b, i) => sum + (power(b, false, mode, config) + (real ? config.body.block.run * (weightEdgeUnits(b, rusher, config) - massUnits(b, config)) : 0)) * (i === 0 ? 1 : config.line.doubleTeamWeight), 0);
+  return staminaBlock(power(rusher, true, mode, config) - (real ? config.body.block.run * massUnits(rusher, config) : 0) - block, rusher, blockers, config);
 }
 
 /**
