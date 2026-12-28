@@ -45,7 +45,14 @@ Every kind clearly beats no move. Good against late is clear for the juke and th
 
 The returner has his real legs (the exemption is gone). What else was wrong: a punt's cover men ran at 0.9 of their own speed (`returns.punt.pursuit.speedShare`), set against a returner on slow legs; a kickoff's never did. With `run.bodies` they run at their own. 1,500 punts, all three switches on: 10.1 yards with the old legs, 11.7 with only the returner's real, **9.9 ± 0.2** with both. The band (9 ± 2.5) is unchanged. A cover man on a punt still breaks down to 0.7 of his speed inside 10 yards: that is how he closes, not his legs, so it stayed; without it, 7.8.
 
-**Kickoffs are not right yet.** 1,500 each, all switches off and on: 26.5 to 28.5 yards, touchdowns in 300 from 2.0 to 6.4. Cause: `startReturn` puts eight of the ten cover men on a linebacker's legs (9.0 yards a second) and the returner now runs 9.8, so nobody runs him down. With those eight at a corner's speed: 26.0 yards and 2.2 touchdowns. J, 2026-12-28: the unit is second-string men at their real positions and the team's best returner, no speed set by hand. Its own PR.
+**Kick units** (J, 2026-12-28: "it should just be 2nd string players at those positions + the team's best returner - no inserting speed metrics"). With only the legs on, kickoffs grew from 26.5 to 28.5 yards and touchdowns in 300 from 2.0 to 6.4, because eight of the ten cover men were made linebackers (9.0 yards a second) against a returner at 9.8. Now, with `run.bodies` on, each unit is a list of positions (`next.ki.returns.units`: kickoff cover two corners, two safeties, three linebackers, a receiver, a back, a tight end and the kicker), each man on his own position's legs, and a league mans it from the depth chart (`returnPersonnel`, `src/franchise/bridge.ts`): second string first, the chart's returner, the kicker or punter himself. The mix of positions is a usual one from general knowledge, not a sourced count. No long snapper on the punt team yet. 1,500 returns each, everything on:
+
+| | yards | touchdowns in 300 |
+| --- | --- | --- |
+| kickoffs, league men (off) | 26.6 ± 0.2 (26.3) | 2.6 (1.0) |
+| kickoffs, neutral men (off) | 26.4 ± 0.2 (26.5) | 3.0 (2.0) |
+| punts, league men (off) | 11.0 ± 0.2 (10.6) | 3.6 (1.6) |
+| punts, neutral men (off) | 8.9 ± 0.1 (10.4) | 1.0 (0.4) |
 
 ## 48 league games on the final physics (seed 7, a game, both teams)
 
@@ -82,8 +89,7 @@ The whole suite was run with the three on (in pieces: it takes longer than two h
 | `wx_stamina`: a long drive tires the hardest worker | 35 to 65% | fixture 34%; 120 drives 46.4% (off 47.6%) | the same band, 120 drives | the draw |
 | `contact_gang`: tackles drawn without a jump | no play in 40 | 2 of 128 plays (off 1 of 127) | at most 3 in a game | the same rate; the first 40 now hold one |
 | `run_ladder`: All-Pro with a person carrying | 5 to 8 yards a carry | bare 15.3 (off 6.6) | the same 5 to 8 bound with the person's bonus removed: 4.7, so 4 to 8 | J, 2026-12-28: remove the bonus. With it gone and every feature on, the five levels run 7.6, 5.4, 4.7, 3.9, 3.1 (today 7.2, 5.6, 5.5, 4.9, 3.9) |
-| `ki_return`: a person rarely scores; kickoffs | < 4%; to the 31; ≤ 6 touchdowns in 300 | 4.5%; the 31.1; 8 | no change | a real problem: the kickoff cover's legs, above. J, 2026-12-28: second-string men at their real positions and the team's best returner |
-| `ki_return`: the median punt return lasts | > 1.6 s | 1.6 s | ≥ 1.5 s | the cover arrives sooner at its own speed |
+| `ki_return`: the median punt return lasts | > 1.6 s | 1.45 s over 1,500 neutral punts (off 1.85) | > 1.3 s | a real cover unit gets there sooner; league men 1.70. The file's kickoff and scoring checks are to be read again at the switch-on |
 
 **Rewritten under 3a** (the old design stated, or a new example of the same rule): `ai_moves_ev`, `ai_moves`, `player_learning` (four: carriers leaning on their own records, which the expected-points chooser does not read yet), `body` (the juke), `bz_size`, `brokenTackleOnBeat`, `st_stars`, `bc_stumble` (two), `runFits`, `runBodies`, `next_rf_fits` (two), `drill`, `tryHouseRules`, `ai_defender_moves`, `tkHit`, `presnap_camera`, `league_game_late` (two), `checks`, `moves`, `run_precision`, `tackle_gap` (two), `lineup11`, `person`, `move_ev_overrides`.
 

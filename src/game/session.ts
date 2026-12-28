@@ -51,6 +51,7 @@ import {
   type SimEvent,
   type StruckPunt,
   type Team,
+  kickUnitsOn,
 } from '../../engine/src';
 import { emptyBox, kickersOf, lineupFor, shortName, tallyPlay, withLongs, withPersonnel, type GameBox, type LineupPlayer, type TeamLineup } from '../franchise';
 import type { BookEntry } from '../league/adapt/staff';
@@ -340,7 +341,8 @@ export function nextPlay(g: GameState, base: GameConfig, yourCall: DefenseCall |
   if (!lineups) return { offense, setup, config, onField: {}, call, layers: kept, ...program };
   // Each side sends the personnel package the situation calls for (goal line, short yardage, nickel …).
   const pkg = config.formation.defensePackageId;
-  const p = withPersonnel(config, setup, lineupFor(lineups[offense], 'offense', setup, pkg), lineupFor(lineups[offense === 0 ? 1 : 0], 'defense', setup, pkg));
+  const def = lineups[offense === 0 ? 1 : 0], kick = kickUnitsOn(config);
+  const p = withPersonnel(config, setup, kick ? lineups[offense] : lineupFor(lineups[offense], 'offense', setup, pkg), kick ? def : lineupFor(def, 'defense', setup, pkg));
   return { offense, setup: p.setup, config, onField: p.onField, call, layers: kept, ...program };
 }
 

@@ -13,8 +13,8 @@
  * (src/franchise/chart); `lineupFor` picks the one a play's situation calls for, and its starters fill spots
  * the playbook's letters don't name before anyone else does.
  */
-import { createPlay, slotsOf, type Body, type DiskRole, type Kicker, type PlaySetup, type PlayState, type Ratings, type ResolvedConfig, type Tendencies } from '../../engine/src';
-import { CHART_SLOT_IDS, MIRROR_ORDER, PACKAGE_IDS, PACKAGES, packageFor, slotFit, teamChart, type ChartSlot, type PackageId, type PackageSituation } from './chart';
+import { createPlay, returnSpots, slotsOf, type Body, type DiskRole, type Kicker, type PlaySetup, type PlayState, type Ratings, type ResolvedConfig, type Tendencies } from '../../engine/src';
+import { CHART_SLOT_IDS, CHART_SLOTS, MIRROR_ORDER, PACKAGE_IDS, PACKAGES, packageFor, slotFit, teamChart, type ChartSlot, type PackageId, type PackageSituation } from './chart';
 import { POSITION_SPECS, type Position } from './positions';
 import { DEFAULT_RATING_MAP, overallOf, toEngineRatings, type RatingMapConfig } from './ratings';
 import type { FranchiseState, Player, PlayerId, TeamId } from './types';
@@ -271,9 +271,45 @@ export function personnelFor(play: Pick<PlayState, 'disks' | 'spotX'>, offense: 
   return out;
 }
 
+/** Special teams' own slots: a man who only starts there is no starter on offense or defense. */
+const KICK_SLOTS: readonly ChartSlot[] = CHART_SLOT_IDS.filter((s) => CHART_SLOTS[s].side === 'special');
+
+/**
+ * Who plays a kick return (engine `returnSpots`; J, 2026-12-28): the returner off the depth chart (KR, PR), the kicker
+ * or punter himself, and at every other spot a second-string man of its position: the best who starts nowhere, then a
+ * starter there, then anyone. Best first down the chart, so a promotion on the chart changes the unit.
+ */
+export function returnPersonnel(spots: NonNullable<ReturnType<typeof returnSpots>>, sides: Readonly<Record<'offense' | 'defense', TeamLineup>>, sideOf: (spot: string) => 'offense' | 'defense'): Record<string, LineupPlayer> {
+  const out: Record<string, LineupPlayer> = {}, used = { offense: new Set<PlayerId>(), defense: new Set<PlayerId>() };
+  const put = (spot: string, p: LineupPlayer | undefined): void => { if (p) { out[spot] = p; used[sideOf(spot)].add(p.id); } };
+  const free = (side: 'offense' | 'defense') => (p: LineupPlayer): boolean => !used[side].has(p.id);
+  const R = sides.offense, slot = spots.kind === 'punt' ? 'PR' : 'KR';
+  put(spots.returner, R.slots[slot].find(free('offense')) ?? R.slots[slot === 'PR' ? 'KR' : 'PR'].find(free('offense')) ?? R.pool.find((p) => p.position === 'RB' || p.position === 'WR'));
+  const jobs = Object.entries(spots.men).sort(([a], [b]) => Number(a.slice(1)) - Number(b.slice(1)));
+  for (const [spot, pos] of jobs) if (pos === 'K' || pos === 'P') put(spot, sides[sideOf(spot)].slots[pos].find(free(sideOf(spot))) ?? sides[sideOf(spot)].pool.find((p) => p.position === 'K' || p.position === 'P'));
+  const depth = Object.fromEntries((['offense', 'defense'] as const).map((side) => {
+    const l = sides[side], scrimmage = CHART_SLOT_IDS.filter((s) => !KICK_SLOTS.includes(s));
+    const starts = new Set(scrimmage.map((s) => l.slots[s][0]?.id));
+    // Down the chart, row by row, then the rest of the roster.
+    const rows = Math.max(0, ...scrimmage.map((s) => l.slots[s].length)), men: LineupPlayer[] = [];
+    for (let i = 0; i < rows; i++) for (const s of scrimmage) { const p = l.slots[s][i]; if (p && !men.some((x) => x.id === p.id)) men.push(p); }
+    for (const p of l.pool) if (!men.some((x) => x.id === p.id)) men.push(p);
+    return [side, { starts, men }];
+  })) as Record<'offense' | 'defense', { starts: Set<PlayerId | undefined>; men: LineupPlayer[] }>;
+  for (const [spot, pos] of jobs) {
+    if (out[spot]) continue;
+    const side = sideOf(spot), { starts, men } = depth[side], left = men.filter((p) => free(side)(p) && p.position !== 'K' && p.position !== 'P' && p.position !== 'QB');
+    put(spot, left.find((p) => p.position === pos && !starts.has(p.id)) ?? left.find((p) => p.position === pos) ?? left.find((p) => !starts.has(p.id) && fallbackFor(pos).includes(p.position)) ?? left[left.length - 1]);
+  }
+  return out;
+}
+/** Out of men at a position: who else covers or blocks for him. */
+const fallbackFor = (pos: string): readonly Position[] => (pos in BRIDGE.fallback ? BRIDGE.fallback[pos as keyof BridgeConfig['fallback']] : []);
+
 /** The play's setup with the lineups' ratings on its spots, and who is on the field. */
 export function withPersonnel(config: ResolvedConfig, setup: PlaySetup, offense: TeamLineup, defense: TeamLineup, cfg: BridgeConfig = BRIDGE): { setup: PlaySetup; onField: Record<string, LineupPlayer> } {
-  const onField = personnelFor(createPlay(config, setup), offense, defense, cfg);
+  const play = createPlay(config, setup), kick = returnSpots(play, config);
+  const onField = kick ? returnPersonnel(kick, { offense, defense }, (id) => play.disks.find((d) => d.id === id)!.side as 'offense' | 'defense') : personnelFor(play, offense, defense, cfg);
   const ratings: Record<string, Ratings> = {};
   const bodies: Record<string, Body> = {};
   let tendencies: Record<string, Tendencies> | null = null;

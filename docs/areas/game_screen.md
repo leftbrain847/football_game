@@ -3,6 +3,7 @@
 Read this before working in this area; update it in every PR that changes the area's code (CI checks). Keep it short: this is the handoff to the next session, not a log. History goes in `docs/decisions/`.
 
 ## Owns
+- `nextPlay` sends the kick units out on a played return, by the league's own rule (`kickUnitsOn`, 2026-12-28).
 - `src/game/`
 - `src/client/game/`
 

@@ -64,6 +64,7 @@ import {
   returnKick,
   returnSetup,
   type ReturnSpec,
+  kickUnitsOn,
 } from '../../engine/src';
 import { NO_TRACK, Tracker, endOf, trackCols } from './nfldata/tracking';
 import { CHART_SLOTS, emptyBox, kickersOf, lineupFor, matchLineups, tallyPlay, withoutPlayers, withPersonnel, withSubstitutes, withTendencies, type ChartSlot, type GameBox, type LineupPlayer, type TeamLineup } from '../franchise';
@@ -913,7 +914,9 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
     const used: SideUse[] = [];
     const side = (t: Team, as: 'offense' | 'defense'): TeamLineup => {
       const rotation = o.rotation?.[t] ?? cfgSim.rotation;
-      const pre = lineupFor(lineups[t], as, setup, pkg), subs = restingOf(pre, rotation, deriveSeed(s, t));
+      const kick = kickUnitsOn(pc), pre = kick ? lineups[t] : lineupFor(lineups[t], as, setup, pkg);
+      // A kick unit is second-string men already: nobody is rested from it.
+      const subs = restingOf(pre, kick ? {} : rotation, deriveSeed(s, t));
       rest[t] = subs;
       const l = subs.size ? withSubstitutes(pre, subs) : pre;
       if (o.usage) used.push({ team: teamIds[t], side: as, pre, lineup: l, subs, rotation });

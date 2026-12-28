@@ -24,6 +24,12 @@ export interface NextKiPursuit {
   controlShare: number;
 }
 
+/** A man on a kicking or returning unit, by the position he plays (the last man back is the kicker or punter himself). */
+export type NextKiMan = 'CB' | 'S' | 'LB' | 'WR' | 'RB' | 'TE' | 'K' | 'P';
+
+/** Who is on the field for one kind of kick, in the order the return lines them up: the cover (the two outside men, the rest left to right, the kicker), and the ten who block. */
+export interface NextKiUnit { cover: NextKiMan[]; blockers: NextKiMan[] }
+
 /** Played punt and kickoff returns (`sim/next/ki_return.ts`). Read only with `enabled` on and `play` set. */
 export interface NextKiReturnsConfig {
   /** The return to line up. Null (default): every play is a scrimmage play. `returnSetup` sets it in its layer. */
@@ -32,6 +38,11 @@ export interface NextKiReturnsConfig {
   fielded: boolean;
   /** The formation role the returner plays with (speed, body): a receiver role. */
   returnerRole: 'RB' | 'WR';
+  /**
+   * The units by real position, read with `run.bodies` on (J, 2026-12-28): each man plays with his own position's legs,
+   * and a league fills them with second-string men (src/franchise/bridge.ts). Off, eight of the ten cover men are linebackers.
+   */
+  units: Record<'punt' | 'kickoff', NextKiUnit>;
   punt: {
     pursuit: NextKiPursuit;
     /** Fielding it: the returner runs at `factor` of his speed for the first `ms` (the engine's carry slow). */
@@ -147,6 +158,10 @@ export const DEFAULT_NEXT_KI_RETURNS: NextKiReturnsConfig = {
   play: null,
   fielded: false,
   returnerRole: 'RB',
+  units: {
+    kickoff: { cover: ['CB', 'CB', 'S', 'LB', 'WR', 'LB', 'RB', 'LB', 'TE', 'S', 'K'], blockers: ['WR', 'LB', 'LB', 'TE', 'LB', 'LB', 'S', 'TE', 'RB', 'WR'] },
+    punt: { cover: ['CB', 'WR', 'S', 'LB', 'TE', 'LB', 'RB', 'LB', 'TE', 'S', 'P'], blockers: ['CB', 'CB', 'S', 'LB', 'WR', 'LB', 'TE', 'LB', 'RB', 'S'] },
+  },
   punt: {
     pursuit: { speedShare: 0.9, controlYds: 10, controlShare: 0.7 },
     gather: { ms: 450, factor: 0.5 },
