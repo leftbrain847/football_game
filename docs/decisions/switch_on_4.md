@@ -23,6 +23,18 @@ Yards a carry with every feature on, a simple runner who never makes a move (300
 
 Stiff-arms are common (25 a game by the engine's carriers). Carriers no longer lean on their own record of moves: the chooser by expected points does not read it yet.
 
+## The league (48 games, seed 7, a game, both teams)
+
+| | points | complete | intercepted | a carry | sacks | moves (stiff-arms) |
+| --- | --- | --- | --- | --- | --- | --- |
+| standard before | 38.2 | 60.9% | | 3.63 | | 25 (4) |
+| standard now | 39.3 | 61.0% | 2.10% | 4.23 | 8.8 | 45 (24) |
+| adaptive before | 51.2 | 61.3% | | 3.83 | 9.6 | |
+| adaptive now | 47.0 | 62.6% | 2.22% | 4.72 | 7.6 | 46 (26) |
+| standard now, with AI defenders | 40.0 | 56.8% | 2.79% | 4.51 | 8.6 | 44 (24) |
+
+Still not football: an adaptive league scores 47 a game, and sacks are 8 to 9 (football about 5).
+
 ## Pins (old, new)
 
 | Pin | Old | New |
