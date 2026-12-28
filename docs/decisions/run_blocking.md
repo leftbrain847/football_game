@@ -71,7 +71,7 @@ Why this was looked at: with tackles fixed (`moves.contact`, [move_contact_physi
 - **`run.bodies`** (`engine/src/config/run.ts`, default off):
   - `sim/diskParams.ts`: a back's top speed is read from `disks.roles.CB.maxSpeed`, by his own speed rating as before. Acceleration, turn rate and everything else stay the back's own. No new number.
   - `sim/trenches.ts` `engagementDiff`: in a run block the mass term is each blocker's `weightEdgeUnits` against the defender, at the same weight (`body.block.run`) and the same pounds per unit as before. Two men at their own positions' averages are no longer an even fight when one is heavier. Strength, ratings, double teams, stamina and the shed roll are untouched. **Pass blocks are untouched** (a test holds this).
-  - A kick return is left out: its layer turns the switch off for the return (the returner stands in the back's role there, and a return's length is its own measured model).
+  - A kick return runs on it too, with a punt's cover men at their own full speed ([moves_one_rule](moves_one_rule.md)); at first it was left out.
 - **`moves.contact`** (`sim/yac.ts`, `screened`): a tackler gets no try while an offensive player other than the carrier stands on the line between them, within that player's own body radius. Pure geometry from the bodies' sizes.
 
 ## Where it lands (48 league games, seed 7)
@@ -128,7 +128,7 @@ The whole engine suite was run once with the default flipped (and flipped back).
 | `runFits.test.ts`, a defender held in a run block gets a smaller try | 0.111 (its two men are no longer an even matchup) | 0.12 ± 0.005 |
 | `next/mn_adjust.test.ts`, the scramble drill ends two men in two spots | 2 of 41 pairs within 5 yards (4.9%) | under 3% |
 
-A kick return stands its returner in the back's role, and a return's length is its own measured model. With the legs on, punt returns averaged 12.6 yards against the test's band of 9 ± 2.5, so the return's own config layer keeps `run.bodies` off for the return (`sim/next/ki_return.ts`); both return tests pass again. The suite with `moves.contact` and `run.bodies` both on was not run (the contact switch's own failing tests are listed in [move_contact_physics](move_contact_physics.md)); the LONG league pins move with any switch, as they must.
+A kick return was left out here at first (12.6 yards a punt against the band's 9 ± 2.5); the cause was a brake on the cover men, now off with the switch ([moves_one_rule](moves_one_rule.md)). The suite with `moves.contact` and `run.bodies` both on was not run (the contact switch's own failing tests are listed in [move_contact_physics](move_contact_physics.md)); the LONG league pins move with any switch, as they must.
 
 ## How to measure it again
 
@@ -143,7 +143,7 @@ LONG=1 REPORT=1 GAMES=12 ENGINE='{"moves":{"contact":{"enabled":true}},"run":{"b
 - **Fixed: a person could tackle through a blocker where the engine's men could not.** The rule was asked in one place (`yacTick`). It is asked now wherever a carrier is taken down in the open: a person's dive and launch, a man joining a hold, and a carrier diving with the ball out. One physics for a person and the AI, tested.
 - **Fixed: the matchup card** compared a back's own role speed with a linebacker's; it reads the speed the engine plays (`roleSpeed`).
 - **Said plainly: a back is faster on every play**, routes and checkdowns included, not only runs. `disks.roles.RB.maxSpeed` is not read while `run.bodies` is on.
-- **For J at the switch-on: kick returns are left out because a test's band says so.** The returner stands in the back's role; with a back's real legs punts came back 12.6 yards against the band's 9 ± 2.5, so the return's layer keeps the old legs. The same man is then slower on a return than on a carry. The honest alternative is to give him his legs and look at what else in the return is wrong.
+- **Kick returns were left out because a test's band said so.** Fixed the same day: the returner has his legs, and a punt's cover men theirs ([moves_one_rule](moves_one_rule.md)).
 - **Known: a second blocker counts against the block when the defender is the heavier man** (each blocker's weight is compared with him and added): a guard and a tight end on a 340 lb nose drive him less than the guard alone. In 8 league games doubles did better than before overall.
 
 **With everything on, on the final physics** (48 games, seed 7, a game both teams): a standard league 35.8 points, 4.07 a carry, 58.7% complete; an adaptive league **40.3 points (51.2 before), 4.52 a carry (3.83), 75.5 attempts (91.5), 62.2% complete, 7.3 sacks (9.6)**. Taken before the arms rule reached a person's man and a man joining a hold.

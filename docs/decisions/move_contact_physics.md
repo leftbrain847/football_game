@@ -1,5 +1,7 @@
 # A move at contact, and the tackle under it (2026-12-27, 28)
 
+**Since then ([moves_one_rule](moves_one_rule.md)):** a move starts from every way the tackle fails, not only the plain miss, and the stiff-arm gains from the side; the numbers below are from before that.
+
 Why this was looked at: with carriers choosing by expected points (`moves.ai.ev`, [carrier_by_expected_points](carrier_by_expected_points.md)) an honest chooser moved at nearly every contact: 114 moves a game against 25, 77 broken tackles against 41. A move was nearly free. Underneath that, with no move at all a tackler's try failed 27% of the time against football's 12 to 13%. This file is the diagnosis of both, the mechanisms changed, and what is left.
 
 - **One switch**, engine `moves.contact`, **ships off**, to go on in the same re-pin as `moves.ai.ev`. Off, every game is bit for bit what it was (the LONG pins, 21 of 21). **No number is tuned in it**: an earlier pass had one calibration (`baseShift`), now removed.
@@ -239,6 +241,6 @@ True and left, for the re-pin to weigh:
 
 - **"Tackle force" (the sandbox's tackle dial) reaches the moves too**, because a move starts from how often this man misses: at 0.6 the example juke goes from 0.26 to 0.64 and the truck from 0.07 to 0.45. Easier to break a tackle is easier to beat a man.
 - **A person's defender**: he is carried with the hop he held, without an input; his own hit or dive button does not ask whether he already has the carrier (`du_ball.ts`, `human.ts`), so by the code a pressed hit can miss where standing there cannot.
-- **The screen**: the move cue (`src/game/moves.ts` `moveCue`) does not know a juke needs its hop's time, and `motion_pick.ts` lays a beaten man down for the move's fixed `beatMs`, not his real time out. Both need fixing before the switch goes on.
+- **The screen** (fixed the same day, [moves_one_rule](moves_one_rule.md)): the move cue counts a juke's hop, and a beaten man lies down for his real time out.
 - **Kick returns run on it**, with little effect (24 to 25 yard kickoffs, 10 yard punts either way).
 
