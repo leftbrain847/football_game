@@ -148,13 +148,13 @@ describe('a league game on the screen with the end of a half and the checks on',
   });
 
   it('a timeout you pressed is still yours in a step you watch: it is called, the rest is your staff\'s, and the game\'s rows replay', () => {
+    let pressed = 0, last = -33;
     const lg = new LeagueGame(start(0), ['YOU', 'THM'], 0), plain = start(0);
-    let pressed = 0;
     for (let n = 0; n < 2000 && !lg.done; n++) {
       const v = lg.view(), mine = v.series.drive.offense === 0;
-      // Once a quarter's worth of snaps, on your ball with the clock running and a timeout left: press it, then watch.
-      const press = mine && v.clock.running && v.clock.timeouts[0] > 0 && n % 40 === 7;
-      if (press) lg.callTimeout();
+      // At most once a quarter's worth of snaps, on your ball with the clock running and a timeout left: press it, then watch.
+      const press = mine && v.clock.running && v.clock.timeouts[0] > 0 && n - last >= 40;
+      if (press) { last = n; lg.callTimeout(); }
       const ov = { team: 0 as Team, staff: true as const, ...(press ? { timeout: true } : {}) };
       const shown = lg.upcoming();
       expect(JSON.stringify(shown)).toBe(JSON.stringify(plain.peek(ov)));
@@ -162,30 +162,31 @@ describe('a league game on the screen with the end of a half and the checks on',
       lg.step();
       plain.step(ov);
     }
-    expect(pressed).toBeGreaterThan(0);
     expect(JSON.stringify(lg.finish())).toBe(JSON.stringify(plain.finish()));
     replays(lg.finish().log!);
+    expect(pressed).toBeGreaterThan(0);
   });
 
   it('a snap you line up to play is untouched: its override is in your name, and it is the snap the league lines up with nothing done for your side', () => {
-    // Game 5 (game 0 until the one expected-points table went on): on the league's table your offense has exactly 40
-    // snaps in game 0 and this asks for more than 40; game 5 is the one fixture game with more (41).
-    const lg = new LeagueGame(start(5), ['YOU', 'THM'], 0), own = start(5);
+    // Fixture games, from game 5 on, until your offense has had more than 40 snaps (how many one game has moves with the engine).
     let snaps = 0;
-    for (let n = 0; n < 2000 && !lg.done; n++) {
-      const l = lg.lineUp({});
-      if (l && !isRefused(l) && 'ov' in l) {
-        expect(l.ov.staff).toBeUndefined();
-        expect(JSON.stringify(l.peeked)).toBe(JSON.stringify(own.peek(l.ov)));
-        if (l.snap.offense === 0) snaps++;
+    for (let at = 5; at >= 0 && snaps <= 40; at--) {
+      const lg = new LeagueGame(start(at), ['YOU', 'THM'], 0), own = start(at);
+      for (let n = 0; n < 2000 && !lg.done; n++) {
+        const l = lg.lineUp({});
+        if (l && !isRefused(l) && 'ov' in l) {
+          expect(l.ov.staff).toBeUndefined();
+          expect(JSON.stringify(l.peeked)).toBe(JSON.stringify(own.peek(l.ov)));
+          if (l.snap.offense === 0) snaps++;
+        }
+        // The step itself in your name, as a kick or the game's end lined up is taken.
+        const shown = lg.upcoming(true);
+        lg.step(shown);
+        own.step({ team: 0 });
       }
-      // The step itself in your name, as a kick or the game's end lined up is taken.
-      const shown = lg.upcoming(true);
-      lg.step(shown);
-      own.step({ team: 0 });
+      expect(lg.view().clockPicks![0]).toBe(0);
+      expect(lg.view().checks![0]).toEqual([0, 0]);
     }
     expect(snaps).toBeGreaterThan(40);
-    expect(lg.view().clockPicks![0]).toBe(0);
-    expect(lg.view().checks![0]).toEqual([0, 0]);
   });
 });

@@ -60,3 +60,32 @@ The returner has his real legs (the exemption is gone). What else was wrong: a p
 
 Carriers first: AI defenders still take a standard league under 60% complete. Of the 46 moves, 25 are stiff-arms (3.8 with everything off), 22% of which beat their man; that is what the points say, and it will be seen on screen.
 
+## Tests with the three switches on
+
+The whole suite was run with the three on (in pieces: it takes longer than two hours here). Everything not named below passed. **No limit was changed.**
+
+**Waiting for J's OK.** "Bare" is the engine with none of the features games are played with; most of these were written on it. ± is one standard error.
+
+| test | old check | measured with the switches on (off) | proposed check | why |
+| --- | --- | --- | --- | --- |
+| `carrier_moves`: gesture moves beat their man | each kind > 20% | truck 15.6% | each kind, well timed, beats no move | rates came from the old odds; every kind does, by 13 to 24 points |
+| `carrier_moves`: stick moves beat their man | each > 20% | juke 15% | the same; keep "sent" and "on his man" | as above |
+| `carrier_moves`: a beaten man stays beaten | over 30 jukes win to look at | 24 | run snaps until 30 have won | the check itself (he does not turn and tackle) is not in doubt |
+| `truck`: big back on a corner | ≥ 65% | 55% | big beats small on the same man, and beats no move | 61% against 35% and 9% in the drill |
+| `boxScore`: yards a carry; runs of 10+ | 4 to 5.3; 4 to 14% | bare, six seed sets: 6.10 (5.36 to 6.53); 18.3%. Off 4.63; 10.9% | the run bands with every feature on | there 4.55 (4.31 to 4.88) and 10.1%, inside on all six |
+| `counterMatrix`: every call has a play that beats it by 0.4 | ≥ 0.40 | bare, eight draws of the poach: 0.29 to 0.62; pooled 0.29 (off 0.43) | the same 0.40, every feature on, 320 snaps | there the weakest is 0.45 (off 0.67) |
+| `next_rf_fits`: fits stop runs up the middle | under half as many 10+ | bare, 480 runs: 62% as many (off 32%) | at least a third fewer, every feature on | there 49%, and 50% with the switches off |
+| `body`: a 260 lb back gains 0.3 more than a 185 lb one | > 0.3 | bare, 2,400 runs: −1.39 ± 0.38 (off +0.74) | the same 0.3, on the league's settings | there +1.37 ± 0.21. In the bare engine it is truly reversed: light backs break more 40-yard runs |
+| `mn_adjust`: scramble drill ends men apart | < 3% of pairs | 4.6% of 1,530 (off 3.3%) | < 6% over 1,530 pairs | the old limit fails with the switches off too, given more plays |
+| `draft_worth`: short receivers go later | ≥ 10 picks | four leagues: +3, +12, −4, +12 (off +19, −4, 0, −1) | the mean of eight leagues above 0 | one league was luck; it fails three in four with the switches off |
+| `new_plays`: a rule that pays gets receiver carries found | > 10% of calls after two seasons | four leagues: 0, 13, 8, 6% (off 14, 19, 11, 9%) | found in three leagues of four | found, but about half as much: worth a look of its own |
+| `wx_stamina`: a long drive tires the hardest worker | 35 to 65% | fixture 34%; 120 drives 46.4% (off 47.6%) | the same band, 120 drives | the draw |
+| `contact_gang`: tackles drawn without a jump | no play in 40 | 2 of 128 plays (off 1 of 127) | at most 3 in a game | the same rate; the first 40 now hold one |
+| `ki_return`: a person rarely scores; kickoffs | < 4%; to the 31; ≤ 6 touchdowns in 300 | 4.5%; the 31.1; 8 | no change | a real problem: the kickoff cover's legs, above |
+| `ki_return`: the median punt return lasts | > 1.6 s | 1.6 s | ≥ 1.5 s | the cover arrives sooner at its own speed |
+
+**Rewritten under 3a** (the old design stated, or a new example of the same rule): `ai_moves_ev`, `ai_moves`, `player_learning` (four: carriers leaning on their own records, which the expected-points chooser does not read yet), `body` (the juke), `bz_size`, `brokenTackleOnBeat`, `st_stars`, `bc_stumble` (two), `runFits`, `runBodies`, `next_rf_fits` (two), `drill`, `tryHouseRules`, `ai_defender_moves`, `tkHit`, `presnap_camera`, `league_game_late` (two), `checks`, `moves`.
+
+**A lesson that broke:** the practice drill "Keep your feet" needs a man dead ahead to clip you, which contact no longer allows, so nobody could have passed it. It states the plain tackle for itself now (`src/game/next_drills.ts`).
+
+**For the re-pin itself:** the golden hashes (`fingerprint`, `stepper`, `your_staff_watch`) and the "ships off" lines.

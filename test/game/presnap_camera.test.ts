@@ -120,7 +120,7 @@ describe.each(CASES)('in the game, a $play at $w x $h', ({ play, w, h }) => {
     const turned = await turn(500, -1);
     expect(turned).toBeLessThan(-10);
     // Longer on a run; shorter on a pass (a QB left standing is sacked before 5 s, and the next snap centers anyway).
-    const steps = play === 'run' ? 2 : -2, set = C.holdS + steps;
+    const steps = play === 'run' ? 1 : -2, set = C.holdS + steps;
     await scroll(steps);
     expect(game().presnapCam().holdS).toBe(set);
     await snap();
