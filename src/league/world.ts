@@ -119,6 +119,17 @@ export const epStartOf = (w: LeagueWorld, game: GameSimConfig): SeasonBoot | und
 };
 
 /**
+ * The practice games the league already played under these rules, in an earlier season: what they showed is about the
+ * rules, so while the league's own film is still thin (a small or short league can stay under `bootstrap.untilSnaps`
+ * for years) they go on to the coming season and are not played again. Undefined: none under these rules, or the
+ * film is enough without them.
+ */
+const epCarried = (w: LeagueWorld, game: GameSimConfig): LeagueWorld['ep'] | undefined => {
+  const e = w.ep;
+  return e && e.key === epRulesKey(game.engine) && Object.keys(e.boot).length > 0 && bootDue(w.adapt, game) ? { ...e, year: w.franchise.clock.year } : undefined;
+};
+
+/**
  * The world with its coming season's expected-points start worked out and kept (`LeagueWorld.ep`), when one
  * expected-points source is on and the league is adaptive; the world itself otherwise, or when it already holds this
  * year's for these rules. Every host calls it before the season's first game (`simYear`, the runner's `startYear`, the
@@ -131,7 +142,7 @@ export function withEpStart(w: LeagueWorld, game: GameSimConfig): LeagueWorld {
 
 /** Would `withEpStart` have to run the bootstrap sim for this world's coming season? Cheap: reads only. */
 export const epStartDue = (w: LeagueWorld, game: GameSimConfig): boolean =>
-  !!w.adapt && (game.oneEp ?? DEFAULT_ONE_EP).enabled && !epStartOf(w, game) && bootDue(w.adapt, game);
+  !!w.adapt && (game.oneEp ?? DEFAULT_ONE_EP).enabled && !epStartOf(w, game) && !epCarried(w, game) && bootDue(w.adapt, game);
 
 /**
  * `withEpStart` a step at a time: each `next()` plays one bootstrap game and yields how far the sim is (none when no
@@ -139,6 +150,8 @@ export const epStartDue = (w: LeagueWorld, game: GameSimConfig): boolean =>
  */
 export function* epStarting(w: LeagueWorld, game: GameSimConfig): Generator<EpLearning, LeagueWorld, void> {
   if (!w.adapt || !(game.oneEp ?? DEFAULT_ONE_EP).enabled || epStartOf(w, game)) return w;
+  const carried = epCarried(w, game);
+  if (carried) return { ...w, ep: carried };
   const b = yield* seasonBooting(w.franchise, w.adapt, game);
   return { ...w, ep: { key: b.key, boot: b.boot, year: w.franchise.clock.year } };
 }

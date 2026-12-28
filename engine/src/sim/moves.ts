@@ -128,8 +128,8 @@ export function hopShare(spec: Pick<MoveSpec, 'hopYds' | 'hopFromMs' | 'hopMs'>,
 
 /**
  * How long a man beaten by a move is out once it has happened, ms (`moves.contact`): knocked down or shoved off, the
- * move's `beatMs`; got around, the time his own acceleration takes to kill the speed he went by at, and never less
- * than a missed tackle's.
+ * move's `beatMs`; got around, the time his own acceleration takes to kill the speed he had when
+ * the move was made, and never less than a missed tackle's.
  */
 export function beatenMs(spec: Pick<MoveSpec, 'shoveYds' | 'beatMs'>, tackler: Stone, config: ResolvedConfig): number {
   if (spec.shoveYds > 0) return spec.beatMs;
@@ -143,20 +143,20 @@ export function moveChance(spec: MoveSpec, carrier: Stone, tackler: Stone, threa
   const r = config.ratings;
   const C = config.moves.contact, B = config.body.moves;
   const hits = kind === 'truck' || kind === 'stiffArm';
-  // `moves.contact`: a move is his try at making this man miss, so it starts from how often this man misses him anyway
-  // (the tackle's own contest between the two, `tackleChance`), not from the move's own fixed `base`.
-  let p = (C.enabled && kind ? 1 - tackleChance(tackler, carrier, config) : spec.base) + spec.headOn * threat.headOn;
-  // Contact moves: the heavier man wins more (`body.moves`: the two men's real weights against each other, not each
-  // against his position's usual).
-  if (hits) p += B[kind] * weightEdgeUnits(carrier, tackler, config);
+  let p: number;
   if (C.enabled && kind) {
-    // Each man's speed at the other (`moves.contact`): a collision is won by the carrier's and lost by the tackler's;
-    // a man got around at speed could not change direction.
+    // `moves.contact`: a move is his try at making this man miss, so it starts from how often this man misses him anyway
+    // (the tackle's own contest between the two, `tackleChance`), not from the move's own fixed `base`. Each man's speed
+    // at the other counts: a collision is won by the carrier's and lost by the tackler's; a man got around at speed
+    // could not change direction.
     const his = into(tackler, carrier, config);
-    p += B.momentum * (hits ? into(carrier, tackler, config) - his : his);
+    p = 1 - tackleChance(tackler, carrier, config) + spec.headOn * threat.headOn + B.momentum * (hits ? into(carrier, tackler, config) - his : his);
+    if (hits) p += B[kind] * weightEdgeUnits(carrier, tackler, config);
   } else {
-    // A carrier at speed hits harder; a man closing fast is a little harder to beat.
-    p += spec.perClosingYdsPerS * Math.max(0, threat.closingYdsPerS) + (hits ? B.momentum * speedShare(carrier, config) : 0);
+    p = spec.base + spec.headOn * threat.headOn + spec.perClosingYdsPerS * Math.max(0, threat.closingYdsPerS);
+    // Contact moves: the heavier man wins more, and a carrier at speed hits harder (`body.moves`: the two men's real
+    // weights against each other, not each against his position's usual).
+    if (hits) p += B[kind] * weightEdgeUnits(carrier, tackler, config) + B.momentum * speedShare(carrier, config);
   }
   for (const [k, w] of Object.entries(spec.carrier) as [keyof typeof spec.carrier, number][]) p += w * ratingDelta(carrier, k, r);
   for (const [k, w] of Object.entries(spec.tackler) as [keyof typeof spec.tackler, number][]) p -= w * ratingDelta(tackler, k, r);
@@ -279,8 +279,8 @@ export function startMove(state: PlayState, kind: MoveKind, dir: -1 | 1 | undefi
       const chance = moveChance(spec, carrier, tackler, threat, config, kind) * timing * made * fresh * gripMoveFactor(state.yac, config) * chainOdds(state, carrier.id, kind, config);
       outcome = roll.value < chance ? 'beat' : 'held';
     }
-    // Beaten: out of it from now; the shove waits for the hit (`moveTick`). With `moves.contact` his time out waits
-    // for it too (`beatenTick`): until then he is only kept off the carrier.
+    // Beaten: out of it from now; the shove waits for the hit (`moveTick`). With `moves.contact` his time out is
+    // counted from the hit too (`beatenTick`); from now until then he is stunned as well, so he cannot make the tackle.
     if (outcome === 'beat' && tackler) {
       if (contactOn) outMs = beatenMs(spec, tackler, config) * missStun(tackler, config);
       const until = contactOn ? now + spec.durationMs + config.yac.tackle.missStunMs : now + spec.beatMs * missStun(tackler, config);
@@ -412,7 +412,9 @@ function hopTick(state: PlayState, c: Stone, a: ActiveMove, config: ResolvedConf
   if (by === 0) return state;
   const side = { x: a.axis.y * a.dir, y: -a.axis.x * a.dir };
   // The man who held the move wasn't fooled: he goes with the hop (`moves.contact`).
-  const with_ = config.moves.contact.enabled && a.outcome === 'held' ? a.defenderId : null;
+  // Not if a blocker has him since: then he goes where the block takes him.
+  const him = config.moves.contact.enabled && a.outcome === 'held' && a.defenderId ? diskOf(state.disks, a.defenderId) : undefined;
+  const with_ = him && !him.block && !(lineActive(state) && engagementOf(state.line, him.id)) ? him.id : null;
   const disks = state.disks.map((d) => (d.id === c.id || d.id === with_ ? { ...d, pos: { x: d.pos.x + side.x * by, y: d.pos.y + side.y * by } } : d));
   const { hop: _landed, ...rest } = a;
   void _landed;

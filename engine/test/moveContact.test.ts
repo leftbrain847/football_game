@@ -85,6 +85,34 @@ describe('a move at contact', () => {
     expect(seen).toBeGreaterThan(0);
   });
 
+  it('on: a blocker on the man who held a move takes him out of it: he no longer has the carrier for certain', () => {
+    // Free with the carrier inside his arms he always has him; with a man on him his try is a blocked man's try.
+    const on = configOf(true);
+    let free = 0, blocked = 0, held = 0;
+    for (let seed = 1; seed <= 40; seed++) {
+      const b = carry(on, seed, 'juke');
+      if (b.outcome !== 'held' || !b.him) continue;
+      const k = b.frames.findIndex((x) => x.moves?.exposed), f = b.frames[k]!;
+      const c = f.disks.find((d) => d.id === f.moves!.carrierId)!, guard = f.disks.find((d) => d.role === 'OL')!;
+      // He stands inside his reach, straight ahead; the same moment with and without a man on him.
+      const put = (withBlock: boolean): PlayState => ({ ...f, disks: f.disks.map((d) => {
+        const block = { untilMs: f.timeMs + 1000 };
+        if (d.id === b.him) return { ...d, stunUntilMs: null, pos: { x: c.pos.x, y: c.pos.y + 1 }, vel: { x: 0, y: 0 }, block: withBlock ? { ...block, withId: guard.id } : null };
+        if (withBlock && d.id === guard.id) return { ...d, pos: { x: c.pos.x + 0.9, y: c.pos.y + 1.2 }, vel: { x: 0, y: 0 }, block: { ...block, withId: b.him! } };
+        return d;
+      }) });
+      held++;
+      for (const w of [false, true]) {
+        const s = step(put(w), [], on);
+        const made = s.events.some((e) => e.type === 'tackle' && e.tacklerId === b.him);
+        if (made) { if (w) blocked++; else free++; }
+      }
+    }
+    expect(held).toBeGreaterThan(10);
+    expect(free).toBe(held);
+    expect(blocked).toBeLessThan(held);
+  });
+
   it('on: while the carrier is exposed, the man who held him never misses, never only clips him and never has a hold torn out of; he makes the tackle', () => {
     // Glancing hits, drags and big hits all on, and a glancing hit made certain for anybody else: he still holds.
     const next: DeepPartial<GameConfig> = { next: { bc: { enabled: true, stumble: { glance: 1, glanceFromReach: 0 } }, tk: { enabled: true } } };
@@ -131,6 +159,13 @@ describe('a move at contact', () => {
       const db = fb.disks.find((d) => d.id === b.him)!, da = fa.disks.find((d) => d.id === b.him)!;
       expect(db.pos.x - da.pos.x).toBeCloseTo(side.x * by, 9);
       expect(db.pos.y - da.pos.y).toBeCloseTo(side.y * by, 9);
+      // With a blocker on him he goes where the block takes him: the same tick, switch on or off.
+      const f = b.frames[i - 1]!, guard = f.disks.find((d) => d.role === 'OL')!, untilMs = f.timeMs + 1000;
+      const him = f.disks.find((d) => d.id === b.him)!;
+      const engaged: PlayState = { ...f, disks: f.disks.map((d) => (d.id === b.him ? { ...d, block: { withId: guard.id, untilMs } } : d.id === guard.id ? { ...d, pos: { x: him.pos.x + 0.9, y: him.pos.y }, block: { withId: b.him!, untilMs } } : d)) };
+      const at = (c: ResolvedConfig) => { const n = step(engaged, [], c); return [n.moves?.active?.hop?.done, n.disks.find((d) => d.id === b.him)!.pos] as const; };
+      expect(at(on)[0]).toBeCloseTo(by, 9);
+      expect(at(on)[1]).toEqual(at(off)[1]);
       seen++;
     }
     expect(seen).toBeGreaterThan(0);
