@@ -109,6 +109,16 @@ export interface MoveSpec {
  *   move's own terms (its ratings, the angle, the two weights, each man's speed, its timing) are what the move adds
  *   to that or takes from it. No number is set for it.
  *
+ * - **A hurdle goes over a man who is coming in.** Off, a hurdle's odds read the two men's ratings and heights and
+ *   nothing of what the tackler is doing. On, they are times the share of his top speed he carries at the carrier
+ *   (`into`, not under 0): a man coming in hard is committed and low, a man who has broken down is standing up with
+ *   his arms free, and a man standing still cannot be hurdled. (The engine has no tackler posture; this stands in.)
+ *
+ * - **The engine's carrier decides late, on a man who will reach him** (`sim/aiMoves.ts` `decideMs`, `reaches`). Off,
+ *   he decides on a man the first time he is `ai.seeMs` from contact, and half those men never get to him. On, he
+ *   decides when contact is as near as the earliest any kind is aimed (the middle of its window, plus
+ *   `ai.timing.biasMs`), and only on a man whose run brings him inside his reach if both keep their lines.
+ *
  * And two things in the tackle itself (`sim/yac.ts`), for every tackle on a carrier, move or none:
  * - **A man who has run him down has him.** Off, a tackle from behind is scaled toward `yac.tackle.fromBehindFactor`
  *   and clips more (`next.bc.stumble.glanceBehind`) by the angle alone, so a faster man who catches a carrier from
@@ -218,26 +228,10 @@ export interface EvCell {
   gain: number;
   /** Points lost against no move, per move sent and held. */
   held: number;
-  /**
-   * How often the man the move is made on misses this cell's carriers with no move (1 − `tackleChance`, averaged over
-   * the cell's held moves). With `EvMeasured.perMiss`: a held move costs more against a man who would have missed
-   * anyway. Absent: the cell's `held` for everyone.
-   */
-  miss?: number;
 }
 
 /** The measured part of the expected-points model: the table and the two chances a tackle is broken anyway. */
-export interface EvMeasured {
-  brokeAnyway: number;
-  brokeHeld: number;
-  /**
-   * Points a held move costs on top of its cell's `held`, per unit the man's own miss chance (1 − `tackleChance`) is
-   * above the cell's `miss`: being held by a man who would have missed anyway gives up more. Measured with the table
-   * (the slope over held moves, within cells). Absent: none.
-   */
-  perMiss?: Record<AiMoveKind, number>;
-  value: Record<AiMoveKind, EvCell[]>;
-}
+export interface EvMeasured { brokeAnyway: number; brokeHeld: number; value: Record<AiMoveKind, EvCell[]> }
 
 /** The table's weight classes (by `ev.weightCutsLb`), then help behind the man or open field, then a man off his line or square on. */
 export const EV_WEIGHTS = ['light', 'middle', 'heavy'] as const;
@@ -480,84 +474,85 @@ export const DEFAULT_AI_MOVES: AiMovesConfig = {
         { sent: 0.75, hit: 0.6, gain: 0.47, held: -0.06 }, // heavy, open field, square on
       ],
     },
-    // Measured the same way with `moves.contact` on (2026-12-28; docs/decisions/move_contact_physics.md): 120 league
-    // games of league seed 4242 (21,792 decisions, 20,436 recovered) after rounds to settle, checked on 120 of
-    // league 2027. `hit` is over the estimate the chooser has there (`moveEstimates`: the time left counted in).
-    // Read while it is on.
+    // Measured with `moves.contact` on (2026-12-29; docs/decisions/chooser_reach.md): 240 league games, leagues 4242
+    // and 2027 (29,658 decisions, the carrier deciding late on a man who will reach him), checked on 120 games of
+    // league 31. `sent` and `hit` a cell; `hit` is over the estimate the chooser has there (`moveEstimates`: the time
+    // left counted in). `gain` and `held` are one pair a kind, measured against the carrier's own odds
+    // (test/league/move_ev_measure.ts `byOdds`), not the plain averages, which read high where he moves. Read while
+    // it is on.
     contact: {
-      brokeAnyway: 0.16,
-      brokeHeld: 0.03,
-      perMiss: { juke: 0.53, spin: 0.79, stiffArm: 0.94, truck: 0.69, hurdle: 0.58 },
+      brokeAnyway: 0.14,
+      brokeHeld: 0.02,
       value: {
         juke: [
-          { sent: 0.62, hit: 0.52, gain: 0.13, held: 0.18, miss: 0.05 }, // light, help behind, off his line
-          { sent: 0.73, hit: 0.57, gain: 0.19, held: 0.08, miss: 0.05 }, // light, help behind, square on
-          { sent: 0.84, hit: 0.6, gain: 0.43, held: 0.1, miss: 0.05 }, // light, open field, off his line
-          { sent: 0.88, hit: 0.83, gain: 0.52, held: 0.14, miss: 0.05 }, // light, open field, square on
-          { sent: 0.65, hit: 0.6, gain: 0.23, held: 0.09, miss: 0.05 }, // middle, help behind, off his line
-          { sent: 0.74, hit: 0.6, gain: 0.25, held: 0.07, miss: 0.05 }, // middle, help behind, square on
-          { sent: 0.86, hit: 0.67, gain: 0.43, held: 0.1, miss: 0.05 }, // middle, open field, off his line
-          { sent: 0.81, hit: 0.62, gain: 0.54, held: 0.09, miss: 0.05 }, // middle, open field, square on
-          { sent: 0.69, hit: 0.63, gain: 0.12, held: 0.15, miss: 0.06 }, // heavy, help behind, off his line
-          { sent: 0.7, hit: 0.6, gain: 0.21, held: 0.05, miss: 0.05 }, // heavy, help behind, square on
-          { sent: 0.86, hit: 0.79, gain: 0.42, held: 0.24, miss: 0.05 }, // heavy, open field, off his line
-          { sent: 0.8, hit: 0.46, gain: 0.21, held: 0.05, miss: 0.05 }, // heavy, open field, square on
+          { sent: 0.83, hit: 0.71, gain: 0.22, held: 0.08 }, // light, help behind, off his line
+          { sent: 0.87, hit: 0.68, gain: 0.22, held: 0.08 }, // light, help behind, square on
+          { sent: 0.92, hit: 0.79, gain: 0.22, held: 0.08 }, // light, open field, off his line
+          { sent: 0.92, hit: 0.9, gain: 0.22, held: 0.08 }, // light, open field, square on
+          { sent: 0.81, hit: 0.6, gain: 0.22, held: 0.08 }, // middle, help behind, off his line
+          { sent: 0.86, hit: 0.69, gain: 0.22, held: 0.08 }, // middle, help behind, square on
+          { sent: 0.9, hit: 0.71, gain: 0.22, held: 0.08 }, // middle, open field, off his line
+          { sent: 0.88, hit: 0.71, gain: 0.22, held: 0.08 }, // middle, open field, square on
+          { sent: 0.86, hit: 0.74, gain: 0.22, held: 0.08 }, // heavy, help behind, off his line
+          { sent: 0.83, hit: 0.64, gain: 0.22, held: 0.08 }, // heavy, help behind, square on
+          { sent: 0.92, hit: 0.74, gain: 0.22, held: 0.08 }, // heavy, open field, off his line
+          { sent: 0.9, hit: 0.67, gain: 0.22, held: 0.08 }, // heavy, open field, square on
         ],
         spin: [
-          { sent: 0.54, hit: 0.62, gain: 0.39, held: 0.25, miss: 0.05 }, // light, help behind, off his line
-          { sent: 0.62, hit: 0.55, gain: 0.21, held: 0.17, miss: 0.05 }, // light, help behind, square on
-          { sent: 0.79, hit: 0.71, gain: 0.6, held: 0.16, miss: 0.05 }, // light, open field, off his line
-          { sent: 0.81, hit: 0.74, gain: 0.36, held: 0.13, miss: 0.05 }, // light, open field, square on
-          { sent: 0.46, hit: 0.43, gain: 0.31, held: 0.13, miss: 0.05 }, // middle, help behind, off his line
-          { sent: 0.55, hit: 0.48, gain: 0.29, held: 0.14, miss: 0.05 }, // middle, help behind, square on
-          { sent: 0.77, hit: 0.6, gain: 0.68, held: 0.18, miss: 0.05 }, // middle, open field, off his line
-          { sent: 0.71, hit: 0.61, gain: 0.64, held: 0.16, miss: 0.05 }, // middle, open field, square on
-          { sent: 0.63, hit: 0.68, gain: 0.28, held: 0.15, miss: 0.05 }, // heavy, help behind, off his line
-          { sent: 0.61, hit: 0.55, gain: 0.22, held: 0.2, miss: 0.05 }, // heavy, help behind, square on
-          { sent: 0.82, hit: 1.01, gain: 0.48, held: 0.2, miss: 0.05 }, // heavy, open field, off his line
-          { sent: 0.74, hit: 0.55, gain: 0.31, held: 0.17, miss: 0.05 }, // heavy, open field, square on
+          { sent: 0.8, hit: 0.86, gain: 0.19, held: 0.11 }, // light, help behind, off his line
+          { sent: 0.78, hit: 0.72, gain: 0.19, held: 0.11 }, // light, help behind, square on
+          { sent: 0.9, hit: 0.98, gain: 0.19, held: 0.11 }, // light, open field, off his line
+          { sent: 0.85, hit: 0.88, gain: 0.19, held: 0.11 }, // light, open field, square on
+          { sent: 0.76, hit: 0.7, gain: 0.19, held: 0.11 }, // middle, help behind, off his line
+          { sent: 0.76, hit: 0.75, gain: 0.19, held: 0.11 }, // middle, help behind, square on
+          { sent: 0.88, hit: 0.8, gain: 0.19, held: 0.11 }, // middle, open field, off his line
+          { sent: 0.83, hit: 0.84, gain: 0.19, held: 0.11 }, // middle, open field, square on
+          { sent: 0.84, hit: 0.82, gain: 0.19, held: 0.11 }, // heavy, help behind, off his line
+          { sent: 0.75, hit: 0.7, gain: 0.19, held: 0.11 }, // heavy, help behind, square on
+          { sent: 0.91, hit: 0.95, gain: 0.19, held: 0.11 }, // heavy, open field, off his line
+          { sent: 0.84, hit: 0.73, gain: 0.19, held: 0.11 }, // heavy, open field, square on
         ],
         stiffArm: [
-          { sent: 0.49, hit: 0.6, gain: 0.45, held: 0.16, miss: 0.06 }, // light, help behind, off his line
-          { sent: 0.57, hit: 0.48, gain: 0.49, held: 0.09, miss: 0.05 }, // light, help behind, square on
-          { sent: 0.77, hit: 0.53, gain: 0.76, held: 0.12, miss: 0.05 }, // light, open field, off his line
-          { sent: 0.79, hit: 0.73, gain: 0.44, held: 0.06, miss: 0.05 }, // light, open field, square on
-          { sent: 0.45, hit: 0.42, gain: 0.51, held: 0.09, miss: 0.05 }, // middle, help behind, off his line
-          { sent: 0.53, hit: 0.44, gain: 0.44, held: 0.07, miss: 0.05 }, // middle, help behind, square on
-          { sent: 0.75, hit: 0.67, gain: 0.77, held: 0.11, miss: 0.05 }, // middle, open field, off his line
-          { sent: 0.69, hit: 0.65, gain: 0.58, held: 0.1, miss: 0.05 }, // middle, open field, square on
-          { sent: 0.62, hit: 0.6, gain: 0.36, held: 0.1, miss: 0.06 }, // heavy, help behind, off his line
-          { sent: 0.59, hit: 0.56, gain: 0.38, held: 0.12, miss: 0.05 }, // heavy, help behind, square on
-          { sent: 0.8, hit: 0.75, gain: 0.6, held: 0.13, miss: 0.05 }, // heavy, open field, off his line
-          { sent: 0.73, hit: 0.5, gain: 0.47, held: 0.12, miss: 0.05 }, // heavy, open field, square on
+          { sent: 0.79, hit: 0.8, gain: 0.08, held: 0.07 }, // light, help behind, off his line
+          { sent: 0.76, hit: 0.69, gain: 0.08, held: 0.07 }, // light, help behind, square on
+          { sent: 0.89, hit: 0.9, gain: 0.08, held: 0.07 }, // light, open field, off his line
+          { sent: 0.83, hit: 0.96, gain: 0.08, held: 0.07 }, // light, open field, square on
+          { sent: 0.74, hit: 0.66, gain: 0.08, held: 0.07 }, // middle, help behind, off his line
+          { sent: 0.74, hit: 0.72, gain: 0.08, held: 0.07 }, // middle, help behind, square on
+          { sent: 0.87, hit: 0.9, gain: 0.08, held: 0.07 }, // middle, open field, off his line
+          { sent: 0.81, hit: 0.96, gain: 0.08, held: 0.07 }, // middle, open field, square on
+          { sent: 0.84, hit: 0.89, gain: 0.08, held: 0.07 }, // heavy, help behind, off his line
+          { sent: 0.74, hit: 0.74, gain: 0.08, held: 0.07 }, // heavy, help behind, square on
+          { sent: 0.9, hit: 0.95, gain: 0.08, held: 0.07 }, // heavy, open field, off his line
+          { sent: 0.83, hit: 0.88, gain: 0.08, held: 0.07 }, // heavy, open field, square on
         ],
         truck: [
-          { sent: 0.48, hit: 0.56, gain: 0.22, held: 0.23, miss: 0.06 }, // light, help behind, off his line
-          { sent: 0.58, hit: 0.58, gain: 0.33, held: 0.13, miss: 0.05 }, // light, help behind, square on
-          { sent: 0.75, hit: 0.54, gain: 0.59, held: 0.14, miss: 0.05 }, // light, open field, off his line
-          { sent: 0.78, hit: 0.7, gain: 0.6, held: 0.12, miss: 0.05 }, // light, open field, square on
-          { sent: 0.48, hit: 0.56, gain: 0.28, held: 0.12, miss: 0.06 }, // middle, help behind, off his line
-          { sent: 0.56, hit: 0.57, gain: 0.36, held: 0.1, miss: 0.05 }, // middle, help behind, square on
-          { sent: 0.74, hit: 0.63, gain: 0.86, held: 0.15, miss: 0.05 }, // middle, open field, off his line
-          { sent: 0.69, hit: 0.56, gain: 0.74, held: 0.12, miss: 0.04 }, // middle, open field, square on
-          { sent: 0.66, hit: 0.68, gain: 0.2, held: 0.12, miss: 0.06 }, // heavy, help behind, off his line
-          { sent: 0.65, hit: 0.63, gain: 0.16, held: 0.17, miss: 0.05 }, // heavy, help behind, square on
-          { sent: 0.82, hit: 0.69, gain: 0.49, held: 0.16, miss: 0.05 }, // heavy, open field, off his line
-          { sent: 0.75, hit: 0.58, gain: 0.35, held: 0.13, miss: 0.05 }, // heavy, open field, square on
+          { sent: 0.77, hit: 0.7, gain: 0.24, held: 0.11 }, // light, help behind, off his line
+          { sent: 0.75, hit: 0.64, gain: 0.24, held: 0.11 }, // light, help behind, square on
+          { sent: 0.87, hit: 0.82, gain: 0.24, held: 0.11 }, // light, open field, off his line
+          { sent: 0.82, hit: 0.85, gain: 0.24, held: 0.11 }, // light, open field, square on
+          { sent: 0.72, hit: 0.61, gain: 0.24, held: 0.11 }, // middle, help behind, off his line
+          { sent: 0.74, hit: 0.65, gain: 0.24, held: 0.11 }, // middle, help behind, square on
+          { sent: 0.86, hit: 0.74, gain: 0.24, held: 0.11 }, // middle, open field, off his line
+          { sent: 0.81, hit: 0.7, gain: 0.24, held: 0.11 }, // middle, open field, square on
+          { sent: 0.82, hit: 0.73, gain: 0.24, held: 0.11 }, // heavy, help behind, off his line
+          { sent: 0.74, hit: 0.63, gain: 0.24, held: 0.11 }, // heavy, help behind, square on
+          { sent: 0.88, hit: 0.83, gain: 0.24, held: 0.11 }, // heavy, open field, off his line
+          { sent: 0.83, hit: 0.72, gain: 0.24, held: 0.11 }, // heavy, open field, square on
         ],
         hurdle: [
-          { sent: 0.54, hit: 0.49, gain: 0.44, held: 0.26, miss: 0.06 }, // light, help behind, off his line
-          { sent: 0.63, hit: 0.55, gain: 0.4, held: 0.17, miss: 0.05 }, // light, help behind, square on
-          { sent: 0.77, hit: 0.59, gain: 0.74, held: 0.19, miss: 0.05 }, // light, open field, off his line
-          { sent: 0.81, hit: 0.74, gain: 0.68, held: 0.13, miss: 0.05 }, // light, open field, square on
-          { sent: 0.47, hit: 0.4, gain: 0.35, held: 0.12, miss: 0.05 }, // middle, help behind, off his line
-          { sent: 0.56, hit: 0.44, gain: 0.42, held: 0.11, miss: 0.05 }, // middle, help behind, square on
-          { sent: 0.77, hit: 0.52, gain: 0.75, held: 0.17, miss: 0.05 }, // middle, open field, off his line
-          { sent: 0.72, hit: 0.56, gain: 0.79, held: 0.21, miss: 0.05 }, // middle, open field, square on
-          { sent: 0.61, hit: 0.52, gain: 0.34, held: 0.16, miss: 0.06 }, // heavy, help behind, off his line
-          { sent: 0.61, hit: 0.52, gain: 0.31, held: 0.19, miss: 0.05 }, // heavy, help behind, square on
-          { sent: 0.79, hit: 0.78, gain: 0.59, held: 0.21, miss: 0.05 }, // heavy, open field, off his line
-          { sent: 0.74, hit: 0.45, gain: 0.37, held: 0.11, miss: 0.05 }, // heavy, open field, square on
+          { sent: 0.77, hit: 0.78, gain: 0.37, held: 0.16 }, // light, help behind, off his line
+          { sent: 0.77, hit: 0.66, gain: 0.37, held: 0.16 }, // light, help behind, square on
+          { sent: 0.87, hit: 0.81, gain: 0.37, held: 0.16 }, // light, open field, off his line
+          { sent: 0.84, hit: 0.77, gain: 0.37, held: 0.16 }, // light, open field, square on
+          { sent: 0.73, hit: 0.61, gain: 0.37, held: 0.16 }, // middle, help behind, off his line
+          { sent: 0.75, hit: 0.69, gain: 0.37, held: 0.16 }, // middle, help behind, square on
+          { sent: 0.86, hit: 0.82, gain: 0.37, held: 0.16 }, // middle, open field, off his line
+          { sent: 0.81, hit: 0.73, gain: 0.37, held: 0.16 }, // middle, open field, square on
+          { sent: 0.81, hit: 0.73, gain: 0.37, held: 0.16 }, // heavy, help behind, off his line
+          { sent: 0.74, hit: 0.65, gain: 0.37, held: 0.16 }, // heavy, help behind, square on
+          { sent: 0.87, hit: 0.73, gain: 0.37, held: 0.16 }, // heavy, open field, off his line
+          { sent: 0.82, hit: 0.75, gain: 0.37, held: 0.16 }, // heavy, open field, square on
         ],
       },
     },
