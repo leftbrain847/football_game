@@ -11,7 +11,7 @@ import { isFieldBlocker, isReceiver, type CarryState, type PlayState, type Stone
 import { ratingDelta } from './ratings';
 import { engagementDiff, engagementOf, lineActive } from './trenches';
 import type { Engagement } from './state';
-import { moveFumbleFactor, moveTackleFactor } from './moves';
+import { heldManHas, moveFumbleFactor, moveTackleFactor } from './moves';
 import { reachArm } from './next/bc_reach';
 import { glances } from './next/bc_stumble';
 import { slideSafe } from './next/mq_legs';
@@ -142,8 +142,35 @@ export function tackleChance(tackler: Stone, carrier: Stone, config: ResolvedCon
 }
 
 /**
+ * How much the carrier is getting away from this man (`moves.contact`): 0 while the man is gaining on him or holding
+ * his ground, 1 when the man stands still as the carrier runs off, the share of the carrier's speed away from him that
+ * the man's own run at him does not make up. A man the carrier is running at: 0.
+ */
+export function pullingAway(tackler: Stone, carrier: Stone): number {
+  const ox = carrier.pos.x - tackler.pos.x, oy = carrier.pos.y - tackler.pos.y;
+  const gap = det.hypot(ox, oy);
+  if (gap === 0) return 0;
+  const away = (carrier.vel.x * ox + carrier.vel.y * oy) / gap;
+  if (away <= 0) return 0;
+  return Math.max(0, Math.min(1, 1 - (tackler.vel.x * ox + tackler.vel.y * oy) / gap / away));
+}
+
+/**
+ * Where the tackler's run is taking him (`moves.contact`): how close to the carrier's center he will pass if both keep
+ * their lines, in yards, never more than where he is now. A man not closing: where he is now.
+ */
+export function passYds(tackler: Stone, carrier: Stone): number {
+  const ox = carrier.pos.x - tackler.pos.x, oy = carrier.pos.y - tackler.pos.y;
+  const rx = tackler.vel.x - carrier.vel.x, ry = tackler.vel.y - carrier.vel.y;
+  const gap = det.hypot(ox, oy), rs = det.hypot(rx, ry);
+  if (rs === 0 || rx * ox + ry * oy <= 0) return gap;
+  return Math.min(gap, Math.abs(ox * ry - oy * rx) / rs);
+}
+
+/**
  * How the tackler comes at him: head on or from the side, full chance; from
- * behind (chasing), scaled toward `tackle.fromBehindFactor` by how far behind.
+ * behind (chasing), scaled toward `tackle.fromBehindFactor` by how far behind. With `moves.contact` on, only by as
+ * much as the carrier is getting away from him (`pullingAway`): a man who has run him down has him.
  */
 export function approachFactor(tackler: Stone, carrier: Stone, config: ResolvedConfig): number {
   const speed = det.hypot(carrier.vel.x, carrier.vel.y);
@@ -152,7 +179,7 @@ export function approachFactor(tackler: Stone, carrier: Stone, config: ResolvedC
   const gap = det.hypot(ox, oy);
   if (speed < config.sim.restSpeedEpsilon || gap === 0) return 1;
   const behind = Math.max(0, -(carrier.vel.x * ox + carrier.vel.y * oy) / (speed * gap));
-  return 1 - (1 - config.yac.tackle.fromBehindFactor) * behind;
+  return 1 - (1 - config.yac.tackle.fromBehindFactor) * behind * (config.moves.contact.enabled ? pullingAway(tackler, carrier) : 1);
 }
 
 /** Forward progress at the tackle: the carrier falls forward, carried on by his momentum upfield, and (or is driven back) by strength against strength, in yards. */
@@ -253,6 +280,10 @@ export function yacTick(state: PlayState, config: ResolvedConfig): PlayState {
       }
       style = DECISIONS.tackle[o]!;
     }
+    // The man who held his move wasn't fooled (`moves.contact`): he does not leave his feet from further off, he runs
+    // through the tackle (unless the carrier is getting away from him, next line).
+    const his = !held && !d.block && heldManHas(state, carrier.id, d.id, config);
+    if (his && style === 'dive') style = 'wrap';
     // Broken away from him and nobody in front: he leaves his feet for the ankles (`next.tk.trip`).
     const heels = TK.enabled && style === 'wrap' && !held && !d.block && d.id !== state.human?.id && divesAtHeels(state, d, carrier, dist - reach, TS.dive.reachYds, config);
     if (heels) style = 'dive';
@@ -262,9 +293,12 @@ export function yacTick(state: PlayState, config: ResolvedConfig): PlayState {
     rng = roll.state;
     const styleFactor = style === 'hit' ? (TK.enabled ? hitChanceFactor(d, carrier, config) : TS.hit.chanceFactor) : style === 'dive' ? TS.dive.chanceFactor * (heels ? TK.trip.landFactor : 1) : 1;
     let glance = false, through = false;
-    if (roll.value < tackleChance(d, carrier, config) * approachFactor(d, carrier, config) * (d.block ? y.tackle.blockedFactor : 1) * heldFactor * moveTackleFactor(state, carrier.id, config) * styleFactor * geom.chance && !(through = !held && !starRan && runsThrough(state, disks, carrier, d, style === 'dive', config)) && !(glance = !held && glances(state, carrier, d, dist / reach, config))) {
+    // The man who held his move has him (`moves.contact`): one contest, already lost. Once the carrier is inside his
+    // arms, and with no blocker on him: a dive from further off, or a try through a block, is a try like any other.
+    const has = his && dist <= reach;
+    if (has || roll.value < tackleChance(d, carrier, config) * approachFactor(d, carrier, config) * (d.block ? y.tackle.blockedFactor : 1) * heldFactor * moveTackleFactor(state, carrier.id, config) * styleFactor * geom.chance && !(through = !held && !starRan && runsThrough(state, disks, carrier, d, style === 'dive', config)) && !(glance = !held && glances(state, carrier, d, (config.moves.contact.enabled ? passYds(d, carrier) : dist) / reach, config, config.moves.contact.enabled ? pullingAway(d, carrier) : 1))) {
       const hit: PlayState = { ...state, disks, rng, events, ...(starRan ? { starRan } : {}), ...(decisions ? { decisions } : {}), ...(tkStyles ? { tkStyles } : {}) };
-      return TK.enabled ? gripOrDown(hit, carrier, d, config, style, !held && !d.block, tackled, (dist - reach) / TS.dive.reachYds) : tackled(hit, carrier, d, config, style);
+      return TK.enabled && !has ? gripOrDown(hit, carrier, d, config, style, !held && !d.block, tackled, (dist - reach) / TS.dive.reachYds) : tackled(hit, carrier, d, config, style);
     }
     disks[i] = { ...d, stunUntilMs: now + (through ? config.next.st.power.stunMs : (style === 'dive' ? TS.dive.missStunFactor : TK.enabled && style === 'hit' ? TK.hit.whiffStunFactor : 1) * y.tackle.missStunMs * missStun(d, config)) };
     // Short of his heels: he never touched him.

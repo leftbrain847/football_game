@@ -84,12 +84,13 @@ export function stumbleChance(carrier: Stone, tackler: Stone, dive: boolean, con
 /**
  * Hook for the tackle (`sim/yac.ts`), asked only of one that would hold: does it only clip him? Likelier at the end of
  * the tackler's reach and from behind; a side draw, so the play's rolls stand. `share`: his distance over his reach.
+ * `behind`: how much of the from-behind part counts (`moves.contact`: by how much the carrier is getting away).
  */
-export function glances(state: PlayState, carrier: Stone, tackler: Stone, share: number, config: ResolvedConfig): boolean {
+export function glances(state: PlayState, carrier: Stone, tackler: Stone, share: number, config: ResolvedConfig, behind = 1): boolean {
   const N = config.next.bc, C = N.stumble;
   // A man already stumbling is caught by any hand on him.
   if (!N.enabled || share <= C.glanceFromReach || stumbleOf(state, carrier.id) || state.reach?.carrierId === carrier.id) return false;
-  let p = C.glance + C.glanceBehind * behindShare(carrier, tackler);
+  let p = C.glance + C.glanceBehind * behindShare(carrier, tackler) * behind;
   for (const [k, w] of Object.entries(C.glanceRatings) as [keyof typeof C.glanceRatings, number][]) p += w * ratingDelta(carrier, k, config.ratings);
   return mix(state, tackler.id, 7) < p * clamp01((share - C.glanceFromReach) / (1 - C.glanceFromReach));
 }

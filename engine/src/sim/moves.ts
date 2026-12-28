@@ -11,7 +11,7 @@ import type { ActiveMove, CarrierMoves, MoveOutcome, PlayState, SimEvent, Stone 
 import { diskOf } from './state';
 import type { SteerCommand } from './steering';
 import { engagementOf, lineActive } from './trenches';
-import { carrierDown, tackleReach } from './yac';
+import { carrierDown, tackleChance, tackleReach } from './yac';
 import { canChain, chainOdds, chainSpec, holdMove, noteMove } from './next/bc_chain';
 import { reachFumble, reachOf, reachReady, startReach } from './next/bc_reach';
 import { stumbleFumbleFactor, stumbleOf, stumbleTackleFactor } from './next/bc_stumble';
@@ -23,7 +23,9 @@ import { missStun, shiftyCooldown } from './next/st_stars';
  * and moves are on. A move that works on a tackler is aimed at the nearest threat (`threatOf`); its chance comes from
  * the two players' ratings, the angle and closing speed, times how well it was timed and how much stamina is left.
  * One seeded roll, at the start. Beaten: the tackler is stunned (`stunUntilMs`, the missed-tackle rule), so he can't
- * tackle for `beatMs`. Held: the carrier is exposed (tackles and fumbles likelier for a while).
+ * tackle for `beatMs`. Held: the carrier is exposed (tackles and fumbles likelier for a while). `moves.contact`
+ * (config/moves.ts `ContactConfig`, off until its re-pin) changes what a held move, a late one, the two men's speed and
+ * a beaten man's time out mean.
  *
  * The rest of the sim reads moves through three hooks: `moveSteer` (moveDisks), `moveTackleFactor` and
  * `moveFumbleFactor` (yac). A person sends moves as inputs; an engine-run carrier sends them through `sim/aiMoves.ts`.
@@ -39,6 +41,12 @@ export interface Threat {
   /** How fast the gap is closing, yd/s. */
   closingYdsPerS: number;
 }
+
+/** Smoothstep: 0 at 0, 1 at 1, flat at both ends (a hop eases off the plant and onto the landing). */
+const ease = (u: number): number => {
+  const x = Math.max(0, Math.min(1, u));
+  return x * x * (3 - 2 * x);
+};
 
 const unit = (v: Vec): Vec | null => {
   const l = det.hypot(v.x, v.y);
@@ -102,15 +110,53 @@ export function timingShare(contactMs: number, w: MoveWindow): number {
   return w.slackMs <= 0 ? 0 : Math.max(0, 1 - off / w.slackMs);
 }
 
+/** The share of his top speed a man is carrying at another (−1 running straight away from him … +1 flat out at him; 0 if they stand on one spot). */
+export function into(a: Stone, b: Stone, config: ResolvedConfig): number {
+  const to = unit({ x: b.pos.x - a.pos.x, y: b.pos.y - a.pos.y });
+  const top = diskParams(config, a).maxSpeed;
+  return to && top > 0 ? Math.max(-1, Math.min(1, (a.vel.x * to.x + a.vel.y * to.y) / top)) : 0;
+}
+
+/**
+ * The share of a juke's hop he has made when the man arrives in `contactMs` (`moves.contact`): 0 while he is planted
+ * (`hopFromMs`), eased up to 1 once he has landed (`hopMs` later). 1 for a move with no hop.
+ */
+export function hopShare(spec: Pick<MoveSpec, 'hopYds' | 'hopFromMs' | 'hopMs'>, contactMs: number): number {
+  if (spec.hopYds <= 0) return 1;
+  return spec.hopMs > 0 ? ease((contactMs - spec.hopFromMs) / spec.hopMs) : contactMs >= spec.hopFromMs ? 1 : 0;
+}
+
+/**
+ * How long a man beaten by a move is out once it has happened, ms (`moves.contact`): knocked down or shoved off, the
+ * move's `beatMs`; got around, the time his own acceleration takes to kill the speed he had when
+ * the move was made, and never less than a missed tackle's.
+ */
+export function beatenMs(spec: Pick<MoveSpec, 'shoveYds' | 'beatMs'>, tackler: Stone, config: ResolvedConfig): number {
+  if (spec.shoveYds > 0) return spec.beatMs;
+  const accel = diskParams(config, tackler).accel;
+  const stop = accel > 0 ? (det.hypot(tackler.vel.x, tackler.vel.y) / accel) * 1000 : 0;
+  return Math.max(config.yac.tackle.missStunMs, stop);
+}
+
 /** The chance a move beats a tackler, before timing and stamina: ratings, the angle and the closing speed, clamped. */
 export function moveChance(spec: MoveSpec, carrier: Stone, tackler: Stone, threat: Pick<Threat, 'headOn' | 'closingYdsPerS'>, config: ResolvedConfig, kind?: MoveKind): number {
   const r = config.ratings;
-  let p = spec.base + spec.headOn * threat.headOn + spec.perClosingYdsPerS * Math.max(0, threat.closingYdsPerS);
-  // Contact moves: the heavier man wins more, and a carrier at speed hits harder (`body.moves`: the two men's real
-  // weights against each other, not each against his position's usual).
-  if (kind === 'truck' || kind === 'stiffArm') {
-    const B = config.body.moves;
-    p += B[kind] * weightEdgeUnits(carrier, tackler, config) + B.momentum * speedShare(carrier, config);
+  const C = config.moves.contact, B = config.body.moves;
+  const hits = kind === 'truck' || kind === 'stiffArm';
+  let p: number;
+  if (C.enabled && kind) {
+    // `moves.contact`: a move is his try at making this man miss, so it starts from how often this man misses him anyway
+    // (the tackle's own contest between the two, `tackleChance`), not from the move's own fixed `base`. Each man's speed
+    // at the other counts: a collision is won by the carrier's and lost by the tackler's; a man got around at speed
+    // could not change direction.
+    const his = into(tackler, carrier, config);
+    p = 1 - tackleChance(tackler, carrier, config) + spec.headOn * threat.headOn + B.momentum * (hits ? into(carrier, tackler, config) - his : his);
+    if (hits) p += B[kind] * weightEdgeUnits(carrier, tackler, config);
+  } else {
+    p = spec.base + spec.headOn * threat.headOn + spec.perClosingYdsPerS * Math.max(0, threat.closingYdsPerS);
+    // Contact moves: the heavier man wins more, and a carrier at speed hits harder (`body.moves`: the two men's real
+    // weights against each other, not each against his position's usual).
+    if (hits) p += B[kind] * weightEdgeUnits(carrier, tackler, config) + B.momentum * speedShare(carrier, config);
   }
   for (const [k, w] of Object.entries(spec.carrier) as [keyof typeof spec.carrier, number][]) p += w * ratingDelta(carrier, k, r);
   for (const [k, w] of Object.entries(spec.tackler) as [keyof typeof spec.tackler, number][]) p -= w * ratingDelta(tackler, k, r);
@@ -214,6 +260,8 @@ export function startMove(state: PlayState, kind: MoveKind, dir: -1 | 1 | undefi
   let timing = 1;
   let disks = state.disks;
   let exposed = prior.exposed;
+  const contactOn = config.moves.contact.enabled;
+  let outMs: number | null = null;
   if (spec.window) {
     const threat = threatOf(state, config);
     const tackler = threat && diskOf(state.disks, threat.defenderId);
@@ -223,17 +271,23 @@ export function startMove(state: PlayState, kind: MoveKind, dir: -1 | 1 | undefi
       defenderId = tackler.id;
       const roll = nextFloat(rng);
       rng = roll.state;
-      const chance = moveChance(spec, carrier, tackler, threat, config, kind) * timing * fresh * gripMoveFactor(state.yac, config) * chainOdds(state, carrier.id, kind, config);
+      const made = contactOn ? hopShare(spec, threat.contactMs) : 1;
+      const chance = moveChance(spec, carrier, tackler, threat, config, kind) * timing * made * fresh * gripMoveFactor(state.yac, config) * chainOdds(state, carrier.id, kind, config);
       outcome = roll.value < chance ? 'beat' : 'held';
     }
-    // Beaten: out of it from now; the shove waits for the hit (`moveTick`).
-    if (outcome === 'beat' && tackler) disks = disks.map((d) => (d.id === tackler.id ? { ...d, stunUntilMs: now + spec.beatMs * missStun(d, config) } : d));
-    if (outcome === 'held') exposed = { untilMs: now + spec.durationMs + spec.exposedMs, tackleFactor: spec.failTackleFactor, fumbleFactor: spec.fumbleFactor };
+    // Beaten: out of it from now; the shove waits for the hit (`moveTick`). With `moves.contact` his time out is
+    // counted from the hit too (`beatenTick`); from now until then he is stunned as well, so he cannot make the tackle.
+    if (outcome === 'beat' && tackler) {
+      if (contactOn) outMs = beatenMs(spec, tackler, config) * missStun(tackler, config);
+      const until = contactOn ? now + spec.durationMs + config.yac.tackle.missStunMs : now + spec.beatMs * missStun(tackler, config);
+      disks = disks.map((d) => (d.id === tackler.id ? { ...d, stunUntilMs: until } : d));
+    }
+    if (outcome === 'held') exposed = { untilMs: now + spec.durationMs + spec.exposedMs, tackleFactor: spec.failTackleFactor, fumbleFactor: spec.fumbleFactor, ...(config.moves.contact.enabled && tackler ? { byId: tackler.id } : {}) };
   }
   // The momentum cost.
   disks = disks.map((d) => (d.id === carrier.id && spec.speedKeep !== 1 ? { ...d, vel: { x: d.vel.x * spec.speedKeep, y: d.vel.y * spec.speedKeep } } : d));
   const hop = spec.hopYds > 0 && side !== 0 ? { hop: { yds: spec.hopYds * fresh, done: 0 } } : {};
-  const active: ActiveMove = { kind, dir: side, outcome, defenderId, startMs: now, untilMs: now + spec.durationMs, axis, ...(outcome === 'beat' && spec.shoveYds > 0 ? { shove: true as const } : {}), ...hop };
+  const active: ActiveMove = { kind, dir: side, outcome, defenderId, startMs: now, untilMs: now + spec.durationMs, axis, ...(outcome === 'beat' && spec.shoveYds > 0 ? { shove: true as const } : {}), ...(outMs !== null ? { beaten: outMs } : {}), ...hop };
   const moves: CarrierMoves = { carrierId: carrier.id, stamina: Math.max(0, stamina - spec.cost), staminaMs: now, cooldownUntilMs: now + shiftyCooldown(state, carrier, outcome === 'beat' ? defenderId : null, spec, config), active, exposed };
   const moveEvent: SimEvent = { type: 'move', carrierId: carrier.id, move: kind, dir: side, outcome, defenderId, timing, timeMs: now };
   // A beaten tackler is a broken tackle too (once per defender per tick; no RNG).
@@ -290,6 +344,12 @@ export function moveTackleFactor(state: PlayState, carrierId: string, config: Re
   return own * exp * off;
 }
 
+/** Hook for tackles (`moves.contact`): this defender held the carrier's move and the carrier is still exposed, so his tackle holds. */
+export function heldManHas(state: PlayState, carrierId: string, defenderId: string, config: ResolvedConfig): boolean {
+  const ex = config.moves.contact.enabled && state.moves?.carrierId === carrierId ? state.moves.exposed : null;
+  return !!ex && ex.byId === defenderId && ex.untilMs > state.timeMs;
+}
+
 /** Hook for fumbles (only read when `yac.fumbles.enabled`): protecting the ball lowers it; a risky move raises it. */
 export function moveFumbleFactor(state: PlayState, carrierId: string, config: ResolvedConfig): number {
   const m = state.moves, off = stumbleFumbleFactor(state, carrierId, config);
@@ -322,11 +382,17 @@ function shoveTick(state: PlayState, c: Stone, a: ActiveMove, config: ResolvedCo
   return { ...state, disks, moves: { ...state.moves!, active: rest } };
 }
 
-/** Smoothstep: 0 at 0, 1 at 1, flat at both ends (a hop eases off the plant and onto the landing). */
-const ease = (u: number): number => {
-  const x = Math.max(0, Math.min(1, u));
-  return x * x * (3 - 2 * x);
-};
+/**
+ * A beaten man's time out (`moves.contact`), once: it starts when the two meet (inside tackle reach) or when the move
+ * ends, whichever is first, and lasts what `startMove` worked out for him (`beatenMs`).
+ */
+function beatenTick(state: PlayState, c: Stone, a: ActiveMove, config: ResolvedConfig): PlayState {
+  const { beaten: ms, ...rest } = a;
+  const t = a.defenderId ? diskOf(state.disks, a.defenderId) : undefined;
+  if (t && det.hypot(t.pos.x - c.pos.x, t.pos.y - c.pos.y) > tackleReach(config, c, t) && state.timeMs < a.untilMs) return state;
+  const disks = t && ms !== undefined ? state.disks.map((d) => (d.id === t.id ? { ...d, stunUntilMs: state.timeMs + ms } : d)) : state.disks;
+  return { ...state, disks, moves: { ...state.moves!, active: rest } };
+}
 
 /**
  * A juke's lateral hop, this tick: after the plant (`hopFromMs`) he is carried across his heading at the move's start
@@ -341,7 +407,11 @@ function hopTick(state: PlayState, c: Stone, a: ActiveMove, config: ResolvedConf
   const by = want - hop.done;
   if (by === 0) return state;
   const side = { x: a.axis.y * a.dir, y: -a.axis.x * a.dir };
-  const disks = state.disks.map((d) => (d.id === c.id ? { ...d, pos: { x: d.pos.x + side.x * by, y: d.pos.y + side.y * by } } : d));
+  // The man who held the move wasn't fooled: he goes with the hop (`moves.contact`).
+  // Not if a blocker has him since: then he goes where the block takes him.
+  const him = config.moves.contact.enabled && a.outcome === 'held' && a.defenderId ? diskOf(state.disks, a.defenderId) : undefined;
+  const with_ = him && !him.block && !(lineActive(state) && engagementOf(state.line, him.id)) ? him.id : null;
+  const disks = state.disks.map((d) => (d.id === c.id || d.id === with_ ? { ...d, pos: { x: d.pos.x + side.x * by, y: d.pos.y + side.y * by } } : d));
   const { hop: _landed, ...rest } = a;
   void _landed;
   const active: ActiveMove = want >= hop.yds ? rest : { ...a, hop: { yds: hop.yds, done: want } };
@@ -354,6 +424,8 @@ export function moveTick(state: PlayState, config: ResolvedConfig): PlayState {
   const c = carrierOf(state);
   if (!m?.active || !c || m.carrierId !== c.id || state.phase !== 'live') return state;
   if (m.active.hop) state = hopTick(state, c, m.active, config);
+  // Before the shove, which moves him out of reach.
+  if (state.moves!.active!.beaten !== undefined) state = beatenTick(state, carrierOf(state)!, state.moves!.active!, config);
   if (state.moves!.active!.shove) state = shoveTick(state, carrierOf(state)!, state.moves!.active!, config);
   const a = state.moves!.active!;
   if (config.moves.moves[a.kind].endsPlay && state.timeMs >= a.untilMs) return carrierDown(state, c, 'whistle', config);

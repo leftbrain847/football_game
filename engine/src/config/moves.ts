@@ -74,6 +74,56 @@ export interface MoveSpec {
   endsPlay: boolean;
 }
 
+/**
+ * A move at contact, as football has it (2026-12-27/28, docs/decisions/move_contact_physics.md; off until its re-pin,
+ * with `ai.ev`; off, every move plays to the bit as before). Four things the engine did not have, switched together
+ * (they change a person's moves and the old chooser's as much as the expected-points one's):
+ *
+ * - **One contest.** A move is the carrier's try at making this one man miss, and its roll already weighs both men.
+ *   Off, a held move's man then gets the ordinary tackle contest on top, with all its own ways to fail (a miss, a
+ *   glancing hit, a hold torn out of, a man run through), and a juke's hop carries the carrier out of his reach: a
+ *   second chance for free. On: while the carrier is exposed after a held move (`durationMs` + `exposedMs`), the man it
+ *   was made on goes with a juke's hop (he wasn't fooled) and, once the carrier is inside his
+ *   arms, his tackle holds (unless a blocker has him by then: then he goes with the block and his try is as before).
+ *   Everybody else's tackles are as before.
+ * - **A move takes time.** A juke is its hop (`hopFromMs` planted, `hopYds` across over `hopMs`): its chance is times
+ *   the share of the hop he has made when the man arrives (`sim/moves.ts` `hopShare`; a juke pressed with the man
+ *   on him has gone nowhere). The moves made at the hit (spin, stiff-arm, truck) and the hurdle keep their windows.
+ * - **Speed counts for the man it belongs to.** Off, the carrier's speed helps his truck and stiff-arm whichever way he
+ *   is running, and the tackler's speed is nowhere but a slight penalty for closing fast (`perClosingYdsPerS`, which
+ *   also counts the carrier's own speed against him). On, each man's speed is the share of his top speed he is
+ *   carrying at the other (`sim/moves.ts` `into`), weighed by the one number the engine already has for it
+ *   (`body.moves.momentum`): in a collision (truck, stiff-arm) the carrier's counts for him and the tackler's against
+ *   him, so a man run down from behind is not run over; in a move that gets out of the way (juke, spin, hurdle) the
+ *   tackler's counts for the carrier, because a man at full speed cannot change direction and one who has broken
+ *   down can. `perClosingYdsPerS` is not read: the time a fast closer leaves is the hop's share above.
+ * - **A man is beaten when it happens, and comes back by his own legs.** Off, the beaten man is out from the moment the
+ *   move starts, for the move's `beatMs` whoever he is. On, his time out is counted from when the two meet (or the
+ *   move ends, if they never do); he is stunned until then too. A man knocked down or shoved off (a move with `shoveYds`) is out for `beatMs` from the hit, which is
+ *   what `beatMs` describes. A man who was got around is out for as long as his own acceleration takes to kill the
+ *   speed he had when the move was made (÷ his `accel`), and never less than any missed tackle (`yac.tackle.missStunMs`):
+ *   a man run past at full speed is out about a second, one who had broken down is back at once.
+ *
+ * - **A move starts from the tackle it is made against.** Off, a move's chance starts from its own fixed `base` (0.40
+ *   to 0.50) whoever the two men are. On, `base` is not read: it starts from how often this tackler misses this
+ *   carrier anyway (1 − `sim/yac.ts` `tackleChance`: tackling, strength, elusiveness and the two bodies), and the
+ *   move's own terms (its ratings, the angle, the two weights, each man's speed, its timing) are what the move adds
+ *   to that or takes from it. No number is set for it.
+ *
+ * And two things in the tackle itself (`sim/yac.ts`), for every tackle on a carrier, move or none:
+ * - **A man who has run him down has him.** Off, a tackle from behind is scaled toward `yac.tackle.fromBehindFactor`
+ *   and clips more (`next.bc.stumble.glanceBehind`) by the angle alone, so a faster man who catches a carrier from
+ *   behind has the worst tackle there is. On, both only by as much as the carrier is getting away from him
+ *   (`pullingAway`: the share of the carrier's speed away from him that the man's own run does not make up).
+ * - **Where his run takes him, not where he first touched.** A try is rolled the tick the carrier comes inside the
+ *   man's reach, so every try is made at the end of his arms, and a clip (`next.bc.stumble.glance`) is likelier there.
+ *   On, the clip reads how close his run will bring him if both keep their lines (`passYds`): a man running through
+ *   the carrier does not clip him; one the carrier is slipping past at arm's length can.
+ */
+export interface ContactConfig { enabled: boolean }
+
+export const DEFAULT_CONTACT: ContactConfig = { enabled: false };
+
 export interface MovesConfig {
   /** Off: move inputs are ignored. */
   enabled: boolean;
@@ -86,6 +136,8 @@ export interface MovesConfig {
    * bursting or covering up can still truck or juke the man in front). The same move still waits for its cooldown.
    */
   giveWay: MoveKind[];
+  /** What a move at contact physically is (`ContactConfig`; off until its re-pin, with `ai.ev`). */
+  contact: ContactConfig;
   moves: Record<MoveKind, MoveSpec>;
   /**
    * Pace (J, 2026-12-05): a person's carrier may run below his full speed, by his own choice. Both parts only touch a
@@ -167,6 +219,25 @@ export interface EvCell {
   gain: number;
   /** Points lost against no move, per move sent and held. */
   held: number;
+  /**
+   * How often the man the move is made on misses this cell's carriers with no move (1 − `tackleChance`, averaged over
+   * the cell's held moves). With `EvMeasured.perMiss`: a held move costs more against a man who would have missed
+   * anyway. Absent: the cell's `held` for everyone.
+   */
+  miss?: number;
+}
+
+/** The measured part of the expected-points model: the table and the two chances a tackle is broken anyway. */
+export interface EvMeasured {
+  brokeAnyway: number;
+  brokeHeld: number;
+  /**
+   * Points a held move costs on top of its cell's `held`, per unit the man's own miss chance (1 − `tackleChance`) is
+   * above the cell's `miss`: being held by a man who would have missed anyway gives up more. Measured with the table
+   * (the slope over held moves, within cells). Absent: none.
+   */
+  perMiss?: Record<AiMoveKind, number>;
+  value: Record<AiMoveKind, EvCell[]>;
 }
 
 /** The table's weight classes (by `ev.weightCutsLb`), then help behind the man or open field, then a man off his line or square on. */
@@ -252,12 +323,16 @@ export interface AiMovesConfig {
    * tackle is broken between this decision and the whistle with no move sent; `brokeHeld`: the same after a move
    * that was sent and held.
    *
+   * `contact`: the same three, measured the same way with `moves.contact` on (a held move costs more there, a move
+   * wins less often, and the odds he reckons with count the time the man leaves him), and read in their place while
+   * it is (`evMeasured`).
+   *
    * The switch changes the choice and nothing else: no move's odds, no tackle and no spot. `value`, `brokeAnyway`
    * and `brokeHeld` are measured, never tuned: league games played with this switch on, every decision forked into no
    * move and each kind forced on the same seed, each branch played to the whistle and scored in EPA
    * (docs/decisions/carrier_by_expected_points.md has the run and the numbers).
    */
-  ev: { enabled: boolean; openYds: number; behindYds: number; weightCutsLb: [number, number]; squareOn: number; brokeAnyway: number; brokeHeld: number; value: Record<AiMoveKind, EvCell[]> };
+  ev: { enabled: boolean; openYds: number; behindYds: number; weightCutsLb: [number, number]; squareOn: number; brokeAnyway: number; brokeHeld: number; value: Record<AiMoveKind, EvCell[]>; contact: EvMeasured };
 }
 
 const NEUTRAL: Omit<MoveSpec, 'durationMs' | 'cooldownMs' | 'cost'> = {
@@ -406,6 +481,87 @@ export const DEFAULT_AI_MOVES: AiMovesConfig = {
         { sent: 0.75, hit: 0.6, gain: 0.47, held: -0.06 }, // heavy, open field, square on
       ],
     },
+    // Measured the same way with `moves.contact` on (2026-12-28; docs/decisions/move_contact_physics.md): 120 league
+    // games of league seed 4242 (21,792 decisions, 20,436 recovered) after rounds to settle, checked on 120 of
+    // league 2027. `hit` is over the estimate the chooser has there (`moveEstimates`: the time left counted in).
+    // Read while it is on.
+    contact: {
+      brokeAnyway: 0.16,
+      brokeHeld: 0.03,
+      perMiss: { juke: 0.53, spin: 0.79, stiffArm: 0.94, truck: 0.69, hurdle: 0.58 },
+      value: {
+        juke: [
+          { sent: 0.62, hit: 0.52, gain: 0.13, held: 0.18, miss: 0.05 }, // light, help behind, off his line
+          { sent: 0.73, hit: 0.57, gain: 0.19, held: 0.08, miss: 0.05 }, // light, help behind, square on
+          { sent: 0.84, hit: 0.6, gain: 0.43, held: 0.1, miss: 0.05 }, // light, open field, off his line
+          { sent: 0.88, hit: 0.83, gain: 0.52, held: 0.14, miss: 0.05 }, // light, open field, square on
+          { sent: 0.65, hit: 0.6, gain: 0.23, held: 0.09, miss: 0.05 }, // middle, help behind, off his line
+          { sent: 0.74, hit: 0.6, gain: 0.25, held: 0.07, miss: 0.05 }, // middle, help behind, square on
+          { sent: 0.86, hit: 0.67, gain: 0.43, held: 0.1, miss: 0.05 }, // middle, open field, off his line
+          { sent: 0.81, hit: 0.62, gain: 0.54, held: 0.09, miss: 0.05 }, // middle, open field, square on
+          { sent: 0.69, hit: 0.63, gain: 0.12, held: 0.15, miss: 0.06 }, // heavy, help behind, off his line
+          { sent: 0.7, hit: 0.6, gain: 0.21, held: 0.05, miss: 0.05 }, // heavy, help behind, square on
+          { sent: 0.86, hit: 0.79, gain: 0.42, held: 0.24, miss: 0.05 }, // heavy, open field, off his line
+          { sent: 0.8, hit: 0.46, gain: 0.21, held: 0.05, miss: 0.05 }, // heavy, open field, square on
+        ],
+        spin: [
+          { sent: 0.54, hit: 0.62, gain: 0.39, held: 0.25, miss: 0.05 }, // light, help behind, off his line
+          { sent: 0.62, hit: 0.55, gain: 0.21, held: 0.17, miss: 0.05 }, // light, help behind, square on
+          { sent: 0.79, hit: 0.71, gain: 0.6, held: 0.16, miss: 0.05 }, // light, open field, off his line
+          { sent: 0.81, hit: 0.74, gain: 0.36, held: 0.13, miss: 0.05 }, // light, open field, square on
+          { sent: 0.46, hit: 0.43, gain: 0.31, held: 0.13, miss: 0.05 }, // middle, help behind, off his line
+          { sent: 0.55, hit: 0.48, gain: 0.29, held: 0.14, miss: 0.05 }, // middle, help behind, square on
+          { sent: 0.77, hit: 0.6, gain: 0.68, held: 0.18, miss: 0.05 }, // middle, open field, off his line
+          { sent: 0.71, hit: 0.61, gain: 0.64, held: 0.16, miss: 0.05 }, // middle, open field, square on
+          { sent: 0.63, hit: 0.68, gain: 0.28, held: 0.15, miss: 0.05 }, // heavy, help behind, off his line
+          { sent: 0.61, hit: 0.55, gain: 0.22, held: 0.2, miss: 0.05 }, // heavy, help behind, square on
+          { sent: 0.82, hit: 1.01, gain: 0.48, held: 0.2, miss: 0.05 }, // heavy, open field, off his line
+          { sent: 0.74, hit: 0.55, gain: 0.31, held: 0.17, miss: 0.05 }, // heavy, open field, square on
+        ],
+        stiffArm: [
+          { sent: 0.49, hit: 0.6, gain: 0.45, held: 0.16, miss: 0.06 }, // light, help behind, off his line
+          { sent: 0.57, hit: 0.48, gain: 0.49, held: 0.09, miss: 0.05 }, // light, help behind, square on
+          { sent: 0.77, hit: 0.53, gain: 0.76, held: 0.12, miss: 0.05 }, // light, open field, off his line
+          { sent: 0.79, hit: 0.73, gain: 0.44, held: 0.06, miss: 0.05 }, // light, open field, square on
+          { sent: 0.45, hit: 0.42, gain: 0.51, held: 0.09, miss: 0.05 }, // middle, help behind, off his line
+          { sent: 0.53, hit: 0.44, gain: 0.44, held: 0.07, miss: 0.05 }, // middle, help behind, square on
+          { sent: 0.75, hit: 0.67, gain: 0.77, held: 0.11, miss: 0.05 }, // middle, open field, off his line
+          { sent: 0.69, hit: 0.65, gain: 0.58, held: 0.1, miss: 0.05 }, // middle, open field, square on
+          { sent: 0.62, hit: 0.6, gain: 0.36, held: 0.1, miss: 0.06 }, // heavy, help behind, off his line
+          { sent: 0.59, hit: 0.56, gain: 0.38, held: 0.12, miss: 0.05 }, // heavy, help behind, square on
+          { sent: 0.8, hit: 0.75, gain: 0.6, held: 0.13, miss: 0.05 }, // heavy, open field, off his line
+          { sent: 0.73, hit: 0.5, gain: 0.47, held: 0.12, miss: 0.05 }, // heavy, open field, square on
+        ],
+        truck: [
+          { sent: 0.48, hit: 0.56, gain: 0.22, held: 0.23, miss: 0.06 }, // light, help behind, off his line
+          { sent: 0.58, hit: 0.58, gain: 0.33, held: 0.13, miss: 0.05 }, // light, help behind, square on
+          { sent: 0.75, hit: 0.54, gain: 0.59, held: 0.14, miss: 0.05 }, // light, open field, off his line
+          { sent: 0.78, hit: 0.7, gain: 0.6, held: 0.12, miss: 0.05 }, // light, open field, square on
+          { sent: 0.48, hit: 0.56, gain: 0.28, held: 0.12, miss: 0.06 }, // middle, help behind, off his line
+          { sent: 0.56, hit: 0.57, gain: 0.36, held: 0.1, miss: 0.05 }, // middle, help behind, square on
+          { sent: 0.74, hit: 0.63, gain: 0.86, held: 0.15, miss: 0.05 }, // middle, open field, off his line
+          { sent: 0.69, hit: 0.56, gain: 0.74, held: 0.12, miss: 0.04 }, // middle, open field, square on
+          { sent: 0.66, hit: 0.68, gain: 0.2, held: 0.12, miss: 0.06 }, // heavy, help behind, off his line
+          { sent: 0.65, hit: 0.63, gain: 0.16, held: 0.17, miss: 0.05 }, // heavy, help behind, square on
+          { sent: 0.82, hit: 0.69, gain: 0.49, held: 0.16, miss: 0.05 }, // heavy, open field, off his line
+          { sent: 0.75, hit: 0.58, gain: 0.35, held: 0.13, miss: 0.05 }, // heavy, open field, square on
+        ],
+        hurdle: [
+          { sent: 0.54, hit: 0.49, gain: 0.44, held: 0.26, miss: 0.06 }, // light, help behind, off his line
+          { sent: 0.63, hit: 0.55, gain: 0.4, held: 0.17, miss: 0.05 }, // light, help behind, square on
+          { sent: 0.77, hit: 0.59, gain: 0.74, held: 0.19, miss: 0.05 }, // light, open field, off his line
+          { sent: 0.81, hit: 0.74, gain: 0.68, held: 0.13, miss: 0.05 }, // light, open field, square on
+          { sent: 0.47, hit: 0.4, gain: 0.35, held: 0.12, miss: 0.05 }, // middle, help behind, off his line
+          { sent: 0.56, hit: 0.44, gain: 0.42, held: 0.11, miss: 0.05 }, // middle, help behind, square on
+          { sent: 0.77, hit: 0.52, gain: 0.75, held: 0.17, miss: 0.05 }, // middle, open field, off his line
+          { sent: 0.72, hit: 0.56, gain: 0.79, held: 0.21, miss: 0.05 }, // middle, open field, square on
+          { sent: 0.61, hit: 0.52, gain: 0.34, held: 0.16, miss: 0.06 }, // heavy, help behind, off his line
+          { sent: 0.61, hit: 0.52, gain: 0.31, held: 0.19, miss: 0.05 }, // heavy, help behind, square on
+          { sent: 0.79, hit: 0.78, gain: 0.59, held: 0.21, miss: 0.05 }, // heavy, open field, off his line
+          { sent: 0.74, hit: 0.45, gain: 0.37, held: 0.11, miss: 0.05 }, // heavy, open field, square on
+        ],
+      },
+    },
   },
 };
 
@@ -419,6 +575,7 @@ export const DEFAULT_MOVES: MovesConfig = {
   stamina: { max: 1, regenPerS: 0.12 },
   threatYds: 6,
   giveWay: ['burst', 'protect'],
+  contact: DEFAULT_CONTACT,
   // Off (the game screen turns it on for your carrier from Settings). 0.6: a jog that waits on a block and still
   // threatens; behind means up to 3 yd back of the block and a body's width across; the lane is shut by a free man
   // within 5 yd ahead and 2 yd either side.

@@ -105,7 +105,7 @@ By the carrier's weight (moves per 100 touches):
 
 - **Bodies decide which move**: heavy backs truck and stiff-arm, light backs juke and hurdle.
 - **Everybody moves at nearly every contact he has recovered for** (114 moves a game against 25), and the league scores 12.5 points a game more. That is what the shipped physics pay: a move sent beats its man about 40% of the time, a win is worth 0.3 to 0.5 points, and being held costs 0.1 to 0.2, so planning one is worth +0.08 points a decision over taking the hit. The old chooser tried one on about a fifth of contacts and left that on the field.
-- **Whether a failed move should cost more is a physics question with its own measure** (what a held juke costs in real football, in yards or points), not a number to move until 114 becomes 25. Not done here; the count is reported, not tuned.
+- **Why a failed move was nearly free, and what was changed for it**: [move_contact_physics](move_contact_physics.md) (`moves.contact`, off until the same re-pin; a second table measured under it, `moves.ai.ev.contact`).
 
 ## The hurdle rule (12 league games each, switch on)
 

@@ -18,15 +18,16 @@
  * (sim/moveRules.ts). No roll on the choice.
  */
 import type { ResolvedConfig } from '../config/game';
-import { AI_MOVE_KINDS, AI_SIDED_KINDS, evCellIndex, type AiMoveKind, type AiSidedKind, type MoveKind } from '../config/moves';
+import { AI_MOVE_KINDS, AI_SIDED_KINDS, evCellIndex, type AiMoveKind, type AiSidedKind, type EvCell, type MoveKind } from '../config/moves';
 import { DECISIONS, type Tendencies } from '../config/learning';
 import { noteDecision, shrunkEpaEdges } from './learning';
 import * as det from '../math/det';
 import { nextFloat } from '../math/rng';
 import { massUnits, weightEdgeUnits } from './body';
 import { inchesOver } from './height';
-import { canMove, carrierOf, headingOf, moveChance, staminaAt, startMove, threatOf, type Threat } from './moves';
-import { NO_PLAY, rulePay, type MoveOdds, type MoveOption } from './moveRules';
+import { canMove, carrierOf, headingOf, hopShare, moveChance, staminaAt, startMove, threatOf, timingShare, type Threat } from './moves';
+import { tackleChance } from './yac';
+import { evMeasured, NO_PLAY, rulePay, type MoveOdds, type MoveOption } from './moveRules';
 import { ratingDelta } from './ratings';
 import type { AiMoveMemory, PlaySoFar, PlayState, Stone } from './state';
 import { diskOf } from './state';
@@ -34,10 +35,26 @@ import { diskOf } from './state';
 /** Whether the chooser runs for this play's carrier at all. */
 export const aiMovesOn = (config: ResolvedConfig): boolean => config.moves.enabled && config.moves.ai.enabled && config.yac.carrier.control === 'auto';
 
-/** Each kind's chance to beat this tackler, timed perfectly (`moveChance`: weights, speed, ratings, the angle). */
-export function moveEstimates(carrier: Stone, tackler: Stone, threat: Pick<Threat, 'headOn' | 'closingYdsPerS'>, config: ResolvedConfig): Record<AiMoveKind, number> {
+/**
+ * The share of a kind's odds he can count on for a man arriving in `contactMs` (`moves.contact`): he sends it at his
+ * aim (the middle of its window plus `timing.biasMs`) or now, if the man is already closer than that, and the move is
+ * worth its window's share and the share of its hop made by then. A man seen late leaves no time for a juke.
+ */
+export function planShare(kind: AiMoveKind, contactMs: number, config: ResolvedConfig): number {
+  const spec = config.moves.moves[kind], w = spec.window;
+  if (!w) return 1;
+  const at = Math.min(contactMs, (w.fromMs + w.toMs) / 2 + config.moves.ai.timing.biasMs);
+  return timingShare(at, w) * hopShare(spec, at);
+}
+
+/**
+ * Each kind's chance to beat this tackler, timed perfectly (`moveChance`: weights, speed, ratings, the angle). With
+ * `moves.contact` on and the time to contact given: times the share of it the time left allows (`planShare`).
+ */
+export function moveEstimates(carrier: Stone, tackler: Stone, threat: Pick<Threat, 'headOn' | 'closingYdsPerS'> & { contactMs?: number }, config: ResolvedConfig): Record<AiMoveKind, number> {
   const out = {} as Record<AiMoveKind, number>;
-  for (const k of AI_MOVE_KINDS) out[k] = moveChance(config.moves.moves[k], carrier, tackler, threat, config, k);
+  const timed = config.moves.contact.enabled && threat.contactMs !== undefined ? threat.contactMs : null;
+  for (const k of AI_MOVE_KINDS) out[k] = moveChance(config.moves.moves[k], carrier, tackler, threat, config, k) * (timed === null ? 1 : planShare(k, timed, config));
   return out;
 }
 
@@ -155,6 +172,9 @@ export function evCellOf(carrier: Pick<Stone, 'role' | 'body'>, room: number, he
   return evCellIndex(evWeightClass(carrier, config), room >= E.openYds, headOn >= E.squareOn);
 }
 
+/** What a held move costs here: the cell's, and more against a man who would have missed him anyway (`EvMeasured.perMiss`). */
+export const heldCost = (V: EvCell, perMiss: number | undefined, miss: number): number => V.held + (perMiss !== undefined && V.miss !== undefined ? perMiss * (miss - V.miss) : 0);
+
 /**
  * The choice by expected points (`moves.ai.ev`, config/moves.ts has the model). For each kind: `odds`, the chances he
  * beats this man, is held, or never sends it; `base`, what that is worth over no move (`beat` × the cell's `gain` −
@@ -163,26 +183,27 @@ export function evCellOf(carrier: Pick<Stone, 'role' | 'body'>, room: number, he
  * option on a tie. `fresh`: each kind's stamina share (1 when not given).
  */
 export function evChoice(state: PlayState, carrier: Stone, tackler: Stone, threat: Pick<Threat, 'headOn' | 'closingYdsPerS'> & { contactMs?: number }, config: ResolvedConfig, soFar: PlaySoFar = state.soFar ?? NO_PLAY, fresh?: Readonly<Record<AiMoveKind, number>>): { odds: Record<AiMoveKind, MoveOdds>; open: boolean; cell: number; base: Record<MoveOption, number>; pay: Record<MoveOption, number>; ev: Record<MoveOption, number>; pick: MoveOption } {
-  const E = config.moves.ai.ev;
+  const E = config.moves.ai.ev, M = evMeasured(config);
   const est = moveEstimates(carrier, tackler, threat, config);
   const ready = readyBy(state, carrier, threat.contactMs);
   const room = roomBehind(state, carrier, tackler, E.behindYds);
   const cell = evCellOf(carrier, room, threat.headOn, config);
   const odds = {} as Record<AiMoveKind, MoveOdds>;
   for (const k of AI_MOVE_KINDS) {
-    const V = E.value[k][cell]!;
+    const V = M.value[k][cell]!;
     const sent = ready ? Math.max(0, Math.min(1, V.sent)) : 0;
     const beat = Math.min(sent, Math.max(0, est[k] * V.hit * (fresh?.[k] ?? 1)));
     odds[k] = { beat, held: sent - beat, unsent: 1 - sent };
   }
+  const miss = 1 - tackleChance(tackler, carrier, config);
   const paid = rulePay(state, carrier, odds, soFar, config);
   const base = { none: 0 } as Record<MoveOption, number>;
   const pay = { none: 0 } as Record<MoveOption, number>;
   const ev = { none: 0 } as Record<MoveOption, number>;
   let pick: MoveOption = 'none';
   for (const k of AI_MOVE_KINDS) {
-    const V = E.value[k][cell]!;
-    base[k] = odds[k].beat * V.gain - odds[k].held * V.held;
+    const V = M.value[k][cell]!;
+    base[k] = odds[k].beat * V.gain - odds[k].held * heldCost(V, M.perMiss?.[k], miss);
     pay[k] = paid[k] - paid.none;
     ev[k] = base[k] + pay[k];
     if (ev[k] > ev[pick]) pick = k;

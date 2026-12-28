@@ -366,9 +366,9 @@ describe('the carrier chooses by expected points', () => {
   });
 
   it('the shipped table: a full row for every cell of every kind, shares that are shares', () => {
-    for (const k of AI_MOVE_KINDS) {
-      expect(E.value[k].length).toBe(EV_CELLS);
-      for (const V of E.value[k]) {
+    for (const table of [E.value, E.contact.value]) for (const k of AI_MOVE_KINDS) {
+      expect(table[k].length).toBe(EV_CELLS);
+      for (const V of table[k]) {
         expect(V.sent).toBeGreaterThan(0);
         expect(V.sent).toBeLessThanOrEqual(1);
         expect(V.hit).toBeGreaterThanOrEqual(0);
