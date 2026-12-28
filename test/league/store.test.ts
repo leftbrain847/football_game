@@ -14,9 +14,12 @@ import { DEFAULT_CONDITIONS_CONFIG, DEFAULT_KICKING_CONFIG } from '../../src/lea
 import { configOfSnapshot } from '../../src/league/store/season_log';
 import { DEFAULT_USAGE_CONFIG } from '../../src/league/usage/config';
 import { SMALL } from './fixtures';
+import { quickLearn } from './quick_learn';
 
 const MB = 1024 * 1024;
-const TINY = { ...SMALL, calendar: { ...SMALL.calendar, regularSeasonWeeks: 4 }, schedule: { ...SMALL.schedule, gamesPerSeason: 3, byeWindow: { first: 2, last: 3 } }, playoffs: { ...SMALL.playoffs, perConference: 2 } };
+/** Says nothing of the one table, as the shipped config: for what a snapshot writes when a config does not say. */
+const UNSAID = { ...SMALL, calendar: { ...SMALL.calendar, regularSeasonWeeks: 4 }, schedule: { ...SMALL.schedule, gamesPerSeason: 3, byeWindow: { first: 2, last: 3 } }, playoffs: { ...SMALL.playoffs, perConference: 2 } };
+const TINY = quickLearn(UNSAID);
 const start = (): LeagueWorld => newWorld(generateFranchise(21, { league: { conferences: 1, divisionsPerConference: 2, teamsPerDivision: 2 } }), { adaptive: true });
 
 const meta = (kind: ChunkMeta['kind'], season: number, mb: number, written = season): ChunkMeta => ({ world: 'league-1', kind, season, bytes: mb * MB, raw: mb * 3 * MB, gzip: true, written });
@@ -151,15 +154,15 @@ describe('the plays store: a season logged, regenerated, exported', () => {
 
   it('a snapshot always states every league switch and the engine default it was played under; one that does not (taken before the second switch-on) plays again with them off', () => {
     // Written out, whatever the config left to the default.
-    expect([TINY.game.lineCheck, TINY.game.late, TINY.game.conditions, TINY.game.kicking]).toEqual([undefined, undefined, undefined, undefined]);
-    const said = snapshotOf(w0, TINY);
+    expect([UNSAID.game.lineCheck, UNSAID.game.late, UNSAID.game.conditions, UNSAID.game.kicking]).toEqual([undefined, undefined, undefined, undefined]);
+    const said = snapshotOf(w0, UNSAID);
     expect(said.config.game.lineCheck).toEqual(DEFAULT_LINE_CHECK_CONFIG);
     expect(said.config.game.late).toEqual(DEFAULT_LATE_CONFIG);
     expect(said.config.game.conditions).toEqual(DEFAULT_CONDITIONS_CONFIG);
     expect(said.config.game.kicking).toEqual(DEFAULT_KICKING_CONFIG);
     expect(said.engineDefaults).toEqual({ duAi: DEFAULT_GAME_CONFIG.next.du.ai.enabled });
     // The third switch-on (2026-12-27, docs/decisions/switch_on_3.md): the one expected-points table is a league switch, written out too, and on as shipped.
-    expect(TINY.game.oneEp).toBeUndefined();
+    expect(UNSAID.game.oneEp).toBeUndefined();
     expect(said.config.game.oneEp).toEqual(DEFAULT_ONE_EP);
     expect(said.config.game.oneEp).not.toBe(DEFAULT_ONE_EP);
     expect(DEFAULT_ONE_EP.enabled).toBe(true);

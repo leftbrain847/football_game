@@ -3,8 +3,9 @@ import { generateFranchise, type FranchiseState } from '../../src/franchise';
 import { handleSim, newSimWorker, type SimReply, type SimRequest } from '../../src/league';
 import type { WorkerLike } from '../../src/client/league/pool';
 import { SMALL } from '../league/fixtures';
+import { quickLearn } from '../league/quick_learn';
 
-export const TINY = { ...SMALL, calendar: { ...SMALL.calendar, regularSeasonWeeks: 4 }, schedule: { ...SMALL.schedule, gamesPerSeason: 3, byeWindow: { first: 2, last: 3 } }, playoffs: { ...SMALL.playoffs, perConference: 2 } };
+export const TINY = quickLearn({ ...SMALL, calendar: { ...SMALL.calendar, regularSeasonWeeks: 4 }, schedule: { ...SMALL.schedule, gamesPerSeason: 3, byeWindow: { first: 2, last: 3 } }, playoffs: { ...SMALL.playoffs, perConference: 2 } });
 export const mine = (): FranchiseState => {
   const f = generateFranchise(21, { league: { conferences: 1, divisionsPerConference: 2, teamsPerDivision: 2 } });
   return { ...f, userTeamId: f.league.teams[0]!.id };
