@@ -137,6 +137,19 @@ export interface RunConfig {
   engagedTackle: { factor: number; perPower: number; minFactor: number };
   /** Traffic: a carrier within `radiusYds` of a block (its contact point) runs at `speedFactor` of his speed (bodies in the way). */
   traffic: { radiusYds: number; speedFactor: number };
+  /**
+   * The run game by the men's real bodies (2026-12-28, docs/decisions/run_blocking.md; **off until its re-pin**; off,
+   * every snap plays to the bit as before). No number of its own:
+   *
+   * - **A back has a skill player's legs.** A running back's top speed is read from the corner's
+   *   (`disks.roles.CB.maxSpeed`) in place of `disks.roles.RB.maxSpeed`, then his own speed rating and body as before.
+   *   Off, the league's average back tops out at 8.94 yd/s against a linebacker's 9.05, a safety's 9.65 and a corner's
+   *   9.74, so no back outruns anybody.
+   * - **A run block is the two bodies against each other.** Mass in a run block (`body.block.run`) is the two men's real
+   *   weights against each other (`weightEdgeUnits`, as the contact moves have it), not each man's against his own
+   *   position's average. Off, the average guard on the average linebacker is an even fight.
+   */
+  bodies: { enabled: boolean };
 }
 
 export const DEFAULT_RUN_PLAYS: RunPlayDef[] = [
@@ -276,4 +289,5 @@ export const DEFAULT_RUN: RunConfig = {
   fit: { enabled: true, outsideGapYds: 1.6, flow: { DL: 0.35, LB: 0.75 }, maxFlowYds: 6, contain: true, releaseYds: 1.8, declareYds: 0.5, penetrateYds: 1, fillYds: 0.8 },
   engagedTackle: { factor: 0.12, perPower: 1, minFactor: 0.2 },
   traffic: { radiusYds: 1.3, speedFactor: 0.75 },
+  bodies: { enabled: false },
 };

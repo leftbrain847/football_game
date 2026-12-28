@@ -36,6 +36,8 @@ export function returnSetup(spec: ReturnSpec, config: ResolvedConfig): { setup: 
       next: { ki: { press: null, returns: { play } } },
       defense: { policy: 'ki_return' },
       drill: { enabled: false },
+      // The returner stands in the back's role, and a return is its own measured play: the run game's bodies do not reach it.
+      ...(config.run.bodies.enabled ? { run: { bodies: { enabled: false } } } : {}),
       yac: {
         enabled: true,
         policy: 'ki_return',

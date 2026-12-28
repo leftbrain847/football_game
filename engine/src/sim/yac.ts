@@ -182,6 +182,26 @@ export function approachFactor(tackler: Stone, carrier: Stone, config: ResolvedC
   return 1 - (1 - config.yac.tackle.fromBehindFactor) * behind * (config.moves.contact.enabled ? pullingAway(tackler, carrier) : 1);
 }
 
+/**
+ * Whether a blocker's body is in the way of this man's arms (`moves.contact`): a teammate of the carrier whose body
+ * (`bodyRadius`) the straight line from the tackler to the carrier passes through, between the two. Pure geometry.
+ */
+export function screened(disks: readonly Stone[], tackler: Stone, carrier: Stone, config: ResolvedConfig): boolean {
+  if (!bodiesOn(config)) return false;
+  const cx = carrier.pos.x - tackler.pos.x, cy = carrier.pos.y - tackler.pos.y;
+  const gap2 = cx * cx + cy * cy;
+  if (gap2 === 0) return false;
+  for (const o of disks) {
+    if (o.side !== 'offense' || o.id === carrier.id) continue;
+    const ox = o.pos.x - tackler.pos.x, oy = o.pos.y - tackler.pos.y;
+    const along = ox * cx + oy * cy;
+    if (along <= 0 || along >= gap2) continue;
+    const off = ox * cy - oy * cx, r = bodyRadius(o, config);
+    if (off * off < r * r * gap2) return true;
+  }
+  return false;
+}
+
 /** Forward progress at the tackle: the carrier falls forward, carried on by his momentum upfield, and (or is driven back) by strength against strength, in yards. */
 export function fallForward(tackler: Stone, carrier: Stone, config: ResolvedConfig): number {
   const t = config.yac.tackle;
@@ -284,6 +304,8 @@ export function yacTick(state: PlayState, config: ResolvedConfig): PlayState {
     const heels = TK.enabled && style === 'wrap' && !held && !d.block && d.id !== state.human?.id && divesAtHeels(state, d, carrier, dist - reach, TS.dive.reachYds, config);
     if (heels) style = 'dive';
     if (dist > reach + (style === 'dive' ? TS.dive.reachYds : 0)) continue;
+    // Arms do not go through a body (`moves.contact`): a teammate of the carrier standing between the two stops the try.
+    if (config.moves.contact.enabled && screened(disks, d, carrier, config)) continue;
     if (TK.enabled) style = styleAtContact(style, hitPower(d, carrier, config), config);
     const roll = nextFloat(rng);
     rng = roll.state;
