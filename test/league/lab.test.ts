@@ -1,7 +1,8 @@
 /**
  * The rules lab (src/league/lab) and league setup before the first draft (src/league/lab/setup.ts): the lab is the
- * real engine on designed snaps, its parts fold the same in any order, a house rule that kills passing makes receivers
- * and corners worth next to nothing and the AI drafts fewer of them early, and setup applies from season 1.
+ * real engine on designed snaps, its parts fold the same in any order, under a house rule that kills passing no forward
+ * pass is completed (counted), receivers and quarterbacks are worth less and the AI drafts fewer receivers and corners
+ * early, and setup applies from season 1.
  */
 import { describe, expect, it } from 'vitest';
 import { CHART_SLOTS, draftOf, simRest, startFranchise, type FranchiseState, type Position } from '../../src/franchise';
@@ -58,20 +59,26 @@ describe('the lab', () => {
     expect(r.byType.run![3]).toBe(runLab({}, SMALL, { groups: [] }).byType.run![3]);
   });
 
-  it('with every forward pass incomplete, receivers and corners are worth next to nothing and the AI drafts fewer early', { timeout: 240_000 }, () => {
+  it('with every forward pass incomplete, none is completed, receivers and quarterbacks are worth less and the AI drafts fewer early', { timeout: 240_000 }, () => {
     const t0 = performance.now();
     const standard = standardLab();
     const here = runLab({ customRules: { list: [NO_PASSING] } });
     const ms = Math.round(performance.now() - t0);
     const v = (r: typeof here, id: string): number => r.groups[id]!.value;
     // eslint-disable-next-line no-console
-    console.log(`lab: 2 × ${labParts().length} parts × ${DEFAULT_LAB_CONFIG.snaps} snaps in ${ms} ms\n${LAB_GROUPS.map((x) => `${x.id} ${v(standard, x.id)} → ${v(here, x.id)}`).join(', ')}\nprefs ${JSON.stringify(groupPrefs(here, standard))}`);
-    // Under standard rules the passing game's groups clearly matter; with no passing they barely do.
+    console.log(`lab: 2 × ${labParts().length} parts × ${DEFAULT_LAB_CONFIG.snaps} snaps in ${ms} ms\nforward passes [thrown, completed, yards]: standard ${JSON.stringify(standard.passes)}, no forward passes ${JSON.stringify(here.passes)}\n${LAB_GROUPS.map((x) => `${x.id} ${v(standard, x.id)} → ${v(here, x.id)}`).join(', ')}\nprefs ${JSON.stringify(groupPrefs(here, standard))}`);
+    // The rule itself, counted (J, 2026-12-28: confirm "passes aren't being thrown" directly, not by how little
+    // receivers and corners are worth: receivers still block and carry, corners still tackle runs). Teams still throw
+    // (the lab's calls are fixed); no forward pass is completed.
+    const [thrown, completed, passYards] = here.passes!;
+    expect(thrown).toBeGreaterThan(0);
+    expect(completed).toBe(0);
+    expect(passYards).toBe(0);
+    expect(standard.passes![0]).toBe(thrown);
+    expect(standard.passes![1]).toBeGreaterThan(0);
+    expect(standard.passes![2]).toBeGreaterThan(0);
+    // Under standard rules the passing game's groups clearly matter; with no passing they matter less.
     expect(v(standard, 'WR')).toBeGreaterThan(0.1);
-    expect(Math.abs(v(here, 'WR'))).toBeLessThan(0.1);
-    // Corners still tackle on runs (counted, not zero), but they lose more than half their worth, receivers nearly all.
-    expect(v(here, 'CB')).toBeLessThan(v(standard, 'CB') / 2);
-    expect(Math.abs(v(here, 'WR'))).toBeLessThan(v(standard, 'WR') / 4);
     expect(v(here, 'WR')).toBeLessThan(v(standard, 'WR'));
     expect(v(here, 'QB')).toBeLessThan(v(standard, 'QB'));
     const prefs = groupPrefs(here, standard);
