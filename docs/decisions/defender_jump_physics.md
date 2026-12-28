@@ -102,6 +102,8 @@ On 3,159 throws (48 games) 38% had a man deciding. Of 1,809 calls: 51% play it a
 
   At 100 snaps the seed moves it by 0.31 off and 0.54 on; the switch moves the mean by 0.06, and at 400 snaps by 0.008. Seed 101 at 100 snaps gives 0.05 with the switch **off**, which already fails that test's `> 0.1` on main. The expectation was not edited. For J or the league area: the lab's sample or those lines, in its own PR, before the switch-on.
 
+  **Settled 2026-12-28** (J: "The 1/4 rule seems like an imperfect proxie for simply confirming passes arent being thrown"; "I think we can drop the neighboring rules and revert to 100 now"): the test now counts the rule itself (`LabResult.passes`: 46 forward passes thrown, 0 completed, 0 yards at the lab's 100 snaps, against 35 completed for 354 yards under standard rules) and the three lines that read it off a group's worth are gone (`|WR here| < 0.1`, `CB here < CB standard / 2`, `|WR here| < WR standard / 4`). The lab stays at 100 snaps (400 took 272 s for the test's two labs, over its 240 s limit). With the switch on in a scratch copy the test passes on the lab's own seed. The lines kept still ride the 100-snap sample: over the six seeds above the whole test passes on 5 with the switch off (101 fails `WR standard > 0.1`) and on 3 with it on (101, 202 and 303 fail a value or sign line).
+
 ## An adaptive league's seasons with it on (`LONG=1 SEASONS=4 test/league/ai_defender_moves.test.ts`)
 
 A small adaptive league (8 teams, 6 games and playoffs a season, 5-minute quarters, the league's own game config), four seasons each way from the same start; league averages a team a game:
