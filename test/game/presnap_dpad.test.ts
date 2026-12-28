@@ -410,10 +410,11 @@ describe('the call is named', () => {
 describe('a call the league refuses', () => {
   it('says why, and keeps the play you had with its route changes', async () => {
     Object.assign(window, { localStorage });
-    const { parityGames } = await import('../league/stepper_fixtures');
+    // The standard games alone: this test plays one, so it does not build the adapted league (stepper_fixtures.ts).
+    const { standardGames } = await import('../league/stepper_fixtures');
     const { startJob } = await import('../../src/league');
     const { LeagueGame } = await import('../../src/game/league_game');
-    const g = parityGames().find((x) => x.name === 'standard 1')!;
+    const g = standardGames().find((x) => x.name === 'standard 1')!;
     await start({ run: startJob(g.ctx, g.job) });
     key('p');
     key('1');

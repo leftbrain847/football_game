@@ -6,6 +6,7 @@
  * then `next.ad.enabled`, `next.ao.enabled`, a side each) is the league before; `LONG=1` prints the measured numbers.
  */
 import { describe, expect, it, vi } from 'vitest';
+import { DEFAULT_ONE_EP } from '../../src/league/adapt/ep_table';
 import { DEFAULT_GAME_CONFIG, deepMerge, type DefenseCall, type GameConfig } from '../../engine/src';
 import { COL, coachingOf, isKickRow, kickCheck, recomputeKick, replayPlay, startGame, stateCheck, staffsOf, type GameRun, type GameSimConfig, type Warehouse } from '../../src/league';
 import { DEFAULT_INGAME_CONFIG, SEEN_CALL, SEEN_PLAY, filmMemo, mixNow, playEdges, playWeightsNow, tendencyNow, type SeenSnap } from '../../src/league/adapt/ingame';
@@ -248,7 +249,16 @@ describe('a league game with the reads on', () => {
     // Off is the game with neither side's switch on, play for play (the log differs only by the engine switches it records).
     const neither = played(adaptive(false, false)).result;
     expect(JSON.stringify(a.result.log!.plays)).toBe(JSON.stringify(neither.log!.plays));
-    expect(JSON.stringify(a.result.tape)).toBe(JSON.stringify(neither.tape));
+    // The tape too. With the one expected-points table on (as shipped since 2026-12-27, docs/decisions/switch_on_3.md)
+    // a tape keeps its expected-points film under a name made from the game's engine overrides (`epRulesKey`), and
+    // these two games' overrides differ by the two switches: the tapes are the same but for that name. With the table
+    // stated off there is no such name, and the tapes are the same to the byte, as before.
+    const unnamed = (t: typeof neither.tape): unknown => ({ ...t, epBy: Object.values(t.epBy ?? {}) });
+    expect(Object.keys(a.result.tape.epBy ?? {})).not.toEqual(Object.keys(neither.tape.epBy ?? {}));
+    expect(JSON.stringify(unnamed(a.result.tape))).toBe(JSON.stringify(unnamed(neither.tape)));
+    const noTable = { ...DEFAULT_ONE_EP, enabled: false };
+    const plainOff = played(adaptiveWith({ ...readsGame(true, true, 240), ingame: { ...DEFAULT_INGAME_CONFIG, enabled: false }, oneEp: noTable })).result;
+    expect(JSON.stringify(plainOff.tape)).toBe(JSON.stringify(played(adaptiveWith({ ...readsGame(false, false, 240), oneEp: noTable })).result.tape));
     // A config with no `ingame` is the shipped default, written out or not.
     const absent = (() => { const { ingame: _i, ...rest } = readsGame(true, true, 240); return adaptiveWith(rest); })();
     const shipped = adaptiveWith({ ...readsGame(true, true, 240), ingame: DEFAULT_INGAME_CONFIG });

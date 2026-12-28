@@ -37,12 +37,14 @@ const reopened = (s: FranchiseState): FranchiseState => JSON.parse(JSON.stringif
 describe('learning the new rules on the client', () => {
   beforeEach(() => { boots.games = 0; });
 
-  it('off (the default): nothing to learn, no practice game, the file untouched', async () => {
-    const s = smallFranchise();
-    expect(rulesToLearn(s, SMALL)).toBe(false);
+  it('off: nothing to learn, no practice game, the file untouched; on is the default (since 2026-12-27), so a config that does not say has rules to learn', async () => {
+    const s = smallFranchise(), OFF: LeagueSimConfig = { ...SMALL, game: { ...SMALL.game, oneEp: { ...DEFAULT_ONE_EP, enabled: false } } };
+    expect(DEFAULT_ONE_EP.enabled).toBe(true);
+    expect(rulesToLearn(s, SMALL)).toBe(true);
+    expect(rulesToLearn(s, OFF)).toBe(false);
     const steps: unknown[] = [];
-    expect(await learnRules(s, SMALL, (l) => steps.push(l))).toBe(s);
-    expect(learningRules(s, SMALL).next()).toEqual({ done: true, value: s });
+    expect(await learnRules(s, OFF, (l) => steps.push(l))).toBe(s);
+    expect(learningRules(s, OFF).next()).toEqual({ done: true, value: s });
     expect(steps).toEqual([]);
     expect(boots.games).toBe(0);
   });
@@ -89,8 +91,10 @@ describe('learning the new rules on the client', () => {
     const run1: { progress: SimProgress[]; saves: FranchiseState[] } = { progress: [], saves: [] };
     const first = simSeasons(s, 1, (p) => { run1.progress.push(p); }, async () => {}, {
       config: ON, workers: 0,
-      // Stop at the first save: the file with the start, before any week is played.
-      onWeek: async (next) => { run1.saves.push(next); first.stop(); },
+      // Stop at the first save: the file with the start, before any week is played (its own hook, `onLearned`: no
+      // week has finished; a week's save would land in `saves` as well).
+      onLearned: async (next) => { run1.saves.push(next); first.stop(); },
+      onWeek: async (next) => { run1.saves.push(next); },
     });
     expect((await first.done).stopped).toBe(true);
     expect(boots.games).toBe(GAMES);

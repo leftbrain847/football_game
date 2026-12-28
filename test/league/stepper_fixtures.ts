@@ -34,7 +34,11 @@ export function adaptedWorld(): LeagueWorld {
 
 const injuryUp = (i: InjuryConfig, k: number): InjuryConfig => ({ ...i, contact: Object.fromEntries(Object.entries(i.contact).map(([c, v]) => [c, { ...v, base: v.base * k }])) as InjuryConfig['contact'] });
 
-export function parityGames(): ParityGame[] {
+/**
+ * The standard-league games alone. They need no adapted league, so a test that plays only one of these does not build
+ * that league's season (and, with the one table on by default, the practice games it learns from first).
+ */
+export function standardGames(): ParityGame[] {
   const out: ParityGame[] = [];
   const f = tinyFranchise(), t = f.league.teams.map((x) => x.id);
   const std: GameSimConfig = SMALL.game;
@@ -45,6 +49,11 @@ export function parityGames(): ParityGame[] {
   out.push({ name: 'standard overtime', ctx: { franchise: f, game: ot, log: true }, job: { home: t[0]!, away: t[3]!, seed: 2, injuries: [] } });
   const ruled: GameSimConfig = { ...DEFAULT_LEAGUE_SIM_CONFIG.game, engine: { clock: { quarterSeconds: 300 }, customRules: { list: [NO_CATCH] }, specialTeams: { tries: { mode: 'xfl' } } } };
   out.push({ name: 'standard xfl + house rule', ctx: { franchise: f, game: ruled, log: true }, job: { home: t[2]!, away: t[3]!, seed: 44, injuries: [] } });
+  return out;
+}
+
+export function parityGames(): ParityGame[] {
+  const out = standardGames();
   const w = adaptedWorld(), c = coachingOf(w)!;
   const s = newSeason(w.franchise, TINY);
   const game: GameSimConfig = { ...TINY.game, engine: { ...(TINY.game.engine as object), ...HOUSE } as DeepPartial<GameConfig> };

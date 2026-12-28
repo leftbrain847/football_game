@@ -228,7 +228,7 @@ export function newSimJob(env: JobEnv, cfg = SIM_JOB): SimJob {
           await host!.save(next);
           played++;
           emit({ type: 'season', state: next });
-        }, { ...opts, onWeek: (next) => host!.save(next), ...(stop ? { stop } : {}) });
+        }, { ...opts, onWeek: (next) => host!.save(next), onLearned: (next) => host!.save(next), ...(stop ? { stop } : {}) });
         const r = await leg.done;
         leg = null;
         if (restarting) { const why = restarting; restarting = null; w.checkFrom = null; say(why); continue; }

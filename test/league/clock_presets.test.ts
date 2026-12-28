@@ -17,6 +17,7 @@ import { startJob } from '../../src/league/season';
 import { INFLUENCES, whatChanged } from '../../src/league/warehouse/influences';
 import type { SeasonRollup } from '../../src/league/warehouse';
 import { smallFranchise } from './fixtures';
+import { quickLearn } from './quick_learn';
 
 const clockRule = RULEBOOK.find((r) => r.id === 'clock')!;
 const clockOf = (l: DeepPartial<GameConfig>): DeepPartial<ClockConfig> => l.clock!;
@@ -133,7 +134,8 @@ describe('the game-clock rule', () => {
     for (const v of [...CLOCK_PRESETS.map((p) => p.id), CLOCK_STANDARD]) {
       const state = withLeague(state0, { ...leagueFor(state0), rules: withRule({}, clockRule, v) });
       // The sim: the year as the runner starts it (startYear merges the league's rules), a game as the stepper starts it.
-      const year = startYear(worldOf(state), DEFAULT_LEAGUE_SIM_CONFIG);
+      // States its config (./quick_learn.ts): a small bootstrap, the one expected-points table still on. It reads each year's clock.
+      const year = startYear(worldOf(state), quickLearn(DEFAULT_LEAGUE_SIM_CONFIG));
       const job = pendingJobs(year)[0]!;
       // A playoff game: the same job with the overtime the playoffs add (season.ts playoffJob).
       const playoff = { ...job, engine: { clock: { overtime: { rule: 'bothPossess' as const, maxPeriods: DEFAULT_LEAGUE_SIM_CONFIG.playoffs.overtimePeriods } } } };

@@ -31,17 +31,23 @@ const EXPECTED: Record<string, [string, string]> = {
   // Every other result stands (those fixtures run the plain engine, where none of the four is read), and every log hash
   // moved with the `PLAY_LOG.engineVersion` stamp alone (byte counts unchanged). Ablation = the four defaults off under
   // the previous stamp returns the previous pins.
-  'standard 1': ['c50359002b8abae1:8104', '329cff5aec738ed5:32397'],
-  'standard 2': ['eeb8e5df6bbda234:11200', '63b6237462913097:37761'],
-  'standard 3': ['cdc4a6e15d9864b5:10944', '9edc34a1df3f2f85:37281'],
-  'standard full length': ['6f7f8328e500f62c:16266', '7a65418e10b9bfd9:84542'],
-  'standard overtime': ['2c6a53b3ba7210d0:10839', '097de8dfd9c18414:38797'],
-  'standard xfl + house rule': ['96d7d413a07aa0eb:10378', '383a8c257250835a:38051'],
-  'adaptive 0': ['113950820645a354:13149', 'b540e19576cfe85a:37844'],
-  'adaptive 1': ['63822180e4d6a5d6:14394', 'fa0903aecd83a078:40255'],
-  'adaptive 2': ['cad71fac0e22ce90:13400', '4011858a5a5b86e2:39402'],
-  'adaptive 3': ['3dd1ab1ee8878231:11718', '8f52b454b98a6ecb:34871'],
-  'adaptive injuries + rotation': ['f4eb0e7e684e9c17:21544', 'b88f58e8ff179e16:56107'],
+  // Switch on, third pass (J, 2026-12-26; docs/decisions/switch_on_3.md): the one expected-points table
+  // (`DEFAULT_ONE_EP.enabled`). The five adaptive results moved (their staffs' games are played on their league's table;
+  // before: 113950820645a354:13149, 63822180e4d6a5d6:14394, cad71fac0e22ce90:13400, 3dd1ab1ee8878231:11718,
+  // f4eb0e7e684e9c17:21544) and their logs with them. The six standard results stand (no staffs, no model: the engine's
+  // table), and their logs moved with the `PLAY_LOG.engineVersion` stamp alone (byte counts unchanged). The pairs before
+  // are in git history at 597245d0. Ablation = the default off under the previous stamp returns every previous pin.
+  'standard 1': ['c50359002b8abae1:8104', '2847b7948e935fcd:32397'],
+  'standard 2': ['eeb8e5df6bbda234:11200', '429fd48ed0b43522:37761'],
+  'standard 3': ['cdc4a6e15d9864b5:10944', '9f7dff5bf62f35e8:37281'],
+  'standard full length': ['6f7f8328e500f62c:16266', 'dcee154c85536007:84542'],
+  'standard overtime': ['2c6a53b3ba7210d0:10839', 'bfc90fc1d8f40a7a:38797'],
+  'standard xfl + house rule': ['96d7d413a07aa0eb:10378', 'c79b6c3f2e0981d5:38051'],
+  'adaptive 0': ['b2131b6d26a8f214:13673', '00d985c54d896f9e:42082'],
+  'adaptive 1': ['5528127bae3fc01f:15155', 'e8f8f72eec151139:44768'],
+  'adaptive 2': ['ed424c4f04b861e7:13241', '9d88f19d43a23c35:40697'],
+  'adaptive 3': ['a791617ebe52ecd9:14467', 'befc0b411324e848:43786'],
+  'adaptive injuries + rotation': ['79f5a8559e308dfd:20569', '9c6b9856b431e421:64975'],
 };
 
 const games = parityGames();

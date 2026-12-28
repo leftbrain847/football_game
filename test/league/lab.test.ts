@@ -15,6 +15,8 @@ import { SANDBOX_PRESETS, sandboxOf } from '../../src/league/sandbox';
 import { leagueOf, worldOf } from '../../src/league/saved';
 import { startYear } from '../../src/league/runner';
 import type { CustomRule } from '../../engine/src';
+import { quickLearn } from './quick_learn';
+import { DEFAULT_LEAGUE_SIM_CONFIG } from '../../src/league/config';
 
 const NO_PASSING: CustomRule = { name: 'No forward passes', when: [{ id: 'forwardPass' }], then: { id: 'incomplete' } };
 const SMALL: LabConfig = { ...DEFAULT_LAB_CONFIG, snaps: 20 };
@@ -106,7 +108,8 @@ describe('league setup before the first draft', () => {
     const rules = setupRules(s) as { customRules?: { list: CustomRule[] }; sport?: { series?: { downsPerSeries?: number } } };
     expect(rules.customRules?.list).toEqual([NO_PASSING]);
     expect(rules.sport?.series?.downsPerSeries).toBe(3);
-    const engine = startYear(worldOf(s)).ruled.game.engine as typeof rules;
+    // States its config (./quick_learn.ts): a small bootstrap, the one expected-points table still on. It reads the year's rules.
+    const engine = startYear(worldOf(s), quickLearn(DEFAULT_LEAGUE_SIM_CONFIG)).ruled.game.engine as typeof rules;
     expect(engine.customRules?.list).toEqual([NO_PASSING]);
     expect(engine.sport?.series?.downsPerSeries).toBe(3);
     expect(rulesOf(s0, { ...giants.settings, houseRules: [NO_PASSING] }, { downs: 3 })).toEqual(setupRules(s));

@@ -6,7 +6,7 @@
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { franchiseOf, leagueFor, pendingJobs, playJob, RULEBOOK, CLOCK_STANDARD, startJob, startYear, stepYear, withLeague, withResults, withRule, type GameJob, type GameResult, type YearJob } from '../../src/league';
-import { carryYear, checkOf, checkpointIn, pauseCheckpoint, usableCheckpoint, withCheckpoint, yearWorld } from '../../src/league/store/rewind';
+import { carryYear, checkOf, checkpointIn, learningRules, pauseCheckpoint, usableCheckpoint, withCheckpoint, yearWorld } from '../../src/league/store/rewind';
 import { COL, PLAY_KINDS, resumeYear } from '../../src/league';
 import { applyPresnapInputs, createPlay, step, type PlayerInput, type PlayState, type SimEvent } from '../../engine/src';
 import { TakenInputs, type YourLineup } from '../../src/game/league_game';
@@ -19,6 +19,8 @@ import { isRefused, LeagueGame } from '../../src/game/league_game';
 import type { FranchiseState } from '../../src/franchise';
 import { adaptedWorld, TINY } from '../league/stepper_fixtures';
 import { CLOCK_PRESETS } from '../../src/league/clock_presets';
+import { quickLearn } from '../league/quick_learn';
+import type { LeagueSimConfig } from '../../src/league/config';
 
 /** Run a lined-up snap as the screen's frame loop does (the call at tick 0, then one engine step per tick with `script`). */
 function playLocally(l: YourLineup, script: Record<number, PlayerInput[]>): { state: PlayState; events: SimEvent[]; taken: TakenInputs } {
@@ -39,7 +41,18 @@ function playLocally(l: YourLineup, script: Record<number, PlayerInput[]>): { st
 }
 
 /** The config `startJob` gives a job on the year as the sim starts it (the long way). */
-const startJobBase = (st: FranchiseState, j: GameJob): ReturnType<typeof jobBase> => startJob(startYear(yearWorld(st), TINY).context, j).view().base;
+const startJobBase = (st: FranchiseState, j: GameJob, cfg: LeagueSimConfig = TINY): ReturnType<typeof jobBase> => startJob(startYear(yearWorld(st), cfg).context, j).view().base;
+
+/**
+ * States its config (test/league/quick_learn.ts): a small bootstrap, the one expected-points table still on, for the
+ * test that starts a year for every clock preset to compare two configs.
+ */
+const QUICK = quickLearn(TINY);
+/**
+ * The file as the screen has it when it opens a game: its rules learned and kept (`learnFirst`,
+ * src/client/league/learn_first.ts). `jobBase` reads the league's table from the file and plays no practice game.
+ */
+const learned = (st: FranchiseState, cfg: LeagueSimConfig): FranchiseState => { const run = learningRules(st, cfg); for (;;) { const r = run.next(); if (r.done) return r.value; } };
 
 const noLog = (r: GameResult): GameResult => { const { log: _log, ...rest } = r; return rest; };
 
@@ -287,7 +300,7 @@ describe('franchise games on the league stepper', () => {
     const l = leagueFor(state);
     for (const v of [CLOCK_STANDARD, ...CLOCK_PRESETS.map((p) => p.id)]) {
       const st = withLeague(state, { ...l, rules: withRule(l.rules, clock, v) });
-      for (const j of [job, playoff]) expect(jobBase(st, j, TINY)).toEqual(startJobBase(st, j));
+      for (const j of [job, playoff]) expect(jobBase(learned(st, QUICK), j, QUICK)).toEqual(startJobBase(st, j, QUICK));
     }
     expect(jobBase(state, job, TINY)).toEqual(seasonRun(state, job, TINY).view().base);
     expect(jobBase(state, playoff, TINY)).toEqual(seasonRun(state, playoff, TINY).view().base);
