@@ -15,7 +15,7 @@ import { isHolding } from './tk_grip';
 import { compareIds, holder, type HumanDefender, type PlayState, type Stone } from '../state';
 import type { SteerCommand } from '../steering';
 import { ballHolder, engagementOf, lineActive, sack } from '../trenches';
-import { approachFactor, tackleChance, tackleGeometry, tackled } from '../yac';
+import { approachFactor, tackleChance, tackleGeometry, tackled, screened } from '../yac';
 
 /**
  * Playing the ball and the hit stick yourself (`next.du`): go up for the pick or swat it, get your hands up as he
@@ -237,7 +237,8 @@ export function duHitTick(state: PlayState, config: ResolvedConfig): PlayState {
   if (!carrier || carrier.side !== 'offense') return duWhiff(state, config);
   const geom = tackleGeometry(config, carrier, me);
   const missed = (s: PlayState): PlayState => ({ ...duWhiff(s, config), events: [...s.events, { type: 'dive', defenderId: me.id, carrierId: carrier.id, timeMs: now, made: false, how: 'hit' }] });
-  if (distance(me.pos, carrier.pos) > geom.reach) return now - hit.atMs >= H.lungeMs ? missed(state) : state;
+  // Out of reach, or a blocker's body in the way (`moves.contact`): no hit yet.
+  if (distance(me.pos, carrier.pos) > geom.reach || (state.yac && screened(state.disks, me, carrier, config))) return now - hit.atMs >= H.lungeMs ? missed(state) : state;
   const q = hitTiming(now - hit.atMs, config);
   const passer = !state.yac && holder(state) !== null;
   const S = config.line.sack;

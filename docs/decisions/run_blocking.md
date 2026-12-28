@@ -137,3 +137,13 @@ LONG=1 REPORT=1 GAMES=12 ENGINE='{"moves":{"contact":{"enabled":true}},"run":{"b
 ```
 
 `SKIP` and `OUT` split a long run into shards, `IN` reports shards as one, `DRILL` sets the drill's snaps a row.
+
+## After the independent review of #547 (2026-12-28)
+
+- **Fixed: a person could tackle through a blocker where the engine's men could not.** The rule was asked in one place (`yacTick`). It is asked now wherever a carrier is taken down in the open: a person's dive and launch, a man joining a hold, and a carrier diving with the ball out. One physics for a person and the AI, tested.
+- **Fixed: the matchup card** compared a back's own role speed with a linebacker's; it reads the speed the engine plays (`roleSpeed`).
+- **Said plainly: a back is faster on every play**, routes and checkdowns included, not only runs. `disks.roles.RB.maxSpeed` is not read while `run.bodies` is on.
+- **For J at the switch-on: kick returns are left out because a test's band says so.** The returner stands in the back's role; with a back's real legs punts came back 12.6 yards against the band's 9 ± 2.5, so the return's layer keeps the old legs. The same man is then slower on a return than on a carry. The honest alternative is to give him his legs and look at what else in the return is wrong.
+- **Known: a second blocker counts against the block when the defender is the heavier man** (each blocker's weight is compared with him and added): a guard and a tight end on a 340 lb nose drive him less than the guard alone. In 8 league games doubles did better than before overall.
+
+**With everything on, on the final physics** (48 games, seed 7, a game both teams): a standard league 35.8 points, 4.07 a carry, 58.7% complete; an adaptive league **40.3 points (51.2 before), 4.52 a carry (3.83), 75.5 attempts (91.5), 62.2% complete, 7.3 sacks (9.6)**. Taken before the arms rule reached a person's man and a man joining a hold.

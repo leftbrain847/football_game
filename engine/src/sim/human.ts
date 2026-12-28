@@ -13,7 +13,7 @@ import { compareIds, holder, type PlayState, type Stone } from './state';
 import type { SteerCommand } from './steering';
 import { bulkMove, sizedTackle } from './next/bz_size';
 import { ballHolder, engagementDiff, engagementOf, lineActive, sack } from './trenches';
-import { tackleChance, tackleReach, tackled } from './yac';
+import { tackleChance, tackleReach, tackled, screened } from './yac';
 import { finishHeld, isHolding } from './next/tk_grip';
 import { missStun } from './next/st_stars';
 import { hitPower } from './next/tk_hit';
@@ -161,7 +161,8 @@ function act(state: PlayState, config: ResolvedConfig): PlayState {
     if (isHolding(state.yac, me.id) || isGrasping(state, me.id)) return state;
     const roll = nextFloat(state.rng);
     // Next gameplay: nobody can hit a quarterback who is already down in his slide, so the dive misses.
-    const made = roll.value < diveChance(me, carrier, state, config) && !(config.next.mq.enabled && slideSafe(state, config));
+    // Nor through a blocker's body (`moves.contact`): the engine's men get no try there either.
+    const made = roll.value < diveChance(me, carrier, state, config) && !(config.next.mq.enabled && slideSafe(state, config)) && !(state.yac && screened(state.disks, me, carrier, config));
     const s: PlayState = { ...state, rng: roll.state, events: [...state.events, { type: 'dive', defenderId: me.id, carrierId: carrier.id, timeMs: now, made }] };
     if (made) return state.yac ? (state.yac.grip ? finishHeld(s, me, config, tackled) : tackled(s, carrier, me, config)) : config.next.tk.enabled ? sackNow(s, carrier, me, hitPower(me, carrier, config), config, sack) : sack(s, carrier, me, config);
     return putDisk(s, { ...me, stunUntilMs: now + config.defender.dive.missStunMs * missStun(me, config) });
