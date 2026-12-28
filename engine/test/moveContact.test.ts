@@ -8,7 +8,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import {
-  AI_MOVE_KINDS, approachFactor, beatenMs, createPlay, DEFAULT_GAME_CONFIG, deepMerge, diskParams, evMeasured, heldCost, heldManHas, hopShare, into, moveChance, moveEstimates, passYds, planShare, pullingAway, resolveConfig, step, tackleChance, threatOf, timingShare,
+  AI_MOVE_KINDS, aiMoveTick, approachFactor, beatenMs, createPlay, decideMs, DEFAULT_GAME_CONFIG, deepMerge, diskParams, evMeasured, heldManHas, hopShare, into, moveChance, moveEstimates, passYds, planShare, pullingAway, reaches, resolveConfig, step, tackleChance, tackleReach, threatOf, timingShare,
   type DeepPartial, type GameConfig, type MoveKind, type PlayState, type Ratings, type ResolvedConfig, type SimEvent, type Stone,
 } from '../src';
 
@@ -229,11 +229,29 @@ describe('a move at contact', () => {
       expect(moveChance(M[k], away, still, threat, off, k)).toBe(moveChance(M[k], c, still, threat, off, k));
     }
     for (const k of ['juke', 'spin', 'hurdle'] as const) {
-      expect(moveChance(M[k], c, fast, threat, on, k) - moveChance(M[k], c, still, threat, on, k)).toBeCloseTo(on.body.moves.momentum, 9);
+      // (The hurdle besides needs him coming in: below.)
+      if (k !== 'hurdle') expect(moveChance(M[k], c, fast, threat, on, k) - moveChance(M[k], c, still, threat, on, k)).toBeCloseTo(on.body.moves.momentum, 9);
       // The carrier's own speed is no part of getting out of the way, and closing speed is not read.
       expect(moveChance(M[k], away, still, threat, on, k)).toBe(moveChance(M[k], c, still, threat, on, k));
       expect(moveChance(M[k], c, still, { headOn: 1, closingYdsPerS: 0 }, on, k)).toBe(moveChance(M[k], c, still, threat, on, k));
     }
+    // A hurdle goes over a man who is coming in at him: nothing over a man standing up, half over one at half speed.
+    const half: Stone = { ...t, vel: { x: 0, y: -topT / 2 } };
+    const real = configOf(true), H = real.moves.moves.hurdle;
+    expect(moveChance(H, c, fast, threat, real, 'hurdle')).toBeGreaterThan(H.minChance);
+    expect(moveChance(H, c, still, threat, real, 'hurdle')).toBe(H.minChance);
+    // A man chasing him from behind is coming at him too, and there is nothing to jump over; a stated floor holds.
+    expect(moveChance(H, c, fast, { ...threat, headOn: -1 }, real, 'hurdle')).toBe(H.minChance);
+    expect(moveChance({ ...H, minChance: 1, maxChance: 1 }, c, still, threat, real, 'hurdle')).toBe(1);
+    expect(moveChance(M.hurdle, c, fast, threat, on, 'hurdle')).toBeGreaterThan(0);
+    const flat: DeepPartial<GameConfig> = { body: { moves: { momentum: 0 } }, ...open };
+    const onFlat = configOf(true, flat);
+    // (An able jumper on an ordinary tackler, so the odds are real ones.)
+    const jumper: Stone = { ...c, ratings: { ...c.ratings, jumping: 99, agility: 90 } as Ratings }, plain = (d: Stone): Stone => ({ ...d, ratings: { ...d.ratings, tackling: 50, awareness: 50 } as Ratings });
+    const full = moveChance(onFlat.moves.moves.hurdle, jumper, plain(fast), threat, onFlat, 'hurdle');
+    expect(full).toBeGreaterThan(0.1);
+    expect(moveChance(onFlat.moves.moves.hurdle, jumper, plain(half), threat, onFlat, 'hurdle')).toBeCloseTo(full / 2, 9);
+    expect(moveChance(M.hurdle, c, still, threat, off, 'hurdle')).toBeGreaterThan(0);
     // Off, the tackler's own speed is nowhere in the odds.
     for (const k of AI_MOVE_KINDS) expect(moveChance(M[k], c, fast, threat, off, k)).toBe(moveChance(M[k], c, still, threat, off, k));
   });
@@ -296,22 +314,42 @@ describe('a move at contact', () => {
     expect(passYds({ ...t0, pos: { x: 27.5, y: 29 }, vel: { x: 0, y: 0 } }, c)).toBeCloseTo(Math.hypot(1.5, 1), 9);
   });
 
-  it('the chooser counts that a held move costs more against a man who would have missed anyway, only where the table says so', () => {
-    const V = { sent: 0.6, hit: 0.5, gain: 0.3, held: 0.1, miss: 0.1 };
-    expect(heldCost(V, 0.5, 0.1)).toBeCloseTo(0.1, 9);
-    expect(heldCost(V, 0.5, 0.3)).toBeCloseTo(0.2, 9);
-    // No slope, or a cell with no miss chance measured: the cell's cost for everyone.
-    expect(heldCost(V, undefined, 0.3)).toBe(0.1);
-    expect(heldCost({ sent: 0.6, hit: 0.5, gain: 0.3, held: 0.1 }, 0.5, 0.3)).toBe(0.1);
-    // The first table (switch off) has neither; the second has both.
-    const E = DEFAULT_GAME_CONFIG.moves.ai.ev;
-    expect(evMeasured(configOf(false)).perMiss).toBeUndefined();
-    expect(evMeasured(configOf(true)).perMiss).toBeDefined();
-    for (const k of AI_MOVE_KINDS) {
-      expect(E.value[k].every((c) => c.miss === undefined)).toBe(true);
-      expect(E.contact.perMiss?.[k]).toBeTypeOf('number');
-      expect(E.contact.value[k].every((c) => typeof c.miss === 'number')).toBe(true);
-    }
+  it('he decides late, on a man whose run will reach him', () => {
+    const on = configOf(true);
+    // As near as the earliest any kind is aimed: the middle of the juke's window.
+    const jw = on.moves.moves.juke.window!;
+    expect(decideMs(on)).toBe((jw.fromMs + jw.toMs) / 2 + on.moves.ai.timing.biasMs);
+    expect(decideMs(on)).toBeLessThan(on.moves.ai.seeMs);
+    const s = oneOnOne(on, 1);
+    const c0 = s.disks.find((d) => d.id === s.yac!.carrierId)!, t0 = s.disks.find((d) => d.id === 'd8')!;
+    const c: Stone = { ...c0, pos: { x: 26, y: 30 }, vel: { x: 0, y: 8 } };
+    // Coming straight down his line: he reaches him. Three yards to the side and standing: the carrier runs past.
+    expect(reaches({ ...t0, pos: { x: 26, y: 33 }, vel: { x: 0, y: -5 } }, c, on)).toBe(true);
+    expect(reaches({ ...t0, pos: { x: 29, y: 33 }, vel: { x: 0, y: 0 } }, c, on)).toBe(false);
+    // An engine-run carrier with the chooser on: a man seen but not yet that near is decided on at once with the
+    // switch off, and left for later with it on; the same man close is decided on; the man he runs past never is.
+    const EV: DeepPartial<GameConfig> = { yac: { carrier: { control: 'auto' } }, moves: { ai: { ev: { enabled: true } } } };
+    const evOff = configOf(false, EV), evOn = configOf(true, EV);
+    const put = (c: ResolvedConfig, dx: number, dy: number, vy: number): PlayState => {
+      const p = oneOnOne(c, 1);
+      const me = p.disks.find((d) => d.id === p.yac!.carrierId)!;
+      return { ...p, disks: p.disks.map((d) => (d.id === 'd8' ? { ...d, pos: { x: me.pos.x + dx, y: me.pos.y + dy }, vel: { x: 0, y: vy } } : d)) };
+    };
+    const seenBy = (c: ResolvedConfig, dx: number, dy: number, vy: number): readonly string[] => aiMoveTick(put(c, dx, dy, vy), c).aiMove?.seen ?? [];
+    const farMs = threatOf(put(evOn, 0, 5.9, -5), evOn)!.contactMs, nearMs = threatOf(put(evOn, 0, 3.5, -5), evOn)!.contactMs;
+    expect(farMs).toBeGreaterThan(decideMs(evOn));
+    expect(farMs).toBeLessThan(evOn.moves.ai.seeMs);
+    expect(nearMs).toBeLessThan(decideMs(evOn));
+    expect(seenBy(evOff, 0, 5.9, -5)).toEqual(['d8']);
+    expect(seenBy(evOn, 0, 5.9, -5)).toEqual([]);
+    expect(seenBy(evOn, 0, 3.5, -5)).toEqual(['d8']);
+    // Standing a little wider than his reach, just ahead: contact is near by the clock, and the carrier's line clears him.
+    const wide = put(evOn, tackleReach(evOn, c0, t0) + 0.3, 1, 0);
+    const meW = wide.disks.find((d) => d.id === wide.yac!.carrierId)!, manW = wide.disks.find((d) => d.id === 'd8')!;
+    expect(threatOf(wide, evOn)?.defenderId).toBe('d8');
+    expect(threatOf(wide, evOn)!.contactMs).toBeLessThan(decideMs(evOn));
+    expect(reaches(manW, meW, evOn)).toBe(false);
+    expect(aiMoveTick(wide, evOn).aiMove?.seen ?? []).toEqual([]);
   });
 
   it('a beaten man is out from when it happens: knocked down, the move\'s time; got around, as long as his own legs take', () => {

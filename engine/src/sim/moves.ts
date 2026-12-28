@@ -161,7 +161,14 @@ export function moveChance(spec: MoveSpec, carrier: Stone, tackler: Stone, threa
   for (const [k, w] of Object.entries(spec.carrier) as [keyof typeof spec.carrier, number][]) p += w * ratingDelta(carrier, k, r);
   for (const [k, w] of Object.entries(spec.tackler) as [keyof typeof spec.tackler, number][]) p -= w * ratingDelta(tackler, k, r);
   const chance = Math.max(spec.minChance, Math.min(spec.maxChance, p));
-  return kind === 'hurdle' ? sizedHurdle(chance, carrier, tackler, config) : chance;
+  if (kind !== 'hurdle') return chance;
+  // `moves.contact`: he can only go over a man who is coming in at him (pads down, leaving his feet); a man who has
+  // broken down is standing up with his arms free, and catches him in the air. By the share of his top speed the
+  // tackler carries at him; never a man chasing him from behind. A stated floor (`minChance`) still holds.
+  const over = sizedHurdle(chance, carrier, tackler, config);
+  if (!C.enabled) return over;
+  const coming = threat.headOn > 0 ? Math.max(0, into(tackler, carrier, config)) : 0;
+  return Math.min(over, Math.max(spec.minChance, over * coming));
 }
 
 /**

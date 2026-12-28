@@ -18,7 +18,7 @@
  * (sim/moveRules.ts). No roll on the choice.
  */
 import type { ResolvedConfig } from '../config/game';
-import { AI_MOVE_KINDS, AI_SIDED_KINDS, evCellIndex, type AiMoveKind, type AiSidedKind, type EvCell, type MoveKind } from '../config/moves';
+import { AI_MOVE_KINDS, AI_SIDED_KINDS, evCellIndex, type AiMoveKind, type AiSidedKind, type MoveKind } from '../config/moves';
 import { DECISIONS, type Tendencies } from '../config/learning';
 import { noteDecision, shrunkEpaEdges } from './learning';
 import * as det from '../math/det';
@@ -26,7 +26,7 @@ import { nextFloat } from '../math/rng';
 import { massUnits, weightEdgeUnits } from './body';
 import { inchesOver } from './height';
 import { canMove, carrierOf, headingOf, hopShare, moveChance, staminaAt, startMove, threatOf, timingShare, type Threat } from './moves';
-import { tackleChance } from './yac';
+import { passYds, tackleReach } from './yac';
 import { evMeasured, NO_PLAY, rulePay, type MoveOdds, type MoveOption } from './moveRules';
 import { ratingDelta } from './ratings';
 import type { AiMoveMemory, PlaySoFar, PlayState, Stone } from './state';
@@ -172,9 +172,6 @@ export function evCellOf(carrier: Pick<Stone, 'role' | 'body'>, room: number, he
   return evCellIndex(evWeightClass(carrier, config), room >= E.openYds, headOn >= E.squareOn);
 }
 
-/** What a held move costs here: the cell's, and more against a man who would have missed him anyway (`EvMeasured.perMiss`). */
-export const heldCost = (V: EvCell, perMiss: number | undefined, miss: number): number => V.held + (perMiss !== undefined && V.miss !== undefined ? perMiss * (miss - V.miss) : 0);
-
 /**
  * The choice by expected points (`moves.ai.ev`, config/moves.ts has the model). For each kind: `odds`, the chances he
  * beats this man, is held, or never sends it; `base`, what that is worth over no move (`beat` × the cell's `gain` −
@@ -195,7 +192,6 @@ export function evChoice(state: PlayState, carrier: Stone, tackler: Stone, threa
     const beat = Math.min(sent, Math.max(0, est[k] * V.hit * (fresh?.[k] ?? 1)));
     odds[k] = { beat, held: sent - beat, unsent: 1 - sent };
   }
-  const miss = 1 - tackleChance(tackler, carrier, config);
   const paid = rulePay(state, carrier, odds, soFar, config);
   const base = { none: 0 } as Record<MoveOption, number>;
   const pay = { none: 0 } as Record<MoveOption, number>;
@@ -203,7 +199,7 @@ export function evChoice(state: PlayState, carrier: Stone, tackler: Stone, threa
   let pick: MoveOption = 'none';
   for (const k of AI_MOVE_KINDS) {
     const V = M.value[k][cell]!;
-    base[k] = odds[k].beat * V.gain - odds[k].held * heldCost(V, M.perMiss?.[k], miss);
+    base[k] = odds[k].beat * V.gain - odds[k].held * V.held;
     pay[k] = paid[k] - paid.none;
     ev[k] = base[k] + pay[k];
     if (ev[k] > ev[pick]) pick = k;
@@ -300,6 +296,23 @@ function decide(state: PlayState, carrier: Stone, tackler: Stone, threat: Threat
   return { ...decided, rng, aiMove: { carrierId: carrier.id, seen, plan } };
 }
 
+/**
+ * When he decides on a man (`moves.contact`): not when he first sees him (`seeMs`) but once contact is as near as the
+ * earliest any kind is aimed (the middle of its window, where `decide` aims it): the last moment every move can
+ * still be made on time. Before that most men he sees never reach him.
+ */
+export function decideMs(config: ResolvedConfig): number {
+  let ms = 0;
+  for (const k of AI_MOVE_KINDS) {
+    const w = config.moves.moves[k].window;
+    ms = Math.max(ms, (w ? (w.fromMs + w.toMs) / 2 : 0) + config.moves.ai.timing.biasMs);
+  }
+  return ms;
+}
+
+/** Will this man get to him if both keep their lines (`moves.contact`): his run brings him inside his own reach (`passYds`). */
+export const reaches = (tackler: Stone, carrier: Stone, config: ResolvedConfig): boolean => passYds(tackler, carrier) <= tackleReach(config, carrier, tackler);
+
 /** One tick of the chooser (before the players move, like a person's input). */
 export function aiMoveTick(state: PlayState, config: ResolvedConfig): PlayState {
   if (!aiMovesOn(config) || state.phase !== 'live' || !state.yac || state.ball.status !== 'held') return state;
@@ -310,9 +323,10 @@ export function aiMoveTick(state: PlayState, config: ResolvedConfig): PlayState 
   const A = config.moves.ai;
   let s = state;
   let mem = memoryOf(s, carrier.id);
-  if (!mem.seen.includes(threat.defenderId) && threat.contactMs <= A.seeMs && threat.closingYdsPerS >= A.minClosingYdsPerS) {
+  if (!mem.seen.includes(threat.defenderId) && threat.contactMs <= (config.moves.contact.enabled ? decideMs(config) : A.seeMs) && threat.closingYdsPerS >= A.minClosingYdsPerS) {
     const tackler = diskOf(s.disks, threat.defenderId);
-    if (tackler) {
+    // `moves.contact`: a man whose run takes him past is not decided on (yet): running on is what beats him.
+    if (tackler && (!config.moves.contact.enabled || reaches(tackler, carrier, config))) {
       s = decide(s, carrier, tackler, threat, mem, config);
       mem = s.aiMove!;
     }
