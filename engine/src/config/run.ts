@@ -290,5 +290,5 @@ export const DEFAULT_RUN: RunConfig = {
   fit: { enabled: true, outsideGapYds: 1.6, flow: { DL: 0.35, LB: 0.75 }, maxFlowYds: 6, contain: true, releaseYds: 1.8, declareYds: 0.5, penetrateYds: 1, fillYds: 0.8 },
   engagedTackle: { factor: 0.12, perPower: 1, minFactor: 0.2 },
   traffic: { radiusYds: 1.3, speedFactor: 0.75 },
-  bodies: { enabled: false },
+  bodies: { enabled: true },
 };

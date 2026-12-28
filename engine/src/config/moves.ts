@@ -132,7 +132,7 @@ export interface MoveSpec {
  */
 export interface ContactConfig { enabled: boolean }
 
-export const DEFAULT_CONTACT: ContactConfig = { enabled: false };
+export const DEFAULT_CONTACT: ContactConfig = { enabled: true };
 
 export interface MovesConfig {
   /** Off: move inputs are ignored. */
@@ -396,7 +396,7 @@ export const DEFAULT_AI_MOVES: AiMovesConfig = {
   // (a third of deciding carriers are under 207 lb, a third 218 lb and up). `squareOn`: the middle of the angles
   // measured (half the men come from 0.77 or straighter).
   ev: {
-    enabled: false,
+    enabled: true, //ZZ
     openYds: 10,
     behindYds: 1,
     weightCutsLb: [205, 230],
