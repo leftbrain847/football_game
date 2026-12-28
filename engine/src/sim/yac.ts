@@ -280,6 +280,10 @@ export function yacTick(state: PlayState, config: ResolvedConfig): PlayState {
       }
       style = DECISIONS.tackle[o]!;
     }
+    // The man who held his move wasn't fooled (`moves.contact`): he does not leave his feet from further off, he runs
+    // through the tackle (unless the carrier is getting away from him, next line).
+    const his = !held && !d.block && heldManHas(state, carrier.id, d.id, config);
+    if (his && style === 'dive') style = 'wrap';
     // Broken away from him and nobody in front: he leaves his feet for the ankles (`next.tk.trip`).
     const heels = TK.enabled && style === 'wrap' && !held && !d.block && d.id !== state.human?.id && divesAtHeels(state, d, carrier, dist - reach, TS.dive.reachYds, config);
     if (heels) style = 'dive';
@@ -289,8 +293,9 @@ export function yacTick(state: PlayState, config: ResolvedConfig): PlayState {
     rng = roll.state;
     const styleFactor = style === 'hit' ? (TK.enabled ? hitChanceFactor(d, carrier, config) : TS.hit.chanceFactor) : style === 'dive' ? TS.dive.chanceFactor * (heels ? TK.trip.landFactor : 1) : 1;
     let glance = false, through = false;
-    // The man who held his move has him (`moves.contact`): one contest, already lost.
-    const has = !held && heldManHas(state, carrier.id, d.id, config);
+    // The man who held his move has him (`moves.contact`): one contest, already lost. Once the carrier is inside his
+    // arms, and with no blocker on him: a dive from further off, or a try through a block, is a try like any other.
+    const has = his && dist <= reach;
     if (has || roll.value < tackleChance(d, carrier, config) * approachFactor(d, carrier, config) * (d.block ? y.tackle.blockedFactor : 1) * heldFactor * moveTackleFactor(state, carrier.id, config) * styleFactor * geom.chance && !(through = !held && !starRan && runsThrough(state, disks, carrier, d, style === 'dive', config)) && !(glance = !held && glances(state, carrier, d, (config.moves.contact.enabled ? passYds(d, carrier) : dist) / reach, config, config.moves.contact.enabled ? pullingAway(d, carrier) : 1))) {
       const hit: PlayState = { ...state, disks, rng, events, ...(starRan ? { starRan } : {}), ...(decisions ? { decisions } : {}), ...(tkStyles ? { tkStyles } : {}) };
       return TK.enabled && !has ? gripOrDown(hit, carrier, d, config, style, !held && !d.block, tackled, (dist - reach) / TS.dive.reachYds) : tackled(hit, carrier, d, config, style);

@@ -83,7 +83,8 @@ export interface MoveSpec {
  *   Off, a held move's man then gets the ordinary tackle contest on top, with all its own ways to fail (a miss, a
  *   glancing hit, a hold torn out of, a man run through), and a juke's hop carries the carrier out of his reach: a
  *   second chance for free. On: while the carrier is exposed after a held move (`durationMs` + `exposedMs`), the man it
- *   was made on goes with a juke's hop (he wasn't fooled) and, once the carrier is in his reach, his tackle holds.
+ *   was made on goes with a juke's hop (he wasn't fooled) and, once the carrier is inside his
+ *   arms, his tackle holds (unless a blocker has him by then: then he goes with the block and his try is as before).
  *   Everybody else's tackles are as before.
  * - **A move takes time.** A juke is its hop (`hopFromMs` planted, `hopYds` across over `hopMs`): its chance is times
  *   the share of the hop he has made when the man arrives (`sim/moves.ts` `hopShare`; a juke pressed with the man
@@ -97,10 +98,10 @@ export interface MoveSpec {
  *   tackler's counts for the carrier, because a man at full speed cannot change direction and one who has broken
  *   down can. `perClosingYdsPerS` is not read: the time a fast closer leaves is the hop's share above.
  * - **A man is beaten when it happens, and comes back by his own legs.** Off, the beaten man is out from the moment the
- *   move starts, for the move's `beatMs` whoever he is. On, he is out from when the two meet (or the move ends, if they
- *   never do). A man knocked down or shoved off (a move with `shoveYds`) is out for `beatMs` from the hit, which is
+ *   move starts, for the move's `beatMs` whoever he is. On, his time out is counted from when the two meet (or the
+ *   move ends, if they never do); he is stunned until then too. A man knocked down or shoved off (a move with `shoveYds`) is out for `beatMs` from the hit, which is
  *   what `beatMs` describes. A man who was got around is out for as long as his own acceleration takes to kill the
- *   speed he went by at (his speed ÷ his `accel`), and never less than any missed tackle (`yac.tackle.missStunMs`):
+ *   speed he had when the move was made (÷ his `accel`), and never less than any missed tackle (`yac.tackle.missStunMs`):
  *   a man run past at full speed is out about a second, one who had broken down is back at once.
  *
  * - **A move starts from the tackle it is made against.** Off, a move's chance starts from its own fixed `base` (0.40

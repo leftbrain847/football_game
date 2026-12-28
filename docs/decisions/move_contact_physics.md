@@ -115,7 +115,7 @@ Each is "in football this happens, in the engine it did not".
 
 **3. Speed counts for the man it belongs to.** In the engine the carrier's speed helped his truck and stiff-arm whichever way he was running, and the tackler's own speed was nowhere. On: each man's speed is the share of his top speed he carries at the other (`into`), weighed by the one number the engine already had (`body.moves.momentum`): in a collision the carrier's is for him and the tackler's against him; in a move that gets out of the way the tackler's is for the carrier. `perClosingYdsPerS` is not read.
 
-**4. Beaten when it happens, back by his own legs.** In the engine a beaten man was out from the moment the move started, for the move's fixed time. On: his time out starts when the two meet; a man knocked down or shoved off is out for the move's `beatMs` from the hit; a man got around is out for as long as his own acceleration takes to kill the speed he went by at, and never less than any missed tackle.
+**4. Beaten when it happens, back by his own legs.** In the engine a beaten man was out from the moment the move started, for the move's fixed time. On: his time out is counted from when the two meet (he is stunned from the move until then as well); a man knocked down or shoved off is out for the move's `beatMs` from the hit; a man got around is out for as long as his own acceleration takes to kill the speed he had when the move was made, and never less than any missed tackle.
 
 **5. A move starts from the tackle it is made against.** In football a move is the runner's try at making *this* man miss, and how often it works starts from how often this man misses this runner anyway: a sure tackler square on a light back is hard to shake, a corner on a 250 lb back is not. In the engine every move started from its own fixed base (0.40 to 0.50) whoever the two men were, so with the tackle put right a move beat its man three times as often as doing nothing did, and the earlier pass needed a tuned shift (−0.34) to hold it down, which flattened the truck. On: the move's base is not read. Its chance starts from 1 − the tackle's own chance for these two men (`tackleChance`: tackling, strength, elusiveness, the two bodies), and the move's own terms (its ratings, the angle, the two weights for a collision, each man's speed, its timing) are what it adds or takes away. No number is set for it, and `baseShift` is gone.
 
@@ -224,3 +224,19 @@ Contact only, the old chooser makes 3.4 moves a game where it made 24.6: its rul
 - `engine/test/boxScore.test.ts` and `test/game/difficulty.test.ts` pass. On an earlier head two difficulty cases failed; the trace: over 6 seeds of 300 snaps, neighbouring easy levels differ by 1.3 to 1.6 times the spread between seeds, so a crossing on one seed is the sample. Measured spread; that it is sampling and not a mechanism is an inference.
 
 These are for the owner to re-set or not when the switch goes on. None was touched.
+
+## After the independent review of #543 (2026-12-28)
+
+Fixed, all behind the switch but the first:
+
+- **Off was not off to the last bit of arithmetic.** `moveChance` added its terms in another order for the truck and the stiff-arm (at most 1.1e-16 apart; no pin moved). Off adds them in the old order again.
+- **A certain tackle was certain through a block and beyond his arms.** A man who held a move and was then picked up by a blocker still tackled every time, and a dive from beyond his reach held for certain. Now only a free man with the carrier inside his arms has him, and he does not leave his feet from further off (he was not fooled: he runs through the tackle) unless the carrier is getting away from him; in 24 games 27 of 297 such tackles were the wrong kind.
+- **A juke's hop dragged a blocked man off his blocker.** Now he goes where the block takes him.
+
+True and left, for the re-pin to weigh:
+
+- **"Tackle force" (the sandbox's tackle dial) reaches the moves too**, because a move starts from how often this man misses: at 0.6 the example juke goes from 0.26 to 0.64 and the truck from 0.07 to 0.45. Easier to break a tackle is easier to beat a man.
+- **A person's defender**: he is carried with the hop he held, without an input; his own hit or dive button does not ask whether he already has the carrier (`du_ball.ts`, `human.ts`), so by the code a pressed hit can miss where standing there cannot.
+- **The screen**: the move cue (`src/game/moves.ts` `moveCue`) does not know a juke needs its hop's time, and `motion_pick.ts` lays a beaten man down for the move's fixed `beatMs`, not his real time out. Both need fixing before the switch goes on.
+- **Kick returns run on it**, with little effect (24 to 25 yard kickoffs, 10 yard punts either way).
+
