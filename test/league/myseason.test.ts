@@ -6,8 +6,9 @@ import {
   feedPlayed, gameKey, heldJob, playedOf, recordWords, resultOf, seasonView, stopHere, teamSchedule, weekResults, withPlayed, type PlayedGame,
 } from '../../src/league/myseason';
 import { SMALL } from './fixtures';
+import { quickLearn } from './quick_learn';
 
-const TINY = { ...SMALL, calendar: { ...SMALL.calendar, regularSeasonWeeks: 4 }, schedule: { ...SMALL.schedule, gamesPerSeason: 3, byeWindow: { first: 2, last: 3 } }, playoffs: { ...SMALL.playoffs, perConference: 4 } };
+const TINY = quickLearn({ ...SMALL, calendar: { ...SMALL.calendar, regularSeasonWeeks: 4 }, schedule: { ...SMALL.schedule, gamesPerSeason: 3, byeWindow: { first: 2, last: 3 } }, playoffs: { ...SMALL.playoffs, perConference: 4 } });
 const franchise = (): FranchiseState => { const f = generateFranchise(21, { league: { conferences: 1, divisionsPerConference: 2, teamsPerDivision: 2 } }); return { ...f, userTeamId: f.league.teams[0]!.id }; };
 const world = (): LeagueWorld => newWorld(franchise(), { adaptive: true });
 const played = (job: { home: string; away: string; season?: number; week?: number }, score: [number, number]): PlayedGame =>

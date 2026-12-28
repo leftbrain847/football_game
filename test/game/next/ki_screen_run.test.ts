@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { dom, hooks, key, places, press, rec, start, wait } from '../tap_screen_harness';
 import type { GameState } from '../../../src/game';
 import { startJob } from '../../../src/league';
-import { parityGames } from '../../league/stepper_fixtures';
+import { standardGames } from '../../league/stepper_fixtures';
 import { COL, PLAY_KINDS } from '../../../src/league/playlog';
 import { NEXT_FEATURES } from '../../../src/game/next';
 import { NEXT_PT } from '../../../src/game/next/pt';
@@ -182,7 +182,7 @@ describe('the start of a game', () => {
 describe('a league game', () => {
   /** The screen opened on a league game whose next step is a fourth-down kick by `team` (0: you). */
   const atKick = async (team: 0 | 1) => {
-    const g = parityGames().find((x) => x.name === 'standard full length')!, run = startJob(g.ctx, g.job);
+    const g = standardGames().find((x) => x.name === 'standard full length')!, run = startJob(g.ctx, g.job);
     for (let i = 0; i < 400; i++) {
       const p = run.peek();
       if (p?.kind === 'kick' && p.team === team) break;
@@ -228,7 +228,7 @@ describe('a league game', () => {
   });
   /** A run whose next step is a touchdown and its extra point by `team`. */
   const atTouchdown = (team: 0 | 1) => {
-    const g = parityGames().find((x) => x.name === 'standard full length')!, ahead = startJob(g.ctx, g.job), pat = PLAY_KINDS.indexOf('extraPoint');
+    const g = standardGames().find((x) => x.name === 'standard full length')!, ahead = startJob(g.ctx, g.job), pat = PLAY_KINDS.indexOf('extraPoint');
     for (let n = 0; n < 400 && !ahead.view().done; n++) {
       const r = ahead.step();
       const row = r?.rows.find((k) => ahead.view().log!.plays[k]![COL.kind] === pat);
@@ -358,7 +358,7 @@ describe('your extra point in a league game', () => {
   it('scored, picked, struck: drawn, then the touchdown\'s banner, and the game goes on once', async () => {
     on(true);
     // A house rule that makes every run a touchdown, so the first snap scores.
-    const g = parityGames().find((x) => x.name === 'standard full length')!;
+    const g = standardGames().find((x) => x.name === 'standard full length')!;
     const engine = { ...(g.ctx.game.engine as object), customRules: { list: [{ name: 'Runs score', when: [{ id: 'run' }], then: { id: 'touchdown' } }] } };
     const run = startJob({ ...g.ctx, game: { ...g.ctx.game, engine } } as typeof g.ctx, g.job);
     for (let i = 0; i < 60; i++) { const p = run.peek(); if (p?.kind === 'snap' && p.snap.offense === 0) break; run.step(); }

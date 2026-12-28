@@ -17,14 +17,16 @@ vi.mock('../../../src/league/match', async (actual) => {
   return { ...m, playGame };
 });
 
-import type { FranchiseState } from '../../../src/franchise';
+import { generateFranchise, type FranchiseState } from '../../../src/franchise';
 import { yearNow } from '../../../src/client/franchise/league_run';
 import { chipWords } from '../../../src/client/league/job';
 import { learnRules, learnWords, withLearned } from '../../../src/client/league/learn';
 import { simSeasons, type SimProgress } from '../../../src/client/league/sim';
 import { DEFAULT_ONE_EP, epSamples, type OneEpConfig } from '../../../src/league/adapt/ep_table';
 import type { LeagueSimConfig } from '../../../src/league/config';
+import { finishYear, newWorld, pendingJobs, resumeYear, setRules, simYear, startYear, stepYear, type LeagueWorld } from '../../../src/league';
 import { leagueOf } from '../../../src/league/saved';
+import { epStartDue, ruledOf } from '../../../src/league/world';
 import { checkpointIn, learningRules, rulesToLearn } from '../../../src/league/store/rewind';
 import { SMALL, smallFranchise } from '../../league/fixtures';
 
@@ -113,5 +115,32 @@ describe('learning the new rules on the client', () => {
     expect(boots.games).toBe(0);
     expect(run2.length).toBeGreaterThan(0);
     expect(run2.some((p) => p.learning)).toBe(false);
+  });
+
+  it('a league whose seasons film too little keeps what it learned: the next seasons under the same rules play no practice game, straight through or resumed', { timeout: 300_000 }, () => {
+    // Four teams, three games each at 1-minute quarters: every season leaves the film under the bootstrap's bar.
+    const THIN: LeagueSimConfig = { ...ON, calendar: { ...ON.calendar, regularSeasonWeeks: 4 }, schedule: { ...ON.schedule, gamesPerSeason: 3, byeWindow: { first: 2, last: 3 } }, playoffs: { ...ON.playoffs, perConference: 2 } };
+    const w0 = newWorld(generateFranchise(21, { league: { conferences: 1, divisionsPerConference: 2, teamsPerDivision: 2 } }), { adaptive: true }), w1 = simYear(w0, THIN);
+    expect(epSamples(w1.adapt!.ep)).toBeGreaterThan(0);
+    expect(epSamples(w1.adapt!.ep)).toBeLessThan(ONE.bootstrap.untilSnaps);
+    expect(boots.games).toBe(GAMES);
+    // The start it holds for the coming season is the one it learned, for that year.
+    expect(w1.ep!.year).toBe(w1.franchise.clock.year);
+    expect(epSamples(w1.ep!.boot)).toBeGreaterThan(100);
+    const w2 = simYear(w1, THIN);
+    expect(boots.games).toBe(GAMES);
+    expect(w2.ep).toEqual({ ...w1.ep!, year: w2.franchise.clock.year });
+    // Resumed from its first week, through the store's JSON: the same world, and nothing learned again.
+    let j = startYear(w1, THIN);
+    while (j.season.week < 1) j = stepYear(j);
+    const season = (JSON.parse(JSON.stringify(j.season))) as typeof j.season;
+    let r = resumeYear(JSON.parse(JSON.stringify(w1)) as LeagueWorld, THIN, season);
+    while (pendingJobs(r).length) r = stepYear(r);
+    expect(JSON.stringify(finishYear(r).world)).toBe(JSON.stringify(w2));
+    expect(boots.games).toBe(GAMES);
+    // The same rules are nothing to learn; other rules are another game, and are.
+    expect(epStartDue({ ...w2, franchise: { ...w2.franchise, clock: { ...w2.franchise.clock, year: w2.franchise.clock.year + 1 } } }, ruledOf(w2, THIN).game)).toBe(false);
+    const other = setRules(w2, { sport: { scoring: { touchdown: 9 } } });
+    expect(epStartDue(other, ruledOf(other, THIN).game)).toBe(true);
   });
 });

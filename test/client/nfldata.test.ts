@@ -10,9 +10,10 @@ import { gradeOf } from '../../src/league/production/grade';
 import type { PackedWarehouse } from '../../src/league/playlog';
 import { DEFAULT_LEAGUE_SIM_CONFIG } from '../../src/league';
 import { SMALL } from '../league/fixtures';
+import { quickLearn } from '../league/quick_learn';
 
 // Full-length games (SMALL's minute quarters leave too few snaps for the package's rankings to qualify anyone).
-const TINY = { ...SMALL, game: DEFAULT_LEAGUE_SIM_CONFIG.game, calendar: { ...SMALL.calendar, regularSeasonWeeks: 4 }, schedule: { ...SMALL.schedule, gamesPerSeason: 3, byeWindow: { first: 2, last: 3 } }, playoffs: { ...SMALL.playoffs, perConference: 2 } };
+const TINY = quickLearn({ ...SMALL, game: DEFAULT_LEAGUE_SIM_CONFIG.game, calendar: { ...SMALL.calendar, regularSeasonWeeks: 4 }, schedule: { ...SMALL.schedule, gamesPerSeason: 3, byeWindow: { first: 2, last: 3 } }, playoffs: { ...SMALL.playoffs, perConference: 2 } });
 
 // The path the hub's NFL Data tile takes: the League sim keeps a season's rows on the device, the area reads the
 // newest one back and builds the package's model from it and the franchise as it is after that season.

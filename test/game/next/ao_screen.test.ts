@@ -8,7 +8,7 @@ import { DEFAULT_GAME_SCREEN } from '../../../src/client/game/screen';
 import { theirCall } from '../../../src/game/session';
 import type { GameState } from '../../../src/game/session';
 import { COL, startJob } from '../../../src/league';
-import { parityGames } from '../../league/stepper_fixtures';
+import { standardGames } from '../../league/stepper_fixtures';
 import { DEFAULT_GAME_CONFIG } from '../../../engine/src';
 
 /** Every other feature off: what is checked here is this one. */
@@ -118,7 +118,7 @@ describe('smarter offense on the game screen itself', () => {
     (window as unknown as { localStorage: Storage }).localStorage = localStorage;
     localStorage.setItem(NEXT_STORE.key, JSON.stringify({ on: true, off: OTHERS }));
     const D = DEFAULT_GAME_SCREEN.defense, plays = [...D.plays].sort((a, b) => Number(b.id === 'runBlitz') - Number(a.id === 'runBlitz'));
-    const g = parityGames().find((x) => x.name === 'standard full length')!;
+    const g = standardGames().find((x) => x.name === 'standard full length')!;
     const run = startJob(g.ctx, { ...g.job, seed });
     await start({ run, seat: 1, config: { ...DEFAULT_GAME_SCREEN, realPlayers: false, defense: { ...D, plays } } });
     if (stage().kind !== 'theirs' || stage().step !== 'call') return;
@@ -151,7 +151,7 @@ describe('smarter offense on the game screen itself', () => {
     (window as unknown as { localStorage: Storage }).localStorage = localStorage;
     localStorage.setItem(NEXT_STORE.key, JSON.stringify({ on: true, off: [...OTHERS, 'ao'] }));
     const D = DEFAULT_GAME_SCREEN.defense, plays = [...D.plays].sort((a, b) => Number(b.id === 'runBlitz') - Number(a.id === 'runBlitz'));
-    const g = parityGames().find((x) => x.name === 'standard full length')!;
+    const g = standardGames().find((x) => x.name === 'standard full length')!;
     let n = 0, wouldCheck = 0;
     for (let seed = 1; seed < 13; seed++) {
       const run = startJob(g.ctx, { ...g.job, seed });
@@ -178,7 +178,7 @@ describe('smarter offense on the game screen itself', () => {
   it('in a season game, away: their snaps are its calls, carry its settings and are the rows of the log', async () => {
     (window as unknown as { localStorage: Storage }).localStorage = localStorage;
     localStorage.setItem(NEXT_STORE.key, JSON.stringify({ on: true, off: OTHERS }));
-    const g = parityGames().find((x) => x.name === 'standard full length')!, entries = DEFAULT_GAME_CONFIG.plays.entries.filter((p) => ['outsideZone', 'paBoot'].includes(p.id));
+    const g = standardGames().find((x) => x.name === 'standard full length')!, entries = DEFAULT_GAME_CONFIG.plays.entries.filter((p) => ['outsideZone', 'paBoot'].includes(p.id));
     // A two-play book, so a fake is sure to come up.
     const run = startJob({ ...g.ctx, game: { ...g.ctx.game!, engine: { ...g.ctx.game!.engine, plays: { entries } } } }, g.job);
     stop();
