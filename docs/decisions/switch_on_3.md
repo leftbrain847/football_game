@@ -1,6 +1,6 @@
 # Switch on, third pass: the one expected-points table (2026-12-27)
 
-- **J, 2026-12-26:** "Yes merge 524 and switch everything on"; and of what drives the football: "epa drives player and coach behavior FULL FUCKING STOP". Two features merged after the second pass ([switch_on_2](switch_on_2.md)) switched off, each built to go on. **One goes on here, the other is held back.**
+- **J, 2026-12-26:** "Yes merge 524 and switch everything on"; and of what drives the football: "epa drives player and coach behavior". Two features merged after the second pass ([switch_on_2](switch_on_2.md)) switched off, each built to go on. **One goes on here, the other is held back.**
 - Nothing in the feature was tuned here: no value, table or threshold changed.
 
 ## What went on, and what did not
