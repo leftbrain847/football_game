@@ -45,14 +45,14 @@ Every kind clearly beats no move. Good against late is clear for the juke and th
 
 The returner has his real legs (the exemption is gone). What else was wrong: a punt's cover men ran at 0.9 of their own speed (`returns.punt.pursuit.speedShare`), set against a returner on slow legs; a kickoff's never did. With `run.bodies` they run at their own. 1,500 punts, all three switches on: 10.1 yards with the old legs, 11.7 with only the returner's real, **9.9 ± 0.2** with both. The band (9 ± 2.5) is unchanged. A cover man on a punt still breaks down to 0.7 of his speed inside 10 yards: that is how he closes, not his legs, so it stayed; without it, 7.8.
 
-**Kick units** (J, 2026-12-28: "it should just be 2nd string players at those positions + the team's best returner - no inserting speed metrics"). With only the legs on, kickoffs grew from 26.5 to 28.5 yards and touchdowns in 300 from 2.0 to 6.4, because eight of the ten cover men were made linebackers (9.0 yards a second) against a returner at 9.8. Now, with `run.bodies` on, each unit is a list of positions (`next.ki.returns.units`: kickoff cover two corners, two safeties, three linebackers, a receiver, a back, a tight end and the kicker), each man on his own position's legs, and a league mans it from the depth chart (`returnPersonnel`, `src/franchise/bridge.ts`): second string first, the chart's returner, the kicker or punter himself. The mix of positions is a usual one from general knowledge, not a sourced count. No long snapper on the punt team yet. 1,500 returns each, everything on:
+**Kick units** (J, 2026-12-28: "it should just be 2nd string players at those positions + the team's best returner - no inserting speed metrics"). With only the legs on, kickoffs grew from 26.5 to 28.5 yards and touchdowns in 300 from 2.0 to 6.4, because eight of the ten cover men were made linebackers (9.0 yards a second) against a returner at 9.8. Now, with `run.bodies` on, each unit is a list of positions (`next.ki.returns.units`: kickoff cover two corners, two safeties, three linebackers, a receiver, a back, a tight end and the kicker), each man on his own position's legs, and a league mans it from the depth chart (`returnPersonnel`, `src/franchise/bridge.ts`): second string first, the chart's returner, the kicker or punter himself. A thin position (tight ends, sometimes safeties) puts a starter out there; a man out of position plays on his own raw speed, and so does the kicker (an average kicker is far slower than an average safety; `ratedAt`). A kicker hurt covering stops kicking. The mix of positions is a usual one from general knowledge, not a sourced count; no long snapper yet. League men, everything on, 3,000 returns each:
 
 | | yards | touchdowns in 300 |
 | --- | --- | --- |
-| kickoffs, league men (off) | 26.6 ± 0.2 (26.3) | 2.6 (1.0) |
-| kickoffs, neutral men (off) | 26.4 ± 0.2 (26.5) | 3.0 (2.0) |
-| punts, league men (off) | 11.0 ± 0.2 (10.6) | 3.6 (1.6) |
-| punts, neutral men (off) | 8.9 ± 0.1 (10.4) | 1.0 (0.4) |
+| kickoffs (off) | 26.7 ± 0.2 (26.5) | 3.4 ± 0.6 (1.8) |
+| punts (off) | 11.7 ± 0.2 (10.6) | 6.2 ± 0.8 (1.3) |
+
+Neutral men, 1,500 each: kickoffs 26.4, punts 8.9. **Not right yet: a punt is run all the way back about one time in fifty**, more than in football (about one in a hundred, from memory). Once the runner is past the first wave the last man is a punter on a punter's legs.
 
 ## 48 league games on the final physics (seed 7, a game, both teams)
 

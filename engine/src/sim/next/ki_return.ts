@@ -68,12 +68,9 @@ export function returnSpots(state: Pick<PlayState, 'disks' | 'yac'>, config: Res
   const play = config.next.ki.returns.play;
   if (!play || !kickUnitsOn(config) || !state.yac) return null;
   const men: Record<string, NextKiMan> = {};
-  let last: Stone | undefined;
-  for (const d of state.disks) {
-    if (d.id === state.yac.carrierId) continue;
-    men[d.id] = d.role as NextKiMan;
-    if (d.side === 'defense' && (!last || d.home.y > last.home.y)) last = d;
-  }
+  for (const d of state.disks) if (d.id !== state.yac.carrierId) men[d.id] = d.role as NextKiMan;
+  // `startReturn` lines the cover up in the unit's order: the kicker is the last of them.
+  const cover = state.disks.filter((d) => d.side === 'defense'), last = cover[cover.length - 1];
   if (last) men[last.id] = play.kind === 'punt' ? 'P' : 'K';
   return { kind: play.kind, returner: state.yac.carrierId, men };
 }
