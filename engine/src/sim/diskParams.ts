@@ -17,7 +17,9 @@ const ratedMemo = new WeakMap<ResolvedConfig, WeakMap<object, Map<string, Map<st
 type Who = Pick<Stone, 'id' | 'role'> & { side?: Stone['side']; ratings?: Partial<Ratings>; body?: Body };
 
 function compute(config: ResolvedConfig, stone: Who): DiskParams {
-  const base = { ...config.disks.roles[stone.role], ...config.disks.overrides[stone.id] };
+  // A back has a skill player's legs (`run.bodies`): his top speed is read from the corner's.
+  const role = config.run.bodies.enabled && stone.role === 'RB' ? { ...config.disks.roles.RB, maxSpeed: config.disks.roles.CB.maxSpeed } : config.disks.roles[stone.role];
+  const base = { ...role, ...config.disks.overrides[stone.id] };
   if (!hasRatings(stone)) return base;
   const r = config.ratings;
   const e = r.effects;
