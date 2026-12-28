@@ -7,7 +7,7 @@ J, 2026-12-28: "a person's moves and the computer's stay identical for now. Same
 Two causes, both in the engine, neither the timing cue. No new constant was added, but the second is a real raise, said plainly below.
 
 - **A move started from the wrong odds.** Its odds start from how often this man's tackle fails anyway, and that counted only the plain miss. His clips, dives, big hits and bad angles fail too. So a move began behind standing still, and a held move is a certain tackle. `tackleHolds` (`sim/yac.ts`) now counts every way a try fails; against counted tries at tackling 30, 50 and 70 it is within 3 standard errors.
-- **A stiff-arm could only lose by the angle.** Its angle term took away for a man square in front and never gave for a man at the side, which is what a stiff-arm is for (`angleTerm`, `sim/moves.ts`). The same weight (0.15) now counts from the other end, so against a man anywhere in front **every stiff-arm is 15 points likelier than before**, a person's and the computer's alike. Most of its chance in the drill is this term, and it is why stiff-arms went from 3.8 to 25 a game. The direction is reasoned; that 0.15 is the right size is not measured. For J to judge.
+- **A stiff-arm could only lose by the angle.** Its angle term took away for a man square in front and never gave for a man at the side, which is what a stiff-arm is for (`angleTerm`, `sim/moves.ts`). The same weight (0.15) now counts from the other end, so against a man anywhere in front **every stiff-arm is 15 points likelier than before**, a person's and the computer's alike. Most of its chance in the drill is this term, and it is why stiff-arms went from 3.8 to 25 a game. The direction is reasoned; that 0.15 is the right size is not measured. J, 2026-12-28: keep it; he judges it in play.
 
 First try fails, %, league engine settings, a person's input, 600 tries a row (`test/league/moves_at_contact.test.ts` holds the relationships):
 
@@ -33,7 +33,7 @@ Every kind clearly beats no move. Good against late is clear for the juke and th
 
 - `moveCue` (`src/game/moves.ts`) counts a juke's hop: it lights when a move sent now would work, by kind. A beaten man is laid down for his real time out (`outMs` on the move event), not the move's fixed `beatMs`.
 - `engine/test/moveParity.test.ts`: for all five moves, the same carrier, tackler, contact and timing give the same chance and the same result whether the input is a person's or the computer's (as shipped, at contact, and with every feature on).
-- **One difference remains, from before and shipped on:** `yac.tackleAngle.scope: 'person'` gives tacklers a shorter reach and a lower chance against a carrier a person drives. It is a bonus for a person in the tackle, not the move. Not changed; J's call.
+- **One difference remains, from before and shipped on:** `yac.tackleAngle.scope: 'person'` gives tacklers a shorter reach and a lower chance against a carrier a person drives. It is a bonus for a person in the tackle, not the move. J, 2026-12-28: remove it. That goes with the switch-on: alone it makes running harder today, and with the new physics and the bonus kept a person gains 9 yards a carry on All-Pro.
 
 ## The carrier's table
 
@@ -45,7 +45,7 @@ Every kind clearly beats no move. Good against late is clear for the juke and th
 
 The returner has his real legs (the exemption is gone). What else was wrong: a punt's cover men ran at 0.9 of their own speed (`returns.punt.pursuit.speedShare`), set against a returner on slow legs; a kickoff's never did. With `run.bodies` they run at their own. 1,500 punts, all three switches on: 10.1 yards with the old legs, 11.7 with only the returner's real, **9.9 ± 0.2** with both. The band (9 ± 2.5) is unchanged. A cover man on a punt still breaks down to 0.7 of his speed inside 10 yards: that is how he closes, not his legs, so it stayed; without it, 7.8.
 
-**Kickoffs are not right yet.** 1,500 each, all switches off and on: 26.5 to 28.5 yards, touchdowns in 300 from 2.0 to 6.4. Cause: `startReturn` puts eight of the ten cover men on a linebacker's legs (9.0 yards a second) and the returner now runs 9.8, so nobody runs him down. With those eight at a corner's speed: 26.0 yards and 2.2 touchdowns. Who covers kicks, and how fast, is J's call; nothing was changed.
+**Kickoffs are not right yet.** 1,500 each, all switches off and on: 26.5 to 28.5 yards, touchdowns in 300 from 2.0 to 6.4. Cause: `startReturn` puts eight of the ten cover men on a linebacker's legs (9.0 yards a second) and the returner now runs 9.8, so nobody runs him down. With those eight at a corner's speed: 26.0 yards and 2.2 touchdowns. J, 2026-12-28: the unit is second-string men at their real positions and the team's best returner, no speed set by hand. Its own PR.
 
 ## 48 league games on the final physics (seed 7, a game, both teams)
 
@@ -81,11 +81,12 @@ The whole suite was run with the three on (in pieces: it takes longer than two h
 | `new_plays`: a rule that pays gets receiver carries found | > 10% of calls after two seasons | four leagues: 0, 13, 8, 6% (off 14, 19, 11, 9%) | found in three leagues of four | found, but about half as much: worth a look of its own |
 | `wx_stamina`: a long drive tires the hardest worker | 35 to 65% | fixture 34%; 120 drives 46.4% (off 47.6%) | the same band, 120 drives | the draw |
 | `contact_gang`: tackles drawn without a jump | no play in 40 | 2 of 128 plays (off 1 of 127) | at most 3 in a game | the same rate; the first 40 now hold one |
-| `ki_return`: a person rarely scores; kickoffs | < 4%; to the 31; ≤ 6 touchdowns in 300 | 4.5%; the 31.1; 8 | no change | a real problem: the kickoff cover's legs, above |
+| `run_ladder`: All-Pro with a person carrying | 5 to 8 yards a carry | bare 15.3 (off 6.6) | the same 5 to 8 bound with the person's bonus removed: 4.7, so 4 to 8 | J, 2026-12-28: remove the bonus. With it gone and every feature on, the five levels run 7.6, 5.4, 4.7, 3.9, 3.1 (today 7.2, 5.6, 5.5, 4.9, 3.9) |
+| `ki_return`: a person rarely scores; kickoffs | < 4%; to the 31; ≤ 6 touchdowns in 300 | 4.5%; the 31.1; 8 | no change | a real problem: the kickoff cover's legs, above. J, 2026-12-28: second-string men at their real positions and the team's best returner |
 | `ki_return`: the median punt return lasts | > 1.6 s | 1.6 s | ≥ 1.5 s | the cover arrives sooner at its own speed |
 
-**Rewritten under 3a** (the old design stated, or a new example of the same rule): `ai_moves_ev`, `ai_moves`, `player_learning` (four: carriers leaning on their own records, which the expected-points chooser does not read yet), `body` (the juke), `bz_size`, `brokenTackleOnBeat`, `st_stars`, `bc_stumble` (two), `runFits`, `runBodies`, `next_rf_fits` (two), `drill`, `tryHouseRules`, `ai_defender_moves`, `tkHit`, `presnap_camera`, `league_game_late` (two), `checks`, `moves`.
+**Rewritten under 3a** (the old design stated, or a new example of the same rule): `ai_moves_ev`, `ai_moves`, `player_learning` (four: carriers leaning on their own records, which the expected-points chooser does not read yet), `body` (the juke), `bz_size`, `brokenTackleOnBeat`, `st_stars`, `bc_stumble` (two), `runFits`, `runBodies`, `next_rf_fits` (two), `drill`, `tryHouseRules`, `ai_defender_moves`, `tkHit`, `presnap_camera`, `league_game_late` (two), `checks`, `moves`, `run_precision`, `tackle_gap` (two), `lineup11`, `person`, `move_ev_overrides`.
 
-**A lesson that broke:** the practice drill "Keep your feet" needs a man dead ahead to clip you, which contact no longer allows, so nobody could have passed it. It states the plain tackle for itself now (`src/game/next_drills.ts`).
+**Two lessons that broke:** the practice drill "Keep your feet" needs a man dead ahead to clip you, which contact no longer allows, so nobody could have passed it; and in the tutorial's run lesson, where every move is meant to work, a juke pressed late failed. Both state the plain moves for themselves now (`src/game/next_drills.ts`, `tutorial.ts`).
 
-**For the re-pin itself:** the golden hashes (`fingerprint`, `stepper`, `your_staff_watch`) and the "ships off" lines.
+**For the re-pin itself:** the golden hashes (`fingerprint`, `stepper`, `your_staff_watch`, and `classic_screen`'s recorded shots, which follow the ball) and the "ships off" lines.

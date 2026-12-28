@@ -85,7 +85,8 @@ describe('run precision: logged league snaps, drawn as the screen draws them', (
         // The spot (J, 2026-12-19): the engine's dead ball is where the next line-up's ball goes (`lineUpBall`), in the
         // next offense's frame (a change of possession turns the field). Measured on the engine, not on drawn bodies.
         const row = wh.plays[i]!, next = wh.plays[i + 1], end = st[st.length - 1]!;
-        if (next && !isKickRow(next) && end.ball.status === 'dead' && next[COL.game] === row[COL.game] && halfOf(next[COL.quarter]!) === halfOf(row[COL.quarter]!)) {
+        // (After a touchdown the next line-up is the try's, from its own spot.)
+        if (next && !isKickRow(next) && end.result?.outcome !== 'touchdown' && end.ball.status === 'dead' && next[COL.game] === row[COL.game] && halfOf(next[COL.quarter]!) === halfOf(row[COL.quarter]!)) {
           const n = snapOf(wh, i + 1), f = n.config.sport.field, turned = next[COL.offense] !== row[COL.offense];
           const ps = presnapSpots(n.config, n.setup), ball = lineUpBall(ps);
           const dead = turned ? { x: f.widthYds - end.ball.pos.x, y: f.lengthYds + 2 * f.endZoneYds - end.ball.pos.y } : end.ball.pos;

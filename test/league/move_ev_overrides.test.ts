@@ -13,7 +13,7 @@ import { NEXT_DRILLS } from '../../src/game/next_drills';
 
 const ON: DeepPartial<GameConfig> = { moves: { ai: { ev: { enabled: true } } } };
 const D = DEFAULT_GAME_CONFIG;
-const merged = (...layers: DeepPartial<GameConfig>[]): GameConfig => layers.reduce<GameConfig>((c, l) => deepMerge(c, l), DEFAULT_GAME_CONFIG);
+const merged = (...layers: DeepPartial<GameConfig>[]): GameConfig => layers.reduce<GameConfig>((c, l) => deepMerge(c, l), deepMerge(DEFAULT_GAME_CONFIG, { moves: { ai: { ev: { enabled: false } } } }));
 /** The resolved config with the switch's own flag put back to off, to set against the off config. */
 const flagOff = (c: ReturnType<typeof resolveConfig>) => ({ ...c, moves: { ...c.moves, ai: { ...c.moves.ai, ev: { ...c.moves.ai.ev, enabled: false } } } });
 const same = (...layers: DeepPartial<GameConfig>[]): void => expect(flagOff(resolveConfig(merged(ON, ...layers)))).toEqual(resolveConfig(merged(...layers)));

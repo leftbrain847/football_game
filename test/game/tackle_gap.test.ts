@@ -10,7 +10,7 @@
 import { describe, expect, it } from 'vitest';
 import { closingOf, DEFAULT_CONTACT_TIMING as T, leanOf } from '../../src/game';
 import { measureTackleGap } from './tackle_gap_measure';
-import type { PlayState, ResolvedConfig } from '../../engine/src';
+import { deepMerge, type DeepPartial, type GameConfig, type PlayState, type ResolvedConfig } from '../../engine/src';
 import { generateFranchise } from '../../src/franchise';
 import { weekGames } from '../../src/franchise/season';
 import { DEFAULT_LEAGUE_SIM_CONFIG, gameSeed, MCOL, newSeason, playGame, replayPlay, type Warehouse } from '../../src/league';
@@ -37,6 +37,9 @@ describe('the lean before the hit', () => {
   });
 });
 
+/** A rule that pays a point for a truck: carriers who choose by points then truck often enough to look at (under standard rules it is about one won in three games). */
+const TRUCKS_PAY = { customRules: { list: [{ name: 'Trucks pay', when: [{ id: 'move' as const, n: MOVE_KINDS.indexOf('truck') }], then: { id: 'offensePoints' as const, n: 1 } }] } };
+
 describe('logged league snaps: drawn tacklers connect', () => {
   it('a tackle is drawn nearly together when it fires, together within 0.2 s; the hands of broken tackles and trucks land on him', () => {
     // Three shipped games (it was one until the second switch-on, 2026-12-27): as shipped the first game alone has 2 of
@@ -48,9 +51,11 @@ describe('logged league snaps: drawn tacklers connect', () => {
     expect(tk.at100ms.p90).toBeLessThan(0.2);
     expect(tk.at200ms.max).toBeLessThan(0.05);
     expect(tk.contactS.p90).toBeLessThan(0.32);
+    const paid = measureTackleGap(1, undefined, { ...DEFAULT_LEAGUE_SIM_CONFIG.game, engine: deepMerge(DEFAULT_LEAGUE_SIM_CONFIG.game.engine as GameConfig, TRUCKS_PAY as DeepPartial<GameConfig>) });
     for (const k of ['broken', 'truck']) {
-      expect(m[k]!.hits).toBeGreaterThan(3);
-      expect(m[k]!.atContact.max).toBeLessThan(0.05);
+      const seen = [m[k], paid[k]].filter((x) => !!x);
+      expect(seen.reduce((n, x) => n + x!.hits, 0)).toBeGreaterThan(3);
+      for (const x of seen) expect(x!.atContact.max).toBeLessThan(0.05);
     }
   }, 120_000);
 });
@@ -77,7 +82,8 @@ describe('a tracked man is on the carrier when the hands land, even when the sim
   // on, a truck's hands landing on him is held by the test above (`atContact.max`, a default league game), though no
   // truck there is one the leash would cut.
   const { next: _next, ...plainEngine } = DEFAULT_LEAGUE_SIM_CONFIG.game.engine as { next?: unknown };
-  const PLAIN_GAME = { ...DEFAULT_LEAGUE_SIM_CONFIG.game, engine: plainEngine };
+  const PLAIN_GAME = { ...DEFAULT_LEAGUE_SIM_CONFIG.game, engine: deepMerge(plainEngine as GameConfig, { moves: { contact: { enabled: false }, ai: { ev: { enabled: false } } }, run: { bodies: { enabled: false } } } as DeepPartial<GameConfig>) };
+  // (`moves.contact` stated off: with it a trucked man goes down when the two meet, so the sim no longer has him far off before the hands land.)
   const f = generateFranchise(2027), s = newSeason(f, DEFAULT_LEAGUE_SIM_CONFIG), list: ReturnType<typeof weekGames> = [];
   for (let w = 1; w <= s.schedule.weeks && list.length < SEARCH_GAMES; w++) list.push(...weekGames(s.schedule, w));
   const played = new Map<number, Warehouse>();
