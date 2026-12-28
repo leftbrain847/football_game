@@ -237,14 +237,20 @@ describe('a move at contact', () => {
     }
     // A hurdle goes over a man who is coming in at him: nothing over a man standing up, half over one at half speed.
     const half: Stone = { ...t, vel: { x: 0, y: -topT / 2 } };
-    expect(moveChance(M.hurdle, c, still, threat, on, 'hurdle')).toBe(M.hurdle.minChance);
+    const real = configOf(true), H = real.moves.moves.hurdle;
+    expect(moveChance(H, c, fast, threat, real, 'hurdle')).toBeGreaterThan(H.minChance);
+    expect(moveChance(H, c, still, threat, real, 'hurdle')).toBe(H.minChance);
     // A man chasing him from behind is coming at him too, and there is nothing to jump over; a stated floor holds.
-    expect(moveChance(M.hurdle, c, fast, { ...threat, headOn: -1 }, on, 'hurdle')).toBe(M.hurdle.minChance);
-    expect(moveChance({ ...M.hurdle, minChance: 1, maxChance: 1 }, c, still, threat, on, 'hurdle')).toBe(1);
+    expect(moveChance(H, c, fast, { ...threat, headOn: -1 }, real, 'hurdle')).toBe(H.minChance);
+    expect(moveChance({ ...H, minChance: 1, maxChance: 1 }, c, still, threat, real, 'hurdle')).toBe(1);
     expect(moveChance(M.hurdle, c, fast, threat, on, 'hurdle')).toBeGreaterThan(0);
     const flat: DeepPartial<GameConfig> = { body: { moves: { momentum: 0 } }, ...open };
     const onFlat = configOf(true, flat);
-    expect(moveChance(onFlat.moves.moves.hurdle, c, half, threat, onFlat, 'hurdle')).toBeCloseTo(moveChance(onFlat.moves.moves.hurdle, c, fast, threat, onFlat, 'hurdle') / 2, 9);
+    // (An able jumper on an ordinary tackler, so the odds are real ones.)
+    const jumper: Stone = { ...c, ratings: { ...c.ratings, jumping: 99, agility: 90 } as Ratings }, plain = (d: Stone): Stone => ({ ...d, ratings: { ...d.ratings, tackling: 50, awareness: 50 } as Ratings });
+    const full = moveChance(onFlat.moves.moves.hurdle, jumper, plain(fast), threat, onFlat, 'hurdle');
+    expect(full).toBeGreaterThan(0.1);
+    expect(moveChance(onFlat.moves.moves.hurdle, jumper, plain(half), threat, onFlat, 'hurdle')).toBeCloseTo(full / 2, 9);
     expect(moveChance(M.hurdle, c, still, threat, off, 'hurdle')).toBeGreaterThan(0);
     // Off, the tackler's own speed is nowhere in the odds.
     for (const k of AI_MOVE_KINDS) expect(moveChance(M[k], c, fast, threat, off, k)).toBe(moveChance(M[k], c, still, threat, off, k));
