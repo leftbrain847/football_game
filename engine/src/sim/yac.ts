@@ -187,7 +187,8 @@ export function approachFactor(tackler: Stone, carrier: Stone, config: ResolvedC
  * him (`approachFactor`), over the tackles he'd call (a wrap, a big hit, a dive: his own odds, each with its own
  * chance), less the ones that would only clip him where his run takes him (`glanceChance`). `yacTick`'s own arithmetic
  * with no roll; what a carrier's move starts from (`moves.ts` `moveChance`). Left out, each a rule about one snap: a
- * power back running through the first man, a hold torn out of, a blocker in the way.
+ * power back running through the first man, a hold torn out of, a blocker in the way; and what only a carrier a person drives gets (`tackleAngle`), so his move and the
+ * computer's start from the same odds.
  */
 export function tackleHolds(tackler: Stone, carrier: Stone, config: ResolvedConfig): number {
   const base = tackleChance(tackler, carrier, config) * approachFactor(tackler, carrier, config);

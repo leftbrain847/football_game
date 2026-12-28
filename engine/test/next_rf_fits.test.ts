@@ -111,12 +111,12 @@ describe('on', () => {
     expect(after).toBeLessThan(before / 2);
   });
 
-  it('linebackers never cross while there are gaps to hold: left to right they have gaps left to right', () => {
+  it('linebackers never cross: left to right they have gaps left to right', () => {
     for (const id of RUNS) for (let seed = 1; seed <= 3; seed++) for (const s of ticks(on, id, seed)) {
       // On the tick they sort it out.
       if (s.line?.rf?.sortAtMs !== s.timeMs + on.next.rf.sort.everyMs) continue;
-      // Once the ball is through there are no gaps left to hold: they chase.
-      if (s.yac && man(s, s.yac.carrierId).pos.y > s.losY + on.next.rf.post.untilYds) continue;
+      // With real bodies a run can break and be chased downfield: once the ball is through there are no gaps left to hold.
+      if (on.run.bodies.enabled && s.yac && man(s, s.yac.carrierId).pos.y > s.losY + on.next.rf.post.untilYds) continue;
       const g = Object.entries(s.line.rf.support).sort((a, b) => man(s, a[0]).pos.x - man(s, b[0]).pos.x).map(([, x]) => x);
       // Bodies are pushed apart after the sort, so two men shoulder to shoulder may have swapped by a hair.
       for (let i = 1; i < g.length; i++) expect(g[i]!).toBeGreaterThan(g[i - 1]!);

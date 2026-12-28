@@ -4,10 +4,10 @@ J, 2026-12-28: "a person's moves and the computer's stay identical for now. Same
 
 ## Why a well-timed move did not beat no move
 
-Two causes, both in the engine, neither the timing cue. No number was added.
+Two causes, both in the engine, neither the timing cue. No new constant was added, but the second is a real raise, said plainly below.
 
-- **A move started from the wrong odds.** Its odds start from how often this man's tackle fails anyway, and that counted only the plain miss (about 5%). His clips, dives, big hits and bad angles fail too: about 18 to 20% in all. So a move began behind standing still, and a held move is a certain tackle. `tackleHolds` (`sim/yac.ts`) now counts every way a try fails; against counted tries at tackling 30, 50 and 70 it is within 3 standard errors.
-- **A stiff-arm could only lose by the angle.** Its angle term took away for a man square in front and never gave for a man at the side, which is what a stiff-arm is for (`angleTerm`, `sim/moves.ts`).
+- **A move started from the wrong odds.** Its odds start from how often this man's tackle fails anyway, and that counted only the plain miss. His clips, dives, big hits and bad angles fail too. So a move began behind standing still, and a held move is a certain tackle. `tackleHolds` (`sim/yac.ts`) now counts every way a try fails; against counted tries at tackling 30, 50 and 70 it is within 3 standard errors.
+- **A stiff-arm could only lose by the angle.** Its angle term took away for a man square in front and never gave for a man at the side, which is what a stiff-arm is for (`angleTerm`, `sim/moves.ts`). The same weight (0.15) now counts from the other end, so against a man anywhere in front **every stiff-arm is 15 points likelier than before**, a person's and the computer's alike. Most of its chance in the drill is this term, and it is why stiff-arms went from 3.8 to 25 a game. The direction is reasoned; that 0.15 is the right size is not measured. For J to judge.
 
 First try fails, %, league engine settings, a person's input, 600 tries a row (`test/league/moves_at_contact.test.ts` holds the relationships):
 
@@ -15,10 +15,12 @@ First try fails, %, league engine settings, a person's input, 600 tries a row (`
 | --- | --- | --- |
 | no move | 8.4 ± 1.4 | |
 | juke | 32.3 ± 2.3 | 0 |
-| spin | 30.6 | 26.4 |
-| stiff-arm | 21.7 | 17.1 |
-| truck | 27.8 | 22.7 |
-| hurdle | 21.4 | 9.9 |
+| spin | 30.6 ± 2.2 | 26.4 ± 2.2 |
+| stiff-arm | 21.7 ± 2.0 | 17.1 ± 1.8 |
+| truck | 27.8 ± 2.2 | 22.7 ± 2.0 |
+| hurdle | 21.4 ± 2.0 | 9.9 ± 1.5 |
+
+Every kind clearly beats no move. Good against late is clear for the juke and the hurdle; for the spin, the stiff-arm and the truck it is under two standard errors (their windows still hold most of their share 25 ms out).
 
 | | no move | truck | stiff-arm |
 | --- | --- | --- | --- |
@@ -41,7 +43,9 @@ First try fails, %, league engine settings, a person's input, 600 tries a row (`
 
 ## Kick returns
 
-The returner has his real legs (the exemption is gone). What else was wrong: a punt's cover men ran at 0.9 of their own speed (`returns.punt.pursuit.speedShare`), set against a returner on slow legs; a kickoff's never did. With `run.bodies` they run at their own. 1,500 punts, all three switches on: 10.1 yards with the old legs, 11.7 with only the returner's real, **9.9 ± 0.2** with both. The band (9 ± 2.5) is unchanged. A cover man still breaks down to 0.7 inside 10 yards; without that, 7.8.
+The returner has his real legs (the exemption is gone). What else was wrong: a punt's cover men ran at 0.9 of their own speed (`returns.punt.pursuit.speedShare`), set against a returner on slow legs; a kickoff's never did. With `run.bodies` they run at their own. 1,500 punts, all three switches on: 10.1 yards with the old legs, 11.7 with only the returner's real, **9.9 ± 0.2** with both. The band (9 ± 2.5) is unchanged. A cover man on a punt still breaks down to 0.7 of his speed inside 10 yards: that is how he closes, not his legs, so it stayed; without it, 7.8.
+
+**Kickoffs are not right yet.** 1,500 each, all switches off and on: 26.5 to 28.5 yards, touchdowns in 300 from 2.0 to 6.4. Cause: `startReturn` puts eight of the ten cover men on a linebacker's legs (9.0 yards a second) and the returner now runs 9.8, so nobody runs him down. With those eight at a corner's speed: 26.0 yards and 2.2 touchdowns. Who covers kicks, and how fast, is J's call; nothing was changed.
 
 ## 48 league games on the final physics (seed 7, a game, both teams)
 

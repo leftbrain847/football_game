@@ -21,7 +21,7 @@ type Table = Record<AiMoveKind, EvCell[]>;
 const ROW: EvCell = { sent: 0.6, hit: 0.6, gain: 0.3, held: 0.3 };
 const tableOf = (rows: Partial<Record<AiMoveKind, Partial<EvCell>>> = {}, cells: (k: AiMoveKind, cell: number, row: EvCell) => EvCell = (_k, _c, row) => row): Table =>
   Object.fromEntries(AI_MOVE_KINDS.map((k) => [k, Array.from({ length: EV_CELLS }, (_, c) => cells(k, c, { ...ROW, ...rows[k] }))])) as Table;
-/** This file is the chooser on its own first table (`moves.ai.ev.value`), under the moves it was measured with; at contact it is test/league/moves_on.test.ts and moveContact.test.ts. */
+/** This file is the chooser on its own first table (`moves.ai.ev.value`), under the moves it was measured with; at contact it is test/league/moves_at_contact.test.ts and moveContact.test.ts. */
 const PLAIN = deepMerge(DEFAULT_GAME_CONFIG, { moves: { contact: { enabled: false } }, run: { bodies: { enabled: false } } });
 const configOf = (rules: CustomRule[] = [], ev = true, layer: DeepPartial<GameConfig> = {}, table: Table = tableOf()): ResolvedConfig => {
   const base = deepMerge(deepMerge(PLAIN, { moves: { ai: { ev: { enabled: ev } } }, customRules: { list: rules } }), layer);
