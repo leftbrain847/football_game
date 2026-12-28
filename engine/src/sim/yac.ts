@@ -185,9 +185,12 @@ export function approachFactor(tackler: Stone, carrier: Stone, config: ResolvedC
 /**
  * Whether a blocker's body is in the way of this man's arms (`moves.contact`): a teammate of the carrier whose body
  * (`bodyRadius`) the straight line from the tackler to the carrier passes through, between the two. Pure geometry.
+ * One rule for everybody who takes a carrier down in the open: the engine's men (`yacTick`), a person's dive
+ * (`human.ts`) and launch (`next/du_ball.ts`), a man joining a hold (`next/tk_grip.ts`) and one on a carrier who
+ * dives with the ball out (`next/bc_reach.ts`). Off: never.
  */
 export function screened(disks: readonly Stone[], tackler: Stone, carrier: Stone, config: ResolvedConfig): boolean {
-  if (!bodiesOn(config)) return false;
+  if (!config.moves.contact.enabled || !bodiesOn(config)) return false;
   const cx = carrier.pos.x - tackler.pos.x, cy = carrier.pos.y - tackler.pos.y;
   const gap2 = cx * cx + cy * cy;
   if (gap2 === 0) return false;
@@ -309,7 +312,7 @@ export function yacTick(state: PlayState, config: ResolvedConfig): PlayState {
     if (heels) style = 'dive';
     if (dist > reach + (style === 'dive' ? TS.dive.reachYds : 0)) continue;
     // Arms do not go through a body (`moves.contact`): a teammate of the carrier standing between the two stops the try.
-    if (config.moves.contact.enabled && screened(disks, d, carrier, config)) continue;
+    if (screened(disks, d, carrier, config)) continue;
     if (TK.enabled) style = styleAtContact(style, hitPower(d, carrier, config), config);
     const roll = nextFloat(rng);
     rng = roll.state;

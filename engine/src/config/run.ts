@@ -142,7 +142,8 @@ export interface RunConfig {
    * every snap plays to the bit as before). No number of its own:
    *
    * - **A back has a skill player's legs.** A running back's top speed is read from the corner's
-   *   (`disks.roles.CB.maxSpeed`) in place of `disks.roles.RB.maxSpeed`, then his own speed rating and body as before.
+   *   (`disks.roles.CB.maxSpeed`) in place of `disks.roles.RB.maxSpeed` (which is not read while this is on), then his own speed rating
+   *   and body as before. He is the same man on every play, so his routes and checkdowns are faster too.
    *   Off, the league's average back tops out at 8.94 yd/s against a linebacker's 9.05, a safety's 9.65 and a corner's
    *   9.74, so no back outruns anybody.
    * - **A run block is the two bodies against each other.** Mass in a run block (`body.block.run`) is the two men's real

@@ -17,7 +17,7 @@ import { goalLineY } from '../field';
 import { inchesOver } from '../height';
 import { activeMove, headingOf, threatOf } from '../moves';
 import { diskOf, type PlayState, type Stone } from '../state';
-import { carrierDown, tackled, tackleReach } from '../yac';
+import { carrierDown, tackled, tackleReach, screened } from '../yac';
 import { mix } from './bc_stumble';
 
 /** A dive under way (`PlayState.reach`; absent unless he dives). */
@@ -102,7 +102,7 @@ export function reachTick(state: PlayState, config: ResolvedConfig): PlayState {
   for (const d of state.disks) {
     if (d.side !== 'defense' || d.dormant || d.block || (d.stunUntilMs !== null && d.stunUntilMs > state.timeMs)) continue;
     const gap = distance(d.pos, c.pos);
-    if (gap <= tackleReach(config, c, d) && gap < near) {
+    if (gap <= tackleReach(config, c, d) && gap < near && !screened(state.disks, d, c, config)) {
       by = d;
       near = gap;
     }

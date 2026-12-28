@@ -135,6 +135,31 @@ describe('arms do not go through a body (moves.contact)', () => {
   });
 });
 
+describe('one rule for a person and the engine\'s men: nobody tackles through a blocker (moves.contact)', () => {
+  it('a person\'s dive with a blocker between them never lands; beside them, or with the switch off, it does', () => {
+    const lands = (on: boolean, guardAt: { x: number; y: number }): number => {
+      const c = configOf({ moves: { contact: { enabled: on } } });
+      let n = 0;
+      for (let seed = 1; seed <= 30; seed++) {
+        let s = step(createPlay(c, { seed, down: 1, distance: 10, yardsToGoal: 70 }), [{ type: 'setRun', runId: 'insideZone', dir: 1 }, { type: 'snap' }], c);
+        for (let i = 0; i < 80 && !s.yac; i++) s = step(s, [], c);
+        const ball = s.disks.find((d) => d.id === s.yac?.carrierId)!, guard = s.disks.find((d) => d.role === 'OL')!, spot = { x: 26, y: ball.pos.y };
+        const disks = s.disks.map((d): Stone => d.id === ball.id ? { ...d, pos: spot, vel: { x: 0, y: 0 } }
+          : d.id === 'd8' ? { ...d, role: 'LB', pos: { x: spot.x, y: spot.y + 1.3 }, vel: { x: 0, y: 0 }, block: null, stunUntilMs: null, ratings: { ...d.ratings, tackling: 99 } as Ratings }
+          : d.id === guard.id ? { ...d, pos: { x: spot.x + guardAt.x, y: spot.y + guardAt.y }, vel: { x: 0, y: 0 }, path: null, block: null }
+          : { ...d, pos: { x: d.side === 'defense' ? 2 : 50, y: spot.y - 15 }, vel: { x: 0, y: 0 }, path: null, block: null });
+        const put: PlayState = { ...s, disks, line: null, moves: undefined, aiMove: undefined };
+        const r = step(put, [{ type: 'controlDefender', defenderId: 'd8' }, { type: 'defAction' }], c);
+        if (r.events.some((e) => e.type === 'dive' && e.defenderId === 'd8' && e.made)) n++;
+      }
+      return n;
+    };
+    expect(lands(true, { x: 0, y: 0.65 })).toBe(0);
+    expect(lands(true, { x: 2.5, y: 0.65 })).toBeGreaterThan(20);
+    expect(lands(false, { x: 0, y: 0.65 })).toBeGreaterThan(20);
+  });
+});
+
 describe('a kick return is not the run game', () => {
   it('the return\'s own layer leaves the returner on the legs he had', () => {
     const base = deepMerge(deepMerge(DEFAULT_GAME_CONFIG, { next: { ki: { enabled: true } } } as DeepPartial<GameConfig>), BODIES);

@@ -22,6 +22,7 @@ import type { TackleStyle } from '../yac';
 import { stumbleOf } from './bc_stumble';
 import { hitPower, jarFactor } from './tk_hit';
 import { trips } from './tk_trip';
+import { screened } from '../yac';
 
 /** Brings him down now (`tackled` in sim/yac.ts), handed in so the two files don't import each other. */
 type Down = (state: PlayState, carrier: Stone, tackler: Stone, config: ResolvedConfig, style: TackleStyle, fumbleFactor: number) => PlayState;
@@ -173,6 +174,7 @@ export function gripTick(state: PlayState, config: ResolvedConfig, down: Down): 
     if ((d.block && d.block.untilMs > now) || state.line?.engagements.some((e) => e.rusherId === d.id)) continue;
     const at = { x: d.pos.x - carrier.pos.x, y: d.pos.y - carrier.pos.y };
     if (det.hypot(at.x, at.y) > r + sizeOf(config, d) + G.helpReachYds) continue;
+    if (screened(state.disks, d, carrier, config)) continue;
     holders.push({ id: d.id, at });
     const p = hitPower(d, carrier, config);
     if (p > finish) (finish = p), (finisher = d.id);
