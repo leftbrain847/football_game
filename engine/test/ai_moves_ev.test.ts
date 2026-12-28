@@ -1,22 +1,32 @@
 /**
  * The carrier's choice by expected points (`moves.ai.ev`, sim/aiMoves.ts `evChoice`, sim/moveRules.ts). These check
- * the mechanism, never a count of any move: the choice is the option worth the most points; what the house rules pay
+ * the mechanism, never a count of any move, and never the shipped table's numbers (they are measured and will be
+ * measured again): the choice tests state their own table (`tableOf`). The mechanism: the choice is the option worth the most points; what the house rules pay
  * is part of that worth; more pay never makes an option less likely; a back who jumps well hurdles where one who
  * doesn't jukes, with no rule at all, because the hurdle's odds are his; with the switch off a rule changes no play;
  * the same seed plays the same.
  */
 import { describe, expect, it } from 'vitest';
 import {
-  AI_MOVE_KINDS, conditionChance, createPlay, moveChance, withEvPhysics, DECISIONS, DEFAULT_GAME_CONFIG, deepMerge, evChoice, freshNow, MOVE_OPTIONS, NO_PLAY, readyBy, soFarWith, resolveConfig, roomBehind, rulePay, rulePointsOf, step, threatOf,
-  type AiMoveKind, type Body, type CustomRule, type DeepPartial, type DiskRole, type GameConfig, type MoveOption, type PlaySoFar, type PlayState, type Ratings, type ResolvedConfig, type SimEvent, type Stone,
+  AI_MOVE_KINDS, conditionChance, createPlay, DECISIONS, DEFAULT_GAME_CONFIG, deepMerge, EV_CELLS, EV_WEIGHTS, evCellIndex, evCellOf, evChoice, evWeightClass, freshNow, MOVE_OPTIONS, NO_PLAY, readyBy, soFarWith, resolveConfig, roomBehind, rulePay, rulePointsOf, step, threatOf,
+  type AiMoveKind, type Body, type CustomRule, type DeepPartial, type DiskRole, type EvCell, type GameConfig, type MoveOption, type PlaySoFar, type PlayState, type Ratings, type ResolvedConfig, type SimEvent, type Stone,
 } from '../src';
 
 interface Who { body?: Body; ratings?: Partial<Ratings> }
 
 const HURDLE = 3; // RULE_MOVES index
 const pays = (n: number, ...more: CustomRule['when']): CustomRule => ({ when: [{ id: 'move', n: HURDLE }, ...more], then: { id: 'offensePoints', n } });
-const configOf = (rules: CustomRule[] = [], ev = true, layer: DeepPartial<GameConfig> = {}): ResolvedConfig =>
-  resolveConfig(deepMerge(deepMerge(DEFAULT_GAME_CONFIG, { moves: { ai: { ev: { enabled: ev } } }, customRules: { list: rules } }), layer));
+/** The tests' own table: one row a kind in every cell, but for the cells `cells` restates (`evCellIndex`). */
+type Table = Record<AiMoveKind, EvCell[]>;
+const ROW: EvCell = { sent: 0.6, hit: 0.6, gain: 0.3, held: 0.3 };
+const tableOf = (rows: Partial<Record<AiMoveKind, Partial<EvCell>>> = {}, cells: (k: AiMoveKind, cell: number, row: EvCell) => EvCell = (_k, _c, row) => row): Table =>
+  Object.fromEntries(AI_MOVE_KINDS.map((k) => [k, Array.from({ length: EV_CELLS }, (_, c) => cells(k, c, { ...ROW, ...rows[k] }))])) as Table;
+const configOf = (rules: CustomRule[] = [], ev = true, layer: DeepPartial<GameConfig> = {}, table: Table = tableOf()): ResolvedConfig => {
+  const base = deepMerge(deepMerge(DEFAULT_GAME_CONFIG, { moves: { ai: { ev: { enabled: ev } } }, customRules: { list: rules } }), layer);
+  return resolveConfig({ ...base, moves: { ...base.moves, ai: { ...base.moves.ai, ev: { ...base.moves.ai.ev, value: table } } } });
+};
+/** Every kind but `only` costs far more held than it can win: he never takes it. */
+const onlyKind = (only: AiMoveKind, row: Partial<EvCell>): Table => tableOf(Object.fromEntries(AI_MOVE_KINDS.map((k) => [k, k === only ? row : { held: 9 }])));
 
 /** A handed-off run at speed, one tackler `dy` yards ahead and closing, everyone else far away (test/league/ai_moves.test.ts). */
 function oneOnOne(cfg: ResolvedConfig, seed: number, carrier: Who = {}, role: DiskRole = 'LB', tackler: Who = {}, dy = 8, down = 1): PlayState {
@@ -56,19 +66,19 @@ describe('the carrier chooses by expected points', () => {
   });
 
   it('the pick is the option worth the most; no move is worth 0; a kind is its three outcomes\' worth plus the rules\' pay', () => {
-    const V = E.value;
     for (const rules of [[], [pays(1)], [pays(3, { id: 'brokenTackle' })]]) {
       for (const jumping of JUMPS) for (const strength of [20, 90]) for (const tackling of [20, 90]) {
-        const { choice } = choiceOf(configOf(rules), { ratings: { jumping, strength } }, { ratings: { tackling } });
+        const cfg = configOf(rules);
+        const { choice } = choiceOf(cfg, { ratings: { jumping, strength } }, { ratings: { tackling } });
         expect(choice.pick).toBe(best(choice.ev));
         expect(choice.ev.none).toBe(0);
         for (const k of AI_MOVE_KINDS) {
-          const o = choice.odds[k];
+          const o = choice.odds[k], V = cfg.moves.ai.ev.value[k][choice.cell]!;
           expect(o.beat + o.held + o.unsent).toBeCloseTo(1, 12);
-          expect(o.beat + o.held).toBeCloseTo(V[k].sent, 12);
+          expect(o.beat + o.held).toBeCloseTo(V.sent, 12);
           expect(o.beat).toBeGreaterThanOrEqual(0);
           expect(o.held).toBeGreaterThanOrEqual(0);
-          expect(choice.base[k]).toBeCloseTo(o.beat * (choice.open ? V[k].gainOpen : V[k].gain) - o.held * V[k].held, 12);
+          expect(choice.base[k]).toBeCloseTo(o.beat * V.gain - o.held * V.held, 12);
           expect(choice.ev[k]).toBeCloseTo(choice.base[k] + choice.pay[k], 12);
         }
       }
@@ -76,6 +86,7 @@ describe('the carrier chooses by expected points', () => {
   });
 
   it('the play itself takes that pick (the decision written down is the choice by value, before any roll)', () => {
+    let moved = 0;
     for (const rules of [[], [pays(1)]]) {
       const cfg = configOf(rules);
       for (let seed = 1; seed <= 12; seed++) {
@@ -87,13 +98,14 @@ describe('the carrier chooses by expected points', () => {
           const c = prev.disks.find((d) => d.id === prev.yac!.carrierId)!;
           const t = threatOf(prev, cfg)!;
           const want = evChoice(prev, c, prev.disks.find((d) => d.id === t.defenderId)!, t, cfg, NO_PLAY, freshNow(prev, c, cfg)).pick;
-          expect(want).not.toBe('none');
+          if (want !== 'none') moved++;
           const wrote = s.decisions!.find((d) => d[0] === c.id && d[1] === 'move')!;
           expect(DECISIONS.move[wrote[2]]).toBe(want);
         }
         expect(s.aiMove).toBeDefined();
       }
     }
+    expect(moved).toBeGreaterThan(0);
   });
 
   it('with no rules, the rules pay nothing for any option', () => {
@@ -131,35 +143,49 @@ describe('the carrier chooses by expected points', () => {
     }
   });
 
-  it('the hurdle is worth more the better he jumps, so with no rule a back who jumps hurdles where one who doesn\'t takes something else', () => {
-    const cfg = configOf([]);
-    const evs = JUMPS.map((jumping) => choiceOf(cfg, { ratings: { jumping } }).choice);
+  it('the hurdle is worth more the better he jumps, so with no rule a back who jumps hurdles where one who doesn\'t takes the hit', () => {
+    const evs = JUMPS.map((jumping) => choiceOf(configOf([]), { ratings: { jumping } }).choice);
     // Never less (his odds are capped at the top, `maxChance`), and more from the worst jumper to the best.
     for (let i = 1; i < evs.length; i++) {
       expect(evs[i]!.odds.hurdle.beat).toBeGreaterThanOrEqual(evs[i - 1]!.odds.hurdle.beat);
       expect(evs[i]!.ev.hurdle).toBeGreaterThanOrEqual(evs[i - 1]!.ev.hurdle);
     }
-    const low = evs[0]!, high = evs[evs.length - 1]!;
-    expect(high.ev.hurdle).toBeGreaterThan(low.ev.hurdle);
-    expect(low.pick).not.toBe('hurdle');
-    expect(low.ev.hurdle).toBeLessThan(low.ev[low.pick]);
-    expect(high.pick).toBe('hurdle');
+    const low = evs[0]!.odds.hurdle, high = evs[evs.length - 1]!.odds.hurdle;
+    expect(high.beat).toBeGreaterThan(low.beat);
+    // A held hurdle priced between the two men's break-even costs (what a win is worth × his odds of one, over his
+    // odds of being held): worth taking for the one, not for the other.
+    const even = (o: typeof low): number => (o.beat * ROW.gain) / o.held;
+    const cfg = configOf([], true, {}, onlyKind('hurdle', { held: (even(low) + even(high)) / 2 }));
+    const worst = choiceOf(cfg, { ratings: { jumping: JUMPS[0]! } }).choice, best = choiceOf(cfg, { ratings: { jumping: JUMPS[JUMPS.length - 1]! } }).choice;
+    expect(worst.ev.hurdle).toBeLessThan(0);
+    expect(worst.pick).toBe('none');
+    expect(best.ev.hurdle).toBeGreaterThan(0);
+    expect(best.pick).toBe('hurdle');
   });
 
   it('a point for a hurdle that breaks a tackle moves the back who jumps and not the one who doesn\'t: the pay is his odds\' share', () => {
-    const cfg = configOf([pays(1, { id: 'brokenTackle' })]);
-    const low = choiceOf(cfg, { ratings: { jumping: 20 } }).choice, high = choiceOf(cfg, { ratings: { jumping: 99 } }).choice;
+    const rule = [pays(1, { id: 'brokenTackle' })];
+    const low = choiceOf(configOf(rule), { ratings: { jumping: 20 } }).choice, high = choiceOf(configOf(rule), { ratings: { jumping: 99 } }).choice;
     expect(high.pay.hurdle).toBeGreaterThan(low.pay.hurdle);
-    expect(high.pick).toBe('hurdle');
-    expect(low.pick).not.toBe('hurdle');
-    expect(low.ev.hurdle).toBeLessThan(low.ev[low.pick]);
+    // A held hurdle priced between what the two men's hurdles are worth with the point in.
+    const even = (c: typeof low): number => (c.odds.hurdle.beat * ROW.gain + c.pay.hurdle) / c.odds.hurdle.held;
+    const cfg = configOf(rule, true, {}, onlyKind('hurdle', { held: (even(low) + even(high)) / 2 }));
+    const worst = choiceOf(cfg, { ratings: { jumping: 20 } }).choice, best = choiceOf(cfg, { ratings: { jumping: 99 } }).choice;
+    expect(best.pick).toBe('hurdle');
+    expect(worst.pick).toBe('none');
+    expect(worst.ev.hurdle).toBeLessThan(0);
+    // Without the point neither would.
+    const plain = configOf([], true, {}, onlyKind('hurdle', { held: (even(low) + even(high)) / 2 }));
+    expect(choiceOf(plain, { ratings: { jumping: 99 } }).choice.pick).toBe('none');
   });
 
   it('a rule that pays the defense for a hurdle takes it away from the back who would have', () => {
     const fine: CustomRule = { when: [{ id: 'move', n: HURDLE }], then: { id: 'defensePoints', n: 2 } };
     expect(rulePointsOf(fine)).toBe(-2);
-    const { choice } = choiceOf(configOf([fine]), { ratings: { jumping: 99, agility: 20, elusiveness: 20, strength: 20 } });
-    expect(choice.pay.hurdle).toBeCloseTo(-2 * E.value.hurdle.sent, 12);
+    const table = onlyKind('hurdle', { held: 0 });
+    expect(choiceOf(configOf([], true, {}, table), { ratings: { jumping: 99 } }).choice.pick).toBe('hurdle');
+    const { choice } = choiceOf(configOf([fine], true, {}, table), { ratings: { jumping: 99 } });
+    expect(choice.pay.hurdle).toBeCloseTo(-2 * ROW.sent, 12);
     expect(choice.pick).not.toBe('hurdle');
     expect(choice.pick).toBe(best(choice.ev));
   });
@@ -174,7 +200,7 @@ describe('the carrier chooses by expected points', () => {
 
   it('counts what is settled, leaves out what is still open, and the first rule that fires takes the play', () => {
     const third = pays(3, { id: 'down', n: 3 });
-    const got = E.value.hurdle.sent;
+    const got = ROW.sent;
     expect(choiceOf(configOf([third]), {}, {}, NO_PLAY, 3).choice.pay.hurdle).toBeCloseTo(3 * got, 12);
     expect(choiceOf(configOf([third]), {}, {}, NO_PLAY, 1).choice.pay.hurdle).toBe(0);
     expect(choiceOf(configOf([pays(3, { id: 'run' })])).choice.pay.hurdle).toBeCloseTo(3 * got, 12);
@@ -197,7 +223,7 @@ describe('the carrier chooses by expected points', () => {
   });
 
   it('a rule that still could fire but hangs on how the play ends stops the count: nothing after it pays; one that cannot fire is passed over', () => {
-    const got = E.value.hurdle.sent;
+    const got = ROW.sent;
     expect(choiceOf(configOf([pays(6, { id: 'touchdown' }), pays(1)])).choice.pay.hurdle).toBe(0);
     expect(choiceOf(configOf([pays(1), pays(6, { id: 'touchdown' })])).choice.pay.hurdle).toBeCloseTo(got, 12);
     // A catch can't be made on this run any more: that rule is out of the way.
@@ -266,14 +292,14 @@ describe('the carrier chooses by expected points', () => {
     const may = configOf([], true, { yac: { lateral: { aiChancePerTick: 0.01 } } });
     expect(conditionChance({ id: 'lateral' }, s, c, null, 0, caught, may)).toBeNull();
     // The rule sees it: a hurdle after a catch pays on a catch, not on this run.
-    expect(choiceOf(configOf([pays(3, { id: 'catch' })]), {}, {}, caught).choice.pay.hurdle).toBeCloseTo(3 * E.value.hurdle.sent, 12);
+    expect(choiceOf(configOf([pays(3, { id: 'catch' })]), {}, {}, caught).choice.pay.hurdle).toBeCloseTo(3 * ROW.sent, 12);
   });
 
   it('a move he has no stamina for can only be held, so he takes the hit', () => {
     const { s, c, man, t } = choiceOf(configOf([]));
     const tired = Object.fromEntries(AI_MOVE_KINDS.map((k) => [k, 0])) as Record<AiMoveKind, number>;
     const choice = evChoice(s, c, man, t, configOf([]), NO_PLAY, tired);
-    for (const k of AI_MOVE_KINDS) expect(choice.ev[k]).toBeCloseTo(-E.value[k].sent * E.value[k].held, 12);
+    for (const k of AI_MOVE_KINDS) expect(choice.ev[k]).toBeCloseTo(-ROW.sent * ROW.held, 12);
     expect(choice.pick).toBe('none');
   });
 
@@ -292,20 +318,64 @@ describe('the carrier chooses by expected points', () => {
     expect(evChoice(soon, c, man, t, cfg).pick).toBe('hurdle');
   });
 
-  it('beating the last man is worth more than beating one with help behind him', () => {
-    const cfg = configOf([]);
+  it('where he is picks the row: open field behind the man or help, square on or off his line; the odds are the same men\'s', () => {
+    // The open-field cells state a bigger win.
+    const cfg = configOf([], true, {}, tableOf({}, (_k, cell, row) => (cell % 4 >= 2 ? { ...row, gain: row.gain + 0.4 } : row)));
     const { s, c, man, t, choice } = choiceOf(cfg);
     expect(choice.open).toBe(true);
-    // The same play with a second defender five yards past the tackler.
+    // The same play with a second defender just inside `openYds`.
     const other = s.disks.find((d) => d.side === 'defense' && d.id !== man.id)!;
     const helped: PlayState = { ...s, disks: s.disks.map((d) => (d.id === other.id ? { ...d, pos: { x: c.pos.x, y: c.pos.y + E.openYds - 1 } } : d)) };
     expect(roomBehind(helped, c, man, E.behindYds)).toBeLessThan(E.openYds);
     const closed = evChoice(helped, c, man, t, cfg);
     expect(closed.open).toBe(false);
+    expect(closed.cell).toBe(choice.cell - 2);
     for (const k of AI_MOVE_KINDS) {
       expect(closed.odds[k]).toEqual(choice.odds[k]);
-      expect(closed.ev[k]).toBeLessThan(choice.ev[k]);
+      expect(choice.ev[k] - closed.ev[k]).toBeCloseTo(0.4 * choice.odds[k].beat, 12);
     }
+    // Square on or off his line: the cell next door.
+    expect(evCellOf(c, 0, E.squareOn, cfg)).toBe(evCellOf(c, 0, E.squareOn - 0.01, cfg) + 1);
+  });
+
+  it('who is carrying picks the row: a heavy back\'s truck is worth what a heavy back\'s truck is worth, not only likelier', () => {
+    const [lightCut, heavyCut] = E.weightCutsLb;
+    const light: Who = { body: { heightIn: 70, weightLb: lightCut - 20 } }, heavy: Who = { body: { heightIn: 72, weightLb: heavyCut + 30 } };
+    const plain = configOf([]);
+    expect(EV_WEIGHTS.length).toBe(3);
+    expect(evWeightClass({ role: 'RB', body: light.body }, plain)).toBe(0);
+    expect(evWeightClass({ role: 'RB', body: { heightIn: 70, weightLb: lightCut } }, plain)).toBe(1);
+    expect(evWeightClass({ role: 'RB', body: { heightIn: 70, weightLb: heavyCut } }, plain)).toBe(2);
+    // No body: his position's neutral weight.
+    expect(evWeightClass({ role: 'RB' }, plain)).toBe(evWeightClass({ role: 'RB', body: plain.body.neutral.RB }, plain));
+    // Only the heavy cells restate the truck: a win worth 0.5 more, a held one 0.2 less.
+    const cfg = configOf([], true, {}, tableOf({}, (k, cell, row) => (k === 'truck' && cell >= evCellIndex(2, false, false) ? { ...row, gain: row.gain + 0.5, held: row.held - 0.2 } : row)));
+    const a = choiceOf(plain, heavy).choice, b = choiceOf(cfg, heavy).choice;
+    expect(Math.floor(b.cell / 4)).toBe(2);
+    expect(b.odds.truck).toEqual(a.odds.truck);
+    expect(b.ev.truck - a.ev.truck).toBeCloseTo(0.5 * a.odds.truck.beat + 0.2 * a.odds.truck.held, 12);
+    for (const k of AI_MOVE_KINDS) if (k !== 'truck') expect(b.ev[k]).toBe(a.ev[k]);
+    // The light back, same table: nothing moves.
+    const la = choiceOf(plain, light).choice, lb = choiceOf(cfg, light).choice;
+    expect(Math.floor(lb.cell / 4)).toBe(0);
+    expect(lb.ev).toEqual(la.ev);
+    // And at the very same odds a heavy back's truck is worth more than a light back's under this table.
+    const o = { beat: 0.3, held: 0.3, unsent: 0.4 };
+    const worth = (cell: number): number => { const V = cfg.moves.ai.ev.value.truck[cell]!; return o.beat * V.gain - o.held * V.held; };
+    expect(worth(b.cell)).toBeGreaterThan(worth(lb.cell));
+  });
+
+  it('the shipped table: a full row for every cell of every kind, shares that are shares', () => {
+    for (const k of AI_MOVE_KINDS) {
+      expect(E.value[k].length).toBe(EV_CELLS);
+      for (const V of E.value[k]) {
+        expect(V.sent).toBeGreaterThan(0);
+        expect(V.sent).toBeLessThanOrEqual(1);
+        expect(V.hit).toBeGreaterThanOrEqual(0);
+        expect(Number.isFinite(V.gain) && Number.isFinite(V.held)).toBe(true);
+      }
+    }
+    expect(E.weightCutsLb[0]).toBeLessThan(E.weightCutsLb[1]);
   });
 });
 
@@ -366,58 +436,28 @@ describe('switched off, and replays', () => {
   });
 });
 
-describe('the physics that come on with the switch', () => {
-  const P = E.physics;
-
-  it('off: no value is touched; on: the named values are the layer\'s, for every kind, and nothing else moves', () => {
-    const off = configOf([], false), on = configOf([], true);
-    const plain = resolveConfig(DEFAULT_GAME_CONFIG);
-    expect(off.moves.moves).toEqual(plain.moves.moves);
-    expect(off.yac).toEqual(plain.yac);
-    expect(off.next).toEqual(plain.next);
-    expect(withEvPhysics(off)).toBe(off);
-    for (const k of AI_MOVE_KINDS) {
-      expect(on.moves.moves[k]).toEqual({ ...plain.moves.moves[k], ...P.moves[k] });
-      // A failed move costs more than it did, and a neutral man is harder to beat.
-      expect(P.moves[k].base).toBeLessThan(plain.moves.moves[k].base);
-      expect(P.moves[k].speedKeep).toBeLessThanOrEqual(plain.moves.moves[k].speedKeep);
-      expect(P.moves[k].fumbleFactor).toBeGreaterThan(plain.moves.moves[k].fumbleFactor);
-    }
-    expect(on.yac.tackle).toEqual({ ...plain.yac.tackle, ...P.tackle });
-    expect(on.next.bc.stumble).toEqual({ ...plain.next.bc.stumble, glance: P.glance, glanceBehind: P.glanceBehind });
-    expect({ ...on.yac, tackle: plain.yac.tackle }).toEqual(plain.yac);
-    for (const k of ['burst', 'protect', 'slide'] as const) expect(on.moves.moves[k]).toEqual(plain.moves.moves[k]);
+describe('the switch changes the choice and nothing else', () => {
+  it('on, the resolved config is the off config but for the flag: no move\'s odds, no tackle, no spot', () => {
+    const on = resolveConfig(deepMerge(DEFAULT_GAME_CONFIG, { moves: { ai: { ev: { enabled: true } } } })), off = resolveConfig(DEFAULT_GAME_CONFIG);
+    expect({ ...on, moves: { ...on.moves, ai: { ...on.moves.ai, ev: { ...on.moves.ai.ev, enabled: false } } } }).toEqual(off);
+    expect(on.moves.moves).toEqual(off.moves.moves);
+    expect(on.yac).toEqual(off.yac);
+    expect(on.next).toEqual(off.next);
   });
 
-  it('one physics: a person\'s move on the same man has the same odds as the engine\'s carrier', () => {
-    const ai = configOf([], true), person = configOf([], true, { yac: { carrier: { control: 'player' } } });
-    const { c, man, t } = choiceOf(ai);
-    for (const k of AI_MOVE_KINDS) {
-      expect(person.moves.moves[k]).toEqual(ai.moves.moves[k]);
-      expect(moveChance(person.moves.moves[k], c, man, t, person, k)).toBe(moveChance(ai.moves.moves[k], c, man, t, ai, k));
-    }
-  });
-
-  it('a man tackled while exposed after a held move gets no fall forward: never more yards than with the cap lifted, and fewer on some carry', () => {
-    const capped = configOf([], true), free = configOf([], true, { moves: { ai: { ev: { physics: { heldFallYds: 99 } } } } });
-    let less = 0, held = 0;
-    for (let seed = 1; seed <= 60; seed++) {
-      const who = { ratings: { jumping: 99 } };
-      const a = carry(capped, oneOnOne(capped, seed, who)), b = carry(free, oneOnOne(free, seed, who));
-      const first = a.events.find((e) => e.type === 'move');
-      if (first?.type !== 'move' || first.outcome !== 'held') {
-        continue;
+  it('a person\'s carry plays the same with it on: the same seed, the same input, the same play', () => {
+    const person: DeepPartial<GameConfig> = { yac: { carrier: { control: 'player' } } };
+    const on = configOf([], true, person), off = configOf([], false, person);
+    for (let seed = 1; seed <= 6; seed++) {
+      let a = oneOnOne(on, seed), b = oneOnOne(off, seed);
+      for (let k = 0; k < 300 && a.phase !== 'resolved'; k++) {
+        const inputs = k === 4 ? [{ type: 'move' as const, move: 'truck' as const }] : [];
+        a = step(a, inputs, on);
+        b = step(b, inputs, off);
+        expect(a.events).toEqual(b.events);
       }
-      held++;
-      const ya = a.s.result?.yards ?? 0, yb = b.s.result?.yards ?? 0;
-      // The same rolls until the tackle: the cap only moves the spot.
-      if (a.s.result?.kind === b.s.result?.kind && a.s.timeMs === b.s.timeMs) {
-        expect(ya).toBeLessThanOrEqual(yb);
-        if (ya < yb) less++;
-      }
+      expect(a.result).toEqual(b.result);
+      expect(a.rng).toEqual(b.rng);
     }
-    expect(held).toBeGreaterThan(0);
-    expect(less).toBeGreaterThan(0);
   });
 });
-
