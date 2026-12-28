@@ -10,6 +10,7 @@ import {
   type PlayerSeason, type PlayerWeek,
 } from '../../src/league/warehouse';
 import { SERIES_OUTCOMES } from '../../engine/src/series/series';
+import { gameCheckOf } from '../../src/league/store/rewind';
 import { SMALL } from './fixtures';
 
 const TINY = { ...SMALL, calendar: { ...SMALL.calendar, regularSeasonWeeks: 4 }, schedule: { ...SMALL.schedule, gamesPerSeason: 3, byeWindow: { first: 2, last: 3 } }, playoffs: { ...SMALL.playoffs, perConference: 2 } };
@@ -80,6 +81,21 @@ describe('rewind: any season start comes back exactly', () => {
 });
 
 describe('rewind: a week inside a season', () => {
+  it('a follow is no change to the games, in a file with a career record or with none yet (an empty record checks as none)', () => {
+    const w = start(), withCareer = (career: unknown): LeagueWorld => ({ ...w, franchise: { ...w.franchise, extra: { ...w.franchise.extra, career } } });
+    expect(w.franchise.extra?.['career']).toBeUndefined();
+    const none = gameCheckOf(w), id = Object.keys(w.franchise.players)[0]!;
+    // The first follow writes an empty record around it; unfollowing leaves the empty record.
+    expect(gameCheckOf(withCareer({ games: [], players: {}, follow: [id] }))).toBe(none);
+    expect(gameCheckOf(withCareer({ games: [], players: {}, follow: [] }))).toBe(none);
+    // A record with something in it is part of the file a game is played from; a follow on top of it still is not.
+    const kept = { games: [], players: { [id]: { l: [], sn: {}, m: [] } } };
+    expect(gameCheckOf(withCareer({ ...kept, follow: [] }))).not.toBe(none);
+    expect(gameCheckOf(withCareer({ ...kept, follow: [id] }))).toBe(gameCheckOf(withCareer({ ...kept, follow: [] })));
+    // The whole-file check still sees every one of them.
+    expect(checkOf(withCareer({ games: [], players: {}, follow: [id] }))).not.toBe(checkOf(w));
+  });
+
   const w0 = start(), whole = wholeYear(w0);
 
   it('a year resumed from a checkpoint is the year played straight through (world and every row)', () => {

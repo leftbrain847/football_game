@@ -90,6 +90,13 @@ export interface SimOptions {
   /** After every finished week: the franchise with the year in progress in it (the hub saves it). */
   onWeek?: (state: FranchiseState) => Promise<void>;
   /**
+   * After a first season under a rulebook has learned its expected points (./learn.ts), before any week: the
+   * franchise with that start in it (the hub saves it, so no later open plays the practice games again). Its own
+   * hook: no week has finished, so it is not an `onWeek` (a host that counts weeks there counted one too many).
+   * Without it the start is kept all the same from the first finished week's save on.
+   */
+  onLearned?: (state: FranchiseState) => Promise<void>;
+  /**
    * Where to stop in the first season (the person's season loop, src/league/myseason/stop.ts): the year is saved as
    * it stands (`onWeek`) and the run ends `paused`. The person's played games (`extra.seasonPlayed`) and draft room
    * picks (`extra.seasonDraft`) are used whether or not a run has a stop.
@@ -180,7 +187,7 @@ export function simSeasons(state: FranchiseState, seasons: number, onProgress: (
           const from = cur, at = n;
           const learned = await learnRules(from, cfg, (l) => onProgress({ season: at + 1, seasons, year: from.clock.year, stage: 'season', week: 0, weeks: cfg.calendar.regularSeasonWeeks, share: at / seasons, secondsLeft: null, learning: l }), () => stopped);
           if (stopped) return { seasons: finished, stopped: true };
-          if (learned !== from) { cur = learned; if (o.onWeek) await o.onWeek(cur); }
+          if (learned !== from) { cur = learned; if (o.onLearned) await o.onLearned(cur); }
         }
         if (n === 0) cur = carryYear(cur);
         const base = withCheckpoint(cur, null), w = yearWorld(cur), year = w.franchise.clock.year;

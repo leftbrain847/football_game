@@ -82,7 +82,11 @@ const EXPECTED = {
   // docs/decisions/switch_on_2.md): the end of a half, checks at the line, weather and stamina in league games, one
   // worth in every roster decision (the defenders' ball play and the kick returns stay off). Ablation = the four defaults off
   // returns the previous pins (games 253f1b85…, long b978859c…); plays and inputs did not move.
-  games: '7098cc9cfe9b4ff28bbbab43d39dd569',
+  // games, long (and PLAY_LOG.engineVersion's second half): switch on, third pass (J, 2026-12-26;
+  // docs/decisions/switch_on_3.md): the one expected-points table (carriers by expected points, the defenders' ball play
+  // and the kick returns stay off). Ablation = the default off returns the previous pins (games 7098cc9c…, long
+  // 55d584d2…); plays and inputs did not move.
+  games: 'd1ba9c979c9d9fce9556acdb1aab3a62',
   // long: fourth down by win probability (above), on top of body collisions on top of run precision and the offseason's quick cut. Before: bodies in space (above, 2026-12-06). Before: adaptive staffs change depth charts in season (src/league/usage/inseason.ts: after each week, from the film,
   // promotions and moves across positions held stricter than the offseason's, the season carries the charts, the
   // history, ledger and careers keep the changes); plays, inputs and games unchanged (no league season in them), so
@@ -95,7 +99,9 @@ const EXPECTED = {
   // five defaults off returns the previous pins.
   // long: switch everything on, second pass (J, 2026-12-27, see games above). Ablation = the four defaults off returns the
   // previous pin.
-  long: '55d584d230e15b82ac3ba98cf78d1217',
+  // long: switch on, third pass (the one expected-points table; J, 2026-12-26, see games above). Ablation = the default
+  // off returns the previous pin.
+  long: '2076100ae4cdbe9a848c0f44824acf01',
 };
 
 /** A 128-bit hash (four 32-bit multiply-xorshift lanes) over strings and float bits: plain code, no node APIs. */

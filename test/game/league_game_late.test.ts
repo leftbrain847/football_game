@@ -15,7 +15,10 @@ import { checksGame } from '../league/checks_measure';
 vi.setConfig({ testTimeout: 600_000 });
 
 describe('a league game on the screen with the end of a half and the checks on', () => {
-  const { ctx, jobs } = leagueJobs(true, 2);
+  // Three rounds of the week (12 games; two rounds until the one expected-points table went on, 2026-12-27,
+  // docs/decisions/switch_on_3.md): the field goal before fourth down by the seat's own staff is rare, and on the
+  // league's table the first eight games have none from either seat; the next four have two (games 9 and 10).
+  const { ctx, jobs } = leagueJobs(true, 3);
   const game = checksGame(true, true, 300);
   const start = (i: number): GameRun => startJob({ ...ctx, game, log: true }, jobs[i]!);
 
@@ -165,7 +168,9 @@ describe('a league game on the screen with the end of a half and the checks on',
   });
 
   it('a snap you line up to play is untouched: its override is in your name, and it is the snap the league lines up with nothing done for your side', () => {
-    const lg = new LeagueGame(start(0), ['YOU', 'THM'], 0), own = start(0);
+    // Game 5 (game 0 until the one expected-points table went on): on the league's table your offense has exactly 40
+    // snaps in game 0 and this asks for more than 40; game 5 is the one fixture game with more (41).
+    const lg = new LeagueGame(start(5), ['YOU', 'THM'], 0), own = start(5);
     let snaps = 0;
     for (let n = 0; n < 2000 && !lg.done; n++) {
       const l = lg.lineUp({});

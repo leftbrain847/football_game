@@ -12,7 +12,9 @@ import { resumeYear, startYear, type YearJob } from '../../league/runner';
 import { startJob, type GameContext, type GameJob } from '../../league/season';
 import { carryYear, usableCheckpoint, yearWorld } from '../../league/store/rewind';
 import { leagueOf } from '../../league/saved';
-import { DEFAULT_GAME_CONFIG, deepMerge, type DeepPartial, type GameConfig } from '../../../engine/src';
+import { DEFAULT_GAME_CONFIG, deepMerge, resolveConfig, type DeepPartial, type GameConfig } from '../../../engine/src';
+import { DEFAULT_ONE_EP, epRulesKey, epTable, leagueEpaConfig, tableLayer } from '../../league/adapt/ep_table';
+import { seasonEp } from '../../league/ep_bootstrap';
 import type { FranchiseState, TeamId } from '../../franchise/types';
 
 /**
@@ -42,12 +44,22 @@ export function seasonRun(state: FranchiseState, job: GameJob, cfg: LeagueSimCon
 
 /**
  * The engine config a job is played under, as `startYear` + `startJob` build it (the sim's engine settings, the
- * league's rules, the job's own: a playoff game's overtime), without building the year: cheap.
+ * league's rules, the job's own: a playoff game's overtime, and the league's expected-points table as its file holds
+ * it), without building the year: cheap.
  */
 export function jobBase(state: FranchiseState, job: Pick<GameJob, 'engine'>, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG): GameConfig {
   // `worldOf`: the saved league's rules, or a new world's (none).
-  const engine = deepMerge(cfg.game.engine as GameConfig, (leagueOf(state)?.rules ?? {}) as GameConfig) as DeepPartial<GameConfig>;
-  return deepMerge(deepMerge(DEFAULT_GAME_CONFIG, engine), job.engine ?? {});
+  const league = leagueOf(state), engine = deepMerge(cfg.game.engine as GameConfig, (league?.rules ?? {}) as GameConfig) as DeepPartial<GameConfig>;
+  const ruled = deepMerge(deepMerge(DEFAULT_GAME_CONFIG, engine), job.engine ?? {});
+  // One expected-points table (src/league/adapt/ep_table.ts): the run is played on the league's table, so this is too.
+  // Read only: the league's film of this game and the start its file holds for this year (`LeagueWorld.ep`; the screen
+  // learns the rules and saves them before it opens a game, src/client/league/learn_first.ts). A file that holds no
+  // start where the run would work one out gets its film alone (none: the engine's table at the rules' scoring).
+  const one = cfg.game.oneEp ?? DEFAULT_ONE_EP;
+  if (!one.enabled) return ruled;
+  const key = epRulesKey(engine), kept = league?.ep, start = kept && kept.year === state.clock.year && kept.key === key ? kept : undefined;
+  const r = resolveConfig(ruled), layer = tableLayer(epTable(league?.adapt ? seasonEp(league.adapt, start, key) : {}, r, leagueEpaConfig(r), one), r, one);
+  return layer ? deepMerge(ruled, layer) : ruled;
 }
 
 /**

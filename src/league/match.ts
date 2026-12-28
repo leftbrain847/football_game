@@ -92,7 +92,7 @@ import { audiblesOf, DEFAULT_AUDIBLE_CONFIG, type Audible } from './adapt/audibl
 import { viewOfProgram } from './adapt/legality/view';
 import { callKeyOf, inventorOf, kickCheck, kickFlags, LogWriter, stateCheck, outcomeCode, PLAY_KINDS, PLAY_LOG, PROGRAM_ORIGINS, SLOTS, type PlayColumn, type PlayKind, type Warehouse } from './playlog';
 import { DEFAULT_EPA_CONFIG, epAt, epKey, rulePoints, situationOf, snapEpa, type EpModel } from './adapt/epa';
-import { DEFAULT_ONE_EP, epRulesKey, epTable, leagueEpaConfig, passerCutoffs, tableReader } from './adapt/ep_table';
+import { DEFAULT_ONE_EP, epRulesKey, epTable, leagueEpaConfig, tableLayer, tableReader } from './adapt/ep_table';
 import { emptyUsage, mergeUsage, recordSnap, type SideUse, type UsageTape } from './usage/record';
 
 /** What a league game leaves behind: the score (home, away), the box, and a few counts for the history. */
@@ -722,7 +722,7 @@ function programCall(staff: TeamStaff, id: string, seed: number): { entry: BookE
 export function startGame(state: FranchiseState, home: TeamId, away: TeamId, seed: number, o: PlayGameOptions = {}): GameRun {
   const cfgSim = o.config ?? DEFAULT_LEAGUE_SIM_CONFIG.game;
   const ruled = deepMerge(deepMerge(DEFAULT_GAME_CONFIG, cfgSim.engine), o.engine ?? {});
-  // One expected-points source (./adapt/ep_table.ts, off by default): the league's fitted model, read under this game's
+  // One expected-points source (./adapt/ep_table.ts, on by default): the league's fitted model, read under this game's
   // rules, is the engine's table for every snap of the game (one more engine override, logged with the others so a row
   // replays from the log alone) and what every league-side reader below reads (`ecfg`). Off: `base` is `ruled` itself.
   const one = cfgSim.oneEp ?? DEFAULT_ONE_EP, oneEp = one.enabled, ruledCfg = oneEp ? resolveConfig(ruled) : null;
@@ -730,7 +730,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
   const ecfg = ruledCfg && table ? tableReader(leagueEpaConfig(ruledCfg), table) : DEFAULT_EPA_CONFIG;
   // The passer's cut-offs go with the table (they are points on the engine table's scale): same layer, same log entry.
   // No film under standard scoring: the table is the engine's own, so there is nothing to hand over or log.
-  const epLayer: DeepPartial<GameConfig> | null = table && ruledCfg && table !== ruledCfg.qb.epa ? deepMerge(one.cutoffs ? passerCutoffs(table, ruledCfg.qb.epa, ruledCfg) : {}, { qb: { epa: table } }) : null;
+  const epLayer: DeepPartial<GameConfig> | null = table && ruledCfg ? tableLayer(table, ruledCfg, one) : null;
   const base = epLayer ? deepMerge(ruled, epLayer) : ruled;
   const cfg = resolveConfig(base);
   const given = o.lineups ?? matchLineups(state, home, away);
