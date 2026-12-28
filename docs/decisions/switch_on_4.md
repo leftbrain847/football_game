@@ -39,22 +39,22 @@ Still not football: an adaptive league scores 47 a game, and sacks are 8 to 9 (f
 
 | Pin | Old | New |
 | --- | --- | --- |
-| fingerprint `plays` | `d76b168ae3a843df052c71f8a034132d` | `46f53d52d0bef57718cbe3bf4f8a5572` |
+| fingerprint `plays` | `d76b168ae3a843df052c71f8a034132d` | `de2d89b6a9f5c25c14878585a0914c59` |
 | fingerprint `inputs` | `ac0c8abedc8576366fbbcb60b774be6e` | `d869f0730337d3bd11cf0b194aa4c218` |
-| fingerprint `games` | `d1ba9c979c9d9fce9556acdb1aab3a62` | `f2008a9db00c822a26bae12b7f42a528` |
-| fingerprint `long` | `2076100ae4cdbe9a848c0f44824acf01` | `f0bf34e9389758235d45e60ea1c84bd2` |
-| `PLAY_LOG.engineVersion` | `d76b168a-d1ba9c97` | `46f53d52-f2008a9d` |
-| stepper `standard 1` | `c50359002b8abae1:8104`, log `2847b7948e935fcd:32397` | `a697ecf6edd53738:8573`, log `ea6c776692a84919:32166` |
-| stepper `standard 2` | `eeb8e5df6bbda234:11200`, log `429fd48ed0b43522:37761` | `dc4f66d3736e7d52:8781`, log `5e984fd477200c2f:32067` |
-| stepper `standard 3` | `cdc4a6e15d9864b5:10944`, log `9f7dff5bf62f35e8:37281` | `a5d5ddaec582a7f6:9151`, log `911155ddcf56a125:31946` |
-| stepper `standard full length` | `6f7f8328e500f62c:16266`, log `dcee154c85536007:84542` | `aa0e06d07a179bc0:17001`, log `6cd1b53a166e3c32:85520` |
-| stepper `standard overtime` | `2c6a53b3ba7210d0:10839`, log `bfc90fc1d8f40a7a:38797` | `b31011e67960fc22:13102`, log `430951a4d062f63f:42064` |
-| stepper `standard xfl + house rule` | `96d7d413a07aa0eb:10378`, log `c79b6c3f2e0981d5:38051` | `9b13c91845cb772d:12206`, log `3f14ee00b581d1df:41030` |
-| stepper `adaptive 0` | `b2131b6d26a8f214:13673`, log `00d985c54d896f9e:42082` | `f95c094140da9649:13897`, log `8a6a680096e198dd:43789` |
-| stepper `adaptive 1` | `5528127bae3fc01f:15155`, log `e8f8f72eec151139:44768` | `7aa845ba7e176d0c:12955`, log `c599a995947304b5:42142` |
-| stepper `adaptive 2` | `ed424c4f04b861e7:13241`, log `9d88f19d43a23c35:40697` | `a48cbfb33df83fa6:15307`, log `7991ee02ba361b4d:45155` |
-| stepper `adaptive 3` | `a791617ebe52ecd9:14467`, log `befc0b411324e848:43786` | `e06e32eb3cfe0758:13180`, log `7fc9a1fe7711b56e:41022` |
-| stepper `adaptive injuries + rotation` | `79f5a8559e308dfd:20569`, log `9c6b9856b431e421:64975` | `1c425eddde2e1000:19632`, log `e9b9a5512eda0865:53714` |
+| fingerprint `games` | `d1ba9c979c9d9fce9556acdb1aab3a62` | `5d516c892dbeb4c58213cd4624368a73` |
+| fingerprint `long` | `2076100ae4cdbe9a848c0f44824acf01` | `b5b04c1088771a782f31bd7725499270` |
+| `PLAY_LOG.engineVersion` | `d76b168a-d1ba9c97` | `de2d89b6-5d516c89` |
+| stepper `standard 1` | `c50359002b8abae1:8104`, log `2847b7948e935fcd:32397` | `deceb33a81459213:8546`, log `c2436d1c9226e6e3:32229` |
+| stepper `standard 2` | `eeb8e5df6bbda234:11200`, log `429fd48ed0b43522:37761` | `dc4f66d3736e7d52:8781`, log `c5c301168a93fcde:32067` |
+| stepper `standard 3` | `cdc4a6e15d9864b5:10944`, log `9f7dff5bf62f35e8:37281` | `a5d5ddaec582a7f6:9151`, log `2dc46c04768f8b1f:31948` |
+| stepper `standard full length` | `6f7f8328e500f62c:16266`, log `dcee154c85536007:84542` | `ae65b36fc20a8727:16785`, log `9cac6f75d5326fa3:84849` |
+| stepper `standard overtime` | `2c6a53b3ba7210d0:10839`, log `bfc90fc1d8f40a7a:38797` | `72f5e99cdbfda589:12354`, log `9e5d5800f4986388:39481` |
+| stepper `standard xfl + house rule` | `96d7d413a07aa0eb:10378`, log `c79b6c3f2e0981d5:38051` | `dfce9052986b46ef:12226`, log `f45b1e2cba16dcb4:41030` |
+| stepper `adaptive 0` | `b2131b6d26a8f214:13673`, log `00d985c54d896f9e:42082` | `1bdc89c3ec96b925:12115`, log `c35102698a3a1193:37746` |
+| stepper `adaptive 1` | `5528127bae3fc01f:15155`, log `e8f8f72eec151139:44768` | `1493b65464adc55a:16865`, log `eba9d9ce68c5dd4d:50305` |
+| stepper `adaptive 2` | `ed424c4f04b861e7:13241`, log `9d88f19d43a23c35:40697` | `52a5b0bf2928cc80:11827`, log `a99f0c88df107a0a:38019` |
+| stepper `adaptive 3` | `a791617ebe52ecd9:14467`, log `befc0b411324e848:43786` | `c086c9b0c5a5bcc0:13173`, log `41fa364ae1329bfb:40195` |
+| stepper `adaptive injuries + rotation` | `79f5a8559e308dfd:20569`, log `9c6b9856b431e421:64975` | `0db94dbdbd16cc1b:19492`, log `ff07987bfb694cb2:53189` |
 | `your_staff_watch` Sim drive | `2762:441b737e85a36` | `1736:120ffb44d0957d` |
 
 All are results: every one of them is football played differently, which is the point. **Ablation:** the four defaults back, under the previous stamp, returns every old value (fingerprints 4 of 4, stepper 16 tests of 16, the Sim drive). `inputs` moves because its snaps have a person carrying. The overtime fixture then took a new seed (7, was 2): its game no longer went to overtime.
@@ -67,6 +67,10 @@ All are results: every one of them is football played differently, which is the 
 - **Seasons played before this cannot be played again from their snapshot** (recalling an old play that has to be re-simmed, or starting a new file from an old season's start), and old plays do not replay: the engine that played them is gone (`checkEngine`). The same was true at the last two switch-ons. A snapshot now says how the engine's switches stood (`engineDefaults`: `contact`, `moveEv`, `bodies` beside `duAi`; absent means off), so a season under today's stamp is always played as it was taken.
 - An adaptive league relearns its expected-points table the first time it is opened ("Learning the new rules", up to 24 practice games), though no rule changed: its old film is from another engine.
 - Known, older than this change, found by the review: a standard (not adaptive) league stopped in the middle of the playoffs replays the games already played after any engine change. No way to make such a league was found in the app.
+
+## Found on the way, fixed at the cause
+
+Bodies overlapped six times as often with the contact physics (25 ticks in 20,202 over 0.1 yard, 4 in 20,647 before): a juke's hop is applied after the bodies are kept apart, so for a tick he stood in the man he landed on. They are kept apart again after the hop (`sim/step.ts`, only with `moves.contact`): 1 tick in 20,534, 0.11 yard at the worst. The old check passes with its limit unchanged.
 
 ## Said plainly
 
