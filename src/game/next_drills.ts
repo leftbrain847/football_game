@@ -84,6 +84,8 @@ export const NEXT_DRILLS: readonly NextDrill[] = [
         defense: { speedMultiplier: 0.9, pursuitRangeYds: 8 },
         yac: { maxMs: 12000 },
         // Every tackle only clips him, and it throws him so far across that running straight on won't save him: the arrow will.
+        // (At contact a man dead ahead has all of him and never clips: this lesson is staged on the plain tackle.)
+        moves: { contact: { enabled: false } },
         next: { bc: { enabled: true, stumble: { glance: 100, glanceFromReach: 0, leanAcross: 4, graceMs: 4000 } } },
       },
       onlyDot: null,

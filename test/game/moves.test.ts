@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createPlay, DEFAULT_GAME_CONFIG, deepMerge, resolveConfig, step, type PlayState, type Stone } from '../../engine/src';
+import { createPlay, DEFAULT_GAME_CONFIG, deepMerge, hopShare, resolveConfig, step, threatOf, timingShare, type PlayState, type Stone } from '../../engine/src';
 import { bodyPose, classifyGesture, cuesFor, DEFAULT_MOVE_CONTROLS, DEFAULT_SOUND, jukeSide, moveCue, moveFlair, moveInput, moveShown, pathTurn, type Sample } from '../../src/game';
 
 const G = DEFAULT_MOVE_CONTROLS.gestures;
@@ -111,6 +111,24 @@ describe('carrier moves on the screen', () => {
     expect(near?.defenderId).toBe('d8');
     expect(near?.share).toBe(1);
     expect(moveCue(carry(8), cfg)).toBeNull();
+  });
+
+  it('with the contact physics on, the cue knows a juke needs its hop: a man nearly on him is on time for a spin and late for a juke', () => {
+    const on = resolveConfig(deepMerge(DEFAULT_GAME_CONFIG, { yac: { carrier: { control: 'player' } }, moves: { contact: { enabled: true } } }));
+    const off = resolveConfig(deepMerge(DEFAULT_GAME_CONFIG, { yac: { carrier: { control: 'player' } }, moves: { contact: { enabled: false } } }));
+    const J = on.moves.moves.juke, close = carry(3), ms = threatOf(close, on)!.contactMs;
+    // Inside the juke's own window, before a whole hop fits.
+    expect(ms).toBeGreaterThan(0);
+    expect(ms).toBeLessThan(J.hopFromMs + J.hopMs);
+    const now = moveCue(close, on)!, was = moveCue(close, off)!;
+    expect(now.moves.juke).toBeCloseTo(timingShare(ms, J.window!) * hopShare(J, ms), 12);
+    expect(now.moves.juke!).toBeLessThan(was.moves.juke!);
+    expect(now.moves.spin).toBe(was.moves.spin);
+    expect(now.share).toBe(Math.max(...Object.values(now.moves)));
+    // Time for the whole hop: as good as ever.
+    const far = carry(5);
+    expect(threatOf(far, on)!.contactMs).toBeGreaterThan(J.hopFromMs + J.hopMs);
+    expect(moveCue(far, on)!.moves.juke).toBe(moveCue(far, off)!.moves.juke);
   });
 
   it('the figure leans into a juke, spins round on a spin, leaves the turf on a hurdle, punches out a stiff-arm', () => {

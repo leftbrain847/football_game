@@ -140,7 +140,8 @@ describe('extreme bodies', () => {
   });
 
   it('are hurdled, or not, by height', () => {
-    const h = (carrier: Body, tackler: Body) => moveChance(on.moves.moves.hurdle, man('RB', carrier), man('S', tackler), { headOn: 1, closingYdsPerS: 5 }, on, 'hurdle');
+    // The man is coming in at him (one standing still is not hurdled at contact).
+    const h = (carrier: Body, tackler: Body) => moveChance(on.moves.moves.hurdle, { ...man('RB', carrier), pos: { x: 26, y: 50 }, vel: { x: 0, y: 7 } }, { ...man('S', tackler), pos: { x: 26, y: 53 }, vel: { x: 0, y: -7 } }, { headOn: 1, closingYdsPerS: 5 }, on, 'hurdle');
     expect(h(MAN, TINY)).toBeGreaterThan(h(MAN, MAN));
     expect(h(MAN, GIANT)).toBeLessThan(h(MAN, MAN));
   });

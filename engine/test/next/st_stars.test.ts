@@ -197,7 +197,8 @@ describe('star players (next gameplay, ST)', () => {
     it('shifty: a move that beats his man leaves him ready sooner', () => {
       const sure = cfgWith({}, { moves: { moves: { juke: { minChance: 1, maxChance: 1, window: { fromMs: 0, toMs: 9e6, slackMs: 0 } } } } } as DeepPartial<GameConfig>);
       const wait = (star?: Stone['star']) => {
-        const s = startMove(carry(sure, { d8: at(26, 52) }, { star }), 'juke', 1, sure);
+        // Far enough off for the hop to be done when they meet.
+        const s = startMove(carry(sure, { d8: at(26, 54) }, { star }), 'juke', 1, sure);
         expect(s.moves!.active!.outcome).toBe('beat');
         return s.moves!.cooldownUntilMs - s.timeMs;
       };

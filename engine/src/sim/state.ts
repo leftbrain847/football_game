@@ -296,7 +296,7 @@ export type SimEvent =
   /** The person's man beat the snap (`next.du`): how soon after it, 0–1. */
   | { type: 'getOff'; defenderId: string; timeMs: number; quality: number }
   /** The carrier made a move (`sim/moves.ts`): whom it was on and how it went, with its timing share (0–1). */
-  | { type: 'move'; carrierId: string; move: MoveKind; dir: -1 | 0 | 1; outcome: MoveOutcome; defenderId: string | null; timing: number; timeMs: number; chain?: number }
+  | { type: 'move'; carrierId: string; move: MoveKind; dir: -1 | 0 | 1; outcome: MoveOutcome; defenderId: string | null; timing: number; timeMs: number; chain?: number; outMs?: number }
   /** Next gameplay (`sim/next/bc_chain.ts`): the carrier changed pace on a tackler in front of him, who froze or didn't. (A `move`'s `chain`: how many moves in a row it makes, past the first.) */
   | { type: 'hesitate'; carrierId: string; defenderId: string; froze: boolean; timeMs: number }
   /** Next gameplay (`sim/next/bc_reach.ts`): the carrier dives with the ball out for the goal line or the line to gain. */

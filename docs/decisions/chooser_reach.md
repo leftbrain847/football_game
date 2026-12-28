@@ -1,5 +1,7 @@
 # The carrier decides on a man who will reach him (2026-12-28)
 
+**Since then ([moves_one_rule](moves_one_rule.md)):** the table is re-measured on corrected move odds and now shown to pay (+0.014 ± 0.003 points a decision on two unseen leagues); the shipped fit was compared with the twelve-cell one on five unseen leagues and stays; the stiff-arm is used. The numbers below are from before.
+
 Follows [move_contact_physics](move_contact_physics.md). Everything here is behind the same engine switch, `moves.contact`, **still off**; off, every game is bit for bit what it was (LONG pins 21 of 21). No number in it is tuned to a count or a test.
 
 Why: with `moves.contact` and `moves.ai.ev` both on, the chooser's table did not predict on a league it never saw (predicted +0.0048 points a decision, measured −0.0023 ± 0.0030), and carriers hurdled 13.9 times a game. The measured cause: with no move, the man the carrier decided on got a tackle try on only 49% of those snaps (84% when contact was under 0.15 s away, 31% over 0.7 s). He was making moves at men who would never have reached him.

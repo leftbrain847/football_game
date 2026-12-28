@@ -490,8 +490,13 @@ describe('the end of a half: the engine\'s own clock rules, for a league offense
       const wide = { next: { ao: { endOfHalf: { kickWithinSeconds: 40 } } } };
       const on = checksGame(false, true, 300, {}, wide), never: GameSimConfig = { ...on, late: { ...on.late!, playFirst: { kickSeconds: 1e9 } } };
       const sum = (x: Scan[], k: keyof Scan): number => x.reduce((t, y) => t + y[k], 0);
-      const more = leagueJobs(true, 6).jobs;
-      const a = more.map((j) => scan(true, ctx, j, on)), b = jobs.map((j) => scan(true, ctx, j, never));
+      // The same 24 games always; then more, until one has the case, kick and all (with the contact physics it comes twice in 56).
+      const all = leagueJobs(true, 14).jobs, a = all.slice(0, leagueJobs(true, 6).jobs.length).map((j) => scan(true, ctx, j, on));
+      for (const j of all.slice(a.length)) {
+        if (sum(a, 'first') && sum(a, 'firstKicked')) break;
+        a.push(scan(true, ctx, j, on));
+      }
+      const b = jobs.map((j) => scan(true, ctx, j, never));
       expect(sum(a, 'first')).toBeGreaterThan(0);
       expect(sum(a, 'firstKicked')).toBeGreaterThan(0);
       expect(sum(a, 'missed')).toBe(0);

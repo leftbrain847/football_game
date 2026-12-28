@@ -11,7 +11,7 @@ import type { ActiveMove, CarrierMoves, MoveOutcome, PlayState, SimEvent, Stone 
 import { diskOf } from './state';
 import type { SteerCommand } from './steering';
 import { engagementOf, lineActive } from './trenches';
-import { carrierDown, tackleChance, tackleReach } from './yac';
+import { carrierDown, tackleHolds, tackleReach } from './yac';
 import { canChain, chainOdds, chainSpec, holdMove, noteMove } from './next/bc_chain';
 import { reachFumble, reachOf, reachReady, startReach } from './next/bc_reach';
 import { stumbleFumbleFactor, stumbleOf, stumbleTackleFactor } from './next/bc_stumble';
@@ -138,6 +138,15 @@ export function beatenMs(spec: Pick<MoveSpec, 'shoveYds' | 'beatMs'>, tackler: S
   return Math.max(config.yac.tackle.missStunMs, stop);
 }
 
+/**
+ * What the angle adds to a move (`moves.contact`), with its own weight (`headOn`). A move made on a man square in front
+ * (weight above 0) gains by how square he is. One made on a man coming from the side (below 0: the stiff-arm) gains by
+ * how far he is off square, and nothing on a man dead ahead, who is inside the arm. Off, that weight is a penalty
+ * square on and nothing from the side: a move that started from its own fixed 0.45 could carry it, but from how
+ * often this man misses anyway it left the stiff-arm worse than no move at every angle, whoever the two men were.
+ */
+export const angleTerm = (weight: number, headOn: number): number => (weight >= 0 ? weight * headOn : -weight * (1 - Math.max(0, headOn)));
+
 /** The chance a move beats a tackler, before timing and stamina: ratings, the angle and the closing speed, clamped. */
 export function moveChance(spec: MoveSpec, carrier: Stone, tackler: Stone, threat: Pick<Threat, 'headOn' | 'closingYdsPerS'>, config: ResolvedConfig, kind?: MoveKind): number {
   const r = config.ratings;
@@ -146,11 +155,11 @@ export function moveChance(spec: MoveSpec, carrier: Stone, tackler: Stone, threa
   let p: number;
   if (C.enabled && kind) {
     // `moves.contact`: a move is his try at making this man miss, so it starts from how often this man misses him anyway
-    // (the tackle's own contest between the two, `tackleChance`), not from the move's own fixed `base`. Each man's speed
+    // (every way his tackle on this carrier fails, `tackleHolds`), not from the move's own fixed `base`. Each man's speed
     // at the other counts: a collision is won by the carrier's and lost by the tackler's; a man got around at speed
     // could not change direction.
     const his = into(tackler, carrier, config);
-    p = 1 - tackleChance(tackler, carrier, config) + spec.headOn * threat.headOn + B.momentum * (hits ? into(carrier, tackler, config) - his : his);
+    p = 1 - tackleHolds(tackler, carrier, config) + angleTerm(spec.headOn, threat.headOn) + B.momentum * (hits ? into(carrier, tackler, config) - his : his);
     if (hits) p += B[kind] * weightEdgeUnits(carrier, tackler, config);
   } else {
     p = spec.base + spec.headOn * threat.headOn + spec.perClosingYdsPerS * Math.max(0, threat.closingYdsPerS);
@@ -268,7 +277,7 @@ export function startMove(state: PlayState, kind: MoveKind, dir: -1 | 1 | undefi
   let disks = state.disks;
   let exposed = prior.exposed;
   const contactOn = config.moves.contact.enabled;
-  let outMs: number | null = null;
+  let outMs: number | null = null, backMs: number | null = null;
   if (spec.window) {
     const threat = threatOf(state, config);
     const tackler = threat && diskOf(state.disks, threat.defenderId);
@@ -285,7 +294,11 @@ export function startMove(state: PlayState, kind: MoveKind, dir: -1 | 1 | undefi
     // Beaten: out of it from now; the shove waits for the hit (`moveTick`). With `moves.contact` his time out is
     // counted from the hit too (`beatenTick`); from now until then he is stunned as well, so he cannot make the tackle.
     if (outcome === 'beat' && tackler) {
-      if (contactOn) outMs = beatenMs(spec, tackler, config) * missStun(tackler, config);
+      if (contactOn) {
+        outMs = beatenMs(spec, tackler, config) * missStun(tackler, config);
+        // From the move: until the two meet (or the move ends, if they don't), then his time out.
+        backMs = Math.min(threat?.contactMs ?? spec.durationMs, spec.durationMs) + outMs;
+      }
       const until = contactOn ? now + spec.durationMs + config.yac.tackle.missStunMs : now + spec.beatMs * missStun(tackler, config);
       disks = disks.map((d) => (d.id === tackler.id ? { ...d, stunUntilMs: until } : d));
     }
@@ -296,7 +309,7 @@ export function startMove(state: PlayState, kind: MoveKind, dir: -1 | 1 | undefi
   const hop = spec.hopYds > 0 && side !== 0 ? { hop: { yds: spec.hopYds * fresh, done: 0 } } : {};
   const active: ActiveMove = { kind, dir: side, outcome, defenderId, startMs: now, untilMs: now + spec.durationMs, axis, ...(outcome === 'beat' && spec.shoveYds > 0 ? { shove: true as const } : {}), ...(outMs !== null ? { beaten: outMs } : {}), ...hop };
   const moves: CarrierMoves = { carrierId: carrier.id, stamina: Math.max(0, stamina - spec.cost), staminaMs: now, cooldownUntilMs: now + shiftyCooldown(state, carrier, outcome === 'beat' ? defenderId : null, spec, config), active, exposed };
-  const moveEvent: SimEvent = { type: 'move', carrierId: carrier.id, move: kind, dir: side, outcome, defenderId, timing, timeMs: now };
+  const moveEvent: SimEvent = { type: 'move', carrierId: carrier.id, move: kind, dir: side, outcome, defenderId, timing, timeMs: now, ...(backMs !== null ? { outMs: backMs } : {}) };
   // A beaten tackler is a broken tackle too (once per defender per tick; no RNG).
   const beaten = outcome === 'beat' ? defenderId : null;
   const broke = beaten !== null && !state.events.some((e) => e.type === 'brokenTackle' && e.defenderId === beaten && e.timeMs === now);

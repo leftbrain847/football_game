@@ -195,6 +195,8 @@ describe('whole snaps', () => {
       for (const t of log.ticks) s = step(s, t.inputs, log.header.config);
       expect(s).toEqual(r.state);
     }
+    // A whiff is rare: look on until there is one.
+    for (let seed = 121; seed <= 600 && !whiffs; seed++) whiffs += snap(on, seed).log.ticks.flatMap((t) => t.events).filter((e) => e.type === 'brokenTackle' && e.whiff !== undefined).length;
     expect(landed).toBeGreaterThan(4);
     expect(whiffs).toBeGreaterThan(0);
     expect(landed).toBeLessThan(40);

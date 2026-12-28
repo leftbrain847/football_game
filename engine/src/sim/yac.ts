@@ -13,7 +13,7 @@ import { engagementDiff, engagementOf, lineActive } from './trenches';
 import type { Engagement } from './state';
 import { heldManHas, moveFumbleFactor, moveTackleFactor } from './moves';
 import { reachArm } from './next/bc_reach';
-import { glances } from './next/bc_stumble';
+import { glanceChance, glances } from './next/bc_stumble';
 import { slideSafe } from './next/mq_legs';
 import { pilePush } from './next/mq_runs';
 import { hammered, missStun, runsThrough } from './next/st_stars';
@@ -180,6 +180,25 @@ export function approachFactor(tackler: Stone, carrier: Stone, config: ResolvedC
   if (speed < config.sim.restSpeedEpsilon || gap === 0) return 1;
   const behind = Math.max(0, -(carrier.vel.x * ox + carrier.vel.y * oy) / (speed * gap));
   return 1 - (1 - config.yac.tackle.fromBehindFactor) * behind * (config.moves.contact.enabled ? pullingAway(tackler, carrier) : 1);
+}
+
+/**
+ * How often this man's try holds this carrier, all of it (`moves.contact`): the roll (`tackleChance`) by how he comes at
+ * him (`approachFactor`), over the tackles he'd call (a wrap, a big hit, a dive: his own odds, each with its own
+ * chance), less the ones that would only clip him where his run takes him (`glanceChance`). `yacTick`'s own arithmetic
+ * with no roll; what a carrier's move starts from (`moves.ts` `moveChance`). Left out, each a rule about one snap: a
+ * power back running through the first man, a hold torn out of, a blocker in the way; and what only a carrier a person drives gets (`tackleAngle`), so his move and the
+ * computer's start from the same odds.
+ */
+export function tackleHolds(tackler: Stone, carrier: Stone, config: ResolvedConfig): number {
+  const base = tackleChance(tackler, carrier, config) * approachFactor(tackler, carrier, config);
+  const TS = config.yac.tackleStyle, TK = config.next.tk, power = TK.enabled ? hitPower(tackler, carrier, config) : 0;
+  const factor = (style: TackleStyle): number =>
+    style === 'dive' ? TS.dive.chanceFactor : style !== 'hit' ? 1 : !TK.enabled ? TS.hit.chanceFactor : styleAtContact('hit', power, config) === 'wrap' ? 1 : hitChanceFactor(tackler, carrier, config);
+  const called = TS.enabled ? tackleStyleOdds(config) : [1];
+  const odds = TS.enabled && TK.enabled ? hitLeanedOdds(called, power, config) : called;
+  const holds = odds.reduce((sum, o, i) => sum + o * Math.min(1, base * factor(DECISIONS.tackle[i]!)), 0);
+  return holds * (1 - Math.min(1, glanceChance(carrier, tackler, passYds(tackler, carrier) / tackleReach(config, carrier, tackler), config, pullingAway(tackler, carrier))));
 }
 
 /**

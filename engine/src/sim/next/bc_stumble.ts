@@ -90,9 +90,16 @@ export function glances(state: PlayState, carrier: Stone, tackler: Stone, share:
   const N = config.next.bc, C = N.stumble;
   // A man already stumbling is caught by any hand on him.
   if (!N.enabled || share <= C.glanceFromReach || stumbleOf(state, carrier.id) || state.reach?.carrierId === carrier.id) return false;
+  return mix(state, tackler.id, 7) < glanceChance(carrier, tackler, share, config, behind);
+}
+
+/** How often a tackle that would hold only clips him instead (`glances`' chance, no draw); `share` and `behind` as there. */
+export function glanceChance(carrier: Stone, tackler: Stone, share: number, config: ResolvedConfig, behind = 1): number {
+  const N = config.next.bc, C = N.stumble;
+  if (!N.enabled || share <= C.glanceFromReach) return 0;
   let p = C.glance + C.glanceBehind * behindShare(carrier, tackler) * behind;
   for (const [k, w] of Object.entries(C.glanceRatings) as [keyof typeof C.glanceRatings, number][]) p += w * ratingDelta(carrier, k, config.ratings);
-  return mix(state, tackler.id, 7) < p * clamp01((share - C.glanceFromReach) / (1 - C.glanceFromReach));
+  return p * clamp01((share - C.glanceFromReach) / (1 - C.glanceFromReach));
 }
 
 /**

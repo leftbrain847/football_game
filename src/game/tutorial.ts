@@ -232,7 +232,8 @@ export const DEFAULT_TUTORIAL: TutorialConfig = {
         formation: { offenseCount: 2, receiverRoles: ['RB'], defenseCount: 4, defenseBands: [15, 35, 55, 75].map((depthYds) => ({ depthYds, weight: 1 })) },
         defense: { speedMultiplier: 0.9, pursuitRangeYds: 8 },
         yac: { maxMs: 30000 },
-        moves: { stamina: { regenPerS: 10 }, moves: { juke: SURE_MOVE, spin: SURE_MOVE, truck: SURE_MOVE, stiffArm: SURE_MOVE, hurdle: SURE_MOVE } },
+        // (At contact a juke pressed with no time for its hop fails: here every press works, so the lesson keeps the plain moves.)
+        moves: { contact: { enabled: false }, stamina: { regenPerS: 10 }, moves: { juke: SURE_MOVE, spin: SURE_MOVE, truck: SURE_MOVE, stiffArm: SURE_MOVE, hurdle: SURE_MOVE } },
         // With Ball carrier on (lessons follow your switch) a sure move stays sure: the same one again, or one flowed
         // into, wins as often as the first, and a truck or stiff-arm that won doesn't trip him. `drillOwn` puts this over the feature's layer.
         next: { bc: { chain: SURE_CHAIN, stumble: { afterMove: { truck: 0, stiffArm: 0 } } } },

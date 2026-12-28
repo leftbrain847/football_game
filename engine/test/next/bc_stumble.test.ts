@@ -72,7 +72,7 @@ describe('stumble and recover (next gameplay, BC)', () => {
     const off = { ...cfgWith({}, false, 'auto') }, on = { ...cfgWith({}, true, 'auto') };
     for (const c of [off, on]) c.moves = { ...c.moves, ai: { ...c.moves.ai, enabled: false } };
     let same = 0, stumbled = 0;
-    for (let seed = 1; seed <= 60; seed++) {
+    for (let seed = 1; seed <= 200; seed++) {
       const b = carry(on, seed);
       if (b.stumbles.length) stumbled++;
       else { expect(b.log).toEqual(carry(off, seed).log); same++; }
@@ -185,8 +185,9 @@ describe('stumble and recover (next gameplay, BC)', () => {
   it('a plain miss can start one, and a tackle that glances always does', () => {
     // A tackler on him whose tackles never hold (`maxChance` 0): only misses.
     const missing = (chance: number) => fullConfig({ next: { bc: { enabled: true, stumble: { glance: 0, glanceBehind: 0, minChance: chance, maxChance: chance } } }, yac: { carrier: { control: 'player' }, tackle: { minChance: 0, maxChance: 0 } } });
-    const ahead = { x: 26.1, y: disk(open(cfgWith()), CARRIER).pos.y + 1.4 };
-    const at = (cfg: ResolvedConfig) => step(open(cfg, { stunUntilMs: null, pos: ahead }), steer({ x: 0, y: 1 }), cfg);
+    // Off his shoulder, so the carrier's run takes him by at arm's length (a man dead ahead has all of him).
+    const beside = { x: 27.2, y: disk(open(cfgWith()), CARRIER).pos.y + 0.8 };
+    const at = (cfg: ResolvedConfig) => step(open(cfg, { stunUntilMs: null, pos: beside }), steer({ x: 0, y: 1 }), cfg);
     expect(at(missing(1)).events.map((e) => e.type)).toEqual(expect.arrayContaining(['brokenTackle', 'stumble']));
     expect(at(missing(0)).events.map((e) => e.type)).not.toContain('stumble');
     // One whose tackles always hold: glancing, he stumbles instead of going down, even with misses set to never trip him.

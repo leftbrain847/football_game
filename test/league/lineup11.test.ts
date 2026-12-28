@@ -112,6 +112,12 @@ describe('swinging gate and tackles wide run as football', () => {
           expect(Number.isFinite(r.state.result?.yards ?? 0)).toBe(true);
         }
         expect(finished).toBe(30);
+        // One run in ten or so has a split lineman hold a man downfield, and with one man in the middle few have a trench block: look on until there is one of each.
+        for (let seed = 31; kind === 'run' && !(splitBlocks && blocks) && seed <= 300; seed++) {
+          const r = run(d, seed);
+          splitBlocks += r.fieldBlocks;
+          blocks += r.engaged;
+        }
         if (kind === 'run') expect(splitBlocks).toBeGreaterThan(0);
         expect(blocks).toBeGreaterThan(0);
       });

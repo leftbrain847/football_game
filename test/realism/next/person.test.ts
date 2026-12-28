@@ -85,7 +85,8 @@ describe('the scripted people the balance reports are made of', () => {
 
   it('a snap is worth what it did: scores and takeaways have the right sign', () => {
     const cfg = resolveConfig(base);
-    const { g, end } = playSnap(RUN, 0, SEED);
+    // A run that was stopped, so its yards are ours to state.
+    const { g, end } = Array.from({ length: 20 }, (_, i) => i).map((i) => playSnap(RUN, i, SEED)).find((x) => x.end.result?.outcome !== 'touchdown')!;
     const at = (yards: number, more: object): { epa: number; outcome: string } => {
       const before: SeriesState = { ...g.series, drive: { ...g.series.drive, down: 1, distance: 10, yardsToGoal: 50 } };
       return epaOf(before, { ...end, result: { ...end.result!, yards, ...more } } as PlayState, cfg);

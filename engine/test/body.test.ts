@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { callDefense, createPlay, DEFAULT_GAME_CONFIG, defenseLayer, engagementDiff, fallForward, massUnits, momentumUnits, moveChance, resolveConfig, runPlay, tackleChance, type Body, type DiskRole, type Stone } from '../src';
+import { callDefense, createPlay, DEFAULT_GAME_CONFIG, defenseLayer, engagementDiff, fallForward, massUnits, momentumUnits, moveChance, resolveConfig, runPlay, tackleChance, tackleHolds, type Body, type DiskRole, type Stone } from '../src';
 import { SETUP, fullConfig, play } from './helpers';
 
 const cfg = fullConfig();
@@ -42,12 +42,20 @@ describe('body: size and weight in contact', () => {
     expect(fallForward(lb, withBody(rb, 260), cfg)).toBeGreaterThan(fallForward(lb, rb, cfg));
   });
 
-  it('the truck works better for the bigger man; a juke does not care', () => {
+  it('the truck works better for the bigger man; a juke gets nothing from his size but the tackle he is harder to make', () => {
     const lb = of('LB'), rb = of('RB');
     const t = { headOn: 0, closingYdsPerS: 0 };
     const truck = cfg.moves.moves.truck, juke = cfg.moves.moves.juke;
     expect(moveChance(truck, withBody(rb, 260), lb, t, cfg, 'truck')).toBeGreaterThan(moveChance(truck, rb, lb, t, cfg, 'truck'));
-    expect(moveChance(juke, withBody(rb, 260), lb, t, cfg, 'juke')).toBe(moveChance(juke, rb, lb, t, cfg, 'juke'));
+    // The old odds never read the tackle, so a juke's were the same for any size.
+    const plain = fullConfig({ moves: { contact: { enabled: false } } }), contact = fullConfig({ moves: { contact: { enabled: true } } });
+    expect(moveChance(juke, withBody(rb, 260), lb, t, plain, 'juke')).toBe(moveChance(juke, rb, lb, t, plain, 'juke'));
+    // At contact every move starts from how often this man's tackle fails; what the juke adds to that has no size in it.
+    const big = { ...withBody(rb, 260), vel: { x: 0, y: 7 } }, usual = { ...rb, vel: { x: 0, y: 7 } };
+    const odds = (p: number) => Math.log(p / (1 - p));
+    const adds = (d: Stone, kind: 'juke' | 'truck') => odds(moveChance(contact.moves.moves[kind], d, lb, t, contact, kind)) - odds(1 - tackleHolds(lb, d, contact));
+    expect(adds(big, 'juke')).toBeCloseTo(adds(usual, 'juke'), 9);
+    expect(adds(big, 'truck')).toBeGreaterThan(adds(usual, 'truck'));
   });
 
   it('over many runs a 260 lb back gains more than a 185 lb one at the same ratings', { timeout: 60_000 }, () => {

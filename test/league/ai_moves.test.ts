@@ -20,7 +20,9 @@ const REPORT = !!process.env.REPORT;
 
 interface Who { body?: Body; ratings?: Partial<Ratings> }
 
-const configOf = (layer: DeepPartial<GameConfig> = {}): ResolvedConfig => resolveConfig(deepMerge(DEFAULT_GAME_CONFIG, layer));
+/** The one-on-ones are the chooser by body and lean (`attempt`, `lean`) under the moves it was made with; the one by expected points, at contact, is in moves_at_contact.test.ts. */
+const BY_BODY = deepMerge(DEFAULT_GAME_CONFIG, { moves: { contact: { enabled: false }, ai: { ev: { enabled: false } } }, run: { bodies: { enabled: false } } } as DeepPartial<GameConfig>);
+const configOf = (layer: DeepPartial<GameConfig> = {}): ResolvedConfig => resolveConfig(deepMerge(BY_BODY, layer));
 /** Every tackler he meets gets a move (so the one-on-ones measure the choice and the odds, not the attempt rate). */
 const ALWAYS = configOf({ moves: { ai: { attempt: { min: 1, max: 1 } } } });
 

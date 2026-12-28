@@ -5,7 +5,9 @@
 import { describe, expect, it } from 'vitest';
 import { createPlay, DEFAULT_GAME_CONFIG, deepMerge, diskParams, engagementDiff, resolveConfig, returnSetup, screened, step, tackleReach, type Body, type DeepPartial, type GameConfig, type PlayState, type Ratings, type ResolvedConfig, type Stone } from '../src';
 
-const configOf = (layer: DeepPartial<GameConfig> = {}): ResolvedConfig => resolveConfig(deepMerge(DEFAULT_GAME_CONFIG, layer));
+/** The three switches off, whatever ships: each test turns on what it is about. */
+const OFF = deepMerge(DEFAULT_GAME_CONFIG, { run: { bodies: { enabled: false } }, moves: { contact: { enabled: false }, ai: { ev: { enabled: false } } } } as DeepPartial<GameConfig>);
+const configOf = (layer: DeepPartial<GameConfig> = {}): ResolvedConfig => resolveConfig(deepMerge(OFF, layer));
 const BODIES: DeepPartial<GameConfig> = { run: { bodies: { enabled: true } } };
 const CONTACT: DeepPartial<GameConfig> = { moves: { contact: { enabled: true } } };
 const man = (id: string, role: Stone['role'], body?: Body, ratings: Partial<Ratings> = {}): Stone =>
@@ -160,16 +162,40 @@ describe('one rule for a person and the engine\'s men: nobody tackles through a 
   });
 });
 
-describe('a kick return is not the run game', () => {
-  it('the return\'s own layer leaves the returner on the legs he had', () => {
-    const base = deepMerge(deepMerge(DEFAULT_GAME_CONFIG, { next: { ki: { enabled: true } } } as DeepPartial<GameConfig>), BODIES);
-    const set = returnSetup({ seed: 3, kind: 'punt', catchYardsToGoal: 75, catchX: 26, hangMs: 4400 } as never, resolveConfig(base))!;
-    expect(set).not.toBeNull();
-    const cfg = resolveConfig(base, set.layer);
-    expect(cfg.run.bodies.enabled).toBe(false);
-    expect(diskParams(cfg, man('o5', 'RB')).maxSpeed).toBe(diskParams(configOf(), man('o5', 'RB')).maxSpeed);
-    // Off, the layer carries nothing about it.
-    const off = returnSetup({ seed: 3, kind: 'punt', catchYardsToGoal: 75, catchX: 26, hangMs: 4400 } as never, resolveConfig(deepMerge(DEFAULT_GAME_CONFIG, { next: { ki: { enabled: true } } } as DeepPartial<GameConfig>)))!;
-    expect('run' in off.layer).toBe(false);
+describe('kick returns run on everyone\'s own legs', () => {
+  const KI = { next: { ki: { enabled: true } } } as DeepPartial<GameConfig>;
+  const spec = (kind: 'punt' | 'kickoff', seed: number) => ({ seed, kind, catchYardsToGoal: kind === 'punt' ? 75 : 98, catchX: 26, grossYds: kind === 'punt' ? 46 : 63 });
+  const resolved = (kind: 'punt' | 'kickoff', on: boolean, seed = 3) => {
+    const base = deepMerge(OFF, on ? deepMerge(KI, BODIES) : KI);
+    const set = returnSetup(spec(kind, seed), resolveConfig(base))!;
+    return { set, cfg: resolveConfig(base, set.layer) };
+  };
+
+  it('the returner has a back\'s legs, and nobody coming down is held below his own', () => {
+    for (const kind of ['punt', 'kickoff'] as const) {
+      const { cfg } = resolved(kind, true);
+      expect(diskParams(cfg, man('o5', 'RB')).maxSpeed).toBe(diskParams(configOf(BODIES), man('o5', 'RB')).maxSpeed);
+      expect(diskParams(cfg, man('o5', 'RB')).maxSpeed).toBeGreaterThan(diskParams(configOf(), man('o5', 'RB')).maxSpeed);
+      expect(cfg.next.ki.returns[kind].pursuit.speedShare).toBe(1);
+      expect(cfg.next.ki.returns.cover.deepSpeedShare).toBe(1);
+    }
   });
+
+  it('off, the return\'s layer carries nothing about it', () => {
+    const { set, cfg } = resolved('punt', false);
+    expect(set.layer.next!.ki!.returns).toEqual({ play: cfg.next.ki.returns.play });
+    expect(cfg.next.ki.returns.punt.pursuit).toEqual(DEFAULT_GAME_CONFIG.next.ki.returns.punt.pursuit);
+  });
+
+  it('punts still come back about as far as the engine\'s own', () => {
+    let yards = 0;
+    const n = 600;
+    for (let i = 1; i <= n; i++) {
+      const { set, cfg } = resolved('punt', true, i * 7919);
+      let s = createPlay(cfg, set.setup);
+      while (s.phase === 'live') s = step(s, [], cfg);
+      yards += s.result!.yards;
+    }
+    expect(Math.abs(yards / n - DEFAULT_GAME_CONFIG.specialTeams.punt.returnYds)).toBeLessThan(2.5);
+  }, 30_000);
 });

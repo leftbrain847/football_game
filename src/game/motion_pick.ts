@@ -549,7 +549,7 @@ export interface ContactPickConfig {
   missMoves: readonly MoveKind[];
   /** When each move's contact starts: the shown bodies this close (m; the truck's pair stands 0.92 m apart, an arm's length for the stiff-arm), or at most this long after the move. */
   meet: Partial<Record<ContactKind, Meet>>;
-  /** How long the sim keeps each beaten man out (engine `moves.moves[kind].beatMs`). */
+  /** How long the sim keeps each beaten man out (engine `moves.moves[kind].beatMs`), where the move's event does not say (`outMs`: with `moves.contact` it is the man's own). */
   beatMs: Partial<Record<MoveKind, number>>;
   /** A whistle with no tackle (forward progress stopped, the clock on his carry ran out): the nearest defender within this (yd) takes him down. */
   whistleReachYds: number;
@@ -679,7 +679,7 @@ export function contactsOf(
         const kind: ContactKind | null =
           e.outcome === 'beat' ? beatKind(e) : e.outcome === 'held' && e.move === 'stiffArm' ? 'ripped' : null;
         const arm = e.move === 'stiffArm' ? { arm: (e.dir < 0 ? -1 : 1) as -1 | 1 } : {};
-        if (kind) add(kind, e.defenderId, e.carrierId, { holds: 'a', meet: c.meet[kind], ...(e.outcome === 'beat' ? { downMs: c.beatMs[e.move] } : {}), ...arm });
+        if (kind) add(kind, e.defenderId, e.carrierId, { holds: 'a', meet: c.meet[kind], ...(e.outcome === 'beat' ? { downMs: e.outMs ?? c.beatMs[e.move] } : {}), ...arm });
         break;
       }
       case 'tackle':

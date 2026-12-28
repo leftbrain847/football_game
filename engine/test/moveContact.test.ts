@@ -8,7 +8,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import {
-  AI_MOVE_KINDS, aiMoveTick, approachFactor, beatenMs, createPlay, decideMs, DEFAULT_GAME_CONFIG, deepMerge, diskParams, evMeasured, heldManHas, hopShare, into, moveChance, moveEstimates, passYds, planShare, pullingAway, reaches, resolveConfig, step, tackleChance, tackleReach, threatOf, timingShare,
+  AI_MOVE_KINDS, aiMoveTick, approachFactor, beatenMs, createPlay, decideMs, DEFAULT_GAME_CONFIG, deepMerge, diskParams, evMeasured, heldManHas, hopShare, into, moveChance, moveEstimates, passYds, planShare, pullingAway, reaches, resolveConfig, step, tackleChance, tackleHolds, tackleReach, angleTerm, threatOf, timingShare,
   type DeepPartial, type GameConfig, type MoveKind, type PlayState, type Ratings, type ResolvedConfig, type SimEvent, type Stone,
 } from '../src';
 
@@ -221,18 +221,20 @@ describe('a move at contact', () => {
     const fast: Stone = { ...t, vel: { x: 0, y: -topT } }, still: Stone = { ...t, vel: { x: 0, y: 0 } };
     const away: Stone = { ...c, vel: { x: 0, y: -7 } };
     const M = on.moves.moves;
+    /** What the move itself adds, past how often this man misses this carrier anyway (which his run and the carrier's change too). */
+    const adds = (k: MoveKind, a: Stone, b: Stone): number => moveChance(M[k], a, b, threat, on, k) - (1 - tackleHolds(b, a, on));
     for (const k of ['truck', 'stiffArm'] as const) {
       // The tackler's speed is against him, exactly as much as his own is for him.
-      expect(moveChance(M[k], c, still, threat, on, k) - moveChance(M[k], c, fast, threat, on, k)).toBeCloseTo(on.body.moves.momentum, 9);
+      expect(adds(k, c, still) - adds(k, c, fast)).toBeCloseTo(on.body.moves.momentum, 9);
       // Running away from the man he runs nobody over; off, his speed helped whichever way he ran.
-      expect(moveChance(M[k], away, still, threat, on, k)).toBeLessThan(moveChance(M[k], c, still, threat, on, k));
+      expect(adds(k, away, still)).toBeLessThan(adds(k, c, still));
       expect(moveChance(M[k], away, still, threat, off, k)).toBe(moveChance(M[k], c, still, threat, off, k));
     }
     for (const k of ['juke', 'spin', 'hurdle'] as const) {
       // (The hurdle besides needs him coming in: below.)
-      if (k !== 'hurdle') expect(moveChance(M[k], c, fast, threat, on, k) - moveChance(M[k], c, still, threat, on, k)).toBeCloseTo(on.body.moves.momentum, 9);
+      if (k !== 'hurdle') expect(adds(k, c, fast) - adds(k, c, still)).toBeCloseTo(on.body.moves.momentum, 9);
       // The carrier's own speed is no part of getting out of the way, and closing speed is not read.
-      expect(moveChance(M[k], away, still, threat, on, k)).toBe(moveChance(M[k], c, still, threat, on, k));
+      if (k !== 'hurdle') expect(adds(k, away, still)).toBeCloseTo(adds(k, c, still), 9);
       expect(moveChance(M[k], c, still, { headOn: 1, closingYdsPerS: 0 }, on, k)).toBe(moveChance(M[k], c, still, threat, on, k));
     }
     // A hurdle goes over a man who is coming in at him: nothing over a man standing up, half over one at half speed.
@@ -268,7 +270,7 @@ describe('a move at contact', () => {
       const spec = on.moves.moves[k], own = spec.tackler.tackling ?? 0;
       // On: a poorer tackler misses more with no move, and the move is worth that much more (on top of the move's own tackling term).
       const moved = moveChance(spec, c, poor, threat, on, k) - moveChance(spec, c, t, threat, on, k);
-      const contest = tackleChance(t, c, on) - tackleChance(poor, c, on);
+      const contest = tackleHolds(t, c, on) - tackleHolds(poor, c, on);
       expect(contest).toBeGreaterThan(0);
       // The hurdle's chance is scaled by the two men's sizes afterwards (`next.bz`).
       if (k === 'hurdle') expect(moved).toBeGreaterThan(0);
@@ -278,6 +280,69 @@ describe('a move at contact', () => {
       expect(moveChance(hiOn.moves.moves[k], c, t, threat, hiOn, k)).toBe(moveChance(spec, c, t, threat, on, k));
       expect(moveChance(hiOff.moves.moves[k], c, t, threat, hiOff, k)).not.toBe(moveChance(off.moves.moves[k], c, t, threat, off, k));
     }
+  });
+
+  it('`tackleHolds` is how often the try really holds: the engine\'s own first tries, counted', () => {
+    // Every way a try fails on (a dive, a big hit, a clip), an ordinary tackler, at the end of his reach and coming in.
+    const on = configOf(true, { yac: { carrier: { control: 'auto' } }, moves: { ai: { enabled: false } }, next: { bc: { enabled: true }, tk: { enabled: true } } });
+    for (const tackling of [30, 50, 70]) {
+      let holds = 0, fails = 0, said = 0;
+      for (let seed = 1; seed <= 500; seed++) {
+        const s0 = oneOnOne(on, seed, 3);
+        let s: PlayState = { ...s0, disks: s0.disks.map((d) => (d.id === 'd8' ? { ...d, pos: { x: d.pos.x + (seed % 7) * 0.15, y: d.pos.y }, ratings: { ...d.ratings, tackling, awareness: 50 } as Ratings } : d)) };
+        for (let k = 0; k < 30 && s.phase === 'live'; k++) {
+          const c = s.disks.find((d) => d.id === s.yac!.carrierId)!, t = s.disks.find((d) => d.id === 'd8')!;
+          const p = tackleHolds(t, c, on), n = step(s, [], on);
+          const held = n.events.some((e) => (e.type === 'tackle' || e.type === 'wrap') && e.tacklerId === 'd8'), missed = n.events.some((e) => e.type === 'brokenTackle' && e.defenderId === 'd8');
+          if (held || missed) { said += p; if (held) holds++; else fails++; break; }
+          s = n;
+        }
+      }
+      const tries = holds + fails;
+      expect(tries).toBeGreaterThan(400);
+      // Three standard errors of the count.
+      expect(Math.abs(holds / tries - said / tries), `tackling ${tackling}: ${holds}/${tries} held, ${said.toFixed(1)} said`).toBeLessThan(3 * Math.sqrt((said / tries) * (1 - said / tries) / tries));
+    }
+  });
+
+  it('the move\'s event says how long the man it beat is out of the play, and that is when he is back', () => {
+    const on = configOf(true), off = configOf(false), tick = on.sim.tickMs;
+    let seen = 0;
+    for (const move of MOVES) for (const seed of SEEDS) {
+      const b = carry(on, seed, move);
+      if (b.outcome !== 'beat') continue;
+      const e = b.events.find((x) => x.type === 'move')!;
+      if (e.type !== 'move') continue;
+      expect(e.outMs).toBeGreaterThan(0);
+      // The last word on him in the play. (The meeting is told ahead, from the two men's speeds; beaten, he slows, so it comes a tick or two later.)
+      const until = Math.max(...b.frames.filter((f) => f.timeMs <= e.timeMs + DEFAULT_GAME_CONFIG.moves.moves[move].durationMs + tick).map((f) => f.disks.find((d) => d.id === b.him)?.stunUntilMs ?? 0));
+      if (b.frames[b.frames.length - 1]!.timeMs < e.timeMs + DEFAULT_GAME_CONFIG.moves.moves[move].durationMs) continue;
+      // Never back before it says; and the two meet no later than the move's end, so never later than that allows.
+      const at = b.frames.findIndex((f) => f.events.includes(e)), meetMs = Math.min(threatOf(at > 0 ? b.frames[at - 1]! : oneOnOne(on, seed), on)!.contactMs, on.moves.moves[move].durationMs);
+      expect(until, `${move} ${seed}`).toBeGreaterThanOrEqual(e.timeMs + e.outMs! - 1e-6);
+      expect(until, `${move} ${seed}`).toBeLessThanOrEqual(e.timeMs + on.moves.moves[move].durationMs + (e.outMs! - meetMs) + tick);
+      seen++;
+    }
+    expect(seen).toBeGreaterThan(5);
+    // Off, the event is as it was.
+    for (const seed of SEEDS) for (const e of carry(off, seed, 'juke').events) if (e.type === 'move') expect('outMs' in e).toBe(false);
+  });
+
+  it('between two even men, a well-timed move beats doing nothing at the angle it is made for', () => {
+    const on = configOf(true), s = oneOnOne(on, 1);
+    const plain = (d: Stone): Stone => ({ ...d, role: d.role, ratings: {}, body: { heightIn: 72, weightLb: 215 } }) as Stone;
+    const c = { ...plain(s.disks.find((d) => d.id === s.yac!.carrierId)!), pos: { x: 26, y: 30 }, vel: { x: 0, y: 7.5 } }, him = plain(s.disks.find((d) => d.id === 'd8')!);
+    const beside = (deg: number, ydsPerS: number): Stone => { const a = (deg * Math.PI) / 180; return { ...him, pos: { x: 26 + 3 * Math.sin(a), y: 30 + 3 * Math.cos(a) }, vel: { x: -ydsPerS * Math.sin(a), y: -ydsPerS * Math.cos(a) } }; };
+    for (const [k, deg] of [['juke', 0], ['spin', 0], ['truck', 0], ['hurdle', 0], ['stiffArm', 80]] as const) for (const ydsPerS of k === 'hurdle' ? [6, 8] : [3, 6, 8]) {
+      const t = beside(deg, ydsPerS);
+      expect(moveChance(on.moves.moves[k], c, t, { headOn: Math.cos((deg * Math.PI) / 180), closingYdsPerS: 10 }, on, k), `${k}, his ${ydsPerS} yd/s`).toBeGreaterThan(1 - tackleHolds(t, c, on));
+    }
+    // The angle's own part: square on for the rest, off to the side for an arm, which a man dead ahead is inside.
+    expect(angleTerm(0.15, 1)).toBe(0.15);
+    expect(angleTerm(0.15, 0)).toBe(0);
+    expect(angleTerm(-0.15, 1)).toBeCloseTo(0, 12);
+    expect(angleTerm(-0.15, 0)).toBe(0.15);
+    expect(angleTerm(-0.15, -1)).toBe(0.15);
   });
 
   it('a man who has run him down has him: from behind costs a tackle only by as much as the carrier is getting away', () => {

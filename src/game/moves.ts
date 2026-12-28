@@ -12,7 +12,7 @@
  * The stick's own flicks still work too (src/game/stick_moves.ts). Pure: no DOM, no clock. Screen px are CSS px with
  * y down; field yards are the offense's frame.
  */
-import { canMove, carrierOf, headingOf, threatOf, timingShare, type MoveKind, type PlayState, type PlayerInput, type ResolvedConfig, type Vec } from '../../engine/src';
+import { canMove, carrierOf, headingOf, threatOf, timingShare, hopShare, type MoveKind, type PlayState, type PlayerInput, type ResolvedConfig, type Vec } from '../../engine/src';
 import type { Sample } from './controls';
 import { DEFAULT_STICK, type StickConfig } from './stick_moves';
 import { DEFAULT_CAMERA_DIAL, screenToField } from './camera_dial';
@@ -228,14 +228,21 @@ export function moveInput(state: PlayState, config: ResolvedConfig, pick: { move
   return { type: 'move', move };
 }
 
-/** The tackler a move would work on now, and how well a move against him would be timed (best of the moves that need one, 0–1). */
-export function moveCue(state: PlayState, config: ResolvedConfig): { defenderId: string; share: number } | null {
+/**
+ * The tackler a move would work on now, and how well one against him would be timed (0–1): each move that needs a man
+ * (`moves`) and the best of them (`share`, what the ring shows). With `moves.contact` a juke counts only the share of
+ * its hop he would have made when the man arrives, as the engine does (`hopShare`): with him 0.15 s away it is about
+ * half a juke, while a spin or a truck is still on time.
+ */
+export function moveCue(state: PlayState, config: ResolvedConfig): { defenderId: string; share: number; moves: Partial<Record<MoveKind, number>> } | null {
   if (!canMove(state, config)) return null;
   const t = threatOf(state, config);
   if (!t) return null;
-  let share = 0;
-  for (const spec of Object.values(config.moves.moves)) if (spec.window) share = Math.max(share, timingShare(t.contactMs, spec.window));
-  return { defenderId: t.defenderId, share };
+  const moves: Partial<Record<MoveKind, number>> = {};
+  for (const [kind, spec] of Object.entries(config.moves.moves) as [MoveKind, (typeof config.moves.moves)[MoveKind]][]) {
+    if (spec.window) moves[kind] = timingShare(t.contactMs, spec.window) * (config.moves.contact.enabled ? hopShare(spec, t.contactMs) : 1);
+  }
+  return { defenderId: t.defenderId, share: Math.max(0, ...Object.values(moves)), moves };
 }
 
 /** The carrier's move for the renderer: which, how far through (0–1), juke side, and whether it beat his man. */
