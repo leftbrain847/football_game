@@ -1,4 +1,4 @@
-# The carrier decides on a man who will reach him (2026-12-29)
+# The carrier decides on a man who will reach him (2026-12-28)
 
 Follows [move_contact_physics](move_contact_physics.md). Everything here is behind the same engine switch, `moves.contact`, **still off**; off, every game is bit for bit what it was (LONG pins 21 of 21). No number in it is tuned to a count or a test.
 
@@ -51,7 +51,7 @@ Three ways of measuring were crossed between two leagues (4242 and 2027, 120 gam
 | one pair a kind, plain averages | +0.0063 / +0.0115 | −0.0007 ± 0.0035 / −0.0056 ± 0.0038 | +0.032 / +0.037 | −0.004 ± 0.017 / −0.018 ± 0.012 |
 | one pair a kind, by odds | +0.0019 / +0.0030 | +0.0025 ± 0.0024 / −0.0007 ± 0.0028 | +0.020 / +0.019 | +0.026 ± 0.025 / −0.004 ± 0.017 |
 
-Only the last predicts within error in both directions. It is not a patch on the answer: it changes what is measured, not a level, and it was chosen on these two leagues and then checked on a third.
+Only the last predicts within about one standard error in both directions (0.3 and 1.3). It is not a patch on the answer: it changes what is measured, not a level, and it was chosen on these two leagues and then checked on a third.
 
 ## The check on a league it never saw
 
@@ -62,7 +62,7 @@ Table fitted on leagues 4242 and 2027 together (240 games, 29,658 decisions), pl
 | points a decision, all decisions | **+0.0026** | **+0.0058 ± 0.0027** |
 | where it moves (14% of decisions) | **+0.020** | **+0.044 ± 0.020** |
 
-Both within 1.2 standard errors, and the table errs low, not high. Moves are worth something where it sends them.
+Both within 1.2 standard errors, and the table errs low, not high. Whether moves are worth something where it sends them is not shown: the +0.044 here did not repeat (below).
 
 By who moves (league 31, the decisions where the table picks a move):
 
@@ -115,3 +115,29 @@ Both on, per 100 touches by weight (light / middle / heavy): juke 7.0 / 3.9 / 3.
 ## Re-measuring
 
 `forkDecisions(games, { moves: { contact: { enabled: true } } })`, `fitTable(rows, 'odds')` on two leagues, write `moves.ai.ev.contact`, then `calibration` on a third league played under the new table. Report predicted against measured, overall and where it moves.
+
+## After the independent review of #548 (2026-12-28)
+
+**Calibrated, yes; shown to pay, no.** Every check so far, points a decision (the last three with `run.bodies` on as well, 120 games each; 777 is the reviewer's own league, 100 games):
+
+| league | predicted, all | measured, all | predicted, where he moves | measured, where he moves |
+| --- | --- | --- | --- | --- |
+| 31 (this file's check) | +0.0026 | +0.0058 ± 0.0027 | +0.020 | +0.044 ± 0.020 |
+| 777, never used before | +0.0020 | +0.0011 ± 0.0027 | +0.017 | +0.010 ± 0.023 |
+| 4242, `run.bodies` on | +0.0021 | +0.0032 ± 0.0033 | +0.018 | +0.027 ± 0.028 |
+| 2027, `run.bodies` on | +0.0019 | +0.0037 ± 0.0029 | +0.018 | +0.035 ± 0.027 |
+| 31, `run.bodies` on | +0.0024 | +0.0011 ± 0.0031 | +0.019 | +0.009 ± 0.025 |
+
+The table says what the games say, in every league. No single league shows the moves worth more than nothing. The light backs' row above (+0.015 predicted, +0.107 ± 0.041 measured) is 2.2 standard errors off.
+
+**A lead to settle before the switch goes on: the fit was chosen for predicting, not for points earned.** The reviewer fitted both methods on two of the three `run.bodies` leagues and scored the third, all three ways: the twelve-cell table this file rejects earned +0.0070 ± 0.0028 a decision, the one that ships +0.0002 ± 0.0018 (paired difference +0.0068 ± 0.0023). On league 777 the difference was +0.0023 ± 0.0033, and the cross above shows none. The cells still promise more than they pay. Expected points drive the choice, so the held-out points earned decide between them, on leagues neither has seen.
+
+Fixed:
+- **A hurdle over a man chasing from behind**: he was "coming in at him" by the speed alone (an elite jumper 0.435). The man has to be in front.
+- **A stated floor holds** (`minChance`): the chain drill's sure hurdle would have failed on a standing man.
+
+Known:
+- Deciding at 0.325 s cuts off a carrier's early timing errors, so `awareness` counts for less: a hurdle keeps 0.81 of its odds at awareness 20 and 0.93 at 90 (0.56 and 0.85 when he decided at 0.9 s).
+- `reaches` comes before the expected-points choice: under a rule that pays for any hurdle, a man passing just out of reach is not weighed.
+- `moves.ai.seeMs` is not read while `moves.contact` is on.
+- He does not know that a blocker's body screens a man ([run_blocking](run_blocking.md)) and can spend a move on him; rare (7 screens of a free man in 3 games).

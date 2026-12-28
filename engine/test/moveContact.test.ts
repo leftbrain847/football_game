@@ -237,7 +237,10 @@ describe('a move at contact', () => {
     }
     // A hurdle goes over a man who is coming in at him: nothing over a man standing up, half over one at half speed.
     const half: Stone = { ...t, vel: { x: 0, y: -topT / 2 } };
-    expect(moveChance(M.hurdle, c, still, threat, on, 'hurdle')).toBeCloseTo(0, 12);
+    expect(moveChance(M.hurdle, c, still, threat, on, 'hurdle')).toBe(M.hurdle.minChance);
+    // A man chasing him from behind is coming at him too, and there is nothing to jump over; a stated floor holds.
+    expect(moveChance(M.hurdle, c, fast, { ...threat, headOn: -1 }, on, 'hurdle')).toBe(M.hurdle.minChance);
+    expect(moveChance({ ...M.hurdle, minChance: 1, maxChance: 1 }, c, still, threat, on, 'hurdle')).toBe(1);
     expect(moveChance(M.hurdle, c, fast, threat, on, 'hurdle')).toBeGreaterThan(0);
     const flat: DeepPartial<GameConfig> = { body: { moves: { momentum: 0 } }, ...open };
     const onFlat = configOf(true, flat);

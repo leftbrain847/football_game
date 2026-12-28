@@ -475,7 +475,7 @@ export const DEFAULT_AI_MOVES: AiMovesConfig = {
         { sent: 0.75, hit: 0.6, gain: 0.47, held: -0.06 }, // heavy, open field, square on
       ],
     },
-    // Measured with `moves.contact` on (2026-12-29; docs/decisions/chooser_reach.md): 240 league games, leagues 4242
+    // Measured with `moves.contact` on (2026-12-28; docs/decisions/chooser_reach.md): 240 league games, leagues 4242
     // and 2027 (29,658 decisions, the carrier deciding late on a man who will reach him), checked on 120 games of
     // league 31. `sent` and `hit` a cell; `hit` is over the estimate the chooser has there (`moveEstimates`: the time
     // left counted in). `gain` and `held` are one pair a kind, measured against the carrier's own odds

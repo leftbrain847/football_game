@@ -153,7 +153,7 @@ In football a spin is for a man who has squared up and committed, with contact m
 
 ## The table under it (`moves.ai.ev.contact`), and that it does not predict
 
-**Superseded 2026-12-29 by [chooser_reach](chooser_reach.md):** the carrier now decides late and on a man who will reach him, `EvCell.miss` / `perMiss` are removed, the table is re-measured and predicts on an unseen league, and the hurdle needs a man coming in. What follows is the record of the table as it was.
+**Superseded 2026-12-28 by [chooser_reach](chooser_reach.md):** the carrier now decides late and on a man who will reach him, `EvCell.miss` / `perMiss` are removed, the table is re-measured and predicts on an unseen league, and the hurdle needs a man coming in. What follows is the record of the table as it was.
 
 Twelve cells a kind, measured as the first table was, with the switch on: rounds to settle, then 120 games of league seed 4242 (21,792 decisions, 20,436 recovered).
 
