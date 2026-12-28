@@ -16,9 +16,10 @@ import { DEFAULT_ONE_EP } from '../../src/league/adapt/ep_table';
 import { DEFAULT_CONDITIONS_CONFIG, DEFAULT_KICKING_CONFIG } from '../../src/league/config';
 import { DEFAULT_USAGE_CONFIG } from '../../src/league/usage/config';
 import { SMALL } from '../league/fixtures';
+import { quickLearn } from '../league/quick_learn';
 
 const MB = 1024 * 1024;
-const TINY = { ...SMALL, calendar: { ...SMALL.calendar, regularSeasonWeeks: 4 }, schedule: { ...SMALL.schedule, gamesPerSeason: 3, byeWindow: { first: 2, last: 3 } }, playoffs: { ...SMALL.playoffs, perConference: 2 } };
+const TINY = quickLearn({ ...SMALL, calendar: { ...SMALL.calendar, regularSeasonWeeks: 4 }, schedule: { ...SMALL.schedule, gamesPerSeason: 3, byeWindow: { first: 2, last: 3 } }, playoffs: { ...SMALL.playoffs, perConference: 2 } });
 const mine = (): FranchiseState => {
   const f = generateFranchise(21, { league: { conferences: 1, divisionsPerConference: 2, teamsPerDivision: 2 } });
   return { ...f, userTeamId: f.league.teams[0]!.id };

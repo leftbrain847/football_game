@@ -23,6 +23,8 @@ export interface OneEpConfig {
    * `untilSnaps` samples: a new league and the season after a rule change (no film under the rules at all). A season
    * of film is always more: 8 teams playing 6 games with 1-minute quarters film about 900 snaps, a 32-team league's
    * 272 full-length games about 36,000 (134 a game), so a league with a season under its rules never bootstraps again.
+   * Smaller leagues (4 teams playing 3 short games film about 175 snaps) can stay under the bar for years: they keep
+   * the start they learned while the rules stand (../world.ts `epCarried`), so it is played once for them too.
    */
   bootstrap: { games: number; untilSnaps: number };
   /**

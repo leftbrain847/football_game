@@ -11,6 +11,7 @@ import { modelFor, rosterSeasons } from '../../src/client/roster/data';
 import { careerBoards } from '../../src/client/roster/leaders';
 import { ratingRows, sortTeams, statRows } from '../../src/client/roster/team_rows';
 import { SMALL } from '../league/fixtures';
+import { quickLearn } from '../league/quick_learn';
 
 const view: View = { ...PRESETS[0]!.view, name: 'Ratings' };
 
@@ -58,7 +59,7 @@ describe('Roster: the Stats | Ratings toggle', () => {
   });
 });
 
-const TINY = { ...SMALL, game: DEFAULT_LEAGUE_SIM_CONFIG.game, calendar: { ...SMALL.calendar, regularSeasonWeeks: 4 }, schedule: { ...SMALL.schedule, gamesPerSeason: 3, byeWindow: { first: 2, last: 3 } }, playoffs: { ...SMALL.playoffs, perConference: 2 } };
+const TINY = quickLearn({ ...SMALL, game: DEFAULT_LEAGUE_SIM_CONFIG.game, calendar: { ...SMALL.calendar, regularSeasonWeeks: 4 }, schedule: { ...SMALL.schedule, gamesPerSeason: 3, byeWindow: { first: 2, last: 3 } }, playoffs: { ...SMALL.playoffs, perConference: 2 } });
 
 describe('Roster over a simmed season', () => {
   it('stats are the grader\'s own numbers, filter and work in formulas, and teams and leaders fill', { timeout: 120_000 }, async () => {
