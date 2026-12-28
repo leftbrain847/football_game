@@ -11,7 +11,7 @@ const setUp = (kind: 'punt' | 'kickoff', on: boolean, seed = 5) => {
   const base = deepMerge(DEFAULT_GAME_CONFIG, { next: { ki: { enabled: true } }, run: { bodies: { enabled: on } } } as DeepPartial<GameConfig>);
   const r = returnSetup({ kind, seed, catchX: 26, catchYardsToGoal: kind === 'punt' ? 70 : 98, grossYds: kind === 'punt' ? 46 : 63 }, resolveConfig(base))!;
   const config: ResolvedConfig = resolveConfig(base, r.layer);
-  return { config, setup: r.setup, ...withPersonnel(config, r.setup, receiving, kicking) };
+  return { config, ...withPersonnel(config, r.setup, receiving, kicking) };
 };
 const scrimmage = (l: typeof kicking) => new Set(Object.entries(l.slots).filter(([s]) => !['K', 'P', 'KR', 'KR2', 'PR', 'HLD', 'LS'].includes(s)).map(([, men]) => men[0]?.id));
 
