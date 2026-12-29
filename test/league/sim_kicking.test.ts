@@ -1,12 +1,12 @@
 /**
  * Kicking in every league game (docs/decisions/next_gameplay.md, `GameSimConfig.kicking`): with the league's switch on,
  * the game loop plays kickoff and punt returns as snaps (the engine's AI returner, blockers and cover men, for both
- * teams) and a team trailing late kicks onside by the engine's rule. Off (as shipped) is the league before.
+ * teams) and a team trailing late kicks onside by the engine's rule. On since 2026-12-29; off is the league before.
  */
 import { describe, expect, it, vi } from 'vitest';
 import { deepMerge, type DeepPartial, type GameConfig } from '../../engine/src';
 import { RETURN_PLAY_ID } from '../../src/game/next/ki_return_game';
-import { COL, DEFAULT_LEAGUE_SIM_CONFIG, isKickRow, kickCheck, LEAGUE_RETURN_ID, PLAY_KINDS, playGame, recomputeKick, replayPlay, snapOf, startGame, stateCheck, type GameSimConfig, type Warehouse } from '../../src/league';
+import { COL, DEFAULT_LEAGUE_SIM_CONFIG, isKickRow, kickCheck, LEAGUE_RETURN_ID, PLAY_KINDS, playGame, recomputeKick, replayPlay, returnIdOf, snapOf, startGame, stateCheck, type GameSimConfig, type Warehouse } from '../../src/league';
 import { smallFranchise } from './fixtures';
 
 vi.setConfig({ testTimeout: 240_000 });
@@ -27,7 +27,7 @@ const everyRowAgain = (wh: Warehouse): void => {
     else expect(stateCheck(replayPlay(wh, i).state), `row ${i}`).toBe(wh.plays[i]![COL.check]);
   }
 };
-const pairs: [string, string, number][] = [[A, B, 1], [C, D, 2], [B, C, 3], [D, A, 4]];
+const pairs: [string, string, number][] = [[A, B, 1], [C, D, 2], [B, C, 3], [D, A, 4], [A, C, 5], [B, D, 6]];
 
 describe('returns are played in a league game', () => {
   it('the ids are the ones the game screen\'s own returns go by', () => {
@@ -94,11 +94,49 @@ describe('returns are played in a league game', () => {
     if (straight.sky!.sky !== 'clear') for (const i of returnsOf(straight.log!)) expect(snapOf(straight.log!, i).config.next.wx.weather.sky).toBe(straight.sky!.sky);
   });
 
-  it('off (as shipped): no return is played, and the game is the one with no switch at all', () => {
+  it('on as shipped (since 2026-12-29): the game with no switch stated is the one with it on; off, no return is played', () => {
     const none = playGame(f, A, B, 6, { config: game(null), log: true }), off = playGame(f, A, B, 6, { config: game(false), log: true });
-    expect(JSON.stringify(off)).toBe(JSON.stringify(none));
-    expect(none.kicking).toBeUndefined();
-    expect(returnsOf(none.log!)).toEqual([]);
+    expect(JSON.stringify(none)).toBe(JSON.stringify(playGame(f, A, B, 6, { config: game(true), log: true })));
+    expect(returnsOf(none.log!).length).toBeGreaterThan(0);
+    expect(off.kicking).toBeUndefined();
+    expect(returnsOf(off.log!)).toEqual([]);
+  });
+});
+
+describe('the league\'s kickoff rule', () => {
+  it('touchback: no kickoff is run back, punts still are; some returned (the standard) and returned: kickoffs are', () => {
+    const backs = (mode: 'some' | 'touchback' | 'return'): { kickoff: number; punt: number } => {
+      const n = { kickoff: 0, punt: 0 };
+      for (const [h, a, seed] of pairs.slice(0, 3)) for (const t of playGame(f, h, a, seed, { config: game(true, { specialTeams: { kickoff: { mode } } }) }).kicking!) { n.kickoff += t.kickoff[0]; n.punt += t.punt[0]; }
+      return n;
+    };
+    const none = backs('touchback');
+    expect(none.kickoff).toBe(0);
+    expect(none.punt).toBeGreaterThan(0);
+    expect(backs('some').kickoff).toBeGreaterThan(0);
+    expect(backs('return').kickoff).toBeGreaterThan(0);
+  });
+});
+
+describe('rest around a return', () => {
+  it('fielding a kick begins the drive: its first snap does not give everyone the change of sides again', () => {
+    // Only a change of sides rests a man here, by a little, so his energy counts the changes.
+    const rest = { huddle: 0, hurry: 0, bench: 0, change: 0.001, timeout: 0, quarter: 0, half: 0 }, cfg = game(true, { next: { wx: { stamina: { rest } } } }, 300, true);
+    let seen = 0;
+    for (const [h, a, seed] of pairs) {
+      const run = startGame(f, h, a, seed, { config: cfg, log: true });
+      for (let last: { returned: boolean; energy: ReadonlyMap<string, number>; offense: number } | null = null; !run.view().done;) {
+        const step = run.step(), v = run.view(), wh = v.log!;
+        const ret = step.rows.some((i) => returnIdOf(wh, wh.plays[i]!) !== null), snap = step.rows.find((i) => PLAY_KINDS[wh.plays[i]![COL.kind]!] === 'scrimmage');
+        if (last?.returned && snap !== undefined && !ret && wh.plays[snap]![COL.offense] === last.offense && step.rows.length === 1) {
+          const played = new Set([...wh.units[wh.plays[snap]![COL.unitO]!]!, ...wh.units[wh.plays[snap]![COL.unitD]!]!].map((k) => wh.players[k]?.id));
+          for (const [key, e] of last.energy) if (e < 0.99 && ![...played].some((id) => id && key.includes(id))) { expect(v.energy!.get(key), key).toBeCloseTo(e, 9); seen++; }
+        }
+        const row = ret ? wh.plays[wh.plays.length - 1]! : null;
+        last = { returned: row !== null && returnIdOf(wh, row) !== null && v.series.drive.offense === row[COL.offense], energy: new Map(v.energy), offense: v.series.drive.offense };
+      }
+    }
+    expect(seen).toBeGreaterThan(20);
   });
 });
 
