@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { FranchiseState } from '../../src/franchise';
 import { emptyTape, handleSim, newSimWorker, type SimRequest } from '../../src/league';
 import { contextPatch, openPool, poolSize } from '../../src/client/league/pool';
@@ -95,6 +95,20 @@ describe('the teams\' practice in workers', () => {
     expect(JSON.stringify(pooled.saved)).toBe(JSON.stringify(main.saved));
     expect(pooled.steps).toEqual(main.steps);
     expect(log.filter((t) => t === 'teamPractice').length).toBeGreaterThan(3);
+  }, 300_000);
+
+  it('and the whole season after it, whatever was dealt ahead and never asked for', async () => {
+    // A rule that all but never pays is given up on early: the games dealt ahead for it are still out then.
+    const rules = { customRules: { list: [pays('moveBeat', 3)] } } as DeepPartial<GameConfig>;
+    const season = async (o: SimOptions) => { const saved: FranchiseState[] = []; const r = await simSeasons(under(rules), 1, () => {}, async (f) => { saved.push(f); }, { config: DRILL, ...o }).done; return { r, saved: JSON.stringify(saved) }; };
+    const log: SimRequest['type'][] = [], warned = vi.spyOn(console, 'warn');
+    const main = await season({ workers: 0 }), pooled = await season({ workers: 4, pool: (n) => openPool(n, standIn(log)) });
+    expect(pooled).toEqual(main);
+    expect(main.r).toEqual({ seasons: 1, stopped: false });
+    // The workers played it to the end: no fallback to the main thread hid a context sent too soon.
+    expect(warned).not.toHaveBeenCalled();
+    warned.mockRestore();
+    expect(log).toContain('offseason');
   }, 300_000);
 
   it('a worker that fails mid-practice: learned again on the main thread, same file', async () => {

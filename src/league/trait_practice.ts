@@ -253,7 +253,9 @@ export function* practicingTraits(input: TraitInput, year: number, cfg: Config =
     for (let g = 0; !enough(); g++) {
       const job = plan[half]!(g);
       let taken = 0;
-      for (const snap of dealt ? (yield { ctx, job, next: (n) => following(g, n) }) ?? [] : practiceGame(ctx, job)) {
+      const handed = dealt ? yield { ctx, job, next: (n) => following(g, n) } : null;
+      if (dealt && !handed) throw new Error('a practice game was asked for and not handed back');
+      for (const snap of handed || practiceGame(ctx, job)) {
         taken++;
         run.snaps++;
         run.kinds[snap.kind] = (run.kinds[snap.kind] ?? 0) + 1;
