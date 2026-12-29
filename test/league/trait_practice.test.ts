@@ -45,6 +45,12 @@ describe('practice after a rule change', () => {
     expect(other).toEqual(alone);
   });
 
+  it('a rule that almost never pays is given up on early, and says nothing', { timeout: 120_000 }, () => {
+    const t = practice(leagueOf(11, { when: [{ id: 'lateralCaught' }], then: { id: 'offensePoints', n: 3 } }))!;
+    expect(t.snaps).toBeLessThanOrEqual(2 * DEFAULT_USAGE_CONFIG.traits.lookEvery);
+    expect(t.by).toEqual({});
+  });
+
   it.each([['juke', 'elusiveness', 12], ['truck', 'strength', 13], ['hurdle', 'jumping', 11]] as const)('finds what a %s that caused a broken tackle rewards at running back: %s', { timeout: 900_000 }, (move, trait, seed) => {
     const t = practice(leagueOf(seed, pays(move, 1)))!;
     console.log(move, JSON.stringify(t.by), JSON.stringify(t.whole));

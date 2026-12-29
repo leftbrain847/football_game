@@ -129,7 +129,9 @@ export function* practicingTraits(input: TraitInput, year: number, cfg: Config =
     const run: Run = { cells: new Map(), snaps: 0, paid: 0, kinds: {}, hit: [0, 0, 0], miss: [0, 0, 0] }, seedOf = (...x: (string | number)[]): number => deriveSeed(franchise.seed, 'traits', key, year, half, ...x);
     const order = [...ids].sort((a, b) => seedOf('order', a) - seedOf('order', b) || (a < b ? -1 : 1));
     // Enough snaps, and for a rule that seldom fires as many more as it takes to have paid often enough, up to the cap.
-    const enough = (): boolean => run.snaps >= cfg.maxSnaps || (run.snaps >= snaps && run.paid >= cfg.minPaid);
+    // A rule paying too seldom to get there by the cap is let go at the next look: nothing could be told from it.
+    const hopeless = (): boolean => run.snaps > 0 && run.snaps % cfg.lookEvery === 0 && (run.paid / run.snaps) * cfg.maxSnaps < cfg.minPaid;
+    const enough = (): boolean => run.snaps >= cfg.maxSnaps || (run.snaps >= snaps && run.paid >= cfg.minPaid) || hopeless();
     for (let g = 0; !enough(); g++) {
       const n = order.length, home = order[g % n]!, away = order[(g + 1 + (Math.floor(g / n) % (n - 1))) % n]!;
       const game = startJob(ctx, { home, away, seed: seedOf('game', g), injuries: [] });
