@@ -16,7 +16,9 @@ import { contestantsAt, contestOdds, type ContestBoost, type Flight } from '../c
 import { noteDecision, sideDraw } from '../learning';
 import { diskOf, passerOf, type PlayState, type Stone } from '../state';
 import { engagementOf, lineActive } from '../trenches';
+import { catchEdge, catchPlan } from './ct_catch';
 import { jumpBoost, leadQuality } from './du_ball';
+import { starContest } from './st_stars';
 
 export type DuAiHow = 'pick' | 'swat';
 
@@ -52,11 +54,16 @@ export function duAiLeadMs(d: Stone, rng: number, config: ResolvedConfig): numbe
  * defense's ball where it lands (the touchback's spot in its end zone). On a try (`situation.tryPoints`) there is no
  * next snap: a catch in the end zone is the try's points, anything else nothing.
  */
-export function duAiStakes(state: PlayState, config: ResolvedConfig): { caught: number; incomplete: number; picked: number; scores: boolean } {
-  const ball = state.ball;
+export const duAiStakes = (state: PlayState, config: ResolvedConfig): DuAiStakes =>
+  stakesAt(state, state.ball.status === 'inFlight' ? state.ball.to.y : state.losY, config);
+
+export interface DuAiStakes { caught: number; incomplete: number; picked: number; scores: boolean }
+
+/** `duAiStakes` for a ball that would come down at `toY`. */
+export function stakesAt(state: PlayState, toY: number, config: ResolvedConfig): DuAiStakes {
   const { down, distance: dist, yardsToGoal, tryPoints } = state.situation;
   const T = config.qb.epa, len = config.sport.field.lengthYds, S = config.sport.series;
-  const gain = ball.status === 'inFlight' ? ball.to.y - state.losY : 0;
+  const gain = toY - state.losY;
   const at = yardsToGoal - gain, scores = at <= 0;
   if (tryPoints !== undefined) return { caught: scores ? -tryPoints : 0, incomplete: 0, picked: 0, scores };
   const ep = (d: number, togo: number, ytg: number): number => expectedPoints(T, d, togo, ytg);
@@ -72,13 +79,21 @@ export function duAiStakes(state: PlayState, config: ResolvedConfig): { caught: 
   return { caught: -caught, incomplete: -incomplete, picked: -picked, scores };
 }
 
+/** What a way of playing the ball is worth to the defense: he wins it (`mine`; `holds`: he keeps it), the offense does, or nobody. */
+export function playWorth(mine: number, offense: number, holds: number, how: DuAiHow | null, V: DuAiStakes, config: ResolvedConfig): number {
+  // Nothing comes after a catch in the end zone: a man on the ground there gives up no more.
+  const beaten = how === null || V.scores ? 0 : config.next.du.ai.beatenEpa[how];
+  // He wins it (a pick or a breakup), someone else or the ground does (a breakup), or it is caught (and he is on the ground).
+  return mine * (holds * V.picked + (1 - holds) * V.incomplete) + (1 - mine - offense) * V.incomplete + offense * (V.caught - beaten);
+}
+
 /**
  * What each way of playing this ball is worth to him now, in expected points to the defense (`DECISIONS.ballPlay`
  * order): the contest's own odds with his jump in it, times what each ending is worth (`duAiStakes`), less what a man
  * beaten in the air gives up while he is on the ground (`ai.beatenEpa`, measured).
  */
 export function duAiValues(state: PlayState, me: Stone, config: ResolvedConfig): number[] {
-  const A = config.next.du.ai, ball = state.ball;
+  const ball = state.ball;
   if (ball.status !== 'inFlight') return DECISIONS.ballPlay.map(() => 0);
   const leadMs = ball.arriveMs - state.timeMs, dt = Math.max(0, leadMs) / 1000;
   // Everyone where he will be when it comes down, as they are running now.
@@ -86,18 +101,19 @@ export function duAiValues(state: PlayState, me: Stone, config: ResolvedConfig):
   const thrower = passerOf(state)?.id ?? null;
   const others = duAiBoosts(state, config).filter((b) => b.id !== me.id);
   const V = duAiStakes(state, config);
+  // The contest as it will be settled (`arriveBall`): how the receiver goes for it, where the passer put it, whose style tells.
+  const plan = catchPlan(then, config), edge = plan ? catchEdge(then, plan, ball.to, config) : undefined;
+  const seen: Flight = { from: ball.from, style: ball.style, jumpable: true, ...(edge ? { catchEdge: edge } : {}), ...(ball.place ? { place: ball.place } : {}) };
   return DECISIONS.ballPlay.map((how) => {
     const mine: ContestBoost | null = how === 'play' ? null : jumpBoost(me, how, leadMs, config);
-    const flight: Flight = { from: ball.from, style: ball.style, jumpable: true, boosts: mine ? [...others, mine] : others };
-    const men = contestantsAt(then, ball.to, config, thrower, flight);
-    const { probabilities } = contestOdds(men, config);
+    const flight: Flight = { ...seen, boosts: mine ? [...others, mine] : others };
+    const near = contestantsAt(then, ball.to, config, thrower, flight);
+    const men = config.next.st.enabled ? starContest(near, then, ball.from, ball.to, config) : near;
+    const { probabilities } = contestOdds(men, config, edge?.ground);
     let me_ = 0, offense = 0;
     men.forEach((c, i) => { if (c.id === me.id) me_ = probabilities[i] ?? 0; else if (c.side === 'offense') offense += probabilities[i] ?? 0; });
     const holds = mine?.interceptChance ?? config.resolution.interceptChance;
-    // Nothing comes after a catch in the end zone: a man on the ground there gives up no more.
-    const beaten = how === 'play' || V.scores ? 0 : A.beatenEpa[how];
-    // He wins it (a pick or a breakup), someone else or the ground does (a breakup), or it is caught (and he is on the ground).
-    return me_ * (holds * V.picked + (1 - holds) * V.incomplete) + (1 - me_ - offense) * V.incomplete + offense * (V.caught - beaten);
+    return playWorth(me_, offense, holds, how === 'play' ? null : how, V, config);
   });
 }
 

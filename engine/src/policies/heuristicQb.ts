@@ -6,6 +6,7 @@ import { diskParams } from '../sim/diskParams';
 import { isActiveDefender, isReceiver, passerOf, type Stone, type PlayState } from '../sim/state';
 import { aimAt, movingErrorFactor, touchOf } from '../sim/throwBall';
 import { expectedBodyError } from '../sim/next/qb_body';
+import { readJumps } from '../sim/next/du_ai_read';
 import { trajectory, type Trajectory } from '../sim/advanceDisk';
 import { nearestThreat, threatMargin } from '../sim/windows';
 import { expectedPoints } from './epaLookup';
@@ -59,18 +60,22 @@ function epaOfCatch(target: Vec, state: PlayState, config: ResolvedConfig): numb
  * radius), each defender as close as his reach in the flight time allows,
  * and the ground. Returns the chance of a catch and of an interception.
  */
-function catchOdds(r: Stone, target: Vec, flightS: number, missYds: number, defenders: Stone[], config: ResolvedConfig, losY: number): { pCatch: number; pInt: number } {
+function catchOdds(r: Stone, target: Vec, flightS: number, missYds: number, defenders: Stone[], config: ResolvedConfig, state: PlayState): { pCatch: number; pInt: number } {
   const rp = diskParams(config, r);
   const contestants: Contestant[] = [
     { id: r.id, side: 'offense', dist: Math.min(missYds, rp.catchRadiusYds), closingSpeed: 0, contestAttribute: rp.contestAttribute, catchRadiusYds: rp.catchRadiusYds },
   ];
+  const men: { d: Stone; as: Contestant }[] = [];
   for (const d of defenders) {
     const p = diskParams(config, d);
-    const dist = Math.max(0, threatMargin(d, target, flightS, config, losY) - windowPad(flightS, config));
-    if (dist <= p.catchRadiusYds) {
-      contestants.push({ id: d.id, side: 'defense', dist, closingSpeed: 0, contestAttribute: p.contestAttribute, catchRadiusYds: p.catchRadiusYds });
-    }
+    const dist = Math.max(0, threatMargin(d, target, flightS, config, state.losY) - windowPad(flightS, config));
+    const as: Contestant = { id: d.id, side: 'defense', dist, closingSpeed: 0, contestAttribute: p.contestAttribute, catchRadiusYds: p.catchRadiusYds };
+    men.push({ d, as });
+    if (dist <= p.catchRadiusYds) contestants.push(as);
   }
+  // Defenders who go up for the ball (`next.du.ai`): he knows what each of them will do about this throw.
+  const read = readJumps(state, contestants[0]!, men, target.y, config);
+  if (read) return read;
   const { probabilities, tipped } = contestOdds(contestants, config);
   if (tipped) return { pCatch: 0, pInt: 0 };
   const defense = probabilities.slice(1).reduce((a, b) => a + b, 0);
@@ -144,7 +149,7 @@ export function throwOptions(state: PlayState, config: ResolvedConfig): ThrowOpt
       const moving = config.next.qb.enabled ? expectedBodyError(state, target, config) : movingErrorFactor(qb, target, config);
       const pOnTarget = onTargetChance(throwYds, diskParams(config, r).catchRadiusYds, config, touchOf(qb, config), moving);
       const miss = (2 / 3) * throwErrorRadius(throwYds, config.qb.accuracy, touchOf(qb, config)) * moving;
-      const odds = catchOdds(r, target, flightS, miss, defenders, config, state.losY);
+      const odds = catchOdds(r, target, flightS, miss, defenders, config, state);
       // The longer it hangs, the more can go wrong that he can't see yet.
       const pCatch = odds.pCatch * pOnTarget * Math.max(0, 1 - config.qb.doubtPerFlightS * flightS);
       const pIntercept = odds.pInt;

@@ -17,8 +17,9 @@ export interface Throw {
   game: number; row: number; down: number; dist: number; ytg: number; airYds: number; flightMs: number;
   /** The ball missed him: further from where the man it was for will be than he reaches (counted from the forks as they arrive). */
   offTarget: number;
-  /** What the passer thought: a catch, a pick (`null`: not one of his own options, as a throw he was never offered). */
-  saw: { pCatch: number; pInt: number; inRead: boolean } | null;
+  /** What the passer thought as he decided on it (a catch, a pick), with these defenders never going up and with them going up. */
+  saw: Record<'off' | 'on', { pCatch: number; pInt: number }> | null;
+  /** He threw it with a rusher on him, or out of time. */
   pressured: boolean;
   /** Shares of the forks ending each way. */
   ends: Record<Variant, Ends>;
@@ -98,14 +99,15 @@ export function throwsOf(wh: Warehouse, game: number, seeds: number): Throw[] {
     const off = variantConfig(config, 'off');
     const byTick = new Map<number, PlayerInput[]>();
     for (const x of inputs) byTick.set(x.tick, [...(byTick.get(x.tick) ?? []), x.input]);
-    let s = createPlay(off, setup), before = s;
-    for (let k = 0; k < 4000 && s.phase !== 'resolved' && !(s.ball.status === 'inFlight' && !s.ball.lateral); k++) { before = s; s = step(s, byTick.get(s.tick) ?? [], off); }
+    let s = createPlay(off, setup), before = s, chose = s;
+    for (let k = 0; k < 4000 && s.phase !== 'resolved' && !(s.ball.status === 'inFlight' && !s.ball.lateral); k++) { before = s; s = step(s, byTick.get(s.tick) ?? [], off); if (!before.qb.windup) chose = before; }
     if (s.phase === 'resolved' || s.ball.status !== 'inFlight' || s.loose || before.yac) continue;
     const ball = s.ball, id = ball.targetId;
-    const opt = throwOptions(before, config).find((o) => o.receiverId === id);
+    const saw = (v: Variant) => throwOptions(chose, variantConfig(config, v)).find((o) => o.receiverId === id);
+    const a = saw('off'), b = saw('on');
     const t: Throw = {
       game, row: i, down: s.situation.down, dist: s.situation.distance, ytg: s.situation.yardsToGoal, airYds: ball.to.y - s.losY, flightMs: ball.arriveMs - ball.launchMs,
-      offTarget: 0, saw: opt ? { pCatch: opt.pCatch, pInt: opt.pIntercept, inRead: opt.inRead } : null, pressured: before.qb.pressuredSinceMs !== null || s.qb.pressuredSinceMs !== null,
+      offTarget: 0, saw: a && b ? { off: { pCatch: a.pCatch, pInt: a.pIntercept }, on: { pCatch: b.pCatch, pInt: b.pIntercept } } : null, pressured: before.qb.pressuredSinceMs !== null || s.qb.pressuredSinceMs !== null,
       ends: { off: { catch: 0, int: 0 }, stand: { catch: 0, int: 0 }, on: { catch: 0, int: 0 } }, picks: 0, swats: 0, quality: 0, nearYds: 0,
     };
     let jumps = 0;

@@ -40,6 +40,7 @@ export * from './human';
 export * from './next/du_rush';
 export * from './next/du_ball';
 export * from './next/du_ai';
+export * from './next/du_ai_read';
 export * from './progression';
 export * from './moveDisks';
 export * from './body';
