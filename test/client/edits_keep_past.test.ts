@@ -61,10 +61,21 @@ function replays(p: WeekPart): number[] {
   return [...downs];
 }
 
+/** The first season through, simmed once: every test that starts in the second year starts from it. */
+let played: Promise<FranchiseState> | null = null;
+const secondYear = (): Promise<FranchiseState> => (played ??= leg(mine(), null));
+/** The second year at week 3's start, with its own copy of what a store dropping week `drop` kept on the way. */
+const atWeek3 = new Map<number | null, Promise<{ state: FranchiseState; kept: WeekPart[] }>>();
+async function week3(drop: number | null = null): Promise<{ state: FranchiseState; sink: ReturnType<typeof memSink> }> {
+  if (!atWeek3.has(drop)) atWeek3.set(drop, (async () => { const sink = memSink(drop); return { state: await leg(await secondYear(), 3, { sink }), kept: sink.kept }; })());
+  const { state, kept } = await atWeek3.get(drop)!, sink = memSink(drop);
+  sink.kept.push(...structuredClone(kept));
+  return { state, sink };
+}
+
 describe('changes during a franchise year apply from the next game and never move games already played', () => {
   it('a depth chart edit and a rule change mid-season: the past stays, the next game on plays them, the same every time', async () => {
-    const y2 = await leg(mine(), null);
-    const sink = memSink(), at2 = await leg(y2, 3, { sink }), year = at2.clock.year;
+    const { state: at2, sink } = await week3(), year = at2.clock.year;
     expect(checkpointIn(at2)!.week).toBe(2);
     const control = await leg(at2, 4);
 
@@ -96,8 +107,7 @@ describe('changes during a franchise year apply from the next game and never mov
   }, 900_000);
 
   it('a week missing from the plays store: a changed file keeps its games, on every leg; an unchanged one replays to the same games', async () => {
-    const y2 = await leg(mine(), null);
-    const s2 = await leg(y2, 3, { sink: memSink(1) }), from = checkpointIn(s2)!.from;
+    const { state: s2 } = await week3(1), from = checkpointIn(s2)!.from;
     // `from` is the game check of the year's start world (`gameCheckOf`: the world less what no game reads).
     expect(from).toBe(gameCheckOf(yearWorld(s2)));
     const edited = await leg(depthEdit(s2), 4, { sink: memSink(1) });
@@ -118,8 +128,7 @@ describe('changes during a franchise year apply from the next game and never mov
   }, 900_000);
 
   it('a follow mid-year changes no game: with a week\'s log missing, the year still replays from week 1 to the same logs', async () => {
-    const y2 = await leg(mine(), null), full = memSink();
-    const s2 = await leg(y2, 3, { sink: full }), from = checkpointIn(s2)!.from;
+    const { state: s2, sink: full } = await week3(), from = checkpointIn(s2)!.from;
     const followed = carryYear(toggleFollow(s2, Object.keys(s2.players)[0]!));
     expect(checkpointIn(followed)!.check).not.toBe(checkpointIn(s2)!.check);
     expect(checkpointIn(followed)!.from).toBe(from);
@@ -134,8 +143,7 @@ describe('changes during a franchise year apply from the next game and never mov
   }, 900_000);
 
   it('an edit undone after a week played under it, with a week\'s log missing: the week stays as played', async () => {
-    const y2 = await leg(mine(), null);
-    const s2 = await leg(y2, 3, { sink: memSink(1) });
+    const { state: s2 } = await week3(1);
     // Every team's chart turned around, so every game of week 3 is played under the edit.
     const all = (s: FranchiseState) => s.league.teams.reduce((x, t) => depthEdit(x, t.id), s);
     const leg1 = await leg(carryYear(all(s2)), 4, { sink: memSink(1) });
@@ -177,8 +185,7 @@ describe('changes during a franchise year apply from the next game and never mov
   }, 900_000);
 
   it('a game you played stays as you played it after a depth chart edit', async () => {
-    const y2 = await leg(mine(), null);
-    let s = await leg(y2, 2);
+    let s = await leg(await secondYear(), 2);
     const me = s.userTeamId!;
     for (let i = 0; i < 3 && !seasonView(s, me, TINY).mine; i++) s = await leg(s, seasonView(s, me, TINY).season.week + 2);
     const job = seasonView(s, me, TINY).mine!;
