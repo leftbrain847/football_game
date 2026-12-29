@@ -5,7 +5,7 @@
  * a snap like any other, so both play again. Pure.
  */
 import {
-  afterPlay, applyReturn, clockEventOfKick, drawer, fieldPunt, kickoff, newDrive, punt, resolveConfig, returnKick, returnSetup, tryOptions,
+  afterPlay, applyReturn, clockEventOfKick, drawer, fieldPunt, kickoff, newDrive, punt, resolveConfig, kickoffRunBack, returnKick, returnSetup, tryOptions,
   type DeepPartial, type GameConfig, type KickResult, type LayeredConfig, type PlayState, type ReturnSpec, type SimEvent, type StruckPunt,
 } from '../../../engine/src';
 import { kickersOf } from '../../franchise';
@@ -60,7 +60,7 @@ export function kickoffToReturn(g: GameState, base: GameConfig, layers: Layers =
   const cfg = resolveConfig(base, ...layers);
   if (!cfg.next.ki.enabled || !kickoffDue(g)) return null;
   const seed = kickoffSeed(g);
-  if (drawer((seed ^ 0x5a17) >>> 0)() >= cfg.next.ki.kickoffs.returnChance) return null;
+  if (!kickoffRunBack(cfg, drawer((seed ^ 0x5a17) >>> 0)())) return null;
   const { spec, kick } = returnKick(g.series, cfg, seed);
   return { from: g, seed, kick, spec, struck: { grossYds: spec.grossYds, landX: cfg.sport.field.widthYds - spec.catchX, outOfBounds: false, returnShare: 1 }, layers };
 }

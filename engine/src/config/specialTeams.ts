@@ -10,8 +10,12 @@ export type TryMode = (typeof TRY_MODES)[number];
 
 export interface SpecialTeamsConfig {
   kickoff: {
-    /** `touchback`: every kickoff is a touchback. `return`: the receiving team starts where a seeded return leaves it. */
-    mode: 'touchback' | 'return';
+    /**
+     * `some` (standard): where kicks are run back as snaps (`next.ki`), `next.ki.kickoffs.returnChance` of kickoffs are and
+     * the rest are touchbacks; without that, all are touchbacks. `touchback`: every kickoff is one, run back as snaps or
+     * not. `return`: the receiving team starts where a seeded return (or one played as a snap) leaves it, every time.
+     */
+    mode: 'some' | 'touchback' | 'return';
     /** A touchback: the receiving team starts this far from the goal it attacks, in yards. */
     touchbackYardsToGoal: number;
     /** A return: the receiving team starts on average this far from its own goal line, ± `spreadYds` (uniform), in yards… */
@@ -101,7 +105,7 @@ export interface SpecialTeamsConfig {
 }
 
 export const DEFAULT_SPECIAL_TEAMS: SpecialTeamsConfig = {
-  kickoff: { mode: 'touchback', touchbackYardsToGoal: 75, returnStartYds: 27, spreadYds: 10, returnTdChance: 0.004 },
+  kickoff: { mode: 'some', touchbackYardsToGoal: 75, returnStartYds: 27, spreadYds: 10, returnTdChance: 0.004 },
   punt: { grossYds: 46, spreadYds: 9, perPowerYds: 6, noReturnInsideYds: 10, fairCatchChance: 0.4, returnYds: 9, returnSpreadYds: 9, blockChance: 0.005 },
   fieldGoal: { snapYds: 7, midYds: 58, scaleYds: 7.5, perPowerYds: 6, perAccuracy: 0.35, blockChance: 0.012, missFloorYds: 80, points: 3 },
   extraPoint: { distanceYds: 33, points: 1 },

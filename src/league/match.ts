@@ -61,6 +61,7 @@ import {
   applyReturn,
   drawer,
   fieldPunt,
+  kickoffRunBack,
   returnKick,
   returnSetup,
   type ReturnSpec,
@@ -1563,12 +1564,12 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
     begunBy = out.series.drive.offense === receiver && !out.kick.returnTd ? receiver : null;
     const lost = t.state.result?.kind === 'fumbleLost', line = kicking![receiver][spec.kind];
     line[0]++; line[1] += Math.round(out.kick.returnYds); if (out.kick.returnTd) line[2]++; if (lost) line[3]++;
-    if (logW) logRow({ n, kind: RETURN_KIND, offense: receiver, raw, layerSeed: 0, playId: id, entry: null, dcall, famV: -1, extra: JSON.stringify(ls), onField: pR.onField, outcome: outcomeCode(out.kick.returnTd ? 'touchdown' : lost ? 'fumbleLost' : 'continue'), yards: out.kick.returnYds, epa: 0, play: t.state, events: t.events });
+    if (logW) logRow({ n, kind: RETURN_KIND, offense: receiver, raw, layerSeed: 0, playId: id, entry: null, dcall, famV: -1, extra: JSON.stringify(ls), onField: pR.onField, outcome: outcomeCode(out.kick.returnTd ? 'touchdown' : lost ? 'fumbleLost' : out.kick.scoredBy === kicked.team ? 'safety' : 'continue'), yards: out.kick.returnYds, epa: 0, play: t.state, events: t.events });
     return out;
   };
   /**
    * The kickoff after a score. With the league's Kicking on: a team trailing late goes onside by the engine's rule
-   * (`next.ki.onsideKick`), and `kickoffs.returnChance` of the rest are run back as a snap; the others, and every kickoff
+   * (`next.ki.onsideKick`), and `kickoffs.returnChance` of the rest are run back as a snap (none under a rule that makes every kickoff a touchback); the others, and every kickoff
    * with it off, are the engine's own (`kickoff`).
    */
   const kickOff = (ks: number): void => {
@@ -1585,7 +1586,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
         step(ko.series, { playSeconds: 0, stop: 'untimed' });
         return;
       }
-      if (drawer((ks ^ RETURN_DRAW_SALT) >>> 0)() < cfg.next.ki.kickoffs.returnChance) {
+      if (kickoffRunBack(cfg, drawer((ks ^ RETURN_DRAW_SALT) >>> 0)())) {
         const { spec, kick: kicked } = returnKick(series, cfg, ks >>> 0);
         const out = playReturn(series, kicked, spec);
         step(out.series, clockEventOfKick(out.kick, cfg));

@@ -116,7 +116,7 @@ const engineDefaultsNow = () => ({
  * (unless they say themselves). A snapshot taken since is played under its config as it is. The same for the contact
  * physics, carriers moving by expected points and the real bodies (`contact`, `moveEv`, `bodies`: on by default since
  * the fourth switch-on, 2026-12-28, docs/decisions/switch_on_4.md; absent: off), and no block in the back on a kick
- * return (`legalBlocks`, on since 2026-12-29, docs/decisions/kick_returns.md; absent: off).
+ * return (`legalBlocks`, docs/decisions/kick_returns.md; absent: off).
  *
  * The one expected-points table (`game.oneEp`, on by default since the third switch-on the same day,
  * docs/decisions/switch_on_3.md) is a league setting like those four: a snapshot that does not state it is played

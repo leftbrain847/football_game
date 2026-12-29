@@ -1,6 +1,6 @@
 # Kick returns: how far they go, and why too many scored (2026-12-29)
 
-Kick returns as snaps in simmed games (`DEFAULT_KICKING_CONFIG`) and no block in the back on a return (`next.ki.returns.block.noneInTheBack`), both **on**. J, 2026-12-28: "I expect that everything will be switched on at the end of this yes?" They were left out of [that switch-on](switch_on_4.md) as unfinished; the pull request that turned them on waited for him by number.
+Kick returns as snaps in simmed games (`DEFAULT_KICKING_CONFIG`) are **on**. J, 2026-12-28: "I expect that everything will be switched on at the end of this yes?" They were left out of [that switch-on](switch_on_4.md) as unfinished; the pull request that turned them on waited for him by number. No block in the back on a return (`next.ki.returns.block.noneInTheBack`) is built and **off**: its own pull request, below.
 
 ## What was wrong
 
@@ -22,32 +22,43 @@ Football's figures: [Pro-Football-Reference, league kick returns by season](http
 
 Fielding a kick begins the receivers' drive, and their first snap began it again, so a change of sides rested everyone twice (`begunBy` in `match.ts`; test in `sim_kicking.test.ts`).
 
+## The block rule waits, and why
+
+With it on returns score about as often as football's, but there are even fewer long ones: `engine/test/next/ki_return.test.ts` asks for more than 5 of 300 punt returns of 20 yards or more, and gets 5. Over 3,000 returns with average men the share is 0.9% with the rule and 1.4% without, so the test was already passing on the luck of its first 300 seeds (eight of ten batches of 300 fall short even without the rule). Nothing was loosened and no number moved to meet it.
+
+Where it comes from: the cover arrives nearly in a line, so 83% of punt returns end between 5 and 15 yards; football's are spread far wider. A guess at the cause, not checked: a punt that travels ten yards further leaves the cover only three yards further off (`punt.perGrossYd` 0.3), when they have ten more yards to run.
+
 ## Still not football
 
-- Every punt returner who gets past 40 yards still scores (kickoffs: rather more than half); in football fewer than half do. Nobody ahead of him, chasers who are a shade slower never make up ground over 60 yards.
+- Every punt returner who gets past 40 yards still scores; in football fewer than half do.
 - No return here ends at 0 yards or less; in football 21% of punt returns do (muffs counted as 0).
-- 4% of punt returns go 20 yards or more here, 8% in football.
+- 4% of punt returns go 20 yards or more in league games with the rule, 6% without; 8% in football.
+- A return touchdown is worth six points and no try, as the engine has always had it; quick games give the try.
 
 ## In the league (the same 300 games, a game, both teams)
 
-| | points | plays from scrimmage | kicks run back |
-| --- | --- | --- | --- |
-| returns off | 39.3 | 131.4 | 0 |
-| returns on | 38.3 | 129.4 | 8.3 |
+| | points | plays from scrimmage | kicks run back | punt returns scored | kickoff returns scored |
+| --- | --- | --- | --- | --- | --- |
+| returns off | 39.3 | 131.4 | 0 | | |
+| **returns on (as switched on)** | 39.1 | 129.1 | 8.6 | 2.0% (25 of 1,280, 11.4 yards each) | 1.9% (24 of 1,284, 27.8 yards each) |
+| returns on, with the block rule | 38.3 | 129.4 | 8.3 | 1.0% (13 of 1,252, 10.3 yards each) | 0.9% (11 of 1,243, 26.5 yards each) |
 
-The point between them is within luck (about 1.1 either way on 300 games). As switched on, 1.0% of punt returns score (13 of 1,252, 10.3 yards each) and 0.9% of kickoff returns (11 of 1,243, 26.5 yards each).
+Points differ by no more than luck (about 1.1 either way). So until the block rule goes on, about twice as many returns score as in football.
+
+## The kickoff rule
+
+The rulebook's Kickoffs had two choices, and its standard, "Touchback: every kickoff ends in a touchback", would have been untrue. It has three now (`specialTeams.kickoff.mode`): **some returned** (`some`, the standard: `next.ki.kickoffs.returnChance`, six in ten, run back), **touchback** (none, played or not) and **returned** (all). One function decides, for simmed and quick games (`kickoffRunBack`). A league that never touched the rule has the standard.
 
 ## Pins (old, new)
 
 | Pin | Old | New |
 | --- | --- | --- |
-| fingerprint `games` | `5d516c892dbeb4c58213cd4624368a73` | `e2d07d5c590f7384da0d40480aa0e0d8` |
-| fingerprint `long` | `b5b04c1088771a782f31bd7725499270` | `9f8933237245ebb28f93365a5b92c725` |
-| `PLAY_LOG.engineVersion` | `de2d89b6-5d516c89` | `de2d89b6-e2d07d5c` |
-| stepper `standard full length` | `ae65b36fc20a8727:16785` | `e31adccaad268729:16874` |
-| stepper `standard kicks run back` | `921865ad737c44a0:12230` | `65887a6ab1d13ee8:12512` |
+| fingerprint `games` | `5d516c892dbeb4c58213cd4624368a73` | `8e554647b299f050d9ca343f3c2f5ccb` |
+| fingerprint `long` | `b5b04c1088771a782f31bd7725499270` | `6bdb0ccf28911ac5a9974712e27ddaf3` |
+| `PLAY_LOG.engineVersion` | `de2d89b6-5d516c89` | `de2d89b6-8e554647` |
+| stepper `standard full length` | `ae65b36fc20a8727:16785` | `65835e919cc86017:17900` |
 
-`plays` and `inputs` stand, and so do the other ten stepper results; every stepper log moved with the stamp. **Ablation:** `DEFAULT_KICKING_CONFIG` off returns `games`, `long` and `standard full length` to the old values with nothing else touched; the block rule alone moves only `standard kicks run back`, whose returns it plays.
+`plays` and `inputs` stand, and so do the other eleven stepper results; every stepper log moved with the stamp. **Ablation:** `DEFAULT_KICKING_CONFIG` off returns `games`, `long` and `standard full length` to the old values with nothing else touched.
 
 ## Saved games
 
@@ -55,4 +66,4 @@ A franchise in progress opens and goes on. As at every switch-on, seasons played
 
 ## On the game screen
 
-A return in a league game you watch or sim is told in the banner ("Punt · 46 yards · Returned 12"), not drawn. Quick games draw and play them, now with the block rule, so long runs there are rarer too.
+A return in a league game you watch or sim is told in the banner ("Punt · 46 yards · Returned 12"), not drawn. Quick games draw and play them, as before.

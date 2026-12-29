@@ -23,6 +23,8 @@ export const readsGame = (ad: boolean, ao: boolean, quarterSeconds = 900, league
   // The check at the line and the end of a half (on by default since 2026-12-27) ride on `ao` too: stated off, so an
   // arm with `ao` on differs from one with it off by the read alone.
   lineCheck: { ...DEFAULT_LINE_CHECK_CONFIG, enabled: false }, late: { ...DEFAULT_LATE_CONFIG, enabled: false },
+  // Kicks run back stated off as well (on by default since 2026-12-29): these arms are about the calls alone.
+  kicking: { enabled: false },
   engine: { clock: { quarterSeconds }, next: { ...NEXT_ALL_ON.next, ad: { enabled: ad }, ao: { enabled: ao } } } as DeepPartial<GameConfig>,
 });
 

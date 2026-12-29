@@ -103,6 +103,21 @@ describe('returns are played in a league game', () => {
   });
 });
 
+describe('the league\'s kickoff rule', () => {
+  it('touchback: no kickoff is run back, punts still are; some returned (the standard) and returned: kickoffs are', () => {
+    const backs = (mode: 'some' | 'touchback' | 'return'): { kickoff: number; punt: number } => {
+      const n = { kickoff: 0, punt: 0 };
+      for (const [h, a, seed] of pairs.slice(0, 3)) for (const t of playGame(f, h, a, seed, { config: game(true, { specialTeams: { kickoff: { mode } } }) }).kicking!) { n.kickoff += t.kickoff[0]; n.punt += t.punt[0]; }
+      return n;
+    };
+    const none = backs('touchback');
+    expect(none.kickoff).toBe(0);
+    expect(none.punt).toBeGreaterThan(0);
+    expect(backs('some').kickoff).toBeGreaterThan(0);
+    expect(backs('return').kickoff).toBeGreaterThan(0);
+  });
+});
+
 describe('rest around a return', () => {
   it('fielding a kick begins the drive: its first snap does not give everyone the change of sides again', () => {
     // Only a change of sides rests a man here, by a little, so his energy counts the changes.

@@ -23,7 +23,8 @@ export const checksGame = (check: boolean, late: boolean, quarterSeconds = 900, 
   ingame: { ...DEFAULT_INGAME_CONFIG, enabled: reads },
   lineCheck: { ...DEFAULT_LINE_CHECK_CONFIG, enabled: check, ...more },
   late: { ...DEFAULT_LATE_CONFIG, enabled: late },
-  conditions: { enabled: false },
+  // So are the conditions and kicks run back: these games are about the line and the clock.
+  conditions: { enabled: false }, kicking: { enabled: false },
   engine: deepMerge(deepMerge(DEFAULT_LEAGUE_SIM_CONFIG.game.engine as GameConfig, { clock: { quarterSeconds } } as DeepPartial<GameConfig>), engine) as DeepPartial<GameConfig>,
 });
 
