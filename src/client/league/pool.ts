@@ -7,6 +7,7 @@
 import { makeSimWorker } from './sim_worker_url';
 import type { EpModel } from '../../league/adapt/epa';
 import type { BootJob } from '../../league/ep_bootstrap';
+import type { PracticeJob, PracticeSnap } from '../../league/trait_practice';
 import { practiceShares, type GameContext, type GameJob, type GameResult, type LeagueWorld, type SeasonDigest, type SimReply, type SimRequest, type YearJob } from '../../league';
 
 export const POOL = {
@@ -27,6 +28,8 @@ export interface SimPool {
   play(key: number, jobs: readonly GameJob[], onEach?: (done: number) => void): Promise<GameResult[]>;
   /** Play a bootstrap sim's practice games (for context `key`) in parallel, as `play`. Their samples, in job order. */
   bootstrap(key: number, jobs: readonly BootJob[], onEach?: (done: number) => void): Promise<EpModel[]>;
+  /** One game of the teams' practice (for context `key`), in a worker. */
+  teamPractice(key: number, job: PracticeJob): Promise<PracticeSnap[]>;
   /** The offseason after the year's last game, in a worker. */
   offseason(j: YearJob): Promise<LeagueWorld>;
   /** A finished season's digest for the plays store (merge, pack, index, rollup, player lines), in a worker. */
@@ -127,6 +130,11 @@ export function openPool(size: number, make: (() => WorkerLike) | null = makeSim
         onEach?.(++done);
         return r.ep;
       }));
+    },
+    async teamPractice(key, job) {
+      const r = await ask({ type: 'teamPractice', id: nextId++, key, job });
+      if (r.type !== 'teamPractice') throw new Error('a sim worker answered out of turn');
+      return r.snaps;
     },
     async offseason(j) {
       // An adaptive league's staffs practice their new ideas (most of the offseason's work): every worker works out a

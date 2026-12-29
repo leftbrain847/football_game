@@ -11,8 +11,7 @@
 - 01:40 PT | #572 merged. The fix goes up as its own PR; the switch-on follows, held for J.
 - 02:20 PT | switch-on built as #584, stacked, held for J. Its review found a real bug from #533: with the switch on, defenders also "went up" for fumbles bouncing on the ground (half of all jumps). No score depends on it (32 games identical with and without); it put false jumps on screen and in players' records.
 - 03:04 PT | #577 merged.
-- 03:15 PT | the fumble bug fixed in #586.
-- 03:25 PT | #584 is not ready, and says so: three tests fail with the switch on (two probably luck, one a case it never met). Each needs J. Next: why the passer expects so few picks.
+- 03:15 PT | the fumble bug fixed on `sd-loose_ball`. #584 waits: four tests fail with the switch on, being looked at one by one.
 
 ## For the guide
 
