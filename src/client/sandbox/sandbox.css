@@ -86,6 +86,7 @@ button.sb-tap { min-height: 0; border: 0; background: none; font: inherit; lette
 .sb-pick-why { margin: 0 0 var(--sp-3); color: var(--c-ink-2); font-size: var(--fs-sm); line-height: var(--lh-body); }
 .sb-pick-or { margin: var(--sp-5) 0 var(--sp-2); color: var(--c-ink-3); font-size: var(--fs-sm); }
 .sb-pick-out { width: 100%; margin-bottom: var(--sp-4); }
+.sb-pick-pills + .sb-pick-out, .sb-stepper + .sb-pick-out { margin-top: var(--sp-4); }
 .sb-pick .ds-seg { margin-bottom: var(--sp-3); }
 .sb-pick-item.warned .sb-pick-label { color: var(--c-ink-3); }
 .sb-pick-item.warned .sb-pick-help { color: var(--c-warn); }

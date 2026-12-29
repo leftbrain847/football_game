@@ -290,7 +290,7 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
   /** A league's own practice under the house rules, said once for all of them. */
   function practice(): HTMLElement {
     return el('section', { className: 'sb-practice' }, [
-      el('p', { className: 'sb-say small' }, [el('span', { text: 'Teams practice your house rules for ' }), snapsWord(), el('span', { text: '.' })]),
+      el('p', { className: 'sb-say small' }, [el('span', { text: 'Teams practice these for ' }), snapsWord(), el('span', { text: '.' })]),
       el('p', { className: 'sb-note', text: 'Twice over before the first season under a rule, half as long before each season after, and what they learn adds up. A rule that seldom pays gets up to double. It’s the same number Try it uses.' }),
     ]);
   }
