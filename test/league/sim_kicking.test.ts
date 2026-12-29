@@ -6,7 +6,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { deepMerge, type DeepPartial, type GameConfig } from '../../engine/src';
 import { RETURN_PLAY_ID } from '../../src/game/next/ki_return_game';
-import { COL, DEFAULT_LEAGUE_SIM_CONFIG, isKickRow, kickCheck, LEAGUE_RETURN_ID, PLAY_KINDS, playGame, recomputeKick, replayPlay, snapOf, startGame, stateCheck, type GameSimConfig, type Warehouse } from '../../src/league';
+import { COL, DEFAULT_LEAGUE_SIM_CONFIG, isKickRow, kickCheck, LEAGUE_RETURN_ID, PLAY_KINDS, playGame, recomputeKick, replayPlay, returnIdOf, snapOf, startGame, stateCheck, type GameSimConfig, type Warehouse } from '../../src/league';
 import { smallFranchise } from './fixtures';
 
 vi.setConfig({ testTimeout: 240_000 });
@@ -100,6 +100,28 @@ describe('returns are played in a league game', () => {
     expect(returnsOf(none.log!).length).toBeGreaterThan(0);
     expect(off.kicking).toBeUndefined();
     expect(returnsOf(off.log!)).toEqual([]);
+  });
+});
+
+describe('rest around a return', () => {
+  it('fielding a kick begins the drive: its first snap does not give everyone the change of sides again', () => {
+    // Only a change of sides rests a man here, by a little, so his energy counts the changes.
+    const rest = { huddle: 0, hurry: 0, bench: 0, change: 0.001, timeout: 0, quarter: 0, half: 0 }, cfg = game(true, { next: { wx: { stamina: { rest } } } }, 300, true);
+    let seen = 0;
+    for (const [h, a, seed] of pairs) {
+      const run = startGame(f, h, a, seed, { config: cfg, log: true });
+      for (let last: { returned: boolean; energy: ReadonlyMap<string, number>; offense: number } | null = null; !run.view().done;) {
+        const step = run.step(), v = run.view(), wh = v.log!;
+        const ret = step.rows.some((i) => returnIdOf(wh, wh.plays[i]!) !== null), snap = step.rows.find((i) => PLAY_KINDS[wh.plays[i]![COL.kind]!] === 'scrimmage');
+        if (last?.returned && snap !== undefined && !ret && wh.plays[snap]![COL.offense] === last.offense && step.rows.length === 1) {
+          const played = new Set([...wh.units[wh.plays[snap]![COL.unitO]!]!, ...wh.units[wh.plays[snap]![COL.unitD]!]!].map((k) => wh.players[k]?.id));
+          for (const [key, e] of last.energy) if (e < 0.99 && ![...played].some((id) => id && key.includes(id))) { expect(v.energy!.get(key), key).toBeCloseTo(e, 9); seen++; }
+        }
+        const row = ret ? wh.plays[wh.plays.length - 1]! : null;
+        last = { returned: row !== null && returnIdOf(wh, row) !== null && v.series.drive.offense === row[COL.offense], energy: new Map(v.energy), offense: v.series.drive.offense };
+      }
+    }
+    expect(seen).toBeGreaterThan(20);
   });
 });
 

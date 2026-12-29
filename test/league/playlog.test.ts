@@ -3,7 +3,7 @@ import { DEFAULT_GAME_CONFIG, callDefense, createPlay, deepMerge, defenseLayer, 
 import { generateFranchise, lineupFor, matchLineups, withPersonnel } from '../../src/franchise';
 import {
   COL, DEFAULT_LEAGUE_SIM_CONFIG, PLAYOFF_WEEK, playJob, playoffJobs, weekJobs, LogWriter, PLAY_COLUMNS, PLAY_LOG, SLOTS, callKeyOf, coachingOf, gameSeed, mergeWarehouses, newSeason, newWorld, nextWeekGames, packWarehouse, packedSize, playGame,
-  KICK_FLAGS, PLAY_KINDS, isKickRow, kickCheck, recomputeKick, replayPlay, staffsOf, stateCheck, unpackWarehouse, type PlayColumn, type Warehouse,
+  KICK_FLAGS, PLAY_KINDS, isKickRow, returnIdOf, kickCheck, recomputeKick, replayPlay, staffsOf, stateCheck, unpackWarehouse, type PlayColumn, type Warehouse,
 } from '../../src/league';
 import { SMALL, smallFranchise } from './fixtures';
 
@@ -64,7 +64,8 @@ describe('play log', () => {
 
   it('a row carries the concept family and the program origin; first snaps of a family are a column scan', () => {
     const wh = mergeWarehouses(adaptiveLeague.logs);
-    const snaps = wh.plays.filter((r) => !isKickRow(r));
+    // A kick run back is no staff's play: an engine row, as its own kind.
+    const snaps = wh.plays.filter((r) => !isKickRow(r) && returnIdOf(wh, r) === null);
     const fams = new Set(snaps.map((r) => wh.families[r[COL.family]!]));
     expect(fams.size).toBeGreaterThan(3);
     for (const r of snaps) {
