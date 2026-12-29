@@ -16,6 +16,7 @@ export function setupChanges(state: FranchiseState, sandbox: SandboxSettings): s
   if (coaches.length) changes.push(`Coaches reshaped: ${coaches.length} setting${coaches.length === 1 ? '' : 's'}`);
   const lateral = lateralWords(t.aiLaterals);
   if (lateral) changes.push(lateral);
+  if (t.practiceSnaps) changes.push(`Teams practice house rules for ${t.practiceSnaps} snaps`);
   return changes;
 }
 

@@ -2,10 +2,13 @@
  * "Try it" at a size, on the page (the counting is `src/league/sandbox/tryrun.ts`): the run played a slice at a time
  * so the page keeps answering (1,000 snaps is several seconds of football), then what changed over the run as
  * charts by window (the insight charts, `viz/charts.ts`): the calls that moved most, points a snap, how often the
- * rule fired, and the coverages when they moved. DOM only; text goes in as text.
+ * rule fired, and the coverages when they moved. `tryItView` also draws the quick check, with its film. DOM only; text
+ * goes in as text.
  */
+import type { TryItResult } from '../../league/sandbox/tryit';
 import type { TryLine, TryRun, TryRunResult } from '../../league/sandbox/tryrun';
 import { fmtInt } from '../ds/data';
+import { filmPlayer } from '../league/playview';
 import { el } from '../ui';
 import { chartBox } from '../viz/box';
 import { lineChart } from '../viz/charts';
@@ -81,5 +84,20 @@ export function tryRunView(res: TryRunResult): Node[] {
   if (res.coverageShifted) kids.push(chart('Coverages that moved most', res, res.coverage, pct, { min: 0, caption: 'Share of the defense’s calls.' }));
   else kids.push(el('p', { className: 'sb-note', text: 'The defense’s coverages didn’t move by more than chance would.' }));
   if (res.examples.length) kids.push(el('p', { className: 'sb-note', text: 'The first snaps it fired on:' }), el('ul', { className: 'sb-try-list' }, res.examples.map((t) => el('li', { text: t }))));
+  return kids;
+}
+
+/** Either kind of result: the quick check (how often it fired, and the first snap it fired on as a film) or a sized run. */
+export function tryItView(res: TryItResult | TryRunResult): Node[] {
+  if ('windows' in res) return tryRunView(res);
+  const kids: Node[] = [el('b', { className: 'sb-try-head', text: res.fired ? `Fired on ${res.fired} of ${res.snaps} snaps (${pct(res.fired / Math.max(1, res.snaps))})` : `Didn’t fire in ${res.snaps} snaps` })];
+  for (const w of res.raised) kids.push(el('p', { className: 'sb-try-raised', text: w }));
+  if (!res.fired) kids.push(el('p', { text: 'Its conditions may be too rare together, or need a situation the tryout doesn’t reach. It stays in the rules either way.' }));
+  if (res.examples.length) kids.push(el('ul', { className: 'sb-try-list' }, res.examples.map((t) => el('li', { text: t }))));
+  if (res.film) {
+    const film = filmPlayer(res.film), cap = film.querySelector('.lg-film-cap');
+    if (cap) cap.textContent = `The first snap it fired on: ${res.filmWords ?? ''}`;
+    kids.push(el('div', { className: 'sb-try-film' }, [film]));
+  }
   return kids;
 }

@@ -39,7 +39,7 @@ Top speed, traction and weight taught teams nothing in the first league tried. T
 
 The nudge was chosen on these same six leagues, so 5 of 6 is not a fresh confirmation; the effect itself is not in doubt.
 
-**A cost of the longer practice:** a first run given up on before its 2,000 snaps keeps nothing for next season (before, one that had reached 1,000 did). That can happen to a change that alters about 1 play in 50.
+**A change that seldom shows** (about 1 play in 50) may be given up on before its 2,000 snaps. From 1,000 on (`traits.keepSnaps`) that season's practice still counts, so it adds up over the seasons; for one night's build it was thrown away.
 
 **A league that practiced before this** adds the new sums to its old ones, which is sound (each carries how far the men were moved), and gets 1,000 new snaps, not 2,000.
 

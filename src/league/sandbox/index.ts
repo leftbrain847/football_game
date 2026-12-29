@@ -15,6 +15,7 @@ import type { LeagueWorld } from '../world';
 import { SANDBOX_LIMITS } from './config';
 import { shapeStaffs, trimCoachShape, type CoachShape } from './coaches';
 import { physicsLayer, trimPhysics, type PhysicsValues } from './physics';
+import { PRACTICE, practiceSnapsOf } from './practice';
 import { reshapePlayers, shapeBodyLimits, shapeIsEmpty, shapeRatingMax, shapeRatingMin, trimShape, type PlayerShape } from './players';
 
 export * from './config';
@@ -22,6 +23,7 @@ export * from './dist';
 export * from './players';
 export * from './coaches';
 export * from './physics';
+export * from './practice';
 
 export interface SandboxSettings {
   players?: PlayerShape;
@@ -30,6 +32,8 @@ export interface SandboxSettings {
   houseRules?: CustomRule[];
   /** Chance per tick an AI carrier laterals (0: never, today's). Lateral house rules need some laterals to fire. */
   aiLaterals?: number;
+  /** Practice snaps for the house rules (`practice.ts`); absent: the standard. */
+  practiceSnaps?: number;
   /** The highest rating the shapes allow (the rating map in `franchise/bridge.ts` reads it): set by `tidySandbox`. */
   ratingMax?: number;
   /** The lowest, when below 0 (the engine's `ratings.underdrive` makes those count): set by `tidySandbox`. */
@@ -51,6 +55,7 @@ export function tidySandbox(s: SandboxSettings): SandboxSettings {
   if (s.houseRules?.length) out.houseRules = s.houseRules.map((r) => ({ ...r, when: r.when.map((c) => ({ ...c })), then: { ...r.then } }));
   const lat = Math.min(AI_LATERAL_MAX, Math.max(0, s.aiLaterals ?? 0));
   if (lat > 0) out.aiLaterals = lat;
+  if (practiceSnapsOf(s) !== PRACTICE.standard) out.practiceSnaps = practiceSnapsOf(s);
   const rmax = shapeRatingMax(out.players);
   if (rmax > 99) out.ratingMax = Math.min(SANDBOX_LIMITS.engine.ratingMapMax, rmax);
   const rmin = shapeRatingMin(out.players);

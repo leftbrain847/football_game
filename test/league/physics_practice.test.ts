@@ -97,6 +97,14 @@ describe('practice after a physics change', () => {
     expect([t.by, t.whole]).toEqual([{}, {}]);
   });
 
+  it('a change that seldom shows is kept for next season once practiced long enough, and dropped when given up on sooner', { timeout: 120_000 }, () => {
+    // Given up on after 50 of the 60 snaps asked for: nobody laterals.
+    const w = leagueWith(12, physicsLayer({ lateralSpeed: 30 })), cfg = { firstSnaps: 60, maxSnaps: 60, minPaid: 12, lookEvery: 10 };
+    const kept = practice(w, { ...cfg, keepSnaps: 40 })!, dropped = practice(w, { ...cfg, keepSnaps: 60 })!;
+    expect([kept.snaps, !!kept.sums]).toEqual([100, true]);
+    expect([dropped.snaps, !!dropped.sums]).toEqual([50, false]);
+  });
+
   it('finds what winning the high point by height rewards: a tall receiver; and nothing where every play changes and no attribute counts for more', { timeout: 900_000 }, () => {
     const half = { firstSnaps: 500 }, t = practice(leagueWith(12, physicsLayer({ heightHighPoint: 3 })), half)!;
     expect(t.by.WR?.heightIn?.w).toBeGreaterThan(0);

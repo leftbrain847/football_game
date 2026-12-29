@@ -32,6 +32,7 @@ export class FakeNode {
     toggle: (c: string, on?: boolean): void => { if (on ?? !this.has(c)) this.classList.add(c); else this.classList.remove(c); },
     contains: (c: string): boolean => this.has(c),
   };
+  contains(n: unknown): boolean { return this.all().includes(n as FakeNode); }
   has(c: string): boolean { return this.className.split(' ').includes(c); }
   all(): FakeNode[] { return [this, ...this.children.flatMap((c) => c.all())]; }
   byClass(c: string): FakeNode[] { return this.all().filter((n) => n.has(c)); }
