@@ -45,7 +45,39 @@ Tried (branch `sd-both_know`, not merged): the passer works out, for each defend
 Partly, and against himself. Each choice he made was played out all three ways on the same draws (936 choices):
 
 - He put a pick at 0.36 points less, against standing, than it paid. The swat he had about right (0.03 too high).
-- The cause: he weighed a simpler contest than the one that is played. He left out how the receiver goes for the ball, where the passer put it, and the men's styles. Fixing that is its own PR.
+- The cause: he weighed a simpler contest than the one that is played. He left out how the receiver goes for the ball, where the passer put it, and the men's styles. Fixed: below.
 - So a defender who chooses better does **not** hand completions back. Those 2 points are what going up for the ball does.
+
+## The fix: he weighs the catch as it is settled (still off)
+
+`duAiValues` (`engine/src/sim/next/du_ai.ts`) now asks for the contest the way `arriveBall` does: the receiver's catch plan and edge (`catchPlan`, `catchEdge`), the ball's placement, the men's styles (`starContest`) and a ball hawk's hands (`hawkChance`). What a beaten jumper costs was measured again, since #551 changed what happens after a catch: **pick 0.83, swat 0.09** points a catch (was 1.13, 0.17), 112 full games, 117 catches over a beaten pick (97.6 points) and 192 over a beaten swat (18.1). The pick's is good to about 0.2, as before.
+
+The same 936 choices, each played out all three ways:
+
+| | before | after |
+| --- | --- | --- |
+| his error on a pick, against standing | −0.36 ± 0.03 points | −0.11 ± 0.02 |
+| his error on a swat | +0.03 ± 0.02 | +0.03 ± 0.02 |
+| what his choices earned over standing | 0.323 | 0.346 |
+| play / pick / swat | 437 / 202 / 297 | 363 / 287 / 286 |
+
+He chose otherwise on 165 of them, and those paid 0.12 ± 0.04 points more each.
+
+## With it on, then: what the league plays like
+
+179 or 180 games a league, both teams. "On, before" is the switch without the fix.
+
+| | complete | intercepted | points |
+| --- | --- | --- | --- |
+| learning staffs (seeds 7, 11, 13, 17): off | 65.5% | 1.98% | 42.3 |
+| on, before | 64.4% | 1.98% | 38.0 |
+| **on, now** | **63.9%** | **2.75%** | **39.5** |
+| standard (seeds 7, 11, 13): off | 61.1% | 2.45% | 39.9 |
+| on, before | 59.0% | 2.51% | 39.1 |
+| **on, now** | **58.1%** | **3.42%** | **39.9** |
+
+- The four learning leagues with it on, one by one: 65.6, 64.1, 61.0, 64.9% complete; 2.73, 2.43, 3.33, 2.52% intercepted. Leagues differ.
+- **Interceptions go over real football's 2 to 2.5%**, because a man who knows what a pick is worth goes for more of them. The jump's own numbers were set (2026-12-27) with a defender who undervalued picks, so they sat in the range partly by his mistake. Moving them now would be setting a number to reach a rate, so they are left alone.
+- **Not known:** why the passer gives a pick 0.7% on throws that are picked 2.2% of the time with the switch off already (the forks above). He throws as if picks were rarer than they are. That is his error, it moves today's game, and it is the next thing to look at.
 
 Repeat: `LONG=1 npx vitest run test/league/du_catch_measure.test.ts --silent=false`.

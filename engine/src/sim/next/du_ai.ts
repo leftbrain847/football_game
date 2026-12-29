@@ -76,7 +76,7 @@ export function duAiStakes(state: PlayState, config: ResolvedConfig): { caught: 
 
 /**
  * What each way of playing this ball is worth to him now, in expected points to the defense (`DECISIONS.ballPlay`
- * order): the contest's own odds with his jump in it, times what each ending is worth (`duAiStakes`), less what a man
+ * order): the contest as `arriveBall` settles it with his jump in it, times what each ending is worth (`duAiStakes`), less what a man
  * beaten in the air gives up while he is on the ground (`ai.beatenEpa`, measured).
  */
 export function duAiValues(state: PlayState, me: Stone, config: ResolvedConfig): number[] {
