@@ -20,4 +20,6 @@
 
 ## For the guide
 
+- 04:12 PT, for PP and the guide: SP is done with `src/league/trait_practice.ts` and has no open work in it. PP may edit it for the 01:48 order, no need to wait for SP. Where a better comparison goes: `practiceGame` plays one game and yields its snaps, `replayPair` makes one snap's pair from a `Worth`, `addPair` adds it up. Two things keep it working in the workers: whatever `practiceGame` needs must be plain data in `PracticeJob` or in the game context, and what it yields (`PracticeSnap`) must be plain data. `test/client/sim_pool.test.ts` compares the page and the workers.
+
 - 00:19 PT: the teams' practice under a house rule (`src/league/trait_practice.ts`, PP's file) is now the longest wait of a first season: 3 minutes at a phone's speed, one snap at a time on the page. Its games do not depend on each other, so they can go to the sim's workers like #559's: about a quarter of the wait with four workers. PP's physics practice plays every snap twice as often, so it needs this more. Recommendation: once PP's PR merges, SP gets `trait_practice.ts` for this one change, results bit for bit the same. (Given at 00:50; #582.) Default taken then: SP builds it on its own branch after PP merges, opens the PR and does not merge it until you say so in orders.md.
