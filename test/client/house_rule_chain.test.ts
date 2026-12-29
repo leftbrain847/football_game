@@ -48,6 +48,7 @@ describe('the picker and the sentence', () => {
     const say = (when: RuleCondition[], id: string, n?: number) => ruleSentence({ when, then: n === undefined ? { id } : { id, n } });
     expect(say([{ id: 'moveBeat', n: 3 }], 'offensePoints', 3)).toBe('When there is a hurdle that caused a broken tackle, the offense gets 3 extra points.');
     expect(say([{ id: 'moveBeat', n: 3 }, td], 'offensePoints', 1)).toBe('When there is a hurdle that caused a broken tackle, and a touchdown, the offense gets 1 extra point.');
+    expect(say([hurdle, td, { id: 'gainAtLeast', n: 20 }], 'replayDown')).toBe('When there is a hurdle, a touchdown, and a gain of 20+ yards, the down is played again.');
     expect(say([hurdle, broken], 'firstDown')).toBe('When there is a hurdle and a broken tackle, the offense gets a first down.');
     expect(say([{ id: 'down', n: 4 }, { id: 'caughtBy', role: 'OL' }], 'touchdown')).toBe('When it is 4th down and the pass is caught by an OL, the offense scores a touchdown.');
     // Every condition reads as a clause or as a thing with its article.

@@ -48,11 +48,11 @@ export const partWords = (c: RuleCondition): string => conditionWords(c).replace
 export const capital = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** Every pair "that caused" works for, in words. */
-export const judgedWords = (): string => `one of the carrier’s moves (${RULE_MOVES.map((m) => RULE_MOVE_WORDS[m] ?? m).join(', ')}) that caused a broken tackle`;
+export const judgedWords = (): string => `a move (${RULE_MOVES.map((m) => RULE_MOVE_WORDS[m] ?? m).join(', ')}) that caused a broken tackle`;
 
 /** Why "that caused" isn't offered between two cards. */
 export const whyNotCaused = (cause: RuleCondition, result: RuleCondition): string =>
-  `The game can’t tell yet whether “${partWords(cause)}” caused “${partWords(result)}”. Today it can judge ${judgedWords()}. With “and”, both only have to happen on the same snap.`;
+  `The game can’t tell yet whether “${partWords(cause)}” caused “${partWords(result)}”. It can judge ${judgedWords()}. Joined with “and”, both have to happen on the same snap.`;
 
 const ORD = ['', '1st', '2nd', '3rd'];
 /** Conditions that read as a clause of their own; every other one is a thing ("there is a catch"). */
@@ -91,14 +91,17 @@ const OUTCOMES: Record<string, (n: number) => string> = {
 export function ruleSentence(r: Pick<CustomRule, 'when' | 'then'>): string {
   const links = chainOf(r.when);
   if (!links.length) return 'Pick what has to happen, and the rule reads out here.';
-  let s = 'When ', thing = false;
-  links.forEach((l, i) => {
-    if (l.join === 'caused' && i) { s += ` that caused ${partWords(l.c)}`; return; }
-    const clause = clauseOf(l.c), after = links[i - 1]?.join === 'caused' && i > 1;
-    if (i) s += after ? ', and ' : ' and ';
-    s += clause ?? `${thing ? '' : 'there is '}${partWords(l.c)}`;
-    thing = !clause;
-  });
+  // Each cause with its result is one part; things in a row share one "there is".
+  const parts: string[] = [];
+  let thing = false;
+  for (const l of links) {
+    if (l.join === 'caused' && parts.length) { parts[parts.length - 1] += ` that caused ${partWords(l.c)}`; continue; }
+    const clause = clauseOf(l.c);
+    parts.push(clause ?? `${thing ? '' : 'there is '}${partWords(l.c)}`);
+    thing = clause === null;
+  }
+  const last = parts.pop()!, comma = parts.length > 1 || parts.some((x) => x.includes(' that caused '));
+  const s = `When ${parts.length ? `${parts.join(', ')}${comma ? ',' : ''} and ` : ''}${last}`;
   const spec = outcomeSpec(r.then.id), n = Math.round(r.then.n ?? (spec?.param.kind === 'number' ? spec.param.default : 0));
   return `${s}, ${OUTCOMES[r.then.id]?.(n) ?? outcomeWords(r.then)}.`;
 }
