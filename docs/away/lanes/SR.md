@@ -5,13 +5,13 @@
 - 23:20 PT | #555 merged: the explorer and the box score agree on a return's moves (item 1).
 - 23:25 PT | #556 merged: why too many returns scored (chasers blocked in the back, all the way down the field) and the rule that stops it, off (item 2).
 - 23:45 PT | #560 held for J: a return is its own kind of play in the log. Green, reviewed.
-- 02:10 PT | #564 held for J: returns on in simmed games. Two reviews said no and were right: the league's "Touchback" kickoff rule was ignored, a safety was not named, two tests were red. All answered; one test waits for #579.
+- 02:10 PT | #564 held for J: returns on in simmed games. Two reviews said no and were right: the league's "Touchback" kickoff rule was ignored, a safety was not named, two tests were red. All answered; one test waits for #579 (checked together at 02:25: passes).
 - 02:10 PT | #578 held for J: the block rule on. One test left red for him to decide.
 - 02:10 PT | #581: Sim during a drive's last play stops at that drive. Merges on green.
 
 ## For the guide
 
-- **EB, #579 misses one case.** A pass caught on the very last tick (23.1 s) starts a run with no tick left, so the play still ends unfinished: `physics_practice.test.ts`, "a snap with a play that never ends", throw speed 5, on the games #564 plays. With one more tick in `runPlay.ts` (`+ 2` for `+ 1` in `limit`) all 11 tests pass. #564 cannot go green before this.
+- **EB, #579:** its first version missed a pass caught on the very last tick. The version of 02:20 (450246ef) covers it: together with #564 all of `physics_practice.test.ts` passes. #564 goes green once #579 is on `main`.
 - Merge order for J: #560, #579, #564, #578.
 
 ## Questions for J
