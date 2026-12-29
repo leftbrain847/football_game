@@ -137,7 +137,7 @@
 .sb-try-chart-title { margin: 0 0 var(--sp-1); font-size: var(--fs-sm); font-weight: var(--fw-semi); color: var(--c-ink); }
 
 /* The chain (chain_card.ts): cause, result, reward, top to bottom, with the switch between two cards on the line that joins them */
-.sb-rule { scroll-margin-top: calc(var(--appbar-h, 64px) + var(--sp-3)); }
+.sb-rule { scroll-margin-top: calc(var(--sp-16) + var(--sp-3)); }
 .sb-rule-head .ch-name { flex: 1; min-width: 0; margin: 0; font-size: var(--fs-md); overflow-wrap: anywhere; text-transform: none; letter-spacing: 0; color: var(--c-ink); }
 .sb-rule-head .sb-name { min-height: var(--tap); }
 .sb-rule-head .ch-fold { min-height: var(--tap); padding: 0 var(--sp-2); }
@@ -167,7 +167,7 @@
 .ch-join-seg { position: relative; display: inline-flex; padding: 3px; border-radius: var(--r-pill); border: 1px solid var(--c-line-3); background: var(--c-surface-1); }
 .ch-join-opt { min-height: var(--tap); padding: 0 var(--sp-4); border: 0; border-radius: var(--r-pill); background: none; color: var(--c-ink-2); font: inherit; font-size: var(--fs-sm); font-weight: var(--fw-semi); cursor: pointer; }
 .ch-join-opt.on { background: var(--c-select); color: var(--c-select-ink); }
-.ch-join-opt.cant { color: var(--c-ink-3); font-weight: var(--fw-normal, 400); text-decoration: line-through; }
+.ch-join-opt.cant { color: var(--c-ink-3); font-weight: var(--fw-regular); text-decoration: line-through; }
 .ch-say { position: relative; margin-top: var(--sp-2); padding: var(--sp-2) var(--sp-3); border-radius: var(--r-md); border: 1px solid var(--c-line-2); background: var(--c-surface-1); color: var(--c-ink-2); font-size: var(--fs-sm); }
 .ch-say p { margin: 0; }
 .ch-swap { margin-top: var(--sp-2); }
