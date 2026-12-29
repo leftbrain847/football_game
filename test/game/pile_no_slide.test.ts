@@ -136,7 +136,7 @@ describe('the whistle pile is not slid onto the spot', () => {
   });
 });
 
-/** `lost`: the ball was knocked loose from him, live, before the whistle: he is no downed ball carrier, and may run on over the line without it. */
+/** `lost`: the ball was knocked loose from him, live, before the whistle: he is no downed ball carrier, and the engine lets a hit man coast as he falls, so he can end over the line without it. */
 interface PileRec { inZone: boolean; scored: boolean; lost: boolean; rootOver: number; handOver: number; spotGap: number }
 
 /**
