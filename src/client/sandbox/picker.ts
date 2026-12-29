@@ -1,13 +1,14 @@
 /**
- * The house-rule builder's sentence chips: "WHEN [a lateral ▾] AND [the ball touches the ground ▾] THEN [incomplete
- * pass ▾]". A chip is a button; tapping it opens a bottom sheet with a search box and the catalogue grouped (Passing,
- * Running, Ball, Field, Down & distance, Who). Keyboard: at a desk the search box takes focus (on a phone it waits for a tap), ↓/↑ walk the list, Enter picks,
- * Escape closes, and focus goes back to the chip. A choice that takes a number, a position or a move asks for it on
- * a second step of the same sheet. DOM only; the catalogue and its words are the engine's (`config/customRules.ts`).
+ * The house-rule sentence's sheets (`sentence.ts` opens them). Tapping a word opens a bottom sheet with that word's own
+ * choices on top (its move, position or number), then everything else it could be: a search box and the catalogue in
+ * groups (Passing, Running, Ball, Field, Down & distance, Who). Keyboard: at a desk the search box takes focus (on a
+ * phone it waits for a tap), ↓/↑ walk the list, Enter picks, Escape closes. A new choice that takes a number, a position
+ * or a move asks for it on a second step of the same sheet. DOM only; the catalogue and its words are the engine's
+ * (`config/customRules.ts`).
  */
 import {
-  DISK_ROLES, RULE_CONDITIONS, RULE_GROUPS, RULE_MOVES, RULE_MOVE_WORDS, RULE_OUTCOMES, conditionSpec, conditionWords,
-  outcomeSpec, outcomeWords, type CustomRule, type DiskRole, type RuleCondition, type RuleParam,
+  DISK_ROLES, RULE_CONDITIONS, RULE_GROUPS, RULE_MOVES, RULE_MOVE_WORDS, RULE_OUTCOMES,
+  type DiskRole, type RuleParam,
 } from '../../../engine/src';
 import { sheet } from '../kit';
 import { el } from '../ui';
@@ -42,15 +43,33 @@ function showStep(body: HTMLElement, last: HTMLElement | undefined): void {
   last?.scrollIntoView?.({ block: 'nearest' });
 }
 
-interface ParamValue { n?: number; role?: DiskRole }
+export interface ParamValue { n?: number; role?: DiskRole }
 
-/** The second step: a number (− / field / +), a position or a move, then Done. */
-function paramStep(body: HTMLElement, title: string, p: RuleParam, isMove: boolean, cur: ParamValue, done: (v: ParamValue) => void): void {
-  const head = el('p', { className: 'sb-pick-step', text: title });
-  if (p.kind === 'number' && !isMove) {
-    const f = el('input', { className: 'sb-num sb-pick-num' });
+/** Numbers offered as one tap each when the range is long; a short range offers all of its own. */
+const QUICK_NUMBERS: readonly number[] = [5, 10, 15, 20, 30, 40, 50];
+const SHORT_RANGE = 12;
+
+/** A parameter's choices, one tap each: every move, position or small number; a long range also has − / field / + and Done. */
+export function paramChoices(p: RuleParam, isMove: boolean, cur: ParamValue, done: (v: ParamValue) => void): { nodes: HTMLElement[]; on: HTMLButtonElement | undefined; field?: HTMLInputElement; last: HTMLElement } {
+  let field: HTMLInputElement | undefined;
+  const isNum = p.kind === 'number' && !isMove, short = p.kind === 'number' && p.max - p.min < SHORT_RANGE;
+  const numbers = p.kind !== 'number' ? [] : short ? Array.from({ length: p.max - p.min + 1 }, (_, k) => p.min + k) : QUICK_NUMBERS.filter((n) => n >= p.min && n <= p.max);
+  const at = p.kind === 'number' ? (cur.n ?? p.default) : 0;
+  const opts: { v: ParamValue; text: string; on: boolean }[] = isMove
+    ? RULE_MOVES.map((m, k) => ({ v: { n: k }, text: RULE_MOVE_WORDS[m] ?? m, on: (cur.n ?? 0) === k }))
+    : isNum ? numbers.map((n) => ({ v: { n }, text: String(n), on: at === n }))
+      : DISK_ROLES.map((r) => ({ v: { role: r }, text: r, on: (cur.role ?? (p.kind === 'role' ? p.default : '')) === r }));
+  const btns = opts.map((o) => {
+    const b = el('button', { className: `sb-pick-pill${o.on ? ' on' : ''}`, text: o.text, onClick: () => done(o.v) });
+    b.type = 'button';
+    b.setAttribute('aria-pressed', String(o.on));
+    return b;
+  });
+  const pills = el('div', { className: 'sb-pick-pills' }, btns), nodes: HTMLElement[] = [pills];
+  if (isNum && !short && p.kind === 'number') {
+    const f = field = el('input', { className: 'sb-num sb-pick-num' });
     f.type = 'number'; f.min = String(p.min); f.max = String(p.max); f.step = '1'; f.inputMode = 'numeric';
-    f.value = String(cur.n ?? p.default);
+    f.value = String(at);
     f.setAttribute('aria-label', p.label);
     const clamp = (v: number): number => Math.max(p.min, Math.min(p.max, Math.round(v)));
     const bump = (d: number): void => { f.value = String(clamp(Number(f.value) + d)); };
@@ -61,32 +80,30 @@ function paramStep(body: HTMLElement, title: string, p: RuleParam, isMove: boole
     const ok = el('button', { className: 'ds-btn primary', text: 'Done', onClick: () => { const v = Number(f.value); done({ n: clamp(Number.isFinite(v) ? v : p.default) }); } });
     ok.type = 'button';
     f.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); ok.click(); } });
-    body.replaceChildren(head, el('div', { className: 'sb-stepper' }, [minus, f, plus, el('span', { className: 'sb-pick-unit', text: p.kind === 'number' && p.unit ? p.unit : p.label.toLowerCase() })]), ok);
-    if (focusesField()) { f.focus(); f.select(); } else { (document.activeElement as HTMLElement | null)?.blur?.(); showStep(body, ok); }
-    return;
+    nodes.push(el('div', { className: 'sb-stepper' }, [minus, f, plus, el('span', { className: 'sb-pick-unit', text: p.unit ?? p.label.toLowerCase() }), ok]));
   }
-  const opts: { v: ParamValue; text: string; on: boolean }[] = isMove
-    ? RULE_MOVES.map((m, k) => ({ v: { n: k }, text: RULE_MOVE_WORDS[m] ?? m, on: (cur.n ?? 0) === k }))
-    : DISK_ROLES.map((r) => ({ v: { role: r }, text: r, on: (cur.role ?? (p.kind === 'role' ? p.default : '')) === r }));
-  const btns = opts.map((o) => {
-    const b = el('button', { className: `sb-pick-pill${o.on ? ' on' : ''}`, text: o.text, onClick: () => done(o.v) });
-    b.type = 'button';
-    b.setAttribute('aria-pressed', String(o.on));
-    return b;
-  });
-  body.replaceChildren(head, el('div', { className: 'sb-pick-pills' }, btns));
+  return { nodes, on: btns.find((b) => b.classList.contains('on')) ?? btns[0], ...(field ? { field } : {}), last: nodes[nodes.length - 1]! };
+}
+
+/** The second step: a number, a position or a move for the choice just made. */
+function paramStep(body: HTMLElement, title: string, p: RuleParam, isMove: boolean, cur: ParamValue, done: (v: ParamValue) => void): void {
+  const c = paramChoices(p, isMove, cur, done);
+  body.replaceChildren(el('p', { className: 'sb-pick-step', text: title }), ...c.nodes);
   // preventScroll: the browser's own scroll to the focused pill would move the sheet's list, not show the whole step
-  (btns.find((b) => b.classList.contains('on')) ?? btns[0])?.focus({ preventScroll: true });
-  showStep(body, btns[btns.length - 1]);
+  if (c.field && focusesField()) { c.field.focus(); c.field.select(); } else c.on?.focus({ preventScroll: true });
+  showStep(body, c.last);
 }
 
 /**
  * Open the picker sheet. `pick(id)` is called with the chosen catalogue id; when that id takes a parameter the sheet
- * asks for it first and `pick(id, value)` gets both. Returns the sheet's close.
+ * asks for it first and `pick(id, value)` gets both. The current choice's own parameter is on top, one tap to change.
+ * `head`: anything the caller puts first (it gets the sheet's close); `remark`: a word of warning for a choice, shown
+ * with it and never a refusal. Returns the sheet's close.
  */
 export function openPicker(o: {
   title: string; items: readonly PickItem[]; current: string; param: (id: string) => RuleParam | undefined; value: ParamValue;
   pick: (id: string, v: ParamValue) => void; onClose?: () => void;
+  head?: (close: () => void) => HTMLElement[]; remark?: (id: string) => string | null;
 }): () => void {
   const sh = sheet(o.title, o.onClose);
   sh.root.classList.add('sb-pick');
@@ -108,8 +125,9 @@ export function openPicker(o: {
     let group = '';
     for (const it of shown) {
       if (it.group !== group && o.items.some((x) => x.group !== it.group)) { group = it.group; kids.push(el('p', { className: 'sb-pick-group', text: group })); }
-      const b = el('button', { className: `sb-pick-item${it.id === o.current ? ' on' : ''}`, onClick: () => finish(it.id) }, [
-        el('span', { className: 'sb-pick-label', text: it.label }), el('span', { className: 'sb-pick-help', text: it.help }),
+      const warn = it.id === o.current ? null : (o.remark?.(it.id) ?? null);
+      const b = el('button', { className: `sb-pick-item${it.id === o.current ? ' on' : ''}${warn ? ' warned' : ''}`, onClick: () => finish(it.id) }, [
+        el('span', { className: 'sb-pick-label', text: it.label }), el('span', { className: 'sb-pick-help', text: warn ?? it.help }),
       ]);
       b.type = 'button';
       b.dataset.id = it.id;
@@ -135,45 +153,11 @@ export function openPicker(o: {
     else if (e.key === 'End') { e.preventDefault(); all[all.length - 1]!.focus(); }
   });
   paint();
-  sh.body.replaceChildren(search, list);
-  // Tweak the current choice's parameter straight away (the chip that opened this already holds the choice).
-  const cp = o.param(o.current);
-  if (cp && cp.kind !== 'none') {
-    const tweak = el('button', { className: 'ds-btn secondary sb-pick-tweak', text: `Change ${cp.label.toLowerCase()}`, onClick: () => finish(o.current) });
-    tweak.type = 'button';
-    sh.body.insertBefore(tweak, sh.body.firstChild);
-  }
+  // The current choice's own parameter first (the word that opened this already holds the choice), then what else it could be.
+  const cp = o.param(o.current), own = cp && cp.kind !== 'none' ? paramChoices(cp, o.current === 'move', o.value, (v) => { sh.close(); o.pick(o.current, v); }).nodes : [];
+  const top = [...(o.head?.(sh.close) ?? []), ...own];
+  sh.body.replaceChildren(...top, ...(own.length ? [el('p', { className: 'sb-pick-or', text: 'Or something else' })] : []), search, list);
   if (focusesField()) search.focus();
-  list.querySelector<HTMLElement>('.sb-pick-item.on')?.scrollIntoView?.({ block: 'nearest' });
+  if (!top.length) list.querySelector<HTMLElement>('.sb-pick-item.on')?.scrollIntoView?.({ block: 'nearest' });
   return sh.close;
-}
-
-/** A chip that shows a condition in words and opens the picker. `changed` runs after every pick. */
-export function conditionChip(c: RuleCondition, changed: () => void): HTMLButtonElement {
-  const b = el('button', { className: 'sb-chip' });
-  b.type = 'button';
-  b.setAttribute('aria-haspopup', 'dialog');
-  const paint = (): void => { b.replaceChildren(el('span', { text: conditionWords(c) }), el('span', { className: 'sb-chip-caret', text: '▾' })); b.setAttribute('aria-label', `Condition: ${conditionWords(c)}. Change`); };
-  paint();
-  b.addEventListener('click', () => openPicker({
-    title: 'When…', items: CONDITION_ITEMS, current: c.id, param: (id) => conditionSpec(id)?.param, value: { n: c.n, role: c.role },
-    pick: (id, v) => { c.id = id; delete c.n; delete c.role; if (v.n !== undefined) c.n = v.n; if (v.role) c.role = v.role; paint(); changed(); },
-    onClose: () => b.focus(),
-  }));
-  return b;
-}
-
-/** The outcome's chip. */
-export function outcomeChip(r: CustomRule, changed: () => void): HTMLButtonElement {
-  const b = el('button', { className: 'sb-chip out' });
-  b.type = 'button';
-  b.setAttribute('aria-haspopup', 'dialog');
-  const paint = (): void => { b.replaceChildren(el('span', { text: outcomeWords(r.then) }), el('span', { className: 'sb-chip-caret', text: '▾' })); b.setAttribute('aria-label', `Outcome: ${outcomeWords(r.then)}. Change`); };
-  paint();
-  b.addEventListener('click', () => openPicker({
-    title: 'Then…', items: OUTCOME_ITEMS, current: r.then.id, param: (id) => outcomeSpec(id)?.param, value: { n: r.then.n },
-    pick: (id, v) => { r.then = v.n !== undefined ? { id, n: v.n } : { id }; paint(); changed(); },
-    onClose: () => b.focus(),
-  }));
-  return b;
 }
