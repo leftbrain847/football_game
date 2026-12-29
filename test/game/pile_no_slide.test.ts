@@ -143,7 +143,7 @@ interface PileRec { inZone: boolean; scored: boolean; rootOver: number; handOver
  * stats split by the goal-line zone, and each downed carrier's root and hand at rest against the goal line he attacks
  * (m over it; negative: short), with whether the engine scored (its touchdown event names him).
  */
-function measurePiles(whs: Warehouse[]) {
+function measureAfresh(whs: Warehouse[]) {
   const out = { piles: 0, frames: 0, overCap: 0, maxExtra: 0, maxOffClip: 0, zoneAfterClipMax: 0, recs: [] as PileRec[] };
   for (const wh of whs)
     for (let i = 0; i < wh.plays.length; i++) {
@@ -215,9 +215,22 @@ function measurePiles(whs: Warehouse[]) {
   return out;
 }
 
+/** One game is measured once: the first test's game is also the first of the goal-line test's. */
+const measured = new WeakMap<Warehouse, ReturnType<typeof measureAfresh>>();
+function measurePiles(whs: Warehouse[]) {
+  return whs.map((wh) => measured.get(wh) ?? measured.set(wh, measureAfresh([wh])).get(wh)!).reduce((a, b) => ({
+    piles: a.piles + b.piles, frames: a.frames + b.frames, overCap: a.overCap + b.overCap, maxExtra: Math.max(a.maxExtra, b.maxExtra),
+    maxOffClip: Math.max(a.maxOffClip, b.maxOffClip), zoneAfterClipMax: Math.max(a.zoneAfterClipMax, b.zoneAfterClipMax), recs: [...a.recs, ...b.recs],
+  }));
+}
+
+/** The logged games, played once: both tests below read them (the first, the first game alone). */
+let games: Warehouse[] | null = null;
+const logged = (): Warehouse[] => (games ??= loggedGames(GOAL_GAMES));
+
 describe('logged league snaps: after the whistle the pile plays out its clip and stays', () => {
   it(`every pile man outside the goal-line zone is where the tackle animation puts him, and none moves more than ${CAP_M.toFixed(3)} m (catchUpMps) in one frame beyond it`, () => {
-    const m = measurePiles(loggedGames(1));
+    const m = measurePiles(logged().slice(0, 1));
     expect(m.piles).toBeGreaterThan(50);
     expect(m.frames).toBeGreaterThan(10000);
     expect(m.maxOffClip, `pile men drawn up to ${m.maxOffClip.toFixed(3)} m off their clip`).toBeLessThan(1e-9);
@@ -226,7 +239,7 @@ describe('logged league snaps: after the whistle the pile plays out its clip and
   }, 300_000);
 
   it(`near the goal line (${GOAL_GAMES} games): no downed carrier's root or ball hand past the goal line without a touchdown, none short on one`, () => {
-    const m = measurePiles(loggedGames(GOAL_GAMES));
+    const m = measurePiles(logged());
     const near = m.recs.filter((r) => r.inZone && !r.scored), tds = m.recs.filter((r) => r.scored);
     const over = near.filter((r) => r.rootOver >= 0 || r.handOver >= 0), short = tds.filter((r) => r.rootOver <= 0 || r.handOver <= 0);
     expect(near.length, 'downed carriers spotted inside the zone, no touchdown').toBeGreaterThan(20);

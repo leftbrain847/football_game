@@ -7,6 +7,11 @@
 
 - 23:36 PT | #562 (repeats removed) and #563 (limits back, held for J) open; an independent review passed both and corrected my times, taken from too few runs
 
+- 00:22 PT | #562 merged: seven files play each identical game once
+- 00:43 PT | #569 merged: five more (`remake_edited`, `edits_keep_past`, `runner`, `pile_no_slide`, `sim_conditions`); ten others read, nothing honest to remove
+- 00:53 PT | #567 green, held for J: test files shared out by how long they take. Slowest runner 13.0 minutes on its own run; 11.7 to 17.6 on tonight's 11 others (middle one 14.1). As a share of the run's test time 16% against 17 to 22%. One run, so not proof
+- 00:55 PT | queue done up to the gates: #563 (limits back) and #567, both green and independently reviewed. Idle wake-ups
+
 ## The 20 slowest test files (item 1)
 
 CI seconds on `main` at 6855d862 and on the live page PR (#553), 12 runners. The same code differs by up to 70% between two runners. "Cause" is from reading or profiling the file; the ones marked * were judged from their test names only.
@@ -42,8 +47,10 @@ No repeated work found in them. They ran out of time when the whole suite shared
 
 ## For the guide
 
-- If SP makes the engine faster, every file above gains by about the same share.
+- If SP makes the engine faster, every file above gains by about the same share. The tests themselves have little left to give: `trait_draft` alone (two leagues, five seasons) sets the floor at 5 to 13 minutes, depending on the runner.
+- Many pushes at once queue the checks for 20 to 40 minutes, longer than the checks take. Fewer, fuller pushes help every lane.
 
 ## Questions
 
-None yet.
+1. **#563, put back the four time limits #551 raised?** Recommendation: yes. All four fit; `clock_presets` is the tightest (40 s of 60 on the slowest of 11 runs). The box score test is now two tests with a minute each, because #551 had it play two games. Default taken: held.
+2. **#567, share the test files out by how long they take?** Recommendation: yes, for about 15% off the slowest runner, and it keeps two of the longest files off one runner. Default taken: held.

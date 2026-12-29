@@ -8,6 +8,8 @@ Read this before working in this area; update it in every PR that changes the ar
 - `src/client/franchise/`
 - `src/client/depth/`
 
+- `toEngineRatings` hands over a copy on purpose (a fixed shape the engine reads faster; 2026-12-28).
+
 ## Contract with other areas
 Depends on: client_shell, engine, game_screen, league, teams. Used by: client_shell, game_screen, league.
 Files other areas import (changing these can break them; typecheck and tests catch it in CI):
