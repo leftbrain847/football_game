@@ -11,6 +11,7 @@ import { usageModel } from '../../src/league/usage/model';
 import type { TraitState } from '../../src/league/usage/traits';
 import { practiceDue, usageModelOf, withSeasonStart } from '../../src/league/world';
 import { SMALL, smallFranchise } from './fixtures';
+import { quickLearn } from './quick_learn';
 
 const CFG = { ...SMALL, game: { ...SMALL.game, engine: { clock: { quarterSeconds: 120 }, ...NEXT_ALL_ON } } } as typeof SMALL;
 const MOVES = { juke: 0, hurdle: 3, truck: 4 } as const;
@@ -28,7 +29,7 @@ describe('practice after a rule change', () => {
     expect(traitKey(w.rules)).toBeNull();
     expect(practiceDue(w)).toBe(false);
     expect(practice(w)).toBeUndefined();
-    expect(withSeasonStart(w, CFG).traits).toBeUndefined();
+    expect(withSeasonStart(w, quickLearn(CFG)).traits).toBeUndefined();
     // A rule switched off is no rule.
     expect(traitKey(leagueOf(11, { ...pays('juke', 3), off: true }).rules)).toBeNull();
   });
@@ -57,6 +58,8 @@ describe('practice after a rule change', () => {
     expect([at(100, 0, 0), at(200, 0, 0), at(300, 0, 0)]).toEqual([false, false, true]);
     // Payments in 100 snaps, about 2.5 a paying snap: touchdowns (measured 10.6) even at half their pace, scrambles (6.4) at theirs.
     for (const per100 of [5.3, 6.4]) for (let n = cfg.lookEvery; n <= cfg.maxSnaps; n += cfg.lookEvery) expect(at(n, (per100 * n) / 250, (per100 * n) / 100), `${per100} at ${n}`).toBe(false);
+    // A cold start the first version gave up on: one paying snap in the first 100, three payments.
+    expect(at(100, 1, 3)).toBe(false);
     // One in 500 snaps is let go well before the cap.
     expect(at(600, 1, 2)).toBe(true);
   });

@@ -135,7 +135,7 @@ export function* practicingTraits(input: TraitInput, year: number, cfg: Config =
   if (ids.length < 2) return undefined;
   const ctx: GameContext = withFilm({ franchise: gameFranchise(franchise), game: ruled.game, ...(input.coaching ? { coaching: input.coaching } : {}), learnBase: input.tendencies ?? {} }, newSeason(franchise, ruled));
   const m = ratingMapOf(franchise), map = { scale: m.scale, min: m.min ?? 0, max: m.max }, ep = input.coaching?.ep ?? {};
-  const runs: Run[] = [], snaps = input.before?.key === key ? cfg.snaps : cfg.firstSnaps;
+  const runs: Run[] = [], snaps = input.before?.key === key && input.before.sums ? cfg.snaps : cfg.firstSnaps;
   for (let half = 0; half < 2; half++) {
     const run = emptyRun(), seedOf = (...x: (string | number)[]): number => deriveSeed(franchise.seed, 'traits', key, year, half, ...x);
     const order = [...ids].sort((a, b) => seedOf('order', a) - seedOf('order', b) || (a < b ? -1 : 1));
@@ -198,8 +198,9 @@ function found([a, b]: [Run, Run], franchise: FranchiseState, key: string, year:
     const w = both(x[WHOLE]!, y[WHOLE]!);
     if (w) whole[pos] = w;
   }
+  // Given up on after one run: nothing to add to, so the next season starts afresh.
   if (cfg.trace) cfg.trace({ a, b });
-  return { version: 1, key, year, snaps: a.snaps + b.snaps, kinds, paid: a.paid + b.paid, by, whole, sums: [a, b].map((r) => Object.fromEntries([...r.cells].map(([p, c]) => [p, c.flatMap((x) => x.map((v) => Math.round(v * 100) / 100))]))) as NonNullable<TraitState['sums']> };
+  return { version: 1, key, year, snaps: a.snaps + b.snaps, kinds, paid: a.paid + b.paid, by, whole, ...(b.snaps ? { sums: [a, b].map((r) => Object.fromEntries([...r.cells].map(([p, c]) => [p, c.flatMap((x) => x.map((v) => Math.round(v * 100) / 100))]))) as NonNullable<TraitState['sums']> } : {}) };
 }
 
 export function practiceTraits(input: TraitInput, year: number, cfg: Config = DEFAULT_USAGE_CONFIG.traits): TraitState | undefined {

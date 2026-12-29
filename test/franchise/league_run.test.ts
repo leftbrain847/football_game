@@ -58,7 +58,8 @@ const noLog = (r: GameResult): GameResult => { const { log: _log, ...rest } = r;
 
 /** An adaptive league with house rules, one season in, a week into its next season and saved there (as the sim leaves a file). */
 function weekIn(): { state: FranchiseState; year: YearJob } {
-  const w = adaptedWorld(), state0 = franchiseOf(w, w.franchise.league.teams[0]!.id);
+  // Its teams' practice of the house rules is done and kept in the file, as the app does before a season's first game.
+  const w = adaptedWorld(), state0 = learned(franchiseOf(w, w.franchise.league.teams[0]!.id), TINY);
   let j = startYear(yearWorld(state0), TINY);
   while (j.season.week < 1) j = stepYear(j);
   const cp = pauseCheckpoint(j, checkOf(yearWorld(state0)))!;
