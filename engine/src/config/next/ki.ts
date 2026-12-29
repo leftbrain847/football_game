@@ -132,6 +132,12 @@ export interface NextKiReturnsConfig {
     blockerSlow: number;
     /** A blocked man's arm tackle on a runner going by: his tackle chance × this. */
     armTackleFactor: number;
+    /**
+     * No block in the back (a foul in football): a blocker takes a man only from the runner's side of him, by the run
+     * game's own rule (`next.ru.stalk.minLeverage`), and leaves the men the runner has passed. Off: any man in reach is
+     * blocked from any side, so the chasers behind a long return are held up again and again.
+     */
+    noneInTheBack: boolean;
     /** A blocker gets in front of his man, this far toward the ball, yards. */
     leadYds: number;
     /** He stays at least this far ahead of the ball (he leads the runner, not waits for him to go by)… */
@@ -200,7 +206,7 @@ export const DEFAULT_NEXT_KI_RETURNS: NextKiReturnsConfig = {
   },
   catchSpreadXYds: 14,
   cover: { laneMarginYds: 4, deepSpeedShare: 1, startSpeedShare: 0.8, convergeYds: 14, squeezeYds: 14, squeezeShare: 0.75, safetyDepthYds: 20, safetyBreakYds: 30, safetyCloseShare: 1, holdDepthYds: 12, holdBreakYds: 20 },
-  block: { durationMs: 900, cooldownMs: 1200, defenderSlow: 0.3, blockerSlow: 0.3, armTackleFactor: 0.15, leadYds: 1.2, minAheadYds: 5, cushionYds: 14, readYds: 20, setSpeed: 0.6, behindYds: 3, wall: { men: 4, aheadYds: 7, spacingYds: 2.6, takeYds: 7 }, escortAheadYds: 5, escortSpreadYds: 4 },
+  block: { noneInTheBack: false, durationMs: 900, cooldownMs: 1200, defenderSlow: 0.3, blockerSlow: 0.3, armTackleFactor: 0.15, leadYds: 1.2, minAheadYds: 5, cushionYds: 14, readYds: 20, setSpeed: 0.6, behindYds: 3, wall: { men: 4, aheadYds: 7, spacingYds: 2.6, takeYds: 7 }, escortAheadYds: 5, escortSpreadYds: 4 },
   maxMs: 25000,
 };
 

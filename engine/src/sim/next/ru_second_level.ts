@@ -303,12 +303,20 @@ export function stalkCommands(state: PlayState, aim: Vec, config: ResolvedConfig
   return out;
 }
 
+/**
+ * How far a blocker is on the carrier's side of a defender: 1 right between them, 0 beside him, -1 at his back. Below
+ * `next.ru.stalk.minLeverage` a block would be one in the back.
+ */
+export function leverageOn(b: Stone, d: Stone, carrier: Stone): number {
+  const cx = carrier.pos.x - d.pos.x, cy = carrier.pos.y - d.pos.y, bx = b.pos.x - d.pos.x, by = b.pos.y - d.pos.y;
+  const len = det.hypot(cx, cy) * det.hypot(bx, by);
+  return len === 0 ? 1 : (cx * bx + cy * by) / len;
+}
+
 /** A block downfield on a run: how long it holds and how much it slows him; `null` = no block (he'd be hit in the back). */
 export function downfieldBlock(b: Stone, d: Stone, carrier: Stone, config: ResolvedConfig): { ms: number; slow: number } | null {
   const S = config.next.ru.stalk;
-  const cx = carrier.pos.x - d.pos.x, cy = carrier.pos.y - d.pos.y, bx = b.pos.x - d.pos.x, by = b.pos.y - d.pos.y;
-  const len = det.hypot(cx, cy) * det.hypot(bx, by);
-  const leverage = len === 0 ? 1 : (cx * bx + cy * by) / len;
+  const leverage = leverageOn(b, d, carrier);
   if (leverage < S.minLeverage) return null;
   const share = Math.max(0, leverage);
   const power = ratingDelta(b, 'runBlock', config.ratings) - ratingDelta(d, 'blockShedding', config.ratings);
