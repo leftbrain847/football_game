@@ -5,8 +5,8 @@
 - 23:49 PT | 537 standard-league games each way: 61.1% complete with it off, 59.0% on. Every lost catch is on a ball with a defender within 3 yards. One adaptive league (179 games) completes 65.5% off and 65.8% on, but scores 43.8 off and 36.1 on. More adaptive leagues running.
 - 23:50 PT | tried: a passer who knows what these defenders will do. Worth about 0.2 points of completions in a standard league, so his not knowing is not the main cause.
 - 00:25 PT | three learning leagues each way: 65.2% complete off, 64.4% on, so no completions are missing in the leagues the app makes; points fall from 42.8 to 38.0. A passer who knows: no change there either; dropped (branch `sd-both_know`).
-- 00:45 PT | found: a defender weighs a simpler contest than the one played (nothing on how the receiver goes for it, the ball's placement, or styles) and undervalues a pick by 0.36 points. Fixed on `sd-defender_weighs`, being measured.
-- 01:00 PT | item 1 written up (`docs/decisions/defender_completions.md`), PR opened.
+- 00:40 PT | found: a defender weighs a simpler contest than the one played (nothing on how the receiver goes for it, the ball's placement, or styles) and undervalues a pick by 0.36 points. Fixed on `sd-defender_weighs`, being measured.
+- 00:48 PT | item 1 written up (`docs/decisions/defender_completions.md`), PR opened.
 
 ## For the guide
 
