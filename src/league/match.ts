@@ -1567,7 +1567,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
     driveCount = drives;
     contactRolls(t.contacts, pR.onField, receiver, n, 'return');
     const out = applyReturn(before, t.state, kicked, ucfg);
-    begunBy = out.series.drive.offense === receiver && !out.kick.returnTd ? receiver : null;
+    begunBy = out.series.drive.offense === receiver && out.kick.scoredBy === null ? receiver : null;
     const lost = t.state.result?.kind === 'fumbleLost', line = kicking![receiver][spec.kind];
     line[0]++; line[1] += Math.round(out.kick.returnYds); if (out.kick.returnTd) line[2]++; if (lost) line[3]++;
     if (logW) logRow({ n, kind: RETURN_KIND, offense: receiver, raw, layerSeed: 0, playId: id, entry: null, dcall, famV: -1, extra: JSON.stringify(ls), onField: pR.onField, outcome: outcomeCode(out.kick.returnTd ? 'touchdown' : lost ? 'fumbleLost' : out.kick.scoredBy === kicked.team ? 'safety' : 'continue'), yards: out.kick.returnYds, epa: 0, play: t.state, events: t.events });

@@ -40,9 +40,9 @@ const EXPECTED: Record<string, [string, string]> = {
   // Switch on, fourth pass (J, 2026-12-28; docs/decisions/switch_on_4.md): contact physics, carriers moving by expected
   // points, real bodies, the person's tackle bonus off. All eleven results and logs moved. The pairs
   // before are in git history at 700e2ead. Ablation = the four defaults back under the previous stamp returns every one.
-  // Kick returns in simmed games, no block in the back (held for J by PR number, docs/decisions/kick_returns.md): two results
-  // moved, `standard full length` (the one fixture on the league's default config) and `standard kicks run back` (its
-  // returns are blocked by the rule now, and a return no longer rests everyone twice); every other result stands, its log moved with the stamp alone.
+  // Kick returns in simmed games (held for J by PR number, docs/decisions/kick_returns.md): one result moved, `standard full
+  // length` (the one fixture on the league's default config). Every other result stands and its log moved with the stamp
+  // alone, but for `standard kicks run back`: a return no longer rests everyone twice, so its tired-men layers moved too.
   'standard 1': ['deceb33a81459213:8546', '7ee7360322b6ffca:32229'],
   'standard 2': ['dc4f66d3736e7d52:8781', '0e5c72f11ce5343c:32067'],
   'standard 3': ['a5d5ddaec582a7f6:9151', '3de2cab5c0ec8cea:31948'],

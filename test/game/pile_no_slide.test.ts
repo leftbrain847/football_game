@@ -136,7 +136,8 @@ describe('the whistle pile is not slid onto the spot', () => {
   });
 });
 
-interface PileRec { inZone: boolean; scored: boolean; rootOver: number; handOver: number; spotGap: number }
+/** `lost`: the ball was knocked loose from him, live, before the whistle: he is no downed ball carrier, and may run on over the line without it. */
+interface PileRec { inZone: boolean; scored: boolean; lost: boolean; rootOver: number; handOver: number; spotGap: number }
 
 /**
  * Every pile of these logged league games drawn as `World.frame` draws it, the carrier's hand known (`HAND`): per-frame
@@ -209,7 +210,8 @@ function measureAfresh(whs: Warehouse[]) {
         const g = carrierSide === 'defense' ? { z: ownZ, dir: -1 } : { z: goalZ, dir: 1 };
         const scored = end.events.concat(st.flatMap((s) => s.events)).some((e) => e.type === 'touchdown' && e.scorerId === id);
         const spotW = at(end.ball.status === 'dead' ? end.ball.pos : views[views.length - 1]!.ball.pos);
-        out.recs.push({ inZone, scored, rootOver: (root.z - g.z) * g.dir, handOver: (hand.z - g.z) * g.dir, spotGap: Math.hypot(root.x - spotW.x, root.z - spotW.z) });
+        const lost = st.some((s) => s.events.some((e) => e.type === 'looseBall' && e.carrierId === id));
+        out.recs.push({ inZone, scored, lost, rootOver: (root.z - g.z) * g.dir, handOver: (hand.z - g.z) * g.dir, spotGap: Math.hypot(root.x - spotW.x, root.z - spotW.z) });
       }
     }
   return out;
@@ -240,7 +242,7 @@ describe('logged league snaps: after the whistle the pile plays out its clip and
 
   it(`near the goal line (${GOAL_GAMES} games): no downed carrier's root or ball hand past the goal line without a touchdown, none short on one`, () => {
     const m = measurePiles(logged());
-    const near = m.recs.filter((r) => r.inZone && !r.scored), tds = m.recs.filter((r) => r.scored);
+    const near = m.recs.filter((r) => r.inZone && !r.scored && !r.lost), tds = m.recs.filter((r) => r.scored);
     const over = near.filter((r) => r.rootOver >= 0 || r.handOver >= 0), short = tds.filter((r) => r.rootOver <= 0 || r.handOver <= 0);
     expect(near.length, 'downed carriers spotted inside the zone, no touchdown').toBeGreaterThan(20);
     expect(over.length, `${over.length} of ${near.length} past the line without a TD (deepest ${Math.max(0, ...over.map((r) => Math.max(r.rootOver, r.handOver))).toFixed(2)} m)`).toBe(0);
