@@ -43,7 +43,7 @@ export interface SeasonSnapshot {
    * engine-run defenders playing the ball (`next.du.ai.enabled`, off as shipped; written so its own switch-on finds every
    * snapshot saying how it stood). Absent (a snapshot taken before 2026-12-27): off. See `configOfSnapshot`.
    */
-  engineDefaults?: { duAi: boolean; contact?: boolean; moveEv?: boolean; bodies?: boolean };
+  engineDefaults?: { duAi: boolean; contact?: boolean; moveEv?: boolean; bodies?: boolean; legalBlocks?: boolean };
 }
 
 /** When a season's snapshot is taken. */
@@ -102,6 +102,7 @@ const WINDOW_ONE_WORTH: UsageConfig['oneWorth'] = { enabled: true, maxDraftPoint
 const engineDefaultsNow = () => ({
   duAi: DEFAULT_GAME_CONFIG.next.du.ai.enabled, contact: DEFAULT_GAME_CONFIG.moves.contact.enabled,
   moveEv: DEFAULT_GAME_CONFIG.moves.ai.ev.enabled, bodies: DEFAULT_GAME_CONFIG.run.bodies.enabled,
+  legalBlocks: DEFAULT_GAME_CONFIG.next.ki.returns.block.noneInTheBack,
 });
 
 /**
@@ -109,12 +110,13 @@ const engineDefaultsNow = () => ({
  * state was off when it was taken (absent meant off until the switch went on by default, and `snapshotOf` has written
  * every one of them out since): the in-game read (`game.ingame`, on by default since 2026-12-27), and, since the second
  * switch-on (2026-12-27, docs/decisions/switch_on_2.md), the check at the line (`game.lineCheck`), the end of a half
- * (`game.late`), the conditions (`game.conditions`) and the kicking (`game.kicking`, still off). Engine-run defenders
+ * (`game.late`), the conditions (`game.conditions`) and the kicking (`game.kicking`, on by default since 2026-12-29). Engine-run defenders
  * playing the ball (`next.du.ai.enabled`) is an engine default, not a league setting: the snapshot says how it stood
  * (`engineDefaults.duAi`; absent: off), and where that is not today's default it is laid over the engine overrides
  * (unless they say themselves). A snapshot taken since is played under its config as it is. The same for the contact
  * physics, carriers moving by expected points and the real bodies (`contact`, `moveEv`, `bodies`: on by default since
- * the fourth switch-on, 2026-12-28, docs/decisions/switch_on_4.md; absent: off).
+ * the fourth switch-on, 2026-12-28, docs/decisions/switch_on_4.md; absent: off), and no block in the back on a kick
+ * return (`legalBlocks`, on since 2026-12-29, docs/decisions/kick_returns.md; absent: off).
  *
  * The one expected-points table (`game.oneEp`, on by default since the third switch-on the same day,
  * docs/decisions/switch_on_3.md) is a league setting like those four: a snapshot that does not state it is played
@@ -133,10 +135,13 @@ export function configOfSnapshot(snap: Pick<SeasonSnapshot, 'config' | 'engineDe
   // Each engine switch as it stood then, laid over where today's default differs and its overrides say nothing.
   const was = snap.engineDefaults, now = engineDefaultsNow(), said = {
     duAi: engine.next?.du?.ai?.enabled, contact: engine.moves?.contact?.enabled, moveEv: engine.moves?.ai?.ev?.enabled, bodies: engine.run?.bodies?.enabled,
+    legalBlocks: engine.next?.ki?.returns?.block?.noneInTheBack,
   };
   const lay = (k: keyof typeof now): boolean => said[k] === undefined && (was?.[k] ?? false) !== now[k];
   const layer: DeepPartial<GameConfig> = {
-    ...(lay('duAi') ? { next: { du: { ai: { enabled: was?.duAi ?? false } } } } : {}),
+    ...(lay('duAi') || lay('legalBlocks') ? { next: {
+      ...(lay('duAi') ? { du: { ai: { enabled: was?.duAi ?? false } } } : {}), ...(lay('legalBlocks') ? { ki: { returns: { block: { noneInTheBack: was?.legalBlocks ?? false } } } } : {}),
+    } } : {}),
     ...(lay('contact') || lay('moveEv') ? { moves: { ...(lay('contact') ? { contact: { enabled: was?.contact ?? false } } : {}), ...(lay('moveEv') ? { ai: { ev: { enabled: was?.moveEv ?? false } } } : {}) } } : {}),
     ...(lay('bodies') ? { run: { bodies: { enabled: was?.bodies ?? false } } } : {}),
   };

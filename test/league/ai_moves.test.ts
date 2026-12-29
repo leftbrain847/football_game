@@ -11,7 +11,7 @@ import { measureMoves } from './ai_moves_measure';
 import { measureMoveValues, summarize } from './move_value_measure';
 import { generateFranchise } from '../../src/franchise';
 import { MOVE_STAT_KEYS } from '../../src/franchise/career/stats';
-import { COL, DEFAULT_LEAGUE_SIM_CONFIG, MCOL, MOVE_OUTCOMES, moveKeyOf, packWarehouse, playGame, unpackWarehouse } from '../../src/league';
+import { COL, DEFAULT_LEAGUE_SIM_CONFIG, MCOL, MOVE_OUTCOMES, moveKeyOf, packWarehouse, playGame, returnIdOf, unpackWarehouse } from '../../src/league';
 import { MOVE_KINDS } from '../../engine/src';
 import { DEFAULT_MOTION_PICK, newPickState, pickMotion, type MotionInput } from '../../src/game';
 
@@ -210,7 +210,8 @@ describe('AI carrier moves: which way', () => {
 
 describe('AI carrier moves: league games', () => {
   it('carriers make moves every game, every kind on the tape with its wins', { timeout: 120_000 }, () => {
-    const r = measureMoves(12, true);
+    // 24 games (was 12): on 12 the corner and linebacker rates below sit within luck of each other (2026-12-29: 26% and 26%; on 24, 28% and 23%).
+    const r = measureMoves(24, true);
     if (REPORT) console.log(JSON.stringify(r));
     expect(r.movesPerTeamGame).toBeGreaterThanOrEqual(2);
     expect(r.movesPerTeamGame).toBeLessThanOrEqual(30);
@@ -234,7 +235,8 @@ describe('AI carrier moves: league games', () => {
     expect(wh.plays.reduce((a, p) => a + p[COL.moves]!, 0)).toBe(wh.moves.length);
     expect(unpackWarehouse(packWarehouse(wh)).moves).toEqual(wh.moves);
     // Aimed moves on the tape, the log and the box agree, kind by kind.
-    const aimed = wh.moves.filter((m) => m[MCOL.defender]! >= 0);
+    // (A kick run back is no play from scrimmage: its moves are in the log alone.)
+    const aimed = wh.moves.filter((m) => m[MCOL.defender]! >= 0 && returnIdOf(wh, wh.plays[m[MCOL.play]!]!) === null);
     const sum = (k: string): number => Object.values(r.box.lines).reduce((a, l) => a + ((l as Record<string, number>)[k] ?? 0), 0);
     for (const [kind, [tried, won]] of Object.entries(MOVE_STAT_KEYS)) {
       const rows = aimed.filter((m) => MOVE_KINDS[m[MCOL.move]!] === kind);

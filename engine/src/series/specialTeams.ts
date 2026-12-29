@@ -325,10 +325,10 @@ function onsideKick(series: SeriesState, base: KickResult, config: ResolvedConfi
 export function kickoff(series: SeriesState, config: ResolvedConfig, seed: number): { series: SeriesState; kick: KickResult } {
   const K = config.specialTeams.kickoff;
   const receiver = series.drive.offense;
-  const base: KickResult = { kind: 'kickoff', team: other(receiver), good: true, blocked: false, distanceYds: 0, returnYds: 0, touchback: K.mode === 'touchback', returnTd: false, points: 0, scoredBy: null };
+  const base: KickResult = { kind: 'kickoff', team: other(receiver), good: true, blocked: false, distanceYds: 0, returnYds: 0, touchback: K.mode !== 'return', returnTd: false, points: 0, scoredBy: null };
   const len = config.sport.field.lengthYds;
   if (config.next.ki.enabled && config.next.ki.onside) return onsideKick(series, base, config, seed);
-  if (K.mode === 'touchback') return { series: { ...series, drive: newDrive(receiver, K.touchbackYardsToGoal, config), lastKick: base }, kick: base };
+  if (K.mode !== 'return') return { series: { ...series, drive: newDrive(receiver, K.touchbackYardsToGoal, config), lastKick: base }, kick: base };
   const rand = drawer(seed);
   if (rand() < K.returnTdChance) {
     const kick = { ...base, returnYds: len, returnTd: true, points: config.sport.scoring[config.sport.outcomeMapping.receiverWinsInGoal] ?? 0, scoredBy: receiver };

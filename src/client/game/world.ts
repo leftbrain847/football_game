@@ -37,6 +37,8 @@ import type { ReadsShown } from '../../game/next/rd';
 import { alongOf, ReadMarks } from './next/rd_draw';
 import { catchMet } from '../../game/next/ct_place';
 import { LEAN_WARM, warmKeyOf, type LeanWarmConfig, type WarmBody } from '../../game/warm';
+import { NO_ENERGY, type KeepClear } from '../../game/next/energy_bar';
+import { EnergyBars } from './next/energy_draw';
 import type { FieldFx } from './next/field_fx';
 
 export interface MarksConfig {
@@ -47,6 +49,8 @@ export interface MarksConfig {
   gainColor: string;
   routeWidthM: number;
   routeOpacity: number;
+  /** A run's arrowhead, m: how long and how wide. */
+  arrowHeadM: { long: number; wide: number };
   /** Route lines fade out over this long after the snap, ms (sim time). */
   routeFadeMs: number;
   /** A player moving against the way he faces by more than this share of his speed is moving backward (a backpedal, a drop). */
@@ -92,6 +96,7 @@ export const DEFAULT_MARKS: MarksConfig = {
   gainColor: '#ffd21f',
   routeWidthM: 0.34,
   routeOpacity: 0.85,
+  arrowHeadM: { long: 1.5, wide: 1.5 },
   routeFadeMs: 450,
   backwardShare: 0.5,
   dotRadiusM: 0.6,
@@ -118,7 +123,8 @@ export interface FieldCast { offense: Team; numbers: Record<string, number>; bod
 export interface Overlay {
   /** The next throw, where it is known ahead (the replay): when it leaves the passer's hand (sim ms) and where it is going. He winds up for it. */
   throwDue?: { atMs: number; target: Vec } | null;
-  routes: { id: string; points: Vec[] }[];
+  /** `head`: ends in an arrowhead (a run's line). */
+  routes: { id: string; points: Vec[]; head?: boolean }[];
   /** Sim time of the snap (route lines fade after it), or null before. */
   snapMs: number | null;
   dots: CatchDot[];
@@ -179,8 +185,8 @@ function softDisc(px = 64, rgb = '0,0,0', stops: [number, number][] = [[0, 1], [
   return new THREE.CanvasTexture(c);
 }
 
-/** A flat strip along `pts` (world x, z) of width `w`, at height y. */
-function ribbon(pts: { x: number; z: number }[], w: number, y: number): any {
+/** A flat strip along `pts` (world x, z) of width `w`, at height y; with `head`, an arrowhead past its end. */
+function ribbon(pts: { x: number; z: number }[], w: number, y: number, head?: { long: number; wide: number }): any {
   const pos: number[] = [];
   const idx: number[] = [];
   pts.forEach((p, i) => {
@@ -197,6 +203,12 @@ function ribbon(pts: { x: number; z: number }[], w: number, y: number): any {
       idx.push(k - 2, k - 1, k, k - 1, k + 1, k);
     }
   });
+  const tip = pts[pts.length - 1], back = pts[pts.length - 2];
+  if (head && tip && back) {
+    const dx = tip.x - back.x, dz = tip.z - back.z, n = Math.hypot(dx, dz) || 1, k = pos.length / 3, half = head.wide / 2;
+    pos.push(tip.x - (dz / n) * half, y, tip.z + (dx / n) * half, tip.x + (dz / n) * half, y, tip.z - (dx / n) * half, tip.x + (dx / n) * head.long, y, tip.z + (dz / n) * head.long);
+    idx.push(k, k + 1, k + 2);
+  }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setIndex(idx);
@@ -247,6 +259,8 @@ export class FieldPlay {
   warmDraw: (() => void) | null = null;
   /** Next gameplay's field effects (./next/field_fx.ts), while the screen has them on. */
   fx: FieldFx | null = null;
+  /** The bars over tired men (`drawEnergy`). */
+  private bars: EnergyBars | null = null;
   /** How long the last prewarm took, ms (0: none needed). */
   lastPrewarmMs = 0;
   /**
@@ -908,6 +922,20 @@ export class FieldPlay {
     return ndcToScreen(v, w, h);
   }
 
+  /**
+   * The energy bars (src/game/next/energy_bar.ts) over the men in `energy` (0 to 1 by player id), `w` x `h` the field's
+   * box in CSS px, `controls` what you can tap there (no bar goes on them). Call each frame once the camera stands where it will be drawn from: the bars face it.
+   * `opacity`: how solid (`barOpacity`).
+   */
+  drawEnergy(camera: any, energy: Readonly<Record<string, number>>, w: number, h: number, controls: readonly KeepClear[] = [], opacity?: number): void {
+    if (energy === NO_ENERGY && !this.bars) return;
+    this.bars ??= new EnergyBars(this.group, this.yardM);
+    this.bars.draw(camera, energy, (id) => {
+      const f = this.figures.get(id);
+      return f ? { x: f.fig.root.position.x, z: f.fig.root.position.z, tall: heightSize(f.fig) } : null;
+    }, this.ball.visible ? this.ball.position : null, w, h, controls, opacity);
+  }
+
   /** A field spot (yards, the offense's frame as the view has it) on screen, CSS px (the ghost finger's glowing dot). */
   screenAt(camera: any, at: Vec, w: number, h: number): Vec {
     const q = this.w(at, 1);
@@ -927,7 +955,7 @@ export class FieldPlay {
     this.routes = o.routes.map((r) => {
       const pts = r.points.map((p) => this.w(p));
       const width = this.m.routeWidthM * (o.selectedId === r.id ? 1.6 : 1);
-      const mesh = new THREE.Mesh(ribbon(pts, width, this.m.lift * 2), overlayMat(o.tints[r.id] ?? '#ffffff', this.m.routeOpacity));
+      const mesh = new THREE.Mesh(ribbon(pts, width, this.m.lift * 2, r.head ? this.m.arrowHeadM : undefined), overlayMat(o.tints[r.id] ?? '#ffffff', this.m.routeOpacity));
       mesh.renderOrder = 2;
       this.group.add(mesh);
       return mesh;
@@ -936,6 +964,8 @@ export class FieldPlay {
 
   /** Draw a frame: players and ball blended between two ticks, and the overlays. */
   frame(prev: RenderView, curr: RenderView, alpha: number, dtS: number, o: Overlay): void {
+    // Bars are up only in a frame that asks for them (`drawEnergy`, after this): a kick never keeps the last snap's.
+    this.bars?.clear();
     const byId = new Map(prev.players.map((p) => [p.id, p]));
     const live = curr.phase !== 'presnap';
     // Where the sim has each body this frame, and where each was shown last frame (a contact starts from what you saw).

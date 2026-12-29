@@ -63,6 +63,7 @@ import {
   applyReturn,
   drawer,
   fieldPunt,
+  kickoffRunBack,
   returnKick,
   returnSetup,
   type ReturnSpec,
@@ -807,6 +808,8 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
   const pool = staminaPool();
   // Whistles so far (the pool's own count of snaps) and drives begun, by team (a drive's first snap has `drive.plays` 0).
   let whistles = 0, driveCount: [number, number] = [0, 0];
+  // The team whose drive a kick run back has begun already: its first snap does not begin it (and rest everyone) again.
+  let begunBy: Team | null = null;
   const staminaGame = (ck: GameClock, drives: [number, number], hurried: boolean): StaminaGame => ({ seed, series: { plays: whistles }, drives, clock: ck, hurried, anyHurry: true });
   const skyOn = (offense: Team): DeepPartial<LayeredConfig>[] => (sky ? skyLayers(sky, offense, base) : []);
   // The game as a kick sees it with each team kicking: under the sky (`qb.wind`, `qb.flight`: the engine's kicks and its
@@ -1277,7 +1280,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
     // Stamina: the men on this snap who are tired, as a layer after the sky and before an override's. Reading the pool
     // changes nothing (a peek sees what the step will); the snap's work comes off at its whistle (`body`).
     const drives: [number, number] = [driveCount[0], driveCount[1]];
-    if (sr.drive.plays === 0) drives[offense]++;
+    if (sr.drive.plays === 0 && begunBy !== offense) drives[offense]++;
     const sg = staminaGame(ck, drives, hurry);
     const tired = staminaOn ? tiredLayer(pool, { offense, config: pc, onField: p.onField }, sg) : null;
     if (tired) {
@@ -1393,6 +1396,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
     // The whistle: the gap before this snap is given back to everyone, then its work comes off the men who did it.
     if (work) { settleStamina(pool, work, { offense, config: pc, onField }, P.sg); whistles++; }
     driveCount = P.drives;
+    begunBy = null;
     countSnaps(onField);
     contactRolls(contacts, onField, offense, n, 'play');
     plays++;
@@ -1563,14 +1567,15 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
     driveCount = drives;
     contactRolls(t.contacts, pR.onField, receiver, n, 'return');
     const out = applyReturn(before, t.state, kicked, ucfg);
+    begunBy = out.series.drive.offense === receiver && out.kick.scoredBy === null ? receiver : null;
     const lost = t.state.result?.kind === 'fumbleLost', line = kicking![receiver][spec.kind];
     line[0]++; line[1] += Math.round(out.kick.returnYds); if (out.kick.returnTd) line[2]++; if (lost) line[3]++;
-    if (logW) logRow({ n, kind: RETURN_KIND, offense: receiver, raw, layerSeed: 0, playId: id, entry: null, dcall, famV: -1, extra: JSON.stringify(ls), onField: pR.onField, outcome: outcomeCode(out.kick.returnTd ? 'touchdown' : lost ? 'fumbleLost' : 'continue'), yards: out.kick.returnYds, epa: 0, play: t.state, events: t.events });
+    if (logW) logRow({ n, kind: RETURN_KIND, offense: receiver, raw, layerSeed: 0, playId: id, entry: null, dcall, famV: -1, extra: JSON.stringify(ls), onField: pR.onField, outcome: outcomeCode(out.kick.returnTd ? 'touchdown' : lost ? 'fumbleLost' : out.kick.scoredBy === kicked.team ? 'safety' : 'continue'), yards: out.kick.returnYds, epa: 0, play: t.state, events: t.events });
     return out;
   };
   /**
    * The kickoff after a score. With the league's Kicking on: a team trailing late goes onside by the engine's rule
-   * (`next.ki.onsideKick`), and `kickoffs.returnChance` of the rest are run back as a snap; the others, and every kickoff
+   * (`next.ki.onsideKick`), and `kickoffs.returnChance` of the rest are run back as a snap (none under a rule that makes every kickoff a touchback); the others, and every kickoff
    * with it off, are the engine's own (`kickoff`).
    */
   const kickOff = (ks: number): void => {
@@ -1587,7 +1592,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
         step(ko.series, { playSeconds: 0, stop: 'untimed' });
         return;
       }
-      if (drawer((ks ^ RETURN_DRAW_SALT) >>> 0)() < cfg.next.ki.kickoffs.returnChance) {
+      if (kickoffRunBack(cfg, drawer((ks ^ RETURN_DRAW_SALT) >>> 0)())) {
         const { spec, kick: kicked } = returnKick(series, cfg, ks >>> 0);
         const out = playReturn(series, kicked, spec);
         step(out.series, clockEventOfKick(out.kick, cfg));

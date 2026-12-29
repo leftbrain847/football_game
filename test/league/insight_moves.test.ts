@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { MOVE_KINDS } from '../../engine/src/config/moves';
 import { generateFranchise, movesOf, moveWords, MOVE_LINE_CONFIG, type StatLine } from '../../src/franchise';
 import { moveStatsProvider } from '../../src/franchise/explore';
-import { COL, DEFAULT_LEAGUE_SIM_CONFIG, MCOL, MOVE_OUTCOMES, mergeWarehouses, moveNote, playGame, type Warehouse } from '../../src/league';
+import { COL, DEFAULT_LEAGUE_SIM_CONFIG, MCOL, MOVE_OUTCOMES, mergeWarehouses, moveNote, playGame, returnIdOf, type Warehouse } from '../../src/league';
 import {
   memorySource, moveCareerLeaders, moveDecades, moveLeaders, movePeaks, moveSeries, moveSpan, MOVES_INSIGHT, playerMoves, surpriseCandidates, type PlayerSeasonRow,
 } from '../../src/league/insight';
@@ -134,11 +134,11 @@ describe('a player\'s move lines (box, season, career) and the explorer\'s Moves
     expect(MOVE_LINE_CONFIG.minTries).toBeGreaterThan(0);
   });
 
-  it('a game\'s box carries each move, the same as the log', () => {
+  it('a game\'s box carries each move, the same as the log (a return\'s are in the log only)', () => {
     const f = generateFranchise(2027), [h, a] = f.league.teams;
     const r = playGame(f, h!.id, a!.id, 4242, { config: DEFAULT_LEAGUE_SIM_CONFIG.game, log: true }), wh = r.log!;
     const total = Object.values(r.box.lines).reduce((x, ln) => { const m = movesOf(ln); return [x[0]! + m.tries, x[1]! + m.won]; }, [0, 0]);
-    const aimed = wh.moves.filter((m) => m[MCOL.defender]! >= 0 && MOVES_INSIGHT.kinds.includes(MOVE_KINDS[m[MCOL.move]!]!));
+    const aimed = wh.moves.filter((m) => returnIdOf(wh, wh.plays[m[MCOL.play]!]!) === null && m[MCOL.defender]! >= 0 && MOVES_INSIGHT.kinds.includes(MOVE_KINDS[m[MCOL.move]!]!));
     expect(total).toEqual([aimed.length, aimed.filter((m) => MOVE_OUTCOMES[m[MCOL.outcome]!] === 'beat').length]);
     // The season note from the tape says the same.
     if (total[1]) expect(moveNote(r.tape.moves)).toContain(`broke ${total[1]} tackles with a move in ${total[0]} tries`);

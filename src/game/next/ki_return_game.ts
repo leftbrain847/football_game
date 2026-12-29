@@ -5,7 +5,7 @@
  * a snap like any other, so both play again. Pure.
  */
 import {
-  afterPlay, applyReturn, clockEventOfKick, drawer, fieldPunt, kickoff, newDrive, punt, resolveConfig, returnKick, returnSetup, tryOptions,
+  afterPlay, applyReturn, clockEventOfKick, drawer, fieldPunt, kickoff, newDrive, punt, resolveConfig, kickoffRunBack, returnKick, returnSetup, tryOptions,
   type DeepPartial, type GameConfig, type KickResult, type LayeredConfig, type PlayState, type ReturnSpec, type SimEvent, type StruckPunt,
 } from '../../../engine/src';
 import { kickersOf } from '../../franchise';
@@ -32,6 +32,14 @@ export interface KickToReturn {
 /** The ids their snaps go by in the game's log. */
 export const RETURN_PLAY_ID = { punt: 'puntReturn', kickoff: 'kickReturn' } as const;
 export const ONSIDE_ID = 'onsideKick';
+/** This record is a kick run back: no snap from scrimmage, though it was played as one. */
+export const isReturnRecord = (r: Pick<PlayRecord, 'playId'>): boolean => r.playId === RETURN_PLAY_ID.punt || r.playId === RETURN_PLAY_ID.kickoff;
+
+/** A return in a few words, the same played, watched or simmed. `safety`: he went down in his own end zone. */
+export function returnHeadline(kind: 'punt' | 'kickoff', how: { td: boolean; safety: boolean; lost: boolean; yards: number }): string {
+  const yds = Math.round(how.yards);
+  return how.td ? `${kind === 'kickoff' ? 'Kick' : 'Punt'} return touchdown!` : how.safety ? 'Safety' : how.lost ? 'Fumbled the return' : yds > 0 ? `Returned ${yds}` : yds < 0 ? `Return loses ${-yds}` : 'No return';
+}
 
 /** Whether a kickoff has just given the team with the ball its drive: a half's start, or after a score. The game itself opens on the first call, as ever: straight to playing. */
 export function kickoffDue(g: GameState): boolean {
@@ -52,7 +60,7 @@ export function kickoffToReturn(g: GameState, base: GameConfig, layers: Layers =
   const cfg = resolveConfig(base, ...layers);
   if (!cfg.next.ki.enabled || !kickoffDue(g)) return null;
   const seed = kickoffSeed(g);
-  if (drawer((seed ^ 0x5a17) >>> 0)() >= cfg.next.ki.kickoffs.returnChance) return null;
+  if (!kickoffRunBack(cfg, drawer((seed ^ 0x5a17) >>> 0)())) return null;
   const { spec, kick } = returnKick(g.series, cfg, seed);
   return { from: g, seed, kick, spec, struck: { grossYds: spec.grossYds, landX: cfg.sport.field.widthYds - spec.catchX, outOfBounds: false, returnShare: 1 }, layers };
 }
@@ -97,12 +105,12 @@ export function finishReturn(p: KickToReturn, np: NextPlay, play: PlayState, eve
   const { series, kick } = applyReturn(g.series, play, p.kick, cfg);
   // Either kick takes the time the league gives one that is run back (`clock.kickSeconds`), and the clock stops after it.
   const clock = g.clock ? afterPlay(g.series, series, g.clock, clockEventOfKick(kick, cfg), cfg) : g.clock;
-  const yds = Math.round(kick.returnYds), lost = play.result?.kind === 'fumbleLost', against = kick.scoredBy === kicking, safety = against && !lost;
+  const lost = play.result?.kind === 'fumbleLost', against = kick.scoredBy === kicking, safety = against && !lost;
   const said = describePlay(play.result!, kick.returnTd ? 'touchdown' : 'continue', kick.returnYds, { onField: np.onField });
   const by = said.detail.replace(/^Run by /, '').replace(/^\d+-yard run( by )?/, '');
   const record: PlayRecord = {
     offense: receiver, playId: RETURN_PLAY_ID[p.spec.kind], outcome: kick.returnTd ? 'touchdown' : safety ? 'safety' : lost ? 'fumbleLost' : 'continue', yards: kick.returnYds,
-    headline: kick.returnTd ? `${off ? 'Kick' : 'Punt'} return touchdown!` : safety ? 'Safety' : lost ? 'Fumbled the return' : yds > 0 ? `Returned ${yds}` : yds < 0 ? `Return loses ${-yds}` : 'No return',
+    headline: returnHeadline(p.spec.kind, { td: kick.returnTd, safety, lost, yards: kick.returnYds }),
     detail: safety ? 'Two points the other way' : [against ? 'Touchdown the other way' : '', off ? 'Kickoff' : `${Math.round(kick.distanceYds)}-yard punt`, by].filter((x) => x && x !== 'Run').join(' · '),
   };
   let row: number | null = null;

@@ -289,6 +289,7 @@ import { qbBodyCue, qbBodyNote } from '../../game/next/qb_cue';
 import { biteLayer, leagueCheck, leagueKickNow, smartLeaguePlay, theirCheckOf, theirKicks, theirPlayOf } from '../../game/next/ao_calls';
 import { DEFAULT_PLACEMENT_DRAG, placementOffset, placementSpot, placementWords, PLACEMENT_HINT } from '../../game/next/placement_drag';
 import { StaminaTrack, windedWord } from '../../game/next/wx_stamina';
+import { barOpacity, ENERGY_BAR, EnergyMeter, NO_ENERGY, sinceSnapS, type KeepClear } from '../../game/next/energy_bar';
 import { drawHas } from '../../game/next/drawing';
 import { DEFAULT_PUMP_CONTROL as PUMP, pumpAim, pumpShown } from '../../game/next/qb_pump';
 import { UndrawnEvents } from '../../game/undrawn_events';
@@ -346,7 +347,7 @@ import { quarterCard } from './quarter_card';
 import { el } from '../ui';
 import { Sound } from './audio';
 import { BUILD_WORDS } from '../build_stamp';
-import { defenseDiagram, playDiagram, routeLines } from './diagram';
+import { DEFAULT_DIAGRAM, defenseDiagram, playDiagram, routeLines, runArrow } from './diagram';
 import { Hud, type PickerCard } from './hud';
 import { twoThumbsSvg } from './thumbs';
 import { STAND_IN_KIT, type PlayerKit } from './players';
@@ -370,6 +371,9 @@ import type { ReplayReel } from '../../game/replay_reel';
 import { throwWithin } from '../../game/passer_facing';
 import { DEFAULT_MOTION_PICK } from '../../game/motion_pick';
 import './game.css';
+
+/** The run arrow's id among the drawn lines (its color is the play card's, `DEFAULT_DIAGRAM.colors.run`). */
+const RUN_MARK = 'run:arrow';
 
 export interface GameScreenConfig {
   /** A fresh press doesn't wait for its tick (src/game/input_response.ts): off, or on with Next gameplay. */
@@ -1364,6 +1368,8 @@ export function runGame(
   const lightBoard = (): boolean => (boardMemo?.look === fieldLook ? boardMemo : (boardMemo = { look: fieldLook, light: luminance(drawnLook().venue.background) > 0.4 })).light;
   // Stamina (lane WX, src/game/next/wx_stamina.ts): games only, never a shared level, the tutorial or reps.
   const stamina = new StaminaTrack(() => !shared && !opts.tutorial && !opts.rep && !opts.drill && nextHas(nextGame, 'wx'));
+  // The bar over a tired man (src/game/next/energy_bar.ts), read off the snap's own config: your snaps, theirs, watched ones.
+  const energy = new EnergyMeter();
   // The weather in a line over the picker until this drive's first hike under it (the wind turns round with the ball).
   let skySaid = '';
   const skyKey = (): string => `${game.seed}:${game.series.drive.offense}:${game.drives[game.series.drive.offense]}:${skyNow().sky}`;
@@ -1619,6 +1625,8 @@ export function runGame(
   /** Reading the play (next gameplay, ../../game/next/rd.ts): this tick's reads on your ball; none while it is off. */
   let reads: Reads = NO_READS;
   let routes: { id: string; points: Vec[] }[] = [];
+  /** The run's arrow, from the carrier through the hole: read while the men line up, then dissolved with the routes. */
+  let runMark: { id: string; points: Vec[]; head: true }[] = [];
   // Your defense: the call's coverage drawn on the field while they line up.
   let coverage: CoverageLine[] = [];
   let defCallId: string | null = null;
@@ -2440,6 +2448,7 @@ export function runGame(
       np = watching ? up() : adMemory.lineUp(up(), (n) => n, base, up, adBoard());
     }
     stamina.begin();
+    energy.begin(np.config);
     paceNow = 'free';
     sentPace = 1;
     // A new game (first snap) starts a new log (reps keep none).
@@ -2468,6 +2477,7 @@ export function runGame(
     selectedId = null;
     whistledAt = null;
     routes = [];
+    runMark = [];
     dots = { prev: [], curr: [] };
     reads = NO_READS;
     snapThrow = null;
@@ -4130,6 +4140,7 @@ export function runGame(
     pending = [];
     tape.push(...curr.events);
     stamina.tick(prev, curr, cfg());
+    energy.tick(prev, curr, cfg());
     const pump = yours() && !watching ? curr.events.find((e) => e.type === 'pumpFake') : undefined;
     if (pump?.type === 'pumpFake') callout(pump.bit.length ? PUMP.words.bit : PUMP.words.cold);
     if (drillSession && curr.events.length > 0) drillScore(curr.events);
@@ -4365,6 +4376,7 @@ export function runGame(
     venue.resize(w, h);
     if (replayer?.draw(paused() ? 0 : dtS / gameSpeed, w, h)) return drawReplayControls();
     const routeView = stage.kind === 'call' || curr.phase === 'presnap' || snapMs !== null ? routes : [];
+    if (curr.phase === 'presnap') { const line = drillRun ? [] : runArrow(curr, cfg()); runMark = line.length > 1 ? [{ id: RUN_MARK, points: line, head: true }] : []; }
     const shown = marksShown({ phase: curr.phase, yours: yours(), callType: curr.call.type, qbHolds: qbHolds(), carrying: !!curr.yac, picking: stage.kind === 'call' });
     const aim = demoAimNow() ?? aimTarget();
     const defMarks = stage.kind === 'theirs' && curr.phase === 'presnap' ? coverage : [];
@@ -4374,17 +4386,17 @@ export function runGame(
     const from = lead?.view ?? prevV;
     // Held on a big hit, the figures stand exactly as last drawn.
     if (!feel.holding) field.frame(from, currV, alpha, dtS, {
-      routes: shown.routes ? (lineShown.length ? [...routeView, ...lineShown] : routeView) : defMarks,
+      routes: shown.routes ? [...routeView, ...lineShown, ...runMark] : defMarks,
       snapMs,
       dots: blendDots(lead?.dots ?? dots.prev, dots.curr, alpha),
       // The pass target discs fade with your passing game level (on your pass only; the AI's are never guided).
       guide: yours() ? guideOpacity('pass', difficulty.pass) : 1,
-      // The run guide: on your run, before the snap, dots at its designed hole (faded by the running game level).
-      holes: runHolesNow(),
+      // The run guide's dots at the hole, only where no run arrow is drawn: the arrow goes through the same hole.
+      holes: runMark.length ? [] : runHolesNow(),
       snappedId: aim?.dot?.receiverId ?? null,
       aim: aim?.spot ?? null,
       landing: curr.ball.status === 'inFlight' && !curr.loose && curr.phase === 'live' ? curr.ball.to : null,
-      tints: defMarks.length > 0 || lineShown.length > 0 ? { ...tints, ...Object.fromEntries([...defMarks, ...lineShown].map((l) => [l.id, l.color])) } : tints,
+      tints: defMarks.length > 0 || lineShown.length > 0 || runMark.length > 0 ? { ...tints, [RUN_MARK]: DEFAULT_DIAGRAM.colors.run, ...Object.fromEntries([...defMarks, ...lineShown].map((l) => [l.id, l.color])) } : tints,
       throwDue,
       selectedId,
       // Oklahoma Run: the back has his ring from the line-up (the engine's QB holds the ball until the snap).
@@ -4499,6 +4511,7 @@ export function runGame(
       venue.camera.lookAt(on.x, 0.8 * field.heightOf(camOn.id), on.z);
     }
     feel.moveCamera(venue.camera, shot.look, np.offense);
+    field.drawEnergy(venue.camera, energy.shown, w, h, energy.shown === NO_ENERGY ? [] : tapSpots(w, h), barOpacity(sinceSnapS(curr)));
     venue.focusShadows(field.spread());
     if (venueReady) venue.render(dtS);
     // The dial while you carry the ball; the pull while you aim.
@@ -4551,6 +4564,20 @@ export function runGame(
     drawTags(w, h, alpha);
     drawOptionCue(w, h, alpha);
     drawGhost(w, h, dtS);
+  }
+
+  /** What a tired man's bar keeps off (`FieldPlay.drawEnergy`): the catch dots, the stick, the pad, the throw stick and the camera dial, while they show. */
+  function tapSpots(w: number, h: number): KeepClear[] {
+    if (watching) return [];
+    const places = placesNow(), on: ControlId[] = [
+      ...(!hud.thumbsOpen && stage.kind !== 'call' && !(stage.kind === 'theirs' && stage.step === 'call') && !underRoutes() ? ['run', 'moves'] as const : []),
+      ...(throwControl === 'flick' && canThrow() ? ['throw'] as const : []),
+      ...(dialOn() && !underRoutes() ? ['camera'] as const : []),
+    ];
+    return [
+      ...on.map((id) => ({ ...places[id], r: PL.radiusPx[id] })),
+      ...(yours() ? dots.curr.map((d) => ({ ...field.screenAt(venue.camera, d.at, w, h), r: ENERGY_BAR.dotPx })) : []),
+    ];
   }
 
   /** Who to watch (next gameplay, ./next/st_draw.ts): a tag over each star while the teams are lined up. */
@@ -6002,6 +6029,8 @@ export function runGame(
     hooks['callKick'] = callKick;
     hooks['watch'] = startWatching;
     hooks['send'] = (input: PlayerInput) => pending.push(input);
+    // Whose energy bar is up, and how full.
+    hooks['energy'] = () => energy.shown;
     hooks['stick'] = () => ({ stick, pending: pending.slice() });
   }
   (window as unknown as { __game?: unknown }).__game = hooks;

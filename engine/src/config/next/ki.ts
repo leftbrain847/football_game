@@ -206,7 +206,7 @@ export const DEFAULT_NEXT_KI_RETURNS: NextKiReturnsConfig = {
   },
   catchSpreadXYds: 14,
   cover: { laneMarginYds: 4, deepSpeedShare: 1, startSpeedShare: 0.8, convergeYds: 14, squeezeYds: 14, squeezeShare: 0.75, safetyDepthYds: 20, safetyBreakYds: 30, safetyCloseShare: 1, holdDepthYds: 12, holdBreakYds: 20 },
-  block: { noneInTheBack: false, durationMs: 900, cooldownMs: 1200, defenderSlow: 0.3, blockerSlow: 0.3, armTackleFactor: 0.15, leadYds: 1.2, minAheadYds: 5, cushionYds: 14, readYds: 20, setSpeed: 0.6, behindYds: 3, wall: { men: 4, aheadYds: 7, spacingYds: 2.6, takeYds: 7 }, escortAheadYds: 5, escortSpreadYds: 4 },
+  block: { noneInTheBack: true, durationMs: 900, cooldownMs: 1200, defenderSlow: 0.3, blockerSlow: 0.3, armTackleFactor: 0.15, leadYds: 1.2, minAheadYds: 5, cushionYds: 14, readYds: 20, setSpeed: 0.6, behindYds: 3, wall: { men: 4, aheadYds: 7, spacingYds: 2.6, takeYds: 7 }, escortAheadYds: 5, escortSpreadYds: 4 },
   maxMs: 25000,
 };
 

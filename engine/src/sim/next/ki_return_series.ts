@@ -46,6 +46,10 @@ export function fieldPunt(series: SeriesState, config: ResolvedConfig, seed: num
   return { outcome: 'return', ...made, spec: { kind: 'punt', catchYardsToGoal, catchX: struck ? inBounds(struck.landX, config) : catchXOf(series.drive.spotX, seed, config), grossYds: kick.distanceYds, seed } };
 }
 
+/** Whether a kickoff is run back as a snap, by the kickoff rule (`specialTeams.kickoff.mode`): never when every one is a touchback. `draw`: its own roll, 0 to 1. */
+export const kickoffRunBack = (config: ResolvedConfig, draw: number): boolean =>
+  config.next.ki.enabled && config.specialTeams.kickoff.mode !== 'touchback' && draw < config.next.ki.kickoffs.returnChance;
+
 /** A kickoff to play (`series.drive.offense` receives, as `kickoff` has it): the return to run and the kick so far. */
 export function returnKick(series: SeriesState, config: ResolvedConfig, seed: number): { spec: ReturnSpec; kick: KickResult } {
   const R = config.next.ki.returns;

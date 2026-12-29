@@ -41,10 +41,15 @@ const BANDS: Record<keyof GameRates, [number, number]> = {
 const AS_PLAYED: readonly (keyof GameRates)[] = ['ypCarry', 'runLossPct', 'runShortPct', 'runTenPlusPct', 'runTwentyPlusPct'];
 
 describe('box score (AI v AI, neutral ratings)', () => {
-  it('stays in its bands on a fixed seed set', { timeout: 120_000 }, () => {
-    const alone = rates(simGame({ plays: 1500, seedBase: 0 })), played = rates(simGame({ plays: 1500, seedBase: 0, overrides: NEXT_ALL_ON }));
-    for (const [k, [lo, hi]] of Object.entries(BANDS) as [keyof GameRates, [number, number]][]) {
-      const r = AS_PLAYED.includes(k) ? played : alone;
+  const bands = Object.entries(BANDS) as [keyof GameRates, [number, number]][];
+  // Two games of 1,500 plays, a test each: every band is held by exactly one of them.
+  it.each([
+    ['the engine alone', {}, bands.filter(([k]) => !AS_PLAYED.includes(k))],
+    ['as games are played, the run', NEXT_ALL_ON, bands.filter(([k]) => AS_PLAYED.includes(k))],
+  ] as const)('stays in its bands on a fixed seed set: %s', { timeout: 60_000 }, (_, overrides, held) => {
+    const r = rates(simGame({ plays: 1500, seedBase: 0, overrides }));
+    expect(held.length).toBeGreaterThan(0);
+    for (const [k, [lo, hi]] of held) {
       expect(r[k], k).toBeGreaterThanOrEqual(lo);
       expect(r[k], k).toBeLessThanOrEqual(hi);
     }

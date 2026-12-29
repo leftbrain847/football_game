@@ -7,12 +7,14 @@ import { isRefused, LeagueGame, type LeagueKick } from '../../../src/game/league
 import { DEFAULT_LATE_CONFIG } from '../../../src/league/adapt/late';
 import { parityGames, type ParityGame } from '../../league/stepper_fixtures';
 
+// Kicks run back are stated off (on by default since 2026-12-29): a punt that is run back carries a layer of its own that
+// says where it was fielded, struck by you or not (test/league/sim_kicking.test.ts plays those rows again).
 // The end of a half and the conditions are stated off (both on by default since 2026-12-27; of these fixtures only
 // `standard full length`, on the league's default config, reads them). With the end of a half on, a game played from a
 // seat is by design not the simmed game (the league never plays the clock for a person: docs/decisions/league_checks.md,
 // test/game/league_game_late.test.ts); with a sky every kick row carries its layer, not only the ones you struck.
 const games: ParityGame[] = parityGames().filter((g) => ['standard full length', 'adaptive 0', 'adaptive 1', 'adaptive 2'].includes(g.name))
-  .map((g) => ({ ...g, ctx: { ...g.ctx, game: { ...g.ctx.game, late: { ...DEFAULT_LATE_CONFIG, enabled: false }, conditions: { enabled: false } } } }));
+  .map((g) => ({ ...g, ctx: { ...g.ctx, game: { ...g.ctx.game, late: { ...DEFAULT_LATE_CONFIG, enabled: false }, conditions: { enabled: false }, kicking: { enabled: false } } } }));
 const press = (power: number, aim: number): DeepPartial<LayeredConfig>[] => [{ next: { ki: { enabled: true, press: { power, aim } } } }];
 const NONE: DeepPartial<LayeredConfig>[] = [{ next: { ki: { enabled: true } } }];
 

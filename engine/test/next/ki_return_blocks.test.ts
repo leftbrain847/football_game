@@ -1,5 +1,5 @@
 /**
- * No block in the back on a kick return (`next.ki.returns.block.noneInTheBack`, off as shipped): a blocker takes a man
+ * No block in the back on a kick return (`next.ki.returns.block.noneInTheBack`, on since 2026-12-29): a blocker takes a man
  * only from the runner's side of him, the run game's own rule (`next.ru.stalk.minLeverage`).
  */
 import { describe, expect, it } from 'vitest';
@@ -7,7 +7,7 @@ import { createPlay, DEFAULT_GAME_CONFIG, resolveConfig, returnKick, returnSetup
 import { leverageOn } from '../../src/sim/next/ru_second_level';
 
 const BASE = { next: { ki: { enabled: true } } } as const;
-const RULE = { next: { ki: { returns: { block: { noneInTheBack: true } } } } } as const;
+const rules = (noneInTheBack: boolean) => ({ next: { ki: { returns: { block: { noneInTheBack } } } } });
 const on = resolveConfig(DEFAULT_GAME_CONFIG, BASE);
 const SEEDS = Array.from({ length: 40 }, (_, i) => i + 1);
 const specOf = (kind: 'punt' | 'kickoff', seed: number): ReturnSpec =>
@@ -15,7 +15,7 @@ const specOf = (kind: 'punt' | 'kickoff', seed: number): ReturnSpec =>
 
 /** Every block of a return: how far its blocker was on the runner's side of the man. */
 function blocksOf(spec: ReturnSpec, rule: boolean): { state: PlayState; blocks: { leverage: number }[] } {
-  const r = returnSetup(spec, on)!, config = resolveConfig(DEFAULT_GAME_CONFIG, BASE, r.layer, rule ? RULE : {});
+  const r = returnSetup(spec, on)!, config = resolveConfig(DEFAULT_GAME_CONFIG, BASE, r.layer, rules(rule));
   const blocks: { leverage: number }[] = [];
   let s = createPlay(config, r.setup);
   while (s.phase === 'live') {
