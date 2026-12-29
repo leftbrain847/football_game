@@ -211,5 +211,5 @@ describe('clock presets, measured (few seeds: the full grid is 30 games a preset
     expect(Math.abs(short.hurry - full.hurry)).toBeLessThan(0.05);
     expect(unscaled.hurry - full.hurry).toBeGreaterThan(0.15);
     expect(short.snaps).toBeLessThan(full.snaps * 0.65);
-  }, 120_000);
+  }, 60_000);
 });
