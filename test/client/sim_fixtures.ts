@@ -11,8 +11,8 @@ export const mine = (): FranchiseState => {
   return { ...f, userTeamId: f.league.teams[0]!.id };
 };
 
-/** A worker without a thread: the real handler, messages cloned both ways, answers on a later task. `breakOn`: the nth game errors. */
-export function standIn(log: SimRequest['type'][], breakOn = Infinity): () => WorkerLike {
+/** A worker without a thread: the real handler, messages cloned both ways, answers on a later task. `breakOn`: the nth game (or `breaks` message) errors. */
+export function standIn(log: SimRequest['type'][], breakOn = Infinity, breaks: SimRequest['type'] = 'game'): () => WorkerLike {
   let games = 0;
   return () => {
     let st = newSimWorker();
@@ -22,7 +22,7 @@ export function standIn(log: SimRequest['type'][], breakOn = Infinity): () => Wo
         log.push(m.type);
         const c = structuredClone(m);
         setTimeout(() => {
-          if (c.type === 'game' && ++games >= breakOn) { w.onerror?.(new Event('error')); return; }
+          if (c.type === breaks && ++games >= breakOn) { w.onerror?.(new Event('error')); return; }
           const r = handleSim(st, c);
           st = r.state;
           if (r.reply) w.onmessage?.({ data: structuredClone(r.reply) } as MessageEvent<SimReply>);
