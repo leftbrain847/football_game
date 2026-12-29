@@ -42,11 +42,11 @@ export function moveDisks(state: PlayState, config: ResolvedConfig, advanceMs = 
   // The person's defender, while he steers him (or after he went up for the ball); `null` leaves him to the AI.
   const human = humanCommand(state, config);
   const humanId = human ? state.human?.id : undefined;
-  // The defense policy needn't steer the defenders the trenches or the person already do (their commands win below).
-  const { commands, memory: policyMemory } = defensePolicy(config.defense.policy).commands(state, config, (id) => id === humanId || line[id] !== undefined);
   // Team pursuit (`next.pu`): the free defenders share out the carrier; their commands win over the policy's and the line's.  A man with a new play's own order (a key who bit) isn't free.
   const chase = config.next.pu.enabled && state.yac ? pursuitPlan(state, chasersOf(state, config).filter((d) => !keyed?.[d.id]), humanId, config) : null;
   if (chase) Object.assign(line, chase.commands);
+  // The defense policy needn't steer the defenders the trenches, the chase or the person already do (their commands win below).
+  const { commands, memory: policyMemory } = defensePolicy(config.defense.policy).commands(state, config, (id) => id === humanId || line[id] !== undefined);
   // With a pass in the air, the men who can't get to it in time take their angle on the catch.
   if (config.next.pu.enabled && state.ball.status === 'inFlight') Object.assign(commands, overTheTop(state, commands, config));
   const memory = chase ? { ...policyMemory, pursuit: chase.jobs } : policyMemory;

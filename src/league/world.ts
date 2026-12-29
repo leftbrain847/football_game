@@ -11,7 +11,7 @@ import { DEFAULT_LEAGUE_SIM_CONFIG, type GameSimConfig, type LeagueSimConfig } f
 import { physicsKey, standardPhysics } from './physics_change';
 import { sandboxOf } from './sandbox';
 import { practiceSizeOf, practiceTraitsConfig } from './sandbox/practice';
-import { practicingTraits, traitKey, type Practiced } from './trait_practice';
+import { isAsk, practicingTraits, traitKey, type Dealt, type Practiced } from './trait_practice';
 import type { TraitState } from './usage/traits';
 import type { EpModel } from './adapt/epa';
 import { bootDue, seasonBooting, seasonEp, type EpLearning, type SeasonBoot } from './ep_bootstrap';
@@ -189,18 +189,22 @@ export const firstPractice = (w: LeagueWorld, cfg: Pick<LeagueSimConfig, 'traits
 const PRACTICE_QUIET = 10;
 
 /** The world with its teams' practice under the house rules, then under the physics it changed, kept (`LeagueWorld.traits`, `physicsTraits`): a step at a time, as `epStarting`. */
-export function* practicing(w: LeagueWorld, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG): Generator<EpLearning, LeagueWorld, void> {
-  for (const what of toPractice(w, cfg)) w = yield* practicingOne(w, cfg, what);
+export function practicing(w: LeagueWorld, cfg?: LeagueSimConfig): Generator<EpLearning, LeagueWorld, void>;
+/** `dealt`: the practice's games are asked for in place of being played here (`practicingTraits`): for a host with workers. */
+export function practicing(w: LeagueWorld, cfg: LeagueSimConfig, dealt: boolean): Dealt<EpLearning, LeagueWorld>;
+export function* practicing(w: LeagueWorld, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, dealt = false): Dealt<EpLearning, LeagueWorld> {
+  for (const what of toPractice(w, cfg)) w = yield* practicingOne(w, cfg, what, dealt);
   return w;
 }
 
-function* practicingOne(w: LeagueWorld, cfg: LeagueSimConfig, what: Practiced): Generator<EpLearning, LeagueWorld, void> {
-  const physics = what === 'physics', ruled = ruledOf(w, cfg), run = practicingTraits({ franchise: w.franchise, ruled, rules: w.rules, ...(physics ? { plain: ruledOf({ rules: standardPhysics(w.rules) }, cfg).game.engine } : {}), coaching: coachingOf(w, ruled.game), tendencies: w.tendencies, before: physics ? physicsTraitsOf(w) : traitsOf(w) }, w.franchise.clock.year, { ...DEFAULT_USAGE_CONFIG.traits, ...(physics ? {} : practiceTraitsConfig(practiceSizeOf(sandboxOf(w.franchise).practiceSnaps))), ...cfg.traits }, what);
+function* practicingOne(w: LeagueWorld, cfg: LeagueSimConfig, what: Practiced, dealt: boolean): Dealt<EpLearning, LeagueWorld> {
+  const physics = what === 'physics', ruled = ruledOf(w, cfg), run = practicingTraits({ franchise: w.franchise, ruled, rules: w.rules, ...(physics ? { plain: ruledOf({ rules: standardPhysics(w.rules) }, cfg).game.engine } : {}), coaching: coachingOf(w, ruled.game), tendencies: w.tendencies, before: physics ? physicsTraitsOf(w) : traitsOf(w) }, w.franchise.clock.year, { ...DEFAULT_USAGE_CONFIG.traits, ...(physics ? {} : practiceTraitsConfig(practiceSizeOf(sandboxOf(w.franchise).practiceSnaps))), ...cfg.traits }, what, dealt);
   let told = 0, quiet = 0;
-  for (;;) {
-    const r = run.next();
+  let r = run.next();
+  for (;; r = run.next()) {
+    while (!r.done && isAsk(r.value)) r = run.next(yield r.value);
     if (r.done) return r.value ? { ...w, [physics ? 'physicsTraits' : 'traits']: r.value } : w;
-    const pct = Math.floor(r.value * 100);
+    const pct = Math.floor((r.value as number) * 100);
     // Told when the share moves, and every few snaps when it does not (a rule that seldom pays practices past its
     // share): a page that runs this stays alive, and its Stop works.
     if (pct > told || ++quiet >= PRACTICE_QUIET) { told = pct; quiet = 0; yield { done: pct, games: 100, traits: what }; }

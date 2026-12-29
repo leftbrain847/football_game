@@ -491,7 +491,9 @@ export class LeagueGame {
 
   /** Sim on until the ball changes hands (a drive's end, a score's kickoff) or the game ends: every step taken whole. */
   simDrive(maxSteps = 200): PlayRecord[] {
-    const out: PlayRecord[] = [], team = this.view().series.drive.offense;
+    // The drive being simmed is the drawn snap's, when one is being drawn: its step is taken already, so the ball may be
+    // the other team's by now.
+    const out: PlayRecord[] = [], team = this.drawing ? this.side(this.drawing.snap.offense) : this.view().series.drive.offense;
     // A step already being drawn counts as the drive's first play.
     if (this.drawing) {
       out.push(...this.drawing.step.records);

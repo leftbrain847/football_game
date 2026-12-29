@@ -7,7 +7,15 @@
 - 00:25 PT | three learning leagues each way: 65.2% complete off, 64.4% on, so no completions are missing in the leagues the app makes; points fall from 42.8 to 38.0. A passer who knows: no change there either; dropped (branch `sd-both_know`).
 - 00:40 PT | found: a defender weighs a simpler contest than the one played (nothing on how the receiver goes for it, the ball's placement, or styles) and undervalues a pick by 0.36 points. Fixed on `sd-defender_weighs`, being measured.
 - 00:48 PT | item 1 written up (`docs/decisions/defender_completions.md`), PR opened.
+- 01:16 PT | the fix measured: passes 63.9% complete in learning leagues with it on, picks 2.75% (1.98% off), points 39.5 (42.3 off). Reviewed by a fresh agent: pass with notes, all fixed (the write-up overclaimed in three places; corrected).
+- 01:40 PT | #572 merged. The fix goes up as its own PR; the switch-on follows, held for J.
+- 02:20 PT | switch-on built as #584, stacked, held for J. Its review found a real bug from #533: with the switch on, defenders also "went up" for fumbles bouncing on the ground (half of all jumps). No score depends on it (32 games identical with and without); it put false jumps on screen and in players' records.
+- 03:04 PT | #577 merged.
+- 03:15 PT | the fumble bug fixed on `sd-loose_ball`. #584 waits: four tests fail with the switch on, being looked at one by one.
 
 ## For the guide
+
+- Seen, not touched: your own defender is offered "pick" and "swat" at a fumble on the ground too (`duBallMoves` in `engine/src/sim/next/du_ball.ts`). It does nothing there. It is how the game feels, so it waits for J.
+
 
 ## Questions

@@ -8,6 +8,7 @@ import type { DeepPartial, GameConfig } from '../../engine/src';
 import type { LeagueSimConfig } from './config';
 import type { EpModel } from './adapt/epa';
 import { playBootstrapGame, type BootJob } from './ep_bootstrap';
+import { practiceGame, type PracticeJob, type PracticeSnap } from './trait_practice';
 import type { YearLogPart } from './runner';
 import { digestSeason, type LeagueDigestState, type SeasonDigest } from './store/digest';
 import type { PlayerInfo } from './warehouse/lines';
@@ -30,6 +31,8 @@ export type SimRequest =
   | { type: 'game'; id: number; key: number; job: GameJob }
   /** One practice game of a season's expected-points bootstrap (./ep_bootstrap.ts), on the context's franchise and game. */
   | { type: 'bootstrap'; id: number; key: number; job: BootJob }
+  /** One game of the teams' practice under a rule or physics change (./trait_practice.ts), on the context. */
+  | { type: 'teamPractice'; id: number; key: number; job: PracticeJob }
   /** The offseason after the last game: the next world. */
   | { type: 'offseason'; id: number; start: LeagueWorld; season: LeagueSeason; ruled: LeagueSimConfig; cfg: LeagueSimConfig; practice?: [string, number][]; draft?: DraftPick[] }
   /** Practice scores for some staffs' offseason, ahead of it (`practiceAhead`): each worker a share of the teams. */
@@ -40,6 +43,7 @@ export type SimRequest =
 export type SimReply =
   | { id: number; type: 'game'; result: GameResult }
   | { id: number; type: 'bootstrap'; ep: EpModel }
+  | { id: number; type: 'teamPractice'; snaps: PracticeSnap[] }
   | { id: number; type: 'offseason'; world: LeagueWorld }
   | { id: number; type: 'practice'; entries: [string, number][] }
   | { id: number; type: 'digest'; digest: SeasonDigest }
@@ -65,9 +69,10 @@ export function handleSim(st: SimWorkerState, m: SimRequest): { state: SimWorker
     return { state: { key: m.key, context: { ...st.context, ...m.patch } }, reply: null };
   }
   try {
-    if (m.type === 'game' || m.type === 'bootstrap') {
+    if (m.type === 'game' || m.type === 'bootstrap' || m.type === 'teamPractice') {
       if (!st.context || st.key !== m.key) throw new Error(`game ${m.id} for context ${m.key}, but this worker has ${st.key}`);
       if (m.type === 'bootstrap') return { state: st, reply: { id: m.id, type: 'bootstrap', ep: playBootstrapGame(st.context.franchise, st.context.game, m.job) } };
+      if (m.type === 'teamPractice') return { state: st, reply: { id: m.id, type: 'teamPractice', snaps: [...practiceGame(st.context, m.job)] } };
       return { state: st, reply: { id: m.id, type: 'game', result: playJob(st.context, m.job) } };
     }
     if (m.type === 'digest') return { state: st, reply: { id: m.id, type: 'digest', digest: digestOfParts(m) } };
