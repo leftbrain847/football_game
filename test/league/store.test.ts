@@ -94,9 +94,15 @@ describe('the plays store: a season logged, regenerated, exported', () => {
   let logged: YearJob = startYear(w0, TINY, { log: true });
   while (logged.stage !== 'done') logged = pendingJobs(logged).length ? stepYear(logged) : finishYear(logged);
   const rows = packWarehouse(yearLog(logged)!);
+  /** The year from w0 without a log, and a year from the logged world's, logged: what more than one test compares with, each simmed once (both strings). */
+  let plain: string | undefined, allOn: string | undefined;
+  const plainYear = (): string => (plain ??= JSON.stringify(simYear(w0, TINY)));
+  const rowsOf = (cfg: typeof TINY): string => { let j = startYear(logged.world!, cfg, { log: true }); while (pendingJobs(j).length) j = stepYear(j); return JSON.stringify(packWarehouse(yearLog(j)!)); };
+  /** Every Next feature on in the engine (the league's switches as TINY leaves them: the shipped ones). */
+  const allOnRows = (): string => (allOn ??= rowsOf({ ...TINY, game: { ...TINY.game, engine: { ...TINY.game.engine, ...NEXT_ALL_ON } } }));
 
   it('logging the year changes nothing about the world', () => {
-    expect(JSON.stringify(logged.world)).toBe(JSON.stringify(simYear(w0, TINY)));
+    expect(JSON.stringify(logged.world)).toBe(plainYear());
     expect(yearLog(startYear(w0, TINY))).toBeNull();
   }, 120_000);
 
@@ -141,8 +147,7 @@ describe('the plays store: a season logged, regenerated, exported', () => {
     expect(ingameOfRow({ ingame: DEFAULT_INGAME_CONFIG })).toBe(DEFAULT_INGAME_CONFIG);
     // A league a season in (its staffs have film), both sides' reads on in the engine: the read moves its games.
     const w1 = logged.world!, READS = { ...TINY, game: { ...TINY.game, engine: { ...TINY.game.engine, ...NEXT_ALL_ON } } };
-    const rowsOf = (cfg: typeof TINY): string => { let j = startYear(w1, cfg, { log: true }); while (pendingJobs(j).length) j = stepYear(j); return JSON.stringify(packWarehouse(yearLog(j)!)); };
-    const on = rowsOf(READS), off = rowsOf({ ...READS, game: { ...READS.game, ingame: OFF } });
+    const on = allOnRows(), off = rowsOf({ ...READS, game: { ...READS.game, ingame: OFF } });
     expect(on).not.toBe(off);
     const snap = snapshotOf(w1, READS), { ingame: _i, ...game } = snap.config.game, old = JSON.parse(JSON.stringify({ ...snap, config: { ...snap.config, game } }));
     expect(old.config.game.ingame).toBeUndefined();
@@ -172,12 +177,11 @@ describe('the plays store: a season logged, regenerated, exported', () => {
     expect(configOfSnapshot(said)).toBe(said.config);
     // A league a season in, every Next feature on in the engine (the switches read it): each of them moves its games.
     const w1 = logged.world!, FULL = { ...TINY, game: { ...TINY.game, engine: { ...TINY.game.engine, ...NEXT_ALL_ON } } };
-    const rowsOf = (cfg: typeof TINY): string => { let j = startYear(w1, cfg, { log: true }); while (pendingJobs(j).length) j = stepYear(j); return JSON.stringify(packWarehouse(yearLog(j)!)); };
     const offOf = <T extends { enabled: boolean }>(d: T): T => ({ ...d, enabled: false });
     const OFF = { lineCheck: offOf(DEFAULT_LINE_CHECK_CONFIG), late: offOf(DEFAULT_LATE_CONFIG), conditions: offOf(DEFAULT_CONDITIONS_CONFIG), kicking: offOf(DEFAULT_KICKING_CONFIG) };
     // The one table was off then as well (a league switch a snapshot from then does not state): the league before states it off.
     const ONE_OFF = offOf(DEFAULT_ONE_EP);
-    const on = rowsOf(FULL), ENGINE_OFF = { moves: { contact: { enabled: false }, ai: { ev: { enabled: false } } }, run: { bodies: { enabled: false } } };
+    const on = allOnRows(), ENGINE_OFF = { moves: { contact: { enabled: false }, ai: { ev: { enabled: false } } }, run: { bodies: { enabled: false } } };
     const off = rowsOf({ ...FULL, game: { ...FULL.game, ...OFF, oneEp: ONE_OFF, engine: deepMerge(FULL.game.engine as never, ENGINE_OFF as never) } });
     expect(on).not.toBe(off);
     for (const one of [{ lineCheck: OFF.lineCheck }, { late: OFF.late }, { conditions: OFF.conditions }, { oneEp: ONE_OFF }]) expect(rowsOf({ ...FULL, game: { ...FULL.game, ...one } }), Object.keys(one)[0]).not.toBe(on);
@@ -223,7 +227,7 @@ describe('the plays store: a season logged, regenerated, exported', () => {
     expect(configOfSnapshot(between).oneWorth).toEqual({ enabled: true, maxDraftPoints: 7 });
     expect(configOfSnapshot(between).game).toEqual(said.config.game);
     // A year of the league (the season's film of who played where is read in its offseason): one worth moves the league it leaves.
-    const on = JSON.stringify(simYear(w0, TINY)), off = JSON.stringify(simYear(w0, { ...TINY, oneWorth: OFF }));
+    const on = plainYear(), off = JSON.stringify(simYear(w0, { ...TINY, oneWorth: OFF }));
     expect(off).not.toBe(on);
     expect(JSON.stringify(simYear(w0, { ...TINY, oneWorth: { ...DEFAULT_USAGE_CONFIG.oneWorth } }))).toBe(on);
     expect(JSON.stringify(simYear(w0, configOfSnapshot(JSON.parse(JSON.stringify(said)))))).toBe(on);

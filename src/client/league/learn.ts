@@ -1,7 +1,8 @@
 /**
  * Learning the new rules (one expected-points source, docs/decisions/one_expected_points.md): a league's first season
  * under a rulebook starts from a bootstrap sim of practice games (src/league/ep_bootstrap.ts). The app runs it here,
- * once, a game at a time with the page alive between games and a plain line saying what it is doing, and saves the
+ * once, with a plain line saying what it is doing: in the league sim's workers when it has them (all the games at
+ * once), else a game at a time with the page alive between games. It saves the
  * file with the result (`learningRules`), so opening the season again, your own game included, only reads it. The
  * league sim runs it as its first step (./sim.ts); a game you start before any sim runs it first (./learn_first.ts).
  * With the switch off (the default) there is never anything to learn and none of this runs.
@@ -9,9 +10,12 @@
 import type { FranchiseState } from '../../franchise';
 import { DEFAULT_LEAGUE_SIM_CONFIG, type LeagueSimConfig } from '../../league/config';
 import { DEFAULT_ONE_EP } from '../../league/adapt/ep_table';
-import type { EpLearning } from '../../league/ep_bootstrap';
+import { bootstrapJobs, foldBootstrap, type EpLearning } from '../../league/ep_bootstrap';
+import type { EpModel } from '../../league/adapt/epa';
+import { gameFranchise } from '../../league/season';
+import type { SimPool } from './pool';
 import { leagueFor, leagueOf, withLeague } from '../../league/saved';
-import { learningRules, learnsFirst, rulesToLearn } from '../../league/store/rewind';
+import { learningRules, learnsFirst, practiceGames, rulesToLearn } from '../../league/store/rewind';
 
 /** "Learning the new rules: 24 practice games", and how far it is once a game is done. */
 export function learnWords(l: EpLearning): string {
@@ -20,18 +24,37 @@ export function learnWords(l: EpLearning): string {
   return l.done > 0 ? `Learning the new rules: ${games} (${l.done} of ${l.games} played)` : `Learning the new rules: ${games}`;
 }
 
+/** The workers' context key for the practice games: below every key a season uses (./sim.ts), so never one of them. */
+export const BOOT_CONTEXT = -2;
+
 const nextTask = (): Promise<void> => new Promise((ok) => setTimeout(ok, 0));
 
 /**
  * Run the bootstrap for `state`'s coming season, if it needs one: `onStep` before the first game and after each
  * (the page is free in between), `stopped` checked between games. Returns the file to save, or `state` itself when
  * there was nothing to learn or it was stopped (a stopped sim is run again in full next time: nothing half-learned is
- * kept).
+ * kept). With a `pool` the practice games play in its workers and fold in game order, to the same file; a worker that
+ * fails throws (the caller runs it again without the pool).
  */
-export async function learnRules(state: FranchiseState, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, onStep: (l: EpLearning) => void = () => {}, stopped: () => boolean = () => false): Promise<FranchiseState> {
+export async function learnRules(state: FranchiseState, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, onStep: (l: EpLearning) => void = () => {}, stopped: () => boolean = () => false, pool: SimPool | null = null): Promise<FranchiseState> {
   if (!rulesToLearn(state, cfg)) return state;
-  const run = learningRules(state, cfg), first = learnsFirst(state, cfg);
+  const first = learnsFirst(state, cfg);
   onStep(first ? { done: 0, games: 100, traits: first } : { done: 0, games: (cfg.game.oneEp ?? DEFAULT_ONE_EP).bootstrap.games });
+  let played: EpModel | undefined;
+  const due = pool ? practiceGames(state, cfg) : null;
+  if (pool && due) {
+    await nextTask();
+    if (stopped()) return state;
+    try {
+      pool.setContext(BOOT_CONTEXT, { franchise: gameFranchise(due.franchise), game: due.game });
+      played = foldBootstrap(await pool.bootstrap(BOOT_CONTEXT, bootstrapJobs(due.franchise, due.seed, due.games), (done) => { if (!stopped()) onStep({ done, games: due.games }); }));
+    } catch (e) {
+      // Stopping closes the pool mid-game.
+      if (stopped()) return state;
+      throw e;
+    }
+  }
+  const run = learningRules(state, cfg, played);
   for (;;) {
     await nextTask();
     if (stopped()) return state;

@@ -132,9 +132,10 @@ describe('practice after a physics change', () => {
     expect(leagueOf(saved)!.physicsTraits).toEqual(practiceTraits({ franchise: ready.franchise, ruled, rules: w.rules, plain, coaching: coachingOf(ready, ruled.game), tendencies: ready.tendencies }, w.franchise.clock.year, { ...DEFAULT_USAGE_CONFIG.traits, ...cfg.traits }, 'physics'));
   });
 
-  it('a play that never ends is left out, not an error', () => {
-    const cfg = { firstSnaps: 6, maxSnaps: 6, minPaid: 0, lookEvery: 1000 };
-    expect(practice(leagueWith(11, { sim: { maxPlaySeconds: 0.5 } } as unknown as DeepPartial<GameConfig>), cfg)).toBeDefined();
+  it('a snap with a play that never ends (a pass still in the air when time runs out) is left out, not an error', { timeout: 300_000 }, () => {
+    // Slow enough that nudged passes hang past the end of the snap, not so slow that the league's own games do.
+    const t = practice(leagueWith(11, physicsLayer({ throwSpeed: 5 })), { firstSnaps: 100, maxSnaps: 100, minPaid: 0 })!;
+    expect(t.snaps).toBe(200);
   });
 
   it('a man is worth more for what the physics reward, in the draft, the season and position value; with house rules under one cap; under other physics it is not read', () => {

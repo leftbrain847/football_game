@@ -11,6 +11,7 @@ import { DEFAULT_LEAGUE_SIM_CONFIG, type GameSimConfig, type LeagueSimConfig } f
 import { physicsKey, standardPhysics } from './physics_change';
 import { practicingTraits, traitKey, type Practiced } from './trait_practice';
 import type { TraitState } from './usage/traits';
+import type { EpModel } from './adapt/epa';
 import { bootDue, seasonBooting, seasonEp, type EpLearning, type SeasonBoot } from './ep_bootstrap';
 import { DEFAULT_ONE_EP, epRulesKey } from './adapt/ep_table';
 import { addCareers, isNotable, summarize, type CareerTotals, type HallEntry, type SeasonSummary } from './history';
@@ -153,13 +154,14 @@ export const epStartDue = (w: LeagueWorld, game: GameSimConfig): boolean =>
 
 /**
  * `withEpStart` a step at a time: each `next()` plays one bootstrap game and yields how far the sim is (none when no
- * sim is needed); the return value is `withEpStart`'s world. For a screen that stays alive while it runs.
+ * sim is needed); the return value is `withEpStart`'s world. For a screen that stays alive while it runs. `played`:
+ * the sim's result when the caller ran its games itself (`seasonBooting`).
  */
-export function* epStarting(w: LeagueWorld, game: GameSimConfig): Generator<EpLearning, LeagueWorld, void> {
+export function* epStarting(w: LeagueWorld, game: GameSimConfig, played?: EpModel): Generator<EpLearning, LeagueWorld, void> {
   if (!w.adapt || !(game.oneEp ?? DEFAULT_ONE_EP).enabled || epStartOf(w, game)) return w;
   const carried = epCarried(w, game);
   if (carried) return { ...w, ep: carried };
-  const b = yield* seasonBooting(w.franchise, w.adapt, game);
+  const b = yield* seasonBooting(w.franchise, w.adapt, game, undefined, played);
   return { ...w, ep: { key: b.key, boot: b.boot, year: w.franchise.clock.year } };
 }
 

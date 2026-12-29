@@ -7,7 +7,7 @@
  * bootstrap. Pure and seeded.
  */
 import { deriveSeed } from '../franchise/seeds';
-import type { FranchiseState } from '../franchise/types';
+import type { FranchiseState, TeamId } from '../franchise/types';
 import type { AdaptState } from './adapt/learn';
 import { refitEp, type EpModel } from './adapt/epa';
 import { DEFAULT_ONE_EP, epRulesKey, epSamples, type OneEpConfig } from './adapt/ep_table';
@@ -28,17 +28,33 @@ export function bootstrapEp(state: FranchiseState, game: GameSimConfig, seed: nu
 /** `traits`: the teams' practice (./trait_practice.ts) under the house rules or the changed physics, `done` of `games` (100) its share. */
 export interface EpLearning { done: number; games: number; traits?: 'rules' | 'physics' }
 
+/** One practice game of a bootstrap sim: who plays whom, and its seed. Plain data (a worker can be sent it). */
+export interface BootJob { home: TeamId; away: TeamId; seed: number }
+
+/** A bootstrap sim's games, in the order their samples are folded (`foldBootstrap`). They don't depend on each other. */
+export function bootstrapJobs(state: FranchiseState, seed: number, games: number): BootJob[] {
+  const teams = state.league.teams.map((t) => t.id);
+  if (teams.length < 2) return [];
+  return Array.from({ length: games }, (_, i) => ({ home: teams[(2 * i) % teams.length]!, away: teams[(2 * i + 1) % teams.length]!, seed: deriveSeed(seed, 'ep-bootstrap', i) }));
+}
+
+/** Play one of them, here or in a worker (./remote.ts): its EP samples. */
+export function playBootstrapGame(state: FranchiseState, game: GameSimConfig, job: BootJob): EpModel {
+  const plain: GameSimConfig = { ...game, oneEp: { ...DEFAULT_ONE_EP, enabled: false } };
+  return playGame(state, job.home, job.away, job.seed, { config: plain }).tape.ep;
+}
+
+/** The bootstrap's samples from its games', in job order. */
+export const foldBootstrap = (samples: readonly EpModel[]): EpModel => samples.reduce<EpModel>((ep, s) => refitEp(ep, s, 1), {});
+
 /** `bootstrapEp` a game at a time: each `next()` plays one game and yields how far it is (a screen stays alive between). */
 export function* bootstrapping(state: FranchiseState, game: GameSimConfig, seed: number, games: number): Generator<EpLearning, EpModel, void> {
-  const teams = state.league.teams.map((t) => t.id), plain: GameSimConfig = { ...game, oneEp: { ...DEFAULT_ONE_EP, enabled: false } };
-  let ep: EpModel = {};
-  if (teams.length < 2) return ep;
-  for (let i = 0; i < games; i++) {
-    const home = teams[(2 * i) % teams.length]!, away = teams[(2 * i + 1) % teams.length]!;
-    ep = refitEp(ep, playGame(state, home, away, deriveSeed(seed, 'ep-bootstrap', i), { config: plain }).tape.ep, 1);
-    yield { done: i + 1, games };
+  const jobs = bootstrapJobs(state, seed, games), samples: EpModel[] = [];
+  for (const job of jobs) {
+    samples.push(playBootstrapGame(state, game, job));
+    yield { done: samples.length, games };
   }
-  return ep;
+  return foldBootstrap(samples);
 }
 
 /** A season's start for expected points: the game it is about (`epRulesKey`) and the bootstrap's samples (empty: none was needed). */
@@ -64,20 +80,38 @@ export function bootDue(adapt: Pick<AdaptState, 'ep' | 'epKey'> | null, game: Ga
   return one.bootstrap.games > 0 && epSamples(filmOf(adapt, epRulesKey(game.engine))) < one.bootstrap.untilSnaps;
 }
 
+/** The sim `seasonBooting` would run: its seed and size (`bootstrapJobs`). */
+const simOf = (state: FranchiseState, one: OneEpConfig): { seed: number; games: number } => ({ seed: deriveSeed(state.seed, 'ep', state.clock.year), games: one.bootstrap.games });
+
+// The same league (the very same players, rosters and depth charts), game, year and size: the same sim, so its
+// result is handed back (a host that asks again before it has saved the world: a game screen opened twice).
+const memoId = (state: FranchiseState, game: GameSimConfig, one: OneEpConfig): string => `${state.seed}|${state.clock.year}|${epRulesKey(game.engine)}|${one.bootstrap.games}|${JSON.stringify(game.injury)}|${JSON.stringify(game.rotation)}`;
+function remembered(state: FranchiseState, game: GameSimConfig, one: OneEpConfig): EpModel | undefined {
+  const had = memo.get(state.players);
+  return had && had.id === memoId(state, game, one) && had.rosters === state.rosters && had.depthCharts === state.depthCharts && had.league === state.league && had.extra === state.extra ? had.boot : undefined;
+}
+
+/**
+ * For a host that plays the practice games itself (the app's workers): the sim `seasonBooting` would run now, or null
+ * when it would run none (no sim needed, or its result is already in hand). Hand it the folded result as `played`.
+ */
+export function bootToPlay(state: FranchiseState, adapt: Pick<AdaptState, 'ep' | 'epKey'> | null, game: GameSimConfig, one: OneEpConfig = game.oneEp ?? DEFAULT_ONE_EP): { seed: number; games: number } | null {
+  return bootDue(adapt, game, one) && !remembered(state, game, one) ? simOf(state, one) : null;
+}
+
 /**
  * `seasonBoot` a game at a time (`bootstrapping`): yields after each bootstrap game, none when no sim is needed or its
- * result is already in hand. The same result as `seasonBoot`, which runs this to its end.
+ * result is already in hand (`played`: the sim `bootToPlay` named, run by the caller). The same result as
+ * `seasonBoot`, which runs this to its end.
  */
-export function* seasonBooting(state: FranchiseState, adapt: Pick<AdaptState, 'ep' | 'epKey'> | null, game: GameSimConfig, one: OneEpConfig = game.oneEp ?? DEFAULT_ONE_EP): Generator<EpLearning, SeasonBoot, void> {
+export function* seasonBooting(state: FranchiseState, adapt: Pick<AdaptState, 'ep' | 'epKey'> | null, game: GameSimConfig, one: OneEpConfig = game.oneEp ?? DEFAULT_ONE_EP, played?: EpModel): Generator<EpLearning, SeasonBoot, void> {
   const key = epRulesKey(game.engine);
   if (!bootDue(adapt, game, one)) return { key, boot: {} };
-  // The same league (the very same players, rosters and depth charts), game, year and size: the same sim, so its
-  // result is handed back (a host that asks again before it has saved the world: a game screen opened twice).
-  const id = `${state.seed}|${state.clock.year}|${key}|${one.bootstrap.games}|${JSON.stringify(game.injury)}|${JSON.stringify(game.rotation)}`;
-  const had = memo.get(state.players);
-  if (had && had.id === id && had.rosters === state.rosters && had.depthCharts === state.depthCharts && had.league === state.league && had.extra === state.extra) return { key, boot: had.boot };
-  const boot = yield* bootstrapping(state, game, deriveSeed(state.seed, 'ep', state.clock.year), one.bootstrap.games);
-  memo.set(state.players, { id, rosters: state.rosters, depthCharts: state.depthCharts, league: state.league, extra: state.extra, boot });
+  const had = remembered(state, game, one);
+  if (had) return { key, boot: had };
+  const sim = simOf(state, one);
+  const boot = played ?? (yield* bootstrapping(state, game, sim.seed, sim.games));
+  memo.set(state.players, { id: memoId(state, game, one), rosters: state.rosters, depthCharts: state.depthCharts, league: state.league, extra: state.extra, boot });
   return { key, boot };
 }
 
