@@ -173,7 +173,7 @@ const PRACTICE_QUIET = 10;
 /** The world with its teams' practice under the house rules kept (`LeagueWorld.traits`): a step at a time, as `epStarting`. */
 export function* practicing(w: LeagueWorld, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG): Generator<EpLearning, LeagueWorld, void> {
   if (!practiceDue(w)) return w;
-  const ruled = ruledOf(w, cfg), run = practicingTraits({ franchise: w.franchise, ruled, rules: w.rules, coaching: coachingOf(w, ruled.game), tendencies: w.tendencies, before: traitsOf(w) }, w.franchise.clock.year);
+  const ruled = ruledOf(w, cfg), run = practicingTraits({ franchise: w.franchise, ruled, rules: w.rules, coaching: coachingOf(w, ruled.game), tendencies: w.tendencies, before: traitsOf(w) }, w.franchise.clock.year, { ...DEFAULT_USAGE_CONFIG.traits, ...cfg.traits });
   let told = 0, quiet = 0;
   for (;;) {
     const r = run.next();
