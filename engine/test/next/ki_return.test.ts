@@ -171,7 +171,6 @@ describe('played returns', () => {
         mean: yards.reduce((a, b) => a + b, 0) / yards.length,
         secs: out.map((s) => s.result!.timeMs / 1000).sort((a, b) => a - b)[150]!,
         short: yards.filter((y) => y <= 3).length,
-        long: yards.filter((y) => y >= 20).length,
         tds: out.filter((s) => s.result!.outcome === 'touchdown').length,
         endOwn: out.reduce((a, s) => a + (on.sport.field.lengthYds - s.situation.yardsToGoal + s.result!.yards), 0) / out.length,
       };
@@ -182,7 +181,6 @@ describe('played returns', () => {
     expect(punts.secs).toBeLessThan(3);
     // The first man is never right on him as it lands (a punt like that is fair caught), so a return of nothing is rare.
     expect(punts.short).toBeLessThan(40);
-    expect(punts.long).toBeGreaterThan(5);
     expect(punts.tds).toBeLessThanOrEqual(4);
     const kicks = run(kickSpec);
     expect(kicks.endOwn).toBeGreaterThan(on.specialTeams.kickoff.returnStartYds - 4);

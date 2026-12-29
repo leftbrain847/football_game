@@ -22,9 +22,9 @@ Football's figures: [Pro-Football-Reference, league kick returns by season](http
 
 Fielding a kick begins the receivers' drive, and their first snap began it again, so a change of sides rested everyone twice (`begunBy` in `match.ts`; test in `sim_kicking.test.ts`).
 
-## The block rule, and the test it disagrees with
+## The block rule, and the check J dropped
 
-With it on returns score about as often as football's, but there are even fewer long ones: `engine/test/next/ki_return.test.ts` asks for more than 5 of 300 punt returns of 20 yards or more, and gets 5. Over 3,000 returns with average men the share is 0.9% with the rule and 1.4% without, so the test was already passing on the luck of its first 300 seeds (eight of ten batches of 300 fall short even without the rule). Nothing was loosened and no number moved to meet it.
+With it on returns score about as often as football's, but there are even fewer long ones: `engine/test/next/ki_return.test.ts` asks for more than 5 of 300 punt returns of 20 yards or more, and gets 5. Over 3,000 returns with average men the share is 0.9% with the rule and 1.4% without, so the test was already passing on the luck of its first 300 seeds (eight of ten batches of 300 fall short even without the rule). J, 2026-12-29: "add kick/ punt returns to sim games and I don't need a rule on long punt returns". That one check is gone; no number in the game moved. The game still has too few long returns (below).
 
 Where it comes from: the cover arrives nearly in a line, so 83% of punt returns end between 5 and 15 yards; football's are spread far wider. A guess at the cause, not checked: a punt that travels ten yards further leaves the cover only three yards further off (`punt.perGrossYd` 0.3), when they have ten more yards to run.
 
