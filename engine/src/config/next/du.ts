@@ -173,5 +173,5 @@ export const DEFAULT_NEXT_DU: NextDuConfig = {
   hands: { upMs: 450, cooldownMs: 1000, giveYdsPerS: 0.8, reachYds: 7, laneDeg: 22, chance: 0.7, perInch: 0.03, perYd: 0.05, maxChance: 0.75 },
   hit: { rangeYds: 7, speed: 1.1, lungeMs: 300, idealMs: 150, windowMs: 200, worst: 0.4, best: 0.9, bigAt: 0.6, missStunMs: 1200, strip: 0.2, perBallSecurity: 0.12 },
   strafe: { below: 0.8, speed: 0.6, turn: 3, breakMs: 350 },
-  ai: { enabled: false, beatenEpa: { pick: 1.13, swat: 0.17 }, physics: { flat: 0.4, jump: { pick: { bonus: 0.5, reachScale: 0.1, interceptChance: 0.35 }, swat: { bonus: 0.75, reachScale: 0.25 } } } },
+  ai: { enabled: false, beatenEpa: { pick: 0.83, swat: 0.09 }, physics: { flat: 0.4, jump: { pick: { bonus: 0.5, reachScale: 0.1, interceptChance: 0.35 }, swat: { bonus: 0.75, reachScale: 0.25 } } } },
 };
