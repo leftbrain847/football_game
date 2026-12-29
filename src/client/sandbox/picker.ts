@@ -1,13 +1,11 @@
 /**
- * The house-rule builder's sentence chips: "WHEN [a lateral ▾] AND [the ball touches the ground ▾] THEN [incomplete
- * pass ▾]". A chip is a button; tapping it opens a bottom sheet with a search box and the catalogue grouped (Passing,
+ * The list a house rule's card is picked from (`chain_card.ts`): tapping a card opens a bottom sheet with a search box and the catalogue grouped (Passing,
  * Running, Ball, Field, Down & distance, Who). Keyboard: at a desk the search box takes focus (on a phone it waits for a tap), ↓/↑ walk the list, Enter picks,
- * Escape closes, and focus goes back to the chip. A choice that takes a number, a position or a move asks for it on
+ * Escape closes, and focus goes back to the card. A choice that takes a number, a position or a move asks for it on
  * a second step of the same sheet. DOM only; the catalogue and its words are the engine's (`config/customRules.ts`).
  */
 import {
-  DISK_ROLES, RULE_CONDITIONS, RULE_GROUPS, RULE_MOVES, RULE_MOVE_WORDS, RULE_OUTCOMES, conditionSpec, conditionWords,
-  outcomeSpec, outcomeWords, type CustomRule, type DiskRole, type RuleCondition, type RuleParam,
+  DISK_ROLES, RULE_CONDITIONS, RULE_GROUPS, RULE_MOVES, RULE_MOVE_WORDS, RULE_OUTCOMES, type DiskRole, type RuleParam,
 } from '../../../engine/src';
 import { sheet } from '../kit';
 import { el } from '../ui';
@@ -87,6 +85,10 @@ function paramStep(body: HTMLElement, title: string, p: RuleParam, isMove: boole
 export function openPicker(o: {
   title: string; items: readonly PickItem[]; current: string; param: (id: string) => RuleParam | undefined; value: ParamValue;
   pick: (id: string, v: ParamValue) => void; onClose?: () => void;
+  /** A line above the list. */
+  note?: string | undefined;
+  /** Offer "Change <parameter>" for the current choice (default); false where the number is set on the card itself. */
+  tweak?: boolean;
 }): () => void {
   const sh = sheet(o.title, o.onClose);
   sh.root.classList.add('sb-pick');
@@ -135,10 +137,10 @@ export function openPicker(o: {
     else if (e.key === 'End') { e.preventDefault(); all[all.length - 1]!.focus(); }
   });
   paint();
-  sh.body.replaceChildren(search, list);
+  sh.body.replaceChildren(search, ...(o.note ? [el('p', { className: 'sb-note sb-pick-note', text: o.note })] : []), list);
   // Tweak the current choice's parameter straight away (the chip that opened this already holds the choice).
   const cp = o.param(o.current);
-  if (cp && cp.kind !== 'none') {
+  if (cp && cp.kind !== 'none' && o.tweak !== false) {
     const tweak = el('button', { className: 'ds-btn secondary sb-pick-tweak', text: `Change ${cp.label.toLowerCase()}`, onClick: () => finish(o.current) });
     tweak.type = 'button';
     sh.body.insertBefore(tweak, sh.body.firstChild);
@@ -146,34 +148,4 @@ export function openPicker(o: {
   if (focusesField()) search.focus();
   list.querySelector<HTMLElement>('.sb-pick-item.on')?.scrollIntoView?.({ block: 'nearest' });
   return sh.close;
-}
-
-/** A chip that shows a condition in words and opens the picker. `changed` runs after every pick. */
-export function conditionChip(c: RuleCondition, changed: () => void): HTMLButtonElement {
-  const b = el('button', { className: 'sb-chip' });
-  b.type = 'button';
-  b.setAttribute('aria-haspopup', 'dialog');
-  const paint = (): void => { b.replaceChildren(el('span', { text: conditionWords(c) }), el('span', { className: 'sb-chip-caret', text: '▾' })); b.setAttribute('aria-label', `Condition: ${conditionWords(c)}. Change`); };
-  paint();
-  b.addEventListener('click', () => openPicker({
-    title: 'When…', items: CONDITION_ITEMS, current: c.id, param: (id) => conditionSpec(id)?.param, value: { n: c.n, role: c.role },
-    pick: (id, v) => { c.id = id; delete c.n; delete c.role; if (v.n !== undefined) c.n = v.n; if (v.role) c.role = v.role; paint(); changed(); },
-    onClose: () => b.focus(),
-  }));
-  return b;
-}
-
-/** The outcome's chip. */
-export function outcomeChip(r: CustomRule, changed: () => void): HTMLButtonElement {
-  const b = el('button', { className: 'sb-chip out' });
-  b.type = 'button';
-  b.setAttribute('aria-haspopup', 'dialog');
-  const paint = (): void => { b.replaceChildren(el('span', { text: outcomeWords(r.then) }), el('span', { className: 'sb-chip-caret', text: '▾' })); b.setAttribute('aria-label', `Outcome: ${outcomeWords(r.then)}. Change`); };
-  paint();
-  b.addEventListener('click', () => openPicker({
-    title: 'Then…', items: OUTCOME_ITEMS, current: r.then.id, param: (id) => outcomeSpec(id)?.param, value: { n: r.then.n },
-    pick: (id, v) => { r.then = v.n !== undefined ? { id, n: v.n } : { id }; paint(); changed(); },
-    onClose: () => b.focus(),
-  }));
-  return b;
 }

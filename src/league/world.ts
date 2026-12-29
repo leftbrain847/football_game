@@ -10,6 +10,7 @@ import type { FranchiseState, Player, PlayerId } from '../franchise/types';
 import { DEFAULT_LEAGUE_SIM_CONFIG, type GameSimConfig, type LeagueSimConfig } from './config';
 import { physicsKey, standardPhysics } from './physics_change';
 import { isAsk, practicingTraits, traitKey, type Dealt, type Practiced } from './trait_practice';
+import { practiceSize, sandboxOf } from './sandbox';
 import type { TraitState } from './usage/traits';
 import type { EpModel } from './adapt/epa';
 import { bootDue, seasonBooting, seasonEp, type EpLearning, type SeasonBoot } from './ep_bootstrap';
@@ -196,7 +197,7 @@ export function* practicing(w: LeagueWorld, cfg: LeagueSimConfig = DEFAULT_LEAGU
 }
 
 function* practicingOne(w: LeagueWorld, cfg: LeagueSimConfig, what: Practiced, dealt: boolean): Dealt<EpLearning, LeagueWorld> {
-  const physics = what === 'physics', settings = physics ? physicsPractice(cfg.traits) : { ...DEFAULT_USAGE_CONFIG.traits, ...cfg.traits }, ruled = ruledOf(w, cfg), run = practicingTraits({ franchise: w.franchise, ruled, rules: w.rules, ...(physics ? { plain: ruledOf({ rules: standardPhysics(w.rules) }, cfg).game.engine } : {}), coaching: coachingOf(w, ruled.game), tendencies: w.tendencies, before: physics ? physicsTraitsOf(w) : traitsOf(w) }, w.franchise.clock.year, settings, what, dealt);
+  const physics = what === 'physics', settings = physics ? physicsPractice(cfg.traits) : { ...DEFAULT_USAGE_CONFIG.traits, ...practiceSize(sandboxOf(w.franchise)), ...cfg.traits }, ruled = ruledOf(w, cfg), run = practicingTraits({ franchise: w.franchise, ruled, rules: w.rules, ...(physics ? { plain: ruledOf({ rules: standardPhysics(w.rules) }, cfg).game.engine } : {}), coaching: coachingOf(w, ruled.game), tendencies: w.tendencies, before: physics ? physicsTraitsOf(w) : traitsOf(w) }, w.franchise.clock.year, settings, what, dealt);
   let told = 0, quiet = 0;
   let r = run.next();
   for (;; r = run.next()) {

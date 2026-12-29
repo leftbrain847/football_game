@@ -30,6 +30,11 @@ export interface SandboxSettings {
   houseRules?: CustomRule[];
   /** Chance per tick an AI carrier laterals (0: never, today's). Lateral house rules need some laterals to fire. */
   aiLaterals?: number;
+  /**
+   * Practice snaps a person picked for the house rules (`PRACTICE_SNAPS.sizes`): the league's teams practice exactly
+   * this many, twice over, before a season (src/league/trait_practice.ts). Absent: the standard practice.
+   */
+  practiceSnaps?: number;
   /** The highest rating the shapes allow (the rating map in `franchise/bridge.ts` reads it): set by `tidySandbox`. */
   ratingMax?: number;
   /** The lowest, when below 0 (the engine's `ratings.underdrive` makes those count): set by `tidySandbox`. */
@@ -38,6 +43,18 @@ export interface SandboxSettings {
 
 /** The most an AI carrier laterals per tick (0.5: often). */
 export const AI_LATERAL_MAX = 0.5;
+
+/** Practice snaps to choose from (J, 2026-12-28), and the one that is the standard practice (saved as nothing). */
+export const PRACTICE_SNAPS = { sizes: [100, 300, 500, 1000] as readonly number[], standard: 1000 };
+
+/**
+ * What a picked size changes in the teams' practice: each of the two runs is that many snaps, in every season, never
+ * more (a rule that pays seldom is not given extra, nor given up on early). Nothing picked: `{}`, the standard.
+ */
+export function practiceSize(s: SandboxSettings): { firstSnaps?: number; snaps?: number; minPaid?: number; maxSnaps?: number } {
+  const n = s.practiceSnaps;
+  return n && n !== PRACTICE_SNAPS.standard && PRACTICE_SNAPS.sizes.includes(n) ? { firstSnaps: n, snaps: n, minPaid: 0, maxSnaps: n } : {};
+}
 
 /** Settings without anything at the standard (what's saved). `{}` = nothing bent. */
 export function tidySandbox(s: SandboxSettings): SandboxSettings {
@@ -51,6 +68,7 @@ export function tidySandbox(s: SandboxSettings): SandboxSettings {
   if (s.houseRules?.length) out.houseRules = s.houseRules.map((r) => ({ ...r, when: r.when.map((c) => ({ ...c })), then: { ...r.then } }));
   const lat = Math.min(AI_LATERAL_MAX, Math.max(0, s.aiLaterals ?? 0));
   if (lat > 0) out.aiLaterals = lat;
+  if (s.practiceSnaps !== PRACTICE_SNAPS.standard && PRACTICE_SNAPS.sizes.includes(s.practiceSnaps ?? 0)) out.practiceSnaps = s.practiceSnaps!;
   const rmax = shapeRatingMax(out.players);
   if (rmax > 99) out.ratingMax = Math.min(SANDBOX_LIMITS.engine.ratingMapMax, rmax);
   const rmin = shapeRatingMin(out.players);

@@ -94,6 +94,7 @@ One file per topic. Read the file for the area you're changing before you change
 - [Transactions and weekly depth](transactions_and_weekly_depth.md): `src/league/transactions.ts` (pure).
 - [NFL Data](nfl_data.md): J's NFL Data app (leftbrain847/nfl_roster_grader's `src/package`) runs in the game on the league's own record only.
 - [Sandbox](sandbox.md): `src/league/sandbox/` (pure) and `src/client/sandbox/` (`mountSandbox(root, ctx)` / `openSandbox`;
+- [House rules: the chain](house_rules_chain.md): cause, result and reward as cards joined by "and" or "that caused"; 100, 300, 500 or 1,000 practice snaps and what fewer cost, measured. One of three versions; J picks.
 - [House rules checked against the league's rules](house_rules_checked_against_the_league_s_rules.md): the Sandbox's house rule checks read the rules the rule will really play under (`pendingConfig` in `src/league/sandbox/index.ts`: the league
 - [One writer for the touchback spot](one_writer_for_the_touchback_spot.md): the Sandbox's field length scales the touchback spot, which is also the commissioner's Touchback rule.
 - [League setup and the rules lab](league_setup_and_the_rules_lab.md): an idea of what's working", play test Red v Blue): `pre_draft` and `full_draft` starts open League setup (`src/client/lab/setup.ts`) between
