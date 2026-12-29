@@ -111,7 +111,8 @@ export const kiReturnBlockers: AfterCatchPolicy = {
     men.sort((a, b) => a.past - b.past || a.gap - b.gap || compareIds(a.d.id, b.d.id));
     for (const { d, gap, past } of men) {
       if (free.length === 0) break;
-      if (taken.has(d.id)) continue;
+      // Passed by the runner, he can only be hit in the back: leave him.
+      if (taken.has(d.id) || (past && B.noneInTheBack)) continue;
       const ux = gap === 0 ? 0 : (ball.pos.x - d.pos.x) / gap, uy = gap === 0 ? -1 : (ball.pos.y - d.pos.y) / gap;
       const lead = Math.min(B.leadYds, gap);
       // Where to meet him: on his way to the ball, led by the time it takes to get there, and no further out than the cushion.

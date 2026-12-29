@@ -15,7 +15,7 @@
  * types below: rename there.
  */
 import { STAT_KEYS, type StatKey, type StatLine } from '../../franchise/career/stats';
-import { COL, KICK_FLAGS, PLAY_KINDS, type Warehouse } from '../playlog';
+import { COL, KICK_FLAGS, PLAY_KINDS, returnIdOf, type Warehouse } from '../playlog';
 import { PLAY_TYPES, playTypeOf } from './season_index';
 import { SERIES_OUTCOMES } from '../../../engine/src/series/series';
 import { ByteReader, ByteWriter, readColumn, readJson, writeColumn, writeJson } from './bits';
@@ -148,7 +148,8 @@ export function logStatsOf(log: Warehouse, teams: { home: string; away: string }
       if (fg && good) add(id, 'fg_long', Math.round(r[COL.yardsToGoal]! + FG_DISTANCE.snapYds + FG_DISTANCE.endZoneYds));
       continue;
     }
-    if (kind !== 0 && kind !== KIND.twoPoint) continue;
+    // A kick run back is no scrimmage snap here either, as in the box score.
+    if ((kind !== 0 && kind !== KIND.twoPoint) || returnIdOf(log, r)) continue;
     const unit = r[COL.unitO]!, carrierSlot = r[COL.carrier]!, passer = idAt(unit, 0);
     const pass = playTypeOf(log.families[r[COL.family]!] ?? '') === PASS;
     const carrier = carrierSlot >= 0 && carrierSlot < 11 ? idAt(unit, carrierSlot) : undefined;
@@ -174,7 +175,7 @@ export function logStatsOf(log: Warehouse, teams: { home: string; away: string }
 export function playerWeeksOf(g: { season: number; week: number; home: string; away: string; box: { lines: Record<string, StatLine> } }, log: Warehouse, info: Record<string, PlayerInfo>): PlayerWeek[] {
   const off: Record<string, number> = {}, def: Record<string, number> = {}, team: Record<string, string> = {};
   for (const r of log.plays) {
-    if (r[COL.kind]! > 1) continue;
+    if (r[COL.kind]! > 1 || returnIdOf(log, r)) continue;
     const gm = log.games[r[COL.game]!], o = r[COL.offense] === 0 ? gm?.home ?? g.home : gm?.away ?? g.away, d = o === g.home ? g.away : g.home;
     for (const k of log.units[r[COL.unitO]!] ?? []) if (k >= 0) { const id = log.players[k]!.id; off[id] = (off[id] ?? 0) + 1; team[id] = o; }
     for (const k of log.units[r[COL.unitD]!] ?? []) if (k >= 0) { const id = log.players[k]!.id; def[id] = (def[id] ?? 0) + 1; team[id] = d; }
@@ -207,7 +208,7 @@ export function playerWeeksOf(g: { season: number; week: number; home: string; a
 function passerOf(log: Warehouse, side: number): string | undefined {
   const n = new Map<string, number>();
   for (const r of log.plays) {
-    if (r[COL.kind] !== 0 || r[COL.offense] !== side) continue;
+    if (r[COL.kind] !== 0 || r[COL.offense] !== side || returnIdOf(log, r)) continue;
     const k = log.units[r[COL.unitO]!]?.[0];
     if (k !== undefined && k >= 0) { const id = log.players[k]!.id; n.set(id, (n.get(id) ?? 0) + 1); }
   }

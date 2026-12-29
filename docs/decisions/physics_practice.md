@@ -42,7 +42,7 @@ Checked against jumping moved alone at every position (2,000 other snaps): 2.4 �
 - Fumbles 5×, throw scatter 2×, loose ball to the offense 0.9, catch reach by height, weight 3×, top speed 1.5×, traction 0.4×: nothing trusted in one first season. The last three remake every play, so the noise is largest there (2.8 EPA a snap against 0.6 for a change that touches few): only a very large effect shows in one season. Whether there was something to find was not checked.
 - One likely fluke: with jump balls at 3× in a league that was simmed, height at RB was trusted in season 1 and gone in season 2.
 
-**Drafts.** DRAFT_NUMBERS
+**Drafts.** Against the same league with standard physics, each year's class the same men. Jump balls by height at 3× (league 12, six seasons, 66 receivers): the tallest third went 14 picks earlier, the shortest third 8 later, and starting receivers went from 72.3 to 73.9 in (72.3 in the other league). Jumping carrying every move (league 13, six seasons, 42 backs): practice found jumping at RB every season, but the best jumpers were **not** drafted earlier (0.1 picks later); starting backs' jumping was higher in five of six seasons, by 1.4 points on average over the six, which could be luck. One league each.
 
 **Cost.** Four replays a snap at about 10 ms each: 95 to 145 seconds the first season, about 40 each after (65 to 80 for a change that touches few plays), on one core of a shared machine. House rules and physics together practice one after the other, so both are paid. Not timed on a phone.
 

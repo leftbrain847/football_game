@@ -1,17 +1,16 @@
-# Rules for this run (Football Next 0.0.01, 2026-12-23)
+# Rules for this run (away run, night of 2026-12-28)
 
 1. Load the away-run skill and follow its Build sessions section; open and merge PRs with ship-pr. CLAUDE.md wins wherever it is stricter.
-2. **Everything ships switched off.** Your feature lives in your slot: numbers in `engine/src/config/next/<lane>.ts`, logic in new files `engine/src/sim/next/<lane>_*.ts`, the switch in `src/game/next/<lane>.ts`. Shared files (`step.ts`, `yac.ts`, `trenches.ts`, `screen.ts`, `world.ts` ...) get the smallest hook that calls your file, behind `config.next.<lane>.enabled`. Drawing and control features read `nextHas(settings, '<lane>')`. Lanes with no slot (AN, MO, AU, PF, PT, IN, TQ) say in the PR how to turn the change off.
-3. **No golden hash may move** and no existing test expectation may change. If one does, your change is not behind its switch: fix that. Nobody re-pins in this run. If an existing expectation truly has to change, that PR waits for J by number; build on.
-4. Off must mean off: a test that a set of seeded plays is identical with your feature off, and tests of what it does when on. Pure and deterministic: seeded rolls only, no clock, no `Math.random()`. With the feature on, a logged snap must replay bit for bit.
-5. Shared-level modes (Daily Drive and the like) never get the features: scores must stay comparable.
-6. One item, one PR, small enough to check from a phone. Branch from `origin/guide-next_setup` until it merges, then from `origin/main`. **PRs aim at `main`.** Do not stack on another lane's branch unless `orders.md` says J allowed it.
-7. **CI is the shared bottleneck** (about 25 minutes a PR). Push branches as often as you like, but open a PR only when typecheck, build and your related tests pass here. One open PR per lane at a time where you can; batch review fixes into one push.
-8. Merge only when every workflow run on the head commit is completed and green (`actions/runs?head_sha=`). **If a head commit shows no runs at all, that is not green: do not merge.** Say so in log.md's place (below) and build on.
-9. Area notes: edit only your own block under "Next gameplay lanes" in `docs/areas/engine.md` or `docs/areas/game_screen.md`. New links between areas: `node scripts/check_areas.mjs --write-links`, and say why.
-10. Your log is `docs/away/lanes/<lane>.md` (create it; one line per event, questions at the bottom with a recommendation and the default taken). Do not edit queue.md, orders.md, lanes.json or another lane's file.
-11. Fictional teams and players only. No new dependencies. System fonts only. No real game's names, art or sounds.
-12. 3D: check 3D_engine's `docs/CATALOG.md` first. AN and MO build missing clips there, in `kits/football`, and vendor them here pinned to the commit. Other agents are working in 3D_engine tonight: touch only `kits/football`.
-13. Use the budget: Opus coordinates, up to 3 builder agents at once, each in its own worktree on separate files, plus a fresh reviewer for every PR. Spend it on playing the result, looking at frames and fixing what looks wrong, not on longer reports. The workspace has 2 cores: never the full suite here.
-14. **Wind down at midnight ET** (J, 20:47: usage resets at midnight; build as much as possible before it). Push all work by 23:30 and start no new item after that. From midnight: only finish, review and merge what is open, one agent at a time, on idle wake-ups. This replaces the earlier 22:40 time. When your lane's items are done before 23:30, take its stretch items, then ask PL's and PD's lists for the worst bug nobody has.
-15. Do not rebuild `live/`, the homepage or snapshots: that publishes. Security findings never go in these files or a PR: tell J in chat.
+2. **The goal by morning:** change any rule or physics setting and the league figures it out, and everything half done around it is finished.
+3. Expected points drive every decision. Never tune a number to pass a count or a test. Fix causes.
+4. **Checks are never gamed.** No skipped tests, no longer time limits, no changed expectations, no re-running for luck. If one fails, fix the cause or stop and say so plainly.
+5. **Held for J, by PR number:** any golden or test expectation that moves, any change to a time limit or CI, any switch turned on, any change to how the game feels or looks. Build it, review it, get it green, hold it, go on.
+6. Everything else merges on green CI (every workflow run on the head commit completed and green: `actions/runs?head_sha=`; no runs is not green) plus an independent review where ship-pr asks for one.
+7. PRs aim at `main`, branch from a fresh `origin/main`, one purpose each. One open PR a lane where you can. Push work in progress before every turn ends.
+8. The full suite takes 8 to 12 minutes on CI, split over 12 runners. Never run it here; run the related tests.
+9. Files with one writer: `src/league/trait_practice.ts` and `src/league/usage/` belong to PP. If SP needs a change there, write it under "For the guide" in your lane file. `src/client/sandbox/` on `main` belongs to nobody tonight: HA, HB and HC each work on their own branch and never merge.
+10. Your log is `docs/away/lanes/<lane>.md`: one line an event, questions at the bottom, each with a recommendation and the default you took. Never edit queue.md, orders.md, lanes.json or another lane's file.
+11. No new dependencies. System fonts only. Fictional teams and players only. Public repo: no secrets, no real personal data, no local paths. Security findings go to J in chat, never in a file or PR.
+12. Do not rebuild `live/`, the homepage or snapshots. The guide does the live page in the morning, for J.
+13. Use `gh api` REST only. GraphQL, CI re-runs and workflow dispatch are refused. A draft PR is made ready with `POST /repos/{owner}/{repo}/pulls/{n}/ccr/ready_for_review`.
+14. Write to J in plain words: what was wrong, what you did, what he will see. No test names or jargon.
