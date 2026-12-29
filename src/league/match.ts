@@ -33,6 +33,8 @@ import {
   playSetupOf,
   punt,
   resolveConfig,
+  resolver,
+  linedUp,
   runPlay,
   startClock,
   startSeries,
@@ -733,7 +735,8 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
   // No film under standard scoring: the table is the engine's own, so there is nothing to hand over or log.
   const epLayer: DeepPartial<GameConfig> | null = table && ruledCfg ? tableLayer(table, ruledCfg, one) : null;
   const base = epLayer ? deepMerge(ruled, epLayer) : ruled;
-  const cfg = resolveConfig(base);
+  // The game's own config, laid once; every snap adds its layers to it (`resolver`: the same as `resolveConfig(base, ...layers)`).
+  const resolved = resolver(base), cfg = resolved();
   const given = o.lineups ?? matchLineups(state, home, away);
   if (!given) throw new Error(`no rosters for ${home} or ${away}`);
   const full: [TeamLineup, TeamLineup] = o.tendencies ? [withTendencies(given[0], o.tendencies), withTendencies(given[1], o.tendencies)] : [given[0], given[1]];
@@ -808,7 +811,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
   const skyOn = (offense: Team): DeepPartial<LayeredConfig>[] => (sky ? skyLayers(sky, offense, base) : []);
   // The game as a kick sees it with each team kicking: under the sky (`qb.wind`, `qb.flight`: the engine's kicks and its
   // kick-or-go chart read them), so a coach knows the wind in his face. No sky, or a clear one: the game itself.
-  const kickCfg: readonly [ResolvedConfig, ResolvedConfig] = sky && sky.sky !== 'clear' ? [resolveConfig(base, ...skyOn(0)), resolveConfig(base, ...skyOn(1))] : [cfg, cfg];
+  const kickCfg: readonly [ResolvedConfig, ResolvedConfig] = sky && sky.sky !== 'clear' ? [resolved(...skyOn(0)), resolved(...skyOn(1))] : [cfg, cfg];
   // Returns and the onside kick (`next.ki`): the league's switch over the feature's.
   const kiOn = (cfgSim.kicking ?? DEFAULT_KICKING_CONFIG).enabled && cfg.next.ki.enabled;
   const kicking: [KickingLine, KickingLine] | null = kiOn ? [{ kickoff: [0, 0, 0, 0], punt: [0, 0, 0, 0], onside: [0, 0] }, { kickoff: [0, 0, 0, 0], punt: [0, 0, 0, 0], onside: [0, 0] }] : null;
@@ -1143,12 +1146,14 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
     if (o.staffs) {
       const offS = o.staffs[offense], def = o.staffs[offense === 0 ? 1 : 0];
       let pcall = callProgram(offS.staff, sit, base, s * 13);
+      // The offense's weights with this game read (worked out once, when it reads).
+      let wNow: number[] | null = null;
       if (mine?.play !== undefined) { pcall = programCall(offS.staff, mine.play, s * 13); used.push('play'); }
       else if (theirs?.theirPlay !== undefined) { pcall = programCall(offS.staff, theirs.theirPlay, s * 13); used.push('theirPlay'); }
       else if (readO) {
         // Its chooser's weights with each play valued against the calls this defense is making today (its own film says
         // what each play makes against each call); the draw is the one its own call used.
-        const w = playWeightsNow(offS.staff, sit, situationOf(sit, base), base, film[offense], filmOf(offense), IG);
+        const w = wNow = playWeightsNow(offS.staff, sit, situationOf(sit, base), base, film[offense], filmOf(offense), IG);
         const e = w ? offS.staff.book[pickIndex(w, saltedUnit(s * 13, 2))] : undefined;
         if (e) { read.play = e.program.id !== pcall.entry.program.id; if (read.play) pcall = programCall(offS.staff, e.program.id, s * 13); }
       }
@@ -1156,7 +1161,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
       const ownCall = mine?.play === undefined && theirs?.theirPlay === undefined;
       const sk = situationOf(sit, base), u13 = saltedUnit(s * 13, 2);
       const factors = ownCall && lv && mode ? lateFactors(offS.staff.book.map((e) => clockShape(e.program)), lv, mode, AO) : null;
-      const drawnFrom = (): readonly number[] => (readO ? playWeightsNow(offS.staff, sit, sk, base, film[offense], filmOf(offense), IG) : null) ?? playWeights(offS.staff, sit, base, DEFAULT_CALLER_CONFIG, sk);
+      const drawnFrom = (): readonly number[] => wNow ?? playWeights(offS.staff, sit, base, DEFAULT_CALLER_CONFIG, sk);
       let w0: readonly number[] | null = null;
       if (factors) {
         // The end of a half: its own weights × what the clock makes of each play, the same draw.
@@ -1190,7 +1195,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
       // The defense's lean on the side this offense favours (its own call only; a player's call is played as he made it,
       // and `against` brings its own shade).
       else if (!mine?.against && def.opponentSides) {
-        const r = resolveConfig(base, defenseLayer(dcall));
+        const r = resolved(defenseLayer(dcall));
         leanLayer = sideLeanLayer(r, techniquesOf(r, dcall.coverage).runBlitz, def.opponentSides, side.sit, strong, saltedUnit(s, sideCfg.salt), sideCfg);
       }
       // A design handed to the game wins; else the staff's own book entry for the call's package (none: no layer).
@@ -1206,7 +1211,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
       // The sky goes on after the calls' own layers (`lined`: all of them but an override's, for the tired men's layer below).
       const layersOf = (call: typeof pcall, fam: DeepPartial<GameConfig>): ResolvedConfig => {
         lined = [call.layer, defenseLayer(dcall), fam, ...(latLayer ? [latLayer] : []), ...(flipLayer ? [flipLayer] : []), ...(leanLayer ? [leanLayer] : []), ...(designLayer ? [designLayer] : []), ...wxL];
-        return resolveConfig(base, ...lined, ...own);
+        return resolved(...lined, ...own);
       };
       pc = layersOf(pcall, famL);
       // The check at the line (./adapt/line.ts): its own call (no person speaks for it), on a snap nobody plays, with the defense lined up. It
@@ -1218,10 +1223,11 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
         const setupNow = personnelNow.setup, look = shownLook(createPlay(pc, setupNow), K), called = pcall;
         // How each call on its film lines up against this formation, from here (the engine's own alignment, no disguise;
         // the package is the men on the field, which it can count).
+        const against = resolver(base, called.layer);
         const lookOf = (key: string): string | null => {
           const plus = key.lastIndexOf('+'), coverage = key.slice(0, plus) as DefenseCall['coverage'], blitzers = Number(key.slice(plus + 1));
           if (plus < 0 || !(COVERAGE_TYPES as readonly string[]).includes(coverage) || !Number.isInteger(blitzers)) return null;
-          return shownLook(createPlay(resolveConfig(base, called.layer, defenseLayer({ packageId: dcall.packageId, coverage, blitzers }), ...(flipLayer ? [flipLayer] : []), HONEST), setupNow), K);
+          return shownLook(linedUp(against(defenseLayer({ packageId: dcall.packageId, coverage, blitzers }), ...(flipLayer ? [flipLayer] : []), HONEST), setupNow), K);
         };
         // The calls it expects: its season film, with this game's calls counted in when its offense reads the game (the in-game read's own switch).
         const q = callsBehind(look, (aoOn ? tendencyNow(memo.calls, film[offense], SEEN_CALL, sk, IG) : null) ?? memo.calls, lookOf);
@@ -1265,7 +1271,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
       // No staff, no film: the engine's caller flips at the prior (a play the player picked keeps his side).
       else flipLayer = callFlipPrior(s, flipCfg);
       lined = [defenseLayer(dcall), ...(flipLayer ? [flipLayer] : []), ...wxL];
-      pc = resolveConfig(base, ...lined, ...own);
+      pc = resolved(...lined, ...own);
     }
     let p = personnelNow ?? personnelOf(pc, raw, offense, s);
     // Stamina: the men on this snap who are tired, as a layer after the sky and before an override's. Reading the pool
@@ -1275,7 +1281,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
     const sg = staminaGame(ck, drives, hurry);
     const tired = staminaOn ? tiredLayer(pool, { offense, config: pc, onField: p.onField }, sg) : null;
     if (tired) {
-      pc = resolveConfig(base, ...lined, tired, ...own);
+      pc = resolved(...lined, tired, ...own);
       p = personnelOf(pc, raw, offense, s);
     }
     // The row's extra layers as JSON text, taken now: a layer object changed while a live step waits can't change the row.
@@ -1338,7 +1344,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
       const call = P.call;
       {
         // The sky is over a kick too (`qb.wind`, `qb.flight`: the engine's kicks read them), then your press.
-        const press = ov?.team === offense && ov.kick?.length ? ov.kick : [], own = [...skyOn(offense), ...press], kcfg = press.length ? resolveConfig(base, ...own) : kickCfg[offense];
+        const press = ov?.team === offense && ov.kick?.length ? ov.kick : [], own = [...skyOn(offense), ...press], kcfg = press.length ? resolved(...own) : kickCfg[offense];
         if (press.length) used.add('kick');
         let k: { series: SeriesState; kick: KickResult };
         // A punt that is run back (the engine's own punt, the same ones: `fieldPunt`) is two rows with the league's Kicking
@@ -1346,7 +1352,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
         const f = kiOn && call === 'punt' ? fieldPunt(series, kcfg, s * 17, kick[offense].punter) : null;
         if (f && f.outcome === 'return') {
           const fielded: DeepPartial<LayeredConfig>[] = [...own, { next: { ki: { returns: { fielded: true } } } }];
-          logKick(n, 'punt', series, s * 17, kickMen[offense]!.punter, punt(series, resolveConfig(base, ...fielded), s * 17, kick[offense].punter), fielded);
+          logKick(n, 'punt', series, s * 17, kickMen[offense]!.punter, punt(series, resolved(...fielded), s * 17, kick[offense].punter), fielded);
           // The return's own seed is a whole number; a punt struck by hand comes down where it was aimed, seen from the other end.
           const width = kcfg.sport.field.widthYds, struck = press.length ? punt(series, kcfg, s * 17, kick[offense].punter).struck : undefined;
           const spec: ReturnSpec = { ...f.spec, seed: (s * 17) >>> 0, ...(struck ? { catchX: width - Math.max(1, Math.min(width - 1, struck.landX)) } : {}) };
@@ -1478,7 +1484,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
           let d2 = callCounter(o.staffs[scorer === 0 ? 1 : 0].staff, sit2, base, call.layer, o.staffs[scorer === 0 ? 1 : 0].opponentMix, s * 23, DEFAULT_CALLER_CONFIG, counters[scorer === 0 ? 1 : 0], TRY_SITUATION);
           if (theirsT?.tryDefense) { d2 = theirsT.tryDefense; used.add('tryDefense'); }
           l2 = [call.layer, defenseLayer(d2), familiarityLayer(o.staffs[scorer === 0 ? 1 : 0].staff, call.entry.program.id, teams, base, fam)];
-          cfg2 = resolveConfig(base, ...l2, ...wx2);
+          cfg2 = resolved(...l2, ...wx2);
           id2 = call.entry.program.id;
           d2c = d2;
           e2 = call.entry;
@@ -1486,14 +1492,14 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
           d2c = callDefense(raw2, base, s * 23);
           if (theirsT?.tryDefense) { d2c = theirsT.tryDefense; used.add('tryDefense'); }
           l2 = [defenseLayer(d2c)];
-          cfg2 = resolveConfig(base, ...l2, ...wx2);
+          cfg2 = resolved(...l2, ...wx2);
           id2 = callOffense(raw2, base, s * 29);
           if (mineT?.tryPlay !== undefined) { id2 = mineT.tryPlay; used.add('tryPlay'); }
         }
         let p2 = personnel(cfg2, raw2, scorer, s * 37);
         const sg2 = staminaGame(clock, driveCount, false);
         const tired2 = staminaOn ? tiredLayer(pool, { offense: scorer, config: cfg2, onField: p2.onField }, sg2) : null;
-        if (tired2) { cfg2 = resolveConfig(base, ...l2, ...wx2, tired2); p2 = personnel(cfg2, raw2, scorer, s * 37); }
+        if (tired2) { cfg2 = resolved(...l2, ...wx2, tired2); p2 = personnel(cfg2, raw2, scorer, s * 37); }
         const extra2 = wx2.length || tired2 ? JSON.stringify([...wx2, ...(tired2 ? [tired2] : [])]) : null;
         const work2: WorkTally | null = staminaOn ? {} : null;
         const given2 = yield { kind: 'twoPoint', n, offense: scorer, config: cfg2, setup: p2.setup, playId: id2, defense: d2c, onField: p2.onField, inputs: simInputs(id2, carrierIdOf(e2?.program), motionsOf(e2?.program)) };
@@ -1517,7 +1523,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
       } else {
         const press = mineT?.kick?.length ? mineT.kick : [], own = [...skyOn(scorer), ...press];
         if (press.length) used.add('kick');
-        const x = extraPoint(series, press.length ? resolveConfig(base, ...own) : kickCfg[scorer], s * 19, kick[scorer].kicker);
+        const x = extraPoint(series, press.length ? resolved(...own) : kickCfg[scorer], s * 19, kick[scorer].kicker);
         if (tryKey) addTapeLine((tape.decisions ??= {}), tryKey, [1, 0, x.kick.good ? 1 : 0, 0, 0, tapeEpa(x.kick.points)]);
         logKick(n, 'extraPoint', series, s * 19, kickMen[scorer]!.kicker, x, own);
         step(x.series, clockEventOfKick(x.kick, cfg));
@@ -1538,19 +1544,19 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
    */
   const playReturn = (before: SeriesState, kicked: KickResult, spec: ReturnSpec, under: readonly DeepPartial<LayeredConfig>[] = []): { series: SeriesState; kick: KickResult } => {
     const receiver: Team = kicked.team === 0 ? 1 : 0, id = LEAGUE_RETURN_ID[spec.kind];
-    const ucfg = under.length ? resolveConfig(base, ...under) : cfg;
+    const ucfg = under.length ? resolved(...under) : cfg;
     const r = returnSetup(spec, ucfg)!;
     // No line to gain on a return.
     const raw: PlaySetup = { ...r.setup, distance: spec.catchYardsToGoal };
     const dcall = callDefense(raw, base, spec.seed * 7);
     const ls: DeepPartial<LayeredConfig>[] = [...under, ...skyOn(receiver), r.layer];
-    let pcR = resolveConfig(base, defenseLayer(dcall), ...ls), pR = personnel(pcR, raw, receiver, spec.seed);
+    let pcR = resolved(defenseLayer(dcall), ...ls), pR = personnel(pcR, raw, receiver, spec.seed);
     // Fielding it begins the receivers' possession: a new drive for the pool's rest.
     const drives: [number, number] = [driveCount[0], driveCount[1]];
     drives[receiver]++;
     const sg = staminaGame(clock, drives, false);
     const tired = staminaOn ? tiredLayer(pool, { offense: receiver, config: pcR, onField: pR.onField }, sg) : null;
-    if (tired) { ls.push(tired); pcR = resolveConfig(base, defenseLayer(dcall), ...ls); pR = personnel(pcR, raw, receiver, spec.seed); }
+    if (tired) { ls.push(tired); pcR = resolved(defenseLayer(dcall), ...ls); pR = personnel(pcR, raw, receiver, spec.seed); }
     const work: WorkTally | null = staminaOn ? {} : null;
     const t = snap(pcR, pR.setup, id, undefined, null, undefined, undefined, work);
     if (work) { settleStamina(pool, work, { offense: receiver, config: pcR, onField: pR.onField }, sg); whistles++; }
@@ -1573,7 +1579,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
       const O = cfg.next.ki.onsideKick, behind = series.score[receiver] - series.score[kicker];
       if (behind > 0 && behind <= O.aiTrailingBy && clock.quarter === cfg.clock.quarters && clock.secondsLeft <= O.aiSeconds) {
         const under: DeepPartial<LayeredConfig>[] = [{ next: { ki: { onside: true } } }];
-        const ko = kickoff(series, resolveConfig(base, ...under), ks);
+        const ko = kickoff(series, resolved(...under), ks);
         kicking![kicker].onside[0]++;
         if (ko.kick.good) kicking![kicker].onside[1]++;
         logKick(n, 'kickoff', series, ks, undefined, ko, under);

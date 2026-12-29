@@ -9,6 +9,7 @@ Read this before working in this area; update it in every PR that changes the ar
 - `sims/`
 
 - `sims/time.ts` times a 32-team season, a stage at a time, and hashes the world it ends in ([decision](../decisions/season_speed.md)). Speed work: same hash before and after.
+- Speed (2026-12-28): a game keeps its config laid once (`resolver`, `resolved(...)` in `match.ts`) and its staffs' film shrunk once a call and play (`cellsOf` in `adapt/ingame.ts`, `CounterMemo.cells`); a staff's film must not change during a game.
 
 ## Contract with other areas
 Depends on: client_shell, engine, franchise, game_screen, teams. Used by: client_shell, franchise, game_screen.

@@ -5,6 +5,8 @@ Read this before working in this area; update it in every PR that changes the ar
 ## Owns
 - `engine/`
 
+- Speed (2026-12-28): `linedUp(config, setup)` says where everyone stands at tick 0 without building the play; `resolver(config, ...first)` lays shared layers once. Whatever moves men in `createPlay` must be in `linedUp` too (`test/lined_up.test.ts`).
+
 ## Contract with other areas
 Depends on: nothing (keep it that way). Used by: client_shell, franchise, game_screen, league.
 Files other areas import (changing these can break them; typecheck and tests catch it in CI):

@@ -83,7 +83,8 @@ export function jumpingOf(pos: Position, ratings: Partial<Ratings>, body: { heig
 export function toEngineRatings(pos: Position, ratings: Ratings, map: RatingMapConfig = DEFAULT_RATING_MAP): Ratings {
   const out = {} as Ratings;
   for (const k of RATING_KEYS) out[k] = clampRating(map.neutral + (ratings[k] - baselineOf(pos, k)) * map.scale, map.max, map.min ?? 0);
-  return out;
+  // Copied: an object filled key by key this long is kept as a hash table (V8), a copy has a fixed shape, and the engine reads ratings all play long.
+  return { ...out };
 }
 
 /** The position's overall: the weighted mean of its weighted ratings, rounded. Display and sorting only. */
