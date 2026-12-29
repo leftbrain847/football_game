@@ -64,7 +64,8 @@ describe('the year runner', () => {
   it('in-season depth charts (staffs changing them week by week): the worker path and a resumed year give the simYears world', () => {
     // A tiny league's games are short: film thresholds scaled down so staffs change charts from week 1.
     const cfg: LeagueSimConfig = { ...TINY, calendar: { ...TINY.calendar, regularSeasonWeeks: 6 }, schedule: { ...TINY.schedule, gamesPerSeason: 5, byeWindow: { first: 2, last: 5 } }, inSeason: { fromWeek: 1, minOwnSnaps: 10, bodyMinSnaps: 15, margin: 1, trialChance: 0.3, holdWeeks: 1 } };
-    const w = start(), straight = simYears(w, 2, cfg), parallel = viaWorkers(w, 2, 3, cfg);
+    const years: LeagueWorld[] = []; // each year simYears finishes: the resume below starts from the first
+    const w = start(), straight = simYears(w, 2, cfg, (x) => years.push(x)), parallel = viaWorkers(w, 2, 3, cfg);
     expect(JSON.stringify(parallel)).toBe(JSON.stringify(straight));
     // Staffs did change charts, and the ledger kept it.
     const changed = straight.ledger!.depth.flatMap((d) => d.changes ?? []);
@@ -72,7 +73,7 @@ describe('the year runner', () => {
     const kinds = straight.ledger!.tx.flatMap((t) => transactionsOf(straight.ledger!, t.year)).map((t) => t.kind);
     expect(kinds).toContain('bench');
     // The second year stopped after its third week and picked up again: the same world.
-    const w1 = simYears(w, 1, cfg);
+    const w1 = years[0]!;
     let j = startYear(w1, cfg);
     while (j.stage === 'season' && j.season.week < 3) j = stepYear(j);
     const cp = checkpointOf(j, 0)!;
