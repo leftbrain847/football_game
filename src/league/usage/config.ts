@@ -294,6 +294,14 @@ export interface UsageConfig {
     /** How far each attribute is moved up and down: about two spreads of a position's men. */
     step: { rating: number; heightIn: number; weightLb: number };
     /**
+     * What a change to the physics is practiced with instead. The luck of two different plays does not cancel there as it
+     * does for a house rule, and it is as large however far the men are moved: moved twice as far, an attribute shows as
+     * it would in four times the snaps. Bodies less far: where weight counts for more, the engine's cap
+     * (`body.maxUnits`) stops counting pounds that far out, and an effect measured past it fades. And twice the snaps
+     * (docs/decisions/physics_practice.md, "Changes that remake every play").
+     */
+    physics: { step: { rating: number; heightIn: number; weightLb: number }; firstSnaps: number; snaps: number };
+    /**
      * Snaps in each of the two runs: the first season under a rule, and every one after (which add to it, `memory`). Then
      * the most, when the rule has not yet paid `minPaid` times. J, 2026-12-28: 500 twice; measured over five leagues, that
      * found jumping under a hurdle rule in two, so the first season runs 1,000 twice.
@@ -339,6 +347,9 @@ export interface UsageConfig {
   };
 }
 
+/** The settings a physics change is practiced with (`traits.physics` over the rest). */
+export const physicsPractice = (cfg: UsageConfig['traits']): UsageConfig['traits'] => ({ ...cfg, ...cfg.physics });
+
 export const DEFAULT_USAGE_CONFIG: UsageConfig = {
   enabled: true,
   decay: 0.6,
@@ -365,7 +376,7 @@ export const DEFAULT_USAGE_CONFIG: UsageConfig = {
   explore: { chance: 0.35, slots: ['RB', 'RB2', 'H', 'Y', 'LE', 'RE', 'SLB', 'SS'], maxGap: 10, curiosity: 3 },
   inSeason: { enabled: true, fromWeek: 3, maxPerWeek: 1, margin: 4, minOwnSnaps: 200, bodyMinSnaps: 300, promoteDepth: 2, trialChance: 0.02, holdWeeks: 4, undoMargin: 8 },
   rotation: { priorSnaps: 300, perEpa: 4, maxShift: 1, floor: 0.4, ceiling: 0.97 },
-  traits: { enabled: true, step: { rating: 20, heightIn: 4, weightLb: 30 }, firstSnaps: 1000, snaps: 500, minPaid: 80, maxSnaps: 2000, lookEvery: 100, snapsPerGame: 60, hitDraws: 3, memory: 0.8, minEach: 2, minZ: 4, perEpa: { QB: 185, RB: 127, rest: 300 }, maxPoints: 10 },
+  traits: { enabled: true, step: { rating: 20, heightIn: 4, weightLb: 30 }, physics: { step: { rating: 40, heightIn: 6, weightLb: 45 }, firstSnaps: 2000, snaps: 1000 }, firstSnaps: 1000, snaps: 500, minPaid: 80, maxSnaps: 2000, lookEvery: 100, snapsPerGame: 60, hitDraws: 3, memory: 0.8, minEach: 2, minZ: 4, perEpa: { QB: 185, RB: 127, rest: 300 }, maxPoints: 10 },
   // On since 2026-12-27 (docs/decisions/switch_on_2.md): drafts and free agency move from the first offseason with film.
   oneWorth: { enabled: true, maxDraftPoints: 7 },
   value: { priorPlayers: 60, priorCv: 0.5, minScaleZ: 2, touchRate: { RB: 0.54, TE: 0.135, WR: 0.087 }, touchPriorSnaps: 2000, touchExp: 0.5, maxRatio: 2.5, minSnaps: 50, faPoints: 6 },

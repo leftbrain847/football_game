@@ -13,7 +13,7 @@ import { practiceTraits, traitKey } from '../../src/league/trait_practice';
 import { franchiseOf, leagueOf, worldOf } from '../../src/league/saved';
 import { rulesToLearn } from '../../src/league/store/rewind';
 import { learnRules, learnWords, withLearned } from '../../src/client/league/learn';
-import { DEFAULT_USAGE_CONFIG } from '../../src/league/usage/config';
+import { DEFAULT_USAGE_CONFIG, physicsPractice } from '../../src/league/usage/config';
 import { weekModel } from '../../src/league/usage/inseason';
 import { usageModel } from '../../src/league/usage/model';
 import type { TraitState } from '../../src/league/usage/traits';
@@ -25,7 +25,7 @@ const CFG = { ...SMALL, game: { ...SMALL.game, engine: { clock: { quarterSeconds
 const leagueWith = (seed: number, rules: DeepPartial<GameConfig>): LeagueWorld => setRules(newWorld(smallFranchise(seed), { adaptive: true }), rules);
 const practice = (w: LeagueWorld, over: Partial<typeof DEFAULT_USAGE_CONFIG.traits> = {}, before?: TraitState): TraitState | undefined => {
   const ruled = ruledOf(w, CFG), plain = ruledOf({ rules: standardPhysics(w.rules) }, CFG).game.engine;
-  return practiceTraits({ franchise: w.franchise, ruled, rules: w.rules, plain, coaching: coachingOf(w, ruled.game), before }, w.franchise.clock.year, { ...DEFAULT_USAGE_CONFIG.traits, ...over }, 'physics');
+  return practiceTraits({ franchise: w.franchise, ruled, rules: w.rules, plain, coaching: coachingOf(w, ruled.game), before }, w.franchise.clock.year, { ...physicsPractice(DEFAULT_USAGE_CONFIG.traits), ...over }, 'physics');
 };
 const HOUSE: CustomRule = { when: [{ id: 'touchdown' }], then: { id: 'offensePoints', n: 1 } } as CustomRule;
 /** Each dial at the far end of the range a person would plan for, whichever is not its standard. */
@@ -129,7 +129,7 @@ describe('practice after a physics change', () => {
     expect(rulesToLearn(saved, cfg)).toBe(false);
     // Practiced against the league's own settings with the physics standard: the same as asked for directly.
     const ruled = ruledOf(w, cfg), ready = worldOf(saved), plain = ruledOf({ rules: standardPhysics(w.rules) }, cfg).game.engine;
-    expect(leagueOf(saved)!.physicsTraits).toEqual(practiceTraits({ franchise: ready.franchise, ruled, rules: w.rules, plain, coaching: coachingOf(ready, ruled.game), tendencies: ready.tendencies }, w.franchise.clock.year, { ...DEFAULT_USAGE_CONFIG.traits, ...cfg.traits }, 'physics'));
+    expect(leagueOf(saved)!.physicsTraits).toEqual(practiceTraits({ franchise: ready.franchise, ruled, rules: w.rules, plain, coaching: coachingOf(ready, ruled.game), tendencies: ready.tendencies }, w.franchise.clock.year, physicsPractice({ ...DEFAULT_USAGE_CONFIG.traits, ...cfg.traits }), 'physics'));
   });
 
   it('a snap with a play that never ends (a pass still in the air when time runs out) is left out, not an error', { timeout: 300_000 }, () => {
