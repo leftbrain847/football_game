@@ -120,10 +120,10 @@ export function duAiBoosts(state: PlayState, config: ResolvedConfig): ContestBoo
   return out;
 }
 
-/** One tick with a pass in the air, before it can arrive: each free engine-run defender near where it comes down chooses, once, at his moment. */
+/** One tick with a pass in the air (a fumble hopping along the ground is "in flight" too: that is nobody's to pick or swat), before it can arrive: each free engine-run defender near where it comes down chooses, once, at his moment. */
 export function duAiTick(state: PlayState, config: ResolvedConfig): PlayState {
   const ball = state.ball;
-  if (!duAiOn(config) || state.phase !== 'live' || ball.status !== 'inFlight' || ball.lateral !== null || ball.tip) return state;
+  if (!duAiOn(config) || state.phase !== 'live' || ball.status !== 'inFlight' || ball.lateral !== null || ball.tip || state.loose) return state;
   const now = state.timeMs, leadMs = ball.arriveMs - now;
   let s = state;
   for (const d of state.disks) {

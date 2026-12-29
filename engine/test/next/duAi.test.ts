@@ -3,7 +3,7 @@
  * swat, or the ordinary play, by what each is worth. On as shipped (2026-12-29, docs/decisions/switch_on_5.md); off, nothing here runs.
  */
 import { describe, expect, it } from 'vitest';
-import { contestantsAt, contestOdds, type Flight, duAiLeadMs, duAiStakes, duAiValues, expectedPoints, startSeries, tryMark, twoPointSetup, isReceiver, jumpBoost, leadQuality, runPlay, step, type PlayState, type PlayerInput, type ResolvedConfig, type Vec } from '../../src';
+import { DEFAULT_GAME_CONFIG, contestantsAt, contestOdds, type Flight, duAiLeadMs, duAiStakes, duAiValues, expectedPoints, startSeries, tryMark, twoPointSetup, isReceiver, jumpBoost, leadQuality, runPlay, step, type PlayState, type PlayerInput, type ResolvedConfig, type Vec } from '../../src';
 import type { Ratings } from '../../src/config/ratings';
 import { HEIGHT_FULL } from '../../src/config/height';
 import { SETUP, feed, fullConfig, idle, play } from '../helpers';
@@ -218,7 +218,7 @@ describe('on: an engine-run man near the ball chooses', () => {
 });
 
 describe('the physics that come with the switch (`next.du.ai.physics`), for everybody', () => {
-  const P = ON.next.du.ai.physics, D = OFF.next.du;
+  const P = ON.next.du.ai.physics, D = DEFAULT_GAME_CONFIG.next.du;
   it('off, nothing is touched; on, they are the new defaults of `flat` and the jumps', () => {
     expect(OFF.next.du.flat).toBe(0);
     expect(OFF.next.du.jump).toEqual(D.jump);
@@ -319,6 +319,27 @@ describe('one physics, and the person\'s man is his own', () => {
       expect(of(4)[j]!).toBeGreaterThan(of(0)[j]!);
       expect(of(-4)[j]!).toBeLessThan(of(0)[j]!);
     }
+  });
+});
+
+describe('only a pass is his to go up for', () => {
+  it('a fumble hopping along the ground is not: a run that ends in one is the same snap with the switch on and off', () => {
+    const cfg = (enabled: boolean): ResolvedConfig => fullConfig({ next: { du: { enabled: true, ai: { enabled } }, bl: { enabled: true } }, yac: { fumbles: { chancePerTackle: 1, perBallSecurity: 0, perTacklerStrength: 0 } } });
+    let loose = 0;
+    for (let seed = 1; seed <= 20; seed++) {
+      const run = (config: ResolvedConfig): { events: Ev[]; end: PlayState } => {
+        const events: Ev[] = [];
+        let s = feed(play(config, { ...SETUP, seed, yardsToGoal: 60 }), [{ type: 'callPlay', playId: 'insideZone' }, { type: 'snap' }], config);
+        for (let i = 0; i < 2000 && s.phase !== 'resolved'; i++) { s = step(s, [], config); events.push(...s.events); }
+        return { events, end: s };
+      };
+      const on = run(cfg(true)), off = run(cfg(false));
+      if (on.events.some((e) => e.type === 'looseBall')) loose++;
+      expect(on.events.filter((e) => e.type === 'jump')).toEqual([]);
+      expect(on.events).toEqual(off.events);
+      expect(on.end.decisions).toEqual(off.end.decisions);
+    }
+    expect(loose).toBeGreaterThan(5);
   });
 });
 

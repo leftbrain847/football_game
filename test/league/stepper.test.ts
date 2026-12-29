@@ -42,17 +42,17 @@ const EXPECTED: Record<string, [string, string]> = {
   // before are in git history at 700e2ead. Ablation = the four defaults back under the previous stamp returns every one.
   // Switch on, fifth pass (2026-12-29, docs/decisions/switch_on_5.md): engine-run defenders play the ball. One result moved
   // (`standard full length`, the one fixture on the league's default config); every log moved with the stamp. Pairs before: 4th pass's.
-  'standard 1': ['deceb33a81459213:8546', '00a331fb3de5e30a:32229'],
-  'standard 2': ['dc4f66d3736e7d52:8781', 'e326e8f11dd91194:32067'],
-  'standard 3': ['a5d5ddaec582a7f6:9151', 'bdcbbc3d1b305cdd:31948'],
-  'standard full length': ['40246941e4ecb3c4:17342', 'f8f512e5fa1de092:82675'],
-  'standard overtime': ['72f5e99cdbfda589:12354', '1194fcdfc99d00a8:39481'],
-  'standard xfl + house rule': ['dfce9052986b46ef:12226', '7ef10f592f993c83:41030'],
-  'adaptive 0': ['1bdc89c3ec96b925:12115', '441162b481aaa802:37746'],
-  'adaptive 1': ['1493b65464adc55a:16865', '4c5a892ba4b1bc98:50305'],
-  'adaptive 2': ['52a5b0bf2928cc80:11827', '07ab912b2bda6f82:38019'],
-  'adaptive 3': ['c086c9b0c5a5bcc0:13173', 'de445d9702e3ce7b:40195'],
-  'adaptive injuries + rotation': ['0db94dbdbd16cc1b:19492', '4c9ca9e45c71fd68:53189'],
+  'standard 1': ['deceb33a81459213:8546', '95dd560a82078909:32229'],
+  'standard 2': ['dc4f66d3736e7d52:8781', '466af870b390af2a:32067'],
+  'standard 3': ['a5d5ddaec582a7f6:9151', 'a7ebad467817d1ab:31948'],
+  'standard full length': ['1491bad3af0ce883:17251', 'ba82dfde061c92f4:82675'],
+  'standard overtime': ['72f5e99cdbfda589:12354', '4a635842e6162c34:39481'],
+  'standard xfl + house rule': ['dfce9052986b46ef:12226', 'c9b2d136dd1c3a38:41030'],
+  'adaptive 0': ['1bdc89c3ec96b925:12115', 'b881a6a7d2de2ae8:37746'],
+  'adaptive 1': ['1493b65464adc55a:16865', 'f6aaf4ac060c0a69:50305'],
+  'adaptive 2': ['52a5b0bf2928cc80:11827', '8d04168e4b00eeb8:38019'],
+  'adaptive 3': ['c086c9b0c5a5bcc0:13173', 'a0138decd2d38ab6:40195'],
+  'adaptive injuries + rotation': ['0db94dbdbd16cc1b:19492', 'bdc469c140078ed8:53189'],
 };
 
 const games = parityGames();

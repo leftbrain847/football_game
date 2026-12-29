@@ -13,7 +13,7 @@ import { DEFAULT_ONE_EP } from '../../league/adapt/ep_table';
 import { bootstrapJobs, foldBootstrap, type EpLearning } from '../../league/ep_bootstrap';
 import type { EpModel } from '../../league/adapt/epa';
 import { gameFranchise } from '../../league/season';
-import type { SimPool } from './pool';
+import { openPool, poolSize, type SimPool } from './pool';
 import { leagueFor, leagueOf, withLeague } from '../../league/saved';
 import { learningRules, learnsFirst, practiceGames, rulesToLearn } from '../../league/store/rewind';
 
@@ -62,6 +62,23 @@ export async function learnRules(state: FranchiseState, cfg: LeagueSimConfig = D
     if (r.done) return r.value;
     onStep(r.value);
   }
+}
+
+/** The workers a one-off learn opens for itself: as many as the league sim would, null without any. */
+export const learnPool = (): SimPool | null => openPool(poolSize(typeof navigator === 'undefined' ? undefined : navigator.hardwareConcurrency));
+
+/**
+ * `learnRules` for a host with no sim running (a game you start yourself, ./learn_first.ts): in workers opened for it
+ * and closed after, or here without them or when one fails. The same file either way.
+ */
+export async function learnRulesOnce(state: FranchiseState, cfg: LeagueSimConfig, onStep: (l: EpLearning) => void, stopped: () => boolean, open: () => SimPool | null = learnPool): Promise<FranchiseState> {
+  const pool = rulesToLearn(state, cfg) ? open() : null;
+  if (pool) {
+    // Stopped (the league sim took over): the workers are dropped at the next game that comes in, not once all are.
+    const halt = (): boolean => { const s = stopped(); if (s) pool.close(); return s; };
+    try { return await learnRules(state, cfg, onStep, halt, pool); } catch (e) { console.warn('Learning in workers failed; carrying on on the main thread.', e); } finally { pool.close(); }
+  }
+  return learnRules(state, cfg, onStep, stopped);
 }
 
 /** `state` with the start `learned` carries (the file may have changed while the practice games ran: its changes stay). */
