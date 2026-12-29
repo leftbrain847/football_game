@@ -5,11 +5,16 @@ import app from '../../app.config.json';
 import { deal, longestFirst, secondsOf } from '../../tools/test_shards/deal';
 import measured from '../../tools/test_shards/seconds.json';
 import EvenRunners from '../../tools/test_shards/sequencer';
+import viteConfig from '../../vite.config';
 
 const COUNT = app.ci.testShards.count;
 const files = [...Object.keys(measured.seconds), ...Array.from({ length: 400 }, (_, i) => `test/new_${i}.test.ts`)];
 
 describe('test files dealt to runners', () => {
+  it('is the deal the checks run with', () => {
+    expect(viteConfig.test!.sequence!.sequencer).toBe(EvenRunners);
+  });
+
   it('every file is on exactly one runner, measured or not, for any number of runners', () => {
     for (const n of [1, 2, 5, COUNT, files.length + 3]) {
       const runners = deal(files, n, measured.seconds);
