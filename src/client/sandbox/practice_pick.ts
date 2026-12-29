@@ -13,10 +13,11 @@ export const PRACTICE_VIEW = {
   /** The bars' scale, in 100 snaps, and their drawing size. */
   top: 20, w: 100, h: 14,
   /**
-   * What each size found when teams practiced a rule paying for a hurdle, a truck or a juke that caused a broken tackle
-   * (docs/away/lanes/HC.md): practices in which the running back's trait it rewards stood out, of `practices`.
+   * What each size found in practices of a rule paying 3 points for a hurdle, a truck or a juke that caused a broken
+   * tackle (six 8-team leagues a move, 2026-12-28, docs/away/lanes/HC.md): how many showed the teams the running
+   * back's trait it rewards (jumping; strength or weight; elusiveness or agility).
    */
-  found: null as null | { practices: number; by: Record<PracticeSize, number> },
+  found: { practices: 18, by: { 100: 0, 300: 5, 500: 10, 1000: 14 } as Record<PracticeSize, number> },
 };
 
 const NAMES: Record<PracticeSize, string> = { 100: 'A quick guess', 300: 'A fair idea', 500: 'A good idea', 1000: 'The surest' };
@@ -42,26 +43,21 @@ export function practicePick(o: { size: PracticeSize; pick: (size: PracticeSize)
     const b = el('button', { className: 'sb-prac', onClick: () => { o.pick(size); paint(size); } }, [
       el('span', { className: 'sb-prac-n num', text: n(size) }),
       el('span', { className: 'sb-prac-mid' }, [
-        el('span', { className: 'sb-prac-top' }, [el('span', { text: NAMES[size] }), el('span', { className: 'num', text: rangeWords((V.true / 100) * size, size) })]),
+        el('span', { className: 'sb-prac-top' }, [el('span', { text: o.league ? `Teams got it ${V.found.by[size]} of ${V.found.practices} times` : NAMES[size] }), el('span', { className: 'num', text: rangeWords((V.true / 100) * size, size) })]),
         bar as unknown as HTMLElement,
       ]),
     ]);
     b.type = 'button';
     b.setAttribute('role', 'radio');
-    b.setAttribute('aria-label', `${n(size)} snaps: ${NAMES[size].toLowerCase()}. A play on ${V.true} of every 100 snaps shows up as ${rangeWords((V.true / 100) * size, size)}.`);
+    b.setAttribute('aria-label', `${n(size)} snaps: ${o.league ? `teams found what the rule rewards ${V.found.by[size]} of ${V.found.practices} times` : NAMES[size].toLowerCase()}. A play on ${V.true} of every 100 snaps shows up as ${rangeWords((V.true / 100) * size, size)}.`);
     list.appendChild(b);
     return b;
   });
-  const teams = el('p', { className: 'sb-note' });
-  const paint = (size: PracticeSize): void => {
-    rows.forEach((b, k) => { const on = PRACTICE_SIZES[k] === size; b.classList.toggle('on', on); b.setAttribute('aria-checked', String(on)); });
-    const f = V.found;
-    teams.textContent = `In your league, the teams take this many too, twice over, before each season to work out who your house rules make better. One number for all your house rules.${f ? ` We ran ${f.practices} practices at each size: with ${n(size)} snaps, teams spotted the right trait in a running back ${f.by[size]} times.` : ''} They only act on what both runs agree on, so fewer snaps mostly means they miss things.`;
-  };
+  const paint = (size: PracticeSize): void => rows.forEach((b, k) => { const on = PRACTICE_SIZES[k] === size; b.classList.toggle('on', on); b.setAttribute('aria-checked', String(on)); });
   paint(o.size);
   return el('div', { className: 'sb-prac-box' }, [
     el('p', { className: 'sb-ed-help', text: `Fewer snaps are quicker but less certain. The bars show it: a play that really happens on ${V.true} of every 100 snaps could show up as anything in the gold.` }),
     list,
-    ...(o.league ? [teams] : []),
+    ...(o.league ? [el('p', { className: 'sb-note', text: `Before each season your league’s teams take this many too, twice over, to work out which players your house rules make better. We tried ${V.found.practices} practices at each size, paying for hurdles, trucks and jukes: “got it” means they found what helps a running back. With few snaps they mostly find nothing, and play as if the rule changed nothing about who is good. One number covers all your house rules.` })] : []),
   ]);
 }
