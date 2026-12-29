@@ -29,8 +29,7 @@ type Seen = Observation['offense'][number];
 function zoneShift(receivers: Seen[], state: PlayState, config: ResolvedConfig): number {
   const r = config.defense.realign;
   if (!r.enabled || receivers.length === 0) return 0;
-  const home = new Map(state.disks.map((d) => [d.id, d.home.x]));
-  const moved = receivers.reduce((sum, s) => sum + (s.pos.x - (home.get(s.id) ?? s.pos.x)), 0) / receivers.length;
+  const moved = receivers.reduce((sum, s) => sum + (s.pos.x - (diskOf(state.disks, s.id)?.home.x ?? s.pos.x)), 0) / receivers.length;
   return clamp(moved * r.followFraction, -r.maxShiftYds, r.maxShiftYds);
 }
 
@@ -90,7 +89,6 @@ export function assignCoverage(
   config: ResolvedConfig,
   cov: CoverageType = config.defense.coverage,
 ): Record<string, Assignment> {
-  const roles = new Map(state.disks.map((d) => [d.id, d.role]));
   const everyone = coverageDefenders(state, config);
   // The coach's jobs (`defense.duties`): a man with one is out of the shell, a guarded receiver is his alone, the rest fill around them.
   const duties = dutiesOf(state.disks, everyone, config);
@@ -99,7 +97,7 @@ export function assignCoverage(
   const receivers = duties.size === 0 ? eligibleOf(state, seen).offense : eligibleOf(state, seen).offense.filter((r) => !guarded.has(r.id));
   const defenders = duties.size === 0 ? everyone : everyone.filter((d) => !duties.has(d.id));
   const penalty = (d: Stone, receiverId: string): number => {
-    const role = roles.get(receiverId);
+    const role = diskOf(state.disks, receiverId)?.role;
     return role && isReceiverRole(role) ? config.defense.man.rolePenalty[d.role as keyof typeof config.defense.man.rolePenalty]?.[role] ?? 0 : 0;
   };
   const out: Record<string, Assignment> = {};
@@ -263,6 +261,9 @@ const inside = (x: number, yds: number, state: PlayState): number => x + (x < st
  * `match`: pattern matching underneath (`defense.match`): the receiver this underneath defender has been given
  * (`null` = nobody), and how far the landmarks have slid with the launch point. Absent = the old rule.
  */
+/** Deep carry: the man this deep zone runs with, and those the others do. */
+interface DeepCarry { mine: string | undefined; others: ReadonlySet<string> }
+
 interface UnderneathMatch {
   receiverId: string | null;
   shift: number;
@@ -392,7 +393,7 @@ function plasterTrack(d: Stone, receiverId: string, deep: boolean, seen: Observa
 export const stillReadingRun = (d: Stone, a: Assignment | undefined, state: PlayState, config: ResolvedConfig): boolean =>
   state.yac?.kind === 'run' && state.timeMs - (state.snapTimeMs ?? state.timeMs) < config.run.secondaryReadMs && d.job?.kind !== 'pressure' && (!config.run.front.includes(d.role as never) || (a?.type === 'zone' && !!a.deep));
 
-function liveCommand(d: Stone, a: Assignment, seen: Observation, state: PlayState, speed: number, config: ResolvedConfig, match?: UnderneathMatch, lane?: DeepLane, carry?: { mine: string | undefined; others: ReadonlySet<string> }, plan?: ZonePlan | null): SteerCommand {
+function liveCommand(d: Stone, a: Assignment, seen: Observation, state: PlayState, speed: number, config: ResolvedConfig, matchOf?: (id: string) => UnderneathMatch | undefined, lane?: DeepLane, carryOfHis?: (id: string) => DeepCarry | undefined, plan?: ZonePlan | null): SteerCommand {
   // A catch is as obvious as a throw: each defender sees it on his ball-reaction clock, not the slower read of routes.
   // A run: the secondary, and anyone playing a deep zone (Tampa's Mike), plays pass until it reads run (`run.secondaryReadMs`).
   const readingRun = stillReadingRun(d, a, state, config);
@@ -426,7 +427,8 @@ function liveCommand(d: Stone, a: Assignment, seen: Observation, state: PlayStat
   const planned = plan && !(a.deep && poacher(a, lane, config)) ? zoneCommand(d, a, plan, seen, state, speed, config) : null;
   if (planned) return planned;
   const z = config.defense.zone;
-  if (!a.deep && match) {
+  const match = a.deep ? undefined : matchOf?.(d.id);
+  if (match) {
     // Pattern matching: the receiver he's been given, walled from inside at no shallower than his floor and carried no deeper than the cap.
     const landmark = slid(a.landmark, match.shift, config);
     const mine = match.receiverId === null ? undefined : seen.offense.find((o) => o.id === match.receiverId);
@@ -457,6 +459,7 @@ function liveCommand(d: Stone, a: Assignment, seen: Observation, state: PlayStat
     if (better) pick = r;
   }
   if (a.deep && lane) {
+    const carry = carryOfHis?.(d.id);
     // A deep lane: over the top of the deepest man running vertical in it past his landmark's depth (`laneVerticalRatio`:
     // a slant, a dig or a deep crosser isn't: he's for the underneath zones and the throw), and between the outermost two
     // of them across. Nobody: he sits at his landmark's depth over the man he'd take, or on his landmark.
@@ -600,14 +603,25 @@ export const coverageDefense: DefensePolicy = {
     const tell = !live && state.defense.look !== null && disguise.tell > 0 ? tellOf(state, view, assignments, config) : null;
     const commands: Record<string, SteerCommand> = {};
     // Pattern matching underneath: the receivers shared out once for the whole unit (as the slowest common read sees them).
-    const matched = live && config.defense.match.enabled ? matchUnderneath(state, view, assignments, config) : null;
-    const shift = matched ? launchShiftOf(state, view, config) : 0;
+    // Worked out for the first man who plays by it (none does once the zones match by a plan, below, or chase the ball).
+    let matched: ReturnType<typeof matchUnderneath> | null = null, shift = 0;
+    const matchOf = (id: string): UnderneathMatch | undefined => {
+      if (!live || !config.defense.match.enabled) return undefined;
+      if (!matched) { matched = matchUnderneath(state, view, assignments, config); shift = launchShiftOf(state, view, config); }
+      return matched.has(id) ? { receiverId: matched.get(id) ?? null, shift } : undefined;
+    };
     const plan = live && !state.yac && state.call.type === 'pass' && config.next.cv.enabled ? planZones(state, view, assignments, observedAt(state, config.defense.reactionDelayMs), config, steered) : null;
     const lanes = live ? deepLanes(state, assignments, config) : null;
-    const carried = lanes ? carryDeep(state, view, assignments, lanes, config) : null;
+    // The same for the deep zones' carries.
+    let carried: Map<string, string> | null = null, carriedIds: ReadonlySet<string> = new Set();
+    const carryOfHis = (id: string): DeepCarry | undefined => {
+      if (!lanes) return undefined;
+      if (!carried) { carried = carryDeep(state, view, assignments, lanes, config); carriedIds = new Set(carried.values()); }
+      const mine = carried.get(id);
+      return { mine, others: mine ? new Set([...carriedIds].filter((x) => x !== mine)) : carriedIds };
+    };
     // The scramble drill's answer (`next.mn.adjust.plaster`): zone defenders take the men working back to a loose passer.
     const plaster = live && state.scrambleDrill ? plasterOn(state, config) : null;
-    const carriedIds = new Set(carried?.values() ?? []);
     // A run blitz: the box safety (`defense.runBlitz`), who bites with the linebackers on a pass.
     const boxId = live ? boxSafetyOf(state, config)?.id : undefined;
     for (const d of state.disks) {
@@ -640,9 +654,7 @@ export const coverageDefense: DefensePolicy = {
           commands[d.id] = bit.type === 'seek' && config.defense.plant ? { ...bit, plant: true } : bit;
           continue;
         }
-        const m = matched?.has(d.id) ? { receiverId: matched.get(d.id) ?? null, shift } : undefined;
-        const mine = carried?.get(d.id);
-        const cmd = liveCommand(d, a, viewOf(d), state, speed, config, m, lanes?.get(d.id), carried ? { mine, others: mine ? new Set([...carriedIds].filter((id) => id !== mine)) : carriedIds } : undefined, plan);
+        const cmd = liveCommand(d, a, viewOf(d), state, speed, config, matchOf, lanes?.get(d.id), carryOfHis, plan);
         // In coverage (until someone has caught it) a reversal is a plant and drive (`sim.plant`).
         commands[d.id] = cmd.type === 'seek' && !state.yac && config.defense.plant ? { ...cmd, plant: true } : cmd;
       } else {
