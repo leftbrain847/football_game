@@ -9,6 +9,7 @@ Branch `ha-the_sentence`. Never merges: J picks one of HA, HB and HC.
 - 22:58 PT first private test page up. Built "a hurdle that caused a broken tackle, 3 points" in it: six taps after "Add a house rule", kept after a reload.
 - 23:13 PT checked what fewer practice snaps cost, on three rules in small leagues (table below).
 - Item 1 built, item 2 done, item 3 done. Not a pull request, so CI has not run on it: the type check, the build and the related tests pass here (named in the last commit). The full suite has not been run.
+- 01:20 PT order of 00:50: main had moved and this branch conflicted (teams now practice physics changes too). Main merged in. The choice of snaps is for house rules only; practice for a physics change keeps its 1,000.
 
 ## Try it
 Private page (only J can open it): https://claude.ai/artifact/26hFEEqTg1oxiEg6SfHhFv

@@ -59,6 +59,13 @@ export type PlayKind = (typeof PLAY_KINDS)[number];
 /** The first kick kind: a row with `kind >= KICK_KIND` is a kick. */
 export const KICK_KIND = PLAY_KINDS.indexOf('kickoff');
 export const isKickRow = (r: readonly number[]): boolean => r[COL.kind]! >= KICK_KIND;
+/** The play ids a kick run back goes by (a snap of its own in the log, by which kick it was). */
+export const RETURN_IDS = { punt: 'puntReturn', kickoff: 'kickReturn' } as const;
+/** Which kick this row ran back, by its play id; null: it is no return. A return replays like a snap, and is none from scrimmage. */
+export function returnIdOf(wh: Pick<Warehouse, 'programs'>, r: readonly number[]): (typeof RETURN_IDS)[keyof typeof RETURN_IDS] | null {
+  const p = isKickRow(r) ? undefined : wh.programs[r[COL.program]!];
+  return p?.kind === 'engine' && (p.id === RETURN_IDS.punt || p.id === RETURN_IDS.kickoff) ? p.id : null;
+}
 
 /** A kick row's `outcome`: these bits, set from the engine's `KickResult`. */
 export const KICK_FLAGS = { good: 1, blocked: 2, touchback: 4, returnTd: 8 } as const;

@@ -19,7 +19,7 @@ import { pilePush } from './next/mq_runs';
 import { hammered, missStun, runsThrough } from './next/st_stars';
 import { massUnits, momentumUnits } from './body';
 import { leverage } from './height';
-import { downfieldBlock } from './next/ru_second_level';
+import { downfieldBlock, leverageOn } from './next/ru_second_level';
 import { armScale, sizedFall, sizedTackle } from './next/bz_size';
 import * as det from '../math/det';
 import { startLoose } from './next/bl_loose';
@@ -372,6 +372,7 @@ export function yacTick(state: PlayState, config: ResolvedConfig): PlayState {
   }
 
   // New blocks: each free blocker engages the nearest free defender in reach.
+  const legalOnly = config.next.ki.enabled && config.next.ki.returns.play !== null && config.next.ki.returns.block.noneInTheBack;
   for (let bi = 0; bi < disks.length; bi++) {
     const b = disks[bi];
     if (!b || !isFieldBlocker(b) || b.id === carrier.id || b.block || afterCatchOf(b) !== 'block' || inLine(b.id)) continue;
@@ -381,6 +382,7 @@ export function yacTick(state: PlayState, config: ResolvedConfig): PlayState {
     let best = Number.POSITIVE_INFINITY;
     disks.forEach((d, i) => {
       if (d.side !== 'defense' || d.block || active(d.shedUntilMs, now) || inLine(d.id)) return;
+      if (legalOnly && leverageOn(b, d, carrier) < config.next.ru.stalk.minLeverage) return;
       const dist = distance(b.pos, d.pos);
       if (dist <= br + (bodies ? bodyRadius(d, config) : diskParams(config, d).radiusYds) && dist < best) {
         best = dist;

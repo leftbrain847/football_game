@@ -7,7 +7,7 @@
  * `unpackSeasonIndex` maps its names onto the host's ids. Pure.
  */
 import { MOVE_KINDS } from '../../../engine/src/config/moves';
-import { COL, KICK_KIND, MCOL, MOVE_AFTER_NONE, MOVE_OUTCOMES, PLAY_KINDS, outcomeOf, type DimProgram, type Warehouse } from '../playlog';
+import { COL, KICK_KIND, MCOL, MOVE_AFTER_NONE, MOVE_OUTCOMES, PLAY_KINDS, outcomeOf, returnIdOf, type DimProgram, type Warehouse } from '../playlog';
 import { succeeded } from '../match';
 import { ByteReader, ByteWriter, readColumn, readJson, writeColumn, writeJson, type IntArray } from './bits';
 import { DEFAULT_INDEX_CONFIG, type IndexConfig } from './config';
@@ -161,15 +161,17 @@ export function buildSeasonIndex(wh: Warehouse, dict: Dictionary, o: { season?: 
   const callId = wh.calls.map((c) => idOf(dict, 'calls', c));
   const teams = wh.games.map((g) => [idOf(dict, 'teams', g.home), idOf(dict, 'teams', g.away)] as const);
   for (let i = 0; i < n; i++) {
-    const r = wh.plays[i]!, g = r[COL.game]!, gm = wh.games[g]!, side = r[COL.offense]!, kind = r[COL.kind]!, tryRow = kind === 1, kick = kind >= KICK_KIND;
+    const r = wh.plays[i]!, g = r[COL.game]!, gm = wh.games[g]!, side = r[COL.offense]!, kind = r[COL.kind]!, tryRow = kind === 1;
     // Down 0: not a scrimmage down (a try, or a kick: its family is `kick:<kind>`, type 3), left out of scrimmage counts.
+    // A kick run back is a kick here too (`kick:puntReturn`, `kick:kickReturn`), as the box score has it.
+    const back = returnIdOf(wh, r), kick = kind >= KICK_KIND || back !== null, kickName = back ?? PLAY_KINDS[kind];
     const down = tryRow || kick ? 0 : r[COL.down]!, yards = r[COL.yards]! / 100, outcome = r[COL.outcome]!;
     cols.week[i] = gm.week === undefined ? 0 : clamp(gm.week + 1, 0, 255);
     cols.game[i] = g;
     cols.off[i] = teams[g]![side === 0 ? 0 : 1];
     cols.def[i] = teams[g]![side === 0 ? 1 : 0];
-    cols.family[i] = kick ? idOf(dict, 'families', `kick:${PLAY_KINDS[kind]}`) : famId[r[COL.family]!]!;
-    cols.program[i] = kick ? idOf(dict, 'programs', `k:${PLAY_KINDS[kind]}`) : progId[r[COL.program]!]!;
+    cols.family[i] = kick ? idOf(dict, 'families', `kick:${kickName}`) : famId[r[COL.family]!]!;
+    cols.program[i] = kick ? idOf(dict, 'programs', `k:${kickName}`) : progId[r[COL.program]!]!;
     cols.call[i] = kick ? idOf(dict, 'calls', 'kick') : callId[r[COL.call]!]!;
     cols.down[i] = down;
     cols.dist[i] = bucket(r[COL.distance]!, cfg.distanceEdges);
@@ -182,8 +184,9 @@ export function buildSeasonIndex(wh: Warehouse, dict: Dictionary, o: { season?: 
     cols.success[i] = kick ? 0 : tryRow ? (outcome === 2 ? 1 : 0) : succeeded(down, r[COL.distance]!, yards, outcomeOf(outcome), cfg.success) ? 1 : 0;
     cols.type[i] = kick ? 3 : famType[r[COL.family]!]!;
   }
-  // Moves: those aimed at a man, each pointing at its play's row.
-  const aimed = (wh.moves ?? []).filter((m) => m[MCOL.play]! < n && m[MCOL.defender]! >= 0 && INDEX_MOVES.includes(MOVE_KINDS[m[MCOL.move]!] ?? ''));
+  // Moves: those aimed at a man, each pointing at its play's row. A return's are left out, as the box score and the
+  // season's tape leave them out (they stay in the log).
+  const aimed = (wh.moves ?? []).filter((m) => m[MCOL.play]! < n && returnIdOf(wh, wh.plays[m[MCOL.play]!]!) === null && m[MCOL.defender]! >= 0 && INDEX_MOVES.includes(MOVE_KINDS[m[MCOL.move]!] ?? ''));
   const mc = emptyMoveColumns(aimed.length), beat = MOVE_OUTCOMES.indexOf('beat');
   aimed.forEach((m, j) => {
     const i = m[MCOL.play]!, r = wh.plays[i]!, slot = m[MCOL.carrier]!, won = m[MCOL.outcome] === beat ? 1 : 0;

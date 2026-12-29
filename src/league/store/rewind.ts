@@ -16,9 +16,10 @@
  */
 import type { FranchiseState, TeamId } from '../../franchise/types';
 import type { DeepPartial, GameConfig } from '../../../engine/src';
-import { DEFAULT_LEAGUE_SIM_CONFIG, type LeagueSimConfig } from '../config';
+import { DEFAULT_LEAGUE_SIM_CONFIG, type GameSimConfig, type LeagueSimConfig } from '../config';
 import { epRulesKey } from '../adapt/ep_table';
-import type { EpLearning } from '../ep_bootstrap';
+import { bootToPlay, type EpLearning } from '../ep_bootstrap';
+import type { EpModel } from '../adapt/epa';
 import type { Warehouse } from '../playlog';
 import { LOG_ORDER, pendingJobs, startYear, stepYear, weekLog, type AheadGame, type YearJob, type YearLogPart } from '../runner';
 import type { GameResult } from '../match';
@@ -26,7 +27,7 @@ import { playoffJobs, PLAYOFF_WEEK, type GameJob, type PlayoffGame } from '../se
 import type { PlayerWeek } from '../warehouse/lines';
 import { franchiseOf, leagueFor, withLeague, worldOf, type LeagueSave } from '../saved';
 import type { LeagueSeason } from '../season';
-import { epStartDue, epStarting, practiceDue, practicing, ruledOf, type LeagueWorld } from '../world';
+import { epStartDue, epStarting, firstPractice, practiceDue, practicing, ruledOf, type LeagueWorld } from '../world';
 import { lineageOf, type PlaysLineage } from './chunks';
 import { checkEngine, configOfSnapshot, type SeasonSnapshot } from './season_log';
 
@@ -272,9 +273,12 @@ export function usableCheckpoint(state: FranchiseState, world: LeagueWorld = yea
  * own (`LeagueSeason.ep` in the checkpoint). Cheap: reads only.
  */
 export function rulesToLearn(state: FranchiseState, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG): boolean {
-  // The teams' practice under the house rules (../trait_practice.ts), the same way.
+  // The teams' practice under the house rules and the changed physics (../trait_practice.ts), the same way.
   return practiceDue(yearWorld(state), cfg) || epToLearn(state, cfg);
 }
+
+/** What the coming season's learning starts with: the practice games (none), or what the teams practice. */
+export const learnsFirst = (state: FranchiseState, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG): 'rules' | 'physics' | null => (epToLearn(state, cfg) ? null : firstPractice(yearWorld(state), cfg));
 
 /** Is the bootstrap sim itself due (not only the teams' practice)? */
 export function epToLearn(state: FranchiseState, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG): boolean {
@@ -285,16 +289,28 @@ export function epToLearn(state: FranchiseState, cfg: LeagueSimConfig = DEFAULT_
 }
 
 /**
+ * The practice games `learningRules` would play for this file, for a caller that plays them itself (the league sim's
+ * workers): on which franchise, under which game, which sim (`bootstrapJobs`). Null: it would play none.
+ */
+export function practiceGames(state: FranchiseState, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG): { franchise: FranchiseState; game: GameSimConfig; seed: number; games: number } | null {
+  if (!rulesToLearn(state, cfg)) return null;
+  const w = yearWorld(state), game = ruledOf(w, cfg).game;
+  const sim = epStartDue(w, game) ? bootToPlay(w.franchise, w.adapt, game) : null;
+  return sim ? { franchise: w.franchise, game, ...sim } : null;
+}
+
+/**
  * The file with its coming season's expected-points start worked out and saved in its league (`LeagueWorld.ep`), a
  * bootstrap game at a time: each `next()` plays one and yields how far the sim is; the return value is the file to
  * save, or `state` itself when there was nothing to learn (`rulesToLearn`). Every host that starts or resumes a year
  * from this file after that only reads the start (`startYear`, `resumeYear`), so the sim is run once per league, year
  * and rulebook, never again on open. Run it before the year's first game is built (the league sim, your own game).
+ * `played`: the bootstrap's samples when the caller ran the games `practiceGames` named; then none are played here.
  */
-export function* learningRules(state: FranchiseState, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG): Generator<EpLearning, FranchiseState, void> {
+export function* learningRules(state: FranchiseState, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, played?: EpModel): Generator<EpLearning, FranchiseState, void> {
   if (!rulesToLearn(state, cfg)) return state;
-  const w = yearWorld(state), world = yield* practicing(yield* epStarting(w, ruledOf(w, cfg).game), cfg);
-  return withLeague(state, { ...leagueFor(state), ...(world.ep ? { ep: world.ep } : {}), ...(world.traits ? { traits: world.traits } : {}) });
+  const w = yearWorld(state), world = yield* practicing(yield* epStarting(w, ruledOf(w, cfg).game, played), cfg);
+  return withLeague(state, { ...leagueFor(state), ...(world.ep ? { ep: world.ep } : {}), ...(world.traits ? { traits: world.traits } : {}), ...(world.physicsTraits ? { physicsTraits: world.physicsTraits } : {}) });
 }
 
 // --- going back -------------------------------------------------------------------------------------------------

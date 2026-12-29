@@ -26,7 +26,7 @@ A point of EPA a snap is worth 185 overall points at QB, 127 at RB, 300 elsewher
 - Cost here, two leagues at once: 2 to 3 minutes the first season under a rule, under a minute each after. Every 100 snaps, a rule that would miss 80 payments by the cap even if it has been unlucky so far is given up on, so what it rewards is not learned: one that never pays goes after 300 snaps, in seconds; interceptions (about 2 payments in 100 snaps) usually go later. The first version gave up on the pace of the first 100 snaps alone, and a review found it dropped touchdowns and scrambles 1 time in 10. Not timed on a phone.
 
 ## Not covered
-Changes to the physics, or to the rulebook outside house rules: the same play cannot be scored with and without them, so they need another comparison.
+The rulebook outside house rules, and the size of the field. Changes to the physics are [practiced by another comparison](physics_practice.md).
 
 ## A move that caused a broken tackle
 "A hurdle" and "a broken tackle" are read separately, so a held hurdle and someone else's miss paid too. The condition `moveBeat` holds only when the move beat the man it was aimed at; an engine-run carrier choosing by expected points reads it that way.

@@ -2,8 +2,8 @@ import { deepMerge, type DeepPartial, type GameConfig } from '../../engine/src';
 import { describe, expect, it } from 'vitest';
 import { generateFranchise, type FranchiseState } from '../../src/franchise';
 import { handleSim, newSimWorker, regenerateSeason, worldOf, type PackedWarehouse, type SeasonSnapshot, type SimReply } from '../../src/league';
-import { STORE_CONFIG, worldKey } from '../../src/league/store/chunks';
-import { BUDGET_KEY, canGzip, memoryChunks, openPlaysStore } from '../../src/client/plays/store';
+import { chunkId, STORE_CONFIG, worldKey } from '../../src/league/store/chunks';
+import { BUDGET_KEY, canGzip, memoryChunks, openPlaysStore, type ChunkBackend } from '../../src/client/plays/store';
 import { exportSeason, importSeason, playsSink } from '../../src/client/plays/seasons';
 import { simSeasons } from '../../src/client/league/sim';
 import { remakeSeason, rewindChoices, startNewFile } from '../../src/client/plays/rewind';
@@ -27,6 +27,24 @@ const mine = (): FranchiseState => {
 };
 const kv = (): Pick<Storage, 'getItem' | 'setItem'> => { const m = new Map<string, string>(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => void m.set(k, v) }; };
 const noise = (n: number): string => { let s = '', x = 1; for (let i = 0; i < n; i++) { x = (x * 1103515245 + 12345) >>> 0; s += String.fromCharCode(33 + (x >>> 24) % 90); } return s; };
+
+/**
+ * `seasons` seasons of `mine()` under TINY, on this thread, their play log kept: the run several tests start from, simmed
+ * once per file. Each caller gets its own copy of the states and of the store's chunks, so none sees another's writes.
+ */
+const runs = new Map<number, Promise<{ chunks: ChunkBackend; states: FranchiseState[]; simmed: number }>>();
+async function simmedRun(seasons: number) {
+  let run = runs.get(seasons);
+  if (!run) runs.set(seasons, (run = (async () => {
+    const chunks = memoryChunks(), f = mine(), states: FranchiseState[] = [];
+    const st = await openPlaysStore({ backend: chunks, storage: kv(), manager: null });
+    const r = await simSeasons(f, seasons, () => {}, async (x) => { states.push(x); }, { config: TINY, workers: 0, sink: playsSink(st, worldKey(f)) }).done;
+    return { chunks, states, simmed: r.seasons };
+  })()));
+  const { chunks, states, simmed } = await run, copy = memoryChunks();
+  for (const m of await chunks.metas()) await copy.write(m, (await chunks.read(chunkId(m)))!);
+  return { st: await openPlaysStore({ backend: copy, storage: kv(), manager: null }), world: worldKey(mine()), states: structuredClone(states), simmed };
+}
 
 describe('the plays store on a device', () => {
   it('gzips (Node has CompressionStream too) and reads back what it stored', async () => {
@@ -79,17 +97,22 @@ describe('the plays store on a device', () => {
 describe('league sims fill the play log', () => {
   it('each simmed season stores its snapshot and rows (workers or not, the same), and a season regenerates from the store', async () => {
     const make = async (workers: number) => {
+      if (!workers) {
+        const one = await simmedRun(2);
+        expect(one.simmed).toBe(2);
+        return { st: one.st, world: one.world, saved: one.states };
+      }
       const st = await openPlaysStore({ backend: memoryChunks(), storage: kv(), manager: null });
       const f = mine(), world = worldKey(f), saved: FranchiseState[] = [];
-      const pool = workers ? (size: number) => {
+      const pool = (size: number) => {
         // the real handler behind stand-in workers (messages cloned both ways)
         return openPool(size, () => {
           let s = newSimWorker();
           const w: WorkerLike = { onmessage: null, onerror: null, terminate() {}, postMessage(m) { const c = structuredClone(m); setTimeout(() => { const r = handleSim(s, c); s = r.state; if (r.reply) w.onmessage?.({ data: structuredClone(r.reply) } as MessageEvent<SimReply>); }, 0); } };
           return w;
         });
-      } : undefined;
-      const r = simSeasons(f, 2, () => {}, async (x) => { saved.push(x); }, { config: TINY, workers, ...(pool ? { pool } : {}), sink: playsSink(st, world) });
+      };
+      const r = simSeasons(f, 2, () => {}, async (x) => { saved.push(x); }, { config: TINY, workers, pool, sink: playsSink(st, world) });
       expect((await r.done).seasons).toBe(2);
       return { st, world, saved };
     };
@@ -119,9 +142,7 @@ describe('league sims fill the play log', () => {
 
   it('a sim stopped after week 2 resumes from the saved week and ends the same as one never stopped', async () => {
     const f = mine(), world = worldKey(f);
-    const whole = await openPlaysStore({ backend: memoryChunks(), storage: kv(), manager: null });
-    let done: FranchiseState | null = null;
-    await simSeasons(f, 1, () => {}, async (x) => { done = x; }, { config: TINY, workers: 0, sink: playsSink(whole, world) }).done;
+    const { st: whole, states: [done] } = await simmedRun(1);
 
     const st = await openPlaysStore({ backend: memoryChunks(), storage: kv(), manager: null });
     let saved: FranchiseState | null = null, weeks = 0;
@@ -137,9 +158,7 @@ describe('league sims fill the play log', () => {
   }, 300_000);
 
   it('a new file from week 2 of the second season goes in its own slot and store key, plays on like the original, and an evicted season is made again', async () => {
-    const f = mine(), world = worldKey(f), st = await openPlaysStore({ backend: memoryChunks(), storage: kv(), manager: null });
-    const states: FranchiseState[] = [];
-    await simSeasons(f, 2, () => {}, async (x) => { states.push(x); }, { config: TINY, workers: 0, sink: playsSink(st, world) }).done;
+    const { st, world, states } = await simmedRun(2);
     const after2 = states[1]!, y2 = after2.clock.year - 1;
     const saves = memoryBackend();
     const orig = await saveFranchise(saves, null, after2, 'Original', '2026-12-04T00:00:00Z');
@@ -248,8 +267,7 @@ describe('league sims fill the play log', () => {
     expect(made.config.oneWorth).toEqual(off(DEFAULT_USAGE_CONFIG.oneWorth));
     expect(made.config.game.oneEp).toEqual(off(DEFAULT_ONE_EP));
     // And that is not the league today's defaults play from the same start.
-    let today: FranchiseState | null = null;
-    await simSeasons(f, 1, () => {}, async (x) => { today = x; }, { config: TINY, workers: 0 }).done;
-    expect(league(today! as FranchiseState)).not.toBe(league(from));
+    const { states: [today] } = await simmedRun(1);
+    expect(league(today!)).not.toBe(league(from));
   }, 600_000);
 });
