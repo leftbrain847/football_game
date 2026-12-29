@@ -5,7 +5,7 @@
  * the game's length is the league's Game clock rule.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { franchiseOf, leagueFor, pendingJobs, playJob, RULEBOOK, CLOCK_STANDARD, startJob, startYear, stepYear, withLeague, withResults, withRule, type GameJob, type GameResult, type YearJob } from '../../src/league';
+import { franchiseOf, leagueFor, pendingJobs, playJob, RULEBOOK, CLOCK_STANDARD, startJob, startYear, stepYear, weekJobs, newSeason, withLeague, withResults, withRule, type GameJob, type GameResult, type YearJob } from '../../src/league';
 import { carryYear, checkOf, checkpointIn, learningRules, pauseCheckpoint, usableCheckpoint, withCheckpoint, yearWorld } from '../../src/league/store/rewind';
 import { COL, PLAY_KINDS, resumeYear } from '../../src/league';
 import { applyPresnapInputs, createPlay, step, type PlayerInput, type PlayState, type SimEvent } from '../../engine/src';
@@ -40,8 +40,8 @@ function playLocally(l: YourLineup, script: Record<number, PlayerInput[]>): { st
   return { state: curr, events, taken };
 }
 
-/** The config `startJob` gives a job on the year as the sim starts it (the long way). */
-const startJobBase = (st: FranchiseState, j: GameJob, cfg: LeagueSimConfig = TINY): ReturnType<typeof jobBase> => startJob(startYear(yearWorld(st), cfg).context, j).view().base;
+/** The config `startJob` gives each job on the year as the sim starts it (the long way): the year is started once for all of them. */
+const startJobBases = (st: FranchiseState, cfg: LeagueSimConfig): ((j: GameJob) => ReturnType<typeof jobBase>) => { const ctx = startYear(yearWorld(st), cfg).context; return (j) => startJob(ctx, j).view().base; };
 
 /**
  * States its config (test/league/quick_learn.ts): a small bootstrap, the one expected-points table still on, for the
@@ -140,7 +140,8 @@ describe('franchise games on the league stepper', () => {
     const short = withLeague(state, { ...l, rules: withRule(l.rules, clock, 'q7.5') });
     expect(exhibitionRun(short, me, them, 7, TINY).view().base.clock.quarterSeconds).toBe(450);
     // A rule change is a new world: the sim plays the year again from its start (no checkpoint to resume).
-    const fresh = withCheckpoint(short, null), job = pendingJobs(startYear(yearWorld(fresh), TINY))[0]!;
+    // The job is the first of the schedule's first week; `seasonRun` below is what starts the year.
+    const fresh = withCheckpoint(short, null), f = yearWorld(fresh).franchise, job = weekJobs(f, newSeason(f, TINY))[0]!;
     expect(seasonRun(fresh, job, TINY).view().base.clock.quarterSeconds).toBe(450);
     expect(jobBase(short, job, TINY).clock.quarterSeconds).toBe(450);
   });
@@ -301,7 +302,9 @@ describe('franchise games on the league stepper', () => {
     const l = leagueFor(state);
     for (const v of [CLOCK_STANDARD, ...CLOCK_PRESETS.map((p) => p.id)]) {
       const st = withLeague(state, { ...l, rules: withRule(l.rules, clock, v) });
-      for (const j of [job, playoff]) expect(jobBase(learned(st, QUICK), j, QUICK)).toEqual(startJobBase(st, j, QUICK));
+      // The file and the year depend on the rules, not the job: built once a preset, for both jobs.
+      const file = learned(st, QUICK), long = startJobBases(st, QUICK);
+      for (const j of [job, playoff]) expect(jobBase(file, j, QUICK)).toEqual(long(j));
     }
     expect(jobBase(state, job, TINY)).toEqual(seasonRun(state, job, TINY).view().base);
     expect(jobBase(state, playoff, TINY)).toEqual(seasonRun(state, playoff, TINY).view().base);
