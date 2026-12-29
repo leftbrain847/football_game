@@ -58,7 +58,7 @@ The rulebook's Kickoffs had two choices, and its standard, "Touchback: every kic
 | `PLAY_LOG.engineVersion` | `de2d89b6-5d516c89` | `de2d89b6-8e554647` |
 | stepper `standard full length` | `ae65b36fc20a8727:16785` | `65835e919cc86017:17900` |
 
-`plays` and `inputs` stand, and so do the other eleven stepper results; every stepper log moved with the stamp. **Ablation:** `DEFAULT_KICKING_CONFIG` off returns `games`, `long` and `standard full length` to the old values with nothing else touched.
+`plays` and `inputs` stand, and so do the other eleven stepper results; every stepper log moved with the stamp alone, but for `standard kicks run back`'s (a return no longer rests everyone twice, so its tired-men layers moved). **Ablation:** `DEFAULT_KICKING_CONFIG` off returns `games`, `long` and `standard full length` to the old values with nothing else touched.
 
 ### Pins of the block rule (after returns went on)
 
