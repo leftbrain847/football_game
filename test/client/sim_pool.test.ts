@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { FranchiseState } from '../../src/franchise';
 import { emptyTape, handleSim, newSimWorker, type SimRequest } from '../../src/league';
+import { learnRulesOnce } from '../../src/client/league/learn';
 import { contextPatch, openPool, poolSize } from '../../src/client/league/pool';
 import { simSeasons, type SimOptions, type SimProgress } from '../../src/client/league/sim';
 import { DEFAULT_ONE_EP } from '../../src/league/adapt/ep_table';
@@ -66,6 +67,39 @@ describe('the practice games in workers', () => {
     expect(run.done).toBe(true);
     expect((run.value as { boot: unknown }).boot).toBe(played);
     expect(bootToPlay(from, null, LEARN.game)).toBeNull();
+  });
+});
+
+describe('learning before a game you start yourself, in workers of its own', () => {
+  const once = async (open: Parameters<typeof learnRulesOnce>[4], stopped: () => boolean = () => false) => {
+    const steps: number[] = [], state = mine();
+    return { state, steps, learned: await learnRulesOnce(state, LEARN, (l) => steps.push(l.done), stopped, open) };
+  };
+  it('the same file with workers, without, and when one fails; the workers are closed after', async () => {
+    const log: SimRequest['type'][] = [], closed: number[] = [];
+    const counted = (n: number, make: ReturnType<typeof standIn>) => () => openPool(n, () => { const w = make(); return Object.assign(w, { terminate: () => { closed.push(1); } }); });
+    const here = await once(() => null), pooled = await once(counted(2, standIn(log))), broken = await once(counted(2, standIn([], 2, 'bootstrap')));
+    expect(leagueOf(here.learned)!.ep).toBeDefined();
+    expect(JSON.stringify(pooled.learned)).toBe(JSON.stringify(here.learned));
+    expect(JSON.stringify(broken.learned)).toBe(JSON.stringify(here.learned));
+    expect(log.filter((t) => t === 'bootstrap').length).toBe(PRACTICE);
+    expect(closed).toHaveLength(4);
+  }, 300_000);
+
+  it('stopped part way: the file comes back as it was, the rest of the games are dropped', async () => {
+    const log: SimRequest['type'][] = [];
+    let asked = 0;
+    // The league sim takes the file once the first game is in (asked before the first, then after each).
+    const r = await once(() => openPool(1, standIn(log)), () => ++asked > 1);
+    expect(r.learned).toBe(r.state);
+    expect(log.filter((t) => t === 'bootstrap').length).toBeLessThan(PRACTICE);
+  }, 300_000);
+
+  it('nothing to learn: no workers are opened', async () => {
+    let opened = 0;
+    const s = mine(), off = { ...LEARN, game: { ...LEARN.game, oneEp: { ...DEFAULT_ONE_EP, enabled: false } } };
+    expect(await learnRulesOnce(s, off, () => {}, () => false, () => { opened++; return null; })).toBe(s);
+    expect(opened).toBe(0);
   });
 });
 

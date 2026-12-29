@@ -2,7 +2,6 @@ import type { ResolvedConfig } from '../config/game';
 import { arriveBall } from './ballFlight';
 import { lateral } from './lateral';
 import { aiLateralTick } from '../rules/aiLateral';
-import { endPlay } from './endPlay';
 import type { PlayerInput } from './inputs';
 import { moveDisks } from './moveDisks';
 import { observe } from './observe';
@@ -36,6 +35,7 @@ import { callCatch } from './next/ct_catch';
 import { noPitch, noThrow, optionTick, riding } from './next/pb_option';
 import { screenTick, setting } from './next/pb_screen';
 import { noWidePitch, wideTick } from './next/pb_wide';
+import { timeUpTick } from './timeUp';
 import { applyHumanInputs, joinRush } from './human';
 import { duCatchTick, duFeetTick, duHitTick } from './next/du_ball';
 import { duRushTick } from './next/du_rush';
@@ -52,7 +52,7 @@ import { startPump } from './next/qb_pump';
  *   at the end of the tick if a `hike` input arrived.
  * - live: a player `throw`, a carrier's `move` (sim/moves.ts; an engine-run carrier's from sim/aiMoves.ts), else the QB policy's decision (may throw), move players, the trenches
  *   (blocks, pass rush, sacks), resolve the catch when the
- *   ball arrives, end the play at `maxPlayDurationMs`.
+ *   ball arrives, end the play at `maxPlayDurationMs` (a ball in the air or a carry goes on, to `playCapMs` at the latest).
  * Every unresolved tick ends by recording what the defense can observe.
  * - resolved: terminal, returns `state` unchanged.
  */
@@ -150,7 +150,6 @@ function tickOnce(state: PlayState, inputs: PlayerInput[], config: ResolvedConfi
   if (config.next.bc.enabled || s.stumble) s = stumbleTick(s, move, config);
   if (config.next.bc.enabled) s = rhythmTick(s, config);
   if (s.reach) s = reachTick(s, config);
-  const overtime = s.timeMs - (s.snapTimeMs ?? s.timeMs) >= config.sim.maxPlayDurationMs;
-  if (s.phase === 'live' && !s.yac && s.ball.status !== 'inFlight' && overtime) s = endPlay(s, 'noContest', 'timeout', config);
+  s = timeUpTick(s, config);
   return s.phase === 'resolved' ? s : observe(s, config);
 }
