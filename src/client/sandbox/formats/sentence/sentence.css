@@ -1,0 +1,66 @@
+/*
+ * House rules, format "Sentence": one large sentence a rule. Every rule here is under `:where(.hr-sentence)`: this format's part of
+ * the tab, its own pages and its sheets. That adds no weight, and nothing leaks into another format or the rest of
+ * the app. What the formats share is in ../../sandbox.css.
+ */
+
+/* House rules: each rule is one large sentence, and every word of it is a tap */
+:where(.hr-sentence) .sb-rule { padding: var(--sp-5) 0 var(--sp-4); border-top: 1px solid var(--c-line-2); }
+:where(.hr-sentence) .sb-rules > .sb-lede + .sb-rule { border-top: 0; padding-top: 0; }
+.sb :where(.hr-sentence) .sb-name {
+  width: 100%; min-height: var(--tap); padding: 0; border: 0; background: none; color: var(--c-ink-2); font: inherit;
+  font-size: var(--fs-sm); font-weight: var(--fw-semi);
+}
+.sb :where(.hr-sentence) .sb-name::placeholder { color: var(--c-ink-3); font-weight: var(--fw-regular); }
+:where(.hr-sentence) .sb-say {
+  margin: 0; color: var(--c-ink-2); font-size: clamp(27px, 7.6vw, 36px); font-weight: var(--fw-bold); letter-spacing: var(--tracking-title);
+  line-height: 1.55; text-wrap: pretty;
+}
+:where(.hr-sentence) .sb-say.off { opacity: 0.5; }
+:where(.hr-sentence) .sb-say.small { font-size: var(--fs-xl); line-height: 2; font-weight: var(--fw-semi); }
+:where(.hr-sentence) .sb-tap {
+  padding: 5px 0; cursor: pointer; border-radius: var(--r-xs); -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+  text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 0.24em; text-decoration-color: var(--c-line-3);
+}
+:where(.hr-sentence) button.sb-tap { min-height: 0; border: 0; background: none; font: inherit; letter-spacing: inherit; }
+:where(.hr-sentence) .sb-tap.plain { text-decoration: none; }
+:where(.hr-sentence) .sb-tap.part { color: var(--c-ink); }
+:where(.hr-sentence) .sb-tap.join { color: var(--c-info); text-decoration: none; }
+:where(.hr-sentence) .sb-tap.join.turns { text-decoration: underline dashed; text-decoration-thickness: 2px; text-decoration-color: var(--c-info); }
+:where(.hr-sentence) .sb-tap.then { color: var(--c-accent); text-decoration-color: var(--c-accent-line); }
+:where(.hr-sentence) .sb-tap:active { background: var(--c-surface-3); }
+:where(.hr-sentence) .sb-tap.fresh { animation: hr-sentence-fresh var(--dur-reveal) var(--ease-out); }
+@keyframes hr-sentence-fresh { from { background: var(--c-surface-4); } to { background: transparent; } }
+:where(.hr-sentence) .sb-more { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-3); }
+:where(.hr-sentence) .sb-more-btn {
+  min-height: 44px; padding: 0 var(--sp-4); border: 1px dashed var(--c-line-3); border-radius: var(--r-pill); background: none;
+  color: var(--c-ink-2); font: inherit; font-size: var(--fs-sm); font-weight: var(--fw-semi); cursor: pointer;
+}
+:where(.hr-sentence) .sb-counts { margin-top: var(--sp-4); color: var(--c-ink-2); font-size: var(--fs-sm); line-height: var(--lh-body); }
+:where(.hr-sentence) .sb-counts p { margin: 0 0 var(--sp-1); }
+:where(.hr-sentence) .sb-rule-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-4); }
+:where(.hr-sentence) .sb-try-on { align-self: center; color: var(--c-ink-2); font-size: var(--fs-md); }
+:where(.hr-sentence) .sb-try-on .sb-tap { padding: 11px 0; }
+:where(.hr-sentence) .sb-rule-actions .ds-btn:last-child { margin-left: auto; }
+:where(.hr-sentence) .sb-rule .sb-try:not(:empty) { margin: var(--sp-4) 0; }
+:where(.hr-sentence) .sb-rule .sb-toggle { min-height: var(--tap); }
+:where(.hr-sentence) .sb-rule-foot { display: flex; align-items: center; justify-content: space-between; margin-top: var(--sp-2); }
+:where(.hr-sentence) .sb-add { width: 100%; margin: var(--sp-3) 0 var(--sp-6); }
+:where(.hr-sentence) .sb-practice { margin: var(--sp-8) 0; padding-top: var(--sp-5); border-top: 1px solid var(--c-line-2); }
+:where(.hr-sentence) .sb-pick-why { margin: 0 0 var(--sp-3); color: var(--c-ink-2); font-size: var(--fs-sm); line-height: var(--lh-body); }
+:where(.hr-sentence) .sb-pick-or { margin: var(--sp-5) 0 var(--sp-2); color: var(--c-ink-3); font-size: var(--fs-sm); }
+:where(.hr-sentence) .sb-pick-out { width: 100%; margin-bottom: var(--sp-4); }
+:where(.hr-sentence) .sb-pick-pills + .sb-pick-out, :where(.hr-sentence) .sb-stepper + .sb-pick-out { margin-top: var(--sp-4); }
+:where(.hr-sentence) .ui-sheet .ds-seg { margin-bottom: var(--sp-3); }
+:where(.hr-sentence) .sb-pick-item.warned .sb-pick-label { color: var(--c-ink-3); }
+:where(.hr-sentence) .sb-pick-item.warned .sb-pick-help { color: var(--c-warn); }
+:where(.hr-sentence) .sb-pick-item:disabled { opacity: 0.55; cursor: default; }
+
+/* The sheet a tapped word opens */
+:where(.hr-sentence) .sb-tap:focus-visible { outline: 2px solid var(--c-accent); outline-offset: 2px; }
+:where(.hr-sentence) .sb-stepper { display: flex; align-items: center; gap: var(--sp-2); margin: var(--sp-4) 0; }
+:where(.hr-sentence) .sb-stepper .ds-btn { margin-left: auto; }
+:where(.hr-sentence) .sb-pick-pill {
+  min-height: 44px; min-width: 52px; padding: 0 var(--sp-3); border-radius: var(--r-pill); border: 1px solid var(--c-line-3);
+  background: var(--c-surface-3); color: var(--c-ink); font: inherit; font-size: var(--fs-sm); cursor: pointer;
+}

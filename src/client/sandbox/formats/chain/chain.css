@@ -1,0 +1,63 @@
+/*
+ * House rules, format "Chain": a rule as a chain of cards. Every rule here is under `:where(.hr-chain)`: this format's part of
+ * the tab, its own pages and its sheets. That adds no weight, and nothing leaks into another format or the rest of
+ * the app. What the formats share is in ../../sandbox.css.
+ */
+
+/* House rules */
+:where(.hr-chain) .sb-rule { padding: var(--sp-3) var(--sp-4); margin-bottom: var(--sp-3); display: flex; flex-direction: column; gap: var(--sp-2); }
+:where(.hr-chain) .sb-rule.off { opacity: 0.6; }
+:where(.hr-chain) .sb-rule-head { display: flex; gap: var(--sp-2); align-items: center; }
+:where(.hr-chain) .sb-name {
+  flex: 1; min-width: 0; min-height: 36px; padding: 0 var(--sp-2); border-radius: var(--r-xs); border: 1px solid var(--c-line-2);
+  background: var(--c-surface-2); color: var(--c-ink); font: inherit; font-size: var(--fs-sm);
+}
+:where(.hr-chain) .sb-rule-actions { display: flex; gap: var(--sp-2); }
+
+/* The chain (chain_card.ts): cause, result, reward, top to bottom, with the switch between two cards on the line that joins them */
+:where(.hr-chain) .sb-rule { scroll-margin-top: calc(var(--sp-16) + var(--sp-3)); }
+:where(.hr-chain) .sb-rule-head .ch-name { flex: 1; min-width: 0; margin: 0; font-size: var(--fs-md); overflow-wrap: anywhere; text-transform: none; letter-spacing: 0; color: var(--c-ink); }
+:where(.hr-chain) .sb-rule-head .sb-name { min-height: var(--tap); }
+:where(.hr-chain) .sb-rule-head .ch-fold { min-height: var(--tap); padding: 0 var(--sp-2); }
+:where(.hr-chain) .sb-toggle { min-height: var(--tap); }
+:where(.hr-chain) .sb-toggle input { width: 20px; height: 20px; accent-color: var(--c-accent); }
+:where(.hr-chain) .ch { display: flex; flex-direction: column; margin-top: var(--sp-1); }
+:where(.hr-chain) .ch-card, :where(.hr-chain) .ch-empty { position: relative; border-radius: var(--r-md); border: 1px solid var(--c-line-3); background: var(--c-surface-3); }
+:where(.hr-chain) .ch-card { display: grid; grid-template-columns: 1fr auto; align-items: center; }
+:where(.hr-chain) .ch-main, :where(.hr-chain) .ch-empty, :where(.hr-chain) .ch-add { font: inherit; color: var(--c-ink); text-align: left; cursor: pointer; }
+:where(.hr-chain) .ch-main { display: flex; flex-direction: column; gap: 2px; min-height: 60px; min-width: 0; justify-content: center; padding: var(--sp-2) var(--sp-3); border: 0; background: none; border-radius: var(--r-md); }
+:where(.hr-chain) .ch-empty { display: flex; flex-direction: column; gap: 2px; min-height: 60px; justify-content: center; padding: var(--sp-2) var(--sp-3); border-style: dashed; background: none; }
+:where(.hr-chain) .ch-empty .ch-words { color: var(--c-accent); }
+:where(.hr-chain) .ch-kicker { color: var(--c-ink-2); font-size: var(--fs-xs); font-weight: var(--fw-semi); }
+:where(.hr-chain) .ch-words { font-size: var(--fs-lg); font-weight: var(--fw-semi); line-height: 1.25; overflow-wrap: anywhere; }
+:where(.hr-chain) .ch-caret { margin-left: var(--sp-2); color: var(--c-ink-3); font-size: var(--fs-xs); }
+:where(.hr-chain) .ch-card.reward { border-color: var(--c-accent-line); background: var(--c-accent-soft); }
+:where(.hr-chain) .ch-card.reward .ch-kicker, :where(.hr-chain) .ch-card.reward .ch-caret { color: var(--c-accent); }
+:where(.hr-chain) .ch-x { width: var(--tap); height: var(--tap); border: 0; background: none; color: var(--c-ink-2); font: inherit; font-size: var(--fs-xl); cursor: pointer; }
+:where(.hr-chain) .ch-stepper { grid-column: 1 / -1; display: flex; align-items: center; gap: var(--sp-2); padding: 0 var(--sp-3) var(--sp-3); }
+:where(.hr-chain) .ch-stepper .ch-num { width: 64px; min-height: var(--tap); text-align: center; font-size: var(--fs-lg); font-weight: var(--fw-semi); appearance: textfield; -moz-appearance: textfield; }
+:where(.hr-chain) .ch-stepper .ch-num::-webkit-inner-spin-button { appearance: none; -webkit-appearance: none; }
+:where(.hr-chain) .ch-stepper .sb-step-btn:disabled { opacity: 0.4; }
+:where(.hr-chain) .ch-unit { color: var(--c-ink-2); font-size: var(--fs-sm); }
+
+/* The line runs behind the switch, card to card */
+:where(.hr-chain) .ch-join, :where(.hr-chain) .ch-then { position: relative; display: flex; flex-direction: column; align-items: center; padding: var(--sp-2) 0; }
+:where(.hr-chain) .ch-join::before, :where(.hr-chain) .ch-then::before { content: ''; position: absolute; top: 0; bottom: 0; left: 50%; width: 2px; margin-left: -1px; background: var(--c-line-3); }
+:where(.hr-chain) .ch-join-seg { position: relative; display: inline-flex; padding: 3px; border-radius: var(--r-pill); border: 1px solid var(--c-line-3); background: var(--c-surface-1); }
+:where(.hr-chain) .ch-join-opt { min-height: var(--tap); padding: 0 var(--sp-4); border: 0; border-radius: var(--r-pill); background: none; color: var(--c-ink-2); font: inherit; font-size: var(--fs-sm); font-weight: var(--fw-semi); cursor: pointer; }
+:where(.hr-chain) .ch-join-opt.on { background: var(--c-select); color: var(--c-select-ink); }
+:where(.hr-chain) .ch-join-opt.cant { color: var(--c-ink-3); font-weight: var(--fw-regular); text-decoration: line-through; }
+:where(.hr-chain) .ch-say { position: relative; margin-top: var(--sp-2); padding: var(--sp-2) var(--sp-3); border-radius: var(--r-md); border: 1px solid var(--c-line-2); background: var(--c-surface-1); color: var(--c-ink-2); font-size: var(--fs-sm); }
+:where(.hr-chain) .ch-say p { margin: 0; }
+:where(.hr-chain) .ch-swap { margin-top: var(--sp-2); }
+:where(.hr-chain) .ch-then span { position: relative; padding: 2px var(--sp-3); border-radius: var(--r-pill); background: var(--c-surface-1); border: 1px solid var(--c-line-3); color: var(--c-ink-2); font-size: var(--fs-sm); font-weight: var(--fw-semi); }
+:where(.hr-chain) .ch-add { margin-top: var(--sp-2); min-height: var(--tap); padding: 0 var(--sp-3); border-radius: var(--r-md); border: 1px dashed var(--c-line-3); background: none; color: var(--c-ink-2); font-size: var(--fs-sm); }
+:where(.hr-chain) .ch-main:focus-visible, :where(.hr-chain) .ch-empty:focus-visible, :where(.hr-chain) .ch-add:focus-visible, :where(.hr-chain) .ch-x:focus-visible, :where(.hr-chain) .ch-join-opt:focus-visible { outline: 2px solid var(--c-accent); outline-offset: 2px; }
+:where(.hr-chain) .ch-sentence { margin: var(--sp-2) 0 0; color: var(--c-ink); font-size: var(--fs-md); line-height: 1.4; }
+:where(.hr-chain) .sb-rules .sb-rule-actions { display: grid; grid-template-columns: 1fr 1fr; margin-top: var(--sp-2); }
+:where(.hr-chain) .sb-rules .sb-rule-actions .ds-btn { padding: 0 var(--sp-2); }
+:where(.hr-chain) .sb-rules .sb-rule-actions .quiet { grid-column: 1 / -1; justify-self: start; }
+:where(.hr-chain) .ch-practice { margin-top: var(--sp-4); }
+:where(.hr-chain) .ch-practice .ds-seg { margin: var(--sp-3) 0; }
+:where(.hr-chain) .ch-certain-lead { margin: 0; color: var(--c-ink); font-size: var(--fs-sm); }
+:where(.hr-chain) .sb-pick-note { margin: 0 0 var(--sp-2); }

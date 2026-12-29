@@ -11,6 +11,8 @@ export const SANDBOX_STORE = {
   key: 'football-game.sandbox.v1',
   /** Commissioner rules a preset sets for exhibition games (rulebook id → value; a league keeps its own rulebook). */
   rulebookKey: 'football-game.sandbox-rulebook.v1',
+  /** Which house-rule format this device shows while they are on trial (`formats/index.ts`). */
+  formatKey: 'football-game.house-rules-format.v1',
 };
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -54,3 +56,12 @@ export const exhibitionLayer = (store: KeyValue | null): DeepPartial<GameConfig>
   const engine = sandboxEngine(rest), book = withRules({}, loadExhibitionBook(store));
   return Object.keys(book).length ? deepMerge(engine as GameConfig, book as GameConfig) as DeepPartial<GameConfig> : engine;
 };
+
+/** The house-rule format picked on this device; the first of `ids` when none was, or it's gone. */
+export function loadFormat(store: KeyValue | null, ids: readonly string[]): string {
+  try { const id = store?.getItem(SANDBOX_STORE.formatKey); if (id && ids.includes(id)) return id; } catch { /* storage blocked */ }
+  return ids[0]!;
+}
+export function saveFormat(store: KeyValue | null, id: string): void {
+  try { store?.setItem(SANDBOX_STORE.formatKey, id); } catch { /* storage blocked */ }
+}

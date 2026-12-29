@@ -1,13 +1,11 @@
 /**
- * The house-rule builder's sentence chips: "WHEN [a lateral ▾] AND [the ball touches the ground ▾] THEN [incomplete
- * pass ▾]". A chip is a button; tapping it opens a bottom sheet with a search box and the catalogue grouped (Passing,
- * Running, Ball, Field, Down & distance, Who). Keyboard: at a desk the search box takes focus (on a phone it waits for a tap), ↓/↑ walk the list, Enter picks,
- * Escape closes, and focus goes back to the chip. A choice that takes a number, a position or a move asks for it on
- * a second step of the same sheet. DOM only; the catalogue and its words are the engine's (`config/customRules.ts`).
+ * What every house-rule format picks from (`formats/`): the engine's catalogue as lists (`config/customRules.ts` holds
+ * the words), the searchable list itself (`pickList`), and a bottom sheet around it (`openPicker`). Keyboard: at a desk
+ * the search box takes focus (on a phone it waits for a tap), ↓/↑ walk the list, Enter picks, Escape closes. A choice
+ * that takes a number, a position or a move asks for it on a second step of the same sheet. DOM only.
  */
 import {
-  DISK_ROLES, RULE_CONDITIONS, RULE_GROUPS, RULE_MOVES, RULE_MOVE_WORDS, RULE_OUTCOMES, conditionSpec, conditionWords,
-  outcomeSpec, outcomeWords, type CustomRule, type DiskRole, type RuleCondition, type RuleParam,
+  DISK_ROLES, RULE_CONDITIONS, RULE_GROUPS, RULE_MOVES, RULE_MOVE_WORDS, RULE_OUTCOMES, type DiskRole, type RuleParam,
 } from '../../../engine/src';
 import { sheet } from '../kit';
 import { el } from '../ui';
@@ -37,12 +35,12 @@ export const focusesField = (env: { matchMedia?: (q: string) => { matches: boole
   typeof env.matchMedia === 'function' && env.matchMedia('(hover: hover) and (pointer: fine)').matches;
 
 /** The sheet's new step starts at its top, with the control that finishes it on screen. */
-function showStep(body: HTMLElement, last: HTMLElement | undefined): void {
+export function showStep(body: HTMLElement, last: HTMLElement | undefined): void {
   body.scrollTop = 0;
   last?.scrollIntoView?.({ block: 'nearest' });
 }
 
-interface ParamValue { n?: number; role?: DiskRole }
+export interface ParamValue { n?: number; role?: DiskRole }
 
 /** The second step: a number (− / field / +), a position or a move, then Done. */
 function paramStep(body: HTMLElement, title: string, p: RuleParam, isMove: boolean, cur: ParamValue, done: (v: ParamValue) => void): void {
@@ -81,35 +79,25 @@ function paramStep(body: HTMLElement, title: string, p: RuleParam, isMove: boole
 }
 
 /**
- * Open the picker sheet. `pick(id)` is called with the chosen catalogue id; when that id takes a parameter the sheet
- * asks for it first and `pick(id, value)` gets both. Returns the sheet's close.
+ * The list in groups with its search box, and the keys that walk it. `remark`: a word of warning for a choice, shown
+ * with it and never a refusal.
  */
-export function openPicker(o: {
-  title: string; items: readonly PickItem[]; current: string; param: (id: string) => RuleParam | undefined; value: ParamValue;
-  pick: (id: string, v: ParamValue) => void; onClose?: () => void;
-}): () => void {
-  const sh = sheet(o.title, o.onClose);
-  sh.root.classList.add('sb-pick');
+export function pickList(o: { title: string; items: readonly PickItem[]; current: string; pick: (id: string) => void; remark?: ((id: string) => string | null) | undefined }): { search: HTMLInputElement; list: HTMLElement } {
   const search = el('input', { className: 'sb-pick-search' });
   search.type = 'search'; search.placeholder = 'Search'; search.autocomplete = 'off';
   search.setAttribute('aria-label', `Search ${o.title.toLowerCase()}`);
   const list = el('div', { className: 'sb-pick-list' });
   list.setAttribute('role', 'listbox');
   list.setAttribute('aria-label', o.title);
-  const finish = (id: string): void => {
-    const p = o.param(id);
-    if (!p || p.kind === 'none') { sh.close(); o.pick(id, {}); return; }
-    const item = o.items.find((x) => x.id === id)!;
-    paramStep(sh.body, item.label, p, id === 'move' || id === 'moveBeat', id === o.current ? o.value : {}, (v) => { sh.close(); o.pick(id, v); });
-  };
   const paint = (): void => {
     const shown = filterItems(o.items, search.value);
     const kids: Node[] = [];
     let group = '';
     for (const it of shown) {
       if (it.group !== group && o.items.some((x) => x.group !== it.group)) { group = it.group; kids.push(el('p', { className: 'sb-pick-group', text: group })); }
-      const b = el('button', { className: `sb-pick-item${it.id === o.current ? ' on' : ''}`, onClick: () => finish(it.id) }, [
-        el('span', { className: 'sb-pick-label', text: it.label }), el('span', { className: 'sb-pick-help', text: it.help }),
+      const warn = it.id === o.current ? null : (o.remark?.(it.id) ?? null);
+      const b = el('button', { className: `sb-pick-item${it.id === o.current ? ' on' : ''}${warn ? ' warned' : ''}`, onClick: () => o.pick(it.id) }, [
+        el('span', { className: 'sb-pick-label', text: it.label }), el('span', { className: 'sb-pick-help', text: warn ?? it.help }),
       ]);
       b.type = 'button';
       b.dataset.id = it.id;
@@ -124,7 +112,7 @@ export function openPicker(o: {
   search.addEventListener('input', paint);
   search.addEventListener('keydown', (e) => {
     if (e.key === 'ArrowDown') { e.preventDefault(); options()[0]?.focus(); }
-    else if (e.key === 'Enter') { e.preventDefault(); const first = options()[0]; if (first) finish(first.dataset.id!); }
+    else if (e.key === 'Enter') { e.preventDefault(); const first = options()[0]; if (first) o.pick(first.dataset.id!); }
   });
   list.addEventListener('keydown', (e) => {
     const all = options(), i = all.indexOf(document.activeElement as HTMLButtonElement);
@@ -135,10 +123,37 @@ export function openPicker(o: {
     else if (e.key === 'End') { e.preventDefault(); all[all.length - 1]!.focus(); }
   });
   paint();
-  sh.body.replaceChildren(search, list);
-  // Tweak the current choice's parameter straight away (the chip that opened this already holds the choice).
+  return { search, list };
+}
+
+/**
+ * Open the picker sheet. `pick(id)` is called with the chosen catalogue id; when that id takes a parameter the sheet
+ * asks for it first and `pick(id, value)` gets both. Returns the sheet's close. (Formats Chain and Idea; Sentence has
+ * a sheet of its own around the same list.)
+ */
+export function openPicker(o: {
+  /** The format's class: the sheet hangs outside the tab, so it carries its own. */
+  scope: string;
+  title: string; items: readonly PickItem[]; current: string; param: (id: string) => RuleParam | undefined; value: ParamValue;
+  pick: (id: string, v: ParamValue) => void; onClose?: () => void;
+  /** A line above the list. */
+  note?: string | undefined;
+  /** Offer "Change <parameter>" for the current choice (default); false where the number is set outside the sheet. */
+  tweak?: boolean;
+}): () => void {
+  const sh = sheet(o.title, o.onClose);
+  sh.root.classList.add('sb-pick', o.scope);
+  const finish = (id: string): void => {
+    const p = o.param(id);
+    if (!p || p.kind === 'none') { sh.close(); o.pick(id, {}); return; }
+    const item = o.items.find((x) => x.id === id)!;
+    paramStep(sh.body, item.label, p, id === 'move' || id === 'moveBeat', id === o.current ? o.value : {}, (v) => { sh.close(); o.pick(id, v); });
+  };
+  const { search, list } = pickList({ title: o.title, items: o.items, current: o.current, pick: finish });
+  sh.body.replaceChildren(search, ...(o.note ? [el('p', { className: 'sb-note sb-pick-note', text: o.note })] : []), list);
+  // Tweak the current choice's parameter straight away (the control that opened this already holds the choice).
   const cp = o.param(o.current);
-  if (cp && cp.kind !== 'none') {
+  if (cp && cp.kind !== 'none' && o.tweak !== false) {
     const tweak = el('button', { className: 'ds-btn secondary sb-pick-tweak', text: `Change ${cp.label.toLowerCase()}`, onClick: () => finish(o.current) });
     tweak.type = 'button';
     sh.body.insertBefore(tweak, sh.body.firstChild);
@@ -146,34 +161,4 @@ export function openPicker(o: {
   if (focusesField()) search.focus();
   list.querySelector<HTMLElement>('.sb-pick-item.on')?.scrollIntoView?.({ block: 'nearest' });
   return sh.close;
-}
-
-/** A chip that shows a condition in words and opens the picker. `changed` runs after every pick. */
-export function conditionChip(c: RuleCondition, changed: () => void): HTMLButtonElement {
-  const b = el('button', { className: 'sb-chip' });
-  b.type = 'button';
-  b.setAttribute('aria-haspopup', 'dialog');
-  const paint = (): void => { b.replaceChildren(el('span', { text: conditionWords(c) }), el('span', { className: 'sb-chip-caret', text: '▾' })); b.setAttribute('aria-label', `Condition: ${conditionWords(c)}. Change`); };
-  paint();
-  b.addEventListener('click', () => openPicker({
-    title: 'When…', items: CONDITION_ITEMS, current: c.id, param: (id) => conditionSpec(id)?.param, value: { n: c.n, role: c.role },
-    pick: (id, v) => { c.id = id; delete c.n; delete c.role; if (v.n !== undefined) c.n = v.n; if (v.role) c.role = v.role; paint(); changed(); },
-    onClose: () => b.focus(),
-  }));
-  return b;
-}
-
-/** The outcome's chip. */
-export function outcomeChip(r: CustomRule, changed: () => void): HTMLButtonElement {
-  const b = el('button', { className: 'sb-chip out' });
-  b.type = 'button';
-  b.setAttribute('aria-haspopup', 'dialog');
-  const paint = (): void => { b.replaceChildren(el('span', { text: outcomeWords(r.then) }), el('span', { className: 'sb-chip-caret', text: '▾' })); b.setAttribute('aria-label', `Outcome: ${outcomeWords(r.then)}. Change`); };
-  paint();
-  b.addEventListener('click', () => openPicker({
-    title: 'Then…', items: OUTCOME_ITEMS, current: r.then.id, param: (id) => outcomeSpec(id)?.param, value: { n: r.then.n },
-    pick: (id, v) => { r.then = v.n !== undefined ? { id, n: v.n } : { id }; paint(); changed(); },
-    onClose: () => b.focus(),
-  }));
-  return b;
 }
