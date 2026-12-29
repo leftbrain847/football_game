@@ -1,7 +1,7 @@
 /**
  * Kicking in every league game (docs/decisions/next_gameplay.md, `GameSimConfig.kicking`): with the league's switch on,
  * the game loop plays kickoff and punt returns as snaps (the engine's AI returner, blockers and cover men, for both
- * teams) and a team trailing late kicks onside by the engine's rule. Off (as shipped) is the league before.
+ * teams) and a team trailing late kicks onside by the engine's rule. On since 2026-12-29; off is the league before.
  */
 import { describe, expect, it, vi } from 'vitest';
 import { deepMerge, type DeepPartial, type GameConfig } from '../../engine/src';
@@ -27,7 +27,7 @@ const everyRowAgain = (wh: Warehouse): void => {
     else expect(stateCheck(replayPlay(wh, i).state), `row ${i}`).toBe(wh.plays[i]![COL.check]);
   }
 };
-const pairs: [string, string, number][] = [[A, B, 1], [C, D, 2], [B, C, 3], [D, A, 4]];
+const pairs: [string, string, number][] = [[A, B, 1], [C, D, 2], [B, C, 3], [D, A, 4], [A, C, 5], [B, D, 6]];
 
 describe('returns are played in a league game', () => {
   it('the ids are the ones the game screen\'s own returns go by', () => {
@@ -94,11 +94,12 @@ describe('returns are played in a league game', () => {
     if (straight.sky!.sky !== 'clear') for (const i of returnsOf(straight.log!)) expect(snapOf(straight.log!, i).config.next.wx.weather.sky).toBe(straight.sky!.sky);
   });
 
-  it('off (as shipped): no return is played, and the game is the one with no switch at all', () => {
+  it('on as shipped (since 2026-12-29): the game with no switch stated is the one with it on; off, no return is played', () => {
     const none = playGame(f, A, B, 6, { config: game(null), log: true }), off = playGame(f, A, B, 6, { config: game(false), log: true });
-    expect(JSON.stringify(off)).toBe(JSON.stringify(none));
-    expect(none.kicking).toBeUndefined();
-    expect(returnsOf(none.log!)).toEqual([]);
+    expect(JSON.stringify(none)).toBe(JSON.stringify(playGame(f, A, B, 6, { config: game(true), log: true })));
+    expect(returnsOf(none.log!).length).toBeGreaterThan(0);
+    expect(off.kicking).toBeUndefined();
+    expect(returnsOf(off.log!)).toEqual([]);
   });
 });
 

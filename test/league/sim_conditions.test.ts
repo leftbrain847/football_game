@@ -21,6 +21,8 @@ const game = (on: boolean | null, more: DeepPartial<GameConfig> = {}, quarterSec
   ...DEFAULT_LEAGUE_SIM_CONFIG.game,
   engine: deepMerge(deepMerge(DEFAULT_LEAGUE_SIM_CONFIG.game.engine as GameConfig, { clock: { quarterSeconds } }), more) as DeepPartial<GameConfig>,
   ...(on === null ? {} : { conditions: { enabled: on } }),
+  // Kicks run back stated off (on by default since 2026-12-29): a returned punt's row has a layer of its own, sky or none.
+  kicking: { enabled: false },
 });
 const layersOf = (wh: Warehouse, i: number): DeepPartial<GameConfig>[] => { const k = wh.plays[i]![COL.layer]!; return k >= 0 ? JSON.parse(wh.layers[k]!) as DeepPartial<GameConfig>[] : []; };
 const snaps = (wh: Warehouse): number[] => wh.plays.map((_, i) => i).filter((i) => !isKickRow(wh.plays[i]!));
