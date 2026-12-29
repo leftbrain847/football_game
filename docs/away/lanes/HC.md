@@ -14,6 +14,7 @@ Design, Rules, Change the rules, House rules, A running move, A hurdle, Only if 
 - 00:50 merged main in (both notes in the league area kept); nothing else in the lane changed.
 - 01:50 merged main in again (order 00:50: keep the branch free of conflicts). Teams now practice physics changes too; the size picked on this screen is for house rules only, as it says, and physics practice stays at 1,000.
 - 03:50 merged main in again (practice now runs in the sim's workers; the size picked still decides how many snaps count).
+- 06:55 merged main in again (physics practice has its own settings now; the size picked here never touches them).
 
 ## What fewer practice snaps cost (measured)
 18 practices at each size: six 8-team leagues, each with a rule paying 3 points for a hurdle, a truck or a juke that caused a broken tackle. Counted: practices in which the teams found the trait it rewards in a running back.
