@@ -5,6 +5,7 @@ import config from './app.config.json';
 import { buildStamp } from './tools/build_stamp.mjs';
 import { thirdPartyNotices } from './licences/notices.mjs';
 import { gzInline } from './tools/gz_inline.mjs';
+import EvenRunners from './tools/test_shards/sequencer';
 
 // Friends build: served at /<id>/ on the shared hostname. Play build: bundled into the app, relative paths.
 const play = process.env.VITE_TARGET === 'play';
@@ -34,8 +35,9 @@ export default defineConfig({
   define: { __BUILD_STAMP__: JSON.stringify(buildStamp()) },
   // Whole-game sims and league scans take seconds; 5 s timed out on busy runners. Fail on real hangs, not load.
   // reddit/ is its own Node app with node:test tests (`npm test` there).
+  // sequencer: CI's runners share the files out by how long they take (tools/test_shards/); every file still runs once.
   // setupFiles: tests reach loopback only; any other host throws (test/setup/no_outside_network.ts).
-  test: { testTimeout: 30_000, exclude: [...configDefaults.exclude, 'reddit/**', 'test/setup/fixtures/**'], setupFiles: ['test/setup/no_outside_network.ts'] },
+  test: { testTimeout: 30_000, exclude: [...configDefaults.exclude, 'reddit/**', 'test/setup/fixtures/**'], setupFiles: ['test/setup/no_outside_network.ts'], sequence: { sequencer: EvenRunners } },
   // The player body's binaries (vendor/3d_engine/kits/football/assets/players/*.bin) are assets: src/client/faces/assets.ts
   // imports them with ?inline so the Play build needs no file request.
   assetsInclude: ['**/*.bin'],

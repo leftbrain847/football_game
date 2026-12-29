@@ -152,7 +152,7 @@ describe('the scramble drill', () => {
 
   // On the engine as games are played, every feature on, and enough snaps that the share is not one snap's (J, 2026-12-28):
   // 2.3% of 1,982 pairs over 360 of them (240 here).
-  it('ends two men in two spots, midfield', { timeout: 120_000 }, () => {
+  it('ends two men in two spots, midfield', () => {
     let pairs = 0, tight = 0;
     for (let i = 0; i < 240; i++) {
       const cfg = fullConfig({ ...NEXT_ALL_ON, qb: { policy: 'player' } });

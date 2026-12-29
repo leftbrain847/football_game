@@ -25,7 +25,7 @@ const BANDS: Partial<Record<keyof RealismRates, [number, number]>> = {
 };
 
 describe('full games read like pro football (realism batch)', () => {
-  it('stays in its bands on a fixed seed set', { timeout: 120_000 }, () => {
+  it('stays in its bands on a fixed seed set', { timeout: 60_000 }, () => {
     // The engine as games are played, every feature on (J, 2026-12-28).
     const r = ratesOf(Array.from({ length: 6 }, (_, i) => batchGame(1, i, NEXT_ALL_ON)));
     for (const [k, [lo, hi]] of Object.entries(BANDS) as [keyof RealismRates, [number, number]][]) {
