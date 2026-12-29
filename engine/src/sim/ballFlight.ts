@@ -4,6 +4,7 @@ import { catchPointCalls, resolveContest, type Flight } from './contest';
 import { diskParams } from './diskParams';
 import { endPlay } from './endPlay';
 import { startYac } from './yac';
+import { timeUp } from './timeUp';
 import { contestBoost, humanOf } from './human';
 import { catchEdge, catchPlan, drawCatch, drawnMeetYds, gather, settleReceiver } from './next/ct_catch';
 import { duAiBoosts } from './next/du_ai';
@@ -21,10 +22,21 @@ export function ballPosition(state: PlayState, timeMs = state.timeMs): { x: numb
   return { x: ball.from.x + (ball.to.x - ball.from.x) * t, y: ball.from.y + (ball.to.y - ball.from.y) * t };
 }
 
+/** Time ran out on a ball still in the air: incomplete, or for a lateral dead where it is. */
+function deadInTheAir(state: PlayState, config: ResolvedConfig): PlayState {
+  const ball = state.ball, at = ballPosition(state);
+  if (ball.status !== 'inFlight' || !at) return state;
+  const lat = ball.lateral;
+  if (!lat) return endPlay(state, 'noContest', 'timeout', config, { targetId: ball.targetId, ballPos: at });
+  const yards = at.y - state.losY;
+  return endPlay(state, 'receiverWins', 'lateralDropped', config, { yards, yacYards: yards - lat.catchYards, targetId: lat.targetId, odds: lat.odds, ballPos: at });
+}
+
 /** When a ball in flight reaches its target point, resolve the contest there (once). */
 export function arriveBall(state: PlayState, config: ResolvedConfig): PlayState {
   const ball = state.ball;
   if (ball.status !== 'inFlight') return state;
+  if (state.timeMs < ball.arriveMs && timeUp(state, config)) return deadInTheAir(state, config);
   if (state.timeMs < ball.arriveMs) return drawCatch(settleReceiver(state, config), config);
   const lat = ball.lateral;
   // The passer (or whoever tossed a lateral) can't catch his own ball.

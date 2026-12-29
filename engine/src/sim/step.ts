@@ -52,7 +52,7 @@ import { startPump } from './next/qb_pump';
  *   at the end of the tick if a `hike` input arrived.
  * - live: a player `throw`, a carrier's `move` (sim/moves.ts; an engine-run carrier's from sim/aiMoves.ts), else the QB policy's decision (may throw), move players, the trenches
  *   (blocks, pass rush, sacks), resolve the catch when the
- *   ball arrives, end the play at `maxPlayDurationMs`.
+ *   ball arrives, end the play at `maxPlayDurationMs` (a ball in the air or a carry goes on, to `playCapMs` at the latest).
  * Every unresolved tick ends by recording what the defense can observe.
  * - resolved: terminal, returns `state` unchanged.
  */

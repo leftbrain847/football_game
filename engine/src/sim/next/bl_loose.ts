@@ -16,6 +16,7 @@ import { ratingDelta } from '../ratings';
 import { compareIds, type LooseBall, type LooseRecovery, type PlayState, type Stone } from '../state';
 import type { SteerCommand } from '../steering';
 import { weatherDid } from './wx_weather';
+import { timeUp } from '../timeUp';
 
 const RAD = Math.PI / 180;
 
@@ -165,7 +166,7 @@ export function pressCounts(state: PlayState, lastMs: number | undefined, config
   return lastMs === undefined || lastMs < l.sinceMs || state.timeMs - lastMs >= R.againMs;
 }
 
-/** One tick of a loose ball: out of bounds, tries for it (nearest first), the next hop, or the whistle at `maxMs`. */
+/** One tick of a loose ball: out of bounds, tries for it (nearest first), the next hop, or the whistle at `maxMs` (or when the play's time is up). */
 export function looseTick(state: PlayState, config: ResolvedConfig): PlayState {
   const l = state.loose, b = state.ball;
   if (!l || state.phase !== 'live' || b.status !== 'inFlight') return state;
@@ -179,7 +180,7 @@ export function looseTick(state: PlayState, config: ResolvedConfig): PlayState {
   // The man a press on offense sends: his nearest.
   const sent = l.pressMs !== undefined && now - l.pressMs <= R.pressMs ? men.find((m) => m.d.side === 'offense')?.d.id : undefined;
   const last = men.find((m) => m.d.side === l.leans) ?? men[0];
-  if (now - l.sinceMs >= C.maxMs && last) return recovered(state, l, last.d, 'fall', at, config);
+  if ((now - l.sinceMs >= C.maxMs || timeUp(state, config)) && last) return recovered(state, l, last.d, 'fall', at, config);
 
   const r = rolls(state.rng), even = evenness(config.yac.fumbles.offenseRecoveryChance);
   let tries = l.tries;
