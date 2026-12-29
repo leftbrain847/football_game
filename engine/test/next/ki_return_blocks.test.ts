@@ -1,5 +1,5 @@
 /**
- * No block in the back on a kick return (`next.ki.returns.block.noneInTheBack`, off as shipped): a blocker takes a man
+ * No block in the back on a kick return (`next.ki.returns.block.noneInTheBack`, on since 2026-12-29): a blocker takes a man
  * only from the runner's side of him, the run game's own rule (`next.ru.stalk.minLeverage`).
  */
 import { describe, expect, it } from 'vitest';
