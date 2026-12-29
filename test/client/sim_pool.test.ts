@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { FranchiseState } from '../../src/franchise';
 import { emptyTape, handleSim, newSimWorker, type SimRequest } from '../../src/league';
 import { learnRulesOnce } from '../../src/client/league/learn';
@@ -6,7 +6,9 @@ import { contextPatch, openPool, poolSize } from '../../src/client/league/pool';
 import { simSeasons, type SimOptions, type SimProgress } from '../../src/client/league/sim';
 import { DEFAULT_ONE_EP } from '../../src/league/adapt/ep_table';
 import { bootToPlay, seasonBooting } from '../../src/league/ep_bootstrap';
-import { leagueOf } from '../../src/league/saved';
+import { leagueFor, leagueOf, withLeague } from '../../src/league/saved';
+import { physicsLayer } from '../../src/league/sandbox/physics';
+import { deepMerge, type CustomRule, type DeepPartial, type GameConfig } from '../../engine/src';
 import { mine, standIn, TINY } from './sim_fixtures';
 
 const run = async (o: SimOptions, seasons = 1): Promise<{ saved: FranchiseState[]; result: Awaited<ReturnType<typeof simSeasons>['done']> }> => {
@@ -68,6 +70,61 @@ describe('the practice games in workers', () => {
     expect((run.value as { boot: unknown }).boot).toBe(played);
     expect(bootToPlay(from, null, LEARN.game)).toBeNull();
   });
+});
+
+/** TINY under a house rule and a physics change, its teams practicing each on a few snaps, a few a game. */
+const DRILL = { ...LEARN, traits: { ...LEARN.traits, enabled: true, firstSnaps: 24, snaps: 12, maxSnaps: 40, minPaid: 4, lookEvery: 12, snapsPerGame: 5 } };
+const PHYSICS = physicsLayer({ topSpeed: 1.5 });
+const pays = (id: 'moveBeat' | 'touchdown', n: number): CustomRule => ({ when: [id === 'moveBeat' ? { id, n: 3 } : { id }], then: { id: 'offensePoints', n } }) as CustomRule;
+const under = (rules: DeepPartial<GameConfig>): FranchiseState => { const f = mine(); return withLeague(f, { ...leagueFor(f), rules }); };
+
+describe('the teams\' practice in workers', () => {
+  const learn = async (state: FranchiseState, o: SimOptions) => {
+    const steps: SimProgress['learning'][] = [], saved: FranchiseState[] = [];
+    const r = simSeasons(state, 1, (p) => { steps.push(p.learning); }, async () => {}, { config: DRILL, onLearned: async (f) => { saved.push(f); r.stop(); }, ...o });
+    return { steps, saved, result: await r.done };
+  };
+  it.each([
+    ['a rule that pays often, and a physics change', deepMerge(PHYSICS as GameConfig, { customRules: { list: [pays('touchdown', 3)] } }) as DeepPartial<GameConfig>, ['traits', 'physicsTraits']],
+    ['a rule that all but never pays', { customRules: { list: [pays('moveBeat', 3)] } } as DeepPartial<GameConfig>, ['traits']],
+  ] as const)('%s: the same saved file as the main thread, bit for bit', async (_, rules, kept) => {
+    const log: SimRequest['type'][] = [];
+    const main = await learn(under(rules), { workers: 0 });
+    const pooled = await learn(under(rules), { workers: 3, pool: (n) => openPool(n, standIn(log)) });
+    expect(main.saved).toHaveLength(1);
+    for (const k of kept) expect(leagueOf(main.saved[0]!)![k]!.snaps).toBeGreaterThan(0);
+    expect(JSON.stringify(pooled.saved)).toBe(JSON.stringify(main.saved));
+    expect(pooled.steps).toEqual(main.steps);
+    expect(log.filter((t) => t === 'teamPractice').length).toBeGreaterThan(3);
+  }, 300_000);
+
+  it('and the whole season after it, whatever was dealt ahead and never asked for', async () => {
+    // A rule that all but never pays is given up on early: the games dealt ahead for it are still out then.
+    const rules = { customRules: { list: [pays('moveBeat', 3)] } } as DeepPartial<GameConfig>;
+    const season = async (o: SimOptions) => { const saved: FranchiseState[] = []; const r = await simSeasons(under(rules), 1, () => {}, async (f) => { saved.push(f); }, { config: DRILL, ...o }).done; return { r, saved: JSON.stringify(saved) }; };
+    const log: SimRequest['type'][] = [], warned = vi.spyOn(console, 'warn');
+    const main = await season({ workers: 0 }), pooled = await season({ workers: 4, pool: (n) => openPool(n, standIn(log)) });
+    expect(pooled).toEqual(main);
+    expect(main.r).toEqual({ seasons: 1, stopped: false });
+    // The workers played it to the end: no fallback to the main thread hid a context sent too soon.
+    expect(warned).not.toHaveBeenCalled();
+    warned.mockRestore();
+    expect(log).toContain('offseason');
+  }, 300_000);
+
+  it('a worker that fails mid-practice: learned again on the main thread, same file', async () => {
+    const state = under(PHYSICS), main = await learn(state, { workers: 0 });
+    const broken = await learn(state, { workers: 2, pool: (n) => openPool(n, standIn([], 4, 'teamPractice')) });
+    expect(JSON.stringify(broken.saved)).toBe(JSON.stringify(main.saved));
+  }, 300_000);
+
+  it('stop mid-practice: the run ends, nothing half-learned is kept', async () => {
+    const saved: FranchiseState[] = [], log: SimRequest['type'][] = [];
+    const r = simSeasons(under(PHYSICS), 1, (p) => { if (p.learning?.traits && p.learning.done > 0) r.stop(); }, async (f) => { saved.push(f); }, { config: DRILL, workers: 2, pool: (n) => openPool(n, standIn(log)), onLearned: async (f) => { saved.push(f); } });
+    expect(await r.done).toEqual({ seasons: 0, stopped: true });
+    expect(saved).toEqual([]);
+    expect(log).toContain('teamPractice');
+  }, 300_000);
 });
 
 describe('learning before a game you start yourself, in workers of its own', () => {

@@ -1,8 +1,12 @@
 /** House rules' "and" and "that caused" (src/league/sandbox/joins.ts) and the practice snaps (practice.ts). */
 import { describe, expect, it } from 'vitest';
-import { conditionSpec, type RuleCondition } from '../../engine/src';
+import { NEXT_ALL_ON, conditionSpec, type RuleCondition } from '../../engine/src';
 import { startFranchise } from '../../src/franchise';
 import { CAUSES, PRACTICE, SANDBOX_PRESETS, addPart, causeResult, closeRule, flipJoin, openRule, practiceChosen, practiceConfig, practiceCost, practiceSnapsOf, removePart, replacePart, resultsFor, tidySandbox, withSandbox } from '../../src/league/sandbox';
+import { newWorld, setRules } from '../../src/league';
+import { withSeasonStart } from '../../src/league/world';
+import { SMALL, smallFranchise } from './fixtures';
+import { quickLearn } from './quick_learn';
 import { DEFAULT_USAGE_CONFIG } from '../../src/league/usage/config';
 
 const hurdle: RuleCondition = { id: 'move', n: 3 }, broken: RuleCondition = { id: 'brokenTackle' }, caused: RuleCondition = { id: 'moveBeat', n: 3 };
@@ -76,6 +80,11 @@ describe('practice snaps', () => {
     const st = withSandbox(startFranchise(7, 'pre_draft'), { practiceSnaps: 300 });
     expect(practiceChosen(st)).toBe(300);
     expect(practiceChosen(startFranchise(7, 'pre_draft'))).toBe(PRACTICE.standard);
+  });
+  it('the choice reaches the season’s practice', { timeout: 120_000 }, () => {
+    const game = { ...SMALL.game, engine: { clock: { quarterSeconds: 120 }, ...NEXT_ALL_ON } }, { traits: _quick, ...cfg } = quickLearn({ ...SMALL, game } as typeof SMALL);
+    const w = setRules(newWorld(withSandbox(smallFranchise(11), { practiceSnaps: 100 }), { adaptive: true }), { customRules: { list: [{ when: [{ id: 'moveBeat', n: 0 }], then: { id: 'offensePoints', n: 1 } }] } });
+    expect(withSeasonStart(w, cfg).traits?.snaps).toBe(200);
   });
   it('fewer is less certain, by the square root', () => {
     const costs = PRACTICE.sizes.map(practiceCost);

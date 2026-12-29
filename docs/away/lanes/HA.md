@@ -11,6 +11,7 @@ Branch `ha-the_sentence`. Never merges: J picks one of HA, HB and HC.
 - Item 1 built, item 2 done, item 3 done. Not a pull request, so CI has not run on it: the type check, the build and the related tests pass here (named in the last commit). The full suite has not been run.
 - 01:20 PT order of 00:50: main had moved and this branch conflicted (teams now practice physics changes too). Main merged in. The choice of snaps is for house rules only; practice for a physics change keeps its 1,000.
 - 03:22 PT main merged in again (one clash, in the area notes). The test page is still the 01:25 build; this screen has not changed since.
+- 04:25 PT main merged in again (teams now practice in the background workers; the choice of snaps still reaches them, with a test that says so).
 
 ## Try it
 Private page (only J can open it): https://claude.ai/artifact/26hFEEqTg1oxiEg6SfHhFv

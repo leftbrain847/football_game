@@ -27,7 +27,7 @@ node dist/sims/time.js --which later --from std1.json
 | First under a house rule | 442 | 348 | 335 | 255 |
 | The season after the standard one | 356 | 300 | 332 | 277 |
 
-**In headless Chrome** with the app's own worker, plays store and saves, a standard first season: 333 s before, 257 s after, the same league. The page's own work in it: 28 s before, 7 s after (the practice games were on it).
+**In headless Chrome** with the app's own worker, plays store and saves, a standard first season: 333 s before, 257 s after, the same league. The page's own work in it: 28 s before, 7 s after (the practice games were on it). A first season under the house rule, with #582 in: 384 s before, 312 s after, the same league; the page's own work 63 s before, 8 s after.
 
 **At a phone's speed** (Chrome slowed 4x, 390 px wide, one thread; a season is not run whole this way, these are its parts): a game 4.1 to 4.2 s before, 3.4 s after; the 24 practice games 77 to 88 s before, 71 s after, and now in the workers.
 
