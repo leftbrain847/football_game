@@ -171,7 +171,7 @@ describe('new plays in league games', () => {
  * nobody is told anything and every book is the standard one. J's test (2026-12-28): two small leagues, looked at after
  * 5, 7 and 10 seasons; a meaningful change in what they call by any of those is a pass, so it stops at the first look
  * that shows one. Measured (8 teams, 2-minute quarters): receiver carries 0% of snaps in season 1 → 80% and 84% in
- * season 5. A league without the rule never holds one.
+ * season 5. A league without the rule holds none after two.
  */
 describe('a rule that pays for a new play gets it found', () => {
   /** What the test looks for. `change`: how much more of the calls, beside the league's own first season. */

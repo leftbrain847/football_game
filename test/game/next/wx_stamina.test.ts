@@ -197,8 +197,8 @@ describe('across real drives', () => {
   it('a long drive tires the hardest worker enough to slow him, and the hurry-up more', () => {
     const normal = mean(11, false), hurried = mean(11, true);
     expect(normal).toBeGreaterThan(cfg.next.wx.stamina.effects.from);
-    expect(hurried).toBeGreaterThan(normal);
-    expect(hurried).toBeLessThan(1);
+    expect(hurried).toBeGreaterThan(normal + 0.1);
+    expect(hurried).toBeLessThan(0.9);
   });
   it('switched off, nothing is tallied', () => {
     expect(drive(1, 11, true, false)).toBe(0);

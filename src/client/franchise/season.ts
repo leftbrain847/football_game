@@ -233,6 +233,8 @@ export function openSeason(o: SeasonScreenOptions): void {
 
   function draftRoom(year: number): void {
     if (busy()) { toast('The league is simming: wait for it to stop.', 'bad'); return; }
+    // House rules changed since the season's start: the teams practice them first, with the page alive, and it is saved.
+    if (learnFirst({ state: o.state, save: o.save, busy }, () => draftRoom(year))) return;
     render(page(null, [pageHeader({ kicker: `${year} offseason`, title: 'Opening the draft room', sub: 'Aging, retirements, expiring deals and the new rookie class.' }), skeleton(5, 'Opening the draft room')], 'fr'));
     // Let the page paint before the offseason up to the draft is worked out (a second or two on a phone).
     requestAnimationFrame(() => setTimeout(() => {

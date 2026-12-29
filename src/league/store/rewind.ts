@@ -272,9 +272,13 @@ export function usableCheckpoint(state: FranchiseState, world: LeagueWorld = yea
  * own (`LeagueSeason.ep` in the checkpoint). Cheap: reads only.
  */
 export function rulesToLearn(state: FranchiseState, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG): boolean {
-  const w = yearWorld(state), game = ruledOf(w, cfg).game;
   // The teams' practice under the house rules (../trait_practice.ts), the same way.
-  if (practiceDue(w)) return true;
+  return practiceDue(yearWorld(state)) || epToLearn(state, cfg);
+}
+
+/** Is the bootstrap sim itself due (not only the teams' practice)? */
+export function epToLearn(state: FranchiseState, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG): boolean {
+  const w = yearWorld(state), game = ruledOf(w, cfg).game;
   if (!epStartDue(w, game)) return false;
   const cp = usableCheckpoint(carryYear(state, w), w);
   return cp?.season.ep?.key !== epRulesKey(game.engine);

@@ -167,16 +167,21 @@ export const traitsOf = (w: Pick<LeagueWorld, 'traits' | 'rules'>): TraitState |
 export const practiceDue = (w: LeagueWorld): boolean =>
   !!w.adapt && DEFAULT_USAGE_CONFIG.enabled && DEFAULT_USAGE_CONFIG.traits.enabled && traitKey(w.rules) !== null && traitsOf(w)?.year !== w.franchise.clock.year;
 
+/** The most snaps of practice without a word to the page running it. */
+const PRACTICE_QUIET = 10;
+
 /** The world with its teams' practice under the house rules kept (`LeagueWorld.traits`): a step at a time, as `epStarting`. */
 export function* practicing(w: LeagueWorld, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG): Generator<EpLearning, LeagueWorld, void> {
   if (!practiceDue(w)) return w;
   const ruled = ruledOf(w, cfg), run = practicingTraits({ franchise: w.franchise, ruled, rules: w.rules, coaching: coachingOf(w, ruled.game), tendencies: w.tendencies, before: traitsOf(w) }, w.franchise.clock.year);
-  let told = 0;
+  let told = 0, quiet = 0;
   for (;;) {
     const r = run.next();
     if (r.done) return r.value ? { ...w, traits: r.value } : w;
     const pct = Math.floor(r.value * 100);
-    if (pct > told) { told = pct; yield { done: pct, games: 100, traits: true }; }
+    // Told when the share moves, and every few snaps when it does not (a rule that seldom pays practices past its
+    // share): a page that runs this stays alive, and its Stop works.
+    if (pct > told || ++quiet >= PRACTICE_QUIET) { told = pct; quiet = 0; yield { done: pct, games: 100, traits: true }; }
   }
 }
 

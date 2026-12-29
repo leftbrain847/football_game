@@ -23,7 +23,7 @@ A point of EPA a snap is worth 185 overall points at QB, 127 at RB, 300 elsewher
 - Jukes: elusiveness and agility at RB, and tackling at LB. Trucks: strength and weight at RB, strength and weight at LB and CB. Hurdles: jumping at RB, tackling at LB and CB.
 - Drafts, 3 points a play, against the same league with no rule: jukes, the backs who fit best about 8 picks earlier (four seasons); trucks, 8 earlier for the best and 8 later for the worst (five seasons), starting backs from 211 to 224 lb; hurdles, 2 earlier and 4 later (three seasons). At 1 point: trucks 3 picks, hurdles no clear change.
 - Sacks, deep catches and catches by a position are found slowly: no one trait matters much to them.
-- Cost here, two leagues at once: 2 to 3 minutes the first season under a rule, under a minute each after. Not timed on a phone.
+- Cost here, two leagues at once: 2 to 3 minutes the first season under a rule, under a minute each after. A rule that almost never pays runs to the cap every season, about 4 minutes. Not timed on a phone.
 
 ## Not covered
 Changes to the physics, or to the rulebook outside house rules: the same play cannot be scored with and without them, so they need another comparison.

@@ -11,7 +11,7 @@ import { DEFAULT_LEAGUE_SIM_CONFIG, type LeagueSimConfig } from '../../league/co
 import { DEFAULT_ONE_EP } from '../../league/adapt/ep_table';
 import type { EpLearning } from '../../league/ep_bootstrap';
 import { leagueFor, leagueOf, withLeague } from '../../league/saved';
-import { learningRules, rulesToLearn } from '../../league/store/rewind';
+import { epToLearn, learningRules, rulesToLearn } from '../../league/store/rewind';
 
 /** "Learning the new rules: 24 practice games", and how far it is once a game is done. */
 export function learnWords(l: EpLearning): string {
@@ -31,7 +31,7 @@ const nextTask = (): Promise<void> => new Promise((ok) => setTimeout(ok, 0));
 export async function learnRules(state: FranchiseState, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, onStep: (l: EpLearning) => void = () => {}, stopped: () => boolean = () => false): Promise<FranchiseState> {
   if (!rulesToLearn(state, cfg)) return state;
   const run = learningRules(state, cfg);
-  onStep({ done: 0, games: (cfg.game.oneEp ?? DEFAULT_ONE_EP).bootstrap.games });
+  onStep(epToLearn(state, cfg) ? { done: 0, games: (cfg.game.oneEp ?? DEFAULT_ONE_EP).bootstrap.games } : { done: 0, games: 100, traits: true });
   for (;;) {
     await nextTask();
     if (stopped()) return state;

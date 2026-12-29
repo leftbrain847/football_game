@@ -99,9 +99,10 @@ export class Drags {
   take(ids: readonly string[], ending: boolean): void {
     for (const id of ids) this.back.delete(id);
     this.drags = this.drags.filter((d) => {
-      if (ids.includes(d.holderId)) return false;
+      if (ids.includes(d.holderId)) { this.at.delete(d.carrierId); return false; }
       if (!ending || !ids.includes(d.carrierId)) return true;
       this.back.set(d.holderId, d.rel);
+        this.at.delete(d.carrierId);
       return false;
     });
   }
@@ -114,6 +115,7 @@ export class Drags {
       const up = view.phase === 'live' && view.ball.status === 'held' && view.ball.carrierId === d.carrierId;
       if (!up || Math.hypot(h.x - c.x, h.z - c.z) > N.dragLeashYds * yardM) {
         this.back.set(d.holderId, d.rel);
+        this.at.delete(d.carrierId);
         return false;
       }
       d.t += dtS;

@@ -118,6 +118,7 @@ describe('trucking', () => {
     // The same man in front of both, and the same back with no flick (J, 2026-12-28).
     expect(big.beat).toBeGreaterThan(small.beat);
     expect(small.beat).toBeGreaterThan(worst.beat);
+    expect(worst.beat).toBeLessThanOrEqual(0.25);
     expect(big.beat).toBeGreaterThan(noMove(BIG, 'CB', CORNER));
   });
 
