@@ -286,7 +286,8 @@ export interface UsageConfig {
   };
   /**
    * Practice after a rule change (src/league/trait_practice.ts, docs/decisions/trait_practice.md): what the league's
-   * house rules pay for, found by replaying practice snaps with every attribute moved, and read into every man's worth.
+   * house rules pay for and what its physics reward (docs/decisions/physics_practice.md), found by replaying practice
+   * snaps with every attribute moved, and read into every man's worth.
    */
   traits: {
     enabled: boolean;

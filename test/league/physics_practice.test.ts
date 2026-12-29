@@ -90,6 +90,17 @@ describe('practice after a physics change', () => {
     expect([t.by, t.whole]).toEqual([{}, {}]);
   });
 
+  it('finds what winning the high point by height rewards: a tall receiver; and nothing where every play changes and no attribute counts for more', { timeout: 900_000 }, () => {
+    const half = { firstSnaps: 500 }, t = practice(leagueWith(12, physicsLayer({ heightHighPoint: 3 })), half)!;
+    console.log('height', JSON.stringify(t.by), JSON.stringify(t.whole), t.snaps, t.paid);
+    expect(t.by.WR?.heightIn?.w).toBeGreaterThan(0);
+    // Everybody a thousandth faster: no play ends the same to the inch, and nobody is worth more for it.
+    const roles = Object.fromEntries(Object.entries(DEFAULT_GAME_CONFIG.disks.roles).map(([r, d]) => [r, { maxSpeed: d.maxSpeed * 1.001 }]));
+    const none = practice(leagueWith(12, { disks: { roles } } as DeepPartial<GameConfig>), half)!;
+    expect(none.paid).toBeGreaterThan(none.snaps / 2);
+    expect([none.by, none.whole]).toEqual([{}, {}]);
+  });
+
   it('a season\'s start practices house rules and physics each on its own, says which, and keeps both for the year', { timeout: 300_000 }, () => {
     const w = leagueWith(11, deepMerge(physicsLayer({ topSpeed: 1.5 }) as GameConfig, { customRules: { list: [HOUSE] } }) as DeepPartial<GameConfig>), cfg = quickLearn(CFG);
     const run = practicing(w, cfg), told: string[] = [];
