@@ -7,7 +7,7 @@
 - 01:09 PT #568 merged. `src/league/trait_practice.ts` is SP's now.
 - 01:38 PT the guide's 00:50 order done: under a hurdle rule, practice trusted jumping in 5 of 12 leagues in season 1, 10 in seasons 2 and 3, 11 in season 4, 10 in season 5 (`docs/decisions/trait_practice.md`). Lane queue finished; idle wake-ups.
 - 03:20 PT took the 01:48 order (speed, traction and weight changes teach nothing). Six leagues over three seasons running; trying a wider nudge, which costs no time.
-- 05:55 PT the 01:48 order done on `pp-loud_changes`: too few snaps for the noise, not a blind comparison. A wider nudge and twice the snaps: under low traction 5 of 6 leagues now learn quarterback accuracy in season 1 (0 of 6 before). Speed and weight change little about who is worth having. `trait_practice.ts` not touched: it is all settings.
+- 05:52 PT the 01:48 order done on `pp-loud_changes`: too few snaps for the noise, not a blind comparison. A wider nudge and twice the snaps: under low traction 5 of 6 leagues now learn quarterback accuracy in season 1 (0 of 6 before). Speed and weight change little about who is worth having. `trait_practice.ts` not touched: it is all settings.
 
 ## For the guide
 - House rules could take the wider nudge too: it cost physics practice no time. It would likely find jumping under a hurdle rule sooner (5 of 12 in season 1 now). Not tried; it changes what house-rule leagues learn, so it needs its own measurement.

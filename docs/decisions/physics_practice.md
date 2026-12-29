@@ -20,7 +20,7 @@ It is under the switch practice already had (`UsageConfig.traits.enabled`, on), 
 ## Changes that remake every play (2026-12-29)
 Top speed, traction and weight taught teams nothing in the first league tried. The guide asked for six leagues over three seasons, and the cause.
 
-**It was not the comparison. It was too few snaps for the noise.** When every play comes out different, the luck of four plays goes into each snap: about 3 EPA, against 0.6 for a change that touches few plays. At 1,000 snaps twice and the house rules' nudge, six leagues over three seasons (54 practices) trusted two things: quarterbacks all round under low traction in one league for one season, and speed at RB under high top speed in one. Read together, though, six leagues say plainly what each change rewards (below), so it was there to be found.
+**It was not the comparison. It was too few snaps for the noise.** When every play comes out different, the luck of four plays goes into each snap: about 3 EPA, against 0.6 for a change that touches few plays. At 1,000 snaps twice and the house rules' nudge, six leagues over three seasons (54 practices) trusted three things, each in one league for one season: quarterbacks all round and quickness at WR under low traction, and speed at RB under high top speed. Read together, though, six leagues say plainly what each change rewards (below), so it was there to be found.
 
 **What was tried**
 - *Moving one attribute at a time:* the noise fell by about half to two thirds, but each attribute needs its own replays. Worse.
