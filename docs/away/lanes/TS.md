@@ -3,7 +3,7 @@
 - 22:44 PT | armed: skill loaded, repo confirmed, orders read, branch prefix `ts-`
 - 22:52 PT | item 1: timings read per file from two green CI runs
 - 23:23 PT | two builders done: seven files play each identical game once (this PR)
-- 23:35 PT | items 2 and 3: the four files fit their old limits; the limits go back in a PR of their own, held for J
+- 23:29 PT | items 2 and 3: the four files fit their old limits; the limits go back in a PR of their own, held for J
 
 ## The 20 slowest test files (item 1)
 
@@ -15,7 +15,7 @@ CI seconds on `main` at 6855d862 and on the live page PR (#553), 12 runners. The
 | 2 | league/new_plays_found_b | 416, 386 | 10 | one league, up to 10 seasons; a standard one, 2 |
 | 3 | game/difficulty | 393, 298 | 2 | 1,200 snaps a level over four seed sets |
 | 4 | league/player_learning | 381, 389 | 12 | 166 full games; 48 were repeats |
-| 5 | league/trait_practice | 269, 379 | 9 | three house rules practiced at full size |
+| 5 | league/trait_practice * | 269, 379 | 9 | three house rules practiced at full size |
 | 6 | league/new_plays_found_a | 340, 324 | 10 | one league, up to 10 seasons |
 | 7 | game/league_game_late | 279, 228 | 2 | league games stepped side by side; 24 were repeats |
 | 8 | franchise/league_run | 279, 197 | 4 | practice games and rule practice at each start of a year; some starts were repeats |
