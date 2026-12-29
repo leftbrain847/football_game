@@ -91,7 +91,7 @@ import { baseBook, callInputs, carrierIdOf, compileProgram, motionsOf, withCarri
 import { applyLineChange, lineChangeViolations, presnapView, refuseLineChanges, type RefusedChange } from './adapt/legality/line_change';
 import { audiblesOf, DEFAULT_AUDIBLE_CONFIG, type Audible } from './adapt/audible';
 import { viewOfProgram } from './adapt/legality/view';
-import { callKeyOf, inventorOf, kickCheck, kickFlags, LogWriter, stateCheck, outcomeCode, PLAY_KINDS, PLAY_LOG, PROGRAM_ORIGINS, RETURN_IDS, SLOTS, type PlayColumn, type PlayKind, type Warehouse } from './playlog';
+import { callKeyOf, inventorOf, kickCheck, kickFlags, LogWriter, stateCheck, outcomeCode, PLAY_KINDS, PLAY_LOG, PROGRAM_ORIGINS, RETURN_IDS, RETURN_KIND, SLOTS, type PlayColumn, type PlayKind, type Warehouse } from './playlog';
 import { DEFAULT_EPA_CONFIG, epAt, epKey, rulePoints, situationOf, snapEpa, type EpModel } from './adapt/epa';
 import { DEFAULT_ONE_EP, epRulesKey, epTable, leagueEpaConfig, tableLayer, tableReader } from './adapt/ep_table';
 import { emptyUsage, mergeUsage, recordSnap, type SideUse, type UsageTape } from './usage/record';
@@ -1533,7 +1533,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
    * A kick that is run back, played (`next.ki`, engine/src/sim/next/ki_return.ts): the return is its own snap, the
    * receiving team's returner and blockers against the kicking team's cover men, all the engine's AI. `before`: the
    * series the kick was made from; `kicked`: the kick so far (no return yet). The snap is logged as a row of its own (a
-   * scrimmage-kind row whose play id is `LEAGUE_RETURN_ID`), under the sky and the tired men like any other, so it
+   * `return` row whose play id is `LEAGUE_RETURN_ID`), under the sky and the tired men like any other, so it
    * replays; its contacts roll for injuries. It is no scrimmage snap: not in the box, the tape, the calls or `snaps`.
    */
   const playReturn = (before: SeriesState, kicked: KickResult, spec: ReturnSpec, under: readonly DeepPartial<LayeredConfig>[] = []): { series: SeriesState; kick: KickResult } => {
@@ -1559,7 +1559,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
     const out = applyReturn(before, t.state, kicked, ucfg);
     const lost = t.state.result?.kind === 'fumbleLost', line = kicking![receiver][spec.kind];
     line[0]++; line[1] += Math.round(out.kick.returnYds); if (out.kick.returnTd) line[2]++; if (lost) line[3]++;
-    if (logW) logRow({ n, kind: 0, offense: receiver, raw, layerSeed: 0, playId: id, entry: null, dcall, famV: -1, extra: JSON.stringify(ls), onField: pR.onField, outcome: outcomeCode(out.kick.returnTd ? 'touchdown' : lost ? 'fumbleLost' : 'continue'), yards: out.kick.returnYds, epa: 0, play: t.state, events: t.events });
+    if (logW) logRow({ n, kind: RETURN_KIND, offense: receiver, raw, layerSeed: 0, playId: id, entry: null, dcall, famV: -1, extra: JSON.stringify(ls), onField: pR.onField, outcome: outcomeCode(out.kick.returnTd ? 'touchdown' : lost ? 'fumbleLost' : 'continue'), yards: out.kick.returnYds, epa: 0, play: t.state, events: t.events });
     return out;
   };
   /**

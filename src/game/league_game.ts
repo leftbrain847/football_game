@@ -22,7 +22,7 @@ import type { GameSky } from './next/wx_weather';
 import type { LineupPlayer, TeamLineup } from '../franchise';
 import type { PlayerId } from '../franchise/types';
 import type { GameResult, GameRun, GameView, PeekedStep, PreparedSnap, SnapOverride, StepResult, TimedInput } from '../league/match';
-import { COL, KICK_FLAGS, KICK_KIND, PLAY_KINDS, SLOTS, stateCheck, type Warehouse } from '../league/playlog';
+import { COL, isKickRow, returnIdOf, KICK_FLAGS, PLAY_KINDS, SLOTS, stateCheck, type Warehouse } from '../league/playlog';
 import { recomputeKick, replayPlay, snapOf } from '../league/replay';
 import type { TeamStaff } from '../league/adapt/staff';
 import { describePlay, tryChoices, YOU_PLAY, type ClockNote, type GameState, type NextPlay, type PlayRecord } from './session';
@@ -33,7 +33,7 @@ import { flipLayers } from './flip';
 export interface WatchedSnap {
   /** Its row in the play log. */
   row: number;
-  kind: 'scrimmage' | 'twoPoint';
+  kind: 'scrimmage' | 'twoPoint' | 'return';
   offense: Team;
   /** The engine play the row ran (a staff's program id, or an engine play id). */
   playId: string;
@@ -154,7 +154,7 @@ function recordsOf(wh: Warehouse, rows: readonly number[], ids: ReadonlyMap<numb
   const out: PlayRecord[] = [];
   for (const i of rows) {
     const r = wh.plays[i]!, kind = PLAY_KINDS[r[COL.kind]!]!, offense = turn(r[COL.offense] as Team, seat);
-    if (r[COL.kind]! >= KICK_KIND) {
+    if (isKickRow(r)) {
       const good = (r[COL.outcome]! & 1) === 1, yds = Math.round((r[COL.kickYds] ?? 0) / 100);
       const headline = kind === 'punt' ? 'Punt' : kind === 'fieldGoal' ? `Field goal ${good ? 'good' : 'no good'}` : kind === 'extraPoint' ? `Extra point ${good ? 'good' : 'no good'}` : 'Kickoff';
       out.push({ offense, playId: kind, outcome: 'continue', yards: 0, headline, detail: kind === 'punt' || kind === 'fieldGoal' ? `${yds} yards` : '', ...((r[COL.outcome]! & KICK_FLAGS.blocked) !== 0 ? { blocked: true as const } : {}) });
@@ -297,7 +297,7 @@ export class LeagueGame {
     });
     const prog = wh.programs[r[COL.program]!]!, offense = this.side(r[COL.offense] as Team);
     return {
-      row: i, kind: PLAY_KINDS[r[COL.kind]!] === 'twoPoint' ? 'twoPoint' : 'scrimmage', offense, playId: prog.kind === 'program' ? prog.program.id : prog.id,
+      row: i, kind: returnIdOf(wh, r) !== null ? 'return' : PLAY_KINDS[r[COL.kind]!] === 'twoPoint' ? 'twoPoint' : 'scrimmage', offense, playId: prog.kind === 'program' ? prog.program.id : prog.id,
       next: { offense, setup: s.setup, config: s.config, onField }, inputs: s.inputs, check: r[COL.check]!,
     };
   }
@@ -327,7 +327,7 @@ export class LeagueGame {
     // A new gap: your choices in the last one are spent; the hurry-up holds only while the clock runs.
     this.gap = {};
     if (!v.clock.running) this.hurryOn = false;
-    const snaps = step.rows.filter((i) => wh.plays[i]![COL.kind]! < KICK_KIND).map((i) => this.snapAt(wh, i));
+    const snaps = step.rows.filter((i) => !isKickRow(wh.plays[i]!)).map((i) => this.snapAt(wh, i));
     return { step, snaps, records };
   }
 
