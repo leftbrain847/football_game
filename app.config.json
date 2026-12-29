@@ -25,6 +25,10 @@
     "longFingerprint": {
       "enabled": true,
       "testFile": "test/league/fingerprint.test.ts"
+    },
+    "testShards": {
+      "enabled": true,
+      "count": 12
     }
   }
 }
