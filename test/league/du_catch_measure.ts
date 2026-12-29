@@ -5,9 +5,10 @@
  * draws under each variant. Beside it, what the passer thought of that throw as he let it go. Measures only; no pins.
  */
 import { applyPlay, catchPlan, duAiValues, leadQuality, startSeries, deepMerge, diskParams, step, throwOptions, withJumpPhysics, createPlay, type DeepPartial, type GameConfig, type LayeredConfig, type PlayerInput, type PlayState, type ResolvedConfig, type SimEvent } from '../../engine/src';
-import { DEFAULT_LEAGUE_SIM_CONFIG, isKickRow, playGame, snapOf, type GameSimConfig, type Warehouse } from '../../src/league';
+import { COL, DEFAULT_LEAGUE_SIM_CONFIG, isKickRow, newWorld, pendingJobs, PLAY_KINDS, playGame, playJob, snapOf, startYear, withResults, type GameSimConfig, type Warehouse } from '../../src/league';
 import { DEFAULT_NEXT_DU } from '../../engine/src/config/next/du';
 import { snapEpa } from '../../src/league/adapt/epa';
+import { generateFranchise } from '../../src/franchise';
 import { smallFranchise } from './fixtures';
 
 export type Variant = 'off' | 'stand' | 'on';
@@ -46,9 +47,9 @@ function defenseEpa(s: PlayState, cfg: ResolvedConfig): number {
 export function choicesOf(wh: Warehouse, seeds: number): Choice[] {
   const out: Choice[] = [];
   for (let i = 0; i < wh.plays.length; i++) {
-    if (isKickRow(wh.plays[i]!)) continue;
+    // Not a try: it has no next down to score a choice by.
+    if (isKickRow(wh.plays[i]!) || PLAY_KINDS[wh.plays[i]![COL.kind]!] === 'twoPoint') continue;
     const { config, setup, inputs } = snapOf(wh, i);
-    if (setup.tryPoints !== undefined) continue;
     const on = variantConfig(config, 'on');
     const byTick = new Map<number, PlayerInput[]>();
     for (const x of inputs) byTick.set(x.tick, [...(byTick.get(x.tick) ?? []), x.input]);
@@ -87,8 +88,9 @@ function variantConfig(c: ResolvedConfig, v: Variant): ResolvedConfig {
   // A film played with the switch on has its physics in the config already: back to the values they were laid under.
   const du = { ...c.next.du, flat: DEFAULT_NEXT_DU.flat, jump: DEFAULT_NEXT_DU.jump };
   if (v === 'off') return { ...c, next: { ...c.next, du: { ...du, ai: { ...du.ai, enabled: false } } } };
-  const never = { pick: 1e6, swat: 1e6 };
-  return withJumpPhysics({ ...c, next: { ...c.next, du: { ...du, ai: { ...du.ai, enabled: true, ...(v === 'stand' ? { beatenEpa: never } : {}) } } } } as unknown as LayeredConfig) as unknown as ResolvedConfig;
+  const on = withJumpPhysics({ ...c, next: { ...c.next, du: { ...du, ai: { ...du.ai, enabled: true } } } } as unknown as LayeredConfig) as unknown as ResolvedConfig;
+  // The physics laid in, then nobody asked: no engine-run man ever goes up.
+  return v === 'on' ? on : { ...on, next: { ...on.next, du: { ...on.next.du, ai: { ...on.next.du.ai, enabled: false } } } };
 }
 
 export function throwsOf(wh: Warehouse, game: number, seeds: number): Throw[] {
@@ -144,4 +146,21 @@ export function measure(games: number, seed: number, seeds: number, more: DeepPa
     choices.push(...choicesOf(r.log!, seeds));
   }
   return { throws, choices, points };
+}
+
+/** The first `games` games of a 32-team league's season, from the box scores: completions, interceptions, points a game. */
+export function leagueRates(games: number, seed: number, adaptive: boolean, more: DeepPartial<GameConfig> = {}): { games: number; complete: number; intercepted: number; points: number } {
+  let year = startYear(newWorld(generateFranchise(seed), { adaptive }), { ...DEFAULT_LEAGUE_SIM_CONFIG, game: gameOf(more) });
+  let n = 0, att = 0, done = 0, picked = 0, points = 0;
+  while (n < games) {
+    const week = pendingJobs(year);
+    if (!week.length) break;
+    const results = week.map((job) => playJob(year.context, job));
+    year = withResults(year, results);
+    for (const r of results) {
+      n++; points += r.score[0] + r.score[1];
+      for (const l of Object.values(r.box.lines)) { att += l.pa ?? 0; done += l.pc ?? 0; picked += l.pi ?? 0; }
+    }
+  }
+  return { games: n, complete: done / att, intercepted: picked / att, points: points / n };
 }
