@@ -34,7 +34,7 @@ import type { Position } from '../franchise/positions';
 import type { DraftPick } from '../franchise/draft';
 import { DEFAULT_TRADE_CONFIG, DEFAULT_TRADE_MODELS, type TradeModels } from '../franchise/trade';
 import type { DraftFeed, HeightPrefs, UsageAdvice } from './offseason';
-import { DEFAULT_USAGE_CONFIG, type UsageConfig } from './usage/config';
+import { DEFAULT_USAGE_CONFIG, physicsPractice, type UsageConfig } from './usage/config';
 import { heightKeyAt, learnUsage, pruneUsage, withUsageLog, type UsageMove, type UsageState } from './usage/learn';
 import { usageLine, usageModel, type UsageModel } from './usage/model';
 import { usageDepthCharts } from './usage/depth';
@@ -196,7 +196,7 @@ export function* practicing(w: LeagueWorld, cfg: LeagueSimConfig = DEFAULT_LEAGU
 }
 
 function* practicingOne(w: LeagueWorld, cfg: LeagueSimConfig, what: Practiced, dealt: boolean): Dealt<EpLearning, LeagueWorld> {
-  const physics = what === 'physics', ruled = ruledOf(w, cfg), run = practicingTraits({ franchise: w.franchise, ruled, rules: w.rules, ...(physics ? { plain: ruledOf({ rules: standardPhysics(w.rules) }, cfg).game.engine } : {}), coaching: coachingOf(w, ruled.game), tendencies: w.tendencies, before: physics ? physicsTraitsOf(w) : traitsOf(w) }, w.franchise.clock.year, { ...DEFAULT_USAGE_CONFIG.traits, ...cfg.traits }, what, dealt);
+  const physics = what === 'physics', settings = physics ? physicsPractice(cfg.traits) : { ...DEFAULT_USAGE_CONFIG.traits, ...cfg.traits }, ruled = ruledOf(w, cfg), run = practicingTraits({ franchise: w.franchise, ruled, rules: w.rules, ...(physics ? { plain: ruledOf({ rules: standardPhysics(w.rules) }, cfg).game.engine } : {}), coaching: coachingOf(w, ruled.game), tendencies: w.tendencies, before: physics ? physicsTraitsOf(w) : traitsOf(w) }, w.franchise.clock.year, settings, what, dealt);
   let told = 0, quiet = 0;
   let r = run.next();
   for (;; r = run.next()) {
