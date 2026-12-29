@@ -6008,6 +6008,8 @@ export function runGame(
     hooks['callKick'] = callKick;
     hooks['watch'] = startWatching;
     hooks['send'] = (input: PlayerInput) => pending.push(input);
+    // Whose energy bar is up, and how full.
+    hooks['energy'] = () => energy.shown;
     hooks['stick'] = () => ({ stick, pending: pending.slice() });
   }
   (window as unknown as { __game?: unknown }).__game = hooks;
