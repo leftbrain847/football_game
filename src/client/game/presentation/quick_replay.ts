@@ -9,6 +9,7 @@ import { el } from '../../ui';
 import { toWorld, moveShown, type FieldSize } from '../../../game';
 import { DEFAULT_QUICK_REPLAY, framesAt, glideTo, losCrossedAt, planReplay, replayAt, replayKey, replayShot, replaySide, replayWorthy, roomyAngle, type QuickReplayConfig, type ReplayCamera, type ReplayFacts, type ReplayPlan, type ReplayWhy } from '../../../game/presentation/quick_replay';
 import type { ReplayCaption } from '../../../game/presentation/replay_caption';
+import { barOpacity, energyAlong, NO_ENERGY, sinceSnapS, type EnergyShown, type KeepClear } from '../../../game/next/energy_bar';
 import { applyLosShift } from '../los_shift';
 import type { FieldCast, Overlay } from '../world';
 import './quick_replay.css';
@@ -20,6 +21,7 @@ export interface ReplayField {
   replayFrom(view: RenderView, cast?: FieldCast | null): Team | null;
   cast(): FieldCast | null;
   frame(prev: RenderView, curr: RenderView, alpha: number, dtS: number, o: Overlay): void;
+  drawEnergy(camera: any, energy: EnergyShown, w: number, h: number, controls?: readonly KeepClear[], opacity?: number): void;
 }
 export interface ReplayStage { camera: any; device: 'phone' | 'desktop'; render(dtS: number): void }
 
@@ -46,6 +48,8 @@ export class QuickReplay {
   private lastNow: number | null = null;
   private plan: ReplayPlan | null = null;
   private states: readonly PlayState[] = [];
+  /** The tired men's bars at each state. */
+  private energy: readonly EnergyShown[] = [];
   private config: ResolvedConfig | null = null;
   private views = new Map<number, RenderView>();
   private cast: FieldCast | null = null;
@@ -118,6 +122,7 @@ export class QuickReplay {
   private load(r: SavedReplay): void {
     this.plan = r.plan;
     this.states = r.states;
+    this.energy = energyAlong(r.states, r.config);
     this.config = r.config;
     this.caption = r.caption;
     this.cast = r.cast;
@@ -236,6 +241,7 @@ export class QuickReplay {
       camera: camera.position, lens: { fovDeg: camera.fov, device },
       move: moveShown(s, prev.timeMs + (curr.timeMs - prev.timeMs) * f.alpha), cue: null,
     });
+    this.host.field.drawEnergy(camera, this.energy[f.curr] ?? NO_ENERGY, w, h, [], barOpacity(sinceSnapS(s)));
     this.host.stage.render(dtS);
     return true;
   }
@@ -246,6 +252,7 @@ export class QuickReplay {
     this.phase = 'idle';
     this.plan = null;
     this.states = [];
+    this.energy = [];
     this.config = null;
     this.views.clear();
     this.cam = null;

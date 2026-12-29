@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { createPlay, DEFAULT_GAME_CONFIG, resolveConfig } from '../../engine/src';
-import { calledState, defenseDiagram, playDiagram, routeLines, runLine } from '../../src/client/game/diagram';
+import { calledState, defenseDiagram, playDiagram, routeLines, runArrow, runLine } from '../../src/client/game/diagram';
 import { RUN_LIBRARY } from '../../src/league/adapt/program';
+import { guidedRun } from '../../src/game/next/pb_screen';
 import { coverageLines } from '../../src/game';
 import { walk } from '../../src/client/teams/svg';
 
@@ -17,6 +18,16 @@ describe('play cards', () => {
       expect(walk(svg).filter((n) => n.tag === 'circle' || n.tag === 'rect').length).toBe(11);
       // No style attributes (the CSP forbids them).
       expect(walk(svg).every((n) => !('style' in n.attrs))).toBe(true);
+    }
+  });
+
+  it('every run has an arrow on the field, from its carrier through its hole; a plain pass has none', () => {
+    for (const p of cfg.plays.entries) {
+      const s = calledState(fresh, p.id, cfg), arrow = runArrow(s, cfg), run = guidedRun(s, cfg);
+      expect(arrow.length > 1, p.id).toBe(!!run);
+      if (!run) continue;
+      expect(s.disks.some((d) => d.side === 'offense' && d.pos.x === arrow[0]!.x && d.pos.y === arrow[0]!.y), p.id).toBe(true);
+      expect(arrow[arrow.length - 1]!.y, p.id).toBeGreaterThan(s.losY);
     }
   });
 

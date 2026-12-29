@@ -77,6 +77,18 @@ export function runLine(state: PlayState, config: ResolvedConfig): Vec[] {
   return [who.pos, ...def.backPath.map(at), hole, { x: hole.x, y: hole.y + 5 }];
 }
 
+/**
+ * Where the ball is meant to go on a run, for the arrow on the field before the snap (J, 2026-12-29): from the man who
+ * carries it, through the hole. The same line the play card draws: a receiver's carry takes his path, an option shows
+ * the run it may become. Empty on a pass with no run in it.
+ */
+export function runArrow(state: PlayState, config: ResolvedConfig): Vec[] {
+  const wide = wideLines(state, config);
+  if (wide.length) return wide[wide.length - 1]!.points;
+  const option = optionCallOf(state);
+  return runLine(option ? { ...state, call: { type: 'run', runId: option.runId, dir: option.dir } } : state, config);
+}
+
 /** The state a call lines up in (the engine's expansion of the play). */
 export const calledState = (fresh: PlayState, playId: string, config: ResolvedConfig, carrierId?: string): PlayState => applyPresnapInputs(fresh, [{ type: 'callPlay', playId, ...(carrierId !== undefined ? { carrierId } : {}) }], config).state;
 

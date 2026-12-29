@@ -27,6 +27,7 @@ import { FREE_CAM_WORDS, freeCamHands } from './free_cam';
 import { looksOf } from './looks';
 import './game.css';
 import './replay3d.css';
+import { barOpacity, energyAlong, sinceSnapS } from '../../game/next/energy_bar';
 import { drawHas } from '../../game/next/drawing';
 import { loadNext } from './next/panel';
 import { carrierZoom, zoomShot, zoomStep } from '../../game/next/bz_draw';
@@ -154,6 +155,7 @@ export function openReplay3d(reel: ReplayReel, o: Replay3dOptions): () => void {
   const routePoints = lined.call.type === 'pass' ? routeLines(lined, reel.config, 3).flatMap((r) => r.points) : [];
   const snapMs = reel.snap < reel.states.length ? reel.views[reel.snap]!.timeMs : null;
 
+  const energy = energyAlong(reel.states, reel.config);
   let clock = reelClock(cfg);
   let followId: string | null = null, stopAt: number | null = null, realIn = false;
   let stopped = false;
@@ -339,6 +341,8 @@ export function openReplay3d(reel: ReplayReel, o: Replay3dOptions): () => void {
     // The close-up keeps the face centred, and so does a view the player has turned (it orbits its look point).
     applyLosShift(venue.camera, CAM_ADJUST_DEFAULT.losPct, free.moved ? 0 : 1 - k);
     venue.camera.lookAt(drawn.look.x, drawn.look.y, drawn.look.z);
+    // A saved video and the title screen's TV show the play as a broadcast does: no bars.
+    if (!bare) field.drawEnergy(venue.camera, energy[at.curr]!, w, h, [], barOpacity(sinceSnapS(reel.states[at.curr]!)));
     venue.focusShadows(field.spread());
     venue.render(simDt);
     if (o.record && !waiting && !recorded) {

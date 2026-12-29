@@ -157,6 +157,12 @@ function costOf(config: ResolvedConfig): number {
   return W.costPerYd * (sky?.on && sky.sky === 'heat' ? 1 + W.heat * sky.strength : 1);
 }
 
+/** A man's energy partway through a snap: what he came into it with (`tired`, 0 when fresh), less `work` so far. What `settle` will take. */
+export function energyDuring(config: ResolvedConfig, slot: string, work: number): number {
+  const S = config.next.wx.stamina;
+  return Math.max(0, 1 - (S.tired[slot] ?? 0) - Math.min(work, S.work.maxPerSnap) * costOf(config));
+}
+
 /** The whistle: the gap before this snap is given back to everyone, then this snap's work comes off the men who did it. */
 export function settle(pool: StaminaPool, tally: WorkTally, snap: StaminaSnap, game: StaminaGame): void {
   if (pool.mark && newGameSince(pool.mark, game)) {
