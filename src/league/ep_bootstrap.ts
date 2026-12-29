@@ -25,8 +25,8 @@ export function bootstrapEp(state: FranchiseState, game: GameSimConfig, seed: nu
 }
 
 /** How far a bootstrap sim is: `done` of its `games` played. */
-/** `traits`: the teams' practice under the house rules (./trait_practice.ts), `done` of `games` (100) its share. */
-export interface EpLearning { done: number; games: number; traits?: true }
+/** `traits`: the teams' practice (./trait_practice.ts) under the house rules or the changed physics, `done` of `games` (100) its share. */
+export interface EpLearning { done: number; games: number; traits?: 'rules' | 'physics' }
 
 /** `bootstrapEp` a game at a time: each `next()` plays one game and yields how far it is (a screen stays alive between). */
 export function* bootstrapping(state: FranchiseState, game: GameSimConfig, seed: number, games: number): Generator<EpLearning, EpModel, void> {

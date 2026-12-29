@@ -11,11 +11,11 @@ import { DEFAULT_LEAGUE_SIM_CONFIG, type LeagueSimConfig } from '../../league/co
 import { DEFAULT_ONE_EP } from '../../league/adapt/ep_table';
 import type { EpLearning } from '../../league/ep_bootstrap';
 import { leagueFor, leagueOf, withLeague } from '../../league/saved';
-import { epToLearn, learningRules, rulesToLearn } from '../../league/store/rewind';
+import { learningRules, learnsFirst, rulesToLearn } from '../../league/store/rewind';
 
 /** "Learning the new rules: 24 practice games", and how far it is once a game is done. */
 export function learnWords(l: EpLearning): string {
-  if (l.traits) return `Teams are practicing your house rules: ${l.done}%`;
+  if (l.traits) return `Teams are practicing your ${l.traits === 'physics' ? 'physics changes' : 'house rules'}: ${l.done}%`;
   const games = `${l.games} practice game${l.games === 1 ? '' : 's'}`;
   return l.done > 0 ? `Learning the new rules: ${games} (${l.done} of ${l.games} played)` : `Learning the new rules: ${games}`;
 }
@@ -30,8 +30,8 @@ const nextTask = (): Promise<void> => new Promise((ok) => setTimeout(ok, 0));
  */
 export async function learnRules(state: FranchiseState, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, onStep: (l: EpLearning) => void = () => {}, stopped: () => boolean = () => false): Promise<FranchiseState> {
   if (!rulesToLearn(state, cfg)) return state;
-  const run = learningRules(state, cfg);
-  onStep(epToLearn(state, cfg) ? { done: 0, games: (cfg.game.oneEp ?? DEFAULT_ONE_EP).bootstrap.games } : { done: 0, games: 100, traits: true });
+  const run = learningRules(state, cfg), first = learnsFirst(state, cfg);
+  onStep(first ? { done: 0, games: 100, traits: first } : { done: 0, games: (cfg.game.oneEp ?? DEFAULT_ONE_EP).bootstrap.games });
   for (;;) {
     await nextTask();
     if (stopped()) return state;
@@ -43,6 +43,6 @@ export async function learnRules(state: FranchiseState, cfg: LeagueSimConfig = D
 
 /** `state` with the start `learned` carries (the file may have changed while the practice games ran: its changes stay). */
 export function withLearned(state: FranchiseState, learned: FranchiseState): FranchiseState {
-  const from = leagueOf(learned), ep = from?.ep, traits = from?.traits;
-  return ep || traits ? withLeague(state, { ...leagueFor(state), ...(ep ? { ep } : {}), ...(traits ? { traits } : {}) }) : state;
+  const from = leagueOf(learned), ep = from?.ep, traits = from?.traits, physicsTraits = from?.physicsTraits;
+  return ep || traits || physicsTraits ? withLeague(state, { ...leagueFor(state), ...(ep ? { ep } : {}), ...(traits ? { traits } : {}), ...(physicsTraits ? { physicsTraits } : {}) }) : state;
 }

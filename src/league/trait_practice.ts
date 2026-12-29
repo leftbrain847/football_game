@@ -13,9 +13,13 @@
  * Nothing says what to look for. A trait is trusted only when two separate runs of practice both show it, the same way,
  * and the two together stand well clear of their noise. No rule is named here and no trait is.
  *
- * What it does not see: a change to the physics or the rulebook that is not a house rule (nothing to subtract).
+ * A change to the physics is practiced the same way (docs/decisions/physics_practice.md), with another subtraction: it
+ * alters the play itself, so the same nudged snap is played twice from one seed, under the league's physics and under the
+ * standard ones, and the difference in what the two plays were worth is what the change did. House rules are out of both.
+ *
+ * What it does not see: a change to the rulebook that is neither (the downs, the clock, the size of the field).
  */
-import { applyPlay, runPlay, type Body, type DeepPartial, type GameConfig, type PlaySetup, type Ratings, type SimEvent } from '../../engine/src';
+import { applyPlay, runPlay, type Body, type DeepPartial, type GameConfig, type PlaySetup, type Ratings, type ResolvedConfig, type SimEvent } from '../../engine/src';
 import { ratingMapOf } from '../franchise/bridge';
 import { POSITION_SPECS, type Position } from '../franchise/positions';
 import { deriveSeed } from '../franchise/seeds';
@@ -25,6 +29,7 @@ import type { Tendencies } from '../../engine/src';
 import { DEFAULT_EPA_CONFIG, rulePoints, snapEpa, type EpModel } from './adapt/epa';
 import type { LeagueSimConfig } from './config';
 import type { PreparedSnap } from './match';
+import { physicsKey, unbender } from './physics_change';
 import { gameFranchise, newSeason, startJob, withFilm, type Coaching, type GameContext } from './season';
 import { ATTRIBUTE_KEYS, featuresOf, isBodyKey, type AttributeKey } from './usage/attributes';
 import { DEFAULT_USAGE_CONFIG, type UsageConfig } from './usage/config';
@@ -60,19 +65,40 @@ interface Run {
   hit: [snaps: number, replays: number, paid: number]; miss: [snaps: number, replays: number, paid: number];
 }
 
-/** What the house rules did to one finished replay, in points of EPA to the offense; 0 where they did nothing. */
-function ruledWorth(snap: PreparedSnap, series: Series, setup: PlaySetup, ep: EpModel): number {
-  const pc = snap.config, events: SimEvent[] = [];
+/** What the league's change did to one replay of a snap as `setup` lines it up, in points of EPA to the offense; 0 where it did nothing. */
+type Worth = (snap: PreparedSnap, series: Series, setup: PlaySetup) => number;
+
+type Ruled = ReturnType<typeof applyPlay>;
+const outcomeOf = (x: Ruled): string => x.last?.outcome ?? 'continue';
+const valueOf = (snap: PreparedSnap, series: Series, x: Ruled, ep: EpModel): number =>
+  snapEpa(ep, series.drive, outcomeOf(x), { down: x.drive.down, distance: x.drive.distance, yardsToGoal: x.drive.yardsToGoal, sameOffense: x.drive.offense === snap.offense });
+/** The snap played out under `pc`: how it ended, and the same end ruled with no house rules. */
+function playedOut(snap: PreparedSnap, series: Series, setup: PlaySetup, pc: ResolvedConfig): { ruled: () => Ruled; plain: () => Ruled } {
+  const events: SimEvent[] = [];
   const r = runPlay({ config: pc, setup, inputs: [...snap.inputs], inputsAt: (s) => { events.push(...s.events); return []; }, log: false });
   events.push(...r.state.events);
-  const ruled = applyPlay(series, r.state, pc, events), plain = applyPlay(series, r.state, { ...pc, customRules: { ...pc.customRules, list: [] } }, events);
-  const outcome = (x: typeof ruled): string => x.last?.outcome ?? 'continue';
-  const value = (x: typeof ruled): number => snapEpa(ep, series.drive, outcome(x), { down: x.drive.down, distance: x.drive.distance, yardsToGoal: x.drive.yardsToGoal, sameOffense: x.drive.offense === snap.offense });
-  return value(ruled) - value(plain) + rulePoints(series.score, { score: ruled.score, outcome: outcome(ruled) }, { score: plain.score, outcome: outcome(plain) }, snap.offense, DEFAULT_EPA_CONFIG);
+  return { ruled: () => applyPlay(series, r.state, pc, events), plain: () => applyPlay(series, r.state, { ...pc, customRules: { ...pc.customRules, list: [] } }, events) };
+}
+
+/** House rules: one finished play, valued as they ruled it, less the same play valued without them. */
+const houseWorth = (ep: EpModel): Worth => (snap, series, setup) => {
+  const x = playedOut(snap, series, setup, snap.config), ruled = x.ruled(), plain = x.plain();
+  return valueOf(snap, series, ruled, ep) - valueOf(snap, series, plain, ep) + rulePoints(series.score, { score: ruled.score, outcome: outcomeOf(ruled) }, { score: plain.score, outcome: outcomeOf(plain) }, snap.offense, DEFAULT_EPA_CONFIG);
+};
+
+/** Physics: the snap played under the league's, less the same snap from the same seed under the standard ones; no house rules in either. */
+function physicsWorth(ep: EpModel, unbend: (pc: ResolvedConfig) => ResolvedConfig): Worth {
+  // A snap's settings are worked out once, for all its replays.
+  let last: [ResolvedConfig, ResolvedConfig] | null = null;
+  return (snap, series, setup) => {
+    if (last?.[0] !== snap.config) last = [snap.config, unbend(snap.config)];
+    const at = (pc: ResolvedConfig): number => valueOf(snap, series, playedOut(snap, series, setup, pc).plain(), ep);
+    return at(snap.config) - at(last![1]);
+  };
 }
 
 /** One snap replayed as a pair, added to `run`. */
-function pair(run: Run, snap: PreparedSnap, series: Series, seed: number, ep: EpModel, map: { scale: number; min: number; max: number }, cfg: Config, weight: number): number {
+function pair(run: Run, snap: PreparedSnap, series: Series, seed: number, worth: Worth, map: { scale: number; min: number; max: number }, cfg: Config, weight: number): number {
   const rnd = seeded(seed), units = new Map<string, { pos: Position; sign: number; coins: number[]; d: number[] }>();
   const sides = [1, -1].map(() => ({ ratings: {} as Record<string, Ratings>, bodies: { ...snap.setup.bodies } as Record<string, Body> }));
   for (const spot of Object.keys(snap.onField).sort()) {
@@ -94,7 +120,7 @@ function pair(run: Run, snap: PreparedSnap, series: Series, seed: number, ep: Ep
     }
     sides.forEach((s, j) => { s.ratings[spot] = men[j]!.r; if (men[j]!.b) s.bodies[spot] = men[j]!.b!; });
   }
-  const [a, b] = sides.map((s) => ruledWorth(snap, series, { ...snap.setup, ...s }, ep)) as [number, number];
+  const [a, b] = sides.map((s) => worth(snap, series, { ...snap.setup, ...s })) as [number, number];
   const paid = (a ? 1 : 0) + (b ? 1 : 0);
   run.paid += paid;
   for (const u of units.values()) {
@@ -111,11 +137,16 @@ export interface TraitInput {
   ruled: LeagueSimConfig;
   /** The rulebook alone (`LeagueWorld.rules`). */
   rules: DeepPartial<GameConfig>;
+  /** The engine settings of `ruled` had the league changed no physics (`standardPhysics`): what its physics are practiced against. */
+  plain?: DeepPartial<GameConfig> | undefined;
   coaching?: Coaching | undefined;
   tendencies?: Record<PlayerId, Tendencies> | undefined;
   /** The season before's practice: added to where it was under the same rules. */
   before?: TraitState | undefined;
 }
+
+/** What a practice is about: the league's house rules, or the physics it changed. */
+export type Practiced = 'rules' | 'physics';
 
 const emptyRun = (): Run => ({ cells: new Map(), snaps: 0, paid: 0, kinds: {}, hit: [0, 0, 0], miss: [0, 0, 0], paying: 0 });
 
@@ -127,14 +158,15 @@ const emptyRun = (): Run => ({ cells: new Map(), snaps: 0, paid: 0, kinds: {}, h
 export const paysTooSeldom = (r: { snaps: number; paying: number; paid: number }, cfg: Pick<Config, 'maxSnaps' | 'minPaid'>): boolean =>
   ((r.paying + 2 * Math.sqrt(r.paying + 1) + 1) * (r.paying ? r.paid / r.paying : 3) * cfg.maxSnaps) / r.snaps < cfg.minPaid;
 
-/** Practice the league's house rules for `year`, a snap at a time (yields the share done); undefined with none. Seeded: the same league and rules give the same answer. */
-export function* practicingTraits(input: TraitInput, year: number, cfg: Config = DEFAULT_USAGE_CONFIG.traits): Generator<number, TraitState | undefined, void> {
-  const key = traitKey(input.rules);
+/** Practice the league's house rules (or, `what`, its physics) for `year`, a snap at a time (yields the share done); undefined with none. Seeded: the same league and rules give the same answer. */
+export function* practicingTraits(input: TraitInput, year: number, cfg: Config = DEFAULT_USAGE_CONFIG.traits, what: Practiced = 'rules'): Generator<number, TraitState | undefined, void> {
+  const key = what === 'rules' ? traitKey(input.rules) : physicsKey(input.rules);
   if (!key || !cfg.enabled) return undefined;
   const { franchise, ruled } = input, ids = franchise.league.teams.map((t) => t.id);
   if (ids.length < 2) return undefined;
   const ctx: GameContext = withFilm({ franchise: gameFranchise(franchise), game: ruled.game, ...(input.coaching ? { coaching: input.coaching } : {}), learnBase: input.tendencies ?? {} }, newSeason(franchise, ruled));
   const m = ratingMapOf(franchise), map = { scale: m.scale, min: m.min ?? 0, max: m.max }, ep = input.coaching?.ep ?? {};
+  const worth = what === 'rules' ? houseWorth(ep) : physicsWorth(ep, unbender(ruled.game.engine ?? {}, input.plain ?? {}));
   const runs: Run[] = [], snaps = input.before?.key === key && input.before.sums ? cfg.snaps : cfg.firstSnaps;
   for (let half = 0; half < 2; half++) {
     const run = emptyRun(), seedOf = (...x: (string | number)[]): number => deriveSeed(franchise.seed, 'traits', key, year, half, ...x);
@@ -156,10 +188,10 @@ export function* practicingTraits(input: TraitInput, year: number, cfg: Config =
           run.kinds[def] = (run.kinds[def] ?? 0) + 1;
           // A snap the rules ruled on (the series after it says so) is replayed more than the rest; its replays together
           // count as one snap, so what is found is worth what it is worth over all of football, not only where the rule fires.
-          const hit = (next?.series.last?.houseRule ?? -1) >= 0, line = hit ? run.hit : run.miss, draws = hit ? cfg.hitDraws : 1;
+          const hit = what === 'rules' && (next?.series.last?.houseRule ?? -1) >= 0, line = hit ? run.hit : run.miss, draws = hit ? cfg.hitDraws : 1;
           line[0]++;
           const paidBefore = run.paid;
-          for (let r = 0; r < draws; r++) { line[1] += 2; line[2] += pair(run, snap.snap, snap.series, seedOf('pair', g, snap.n, r), ep, map, cfg, 1 / draws); }
+          for (let r = 0; r < draws; r++) { line[1] += 2; line[2] += pair(run, snap.snap, snap.series, seedOf('pair', g, snap.n, r), worth, map, cfg, 1 / draws); }
           if (run.paid > paidBefore) run.paying++;
           yield (half + Math.min(1, run.snaps / snaps)) / 2;
         }
@@ -203,7 +235,7 @@ function found([a, b]: [Run, Run], franchise: FranchiseState, key: string, year:
   return { version: 1, key, year, snaps: a.snaps + b.snaps, kinds, paid: a.paid + b.paid, by, whole, ...(b.snaps ? { sums: [a, b].map((r) => Object.fromEntries([...r.cells].map(([p, c]) => [p, c.flatMap((x) => x.map((v) => Math.round(v * 100) / 100))]))) as NonNullable<TraitState['sums']> } : {}) };
 }
 
-export function practiceTraits(input: TraitInput, year: number, cfg: Config = DEFAULT_USAGE_CONFIG.traits): TraitState | undefined {
-  const run = practicingTraits(input, year, cfg);
+export function practiceTraits(input: TraitInput, year: number, cfg: Config = DEFAULT_USAGE_CONFIG.traits, what: Practiced = 'rules'): TraitState | undefined {
+  const run = practicingTraits(input, year, cfg, what);
   for (;;) { const r = run.next(); if (r.done) return r.value; }
 }
