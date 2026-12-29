@@ -7,7 +7,7 @@
  */
 import { describe, expect, it, vi } from 'vitest';
 import type { Team } from '../../engine/src';
-import { COL, isKickRow, kickCheck, PLAY_KINDS, playJob, recomputeKick, replayPlay, startJob, stateCheck, type GameRun, type Warehouse } from '../../src/league';
+import { COL, isKickRow, kickCheck, PLAY_KINDS, playJob, recomputeKick, replayPlay, startJob, stateCheck, type GameResult, type GameRun, type Warehouse } from '../../src/league';
 import { isRefused, LeagueGame } from '../../src/game/league_game';
 import { leagueJobs } from '../league/ingame_measure';
 import { checksGame } from '../league/checks_measure';
@@ -21,6 +21,19 @@ describe('a league game on the screen with the end of a half and the checks on',
   const { ctx, jobs } = leagueJobs(true, 3);
   const game = checksGame(true, true, 300);
   const start = (i: number): GameRun => startJob({ ...ctx, game, log: true }, jobs[i]!);
+  // Each is played once for the whole file and only read: the simmed game of a job, and the game stepped in a seat's name
+  // (the first test builds those as it checks them; the run-share count below reads them again).
+  const sims = new Map<number, GameResult>(), named = new Map<string, GameResult>();
+  const simOf = (i: number): GameResult => sims.get(i) ?? sims.set(i, playJob({ ...ctx, game, log: true }, jobs[i]!)).get(i)!;
+  function inName(i: number, seat: Team): GameResult {
+    let r = named.get(`${i} ${seat}`);
+    if (!r) {
+      const own = start(i);
+      while (!own.step({ team: seat }).done);
+      named.set(`${i} ${seat}`, (r = own.finish()));
+    }
+    return r;
+  }
 
   it('lined up in your name, the step shown is the step taken (kicks and timeouts), and it is your own: no early field goal, no forced go, no drill timeout you did not call', () => {
     let yours = 0, kicks = 0, theirEarly = 0;
@@ -49,7 +62,9 @@ describe('a league game on the screen with the end of a half and the checks on',
           } else if (shown.kind === 'kick' && shown.call === 'fieldGoal' && shown.series.drive.down < downs) theirEarly++;
           if (taken.step.done) break;
         }
-        expect(JSON.stringify(lg.run.finish())).toBe(JSON.stringify(own.finish()));
+        const mine = own.finish();
+        expect(JSON.stringify(lg.run.finish())).toBe(JSON.stringify(mine));
+        named.set(`${i} ${seat}`, mine);
         // Nothing of the clock's or the line's was done for the seat.
         expect(lg.view().clockPicks![seat]).toBe(0);
         expect(lg.view().checks![seat]).toEqual([0, 0]);
@@ -84,7 +99,7 @@ describe('a league game on the screen with the end of a half and the checks on',
   it('watched from your seat, your side is your staff\'s: every step shown and taken is the simmed game\'s, bit for bit, so your team gets the clock\'s field goal, its plays and the check at the line as the other team does', () => {
     let early = 0, picks = 0, looked = 0, lateRuns = 0, lateSnaps = 0;
     for (let i = 0; i < jobs.length; i++) {
-      const sim = playJob({ ...ctx, game, log: true }, jobs[i]!);
+      const sim = simOf(i);
       for (const seat of [0, 1] as Team[]) {
         const lg = new LeagueGame(start(i), ['YOU', 'THM'], seat), plain = start(i);
         const downs = lg.view().config.sport.series.downsPerSeries;
@@ -125,9 +140,7 @@ describe('a league game on the screen with the end of a half and the checks on',
   function nameRunShare(): number {
     let runs = 0, snaps = 0;
     for (let i = 0; i < jobs.length; i++) for (const seat of [0, 1] as Team[]) {
-      const own = start(i);
-      while (!own.step({ team: seat }).done);
-      const wh = own.finish().log!;
+      const wh = inName(i, seat).log!;
       wh.plays.forEach((row, k) => {
         if (isKickRow(row) || PLAY_KINDS[row[COL.kind]!] !== 'scrimmage' || row[COL.offense] !== seat || row[COL.quarter] !== 4 || row[COL.clock]! / 10 > 240 || row[COL.scoreOff]! <= row[COL.scoreDef]!) return;
         snaps++;
@@ -143,7 +156,7 @@ describe('a league game on the screen with the end of a half and the checks on',
       const lg = new LeagueGame(start(0), ['YOU', 'THM'], seat);
       for (let n = 0; n < 400 && !lg.done; n++) lg.sim();
       expect(lg.done).toBe(true);
-      expect(JSON.stringify(lg.finish())).toBe(JSON.stringify(playJob({ ...ctx, game, log: true }, jobs[0]!)));
+      expect(JSON.stringify(lg.finish())).toBe(JSON.stringify(simOf(0)));
     }
   });
 
