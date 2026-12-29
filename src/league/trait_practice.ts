@@ -23,7 +23,7 @@ import { applyPlay, runPlay, type Body, type DeepPartial, type GameConfig, type 
 import { ratingMapOf } from '../franchise/bridge';
 import { POSITION_SPECS, type Position } from '../franchise/positions';
 import { deriveSeed } from '../franchise/seeds';
-import type { FranchiseState, PlayerId } from '../franchise/types';
+import type { FranchiseState, PlayerId, TeamId } from '../franchise/types';
 import { seeded } from '../teams';
 import type { Tendencies } from '../../engine/src';
 import { DEFAULT_EPA_CONFIG, rulePoints, snapEpa, type EpModel } from './adapt/epa';
@@ -100,8 +100,10 @@ function physicsWorth(ep: EpModel, unbend: (pc: ResolvedConfig) => ResolvedConfi
   };
 }
 
-/** One snap replayed as a pair, added to `run`. */
-function pair(run: Run, snap: PreparedSnap, series: Series, seed: number, worth: Worth, map: { scale: number; min: number; max: number }, cfg: Config, weight: number): number {
+/** One snap replayed as a pair: how far each unit's attributes were moved, and what the change did to each replay. Null with a play that never ended: it says nothing. */
+interface Pair { a: number; b: number; units: { pos: Position; sign: number; d: number[] }[] }
+
+function replayPair(snap: PreparedSnap, series: Series, seed: number, worth: Worth, map: PracticeJob['map'], cfg: Pick<Config, 'step'>): Pair | null {
   const rnd = seeded(seed), units = new Map<string, { pos: Position; sign: number; coins: number[]; d: number[] }>();
   const sides = [1, -1].map(() => ({ ratings: {} as Record<string, Ratings>, bodies: { ...snap.setup.bodies } as Record<string, Body> }));
   for (const spot of Object.keys(snap.onField).sort()) {
@@ -124,11 +126,15 @@ function pair(run: Run, snap: PreparedSnap, series: Series, seed: number, worth:
     sides.forEach((s, j) => { s.ratings[spot] = men[j]!.r; if (men[j]!.b) s.bodies[spot] = men[j]!.b!; });
   }
   const [a, b] = sides.map((s) => worth(snap, series, { ...snap.setup, ...s }));
-  // A pair with a play that never ended says nothing.
-  if (a === null || a === undefined || b === null || b === undefined) return 0;
+  if (a === null || a === undefined || b === null || b === undefined) return null;
+  return { a, b, units: [...units.values()].map(({ pos, sign, d }) => ({ pos, sign, d })) };
+}
+
+/** A pair added to `run`; how many of its two replays paid. */
+function addPair(run: Run, { a, b, units }: Pair, weight: number): number {
   const paid = (a ? 1 : 0) + (b ? 1 : 0);
   run.paid += paid;
-  for (const u of units.values()) {
+  for (const u of units) {
     const c = cellsOf(run, u.pos), v = u.sign * (a - b);
     [...u.d, u.d.reduce((s, d, k) => s + d * sharesOf(u.pos)[k]!, 0)].forEach((d, k) => { const x = c[k]!; x[0] += weight * d * d; x[1] += weight * d * v; x[2] += (weight * d * v) ** 2; });
   }
@@ -153,6 +159,51 @@ export interface TraitInput {
 /** What a practice is about: the league's house rules, or the physics it changed. */
 export type Practiced = 'rules' | 'physics';
 
+/**
+ * One practice game, as plain data (a worker can be sent it, with the practice's `GameContext`). The games of a practice
+ * do not depend on each other: only how many of their snaps count does (`practicingTraits` adds them up in order).
+ */
+export interface PracticeJob {
+  what: Practiced;
+  home: TeamId; away: TeamId;
+  /** What every seed of the practice starts from (`practiceSeed`), and the game's place in its run. */
+  seed: number; key: string; year: number; half: number; g: number;
+  map: { scale: number; min: number; max: number };
+  plain?: DeepPartial<GameConfig>;
+  cfg: Pick<Config, 'step' | 'hitDraws' | 'snapsPerGame'>;
+}
+/** One of its snaps, replayed: the kind of play, whether the rules ruled on it as called, and its pairs. */
+export interface PracticeSnap { kind: string; hit: boolean; pairs: (Pair | null)[] }
+
+const practiceSeed = (j: Pick<PracticeJob, 'seed' | 'key' | 'year' | 'half'>, ...x: (string | number)[]): number => deriveSeed(j.seed, 'traits', j.key, j.year, j.half, ...x);
+
+/** A practice game's snaps, one at a time, each played and replayed as it is asked for. */
+export function* practiceGame(ctx: GameContext, job: PracticeJob): Generator<PracticeSnap, void, void> {
+  const { cfg, g, what } = job, ep = ctx.coaching?.ep ?? {};
+  const worth = what === 'rules' ? houseWorth(ep) : physicsWorth(ep, unbender(ctx.game.engine ?? {}, job.plain ?? {}));
+  const game = startJob(ctx, { home: job.home, away: job.away, seed: practiceSeed(job, 'game', g), injuries: [] });
+  let taken = 0, next = game.peek();
+  while (next && next.kind !== 'over' && taken < cfg.snapsPerGame) {
+    const snap = next.kind === 'snap' && next.snap.kind === 'scrimmage' ? next : null, done = game.step().done;
+    next = done ? null : game.peek();
+    if (!snap) continue;
+    taken++;
+    // A snap the rules ruled on (the series after it says so) is replayed more than the rest; its replays together
+    // count as one snap, so what is found is worth what it is worth over all of football, not only where the rule fires.
+    const hit = what === 'rules' && (next?.series.last?.houseRule ?? -1) >= 0;
+    yield {
+      kind: snap.snap.config.plays.entries.find((e) => e.id === snap.snap.playId)?.type ?? 'pass', hit,
+      pairs: Array.from({ length: hit ? cfg.hitDraws : 1 }, (_, r) => replayPair(snap.snap, snap.series, practiceSeed(job, 'pair', g, snap.n, r), worth, job.map, cfg)),
+    };
+  }
+}
+
+/** A practice game somebody else is to play (`dealt`): the game, what it is played with, and the ones likely to be asked for next. */
+export interface PracticeAsk { ctx: GameContext; job: PracticeJob; next(n: number): PracticeJob[] }
+/** Steps `T` on the way to `R`, some of them games asked for: hand a `PracticeAsk`'s snaps back with `next(snaps)`. */
+export type Dealt<T, R> = Generator<T | PracticeAsk, R, readonly PracticeSnap[] | void>;
+export const isAsk = (x: unknown): x is PracticeAsk => typeof x === 'object' && x !== null && 'job' in x;
+
 const emptyRun = (): Run => ({ cells: new Map(), snaps: 0, paid: 0, kinds: {}, hit: [0, 0, 0], miss: [0, 0, 0], paying: 0 });
 
 /**
@@ -163,43 +214,57 @@ const emptyRun = (): Run => ({ cells: new Map(), snaps: 0, paid: 0, kinds: {}, h
 export const paysTooSeldom = (r: { snaps: number; paying: number; paid: number }, cfg: Pick<Config, 'maxSnaps' | 'minPaid'>): boolean =>
   ((r.paying + 2 * Math.sqrt(r.paying + 1) + 1) * (r.paying ? r.paid / r.paying : 3) * cfg.maxSnaps) / r.snaps < cfg.minPaid;
 
-/** Practice the league's house rules (or, `what`, its physics) for `year`, a snap at a time (yields the share done); undefined with none. Seeded: the same league and rules give the same answer. */
-export function* practicingTraits(input: TraitInput, year: number, cfg: Config = DEFAULT_USAGE_CONFIG.traits, what: Practiced = 'rules'): Generator<number, TraitState | undefined, void> {
+/**
+ * Practice the league's house rules (or, `what`, its physics) for `year`, a snap at a time (yields the share done);
+ * undefined with none. Seeded: the same league and rules give the same answer. `dealt`: each game is asked for (yielded
+ * as a `PracticeAsk`, its snaps handed back with `next(snaps)`) in place of being played here: the same answer, whoever
+ * played them.
+ */
+export function practicingTraits(input: TraitInput, year: number, cfg?: Config, what?: Practiced): Generator<number, TraitState | undefined, void>;
+export function practicingTraits(input: TraitInput, year: number, cfg: Config, what: Practiced, dealt: boolean): Dealt<number, TraitState | undefined>;
+export function* practicingTraits(input: TraitInput, year: number, cfg: Config = DEFAULT_USAGE_CONFIG.traits, what: Practiced = 'rules', dealt = false): Dealt<number, TraitState | undefined> {
   const key = what === 'rules' ? traitKey(input.rules) : physicsKey(input.rules);
   if (!key || !cfg.enabled) return undefined;
   const { franchise, ruled } = input, ids = franchise.league.teams.map((t) => t.id);
   if (ids.length < 2) return undefined;
   const ctx: GameContext = withFilm({ franchise: gameFranchise(franchise), game: ruled.game, ...(input.coaching ? { coaching: input.coaching } : {}), learnBase: input.tendencies ?? {} }, newSeason(franchise, ruled));
-  const m = ratingMapOf(franchise), map = { scale: m.scale, min: m.min ?? 0, max: m.max }, ep = input.coaching?.ep ?? {};
-  const worth = what === 'rules' ? houseWorth(ep) : physicsWorth(ep, unbender(ruled.game.engine ?? {}, input.plain ?? {}));
+  const m = ratingMapOf(franchise), map = { scale: m.scale, min: m.min ?? 0, max: m.max };
   const runs: Run[] = [], snaps = input.before?.key === key && input.before.sums ? cfg.snaps : cfg.firstSnaps;
+  const plan = [0, 1].map((half) => {
+    const at = { seed: franchise.seed, key, year, half };
+    const order = [...ids].sort((a, b) => practiceSeed(at, 'order', a) - practiceSeed(at, 'order', b) || (a < b ? -1 : 1)), n = order.length;
+    return (g: number): PracticeJob => ({
+      ...at, what, g, home: order[g % n]!, away: order[(g + 1 + (Math.floor(g / n) % (n - 1))) % n]!, map,
+      ...(what === 'physics' ? { plain: input.plain ?? {} } : {}), cfg: { step: cfg.step, hitDraws: cfg.hitDraws, snapsPerGame: cfg.snapsPerGame },
+    });
+  });
   for (let half = 0; half < 2; half++) {
-    const run = emptyRun(), seedOf = (...x: (string | number)[]): number => deriveSeed(franchise.seed, 'traits', key, year, half, ...x);
-    const order = [...ids].sort((a, b) => seedOf('order', a) - seedOf('order', b) || (a < b ? -1 : 1));
+    const run = emptyRun();
     // Enough snaps, and for a rule that seldom fires as many more as it takes to have paid often enough, up to the cap.
     const hopeless = (): boolean => run.snaps > 0 && run.snaps % cfg.lookEvery === 0 && paysTooSeldom(run, cfg);
     const enough = (): boolean => run.snaps >= cfg.maxSnaps || (run.snaps >= snaps && run.paid >= cfg.minPaid) || hopeless();
+    /** The games likely to follow `g`, if every game gives its snaps and the rule goes on paying as it has: this run's, then the next's. */
+    const following = (g: number, most: number): PracticeJob[] => {
+      const need = run.snaps && run.paid ? Math.min(cfg.maxSnaps, Math.max(snaps, (cfg.minPaid * run.snaps) / run.paid)) : snaps;
+      const rest = Math.max(0, Math.ceil((need - run.snaps) / cfg.snapsPerGame) - 1), out = Array.from({ length: Math.min(most, rest) }, (_, i) => plan[half]!(g + 1 + i));
+      if (half === 0) for (let i = 0; out.length < most && i * cfg.snapsPerGame < snaps; i++) out.push(plan[1]!(i));
+      return out;
+    };
     for (let g = 0; !enough(); g++) {
-      const n = order.length, home = order[g % n]!, away = order[(g + 1 + (Math.floor(g / n) % (n - 1))) % n]!;
-      const game = startJob(ctx, { home, away, seed: seedOf('game', g), injuries: [] });
-      let taken = 0, next = game.peek();
-      while (next && next.kind !== 'over' && taken < cfg.snapsPerGame && !enough()) {
-        const snap = next.kind === 'snap' && next.snap.kind === 'scrimmage' ? next : null, done = game.step().done;
-        next = done ? null : game.peek();
-        if (snap) {
-          taken++;
-          run.snaps++;
-          const def = snap.snap.config.plays.entries.find((e) => e.id === snap.snap.playId)?.type ?? 'pass';
-          run.kinds[def] = (run.kinds[def] ?? 0) + 1;
-          // A snap the rules ruled on (the series after it says so) is replayed more than the rest; its replays together
-          // count as one snap, so what is found is worth what it is worth over all of football, not only where the rule fires.
-          const hit = what === 'rules' && (next?.series.last?.houseRule ?? -1) >= 0, line = hit ? run.hit : run.miss, draws = hit ? cfg.hitDraws : 1;
-          line[0]++;
-          const paidBefore = run.paid;
-          for (let r = 0; r < draws; r++) { line[1] += 2; line[2] += pair(run, snap.snap, snap.series, seedOf('pair', g, snap.n, r), worth, map, cfg, 1 / draws); }
-          if (run.paid > paidBefore) run.paying++;
-          yield (half + Math.min(1, run.snaps / snaps)) / 2;
-        }
+      const job = plan[half]!(g);
+      let taken = 0;
+      const handed = dealt ? yield { ctx, job, next: (n) => following(g, n) } : null;
+      if (dealt && !handed) throw new Error('a practice game was asked for and not handed back');
+      for (const snap of handed || practiceGame(ctx, job)) {
+        taken++;
+        run.snaps++;
+        run.kinds[snap.kind] = (run.kinds[snap.kind] ?? 0) + 1;
+        const line = snap.hit ? run.hit : run.miss, paidBefore = run.paid;
+        line[0]++;
+        for (const p of snap.pairs) { line[1] += 2; if (p) line[2] += addPair(run, p, 1 / snap.pairs.length); }
+        if (run.paid > paidBefore) run.paying++;
+        yield (half + Math.min(1, run.snaps / snaps)) / 2;
+        if (enough()) break;
       }
       if (!taken) break;
     }

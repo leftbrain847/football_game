@@ -20,6 +20,7 @@ import { DEFAULT_LEAGUE_SIM_CONFIG, type GameSimConfig, type LeagueSimConfig } f
 import { epRulesKey } from '../adapt/ep_table';
 import { bootToPlay, type EpLearning } from '../ep_bootstrap';
 import type { EpModel } from '../adapt/epa';
+import type { Dealt } from '../trait_practice';
 import type { Warehouse } from '../playlog';
 import { LOG_ORDER, pendingJobs, startYear, stepYear, weekLog, type AheadGame, type YearJob, type YearLogPart } from '../runner';
 import type { GameResult } from '../match';
@@ -307,9 +308,13 @@ export function practiceGames(state: FranchiseState, cfg: LeagueSimConfig = DEFA
  * and rulebook, never again on open. Run it before the year's first game is built (the league sim, your own game).
  * `played`: the bootstrap's samples when the caller ran the games `practiceGames` named; then none are played here.
  */
-export function* learningRules(state: FranchiseState, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, played?: EpModel): Generator<EpLearning, FranchiseState, void> {
+export function learningRules(state: FranchiseState, cfg?: LeagueSimConfig, played?: EpModel): Generator<EpLearning, FranchiseState, void>;
+/** `dealt`: the teams' practice asks for its games (`PracticeAsk`) in place of playing them here. */
+export function learningRules(state: FranchiseState, cfg: LeagueSimConfig, played: EpModel | undefined, dealt: boolean): Dealt<EpLearning, FranchiseState>;
+export function* learningRules(state: FranchiseState, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, played?: EpModel, dealt = false): Dealt<EpLearning, FranchiseState> {
   if (!rulesToLearn(state, cfg)) return state;
-  const w = yearWorld(state), world = yield* practicing(yield* epStarting(w, ruledOf(w, cfg).game, played), cfg);
+  const w = yearWorld(state), started = yield* (epStarting(w, ruledOf(w, cfg).game, played) as Generator<EpLearning, LeagueWorld, unknown>);
+  const world = yield* practicing(started, cfg, dealt);
   return withLeague(state, { ...leagueFor(state), ...(world.ep ? { ep: world.ep } : {}), ...(world.traits ? { traits: world.traits } : {}), ...(world.physicsTraits ? { physicsTraits: world.physicsTraits } : {}) });
 }
 
