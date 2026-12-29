@@ -1,7 +1,7 @@
 /**
  * How many practice snaps a league gives its house rules: one choice, used by "Try it" and by the teams' own practice
  * before a season (`../trait_practice.ts`). Fewer snaps are a shorter wait and a blurrier answer; `practiceCost` says how
- * much blurrier, worked out from the snaps alone, and `PRACTICE_FOUND` what practice found, measured. The standard is
+ * much blurrier, worked out from the snaps alone, and `PRACTICE_SPOTS` what practice finds, in words. The standard is
  * what every league practices today, untouched. Pure.
  */
 import type { FranchiseState } from '../../franchise/types';
@@ -50,10 +50,7 @@ export function practiceConfig(snaps: number, base: UsageConfig['traits']): Usag
 export const practiceChosen = (f: FranchiseState): number => practiceSnapsOf((f.extra?.sandbox as { practiceSnaps?: number } | undefined) ?? {});
 
 /**
- * What a first season's practice found at each size, measured through `practiceConfig` (2026-12-29,
- * `LONG=1 test/league/practice_snaps_measure.test.ts`): a rule paying 3 points for a hurdle, a juke or a truck that caused
- * a broken tackle, each in six made-up 8-team leagues; `by` is how many of the `practices` found a trait it plainly
- * rewards in a running back (jumping; elusiveness or agility; strength or weight). One season, small leagues, one kind of
- * rule: later seasons add to it, and a rule that pays less often is found less often.
+ * How often a first season's practice spots who a rule suits, at each size, in words: the size of it was measured on
+ * small leagues (docs/decisions/house_rules_formats.md), too few to show as numbers.
  */
-export const PRACTICE_FOUND: { practices: number; by: Readonly<Record<number, number>> } = { practices: 18, by: { 100: 0, 300: 5, 500: 10, 1000: 14 } };
+export const PRACTICE_SPOTS: Readonly<Record<number, string>> = { 100: 'almost never', 300: 'seldom', 500: 'about half the time', 1000: 'most of the time' };

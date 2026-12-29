@@ -4,7 +4,7 @@ import { RULE_CONDITIONS, RULE_GROUPS, RULE_OUTCOMES, type RuleCondition } from 
 import { SENTENCE_IDS, canCause, canSwap, chainItems, chainOf, condOf, pickId, ruleSentence, whenOf, type Link } from '../../src/client/sandbox/formats/chain/chain';
 import { certaintyWords, offBy } from '../../src/client/sandbox/formats/chain/practice';
 import { listLabel } from '../../src/client/sandbox/picker';
-import { PRACTICE, PRACTICE_FOUND, SANDBOX_PRESETS } from '../../src/league/sandbox';
+import { PRACTICE, PRACTICE_SPOTS, SANDBOX_PRESETS } from '../../src/league/sandbox';
 
 const hurdle: RuleCondition = { id: 'move', n: 3 }, broken: RuleCondition = { id: 'brokenTackle' }, td: RuleCondition = { id: 'touchdown' };
 
@@ -65,11 +65,7 @@ describe('practice snaps', () => {
     for (let i = 1; i < off.length; i++) expect(off[i]!).toBeLessThan(off[i - 1]!);
     expect(offBy(100)).toBeCloseTo(5.88, 2);
     for (const n of PRACTICE.sizes) for (const league of [true, false]) expect(certaintyWords(n, league).join(' ')).toContain(`over ${n.toLocaleString('en-US')} snaps`);
-    // Every size offered was measured, and more snaps never found less.
-    const found = PRACTICE.sizes.map((n) => PRACTICE_FOUND.by[n]!);
-    expect(found).toEqual([...found].sort((a, b) => a - b));
-const ten = Math.round((10 * PRACTICE_FOUND.by[500]!) / PRACTICE_FOUND.practices);
-    expect(certaintyWords(500, true)[0]).toBe(`In our tests, teams spotted who a new rule suits about ${ten} times in 10 in its first season.`);
+    for (const n of PRACTICE.sizes) expect(certaintyWords(n, true)[0]).toContain(PRACTICE_SPOTS[n]!);
     // Outside a league no team practices: nothing is said about teams.
     for (const n of PRACTICE.sizes) expect(certaintyWords(n, false).join(' ')).not.toMatch(/teams/i);
   });

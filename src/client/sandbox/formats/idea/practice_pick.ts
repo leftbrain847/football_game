@@ -3,7 +3,7 @@
  * where a play that really happens on 10 of every 100 snaps could show up. The same number is what a league's teams
  * take to learn its house rules (`league/sandbox/practice.ts`). DOM only.
  */
-import { PRACTICE, PRACTICE_FOUND } from '../../../../league/sandbox/practice';
+import { PRACTICE, PRACTICE_SPOTS } from '../../../../league/sandbox/practice';
 import { h, mount } from '../../../teams/svg';
 import { el } from '../../../ui';
 
@@ -47,13 +47,13 @@ export function practicePick(o: { size: number; pick: (size: number) => void; le
     const b = el('button', { className: 'sb-prac', onClick: () => { o.pick(size); paint(size); } }, [
       el('span', { className: 'sb-prac-n num', text: n(size) }),
       el('span', { className: 'sb-prac-mid' }, [
-        el('span', { className: 'sb-prac-top' }, [el('span', { text: o.league ? `Got it ${PRACTICE_FOUND.by[size]} of ${PRACTICE_FOUND.practices} times` : NAMES[size]! }), el('span', { className: 'num', text: rangeWords((V.true / 100) * size, size) })]),
+        el('span', { className: 'sb-prac-top' }, [el('span', { text: o.league ? `Teams get it ${PRACTICE_SPOTS[size]}` : NAMES[size]! }), el('span', { className: 'num', text: rangeWords((V.true / 100) * size, size) })]),
         bar as unknown as HTMLElement,
       ]),
     ]);
     b.type = 'button';
     b.setAttribute('role', 'radio');
-    b.setAttribute('aria-label', `${n(size)} snaps: ${o.league ? `teams found what the rule rewards ${PRACTICE_FOUND.by[size]} of ${PRACTICE_FOUND.practices} times` : NAMES[size]!.toLowerCase()}. A play on ${V.true} of every 100 snaps shows up as ${rangeWords((V.true / 100) * size, size)}.`);
+    b.setAttribute('aria-label', `${n(size)} snaps: ${o.league ? `teams find what the rule rewards ${PRACTICE_SPOTS[size]}` : NAMES[size]!.toLowerCase()}. A play on ${V.true} of every 100 snaps shows up as ${rangeWords((V.true / 100) * size, size)}.`);
     list.appendChild(b);
     return b;
   });
@@ -62,6 +62,6 @@ export function practicePick(o: { size: number; pick: (size: number) => void; le
   return el('div', { className: 'sb-prac-box' }, [
     el('p', { className: 'sb-ed-help', text: `Fewer snaps are quicker but less certain. The bars show it: a play that really happens on ${V.true} of every 100 snaps could show up as anything in the gold.` }),
     list,
-    ...(o.league ? [el('p', { className: 'sb-note', text: `Your league’s teams practice your house rules too, to work out which players they make better: this many snaps, twice over, before the first season under these rules, and half as many before each season after. Rules that seldom pay get up to double. We tried ${PRACTICE_FOUND.practices} first seasons at each size, paying for hurdles, trucks and jukes: “got it” means they found what helps a running back. With few snaps they mostly find nothing, and play as if the rule changed nothing about who is good. One number covers all your house rules.` })] : []),
+    ...(o.league ? [el('p', { className: 'sb-note', text: `Your league’s teams practice your house rules too, to work out which players they make better: this many snaps, twice over, before the first season under these rules, and half as many before each season after. Rules that seldom pay get up to double. “Get it” means they found what helps a running back in a first season, in small tests that paid for hurdles, trucks and jukes. With few snaps they mostly find nothing, and play as if the rule changed nothing about who is good. One number covers all your house rules.` })] : []),
   ]);
 }
