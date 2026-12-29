@@ -266,7 +266,7 @@ describe('one worth', () => {
   });
 });
 
-// Whether a league's drafts follow what wins, over seasons: test/league/trait_practice.test.ts (J, 2026-12-28, in place of
+// Whether a league's drafts follow what wins, over seasons: test/league/trait_draft.test.ts (J, 2026-12-28, in place of
 // tall receivers given a season's film, which was one league's draw).
 
 /**
