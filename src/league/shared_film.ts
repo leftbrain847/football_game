@@ -7,7 +7,7 @@
  * coach teaches what the film shows, and one that stops paying fades the same way. With no film, or switched off,
  * every record is the player's own, as before. Pure.
  */
-import { DECISION_IDS, DECISIONS, type DecisionId, type Tendencies } from '../../engine/src';
+import { DECISION_IDS, DECISIONS, DEFAULT_GAME_CONFIG, type DecisionId, type Tendencies } from '../../engine/src';
 import type { PlayerId } from '../franchise/types';
 
 export interface SharedFilmConfig {
@@ -21,6 +21,11 @@ export interface SharedFilmConfig {
   priorTries: number;
   /** An option the league has tried fewer times than this is not shared yet. */
   minTries: number;
+  /**
+   * For `moveWon` (wins beyond the odds given, not EPA): the doubt a player has about himself, in tries (engine
+   * `moves.ai.ev.record.priorTries`, the default). The league's average is what he starts from: see `lesson`.
+   */
+  oddsTries?: number;
 }
 
 /**
@@ -56,6 +61,9 @@ export function leagueFilm(records: Readonly<Record<PlayerId, Tendencies>>, grou
  * What a group's film teaches: per decision, `[tries, EPA]` per option to add to a player's own record. Each option
  * the league has tried at least `minTries` times gets `tries` tries at its league EPA a try (shrunk toward the
  * decision's league average by `priorTries`); the rest get nothing. Hundredths, whole numbers, like every record.
+ * `moveWon` is taught differently: its zero already means "as expected", so what the league finds is where a man starts
+ * from (his doubt pulls him to the league's average, not to none), itself doubted by the same number of tries. It adds
+ * wins and no tries, since the tries are his doubt, which the engine already counts.
  */
 export function lesson(film: Tendencies | undefined, cfg: SharedFilmConfig = DEFAULT_SHARED_FILM): Tendencies {
   const out: Partial<Record<DecisionId, number[]>> = {};
@@ -63,6 +71,13 @@ export function lesson(film: Tendencies | undefined, cfg: SharedFilmConfig = DEF
   for (const d of DECISION_IDS) {
     const rec = film[d], n = DECISIONS[d].length;
     if (!rec || !rec.length) continue;
+    if (d === 'moveWon') {
+      const doubt = Math.max(0, cfg.oddsTries ?? DEFAULT_GAME_CONFIG.moves.ai.ev.record.priorTries);
+      const row = new Array<number>(2 * n).fill(0);
+      for (let i = 0; i < n; i++) { const k = Math.max(0, rec[2 * i] ?? 0); if (k >= cfg.minTries) row[2 * i + 1] = Math.round((doubt * (rec[2 * i + 1] ?? 0)) / (doubt + k)) || 0; }
+      if (row.some((x) => x !== 0)) out[d] = row;
+      continue;
+    }
     let tries = 0, epa = 0;
     for (let i = 0; i < n; i++) { tries += Math.max(0, rec[2 * i] ?? 0); epa += rec[2 * i + 1] ?? 0; }
     if (tries <= 0) continue;
