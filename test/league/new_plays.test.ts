@@ -167,14 +167,15 @@ describe('new plays in league games', () => {
 
 /**
  * The proof (J, 2026-12-26: "if x truly drives y and y truly drives a meaningful change to epa then x should be found
- * … have plays designed around it"). Two leagues from the same seed, nobody told anything, every book the standard
- * one. In one a house rule pays 3 points when a designed run ends in a wide receiver's hands. Its staffs' ideas reach
- * the jet sweep by mutation, practice keeps it (it pays there), the film calls it; the league without the rule has
- * the same ideas and keeps none. Measured (seed 11, 8 teams, 2-minute quarters): receiver carries 0 → 17% of snaps in
- * season 2 (→ 61% in season 3, `LONG=1`); without the rule 0 → 0 → 0.
+ * … have plays designed around it"). A house rule pays 3 points when a designed run ends in a wide receiver's hands;
+ * nobody is told anything and every book is the standard one. J's test (2026-12-28): two small leagues, looked at after
+ * 5, 7 and 10 seasons; a meaningful change in what they call by any of those is a pass, so it stops at the first look
+ * that shows one. Measured (8 teams, 2-minute quarters): receiver carries 0% of snaps in season 1 → 80% and 84% in
+ * season 5. A league without the rule never holds one.
  */
 describe('a rule that pays for a new play gets it found', () => {
-  const LONG = !!process.env.LONG;
+  /** What the test looks for. `change`: how much more of the calls, beside the league's own first season. */
+  const FOUND = { leagues: [11, 12], looks: [5, 7, 10], change: 0.1, standardSeasons: 2 };
   const CFG = { ...SMALL, game: { ...SMALL.game, engine: { clock: { quarterSeconds: 120 }, ...NEXT_ALL_ON } } };
   const PAYS: CustomRule = { name: 'Receiver carries pay', when: [{ id: 'run' }, { id: 'carrierIs', role: 'WR' }], then: { id: 'offensePoints', n: 3 } };
   const CARRIES = new Set(['run:jet_sweep', 'run:end_around', 'run:reverse']);
@@ -188,16 +189,25 @@ describe('a rule that pays for a new play gets it found', () => {
     }
     return +(mine / (all || 1)).toFixed(3);
   }
-  it('receiver carries: nowhere in a standard league, a real share of calls once a rule pays for them', { timeout: 1_800_000 }, () => {
-    const curve = (rules: object): number[] => {
-      const out: number[] = [];
-      simYears(setRules(newWorld(smallFranchise(11), { adaptive: true }), rules), LONG ? 3 : 2, CFG, (x) => out.push(carryShare(x)));
-      return out;
-    };
-    const pays = curve({ customRules: { list: [PAYS] } }), standard = curve({});
-    // Season 1 is the standard book either way: nobody holds one until an offseason's ideas.
-    expect(pays[0]).toBe(0);
-    expect(standard.at(-1)).toBe(0);
-    expect(pays.at(-1)!).toBeGreaterThan(standard.at(-1)! + 0.1);
+  const leagueOf = (seed: number, rules: object): LeagueWorld => setRules(newWorld(smallFranchise(seed), { adaptive: true }), rules);
+
+  it.each(FOUND.leagues)('league %i calls receiver carries once a rule pays for them', { timeout: 1_800_000 }, (seed) => {
+    const curve: number[] = [];
+    let w = leagueOf(seed, { customRules: { list: [PAYS] } }), found = false;
+    for (const look of FOUND.looks) {
+      w = simYears(w, look - curve.length, CFG, (x) => curve.push(carryShare(x)));
+      found = curve.at(-1)! - curve[0]! >= FOUND.change;
+      if (found) break;
+    }
+    console.log(`league ${seed}: receiver carries by season ${curve.join(', ')}`);
+    // Season 1 is the standard book: nobody holds one until an offseason's ideas.
+    expect(curve[0]).toBe(0);
+    expect(found, `receiver carries by season: ${curve.join(', ')}`).toBe(true);
+  });
+
+  it('a standard league calls none', { timeout: 1_800_000 }, () => {
+    const curve: number[] = [];
+    simYears(leagueOf(FOUND.leagues[0]!, {}), FOUND.standardSeasons, CFG, (x) => curve.push(carryShare(x)));
+    expect(curve.at(-1)).toBe(0);
   });
 });

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { callDefense, createPlay, DEFAULT_GAME_CONFIG, defenseLayer, engagementDiff, fallForward, massUnits, momentumUnits, moveChance, resolveConfig, runPlay, tackleChance, tackleHolds, type Body, type DiskRole, type Stone } from '../src';
 import { SETUP, fullConfig, play } from './helpers';
+import { NEXT_ALL_ON, deepMerge } from '../src';
 
 const cfg = fullConfig();
 const withBody = (d: Stone, weightLb: number, vel = d.vel): Stone => ({ ...d, body: { heightIn: 74, weightLb }, vel });
@@ -59,11 +60,13 @@ describe('body: size and weight in contact', () => {
   });
 
   it('over many runs a 260 lb back gains more than a 185 lb one at the same ratings', { timeout: 60_000 }, () => {
+    // The engine as games are played, every feature on (J, 2026-12-28).
+    const real = deepMerge(DEFAULT_GAME_CONFIG, NEXT_ALL_ON);
     const ypc = (weightLb: number) => {
       let y = 0;
       const n = 240;
       for (let seed = 1; seed <= n; seed++) {
-        const c = resolveConfig(DEFAULT_GAME_CONFIG, defenseLayer(callDefense({ down: 1, distance: 10, yardsToGoal: 70 } as never, DEFAULT_GAME_CONFIG, seed)));
+        const c = resolveConfig(real, defenseLayer(callDefense({ down: 1, distance: 10, yardsToGoal: 70 } as never, real, seed)));
         const setup = { ...SETUP, seed, yardsToGoal: 70 };
         const rb = createPlay(c, setup).disks.find((d) => d.role === 'RB')!;
         const r = runPlay({ config: c, setup: { ...setup, bodies: { [rb.id]: { heightIn: 72, weightLb } } }, inputs: [{ tick: 0, input: { type: 'setRun', runId: ['insideZone', 'power'][seed % 2]!, dir: 1 } }, { tick: 1, input: { type: 'snap' } }], log: false });

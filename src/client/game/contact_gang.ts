@@ -28,6 +28,16 @@ export const toward = (from: { x: number; z: number }, to: { x: number; z: numbe
   return d <= step || d === 0 ? { x: to.x, z: to.z } : { x: from.x + (dx / d) * step, z: from.z + (dz / d) * step };
 };
 
+/** As much of the step `from` → `to` as keeps it and `run` (the ground moving under it) together within `max` metres. */
+export const joined = (from: { x: number; z: number }, to: { x: number; z: number }, run: { x: number; z: number }, max: number): { x: number; z: number } => {
+  const dx = to.x - from.x, dz = to.z - from.z, a = dx * dx + dz * dz;
+  if (a === 0 || Math.hypot(run.x + dx, run.z + dz) <= max) return to;
+  // |run + k·d| = max: the larger root, in [0, 1] because |run| <= max.
+  const b = run.x * dx + run.z * dz, c = run.x * run.x + run.z * run.z - max * max;
+  const k = Math.min(1, Math.max(0, (-b + Math.sqrt(Math.max(0, b * b - a * c))) / a));
+  return { x: from.x + dx * k, z: from.z + dz * k };
+};
+
 /**
  * The extra men one frame on: placed by their clip (`shift`: the pile's goal-line move), never faster than `maxMps`;
  * before their clip starts they run in, past its end they hold its last frame.
@@ -108,11 +118,15 @@ export class Drags {
       }
       d.t += dtS;
       const A = d.pair.align, cos = Math.cos(c.heading), sin = Math.sin(c.heading);
-      d.off = toward(d.off, { x: cos * A.x + sin * A.z, z: -sin * A.x + cos * A.z }, step);
+      // He takes his place on the carrier at his own pace: what the two add up to this frame is never more than the faster
+      // of them, so a man latching on to a runner at full speed slides on to him and is not drawn jumping there.
+      const was = this.at.get(d.carrierId) ?? c, run = { x: c.x - was.x, z: c.z - was.z };
+      const to = toward(d.off, { x: cos * A.x + sin * A.z, z: -sin * A.x + cos * A.z }, step);
+      d.off = joined(d.off, to, run, Math.max(step, Math.hypot(run.x, run.z)));
       const k = Math.min(1, d.t / Math.max(1e-6, N.dragTurnS));
       d.rel = { x: c.x + d.off.x - h.x, z: c.z + d.off.z - h.z };
       // Both clips at the carrier's pace, so his feet hold the turf and the man on him keeps step.
-      const was = this.at.get(d.carrierId), mps = was && dtS > 0 ? Math.hypot(c.x - was.x, c.z - was.z) / dtS : d.pair.loopMps ?? 0;
+      const mps = this.at.has(d.carrierId) && dtS > 0 ? Math.hypot(run.x, run.z) / dtS : d.pair.loopMps ?? 0;
       this.at.set(d.carrierId, { x: c.x, z: c.z });
       const rate = d.pair.loopMps ? Math.min(N.dragRate[1], Math.max(N.dragRate[0], mps / d.pair.loopMps)) : 1;
       out.set(d.holderId, { root: { x: c.x + d.off.x, z: c.z + d.off.z, heading: turn(d.from.heading, c.heading + A.yaw, k) }, force: { action: d.pair.action.a, rate } });

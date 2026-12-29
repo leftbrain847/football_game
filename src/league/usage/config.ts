@@ -5,6 +5,7 @@
  * much there is, times the staff's trust, bounded, with a little exploration. With no film every number here leaves
  * the league exactly as it was (ratings and fixed shares decide).
  */
+import type { Position } from '../../franchise/positions';
 import type { ChartSlot } from '../../franchise/chart/config';
 
 export interface UsageConfig {
@@ -283,6 +284,45 @@ export interface UsageConfig {
      */
     maxDraftPoints: number;
   };
+  /**
+   * Practice after a rule change (src/league/trait_practice.ts, docs/decisions/trait_practice.md): what the league's
+   * house rules pay for, found by replaying practice snaps with every attribute moved, and read into every man's worth.
+   */
+  traits: {
+    enabled: boolean;
+    /** How far each attribute is moved up and down: about two spreads of a position's men. */
+    step: { rating: number; heightIn: number; weightLb: number };
+    /**
+     * Snaps in each of the two runs: the first season under a rule, and every one after (which add to it, `memory`). Then
+     * the most, when the rule has not yet paid `minPaid` times. J, 2026-12-28: 500 twice; measured over five leagues, that
+     * found jumping under a hurdle rule in two, so the first season runs 1,000 twice.
+     */
+    firstSnaps: number;
+    snaps: number;
+    minPaid: number;
+    maxSnaps: number;
+    snapsPerGame: number;
+    /** Pairs of replays of a snap the rules ruled on (one of any other). */
+    hitDraws: number;
+    /** What a season's practice still counts for the next, under the same rules. */
+    memory: number;
+    /**
+     * Standard errors a trait must stand clear of zero by: each run, the same way, and the two together. Measured on
+     * twelve practices (3,300 position-traits): together, nothing without a football reason passed 3.8.
+     */
+    minEach: number;
+    minZ: number;
+    /**
+     * Overall points a point of EPA a snap is worth, by position: 1 over what one more point of overall there is worth
+     * in the standard game, measured (2026-12-28: 17,280 practice pairs in two 32-team leagues); `rest` (the film's own
+     * ceiling, `production.maxPointsPerEpa`) where a point is worth less than that or could not be told from nothing.
+     */
+    perEpa: Partial<Record<Position, number>> & { rest: number };
+    /** The most the traits move a man's worth, either way (overall points): what his attributes on film may (`ratings.maxPoints`). */
+    maxPoints: number;
+    /** A report's look at the two runs' sums (tests); absent in the game. */
+    trace?: (runs: { a: unknown; b: unknown }) => void;
+  };
   /** Roster targets by position: the plan's counts moved by learned value and by how many men a position really used. */
   targets: {
     /** Exponent on learned / prior value. */
@@ -322,6 +362,7 @@ export const DEFAULT_USAGE_CONFIG: UsageConfig = {
   explore: { chance: 0.35, slots: ['RB', 'RB2', 'H', 'Y', 'LE', 'RE', 'SLB', 'SS'], maxGap: 10, curiosity: 3 },
   inSeason: { enabled: true, fromWeek: 3, maxPerWeek: 1, margin: 4, minOwnSnaps: 200, bodyMinSnaps: 300, promoteDepth: 2, trialChance: 0.02, holdWeeks: 4, undoMargin: 8 },
   rotation: { priorSnaps: 300, perEpa: 4, maxShift: 1, floor: 0.4, ceiling: 0.97 },
+  traits: { enabled: true, step: { rating: 20, heightIn: 4, weightLb: 30 }, firstSnaps: 1000, snaps: 500, minPaid: 80, maxSnaps: 2000, snapsPerGame: 60, hitDraws: 3, memory: 0.8, minEach: 2, minZ: 4, perEpa: { QB: 185, RB: 127, rest: 300 }, maxPoints: 10 },
   // On since 2026-12-27 (docs/decisions/switch_on_2.md): drafts and free agency move from the first offseason with film.
   oneWorth: { enabled: true, maxDraftPoints: 7 },
   value: { priorPlayers: 60, priorCv: 0.5, minScaleZ: 2, touchRate: { RB: 0.54, TE: 0.135, WR: 0.087 }, touchPriorSnaps: 2000, touchExp: 0.5, maxRatio: 2.5, minSnaps: 50, faPoints: 6 },

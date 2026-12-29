@@ -100,7 +100,7 @@ export function openPicker(o: {
     const p = o.param(id);
     if (!p || p.kind === 'none') { sh.close(); o.pick(id, {}); return; }
     const item = o.items.find((x) => x.id === id)!;
-    paramStep(sh.body, item.label, p, id === 'move', id === o.current ? o.value : {}, (v) => { sh.close(); o.pick(id, v); });
+    paramStep(sh.body, item.label, p, id === 'move' || id === 'moveBeat', id === o.current ? o.value : {}, (v) => { sh.close(); o.pick(id, v); });
   };
   const paint = (): void => {
     const shown = filterItems(o.items, search.value);

@@ -32,10 +32,10 @@ function playLocally(l: YourLineup, script: Record<number, PlayerInput[]>): { st
 }
 
 describe('seated as the away team (team 1 of the run)', () => {
-  // 'adaptive 0' (was 'adaptive 2', both tests below): once defenses learn the offense's side
+  // 'adaptive 1' (was 'adaptive 0', 18 snaps with contact physics on; before that 'adaptive 2', both tests below): once defenses learn the offense's side
   // (docs/decisions/side_tendency.md), the fixture world's 'adaptive 2' game is 21 rows, too short for these claims.
   it('watched to the end: playGame\'s game; snaps, records, score, clock and drives come to the screen with you as team 0', () => {
-    const g = byName('adaptive 0'), lg = new LeagueGame(startJob(g.ctx, g.job), ['YOU', 'HOM'], 1);
+    const g = byName('adaptive 1'), lg = new LeagueGame(startJob(g.ctx, g.job), ['YOU', 'HOM'], 1);
     expect(lg.side(0)).toBe(1);
     expect(lg.seated(['h', 'a'] as const)).toEqual(['a', 'h']);
     let snaps = 0, yourBall = 0;

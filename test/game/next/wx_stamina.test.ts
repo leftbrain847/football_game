@@ -193,12 +193,12 @@ describe('across real drives', () => {
   it('three plays tire nobody past the threshold', () => {
     for (const seed of SEEDS) expect(drive(seed, 3, false)).toBe(0);
   });
-  it('a long drive tires the hardest worker, and the hurry-up more', () => {
+  // How tired, as a number, is not held (J, 2026-12-28): that work tires and rest restores is, here and above.
+  it('a long drive tires the hardest worker enough to slow him, and the hurry-up more', () => {
     const normal = mean(11, false), hurried = mean(11, true);
-    expect(normal).toBeGreaterThan(0.35);
-    expect(normal).toBeLessThan(0.65);
-    expect(hurried).toBeGreaterThan(normal + 0.1);
-    expect(hurried).toBeLessThan(0.9);
+    expect(normal).toBeGreaterThan(cfg.next.wx.stamina.effects.from);
+    expect(hurried).toBeGreaterThan(normal);
+    expect(hurried).toBeLessThan(1);
   });
   it('switched off, nothing is tallied', () => {
     expect(drive(1, 11, true, false)).toBe(0);

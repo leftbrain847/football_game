@@ -24,6 +24,8 @@ export interface PlayFacts {
   sack: boolean;
   brokenTackle: boolean;
   moves: string[];
+  /** The moves that beat the man they were aimed at. */
+  movesBeat: string[];
   incomplete: boolean;
   throwaway: boolean;
   fumble: boolean;
@@ -45,7 +47,7 @@ export function playFacts(play: PlayState, config: ResolvedConfig, events: reado
   const f: PlayFacts = {
     lateral: false, lateralCaught: false, droppedLateral: r?.reason === 'lateralDropped', forwardPass: false, backwardPass: false,
     caughtBy: [], catchBehindLine: false, run: play.call.type === 'run', scramble: false, sack: r?.kind === 'sack' || (r?.kind === 'fumbleLost' && r.reason === 'sack'), brokenTackle: false,
-    moves: [], incomplete: false, throwaway: r?.reason === 'throwaway', fumble: false, fumbleLost: r?.kind === 'fumbleLost',
+    moves: [], movesBeat: [], incomplete: false, throwaway: r?.reason === 'throwaway', fumble: false, fumbleLost: r?.kind === 'fumbleLost',
     interception: r?.kind === 'defenderWins', touchdown: !!r && r.outcome === config.sport.outcomeMapping.receiverWinsInGoal,
     outOfBounds: r?.reason === 'outOfBounds', gained: 0, carrier: null, tackler: roleOf(r?.tacklerId),
   };
@@ -74,7 +76,7 @@ export function playFacts(play: PlayState, config: ResolvedConfig, events: reado
       case 'scramble': f.scramble = true; carrierId = e.qbId; break;
       case 'sack': carrierId = e.qbId; f.tackler = roleOf(e.rusherId); break;
       case 'brokenTackle': f.brokenTackle = true; break;
-      case 'move': f.moves.push(e.move); break;
+      case 'move': f.moves.push(e.move); if (e.outcome === 'beat') f.movesBeat.push(e.move); break;
       case 'incomplete': f.incomplete = true; break;
       case 'fumble': f.fumble = true; break;
       case 'interception': f.interception = true; break;
@@ -113,6 +115,7 @@ export function conditionHolds(c: RuleCondition, f: PlayFacts, drive: DriveState
     case 'sack': return f.sack;
     case 'brokenTackle': return f.brokenTackle;
     case 'move': return f.moves.includes(RULE_MOVES[Math.max(0, Math.min(RULE_MOVES.length - 1, Math.round(numOr(c))))]!);
+    case 'moveBeat': return f.movesBeat.includes(RULE_MOVES[Math.max(0, Math.min(RULE_MOVES.length - 1, Math.round(numOr(c))))]!);
     case 'groundBall': return f.incomplete || f.throwaway || f.droppedLateral || f.fumble;
     case 'incomplete': return f.incomplete;
     case 'droppedLateral': return f.droppedLateral;

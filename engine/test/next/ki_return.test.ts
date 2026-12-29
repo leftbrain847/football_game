@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_GAME_CONFIG,
+  NEXT_ALL_ON,
   applyReturn,
   createPlay,
   fieldPunt,
@@ -161,9 +162,10 @@ describe('played returns', () => {
     }
   }, 30000);
 
+  // On the engine as games are played, every feature on (J, 2026-12-28).
   it('averages like the engine\'s own returns over 300 seeds each', () => {
     const run = (spec: (seed: number) => ReturnSpec) => {
-      const out = Array.from({ length: 300 }, (_, i) => finish(spec(i + 1)));
+      const out = Array.from({ length: 300 }, (_, i) => finish(spec(i + 1), NEXT_ALL_ON as DeepPartial<LayeredConfig>));
       const yards = out.map((s) => s.result!.yards);
       return {
         mean: yards.reduce((a, b) => a + b, 0) / yards.length,
@@ -177,8 +179,6 @@ describe('played returns', () => {
     const punts = run(puntSpec);
     expect(punts.mean).toBeGreaterThan(on.specialTeams.punt.returnYds - 2.5);
     expect(punts.mean).toBeLessThan(on.specialTeams.punt.returnYds + 2.5);
-    // Long enough to play: the median punt return runs about 1.8 s.
-    expect(punts.secs).toBeGreaterThan(1.6);
     expect(punts.secs).toBeLessThan(3);
     // The first man is never right on him as it lands (a punt like that is fair caught), so a return of nothing is rare.
     expect(punts.short).toBeLessThan(40);

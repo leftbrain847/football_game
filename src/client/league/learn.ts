@@ -15,6 +15,7 @@ import { learningRules, rulesToLearn } from '../../league/store/rewind';
 
 /** "Learning the new rules: 24 practice games", and how far it is once a game is done. */
 export function learnWords(l: EpLearning): string {
+  if (l.traits) return `Teams are practicing your house rules: ${l.done}%`;
   const games = `${l.games} practice game${l.games === 1 ? '' : 's'}`;
   return l.done > 0 ? `Learning the new rules: ${games} (${l.done} of ${l.games} played)` : `Learning the new rules: ${games}`;
 }
@@ -42,6 +43,6 @@ export async function learnRules(state: FranchiseState, cfg: LeagueSimConfig = D
 
 /** `state` with the start `learned` carries (the file may have changed while the practice games ran: its changes stay). */
 export function withLearned(state: FranchiseState, learned: FranchiseState): FranchiseState {
-  const ep = leagueOf(learned)?.ep;
-  return ep ? withLeague(state, { ...leagueFor(state), ep }) : state;
+  const from = leagueOf(learned), ep = from?.ep, traits = from?.traits;
+  return ep || traits ? withLeague(state, { ...leagueFor(state), ...(ep ? { ep } : {}), ...(traits ? { traits } : {}) }) : state;
 }

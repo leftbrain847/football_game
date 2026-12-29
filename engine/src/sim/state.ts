@@ -349,6 +349,8 @@ export interface CarrierMoves {
 export interface PlaySoFar {
   /** Move kinds any carrier has sent this play. */
   sent: MoveKind[];
+  /** The ones that beat their man; kept only where a house rule asks about one (`moveBeat`). */
+  beat?: MoveKind[];
   /** A tackle was broken (a miss, a glance or a move that beat its man). */
   broke: boolean;
   /** The passer tucked it and ran. */

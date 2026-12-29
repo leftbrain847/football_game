@@ -55,10 +55,4 @@ describe('the Running game ladder with run realism at 1× (the game screen\'s de
     for (let i = 1; i < runs.length; i++) expect(runs[i]!.ypc).toBeLessThan(runs[i - 1]!.ypc);
     expect(runs[0]!.ypc - runs[1]!.ypc).toBeGreaterThan(2);
   }, SLOW);
-
-  it('All-Pro about 6–7 yards a carry (5–8)', () => {
-    const allPro = runs[LEVELS.indexOf('allPro')]!.ypc;
-    expect(allPro).toBeGreaterThan(5);
-    expect(allPro).toBeLessThan(8);
-  }, SLOW);
 });

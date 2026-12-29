@@ -439,7 +439,7 @@ export class Contacts {
       for (const [id, s] of sim) {
         if (out.has(id)) continue;
         let c = clearOf(s, circles, this.timing.clearM, w * w * (3 - 2 * w));
-        if (this.pick.next?.enabled && this.pick.next.whistle.enabled) {
+        if (this.pick.next?.enabled) {
           // He steps out of the way of men getting up; he isn't pushed along with them.
           const o = toward(this.stoodOff.get(id) ?? { x: 0, z: 0 }, { x: c.x - s.x, z: c.z - s.z }, this.pick.next.whistle.clearMps * dtS);
           this.stoodOff.set(id, o);

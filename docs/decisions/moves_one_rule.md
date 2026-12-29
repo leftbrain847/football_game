@@ -71,7 +71,9 @@ Carriers first: AI defenders still take a standard league under 60% complete. Of
 
 The whole suite was run with the switches on, in pieces here and then whole on CI (5,703 tests, #551). **No limit was changed.**
 
-**Waiting for J's OK.** "Bare" is the engine with none of the features games are played with; most of these were written on it. ± is one standard error.
+**J's answers, 2026-12-28.** Agreed as proposed: the gesture and stick rows, `truck`, 30 won jukes, `boxScore`, `realism`, `body` and `difficulty`, the ones about yards and points read on the engine as games are played, every limit as it was. `wx_stamina`: the average is not held, only that work tires and rest restores. Dropped: `run_ladder`'s All-Pro band and `ki_return`'s median time (that test's other checks now read the engine as played). `mn_adjust`: as played it is 2.3% over 1,982 pairs, so the old 3% stands and nothing was wrong. `contact_gang`: the drawing was fixed, the check is unchanged. `counterMatrix` and `next_rf_fits` pass as they were. `new_plays` and `draft_worth`: replaced by his own test, a house rule on small leagues looked at after 5, 7 and 10 seasons ([trait_practice](trait_practice.md)). The table as it was put to him:
+
+**What was asked.** "Bare" is the engine with none of the features games are played with; most of these were written on it. ± is one standard error.
 
 | test | old check | measured with the switches on (off) | proposed check | why |
 | --- | --- | --- | --- | --- |

@@ -12,6 +12,7 @@
  * - `rotation`: each team's rotation shares (`DEFAULT_ROTATION` moved by each slot's starter-on vs resting EPA);
  * - `worth`: a player's overall plus his production (re-signing, free agency, trades, the market price).
  */
+import { traitPoints, type TraitState } from './traits';
 import { CHART_SLOTS, type ChartSlot } from '../../franchise/chart/config';
 import { DEFAULT_GEN } from '../../franchise/genconfig';
 import { POSITIONS, type Position } from '../../franchise/positions';
@@ -138,7 +139,7 @@ export function learnedRotation(lines: Readonly<Partial<Record<ChartSlot, RotLin
 }
 
 /** The model of a league's usage film. `staffs`: each team's trust (absent: 1). `franchise`: the lab's record (season-1 prior). */
-export function usageModel(state: UsageState | null | undefined, o: { trust?: Readonly<Record<TeamId, number>>; franchise?: FranchiseState } = {}, cfg: UsageConfig = DEFAULT_USAGE_CONFIG): UsageModel {
+export function usageModel(state: UsageState | null | undefined, o: { trust?: Readonly<Record<TeamId, number>>; franchise?: FranchiseState; traits?: TraitState } = {}, cfg: UsageConfig = DEFAULT_USAGE_CONFIG): UsageModel {
   const s = state ?? null, seasons = s?.seasons ?? 0;
   const prior = DEFAULT_TRADE_CONFIG.player.positionWeight;
   const lab = o.franchise ? labOf(o.franchise) : null;
@@ -194,9 +195,14 @@ export function usageModel(state: UsageState | null | undefined, o: { trust?: Re
     if (!m) weightMemo.set(team, (m = weightsFresh(team)));
     return m;
   };
+  /** A position whose better men earn the rules' points is worth that much more: a point of overall there with the rules over one without. */
+  const ruleSwing = (p: Position, tr: number): number => {
+    const v = cfg.traits.enabled ? o.traits?.whole[p] : undefined;
+    return v ? clamp(Math.pow(Math.max(1e-9, 1 + (v / 1e6) * (cfg.traits.perEpa[p] ?? cfg.traits.perEpa.rest)), clamp(tr, 0, 2)), 1 / cfg.value.maxRatio, cfg.value.maxRatio) : 1;
+  };
   const weightsFresh = (team: TeamId | null): Record<Position, number> => {
     const pri = team === null ? prior : priorOf(team), tr = team === null ? 1 : trust(team), out = { ...pri };
-    for (const p of POSITIONS) out[p] = r3(pri[p] * ratio(p, tr, pri));
+    for (const p of POSITIONS) out[p] = r3(pri[p] * ratio(p, tr, pri) * ruleSwing(p, tr));
     return out;
   };
   /** Overall points a point of EPA a snap is worth at a position: 1 / the film's slope, held to [floor, maxPointsPerEpa]. */
@@ -255,17 +261,21 @@ export function usageModel(state: UsageState | null | undefined, o: { trust?: Re
   // shares the ratings object and so the entry, and a changed man has new ratings or a new body and so a new one.
   // Ratings are never changed in place (docs/areas/league.md). The parts are kept apart so the sum is added in the
   // same order as ever.
-  const parts = new WeakMap<object, Map<string, readonly [number, number, number]>>();
+  const parts = new WeakMap<object, Map<string, readonly [number, number, number, number]>>();
+  // What practice says the league's house rules pay for (./traits.ts), at the team's trust and held to its own cap.
+  const traits = cfg.traits.enabled ? o.traits : undefined, traitRate = (pos: Position): number => cfg.traits.perEpa[pos] ?? cfg.traits.perEpa.rest;
+  const ruleTraits = (team: TeamId | null, pos: Position, p: Evaluated): number =>
+    traits ? r3(clamp(clamp(trustOf(team), 0, 2) * traitPoints(traits, pos, p, traitRate(pos)), -cfg.traits.maxPoints, cfg.traits.maxPoints)) : 0;
   let worked = 0;
-  const partsOf = (team: TeamId | null, pos: Position, p: Evaluated): readonly [number, number, number] => {
+  const partsOf = (team: TeamId | null, pos: Position, p: Evaluated): readonly [number, number, number, number] => {
     let m = parts.get(p.ratings);
     if (!m) parts.set(p.ratings, (m = new Map()));
     const k = `${team ?? ''}|${pos}|${p.heightIn}|${p.weightLb}`;
     let v = m.get(k);
-    if (!v) { worked++; m.set(k, (v = [bodyPoints(team, pos, p.weightLb), heightPoints(team, pos, p.heightIn), ratingPoints(team, pos, p)])); }
+    if (!v) { worked++; m.set(k, (v = [bodyPoints(team, pos, p.weightLb), heightPoints(team, pos, p.heightIn), ratingPoints(team, pos, p), ruleTraits(team, pos, p)])); }
     return v;
   };
-  const attrPoints = (team: TeamId | null, pos: Position, p: Evaluated, from = 0): number => { const v = partsOf(team, pos, p); return from + v[0] + v[1] + v[2]; };
+  const attrPoints = (team: TeamId | null, pos: Position, p: Evaluated, from = 0): number => { const v = partsOf(team, pos, p); return from + v[0] + v[1] + v[2] + v[3]; };
   const worthTo = (team: TeamId | null, p: Pick<Player, 'position'> & Evaluated & { id?: PlayerId }): number => {
     const o = overallOf(p.position, p.ratings);
     // One worth: his size and attributes at the team's trust; off, the league's read of his attributes only, as before.

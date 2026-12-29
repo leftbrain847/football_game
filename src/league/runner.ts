@@ -14,7 +14,7 @@ import { mergeWarehouses, type Warehouse } from './playlog';
 import { playerWeeksOf, type PlayerInfo, type PlayerWeek } from './warehouse/lines';
 import { chartRoles } from './production/role';
 import { applyWeek, gameFranchise, newSeason, nextWeekGames, playJob, playoffJobs, PLAYOFF_WEEK, regularSeasonOver, weekJobs, withFilm, type GameContext, type GameJob, type LeagueSeason } from './season';
-import { afterSeason, coachingOf, epStartOf, weekStep, withEpStart, type LeagueWorld } from './world';
+import { afterSeason, coachingOf, epStartOf, weekStep, withEpStart, withSeasonStart, type LeagueWorld } from './world';
 import { DEFAULT_ONE_EP, epRulesKey } from './adapt/ep_table';
 import type { SeasonBoot } from './ep_bootstrap';
 import { DEFAULT_ADAPT_CONFIG, type AdaptConfig } from './adapt/learn';
@@ -68,7 +68,7 @@ export function startYear(w0: LeagueWorld, cfg: LeagueSimConfig = DEFAULT_LEAGUE
   const ruled: LeagueSimConfig = { ...cfg, game: { ...cfg.game, engine: deepMerge(cfg.game.engine as GameConfig, w0.rules) as DeepPartial<GameConfig> } };
   // One expected-points source: the season's start is the one handed in (a checkpoint's), else the world's, worked out
   // here if the world has none yet; it goes on the season, so the checkpoint carries it and a resume reads it.
-  const w: LeagueWorld = o.epStart ? { ...w0, ep: { key: o.epStart.key, boot: o.epStart.boot, year: w0.franchise.clock.year } } : withEpStart(w0, ruled.game), start = o.epStart ?? epStartOf(w, ruled.game);
+  const w1: LeagueWorld = o.epStart ? { ...w0, ep: { key: o.epStart.key, boot: o.epStart.boot, year: w0.franchise.clock.year } } : withEpStart(w0, ruled.game), w = withSeasonStart(w1, cfg), start = o.epStart ?? epStartOf(w, ruled.game);
   const season: LeagueSeason = { ...newSeason(w.franchise, ruled), ...(start ? { ep: { key: start.key, boot: start.boot } } : {}) }, coaching = coachingOf(w, ruled.game, start);
   const context = withFilm({ franchise: gameFranchise(w.franchise), game: ruled.game, ...(coaching ? { coaching } : {}), ...(o.log ? { log: true } : {}), learnBase: w.tendencies ?? {} }, season);
   return afterWeek({ start: w, ruled, cfg, context, season, week: [], stage: 'season', playoffs: null, world: null, ...(o.log ? { logs: [] } : {}) });

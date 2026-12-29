@@ -50,7 +50,8 @@ function watch(g: ParityGame, simEvery = 0): { result: GameResult; shown: number
 describe('a game watched on the screen is the league\'s game', () => {
   // 'adaptive 3' (was 'adaptive 2'): once defenses learn the offense's side (docs/decisions/side_tendency.md), the
   // fixture world's 'adaptive 2' game is 21 rows, 19 of them snaps shown.
-  for (const name of ['standard 1', 'standard xfl + house rule', 'adaptive 0', 'adaptive 3']) {
+  // 'adaptive 1' (was 'adaptive 0'): with contact physics on, 'adaptive 0' is 18 snaps; this one is 41.
+  for (const name of ['standard 1', 'standard xfl + house rule', 'adaptive 1', 'adaptive 3']) {
     it(`${name}: every snap the screen draws is its row's replay; the result and log are playGame's`, () => {
       const g = byName(name), w = watch(g);
       expect(w.shown).toBeGreaterThanOrEqual(20);

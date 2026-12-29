@@ -49,6 +49,7 @@ export const RULE_CONDITIONS: readonly ConditionSpec[] = [
   { id: 'sack', label: 'a sack', group: 'Passing', help: 'The quarterback was brought down behind the line.', param: NONE },
   { id: 'brokenTackle', label: 'a broken tackle', group: 'Running', help: 'A defender got to the carrier and missed.', param: NONE },
   { id: 'move', label: 'a {move}', group: 'Running', help: 'The carrier made this move at least once.', param: { kind: 'number', label: 'Move', min: 0, max: RULE_MOVES.length - 1, default: 0 } },
+  { id: 'moveBeat', label: 'a {move} that caused a broken tackle', group: 'Running', help: 'The carrier made this move and it beat the tackler it was aimed at (a tackle broken some other way does not count).', param: { kind: 'number', label: 'Move', min: 0, max: RULE_MOVES.length - 1, default: 0 } },
   { id: 'groundBall', label: 'the ball touches the ground', group: 'Ball', help: 'The ball hit the turf: an incomplete pass, a throwaway, a dropped lateral or a fumble.', param: NONE },
   { id: 'incomplete', label: 'an incomplete pass', group: 'Passing', help: 'A pass nobody caught.', param: NONE },
   { id: 'droppedLateral', label: 'a dropped lateral', group: 'Ball', help: 'A lateral that hit the ground.', param: NONE },

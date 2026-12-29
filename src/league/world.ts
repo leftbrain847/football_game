@@ -8,6 +8,8 @@ import { DEFAULT_FRANCHISE_CONFIG, type FranchiseConfig } from '../franchise/con
 import { fullName } from '../franchise/player';
 import type { FranchiseState, Player, PlayerId } from '../franchise/types';
 import { DEFAULT_LEAGUE_SIM_CONFIG, type GameSimConfig, type LeagueSimConfig } from './config';
+import { practicingTraits, traitKey } from './trait_practice';
+import type { TraitState } from './usage/traits';
 import { bootDue, seasonBooting, seasonEp, type EpLearning, type SeasonBoot } from './ep_bootstrap';
 import { DEFAULT_ONE_EP, epRulesKey } from './adapt/ep_table';
 import { addCareers, isNotable, summarize, type CareerTotals, type HallEntry, type SeasonSummary } from './history';
@@ -72,6 +74,8 @@ export interface LeagueWorld {
    * samples by situation: about 100 pairs of numbers), kept so nothing works it out twice. Absent: off, or not worked out yet.
    */
   ep?: SeasonBoot & { year: number };
+  /** What this season's practice says the league's house rules pay for (./trait_practice.ts), worked out and kept like `ep`; absent with no house rules. */
+  traits?: TraitState;
   /** The newest seasons' transactions and weekly depth charts (transactions.ts); absent in a world from before them. */
   ledger?: Ledger;
   /**
@@ -156,6 +160,32 @@ export function* epStarting(w: LeagueWorld, game: GameSimConfig): Generator<EpLe
   return { ...w, ep: { key: b.key, boot: b.boot, year: w.franchise.clock.year } };
 }
 
+/** The practice that is about the rules now in force, whichever season it was for. */
+export const traitsOf = (w: Pick<LeagueWorld, 'traits' | 'rules'>): TraitState | undefined => (w.traits && w.traits.key === traitKey(w.rules) ? w.traits : undefined);
+
+/** Would `practicing` have to run for this world's coming season? Cheap: reads only. Every season the house rules stand: what they reward moves as the staffs learn to play for them. */
+export const practiceDue = (w: LeagueWorld): boolean =>
+  !!w.adapt && DEFAULT_USAGE_CONFIG.enabled && DEFAULT_USAGE_CONFIG.traits.enabled && traitKey(w.rules) !== null && traitsOf(w)?.year !== w.franchise.clock.year;
+
+/** The world with its teams' practice under the house rules kept (`LeagueWorld.traits`): a step at a time, as `epStarting`. */
+export function* practicing(w: LeagueWorld, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG): Generator<EpLearning, LeagueWorld, void> {
+  if (!practiceDue(w)) return w;
+  const ruled = ruledOf(w, cfg), run = practicingTraits({ franchise: w.franchise, ruled, rules: w.rules, coaching: coachingOf(w, ruled.game), tendencies: w.tendencies, before: traitsOf(w) }, w.franchise.clock.year);
+  let told = 0;
+  for (;;) {
+    const r = run.next();
+    if (r.done) return r.value ? { ...w, traits: r.value } : w;
+    const pct = Math.floor(r.value * 100);
+    if (pct > told) { told = pct; yield { done: pct, games: 100, traits: true }; }
+  }
+}
+
+/** Everything a season's first game needs worked out and kept: its expected-points start, then the teams' practice. Every host's one call. */
+export function withSeasonStart(w0: LeagueWorld, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG): LeagueWorld {
+  const run = practicing(withEpStart(w0, ruledOf(w0, cfg).game), cfg);
+  for (;;) { const r = run.next(); if (r.done) return r.value; }
+}
+
 export const coachingOf = (w: LeagueWorld, game?: GameSimConfig, start?: SeasonBoot): Coaching | undefined => (w.adapt ? { staffs: staffsWithLiveFilm(w.adapt.staffs, liveFilmsOf(w.franchise), w.franchise.clock.year), mix: w.adapt.mix, ep: game && (game.oneEp ?? DEFAULT_ONE_EP).enabled ? seasonEp(w.adapt, start ?? epStartOf(w, game), epRulesKey(game.engine)) : w.adapt.ep, ...(w.adapt.wp ? { wp: w.adapt.wp } : {}), ...(DEFAULT_USAGE_CONFIG.enabled ? { usage: true } : {}), ...(w.usage && Object.keys(w.usage.rot).length ? { rot: w.usage.rot } : {}) } : undefined);
 
 /**
@@ -166,7 +196,7 @@ export const usageConfigOf = (cfg: Pick<LeagueSimConfig, 'oneWorth'>, base: Usag
 
 /** The staffs' model of the usage film (each team's trust from its staff; the rules lab's record as a new league's prior). */
 export const usageModelOf = (w: LeagueWorld, ucfg: UsageConfig = DEFAULT_USAGE_CONFIG): UsageModel =>
-  usageModel(w.usage, { ...(w.adapt ? { trust: Object.fromEntries(Object.entries(w.adapt.staffs).map(([t, s]) => [t, s.style.trust])) } : {}), franchise: w.franchise }, ucfg);
+  usageModel(w.usage, { ...(w.adapt ? { trust: Object.fromEntries(Object.entries(w.adapt.staffs).map(([t, s]) => [t, s.style.trust])) } : {}), ...(traitsOf(w) ? { traits: traitsOf(w) } : {}), franchise: w.franchise }, ucfg);
 
 /**
  * What runs after each regular-season week (`playSeason`'s and the runner's step): an adaptive league's staffs change
@@ -176,7 +206,7 @@ export function weekStep(w: LeagueWorld, cfg: Pick<LeagueSimConfig, 'inSeason' |
   const base = usageConfigOf(cfg, base0);
   const ucfg: UsageConfig = cfg.inSeason ? { ...base, inSeason: { ...base.inSeason, ...cfg.inSeason } } : base;
   if (!w.adapt || !ucfg.enabled || !ucfg.inSeason.enabled) return undefined;
-  const input = { franchise: w.franchise, usage: w.usage, trust: Object.fromEntries(Object.entries(w.adapt.staffs).map(([t, st]) => [t, st.style.trust])) };
+  const input = { franchise: w.franchise, usage: w.usage, traits: traitsOf(w), trust: Object.fromEntries(Object.entries(w.adapt.staffs).map(([t, st]) => [t, st.style.trust])) };
   return (s) => inSeasonDepth(input, s, ucfg);
 }
 
@@ -286,7 +316,7 @@ export function offseason(w: LeagueWorld, season: LeagueSeason, cfg: LeagueSimCo
 
 /** One year: the season, then the offseason. `onWeek` sees each week as it's played (the broadcast). */
 export function simYear(w0: LeagueWorld, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, onWeek?: (s: LeagueSeason) => void, fcfg: FranchiseConfig = DEFAULT_FRANCHISE_CONFIG): LeagueWorld {
-  const w = withEpStart(w0, ruledOf(w0, cfg).game);
+  const w = withSeasonStart(w0, cfg);
   const ruled: LeagueSimConfig = { ...cfg, game: { ...cfg.game, engine: deepMerge(cfg.game.engine as GameConfig, w.rules) as DeepPartial<GameConfig> } };
   const season = playSeason(w.franchise, ruled, onWeek, coachingOf(w, ruled.game), w.tendencies ?? {}, weekStep(w, cfg));
   return afterSeason(w, season, ruled, cfg, fcfg);
