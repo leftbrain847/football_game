@@ -34,13 +34,13 @@ export function partWords(c: RuleCondition): { lead: string; text: string; num?:
     case 'gainAtLeast': return { lead: 'there’s', text: 'a gain of', num: `${n}+ yards` };
     case 'down': return { lead: 'it’s', text: `${ordinal(n)} down` };
     case 'distanceAtLeast': return { lead: 'there’s', text: `${n}+ yards to go` };
-    case 'redZone': return { lead: 'it’s', text: 'inside the opponent 20' };
     case 'ownHalf': return { lead: 'it’s', text: 'in the offense’s own half' };
     case 'goalToGo': return { lead: 'it’s', text: 'goal to go' };
     case 'carrierIs': return { lead: '', text: 'the ball ends with', num: aRole(roleOf(c)) };
     case 'caughtBy': return { lead: '', text: 'the pass is caught by', num: aRole(roleOf(c)) };
     case 'tackledBy': return { lead: '', text: 'the tackle is made by', num: aRole(roleOf(c)) };
-    default: return { lead: 'there’s', text: conditionWords(c) };
+    // The engine's own words; a place ("inside the opponent 20") reads after "it's".
+    default: { const text = conditionWords(c); return { lead: /^in(side)? /.test(text) ? 'it’s' : 'there’s', text }; }
   }
 }
 

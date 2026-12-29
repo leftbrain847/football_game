@@ -9,6 +9,8 @@ const rule = (when: CustomRule['when'], then: CustomRule['then'] = { id: 'offens
 
 describe('the sentence', () => {
   it('reads as J says it', () => {
+    const spot = RULE_CONDITIONS.find((c) => c.label === 'inside the opponent 20')!;
+    expect(plainSentence(rule([{ id: spot.id }]))).toBe('When it’s inside the opponent 20, the offense gets 3 points.');
     expect(plainSentence(rule([{ id: 'moveBeat', n: 3 }]))).toBe('When there’s a hurdle that caused a broken tackle, the offense gets 3 points.');
     expect(plainSentence(rule([{ id: 'move', n: 3 }, { id: 'brokenTackle' }]))).toBe('When there’s a hurdle and a broken tackle, the offense gets 3 points.');
     expect(plainSentence(rule([{ id: 'moveBeat', n: 0 }, { id: 'down', n: 4 }, { id: 'gainAtLeast', n: 20 }], { id: 'touchdown' }))).toBe('When there’s a juke that caused a broken tackle and it’s 4th down and there’s a gain of 20+ yards, it’s a touchdown.');
