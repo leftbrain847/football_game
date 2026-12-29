@@ -46,7 +46,7 @@ A fourth (`duRush`) said the game is the same with "Your defender" on when nobod
 
 ## J's call
 
-1. **Wait** (recommended). Learning leagues score 39.5 a game with it on against 42.3 off, further from real football's 43 to 46, and interceptions go over the real range. The passer is one place to look: he gives a pick 0.7% on throws picked 2.2% of the time, today. Whether fixing that brings interceptions down is a guess; teaching him what these defenders do did not (2.51% both ways).
+1. **Wait** (recommended). Learning leagues score 39.5 a game with it on against 42.3 off, further from real football's 43 to 46, and interceptions go over the real range. A passer who foresees where the coverage will run was tried in a throwaway build ([what it did](defender_completions.md#why-the-passer-expects-so-few-picks)): with the switch on, picks fell in two leagues of three; points did not come back.
 2. **On as it is.** Defenders make real plays on the ball. It needs a yes to each of the three tests above first.
 
 ## Pins (old, new)
