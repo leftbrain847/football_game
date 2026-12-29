@@ -28,6 +28,7 @@ import type { TeamStaff } from '../league/adapt/staff';
 import { describePlay, tryChoices, YOU_PLAY, type ClockNote, type GameState, type NextPlay, type PlayRecord } from './session';
 import type { Stage } from './flow';
 import { flipLayers } from './flip';
+import { isReturnRecord, RETURN_PLAY_ID, returnHeadline } from './next/ki_return_game';
 
 /** A snap of a taken step, as the screen draws it: the row, what the engine takes, who is on the field, the result's check. */
 export interface WatchedSnap {
@@ -167,11 +168,21 @@ function recordsOf(wh: Warehouse, rows: readonly number[], ids: ReadonlyMap<numb
       continue;
     }
     const outcome = (SERIES_OUTCOMES[r[COL.outcome]!] ?? 'continue') as SeriesOutcome, yards = r[COL.yards]! / 100;
+    // A kick run back: its own words, so it never reads as the kicking team's gain.
+    const back = returnIdOf(wh, r);
+    if (back) {
+      const kickoff = back === RETURN_PLAY_ID.kickoff, said = returnHeadline(kickoff ? 'kickoff' : 'punt', { td: outcome === 'touchdown', safety: outcome === 'safety', lost: outcome === 'fumbleLost', yards });
+      out.push({ offense, playId: back, outcome, yards, headline: kickoff && said.startsWith('Returned') ? `Kickoff r${said.slice(1)}` : said, detail: '' });
+      continue;
+    }
     const res = replayPlay(wh, i).state.result;
     out.push({ offense, playId: id, outcome, yards, ...(res ? describePlay(res, outcome, yards, { toGo: r[COL.distance]! }) : { headline: outcome, detail: '' }) });
   }
   return out;
 }
+
+/** The kick run back for a touchdown among these records, if there is one. */
+const ranBack = (records: readonly PlayRecord[]): PlayRecord | undefined => records.find((x) => isReturnRecord(x) && x.outcome === 'touchdown');
 
 /** A choice the run would not take, in words for the screen (the run is unchanged). */
 export interface Refused { refused: string }
@@ -502,7 +513,8 @@ export class LeagueGame {
       const r = this.step();
       if (!r) break;
       out.push(...r.records);
-      if (this.view().series.drive.offense !== team) break;
+      // A kick run back ends the drive too, when the ball is this team's again after it (a touchdown, a lost fumble).
+      if (this.view().series.drive.offense !== team || r.records.some(isReturnRecord)) break;
     }
     return out;
   }
@@ -539,7 +551,7 @@ export class LeagueGame {
     if (!k || team === undefined) return null;
     const ours = team === 0, good = k.headline === 'Field goal good' || k.headline === 'Extra point good';
     const rest = records.slice(1).filter((x) => x.playId !== 'kickoff').map((x) => x.headline);
-    return { headline: `${this.abbr[team]}: ${k.headline}`, detail: [k.detail, ...rest].filter(Boolean).join(' · '), tone: good ? (ours ? 'good' : 'bad') : 'plain' };
+    return { headline: `${this.abbr[team]}: ${k.headline}`, detail: [k.detail, ...rest].filter(Boolean).join(' · '), tone: ranBack(records) ? (ranBack(records)!.offense === 0 ? 'good' : 'bad') : good ? (ours ? 'good' : 'bad') : 'plain' };
   }
 
   /**
@@ -573,9 +585,9 @@ export class LeagueGame {
   /** Sim ▸▸: the drive to its end (`simDrive`), as a banner from the side that had the ball. */
   sim(): { banner: Banner; records: PlayRecord[] } {
     const team = this.drawing ? this.drawing.snap.offense : this.side(this.view().series.drive.offense);
-    const recs = this.simDrive().filter((x) => x.playId !== 'kickoff' && x.playId !== 'extraPoint');
+    const all = this.simDrive(), recs = all.filter((x) => x.playId !== 'kickoff' && x.playId !== 'extraPoint' && !isReturnRecord(x));
     const last = recs[recs.length - 1], yards = recs.reduce((n, p) => n + p.yards, 0);
-    return { records: recs, banner: { headline: `${this.abbr[team]} drive: ${last?.headline ?? 'over'}`, detail: `${recs.length} plays, ${Math.round(yards)} yards`, tone: last?.outcome === 'touchdown' ? (team === 0 ? 'good' : 'bad') : 'plain' } };
+    return { records: recs, banner: { headline: `${this.abbr[team]} drive: ${last?.headline ?? 'over'}`, detail: [`${recs.length} plays, ${Math.round(yards)} yards`, ranBack(all)?.headline].filter(Boolean).join(' · '), tone: ranBack(all) ? (ranBack(all)!.offense === 0 ? 'good' : 'bad') : last?.outcome === 'touchdown' ? (team === 0 ? 'good' : 'bad') : 'plain' } };
   }
 
   /**

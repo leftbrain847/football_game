@@ -7,6 +7,7 @@
  * is said that would need it ("2 of 5 on third down today"). Pure: no DOM, no clock.
  */
 import type { TeamLineup } from '../../franchise/bridge';
+import { isReturnRecord, RETURN_PLAY_ID } from '../next/ki_return_game';
 import type { GameState, PlayRecord } from '../session';
 import { addDriveSnap, closeDrive, DEFAULT_DRIVE_STORY, downCard, driveCard, newDriveStory, type DownCard, type DriveCard, type DriveClock, type DriveEnd, type DriveSnap, type DriveStory, type DriveStoryConfig } from './drive_story';
 import { DEFAULT_MATCHUP, keyMatchup, type MatchupCard, type MatchupConfig } from './matchup';
@@ -40,8 +41,8 @@ export interface BetweenPlays {
 
 const KICKS = ['punt', 'fieldGoal', 'extraPoint', 'kickoff'];
 const isTry = (r: PlayRecord): boolean => r.headline.startsWith('Try ');
-/** A snap from scrimmage: not a kick, not a try. */
-const isSnap = (r: PlayRecord): boolean => !KICKS.includes(r.playId) && !isTry(r);
+/** A snap from scrimmage: not a kick, not a kick run back, not a try. */
+const isSnap = (r: PlayRecord): boolean => !KICKS.includes(r.playId) && !isReturnRecord(r) && !isTry(r);
 const snapsIn = (log: readonly PlayRecord[]): number => log.reduce((n, r) => n + (isSnap(r) ? 1 : 0), 0);
 
 /** From the game as it stands. `plays`: how many it has run, in the log or not (a game picked up part-way is not counted whole). */
@@ -74,6 +75,8 @@ export type BetweenCard = { kind: 'drive'; ms: number; card: DriveCard } | { kin
 function kickOf(log: readonly PlayRecord[]): DriveEnd['by'] | null {
   for (let i = log.length - 1; i >= 0 && !isSnap(log[i]!); i--) {
     const { playId, headline } = log[i]!, blocked = log[i]!.blocked === true || headline.endsWith('blocked');
+    // A punt run back on the screen is one record, the return's.
+    if (playId === RETURN_PLAY_ID.punt) return 'punt';
     if (playId === 'punt') return blocked ? 'blockedPunt' : 'punt';
     if (playId === 'fieldGoal') return headline === 'Field goal good' ? 'fieldGoal' : blocked ? 'blockedFieldGoal' : 'missedFieldGoal';
   }
