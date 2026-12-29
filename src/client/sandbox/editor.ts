@@ -74,7 +74,7 @@ export function ruleEditor(r: CustomRule, env: EditorEnv): { root: HTMLElement; 
       col.querySelectorAll<HTMLElement>('.sb-joint')[i - 1]?.focus({ preventScroll: true });
     } }, [el('span', { text: isCaused ? 'that caused' : 'and' }), ...(can ? [el('span', { className: 'sb-joint-swap', text: '⇄' })] : [])]));
     b.setAttribute('aria-label', can ? `${first} ${isCaused ? 'that caused' : 'and'} ${second}. Switch to “${isCaused ? 'and' : 'that caused'}”` : `${first} and ${second}. Why only “and”?`);
-    const words = can ? (isCaused ? 'Tap for “and”: both happened, linked or not.' : 'Tap for “that caused”: one made the other happen.') : asked === i ? `This one stays “and”: both happened on the play. ${CAUSE_WORDS}` : '';
+    const words = can ? (isCaused ? 'Tap for “and”: both happened, linked or not.' : 'Tap for “that caused”: one made the other happen.') : asked === i ? `This one stays “and”: both happened on the play. ${CAUSE_WORDS}` : 'Only “and” for this pair. Tap to see why.';
     const note = el('span', { className: 'sb-joint-note', text: words });
     if (asked === i) note.setAttribute('role', 'status');
     return el('div', { className: 'sb-joint-row' }, [b, note]);
@@ -84,7 +84,7 @@ export function ruleEditor(r: CustomRule, env: EditorEnv): { root: HTMLElement; 
     const kids: Node[] = [];
     parts.forEach((p, i) => {
       if (i) kids.push(joint(i));
-      const chip = conditionChip(p.cond, () => setParts(parts), PART_ITEMS);
+      const chip = conditionChip(p.cond, () => { setParts(parts); col.querySelectorAll<HTMLElement>('.sb-chip')[i]?.focus({ preventScroll: true }); }, PART_ITEMS);
       const row = el('div', { className: 'sb-part' }, [chip]);
       if (parts.length > 1) {
         const x = typed(el('button', { className: 'sb-x', text: '×', onClick: () => setParts(parts.filter((_, k) => k !== i)) }));

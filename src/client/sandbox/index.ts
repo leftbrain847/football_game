@@ -77,7 +77,7 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
   let savedBook = JSON.stringify(book);
   let reshapeNow = false;
   let pos: Position = 'RB';
-  /** House rules: reward or punish, the questions being answered (their own page), and the rules opened to fine-tune. */
+  /** House rules: reward or punish, the questions being answered (their own page), and the rule opened to fine-tune (one at a time). */
   let aim: Aim = 'reward';
   let flow: Flow | null = null;
   const opened = new Set<CustomRule>();
@@ -280,7 +280,7 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
     lat.addEventListener('input', () => { const v = Number(lat.value); latWords.textContent = latText(v); edit((s) => { s.aiLaterals = v; }); repaints.forEach((f) => f()); });
     const add = button('Add a house rule', () => {
       const r: CustomRule = { when: [{ id: 'lateral' }, { id: 'groundBall' }], then: { id: 'incomplete' } };
-      list.push(r); opened.add(r);
+      list.push(r); opened.clear(); opened.add(r);
       edit(() => {}, true);
     }, 'secondary', 'sb-add');
     const go = (f: Flow): void => { flow = f; draw(); window.scrollTo(0, 0); };
@@ -307,7 +307,7 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
       list.splice(i, 1); opened.delete(r); edit(() => {}, true);
       if (root.contains(document.activeElement)) root.querySelector<HTMLElement>('.sb-add')?.focus({ preventScroll: true });
     }, 'quiet');
-    const change = button(open ? 'Done' : 'Change', () => { if (open) opened.delete(r); else opened.add(r); stay(); }, 'secondary');
+    const change = button(open ? 'Done' : 'Change', () => { opened.clear(); if (!open) opened.add(r); stay(); }, 'secondary');
     change.setAttribute('aria-expanded', String(open));
     const toggle = el('label', { className: 'sb-toggle' }, [on, el('span', { text: 'On' })]);
     const kids: HTMLElement[] = [];
