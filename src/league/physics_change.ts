@@ -77,5 +77,5 @@ function write(o: unknown, path: readonly string[], to: (v: unknown) => unknown)
 export function unbender(ruled: DeepPartial<GameConfig>, plain: DeepPartial<GameConfig>): (snap: ResolvedConfig) => ResolvedConfig {
   const at = (engine: DeepPartial<GameConfig>): ResolvedConfig => resolveConfig(deepMerge(DEFAULT_GAME_CONFIG, engine));
   const moved = movedBetween(at(ruled), at(plain), [], []);
-  return (snap) => moved.reduce<unknown>((c, m) => write(c, m.path, (v) => (stable(v) === stable(m.now) ? m.std : typeof v === 'number' && typeof m.now === 'number' && typeof m.std === 'number' && m.now !== 0 ? (v * m.std) / m.now : v)), snap) as ResolvedConfig;
+  return (snap) => moved.reduce<unknown>((c, m) => write(c, m.path, (v) => (stable(v) === stable(m.now) ? m.std : typeof v === 'number' && typeof m.now === 'number' && typeof m.std === 'number' && m.now !== 0 && m.std !== 0 ? (v * m.std) / m.now : v)), snap) as ResolvedConfig;
 }

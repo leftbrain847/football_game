@@ -65,24 +65,27 @@ interface Run {
   hit: [snaps: number, replays: number, paid: number]; miss: [snaps: number, replays: number, paid: number];
 }
 
-/** What the league's change did to one replay of a snap as `setup` lines it up, in points of EPA to the offense; 0 where it did nothing. */
-type Worth = (snap: PreparedSnap, series: Series, setup: PlaySetup) => number;
+/** What the league's change did to one replay of a snap as `setup` lines it up, in points of EPA to the offense; 0 where it did nothing, null where the play never ended (a pass so slow it is still in the air when the snap runs out of time). */
+type Worth = (snap: PreparedSnap, series: Series, setup: PlaySetup) => number | null;
 
 type Ruled = ReturnType<typeof applyPlay>;
 const outcomeOf = (x: Ruled): string => x.last?.outcome ?? 'continue';
 const valueOf = (snap: PreparedSnap, series: Series, x: Ruled, ep: EpModel): number =>
   snapEpa(ep, series.drive, outcomeOf(x), { down: x.drive.down, distance: x.drive.distance, yardsToGoal: x.drive.yardsToGoal, sameOffense: x.drive.offense === snap.offense });
 /** The snap played out under `pc`: how it ended, and the same end ruled with no house rules. */
-function playedOut(snap: PreparedSnap, series: Series, setup: PlaySetup, pc: ResolvedConfig): { ruled: () => Ruled; plain: () => Ruled } {
+function playedOut(snap: PreparedSnap, series: Series, setup: PlaySetup, pc: ResolvedConfig): { ruled: () => Ruled; plain: () => Ruled } | null {
   const events: SimEvent[] = [];
   const r = runPlay({ config: pc, setup, inputs: [...snap.inputs], inputsAt: (s) => { events.push(...s.events); return []; }, log: false });
   events.push(...r.state.events);
+  if (!r.state.result) return null;
   return { ruled: () => applyPlay(series, r.state, pc, events), plain: () => applyPlay(series, r.state, { ...pc, customRules: { ...pc.customRules, list: [] } }, events) };
 }
 
 /** House rules: one finished play, valued as they ruled it, less the same play valued without them. */
 const houseWorth = (ep: EpModel): Worth => (snap, series, setup) => {
-  const x = playedOut(snap, series, setup, snap.config), ruled = x.ruled(), plain = x.plain();
+  const x = playedOut(snap, series, setup, snap.config);
+  if (!x) return null;
+  const ruled = x.ruled(), plain = x.plain();
   return valueOf(snap, series, ruled, ep) - valueOf(snap, series, plain, ep) + rulePoints(series.score, { score: ruled.score, outcome: outcomeOf(ruled) }, { score: plain.score, outcome: outcomeOf(plain) }, snap.offense, DEFAULT_EPA_CONFIG);
 };
 
@@ -92,8 +95,8 @@ function physicsWorth(ep: EpModel, unbend: (pc: ResolvedConfig) => ResolvedConfi
   let last: [ResolvedConfig, ResolvedConfig] | null = null;
   return (snap, series, setup) => {
     if (last?.[0] !== snap.config) last = [snap.config, unbend(snap.config)];
-    const at = (pc: ResolvedConfig): number => valueOf(snap, series, playedOut(snap, series, setup, pc).plain(), ep);
-    return at(snap.config) - at(last![1]);
+    const now = playedOut(snap, series, setup, snap.config), std = now && playedOut(snap, series, setup, last[1]);
+    return now && std ? valueOf(snap, series, now.plain(), ep) - valueOf(snap, series, std.plain(), ep) : null;
   };
 }
 
@@ -120,7 +123,9 @@ function pair(run: Run, snap: PreparedSnap, series: Series, seed: number, worth:
     }
     sides.forEach((s, j) => { s.ratings[spot] = men[j]!.r; if (men[j]!.b) s.bodies[spot] = men[j]!.b!; });
   }
-  const [a, b] = sides.map((s) => worth(snap, series, { ...snap.setup, ...s })) as [number, number];
+  const [a, b] = sides.map((s) => worth(snap, series, { ...snap.setup, ...s }));
+  // A pair with a play that never ended says nothing.
+  if (a === null || a === undefined || b === null || b === undefined) return 0;
   const paid = (a ? 1 : 0) + (b ? 1 : 0);
   run.paid += paid;
   for (const u of units.values()) {

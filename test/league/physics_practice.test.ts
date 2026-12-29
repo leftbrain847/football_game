@@ -10,6 +10,9 @@ import { physicsKey, standardPhysics, unbender } from '../../src/league/physics_
 import { RULEBOOK, withRule } from '../../src/league/rulebook';
 import { PHYSICS, physicsLayer, type PhysicsValues } from '../../src/league/sandbox/physics';
 import { practiceTraits, traitKey } from '../../src/league/trait_practice';
+import { franchiseOf, leagueOf, worldOf } from '../../src/league/saved';
+import { rulesToLearn } from '../../src/league/store/rewind';
+import { learnRules, learnWords, withLearned } from '../../src/client/league/learn';
 import { DEFAULT_USAGE_CONFIG } from '../../src/league/usage/config';
 import { weekModel } from '../../src/league/usage/inseason';
 import { usageModel } from '../../src/league/usage/model';
@@ -68,6 +71,10 @@ describe('what counts as a physics change', () => {
     const ruled = deepMerge(plain as GameConfig, physicsLayer({ topSpeed: 2 })) as DeepPartial<GameConfig>, fast = at(ruled).disks.roles.RB.maxSpeed;
     const tired = unbender(ruled, plain)(at(ruled, { disks: { roles: { RB: { maxSpeed: fast * 0.9 } } } }));
     expect(tired.disks.roles.RB.maxSpeed).toBeCloseTo(at(plain).disks.roles.RB.maxSpeed * 0.9, 6);
+    // Where the standard is none there is no proportion: what the snap states stands.
+    const lat = deepMerge(plain as GameConfig, { yac: { lateral: { aiChancePerTick: 0.05 } } }) as DeepPartial<GameConfig>;
+    expect(unbender(lat, plain)(at(lat, { yac: { lateral: { aiChancePerTick: 0.002 } } })).yac.lateral.aiChancePerTick).toBe(0.002);
+    expect(unbender(lat, plain)(at(lat)).yac.lateral.aiChancePerTick).toBe(0);
   });
 });
 
@@ -92,7 +99,6 @@ describe('practice after a physics change', () => {
 
   it('finds what winning the high point by height rewards: a tall receiver; and nothing where every play changes and no attribute counts for more', { timeout: 900_000 }, () => {
     const half = { firstSnaps: 500 }, t = practice(leagueWith(12, physicsLayer({ heightHighPoint: 3 })), half)!;
-    console.log('height', JSON.stringify(t.by), JSON.stringify(t.whole), t.snaps, t.paid);
     expect(t.by.WR?.heightIn?.w).toBeGreaterThan(0);
     // Everybody a thousandth faster: no play ends the same to the inch, and nobody is worth more for it.
     const roles = Object.fromEntries(Object.entries(DEFAULT_GAME_CONFIG.disks.roles).map(([r, d]) => [r, { maxSpeed: d.maxSpeed * 1.001 }]));
@@ -112,6 +118,23 @@ describe('practice after a physics change', () => {
       expect(practiceDue(r.value, cfg)).toBe(false);
       break;
     }
+  });
+
+  it('the file a page saves keeps it: nothing left to learn, and the league it opens as reads it', { timeout: 300_000 }, async () => {
+    const w = leagueWith(11, physicsLayer({ topSpeed: 1.5 })), cfg = quickLearn(CFG), file = franchiseOf(w, null), told: string[] = [];
+    const learned = await learnRules(file, cfg, (l) => told.push(learnWords(l))), saved = withLearned(file, learned);
+    expect(told.some((t) => t.startsWith('Teams are practicing your physics changes'))).toBe(true);
+    expect(told.join()).not.toContain('house rules');
+    expect(leagueOf(saved)!.physicsTraits!.key).toBe(physicsKey(w.rules));
+    expect(rulesToLearn(saved, cfg)).toBe(false);
+    // Practiced against the league's own settings with the physics standard: the same as asked for directly.
+    const ruled = ruledOf(w, cfg), ready = worldOf(saved), plain = ruledOf({ rules: standardPhysics(w.rules) }, cfg).game.engine;
+    expect(leagueOf(saved)!.physicsTraits).toEqual(practiceTraits({ franchise: ready.franchise, ruled, rules: w.rules, plain, coaching: coachingOf(ready, ruled.game), tendencies: ready.tendencies }, w.franchise.clock.year, { ...DEFAULT_USAGE_CONFIG.traits, ...cfg.traits }, 'physics'));
+  });
+
+  it('a play that never ends is left out, not an error', () => {
+    const cfg = { firstSnaps: 6, maxSnaps: 6, minPaid: 0, lookEvery: 1000 };
+    expect(practice(leagueWith(11, { sim: { maxPlaySeconds: 0.5 } } as unknown as DeepPartial<GameConfig>), cfg)).toBeDefined();
   });
 
   it('a man is worth more for what the physics reward, in the draft, the season and position value; with house rules under one cap; under other physics it is not read', () => {

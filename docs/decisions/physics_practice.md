@@ -46,6 +46,10 @@ Checked against jumping moved alone at every position (2,000 other snaps): 2.4 Â
 
 **Cost.** Four replays a snap at about 10 ms each: 95 to 145 seconds the first season, about 40 each after (65 to 80 for a change that touches few plays), on one core of a shared machine. House rules and physics together practice one after the other, so both are paid. Not timed on a phone.
 
+## Known limits
+- In a league that set its own wind, gravity, air or spiral, the standard side of a windy or rainy snap has still, dry air: the game's weather leaves those alone once the league sets them. So on those days the comparison is with a calm day, not with the weather a standard game would have had.
+- A play that never ends (a pass at 2 yards a second) is left out. A whole league game at such a setting can still stop with an error, as it could before.
+
 ## Not covered
 - The size of the field (length, width, end zones): a snap lined up on one field has no counterpart on another.
 - The rest of the rulebook (downs, yards to gain, the clock, kicks).
