@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { RULE_CONDITIONS, RULE_GROUPS, RULE_OUTCOMES, type RuleCondition } from '../../engine/src';
 import { SENTENCE_IDS, canCause, canSwap, chainItems, chainOf, condOf, pickId, ruleSentence, whenOf, type Link } from '../../src/client/sandbox/chain';
-import { certaintyWords, offBy } from '../../src/client/sandbox/practice';
+import { PRACTICE_FOUND, certaintyWords, offBy } from '../../src/client/sandbox/practice';
 import { listLabel } from '../../src/client/sandbox/picker';
 import { PRACTICE_SNAPS, SANDBOX_PRESETS, practiceSize, tidySandbox } from '../../src/league/sandbox';
 
@@ -72,6 +72,10 @@ describe('practice snaps', () => {
     const off = PRACTICE_SNAPS.sizes.map((n) => offBy(n));
     for (let i = 1; i < off.length; i++) expect(off[i]!).toBeLessThan(off[i - 1]!);
     expect(offBy(100)).toBeCloseTo(5.88, 2);
-    for (const n of PRACTICE_SNAPS.sizes) for (const league of [true, false]) expect(certaintyWords(n, league).length).toBeGreaterThan(0);
+    for (const n of PRACTICE_SNAPS.sizes) for (const league of [true, false]) expect(certaintyWords(n, league).join(' ')).toContain(`over ${n.toLocaleString('en-US')} snaps`);
+    // Every size offered was measured, and more snaps never found less.
+    const found = PRACTICE_SNAPS.sizes.map((n) => PRACTICE_FOUND.found[n]!);
+    expect(found).toEqual([...found].sort((a, b) => a - b));
+    expect(certaintyWords(500, true)[0]).toBe('Teams spot who a new rule suits about 5 times in 10 in its first season.');
   });
 });
