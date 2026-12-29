@@ -139,7 +139,7 @@ export function learnedRotation(lines: Readonly<Partial<Record<ChartSlot, RotLin
 }
 
 /** The model of a league's usage film. `staffs`: each team's trust (absent: 1). `franchise`: the lab's record (season-1 prior). */
-export function usageModel(state: UsageState | null | undefined, o: { trust?: Readonly<Record<TeamId, number>>; franchise?: FranchiseState; traits?: TraitState } = {}, cfg: UsageConfig = DEFAULT_USAGE_CONFIG): UsageModel {
+export function usageModel(state: UsageState | null | undefined, o: { trust?: Readonly<Record<TeamId, number>>; franchise?: FranchiseState; traits?: TraitState; physicsTraits?: TraitState } = {}, cfg: UsageConfig = DEFAULT_USAGE_CONFIG): UsageModel {
   const s = state ?? null, seasons = s?.seasons ?? 0;
   const prior = DEFAULT_TRADE_CONFIG.player.positionWeight;
   const lab = o.franchise ? labOf(o.franchise) : null;
@@ -195,9 +195,9 @@ export function usageModel(state: UsageState | null | undefined, o: { trust?: Re
     if (!m) weightMemo.set(team, (m = weightsFresh(team)));
     return m;
   };
-  /** A position whose better men earn the rules' points is worth that much more: a point of overall there with the rules over one without. */
+  /** A position whose better men earn the rules' points, or whom the league's physics make count for more, is worth that much more: a point of overall there with the rules over one without. */
   const ruleSwing = (p: Position, tr: number): number => {
-    const v = cfg.traits.enabled ? o.traits?.whole[p] : undefined;
+    const v = cfg.traits.enabled ? (o.traits?.whole[p] ?? 0) + (o.physicsTraits?.whole[p] ?? 0) : 0;
     return v ? clamp(Math.pow(Math.max(1e-9, 1 + (v / 1e6) * (cfg.traits.perEpa[p] ?? cfg.traits.perEpa.rest)), clamp(tr, 0, 2)), 1 / cfg.value.maxRatio, cfg.value.maxRatio) : 1;
   };
   const weightsFresh = (team: TeamId | null): Record<Position, number> => {
@@ -262,10 +262,10 @@ export function usageModel(state: UsageState | null | undefined, o: { trust?: Re
   // Ratings are never changed in place (docs/areas/league.md). The parts are kept apart so the sum is added in the
   // same order as ever.
   const parts = new WeakMap<object, Map<string, readonly [number, number, number, number]>>();
-  // What practice says the league's house rules pay for (./traits.ts), at the team's trust and held to its own cap.
-  const traits = cfg.traits.enabled ? o.traits : undefined, traitRate = (pos: Position): number => cfg.traits.perEpa[pos] ?? cfg.traits.perEpa.rest;
+  // What practice says the league's house rules pay for and its physics reward (./traits.ts), at the team's trust, the two together held to one cap.
+  const traits = cfg.traits.enabled ? o.traits : undefined, physics = cfg.traits.enabled ? o.physicsTraits : undefined, traitRate = (pos: Position): number => cfg.traits.perEpa[pos] ?? cfg.traits.perEpa.rest;
   const ruleTraits = (team: TeamId | null, pos: Position, p: Evaluated): number =>
-    traits ? r3(clamp(clamp(trustOf(team), 0, 2) * traitPoints(traits, pos, p, traitRate(pos)), -cfg.traits.maxPoints, cfg.traits.maxPoints)) : 0;
+    traits || physics ? r3(clamp(clamp(trustOf(team), 0, 2) * (traitPoints(traits, pos, p, traitRate(pos)) + traitPoints(physics, pos, p, traitRate(pos))), -cfg.traits.maxPoints, cfg.traits.maxPoints)) : 0;
   let worked = 0;
   const partsOf = (team: TeamId | null, pos: Position, p: Evaluated): readonly [number, number, number, number] => {
     let m = parts.get(p.ratings);

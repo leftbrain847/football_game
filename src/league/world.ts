@@ -8,9 +8,10 @@ import { DEFAULT_FRANCHISE_CONFIG, type FranchiseConfig } from '../franchise/con
 import { fullName } from '../franchise/player';
 import type { FranchiseState, Player, PlayerId } from '../franchise/types';
 import { DEFAULT_LEAGUE_SIM_CONFIG, type GameSimConfig, type LeagueSimConfig } from './config';
+import { physicsKey, standardPhysics } from './physics_change';
 import { sandboxOf } from './sandbox';
 import { practiceSizeOf, practiceTraitsConfig } from './sandbox/practice';
-import { practicingTraits, traitKey } from './trait_practice';
+import { practicingTraits, traitKey, type Practiced } from './trait_practice';
 import type { TraitState } from './usage/traits';
 import type { EpModel } from './adapt/epa';
 import { bootDue, seasonBooting, seasonEp, type EpLearning, type SeasonBoot } from './ep_bootstrap';
@@ -79,6 +80,8 @@ export interface LeagueWorld {
   ep?: SeasonBoot & { year: number };
   /** What this season's practice says the league's house rules pay for (./trait_practice.ts), worked out and kept like `ep`; absent with no house rules. */
   traits?: TraitState;
+  /** The same for the physics the league changed (./physics_change.ts, docs/decisions/physics_practice.md); absent with the standard ones. */
+  physicsTraits?: TraitState;
   /** The newest seasons' transactions and weekly depth charts (transactions.ts); absent in a world from before them. */
   ledger?: Ledger;
   /**
@@ -166,26 +169,41 @@ export function* epStarting(w: LeagueWorld, game: GameSimConfig, played?: EpMode
 
 /** The practice that is about the rules now in force, whichever season it was for. */
 export const traitsOf = (w: Pick<LeagueWorld, 'traits' | 'rules'>): TraitState | undefined => (w.traits && w.traits.key === traitKey(w.rules) ? w.traits : undefined);
+/** The same for the physics in force. */
+export const physicsTraitsOf = (w: Pick<LeagueWorld, 'physicsTraits' | 'rules'>): TraitState | undefined => (w.physicsTraits && w.physicsTraits.key === physicsKey(w.rules) ? w.physicsTraits : undefined);
 
-/** Would `practicing` have to run for this world's coming season? Cheap: reads only. Every season the house rules stand: what they reward moves as the staffs learn to play for them. */
+/** What the world's staffs have to practice before its coming season, in the order they do: every season a change stands, what it rewards moves as the staffs learn to play for it. */
+function toPractice(w: LeagueWorld, cfg: Pick<LeagueSimConfig, 'traits'>): Practiced[] {
+  if (!w.adapt || !DEFAULT_USAGE_CONFIG.enabled || !(cfg.traits?.enabled ?? DEFAULT_USAGE_CONFIG.traits.enabled)) return [];
+  const year = w.franchise.clock.year;
+  return [...(traitKey(w.rules) !== null && traitsOf(w)?.year !== year ? ['rules' as const] : []), ...(physicsKey(w.rules) !== null && physicsTraitsOf(w)?.year !== year ? ['physics' as const] : [])];
+}
+
+/** Would `practicing` have to run for this world's coming season? Cheap: reads only. */
 export const practiceDue = (w: LeagueWorld, cfg: Pick<LeagueSimConfig, 'traits'> = DEFAULT_LEAGUE_SIM_CONFIG): boolean =>
-  !!w.adapt && DEFAULT_USAGE_CONFIG.enabled && (cfg.traits?.enabled ?? DEFAULT_USAGE_CONFIG.traits.enabled) && traitKey(w.rules) !== null && traitsOf(w)?.year !== w.franchise.clock.year;
+  toPractice(w, cfg).length > 0;
+/** What they practice first: what a page says before the first step. */
+export const firstPractice = (w: LeagueWorld, cfg: Pick<LeagueSimConfig, 'traits'> = DEFAULT_LEAGUE_SIM_CONFIG): Practiced => toPractice(w, cfg)[0] ?? 'rules';
 
 /** The most snaps of practice without a word to the page running it. */
 const PRACTICE_QUIET = 10;
 
-/** The world with its teams' practice under the house rules kept (`LeagueWorld.traits`): a step at a time, as `epStarting`. */
+/** The world with its teams' practice under the house rules, then under the physics it changed, kept (`LeagueWorld.traits`, `physicsTraits`): a step at a time, as `epStarting`. */
 export function* practicing(w: LeagueWorld, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG): Generator<EpLearning, LeagueWorld, void> {
-  if (!practiceDue(w, cfg)) return w;
-  const ruled = ruledOf(w, cfg), run = practicingTraits({ franchise: w.franchise, ruled, rules: w.rules, coaching: coachingOf(w, ruled.game), tendencies: w.tendencies, before: traitsOf(w) }, w.franchise.clock.year, { ...DEFAULT_USAGE_CONFIG.traits, ...practiceTraitsConfig(practiceSizeOf(sandboxOf(w.franchise).practiceSnaps)), ...cfg.traits });
+  for (const what of toPractice(w, cfg)) w = yield* practicingOne(w, cfg, what);
+  return w;
+}
+
+function* practicingOne(w: LeagueWorld, cfg: LeagueSimConfig, what: Practiced): Generator<EpLearning, LeagueWorld, void> {
+  const physics = what === 'physics', ruled = ruledOf(w, cfg), run = practicingTraits({ franchise: w.franchise, ruled, rules: w.rules, ...(physics ? { plain: ruledOf({ rules: standardPhysics(w.rules) }, cfg).game.engine } : {}), coaching: coachingOf(w, ruled.game), tendencies: w.tendencies, before: physics ? physicsTraitsOf(w) : traitsOf(w) }, w.franchise.clock.year, { ...DEFAULT_USAGE_CONFIG.traits, ...(physics ? {} : practiceTraitsConfig(practiceSizeOf(sandboxOf(w.franchise).practiceSnaps))), ...cfg.traits }, what);
   let told = 0, quiet = 0;
   for (;;) {
     const r = run.next();
-    if (r.done) return r.value ? { ...w, traits: r.value } : w;
+    if (r.done) return r.value ? { ...w, [physics ? 'physicsTraits' : 'traits']: r.value } : w;
     const pct = Math.floor(r.value * 100);
     // Told when the share moves, and every few snaps when it does not (a rule that seldom pays practices past its
     // share): a page that runs this stays alive, and its Stop works.
-    if (pct > told || ++quiet >= PRACTICE_QUIET) { told = pct; quiet = 0; yield { done: pct, games: 100, traits: true }; }
+    if (pct > told || ++quiet >= PRACTICE_QUIET) { told = pct; quiet = 0; yield { done: pct, games: 100, traits: what }; }
   }
 }
 
@@ -205,7 +223,7 @@ export const usageConfigOf = (cfg: Pick<LeagueSimConfig, 'oneWorth'>, base: Usag
 
 /** The staffs' model of the usage film (each team's trust from its staff; the rules lab's record as a new league's prior). */
 export const usageModelOf = (w: LeagueWorld, ucfg: UsageConfig = DEFAULT_USAGE_CONFIG): UsageModel =>
-  usageModel(w.usage, { ...(w.adapt ? { trust: Object.fromEntries(Object.entries(w.adapt.staffs).map(([t, s]) => [t, s.style.trust])) } : {}), ...(traitsOf(w) ? { traits: traitsOf(w) } : {}), franchise: w.franchise }, ucfg);
+  usageModel(w.usage, { ...(w.adapt ? { trust: Object.fromEntries(Object.entries(w.adapt.staffs).map(([t, s]) => [t, s.style.trust])) } : {}), ...(traitsOf(w) ? { traits: traitsOf(w) } : {}), ...(physicsTraitsOf(w) ? { physicsTraits: physicsTraitsOf(w) } : {}), franchise: w.franchise }, ucfg);
 
 /**
  * What runs after each regular-season week (`playSeason`'s and the runner's step): an adaptive league's staffs change
@@ -215,7 +233,7 @@ export function weekStep(w: LeagueWorld, cfg: Pick<LeagueSimConfig, 'inSeason' |
   const base = usageConfigOf(cfg, base0);
   const ucfg: UsageConfig = cfg.inSeason ? { ...base, inSeason: { ...base.inSeason, ...cfg.inSeason } } : base;
   if (!w.adapt || !ucfg.enabled || !ucfg.inSeason.enabled) return undefined;
-  const input = { franchise: w.franchise, usage: w.usage, traits: traitsOf(w), trust: Object.fromEntries(Object.entries(w.adapt.staffs).map(([t, st]) => [t, st.style.trust])) };
+  const input = { franchise: w.franchise, usage: w.usage, traits: traitsOf(w), physicsTraits: physicsTraitsOf(w), trust: Object.fromEntries(Object.entries(w.adapt.staffs).map(([t, st]) => [t, st.style.trust])) };
   return (s) => inSeasonDepth(input, s, ucfg);
 }
 
