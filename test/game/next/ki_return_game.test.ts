@@ -80,7 +80,7 @@ describe('a punt return in a game', () => {
       const log = new LiveLog({ seed: s, home: you, away: them, engine: [{}] });
       const { np, s: end, events } = run(p, false, log);
       const r = finishReturn(p, np, end, events, base, flow, lineups, log);
-      expect(log.wh.plays.map((x) => PLAY_KINDS[x[COL.kind]!])).toEqual(['punt', 'scrimmage']);
+      expect(log.wh.plays.map((x) => PLAY_KINDS[x[COL.kind]!])).toEqual(['punt', 'return']);
       const k = recomputeKick(log.wh, 0);
       expect(kickCheck(k.kick, k.after)).toBe(log.wh.plays[0]![COL.check]);
       expect(k.after.drive.yardsToGoal).toBeCloseTo(p.spec.catchYardsToGoal);

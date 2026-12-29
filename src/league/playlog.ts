@@ -43,6 +43,8 @@ export const PLAY_LOG = {
    * default carrier). A reader older than this change replays the default carrier; there is no version guard.
    * Unversioned too (left at 7, as the earlier unversioned additions were; J has not been asked): a `dim_program` program may carry `concept` (a new play,
    * adapt/program.ts). A reader older than that gene replays the snap as its plain run or pass; there is no version guard.
+   * Unversioned too (left at 7): `fact_play.kind` `return` (2026-12-29). A reader older than it takes the row for a kick, says "Kickoff"
+   * and offers no replay; nothing in the row is lost.
    */
   schema: 7,
   /**
@@ -53,15 +55,22 @@ export const PLAY_LOG = {
   engineVersion: 'de2d89b6-5d516c89',
 };
 
-/** What kind of play a row is. Kicks are not snaps: no program, call, units or inputs (those keys are -1). */
-export const PLAY_KINDS = ['scrimmage', 'twoPoint', 'kickoff', 'punt', 'fieldGoal', 'extraPoint'] as const;
+/**
+ * What kind of play a row is. Kicks are not snaps: no program, call, units or inputs (those keys are -1). `return`: a
+ * kick run back, played as a snap (it replays like one: units, layers, moves) but none from scrimmage: the box score, the
+ * explorer's counts, grades and the staffs' film leave it out. Its program id says which kick (`RETURN_IDS`). Logs keep
+ * these numbers: add at the end only.
+ */
+export const PLAY_KINDS = ['scrimmage', 'twoPoint', 'kickoff', 'punt', 'fieldGoal', 'extraPoint', 'return'] as const;
 export type PlayKind = (typeof PLAY_KINDS)[number];
-/** The first kick kind: a row with `kind >= KICK_KIND` is a kick. */
+/** The first kick kind: rows from here up to `RETURN_KIND` are kicks. */
 export const KICK_KIND = PLAY_KINDS.indexOf('kickoff');
-export const isKickRow = (r: readonly number[]): boolean => r[COL.kind]! >= KICK_KIND;
+export const RETURN_KIND = PLAY_KINDS.indexOf('return');
+/** A kick: resolved, not played, so there is no snap to replay (`recomputeKick`). */
+export const isKickRow = (r: readonly number[]): boolean => r[COL.kind]! >= KICK_KIND && r[COL.kind] !== RETURN_KIND;
 /** The play ids a kick run back goes by (a snap of its own in the log, by which kick it was). */
 export const RETURN_IDS = { punt: 'puntReturn', kickoff: 'kickReturn' } as const;
-/** Which kick this row ran back, by its play id; null: it is no return. A return replays like a snap, and is none from scrimmage. */
+/** Which kick this row ran back, by its play id (a game logged before `RETURN_KIND` has it as a scrimmage row); null: it is no return. A return replays like a snap, and is none from scrimmage. */
 export function returnIdOf(wh: Pick<Warehouse, 'programs'>, r: readonly number[]): (typeof RETURN_IDS)[keyof typeof RETURN_IDS] | null {
   const p = isKickRow(r) ? undefined : wh.programs[r[COL.program]!];
   return p?.kind === 'engine' && (p.id === RETURN_IDS.punt || p.id === RETURN_IDS.kickoff) ? p.id : null;

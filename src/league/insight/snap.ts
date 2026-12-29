@@ -38,15 +38,16 @@ export function snapFacts(wh: Warehouse, i: number, vocab: Vocabulary): SnapFact
   const prog = wh.programs[at('program')], fam = wh.families[at('family')] ?? '', callK = wh.calls[at('call')] ?? '';
   const kind = PLAY_KINDS[at('kind')] ?? 'scrimmage', ytg = Math.round(at('yardsToGoal')), dist = Math.max(1, Math.round(at('distance')));
   const call = callK ? callOfKey(callK) : null;
+  const back = kind === 'return', at0 = `${ytg > 50 ? `own ${100 - ytg}` : ytg === 50 ? 'midfield' : `their ${ytg}`}`;
   const outcome = kind === 'twoPoint' ? (at('outcome') === 2 ? 'good' : 'no good') : outcomeOf(at('outcome'));
   return {
     season: g.season ?? 0, week: g.week ?? null,
     offense: vocab.team(off).name, defense: vocab.team(def).name, quarter: at('quarter'),
-    situation: kind === 'twoPoint' ? `Try from the ${ytg}` : `${DOWN[at('down')] ?? at('down')} and ${dist >= ytg ? 'goal' : dist}, ${ytg > 50 ? `own ${100 - ytg}` : ytg === 50 ? 'midfield' : `their ${ytg}`}`,
-    program: prog ? (prog.kind === 'engine' ? vocab.program(`e:${prog.id}`) : prog.program.name) : '–',
+    situation: kind === 'twoPoint' ? `Try from the ${ytg}` : back ? `Fielded at ${at0}` : `${DOWN[at('down')] ?? at('down')} and ${dist >= ytg ? 'goal' : dist}, ${at0}`,
+    program: prog ? (prog.kind === 'engine' ? vocab.program(`${back ? 'k' : 'e'}:${prog.id}`) : prog.program.name) : '–',
     playId: prog && prog.kind === 'program' ? prog.program.id : null,
-    family: fam ? vocab.family(fam) : '–',
-    call: call ? `${COVERAGE_WORDS[call.coverage] ?? words(call.coverage)}${call.blitzers ? `, ${call.blitzers} blitzing` : ''}` : '–',
+    family: back && prog?.kind === 'engine' ? vocab.family(`kick:${prog.id}`) : fam ? vocab.family(fam) : '–',
+    call: call && !back ? `${COVERAGE_WORDS[call.coverage] ?? words(call.coverage)}${call.blitzers ? `, ${call.blitzers} blitzing` : ''}` : '–',
     outcome: words(outcome), yards: at('yards') / 100, epa: at('epa') / 100,
   };
 }
