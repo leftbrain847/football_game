@@ -373,7 +373,8 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
       ...(isOpen ? [chainCard(r, () => changed())] : []),
       sentence,
       problems,
-      ...(isOpen ? [el('div', { className: 'sb-rule-actions' }, [showBtn, playBtn, del]), result] : []),
+      el('div', { className: 'sb-rule-actions' }, isOpen ? [showBtn, playBtn, del] : [del]),
+      ...(isOpen ? [result] : []),
     ]);
   }
 

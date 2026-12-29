@@ -45,7 +45,7 @@ export function chainCard(r: CustomRule, changed: () => void): HTMLElement {
     const result = at > 0, before = result && links[at - 1]!.join !== 'caused' ? links[at - 1]!.c : undefined;
     openPicker({
       title: result ? `After “${partWords(links[at - 1]!.c)}”` : 'What has to happen?',
-      note: before ? (chainItems(listLabel, RULE_GROUPS, before).some((x) => judged(before, condOf(x.id))) ? undefined : `These join with “and”. “That caused” works for ${judgedWords()}.`) : undefined,
+      note: !result ? undefined : before && chainItems(listLabel, RULE_GROUPS).some((x) => judged(before, condOf(x.id))) ? 'What it can have caused is at the top. Everything else joins with “and”.' : `These join with “and”. “That caused” works for ${judgedWords()}.`,
       items: chainItems(listLabel, RULE_GROUPS, before), current: cur ? pickId(cur) : '', tweak: false,
       // A number is set on the card itself; only a position is asked for here.
       param: (id) => { const p = conditionSpec(id)?.param; return p?.kind === 'role' ? p : undefined; }, value: { role: cur?.role },
