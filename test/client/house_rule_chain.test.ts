@@ -50,6 +50,8 @@ describe('the picker and the sentence', () => {
     expect(say([{ id: 'moveBeat', n: 3 }, td], 'offensePoints', 1)).toBe('When there is a hurdle that caused a broken tackle, and a touchdown, the offense gets 1 extra point.');
     expect(say([hurdle, broken], 'firstDown')).toBe('When there is a hurdle and a broken tackle, the offense gets a first down.');
     expect(say([{ id: 'down', n: 4 }, { id: 'caughtBy', role: 'OL' }], 'touchdown')).toBe('When it is 4th down and the pass is caught by an OL, the offense scores a touchdown.');
+    // Every condition reads as a clause or as a thing with its article.
+    for (const c of RULE_CONDITIONS) expect(say([{ id: c.id }], 'firstDown'), c.id).toMatch(/^When (there is an? |there are |the |it is )/);
     expect(say([], 'touchdown')).toContain('Pick');
     for (const o of RULE_OUTCOMES) expect(SENTENCE_IDS.outcomes, o.id).toContain(o.id);
     for (const id of SENTENCE_IDS.clauses) expect(RULE_CONDITIONS.some((c) => c.id === id), id).toBe(true);

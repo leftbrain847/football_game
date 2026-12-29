@@ -62,13 +62,13 @@ const CLAUSES: Record<string, (c: RuleCondition) => string> = {
   firstDownGained: () => 'the play moves the chains',
   down: (c) => { const n = Math.round(c.n ?? defaultOf('down')); return `it is ${ORD[n] ?? `${n}th`} down`; },
   distanceAtLeast: (c) => `there are ${Math.round(c.n ?? defaultOf('distanceAtLeast'))} or more yards to go`,
-  redZone: () => 'the snap is inside the opponent 20',
-  ownHalf: () => 'the offense is in its own half',
   goalToGo: () => 'it is goal to go',
   carrierIs: (c) => partWords(c),
   caughtBy: (c) => `the pass is ${partWords(c)}`,
   tackledBy: (c) => `the carrier is ${partWords(c)}`,
 };
+/** A condition as a clause, or null where it is a thing. A label that starts with "in" or "inside" says where the snap was. */
+const clauseOf = (c: RuleCondition): string | null => CLAUSES[c.id]?.(c) ?? (/^in(side)? /.test(partWords(c)) ? `the snap is ${partWords(c)}` : null);
 const defaultOf = (id: string): number => { const p = conditionSpec(id)?.param; return p?.kind === 'number' ? p.default : 0; };
 
 const points = (n: number): string => `${n} extra point${n === 1 ? '' : 's'}`;
@@ -94,9 +94,9 @@ export function ruleSentence(r: Pick<CustomRule, 'when' | 'then'>): string {
   let s = 'When ', thing = false;
   links.forEach((l, i) => {
     if (l.join === 'caused' && i) { s += ` that caused ${partWords(l.c)}`; return; }
-    const clause = CLAUSES[l.c.id], after = links[i - 1]?.join === 'caused' && i > 1;
+    const clause = clauseOf(l.c), after = links[i - 1]?.join === 'caused' && i > 1;
     if (i) s += after ? ', and ' : ' and ';
-    s += clause ? clause(l.c) : `${thing ? '' : 'there is '}${partWords(l.c)}`;
+    s += clause ?? `${thing ? '' : 'there is '}${partWords(l.c)}`;
     thing = !clause;
   });
   const spec = outcomeSpec(r.then.id), n = Math.round(r.then.n ?? (spec?.param.kind === 'number' ? spec.param.default : 0));

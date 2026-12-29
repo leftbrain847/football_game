@@ -6,7 +6,7 @@
  * `mountSandbox(root, ctx)` draws it into `root`.
  */
 import { markRoute } from '../shell/shell';
-import { customRuleWords, type CustomRule } from '../../../engine/src';
+import type { CustomRule } from '../../../engine/src';
 import { POSITIONS, type Position } from '../../franchise';
 import type { FranchiseState } from '../../franchise/types';
 import { RULEBOOK, ruleWords, type RuleValue } from '../../league/rulebook';
@@ -174,7 +174,7 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
       const sets: string[] = [];
       for (const [id, v] of Object.entries(p.rulebook ?? {})) { const r = RULEBOOK.find((x) => x.id === id); if (r) sets.push(`${r.label}: ${ruleWords(r, v)}`); }
       for (const [id, v] of Object.entries(p.settings.physics ?? {})) { const s = PHYSICS.find((x) => x.id === id)!; sets.push(`${s.label}: ${physicsWords(s, v!)}`); }
-      for (const r of p.settings.houseRules ?? []) sets.push(customRuleWords(r));
+      for (const r of p.settings.houseRules ?? []) sets.push(ruleSentence(r));
       if (p.settings.players) sets.push(`Bodies: ${Object.keys(p.settings.players).join(', ')}`);
       if (p.settings.coaches) sets.push(`Coaches: ${Object.keys(p.settings.coaches).map((k) => COACH_PARAMS.find((c) => c.id === k)!.label).join(', ')}`);
       if (p.settings.aiLaterals) sets.push('AI carriers lateral');
@@ -278,7 +278,7 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
     paint();
     return el('section', { className: 'sb-dial ds-card ch-practice' }, [
       el('h3', { className: 'sb-ed-title', text: 'Practice snaps' }),
-      el('p', { className: 'sb-ed-help', text: league ? 'Before a season, every team practices your rules to find out which players they suit. This is how many snaps they get.' : 'How many snaps a rule is tried on. In a league, teams practice your rules this many snaps too.' }),
+      el('p', { className: 'sb-ed-help', text: league ? 'Before a season, every team practices your rules to find out which players they suit. This is how many snaps they get, twice over: only what shows up both times is trusted.' : 'How many snaps a rule is tried on. In a league, teams practice your rules this many snaps too.' }),
       pick, words,
     ]);
   }
