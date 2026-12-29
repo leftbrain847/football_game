@@ -57,7 +57,7 @@ export class LiveLog {
   /**
    * A finished snap: `g` the game before it, `np` its setup, `play` its final state, `events` every step's, `after`
    * the game after `finishPlay`. Writes the row, and the inputs taken since `begin` (none: a simmed row).
-   * `kind`: a scrimmage snap, or the seam for a conversion try played on the screen.
+   * `kind`: a scrimmage snap, a conversion try played on the screen, or a kick run back.
    */
   snap(g: GameState, np: NextPlay, playId: string, play: PlayState, events: readonly SimEvent[], after: GameState, kind: PlayKind = 'scrimmage'): number {
     const w = this.w, offense = np.offense, taken = this.taken;

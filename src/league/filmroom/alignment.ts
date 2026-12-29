@@ -5,7 +5,7 @@
  * move. "Lined up" is the formation at tick 0, before any motion. Pure.
  */
 import { createPlay, presnapSpots } from '../../../engine/src';
-import { COL, isKickRow, PLAY_KINDS, type Warehouse } from '../playlog';
+import { COL, isKickRow, returnIdOf, PLAY_KINDS, type Warehouse } from '../playlog';
 import { snapOf } from '../replay';
 
 /** One player's spot: `across` yards right of the ball (negative = left), `off` yards off the line (offense: positive = behind it; defense: negative = beyond it, on the offense's side). */
@@ -41,10 +41,10 @@ export const DEFAULT_ALIGNMENT_CONFIG: AlignmentConfig = {
   ],
 };
 
-/** Every player of snap `row` (one of the 22) as lined up, or null for a kick, or a snap that doesn't replay (other engine). */
+/** Every player of snap `row` (one of the 22) as lined up, or null for a kick, a kick run back (no formation: it starts live), or a snap that doesn't replay (other engine). */
 export function alignmentOf(wh: Warehouse, row: number): Aligned[] | null {
   const r = wh.plays[row];
-  if (!r || isKickRow(r)) return null;
+  if (!r || isKickRow(r) || returnIdOf(wh, r) !== null) return null;
   try { const { config, setup } = snapOf(wh, row); return lineupOf(presnapSpots(config, setup)); } catch { return null; }
 }
 
@@ -59,7 +59,7 @@ function lineupOf(f: ReturnType<typeof presnapSpots>): Aligned[] {
 /** The same lineup through the full `createPlay`, for the test that the two are one. */
 export function alignmentViaPlay(wh: Warehouse, row: number): Aligned[] | null {
   const r = wh.plays[row];
-  if (!r || isKickRow(r)) return null;
+  if (!r || isKickRow(r) || returnIdOf(wh, r) !== null) return null;
   let s;
   try { const { config, setup } = snapOf(wh, row); s = createPlay(config, setup); } catch { return null; }
   return s.disks.map((d) => ({

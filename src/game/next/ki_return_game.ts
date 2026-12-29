@@ -111,7 +111,7 @@ export function finishReturn(p: KickToReturn, np: NextPlay, play: PlayState, eve
     const men = lineups ? kickersOf(lineups[kicking]).punter : {};
     // The inputs you gave are the return's: the log hands them to the next snap row, which it is.
     if (!off) log.kick(g, 'punt', p.seed, slots?.P[0] ?? slots?.K[0], punt(g.series, resolveConfig(base, ...fielded), p.seed, men), fielded);
-    row = log.snap(at, np, RETURN_PLAY_ID[p.spec.kind], play, events, { ...at, series: { ...series, last: { outcome: record.outcome, yards: record.yards } } });
+    row = log.snap(at, np, RETURN_PLAY_ID[p.spec.kind], play, events, { ...at, series: { ...series, last: { outcome: record.outcome, yards: record.yards } } }, 'return');
   }
   const done: GameState = { ...g, log: [...g.log, record], ...(clock ? { clock, clockNote: null } : {}) };
   // A touchdown is followed by a try, as after any snap (`finishPlay`).

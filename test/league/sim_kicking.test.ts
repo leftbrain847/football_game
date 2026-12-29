@@ -62,7 +62,8 @@ describe('returns are played in a league game', () => {
       for (const t of r.kicking!) for (const k of ['kickoff', 'punt'] as const) t[k].forEach((v, j) => { total[k][j as 0 | 1 | 2 | 3] += v; });
       // A return is not a scrimmage snap: the count of plays and the calls stand apart from it.
       expect(r.calls[0].run + r.calls[0].pass + r.calls[1].run + r.calls[1].pass).toBe(r.plays);
-      expect(wh.plays.filter((x) => PLAY_KINDS[x[COL.kind]!] === 'scrimmage').length).toBe(r.plays + rows.length);
+      expect(wh.plays.filter((x) => PLAY_KINDS[x[COL.kind]!] === 'scrimmage').length).toBe(r.plays);
+      expect(wh.plays.filter((x) => PLAY_KINDS[x[COL.kind]!] === 'return').length).toBe(rows.length);
     }
     expect(total.kickoff[0]).toBeGreaterThan(8);
     expect(total.punt[0]).toBeGreaterThan(3);

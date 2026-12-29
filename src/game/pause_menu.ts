@@ -12,7 +12,7 @@
 import { DEFAULT_GAME_CONFIG, deepMerge, SERIES_OUTCOMES, type GameConfig, type PlayState, type Team } from '../../engine/src';
 import { shortName, type LineupPlayer, type TeamLineup } from '../franchise/bridge';
 import type { GameBox, StatLine } from '../franchise/career/stats';
-import { COL, KICK_KIND, PLAY_KINDS, type Warehouse } from '../league/playlog';
+import { COL, isKickRow, PLAY_KINDS, type Warehouse } from '../league/playlog';
 import { snapOf } from '../league/replay';
 import { gainShown } from './session';
 import { downAndDistance, wholeSpot } from './frame';
@@ -117,7 +117,7 @@ export function pbpLine(wh: Warehouse, i: number, abbr: readonly [string, string
   const r = wh.plays[i]!, at = (c: keyof typeof COL): number => r[COL[c]]!;
   const kind = PLAY_KINDS[at('kind')]!, offense = at('offense') as Team, who = abbr[offense];
   const where = spotWords(at('yardsToGoal'), length);
-  if (at('kind') >= KICK_KIND) {
+  if (isKickRow(r)) {
     const good = (at('outcome') & 1) === 1, yds = Math.round(at('kickYds') / 100);
     const text = kind === 'punt' ? `Punt · ${yds} yards` : kind === 'fieldGoal' ? `${yds}-yard field goal ${good ? 'good' : 'no good'}` : kind === 'extraPoint' ? `Extra point ${good ? 'good' : 'no good'}` : at('layer') >= 0 && yds > 0 && yds < ONSIDE_MAX_YDS ? `Onside kick · ${good ? 'recovered' : 'the receivers have it'}` : 'Kickoff';
     return { row: i, offense, situation: `${who} · ${kind === 'kickoff' ? 'kickoff' : where}`, text, big: good && (kind === 'fieldGoal'), replay: 'none' };
@@ -165,7 +165,7 @@ export function playByPlay(wh: Warehouse | null, abbr: readonly [string, string]
  */
 export function pauseReel(wh: Warehouse, i: number, frames: FrameBuffer | null, person?: (playerId: string) => ReelPerson | undefined): { reel: ReplayReel; source: Exclude<ReplaySource, 'none'> } | null {
   const r = wh.plays[i];
-  if (!r || r[COL.kind]! >= KICK_KIND) return null;
+  if (!r || isKickRow(r)) return null;
   const held = frames?.frames(i);
   if (held && held.length > 0) return { reel: reelOfStates(wh, i, held, snapOf(wh, i).config, person), source: 'frames' };
   return { reel: replayReel(wh, i, person), source: 'row' };

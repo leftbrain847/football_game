@@ -15,7 +15,7 @@ import { DEFAULT_LINE_CHECK_CONFIG } from '../adapt/line';
 import { DEFAULT_ONE_EP } from '../adapt/ep_table';
 import { DEFAULT_USAGE_CONFIG, type UsageConfig } from '../usage/config';
 import { DEFAULT_CONDITIONS_CONFIG, DEFAULT_KICKING_CONFIG, type GameSimConfig, type LeagueSimConfig } from '../config';
-import { COL, KICK_KIND, packWarehouse, PLAY_KINDS, PLAY_LOG, PROGRAM_ORIGINS, SLOTS, unpackWarehouse, type PackedWarehouse, type Warehouse } from '../playlog';
+import { COL, isKickRow, packWarehouse, PLAY_KINDS, PLAY_LOG, PROGRAM_ORIGINS, SLOTS, unpackWarehouse, type PackedWarehouse, type Warehouse } from '../playlog';
 import { pendingJobs, startYear, stepYear, yearLog } from '../runner';
 import type { LeagueWorld } from '../world';
 import type { TeamId } from '../../franchise/types';
@@ -201,7 +201,7 @@ const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object
 export function wellKeyed(wh: Warehouse, r: readonly number[]): boolean {
   const ok = (col: keyof typeof COL, n: number, none = false): boolean => { const k = r[COL[col]]!; return Number.isInteger(k) && (k < n && k >= 0 || (none && k === -1)); };
   // A kick row has no program, family, context, call or units (-1).
-  const kick = r[COL.kind]! >= KICK_KIND;
+  const kick = isKickRow(r);
   return r.length === Object.keys(COL).length && ok('game', wh.games.length) && ok('program', wh.programs.length, kick) && ok('family', wh.families.length, kick)
     && ok('ctx', wh.contexts.length, kick) && ok('call', wh.calls.length, kick) && ok('layer', wh.layers.length, true) && ok('unitO', wh.units.length, kick) && ok('unitD', wh.units.length, kick);
 }
