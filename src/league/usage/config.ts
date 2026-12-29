@@ -312,6 +312,8 @@ export interface UsageConfig {
     maxSnaps: number;
     /** Every so many snaps, a rule that would miss `minPaid` by `maxSnaps` even if it has been unlucky so far is given up on for the season (`paysTooSeldom`). */
     lookEvery: number;
+    /** A first run given up on after this many snaps (or its full count, if that is fewer) still gets its second run and is kept for the seasons to come; sooner, and the next season starts afresh. */
+    keepSnaps: number;
     snapsPerGame: number;
     /** Pairs of replays of a snap the rules ruled on (one of any other). */
     hitDraws: number;
@@ -373,7 +375,7 @@ export const DEFAULT_USAGE_CONFIG: UsageConfig = {
   explore: { chance: 0.35, slots: ['RB', 'RB2', 'H', 'Y', 'LE', 'RE', 'SLB', 'SS'], maxGap: 10, curiosity: 3 },
   inSeason: { enabled: true, fromWeek: 3, maxPerWeek: 1, margin: 4, minOwnSnaps: 200, bodyMinSnaps: 300, promoteDepth: 2, trialChance: 0.02, holdWeeks: 4, undoMargin: 8 },
   rotation: { priorSnaps: 300, perEpa: 4, maxShift: 1, floor: 0.4, ceiling: 0.97 },
-  traits: { enabled: true, step: { rating: 20, heightIn: 4, weightLb: 30 }, physics: { step: { rating: 40, heightIn: 6, weightLb: 45 }, firstSnaps: 2000, snaps: 1000 }, firstSnaps: 1000, snaps: 500, minPaid: 80, maxSnaps: 2000, lookEvery: 100, snapsPerGame: 60, hitDraws: 3, memory: 0.8, minEach: 2, minZ: 4, perEpa: { QB: 185, RB: 127, rest: 300 }, maxPoints: 10 },
+  traits: { enabled: true, step: { rating: 20, heightIn: 4, weightLb: 30 }, physics: { step: { rating: 40, heightIn: 6, weightLb: 45 }, firstSnaps: 2000, snaps: 1000 }, firstSnaps: 1000, snaps: 500, minPaid: 80, maxSnaps: 2000, lookEvery: 100, keepSnaps: 1000, snapsPerGame: 60, hitDraws: 3, memory: 0.8, minEach: 2, minZ: 4, perEpa: { QB: 185, RB: 127, rest: 300 }, maxPoints: 10 },
   // On since 2026-12-27 (docs/decisions/switch_on_2.md): drafts and free agency move from the first offseason with film.
   oneWorth: { enabled: true, maxDraftPoints: 7 },
   value: { priorPlayers: 60, priorCv: 0.5, minScaleZ: 2, touchRate: { RB: 0.54, TE: 0.135, WR: 0.087 }, touchPriorSnaps: 2000, touchExp: 0.5, maxRatio: 2.5, minSnaps: 50, faPoints: 6 },
