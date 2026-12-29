@@ -40,6 +40,7 @@ Checked against jumping moved alone at every position (2,000 other snaps): 2.4 �
 **Misses, plainly**
 - Jumping counting four times as much in the hurdle alone: not found. Moved alone over 3,000 snaps it is worth 0.6 ± 0.2, about a tenth of an overall point for each point of jumping: real perhaps, and too small to matter.
 - Fumbles 5×, throw scatter 2×, loose ball to the offense 0.9, catch reach by height, weight 3×, top speed 1.5×, traction 0.4×: nothing trusted in one first season. The last three remake every play, so the noise is largest there (2.8 EPA a snap against 0.6 for a change that touches few): only a very large effect shows in one season. Whether there was something to find was not checked.
+- Four seasons of practice in one league (12, the same rosters each time) did not change that for four of them. Top speed 1.5×: nothing near the bar (z 3.3 at most). Traction 0.4×: awareness at RB, z 3.9. Weight 3×: acceleration at QB, z 3.9 in season 2, then fading. Catch reach by height (three seasons): height at WR, z 3.7 in season 2, 3.5 in season 3. None was trusted.
 - One likely fluke: with jump balls at 3× in a league that was simmed, height at RB was trusted in season 1 and gone in season 2.
 
 **Drafts.** Against the same league with standard physics, each year's class the same men. Jump balls by height at 3× (league 12, six seasons, 66 receivers): the tallest third went 14 picks earlier, the shortest third 8 later, and starting receivers went from 72.3 to 73.9 in (72.3 in the other league). Jumping carrying every move (league 13, six seasons, 42 backs): practice found jumping at RB every season, but the best jumpers were **not** drafted earlier (0.1 picks later); starting backs' jumping was higher in five of six seasons, by 1.4 points on average over the six, which could be luck. One league each.
@@ -48,7 +49,7 @@ Checked against jumping moved alone at every position (2,000 other snaps): 2.4 �
 
 ## Known limits
 - In a league that set its own wind, gravity, air or spiral, the standard side of a windy or rainy snap has still, dry air: the game's weather leaves those alone once the league sets them. So on those days the comparison is with a calm day, not with the weather a standard game would have had.
-- A play that never ends (a pass at 2 yards a second) is left out. A whole league game at such a setting can still stop with an error, as it could before.
+- A play that never ends (a pass at 2 yards a second) is left out of practice. If the practice game itself meets one, practice stops with an error, as any league game at such a setting can (pass speed 5 or slower, gravity near 0.02): the engine should end a play that runs out of time.
 
 ## Not covered
 - The size of the field (length, width, end zones): a snap lined up on one field has no counterpart on another.

@@ -69,7 +69,7 @@ export const RULEBOOK: readonly RuleSpec[] = [
   },
   {
     id: 'kickoffs', group: 'Kicking', label: 'Kickoffs', kind: 'set', paths: [['specialTeams', 'kickoff', 'mode']],
-    help: 'Some returned: about six in ten are run back, the rest are touchbacks. Touchback: none is run back. Returned: every one comes back, played out or worked out, and now and then goes all the way.',
+    help: 'Some returned: about six in ten are run back, the rest are touchbacks. Touchback: none is run back. Returned: every one is run back, and now and then goes all the way.',
     choices: [{ value: 'some', label: 'Some returned' }, { value: 'touchback', label: 'Touchback' }, { value: 'return', label: 'Returned' }],
   },
   {

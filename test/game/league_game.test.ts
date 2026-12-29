@@ -145,3 +145,23 @@ describe('the screen plays and watches a league game on the stepper', () => {
     expect(src).toMatch(/g\.playYours\(l, taken\.all, state, lgTry, lgPick\)/);
   });
 });
+
+describe('Sim pressed while a snap is being drawn', () => {
+  it('ends with that snap\'s drive: when the snap ended it, nothing of the next drive is played', () => {
+    let ended = 0;
+    for (const g of games) for (const seat of [0, 1] as const) {
+      const lg = new LeagueGame(startJob(g.ctx, g.job), ['YOU', 'THM'], seat);
+      for (let i = 0; i < 400 && !lg.done; i++) {
+        const d = lg.next();
+        if (d.kind !== 'snap') continue;
+        // The step is taken: was it the drive's last?
+        if (lg.state().series.drive.offense === d.snap.offense) { lg.whistle(); continue; }
+        const rows = lg.view().log!.plays.length, { banner } = lg.sim();
+        expect(lg.view().log!.plays.length).toBe(rows);
+        expect(banner.headline.startsWith(d.snap.offense === 0 ? 'YOU drive' : 'THM drive')).toBe(true);
+        ended++;
+      }
+    }
+    expect(ended).toBeGreaterThan(10);
+  });
+});
