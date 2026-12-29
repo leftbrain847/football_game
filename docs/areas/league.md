@@ -8,6 +8,8 @@ Read this before working in this area; update it in every PR that changes the ar
 - `src/client/league/`
 - `sims/`
 
+- `sims/time.ts` times a 32-team season, a stage at a time, and hashes the world it ends in ([decision](../decisions/season_speed.md)). Speed work: same hash before and after.
+
 ## Contract with other areas
 Depends on: client_shell, engine, franchise, game_screen, teams. Used by: client_shell, franchise, game_screen.
 Files other areas import (changing these can break them; typecheck and tests catch it in CI):
@@ -31,6 +33,7 @@ Files other areas import (changing these can break them; typecheck and tests cat
 
 ## Current state
 - **A picked practice size** (branch `hb-chain`, [decision](../decisions/house_rules_chain.md)): `SandboxSettings.practiceSnaps`, read by `practicing` (`world.ts`) through `practiceSize`. Absent = the standard practice, unchanged. A sim config's own `traits` still wins.
+- A first season's practice games (the expected-points bootstrap) play in the sim workers (2026-12-28): `bootstrapJobs` / `playBootstrapGame` / `foldBootstrap` (`ep_bootstrap.ts`) are the one definition; `practiceGames` (`store/rewind.ts`) says what to play and `learningRules(state, cfg, played)` takes the fold, bit for bit the main thread's (`test/client/sim_pool.test.ts`). The teams' house-rule practice, and a game you start before any sim (`learn_first.ts`), still run on the page.
 - **Teams practice a rule change** (2026-12-28, [decision](../decisions/trait_practice.md)): `trait_practice.ts` runs before every season of an adaptive league with house rules (`withSeasonStart`, `practicing`; `LeagueWorld.traits`, saved beside `ep`); `usage/traits.ts` is what `attrPoints` and position value read. House rules only, not physics. Next: physics changes, its time on a phone.
 - **Fourth switch-on** (2026-12-28, [decision](../decisions/switch_on_4.md)): a season snapshot's `engineDefaults` says how `contact`, `moveEv` and `bodies` stood. Next: kick returns in simmed games (lane SR; its two PRs are held for J).
 - Run game harness (2026-12-28, [decision](../decisions/run_blocking.md)): `test/league/run_block_measure.ts` replays every designed run of league games tick by tick and records, per carry, the first man in reach and the first free one (who, where, when), the box count, blocks at the line, the tackler, and every run block (how long, how it ended, the matchup). `run_block_report.ts` prints the tables; `drillRuns` plays neutral elevens with one group's weight or rating changed. Run it with `LONG=1 REPORT=1 GAMES=12 ENGINE='{…}' npx vitest run test/league/run_block_measure.test.ts` (`SKIP`/`OUT`/`IN` shard a long run; skipped without `LONG`). It reads the engine only through its public exports.
@@ -117,6 +120,7 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - Live ball (`next.bl`, game screen only): `ffBy` comes from the `looseBall` event's tackler; the later `fumble` (once somebody has it) doesn't move it (`nfldata/tracking.ts`).
 
 ## Gotchas
+- A practice game is `playBootstrapGame` (`playGame` on the franchise as it is), never a `playJob`: `playJob` sets every player's injury from the job's list, which for a bootstrap would clear the injuries it plays with.
 - Conditions: `plan()` only reads the stamina pool (`tiredLayer`); the body writes it (`settleStamina`, `whistles`, `driveCount`) after the snap. Keep it that way or a peek and its step stop agreeing. The pool's game is the run's own (`staminaGame`: its whistle count and drives, not `series.plays`, which a kickoff return takes one off).
 - Kicks under the sky (Conditions on): `kickCfg[team]` is the game under the sky with that team kicking; the fourth-down call (`ownFourth`), the end of a half's kick (`lateKick`), field goals, extra points and punts use it (a new kick decision must too: one chance to decide and to kick), and the sky's layer is first on the kick row's layers (a press after it). Clear sky or switch off: `cfg` itself and no layer on the row. A kick row's `offense` for an extra point is the team about to receive (the scorer is the other one).
 - Kicking stays off; open before its switch-on (review of #529, 2026-12-26, not done): (1) returns need their own play kind so no reader counts them as scrimmage snaps (season_index, rollup, query, lines, grade, livefilm, filmroom packages / address, playweek, keep, `src/game/league_game.ts` headlines, insight/snap, pause menu), with return yards as a stat line and a kick row for a returned kickoff; (2) a return unit picked from backups instead of the 22 starters (injuries); (3) a return bumps `drives[receiver]` and the drive's first snap bumps it again (double rest). A started version of (1)-(3) is not in the tree.

@@ -5,6 +5,8 @@
  * caller then carries on on the main thread (sim.ts).
  */
 import { makeSimWorker } from './sim_worker_url';
+import type { EpModel } from '../../league/adapt/epa';
+import type { BootJob } from '../../league/ep_bootstrap';
 import { practiceShares, type GameContext, type GameJob, type GameResult, type LeagueWorld, type SeasonDigest, type SimReply, type SimRequest, type YearJob } from '../../league';
 
 export const POOL = {
@@ -23,6 +25,8 @@ export interface SimPool {
   setContext(key: number, context: GameContext): void;
   /** Play these jobs (for context `key`) in parallel; `onEach` after each one finishes. Results in job order. */
   play(key: number, jobs: readonly GameJob[], onEach?: (done: number) => void): Promise<GameResult[]>;
+  /** Play a bootstrap sim's practice games (for context `key`) in parallel, as `play`. Their samples, in job order. */
+  bootstrap(key: number, jobs: readonly BootJob[], onEach?: (done: number) => void): Promise<EpModel[]>;
   /** The offseason after the year's last game, in a worker. */
   offseason(j: YearJob): Promise<LeagueWorld>;
   /** A finished season's digest for the plays store (merge, pack, index, rollup, player lines), in a worker. */
@@ -113,6 +117,15 @@ export function openPool(size: number, make: (() => WorkerLike) | null = makeSim
         if (r.type !== 'game') throw new Error('a sim worker answered out of turn');
         onEach?.(++done);
         return r.result;
+      }));
+    },
+    async bootstrap(key, jobs, onEach) {
+      let done = 0;
+      return Promise.all(jobs.map(async (job) => {
+        const r = await ask({ type: 'bootstrap', id: nextId++, key, job });
+        if (r.type !== 'bootstrap') throw new Error('a sim worker answered out of turn');
+        onEach?.(++done);
+        return r.ep;
       }));
     },
     async offseason(j) {
