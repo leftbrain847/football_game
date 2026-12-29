@@ -269,8 +269,8 @@ export function* practicingTraits(input: TraitInput, year: number, cfg: Config =
       if (!taken) break;
     }
     runs.push(run);
-    // Both runs have to show a trait: with nothing from other seasons, a rule one run gave up on is not worth a second.
-    if (run.snaps < snaps && !input.before?.sums) { runs.push(emptyRun()); break; }
+    // Both runs have to show a trait: with nothing from other seasons, a rule one run gave up on early is not worth a second.
+    if (run.snaps < Math.min(snaps, cfg.keepSnaps) && !input.before?.sums) { runs.push(emptyRun()); break; }
   }
   // The seasons before, under the same rules, fade and add up: a rule that stands is known better every year.
   const before = input.before?.key === key ? input.before.sums : undefined;
