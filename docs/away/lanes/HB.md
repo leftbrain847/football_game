@@ -9,6 +9,7 @@ Design, Rules, Change the rules, House rules, Add a house rule. Then: What happe
 - 23:07 PT | first build on the private page
 - 23:38 PT | practice measured: 36 first practices at each size. The rewarded trait was found in 0 at 100 snaps, 5 at 300, 18 at 500, 28 at 1,000
 - 23:40 PT | items 1 to 3 done. Used at 390 x 844 and 320 wide in headless Chrome, in quick games and in a new league; not on a real phone
+- 02:15 PT | merged main (practice under changed physics came in): the picked practice size stays for house rules only. Private page rebuilt
 
 ## For the guide
 - For PP: under a hurdle rule the first season's practice found jumping in 4 of 12 small leagues at 1,000 snaps, and in 1 of 12 at 500 (`docs/decisions/house_rules_chain.md`).

@@ -3,7 +3,7 @@
  * test/league/checks.test.ts`): full league games with each switch on and off, in the small test league one season in.
  */
 import { DEFAULT_GAME_CONFIG, deepMerge, runPlay, type DeepPartial, type GameConfig } from '../../engine/src';
-import { DEFAULT_LEAGUE_SIM_CONFIG, startJob, type GameContext, type GameJob, type GameResult, type GameSimConfig } from '../../src/league';
+import { DEFAULT_LEAGUE_SIM_CONFIG, startJob, type GameContext, type GameJob, type GameResult, type GameRun, type GameSimConfig } from '../../src/league';
 import type { PreparedSnap } from '../../src/league/match';
 import { COL, isKickRow, PLAY_KINDS } from '../../src/league/playlog';
 import { DEFAULT_INGAME_CONFIG } from '../../src/league/adapt/ingame';
@@ -73,14 +73,17 @@ function clockOf(r: GameResult, quarterSeconds: number, out: { late1: number; la
   credit(wh.games[0]!.final ?? prev);
 }
 
-/** Per-game averages over `jobs` under `game`, with what the checks and the clock did, from each game's own log. */
-export function checksReport(ctx: Omit<GameContext, 'game'>, jobs: readonly GameJob[], game: GameSimConfig, quarterSeconds = 900): ChecksReport {
+/**
+ * Per-game averages over `jobs` under `game`, with what the checks and the clock did, from each game's own log.
+ * `play`: the job's game played to the end with its log (a caller that already has it hands it over).
+ */
+export function checksReport(ctx: Omit<GameContext, 'game'>, jobs: readonly GameJob[], game: GameSimConfig, quarterSeconds = 900, play = (j: GameJob): { run: GameRun; result: GameResult } => { const run = startJob({ ...ctx, game, log: true }, j); return { run, result: played(run).result }; }): ChecksReport {
   const c = { late1: 0, late2: 0, earlyKicks: 0, latePunts: 0, milk: [0, 0] as [number, number], chase: [0, 0] as [number, number] };
   let points = 0, snaps = 0, looked = 0, checked = 0, eC = 0, eR = 0, nR = 0;
   const by = { loaded: { stay: [0, 0], check: [0, 0] }, plain: { stay: [0, 0], check: [0, 0] } };
   const winners: (string | null)[] = [], scores: string[] = [], t0 = Date.now();
   for (const j of jobs) {
-    const run = startJob({ ...ctx, game, log: true }, j), { result: r } = played(run);
+    const { run, result: r } = play(j);
     points += r.score[0] + r.score[1]; winners.push(r.winner); scores.push(r.score.join('-'));
     for (const t of run.view().checks ?? []) { looked += t[0]; checked += t[1]; }
     const at = new Set((r.log!.games[0]!.checks ?? []).map((x) => x[0]));

@@ -118,10 +118,23 @@ export type ResolvedConfig = GameConfig & { readonly [resolvedBrand]: true };
  * Throws if the selected difficulty level does not exist.
  */
 export function resolveConfig(config: GameConfig, ...layers: DeepPartial<LayeredConfig>[]): ResolvedConfig {
+  return resolver(config)(...layers);
+}
+
+/**
+ * `resolveConfig(config, ...first, ...more)` for many `more` on the same start: the layers they share are laid once.
+ * `config` and `first` must not change while it is used.
+ */
+export function resolver(config: GameConfig, ...first: DeepPartial<LayeredConfig>[]): (...more: DeepPartial<LayeredConfig>[]) => ResolvedConfig {
   const level = config.difficulty.levels.find((l) => l.id === config.difficulty.selectedId);
   if (!level) throw new Error(`Unknown difficulty level "${config.difficulty.selectedId}"`);
   const { sport, difficulty, ...layered } = config;
-  const merged = deepMerge<LayeredConfig>(layered, sport.overrides, level.overrides, ...layers);
+  const start = deepMerge<LayeredConfig>(layered, sport.overrides, level.overrides, ...first);
+  return (...more) => finished(deepMerge<LayeredConfig>(start, ...more), sport, difficulty);
+}
+
+/** The last of `resolveConfig`: what the merged layers themselves ask for. */
+function finished(merged: LayeredConfig, sport: GameConfig['sport'], difficulty: GameConfig['difficulty']): ResolvedConfig {
   // The defense's call plays its own rules on top (`defense.calls[coverage].rules`: the sink's zone depths …).
   const rules = merged.defense.calls[merged.defense.coverage]?.rules;
   const called = rules && Object.keys(rules).length > 0 ? deepMerge<LayeredConfig>(merged, rules as DeepPartial<LayeredConfig>) : merged;

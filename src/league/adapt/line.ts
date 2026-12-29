@@ -22,8 +22,8 @@
  */
 import type { PlayState } from '../../../engine/src';
 import type { NextAoConfig } from '../../../engine/src/config/next/ao';
-import { pickIndex, shrink } from './choose';
-import type { FilmMemo } from './ingame';
+import { pickIndex } from './choose';
+import { cellsOf, type FilmMemo } from './ingame';
 import { DEFAULT_CALLER_CONFIG, type CallerConfig, type TeamStaff } from './staff';
 
 export interface LineCheckConfig {
@@ -62,7 +62,7 @@ export type LookBox = Pick<NextAoConfig['check'], 'boxWideYds' | 'boxDeepYds' | 
  * What a defense shows before the snap, from where its men stand and nothing else: `<men in the box>-<men deep>`.
  * The same box the quick game's check reads (`aoLook`), counted instead of compared with a threshold.
  */
-export function shownLook(state: Pick<PlayState, 'disks' | 'spotX' | 'losY'>, K: LookBox): string {
+export function shownLook(state: Pick<PlayState, 'spotX' | 'losY'> & { disks: readonly Pick<PlayState['disks'][number], 'side' | 'pos'>[] }, K: LookBox): string {
   let box = 0, deep = 0;
   for (const d of state.disks) {
     if (d.side !== 'defense') continue;
@@ -97,12 +97,12 @@ export function callsBehind(look: string, prior: Readonly<Record<string, number>
  */
 export function lookValues(staff: Pick<TeamStaff, 'book' | 'defense'>, q: Readonly<Record<string, number>>, memo: FilmMemo, cfg: CallerConfig = DEFAULT_CALLER_CONFIG): number[] {
   const a = cfg.adaptive;
-  return staff.book.map((e) => {
-    const pid = e.program.id, mean = shrink(memo.byPlay.get(pid), memo.pooled, a.priorSnaps);
-    let v = 0;
-    for (const [call, share] of Object.entries(q)) v += share * shrink(staff.defense[`${call}|${pid}`], mean, a.sitPriorSnaps);
-    return v;
-  });
+  const out = staff.book.map(() => 0);
+  for (const call in q) {
+    const { value } = cellsOf(staff, call, memo, a), share = q[call]!;
+    for (let i = 0; i < out.length; i++) out[i]! += share * value[i]!;
+  }
+  return out;
 }
 
 /**

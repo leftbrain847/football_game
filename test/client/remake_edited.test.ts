@@ -11,7 +11,8 @@ import { leagueOf, type LeagueSave, type SeasonSummary } from '../../src/league'
 import { withLeague } from '../../src/league/saved';
 import { withRules } from '../../src/league/rulebook';
 import { worldKey } from '../../src/league/store/chunks';
-import { memoryChunks, openPlaysStore } from '../../src/client/plays/store';
+import { memoryChunks, openPlaysStore, type ChunkBackend } from '../../src/client/plays/store';
+import { chunkId, type ChunkMeta } from '../../src/league/store/chunks';
 import { playsSink } from '../../src/client/plays/seasons';
 import { simSeasons, type SimOptions } from '../../src/client/league/sim';
 import { remakeSeason, REMAKE_WORDS } from '../../src/client/plays/rewind';
@@ -47,14 +48,47 @@ const historyOf = (s: FranchiseState): SeasonSummary[] => (s.extra?.['league'] a
 const summaryOf = (s: FranchiseState, year: number): SeasonSummary => historyOf(s).find((h) => h.year === year)!;
 const results = (h: SeasonSummary): string => JSON.stringify([h.champion, h.runnerUp, h.records, h.playoffs, h.averages]);
 
+type Chunks = [ChunkMeta, Uint8Array][];
+const chunksOf = async (b: ChunkBackend): Promise<Chunks> => Promise.all((await b.metas()).map(async (m): Promise<[ChunkMeta, Uint8Array]> => [{ ...m }, (await b.read(chunkId(m)))!.slice()]));
+/** A new store holding a copy of `chunks`: a test deletes from and writes to its own. */
+async function storeOf(chunks: Chunks = []) {
+  const backend = memoryChunks();
+  for (const [m, d] of chunks) await backend.write({ ...m }, d.slice());
+  return { backend, st: await openPlaysStore({ backend, storage: kv(), manager: null }) };
+}
+/** `f` once per key. */
+function once<K, V>(f: (k: K) => Promise<V>): (k: K) => Promise<V> {
+  const made = new Map<K, Promise<V>>();
+  return (k) => made.get(k) ?? made.set(k, f(k)).get(k)!;
+}
+
+/** The first season through, and the store after it: the same start for every test below. */
+const started = once(async (_: 'y2') => {
+  const f = mine(), world = worldKey(f), { backend, st } = await storeOf();
+  const y2 = await leg(f, null, { sink: playsSink(st, world) });
+  return { world, y2, chunks: await chunksOf(backend) };
+});
+/** The second season played to `at`, and the store then. */
+const pausedAt = once(async (at: number | 'draft') => {
+  const { world, y2, chunks } = await started('y2'), { backend, st } = await storeOf(chunks);
+  const paused = await leg(y2, at, { sink: playsSink(st, world) });
+  return { world, paused, chunks: await chunksOf(backend) };
+});
+
+// Two edits more than one test makes; a named one is played out once.
+const unedited = (s: FranchiseState): FranchiseState => s;
+const depthReversed = (s: FranchiseState): FranchiseState => depthEdit(s);
+
 describe('Make again on a season changed part-way through', () => {
+  /** The second season played to `at`, changed by `edit`, then played out. */
+  const playedOut = once(async (edit: (s: FranchiseState) => FranchiseState) => once(async (at: number | 'draft') => {
+    const { world, paused, chunks } = await pausedAt(at), { backend, st } = await storeOf(chunks), year = paused.clock.year;
+    const end = await leg(edit(paused), null, { sink: playsSink(st, world) });
+    return { world, year, end, chunks: await chunksOf(backend) };
+  }));
   /** A league whose second season was played to `at` (week 3's start), changed by `edit`, then played out; its rows dropped. */
   async function edited(edit: (s: FranchiseState) => FranchiseState, at: number | 'draft' = 3) {
-    const f = mine(), world = worldKey(f), st = await openPlaysStore({ backend: memoryChunks(), storage: kv(), manager: null });
-    const sink = playsSink(st, world);
-    const y2 = await leg(f, null, { sink });
-    const paused = await leg(y2, at, { sink }), year = paused.clock.year;
-    const end = await leg(edit(paused), null, { sink });
+    const { world, year, end, chunks } = await (await playedOut(edit))(at), { st } = await storeOf(chunks);
     const rows = JSON.stringify(await st.get({ world, kind: 'rows', season: year }));
     await st.delete({ world, kind: 'rows', season: year });
     await st.delete({ world, kind: 'weeks', season: year });
@@ -72,13 +106,13 @@ describe('Make again on a season changed part-way through', () => {
   }, 900_000);
 
   it('the person\'s depth chart changed from week 3: refused before any sim by the season\'s stamp, and nothing stored', async () => {
-    const x = await edited((s) => depthEdit(s));
+    const x = await edited(depthReversed);
     await expect(remakeSeason(x.st, x.end, x.year, { sim: { workers: 0 } })).rejects.toThrow(REMAKE_WORDS.changed(x.year));
     await gone(x);
   }, 900_000);
 
   it('a season paused at week 3 and played on unchanged is made again exactly', async () => {
-    const x = await edited((s) => s);
+    const x = await edited(unedited);
     await remakeSeason(x.st, x.end, x.year, { sim: { workers: 0 } });
     expect(JSON.stringify(await x.st.get({ world: x.world, kind: 'rows', season: x.year }))).toBe(x.rows);
     expect(summaryOf(x.end, x.year)).toMatchObject({ changedWhilePlayed: false, changedAfterGames: false });
@@ -96,17 +130,15 @@ describe('Make again on a season changed part-way through', () => {
   }, 900_000);
 
   it('a depth chart edit at the draft room\'s pause, after every game: the season\'s games are unchanged and made again exactly', async () => {
-    const x = await edited((s) => depthEdit(s), 'draft');
+    const x = await edited(depthReversed, 'draft');
     expect(summaryOf(x.end, x.year)).toMatchObject({ changedWhilePlayed: false, changedAfterGames: true });
     await remakeSeason(x.st, x.end, x.year, { sim: { workers: 0 } });
     expect(JSON.stringify(await x.st.get({ world: x.world, kind: 'rows', season: x.year }))).toBe(x.rows);
   }, 900_000);
 
   it('the next season, reached only by simming on through that changed offseason: refused before any sim, and nothing stored', async () => {
-    const f = mine(), world = worldKey(f), st = await openPlaysStore({ backend: memoryChunks(), storage: kv(), manager: null });
-    const sink = playsSink(st, world);
-    const y2 = await leg(f, null, { sink });
-    const paused = await leg(y2, 'draft', { sink }), year = paused.clock.year;
+    const { world, paused, chunks } = await pausedAt('draft'), { st } = await storeOf(chunks);
+    const sink = playsSink(st, world), year = paused.clock.year;
     // The rest of that year and all of the next, with no snapshot at the next one's start.
     const end = await leg(depthEdit(paused), null, { sink, policy: { snapshotEvery: 99 } }, 2);
     expect(end.clock.year).toBe(year + 2);
@@ -116,7 +148,7 @@ describe('Make again on a season changed part-way through', () => {
   }, 900_000);
 
   it('a tiny depth chart edit whose results match the unchanged season\'s is still refused (the stamp, not the results, decides)', async () => {
-    const x = await edited((s) => tinyEdit(s)), same = await edited((s) => s);
+    const x = await edited((s) => tinyEdit(s)), same = await edited(unedited);
     // The results check alone would let it through: the season's results are those of the season never edited.
     expect(results(summaryOf(x.end, x.year))).toBe(results(summaryOf(same.end, same.year)));
     expect(summaryOf(x.end, x.year).changedWhilePlayed).toBe(true);
@@ -142,13 +174,13 @@ describe('Make again on a season changed part-way through', () => {
   };
 
   it('a season from a save before the stamp falls back to the results check: unchanged, it is made again exactly (J, 2026-12-13)', async () => {
-    const x = await edited((s) => s);
+    const x = await edited(unedited);
     await remakeSeason(x.st, unstamped(x.end), x.year, { sim: { workers: 0 } });
     expect(JSON.stringify(await x.st.get({ world: x.world, kind: 'rows', season: x.year }))).toBe(x.rows);
   }, 900_000);
 
   it('a season from a save before the stamp, changed from week 3: its results don\'t match, so it is refused and nothing stored', async () => {
-    const x = await edited((s) => depthEdit(s));
+    const x = await edited(depthReversed);
     await expect(remakeSeason(x.st, unstamped(x.end), x.year, { sim: { workers: 0 } })).rejects.toThrow(REMAKE_WORDS.mismatch(x.year, x.year));
     await gone(x);
   }, 900_000);
