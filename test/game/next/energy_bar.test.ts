@@ -1,7 +1,7 @@
 /** The bar over a tired man (src/game/next/energy_bar.ts): who has one, how full it is, and where it goes. */
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_GAME_CONFIG, resolveConfig, step, type PlayState, type ResolvedConfig } from '../../../engine/src';
-import { ENERGY_BAR, energyAlong, EnergyMeter, NO_ENERGY, placeBars, tiredSlots } from '../../../src/game/next/energy_bar';
+import { barOpacity, ENERGY_BAR, energyAlong, EnergyMeter, NO_ENERGY, placeBars, sinceSnapS, tiredSlots } from '../../../src/game/next/energy_bar';
 import { addWork, settle, staminaPool, type StaminaGame, type StaminaSnap, type WorkTally } from '../../../src/game/next/wx_stamina';
 import { newGame, nextPlay } from '../../../src/game/session';
 import { createPlay } from '../../../engine/src';
@@ -90,5 +90,17 @@ describe('where it goes', () => {
     expect(out[0]).toEqual(line[8]);
     expect(out.length).toBeGreaterThan(3);
     for (const [i, a] of out.entries()) for (const b of out.slice(i + 1)) expect(Math.abs(a.x - b.x) >= C.widthPx || Math.abs(a.y - b.y) >= C.heightPx).toBe(true);
+  });
+});
+
+describe('how solid the bars are', () => {
+  it('solid while the men line up, then faded see-through after the snap and never back', () => {
+    const { states } = played({ o1: 0.6 });
+    const at = states.map((s) => barOpacity(sinceSnapS(s)));
+    expect(at[0]).toBe(ENERGY_BAR.opacity);
+    for (let i = 1; i < at.length; i++) expect(at[i]!).toBeLessThanOrEqual(at[i - 1]!);
+    expect(at[at.length - 1]).toBeCloseTo(ENERGY_BAR.liveOpacity, 9);
+    expect(barOpacity(ENERGY_BAR.fadeS / 2)).toBeCloseTo((ENERGY_BAR.opacity + ENERGY_BAR.liveOpacity) / 2, 9);
+    expect(ENERGY_BAR.liveOpacity).toBeGreaterThan(0);
   });
 });

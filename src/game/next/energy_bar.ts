@@ -23,7 +23,11 @@ export interface EnergyBarConfig {
   /** The bar's middle above the turf, yards, for a man of ordinary height. */
   aboveYds: number;
   colors: { back: string; track: string; tired: string; low: string };
+  /** How solid the bars are while the men line up. */
   opacity: number;
+  /** How solid once the ball is snapped (J, 2026-12-29: "fade to translucent post-snap"), and how long the change takes, seconds. */
+  liveOpacity: number;
+  fadeS: number;
   /** Clear space kept round the ball, round a catch dot you can tap, and between two bars, CSS px. */
   ballPx: number;
   dotPx: number;
@@ -41,11 +45,23 @@ export const ENERGY_BAR: EnergyBarConfig = {
   aboveYds: 2.45,
   colors: { back: '#0b0f16', track: '#4a5160', tired: '#ffc93c', low: '#ff5a3c' },
   opacity: 0.95,
+  liveOpacity: 0.35,
+  fadeS: 0.4,
   ballPx: 9,
   dotPx: 14,
   gapPx: 1,
   moves: 3,
 };
+
+/** How solid the bars are, `sinceSnapS` seconds after the snap (null: not snapped yet). */
+export function barOpacity(sinceSnapS: number | null, cfg: EnergyBarConfig = ENERGY_BAR): number {
+  if (sinceSnapS === null) return cfg.opacity;
+  const k = cfg.fadeS > 0 ? Math.min(1, Math.max(0, sinceSnapS / cfg.fadeS)) : 1;
+  return cfg.opacity + (cfg.liveOpacity - cfg.opacity) * k;
+}
+
+/** Seconds since this state's snap, or null before it. */
+export const sinceSnapS = (s: Pick<PlayState, 'phase' | 'snapTimeMs' | 'timeMs'>): number | null => (s.phase === 'presnap' ? null : (s.timeMs - (s.snapTimeMs ?? s.timeMs)) / 1000);
 
 /** Energy by player id, for the men who get a bar. */
 export type EnergyShown = Readonly<Record<string, number>>;

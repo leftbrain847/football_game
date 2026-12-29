@@ -27,7 +27,7 @@ import { FREE_CAM_WORDS, freeCamHands } from './free_cam';
 import { looksOf } from './looks';
 import './game.css';
 import './replay3d.css';
-import { energyAlong } from '../../game/next/energy_bar';
+import { barOpacity, energyAlong, sinceSnapS } from '../../game/next/energy_bar';
 import { drawHas } from '../../game/next/drawing';
 import { loadNext } from './next/panel';
 import { carrierZoom, zoomShot, zoomStep } from '../../game/next/bz_draw';
@@ -342,7 +342,7 @@ export function openReplay3d(reel: ReplayReel, o: Replay3dOptions): () => void {
     applyLosShift(venue.camera, CAM_ADJUST_DEFAULT.losPct, free.moved ? 0 : 1 - k);
     venue.camera.lookAt(drawn.look.x, drawn.look.y, drawn.look.z);
     // A saved video and the title screen's TV show the play as a broadcast does: no bars.
-    if (!bare) field.drawEnergy(venue.camera, energy[at.curr]!, w, h);
+    if (!bare) field.drawEnergy(venue.camera, energy[at.curr]!, w, h, [], barOpacity(sinceSnapS(reel.states[at.curr]!)));
     venue.focusShadows(field.spread());
     venue.render(simDt);
     if (o.record && !waiting && !recorded) {

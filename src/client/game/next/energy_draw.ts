@@ -20,8 +20,9 @@ export class EnergyBars {
   }
 
   /** `manAt`: where he is drawn (scene metres) and how tall against an ordinary man; null: not on the field. */
-  draw(camera: any, energy: EnergyShown, manAt: (id: string) => { x: number; z: number; tall: number } | null, ball: { x: number; y: number; z: number } | null, w: number, h: number, controls: readonly KeepClear[] = []): void {
+  draw(camera: any, energy: EnergyShown, manAt: (id: string) => { x: number; z: number; tall: number } | null, ball: { x: number; y: number; z: number } | null, w: number, h: number, controls: readonly KeepClear[] = [], opacity = this.cfg.opacity): void {
     const C = this.cfg, v = this.at, want: BarAt[] = [], depth = new Map<string, number>();
+    for (const m of Object.values(this.mats)) m.opacity = opacity;
     camera.updateMatrixWorld();
     const toScreen = (): { x: number; y: number } | null => {
       v.project(camera);
