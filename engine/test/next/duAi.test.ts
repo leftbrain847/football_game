@@ -322,6 +322,27 @@ describe('one physics, and the person\'s man is his own', () => {
   });
 });
 
+describe('only a pass is his to go up for', () => {
+  it('a fumble hopping along the ground is not: a run that ends in one is the same snap with the switch on and off', () => {
+    const cfg = (enabled: boolean): ResolvedConfig => fullConfig({ next: { du: { enabled: true, ai: { enabled } }, bl: { enabled: true } }, yac: { fumbles: { chancePerTackle: 1, perBallSecurity: 0, perTacklerStrength: 0 } } });
+    let loose = 0;
+    for (let seed = 1; seed <= 20; seed++) {
+      const run = (config: ResolvedConfig): { events: Ev[]; end: PlayState } => {
+        const events: Ev[] = [];
+        let s = feed(play(config, { ...SETUP, seed, yardsToGoal: 60 }), [{ type: 'callPlay', playId: 'insideZone' }, { type: 'snap' }], config);
+        for (let i = 0; i < 2000 && s.phase !== 'resolved'; i++) { s = step(s, [], config); events.push(...s.events); }
+        return { events, end: s };
+      };
+      const on = run(cfg(true)), off = run(cfg(false));
+      if (on.events.some((e) => e.type === 'looseBall')) loose++;
+      expect(on.events.filter((e) => e.type === 'jump')).toEqual([]);
+      expect(on.events).toEqual(off.events);
+      expect(on.end.decisions).toEqual(off.end.decisions);
+    }
+    expect(loose).toBeGreaterThan(5);
+  });
+});
+
 describe('he weighs the contest as it is settled', () => {
   /** A slant to the first receiver, `MAN` a yard off it, at the ideal moment to go up. */
   const moment = (cfg: ResolvedConfig): PlayState => {
