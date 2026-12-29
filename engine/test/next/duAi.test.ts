@@ -1,9 +1,9 @@
 /**
  * Engine-run defenders play the ball as a person can (`next.du.ai`, docs/decisions/ai_defender_moves.md): the pick, the
- * swat, or the ordinary play, by what each is worth. Off (as shipped) nothing here runs.
+ * swat, or the ordinary play, by what each is worth. On as shipped (2026-12-29, docs/decisions/switch_on_5.md); off, nothing here runs.
  */
 import { describe, expect, it } from 'vitest';
-import { contestantsAt, contestOdds, type Flight, duAiLeadMs, duAiStakes, duAiValues, expectedPoints, startSeries, tryMark, twoPointSetup, isReceiver, jumpBoost, leadQuality, runPlay, step, type PlayState, type PlayerInput, type ResolvedConfig, type Vec } from '../../src';
+import { DEFAULT_GAME_CONFIG, contestantsAt, contestOdds, type Flight, duAiLeadMs, duAiStakes, duAiValues, expectedPoints, startSeries, tryMark, twoPointSetup, isReceiver, jumpBoost, leadQuality, runPlay, step, type PlayState, type PlayerInput, type ResolvedConfig, type Vec } from '../../src';
 import type { Ratings } from '../../src/config/ratings';
 import { HEIGHT_FULL } from '../../src/config/height';
 import { SETUP, feed, fullConfig, idle, play } from '../helpers';
@@ -57,8 +57,8 @@ function tally(cfg: ResolvedConfig, o: Parameters<typeof thrown>[2] = {}): Tally
 const total = (j: Record<string, number>): number => Object.values(j).reduce((a, b) => a + b, 0);
 
 describe('off', () => {
-  it('ships off, and with the switch off nobody the engine plays goes up: no jump, no call, no state', () => {
-    expect(fullConfig().next.du.ai.enabled).toBe(false);
+  it('ships on, and with the switch off nobody the engine plays goes up: no jump, no call, no state', () => {
+    expect(fullConfig().next.du.ai.enabled).toBe(true);
     for (let seed = 1; seed <= 12; seed++) {
       const t = thrown(OFF, seed);
       expect(t.events.some((e) => e.type === 'jump')).toBe(false);
@@ -70,8 +70,8 @@ describe('off', () => {
     for (let seed = 1; seed <= 6; seed++) {
       const setup = { ...SETUP, seed, yardsToGoal: 70 };
       const run = (config: ResolvedConfig, playId: string) => runPlay({ config, setup, inputs: [{ tick: 0, input: { type: 'callPlay', playId } }, { tick: 1, input: { type: 'snap' } }], log: false }).state;
-      expect(run(fullConfig({ next: { du: { ai: { enabled: true } } } }), 'slants')).toEqual(run(fullConfig(), 'slants'));
-      expect(run(fullConfig({ next: { du: { enabled: true, ai: { enabled: true } } } }), 'insideZone')).toEqual(run(fullConfig({ next: { du: { enabled: true } } }), 'insideZone'));
+      expect(run(fullConfig({ next: { du: { ai: { enabled: true } } } }), 'slants')).toEqual(run(fullConfig({ next: { du: { ai: { enabled: false } } } }), 'slants'));
+      expect(run(fullConfig({ next: { du: { enabled: true, ai: { enabled: true } } } }), 'insideZone')).toEqual(run(fullConfig({ next: { du: { enabled: true, ai: { enabled: false } } } }), 'insideZone'));
     }
   });
 });
@@ -89,7 +89,7 @@ describe('on, with nobody going up', () => {
     });
     expect(on.next.du.jump.pick).toMatchObject({ ...same, interceptChance: base, earlyPenalty: 0 });
     // The switch's physics (`withJumpPhysics`) are the contest's for everybody, so the off side is given the same ones: what is left is the choosing.
-    const off = fullConfig({ next: { du: { enabled: true, flat: on.next.du.flat, jump: on.next.du.jump } }, defender: { playBall: { perHands: 0 } }, qb: { policy: 'player' } });
+    const off = fullConfig({ next: { du: { enabled: true, ai: { enabled: false }, flat: on.next.du.flat, jump: on.next.du.jump } }, defender: { playBall: { perHands: 0 } }, qb: { policy: 'player' } });
     const me = thrown(on, 1).state.disks.find((x) => x.id === MAN)!;
     for (const lead of [0, 100, 250, 400, 650, 651, 2000]) for (const how of ['pick', 'swat'] as const) expect(jumpBoost(me, how, lead, on)).toEqual({ id: MAN, bonus: -flat, reachScale: 1, interceptChance: lead > on.defender.playBall.windowMs ? null : base });
     let calls = 0;
@@ -218,7 +218,7 @@ describe('on: an engine-run man near the ball chooses', () => {
 });
 
 describe('the physics that come with the switch (`next.du.ai.physics`), for everybody', () => {
-  const P = ON.next.du.ai.physics, D = fullConfig().next.du;
+  const P = ON.next.du.ai.physics, D = DEFAULT_GAME_CONFIG.next.du;
   it('off, nothing is touched; on, they are the new defaults of `flat` and the jumps', () => {
     expect(OFF.next.du.flat).toBe(0);
     expect(OFF.next.du.jump).toEqual(D.jump);
@@ -386,8 +386,8 @@ describe('he weighs the contest as it is settled', () => {
 
 describe.runIf(process.env.LONG)('a person\'s man under the old physics and these (measured, 358 throws)', () => {
   it('left alone, a swat and a pick on time, a pick at the wrong moment: caught and picked', { timeout: 1_200_000 }, () => {
-    // Nobody else chooses on either side (`ai` off): only the contest's physics differ.
-    const was = cfgOf(false), now = fullConfig({ next: { du: { enabled: true, flat: ON.next.du.flat, jump: ON.next.du.jump } }, qb: { policy: 'player' } });
+    // Nobody else chooses on either side (`ai` off): only the contest's physics differ. `with them`: the switch on, so the other defenders choose too.
+    const was = cfgOf(false), now = fullConfig({ next: { du: { enabled: true, ai: { enabled: false }, flat: ON.next.du.flat, jump: ON.next.du.jump } }, qb: { policy: 'player' } });
     const ideal = ON.defender.playBall.idealMs, n = 358;
     const rows: [string, Press][] = [['left alone', undefined], ['swat on time', { how: 'swat', leadMs: ideal }], ['pick on time', { how: 'pick', leadMs: ideal }], ['pick early (640 ms)', { how: 'pick', leadMs: 640 }], ['pick late (50 ms)', { how: 'pick', leadMs: 50 }], ['swat early (640 ms)', { how: 'swat', leadMs: 640 }], ['swat too soon (700 ms)', { how: 'swat', leadMs: 700 }]];
     const line = (cfg: ResolvedConfig, press: Press): string => {
@@ -399,7 +399,7 @@ describe.runIf(process.env.LONG)('a person\'s man under the old physics and thes
       }
       return `${Math.round((100 * caught) / n)}% caught, ${Math.round((100 * picks) / n)}% picked`;
     };
-    console.log(rows.map(([name, press]) => `${name}: was ${line(was, press)}; now ${line(now, press)}`).join('\n'));
+    console.log(rows.map(([name, press]) => `${name}: was ${line(was, press)}; now ${line(now, press)}; with them ${line(ON, press)}`).join('\n'));
   });
 });
 

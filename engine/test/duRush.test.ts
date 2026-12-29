@@ -38,9 +38,9 @@ describe('your pass rush, off', () => {
   it('shows no cue', () => {
     expect(duRushCue(blocked(OFF, 3), OFF)).toBeNull();
   });
-  it('on, a play with no defender taken is the same play', () => {
+  it('on, a play with no defender taken is the same play (the engine\'s own defenders told not to play the ball, `du.ai`)', () => {
     for (let seed = 1; seed <= 12; seed++) {
-      const run = (on: boolean) => runPlay({ config: fullConfig({ next: { du: { enabled: on } } }), setup: { ...SETUP, seed, yardsToGoal: 70 }, inputs: [{ tick: 0, input: { type: 'callPlay', playId: 'mesh' } }, { tick: 1, input: { type: 'snap' } }], log: false }).state;
+      const run = (on: boolean) => runPlay({ config: fullConfig({ next: { du: { enabled: on, ai: { enabled: false } } } }), setup: { ...SETUP, seed, yardsToGoal: 70 }, inputs: [{ tick: 0, input: { type: 'callPlay', playId: 'mesh' } }, { tick: 1, input: { type: 'snap' } }], log: false }).state;
       expect(run(true)).toEqual(run(false));
     }
   });

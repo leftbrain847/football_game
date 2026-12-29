@@ -116,8 +116,8 @@ export interface NextDuConfig {
    * within `defender.playBall.rangeYds` of where a pass comes down goes up for the pick, swats it, or plays it as he
    * always did, whichever is worth most in expected points. His timing is every engine-run player's (`moves.ai.timing`:
    * the carrier's own error, by `awareness`). The jump is the person's own (`jump`, `defender.playBall`'s timing, the beaten
-   * man's time on the ground): nothing here changes what a jump does, only who may choose one. Off (the default, and
-   * whenever `enabled` above is off): nobody but the person's man goes up.
+   * man's time on the ground): nothing here changes what a jump does, only who may choose one. On by default since 2026-12-29
+   * (docs/decisions/switch_on_5.md); off, and whenever `enabled` above is off: nobody but the person's man goes up.
    */
   ai: {
     enabled: boolean;
@@ -173,5 +173,5 @@ export const DEFAULT_NEXT_DU: NextDuConfig = {
   hands: { upMs: 450, cooldownMs: 1000, giveYdsPerS: 0.8, reachYds: 7, laneDeg: 22, chance: 0.7, perInch: 0.03, perYd: 0.05, maxChance: 0.75 },
   hit: { rangeYds: 7, speed: 1.1, lungeMs: 300, idealMs: 150, windowMs: 200, worst: 0.4, best: 0.9, bigAt: 0.6, missStunMs: 1200, strip: 0.2, perBallSecurity: 0.12 },
   strafe: { below: 0.8, speed: 0.6, turn: 3, breakMs: 350 },
-  ai: { enabled: false, beatenEpa: { pick: 0.83, swat: 0.09 }, physics: { flat: 0.4, jump: { pick: { bonus: 0.5, reachScale: 0.1, interceptChance: 0.35 }, swat: { bonus: 0.75, reachScale: 0.25 } } } },
+  ai: { enabled: true, beatenEpa: { pick: 0.83, swat: 0.09 }, physics: { flat: 0.4, jump: { pick: { bonus: 0.5, reachScale: 0.1, interceptChance: 0.35 }, swat: { bonus: 0.75, reachScale: 0.25 } } } },
 };
