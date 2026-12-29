@@ -40,17 +40,19 @@ const EXPECTED: Record<string, [string, string]> = {
   // Switch on, fourth pass (J, 2026-12-28; docs/decisions/switch_on_4.md): contact physics, carriers moving by expected
   // points, real bodies, the person's tackle bonus off. All eleven results and logs moved. The pairs
   // before are in git history at 700e2ead. Ablation = the four defaults back under the previous stamp returns every one.
-  'standard 1': ['deceb33a81459213:8546', 'c2436d1c9226e6e3:32229'],
-  'standard 2': ['dc4f66d3736e7d52:8781', 'c5c301168a93fcde:32067'],
-  'standard 3': ['a5d5ddaec582a7f6:9151', '2dc46c04768f8b1f:31948'],
-  'standard full length': ['ae65b36fc20a8727:16785', '9cac6f75d5326fa3:84849'],
-  'standard overtime': ['72f5e99cdbfda589:12354', '9e5d5800f4986388:39481'],
-  'standard xfl + house rule': ['dfce9052986b46ef:12226', 'f45b1e2cba16dcb4:41030'],
-  'adaptive 0': ['1bdc89c3ec96b925:12115', 'c35102698a3a1193:37746'],
-  'adaptive 1': ['1493b65464adc55a:16865', 'eba9d9ce68c5dd4d:50305'],
-  'adaptive 2': ['52a5b0bf2928cc80:11827', 'a99f0c88df107a0a:38019'],
-  'adaptive 3': ['c086c9b0c5a5bcc0:13173', '41fa364ae1329bfb:40195'],
-  'adaptive injuries + rotation': ['0db94dbdbd16cc1b:19492', 'ff07987bfb694cb2:53189'],
+  // Switch on, fifth pass (2026-12-29, docs/decisions/switch_on_5.md): engine-run defenders play the ball. One result moved
+  // (`standard full length`, the one fixture on the league's default config); every log moved with the stamp. Pairs before: 4th pass's.
+  'standard 1': ['deceb33a81459213:8546', '00a331fb3de5e30a:32229'],
+  'standard 2': ['dc4f66d3736e7d52:8781', 'e326e8f11dd91194:32067'],
+  'standard 3': ['a5d5ddaec582a7f6:9151', 'bdcbbc3d1b305cdd:31948'],
+  'standard full length': ['40246941e4ecb3c4:17342', 'f8f512e5fa1de092:82675'],
+  'standard overtime': ['72f5e99cdbfda589:12354', '1194fcdfc99d00a8:39481'],
+  'standard xfl + house rule': ['dfce9052986b46ef:12226', '7ef10f592f993c83:41030'],
+  'adaptive 0': ['1bdc89c3ec96b925:12115', '441162b481aaa802:37746'],
+  'adaptive 1': ['1493b65464adc55a:16865', '4c5a892ba4b1bc98:50305'],
+  'adaptive 2': ['52a5b0bf2928cc80:11827', '07ab912b2bda6f82:38019'],
+  'adaptive 3': ['c086c9b0c5a5bcc0:13173', 'de445d9702e3ce7b:40195'],
+  'adaptive injuries + rotation': ['0db94dbdbd16cc1b:19492', '4c9ca9e45c71fd68:53189'],
 };
 
 const games = parityGames();

@@ -1,11 +1,11 @@
 /**
  * Engine-run defenders play the ball as a person can, in league games (docs/decisions/ai_defender_moves.md; engine
- * `next.du.ai`, shipped off). On, a game still replays bit for bit, stepping it equals playing it, and every jump is on
+ * `next.du.ai`, on as shipped since 2026-12-29). On, a game still replays bit for bit, stepping it equals playing it, and every jump is on
  * the film: the snap's `jump` event and the man's own `ballPlay` record. `LONG=1` prints the measured numbers
  * (`GAMES`, `QUARTER` change the batch).
  */
 import { describe, expect, it, vi } from 'vitest';
-import { DECISIONS, duAiValues, createPlay, deepMerge, expectedPoints, step, type DeepPartial, type GameConfig, type PlayState, type PlayerInput, type ResolvedConfig, type SimEvent } from '../../engine/src';
+import { DECISIONS, DEFAULT_GAME_CONFIG, duAiValues, createPlay, deepMerge, expectedPoints, step, type DeepPartial, type GameConfig, type PlayState, type PlayerInput, type ResolvedConfig, type SimEvent } from '../../engine/src';
 import { COL, PLAY_KINDS, DEFAULT_LEAGUE_SIM_CONFIG, finishGame, isKickRow, kickCheck, playGame, recomputeKick, replayPlay, snapOf, startGame, stateCheck, stepSnap, type GameResult, type GameSimConfig, type Warehouse, newWorld, simYear, type LeagueWorld } from '../../src/league';
 import { fingerprint } from './stepper_fixtures';
 import { SMALL, smallFranchise } from './fixtures';
@@ -64,12 +64,12 @@ describe('a league game with the defenders\' ball play on', () => {
   const on = gameOf(true, 120), off = gameOf(false, 120);
   const a = playGame(f, t[0]!, t[1]!, 77, { config: on, log: true });
 
-  it('off is the league\'s own game: the switch ships off', () => {
-    expect((DEFAULT_LEAGUE_SIM_CONFIG.game.engine as GameConfig).next?.du?.ai?.enabled ?? false).toBe(false);
-    const { log: l1, ...r1 } = playGame(f, t[0]!, t[1]!, 77, { config: off, log: true });
+  it('on is the league\'s own game: the switch ships on; off, nobody goes up', () => {
+    expect(DEFAULT_GAME_CONFIG.next.du.ai.enabled).toBe(true);
+    const { log: l1, ...r1 } = a, { log: l0 } = playGame(f, t[0]!, t[1]!, 77, { config: off, log: true });
     const { log: l2, ...r2 } = playGame(f, t[0]!, t[1]!, 77, { config: { ...DEFAULT_LEAGUE_SIM_CONFIG.game, engine: deepMerge(DEFAULT_LEAGUE_SIM_CONFIG.game.engine as GameConfig, { clock: { quarterSeconds: 120 } }) }, log: true });
     expect(fingerprint(r1)).toBe(fingerprint(r2));
-    expect(count(film(l1!), (e) => e.type === 'jump')).toBe(0);
+    expect(count(film(l0!), (e) => e.type === 'jump')).toBe(0);
     expect(l2!.plays.length).toBe(l1!.plays.length);
   });
 

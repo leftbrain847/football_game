@@ -171,8 +171,8 @@ describe('the plays store: a season logged, regenerated, exported', () => {
     expect(said.config.game.oneEp).toEqual(DEFAULT_ONE_EP);
     expect(said.config.game.oneEp).not.toBe(DEFAULT_ONE_EP);
     expect(DEFAULT_ONE_EP.enabled).toBe(true);
-    // As shipped since 2026-12-27: the check, the end of a half and the conditions on; since 2026-12-28 (docs/decisions/switch_on_4.md) contact, moves by expected points and real bodies too; the kicking and the engine-run defenders' ball play off.
-    expect([DEFAULT_LINE_CHECK_CONFIG.enabled, DEFAULT_LATE_CONFIG.enabled, DEFAULT_CONDITIONS_CONFIG.enabled, DEFAULT_KICKING_CONFIG.enabled, DEFAULT_GAME_CONFIG.next.du.ai.enabled]).toEqual([true, true, true, false, false]);
+    // As shipped since 2026-12-27: the check, the end of a half and the conditions on; since 2026-12-28 (docs/decisions/switch_on_4.md) contact, moves by expected points and real bodies too; since 2026-12-29 (docs/decisions/switch_on_5.md) the engine-run defenders' ball play; the kicking off.
+    expect([DEFAULT_LINE_CHECK_CONFIG.enabled, DEFAULT_LATE_CONFIG.enabled, DEFAULT_CONDITIONS_CONFIG.enabled, DEFAULT_KICKING_CONFIG.enabled, DEFAULT_GAME_CONFIG.next.du.ai.enabled]).toEqual([true, true, true, false, true]);
     expect([DEFAULT_GAME_CONFIG.moves.contact.enabled, DEFAULT_GAME_CONFIG.moves.ai.ev.enabled, DEFAULT_GAME_CONFIG.run.bodies.enabled]).toEqual([true, true, true]);
     expect(configOfSnapshot(said)).toBe(said.config);
     // A league a season in, every Next feature on in the engine (the switches read it): each of them moves its games.
@@ -181,7 +181,7 @@ describe('the plays store: a season logged, regenerated, exported', () => {
     const OFF = { lineCheck: offOf(DEFAULT_LINE_CHECK_CONFIG), late: offOf(DEFAULT_LATE_CONFIG), conditions: offOf(DEFAULT_CONDITIONS_CONFIG), kicking: offOf(DEFAULT_KICKING_CONFIG) };
     // The one table was off then as well (a league switch a snapshot from then does not state): the league before states it off.
     const ONE_OFF = offOf(DEFAULT_ONE_EP);
-    const on = allOnRows(), ENGINE_OFF = { moves: { contact: { enabled: false }, ai: { ev: { enabled: false } } }, run: { bodies: { enabled: false } } };
+    const on = allOnRows(), ENGINE_OFF = { moves: { contact: { enabled: false }, ai: { ev: { enabled: false } } }, run: { bodies: { enabled: false } }, next: { du: { ai: { enabled: false } } } };
     const off = rowsOf({ ...FULL, game: { ...FULL.game, ...OFF, oneEp: ONE_OFF, engine: deepMerge(FULL.game.engine as never, ENGINE_OFF as never) } });
     expect(on).not.toBe(off);
     for (const one of [{ lineCheck: OFF.lineCheck }, { late: OFF.late }, { conditions: OFF.conditions }, { oneEp: ONE_OFF }]) expect(rowsOf({ ...FULL, game: { ...FULL.game, ...one } }), Object.keys(one)[0]).not.toBe(on);
@@ -193,14 +193,14 @@ describe('the plays store: a season logged, regenerated, exported', () => {
     expect(cfg.game.oneEp).toEqual(ONE_OFF);
     // One taken between the second switch-on and the third (it says how the defenders stood, nothing of the table) is the same.
     expect(configOfSnapshot({ ...old, engineDefaults: { duAi: false } }).game.oneEp).toEqual(ONE_OFF);
-    // Of the engine defaults it does not state, the defenders' ball play was off, as it is today; the contact physics, moves by expected points
+    // Of the engine defaults it does not state, the defenders' ball play, the contact physics, moves by expected points
     // and real bodies were off and are on today: they are laid over its engine overrides, which stand otherwise.
-    expect(cfg.game.engine).toEqual({ ...old.config.game.engine, ...ENGINE_OFF });
+    expect(cfg.game.engine).toEqual(deepMerge(old.config.game.engine, ENGINE_OFF as never));
     // Its in-game read was stated, and stays as it said.
     expect(cfg.game.ingame).toEqual(snap.config.game.ingame);
     expect(JSON.stringify(regenerateSeason(old))).toBe(off);
     expect(JSON.stringify(regenerateSeason(JSON.parse(JSON.stringify(snap))))).toBe(on);
-    // A snapshot that says the engine default stood otherwise than today's (the defenders' ball play on) has it laid over
+    // A snapshot that says the engine default stood otherwise than today's (the defenders' ball play off) has it laid over
     // its engine overrides; overrides that say for themselves are left as they are.
     type Du = { next: { du: { enabled: boolean; ai?: { enabled: boolean } } } };
     const other = { ...old, engineDefaults: { duAi: !DEFAULT_GAME_CONFIG.next.du.ai.enabled } };

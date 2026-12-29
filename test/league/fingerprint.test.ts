@@ -90,7 +90,9 @@ const EXPECTED = {
   // 55d584d2…); plays and inputs did not move.
   // games: switch on, fourth pass (J, 2026-12-28; docs/decisions/switch_on_4.md): contact physics, carriers moving by expected points,
   // real bodies, the person's tackle bonus off. Ablation = the four defaults back returns the previous pin (d1ba9c97…).
-  games: '5d516c892dbeb4c58213cd4624368a73',
+  // games: switch on, fifth pass (2026-12-29; docs/decisions/switch_on_5.md): engine-run defenders play the ball by expected
+  // points. Ablation = the default back returns the previous pin (5d516c89…); plays and inputs did not move.
+  games: 'a998c06401a4e8234bcfab1338de3b3f',
   // long: fourth down by win probability (above), on top of body collisions on top of run precision and the offseason's quick cut. Before: bodies in space (above, 2026-12-06). Before: adaptive staffs change depth charts in season (src/league/usage/inseason.ts: after each week, from the film,
   // promotions and moves across positions held stricter than the offseason's, the season carries the charts, the
   // history, ledger and careers keep the changes); plays, inputs and games unchanged (no league season in them), so
@@ -107,7 +109,8 @@ const EXPECTED = {
   // off returns the previous pin.
   // long: switch on, fourth pass (J, 2026-12-28; docs/decisions/switch_on_4.md): contact physics, carriers moving by expected points,
   // real bodies, the person's tackle bonus off. Ablation = the four defaults back returns the previous pin (2076100a…).
-  long: 'b5b04c1088771a782f31bd7725499270',
+  // long: switch on, fifth pass (see games above). Ablation = the default back returns the previous pin (b5b04c10…).
+  long: '14759b8548d8ce4f02617596e77d2b35',
 };
 
 /** A 128-bit hash (four 32-bit multiply-xorshift lanes) over strings and float bits: plain code, no node APIs. */

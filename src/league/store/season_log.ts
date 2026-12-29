@@ -40,7 +40,7 @@ export interface SeasonSnapshot {
   userTeamId?: TeamId | null;
   /**
    * The engine's own defaults the season was played under, for the ones a league config does not carry (also `contact`, `moveEv`, `bodies`, since 2026-12-28): `duAi`,
-   * engine-run defenders playing the ball (`next.du.ai.enabled`, off as shipped; written so its own switch-on finds every
+   * engine-run defenders playing the ball (`next.du.ai.enabled`, on as shipped since 2026-12-29; written so its own switch-on finds every
    * snapshot saying how it stood). Absent (a snapshot taken before 2026-12-27): off. See `configOfSnapshot`.
    */
   engineDefaults?: { duAi: boolean; contact?: boolean; moveEv?: boolean; bodies?: boolean };
