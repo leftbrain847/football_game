@@ -43,6 +43,8 @@ export const PLAY_LOG = {
    * default carrier). A reader older than this change replays the default carrier; there is no version guard.
    * Unversioned too (left at 7, as the earlier unversioned additions were; J has not been asked): a `dim_program` program may carry `concept` (a new play,
    * adapt/program.ts). A reader older than that gene replays the snap as its plain run or pass; there is no version guard.
+   * Unversioned too (left at 7): `fact_play.kind` `return` (2026-12-29). A reader older than it takes the row for a kick, says "Kickoff"
+   * and offers no replay; nothing in the row is lost.
    */
   schema: 7,
   /**
