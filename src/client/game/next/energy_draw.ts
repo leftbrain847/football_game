@@ -3,7 +3,7 @@
  * replay and Watch in 3D share them, and the controls, drawn on the page above the field, always lie over them.
  */
 import * as THREE from 'three';
-import { ENERGY_BAR, placeBars, type BarAt, type EnergyBarConfig, type EnergyShown } from '../../../game/next/energy_bar';
+import { ENERGY_BAR, placeBars, type BarAt, type EnergyBarConfig, type EnergyShown, type KeepClear } from '../../../game/next/energy_bar';
 
 interface Bar { root: any; fill: any }
 
@@ -20,7 +20,7 @@ export class EnergyBars {
   }
 
   /** `manAt`: where he is drawn (scene metres) and how tall against an ordinary man; null: not on the field. */
-  draw(camera: any, energy: EnergyShown, manAt: (id: string) => { x: number; z: number; tall: number } | null, ball: { x: number; y: number; z: number } | null, w: number, h: number): void {
+  draw(camera: any, energy: EnergyShown, manAt: (id: string) => { x: number; z: number; tall: number } | null, ball: { x: number; y: number; z: number } | null, w: number, h: number, controls: readonly KeepClear[] = []): void {
     const C = this.cfg, v = this.at, want: BarAt[] = [], depth = new Map<string, number>();
     camera.updateMatrixWorld();
     const toScreen = (): { x: number; y: number } | null => {
@@ -36,12 +36,13 @@ export class EnergyBars {
       depth.set(id, v.z);
       want.push({ id, ...p, energy: energy[id]! });
     }
-    let ballAt: { x: number; y: number } | null = null;
+    const keep = [...controls];
     if (want.length && ball) {
       v.set(ball.x, ball.y, ball.z);
-      ballAt = toScreen();
+      const p = toScreen();
+      if (p) keep.push({ ...p, r: C.ballPx });
     }
-    const placed = placeBars(want, ballAt, C);
+    const placed = placeBars(want, keep, C);
     placed.forEach((b, i) => {
       const bar = (this.bars[i] ??= this.make());
       // Back from the screen to the depth he stands at, sized there to so many px.

@@ -71,19 +71,22 @@ describe('how full it is', () => {
 describe('where it goes', () => {
   const C = ENERGY_BAR;
   it('stays over his head with nothing in the way', () => {
-    expect(placeBars([{ id: 'o1', x: 100, y: 200, energy: 0.6 }], { x: 300, y: 200 })).toEqual([{ id: 'o1', x: 100, y: 200, energy: 0.6 }]);
+    expect(placeBars([{ id: 'o1', x: 100, y: 200, energy: 0.6 }], [{ x: 300, y: 200, r: C.ballPx }])).toEqual([{ id: 'o1', x: 100, y: 200, energy: 0.6 }]);
   });
   it('never covers the ball, wherever the ball is', () => {
     for (let dx = -40; dx <= 40; dx += 2) for (let dy = -40; dy <= 40; dy += 2) {
-      for (const b of placeBars([{ id: 'o1', x: 100, y: 200, energy: 0.6 }], { x: 100 + dx, y: 200 + dy })) {
+      for (const b of placeBars([{ id: 'o1', x: 100, y: 200, energy: 0.6 }], [{ x: 100 + dx, y: 200 + dy, r: C.ballPx }])) {
         const clear = Math.abs(b.x - (100 + dx)) >= C.widthPx / 2 + C.ballPx || Math.abs(b.y - (200 + dy)) >= C.heightPx / 2 + C.ballPx;
         expect(clear, `${dx},${dy}`).toBe(true);
       }
     }
   });
+  it('is left out under a control too big to step round', () => {
+    expect(placeBars([{ id: 'o1', x: 100, y: 200, energy: 0.6 }], [{ x: 110, y: 190, r: 60 }])).toEqual([]);
+  });
   it('never covers another bar; the most tired man keeps his place', () => {
     const line = Array.from({ length: 9 }, (_, i) => ({ id: `o${i}`, x: 100 + i * 9, y: 200, energy: 0.7 - i * 0.05 }));
-    const out = placeBars(line, null);
+    const out = placeBars(line, []);
     expect(out[0]).toEqual(line[8]);
     expect(out.length).toBeGreaterThan(3);
     for (const [i, a] of out.entries()) for (const b of out.slice(i + 1)) expect(Math.abs(a.x - b.x) >= C.widthPx || Math.abs(a.y - b.y) >= C.heightPx).toBe(true);

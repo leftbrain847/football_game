@@ -37,7 +37,7 @@ import type { ReadsShown } from '../../game/next/rd';
 import { alongOf, ReadMarks } from './next/rd_draw';
 import { catchMet } from '../../game/next/ct_place';
 import { LEAN_WARM, warmKeyOf, type LeanWarmConfig, type WarmBody } from '../../game/warm';
-import { NO_ENERGY } from '../../game/next/energy_bar';
+import { NO_ENERGY, type KeepClear } from '../../game/next/energy_bar';
 import { EnergyBars } from './next/energy_draw';
 import type { FieldFx } from './next/field_fx';
 
@@ -914,15 +914,15 @@ export class FieldPlay {
 
   /**
    * The energy bars (src/game/next/energy_bar.ts) over the men in `energy` (0 to 1 by player id), `w` x `h` the field's
-   * box in CSS px. Call each frame once the camera stands where it will be drawn from: the bars face it.
+   * box in CSS px, `controls` what you can tap there (no bar goes on them). Call each frame once the camera stands where it will be drawn from: the bars face it.
    */
-  drawEnergy(camera: any, energy: Readonly<Record<string, number>>, w: number, h: number): void {
+  drawEnergy(camera: any, energy: Readonly<Record<string, number>>, w: number, h: number, controls: readonly KeepClear[] = []): void {
     if (energy === NO_ENERGY && !this.bars) return;
     this.bars ??= new EnergyBars(this.group, this.yardM);
     this.bars.draw(camera, energy, (id) => {
       const f = this.figures.get(id);
       return f ? { x: f.fig.root.position.x, z: f.fig.root.position.z, tall: heightSize(f.fig) } : null;
-    }, this.ball.visible ? this.ball.position : null, w, h);
+    }, this.ball.visible ? this.ball.position : null, w, h, controls);
   }
 
   /** A field spot (yards, the offense's frame as the view has it) on screen, CSS px (the ghost finger's glowing dot). */

@@ -24,8 +24,9 @@ export interface EnergyBarConfig {
   aboveYds: number;
   colors: { back: string; track: string; tired: string; low: string };
   opacity: number;
-  /** Clear space kept round the ball, and between two bars, CSS px. */
+  /** Clear space kept round the ball, round a catch dot you can tap, and between two bars, CSS px. */
   ballPx: number;
+  dotPx: number;
   gapPx: number;
   /** A bar in the way moves up a bar's height at a time, this many times at most; still in the way, it is left out. */
   moves: number;
@@ -41,6 +42,7 @@ export const ENERGY_BAR: EnergyBarConfig = {
   colors: { back: '#0b0f16', track: '#4a5160', tired: '#ffc93c', low: '#ff5a3c' },
   opacity: 0.95,
   ballPx: 9,
+  dotPx: 14,
   gapPx: 1,
   moves: 3,
 };
@@ -98,11 +100,14 @@ export function energyAlong(states: readonly PlayState[], config: ResolvedConfig
 /** A bar on the screen: its middle, CSS px. */
 export interface BarAt { id: string; x: number; y: number; energy: number }
 
-/** Where each bar goes: clear of the ball and of each other, the most tired man placed first. */
-export function placeBars(bars: readonly BarAt[], ball: { x: number; y: number } | null, cfg: EnergyBarConfig = ENERGY_BAR): BarAt[] {
+/** Something a bar must not cover (the ball, a control), CSS px. */
+export interface KeepClear { x: number; y: number; r: number }
+
+/** Where each bar goes: clear of `keep` and of each other, the most tired man placed first. */
+export function placeBars(bars: readonly BarAt[], keep: readonly KeepClear[], cfg: EnergyBarConfig = ENERGY_BAR): BarAt[] {
   const out: BarAt[] = [];
   const hits = (x: number, y: number): boolean =>
-    (!!ball && Math.abs(ball.x - x) < cfg.widthPx / 2 + cfg.ballPx && Math.abs(ball.y - y) < cfg.heightPx / 2 + cfg.ballPx)
+    keep.some((k) => Math.abs(k.x - x) < cfg.widthPx / 2 + k.r && Math.abs(k.y - y) < cfg.heightPx / 2 + k.r)
     || out.some((b) => Math.abs(b.x - x) < cfg.widthPx + cfg.gapPx && Math.abs(b.y - y) < cfg.heightPx + cfg.gapPx);
   for (const b of [...bars].sort((p, q) => p.energy - q.energy || (p.id < q.id ? -1 : 1))) {
     for (let k = 0; k <= cfg.moves; k++) {

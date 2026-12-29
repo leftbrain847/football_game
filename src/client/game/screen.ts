@@ -289,7 +289,7 @@ import { qbBodyCue, qbBodyNote } from '../../game/next/qb_cue';
 import { biteLayer, leagueCheck, leagueKickNow, smartLeaguePlay, theirCheckOf, theirKicks, theirPlayOf } from '../../game/next/ao_calls';
 import { DEFAULT_PLACEMENT_DRAG, placementOffset, placementSpot, placementWords, PLACEMENT_HINT } from '../../game/next/placement_drag';
 import { StaminaTrack, windedWord } from '../../game/next/wx_stamina';
-import { EnergyMeter } from '../../game/next/energy_bar';
+import { ENERGY_BAR, EnergyMeter, NO_ENERGY, type KeepClear } from '../../game/next/energy_bar';
 import { drawHas } from '../../game/next/drawing';
 import { DEFAULT_PUMP_CONTROL as PUMP, pumpAim, pumpShown } from '../../game/next/qb_pump';
 import { UndrawnEvents } from '../../game/undrawn_events';
@@ -4504,7 +4504,7 @@ export function runGame(
       venue.camera.lookAt(on.x, 0.8 * field.heightOf(camOn.id), on.z);
     }
     feel.moveCamera(venue.camera, shot.look, np.offense);
-    field.drawEnergy(venue.camera, energy.shown, w, h);
+    field.drawEnergy(venue.camera, energy.shown, w, h, energy.shown === NO_ENERGY ? [] : tapSpots(w, h));
     venue.focusShadows(field.spread());
     if (venueReady) venue.render(dtS);
     // The dial while you carry the ball; the pull while you aim.
@@ -4557,6 +4557,20 @@ export function runGame(
     drawTags(w, h, alpha);
     drawOptionCue(w, h, alpha);
     drawGhost(w, h, dtS);
+  }
+
+  /** What a tired man's bar keeps off (`FieldPlay.drawEnergy`): the catch dots, the stick, the pad, the throw stick and the camera dial, while they show. */
+  function tapSpots(w: number, h: number): KeepClear[] {
+    if (watching) return [];
+    const places = placesNow(), on: ControlId[] = [
+      ...(!hud.thumbsOpen && stage.kind !== 'call' && !(stage.kind === 'theirs' && stage.step === 'call') && !underRoutes() ? ['run', 'moves'] as const : []),
+      ...(throwControl === 'flick' && canThrow() ? ['throw'] as const : []),
+      ...(dialOn() && !underRoutes() ? ['camera'] as const : []),
+    ];
+    return [
+      ...on.map((id) => ({ ...places[id], r: PL.radiusPx[id] })),
+      ...(yours() ? dots.curr.map((d) => ({ ...field.screenAt(venue.camera, d.at, w, h), r: ENERGY_BAR.dotPx })) : []),
+    ];
   }
 
   /** Who to watch (next gameplay, ./next/st_draw.ts): a tag over each star while the teams are lined up. */
