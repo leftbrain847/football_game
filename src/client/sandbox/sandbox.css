@@ -43,11 +43,11 @@
 /* House rules: each rule is one large sentence, and every word of it is a tap */
 .sb-rule { padding: var(--sp-5) 0 var(--sp-4); border-top: 1px solid var(--c-line-2); }
 .sb-rules > .sb-lede + .sb-rule { border-top: 0; padding-top: 0; }
-.sb-name {
+.sb .sb-name {
   width: 100%; min-height: var(--tap); padding: 0; border: 0; background: none; color: var(--c-ink-2); font: inherit;
   font-size: var(--fs-sm); font-weight: var(--fw-semi);
 }
-.sb-name::placeholder { color: var(--c-ink-3); font-weight: var(--fw-regular); }
+.sb .sb-name::placeholder { color: var(--c-ink-3); font-weight: var(--fw-regular); }
 .sb-say {
   margin: 0; color: var(--c-ink-2); font-size: clamp(27px, 7.6vw, 36px); font-weight: var(--fw-bold); letter-spacing: var(--tracking-title);
   line-height: 1.55; text-wrap: pretty;
@@ -64,18 +64,24 @@ button.sb-tap { min-height: 0; border: 0; background: none; font: inherit; lette
 .sb-tap.join { color: var(--c-info); text-decoration: none; }
 .sb-tap.join.turns { text-decoration: underline dashed; text-decoration-thickness: 2px; text-decoration-color: var(--c-info); }
 .sb-tap.then { color: var(--c-accent); text-decoration-color: var(--c-accent-line); }
-.sb-tap.add {
-  padding: 4px 10px; white-space: nowrap; border: 1px dashed var(--c-line-3); border-radius: var(--r-pill); color: var(--c-ink-3);
-  font-size: var(--fs-md); font-weight: var(--fw-semi); letter-spacing: 0; text-decoration: none; vertical-align: 0.2em;
-}
 .sb-tap:active { background: var(--c-surface-3); }
 .sb-tap.fresh { animation: sb-fresh var(--dur-reveal) var(--ease-out); }
 @keyframes sb-fresh { from { background: var(--c-surface-4); } to { background: transparent; } }
-.sb-counts { margin-top: var(--sp-3); color: var(--c-ink-2); font-size: var(--fs-sm); line-height: var(--lh-body); }
+.sb-more { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-3); }
+.sb-more-btn {
+  min-height: 44px; padding: 0 var(--sp-4); border: 1px dashed var(--c-line-3); border-radius: var(--r-pill); background: none;
+  color: var(--c-ink-2); font: inherit; font-size: var(--fs-sm); font-weight: var(--fw-semi); cursor: pointer;
+}
+.sb-counts { margin-top: var(--sp-4); color: var(--c-ink-2); font-size: var(--fs-sm); line-height: var(--lh-body); }
 .sb-counts p { margin: 0 0 var(--sp-1); }
 .sb-rule-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-4); }
+.sb-try-on { align-self: center; color: var(--c-ink-2); font-size: var(--fs-md); }
+.sb-try-on .sb-tap { padding: 11px 0; }
+.sb-rule-actions .ds-btn:last-child { margin-left: auto; }
+.sb-rule .sb-try:not(:empty) { margin: var(--sp-4) 0; }
+.sb-rule .sb-toggle { min-height: var(--tap); }
 .sb-rule-foot { display: flex; align-items: center; justify-content: space-between; margin-top: var(--sp-2); }
-.sb-add { width: 100%; }
+.sb-add { width: 100%; margin: var(--sp-3) 0 var(--sp-6); }
 .sb-practice { margin: var(--sp-8) 0; padding-top: var(--sp-5); border-top: 1px solid var(--c-line-2); }
 .sb-pick-why { margin: 0 0 var(--sp-3); color: var(--c-ink-2); font-size: var(--fs-sm); line-height: var(--lh-body); }
 .sb-pick-or { margin: var(--sp-5) 0 var(--sp-2); color: var(--c-ink-3); font-size: var(--fs-sm); }

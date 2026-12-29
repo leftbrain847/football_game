@@ -20,7 +20,7 @@ export interface SentenceOptions {
 
 const HINT: Record<Tap['on'], string> = {
   when: 'Turn the rule on or off', part: 'Change what has to happen', partN: 'Change it', join: 'Change how these go together',
-  add: 'Add something else that has to be true', then: 'Change what happens', side: 'Give the points to the other side', thenN: 'Change the number',
+  then: 'Change what happens', side: 'Give the points to the other side', thenN: 'Change the number',
 };
 
 const cond = (id: string, v: ParamValue): RuleCondition => ({ id, ...(v.n !== undefined ? { n: v.n } : {}), ...(v.role ? { role: v.role } : {}) });
@@ -28,14 +28,14 @@ const CAUSED_AS = CAUSES.map((p) => p.as);
 
 /** `rule`'s sentence. It changes `rule` in place and calls `changed` after every change. */
 export function ruleSentence(rule: CustomRule, o: SentenceOptions): { node: HTMLElement; paint: () => void } {
-  const node = el('p', { className: 'sb-say' });
-  node.setAttribute('role', 'group');
+  const say = el('p', { className: 'sb-say' }), more = el('div', { className: 'sb-more' }), node = el('div', {}, [say, more]);
+  say.setAttribute('role', 'group');
   let open: OpenRule = openRule(rule.when);
   let before: string[] = [];
 
   const save = (next: OpenRule, focus?: () => void): void => { open = next; withOpen(rule, next); done(); focus?.(); };
   const done = (): void => { paint(); o.changed(); };
-  const refocus = (at: number) => (): void => { (node.querySelectorAll('.sb-tap')[at] as HTMLElement | undefined)?.focus({ preventScroll: true }); };
+  const refocus = (at: number) => (): void => { (say.querySelectorAll('.sb-tap')[at] as HTMLElement | undefined)?.focus({ preventScroll: true }); };
 
   /** Why this condition, beside the others, never happens (null: it can). */
   const clash = (others: readonly RuleCondition[]) => (id: string): string | null => {
@@ -51,6 +51,8 @@ export function ruleSentence(rule: CustomRule, o: SentenceOptions): { node: HTML
       remark: clash(others),
       head: (close) => [
         ...(isResult ? [el('p', { className: 'sb-pick-why', text: `${CAUSED_LIMIT} Pick something else here and the two are joined by “and”.` })] : []),
+      ],
+      foot: (close) => [
         ...(open.parts.length > 1 ? [button(`Take out “${w.num ? `${w.text} ${w.num}` : w.text}”`, () => { close(); save(removePart(open, k), focus); }, 'secondary', 'sb-pick-out')] : []),
       ],
       pick: (id, v) => save(CAUSED_AS.includes(id) ? causeResult(open, k, cond(id, v)) : replacePart(open, k, cond(id, v)), focus),
@@ -58,9 +60,9 @@ export function ruleSentence(rule: CustomRule, o: SentenceOptions): { node: HTML
     });
   }
 
-  function addMore(focus: () => void, start: Join = 'and'): void {
+  function addMore(focus: () => void): void {
     const last = open.parts.length - 1, results = last < 0 ? [] : resultsFor(open, last);
-    let join: Join = start;
+    let join: Join = 'and', swap = false;
     const add = (): (() => void) => openPicker({
       title: join === 'caused' ? 'That caused…' : open.parts.length ? 'And…' : 'When…', current: '', value: {}, param: (id) => conditionSpec(id)?.param,
       items: join === 'caused' ? CONDITION_ITEMS.filter((i) => results.includes(i.id)) : CONDITION_ITEMS, remark: join === 'and' ? clash(open.parts) : () => null,
@@ -71,7 +73,6 @@ export function ruleSentence(rule: CustomRule, o: SentenceOptions): { node: HTML
       pick: (id, v) => save(CAUSED_AS.includes(id) ? addCaused(open, cond(id, v)) : addPart(open, cond(id, v), join), focus),
       onClose: () => { if (swap) swap = false; else focus(); },
     });
-    let swap = false;
     add();
   }
 
@@ -94,13 +95,23 @@ export function ruleSentence(rule: CustomRule, o: SentenceOptions): { node: HTML
     );
   }
 
+  /** Under the sentence: one more condition, and, after a move, the one thing it can be said to have caused. */
+  function paintMore(): void {
+    const last = open.parts.length - 1, chip = (text: string, act: (focus: () => void) => void): HTMLElement => {
+      const b = el('button', { className: 'sb-more-btn', text, onClick: () => act(() => (more.children[0] as HTMLElement | undefined)?.focus({ preventScroll: true })) });
+      b.type = 'button';
+      return b;
+    };
+    more.replaceChildren(chip(last < 0 ? 'Pick what has to happen' : '+ and…', addMore), ...(last < 0 ? [] : resultsFor(open, last)).map((id) =>
+      chip(`+ that caused ${partWords({ id }).text}`, (focus) => save(addPart(open, { id }, 'caused'), focus))));
+  }
+
   function tapped(t: Tap, at: number): void {
     const focus = refocus(at);
     switch (t.on) {
       case 'when': if (rule.off) delete rule.off; else rule.off = true; done(); focus(); return;
       case 'part': case 'partN': pickPart(t.k, focus); return;
       case 'join': { const f = flipJoin(open, t.k); if (f) { save(f); focus(); } else explainJoin(t.k, focus); return; }
-      case 'add': addMore(focus); return;
       case 'side': rule.then = { ...rule.then, id: rule.then.id === 'offensePoints' ? 'defensePoints' : 'offensePoints', n: rule.then.n ?? pointsOf(rule) }; done(); focus(); return;
       case 'then': case 'thenN': openPicker({
         title: 'Then…', items: OUTCOME_ITEMS, current: rule.then.id, param: (id) => outcomeSpec(id)?.param, value: { n: rule.then.n },
@@ -130,9 +141,10 @@ export function ruleSentence(rule: CustomRule, o: SentenceOptions): { node: HTML
       kids.push(words[i + 1] && !words[i + 1]!.tap ? el('span', {}, [s]) : s);
     });
     before = words.map((w) => w.text);
-    node.classList.toggle('off', !!rule.off);
-    node.setAttribute('aria-label', plainSentence(rule));
-    node.replaceChildren(...kids);
+    say.classList.toggle('off', !!rule.off);
+    say.setAttribute('aria-label', plainSentence(rule));
+    say.replaceChildren(...kids);
+    paintMore();
   }
   paint();
   return { node, paint };

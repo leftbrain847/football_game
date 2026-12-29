@@ -4,15 +4,15 @@
  * or an outcome means is the engine's (`config/customRules.ts`), and its label is used for anything not named here.
  */
 import { RULE_MOVES, RULE_MOVE_WORDS, conditionSpec, conditionWords, outcomeSpec, outcomeWords, type CustomRule, type RuleCondition } from '../../../engine/src';
-import { flipJoin, openRule, practiceCost, type OpenRule } from '../../league/sandbox';
+import { PRACTICE, flipJoin, openRule, practiceCost, type OpenRule } from '../../league/sandbox';
 import { ordinal } from '../../league/sandbox/tryit';
 
-/** What tapping a word changes: the rule's switch, a condition, its number, the word between two, one more condition, the outcome, who it is for, its number. */
+/** What tapping a word changes: the rule's switch, a condition, its number, the word between two, the outcome, who it is for, its number. */
 export type Tap =
-  | { on: 'when' } | { on: 'part'; k: number } | { on: 'partN'; k: number } | { on: 'join'; k: number } | { on: 'add' }
+  | { on: 'when' } | { on: 'part'; k: number } | { on: 'partN'; k: number } | { on: 'join'; k: number }
   | { on: 'then' } | { on: 'side' } | { on: 'thenN' };
 
-export interface Word { text: string; tap: Tap | null; look: 'plain' | 'part' | 'join' | 'add' | 'then' }
+export interface Word { text: string; tap: Tap | null; look: 'plain' | 'part' | 'join' | 'then' }
 
 const an = (w: string): string => (/^[aeiou]/i.test(w) ? `an ${w}` : `a ${w}`);
 /** Position short names said letter by letter: "an RB", "an OL", "a TE". */
@@ -76,9 +76,8 @@ export function sentenceOf(rule: CustomRule, o: OpenRule = openRule(rule.when)):
     out.push({ text: say + w.text, tap: { on: 'part', k }, look: 'part' });
     if (w.num) out.push({ text: w.num, tap: { on: 'partN', k }, look: 'part' });
   });
-  if (!o.parts.length) out.push({ text: '…', tap: { on: 'add' }, look: 'part' });
+  if (!o.parts.length) out.push({ text: '…', tap: null, look: 'plain' });
   out.push({ text: ',', tap: null, look: 'plain' });
-  if (o.parts.length) out.push({ text: '+ and', tap: { on: 'add' }, look: 'add' });
   const t = thenWords(rule.then);
   if (t.points) out.push({ text: `the ${t.points}`, tap: { on: 'side' }, look: 'then' });
   out.push({ text: t.text, tap: { on: 'then' }, look: 'then' });
@@ -87,9 +86,9 @@ export function sentenceOf(rule: CustomRule, o: OpenRule = openRule(rule.when)):
   return out;
 }
 
-/** The sentence as plain text (without the "+ and" that adds to it). */
-export const plainSentence = (rule: CustomRule): string => sentenceOf(rule).filter((w) => w.look !== 'add' && w.text !== '…')
-  .reduce((s, w) => s + (s && !/^[,.]/.test(w.text) ? ' ' : '') + w.text, '');
+/** The sentence as plain text. */
+export const plainSentence = (rule: CustomRule): string => sentenceOf(rule)
+  .reduce((s, w) => s + (s && !/^[,.…]/.test(w.text) ? ' ' : '') + w.text, '');
 
 const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -111,12 +110,13 @@ const moveCalled = (c: RuleCondition): string => `the ${moveWord(c)}`;
 /** Why "that caused" can't stand here, in plain words. */
 export const CAUSED_LIMIT = 'The game can trace one thing to what caused it so far: a move (a juke, spin, stiff-arm, hurdle or truck) that caused a broken tackle. Anything else goes together with “and”: both true of the same snap.';
 
-const pct = (v: number): string => `${Math.round(v * 100)}`;
-/** What a practice size costs in certainty. */
-export function practiceWords(snaps: number): string {
-  const c = practiceCost(snaps);
-  const seen = `A rule that fires on 20 of every 100 snaps will read somewhere from ${pct(c.from)} to ${pct(c.to)}.`;
-  if (c.wait === 1) return `The surest, and the longest wait. ${seen}`;
-  const wait = c.wait === 0.5 ? 'Half the wait' : c.wait === 0.1 ? 'A tenth of the wait' : 'About a third of the wait';
-  return `${wait}. ${seen} Teams can only tell a payoff from luck when it is about ${+c.smallest.toFixed(1)} times as big as 1,000 snaps would need.`;
+const of100 = (v: number): string => `${Math.round(v * 100)}`;
+/** The example the sizes are told by. */
+export const PRACTICE_LEAD = `Fewer snaps, a shorter wait and a less certain answer. Say a rule really fires on ${of100(PRACTICE.exampleShare)} of every 100 snaps:`;
+/** What a practice size costs in certainty; `teams`: a league's teams practice with it too. */
+export function practiceWords(snaps: number, teams: boolean): string {
+  const c = practiceCost(snaps), std = PRACTICE.standard.toLocaleString('en-US');
+  const wait = c.wait === 1 ? 'the longest wait' : c.wait === 0.5 ? 'half the wait' : c.wait < 0.2 ? 'a tenth of the wait' : 'about a third of the wait';
+  const luck = !teams ? '' : c.wait === 1 ? ' Teams learn the most from it.' : ` Teams need a payoff about ${+c.smallest.toFixed(1)} times as big to tell it from luck as they would with ${std}.`;
+  return `You’d see ${of100(c.from)} to ${of100(c.to)}; ${wait}.${luck}`;
 }

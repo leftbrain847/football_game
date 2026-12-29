@@ -34,7 +34,7 @@ import { distEditor } from './boxplot';
 import { loadExhibition, loadExhibitionBook, saveExhibition, saveExhibitionBook } from './store';
 import { sandboxTabs, type SandboxTab } from './tabs';
 import { playTryRun, tryRunView } from './tryrun';
-import { practiceWords, whatCounts } from './wording';
+import { PRACTICE_LEAD, practiceWords, whatCounts } from './wording';
 import './sandbox.css';
 
 export type { SandboxTab } from './tabs';
@@ -143,7 +143,7 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
     paintBar();
     const title = rulebookHere ? 'League rules' : 'Rules';
     root.replaceChildren(shown = page(appBar({ kicker: ctx.setup ? 'League setup' : league ? 'League' : 'Quick games', title, back: { label: ctx.backLabel ?? 'Back', onClick: ctx.onBack } }), [
-      pageHeader({ kicker: ctx.setup ? `${ctx.state!().league.name} · from season 1` : league ? `${ctx.state!().league.name} · from the next game` : 'Quick games and mini games on this device', title, sub: ctx.setup ? 'Every rule season 1 plays under: the rulebook, house rules, physics, bodies and coaches. Nothing is refused for balance; untouched, the game is exactly the standard.' : rulebookHere ? 'Every rule your league plays under: the rulebook, house rules, physics, bodies and coaches. Nothing is refused for balance; untouched, the game is exactly the standard.' : 'Bend anything: bodies, rules, physics, coaches. Nothing is refused for balance; untouched, the game is exactly the standard.' }),
+      pageHeader({ kicker: ctx.setup ? `${ctx.state!().league.name} · from season 1` : league ? `${ctx.state!().league.name} · from the next game` : 'Quick games and mini games on this device', title, sub: tab === 'rules' ? undefined : ctx.setup ? 'Every rule season 1 plays under: the rulebook, house rules, physics, bodies and coaches. Nothing is refused for balance; untouched, the game is exactly the standard.' : rulebookHere ? 'Every rule your league plays under: the rulebook, house rules, physics, bodies and coaches. Nothing is refused for balance; untouched, the game is exactly the standard.' : 'Bend anything: bodies, rules, physics, coaches. Nothing is refused for balance; untouched, the game is exactly the standard.' }),
       tabs(TABS, tab, (t) => { tab = t; draw(); window.scrollTo(0, 0); }),
       body,
       ...(tab === 'rulebook' ? [] : [bar]),
@@ -259,39 +259,40 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
       ...cards,
       ...(list.length > 1 ? [el('p', { className: 'sb-note', text: 'If two rules fit the same snap, the one higher up counts.' })] : []),
       add,
-      ...(list.length ? [practice()] : []),
+      ...(list.length && league ? [practice()] : []),
       el('div', { className: 'sb-dial ds-card' }, [el('div', { className: 'sb-dial-head' }, [el('h3', { className: 'sb-ed-title', text: 'AI laterals to start' }), latWords]), el('p', { className: 'sb-ed-help', text: league ? 'Where the computer’s ball carriers start: how often they pitch it to a teammate. Coaches then learn how often to lateral from what laterals earn on film, like every other call, so a rule that pays for laterals gets them in time.' : 'How often the computer’s ball carriers pitch it to a teammate in your quick games.' }), lat]),
     ]);
   }
   const snapsNow = (): number => (league ? practiceSnapsOf(draft) : quickSnaps);
   const snapsText = (n: number): string => `${n.toLocaleString('en-US')} snaps`;
-  /** How many practice snaps, as a sentence too: what Try it plays and (in a league) what the teams practice before a season. */
-  function practice(): HTMLElement {
-    const say = el('p', { className: 'sb-say small' });
-    const why = el('p', { className: 'sb-note' });
-    const pick = (): void => {
-      const sh = sheet('How many practice snaps', () => say.querySelector<HTMLElement>('.sb-tap')?.focus({ preventScroll: true }));
+  /** The words that say how many snaps, tapped to choose: every rule's Try it and, in a league, the teams' practice. */
+  function snapsWord(): HTMLElement {
+    const n = el('button', { className: 'sb-tap part', onClick: () => {
+      const sh = sheet('How many practice snaps', () => n.focus({ preventScroll: true }));
       sh.root.classList.add('sb-pick');
-      sh.body.replaceChildren(el('div', { className: 'sb-pick-list' }, PRACTICE.sizes.map((n) => {
-        const b = el('button', { className: `sb-pick-item${n === snapsNow() ? ' on' : ''}`, onClick: () => {
-          if (league) edit((d) => { d.practiceSnaps = n; }); else quickSnaps = n;
-          paint(); repaints.forEach((f) => f());
+      sh.body.replaceChildren(el('p', { className: 'sb-pick-why', text: PRACTICE_LEAD }), el('div', { className: 'sb-pick-list' }, PRACTICE.sizes.map((size) => {
+        const b = el('button', { className: `sb-pick-item${size === snapsNow() ? ' on' : ''}`, onClick: () => {
+          if (league) edit((d) => { d.practiceSnaps = size; }); else quickSnaps = size;
+          repaints.forEach((f) => f());
           sh.close();
-        } }, [el('span', { className: 'sb-pick-label', text: snapsText(n) }), el('span', { className: 'sb-pick-help', text: practiceWords(n) })]);
+        } }, [el('span', { className: 'sb-pick-label', text: snapsText(size) }), el('span', { className: 'sb-pick-help', text: practiceWords(size, league) })]);
         b.type = 'button';
-        b.setAttribute('aria-pressed', String(n === snapsNow()));
+        b.setAttribute('aria-pressed', String(size === snapsNow()));
         return b;
       })));
-    };
-    const paint = (): void => {
-      const n = el('button', { className: 'sb-tap part', text: snapsText(snapsNow()), onClick: pick });
-      n.type = 'button';
-      n.setAttribute('aria-label', `${snapsText(snapsNow())}. Change how many`);
-      say.replaceChildren(document.createTextNode(league ? 'Teams practice your house rules for ' : 'Try a rule out over '), n, document.createTextNode('.'));
-      why.textContent = `${practiceWords(snapsNow())}${league ? ' Teams run it twice before the first season under a rule, half as long each season after, and it adds up.' : ''}`;
-    };
+    } });
+    n.type = 'button';
+    const paint = (): void => { n.textContent = snapsText(snapsNow()); n.setAttribute('aria-label', `${snapsText(snapsNow())}. Change how many`); };
     paint();
-    return el('section', { className: 'sb-practice' }, [say, why]);
+    repaints.push(paint);
+    return n;
+  }
+  /** A league's own practice under the house rules, said once for all of them. */
+  function practice(): HTMLElement {
+    return el('section', { className: 'sb-practice' }, [
+      el('p', { className: 'sb-say small' }, [el('span', { text: 'Teams practice your house rules for ' }), snapsWord(), el('span', { text: '.' })]),
+      el('p', { className: 'sb-note', text: 'Twice over before the first season under a rule, half as long before each season after, and what they learn adds up. A rule that seldom pays gets up to double. It’s the same number Try it uses.' }),
+    ]);
   }
   function latText(v: number): string { return v <= 0 ? 'Never' : `${+(v * 100).toFixed(1)}% a tick`; }
 
@@ -336,8 +337,7 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
       result.replaceChildren(...kids);
     };
     paintTry(tries.get(i));
-    const busyTry = (on: boolean): void => { oneBtn.disabled = on; tryBtn.textContent = on ? 'Stop' : tryLabel(); };
-    const tryLabel = (): string => `Try it on ${snapsText(snapsNow())}`;
+    const busyTry = (on: boolean): void => { oneBtn.disabled = on; tryBtn.textContent = on ? 'Stop' : 'Try it'; };
     const note = el('p', { className: 'sb-note' });
     note.setAttribute('role', 'status');
     const seed = (): number => (league ? ctx.state!().seed : 1);
@@ -371,7 +371,7 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
       }, 0));
     }, 'quiet');
     busyTry(false);
-    repaints.push(paintProblems, () => { if (!running) busyTry(false); });
+    repaints.push(paintProblems);
     // Focus goes to Add, not the next rule's Delete (Enter twice would delete two rules).
     const del = button('Delete', () => {
       list.splice(i, 1); tries.clear(); edit(() => {}, true);
@@ -382,7 +382,7 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
       sentence.node,
       counts,
       problems,
-      el('div', { className: 'sb-rule-actions' }, [tryBtn, oneBtn]),
+      el('div', { className: 'sb-rule-actions' }, [tryBtn, el('span', { className: 'sb-try-on' }, [el('span', { text: 'on ' }), snapsWord()]), oneBtn]),
       result,
       el('div', { className: 'sb-rule-foot' }, [el('label', { className: 'sb-toggle' }, [on, el('span', { text: 'On' })]), del]),
     ]);

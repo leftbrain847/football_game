@@ -48,6 +48,8 @@ export interface ParamValue { n?: number; role?: DiskRole }
 /** Numbers offered as one tap each when the range is long; a short range offers all of its own. */
 const QUICK_NUMBERS: readonly number[] = [5, 10, 15, 20, 30, 40, 50];
 const SHORT_RANGE = 12;
+/** Lists this short need no search box. */
+const SHORT_LIST = 6;
 
 /** A parameter's choices, one tap each: every move, position or small number; a long range also has − / field / + and Done. */
 export function paramChoices(p: RuleParam, isMove: boolean, cur: ParamValue, done: (v: ParamValue) => void): { nodes: HTMLElement[]; on: HTMLButtonElement | undefined; field?: HTMLInputElement; last: HTMLElement } {
@@ -97,13 +99,13 @@ function paramStep(body: HTMLElement, title: string, p: RuleParam, isMove: boole
 /**
  * Open the picker sheet. `pick(id)` is called with the chosen catalogue id; when that id takes a parameter the sheet
  * asks for it first and `pick(id, value)` gets both. The current choice's own parameter is on top, one tap to change.
- * `head`: anything the caller puts first (it gets the sheet's close); `remark`: a word of warning for a choice, shown
+ * `head`, `foot`: anything the caller puts before and after those (each gets the sheet's close); `remark`: a word of warning for a choice, shown
  * with it and never a refusal. Returns the sheet's close.
  */
 export function openPicker(o: {
   title: string; items: readonly PickItem[]; current: string; param: (id: string) => RuleParam | undefined; value: ParamValue;
   pick: (id: string, v: ParamValue) => void; onClose?: () => void;
-  head?: (close: () => void) => HTMLElement[]; remark?: (id: string) => string | null;
+  head?: (close: () => void) => HTMLElement[]; foot?: (close: () => void) => HTMLElement[]; remark?: (id: string) => string | null;
 }): () => void {
   const sh = sheet(o.title, o.onClose);
   sh.root.classList.add('sb-pick');
@@ -155,9 +157,9 @@ export function openPicker(o: {
   paint();
   // The current choice's own parameter first (the word that opened this already holds the choice), then what else it could be.
   const cp = o.param(o.current), own = cp && cp.kind !== 'none' ? paramChoices(cp, o.current === 'move', o.value, (v) => { sh.close(); o.pick(o.current, v); }).nodes : [];
-  const top = [...(o.head?.(sh.close) ?? []), ...own];
-  sh.body.replaceChildren(...top, ...(own.length ? [el('p', { className: 'sb-pick-or', text: 'Or something else' })] : []), search, list);
-  if (focusesField()) search.focus();
+  const top = [...(o.head?.(sh.close) ?? []), ...own, ...(o.foot?.(sh.close) ?? [])];
+  sh.body.replaceChildren(...top, ...(own.length ? [el('p', { className: 'sb-pick-or', text: 'Or something else' })] : []), ...(o.items.length > SHORT_LIST ? [search] : []), ...(o.items.length ? [list] : []));
+  if (focusesField() && search.isConnected) search.focus();
   if (!top.length) list.querySelector<HTMLElement>('.sb-pick-item.on')?.scrollIntoView?.({ block: 'nearest' });
   return sh.close;
 }
