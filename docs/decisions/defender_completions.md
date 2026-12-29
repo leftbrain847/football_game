@@ -41,7 +41,7 @@ Standing flat-footed gives the offense 3 points back; going up takes 5.9. Three 
 
 Tried (branch `sd-both_know`, not merged): the passer works out which way of playing each throw pays each defender best, with the defenders' own arithmetic, and counts it in his odds. With the defender as he chose before: standard league 59.0% → 59.2%, intercepted 2.51% both ways, points 39.1 → 39.6; three learning leagues 64.4% both ways, points 38.0 → 39.0. All inside chance. When he lets go he cannot tell which defender will get there, so it moves his odds by about 1 point where the jump takes 3. Not worth its code.
 
-He does have one blind spot, older than this: he gives a pick 0.7% on throws that are picked 2.2% of the time with the switch **off**. Why is not known. Fixing it moves today's game, so it is its own piece of work.
+He does have one blind spot, older than this: he gives a pick 0.7% on throws that are picked 2.2% of the time with the switch **off**. Why: [below](#why-the-passer-expects-so-few-picks).
 
 ## Is it the defender choosing wrongly? Yes, and against himself
 
@@ -62,6 +62,30 @@ He chose otherwise on 165 of them, worth 0.12 ± 0.04 points more each.
 **Still left out of what he weighs:** that he or a teammate may play the man at the catch (`defense.catchPoint`), a teammate winning the ball as a pick, a ball knocked up for anyone, a hit that jars it loose, feet out of bounds, the breakup when the top two are level (`tipMargin`), and the person's own jump. He guesses where everyone will be from how they are running. The last −0.11 may be some of these (a guess).
 
 **So the cause is the jump itself.** A defender who chooses better does not hand completions back; he picks off more. Picks go over real football's 2 to 2.5% because the jump's numbers were set (2026-12-27, [defender_jump_physics](defender_jump_physics.md)) with a defender who undervalued picks, and sat in range partly by his mistake. Moving them now would be setting a number to reach a rate, so they are left alone: J's call.
+
+## Why the passer expects so few picks
+
+He forecasts the coverage by rules it no longer plays by. Judging a throw he takes each defender to keep running the way he is, or to turn and run at the ball if it comes down near him (`threatMargin` in `engine/src/sim/windows.ts`). Since then zones learned to pick up a man and run with him (`next.cv`), and men in man coverage turn with theirs.
+
+Traced on the same 2,183 throws, switch off, 12 draws each:
+
+- 71% of picks are by a man he had out of reach as he decided, 35% by one he had more than 3 yards out. 19% are by a man he counted, 11% come off a tip.
+- Of 259 zone men who were in reach when the ball came down, he had 200 more than 4 yards away. Of 58 men covering the receiver himself, 51.
+
+**Tried, in a throwaway build that is not in the repo:** he forecasts each defender by playing the coverage on for 2.6 seconds as if he held the ball. That is close to a perfect forecast, so it is the most this could give. Per league, 179 games:
+
+| | complete | intercepted | yards a throw | sacks | points |
+| --- | --- | --- | --- | --- | --- |
+| standard, seed 7, off | 60.6 → 62.1% | 2.44 → 2.16% | 6.67 → 7.05 | 5.0 → 6.3 | 39.0 → 38.2 |
+| standard, seed 7, on | 58.7 → 59.0% | 3.41 → 2.84% | 6.56 → 6.94 | 5.6 → 6.1 | 38.8 → 40.6 |
+| learning, seed 7, off | 65.5 → 65.7% | 1.99 → 2.07% | 6.73 → 7.00 | 5.1 → 6.4 | 43.8 → 41.4 |
+| learning, seed 7, on | 65.6 → 65.4% | 2.73 → 2.22% | 6.45 → 6.60 | 3.7 → 4.5 | 39.6 → 39.7 |
+| learning, seed 11, off | 65.0 → 64.9% | 2.04 → 1.91% | 6.66 → 7.01 | 4.7 → 5.8 | 41.7 → 44.3 |
+| learning, seed 11, on | 64.1 → 64.5% | 2.43 → 2.44% | 6.45 → 6.65 | 3.0 → 4.4 | 40.3 → 39.8 |
+
+- He gains about 0.3 yards a throw in every league. With the switch on, picks fall in two of three.
+- He holds the ball longer for it: about one more sack a game. Points do not move clearly either way.
+- It makes a league sim several times slower as tried, and it would change today's game. **So it is not built.** If J wants it, the way in is a cheaper forecast (each man's own job, not the whole play), behind a switch.
 
 ## Repeat
 
