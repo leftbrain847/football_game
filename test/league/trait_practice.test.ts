@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { NEXT_ALL_ON, type CustomRule } from '../../engine/src';
 import { coachingOf, newWorld, ruledOf, setRules, type LeagueWorld } from '../../src/league';
 import { paysTooSeldom, practiceTraits, traitKey } from '../../src/league/trait_practice';
+import { ATTRIBUTE_KEYS } from '../../src/league/usage/attributes';
 import { DEFAULT_USAGE_CONFIG } from '../../src/league/usage/config';
 import { usageModel } from '../../src/league/usage/model';
 import type { TraitState } from '../../src/league/usage/traits';
@@ -32,6 +33,20 @@ describe('practice after a rule change', () => {
     expect(withSeasonStart(w, quickLearn(CFG)).traits).toBeUndefined();
     // A rule switched off is no rule.
     expect(traitKey(leagueOf(11, { ...pays('juke', 3), off: true }).rules)).toBeNull();
+  });
+
+  it('a snap the rules ruled on counts as one, however often it is replayed', { timeout: 300_000 }, () => {
+    // A point for every run: about half the snaps are ruled on.
+    const w = leagueOf(11, { when: [{ id: 'run' }], then: { id: 'offensePoints', n: 1 } });
+    const moved = (hitDraws: number): number => {
+      let sum = 0;
+      practice(w, { firstSnaps: 40, minPaid: 0, hitDraws, trace: ({ a }) => { sum = (a as { cells: Map<string, [number, number, number][]> }).cells.get('QB')![ATTRIBUTE_KEYS.indexOf('agility')]![0]; } });
+      return sum;
+    };
+    const once = moved(1), thrice = moved(3);
+    expect(once).toBeGreaterThan(0);
+    expect(thrice / once).toBeGreaterThan(0.8);
+    expect(thrice / once).toBeLessThan(1.25);
   });
 
   it('is seeded, plays runs and passes, and adds to the season before under the same rules only', { timeout: 300_000 }, () => {
