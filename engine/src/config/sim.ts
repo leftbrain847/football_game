@@ -8,7 +8,7 @@ export interface SimConfig {
   boundaryRestitution: number;
   /** Fraction of backward velocity kept when an offense disk hits the LOS from downfield (0 = dead stop). */
   losWallRestitution: number;
-  /** Hard cap on a play's length, measured from the snap, in ms. */
+  /** How long the passer may have the ball, from the snap, in ms: then the play is dead. A ball in the air or a carry goes on, to `playCapMs` (sim/timeUp.ts) at the latest. */
   maxPlayDurationMs: number;
   /** Time from snap until the QB is forced to get rid of the ball, in ms: a backstop (the pass rush is the real clock). */
   pocketTimerMs: number;
