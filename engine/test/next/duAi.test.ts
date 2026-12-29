@@ -322,6 +322,32 @@ describe('one physics, and the person\'s man is his own', () => {
   });
 });
 
+describe('he weighs the contest as it is settled', () => {
+  /** A slant to the first receiver, `MAN` a yard off it, at the ideal moment to go up. */
+  const moment = (cfg: ResolvedConfig): PlayState => {
+    let s = idle(feed(play(cfg, { ...SETUP, seed: 9, yardsToGoal: 70 }), [{ type: 'callPlay', playId: 'slants' }, { type: 'snap' }], cfg), 14, cfg);
+    s = feed(s, [{ type: 'throw', receiverId: s.disks.find(isReceiver)!.id }], cfg);
+    if (s.ball.status !== 'inFlight') throw new Error('no throw');
+    const ball = s.ball;
+    while (ball.arriveMs - s.timeMs > cfg.defender.playBall.idealMs) s = step(at(s, MAN, { x: ball.to.x + 1, y: ball.to.y }), [], cfg);
+    return s;
+  };
+  const values = (s: PlayState, cfg: ResolvedConfig): number[] => duAiValues(s, s.disks.find((d) => d.id === MAN)!, cfg);
+  const catching = (contested: number): ResolvedConfig => cfgOf(true, {}, { next: { du: { enabled: true, ai: { enabled: true } }, ct: { enabled: true, calls: { high: { contested }, secure: { contested }, run: { contested } } } } });
+
+  it('how the receiver goes for it counts: the harder he is to beat to the ball, the less every way of playing it is worth', () => {
+    const s = moment(catching(0)), easy = values(s, catching(0)), hard = values(s, catching(1));
+    hard.forEach((v, i) => expect(v).toBeLessThan(easy[i]!));
+  });
+
+  it('a ball hawk with time to read it knows he holds on to more of them: the pick is worth more to him', () => {
+    const cfg = cfgOf(true, {}, { next: { du: { enabled: true, ai: { enabled: true } }, st: { enabled: true, ballHawk: { airMs: 0, bonus: 0, interceptChance: 1 } } } });
+    const s = moment(cfg), plain = values(s, cfg);
+    const hawk = values({ ...s, disks: s.disks.map((d) => (d.id === MAN ? { ...d, star: 'ballHawk' as const } : d)) }, cfg);
+    expect(hawk[1]!).toBeGreaterThan(plain[1]!);
+  });
+});
+
 describe.runIf(process.env.LONG)('a person\'s man under the old physics and these (measured, 358 throws)', () => {
   it('left alone, a swat and a pick on time, a pick at the wrong moment: caught and picked', { timeout: 1_200_000 }, () => {
     // Nobody else chooses on either side (`ai` off): only the contest's physics differ.

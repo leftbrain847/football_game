@@ -25,7 +25,7 @@ describe.runIf(process.env.LONG)('measured', () => {
     const lost = mean(throws, (t) => t.ends.off.catch - t.ends.on.catch) * throws.length;
     const row = (name: string, ts: readonly Throw[]): string => {
       const saw = ts.filter((t) => t.saw);
-      return `${name}: ${ts.length} throws; caught ${VARIANTS.map((v) => `${v} ${pct(mean(ts, (t) => t.ends[v].catch))}`).join(', ')}; picked off ${pct(mean(ts, (t) => t.ends.off.int))}, on ${pct(mean(ts, (t) => t.ends.on.int))}; the passer saw off ${pct(mean(saw, (t) => t.saw!.off.pCatch))}, on ${pct(mean(saw, (t) => t.saw!.on.pCatch))}; ${pct((mean(ts, (t) => t.ends.off.catch - t.ends.on.catch) * ts.length) / lost)}% of what is lost`;
+      return `${name}: ${ts.length} throws; caught ${VARIANTS.map((v) => `${v} ${pct(mean(ts, (t) => t.ends[v].catch))}`).join(', ')}; picked off ${pct(mean(ts, (t) => t.ends.off.int))}, on ${pct(mean(ts, (t) => t.ends.on.int))}; the passer gave it ${pct(mean(saw, (t) => t.saw!.pCatch))}; ${pct((mean(ts, (t) => t.ends.off.catch - t.ends.on.catch) * ts.length) / lost)}% of what is lost`;
     };
     const edges = [0, 1, 2, 3, 4, Infinity];
     console.log([row('all', throws), ...edges.slice(1).map((hi, i) => row(`nearest defender ${edges[i]} to ${hi} yd`, throws.filter((t) => t.nearYds >= edges[i]! && t.nearYds < hi))), row('hurried', throws.filter((t) => t.pressured)), row('not hurried', throws.filter((t) => !t.pressured))].join('\n'));
