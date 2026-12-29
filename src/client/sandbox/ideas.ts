@@ -107,7 +107,7 @@ export const IDEAS: readonly Idea[] = [
     id: 'sack', label: 'A sack', blurb: 'Getting to the quarterback', by: 'defense',
     questions: [
       { ask: 'On which down?', answers: [a('Any down', and('sack')), a('3rd down', and('sack'), and('down', { n: 3 })), a('4th down', and('sack'), and('down', { n: 4 }))] },
-      { ask: 'Where?', answers: [a('Anywhere'), a('Inside the 20 the offense is attacking', and('redZone')), a('In the offense’s own half', and('ownHalf'))] },
+      { ask: 'Where?', answers: [a('Anywhere'), a('With goal to go', and('goalToGo')), a('In the offense’s own half', and('ownHalf'))] },
     ],
     art: { path: 'M12 6 L30 24 M22 24 L31 25 L30 16 M60 6 L42 24 M50 24 L41 25 L42 16', marks: [['o', 36, 34]] },
   },
@@ -116,7 +116,7 @@ export const IDEAS: readonly Idea[] = [
     moot: ['turnover'],
     questions: [
       { ask: 'Which kind?', answers: [a('An interception', and('interception')), a('A lost fumble', and('fumbleLost'))] },
-      { ask: 'Where is the ball snapped?', answers: [a('Anywhere'), a('Inside the 20 the offense is attacking', and('redZone')), a('In the offense’s own half', and('ownHalf'))] },
+      { ask: 'Where is the ball snapped?', answers: [a('Anywhere'), a('With goal to go', and('goalToGo')), a('In the offense’s own half', and('ownHalf'))] },
     ],
     art: { path: 'M8 38 Q30 4 46 18', dash: '4 4', marks: [['x', 52, 22], ['o', 64, 10], ['b', 28, 18]] },
   },

@@ -6,7 +6,7 @@
  * engine's own condition, and every rule saved before opens as it was. Also the rule as one plain sentence. Pure.
  */
 import {
-  RULE_MOVES, RULE_MOVE_WORDS, conditionSpec, outcomeSpec, type CustomRule, type DiskRole, type RuleCondition,
+  RULE_MOVES, RULE_MOVE_WORDS, conditionSpec, conditionWords, outcomeSpec, type CustomRule, type DiskRole, type RuleCondition,
 } from '../../../engine/src';
 
 export type Link = 'and' | 'caused';
@@ -71,7 +71,7 @@ const numberOf = (c: { id: string; n?: number }, spec = conditionSpec(c.id)): nu
 const moveOf = (c: RuleCondition): string => `a ${RULE_MOVE_WORDS[RULE_MOVES[Math.max(0, Math.min(RULE_MOVES.length - 1, numberOf(c)))]!] ?? 'move'}`;
 const nth = (n: number): string => `${n}${['th', 'st', 'nd', 'rd'][n] ?? 'th'}`;
 
-/** Each condition as a clause that reads after "When". */
+/** Each condition as a clause that reads after "When"; one with none here is a place on the field, read off its label. */
 const CLAUSES: Record<string, (c: RuleCondition) => string> = {
   lateral: () => 'someone tosses a lateral', lateralCaught: () => 'a lateral is caught', droppedLateral: () => 'a lateral is dropped',
   forwardPass: () => 'a forward pass is thrown', backwardPass: () => 'a backward pass is thrown', catch: () => 'a pass is caught',
@@ -81,7 +81,7 @@ const CLAUSES: Record<string, (c: RuleCondition) => string> = {
   fumble: () => 'the ball is fumbled', fumbleLost: () => 'a fumble is lost', interception: () => 'a pass is intercepted', touchdown: () => 'the offense scores a touchdown',
   outOfBounds: () => 'the carrier goes out of bounds', lossOfYards: () => 'the play loses yards', gainAtLeast: (c) => `the play gains ${numberOf(c)}+ yards`,
   firstDownGained: () => 'the play moves the chains', down: (c) => `it’s ${nth(numberOf(c))} down`, distanceAtLeast: (c) => `there are ${numberOf(c)}+ yards to go`,
-  redZone: () => 'the snap is inside the opponent’s 20', ownHalf: () => 'the snap is in the offense’s own half', goalToGo: () => 'it’s goal to go',
+  ownHalf: () => 'the snap is in the offense’s own half', goalToGo: () => 'it’s goal to go',
   carrierIs: (c) => `the ball ends with ${ROLE_WORDS[c.role ?? 'OL']}`, caughtBy: (c) => `${ROLE_WORDS[c.role ?? 'TE']} catches a pass`, tackledBy: (c) => `${ROLE_WORDS[c.role ?? 'CB']} makes the tackle`,
 };
 
@@ -94,7 +94,7 @@ const RESULTS: Record<string, (n: number) => string> = {
   offensePoints: (n) => `the offense gets ${points(n)}`, defensePoints: (n) => `the defense gets ${points(n)}`,
 };
 
-export const clauseOf = (c: RuleCondition): string => CLAUSES[c.id]?.(c) ?? c.id;
+export const clauseOf = (c: RuleCondition): string => CLAUSES[c.id]?.(c) ?? (conditionSpec(c.id) ? `the snap is ${conditionWords(c)}` : c.id);
 export function resultOf(o: CustomRule['then']): string {
   const spec = outcomeSpec(o.id);
   return RESULTS[o.id]?.(Math.round(o.n ?? (spec?.param.kind === 'number' ? spec.param.default : 0))) ?? o.id;

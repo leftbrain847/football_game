@@ -76,7 +76,7 @@ describe('“and” and “that caused”', () => {
     for (const c of RULE_CONDITIONS) { expect(clauseOf({ id: c.id }), c.id).not.toBe(c.id); expect(clauseOf({ id: c.id })).not.toMatch(/undefined|NaN|\{/); }
     for (const o of RULE_OUTCOMES) { expect(resultOf({ id: o.id }), o.id).not.toBe(o.id); expect(resultOf({ id: o.id })).not.toMatch(/undefined|NaN|\{/); }
     const r: CustomRule = { when: [caused, { id: 'down', n: 4 }, { id: 'redZone' }], then: { id: 'offensePoints', n: 1 } };
-    expect(plainRule(r)).toBe('When a hurdle causes a broken tackle, it’s 4th down and the snap is inside the opponent’s 20, the offense gets 1\u00a0extra point.');
+    expect(plainRule(r)).toBe('When a hurdle causes a broken tackle, it’s 4th down and the snap is inside the opponent 20, the offense gets 1\u00a0extra point.');
   });
 });
 
