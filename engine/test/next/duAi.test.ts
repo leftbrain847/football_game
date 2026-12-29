@@ -340,6 +340,21 @@ describe('he weighs the contest as it is settled', () => {
     hard.forEach((v, i) => expect(v).toBeLessThan(easy[i]!));
   });
 
+  it('where the passer put it, the men\'s styles and the ground count too', () => {
+    const ct = (ground: number): ResolvedConfig => cfgOf(true, {}, { next: { du: { enabled: true, ai: { enabled: true } }, ct: { enabled: true, track: { ground } } } });
+    const s = moment(ct(0));
+    // Standing, on a ball nobody holds on to: worth more to him than a catch.
+    expect(values(s, ct(3))[0]!).toBeGreaterThan(values(s, ct(0))[0]!);
+    if (s.ball.status !== 'inFlight') throw new Error('no throw');
+    const plain = values(s, ct(0));
+    const high: PlayState = { ...s, ball: { ...s.ball, place: { receiverId: s.ball.targetId, kind: 'lead', height: 'high', asked: false, spot: s.ball.to, along: { x: 0, y: 1 } } } };
+    expect(values(high, ct(0))).not.toEqual(plain);
+    // A hawk's read of the ball alone (`bonus`), his hands as they were.
+    const st = cfgOf(true, {}, { next: { du: { enabled: true, ai: { enabled: true } }, st: { enabled: true, ballHawk: { airMs: 0, bonus: 0.5, interceptChance: 0 } } } });
+    const b = moment(st), hawk = values({ ...b, disks: b.disks.map((d) => (d.id === MAN ? { ...d, star: 'ballHawk' as const } : d)) }, st);
+    expect(hawk[0]!).toBeGreaterThan(values(b, st)[0]!);
+  });
+
   it('a ball hawk with time to read it knows he holds on to more of them: the pick is worth more to him', () => {
     const cfg = cfgOf(true, {}, { next: { du: { enabled: true, ai: { enabled: true } }, st: { enabled: true, ballHawk: { airMs: 0, bonus: 0, interceptChance: 1 } } } });
     const s = moment(cfg), plain = values(s, cfg);

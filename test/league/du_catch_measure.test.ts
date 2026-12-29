@@ -4,7 +4,7 @@
  * plays the film with the switch on). Without `LONG`, one short game: the forks are what they say they are.
  */
 import { describe, expect, it, vi } from 'vitest';
-import { measure, SWITCH_ON, VARIANTS, type Throw } from './du_catch_measure';
+import { leagueRates, measure, SWITCH_ON, VARIANTS, type Throw } from './du_catch_measure';
 
 vi.setConfig({ testTimeout: 3_600_000 });
 const mean = <T,>(xs: readonly T[], f: (x: T) => number): number => xs.reduce((n, x) => n + f(x), 0) / Math.max(1, xs.length);
@@ -34,6 +34,16 @@ describe.runIf(process.env.LONG)('measured', () => {
       const cs = choices.filter((c) => c.how === i);
       const over = (k: 'thought' | 'paid', j: number): string => f2(mean(cs, (c) => c[k][j]! - c[k][0]!));
       console.log(`chose ${how}: ${cs.length}; a pick over standing: thought ${over('thought', 1)}, paid ${over('paid', 1)}; a swat over standing: thought ${over('thought', 2)}, paid ${over('paid', 2)}`);
+    }
+    const se = (f: (c: (typeof choices)[number]) => number): string => { const u = mean(choices, f); return `${u.toFixed(3)} ± ${Math.sqrt(mean(choices, (c) => (f(c) - u) ** 2) / choices.length).toFixed(3)}`; };
+    for (const [j, how] of [[1, 'pick'], [2, 'swat']] as const) console.log(`his error on a ${how}, against standing: ${se((c) => c.thought[j]! - c.thought[0]! - (c.paid[j]! - c.paid[0]!))}`);
+    console.log(`what his choices earned over standing: ${se((c) => c.paid[c.how]! - c.paid[0]!)}`);
+  });
+
+  it.runIf(process.env.LEAGUES)('prints whole leagues, off and on, standard and with staffs that learn (`LEAGUES=7,11,13`)', () => {
+    for (const seed of process.env.LEAGUES!.split(',').map(Number)) for (const adaptive of [false, true]) for (const on of [false, true]) {
+      const r = leagueRates(Number(process.env.GAMES ?? 176), seed, adaptive, on ? SWITCH_ON : {});
+      console.log(`${adaptive ? 'learning' : 'standard'} seed ${seed} ${on ? 'on' : 'off'}: ${r.games} games, ${pct(r.complete)}% complete, ${(100 * r.intercepted).toFixed(2)}% intercepted, ${r.points.toFixed(1)} points`);
     }
   });
 });

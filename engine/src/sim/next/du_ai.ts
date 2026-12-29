@@ -76,7 +76,7 @@ export function duAiStakes(state: PlayState, config: ResolvedConfig): { caught: 
 
 /**
  * What each way of playing this ball is worth to him now, in expected points to the defense (`DECISIONS.ballPlay`
- * order): the contest as `arriveBall` settles it with his jump in it, times what each ending is worth (`duAiStakes`), less what a man
+ * order): the contest at the catch with his jump in it (what it leaves out: docs/decisions/defender_completions.md), times what each ending is worth (`duAiStakes`), less what a man
  * beaten in the air gives up while he is on the ground (`ai.beatenEpa`, measured).
  */
 export function duAiValues(state: PlayState, me: Stone, config: ResolvedConfig): number[] {
@@ -88,7 +88,7 @@ export function duAiValues(state: PlayState, me: Stone, config: ResolvedConfig):
   const thrower = passerOf(state)?.id ?? null;
   const others = duAiBoosts(state, config).filter((b) => b.id !== me.id);
   const V = duAiStakes(state, config);
-  // The contest as it will be settled (`arriveBall`): how the receiver goes for it, where the passer put it, whose style tells.
+  // What `arriveBall` will count too: how the receiver goes for it, where the passer put it, whose style tells.
   const plan = catchPlan(then, config), edge = plan ? catchEdge(then, plan, ball.to, config) : undefined;
   const seen: Flight = { from: ball.from, style: ball.style, jumpable: true, ...(edge ? { catchEdge: edge } : {}), ...(ball.place ? { place: ball.place } : {}) };
   return DECISIONS.ballPlay.map((how) => {
