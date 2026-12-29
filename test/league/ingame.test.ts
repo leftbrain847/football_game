@@ -171,8 +171,18 @@ describe('a league game with the reads on', () => {
     return out;
   };
 
+  /**
+   * A game played to the end once, for the tests that only read it (the run, its result as played, and that result
+   * written out as it was then). A game compared with it for being the same is always its own run.
+   */
+  const once = (make: () => GameRun) => {
+    let g: (ReturnType<typeof played> & { run: GameRun; json: string }) | undefined;
+    return () => (g ??= (() => { const run = make(), p = played(run); return { ...p, run, json: JSON.stringify(p.result) }; })());
+  };
+  const bothOn = once(() => adaptive(true, true)), bothOff = once(() => adaptive(false, false));
+
   it('adaptive: both teams read on both sides of the ball, every row replays bit for bit, and the film is what the log says was played', () => {
-    const run = adaptive(true, true), { result, reads } = played(run), wh = result.log!;
+    const { run, result, reads } = bothOn(), wh = result.log!;
     expect(reads).not.toBeNull();
     for (const team of reads!) {
       expect(team.offense[0]).toBeGreaterThan(5);
@@ -191,7 +201,7 @@ describe('a league game with the reads on', () => {
   });
 
   it('adaptive: stepped with a look ahead before every step, and played live with the sim\'s inputs, it is the straight game', () => {
-    const straight = JSON.stringify(played(adaptive(true, true)).result);
+    const straight = bothOn().json;
     const peeked = adaptive(true, true);
     for (;;) { const p = peeked.peek(); const s = peeked.step(); if (p && p.kind === 'snap') expect(s.n).toBe(p.n); if (s.done) break; }
     expect(JSON.stringify(peeked.finish())).toBe(straight);
@@ -206,7 +216,7 @@ describe('a league game with the reads on', () => {
   });
 
   it('adaptive: off, nothing is read or kept, and one switch is one side of the ball', () => {
-    const off = adaptive(false, false), r = played(off);
+    const r = bothOff(), off = r.run;
     expect(r.reads).toBeNull();
     expect(off.view().film).toEqual([[], []]);
     const ad = played(adaptive(true, false)).reads!, ao = played(adaptive(false, true)).reads!;
@@ -241,13 +251,13 @@ describe('a league game with the reads on', () => {
   it('ships on; with the league\'s own switch false both sides\' switches on read nothing: the game is the league before; a config that does not say is the shipped one', () => {
     expect(DEFAULT_INGAME_CONFIG.enabled).toBe(true);
     const off = adaptiveWith({ ...readsGame(true, true, 240), ingame: { ...DEFAULT_INGAME_CONFIG, enabled: false } });
-    const a = played(off), on = JSON.stringify(played(adaptive(true, true)).result);
+    const a = played(off), on = bothOn().json;
     expect(a.reads).toBeNull();
     expect(off.view().film).toEqual([[], []]);
     expect(a.result.log!.games[0]!.ingame).toBeUndefined();
     expect(JSON.stringify(a.result)).not.toBe(on);
     // Off is the game with neither side's switch on, play for play (the log differs only by the engine switches it records).
-    const neither = played(adaptive(false, false)).result;
+    const neither = bothOff().result;
     expect(JSON.stringify(a.result.log!.plays)).toBe(JSON.stringify(neither.log!.plays));
     // The tape too. With the one expected-points table on (as shipped since 2026-12-27, docs/decisions/switch_on_3.md)
     // a tape keeps its expected-points film under a name made from the game's engine overrides (`epRulesKey`), and
@@ -261,9 +271,9 @@ describe('a league game with the reads on', () => {
     expect(JSON.stringify(plainOff.tape)).toBe(JSON.stringify(played(adaptiveWith({ ...readsGame(false, false, 240), oneEp: noTable })).result.tape));
     // A config with no `ingame` is the shipped default, written out or not.
     const absent = (() => { const { ingame: _i, ...rest } = readsGame(true, true, 240); return adaptiveWith(rest); })();
-    const shipped = adaptiveWith({ ...readsGame(true, true, 240), ingame: DEFAULT_INGAME_CONFIG });
-    expect(JSON.stringify(played(absent).result)).toBe(JSON.stringify(played(shipped).result));
-    expect(JSON.stringify(played(adaptiveWith({ ...readsGame(true, true, 240), ingame: DEFAULT_INGAME_CONFIG })).result)).toBe(on);
+    const shipped = adaptiveWith({ ...readsGame(true, true, 240), ingame: DEFAULT_INGAME_CONFIG }), written = JSON.stringify(played(shipped).result);
+    expect(JSON.stringify(played(absent).result)).toBe(written);
+    expect(written).toBe(on);
   });
 
   it('the film a view hands out is a frozen copy: a caller cannot write the game\'s film, and a later step does not change an earlier view', () => {
@@ -285,7 +295,7 @@ describe('a league game with the reads on', () => {
     const first = played(adaptiveWith(tuned)).result, row = first.log!.games[0]!;
     expect(row.ingame).toEqual({ enabled: true, seasonSnaps: 30, sitSnaps: 10 });
     // Not the default settings' game: the row's settings are what made it.
-    expect(JSON.stringify(first)).not.toBe(JSON.stringify(played(adaptive(true, true)).result));
+    expect(JSON.stringify(first)).not.toBe(bothOn().json);
     const again = startGame(w.franchise, row.home, row.away, row.seed, { config: { ...readsGame(false, false, 900, false), engine: deepMerge(row.engine[0] as GameConfig, row.engine[1] as GameConfig), ingame: row.ingame! }, log: true, staffs: staffsOf(c, row.home, row.away)!, ep: c.ep });
     expect(JSON.stringify(played(again).result)).toBe(JSON.stringify(first));
   });
