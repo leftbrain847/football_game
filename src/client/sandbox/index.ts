@@ -1,7 +1,7 @@
 /**
  * The Sandbox: everything a person can bend, on one screen (DOM only; the rules are `src/league/sandbox/`).
- * Presets · Players (body and rating distributions per position) · House rules (WHEN … THEN …, a case table of
- * dropdown chips, no code) · Physics · Coaches. In a league, changes apply from the next game (draft classes from the
+ * Presets · Players (body and rating distributions per position) · House rules (start from an idea, `start.ts`; fine-tune,
+ * `editor.ts`) · Physics · Coaches. In a league, changes apply from the next game (draft classes from the
  * next offseason); outside one, they're the exhibition settings for games on the game screen (localStorage).
  * `mountSandbox(root, ctx)` draws it into `root`.
  */
@@ -19,11 +19,9 @@ import {
   tidySandbox, withPreset, type CoachParam, type Measure, type PhysicsId, type SandboxSettings,
 } from '../../league/sandbox';
 import { addScoutingClass } from '../../league/offseason';
-import { tryRule, type TryItResult } from '../../league/sandbox/tryit';
-import { DEFAULT_TRY_RUN, startTryRun, type TryRunResult } from '../../league/sandbox/tryrun';
-import { filmPlayer } from '../league/playview';
+import { plainRule } from '../../league/sandbox/parts';
+import { practiceSizeOf } from '../../league/sandbox/practice';
 import '../league/league.css';
-import { conditionChip, outcomeChip } from './picker';
 import { overallOf } from '../../franchise';
 import { rulesTab } from '../league/rules';
 import { button, pageHeader, section, segmented } from '../ds/components';
@@ -31,9 +29,11 @@ import { appBar, page, tabs, toast } from '../kit';
 import { el } from '../ui';
 import { stayPut } from '../nav/keep';
 import { distEditor } from './boxplot';
+import { ruleEditor, type EditorEnv } from './editor';
+import type { Aim } from './ideas';
 import { loadExhibition, loadExhibitionBook, saveExhibition, saveExhibitionBook } from './store';
+import { flowPage, ideaGrid, newFlow, startElse, type Flow } from './start';
 import { sandboxTabs, type SandboxTab } from './tabs';
-import { playTryRun, tryRunView } from './tryrun';
 import './sandbox.css';
 
 export type { SandboxTab } from './tabs';
@@ -77,9 +77,10 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
   let savedBook = JSON.stringify(book);
   let reshapeNow = false;
   let pos: Position = 'RB';
-  const tries = new Map<number, TryItResult | TryRunResult>();
-  /** Each rule's Try it size: the quick check (today's, the default) or a run of that many snaps with coaches who adapt. */
-  const trySizes = new Map<number, 'quick' | number>();
+  /** House rules: reward or punish, the questions being answered (their own page), and the rules opened to fine-tune. */
+  let aim: Aim = 'reward';
+  let flow: Flow | null = null;
+  const opened = new Set<CustomRule>();
 
   /** The rules house rules will play under once applied: the league's rulebook, pending picks, then this draft. */
   const pending = () => pendingConfig((league ? leagueOf(ctx.state!())?.rules : undefined) ?? {}, book, draft);
@@ -97,7 +98,7 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
   }
   function changeCount(): number {
     const t = tidySandbox(draft);
-    return Object.values(t.players ?? {}).reduce((a, m) => a + Object.keys(m ?? {}).length, 0) + Object.keys(t.coaches ?? {}).length + Object.keys(t.physics ?? {}).length + (t.houseRules?.length ?? 0) + (t.aiLaterals ? 1 : 0) + Object.keys(book).length;
+    return Object.values(t.players ?? {}).reduce((a, m) => a + Object.keys(m ?? {}).length, 0) + Object.keys(t.coaches ?? {}).length + Object.keys(t.physics ?? {}).length + (t.houseRules?.length ?? 0) + (t.aiLaterals ? 1 : 0) + (t.practiceSnaps ? 1 : 0) + Object.keys(book).length;
   }
 
   async function applyNow(): Promise<void> {
@@ -138,6 +139,7 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
   let shown: HTMLElement | null = null;
   function draw(): void {
     if (tab === 'rulebook' && !rulebookHere) tab = 'presets';
+    if (flow && tab === 'rules') { root.replaceChildren(shown = questions(flow)); return; }
     const body = tab === 'rulebook' ? rulebook() : tab === 'presets' ? presets() : tab === 'players' ? players() : tab === 'rules' ? rules() : tab === 'physics' ? physics() : coaches();
     paintBar();
     const title = rulebookHere ? 'League rules' : 'Rules';
@@ -241,8 +243,33 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
   }
 
   // ---------- House rules ----------
-  /** Each rule card's problem painter, so the laterals dial can repaint its notes. */
+  /** Each open rule's checks painter, so the laterals dial can repaint its notes. */
   let repaints: (() => void)[] = [];
+  const env = (changed: () => void): EditorEnv => ({
+    league,
+    seed: () => (league ? ctx.state!().seed : 1),
+    settings: () => draft,
+    checks: (r) => { const problems = houseRuleProblems([r], pending())[0]?.problems ?? []; return { problems, notes: problems.length ? [] : houseRuleNotes(r, draft, league) }; },
+    practice: () => practiceSizeOf(draft.practiceSnaps),
+    setPractice: (n) => edit((d) => { d.practiceSnaps = n; }),
+    changed,
+  });
+
+  /** Start from an idea: its questions, then the finished rule, on a page of their own. */
+  function questions(f: Flow): HTMLElement {
+    const top = (): void => { draw(); window.scrollTo(0, 0); };
+    return flowPage(f, {
+      env: env(() => {}), kicker: aim === 'reward' ? 'Reward' : 'Punish', go: top,
+      leave: () => { flow = null; top(); },
+      keep: (r) => {
+        flow = null;
+        edit((d) => { (d.houseRules ??= []).push(r); });
+        toast(ctx.setup ? 'Kept. Apply it to play season 1 with it.' : league ? 'Kept. Apply it to play with it.' : 'Kept. Save it to play with it.');
+        top();
+      },
+    });
+  }
+
   function rules(): HTMLElement {
     const list = (draft.houseRules ??= []);
     repaints = [];
@@ -251,115 +278,50 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
     lat.setAttribute('aria-label', 'AI laterals');
     const latWords = el('span', { className: 'sb-dial-val num', text: latText(draft.aiLaterals ?? 0) });
     lat.addEventListener('input', () => { const v = Number(lat.value); latWords.textContent = latText(v); edit((s) => { s.aiLaterals = v; }); repaints.forEach((f) => f()); });
-    const cards = list.map((r, i) => ruleCard(r, i));
-    const add = button('Add a house rule', () => { list.push({ when: [{ id: 'lateral' }, { id: 'groundBall' }], then: { id: 'incomplete' } }); edit(() => {}, true); }, 'secondary', 'sb-add');
+    const add = button('Add a house rule', () => {
+      const r: CustomRule = { when: [{ id: 'lateral' }, { id: 'groundBall' }], then: { id: 'incomplete' } };
+      list.push(r); opened.add(r);
+      edit(() => {}, true);
+    }, 'secondary', 'sb-add');
+    const go = (f: Flow): void => { flow = f; draw(); window.scrollTo(0, 0); };
     return el('div', { className: 'sb-rules' }, [
-      el('p', { className: 'sb-lede', text: 'A house rule: when every condition happens on a snap, the outcome replaces what the play did. The first rule that matches wins. Built from the lists below, never code.' }),
+      ...(list.length ? [
+        el('h2', { className: 'sb-ideas-h', text: list.length === 1 ? 'Your house rule' : `Your ${list.length} house rules` }),
+        ...(list.length > 1 ? [el('p', { className: 'sb-lede', text: 'If two fit the same play, only the higher one counts.' })] : []),
+        ...list.map((r, i) => ruleCard(r, i)),
+      ] : []),
+      ideaGrid({ aim, setAim: (a) => { aim = a; }, pick: (idea) => { if (idea) go(newFlow(idea, aim)); else startElse(aim, go); } }),
+      el('div', { className: 'sb-scratch' }, [el('p', { className: 'sb-lede', text: 'Or skip the questions and fill one in yourself.' }), add]),
       el('div', { className: 'sb-dial ds-card' }, [el('div', { className: 'sb-dial-head' }, [el('h3', { className: 'sb-ed-title', text: 'AI laterals to start' }), latWords]), el('p', { className: 'sb-ed-help', text: league ? 'Where the computer’s ball carriers start: how often they pitch it to a teammate. Coaches then learn how often to lateral from what laterals earn on film, like every other call, so a rule that pays for laterals gets them in time.' : 'How often the computer’s ball carriers pitch it to a teammate in your quick games.' }), lat]),
-      ...cards,
-      add,
     ]);
   }
   function latText(v: number): string { return v <= 0 ? 'Never' : `${+(v * 100).toFixed(1)}% a tick`; }
 
   function ruleCard(r: CustomRule, i: number): HTMLElement {
-    const list = draft.houseRules!;
-    const problems = el('ul', { className: 'sb-problems' });
-    const sentence = el('p', { className: 'sb-sentence', text: customRuleWords(r) });
-    const paintProblems = (): void => {
-      const ps = houseRuleProblems([r], pending())[0]?.problems ?? [];
-      const notes = ps.length ? [] : houseRuleNotes(r, draft, league);
-      problems.replaceChildren(...ps.map((p) => el('li', { text: p })), ...notes.map((p) => el('li', { className: 'sb-note', text: p })));
-      sentence.textContent = customRuleWords(r);
-    };
-    /** Bumped when a running tryout of this rule should stop (the rule changed). A redraw drops the card, and its run with it. */
-    let tryTurn = 0;
-    const changed = (redraw = false): void => { tries.delete(i); tryTurn++; paintProblems(); edit(() => {}, redraw); };
-    const chips = el('div', { className: 'sb-chips' });
-    const paintChips = (): void => {
-      const kids: Node[] = [el('span', { className: 'sb-word', text: 'When' })];
-      r.when.forEach((c, k) => {
-        if (k) kids.push(el('span', { className: 'sb-word', text: 'and' }));
-        kids.push(conditionChip(c, () => changed()));
-        if (r.when.length > 1) kids.push(el('button', { className: 'sb-x', text: '×', onClick: () => { r.when.splice(k, 1); paintChips(); changed(); } }));
-      });
-      kids.push(el('button', { className: 'sb-and', text: '+ and', onClick: () => { r.when.push({ id: 'touchdown' }); paintChips(); changed(); } }));
-      kids.push(el('span', { className: 'sb-word then', text: 'then' }));
-      kids.push(outcomeChip(r, () => changed()));
-      chips.replaceChildren(...kids);
-    };
-    paintChips();
-    paintProblems();
-    repaints.push(paintProblems);
-    const name = el('input', { className: 'sb-name' });
-    name.type = 'text'; name.maxLength = 60; name.placeholder = 'Name it (optional)'; name.value = r.name ?? '';
-    name.addEventListener('change', () => { if (name.value.trim()) r.name = name.value.trim(); else delete r.name; changed(); });
+    const list = draft.houseRules!, open = opened.has(r);
     const on = el('input');
     on.type = 'checkbox'; on.checked = !r.off;
-    on.addEventListener('change', () => { if (on.checked) delete r.off; else r.off = true; changed(); });
-    const result = el('div', { className: 'sb-try' });
-    const paintTry = (res: TryItResult | TryRunResult | undefined): void => {
-      if (!res) { result.replaceChildren(); return; }
-      if ('windows' in res) { result.replaceChildren(...tryRunView(res)); return; }
-      const pct = Math.round((100 * res.fired) / Math.max(1, res.snaps));
-      const kids: Node[] = [el('b', { className: 'sb-try-head', text: res.fired ? `Fired on ${res.fired} of ${res.snaps} snaps (${pct}%)` : `Didn’t fire in ${res.snaps} snaps` })];
-      for (const w of res.raised) kids.push(el('p', { className: 'sb-try-raised', text: w }));
-      if (!res.fired) kids.push(el('p', { text: 'Its conditions may be too rare together, or need a situation the tryout doesn’t reach. It stays in the rules either way.' }));
-      if (res.examples.length) kids.push(el('ul', { className: 'sb-try-list' }, res.examples.map((t) => el('li', { text: t }))));
-      if (res.film) {
-        const film = filmPlayer(res.film);
-        const cap = film.querySelector('.lg-film-cap');
-        if (cap) cap.textContent = `The first snap it fired on: ${res.filmWords ?? ''}`;
-        kids.push(el('div', { className: 'sb-try-film' }, [film]));
-      }
-      result.replaceChildren(...kids);
-    };
-    paintTry(tries.get(i));
-    const tryBtn = button('Try it', () => {
-      const seed = league ? ctx.state!().seed : 1;
-      const turn = ++tryTurn, size = trySizes.get(i) ?? 'quick';
-      tryBtn.disabled = true;
-      const note = el('p', { className: 'sb-note', text: 'Playing snaps…' });
-      note.setAttribute('role', 'status');
-      result.replaceChildren(note);
-      if (size === 'quick') {
-        requestAnimationFrame(() => {
-          const res = tryRule(r, draft, seed);
-          tries.set(i, res);
-          paintTry(res);
-          tryBtn.disabled = false;
-        });
-        return;
-      }
-      // A sized run: played a slice at a time, the page free in between; dropped if the rule changes or the card goes.
-      const alive = (): boolean => turn === tryTurn && result.isConnected;
-      void playTryRun(startTryRun(r, draft, seed, { size }), (n) => { note.textContent = `Playing snaps… ${n.toLocaleString('en-US')} of ${size.toLocaleString('en-US')}`; }, alive).then((res) => {
-        if (res && alive()) tries.set(i, res);
-        if (result.isConnected) paintTry(tries.get(i));
-        tryBtn.disabled = false;
-      }, (e: unknown) => {
-        if (result.isConnected) result.replaceChildren(el('p', { className: 'sb-note', text: `The tryout stopped: ${e instanceof Error ? e.message : String(e)}` }));
-        tryBtn.disabled = false;
-      });
-    }, 'secondary');
-    const sizes = segmented<string>([
-      { id: 'quick', label: 'Quick', note: 'Every play in the book, about 50 to 150 snaps: how often it fires, and the first snap it fired on.' },
-      ...DEFAULT_TRY_RUN.sizes.map((n) => ({ id: String(n), label: n.toLocaleString('en-US'), note: `${n.toLocaleString('en-US')} snaps of games between coaches who adapt: how the calls and the scoring changed over the run.` })),
-    ], String(trySizes.get(i) ?? 'quick'), (id) => { trySizes.set(i, id === 'quick' ? 'quick' : Number(id)); }, 'Try it: how many snaps');
+    on.addEventListener('change', () => { if (on.checked) delete r.off; else r.off = true; card.classList.toggle('off', !on.checked); edit(() => {}); });
     // Focus goes to Add, not the next rule's Delete (Enter twice would delete two rules).
     const del = button('Delete', () => {
-      list.splice(i, 1); tries.clear(); trySizes.clear(); edit(() => {}, true);
+      list.splice(i, 1); opened.delete(r); edit(() => {}, true);
       if (root.contains(document.activeElement)) root.querySelector<HTMLElement>('.sb-add')?.focus({ preventScroll: true });
     }, 'quiet');
-    return el('article', { className: `sb-rule ds-card${r.off ? ' off' : ''}` }, [
-      el('div', { className: 'sb-rule-head' }, [name, el('label', { className: 'sb-toggle' }, [on, el('span', { text: 'On' })])]),
-      chips,
-      sentence,
-      problems,
-      el('div', { className: 'sb-try-size' }, [el('span', { className: 'sb-word', text: 'Try it on' }), sizes]),
-      el('div', { className: 'sb-rule-actions' }, [tryBtn, del]),
-      result,
-    ]);
+    const change = button(open ? 'Done' : 'Change', () => { if (open) opened.delete(r); else opened.add(r); stay(); }, 'secondary');
+    change.setAttribute('aria-expanded', String(open));
+    const toggle = el('label', { className: 'sb-toggle' }, [on, el('span', { text: 'On' })]);
+    const kids: HTMLElement[] = [];
+    if (r.name) kids.push(el('h3', { className: 'sb-ed-title', text: r.name }));
+    if (open) {
+      const e = ruleEditor(r, env(() => edit(() => {})));
+      repaints.push(e.repaint);
+      kids.push(e.root);
+    } else {
+      const { problems, notes } = env(() => {}).checks(r);
+      kids.push(el('p', { className: 'sb-big', text: plainRule(r) }), el('ul', { className: 'sb-problems' }, [...problems.map((p) => el('li', { text: p })), ...notes.map((p) => el('li', { className: 'sb-note', text: p }))]));
+    }
+    const card = el('article', { className: `sb-rule ds-card${r.off ? ' off' : ''}` }, [...kids, el('div', { className: 'sb-rule-actions sb-rule-foot' }, [change, del, toggle])]);
+    return card;
   }
 
   // ---------- Physics ----------

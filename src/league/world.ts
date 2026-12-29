@@ -8,6 +8,8 @@ import { DEFAULT_FRANCHISE_CONFIG, type FranchiseConfig } from '../franchise/con
 import { fullName } from '../franchise/player';
 import type { FranchiseState, Player, PlayerId } from '../franchise/types';
 import { DEFAULT_LEAGUE_SIM_CONFIG, type GameSimConfig, type LeagueSimConfig } from './config';
+import { sandboxOf } from './sandbox';
+import { practiceSizeOf, practiceTraitsConfig } from './sandbox/practice';
 import { practicingTraits, traitKey } from './trait_practice';
 import type { TraitState } from './usage/traits';
 import { bootDue, seasonBooting, seasonEp, type EpLearning, type SeasonBoot } from './ep_bootstrap';
@@ -173,7 +175,7 @@ const PRACTICE_QUIET = 10;
 /** The world with its teams' practice under the house rules kept (`LeagueWorld.traits`): a step at a time, as `epStarting`. */
 export function* practicing(w: LeagueWorld, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG): Generator<EpLearning, LeagueWorld, void> {
   if (!practiceDue(w, cfg)) return w;
-  const ruled = ruledOf(w, cfg), run = practicingTraits({ franchise: w.franchise, ruled, rules: w.rules, coaching: coachingOf(w, ruled.game), tendencies: w.tendencies, before: traitsOf(w) }, w.franchise.clock.year, { ...DEFAULT_USAGE_CONFIG.traits, ...cfg.traits });
+  const ruled = ruledOf(w, cfg), run = practicingTraits({ franchise: w.franchise, ruled, rules: w.rules, coaching: coachingOf(w, ruled.game), tendencies: w.tendencies, before: traitsOf(w) }, w.franchise.clock.year, { ...DEFAULT_USAGE_CONFIG.traits, ...practiceTraitsConfig(practiceSizeOf(sandboxOf(w.franchise).practiceSnaps)), ...cfg.traits });
   let told = 0, quiet = 0;
   for (;;) {
     const r = run.next();
