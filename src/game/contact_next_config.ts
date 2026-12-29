@@ -128,7 +128,7 @@ export interface ContactNextConfig {
   pileYds: number;
   /** A beaten man (broken tackle, juked) is not free for this long, ms. */
   beatenMs: number;
-  /** An extra man or a dragging holder is never drawn moving faster than this over the ground (beyond the carrier's own), m/s. */
+  /** An extra man or a dragging holder is never drawn moving faster than this over the ground (or than the carrier he hangs on, if he is faster), m/s. */
   maxMps: number;
   /** A holder the sim has this far (yd) from the carrier has been shaken off. */
   dragLeashYds: number;

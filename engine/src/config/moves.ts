@@ -75,7 +75,7 @@ export interface MoveSpec {
 }
 
 /**
- * A move at contact, as football has it (2026-12-27/28, docs/decisions/move_contact_physics.md; off until its re-pin,
+ * A move at contact, as football has it (2026-12-27/28, docs/decisions/move_contact_physics.md; on since its re-pin, 2026-12-28,
  * with `ai.ev`; off, every move plays to the bit as before). Four things the engine did not have, switched together
  * (they change a person's moves and the old chooser's as much as the expected-points one's):
  *
@@ -132,7 +132,7 @@ export interface MoveSpec {
  */
 export interface ContactConfig { enabled: boolean }
 
-export const DEFAULT_CONTACT: ContactConfig = { enabled: false };
+export const DEFAULT_CONTACT: ContactConfig = { enabled: true };
 
 export interface MovesConfig {
   /** Off: move inputs are ignored. */
@@ -146,7 +146,7 @@ export interface MovesConfig {
    * bursting or covering up can still truck or juke the man in front). The same move still waits for its cooldown.
    */
   giveWay: MoveKind[];
-  /** What a move at contact physically is (`ContactConfig`; off until its re-pin, with `ai.ev`). */
+  /** What a move at contact physically is (`ContactConfig`; on since 2026-12-28, with `ai.ev`). */
   contact: ContactConfig;
   moves: Record<MoveKind, MoveSpec>;
   /**
@@ -396,7 +396,7 @@ export const DEFAULT_AI_MOVES: AiMovesConfig = {
   // (a third of deciding carriers are under 207 lb, a third 218 lb and up). `squareOn`: the middle of the angles
   // measured (half the men come from 0.77 or straighter).
   ev: {
-    enabled: false,
+    enabled: true,
     openYds: 10,
     behindYds: 1,
     weightCutsLb: [205, 230],

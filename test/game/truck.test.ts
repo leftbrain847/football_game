@@ -71,6 +71,20 @@ function rate(carrier: Who, role: DiskRole, tackler: Who, n = 150): { beat: numb
   return { beat: beat / n, truck: truck / n };
 }
 
+/** The same snaps with no flick: how often he runs through the man in front anyway (the tackler's first try at him fails). */
+function noMove(carrier: Who, role: DiskRole, tackler: Who, n = 150): number {
+  let through = 0;
+  for (let seed = 1; seed <= n; seed++) {
+    let s = oneOnOne(seed, carrier, role, tackler);
+    for (let k = 0; k < 120 && s.phase !== 'resolved'; k++) {
+      s = step(s, [], cfg);
+      if (s.events.some((e) => e.type === 'brokenTackle' && e.defenderId === 'd8')) { through++; break; }
+      if (s.events.some((e) => e.type === 'tackle')) break;
+    }
+  }
+  return through / n;
+}
+
 const BIG: Who = { body: { heightIn: 72, weightLb: 235 }, ratings: { strength: 70 } };
 const SMALL: Who = { body: { heightIn: 69, weightLb: 190 }, ratings: { strength: 45 } };
 const CORNER: Who = { body: { heightIn: 71, weightLb: 195 }, ratings: { strength: 45 } };
@@ -95,16 +109,17 @@ describe('trucking', () => {
     }
   });
 
-  it('a big back trucking a corner usually wins; a small back trucking a linebacker usually loses', { timeout: 60_000 }, () => {
+  it('a big back trucks a corner more often than a small one does, and far more often than he gets by making no move', { timeout: 60_000 }, () => {
     const big = rate(BIG, 'CB', CORNER);
-    const even = rate({}, 'S', {});
-    const small = rate(SMALL, 'LB', BACKER);
+    const small = rate(SMALL, 'CB', CORNER);
+    const worst = rate(SMALL, 'LB', BACKER);
     // Every snap got its truck in (the cue lit, the flick landed before contact).
-    for (const r of [big, even, small]) expect(r.truck).toBeGreaterThan(0.95);
-    expect(big.beat).toBeGreaterThanOrEqual(0.65);
-    expect(even.beat).toBeGreaterThan(0.35);
-    expect(even.beat).toBeLessThan(0.65);
-    expect(small.beat).toBeLessThanOrEqual(0.25);
+    for (const r of [big, small, worst]) expect(r.truck).toBeGreaterThan(0.95);
+    // The same man in front of both, and the same back with no flick (J, 2026-12-28).
+    expect(big.beat).toBeGreaterThan(small.beat);
+    expect(small.beat).toBeGreaterThan(worst.beat);
+    expect(worst.beat).toBeLessThanOrEqual(0.25);
+    expect(big.beat).toBeGreaterThan(noMove(BIG, 'CB', CORNER));
   });
 
   it('a finger resting on the glass, then flicking, still trucks; a burst gives way to the truck', () => {

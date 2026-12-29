@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { NEXT_ALL_ON } from '../src';
 import { rates, ratingsByRole, simGame, type GameRates } from '../tune/stats';
 
 /**
@@ -36,10 +37,14 @@ const BANDS: Record<keyof GameRates, [number, number]> = {
   puntNet: [36, 46],
 };
 
+/** Bands read on the engine as games are played, every feature on (J, 2026-12-28); the rest on the engine alone, as before. */
+const AS_PLAYED: readonly (keyof GameRates)[] = ['ypCarry', 'runLossPct', 'runShortPct', 'runTenPlusPct', 'runTwentyPlusPct'];
+
 describe('box score (AI v AI, neutral ratings)', () => {
-  it('stays in its bands on a fixed seed set', { timeout: 60_000 }, () => {
-    const r = rates(simGame({ plays: 1500, seedBase: 0 }));
+  it('stays in its bands on a fixed seed set', { timeout: 120_000 }, () => {
+    const alone = rates(simGame({ plays: 1500, seedBase: 0 })), played = rates(simGame({ plays: 1500, seedBase: 0, overrides: NEXT_ALL_ON }));
     for (const [k, [lo, hi]] of Object.entries(BANDS) as [keyof GameRates, [number, number]][]) {
+      const r = AS_PLAYED.includes(k) ? played : alone;
       expect(r[k], k).toBeGreaterThanOrEqual(lo);
       expect(r[k], k).toBeLessThanOrEqual(hi);
     }

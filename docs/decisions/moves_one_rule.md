@@ -69,9 +69,11 @@ Carriers first: AI defenders still take a standard league under 60% complete. Of
 
 ## Tests with the three switches on
 
-The whole suite was run with the three on (in pieces: it takes longer than two hours here). Everything not named below passed. **No limit was changed.**
+The whole suite was run with the switches on, in pieces here and then whole on CI (5,703 tests, #551). The table below was put to J with no limit changed; what he then decided is under it.
 
-**Waiting for J's OK.** "Bare" is the engine with none of the features games are played with; most of these were written on it. ± is one standard error.
+**J's answers, 2026-12-28.** Agreed as proposed: the gesture and stick rows, `truck`, 30 won jukes, `boxScore`, `realism`, `body` and `difficulty`, the ones about yards and points read on the engine as games are played, every limit as it was. `wx_stamina`: the average is not held, only that work tires and rest restores. Dropped: `run_ladder`'s All-Pro band and `ki_return`'s median time (that test's other checks now read the engine as played). `mn_adjust`: as played it is 2.3% over 1,982 pairs, so the old 3% stands and nothing was wrong. `contact_gang`: the drawing was fixed, the check is unchanged. `counterMatrix` and `next_rf_fits` pass as they were. `new_plays` and `draft_worth`: replaced by his own test, a house rule on small leagues looked at after 5, 7 and 10 seasons ([trait_practice](trait_practice.md)). The table as it was put to him:
+
+**What was asked.** "Bare" is the engine with none of the features games are played with; most of these were written on it. ± is one standard error.
 
 | test | old check | measured with the switches on (off) | proposed check | why |
 | --- | --- | --- | --- | --- |
@@ -89,6 +91,8 @@ The whole suite was run with the three on (in pieces: it takes longer than two h
 | `wx_stamina`: a long drive tires the hardest worker | 35 to 65% | fixture 34%; 120 drives 46.4% (off 47.6%) | the same band, 120 drives | the draw |
 | `contact_gang`: tackles drawn without a jump | no play in 40 | 2 of 128 plays (off 1 of 127) | at most 3 in a game | the same rate; the first 40 now hold one |
 | `run_ladder`: All-Pro with a person carrying | 5 to 8 yards a carry | bare 15.3 (off 6.6) | two asks: read it with the bonus removed and every feature on (4.7); and lower the floor from 5 to 4 | J, 2026-12-28: remove the bonus. With it gone and every feature on, the five levels run 7.6, 5.4, 4.7, 3.9, 3.1 (today 7.2, 5.6, 5.5, 4.9, 3.9) |
+| `difficulty`: on defense, their offense gains more at each level | every step up, one seed of 1,200 snaps | that seed: Pro 6.48, All-Pro 6.22 | every step up, the mean of four seeds | the mean rises at every step (5.6, 6.4, 6.6, 8.8, 10.7); with the switches off two seeds of four fail the old way too |
+| `realism`: points a team | 12 to 31 | bare, six batches: 32.0 (30.8 to 35.6) | the same 12 to 31, with every feature on | the league gives 19.7 a team, on all of them (48 games) |
 | `ki_return`: the median punt return lasts | > 1.6 s | 1.45 s over 1,500 neutral punts (off 1.85) | > 1.3 s | a real cover unit gets there sooner; league men 1.70. The file's kickoff and scoring checks are to be read again at the switch-on |
 
 **Rewritten under 3a** (the old design stated, or a new example of the same rule): `ai_moves_ev`, `ai_moves`, `player_learning` (four: carriers leaning on their own records, which the expected-points chooser does not read yet), `body` (the juke), `bz_size`, `brokenTackleOnBeat`, `st_stars`, `bc_stumble` (two), `runFits`, `runBodies`, `next_rf_fits` (two), `drill`, `tryHouseRules`, `ai_defender_moves`, `tkHit`, `presnap_camera`, `league_game_late` (two), `checks`, `moves`, `run_precision`, `tackle_gap` (two), `lineup11`, `person`, `move_ev_overrides`.

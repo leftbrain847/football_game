@@ -66,8 +66,10 @@ const EXPECTED = {
   // bounds, the sideline reads his body, only his cover man yields to a receiver, the bend picks the roomier side; arm 1.0.
   // plays, inputs and long (A3, J approved 2026-12-17 11:36): an incomplete pass that arrives names the defender nearest
   // the ball within 2 yd (`incomplete.defenderId`, sim/endPlay.ts); the new field moves the event stream. Games unchanged.
-  plays: 'd76b168ae3a843df052c71f8a034132d',
-  inputs: 'ac0c8abedc8576366fbbcb60b774be6e',
+  // plays, inputs (and PLAY_LOG.engineVersion): switch on, fourth pass (J, 2026-12-28; docs/decisions/switch_on_4.md): contact physics, carriers moving by expected points,
+  // real bodies, the person's tackle bonus off. Ablation = the four defaults back returns the previous pins (d76b168a…, ac0c8abe…).
+  plays: 'de2d89b6a9f5c25c14878585a0914c59',
+  inputs: 'd869f0730337d3bd11cf0b194aa4c218',
   // games (and PLAY_LOG.engineVersion's second half) and long (J, 2026-12-06, fourth down by win probability,
   // src/league/adapt/wp.ts): an adaptive game's tape carries its win-probability samples (`Tape.wp`) and a ready model
   // values fourth down by ΔWP; no game here has a ready model, so their snaps play as before. Long: the world keeps the
@@ -86,7 +88,9 @@ const EXPECTED = {
   // docs/decisions/switch_on_3.md): the one expected-points table (carriers by expected points, the defenders' ball play
   // and the kick returns stay off). Ablation = the default off returns the previous pins (games 7098cc9c…, long
   // 55d584d2…); plays and inputs did not move.
-  games: 'd1ba9c979c9d9fce9556acdb1aab3a62',
+  // games: switch on, fourth pass (J, 2026-12-28; docs/decisions/switch_on_4.md): contact physics, carriers moving by expected points,
+  // real bodies, the person's tackle bonus off. Ablation = the four defaults back returns the previous pin (d1ba9c97…).
+  games: '5d516c892dbeb4c58213cd4624368a73',
   // long: fourth down by win probability (above), on top of body collisions on top of run precision and the offseason's quick cut. Before: bodies in space (above, 2026-12-06). Before: adaptive staffs change depth charts in season (src/league/usage/inseason.ts: after each week, from the film,
   // promotions and moves across positions held stricter than the offseason's, the season carries the charts, the
   // history, ledger and careers keep the changes); plays, inputs and games unchanged (no league season in them), so
@@ -101,7 +105,9 @@ const EXPECTED = {
   // previous pin.
   // long: switch on, third pass (the one expected-points table; J, 2026-12-26, see games above). Ablation = the default
   // off returns the previous pin.
-  long: '2076100ae4cdbe9a848c0f44824acf01',
+  // long: switch on, fourth pass (J, 2026-12-28; docs/decisions/switch_on_4.md): contact physics, carriers moving by expected points,
+  // real bodies, the person's tackle bonus off. Ablation = the four defaults back returns the previous pin (2076100a…).
+  long: 'b5b04c1088771a782f31bd7725499270',
 };
 
 /** A 128-bit hash (four 32-bit multiply-xorshift lanes) over strings and float bits: plain code, no node APIs. */

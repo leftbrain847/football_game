@@ -37,17 +37,20 @@ const EXPECTED: Record<string, [string, string]> = {
   // f4eb0e7e684e9c17:21544) and their logs with them. The six standard results stand (no staffs, no model: the engine's
   // table), and their logs moved with the `PLAY_LOG.engineVersion` stamp alone (byte counts unchanged). The pairs before
   // are in git history at 597245d0. Ablation = the default off under the previous stamp returns every previous pin.
-  'standard 1': ['c50359002b8abae1:8104', '2847b7948e935fcd:32397'],
-  'standard 2': ['eeb8e5df6bbda234:11200', '429fd48ed0b43522:37761'],
-  'standard 3': ['cdc4a6e15d9864b5:10944', '9f7dff5bf62f35e8:37281'],
-  'standard full length': ['6f7f8328e500f62c:16266', 'dcee154c85536007:84542'],
-  'standard overtime': ['2c6a53b3ba7210d0:10839', 'bfc90fc1d8f40a7a:38797'],
-  'standard xfl + house rule': ['96d7d413a07aa0eb:10378', 'c79b6c3f2e0981d5:38051'],
-  'adaptive 0': ['b2131b6d26a8f214:13673', '00d985c54d896f9e:42082'],
-  'adaptive 1': ['5528127bae3fc01f:15155', 'e8f8f72eec151139:44768'],
-  'adaptive 2': ['ed424c4f04b861e7:13241', '9d88f19d43a23c35:40697'],
-  'adaptive 3': ['a791617ebe52ecd9:14467', 'befc0b411324e848:43786'],
-  'adaptive injuries + rotation': ['79f5a8559e308dfd:20569', '9c6b9856b431e421:64975'],
+  // Switch on, fourth pass (J, 2026-12-28; docs/decisions/switch_on_4.md): contact physics, carriers moving by expected
+  // points, real bodies, the person's tackle bonus off. All eleven results and logs moved. The pairs
+  // before are in git history at 700e2ead. Ablation = the four defaults back under the previous stamp returns every one.
+  'standard 1': ['deceb33a81459213:8546', 'c2436d1c9226e6e3:32229'],
+  'standard 2': ['dc4f66d3736e7d52:8781', 'c5c301168a93fcde:32067'],
+  'standard 3': ['a5d5ddaec582a7f6:9151', '2dc46c04768f8b1f:31948'],
+  'standard full length': ['ae65b36fc20a8727:16785', '9cac6f75d5326fa3:84849'],
+  'standard overtime': ['72f5e99cdbfda589:12354', '9e5d5800f4986388:39481'],
+  'standard xfl + house rule': ['dfce9052986b46ef:12226', 'f45b1e2cba16dcb4:41030'],
+  'adaptive 0': ['1bdc89c3ec96b925:12115', 'c35102698a3a1193:37746'],
+  'adaptive 1': ['1493b65464adc55a:16865', 'eba9d9ce68c5dd4d:50305'],
+  'adaptive 2': ['52a5b0bf2928cc80:11827', 'a99f0c88df107a0a:38019'],
+  'adaptive 3': ['c086c9b0c5a5bcc0:13173', '41fa364ae1329bfb:40195'],
+  'adaptive injuries + rotation': ['0db94dbdbd16cc1b:19492', 'ff07987bfb694cb2:53189'],
 };
 
 const games = parityGames();

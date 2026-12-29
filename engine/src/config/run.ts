@@ -138,7 +138,7 @@ export interface RunConfig {
   /** Traffic: a carrier within `radiusYds` of a block (its contact point) runs at `speedFactor` of his speed (bodies in the way). */
   traffic: { radiusYds: number; speedFactor: number };
   /**
-   * The run game by the men's real bodies (2026-12-28, docs/decisions/run_blocking.md; **off until its re-pin**; off,
+   * The run game by the men's real bodies (2026-12-28, docs/decisions/run_blocking.md; on since its re-pin the same day; off,
    * every snap plays to the bit as before). No number of its own:
    *
    * - **A back has a skill player's legs.** A running back's top speed is read from the corner's
@@ -290,5 +290,5 @@ export const DEFAULT_RUN: RunConfig = {
   fit: { enabled: true, outsideGapYds: 1.6, flow: { DL: 0.35, LB: 0.75 }, maxFlowYds: 6, contain: true, releaseYds: 1.8, declareYds: 0.5, penetrateYds: 1, fillYds: 0.8 },
   engagedTackle: { factor: 0.12, perPower: 1, minFactor: 0.2 },
   traffic: { radiusYds: 1.3, speedFactor: 0.75 },
-  bodies: { enabled: false },
+  bodies: { enabled: true },
 };

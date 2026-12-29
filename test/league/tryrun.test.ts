@@ -8,7 +8,7 @@ import {
   DEFAULT_TRY_RUN, startTryRun, tryBook, tryRuleSized, trySeries, tryWindows, windowBounds, windowsFor, type TryRunResult, type TrySnap,
 } from '../../src/league/sandbox/tryrun';
 
-/** The rule of test/league/new_plays.test.ts's proof: three points when a designed run ends in a wide receiver's hands. */
+/** The rule of test/league/new_plays_found.ts's proof: three points when a designed run ends in a wide receiver's hands. */
 const PAYS: CustomRule = { name: 'Receiver carries pay', when: [{ id: 'run' }, { id: 'carrierIs', role: 'WR' }], then: { id: 'offensePoints', n: 3 } };
 const CARRIES = ['run:jet_sweep', 'run:end_around', 'run:reverse'];
 /** Receiver carries' share of each window's calls. */

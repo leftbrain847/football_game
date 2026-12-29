@@ -26,7 +26,7 @@ import { playoffJobs, PLAYOFF_WEEK, type GameJob, type PlayoffGame } from '../se
 import type { PlayerWeek } from '../warehouse/lines';
 import { franchiseOf, leagueFor, withLeague, worldOf, type LeagueSave } from '../saved';
 import type { LeagueSeason } from '../season';
-import { epStartDue, epStarting, ruledOf, type LeagueWorld } from '../world';
+import { epStartDue, epStarting, practiceDue, practicing, ruledOf, type LeagueWorld } from '../world';
 import { lineageOf, type PlaysLineage } from './chunks';
 import { checkEngine, configOfSnapshot, type SeasonSnapshot } from './season_log';
 
@@ -272,6 +272,12 @@ export function usableCheckpoint(state: FranchiseState, world: LeagueWorld = yea
  * own (`LeagueSeason.ep` in the checkpoint). Cheap: reads only.
  */
 export function rulesToLearn(state: FranchiseState, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG): boolean {
+  // The teams' practice under the house rules (../trait_practice.ts), the same way.
+  return practiceDue(yearWorld(state), cfg) || epToLearn(state, cfg);
+}
+
+/** Is the bootstrap sim itself due (not only the teams' practice)? */
+export function epToLearn(state: FranchiseState, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG): boolean {
   const w = yearWorld(state), game = ruledOf(w, cfg).game;
   if (!epStartDue(w, game)) return false;
   const cp = usableCheckpoint(carryYear(state, w), w);
@@ -287,8 +293,8 @@ export function rulesToLearn(state: FranchiseState, cfg: LeagueSimConfig = DEFAU
  */
 export function* learningRules(state: FranchiseState, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG): Generator<EpLearning, FranchiseState, void> {
   if (!rulesToLearn(state, cfg)) return state;
-  const w = yearWorld(state), world = yield* epStarting(w, ruledOf(w, cfg).game);
-  return world.ep ? withLeague(state, { ...leagueFor(state), ep: world.ep }) : state;
+  const w = yearWorld(state), world = yield* practicing(yield* epStarting(w, ruledOf(w, cfg).game), cfg);
+  return withLeague(state, { ...leagueFor(state), ...(world.ep ? { ep: world.ep } : {}), ...(world.traits ? { traits: world.traits } : {}) });
 }
 
 // --- going back -------------------------------------------------------------------------------------------------

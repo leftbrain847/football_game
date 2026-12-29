@@ -202,7 +202,8 @@ function hurryShare(layer: DeepPartial<GameConfig>, seeds: readonly number[]): {
 
 describe('clock presets, measured (few seeds: the full grid is 30 games a preset)', () => {
   it('a 7.5-minute game with scaled windows hurries about as often as a full one; at NFL windows the 5-minute game of today is far more hurry-up', () => {
-    const seeds = [1, 2, 3, 4];
+    // Twelve seeds (was four; the limits are the same): with real tackling the gap over four is 7 points of luck.
+    const seeds = Array.from({ length: 12 }, (_, i) => i + 1);
     const full = hurryShare(clockPreset(15, 1), seeds);
     const short = hurryShare(clockPreset(7.5, 1), seeds);
     const unscaled = hurryShare(clockPreset(5, 1, { scaleWindows: false }), seeds);
@@ -210,5 +211,5 @@ describe('clock presets, measured (few seeds: the full grid is 30 games a preset
     expect(Math.abs(short.hurry - full.hurry)).toBeLessThan(0.05);
     expect(unscaled.hurry - full.hurry).toBeGreaterThan(0.15);
     expect(short.snaps).toBeLessThan(full.snaps * 0.65);
-  }, 60_000);
+  }, 120_000);
 });

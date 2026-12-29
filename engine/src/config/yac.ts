@@ -234,9 +234,10 @@ export const DEFAULT_YAC: YacConfig = {
     missStunMs: 350,
     stunSlow: 0.4,
   },
-  // Head on, his arms reach as today (about 1.65 yd center to center for two average bodies); beside him 0.85 of them,
+  // Off since 2026-12-28 (J: "yeah remove that - if running is too hard that's what the difficulty settings are for"): it only ever helped a
+  // carrier a person drives. With it on: head on, his arms reach as today (about 1.65 yd center to center for two average bodies); beside him 0.85 of them,
   // from behind 0.6. Committed from 3 yd/s, fully at 7; dead off his line he keeps 3/4 of his chance and his arms.
-  tackleAngle: { enabled: true, scope: 'person', armFront: 1, armSide: 0.85, armBehind: 0.6, squareYps: 3, fullCommitYps: 7, chanceLoss: 0.25, reachLoss: 0.25 },
+  tackleAngle: { enabled: false, scope: 'person', armFront: 1, armSide: 0.85, armBehind: 0.6, squareYps: 3, fullCommitYps: 7, chanceLoss: 0.25, reachLoss: 0.25 },
   // A hit holds 0.85 as often (about four misses for every one a wrap gives up at the standard 0.95 a tick), for a
   // yard less and twice the fumbles; a dive gets there 0.6 yd sooner at 0.8 of the chance and stays down 2.5 times as
   // long when it misses. 3 vs 0: 91% wrap with no record.

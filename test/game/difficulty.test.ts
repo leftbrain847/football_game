@@ -118,12 +118,13 @@ describe('difficulty: harder is harder, each setting on its own', () => {
   // calls (sink, trap, run blitz, Tampa) in the AI's menu, 200 or 400 snaps no longer keep that clear of noise; 1200 do.
   const N_DEFEND = 1200;
 
-  it('defending: their offense gains more as your level rises', () => {
-    for (const a of DIFFICULTY_AXES) {
-      const y = LEVELS.map((l) => measure(a, a === 'run' ? at(l, 'pro') : at('pro', l), N_DEFEND, SEED, 'defense').perPlay);
-      for (let i = 1; i < y.length; i++) expect(y[i]!).toBeGreaterThan(y[i - 1]!);
-    }
-  }, 3 * SLOW); // five levels x 1200 snaps x 2 settings: about 45 s alone, much longer under a loaded full suite
+  // The mean of four seed sets (J, 2026-12-28): one set's order between Pro and All-Pro is partly the draw.
+  const DEFEND_SEEDS = [7, 8, 9, 10];
+  // One test an axis (it was both in one): four seed sets are four times the snaps.
+  it.each(DIFFICULTY_AXES)('defending, %s: their offense gains more as your level rises', (a) => {
+    const y = LEVELS.map((l) => DEFEND_SEEDS.reduce((sum, seed) => sum + measure(a, a === 'run' ? at(l, 'pro') : at('pro', l), N_DEFEND, seed, 'defense').perPlay, 0) / DEFEND_SEEDS.length);
+    for (let i = 1; i < y.length; i++) expect(y[i]!).toBeGreaterThan(y[i - 1]!);
+  }, 3 * SLOW); // five levels x 1200 snaps x 4 seed sets
 
   it('the Running game setting never moves pass results, and the Passing game setting never moves runs', () => {
     expect(measure('pass', at('rookie', 'allPro'), 80, SEED)).toEqual(measure('pass', at('legend', 'allPro'), 80, SEED));

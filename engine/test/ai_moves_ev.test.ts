@@ -62,8 +62,8 @@ const JUMPS = [10, 30, 50, 70, 90, 99];
 const POINTS = [0, 1, 2, 3, 6];
 
 describe('the carrier chooses by expected points', () => {
-  it('ships off, and its options are the record\'s options in the record\'s order', () => {
-    expect(DEFAULT_GAME_CONFIG.moves.ai.ev.enabled).toBe(false);
+  it('ships on (2026-12-28), and its options are the record\'s options in the record\'s order', () => {
+    expect(DEFAULT_GAME_CONFIG.moves.ai.ev.enabled).toBe(true);
     expect([...MOVE_OPTIONS]).toEqual([...DECISIONS.move]);
   });
 

@@ -14,6 +14,7 @@
  * same games: `GameContext.charts` puts them on the franchise a game is played with (`withCharts`).
  * With no film, nothing changes: a team's chart is the one the season opened with.
  */
+import type { TraitState } from './traits';
 import { CHART_SLOTS } from '../../franchise/chart/config';
 import { DEPTH_SLOT_SPECS, DEPTH_SLOTS, type DepthSlot } from '../../franchise/depth';
 import { DEFAULT_GEN } from '../../franchise/genconfig';
@@ -51,6 +52,8 @@ export interface InSeasonInput {
   franchise: FranchiseState;
   usage: UsageState | undefined;
   trust?: Readonly<Record<TeamId, number>>;
+  /** What practice says the house rules pay for (./traits.ts). */
+  traits?: TraitState | undefined;
 }
 
 /** The parts of a season the step reads and writes (a `LeagueSeason`; kept structural so season.ts needn't be imported). */
@@ -95,7 +98,7 @@ export function inSeasonConfig(cfg: UsageConfig): UsageConfig {
 /** The staffs' model after `week`'s games: the career film with the season's so far folded in, at the in-season numbers. */
 export function weekModel(input: InSeasonInput, film: UsageTape | undefined, cfg: UsageConfig = DEFAULT_USAGE_CONFIG): UsageModel {
   const learned = learnUsage(input.usage, film, input.franchise, input.franchise, cfg);
-  return usageModel(learned, { ...(input.trust ? { trust: input.trust } : {}), franchise: input.franchise }, inSeasonConfig(cfg));
+  return usageModel(learned, { ...(input.trust ? { trust: input.trust } : {}), ...(input.traits ? { traits: input.traits } : {}), franchise: input.franchise }, inSeasonConfig(cfg));
 }
 
 const lists = (c: DepthChart): Record<DepthSlot, PlayerId[]> => ({ ...c.slots });

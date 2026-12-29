@@ -19,7 +19,7 @@ import { usageScore } from '../../src/league/usage/depth';
 import { usageModel } from '../../src/league/usage/model';
 import { draftPoints, usageModelOf } from '../../src/league/world';
 import { SMALL, smallFranchise } from './fixtures';
-import { GIVEN_EPA, givenFilmYear, tallWinsFilm } from './height_measure';
+import { GIVEN_EPA, tallWinsFilm } from './height_measure';
 
 // The config as it ships but for one worth (every attribute on, the three noise bars at 2.5): one worth goes on with the
 // bars or not at all, so it is tested with them. One worth itself is stated either way here (`HEIGHTS_ON`: off, the
@@ -266,34 +266,8 @@ describe('one worth', () => {
   });
 });
 
-describe('a league drafts for what its film says wins', () => {
-  // The film is given (receivers of 74 inches and over win); the rest is a real season and offseason of an 8-team
-  // league of ordinary bodies, three ways: the height bins off, the league as shipped (multipliers), and as shipped with one worth.
-  it('given film that tall receivers win, they are drafted far earlier and short ones far later than under the multipliers', { timeout: 400_000 }, () => {
-    // The first two leagues with one worth stated off (the multipliers), the third with it on (as shipped).
-    const shipped = DEFAULT_USAGE_CONFIG.oneWorth.enabled;
-    expect(shipped).toBe(true);
-    let off: ReturnType<typeof givenFilmYear>, mult: ReturnType<typeof givenFilmYear>, one: ReturnType<typeof givenFilmYear>;
-    try {
-      DEFAULT_USAGE_CONFIG.oneWorth.enabled = false;
-      off = givenFilmYear(false); mult = givenFilmYear(true);
-      DEFAULT_USAGE_CONFIG.oneWorth.enabled = true;
-      one = givenFilmYear(true);
-    } finally { DEFAULT_USAGE_CONFIG.oneWorth.enabled = shipped; }
-    // The class is the same either way.
-    expect(one.classIn).toBe(mult.classIn);
-    // Mean overall pick, measured at the shipped config (2026-12-27): tall 41.5 / 39.5 / 16, short 31.2 / 21.3 / 35
-    // (off / multipliers / one worth); receivers taken in rounds 1-3: 72, 72, 73.75 in. Seeds 12-14 are in the decision file.
-    expect(one.tallPick).toBeLessThan(mult.tallPick - 10);
-    expect(one.shortPick).toBeGreaterThan(mult.shortPick + 10);
-    // How much later the short go than the tall: measured -18.2 under the multipliers, +19.0 with one worth.
-    const lead = (y: typeof off): number => y.shortPick - y.tallPick;
-    expect(lead(one)).toBeGreaterThan(lead(mult) + 20);
-    expect(lead(one)).toBeGreaterThan(0);
-    expect(one.earlyIn).toBeGreaterThan(mult.earlyIn + 1);
-    expect(one.startersIn).toBeGreaterThan(off.startersIn);
-  });
-});
+// Whether a league's drafts follow what wins, over seasons: test/league/trait_draft.test.ts (J, 2026-12-28, in place of
+// tall receivers given a season's film, which was one league's draw).
 
 /**
  * The measurement behind the board's cap (`LONG=1` only; nothing asserted beyond film existing: the numbers are the

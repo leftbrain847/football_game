@@ -6,9 +6,10 @@
 import { describe, expect, it } from 'vitest';
 import { createPlay, DEFAULT_GAME_CONFIG, deepMerge, resolveConfig, step, tackleGeometry, tackleReach, type PlayState, type Stone } from '../src';
 
-const STD = resolveConfig(DEFAULT_GAME_CONFIG);
-/** A carrier a person drives: the scope the default applies to. */
-const CFG = resolveConfig(deepMerge(DEFAULT_GAME_CONFIG, { yac: { carrier: { control: 'player' } } }));
+/** The rule on, on an engine-run carrier: its scope is a person's. */
+const STD = resolveConfig(deepMerge(DEFAULT_GAME_CONFIG, { yac: { tackleAngle: { enabled: true } } }));
+/** A carrier a person drives, with the rule on. */
+const CFG = resolveConfig(deepMerge(DEFAULT_GAME_CONFIG, { yac: { carrier: { control: 'player' }, tackleAngle: { enabled: true } } }));
 const OFF = resolveConfig(deepMerge(DEFAULT_GAME_CONFIG, { yac: { carrier: { control: 'player' }, tackleAngle: { enabled: false } } }));
 const base = createPlay(CFG, { seed: 1, down: 1, distance: 10, yardsToGoal: 60 });
 const carrier0 = base.disks.find((d) => d.side === 'offense')!;
@@ -20,6 +21,10 @@ const pair = (ox: number, oy: number, vel = { x: 0, y: 0 }): [Stone, Stone] => [
 ];
 
 describe('tackle angle and commitment', () => {
+  it('ships off (J, 2026-12-28: no bonus for a person; difficulty is what the difficulty settings are for)', () => {
+    expect(DEFAULT_GAME_CONFIG.yac.tackleAngle.enabled).toBe(false);
+  });
+
   it('square in front, still: his full chance, and his arms × armFront', () => {
     const [c, t] = pair(0, 1.5);
     const g = tackleGeometry(CFG, c, t);

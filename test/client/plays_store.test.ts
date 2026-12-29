@@ -1,3 +1,4 @@
+import { deepMerge, type DeepPartial, type GameConfig } from '../../engine/src';
 import { describe, expect, it } from 'vitest';
 import { generateFranchise, type FranchiseState } from '../../src/franchise';
 import { handleSim, newSimWorker, regenerateSeason, worldOf, type PackedWarehouse, type SeasonSnapshot, type SimReply } from '../../src/league';
@@ -218,7 +219,8 @@ describe('league sims fill the play log', () => {
     // The league as it was before the second switch-on: the end of a half, the check, the conditions, the kicking and one worth off.
     const off = <T extends { enabled: boolean }>(d: T): T => ({ ...d, enabled: false });
     // The one expected-points table (the third switch-on, docs/decisions/switch_on_3.md) was off then as well.
-    const BEFORE = { ...TINY, oneWorth: off(DEFAULT_USAGE_CONFIG.oneWorth), game: { ...TINY.game, oneEp: off(DEFAULT_ONE_EP), lineCheck: off(DEFAULT_LINE_CHECK_CONFIG), late: off(DEFAULT_LATE_CONFIG), conditions: off(DEFAULT_CONDITIONS_CONFIG), kicking: off(DEFAULT_KICKING_CONFIG) } };
+    // And the contact physics, moves by expected points and real bodies (the fourth, docs/decisions/switch_on_4.md).
+    const BEFORE = { ...TINY, oneWorth: off(DEFAULT_USAGE_CONFIG.oneWorth), game: { ...TINY.game, engine: deepMerge(TINY.game.engine as GameConfig, { moves: { contact: { enabled: false }, ai: { ev: { enabled: false } } }, run: { bodies: { enabled: false } } } as DeepPartial<GameConfig>), oneEp: off(DEFAULT_ONE_EP), lineCheck: off(DEFAULT_LINE_CHECK_CONFIG), late: off(DEFAULT_LATE_CONFIG), conditions: off(DEFAULT_CONDITIONS_CONFIG), kicking: off(DEFAULT_KICKING_CONFIG) } };
     const f = mine(), world = worldKey(f), st = await openPlaysStore({ backend: memoryChunks(), storage: kv(), manager: null });
     let last: FranchiseState | null = null;
     await simSeasons(f, 1, () => {}, async (x) => { last = x; }, { config: BEFORE, workers: 0, sink: playsSink(st, world) }).done;

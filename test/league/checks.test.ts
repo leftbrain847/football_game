@@ -402,7 +402,8 @@ describe('the end of a half: the engine\'s own clock rules, for a league offense
     // Three rounds of the week (12 adaptive games; two until the one expected-points table went on, 2026-12-27,
     // docs/decisions/switch_on_3.md): a field goal before fourth down is rare (#538 counted 1 in 16 adaptive games), and
     // on the league's table the first eight games have none; the test below asks for at least one.
-    const { ctx, jobs } = leagueJobs(true, 3), std = leagueJobs(false, 1);
+    // Three rounds of standard games (was one): with contact physics on, no half in the first round ends with a kick to decide.
+    const { ctx, jobs } = leagueJobs(true, 3), std = leagueJobs(false, 3);
     type Scan = { early: number; missed: number; punts: number; first: number; firstKicked: number; stopped: number; leadPunts: number; forced: number; drill: number };
     const scan = (late: boolean, world: typeof ctx, job: (typeof jobs)[number], game: GameSimConfig = checksGame(false, late, 300)): Scan => {
       const run = startGameOf(world, job, game), v0 = run.view(), AO = v0.config.next.ao, L = game.late!, out: Scan = { early: 0, missed: 0, punts: 0, first: 0, firstKicked: 0, stopped: 0, leadPunts: 0, forced: 0, drill: 0 };

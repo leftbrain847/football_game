@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createPlay, fieldLength, isReceiver, runPlay, step, trajectory, type DeepPartial, type GameConfig, type PlayState, type PlayerInput, type Stone, type Vec } from '../../src';
+import { createPlay, fieldLength, isReceiver, NEXT_ALL_ON, runPlay, step, trajectory, type DeepPartial, type GameConfig, type PlayState, type PlayerInput, type Stone, type Vec } from '../../src';
 import { adjustRoutesTick, plasterBall, plasterOn } from '../../src/sim/next/mn_adjust';
 import { disk, fullConfig } from '../helpers';
 
@@ -150,10 +150,12 @@ describe('the scramble drill', () => {
     }
   }
 
-  it('ends two men in two spots, midfield', () => {
+  // On the engine as games are played, every feature on, and enough snaps that the share is not one snap's (J, 2026-12-28):
+  // 2.3% of 1,982 pairs over 360 of them (240 here).
+  it('ends two men in two spots, midfield', { timeout: 120_000 }, () => {
     let pairs = 0, tight = 0;
-    for (let i = 0; i < 12; i++) {
-      const cfg = fullConfig({ ...ON, qb: { policy: 'player' } });
+    for (let i = 0; i < 240; i++) {
+      const cfg = fullConfig({ ...NEXT_ALL_ON, qb: { policy: 'player' } });
       let s = createPlay(cfg, { ...setupOf(i), yardsToGoal: 55 });
       for (const { input } of inputsFor(PLAYS[i % 6]!)) s = step(s, [input], cfg);
       while (s.phase === 'live' && !s.yac && !(s.scrambleDrill && s.timeMs >= s.scrambleDrill.sinceMs + 1000)) s = step(s, roll(i % 2 ? 1 : -1)(s), cfg);

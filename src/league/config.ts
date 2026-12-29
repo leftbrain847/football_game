@@ -239,6 +239,8 @@ export interface LeagueSimConfig {
    * runs its offseason under the setting it was played with.
    */
   oneWorth?: UsageConfig['oneWorth'];
+  /** Overrides on `DEFAULT_USAGE_CONFIG.traits`: how much the teams practice a league's house rules (./trait_practice.ts). */
+  traits?: Partial<UsageConfig['traits']>;
   /**
    * Adjusted overall's measurement (src/league/adjusted): given, every offseason measures the league with these
    * settings. Absent: a league is measured each offseason only once its commissioner has measured it (`measured` in

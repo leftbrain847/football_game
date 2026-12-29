@@ -140,7 +140,12 @@ function tickOnce(state: PlayState, inputs: PlayerInput[], config: ResolvedConfi
   if (s.phase === 'live' && config.next.du.ai.enabled) s = duAiTick(s, config);
   if (s.phase === 'live') s = s.loose ? looseTick(s, config) : s.yac ? yacTick(s, config) : duAiCatchTick(s, duCatchTick(s, arriveBall(s, config), config), config);
   const move = s.moves?.active ?? null;
-  if (s.phase === 'live') s = moveTick(s, config);
+  if (s.phase === 'live') {
+    const before = s.disks;
+    s = moveTick(s, config);
+    // A juke's hop comes after the bodies were kept apart: he can land in a man, so they are again (`moves.contact`).
+    if (config.moves.contact.enabled && move?.kind === 'juke' && s.phase === 'live' && s.disks !== before) s = separate(s, config);
+  }
   // Next gameplay: the carrier's stumbles (`sim/next/bc_stumble.ts`).
   if (config.next.bc.enabled || s.stumble) s = stumbleTick(s, move, config);
   if (config.next.bc.enabled) s = rhythmTick(s, config);

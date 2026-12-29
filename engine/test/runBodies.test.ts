@@ -14,8 +14,8 @@ const man = (id: string, role: Stone['role'], body?: Body, ratings: Partial<Rati
   ({ id, side: id.startsWith('d') ? 'defense' : 'offense', role, pos: { x: 0, y: 0 }, vel: { x: 0, y: 0 }, ratings, ...(body ? { body } : {}) }) as Stone;
 
 describe('the run game by real bodies (run.bodies)', () => {
-  it('ships off', () => {
-    expect(DEFAULT_GAME_CONFIG.run.bodies.enabled).toBe(false);
+  it('ships on (2026-12-28)', () => {
+    expect(DEFAULT_GAME_CONFIG.run.bodies.enabled).toBe(true);
   });
 
   it('a back has a skill player\'s legs: his top speed is read from the corner\'s, by his own speed rating; nobody else moves', () => {

@@ -28,7 +28,7 @@ import { fullConfig, SETUP } from './helpers';
 const cfg = fullConfig();
 const NONE: PlayFacts = {
   lateral: false, lateralCaught: false, droppedLateral: false, forwardPass: false, backwardPass: false, caughtBy: [], catchBehindLine: false,
-  run: false, scramble: false, sack: false, brokenTackle: false, moves: [], incomplete: false, throwaway: false, fumble: false, fumbleLost: false,
+  run: false, scramble: false, sack: false, brokenTackle: false, moves: [], movesBeat: [], incomplete: false, throwaway: false, fumble: false, fumbleLost: false,
   interception: false, touchdown: false, outOfBounds: false, gained: 3, carrier: 'WR', tackler: 'LB',
 };
 const DRIVE: DriveState = { offense: 0, down: 2, distance: 7, yardsToGoal: 60, spotX: 26.65, plays: 1 };
@@ -47,6 +47,8 @@ const CASES: Record<string, Case> = {
   sack: { c: { id: 'sack' }, yes: [{ sack: true }], no: [{}] },
   brokenTackle: { c: { id: 'brokenTackle' }, yes: [{ brokenTackle: true }], no: [{}] },
   move: { c: { id: 'move', n: 4 }, yes: [{ moves: ['juke', 'truck'] }], no: [{ moves: ['juke'] }] },
+  // The truck itself has to beat its man: one held, with a tackle broken some other way, is not it.
+  moveBeat: { c: { id: 'moveBeat', n: 4 }, yes: [{ moves: ['truck'], movesBeat: ['truck'], brokenTackle: true }], no: [{ moves: ['truck', 'juke'], movesBeat: ['juke'], brokenTackle: true }] },
   groundBall: { c: { id: 'groundBall' }, yes: [{ droppedLateral: true }], no: [{ lateral: true, lateralCaught: true }] },
   incomplete: { c: { id: 'incomplete' }, yes: [{ incomplete: true }], no: [{ caughtBy: ['WR'] }] },
   droppedLateral: { c: { id: 'droppedLateral' }, yes: [{ droppedLateral: true }], no: [{ lateral: true }] },

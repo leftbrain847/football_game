@@ -43,7 +43,7 @@ export const NO_PLAY: PlaySoFar = { sent: [], broke: false, scramble: false, for
  * The play so far with these events added (the same reading as rules/custom.ts `playFacts`). `state`: the play after
  * the tick that emitted them (the ball still in the air on the tick of a throw).
  */
-export function soFarWith(soFar: PlaySoFar, events: readonly SimEvent[], state: PlayState): PlaySoFar {
+export function soFarWith(soFar: PlaySoFar, events: readonly SimEvent[], state: PlayState, keepBeat = false): PlaySoFar {
   let f = soFar;
   const set = (x: Partial<PlaySoFar>): void => { f = { ...f, ...x }; };
   for (const e of events) {
@@ -64,7 +64,10 @@ export function soFarWith(soFar: PlaySoFar, events: readonly SimEvent[], state: 
         break;
       case 'scramble': if (!f.scramble) set({ scramble: true }); break;
       case 'brokenTackle': if (!f.broke) set({ broke: true }); break;
-      case 'move': if (!f.sent.includes(e.move)) set({ sent: [...f.sent, e.move] }); break;
+      case 'move':
+        if (!f.sent.includes(e.move)) set({ sent: [...f.sent, e.move] });
+        if (keepBeat && e.outcome === 'beat' && !f.beat?.includes(e.move)) set({ beat: [...(f.beat ?? []), e.move] });
+        break;
       default: break;
     }
   }
@@ -75,7 +78,7 @@ export function soFarWith(soFar: PlaySoFar, events: readonly SimEvent[], state: 
 export function noteSoFar(state: PlayState, from: number, config: ResolvedConfig): PlayState {
   if (!config.moves.ai.ev.enabled || state.events.length <= from) return state;
   const before = state.soFar ?? NO_PLAY;
-  const after = soFarWith(before, state.events.slice(from), state);
+  const after = soFarWith(before, state.events.slice(from), state, (config.customRules?.list ?? []).some((r) => !r.off && r.when.some((c) => c.id === 'moveBeat')));
   return after === before ? state : { ...state, soFar: after };
 }
 
@@ -88,9 +91,9 @@ const roleOf = (c: RuleCondition, def: DiskRole): DiskRole => (c.role && (DISK_R
 /**
  * The chance one condition holds at the whistle given what happens now: `sent` (the kind he gets off on this man, or
  * null: no move, or one never sent) and `broke` (the chance a tackle is broken from here). 1 or 0 when it is settled,
- * `null` when it is still open.
+ * `null` when it is still open. `beats`: the move he sends beats this man.
  */
-export function conditionChance(c: RuleCondition, state: PlayState, carrier: Stone, sent: AiMoveKind | null, broke: number, soFar: PlaySoFar, config?: ResolvedConfig): number | null {
+export function conditionChance(c: RuleCondition, state: PlayState, carrier: Stone, sent: AiMoveKind | null, broke: number, soFar: PlaySoFar, config?: ResolvedConfig, beats = false): number | null {
   const sit = state.situation;
   const yes = (b: boolean): number => (b ? 1 : 0);
   // A lateral that hasn't happened: open where engine carriers may toss one, else it won't.
@@ -99,6 +102,10 @@ export function conditionChance(c: RuleCondition, state: PlayState, carrier: Sto
     case 'move': {
       const kind = RULE_MOVES[Math.max(0, Math.min(RULE_MOVES.length - 1, Math.round(numOf(c))))]!;
       return yes(sent === kind || soFar.sent.includes(kind as MoveKind));
+    }
+    case 'moveBeat': {
+      const kind = RULE_MOVES[Math.max(0, Math.min(RULE_MOVES.length - 1, Math.round(numOf(c))))]!;
+      return yes((beats && sent === kind) || !!soFar.beat?.includes(kind as MoveKind));
     }
     case 'brokenTackle': return soFar.broke ? 1 : broke;
     case 'run': return yes(state.call.type === 'run');
@@ -137,13 +144,13 @@ export function rulePointsOf(rule: CustomRule): number {
  * The points the house rules are expected to add for the offense at the whistle given what happens now
  * (`conditionChance`). First match; a rule that could still fire but hangs on an open condition stops the count.
  */
-export function rulesWorth(state: PlayState, carrier: Stone, sent: AiMoveKind | null, broke: number, soFar: PlaySoFar, config: ResolvedConfig): number {
+export function rulesWorth(state: PlayState, carrier: Stone, sent: AiMoveKind | null, broke: number, soFar: PlaySoFar, config: ResolvedConfig, beats = false): number {
   let left = 1, pay = 0;
   for (const rule of config.customRules?.list ?? []) {
     if (rule.off || !rule.when.length || !outcomeSpec(rule.then.id)) continue;
     let p = 1, open = false;
     for (const c of rule.when) {
-      const x = conditionChance(c, state, carrier, sent, broke, soFar, config);
+      const x = conditionChance(c, state, carrier, sent, broke, soFar, config, beats);
       if (x === null) open = true;
       else p *= x;
       if (p === 0) break;
@@ -175,7 +182,7 @@ export function rulePay(state: PlayState, carrier: Stone, odds: Readonly<Record<
   const out = { none } as Record<MoveOption, number>;
   for (const k of AI_MOVE_KINDS) {
     const o = odds[k];
-    out[k] = o.beat * rulesWorth(state, carrier, k, 1, soFar, config) + o.held * rulesWorth(state, carrier, k, E.brokeHeld, soFar, config) + o.unsent * none;
+    out[k] = o.beat * rulesWorth(state, carrier, k, 1, soFar, config, true) + o.held * rulesWorth(state, carrier, k, E.brokeHeld, soFar, config) + o.unsent * none;
   }
   return out;
 }

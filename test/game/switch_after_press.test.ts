@@ -23,7 +23,8 @@ const store = (on: boolean): void => {
 
 it.each(WAYS)('the dive is his who pressed it, and the switch comes after: %s', async (_way, on) => {
   store(on);
-  await start({ seed: 7 });
+  // Seed 5 (7 until the fourth switch-on: there the run is over before your man is near enough to dive).
+  await start({ seed: 5 });
   const h = hooks as unknown as Hooks;
   h.theirBall();
   await wait(3000);

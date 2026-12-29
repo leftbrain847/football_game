@@ -12,7 +12,10 @@ import type { LeagueSimConfig } from '../../src/league/config';
 /** The practice games a quick-learning config plays. */
 export const QUICK_LEARN_GAMES = 1;
 
+/** The practice snaps it plays under house rules (src/league/trait_practice.ts; covered at full size by test/league/trait_practice.test.ts). */
+export const QUICK_PRACTICE = { firstSnaps: 10, snaps: 10, maxSnaps: 10 };
+
 export const quickLearn = (cfg: LeagueSimConfig): LeagueSimConfig => {
   const one = cfg.game.oneEp ?? DEFAULT_ONE_EP;
-  return { ...cfg, game: { ...cfg.game, oneEp: { ...one, bootstrap: { ...one.bootstrap, games: QUICK_LEARN_GAMES } } } };
+  return { ...cfg, game: { ...cfg.game, oneEp: { ...one, bootstrap: { ...one.bootstrap, games: QUICK_LEARN_GAMES } } }, traits: { ...cfg.traits, ...QUICK_PRACTICE } };
 };
