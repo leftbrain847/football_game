@@ -7,6 +7,8 @@ Read this before working in this area; update it in every PR that changes the ar
 
 - Speed (2026-12-28): `linedUp(config, setup)` says where everyone stands at tick 0 without building the play; `resolver(config, ...first)` lays shared layers once. Whatever moves men in `createPlay` must be in `linedUp` too (`test/lined_up.test.ts`).
 
+- Speed (2026-12-29): in the coverage policy, underneath matching and the deep carries are worked out for the first man who asks (`matchOf`, `carryOfHis`), not every tick, and the chase (`pursuitPlan`) is worked out first so its men are not steered twice. Profiled flat after that: no function has more than 6% of a game's time. Tried without gain (under 1%): one shape for `PlayState`, fewer object copies in `trenchTick`, typed arrays in `separate`, unrolled `det` series.
+
 ## Contract with other areas
 Depends on: nothing (keep it that way). Used by: client_shell, franchise, game_screen, league.
 Files other areas import (changing these can break them; typecheck and tests catch it in CI):

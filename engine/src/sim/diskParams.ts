@@ -40,17 +40,17 @@ function compute(config: ResolvedConfig, stone: Who): DiskParams {
 
 /** Role defaults, then the per-instance override, then the player's ratings, then his height (`body.height`, off by default). Shared and frozen: never mutate the result. */
 export function diskParams(config: ResolvedConfig, stone: Who): Readonly<DiskParams> {
-  if (stone.body && (heightMovesParams(config) || sizesOn(config))) return tall(config, stone, rated(config, stone));
+  if (stone.body && (heightMovesParams(config) || sizesOn(config))) return tall(config, stone);
   return rated(config, stone);
 }
 
-/** Height's params per body object (carried unchanged tick to tick), keyed by the params they came from. */
-const heightMemo = new WeakMap<Body, { base: Readonly<DiskParams>; config: ResolvedConfig; out: Readonly<DiskParams> }>();
-function tall(config: ResolvedConfig, stone: Who, base: Readonly<DiskParams>): Readonly<DiskParams> {
+/** The last answer per body object (carried unchanged tick to tick): for these ratings and this player, under this config. */
+const heightMemo = new WeakMap<Body, { config: ResolvedConfig; ratings: Who['ratings']; id: string; role: Stone['role']; side: Stone['side'] | undefined; out: Readonly<DiskParams> }>();
+function tall(config: ResolvedConfig, stone: Who): Readonly<DiskParams> {
   const hit = heightMemo.get(stone.body!);
-  if (hit && hit.base === base && hit.config === config) return hit.out;
-  const out = sizedParams(withHeight(base, stone, config), stone, config);
-  heightMemo.set(stone.body!, { base, config, out });
+  if (hit && hit.config === config && hit.ratings === stone.ratings && hit.id === stone.id && hit.role === stone.role && hit.side === stone.side) return hit.out;
+  const out = sizedParams(withHeight(rated(config, stone), stone, config), stone, config);
+  heightMemo.set(stone.body!, { config, ratings: stone.ratings, id: stone.id, role: stone.role, side: stone.side, out });
   return out;
 }
 
