@@ -18,7 +18,7 @@ const env = process.env, CFG = { ...SMALL, game: { ...SMALL.game, engine: { cloc
 const DIALS = JSON.parse(env.DIALS ?? '{"traction":0.4}') as PhysicsValues, SEEDS = (env.SEEDS ?? '1,2,3,4,5,6').split(',').map(Number), SEASONS = Number(env.SEASONS ?? 2);
 
 describe.runIf(!!env.LONG)('what teams learn from a physics change', () => {
-  it.each(SEEDS)('league %i', { timeout: 3_600_000 }, (seed) => {
+  for (const seed of SEEDS) it(`league ${seed}`, { timeout: 3_600_000 }, () => {
     const w = setRules(newWorld(smallFranchise(seed), { adaptive: true }), physicsLayer(DIALS)), ruled = ruledOf(w, CFG), plain = ruledOf({ rules: standardPhysics(w.rules) }, CFG).game.engine;
     let before: TraitState | undefined;
     for (let season = 1; season <= SEASONS; season++) {
