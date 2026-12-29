@@ -1,7 +1,7 @@
 # EB: a tired player's energy bar
 
 - 22:50 PT | armed; item 1 started on `eb-energy_bar`.
-- 23:20 PT | items 1 to 3 done: bars in played, watched and replayed snaps; looked at upright (390x844) and sideways; PR held for J's look. Two private pages to try, on his account: https://claude.ai/artifact/KpKYNj4t2RhbaL4t293h41 (men tire faster than real, so bars show within a few plays) and https://claude.ai/artifact/QCfTWKAEjFyMUbbzU3RMmE (the real rate).
+- 23:20 PT | items 1 to 3 done: bars in played, watched and replayed snaps; looked at upright (390x844) and sideways; PR #558 held for J's look. Two private pages to try, on his account: https://claude.ai/artifact/KpKYNj4t2RhbaL4t293h41 (men tire faster than real, so bars show within a few plays) and https://claude.ai/artifact/QCfTWKAEjFyMUbbzU3RMmE (the real rate).
 
 ## Questions for J
 
