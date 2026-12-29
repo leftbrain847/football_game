@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 import type { FranchiseState } from '../../src/franchise';
 import { emptyTape, handleSim, newSimWorker, type SimRequest } from '../../src/league';
 import { contextPatch, openPool, poolSize } from '../../src/client/league/pool';
-import { simSeasons, type SimOptions } from '../../src/client/league/sim';
+import { simSeasons, type SimOptions, type SimProgress } from '../../src/client/league/sim';
+import { DEFAULT_ONE_EP } from '../../src/league/adapt/ep_table';
+import { bootToPlay, seasonBooting } from '../../src/league/ep_bootstrap';
+import { leagueOf } from '../../src/league/saved';
 import { mine, standIn, TINY } from './sim_fixtures';
 
 const run = async (o: SimOptions, seasons = 1): Promise<{ saved: FranchiseState[]; result: Awaited<ReturnType<typeof simSeasons>['done']> }> => {
@@ -10,6 +13,61 @@ const run = async (o: SimOptions, seasons = 1): Promise<{ saved: FranchiseState[
   const r = simSeasons(mine(), seasons, () => {}, async (f) => { saved.push(f); }, { config: TINY, ...o });
   return { saved, result: await r.done };
 };
+
+/** TINY with a few practice games to learn from, so there is something to deal out and an order to fold. */
+const PRACTICE = 5;
+const LEARN = { ...TINY, game: { ...TINY.game, oneEp: { ...(TINY.game.oneEp ?? DEFAULT_ONE_EP), bootstrap: { games: PRACTICE, untilSnaps: 500 } } } };
+const STEPS = Array.from({ length: PRACTICE + 1 }, (_, done) => ({ done, games: PRACTICE }));
+
+/** The league sim up to its learned start (stopped there): what it saved, what it said, how it ended. */
+const learnOnly = async (o: SimOptions) => {
+  const steps: SimProgress['learning'][] = [], saved: FranchiseState[] = [];
+  const r = simSeasons(mine(), 1, (p) => { steps.push(p.learning); }, async () => {}, { config: LEARN, onLearned: async (f) => { saved.push(f); r.stop(); }, ...o });
+  return { steps, saved, result: await r.done };
+};
+
+describe('the practice games in workers', () => {
+  it('the same saved file as the main thread, bit for bit, the games dealt to the workers', async () => {
+    const log: SimRequest['type'][] = [];
+    const main = await learnOnly({ workers: 0 });
+    const pooled = await learnOnly({ workers: 3, pool: (n) => openPool(n, standIn(log)) });
+    expect(main.saved).toHaveLength(1);
+    expect(Object.keys(leagueOf(main.saved[0]!)!.ep!.boot).length).toBeGreaterThan(0);
+    expect(JSON.stringify(pooled.saved)).toBe(JSON.stringify(main.saved));
+    expect(log.filter((t) => t === 'bootstrap').length).toBe(PRACTICE);
+    expect(log.filter((t) => t === 'context').length).toBe(3);
+    expect(main.steps).toEqual(STEPS);
+    expect(pooled.steps).toEqual(STEPS);
+  }, 300_000);
+
+  it('a worker that fails mid-learning: the games start over on the main thread, same file', async () => {
+    const main = await learnOnly({ workers: 0 });
+    const log: SimRequest['type'][] = [];
+    const broken = await learnOnly({ workers: 2, pool: (n) => openPool(n, standIn(log, 3, 'bootstrap')) });
+    expect(JSON.stringify(broken.saved)).toBe(JSON.stringify(main.saved));
+    // Two games came back before the third failed; all five were then played here, none sent again.
+    expect(broken.steps).toEqual([...STEPS.slice(0, 3), ...STEPS]);
+    expect(log.filter((t) => t === 'bootstrap').length).toBeLessThanOrEqual(PRACTICE);
+  }, 300_000);
+
+  it('stop mid-learning: the run ends at once, nothing half-learned is kept', async () => {
+    const saved: FranchiseState[] = [], steps: number[] = [];
+    const r = simSeasons(mine(), 1, (p) => { steps.push(p.learning!.done); if (p.learning!.done === 1) r.stop(); }, async (f) => { saved.push(f); }, { config: LEARN, workers: 2, pool: (n) => openPool(n, standIn([])), onLearned: async (f) => { saved.push(f); }, onWeek: async (f) => { saved.push(f); } });
+    expect(await r.done).toEqual({ seasons: 0, stopped: true });
+    expect(saved).toEqual([]);
+    expect(steps).toEqual([0, 1]);
+  }, 300_000);
+
+  it('games the host played stand for the sim: none played again, and then in hand', () => {
+    const from = mine(), played = {};
+    expect(bootToPlay(from, null, LEARN.game)).toEqual({ seed: expect.any(Number), games: PRACTICE });
+    // Handed over, it takes them as they are: no game of its own (no step yielded).
+    const run = seasonBooting(from, null, LEARN.game, undefined, played).next();
+    expect(run.done).toBe(true);
+    expect((run.value as { boot: unknown }).boot).toBe(played);
+    expect(bootToPlay(from, null, LEARN.game)).toBeNull();
+  });
+});
 
 describe('league sim workers', () => {
   it('pool size: cores less one for the page, 1 to 4', () => {
@@ -27,6 +85,7 @@ describe('league sim workers', () => {
     expect(contexts % 3).toBe(0);
     expect(contexts).toBeGreaterThanOrEqual(3);
     expect(log).toContain('offseason');
+    expect(log).toContain('bootstrap');
     // After the year's first context only the week's film and records go out; the staffs' practice is split among the workers.
     expect(log.filter((t) => t === 'contextPatch').length).toBeGreaterThan(0);
     expect(log.filter((t) => t === 'practice').length).toBe(3);

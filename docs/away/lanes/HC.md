@@ -11,6 +11,7 @@ Design, Rules, Change the rules, House rules, A running move, A hurdle, Only if 
 - 23:04 played at 390 x 844 in Chrome, awkward spots fixed, private page made.
 - 23:10 draft PR #557 (held: J picks). A word check stopped two ideas that used the "inside the opponent 20" condition; they ask "With goal to go" now, and the check is untouched.
 - 23:22 measured what fewer practice snaps cost, below, and put it on the screen.
+- 00:50 merged main in (both notes in the league area kept); nothing else in the lane changed.
 
 ## What fewer practice snaps cost (measured)
 18 practices at each size: six 8-team leagues, each with a rule paying 3 points for a hurdle, a truck or a juke that caused a broken tackle. Counted: practices in which the teams found the trait it rewards in a running back.

@@ -25,6 +25,13 @@ const game = (on: boolean | null, more: DeepPartial<GameConfig> = {}, quarterSec
 const layersOf = (wh: Warehouse, i: number): DeepPartial<GameConfig>[] => { const k = wh.plays[i]![COL.layer]!; return k >= 0 ? JSON.parse(wh.layers[k]!) as DeepPartial<GameConfig>[] : []; };
 const snaps = (wh: Warehouse): number[] => wh.plays.map((_, i) => i).filter((i) => !isKickRow(wh.plays[i]!));
 
+/** A logged game of A at B, played once per seed and config: tests that read the same game share it, and only read it. */
+const loggedOnce = new Map<string, ReturnType<typeof playGame>>();
+const logged = (config: GameSimConfig, seed = 7): ReturnType<typeof playGame> => {
+  const key = JSON.stringify([seed, config]);
+  return loggedOnce.get(key) ?? loggedOnce.set(key, playGame(f, A, B, seed, { config, log: true })).get(key)!;
+};
+
 describe('a league game has a sky', () => {
   it('one a game, from its seed: the same every time, the one the game screen draws, and not the same every game', () => {
     const cfg = game(true), W = deepMerge(DEFAULT_GAME_CONFIG, cfg.engine).next.wx.weather, seen = new Set<string>();
@@ -40,7 +47,7 @@ describe('a league game has a sky', () => {
 
   it('on (as shipped): the game with no switch at all is the one with it on; off: no sky', () => {
     expect(DEFAULT_CONDITIONS_CONFIG.enabled).toBe(true);
-    const none = playGame(f, A, B, 7, { config: game(null), log: true }), on = playGame(f, A, B, 7, { config: game(true), log: true }), off = playGame(f, A, B, 7, { config: game(false), log: true });
+    const none = playGame(f, A, B, 7, { config: game(null), log: true }), on = playGame(f, A, B, 7, { config: game(true), log: true }), off = logged(game(false));
     expect(JSON.stringify(on)).toBe(JSON.stringify(none));
     expect(none.sky).toEqual(startGame(f, A, B, 7, { config: game(true) }).view().sky);
     expect(startGame(f, A, B, 7, { config: game(false) }).view().sky).toBeNull();
@@ -53,7 +60,7 @@ describe('a league game has a sky', () => {
   it('the weather is on every snap (tries too), on the game\'s log and tape, and every row plays again bit for bit', () => {
     // A downpour (full strength), so the rain's mark is on more than a snap or two.
     const pour = deepMerge(only('rain'), { next: { wx: { weather: { minStrength: 1 } } } }) as DeepPartial<GameConfig>;
-    const r = playGame(f, A, B, 7, { config: game(true, pour), log: true }), wh = r.log!;
+    const r = logged(game(true, pour)), wh = r.log!;
     expect(r.sky!.sky).toBe('rain');
     expect(wh.games[0]!.sky).toEqual(r.sky);
     expect(snaps(wh).length).toBeGreaterThan(40);
@@ -89,7 +96,7 @@ describe('kicks are kicked under the sky', () => {
   it('every field goal, extra point and punt carries the wind in its kicker\'s frame, a field goal is as likely as that wind makes it, and each plays again', () => {
     let fg = 0, xp = 0, moved = 0;
     for (const seed of [7, 8, 9]) {
-      const r = playGame(f, A, B, seed, { config: game(true, gale), log: true }), wh = r.log!;
+      const r = logged(game(true, gale), seed), wh = r.log!;
       const still = resolveConfig(deepMerge(DEFAULT_GAME_CONFIG, game(true, gale).engine) as GameConfig);
       for (const kind of ['fieldGoal', 'extraPoint', 'punt']) for (const i of kickRows(wh, kind)) {
         const row = wh.plays[i]!, ls = layersOf(wh, i), under = resolveConfig(deepMerge(DEFAULT_GAME_CONFIG, game(true, gale).engine) as GameConfig, ...ls);
@@ -115,7 +122,7 @@ describe('kicks are kicked under the sky', () => {
 
   it('a clear sky, and the switch off, leave kicks as they were: no layer on any kick row', () => {
     for (const c of [game(true, only('clear')), game(false)]) {
-      const wh = playGame(f, A, B, 7, { config: c, log: true }).log!;
+      const wh = logged(c).log!;
       for (let i = 0; i < wh.plays.length; i++) if (isKickRow(wh.plays[i]!)) expect(wh.plays[i]![COL.layer]).toBe(-1);
     }
   });
@@ -193,7 +200,7 @@ describe('kicks are kicked under the sky', () => {
 
   it('a rain snap and a kick play again as they were played after the weather\'s numbers are tuned: the row carries its own', () => {
     const pour = deepMerge(only('rain'), { next: { wx: { weather: { minStrength: 1 } } } }) as DeepPartial<GameConfig>;
-    const wh = playGame(f, A, B, 7, { config: game(true, pour), log: true }).log!;
+    const wh = logged(game(true, pour)).log!;
     // The same log read by a later build: every number of rain is different by default (and the wind on a kick).
     const tuned: DeepPartial<GameConfig> = { next: { wx: { weather: { effects: { rain: { accel: 0.4, turn: 0.4, speed: 0.2, hands: 0.5, fumble: 5, spiral: 0.5, windYdsPerS: 9 } }, wind: { pushShare: 0.4, gustShare: 0.1, kick: { carryPerYdS: 2, missPerYdS: 0.3 } } } } } };
     const later: Warehouse = { ...wh, games: wh.games.map((g) => ({ ...g, engine: [...g.engine, tuned] })) };
@@ -210,7 +217,7 @@ describe('kicks are kicked under the sky', () => {
   });
 
   it('a kickoff has no wind in the engine yet: its row carries no layer', () => {
-    const wh = playGame(f, A, B, 7, { config: game(true, gale), log: true }).log!;
+    const wh = logged(game(true, gale)).log!;
     for (const i of kickRows(wh, 'kickoff')) expect(wh.plays[i]![COL.layer]).toBe(-1);
   });
 });

@@ -1,6 +1,6 @@
 /**
  * Sim seasons without freezing the page. With workers (pool.ts) each week's games play in parallel off the main
- * thread and the offseason runs in a worker too; the page only folds results in (src/league/runner.ts). Without them
+ * thread, as do the practice games a first season under a rulebook starts with, and the offseason runs in a worker too; the page only folds results in (src/league/runner.ts). Without them
  * (or if one fails) the year carries on here in steps, one game per step, giving the page the thread back between
  * steps. Either way the same world comes out. Each finished season goes to `onSeason` (the hub saves it) before the
  * next starts; with `onWeek`, the year in progress is saved after every week too (a checkpoint, src/league/store/
@@ -185,7 +185,16 @@ export function simSeasons(state: FranchiseState, seasons: number, onProgress: (
         // a time, and the file is saved with it before the year is built (so no later open runs them again).
         {
           const from = cur, at = n;
-          const learned = await learnRules(from, cfg, (l) => onProgress({ season: at + 1, seasons, year: from.clock.year, stage: 'season', week: 0, weeks: cfg.calendar.regularSeasonWeeks, share: at / seasons, secondsLeft: null, learning: l }), () => stopped);
+          const learn = (): Promise<FranchiseState> => learnRules(from, cfg, (l) => onProgress({ season: at + 1, seasons, year: from.clock.year, stage: 'season', week: 0, weeks: cfg.calendar.regularSeasonWeeks, share: at / seasons, secondsLeft: null, learning: l }), () => stopped, pool);
+          let learned: FranchiseState;
+          try { learned = await learn(); } catch (e) {
+            if (stopped) return { seasons: finished, stopped: true };
+            if (!pool) throw e;
+            // A worker failed: the practice games start over here, and the rest of the run stays here.
+            console.warn('League sim workers failed; carrying on on the main thread.', e);
+            pool.close(); pool = null;
+            learned = await learn();
+          }
           if (stopped) return { seasons: finished, stopped: true };
           if (learned !== from) { cur = learned; if (o.onLearned) await o.onLearned(cur); }
         }
