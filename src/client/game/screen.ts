@@ -289,6 +289,7 @@ import { qbBodyCue, qbBodyNote } from '../../game/next/qb_cue';
 import { biteLayer, leagueCheck, leagueKickNow, smartLeaguePlay, theirCheckOf, theirKicks, theirPlayOf } from '../../game/next/ao_calls';
 import { DEFAULT_PLACEMENT_DRAG, placementOffset, placementSpot, placementWords, PLACEMENT_HINT } from '../../game/next/placement_drag';
 import { StaminaTrack, windedWord } from '../../game/next/wx_stamina';
+import { EnergyMeter } from '../../game/next/energy_bar';
 import { drawHas } from '../../game/next/drawing';
 import { DEFAULT_PUMP_CONTROL as PUMP, pumpAim, pumpShown } from '../../game/next/qb_pump';
 import { UndrawnEvents } from '../../game/undrawn_events';
@@ -1364,6 +1365,8 @@ export function runGame(
   const lightBoard = (): boolean => (boardMemo?.look === fieldLook ? boardMemo : (boardMemo = { look: fieldLook, light: luminance(drawnLook().venue.background) > 0.4 })).light;
   // Stamina (lane WX, src/game/next/wx_stamina.ts): games only, never a shared level, the tutorial or reps.
   const stamina = new StaminaTrack(() => !shared && !opts.tutorial && !opts.rep && !opts.drill && nextHas(nextGame, 'wx'));
+  // The bar over a tired man (src/game/next/energy_bar.ts), read off the snap's own config: your snaps, theirs, watched ones.
+  const energy = new EnergyMeter();
   // The weather in a line over the picker until this drive's first hike under it (the wind turns round with the ball).
   let skySaid = '';
   const skyKey = (): string => `${game.seed}:${game.series.drive.offense}:${game.drives[game.series.drive.offense]}:${skyNow().sky}`;
@@ -2440,6 +2443,7 @@ export function runGame(
       np = watching ? up() : adMemory.lineUp(up(), (n) => n, base, up, adBoard());
     }
     stamina.begin();
+    energy.begin(np.config);
     paceNow = 'free';
     sentPace = 1;
     // A new game (first snap) starts a new log (reps keep none).
@@ -4130,6 +4134,7 @@ export function runGame(
     pending = [];
     tape.push(...curr.events);
     stamina.tick(prev, curr, cfg());
+    energy.tick(prev, curr, cfg());
     const pump = yours() && !watching ? curr.events.find((e) => e.type === 'pumpFake') : undefined;
     if (pump?.type === 'pumpFake') callout(pump.bit.length ? PUMP.words.bit : PUMP.words.cold);
     if (drillSession && curr.events.length > 0) drillScore(curr.events);
@@ -4499,6 +4504,7 @@ export function runGame(
       venue.camera.lookAt(on.x, 0.8 * field.heightOf(camOn.id), on.z);
     }
     feel.moveCamera(venue.camera, shot.look, np.offense);
+    field.drawEnergy(venue.camera, energy.shown, w, h);
     venue.focusShadows(field.spread());
     if (venueReady) venue.render(dtS);
     // The dial while you carry the ball; the pull while you aim.
