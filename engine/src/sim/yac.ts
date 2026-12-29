@@ -23,7 +23,6 @@ import { downfieldBlock, leverageOn } from './next/ru_second_level';
 import { armScale, sizedFall, sizedTackle } from './next/bz_size';
 import * as det from '../math/det';
 import { startLoose } from './next/bl_loose';
-import { timeUp } from './timeUp';
 import { DECISIONS, type Tendencies } from '../config/learning';
 import { furthest, gripOrDown, gripSpeed, gripTick, released } from './next/tk_grip';
 import { hitChanceFactor, hitLeanedOdds, hitPower, styleAtContact } from './next/tk_hit';
@@ -401,13 +400,13 @@ export function yacTick(state: PlayState, config: ResolvedConfig): PlayState {
     events.push({ type: 'block', blockerId: b.id, defenderId: target.id, timeMs: now });
   }
 
-  // Forward progress: the whistle blows after `maxMs` in all, `stallMs` without gaining ground, or when the play's own time is up.
+  // Forward progress: the whistle blows after `maxMs` in all, or `stallMs` without gaining ground.
   const gained = carrier.pos.y > yac.bestY;
   const slowYac = slowed === yac.armSlow ? yac : { ...yac, armSlow: slowed! };
   const carry = gained ? { ...slowYac, bestY: carrier.pos.y, bestMs: now } : slowYac;
   const next = { ...state, disks, rng, events, yac: carry, ...(starRan ? { starRan } : {}), ...(decisions ? { decisions } : {}), ...(tkStyles ? { tkStyles } : {}) };
   const stalled = y.stallMs > 0 && now - carry.bestMs >= y.stallMs;
-  return now - yac.catchMs >= y.maxMs || stalled || timeUp(next, config) ? down(next, carrier, 'whistle', config) : next;
+  return now - yac.catchMs >= y.maxMs || stalled ? down(next, carrier, 'whistle', config) : next;
 }
 
 /**

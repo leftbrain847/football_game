@@ -1,6 +1,6 @@
 /** A play that runs out of time ends, whatever is going on (`sim/timeUp.ts`): a pass can hang for minutes under some physics. */
 import { describe, expect, it } from 'vitest';
-import { createPlay, runPlay, step, type PlayState, type ResolvedConfig, type SimEvent } from '../src';
+import { createPlay, deepMerge, DEFAULT_GAME_CONFIG, NEXT_ALL_ON, resolveConfig, runPlay, step, type PlayState, type ResolvedConfig, type SimEvent } from '../src';
 import { playCapMs } from '../src/sim/timeUp';
 import { SETUP, fullConfig } from './helpers';
 
@@ -64,7 +64,33 @@ describe('a play that runs out of time', () => {
     const end = step(tossed!, [], cfg);
     expect(end.result).toMatchObject({ reason: 'lateralDropped', winnerId: null });
   });
-  it('a headless play always ends, under any arm and any gravity', () => {
+  it('whatever the last tick is doing: no tick of a play, had its time been up then, leaves it going', () => {
+    // Every feature on, every tackle a fumble: catches, tips, fumbles, moves and handoffs each land on a last tick somewhere.
+    const doing = new Set<string>(), left: string[] = [];
+    for (const over of [{}, { yac: { fumbles: { chancePerTackle: 1 } } }]) {
+      const cfg = resolveConfig(deepMerge(DEFAULT_GAME_CONFIG, NEXT_ALL_ON, over as never));
+      for (let seed = 1; seed <= 60; seed++) for (const playId of ['curlFlat', 'insideZone']) {
+        let s = step(createPlay(cfg, { ...SETUP, seed, yardsToGoal: 60 }), [{ type: 'callPlay', playId }, { type: 'snap' }], cfg);
+        while (s.phase === 'live') {
+          const end = step({ ...s, snapTimeMs: s.timeMs + cfg.sim.tickMs - playCapMs(cfg) }, [], cfg);
+          s = step(s, [], cfg);
+          for (const e of s.events) doing.add(e.type);
+          if (end.phase !== 'resolved' || !end.result) left.push(`${playId} ${seed} at ${s.timeMs}`);
+        }
+      }
+    }
+    expect(left).toEqual([]);
+    for (const e of ['throw', 'catch', 'looseBall']) expect([...doing]).toContain(e);
+  }, 120_000);
+  it('a headless play whose catch falls on the last tick ends too', () => {
+    // Found by the review: the cap put on a real catch of a slow pass.
+    const cfg = fullConfig({ qb: { ballSpeed: 2 }, yac: { maxMs: 9250 } });
+    for (const seed of [1698, 2807, 3580]) {
+      const r = runPlay({ config: cfg, setup: { ...SETUP, seed, yardsToGoal: 60 }, inputs: [{ tick: 0, input: { type: 'callPlay', playId: 'curlFlat' } }, { tick: 1, input: { type: 'snap' } }], log: false });
+      expect(r.state.result, String(seed)).not.toBeNull();
+    }
+  });
+  it('a headless play always ends, at the slowest arms and the least gravity', () => {
     for (const over of [{ qb: { ballSpeed: 0.2 } }, { qb: { ballSpeed: 2 } }, { qb: { ballSpeed: 5 } }, { qb: { flight: { gravityYdsPerS2: 0.01 } } }] as never[]) {
       const cfg = fullConfig(over);
       for (let seed = 1; seed <= 25; seed++) for (const playId of ['curlFlat', 'insideZone']) {

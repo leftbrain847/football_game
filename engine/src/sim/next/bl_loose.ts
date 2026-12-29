@@ -16,7 +16,6 @@ import { ratingDelta } from '../ratings';
 import { compareIds, type LooseBall, type LooseRecovery, type PlayState, type Stone } from '../state';
 import type { SteerCommand } from '../steering';
 import { weatherDid } from './wx_weather';
-import { timeUp } from '../timeUp';
 
 const RAD = Math.PI / 180;
 
@@ -166,7 +165,16 @@ export function pressCounts(state: PlayState, lastMs: number | undefined, config
   return lastMs === undefined || lastMs < l.sinceMs || state.timeMs - lastMs >= R.againMs;
 }
 
-/** One tick of a loose ball: out of bounds, tries for it (nearest first), the next hop, or the whistle at `maxMs` (or when the play's time is up). */
+/** The play's time is up with the ball loose (`sim/timeUp.ts`): the nearest man of the side it leans to falls on it, as at `maxMs`; with nobody up, it is dead where it is. */
+export function looseTimeUp(state: PlayState, config: ResolvedConfig): PlayState {
+  const l = state.loose!, at = looseAt(state);
+  const men = state.disks.filter((d) => !d.dormant && !looseDown(l, d.id))
+    .map((d) => ({ d, gap: distance(d.pos, at) - sizeOf(config, d) }))
+    .sort((p, q) => p.gap - q.gap || compareIds(p.d.id, q.d.id));
+  return recovered(state, l, (men.find((m) => m.d.side === l.leans) ?? men[0])?.d ?? null, 'fall', at, config);
+}
+
+/** One tick of a loose ball: out of bounds, tries for it (nearest first), the next hop, or the whistle at `maxMs`. */
 export function looseTick(state: PlayState, config: ResolvedConfig): PlayState {
   const l = state.loose, b = state.ball;
   if (!l || state.phase !== 'live' || b.status !== 'inFlight') return state;
@@ -180,7 +188,7 @@ export function looseTick(state: PlayState, config: ResolvedConfig): PlayState {
   // The man a press on offense sends: his nearest.
   const sent = l.pressMs !== undefined && now - l.pressMs <= R.pressMs ? men.find((m) => m.d.side === 'offense')?.d.id : undefined;
   const last = men.find((m) => m.d.side === l.leans) ?? men[0];
-  if ((now - l.sinceMs >= C.maxMs || timeUp(state, config)) && last) return recovered(state, l, last.d, 'fall', at, config);
+  if (now - l.sinceMs >= C.maxMs && last) return recovered(state, l, last.d, 'fall', at, config);
 
   const r = rolls(state.rng), even = evenness(config.yac.fumbles.offenseRecoveryChance);
   let tries = l.tries;
