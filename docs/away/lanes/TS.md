@@ -5,6 +5,8 @@
 - 23:23 PT | two builders done: seven files play each identical game once (this PR)
 - 23:29 PT | items 2 and 3: the four files fit their old limits; the limits go back in a PR of their own, held for J
 
+- 23:36 PT | #562 (repeats removed) and #563 (limits back, held for J) open; an independent review passed both and corrected my times, taken from too few runs
+
 ## The 20 slowest test files (item 1)
 
 CI seconds on `main` at 6855d862 and on the live page PR (#553), 12 runners. The same code differs by up to 70% between two runners. "Cause" is from reading or profiling the file; the ones marked * were judged from their test names only.
@@ -36,7 +38,7 @@ Nearly all of it is the engine playing snaps the tests really measure. So the te
 
 ## The four files with raised limits (item 2)
 
-No repeated work found in them. They ran out of time when the whole suite shared one runner; split over 12 (#552) they fit. Slowest of the two CI runs, against the old limit: box score 43 s of 60, realism 18 of 60, clock presets 26 of 60, scramble drill 5 of 30.
+No repeated work found in them. They ran out of time when the whole suite shared one runner; split over 12 (#552) they fit. Slowest of the last 11 green runs, against the old limit: box score 54 s of 60 (two games under one clock; #563 gives each its own), clock presets 40 of 60, realism 24 of 60, scramble drill 6 of 30.
 
 ## For the guide
 
