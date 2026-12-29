@@ -4,8 +4,8 @@
 - 23:15 PT built: the same nudged snap under the league's physics and the standard ones. First finds and nulls measured.
 - 23:50 PT items 1 to 4 done on `pp-physics_practice`; numbers, misses included, in `docs/decisions/physics_practice.md`.
 - 00:30 PT independent review of #568: the code passes; conflict marks I had left in a doc, a crash on passes that never land, and a missing test of saving, all fixed. #559 taken in.
-- 01:22 PT #568 merged. `src/league/trait_practice.ts` is SP's now.
-- 02:15 PT the guide's 00:50 order done: under a hurdle rule, practice trusted jumping in 5 of 12 leagues in season 1, 10 in seasons 2 and 3, 11 in season 4, 10 in season 5 (`docs/decisions/trait_practice.md`). Lane queue finished; idle wake-ups.
+- 01:09 PT #568 merged. `src/league/trait_practice.ts` is SP's now.
+- 01:38 PT the guide's 00:50 order done: under a hurdle rule, practice trusted jumping in 5 of 12 leagues in season 1, 10 in seasons 2 and 3, 11 in season 4, 10 in season 5 (`docs/decisions/trait_practice.md`). Lane queue finished; idle wake-ups.
 
 ## For the guide
 - An older bug, not from this lane: with throw speed 5 yd/s or slower, or gravity near 0.02, a league game can stop with an error because a pass is still in the air when the play runs out of time (the review saw 8 of 8 games stop at throw speed 2). The dials allow those settings. It needs its own fix in the engine: a play that runs out of time should end. (With EB since 00:50.)
