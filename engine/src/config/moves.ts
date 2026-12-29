@@ -231,6 +231,13 @@ export interface EvCell {
   held: number;
 }
 
+/**
+ * A carrier's own record in the choice by expected points: per kind, his wins beyond the odds he was given (record
+ * `moveWon`, config/learning.ts), a try, shrunk as if by `priorTries` ordinary tries, added to the odds he gives
+ * himself. His real odds never move. No record, or off: the model alone.
+ */
+export interface EvRecord { enabled: boolean; priorTries: number }
+
 /** The measured part of the expected-points model: the table and the two chances a tackle is broken anyway. */
 export interface EvMeasured { brokeAnyway: number; brokeHeld: number; value: Record<AiMoveKind, EvCell[]> }
 
@@ -326,7 +333,7 @@ export interface AiMovesConfig {
    * move and each kind forced on the same seed, each branch played to the whistle and scored in EPA
    * (docs/decisions/carrier_by_expected_points.md has the run and the numbers).
    */
-  ev: { enabled: boolean; openYds: number; behindYds: number; weightCutsLb: [number, number]; squareOn: number; brokeAnyway: number; brokeHeld: number; value: Record<AiMoveKind, EvCell[]>; contact: EvMeasured };
+  ev: { enabled: boolean; /** His own record of moves counts (`EvRecord`; docs/decisions/carrier_own_moves.md). */ record: EvRecord; openYds: number; behindYds: number; weightCutsLb: [number, number]; squareOn: number; brokeAnyway: number; brokeHeld: number; value: Record<AiMoveKind, EvCell[]>; contact: EvMeasured };
 }
 
 const NEUTRAL: Omit<MoveSpec, 'durationMs' | 'cooldownMs' | 'cost'> = {
@@ -397,6 +404,7 @@ export const DEFAULT_AI_MOVES: AiMovesConfig = {
   // measured (half the men come from 0.77 or straighter).
   ev: {
     enabled: true,
+    record: { enabled: false, priorTries: 250 },
     openYds: 10,
     behindYds: 1,
     weightCutsLb: [205, 230],

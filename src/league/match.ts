@@ -1448,9 +1448,9 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
       tapeMoves(tape, counted, onField, cfgSim.weightBinLb);
       if (tape.usage) { const thrown = counted.find((e) => e.type === 'throw'); recordSnap(tape.usage, uses, onField, tapeEpa(epa), spot ?? (thrown?.type === 'throw' ? thrown.receiverId : null)); }
       // Each AI decision made for a player this snap earns the snap's EPA in his record (a defender's, negated: `creditOf`).
-      for (const [spot, decision, option] of play.decisions ?? []) {
+      for (const [spot, decision, option, score] of play.decisions ?? []) {
         const who = onField[spot];
-        if (who) (learned ??= {})[who.id] = addTendency(learned[who.id], decision, option, 1, tapeEpa(creditOf(decision, epa)));
+        if (who) (learned ??= {})[who.id] = addTendency(learned[who.id], decision, option, 1, score ?? tapeEpa(creditOf(decision, epa)));
       }
       // The game's own film (./adapt/ingame.ts): the situation, the play run and the call it met, whoever called them.
       if (reads) film[offense].push([situationOf(d, base), playId, callKey(dcall)]);

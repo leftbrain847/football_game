@@ -97,7 +97,7 @@ The whole suite was run with the switches on, in pieces here and then whole on C
 
 **Rewritten under 3a** (the old design stated, or a new example of the same rule): `ai_moves_ev`, `ai_moves`, `player_learning` (four: carriers leaning on their own records, which the expected-points chooser does not read yet), `body` (the juke), `bz_size`, `brokenTackleOnBeat`, `st_stars`, `bc_stumble` (two), `runFits`, `runBodies`, `next_rf_fits` (two), `drill`, `tryHouseRules`, `ai_defender_moves`, `tkHit`, `presnap_camera`, `league_game_late` (two), `checks`, `moves`, `run_precision`, `tackle_gap` (two), `lineup11`, `person`, `move_ev_overrides`.
 
-**What carriers lose at the switch-on:** the chooser by expected points does not read a carrier's own record of moves yet, so a back whose trucks have worked no longer trucks more for it. It is on J's list ("carrier evidence by individual").
+**What carriers lose at the switch-on:** the chooser by expected points does not read a carrier's own record of moves yet, so a back whose trucks have worked no longer trucks more for it. It is on J's list ("carrier evidence by individual"). Built 2026-12-29: [his own moves](carrier_own_moves.md).
 
 **Two lessons that broke:** the practice drill "Keep your feet" needs a man dead ahead to clip you, which contact no longer allows, so nobody could have passed it; and in the tutorial's run lesson, where every move is meant to work, a juke pressed late failed. Both state the plain moves for themselves now (`src/game/next_drills.ts`, `tutorial.ts`).
 

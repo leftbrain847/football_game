@@ -76,6 +76,13 @@ export const DECISIONS = {
    * the `pick`, or `swat` it down (the person's own jumps, `next.du.jump`). One a throw. Defensive.
    */
   ballPlay: ['play', 'pick', 'swat'],
+  /**
+   * How an engine-run carrier's moves have gone against what was expected of them (`moves.ai.ev.record`): per kind,
+   * how often he sent it, and his wins beyond the odds he was given (1 for a man beaten, 0 for one who held him, less
+   * the chance). Not the play's EPA, which would credit a truck for the open field it was used in. Its records carry
+   * their own score (`DecisionRecord`).
+   */
+  moveWon: ['juke', 'spin', 'stiffArm', 'truck', 'hurdle'],
 } as const satisfies Record<string, readonly string[]>;
 export type DecisionId = keyof typeof DECISIONS;
 export const DECISION_IDS = Object.keys(DECISIONS) as DecisionId[];
@@ -93,8 +100,8 @@ export const creditOf = (decision: DecisionId, epa: number): number => (DEFENSE_
  */
 export type Tendencies = Partial<Record<DecisionId, readonly number[]>>;
 
-/** One decision as the engine made it: the player (engine id), the decision, the option's index. */
-export type DecisionRecord = readonly [playerId: string, decision: DecisionId, option: number];
+/** One decision as the engine made it: the player (engine id), the decision, the option's index; `score` (hundredths): what it earned, when that isn't the play's EPA (`moveWon`). */
+export type DecisionRecord = readonly [playerId: string, decision: DecisionId, option: number, score?: number];
 
 /** How a record moves a decision (each decision reads its own weights; see `AiMovesConfig.learn`). */
 export interface LearnPrior {
