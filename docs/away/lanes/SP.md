@@ -11,6 +11,8 @@
 - 01:46 PT: three full seasons, old and new code in turn: standard first 385 to 329 s, under a house rule 442 to 348 s, the season after 356 to 300 s, the same league bit for bit each time. In Chrome with one worker: 333 to 257 s. Table in `docs/decisions/season_speed.md`.
 - 01:46 PT: #566 and #574 merged on green CI. Both are medium risk, where ship-pr asks for no independent review, so they had none when they merged. The guide's order at 00:50 took it that #566 had one: a fresh reviewer read both after, with #582: no input found that gives a different result (56 small-league games over 7 settings, 360 plays over 12, hashed old against new). It found #574's description overclaimed what the fingerprints cover; corrected there.
 - 02:02 PT: #582 open: the teams' practice of a rule or physics change in the workers (`trait_practice.ts`, given to SP at 00:50). #575 open: your own game first, the same.
+- 03:14 to 03:40 PT: #575, #585 and #582 merged on green CI, #582 after the fresh review and with the tests it asked for.
+- 03:53 PT: checked on main with everything in: the long fingerprints pass unchanged, and a first season under a house rule in Chrome with one worker went from 384 to 312 s, the same league. **Queue done:** both items, no golden moved, nothing held. On hourly wake-ups for orders.
 
 ## Questions for J
 
