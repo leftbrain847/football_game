@@ -57,7 +57,7 @@ export function standardGames(): ParityGame[] {
 export function returnsGame(): ParityGame {
   const f = tinyFranchise(), t = f.league.teams.map((x) => x.id), D = DEFAULT_LEAGUE_SIM_CONFIG.game;
   const game: GameSimConfig = { ...D, engine: { ...(D.engine as object), clock: { quarterSeconds: 300 } } as DeepPartial<GameConfig>, kicking: { enabled: true } };
-  return { name: 'standard kicks run back', ctx: { franchise: f, game, log: true }, job: { home: t[0]!, away: t[2]!, seed: 6, injuries: [] } };
+  return { name: 'standard kicks run back', ctx: { franchise: f, game, log: true }, job: { home: t[0]!, away: t[2]!, seed: 3, injuries: [] } };
 }
 
 export function parityGames(): ParityGame[] {

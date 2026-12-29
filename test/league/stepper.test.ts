@@ -46,7 +46,7 @@ const EXPECTED: Record<string, [string, string]> = {
   'standard full length': ['ae65b36fc20a8727:16785', '9cac6f75d5326fa3:84849'],
   'standard overtime': ['72f5e99cdbfda589:12354', '9e5d5800f4986388:39481'],
   // New with the `return` kind of play (2026-12-29): kicks run back, stated on.
-  'standard kicks run back': ['4e19fb381fa50e64:11911', 'bd5ca18ed0084aeb:48367'],
+  'standard kicks run back': ['921865ad737c44a0:12230', '7cee47eb704e344f:55612'],
   'standard xfl + house rule': ['dfce9052986b46ef:12226', 'f45b1e2cba16dcb4:41030'],
   'adaptive 0': ['1bdc89c3ec96b925:12115', 'c35102698a3a1193:37746'],
   'adaptive 1': ['1493b65464adc55a:16865', 'eba9d9ce68c5dd4d:50305'],
