@@ -91,7 +91,7 @@ import { baseBook, callInputs, carrierIdOf, compileProgram, motionsOf, withCarri
 import { applyLineChange, lineChangeViolations, presnapView, refuseLineChanges, type RefusedChange } from './adapt/legality/line_change';
 import { audiblesOf, DEFAULT_AUDIBLE_CONFIG, type Audible } from './adapt/audible';
 import { viewOfProgram } from './adapt/legality/view';
-import { callKeyOf, inventorOf, kickCheck, kickFlags, LogWriter, stateCheck, outcomeCode, PLAY_KINDS, PLAY_LOG, PROGRAM_ORIGINS, SLOTS, type PlayColumn, type PlayKind, type Warehouse } from './playlog';
+import { callKeyOf, inventorOf, kickCheck, kickFlags, LogWriter, stateCheck, outcomeCode, PLAY_KINDS, PLAY_LOG, PROGRAM_ORIGINS, RETURN_IDS, SLOTS, type PlayColumn, type PlayKind, type Warehouse } from './playlog';
 import { DEFAULT_EPA_CONFIG, epAt, epKey, rulePoints, situationOf, snapEpa, type EpModel } from './adapt/epa';
 import { DEFAULT_ONE_EP, epRulesKey, epTable, leagueEpaConfig, tableLayer, tableReader } from './adapt/ep_table';
 import { emptyUsage, mergeUsage, recordSnap, type SideUse, type UsageTape } from './usage/record';
@@ -132,7 +132,7 @@ export interface GameResult {
 
 export interface KickingLine { kickoff: [number, number, number, number]; punt: [number, number, number, number]; onside: [number, number] }
 /** A return's play id in the log, by kind of kick: the ids the game screen's own returns go by (src/game/next/ki_return_game.ts `RETURN_PLAY_ID`). */
-export const LEAGUE_RETURN_ID = { punt: 'puntReturn', kickoff: 'kickReturn' } as const;
+export const LEAGUE_RETURN_ID = RETURN_IDS;
 /** Keeps the returned-or-not draw apart from the kickoff's own (as the game screen's `kickoffToReturn`). */
 const RETURN_DRAW_SALT = 0x5a17;
 
