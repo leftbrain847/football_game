@@ -1,6 +1,6 @@
 # Kick returns: how far they go, and why too many scored (2026-12-29)
 
-Kick returns as snaps in simmed games (`DEFAULT_KICKING_CONFIG`) are **on**. J, 2026-12-28: "I expect that everything will be switched on at the end of this yes?" They were left out of [that switch-on](switch_on_4.md) as unfinished; the pull request that turned them on waited for him by number. No block in the back on a return (`next.ki.returns.block.noneInTheBack`) is built and **off**: its own pull request, below.
+Kick returns as snaps in simmed games (`DEFAULT_KICKING_CONFIG`) are **on**. J, 2026-12-28: "I expect that everything will be switched on at the end of this yes?" They were left out of [that switch-on](switch_on_4.md) as unfinished; the pull request that turned them on waited for him by number. No block in the back on a return (`next.ki.returns.block.noneInTheBack`) went on in the pull request after it, with J's word on the one test it disagrees with (below).
 
 ## What was wrong
 
@@ -22,7 +22,7 @@ Football's figures: [Pro-Football-Reference, league kick returns by season](http
 
 Fielding a kick begins the receivers' drive, and their first snap began it again, so a change of sides rested everyone twice (`begunBy` in `match.ts`; test in `sim_kicking.test.ts`).
 
-## The block rule waits, and why
+## The block rule, and the test it disagrees with
 
 With it on returns score about as often as football's, but there are even fewer long ones: `engine/test/next/ki_return.test.ts` asks for more than 5 of 300 punt returns of 20 yards or more, and gets 5. Over 3,000 returns with average men the share is 0.9% with the rule and 1.4% without, so the test was already passing on the luck of its first 300 seeds (eight of ten batches of 300 fall short even without the rule). Nothing was loosened and no number moved to meet it.
 
@@ -59,6 +59,18 @@ The rulebook's Kickoffs had two choices, and its standard, "Touchback: every kic
 | stepper `standard full length` | `ae65b36fc20a8727:16785` | `65835e919cc86017:17900` |
 
 `plays` and `inputs` stand, and so do the other eleven stepper results; every stepper log moved with the stamp. **Ablation:** `DEFAULT_KICKING_CONFIG` off returns `games`, `long` and `standard full length` to the old values with nothing else touched.
+
+### Pins of the block rule (after returns went on)
+
+| Pin | Old | New |
+| --- | --- | --- |
+| fingerprint `games` | `8e554647b299f050d9ca343f3c2f5ccb` | `e2d07d5c590f7384da0d40480aa0e0d8` |
+| fingerprint `long` | `6bdb0ccf28911ac5a9974712e27ddaf3` | `9f8933237245ebb28f93365a5b92c725` |
+| `PLAY_LOG.engineVersion` | `de2d89b6-8e554647` | `de2d89b6-e2d07d5c` |
+| stepper `standard full length` | `65835e919cc86017:17900` | `e31adccaad268729:16874` |
+| stepper `standard kicks run back` | `921865ad737c44a0:12230` | `65887a6ab1d13ee8:12512` |
+
+**Ablation:** the rule off returns every one of them.
 
 ## Saved games
 
