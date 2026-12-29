@@ -149,14 +149,14 @@ export function openPicker(o: {
 }
 
 /** A chip that shows a condition in words and opens the picker. `changed` runs after every pick. */
-export function conditionChip(c: RuleCondition, changed: () => void): HTMLButtonElement {
+export function conditionChip(c: RuleCondition, changed: () => void, items: readonly PickItem[] = CONDITION_ITEMS): HTMLButtonElement {
   const b = el('button', { className: 'sb-chip' });
   b.type = 'button';
   b.setAttribute('aria-haspopup', 'dialog');
   const paint = (): void => { b.replaceChildren(el('span', { text: conditionWords(c) }), el('span', { className: 'sb-chip-caret', text: '▾' })); b.setAttribute('aria-label', `Condition: ${conditionWords(c)}. Change`); };
   paint();
   b.addEventListener('click', () => openPicker({
-    title: 'When…', items: CONDITION_ITEMS, current: c.id, param: (id) => conditionSpec(id)?.param, value: { n: c.n, role: c.role },
+    title: 'When…', items, current: c.id, param: (id) => conditionSpec(id)?.param, value: { n: c.n, role: c.role },
     pick: (id, v) => { c.id = id; delete c.n; delete c.role; if (v.n !== undefined) c.n = v.n; if (v.role) c.role = v.role; paint(); changed(); },
     onClose: () => b.focus(),
   }));

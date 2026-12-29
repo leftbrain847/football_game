@@ -80,8 +80,10 @@ const body = new FakeNode('body');
 doc.appendChild(body);
 
 const g = globalThis as Record<string, unknown>;
-const had = { document: g['document'], window: g['window'], requestAnimationFrame: g['requestAnimationFrame'] };
+const had = { document: g['document'], window: g['window'], requestAnimationFrame: g['requestAnimationFrame'], DOMParser: g['DOMParser'] };
 beforeAll(() => {
+  // The ideas’ drawings are SVG (teams/svg.ts): enough of a parser to name the namespace.
+  g['DOMParser'] = class { parseFromString() { return { body: { firstElementChild: { namespaceURI: 'svg' } } }; } };
   g['document'] = Object.assign(doc, {
     createElement: (t: string) => new FakeNode(t), createElementNS: (_ns: string, t: string) => new FakeNode(t), createTextNode: (t: string) => new FakeNode('#text', t),
     getElementById: (id: string) => doc.all().find((n) => n.id === id) ?? null,
@@ -95,7 +97,7 @@ beforeAll(() => {
   };
   g['requestAnimationFrame'] = (f: () => void) => setTimeout(f, 0);
 });
-afterAll(() => { g['document'] = had.document; g['window'] = had.window; g['requestAnimationFrame'] = had.requestAnimationFrame; });
+afterAll(() => { g['document'] = had.document; g['window'] = had.window; g['requestAnimationFrame'] = had.requestAnimationFrame; g['DOMParser'] = had.DOMParser; });
 beforeEach(() => { app.replaceChildren(); active = null; scrollY = 0; pageH = PAGE_H; jumps = true; });
 const wait = (ms: number): Promise<void> => new Promise((ok) => setTimeout(ok, ms));
 const main = (): FakeNode => app.children[0]!;
