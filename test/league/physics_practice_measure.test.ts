@@ -10,7 +10,7 @@ import { coachingOf, newWorld, ruledOf, setRules } from '../../src/league';
 import { standardPhysics } from '../../src/league/physics_change';
 import { physicsLayer, type PhysicsValues } from '../../src/league/sandbox/physics';
 import { practiceTraits } from '../../src/league/trait_practice';
-import { DEFAULT_USAGE_CONFIG, physicsPractice } from '../../src/league/usage/config';
+import { physicsPractice } from '../../src/league/usage/config';
 import type { TraitState } from '../../src/league/usage/traits';
 import { SMALL, smallFranchise } from './fixtures';
 
@@ -22,7 +22,7 @@ describe.runIf(!!env.LONG)('what teams learn from a physics change', () => {
     const w = setRules(newWorld(smallFranchise(seed), { adaptive: true }), physicsLayer(DIALS)), ruled = ruledOf(w, CFG), plain = ruledOf({ rules: standardPhysics(w.rules) }, CFG).game.engine;
     let before: TraitState | undefined;
     for (let season = 1; season <= SEASONS; season++) {
-      before = practiceTraits({ franchise: w.franchise, ruled, rules: w.rules, plain, coaching: coachingOf(w, ruled.game), before }, w.franchise.clock.year + season - 1, physicsPractice(DEFAULT_USAGE_CONFIG.traits), 'physics')!;
+      before = practiceTraits({ franchise: w.franchise, ruled, rules: w.rules, plain, coaching: coachingOf(w, ruled.game), before }, w.franchise.clock.year + season - 1, physicsPractice(), 'physics')!;
       console.log(JSON.stringify({ dials: DIALS, league: seed, season, snaps: before.snaps, altered: before.paid, found: before.by, whole: before.whole }));
       expect(before.snaps).toBeGreaterThan(0);
     }

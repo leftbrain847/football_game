@@ -196,7 +196,7 @@ export function* practicing(w: LeagueWorld, cfg: LeagueSimConfig = DEFAULT_LEAGU
 }
 
 function* practicingOne(w: LeagueWorld, cfg: LeagueSimConfig, what: Practiced, dealt: boolean): Dealt<EpLearning, LeagueWorld> {
-  const physics = what === 'physics', settings = { ...DEFAULT_USAGE_CONFIG.traits, ...cfg.traits }, ruled = ruledOf(w, cfg), run = practicingTraits({ franchise: w.franchise, ruled, rules: w.rules, ...(physics ? { plain: ruledOf({ rules: standardPhysics(w.rules) }, cfg).game.engine } : {}), coaching: coachingOf(w, ruled.game), tendencies: w.tendencies, before: physics ? physicsTraitsOf(w) : traitsOf(w) }, w.franchise.clock.year, physics ? physicsPractice(settings) : settings, what, dealt);
+  const physics = what === 'physics', settings = physics ? physicsPractice(cfg.traits) : { ...DEFAULT_USAGE_CONFIG.traits, ...cfg.traits }, ruled = ruledOf(w, cfg), run = practicingTraits({ franchise: w.franchise, ruled, rules: w.rules, ...(physics ? { plain: ruledOf({ rules: standardPhysics(w.rules) }, cfg).game.engine } : {}), coaching: coachingOf(w, ruled.game), tendencies: w.tendencies, before: physics ? physicsTraitsOf(w) : traitsOf(w) }, w.franchise.clock.year, settings, what, dealt);
   let told = 0, quiet = 0;
   let r = run.next();
   for (;; r = run.next()) {

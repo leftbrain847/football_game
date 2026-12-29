@@ -295,8 +295,8 @@ export interface UsageConfig {
     step: { rating: number; heightIn: number; weightLb: number };
     /**
      * What a change to the physics is practiced with instead. The luck of two different plays does not cancel there as it
-     * does for a house rule, and it is as large however far the men are moved: moved twice as far, an attribute shows as
-     * it would in four times the snaps. Bodies less far: where weight counts for more, the engine's cap
+     * does for a house rule, and it hardly grows (4 to 12%) however far the men are moved, so a wider nudge shows an
+     * attribute through it, though some read low that way. Bodies less far: where weight counts for more, the engine's cap
      * (`body.maxUnits`) stops counting pounds that far out, and an effect measured past it fades. And twice the snaps
      * (docs/decisions/physics_practice.md, "Changes that remake every play").
      */
@@ -347,9 +347,6 @@ export interface UsageConfig {
   };
 }
 
-/** The settings a physics change is practiced with (`traits.physics` over the rest). */
-export const physicsPractice = (cfg: UsageConfig['traits']): UsageConfig['traits'] => ({ ...cfg, ...cfg.physics });
-
 export const DEFAULT_USAGE_CONFIG: UsageConfig = {
   enabled: true,
   decay: 0.6,
@@ -382,3 +379,6 @@ export const DEFAULT_USAGE_CONFIG: UsageConfig = {
   value: { priorPlayers: 60, priorCv: 0.5, minScaleZ: 2, touchRate: { RB: 0.54, TE: 0.135, WR: 0.087 }, touchPriorSnaps: 2000, touchExp: 0.5, maxRatio: 2.5, minSnaps: 50, faPoints: 6 },
   targets: { valueExp: 0.5, usedSnaps: 40, usedWeight: 0.5, cushion: 1 },
 };
+
+/** The settings a physics change is practiced with: `traits.physics` over the defaults, and whatever a league's own config states (`over`) over both. */
+export const physicsPractice = (over: Partial<UsageConfig['traits']> = {}): UsageConfig['traits'] => ({ ...DEFAULT_USAGE_CONFIG.traits, ...(over.physics ?? DEFAULT_USAGE_CONFIG.traits.physics), ...over });

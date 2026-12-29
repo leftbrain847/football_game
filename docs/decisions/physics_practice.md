@@ -24,7 +24,7 @@ Top speed, traction and weight taught teams nothing in the first league tried. T
 
 **What was tried**
 - *Moving one attribute at a time:* the noise fell by about half to two thirds, but each attribute needs its own replays. Worse.
-- *A wider nudge:* the noise is the same however far the men are moved (2.8, 2.8 and 2.9 at one, one and a half and two times), so the signal rises for nothing. Twice as far for ratings. For bodies one and a half: at 60 lb the effect of weight all but vanished, because the engine stops counting pounds past a cap, sooner when weight matters more. **Built.** It reads some effects low (about 30% for jumping, more for backs all round under low traction), so a man is under-credited, not over-credited.
+- *A wider nudge:* the noise grows only 4 to 12% when the men are moved twice as far, so most effects stand out further. Twice as far for ratings. For bodies one and a half: at 60 lb the effect of weight all but vanished, because the engine stops counting pounds past a cap, sooner when weight matters more. **Built.** It reads some effects low: about 30% for jumping, and by more than half for backs all round under low traction and a back's speed under high top speed, which stand out no better than before. So a man is under-credited, not over-credited. Accuracy at QB, receivers and weight gained.
 - *Twice the snaps.* **Built.**
 
 | Change, six leagues, two seasons | What six leagues together show | Leagues that trusted it, season 1 |
@@ -33,9 +33,15 @@ Top speed, traction and weight taught teams nothing in the first league tried. T
 | Top speed 1.5× | backs all round (z 5.8, 0.4 of an overall point each), speed at RB (0.14), elusiveness at QB (0.2) | 1 of 6, backs all round |
 | Weight 3× | weight at LB and RB (z 4.7, 4.6; 0.08 of an overall point a pound) | none |
 
-**In plain words.** On a slick field an accurate quarterback is worth much more, and teams now learn it. Making everyone half again as fast, or weight count three times, changes the score but hardly changes who is worth having: 20 points of a back's speed is worth about 3 points of overall, 30 lb on a linebacker about 2. Effects that small would need several times the snaps to clear the same bar, so most teams will not find them, and little is lost.
+**In plain words.** On a slick field an accurate quarterback is worth much more, and teams now learn it. Making everyone half again as fast, or weight count three times, changes who is worth having by less: 20 points of a back's speed is worth at least 3 points of overall (the old, narrower nudge said about 8 in two leagues, give or take 3), 30 lb on a linebacker about 2. Most teams will still not find these: they would need several times the snaps to clear the same bar. For weight little is lost; for backs under high top speed something may be.
 
-**Changes that should do nothing, again:** six practices (three leagues each of everyone 0.1% faster, and quicker off the mark), 1,656 numbers in the first season. Their spread is what luck alone gives (1.02 standard errors), but one was trusted: height at RB in one league, z 4.1, gone the next season. Two more finds have no football reason that I can give: quickness at S (one season) and weight at TE in one league under 3× weight.
+**Changes that should do nothing, again:** six practices (three leagues each of everyone 0.1% faster, and quicker off the mark), 1,656 numbers in the first season. Their spread is what luck alone gives (1.02 standard errors), but one was trusted: height at RB in one league, z 4.1, gone the next season. The test that such a change teaches nothing uses this very league at 500 snaps, where it holds; at the full count it is the one that slipped. Under 3× weight the only two finds, both in league 3, have no football reason that I can give: quickness at S in season 1, weight at TE in season 2.
+
+The nudge was chosen on these same six leagues, so 5 of 6 is not a fresh confirmation; the effect itself is not in doubt.
+
+**A cost of the longer practice:** a first run given up on before its 2,000 snaps keeps nothing for next season (before, one that had reached 1,000 did). That can happen to a change that alters about 1 play in 50.
+
+**A league that practiced before this** adds the new sums to its old ones, which is sound (each carries how far the men were moved), and gets 1,000 new snaps, not 2,000.
 
 To make these again: `LONG=1 DIALS='{"traction":0.4}' npx vitest run test/league/physics_practice_measure.test.ts`.
 
@@ -67,7 +73,7 @@ Checked against jumping moved alone at every position (2,000 other snaps): 2.4 �
 
 **Drafts.** Against the same league with standard physics, each year's class the same men. Jump balls by height at 3× (league 12, six seasons, 66 receivers): the tallest third went 14 picks earlier, the shortest third 8 later, and starting receivers went from 72.3 to 73.9 in (72.3 in the other league). Jumping carrying every move (league 13, six seasons, 42 backs): practice found jumping at RB every season, but the best jumpers were **not** drafted earlier (0.1 picks later); starting backs' jumping was higher in five of six seasons, by 1.4 points on average over the six, which could be luck. One league each.
 
-**Cost.** Four replays a snap at about 10 ms each: 170 to 215 seconds of one core the first season, 80 to 115 each after (it was 95 to 145, then about 40, before the snaps were doubled). The sim's workers share the games out (#582), so the wait falls with the cores a device has. House rules and physics together practice one after the other, so both are paid. Not timed on a phone.
+**Cost.** Four replays a snap at about 10 ms each: usually 170 to 215 seconds of one core the first season, 80 to 140 each after, with two first seasons at 270 and 310 while other work ran (it was 95 to 145, then about 40, before the snaps were doubled). The sim's workers share the games out (#582), so the wait falls with the cores a device has. House rules and physics together practice one after the other, so both are paid. Not timed on a phone.
 
 ## Known limits
 - In a league that set its own wind, gravity, air or spiral, the standard side of a windy or rainy snap has still, dry air: the game's weather leaves those alone once the league sets them. So on those days the comparison is with a calm day, not with the weather a standard game would have had.
