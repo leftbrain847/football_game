@@ -20,13 +20,20 @@ A point of EPA a snap is worth 185 overall points at QB, 127 at RB, 300 elsewher
 
 ## Measured (8-team leagues, 2-minute quarters)
 - Why 1,000 and not 500 the first season: over five leagues at 500 twice, a hurdle rule put jumping at 5.0, 3.2, 3.0, 5.3 and 2.9 together. Over twelve such practices (3,300 position-traits) nothing without a football reason passed 3.8. One has since, at 1,000 twice (a quarterback's run blocking, hurdle rule): a fluke now and then gets through.
+- **How soon a hurdle rule is learned** (2026-12-29; 3 points for a hurdle that caused a broken tackle; twelve 8-team leagues, seeds 1 to 12, each simmed season by season). Leagues whose practice trusted jumping at RB that season:
+
+  | Season | 1 | 2 | 3 | 4 | 5 |
+  | --- | --- | --- | --- | --- | --- |
+  | of 12 | 5 | 10 | 10 | 11 | 10 |
+
+  So it is a coin toss in the first season (4 of 12 in another twelve, by lane HB) and mostly settled by the second. One league first trusted it in season 4 and lost it again in season 5 (z 3.9, just under the bar); one never did (z 2.3 to 2.7 every season). Along the way practice also trusted tackling at CB or LB (three leagues) and jumping at WR (one), which have a football reason, and ball security at QB once, for one season, which has none. No bar was changed.
 - Jukes: elusiveness and agility at RB, and tackling at LB. Trucks: strength and weight at RB, strength and weight at LB and CB. Hurdles: jumping at RB, tackling at LB and CB.
 - Drafts, 3 points a play, against the same league with no rule: jukes, the backs who fit best about 8 picks earlier (four seasons); trucks, 8 earlier for the best and 8 later for the worst (five seasons), starting backs from 211 to 224 lb; hurdles, 2 earlier and 4 later (three seasons). At 1 point: trucks 3 picks, hurdles no clear change.
 - Sacks, deep catches and catches by a position are found slowly: no one trait matters much to them.
 - Cost here, two leagues at once: 2 to 3 minutes the first season under a rule, under a minute each after. Every 100 snaps, a rule that would miss 80 payments by the cap even if it has been unlucky so far is given up on, so what it rewards is not learned: one that never pays goes after 300 snaps, in seconds; interceptions (about 2 payments in 100 snaps) usually go later. The first version gave up on the pace of the first 100 snaps alone, and a review found it dropped touchdowns and scrambles 1 time in 10. Not timed on a phone.
 
 ## Not covered
-Changes to the physics, or to the rulebook outside house rules: the same play cannot be scored with and without them, so they need another comparison.
+The rulebook outside house rules, and the size of the field. Changes to the physics are [practiced by another comparison](physics_practice.md).
 
 ## A move that caused a broken tackle
 "A hurdle" and "a broken tackle" are read separately, so a held hurdle and someone else's miss paid too. The condition `moveBeat` holds only when the move beat the man it was aimed at; an engine-run carrier choosing by expected points reads it that way.

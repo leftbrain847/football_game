@@ -115,14 +115,29 @@ describe('carriers lean into what has worked for them', () => {
   });
 });
 
+/**
+ * What each league game of `qbShare` earned, by everything that goes into it (the record every player carries, the
+ * engine overrides, the game's number g). Many measurements share games (the no-record baseline most of all); each
+ * is played once. Read only: qbShare only adds up the tries.
+ */
+const learnedByGame = new Map<string, Record<string, Tendencies>>();
+
 /** Over `games` league games, the share of a decision's calls that went to `option`, with every player carrying `rec`. */
 function qbShare(decision: DecisionId, option: number, rec?: Tendencies, games = 6, engine?: DeepPartial<GameConfig>): { share: number; n: number } {
-  const f = generateFranchise(2027), teams = f.league.teams;
-  const recs = rec ? Object.fromEntries(Object.keys(f.players).map((id) => [id, rec])) : undefined;
+  let f: ReturnType<typeof generateFranchise> | undefined;
   let hit = 0, n = 0;
   for (let g = 0; g < games; g++) {
-    const r = playGame(f, teams[2 * g]!.id, teams[2 * g + 1]!.id, 500 + g, { config: DEFAULT_LEAGUE_SIM_CONFIG.game, ...(engine ? { engine } : {}), ...(recs ? { tendencies: recs } : {}) });
-    for (const t of Object.values(r.learned ?? {})) {
+    const key = JSON.stringify([rec ?? null, engine ?? null, g]);
+    let learned = learnedByGame.get(key);
+    if (!learned) {
+      f ??= generateFranchise(2027);
+      const teams = f.league.teams;
+      const recs = rec ? Object.fromEntries(Object.keys(f.players).map((id) => [id, rec])) : undefined;
+      const r = playGame(f, teams[2 * g]!.id, teams[2 * g + 1]!.id, 500 + g, { config: DEFAULT_LEAGUE_SIM_CONFIG.game, ...(engine ? { engine } : {}), ...(recs ? { tendencies: recs } : {}) });
+      learned = r.learned ?? {};
+      learnedByGame.set(key, learned);
+    }
+    for (const t of Object.values(learned)) {
       const x = t[decision] ?? [];
       for (let i = 0; 2 * i < x.length; i++) { n += x[2 * i]!; if (i === option) hit += x[2 * i]!; }
     }

@@ -16,7 +16,9 @@ import { contestantsAt, contestOdds, type ContestBoost, type Flight } from '../c
 import { noteDecision, sideDraw } from '../learning';
 import { diskOf, passerOf, type PlayState, type Stone } from '../state';
 import { engagementOf, lineActive } from '../trenches';
+import { catchEdge, catchPlan } from './ct_catch';
 import { jumpBoost, leadQuality } from './du_ball';
+import { hawkChance, starContest } from './st_stars';
 
 export type DuAiHow = 'pick' | 'swat';
 
@@ -74,7 +76,7 @@ export function duAiStakes(state: PlayState, config: ResolvedConfig): { caught: 
 
 /**
  * What each way of playing this ball is worth to him now, in expected points to the defense (`DECISIONS.ballPlay`
- * order): the contest's own odds with his jump in it, times what each ending is worth (`duAiStakes`), less what a man
+ * order): the contest at the catch with his jump in it (what it leaves out: docs/decisions/defender_completions.md), times what each ending is worth (`duAiStakes`), less what a man
  * beaten in the air gives up while he is on the ground (`ai.beatenEpa`, measured).
  */
 export function duAiValues(state: PlayState, me: Stone, config: ResolvedConfig): number[] {
@@ -86,14 +88,19 @@ export function duAiValues(state: PlayState, me: Stone, config: ResolvedConfig):
   const thrower = passerOf(state)?.id ?? null;
   const others = duAiBoosts(state, config).filter((b) => b.id !== me.id);
   const V = duAiStakes(state, config);
+  // What `arriveBall` will count too: how the receiver goes for it, where the passer put it, whose style tells.
+  const plan = catchPlan(then, config), edge = plan ? catchEdge(then, plan, ball.to, config) : undefined;
+  const seen: Flight = { from: ball.from, style: ball.style, jumpable: true, ...(edge ? { catchEdge: edge } : {}), ...(ball.place ? { place: ball.place } : {}) };
   return DECISIONS.ballPlay.map((how) => {
     const mine: ContestBoost | null = how === 'play' ? null : jumpBoost(me, how, leadMs, config);
-    const flight: Flight = { from: ball.from, style: ball.style, jumpable: true, boosts: mine ? [...others, mine] : others };
-    const men = contestantsAt(then, ball.to, config, thrower, flight);
-    const { probabilities } = contestOdds(men, config);
+    const flight: Flight = { ...seen, boosts: mine ? [...others, mine] : others };
+    const near = contestantsAt(then, ball.to, config, thrower, flight);
+    const men = config.next.st.enabled ? starContest(near, then, ball.from, ball.to, config) : near;
+    const { probabilities } = contestOdds(men, config, edge?.ground);
     let me_ = 0, offense = 0;
     men.forEach((c, i) => { if (c.id === me.id) me_ = probabilities[i] ?? 0; else if (c.side === 'offense') offense += probabilities[i] ?? 0; });
-    const holds = mine?.interceptChance ?? config.resolution.interceptChance;
+    const usual = mine?.interceptChance ?? config.resolution.interceptChance;
+    const holds = config.next.st.enabled ? hawkChance(then, me.id, usual, config) : usual;
     // Nothing comes after a catch in the end zone: a man on the ground there gives up no more.
     const beaten = how === 'play' || V.scores ? 0 : A.beatenEpa[how];
     // He wins it (a pick or a breakup), someone else or the ground does (a breakup), or it is caught (and he is on the ground).
@@ -113,10 +120,10 @@ export function duAiBoosts(state: PlayState, config: ResolvedConfig): ContestBoo
   return out;
 }
 
-/** One tick with a pass in the air, before it can arrive: each free engine-run defender near where it comes down chooses, once, at his moment. */
+/** One tick with a pass in the air (a fumble hopping along the ground is "in flight" too: that is nobody's to pick or swat), before it can arrive: each free engine-run defender near where it comes down chooses, once, at his moment. */
 export function duAiTick(state: PlayState, config: ResolvedConfig): PlayState {
   const ball = state.ball;
-  if (!duAiOn(config) || state.phase !== 'live' || ball.status !== 'inFlight' || ball.lateral !== null || ball.tip) return state;
+  if (!duAiOn(config) || state.phase !== 'live' || ball.status !== 'inFlight' || ball.lateral !== null || ball.tip || state.loose) return state;
   const now = state.timeMs, leadMs = ball.arriveMs - now;
   let s = state;
   for (const d of state.disks) {

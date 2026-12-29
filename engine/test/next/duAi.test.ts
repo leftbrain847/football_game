@@ -322,6 +322,68 @@ describe('one physics, and the person\'s man is his own', () => {
   });
 });
 
+describe('only a pass is his to go up for', () => {
+  it('a fumble hopping along the ground is not: a run that ends in one is the same snap with the switch on and off', () => {
+    const cfg = (enabled: boolean): ResolvedConfig => fullConfig({ next: { du: { enabled: true, ai: { enabled } }, bl: { enabled: true } }, yac: { fumbles: { chancePerTackle: 1, perBallSecurity: 0, perTacklerStrength: 0 } } });
+    let loose = 0;
+    for (let seed = 1; seed <= 20; seed++) {
+      const run = (config: ResolvedConfig): { events: Ev[]; end: PlayState } => {
+        const events: Ev[] = [];
+        let s = feed(play(config, { ...SETUP, seed, yardsToGoal: 60 }), [{ type: 'callPlay', playId: 'insideZone' }, { type: 'snap' }], config);
+        for (let i = 0; i < 2000 && s.phase !== 'resolved'; i++) { s = step(s, [], config); events.push(...s.events); }
+        return { events, end: s };
+      };
+      const on = run(cfg(true)), off = run(cfg(false));
+      if (on.events.some((e) => e.type === 'looseBall')) loose++;
+      expect(on.events.filter((e) => e.type === 'jump')).toEqual([]);
+      expect(on.events).toEqual(off.events);
+      expect(on.end.decisions).toEqual(off.end.decisions);
+    }
+    expect(loose).toBeGreaterThan(5);
+  });
+});
+
+describe('he weighs the contest as it is settled', () => {
+  /** A slant to the first receiver, `MAN` a yard off it, at the ideal moment to go up. */
+  const moment = (cfg: ResolvedConfig): PlayState => {
+    let s = idle(feed(play(cfg, { ...SETUP, seed: 9, yardsToGoal: 70 }), [{ type: 'callPlay', playId: 'slants' }, { type: 'snap' }], cfg), 14, cfg);
+    s = feed(s, [{ type: 'throw', receiverId: s.disks.find(isReceiver)!.id }], cfg);
+    if (s.ball.status !== 'inFlight') throw new Error('no throw');
+    const ball = s.ball;
+    while (ball.arriveMs - s.timeMs > cfg.defender.playBall.idealMs) s = step(at(s, MAN, { x: ball.to.x + 1, y: ball.to.y }), [], cfg);
+    return s;
+  };
+  const values = (s: PlayState, cfg: ResolvedConfig): number[] => duAiValues(s, s.disks.find((d) => d.id === MAN)!, cfg);
+  const catching = (contested: number): ResolvedConfig => cfgOf(true, {}, { next: { du: { enabled: true, ai: { enabled: true } }, ct: { enabled: true, calls: { high: { contested }, secure: { contested }, run: { contested } } } } });
+
+  it('how the receiver goes for it counts: the harder he is to beat to the ball, the less every way of playing it is worth', () => {
+    const s = moment(catching(0)), easy = values(s, catching(0)), hard = values(s, catching(1));
+    hard.forEach((v, i) => expect(v).toBeLessThan(easy[i]!));
+  });
+
+  it('where the passer put it, the men\'s styles and the ground count too', () => {
+    const ct = (ground: number): ResolvedConfig => cfgOf(true, {}, { next: { du: { enabled: true, ai: { enabled: true } }, ct: { enabled: true, track: { ground } } } });
+    const s = moment(ct(0));
+    // Standing, on a ball nobody holds on to: worth more to him than a catch.
+    expect(values(s, ct(3))[0]!).toBeGreaterThan(values(s, ct(0))[0]!);
+    if (s.ball.status !== 'inFlight') throw new Error('no throw');
+    const plain = values(s, ct(0));
+    const high: PlayState = { ...s, ball: { ...s.ball, place: { receiverId: s.ball.targetId, kind: 'lead', height: 'high', asked: false, spot: s.ball.to, along: { x: 0, y: 1 } } } };
+    expect(values(high, ct(0))).not.toEqual(plain);
+    // A hawk's read of the ball alone (`bonus`), his hands as they were.
+    const st = cfgOf(true, {}, { next: { du: { enabled: true, ai: { enabled: true } }, st: { enabled: true, ballHawk: { airMs: 0, bonus: 0.5, interceptChance: 0 } } } });
+    const b = moment(st), hawk = values({ ...b, disks: b.disks.map((d) => (d.id === MAN ? { ...d, star: 'ballHawk' as const } : d)) }, st);
+    expect(hawk[0]!).toBeGreaterThan(values(b, st)[0]!);
+  });
+
+  it('a ball hawk with time to read it knows he holds on to more of them: the pick is worth more to him', () => {
+    const cfg = cfgOf(true, {}, { next: { du: { enabled: true, ai: { enabled: true } }, st: { enabled: true, ballHawk: { airMs: 0, bonus: 0, interceptChance: 1 } } } });
+    const s = moment(cfg), plain = values(s, cfg);
+    const hawk = values({ ...s, disks: s.disks.map((d) => (d.id === MAN ? { ...d, star: 'ballHawk' as const } : d)) }, cfg);
+    expect(hawk[1]!).toBeGreaterThan(plain[1]!);
+  });
+});
+
 describe.runIf(process.env.LONG)('a person\'s man under the old physics and these (measured, 358 throws)', () => {
   it('left alone, a swat and a pick on time, a pick at the wrong moment: caught and picked', { timeout: 1_200_000 }, () => {
     // Nobody else chooses on either side (`ai` off): only the contest's physics differ.

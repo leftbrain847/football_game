@@ -238,7 +238,7 @@ export const packageOptions = (c: GameConfig['defenseCaller']): string[] => [...
  * film against every play, and each call's expected EPA against the mix. Neither changes during a game, so a game keeps
  * one per defensive staff (`playGame`); without one, every call works it all out again (the same numbers).
  */
-export interface CounterMemo { byCall: Map<string, Belief> | null; byKey: Map<string, { mean: number; e: number }>; pooled?: number; sits?: Map<string, number> }
+export interface CounterMemo { byCall: Map<string, Belief> | null; byKey: Map<string, { mean: number; e: number }>; pooled?: number; sits?: Map<string, number>; cells?: Map<string, Map<string, number>> }
 export const counterMemo = (): CounterMemo => ({ byCall: null, byKey: new Map() });
 
 /** Each call's film against every play (`<call>|<play>`), summed in the film's order (the same sums as adding them up call by call). */
@@ -333,10 +333,18 @@ export function callCounter(staff: TeamStaff, sit: Situation, base: GameConfig, 
     let nowTotal = 0;
     for (const f of Object.values(mixNow)) nowTotal += f;
     if (nowTotal > 0) {
+      const kept = (memo.cells ??= new Map());
       w = chooseWeights(priors, options.map((o) => {
         const key = callKey(o), mean = memo.byKey.get(key)!.mean;
+        // Each matchup's film is the game's: worked out once a call and play (`memo.cells`).
+        let cells = kept.get(key);
+        if (!cells) kept.set(key, (cells = new Map()));
         let e = 0;
-        for (const [pid, f] of Object.entries(mixNow)) e += (f / nowTotal) * shrink(staff.defense[`${key}|${pid}`], mean, a.sitPriorSnaps);
+        for (const pid in mixNow) {
+          let v = cells.get(pid);
+          if (v === undefined) cells.set(pid, (v = shrink(staff.defense[`${key}|${pid}`], mean, a.sitPriorSnaps)));
+          e += (mixNow[pid]! / nowTotal) * v;
+        }
         return -(e + shrink(staff.defense[`${key}@${sk}`], mean + offset, a.sitPriorSnaps) - mean - offset);
       }), who, a);
     }

@@ -34,7 +34,7 @@ With `next.du.ai.enabled` on, `resolveConfig` lays these **under** every other l
 
 Unchanged: what a miss costs (`beatenStunMs`), `earlyPenalty`, the timing window, the engine-run man's timing error (the carrier's, by `awareness`), the contest's temperature and weights.
 
-`ai.beatenEpa` re-measured under these: **pick 1.13, swat 0.17 ship** (was 1.12, 0.08), from 72 league games played with 1.19 / 0.12: 51 catches over a beaten pick (57.5 points), 146 over a beaten swat (24.5). The 48 games of the table below, played with the shipped values: 0.97 (36 catches) and 0.15 (85). Pooled 1.06 and 0.16. The pick number is good to about ±0.2 (a guess from the spread between batches).
+`ai.beatenEpa` (0.83 and 0.09 since 2026-12-29, [measured again](defender_completions.md)) re-measured under these: **pick 1.13, swat 0.17 shipped** (was 1.12, 0.08), from 72 league games played with 1.19 / 0.12: 51 catches over a beaten pick (57.5 points), 146 over a beaten swat (24.5). The 48 games of the table below, played with the shipped values: 0.97 (36 catches) and 0.15 (85). Pooled 1.06 and 0.16. The pick number is good to about ±0.2 (a guess from the spread between batches).
 
 ## Calibration (labelled targets: real NFL, a game, both teams)
 

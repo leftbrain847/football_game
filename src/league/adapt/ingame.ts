@@ -102,7 +102,25 @@ export function tendencyNow(season: Readonly<Record<string, number>>, film: read
  * how often the league runs each play and makes each call, each play's EPA over every call, and each cell. A staff's
  * film does not change during a game, so a game works this out once per staff.
  */
-export interface FilmMemo { plays: Record<string, number>; calls: Record<string, number>; byPlay: Map<string, Belief>; pooled: number }
+export interface FilmMemo { plays: Record<string, number>; calls: Record<string, number>; byPlay: Map<string, Belief>; pooled: number; shrunk?: FilmCells }
+
+/** Each call's film against each play of a book, shrunk toward the play's own mean (`shrink`), worked out as asked for. */
+interface FilmCells { book: TeamStaff['book']; defense: TeamStaff['defense']; prior: number; sitPrior: number; means: number[]; calls: Map<string, { value: number[]; seen: boolean[] }> }
+
+/** Every play's value against `call`, in book order, and whether there is film of it; kept in `memo` (a game asks for the same few calls on every snap). */
+export function cellsOf(staff: Pick<TeamStaff, 'book' | 'defense'>, call: string, memo: FilmMemo, a: CallerConfig['adaptive']): { means: readonly number[]; value: readonly number[]; seen: readonly boolean[] } {
+  let k = memo.shrunk;
+  if (!k || k.book !== staff.book || k.defense !== staff.defense || k.prior !== a.priorSnaps || k.sitPrior !== a.sitPriorSnaps) {
+    k = memo.shrunk = { book: staff.book, defense: staff.defense, prior: a.priorSnaps, sitPrior: a.sitPriorSnaps, means: staff.book.map((e) => shrink(memo.byPlay.get(e.program.id), memo.pooled, a.priorSnaps)), calls: new Map() };
+  }
+  const { means } = k;
+  let c = k.calls.get(call);
+  if (!c) {
+    const cells = staff.book.map((e) => staff.defense[`${call}|${e.program.id}`]);
+    k.calls.set(call, (c = { value: cells.map((b, i) => shrink(b, means[i]!, a.sitPriorSnaps)), seen: cells.map((b) => !!b) }));
+  }
+  return { means, value: c.value, seen: c.seen };
+}
 export function filmMemo(staff: Pick<TeamStaff, 'defense'>, cfg: CallerConfig = DEFAULT_CALLER_CONFIG): FilmMemo {
   const plays: Record<string, number> = {}, calls: Record<string, number> = {}, byPlay = new Map<string, Belief>(), all: Belief = [0, 0];
   for (const [k, v] of Object.entries(staff.defense)) {
@@ -132,15 +150,13 @@ export function playEdges(staff: Pick<TeamStaff, 'book' | 'defense'>, now: Reado
   const a = cfg.adaptive;
   let usual = 0;
   for (const v of Object.values(memo.calls)) usual += v;
-  return staff.book.map((e) => {
-    const pid = e.program.id, mean = shrink(memo.byPlay.get(pid), memo.pooled, a.priorSnaps);
-    let edge = 0;
-    for (const [call, share] of Object.entries(now)) {
-      const cell = staff.defense[`${call}|${pid}`];
-      if (cell) edge += (share - (usual > 0 ? (memo.calls[call] ?? 0) / usual : 0)) * (shrink(cell, mean, a.sitPriorSnaps) - mean);
-    }
-    return edge;
-  });
+  // Call by call (the same terms, added in the same order, as play by play).
+  const edges = staff.book.map(() => 0);
+  for (const call in now) {
+    const { means, value, seen } = cellsOf(staff, call, memo, a), more = now[call]! - (usual > 0 ? (memo.calls[call] ?? 0) / usual : 0);
+    for (let i = 0; i < edges.length; i++) if (seen[i]) edges[i]! += more * (value[i]! - means[i]!);
+  }
+  return edges;
 }
 
 /**

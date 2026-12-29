@@ -4,6 +4,7 @@ import { createPlay, type PlaySetup } from './createPlay';
 import type { PlayerInput } from './inputs';
 import type { PlayState } from './state';
 import { step } from './step';
+import { playCapMs } from './timeUp';
 
 export interface RunPlayOptions {
   config: ResolvedConfig;
@@ -12,7 +13,7 @@ export interface RunPlayOptions {
   inputs?: ScheduledInput[];
   /** Inputs decided as the play unfolds (a bot reading the field); added after that tick's scheduled ones. */
   inputsAt?: (state: PlayState) => PlayerInput[];
-  /** Stop after this many ticks even if unresolved. Defaults to the last scheduled tick + a full play (after-catch time included). */
+  /** Stop after this many ticks even if unresolved. Defaults to the last scheduled tick + the longest a play runs (`playCapMs`), so a play that is snapped always ends. */
   maxTicks?: number;
   /** Record every tick (default true). Off for batch runs that only need the result. */
   log?: boolean;
@@ -29,8 +30,7 @@ export function runPlay({ config, setup, inputs = [], inputsAt, maxTicks, log: l
   const byTick = new Map<number, PlayerInput[]>();
   for (const i of inputs) byTick.set(i.tick, [...(byTick.get(i.tick) ?? []), i.input]);
   const lastInputTick = inputs.reduce((m, i) => Math.max(m, i.tick), 0);
-  const playMs = config.sim.maxPlayDurationMs + (config.yac.enabled ? config.yac.maxMs : 0);
-  const limit = maxTicks ?? lastInputTick + Math.ceil(playMs / config.sim.tickMs) + 1;
+  const limit = maxTicks ?? lastInputTick + Math.ceil(playCapMs(config) / config.sim.tickMs) + 1;
   const log = createLog(setup, config);
   let state = createPlay(config, setup);
   while (state.phase !== 'resolved' && state.tick < limit) {

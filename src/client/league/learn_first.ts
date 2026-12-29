@@ -6,7 +6,7 @@ import type { FranchiseState } from '../../franchise';
 import { DEFAULT_LEAGUE_SIM_CONFIG, type LeagueSimConfig } from '../../league/config';
 import { rulesToLearn } from '../../league/store/rewind';
 import { toast } from '../kit';
-import { learnRules, learnWords, withLearned } from './learn';
+import { learnPool, learnRulesOnce, learnWords, withLearned } from './learn';
 
 /** How long the line stays up between two practice games (each game renews it). */
 export const LEARN_UI = { toastMs: 60000 };
@@ -26,14 +26,14 @@ export interface LearnHost {
  * them first, saying so, save the file, then call `then`; returns true (the caller stops: `then` starts the game).
  * False when there is nothing to learn: the caller goes on at once.
  */
-export function learnFirst(host: LearnHost, then: () => void, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG): boolean {
+export function learnFirst(host: LearnHost, then: () => void, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, pool: typeof learnPool = learnPool): boolean {
   const from = host.state();
   if (!learning && !rulesToLearn(from, cfg)) return false;
   if (learning) { toast('Still learning the new rules: one moment.'); return true; }
   learning = true;
   void (async () => {
     try {
-      const learned = await learnRules(from, cfg, (l) => toast(learnWords(l), 'plain', LEARN_UI.toastMs), host.busy);
+      const learned = await learnRulesOnce(from, cfg, (l) => toast(learnWords(l), 'plain', LEARN_UI.toastMs), host.busy, pool);
       if (host.busy()) return;
       if (learned !== from) await host.save(withLearned(host.state(), learned));
       toast('Rules learned.');

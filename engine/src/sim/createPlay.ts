@@ -1,5 +1,5 @@
 import type { ResolvedConfig } from '../config/game';
-import { COVERAGE_TYPES } from '../config/defense';
+import { COVERAGE_TYPES, techniquesOf } from '../config/defense';
 import { nextFloat, seedRng } from '../math/rng';
 import { ballX, losYFromYardsToGoal, spotBetweenHashes } from './field';
 import type { Ratings } from '../config/ratings';
@@ -75,14 +75,43 @@ export function presnapSpots(config: ResolvedConfig, setup: PlaySetup): { losY: 
   return { losY, spotX, spots: formationOf(config, losY, spotX) };
 }
 
+/**
+ * Where `createPlay` has everyone standing at tick 0 (the men at their spots, the pressers up on theirs), without the
+ * rest of the play: for a reader of alignments, such as a staff asking how each call it knows would line up. Pure.
+ */
+export function linedUp(config: ResolvedConfig, setup: PlaySetup): Pick<PlayState, 'losY' | 'spotX'> & { disks: readonly Pick<Stone, 'id' | 'side' | 'role' | 'pos'>[] } {
+  // Something else moves the men, or draws: the play itself.
+  if (config.drill.enabled || (config.next.ki.enabled && config.next.ki.returns?.play) || config.defense.disguise.rate > 0) return createPlay(config, setup);
+  if (pressOn(config)) {
+    // Only a man with a receiver of his own presses: this shell gives some (`assignCoverage`), or the coach did.
+    const { shell } = techniquesOf(config, config.defense.coverage);
+    if (shell === 'man' || shell === 'cover1' || shell === 'hybrid' || Object.keys(config.defense.duties).length > 0) {
+      const s = plainPlay(config, setup);
+      return lineUpMan(s, config, assignCoverage(s, snapshot(s), config, config.defense.coverage));
+    }
+  }
+  const { losY, spotX, spots } = presnapSpots(config, setup);
+  return { losY, spotX, disks: spots };
+}
+
 /** A fresh pre-snap state with players at their formation spots, at rest. */
 export function createPlay(config: ResolvedConfig, setup: PlaySetup): PlayState {
+  const state = markStars(plainPlay(config, setup), config);
+  const t = setup.tendencies && Object.keys(setup.tendencies).length ? setup.tendencies : null;
+  const lined = disguise({ ...state, observed: [snapshot(state)], ...(t ? { tendencies: t } : {}), ...(config.formation.mirror ? { mirror: true as const } : {}) }, config);
+  // Next gameplay (`next.mn.press`): man defenders who press line up on the line.
+  const up = pressOn(config) ? lineUpMan(lined, config, assignCoverage(lined, snapshot(lined), config, lined.defense.look ?? config.defense.coverage)) : lined;
+  return startReturn(startDrill(up, config), config);
+}
+
+/** The men on their formation spots and nothing decided yet. */
+function plainPlay(config: ResolvedConfig, setup: PlaySetup): PlayState {
   const losY = losYFromYardsToGoal(config.sport, setup.yardsToGoal);
   const spotX = spotBetweenHashes(config.sport, setup.spotX ?? ballX(config.sport));
   const disks = formationOf(config, losY, spotX).map((spot) => makeStone(spot, setup));
   const qb = disks.find((d) => d.role === 'QB');
   if (!qb) throw new Error('Formation has no QB');
-  const state: PlayState = markStars({
+  return {
     tick: 0,
     timeMs: 0,
     phase: 'presnap',
@@ -104,12 +133,7 @@ export function createPlay(config: ResolvedConfig, setup: PlaySetup): PlayState 
     human: null,
     call: { type: 'pass' },
     playId: null,
-  }, config);
-  const t = setup.tendencies && Object.keys(setup.tendencies).length ? setup.tendencies : null;
-  const lined = disguise({ ...state, observed: [snapshot(state)], ...(t ? { tendencies: t } : {}), ...(config.formation.mirror ? { mirror: true as const } : {}) }, config);
-  // Next gameplay (`next.mn.press`): man defenders who press line up on the line.
-  const up = pressOn(config) ? lineUpMan(lined, config, assignCoverage(lined, snapshot(lined), config, lined.defense.look ?? config.defense.coverage)) : lined;
-  return startReturn(startDrill(up, config), config);
+  };
 }
 
 /** Maybe show a different coverage pre-snap (seeded); only draws when disguises are on. */

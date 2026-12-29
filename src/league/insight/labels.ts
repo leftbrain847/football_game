@@ -23,7 +23,7 @@ const NEW_PLAY_WORDS: Record<string, string> = {
   read_option: 'Read option', rpo: 'RPO', jet_sweep: 'Jet sweep', end_around: 'End-around', reverse: 'Reverse',
   screen_back: 'Back screen', screen_bubble: 'Bubble screen', screen_tunnel: 'Tunnel screen', screen_tight_end: 'Tight end screen', shot: 'Play-action shot',
 };
-const KICK_WORDS: Record<string, string> = { kickoff: 'Kickoff', punt: 'Punt', fieldGoal: 'Field goal', extraPoint: 'Extra point' };
+const KICK_WORDS: Record<string, string> = { kickoff: 'Kickoff', punt: 'Punt', fieldGoal: 'Field goal', extraPoint: 'Extra point', puntReturn: 'Punt return', kickReturn: 'Kick return' };
 
 /** "insideZone" → "Inside zone"; "pass" → "Pass". */
 export const words = (id: string): string => {

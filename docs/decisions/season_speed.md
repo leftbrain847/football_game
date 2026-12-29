@@ -1,0 +1,44 @@
+# How long a season takes
+
+J, 2026-12-28 (away run, lane SP): seasons run faster, and every result stays bit for bit the same.
+
+**How it is timed.** `sims/time_season.ts` plays a 32-team season (seed 2027, 285 games) on one thread with the steps the app takes: learn the rules if due, every game, the weekly fold, the offseason. It ends with a hash of the whole saved franchise: speed work must not move it. `sims/time.ts` runs it in node:
+
+```
+npx esbuild sims/time.ts --bundle --platform=node --format=esm --outdir=dist/sims --alias:3d_engine=./vendor/3d_engine
+node dist/sims/time.js --which standard --save std1.json
+node dist/sims/time.js --which house
+node dist/sims/time.js --which later --from std1.json
+```
+
+**Before** (main at 1c688aa5, node, seconds, a shared 2-core machine: two runs of the same thing can differ by 15%):
+
+| Season | Total | Practice games | House rules practice | 285 games | Weekly fold | Offseason | Hash |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Standard, a league's first | 480 | 33 | 0 | 418 | 4 | 26 | `3187504543d155e0` |
+| First under a house rule (3 points for a hurdle that beats a tackler) | 459 | 34 | 56 | 333 | 3 | 32 | `1c6b7d9f0e1a2ddd` |
+| The season after the standard one | 381 | 0 | 0 | 356 | 3 | 22 | `d5cc5064605956d3` |
+
+**After** (#559, #566, #574; the old and the new code run in turn on the same machine, 2026-12-29, 1:10 to 1:45 AM PT). Every hash is the one above.
+
+| Season | Total before | Total after | 285 games before | 285 games after |
+| --- | --- | --- | --- | --- |
+| Standard, a league's first | 385 | 329 | 334 | 281 |
+| First under a house rule | 442 | 348 | 335 | 255 |
+| The season after the standard one | 356 | 300 | 332 | 277 |
+
+**In headless Chrome** with the app's own worker, plays store and saves, a standard first season: 333 s before, 257 s after, the same league. The page's own work in it: 28 s before, 7 s after (the practice games were on it). A first season under the house rule, with #582 in: 384 s before, 312 s after, the same league; the page's own work 63 s before, 8 s after.
+
+**At a phone's speed** (Chrome slowed 4x, 390 px wide, one thread; a season is not run whole this way, these are its parts): a game 4.1 to 4.2 s before, 3.4 s after; the 24 practice games 77 to 88 s before, 71 s after, and now in the workers.
+
+**What was done**
+- The 24 practice games of a first season go to the sim's workers (#559), for your own game opened first too (#575).
+- Calling a play (#566): where each defensive call would line up is read without building a play; the league's settings are laid once a game; film a staff reads on every snap is worked out once a game.
+- The engine (#574): work no defender used is not done.
+- The teams' practice of a rule or physics change goes to the workers too (#582).
+
+**What is left.** With workers, the games are nearly all of it, and a game's time is spread thin: no function has more than 6%. Tried without gain (under 1%): one shape for the play's state, fewer object copies in the trenches, typed arrays in the body step, written-out sine and arctangent. The next big step would be an engine that changes its state in place, a rewrite.
+
+**Not measured.** More than one worker: this machine has two threads of one core, so two workers were no faster than one here. A real phone.
+
+The app uses one worker fewer than the device's cores, four at most (`POOL.max`).
