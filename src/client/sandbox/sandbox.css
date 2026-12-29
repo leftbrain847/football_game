@@ -171,6 +171,10 @@ button.sb-idea {
 .sb-art-path { stroke: var(--c-accent); stroke-width: 2.25; }
 .sb-art-x, .sb-art-o { stroke: var(--c-ink-2); stroke-width: 2.25; }
 .sb-art-b { fill: var(--c-ink); }
+.sb-idea-words { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+button.sb-idea.wide { grid-column: 1 / -1; flex-direction: row; align-items: center; gap: var(--sp-3); }
+button.sb-idea.wide .sb-idea-art { flex: none; margin: 0; }
+.sb-applybar.idle { display: none; }
 .sb-idea-label { font-size: var(--fs-md); font-weight: var(--fw-semi); line-height: var(--lh-snug); }
 .sb-idea-blurb { font-size: var(--fs-xs); color: var(--c-ink-3); line-height: var(--lh-snug); }
 .sb-scratch { margin: var(--sp-4) 0 var(--sp-6); }
@@ -221,16 +225,15 @@ button.sb-joint.fixed { border-color: transparent; background: none; color: var(
 /* Practice snaps */
 .sb-prac-list { display: flex; flex-direction: column; gap: var(--sp-1); margin: var(--sp-2) 0; }
 button.sb-prac {
-  display: grid; grid-template-columns: 3.2rem minmax(0, 1fr) 4rem; align-items: center; gap: var(--sp-3); width: 100%; min-height: 52px; padding: var(--sp-2) var(--sp-3); text-align: left;
+  display: grid; grid-template-columns: 3.2rem minmax(0, 1fr); align-items: center; gap: var(--sp-3); width: 100%; min-height: 52px; padding: var(--sp-2) var(--sp-3); text-align: left;
   border-radius: var(--r-md); border: 1px solid var(--c-line); background: var(--c-surface-1); color: var(--c-ink-2); font: inherit; cursor: pointer;
 }
 button.sb-prac.on { border-color: var(--c-accent); background: var(--c-accent-soft); color: var(--c-ink); }
 .sb-prac-n { font-size: var(--fs-md); font-weight: var(--fw-bold); color: var(--c-ink); }
 .sb-prac-mid { display: flex; flex-direction: column; gap: var(--sp-1); min-width: 0; }
-.sb-prac-name { font-size: var(--fs-xs); }
+.sb-prac-top { display: flex; justify-content: space-between; gap: var(--sp-2); font-size: var(--fs-xs); }
 .sb-prac-bar { display: block; width: 100%; height: 14px; }
 .sb-prac-rail { fill: var(--c-line-3); }
 .sb-prac-range { fill: var(--c-accent); opacity: 0.55; }
 .sb-prac-true { fill: var(--c-ink); }
-.sb-prac-words { font-size: var(--fs-sm); text-align: right; }
 .sb-sure { color: var(--c-ink); font-size: var(--fs-md); font-weight: var(--fw-semi); }

@@ -85,7 +85,7 @@ const CLAUSES: Record<string, (c: RuleCondition) => string> = {
   carrierIs: (c) => `the ball ends with ${ROLE_WORDS[c.role ?? 'OL']}`, caughtBy: (c) => `${ROLE_WORDS[c.role ?? 'TE']} catches a pass`, tackledBy: (c) => `${ROLE_WORDS[c.role ?? 'CB']} makes the tackle`,
 };
 
-const points = (n: number): string => `${n} extra point${n === 1 ? '' : 's'}`;
+const points = (n: number): string => `${n}\u00a0extra point${n === 1 ? '' : 's'}`;
 const RESULTS: Record<string, (n: number) => string> = {
   incomplete: () => 'the play counts as an incomplete pass', deadBall: () => 'the offense keeps the ball where the play ended, with no score or turnover',
   turnover: () => 'the other team takes over on the spot', touchback: () => 'the other team takes over at its touchback spot',

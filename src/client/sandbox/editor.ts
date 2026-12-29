@@ -5,8 +5,7 @@
  * `league/sandbox/parts.ts`.
  */
 import type { CustomRule, RuleCondition } from '../../../engine/src';
-import { conditionWords, outcomeSpec } from '../../../engine/src';
-import { conditionSpec } from '../../../engine/src';
+import { conditionSpec, conditionWords, outcomeSpec } from '../../../engine/src';
 import { flipLink, JOINED_IDS, partsOf, plainRule, settled, whenOf, type RulePart } from '../../league/sandbox/parts';
 import type { PracticeSize } from '../../league/sandbox/practice';
 import { startTryRun } from '../../league/sandbox/tryrun';
@@ -138,7 +137,7 @@ export function ruleEditor(r: CustomRule, env: EditorEnv): { root: HTMLElement; 
     result.replaceChildren(note);
     const alive = (): boolean => mine === turn && result.isConnected;
     void playTryRun(startTryRun(r, env.settings(), env.seed(), { size }), (n) => { note.textContent = `Playing snaps… ${n.toLocaleString('en-US')} of ${size.toLocaleString('en-US')}`; }, alive).then((res) => {
-      if (res && alive()) result.replaceChildren(el('p', { className: 'sb-sure', text: `It counted on ${res.fired.toLocaleString('en-US')} of ${res.snaps.toLocaleString('en-US')} snaps. After that many, expect ${rangeWords(res.fired, res.snaps)}.` }), ...tryRunView(res));
+      if (res && alive()) result.replaceChildren(el('p', { className: 'sb-sure', text: `It counted on ${res.fired.toLocaleString('en-US')} of ${res.snaps.toLocaleString('en-US')} snaps. Over many more, expect ${rangeWords(res.fired, res.snaps)}.` }), ...tryRunView(res).slice(1));
       busy(false);
     }, (e: unknown) => {
       if (alive()) result.replaceChildren(el('p', { className: 'sb-note', text: `Practice stopped: ${e instanceof Error ? e.message : String(e)}` }));

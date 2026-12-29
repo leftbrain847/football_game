@@ -40,8 +40,11 @@ export function practicePick(o: { size: PracticeSize; pick: (size: PracticeSize)
       h('rect', { x: x(V.true / 100) - 0.75, y: 0, width: 1.5, height: V.h, class: 'sb-prac-true' }),
     ]));
     const b = el('button', { className: 'sb-prac', onClick: () => { o.pick(size); paint(size); } }, [
-      el('span', { className: 'sb-prac-n num', text: n(size) }), el('span', { className: 'sb-prac-mid' }, [el('span', { className: 'sb-prac-name', text: NAMES[size] }), bar as unknown as HTMLElement]),
-      el('span', { className: 'sb-prac-words num', text: `${Math.round(lo * 100)} to ${Math.round(hi * 100)}` }),
+      el('span', { className: 'sb-prac-n num', text: n(size) }),
+      el('span', { className: 'sb-prac-mid' }, [
+        el('span', { className: 'sb-prac-top' }, [el('span', { text: NAMES[size] }), el('span', { className: 'num', text: rangeWords((V.true / 100) * size, size) })]),
+        bar as unknown as HTMLElement,
+      ]),
     ]);
     b.type = 'button';
     b.setAttribute('role', 'radio');

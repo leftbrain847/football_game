@@ -94,6 +94,7 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
     const n = changeCount();
     const apply = button(ctx.setup ? 'Apply from season 1' : league ? 'Apply from the next game' : 'Save for quick games', () => void applyNow(), 'primary');
     apply.disabled = !dirty();
+    bar.classList.toggle('idle', tab === 'rules' && !dirty() && !n); // nothing to say yet: the ideas get the room
     bar.replaceChildren(el('span', { className: 'sb-applybar-txt', text: dirty() ? `${n} change${n === 1 ? '' : 's'} not applied yet` : n ? `${n} change${n === 1 ? '' : 's'} in effect` : 'Nothing bent: the standard game' }), apply);
   }
   function changeCount(): number {
@@ -264,7 +265,6 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
       keep: (r) => {
         flow = null;
         edit((d) => { (d.houseRules ??= []).push(r); });
-        toast(ctx.setup ? 'Kept. Apply it to play season 1 with it.' : league ? 'Kept. Apply it to play with it.' : 'Kept. Save it to play with it.');
         top();
       },
     });

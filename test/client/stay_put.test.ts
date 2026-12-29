@@ -82,10 +82,9 @@ doc.appendChild(body);
 const g = globalThis as Record<string, unknown>;
 const had = { document: g['document'], window: g['window'], requestAnimationFrame: g['requestAnimationFrame'], DOMParser: g['DOMParser'] };
 beforeAll(() => {
-  // The ideas' drawings are SVG (teams/svg.ts): enough of a parser to name the namespace, and elements made in it.
+  // The ideas’ drawings are SVG (teams/svg.ts): enough of a parser to name the namespace.
   g['DOMParser'] = class { parseFromString() { return { body: { firstElementChild: { namespaceURI: 'svg' } } }; } };
   g['document'] = Object.assign(doc, {
-    createElementNS: (_ns: string, tag: string) => new FakeNode(tag),
     createElement: (t: string) => new FakeNode(t), createElementNS: (_ns: string, t: string) => new FakeNode(t), createTextNode: (t: string) => new FakeNode('#text', t),
     getElementById: (id: string) => doc.all().find((n) => n.id === id) ?? null,
     body, documentElement: { get scrollHeight() { return pageH; } },

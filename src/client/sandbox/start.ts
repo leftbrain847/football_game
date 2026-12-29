@@ -25,8 +25,8 @@ const OTHER_ART: Idea['art'] = { path: 'M36 12 V32 M26 22 H46', marks: [] };
 
 /** The grid of ideas, with the reward / punish switch over it. */
 export function ideaGrid(o: { aim: Aim; setAim: (a: Aim) => void; pick: (idea: Idea | null) => void }): HTMLElement {
-  const tile = (label: string, blurb: string, a: Idea['art'], go: () => void): HTMLButtonElement => {
-    const b = el('button', { className: 'sb-idea', onClick: go }, [art(a) as unknown as HTMLElement, el('span', { className: 'sb-idea-label', text: label }), el('span', { className: 'sb-idea-blurb', text: blurb })]);
+  const tile = (label: string, blurb: string, a: Idea['art'], go: () => void, extra = ''): HTMLButtonElement => {
+    const b = el('button', { className: `sb-idea${extra}`, onClick: go }, [art(a) as unknown as HTMLElement, el('span', { className: 'sb-idea-words' }, [el('span', { className: 'sb-idea-label', text: label }), el('span', { className: 'sb-idea-blurb', text: blurb })])]);
     b.type = 'button';
     return b;
   };
@@ -36,7 +36,7 @@ export function ideaGrid(o: { aim: Aim; setAim: (a: Aim) => void; pick: (idea: I
     segmented<Aim>([{ id: 'reward', label: 'Reward it' }, { id: 'punish', label: 'Punish it' }], o.aim, o.setAim, 'Reward or punish'),
     el('div', { className: 'sb-idea-grid' }, [
       ...IDEAS.map((i) => tile(i.label, i.blurb, i.art, () => o.pick(i))),
-      tile('Something else', 'Any of the plays the game can spot', OTHER_ART, () => o.pick(null)),
+      tile('Something else', 'Any of the plays the game can spot', OTHER_ART, () => o.pick(null), ' wide'),
     ]),
   ]);
 }
