@@ -301,7 +301,7 @@ export interface UsageConfig {
     snaps: number;
     minPaid: number;
     maxSnaps: number;
-    /** Every so many snaps, a rule that has paid too seldom to reach `minPaid` by `maxSnaps` is given up on for the season. */
+    /** Every so many snaps, a rule that would miss `minPaid` by `maxSnaps` even if it has been unlucky so far is given up on for the season (`paysTooSeldom`). */
     lookEvery: number;
     snapsPerGame: number;
     /** Pairs of replays of a snap the rules ruled on (one of any other). */

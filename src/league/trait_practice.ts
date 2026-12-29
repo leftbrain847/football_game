@@ -55,7 +55,8 @@ const sharesOf = (pos: Position): number[] => {
 type Cell = [number, number, number];
 interface Run {
   cells: Map<Position, Cell[]>; snaps: number; paid: number; kinds: Record<string, number>;
-  /** Snaps where the rules ruled on the play as called, and the replays of those that paid, of all their replays; then the same for the rest. */
+  /** Snaps with any replay that paid; then: snaps where the rules ruled on the play as called, and the replays of those that paid, of all their replays; then the same for the rest. */
+  paying: number;
   hit: [snaps: number, replays: number, paid: number]; miss: [snaps: number, replays: number, paid: number];
 }
 
@@ -116,6 +117,16 @@ export interface TraitInput {
   before?: TraitState | undefined;
 }
 
+const emptyRun = (): Run => ({ cells: new Map(), snaps: 0, paid: 0, kinds: {}, hit: [0, 0, 0], miss: [0, 0, 0], paying: 0 });
+
+/**
+ * Will this rule miss `minPaid` payments by `maxSnaps` even if it has been unlucky so far? Payments come in clumps (one
+ * snap can pay in several replays), so it is the snaps that paid that are counted: two spreads and one more than were
+ * seen, each paying as many times as they have (three, before any has).
+ */
+export const paysTooSeldom = (r: { snaps: number; paying: number; paid: number }, cfg: Pick<Config, 'maxSnaps' | 'minPaid'>): boolean =>
+  ((r.paying + 2 * Math.sqrt(r.paying + 1) + 1) * (r.paying ? r.paid / r.paying : 3) * cfg.maxSnaps) / r.snaps < cfg.minPaid;
+
 /** Practice the league's house rules for `year`, a snap at a time (yields the share done); undefined with none. Seeded: the same league and rules give the same answer. */
 export function* practicingTraits(input: TraitInput, year: number, cfg: Config = DEFAULT_USAGE_CONFIG.traits): Generator<number, TraitState | undefined, void> {
   const key = traitKey(input.rules);
@@ -126,11 +137,10 @@ export function* practicingTraits(input: TraitInput, year: number, cfg: Config =
   const m = ratingMapOf(franchise), map = { scale: m.scale, min: m.min ?? 0, max: m.max }, ep = input.coaching?.ep ?? {};
   const runs: Run[] = [], snaps = input.before?.key === key ? cfg.snaps : cfg.firstSnaps;
   for (let half = 0; half < 2; half++) {
-    const run: Run = { cells: new Map(), snaps: 0, paid: 0, kinds: {}, hit: [0, 0, 0], miss: [0, 0, 0] }, seedOf = (...x: (string | number)[]): number => deriveSeed(franchise.seed, 'traits', key, year, half, ...x);
+    const run = emptyRun(), seedOf = (...x: (string | number)[]): number => deriveSeed(franchise.seed, 'traits', key, year, half, ...x);
     const order = [...ids].sort((a, b) => seedOf('order', a) - seedOf('order', b) || (a < b ? -1 : 1));
     // Enough snaps, and for a rule that seldom fires as many more as it takes to have paid often enough, up to the cap.
-    // A rule paying too seldom to get there by the cap is let go at the next look: nothing could be told from it.
-    const hopeless = (): boolean => run.snaps > 0 && run.snaps % cfg.lookEvery === 0 && (run.paid / run.snaps) * cfg.maxSnaps < cfg.minPaid;
+    const hopeless = (): boolean => run.snaps > 0 && run.snaps % cfg.lookEvery === 0 && paysTooSeldom(run, cfg);
     const enough = (): boolean => run.snaps >= cfg.maxSnaps || (run.snaps >= snaps && run.paid >= cfg.minPaid) || hopeless();
     for (let g = 0; !enough(); g++) {
       const n = order.length, home = order[g % n]!, away = order[(g + 1 + (Math.floor(g / n) % (n - 1))) % n]!;
@@ -148,13 +158,17 @@ export function* practicingTraits(input: TraitInput, year: number, cfg: Config =
           // count as one snap, so what is found is worth what it is worth over all of football, not only where the rule fires.
           const hit = (next?.series.last?.houseRule ?? -1) >= 0, line = hit ? run.hit : run.miss, draws = hit ? cfg.hitDraws : 1;
           line[0]++;
+          const paidBefore = run.paid;
           for (let r = 0; r < draws; r++) { line[1] += 2; line[2] += pair(run, snap.snap, snap.series, seedOf('pair', g, snap.n, r), ep, map, cfg, 1 / draws); }
+          if (run.paid > paidBefore) run.paying++;
           yield (half + Math.min(1, run.snaps / snaps)) / 2;
         }
       }
       if (!taken) break;
     }
     runs.push(run);
+    // Both runs have to show a trait: with nothing from other seasons, a rule one run gave up on is not worth a second.
+    if (run.snaps < snaps && !input.before?.sums) { runs.push(emptyRun()); break; }
   }
   // The seasons before, under the same rules, fade and add up: a rule that stands is known better every year.
   const before = input.before?.key === key ? input.before.sums : undefined;

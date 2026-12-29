@@ -273,7 +273,7 @@ export function usableCheckpoint(state: FranchiseState, world: LeagueWorld = yea
  */
 export function rulesToLearn(state: FranchiseState, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG): boolean {
   // The teams' practice under the house rules (../trait_practice.ts), the same way.
-  return practiceDue(yearWorld(state)) || epToLearn(state, cfg);
+  return practiceDue(yearWorld(state), cfg) || epToLearn(state, cfg);
 }
 
 /** Is the bootstrap sim itself due (not only the teams' practice)? */

@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import { NEXT_ALL_ON, type CustomRule } from '../../engine/src';
 import { coachingOf, newWorld, ruledOf, setRules, type LeagueWorld } from '../../src/league';
-import { practiceTraits, traitKey } from '../../src/league/trait_practice';
+import { paysTooSeldom, practiceTraits, traitKey } from '../../src/league/trait_practice';
 import { DEFAULT_USAGE_CONFIG } from '../../src/league/usage/config';
 import { usageModel } from '../../src/league/usage/model';
 import type { TraitState } from '../../src/league/usage/traits';
@@ -47,8 +47,18 @@ describe('practice after a rule change', () => {
 
   it('a rule that almost never pays is given up on early, and says nothing', { timeout: 120_000 }, () => {
     const t = practice(leagueOf(11, { when: [{ id: 'lateralCaught' }], then: { id: 'offensePoints', n: 3 } }))!;
-    expect(t.snaps).toBeLessThanOrEqual(2 * DEFAULT_USAGE_CONFIG.traits.lookEvery);
+    expect(t.snaps).toBeLessThanOrEqual(3 * DEFAULT_USAGE_CONFIG.traits.lookEvery);
     expect(t.by).toEqual({});
+  });
+
+  it('is not given up on for a cold start when it pays often enough', () => {
+    const cfg = DEFAULT_USAGE_CONFIG.traits, at = (snaps: number, paying: number, paid: number) => paysTooSeldom({ snaps, paying, paid }, cfg);
+    // Nothing yet: too soon to say at 100 and 200 snaps, clear at 300.
+    expect([at(100, 0, 0), at(200, 0, 0), at(300, 0, 0)]).toEqual([false, false, true]);
+    // Payments in 100 snaps, about 2.5 a paying snap: touchdowns (measured 10.6) even at half their pace, scrambles (6.4) at theirs.
+    for (const per100 of [5.3, 6.4]) for (let n = cfg.lookEvery; n <= cfg.maxSnaps; n += cfg.lookEvery) expect(at(n, (per100 * n) / 250, (per100 * n) / 100), `${per100} at ${n}`).toBe(false);
+    // One in 500 snaps is let go well before the cap.
+    expect(at(600, 1, 2)).toBe(true);
   });
 
   it.each([['juke', 'elusiveness', 12], ['truck', 'strength', 13], ['hurdle', 'jumping', 11]] as const)('finds what a %s that caused a broken tackle rewards at running back: %s', { timeout: 900_000 }, (move, trait, seed) => {

@@ -164,15 +164,15 @@ export function* epStarting(w: LeagueWorld, game: GameSimConfig): Generator<EpLe
 export const traitsOf = (w: Pick<LeagueWorld, 'traits' | 'rules'>): TraitState | undefined => (w.traits && w.traits.key === traitKey(w.rules) ? w.traits : undefined);
 
 /** Would `practicing` have to run for this world's coming season? Cheap: reads only. Every season the house rules stand: what they reward moves as the staffs learn to play for them. */
-export const practiceDue = (w: LeagueWorld): boolean =>
-  !!w.adapt && DEFAULT_USAGE_CONFIG.enabled && DEFAULT_USAGE_CONFIG.traits.enabled && traitKey(w.rules) !== null && traitsOf(w)?.year !== w.franchise.clock.year;
+export const practiceDue = (w: LeagueWorld, cfg: Pick<LeagueSimConfig, 'traits'> = DEFAULT_LEAGUE_SIM_CONFIG): boolean =>
+  !!w.adapt && DEFAULT_USAGE_CONFIG.enabled && (cfg.traits?.enabled ?? DEFAULT_USAGE_CONFIG.traits.enabled) && traitKey(w.rules) !== null && traitsOf(w)?.year !== w.franchise.clock.year;
 
 /** The most snaps of practice without a word to the page running it. */
 const PRACTICE_QUIET = 10;
 
 /** The world with its teams' practice under the house rules kept (`LeagueWorld.traits`): a step at a time, as `epStarting`. */
 export function* practicing(w: LeagueWorld, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG): Generator<EpLearning, LeagueWorld, void> {
-  if (!practiceDue(w)) return w;
+  if (!practiceDue(w, cfg)) return w;
   const ruled = ruledOf(w, cfg), run = practicingTraits({ franchise: w.franchise, ruled, rules: w.rules, coaching: coachingOf(w, ruled.game), tendencies: w.tendencies, before: traitsOf(w) }, w.franchise.clock.year, { ...DEFAULT_USAGE_CONFIG.traits, ...cfg.traits });
   let told = 0, quiet = 0;
   for (;;) {
