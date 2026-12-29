@@ -953,6 +953,8 @@ export class FieldPlay {
 
   /** Draw a frame: players and ball blended between two ticks, and the overlays. */
   frame(prev: RenderView, curr: RenderView, alpha: number, dtS: number, o: Overlay): void {
+    // Bars are up only in a frame that asks for them (`drawEnergy`, after this): a kick never keeps the last snap's.
+    this.bars?.clear();
     const byId = new Map(prev.players.map((p) => [p.id, p]));
     const live = curr.phase !== 'presnap';
     // Where the sim has each body this frame, and where each was shown last frame (a contact starts from what you saw).

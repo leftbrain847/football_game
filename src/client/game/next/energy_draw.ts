@@ -60,6 +60,11 @@ export class EnergyBars {
     for (let i = placed.length; i < this.bars.length; i++) this.bars[i]!.root.visible = false;
   }
 
+  /** None up, until the next `draw`. */
+  clear(): void {
+    for (const b of this.bars) b.root.visible = false;
+  }
+
   private make(): Bar {
     const C = this.cfg, root = new THREE.Group();
     const part = (mat: any, wide: number, high: number, order: number): any => {

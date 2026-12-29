@@ -341,7 +341,8 @@ export function openReplay3d(reel: ReplayReel, o: Replay3dOptions): () => void {
     // The close-up keeps the face centred, and so does a view the player has turned (it orbits its look point).
     applyLosShift(venue.camera, CAM_ADJUST_DEFAULT.losPct, free.moved ? 0 : 1 - k);
     venue.camera.lookAt(drawn.look.x, drawn.look.y, drawn.look.z);
-    field.drawEnergy(venue.camera, energy[at.curr]!, w, h);
+    // A saved video and the title screen's TV show the play as a broadcast does: no bars.
+    if (!bare) field.drawEnergy(venue.camera, energy[at.curr]!, w, h);
     venue.focusShadows(field.spread());
     venue.render(simDt);
     if (o.record && !waiting && !recorded) {

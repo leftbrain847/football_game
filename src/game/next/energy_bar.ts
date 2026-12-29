@@ -87,7 +87,7 @@ export class EnergyMeter {
   }
 }
 
-/** The bars at each state of a recorded snap, for a replay: what `EnergyMeter` showed as it was played. */
+/** The bars at each state of a recorded snap, for a replay. Kept frames can start at the snap, so a man in motion can read a touch fuller than he did live. */
 export function energyAlong(states: readonly PlayState[], config: ResolvedConfig, cfg: EnergyBarConfig = ENERGY_BAR): EnergyShown[] {
   const meter = new EnergyMeter(cfg);
   meter.begin(config);
