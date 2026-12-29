@@ -14,6 +14,7 @@ import { bootstrapJobs, foldBootstrap, type EpLearning } from '../../league/ep_b
 import type { EpModel } from '../../league/adapt/epa';
 import { gameFranchise } from '../../league/season';
 import { openPool, poolSize, type SimPool } from './pool';
+import { isAsk, type PracticeAsk, type PracticeJob, type PracticeSnap } from '../../league/trait_practice';
 import { leagueFor, leagueOf, withLeague } from '../../league/saved';
 import { learningRules, learnsFirst, practiceGames, rulesToLearn } from '../../league/store/rewind';
 
@@ -33,7 +34,7 @@ const nextTask = (): Promise<void> => new Promise((ok) => setTimeout(ok, 0));
  * Run the bootstrap for `state`'s coming season, if it needs one: `onStep` before the first game and after each
  * (the page is free in between), `stopped` checked between games. Returns the file to save, or `state` itself when
  * there was nothing to learn or it was stopped (a stopped sim is run again in full next time: nothing half-learned is
- * kept). With a `pool` the practice games play in its workers and fold in game order, to the same file; a worker that
+ * kept). With a `pool` the practice games, and the teams' own practice, play in its workers and fold in game order, to the same file; a worker that
  * fails throws (the caller runs it again without the pool).
  */
 export async function learnRules(state: FranchiseState, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, onStep: (l: EpLearning) => void = () => {}, stopped: () => boolean = () => false, pool: SimPool | null = null): Promise<FranchiseState> {
@@ -54,14 +55,50 @@ export async function learnRules(state: FranchiseState, cfg: LeagueSimConfig = D
       throw e;
     }
   }
-  const run = learningRules(state, cfg, played);
+  const run = learningRules(state, cfg, played, !!pool), deal = pool ? dealer(pool) : null;
+  let snaps: readonly PracticeSnap[] | undefined;
   for (;;) {
     await nextTask();
     if (stopped()) return state;
-    const r = run.next();
-    if (r.done) return r.value;
-    onStep(r.value);
+    const r = run.next(snaps);
+    snaps = undefined;
+    try {
+      if (r.done) { await deal?.settle(); return stopped() ? state : r.value; }
+      if (isAsk(r.value)) snaps = await deal!.play(r.value);
+      else onStep(r.value);
+    } catch (e) {
+      if (stopped()) return state;
+      throw e;
+    }
   }
+}
+
+/**
+ * The teams' practice in the workers: the game asked for, and enough of those likely to follow to keep every worker
+ * busy. Which games count, and how much of each, is the practice's own to say (src/league/trait_practice.ts), so one
+ * played ahead and never asked for changes nothing.
+ */
+function dealer(pool: SimPool): { play(ask: PracticeAsk): Promise<readonly PracticeSnap[]>; settle(): Promise<void> } {
+  let ctx: PracticeAsk['ctx'] | null = null, key = BOOT_CONTEXT;
+  const out = new Map<string, Promise<PracticeSnap[]>>(), idOf = (j: PracticeJob): string => `${j.half}|${j.g}`;
+  /** Every game dealt is in: the workers can be given another context. */
+  const settle = async (): Promise<void> => { const all = [...out.values()]; out.clear(); await Promise.all(all); };
+  return {
+    settle,
+    async play(ask) {
+      if (ask.ctx !== ctx) { await settle(); ctx = ask.ctx; pool.setContext(--key, ctx); }
+      for (const job of [ask.job, ...ask.next(pool.size)]) {
+        if (out.has(idOf(job))) continue;
+        const p = pool.teamPractice(key, job);
+        // A failure is told when its game is asked for (or `settle`), not as an unhandled one before that.
+        p.catch(() => {});
+        out.set(idOf(job), p);
+      }
+      const mine = out.get(idOf(ask.job))!;
+      out.delete(idOf(ask.job));
+      return mine;
+    },
+  };
 }
 
 /** The workers a one-off learn opens for itself: as many as the league sim would, null without any. */
