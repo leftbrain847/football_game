@@ -10,11 +10,11 @@ import { withSeasonFilm } from './learn';
 import { DEFAULT_CALLER_CONFIG, DEFAULT_FAMILIARITY, familiarity, type BookEntry } from './staff';
 
 export const KNOWN = {
-  /** Below `surprise` a play is new to a defense; above `solved` it knows it cold (familiarity, 0 to 1; 0.5 changes nothing). */
-  surprise: 0.35,
+  /** Below `surprise` a play is a surprise, above `solved` it is solved (familiarity, 0 to 1): either way reactions move by more than 17%. */
+  surprise: 0.25,
   solved: 0.75,
-  /** Within this of 0.5 the change is too small to call. */
-  even: 0.05,
+  /** Within this of 0.5 the change is small (7% at most). */
+  even: 0.1,
 };
 
 export type KnownWord = 'Surprise' | 'New to them' | 'Even' | 'Known' | 'Solved';
@@ -33,14 +33,17 @@ export function reactionWords(f: number): string {
 export interface Execution {
   /** 0 to 1: how well the team knows it. */
   known: number;
-  /** A pass: how much slower its routes run, as a share, and how far off a turn in one usually is, yards (one standard deviation, each way). Null for a run: it is run the same however new it is. */
+  /** A pass: how much slower its routes run, as a share, and how far off a turn in one is on average, yards. Null for a run: it is run the same however new it is. */
   pass: { slower: number; offYds: number } | null;
 }
+
+/** A point off by a normal draw each way lands this many of its standard deviations away on average (√(π/2)). */
+const MEAN_MISS = Math.sqrt(Math.PI / 2);
 
 /** How a team runs a play it knows this well (`compileProgram`). */
 export function executionOf(e: Pick<BookEntry, 'mastery'> & { program: Pick<BookEntry['program'], 'kind'> }): Execution {
   const known = Math.max(0, Math.min(1, e.mastery)), m = DEFAULT_CALLER_CONFIG.mastery;
-  return { known, pass: e.program.kind === 'pass' ? { slower: (1 - m.speedAt0) * (1 - known), offYds: m.routeSd * (1 - known) } : null };
+  return { known, pass: e.program.kind === 'pass' ? { slower: (1 - m.speedAt0) * (1 - known), offYds: m.routeSd * (1 - known) * MEAN_MISS } : null };
 }
 
 /** What that does, in words. */
@@ -50,10 +53,10 @@ export function executionWords(x: Execution): string {
   return `Routes run ${(x.pass.slower * 100).toFixed(x.pass.slower < 0.0095 ? 1 : 0)}% slow and turn about ${x.pass.offYds.toFixed(1)} yards off. That gets better every offseason, faster the more your staff calls it.`;
 }
 
-/** The word on a play's card: only where they don't know it, or know it cold. */
+/** The word on a play's card, where it moves their reactions by more than 17%. */
 export function pickerTag(f: number): { word: string; good: boolean } | null {
   const word = knownWord(f);
-  return word === 'Surprise' || word === 'New to them' ? { word, good: true } : word === 'Solved' ? { word, good: false } : null;
+  return word === 'Surprise' ? { word, good: true } : word === 'Solved' ? { word, good: false } : null;
 }
 /** "50% learned", for a pass your team doesn't run clean yet; nothing for a run, which is run the same however new. */
 export const learnedNote = (e: Parameters<typeof executionOf>[0]): string => { const x = executionOf(e), p = Math.round(x.known * 100); return x.pass && p < 100 ? `${p}% learned` : ''; };

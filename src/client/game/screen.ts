@@ -2094,7 +2094,7 @@ export function runGame(
   const enginePlays = () => { const quick = !lg && !tut && !repRun; return [...pickerBook(cfg(), quick), ...(quick && !opts.leagueRules ? qbPlays(cfg()) : [])]; };
   type PickerPlay = { id: string; type: 'run' | 'pass'; label: string; note: string; known?: { word: string; good: boolean } };
   let pickerMemo: { np: NextPlay; key: string; list: PickerPlay[] } | null = null;
-  const situationKey = (): string => { const d = game.series.drive; return `${d.offense}|${d.down}|${d.distance}|${d.yardsToGoal}|${game.try?.option ? 'try' : ''}`; };
+  const situationKey = (): string => { const d = game.series.drive; return `${d.offense}|${d.down}|${d.distance}|${d.yardsToGoal}|${game.try?.option ? 'try' : ''}|${difficulty.run}|${difficulty.pass}`; };
   function pickerPlays(): PickerPlay[] {
     const key = situationKey();
     if (pickerMemo && pickerMemo.np === np && pickerMemo.key === key) return pickerMemo.list;
@@ -2102,8 +2102,11 @@ export function runGame(
     if (bookOn && yourBook) {
       const labels = (id: string): string | undefined => cfg0Of().plays.entries.find((p) => p.id === id)?.label;
       list = staffBookPlays(yourBook, game, base, engineIdSet(), labels).map((b) => {
-        // What their defense makes of it, and how well your team runs it (src/league/adapt/know.ts): only where it changes the snap.
-        const f = lg?.theyKnow(b.entry.program.id) ?? null, known = f === null ? null : pickerTag(f), learned = learnedNote(b.entry);
+        // What their defense makes of it, and how well your team runs it (src/league/adapt/know.ts): only where it changes
+        // the snap. Any level but All-Pro sets their reactions itself, over what their film taught them (`difficultyLayer`).
+        const f = lg && edgeOf(difficulty, b.kind, 'offense') === 0 ? lg.theyKnow(b.entry.program.id) : null, known = f === null ? null : pickerTag(f);
+        // A standard play on the screen's own loop is the engine's, clean whatever the book says.
+        const learned = lg || b.pickerId === b.entry.program.id ? learnedNote(b.entry) : '';
         return { id: b.pickerId, type: b.kind, label: b.label, note: [b.note, learned].filter(Boolean).join(' · '), ...(known ? { known } : {}) };
       });
     } else {
