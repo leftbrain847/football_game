@@ -19,7 +19,7 @@ import { shapedMen } from '../sandbox/shapes';
 import { toast } from '../kit';
 import { el } from '../ui';
 import { canWake, setWakeWanted, wakeWanted } from '../wake_lock';
-import type { LookJob, LookRecord, LookView, LookWordsOf } from './look';
+import { OtherTab, type LookJob, type LookRecord, type LookView, type LookWordsOf } from './look';
 import { lookAhead, lookOnFile, lookWake, lookWorks } from './look_app';
 import { canTry, trialBodies, trialChanges, waitWords, type Arrival } from './rule_trial';
 import { timeLeftWords } from './sim';
@@ -32,9 +32,10 @@ export const LOOK_WAIT = { quickMs: 440_000, slowMs: 1_800_000, paceKey: 'footba
 export const LOOK_WORDS = {
   title: 'Look ahead',
   why: 'Plays two copies of your league forward, whole seasons at a time: one as it is, one with your changes. Drafts bring in new players and coaches learn, as in your league. Then you see the two histories side by side.',
-  copies: 'These are copies. Nothing in your league has changed: no player, no rule, no game, no record.',
-  bodies: 'The new bodies are used in the copy only. Nobody in your league has them.',
-  arrive: (a: Arrival): string => (a === 'everyone' ? 'You ticked the box to reshape everyone, so in the copy everyone has them from the first game.' : a === 'undo' ? 'You unticked the box to reshape everyone, so in the copy everyone is back in his own body.' : `In the copy they come in with the drafts, as they would in your league, starting with the ${a.draft} draft.`),
+  copies: 'These are copies. Looking ahead changes nothing in your league: no player, no rule, no game, no record.',
+  bodies: 'The new bodies are on men in the copy only. Looking ahead gives them to nobody in your league.',
+  own: 'In the copy everyone is back in his own body from the first game. Looking ahead changes nobody in your league.',
+  arrive: (a: Arrival): string => (typeof a === 'string' ? 'You ticked the box to reshape everyone, so in the copy everyone has them from the first game.' : `In the copy they come in with the drafts, as they would in your league, starting with the ${a.draft} draft.`),
   staff: 'In both copies your staff runs your team, as when you sim.',
   span: 'How far ahead',
   seasons: (n: number): string => `${n} seasons`,
@@ -44,6 +45,7 @@ export const LOOK_WORDS = {
   replaces: (r: LookRecord): string => `One at a time: this replaces your last look ahead (${LOOK_WORDS.seasons(r.span)}, ${r.league}).`,
   go: (n: number): string => `Look ahead ${n} seasons`,
   starting: 'Making the copies…',
+  otherTab: 'Another tab is looking ahead. Finish or delete that one first.',
   noRoom: 'This device has no room for the copies. Free some space and try again.',
   noWorkers: 'This browser can’t play seasons in the background, so Look ahead isn’t here. Try it first still works.',
   draft: 'Look ahead opens once the draft is over.',
@@ -100,7 +102,7 @@ export function lookWordsOf(state: FranchiseState, picks: TrialPicks): LookWords
   const all = picks.bodies === 'everyone' || picks.bodies === 'undo';
   const bodies = all ? trialBodies(plan, picks) : changedShapes(state, picks.sandbox).map((p) => (shapes[p] ? cap(shapedMen(p, shapes)) : `${p}s back to standard`));
   const arrival: Arrival = picks.bodies === 'everyone' || picks.bodies === 'undo' ? picks.bodies : { draft: shapeArrivals(state, shapes, !!picks.setup).draft };
-  return { changes: [...trialChanges(state, plan, picks), ...coaches, ...practice], bodies, whose: bodies.length ? `${LOOK_WORDS.bodies} ${LOOK_WORDS.arrive(arrival)}` : null };
+  return { changes: [...trialChanges(state, plan, picks), ...coaches, ...practice], bodies, whose: !bodies.length ? null : arrival === 'undo' || (arrival === 'everyone' && !Object.keys(shapes).length) ? LOOK_WORDS.own : `${LOOK_WORDS.bodies} ${LOOK_WORDS.arrive(arrival)}` };
 }
 
 export interface LookOffer {
@@ -135,7 +137,7 @@ export function lookSection(o: LookOffer): HTMLElement | null {
       Promise.resolve().then(() => job.start({ state, world: worldKey(state), plan: lookPlan(state, picks, o.before), span, picks, words })).then(o.open, (e: unknown) => {
         console.warn(e);
         go.disabled = false; go.textContent = LOOK_WORDS.go(span);
-        wrong.textContent = LOOK_WORDS.noRoom; wrong.hidden = false;
+        wrong.textContent = e instanceof OtherTab ? LOOK_WORDS.otherTab : LOOK_WORDS.noRoom; wrong.hidden = false;
       });
     }, 30);
   });
@@ -153,7 +155,7 @@ export function lookRow(world: string, open: () => void): HTMLElement | null {
   const r = lookOnFile();
   if (!r || r.world !== world) return null;
   const text = r.state === 'done' ? `${LOOK_WORDS.title}: ${r.result!.seasons.length} season${r.result!.seasons.length === 1 ? '' : 's'}, side by side` : `${LOOK_WORDS.title}: ${r.state === 'paused' ? 'paused' : 'running'}, ${LOOK_WORDS.seasons(r.span)}`;
-  return el('button', { className: 'ui-row lg-look-row', onClick: open }, [el('span', { className: 'ui-row-main' }, [el('span', { className: 'ui-row-title', text }), el('span', { className: 'ui-row-sub', text: 'On copies. Your league hasn’t changed.' })]), el('span', { className: 'fr-chev', text: '›' })]);
+  return el('button', { className: 'ui-row lg-look-row', onClick: open }, [el('span', { className: 'ui-row-main' }, [el('span', { className: 'ui-row-title', text }), el('span', { className: 'ui-row-sub', text: 'Played on copies, not in your league' })]), el('span', { className: 'fr-chev', text: '›' })]);
 }
 
 // --- the page ---------------------------------------------------------------------------------------------------
@@ -215,7 +217,7 @@ export function lookPage(o: LookPageOptions): HTMLElement {
       root.replaceChildren(el('section', { className: 'lg-sec ui-card lg-look' }, [el('div', { className: 'lg-trial-box' }, [
         sub(`${n.length} season${n.length === 1 ? '' : 's'}, ${n.length === 1 ? n[0] : `${n[0]} to ${n[n.length - 1]}`}, ${r.league}`),
         whose(r), ...(r.note ? [note(r.note)] : []), ...tried(r), ...lookHistories(r, r.result!), whose(r), note(LOOK_WORDS.done),
-        ...(o.use && r.world === o.world && !r.picks.setup ? [el('button', { text: LOOK_WORDS.use, onClick: () => { o.use!(r.picks); toast('Picked again. Nothing applies until you press Apply.'); } })] : []), drop(),
+        ...(o.use && r.world === o.world && !r.picks.setup ? [el('button', { text: LOOK_WORDS.use, onClick: () => { o.use!(r.picks); toast('Picked again, as they were then. Nothing applies until you press Apply.'); } })] : []), drop(),
       ])]));
       return;
     }

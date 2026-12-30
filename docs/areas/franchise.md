@@ -7,6 +7,7 @@ Read this before working in this area; update it in every PR that changes the ar
 - `src/franchise/`
 - `src/client/franchise/`
 - `src/client/depth/`
+- Opening a franchise carries on its Look ahead (`lookAhead().opened`, `hub.ts`); deleting one deletes its look (`dropLookOf`, `screen.ts`). 2026-12-30.
 
 - The saves list says the week a part-played season is at (`SlotEntry.next`, written with each save; 2026-12-30): the file's own clock stays in preseason until the season is over.
 - `toEngineRatings` hands over a copy on purpose (a fixed shape the engine reads faster; 2026-12-28).

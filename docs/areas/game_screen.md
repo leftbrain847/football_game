@@ -4,6 +4,7 @@ Read this before working in this area; update it in every PR that changes the ar
 
 ## Owns
 - `nextPlay` sends the kick units out on a played return, by the league's own rule (`kickUnitsOn`, 2026-12-28).
+- `playOn()` (`src/client/game/live_play.ts`, 2026-12-30) is called every frame of a live play or kick; work behind the game waits for `whistle()` (Look ahead's weeks).
 - `src/game/`
 - `src/client/game/`
 

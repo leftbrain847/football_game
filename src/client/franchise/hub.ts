@@ -49,7 +49,7 @@ import { lineageOf, worldKey } from '../../league/store/chunks';
 import { section, skeleton } from '../ds/components';
 import { graderSection } from '../nfldata/grade';
 import { openSandbox, type SandboxTab } from '../sandbox';
-import { lookAhead, lookOnFile, onLookChip } from '../league/look_app';
+import { lookAhead, lookWaits, onLookChip } from '../league/look_app';
 import { leagueOf } from '../../league/saved';
 import { epOf, yourCoachOf } from '../../game/staff_calls';
 import { addLiveFilm, liveFilmOf } from '../../league/livefilm';
@@ -457,5 +457,5 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
   sim.resumePending(simHost);
   // A Look ahead (../league/look.ts) plays copies of its own; opening its league carries on one the page lost.
   onLookChip(() => { setShellFranchise(routes); rules(home, undefined, true); });
-  if (lookOnFile()) lookAhead().opened(world);
+  if (lookWaits()) lookAhead().opened(world);
 }

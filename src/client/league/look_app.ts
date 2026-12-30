@@ -11,7 +11,7 @@ import { STORE_CONFIG } from '../../league/store/chunks';
 import { holdWake, wakeWanted, type WakeHold } from '../wake_lock';
 import { SIM_JOB } from './job';
 import { leagueSim } from './job_app';
-import { LOOK_JOB, newLookJob, readLook, type LookJob, type LookRecord } from './look';
+import { LOOK_JOB, leftOver, newLookJob, readLook, type LookJob, type LookRecord } from './look';
 import { openPool, poolSize } from './pool';
 import { simSeasons } from './sim';
 import { makeSimWorker } from './sim_worker_url';
@@ -20,6 +20,9 @@ const storage = (): Storage | null => { try { return typeof localStorage === 'un
 
 /** The look written down on this device, if any, without starting anything. */
 export const lookOnFile = (): LookRecord | null => readLook(storage());
+
+/** There is a look, or copies of one, for an opening franchise to see to. */
+export const lookWaits = (): boolean => !!lookOnFile() || leftOver(storage());
 
 /** A look needs workers: on the page's own thread it would freeze the game you are playing. */
 export const lookWorks = (): boolean => makeSimWorker !== null;
@@ -66,7 +69,7 @@ export function lookAhead(): LookJob {
   };
   j.hold(sim.busy());
   sim.on((e) => { if (e.type === 'start') j.hold(true); if (e.type === 'done') { j.hold(false); chip(); } });
-  j.on((e) => { live(); if (e.type === 'done') toast('Look ahead is done. Your own league hasn’t changed.', 'plain', 4000); });
+  j.on((e) => { live(); if (e.type === 'done') toast('Look ahead is done. It changed nothing in your league.', 'plain', 4000); if (e.type === 'gone') toast(`Look ahead: ${e.note}`, 'plain', 6000); });
   if (typeof document !== 'undefined') {
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') j.hidden(); else j.shown(); });
     window.addEventListener('pagehide', () => j.hidden());

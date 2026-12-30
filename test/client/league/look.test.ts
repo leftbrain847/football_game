@@ -11,7 +11,7 @@ import { applyPicks, limitsOf, sandboxOf } from '../../../src/league/sandbox';
 import { withRules } from '../../../src/league/rulebook';
 import { openPool } from '../../../src/client/league/pool';
 import { simSeasons } from '../../../src/client/league/sim';
-import { LOOK_JOB, LOOK_NOTES, newLookJob, readLook, type LookEnv, type LookJob } from '../../../src/client/league/look';
+import { LOOK_JOB, LOOK_NOTES, newLookJob, OtherTab, readLook, type LookEnv, type LookJob } from '../../../src/client/league/look';
 import { longWait, lookPage, lookSection, lookWait, lookWordsOf, LOOK_WORDS } from '../../../src/client/league/look_page';
 import { memoryChunks, openPlaysStore, type PlaysStore } from '../../../src/client/plays/store';
 import { fakePage, type FakeNode } from '../fake_dom';
@@ -82,7 +82,8 @@ describe('playing them', () => {
     expect(drafted.length).toBeGreaterThan(0);
     expect(average(drafted.map((x) => x.weightLb))).toBeGreaterThan(290);
     const rec = readLook({ getItem: (k: string) => r.mem.get(k) ?? null, setItem: () => {}, removeItem: () => {} })!;
-    expect(rec).toMatchObject({ state: 'done', copies: false, done: { now: 2, after: 2 } });
+    expect(rec).toMatchObject({ state: 'done', done: { now: 2, after: 2 } });
+    expect(r.mem.has(LOOK_JOB.copies)).toBe(false);
     expect(rec.result!.seasons).toEqual([f.clock.year, f.clock.year + 1]);
     expect(rec.result!.top.now.length).toBeGreaterThan(0);
     expect(rec.result!.what.seasons[0]!.a!.star).not.toBeNull();
@@ -114,7 +115,7 @@ describe('playing them', () => {
     // Paused, then carried on, the same.
     expect(a.job.view().record!.state).toBe('paused');
     a.job.resume();
-    await new Promise((ok) => setTimeout(ok, 0));
+    await new Promise((ok) => setTimeout(ok, 20));
     await a.job.settled();
     expect(a.job.view().record!.result).toEqual(whole.job.view().record!.result);
   }, 600_000);
@@ -147,6 +148,67 @@ describe('playing them', () => {
     expect(rec.result!.seasons).toHaveLength(1);
     expect(await r.store.list()).toEqual([]);
   }, 600_000);
+
+  it('a season whose offseason always fails pauses instead of playing the same week for ever', async () => {
+    const r = await rig({ pool: (n) => openPool(n, standIn([], 1, 'offseason')) });
+    let games = 0;
+    r.job.on((e) => { if (e.type === 'progress') games++; });
+    await begin(r.job, mine(), 1);
+    await r.job.settled();
+    expect(games).toBeGreaterThan(0);
+    expect(r.job.view().record).toMatchObject({ state: 'paused', note: LOOK_NOTES.workers, done: { now: 0, after: 0 } });
+    await r.job.drop();
+    expect(await r.store.list()).toEqual([]);
+  }, 600_000);
+
+  it('a league sim that starts while a copy is being read, and a Pause while a season is being counted, both hold', async () => {
+    const r = await rig(), gate: { what: string; f: () => void } = { what: '', f: () => {} };
+    const store: PlaysStore = { ...r.store, get: async (k) => { const v = await r.store.get(k); if (k.kind === gate.what) { gate.what = ''; gate.f(); } return v as never; } };
+    const b = await rig({ store: async () => store }), done = (): number => b.job.view().record!.done.now + b.job.view().record!.done.after;
+    gate.f = () => b.job.hold(true); gate.what = 'blobs';
+    let games = 0;
+    b.job.on((e) => { if (e.type === 'progress') games++; });
+    await begin(b.job, mine(), 2);
+    await new Promise((ok) => setTimeout(ok, 300));
+    expect(games).toBe(0);
+    // The first pair is counted from the store (`lines`): Pause lands in the middle of it.
+    gate.f = () => b.job.pause(); gate.what = 'lines';
+    b.job.hold(false);
+    await b.job.settled();
+    expect(b.job.view().record).toMatchObject({ state: 'paused' });
+    expect(done()).toBe(2);
+    expect(b.job.view().record!.result!.seasons).toHaveLength(1);
+    await b.job.drop();
+  }, 600_000);
+
+  it('two tabs: only one plays, the other can’t start over it, and reads what it wrote', async () => {
+    let held = 0;
+    const lock = (): Pick<LookEnv, 'claim' | 'release'> => ({ claim: async () => { if (held) return false; held = 1; return true; }, release: () => { held = 0; } });
+    const a = await rig(lock());
+    await begin(a.job, mine(), 1);
+    const b = await rig(lock(), a.mem, a.chunks);
+    b.job.opened('league-x');
+    await expect(begin(b.job, mine(), 1)).rejects.toThrow(OtherTab);
+    expect(b.job.view().live).toBe(false);
+    await b.job.drop();
+    await a.job.settled();
+    expect(a.job.view().record!.state).toBe('done');
+    b.job.opened('league-x');
+    expect(b.job.view().record).toEqual(a.job.view().record);
+  }, 600_000);
+
+  it('no room for the copies: it says so, and leaves none; copies a closed page left go when a franchise opens', async () => {
+    const r = await rig(), full = await rig({ store: async () => ({ ...r.store, put: async (k, v) => { if (k.world === 'after') throw new Error('quota'); return r.store.put(k, v); } }) });
+    await expect(begin(full.job, mine(), 1)).rejects.toThrow('quota');
+    expect(await r.store.list()).toEqual([]);
+    expect(full.job.view().record).toBeNull();
+    await r.store.put({ world: 'now', kind: 'blobs', season: 0 }, {});
+    r.mem.set(LOOK_JOB.copies, '1');
+    r.job.opened('league-x');
+    await new Promise((ok) => setTimeout(ok, 50));
+    expect(await r.store.list()).toEqual([]);
+    expect(r.mem.has(LOOK_JOB.copies)).toBe(false);
+  }, 60_000);
 
   it('updated in the middle: it doesn’t go on under another game', async () => {
     const r = await rig();
@@ -201,7 +263,7 @@ describe('on screen', () => {
     let opened = 0;
     const offer = lookSection({ state: f, picks: heavy, job: r.job, open: () => opened++ }) as unknown as FakeNode;
     expect(offer.textContent).toContain(LOOK_WORDS.copies);
-    expect(offer.textContent).toContain('Nobody in your league has them');
+    expect(offer.textContent).toContain('Looking ahead gives them to nobody in your league');
     expect(offer.button('Look ahead 3 seasons')).toBeDefined();
     offer.button('10 seasons').click();
     expect(offer.textContent).toContain(LOOK_WORDS.ten);
@@ -214,7 +276,7 @@ describe('on screen', () => {
     expect(text()).toContain(LOOK_WORDS.copies);
     await r.job.settled();
     expect(text()).toContain(LOOK_WORDS.copies);
-    expect(text()).toContain('Nobody in your league has them');
+    expect(text()).toContain('Looking ahead gives them to nobody in your league');
     expect(text()).toContain(LOOK_WORDS.clear(f.clock.year));
     expect(text()).toContain('Champions');
     expect(text()).toContain(LOOK_WORDS.use);

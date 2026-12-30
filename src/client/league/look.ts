@@ -28,7 +28,9 @@ export const LOOK_JOB = {
   db: 'football-game-look',
   /** Where the look itself is written down: what was changed, how far it is, what came out. */
   key: 'football-game.look.v1',
-  /** Workers failing this often without a game between them: it pauses and says so, never on the page's own thread. */
+  /** Set while there may be copies on the device, whatever becomes of the page: what is left over goes when a franchise opens. */
+  copies: 'football-game.look.copies.v1',
+  /** Workers failing this often without a finished week between them: it pauses and says so. */
   breaks: 3,
   /** A gap between two games longer than this was the page asleep, and counts as no more, ms. */
   gapMs: 300_000,
@@ -61,8 +63,6 @@ export interface LookRecord {
   done: Record<LookSide, number>;
   seasons: Record<LookSide, LookSeason[]>;
   result: LookResult | null;
-  /** The copies may still be on the device. */
-  copies: boolean;
   /** Its result has been opened. */
   seen: boolean;
 }
@@ -75,7 +75,10 @@ export const LOOK_NOTES = {
   early: 'You ended it here.',
 };
 
-export type LookEvent = { type: 'change' } | { type: 'progress' } | { type: 'done' };
+/** `gone`: it ended by itself with nothing to show, and why. */
+export type LookEvent = { type: 'change' } | { type: 'progress' } | { type: 'done' } | { type: 'gone'; note: string };
+/** `start` rejects with this when another tab is playing one. */
+export class OtherTab extends Error {}
 export interface LookView {
   record: LookRecord | null;
   /** Its games are being played now (running, and neither held nor waiting for its franchise to open). */
@@ -116,7 +119,7 @@ export interface LookStart { state: FranchiseState; world: string; plan: LookPla
 
 export interface LookJob {
   view(): LookView;
-  /** Start one (any other is dropped, its copies too). Rejects when the copies can't be kept. */
+  /** Start one (any other is dropped, its copies too). Rejects when the copies can't be kept, or another tab plays one (`OtherTab`). */
   start(o: LookStart): Promise<void>;
   /** Stop for now: finished weeks are kept. */
   pause(): void;
@@ -158,10 +161,6 @@ function slimSink(store: PlaysStore, side: LookSide): SimSink {
   };
 }
 
-/** Delete every copy there is. */
-async function clearCopies(store: PlaysStore): Promise<void> {
-  for (const c of await store.list()) await store.delete(c);
-}
 
 export function readLook(s: LookEnv['storage']): LookRecord | null {
   try {
@@ -169,6 +168,9 @@ export function readLook(s: LookEnv['storage']): LookRecord | null {
     return r && r.v === 1 && typeof r.world === 'string' && !!r.seasons && !!r.done && ['running', 'paused', 'done'].includes(r.state) ? r : null;
   } catch { return null; }
 }
+
+/** Copies may be left on the device. */
+export const leftOver = (s: LookEnv['storage']): boolean => { try { return s?.getItem(LOOK_JOB.copies) != null; } catch { return false; } };
 
 /** Workers that aren't there: every job fails, so nothing falls back to the page's own thread. */
 const none = async (): Promise<never> => { throw new Error('no workers'); };
@@ -190,10 +192,25 @@ export function newLookJob(env: LookEnv): LookJob {
   let freed: (() => void) | null = null;
   const listeners = new Set<(e: LookEvent) => void>();
   const emit = (e: LookEvent): void => { for (const f of [...listeners]) { try { f(e); } catch (x) { console.warn('Look ahead listener failed.', x); } } };
+  let written = true, owned = false;
+  const flag = (on: boolean): void => { try { if (on) env.storage?.setItem(LOOK_JOB.copies, '1'); else env.storage?.removeItem(LOOK_JOB.copies); } catch { /* not kept */ } };
   const write = (): void => {
-    try { if (rec) env.storage?.setItem(LOOK_JOB.key, JSON.stringify(rec)); else env.storage?.removeItem(LOOK_JOB.key); } catch { /* not kept: a reload forgets this look */ }
+    try { if (rec) env.storage?.setItem(LOOK_JOB.key, JSON.stringify(rec)); else env.storage?.removeItem(LOOK_JOB.key); written = !!env.storage; } catch { written = false; /* a reload forgets this look */ }
   };
+  /** This tab's to write, asked before anything is: what another tab wrote meanwhile is read first. */
+  const own = async (): Promise<boolean> => {
+    if (owned) return true;
+    if (env.claim && !(await env.claim())) return false;
+    owned = true;
+    if (written) rec = readLook(env.storage);
+    return true;
+  };
+  const letGo = (): void => { if (owned) { owned = false; env.release?.(); } };
+  /** Delete every copy there is. */
+  const clearCopies = async (store: PlaysStore): Promise<void> => { for (const c of await store.list()) await store.delete(c); flag(false); };
   const change = (patch: Partial<LookRecord>): void => { if (rec) { rec = { ...rec, ...patch }; write(); emit({ type: 'change' }); } };
+  /** There is one not over yet (read afresh: another tab may have ended it). */
+  const going = (): boolean => !!rec && rec.state !== 'done';
   const sideOf = (r: LookRecord): LookSide => (r.done.now <= r.done.after ? 'now' : 'after');
   const shareOf = (r: LookRecord): number => Math.min(1, (r.done.now + r.done.after + (live ? inner?.view().progress?.share ?? 0 : 0)) / (2 * r.sims));
 
@@ -217,30 +234,34 @@ export function newLookJob(env: LookEnv): LookJob {
       if (r.done[side] >= r.sims) { await over(store, ''); return; }
       let cur = await store.get<FranchiseState>({ world: side, ...COPY });
       if (!on()) return;
+      if (held) continue;
       if (!cur) { await over(store, LOOK_NOTES.gone); return; }
       // A page that died between a season's save and this record: the copy knows how far it is.
       const count = async (s: FranchiseState): Promise<void> => {
         const done = Math.max(0, seasonsPlayed(s) - rec!.history);
         if (done === rec!.done[side]) return;
-        rec = { ...rec!, done: { ...rec!.done, [side]: done }, seasons: { ...rec!.seasons, [side]: lookSeasons(s, rec!.from) } };
-        if (rec.done.now === rec.done.after) rec = { ...rec, result: lookResult(rec.from, rec.seasons, await sources(store, rec)) };
+        const next: LookRecord = { ...rec!, done: { ...rec!.done, [side]: done }, seasons: { ...rec!.seasons, [side]: lookSeasons(s, rec!.from) } };
+        const result = next.done.now === next.done.after ? lookResult(next.from, next.seasons, await sources(store, next)) : next.result;
+        // Dropped or started anew meanwhile: not ours to write. Paused meanwhile: stays paused.
+        if (mine !== turn || !rec) return;
+        rec = { ...rec, done: next.done, seasons: next.seasons, result };
         write();
         emit({ type: 'change' });
       };
       if (seasonsPlayed(cur) - r.history !== r.done[side]) { await count(cur); continue; }
-      const host: SimHost = { world: side, state: () => cur!, save: async (next) => { if (mine !== turn) return; await store.put({ world: side, ...COPY }, next); cur = next; } };
+      const host: SimHost = { world: side, state: () => cur!, save: async (next) => { if (mine !== turn) return; await store.put({ world: side, ...COPY }, next); cur = next; breaks = 0; } };
       const options = async (): Promise<SimOptions> => ({
         workers: env.workers, sink: slimSink(store, side), ...(env.config ? { config: env.config } : {}),
         pool: (n) => guarded(env.pool(n) ?? NO_WORKERS, () => {
-          if (!on() || held) return;
-          // New workers, from the last finished week; too often without a game between, and it pauses.
+          if (!on()) return;
+          // New workers, from the last finished week; too often without another, and it pauses.
           if (++breaks >= LOOK_JOB.breaks) stopFor(LOOK_NOTES.workers); else inner?.restart('stall');
         }, env.quiet ?? (async () => {})),
       });
       const job = newSimJob({ now: env.now, sim: env.sim, options, storage: null });
       let failed: string | null = null;
       job.on((e) => {
-        if (e.type === 'progress') { const l = job.view().progress?.learning; if (!l || l.done > 0) breaks = 0; step(); }
+        if (e.type === 'progress') step();
         if (e.type === 'done' && e.error) failed = e.error;
       });
       inner = job;
@@ -266,10 +287,10 @@ export function newLookJob(env: LookEnv): LookJob {
   /** Both sides done, or as far as it gets: the result stays, the copies go. */
   const over = async (store: PlaysStore, note: string): Promise<void> => {
     const keep = !!rec?.result;
-    rec = keep ? { ...rec!, state: 'done', note, copies: true } : null;
+    rec = keep ? { ...rec!, state: 'done', note } : null;
     write();
-    try { await clearCopies(store); if (rec) { rec = { ...rec, copies: false }; write(); } } catch (e) { console.warn('Look ahead’s copies are still here; they go the next time this franchise opens.', e); }
-    emit({ type: keep ? 'done' : 'change' });
+    try { await clearCopies(store); } catch (e) { console.warn('Look ahead’s copies are still here; they go the next time this franchise opens.', e); }
+    emit(keep ? { type: 'done' } : note && note !== LOOK_NOTES.early ? { type: 'gone', note } : { type: 'change' });
   };
   const run = (): void => {
     if (live || !rec || rec.state !== 'running') return;
@@ -278,16 +299,15 @@ export function newLookJob(env: LookEnv): LookJob {
     const mine = ++turn;
     ended = (async () => {
       try {
-        if (env.claim && !(await env.claim())) { if (mine === turn) live = false; return; }
-        await loop(mine);
+        if (await own()) await loop(mine);
       } catch (e) {
         console.warn('Look ahead stopped.', e);
         if (mine === turn) stopFor(LOOK_NOTES.room);
-      } finally { if (mine === turn) { live = false; inner = null; env.release?.(); emit({ type: 'change' }); } }
+      } finally { if (mine === turn) { live = false; inner = null; letGo(); emit({ type: 'change' }); } }
     })();
   };
   /** Stop whatever plays, and wait until it has let go. */
-  const halt = async (): Promise<void> => { turn++; const wasLive = live; live = false; inner?.stop(); freed?.(); freed = null; await ended; if (wasLive) env.release?.(); inner = null; };
+  const halt = async (): Promise<void> => { turn++; live = false; inner?.stop(); freed?.(); freed = null; await ended; inner = null; };
 
   return {
     view() {
@@ -302,13 +322,14 @@ export function newLookJob(env: LookEnv): LookJob {
     },
     async start(o) {
       await halt();
+      if (!(await own())) throw new OtherTab('another tab is looking ahead');
       const store = await env.store(), at = lookFrom(o.state, o.span);
-      rec = null; write();
+      rec = null; write(); flag(true);
       await clearCopies(store);
       const teams = Object.fromEntries(o.state.league.teams.map((t) => [t.id, { name: `${t.city} ${t.nickname}`, abbr: t.abbreviation }]));
       const next: LookRecord = {
         v: 1, world: o.world, league: o.state.league.name, teams, ...at, span: o.span, history: seasonsPlayed(o.state), picks: o.picks, words: o.words, engine: PLAY_LOG.engineVersion,
-        state: 'running', note: '', done: { now: 0, after: 0 }, seasons: { now: [], after: [] }, result: null, copies: true, seen: false,
+        state: 'running', note: '', done: { now: 0, after: 0 }, seasons: { now: [], after: [] }, result: null, seen: false,
       };
       try {
         const weeks = at.week || at.sims > o.span ? await kept(o.world, o.state.clock.year) : [];
@@ -316,22 +337,44 @@ export function newLookJob(env: LookEnv): LookJob {
           await store.put({ world: side, ...COPY }, o.plan[side]);
           for (const p of weeks) await playsSink(store, side).week(o.state.clock.year, p);
         }
-      } catch (e) { await clearCopies(store).catch(() => undefined); emit({ type: 'change' }); throw e; }
+      } catch (e) { await clearCopies(store).catch(() => undefined); letGo(); emit({ type: 'change' }); throw e; }
       rec = next;
       write();
       emit({ type: 'change' });
       run();
     },
-    pause() { if (rec?.state === 'running') { change({ state: 'paused', note: '' }); inner?.stop(); freed?.(); freed = null; } },
-    resume() { if (rec?.state !== 'paused') return; change({ state: 'running', note: '' }); void ended.then(run); },
-    async finish(note = LOOK_NOTES.early) { if (!rec || rec.state === 'done') return; await halt(); await over(await env.store(), note); },
-    async drop() { await halt(); rec = null; write(); emit({ type: 'change' }); await clearCopies(await env.store()); },
-    see() { if (rec?.state === 'done' && !rec.seen) change({ seen: true }); },
+    pause() {
+      if (rec?.state !== 'running') return;
+      if (live) { change({ state: 'paused', note: '' }); inner?.stop(); freed?.(); freed = null; return; }
+      void own().then((ok) => { if (ok && rec?.state === 'running') change({ state: 'paused', note: '' }); if (!live) letGo(); });
+    },
+    resume() {
+      if (rec?.state !== 'paused') return;
+      void ended.then(own).then((ok) => { if (ok && rec?.state === 'paused') { change({ state: 'running', note: '' }); run(); } if (!live) letGo(); emit({ type: 'change' }); });
+    },
+    async finish(note = LOOK_NOTES.early) {
+      if (!rec || rec.state === 'done') return;
+      await halt();
+      if (!(await own())) return;
+      try { if (going()) await over(await env.store(), note); } finally { letGo(); }
+    },
+    async drop() {
+      await halt();
+      if (!(await own())) return;
+      rec = null; write(); emit({ type: 'change' });
+      try { await clearCopies(await env.store()); } finally { letGo(); }
+    },
+    see() { if (!live && written) rec = readLook(env.storage); if (rec?.state === 'done' && !rec.seen) change({ seen: true }); },
     hold(on) { if (held === on) return; held = on; if (on) inner?.stop(); else { freed?.(); freed = null; } if (rec) emit({ type: 'change' }); },
     opened(world) {
-      if (!rec) return;
-      if (rec.state === 'done') { if (rec.copies) void env.store().then(clearCopies).then(() => change({ copies: false }), () => undefined); return; }
-      if (rec.world !== world || live) return;
+      if (live) return;
+      if (written) rec = readLook(env.storage);
+      if (!rec || rec.state === 'done') {
+        // Copies a closed page left behind.
+        if (leftOver(env.storage)) void own().then(async (ok) => { if (ok && (!rec || rec.state === 'done')) await clearCopies(await env.store()); }).catch(() => undefined).finally(letGo);
+        return;
+      }
+      if (rec.world !== world) return;
       if (rec.engine !== PLAY_LOG.engineVersion) { void this.finish(LOOK_NOTES.version); return; }
       run();
     },

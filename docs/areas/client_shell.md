@@ -5,6 +5,7 @@ Read this before working in this area; update it in every PR that changes the ar
 ## Owns
 - `src/client/`
 - `src/app.ts`
+- Look ahead (2026-12-30, [decision](../decisions/look_ahead.md)) is offered under Try it first and has a row on League rules (`lookNow` in `src/client/sandbox/index.ts`); `whatIfSeasons` and `whatIfConcepts` (`insight/whatif.ts`) draw two histories for it and for Compare with the original. The shell's chip is the league sim's first, then the look's.
 
 ## Contract with other areas
 Depends on: engine, franchise, game_screen, league, teams. Used by: franchise, game_screen, league.
