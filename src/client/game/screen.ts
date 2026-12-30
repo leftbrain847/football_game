@@ -230,6 +230,7 @@ import { ageOf, DEFAULT_MILESTONE_CONFIG, figureBodiesOf, jerseysOf, kickersOf, 
 import { axisOfPlay, difficultyLayer, edgeOf, guideOpacity, type DifficultySide } from '../../game/difficulty';
 import { tryBanner, trySituation } from '../../game/try_words';
 import { runHoleDots, type RunHoleDot } from '../../game/run_guide';
+import { DEFAULT_AD_IDEAS } from '../../game/next/ad_ideas';
 import { AdMemory } from '../../game/next/ad_plan';
 import { NEXT_PB } from '../../game/next/pb';
 import { pbAiPlay } from '../../game/next/pb_ai';
@@ -1332,7 +1333,30 @@ export function runGame(
   let nextGame = shared ? NEXT_NONE : loadNext(diffStore);
   field.setMovement(drawHas(nextGame, 'mo'));
   // Smarter defense (lane AD): what it has seen you call this game. Read only while its switch is on.
-  const adMemory = new AdMemory();
+  const adMemory = new AdMemory(DEFAULT_AD_IDEAS, opts.ep);
+  /**
+   * Your drive is over: they practice what to do about you (src/game/next/ad_ideas.ts), a slice at a time when the page
+   * is idle and never while a ball is live, so the picture never waits for it. Not done by your next snap, it goes on
+   * between them and is played once it is. One still going at the next break is finished, not started over: a slow
+   * phone would never get to the end of one.
+   */
+  let practicing: Generator<void, void> | null = null;
+  const practiceForYou = (): void => {
+    if (practicing || !nextHas(nextGame, 'ad')) return;
+    const run = (practicing = adMemory.practice(game.seed));
+    let at = -Infinity;
+    const slice = (): void => {
+      if (stopped || practicing !== run || !run) return;
+      if (!sliceDue(curr.phase, framesDrawn - at, C.spread.holdPhases, C.spread.restFrames)) return later(slice);
+      at = framesDrawn;
+      perfRun('their practice', () => {
+        const t0 = performance.now();
+        do if (run.next().done) { practicing = null; return; } while (performance.now() - t0 < C.warm.sliceMs);
+      });
+      if (practicing) later(slice);
+    };
+    if (run) later(slice);
+  };
   const adBoard = () => ({ secondsLeft: game.clock ? callContext(game.clock, cfg0Of()).secondsLeft : null, lead: game.series.score[0] - game.series.score[1], try: !!game.try });
   // Field effects (lane FX) follow their switch at once.
   let fieldFxOn = false;
@@ -2440,7 +2464,7 @@ export function runGame(
     else if (lg && lgNext) np = lgNext;
     else {
       // A new game: the defense has seen nothing yet.
-      if (game.series.plays === 0) adMemory.clear();
+      if (game.series.plays === 0) { adMemory.clear(); practicing = null; }
       const aiSnap = aiSnapOf(game, base, callers(), aiPlay, yourOffense);
       // (A new play offered before its switch went off is still played: its late layer goes after the switches', `difficultyFor`.)
       const layers = [...(watching ? realismLayers() : [...extra, ...paceLayers(), ...realismLayers(), ...extra.filter((l) => l === NEXT_PB.layer)]), ...skyLayers(skyNow(), game.series.drive.offense, base)];
@@ -3889,6 +3913,11 @@ export function runGame(
 
   /** Chains, score, possessions: the game moves on; the play's record comes back for the banner. */
   function finishPlay(state: PlayState): PlayRecord {
+    const yours = np.offense === 0 && !watching && !tut && !repRun, record = playOver(state);
+    if (yours && game.series.drive.offense !== 0) practiceForYou();
+    return record;
+  }
+  function playOver(state: PlayState): PlayRecord {
     if (lg && lgTaken) {
       const r = lgTaken.record;
       lgTaken = null;
@@ -6022,6 +6051,8 @@ export function runGame(
         series: { ...game.series, score: [10, 14], drive: { ...game.series.drive, offense: 1, down: 1, distance: 10, yardsToGoal: 75, plays: 0 } }, ...(game.clock ? { clock: { ...game.clock, quarter: 4, secondsLeft: 90 } } : {}) };
       enter({ kind: 'theirs', step: 'call' });
     };
+    // Is their defense still practicing for you, and what it has kept.
+    hooks['practice'] = () => ({ going: !!practicing, kept: adMemory.answers.length });
     hooks['log'] = () => liveLog?.wh.plays.length ?? 0;
     // The quick game's play log itself (its rows and their layers): for the checks that replay it.
     hooks['wh'] = () => liveLog?.wh ?? null;

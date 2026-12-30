@@ -33,3 +33,22 @@ One habit: Pro, throw to the outside receiver (Z) up the sideline at the same mo
 - **Legal:** the same check a user's design goes through, under next season's rules.
 - **Off** (`GameSimConfig.defenseIdeas`, `enabled: false`): no draw is made; the same league. On, throws are filmed too.
 - **Seen so far:** in an 8-team league two seasons long (5-minute quarters) one idea was kept, giving up 0.37 points a snap fewer in practice. A league of mixed offenses gives a staff little to aim at, so few should be kept.
+
+## The same, between drives, against a person
+
+- **On the game screen** (`src/game/next/ad_ideas.ts`, through Smarter defense's own memory): when your drive ends their defense runs your last 16 snaps back the way you ran them (your play, your throw to the same man at the same moment, on new luck), newest most often, and practices eight ideas on them with the league's own code. What clearly helps goes on the card (two at most) and is practiced again every break on your newest snaps, with half of what it showed before, so an answer to something you've stopped doing falls off. The one chooser decides how often it is played. The line says "They've moved help to where you've been throwing", so the answer is there to find.
+- **Never told your next play:** only the film, how you line up and the seed, as the rest of Smarter defense. It sits out the spots everyone knows (goal line, late clock). Off wherever Smarter defense is off, so shared scores are untouched.
+- **What it costs:** about 400 practice snaps a break: 1.5 to 2.7 s of computing here, 5.6 to 7.4 s with a browser held to a quarter of this machine's speed (a stand-in for a phone, not a phone). In idle slices of 12 ms or one snap, whichever is longer (a snap is 13 to 21 ms at that speed, the longest 125 ms), never while a ball is live. Not done by your next snap, it goes on between them and is played once it is; one still going at the next break is finished, not started over (the first version started over, and on a slow page never got to the end of one). Played in the built page headless, drawing in software (much slower than a phone's graphics): a break took 22 to 70 s to finish, the first answer was up in the third drive, and the line said so.
+- **Measured** (`GAMES=30 SEED=9119 npm run tune -- test/realism/ad_ideas`; Pro, every ready feature on, 40 snaps a game, a break every 6; yards a snap with no learning, with Smarter defense as shipped, and with this; EPA a snap is this against as shipped on the same snaps):
+
+  | every snap | first quarter | second | third | fourth | EPA, fourth |
+  | --- | --- | --- | --- | --- | --- |
+  | four verticals, sideline | 13.5, 14.3, 14.5 | 16.7, 13.6, 12.6 | 15.9, 13.7, 11.7 | 15.8, 12.8, 11.1 | -0.21 ±0.10 |
+  | stick, sideline | 12.8, 13.1, 12.9 | 15.0, 13.3, 13.4 | 14.5, 13.0, 11.8 | 14.4, 13.3, 12.2 | -0.10 ±0.10 |
+  | RPO stick, sideline (1.0 s) | 13.0, 12.8, 12.8 | 16.5, 12.3, 10.7 | 14.7, 12.6, 10.8 | 15.7, 11.1, 7.9 | -0.45 ±0.10 |
+  | four verticals, tight end's seam (nobody aimed at it) | 11.7, 9.3, 9.1 | 12.7, 9.3, 8.1 | 12.8, 9.5, 7.8 | 12.8, 10.4, 8.8 | -0.23 ±0.08 |
+  | five plays mixed, reading the field | 8.4, 9.1, 9.1 | 7.6, 9.1, 9.1 | 9.1, 8.9, 8.8 | 8.6, 9.2, 8.9 | -0.05 ±0.02 |
+
+  An earlier set (seed 7301) while the practice was being sized: four verticals 12.7 to 10.5 and stick 13.6 to 11.2 in the fourth quarter.
+- **What opens:** in that same fourth quarter, once the defense has moved for the sideline, a stick to the tight end makes 0.6 to 1.1 yards more, an inside run 0.8 to 1.4 more, and reading the field on four verticals 0.9 to 1.8 more (+0.07 to +0.21 EPA a snap). For the seam habit less opens: the stick 0.6 yards, the run nothing.
+- **What's left:** the sideline habit still makes 8 to 12 yards a snap late in a game, against a floor of about 8.5 for a man stood there every time. The card is played on about 60% of snaps, by the chooser's own exploring and because an idea has to be clear of luck first. A ball thrown 28 yards on time to the sideline is caught about a third of the time even with two men on him, and that is the contest at the catch, not the coverage. No number was turned up to close it.
