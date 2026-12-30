@@ -284,17 +284,17 @@ button.ui-chip::after, button.ui-tab::after { content: ''; position: absolute; i
 /* Before the game's script has arrived (index.html, demo/index.html): the first screen drawn takes its place. */
 .boot { padding-top: 34dvh; margin: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: var(--c-ink-2); }
 .boot b { color: var(--c-ink); font-size: 22px; }
-/* A tip under it (src/client/tips/list.ts BOOT_TIPS), each up 8 s, one after another, with nothing but the words changing. With no motion wanted the first one stays. */
+/* A tip under it (src/client/tips/list.ts BOOT_TIPS), each up 11 s, one after another, with nothing but the words changing. With no motion wanted the first one stays. */
 .boot-tips { display: grid; max-width: 34ch; margin: 48px auto 0; padding: 0 24px; color: var(--c-ink); font-size: 15px; line-height: 1.4; text-align: center; }
-.boot-tip { grid-area: 1 / 1; opacity: 0; animation: boot-tip 48s linear infinite; }
+.boot-tip { grid-area: 1 / 1; opacity: 0; animation: boot-tip 66s linear infinite; }
 .boot-tip i { display: block; margin-top: 6px; color: var(--c-ink-2); font-size: 13.5px; font-style: normal; }
 .boot-tip:nth-child(1) { opacity: 1; animation-delay: -1s; }
-.boot-tip:nth-child(2) { animation-delay: 7s; }
-.boot-tip:nth-child(3) { animation-delay: 15s; }
-.boot-tip:nth-child(4) { animation-delay: 23s; }
-.boot-tip:nth-child(5) { animation-delay: 31s; }
-.boot-tip:nth-child(6) { animation-delay: 39s; }
-@keyframes boot-tip { 0% { opacity: 0; } 1%, 16% { opacity: 1; } 17%, 100% { opacity: 0; } }
+.boot-tip:nth-child(2) { animation-delay: 10s; }
+.boot-tip:nth-child(3) { animation-delay: 21s; }
+.boot-tip:nth-child(4) { animation-delay: 32s; }
+.boot-tip:nth-child(5) { animation-delay: 43s; }
+.boot-tip:nth-child(6) { animation-delay: 54s; }
+@keyframes boot-tip { 0% { opacity: 0; } 0.8%, 16% { opacity: 1; } 16.6%, 100% { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .boot-tip { animation: none; } }
 /* Each new page settles in. */
 #app > main { animation: ui-in var(--dur-slow) var(--ease-out); }

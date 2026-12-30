@@ -8,6 +8,8 @@
 
 First load; Building your team; Getting the league ready (card, before a game); a sim on Team; a house rule's Try it; Roster › What pays while measuring.
 
+- 12:55 PT | a fresh reviewer failed the first version: the line was wrong in the middle of the playoffs, the card took taps meant for the page, the first page's tips changed too fast, some checks could not fail. All fixed.
+
 ## Questions for J
 
-None.
+1. Quick games get no card in the moment before kickoff (half a second here, two or three on a slow phone). It is built (`beforeGame`), but one test of quick games would have to wait for it. My pick: yes, allow that test change. Until then: left out.

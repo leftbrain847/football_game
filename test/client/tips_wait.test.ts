@@ -43,6 +43,16 @@ describe('a wait', () => {
     expect(text(at(tipBox()), 'tip-text')).not.toBe(said);
   });
 
+  it('two boxes on one page change together', () => {
+    const a = at(tipBox()), b = at(tipBox());
+    page.app.appendChild(a); page.app.appendChild(b);
+    const first = text(a, 'tip-text');
+    expect(text(b, 'tip-text')).toBe(first);
+    vi.advanceTimersByTime(15_500);
+    expect(text(a, 'tip-text')).not.toBe(first);
+    expect(text(b, 'tip-text')).toBe(text(a, 'tip-text'));
+  });
+
   it('stops its timer once it has left the page', () => {
     const box = at(tipBox());
     page.app.appendChild(box);

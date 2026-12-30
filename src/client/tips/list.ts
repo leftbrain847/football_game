@@ -52,12 +52,12 @@ export const TIPS: readonly Tip[] = [
   { id: 'go_back', text: 'Start a new file from a season you’ve already played and see how it goes this time. This file stays as it is.', where: 'League › Go back in time' },
   { id: 'play_rep', text: 'Practice a play as often as you like. You can run it, or line up against it.', where: 'League › Plays › a play › Play rep' },
   { id: 'family_tree', text: 'Every play has a family tree: who drew it up, what it grew from and which teams copied it.', where: 'League › Plays › a play' },
-  { id: 'your_play', text: 'Draw a play and add it to your team’s playbook. Other teams can copy it once it’s in the league.', where: 'Design › Plays' },
+  { id: 'your_play', text: 'Draw a play and add it to your team’s playbook. Other teams can copy it once it’s in the league.', where: 'In a franchise: Design › Plays' },
   { id: 'house_rule', text: 'Make up a rule of your own, like 2 extra points for a hurdle. You can play practice snaps with it first.', where: 'Design › Rules › House rules' },
   { id: 'anyone_catches', text: 'You can change the rules so that anyone may catch a pass, the linemen too.', where: 'In a franchise: Design › Rules › Rulebook' },
   { id: 'big_backs', text: 'Want 300-pound running backs? Change what a position looks like, and future draft classes come in that way.', where: 'In a franchise: Design › Rules › Players' },
   { id: 'office_tv', text: 'Make five reels and a TV goes up in the office on the title screen, playing your clips.', where: 'In a game: ❚❚ › Save to reel' },
-  { id: 'save_video', text: 'You can save a whole reel as one video, to keep or send to a friend.', where: 'Film › a reel › Save video' },
+  { id: 'save_video', text: 'You can save a whole reel as one video, to keep or send to a friend.', where: 'Film › a reel › Save video of the reel' },
 ];
 
 /**

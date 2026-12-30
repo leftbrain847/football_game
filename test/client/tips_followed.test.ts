@@ -52,6 +52,16 @@ describe('the line about a followed player', () => {
     expect(countsOf(after, isom)).toEqual({ season: { gp: 4, line: { ry: 160 } }, career: { gp: 21, line: { ry: 1160 } } });
   });
 
+  it('a pause in the playoffs: the rounds played so far count too, yours once', () => {
+    const cp = (s: FranchiseState): FranchiseState => s.extra![CHECKPOINT_KEY] as unknown as FranchiseState;
+    let s = season(past(s0, isom, { ry: 900 }), { [isom]: { ry: 59 } });
+    const round = { home: me, away: them, score: [7, 3], box: { lines: { [isom]: { ry: 100 } }, scores: [] }, snaps: {} };
+    s = { ...s, extra: { ...s.extra, [CHECKPOINT_KEY]: { ...cp(s), bracket: { games: [], next: null, results: [round] } } } };
+    const want = { season: { gp: 4, line: { ry: 159 } }, career: { gp: 21, line: { ry: 1059 } } };
+    expect(countsOf(s, isom)).toEqual(want);
+    expect(countsOf(played(s, isom, { ry: 100 }, `${year}:101:${them}@${me}`), isom)).toEqual(want);
+  });
+
   it('an exhibition is in his career and not in his season, as on his page', () => {
     const s = played(season(s0, { [isom]: { ry: 100 } }), isom, { ry: 30 });
     expect(countsOf(s, isom)).toEqual({ season: { gp: 3, line: { ry: 100 } }, career: { gp: 4, line: { ry: 130 } } });

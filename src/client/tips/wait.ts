@@ -47,7 +47,9 @@ export function tipBox(follow?: () => readonly string[]): HTMLElement {
   // Read aloud, tips would talk over the wait's own progress.
   box.setAttribute('aria-live', 'off');
   box.setAttribute('aria-label', TIP_BOX.label);
+  let said = 0;
   const say = (): void => {
+    said = turn;
     text.textContent = tip?.text ?? '';
     where.textContent = tip?.where ?? '';
     words.hidden = !tip;
@@ -72,8 +74,9 @@ export function tipBox(follow?: () => readonly string[]): HTMLElement {
     }
     shown = true;
     seen = now;
-    if (!tip || now - since < holdMs(tip)) return;
-    next(now);
+    if (!tip || now - since >= holdMs(tip)) next(now);
+    // Changed here, or by another box on the page.
+    if (said === turn) return;
     say();
     fadeIn(words);
     fadeIn(line);

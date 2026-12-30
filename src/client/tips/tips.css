@@ -11,7 +11,10 @@
 
 /* A wait of its own: docked over the bottom of the page, above the tab bar. */
 .wait-card { position: fixed; z-index: 45; left: 50%; bottom: calc(var(--sp-4) + var(--safe-b)); transform: translateX(-50%); width: min(94vw, 440px); display: grid; gap: var(--sp-3); padding: var(--sp-4);
-  border-radius: var(--r-lg); border: 1px solid var(--c-line-2); background: var(--c-surface-1); box-shadow: var(--e-3); }
+  border-radius: var(--r-lg); border: 1px solid var(--c-line-2); background: var(--c-surface-1); box-shadow: var(--e-3); pointer-events: none; }
+/* Nothing on it to press, so taps go through to the page; on a screen of its own (a game started meanwhile) it stays away. On a wide screen it makes room for the rail. */
+body:has(#app > :is(.game, .intro, .xp, .dc, .te)) .wait-card { display: none; }
+@media (min-width: 900px) { body.shell .wait-card { margin-left: calc(var(--rail-w) / 2); } }
 body.shell .wait-card { bottom: calc(var(--nav-h) + var(--sp-3) + var(--safe-b)); }
 .wait-title { margin: 0; font-size: var(--fs-md); font-weight: var(--fw-bold); }
 .wait-bar[hidden] { display: none; }
