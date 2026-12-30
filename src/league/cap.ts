@@ -91,7 +91,7 @@ export function expireContracts(state: FranchiseState, year: number, cfg: Contra
         const say = stay && answerFor(p, t, year, market, stay, cfg, minSalary(p, cfg));
         const c = say ? veteranContract(p, year, market, state.seed, cfg, say.asked) : veteranContract(p, year, market, state.seed, cfg);
         const stays = !say?.ask.leaves && capHit(c, year) <= room;
-        if (say) answers.push({ player: id, team: t, outcome: stays ? 'signed' : say.ask.leaves ? 'left' : 'noRoom', market: say.market, asked: say.asked, points: say.ask.points });
+        if (say) answers.push({ player: id, team: t, outcome: stays ? 'signed' : say.ask.leaves ? 'left' : 'noRoom', market: say.market, asked: say.asked, years: say.years, points: say.ask.points });
         if (stays) {
           room -= capHit(c, year);
           players[id] = { ...p, contract: c };

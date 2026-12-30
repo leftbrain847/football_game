@@ -148,7 +148,7 @@ export const countsWeeks = (state: FranchiseState): boolean => openStarts(state)
 
 /** The season with its newest finished week counted, on the charts that week was played with. A bye or a week he was hurt is no week. */
 export function countWeek(state: FranchiseState, s: LeagueSeason): LeagueSeason {
-  const first = startersOf(withCharts(state, s.charts)), out = new Set(s.out?.[s.week - 1] ?? []), word: StartWeeks = { ...s.word };
+  const first = startersOf(withCharts(state, s.charts)).any, out = new Set(s.out?.[s.week - 1] ?? []), word: StartWeeks = { ...s.word };
   const played = new Set(s.games.filter((g) => g.week === s.week).flatMap((g) => [g.home, g.away]));
   for (const v of openStarts(state)) {
     if (!played.has(v.team) || out.has(v.player) || !onTeam(state, v.team, v.player)) continue;

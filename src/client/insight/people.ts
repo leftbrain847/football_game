@@ -15,7 +15,7 @@ import { lineChart, streamChart } from '../viz/charts';
 import { el } from '../ui';
 import { playerMovesSection } from './moves';
 import { grid, head, kpi, legend, link, section, swatch, table, later, type Nav, type Route } from './shell';
-import { int, pct, possessive, span } from './words';
+import { int, pct, possessive, span, weekCell } from './words';
 
 const page = (cls: string, kids: (Node | null)[]): HTMLElement => el('div', { className: `ins-page ${cls}` }, kids.filter((k): k is Node => !!k));
 const missing = (what: string): HTMLElement => page('ins-missing', [head('Not here', what)]);
@@ -211,8 +211,8 @@ export function playPage(nav: Nav, r: Extract<Route, { k: 'play' }>): HTMLElemen
     ], { note: 'Teams that ran it at least once each season.' }) : null,
     section('Its family tree', [treeView(nav, tree.root, new Set(tree.path), r.id)], { note: 'From its oldest known ancestor down, open along this play’s line: each play, the staff that drew it up, and how many teams copied it. Tap ▸ to open another branch. ✎ marks plays drawn up in the designer.' }),
     p.copies.length ? section('Who copied it', [table([{ label: 'Team' }, { label: 'Season', num: true }, { label: 'Week', num: true }],
-      [...(p.first ? [{ cells: [`${teamName(nav, p.first.team)} (first)`, String(p.first.season), String(p.first.week + 1)], go: () => nav.go({ k: 'team', team: p.first!.team }) }] : []),
-        ...p.copies.map((c) => ({ cells: [teamName(nav, c.team), String(c.season), String(c.week + 1)], go: () => nav.go({ k: 'team', team: c.team }) }))])], { note: 'Each team\'s first snap of it, in order.' }) : null,
+      [...(p.first ? [{ cells: [`${teamName(nav, p.first.team)} (first)`, String(p.first.season), weekCell(p.first.week)], go: () => nav.go({ k: 'team', team: p.first!.team }) }] : []),
+        ...p.copies.map((c) => ({ cells: [teamName(nav, c.team), String(c.season), weekCell(c.week)], go: () => nav.go({ k: 'team', team: c.team }) }))])], { note: 'Each team\'s first snap of it, in order.' }) : null,
     el('p', { className: 'ins-foot' }, [link(`The story of ${v.family(p.family)} ›`, () => nav.go({ k: 'family', key: p.family }))]),
   ]);
 }
