@@ -283,7 +283,6 @@ import { ENGINE_FOURTH, kickOffers, type KickOffer } from '../../game/next/ki_of
 import { runRealismLayer } from '../../game/run_realism';
 import { NEXT_NONE, nextHas, NEXT_FEATURES, nextLayers } from '../../game/next';
 import { catchCallout, catchPadWords, catchWay, DEFAULT_CATCH_PAD } from '../../game/next/ct_pad';
-import { moveEnergy } from '../../game/next/move_energy';
 import { DEFAULT_DU_PAD, duArms, duCallout, duChoices, duHelp, duInput, duOnWord, duPress, duSwipe, duWords } from '../../game/next/du_pad';
 import { drawDuBall, drawDuCue, drawDuTap } from './next/du_draw';
 import { CLEAR_SKY, skyFor, skyLayers, skyWords, slantOf, type GameSky } from '../../game/next/wx_weather';
@@ -315,6 +314,7 @@ import { surfaceOf } from '../../game/next/fx_field';
 import { loadNext, nextPanel, saveNext } from './next/panel';
 import { BC_GAUGE, BC_NO_DOWNS, BC_WORDS, chainWord, freezeCallout, stumbleCallout } from '../../game/next/bc';
 import { drawBalance } from './next/bc_draw';
+import { moveEnergy } from '../../game/next/move_energy';
 import { STAR_TAG, edgeTag, starCallout, starTags } from '../../game/next/st';
 import { drawStarTags } from './next/st_draw';
 import { bzTestSetup, heldSetup, keepStored } from '../../game/next/bz_setup';
