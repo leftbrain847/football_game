@@ -15,6 +15,7 @@ import { emptyColumns, emptyDictionary, idOf, type Dictionary, type SeasonIndex,
 import type { FranchiseState } from '../../src/franchise/types';
 import { forestersDesign } from './design_fixtures';
 import { smallFranchise } from './fixtures';
+import { rng } from './warehouse_fixtures';
 
 const mine = programOf(forestersDesign('user.1'));
 const clone = (p: PlayProgram, id: string): PlayProgram => { const { origin: _o, ...q } = JSON.parse(JSON.stringify(p)) as PlayProgram; return { ...q, id, name: id }; };
@@ -64,6 +65,14 @@ describe('who took your play', () => {
   it('given, taken back, then copied, in a save that did not keep the giving: no snap from before the copy is called its own', () => {
     const late = { a: books.a, d: [entry({ since: 2035, from: 'a' })] };
     expect(playSpread('user.1', league(late), {}, rs)!.takers).toEqual([{ team: 'd', season: 2035, firstRun: null, from: 'a', still: true }]);
+  });
+
+  it('a team that ran it before the first giving on record, on a list that is not whole, is unsure, and nobody is surely first', () => {
+    const s = playSpread('user.1', league(books), { given: { 'user.1': { whole: false, teams: { a: 2032, d: 2033 } } } }, rs)!;
+    expect(s.gave).toEqual(['a']);
+    expect(s.unsure).toEqual(['d']);
+    expect(s.firstSure).toBe(false);
+    expect(playSpread('user.1', league(books), { given: { 'user.1': { whole: true, teams: { a: 2030 } } } }, rs)!.firstSure).toBe(true);
   });
 
   it('a team you gave it to and took it back from never took it', () => {
@@ -190,6 +199,22 @@ describe('what it made and who stopped it', () => {
     expect(f.theirs).toEqual({ snaps: 0, epa: null });
   });
 
+  it('few snaps in the last season: luck is seldom called an answer', () => {
+    // 30 calls, never a real change: 1,000 snaps, then 25.
+    const rand = rng(7), d = emptyDictionary(), one = (off: string): [string, string, string, number] => [off, 'x', `c${Math.floor(rand() * 30)}`, 0];
+    let claims = 0;
+    for (let trial = 0; trial < 150; trial++) {
+      const idx = ([[2030, 1000], [2031, 25]] as const).map(([y, n]) => {
+        const x = film(y, d, Array.from({ length: n + 2000 }, () => one('a')));
+        x.cols.type.fill(2);
+        x.cols.program.fill(idOf(d, 'programs', 'p:other'), n);
+        return x;
+      });
+      if (spreadFilm('user.1', ['a'], idx, d)!.turnedTo) claims++;
+    }
+    expect(claims / 150).toBeLessThan(0.05);
+  });
+
   it('a play never run has no film', () => { expect(spreadFilm('user.1', ['a'], [], emptyDictionary())).toBeNull(); });
 });
 
@@ -213,6 +238,9 @@ describe('who you gave it to, kept in the save', () => {
     const back = JSON.parse(JSON.stringify(b)) as FranchiseState;
     expect(designsOf(back).given).toEqual({ 'user.1': { whole: true, teams: { [me]: year, [other]: year + 2 } } });
     expect(leagueProgramOf(back, designOf(back, 'user.1')!).id).toBe('user.1');
+    // Switched off again, the list that was begun is still kept up; a new save of the same play doesn't empty it.
+    const off = giveDesign(a, 'user.1', [other], DEFAULT_DESIGN_BOOK);
+    expect(off.ok && designsOf(off.state).given!['user.1']!.teams).toEqual({ [me]: year, [other]: year });
     // A play from before the switch: even one the league has forgotten may have been given before.
     const late = give(old, [other]);
     expect(designsOf(late).given).toEqual({ 'user.1': { whole: false, teams: { [other]: year } } });

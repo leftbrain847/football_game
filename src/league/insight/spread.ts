@@ -51,6 +51,8 @@ export interface PlaySpread {
   takers: Taker[];
   /** Teams that ran it once and no longer have it, where the save doesn't say whether you gave it to them or they took it. */
   unsure: string[];
+  /** No team in `unsure` ran it before the first taker did: the first is surely the first. */
+  firstSure: boolean;
   /** Every play grown from it, nearest first, then oldest. */
   grown: Grown[];
 }
@@ -68,6 +70,8 @@ export function playSpread(id: string, adapt: Pick<AdaptState, 'staffs' | 'lore'
   const gave: string[] = [], takers: (Taker & { order: number })[] = [], unsure: string[] = [];
   for (const t of [...new Set([...runs.keys(), ...copied.keys(), ...held.keys(), ...Object.keys(rec?.teams ?? {})])].sort()) {
     const c = copied.get(t), r = runs.get(t), at = rec?.teams[t];
+    // It ran the play before the first giving on record, but the list isn't whole: an earlier giving may be missing.
+    if (!whole && !c && r && at !== undefined && r.season < at && t !== me.by) { unsure.push(t); continue; }
     // Yours to it, unless it had its own before: a copy older than the giving, or a snap of it in an earlier season.
     if ((at !== undefined || held.has(t)) && !(c && (at === undefined || c.since <= at)) && !(whole && r && at !== undefined && r.season < at)) { gave.push(t); continue; }
     // Gone from its book, and the save has no whole list of the teams you gave it to: it may have been one of them.
@@ -78,7 +82,8 @@ export function playSpread(id: string, adapt: Pick<AdaptState, 'staffs' | 'lore'
     takers.push({ team: t, season, firstRun: own ? { season: own.season, week: own.week } : null, from: c?.from && c.since === season ? c.from : null, still: !!c || held.has(t), order: own?.order ?? Infinity });
   }
   takers.sort((a, b) => (a.order === b.order ? a.season - b.season : a.order - b.order) || (a.team < b.team ? -1 : 1));
-  return { id, gave, takers: takers.map(({ order: _o, ...t }) => t), unsure, grown: grownFrom(id, adapt.lore) };
+  const first = takers[0]?.order ?? Infinity, firstSure = unsure.every((t) => (runs.get(t)?.order ?? Infinity) > first);
+  return { id, firstSure, gave, takers: takers.map(({ order: _o, ...t }) => t), unsure, grown: grownFrom(id, adapt.lore) };
 }
 
 function grownFrom(id: string, lore: AdaptState['lore']): Grown[] {
@@ -183,18 +188,36 @@ function turnedTo(by: ReadonlyMap<number, ReadonlyMap<string, Sum>>, rest: (seas
   const first = seasons[0], last = seasons[seasons.length - 1];
   if (first === undefined || last === undefined || first === last) return null;
   const a = by.get(first)!, b = by.get(last)!, na = total(a), nb = total(b);
-  let best: (NonNullable<SpreadFilm['turnedTo']> & { z: number }) | null = null;
+  let best: (NonNullable<SpreadFilm['turnedTo']> & { rise: number }) | null = null;
   for (const call of [...b.keys()].sort()) {
     const xa = a.get(call)?.[0] ?? 0, xb = b.get(call)![0], [ya, ma] = rest(first, call), [yb, mb] = rest(last, call);
-    if (ma < cfg.minSnaps || mb < cfg.minSnaps) continue;
-    // Each share's own error, pooled over its two seasons.
-    const p = (xa + xb) / (na + nb), q = (ya + yb) / (ma + mb), rise = xb / nb - xa / na, league = yb / mb - ya / ma;
-    const own = p * (1 - p) * (1 / na + 1 / nb), others = q * (1 - q) * (1 / ma + 1 / mb);
-    // Both must hold: it rose against this play, and by more than it did against the others.
-    const z = Math.min(rise / Math.sqrt(Math.max(1e-9, own)), (rise - league) / Math.sqrt(Math.max(1e-9, own + others)));
-    if (z > 0 && (!best || z > best.z)) best = { call, from: xa / na, to: xb / nb, first, last, others: { kind, from: ya / ma, to: yb / mb }, z };
+    if (xb < cfg.minCalls || ma < cfg.minSnaps || mb < cfg.minSnaps) continue;
+    // Both must be more than luck: it rose against this play, and past where the league's own rise would have put it.
+    const league = Math.max(0, yb / mb - ya / ma), rise = xb / nb - xa / na;
+    if (rise <= league || atLeast(xb, nb, xa + xb, na + nb) > cfg.luck || binomialAtLeast(xb, nb, Math.min(1, xa / na + league)) > cfg.luck) continue;
+    if (!best || rise - league > best.rise) best = { call, from: xa / na, to: xb / nb, first, last, others: { kind, from: ya / ma, to: yb / mb }, rise: rise - league };
   }
-  if (!best || best.z < cfg.sureSe) return null;
-  const { z: _z, ...turned } = best;
+  if (!best) return null;
+  const { rise: _r, ...turned } = best;
   return turned;
+}
+
+const logFact: number[] = [0];
+const lf = (n: number): number => { for (let i = logFact.length; i <= n; i++) logFact.push(logFact[i - 1]! + Math.log(i)); return logFact[n]!; };
+const lc = (n: number, k: number): number => lf(n) - lf(k) - lf(n - k);
+
+/** The chance that `x` or more of the `hits` among `all` snaps fall in a season's `n` of them (Fisher's exact test, one side). */
+function atLeast(x: number, n: number, hits: number, all: number): number {
+  let p = 0;
+  for (let k = Math.max(x, n + hits - all); k <= Math.min(n, hits); k++) p += Math.exp(lc(hits, k) + lc(all - hits, n - k) - lc(all, n));
+  return p;
+}
+
+/** The chance of `x` or more in `n` tries at `p` each. */
+function binomialAtLeast(x: number, n: number, p: number): number {
+  if (p <= 0) return x > 0 ? 0 : 1;
+  if (p >= 1) return 1;
+  let sum = 0;
+  for (let k = x; k <= n; k++) sum += Math.exp(lc(n, k) + k * Math.log(p) + (n - k) * Math.log(1 - p));
+  return sum;
 }
