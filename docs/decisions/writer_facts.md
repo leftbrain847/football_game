@@ -6,7 +6,7 @@ J, 2026-12-29: "Less accounts, more depth, and stories followed over years. I ca
 
 **When to call.** `weekFacts` after each regular-season week, with the season before and after it. `playoffFacts` for each playoff game (it needs the box score: the season doesn't keep one). `seasonFacts` once a champion is crowned. `offseasonFacts` with the world before and after the offseason. Pass the team's earlier facts as `past` every time: they answer what the league forgets after three seasons.
 
-**A player's fact** names him first in `players` and always carries `name`, `pos`, `age`, `how` he came (`drafted`, `signed`, `traded`, `here` = not known), and when known `joined` (first season here), `seasons` (full seasons here before this one), `round` and `pick` (overall). `vs` is a team id, `vsName` its city then.
+**A player's fact** names him first in `players` and always carries `name`, `pos`, `age`, `how` he came (`drafted`, `signed`, `traded`; `here` = not recorded, and with `joined` he was here in the league's first season), and when known `joined` (first season here), `seasons` (full seasons here before this one), `round` and `pick` (overall). `vs` is a team id, `vsName` its city then.
 
 | Kind | When | Data besides |
 | --- | --- | --- |
@@ -15,10 +15,10 @@ J, 2026-12-29: "Less accounts, more depth, and stories followed over years. I ca
 | `first_place` | week | `place` `was` `took` (in the division) |
 | `rematch` | week | the playoff game against them last year: `vs` `year` `round` `us` `them` |
 | `playoffs` | last week | `made` `seed` `place` `w` `l` `t` |
-| `champion` | the final | `vs` `us` `them` `titles` |
+| `champion` | the final | `vs` `us` `them` `titles`; `players` are the starters |
 | `season` | the final's week | `w` `l` `t` `pf` `pa` `place` `playoffs` `seed` `champion` `lostRound` `rounds`, last year's `pw` `pl` `pt`; `before` = seasons the league has played, `best` / `worst` = more or fewer wins than all of them |
 | `drafted` | week 0 | `origin` `starts` (first on the opening chart) `active` |
-| `signed` | week 0, or the week the person did it | `apy` (thousands) `years` `starts` `rookie` `from` `fromName` `back` (he was here last) |
+| `signed` | week 0, or the week the person did it | `apy` (thousands) `years` `starts` `rookie` `undrafted` `from` `fromName` `back` (he was here last) |
 | `kept` | week 0 | signed again when his deal was up: `apy` `years` `starts`, last season's `started` of `of` games |
 | `traded_for` | as `signed` | `from` `fromName` `starts` |
 | `contract_year` | week 0 | a starter in the last year of his deal: `apy` |
@@ -34,7 +34,7 @@ J, 2026-12-29: "Less accounts, more depth, and stories followed over years. I ca
 | `old_team` | week | a starter's first game against a team he played for: `vs` `us` `them` |
 | `injury` | week, playoffs | `what` (`torn_ACL` reads "torn ACL") `weeks` or `seasonEnding`, `vs` |
 | `return` | week | out for this week's game, able to play the next: `what` `missed` (games this season) `starts` |
-| `player_season` | the final's week | regular season: `games` `starts` `of`, `st` `n` its main stat, `prev` last year's, `rank` in the league (top 10), his stats, `careerGames`, `deal` (first year of his contract) |
+| `player_season` | the final's week | every man on the roster, played or not; regular season: `games` `starts` `of`, `st` `n` its main stat, `prev` last year's, `rank` in the league (top 32), his stats, `careerGames`, `deal` (first year of his contract) |
 | `retired` | week 0 | `games` and stats of his career as recorded (`all`: that is all of it), `started` last season, `titles` here |
 | `left` | week 0 or the week | a starter, or a man the person follows, who is gone: `way` (`traded` `released` `expired`) `to` `toName` |
 

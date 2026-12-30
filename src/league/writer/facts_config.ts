@@ -35,7 +35,7 @@ export interface FactsConfig {
   };
   /** A share of a fact's weight kept whatever the interest: 0.5 = a man nobody watches still gets half. */
   leastShare: number;
-  /** The share of its weight a move keeps when the man is a backup, or on the practice squad. */
+  /** The share of its weight a move keeps when the man is a backup, or on the practice squad (or, at the season's end, never started). */
   backup: number;
   practice: number;
   /** A win or loss by this many points, or fewer, was close; by `rout` or more, one-sided. Either adds `gameExtra`. */
@@ -59,7 +59,7 @@ export interface FactsConfig {
   growth: number;
   /** The seasons with the team that are counted out loud. */
   tenureMarks: readonly number[];
-  /** Ranks in the league worth saying at the season's end. */
+  /** A man's rank in the league in his main stat is given at the season's end down to this place. */
   seasonRank: number;
   /** Chart slots that count as starting: the base eleven each way, the slot man, the nickel, the kickers. Not the second tight end, second back or returners. */
   starts: readonly DepthSlot[];
@@ -96,7 +96,7 @@ export const DEFAULT_FACTS_CONFIG: FactsConfig = {
   checkIns: [0.5],
   growth: 4,
   tenureMarks: [3, 5, 7, 8, 9, 10, 11, 12, 13, 14, 15],
-  seasonRank: 10,
+  seasonRank: 32,
   starts: ['QB', 'RB', 'X', 'Z', 'H', 'Y', 'LT', 'LG', 'C', 'RG', 'RT', 'LE', 'LDT', 'RDT', 'RE', 'WLB', 'MLB', 'SLB', 'CB1', 'CB2', 'NB', 'FS', 'SS', 'K', 'P'],
   statsOf: {
     QB: ['py', 'pt', 'pi', 'ry'], RB: ['ry', 'rt', 'cy', 'bt'], WR: ['cy', 'rc', 'ct'], TE: ['cy', 'rc', 'ct'],

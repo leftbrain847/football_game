@@ -398,7 +398,7 @@ export function playoffFacts(i: PlayoffInput, cfg: FactsConfig = DEFAULT_FACTS_C
   const d = deskOf(i.world, team, i.past ?? [], cfg, resultsOf(s, team).length), when: When = { year: s.year, week: PLAYOFF_WEEK + g.round }, home = g.home === team, vs = home ? g.away : g.home;
   const us = g.score[home ? 0 : 1], them = g.score[home ? 1 : 0], final = g.round === s.rounds, starters = startersIn(d, depthOf(i.world, s), s.schedule.weeks);
   const out = [teamFact(d, when, 'game', { vs, vsName: d.city(vs), us, them, won: g.winner === team, tie: false, home, ot: g.ot, ...recordData(s.records[team]), vw: s.records[vs]?.w ?? 0, vl: s.records[vs]?.l ?? 0, vt: s.records[vs]?.t ?? 0, division: false, round: g.round, rounds: s.rounds, final }, 0.3)];
-  if (final && g.winner === team) out.push(teamFact(d, when, 'champion', { vs, vsName: d.city(vs), us, them, titles: 1 + i.world.history.filter((h) => h.champion === team).length }));
+  if (final && g.winner === team) out.push({ ...teamFact(d, when, 'champion', { vs, vsName: d.city(vs), us, them, titles: 1 + i.world.history.filter((h) => h.champion === team).length }), players: [...starters.keys()] });
   const lines = i.box.lines;
   out.push(...gameDeeds(d, when, vs, teamIds(i.world.franchise, team), (id) => lines[id] ?? {}, Object.keys(lines), starters));
   out.push(...hurtFacts(d, s.injuries.filter((x) => x.y === s.year && x.wk === s.schedule.weeks + g.round), when, starters));
@@ -413,7 +413,7 @@ export interface SeasonInput {
   past?: readonly Fact[];
 }
 
-/** The year looked back on: how the team did, and each starter's season. Dated to the final, the league's last game. */
+/** The year looked back on: how the team did, and each man's season. Dated to the final, the league's last game. */
 export function seasonFacts(i: SeasonInput, cfg: FactsConfig = DEFAULT_FACTS_CONFIG): Fact[] {
   const { season: s, team } = i, d = deskOf(i.world, team, i.past ?? [], cfg), when: When = { year: s.year, week: PLAYOFF_WEEK + s.rounds }, r = s.records[team];
   if (!r) return [];
@@ -431,16 +431,17 @@ export function seasonFacts(i: SeasonInput, cfg: FactsConfig = DEFAULT_FACTS_CON
   const games = r.w + r.l + r.t;
   for (const id of teamIds(f, team)) {
     const p = f.players[id], ps = s.players[id], n = starts.get(id) ?? 0;
-    if (!p || !ps || ps.team !== team || (!n && !d.followed.has(id))) continue;
-    const main = cfg.statsOf[p.position][0], v = main ? ps.line[main] ?? 0 : 0;
+    // Every man on the roster gets his line, played or not: a story over years needs the years he waited too.
+    if (!p || (ps && ps.team !== team)) continue;
+    const line = lineOf(ps), gp = ps?.gp ?? 0, main = cfg.statsOf[p.position][0], v = main ? line[main] ?? 0 : 0;
     const rank = main && v ? 1 + Object.values(s.players).filter((x) => (x.line[main] ?? 0) > v).length : 0;
     const last = [...d.past].reverse().find((x) => x.kind === 'player_season' && x.players[0] === id && x.when.year === s.year - 1);
     const c = i.world.careers[id], known = careerKnown(i.world, p);
     out.push(playerFact(d, when, 'player_season', p, n * 2 > games, {
-      games: ps.gp, starts: Math.min(n, ps.gp), of: games, ...(main ? { st: main, n: v } : {}), ...(rank && rank <= cfg.seasonRank ? { rank } : {}),
-      ...(main && last && typeof last.data['n'] === 'number' ? { prev: last.data['n'] } : {}), ...statData(cfg, p, ps.line),
-      ...(known ? { careerGames: (c?.gp ?? 0) + ps.gp } : {}), deal: p.contract ? p.contract.startYear : 0,
-    }, { share: main ? 1 : cfg.ordinary }));
+      games: gp, starts: Math.min(n, gp), of: games, ...(main ? { st: main, n: v } : {}), ...(rank && rank <= cfg.seasonRank ? { rank } : {}),
+      ...(main && last && typeof last.data['n'] === 'number' ? { prev: last.data['n'] } : {}), ...statData(cfg, p, line),
+      ...(known ? { careerGames: (c?.gp ?? 0) + gp } : {}), deal: p.contract ? p.contract.startYear : 0,
+    }, { share: !gp || !n ? cfg.practice : main ? 1 : cfg.ordinary }));
   }
   return inOrder(out);
 }
@@ -479,7 +480,7 @@ export function offseasonFacts(i: OffseasonInput, cfg: FactsConfig = DEFAULT_FAC
     } else if (m?.kind === 'resign') out.push(playerFact(d, when, 'kept', p, first || started(id), { ...deal, starts: first, started: starts.get(id) ?? 0, of: games }, { share }));
     else if (m?.kind === 'sign' && !rosterWas.includes(id)) {
       const from = before.careers[id]?.teams.slice(-1)[0] ?? s.players[id]?.team, lastTeam = s.players[id]?.team ?? from;
-      out.push(playerFact(d, when, 'signed', p, first, { ...deal, starts: first, rookie: p.experience === 0, ...(lastTeam && lastTeam !== team ? { from: lastTeam, fromName: d.city(lastTeam) } : lastTeam === team ? { back: true } : {}) }, { share }));
+      out.push(playerFact(d, when, 'signed', p, first, { ...deal, starts: first, rookie: p.experience === 0, undrafted: !p.draft, ...(lastTeam && lastTeam !== team ? { from: lastTeam, fromName: d.city(lastTeam) } : lastTeam === team ? { back: true } : {}) }, { share }));
     } else if (m?.kind === 'trade' && m.from && !rosterWas.includes(id)) out.push(playerFact(d, when, 'traded_for', p, first, { from: m.from, fromName: d.city(m.from), starts: first }, { share }));
     // Still here: a job won over the summer, a mark of years, the last year of a deal, a leap or a slide.
     if (rosterWas.includes(id)) {
