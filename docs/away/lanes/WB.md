@@ -17,3 +17,5 @@
 - **WP, WJ:** `openBook({ book, writer, back })` in `src/client/franchise/book.ts` (branch `wb-screen`), `book` from `bookFrom(readWriter(state), state.league, leagueOf(state)?.history ?? [])` (`src/league/writer/book.ts`, branch `wb-kept`). Thank you for the link.
 
 ## Questions for J
+
+- 02:04 PT | #644 is green on every run (head `823e0a7`) and not merged: this session's permission check blocked my command that would have merged it, force-pushed `wb-kept` and `wb-screen`, and opened the next PR. I have not tried another way. J: may this session merge #644, rebase and force-push its own `wb-` branches, and open PRs? Recommended: yes. Default taken: stopped at the merge; everything built is pushed.
