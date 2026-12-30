@@ -31,7 +31,7 @@ export interface TapThrowConfig {
 export const DEFAULT_TAP_THROW: TapThrowConfig = { holdMs: 300, slopPx: 14, dotRadiusPx: 48, behindYds: 0, away: { behindYds: 2, sidelineYds: 3, clearPx: 20 } };
 
 /** The Controls sheet's row for it on touch. */
-export const TAP_AWAY_HELP = { action: 'Throw it away', how: 'Tap the open grass behind your quarterback, or well past a sideline' };
+export const TAP_AWAY_HELP = { action: 'Throw it away', how: 'Quick tap on the open grass behind your quarterback, or well past a sideline' };
 
 /** A leading dot as the screen draws it: its field spot and where that lands on screen. */
 export interface TapDot {

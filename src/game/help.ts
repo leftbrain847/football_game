@@ -111,7 +111,7 @@ export function controlsHelp(mode: HelpMode, c: ControlsConfig = DEFAULT_CONTROL
             { action: 'Throw', how: `${receivers} (receivers, left to right), or ${control === 'tap' ? 'click the field or a dot' : 'pull back with the mouse'}` },
             { action: 'Touch pass', how: 'Tap the key' },
             { action: 'Bullet', how: 'Hold the key' },
-            { action: 'Throw it away', how: keys(c.throwAway) },
+            { action: 'Throw it away', how: `${keys(c.throwAway)}${control === 'tap' ? ', or a quick click behind your quarterback' : ''}` },
           ],
     },
     {

@@ -1,7 +1,7 @@
 /** Throwing it away by touch: a quick tap well behind the quarterback or well past a sideline (docs/decisions/tap_throw.md). */
 import { describe, expect, it } from 'vitest';
 import { hooks, live, places, press, qb, screenAt, settle, stop, thrown, wait } from './tap_screen_harness';
-import { controlsHelp, DEFAULT_CONTROL_PLACES } from '../../src/game';
+import { controlsHelp, DEFAULT_CONTROL_PLACES, DEFAULT_CONTROLS } from '../../src/game';
 import { DEFAULT_TAP_THROW as C, tapsAway, type TapDot } from '../../src/game/tap_throw';
 
 describe('where a quick tap throws it away', () => {
@@ -42,6 +42,23 @@ describe.each([['upright', 390, 844], ['sideways', 844, 390]] as const)('through
     g.up();
     await settle();
     expect(thrown()).toEqual([]);
+  });
+
+  it('a double tap on HIKE, or a thumb just off the run stick, throws nothing away', async () => {
+    await live(w, h, 50);
+    for (let i = 0; i < 2; i++) { press(places().moves).up(); await wait(80); }
+    const r = places().run, out = DEFAULT_CONTROLS.touch.dial.grabRadiusPx + 3;
+    press({ x: r.x + out, y: r.y }).up();
+    await settle();
+    // (Sideways the grass there is downfield: a throw, as before.)
+    expect(thrown()).not.toContainEqual({ type: 'throwAway' });
+  });
+
+  it('a click with the mouse does it too', async () => {
+    await live(w, h);
+    press(behind(), { type: 'mouse' }).up();
+    await settle();
+    expect(thrown()).toEqual([{ type: 'throwAway' }]);
   });
 
   it('a thumb that just misses the d-pad throws nothing away', async () => {

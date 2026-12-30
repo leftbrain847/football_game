@@ -5603,6 +5603,7 @@ export function runGame(
 
   /** Whether a spot on the screen is on a control or just off its edge: a tap there is a missed press, not a throw away. */
   const byControl = (p: Vec) => {
+    if (within(p, dialCentre(), T.dial.grabRadiusPx + TAP.away.clearPx)) return true;
     const clear = Object.fromEntries(Object.entries(PL.radiusPx).map(([id, r]) => [id, r + TAP.away.clearPx])) as typeof PL.radiusPx;
     return !!controlAt(p, placesNow(), { ...PL, radiusPx: clear });
   };
@@ -5616,7 +5617,7 @@ export function runGame(
     const { w, h } = viewport();
     const shown: TapDot[] = dots.curr.map((d) => ({ receiverId: d.receiverId, spot: d.at, at: field.screenAt(venue.camera, d.at, w, h) }));
     const ground = fieldAt(at);
-    const away = style === 'touch' && !byControl(at) && tapsAway(at, shown, ground, qb.pos, cfg().sport.field.widthYds, TAP);
+    const away = style === 'touch' && !byControl(at) && !receiverAt(at) && tapsAway(at, shown, ground, qb.pos, cfg().sport.field.widthYds, TAP);
     const input: PlayerInput | null = away ? { type: 'throwAway' } : tapThrowInput(at, shown, ground, qb.pos, style, TAP);
     if (input) pending.push(input);
     return !!input;
