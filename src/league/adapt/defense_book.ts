@@ -28,8 +28,12 @@ export interface DefenseBookEntry {
   design: DefenseDesign;
   /** Season it joined the book. */
   since: number;
-  /** `user`: given to this team by the user; `copied`: picked up from film. */
-  origin: 'user' | 'copied';
+  /** `user`: given to this team by the user; `copied`: picked up from film; `invented`: the staff's own idea (./defense_learn.ts). */
+  origin: 'user' | 'copied' | 'invented';
+  /** What practice said of it: snaps, and the points it gave up on them beside the same snaps without it (sum, sum of squares). */
+  practiced?: [snaps: number, diff: number, sq: number];
+  /** Drawn for an offense strong to the right, and turned over for one strong to the left (a user's design stands as drawn). */
+  turns?: true;
   /** Copied from this team. */
   from?: TeamId;
 }
@@ -47,6 +51,8 @@ export interface DefenseLore {
   peakTeams: number;
   /** League snaps run with it, all time. */
   snaps: number;
+  /** As its entries' (`DefenseBookEntry.turns`). */
+  turns?: true;
 }
 
 /** `AdaptState.defenses`. */
@@ -205,7 +211,7 @@ export function defenseOffseason(a: AdaptState, staffs: Record<TeamId, TeamStaff
       if (defenseLegalityOf(design, base).length) continue;
       if (hashUnit(seed, 'copyDefense', year, t, f.id) >= st.style.copycat) continue;
       const from = Object.entries(tape.defDesigns ?? {}).filter(([, m]) => m[f.id]).sort((x, y) => (y[1][f.id]![0] - x[1][f.id]![0]) || (x[0] < y[0] ? -1 : 1))[0]?.[0];
-      book.push({ design, since: year, origin: 'copied', ...(from ? { from } : {}) });
+      book.push({ design, since: year, origin: 'copied', ...(from ? { from } : {}), ...(lore[f.id]!.turns ? { turns: true as const } : {}) });
       n++;
     }
     if (n) { out[t] = { ...st, defenseBook: book }; copied += n; }

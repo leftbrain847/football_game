@@ -90,6 +90,8 @@ import { callFourth, callLateral, callTry, tryOptionsOf, DEFAULT_DECISIONS_CONFI
 import { addWpSample, mergeWpSamples, wpKey, wpOf, type WpBin, type WpModel, type WpSpot } from './adapt/wp';
 import { familyOf } from './adapt/family';
 import { DEFAULT_LANDING_CONFIG, landKey } from './adapt/landing';
+import { DEFAULT_DEFENSE_IDEAS, placedLayer } from './adapt/defense_ideas';
+import { DESIGN_DECISION, OWN_CALL, packageSeats, pickDesign } from './adapt/defense_learn';
 import { defenseDesignFor } from './adapt/defense_book';
 import { defenseDesignLayer, defenseProgramOf, isDefenseLegal, type DefenseDesign } from './adapt/defense_design';
 import { baseBook, callInputs, carrierIdOf, compileProgram, motionsOf, withCarrier, type PlayProgram } from './adapt/program';
@@ -797,7 +799,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
   // staffs reads nothing. Off: never written, never read.
   const IG = cfgSim.ingame ?? DEFAULT_INGAME_CONFIG;
   // Where throws come down goes on film (./adapt/landing.ts); it changes no snap.
-  const LAND = cfgSim.landing ?? DEFAULT_LANDING_CONFIG;
+  const DI = cfgSim.defenseIdeas ?? DEFAULT_DEFENSE_IDEAS, land = cfgSim.landing ?? DEFAULT_LANDING_CONFIG, LAND = { ...land, enabled: land.enabled || DI.enabled };
   const adOn = IG.enabled && !!o.staffs && cfg.next.ad.enabled, aoOn = IG.enabled && !!o.staffs && cfg.next.ao.enabled;
   const film = emptyFilm(), reads = adOn || aoOn ? emptyReads() : null;
   // The last scrimmage snap, for `GameView.snap` (written, never read here).
@@ -1045,6 +1047,9 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
   // A defense design is checked against the league's rules once per run (only teams that have one pay for it).
   const designChecked = new WeakMap<DefenseDesign, boolean>();
   const designAllowed = (d: DefenseDesign): boolean => { let ok = designChecked.get(d); if (ok === undefined) designChecked.set(d, ok = isDefenseLegal(d, base)); return ok; };
+  /** A design the staff drew up, turned to the side this offense is strong on as it lines up. */
+  const turnedLayer = (d: DefenseDesign, call: DefenseCall, callL: DeepPartial<LayeredConfig>, playL: DeepPartial<LayeredConfig>, flipL: DeepPartial<LayeredConfig> | null, at: PlaySetup): DeepPartial<LayeredConfig> | null =>
+    placedLayer(d, packageSeats(base, call.packageId), createPlay(resolved(playL, callL, ...(flipL ? [flipL] : [])), at)) as DeepPartial<LayeredConfig> | null;
   /** The team's own fourth-down call as the game stands (its staff's chooser, else the engine's chart): pure. */
   const ownFourth = (sr: SeriesState, ck: GameClock, offense: Team, s: number): { call: FourthDownCall; staff: ReturnType<typeof callFourth> | null } => {
     const ctx = callContext(ck, cfg);
@@ -1130,7 +1135,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
     // The side the call ran to, for the offense's side record (staffs only), and the defense's lean on it.
     let side: { sit: string } | null = null, leanLayer: DeepPartial<LayeredConfig> | null = null;
     // The defense's own design (spots and jobs), when its team has one and the league's rules allow it.
-    let designLayer: DeepPartial<LayeredConfig> | null = null, designId: string | null = null;
+    let designLayer: DeepPartial<LayeredConfig> | null = null, designId: string | null = null, designO: string | null = null;
     // The override's own layers (a live snap's), after everything the sim puts on it.
     const own = ov?.layers?.length ? ov.layers : [];
     if (own.length) used.push('layers');
@@ -1208,8 +1213,11 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
         leanLayer = sideLeanLayer(r, techniquesOf(r, dcall.coverage).runBlitz, def.opponentSides, side.sit, strong, saltedUnit(s, sideCfg.salt), sideCfg);
       }
       // A design handed to the game wins; else the staff's own book entry for the call's package (none: no layer).
-      const dd = def.defenseDesign ?? defenseDesignFor(def.staff, dcall);
-      if (dd && designAllowed(dd)) { designLayer = defenseDesignLayer(defenseProgramOf(dd)); if (designLayer) designId = dd.id; }
+      // With its own ideas on (./adapt/defense_learn.ts) the chooser weighs what the staff drew up against the call as it is.
+      const weighed = DI.enabled && !def.defenseDesign ? pickDesign(def.staff, dcall, mix ?? def.opponentMix, saltedUnit(s, 11), designAllowed) : null;
+      const dd = def.defenseDesign ?? (weighed ? weighed.design : defenseDesignFor(def.staff, dcall));
+      if (dd && designAllowed(dd)) { designLayer = weighed?.entry?.turns ? turnedLayer(dd, dcall, defenseLayer(dcall), pcall.layer, flipLayer, raw) : defenseDesignLayer(defenseProgramOf(dd)); if (designLayer) designId = dd.id; }
+      if (weighed?.chose) designO = designId ?? OWN_CALL;
       const famL = familiarityLayer(def.staff, playId, teams, base, fam);
       // How often its carriers lateral: the staff's call too (the league's dial the prior), a layer on this snap only.
       const lat = callLateral(offS.staff, sr, cfg, ctx, s);
@@ -1318,7 +1326,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
       );
     }
     const snapNow: PreparedSnap = { kind: 'scrimmage', n: n1, offense, config: pc, setup: p.setup, playId, defense: dcall, onField: p.onField, inputs: audible ? audibledInputs(simInputs(playId, audible.carrierId ?? carrierIdOf(entry?.program), motionsOf(entry?.program)), audible) : simInputs(playId, carrierIdOf(entry?.program), motionsOf(entry?.program)) };
-    return { ...head, kind: 'snap' as const, offense, fourth, raw, dcall, pc, playId, entry, pkgNote, latKey, flipK, side, designId, extra, personnel: p, snap: snapNow, audible, read, defTeam, line, clockPicked, drives, sg };
+    return { ...head, kind: 'snap' as const, offense, fourth, raw, dcall, pc, playId, entry, pkgNote, latKey, flipK, side, designId, designO, extra, personnel: p, snap: snapNow, audible, read, defTeam, line, clockPicked, drives, sg };
   };
 
   const peek = (ov?: SnapOverride): PeekedStep | null => {
@@ -1440,6 +1448,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
         if (pkgNote.packageSituation !== undefined) addTapeLine(dec, decisionKey(PACKAGE_DECISION, pkgNote.packageSituation, dcall.packageId), line);
         if (latKey) addTapeLine(dec, latKey, line);
         if (flipK) addTapeLine(dec, flipK, line);
+        if (P.designO) addTapeLine(dec, decisionKey(DESIGN_DECISION, playId, P.designO), line);
         // The side apart from the play (a call and its mirror are one play above): whichever way it actually ran.
         if (side) addSide(((tape.sides ??= {})[team] ??= {}), side.sit, pc.formation.mirror, line);
         // The defense design played on this snap, by the team that defended (on film once enough snaps are on it).

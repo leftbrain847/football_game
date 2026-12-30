@@ -16,6 +16,7 @@ import type { UsageConfig } from './usage/config';
 import type { AudibleConfig } from './adapt/audible';
 import type { InGameConfig } from './adapt/ingame';
 import type { LandingConfig } from './adapt/landing';
+import type { DefenseIdeasConfig } from './adapt/defense_ideas';
 import type { LineCheckConfig } from './adapt/line';
 import type { LateConfig } from './adapt/late';
 import type { OneEpConfig } from './adapt/ep_table';
@@ -36,6 +37,8 @@ export interface GameSimConfig {
   ingame?: InGameConfig;
   /** Where each throw comes down goes on film (./adapt/landing.ts, docs/decisions/defenses_learn.md). Absent: `DEFAULT_LANDING_CONFIG` (off). */
   landing?: LandingConfig;
+  /** Staffs draw up their own defenses where their film says they're hit, practice them and keep what gives up fewer points (./adapt/defense_learn.ts). On, throws are filmed too. Absent: `DEFAULT_DEFENSE_IDEAS` (off). */
+  defenseIdeas?: DefenseIdeasConfig;
   /** The check at the line (./adapt/line.ts, docs/decisions/league_checks.md). Absent: `DEFAULT_LINE_CHECK_CONFIG` (on as shipped since 2026-12-27). */
   lineCheck?: LineCheckConfig;
   /** The end of a half (./adapt/late.ts, docs/decisions/league_checks.md). Absent: `DEFAULT_LATE_CONFIG` (on as shipped since 2026-12-27). */
