@@ -321,7 +321,7 @@ export function openSeason(o: SeasonScreenOptions): void {
         save: (s) => keep(s, false),
         onLeave: () => draw(),
         onDone: () => draw(),
-        complete: (s) => void keep(s, true).then(() => { if (waits()) { goOn(year); return; } draw(); run({ draft: true }, year); }, (e: Error) => { toast(e.message, 'bad'); draw(); }),
+        complete: (s) => void keep(s, true).then(() => { if (waits()) { goOn(year); return; } draw(); through({ draft: true }, year); }, (e: Error) => { toast(e.message, 'bad'); draw(); }),
       });
     }, 0));
   }
