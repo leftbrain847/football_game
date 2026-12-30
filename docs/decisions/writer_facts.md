@@ -31,7 +31,7 @@ J, 2026-12-29: "Less accounts, more depth, and stories followed over years. I ca
 | `split` | last week | a season in two halves: `w1` `l1` `t1`, then `w2` `l2` `t2`; `better` (the second) |
 | `first_start` | week | first on the chart and played, never before in his career: `slot` `years` in the league, `games` before it, `vs` |
 | `stand_in` | week | a backup starts for a hurt man: `slot` `for` `vs` |
-| `big_game` | week, playoffs | `st` (stat key) `n` `rank` (league, that week) `had` (such games before, here) `best` (only when his whole career was watched) `vs` |
+| `big_game` | week, playoffs | one a man a game: the number furthest over its mark leads (`st` stat key, `n`, `bar` the mark), with all his others under their own keys (`ra` `ry` `rt` …); `rank` and `next` (the best anyone else did) in the league that week, `had` (days over that mark before, here), `best` (only when his whole career was watched), `vs`. The further past the mark, the more it weighs |
 | `poor_game` | week, playoffs | `st` `n` `vs` |
 | `first_touchdown`, `milestone` | week | `st`, `n` (career mark), `vs`; only men whose whole career the league has |
 | `check_in` | half way | a man signed or kept this year: `stayed` `apy` `years` `games` `starts`, his stats, the team's record |
@@ -39,8 +39,11 @@ J, 2026-12-29: "Less accounts, more depth, and stories followed over years. I ca
 | `injury` | week, playoffs | `what` (`torn_ACL` reads "torn ACL") `weeks` or `seasonEnding`, `vs` |
 | `return` | week | out for this week's game, able to play the next: `what` `missed` (games this season) `starts` |
 | `player_season` | the final's week | every man on the roster, played or not; regular season: `games` `starts` `of`, `st` `n` its main stat, `prev` last year's, `rank` in the league (top 32), his stats, `careerGames`, `deal` (first year of his contract) |
+| `elsewhere` | the final's week | the year a man had after leaving: every starter who left that spring, and men in `watch`: `with` `withName` (or `none`: on no team) `games` `st` `n` `rank`, his stats |
 | `retired` | week 0 | `games` and stats of his career as recorded (`all`: that is all of it), `started` last season, `titles` here |
-| `left` | week 0 or the week | a starter, or a man the person follows, who is gone: `way` (`traded` `released` `expired`) `to` `toName` |
+| `left` | week 0 or the week | a starter, or a man the person or the writer follows, who is gone: `way` (`traded` `released` `expired`) `to` `toName` |
+
+**`watch`** is the men the writer has a story or an opinion open on: pass it, and he is told when they go and how they did after.
 
 **Starting** means first on the depth chart that week with the hurt left off, at a base spot, and on the field. The second tight end, second back and returners don't count. Career numbers are the regular season's, as the league keeps them. It keeps no games for kickers and punters, so theirs are left out.
 
