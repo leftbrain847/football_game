@@ -9,12 +9,13 @@ import { nextHas, nextLayers } from '../../game/next';
 import { scoutedGames, scoutReport, SCOUT_WORDS, type ScoutItem, type ScoutReport } from '../../game/scout_report';
 import type { GameJob } from '../../league/season';
 import { leagueOf } from '../../league/saved';
-import { storage } from '../difficulty';
 import { button, card, section } from '../ds/components';
 import { loadNext } from '../game/next/panel';
 import { appBar, page } from '../kit';
 import { el } from '../ui';
 import { jobBase } from './league_run';
+
+const storage = (): Storage | null => { try { return window.localStorage; } catch { return null; } };
 
 /** The report for this game (null: too few of your snaps to say anything, or the switch is off). */
 export function scoutOf(state: FranchiseState, job: GameJob, me: TeamId): ScoutReport | null {
@@ -54,11 +55,11 @@ export function scoutPage(r: ScoutReport, o: { them: string; week: string; back:
   return page(appBar({ kicker: o.week, title: 'Their staff on you', back: { label: 'Team', onClick: o.back } }), [
     el('header', { className: 'sc-head' }, [
       el('h1', { text: `What the ${o.them} could learn about you` }),
-      el('p', { className: 'ui-note', text: `Counted from ${r.snaps} snaps you played in your last ${r.games === 1 ? 'game' : `${r.games} games`}. ${r.notes[0] ?? ''}` }),
+      el('p', { className: 'ui-note', text: `Counted from ${r.snaps} snaps you played in the last ${r.games === 1 ? 'game' : `${r.games} games`} you played. ${r.notes[0] ?? ''}` }),
     ]),
     acts.length ? section({ title: 'What they act on', sub: 'If you play it the same way again' }, acts.map((i) => item(i, off))) : null,
     idle.length ? section({ title: acts.length ? 'What they leave alone' : 'Your habits' }, idle.map((i) => item(i, off))) : null,
-    section({ title: 'Your calls by down', ...(off ? {} : { sub: 'They go by yards to go, not by down' }) }, [el('ul', { className: 'sc-downs' }, r.downs.map(downRow))]),
+    section({ title: 'Your calls by down', ...(off ? {} : { sub: 'What they learn of you goes by yards to go, not by down' }) }, [el('ul', { className: 'sc-downs' }, r.downs.map(downRow))]),
     ...r.notes.slice(1).map((n) => el('p', { className: 'ui-note', text: n })),
   ], 'fr sc');
 }
