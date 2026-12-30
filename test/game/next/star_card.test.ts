@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_GAME_CONFIG } from '../../../engine/src';
-import { generateFranchise, type FranchiseState } from '../../../src/franchise';
+import { DEFAULT_GAME_CONFIG, resolveConfig, type DeepPartial } from '../../../engine/src';
+import { generateFranchise, startDraft, type FranchiseState } from '../../../src/franchise';
+import { draftOf } from '../../../src/franchise/draft';
+import { leagueFor, withLeague } from '../../../src/league/saved';
 import { STAR_STYLES, starOnCard, starsOf, starTexts, styleFor } from '../../../src/game/next/star_card';
 
 const f = generateFranchise(11);
@@ -33,12 +35,28 @@ describe('star styles off the field', () => {
     expect(starOnCard(free, id)).toEqual({ style: 'power', plays: false });
   });
 
+  it('a hurt star is only good enough while he is out, a prospect is never given away, and a league that turns the styles off has none', () => {
+    const team = f.league.teams[0]!.id, id = f.depthCharts[team]!.slots.RB![0]!, s = with_(id, { strength: 99, elusiveness: 40, speed: 80, acceleration: 80 });
+    expect(starOnCard(s, id)).toEqual({ style: 'power', plays: true });
+    const out: FranchiseState = { ...s, players: { ...s.players, [id]: { ...s.players[id]!, injury: { kind: 'torn_ACL', weeksOut: 4, year: 2027, week: 1 } } } };
+    expect(starOnCard(out, id)).toEqual({ style: 'power', plays: false });
+    const d = startDraft(f, 'rookie'), pool = draftOf(d)!.pool;
+    expect(pool.some((x) => styleFor(d, x))).toBe(true);
+    for (const x of pool) expect(starOnCard(d, x)).toBeNull();
+    const off = withLeague(s, { ...leagueFor(s), rules: { next: { st: { enabled: false } } } });
+    expect(starOnCard(off, id)).toBeNull();
+    expect(starsOf(off, team)).toEqual({});
+  });
+
   it('the words carry the engine’s own numbers', () => {
-    const c = DEFAULT_GAME_CONFIG.next.st, t = starTexts();
+    const c = resolveConfig(DEFAULT_GAME_CONFIG), t = starTexts(), at = (st: DeepPartial<typeof c.next.st>) => starTexts(resolveConfig(DEFAULT_GAME_CONFIG, { next: { st } }));
     expect(Object.keys(t).sort()).toEqual([...STAR_STYLES].sort());
     expect(t.burner.rule).toContain('8% faster');
-    expect(starTexts({ ...c, burner: { ...c.burner, gear: 1.2 } }).burner.rule).toContain('20% faster');
-    expect(starTexts({ ...c, ballHawk: { ...c.ballHawk, airMs: 1500 } }).ballHawk.beat).toContain('1.5 seconds');
+    expect(at({ burner: { gear: 1.2 } }).burner.rule).toContain('20% faster');
+    expect(at({ ballHawk: { airMs: 1500 } }).ballHawk.beat).toContain('1.5 seconds');
+    // A move has to finish first, so 40% of the wait comes out nearer half.
+    expect(t.shifty.rule).toContain('about 50% of the usual time');
+    expect(at({ shifty: { cooldownFactor: 0.8 } }).shifty.rule).toContain('about 80%');
     expect(t.closer.who).toBe('DE, DT, LB');
     for (const s of STAR_STYLES) expect(`${t[s].rule} ${t[s].beat}`).not.toMatch(/undefined|NaN/);
   });

@@ -21,12 +21,15 @@ export interface HabitConfig {
   over: number;
   /** …and this many standard errors above it (each man is looked at a few dozen ways, so well past two). */
   sure: number;
-  /** How widely one try's result spreads: expected points a play, and a win or a loss. */
+  /**
+   * How widely one try's result spreads, at the least: expected points a play, and a win or a loss. Where the men at his
+   * position differ by more than that (each man's average against theirs, by his tries), their own spread is used.
+   */
   spread: { points: number; wins: number };
   /** What it earned is told as better or worse only this many standard errors from the others'; nearer, it could be luck. */
   told: number;
 }
-export const DEFAULT_HABIT_CONFIG: HabitConfig = { minTries: 60, peerTries: 200, minChosen: 20, times: 1.25, over: 0.05, sure: 4, spread: { points: 1.3, wins: 0.48 }, told: 2 };
+export const DEFAULT_HABIT_CONFIG: HabitConfig = { minTries: 60, peerTries: 200, minChosen: 20, times: 1.25, over: 0.05, sure: 4, spread: { points: 1.5, wins: 0.48 }, told: 2 };
 
 /** Each choice worth telling, and what it is out of. A choice nearly everyone makes nearly always is left out. */
 const WORDS: Partial<Record<DecisionId, { of: string; does: Readonly<Record<string, string>> }>> = {
@@ -56,6 +59,8 @@ export interface Habit {
   peers: number;
   /** What it earned him a try beyond what it earned the others: expected points, or for a carrier's moves wins beyond the odds he was given. NaN: too few of them made it. */
   edge: number;
+  /** One standard error of `edge`, his tries and the others' both counted. */
+  error: number;
   /** Standard errors his share is above theirs. */
   sure: number;
 }
@@ -81,7 +86,10 @@ export function habitIn(records: Readonly<Record<PlayerId, Tendencies>>, id: Pla
       const p = (chosen + theirs[i]!) / (tries + all), sure = (share - usual) / Math.sqrt(p * (1 - p) * (1 / tries + 1 / all));
       if (!(sure >= cfg.sure) || (best && sure <= best.sure)) return;
       const got = (r[2 * i + 1] ?? 0) / 100 / chosen;
-      best = { decision: d, option, chosen, tries, peers: usual, sure, edge: d === 'moveWon' ? got : theirs[i]! >= cfg.minChosen ? got - paid[i]! / theirs[i]! : NaN };
+      const n = theirs[i]!, own = d === 'moveWon', each = peers.flatMap((x) => { const o = x === id ? undefined : records[x]?.[d], k = o?.[2 * i] ?? 0; return k > 0 ? [[k, (o![2 * i + 1] ?? 0) / 100] as const] : []; });
+      const between = each.length > 1 && n ? Math.sqrt(each.reduce((a, [k, e]) => a + k * (e / k - paid[i]! / n) ** 2, 0) / (each.length - 1)) : 0;
+      const spread = own ? cfg.spread.wins : Math.max(cfg.spread.points, between);
+      best = { error: spread * Math.sqrt(1 / chosen + (own || !n ? 0 : 1 / n)), decision: d, option, chosen, tries, peers: usual, sure, edge: own ? got : n >= cfg.minChosen ? got - paid[i]! / n : NaN };
     });
   }
   return best;
@@ -94,7 +102,7 @@ export function habitWords(h: Habit, pos: Position, cfg: HabitConfig = DEFAULT_H
   const w = WORDS[h.decision]!, of100 = (x: number): string => (x > 0 && x < 0.01 ? 'under 1' : String(Math.round(100 * x)));
   const head = `${w.does[h.option]} more than most ${MEN[pos]}.`, count = `${of100(h.chosen / h.tries)} of every 100 ${w.of}, against their ${of100(h.peers)}.`;
   if (!Number.isFinite(h.edge)) return { head, count, came: '' };
-  const moves = h.decision === 'moveWon', noise = cfg.told * (moves ? cfg.spread.wins : cfg.spread.points) / Math.sqrt(h.chosen), better = h.edge > 0;
+  const moves = h.decision === 'moveWon', noise = cfg.told * h.error, better = h.edge > 0;
   if (Math.abs(h.edge) < noise) return { head, count, came: moves ? 'It beats his man about as often as his odds say.' : 'It has gone about as well for him as it does for them.' };
   return { head, count, came: moves
     ? `It beats his man ${Math.round(100 * Math.abs(h.edge))} times in 100 ${better ? 'more' : 'less'} than his odds say.`

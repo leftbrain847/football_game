@@ -1,7 +1,7 @@
 /**
  * Where he came from: the one line of a draft prospect's background that stays with him for life. Nothing is stored: his
- * class is worked out again from the league's seed (`classOf`, the same draws that made him) and he is found in it by who
- * he is, so a league saved before this has the lines too. A man who didn't come through one of the league's own draft
+ * class is worked out again from the league's seed (`classOf`, the same draws that made him) and he is found in it by
+ * name, birth year, hand and school, so a league saved before this has the lines too. A man who didn't come through one of the league's own draft
  * classes (the players a league opens with) has none. The line is the public one; nothing here reads his hidden truth. Pure.
  */
 import { DEFAULT_DRAFT_CONFIG, draftOf } from '../../franchise/draft';
@@ -27,13 +27,15 @@ export function lifeLine(e: StoryEvent, p: Pick<Prospect, 'formerPosition'>): st
   }
 }
 
-const classes = new Map<string, readonly Prospect[]>();
+/** Classes kept at hand (`KEEP`, newest asked last), each prospect with his school's name. */
 const KEEP = 24;
-function classFor(state: FranchiseState, year: number): readonly Prospect[] {
+const classes = new Map<string, readonly (readonly [Prospect, string])[]>();
+function classFor(state: FranchiseState, year: number): readonly (readonly [Prospect, string])[] {
   const key = `${state.seed}|${state.league.teams.length}|${year}`;
   let c = classes.get(key);
   if (!c) {
-    c = classOf(state, year, DEFAULT_DRAFT_CONFIG).prospects;
+    const { prospects, schools } = classOf(state, year, DEFAULT_DRAFT_CONFIG), name = new Map(schools.map((s) => [s.id, s.name] as const));
+    c = prospects.map((p) => [p, name.get(p.schoolId) ?? ''] as const);
     classes.set(key, c);
     if (classes.size > KEEP) classes.delete(classes.keys().next().value!);
   }
@@ -52,7 +54,9 @@ export function storyOf(state: FranchiseState, id: PlayerId): string | null {
   const p = state.players[id];
   if (!p) return null;
   const d = draftOf(state), now = d?.kind === 'rookie' && d.pool.includes(id) && !p.draft;
-  const him = classFor(state, classYear(state, p)).find((x) => x.lastName === p.lastName && x.firstName === p.firstName && x.birthYear === p.birthYear && x.truth.handedness === p.handedness);
-  const e = him && STORY_ORDER.map((k) => him.story.find((x) => x.kind === k)).find((x) => x);
-  return e ? (now ? e.text : lifeLine(e, him!)) : null;
+  const same = classFor(state, classYear(state, p)).filter(([x, school]) => school === p.origin && x.lastName === p.lastName && x.firstName === p.firstName && x.birthYear === p.birthYear && x.truth.handedness === p.handedness);
+  // Two men nobody can tell apart (about one pair in 40,000 prospects): better no line than the other man's.
+  if (same.length !== 1) return null;
+  const him = same[0]![0], e = STORY_ORDER.map((k) => him.story.find((x) => x.kind === k)).find((x) => x);
+  return e ? (now ? e.text : lifeLine(e, him)) : null;
 }

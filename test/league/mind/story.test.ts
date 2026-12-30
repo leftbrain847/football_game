@@ -38,7 +38,8 @@ describe('where he came from', () => {
   });
 
   it('a man the league opened with has none', () => {
-    for (const id of Object.keys(f0.players).slice(0, 200)) expect(storyOf(f0, id)).toBeNull();
+    // Seed 1's Tyrell Guerrero shares his name, birth year and hand with a prospect of his year, but not his school.
+    for (const seed of [1, 2, 3, 4]) { const g = generateFranchise(seed); for (const id of Object.keys(g.players)) expect(storyOf(g, id)).toBeNull(); }
   });
 
   it('no line told for life says this year or last season', () => {

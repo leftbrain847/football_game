@@ -29,11 +29,19 @@ describe('what a man leans on', () => {
     const pays = rush([50, 40, 40], [0, 0, 0.5]);
     const even = habitIn(league(rush([60, 40, 200], [-1, -1, 0.5]), pays), 'him', men)!;
     expect(even.edge).toBeCloseTo(0, 5);
-    const luck = C.told * C.spread.points / Math.sqrt(200);
+    const luck = C.told * C.spread.points * Math.sqrt(1 / 200 + 1 / 160);
     const at = (over: number): string => habitWords(habitIn(league(rush([60, 40, 200], [0, 0, 0.5 + over]), pays), 'him', men)!, 'DE').came;
     expect(at(luck * 0.9)).toBe('It has gone about as well for him as it does for them.');
-    expect(at(luck * 1.2)).toBe('His side does 0.22 expected points a play better on those than when they do it.');
-    expect(at(-luck * 1.2)).toBe('His side does 0.22 expected points a play worse on those than when they do it.');
+    expect(at(luck * 1.2)).toBe('His side does 0.38 expected points a play better on those than when they do it.');
+    expect(at(-luck * 1.2)).toBe('His side does 0.38 expected points a play worse on those than when they do it.');
+  });
+
+  it('takes the men’s own spread where it is wider than one play’s', () => {
+    const swing = [3, -2, 3, -2].map((x) => rush([50, 40, 40], [0, 0, x]));
+    const records = { him: rush([60, 40, 200], [0, 0, 1.5]), a: swing[0]!, b: swing[1]!, c: swing[2]!, d: swing[3]! };
+    const h = habitIn(records, 'him', men)!;
+    expect(h.edge).toBeCloseTo(1, 5);
+    expect(habitWords(h, 'DE').came).toBe('It has gone about as well for him as it does for them.');
   });
 
   it('says a carrier’s moves against his own odds', () => {
