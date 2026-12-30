@@ -39,6 +39,7 @@ One file per topic. Read the file for the area you're changing before you change
 - [Player faces](player_faces.md): every player has his own face, the same everywhere.
 - [Bodies on the field](bodies_on_the_field.md): each figure his own body and skin (from his face); detail by his share of the screen under one triangle budget, not metres; the close zoom (faces) is the replay's Close-up button only (never live play).
 - [Careers and following](careers_and_following.md): `src/franchise/career/` (pure).
+- [The writer's stories over years](the_writers_stories.md): J, 2026-12-29: one thread a man for as long as he's here; it opens only when the facts make a story, asks a question and answers it from the seasons that follow
 - [Milestone captions](milestone_captions.md): in a franchise game (Exhibition or a season game;
 - [Scouting and the draft](scouting_and_the_draft.md): `src/franchise/scouting/` and `src/franchise/draft/` are pure;
 - [A league that runs itself](a_league_that_runs_itself.md): `src/league/` is pure.
@@ -96,6 +97,7 @@ One file per topic. Read the file for the area you're changing before you change
 - [Sandbox](sandbox.md): `src/league/sandbox/` (pure) and `src/client/sandbox/` (`mountSandbox(root, ctx)` / `openSandbox`;
 - [House rules: three formats on trial](house_rules_formats.md): J (2026-12-29) tries Sentence, Chain and Idea behind one switch over the same rules, then picks one; practice snaps (100, 300, 500 or 1,000) are one setting.
 - [House rules checked against the league's rules](house_rules_checked_against_the_league_s_rules.md): the Sandbox's house rule checks read the rules the rule will really play under (`pendingConfig` in `src/league/sandbox/index.ts`: the league
+- [The writer's memory](the_writers_memory.md): what the writer keeps in a save and why, how a year is packed, and how it stays out of every game (2026-12-30).
 - [One writer for the touchback spot](one_writer_for_the_touchback_spot.md): the Sandbox's field length scales the touchback spot, which is also the commissioner's Touchback rule.
 - [League setup and the rules lab](league_setup_and_the_rules_lab.md): an idea of what's working", play test Red v Blue): `pre_draft` and `full_draft` starts open League setup (`src/client/lab/setup.ts`) between
 - [No forward passes, for real](no_forward_passes_for_real.md): three fixes.
@@ -188,4 +190,4 @@ One file per topic. Read the file for the area you're changing before you change
 - [How long a season takes](season_speed.md): J (2026-12-28): seasons run faster with every result the same; how a season is timed (`sims/time.ts`), the table, and what was done.
 - [Defenses see where the ball goes and draw up answers](defenses_learn.md): J, 2026-12-29: where every throw lands goes on film, and a defense moves men toward what is being hit, practices it, keeps it only if it gives up fewer points; ships off until its switch-on PR.
 - [The hidden parts list](hidden_parts.md): J, 2026-12-29: the list of hidden and easy-to-miss parts J reviews, and how to update it
-- [The writer's memory](the_writers_memory.md): what the writer keeps in a save and why, how a year is packed, and how it stays out of every game (2026-12-30).
+- [Understanding impacts](understanding_impacts.md): J, 2026-12-29: every choice says what it does before and what it did after, sizes from the game's own functions; the ranked table of where the screen falls short.
