@@ -8,8 +8,11 @@ const fact = (year: number, week: number, kind: string, players: string | string
   const ids = typeof players === 'string' ? [players] : players;
   made.push({ id: `${year}.${week}.${kind}.${ids[0]}`, when: { year, week }, kind, team: 'us', players: ids, data, weight });
 };
-/** A man's season line: `share` of a 17-game season started. */
-const season = (year: number, id: string, share: number, age: number, x: Fact['data'] = {}): void => fact(year, END, 'year', id, { starts: Math.round(17 * share), games: share ? 17 : 0, team_games: 17, age, pos: 'LB', ...x });
+/** A man's season: `share` of a 17-game season started. A man who never started has no fact, as in the real thing. */
+const season = (year: number, id: string, share: number, age: number, x: Fact['data'] = {}): void => {
+  if (share) fact(year, END, 'player_season', id, { starts: Math.round(17 * share), games: 17, of: 17, age, pos: 'LB', ...x });
+  if (!made.some((f) => f.kind === 'season' && f.when.year === year)) made.push({ id: `${year}.season`, when: { year, week: END }, kind: 'season', team: 'us', players: [], data: { w: 9, l: 8, t: 0 }, weight: 0.9 });
+};
 const facts = (write: () => void): Fact[] => { made = []; write(); return made; };
 const book = (write: () => void): StoryBook => followStories(emptyStoryBook(), facts(write));
 const one = (b: StoryBook, id: string): Story => b.stories.find((s) => s.player === id)!;
@@ -17,14 +20,14 @@ const path = (s: Story): string[] => s.turns.map((t) => `${t.kind}:${t.asks}=${t
 
 /** A sixth-round pick who sits three years, starts, is hurt, comes back, is kept at thirty and retires here. */
 const longStory = (): void => {
-  fact(2030, 0, 'drafted', 'a', { round: 6, pick: 190 });
+  fact(2030, 0, 'drafted', 'a', { round: 6, pick: 190, pos: 'LB', age: 22 });
   season(2030, 'a', 0, 22); season(2031, 'a', 0, 23); season(2032, 'a', 0.1, 24);
   fact(2033, 3, 'first_start', 'a', { slot: 'MLB' });
-  season(2033, 'a', 0.9, 25); season(2034, 'a', 1, 26, { rank: 9 });
-  fact(2035, 6, 'injury', 'a', { weeks: 14, season: true });
+  season(2033, 'a', 0.9, 25); season(2034, 'a', 1, 26, { st: 'tk', n: 120 });
+  fact(2035, 6, 'injury', 'a', { seasonEnding: true });
   season(2035, 'a', 0.3, 27);
   fact(2036, 1, 'return', 'a', { missed: 11 });
-  season(2036, 'a', 1, 28, { rank: 12 });
+  season(2036, 'a', 1, 28, { st: 'tk', n: 110 });
   season(2037, 'a', 1, 29);
   fact(2038, 0, 'kept', 'a', { years: 3, age: 30, seasons: 8 });
   season(2038, 'a', 1, 30); season(2039, 'a', 0.9, 31);
@@ -37,7 +40,8 @@ describe('stories over years', () => {
     expect(before.stories).toEqual([]);
     const s = one(followStories(before, all), 'a');
     expect(s.opened).toEqual({ year: 2033, week: END });
-    expect(s.beats.slice(0, 5)).toEqual(['2030.0.drafted.a', '2030.101.year.a', '2031.101.year.a', '2032.101.year.a', '2033.3.first_start.a']);
+    // Two years without a start leave no facts of their own; the third has a couple.
+    expect(s.beats.slice(0, 4)).toEqual(['2030.0.drafted.a', '2032.101.player_season.a', '2033.3.first_start.a', '2033.101.player_season.a']);
   });
 
   it('follows one man through every question his career asks, to the end', () => {
@@ -73,11 +77,11 @@ describe('stories over years', () => {
     const b = book(() => {
       for (const [id, pick] of [['bad', 1], ['hurt', 2]] as const) fact(2030, 0, 'drafted', id, { round: id === 'bad' ? 1 : 7, pick });
       for (let y = 2030; y < 2033; y++) season(y, 'bad', 0, 22 + y - 2030, { pos: 'QB' });
-      fact(2033, 0, 'left', 'bad', { how: 'released' });
+      fact(2033, 0, 'left', 'bad', { way: 'released' });
       season(2030, 'hurt', 0, 22); season(2031, 'hurt', 1, 23); season(2032, 'hurt', 1, 24);
-      fact(2033, 4, 'injury', 'hurt', { weeks: 15, season: true });
+      fact(2033, 4, 'injury', 'hurt', { seasonEnding: true });
       season(2033, 'hurt', 0.2, 25);
-      fact(2034, 0, 'left', 'hurt', { how: 'expired' });
+      fact(2034, 0, 'left', 'hurt', { way: 'expired' });
     });
     expect(path(one(b, 'bad'))).toEqual(['high_pick:will_it_ever_come=never']);
     expect(one(b, 'bad').closed!.how).toBe('let_go');
@@ -85,10 +89,20 @@ describe('stories over years', () => {
     expect(one(b, 'hurt').closed!.how).toBe('walked');
   });
 
+  it('follows a starter back from a lost year once he has the job again', () => {
+    const b = book(() => {
+      fact(2030, 6, 'injury', 'q', { seasonEnding: true, age: 29, pos: 'QB' });
+      season(2030, 'q', 0.3, 29, { pos: 'QB', games: 5, starts: 5 });
+      season(2031, 'q', 0.7, 30, { pos: 'QB' });
+    });
+    expect(path(one(b, 'q'))).toEqual(['comeback:what_next=?']);
+    expect(one(b, 'q').beats[0]).toBe('2030.6.injury.q');
+  });
+
   it('a deal is right or wrong by the seasons that followed it', () => {
     const deal = (shares: number[]): string[] => path(one(book(() => {
-      season(2030, 'v', 1, 30, { rank: 4 });
-      fact(2031, 0, 'kept', 'v', { years: 3, age: 31 });
+      season(2030, 'v', 1, 30, { rank: 3 });
+      fact(2031, 0, 'kept', 'v', { years: 3, age: 31, apy: 9000 });
       shares.forEach((s, i) => season(2031 + i, 'v', s, 31 + i));
     }), 'v'));
     expect(deal([1])).toEqual(['one_that_stayed:was_it_right=?']);
@@ -100,7 +114,7 @@ describe('stories over years', () => {
     const b = book(() => {
       fact(2030, 0, 'drafted', 'a', { round: 7, pick: 220 });
       season(2030, 'a', 1, 22);
-      fact(2031, 0, 'left', 'a', { how: 'traded' });
+      fact(2031, 0, 'left', 'a', { way: 'traded' });
       fact(2034, 0, 'signed', 'a', { age: 26 });
     });
     expect(b.stories).toHaveLength(1);
@@ -113,7 +127,7 @@ describe('stories over years', () => {
     const b = book(() => line(2032)), s = b.stories.find((x) => x.kind === 'the_line')!;
     expect(s.men).toEqual(['l1', 'l2', 'l3']);
     expect(s.opened.year).toBe(2032);
-    const after = book(() => { line(2033); fact(2034, 0, 'left', 'l2', { how: 'expired' }); }).stories.find((x) => x.kind === 'the_line')!;
+    const after = book(() => { line(2033); fact(2034, 0, 'left', 'l2', { way: 'expired' }); }).stories.find((x) => x.kind === 'the_line')!;
     expect(after.closed).toEqual({ when: { year: 2034, week: 0 }, how: 'broken_up' });
   });
 
@@ -150,7 +164,7 @@ describe('stories over years', () => {
   });
 
   it('names every fact it still stands on, and drops the men who left without a story', () => {
-    const all = facts(() => { longStory(); fact(2030, 0, 'signed', 'z', { age: 27 }); season(2030, 'z', 0, 27); fact(2031, 0, 'left', 'z', { how: 'released' }); });
+    const all = facts(() => { longStory(); fact(2030, 0, 'signed', 'z', { age: 27 }); season(2030, 'z', 0, 27); fact(2031, 0, 'left', 'z', { way: 'released' }); });
     const b = followStories(emptyStoryBook(), all), need = factsNeeded(b);
     expect(b.men['z']).toBeUndefined();
     expect([...need].some((id) => id.endsWith('.z'))).toBe(false);

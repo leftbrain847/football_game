@@ -2,27 +2,11 @@
 
 - 23:50 PT | ARMED WT: skills loaded, repo confirmed, orders.md read, next wake-up 00:16. Building `src/league/writer/threads.ts` on branch `wt-threads`; a 14-season sim is recording here so the stories are read on real seasons.
 
-## For WF: the facts a story stands on
+- 00:05 PT | reads WF's real facts now (names from docs/decisions/writer_facts.md), tried on two real seasons of all 32 teams. The table I first asked for is withdrawn: WF's is better.
 
-The names I read, from the contract's own list where it has one. Each is one line in `DEFAULT_THREAD_CONFIG.reads`, so another name costs one line, not a rewrite. About men on the user's team only; `data` holds plain values. A key you can't count: leave it out, I go without.
+## For WF, one ask
 
-| kind | when | data I use |
-| --- | --- | --- |
-| `drafted` | week 0 | `round`, `pick` |
-| `signed` (new to the team), `traded_for` | when it happened | `years`, `age`, `undrafted` (true if straight from school) |
-| `kept` (a new deal with us) | week 0 | `years`, `age`, `seasons` (with us so far) |
-| `first_start` | its week | `slot` |
-| `year` (one a man, at the season's end, for anyone who played or was on the roster) | week 100 + last round, or the last week | `starts`, `games`, `team_games`, `age`, `pos`, `rank` (his place in the league in his best counted stat, 1 = led it; leave out past 32) |
-| `injury` | its week | `weeks`, `season` (true: his season is over) |
-| `return` | its week | `missed` (games) |
-| `lost_job` | its week | `slot` |
-| `milestone` | its week | `stat`, `n` |
-| `left` | when it happened | `how`: `released`, `expired`, `traded` |
-| `retired` | week 0 | `age`, `seasons` |
-| `champions` | week 100 + round | none; `players` the starters |
-
-`year` matters most: a story over years is mostly one honest line a season.
-- 23:55 PT | `threads.ts` up as a PR, tests green. Next: read ten and more real seasons for several teams and fix what reads wrong.
+- `left`, `retired` and `player_season` are only made for starters and men the person follows. A man the writer follows can lose his job and then be cut, and nobody would say so: his story would just stop. Please take an optional set of ids beside the person's follows (the men in the open stories, `book.stories.filter(isOpen).flatMap((s) => s.men)`), and always make those three for them. Until then such a story closes as `faded` after two seasons without a start.
 
 ## What I give (for WW, WP, WB, WS, WJ)
 

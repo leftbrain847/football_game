@@ -13,10 +13,22 @@ import type { PlayerId } from '../../franchise/types';
 import type { Fact, Thread, When } from './types';
 
 /** What a fact means to a story, whatever name it goes by. */
-export type Part = 'drafted' | 'joined' | 'kept' | 'start' | 'season' | 'hurt' | 'back' | 'benched' | 'mark' | 'left' | 'retired' | 'title';
+export type Part =
+  /** How he came, and a new deal to stay. */
+  | 'drafted' | 'joined' | 'kept'
+  /** His first start; a job won or lost since (told once a season each). */
+  | 'start' | 'job' | 'benched'
+  /** His season, looked back on. */
+  | 'season'
+  | 'hurt' | 'back'
+  /** Always worth keeping (a career mark), or only on a day that mattered (`StoryConfig.news`). */
+  | 'mark' | 'day'
+  | 'left' | 'retired'
+  /** The team's: a title, and the year being over. */
+  | 'title' | 'over';
 
 /** The shapes a story takes. */
-export type Shape = 'late_pick' | 'long_wait' | 'high_pick' | 'one_that_stayed' | 'comeback' | 'the_constant' | 'last_years' | 'came_home' | 'the_line';
+export type Shape = 'late_pick' | 'long_wait' | 'high_pick' | 'one_that_stayed' | 'big_signing' | 'comeback' | 'the_constant' | 'last_years' | 'came_home' | 'the_line';
 
 /** The questions a story leaves a reader with, and what each can turn out to be. */
 export const ANSWERS = {
@@ -32,8 +44,8 @@ export const ANSWERS = {
 export type Question = keyof typeof ANSWERS;
 /** `never`: he was gone before it was settled. `overtaken`: something bigger happened first. */
 export type Answer = (typeof ANSWERS)[Question][number] | 'never' | 'overtaken';
-/** How a thread closes. `broken_up`: a group with too few of its men left. */
-export type Ending = 'retired' | 'let_go' | 'walked' | 'traded' | 'left' | 'broken_up';
+/** How a thread closes. `faded`: seasons went by without him on the field, and nobody recorded him leaving. `broken_up`: a group with too few of its men left. */
+export type Ending = 'retired' | 'let_go' | 'walked' | 'traded' | 'left' | 'faded' | 'broken_up';
 
 export interface Turn { when: When; kind: Shape; asks: Question; answer: { when: When; how: Answer; by: string[] } | null }
 
@@ -56,21 +68,25 @@ export type Why = (typeof WHYS)[number];
 /** Speak of this story now. `facts`: the new ones to stand on; the rest are its beats. */
 export interface Mention { story: string; why: Why; facts: string[]; since: When }
 
-interface SeasonNote { year: number; fact: string; share: number; games: number; rank: number | null; age: number | null; hurt: boolean }
+/** A season of his here. `fact` is null when there is none: he never started. `mine`: the share of the games he played that he started. `per`: his main number a game. */
+interface SeasonNote { year: number; fact: string | null; share: number; mine: number; games: number; rank: number | null; per: number | null; hurt: boolean }
 
 /** What is noted of a man on the team whether or not he ever becomes a story. */
 export interface Man {
   id: PlayerId;
   /** How he came; null: he was here before the writer was. */
-  came: { fact: string; year: number; round: number | null; undrafted: boolean; joined: boolean } | null;
+  came: { year: number; how: 'drafted' | 'rookie' | 'joined'; round: number | null } | null;
   pos: string | null;
+  born: number | null;
   /** Fact ids worth telling, oldest first. */
   notes: string[];
   seasons: SeasonNote[];
   /** His last new deal with the team. */
-  deal: { fact: string; year: number; years: number; age: number | null } | null;
+  deal: { year: number; years: number; apy: number } | null;
   /** His last long injury, until it is settled. */
   hurt: { fact: string; when: When; before: SeasonNote | null } | null;
+  /** The seasons a job won and a job lost were last told. */
+  told: { job: number; benched: number };
 }
 
 export interface StoryBook {
@@ -97,12 +113,17 @@ export interface StoryConfig {
   highPickSeasons: number;
   /** A new deal is a question from this age, by position (`default` for the rest). */
   keptAge: Readonly<Record<string, number>>;
+  /** Thousands a season that make a deal a question at any age. */
+  bigDeal: number;
   /** Seasons of a deal that settle whether it was right (sooner when the deal is shorter). */
   dealSeasons: number;
   /** Weeks out that make an injury a long one. */
   longInjury: number;
-  /** Places in the league a man may drop after an injury and still be called the same. */
-  sameWithin: number;
+  /** What a man must still do a game after an injury, as a share of before it, to be called the same. */
+  sameShare: number;
+  /** Seasons in a row without a start before a story fades, and before a man nobody followed is forgotten. */
+  fade: number;
+  forget: number;
   /** Starting seasons in a row that make a man a constant. */
   constantSeasons: number;
   /** His last years: this old, by position, and this many seasons here. */
@@ -134,8 +155,9 @@ export interface StoryConfig {
 
 export const DEFAULT_STORY_CONFIG: StoryConfig = {
   reads: {
-    drafted: 'drafted', signed: 'joined', traded_for: 'joined', kept: 'kept', first_start: 'start', year: 'season', player_season: 'season',
-    injury: 'hurt', return: 'back', lost_job: 'benched', milestone: 'mark', big_game: 'mark', left: 'left', retired: 'retired', champions: 'title',
+    drafted: 'drafted', signed: 'joined', traded_for: 'joined', kept: 'kept', first_start: 'start', won_job: 'job', lost_job: 'benched',
+    player_season: 'season', injury: 'hurt', return: 'back', milestone: 'mark', tenure: 'mark', first_touchdown: 'mark', big_game: 'day', old_team: 'day',
+    left: 'left', retired: 'retired', champion: 'title', season: 'over',
   },
   starter: 0.6,
   bench: 0.25,
@@ -143,18 +165,21 @@ export const DEFAULT_STORY_CONFIG: StoryConfig = {
   waitSeasons: 2,
   highPickSeasons: 3,
   keptAge: { default: 30, RB: 28, QB: 33, K: 38, P: 38 },
+  bigDeal: 20000,
   dealSeasons: 2,
   longInjury: 8,
-  sameWithin: 8,
+  sameShare: 0.75,
+  fade: 2,
+  forget: 5,
   constantSeasons: 6,
   lastAge: { default: 33, RB: 30, QB: 36, K: 40, P: 40 },
   lastSeasons: 5,
   groups: [{ kind: 'the_line', positions: ['OT', 'OG', 'C'], men: 3, seasons: 3 }],
   bar: 0.5,
-  base: { late_pick: 0.4, long_wait: 0.35, high_pick: 0.35, one_that_stayed: 0.4, comeback: 0.4, the_constant: 0.4, last_years: 0.4, came_home: 0.5, the_line: 0.55 },
+  base: { late_pick: 0.4, long_wait: 0.35, high_pick: 0.5, one_that_stayed: 0.4, big_signing: 0.5, comeback: 0.4, the_constant: 0.4, last_years: 0.4, came_home: 0.5, the_line: 0.55 },
   perRound: 0.05,
   perWait: 0.07,
-  byRank: [[1, 0.35], [5, 0.25], [12, 0.15], [24, 0.05]],
+  byRank: [[1, 0.35], [3, 0.25], [10, 0.15]],
   byPosition: { QB: 0.15, RB: 0.05, WR: 0.05, K: -0.2, P: -0.25 },
   maxOpen: 6,
   newPerYear: 2,
@@ -222,15 +247,16 @@ type Seen = Partial<Record<Part, Fact[]>>;
 
 function moment(b: StoryBook, when: When, facts: readonly Fact[], cfg: StoryConfig): void {
   b.at = { ...when };
-  const seen = new Map<PlayerId, Seen>(), weights = new Map(facts.map((f) => [f.id, f.weight]));
+  const seen = new Map<PlayerId, Seen>(), weights = new Map(facts.map((f) => [f.id, f.weight])), titles: Fact[] = [];
+  let over = false;
   for (const f of facts) {
     const part = Object.hasOwn(cfg.reads, f.kind) ? cfg.reads[f.kind]! : null;
-    if (!part) continue;
-    // A title belongs to everyone it names; any other fact to the man it is about, named first.
-    for (const id of part === 'title' ? f.players : f.players.slice(0, 1)) {
-      const s = seen.get(id) ?? {};
+    if (part === 'over') over = true;
+    else if (part === 'title') titles.push(f);
+    else if (part && f.players[0]) {
+      const s = seen.get(f.players[0]) ?? {};
       (s[part] ??= []).push(f);
-      seen.set(id, s);
+      seen.set(f.players[0], s);
     }
   }
   const news = new Map<string, Mention>();
@@ -240,39 +266,53 @@ function moment(b: StoryBook, when: When, facts: readonly Fact[], cfg: StoryConf
     news.set(s.id, { story: s.id, why: w, facts: [...new Set([...(had?.facts ?? []), ...ids])], since: { ...when } });
   };
 
-  const touched = [...seen.keys()].sort();
+  for (const id of seen.keys()) b.men[id] ??= { id, came: null, pos: null, born: null, notes: [], seasons: [], deal: null, hurt: null, told: { job: 0, benched: 0 } };
+  // The year is over: a man with no season to look back on spent it without a start, and that is part of his story too.
+  const touched = (over ? Object.keys(b.men) : [...seen.keys()]).sort();
   for (const id of touched) {
-    const x = seen.get(id)!;
-    const m = (b.men[id] ??= { id, came: null, pos: null, notes: [], seasons: [], deal: null, hurt: null });
-    const s = b.stories.find((t) => t.player === id && isOpen(t));
-    const added = note(m, x, when, cfg);
-    if (s) advance(s, m, x, added, when, cfg, say, weights);
+    const x = seen.get(id) ?? {}, m = b.men[id]!, s = b.stories.find((t) => t.player === id && isOpen(t));
+    const added = note(m, x, when, over, titles, cfg);
+    if (s) advance(s, m, x, added, when, over, cfg, say, weights);
   }
-  groups(b, seen, when, cfg, say);
-  openNew(b, touched, seen, when, cfg, say);
-  for (const id of touched) if (seen.get(id)!.left || seen.get(id)!.retired) delete b.men[id];
+  groups(b, seen, when, over, cfg, say);
+  openNew(b, touched, seen, when, over, cfg, say);
+  for (const id of touched) {
+    const m = b.men[id]!, x = seen.get(id), idle = [...m.seasons].reverse().findIndex((n) => n.share > 0);
+    const forgotten = (idle < 0 ? m.seasons.length : idle) >= cfg.forget;
+    if (x?.left || x?.retired || (over && forgotten) || b.stories.some((s) => s.player === id && !isOpen(s))) delete b.men[id];
+  }
   b.table = table(b, news, when, cfg);
 }
 
 /** Write a man's facts down; returns the ids worth telling, in the order they are told. */
-function note(m: Man, x: Seen, when: When, cfg: StoryConfig): string[] {
+function note(m: Man, x: Seen, when: When, over: boolean, titles: readonly Fact[], cfg: StoryConfig): string[] {
   const added: string[] = [], add = (f: Fact): void => { added.push(f.id); };
-  for (const [part, joined] of [['drafted', false], ['joined', true]] as const) for (const f of x[part] ?? []) {
-    m.came = { fact: f.id, year: when.year, round: joined ? null : num(f, 'round'), undrafted: is(f, 'undrafted'), joined };
-    add(f);
-  }
-  for (const f of x.kept ?? []) { m.deal = { fact: f.id, year: when.year, years: num(f, 'years') ?? 1, age: num(f, 'age') }; add(f); }
-  for (const f of [...(x.start ?? []), ...(x.benched ?? []), ...(x.mark ?? []), ...(x.title ?? [])]) add(f);
-  for (const f of x.back ?? []) add(f);
-  for (const f of x.hurt ?? []) if (is(f, 'season', 'seasonEnding') || (num(f, 'weeks') ?? 0) >= cfg.longInjury) {
-    m.hurt = { fact: f.id, when: { ...when }, before: last(m.seasons) ?? null };
-    add(f);
-  }
-  for (const f of x.season ?? []) {
-    const pos = f.data['pos'], games = num(f, 'games') ?? 0, of = num(f, 'team_games') ?? 0, starts = num(f, 'starts') ?? 0;
+  for (const f of Object.values(x).flat()) {
+    const pos = f.data['pos'], age = num(f, 'age'), joined = num(f, 'joined'), how = f.data['how'];
     if (typeof pos === 'string') m.pos = pos;
-    m.seasons.push({ year: when.year, fact: f.id, share: of > 0 ? starts / of : 0, games, rank: num(f, 'rank'), age: num(f, 'age'), hurt: m.hurt?.when.year === when.year });
+    if (age !== null) m.born = when.year - age;
+    if (!m.came && joined !== null) m.came = { year: joined, how: how === 'drafted' ? 'drafted' : 'joined', round: num(f, 'round') };
+  }
+  for (const f of x.drafted ?? []) { m.came = { year: when.year, how: 'drafted', round: num(f, 'round') }; add(f); }
+  for (const f of x.joined ?? []) { m.came = { year: when.year, how: is(f, 'rookie') ? 'rookie' : 'joined', round: null }; add(f); }
+  for (const f of [...(x.joined ?? []), ...(x.kept ?? [])]) m.deal = { year: when.year, years: num(f, 'years') ?? 1, apy: num(f, 'apy') ?? 0 };
+  for (const f of [...(x.kept ?? []), ...(x.start ?? []), ...(x.mark ?? []), ...(x.day ?? []).filter((d) => d.weight >= cfg.news), ...(x.back ?? [])]) add(f);
+  for (const part of ['job', 'benched'] as const) {
+    const f = x[part]?.[0];
+    if (f && !x.start && m.told[part] !== when.year) { m.told[part] = when.year; add(f); }
+  }
+  for (const f of x.hurt ?? []) if (is(f, 'seasonEnding') || (num(f, 'weeks') ?? 0) >= cfg.longInjury) {
+    m.hurt = { fact: f.id, when: { ...when }, before: [...m.seasons].reverse().find((n) => !n.hurt) ?? null };
     add(f);
+  }
+  if (over) {
+    const f = x.season?.[0], hurt = m.hurt?.when.year === when.year;
+    if (f) {
+      const games = num(f, 'games') ?? 0, of = num(f, 'of') ?? 0, starts = num(f, 'starts') ?? 0, n = num(f, 'n');
+      m.seasons.push({ year: when.year, fact: f.id, share: of > 0 ? starts / of : 0, mine: games > 0 ? starts / games : 0, games, rank: num(f, 'rank'), per: n !== null && games > 0 ? n / games : null, hurt });
+      add(f);
+      if (m.seasons[m.seasons.length - 1]!.share > 0) for (const t of titles) add(t);
+    } else m.seasons.push({ year: when.year, fact: null, share: 0, mine: 0, games: 0, rank: null, per: null, hurt });
   }
   for (const f of [...(x.left ?? []), ...(x.retired ?? [])]) add(f);
   m.notes.push(...added);
@@ -288,54 +328,65 @@ function run(m: Man, cfg: StoryConfig): number {
 }
 /** Seasons here before the first in which he had the job. */
 const waited = (m: Man, cfg: StoryConfig): number => { const i = m.seasons.findIndex((s) => started(s, cfg)); return i < 0 ? m.seasons.length : i; };
+const ageIn = (m: Man, year: number): number => (m.born === null ? 0 : year - m.born);
 
 /** The story the facts make of a man right now, or null: they make none. */
-function shapeOf(m: Man, x: Seen, when: When, cfg: StoryConfig): { kind: Shape; asks: Question } | null {
-  const s = last(m.seasons), now = x.season !== undefined && s?.year === when.year, age = s?.age ?? null, seasons = m.seasons.length;
-  // A long injury to a man who had the job. He is a story once he is back; a man already followed is followed out of it too (`advance`).
-  if (m.hurt && x.back && started(m.hurt.before ?? undefined, cfg)) return { kind: 'comeback', asks: 'is_he_the_same' };
-  if (x.kept && m.deal && started(s, cfg) && (m.deal.age ?? 0) >= byPos(cfg.keptAge, m.pos)) return { kind: 'one_that_stayed', asks: 'was_it_right' };
-  if (!now) return null;
+function shapeOf(m: Man, x: Seen, when: When, over: boolean, cfg: StoryConfig): { kind: Shape; asks: Question } | null {
+  const s = last(m.seasons), n = m.seasons.length, here = m.came ? when.year - m.came.year + 1 : n;
+  // A deal worth asking about: big money, or a starter kept past the age most are let go.
+  if (x.kept && m.deal && started(s, cfg) && (m.deal.apy >= cfg.bigDeal || ageIn(m, when.year) >= byPos(cfg.keptAge, m.pos))) return { kind: 'one_that_stayed', asks: 'was_it_right' };
+  if (x.joined && m.deal && m.deal.apy >= cfg.bigDeal) return { kind: 'big_signing', asks: 'was_it_right' };
+  if (!over) return null;
   if (started(s, cfg)) {
-    if (seasons >= cfg.lastSeasons && age !== null && age >= byPos(cfg.lastAge, m.pos)) return { kind: 'last_years', asks: 'how_long' };
-    const first = run(m, cfg) === 1 && m.seasons.filter((n) => started(n, cfg)).length === 1;
-    if (first && m.came && (m.came.undrafted || (m.came.round ?? 0) >= cfg.lateRound)) return { kind: 'late_pick', asks: 'can_he_keep_it' };
-    if (first && m.came && waited(m, cfg) >= cfg.waitSeasons) return { kind: 'long_wait', asks: 'can_he_keep_it' };
+    const before = m.seasons[n - 2], first = m.seasons.filter((q) => started(q, cfg)).length === 1;
+    // Back from a lost year: a story once he has the job again.
+    if (m.hurt && m.hurt.when.year < when.year && before?.hurt && !started(before, cfg) && (started(m.hurt.before ?? undefined, cfg) || before.mine >= cfg.starter)) return { kind: 'comeback', asks: 'what_next' };
+    if (here >= cfg.lastSeasons && ageIn(m, when.year) >= byPos(cfg.lastAge, m.pos)) return { kind: 'last_years', asks: 'how_long' };
+    // Only a man seen since he came: anyone else may have had the job before.
+    if (first && m.came && m.seasons[0]!.year === m.came.year) {
+      if (m.came.how === 'rookie' || (m.came.round ?? 0) >= cfg.lateRound) return { kind: 'late_pick', asks: 'can_he_keep_it' };
+      if (waited(m, cfg) >= cfg.waitSeasons) return { kind: 'long_wait', asks: 'can_he_keep_it' };
+    }
     if (run(m, cfg) >= cfg.constantSeasons) return { kind: 'the_constant', asks: 'how_long' };
-  } else if (m.came?.round === 1 && seasons >= cfg.highPickSeasons && waited(m, cfg) === seasons) return { kind: 'high_pick', asks: 'will_it_ever_come' };
+  } else if (m.came?.how === 'drafted' && m.came.round === 1 && n >= cfg.highPickSeasons && waited(m, cfg) === n && m.seasons[0]!.year === m.came.year) return { kind: 'high_pick', asks: 'will_it_ever_come' };
   return null;
 }
 
 function strength(m: Man, kind: Shape, cfg: StoryConfig): number {
   const rank = Math.min(Infinity, ...m.seasons.slice(-2).map((s) => s.rank ?? Infinity));
-  const late = kind === 'late_pick' ? (m.came?.undrafted ? 3 : (m.came?.round ?? cfg.lateRound) - cfg.lateRound) * cfg.perRound : 0;
+  const late = kind === 'late_pick' ? (m.came?.how === 'rookie' ? 3 : (m.came?.round ?? cfg.lateRound) - cfg.lateRound) * cfg.perRound : 0;
   const wait = kind === 'late_pick' || kind === 'long_wait' ? waited(m, cfg) * cfg.perWait : 0;
   return cfg.base[kind] + late + wait + (cfg.byRank.find(([r]) => rank <= r)?.[1] ?? 0) + (m.pos ? cfg.byPosition[m.pos] ?? 0 : 0);
 }
 
-/** What the facts say to the question he is under, or null: nothing yet. */
-function answerOf(t: Turn, m: Man, x: Seen, when: When, cfg: StoryConfig): { how: Answer; by: string[] } | null {
-  const s = last(m.seasons), now = x.season !== undefined && s?.year === when.year && when.year > t.when.year;
-  const since = m.seasons.filter((n) => n.year > t.when.year || (n.year === t.when.year && t.when.week === 0));
+const ids = (notes: readonly (SeasonNote | null | undefined)[]): string[] => notes.flatMap((n) => (n?.fact ? [n.fact] : []));
+
+/** What the facts say to the question he is under, or null: nothing yet. `over`: his season is in. */
+function answerOf(t: Turn, m: Man, x: Seen, when: When, over: boolean, cfg: StoryConfig): { how: Answer; by: string[] } | null {
+  const s = last(m.seasons);
+  if (t.asks === 'will_he_be_back') {
+    if (x.back?.length) return { how: 'came_back', by: x.back.map((f) => f.id) };
+    const day = x.start?.[0] ?? x.day?.[0] ?? x.mark?.[0];
+    if (day && when.week > 0 && when.year > t.when.year) return { how: 'came_back', by: [day.id] };
+    return over && s && when.year > t.when.year && s.games > 0 ? { how: 'came_back', by: ids([s]) } : null;
+  }
+  if (!over || !s) return null;
   switch (t.asks) {
-    case 'will_he_be_back': {
-      if (x.back?.length) return { how: 'came_back', by: x.back.map((f) => f.id) };
-      return now && s!.games > 0 ? { how: 'came_back', by: [s!.fact] } : null;
-    }
     case 'can_he_keep_it':
-      if (!now) return null;
-      return started(s, cfg) ? { how: 'kept_it', by: [s!.fact] } : s!.share < cfg.bench && !s!.hurt ? { how: 'lost_it', by: [s!.fact] } : null;
-    case 'will_it_ever_come': return now && started(s, cfg) ? { how: 'it_came', by: [s!.fact] } : null;
+      if (when.year <= t.when.year) return null;
+      return started(s, cfg) ? { how: 'kept_it', by: ids([s]) } : s.share < cfg.bench && !s.hurt ? { how: 'lost_it', by: ids([s]) } : null;
+    case 'will_it_ever_come': return started(s, cfg) ? { how: 'it_came', by: ids([s]) } : null;
     case 'was_it_right': {
-      if (!x.season || since.length < Math.min(cfg.dealSeasons, m.deal?.years ?? cfg.dealSeasons)) return null;
-      return { how: since.filter((n) => started(n, cfg)).length * 2 >= since.length ? 'right' : 'wrong', by: since.map((n) => n.fact) };
+      const since = m.seasons.filter((n) => n.year >= t.when.year);
+      if (since.length < Math.min(cfg.dealSeasons, m.deal?.years ?? cfg.dealSeasons)) return null;
+      return { how: since.filter((n) => started(n, cfg)).length * 2 >= since.length ? 'right' : 'wrong', by: ids(since) };
     }
     case 'is_he_the_same': {
       // The first full season after the injury, which may be the one he came back in.
-      if (!x.season || !s || when.year <= (m.hurt?.when.year ?? t.when.year)) return null;
-      const before = m.hurt?.before ?? null, by = [...(before ? [before.fact] : []), s.fact];
+      if (when.year <= (m.hurt?.when.year ?? t.when.year)) return null;
+      const before = m.hurt?.before ?? null, by = ids([before, s]);
       if (!started(s, cfg)) return s.hurt ? null : { how: 'lost_it', by };
-      return { how: before?.rank != null && (s.rank ?? Infinity) > before.rank + cfg.sameWithin ? 'not_quite' : 'same', by };
+      return { how: before?.per && (s.per ?? 0) < before.per * cfg.sameShare ? 'not_quite' : 'same', by };
     }
     default: return null;
   }
@@ -350,53 +401,47 @@ function turn(s: Story, when: When, kind: Shape, asks: Question): void {
 }
 
 /** Take a story on by what happened to its man. */
-function advance(s: Story, m: Man, x: Seen, added: readonly string[], when: When, cfg: StoryConfig, say: Say, weights: ReadonlyMap<string, number>): void {
+function advance(s: Story, m: Man, x: Seen, added: readonly string[], when: When, over: boolean, cfg: StoryConfig, say: Say, weights: ReadonlyMap<string, number>): void {
   s.beats.push(...added);
-  const t = turnOf(s);
-  const gone = x.retired ?? x.left;
-  if (gone) {
-    const how = x.retired ? 'retired' : ({ released: 'let_go', expired: 'walked', traded: 'traded' } as Record<string, Ending>)[String(gone[0]!.data['how'])] ?? 'left';
-    if (!t.answer && ANSWERS[t.asks].length) t.answer = { when: { ...when }, how: 'never', by: gone.map((f) => f.id) };
-    s.closed = { when: { ...when }, how };
-    return say(s, 'closed', gone.map((f) => f.id));
+  const gone = x.retired ?? x.left, idle = m.seasons.length >= cfg.fade && m.seasons.slice(-cfg.fade).every((n) => n.share === 0 && n.year >= s.opened.year);
+  if (gone || (over && idle)) {
+    const t = turnOf(s), by = (gone ?? []).map((f) => f.id);
+    if (!t.answer && ANSWERS[t.asks].length) t.answer = { when: { ...when }, how: 'never', by };
+    s.closed = { when: { ...when }, how: !gone ? 'faded' : x.retired ? 'retired' : WAYS[String(gone[0]!.data['way'])] ?? 'left' };
+    return say(s, 'closed', by);
   }
-  if (!t.answer) {
-    const a = answerOf(t, m, x, when, cfg);
-    if (a) {
-      t.answer = { when: { ...when }, ...a };
-      say(s, 'answered', a.by);
-      // Back is only half of it: the season after says the rest.
-      if (t.asks === 'will_he_be_back') return turn(s, when, 'comeback', 'is_he_the_same');
-      if (t.asks === 'is_he_the_same') m.hurt = null;
-    }
+  // One season can answer more than one question: he came back, and he was the same.
+  for (let t = turnOf(s), a = t.answer ? null : answerOf(t, m, x, when, over, cfg); a; t = turnOf(s), a = t.answer ? null : answerOf(t, m, x, when, over, cfg)) {
+    t.answer = { when: { ...when }, ...a };
+    say(s, 'answered', a.by);
+    if (t.asks === 'will_he_be_back') turn(s, when, 'comeback', 'is_he_the_same');
   }
-  const hurt = m.hurt && m.hurt.when.year === when.year && m.hurt.when.week === when.week && x.hurt;
-  if (hurt && t.asks !== 'will_he_be_back') {
+  if (turnOf(s).asks === 'is_he_the_same' && turnOf(s).answer) m.hurt = null;
+  const next = (kind: Shape, asks: Question): void => {
+    const t = turnOf(s);
     if (t.asks === 'what_next' && !t.answer) s.turns.pop();
-    else if (!t.answer) t.answer = { when: { ...when }, how: 'overtaken', by: [m.hurt!.fact] };
-    turn(s, when, 'comeback', 'will_he_be_back');
-    return say(s, 'turned', [m.hurt!.fact]);
+    else if (!t.answer) t.answer = { when: { ...when }, how: 'overtaken', by: [...added] };
+    turn(s, when, kind, asks);
+    say(s, 'turned', added);
+  };
+  if (m.hurt && added.includes(m.hurt.fact)) next('comeback', 'will_he_be_back');
+  else if (turnOf(s).answer || turnOf(s).asks === 'what_next') {
+    const shape = shapeOf(m, x, when, over, cfg);
+    // The same turn twice is no turn, unless it is another deal.
+    if (shape && (shape.kind === 'one_that_stayed' || !s.turns.some((u) => u.kind === shape.kind))) next(shape.kind, shape.asks);
+    else if (turnOf(s).answer) turn(s, when, s.kind, 'what_next');
   }
-  if (turnOf(s).answer || turnOf(s).asks === 'what_next') {
-    const next = shapeOf(m, x, when, cfg);
-    if (next && !s.turns.some((u) => u.kind === next.kind && (next.kind !== 'one_that_stayed' && next.kind !== 'comeback'))) {
-      if (!turnOf(s).answer) s.turns.pop();
-      turn(s, when, next.kind, next.asks);
-      say(s, 'turned', added);
-    } else if (turnOf(s).answer) turn(s, when, s.kind, 'what_next');
-  } else if (turnOf(s).asks === 'how_long' && x.kept) say(s, 'beat', added);
-  if (added.length) {
-    const big = added.some((id) => (weights.get(id) ?? 0) >= cfg.news);
-    if (big || !s.said || weekOf(when) - weekOf(s.said) >= cfg.quiet) say(s, 'beat', added);
-  }
+  const big = added.some((id) => (weights.get(id) ?? 0) >= cfg.news);
+  if (added.length && (big || !s.said || weekOf(when) - weekOf(s.said) >= cfg.quiet)) say(s, 'beat', added);
 }
+const WAYS: Readonly<Record<string, Ending>> = { released: 'let_go', expired: 'walked', traded: 'traded' };
 
 /** Open the strongest new stories there is room for. The rest wait: a story opened later still starts at the beginning. */
-function openNew(b: StoryBook, touched: readonly PlayerId[], seen: ReadonlyMap<PlayerId, Seen>, when: When, cfg: StoryConfig, say: Say): void {
+function openNew(b: StoryBook, touched: readonly PlayerId[], seen: ReadonlyMap<PlayerId, Seen>, when: When, over: boolean, cfg: StoryConfig, say: Say): void {
   const room = (): boolean => b.stories.filter((s) => live(b, s, cfg)).length < cfg.maxOpen && b.stories.filter((s) => s.opened.year === when.year).length < cfg.newPerYear;
   const found: { m: Man; kind: Shape; asks: Question; n: number }[] = [];
   for (const id of touched) {
-    const m = b.men[id]!, x = seen.get(id)!;
+    const m = b.men[id]!, x = seen.get(id) ?? {};
     if (x.left || x.retired || b.stories.some((s) => s.player === id && isOpen(s))) continue;
     const old = b.stories.find((s) => s.player === id);
     if (old) {
@@ -408,12 +453,13 @@ function openNew(b: StoryBook, touched: readonly PlayerId[], seen: ReadonlyMap<P
       say(old, 'opened', m.notes);
       continue;
     }
-    const shape = shapeOf(m, x, when, cfg);
+    const shape = shapeOf(m, x, when, over, cfg);
     if (shape) found.push({ m, ...shape, n: strength(m, shape.kind, cfg) });
   }
   found.sort((p, q) => q.n - p.n || (p.m.id < q.m.id ? -1 : 1));
   for (const { m, kind, asks, n } of found) {
     if (n < cfg.bar || !room()) break;
+    if (kind === 'comeback') m.hurt = null;
     const s: Story = { id: `story.${m.id}`, kind, player: m.id, men: [m.id], opened: { ...when }, beats: [...m.notes], asks, closed: null, turns: [], said: null, owed: null };
     turn(s, when, kind, asks);
     b.stories.push(s);
@@ -429,7 +475,7 @@ function live(b: StoryBook, s: Story, cfg: StoryConfig): boolean {
 }
 
 /** Men who have started side by side for years: opened, carried a line a season, and closed when too few are left. */
-function groups(b: StoryBook, seen: ReadonlyMap<PlayerId, Seen>, when: When, cfg: StoryConfig, say: Say): void {
+function groups(b: StoryBook, seen: ReadonlyMap<PlayerId, Seen>, when: When, over: boolean, cfg: StoryConfig, say: Say): void {
   for (const g of cfg.groups) {
     const s = b.stories.find((t) => t.kind === g.kind && isOpen(t));
     if (s) {
@@ -442,12 +488,13 @@ function groups(b: StoryBook, seen: ReadonlyMap<PlayerId, Seen>, when: When, cfg
       else if (facts.length) say(s, 'beat', facts);
       continue;
     }
-    const men = Object.values(b.men).filter((m) => m.pos !== null && g.positions.includes(m.pos) && seen.get(m.id)?.season && run(m, cfg) >= g.seasons).sort((p, q) => (p.id < q.id ? -1 : 1));
+    if (!over) continue;
+    const men = Object.values(b.men).filter((m) => m.pos !== null && g.positions.includes(m.pos) && run(m, cfg) >= g.seasons).sort((p, q) => (p.id < q.id ? -1 : 1));
     if (men.length < g.men || cfg.base[g.kind] < cfg.bar || b.stories.some((t) => t.kind === g.kind && t.opened.year === when.year)) continue;
-    const n: Story = { id: `story.${g.kind}.${when.year}`, kind: g.kind, player: null, men: men.map((m) => m.id), opened: { ...when }, asks: 'how_long_together', closed: null, turns: [], said: null, owed: null, beats: men.flatMap((m) => m.seasons.slice(-g.seasons)).sort((p, q) => p.year - q.year).map((x) => x.fact) };
+    const n: Story = { id: `story.${g.kind}.${when.year}`, kind: g.kind, player: null, men: men.map((m) => m.id), opened: { ...when }, asks: 'how_long_together', closed: null, turns: [], said: null, owed: null, beats: men.flatMap((m) => m.seasons.slice(-g.seasons)).sort((p, q) => p.year - q.year).flatMap((x) => x.fact ?? []) };
     turn(n, when, g.kind, 'how_long_together');
     b.stories.push(n);
-    say(n, 'opened', men.map((m) => last(m.seasons)!.fact));
+    say(n, 'opened', ids(men.map((m) => last(m.seasons))));
   }
 }
 
