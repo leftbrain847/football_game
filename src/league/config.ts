@@ -225,6 +225,7 @@ export interface HistoryConfig {
 import type { AdjustedConfig } from './adjusted/config';
 import type { FreakClassConfig } from '../franchise/outliers';
 import type { MentorConfig } from './mind/mentor';
+import type { MovedSnapsConfig } from './moved_snaps';
 import type { StayConfig } from './mind/stay';
 import type { WriterConfig } from './writer/types';
 
@@ -239,6 +240,8 @@ export interface LeagueSimConfig {
   trades: AiTradeConfig;
   playoffs: PlayoffConfig;
   history: HistoryConfig;
+  /** Who learns a position from simmed snaps (./moved_snaps.ts); absent: the men the person moved. */
+  movedSnaps?: MovedSnapsConfig;
   /** Contracts and the salary cap (franchise/contracts); absent: no cap (free agency signs by worth alone). */
   contracts?: ContractConfig;
   /**
