@@ -8,7 +8,10 @@ import type { DesignBook } from '../designs';
 import { findId, type Dictionary, type SeasonIndex, type SeasonRollup } from '../warehouse';
 import { copyGraph } from '../warehouse';
 import type { AdaptState } from '../adapt/learn';
+<<<<<<< HEAD
 import type { BookEntry } from '../adapt/staff';
+=======
+>>>>>>> origin/main
 import { DEFAULT_SPREAD_CONFIG, type SpreadConfig } from '../spread_config';
 import { playChanges } from './play_changes';
 import type { Vocabulary } from './source';
@@ -64,9 +67,15 @@ export function playSpread(id: string, adapt: Pick<AdaptState, 'staffs' | 'lore'
   const me = adapt?.lore[id];
   if (!adapt || !me?.user) return null;
   const rec = designs.given?.[id], whole = !!rec?.whole;
+<<<<<<< HEAD
   // Giving a play to a team that had copied it leaves `from` on its entry (older saves: a second entry).
   const entry = (is: (e: BookEntry) => boolean) => new Map(Object.values(adapt.staffs).flatMap((s) => { const e = s.book.find((x) => x.program.id === id && is(x)); return e ? [[s.teamId, e] as const] : []; }));
   const copied = entry((e) => e.origin === 'copied' || !!e.from), held = entry((e) => e.origin === 'user');
+=======
+  // Giving a play to a team that had copied it leaves both entries in its book.
+  const entry = (origin: 'user' | 'copied') => new Map(Object.values(adapt.staffs).flatMap((s) => { const e = s.book.find((x) => x.program.id === id && x.origin === origin); return e ? [[s.teamId, e] as const] : []; }));
+  const copied = entry('copied'), held = entry('user');
+>>>>>>> origin/main
   const g = copyGraph(rollups).find((x) => x.program === `p:${id}`);
   const runs = new Map((g ? [g.first, ...g.adopters] : []).map((e, i) => [e.team, { season: e.season, week: e.week, order: i }]));
   const gave: string[] = [], takers: (Taker & { order: number })[] = [], unsure: string[] = [];
