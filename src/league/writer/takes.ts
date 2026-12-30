@@ -5,6 +5,9 @@
  * made. Pure: the same facts and seed give the same takes, a week at a time or ten years at once. It reads facts and
  * returns opinions; nothing in the game reads it.
  */
+import type { StatKey } from '../../franchise/career/stats';
+import { POSITION_AGE_SHIFT } from '../../franchise/config';
+import type { Position } from '../../franchise/positions';
 import { deriveSeed } from '../../franchise/seeds';
 import type { PlayerId, TeamId } from '../../franchise/types';
 import type { Column, Fact, Take, When } from './types';
@@ -20,8 +23,6 @@ export const TAKE_KINDS = [
   'wont_start',
   /** He won a job over the summer: he keeps it this year. */
   'will_keep_job',
-  /** An older starter who has slipped: he doesn't last the year in the job. */
-  'will_lose_job',
   /** An older starter whose season ended hurt won't have the job back in `by`. */
   'wont_be_same',
   /** An older man who was `peak` in the league in `peak_year` (at `st`) won't be in its top `top` again by `by`. */
@@ -40,7 +41,7 @@ export const TAKE_KINDS = [
 export type TakeKind = (typeof TAKE_KINDS)[number];
 
 /** The takes that doubt somebody. */
-export const DOUBTS: ReadonlySet<string> = new Set<TakeKind>(['deal_too_long', 'wont_start', 'will_lose_job', 'wont_be_same', 'best_behind', 'record_flatters', 'will_slip']);
+export const DOUBTS: ReadonlySet<string> = new Set<TakeKind>(['deal_too_long', 'wont_start', 'wont_be_same', 'best_behind', 'record_flatters', 'will_slip']);
 /** The takes about his place in the league, not his job here: they can't be settled once he plays elsewhere. */
 const RANKED: ReadonlySet<string> = new Set<TakeKind>(['best_behind', 'next_step']);
 
@@ -51,6 +52,8 @@ export interface TakeConfig {
   maxOpen: number;
   /** Of those, doubts at most (3): fair is not only finding fault. */
   maxOpenDoubts: number;
+  /** Of those, of one kind at most (1): a man's deal is a story, five men's deals are a list. */
+  maxSame: number;
   /** Weeks between new takes within a season (4). The offseason and the season's end are one moment each. */
   gapWeeks: number;
   /** Years before he has another opinion about the same man (2). */
@@ -76,6 +79,8 @@ export interface TakeConfig {
   /** `next_step`: at most this old (25), his main number up by this share on last year (0.15), and this many years to get there (2). */
   youngAge: number;
   risingBy: number;
+  /** ...and already near: about three quarters of what tenth place takes in a standard season. A stat not listed is never called. */
+  near: Partial<Record<StatKey, number>>;
   risesIn: number;
   /** In season: the share of the schedule played before he judges a record (0.4), and the least still to play (0.3). */
   seenShare: number;
@@ -90,7 +95,7 @@ export interface TakeConfig {
   luckShare: number;
   /** Exponent of the points rule (points scored and allowed to an expected win share; 2.37 is football's usual one). */
   pointsPower: number;
-  /** His character, drawn once for a franchise and kept for good: the age he starts to worry at... */
+  /** His character, drawn once for a franchise and kept for good: the age he starts to worry at (moved by position as the league's own ageing is, `POSITION_AGE_SHIFT`)... */
   worryAges: readonly number[];
   /** ...the seasons he waits before giving up on a man... */
   patience: readonly number[];
@@ -100,13 +105,13 @@ export interface TakeConfig {
 
 export const DEFAULT_TAKE_CONFIG: TakeConfig = {
   worth: {
-    deal_too_long: 0.9, deal_will_pay: 0.5, pick_will_start: 0.55, wont_start: 0.8, will_keep_job: 0.6, will_lose_job: 0.8, wont_be_same: 0.75,
+    deal_too_long: 0.9, deal_will_pay: 0.5, pick_will_start: 0.55, wont_start: 0.8, will_keep_job: 0.6, wont_be_same: 0.75,
     best_behind: 0.8, next_step: 0.75, record_flatters: 0.85, better_than_record: 0.85, will_slip: 0.6, will_climb: 0.6,
   },
-  maxOpen: 5, maxOpenDoubts: 3, gapWeeks: 4, sameManYears: 2, leastWeight: 0.3,
+  maxOpen: 5, maxOpenDoubts: 3, maxSame: 1, gapWeeks: 4, sameManYears: 2, leastWeight: 0.3,
   starterShare: 0.5, hurtShare: 0.5,
   longDeal: 3, earlyRound: 2, earlyYears: 2, provesIn: 2,
-  peakRank: 5, backIn: 2, topRank: 10, youngAge: 25, risingBy: 0.15, risesIn: 2,
+  peakRank: 5, backIn: 2, topRank: 10, youngAge: 25, risingBy: 0.15, near: { py: 2800, ry: 1200, cy: 950, sk: 9, ik: 3, tk: 120 }, risesIn: 2,
   seenShare: 0.4, leftShare: 0.3, goodRecord: 0.6, thinMargin: 1, poorRecord: 0.45, fatMargin: 1,
   luckShare: 0.1, pointsPower: 2.37,
   worryAges: [29, 30, 31], patience: [2, 3], lean: 0.3,
@@ -186,7 +191,7 @@ function manVerdict(t: Take, d: Desk, season: Fact, by: number): Verdict {
   const lastWord = (right: boolean): Verdict => (!last ? null : hurt ? { drop: 'hurt', by: his ?? season } : { right, by: his ?? season });
   switch (kind) {
     // These hang on one year alone.
-    case 'deal_too_long': case 'wont_be_same': case 'will_lose_job': return job ? (last ? { right: false, by: his! } : null) : lastWord(true);
+    case 'deal_too_long': case 'wont_be_same': return job ? (last ? { right: false, by: his! } : null) : lastWord(true);
     case 'will_keep_job': return job ? (last ? { right: true, by: his! } : null) : lastWord(false);
     // These can be answered early.
     case 'wont_start': return job ? { right: false, by: his! } : lastWord(true);
@@ -216,7 +221,8 @@ function teamVerdict(t: Take, season: Fact, by: number): Verdict {
 
 // --- forming an opinion ----------------------------------------------------------------------------------------------
 
-interface Idea { kind: TakeKind; about: PlayerId | null; because: Fact[]; test: Record<string, string | number> }
+/** `size`: how big it is beside the moment's other ideas of its sort, 0 to 1 (a deal: its money against the biggest). */
+interface Idea { size?: number; kind: TakeKind; about: PlayerId | null; because: Fact[]; test: Record<string, string | number> }
 
 /** Every opinion this moment's facts support; `sayOne` picks from them. */
 function ideas(d: Desk): Idea[] {
@@ -227,18 +233,19 @@ function ideas(d: Desk): Idea[] {
     else if (f.kind === 'season') out.push(...luckIdeas(d, f));
     else if (id && f.weight >= d.cfg.leastWeight) out.push(...manIdeas(d, f, id));
   }
-  return out;
+  const most = Math.max(1, ...out.map((i) => Number(i.test['apy'] ?? 0)));
+  return out.map((i) => (i.test['apy'] === undefined ? i : { ...i, size: Number(i.test['apy']) / most }));
 }
 
 function manIdeas(d: Desk, f: Fact, id: PlayerId): Idea[] {
-  const { cfg, temper } = d, y = f.when.year, age = num(f, 'age') ?? 0, old = age >= temper.worryAge;
+  const { cfg, temper } = d, y = f.when.year, age = num(f, 'age') ?? 0, worry = temper.worryAge + (POSITION_AGE_SHIFT[f.data['pos'] as Position] ?? 0), old = age >= worry;
   const idea = (kind: TakeKind, because: Fact[], test: Idea['test']): Idea[] => [{ kind, about: id, because, test: { ...test, age } }];
   switch (f.kind) {
     case 'kept': case 'signed': {
       const years = num(f, 'years') ?? 0, apy = num(f, 'apy') ?? 0, by = y + years - 1;
       if (years < cfg.longDeal || f.data['starts'] !== true) return [];
       if (old) return idea('deal_too_long', [f], { by, years, apy, age_then: age + years - 1 });
-      return age + years - 1 < temper.worryAge ? idea('deal_will_pay', [f], { by, years, apy }) : [];
+      return age + years - 1 < worry ? idea('deal_will_pay', [f], { by, years, apy }) : [];
     }
     case 'drafted': {
       const round = num(f, 'round') ?? 99;
@@ -249,7 +256,6 @@ function manIdeas(d: Desk, f: Fact, id: PlayerId): Idea[] {
       const waited = num(f, 'seasons') ?? 0;
       return f.data['summer'] === true && waited > 0 && !old ? idea('will_keep_job', [f], { by: y, waited, slot: String(f.data['slot'] ?? '') }) : [];
     }
-    case 'growth': return f.data['up'] === false && old ? idea('will_lose_job', [f], { by: y, seasons: num(f, 'seasons') ?? 0 }) : [];
     case 'injury': {
       const before = seasonsOf(d, id).find((g) => g.when.year === y - 1);
       return f.data['seasonEnding'] === true && old && before && hadJob(d, before) ? idea('wont_be_same', [before, f], { by: y + 1 }) : [];
@@ -275,7 +281,7 @@ function seasonIdeas(d: Desk, f: Fact, id: PlayerId, idea: (k: TakeKind, because
     const peak = best && num(best, 'rank')!;
     return best && peak! <= cfg.peakRank ? idea('best_behind', [best, f], { by: y + cfg.backIn, top: cfg.topRank, peak: peak!, peak_year: best.when.year, st, n }) : [];
   }
-  if (rank === undefined && (num(f, 'age') ?? 99) <= cfg.youngAge && prev !== undefined && prev > 0 && n >= prev * (1 + cfg.risingBy)) {
+  if (rank === undefined && (num(f, 'age') ?? 99) <= cfg.youngAge && prev !== undefined && prev > 0 && n >= (cfg.near[st as StatKey] ?? Infinity) && n >= prev * (1 + cfg.risingBy)) {
     return idea('next_step', [f], { by: y + cfg.risesIn, top: cfg.topRank, st, n, prev });
   }
   return [];
@@ -301,7 +307,8 @@ function luckIdeas(d: Desk, f: Fact): Idea[] {
   if (!pf && !pa) return [];
   const luck = winShare(w, l, t) - pf ** cfg.pointsPower / (pf ** cfg.pointsPower + pa ** cfg.pointsPower);
   const test = { by: f.when.year + 1, w, l, t, points: pf - pa };
-  if (Math.abs(luck) < cfg.luckShare) return [];
+  // A good team that should have been better still, or a bad one worse, is no story.
+  if (Math.abs(luck) < cfg.luckShare || (luck > 0) !== (w > l)) return [];
   return [{ kind: luck > 0 ? 'will_slip' : 'will_climb', about: null, because: [f], test }];
 }
 
@@ -314,13 +321,13 @@ function sayOne(d: Desk): Take | null {
   const doubtsFull = open.filter((t) => DOUBTS.has(t.kind)).length >= cfg.maxOpenDoubts;
   const allowed = (i: Idea): boolean => {
     const doubt = DOUBTS.has(i.kind);
-    if (cfg.worth[i.kind] <= 0 || (doubt && doubtsFull)) return false;
+    if (cfg.worth[i.kind] <= 0 || (doubt && doubtsFull) || open.filter((t) => t.kind === i.kind).length >= cfg.maxSame) return false;
     const before = takes.filter((t) => t.about === i.about);
     if (i.about === null) return !before.some((t) => !t.settled);
     // One opinion a man at a time, not too often, and nobody who has proved a doubt wrong is doubted again.
     return !before.some((t) => !t.settled || when.year - t.made.year < cfg.sameManYears || (doubt && t.settled.right === false && DOUBTS.has(t.kind)));
   };
-  const score = (i: Idea): number => cfg.worth[i.kind] * temper.interest[i.kind] * (0.5 + 0.5 * Math.max(...i.because.map((f) => f.weight)));
+  const score = (i: Idea): number => cfg.worth[i.kind] * temper.interest[i.kind] * (0.5 + 0.5 * Math.max(...i.because.map((f) => f.weight))) * (0.5 + 0.5 * (i.size ?? 1));
   const best = ideas(d).filter(allowed).map((i) => ({ i, s: score(i), id: `take:${i.kind}:${i.about ?? 'team'}:${when.year}.${when.week}` }))
     .sort((a, b) => b.s - a.s || (a.id < b.id ? -1 : 1))[0];
   if (!best) return null;

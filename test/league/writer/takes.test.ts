@@ -4,7 +4,7 @@ import type { Column, Fact, Take, When } from '../../../src/league/writer/types'
 
 /** Hand-made facts in the shapes of docs/decisions/writer_facts.md. */
 const ME = 'me', MAN = 'p000001', END = 104, SEED = 5;
-const CFG: TakeConfig = { ...DEFAULT_TAKE_CONFIG, worryAges: [30], patience: [2], lean: 0 };
+const CFG: TakeConfig = { ...DEFAULT_TAKE_CONFIG, maxSame: 9, worryAges: [30], patience: [2], lean: 0 };
 const at = (year: number, week: number): When => ({ year, week });
 let n = 0;
 const fact = (when: When, kind: string, data: Fact['data'], player: string | null = null, weight = 0.6): Fact => ({ id: `f${++n}`, when, kind, team: ME, players: player ? [player] : [], data, weight });
@@ -52,7 +52,7 @@ describe('a take is made from facts and settled by later ones', () => {
   });
 
   it('never doubts again a man who proved him wrong', () => {
-    const facts = [kept(2027, 31, 3), season(2027), year(2027, 17), season(2028), year(2028, 17), season(2029), year(2029, 17), kept(2030, 34, 3), fact(at(2031, 0), 'growth', { up: false, age: 35 }, MAN)];
+    const facts = [kept(2027, 31, 3), season(2027), year(2027, 17), season(2028), year(2028, 17), season(2029), year(2029, 17), kept(2030, 34, 3)];
     expect(run(facts).takes.filter((t) => DOUBTS.has(t.kind))).toHaveLength(1);
     // The same deal for a man who has proved nothing yet is doubted.
     expect(run([season(2029), kept(2030, 34, 3)]).takes).toHaveLength(1);
@@ -62,7 +62,7 @@ describe('a take is made from facts and settled by later ones', () => {
     const peak = year(2027, 17, { rank: 2, age: 30 }), down = [season(2027), peak, season(2028), year(2028, 17, { age: 31, n: 500 })];
     expect(only(down)).toMatchObject({ kind: 'best_behind', test: { peak: 2, peak_year: 2027, top: 10, by: 2030, st: 'ry' }, settled: null });
     expect(only([...down, season(2029), year(2029, 17, { age: 32, rank: 9 })]).settled).toMatchObject({ right: false });
-    const up = [season(2027), year(2027, 17, { age: 23, n: 900, prev: 700 })];
+    const up = [season(2027), year(2027, 17, { age: 23, n: 1300, prev: 700 })];
     expect(only([...up, season(2028), year(2028, 17, { age: 24, rank: 6 })])).toMatchObject({ kind: 'next_step', settled: { right: true } });
     expect(only([...up, season(2028), year(2028, 17, { age: 24 }), season(2029), year(2029, 17, { age: 25 })]).settled).toMatchObject({ right: false });
   });
@@ -103,6 +103,18 @@ describe('how he goes about it', () => {
     expect(takes.length).toBeLessThanOrEqual(CFG.maxOpen);
     expect(takes.filter((t) => DOUBTS.has(t.kind)).length).toBeLessThanOrEqual(CFG.maxOpenDoubts);
     for (let i = 1; i < takes.length; i++) expect(takes[i]!.made.week - takes[i - 1]!.made.week).toBeGreaterThanOrEqual(CFG.gapWeeks);
+  });
+
+  it('keeps to one of a kind at a time, the biggest deal first', () => {
+    const deal = (id: string, apy: number): Fact => fact(at(2027, 0), 'kept', { years: 4, age: 32, apy, starts: true }, id);
+    const later = fact(at(2027, 9), 'signed', { years: 4, age: 33, apy: 50000, starts: true }, 'p4');
+    const { takes } = takesThrough(noTakes(), [deal('p1', 4000), deal('p2', 20000), deal('p3', 9000), later], at(2028, 0), ME, SEED, { ...CFG, maxSame: 1 });
+    expect(takes.map((t) => t.about)).toEqual(['p2']);
+  });
+
+  it('worries later about a quarterback or a kicker than about a back', () => {
+    const at31 = (pos: string): string[] => run([fact(at(2027, 0), 'kept', { years: 3, age: 31, apy: 9000, starts: true, pos }, MAN)]).takes.map((t) => t.kind);
+    expect([at31('RB'), at31('QB'), at31('K')]).toEqual([['deal_too_long'], ['deal_will_pay'], ['deal_will_pay']]);
   });
 
   it('comes out the same a week at a time, years at once, in any order, and leaves its input alone', () => {
