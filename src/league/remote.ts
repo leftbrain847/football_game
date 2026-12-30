@@ -19,6 +19,7 @@ import { playJob, type GameContext, type GameJob, type LeagueSeason } from './se
 import { afterSeason, practiceAhead, type LeagueWorld } from './world';
 import type { TeamId } from '../franchise/types';
 import type { DraftPick } from '../franchise/draft';
+import type { SummerCalls } from './cap';
 
 export type SimRequest =
   /** What this year's games share; `key` names it, and every game says which context it was cut for. */
@@ -34,9 +35,9 @@ export type SimRequest =
   /** One game of the teams' practice under a rule or physics change (./trait_practice.ts), on the context. */
   | { type: 'teamPractice'; id: number; key: number; job: PracticeJob }
   /** The offseason after the last game: the next world. */
-  | { type: 'offseason'; id: number; start: LeagueWorld; season: LeagueSeason; ruled: LeagueSimConfig; cfg: LeagueSimConfig; practice?: [string, number][]; draft?: DraftPick[] }
+  | { type: 'offseason'; id: number; start: LeagueWorld; season: LeagueSeason; ruled: LeagueSimConfig; cfg: LeagueSimConfig; practice?: [string, number][]; draft?: DraftPick[]; summer?: SummerCalls }
   /** Practice scores for some staffs' offseason, ahead of it (`practiceAhead`): each worker a share of the teams. */
-  | { type: 'practice'; id: number; start: LeagueWorld; season: LeagueSeason; ruled: LeagueSimConfig; cfg: LeagueSimConfig; teams: TeamId[]; draft?: DraftPick[] }
+  | { type: 'practice'; id: number; start: LeagueWorld; season: LeagueSeason; ruled: LeagueSimConfig; cfg: LeagueSimConfig; teams: TeamId[]; draft?: DraftPick[]; summer?: SummerCalls }
   /** What the store keeps of a finished season (store/digest.ts), from its games' logs and player rows. */
   | { type: 'digest'; id: number; parts: YearLogPart[]; state: LeagueDigestState; season: number; rules: DeepPartial<GameConfig>; info: Record<string, PlayerInfo>; starred?: Flag[]; people?: GradePeople };
 
@@ -76,8 +77,8 @@ export function handleSim(st: SimWorkerState, m: SimRequest): { state: SimWorker
       return { state: st, reply: { id: m.id, type: 'game', result: playJob(st.context, m.job) } };
     }
     if (m.type === 'digest') return { state: st, reply: { id: m.id, type: 'digest', digest: digestOfParts(m) } };
-    if (m.type === 'practice') return { state: st, reply: { id: m.id, type: 'practice', entries: practiceAhead(m.start, m.season, m.ruled, m.teams, m.cfg, undefined, undefined, m.draft) } };
-    return { state: st, reply: { id: m.id, type: 'offseason', world: afterSeason(m.start, m.season, m.ruled, m.cfg, undefined, undefined, { ...(m.practice ? { practice: m.practice } : {}), ...(m.draft ? { draft: m.draft } : {}) }) } };
+    if (m.type === 'practice') return { state: st, reply: { id: m.id, type: 'practice', entries: practiceAhead(m.start, m.season, m.ruled, m.teams, m.cfg, undefined, undefined, m.draft, m.summer) } };
+    return { state: st, reply: { id: m.id, type: 'offseason', world: afterSeason(m.start, m.season, m.ruled, m.cfg, undefined, undefined, { ...(m.practice ? { practice: m.practice } : {}), ...(m.draft ? { draft: m.draft } : {}), ...(m.summer ? { summer: m.summer } : {}) }) } };
   } catch (e) {
     return { state: st, reply: { id: m.id, type: 'error', message: (e as Error).message } };
   }

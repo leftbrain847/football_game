@@ -13,6 +13,7 @@ import { withFedPicks } from '../offseason';
 import { resumeYear } from '../runner';
 import { checkpointIn, SEASON_DRAFT_KEY, yearWorld } from '../store/rewind';
 import { draftOpening } from '../world';
+import { summerOf } from './summer';
 
 /** The draft room's picks for the offseason after season `year`; `done` once the room's last pick is in. */
 export interface SeasonDraft { year: number; picks: DraftPick[]; done: boolean }
@@ -46,7 +47,7 @@ export function draftRoomOf(state: FranchiseState, cfg: LeagueSimConfig = DEFAUL
   const cp = checkpointIn(state), year = seasonOver(state);
   if (!cp || year === null) throw new Error('the season isn’t over yet');
   const j = resumeYear(yearWorld(state), cfg, cp.season);
-  const open = { ...draftOpening(j.start, j.season, j.ruled, j.cfg), userTeamId: state.userTeamId };
+  const open = { ...draftOpening(j.start, j.season, j.ruled, j.cfg, undefined, undefined, summerOf(state, year) ?? undefined), userTeamId: state.userTeamId };
   const made = seasonDraftOf(state, year);
   return made?.picks.length ? withFedPicks(open, made.picks) : open;
 }

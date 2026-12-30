@@ -41,6 +41,8 @@ export interface RosterHomeOptions {
   views?: ViewStore;
   /** Extra buttons for the players bar (charts). */
   tools?: (ctx: ExplorerContext) => HTMLElement[];
+  /** Buttons about your own team, beside whose players are shown (that row wraps, so none is cut off). */
+  teamTools?: () => HTMLElement[];
   /** A current player's career page, coming back with `back`. */
   openPlayer?: (id: string, back: () => void) => void;
   /** The plays store (tests: a memory one). */
@@ -212,6 +214,7 @@ export function openRosterHome(o: RosterHomeOptions): void {
         ui.memo = { ...ui.memo, stats: undefined };
         panel!.apply({ ...panel!.view(), ...statsStart(pickedPositions(panel!.view()), v) });
       }) : null,
+      ...(o.teamTools?.() ?? []),
     ].filter((x): x is HTMLElement => !!x));
   }
 
