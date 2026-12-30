@@ -43,6 +43,7 @@ One file per topic. Read the file for the area you're changing before you change
 - [The writer's stories over years](the_writers_stories.md): J, 2026-12-29: one thread a man for as long as he's here; it opens only when the facts make a story, asks a question and answers it from the seasons that follow
 - [Milestone captions](milestone_captions.md): in a franchise game (Exhibition or a season game;
 - [Scouting and the draft](scouting_and_the_draft.md): `src/franchise/scouting/` and `src/franchise/draft/` are pure;
+- [Who he is](who_he_is.md): J, 2026-12-29: what you know of a man's five scores, surer every season and faster on your team, in words; the one list of what they change, sizes from the code.
 - [A league that runs itself](a_league_that_runs_itself.md): `src/league/` is pure.
 - [The adaptive league](the_adaptive_league.md): `src/league/adapt/` (pure), on with `newWorld(franchise, { adaptive: true })`;
 - [Injuries and rotation](injuries_and_rotation.md): `src/league/injury.ts` (pure).
