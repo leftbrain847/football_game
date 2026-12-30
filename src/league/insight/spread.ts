@@ -10,6 +10,8 @@ import { copyGraph } from '../warehouse';
 import type { AdaptState } from '../adapt/learn';
 import { DEFAULT_SPREAD_CONFIG, type SpreadConfig } from '../spread_config';
 import { playChanges } from './play_changes';
+import type { Vocabulary } from './source';
+import { WHAT_CHANGED_CONFIG, type ChangeLine } from './what_changed';
 
 /** A team that took the play for its own book. */
 export interface Taker {
@@ -75,6 +77,18 @@ export function playSpread(id: string, adapt: Pick<AdaptState, 'staffs' | 'lore'
   }
   takers.sort((a, b) => (a.firstRun?.season ?? a.season) - (b.firstRun?.season ?? b.season) || (a.order === b.order ? 0 : a.order - b.order) || (a.team < b.team ? -1 : 1));
   return { id, gave: [...gave].sort(), takers: takers.map(({ order: _o, ...t }) => t), unsure, grown: grownFrom(id, adapt.lore) };
+}
+
+/** The What changed line for a span: the play you drew that the most other teams ran for the first time in it (null: none did). */
+export function spreadLine(adapt: Pick<AdaptState, 'staffs' | 'lore'> | null, designs: Pick<DesignBook, 'given'>, rollups: readonly SeasonRollup[], span: { from: number; to: number }, vocab: Pick<Vocabulary, 'team'>): ChangeLine | null {
+  let best: { id: string; teams: string[] } | null = null;
+  for (const id of Object.keys(adapt?.lore ?? {}).filter((k) => adapt!.lore[k]!.user && rollups.some((r) => r.season >= span.from && r.season <= span.to && r.programTeams[`p:${k}`])).sort()) {
+    const teams = playSpread(id, adapt, designs, rollups)!.takers.filter((t) => t.firstRun && t.firstRun.season >= span.from && t.firstRun.season <= span.to).map((t) => t.team);
+    if (teams.length > (best?.teams.length ?? 0)) best = { id, teams };
+  }
+  if (!best) return null;
+  const n = best.teams.length - 1, who = `${vocab.team(best.teams[0]!).name}${n ? ` and ${n} other team${n === 1 ? '' : 's'}` : ''}`;
+  return { id: `play:${best.id}`, score: WHAT_CHANGED_CONFIG.yourPlay, target: { k: 'play', id: best.id }, text: `${who} took your play ${adapt!.lore[best.id]!.program.name} and ran it for the first time.` };
 }
 
 function grownFrom(id: string, lore: AdaptState['lore']): Grown[] {

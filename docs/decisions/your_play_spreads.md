@@ -9,6 +9,8 @@ Teams already copy a play you drew once they have seen it work, and draw up thei
 - **How it does.** Points added a play for the teams you gave it to and for everyone else, by season.
 - **Who found the answer.** The defense, and the call, that held it furthest below what it makes against the rest. It is called an answer only when the gap is 3 standard errors or more; until then it is "best so far". The best of thirty defenses always looks good, so a plain ranking would name a lucky one.
 
+It is told at the top of the play's page ("Where it went"), and the What changed card after a sim leads with it when another team first ran your play in those seasons.
+
 ## Rules
 
 - It reports. No staff and no game reads any of it.

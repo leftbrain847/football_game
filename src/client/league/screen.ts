@@ -172,7 +172,12 @@ export function openLeague(o: LeagueScreenOptions): void {
     return insight.src;
   }
   /** A What changed line: its evidence page in Story (the front page under it, so Back lands on Story). */
-  const openChange = (t: ChangeTarget | Route): void => { insightAt = stackGo(stackOf<Route>({ k: 'story' }), t, null); tab = 'story'; home(); };
+  const openChange = (t: ChangeTarget | Route): void => {
+    // A play you drew: its own page, which tells where it went.
+    const go = DEFAULT_SPREAD_CONFIG.enabled && t.k === 'play' ? openPlay(t.id, toHome('story')) : null;
+    if (go) { go(); return; }
+    insightAt = stackGo(stackOf<Route>({ k: 'story' }), t, null); tab = 'story'; home();
+  };
 
   /** Story or Trends: the insight section at that page, its other pages under it. */
   function insightTab(src: AlmanacSource, page: 'story' | 'trends'): HTMLElement {
