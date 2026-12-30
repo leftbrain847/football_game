@@ -153,8 +153,9 @@ describe('two summers with it on', () => {
   const man = bench.sort((a, b) => facts(b, me, market).pct - facts(a, me, market).pct)[0]!;
 
   it('off, a promise on file changes nothing in the summer', () => {
-    const plain = summer(w0, { ...DEFAULT_LEAGUE_SIM_CONFIG, stay: ON.stay }), said = summer(w0, { ...DEFAULT_LEAGUE_SIM_CONFIG, stay: ON.stay, word: { ...W, enabled: false } });
-    expect(JSON.stringify(said.world)).toBe(JSON.stringify(plain.world));
+    const off = { ...ON, word: { ...W, enabled: false } }, plain = summer(w0, off), said = summer({ ...w0, franchise: withVows(w0.franchise, [vow({ player: man.id, team: me, season: w0.franchise.clock.year + 1, state: 'given' })]) }, off);
+    expect(said.world.franchise.extra?.['word']).toEqual({ vows: [vow({ player: man.id, team: me, season: w0.franchise.clock.year + 1, state: 'given' })] });
+    expect(JSON.stringify({ ...said.world, franchise: withVows(said.world.franchise, []) })).toBe(JSON.stringify(plain.world));
     expect('word' in plain.season).toBe(false);
     expect(plain.world.franchise.extra?.['word']).toBeUndefined();
   });
@@ -194,7 +195,9 @@ describe('two summers with it on', () => {
     const w1 = { ...w0, franchise: promise(w0.franchise, me, man.id, 'safe') };
     expect(JSON.stringify(summer(w1, ON).world)).toBe(JSON.stringify(summer(w1, ON).world));
     expect(configOfSnapshot(snapshotOf(w0, ON)).word).toEqual(ON.word);
-    expect('word' in snapshotOf(w0, { ...DEFAULT_LEAGUE_SIM_CONFIG }).config).toBe(false);
+// One from before promises was played without them, whatever ships today.
+    const snap = snapshotOf(w0, ON), { word: _w, ...before } = snap.config;
+    expect(configOfSnapshot({ ...snap, config: before }).word?.enabled ?? false).toBe(false);
   });
 });
 
