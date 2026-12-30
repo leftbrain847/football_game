@@ -42,8 +42,8 @@ export interface ColumnConfig {
   story: { turn: number; beat: number };
   /** In season, a second subject runs only when it weighs this share of the first: two lines about one thing beat three about three. */
   near: number;
-  /** The weight of an opinion the week it is made, and the week it is settled: owning up comes near the top. */
-  take: { made: number; settled: number };
+  /** The weight of an opinion the week it is made, and the week it is settled: owning up comes near the top. `summer`: a new one comes no later than this in the summer's column. */
+  take: { made: number; settled: number; summer: number };
   /** What a fact's kind takes off or leaves of its weight: housekeeping never leads a week in which something happened. */
   worth: Readonly<Record<string, number>>;
   /** What a playoff game weighs: the season hangs on it, so it comes before what any man did in it. */
@@ -71,7 +71,7 @@ export interface ColumnConfig {
   told: number;
 }
 
-export const DEFAULT_COLUMN_CONFIG: ColumnConfig = { items: 3, words: 75, headline: 9, gap: 12, floor: 0.36, single: 0.6, followed: 2, score: 0.25, story: { turn: 0.45, beat: 0.25 }, near: 0.8, take: { made: 0.45, settled: 0.75 }, worth: { lost_job: 0.6, contract_year: 0.6, moved: 0.8, won_job: 0.85, stand_in: 0.8 },
+export const DEFAULT_COLUMN_CONFIG: ColumnConfig = { items: 3, words: 75, headline: 9, gap: 12, floor: 0.36, single: 0.6, followed: 2, score: 0.25, story: { turn: 0.45, beat: 0.25 }, near: 0.8, take: { made: 0.45, settled: 0.75, summer: 3 }, worth: { lost_job: 0.6, contract_year: 0.6, moved: 0.8, won_job: 0.85, stand_in: 0.8 },
   playoff: 0.95, final: 1.5, title: 1.6, season: 1.3, led: 0.3, quarterback: 0.98, usual: { days: 2, rank: 3, keeps: 0.5 }, summer: { items: 4, words: 110, kept: 2 }, farewell: 3, firstRound: 1.5,
   again: 0.1, told: 40 };
 
@@ -181,7 +181,11 @@ function subjectsOf(w: Week, press: Press, cfg: ColumnConfig): Subject[] {
   const out = [...by.values()].sort((a, b) => b.weight - a.weight || ((a.who ?? '') < (b.who ?? '') ? -1 : 1));
   // What he put in print is answered in print: an opinion just settled comes right behind the lead, however full the week.
   const [lead, ...rest] = out, owed = rest.filter((s) => s.take?.settled);
-  return lead && owed.length ? [lead, ...owed, ...rest.filter((s) => !owed.includes(s))] : out;
+  const order = lead && owed.length ? [lead, ...owed, ...rest.filter((s) => !owed.includes(s))] : out;
+  // The summer is when he looks years ahead: a new opinion has a place among its moves, though no news stands behind it.
+  const i = order.findIndex((s) => s.take && !s.take.settled);
+  if (w.when.week === 0 && i >= cfg.take.summer) order.splice(cfg.take.summer - 1, 0, ...order.splice(i, 1));
+  return order;
 }
 
 /** The week's column, or null when there is nothing to print: a week of the offseason or the playoffs the team had no part in. */
@@ -375,7 +379,9 @@ export function writeColumn(w: Week, press: Press, cfg: ColumnConfig = DEFAULT_C
 
   const lines: { headline: Item | null; item: Item }[] = [];
   let size = 0, ended = false;
-  const most = w.when.week === 0 ? cfg.summer : cfg;
+  // Two or more opinions answered at once (a season's end) get the longer column: an answer left out is one he never gives.
+  const owed = (w.takes ?? []).filter((t) => t.settled && same(t.settled.when, w.when) && press.said[t.id]).length;
+  const most = w.when.week === 0 ? cfg.summer : owed > 1 ? { ...cfg, words: cfg.summer.words } : cfg;
   // The summer and the look back at a year have many people in them; a week has one subject.
   let top_ = 0, kept = 0;
   const busy = w.when.week > 0 && !w.facts.some((f) => f.kind === 'season' || f.kind === 'playoffs');

@@ -181,6 +181,31 @@ describe('how he goes about it', () => {
   });
 });
 
+describe('until it runs', () => {
+  const d = { how: 'drafted', round: 6 }, END2 = at(2028, END);
+  const waiting = [fact(at(2027, 0), 'drafted', { round: 6 }, MAN), season(2027), year(2027, 1, { ...d, seasons: 0 }), season(2028), year(2028, 3, { ...d, seasons: 1 })];
+  const summer = (...players: string[]): Fact => ({ ...fact(at(2029, 0), 'roster', {}, null, 0), players });
+  /** The season's end had no room for it. */
+  const unsaid = (): TakeState => onlyPrinted(run(waiting, END2), []);
+
+  it('says in the summer what the season\'s last column had no room for, if the man is still here', () => {
+    expect(run(waiting, END2).takes.map((t) => t.kind)).toEqual(['wont_start']);
+    expect(run([...waiting, summer(MAN)], at(2029, 0), unsaid()).takes).toMatchObject([{ kind: 'wont_start', made: at(2029, 0), about: MAN, test: { by: 2030, waited: 2 } }]);
+    expect(run([...waiting, summer('p9')], at(2029, 0), unsaid()).takes).toEqual([]);
+    // He won the job that summer: there is nothing left to doubt.
+    const won = fact(at(2029, 0), 'won_job', { summer: true, ...d, seasons: 2, age: 25, slot: 'RT' }, MAN);
+    expect(run([...waiting, summer(MAN), won], at(2029, 0), unsaid()).takes.map((t) => t.kind)).toEqual(['will_keep_job']);
+  });
+
+  it('says in the first weeks what the summer had no room for, until the weeks have answered it', () => {
+    const pick = fact(at(2029, 0), 'drafted', { round: 1, pick: 9, starts: false }, MAN), game = fact(at(2029, 1), 'game', { us: 20, them: 10, w: 1, l: 0, t: 0 });
+    const quiet = onlyPrinted(run([pick], at(2029, 0)), []);
+    expect(run([pick, game], at(2029, 1), quiet).takes).toMatchObject([{ kind: 'pick_will_start', made: at(2029, 1) }]);
+    expect(run([pick, game, fact(at(2029, 1), 'first_start', {}, MAN)], at(2029, 1), quiet).takes).toEqual([]);
+    expect(run([pick, { ...game, when: at(2029, 5) }], at(2029, 5), quiet).takes).toEqual([]);
+  });
+});
+
 describe('owning up', () => {
   const facts = [kept(2027, 31, 3), season(2027), year(2027, 17), season(2028), year(2028, 16), season(2029), year(2029, 12)];
   const state = run(facts), take = state.takes.find((t) => t.about === MAN)!;
