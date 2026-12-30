@@ -39,6 +39,8 @@ import { catchMet } from '../../game/next/ct_place';
 import { LEAN_WARM, warmKeyOf, type LeanWarmConfig, type WarmBody } from '../../game/warm';
 import { NO_ENERGY, type KeepClear } from '../../game/next/energy_bar';
 import { EnergyBars } from './next/energy_draw';
+import { MoveEnergyRing } from './next/move_energy_draw';
+import type { MoveEnergyShown } from '../../game/next/move_energy';
 import type { FieldFx } from './next/field_fx';
 
 export interface MarksConfig {
@@ -156,6 +158,8 @@ export interface Overlay {
   pump?: { playerId: string; share: number } | null;
   /** Reading the play (next gameplay, ./next/rd_draw.ts): omitted or null = none. */
   reads?: ReadsShown | null;
+  /** Your runner's energy for moves (./next/move_energy_draw.ts): omitted or null = none. */
+  moveEnergy?: MoveEnergyShown | null;
 }
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -329,6 +333,7 @@ export class FieldPlay {
   private readonly holeMeshes: any[] = [];
   /** Made the first time a read shows. */
   private reads: ReadMarks | null = null;
+  private moveRing: MoveEnergyRing | null = null;
   private readonly tintRings = new Map<string, any>();
   private readonly aim: any;
   private readonly aimEdge: any;
@@ -1433,6 +1438,11 @@ export class FieldPlay {
     if (carrier) {
       this.carrierRing.position.set(carrier.fig.root.position.x, this.m.lift * 3, carrier.fig.root.position.z);
       this.carrierRing.scale.setScalar(ringSize(carrier.fig) * 1.25 * Math.min(this.grow(carrier.fig.root.position, o), 1.6));
+    }
+    if (o.moveEnergy) this.moveRing ??= new MoveEnergyRing(this.group, this.m.lift);
+    if (this.moveRing) {
+      const man = o.moveEnergy ? this.figures.get(o.moveEnergy.carrierId) : null, p = man?.fig.root.position;
+      this.moveRing.draw(o.moveEnergy ?? null, man && p ? { x: p.x, z: p.z, size: ringSize(man.fig) * Math.min(this.grow(p, o), 1.6) } : null, alongOf((v) => this.w(v), { x: 0, y: -1 }));
     }
     this.drawMarks(o);
     const cue = o.cue ? this.figures.get(o.cue.defenderId) : null;

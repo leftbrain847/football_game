@@ -316,6 +316,7 @@ import { surfaceOf } from '../../game/next/fx_field';
 import { loadNext, nextPanel, saveNext } from './next/panel';
 import { BC_GAUGE, BC_NO_DOWNS, BC_WORDS, chainWord, freezeCallout, stumbleCallout } from '../../game/next/bc';
 import { drawBalance } from './next/bc_draw';
+import { moveEnergy } from '../../game/next/move_energy';
 import { STAR_TAG, edgeTag, starCallout, starTags } from '../../game/next/st';
 import { drawStarTags } from './next/st_draw';
 import { bzTestSetup, heldSetup, keepStored } from '../../game/next/bz_setup';
@@ -4547,6 +4548,7 @@ export function runGame(
       move: moveShown(curr, prevV.timeMs + (currV.timeMs - prevV.timeMs) * alpha),
       cue: cueNow(),
       pump: pumpShown(curr, prevV.timeMs + (currV.timeMs - prevV.timeMs) * alpha),
+      moveEnergy: yours() && !watching && !tut ? moveEnergy(curr, cfg()) : null,
       reads: reads === NO_READS ? null : readsShown(reads, curr.yac?.carrierId ?? null, guideOpacity(axisOfPlay(curr.call.type), difficulty[axisOfPlay(curr.call.type)]), cueNow()?.defenderId ?? null),
       marks: marksNow(),
     });
