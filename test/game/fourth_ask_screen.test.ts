@@ -19,17 +19,17 @@ beforeEach(() => {
 });
 
 /** The screen opened on your fourth down, your staff about to `call`. */
-async function atFourth(call: 'go' | 'kick', fourthAsk = true) {
+async function atFourth(call: 'go' | 'kick', fourthAsk = true, seat: 0 | 1 = 0) {
   const g = standardGames().find((x) => x.name === 'standard full length')!, run = startJob(g.ctx, g.job);
   for (let i = 0; i < 400; i++) {
-    const f = run.fourthDown({ team: 0 });
-    if (f?.team === 0 && f.allowed.length > 1 && (f.call === 'go') === (call === 'go')) break;
-    run.step({ team: 0 });
+    const f = run.fourthDown({ team: seat });
+    if (f?.team === seat && f.allowed.length > 1 && (f.call === 'go') === (call === 'go')) break;
+    run.step({ team: seat });
   }
   const log = () => run.view().log!.plays, before = log().length;
-  await start({ clocked: true, run, lineups: run.view().lineups, leagueRules: true, fourthAsk });
+  await start({ clocked: true, run, seat, lineups: seat ? [run.view().lineups[1], run.view().lineups[0]] : run.view().lineups, leagueRules: true, fourthAsk });
   await wait(1500);
-  return { log, before, kind: () => PLAY_KINDS[log()[before]![COL.kind]!] };
+  return { run, log, before, kind: () => PLAY_KINDS[log()[before]![COL.kind]!] };
 }
 
 describe('your fourth down', () => {
@@ -98,6 +98,30 @@ describe('your fourth down', () => {
     expect(asked()).toBeNull();
     expect(h().stage().kind).toBe('call');
     expect(log().length).toBe(before);
+  });
+  it('away, with a timeout first: still asked, and the kick is yours', async () => {
+    kicking(false);
+    const { run, log, before, kind } = await atFourth('go', true, 1);
+    const left = run.view().clock.timeouts[1];
+    key('o');
+    await wait(100);
+    expect(asked()).toContain('go');
+    const call = asked()!.find((c) => c !== 'go')!;
+    tap(call);
+    await wait(100);
+    const spent = run.view().clock.timeouts[1];
+    expect(kind()).toBe(call);
+    expect(log()[before]![COL.offense]).toBe(1);
+    expect(spent).toBe(left > 0 ? left - 1 : 0);
+  });
+  it('Go, then Watch: it is your staff\'s call again', async () => {
+    kicking(false);
+    const { log, before, kind } = await atFourth('kick');
+    tap('go');
+    (hooks as unknown as { watch(): void }).watch();
+    await wait(3000);
+    expect(log().length).toBeGreaterThan(before);
+    expect(kind()).not.toBe('scrimmage');
   });
   it('a digit answers, and no other key picks a play past the question', async () => {
     kicking(true);

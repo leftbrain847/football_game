@@ -70,6 +70,9 @@ import {
   kickoffRunBack,
   returnKick,
   returnSetup,
+  clockPlaySnap,
+  CLOCK_PLAYS,
+  type ClockPlayKind,
   type ReturnSpec,
   kickUnitsOn,
 } from '../../engine/src';
@@ -88,8 +91,8 @@ import { callCounter, callProgram, counterMemo, DEFAULT_CALLER_CONFIG, DEFAULT_F
 import { decisionKey, pickIndex } from './adapt/choose';
 import { DEFAULT_INGAME_CONFIG, SEEN_CALL, emptyFilm, emptyReads, filmMemo, mixNow, playEdges, playWeightsNow, tendencyNow, type FilmMemo, type InGameFilm, type ReadCounts } from './adapt/ingame';
 import { CHECK_DECISION, DEFAULT_LINE_CHECK_CONFIG, callsBehind, checkTo, lookValues, shownLook } from './adapt/line';
-import { clockForces, clockShape, DEFAULT_LATE_CONFIG, lateFactors, lateHurries, lateKick, lateMode, lateNoPunt, latePlaysFirst, lateSnapSeconds, lateView, lateWeights, type LateMode } from './adapt/late';
-import { callFourth, callLateral, fourthAllowed, callTry, tryOptionsOf, DEFAULT_DECISIONS_CONFIG, FOURTH_DECISION, FOURTH_WP_DECISION, kickEpa, LATERAL_DECISION, TRY_DECISION } from './adapt/decisions';
+import { clockForces, clockShape, DEFAULT_LATE_CONFIG, lateFactors, lateHurries, lateKick, kneelsToEnd, lateKneel, lateMode, lateNoPunt, latePlaysFirst, lateSetUpKick, lateSnapSeconds, lateView, lateWeights, type LateMode } from './adapt/late';
+import { callFourth, callLateral, callTry, fourthAllowed, tryOptionsOf, DEFAULT_DECISIONS_CONFIG, FOURTH_DECISION, FOURTH_WP_DECISION, kickEpa, LATERAL_DECISION, TRY_DECISION } from './adapt/decisions';
 import { addWpSample, mergeWpSamples, wpKey, wpOf, type WpBin, type WpModel, type WpSpot } from './adapt/wp';
 import { familyOf } from './adapt/family';
 import { DEFAULT_LANDING_CONFIG, landKey } from './adapt/landing';
@@ -436,6 +439,8 @@ export interface SnapOverride {
    * snap. Set by the game screen as `theirPlay` is. Not its staff's decision, so none of its fourth-down film.
    */
   theirKick?: true;
+  /** On offense: this snap is a kneel or a spike (docs/decisions/kneel_and_spike.md), on any down, in place of a play or a kick. */
+  clockPlay?: ClockPlayKind;
   /** On offense, on the last down: go, punt or kick. Ignored on any other down. */
   fourth?: FourthDownCall;
   /** After its touchdown: `kick` or `two`; with XFL tries (`specialTeams.tries.mode`) the option's index in `tryOptions`. */
@@ -470,6 +475,8 @@ export interface SnapOverride {
   timeout?: boolean;
   /** On its ball, before this snap: the hurry-up (`hurrySnapSeconds`) in place of the tempo rule. `false` (the rule) and the defense's are ignored. */
   hurry?: boolean;
+  /** On its ball, before this snap: the slow snap (`slowSnapSeconds`), as after a person's kneel. A `hurry` wins over it. */
+  slow?: true;
   /**
    * The team's staff runs this step, not a person (a drive watched or simmed from its seat on the game screen): its
    * offense gets what every AI offense gets (the end of a half, ./adapt/late.ts, and the check at the line,
@@ -478,6 +485,9 @@ export interface SnapOverride {
    */
   staff?: true;
 }
+
+/** The slow snap's play clock: the AI tempo's slow end (`clock.ai.milkSeconds`), never more than is on the play clock. */
+export const slowSnapSeconds = (clock: GameClock, cfg: ResolvedConfig): number => Math.max(0, Math.min(cfg.clock.ai.milkSeconds, clock.playClock - 1));
 
 /** The hurry-up's play clock: the AI tempo's fast end (`clock.ai.hurrySeconds`), never more than is on the play clock. */
 export const hurrySnapSeconds = (clock: GameClock, cfg: ResolvedConfig): number => Math.max(0, Math.min(cfg.clock.ai.hurrySeconds, clock.playClock - 1));
@@ -499,7 +509,7 @@ export interface FourthAdvice {
   n: number;
   /** The team with the ball. */
   team: Team;
-  /** What its staff would call, as the step makes it when nobody says otherwise. */
+  /** What its staff would call with the ball and clock as they stand after the gap, the end of a half included: what it does when you watch. */
   call: FourthDownCall;
   /** The calls on the staff's menu: a punt needs room, a field goal a chance. */
   allowed: readonly FourthDownCall[];
@@ -630,6 +640,8 @@ export interface SnapNote {
   yards: number;
   /** Expected points added, house-rule points included (as the tape has it, unrounded). */
   epa: number;
+  /** A kneel or a spike: nobody's play, so on no staff's film. Absent on every other snap. */
+  clockPlay?: ClockPlayKind;
   /** The house rule that ruled on it (its index in `customRules.list`), or -1. */
   houseRule: number;
   /** What the house rules put on the scoreboard for it (`rulePoints`; 0 where the game doesn't count them). */
@@ -1009,6 +1021,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
     call(ov.against, 'against');
     call(ov.tryDefense, 'tryDefense');
     if (ov.fourth !== undefined && !['go', 'punt', 'fieldGoal'].includes(ov.fourth)) throw new Error(`fourth: ${String(ov.fourth)}`);
+    if (ov.clockPlay !== undefined && !(CLOCK_PLAYS as readonly string[]).includes(ov.clockPlay)) throw new Error(`clockPlay: ${String(ov.clockPlay)}`);
     if (ov.try !== undefined) {
       const xfl = cfg.specialTeams.tries.mode === 'xfl';
       const ok = xfl ? typeof ov.try === 'number' && Number.isInteger(ov.try) && ov.try >= 0 && ov.try < tryOptions(cfg).length : ov.try === 'kick' || ov.try === 'two';
@@ -1020,6 +1033,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
     if (ov.layers?.some((l) => !sameJson(l, JSON.parse(JSON.stringify(l)) as unknown))) throw new Error('layers: not plain JSON (a value the play log could not replay)');
     if (ov.timeout !== undefined && typeof ov.timeout !== 'boolean') throw new Error(`timeout: ${String(ov.timeout)}`);
     if (ov.hurry !== undefined && typeof ov.hurry !== 'boolean') throw new Error(`hurry: ${String(ov.hurry)}`);
+    if (ov.slow !== undefined && ov.slow !== true) throw new Error(`slow: ${String(ov.slow)}`);
     if (ov.staff !== undefined && ov.staff !== true) throw new Error(`staff: ${String(ov.staff)}`);
     checkInputs(ov.inputs, ov.play, 'inputs');
     checkInputs(ov.tryInputs, ov.tryPlay, 'tryInputs');
@@ -1087,6 +1101,21 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
     const f = callFourth(o.staffs[offense].staff, sr, kickCfg[offense], ctx, s, DEFAULT_CALLER_CONFIG, DEFAULT_DECISIONS_CONFIG, wctx, oneEp ? { ep, ecfg } : undefined);
     return { call: f.call, staff: f };
   };
+  /**
+   * Whether a kneel or a spike here only uses a down, under the league's house rules (a rule may pay for a run, or turn a
+   * ball on the ground over): the snap played on the engine and ruled on, for a kneel on each down it will take (`times`),
+   * since a rule can name the down. With no house rules it always does.
+   */
+  const clockPlaySafe = (kind: ClockPlayKind, sr: SeriesState, s: number, times = 1): boolean => {
+    if (!cfg.customRules.list.length) return true;
+    const kc = resolved(clockPlaySnap(kind, cfg).layer), back = cfg.clockPlays.depthYds, d = sr.drive;
+    for (let i = 0; i < times; i++) {
+      const at: SeriesState = { ...sr, drive: { ...d, down: d.down + i, distance: d.distance + i * back, yardsToGoal: d.yardsToGoal + i * back } };
+      const t = snap(kc, playSetupOf(at, s), kind);
+      if (applyPlay(at, t.state, kc, t.events).last?.houseRule !== undefined) return false;
+    }
+    return true;
+  };
   const plan = (ov: SnapOverride | undefined) => {
     const used: OverrideField[] = [];
     const n1 = n + 1, s = snapSeed(seed, n1);
@@ -1118,7 +1147,9 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
     // The hurry-up is the offense's, and only `true` changes anything (`false` is the tempo rule).
     const hurry = !!ov && ov.team === off0 && ov.hurry === true;
     if (hurry) used.push('hurry');
-    const gap = beforeSnap(series, c, hurry ? hurrySnapSeconds(c, cfg) : lateGap && !punting ? lateSnapSeconds(series, c, mode0, inSecondHalf(c), cfg) : aiSnapSeconds(series, c, cfg), cfg);
+    const slow = !!ov && ov.team === off0 && ov.slow === true && !hurry;
+    if (slow) used.push('slow');
+    const gap = beforeSnap(series, c, hurry ? hurrySnapSeconds(c, cfg) : slow ? slowSnapSeconds(c, cfg) : lateGap && !punting ? lateSnapSeconds(series, c, mode0, inSecondHalf(c), cfg) : aiSnapSeconds(series, c, cfg), cfg);
     const head = { n: n1, s, gap, timeouts, used };
     if (gap.clock.phase === 'final') return { ...head, kind: 'over' as const };
     const sr = gap.series, ck = gap.clock;
@@ -1153,6 +1184,20 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
       else if (mode === 'lastPlay') mode = 'twoMinute';
     }
     else if (lv && call === 'punt' && lateNoPunt(lv, AO)) { call = 'go'; fourthKey = null; wpf = null; }
+    // The kneel and the spike: a person's own, or an AI offense's by the clock (`LateConfig.clockPlays`). Neither is its staff's
+    // decision, so none of its fourth-down film.
+    let clockPlay: ClockPlayKind | null = null;
+    if (mine?.clockPlay !== undefined) { clockPlay = mine.clockPlay; used.push('clockPlay'); }
+    else if (lv && LATE.clockPlays?.enabled) {
+      if (lateKneel(sr, ck, lv, mode, LATE, cfg) && clockPlaySafe('kneel', sr, s, kneelsToEnd(sr, ck, cfg) ?? 1)) clockPlay = 'kneel';
+      else {
+        const points = lateSetUpKick(lv, ck, sr.drive.down >= cfg.sport.series.downsPerSeries, LATE, kickCfg[offense], kick[offense].kicker);
+        // A rule that would fire on the spike: the kick at once.
+        if (points === 'spike' && clockPlaySafe('spike', sr, s)) clockPlay = 'spike';
+        else if (points && call !== 'fieldGoal') { call = 'fieldGoal'; fourthKey = null; wpf = null; }
+      }
+    }
+    if (clockPlay) { call = 'go'; fourthKey = null; wpf = null; }
     const fourth = { fourthKey, wpf };
     if (call !== 'go') return { ...head, kind: 'kick' as const, offense, call, fourth };
     const raw = playSetupOf(sr, s), sit = sr.drive;
@@ -1318,6 +1363,16 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
       lined = [defenseLayer(dcall), ...(flipLayer ? [flipLayer] : []), ...wxL];
       pc = resolved(...lined, ...own);
     }
+    // A kneel or a spike: the engine's own snap, whatever was called; nothing the calls decided is on it, and none of it is film.
+    let clockL: DeepPartial<LayeredConfig> | null = null;
+    if (clockPlay) {
+      const cp = clockPlaySnap(clockPlay, cfg);
+      playId = cp.playId; clockL = cp.layer; entry = null; clockPicked = false;
+      latKey = null; latLayer = null; flipK = null; flipLayer = null; leanLayer = null; designLayer = null; side = null; designId = null; designO = null;
+      line = null; read.play = null; read.call = null; personnelNow = null;
+      lined = [defenseLayer(dcall), ...wxL, clockL];
+      pc = resolved(...lined, ...own);
+    }
     let p = personnelNow ?? personnelOf(pc, raw, offense, s);
     // Stamina: the men on this snap who are tired, as a layer after the sky and before an override's. Reading the pool
     // changes nothing (a peek sees what the step will); the snap's work comes off at its whistle (`body`).
@@ -1330,7 +1385,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
       p = personnelOf(pc, raw, offense, s);
     }
     // The row's extra layers as JSON text, taken now: a layer object changed while a live step waits can't change the row.
-    const extra = latLayer || flipLayer || leanLayer || designLayer || wxL.length || tired || own.length ? JSON.stringify([...(latLayer ? [latLayer] : []), ...(flipLayer ? [flipLayer] : []), ...(leanLayer ? [leanLayer] : []), ...(designLayer ? [designLayer] : []), ...wxL, ...(tired ? [tired] : []), ...own]) : null;
+    const extra = latLayer || flipLayer || leanLayer || designLayer || wxL.length || clockL || tired || own.length ? JSON.stringify([...(latLayer ? [latLayer] : []), ...(flipLayer ? [flipLayer] : []), ...(leanLayer ? [leanLayer] : []), ...(designLayer ? [designLayer] : []), ...wxL, ...(clockL ? [clockL] : []), ...(tired ? [tired] : []), ...own]) : null;
     // The AI offense's audibles at the line (adaptive staffs only; a side the player calls never audibles): what it sees is the defense's call.
     let audible: Audible | null = null;
     const acfg = cfgSim.audible ?? DEFAULT_AUDIBLE_CONFIG;
@@ -1354,7 +1409,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
       );
     }
     const snapNow: PreparedSnap = { kind: 'scrimmage', n: n1, offense, config: pc, setup: p.setup, playId, defense: dcall, onField: p.onField, inputs: audible ? audibledInputs(simInputs(playId, audible.carrierId ?? carrierIdOf(entry?.program), motionsOf(entry?.program)), audible) : simInputs(playId, carrierIdOf(entry?.program), motionsOf(entry?.program)) };
-    return { ...head, kind: 'snap' as const, offense, fourth, raw, dcall, pc, playId, entry, pkgNote, latKey, flipK, side, designId, designO, extra, personnel: p, snap: snapNow, audible, read, defTeam, line, clockPicked, drives, sg };
+    return { ...head, kind: 'snap' as const, offense, fourth, raw, dcall, pc, playId, entry, pkgNote, latKey, flipK, side, designId, designO, extra, personnel: p, snap: snapNow, audible, read, defTeam, line, clockPicked, clockPlay, drives, sg };
   };
 
   const peek = (ov?: SnapOverride): PeekedStep | null => {
@@ -1373,13 +1428,20 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
     if (broken) throw new Error(`this game run is broken (${broken.message}): start it again with startGame`);
     if (open) throw new Error('a live step is still open: finish it, or start the game again with startGame');
     checkOverride(ov);
-    if (done || n + 1 > cfgSim.maxPlays || over()) return null;
+    // A gap can take the ball away from a last down (a half's end), never bring one.
+    if (done || n + 1 > cfgSim.maxPlays || over() || series.drive.down < cfg.sport.series.downsPerSeries) return null;
     const p = plan(ov), sr = p.gap.series, ck = p.gap.clock, team = sr.drive.offense;
     if (p.kind === 'over' || sr.drive.down < cfg.sport.series.downsPerSeries) return null;
     const f = ownFourth(sr, ck, team, p.s), view = ck.overtime ? undefined : f.staff?.view, yards = fieldGoalDistance(sr.drive.yardsToGoal, kickCfg[team]);
+    // `plan` leaves the end of a half to a person; his staff would not (the same rules, on the same spot).
+    const lv = lateOn ? lateView(sr, ck, cfg) : null, kicker = kick[team].kicker;
+    let call = f.call;
+    if (lv && call === 'go' && lateKick(lv, kickCfg[team], kicker, AO) && !latePlaysFirst(lv, true, LATE, AO)) call = 'fieldGoal';
+    else if (lv && call === 'punt' && lateNoPunt(lv, AO)) call = 'go';
+    if (lv && LATE.clockPlays?.enabled && lateSetUpKick(lv, ck, true, LATE, kickCfg[team], kicker)) call = 'fieldGoal';
     const may = fourthAllowed(sr, kickCfg[team], callContext(ck, cfg));
     return {
-      n: p.n, team, call: f.call, allowed: may.includes(f.call) ? may : [...may, f.call], kick: { yards, chance: kickChance(yards, kickCfg[team], kick[team].kicker) },
+      n: p.n, team, call, allowed: may.includes(call) ? may : [...may, call], kick: { yards, chance: kickChance(yards, kickCfg[team], kicker) },
       odds: view ? { wp: Object.fromEntries(view.options.map((o) => [o.option, o.wp])) as Record<FourthDownCall, number>, tossUp: view.tossUp } : null,
     };
   };
@@ -1432,7 +1494,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
         return stepped(rows0);
       }
     }
-    if (o.staffs) { const w = wpSpot(); wpPending.push([wpKey(w.spot), w.team]); }
+    if (o.staffs && !P.clockPlay) { const w = wpSpot(); wpPending.push([wpKey(w.spot), w.team]); }
     const { raw, dcall, pc, playId, entry, pkgNote, latKey, flipK, side, designId, extra } = P;
     if (reads) {
       const ro = reads[offense].offense, rd = reads[P.defTeam].defense, r = P.read;
@@ -1473,19 +1535,21 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
       const nd = after.drive, epa = snapEpa(ep, d, last.outcome, { down: nd.down, distance: nd.distance, yardsToGoal: nd.yardsToGoal, sameOffense: nd.offense === offense }, ecfg) + ruled;
       const line: TapeLine = [1, Math.round(last.yards) || 0, ok ? 1 : 0, last.outcome === 'touchdown' ? 1 : 0, to, tapeEpa(epa)];
       const sk = situationOf(d, base), dk = `${dcall.coverage}+${dcall.blitzers}`;
-      snapNote = { n, offense, playId, program: entry?.program ?? null, coverage: dcall.coverage, blitzers: dcall.blitzers, outcome: last.outcome, yards: last.yards, epa, houseRule: after.last?.houseRule ?? -1, rulePoints: ruled };
-      pending.push([epKey(d, DEFAULT_EPA_CONFIG), offense]);
+      snapNote = { n, offense, playId, program: entry?.program ?? null, coverage: dcall.coverage, blitzers: dcall.blitzers, outcome: last.outcome, yards: last.yards, epa, houseRule: after.last?.houseRule ?? -1, rulePoints: ruled, ...(P.clockPlay ? { clockPlay: P.clockPlay } : {}) };
+      // Nor a sample of what a spot is worth: he gave the snap away on purpose.
+      if (!P.clockPlay) pending.push([epKey(d, DEFAULT_EPA_CONFIG), offense]);
       // A play the clock picked (a last-play shot, a run to burn the clock) says little about the play: it stays off the
       // film staffs learn plays from (the play, its situation, its matchup, the team's mix). The call it met is still filmed.
-      const ownPick = !P.clockPicked;
+      // A kneel or a spike is nobody's play and met no defense: on no film at all.
+      const real = !P.clockPlay, ownPick = real && !P.clockPicked;
       if (ownPick) addTapeLine(tape.plays, playId, line);
-      addTapeLine(tape.defense, dk, line);
+      if (real) addTapeLine(tape.defense, dk, line);
       if (ownPick) addTapeLine(tape.matchups, `${dk}|${playId}`, line);
       if (ownPick) addTapeLine(tape.sits, `${playId}@${sk}`, line);
-      addTapeLine(tape.defSits, `${dk}@${sk}`, line);
+      if (real) addTapeLine(tape.defSits, `${dk}@${sk}`, line);
       if (ownPick) addTapeLine((tape.teams[team] ??= {}), playId, line);
-      if (sky) addTapeLine((tape.skies ??= {}), `${sky.sky}|${play.call.type === 'run' ? 'run' : 'pass'}`, line);
-      if (o.staffs) {
+      if (sky && real) addTapeLine((tape.skies ??= {}), `${sky.sky}|${play.call.type === 'run' ? 'run' : 'pass'}`, line);
+      if (o.staffs && real) {
         const dec = (tape.decisions ??= {});
         if (fourthKey) addTapeLine(dec, fourthKey, line);
         if (pkgNote.packageSituation !== undefined) addTapeLine(dec, decisionKey(PACKAGE_DECISION, pkgNote.packageSituation, dcall.packageId), line);
@@ -1506,16 +1570,16 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
       const who = spot ? onField[spot] : undefined;
       if (who?.body) addTapeLine(tape.carriers, `${who.position}:${Math.floor(who.body.weightLb / cfgSim.weightBinLb) * cfgSim.weightBinLb}`, line);
       tapeMoves(tape, counted, onField, cfgSim.weightBinLb);
-      if (tape.usage) { const thrown = counted.find((e) => e.type === 'throw'); recordSnap(tape.usage, uses, onField, tapeEpa(epa), spot ?? (thrown?.type === 'throw' ? thrown.receiverId : null)); }
+      if (tape.usage && real) { const thrown = counted.find((e) => e.type === 'throw'); recordSnap(tape.usage, uses, onField, tapeEpa(epa), spot ?? (thrown?.type === 'throw' ? thrown.receiverId : null)); }
       // Each AI decision made for a player this snap earns the snap's EPA in his record (a defender's, negated: `creditOf`).
       for (const [spot, decision, option, score] of play.decisions ?? []) {
         const who = onField[spot];
         if (who) (learned ??= {})[who.id] = addTendency(learned[who.id], decision, option, 1, score ?? tapeEpa(creditOf(decision, epa)));
       }
       // The game's own film (./adapt/ingame.ts): the situation, the play run and the call it met, whoever called them.
-      if (reads) film[offense].push([situationOf(d, base), playId, callKey(dcall)]);
+      if (reads && real) film[offense].push([situationOf(d, base), playId, callKey(dcall)]);
       if (logW) {
-        logRow({ n, kind: 0, offense, raw, layerSeed: entry ? ((s * 13) ^ 0x2545f491) >>> 0 : 0, playId, entry, dcall, famV: famOf(o.staffs?.[offense === 0 ? 1 : 0].staff, playId), extra, onField, outcome: outcomeCode(last.outcome), yards: last.yards, epa: tapeEpa(epa), play, events, counted, inputs, ...(tracker ? { tracker } : {}) });
+        logRow({ n, kind: 0, offense, raw, layerSeed: entry ? ((s * 13) ^ 0x2545f491) >>> 0 : 0, playId, entry, dcall, famV: P.clockPlay ? -1 : famOf(o.staffs?.[offense === 0 ? 1 : 0].staff, playId), extra, onField, outcome: outcomeCode(last.outcome), yards: last.yards, epa: tapeEpa(epa), play, events, counted, inputs, ...(tracker ? { tracker } : {}) });
         // A check goes on the game's row by the snap's n: the play called, the look shown (the row holds the play run).
         if (P.line && P.line.to !== null) (logW.wh.games[0]!.checks ??= []).push([n, P.line.from, P.line.look]);
       }

@@ -4,9 +4,10 @@
  * the step does, and the game you played replays from its log.
  */
 import { describe, expect, it } from 'vitest';
-import type { FourthDownCall } from '../../engine/src';
+import { callContext, type FourthDownCall } from '../../engine/src';
 import { COL, isKickRow, kickCheck, PLAY_KINDS, recomputeKick, replayPlay, startJob, stateCheck, type GameContext } from '../../src/league';
-import { FOURTH_DECISION } from '../../src/league/adapt/decisions';
+import { FOURTH_DECISION, fourthDownView } from '../../src/league/adapt/decisions';
+import { DEFAULT_ONE_EP } from '../../src/league/adapt/ep_table';
 import { heuristicWp } from '../../src/league/adapt/wp';
 import { DEFAULT_FOURTH_ASK, fourthAsk } from '../../src/game/fourth_ask';
 import { LeagueGame } from '../../src/game/league_game';
@@ -49,26 +50,67 @@ const plain = (g: ParityGame, seat: 0 | 1): string => {
 };
 
 describe('the staff\'s say', () => {
-  it.each([['adaptive', adaptive], ['standard', standard]] as const)('%s: it is what the step does unasked, and asking moves nothing', (_n, g) => {
+  it.each([['adaptive', adaptive], ['standard', standard]] as const)('%s: it is what the staff does when you watch, and asking moves nothing', (_n, g) => {
     for (const seat of [0, 1] as const) {
       const run = startJob(g.ctx, g.job);
-      let fourths = 0;
+      let same = 0;
       while (!run.view().done) {
-        const f = run.fourthDown({ team: seat }), p = run.peek({ team: seat });
+        const f = run.fourthDown({ team: seat }), p = run.peek({ team: seat }), watched = run.peek({ team: seat, staff: true });
         if (f && f.team === seat) {
-          fourths++;
-          expect(p!.kind === 'kick' ? p!.call : 'go').toBe(f.call);
           expect(f.allowed).toContain(f.call);
           expect(f.n).toBe(p!.n);
+          // A watched gap may use the clock differently; where it doesn't, the call is the one shown.
+          if (JSON.stringify([p!.clock, p!.series]) === JSON.stringify([watched!.clock, watched!.series])) {
+            same++;
+            expect(watched!.kind === 'kick' ? watched!.call : 'go').toBe(f.call);
+          }
         } else if (p && p.kind !== 'over' && p.series.drive.offense === seat) expect(p.series.drive.down).toBeLessThan(4);
         run.step({ team: seat });
       }
-      expect(fourths).toBeGreaterThan(0);
+      expect(same).toBeGreaterThan(0);
       expect(JSON.stringify(run.finish().log!.plays)).toBe(plain(g, seat));
     }
   });
 
-  it('the odds are the staff\'s own, a chance for every call; none without the film, or without staffs', () => {
+  it('about to lose, it says what the staff does then, not a punt it would never kick', () => {
+    let late = 0;
+    for (let seed = 1; seed <= 40 && !late; seed++) {
+      const run = startJob(standard.ctx, { ...standard.job, seed });
+      while (!run.view().done) {
+        for (const team of [0, 1] as const) {
+          const f = run.fourthDown({ team });
+          if (f?.team !== team) continue;
+          const mine = run.peek({ team }), theirs = run.peek({ team, staff: true });
+          if (mine?.kind !== 'kick' || mine.call !== 'punt' || theirs?.kind !== 'snap' || JSON.stringify(mine.clock) !== JSON.stringify(theirs.clock)) continue;
+          late++;
+          expect(f.call).toBe('go');
+        }
+        run.step();
+      }
+    }
+    expect(late).toBeGreaterThan(0);
+  });
+
+  it('the odds are the ones the staff weighs on that spot, clock and timeouts', () => {
+    // A clear day and the league's plain expected points, so the test can weigh the same spot itself.
+    const game = { ...adaptive.ctx.game!, conditions: { enabled: false }, oneEp: { ...DEFAULT_ONE_EP, enabled: false } }, coaching = adaptive.ctx.coaching!;
+    const run = startJob({ ...adaptive.ctx, game } as GameContext, adaptive.job);
+    let seen = 0;
+    while (!run.view().done) {
+      const team = run.view().series.drive.offense, f = run.fourthDown({ team }), at = run.peek({ team });
+      if (f?.odds && at) {
+        const cfg = run.view().config, t = at.clock.timeouts;
+        const want = fourthDownView(at.series, cfg, callContext(at.clock, cfg).secondsLeft!, { model: coaching.wp!, ep: coaching.ep, timeouts: [t[f.team], t[f.team === 0 ? 1 : 0]] });
+        for (const o of want.options) expect(f.odds.wp[o.option]).toBeCloseTo(o.wp, 12);
+        expect(f.odds.tossUp).toBe(want.tossUp);
+        seen++;
+      }
+      run.step();
+    }
+    expect(seen).toBeGreaterThan(5);
+  });
+
+  it('the odds are a chance for every call; none without the film, or without staffs', () => {
     let seen = 0;
     play(adaptive, 0, (f) => {
       if (f.odds) {
@@ -105,13 +147,17 @@ describe('your answer', () => {
   it('the film keeps the call you made, not the one your staff would have', () => {
     const count = (call: FourthDownCall) => {
       const { lg, asked } = play(adaptive, 0, (f) => (f.allowed.includes(call) ? call : null)), d = lg.finish().tape.decisions ?? {};
+      const rows = lg.view().log!.plays.filter((r) => r[COL.down] === 4 && PLAY_KINDS[r[COL.kind]!] === (call === 'go' ? 'scrimmage' : call));
+      const theirs = rows.filter((r) => r[COL.offense] !== 0).length;
       const filmed = Object.entries(d).filter(([k]) => k.startsWith(`${FOURTH_DECISION}@`) && k.endsWith(`|${call}`)).reduce((n, [, l]) => n + l[0]!, 0);
-      return { mine: asked.filter((x) => x.did === call).length, filmed };
+      return { mine: asked.filter((x) => x.did === call).length, filmed: filmed - theirs };
     };
     for (const call of ['go', 'punt'] as const) {
       const c = count(call);
       expect(c.mine).toBeGreaterThan(0);
-      expect(c.filmed).toBeGreaterThanOrEqual(c.mine);
+      // The other team's own are taken out, so each of yours has its line (its clock-forced goes are on no film).
+      if (call === 'punt') expect(c.filmed).toBe(c.mine);
+      else expect(c.filmed).toBeGreaterThan(0);
     }
   });
 
@@ -146,7 +192,7 @@ describe('the words', () => {
   });
   it('names the best only among what you can call, and says when there are no odds', () => {
     const a = fourthAsk(at({ allowed: ['go', 'punt'], odds: { wp: { go: 0.4, punt: 0.45, fieldGoal: 0.9 }, tossUp: false } }), false)!;
-    expect(a.odds).toBe('Best by the league’s odds: punt');
+    expect(a.odds).toBe('Best for an average team: punt');
     expect(a.buttons.map((b) => b.call)).toEqual(['go', 'punt']);
     expect(fourthAsk(at({ odds: null }), false)!.odds).toBe(DEFAULT_FOURTH_ASK.words.noFilm);
     expect(fourthAsk(at({ odds: null }), true)!.odds).toBe(DEFAULT_FOURTH_ASK.words.overtime);

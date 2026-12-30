@@ -24,7 +24,7 @@ export const DEFAULT_INDEX_CONFIG: IndexConfig = {
   zoneEdges: [10, 20, 50, 80],
   weightBinLb: 10,
   success: [0.4, 0.6, 1, 1],
-  enginePlays: DEFAULT_PLAYS.entries.map((p) => ({ id: p.id, type: p.type })),
+  enginePlays: [...DEFAULT_PLAYS.entries.map((p) => ({ id: p.id, type: p.type })), { id: 'kneel', type: 'run' }, { id: 'spike', type: 'pass' }],
   explosiveYards: { run: 10, pass: 20 },
 };
 

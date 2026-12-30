@@ -22,8 +22,8 @@ export interface FourthAskConfig {
     kick: string;
     /** Under a button when there are no odds. */
     plain: Record<'go' | 'punt', string>;
+    /** The odds in a line. They are the league's: an average offense and kicker, where Field goal's own chance is your man's. */
     tossUp: string;
-    /** The league's odds favor "{call}". */
     best: string;
     names: Record<FourthDownCall, string>;
     /** No odds: overtime, or a league without the film for them. */
@@ -41,8 +41,8 @@ export const DEFAULT_FOURTH_ASK: FourthAskConfig = {
     odds: '{n}% to win',
     kick: '{yds} yd · {n}% good',
     plain: { go: 'pick a play', punt: 'give it to them deep' },
-    tossUp: 'By the league’s odds it’s a toss-up: {a} or {b}',
-    best: 'Best by the league’s odds: {a}',
+    tossUp: 'For an average team it’s a toss-up: {a} or {b}',
+    best: 'Best for an average team: {a}',
     names: { go: 'go', punt: 'punt', fieldGoal: 'kick' },
     overtime: 'No win odds in overtime',
     noFilm: 'No win odds yet in this league',

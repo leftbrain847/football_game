@@ -17,7 +17,7 @@
  * (`seated`: the snaps' and records' offense, the series, the clock, the drive counts), as the screen's own loop has it.
  * The screen's league glue lives here, so the tests drive what the screen calls. Pure: no DOM, no clock.
  */
-import { applyPlay, SERIES_OUTCOMES, type DeepPartial, type DefenseCall, type GameClock, type KickResult, type LayeredConfig, type PlayDef, type PlayerInput, type PlayState, type SeriesOutcome, type SeriesState, type SimEvent, type StruckPunt, type Team } from '../../engine/src';
+import { applyPlay, SERIES_OUTCOMES, type ClockPlayKind, type DeepPartial, type DefenseCall, type GameClock, type KickResult, type LayeredConfig, type PlayDef, type PlayerInput, type PlayState, type SeriesOutcome, type SeriesState, type SimEvent, type StruckPunt, type Team } from '../../engine/src';
 import type { GameSky } from './next/wx_weather';
 import type { LineupPlayer, TeamLineup } from '../franchise';
 import type { PlayerId } from '../franchise/types';
@@ -193,7 +193,7 @@ export const isRefused = (x: unknown): x is Refused => !!x && typeof x === 'obje
  * src/game/flip.ts, your ball only), your call on theirs. On your ball `against` is the call the defense makes once it
  * has read you, and `last` the layers it plays it with, after every other (src/game/next/ad_plan.ts; absent: its own).
  */
-export interface YourSnap { play?: string; flip?: boolean; defense?: DefenseCall; against?: DefenseCall; last?: readonly DeepPartial<LayeredConfig>[]; /** Only to draw a card, not lined up to play: they never check at the line against it (`theirChecker`). */ card?: boolean }
+export interface YourSnap { play?: string; /** A kneel or a spike on your ball, in place of a play (docs/decisions/kneel_and_spike.md). */ clockPlay?: ClockPlayKind; flip?: boolean; defense?: DefenseCall; against?: DefenseCall; last?: readonly DeepPartial<LayeredConfig>[]; /** Only to draw a card, not lined up to play: they never check at the line against it (`theirChecker`). */ card?: boolean }
 
 /**
  * The screen's own layers on a snap you play, by the kind of play the offense runs and your side of the ball: your
@@ -234,7 +234,7 @@ export class TakenInputs {
 export class LeagueGame {
   private records: PlayRecord[] = [];
   /** Your clock in this gap: a timeout pressed, the hurry-up asked for. Spent by the next step. */
-  private gap: { timeout?: boolean; hurry?: boolean } = {};
+  private gap: { timeout?: boolean; hurry?: boolean; /** After your kneel: the clock runs (no timeout of your coach's, the slow snap). */ slow?: true } = {};
   /** Your hurry-up: on until you turn it off or the clock stops (as the screen's own loop keeps it). */
   private hurryOn = false;
   /** Rows you called from the picker: their picker id (your staff runs `base.<id>` for an engine play). */
@@ -358,7 +358,7 @@ export class LeagueGame {
   private clockOv(yours: boolean): SnapOverride {
     const v = this.view();
     const hurry = (this.gap.hurry || (this.hurryOn && v.clock.running)) && v.series.drive.offense === this.seat;
-    return { team: this.seat, ...(yours ? {} : { staff: true as const }), ...(this.gap.timeout ? { timeout: true } : {}), ...(hurry ? { hurry: true } : {}) };
+    return { team: this.seat, ...(yours ? {} : { staff: true as const }), ...(this.gap.timeout !== undefined ? { timeout: this.gap.timeout } : {}), ...(hurry ? { hurry: true } : this.gap.slow && v.series.drive.offense === this.seat ? { slow: true as const } : {}) };
   }
 
   /**
@@ -426,7 +426,8 @@ export class LeagueGame {
     const offense = first.snap.offense === this.seat;
     if (offense) {
       ov.fourth = 'go';
-      if (you.play !== undefined) {
+      if (you.clockPlay) ov.clockPlay = you.clockPlay;
+      else if (you.play !== undefined) {
         const id = this.bookId(you.play);
         if (isRefused(id)) return id;
         ov.play = id;
@@ -519,6 +520,11 @@ export class LeagueGame {
     const row = r.value.rows.find((i) => PLAY_KINDS[wh.plays[i]![COL.kind]!] === 'scrimmage') ?? null;
     if (picked !== undefined && row !== null && l.snap.offense === 0) this.yourIds.set(row, picked);
     const t = this.took(r.value, before);
+    // You knelt to run the clock: it runs until your next snap, unless you press a timeout or the hurry-up.
+    if (l.ov.clockPlay === 'kneel' && this.view().series.drive.offense === before) {
+      this.hurryOn = false;
+      this.gap = { timeout: false, slow: true };
+    }
     const matched = same && row !== null && wh.plays[row]![COL.check] === stateCheck(local) && wh.plays[row]![COL.ticks] === local.tick;
     return { step: t.step, records: t.records, row, matched, pat: this.kickOf(t, true) };
   }

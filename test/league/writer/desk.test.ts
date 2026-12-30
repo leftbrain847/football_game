@@ -122,6 +122,13 @@ describe('the writer at his desk', () => {
     expect(trimBook(left, 2031 + DEFAULT_MEMORY_CONFIG.trimAt[0]!, new Set(), new Set())).toBe(left);
   });
 
+  it('keeps the seasons and deals of a man who was ever named in print, wherever he is now', () => {
+    const about = (id: string, kind: string): Fact => ({ ...fact(2030, 1, kind), id: `${team}.2030.1.${kind}.${id}`, players: [id], weight: 0.1 });
+    const year = addToYear(emptyYear(2030, team), ['p1', 'p2'].flatMap((id) => [about(id, 'player_season'), about(id, 'kept')]), { when: { year: 2030, week: 1 }, headline: { text: 'P1', facts: [], players: ['p1'] }, items: [] });
+    const left = trimBook(putYear({ kind: 'writer', v: 1, team, years: [], mind: {} }, year), 2030 + DEFAULT_MEMORY_CONFIG.trimAt[0]!, new Set(), new Set());
+    expect(factsOf(left).map((f) => `${f.players[0]} ${f.kind}`)).toEqual(['p1 player_season', 'p1 kept']);
+  });
+
   it('starts afresh with a new team and keeps what was printed about the old one', () => {
     const book = putYear(bookOf(withWriter(me, true))!, addToYear(emptyYear(year, team), [fact(year, 1, 'told')], say(fact(year, 1, 'told'), 1)));
     const other = me.league.teams.find((t) => t.id !== team)!.id;
