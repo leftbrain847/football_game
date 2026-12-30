@@ -16,6 +16,7 @@ import {
   beforeSnap,
   callContext,
   secondsLeftInGame,
+  noTimeToKick,
   callDefense,
   callOffense,
   callTimeout,
@@ -1593,11 +1594,13 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
   /**
    * The kickoff after a score. With the league's Kicking on: a team trailing late goes onside by the engine's rule
    * (`next.ki.onsideKick`), and `kickoffs.returnChance` of the rest are run back as a snap (none under a rule that makes every kickoff a touchback); the others, and every kickoff
-   * with it off, are the engine's own (`kickoff`).
+   * with it off, are the engine's own (`kickoff`). Once the half or the game is out of time (`noTimeToKick`) nobody plays or scores on it.
    */
   const kickOff = (ks: number): void => {
+    // With the half or the game out of time nothing is run back or recovered.
+    const late = noTimeToKick(series, clock, cfg);
     const receiver = series.drive.offense, kicker: Team = receiver === 0 ? 1 : 0;
-    if (kiOn) {
+    if (kiOn && !late) {
       const O = cfg.next.ki.onsideKick, behind = series.score[receiver] - series.score[kicker];
       if (behind > 0 && behind <= O.aiTrailingBy && clock.quarter === cfg.clock.quarters && clock.secondsLeft <= O.aiSeconds) {
         const under: DeepPartial<LayeredConfig>[] = [{ next: { ki: { onside: true } } }];
@@ -1616,8 +1619,10 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
         return;
       }
     }
-    const ko = kickoff(series, cfg, ks);
-    logKick(n, 'kickoff', series, ks, undefined, ko);
+    // A drawn return (`mode: 'return'`) means nothing either then, unless it scores: that one is a touchback instead.
+    const drawn = kickoff(series, cfg, ks), under: DeepPartial<LayeredConfig>[] = late && drawn.kick.returnTd ? [{ specialTeams: { kickoff: { mode: 'touchback' } } }] : [];
+    const ko = under.length ? kickoff(series, resolved(...under), ks) : drawn;
+    logKick(n, 'kickoff', series, ks, undefined, ko, under);
     step(ko.series, clockEventOfKick(ko.kick, cfg));
   };
 

@@ -1,0 +1,10 @@
+# The writer's memory
+
+J, 2026-12-29: "Less accounts, more depth, and stories followed over years." A story over years needs what the league forgets: a man's games are gone within the week (only season totals stay), who started and how a man came after three seasons, and most people once they retire. `src/league/writer/store.ts` keeps it, off with the writer's one switch (`DEFAULT_WRITER_CONFIG.enabled`; a sim config can state its own, `LeagueSimConfig.writer`).
+
+- **Where.** `extra.writer` in the franchise save (`WriterBook`): the team, its years oldest first (each its facts and what was printed), and `mind`, the working memory of the parts, one plain-JSON key each (`stories`, `takes`, `press`). The last year is the one to come, open since the offseason. A save without it is a writer who starts today, so there is no save version.
+- **The year in progress** is on the season (`LeagueSeason.writer`), so a checkpoint, a resumed year and a re-played week carry it. The desk (`desk.ts`) writes each week in `weekStep` and closes the year in `afterSeason`, the two places every host goes through: simmed here, simmed in workers, watched, or played by the person.
+- **Rewind.** A season's snapshot holds the book as it was then; past years don't change, so the plays store keeps each once.
+- **Never part of a game.** The book is left out of the check that says a year changed (`NOT_GAMES`), and the world with him on is the world with him off, book aside (tested).
+- **Small.** A fact says a man's name, age and how he came once a year, not on every line (`pack.ts`; unpacking gives the same facts back exactly). The newest three years are whole; then, and again at eight years old, a year is cut to what a story, an opinion or a printed line points at, the heavy facts, and the kinds later facts are worked out from (some only while the man is still on the team). Printed words are kept as printed: an opinion is held to what a reader saw.
+- **The parts** go in one place, `parts.ts`. The page reads with `readWriter(state)`: columns, facts, `mind`, names of men who have left, years simmed in one go; mid-playoffs it writes up the games so far on the spot.
