@@ -31,6 +31,7 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - `src/franchise/chart/config` (used by league)
 
 ## Current state
+- Team shows "What teams found" above "What changed" (`teamsFoundCard`, league area; the hub's `changed` slot, 2026-12-30).
 - The depth chart screen says when each group plays, which spots no game reads (`UNUSED_SLOTS`: take a spot out once a game uses it) and what your coach changed this season (`src/client/depth/words.ts`, 2026-12-30, [decision](../decisions/in_season_depth_charts.md)).
 - Any edit to your team's chart from a screen starts from `withChartInForce` (`src/league/store/charts.ts`, 2026-12-30): your staff's in-season chart is played over the file's own, so an edit made on the file's alone is ignored.
 - The first draft's men are signed as the room closes (`contracted`, league's `saved.ts`, 2026-12-30; [decision](../decisions/contracts_and_the_cap.md)): `finishDraft` itself gives no contracts.
