@@ -196,6 +196,23 @@ describe('stories over years', () => {
     expect(years(700)[0]).toBe('broke_out:can_he_do_it_again=one_year');
   });
 
+  it('follows a man who was simply one of the best from the start', () => {
+    const b = book(() => { fact(2030, 0, 'drafted', 'k', { round: 2, pick: 37, pos: 'RB' }); [8, 20, 5, 9].forEach((rank, i) => season(2030 + i, 'k', 1, 22 + i, { pos: 'RB', st: 'ry', n: 1100, rank })); });
+    expect(path(one(b, 'k'))).toEqual(['the_star:how_long=?']);
+    expect(one(b, 'k').opened.year).toBe(2033);
+  });
+
+  it('a title settles whether it was right to pay him', () => {
+    const b = book(() => {
+      fact(2044, 0, 'signed', 'o', { years: 2, apy: 20100, age: 40, pos: 'QB' });
+      season(2044, 'o', 1, 40, { pos: 'QB' });
+      fact(2044, END, 'champion', ['o', 'p'], { titles: 1 }, 1);
+      fact(2045, 0, 'retired', 'o', { age: 41 });
+    });
+    expect(path(one(b, 'o'))[0]).toBe('big_signing:was_it_right=right');
+    expect(one(b, 'o').turns[0]!.answer).toEqual({ when: { year: 2044, week: END }, how: 'right', by: ['2044.101.champion.o', '2044.101.player_season.o'] });
+  });
+
   it('follows the team through the years without the playoffs, to the year they are back', () => {
     const b = book(() => { for (let y = 2030; y < 2037; y++) fact(y, 18, 'playoffs', [], { made: y === 2036 }); });
     expect(b.stories.map((s) => [s.kind, s.opened.year, s.beats.length, s.closed])).toEqual([['drought', 2032, 7, { when: { year: 2036, week: 18 }, how: 'ended' }]]);
