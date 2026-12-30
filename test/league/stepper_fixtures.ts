@@ -8,6 +8,7 @@ import type { CustomRule, DeepPartial, GameConfig } from '../../engine/src';
 import { DEFAULT_LEAGUE_SIM_CONFIG, coachingOf, newSeason, newWorld, setRules, simYears, weekJobs, type GameContext, type GameJob, type GameSimConfig, type InjuryConfig, type LeagueSimConfig, type LeagueWorld } from '../../src/league';
 import type { FranchiseState } from '../../src/franchise';
 import { DEFAULT_AUDIBLE_CONFIG } from '../../src/league/adapt/audible';
+import { DEFAULT_STAY_CONFIG } from '../../src/league/mind/stay';
 import { SMALL, smallFranchise } from './fixtures';
 
 // Every file that uses these builds a season first: about 13 s alone, up to 28 on a slow CI machine, so the usual 30 s
@@ -29,7 +30,8 @@ let world: LeagueWorld | null = null;
 /** The adaptive league with house rules, one season in (built once per test file). */
 export function adaptedWorld(): LeagueWorld {
   // Built with audibles off (A7): the world is the one these fixtures were pinned on; the games played on it are the ones with audibles.
-  return (world ??= simYears(setRules(newWorld(tinyFranchise(), { adaptive: true }), HOUSE), 1, { ...TINY, game: { ...TINY.game, audible: { ...DEFAULT_AUDIBLE_CONFIG, enabled: false } } }));
+  // Its one summer is played with no say for a man whose deal ends (`stay`), for the same reason: that moves rosters, and nothing here is about summers.
+  return (world ??= simYears(setRules(newWorld(tinyFranchise(), { adaptive: true }), HOUSE), 1, { ...TINY, stay: { ...DEFAULT_STAY_CONFIG, enabled: false }, game: { ...TINY.game, audible: { ...DEFAULT_AUDIBLE_CONFIG, enabled: false } } }));
 }
 
 const injuryUp = (i: InjuryConfig, k: number): InjuryConfig => ({ ...i, contact: Object.fromEntries(Object.entries(i.contact).map(([c, v]) => [c, { ...v, base: v.base * k }])) as InjuryConfig['contact'] });
