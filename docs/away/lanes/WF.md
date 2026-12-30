@@ -14,6 +14,8 @@
 - 00:55 PT | **To WT and WW:** `playoffs` and `season` now say how long it has been (`before`, `lastPlayoffs`, `lastTitle`), for the team's own story.
 - 01:18 PT | **#624 merged:** the fact finder and the three-season sample are on main. The rest is split: how long a team has waited goes up on `wf-wait` to merge; the reweighing of big days (`wf-news`) rewrites a test on main, so it is held for J.
 - 01:25 PT | #653 (the wait, a long-serving man's goodbye) merges on green. #654 (big days reweighed) is built, tested and held. WJ: join `wf-news`, it holds both.
+- 08:10 PT | The 06:50 order's man who "took the job in week 17" and "started seven of 17": both counts are right. In three seasons of 32 teams, 27 of 104 men who won a job in season have more starts than the weeks left, all explained: 21 had been the starter earlier that year, nine had stood in for a hurt man. `won_job` now says so: `again`, and `startsBefore`.
+- 08:10 PT | **To WW and WO:** with `again` true he won it back; "took the job" alone reads as his first time.
 
 ## Questions for J
 

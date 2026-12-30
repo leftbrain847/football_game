@@ -181,6 +181,11 @@ describe('the writer’s facts', () => {
         continue;
       }
       expect([first(f.when.week), first(f.when.week + 1)]).toEqual(f.kind === 'won_job' ? [false, true] : [true, false]);
+      if (f.kind === 'won_job') {
+        const weeks = Array.from({ length: f.when.week }, (_, i) => i + 1).filter((w) => !y.season.schedule.byes[f.team]!.includes(w));
+        expect(f.data['again']).toBe(weeks.some(first));
+        if (f.data['startsBefore'] !== undefined) expect(f.data['startsBefore']).toBeLessThanOrEqual(y.results.filter((x) => x.week <= f.when.week && x.r.snaps[f.players[0]!] !== undefined).length);
+      }
     }
   });
 
