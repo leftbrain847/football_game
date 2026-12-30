@@ -51,7 +51,7 @@ export const RATING_LABELS: Record<RatingKey, readonly [label: string, short: st
   ballSecurity: ['Ball security', 'BSC'], elusiveness: ['Elusiveness', 'ELU'], kickPower: ['Kick power', 'KPW'], kickAccuracy: ['Kick accuracy', 'KAC'], jumping: ['Jumping', 'JMP'],
 };
 
-const PERSONALITY_LABELS: Record<PersonalityKey, readonly [string, string]> = {
+export const PERSONALITY_LABELS: Record<PersonalityKey, readonly [string, string]> = {
   workEthic: ['Work ethic', 'WRK'], composure: ['Composure', 'CMP'], leadership: ['Leadership', 'LDR'], loyalty: ['Loyalty', 'LOY'], ambition: ['Ambition', 'AMB'],
 };
 
