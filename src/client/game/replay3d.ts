@@ -64,7 +64,18 @@ export interface Replay3dOptions {
    * A small screen inside the page (the title screen's TV, src/client/office_tv.ts): the field fills `host`, with no
    * controls, no dialog, no keys and no hands on the camera; `end` is called once when the snap has played.
    */
-  embed?: { host: HTMLElement; end: () => void; /** The field look to draw in, whatever the player has set (a TV shows a broadcast). */ look?: FieldLookId };
+  embed?: {
+    host: HTMLElement;
+    end: () => void;
+    /** The field look to draw in, whatever the player has set (a TV shows a broadcast). */
+    look?: FieldLookId;
+    /** Gets the canvas right after each drawn frame once the players are in (its picture is only readable then). */
+    frame?: (canvas: HTMLCanvasElement) => void;
+    /** Draw at most this many frames a second (absent: every screen refresh). */
+    fps?: number;
+    /** Device pixel ratio cap for this small screen (absent: the stage's own). */
+    maxPixelRatio?: number;
+  };
 }
 
 export const REPLAY_3D_WORDS = {
@@ -142,7 +153,8 @@ export function openReplay3d(reel: ReplayReel, o: Replay3dOptions): () => void {
   }
 
   const look = lookFor(o.embed?.look ? parseFieldLook(o.embed.look) : loadFieldLook(readStore()), [o.home.palette, o.away.palette]);
-  const venue = new Stage(canvas, o.home, o.away, o.stage ?? DEFAULT_STAGE, dimsOf(field0), look);
+  const stage = o.stage ?? DEFAULT_STAGE;
+  const venue = new Stage(canvas, o.home, o.away, o.embed?.maxPixelRatio ? { ...stage, maxPixelRatio: o.embed.maxPixelRatio } : stage, dimsOf(field0), look);
   const field = new FieldPlay(venue.scene, STAND_IN_KIT, sides, ['home', 'away'], size, yardM, field0.endZoneYds);
   // Every new figure's detail levels go up to the GPU as he is built, so a level switch later never stalls (FieldPlay.prewarmLevels).
   field.warmDraw = () => venue.drawOffscreen();
@@ -290,6 +302,8 @@ export function openReplay3d(reel: ReplayReel, o: Replay3dOptions): () => void {
   let raf = 0, bodyZoom = 1;
   function frame(now: number): void {
     if (stopped) return;
+    // A small screen capped below the display's rate sits this refresh out (4 ms of slack, so 30 lands on every other one of 60).
+    if (o.embed?.fps && now - last < 1000 / o.embed.fps - 4) { raf = requestAnimationFrame(frame); return; }
     const dtS = Math.min(0.1, Math.max(0, (now - last) / 1000));
     last = now;
     const wasPlaying = clock.playing;
@@ -358,6 +372,7 @@ export function openReplay3d(reel: ReplayReel, o: Replay3dOptions): () => void {
         if (stopped) return;
       }
     }
+    if (o.embed && !waiting) o.embed.frame?.(canvas);
     if (o.embed && !waiting && !clock.playing && !embedEnded) {
       embedEnded = true;
       o.embed.end();
@@ -376,6 +391,9 @@ export function openReplay3d(reel: ReplayReel, o: Replay3dOptions): () => void {
     if ((window as unknown as { __replay?: unknown }).__replay === hooks) delete (window as unknown as { __replay?: unknown }).__replay;
     field.dispose();
     venue.dispose();
+    // The TV opens a new field every snap, and a browser keeps only so many (8 on some phones) before it drops the oldest,
+    // which would be the room the TV hangs in: this one is handed back now, not when memory is next tidied.
+    if (o.embed) venue.renderer.forceContextLoss();
     root.remove();
     if (!o.embed) opener?.focus?.();
     o.onClose?.();

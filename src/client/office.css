@@ -45,6 +45,12 @@
 .office-shade { background: linear-gradient(180deg, rgba(5, 7, 10, 0.14) 0%, rgba(5, 7, 10, 0.02) 22%, rgba(5, 7, 10, 0.1) 37%, rgba(5, 7, 10, 0.62) 50%, rgba(5, 7, 10, 0.93) 66%, #05070a 100%); }
 /* The line under the name sits on the skyline: a shadow so it reads. */
 .menu.title .title-tag { color: var(--c-ink); text-shadow: 0 1px 2px rgba(5, 7, 10, 0.9), 0 0 14px rgba(5, 7, 10, 0.75); }
+/* The live office is as bright as the day outside: at noon the name stands on a pale sky. A soft dark patch sits behind
+   the name and its two lines wherever they are on the screen, and the gold line above gets the same shadow. */
+.menu.title .title-head { position: relative; z-index: 0; }
+.menu.title .title-head::before { content: ''; position: absolute; z-index: -1; pointer-events: none; left: -7rem; right: 0; top: 2dvh; bottom: -4.5rem;
+  background: radial-gradient(closest-side, rgba(5, 7, 10, 0.58) 0%, rgba(5, 7, 10, 0.5) 45%, rgba(5, 7, 10, 0.18) 78%, rgba(5, 7, 10, 0) 100%); }
+.menu.title .title-kicker { text-shadow: 0 1px 2px rgba(5, 7, 10, 0.95), 0 0 10px rgba(5, 7, 10, 0.8); }
 /* The TV (office_tv.ts): a black set on an arm from the ceiling, in front of the right wall's glass, 16:9. Placed in
    shares of the picture, so it stays on the wall at any size. */
 .office-tv { position: absolute; left: 66%; top: 5.4%; width: 31%; }
@@ -59,3 +65,14 @@
 /* Reduced motion: the set hangs, showing a still field. */
 .office-tv.still .office-tv-screen { background: repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.5) 0 1px, transparent 1px 12.5%), linear-gradient(180deg, #2f7a3e, #1f5a2c); }
 
+/* The live office (office_live.ts) over the drawing: clear until its first full picture, then it fades in. */
+.office-live { position: absolute; left: 0; right: 0; top: 0; height: 100%; opacity: 0; transition: opacity 0.9s ease; }
+.office-live.up { opacity: 1; }
+/* A phone's address bar sliding away must not change its size: the city would be drawn again each time. */
+@supports (height: 100lvh) { .office-live { height: 100lvh; } }
+.office-live-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+/* The field the live office's TV plays, drawn behind everything at a real 16:9 size (office_tv.ts copies it to the set).
+   On a screen with one pixel to a point it is drawn twice the size, so the set's picture is as sharp. */
+.office-tv-feed { position: absolute; left: 0; top: 0; width: 256px; height: 144px; overflow: hidden; }
+@media (max-resolution: 1.4dppx) { .office-tv-feed { width: 512px; height: 288px; } }
+@media (prefers-reduced-motion: reduce) { .office-live { transition: none; } }
