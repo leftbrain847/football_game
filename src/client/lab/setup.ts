@@ -21,6 +21,8 @@ import { runGame } from '../game/screen';
 import { labPair } from './run';
 import { openLabReport } from './report';
 import { rulesSummary, setupChanges } from './rules_summary';
+import { followedLines } from '../tips/followed';
+import { tipBox } from '../tips/wait';
 import './lab.css';
 
 export interface SetupOptions {
@@ -101,8 +103,10 @@ export function openLeagueSetup(initial: FranchiseState, o: SetupOptions): void 
   async function study(status: HTMLElement, bar: HTMLProgressElement): Promise<FranchiseState> {
     bar.hidden = false;
     status.textContent = 'Every staff is studying the rules: playing the lab’s snaps…';
+    const tips = tipBox(() => followedLines(state));
+    status.parentNode?.appendChild(tips);
     const known = labOf(state)?.standard ?? null;
-    const { here, standard } = await labPair(setupRules(state), known, (d, of) => { bar.max = of; bar.value = d; });
+    const { here, standard } = await labPair(setupRules(state), known, (d, of) => { bar.max = of; bar.value = d; }).finally(() => tips.remove());
     state = withStudy(state, here, standard);
     await o.save(state);
     status.textContent = '';
@@ -165,6 +169,7 @@ export async function draftRoomReport(state: FranchiseState, back: (s: Franchise
     show(page(appBar({ kicker: 'Rules lab', title: 'What’s working', back: { label: 'Back to the draft', onClick: () => { left = true; back(state); } } }), [
       pageHeader({ kicker: 'Rules lab', title: 'What’s working', sub: 'Playing the lab’s snaps under this league’s rules…' }),
       bar,
+      tipBox(() => followedLines(s)),
     ], 'lab'));
     try {
       const { here, standard } = await labPair(setupRules(s), rec?.standard ?? null, (d, of) => { bar.max = of; bar.value = d; });

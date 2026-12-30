@@ -1,0 +1,16 @@
+/* Loading tips (wait.ts): quiet type on the page's own colours; only the words change. */
+.tip-box { display: grid; gap: var(--sp-3); margin: 0; text-align: left; }
+.tip-box[hidden], .tip-box [hidden] { display: none; }
+.tip-words { display: grid; align-content: start; gap: var(--sp-1); min-height: 7.4em; padding-left: var(--sp-3); border-left: 2px solid var(--c-accent); }
+.tip-label { font-size: var(--fs-2xs); font-weight: var(--fw-bold); letter-spacing: var(--tracking-label); text-transform: uppercase; color: var(--c-accent); }
+.tip-box p { margin: 0; overflow-wrap: anywhere; }
+.tip-text { font-size: var(--fs-md); line-height: 1.4; color: var(--c-ink); }
+.tip-where { font-size: var(--fs-sm); color: var(--c-ink-2); }
+.tip-follow { padding-top: var(--sp-3); border-top: 1px solid var(--c-line); font-size: var(--fs-sm); color: var(--c-ink-2); font-variant-numeric: tabular-nums; }
+
+/* A wait of its own: docked over the bottom of the page, above the tab bar. */
+.wait-card { position: fixed; z-index: 45; left: 50%; bottom: calc(var(--sp-4) + var(--safe-b)); transform: translateX(-50%); width: min(94vw, 440px); display: grid; gap: var(--sp-3); padding: var(--sp-4);
+  border-radius: var(--r-lg); border: 1px solid var(--c-line-2); background: var(--c-surface-1); box-shadow: var(--e-3); }
+body.shell .wait-card { bottom: calc(var(--nav-h) + var(--sp-3) + var(--safe-b)); }
+.wait-title { margin: 0; font-size: var(--fs-md); font-weight: var(--fw-bold); }
+.wait-bar { width: 100%; height: 6px; accent-color: var(--c-accent); }
