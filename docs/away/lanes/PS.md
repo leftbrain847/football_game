@@ -2,8 +2,9 @@
 
 - 01:15 PT | ARMED PS: away-run and ship-pr loaded, repo confirmed, orders.md read, next wake-up 01:46.
 - 01:25 PT | First piece, no screen: `src/league/insight/spread.ts` (who took a play you drew, what grew from it, what it made, which defense or call stopped it) and `play_changes.ts` (what a staff changed, in words). Off. A 12-team league with a hand-drawn play is simming here to check it on real film: other teams do copy it, two by the third season.
-- 01:35 PT | #655 (the counting, off) and #657 (wrong weeks and route names on a play's pages) wait for the machines. #658 folded into #657.
-- 01:40 PT | The screen is built on `ps2-spread_page`, off: "Where it went" at the top of a drawn play's page, and a line in What changed. Checked on ten simmed seasons of 12 teams with one hand-drawn play: three teams took it, and a version one of them drew is now in nine books. It is held for J as soon as #655 is on main.
+- 01:50 PT | An independent review of the counting found five sentences that could be false (a play given twice, routes named from the wrong side after a cross, a league with no film on the device). All fixed, with tests.
+- 01:55 PT | Found on the way, already in the game: pressing "Add to playbook" again doubled the play in the books of teams that had copied it, so their staffs called it about twice as often, and set your own staff's practice of it back to the start. Fixed on `ps2-one_copy`; its PR opens when #655 is in (two open at a time).
+- 02:00 PT | The screen, off, waits on `ps2-spread_page` for the same reason. Pictures for J (private): https://claude.ai/artifact/62NoXLnebFtfesruRDAtnr
 
 ## Questions for J
 

@@ -56,6 +56,9 @@ describe('who took your play', () => {
     const s = playSpread('user.1', league(both), { given: { 'user.1': { whole: true, teams: { a: 2030, b: 2034, d: 2034 } } } }, rs)!;
     expect(s.gave).toEqual(['a']);
     expect(s.takers.map((t) => [t.team, t.still])).toEqual([['d', false], ['c', true], ['b', true], ['e', true]]);
+    // As `giveDesign` leaves it now: one entry, yours, that says who it was copied from.
+    const one = { ...books, b: [entry({ origin: 'user', since: 2032, from: 'a' })] };
+    expect(playSpread('user.1', league(one), {}, rs)!.takers.map((t) => t.team)).toContain('b');
   });
 
   it('given, taken back, then copied, in a save that did not keep the giving: no snap from before the copy is called its own', () => {
