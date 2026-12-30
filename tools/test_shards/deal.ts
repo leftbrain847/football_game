@@ -21,3 +21,10 @@ export function deal(files: readonly string[], count: number, seconds: Readonly<
   }
   return runners.map((r) => r.files);
 }
+
+/** Test seconds worth a runner of its own: starting one costs about 25 s, and it works through this many in about 2 minutes. */
+export const SECONDS_A_RUNNER = 300;
+
+/** How many runners to start for these files: one for a small change, `most` for the whole suite. */
+export const runnersFor = (files: readonly string[], most: number, seconds: Readonly<Record<string, number>>): number =>
+  Math.min(most, Math.max(1, Math.ceil(files.reduce((a, f) => a + secondsOf(f, seconds), 0) / SECONDS_A_RUNNER)));

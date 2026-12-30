@@ -28,7 +28,8 @@
     },
     "testShards": {
       "enabled": true,
-      "count": 12
+      "count": 12,
+      "plan": "tools/test_shards/plan.mjs"
     }
   }
 }
