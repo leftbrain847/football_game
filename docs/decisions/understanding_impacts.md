@@ -36,6 +36,8 @@ Left to other lanes: the Team page, the player card, the title screen.
 ## What was fixed
 
 Added as each lands.
+- **The rulebook** (held for J): the review of a rule change has "Try it first". It plays the same 24 games under today's rules and yours and tells only what clearly changed, with the rest named as no clear change. Chosen over the rules lab, which plays only scrimmage snaps and so can't show a kickoff, extra point or clock rule. Measured on 24 games: a 4-point field goal, +3.4 points a game (± 0.5); three downs, passes from 58% to 62% of calls (± 1.0), points down 5 but not clearly (± 3.1); a kickoff always returned, nothing clear. The coaches in it haven't adjusted yet, and it says so.
+- **Reshaping every player now** (held for J): ticking the box says it can't be undone and that a second time moves them again, then each shaped position's average weight, height and overall before and after, worked out on the players there are. With every shape at standard it says nobody would change; before, it said everyone had been reshaped.
 
 - **The first draft's contracts** (#617): players drafted in a new league are signed, so they no longer all leave after a year.
 - **Still open**, worst first: the rulebook's effect before you confirm it; a size on each physics dial; "reshape every player now" stacking when used twice; a pinned player can still be cut in the offseason; the Moves page leaving out re-signings and expired deals.
