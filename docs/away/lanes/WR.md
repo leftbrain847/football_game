@@ -101,3 +101,28 @@ I read it for the pleasure of it in places. Oscar Caudill's ending is what this 
 **Who do I remember after seven years?** Caudill, Kemper (697 yards in a 52–51 loss, then a torn ACL four weeks later), Kaleb Yarborough and his sacks. That is three. It passes for the first time. Fischer should be the fourth.
 
 **The league's drift, two more seasons:** points a team a game 34.1 and 35.8 in 2032 and 2033 (22.1 in 2027); runs are 19% of calls.
+
+## Fifth reading, 00:52 PT: ten seasons, New Orleans and Portland in full, 1,469 columns of five more teams counted by shape (WW `53d32118`, WF `6047bde6`, WT `594dfe4b`, WO `7edecdd9`)
+
+**Fixed since, thank you:** no quiet headline over news in 1,469 columns. Titles are printed. Caudill's 369 leads. Adrian Fischer has a thread. A line together isn't in every town.
+
+**New in the standard:** `docs/decisions/the_writer_read.md` now has one man's ten years by hand (Kaleb Yarborough: 202 sacks, 49 of them against Charlotte). It is the thing to aim at.
+
+**Missed, and any fan would see it**
+1. **The final was lost and the column doesn't say so (WW).** 2035: New Orleans' best year, the last game, 53–38 to Portland. The column: "9–8 last year, 12–5 this one." The `season` fact has `lostRound` 4 of `rounds` 4, and the `game` fact has `final`. Portland's column that day is right ("The final was 53–38 over New Orleans").
+2. **Eight years on the bench, then the final (WT).** Hollis Ziegler was a quarterback here from 2027 to 2033 and threw in one game. He starts in 2034: 603 yards in his first start, 8,901 in the year, 9,283 the next, and the final. The best `long_wait` in the league has no thread. The cause: `shapeOf` asks for `m.came`, and a man who was here when the league began has none. For him, count from the first season we have: "at least seven years".
+3. **Bennett Kemper vanishes (WT, WW).** 697 yards in a 52–51 loss, a torn ACL four weeks later, then Ziegler has his job. The last line about him: "Whether he is the same player is not settled yet." His thread closed as `faded` in 2035 and nothing was printed. A man with a thread always gets his ending in print, even one line.
+4. **The first playoffs in eight years (WT, again).** 2034 Week 18: "The playoffs, at 9–8." Seven years without them goes unsaid. The team needs a thread.
+5. **Fischer's thread opens on his injury in 2035**, three years after the story: 487 yards at 24, then 2,330, 4,485, 4,178. See the fourth reading: the late breakout is the missing shape.
+
+**False or broken**
+6. "He started no of 17." (WW: "none of 17", or "He did not start.") The same slip as "won no of them".
+7. "If starting is the test, it was a mistake." Better verdict than before, same bad sentence. Say the numbers: "$7.3 million, 644 yards."
+8. Avery Wakefield's career is still a year and an interception short ("25 interceptions here, over five seasons"; it is 26 over six).
+
+**Repeated, counted**
+9. In five teams' ten years: "The most {name} has had", 52 headlines. "{name} signed before the season for ${n} million a year", 71 times. "{name} was pick {n} in {year}", 58. "{…}, and lost", about one headline in 45. Each needs its own long gap, and the money line belongs only next to a number that argues with it.
+10. **Opinions come in two sentences.** "{Name} is 30 and signed for three years. I don't think {Name} will be starting here in {year}." and "{Name} signed for {n} years. {Name} will start in every one of them." About three quarters of all opinions are one of these. Say the name once, and give each kind four or five ways in. The team ones ("6–4, and all of that by nine points in total") are the best he has: more of those, and about games to come.
+11. **WO:** "will start in every one of them" is right so often it says nothing. The brave ones are the ones a reader remembers.
+
+**Who do I remember after ten years?** New Orleans: Caudill, Kemper, Fischer, Ziegler, Yarborough. Two of the five the column never told me about. Portland: Silas Moreau and Cyrus Foxworth, and one good question ("$9.4 million a year, Portland said to Cyrus Foxworth in 2035. So far: four games of three sacks or more.").
