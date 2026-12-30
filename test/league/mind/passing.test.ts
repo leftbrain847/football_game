@@ -75,14 +75,17 @@ describe('after', () => {
     expect(teachersOf(s, pupil[0]).some((x) => x.times === pupil[2] && x.points === pupil[3] / 10)).toBe(true);
   });
 
-  it('says it to the nearest half point', () => {
-    expect([0.2, 0.4, 1, 1.6, 3].map(gaveWords)).toEqual(['a little', 'about half an overall point', 'about one overall point', 'about 1.5 overall points', 'about 3 overall points']);
-    expect(taughtLine(['x', 'Sam Hill', 1, 5, 2030])).toBe('Sam Hill: about half an overall point over one offseason');
-    expect(taughtSummary([['x', 'Sam Hill', 1, 5, 2030], ['y', 'Joe Dunn', 3, 21, 2031]])).toBe('Taught 2 men at his position: about 2.5 overall points in all.');
-    expect(taughtSummary([['x', 'Sam Hill', 1, 5, 2030]])).toBe('Taught Sam Hill: about half an overall point over one offseason.');
+  it('says the half point it has reached', () => {
+    expect([0.2, 0.4, 1, 1.6, 3].map(gaveWords)).toEqual(['less than half an overall point', 'less than half an overall point', 'at least one overall point', 'at least 1.5 overall points', 'at least 3 overall points']);
+    expect(taughtLine(['x', 'Sam Hill', 1, 5, 2030])).toBe('Sam Hill: at least half an overall point, from one offseason');
+    expect(taughtSummary([['x', 'Sam Hill', 1, 5, 2030], ['y', 'Joe Dunn', 3, 21, 2031]])).toBe('Taught 2 men at his position: at least 2.5 overall points in all.');
+    expect(taughtSummary([['x', 'Sam Hill', 1, 5, 2030]])).toBe('Taught Sam Hill: at least half an overall point, from one offseason.');
     expect(taughtMost([['x', 'Sam Hill', 1, 5, 2030]])).toEqual([]);
-    expect(taughtMost([['x', 'A', 1, 5, 2030], ['y', 'B', 1, 15, 2030], ['z', 'C', 1, 9, 2030]], 2)).toEqual(['B: about 1.5 overall points over one offseason', 'C: about one overall point over one offseason', 'and 1 more']);
+    expect(taughtMost([['x', 'A', 1, 5, 2030], ['y', 'B', 1, 15, 2030], ['z', 'C', 1, 9, 2030]], 2)).toEqual(['B: at least 1.5 overall points, from one offseason', 'C: at least half an overall point, from one offseason', 'and 1 more']);
     expect(taughtSummary([])).toBeNull();
+    // The two that read wrong before: 0.3 and 0.4 of a point said "about half" each and "about half" together.
+    expect(taughtMost([['x', 'A', 1, 3, 2030], ['y', 'B', 1, 4, 2030]])).toEqual(['B: less than half an overall point, from one offseason', 'A: less than half an overall point, from one offseason']);
+    expect(taughtSummary([['x', 'A', 1, 3, 2030], ['y', 'B', 1, 4, 2030]])).toBe('Taught 2 men at his position: at least half an overall point in all.');
     expect([worthWords({ lo: 0.31, hi: 0.62 }), worthWords({ lo: 0, hi: 0.4 }), worthWords({ lo: 0, hi: 0.02 }), worthWords({ lo: 1, hi: 1 })]).toEqual(['0.3 to 0.6 overall points a year', 'up to 0.4 overall points a year', null, '1.0 overall point a year']);
   });
 });
