@@ -49,7 +49,7 @@ const PASSER: readonly PlayerInput['type'][] = ['qbMove', 'pumpFake', 'throw', '
  * (`threwMs` after the snap), your feet, fakes and throw at the same moments. The time you spent choosing at the line is cut; from
  * the first man in motion or line call it stands (up to `lineMs`), or he'd still be on his way. Null: no snap among them.
  */
-export function runBack(taken: Rep['inputs'], threwMs: number | null, tickMs: number, lineMs: number): Rep['inputs'] | null {
+export function runBack(taken: readonly Rep['inputs'][number][], threwMs: number | null, tickMs: number, lineMs: number): Rep['inputs'] | null {
   const snap = taken.find((x) => x.input.type === 'snap');
   if (!snap) return null;
   const called = taken.filter((x) => x.tick <= snap.tick && AT_LINE.includes(x.input.type)), moved = called.find((x) => x.input.type === 'setMotion' || x.input.type === 'lineCall');
@@ -74,7 +74,7 @@ export class AdIdeas {
   get kept(): readonly Practiced[] { return this.card.filter((p) => clearBy(p) >= this.cfg.practice.practice.minZ); }
 
   /** One of your snaps, over. `plain`: the snap as it was lined up before any design went on it. `taken`: what the engine took from you, tick by tick (absent: the play as called and the throw). */
-  saw(end: PlayState, events: readonly SimEvent[], plain: Pick<NextPlay, 'setup' | 'config'>, playId: string, taken?: Rep['inputs']): void {
+  saw(end: PlayState, events: readonly SimEvent[], plain: Pick<NextPlay, 'setup' | 'config'>, playId: string, taken?: readonly Rep['inputs'][number][]): void {
     if (!end.result || end.result.reason === 'throwaway') return;
     const thrown = events.find((e) => e.type === 'throw'), snap = plain.config.sim.tickMs, at = landingOf(end, events);
     // Your throw is run back as you threw it; anything else (a run, a sack) by the scout team's own passer and carrier.

@@ -59,7 +59,7 @@ export class AdMemory {
   }
 
   /** One of your snaps, over: it goes on film (the last `learn.window` are kept). `taken`: what the engine took from you, tick by tick. */
-  saw(end: PlayState, events: readonly SimEvent[], np: Pick<NextPlay, 'setup' | 'config'>, playId: string, taken?: Rep['inputs']): void {
+  saw(end: PlayState, events: readonly SimEvent[], np: Pick<NextPlay, 'setup' | 'config'>, playId: string, taken?: readonly Rep['inputs'][number][]): void {
     const s = adSnapOf(end, events, np.setup, playId, np.config);
     if (s) this.film = [...this.film, s].slice(-np.config.next.ad.learn.window);
     this.ideas?.saw(end, events, this.plain ?? np, playId, taken);
