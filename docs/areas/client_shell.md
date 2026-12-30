@@ -26,6 +26,7 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - `src/client/controls_side` (used by game_screen)
 
 ## Current state
+- The rules lab is on Design, Rules at any time (`lab/anytime.ts`, 2026-12-30, [decision](../decisions/league_setup_and_the_rules_lab.md)). It is never saved to a league: the staffs read the lab on file (`usage/model.ts`), so saving one would change them.
 - Settings and the game's ⚙ sheet share `levelWords` (`src/client/difficulty.ts`, 2026-12-30): each level's line, then its sizes on your ball, the other way when you defend, and the guide dots.
 - A screen that saves reads the franchise through its host at the time (`o.state()`), never the copy it was drawn from. Roster's What pays (2026-12-30) measured and saved from Roster's copy, which undid anything changed since.
 - `test/client/sim_pool.test.ts` has a pool whose worker answers with an error (its stand-in, `standIn`, breaks through `onerror` instead): use it for what a thrown job does (2026-12-30).

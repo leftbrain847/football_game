@@ -310,7 +310,7 @@ const signed = (v: number): string => `${v >= 0 ? '+' : '−'}${Math.abs(v).toFi
  * The headlines, in words, from the counts alone: the play types that gained and lost the most, and the groups the
  * staffs will value more and less. Nothing when the rules are the standard ones.
  */
-export function labHeadlines(here: LabResult, standard: LabResult, cfg: LabPrefsConfig = DEFAULT_LAB_PREFS): string[] {
+export function labHeadlines(here: LabResult, standard: LabResult, cfg: LabPrefsConfig = DEFAULT_LAB_PREFS, staffs = true): string[] {
   const out: string[] = [];
   const types = typeRows(here, standard).map((r) => ({ ...r, d: r.here - r.standard })).filter((r) => Math.abs(r.d) >= 0.05).sort((a, b) => b.d - a.d);
   const up = types[0], down = types[types.length - 1];
@@ -318,7 +318,9 @@ export function labHeadlines(here: LabResult, standard: LabResult, cfg: LabPrefs
   if (down && down.d < 0) out.push(`${down.label} lose the most: ${signed(down.here)} EPA a snap here against ${signed(down.standard)} under standard rules.`);
   const groups = groupRows(here, standard, cfg).filter((g) => Math.abs(g.pref) >= 0.1).sort((a, b) => b.pref - a.pref);
   const more = groups.filter((g) => g.pref > 0).slice(0, 2), less = groups.filter((g) => g.pref < 0).reverse().slice(0, 2);
-  for (const g of more) out.push(`Staffs will value ${g.label.toLowerCase()} ${Math.round(100 * g.pref)}% more: strong against weak is worth ${signed(g.here)} EPA a snap here, ${signed(g.standard)} under standard rules.`);
-  for (const g of less) out.push(`Staffs will value ${g.label.toLowerCase()} ${Math.round(-100 * g.pref)}% less: strong against weak is worth ${signed(g.here)} EPA a snap here, ${signed(g.standard)} under standard rules.`);
+  // The share is how far a staff's board moves, so it is only said where the staffs read this lab.
+  const worth = (g: (typeof groups)[number]): string => (staffs ? `Staffs will value ${g.label.toLowerCase()} ${Math.round(100 * Math.abs(g.pref))}% ${g.pref > 0 ? 'more' : 'less'}` : `${g.label}, worth ${g.pref > 0 ? 'more' : 'less'}`);
+  for (const g of more) out.push(`${worth(g)}: strong against weak is worth ${signed(g.here)} EPA a snap here, ${signed(g.standard)} under standard rules.`);
+  for (const g of less) out.push(`${worth(g)}: strong against weak is worth ${signed(g.here)} EPA a snap here, ${signed(g.standard)} under standard rules.`);
   return out;
 }

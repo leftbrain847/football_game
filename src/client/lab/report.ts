@@ -25,10 +25,13 @@ const legend = (): HTMLElement => el('p', { className: 'lab-legend' }, [
   el('span', { className: 'lab-key s1', text: 'These rules' }), el('span', { className: 'lab-key s2', text: 'Standard rules' }),
 ]);
 
-/** The report's body (for a page or a sheet). `bent`: the rules differ from the standard ones. */
-export function labReport(rec: Pick<LabRecord, 'here' | 'standard'>, bent: boolean): HTMLElement {
+/**
+ * The report's body (for a page or a sheet). `bent`: the rules differ from the standard ones. `staffs` false: a lab
+ * no staff reads (Design's, src/client/lab/anytime.ts), so nothing is said of their draft boards.
+ */
+export function labReport(rec: Pick<LabRecord, 'here' | 'standard'>, bent: boolean, staffs = true): HTMLElement {
   const { here, standard } = rec;
-  const groups = groupRows(here, standard), types = typeRows(here, standard), heads = bent ? labHeadlines(here, standard) : [];
+  const groups = groupRows(here, standard), types = typeRows(here, standard), heads = bent ? labHeadlines(here, standard, undefined, staffs) : [];
   const parts = labParts().length;
   return el('div', { className: 'lab-report' }, [
     statRow([
@@ -40,22 +43,22 @@ export function labReport(rec: Pick<LabRecord, 'here' | 'standard'>, bent: boole
       : el('p', { className: 'lab-note', text: bent ? 'Nothing moved far from the standard game.' : 'These are the standard rules: the lab shows how the standard game plays.' }),
     section({ title: 'What each position group is worth', sub: 'EPA a snap the group adds going from weak to strong, everyone else average. Defense: the offense’s EPA it takes away.' }, [legend(), paired(groups, 'Position group worth, these rules against standard')]),
     section({ title: 'What’s working on offense', sub: 'EPA a snap by kind of play, average teams.' }, [legend(), paired(types, 'EPA a snap by kind of play, these rules against standard')]),
-    section({ title: 'How the staffs read it', sub: 'Each staff’s draft board moves by this much (some staffs trust the lab more than others).' }, [
+    ...(staffs ? [section({ title: 'How the staffs read it', sub: 'Each staff’s draft board moves by this much (some staffs trust the lab more than others).' }, [
       el('ul', { className: 'lab-prefs' }, groups.map((g) => el('li', { className: g.pref > 0 ? 'up' : g.pref < 0 ? 'down' : '' }, [
         el('span', { text: g.label }),
         el('b', { className: 'num', text: g.pref ? `${g.pref > 0 ? '+' : '−'}${Math.round(Math.abs(g.pref) * 100)}%` : 'as usual' }),
       ]))),
-    ]),
+    ])] : []),
     el('p', { className: 'lab-note', text: `How it works: ${here.snaps} designed snaps (runs, short, medium and deep passes, screens, play action against ${DEFAULT_LAB_CONFIG.defenses.length} defensive calls and ${DEFAULT_LAB_CONFIG.situations.length} situations) played by two teams of average starters, then again with each group ${DEFAULT_LAB_CONFIG.ratingSwing} rating points better and worse. Every snap is the real engine under the league’s rules; a success gains 40% of the distance on first down, 60% on second, all of it on third and fourth. Kicks and tries aren’t in it, so rules for them don’t show here, and ball carriers lateral only as often as the league’s AI laterals start (in a season, coaches learn how often laterals pay).` }),
   ]);
 }
 
 /** The report as a full page with a way back. */
-export function openLabReport(rec: Pick<LabRecord, 'here' | 'standard'>, bent: boolean, o: { title?: string; back: () => void; backLabel?: string; actions?: HTMLElement[] }): void {
+export function openLabReport(rec: Pick<LabRecord, 'here' | 'standard'>, bent: boolean, o: { title?: string; back: () => void; backLabel?: string; actions?: HTMLElement[]; staffs?: boolean }): void {
   const app = document.getElementById('app');
   app?.replaceChildren(page(appBar({ kicker: 'Rules lab', title: o.title ?? 'What’s working', back: { label: o.backLabel ?? 'Back', onClick: o.back } }), [
     pageHeader({ kicker: 'Rules lab', title: 'What’s working', sub: bent ? 'These rules against the standard game, counted from the lab’s snaps.' : 'The standard game, counted from the lab’s snaps.' }),
-    labReport(rec, bent),
+    labReport(rec, bent, o.staffs),
     ...(o.actions?.length ? [el('div', { className: 'ui-actionbar' }, o.actions)] : []),
   ], 'lab'));
   window.scrollTo(0, 0);
