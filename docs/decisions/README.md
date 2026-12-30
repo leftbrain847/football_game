@@ -39,6 +39,7 @@ One file per topic. Read the file for the area you're changing before you change
 - [Player faces](player_faces.md): every player has his own face, the same everywhere.
 - [Bodies on the field](bodies_on_the_field.md): each figure his own body and skin (from his face); detail by his share of the screen under one triangle budget, not metres; the close zoom (faces) is the replay's Close-up button only (never live play).
 - [Careers and following](careers_and_following.md): `src/franchise/career/` (pure).
+- [The writer's stories over years](the_writers_stories.md): J, 2026-12-29: one thread a man for as long as he's here; it opens only when the facts make a story, asks a question and answers it from the seasons that follow
 - [Milestone captions](milestone_captions.md): in a franchise game (Exhibition or a season game;
 - [Scouting and the draft](scouting_and_the_draft.md): `src/franchise/scouting/` and `src/franchise/draft/` are pure;
 - [A league that runs itself](a_league_that_runs_itself.md): `src/league/` is pure.
@@ -184,6 +185,8 @@ One file per topic. Read the file for the area you're changing before you change
 - [Kick returns](kick_returns.md): 2026-12-29: returns on in simmed games, the three kickoff rules, why too many go all the way (chasers blocked in the back) and the rule that stops it (off, waiting for J), rates beside football's with sources, pins.
 - [Teams practice a rule change](trait_practice.md): J (2026-12-28): under house rules every trait at every position is tested on paired practice snaps scored with and without the rules; what two runs agree on goes into every man's worth (draft, free agency, depth charts). No trait is named.
 - [Teams practice a physics change](physics_practice.md): the same nudged practice snap played under the league's physics and the standard ones from one seed; what two runs agree on goes where house-rule practice goes. No dial is named. Not the size of the field.
-- [Faster checks](faster_checks.md): J (2026-12-28): the test suite is split over 12 runners and a newer PR push cancels the old run; every test still runs on every PR.
+- [Faster checks](faster_checks.md): J (2026-12-28): the test suite is split over 12 runners and a newer PR push cancels the old run; J (2026-12-29): a PR runs only the tests it can reach, main runs them all.
 - [How long a season takes](season_speed.md): J (2026-12-28): seasons run faster with every result the same; how a season is timed (`sims/time.ts`), the table, and what was done.
 - [Defenses see where the ball goes and draw up answers](defenses_learn.md): J, 2026-12-29: where every throw lands goes on film, and a defense moves men toward what is being hit, practices it, keeps it only if it gives up fewer points; ships off until its switch-on PR.
+- [The hidden parts list](hidden_parts.md): J, 2026-12-29: the list of hidden and easy-to-miss parts J reviews, and how to update it
+- [Understanding impacts](understanding_impacts.md): J, 2026-12-29: every choice says what it does before and what it did after, sizes from the game's own functions; the ranked table of where the screen falls short.
