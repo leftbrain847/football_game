@@ -32,6 +32,8 @@ export interface DraftState {
    * `<position>:<weight bin>` (bin = weight rounded down to `prefBinLb`). Absent: every body is valued the same.
    */
   prefs?: Record<TeamId, Record<string, number>>;
+  /** Men no team cuts to get back to the limit once the draft is over (a team gave them its word: src/league/mind/word.ts). Absent: none. */
+  hold?: PlayerId[];
   prefBinLb?: number;
   /**
    * Teams' position preferences (the rules lab before a new league's first draft, src/league/lab): a value multiplier

@@ -1,0 +1,232 @@
+/** Your word (src/league/mind/word.ts): what a promise is worth, what settles it, what a team is known for, and that off it is nowhere. */
+import { describe, expect, it } from 'vitest';
+import { generateFranchise, type FranchiseState } from '../../../src/franchise';
+import { lastYearOf, marketOf, payroll, DEFAULT_CONTRACT_CONFIG as C } from '../../../src/franchise/contracts';
+import { autoDepthChart } from '../../../src/franchise/generate';
+import { pinOf } from '../../../src/franchise/pins';
+import { DEFAULT_LEAGUE_SIM_CONFIG, newSeason, newWorld, offseason, weekStep, type LeagueSeason, type LeagueWorld } from '../../../src/league';
+import { DEFAULT_STAY_CONFIG, answersOf, packAnswer, startersOf, stayAsk, stayFacts, stayPoints, unpackAnswer, type StayFacts } from '../../../src/league/mind/stay';
+import { DEFAULT_WORD_CONFIG as W, belief, countWeek, heldMen, holdSpots, namePoints, promise, settleVows, standing, takeBack, teamNames, vowsAfterSigning, vowsOf, whyNot, withVows, wordReader, wordTerms, type Vow } from '../../../src/league/mind/word';
+import { nameWords, offerOf, offerWords, vowWords } from '../../../src/league/mind/word_words';
+import { configOfSnapshot, snapshotOf } from '../../../src/league/store/season_log';
+import { startYear, stepYear } from '../../../src/league/runner';
+import { transactionsOf } from '../../../src/league/transactions';
+import { SMALL, smallFranchise } from '../fixtures';
+
+const ON = { ...DEFAULT_LEAGUE_SIM_CONFIG, stay: { ...DEFAULT_STAY_CONFIG, enabled: true }, word: { ...W, enabled: true } };
+const f0 = smallFranchise(), team = f0.league.teams[0]!.id, year = f0.clock.year;
+const active = f0.rosters[team]!.active, first = startersOf(f0);
+const sits = active.find((id) => !first.has(id))!, starts = active.find((id) => first.has(id))!;
+const vow = (v: Partial<Vow>): Vow => ({ player: starts, team, kind: 'start', season: year, state: 'open', ...v });
+const without = (f: FranchiseState, id: string): FranchiseState => ({ ...f, rosters: { ...f.rosters, [team]: { ...f.rosters[team]!, active: f.rosters[team]!.active.filter((x) => x !== id) } } });
+/** His deal ends after this season. */
+const ending = (f: FranchiseState, ...ids: string[]): FranchiseState => ({ ...f, players: { ...f.players, ...Object.fromEntries(ids.map((id) => [id, { ...f.players[id]!, contract: { startYear: f.clock.year, salaries: [3000], guaranteed: 0, signingBonus: 0 } }])) } });
+
+describe('making a promise', () => {
+  const f = ending({ ...f0, extra: { ...f0.extra } }, sits, starts);
+  it('only to a man of yours whose deal is ending, once, and only so many a year', () => {
+    expect(whyNot(without(f, sits), team, sits, 'start')).toBe('notHere');
+    expect(whyNot({ ...f, players: { ...f.players, [sits]: { ...f.players[sits]!, contract: { startYear: year, salaries: [1000, 1000], guaranteed: 0, signingBonus: 0 } } } }, team, sits, 'start')).toBe('dealGoesOn');
+    let s = promise(f, team, sits, 'start');
+    expect(vowsOf(s)).toEqual([vow({ player: sits, season: year + 1, state: 'given' })]);
+    expect(whyNot(s, team, sits, 'start')).toBe('already');
+    s = promise(promise(s, team, sits, 'safe'), team, starts, 'safe');
+    expect(vowsOf(s)).toHaveLength(W.maxPerYear);
+    expect(whyNot(s, team, starts, 'start')).toBe('tooMany');
+    expect(promise(s, team, starts, 'start')).toBe(s);
+  });
+  it('taken back before he signs, the file is as if it was never made; one he signed on stands', () => {
+    expect(JSON.stringify(takeBack(promise(f, team, sits, 'start'), team, sits, 'start'))).toBe(JSON.stringify(f));
+    const open = withVows(f, [vow({})]);
+    expect(vowsOf(takeBack(open, team, starts, 'start'))).toEqual([vow({})]);
+  });
+});
+
+describe('what settles it', () => {
+  const at = (v: Partial<Vow>, weeks?: [number, number], f = f0) => standing(withVows(f, [vow(v)]), vow(v), weeks ? { [v.player ?? starts]: weeks } : {});
+  it('a job: his weeks first in a spot, of those he was healthy', () => {
+    expect(at({}, [12, 16]).state).toBe('kept');
+    expect(at({}, [11, 16]).state).toBe('broken');
+    expect(at({}, [0, W.minWeeks - 1]).state).toBe('unsettled');
+  });
+  it('gone before the season is over, either promise is broken, and it says how', () => {
+    const cut = without(f0, starts), other = f0.league.teams[1]!.id;
+    const dealt = { ...cut, rosters: { ...cut.rosters, [other]: { ...cut.rosters[other]!, active: [...cut.rosters[other]!.active, starts] } } };
+    for (const kind of ['start', 'safe'] as const) {
+      expect(at({ kind }, [16, 16], cut)).toMatchObject({ state: 'broken', gone: 'cut' });
+      expect(at({ kind }, [16, 16], dealt)).toMatchObject({ state: 'broken', gone: 'traded' });
+    }
+    expect(at({ kind: 'safe' }).state).toBe('kept');
+  });
+  it('traded away and brought back is still traded', () => {
+    const f = { ...f0, extra: { ...f0.extra, career: { games: [], follow: [], players: { [starts]: { l: [], sn: {}, m: [{ k: 'traded', y: year, from: team, to: 'x', for: [] }] } } } } } as FranchiseState;
+    expect(at({ kind: 'safe' }, undefined, f)).toMatchObject({ state: 'broken', gone: 'traded' });
+  });
+  it('a finished one never changes again, and is forgotten after its years', () => {
+    const f = withVows(f0, [vow({ state: 'kept', season: year - W.memoryYears }), vow({ state: 'broken', season: year - 1 })]);
+    expect(vowsOf(settleVows(f, { year }))).toEqual([vow({ state: 'broken', season: year - 1 })]);
+  });
+  it('a man who did not sign was promised nothing', () => {
+    const f = withVows(f0, [vow({ state: 'given', season: year }), vow({ state: 'given', season: year, player: 'gone' })]);
+    expect(vowsOf(vowsAfterSigning(f))).toEqual([vow({})]);
+  });
+  it('weeks are counted on the chart in force; a week he is hurt or his team is off is no week', () => {
+    const f = withVows(f0, [vow({}), vow({ player: sits })]), base = newSeason(f, SMALL), other = f.league.teams[1]!.id;
+    const game = { id: 'g', week: 1, home: team, away: other, score: [7, 0] as [number, number], ot: false, plays: 100 };
+    const one = countWeek(f, { ...base, week: 1, games: [game], out: [[]] });
+    expect(one.word).toEqual({ [starts]: [1, 1], [sits]: [0, 1] });
+    expect(countWeek(f, { ...one, week: 2, games: [{ ...game, week: 2 }], out: [[], [starts]] }).word).toEqual({ [starts]: [1, 1], [sits]: [0, 2] });
+    expect(countWeek(f, { ...one, week: 2, out: [[], []] }).word).toEqual(one.word);
+    // The staff's chart of the week, not the one the season opened with.
+    const chart = f.depthCharts[team]!, slots = Object.fromEntries(Object.entries(chart.slots).map(([k, ids]) => [k, ids.filter((x) => x !== starts)])) as typeof chart.slots;
+    expect(countWeek(f, { ...base, week: 1, games: [game], out: [[]], charts: { [team]: { ...chart, slots } } }).word![starts]).toEqual([0, 1]);
+  });
+});
+
+describe('what it is worth', () => {
+  const even: StayFacts = { years: 4, atLeast: false, won: 8, lost: 8, tied: 1, starts: false, wouldStart: true, age: 26, pct: 0.6 }, mind = { loyalty: 60, ambition: 80 };
+  const w = { start: 0, safe: 0, him: 0, name: 0 };
+  it('a job promised is worth what sitting costs, as far as he believes it, and nothing to a man who starts', () => {
+    const now = stayPoints(even, mind).job;
+    expect(now).toBeGreaterThan(0);
+    expect(stayPoints({ ...even, word: { ...w, start: 1 } }, mind).promise).toBeCloseTo(-now, 9);
+    expect(stayPoints({ ...even, word: { ...w, start: 0.5 } }, mind).promise).toBeCloseTo(-now / 2, 9);
+    expect(stayPoints({ ...even, starts: true, word: { ...w, start: 1 } }, mind).promise).toBeCloseTo(0, 9);
+  });
+  it('safety is worth more to a loyal man; a promise broken to him can make him leave', () => {
+    expect(stayPoints({ ...even, word: { ...w, safe: 6 } }, { loyalty: 100, ambition: 50 }).promise).toBeCloseTo(-6, 9);
+    expect(stayPoints({ ...even, word: { ...w, safe: 6 } }, { loyalty: 0, ambition: 50 }).promise).toBeCloseTo(0, 9);
+    const calm = { loyalty: 55, ambition: 70 };
+    expect(stayAsk(even, calm).leaves).toBe(false);
+    expect(stayAsk({ ...even, word: { ...w, him: W.himBroken } }, calm).leaves).toBe(true);
+  });
+  it('the more he has seen kept, the more he believes', () => {
+    expect(belief({ kept: 0, broken: 0 })).toBe(0.75);
+    expect(belief({ kept: 2, broken: 0 })).toBeGreaterThan(0.75);
+    expect(belief({ kept: 0, broken: 1 })).toBeLessThan(0.75);
+  });
+  it('his own broken promise is his, everyone else hears of it, and it counts once for each', () => {
+    const f = withVows(f0, [vow({ state: 'broken', season: year - 1 })]), read = wordReader({ franchise: f, season: year });
+    expect(read(starts, team)).toMatchObject({ him: { kept: 0, broken: 1 }, stay: { him: W.himBroken, name: 0 } });
+    expect(read(sits, team)).toMatchObject({ him: { kept: 0, broken: 0 }, stay: { him: 0, name: W.nameBroken } });
+    const terms = wordTerms({ franchise: f, season: year }), other = f.league.teams[1]!.id;
+    expect([terms.refuses(team, starts), terms.refuses(team, sits), terms.refuses(other, starts)]).toEqual([true, false, false]);
+    expect([terms.points(team, starts), terms.points(team, sits), terms.points(other, starts)]).toEqual([W.himBroken, W.nameBroken, 0]);
+  });
+  it('a row says a team’s word only when there is one, and reads back', () => {
+    const a = { player: 'p', team: 't', outcome: 'signed' as const, market: 1000, asked: 900, points: { ...stayPoints(even, { loyalty: 50, ambition: 55 }) } };
+    expect(packAnswer(a)).toHaveLength(11);
+    const b = { ...a, points: { ...a.points, promise: -4.5, word: 0, name: 0 } };
+    expect(packAnswer(b)).toHaveLength(12);
+    expect(unpackAnswer(packAnswer(b)).points.promise).toBe(-4.5);
+  });
+});
+
+describe('what a team is known for', () => {
+  it('deals broken off, counted against the average team; a man let go for nothing is not one', () => {
+    const other = f0.league.teams[1]!.id, row = (kind: number, from: string, dead = 0): [number, number, string, string, string, number, number, number, number] => [0, kind, 'p', '', from, 0, 0, dead, 0];
+    const RELEASE = 3, TRADE = 5, ledger = { tx: [{ year: year - W.memoryYears, rows: [row(TRADE, team)] }, { year, rows: [row(TRADE, team), row(RELEASE, team, 500), row(RELEASE, team), row(RELEASE, other, 500)] }], depth: [] };
+    const n = teamNames({ franchise: f0, ledger, season: year });
+    expect([n[team]!.cut, n[other]!.cut]).toEqual([2, 1]);
+    expect(n[team]!.usual).toBeCloseTo(3 / f0.league.teams.length, 9);
+    // One team's gain is the others' loss: prices as a whole stay where they are.
+    expect(Object.values(n).reduce((a, x) => a + namePoints(x), 0)).toBeCloseTo(0, 9);
+    expect(namePoints({ kept: 0, broken: 20, cut: 0, usual: 0 })).toBe(W.nameMost);
+  });
+});
+
+/** A season whose records are written, not played, every week counted. */
+function summer(w: LeagueWorld, cfg: typeof ON | typeof DEFAULT_LEAGUE_SIM_CONFIG, weeks = 17): { world: LeagueWorld; season: LeagueSeason } {
+  let s = newSeason(w.franchise, cfg);
+  w.franchise.league.teams.forEach((t, i) => { const r = s.records[t.id]!; r.w = i % 2 ? 11 : 6; r.l = 17 - r.w; });
+  const step = weekStep(w, { ...cfg, inSeason: { enabled: false } });
+  for (let k = 1; k <= weeks; k++) { s = { ...s, week: k, games: [...s.games, ...s.schedule.games.filter((g) => g.week === k).map((g) => ({ ...g, score: [1, 0] as [number, number], ot: false, plays: 1 }))], out: [...(s.out ?? []), []] }; if (step) s = step(s); }
+  return { world: offseason(w, s, cfg).world, season: s };
+}
+
+describe('two summers with it on', () => {
+  const w0 = newWorld(generateFranchise(2031)), me = w0.franchise.league.teams[0]!.id;
+  const facts = stayFacts({ franchise: w0.franchise, season: w0.franchise.clock.year, records: {}, starters: ON.trades.starters }, w0.franchise.clock.year + 1), market = marketOf(w0.franchise);
+  const mine = w0.franchise.rosters[me]!.active.map((id) => w0.franchise.players[id]!).filter((p) => lastYearOf(p.contract!) === w0.franchise.clock.year);
+  const bench = mine.filter((p) => { const x = facts(p, me, market); return !x.starts && x.pct > 0.45 && x.age < 31; });
+  // The best man on the bench whose deal is up.
+  const man = bench.sort((a, b) => facts(b, me, market).pct - facts(a, me, market).pct)[0]!;
+
+  it('off, a promise on file changes nothing in the summer', () => {
+    const plain = summer(w0, { ...DEFAULT_LEAGUE_SIM_CONFIG, stay: ON.stay }), said = summer(w0, { ...DEFAULT_LEAGUE_SIM_CONFIG, stay: ON.stay, word: { ...W, enabled: false } });
+    expect(JSON.stringify(said.world)).toBe(JSON.stringify(plain.world));
+    expect('word' in plain.season).toBe(false);
+    expect(plain.world.franchise.extra?.['word']).toBeUndefined();
+  });
+
+  it('promised a job he signs for less, has the spot when camp opens, and the season keeps the promise', () => {
+    expect(man).toBeDefined();
+    const w1 = { ...w0, franchise: promise(w0.franchise, me, man.id, 'start') }, a = summer(w1, ON).world, b = summer(w0, ON).world;
+    const ask = (x: LeagueWorld) => answersOf(x.franchise, me).find((y) => y.player === man.id)!;
+    expect(ask(a).outcome).toBe('signed');
+    expect(ask(a).asked).toBeLessThan(ask(b).asked);
+    expect(ask(a).points.promise).toBeLessThan(0);
+    expect(vowsOf(a.franchise)).toEqual([{ player: man.id, team: me, kind: 'start', season: a.franchise.clock.year, state: 'open', pin: true }]);
+    expect(startersOf(a.franchise).has(man.id)).toBe(true);
+    expect([...heldMen(a.franchise)]).toEqual([man.id]);
+    const c = summer(a, ON);
+    const [started, healthy] = c.season.word![man.id]!;
+    expect(started).toBe(healthy);
+    expect(healthy).toBeGreaterThan(12);
+    const v = vowsOf(c.world.franchise)[0]!;
+    expect(v).toMatchObject({ state: 'kept', weeks: [started, healthy] });
+    expect(v.pin).toBeUndefined();
+    expect(pinOf(c.world.franchise, me, man.id)).toBeUndefined();
+    for (const t of c.world.franchise.league.teams) expect(payroll(c.world.franchise, t.id, c.world.franchise.clock.year), t.id).toBeLessThanOrEqual(C.cap);
+  });
+
+  it('a man a team broke its word to does not sign with it', () => {
+    const y = w0.franchise.clock.year, broke = Object.values(w0.franchise.rosters).flatMap((r) => r.active).filter((id) => lastYearOf(w0.franchise.players[id]!.contract!) === y);
+    // Every team broke its word to every man whose deal ends: nobody who walks comes back to the team he left.
+    const f = withVows(w0.franchise, broke.map((id) => ({ player: id, team: w0.franchise.league.teams.find((t) => w0.franchise.rosters[t.id]!.active.includes(id))!.id, kind: 'safe', season: y, state: 'broken' })));
+    const x = summer({ ...w0, franchise: f }, ON).world, tx = transactionsOf(x.ledger!, y + 1), was = new Map(vowsOf(f).map((v) => [v.player, v.team]));
+    const back = tx.filter((t) => t.kind === 'sign' && was.get(t.player) === t.team);
+    expect(tx.filter((t) => t.kind === 'sign' && was.has(t.player)).length).toBeGreaterThan(20);
+    expect(back).toEqual([]);
+  });
+
+  it('the same summer twice is the same, and a snapshot says both switches', () => {
+    const w1 = { ...w0, franchise: promise(w0.franchise, me, man.id, 'safe') };
+    expect(JSON.stringify(summer(w1, ON).world)).toBe(JSON.stringify(summer(w1, ON).world));
+    expect(configOfSnapshot(snapshotOf(w0, ON)).word).toEqual(ON.word);
+    expect('word' in snapshotOf(w0, { ...DEFAULT_LEAGUE_SIM_CONFIG }).config).toBe(false);
+  });
+});
+
+describe('a season really played', () => {
+  it('counts his weeks as they are played, and the staff leaves him his spot', () => {
+    const cfg = { ...SMALL, stay: ON.stay, word: ON.word }, w = newWorld({ ...f0, extra: { ...f0.extra } }, { adaptive: true });
+    const held = holdSpots(withVows(w.franchise, [vow({ player: sits })])), weeks = 6;
+    let j = startYear({ ...w, franchise: { ...held, depthCharts: { ...held.depthCharts, [team]: autoDepthChart(held, team) } } }, cfg);
+    while (j.season.week < weeks) j = stepYear(j);
+    const [started, healthy] = j.season.word![sits]!, played = j.season.games.filter((g) => g.home === team || g.away === team).length;
+    expect(started).toBe(healthy);
+    expect(healthy).toBeGreaterThan(0);
+    expect(healthy).toBeLessThanOrEqual(played);
+    expect(vowsOf(settleVows(held, j.season))[0]!.state).toBe(healthy < W.minWeeks ? 'unsettled' : 'kept');
+  });
+});
+
+describe('in words', () => {
+  const read = wordReader({ franchise: f0, season: year })(sits, team, ['start']);
+  const base: StayFacts = { years: 4, atLeast: false, won: 8, lost: 8, tied: 1, starts: false, wouldStart: true, age: 26, pct: 0.6 }, known = { loyalty: { lo: 50, hi: 60 }, ambition: { lo: 60, hi: 80 } };
+  const range = { points: {} as never, total: { lo: 0, hi: 0 }, leaves: 'no' as const };
+  it('the size said before is the size he is moved by', () => {
+    const p = { facts: base, range, market: 10_000 }, o = offerOf(p, 'start', read, f0.players[sits]!, known);
+    expect(o.share.lo).toBeCloseTo(-DEFAULT_STAY_CONFIG.benchPoints * 0.8 * 0.75, 9);
+    expect(offerWords(o, p, read).effect).toContain('Takes 6% to 8% off his price.');
+    const s = { ...p, facts: { ...base, starts: true } };
+    expect(offerWords(offerOf(s, 'start', read, f0.players[sits]!, known), s, read).effect).toBe('Changes nothing: he starts for you already.');
+  });
+  it('a promise says how it stands and how it ended', () => {
+    expect(vowWords(vow({ state: 'broken', weeks: [5, 12] }))).toBe('Broken. First in a spot 5 of the 12 weeks he was healthy, and he needed 75%.');
+    expect(vowWords(vow({ state: 'broken', weeks: [5, 12] }), 'open')).toBe('First in a spot 5 of the 12 weeks he was healthy. Short of the 75% he needs so far.');
+    expect(vowWords(vow({ state: 'broken', gone: 'traded' }), 'open')).toBe('Broken. You traded him.');
+    expect(nameWords({ kept: 1, broken: 1, cut: 5, usual: 3 }).lines).toEqual(['1 promise broken: 2% more', '1 promise kept: 0.5% less', '5 men traded or cut with time left on their deals, against 3.0 on an average team: 1% more']);
+  });
+});

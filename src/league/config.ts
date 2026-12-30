@@ -219,6 +219,7 @@ export interface HistoryConfig {
 
 import type { AdjustedConfig } from './adjusted/config';
 import type { StayConfig } from './mind/stay';
+import type { WordConfig } from './mind/word';
 
 export interface LeagueSimConfig {
   game: GameSimConfig;
@@ -251,6 +252,8 @@ export interface LeagueSimConfig {
    * shipped). A season snapshot states it when it is on; one that does not is played again with it off (store/season_log.ts).
    */
   stay?: StayConfig;
+  /** Promises, and what teams are known for (./mind/word.ts, docs/decisions/your_word.md). Absent: `DEFAULT_WORD_CONFIG` (off as shipped); a snapshot states it as it does `stay`. */
+  word?: WordConfig;
   /** Overrides on `DEFAULT_USAGE_CONFIG.traits`: how much the teams practice a league's house rules and changed physics (./trait_practice.ts). */
   traits?: Partial<UsageConfig['traits']>;
   /**

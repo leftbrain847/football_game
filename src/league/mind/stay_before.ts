@@ -11,7 +11,8 @@ import { expireContracts } from '../cap';
 import { DEFAULT_LEAGUE_SIM_CONFIG, type LeagueSimConfig } from '../config';
 import type { LeagueSeason } from '../season';
 import { worldOf } from '../saved';
-import { usageConfigOf, usageModelOf } from '../world';
+import { usageConfigOf, usageModelOf, wordRules } from '../world';
+import { wordReader } from './word';
 import { withCharts } from '../usage/inseason';
 import { DEFAULT_STAY_CONFIG, askedPrice, stayFacts, stayRange, type KnownMind, type Range, type StayFacts, type StayRange } from './stay';
 
@@ -37,7 +38,8 @@ export function stayPreview(state: FranchiseState, team: TeamId, season: Pick<Le
   const model = w.adapt && w.usage ? usageModelOf(w, usageConfigOf(cfg)) : null, film = !!model && model.seasons > 0, one = film && model.cfg.oneWorth.enabled;
   const worth = film ? model.worth : undefined, worthTo = one ? (t: TeamId, p: Player): number => model.worthTo(t, p) : undefined;
   const market = marketOf(f, worth), mine = worthTo ? Object.assign({ ...market }, { worth: (p: Parameters<NonNullable<typeof worth>>[0]) => worthTo(team, p as Player) }) : market;
-  const facts = stayFacts({ franchise: f, careers: w.careers, ledger: w.ledger, season: season.year, records: season.records, starters: cfg.trades.starters }, year);
+  const W = wordRules(cfg), read = W ? wordReader({ franchise: f, ledger: w.ledger, season: season.year }, W) : null;
+  const facts = stayFacts({ franchise: f, ...(read ? { word: (id: PlayerId, t: TeamId) => read(id, t).stay } : {}), careers: w.careers, ledger: w.ledger, season: season.year, records: season.records, starters: cfg.trades.starters }, year);
   const kept = new Set(expireContracts(f, year, C, worth, worthTo).moves.filter((m) => m.kind === 'resign' && m.team === team).map((m) => m.player));
   const practice = new Set(r.practice), value = (p: Player): number => (worthTo ? worthTo(team, p) : worth ? worth(p) : overall(p));
   return [...r.active, ...r.practice, ...r.reserve].map((id) => f.players[id]!).filter((p) => !p.contract || lastYearOf(p.contract) < year)

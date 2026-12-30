@@ -119,10 +119,10 @@ export function tradeFits(state: FranchiseState, sides: TradeSides, year: number
  * A team over the cap releases players until it isn't: never a pinned player or one its position can't spare
  * (roster minimums), backups before starters, the most room saved first. Returns the state with them off the
  * rosters (settle the move to charge dead money). `worthTo`: each team's own worth for its men (`UsageConfig.oneWorth`),
- * which then says who the starters are.
+ * which then says who the starters are. `held`: men their team gave its word to (mind/word.ts), kept like the pinned.
  */
-export function capCuts(state: FranchiseState, year: number, starters: Record<string, number>, cfg: ContractConfig = DEFAULT_CONTRACT_CONFIG, roster: RosterConfig = DEFAULT_ROSTER_CONFIG, worthTo?: (t: TeamId, p: Player) => number): FranchiseState {
-  const pinned = new Set(Object.values(pinTable(state)).flat().map((p) => p.id));
+export function capCuts(state: FranchiseState, year: number, starters: Record<string, number>, cfg: ContractConfig = DEFAULT_CONTRACT_CONFIG, roster: RosterConfig = DEFAULT_ROSTER_CONFIG, worthTo?: (t: TeamId, p: Player) => number, held: ReadonlySet<PlayerId> = new Set()): FranchiseState {
+  const pinned = new Set([...Object.values(pinTable(state)).flat().map((p) => p.id), ...held]);
   let s = state;
   for (const t of Object.keys(state.rosters).sort()) {
     // Removing him takes his hit off the payroll; his dead money is charged when the move is settled, so count it here.
