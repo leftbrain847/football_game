@@ -69,7 +69,7 @@ export interface ColumnConfig {
   told: number;
 }
 
-export const DEFAULT_COLUMN_CONFIG: ColumnConfig = { items: 3, words: 75, headline: 9, gap: 12, floor: 0.36, single: 0.6, followed: 2, score: 0.25, story: { turn: 0.45, beat: 0.25 }, near: 0.8, take: { made: 0.45, settled: 0.75 }, worth: { check_in: 0.45, lost_job: 0.6, contract_year: 0.6, moved: 0.8, won_job: 0.85, stand_in: 0.8 },
+export const DEFAULT_COLUMN_CONFIG: ColumnConfig = { items: 3, words: 75, headline: 9, gap: 12, floor: 0.36, single: 0.6, followed: 2, score: 0.25, story: { turn: 0.45, beat: 0.25 }, near: 0.8, take: { made: 0.45, settled: 0.75 }, worth: { lost_job: 0.6, contract_year: 0.6, moved: 0.8, won_job: 0.85, stand_in: 0.8 },
   playoff: 0.95, final: 1.5, title: 1.6, season: 1.3, led: 0.3, quarterback: 0.98, usual: { days: 2, rank: 3, keeps: 0.5 }, summer: { items: 4, words: 110, kept: 2 }, firstRound: 1.5,
   again: 0.1, told: 40 };
 

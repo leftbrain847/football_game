@@ -430,7 +430,7 @@ export const HEADLINES: Rule[] = [
   rule('^The first loss, to ', (_, c) => lost(gameNow(c)) && num(gameNow(c), 'l') === 1),
   rule('^Lost to .+, S$|^(?<r>\\d+–\\d+), the wrong way$|^Out, (?<q>\\d+–\\d+)$', (g, c) => lost(gameNow(c)) && scoreOf(gameNow(c), ...((g['r'] ?? g['q'] ?? `${g['hi']}–${g['lo']}`).split('–') as [string, string]))),
   rule('^N points? (?:short of|behind) |^Lost to .+, by M points?$|^Second, by (?<k>.+) points?$', (g, c) => lost(gameNow(c)) && value((g['n'] ?? g['m'] ?? g['k'])!) === num(gameNow(c), 'them') - num(gameNow(c), 'us')),
-  rule('^(?<x>\\d+) points were not enough$|^(?<y>\\d+) points against ', (g, c) => lost(gameNow(c)) && value((g['x'] ?? g['y'])!) === num(gameNow(c), 'us')),
+  rule('^(?<x>\\d+) points were not enough$|^(?<y>\\w+) points against ', (g, c) => lost(gameNow(c)) && value((g['x'] ?? g['y'])!) === num(gameNow(c), 'us')),
   rule('^No points against ', (_, c) => num(gameNow(c), 'us') === 0),
   rule('^(?<x>\\d+) each$|^A tie with ', (g, c) => num(gameNow(c), 'us') === num(gameNow(c), 'them') && (!g['x'] || value(g['x']) === num(gameNow(c), 'us'))),
   rule(' out, .+ through$', (_, c) => won(gameNow(c)) && c.when.week > 100),
