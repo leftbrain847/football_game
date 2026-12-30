@@ -1,7 +1,51 @@
 /**
- * The writer's parts, joined: what the desk (./desk.ts) hands each week to. The one place that knows them all, so a
- * part goes in here and nowhere else. None is in yet: the desk keeps the years and they stay empty.
+ * The writer's parts, joined: what the desk (./desk.ts) hands each week to. The one place that knows them all: the
+ * week's facts are found (facts.ts), stories take them in (threads.ts), opinions meet them and may be made (takes.ts),
+ * and the column is written from all of it (column.ts). Each part's memory is its own key of `mind`.
  */
-import { NO_PARTS, type WriterParts } from './desk';
+import { PLAYOFF_WEEK } from '../season';
+import { emptyPress, writeColumn, type Press } from './column';
+import type { Setting, WriterParts, Written } from './desk';
+import { offseasonFacts, playoffFacts, seasonFacts, weekFacts } from './facts';
+import { DEFAULT_FACTS_CONFIG } from './facts_config';
+import type { WriterMind } from './store';
+import { noTakes, takesThrough, type TakeState } from './takes';
+import { emptyStoryBook, factsNeeded, followStories, type StoryBook } from './threads';
+import type { Fact, When } from './types';
 
-export const WRITER_PARTS: WriterParts = NO_PARTS;
+const storiesIn = (m: WriterMind): StoryBook => (m['stories'] as StoryBook | undefined) ?? emptyStoryBook();
+const takesIn = (m: WriterMind): TakeState => (m['takes'] as TakeState | undefined) ?? noTakes();
+const pressIn = (m: WriterMind): Press => (m['press'] as Press | undefined) ?? emptyPress();
+
+/** A moment's facts followed, judged and written up. `now`: every fact of the moment, the ones already kept included. */
+function told(x: Setting, when: When, facts: readonly Fact[], now: readonly Fact[] = facts): Written {
+  const { franchise: f } = x.world, all = [...x.past, ...facts];
+  const stories = followStories(storiesIn(x.mind), now, when);
+  const { takes, through } = takesThrough(takesIn(x.mind), all, when, x.team, f.seed);
+  const { column, press } = writeColumn({ when, city: f.league.teams.find((t) => t.id === x.team)?.city ?? x.team, facts: now, past: all, seed: f.seed }, pressIn(x.mind));
+  return { facts, mind: { ...x.mind, stories, takes: { takes, through }, press }, column };
+}
+
+export const WRITER_PARTS: WriterParts = {
+  week({ before, after, marks, was, ...x }) {
+    const earlier = marks.find((m) => m.week === after.week - DEFAULT_FACTS_CONFIG.usage.games);
+    return told(x, { year: after.year, week: after.week }, weekFacts({ world: x.world, team: x.team, before, after, past: x.past, ...(earlier ? { earlier } : {}), ...(was ? { was } : {}) }));
+  },
+  playoff({ season, game, box, ...x }) {
+    const facts = playoffFacts({ world: x.world, team: x.team, season, game, box, past: x.past });
+    // The final is the year's last week: it is told together with the year (`season`), in one piece.
+    return game.round === season.rounds ? { facts } : told(x, { year: season.year, week: PLAYOFF_WEEK + game.round }, facts);
+  },
+  season({ season, ...x }) {
+    const facts = seasonFacts({ world: x.world, team: x.team, season, past: x.past }), when: When = { year: season.year, week: PLAYOFF_WEEK + season.rounds };
+    return told(x, when, facts, [...x.past.filter((f) => f.when.year === when.year && f.when.week === when.week), ...facts]);
+  },
+  offseason({ before, season, ...x }) {
+    return told(x, { year: x.world.franchise.clock.year, week: 0 }, offseasonFacts({ before, season, after: x.world, team: x.team, past: x.past }));
+  },
+  needs(mind) {
+    const out = factsNeeded(storiesIn(mind));
+    for (const t of takesIn(mind).takes) for (const id of [...t.because, ...(t.settled?.by ?? [])]) out.add(id);
+    return out;
+  },
+};

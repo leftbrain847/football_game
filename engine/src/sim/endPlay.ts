@@ -84,7 +84,7 @@ function nearestDefenderWithin(state: PlayState, at: Vec, reach: number): string
 function outcomeEvents(kind: ContestKind, outcome: string, reason: EndReason, winnerId: string | null, targetId: string | null, timeMs: number, config: ResolvedConfig, state: PlayState, ball: BallState, brokenUpBy?: string): SimEvent[] {
   if (outcome === config.sport.outcomeMapping.receiverWinsInGoal) return winnerId ? [{ type: 'touchdown', scorerId: winnerId, timeMs }] : [];
   if (kind === 'defenderWins' && winnerId) return [{ type: 'interception', defenderId: winnerId, timeMs }];
-  if ((kind === 'noContest' || kind === 'tipped') && (reason === 'arrival' || reason === 'throwaway' || reason === 'pocketExpired' || (reason === 'timeout' && state.ball.status === 'inFlight'))) {
+  if ((kind === 'noContest' || kind === 'tipped') && (reason === 'arrival' || reason === 'throwaway' || reason === 'spike' || reason === 'pocketExpired' || (reason === 'timeout' && state.ball.status === 'inFlight'))) {
     // Only a ball that arrives can be broken up: it lands at `ball`. A throwaway is not a landing.
     const at = reason === 'arrival' && ball.status === 'dead' ? ball.pos : null;
     const defenderId = brokenUpBy ?? (at ? nearestDefenderWithin(state, at, config.resolution.breakupReachYds) : null);

@@ -12,6 +12,7 @@
 import type { DepthSlot } from '../../franchise/depth';
 import type { GameBox } from '../../franchise/career/stats';
 import type { FranchiseState, PlayerId, TeamId } from '../../franchise/types';
+import type { PlayerSeason } from '../season';
 import { emptyFacts, packColumn, packFacts, trimFacts, unpackColumn, unpackFacts, type PackedColumn, type PackedFacts } from './pack';
 import { DEFAULT_WRITER_CONFIG, type Column, type Fact, type WriterConfig } from './types';
 
@@ -25,6 +26,8 @@ export interface MemoryConfig {
   keepWeight: number;
   /** In a trimmed year these stay whatever they weigh: how a man came, each game's score, each year's line. What later facts are worked out from. */
   keepKinds: readonly string[];
+  /** Weeks of the season's totals kept on the desk while it is played (4: as far back as a fact looks). */
+  marks: number;
   /** The most a trimmed year may take in the save, in characters of JSON (the size test holds it) (30,000). */
   bytesPerYear: number;
 }
@@ -33,6 +36,7 @@ export const DEFAULT_MEMORY_CONFIG: MemoryConfig = {
   wholeYears: 3,
   keepWeight: 0.6,
   keepKinds: ['game', 'season', 'drafted', 'signed', 'traded_for', 'kept', 'first_start', 'big_game', 'player_season', 'old_team', 'champion', 'retired'],
+  marks: 4,
   bytesPerYear: 30_000,
 };
 
@@ -66,6 +70,8 @@ export interface WriterDesk {
   year: WriterYear;
   mind: WriterMind;
   seen?: LastSeen;
+  /** The team's men's season totals after each of the last few weeks, newest last: how a man is being used now is told against how he was. */
+  marks?: { week: number; players: Record<PlayerId, PlayerSeason> }[];
   /** The team's playoff games so far, by round: the season keeps their scores only. */
   boxes?: { round: number; box: GameBox }[];
 }
