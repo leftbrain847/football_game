@@ -28,14 +28,21 @@ export interface DefenseBookEntry {
   design: DefenseDesign;
   /** Season it joined the book. */
   since: number;
-  /** `user`: given to this team by the user; `copied`: picked up from film; `invented`: the staff's own idea (./defense_learn.ts). */
-  origin: 'user' | 'copied' | 'invented';
+  /**
+   * `user`: given to this team by the user; `copied`: picked up from film; `invented`: the staff's own idea
+   * (./defense_learn.ts, ./defense_evo.ts); `base`: one of the defenses every staff starts with (./defense_base.ts).
+   */
+  origin: 'user' | 'copied' | 'invented' | 'base';
   /** What practice said of it: snaps, and the points it gave up on them beside the same snaps without it (sum, sum of squares). */
   practiced?: [snaps: number, diff: number, sq: number];
   /** Drawn for an offense strong to the right, and turned over for one strong to the left (a user's design stands as drawn). */
   turns?: true;
   /** Copied from this team. */
   from?: TeamId;
+  /** Lineage: the defense it grew from (./defense_evo.ts); a copy carries its source's. */
+  parent?: string;
+  /** What it was thought to be worth when it joined the book (EPA a snap saved beside the call as it is), before film of its own. */
+  start?: number;
 }
 
 /** A design's life in the league (the offense's `PlayLore`). */
@@ -53,6 +60,13 @@ export interface DefenseLore {
   snaps: number;
   /** As its entries' (`DefenseBookEntry.turns`). */
   turns?: true;
+  /** The defense it grew from, and in a cross the one whose coverage it has. */
+  parent?: string;
+  crossed?: string;
+  /** The situation and the kind of play it was drawn for (./defense_evo.ts `Aim`). */
+  aim?: { sit: string; family: string };
+  /** As its first entry's (`DefenseBookEntry.start`). */
+  start?: number;
 }
 
 /** `AdaptState.defenses`. */
@@ -204,7 +218,8 @@ export function defenseOffseason(a: AdaptState, staffs: Record<TeamId, TeamStaff
   const out = { ...staffs };
   let copied = 0;
   // Designs on film, the most played first (ties by id), each with the team that played it most.
-  const onFilm = Object.keys(lore).map((id) => ({ id, snaps: defenseFilmOf(tape, id) })).filter((f) => f.snaps >= proof)
+  // (A whole defense, one with its own call, spreads by what it's worth on film instead: ./defense_evo.ts.)
+  const onFilm = Object.keys(lore).filter((id) => !lore[id]!.design.call).map((id) => ({ id, snaps: defenseFilmOf(tape, id) })).filter((f) => f.snaps >= proof)
     .sort((x, y) => y.snaps - x.snaps || (x.id < y.id ? -1 : 1));
   for (const t of teams) {
     const st = out[t];

@@ -254,6 +254,26 @@ function filmByCall(defense: Readonly<Record<string, Belief>>): Map<string, Beli
   return out;
 }
 
+/** Every call the coordinator can make in a situation (coverage × blitzers) with today's rule's weight for it: the call's prior (see `callCounter`). */
+export function callOptions(staff: Pick<TeamStaff, 'style'>, sit: Pick<Situation, 'distance'>, base: GameConfig, cfg: CallerConfig = DEFAULT_CALLER_CONFIG): { coverage: CoverageType; blitzers: number; w: number }[] {
+  const c = base.defenseCaller, band = yardageBand(sit.distance, base), a = cfg.adaptive;
+  const options: { coverage: CoverageType; blitzers: number; w: number }[] = [];
+  const total = COVERAGE_TYPES.reduce((x, t) => x + Math.max(0, c.coverage[band][t] ?? 0), 0);
+  // The scheme (the staff's prior), then the floor: every call is on the menu.
+  const scheme = staff.style.schemeMix ?? (staff.style.scheme !== undefined ? cfg.schemes[staff.style.scheme] : undefined) ?? {};
+  const bc = Math.max(0, Math.min(1, c.blitzChance[band])), most = Math.max(cfg.maxBlitzers, c.blitzers), novelCounts = most + 1 - (c.blitzers > 0 ? 2 : 1);
+  for (const coverage of COVERAGE_TYPES) {
+    const cw = Math.max((c.coverage[band][coverage] ?? 0) * (scheme[coverage] ?? 1), cfg.counterFloor * total);
+    if (cw <= 0) continue;
+    for (let b = 0; b <= most; b++) {
+      const ruledShare = b === 0 ? (c.blitzers > 0 ? 1 - bc : 1) : b === c.blitzers ? bc : 0;
+      const w = b === 0 || b === c.blitzers ? cw * ruledShare * (novelCounts > 0 ? 1 - a.novel : 1) : (cw * a.novel) / novelCounts;
+      if (w > 0) options.push({ coverage, blitzers: b, w });
+    }
+  }
+  return options;
+}
+
 /**
  * The staff's defensive call, through the one chooser (`choose.ts`), in two decisions.
  *
@@ -279,20 +299,7 @@ export function callCounter(staff: TeamStaff, sit: Situation, base: GameConfig, 
   const pkgs = packageOptions(c), psit = packageSituation(wr, band);
   if (note) note.packageSituation = psit;
   const packageId = pkgs.length > 1 ? decide(staff.decisions, PACKAGE_DECISION, psit, pkgs, rulePriors(pkgs, ruled, a), who, unit(seed, 4), a, true) : ruled;
-  const options: { coverage: CoverageType; blitzers: number; w: number }[] = [];
-  const total = COVERAGE_TYPES.reduce((x, t) => x + Math.max(0, c.coverage[band][t] ?? 0), 0);
-  // The scheme (the staff's prior), then the floor: every call is on the menu.
-  const scheme = staff.style.schemeMix ?? (staff.style.scheme !== undefined ? cfg.schemes[staff.style.scheme] : undefined) ?? {};
-  const bc = Math.max(0, Math.min(1, c.blitzChance[band])), most = Math.max(cfg.maxBlitzers, c.blitzers), novelCounts = most + 1 - (c.blitzers > 0 ? 2 : 1);
-  for (const coverage of COVERAGE_TYPES) {
-    const cw = Math.max((c.coverage[band][coverage] ?? 0) * (scheme[coverage] ?? 1), cfg.counterFloor * total);
-    if (cw <= 0) continue;
-    for (let b = 0; b <= most; b++) {
-      const ruledShare = b === 0 ? (c.blitzers > 0 ? 1 - bc : 1) : b === c.blitzers ? bc : 0;
-      const w = b === 0 || b === c.blitzers ? cw * ruledShare * (novelCounts > 0 ? 1 - a.novel : 1) : (cw * a.novel) / novelCounts;
-      if (w > 0) options.push({ coverage, blitzers: b, w });
-    }
-  }
+  const options = callOptions(staff, sit, base, cfg);
   // Expected EPA allowed by each option, shrunk hierarchically: against this opponent's mix (each matchup shrunk toward
   // the option's overall mean, that toward every call's pooled mean), plus how the option does in this situation
   // against that (shrunk toward its mean plus the situation's own offset: every call there pooled, less overall; on a
