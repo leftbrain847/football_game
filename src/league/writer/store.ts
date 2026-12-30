@@ -145,10 +145,14 @@ export const columnsOfYear = (y: WriterYear): Column[] => y.columns.map((c) => u
  * `trimAt`, so it stands still in between and a snapshot needn't store it again.
  */
 export function trimBook(book: WriterBook, now: number, needed: ReadonlySet<string>, here: ReadonlySet<PlayerId>, cfg: MemoryConfig = DEFAULT_MEMORY_CONFIG): WriterBook {
+  const old = (y: WriterYear): boolean => cfg.trimAt.includes(now - y.facts.year);
+  if (!book.years.some(old)) return book;
+  // A line may look back at any year, not only its own.
+  const cited = new Set(columnsOf(book).flatMap((c) => [c.headline, ...c.items].flatMap((i) => i.facts)));
   let any = false;
   const years = book.years.map((y) => {
-    if (!cfg.trimAt.includes(now - y.facts.year)) return y;
-    const printed = columnsOfYear(y), cited = new Set(printed.flatMap((c) => [c.headline, ...c.items].flatMap((i) => i.facts)));
+    if (!old(y)) return y;
+    const printed = columnsOfYear(y);
     const facts = trimFacts(y.facts, (f) => f.weight >= cfg.keepWeight || cfg.keepKinds.includes(f.kind) || (cfg.keepWhileHere.includes(f.kind) && here.has(f.players[0] ?? '')) || needed.has(f.id) || cited.has(f.id));
     if (facts === y.facts) return y;
     any = true;
