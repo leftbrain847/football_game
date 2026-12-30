@@ -7,14 +7,14 @@ import { STAT_KEYS, type StatLine } from '../../../src/franchise/career/stats';
 import { teamIds } from '../../../src/franchise/contracts';
 import { fullName } from '../../../src/franchise/player';
 import { newWorld, pendingJobs, playJob, PLAYOFF_WEEK, startYear, finishYear, withResults, type GameResult, type LeagueSeason, type LeagueWorld } from '../../../src/league';
-import { transactionsOf } from '../../../src/league/transactions';
+import { chartInWeek, openingCharts, transactionsOf } from '../../../src/league/transactions';
 import { DEFAULT_FACTS_CONFIG, type FactsConfig } from '../../../src/league/writer/facts_config';
 import { inOrder, offseasonFacts, rootOf, weekFacts, yearFacts, type PlayedYearFacts } from '../../../src/league/writer/facts';
 import type { Fact } from '../../../src/league/writer/types';
 import { SMALL, smallFranchise } from '../fixtures';
 
 // One-minute quarters: the bars for a big game come down with them.
-const CFG: FactsConfig = { ...DEFAULT_FACTS_CONFIG, placeFrom: 2, streakFrom: 2, bigGame: { py: { min: 60, rank: 3 }, ry: { min: 20, rank: 5 }, cy: { min: 30, rank: 5 }, tk: { min: 4, rank: 3 } }, poorGame: { pi: 1 } };
+const CFG: FactsConfig = { ...DEFAULT_FACTS_CONFIG, placeFrom: 2, streakFrom: 2, bigGame: { py: { min: 60, rank: 3 }, ry: { min: 20, rank: 5 }, cy: { min: 30, rank: 5 }, tk: { min: 4, rank: 3 } }, poorGame: { pi: 1 }, usage: { ...DEFAULT_FACTS_CONFIG.usage, games: 2, least: 2, times: 1.5, floor: { ra: 1, rc: 1 } }, split: { least: 2, gap: 0.5 }, passedLeast: { py: 40, ry: 20, cy: 20, tk: 3 } };
 interface Year extends PlayedYearFacts { season: LeagueSeason; results: { week: number; r: GameResult }[] }
 const years: Year[] = [];
 const facts = new Map<string, Fact[]>();
@@ -166,6 +166,27 @@ describe('the writer’s facts', () => {
       expect(of('champion').map((f) => f.team)).toEqual([y.season.champion]);
       expect(of('playoffs').filter((f) => f.data['made']).map((f) => f.team).sort()).toEqual([...(y.season.seeds ?? []).flat()].sort());
     }
+  });
+
+  it('say a man won a job only if he had none, and lost one only if he has none', () => {
+    for (const f of [...every('won_job'), ...every('lost_job')]) {
+      if (f.data['summer']) continue;
+      const y = yearOf(f), d = { year: y.season.year, charts: openingCharts(y.start.franchise), out: [], changes: (y.season.depth ?? []).map((c) => ({ week: c.week, team: c.team, lists: c.lists })) };
+      const first = (w: number): boolean => CFG.starts.some((s) => chartInWeek(d, f.team, w)[s]?.[0] === f.players[0]);
+      expect([first(f.when.week), first(f.when.week + 1)]).toEqual(f.kind === 'won_job' ? [false, true] : [true, false]);
+    }
+  });
+
+  it('count what a man is getting, and what he has passed, from the games themselves', () => {
+    const touches = [...every('usage'), ...every('passed_last')];
+    for (const k of ['usage', 'passed_last']) expect(every(k).length).toBeGreaterThan(0);
+    const sum = (f: Fact, year: number, from: number, to: number, st: string): number => years.find((y) => y.season.year === year)!.results.filter((x) => x.week > from && x.week <= to).reduce((a, x) => a + (x.r.box.lines[f.players[0]!]?.[st as 'ra'] ?? 0), 0);
+    for (const f of touches) {
+      const st = String(f.data['st']), wk = f.when.week, back = wk - CFG.usage.games;
+      if (f.kind === 'usage') expect([sum(f, f.when.year, back, wk, st), sum(f, f.when.year, 0, back, st)]).toEqual([f.data['n'], f.data['nBefore']]);
+      else expect([sum(f, f.when.year, 0, wk, st), sum(f, f.when.year - 1, 0, PLAYOFF_WEEK - 1, st)]).toEqual([f.data['n'], f.data['last']]);
+    }
+    for (const f of every('split')) expect(['w1', 'l1', 't1', 'w2', 'l2', 't2'].reduce((a, k) => a + Number(f.data[k]), 0)).toBe(SMALL.schedule.gamesPerSeason);
   });
 
   it('tell a trade or a signing made between two weeks', () => {

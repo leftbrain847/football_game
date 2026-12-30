@@ -183,6 +183,8 @@ export interface WeekInput {
   past?: readonly Fact[];
   /** The franchise the week before was played with, when the person has changed the roster since: who came and went is told. */
   was?: FranchiseState;
+  /** The season `usage.games` weeks before `after`, for who is getting the ball more or less than he was; without it, nobody says. */
+  earlier?: Pick<LeagueSeason, 'week' | 'players'>;
   /** The league's settings, for who makes the playoffs. */
   league?: LeagueSimConfig;
 }
@@ -311,12 +313,20 @@ export function weekFacts(i: WeekInput, cfg: FactsConfig = DEFAULT_FACTS_CONFIG)
     }
   }
 
-  // Jobs that changed hands (from the next game on), men hurt and men back.
-  for (const c of (after.depth ?? []).slice(before.depth?.length ?? 0)) {
-    if (c.team !== team || !(cfg.starts as readonly string[]).includes(c.slot)) continue;
-    const p = f.players[c.id], lost = c.benched ? f.players[c.benched] : undefined, common = { slot: c.slot, trial: !!c.trial };
-    if (p) out.push(playerFact(d, when, 'won_job', p, true, { ...common, ...(lost ? { from: fullName(lost) } : {}) }, { ...(lost ? { with: [lost.id] } : {}), tail: c.slot }));
-    if (lost) out.push(playerFact(d, when, 'lost_job', lost, true, { ...common, ...(p ? { to: fullName(p) } : {}) }, { ...(p ? { with: [p.id] } : {}), tail: c.slot }));
+  // Jobs that changed hands (from the next game on), men hurt and men back. Staffs try a starter at a second spot, too:
+  // only a man who wasn't starting wins a job, only one who no longer starts anywhere loses his.
+  const changes = (after.depth ?? []).slice(before.depth?.length ?? 0).filter((c) => c.team === team && (cfg.starts as readonly string[]).includes(c.slot));
+  if (changes.length) {
+    const full = { ...depth, out: [] }, had = startersIn(d, full, wk), has = startersIn(d, full, wk + 1), told = new Set<PlayerId>();
+    for (const c of changes) {
+      const p = f.players[c.id], lost = c.benched ? f.players[c.benched] : undefined, common = { slot: c.slot, trial: !!c.trial }, other = { ...(lost ? { with: [lost.id] } : {}), tail: c.slot };
+      if (p && has.has(p.id) && !told.has(p.id)) {
+        told.add(p.id);
+        if (c.kind === 'move') out.push(playerFact(d, when, 'moved', p, true, { ...common, ...(lost ? { from: fullName(lost) } : {}), started: had.has(p.id) }, other));
+        else if (!had.has(p.id)) out.push(playerFact(d, when, 'won_job', p, true, { ...common, ...(lost ? { from: fullName(lost) } : {}) }, other));
+      }
+      if (lost && had.has(lost.id) && !has.has(lost.id) && !told.has(lost.id)) { told.add(lost.id); out.push(playerFact(d, when, 'lost_job', lost, true, { ...common, ...(p ? { to: fullName(p) } : {}) }, { ...(p ? { with: [p.id] } : {}), tail: c.slot })); }
+    }
   }
   out.push(...hurtFacts(d, after.injuries.filter((x) => x.wk === wk && x.y === after.year), when, starters));
   const outNow = new Set(outOf(after.injuries)), outWas = new Set(outOf(before.injuries)), playing = wk < after.schedule.weeks;
@@ -326,6 +336,8 @@ export function weekFacts(i: WeekInput, cfg: FactsConfig = DEFAULT_FACTS_CONFIG)
     const next = startersIn(d, { ...depth, out: [...depth.out.slice(0, wk), [...outNow]] }, wk + 1).has(id), missed = inj.missed - (inj.prior ?? 0);
     if (next || missed >= cfg.injuryWeeks) out.push(playerFact(d, when, 'return', p, next, { what: inj.kind, missed, ...(next ? { starts: true } : {}) }));
   }
+
+  out.push(...soFarFacts(d, i, when, starters, mine));
 
   // The men kept or signed that spring, looked at again.
   if (cfg.checkIns.some((x) => Math.round(x * after.schedule.weeks) === wk)) for (const id of mine) {
@@ -337,6 +349,35 @@ export function weekFacts(i: WeekInput, cfg: FactsConfig = DEFAULT_FACTS_CONFIG)
     if (gp) out.push(playerFact(d, when, 'check_in', p, starters.has(id), { stayed: r.joined !== after.year, apy: apyOf(p.contract), years: contractYears(p.contract), games: gp, starts: Math.min(n, gp), ...statData(cfg, p, lineOf(after.players[id])), ...recordData(after.records[team]) }));
   }
   return inOrder(out);
+}
+
+/** What a season has come to so far: a man past all of his last one, a man who stopped (or started) getting the ball, a team in two halves. */
+function soFarFacts(d: Desk, i: WeekInput, when: When, starters: ReadonlyMap<PlayerId, unknown>, mine: readonly PlayerId[]): Fact[] {
+  const { before, after, earlier } = i, { usage: u, split: sp, passedBy } = d.cfg, out: Fact[] = [], f = d.w.franchise;
+  for (const id of mine) {
+    const p = f.players[id], now = after.players[id], then = before.players[id];
+    if (!p || !now || !played(id, before, after)) continue;
+    const st = d.cfg.statsOf[p.position][0], last = st && d.past.find((x) => x.kind === 'player_season' && x.when.year === when.year - 1 && x.players[0] === id);
+    if (st && last && Number(last.data['starts']) * 2 > Number(last.data['of']) && when.week <= passedBy * after.schedule.weeks) {
+      const all = Number(last.data['n']), n = now.line[st] ?? 0;
+      if (all >= (d.cfg.passedLeast[st] ?? Infinity) && n > all && (then?.line[st] ?? 0) <= all) out.push(playerFact(d, when, 'passed_last', p, starters.has(id), { st, n, last: all, games: now.gp, lastGames: Number(last.data['games']) }));
+    }
+    const k = u.stat[p.position], old = earlier?.players[id];
+    if (!k || !old || !starters.has(id) || now.gp - old.gp < u.least || old.gp < u.least) continue;
+    const y = u.yards[k]!, was = (old.line[k] ?? 0) / old.gp, is = ((now.line[k] ?? 0) - (old.line[k] ?? 0)) / (now.gp - old.gp), more = is > was;
+    if (Math.max(was, is) < u.floor[k]! || Math.min(was, is) * u.times > Math.max(was, is)) continue;
+    if (d.past.some((x) => x.kind === 'usage' && x.players[0] === id && x.when.year === when.year && x.data['more'] === more)) continue;
+    out.push(playerFact(d, when, 'usage', p, true, { st: k, more, games: now.gp - old.gp, n: (now.line[k] ?? 0) - (old.line[k] ?? 0), before: old.gp, nBefore: old.line[k] ?? 0, yards: (now.line[y] ?? 0) - (old.line[y] ?? 0), yardsBefore: old.line[y] ?? 0, yst: y }));
+  }
+  // At the end of the regular season: the point that cuts it into the two most different halves, if they are.
+  if (when.week >= after.schedule.weeks) {
+    const rs = resultsOf(after, d.team), tally = (xs: readonly string[]): [number, number, number] => [xs.filter((x) => x === 'W').length, xs.filter((x) => x === 'L').length, xs.filter((x) => x === 'T').length];
+    const share = (x: readonly number[]): number => (x[0]! + x[2]! / 2) / Math.max(1, x[0]! + x[1]! + x[2]!);
+    let best: { by: number; a: [number, number, number]; b: [number, number, number] } | null = null;
+    for (let n = sp.least; n <= rs.length - sp.least; n++) { const a = tally(rs.slice(0, n)), b = tally(rs.slice(n)), by = Math.abs(share(a) - share(b)); if (by >= sp.gap && (!best || by > best.by)) best = { by, a, b }; }
+    if (best) out.push(teamFact(d, when, 'split', { w1: best.a[0], l1: best.a[1], t1: best.a[2], w2: best.b[0], l2: best.b[1], t2: best.b[2], better: share(best.b) > share(best.a) }));
+  }
+  return out;
 }
 
 /** Moves the person made between two weeks: in, by a trade or off the street; out, only a man who mattered. */
@@ -529,10 +570,12 @@ export interface PlayedYearFacts {
   league?: LeagueSimConfig;
 }
 
+const earlierIn = (weeks: readonly LeagueSeason[], i: number, back: number): Pick<WeekInput, 'earlier'> => { const e = weeks[i - back]; return e && e.week > 0 ? { earlier: e } : {}; };
+
 /** A whole year's facts for one team, in the order they happened: each call above, handed what came before. */
 export function yearFacts(y: PlayedYearFacts, team: TeamId, past: readonly Fact[] = [], cfg: FactsConfig = DEFAULT_FACTS_CONFIG): Fact[] {
   const season = y.weeks[y.weeks.length - 1]!, out: Fact[] = [], all = (): Fact[] => [...past, ...out];
-  for (let i = 1; i < y.weeks.length; i++) if (y.weeks[i]!.week > y.weeks[i - 1]!.week) out.push(...weekFacts({ world: y.start, team, before: y.weeks[i - 1]!, after: y.weeks[i]!, past: all(), ...(y.league ? { league: y.league } : {}) }, cfg));
+  for (let i = 1; i < y.weeks.length; i++) if (y.weeks[i]!.week > y.weeks[i - 1]!.week) out.push(...weekFacts({ world: y.start, team, before: y.weeks[i - 1]!, after: y.weeks[i]!, past: all(), ...(earlierIn(y.weeks, i, cfg.usage.games)), ...(y.league ? { league: y.league } : {}) }, cfg));
   for (const game of season.playoffs) {
     const g = y.playoffs.find((x) => x.round === game.round && x.home === game.home && x.away === game.away);
     if (g) out.push(...playoffFacts({ world: y.start, team, season, game, box: g.box, past: all() }, cfg));

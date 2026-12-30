@@ -51,6 +51,16 @@ export interface FactsConfig {
   ordinary: number;
   /** Games that went badly: at least this many of the stat (interceptions thrown). */
   poorGame: Partial<Record<StatKey, number>>;
+  /**
+   * Getting the ball: the `stat` counted by position, over the last `games` weeks (at least `least` games played) against
+   * the games before. A fact when one rate is `times` the other and the higher is at least `floor` a game. `yards`: the yards that go with it.
+   */
+  usage: { games: number; least: number; times: number; stat: Partial<Record<Position, StatKey>>; floor: Partial<Record<StatKey, number>>; yards: Partial<Record<StatKey, StatKey>> };
+  /** A man passing all of last season's main stat is a fact up to this share of the regular season, when last season came to `passedLeast`. */
+  passedBy: number;
+  passedLeast: Partial<Record<StatKey, number>>;
+  /** A season in two halves: each at least `least` games, their win shares at least `gap` apart. */
+  split: { least: number; gap: number };
   /** Out this many weeks or more is a fact for a man who doesn't start (a starter's always is). */
   injuryWeeks: number;
   /** Weeks at which the men signed or kept that spring are looked at again, as shares of the season. */
@@ -70,11 +80,11 @@ export interface FactsConfig {
 export const DEFAULT_FACTS_CONFIG: FactsConfig = {
   base: {
     // The team.
-    game: 0.55, streak: 0.45, first_place: 0.4, playoffs: 0.7, season: 0.9, champion: 1, rematch: 0.55,
+    game: 0.55, streak: 0.45, first_place: 0.4, playoffs: 0.7, season: 0.9, champion: 1, rematch: 0.55, split: 0.7,
     // How a man came, and whether he stayed.
     drafted: 0.6, signed: 0.7, kept: 0.85, traded_for: 0.8, contract_year: 0.45, tenure: 0.6,
     // How it is turning out.
-    first_start: 0.9, won_job: 0.75, lost_job: 0.6, stand_in: 0.5, check_in: 0.65, big_game: 0.7, poor_game: 0.5,
+    first_start: 0.9, won_job: 0.75, lost_job: 0.6, moved: 0.7, usage: 0.75, passed_last: 0.75, stand_in: 0.5, check_in: 0.65, big_game: 0.7, poor_game: 0.5,
     first_touchdown: 0.6, milestone: 0.8, old_team: 0.5, growth: 0.45, player_season: 0.7,
     injury: 0.7, return: 0.65,
     // How it ends.
@@ -92,6 +102,9 @@ export const DEFAULT_FACTS_CONFIG: FactsConfig = {
   bigGame: { py: { min: 300, rank: 3 }, ry: { min: 80, rank: 5 }, cy: { min: 100, rank: 5 }, rt: { min: 3, rank: 5 }, ct: { min: 3, rank: 5 }, sk: { min: 2, rank: 5 }, ik: { min: 2, rank: 5 }, tk: { min: 10, rank: 3 } },
   ordinary: 0.5,
   poorGame: { pi: 3 },
+  usage: { games: 4, least: 3, times: 2, stat: { RB: 'ra', WR: 'rc', TE: 'rc' }, floor: { ra: 10, rc: 5 }, yards: { ra: 'ry', rc: 'cy' } },
+  passedBy: 0.75, passedLeast: { py: 1500, ry: 400, cy: 400, sk: 4, tk: 40, ik: 3 },
+  split: { least: 3, gap: 0.6 },
   injuryWeeks: 4,
   checkIns: [0.5],
   growth: 4,

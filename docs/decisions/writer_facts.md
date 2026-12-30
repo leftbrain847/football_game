@@ -24,7 +24,11 @@ J, 2026-12-29: "Less accounts, more depth, and stories followed over years. I ca
 | `contract_year` | week 0 | a starter in the last year of his deal: `apy` |
 | `tenure` | week 0 | a round number of `seasons` here: `starts` |
 | `growth` | week 0 | overall `was` `now` `up` |
-| `won_job`, `lost_job` | week 0 (`summer`) or the week the staff changed it | `slot` `trial`, the other man's name in `from` / `to` (second in `players`) |
+| `won_job`, `lost_job` | week 0 (`summer`) or the week the staff changed it | he started nowhere before, or starts nowhere now: `slot` `trial`, the other man's name in `from` / `to` (second in `players`) |
+| `moved` | week | the staff starts him at another position's spot: `slot` `from` `trial` `started` (he was a starter already) |
+| `usage` | week | a back's carries or a receiver's catches, twice or half what they were: `st` `more`, `n` in the last `games`, `nBefore` in the `before` games before them, and the yards (`yst` `yards` `yardsBefore`) |
+| `passed_last` | week | his season so far passed all of last year's: `st` `n` `last` `games` `lastGames` |
+| `split` | last week | a season in two halves: `w1` `l1` `t1`, then `w2` `l2` `t2`; `better` (the second) |
 | `first_start` | week | first on the chart and played, never before in his career: `slot` `years` in the league, `games` before it, `vs` |
 | `stand_in` | week | starts for a hurt man: `slot` `for` `vs` |
 | `big_game` | week, playoffs | `st` (stat key) `n` `rank` (league, that week) `had` (such games before, here) `best` (only when his whole career was watched) `vs` |
