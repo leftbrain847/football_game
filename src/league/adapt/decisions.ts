@@ -26,6 +26,7 @@ import {
   tryOptions,
   xflTryCall,
   savesGame,
+  scorerOf,
   type CallContext,
   type FourthDownCall,
   type KickResult,
@@ -286,7 +287,7 @@ export const tryOptionsOf = (config: ResolvedConfig): string[] => (config.specia
 /**
  * The staff's try: the engine's call (the trailing-by list; with XFL tries its pick) is the prior, the points each
  * option has scored in this situation move it. The situation is the rule's own pick, late or not: the cases the rule
- * tells apart. With XFL tries the answer is an index into `tryOptions`.
+ * tells apart. With XFL tries the answer is an index into `tryOptions`. Behind in overtime it never tries for too few.
  */
 export function callTry(staff: TeamStaff, series: SeriesState, config: ResolvedConfig, ctx: CallContext, seed: number, cfg: CallerConfig = DEFAULT_CALLER_CONFIG): { option: string; index: number; sit: string } {
   const opts = tryOptionsOf(config), xfl = config.specialTeams.tries.mode === 'xfl';
@@ -294,7 +295,12 @@ export function callTry(staff: TeamStaff, series: SeriesState, config: ResolvedC
   const late = ctx.secondsLeft === null || ctx.secondsLeft <= config.specialTeams.twoPoint.lateSeconds;
   const sit = `${rule}${late ? '-late' : ''}`;
   const a = cfg.adaptive;
-  const option = decide(staff.decisions, TRY_DECISION, sit, opts, rulePriors(opts, rule, a), chooserOf(staff.style), unit(seed, 6), a);
+  // Behind in overtime the try is the last play: an option too small to tie is no option, while one that can is there.
+  const scorer = scorerOf(series), behind = series.score[scorer === 0 ? 1 : 0] - series.score[scorer], S = config.specialTeams;
+  const worth = (o: string): number => (xfl ? Number(o) : o === 'two' ? S.twoPoint.points : S.extraPoint.points);
+  const last = !!ctx.overtime && behind > 0 && opts.some((o) => worth(o) >= behind), allowed = (o: string): boolean => !last || worth(o) >= behind;
+  const pick = allowed(rule) ? rule : opts.find(allowed)!;
+  const option = decide(staff.decisions, TRY_DECISION, sit, opts, rulePriors(opts, pick, a, allowed), chooserOf(staff.style), unit(seed, 6), a);
   return { option, index: opts.indexOf(option), sit };
 }
 
