@@ -99,7 +99,7 @@ describe('signing a free agent', () => {
 
   it('starts when he is better there, unless you say not to', () => {
     const [s0, id] = freed(base, 'QB'), mine = at(s0, 'QB')[0]!;
-    const poor = { ...s0, players: { ...s0.players, [mine]: { ...s0.players[mine]!, ratings: Object.fromEntries(Object.entries(s0.players[mine]!.ratings).map(([k, v]) => [k, v - 25])) as typeof s0.players[string]['ratings'] } } };
+    const poor = { ...s0, players: { ...s0.players, [mine]: { ...s0.players[mine]!, ratings: Object.fromEntries(Object.entries(s0.players[mine]!.ratings).map(([k, v]) => [k, v - 25])) as unknown as typeof s0.players[string]['ratings'] } } };
     const cut = cutsThatFit(poor, team, id).find((c) => poor.players[c]!.position !== 'QB')!;
     const x = checkMove(poor, team, { kind: 'sign', player: id, cut }), y = checkMove(poor, team, { kind: 'sign', player: id, cut, start: false });
     expect(x.starts).toBe(true);
