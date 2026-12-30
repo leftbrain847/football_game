@@ -21,6 +21,9 @@ describe('when it is offered, and what it says', () => {
     expect(note(late({ left: 100 }))).toBe(K.words.wins(3));
     expect(note(late({ left: 100, theirTimeouts: 3 }))).toBe(K.words.costs);
     expect(note(late({ left: 200, down: 4 }))).toBe(K.words.lastDown);
+    // In a league game fourth down is your staff's: a count that needs a kneel there is not promised; one now is.
+    const third = late({ left: 41, down: 3 }), fourth = late({ left: 1.5, down: 4 });
+    expect([kneelOffer(third, cfg)?.note, kneelOffer(third, cfg, true)?.note, kneelOffer(fourth, cfg, true)?.note]).toEqual([K.words.wins(2), K.words.costs, K.words.wins(1)]);
   });
   it('before halftime whatever the score', () => {
     expect(note(late({ quarter: 2, left: 30, you: 0, them: 14 }))).toBe(K.words.half(1));
@@ -77,7 +80,7 @@ describe('what the card says comes true', () => {
         if (c.quarter % 2 === 1 || c.secondsLeft > 280) { lg.step(); continue; }
         // As the picker sees it: the snap lined up, after the gap.
         const at = lg.lineUp({}), g = at && !isRefused(at) && 'ov' in at ? lg.state(at.peeked) : null, half = !!g && g.clock!.quarter <= 2;
-        const n = g && g.series.drive.offense === 0 ? said(kneelOffer(g, run.view().config)?.note, half) : null;
+        const n = g && g.series.drive.offense === 0 ? said(kneelOffer(g, run.view().config, true)?.note, half) : null;
         if (n === null) { lg.step(); continue; }
         told++;
         if (half) halves++;

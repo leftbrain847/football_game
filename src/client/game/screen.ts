@@ -2130,7 +2130,7 @@ export function runGame(
 
   /** The kneel, last of your runs, when the clock makes one worth a look (src/game/kneel.ts): what it does is on its card. */
   function kneelCard(): PickerCard | null {
-    const offer = canFlip() && !drillRun ? kneelOffer(game, cfg0Of(), KN) : null;
+    const offer = canFlip() && !drillRun ? kneelOffer(game, cfg0Of(), !!lg, KN) : null;
     if (!offer) return null;
     const c = resolveConfig(cfg(), clockPlaySnap('kneel', cfg()).layer);
     return { play: { id: 'kneel', type: 'run', label: KN.words.label } as PlayDef, diagram: playDiagram(createPlay(c, np.setup), 'kneel', c), note: offer.note };

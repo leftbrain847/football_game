@@ -51,8 +51,11 @@ function ruledOn(series: SeriesState, n: number, cfg: ResolvedConfig): boolean {
   return false;
 }
 
-/** The kneel on your picker now, with its line of what it does; null: not offered. */
-export function kneelOffer(g: GameState, cfg: ResolvedConfig, c: KneelConfig = DEFAULT_KNEEL): { note: string } | null {
+/**
+ * The kneel on your picker now, with its line of what it does; null: not offered. `staffKicks`: a league game, where fourth
+ * down is your staff's call, so no count leans on a kneel there.
+ */
+export function kneelOffer(g: GameState, cfg: ResolvedConfig, staffKicks = false, c: KneelConfig = DEFAULT_KNEEL): { note: string } | null {
   const { clock, series } = g, d = series.drive;
   if (!clock || clock.phase === 'final' || g.try || d.offense !== 0) return null;
   // A game of one quarter has no half to end: its end is the game's.
@@ -60,7 +63,7 @@ export function kneelOffer(g: GameState, cfg: ResolvedConfig, c: KneelConfig = D
   if (second ? !ahead || secondsLeftInGame(clock, cfg) > c.aheadWithinSeconds : secondsLeftInHalf(clock, cfg) > c.halfWithinSeconds) return null;
   // On his own goal line it would be two points to them.
   if (d.yardsToGoal + cfg.clockPlays.depthYds >= cfg.sport.field.lengthYds) return null;
-  const n = kneelsToEnd(series, clock, cfg, cfg.clock.ai.milkSeconds), W = c.words;
+  const n = kneelsToEnd(series, clock, cfg, { waitSeconds: cfg.clock.ai.milkSeconds, staffKicks }), W = c.words;
   if (ruledOn(series, n ?? 1, cfg)) return { note: W.ruled };
   return { note: n !== null ? (second ? W.wins(n) : W.half(n)) : d.down >= cfg.sport.series.downsPerSeries ? W.lastDown : W.costs };
 }
