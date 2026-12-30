@@ -25,6 +25,8 @@ Read this before working in this area; update it in every PR that changes the ar
 
 - Your play spreads (`insight/spread.ts`, `insight/play_changes.ts`, off in `spread_config.ts`): the story of a play the user drew ([decision](../decisions/your_play_spreads.md)). `giveDesign` keeps who it was given to only with the switch on. Next: the screen.
 
+- An old season's film keeps its weather lines (`Tape.skies`, `slimFilm`, 2026-12-30): seasons slimmed before then have none; their games' skies are still in the season's rows where the device keeps them.
+
 ## Contract with other areas
 Depends on: client_shell, engine, franchise, game_screen, teams. Used by: client_shell, franchise, game_screen.
 Files other areas import (changing these can break them; typecheck and tests catch it in CI):
