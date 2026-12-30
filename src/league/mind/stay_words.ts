@@ -1,0 +1,95 @@
+/**
+ * A man's say in plain words, with its real size: every percent is the reason's own points (stay.ts), every fact the one
+ * it was worked out from. Before (`beforeWords`): ranges, hedged by what you know of him. After (`afterWords`): what he
+ * asked and why. Pure.
+ */
+import { DEFAULT_CONTRACT_CONFIG, type ContractConfig } from '../../franchise/contracts';
+import { DEFAULT_STAY_CONFIG, STAY_REASONS, type Range, type StayAnswer, type StayConfig, type StayFacts, type StayPoints, type StayReason } from './stay';
+import type { StayPreview } from './stay_before';
+
+const whole = (x: number): number => Math.round(Math.abs(x));
+export const moneyWords = (k: number): string => (k >= 1000 ? `$${(k / 1000).toFixed(1)}M` : `$${Math.round(k)}K`);
+
+/** "5% more", "3% to 8% less", "4% less to 6% more"; null when it comes to nothing. */
+export function shareWords(r: Range): string | null {
+  const lo = Math.round(r.lo) + 0, hi = Math.round(r.hi) + 0;
+  if (!lo && !hi) return null;
+  if (lo === hi) return `${whole(lo)}% ${lo > 0 ? 'more' : 'less'}`;
+  if (lo < 0 && hi > 0) return `${-lo}% less to ${hi}% more`;
+  const [a, b] = hi <= 0 ? [-hi, -lo] : [lo, hi], way = hi <= 0 ? 'less' : 'more';
+  return a ? `${a}% to ${b}% ${way}` : `up to ${b}% ${way}`;
+}
+
+const seasons = (n: number): string => `${n} season${n === 1 ? '' : 's'}`;
+const record = (f: Pick<StayFacts, 'won' | 'lost' | 'tied'>): string => `${f.won}-${f.lost}${f.tied ? `-${f.tied}` : ''}`;
+
+/** The fact behind each reason, for this man; null when it has nothing to say. */
+export function reasonFact(r: StayReason, f: StayFacts): string | null {
+  if (r === 'years') return f.atLeast ? null : f.years <= 1 ? 'Has only been here a season' : `${seasons(f.years)} here`;
+  if (r === 'record') return f.won + f.lost + f.tied ? `Your record is ${record(f)}` : null;
+  if (r === 'late') return f.lost > f.won ? `He is ${f.age} and running out of seasons to win` : `He is ${f.age} and wins here`;
+  if (r === 'job') return f.wouldStart === f.starts ? null : f.starts ? 'Starts here, and would not on most teams' : 'Sits here, and would start on most teams';
+  if (r === 'money') return 'How much money matters to him';
+  return 'One of the best at his position, so others want him';
+}
+
+/** The reason on its own, once the summer is over and only its share is on record. */
+export const REASON_LABELS: Record<StayReason, readonly [less: string, more: string]> = {
+  years: ['His years here', 'New here'],
+  record: ['You won', 'You lost'],
+  late: ['Late in his career, on a winner', 'Late in his career, on a loser'],
+  job: ['Starts here, would not on most teams', 'Sat here, would start on most teams'],
+  money: ['Easygoing about money', 'Ambitious about money'],
+  star: ['', 'Among the best at his position'],
+};
+
+/** Known to lean one way or the other, his feeling about money is said outright. */
+const moneyFact = (r: StayReason, x: Range, fact: string | null): string | null =>
+  (r !== 'money' ? fact : x.lo >= 0.5 ? REASON_LABELS.money[1] : x.hi <= -0.5 ? REASON_LABELS.money[0] : fact);
+
+/** Said once above the list: what the prices are, and what they are not. */
+export const BEFORE_NOTE = 'As things stand today. The price is what he is worth now: it moves with his age, his growth and the rest of the league over the summer.';
+
+export interface StayLine { reason: StayReason; text: string }
+
+/** Largest first. */
+const bySize = (size: (r: StayReason) => number): StayReason[] => [...STAY_REASONS].sort((a, b) => size(b) - size(a) || STAY_REASONS.indexOf(a) - STAY_REASONS.indexOf(b));
+
+export interface StayWords { headline: string; staff: string; lines: StayLine[]; act: string | null }
+
+/** Before: what he is weighing today, and what would change it. */
+export function beforeWords(p: StayPreview, contracts: ContractConfig = DEFAULT_CONTRACT_CONFIG): StayWords {
+  const wanted = p.staff === 'wants' || p.staff === 'noRoom', share = shareWords(p.range.total), lo = moneyWords(p.asked.lo), hi = moneyWords(p.asked.hi);
+  const price = `${lo === hi ? lo : `${lo} to ${hi}`} a season`;
+  const headline = !wanted ? 'Will be let go' : p.range.leaves === 'yes' ? 'Would leave' : p.range.leaves === 'maybe' ? `Might leave. If not, would ask ${price}` : share ? `Would ask ${price}, ${share} than the market` : `Would ask ${price}, the market price`;
+  const staff = {
+    wants: 'Your staff wants him back and has the room today.',
+    noRoom: `Your staff wants him back but is out of room under the cap today.`,
+    tooOld: `Your staff lets men go once they are past ${contracts.resignMaxAge}.`,
+    notGoodEnough: `Your staff would let him go: it keeps men better than ${Math.round(contracts.resignPct * 100)}% of the league at their position.`,
+    practice: 'On the practice squad: those deals always end.',
+  }[p.staff];
+  const lines = bySize((r) => Math.max(Math.abs(p.range.points[r].lo), Math.abs(p.range.points[r].hi))).flatMap((reason) => {
+    const s = shareWords(p.range.points[reason]), fact = s && moneyFact(reason, p.range.points[reason], reasonFact(reason, p.facts));
+    return s && fact ? [{ reason, text: `${fact}: ${s}` }] : [];
+  });
+  // Only what a person can still change, and only when it would.
+  const job = p.range.points.job.hi, act = !wanted ? null
+    : job >= 0.5 ? `Starting him takes ${shareWords(p.range.points.job)!.replace(' more', '')} off what he asks.`
+    : p.range.leaves === 'no' ? null : p.range.points.record.hi >= 0.5 ? 'Every win brings his price down.' : 'You can still trade him before the season ends.';
+  return { headline, staff, lines: wanted ? lines : [], act };
+}
+
+/** After: what he did and what it came to. */
+export function afterWords(a: StayAnswer, cfg: StayConfig = DEFAULT_STAY_CONFIG): { headline: string; lines: StayLine[] } {
+  const total = STAY_REASONS.reduce((s, r) => s + a.points[r], 0), share = shareWords({ lo: (100 * a.asked) / a.market - 100, hi: (100 * a.asked) / a.market - 100 });
+  const headline = a.outcome === 'left' ? `Left. He wanted ${Math.max(cfg.leaveAt + 1, Math.ceil(total))}% over the market to stay, and no team pays more than ${cfg.leaveAt}%`
+    : a.outcome === 'noRoom' ? `Let go. He asked ${moneyWords(a.asked)} a season, and there was no room under the cap`
+    : `Stayed for ${moneyWords(a.asked)} a season, ${share ? `${share} than the market` : 'the market price'}`;
+  return { headline, lines: reasonLines(a.points) };
+}
+
+const reasonLines = (points: StayPoints): StayLine[] => bySize((r) => Math.abs(points[r])).flatMap((reason) => {
+  const s = shareWords({ lo: points[reason], hi: points[reason] });
+  return s ? [{ reason, text: `${REASON_LABELS[reason][points[reason] > 0 ? 1 : 0]}: ${s}` }] : [];
+});

@@ -8,6 +8,7 @@
  *
  * Pure. Nothing here touches a snap or a rating. Off (as shipped) nothing calls it: every re-signing is as it was.
  */
+import { playerCareer } from '../../franchise/career/record';
 import type { PersonalityKey } from '../../franchise/config';
 import { marketValue, percentileOf, type ContractConfig, type Market } from '../../franchise/contracts';
 import { DEPTH_SLOT_SPECS, type DepthSlot } from '../../franchise/depth';
@@ -161,10 +162,10 @@ export function startersOf(state: FranchiseState): Set<PlayerId> {
 
 /**
  * Seasons in a row with his team, read off what the league keeps (transactions.ts, the newest few seasons): the last
- * year he joined it, or the last opening depth chart that had him elsewhere (a trade the person made leaves no row).
+ * year he joined it (a trade the person made is in his career, not a row), or the last opening depth chart elsewhere.
  * Nothing says otherwise in all of it: at least that long, and as long as his whole career if it was all here.
  */
-export function yearsHere(src: Pick<StaySource, 'ledger' | 'careers' | 'season'>): (id: PlayerId, team: TeamId) => { years: number; atLeast: boolean } {
+export function yearsHere(src: Pick<StaySource, 'ledger' | 'careers' | 'season'> & { franchise?: FranchiseState }): (id: PlayerId, team: TeamId) => { years: number; atLeast: boolean } {
   const joined = new Map<PlayerId, { year: number; team: TeamId }>(), elsewhere = new Map<PlayerId, [number, TeamId][]>(), kept = new Set<number>([src.season]);
   for (const s of src.ledger?.tx ?? []) {
     if (s.year > src.season) continue;
@@ -187,6 +188,7 @@ export function yearsHere(src: Pick<StaySource, 'ledger' | 'careers' | 'season'>
     let from = -Infinity;
     const j = joined.get(id);
     if (j) from = j.team === team ? j.year : j.year + 1;
+    if (src.franchise) for (const m of playerCareer(src.franchise, id).m) if (m.k === 'traded' && m.y <= src.season) from = Math.max(from, m.to === team ? m.y : m.y + 1);
     for (const [y, t] of elsewhere.get(id) ?? []) if (t !== team) from = Math.max(from, y + 1);
     if (from > -Infinity) return { years: Math.max(1, src.season - from + 1), atLeast: false };
     const c = src.careers?.[id], one = !!c && c.teams.every((t) => t === team);

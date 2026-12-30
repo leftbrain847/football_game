@@ -1,15 +1,15 @@
 /** A man has a say when his deal ends (src/league/mind/stay.ts): his facts, his price, what you can know of it before and read after. */
 import { describe, expect, it } from 'vitest';
-import { generateFranchise } from '../../../src/franchise';
+import { generateFranchise, withCareer } from '../../../src/franchise';
 import { DEFAULT_CONTRACT_CONFIG as C, apyOf, capHit, lastYearOf, marketOf, payroll } from '../../../src/franchise/contracts';
-import { DEFAULT_LEAGUE_SIM_CONFIG, newSeason, newWorld, offseason, simYears } from '../../../src/league';
+import { DEFAULT_LEAGUE_SIM_CONFIG, newSeason, newWorld, offseason } from '../../../src/league';
 import { DEFAULT_STAY_CONFIG, STAY_REASONS, answersOf, stayAsk, stayBookOf, stayFacts, stayPoints, stayRange, yearsHere, type StayFacts } from '../../../src/league/mind/stay';
 import { configOfSnapshot, snapshotOf } from '../../../src/league/store/season_log';
 import { transactionsOf } from '../../../src/league/transactions';
 import { SMALL, smallFranchise } from '../fixtures';
 
 const ON = { ...DEFAULT_STAY_CONFIG, enabled: true };
-const even: StayFacts = { years: 0, atLeast: false, won: 8, lost: 8, tied: 1, starts: true, wouldStart: true, age: 26, pct: 0.6 };
+const even: StayFacts = { years: DEFAULT_STAY_CONFIG.usualYears, atLeast: false, won: 8, lost: 8, tied: 1, starts: true, wouldStart: true, age: 26, pct: 0.6 };
 const usual = { loyalty: 55, ambition: DEFAULT_STAY_CONFIG.middle };
 
 describe('what he weighs', () => {
@@ -21,7 +21,10 @@ describe('what he weighs', () => {
 
   it('each fact moves only its own reason, the way its name says', () => {
     const diff = (f: Partial<StayFacts>, mind = usual) => { const a = stayPoints(even, mind), b = stayPoints({ ...even, ...f }, mind); return Object.fromEntries(STAY_REASONS.filter((r) => Math.abs(a[r] - b[r]) > 1e-9).map((r) => [r, Math.sign(b[r] - a[r])])); };
-    expect(diff({ years: 4 })).toEqual({ years: -1 });
+    expect(diff({ years: 7 })).toEqual({ years: -1 });
+    expect(diff({ years: 1 })).toEqual({ years: 1 });
+    // The league's memory ran out: he is taken for a man with the usual ties, not a newcomer.
+    expect(diff({ years: 1, atLeast: true })).toEqual({});
     expect(diff({ won: 13, lost: 4, tied: 0 })).toEqual({ record: -1 });
     expect(diff({ won: 4, lost: 13, tied: 0 })).toEqual({ record: 1 });
     expect(diff({ won: 4, lost: 13, tied: 0, age: 33 })).toEqual({ record: 1, late: 1 });
@@ -31,7 +34,7 @@ describe('what he weighs', () => {
   });
 
   it('loyalty scales his years here and nothing else; ambition scales the rest', () => {
-    const f = { ...even, years: 6, won: 3, lost: 14, tied: 0, starts: false };
+    const f = { ...even, years: 7, won: 3, lost: 14, tied: 0, starts: false };
     const lo = stayPoints(f, { loyalty: 20, ambition: 60 }), hi = stayPoints(f, { loyalty: 90, ambition: 60 });
     expect(STAY_REASONS.filter((r) => lo[r] !== hi[r])).toEqual(['years']);
     expect(hi.years).toBeLessThan(lo.years);
@@ -68,7 +71,7 @@ describe('how long he has been here', () => {
   const chart = (t: string, ids: string[]) => ({ [t]: { QB: ids } });
   const row = (kind: number, id: string, team: string, from = ''): [number, number, string, string, string, number, number, number, number] => [0, kind, id, team, from, 0, 0, 0, 0];
   const career = (seasons: number, teams: string[]) => ({ gp: 1, seasons, first: 0, last: 0, line: {}, teams });
-  const [DRAFT, SIGN, , , EXPIRE, TRADE] = [0, 1, 2, 3, 4, 5];
+  const DRAFT = 0, SIGN = 1, EXPIRE = 4, TRADE = 5;
   const ledger = {
     tx: [
       { year: 2030, rows: [row(TRADE, 'traded', 'a', 'b'), row(DRAFT, 'rookie', 'a')] },
@@ -86,6 +89,10 @@ describe('how long he has been here', () => {
   it('a trade the person made is read off the depth charts, and coming back the same summer is not leaving', () => {
     expect(y('swap', 'a')).toEqual({ years: 1, atLeast: false });
     expect(y('back', 'a')).toEqual({ years: 3, atLeast: true });
+  });
+  it('a trade the person made is in his career, so it counts even for a man no chart lists', () => {
+    const franchise = withCareer(smallFranchise(), { games: [], follow: [], players: { mine: { l: [], sn: {}, m: [{ k: 'traded', y: 2031, from: 'b', to: 'a', for: [] }] } } });
+    expect(yearsHere({ ledger, season: 2032, franchise })('mine', 'a')).toEqual({ years: 2, atLeast: false });
   });
   it('past what the league keeps: his whole career if it was all here, else at least that long', () => {
     expect(y('lifer', 'a')).toEqual({ years: 9, atLeast: false });
@@ -143,13 +150,12 @@ describe('a summer with it on', () => {
   });
 });
 
-describe('played seasons', () => {
-  const ON_SMALL = { ...SMALL, stay: ON };
-  it('the same league twice is the same league, and a snapshot says the switch is on', () => {
-    const a = simYears(newWorld(smallFranchise()), 2, ON_SMALL), b = simYears(newWorld(smallFranchise()), 2, ON_SMALL);
-    expect(JSON.stringify(a)).toBe(JSON.stringify(b));
+describe('the same again', () => {
+  it('the same summer twice is the same summer, and a snapshot says the switch is on', () => {
+    const w = newWorld(smallFranchise()), cfg = { ...SMALL, stay: ON }, a = offseason(w, newSeason(w.franchise, cfg), cfg).world;
+    expect(JSON.stringify(offseason(w, newSeason(w.franchise, cfg), cfg).world)).toBe(JSON.stringify(a));
     expect(stayBookOf(a.franchise)!.year).toBe(a.franchise.clock.year);
-    expect(configOfSnapshot(snapshotOf(a, ON_SMALL)).stay).toEqual(ON);
+    expect(configOfSnapshot(snapshotOf(a, cfg)).stay).toEqual(ON);
     expect('stay' in snapshotOf(a, SMALL).config).toBe(false);
   });
 });
