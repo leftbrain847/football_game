@@ -2,7 +2,7 @@
  * Difficulty settings on screen and in storage: the Settings screen from the title, and the same two rows in a sheet
  * during a game. The rules live in src/game/difficulty.ts; only the game screen turns the choice into a config layer.
  */
-import { DEFAULT_DIFFICULTY, DIFFICULTY_AXES, migrateDifficulty, parseDifficulty, type DifficultyAxis, type DifficultyConfig, type DifficultyId, type DifficultySettings } from '../game/difficulty';
+import { DEFAULT_DIFFICULTY, DIFFICULTY_AXES, guideOpacity, levelFeel, migrateDifficulty, parseDifficulty, type DifficultyAxis, type DifficultyConfig, type DifficultyId, type DifficultySettings } from '../game/difficulty';
 import type { KeyValue } from './teams/store';
 import { loadTries, saveTries, TRIES, triesPanel } from './tries';
 import { GAME_SPEED, loadSpeed, saveSpeed, speedPanel } from './game_speed';
@@ -39,10 +39,33 @@ export const DIFFICULTY_COPY = {
   heading: 'Difficulty',
   note: 'Set them apart to even out how hard each feels.',
   rows: { run: 'Running game', pass: 'Passing game' } satisfies Record<DifficultyAxis, string>,
-  scope: 'Only in games you play against the AI. Simmed drives and league games are never affected.',
+  scope: 'Only on snaps you play yourself. A season game you play still counts: its score, stats and injuries go in your league. Games you watch or sim are never affected.',
   inGame: 'Changes apply from the next snap.',
   done: 'Done',
 };
+
+const pct = (x: number): number => Math.round(Math.abs(x) * 100);
+/** "defenders react 15% slower": null when it rounds to nothing. */
+const part = (what: string, x: number, more: string, less: string): string | null => (pct(x) ? `${what} ${pct(x)}% ${x > 0 ? more : less}` : null);
+const listed = (xs: (string | null)[]): string => { const a = xs.filter((x): x is string => x !== null); return a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a.at(-1)!}`; };
+
+/**
+ * What a level does to your snaps, in sizes worked out from the level itself (`levelFeel`): on your ball, when you
+ * defend (the same edge the other way round, cut by `defendScale`), and the guide dots. The game as built: the dots alone.
+ */
+export function levelWords(axis: DifficultyAxis, level: DifficultyId, d: DifficultyConfig = DEFAULT_DIFFICULTY): string[] {
+  const f = levelFeel(axis, level, 'offense', d), dots = Math.round(guideOpacity(axis, level, d) * 100);
+  const yours = listed([
+    part('defenders react', f.react, 'sooner', 'later'),
+    part(axis === 'run' ? 'get off blocks' : 'the rush gets off blocks', f.shed, 'faster', 'slower'),
+    part('your throws miss by', f.scatter, 'more', 'less'),
+    f.arm > 0 ? 'can’t reach as far to tackle' : null,
+  ]);
+  return [
+    ...(yours ? [`On your ${axis === 'run' ? 'runs' : 'passes'}, ${yours}.`, 'When you defend, it works the other way, by less.'] : []),
+    dots >= 100 ? 'Guide dots: full.' : dots > 0 ? `Guide dots: ${dots}%.` : 'Guide dots: none.',
+  ];
+}
 
 export const storage = (): KeyValue | null => {
   try {
@@ -76,12 +99,12 @@ export function saveDifficulty(store: KeyValue | null, s: DifficultySettings): v
   }
 }
 
-/** The two rows (Running game, Passing game), each a segmented choice with the chosen level's line under it. */
+/** The two rows (Running game, Passing game), each a segmented choice with the chosen level's line and what it does under it. */
 export function difficultyPanel(initial: DifficultySettings, onChange: (s: DifficultySettings) => void, d: DifficultyConfig = DEFAULT_DIFFICULTY): HTMLElement {
   let current: DifficultySettings = { ...initial };
   const row = (axis: DifficultyAxis): HTMLElement => {
     const labelId = `diff-${axis}-label`;
-    const blurb = el('p', { className: 'diff-blurb' });
+    const blurb = el('p', { className: 'diff-blurb' }), sizes = el('ul', { className: 'diff-sizes' });
     const buttons: HTMLButtonElement[] = [];
     const paint = () => {
       for (const b of buttons) {
@@ -91,6 +114,7 @@ export function difficultyPanel(initial: DifficultySettings, onChange: (s: Diffi
         b.tabIndex = on ? 0 : -1;
       }
       blurb.textContent = d.levels.find((l) => l.id === current[axis])?.blurb ?? '';
+      sizes.replaceChildren(...levelWords(axis, current[axis], d).map((text) => el('li', { text })));
     };
     const choose = (id: DifficultyId) => {
       current = { ...current, [axis]: id };
@@ -123,7 +147,7 @@ export function difficultyPanel(initial: DifficultySettings, onChange: (s: Diffi
     const label = el('h3', { className: 'diff-label', text: DIFFICULTY_COPY.rows[axis] });
     label.id = labelId;
     paint();
-    return el('div', { className: `diff-row diff-${axis}` }, [label, seg, blurb]);
+    return el('div', { className: `diff-row diff-${axis}` }, [label, seg, blurb, sizes]);
   };
   return el('div', { className: 'diff-panel' }, [el('p', { className: 'diff-note', text: DIFFICULTY_COPY.note }), ...DIFFICULTY_AXES.map(row)]);
 }
@@ -156,7 +180,7 @@ export function showSettings(onBack: () => void): void {
   customLine.hidden = customWords === null;
   render(
     page(appBar({ title: '', back: { label: 'Back to the menu', onClick: onBack } }), [
-      pageHeader({ kicker: 'Game', title: DIFFICULTY_COPY.settings, sub: 'How games you play feel. Your league and its sims never change with these.' }),
+      pageHeader({ kicker: 'Game', title: DIFFICULTY_COPY.settings, sub: 'How the games you play feel. Games you watch or sim turn out the same whatever you pick.' }),
       section({ title: DIFFICULTY_COPY.heading, sub: DIFFICULTY_COPY.scope }, [
         card([difficultyPanel(loadDifficulty(store), (s) => saveDifficulty(store, s))], { className: 'settings-card' }),
       ]),
