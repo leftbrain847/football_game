@@ -17,7 +17,7 @@ import { SMALL, smallFranchise } from '../fixtures';
 
 const ON = { ...DEFAULT_LEAGUE_SIM_CONFIG, stay: { ...DEFAULT_STAY_CONFIG, enabled: true }, word: { ...W, enabled: true } };
 const f0 = smallFranchise(), team = f0.league.teams[0]!.id, year = f0.clock.year;
-const active = f0.rosters[team]!.active, first = startersOf(f0);
+const active = f0.rosters[team]!.active, first = startersOf(f0).any;
 const sits = active.find((id) => !first.has(id))!, starts = active.find((id) => first.has(id))!;
 const vow = (v: Partial<Vow>): Vow => ({ player: starts, team, kind: 'start', season: year, state: 'open', ...v });
 const without = (f: FranchiseState, id: string): FranchiseState => ({ ...f, rosters: { ...f.rosters, [team]: { ...f.rosters[team]!, active: f.rosters[team]!.active.filter((x) => x !== id) } } });
@@ -134,7 +134,7 @@ describe('what it is worth', () => {
   it('safety is worth more to a loyal man; a promise broken to him can make him leave', () => {
     expect(stayPoints({ ...even, word: { ...w, safe: 6 } }, { loyalty: 100, ambition: 50 }).promise).toBeCloseTo(-6, 9);
     expect(stayPoints({ ...even, word: { ...w, safe: 6 } }, { loyalty: 0, ambition: 50 }).promise).toBeCloseTo(0, 9);
-    const calm = { loyalty: 55, ambition: 70 };
+    const calm = { loyalty: 55, ambition: 55 };
     expect(stayAsk(even, calm).leaves).toBe(false);
     expect(stayAsk({ ...even, word: { ...w, him: W.himBroken } }, calm).leaves).toBe(true);
   });
@@ -152,10 +152,10 @@ describe('what it is worth', () => {
     expect([terms.points(team, starts), terms.points(team, sits), terms.points(other, starts)]).toEqual([W.himBroken, W.nameBroken, 0]);
   });
   it('a row says a team’s word only when there is one, and reads back', () => {
-    const a = { player: 'p', team: 't', outcome: 'signed' as const, market: 1000, asked: 900, points: { ...stayPoints(even, { loyalty: 50, ambition: 55 }) } };
-    expect(packAnswer(a)).toHaveLength(11);
+    const a = { player: 'p', team: 't', outcome: 'signed' as const, market: 1000, asked: 900, years: 4, points: { ...stayPoints(even, { loyalty: 50, ambition: 55 }) } };
+    expect(packAnswer(a)).toHaveLength(12);
     const b = { ...a, points: { ...a.points, promise: -4.5, word: 0, name: 0 } };
-    expect(packAnswer(b)).toHaveLength(12);
+    expect(packAnswer(b)).toHaveLength(13);
     expect(unpackAnswer(packAnswer(b)).points.promise).toBe(-4.5);
   });
 });
@@ -206,7 +206,7 @@ describe('two summers with it on', () => {
     expect(ask(a).asked).toBeLessThan(ask(b).asked);
     expect(ask(a).points.promise).toBeLessThan(0);
     expect(vowsOf(a.franchise)).toEqual([{ player: man.id, team: me, kind: 'start', season: a.franchise.clock.year, state: 'open', pin: expect.any(String) }]);
-    expect(startersOf(a.franchise).has(man.id)).toBe(true);
+    expect(startersOf(a.franchise).any.has(man.id)).toBe(true);
     expect([...heldMen(a.franchise)]).toEqual([man.id]);
     const c = summer(a, ON);
     const [started, healthy] = c.season.word![man.id]!;
