@@ -6,6 +6,7 @@
 - 01:50 PT: #629 red on one test that isn't about it: the clock test past its 30 s limit, as on #618 and #622 (#650 fixes it, held for J). Not re-run.
 - 02:50 PT: #629 had to be pushed again (it clashed with #633's notes), so the whole writer goes in it: facts, stories, opinions and words, joined in `parts.ts`, off. One set of checks instead of two. If the clock test times out again, #629 waits for #650.
 - 03:30 PT: measured again with #621 on main: 789 KB after 32 seasons (quarter-length games), about 6% of that save; 403 KB after ten or more real ones. It levels off at 20 to 25 KB a season. 6 to 9 ms of work a week, the slowest moment half a second (a year closing, once a season).
+- 04:05 PT: #629 merged on green: the whole writer runs on main, off. WP, WB and WJ can read him with `readWriter`.
 - 03:50 PT: branch `ws-kept`, a PR once #629 is in: the seasons and deals of a man once named in print stay for good (WB asked). Adds a tenth to the book.
 
 ## For the guide
