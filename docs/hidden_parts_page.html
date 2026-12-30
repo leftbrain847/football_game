@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hidden parts of the game</title>
+<meta name="claude:search" content="A review board of the hidden and easy-to-miss parts of a football game, in ten sections. Each entry says what it does, whether it works, where to find it and a recommendation. The reader approves or declines each one, or a whole section, and leaves comments. Also: feature audit, decision list, discoverability review.">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0c1712);--ink:light-dark(#14201a,#e9f1ec);--soft:light-dark(#53625a,#a3b4aa);--line:light-dark(#d5ddd8,#2a3a32);--turf:light-dark(#0e4d30,#0a3823);--flag:#ffd23c;--rec:light-dark(#eef5f1,#13241b);--btn:light-dark(#0e4d30,#7fd6a6);--btnink:light-dark(#fff,#08150e);--bad:light-dark(#b3261e,#ff9d94)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+.in{max-width:860px;margin:auto;padding-inline:16px}
+header{background:var(--turf);color:#fff;padding-block:28px 24px}
+h1{font-size:clamp(30px,7vw,44px);line-height:1.05;margin:0 0 10px;font-weight:800;letter-spacing:-.02em}
+header p{margin:0 0 18px;max-width:60ch;color:#dcebe2}
+#bar{display:flex;height:44px;border-radius:6px;overflow:hidden;margin-bottom:12px}
+#bar i{display:block}
+#key{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px 16px;font-size:14px}
+#key b{font-size:22px;line-height:1;display:inline-block;min-width:32px}
+#key span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:2px;background:var(--c);margin-right:7px}
+#tools{position:sticky;top:0;background:var(--bg);border-bottom:1px solid var(--line);z-index:2;padding-block:10px}
+#tools .in{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+#tools output{font-size:14px;color:var(--soft);flex:1 0 100%}
+button,select,textarea,input{font:inherit;color:inherit}
+select,input{min-height:44px;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:0 12px;flex:1 1 150px}
+button{min-height:44px;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:0 16px;font-weight:600;cursor:pointer}
+button:disabled{opacity:.5;cursor:default}
+button[aria-pressed=true],.all{background:var(--btn);border-color:var(--btn);color:var(--btnink)}
+button.no[aria-pressed=true]{background:var(--soft);border-color:var(--soft);color:var(--bg)}
+:focus-visible{outline:3px solid var(--flag);outline-offset:2px}
+section{border-bottom:1px solid var(--line)}
+summary{cursor:pointer;list-style:none;padding:20px 0}
+summary::-webkit-details-marker{display:none}
+h2{font-size:23px;line-height:1.2;margin:0;font-weight:750}
+summary small{color:var(--soft);font-size:14px}
+summary h2::after{content:"+";float:right;font-weight:400;color:var(--soft)}
+details[open]>summary h2::after{content:"\2013"}
+.srec{background:var(--rec);border-radius:10px;padding:16px;margin-bottom:8px}
+.srec p{margin:0 0 12px}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+article{padding:20px 0;border-top:1px solid var(--line)}
+article h3{margin:0 0 4px;font-size:18px;line-height:1.3}
+.tag{font-size:13px;color:var(--soft);display:block;margin-bottom:6px}
+.tag::before{content:"";display:inline-block;width:10px;height:10px;border-radius:2px;background:var(--c);margin-right:7px}
+.tag em{font-style:normal;background:var(--flag);color:#221b00;border-radius:4px;padding:1px 6px;margin-left:6px}
+article p{margin:0 0 8px;max-width:68ch}
+.where{color:var(--soft);font-size:15px}
+textarea{width:100%;min-height:44px;height:44px;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:10px 12px;margin-top:8px;resize:vertical;display:block}
+textarea:focus,textarea.full{height:92px}
+.st{font-size:13px;color:var(--soft);min-height:20px;display:block;margin-top:4px}.st.bad{color:var(--bad)}
+.s-wrong{--c:#ff6b5e}.s-part{--c:#ffb03a}.s-dead{--c:#9aa7a0}.s-off{--c:#7db7ff}.s-works{--c:#5fd39a}
+footer{padding-block:24px 48px;color:var(--soft);font-size:14px}
+[hidden]{display:none!important}
+</style></head><body>
+<header><div class="in"><h1>Hidden parts of the game</h1>
+<p>__N__ things you may have forgotten, never knew about, or that a new player would miss. Approve my recommendation, say no, or write what you'd do instead. Everything saves as you go.</p>
+<div id="bar" aria-hidden="true"></div><div id="key"></div></div></header>
+<div id="tools"><div class="in"><select id="show" aria-label="Which to show"><option value="open">Waiting for you</option><option value="all" selected>Everything</option><option value="yes">Approved</option><option value="no">Said no</option><option value="note">With a comment</option><option value="tonight">Being built tonight</option></select><input id="find" type="search" placeholder="Search" aria-label="Search"><output id="count">Loading your answers…</output></div></div>
+<main class="in" id="list"></main>
+<footer class="in">Read from the code on __DATE__ by three separate passes, then spot-checked. Nobody watched each one happen on a phone. "Being built tonight" means a session is on it now, switched off or held for you until you say yes. Ask Claude to update this page: finished parts drop off, and new hidden ones get added.</footer>
+<script id="data" type="application/json">__DATA__</script>
+<script>
+{
+const D=JSON.parse(document.getElementById('data').textContent),$=i=>document.getElementById(i);
+const S={wrong:'Misleads you today',part:'Half works',off:'Built, switched off',dead:'Does nothing',works:'Works, but hidden'};
+const E=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const items=D.sections.flatMap(s=>s.items.map(i=>({...i,sec:s.id}))),byId=Object.fromEntries(items.map(i=>[i.id,i]));
+const n=k=>items.filter(i=>i.status===k).length;
+$('bar').innerHTML=Object.keys(S).map(k=>`<i class="s-${k}" style="flex:${n(k)};background:var(--c)"></i>`).join('');
+$('key').innerHTML=Object.keys(S).map(k=>`<span class="s-${k}"><b>${n(k)}</b> ${S[k]}</span>`).join('');
+const box=(id,ph)=>`<textarea id="t-${id}" data-id="${id}" maxlength="4000" placeholder="${ph}" aria-label="${ph}" disabled></textarea><span class="st" id="s-${id}" role="status"></span>`;
+$('list').innerHTML=D.sections.map((s,x)=>`<section id="${s.id}"><details ${x?'':'open'}><summary><h2>${E(s.title)}</h2><small id="c-${s.id}"></small></summary>
+<div class="srec"><p><b>My recommendation:</b> ${E(s.rec)}</p><button class="all" data-all="${s.id}" disabled>Approve all in this section</button>${box('section-'+s.id,'Comment on this whole section')}</div>
+${s.items.map(i=>`<article id="a-${i.id}"><span class="tag s-${i.status}">${S[i.status]}${i.tonight?`<em>${/waiting/i.test(i.tonight)?'Waiting on you':/part/.test(i.tonight)?'Partly being built tonight':'Being built tonight'}</em>`:''}</span><h3>${E(i.name)}</h3><p>${E(i.what)}</p><p class="where">Where: ${E(i.where)}</p><p><b>I'd do this:</b> ${E(i.rec)}</p>
+<div class="row"><button data-id="${i.id}" data-v="yes" aria-pressed="false" disabled>Approve</button><button class="no" data-id="${i.id}" data-v="no" aria-pressed="false" disabled>No</button></div>${box(i.id,'Add a comment, or what you\u2019d do instead')}</article>`).join('')}</details></section>`).join('');
+
+const A={},dirty=new Set(),chain={},timer={};let db=null,ready=false;
+const say=(id,t,bad)=>{const e=$('s-'+id);if(e){e.textContent=t;e.classList.toggle('bad',!!bad)}};
+const paint=id=>{const a=A[id]||{};document.querySelectorAll(`button[data-id="${id}"]`).forEach(b=>b.setAttribute('aria-pressed',a.verdict===b.dataset.v));
+ const t=$('t-'+id);if(t&&!dirty.has(id)&&document.activeElement!==t&&t.value!==(a.note||''))t.value=a.note||'';if(t)t.classList.toggle('full',!!t.value)};
+const tally=()=>{let done=0;for(const s of D.sections){const d=s.items.filter(i=>A[i.id]?.verdict).length;done+=d;$('c-'+s.id).textContent=`${s.items.length} parts, ${d===s.items.length?'all answered':d+' answered'}`}
+ if(ready)$('count').textContent=`${done} of ${items.length} answered`};
+const filter=()=>{const w=$('show').value,q=$('find').value.trim().toLowerCase();for(const s of D.sections){let k=0;for(const i of s.items){const a=A[i.id]||{};
+ const ok=(w==='all'||(w==='open'&&!a.verdict)||a.verdict===w||(w==='note'&&a.note)||(w==='tonight'&&i.tonight&&!/waiting/i.test(i.tonight)))&&(!q||(i.name+i.what+i.rec+i.where).toLowerCase().includes(q));
+ $('a-'+i.id).hidden=!ok;k+=ok}
+ $(s.id).hidden=!k;if(q||!/^(all|open)$/.test(w))$(s.id).querySelector('details').open=!!k}};
+const save=(id,patch)=>{A[id]={...A[id],...patch};const sent=A[id].note||'';paint(id);tally();say(id,'Saving…');
+ return chain[id]=(chain[id]||Promise.resolve()).then(async()=>{try{await db.doc('answers/'+id).set({verdict:A[id].verdict||'',note:A[id].note||'',name:byId[id]?.name||id,at:new Date().toISOString()});
+  if($('t-'+id).value===sent)dirty.delete(id);say(id,'Saved')}catch(e){say(id,'Not saved. Check your connection and try again.',true)}})};
+const saveNote=id=>{clearTimeout(timer[id]);if(ready&&dirty.has(id))save(id,{note:$('t-'+id).value})};
+$('list').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b||!ready)return;
+ if(b.dataset.all){b.disabled=true;for(const i of D.sections.find(s=>s.id===b.dataset.all).items)if(!A[i.id]?.verdict)await save(i.id,{verdict:'yes'});b.disabled=false;return}
+ const id=b.dataset.id;save(id,{verdict:A[id]?.verdict===b.dataset.v?'':b.dataset.v})});
+$('list').addEventListener('input',e=>{const id=e.target.dataset.id;if(!id)return;dirty.add(id);say(id,'');clearTimeout(timer[id]);timer[id]=setTimeout(()=>saveNote(id),900)});
+$('list').addEventListener('focusout',e=>{if(e.target.dataset.id&&e.target.tagName==='TEXTAREA')saveNote(e.target.dataset.id)});
+$('show').addEventListener('change',filter);$('find').addEventListener('input',filter);
+tally();
+const off=t=>{if(!ready)$('count').textContent=t};
+const wait=setTimeout(()=>off('Still connecting. You can read now; answers unlock once it connects.'),10000);
+const hot=window.claude?.hot;
+hot?.snapshot(()=>({drafts:[...dirty].map(id=>[id,$('t-'+id).value]),open:D.sections.filter(s=>$(s.id).querySelector('details').open).map(s=>s.id)}));
+const start=d=>{for(const [id,v] of d?.drafts||[])if($('t-'+id)){$('t-'+id).value=v;dirty.add(id)}
+ if(d?.open)for(const s of D.sections)$(s.id).querySelector('details').open=d.open.includes(s.id)};
+if(hot?.ready)hot.ready(start);else start(hot?.data);
+(async()=>{db=window.claude?.use?await claude.use('db'):null;if(!db){clearTimeout(wait);off('Open this on claude.ai, signed in, to save answers.');return}
+ db.collection('answers').onSnapshot(q=>{if(!ready&&q.metadata?.fromCache)return;
+  q.docs.forEach(d=>{const v=d.data();if(!dirty.has(d.id))A[d.id]={verdict:v.verdict||'',note:v.note||''};paint(d.id)});
+  if(!ready){ready=true;clearTimeout(wait);document.querySelectorAll('#list [disabled]').forEach(e=>e.disabled=false);for(const id of dirty)saveNote(id)}
+  tally()},()=>{clearTimeout(wait);$('count').textContent='Could not load your answers. Reload to try again.'})})();
+}
+</script></body></html>

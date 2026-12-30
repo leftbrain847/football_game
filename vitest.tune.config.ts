@@ -1,6 +1,6 @@
 import { defineConfig } from 'vitest/config';
 import { ENGINE_3D } from './vite.config';
-import { fastTestModules } from './tools/fast_test_modules';
+import { fastTestModules } from './tools/test_shards/fast_modules';
 
 // The tuning batch: slow, run by hand with `npm run tune`, kept out of `npm test`. The realism harness reaches the
 // franchise code, which imports the vendored 3D engine's face spec, so the alias comes along.

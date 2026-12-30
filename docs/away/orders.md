@@ -9,11 +9,17 @@ Read only from `origin/main` (from `origin/away_2026_12_30` until that merges). 
 - 2026-12-29, about 22:25 PT, on the riff for 4: "I like 3,4,5 and 1 but don't want them locked yet"; "I want depth built into your decisions, your teams and Your favorite players". Taken as: nothing from 4 is built until he picks.
 - 2026-12-29, about 22:45 PT, on player personality and a weekly column: "Good model, let's build it in. [...] the user should be able to understand the impacts. That last part (user understanding impacts) needs to be true across the board".
 - 2026-12-29, about 22:55 PT, on one writer who follows the team for years: "Agreed. Less accounts, more depth, and stories followed over years. I care less about the players you cut and more about the ones you kept/ signed. This supersedes the player character stuff." and "I want max sessions going". Taken as: build the writer and the impacts work; the personality system waits.
+- 2026-12-29, about 22:40 PT: "Agreed to all, but queue up the on hold shit to go if you run out of stuff to build." and "Queue up more to launch when the current ones finish - I'm on a 5 hour flight". Taken as: the second wave in queue.md, everything it switches on or shows held for him.
+- 2026-12-29, about 22:55 PT: "Lead off with the speed up one - this should  cut uncesexary checks from ALL subsequent rounds". Taken as: his OK for one CI change, a pull request running only the tests it can reach (#607, the guide's), merged after an independent review. The full suite stays on main. No other check, limit or test changes under it.
+- 2026-12-29, about 23:00 PT: "Give me an artifact with sections displaying all hidden/ non-obvious parts. Of the game." It "will be updated from here on out when I ask". The guide keeps that page.
 - Not covered: merging #605, any changed test or time limit, any switch turned on, any new look on screen. Those wait for J by PR number.
 
 ## Orders
 
-- 23:05 PT | all | Item 1 of your lane now. First push within 30 minutes.
+- 23:10 PT | FC | The guide's #607 is the CI half. You take the slow test files, starting with `test/franchise/league_run.test.ts`.
+- 23:45 PT | first wave | Item 1 of your lane now. First push within 30 minutes.
+- 23:45 PT | all | A pull request's green no longer means the whole suite ran. Before you merge, look at main's last finished run: if it is red and your change could be why, that comes first.
+- 01:00 PT | second wave | M1, M2 at 01:00; SC, PS 01:15; FT 01:30; WJ 01:45; M3, M4 02:15. Not stalled before then.
 
 ## Takeovers
 

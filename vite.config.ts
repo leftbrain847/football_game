@@ -6,7 +6,7 @@ import { buildStamp } from './tools/build_stamp.mjs';
 import { thirdPartyNotices } from './licences/notices.mjs';
 import { gzInline } from './tools/gz_inline.mjs';
 import EvenRunners from './tools/test_shards/sequencer';
-import { fastTestModules } from './tools/fast_test_modules';
+import { fastTestModules } from './tools/test_shards/fast_modules';
 
 // Friends build: served at /<id>/ on the shared hostname. Play build: bundled into the app, relative paths.
 const play = process.env.VITE_TARGET === 'play';

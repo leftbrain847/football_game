@@ -1,8 +1,8 @@
-/** Tests read each other's modules faster (tools/fast_test_modules.ts) and nothing else about a module changes. */
+/** Tests read each other's modules faster (tools/test_shards/fast_modules.ts) and nothing else about a module changes. */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as vec from '../../engine/src/math/vec';
 import * as engine from '../../engine/src';
-import { fastTestModules } from '../../tools/fast_test_modules';
+import { fastTestModules } from '../../tools/test_shards/fast_modules';
 
 /** What vitest calls a file's exports inside it. */
 declare const __vite_ssr_exports__: unknown;
