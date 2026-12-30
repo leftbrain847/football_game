@@ -102,7 +102,7 @@ describe('the words', () => {
   });
 
   const preview: StayPreview = {
-    player: 'p', facts: { years: 1, atLeast: false, won: 4, lost: 13, tied: 0, starts: false, wouldStart: true, age: 27, pct: 0.7 }, market: 8000, asked: { lo: 8400, hi: 9200 }, staff: 'wants', gamesLeft: 6, open: true, summers: { signed: 0.72, left: 0.08, noRoom: 0, gone: 0.2, asked: { lo: 6100, hi: 9800 } },
+    player: 'p', facts: { years: 1, atLeast: false, won: 4, lost: 13, tied: 0, starts: false, wouldStart: true, age: 27, pct: 0.7 }, market: 8000, asked: { lo: 8400, hi: 9200 }, staff: 'wants', gamesLeft: 6, open: true, summers: { signed: 0.72, left: 0.08, noRoom: 0, gone: 0.2, retired: 0, asked: { lo: 6100, hi: 9800 } },
     range: { points: { years: { lo: 4, hi: 6 }, record: { lo: 3, hi: 5 }, late: { lo: 0, hi: 0 }, job: { lo: 5, hi: 8 }, money: { lo: -2, hi: 2 }, star: { lo: 0, hi: 0 } }, total: { lo: 5, hi: 15 }, leaves: 'maybe' },
   };
   it('before: his price, the reasons largest first with their sizes, and what would change it', () => {
@@ -119,14 +119,17 @@ describe('the words', () => {
     expect(beforeWords(noJob).act).toBe('Every win brings his price down.');
     expect(beforeWords({ ...noJob, gamesLeft: 0 }).act).toBe('You can still trade him before the season ends.');
     expect(beforeWords({ ...preview, gamesLeft: 0, open: false }).act).toBeNull();
-    expect(beforeWords({ ...preview, staff: 'tooOld', summers: { signed: 0, left: 0, noRoom: 0, gone: 1, asked: null } })).toMatchObject({ headline: 'Will be let go', lines: [], act: null, staff: 'Your staff lets men go once they are past 33.' });
+    expect(beforeWords({ ...preview, staff: 'tooOld', summers: { signed: 0, left: 0, noRoom: 0, gone: 1, retired: 0, asked: null } })).toMatchObject({ headline: 'Will be let go', lines: [], act: null, staff: 'Your staff lets men go once they are past 33.' });
   });
 
   it('sure either way, or neither: said as often as it happened', () => {
-    const say = (signed: number, left: number, gone: number): [string, string | null] => { const w = beforeWords({ ...preview, summers: { signed, left, noRoom: 0, gone, asked: gone < 1 ? { lo: 6100, hi: 9800 } : null } }); return [w.headline, w.else]; };
+    const say = (signed: number, left: number, gone: number, retired = 0): [string, string | null] => { const w = beforeWords({ ...preview, summers: { signed, left, noRoom: 0, gone, retired, asked: signed + left >= 0.36 ? { lo: 6100, hi: 9800 } : null } }); return [w.headline, w.else]; };
     expect(say(1, 0, 0)).toEqual(['Very likely stays, for $6.1M to $9.8M a season', null]);
     expect(say(0, 0, 1)).toEqual(['Will very likely be let go', null]);
-    expect(say(0.04, 0.76, 0.2)[0]).toBe('Will very likely leave');
+    expect(say(0, 1, 0)).toEqual(['Will very likely leave', null]);
+    expect(say(0.04, 0.76, 0.2)).toEqual(['Hardly ever stays. Would ask $6.1M to $9.8M a season', 'In about 8 of 10, he wants more than any team pays, and leaves. In about 2 of 10, your staff lets him go.']);
+    // Too seldom asked for a price; and a man who retires was not let go.
+    expect(say(0.2, 0, 0.28, 0.52)).toEqual(['Stays in about 2 of 10 summers', 'In about 5 of 10, he retires. In about 3 of 10, your staff lets him go.']);
     expect(say(0.5, 0, 0.5)).toEqual(['Stays in about 5 of 10 summers. Would ask $6.1M to $9.8M a season', 'In about 5 of 10, your staff lets him go.']);
   });
 

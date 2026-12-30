@@ -25,7 +25,7 @@ it('the preview against the summer', () => {
       const look = (at: string, season: LeagueSeason): void => { for (const t of before.franchise.league.teams) { const f = franchiseOf(before, t.id); const known = (id: string): KnownMind => { const c = characterIn(f, id)?.character; const r = (e: { mean: number; sd: number }) => ({ lo: Math.max(0, e.mean - e.sd), hi: Math.min(100, e.mean + e.sd) }); return c ? { workEthic: r(c.workEthic), loyalty: r(c.loyalty), ambition: r(c.ambition) } : {}; }; const t1 = Date.now(), ps = stayPreview(f, t.id, season, known, cfg); ms += Date.now() - t1; for (const p of ps) seen.push({ at, p, team: t.id }); } };
       let last: LeagueSeason | null = null;
       const weeks = cfg.calendar.regularSeasonWeeks;
-      w = simYear(w, cfg, (x) => { last = x; if (x.week === Math.round(weeks / 2)) look('mid', x); });
+      w = simYear(w, cfg, (x) => { last = x; if (x.week === 1) look('first', x); if (x.week === Math.round(weeks / 2)) look('mid', x); });
       look('end', { ...last!, week: weeks });
       const said = new Map(before.franchise.league.teams.flatMap((t) => answersOf(w.franchise, t.id)).map((a) => [a.player, a]));
       for (const { at, p, team } of seen) {

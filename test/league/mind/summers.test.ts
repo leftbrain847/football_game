@@ -41,10 +41,15 @@ describe('against the summer that comes', () => {
     const could = rows.filter((r) => r.p.staff !== 'practice' && r.p.staff !== 'tooOld'), said = could.reduce((x, r) => x + r.p.summers.signed, 0), did = could.filter((r) => r.a?.outcome === 'signed').length;
     expect(Math.abs(said - did) / could.length).toBeLessThan(0.06);
   });
+  it('no price before a game is played: there is no film to go by', () => {
+    const w = newWorld(smallFranchise(21)), t = w.franchise.league.teams[0]!.id, ps = stayPreview(franchiseOf(w, t), t, newSeason(w.franchise, ON), none, ON);
+    expect(ps.some((p) => p.summers.signed > 0.5)).toBe(true);
+    expect(ps.every((p) => p.summers.asked === null)).toBe(true);
+  });
   it('the shares add up, and a man too old or on the practice squad is never kept', () => {
     for (const { p } of rows) {
-      expect(p.summers.signed + p.summers.left + p.summers.noRoom + p.summers.gone).toBeCloseTo(1, 9);
-      if (p.staff === 'practice' || p.staff === 'tooOld') expect(p.summers.gone).toBe(1);
+      expect(p.summers.signed + p.summers.left + p.summers.noRoom + p.summers.gone + p.summers.retired).toBeCloseTo(1, 9);
+      if (p.staff === 'practice' || p.staff === 'tooOld') expect(p.summers.gone + p.summers.retired).toBeCloseTo(1, 9);
     }
   });
 });

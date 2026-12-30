@@ -10,19 +10,19 @@ import { seasonView } from '../../league/myseason';
 import { characterIn } from '../../league/mind/know';
 import { answersOf, stayBookOf, type KnownMind, type Range } from '../../league/mind/stay';
 import { previewing, type StayPreview } from '../../league/mind/stay_before';
-import { BEFORE_NOTE, afterWords, beforeWords, type StayLine } from '../../league/mind/stay_words';
+import { beforeNote, afterWords, beforeWords, type StayLine } from '../../league/mind/stay_words';
 import { sheet } from '../kit';
 import { el } from '../ui';
 
 export const DEALS_WORDS = {
   tool: 'Deals ending',
   title: (year: number): string => `Deals ending after ${year}`,
-  wanted: 'More likely wanted back than not', gone: 'More likely let go',
+  wanted: 'More likely wanted back than not', gone: 'More likely gone than not',
   playing: (share: number): string => `Playing out the summer: ${Math.round(100 * share)}%`, last: (year: number): string => `What they said before ${year}`,
-  none: 'No deals end this season.',
+  none: 'No deals end this season.', failed: 'The summer could not be played out. Close this and open it again.',
 };
 
-/** How long the page works before it lets the screen draw. */
+/** The page works at least this long before it lets the screen draw; half a summer is the least it does at a time. */
 const SLICE_MS = 12;
 
 /** What you know of him, as the range his score is likely in (one sd either side). */
@@ -47,10 +47,10 @@ export function openDeals(state: FranchiseState, team: TeamId): void {
   const part = (title: string, items: HTMLElement[]): HTMLElement | null => (items.length ? el('section', { className: 'dl-part' }, [el('h3', { text: `${title} (${items.length})` }), el('ul', { className: 'dl-list' }, items)]) : null);
   const root = el('div', { className: 'dl' }), book = stayBookOf(state);
   const draw = (rows: readonly StayPreview[]): void => {
-    const wanted = rows.filter((r) => r.summers.gone < 0.5), gone = rows.filter((r) => !wanted.includes(r));
+    const wanted = rows.filter((r) => r.summers.gone + r.summers.retired < 0.5), gone = rows.filter((r) => !wanted.includes(r));
     const said = answersOf(state, team).map((a) => { const w = afterWords(a); return man(a.player, w.headline, [reasons(w.lines)]); });
     const parts = [
-      rows.length ? el('p', { className: 'ui-note', text: BEFORE_NOTE }) : el('p', { className: 'ui-note', text: DEALS_WORDS.none }),
+      rows.length ? el('p', { className: 'ui-note', text: beforeNote(season.week > 0) }) : el('p', { className: 'ui-note', text: DEALS_WORDS.none }),
       part(DEALS_WORDS.wanted, wanted.map(before)), part(DEALS_WORDS.gone, gone.map(before)), book ? part(DEALS_WORDS.last(book.year), said) : null,
     ];
     root.replaceChildren(...parts.filter((x): x is HTMLElement => !!x));
@@ -60,7 +60,8 @@ export function openDeals(state: FranchiseState, team: TeamId): void {
   const step = (): void => {
     if (!root.isConnected) return;
     for (const until = performance.now() + SLICE_MS; ;) {
-      const r = run.next();
+      let r: ReturnType<typeof run.next>;
+      try { r = run.next(); } catch (e) { console.error(e); note.textContent = DEALS_WORDS.failed; return; }
       if (r.done) { draw(r.value); return; }
       if (performance.now() >= until) { note.textContent = DEALS_WORDS.playing(r.value); break; }
     }

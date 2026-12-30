@@ -24,18 +24,24 @@ export interface SummersConfig {
   draws: number;
   /** The share of them a price range covers (the rest fall half below, half above). */
   covers: number;
+  /** Asked in fewer summers than this, his prices are too few to say a range from. */
+  least: number;
 }
 
-export const DEFAULT_SUMMERS_CONFIG: SummersConfig = { draws: 25, covers: 0.8 };
+export const DEFAULT_SUMMERS_CONFIG: SummersConfig = { draws: 25, covers: 0.8, least: 9 };
 
 /** How it went for one man, in shares of the summers played out. */
 export interface Summers {
   signed: number;
   left: number;
   noRoom: number;
-  /** Not wanted back, or retired. */
+  /** Not wanted back. */
   gone: number;
-  /** What he asked, over the summers he was asked: the middle `covers` of them (thousands a season). Null: never asked. */
+  retired: number;
+  /**
+   * What he asked, over the summers he was asked: the middle `covers` of them (thousands a season). Null: hardly ever
+   * asked, or no game played yet (a season's film moves prices most, and there is none to go by).
+   */
   asked: Range | null;
 }
 
@@ -61,6 +67,8 @@ export interface SummersInput {
   rules: StayRules;
   /** What is still to be played, when the season isn't over. */
   toCome?: ToCome | undefined;
+  /** Can prices be told yet? */
+  priced: boolean;
   contracts: ContractConfig;
   cfg: LeagueSimConfig;
 }
@@ -82,11 +90,15 @@ export function middle(xs: readonly number[], covers: number): Range {
   return { lo: at(cut), hi: at(1 - cut) };
 }
 
-/** One way the rest of the season might go: results at the pace so far, and film that moves men as it has so far. */
+/**
+ * One way the rest of the season might go: results at the pace so far, and film that moves men as it has moved men at
+ * their position so far. Rough where few have played there; the playoffs' film is left out.
+ */
 function played(x: SummersInput, c: ToCome, i: number): { film: Map<PlayerId, number>; record: { won: number; lost: number } } {
-  const done = c.won + c.lost + c.tied, pace = (c.won + c.tied / 2 + 1) / (done + 2);
+  const done = c.won + c.lost + c.tied;
+  // Each game played, made up ones too, says a little more about how good the team is.
   let won = c.won;
-  for (let g = 0; g < c.games; g++) if (hashUnit(x.franchise.seed, 'maybe-game', x.year, i, g) < pace) won++;
+  for (let g = 0; g < c.games; g++) if (hashUnit(x.franchise.seed, 'maybe-game', x.year, i, g) < (won + c.tied / 2 + 1) / (done + g + 2)) won++;
   const film = new Map<PlayerId, number>(), scale = done ? Math.sqrt(c.games / done) : 0;
   if (scale) for (const id of c.playing) {
     const p = x.franchise.players[id], like = p && c.moved[p.position];
@@ -99,7 +111,7 @@ function played(x: SummersInput, c: ToCome, i: number): { film: Map<PlayerId, nu
 
 /** Plays the summers out one a step, yielding the share done: a phone takes seconds over them all. */
 export function* playSummers(x: SummersInput, ids: readonly PlayerId[], S: SummersConfig = DEFAULT_SUMMERS_CONFIG): Generator<number, Map<PlayerId, Summers>, void> {
-  const mine = new Set(ids), n = new Map(ids.map((id) => [id, { signed: 0, left: 0, noRoom: 0, asked: [] as number[] }]));
+  const mine = new Set(ids), n = new Map(ids.map((id) => [id, { signed: 0, left: 0, noRoom: 0, retired: 0, asked: [] as number[] }]));
   for (let i = 0; i < S.draws; i++) {
     yield i / S.draws;
     const players: FranchiseState['players'] = {};
@@ -114,6 +126,8 @@ export function* playSummers(x: SummersInput, ids: readonly PlayerId[], S: Summe
     const seed = deriveSeed(x.franchise.seed, 'maybe-summer', x.year, i);
     let f: FranchiseState = { ...x.franchise, players, seed, clock: { year: x.year, phase: 'offseason', week: 0 } };
     f = retirements(developAll(f, x.cfg), x.unsigned, x.cfg).state;
+    for (const id of ids) if (!f.players[id]) n.get(id)!.retired++;
+    yield (i + 0.5) / S.draws;
     for (const a of expireContracts(f, x.year, x.contracts, worth, worthTo, rules, x.team).answers ?? []) {
       const m = n.get(a.player);
       if (m) { m[a.outcome as StayOutcome]++; m.asked.push(a.asked); }
@@ -121,6 +135,6 @@ export function* playSummers(x: SummersInput, ids: readonly PlayerId[], S: Summe
   }
   return new Map(ids.map((id) => {
     const m = n.get(id)!, d = S.draws;
-    return [id, { signed: m.signed / d, left: m.left / d, noRoom: m.noRoom / d, gone: (d - m.asked.length) / d, asked: m.asked.length ? middle(m.asked, S.covers) : null }];
+    return [id, { signed: m.signed / d, left: m.left / d, noRoom: m.noRoom / d, retired: m.retired / d, gone: (d - m.asked.length - m.retired) / d, asked: x.priced && m.asked.length >= S.least ? middle(m.asked, S.covers) : null }];
   }));
 }

@@ -68,7 +68,7 @@ export function* previewing(state: FranchiseState, team: TeamId, season: Pick<Le
     const rec = season.records[team] ?? { w: 0, l: 0, t: 0 };
     toCome = { won: rec.w, lost: rec.l, tied: rec.t, games: gamesLeft, moved, playing };
   }
-  const summers = yield* playSummers({ toCome, franchise: f, team, year, known, unsigned: w.unsigned, worth, worthTo, rules: { cfg: S, facts }, contracts: C, cfg }, ending.map((p) => p.id));
+  const summers = yield* playSummers({ toCome, priced: season.week > 0, franchise: f, team, year, known, unsigned: w.unsigned, worth, worthTo, rules: { cfg: S, facts }, contracts: C, cfg }, ending.map((p) => p.id));
   return ending
     .sort((a, b) => value(b) - value(a) || (a.id < b.id ? -1 : 1))
     .map((p) => {

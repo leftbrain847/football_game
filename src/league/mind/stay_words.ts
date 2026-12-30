@@ -48,8 +48,9 @@ export const REASON_LABELS: Record<StayReason, readonly [less: string, more: str
 const moneyFact = (r: StayReason, x: Range, fact: string | null): string | null =>
   (r !== 'money' ? fact : x.lo >= 0.5 ? REASON_LABELS.money[1] : x.hi <= -0.5 ? REASON_LABELS.money[0] : fact);
 
-/** Said once above the list: what the prices are, and what they are not. */
-export const BEFORE_NOTE = `The coming summer, played out ${DEFAULT_SUMMERS_CONFIG.draws} times with different luck: how men grow and age, and what the league pays. A price is what he asked in the middle ${Math.round(10 * DEFAULT_SUMMERS_CONFIG.covers)} of every 10. His reasons are as things stand today.`;
+/** Said once above the list. `priced`: a game has been played, so prices can be told. */
+export const beforeNote = (priced: boolean): string =>
+  `The rest of the season and the coming summer, played out ${DEFAULT_SUMMERS_CONFIG.draws} times with different luck. ${priced ? `A price is what he asked in the middle ${Math.round(10 * DEFAULT_SUMMERS_CONFIG.covers)} of every 10 summers your staff wanted him back.` : 'Prices come once the season is under way: they follow the film.'} His reasons are as things stand today.`;
 
 /** "about 3 of 10"; null when it hardly ever happens. */
 const tenths = (x: number): string | null => { const n = Math.round(10 * x); return n ? `about ${n} of 10` : null; };
@@ -57,19 +58,22 @@ const SURE = 0.95;
 
 /** How the summers went for him, in a line. */
 function summerWords(p: StayPreview): string {
-  const s = p.summers, a = s.asked, lo = a && moneyWords(a.lo), hi = a && moneyWords(a.hi), price = a ? `${lo === hi ? lo : `${lo} to ${hi}`} a season` : '';
+  const s = p.summers, a = s.asked, lo = a && moneyWords(a.lo), hi = a && moneyWords(a.hi), price = a ? `${lo === hi ? lo : `${lo} to ${hi}`} a season` : null;
   if (s.gone === 1) return p.staff === 'practice' || p.staff === 'tooOld' ? 'Will be let go' : 'Will very likely be let go';
-  if (s.signed >= SURE) return `Very likely stays, for ${price}`;
+  if (s.signed >= SURE) return price ? `Very likely stays, for ${price}` : 'Very likely stays';
   if (s.gone >= SURE) return 'Will very likely be let go';
-  if (s.signed <= 1 - SURE) return s.left + s.noRoom > s.gone ? 'Will very likely leave' : 'Will likely be let go';
-  return `Stays in ${tenths(s.signed)} summers. Would ask ${price}`;
+  if (s.left >= SURE) return 'Will very likely leave';
+  if (s.retired >= SURE) return 'Will very likely retire';
+  const often = tenths(s.signed);
+  return `${often ? `Stays in ${often} summers` : 'Hardly ever stays'}${price ? `. Would ask ${price}` : ''}`;
 }
 
 /** What else happened, most often first; null when nothing did often enough to say. */
 function otherWords(p: StayPreview): string | null {
-  const s = p.summers, all: [number, string][] = [[s.gone, 'your staff lets him go'], [s.left, 'he wants more than any team pays, and leaves'], [s.noRoom, 'there is no room for his price']];
+  const s = p.summers, all: [number, string][] = [[s.gone, 'your staff lets him go'], [s.left, 'he wants more than any team pays, and leaves'], [s.noRoom, 'there is no room for his price'], [s.retired, 'he retires']];
+  if ([s.signed, ...all.map(([x]) => x)].some((x) => x >= SURE)) return null;
   const said = all.filter(([x]) => tenths(x)).sort((a, b) => b[0] - a[0]).map(([x, t]) => `In ${tenths(x)}, ${t}.`);
-  return s.signed >= SURE || s.gone >= SURE || !said.length ? null : said.join(' ');
+  return said.length ? said.join(' ') : null;
 }
 
 export interface StayLine { reason: StayReason; text: string }
@@ -81,7 +85,7 @@ export interface StayWords { headline: string; /** What else might happen, and h
 
 /** Before: what he is weighing today, and what would change it. */
 export function beforeWords(p: StayPreview, contracts: ContractConfig = DEFAULT_CONTRACT_CONFIG): StayWords {
-  const wanted = p.summers.gone < 1;
+  const wanted = p.summers.gone + p.summers.retired < 1;
   const staff = {
     wants: 'Your staff would keep him today, at the market price.',
     noRoom: `Your staff would keep him today if it had the room under the cap.`,
