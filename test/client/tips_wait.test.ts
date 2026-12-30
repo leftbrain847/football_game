@@ -7,11 +7,13 @@ import { TIPS } from '../../src/client/tips/list';
 /** Long enough for any tip to give way to the next. */
 const LONGEST = Math.max(...TIPS.map((t) => holdMs(t))) + 2 * TIP_BOX.lookMs;
 
+/** Each test starts later than the one before ended: the fake clock begins at 0 every time, the page's never goes back. */
+let base = 0;
 let page: ReturnType<typeof fakePage>;
 const text = (n: FakeNode, c: string): string => n.byClass(c)[0]!.textContent;
 const at = (n: HTMLElement): FakeNode => n as unknown as FakeNode;
 
-beforeEach(() => { vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'performance', 'Date'] }); page = fakePage(); vi.advanceTimersByTime(60_000); });
+beforeEach(() => { vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'performance', 'Date'] }); page = fakePage(); vi.advanceTimersByTime((base += 120_000)); });
 afterEach(() => { page.restore(); vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 describe('a wait', () => {
