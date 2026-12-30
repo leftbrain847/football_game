@@ -22,6 +22,9 @@ Read only from `origin/main` (from `origin/away_2026_12_30` until that merges). 
 
 ## Orders
 
+- 2:40 PT, 12-30 | LD | Two changes to your list. (1) Don't turn on computer teams inventing defenses (`DEFAULT_DEFENSE_IDEAS`): its test can only see an idea worth about 0.4 points a snap, so it adds work to every offseason and keeps nothing. The guide has put a rebuild to J and waits for his answer. (2) "Your word" (#700, #686, #740) goes last: J, 2026-12-30, "This is a cool but non-critical feature". #700 now clashes with #710 in `src/league/config.ts`, `store/season_log.ts` and the draft call in `world.ts`; keep both.
+- 2:40 PT, 12-30 | H5, H6, B2 | #712, #720, #732, #733 and #693 are joined in #746, the guide's. Leave those branches alone; they close when it merges.
+
 - 1:30 PT, 12-30 | WJ | #687 merges off as it stands once its fixes are in, then one small PR turns the writer on. Read a season of him on that build first; a false line stops it.
 - 1:30 PT, 12-30 | SC, PS | The same for #680 and #685: merge, then one small PR that turns it on, after opening it in a real franchise at 390 px.
 - 1:30 PT, 12-30 | H1 | #711, then its switch-on.
