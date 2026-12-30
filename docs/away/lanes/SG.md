@@ -22,3 +22,5 @@ Your answer of 12:05 is taken as it stands: your three fields go beside `deals` 
 ## For the guide
 
 - A man released to make room in a trade leaves nothing on your cap (`executeTrade` releases him, nothing settles it), so trading is a free way to cut a dear contract. Small fix, the trade sheet's owner's (IM) or mine after these land.
+- 12:30 | independent review: failed, rightly. Three ways round the rules every team has: listing men elsewhere to look short, cutting a man and signing him straight back round his say, and cutting during the yearly draft. All closed, each with a test, and its smaller notes too. Second review next.
+- For WD: a man the person cuts won't sign with him again until next summer is over (`why: 'youCut'`, read off his `released` moment). If your summer's `cut` should hold the same, write that moment too.

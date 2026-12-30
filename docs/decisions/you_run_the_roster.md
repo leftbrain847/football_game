@@ -3,11 +3,12 @@
 J, 2026-12-30: "The user should have settings controls for what they allow the system to do (sign/ cut players/ staff, draft etc) so a user who wants to make all decisions can." Before this no screen signed, re-signed or cut anyone. Who decides, and the summer's steps that wait for you, are in WD's file; this one is the three things you do by hand.
 
 - **Same rules as every team.** Nothing here has numbers of its own: the price and length are free agency's (`veteranContract` on the league's market), the cap, 53 players, the fewest at each position, and what a cut leaves on the cap (`settle`) are the ones the computer teams live by. No summer changes unless you say something.
-- **Sign or cut** (Roster, and on a player's card): `src/league/my_moves.ts` makes the move on a copy, so the sheet shows what will happen and then keeps that same franchise. Allowed any time but two: during a draft, and signings between the last game and the draft (no team signs then).
+- **Sign or cut** (Roster, and on a player's card): `src/league/my_moves.ts` makes the move on a copy, so the sheet shows what will happen and then keeps that same franchise. Allowed any time but two: while a draft is on, and signings between the last game and the draft (no team signs then).
   - Full roster, or he doesn't fit: the sheet picks the weakest man whose leaving makes it work, and you can change who.
-  - The minimum over the cap is only for a team already short at his position with nobody there who fits, as in free agency. Cutting down to the minimum to get in is refused.
+  - The minimum over the cap is only for a team already short at his position with nobody there who fits, as in free agency. Cutting down to the minimum to get in is refused, and so is listing men elsewhere: whoever learned the game there still counts.
   - A cut counts in the season being played; once it is over, in the next one, so nothing can be charged to a finished year.
   - A man who chose to leave you this summer won't sign back until the next one.
+  - Nor will a man you cut yourself, until next summer is over. Without this a cut and a signing the same day skipped his say when his deal ended, or swapped a dear deal for the market's (found in review).
   - He starts if he is better than the man there; a checkbox says otherwise.
 - **Bring him back or let him go** (Deals ending): your word is kept in `extra.seasonSummer` (`src/league/myseason/summer.ts`), beside the draft room's picks and outside the season's world, so it changes no game. The summer carries it out (`expireContracts`, `calls`). You can change it until the first pick of the draft.
   - It skips only the staff's own test (good enough, not too old). He still has his say and his price, and what every team must leave free (6% of the cap) still holds. The men you ask for are signed before the staff's.

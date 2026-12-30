@@ -64,6 +64,8 @@ interface Man {
   staff: string;
   /** What he'd count against next season's cap if he is back (null: nobody can say, or he won't be). */
   hit: Range | null;
+  /** The season over: next season's room if he goes and if he stays, everyone else settled again round him (null: he won't). */
+  rooms?: () => { goes: number; stays: number | null };
   /** Back, as things stand. */
   back: boolean;
   /** The person's word can still move him. */
@@ -112,7 +114,8 @@ export function openDeals(state0: FranchiseState, team: TeamId, edit?: DealsEdit
       return b;
     };
     // The room is what is left as things stand: he is in it already when he is coming back.
-    const without = room && (m.back && h ? { lo: room.lo + h.hi, hi: room.hi + h.lo } : room), withHim = without && h && { lo: without.lo - h.hi, hi: without.hi - h.lo };
+    const x = m.rooms?.(), exact = (k: number): Range => ({ lo: k, hi: k });
+    const without = x ? exact(x.goes) : room && (m.back && h ? { lo: room.lo + h.hi, hi: room.hi + h.lo } : room), withHim = x ? (x.stays === null ? null : exact(x.stays)) : without && h && { lo: without.lo - h.hi, hi: without.hi - h.lo };
     return [
       el('div', { className: 'mv-room' }, [
         el('div', {}, [el('span', { text: W.goes(year) }), el('b', { text: without ? between(without.lo, without.hi) : '' })]),
@@ -162,7 +165,11 @@ export function openDeals(state0: FranchiseState, team: TeamId, edit?: DealsEdit
   const after = (ask: (s: SummerCalls | null) => DealsRoom): void => {
     draw = (): void => {
       const x = ask(summerOf(state, season.year)), room = { lo: x.room.after, hi: x.room.after };
-      const men = x.rows.map((r) => ({ r, m: { id: r.player, headline: roomHeadline(r), lines: r.answer && r.ends !== 'letGo' ? afterWords(r.answer).lines : [], act: null, staff: staffWords(r.staff), hit: r.contract ? { lo: r.hit, hi: r.hit } : null, back: r.ends === 'signed', yours: r.contract !== null } satisfies Man }));
+      const rooms = (id: PlayerId): { goes: number; stays: number | null } => {
+        const now = summerOf(state, season.year), word = (call: DealCall): DealsRoom => ask({ year: season.year, team, ...now, deals: { ...now?.deals, [id]: call } }), kept = word('keep');
+        return { goes: word('go').room.after, stays: kept.rows.find((y) => y.player === id)?.ends === 'signed' ? kept.room.after : null };
+      };
+      const men = x.rows.map((r) => ({ r, m: { id: r.player, rooms: () => rooms(r.player), headline: roomHeadline(r), lines: r.answer && r.ends !== 'letGo' ? afterWords(r.answer).lines : [], act: null, staff: staffWords(r.staff), hit: r.contract ? { lo: r.hit, hi: r.hit } : null, back: r.ends === 'signed', yours: r.contract !== null } satisfies Man }));
       const list = (signed: boolean): HTMLElement[] => men.filter((y) => (y.r.ends === 'signed') === signed).map((y) => drawMan(y.m, room));
       fill(
         el('p', { className: 'ui-note', text: x.rows.length ? `${W.real}${x.retired.length ? ` ${W.retired(x.retired)}` : ''}` : W.none }),

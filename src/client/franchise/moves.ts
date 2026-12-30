@@ -38,25 +38,26 @@ export const MOVES_WORDS = {
   bench: 'He joins as a backup.',
   noSpot: 'Every spot he plays is pinned or locked, so he joins as a backup.',
   // The same words in every place a man is let go: what can't be taken back.
-  gone: 'He becomes a free agent. To get him back you would have to sign him at the market’s price.',
+  gone: 'He becomes a free agent, and won’t sign with you again until next summer is over.',
   market: 'The market sets his price. Every team would pay the same.',
   minimum: 'Nobody at his position fits your cap room and you are short there, so he signs for the minimum, over the cap if need be. Every team can do that.',
 };
 
 /** Why a move can't be made, in words. */
-export function whyNot(c: MoveCheck): string {
+export function whyNot(c: MoveCheck, over = false): string {
   const R = DEFAULT_ROSTER_CONFIG;
   switch (c.why) {
-    case 'draft': return 'Finish the draft first. Its class can’t be signed until then.';
+    case 'draft': return 'Finish the draft first. Nobody can be signed or cut until then.';
     case 'seasonOver': return 'The season is over. Free agents sign after the draft.';
     case 'notFree': return 'He isn’t a free agent.';
     case 'notYours': return 'He isn’t on your team.';
     case 'left': return 'He chose to leave you this summer. He won’t sign with you again before the next one.';
+    case 'youCut': return 'You let him go this season. He won’t sign with you again until next summer is over.';
     case 'rosterFull': return `You have ${R.activeMax} players, the most a team can have. Someone has to go first.`;
     case 'noRoom': return `He costs ${moneyWords(-c.room.after)} more than you have room for.`;
-    case 'needHim': return `Every team needs at least ${c.at!.min} at ${at(c.at!.position)}. Sign another one first, or sign one in his place.`;
+    case 'needHim': return `Every team needs at least ${c.at!.min} at ${at(c.at!.position)}. ${over ? 'Nobody can be signed until after the draft, so he stays for now.' : 'Sign another one first, or sign one in his place.'}`;
     case 'dealUp': return 'His deal ends with this season, so there is nothing to cut. He is on Deals ending.';
-    case 'costsRoom': return `Cutting him takes ${moneyWords(-c.cut!.saves)} more room this season than keeping him, and you don’t have it.`;
+    case 'costsRoom': return `Cutting him takes ${moneyWords(-c.cut!.saves)} more room in ${c.year} than keeping him, and you don’t have it.`;
     default: return '';
   }
 }
@@ -117,8 +118,8 @@ export function openMoveSheet(h: MovesHost, move0: RosterMove, done: () => void 
       line(`${POSITION_SPECS[p.position].label} · ${ageOf(p, state.clock.year)} years old · overall ${overall(p)}`, 'mv-sub'),
       signing && c.deal ? el('section', {}, [el('h3', { text: 'His price' }), line(dealWords(c)), line(c.deal.minimum ? MOVES_WORDS.minimum : MOVES_WORDS.market, 'mv-dim')]) : null,
       signing && could?.length ? room(state, could) : null,
-      c.cut && !(signing && !c.ok) ? el('section', {}, [signing ? null : el('h3', { text: 'What it costs' }), line(cutWords(state, c)), line(MOVES_WORDS.gone, 'mv-dim')].filter((x): x is HTMLElement => !!x)) : null,
-      c.why ? line(whyNot(c), 'mv-no') : null,
+      c.cut && c.why !== 'dealUp' && !(signing && !c.ok) ? el('section', {}, [signing ? null : el('h3', { text: 'What it costs' }), line(cutWords(state, c)), line(MOVES_WORDS.gone, 'mv-dim')].filter((x): x is HTMLElement => !!x)) : null,
+      c.why ? line(whyNot(c, c.year !== state.clock.year), 'mv-no') : null,
       c.why && !['rosterFull', 'noRoom', 'needHim', 'costsRoom'].includes(c.why) ? null : el('div', { className: 'mv-room' }, [
         el('div', {}, [el('span', { text: `${MOVES_WORDS.now}${season}` }), el('b', { text: roomWords(c.room.before) })]),
         el('div', { className: c.room.after < 0 ? 'bad' : '' }, [el('span', { text: MOVES_WORDS.after }), el('b', { text: roomWords(c.room.after) })]),
@@ -188,7 +189,7 @@ export function openMoves(h: MovesHost, closed: (changed: boolean) => void = () 
     const row = (id: PlayerId): HTMLElement => {
       const p = state.players[id]!, q = prices!.get(id), c = p.contract;
       const cost = tab === 'free' ? (q ? moneyWords(q.apy) : '') : c && lastYearOf(c) >= year ? moneyWords(capHit(c, year)) : 'Deal ending';
-      const note = tab === 'free' ? (q?.left ? 'Chose to leave you' : q && !q.fits ? 'Over your room' : `for ${plural(q?.years ?? 1, 'season')}`) : c && lastYearOf(c) >= year ? (r.practice.includes(id) ? 'Practice squad' : `Through ${lastYearOf(c)}`) : '';
+      const note = tab === 'free' ? (q?.refuses ? (q.refuses === 'left' ? 'Chose to leave you' : 'You let him go') : q && !q.fits ? 'Over your room' : `for ${plural(q?.years ?? 1, 'season')}`) : c && lastYearOf(c) >= year ? (r.practice.includes(id) ? 'Practice squad' : `Through ${lastYearOf(c)}`) : '';
       return el('li', {}, [el('button', { className: 'mv-row', onClick: () => act({ kind: tab === 'free' ? 'sign' : 'cut', player: id }) }, [
         el('span', { className: 'mv-pos', text: p.position }),
         el('span', { className: 'mv-who' }, [el('b', { text: fullName(p) }), el('span', { text: `Overall ${overall(p)} · age ${ageOf(p, state.clock.year)}` })]),

@@ -1,10 +1,11 @@
 /** Signing and cutting by hand (src/league/my_moves.ts): the prices, limits and dead money every team has. */
 import { describe, expect, it } from 'vitest';
 import { capSpace, DEFAULT_CONTRACT_CONFIG, deadIfCut, deadMoney, lastYearOf, makeContract, marketOf, marketValue, payroll, veteranContract } from '../../src/franchise/contracts';
-import { DEFAULT_ROSTER_CONFIG, overall, playerCareer, releasePlayer, rosterIssues, validateFranchise, whereIs, type FranchiseState, type PlayerId, type Position } from '../../src/franchise';
+import { changePosition, depthDataOf, pinsOf, DEFAULT_ROSTER_CONFIG, overall, playerCareer, releasePlayer, rosterIssues, validateFranchise, whereIs, type FranchiseState, type PlayerId, type Position } from '../../src/franchise';
 import { franchiseOf, freeAgents, newSeason, newWorld, leagueOf } from '../../src/league';
 import { withStayBook } from '../../src/league/mind/stay';
 import { askingOf, checkMove, cutsThatFit, moveYear } from '../../src/league/my_moves';
+import { withSeasonDraft } from '../../src/league/myseason';
 import { CHECKPOINT_KEY } from '../../src/league/store/rewind';
 import { transactionsOf } from '../../src/league/transactions';
 import { smallFranchise } from './fixtures';
@@ -45,6 +46,11 @@ describe('cutting a man', () => {
     const dear = { ...base, players: { ...base.players, [id]: { ...p, contract: { ...makeContract(1000, 4, year, { min: 795, bonusShare: 0, guaranteed: 0 }), signingBonus: 400_000, guaranteed: 400_000 } } } };
     expect(checkMove(dear, team, { kind: 'cut', player: id })).toMatchObject({ ok: false, why: 'costsRoom' });
     expect(checkMove(base, team, { kind: 'cut', player: at(base, 'WR', other)[0]! }).why).toBe('notYours');
+  });
+
+  it('waits while the yearly draft is on: the deals before it are settled', () => {
+    const s = over(base), on = withSeasonDraft(s, { year, picks: [{ no: 1, round: 1, teamId: team, playerId: 'x', by: 'user' }], done: false });
+    expect(checkMove(on, team, { kind: 'cut', player: spare(base) })).toMatchObject({ ok: false, why: 'draft' });
   });
 
   it('once the season is over counts against the next one, and a deal that is up can’t be cut', () => {
@@ -95,6 +101,27 @@ describe('signing a free agent', () => {
     const one = releasePlayer(two, qbs[1]!), x = checkMove(one, team, { kind: 'sign', player: id });
     expect(x.ok).toBe(true);
     expect(x.deal).toMatchObject({ minimum: true, years: 1 });
+  });
+
+  it('Move to… can’t make a team short: a man who learned the game there still counts', () => {
+    const [s0, id] = freed(base, 'QB'), broke = { ...s0, extra: { ...s0.extra, cap: { dead: { [team]: { [String(year)]: capSpace(s0, team, year) } } } } };
+    const moved = at(broke, 'QB').reduce<FranchiseState>((s, q) => changePosition(s, q, 'WR'), broke), cut = at(broke, 'LB').at(-1)!;
+    expect(at(moved, 'QB')).toHaveLength(0);
+    expect(checkMove(moved, team, { kind: 'sign', player: id, cut }).why).toBe('noRoom');
+  });
+
+  it('not a man you cut since last summer: he can’t be signed round his say', () => {
+    const id = spare(base), s = checkMove(base, team, { kind: 'cut', player: id }).next!;
+    expect(checkMove(s, team, { kind: 'sign', player: id }).why).toBe('youCut');
+    expect(askingOf(s, team).get(id)!.refuses).toBe('youCut');
+    expect(checkMove({ ...s, clock: { ...s.clock, year: year + 1 } }, team, { kind: 'sign', player: id }).why).not.toBe('youCut');
+  });
+
+  it('a pinned man is the last one offered to go', () => {
+    const [s0, id] = freed(base, 'WR'), weak = cutsThatFit(s0, team, id)[0]!, slot = 'RB' as const;
+    const pinned = { ...s0, extra: { ...s0.extra, depth: { ...depthDataOf(s0), pins: { [team]: [{ id: weak, slot, index: 0 }] } } } } as FranchiseState;
+    expect(pinsOf(pinned, team).map((p) => p.id)).toEqual([weak]);
+    expect(cutsThatFit(pinned, team, id).at(-1)).toBe(weak);
   });
 
   it('starts when he is better there, unless you say not to', () => {
