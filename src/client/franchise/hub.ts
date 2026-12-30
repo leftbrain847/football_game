@@ -32,6 +32,7 @@ import { facePortrait, setFaceSource } from '../faces';
 import { saveQueue } from './save_queue';
 import { openSaves, saveFranchise } from './store';
 import { careerPage } from './career';
+import { coachWords, numberNow, playedWords, retiredPage } from './retired';
 import { openTradeSheet } from './trade';
 import { openLeague } from '../league/screen';
 import { playRowOf } from '../league/play_link';
@@ -52,7 +53,8 @@ import { openSandbox, type SandboxTab } from '../sandbox';
 import { leagueOf } from '../../league/saved';
 import { epOf, yourCoachOf } from '../../game/staff_calls';
 import { addLiveFilm, liveFilmOf } from '../../league/livefilm';
-import { usableCheckpoint } from '../../league';
+import { taughtBy } from '../../league/mind/passing';
+import { retiredFollows, usableCheckpoint, type HallRow } from '../../league';
 import { bookDesigns } from '../../league/designs';
 import { openRewind } from '../plays/rewind_screen';
 import { playOfWeekSection } from './play_of_week';
@@ -376,16 +378,27 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
     );
   }
 
-  /** Followed players with their latest moment, newest follow first; each opens his page. */
+  /** A retired man you followed: his page, coming back to Team. */
+  const retired = (r: HallRow): void => {
+    const back = returnTo(home);
+    render(retiredPage(r, { back, backLabel: 'Team', team: state.league.teams.find((t) => t.id === r.teams.at(-1)?.id) ?? null, hall: !!leagueOf(state)?.hall.some((e) => e.id === r.entry.id), number: numberNow(state, r), coaches: coachWords(state, r), taught: taughtBy(state, r.entry.id) }));
+  };
+
+  /** Followed players with their latest moment, newest follow first, then those who have retired; each opens his page. */
   function followed(): HTMLElement {
     const ids = [...careerOf(state).follow].reverse().filter((id) => state.players[id]);
+    const l = leagueOf(state), gone = l ? retiredFollows({ franchise: state, history: l.history, hall: l.hall, kept: l.kept, adapt: l.adapt }, careerOf(state).follow) : [];
+    const past = gone.length ? [
+      el('h3', { className: 'fr-retired-h', text: `Retired · ${gone.length}` }),
+      list(gone.map((r) => row({ lead: facePortrait(r.entry.id, 'thumb'), title: `${r.entry.pos} ${r.entry.name}`, sub: r.moments[0] ? `${r.entry.gp ? `${r.years}. ` : ''}${r.moments[0].text}` : playedWords(r), trail: [el('span', { className: 'fr-chev', text: '›' })], onClick: () => retired(r) }))),
+    ] : [];
     const body = ids.length
       ? list(ids.map((id) => {
         const p = state.players[id]!, last = latestMoment(state, id);
         return row({ lead: facePortrait(id, 'thumb'), title: `${p.position} ${fullName(p)}`, sub: last ? last.text : 'No story yet. It builds as he plays.', trail: [el('span', { className: 'fr-chev', text: '›' })], onClick: () => player(id, home, 'Team') });
       }))
       : emptyState('☆', 'Find your player', 'Follow anyone in the league (☆ on his card, the depth chart or the roster) and his story shows up here.');
-    return el('section', { className: 'fr-followed' }, [el('h2', { text: ids.length ? `Following · ${ids.length}` : 'Following' }), body]);
+    return el('section', { className: 'fr-followed' }, [el('h2', { text: ids.length ? `Following · ${ids.length}` : 'Following' }), body, ...past]);
   }
 
   /** The season as it stands: a year part played (stopped mid-season, or a file started after week N) says its week. */

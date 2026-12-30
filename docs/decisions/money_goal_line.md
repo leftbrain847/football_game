@@ -25,7 +25,16 @@ The corner who turns an outside run back in waits 2.5 yards past the ball. Every
 
 No number was tuned: it is the shrink the others use. It fades out by the 30, where the shrink does.
 
-**With the corner who reads the run sooner** (`next.rf.alley.corners`, lane B2, #646): on alone he makes the goal line worse, because he gets to that wrong spot earlier. Toss to the edge from the 2 against cover 3: 8% now, 95% with it alone, 13% with this fix as well. So the two belong together, this one first.
+**With the corner who reads the run sooner** (`next.rf.alley.corners`, lane B2, #646): on alone he makes the goal line worse, because he gets to that wrong spot earlier. Toss to the edge from the 2 against cover 3: 8% now, 95% with it alone, 13% with this fix as well. So the two belong together, this one first. #693 turns the sooner corner on; it needs this fix on with it.
+
+Measured again on main with both built (200 fresh snaps a cell, toss to the edge / inside zone to the edge, share that score):
+
+| | From the 2, cover 3 | From the 2, man | From the 5, cover 3 | From the 5, man |
+| --- | --- | --- | --- | --- |
+| As shipped | 12% / 23% | 92% / 88% | 9% / 7% | 66% / 73% |
+| #693 alone (sooner corner, safety inside) | **97% / 63%** | 100% / 82% | 80% / 40% | 65% / 76% |
+| #693 with this fix | 15% / 47% | 6% / 8% | 34% / 37% | 24% / 10% |
+| This fix alone | 7% / 34% | 7% / 10% | 9% / 10% | 7% / 10% |
 
 ## The slants: open
 
