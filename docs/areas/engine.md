@@ -22,6 +22,7 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - `engine/src/sim/moves` (used by game_screen)
 
 ## Current state
+- **Defenders on a run plant on a reversal** (2026-12-30; [decision](../decisions/money_runs.md); `defense.plantRun`, **off**, one line in `sim/moveDisks.ts`): today only the runner and men in coverage do. Truer, and the end of most edge runs that pay too much, but 0.7 yards a carry off the league's runs. J's call.
 - **The edge on a run outside** (2026-12-30; [decision](../decisions/money_runs.md); `next.rf.alley.corners` and `.hip`, both **off**, `sim/next/rf2_alley.ts`): the corner read it about 0.6 s after the safety, and the safety aimed where a flat ball would cross him (the sideline), so a toss held flat paid +0.65 a snap. Person's carriers only, as the rest of the alley.
 - **The kneel and the spike** (2026-12-30, [decision](../decisions/kneel_and_spike.md); `sim/clockPlay.ts`, `config/clockPlays.ts`): lay `clockPlaySnap(kind, config).layer` last on a snap's config and that snap is the clock play (nobody moves, no roll). `clockPlays.call` is null on every other snap. Events `kneel`, `spike`; end reasons the same.
 - `landingOf` (`sim/next/ad_learn.ts`, 2026-12-29, [decision](../decisions/defenses_learn.md)) marks where a throw was aimed, toward the offense's strong side; `AdSnap.landing` keeps it. Nothing in the engine reads it.
