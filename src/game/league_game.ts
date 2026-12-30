@@ -193,7 +193,7 @@ export const isRefused = (x: unknown): x is Refused => !!x && typeof x === 'obje
  * src/game/flip.ts, your ball only), your call on theirs. On your ball `against` is the call the defense makes once it
  * has read you, and `last` the layers it plays it with, after every other (src/game/next/ad_plan.ts; absent: its own).
  */
-export interface YourSnap { play?: string; /** A kneel or a spike on your ball, in place of a play (docs/decisions/kneel_and_spike.md). */ clockPlay?: ClockPlayKind; flip?: boolean; defense?: DefenseCall; against?: DefenseCall; last?: readonly DeepPartial<LayeredConfig>[]; /** Only to draw a card, not lined up to play: they never check at the line against it (`theirChecker`). */ card?: boolean }
+export interface YourSnap { play?: string; /** A kneel or a spike on your ball, in place of a play (docs/decisions/kneel_and_spike.md). */ clockPlay?: ClockPlayKind; flip?: boolean; defense?: DefenseCall; /** The design you picked to go on `defense`. */ design?: SnapOverride['design']; against?: DefenseCall; last?: readonly DeepPartial<LayeredConfig>[]; /** Only to draw a card, not lined up to play: they never check at the line against it (`theirChecker`). */ card?: boolean }
 
 /**
  * The screen's own layers on a snap you play, by the kind of play the offense runs and your side of the ball: your
@@ -420,7 +420,7 @@ export class LeagueGame {
       }
       const theirs = this.theirCaller?.(first, this.seen.n === first.n ? this.seen.times : 0) ?? null;
       if (theirs !== null) ov.theirPlay = theirs;
-      if (you.defense) ov.defense = you.defense;
+      if (you.defense) { ov.defense = you.defense; if (you.design) ov.design = you.design; }
     }
     let called = this.tryPeek(ov), checked = false;
     if (!called || isRefused(called) || called.kind !== 'snap') return called;

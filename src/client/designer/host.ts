@@ -8,8 +8,8 @@ import type { FranchiseState } from '../../franchise';
 import {
   benchedDesigns, defenseBookEntries, defenseDesignsOf, defenseViolationsOf, deleteDesign, designsOf, giveDefenseDesign,
   giveDesign, leagueOf, leagueProgramOf, leagueRulesOf, legalityOf, newDefenseDesign, newDefenseDesignId, newDesign,
-  newDesignId, programOf, saveDesign, takeBack, packagesPlayed, takeBackDefenseDesign, teamsBehind, teamsWith, tryProgram,
-  type DefenseDesign, type PlayDesign, type Tryout,
+  newDesignId, programOf, saveDesign, takeBack, takeBackDefenseDesign, teamsBehind, teamsWith, tryProgram, useDefenseDesign,
+  DEFAULT_DEFENSE_BOOK, DEFAULT_DEFENSE_USE, designsUsed, type DefenseDesign, type DefenseUse, type PlayDesign, type Tryout,
 } from '../../league';
 import { teamName } from '../../teams';
 import { copyDefenseToFranchise, copyDefenseToLibrary, copyToFranchise, copyToLibrary } from '../design/copy';
@@ -20,7 +20,9 @@ import { playName } from '../league/play_link';
 import { exhibitionLayer } from '../sandbox/store';
 import type { KeyValue } from '../teams/store';
 import { el } from '../ui';
+import { DEFAULT_ADAPT_CONFIG } from '../../league/adapt/learn';
 import { forBook } from './defense';
+import { usedWords } from './defense_use';
 
 /** "In 2 playbooks. They run it as it was before your last change: add it again to update them." */
 export function playbookWords(teams: number, behind: number): string {
@@ -39,11 +41,11 @@ export const HOST_WORDS = {
   legalHere: 'Legal here',
   added: 'A copy is now in this franchise',
   full: 'This franchise can’t keep any more plays.',
-  deviceHero: 'Kept on this device, no league needed. Quick games offer your legal plays, and any franchise can take a copy.',
+  deviceHero: 'Kept on this device, no league needed. Quick games offer your legal plays and defenses, and any franchise can take a copy.',
   franchiseHero: 'If it\'s legal, it goes in a playbook, yours or any team\'s, and the league finds out what it\'s worth. Staffs copy what works and grow their own plays from it.',
   devicePlayNote: 'Saved on this device as you draw. Quick games offer it in your play picker when it\'s legal under the rules you pick.',
   deviceDefenseLegal: 'Legal ✓',
-  deviceDefenseNote: 'Saved on this device as you go. Any franchise can take a copy.',
+  deviceDefenseNote: 'Saved on this device as you go. In quick games it’s a card when you call the defense, when it’s legal under the rules you pick. Any franchise can take a copy.',
 };
 
 export interface PlayHost {
@@ -80,7 +82,18 @@ export interface DefenseHost {
   empty: { title: string; body: string };
   heading: string;
   /** A franchise: your team's defense book. `put` answers the design as kept, or null (it says why itself). */
-  book?: { team(): boolean; has(id: string): boolean; put(d: DefenseDesign): DefenseDesign | null; take(id: string): void };
+  book?: {
+    team(): boolean; has(id: string): boolean; take(id: string): void;
+    /** `use`: when your staff plays it, for one that isn't in the book yet. */
+    put(d: DefenseDesign, use?: DefenseUse): DefenseDesign | null;
+    /** When your staff plays one in the book (null: nobody has said), and how that comes out beside the others, in words. */
+    use(id: string): DefenseUse | null;
+    words(id: string): string;
+    /** Kept at once; false when it couldn't be (it says why itself). */
+    setUse(id: string, use: DefenseUse): boolean;
+    /** The package it goes with, changed on the design as the book has it (not on edits you haven't put in yet). Kept at once, as `setUse`. */
+    setPackage(id: string, packageId: string | undefined): boolean;
+  };
   /** The device: delete it. */
   remove?(id: string): void;
   library?: { openAdd(added: () => void): void; keep(d: DefenseDesign): void };
@@ -220,26 +233,27 @@ export function devicePlayHost(store: KeyValue | null): PlayHost {
   };
 }
 
-/** How often a defense in your book is used: "plays on every nickel and dime call, yours too". */
-export function playedOnWords(on: readonly string[], packs: readonly { id: string; label: string }[]): string {
-  if (!on.length) return 'never plays: another defense in your book comes first';
-  if (on.length === packs.length) return 'plays on every defense your team calls, yours too';
-  const names = on.map((id) => packs.find((p) => p.id === id)?.label ?? id);
-  return `plays on every ${names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)!}` : names[0]!} call, yours too`;
-}
-
 export function franchiseDefenseHost(o: FranchiseHostOptions): DefenseHost {
   const storage = (): KeyValue | null => (o.storage !== undefined ? o.storage : deviceStorage());
   const book = () => { const s = o.state(); return s.userTeamId ? defenseBookEntries(s, s.userTeamId) : []; };
+  /** How your staff uses each design in the book as it stands now (worked out once for a whole list). */
+  const wordsNow = (): ((id: string) => string) => {
+    const rules = leagueRulesOf(o.state()), entries = book(), packs = rules.formation.defensePackages;
+    const bad = new Set(entries.filter((e) => defenseViolationsOf(e.design, rules).length).map((e) => e.design.id));
+    const used = designsUsed({ defenseBook: [...entries] }, packs.map((p) => p.id), rules.sport.series.downsPerSeries, (d) => !bad.has(d.id));
+    return (id) => {
+      const e = entries.find((x) => x.design.id === id);
+      return !e ? '' : bad.has(id) ? 'Not legal under today’s rules, so it isn’t played' : usedWords(e, used[id]!, packs);
+    };
+  };
   return {
     get owner() { return o.state().league.name; },
     heading: 'Your defenses',
-    empty: { title: 'No defense in your book', body: 'Place the eleven and give them jobs. In the book, it plays every time your team calls a defense it fits, your own calls too.' },
+    empty: { title: 'No defense in your book', body: 'Place the eleven and give them jobs. In your book, it’s a card when you call the defense, and you say when your staff plays it.' },
     rules: () => leagueRulesOf(o.state()),
     designs: () => {
-      const rules = leagueRulesOf(o.state()), entries = book(), packs = rules.formation.defensePackages;
-      const plays = packagesPlayed({ defenseBook: [...entries] }, packs.map((p) => p.id));
-      return entries.map((e) => ({ design: e.design, note: `${defenseViolationsOf(e.design, rules).length ? 'Not legal under today\'s rules, so it isn’t played' : `Legal · ${playedOnWords(plays[e.design.id] ?? [], packs)}`}` }));
+      const words = wordsNow();
+      return book().map((e) => ({ design: e.design, note: words(e.design.id) }));
     },
     create: (name) => {
       if (o.busy?.()) return { reason: HOST_WORDS.busy };
@@ -252,15 +266,28 @@ export function franchiseDefenseHost(o: FranchiseHostOptions): DefenseHost {
     book: {
       team: () => !!o.state().userTeamId,
       has: (id) => book().some((e) => e.design.id === id),
-      put: (d) => {
+      put: (d, use) => {
         if (locked(o)) return null;
         const s = o.state(), team = s.userTeamId;
         if (!team) { toast('Pick a team first.', 'bad'); return null; }
         const out = forBook(d, defenseDesignsOf(s).find((x) => x.id === d.id));
-        const r = giveDefenseDesign(s, out, [team]);
+        const r = giveDefenseDesign(s, out, [team], DEFAULT_ADAPT_CONFIG, DEFAULT_DEFENSE_BOOK, use);
         if (!r.ok) { toast(r.reasons[0] ?? 'It can\'t go in yet.', 'bad'); return null; }
         void o.save(r.state);
         return out;
+      },
+      use: (id) => book().find((e) => e.design.id === id)?.use ?? null,
+      words: (id) => wordsNow()(id),
+      setUse: (id, use) => { if (locked(o)) return false; void o.save(useDefenseDesign(o.state(), id, use)); return true; },
+      setPackage: (id, packageId) => {
+        if (locked(o)) return false;
+        const s = o.state(), team = s.userTeamId, now = book().find((e) => e.design.id === id)?.design;
+        if (!team || !now) return false;
+        const { packageId: _was, ...rest } = now, next = { ...rest, ...(packageId !== undefined ? { packageId } : {}) };
+        const r = giveDefenseDesign(s, forBook(next, now), [team]);
+        if (!r.ok) { toast(r.reasons[0] ?? 'It can\'t go with that package.', 'bad'); return false; }
+        void o.save(r.state);
+        return true;
       },
       take: (id) => { if (locked(o)) return; const team = o.state().userTeamId; if (team) void o.save(takeBackDefenseDesign(o.state(), id, [team])); },
     },
