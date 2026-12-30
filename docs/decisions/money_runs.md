@@ -45,4 +45,15 @@ J, 2026-12-29 (away run, lane B2): break the game on the ground, find the cause 
   | inside zone, the computer's own back | 6.0, +0.13 | 4.1, **-0.21 ± 0.06** |
 
 - **Its price, and why it is not simply switched on:** it is the same for everyone, so it takes yards off every run in the league too. 24 league games (seed 7), designed runs without kick returns: about 4.5 yards a carry to 3.8, runs of 10 or more from 10% to 6% (football: about 4.3 and 11 to 12%, from memory). The physics gets truer and the totals get further from football, because something else in the run game was measured without it. Nothing was tuned to make up for it.
+- **Over a whole game, best habits, against the defense that learns** (Pro, 14 games of 40 snaps, fourth quarter, each ± 0.1):
+
+  | | today | edge fixes | and the plant |
+  | --- | --- | --- | --- |
+  | toss, flat 0.9 s, then a juke at each man | 15.6 yards, +1.10 | 10.3, +0.54 | 6.4, +0.20 |
+  | sweep, flat 0.9 s, then the best move | 15.3, +1.08 | 6.0, +0.15 | |
+  | outside zone, best way and stiff-arms | 6.2, +0.20 | 6.7, +0.24 | |
+  | read option given to the back, flat 0.9 s, then the best move | 9.0, +0.48 | 9.9, +0.57 | 4.5, -0.10 |
+  | inside zone, best way he sees (8 games for today) | 6.5, +0.20 | | 4.1, -0.05 |
+
+  The person here steers and times his moves better than most people do. The last row is the warning: with the plant an honest inside run stops paying on Pro.
 - It moves league games, so its switch-on is a golden re-pin and a change in how running feels.
