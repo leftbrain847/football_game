@@ -38,6 +38,7 @@ import { page, toast } from '../kit';
 import { button, card, pageHeader, section, skeleton, statRow, statTile } from '../ds/components';
 import { rivalCoachRow } from './coach';
 import { openDraftRoom } from './draft';
+import { openSummer } from './summer';
 import { withChartInForce } from '../../league/store/charts';
 import { checkpointIn } from '../../league/store/rewind';
 import type { SimHost, SimJob } from '../league/job';
@@ -368,7 +369,12 @@ export function openSeason(o: SeasonScreenOptions): void {
     // nothing else moves.
     unlisten = o.sim.on((e) => {
       if (!here.isConnected) { unlisten?.(); unlisten = null; return; }
-      if (e.type === 'done' || e.type === 'start') { const at = window.scrollY; draw(); window.scrollTo(0, at); return; }
+      if (e.type === 'done' || e.type === 'start') {
+        const at = window.scrollY; draw(); window.scrollTo(0, at);
+        // One season's run went through the offseason: what your staff did to your team (`state`: as the run began).
+        if (e.type === 'done' && e.seasons === 1 && !e.error && o.state().clock.year > state.clock.year) openSummer(o.state(), me, state);
+        return;
+      }
       const now = weekKept(o.state());
       if (e.type !== 'progress' || !now || now === week) return;
       week = now;

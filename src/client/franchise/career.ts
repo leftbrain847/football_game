@@ -8,6 +8,7 @@ import {
 } from '../../franchise';
 import { leagueOf } from '../../league/saved';
 import { graderSection } from '../nfldata/grade';
+import { teachingSection } from '../explore/teaching';
 import { facePortrait } from '../faces';
 import { dataTable } from '../ds/components';
 import { appBar, page, teamBandEl } from '../kit';
@@ -114,6 +115,7 @@ export function careerPage(state: FranchiseState, id: PlayerId, o: CareerPageOpt
       el('p', { text: `${league.seasons} season${league.seasons === 1 ? '' : 's'} (${league.first === league.last ? league.first : `${league.first}–${league.last}`}) · ${league.gp} game${league.gp === 1 ? '' : 's'}` }),
       ...statWords(league.line).map((t) => el('p', { className: 'muted', text: t })))] : []),
     ...((ms) => (ms ? [section('Moves', el('p', { className: 'muted', text: `Career: games you played and simmed seasons. A win % needs ${MOVE_LINE_CONFIG.minTries} tries.` }), ...ms)] : []))(movesSection(addLines(league ? careerTotals(c, inLeagueCareers(state, leagueOf(state)?.history.at(-1)?.year)).line : totals.line, league?.line ?? {}))),
+    ...((t) => (t ? [t] : []))(teachingSection(state, id, 'cr-sec ui-card')),
     section('Memory', memory.length
       ? el('ol', { className: 'cr-memory' }, memory.map((m) => el('li', {}, [el('span', { className: 'cr-year', text: String(m.year) }), el('span', { text: m.text })])))
       : el('p', { className: 'muted', text: 'No story yet. It builds as he plays.' })),

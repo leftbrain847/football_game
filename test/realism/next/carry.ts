@@ -97,6 +97,10 @@ export const CARRIERS: Record<string, () => Script> = {
   zigzag: () => (s) => [steer(unit(Math.floor(s.timeMs / 350) % 2 ? 0.8 : -0.8, 1))],
   /** Away from the line first, then the best way he sees. */
   ...Object.fromEntries([400, 900, 1500].flatMap((ms) => [`back ${ms}`, `stand ${ms}`, `sideways ${ms}`].map((name) => [name, () => first(name.split(' ')[0]!, ms)]))),
+  /** The same head start, then moves too: the find of 2026-12-30 (flat for the sideline, then up) is where a good runner starts from. */
+  ...Object.fromEntries([600, 900, 1200].flatMap((ms) => ['best', 'juke', 'stiffArm'].map((m) => [`flat ${ms}+${m}`, () => first('sideways', ms, `day+${m}`)]))),
+  /** One way first, then back across the field. */
+  ...Object.fromEntries([500, 900].map((ms) => [`away ${ms}`, () => first('away', ms)])),
   /** Half speed until somebody is close, then flat out. */
   patient: () => gears(0.5, 5),
   creep: () => gears(0.3, 3),
@@ -133,15 +137,18 @@ function wide(side: 1 | -1, room: number): Script {
   };
 }
 
-function first(how: string, ms: number): Script {
-  const after = CARRIERS['daylight']!();
+/** The way the run is called, whichever sideline is nearer; on anything else, toward the nearer one. */
+const playSide = (s: PlayState, c: Stone, config: ResolvedConfig): 1 | -1 => (s.call.type === 'run' ? s.call.dir : c.pos.x > config.sport.field.widthYds / 2 ? 1 : -1);
+
+function first(how: string, ms: number, then = 'daylight'): Script {
+  const after = CARRIERS[then]!();
   let from: number | null = null;
   return (s, config) => {
     from ??= s.timeMs;
     if (s.timeMs - from >= ms) return [...after(s, config), { type: 'pace', share: 1 }];
     if (how === 'stand') return [steer({ x: 0, y: 1 }), { type: 'pace', share: 0 }];
     const c = carrierOf(s)!;
-    return [steer(how === 'back' ? { x: 0, y: -1 } : { x: c.pos.x > config.sport.field.widthYds / 2 ? 1 : -1, y: 0 })];
+    return [steer(how === 'back' ? { x: 0, y: -1 } : { x: (how === 'away' ? -1 : 1) * playSide(s, c, config), y: 0 })];
   };
 }
 
