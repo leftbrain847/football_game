@@ -30,6 +30,8 @@ export interface ExploreHooks {
   /** Sign him (a free agent) or cut him (yours): the button's words and what it opens; null: neither. In place of Trade for him. */
   signOrCut?: (p: Player) => { label: string; open: () => void } | null;
   follow?: FollowHook;
+  /** He is hurt right now, in words ("Out 3 weeks: hamstring strain"); null: he isn't. */
+  hurt?: (id: string) => string | null;
   /** The player's production as the Roster Grader reads it (by the role he played); null: none to show. */
   production?: (p: Player) => Node | null;
 }

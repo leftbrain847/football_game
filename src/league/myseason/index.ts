@@ -6,3 +6,4 @@ export * from './draft';
 export * from './summer';
 export * from './view';
 export * from './injuries';
+export * from './hurt';
