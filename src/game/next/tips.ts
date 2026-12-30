@@ -43,6 +43,8 @@ export const TIPS = {
   /** The dive is only offered with the line this close at the snap, yards. */
   diveYds: 4,
   key: 'football-game.tips.v1',
+  /** Popped as you throw, when your drift had pulled a zone defender the wrong way. */
+  lookedOff: 'Looked him off!',
   /** What the first plays' help teaches. Done in an earlier game, that help is not said again at the start of every game. */
   basics: ['throw', 'move', 'defend'] as readonly string[],
   /** In the order they are first offered. */

@@ -346,7 +346,7 @@ import type { TeamStaff } from '../../league/adapt/staff';
 import type { EpModel } from '../../league/adapt/epa';
 import { loadSuggest, saveSuggest, suggestPanel } from '../coach_suggest';
 import { loadTipsOn, saveTipsOn, tipsPanel } from '../tips_choice';
-import { Tips, tipsUsed, type TipWhen } from '../../game/next/tips';
+import { lookedOff, Tips, TIPS, tipsUsed, type TipWhen } from '../../game/next/tips';
 import { addSnap, endedQuarter, quarterReport, type QuarterTally } from '../../game/quarter_report';
 import { loadQuarterReport, quarterReportPanel, saveQuarterReport } from '../quarter_report';
 import { quarterCard } from './quarter_card';
@@ -4234,6 +4234,7 @@ export function runGame(
     // Your league snap: every input at the tick the engine took it, for the step to run the snap again from them.
     if (lgMine && curr.phase !== 'resolved') taken.add(curr.tick, pending);
     curr = played ?? step(curr, pending, cfg());
+    if (yours() && !watching && lookedOff(prev, curr, cfg())) hud.pop(TIPS.lookedOff, 'good', MV.calloutMs);
     if (!watching && !tut && !repRun && (yours() || defending())) tips.used(tipsUsed(pending, prev, curr, cfg(), yours() ? 'offense' : 'defense'));
     frames.push(curr);
     field.fx?.hear(curr.events);

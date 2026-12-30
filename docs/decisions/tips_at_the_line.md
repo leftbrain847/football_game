@@ -7,3 +7,4 @@
 - Someone who threw a pass in an earlier game no longer gets "Tap HIKE, then tap the field" on the first three plays of every game.
 - Kept on the device (`football-game.tips.v1`). "Moves to try" in Settings and the game's ⚙ turns it off. Never in Learn to play, a drill, a rep or while watching.
 - What their defense is sitting on still comes first on the line.
+- "Looked him off!" pops when a throw goes the other way from your drift and a zone defender was fooled by it (`lookedOff`), so the move says when it worked.
