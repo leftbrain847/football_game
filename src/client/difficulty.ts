@@ -18,6 +18,7 @@ import { loadCustomViews, saveCustomViews } from './game/custom_views';
 import type { CameraPresetId } from '../game/camera_presets';
 import { fieldLookPanel, loadFieldLook, saveFieldLook } from './field_look';
 import { FIELD_LOOK } from '../game/field_look';
+import { TIPS_CHOICE, loadTipsOn, saveTipsOn, tipsPanel } from './tips_choice';
 import { SUGGEST_CHOICE, loadSuggest, saveSuggest, suggestPanel } from './coach_suggest';
 import { QUARTER_REPORT_CHOICE, loadQuarterReport, quarterReportPanel, saveQuarterReport } from './quarter_report';
 import { appBar, page } from './kit';
@@ -168,6 +169,7 @@ export function showSettings(onBack: () => void): void {
       section({ title: CAMERA_CHOICE.heading }, [card([cameraPanel(loadCameraMode(store), (m) => { chooseSettingsCamera(store, m); customLine.hidden = true; }), customLine], { className: 'settings-card' })]),
       section({ title: CAMERA_STYLE_CHOICE.heading }, [card([cameraStylePanel(loadCameraStyle(store) ?? DEFAULT_SCREEN.camera.style, (c) => saveCameraStyle(store, c))], { className: 'settings-card' })]),
       section({ title: FIELD_LOOK.heading }, [card([fieldLookPanel(loadFieldLook(store), (l) => saveFieldLook(store, l))], { className: 'settings-card' })]),
+      section({ title: TIPS_CHOICE.heading }, [card([tipsPanel(loadTipsOn(store), (on) => saveTipsOn(store, on))], { className: 'settings-card' })]),
       section({ title: SUGGEST_CHOICE.heading }, [card([suggestPanel(loadSuggest(store), (on) => saveSuggest(store, on))], { className: 'settings-card' })]),
       section({ title: QUARTER_REPORT_CHOICE.heading }, [card([quarterReportPanel(loadQuarterReport(store), (on) => saveQuarterReport(store, on))], { className: 'settings-card' })]),
       // This device (reload with the build stamp, move a league): loaded on demand, it carries the franchise save code
