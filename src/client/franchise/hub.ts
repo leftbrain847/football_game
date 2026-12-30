@@ -32,7 +32,7 @@ import { facePortrait, setFaceSource } from '../faces';
 import { saveQueue } from './save_queue';
 import { openSaves, saveFranchise } from './store';
 import { careerPage } from './career';
-import { numberNow, retiredPage } from './retired';
+import { numberNow, playedWords, retiredPage } from './retired';
 import { openTradeSheet } from './trade';
 import { openLeague } from '../league/screen';
 import { playRowOf } from '../league/play_link';
@@ -387,7 +387,7 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
     const l = leagueOf(state), gone = l ? retiredFollows({ franchise: state, history: l.history, hall: l.hall, kept: l.kept, adapt: l.adapt }, careerOf(state).follow) : [];
     const past = gone.length ? [
       el('h3', { className: 'fr-retired-h', text: `Retired · ${gone.length}` }),
-      list(gone.map((r) => row({ lead: facePortrait(r.entry.id, 'thumb'), title: `${r.entry.pos} ${r.entry.name}`, sub: r.moments[0] ? `${r.years}. ${r.moments[0].text}` : `Played ${r.years}.`, trail: [el('span', { className: 'fr-chev', text: '›' })], onClick: () => retired(r) }))),
+      list(gone.map((r) => row({ lead: facePortrait(r.entry.id, 'thumb'), title: `${r.entry.pos} ${r.entry.name}`, sub: r.moments[0] ? `${r.entry.gp ? `${r.years}. ` : ''}${r.moments[0].text}` : playedWords(r), trail: [el('span', { className: 'fr-chev', text: '›' })], onClick: () => retired(r) }))),
     ] : [];
     const body = ids.length
       ? list(ids.map((id) => {

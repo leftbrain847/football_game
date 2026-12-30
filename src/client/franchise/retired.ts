@@ -26,6 +26,9 @@ export function numberNow(state: FranchiseState, r: HallRow): string | null {
   return now.length ? `${now.join(' and ')} wear${now.length === 1 ? 's' : ''} #${no} in ${team.city} now.` : `Nobody in ${team.city} wears #${no} now.`;
 }
 
+/** The years and games this league has on record for him; seasons before its first are not known. */
+export const playedWords = (r: HallRow): string => (r.entry.gp ? `Played ${r.years} · ${r.entry.gp} game${r.entry.gp === 1 ? '' : 's'}` : 'No league games on record');
+
 export function retiredPage(r: HallRow, o: RetiredPageOptions): HTMLElement {
   const e = r.entry, words = statWords(e.line);
   const sec = (title: string, ...kids: Node[]): HTMLElement => el('section', { className: 'cr-sec ui-card' }, [el('h3', { text: title }), ...kids]);
@@ -36,12 +39,12 @@ export function retiredPage(r: HallRow, o: RetiredPageOptions): HTMLElement {
       el('div', { className: 'cr-id' }, [
         el('span', { className: 'ui-kicker', text: `${e.pos} · ${o.hall ? 'Hall of fame' : 'Retired'}` }),
         el('h1', { text: e.name }),
-        el('p', { text: `Played ${r.years} · ${e.gp} game${e.gp === 1 ? '' : 's'}${e.jersey === undefined ? '' : ` · #${e.jersey}`}` }),
+        el('p', { text: `${playedWords(r)}${e.jersey === undefined ? '' : ` · #${e.jersey}`}` }),
         el('p', { text: r.teams.map((t) => t.name).join(', then ') }),
         ...(o.number ? [el('p', { text: o.number })] : []),
       ]),
     ]),
-    sec('Career', ...(words.length ? words.map((x) => el('p', { text: x })) : [el('p', { className: 'muted', text: e.gp ? 'No numbers: he did his work where stats don’t reach.' : 'He never played a league game.' })])),
+    sec('Career', ...(words.length ? words.map((x) => el('p', { text: x })) : [el('p', { className: 'muted', text: e.gp ? 'No numbers: he did his work where stats don’t reach.' : 'None on record. Seasons before this league began are not known.' })])),
     ...(r.honours.length ? [sec('Honours', el('ul', { className: 'lg-notes' }, r.honours.map((x) => el('li', { text: x }))))] : []),
     sec('Memory', r.moments.length
       ? el('ol', { className: 'cr-memory' }, r.moments.map((m) => el('li', {}, [el('span', { className: 'cr-year', text: String(m.year) }), el('span', { text: m.text })])))
