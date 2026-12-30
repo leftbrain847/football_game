@@ -39,6 +39,7 @@ One file per topic. Read the file for the area you're changing before you change
 - [Player faces](player_faces.md): every player has his own face, the same everywhere.
 - [Bodies on the field](bodies_on_the_field.md): each figure his own body and skin (from his face); detail by his share of the screen under one triangle budget, not metres; the close zoom (faces) is the replay's Close-up button only (never live play).
 - [Careers and following](careers_and_following.md): `src/franchise/career/` (pure).
+- [The writer's stories over years](the_writers_stories.md): J, 2026-12-29: one thread a man for as long as he's here; it opens only when the facts make a story, asks a question and answers it from the seasons that follow
 - [Milestone captions](milestone_captions.md): in a franchise game (Exhibition or a season game;
 - [Scouting and the draft](scouting_and_the_draft.md): `src/franchise/scouting/` and `src/franchise/draft/` are pure;
 - [A league that runs itself](a_league_that_runs_itself.md): `src/league/` is pure.
