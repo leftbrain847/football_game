@@ -35,6 +35,8 @@ Left to other lanes: the Team page, the player card, the title screen.
 
 ## What was fixed
 
+- **Trades** (J approved it, 2026-12-30): the trade sheet has a "For your team" part: start him or not (a checkbox, on when he beats the man there), who takes over the spots you empty, every unit rating that moves, and the cap. After you accept, one line says what happened. A starter sent away can leave his backup starting at two spots; the sheet fills the second one (`fillHoles`) and names both men: a man of the position who isn't starting first, and nobody who starts on the other side of the ball while someone else can play. "Close: they want a bit more" showed from a third of the price; it now says how much of their price you're at. The man you tick is never moved back out by that filling (`lineupAfter`), locked spots aren't refilled, and a hurt starter keeps his job. Not covered: this season's injuries live in the season, not on the player, so in season the sheet reads a hurt man as healthy.
+
 Added as each lands.
 
 - **Reshaping every player now** (J, 2026-12-30): off unless ticked, new franchises included, and undoable ([sandbox](sandbox.md)). Ticked, it says how to undo it, then each shaped position's average weight, height and overall before and after, worked out on the players there are. Unticked, the screen says which draft brings the first of the new shapes.
