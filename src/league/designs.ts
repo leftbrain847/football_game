@@ -134,8 +134,12 @@ export function giveDesign(state: FranchiseState, id: string, teams: readonly Te
   for (const t of valid) {
     const st = staffs[t]!;
     const mine = (pid: string): boolean => pid === id || pid.startsWith(`${id}-`);
-    const entry: BookEntry = { program, mastery: cfg.mastery, since: year, origin: 'user' };
-    staffs[t] = { ...st, book: [...st.book.filter((e) => !(e.origin === 'user' && mine(e.program.id))), entry] };
+    // A team that already runs this very play (given before, or copied) keeps its one entry, now yours to it: how well
+    // it runs it, since when and from whom stay. "Add to playbook" starts with every team that has the play ticked, so
+    // a second entry had a copier's staff call it about twice as often, and a second giving undid the practice.
+    const has = st.book.find((e) => e.program.id === program.id && e.origin === 'user') ?? st.book.find((e) => e.program.id === program.id);
+    const entry: BookEntry = has ? { ...has, program, mastery: Math.max(has.mastery, cfg.mastery), origin: 'user' } : { program, mastery: cfg.mastery, since: year, origin: 'user' };
+    staffs[t] = { ...st, book: [...st.book.filter((e) => e.program.id !== program.id && !(e.origin === 'user' && mine(e.program.id))), entry] };
   }
   const lore = { ...league.adapt.lore };
   const prior = lore[program.id];
