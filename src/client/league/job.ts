@@ -142,6 +142,7 @@ export const PAUSE_WORDS: Record<StopWhy, string> = {
   week: 'Week done.',
   game: 'Your game is next.',
   draft: 'Season over. The draft is next.',
+  summer: 'Season over. Your summer is next.',
 };
 
 /** What a finished run says. */

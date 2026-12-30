@@ -27,6 +27,7 @@ import type { GameResult } from '../match';
 import { playoffJobs, PLAYOFF_WEEK, type GameJob, type PlayoffGame } from '../season';
 import type { PlayerWeek } from '../warehouse/lines';
 import { franchiseOf, leagueFor, withLeague, worldOf, type LeagueSave } from '../saved';
+import { decidesIn, DECIDES_KEY } from '../decide/settings';
 import type { LeagueSeason } from '../season';
 import { epStartDue, epStarting, firstPractice, practiceDue, practicing, ruledOf, type LeagueWorld } from '../world';
 import { WRITER_KEY } from '../writer/store';
@@ -229,6 +230,10 @@ export const NOT_GAMES = ['explore', 'watch', WRITER_KEY] as const;
 export function gameCheckOf(w: LeagueWorld): number {
   const extra: Record<string, unknown> = { ...w.franchise.extra };
   for (const k of NOT_GAMES) delete extra[k];
+  // Who decides (../decide): only who sets the depth chart is read while games are played. The rest is about the summer,
+  // which reads his word on it (as it does the draft room's picks), never the settings.
+  const depth = decidesIn(w.franchise)?.who.depth ?? 'staff';
+  if (depth === 'staff') delete extra[DECIDES_KEY]; else extra[DECIDES_KEY] = depth;
   const c = extra['career'];
   if (isObj(c)) {
     const { follow: _f, ...rest } = c;

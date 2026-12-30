@@ -7,7 +7,7 @@ import { payroll, type ContractConfig } from '../../franchise/contracts';
 import { DEFAULT_ROSTER_CONFIG } from '../../franchise/config';
 import type { FranchiseState } from '../../franchise/types';
 import type { Hand } from './hand';
-import type { SummerAsk, SummerHand, SummerMove, SummerStep } from './types';
+import type { SummerAsk, SummerHand, SummerMarket, SummerMove, SummerStep } from './types';
 
 interface StepFeed {
   /** His word so far; absent (or with no `who`): his staff runs the summer. */
@@ -33,11 +33,13 @@ export function summerStep(feed: StepFeed, year: number, cfg: ContractConfig): (
         if (ideas.length || (who.cut === 'me' && overLimit(seen, calls.team))) open({ step, year, team: calls.team, ideas, state: { ...full, rosters: { ...full.rosters, [calls.team]: seen.rosters[calls.team]! } } });
         return full;
       }
-      const out = run(hand, s);
+      let market: SummerMarket | undefined;
+      const out = run(step === 'sign' ? { ...hand, market: (m) => { market = m; } } : hand, s);
       const mine = step === 'sign' ? who.sign === 'me' : step === 'cap' && who.cut === 'me' && payroll(s, calls.team, year) > cfg.cap;
-      if (ideas.length || mine) open({ step, year, team: calls.team, ideas, state: s });
+      if (ideas.length || mine) open({ step, year, team: calls.team, ideas, state: s, ...(market ? { market } : {}) });
       return out;
     }
+    if (!word && calls.staffRest) return run(undefined, s);
     return run({ team: calls.team, who, said: word?.moves ?? [], ideas: [] }, s);
   };
 }

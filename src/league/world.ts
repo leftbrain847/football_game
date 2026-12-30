@@ -48,6 +48,7 @@ import { deskWeek, deskYear } from './writer/desk';
 import { WRITER_PARTS } from './writer/parts';
 import { writerOn } from './writer/store';
 import { summerStep } from './decide/steps';
+import { hisChart, keepChart } from './decide/chart';
 import type { SummerAsk } from './decide/types';
 
 /** How varied the books are: distinct plays in use, the mean book, and how alike two books are on average (0–1). */
@@ -250,7 +251,7 @@ function depthStep(w: LeagueWorld, cfg: Pick<LeagueSimConfig, 'inSeason' | 'oneW
   const ucfg: UsageConfig = cfg.inSeason ? { ...base, inSeason: { ...base.inSeason, ...cfg.inSeason } } : base;
   if (!w.adapt || !ucfg.enabled || !ucfg.inSeason.enabled) return undefined;
   const input = { franchise: w.franchise, usage: w.usage, traits: traitsOf(w), physicsTraits: physicsTraitsOf(w), trust: Object.fromEntries(Object.entries(w.adapt.staffs).map(([t, st]) => [t, st.style.trust])) };
-  return (s) => inSeasonDepth(input, s, ucfg);
+  return (s) => inSeasonDepth({ ...input, his: hisChart(w.franchise) }, s, ucfg);
 }
 
 /**
@@ -362,6 +363,9 @@ export function offseason(w: LeagueWorld, season: LeagueSeason, cfg: LeagueSimCo
   let usageMoves: UsageMove[] | undefined;
   if (model) { const d = usageDepthCharts(f, model, year); f = d.state; usageMoves = d.moves; }
   else f = rebuildDepthCharts(f);
+  // The person's chart, when he sets it himself: as it stood, with the men who left out and the new ones behind.
+  const own = hisChart(w.franchise);
+  if (own) f = keepChart(withCharts(w.franchise, season.charts), f, own.team);
   const unsigned: Record<PlayerId, number> = {};
   for (const id of freeAgents(f)) unsigned[id] = (w.unsigned[id] ?? 0) + 1;
   const ledger = withMoves(w.ledger ?? emptyLedger(), year, moves, cfg.history.ledgerSeasons ?? 3);

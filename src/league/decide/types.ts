@@ -4,7 +4,7 @@
  * (`extra.decides`, ./settings.ts); what he said this summer lives with the year in progress and goes into the
  * offseason with the draft room's picks (../myseason/summer.ts). Only the person's team ever reads any of it.
  */
-import type { FranchiseState, PlayerId, TeamId } from '../../franchise/types';
+import type { Contract, FranchiseState, PlayerId, TeamId } from '../../franchise/types';
 import type { TradeSides } from '../../franchise/trade';
 
 /** `me`: nothing happens without him. `ask`: his staff suggests, he says yes, no or something else. `staff`: they do it. */
@@ -45,12 +45,21 @@ export interface SummerHand {
   who?: Record<Area, Who>;
   /** What he said at each step after the draft. */
   said?: Said;
+  /** His word on whose deals end is in (it may have changed nothing). */
+  dealt?: true;
+  /** He left this summer's draft to his staff: the summer goes on past it. */
+  autoDraft?: true;
   /** Every question answered: the run plays the offseason. */
   done?: true;
+  /** A run that didn't wait for him: the steps he hasn't answered are his staff's. */
+  staffRest?: true;
 }
 
 /**
  * A step waiting for his word: what his staff would do (`ideas`; none when he said Me), and the league as it stands
  * then (`state`: his roster still over the limit, the free agents still free).
  */
-export interface SummerAsk { step: SummerStep; year: number; team: TeamId; ideas: SummerMove[]; state: FranchiseState }
+export interface SummerAsk { step: SummerStep; year: number; team: TeamId; ideas: SummerMove[]; state: FranchiseState; market?: SummerMarket }
+
+/** Free agents as his team sees them: what each would sign for, and those who left it this summer (they won't sign back). */
+export interface SummerMarket { deal: (id: PlayerId) => Contract | null; left: ReadonlySet<PlayerId> }

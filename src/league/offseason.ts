@@ -283,6 +283,7 @@ export function freeAgency(state: FranchiseState, order: readonly TeamId[], cfg:
     players[id] = { ...p, contract: c };
     space[t] = space[t]! - capHit(c, year);
   };
+  hand?.market?.({ deal: (id) => (C && market && players[id] ? veteranContract(players[id]!, year, market, state.seed, C) : null), left: new Set([...(leftTeam ?? [])].flatMap(([id, t]) => (t === hand.team ? [id] : []))) });
   /** What a team's staff does with its turn (null: nothing). Changes nothing. */
   const plan = (t: TeamId): Signing | null => {
     const r = rosters[t]!;

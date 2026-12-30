@@ -5,7 +5,7 @@
  * Only his team's turns read it; every other team's turn is as it always was. Pure, but for `ideas`.
  */
 import type { FranchiseState, TeamId } from '../../franchise/types';
-import type { Area, SummerMove, Who } from './types';
+import type { Area, SummerMarket, SummerMove, Who } from './types';
 
 export interface Hand {
   team: TeamId;
@@ -14,6 +14,8 @@ export interface Hand {
   ideas: SummerMove[];
   /** The draft's cuts: sees his roster with the class on it, before anyone is cut. */
   uncut?: (s: FranchiseState) => void;
+  /** Free agency: the prices his team would sign at. */
+  market?: (m: SummerMarket) => void;
 }
 
 /** Who decides a move that is of all these kinds at once (a signing that cuts a man is both): the strictest of them. */

@@ -188,6 +188,8 @@ export interface LeagueSeason {
   charts?: Record<TeamId, DepthChart>;
   /** Each in-season depth chart change, in order. */
   depth?: DepthChange[];
+  /** What the person's staff would change on his chart this week, waiting for his yes (src/league/decide). No game reads it. */
+  asked?: DepthChange[];
   /**
    * One expected-points source (./ep_bootstrap.ts): the season's start, worked out once before its first game and kept
    * here (so in its checkpoint). Every game of the season is played on the table it gives. Absent: the switch is off.
