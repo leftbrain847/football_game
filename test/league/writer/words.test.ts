@@ -102,11 +102,12 @@ describe("the writer's words", () => {
     expect(ids.filter((id, i) => ids.indexOf(id) !== i)).toEqual([]);
   });
 
-  it('is short: a headline of nine words at most, three items at most, about twenty seconds in all', () => {
+  it('is short: three items at most, about twenty seconds in all; the summer a little more', () => {
     for (const { columns } of books) for (const c of columns) {
-      expect(c.items.length).toBeLessThanOrEqual(DEFAULT_COLUMN_CONFIG.items);
-      expect(c.items.map((i) => i.text).join(' ').split(/\s+/).length).toBeLessThanOrEqual(DEFAULT_COLUMN_CONFIG.words);
-      expect(c.headline.text.split(/\s+/).length, c.headline.text).toBeLessThanOrEqual(10);
+      const most = c.when.week === 0 ? DEFAULT_COLUMN_CONFIG.summer : DEFAULT_COLUMN_CONFIG;
+      expect(c.items.length).toBeLessThanOrEqual(most.items);
+      expect(c.items.map((i) => i.text).join(' ').split(/\s+/).length).toBeLessThanOrEqual(most.words);
+      expect(c.headline.text.split(/\s+/).length, c.headline.text).toBeLessThanOrEqual(DEFAULT_COLUMN_CONFIG.headline);
     }
   });
 

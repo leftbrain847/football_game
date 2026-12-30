@@ -151,7 +151,7 @@ export function storyWeeks(p: ReturnType<typeof pretend>): { on: string; week: W
   ];
   const shapes: Shape[] = [
     ...(['opened', 'turned'] as const).flatMap((why) => kinds.map(([k, asks, lead]): Shape => [`story.${why}.${k}`, why, k, asks, null, lead])),
-    ...([['can_he_keep_it', 'kept_it'], ['can_he_keep_it', 'lost_it'], ['will_it_ever_come', 'it_came'], ['was_it_right', 'right'], ['was_it_right', 'wrong'], ['will_he_be_back', 'came_back'], ['is_he_the_same', 'same'], ['is_he_the_same', 'not_quite'], ['is_he_the_same', 'lost_it']] as const)
+    ...([['can_he_keep_it', 'kept_it'], ['can_he_keep_it', 'lost_it'], ['will_it_ever_come', 'it_came'], ['was_it_right', 'right'], ['was_it_right', 'wrong'], ['was_it_right', 'not_really'], ['will_he_be_back', 'came_back'], ['is_he_the_same', 'same'], ['is_he_the_same', 'not_quite'], ['is_he_the_same', 'lost_it']] as const)
       .map(([asks, how]): Shape => [`story.answered.${asks}.${how}`, 'answered', asks === 'will_it_ever_come' ? 'high_pick' : 'comeback', asks, how, (f) => f.kind === 'player_season' && since(f) >= 1 && (how !== 'it_came' || (started(f) && num(f, 'round') <= 2))]),
     ...['will_he_be_back', 'will_it_ever_come', 'can_he_keep_it'].map((asks): Shape => [`story.never.${asks}`, 'closed', asks === 'will_it_ever_come' ? 'high_pick' : 'comeback', asks, 'never', (f, his) => (f.kind === 'left' || f.kind === 'retired') && (asks !== 'will_it_ever_come' || !Number.isNaN(num(f, 'pick'))) && his.filter((x) => started(x) && x.data['st'] !== undefined).length >= 2]),
     ...['will_he_be_back', 'will_it_ever_come', 'can_he_keep_it', 'was_it_right', 'is_he_the_same'].map((asks): Shape => [`story.back.${asks}`, 'back', asks === 'will_it_ever_come' ? 'high_pick' : 'comeback', asks, null, (f, his) => f.kind === 'player_season' && (asks !== 'was_it_right' || his.some((x) => (x.kind === 'signed' || x.kind === 'kept') && x.when.year === f.when.year)) && (asks !== 'will_it_ever_come' || !Number.isNaN(num(f, 'pick')))]),
@@ -166,7 +166,7 @@ export function storyWeeks(p: ReturnType<typeof pretend>): { on: string; week: W
       if (!lead(f, his)) continue;
       const later = why === 'back' || on === 'story.faded', when = later ? { year: f.when.year + 1, week: 6 } : f.when, week = p.weeks.find((w) => w.when.year === when.year && w.when.week === when.week);
       if (!week) continue;
-      const asked = { year: when.year - (how || later ? 1 : 0), week: 104 }, closed = why === 'closed';
+      const oneYear = asks === 'was_it_right' && !!how && his.some((x) => (x.kind === 'signed' || x.kind === 'kept') && x.when.year === when.year), asked = { year: when.year - ((how || later) && !oneYear ? 1 : 0), week: oneYear ? 0 : 104 }, closed = why === 'closed';
       const story = {
         id: 'story.x', kind, player: f.players[0]!, men: [f.players[0]!], opened: asked, beats: [...his.map((x) => x.id), f.id], asks, said: null, owed: null,
         closed: closed ? { when, how: on === 'story.faded' ? 'faded' : 'retired' } : null,
