@@ -2208,7 +2208,6 @@ export function runGame(
     callout(refused);
   }
 
-  /** Over your picker, Flip (src/game/flip.ts): pressed, the cards are drawn again to the side you'll run them. */
   // --- your fourth down in a league game (src/game/fourth_ask.ts) ----------------------------------------------------
   // The question on the snap lined up now (null: none), and the step you have answered "go" to.
   let fourth: FourthAsk | null = null, fourthGo = 0;
@@ -2245,6 +2244,7 @@ export function runGame(
     leagueNext(p);
   }
 
+  /** Over your picker, Flip (src/game/flip.ts): pressed, the cards are drawn again to the side you'll run them. */
   function flipRow(): HTMLElement[] {
     const row = [...(canFlip() ? [flipButton(() => { flip = !flip; showPicker(); })] : []), ...pickerActs()];
     return row.length ? [el('div', { className: 'clock-row' }, row)] : [];

@@ -13,7 +13,7 @@ export interface FourthAskConfig {
   words: {
     /** "{call}": what the staff would do. */
     staff: string;
-    calls: Record<FourthDownCall, string>;
+    calls: Record<FourthDownCall | 'kneel', string>;
     /** The buttons' names. */
     buttons: Record<FourthDownCall, string>;
     /** Under a button: the chance to win after it. */
@@ -36,7 +36,7 @@ export const DEFAULT_FOURTH_ASK: FourthAskConfig = {
   enabled: true,
   words: {
     staff: 'Your staff would {call}',
-    calls: { go: 'go for it', punt: 'punt', fieldGoal: 'kick the field goal' },
+    calls: { go: 'go for it', punt: 'punt', fieldGoal: 'kick the field goal', kneel: 'take a knee' },
     buttons: { go: 'Go for it', punt: 'Punt', fieldGoal: 'Field goal' },
     odds: '{n}% to win',
     kick: '{yds} yd · {n}% good',
@@ -82,5 +82,5 @@ export function fourthAsk(f: FourthAdvice, overtime: boolean, c: FourthAskConfig
   }));
   const wp = f.odds?.wp, best = wp ? [...menu].sort((a, b) => wp[b] - wp[a]) : [];
   const odds = !f.odds ? (overtime ? W.overtime : W.noFilm) : fill(f.odds.tossUp ? W.tossUp : W.best, { a: W.names[best[0]!], b: W.names[best[1]!] });
-  return { staff: fill(W.staff, { call: W.calls[f.call] }), odds, buttons };
+  return { staff: fill(W.staff, { call: W.calls[f.kneel ? 'kneel' : f.call] }), odds, buttons };
 }
