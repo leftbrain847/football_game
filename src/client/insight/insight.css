@@ -102,6 +102,10 @@ button.ins-legend-item:hover { color: var(--c-ink); }
 .ins-small-head { display: flex; justify-content: space-between; align-items: baseline; font-size: var(--fs-xs); color: var(--c-ink-2); }
 .ins-small-head b { font-size: var(--fs-md); color: var(--c-ink); }
 
+/* Story, Has football settled?: the answer, then why. */
+.ins-settled { margin: 0; font-size: clamp(24px, 5vw, 34px); font-weight: var(--fw-bold); letter-spacing: -0.02em; line-height: 1.1; color: var(--c-ink); }
+.ins-settled-why { margin: 0; color: var(--c-ink-2); font-size: var(--fs-sm); line-height: 1.5; }
+
 /* tables */
 .ins-table-wrap { overflow-x: auto; margin: 0 calc(-1 * var(--sp-1)); }
 .ins-table { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
@@ -257,7 +261,3 @@ button.ins-rule-line:hover, button.ins-snapline:hover { border-color: var(--c-li
 .ins-film-pkglist .ins-snapline { flex-direction: column; align-items: flex-start; gap: 2px; height: auto; min-height: 44px; flex: none; }
 .ins-film-pkglist .ins-snapline.on { border-color: var(--c-accent); }
 .ins-film-showpk { min-height: 44px; }
-
-/* Story, Has football settled?: the answer, then why. */
-.ins-settled { margin: 0; font-size: clamp(24px, 5vw, 34px); font-weight: var(--fw-bold); letter-spacing: -0.02em; line-height: 1.1; color: var(--c-ink); }
-.ins-settled-why { margin: 0; color: var(--c-ink-2); font-size: var(--fs-sm); line-height: 1.5; }
