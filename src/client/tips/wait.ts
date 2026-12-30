@@ -90,7 +90,7 @@ export interface WaitCard {
   close(): void;
 }
 
-/** A wait of its own, over the bottom of the page you are on: what it is doing, how far it is, and the box. The page behind stays yours to use. */
+/** A wait of its own, over the bottom of the page you are on: what it is doing, how far it is, and the box. The page behind stays yours to use, scrolled clear of it. */
 export function waitCard(follow?: () => readonly string[]): WaitCard {
   const title = el('p', { className: 'wait-title' }), bar = el('progress', { className: 'wait-bar' });
   title.setAttribute('role', 'status');

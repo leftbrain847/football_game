@@ -102,9 +102,10 @@ describe('loading tips', () => {
     for (const t of TIPS) if (t.where.includes('›')) for (const step of t.where.replace(/^In a (game|franchise): /, '').split(' › ')) expect([...labels], `${t.id}: ${step}`).toContain(step);
   });
 
-  it('the docked card has nothing to press: taps go to the page, and it stays off a screen that fills the phone', () => {
+  it('the docked card keeps taps off what it hides, leaves room to scroll clear of it, and stays off a screen that fills the phone', () => {
     const css = readFileSync('src/client/tips/tips.css', 'utf8');
-    expect(/\.wait-card \{[^}]*\}/.exec(css)![0]).toContain('pointer-events: none');
+    expect(css).not.toContain('pointer-events');
+    expect(Number(/body:has\(\.wait-card\) #app::after \{[^}]*height: (\d+)px/.exec(css)![1])).toBeGreaterThan(300);
     // Over the tab bar (25), under a player's card (30) and any sheet (40).
     const z = Number(/\.wait-card \{[^}]*z-index: (\d+)/.exec(css)![1]);
     expect(z).toBeGreaterThan(25);

@@ -108,6 +108,8 @@ export function openLeagueSetup(initial: FranchiseState, o: SetupOptions): void 
     status.textContent = 'Every staff is studying the rules: playing the lab’s snaps…';
     const tips = tipBox(() => followedLines(state));
     waiting.appendChild(tips);
+    // Its progress and the tip are under the buttons on a phone until the page is scrolled.
+    waiting.scrollIntoView?.({ block: 'center' });
     const known = labOf(state)?.standard ?? null;
     const { here, standard } = await labPair(setupRules(state), known, (d, of) => { bar.max = of; bar.value = d; }).finally(() => tips.remove());
     state = withStudy(state, here, standard);

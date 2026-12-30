@@ -45,10 +45,10 @@ export const TIPS: readonly Tip[] = [
   { id: 'behind_defense', text: 'You can put the camera behind your own defense, looking at their quarterback.', where: 'In a game: ❚❚ › Settings › Behind the defense' },
   // Your team and league
   { id: 'follow', text: 'Follow a player, and the game calls out his milestones whenever you play a game he is in.', where: 'In a franchise: his card › Follow' },
-  { id: 'pin', text: 'Pin a player and your coach keeps him at that spot. He won’t be cut to get under the salary cap either.', where: 'Team › Depth chart › tap him' },
+  { id: 'pin', text: 'Pin a player and your coach keeps him at that spot. He won’t be cut to fit the salary cap either.', where: 'In a franchise: Team › Depth chart › tap him' },
   { id: 'true_ratings', text: 'Other teams only estimate a player’s ratings. The ones on his card are exact, so look for men they rate too low.', where: 'His card › Trade for him' },
   { id: 'coach_style', text: 'No two coaching staffs are alike. After your first week, see how yours leans and how ready it is to copy other teams’ plays.', where: 'In a franchise: Roster › Teams › a team › The staff' },
-  { id: 'what_pays', text: 'Find out which skills win the most in your league, position by position.', where: 'Roster › What pays' },
+  { id: 'what_pays', text: 'Find out which skills win the most in your league, position by position.', where: 'In a franchise: Roster › What pays' },
   { id: 'go_back', text: 'Start a new file from a season you’ve played and see how it goes this time. This file stays as it is.', where: 'In a franchise: League › Go back in time' },
   { id: 'play_rep', text: 'Once a season is played, you can practice any of its plays as often as you like: run it, or line up against it.', where: 'In a franchise: League › Plays › a play › Play rep' },
   { id: 'family_tree', text: 'Once a season is played, every play has a family tree: who drew it up, what it grew from and which teams copied it.', where: 'In a franchise: League › Plays › a play' },
