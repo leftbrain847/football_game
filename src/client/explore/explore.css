@@ -111,6 +111,7 @@
 .xc-face-txt { fill: var(--fg); font: 600 22px var(--font); }
 .xc-id { min-width: 0; flex: 1 1 auto; }
 .xc-sub { font-size: 13px; color: var(--muted); }
+.xc-hurt { font-size: 13px; font-weight: 600; color: var(--c-bad); }
 .xc-facts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px 8px; margin-top: 4px; }
 .xc-fact { display: flex; gap: 4px; align-items: baseline; font-size: 13px; }
 .xc-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 4px; }
@@ -124,6 +125,12 @@
 .xr-avg { fill: rgba(127, 127, 127, 0.14); stroke: rgba(127, 127, 127, 0.6); stroke-dasharray: 3 3; }
 .xr-him { fill: color-mix(in srgb, var(--accent) 30%, transparent); stroke: var(--accent); stroke-width: 2; }
 .xr-lbl { fill: var(--fg); font: 600 9.5px var(--font); }
+.xc-who p { margin: 4px 0; font-size: 13px; }
+.xc-who dl { display: grid; grid-template-columns: 84px 1fr; gap: 8px 10px; margin: 8px 0; }
+.xc-who dt { font-size: 13px; color: var(--muted); }
+.xc-who dd { margin: 0; font-size: 14px; }
+.xc-who dd b { font-weight: var(--fw-bold); }
+.xc-who dd small { display: block; margin-top: 2px; font-size: 13px; }
 .xc-fits { display: flex; flex-direction: column; gap: 2px; }
 .xs .xc-fit { display: grid; grid-template-columns: 30px 1fr 28px; align-items: center; gap: 8px; min-height: 26px; text-align: left; }
 .xs .xc-fit.nat b { color: var(--accent); }
@@ -164,3 +171,6 @@
 .xc-rt { display: flex; flex-direction: column; align-items: center; padding: 3px 2px; border-radius: var(--r-xs); border: 1px solid var(--c-line); font-variant-numeric: tabular-nums; min-height: 38px; box-sizing: border-box; }
 .xc-rt span { font-size: var(--fs-2xs); color: var(--c-ink-3); letter-spacing: 0.03em; }
 .xc-rt b { font-size: var(--fs-sm); white-space: nowrap; }
+
+/* Passing it down, on the card. */
+.xc-teach p { margin: 4px 0; font-size: 14px; }

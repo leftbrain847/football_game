@@ -113,9 +113,9 @@ for (const [w, hgt] of [[390, 844], [844, 390]] as const) {
       const before = { ...drive() };
       rec.sent.length = 0;
       await twice(DOWN);
-      await wait(200);
-      expect(sent().map((i) => i.type)).toEqual(['callPlay', 'snap', 'throwAway']);
-      expect(h().play().result).toMatchObject({ outcome: 'incomplete', reason: 'throwaway' });
+      await wait(1000);
+      expect(sent().map((i) => i.type)).toEqual(['callPlay', 'snap']);
+      expect(h().play().result).toMatchObject({ outcome: 'incomplete', reason: 'spike' });
       expect(h().stage().kind).toBe('result');
       expect(drive()).toMatchObject({ offense: 0, down: before.down + 1, distance: before.distance, yardsToGoal: before.yardsToGoal });
       expect(h().game().clock!.running).toBe(false);
@@ -136,8 +136,8 @@ describe('around it', () => {
     await ranOne();
     key('ArrowDown');
     key('ArrowDown');
-    await wait(200);
-    expect(h().play().result?.reason).toBe('throwaway');
+    await wait(1000);
+    expect(h().play().result?.reason).toBe('spike');
   });
 
   it('presses during the carry do not count', async () => {
@@ -292,8 +292,8 @@ describe('around it', () => {
     const { run } = await leagueRan();
     const { down } = drive(), n = run.view().log!.plays.length;
     await twice(DOWN);
-    await wait(200);
-    expect(h().play().result?.reason).toBe('throwaway');
+    await wait(1000);
+    expect(h().play().result?.reason).toBe('spike');
     const v = run.view(), row = v.log!.plays[n]!;
     expect([v.log!.plays.length, v.series.drive.down, v.clock.running]).toEqual([n + 1, down + 1, false]);
     expect(row[COL.check]).toBe(stateCheck(h().play()));

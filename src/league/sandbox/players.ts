@@ -165,6 +165,24 @@ export function reshapePlayers(state: FranchiseState, shape: PlayerShape, ids?: 
   return { ...state, players };
 }
 
+/** What reshaping everyone does to a position's players today, on average: only the measures its shape moves. */
+export interface ReshapeRow { position: Position; players: number; moves: { measure: 'heightIn' | 'weightLb' | 'overall'; before: number; after: number }[] }
+
+/** `reshapePlayers` tried on the players there are now, position by position (none for a position left at the standard). */
+export function reshapeEffect(state: FranchiseState, shape: PlayerShape): ReshapeRow[] {
+  const t = trimShape(shape), out: ReshapeRow[] = [], on = new Set(Object.values(state.rosters).flatMap((r) => [...r.active, ...r.practice, ...r.reserve]));
+  for (const position of POSITIONS) {
+    if (!t[position]) continue;
+    const was = [...on].flatMap((id) => { const p = state.players[id]; return p && p.position === position ? [p] : []; }), now = was.map((p) => reshapePlayer(p, t));
+    if (!was.length) continue;
+    const mean = (ps: readonly Player[], f: (p: Player) => number): number => ps.reduce((a, p) => a + f(p), 0) / ps.length;
+    const moves = ([['weightLb', (p) => p.weightLb], ['heightIn', (p) => p.heightIn], ['overall', (p) => overallOf(p.position, p.ratings)]] as const satisfies readonly (readonly [string, (p: Player) => number])[])
+      .map(([measure, f]) => ({ measure, before: mean(was, f), after: mean(now, f) })).filter((m) => Math.round(m.before) !== Math.round(m.after));
+    if (moves.length) out.push({ position, players: was.length, moves });
+  }
+  return out;
+}
+
 /** Engine paths' worth of a measure for display: "6'3\"" for height, "214 lb" for weight, the number otherwise. */
 export function measureText(m: Measure, v: number): string {
   if (m === 'heightIn') { const r = Math.round(v); return `${Math.floor(r / 12)}′${r % 12}″`; }

@@ -1,6 +1,6 @@
 # The end of a game: three rules that were wrong (2026-12-30)
 
-Found by an audit that plays whole league games and checks every step (away run of 2026-12-29, lane B4). Built as switches, off; the pull request that turns them on is held for J by number.
+Found by an audit that plays whole league games and checks every step (away run of 2026-12-29, lane B4). Built as switches (#660), on since 2026-12-30 (J approved #666 by number, after the computer teams' kneel and spike, #673).
 
 | | What happened | How often | Switch |
 | --- | --- | --- | --- |
@@ -18,16 +18,18 @@ With them on, the same audit games have none of the three. The counts are from o
 
 | Pin | Old | New |
 | --- | --- | --- |
-| fingerprint `long` | `e3d2701ebebb0364ac8227d1d1de7f4d` | `01b28f6e8c7d4a4ea72f848b1079f631` |
+| fingerprint `long` | `2720401bc96c32ae24511a72844270a3` | `ce62b84b1e150eec5681625aee3c7300` |
 | stepper `adaptive 0`, result | `48136f205e1f942e:13974` | `126232a2c3d187c7:13670` |
-| stepper `adaptive 0`, log | `56c197115cfee95b:41056` | `76ee9d75ca189402:41811` |
+| stepper `adaptive 0`, log | `b21c3ce2e50644ae:41056` | `2b17ab861c3071a5:41811` |
 | stepper `adaptive 1`, result | `3eb192796982f2f3:15638` | `86e3da68a0e3e365:14204` |
-| stepper `adaptive 1`, log | `537d5d574debbc09:45906` | `1d47feb50d3fe467:42897` |
+| stepper `adaptive 1`, log | `d04aecfee161969d:45906` | `c4a12fa4669758a8:42897` |
 | stepper `adaptive 2`, result | `ae3e37c88817c81d:13303` | `b8331153c651db44:17079` |
-| stepper `adaptive 2`, log | `0722ec0242c335c0:39840` | `ed5bd036febcb3f2:49410` |
+| stepper `adaptive 2`, log | `16065861df2b5127:39840` | `fe98174fc221097a:49410` |
 | stepper `adaptive 3`, result | `d947bff216175334:13000` | `cad3cf9b6487208c:13094` |
-| stepper `adaptive 3`, log | `99f01e5b0ca71b9c:39672` | `66e7cce2a3f2bd56:41233` |
+| stepper `adaptive 3`, log | `f43f773ad772f294:39672` | `d3a55343a65365e2:41233` |
 | stepper `adaptive injuries + rotation`, result | `187b69cd50b717e3:23044` | `c9ca077f09de9c4e:22857` |
-| stepper `adaptive injuries + rotation`, log | `29c03e5818b12c1f:62081` | `7190a8e102e91aaf:57689` |
+| stepper `adaptive injuries + rotation`, log | `77df0d29623380fc:62081` | `063544ca92896eae:57689` |
 
-`plays`, `inputs`, `games`, the stamp and the seven standard stepper games stand. **Ablation:** the three defaults off returns every pin; the stepper's five move by `overtimeLastBall` alone (their league's first year had such a punt).
+`plays`, `inputs`, `games`, the stamp and the seven standard stepper games stand. **Practice snaps:** `test/league/one_ep.test.ts` asks for at least 100 where it asked for more than 100 (J approved that line, 2026-12-30): the small league it plays has a different first year now, and gets exactly 100.
+
+**Ablation:** the three defaults off returns every pin; the stepper's five move by `overtimeLastBall` alone (their league's first year had such a punt).

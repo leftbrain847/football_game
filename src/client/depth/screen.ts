@@ -18,6 +18,8 @@ import { buildTable, sourceFromFranchise, type Table } from '../../franchise/exp
 import { openCard } from '../explore/card';
 import { exploreHooks, registerExploreHooks } from '../explore/hooks';
 import type { Position, Side } from '../../franchise';
+import { coachLines, groupLine } from './words';
+import { hurtNow, outWords, wellAgain } from '../../league/myseason/hurt';
 import { teamName } from '../../teams';
 import { mount } from '../teams/svg';
 import { el, render } from '../ui';
@@ -55,6 +57,8 @@ export interface DepthScreenConfig {
   /** The one-line first-visit tip, and where its "got it" is remembered. */
   coach: string;
   coachKey: string;
+  /** Your coach's in-season changes shown above the lists, newest first (3). */
+  coachChanges: number;
 }
 
 export const DEPTH_SCREEN: DepthScreenConfig = {
@@ -73,6 +77,7 @@ export const DEPTH_SCREEN: DepthScreenConfig = {
   buzzMs: 8,
   coach: 'Hold ≡ and drag to change the order, or onto another position to move him there. Tap a player for ▲ ▼ and Move to…',
   coachKey: 'football-game.depth-coach.v2',
+  coachChanges: 3,
 };
 
 const UNIT_LABEL = (u: UnitId): string => DEFAULT_CHART_CONFIG.units[u].label;
@@ -112,6 +117,8 @@ export function openDepthChart(o: DepthScreenOptions): void {
   /** Each spot's rows as shown (depth order or the reading sort), and the candidates as listed: what a card swipes through. */
   const shownIn: Partial<Record<ChartSlot, PlayerId[]>> = {};
   let candidatesShown: PlayerId[] = [];
+  /** Who is hurt this week (the season's, not kept on the players): shown, never stored in the chart. */
+  const out = hurtNow(o.state);
   /** The card's table (the team's players as the user knows them), rebuilt when the franchise changes. */
   let cardTable: { of: FranchiseState; t: Table } | null = null;
 
@@ -167,7 +174,7 @@ export function openDepthChart(o: DepthScreenOptions): void {
       el('button', { className: `dc-seg${s === side ? ' on' : ''}`, text: s === 'special' ? 'Special' : s === 'offense' ? 'Offense' : 'Defense', onClick: () => { pkg = PACKAGE_IDS.find((p) => PACKAGES[p].side === s)!; select(null); } }));
     const chips = PACKAGE_IDS.filter((p) => PACKAGES[p].side === side).map((p) =>
       el('button', { className: `dc-chip${p === pkg ? ' on' : ''}`, onClick: () => { pkg = p; select(null); } }, kids([el('span', { text: PACKAGES[p].short }), el('b', { text: String(packageRating(state, teamId, p)) }), badge(last[p])])));
-    return el('nav', { className: 'dc-tabs' }, [el('div', { className: 'dc-segs' }, sides), el('div', { className: 'dc-chips' }, chips)]);
+    return el('nav', { className: 'dc-tabs' }, [el('div', { className: 'dc-segs' }, sides), el('div', { className: 'dc-chips' }, chips), el('p', { className: 'dc-group', text: groupLine(pkg) })]);
   }
 
   function strip(): HTMLElement {
@@ -212,7 +219,7 @@ export function openDepthChart(o: DepthScreenOptions): void {
   /** The issues line, the first-visit tip, then each spot's list. */
   function lineup(): HTMLElement {
     const chart = teamChart(state, teamId), pc = chart.packages[pkg];
-    const issues = chartIssues(state, teamId).filter((i) => i.path.includes(`.${pkg}`));
+    const issues = chartIssues(wellAgain(state), teamId).filter((i) => i.path.includes(`.${pkg}`));
     const errs = issues.filter((i) => i.level === 'error').length, warns = issues.length - errs;
     const words = [errs ? `${errs} ${errs === 1 ? 'problem' : 'problems'} to fix` : '', warns ? `${warns} to check` : ''].filter(Boolean).join(' · ');
     const head = el('button', { className: `dc-issues${errs ? ' bad' : warns ? ' warn' : ''}`, text: issues.length ? `${errs ? '⚠ ' : ''}${words} ${showIssues ? '▴' : '▾'}` : '✓ Every position filled', onClick: () => { showIssues = !showIssues; draw(); } });
@@ -227,6 +234,7 @@ export function openDepthChart(o: DepthScreenOptions): void {
     const live = el('p', { className: 'dc-live', text: said });
     live.setAttribute('aria-live', 'polite');
     return el('section', { className: 'dc-list' }, kids([
+      ...(coachLines(state, teamId, C.coachChanges) ?? []).map((text) => el('p', { className: 'dc-coachline', text })),
       head, ...(showIssues ? issues.map((i) => el('p', { className: `dc-issue ${i.level}`, text: i.message })) : []), tip, live,
       ...PACKAGES[pkg].slots.map((slot) => slotList(slot, pc[slot] ?? [], isLocked(chart, pkg, slot))),
     ]));
@@ -254,18 +262,17 @@ export function openDepthChart(o: DepthScreenOptions): void {
   }
 
   function depthRow(slot: ChartSlot, id: PlayerId, i: number, keys: readonly FitKey[]): HTMLElement {
-    const p = state.players[id]!, fv = slotFit(state, id, slot), pinned = pinOf(state, teamId, id)?.slot === slot, hurt = !!p.injury && p.injury.weeksOut > 0;
+    const p = state.players[id]!, fv = slotFit(state, id, slot), pinned = pinOf(state, teamId, id)?.slot === slot, hurt = out.get(id);
     const part = (k: FitKey): string => { const v = fv.components.find((c) => c.key === k)?.value; return v === undefined ? '–' : String(Math.round(v)); };
     const place = depthPlace(i);
     const open = el('button', { className: 'dc-open', onClick: () => openMenu(slot, id) }, [
       el('span', { className: 'dc-l1' }, kids([
         el('span', { className: 'dc-ln', text: `${p.firstName.slice(0, 1)}. ${p.lastName}` }),
         !fv.natural && !isRoleSlot(slot) ? el('span', { className: 'dc-pos', text: p.position }) : null,
-        hurt ? el('span', { className: 'dc-hurt', text: `out ${p.injury!.weeksOut}w` }) : null,
       ])),
-      el('span', { className: 'dc-l2', text: keys.map((k) => `${shortOf(k)} ${part(k)}`).join(' · ') }),
+      hurt ? el('span', { className: 'dc-l2 dc-hurt', text: outWords(hurt) }) : el('span', { className: 'dc-l2', text: keys.map((k) => `${shortOf(k)} ${part(k)}`).join(' · ') }),
     ]);
-    open.setAttribute('aria-label', `${p.firstName} ${p.lastName}, ${place} at ${CHART_SLOTS[slot].label}, fit ${fv.overall}. Options`);
+    open.setAttribute('aria-label', `${p.firstName} ${p.lastName}, ${place} at ${CHART_SLOTS[slot].label}, fit ${fv.overall}${hurt ? `, ${outWords(hurt)}` : ''}. Options`);
     const fit = el('span', { className: 'dc-fitv' }, [el('b', { text: String(fv.overall) }), el('span', { text: 'fit' })]);
     fit.setAttribute('aria-hidden', 'true');
     const grab = el('button', { className: 'dc-grab', text: '≡', onClick: () => openMenu(slot, id) });
@@ -558,7 +565,8 @@ export function openDepthChart(o: DepthScreenOptions): void {
     const cands = rows.slice(0, shown).map((r) => {
       const pv = r.depth === 0 ? null : previewMove(state, teamId, pkg, slot, r.id);
       const tag = r.natural ? null : el('span', { className: 'dc-pos', text: `${r.position} · ${Math.round(r.familiarity * 100)}%` });
-      const where = r.depth === 0 ? 'starting here' : r.startsAt ? `starts at ${CHART_SLOTS[r.startsAt].short}` : r.depth > 0 ? `${depthPlace(r.depth)} here` : '';
+      const gone = out.get(r.id), spot = r.depth === 0 ? 'starting here' : r.startsAt ? `starts at ${CHART_SLOTS[r.startsAt].short}` : r.depth > 0 ? `${depthPlace(r.depth)} here` : '';
+      const where = [spot, gone ? outWords(gone) : ''].filter(Boolean).join(' · ');
       const main = el('button', { className: 'dc-cmain', onClick: () => { if (pv) commit(pv.after); } }, kids([
         el('b', { className: 'dc-cf', text: String(r.fit) }),
         el('span', { className: 'dc-cn' }, kids([el('span', { text: `#${r.jersey} ${r.name}` }), tag, where ? el('em', { text: where }) : null])),
@@ -567,7 +575,7 @@ export function openDepthChart(o: DepthScreenOptions): void {
         learnLine(r.id, slot),
       ]));
       if (pv) main.setAttribute('aria-label', `Start ${r.name} at ${spec.label}`);
-      return el('div', { className: `dc-cand${r.depth === 0 ? ' cur' : ''}${r.injured ? ' hurt' : ''}${r.id === picked ? ' pick' : ''}` }, [
+      return el('div', { className: `dc-cand${r.depth === 0 ? ' cur' : ''}${gone ? ' hurt' : ''}${r.id === picked ? ' pick' : ''}` }, [
         main,
         el('div', { className: 'dc-cact' }, kids([
           r.depth < 0 ? addButton(r.id, slot, list.length) : null,
