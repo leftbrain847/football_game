@@ -7,12 +7,17 @@
 import { adCall, adLayer, adLook, adMen, adSnapOf, adSpotCall, adSpotLayer, type AdBoard, type AdRead, type AdSnap, type DeepPartial, type DefenseCall, type GameConfig, type LayeredConfig, type PlayState, type ReceiverSlot, type SimEvent } from '../../../engine/src';
 import type { AdSpotId } from '../../../engine/src/config/next/ad_spot';
 import type { NextPlay } from '../session';
+import type { EpModel } from '../../league/adapt/epa';
+import type { Practiced } from '../../league/adapt/defense_ideas';
+import { AdIdeas, DEFAULT_AD_IDEAS, type AdIdeasConfig } from './ad_ideas';
 
 /** The line at the snap when the defense has you read, so the answer is there to find. */
 export const AD_WORDS = {
   key: { run: 'They’re sitting on the run', short: 'They’re jumping the short throws', medium: 'They’re walling the middle', deep: 'They’re playing deep', fake: 'They’ve stopped biting on the fake' },
   side: { strong: 'They’re leaning to your strong side', weak: 'They’re leaning to your weak side' },
   on: { X: 'They’ve put a man on your outside receiver', Z: 'They’ve put a man on your outside receiver', H: 'They’ve put a man on your slot', Y: 'They’ve put a man on your tight end', RB: 'They’ve put a man on your back' } satisfies Record<ReceiverSlot, string>,
+  /** They drew it up for you in a break (./ad_ideas.ts). */
+  drawn: 'They’ve moved help to where you’ve been throwing',
   spot: { goal: 'They’re loading up for the run', prevent: 'They’re giving you the short ones', killClock: 'They’re selling out for the run', sticks: 'They’re sitting at the sticks' } satisfies Record<AdSpotId, string>,
   /** Said only when a key or a lean is at least this strong (0–1). */
   from: 0.5,
@@ -28,14 +33,24 @@ export function adWords(read: AdRead | null): string | null {
 
 export class AdMemory {
   private film: AdSnap[] = [];
+  private readonly ideas: AdIdeas | null;
+  /** The snap lined up now as it was before anything they drew up went on it (null: nothing did), and whether something is on it. */
+  private plain: NextPlay | null = null;
+  private drawn = false;
   private read: AdRead | null = null;
   /** Whose man goes everywhere with him on the snap lined up now. */
   private on: ReceiverSlot | null = null;
   /** The spot it plays on the snap lined up now. */
   private spot: AdSpotId | null = null;
 
+  /** `ideas`: drawing up answers between drives (off as shipped); `ep`: what situations are worth in this league. */
+  constructor(ideas: AdIdeasConfig = DEFAULT_AD_IDEAS, ep: EpModel = {}) { this.ideas = ideas.enabled ? new AdIdeas(ideas, ep) : null; }
+
   /** A new game: it knows nothing about you. */
   clear(): void {
+    this.ideas?.clear();
+    this.plain = null;
+    this.drawn = false;
     this.film = [];
     this.read = null;
     this.on = null;
@@ -46,12 +61,18 @@ export class AdMemory {
   saw(end: PlayState, events: readonly SimEvent[], np: Pick<NextPlay, 'setup' | 'config'>, playId: string): void {
     const s = adSnapOf(end, events, np.setup, playId, np.config);
     if (s) this.film = [...this.film, s].slice(-np.config.next.ad.learn.window);
+    this.ideas?.saw(end, events, this.plain ?? np, playId);
   }
 
+  /** A break after your ball: they practice what to do about you, a snap each step (null: they don't). What they keep is played from your next snap on. */
+  practice(seed: number): Generator<void, void> | null { return this.ideas ? this.ideas.practice(seed) : null; }
+
   get seen(): readonly AdSnap[] { return this.film; }
+  /** What practice has kept for you. */
+  get answers(): readonly Practiced[] { return this.ideas?.kept ?? []; }
 
   /** The words for the snap lined up now (null: nothing to say, or the switch is off). */
-  words(): string | null { return this.on ? AD_WORDS.on[this.on] : this.spot ? AD_WORDS.spot[this.spot] : adWords(this.read); }
+  words(): string | null { return this.drawn ? AD_WORDS.drawn : this.on ? AD_WORDS.on[this.on] : this.spot ? AD_WORDS.spot[this.spot] : adWords(this.read); }
 
   /**
    * Your snap, lined up against the defense that has read you. `first`: the snap as it stands; `snapOf`: its line-up
@@ -65,6 +86,8 @@ export class AdMemory {
     this.read = null;
     this.on = null;
     this.spot = null;
+    this.plain = null;
+    this.drawn = false;
     if (n.offense !== 0 || !n.call || !n.config.next.ad.enabled) return first;
     const spot = adSpotCall(n.setup, board, base, n.config.next.ad.spot, n.call, n.setup.seed), own = adCall(this.film, n.setup, base, n.config.next.ad.learn, n.call, n.setup.seed);
     const { read } = own, call = spot ? spot.call : own.call;
@@ -78,8 +101,16 @@ export class AdMemory {
     if (!m) return first;
     // In a spot everyone knows, it plays the spot; else what it has learned.
     const layer = spot ? adSpotLayer(spot.spot, m.config, m.setup) : adLayer(read, m.config, m.setup), keyed = layer ? again(played, [layer]) : called;
+    const c = snapOf(keyed);
+    // What they drew up for you in a break, on the call as they'd play it; nothing else moves men on that snap.
+    const answer = c && !spot ? (this.ideas?.layerFor(c) ?? null) : null;
+    if (answer) {
+      this.plain = c;
+      this.drawn = true;
+      return again(played, [...(layer ? [layer] : []), answer]);
+    }
     // A man for the receiver you keep going to: a job, so no disguise on the same snap.
-    const c = snapOf(keyed), men = c && adMen(this.film, c.config, c.setup);
+    const men = c && adMen(this.film, c.config, c.setup);
     if (men) {
       this.on = men.slot;
       return again(played, [...(layer ? [layer] : []), men.layer]);

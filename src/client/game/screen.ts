@@ -230,6 +230,7 @@ import { ageOf, DEFAULT_MILESTONE_CONFIG, figureBodiesOf, jerseysOf, kickersOf, 
 import { axisOfPlay, difficultyLayer, edgeOf, guideOpacity, type DifficultySide } from '../../game/difficulty';
 import { tryBanner, trySituation } from '../../game/try_words';
 import { runHoleDots, type RunHoleDot } from '../../game/run_guide';
+import { DEFAULT_AD_IDEAS } from '../../game/next/ad_ideas';
 import { AdMemory } from '../../game/next/ad_plan';
 import { NEXT_PB } from '../../game/next/pb';
 import { pbAiPlay } from '../../game/next/pb_ai';
@@ -1332,7 +1333,26 @@ export function runGame(
   let nextGame = shared ? NEXT_NONE : loadNext(diffStore);
   field.setMovement(drawHas(nextGame, 'mo'));
   // Smarter defense (lane AD): what it has seen you call this game. Read only while its switch is on.
-  const adMemory = new AdMemory();
+  const adMemory = new AdMemory(DEFAULT_AD_IDEAS, opts.ep);
+  /**
+   * Your drive is over: they practice what to do about you (src/game/next/ad_ideas.ts), one snap an idle slice and
+   * never while a ball is live, so the picture never waits for it. Not done by your next snap, it goes on between them
+   * and is played once it is. A newer break takes over from one still going.
+   */
+  let practicing: Generator<void, void> | null = null;
+  const practiceForYou = (): void => {
+    if (!nextHas(nextGame, 'ad')) return;
+    const run = (practicing = adMemory.practice(game.seed));
+    let at = -Infinity;
+    const slice = (): void => {
+      if (stopped || practicing !== run || !run) return;
+      if (!sliceDue(curr.phase, framesDrawn - at, C.spread.holdPhases, C.spread.restFrames)) return later(slice);
+      at = framesDrawn;
+      if (perfRun('their practice', () => run.next()).done) practicing = null;
+      else later(slice);
+    };
+    if (run) later(slice);
+  };
   const adBoard = () => ({ secondsLeft: game.clock ? callContext(game.clock, cfg0Of()).secondsLeft : null, lead: game.series.score[0] - game.series.score[1], try: !!game.try });
   // Field effects (lane FX) follow their switch at once.
   let fieldFxOn = false;
@@ -3889,6 +3909,11 @@ export function runGame(
 
   /** Chains, score, possessions: the game moves on; the play's record comes back for the banner. */
   function finishPlay(state: PlayState): PlayRecord {
+    const yours = np.offense === 0 && !watching && !tut && !repRun, record = playOver(state);
+    if (yours && game.series.drive.offense !== 0) practiceForYou();
+    return record;
+  }
+  function playOver(state: PlayState): PlayRecord {
     if (lg && lgTaken) {
       const r = lgTaken.record;
       lgTaken = null;
