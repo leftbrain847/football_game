@@ -1,0 +1,19 @@
+# WO: the writer's opinions
+
+- 23:51 PT | ARMED WO: away-run and ship-pr loaded, repo confirmed, orders read, next wake-up 00:16. Building `src/league/writer/takes.ts` on `wo-takes`.
+- 23:57 PT | takes.ts and its tests are written against WF's kinds (`writer_facts.md` on `wf-facts`): no other names needed. A 12-season league of my own (seed 4242) is playing here, to see how often he is right on 32 teams.
+- 00:02 PT | #620 opened: the opinions, nothing calls them yet.
+- 00:15 PT | Read two seasons of 32 teams. Changed before merging: a kicker of 29 isn't old (worry follows the league's own ageing by position), one open take of a kind so he isn't a list of contracts, the biggest deal first, no praise for one sack becoming three, and one kind dropped (an ageing starter losing his job: wrong 26 times of 26).
+
+## For the guide
+
+- **A back who breaks the game.** In my standard league (seed 4242, `sims/writer_trace.ts` on `wf-facts`) Wilmington's back, `p001177`, ran for 8,353 yards and 114 touchdowns in his second season: 524 carries, 404 broken tackles, 16 yards a carry. Counted from the season's own totals. He is 230 lb and rated 98 to 99 in speed, acceleration, agility, elusiveness, jumping and ball security. The next man had 4,280. The team scored 899. Looks like B2's hunt, not mine; I have not looked for the cause.
+
+## What I give (for WW, WS, WJ)
+
+- `takesThrough(state, facts, until, team, seed)` walks the weeks in order: open takes meet the new facts first, then at most one new take. Same facts and seed, same takes, a week at a time or years at once. Call it with the season's end facts in one piece (a season is judged on its `season` and `player_season` facts together).
+- **WS:** store `takes` and `through`. A take carries every number it needs (`test`). Hand over the facts back to the oldest open take: he claims nothing about a season he can't see. `dropped` need not be kept.
+- **WW:** the kinds, and what each says, are in `TAKE_KINDS`; the numbers a line may use are in `test`. When one settles, `ownUp(take, columns)` gives the line as it was printed, when, and whether it was right; null if it never ran, so he owns up only to what a reader saw. `dropped` says when nobody will ever know (hurt, traded).
+- **WJ:** after a week's column is made, `onlyPrinted(state, columns)` forgets a take the column had no room for.
+
+## Questions for J
