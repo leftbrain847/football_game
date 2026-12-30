@@ -177,8 +177,8 @@ describe('quarters, halftime, the end, overtime', () => {
     // Three more from a house rule that pays the offense.
     const pays = fullConfig({ ...TRY, customRules: { list: [{ name: 'Pays', when: [{ id: 'touchdown' }], then: { id: 'offensePoints', n: 3 } }] } });
     expect(afterPlay(scored([19, 10], 1), touchdown([19, 16]), ot, ev, pays)).toMatchObject({ phase: 'play' });
-    // The switch off, as shipped: over before the try.
-    expect(afterPlay(scored([17, 10], 1), td, ot, ev, fullConfig())).toMatchObject({ phase: 'final', winner: 0 });
+    // The switch off: over before the try.
+    expect(afterPlay(scored([17, 10], 1), td, ot, ev, fullConfig({ clock: { overtime: { tryDecides: false } } }))).toMatchObject({ phase: 'final', winner: 0 });
     // A kick run back for the touchdown waits too.
     const kick: KickResult = { kind: 'kickoff', team: 0, good: true, blocked: false, distanceYds: 63, returnYds: 98, touchback: false, returnTd: true, points: 6, scoredBy: 1 };
     expect(afterPlay(scored([17, 10], 1), { ...scored([17, 16], 0), lastKick: kick }, ot, ev, cfg)).toMatchObject({ phase: 'play' });
@@ -193,7 +193,7 @@ describe('a kickoff with no time left', () => {
     // Overtime: over when somebody leads or it was the last period; level with a period to come, it is kicked.
     const more = fullConfig({ clock: { noKickAfterTime: true, overtime: { maxPeriods: 3 } } });
     expect([noTimeToKick(s, ot(0), more), noTimeToKick(level, ot(0), more), noTimeToKick(level, ot(0), cfg)]).toEqual([true, false, true]);
-    expect(noTimeToKick(s, at(4, 0), fullConfig())).toBe(false);
+    expect(noTimeToKick(s, at(4, 0), fullConfig({ clock: { noKickAfterTime: false } }))).toBe(false);
   });
 });
 

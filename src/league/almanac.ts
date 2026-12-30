@@ -40,6 +40,8 @@ export interface AlmanacConfig {
   recordAfter: number;
   /** New plays named in a season's notes. */
   bornNamed: number;
+  /** Teams named in the season notes' lines on defenses that changed. */
+  schemesNamed: number;
   /** Teams named as the hardest hit by injuries. */
   hurtTeams: number;
   /** In-season depth chart changes listed on a season's page (the first, by week). */
@@ -72,6 +74,7 @@ export const DEFAULT_ALMANAC_CONFIG: AlmanacConfig = {
   loreShown: 40,
   recordAfter: 2,
   bornNamed: 3,
+  schemesNamed: 3,
   hurtTeams: 3,
   depthShown: 12,
   // Splits a third of the way into each range in learn.ts's DEFAULT_ADAPT_CONFIG.style (runLean: about ±0.7 sd).
@@ -209,6 +212,7 @@ export function seasonNotes(src: AlmanacSource, year: number, cfg: AlmanacConfig
     if (a.copied) out.push(`Teams copied ${a.copied} play${a.copied === 1 ? '' : 's'} they saw work for someone else.`);
     if (a.died.length) out.push(`${a.died.length} play${a.died.length === 1 ? '' : 's'} left the league: no team kept ${a.died.length === 1 ? 'it' : 'them'}.`);
   }
+  out.push(...schemeNotes(src, h, cfg.schemesNamed));
   const dn = depthNote(h.depth);
   if (dn) out.push(dn);
   if (h.injuries) {
@@ -219,6 +223,20 @@ export function seasonNotes(src: AlmanacSource, year: number, cfg: AlmanacConfig
   out.push(`In the offseason ${m.retired} players retired, ${m.drafted} rookies were drafted and ${m.trades} trade${m.trades === 1 ? '' : 's'} went through.`);
   return out;
 }
+
+/** Who changed defense after a season, and who copied whose: a line each, the first few named. */
+export function schemeNotes(src: Pick<AlmanacSource, 'franchise'>, h: Pick<SeasonSummary, 'adapt'>, named: number = DEFAULT_ALMANAC_CONFIG.schemesNamed): string[] {
+  const all = h.adapt?.schemeMoves ?? [], tag = (t: TeamId): string => teamTag(src, t).name;
+  const more = (n: number): string => (n > named ? `; and ${n - named} more` : '');
+  const moved = all.filter((m) => m.from !== m.to), copied = all.filter((m) => m.of);
+  return [
+    ...(moved.length ? [`Changed defense after the season: ${moved.slice(0, named).map((m) => `${tag(m.t)}, ${schemeName(m.from)} to ${schemeName(m.to)}`).join('; ')}${more(moved.length)}.`] : []),
+    ...(copied.length ? [`Borrowed from a top defense: ${copied.slice(0, named).map((m) => `${tag(m.t)} from ${tag(m.of!)}`).join('; ')}${more(copied.length)}.`] : []),
+  ];
+}
+
+/** A defensive scheme's name: "Cover 3", "Tampa 2", "Man". */
+export const schemeName = (k: string): string => k.replace(/([a-z])([A-Z0-9])/g, '$1 $2').replace(/^./, (c) => c.toUpperCase());
 
 /** A season's in-season depth chart changes in one line (counted), or null when there were none. */
 export function depthNote(depth: SeasonSummary['depth']): string | null {
