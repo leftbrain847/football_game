@@ -99,10 +99,13 @@ export function openTradeSheet(o: TradeSheetOptions): void {
     el('section', { className: 'tr-moves' }, [el('b', { text: 'If you move him' }), el('ul', {}, moves.map(moveRow))]),
     ...(deadline.open ? [el('p', { className: 'muted tr-deadline', text: deadline.text })] : []),
     verdict,
-    room,
-    el('div', { className: 'tr-row' }, [accept]),
-    el('h3', { text: 'Your picks' }), el('div', { className: 'x-chips tr-chips' }, picks),
-    el('h3', { text: 'Your players' }), el('div', { className: 'x-chips tr-chips' }, mine),
+    // Past the deadline there is no offer to make.
+    ...(deadline.open ? [
+      room,
+      el('div', { className: 'tr-row' }, [accept]),
+      el('h3', { text: 'Your picks' }), el('div', { className: 'x-chips tr-chips' }, picks),
+      el('h3', { text: 'Your players' }), el('div', { className: 'x-chips tr-chips' }, mine),
+    ] : []),
   );
   judge();
 }
