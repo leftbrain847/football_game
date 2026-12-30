@@ -39,6 +39,7 @@ One file per topic. Read the file for the area you're changing before you change
 - [Player faces](player_faces.md): every player has his own face, the same everywhere.
 - [Bodies on the field](bodies_on_the_field.md): each figure his own body and skin (from his face); detail by his share of the screen under one triangle budget, not metres; the close zoom (faces) is the replay's Close-up button only (never live play).
 - [Careers and following](careers_and_following.md): `src/franchise/career/` (pure).
+- [The writer's stories over years](the_writers_stories.md): J, 2026-12-29: one thread a man for as long as he's here; it opens only when the facts make a story, asks a question and answers it from the seasons that follow
 - [Milestone captions](milestone_captions.md): in a franchise game (Exhibition or a season game;
 - [Scouting and the draft](scouting_and_the_draft.md): `src/franchise/scouting/` and `src/franchise/draft/` are pure;
 - [A league that runs itself](a_league_that_runs_itself.md): `src/league/` is pure.
@@ -189,3 +190,4 @@ One file per topic. Read the file for the area you're changing before you change
 - [Defenses see where the ball goes and draw up answers](defenses_learn.md): J, 2026-12-29: where every throw lands goes on film, and a defense moves men toward what is being hit, practices it, keeps it only if it gives up fewer points; ships off until its switch-on PR.
 - [The hidden parts list](hidden_parts.md): J, 2026-12-29: the list of hidden and easy-to-miss parts J reviews, and how to update it
 - [The writer, read as a fan](the_writer_read.md): the bar his columns are read against: seven sample columns from real sim facts, what makes them work, and what bad ones look like.
+- [Understanding impacts](understanding_impacts.md): J, 2026-12-29: every choice says what it does before and what it did after, sizes from the game's own functions; the ranked table of where the screen falls short.
