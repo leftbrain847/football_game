@@ -4,8 +4,8 @@
  * is an input the game screen can send. Pure: a script reads only the state it is handed and the snap's seed.
  */
 import {
-  applyHumanInputs, carrierOf, defenderAction, duBallCue, duBallMoves, duRushCue, duSwitchTo, jobId, passerOf, step, canGetOff, createPlay,
-  type JobKind, type LineCallInput, type PlayerInput, type PlayState, type ResolvedConfig, type SimEvent, type Stone,
+  applyHumanInputs, carrierOf, defenderAction, duBallCue, duBallMoves, duRushCue, duSwitchTo, jobId, passerOf, step, canGetOff, createPlay, slotsOf,
+  type JobKind, type LineCallInput, type PlayerInput, type PlayState, type ReceiverSlot, type ResolvedConfig, type SimEvent, type Stone,
 } from '../../../engine/src';
 import type { NextPlay } from '../../../src/game';
 
@@ -27,10 +27,13 @@ export interface Defending {
    * Your stick. `ai`: never touched. `ball`: at whoever has it from the snap. `cut`: at where he will be. `late`: hands off
    * until `lateMs`, then the ball. `spy`: level with the passer, 5 yards deep, until he runs or throws. `rob`: between the
    * passer and the first man in his way (12 yards deep, over the ball). `inOut`, `outIn`: a rusher who shows one way
-   * until he is `turnYds` from the line, then breaks the other.
+   * until he is `turnYds` from the line, then breaks the other. `shadow`: on one receiver.
    */
-  feet: 'ai' | 'ball' | 'cut' | 'late' | 'spy' | 'rob' | 'inOut' | 'outIn';
+  feet: 'ai' | 'ball' | 'cut' | 'late' | 'spy' | 'rob' | 'inOut' | 'outIn' | 'shadow';
   turnYds?: number;
+  /** `shadow`: he stays on this receiver, `offYds` toward the passer from him (less than 0: over the top). */
+  slot?: ReceiverSlot;
+  offYds?: number;
   lateMs?: number;
   getOff?: boolean;
   /** Blocked: one move whenever it is ready, on the beat (`timed`), or a rip set up and countered by the spin. */
@@ -72,7 +75,7 @@ export function atLine(p: Defending, me: string | null, s: PlayState): PlayerInp
 }
 
 export function defending(p: Defending, seed: number): (s: PlayState, c: ResolvedConfig) => PlayerInput[] {
-  let turned = false, looseAt: number | null = null, swapped = false, ran = false, presses = 0, roundAt = 0, windupAt: number | null = null, last: { x: number; y: number } | null = null;
+  let slots: Record<string, ReceiverSlot> | null = null, turned = false, looseAt: number | null = null, swapped = false, ran = false, presses = 0, roundAt = 0, windupAt: number | null = null, last: { x: number; y: number } | null = null;
   const react = p.react ?? REACT, wobble = wobbleOf(p.wobble ?? WOBBLE);
   return (s, c) => {
     const me = s.human && s.disks.find((d) => d.id === s.human!.id);
@@ -104,6 +107,11 @@ export function defending(p: Defending, seed: number): (s: PlayState, c: Resolve
           const side = me.home.x < s.spotX ? -1 : 1, out = (p.feet === 'outIn') !== turned;
           if (out && me.pos.y > has.pos.y + 1) at = { x: me.pos.x + side * 1.2, y: me.pos.y - 1 };
           else if (!turned) at = { x: me.pos.x - side * 1.2, y: me.pos.y - 1 };
+        }
+        if (!run && p.feet === 'shadow') {
+          slots ??= slotsOf(s);
+          const r = s.disks.find((d) => slots![d.id] === p.slot), u = r && unit(has.pos.x - r.pos.x, has.pos.y - r.pos.y);
+          at = r && u ? { x: r.pos.x + r.vel.x * 0.25 + u.x * (p.offYds ?? 1.5), y: r.pos.y + r.vel.y * 0.25 + u.y * (p.offYds ?? 1.5) } : null;
         }
         if (!run && p.feet === 'rob') at = { x: s.spotX, y: s.losY + 12 };
       }
