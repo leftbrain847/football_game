@@ -377,7 +377,7 @@ export function openSeason(o: SeasonScreenOptions): void {
       season = next;
       for (const n of top) n?.parentNode?.removeChild(n);
       top = F.top();
-      season.stats.before(...top.filter((n) => n !== null));
+      for (const n of top) if (n) season.stats.parentNode?.insertBefore(n, season.stats);
     });
     F.drawn?.();
   }
