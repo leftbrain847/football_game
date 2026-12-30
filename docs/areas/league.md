@@ -8,6 +8,7 @@ Read this before working in this area; update it in every PR that changes the ar
 - `src/client/league/`
 - `sims/`
 
+- Who decides (`src/league/decide/`, 2026-12-30, [decision](../decisions/who_decides.md)): the person's settings (`extra.decides`) and his word in each summer step. `freeAgency`, `aiTrades`, `capCuts` and `runDraft` take a `Hand`; without one they are as they were. A new way for a staff to move one of the person's men must go through `mayStaff`. `summerNext` (`myseason/waits.ts`) is the next question.
 - `nextInSeason` (`src/league/myseason/view.ts`) says what a part-played season has next: the week, the playoffs, or that it is over (screens said "week 19 next" once it was; 2026-12-30).
 - A job that throws in a sim worker rejects its own caller too (`pool.ts`, 2026-12-30): a lone one (an offseason, a digest) used to wait forever.
 - Your own game opened before any sim (`learn_first.ts`) learns the rules in workers it opens for that (`learnRulesOnce`, 2026-12-29). The one-page build has workers too (`sim_worker_url.inline.ts`, a blob; 2026-12-30).
