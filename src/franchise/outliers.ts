@@ -6,8 +6,8 @@
  */
 import type { RatingKey, Ratings } from '../../engine/src';
 import { seeded } from '../teams';
-import type { Position } from './positions';
-import { overallOf } from './ratings';
+import { POSITION_SPECS, type Position } from './positions';
+import { baselineOf, overallOf } from './ratings';
 import { deriveSeed } from './seeds';
 import type { Player } from './types';
 
@@ -72,6 +72,16 @@ export const DEFAULT_OUTLIER_CONFIG: OutlierConfig = {
   },
 };
 
+/**
+ * Rare bodies in the league's own draft classes (`addScoutingClass`, src/league/offseason.ts): a class rolls the same
+ * archetypes at the same chance a new league's players do. Off: only a new league has them, and they age out.
+ */
+export interface FreakClassConfig {
+  enabled: boolean;
+  outliers: OutlierConfig;
+}
+export const DEFAULT_FREAK_CLASS_CONFIG: FreakClassConfig = { enabled: false, outliers: DEFAULT_OUTLIER_CONFIG };
+
 const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
 const draw = (rand: () => number, r: Range): number => Math.round(r.min + rand() * (r.max - r.min));
 
@@ -105,4 +115,21 @@ export function applyOutlier<P extends Pick<Player, 'id' | 'position' | 'heightI
 export function maybeOutlier<P extends Pick<Player, 'id' | 'position' | 'heightIn' | 'weightLb' | 'ratings' | 'potential'>>(seed: number, p: P, cfg: OutlierConfig = DEFAULT_OUTLIER_CONFIG): P {
   const id = rollOutlier(seed, p, cfg);
   return id ? applyOutlier(seed, p, id, cfg) : p;
+}
+
+/**
+ * The archetype this man's body and ratings are today, or null for an ordinary one: every number the archetype sets, on
+ * the far side of it (a range above his position's usual is a floor, one below it a ceiling). Read off the man himself,
+ * not off his seed, so it is as true of a man who grew into it, and stops being true when age takes the speed away.
+ */
+export function rareBodyOf(p: Pick<Player, 'position' | 'trainedAt' | 'heightIn' | 'weightLb' | 'ratings'>, cfg: OutlierConfig = DEFAULT_OUTLIER_CONFIG): string | null {
+  const pos = p.trainedAt ?? p.position, spec = POSITION_SPECS[pos];
+  const past = (v: number, r: Range, usual: number): boolean => (r.min + r.max > 2 * usual ? v >= r.min : v <= r.max);
+  for (const [id, a] of Object.entries(cfg.archetypes)) {
+    if (!a.positions.includes(pos)) continue;
+    if (a.heightIn && !past(p.heightIn, a.heightIn, spec.heightIn.mean)) continue;
+    if (a.weightLb && !past(p.weightLb, a.weightLb, spec.weightLb.mean)) continue;
+    if ((Object.entries(a.ratings) as [RatingKey, Range][]).every(([k, r]) => past(p.ratings[k], r, baselineOf(pos, k)))) return id;
+  }
+  return null;
 }
