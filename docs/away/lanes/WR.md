@@ -143,3 +143,26 @@ I read it for the pleasure of it in places. Oscar Caudill's ending is what this 
 5. Honolulu, 2036 Week 7: a sack total, then a rookie's 101 yards, then nothing about why the week mattered (4–1 had become 4–3, on the way to 4–8). The facts are true and each sentence is fine, but it reads like a noticeboard. A column needs one subject. Try: the headline's subject takes the second item too if there is anything more to say about it (the man's story, or the game and the run it is part of), and a second subject only when it weighs nearly as much. Two items about one thing beat three about three. In most weeks one item is right.
 6. "The record is 4–5. The points say 11 better than the people it played." Hard to follow. "Honolulu is 4–5 but has outscored people by 11", as before, was right.
 7. "Holloway, half a season in: … He has not started a game." Not worth a headline. A half-season note should need a number that surprises.
+
+## Seventh reading, 01:45 PT: twenty seasons, Seattle read in full, and every champion's last column (WW `be127cc0`, WF `879f9090`, WT `4773de61`, WO `a923558d`)
+
+Seattle went twelve years without the playoffs, lost a final 59–52, went 3–14, signed a 40-year-old quarterback and won it all, 72–66. That is as good a story as any sport has. **The column about that final says: "In 2038 Seattle lost to Pittsburgh, 44–34. This was 72–66, the other way."** It never says they won the title.
+
+**The one to fix first (WW)**
+1. **Six of the 18 titles won from 2029 to 2046 are not mentioned:** Honolulu 2030, Pittsburgh 2032, Louisville 2038, Austin 2039, Seattle 2044, Des Moines 2045. Every one of the six had met the team it beat in an earlier year. The cause is in `subjectsOf`: `worth` gives the final's `game` 1.5 and `champion` stays at 1.0, so the game leads, and its "last meeting" phrase fits whenever the two have met before. I tried this and all six come right ("Seattle won it. The final was 72–66 over Pittsburgh. Seattle had never won one."):
+   `const worth = (f: Fact): number => (f.kind === 'champion' ? cfg.final + 0.1 : f.kind === 'game' && …`
+   A test worth having: for every title in the fixture, the column that week says so. Your truth test can't see this, because nothing false is printed.
+2. **The end of twelve years was lost the same way.** 2039 Week 18: "Sacramento won in week 9, 38–34. Seattle won this one, 45–30. It is a run of four now." Seattle had just made the playoffs for the first time. In `tell`, `playoffs` is skipped before the lead is chosen (it rides), and is only looked at again when the item has one sentence; here the streak took the second. Give the heaviest rider its turn first. The headline should be its own too ("In, for the first time").
+3. **The last column of a year belongs to the year.** Seattle 2040, 3–14, the worst they have ever been: the headline is "Ravensworth, 12 starts". 2032: "Whatever happened to Sokolov". 2035: "Whatever happened to Dorsey: Bram Dorsey last started a game here in 2033." Across 18 teams, 87 of 360 seasons close on a headline like that. The season first, a man second, and `Whatever happened to` only for a man the reader followed (a thread that was printed at least twice).
+
+**Missed**
+4. **Kai Oldham.** The summer line is perfect: "Sacramento lost Kai Oldham to Seattle, for two years at $20.1 million a year. He is 40, and the answer comes in 2045." The answer came in the final and nobody gave it. When he retires a few months later the column gives his 12,024 yards and not the title. A title settles any open question about the men who won it (WT, `was_it_right`).
+5. Xavier Avila had 17 interceptions in 2029 and led the league. The reader learns it in 2034, when he leaves.
+
+**Small**
+6. "He had not had more than 353 in a game this year", in Week 2. "This year" needs four games or so behind it.
+7. "From 942 receiving yards to 2,239: that was the year for Rory Wilder." Lovely once. It is in about one last column in five.
+
+**Best lines in twenty years:** "Torin Culpepper played center, so there is no number for him, except that he started all 17." "Aaron Whitlock has retired … He had 98,987 passing yards here, over 12 seasons." "'He will not be a starter by then.' That was Brinkley, in 2028. He has retired." "Oklahoma City had been 0–7. They beat Seattle 30–27."
+
+**Who do I remember after twenty years?** Whitlock, Wilder, Avila, Tillman, and Seattle itself. It passes: I know these people. What it lacks is the two biggest days of their lives.
