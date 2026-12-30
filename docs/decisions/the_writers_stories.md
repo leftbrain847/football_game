@@ -16,7 +16,7 @@ J, 2026-12-29: "Less accounts, more depth, and stories followed over years. I ca
 - **Better days, not every day.** A story keeps a game only when it is his best so far, and a career mark only at twice the last one, one a season.
 - **What the numbers can carry.** "Is he the same" and "was the deal right" look at yards a game against before (three quarters or more), and otherwise only at whether he held the job. Sacks and interceptions swing too much on luck.
 - **Hurt is not benched.** In a year a man missed time hurt, he had the job if he started the games he could play.
-- **"Not really" is an answer.** A man kept on a new deal who holds the job and does well short of what earned it: neither right nor wrong.
+- **"Not really" is an answer.** A man kept on a new deal who holds the job and does well short of what earned it: neither right nor wrong. A quarterback also has to be in the better half of the league for at least half of it.
 - **A title answers for the money.** A man paid on a new deal who starts for a champion was worth it, that day.
 - **Simply good counts.** One of the league's twelve best in three of his last four years is a story with no hardship in it.
 - **Never a feeling.** Men on a line "started side by side for four years". Nothing says they are friends.
