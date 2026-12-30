@@ -96,7 +96,7 @@ const ASKS: Readonly<Record<Question, string | null>> = {
 /** `overtaken` has no words: something bigger came first, and the next question says what. */
 const ANSWER_WORDS: Readonly<Record<Answer, string | null>> = {
   kept_it: 'He kept it.', lost_it: 'He lost the job.', it_came: 'He became one.', right: 'It was.', wrong: 'It wasn’t.', came_back: 'He came back.', same: 'He was.', not_quite: 'Not quite.',
-  never: 'He was gone before anyone knew.', overtaken: null,
+  never: 'The answer never came.', overtaken: null,
 };
 const ENDED: Readonly<Record<string, string>> = { retired: 'He retired', let_go: 'The team let him go', walked: 'His contract ran out and he left', traded: 'He was traded', left: 'He left the team' };
 
