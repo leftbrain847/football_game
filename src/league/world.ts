@@ -43,6 +43,9 @@ import { liveFilmsOf, staffsWithLiveFilm } from './livefilm';
 import { DEFAULT_ADJUSTED_CONFIG, type AdjustedConfig } from './adjusted/config';
 import { measureRun, rulesKey } from './adjusted/measure';
 import { seasonOfSums, withSeason, type AdjustedState } from './adjusted/model';
+import { deskWeek, deskYear } from './writer/desk';
+import { WRITER_PARTS } from './writer/parts';
+import { writerOn } from './writer/store';
 
 /** How varied the books are: distinct plays in use, the mean book, and how alike two books are on average (0–1). */
 export function bookStats(a: AdaptState): { distinct: number; meanBook: number; overlap: number; invented: number; base: number } {
@@ -232,9 +235,16 @@ export const usageModelOf = (w: LeagueWorld, ucfg: UsageConfig = DEFAULT_USAGE_C
 
 /**
  * What runs after each regular-season week (`playSeason`'s and the runner's step): an adaptive league's staffs change
- * their depth charts from the film (src/league/usage/inseason.ts). None for a standard league or with usage off.
+ * their depth charts from the film (src/league/usage/inseason.ts), none for a standard league or with usage off; and
+ * the writer who covers the person's team writes his week up (./writer/desk.ts), with his switch on.
  */
-export function weekStep(w: LeagueWorld, cfg: Pick<LeagueSimConfig, 'inSeason' | 'oneWorth'> = DEFAULT_LEAGUE_SIM_CONFIG, base0: UsageConfig = DEFAULT_USAGE_CONFIG): WeekStep | undefined {
+export function weekStep(w: LeagueWorld, cfg: Pick<LeagueSimConfig, 'inSeason' | 'oneWorth' | 'writer'> = DEFAULT_LEAGUE_SIM_CONFIG, base0: UsageConfig = DEFAULT_USAGE_CONFIG): WeekStep | undefined {
+  const charts = depthStep(w, cfg, base0);
+  // The writer's week goes last: he reads the charts the staffs have just changed, and nothing reads him.
+  return writerOn(cfg) ? (s, before) => deskWeek(w, before, charts ? charts(s, before) : s, WRITER_PARTS) : charts;
+}
+
+function depthStep(w: LeagueWorld, cfg: Pick<LeagueSimConfig, 'inSeason' | 'oneWorth'>, base0: UsageConfig): WeekStep | undefined {
   const base = usageConfigOf(cfg, base0);
   const ucfg: UsageConfig = cfg.inSeason ? { ...base, inSeason: { ...base.inSeason, ...cfg.inSeason } } : base;
   if (!w.adapt || !ucfg.enabled || !ucfg.inSeason.enabled) return undefined;
@@ -380,8 +390,8 @@ export function afterSeason(w: LeagueWorld, season: LeagueSeason, ruled: LeagueS
   // A league that has been measured is measured again every offseason, as it now stands (rosters, staffs, rules).
   const mcfg = cfg.adjusted ?? (w.adjusted ? DEFAULT_ADJUSTED_CONFIG : undefined);
   // One expected-points source: the coming season's start is worked out now and kept, so the saved world carries it.
-  const booted = withEpStart(next, ruled.game);
-  return mcfg ? measured(booted, cfg, mcfg) : booted;
+  const booted = withEpStart(next, ruled.game), done = mcfg ? measured(booted, cfg, mcfg) : booted;
+  return writerOn(cfg) ? deskYear(w, season, done, WRITER_PARTS) : done;
 }
 
 /** The league's sim settings with its rulebook merged in: what its next games are played with. */
