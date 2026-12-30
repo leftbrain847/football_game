@@ -1,7 +1,7 @@
 /**
  * What a league becomes when a man has a say as his deal ends (src/league/mind/stay.ts), against the same league with it
  * off: money, turnover, parity. Same seeds, whole 32-team leagues. `npm run tune -- test/realism/stay_league.tune.ts`;
- * SEEDS (count), YEARS, FROM (first seed). Playing every game takes minutes a season, and only the records reach the
+ * SEEDS (count), YEARS, FROM (first seed), LEAVE (`leaveAt`). Playing every game takes minutes a season, and only the records reach the
  * summer, so by default the results are drawn: a team's chance is a logistic of the gap in its best 24 men's overall,
  * `SLOPE` a point. PLAYED=1 plays the games (QUARTER seconds a quarter) and prints the slope they show, to check it by.
  * The table is in docs/decisions/he_has_a_say.md.
@@ -15,7 +15,7 @@ import { DEFAULT_STAY_CONFIG, STAY_REASONS, stayBookOf, unpackAnswer } from '../
 import { transactionsOf } from '../../src/league/transactions';
 
 const num = (k: string, d: number): number => Number(process.env[k] ?? d);
-const SEEDS = num('SEEDS', 2), YEARS = num('YEARS', 8), FROM = num('FROM', 500), QUARTER = num('QUARTER', 900), PLAYED = num('PLAYED', 0) === 1, SLOPE = num('SLOPE', 0.35);
+const SEEDS = num('SEEDS', 2), YEARS = num('YEARS', 8), FROM = num('FROM', 500), QUARTER = num('QUARTER', 900), PLAYED = num('PLAYED', 0) === 1, SLOPE = num('SLOPE', 0.35), LEAVE = num('LEAVE', DEFAULT_STAY_CONFIG.leaveAt);
 const mean = (xs: number[]): number => xs.reduce((a, b) => a + b, 0) / Math.max(1, xs.length);
 const sd = (xs: number[]): number => { const m = mean(xs); return Math.sqrt(mean(xs.map((x) => (x - m) ** 2))); };
 const corr = (a: number[], b: number[]): number => { const ma = mean(a), mb = mean(b); return mean(a.map((x, i) => (x - ma) * (b[i]! - mb))) / (sd(a) * sd(b) || 1); };
@@ -36,7 +36,7 @@ function drawnYear(w: LeagueWorld, cfg: LeagueSimConfig, seed: number): LeagueWo
 }
 
 function run(seed: number, on: boolean): Record<string, number[]> {
-  const cfg: LeagueSimConfig = { ...DEFAULT_LEAGUE_SIM_CONFIG, game: { ...DEFAULT_LEAGUE_SIM_CONFIG.game, engine: { ...DEFAULT_LEAGUE_SIM_CONFIG.game.engine, clock: { quarterSeconds: QUARTER } } }, stay: { ...DEFAULT_STAY_CONFIG, enabled: on } };
+  const cfg: LeagueSimConfig = { ...DEFAULT_LEAGUE_SIM_CONFIG, game: { ...DEFAULT_LEAGUE_SIM_CONFIG.game, engine: { ...DEFAULT_LEAGUE_SIM_CONFIG.game.engine, clock: { quarterSeconds: QUARTER } } }, stay: { ...DEFAULT_STAY_CONFIG, enabled: on, leaveAt: LEAVE } };
   let w: LeagueWorld = newWorld(generateFranchise(seed)), last: Record<string, number> | null = null;
   const m: Record<string, number[]> = {}, add = (k: string, v: number): void => { (m[k] ??= []).push(v); };
   const champs = new Set<string>();
