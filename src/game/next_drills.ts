@@ -218,7 +218,7 @@ export const NEXT_DRILLS: readonly NextDrill[] = [
       // On this snap the drill is fair on every difficulty: done right it works, done wrong it doesn't.
       setup: { seed: 1 },
       layer: {
-        // Two men going deep and one deep defender, nearer the one on the left: stand still and that throw is his.
+        // Two men going deep and one deep defender, nearer the one on the left. Stand still and from Legend up that throw is his; below, a soft one can still get there, and the drill asks for it again.
         formation: { offenseCount: 3, receiverRoles: ['WR', 'WR'], defenseCount: 1, defenseSpots: [{ x: -4, y: 13 }] },
         defense: { coverage: 'zone' },
         plays: { entries: [...DEFAULT_GAME_CONFIG.plays.entries, { id: 'drillLook', label: 'Two deep', type: 'pass', depth: 'deep', routes: { X: 'go', Z: 'go' }, qbSlideId: null, fake: null, reads: ['X', 'Z'] }] },

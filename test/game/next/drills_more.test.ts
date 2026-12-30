@@ -54,8 +54,8 @@ describe('look off', () => {
     for (const style of ['touch', 'bullet'] as const) for (const from of [300, 700]) for (const forMs of [700, 1000]) for (const after of [0, 200, 500])
       expect([level, style, from, forMs, after, play('lookOff', hand(0.65, from, forMs, after, style), level).verdict]).toEqual([level, style, from, forMs, after, 'pass']);
   }));
-  it('stand still, or drift to the throw, and it is no pass; standing still he takes it away', () => each((level) => {
-    const still = play('lookOff', hand(0, 300, 0, 2300, 'touch'), level);
+  it('stand still, or drift to the throw, and it is no pass; standing still, a bullet is his on every level', () => each((level) => {
+    const still = play('lookOff', hand(0, 300, 0, 1500, 'bullet'), level);
     expect(still.verdict).toBe('miss');
     expect([level, still.tape.some((e) => e.type === 'interception')]).toEqual([level, true]);
     expect(play('lookOff', hand(-0.65, 300, 900, 200, 'touch'), level).verdict).toBe('miss');
