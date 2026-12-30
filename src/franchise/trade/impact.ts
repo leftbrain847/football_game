@@ -4,7 +4,7 @@
  * so the screen can only say what happens. A trade puts a man on the roster, not in the lineup (./execute.ts fills
  * only empty spots): `startHim` is the depth chart move that does.
  */
-import { CHART_SLOTS, isLocked, isRoleSlot, PACKAGE_IDS, PACKAGES, placePlayer, slotFit, starterOf, teamChart, unitRatings, type ChartSlot, type PackageId, type UnitRatings } from '../chart';
+import { candidatesFor, CHART_SLOTS, isLocked, isRoleSlot, PACKAGE_IDS, PACKAGES, placePlayer, setSlot, slotFit, starterOf, teamChart, unitRatings, type ChartSlot, type PackageId, type UnitRatings } from '../chart';
 import { capHit, capSpace, DEFAULT_CONTRACT_CONFIG, type ContractConfig } from '../contracts';
 import { pinsOf } from '../pins';
 import type { FranchiseState, PlayerId, TeamId } from '../types';
@@ -46,6 +46,44 @@ export function startHim(state: FranchiseState, team: TeamId, id: PlayerId, slot
   }
   return s;
 }
+
+/** A group where one man starts at two spots: losing a starter moves up the next name, who may already start elsewhere. */
+function twice(state: FranchiseState, team: TeamId, pkg: PackageId): [ChartSlot, ChartSlot] | null {
+  const at = new Map<PlayerId, ChartSlot>();
+  for (const slot of PACKAGES[pkg].slots) {
+    const id = starter(state, team, pkg, slot);
+    if (!id) continue;
+    const had = at.get(id);
+    if (had) return [had, slot];
+    at.set(id, slot);
+  }
+  return null;
+}
+
+/**
+ * The lineup with nobody starting at two spots in a group: he keeps whichever spot leaves the group better, and the
+ * best man who isn't starting takes the other. A chart with no such man is handed back as it is.
+ */
+export function fillHoles(state: FranchiseState, team: TeamId): FranchiseState {
+  let s = state;
+  for (const pkg of PACKAGE_IDS) {
+    if (PACKAGES[pkg].side === 'special') continue; // a returner or a holder starts elsewhere too
+    for (let guard = 0; guard < PACKAGES[pkg].slots.length; guard++) {
+      const both = twice(s, team, pkg);
+      if (!both) break;
+      const tries = both.flatMap((open) => {
+        const next = candidatesFor(s, team, pkg, open).find((c) => !c.startsAt && !c.injured);
+        return next ? [setSlot(s, team, pkg, open, [next.id, ...(teamChart(s, team).packages[pkg][open] ?? []).filter((id) => id !== next.id)])] : [];
+      });
+      if (!tries.length) break;
+      s = tries.reduce((a, b) => (groupFit(b, team, pkg) > groupFit(a, team, pkg) ? b : a));
+    }
+  }
+  return s;
+}
+
+/** A group's starters' fit, added up. */
+const groupFit = (state: FranchiseState, team: TeamId, pkg: PackageId): number => PACKAGES[pkg].slots.reduce((a, slot) => a + (fitOf(state, starter(state, team, pkg, slot), slot) ?? 0), 0);
 
 export interface TradeImpact {
   /** First-choice spots that change hands (kicking, holding and returning roles left out). */

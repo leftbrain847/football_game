@@ -4,7 +4,7 @@
  * the AI never proposes trades itself.
  */
 import {
-  assetKey, bestSpotFor, CHART_SLOTS, cutsFor, DEFAULT_CHART_CONFIG, DEFAULT_ROSTER_CONFIG, DEFAULT_TRADE_CONFIG, evaluateTrade, executeTrade, fullName, gapsLine, moveOutlook, outlookLine, overall, pickAsset,
+  assetKey, bestSpotFor, CHART_SLOTS, cutsFor, DEFAULT_CHART_CONFIG, DEFAULT_ROSTER_CONFIG, DEFAULT_TRADE_CONFIG, evaluateTrade, executeTrade, fillHoles, fullName, gapsLine, moveOutlook, outlookLine, overall, pickAsset,
   picksOwnedBy, playerAsset, playerValueTo, POSITIONS, repsOf, startHim, teamImpact, tradeContext, UNIT_IDS, type MoveOutlook, type Asset, type FranchiseState, type SpotChange, type TradeImpact, type TradeSides,
 } from '../../franchise';
 import { lastYearOf } from '../../franchise/contracts';
@@ -33,7 +33,7 @@ const DECISION: Record<string, string> = { accept: 'They accept', counter: 'They
 export const TRADE_WORDS = {
   yours: 'For your team',
   start: (spot: string) => `Start him at ${spot}`,
-  bench: 'He joins as a backup and your depth chart stays as it is.',
+  bench: 'He joins as a backup.',
   noSpot: 'Every spot he plays is pinned or locked, so he joins as a backup.',
   same: 'None of your unit ratings move.',
   over: 'Nothing happens until the season ends. Then your staff releases players until next season fits, backups first.',
@@ -101,8 +101,8 @@ export function openTradeSheet(o: TradeSheetOptions): void {
   };
   /** The franchise if the offer goes through as it stands, his spot on your depth chart, and what your team becomes. */
   const outcome = () => {
-    const traded = executeTrade(state, sides(), cfg, { [me]: release }), spot = bestSpotFor(traded, me, p.id);
-    const start = !!spot && (wantsStart ?? spot.gain > 0), next = start ? startHim(traded, me, p.id, spot.slot) : traded;
+    const traded = fillHoles(executeTrade(state, sides(), cfg, { [me]: release }), me), spot = bestSpotFor(traded, me, p.id);
+    const start = !!spot && (wantsStart ?? spot.gain > 0), next = start ? fillHoles(startHim(traded, me, p.id, spot.slot), me) : traded;
     return { next, spot, start, impact: teamImpact(state, next, me) };
   };
   const drawYours = (): void => {

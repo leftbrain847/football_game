@@ -1,7 +1,7 @@
 /** What a trade does to your team (src/franchise/trade/impact.ts) and the trade sheet's words for it: all of it read back from the trade itself. */
 import { describe, expect, it } from 'vitest';
 import {
-  bestSpotFor, executeTrade, generateFranchise, overall, pinPlayer, playerAsset, slotFit, startHim, teamChart, teamImpact, toggleLock, unitRatings, type FranchiseState, type PlayerId,
+  bestSpotFor, executeTrade, fillHoles, generateFranchise, overall, PACKAGE_IDS, PACKAGES, pinPlayer, playerAsset, slotFit, startHim, teamChart, teamImpact, toggleLock, unitRatings, type FranchiseState, type PlayerId,
 } from '../../../src/franchise';
 import { capHit, payroll } from '../../../src/franchise/contracts';
 import { capWords, ratingWords, spotWords } from '../../../src/client/franchise/trade';
@@ -43,6 +43,30 @@ describe('your side of a trade', () => {
     const locked = toggleLock(t, mine, 'off_short', 'RB');
     expect(teamChart(startHim(locked, mine, star, 'RB'), mine).packages.off_short.RB![0]).toBe(old);
   });
+});
+
+describe('a starter traded away whose backup already starts elsewhere', () => {
+  /** Every man starting at two spots of one offense or defense group. */
+  const doubles = (s: FranchiseState, team: string): string[] => PACKAGE_IDS.filter((p) => PACKAGES[p].side !== 'special').flatMap((p) => {
+    const ids = PACKAGES[p].slots.map((x) => teamChart(s, team).packages[p][x]?.[0]).filter((x): x is string => !!x);
+    return ids.filter((id, i) => ids.indexOf(id) !== i).map((id) => `${p}:${id}`);
+  });
+
+  it('leaves nobody starting twice, on any team, for any lineman or defensive back sent away', () => {
+    let seen = 0;
+    for (const t of S.league.teams.slice(0, 8).map((x) => x.id)) for (const slot of ['LT', 'LG', 'C', 'RT', 'CB1', 'FS'] as const) {
+      const pkg = slot === 'CB1' || slot === 'FS' ? 'def_base' : 'off_base', gone = teamChart(S, t).packages[pkg][slot]![0]!, other = t === them ? mine : them;
+      const traded = executeTrade(S, { teamId: other, otherTeamId: t, gives: [playerAsset(best(S, other, 'RB'))], gets: [playerAsset(gone)] });
+      if (doubles(traded, t).length) seen++;
+      const fixed = fillHoles(traded, t);
+      expect(doubles(fixed, t)).toEqual([]);
+      // Every spot that changed hands is named, the one a man moved out of too.
+      for (const x of teamImpact(S, fixed, t).spots) expect(x.to).not.toBeNull();
+    }
+    expect(seen).toBeGreaterThan(0); // the fault it is for really happens
+  });
+
+  it('hands back a lineup with nobody doubled as it is', () => { expect(fillHoles(S, mine)).toBe(S); });
 });
 
 describe('the words', () => {
