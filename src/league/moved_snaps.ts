@@ -29,7 +29,8 @@ export interface MovedSnaps { id: PlayerId; position: Position; snaps: number }
 
 /**
  * Is he learning this position by your doing: listed away from where he learned the game, pinned there, on a chart you
- * saved there, or with snaps there already (your chart is built anew every offseason; what he began goes on).
+ * saved there, or with snaps there already (your chart is built anew every offseason; what he began goes on). Only games you play
+ * and this rule write snaps, so in a league nobody touched it is never true; a game you play starts both teams' men.
  */
 export function learningThere(state: FranchiseState, id: PlayerId, pos: Position): boolean {
   if (state.players[id]?.trainedAt !== undefined || (repsOf(state, id)[pos] ?? 0) > 0) return true;

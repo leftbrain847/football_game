@@ -18,8 +18,9 @@ import { buildTable, sourceFromFranchise, type Table } from '../../franchise/exp
 import { openCard } from '../explore/card';
 import { exploreHooks, registerExploreHooks } from '../explore/hooks';
 import type { Position, Side } from '../../franchise';
-import { coachLines, groupLine, UNUSED_SLOTS } from './words';
 import { moveProgress, progressWords } from '../../league/moved_snaps';
+import { coachLines, groupLine } from './words';
+import { hurtNow, outWords, wellAgain } from '../../league/myseason/hurt';
 import { teamName } from '../../teams';
 import { mount } from '../teams/svg';
 import { el, render } from '../ui';
@@ -117,6 +118,8 @@ export function openDepthChart(o: DepthScreenOptions): void {
   /** Each spot's rows as shown (depth order or the reading sort), and the candidates as listed: what a card swipes through. */
   const shownIn: Partial<Record<ChartSlot, PlayerId[]>> = {};
   let candidatesShown: PlayerId[] = [];
+  /** Who is hurt this week (the season's, not kept on the players): shown, never stored in the chart. */
+  const out = hurtNow(o.state);
   /** The card's table (the team's players as the user knows them), rebuilt when the franchise changes. */
   let cardTable: { of: FranchiseState; t: Table } | null = null;
 
@@ -217,7 +220,7 @@ export function openDepthChart(o: DepthScreenOptions): void {
   /** The issues line, the first-visit tip, then each spot's list. */
   function lineup(): HTMLElement {
     const chart = teamChart(state, teamId), pc = chart.packages[pkg];
-    const issues = chartIssues(state, teamId).filter((i) => i.path.includes(`.${pkg}`));
+    const issues = chartIssues(wellAgain(state), teamId).filter((i) => i.path.includes(`.${pkg}`));
     const errs = issues.filter((i) => i.level === 'error').length, warns = issues.length - errs;
     const words = [errs ? `${errs} ${errs === 1 ? 'problem' : 'problems'} to fix` : '', warns ? `${warns} to check` : ''].filter(Boolean).join(' · ');
     const head = el('button', { className: `dc-issues${errs ? ' bad' : warns ? ' warn' : ''}`, text: issues.length ? `${errs ? '⚠ ' : ''}${words} ${showIssues ? '▴' : '▾'}` : '✓ Every position filled', onClick: () => { showIssues = !showIssues; draw(); } });
@@ -252,7 +255,7 @@ export function openDepthChart(o: DepthScreenOptions): void {
     rows.setAttribute('aria-label', `${spec.label} depth`);
     const grp = el('section', { className: `dc-grp${selected === slot ? ' on' : ''}` }, [
       el('header', { className: 'dc-gh' }, [el('b', { text: spec.short }), el('span', { text: spec.label }), lock, add]),
-      UNUSED_SLOTS.includes(slot) ? el('p', { className: 'dc-key', text: 'No game uses this spot yet.' }) : el('p', { className: 'dc-key', text: `Fit at ${spec.short} · ${keys.map((k) => `${shortOf(k)}: ${fitLabel(k).toLowerCase()}`).join(' · ')}` }),
+      el('p', { className: 'dc-key', text: `Fit at ${spec.short} · ${keys.map((k) => `${shortOf(k)}: ${fitLabel(k).toLowerCase()}`).join(' · ')}` }),
       rows,
     ]);
     grp.dataset['grp'] = slot;
@@ -260,18 +263,17 @@ export function openDepthChart(o: DepthScreenOptions): void {
   }
 
   function depthRow(slot: ChartSlot, id: PlayerId, i: number, keys: readonly FitKey[]): HTMLElement {
-    const p = state.players[id]!, fv = slotFit(state, id, slot), pinned = pinOf(state, teamId, id)?.slot === slot, hurt = !!p.injury && p.injury.weeksOut > 0;
+    const p = state.players[id]!, fv = slotFit(state, id, slot), pinned = pinOf(state, teamId, id)?.slot === slot, hurt = out.get(id);
     const part = (k: FitKey): string => { const v = fv.components.find((c) => c.key === k)?.value; return v === undefined ? '–' : String(Math.round(v)); };
     const place = depthPlace(i);
     const open = el('button', { className: 'dc-open', onClick: () => openMenu(slot, id) }, [
       el('span', { className: 'dc-l1' }, kids([
         el('span', { className: 'dc-ln', text: `${p.firstName.slice(0, 1)}. ${p.lastName}` }),
         !fv.natural && !isRoleSlot(slot) ? el('span', { className: 'dc-pos', text: p.position }) : null,
-        hurt ? el('span', { className: 'dc-hurt', text: `out ${p.injury!.weeksOut}w` }) : null,
       ])),
-      el('span', { className: 'dc-l2', text: keys.map((k) => `${shortOf(k)} ${part(k)}`).join(' · ') }),
+      hurt ? el('span', { className: 'dc-l2 dc-hurt', text: outWords(hurt) }) : el('span', { className: 'dc-l2', text: keys.map((k) => `${shortOf(k)} ${part(k)}`).join(' · ') }),
     ]);
-    open.setAttribute('aria-label', `${p.firstName} ${p.lastName}, ${place} at ${CHART_SLOTS[slot].label}, fit ${fv.overall}. Options`);
+    open.setAttribute('aria-label', `${p.firstName} ${p.lastName}, ${place} at ${CHART_SLOTS[slot].label}, fit ${fv.overall}${hurt ? `, ${outWords(hurt)}` : ''}. Options`);
     const fit = el('span', { className: 'dc-fitv' }, [el('b', { text: String(fv.overall) }), el('span', { text: 'fit' })]);
     fit.setAttribute('aria-hidden', 'true');
     const grab = el('button', { className: 'dc-grab', text: '≡', onClick: () => openMenu(slot, id) });
@@ -565,7 +567,8 @@ export function openDepthChart(o: DepthScreenOptions): void {
     const cands = rows.slice(0, shown).map((r) => {
       const pv = r.depth === 0 ? null : previewMove(state, teamId, pkg, slot, r.id);
       const tag = r.natural ? null : el('span', { className: 'dc-pos', text: `${r.position} · ${Math.round(r.familiarity * 100)}%` });
-      const where = r.depth === 0 ? 'starting here' : r.startsAt ? `starts at ${CHART_SLOTS[r.startsAt].short}` : r.depth > 0 ? `${depthPlace(r.depth)} here` : '';
+      const gone = out.get(r.id), spot = r.depth === 0 ? 'starting here' : r.startsAt ? `starts at ${CHART_SLOTS[r.startsAt].short}` : r.depth > 0 ? `${depthPlace(r.depth)} here` : '';
+      const where = [spot, gone ? outWords(gone) : ''].filter(Boolean).join(' · ');
       const main = el('button', { className: 'dc-cmain', onClick: () => { if (pv) commit(pv.after); } }, kids([
         el('b', { className: 'dc-cf', text: String(r.fit) }),
         el('span', { className: 'dc-cn' }, kids([el('span', { text: `#${r.jersey} ${r.name}` }), tag, where ? el('em', { text: where }) : null])),
@@ -574,7 +577,7 @@ export function openDepthChart(o: DepthScreenOptions): void {
         learnLine(r.id, slot),
       ]));
       if (pv) main.setAttribute('aria-label', `Start ${r.name} at ${spec.label}`);
-      return el('div', { className: `dc-cand${r.depth === 0 ? ' cur' : ''}${r.injured ? ' hurt' : ''}${r.id === picked ? ' pick' : ''}` }, [
+      return el('div', { className: `dc-cand${r.depth === 0 ? ' cur' : ''}${gone ? ' hurt' : ''}${r.id === picked ? ' pick' : ''}` }, [
         main,
         el('div', { className: 'dc-cact' }, kids([
           r.depth < 0 ? addButton(r.id, slot, list.length) : null,

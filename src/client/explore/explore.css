@@ -112,6 +112,7 @@
 .xc-id { min-width: 0; flex: 1 1 auto; }
 .xc-sub { font-size: 13px; color: var(--muted); }
 .xc-learning { font-size: 13px; }
+.xc-hurt { font-size: 13px; font-weight: 600; color: var(--c-bad); }
 .xc-facts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px 8px; margin-top: 4px; }
 .xc-fact { display: flex; gap: 4px; align-items: baseline; font-size: 13px; }
 .xc-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 4px; }

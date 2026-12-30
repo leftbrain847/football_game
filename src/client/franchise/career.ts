@@ -7,6 +7,7 @@ import {
   unpackLine, type FranchiseState, type PlayerId, type StatLine,
 } from '../../franchise';
 import { moveProgress, progressWords } from '../../league/moved_snaps';
+import { hurtLine } from '../../league/myseason/hurt';
 import { leagueOf } from '../../league/saved';
 import { graderSection } from '../nfldata/grade';
 import { teachingSection } from '../explore/teaching';
@@ -103,6 +104,7 @@ export function careerPage(state: FranchiseState, id: PlayerId, o: CareerPageOpt
         el('span', { className: 'ui-kicker', text: bio[0]! }),
         el('h1', { text: fullName(p) }),
         ...bio.slice(1).map((t) => el('p', { text: t })),
+        ...((out) => (out ? [el('p', { className: 'cr-hurt', text: out })] : []))(hurtLine(state, id)),
       ]),
     ]),
     // His production as the Roster Grader grades it (the role he played), when a season's plays are on this device.
