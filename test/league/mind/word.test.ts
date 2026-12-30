@@ -312,28 +312,28 @@ describe('a season really played', () => {
 
 describe('in words', () => {
   const read = wordReader({ franchise: f0, season: year })(sits, team, ['start']);
-  const base: StayFacts = { years: 4, atLeast: false, won: 8, lost: 8, tied: 1, starts: false, wouldStart: true, age: 26, pct: 0.6 }, asked = { lo: 10_000, hi: 10_000 }, known = { loyalty: { lo: 50, hi: 60 }, ambition: { lo: 60, hi: 80 } };
+  const base: StayFacts = { years: 4, atLeast: false, won: 8, lost: 8, tied: 1, starts: false, wouldStart: true, age: 26, pct: 0.6 }, known = { loyalty: { lo: 50, hi: 60 }, ambition: { lo: 60, hi: 80 } };
   const range = { points: {} as never, total: { lo: 0, hi: 0 }, leaves: 'no' as const };
   it('the size said before is the size he is moved by', () => {
-    const p = { facts: base, range, market: 10_000, asked }, o = offerOf(p, 'start', read, f0.players[sits]!, known);
+    const p = { facts: base, range }, o = offerOf(p, 'start', read, known);
     expect(o.share.lo).toBeCloseTo(-DEFAULT_STAY_CONFIG.benchPoints * 0.8 * 0.75, 9);
     expect(offerWords(o, p, read).effect).toContain('Takes 6% to 8% off his price.');
     const s = { ...p, facts: { ...base, starts: true } };
-    expect(offerWords(offerOf(s, 'start', read, f0.players[sits]!, known), s, read).effect).toBe('Changes nothing: he starts for you already.');
+    expect(offerWords(offerOf(s, 'start', read, known), s, read).effect).toBe('Changes nothing: he starts for you already.');
   });
   it('a man already asking the least he will is said to be', () => {
-    const p = { facts: { ...base, won: 17, lost: 0, tied: 0, years: 9, wouldStart: false }, range, market: 10_000, asked: { lo: 7500, hi: 7500 } }, sure = { loyalty: { lo: 100, hi: 100 }, ambition: { lo: 90, hi: 90 } };
-    expect(offerWords(offerOf(p, 'safe', wordReader({ franchise: f0, season: year })(sits, team, ['safe']), f0.players[sits]!, sure), p, read).effect).toBe('Changes nothing: he already asks the least he will.');
+    const p = { facts: { ...base, won: 17, lost: 0, tied: 0, years: 9, wouldStart: false }, range: { ...range, total: { lo: -25, hi: -25 } } }, sure = { loyalty: { lo: 100, hi: 100 }, ambition: { lo: 90, hi: 90 } };
+    expect(offerWords(offerOf(p, 'safe', wordReader({ franchise: f0, season: year })(sits, team, ['safe']), sure), p, read).effect).toBe('Changes nothing: he already asks the least he will.');
   });
   it('a range held at both ends is not a man asking his least, and the line says what the promise can take', () => {
     // Little known of him: he might ask the least, he might want more than any team pays.
-    const f = { ...base, years: 8, won: 17, lost: 0, tied: 0 }, none = stayRange(f, {}), p = { facts: f, range: none, market: 10_000, asked: { lo: 7500, hi: 10_000 * (1 + none.total.hi / 100) } };
-    const o = offerOf(p, 'start', read, f0.players[sits]!, {});
+    const f = { ...base, years: 8, won: 17, lost: 0, tied: 0 }, none = stayRange(f, {}), p = { facts: f, range: none };
+    const o = offerOf(p, 'start', read, {});
     expect(o.least).toBe(false);
     expect(offerWords(o, p, read).effect).toMatch(/^Takes up to \d+% off his price\./);
   });
   it('promised a job, he is not said to come down again by as much for starting now', () => {
-    const p = { player: sits, facts: { ...base, word: { start: 0.75, safe: 0, him: 0, name: 0 } }, range: stayRange({ ...base, word: { start: 0.75, safe: 0, him: 0, name: 0 } }, known), market: 10_000, asked, staff: 'wants' as const, gamesLeft: 5, open: true };
+    const p = { player: sits, facts: { ...base, word: { start: 0.75, safe: 0, him: 0, name: 0 } }, range: stayRange({ ...base, word: { start: 0.75, safe: 0, him: 0, name: 0 } }, known), odds: { retires: 0, letGo: 0, leaves: 0.4, noRoom: 0, asked: null, share: null }, staff: 'wants' as const, gamesLeft: 5, open: true };
     expect(beforeWords(p).act ?? '').not.toContain('starter');
     expect(beforeWords({ ...p, facts: base, range: stayRange(base, known) }).act).toContain('starter');
   });

@@ -10,27 +10,28 @@ import type { Estimate } from '../../franchise/scouting/types';
 import { seasonView } from '../../league/myseason';
 import { characterIn } from '../../league/mind/know';
 import { answersOf, stayBookOf, type KnownMind, type Range } from '../../league/mind/stay';
-import { stayPreview, type StayPreview } from '../../league/mind/stay_before';
-import { BEFORE_NOTE, afterWords, beforeWords, type StayLine } from '../../league/mind/stay_words';
+import { previewing, type StayPreview } from '../../league/mind/stay_before';
+import { BEFORE_NOTE, afterWords, beforeWords, type StayLine, type StayWords } from '../../league/mind/stay_words';
 import { PROMISE_KINDS, asSettled, everyoneRemembers, promise, standing, takeBack, teamNames, vowsToTell, whyNot, wordReader, wordRules } from '../../league/mind/word';
 import { PROMISE_TITLES, nameWords, offerOf, offerWords, runningWords, vowCost, vowWords, type PromiseOffer } from '../../league/mind/word_words';
 import { worldOf } from '../../league/saved';
 import { sheet, toast } from '../kit';
+import type { LeagueSeason } from '../../league/season';
 import { el } from '../ui';
 
 export const DEALS_WORDS = {
   tool: 'Deals ending',
   title: (year: number): string => `Deals ending after ${year}`,
-  wanted: 'Your staff wants them back', gone: 'Will be let go', last: (year: number): string => `What they said before ${year}`,
-  none: 'No deals end this season.', word: 'Your word',
-  moved: 'Your season has moved on. Here is how things stand now.',
+  wanted: 'Your staff will likely want them back', gone: 'Your staff will likely let them go', last: (year: number): string => `What they said before ${year}`,
+  none: 'No deals end this season.', wait: 'Running the summer ahead', word: 'Your word',
+  moved: 'Your season has moved on. Here is how things stand now.', failed: 'The summer could not be run. Close this and open it again.',
 };
 
 /** What you know of him, as the range his score is likely in (one sd either side). */
 const likely = (e: Estimate): Range => ({ lo: Math.max(0, e.mean - e.sd), hi: Math.min(100, e.mean + e.sd) });
 export function knownMind(state: FranchiseState, id: PlayerId): KnownMind {
   const c = characterIn(state, id)?.character;
-  return c ? { loyalty: likely(c.loyalty), ambition: likely(c.ambition) } : {};
+  return c ? { workEthic: likely(c.workEthic), loyalty: likely(c.loyalty), ambition: likely(c.ambition) } : {};
 }
 
 /** Where the sheet reads the franchise, and hands back a changed one (a running sim may refuse it). */
@@ -73,21 +74,40 @@ export function openDeals(host: DealsHost, team: TeamId): void {
   const part = (title: string, items: HTMLElement[]): HTMLElement | null => (items.length ? el('section', { className: 'dl-part' }, [el('h3', { text: title }), el('ul', { className: 'dl-list' }, items)]) : null);
   const counted = (title: string, items: HTMLElement[]): HTMLElement | null => part(`${title} (${items.length})`, items);
 
+  /** The rows last worked out, and the franchise they are for. */
+  let worked: { state: FranchiseState; rows: StayPreview[] } | null = null;
+  /** Only the newest working out goes on. */
+  let turn = 0;
+  const note = el('p', { className: 'ui-note dl-busy-note', text: '' });
+  /** Runs the summer ahead a step at a time, so a phone stays alive over the seconds it takes; what was there stays, untouchable. */
+  const work = (season: LeagueSeason): void => {
+    const mine = ++turn, of = state, run = previewing(of, team, season, (id) => knownMind(of, id));
+    const step = (): void => {
+      if (!root.isConnected || mine !== turn) return;
+      let r: ReturnType<typeof run.next>;
+      try { r = run.next(); } catch (e) { console.error(e); note.textContent = DEALS_WORDS.failed; return; }
+      if (r.done) { worked = { state: of, rows: r.value }; draw(); } else setTimeout(step);
+    };
+    note.textContent = `${DEALS_WORDS.wait}…`;
+    for (const c of root.children) (c as HTMLElement).inert = true;
+    root.insertBefore(note, root.firstChild);
+    setTimeout(step);
+  };
   const draw = (): void => {
     state = host.state();
     const { season } = seasonView(state, team);
     // A sim has crossed into another season since: a new sheet for it.
     if (shown && season.year !== year) { shown.close(); openDeals(host, team); return; }
-    const known = (id: PlayerId): KnownMind => knownMind(state, id), rows = stayPreview(state, team, season, known);
+    if (worked?.state !== state) { work(season); return; }
+    const known = (id: PlayerId): KnownMind => knownMind(state, id), rows = worked.rows;
     const stands = W ? asSettled(state, season, W) : state, src = { franchise: stands, ledger: worldOf(state).ledger, season: season.year }, read = W ? wordReader(src, W) : null, vows = W ? vowsToTell(stands, team, season.year, W) : [];
     /** What you can promise him, each with what it does first; asked again before it is given. */
     const promises = (r: StayPreview): HTMLElement | null => {
-      const p = state.players[r.player];
-      if (!W || !read || !p) return null;
+      if (!W || !read) return null;
       const each = PROMISE_KINDS.map((kind) => {
         const key = `${r.player}|${kind}`, why = whyNot(state, team, r.player, kind, W);
-        if (why === 'already') return el('div', { className: 'dl-offer' }, [el('b', { text: `Promised: ${PROMISE_TITLES[kind]}` }), el('p', { text: 'It is in his price above. He hasn’t signed yet, so you can take it back.' }), button('Take it back', () => apply((now) => takeBack(now, team, r.player, kind)), true)]);
-        const x = read(r.player, team, [kind]), offer = offerOf(r, kind, x, p, known(r.player)), w = offerWords(offer, r, x, W);
+        if (why === 'already') return el('div', { className: 'dl-offer' }, [el('b', { text: `Promised: ${PROMISE_TITLES[kind]}` }), el('p', { text: 'It is counted above. He hasn’t signed yet, so you can take it back.' }), button('Take it back', () => apply((now) => takeBack(now, team, r.player, kind)), true)]);
+        const x = read(r.player, team, [kind]), offer = offerOf(r, kind, x, known(r.player)), w = offerWords(offer, r, x, W);
         const head = [el('b', { text: w.title }), el('p', { text: w.effect })];
         if (!moves(offer)) return el('div', { className: 'dl-offer' }, head);
         if (why === 'tooMany') return el('div', { className: 'dl-offer' }, [...head, el('p', { text: `You have made your ${W.maxPerYear} promises this year.` })]);
@@ -97,8 +117,8 @@ export function openDeals(host: DealsHost, team: TeamId): void {
       });
       return el('div', { className: 'dl-offers' }, [el('h4', { text: 'Your word' }), ...each]);
     };
-    const before = (r: StayPreview): HTMLElement => {
-      const w = beforeWords(r), wanted = r.staff === 'wants' || r.staff === 'noRoom';
+    const before = ({ r, w }: { r: StayPreview; w: StayWords }): HTMLElement => {
+      const wanted = r.odds.letGo + r.odds.retires < 1;
       return man(r.player, w.headline, [reasons(w.lines), w.act ? el('p', { className: 'dl-act', text: w.act }) : null, el('p', { text: w.staff }), W && wanted && vows.some((v) => v.player === r.player && v.state === 'open') ? el('p', { text: runningWords(W) }) : null, wanted ? promises(r) : null]);
     };
     /** Promises that are running or settled, and what your team is known for. */
@@ -113,17 +133,17 @@ export function openDeals(host: DealsHost, team: TeamId): void {
         ...(said.length ? [el('ul', { className: 'dl-list' }, said)] : []),
       ]);
     };
-    const wanted = rows.filter((r) => r.staff === 'wants' || r.staff === 'noRoom'), gone = rows.filter((r) => !wanted.includes(r)), book = stayBookOf(state);
+    const all = rows.map((r) => ({ r, w: beforeWords(r) })), book = stayBookOf(state);
     const said = answersOf(state, team).map((a) => { const w = afterWords(a); return man(a.player, w.headline, [reasons(w.lines)]); });
     const parts = [
       rows.length ? el('p', { className: 'ui-note', text: BEFORE_NOTE }) : el('p', { className: 'ui-note', text: DEALS_WORDS.none }),
-      counted(DEALS_WORDS.wanted, wanted.map(before)), word(), counted(DEALS_WORDS.gone, gone.map(before)), book ? counted(DEALS_WORDS.last(book.year), said) : null,
+      counted(DEALS_WORDS.wanted, all.filter((x) => x.w.likely).map(before)), word(), counted(DEALS_WORDS.gone, all.filter((x) => !x.w.likely).map(before)), book ? counted(DEALS_WORDS.last(book.year), said) : null,
     ];
     root.replaceChildren(...parts.filter((x): x is HTMLElement => !!x));
   };
-  draw();
   shown = sheet(DEALS_WORDS.title(year));
   shown.body.replaceChildren(root);
+  draw();
 }
 
 /** Does the promise move his price by anything a person would see? */

@@ -6,11 +6,11 @@
  */
 import { it } from 'vitest';
 import { generateFranchise, overall, type TeamId } from '../../src/franchise';
+import { ageOf } from '../../src/franchise/player';
 import { hashUnit } from '../../src/franchise/trade/noise';
-import { DEFAULT_CONTRACT_CONFIG as C, payroll } from '../../src/franchise/contracts';
+import { DEFAULT_CONTRACT_CONFIG as C, lastYearOf, marketOf, marketValue, payroll, percentileOf } from '../../src/franchise/contracts';
 import { DEFAULT_LEAGUE_SIM_CONFIG, afterSeason, newSeason, newWorld, ruledOf, weekStep, type LeagueSimConfig, type LeagueWorld } from '../../src/league';
-import { ALL_REASONS, DEFAULT_STAY_CONFIG, stayBookOf, stayPoints, unpackAnswer, type StayAnswer } from '../../src/league/mind/stay';
-import { stayPreview } from '../../src/league/mind/stay_before';
+import { ALL_REASONS, DEFAULT_STAY_CONFIG, stayBookOf, stayFacts, stayPoints, unpackAnswer, type StayAnswer } from '../../src/league/mind/stay';
 import { DEFAULT_WORD_CONFIG, namePoints, promise, teamNames, vowsOf, type PromiseKind } from '../../src/league/mind/word';
 import { transactionsOf } from '../../src/league/transactions';
 
@@ -38,9 +38,11 @@ function run(seed: number, mode: Mode, add: (k: string, v: number) => void): voi
     for (let k = 1; k <= cfg.calendar.regularSeasonWeeks; k++) { const before = s; s = { ...s, week: k, games: [...s.games, ...s.schedule.games.filter((g) => g.week === k).map((g) => ({ ...g, score: [1, 0] as [number, number], ot: false, plays: 1 }))], out: [...(s.out ?? []), []] }; if (step) s = step(s, before); }
     s.champion = Object.entries(s.records).sort((a, b) => b[1].w - a[1].w || str[b[0]]! - str[a[0]]!)[0]![0];
     if (mode === 'names and promises') for (const t of makers) {
-      const worth = stayPreview(w.franchise, t, s, () => ({}), cfg).filter((p) => p.staff === 'wants' || p.staff === 'noRoom').flatMap((p) => (['start', 'safe'] as PromiseKind[]).map((kind) => {
+      const fr = w.franchise, market = marketOf(fr), facts = stayFacts({ franchise: fr, careers: w.careers, ledger: w.ledger, season: s.year, records: s.records, starters: cfg.trades.starters }, s.year + 1);
+      const wanted = fr.rosters[t]!.active.map((id) => fr.players[id]!).filter((p) => lastYearOf(p.contract!) === s.year && percentileOf(market, p) >= C.resignPct && ageOf(p, s.year + 1) <= C.resignMaxAge);
+      const worth = wanted.flatMap((p) => (['start', 'safe'] as PromiseKind[]).map((kind) => {
         const word = { start: kind === 'start' ? 0.75 : 0, safe: kind === 'safe' ? 4.5 : 0, him: 0, name: 0 };
-        return { id: p.player, kind, k: -stayPoints({ ...p.facts, word }, { loyalty: 55, ambition: 55 }).promise! * p.market };
+        return { id: p.id, kind, k: -stayPoints({ ...facts(p, t, market), word }, { loyalty: 55, ambition: 55 }).promise! * marketValue(p, s.year + 1, market, C) };
       })).filter((x) => x.k > 0).sort((a, b) => b.k - a.k);
       for (const x of worth) w = { ...w, franchise: promise(w.franchise, t, x.id, x.kind) };
     }

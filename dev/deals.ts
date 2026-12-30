@@ -5,10 +5,10 @@
  * `?word` has every team make two promises in each of the last two summers (`?to` scrolls there).
  */
 import '../src/client/franchise/franchise.css';
-import { generateFranchise, type FranchiseState } from '../src/franchise';
+import { generateFranchise, overall, type FranchiseState } from '../src/franchise';
 import { franchiseOf, newSeason, newWorld, offseason, weekStep, DEFAULT_LEAGUE_SIM_CONFIG, type LeagueSeason, type LeagueWorld } from '../src/league';
-import { DEFAULT_STAY_CONFIG } from '../src/league/mind/stay';
-import { stayPreview } from '../src/league/mind/stay_before';
+import { DEFAULT_STAY_CONFIG, startersOf } from '../src/league/mind/stay';
+import { lastYearOf } from '../src/franchise/contracts';
 import { promise } from '../src/league/mind/word';
 import { CHECKPOINT_KEY } from '../src/league/store/rewind';
 import { openDeals } from '../src/client/franchise/deals';
@@ -29,18 +29,19 @@ const made = (w: LeagueWorld, y: number, games: number): LeagueSeason => {
   for (let k = 1; k <= games; k++) { const before = x; x = { ...x, week: k, games: [...x.games, ...x.schedule.games.filter((g) => g.week === k).map((g) => ({ ...g, score: [1, 0] as [number, number], ot: false, plays: 1 }))], out: [...(x.out ?? []), []] }; if (step) x = step(x, before); }
   return { ...x, games: [] };
 };
-/** Two promises a team, to men its staff wants: one a job, one that he is safe. */
-const vowed = (w: LeagueWorld, s: LeagueSeason): LeagueWorld => {
+/** Two promises a team, to its best men whose deals are up: one who sits a job, another that he is safe. */
+const vowed = (w: LeagueWorld): LeagueWorld => {
   let f = w.franchise;
+  const first = startersOf(f).any, year = f.clock.year;
   for (const t of w.franchise.league.teams) {
-    const want = stayPreview(w.franchise, t.id, s, () => ({}), cfg).filter((r) => r.staff === 'wants'), sits = want.find((r) => !r.facts.starts) ?? want[1], other = want.find((r) => r !== sits);
-    if (sits) f = promise(f, t.id, sits.player, 'start');
-    if (other) f = promise(f, t.id, other.player, 'safe');
+    const up = f.rosters[t.id]!.active.filter((id) => lastYearOf(f.players[id]!.contract!) === year).sort((a, b) => overall(f.players[b]!) - overall(f.players[a]!)), sits = up.find((id) => !first.has(id)), other = up.find((id) => id !== sits);
+    if (sits) f = promise(f, t.id, sits, 'start');
+    if (other) f = promise(f, t.id, other, 'safe');
   }
   return { ...w, franchise: f };
 };
 let w = newWorld(generateFranchise(9));
-for (let y = 0; y < 4; y++) { const s = made(w, y, 17); w = offseason(q.has('word') && y > 1 ? vowed(w, s) : w, s, cfg).world; }
+for (let y = 0; y < 4; y++) { const s = made(w, y, 17); w = offseason(q.has('word') && y > 1 ? vowed(w) : w, s, cfg).world; }
 const season = made(w, 4, 9), teams = w.franchise.league.teams, wins = (i: number): number => season.records[teams[i]!.id]!.w;
 const open = (i: number): void => {
   const team = teams[i]!.id, f = franchiseOf(w, team);
@@ -54,6 +55,8 @@ document.getElementById('app')!.replaceChildren(el('div', { className: 'dev' }, 
   ...picks.map((i) => el('button', { className: 'ds-btn secondary', text: `${teamName(teams[i]!)}, ${wins(i)}-${9 - wins(i)}`, onClick: () => open(i) })),
 ]));
 open(q.has('team') ? Number(q.get('team')) : picks[2]!);
+// The sheet plays the summer out first.
+while (!document.querySelector('.dl-list')) await new Promise((r) => setTimeout(r, 50));
 [...document.querySelectorAll('details')].slice(0, Number(q.get('open') ?? 0)).forEach((d) => { d.open = true; });
 if (q.has('gone')) { const last = [...document.querySelectorAll('.dl-part')].at(-1)!; last.querySelectorAll('details').forEach((d, i) => { d.open = i < 3; }); last.scrollIntoView(); }
 if (q.has('to')) [...document.querySelectorAll('h3')].find((h) => h.textContent === 'Your word')?.scrollIntoView();

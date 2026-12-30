@@ -4,11 +4,9 @@
  * (`vowWords`), and what your team is known for (`nameWords`). A man's scores are never read: what you know of him is a
  * range, and so is the answer. Pure.
  */
-import { DEFAULT_CONTRACT_CONFIG, minSalary, type ContractConfig } from '../../franchise/contracts';
-import type { Player } from '../../franchise/types';
-import { DEFAULT_STAY_CONFIG, askedPrice, stayRange, type KnownMind, type Range, type StayConfig, type StayRange } from './stay';
+import { DEFAULT_STAY_CONFIG, stayRange, type KnownMind, type Range, type StayConfig } from './stay';
 import type { StayPreview } from './stay_before';
-import { moneyWords, shareWords } from './stay_words';
+import { shareWords } from './stay_words';
 import { DEFAULT_WORD_CONFIG, namePoints, type PromiseKind, type TeamName, type Vow, type WordConfig, type WordRead } from './word';
 
 const pct = (x: number): string => `${Math.round(100 * x)}%`;
@@ -19,31 +17,27 @@ export interface PromiseOffer {
   kind: PromiseKind;
   /** The promise's own share of his price, by what you know of him. */
   share: Range;
-  /** What he would ask with it (thousands a season), and whether he would stay. */
-  asked: Range;
-  leaves: StayRange['leaves'];
-  /** The least he will ask holds some of it back. */
+  /** The most he ever takes off holds some of it back. */
   floor: boolean;
-  /** Whoever he turns out to be, he would ask the least he will. */
+  /** Whoever he turns out to be, he already asks the least he will. */
   least: boolean;
 }
 
 /** What a promise not made yet would do. `read`: his word reader with that promise in it (`wordReader(…)(id, team, [kind])`). */
-export function offerOf(p: Pick<StayPreview, 'facts' | 'range' | 'market'>, kind: PromiseKind, read: WordRead, man: Player, known: KnownMind = {}, stay: StayConfig = DEFAULT_STAY_CONFIG, contracts: ContractConfig = DEFAULT_CONTRACT_CONFIG): PromiseOffer {
+export function offerOf(p: Pick<StayPreview, 'facts' | 'range'>, kind: PromiseKind, read: WordRead, known: KnownMind = {}, stay: StayConfig = DEFAULT_STAY_CONFIG): PromiseOffer {
   const alone = stayRange({ ...p.facts, word: { start: kind === 'start' ? read.stay.start : 0, safe: kind === 'safe' ? read.stay.safe : 0, him: 0, name: 0 } }, known, stay);
-  const then = stayRange({ ...p.facts, word: read.stay }, known, stay), min = minSalary(man, contracts);
-  return { kind, share: alone.points.promise!, asked: { lo: askedPrice(p.market, then.total.lo, min), hi: askedPrice(p.market, then.total.hi, min) }, leaves: then.leaves, floor: then.total.lo <= -stay.mostOff || askedPrice(p.market, then.total.lo, 0) < min, least: then.total.hi <= -stay.mostOff || askedPrice(p.market, then.total.hi, 0) < min };
+  const then = stayRange({ ...p.facts, word: read.stay }, known, stay);
+  return { kind, share: alone.points.promise!, floor: then.total.lo <= -stay.mostOff, least: p.range.total.hi <= -stay.mostOff };
 }
 
 export const PROMISE_TITLES: Record<PromiseKind, string> = { start: 'You’ll start next season', safe: 'We won’t trade or cut you next season' };
 
 /** Before: what it does, what keeps it, and what breaking it costs. */
-export function offerWords(o: PromiseOffer, was: Pick<StayPreview, 'facts' | 'range' | 'asked'>, read: WordRead, cfg: WordConfig = DEFAULT_WORD_CONFIG): { title: string; effect: string; believes: string; keep: string; breaks: string } {
-  const share = shareWords(o.share), price = o.asked.lo === o.asked.hi ? moneyWords(o.asked.lo) : `${moneyWords(o.asked.lo)} to ${moneyWords(o.asked.hi)}`;
-  const ask = o.leaves === 'yes' ? 'He would still leave.' : `He would ask ${price} a season${o.leaves === 'maybe' ? ', and might still leave' : was.range.leaves !== 'no' ? ', and stay' : ''}.`;
-  // At the least he will ask, a promise can only take off what is left.
-  const least = o.least && o.asked.lo === was.asked.lo && o.asked.hi === was.asked.hi, size = share?.replace(' less', '').replace('up to ', '');
-  const effect = share && least ? 'Changes nothing: he already asks the least he will.' : share ? `Takes ${o.floor || share.startsWith('up to') ? 'up to ' : ''}${size} off his price. ${ask}` : o.kind === 'start' && was.facts.starts ? 'Changes nothing: he starts for you already.' : 'Changes nothing for him.';
+export function offerWords(o: PromiseOffer, was: Pick<StayPreview, 'facts' | 'range'>, read: WordRead, cfg: WordConfig = DEFAULT_WORD_CONFIG): { title: string; effect: string; believes: string; keep: string; breaks: string } {
+  const share = shareWords(o.share), size = share?.replace(' less', '').replace('up to ', '');
+  // No price: given, the promise is in the summers run ahead (./stay_before.ts), and the page shows what it did to them.
+  const ask = was.range.leaves === 'no' ? '' : ' That makes him less likely to leave.';
+  const effect = share && o.least ? 'Changes nothing: he already asks the least he will.' : share ? `Takes ${o.floor || share.startsWith('up to') ? 'up to ' : ''}${size} off his price.${ask}` : o.kind === 'start' && was.facts.starts ? 'Changes nothing: he starts for you already.' : 'Changes nothing for him.';
   return {
     title: PROMISE_TITLES[o.kind], effect,
     believes: `He believes ${pct(read.belief)} of what you promise. ${record(read.lately)}`,
@@ -78,7 +72,7 @@ export function vowCost(v: Vow, cfg: WordConfig = DEFAULT_WORD_CONFIG, heard = t
 
 /** For a man whose deal ends while a promise to him is still running: what the end of the season will add to his price. */
 export const runningWords = (cfg: WordConfig = DEFAULT_WORD_CONFIG): string =>
-  `What you promised him for this season isn’t settled yet, so it is not in his price. For each promise he asks ${points(cfg.himKept)} less if you keep it, ${points(cfg.himBroken)} more if you break it.`;
+  `What you promised him for this season isn’t settled yet, so it is not counted here. For each promise he asks ${points(cfg.himKept)} less if you keep it, ${points(cfg.himBroken)} more if you break it.`;
 
 /** What a team is known for: what it comes to, then each count behind it. */
 export function nameWords(n: TeamName, cfg: WordConfig = DEFAULT_WORD_CONFIG): { headline: string; lines: string[] } {
