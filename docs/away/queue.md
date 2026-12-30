@@ -1,7 +1,52 @@
 # Queue: away run, 2026-12-29 22:20 PT
 
-J, boarding a flight: "My incline is 5,6,1 and clip factory, but riff on 4, I could pivot into the full night going into 6 and 4 if you find great ideas to add depth".
-The first seven lanes are his picks. Item 4 has no lane: he likes some of the ideas and said "don't want them locked yet". Nobody builds any of it until he picks.
+J's words are in orders.md. Lanes WF to WR build one thing together: the writer. IM is his too. The rest are his picks from the first table.
+
+## The writer: what WF, WT, WO, WW, WP, WB, WS and WR share
+
+- J: "Less accounts, more depth, and stories followed over years. I care less about the players you cut and more about the ones you kept/ signed." One voice, no feed, no accounts.
+- The contract is `src/league/writer/types.ts`. Need a change to it? Ask WS, who owns it, in your log; keep building meanwhile.
+- Each lane owns only the files it names. Import others' through the contract; until theirs is on main, use WF's fixture or your own stand-in.
+- Counted, never invented. True beats clever. When there is no story, a short honest week.
+- It only reports. It never changes a game, a player or a choice.
+- Player personality, promises, reputation and passing down are NOT part of this: superseded for now.
+- Everything ships behind one switch, off (`DEFAULT_WRITER_CONFIG.enabled`, WS adds it first). Pure parts merge on green; screens are held for J.
+
+## WF: Facts of a week
+
+Branch prefix `wf-`. `src/league/writer/facts.ts`: find a week's facts for the user's team, from what the save and the league keep. The centre is the players he KEPT or SIGNED and how that turns out, then the team. Men he cut are a rare aside, never a subject. Weights in a typed config, explained. Give the other lanes a fixture early: three simmed seasons of facts for two teams (your first PR, within the hour).
+
+## WT: Stories over years
+
+Branch prefix `wt-`. `src/league/writer/threads.ts`: open, carry and close threads across seasons: the late pick who took four years to start, the man re-signed when others would have let him go, the comeback, the last season, the friendships of a long line. Recognise a story only once facts make one; few and long beats many and short; know when to be silent, when to bring one back, and how each ends (including badly, or never). At ten seasons a reader should remember three people.
+
+## WO: The writer's opinions
+
+Branch prefix `wo-`. `src/league/writer/takes.ts`: takes made from facts, settled later by facts, and owned up to: right or wrong, with the old line quoted from what was really printed. Hard on the user when the facts are; fair; a small lasting character that shows only in what they notice and how they judge. Never affects the game.
+
+## WW: The words
+
+Branch prefix `ww-`. `src/league/writer/words.ts` and `column.ts`: turn facts, threads and takes into a headline and two or three short items, 20 seconds to read. Dry, warm, exact. No kitsch, exclamation marks, emojis, invented quotes, feelings, crowds or causes. No template twice in nearby weeks. Write a lot, read all of it, throw most away. A test re-derives every claim of several seasons from the facts.
+
+## WP: The page
+
+Branch prefix `wp-`. The week's column on the Team page (`src/client/franchise/hub.ts`, `season.ts`): headline, items, the writer's name; tap a name for that player's own story so far (his thread, year by year). Quiet type, system fonts, reads at 390 px wide. Behind a switch that ships off. Held PR with screenshots J can judge on a phone.
+
+## WB: The book
+
+Branch prefix `wb-`. `src/league/writer/book.ts` and its screen: each season's columns become a chapter with an opening and a closing written looking back; the book so far, read like a book, and saved as one self-contained file he can share. A run of seasons simmed at once gets shorter chapters, still true. Held PR with screenshots.
+
+## WS: What is remembered
+
+Branch prefix `ws-`. Storage and speed (`src/league/writer/store.ts`, `extra` in the save): keep only what can't be worked out again, measure the bytes a season and at 30 seasons, old saves load, rewind and re-sims agree, the sim is no slower than you can measure, nothing pinned moves. Works for played, watched and simmed weeks. Also collect any fact the league throws away that WF or WT need (first tell them what there is).
+
+## WR: The reader
+
+Branch prefix `wr-`. Be the reader. Once words exist on main or a branch, generate ten and twenty seasons for several teams and READ them as a fan would. Until then, read other lanes' plans and write the standard: a short page of sample columns and one ten-year story, by hand, from real sim facts, that shows what great looks like. Then report, by example, what is false, dull, repeated or forgets someone; fix small things by PR to the lane's file only when its lane says yes in its log.
+
+## IM: Understanding the impact
+
+Branch prefix `im-`. J: "the user should be able to understand the impacts ... across the board - you've done a good job with this in house rules, apply it elsewhere where you think it's missing." Walk every choice a person makes (settings, difficulty, league setup, sliders, depth chart, trades, draft, releases, designers). Rank by how much it matters times how unclear it is. Fix the worst three to five: one plain line before, what it did after, sizes computed from what the code really does. A label that isn't true is a bug. The ranked table goes in docs/decisions/understanding_impacts.md. Not the Team page, player card or title screen.
 
 ## KN: The kneel and the spike
 

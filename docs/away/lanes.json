@@ -3,6 +3,60 @@
  "quiet_min": 90,
  "lanes": [
   {
+   "lane": "WF",
+   "repo": "leftbrain847/football_game",
+   "prefix": "wf-",
+   "done": false
+  },
+  {
+   "lane": "WT",
+   "repo": "leftbrain847/football_game",
+   "prefix": "wt-",
+   "done": false
+  },
+  {
+   "lane": "WO",
+   "repo": "leftbrain847/football_game",
+   "prefix": "wo-",
+   "done": false
+  },
+  {
+   "lane": "WW",
+   "repo": "leftbrain847/football_game",
+   "prefix": "ww-",
+   "done": false
+  },
+  {
+   "lane": "WP",
+   "repo": "leftbrain847/football_game",
+   "prefix": "wp-",
+   "done": false
+  },
+  {
+   "lane": "WB",
+   "repo": "leftbrain847/football_game",
+   "prefix": "wb-",
+   "done": false
+  },
+  {
+   "lane": "WS",
+   "repo": "leftbrain847/football_game",
+   "prefix": "ws-",
+   "done": false
+  },
+  {
+   "lane": "WR",
+   "repo": "leftbrain847/football_game",
+   "prefix": "wr-",
+   "done": false
+  },
+  {
+   "lane": "IM",
+   "repo": "leftbrain847/football_game",
+   "prefix": "im-",
+   "done": false
+  },
+  {
    "lane": "KN",
    "repo": "leftbrain847/football_game",
    "prefix": "kn-",

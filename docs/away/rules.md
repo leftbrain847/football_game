@@ -7,7 +7,7 @@
 5. **Held for J, by PR number:** any golden or test expectation that moves, any change to a time limit or CI, any switch turned on, any change to how the game feels or looks. Build it, review it, get it green, hold it, go on.
 6. Everything else merges on green CI (every workflow run on the head commit completed and green: `actions/runs?head_sha=`; no runs is not green) plus an independent review where ship-pr asks for one.
 7. PRs aim at `main`, branch from a fresh `origin/main`, one purpose each. One open PR a lane where you can. Push work in progress before every turn ends.
-8. The full suite takes 8 to 12 minutes on CI, split over 12 runners. Never run it here; run the related tests. Seven lanes share GitHub's runners tonight: push when a piece is ready, not after every edit.
+8. The full suite takes 8 to 12 minutes on CI, split over 12 runners. Never run it here; run the related tests. Sixteen lanes share GitHub's runners tonight: push when a piece is ready, not after every edit.
 9. Files with one writer: `src/league/adapt/late.ts` and the clock belong to KN; `src/game/next/ad_*.ts` and `src/league/adapt/defense_*.ts` to B1; test speed and `tools/test_shards/` to FC. PR #605 belongs to the guide: it waits for J and nobody merges it. Do not touch #584, #525, #603, #565, #557.
 10. Your log is `docs/away/lanes/<lane>.md`: one line an event, questions at the bottom, each with a recommendation and the default you took. Never edit queue.md, orders.md, lanes.json or another lane's file.
 11. No new dependencies. System fonts only. Fictional teams and players only. Public repo: no secrets, no real personal data, no local paths. Security findings go to J in chat, never in a file or PR.
