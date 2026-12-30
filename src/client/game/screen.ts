@@ -546,6 +546,8 @@ export function runGame(
      * league game. Snaps you play yourself are yours. None: the engine's callers, as before.
      */
     yourStaff?: LiveStaff | null;
+    /** Each snap you played with the ball, once it is over, as Smarter defense sees it (tries, watched and simmed snaps are none). */
+    onYourSnap?: (end: PlayState, events: readonly SimEvent[], np: NextPlay, playId: string) => void;
     /** Your team's staff (its film, your snaps included): the Coach's suggestion in your play picker. None: no suggestion. */
     coach?: TeamStaff | null;
     /** The expected-points model your snaps' EPA is measured with in the play log (the league's). */
@@ -1363,6 +1365,11 @@ export function runGame(
       if (practicing) later(slice);
     };
     if (run) later(slice);
+  };
+  /** Your snap is over: on their film, and to whoever asked for it. */
+  const sawYours = (end: PlayState): void => {
+    adMemory.saw(end, tape, np, playId, filmed.all);
+    opts.onYourSnap?.(end, tape, np, playId);
   };
   const adBoard = () => ({ secondsLeft: game.clock ? callContext(game.clock, cfg0Of()).secondsLeft : null, lead: game.series.score[0] - game.series.score[1], try: !!game.try });
   // Field effects (lane FX) follow their switch at once.
@@ -3934,7 +3941,7 @@ export function runGame(
   function finishYourLeaguePlay(l: YourLineup, state: PlayState): { record: PlayRecord; pat: LeagueKick | null } {
     const g = lg!, before = game;
     lgMine = null;
-    if (np.offense === 0 && !np.config.clockPlays.call) adMemory.saw(state, tape, np, playId, filmed.all);
+    if (np.offense === 0 && !np.config.clockPlays.call) sawYours(state);
     // The quarter report counts the scrimmage snaps you played, by the quarter they were in.
     if (game.clock) {
       const after = applyPlay(game.series, state, cfg(), tape);
@@ -4010,7 +4017,7 @@ export function runGame(
       mileSeen.push(...hits);
       mileNow = pickMilestone(hits, M.followed);
     }
-    if (np.offense === 0 && !watching && !game.try && !tut && !repRun && !np.config.clockPlays.call) adMemory.saw(state, tape, np, playId, filmed.all);
+    if (np.offense === 0 && !watching && !game.try && !tut && !repRun && !np.config.clockPlays.call) sawYours(state);
     game = res.game;
     return res.record;
   }

@@ -11,7 +11,7 @@ J's queue, 2026-12-29 (lane KN): "Add both: a person calls them, computer teams 
 - **The stats:** a kneel is the passer's run for -1; a spike is an incomplete pass (an attempt).
 - **House rules** see a kneel as a run and a spike as a pass thrown away.
 
-## Computer teams (league games, on as shipped once J says so by PR number)
+## Computer teams (league games, on since 2026-12-30: J approved #673)
 
 `LateConfig.clockPlays` (`src/league/adapt/late.ts`, `DEFAULT_LATE_CLOCK_PLAYS`; absent or `enabled: false`: the league before, bit for bit; a season saved or a game logged before it says neither and re-simulates without). Every rule reads the clock and the score as they stand; nothing is learned, and it says so, like the rest of the end of a half ([league_checks](league_checks.md)).
 
@@ -35,6 +35,7 @@ J's queue, 2026-12-29 (lane KN): "Add both: a person calls them, computer teams 
 
 - So it is the look of a real finish more than a stronger team. No team that could kneel out lost its game either way in 153 tries: the fumble it guards against is rarer than that. Kneeling costs the winner the half point a game it used to pile on.
 - The spike and the sooner kick are level or a little better; neither is proven at this size.
+
 ## Your own (the game screen)
 
 - **Kneel** is the last card of your Run plays when the clock makes one worth a look (`src/game/kneel.ts`): ahead in the last four minutes, or anyone in the last two before halftime. Its card says what it does, worked out on the game's own clock with the other team using every timeout: "Wins it in 3", "Half ends in 2", "Clock runs" (it settles nothing by itself), "Their ball next" on the last down, "House rule hits" when one of the league's rules would fire on it. Never offered from your own goal line, where it would be a safety. Tap it, then HIKE.
