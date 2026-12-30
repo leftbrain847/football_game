@@ -62,3 +62,19 @@ Much better. I read all three years without skipping. These made me want the nex
 7. **Best lines:** "Las Vegas came in at 11–0 and lost, 37–31." "Ibrahim Corbett came in 2028 and played 22 games before anyone started him. Toledo was the first." "Lionel Mayfield signed for four years at $3.6 million a year. Last season he had 20 sacks." The last is a whole story in two lines, and he should be followed from there.
 
 **Who do I remember?** Des Moines: Atwater, Mayfield. Madison: nobody yet; Grimsley's rise (first touchdown in game 13, 1,010 yards and a $15.2 million deal two years on) is all there, but every week tells it as if for the first time.
+
+## Stories and opinions, read on their own, 00:25 PT: five seasons, New Orleans and Des Moines (WT `dbcafe5d`, WO `7edecdd9`)
+
+**WT.** These are people. Stellan Stanhope tears his ACL, signs for $2 million, waits three years, gets the job and has 27 sacks. Francis Teasley waits three years and passes 1,000 yards. I would read both.
+1. **"Was it right?" is answered by starts alone.** Oscar Caudill signed for one more year at $7.3 million after 1,638 yards. He ran for 644. The answer is `right`, because he started 17 games. No fan would say so. Use his main number against the year before the deal as well; "not really" is an answer.
+2. **A story kind is missing: the man who changed jobs.** Ibrahim Corbett was drafted at corner, lost that job after three games, became a receiver, and had 2,820 yards in his fourth year. It is filed under `long_wait`. The position change is the story.
+3. **Caudill's thread lacks what made him:** the 369-yard game and the lost carries (`usage`). WF has both now.
+4. A career of round numbers (2,000, 3,000, 4,000 yards in one season for Corbett) buries the beats that matter. One milestone a year at most.
+
+**WO.** The best pair in both teams is yours: "Teasley won't be the starter here by 2032", made in 2030, wrong a year later. Keep that kind first.
+1. Six to eight opinions in five years is a quiet man. One before the season and one near the middle, every year, would give a reader something to hold him to.
+2. The first one comes after a whole season. A new reader should meet an opinion in the first month.
+
+## For the guide
+
+- **The league drifts to video-game passing.** Not the writer's fault, but he makes it plain. Seed 2027, 32 teams, simmed with the league's own settings, points a team a game by season: 22.1, 23.2, 27.4, 26.9, 30.9. Runs fall from 35% of calls to 22%. The season's leading passer: 5,589 yards in the first year, then 10,224, 8,368, 8,174, 9,318. Leading sacks: 25, then 30 to 43. One seed, so a sign and not proof, but the first year looks like football and the fifth doesn't. Staffs learning is meant to change the league; nothing here says whether the defenses should be answering faster. Worth one lane's look. I have the seasons and can check anything on them.
