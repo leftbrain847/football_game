@@ -105,26 +105,25 @@ export function teamHurt(state: FranchiseState, team: TeamId): TeamHurt[] {
     const pkg = STARTS_IN.find((p) => listsOf(p).some((l) => l[0] === id));
     return { ...hurt.get(id)!, starter: !!pkg, ...(pkg ? { pkg } : {}) };
   }).sort((a, b) => Number(b.starter) - Number(a.starter) || worth(b.id) - worth(a.id) || (a.id < b.id ? -1 : 1));
+  const named = new Set<PlayerId>();
   if (playsNext(state, team)) for (const pkg of STARTS_IN) {
     const here = rows.filter((r) => r.pkg === pkg);
     if (!here.length) continue;
-    const lists = listsOf(pkg), free = joining(lists, out);
+    const lists = listsOf(pkg), free = joining(lists, out)?.filter((id) => !named.has(id));
     // Each man who comes in goes to one hurt man whose spot lists him, his own position first.
     for (const same of [true, false]) for (const r of here) {
       const by = r.by ? undefined : free?.find((id) => (pos(id) === pos(r.id)) === same && lists.some((l) => l[0] === r.id && l.includes(id)));
-      if (by) { r.by = by; free!.splice(free!.indexOf(by), 1); }
+      if (by) { r.by = by; named.add(by); free!.splice(free!.indexOf(by), 1); }
     }
   }
   return rows.map(({ pkg: _pkg, ...r }) => r);
 }
 
-/** The franchise with this week's hurt on its players, to look at only (what a chart check says): never save it. */
-export function seenHurt(state: FranchiseState, hurt: ReadonlyMap<PlayerId, HurtNow>): FranchiseState {
-  const players = { ...state.players };
-  for (const [id, p] of Object.entries(state.players)) {
-    const h = hurt.get(id);
-    if (h) players[id] = { ...p, injury: { kind: h.what, weeksOut: h.weeks, year: state.clock.year, week: 0 } };
-    else if (p.injury) players[id] = { ...p, injury: null };
-  }
-  return { ...state, players };
+/**
+ * The franchise with nobody hurt, for what a chart says about itself (its problems to fix): the hurt sit and the others
+ * shift on their own, so an injury is no mistake in the chart, and the ones kept on the players are last year's.
+ */
+export function wellAgain(state: FranchiseState): FranchiseState {
+  if (!Object.values(state.players).some((p) => p.injury)) return state;
+  return { ...state, players: Object.fromEntries(Object.entries(state.players).map(([id, p]) => [id, p.injury ? { ...p, injury: null } : p])) };
 }

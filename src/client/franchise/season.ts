@@ -312,7 +312,7 @@ export function openSeason(o: SeasonScreenOptions): void {
     });
     const rest = all.filter((h) => !h.starter);
     box.replaceChildren(el('h2', { text: bye ? 'Hurt' : 'Out this week' }), ...(rows.length ? [el('ul', {}, rows)] : []),
-      ...(rest.length ? [el('p', { className: 'ui-note', text: `${rows.length ? 'Backups: ' : ''}${rest.map((h) => `${short(h.id)} (${when(h).replace(/^out (for )?/, '')})`).join(', ')}.` })] : []));
+      ...(rest.length ? [el('p', { className: 'ui-note', text: `${rows.length ? 'Backups: ' : ''}${rest.map((h) => `${short(h.id)} (${when(h).replace(/^out (for the )?/, '')})`).join(', ')}.` })] : []));
     return box;
   }
 

@@ -3,8 +3,8 @@ import { chartIssues, PACKAGES } from '../../src/franchise';
 import { weekGames } from '../../src/franchise/season';
 import type { FranchiseState, PlayerId } from '../../src/franchise/types';
 import { newSeason, type LeagueSeason } from '../../src/league/season';
-import type { SeasonInjury } from '../../src/league/injury';
-import { hurtLine, hurtNow, outWords, playsNext, seenHurt, teamHurt } from '../../src/league/myseason/hurt';
+import { withInjuries, type SeasonInjury } from '../../src/league/injury';
+import { hurtLine, hurtNow, outWords, playsNext, teamHurt, wellAgain } from '../../src/league/myseason/hurt';
 import { withCheckpoint, type Bracket } from '../../src/league/store/rewind';
 import { smallFranchise } from './fixtures';
 
@@ -49,14 +49,26 @@ describe('who is hurt this week', () => {
     expect(t.map((q) => [q.id, q.starter])).toEqual([[h, true], [rb2, false]]);
     expect(t[0]!.by).toBe(w4);
     expect(s.players[h]!.injury).toBe(base.players[h]!.injury);
-    const said = (f: FranchiseState): boolean => chartIssues(f, me).some((i) => i.message.includes(base.players[h]!.lastName) && /hurt/.test(i.message));
-    expect([said(s), said(seenHurt(s, hurtNow(s)))]).toEqual([false, true]);
   });
 
   it('two starters out: each man who comes in is named once', () => {
     const w5 = base.rosters[me]!.active.find((id) => base.players[id]!.position === 'WR' && ![x, z, h, w4].includes(id)) ?? rb2;
     const s = charted(at([inj(x, 3), inj(h, 3)]), { X: [x, z, h, w4, w5], Z: [z, x, h, w4, w5], H: [h, x, z, w4, w5] });
     expect(teamHurt(s, me).map((q) => q.by).sort()).toEqual([w4, w5].sort());
+  });
+
+  it('nobody is named twice across groups: a corner and the nickel back', () => {
+    const cbs = base.rosters[me]!.active.filter((id) => base.players[id]!.position === 'CB'), [a, b, c, d] = cbs as [string, string, string, string];
+    const s0 = at([inj(a, 3), inj(c, 3)]);
+    const s = { ...s0, depthCharts: { ...s0.depthCharts, [me]: { ...s0.depthCharts[me]!, slots: { ...slots, CB1: [a, b, c, d], CB2: [b, a, c, d], NB: [c, a, b, d] } } } };
+    const by = teamHurt(s, me).flatMap((q) => (q.by ? [q.by] : []));
+    expect(new Set(by).size).toBe(by.length);
+  });
+
+  it('an injury is no problem to fix in the chart', () => {
+    const s = withInjuries(base, [inj(x, 3)]);
+    expect(chartIssues(s, me).length).toBeGreaterThan(chartIssues(base, me).length);
+    expect(chartIssues(wellAgain(s), me)).toEqual(chartIssues(base, me));
   });
 
   it('names nobody for a week with no game', () => {
