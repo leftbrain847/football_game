@@ -19,6 +19,7 @@ import type { FranchiseState, Player, PlayerId, TeamId } from '../franchise/type
 import type { TradeSides } from '../franchise/trade';
 import { answerFor, type StayAnswer, type StayRules } from './mind/stay';
 import type { TxKind, Transaction } from './transactions';
+import { mayStaff, type Hand } from './decide/hand';
 
 /** What a step is, to name the moves it makes. */
 export type Step = 'draft' | 'freeAgency' | 'trade' | 'cuts' | 'expire' | 'other';
@@ -119,14 +120,21 @@ export function tradeFits(state: FranchiseState, sides: TradeSides, year: number
  * A team over the cap releases players until it isn't: never a pinned player or one its position can't spare
  * (roster minimums), backups before starters, the most room saved first. Returns the state with them off the
  * rosters (settle the move to charge dead money). `worthTo`: each team's own worth for its men (`UsageConfig.oneWorth`),
- * which then says who the starters are.
+ * which then says who the starters are. `hand`: the person's word on his own team's cuts (./decide); if they leave it
+ * over the cap, the rule cuts the rest of the way.
  */
-export function capCuts(state: FranchiseState, year: number, starters: Record<string, number>, cfg: ContractConfig = DEFAULT_CONTRACT_CONFIG, roster: RosterConfig = DEFAULT_ROSTER_CONFIG, worthTo?: (t: TeamId, p: Player) => number): FranchiseState {
+export function capCuts(state: FranchiseState, year: number, starters: Record<string, number>, cfg: ContractConfig = DEFAULT_CONTRACT_CONFIG, roster: RosterConfig = DEFAULT_ROSTER_CONFIG, worthTo?: (t: TeamId, p: Player) => number, hand?: Hand): FranchiseState {
   const pinned = new Set(Object.values(pinTable(state)).flat().map((p) => p.id));
   let s = state;
   for (const t of Object.keys(state.rosters).sort()) {
     // Removing him takes his hit off the payroll; his dead money is charged when the move is settled, so count it here.
     let dead = 0;
+    const drop = (id: PlayerId): void => {
+      const r = s.rosters[t]!, off = (x: PlayerId): boolean => x !== id;
+      dead += deadIfCut(s.players[id]!.contract, year);
+      s = { ...s, rosters: { ...s.rosters, [t]: { ...r, active: r.active.filter(off), practice: r.practice.filter(off), reserve: r.reserve.filter(off) } } };
+    };
+    if (t === hand?.team) for (const m of hand.said ?? []) { const r = s.rosters[t]!; if (m.kind === 'cut' && [...r.active, ...r.practice, ...r.reserve].includes(m.player)) drop(m.player); }
     for (let guard = 0; guard < 80 && payroll(s, t, year) + dead > cfg.cap; guard++) {
       const r = s.rosters[t]!, all = [...r.active, ...r.practice, ...r.reserve];
       const byPos = new Map<string, PlayerId[]>();
@@ -140,8 +148,8 @@ export function capCuts(state: FranchiseState, year: number, starters: Record<st
       if (!cands.length) break;
       cands.sort((a, b) => Number(starter(a)) - Number(starter(b)) || cutSavings(s.players[b]!.contract, year) - cutSavings(s.players[a]!.contract, year) || (a < b ? -1 : 1));
       const id = cands[0]!;
-      dead += deadIfCut(s.players[id]!.contract, year);
-      s = { ...s, rosters: { ...s.rosters, [t]: { ...r, active: r.active.filter((x) => x !== id), practice: r.practice.filter((x) => x !== id), reserve: r.reserve.filter((x) => x !== id) } } };
+      if (t === hand?.team && !hand.said) mayStaff(hand, { kind: 'cut', player: id }, 'cut');
+      drop(id);
     }
   }
   return s;
