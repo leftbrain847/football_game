@@ -196,6 +196,15 @@ describe('the writer’s facts', () => {
     for (const f of every('split')) expect(['w1', 'l1', 't1', 'w2', 'l2', 't2'].reduce((a, k) => a + Number(f.data[k]), 0)).toBe(SMALL.schedule.gamesPerSeason);
   });
 
+  it('know how long the team has waited', () => {
+    for (const f of [...every('season'), ...every('playoffs')]) {
+      const past = years.filter((y) => y.season.year < f.when.year);
+      expect(f.data['before']).toBe(past.length);
+      expect(f.data['lastPlayoffs']).toBe(past.filter((y) => (y.season.seeds ?? []).flat().includes(f.team)).pop()?.season.year);
+      expect(f.data['lastTitle']).toBe(past.filter((y) => y.season.champion === f.team).pop()?.season.year);
+    }
+  });
+
   it('tell a trade or a signing made between two weeks', () => {
     const y = years[1]!, [a, b] = [teams[0]!, teams[1]!], f = y.start.franchise;
     const mine = f.depthCharts[a]!.slots.QB[0]!, his = f.rosters[b]!.active.find((id) => f.players[id]!.position === 'WR')!;

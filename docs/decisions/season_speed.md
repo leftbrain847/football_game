@@ -37,6 +37,8 @@ node dist/sims/time.js --which later --from std1.json
 - The engine (#574): work no defender used is not done.
 - The teams' practice of a rule or physics change goes to the workers too (#582).
 
+**On the one-page build too** (2026-12-30). The live page and the snapshots are one file, so until now they had no workers: the league sim ran on the page's own thread, and a new franchise's first game waited on 24 practice games with the page frozen 1 to 2 seconds at a time. The page now carries the sim worker's code and starts it from a blob (`src/client/league/sim_worker_url.inline.ts`), loading nothing. Headless Chrome, two threads (so one worker): the same 37 s wait, but 24 freezes of 1.1 to 2.9 s became none over 0.4 s. More cores mean more workers and a shorter wait; not measured here. It costs 0.8 MB in the page (0.3 MB sent) and about 0.1 s of opening at a sixth of this machine's speed. Where a host refuses blob workers the sim runs on the page as before (checked with a policy that blocks them). The hosted app is unchanged.
+
 **What is left.** With workers, the games are nearly all of it, and a game's time is spread thin: no function has more than 6%. Tried without gain (under 1%): one shape for the play's state, fewer object copies in the trenches, typed arrays in the body step, written-out sine and arctangent. The next big step would be an engine that changes its state in place, a rewrite.
 
 **Not measured.** More than one worker: this machine has two threads of one core, so two workers were no faster than one here. A real phone.

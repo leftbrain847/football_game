@@ -27,13 +27,25 @@ export function windowScale(p: Pick<Player, 'devCurve' | 'position'>, cfg: Aging
   return clamp(standard / mine, cfg.growth.window.min, cfg.growth.window.max);
 }
 
+/** Overall points a year he grows by on his curve with this work ethic (0–100), before the year's luck and the potential cap. */
+export function growthRate(p: Pick<Player, 'devCurve' | 'position'>, workEthic: number, cfg: AgingConfig): number {
+  const share = cfg.growth.base + cfg.growth.workEthic * (workEthic / 100);
+  return DEV_CURVES[p.devCurve].growthPerYear * share * windowScale(p, cfg);
+}
+
+/** The share of a year's growth that shows in his overall: legs grow less (`physical.growthShare`), so where they count for more, less does. */
+export function growthShown(p: Pick<Player, 'position'>, cfg: AgingConfig): number {
+  let sum = 0, all = 0;
+  for (const [k, w] of Object.entries(POSITION_SPECS[p.position].overall) as [keyof Ratings, number][]) {
+    sum += w * ((cfg.physical.keys as readonly string[]).includes(k) ? cfg.physical.growthShare : 1); all += w;
+  }
+  return all > 0 ? sum / all : 0;
+}
+
 /** How far his overall should move this year (before the potential cap), from where he is on his curve. */
 export function overallChange(p: Player, year: number, rand: () => number, cfg: AgingConfig): number {
   const age = ageOf(p, year), { peakAge, declineAge } = careerAges(p), curve = DEV_CURVES[p.devCurve];
-  if (age < peakAge) {
-    const share = cfg.growth.base + cfg.growth.workEthic * (p.personality.workEthic / 100);
-    return curve.growthPerYear * share * windowScale(p, cfg) + gauss(rand) * cfg.growth.sd;
-  }
+  if (age < peakAge) return growthRate(p, p.personality.workEthic, cfg) + gauss(rand) * cfg.growth.sd;
   if (age < declineAge) return gauss(rand) * cfg.peakSd;
   const past = age - declineAge;
   return -(curve.declinePerYear * (cfg.decline.base + cfg.decline.perYear * past)) + gauss(rand) * cfg.decline.sd;
