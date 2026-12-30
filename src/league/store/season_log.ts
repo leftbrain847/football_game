@@ -136,11 +136,11 @@ const engineDefaultsNow = () => ({
 export function configOfSnapshot(snap: Pick<SeasonSnapshot, 'config' | 'engineDefaults'>): LeagueSimConfig {
   const g = snap.config.game, engine = g.engine as DeepPartial<GameConfig>;
   // A man's say when his deal ends, and promises, are written only when on, so a snapshot without them was played with them off.
-  const config: LeagueSimConfig = {
-    ...snap.config,
+  const wasOff = {
     ...(snap.config.stay || !DEFAULT_STAY_CONFIG.enabled ? {} : { stay: { ...DEFAULT_STAY_CONFIG, enabled: false } }),
     ...(snap.config.word || !DEFAULT_WORD_CONFIG.enabled ? {} : { word: { ...DEFAULT_WORD_CONFIG, enabled: false } }),
   };
+  const config: LeagueSimConfig = Object.keys(wasOff).length ? { ...snap.config, ...wasOff } : snap.config;
   // Each engine switch as it stood then, laid over where today's default differs and its overrides say nothing.
   const was = snap.engineDefaults, now = engineDefaultsNow(), said = {
     duAi: engine.next?.du?.ai?.enabled, contact: engine.moves?.contact?.enabled, moveEv: engine.moves?.ai?.ev?.enabled, bodies: engine.run?.bodies?.enabled,
