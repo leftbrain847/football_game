@@ -37,6 +37,8 @@ node dist/sims/time.js --which later --from std1.json
 - The engine (#574): work no defender used is not done.
 - The teams' practice of a rule or physics change goes to the workers too (#582).
 
+**Started early** (2026-12-30). A new league's 24 practice games start in the workers as the franchise opens, while the player reads the Team page; his first game, or a sim, takes them over wherever they are (`learnAhead`, `src/client/league/learn.ts`). In headless Chrome with one worker, a player who looks around for 20 s waits 15 s for his first game where he waited 37. Never on the page's own thread: with no workers nothing starts early.
+
 **What is left.** With workers, the games are nearly all of it, and a game's time is spread thin: no function has more than 6%. Tried without gain (under 1%): one shape for the play's state, fewer object copies in the trenches, typed arrays in the body step, written-out sine and arctangent. The next big step would be an engine that changes its state in place, a rewrite.
 
 **Not measured.** More than one worker: this machine has two threads of one core, so two workers were no faster than one here. A real phone.

@@ -17,6 +17,7 @@ import { phaseWord, showHub } from './hub';
 import { deleteSlot, exportSlot, freeSlot, listSlots, loadFranchise, openSaves, saveFranchise, type SaveBackend } from './store';
 import { markRoute, setShellFranchise } from '../shell/shell';
 import { pageHeader, section, skeleton } from '../ds/components';
+import { learnAhead } from '../league/learn';
 import './franchise.css';
 
 const randomSeed = (): number => crypto.getRandomValues(new Uint32Array(1))[0] ?? 1;
@@ -169,6 +170,8 @@ function showHome(state: FranchiseState, slot: string | null, onExit: () => void
     });
     return;
   }
+  // A new league's practice games start while you look around, so your first game doesn't wait for them.
+  learnAhead(state);
   showHub(state, slot, {
     onBack: () => void showFranchises(onExit), onExport: (s, back) => showExport(writeText(s, team), back), notes,
     // A new file from Go back in time: opened like any saved file.

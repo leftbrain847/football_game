@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { FranchiseState } from '../../src/franchise';
 import { emptyTape, handleSim, newSimWorker, type SimRequest } from '../../src/league';
-import { learnRulesOnce } from '../../src/client/league/learn';
+import { learnAhead, learnRulesOnce } from '../../src/client/league/learn';
 import { contextPatch, openPool, poolSize } from '../../src/client/league/pool';
 import { simSeasons, type SimOptions, type SimProgress } from '../../src/client/league/sim';
 import { DEFAULT_ONE_EP } from '../../src/league/adapt/ep_table';
@@ -228,4 +228,53 @@ describe('league sim workers', () => {
     expect(await r.done).toEqual({ seasons: 0, stopped: true });
     expect(saved).toEqual([]);
   });
+});
+
+describe('learning started as the franchise opens', () => {
+  const settle = () => new Promise((ok) => setTimeout(ok, 0));
+  const later = (state: FranchiseState, open: Parameters<typeof learnRulesOnce>[4], steps: number[] = []) => learnRulesOnce(state, LEARN, (l) => steps.push(l.done), () => false, open);
+
+  it('the game that needs it takes it over: the same file, no practice game played twice, and a change made meanwhile kept', async () => {
+    const here = await later(mine(), () => null), log: SimRequest['type'][] = [], state = mine();
+    let own = 0;
+    learnAhead(state, LEARN, () => openPool(2, standIn(log)));
+    // Opened again (back to the list and in): the same run goes on.
+    learnAhead(state, LEARN, () => { own++; return null; });
+    await settle();
+    const edited: FranchiseState = { ...state, extra: { ...state.extra, watch: ['x'] } }, steps: number[] = [];
+    const learned = await later(edited, () => { own++; return null; }, steps);
+    expect(leagueOf(learned)!.ep).toEqual(leagueOf(here)!.ep);
+    expect(learned.extra?.['watch']).toEqual(['x']);
+    expect(log.filter((t) => t === 'bootstrap').length).toBe(PRACTICE);
+    expect(own).toBe(0);
+    // Taken over once: it isn't kept for a later file.
+    await later(mine(), () => { own++; return null; });
+    expect(own).toBe(1);
+  }, 300_000);
+
+  it('the league sim takes it over too, saving once', async () => {
+    const main = await learnOnly({ workers: 0 }), log: SimRequest['type'][] = [], sims: SimRequest['type'][] = [];
+    learnAhead(mine(), LEARN, () => openPool(2, standIn(log)));
+    const joined = await learnOnly({ workers: 2, pool: (n) => openPool(n, standIn(sims)) });
+    expect(JSON.stringify(joined.saved)).toBe(JSON.stringify(main.saved));
+    expect(sims).not.toContain('bootstrap');
+  }, 300_000);
+
+  it('without workers it never starts; one that fails, or whose rules changed, is learned again when it is needed', async () => {
+    const warned = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const here = await later(mine(), () => null);
+    let own = 0;
+    const none = (): null => { own++; return null; };
+    learnAhead(mine(), LEARN, () => null);
+    expect(JSON.stringify(await later(mine(), none))).toBe(JSON.stringify(here));
+    learnAhead(mine(), LEARN, () => openPool(2, standIn([], 2, 'bootstrap')));
+    expect(JSON.stringify(await later(mine(), none))).toBe(JSON.stringify(here));
+    expect(warned).toHaveBeenCalledTimes(1);
+    // A touchdown worth 9 since it started: what it learned is about another game.
+    const ruled = under({ sport: { scoring: { touchdown: 9 } } });
+    learnAhead(mine(), LEARN, () => openPool(2, standIn([])));
+    expect(JSON.stringify(await later(ruled, none))).toBe(JSON.stringify(await later(ruled, () => null)));
+    expect(own).toBe(3);
+    warned.mockRestore();
+  }, 300_000);
 });

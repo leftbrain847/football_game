@@ -31,12 +31,14 @@ export function learnFirst(host: LearnHost, then: () => void, cfg: LeagueSimConf
   if (!learning && !rulesToLearn(from, cfg)) return false;
   if (learning) { toast('Still learning the new rules: one moment.'); return true; }
   learning = true;
+  let told = false;
   void (async () => {
     try {
-      const learned = await learnRulesOnce(from, cfg, (l) => toast(learnWords(l), 'plain', LEARN_UI.toastMs), host.busy, pool);
+      const learned = await learnRulesOnce(from, cfg, (l) => { told = true; toast(learnWords(l), 'plain', LEARN_UI.toastMs); }, host.busy, pool);
       if (host.busy()) return;
       if (learned !== from) await host.save(withLearned(host.state(), learned));
-      toast('Rules learned.');
+      // Learned already while you looked around (`learnAhead`): nothing was said, so nothing is over.
+      if (told) toast('Rules learned.');
       learning = false;
       then();
     } catch (e) {
