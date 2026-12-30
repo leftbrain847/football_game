@@ -18,7 +18,7 @@ import {
   houseRuleNotes, houseRuleProblems, limitsOf, pendingConfig, reshapeBook, reshapeEffect, shapeArrivals, shapeIsEmpty, measureText, physicsLimits, physicsWords, practiceSnapsOf, sandboxOf, standardCoachDist, standardDist,
   tidySandbox, withPreset, type CoachParam, type Measure, type PhysicsId, type SandboxSettings,
 } from '../../league/sandbox';
-import { addScoutingClass } from '../../league/offseason';
+import { sampleClass } from '../../league/sandbox/samples';
 import '../league/league.css';
 import { overallOf } from '../../franchise';
 import { rulesTab } from '../league/rules';
@@ -223,10 +223,8 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
       });
     });
     const preview = el('div', { className: 'sb-preview' });
-    const previewBtn = button('Preview next draft class', () => {
-      const st = ctx.state!();
-      const withShape = { ...st, extra: { ...st.extra, sandbox: tidySandbox(draft) } };
-      const { state, ids, testing } = addScoutingClass(withShape, st.clock.year + 1);
+    const previewBtn = button('Show sample players', () => {
+      const { state, ids, testing } = sampleClass(ctx.state!(), tidySandbox(draft));
       const at = ids.map((id) => state.players[id]!).filter((p) => p.position === pos).slice(0, 8);
       preview.replaceChildren(el('table', { className: 'ds-table sb-preview-table' }, [
         el('thead', {}, [el('tr', {}, ['Player', 'Ht', 'Wt', '40', 'Spd', 'Str', 'Ovr'].map((h) => el('th', { text: h })))]),
@@ -240,7 +238,7 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
       section({ title: 'Position', sub: 'Each position has its own shapes. Draft classes come out this way, and coaches learn what the new bodies are worth from the games they play.' }, [posPick]),
       whenShown(),
       el('div', { className: 'sb-editors' }, editors),
-      section({ title: 'Sample players', sub: `What ${pos}s in next year’s class would look like (seeded: the same class every time).` }, [previewBtn, preview]),
+      section({ title: 'Sample players', sub: `What ${pos}s look like in these shapes. They’re made up: none of them will be in your drafts.` }, [previewBtn, preview]),
     ]);
   }
 
