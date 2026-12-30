@@ -123,3 +123,43 @@ export function judgeLeague(seasons: readonly SeasonFamilies[], cfg: VerdictConf
     settledAt, settleJudged: decades.filter((d) => d.complete).length >= cfg.settledDecades, verdict, reasons,
   };
 }
+
+/** Where a league stands now, for its own people (the League section's Story): the verdict's two tests read up to its last season. */
+export interface SettledNow {
+  seasons: number;
+  /** `takenOver`: one family dominant in each of the last `failStreak` seasons or more; `settled`: `settledDecades` decades of seasons with no new #1 and no family new to the top `topN`; else `open`. */
+  answer: 'takenOver' | 'settled' | 'open';
+  /** The dominant family's run up to the last season, or null when the last season had none. */
+  streak: { family: string; from: number; length: number } | null;
+  /** The #1 family now, and the season it last took over (null: #1 since the first season), and from whom. */
+  number1: string | null;
+  since: number | null;
+  from: string | null;
+  /** The last season a family was new to the top `topN`, and which (null: none after the first season). */
+  lastNew: { season: number; families: string[] } | null;
+  /** Seasons after the later of the two (after the first season when neither happened). */
+  quiet: number;
+}
+
+/** Null before `settledDecades` decades of seasons: too short a run to say. */
+export function settledNow(seasons: readonly SeasonFamilies[], cfg: VerdictConfig = DEFAULT_VERDICT_CONFIG): SettledNow | null {
+  const ss = [...seasons].sort((a, b) => a.season - b.season), needed = cfg.decade * cfg.settledDecades, n = ss.length;
+  if (n < needed) return null;
+  const ones = ss.map(numberOne), last = n - 1, seen = new Set<string>();
+  let change = 0, fresh = 0, news: string[] = [];
+  ss.forEach((s, i) => {
+    if (i > 0 && ones[i] !== ones[i - 1]) change = i;
+    const add = topFamilies(s, cfg.topN).filter((f) => !seen.has(f));
+    for (const f of add) seen.add(f);
+    if (i > 0 && add.length) { fresh = i; news = add; }
+  });
+  const family = dominantOf(ss[last]!, cfg);
+  let at = last;
+  while (family !== null && at > 0 && ss[at - 1]!.season === ss[at]!.season - 1 && dominantOf(ss[at - 1]!, cfg) === family) at--;
+  const streak = family === null ? null : { family, from: ss[at]!.season, length: last - at + 1 }, quiet = last - Math.max(change, fresh);
+  return {
+    seasons: n, answer: streak && streak.length >= cfg.failStreak ? 'takenOver' : quiet >= needed ? 'settled' : 'open', streak,
+    number1: ones[last]!, since: change ? ss[change]!.season : null, from: change ? ones[change - 1]! : null,
+    lastNew: fresh ? { season: ss[fresh]!.season, families: news } : null, quiet,
+  };
+}

@@ -246,3 +246,19 @@ button.wc-line:hover .wc-line-text { color: var(--c-ink); }
 .wp-table .wp-name { text-align: left; }
 .wp-table td.wp-link { color: var(--c-ink); text-decoration: underline; cursor: pointer; }
 button.ghost.wp-more { align-self: flex-start; min-height: 44px; }
+
+/* Formations (League, Plays): the line-up drawn from behind the offense. */
+.lg-fm { display: block; width: 100%; height: auto; margin: 0 0 var(--sp-3); }
+.lg-fm-los { stroke: var(--c-line-2); stroke-width: 0.25; }
+.lg-fm-line { fill: none; stroke: var(--c-ink-3); stroke-width: 0.3; }
+.lg-fm-man { fill: var(--c-ink); }
+.lg-fm-man.qb { fill: none; stroke: var(--c-ink); stroke-width: 0.35; }
+.lg-fm-man.rb { fill: var(--viz-2, #e76624); }
+.lg-fm-man.te { fill: var(--viz-3, #00a888); }
+
+/* By weather (a season's page): six short columns on a phone. */
+.lg-table.lg-weather th { white-space: normal; vertical-align: bottom; }
+.lg-table.lg-weather th, .lg-table.lg-weather td { padding-left: 6px; padding-right: 6px; }
+.lg-table.lg-weather tr > :first-child { padding-left: var(--sp-3); }
+.lg-table.lg-weather tr > :last-child { padding-right: var(--sp-3); }
+.lg-weather-note { margin-top: var(--sp-2); }

@@ -8,6 +8,8 @@ export * from './people';
 export * from './surprise';
 export * from './whatif';
 export * from './moves';
+export * from './weather';
+export * from './formations';
 export * from './what_changed';
 export * from './play_changes';
 export * from './spread';
