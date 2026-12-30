@@ -49,7 +49,7 @@ import { drawField, seatAt } from './draw';
 import { canDrawRoute, dutyChips, seatHeading, seatKeyOf, seatOf, tapDuty } from './seat';
 import { seatViolations } from '../../league/adapt/eleven';
 import { defenseSection, editDefense } from './defense_designer';
-import { HOST_WORDS, franchiseDefenseHost, franchisePlayHost, type DefenseHost, type PlayHost } from './host';
+import { HOST_WORDS, playbookWords, franchiseDefenseHost, franchisePlayHost, type DefenseHost, type PlayHost } from './host';
 import './designer.css';
 
 export interface DesignerOptions {
@@ -445,7 +445,7 @@ export function openPlayEditor(host: PlayHost, start: PlayDesign, back: () => vo
         legal,
         el('div', { className: 'dz-actions' }, giveBtn ? [testBtn, giveBtn] : [testBtn]),
         ...(lib ? [el('button', { className: 'ghost dz-lib-add', text: HOST_WORDS.saveToLibrary, onClick: () => { keep(); lib.keep(d); } })] : []),
-        el('p', { className: 'ui-note', text: !give ? HOST_WORDS.devicePlayNote : n ? `In ${n} playbook${n === 1 ? '' : 's'}.` : 'In no playbook yet.' }),
+        el('p', { className: 'ui-note', text: !give ? HOST_WORDS.devicePlayNote : playbookWords(n, n ? give.behind(d) : 0) }),
         ...(host.links?.(d, returnTo(() => openPlayEditor(host, d, back, backLabel))) ?? []),
         result,
         panel,
