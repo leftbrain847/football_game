@@ -52,6 +52,14 @@ describe('LOS', () => {
     expect(hit.vel).toEqual({ x: 2, y: 5 * cfg.sim.losWallRestitution });
   });
 
+  it('leaves a man a block has driven back behind it where he is (he hopped up to 4 yards to the line when the block ended)', () => {
+    const back = { side: 'offense' as const, crossedLos: true, pos: { x: 10, y: losY - 3.8 } };
+    const k = { pos: { x: 10, y: losY - 3.7 }, vel: { x: 0, y: 2 } };
+    expect(applyLos(k, back, r, 'live', losY, cfg)).toEqual({ ...k, crossedLos: false });
+    // From the far side he still stops at it.
+    expect(applyLos(k, { ...back, pos: { x: 10, y: losY + 0.1 } }, r, 'live', losY, cfg).pos.y).toBe(losY);
+  });
+
   it('does not stop offense disks that have not crossed yet (QB, backs)', () => {
     const qb = { side: 'offense' as const, crossedLos: false };
     const k = { pos: { x: 10, y: losY - 6 }, vel: { x: 0, y: -2 } };

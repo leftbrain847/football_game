@@ -40,7 +40,7 @@ export interface LosResult extends Kinematics {
  */
 export function applyLos(
   k: Kinematics,
-  disk: Pick<Stone, 'side' | 'crossedLos'>,
+  disk: Pick<Stone, 'side' | 'crossedLos'> & Partial<Pick<Stone, 'pos'>>,
   radius: number,
   phase: Phase,
   losY: number,
@@ -48,7 +48,8 @@ export function applyLos(
 ): LosResult {
   const rules = config.sport.los;
   const gap = config.sim.losGapYds;
-  let crossedLos = disk.crossedLos;
+  // Already behind it (a block drove him back), he is where he is: the rule stops a man running back, it doesn't lift him to the line.
+  let crossedLos = disk.crossedLos && !(phase !== 'presnap' && disk.pos !== undefined && disk.pos.y < losY);
   // Live and nothing to hold back (nearly always): no copies.
   if (phase !== 'presnap' && !(disk.side === 'offense' && rules.oneWayAfterSnap && crossedLos && k.pos.y < losY)) {
     if (disk.side === 'offense' && rules.oneWayAfterSnap && k.pos.y > losY) crossedLos = true;
