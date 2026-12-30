@@ -34,7 +34,7 @@ export interface SeasonSummary {
   archetypes: Partial<Record<Position, Archetype>>;
   /**
    * What worked this season: by play, defensive call and ball carrier's body. Only the newest seasons keep all of it
-   * (`history.tapeSeasons`, film.ts); older ones keep `plays` and `runBy`.
+   * (`history.tapeSeasons`, film.ts); older ones keep `plays`, `runBy` and `skies`.
    */
   tape: Tape;
   /** A slimmed season's teams that ran each play (film.ts `slimFilm`); absent while the full film is kept. */
