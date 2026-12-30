@@ -312,6 +312,10 @@ export function writeColumn(w: Week, press: Press, cfg: ColumnConfig = DEFAULT_C
     return out;
   };
 
+  /** Would this line's "He" point at the wrong man: the one before it ends on a sentence about somebody else (whose job it was)? */
+  const astray = (before: string, next: string, lead: Fact): boolean => /^(?:He|His) /.test(next)
+    && ['from', 'to', 'for'].some((k) => typeof lead.data[k] === 'string' && before.split(/(?<!\bSt)\. /).pop()!.startsWith(String(lead.data[k])));
+
   /** A subject told: its first fact in full, then one more thing about him or the game, then (when due) how he came. */
   const tell = (s: Subject): Item | null => {
     if (s.take) return s.take.settled ? ownUp(s.take) : opinion(s.take);
@@ -338,8 +342,10 @@ export function writeColumn(w: Week, press: Press, cfg: ColumnConfig = DEFAULT_C
     if (lead && !alone && !s.story) for (const f of open) {
       if (parts.length >= (items.length ? 2 : 3)) break;
       if (f === lead || f.kind === lead.kind) continue;
+      // The playoff game between them may be the last meeting just told.
+      if (f.kind === 'rematch' && facts.some((id) => { const g = byId.get(id); return g?.kind === 'game' && g.when.year === f.data['year'] && g.when.week === 100 + Number(f.data['round']); })) continue;
       const text = say(f, f.kind, 'also', false);
-      if (!text) continue;
+      if (!text || astray(parts[parts.length - 1]!, text.text, lead)) continue;
       two = true;
       parts.push(text.text);
       facts.push(...text.facts);
@@ -347,14 +353,14 @@ export function writeColumn(w: Week, press: Press, cfg: ColumnConfig = DEFAULT_C
     if (!lead) return null;
     if (s.story) {
       const more = storyLine(s.story, s.mention!, lead);
-      if (more) { parts.push(more.text); facts.push(...more.facts); }
+      if (more && !astray(parts[parts.length - 1]!, more.text, lead)) { parts.push(more.text); facts.push(...more.facts); }
       if (s.who && s.mention!.why === 'closed') for (const x of summing(s.who, lead)) { parts.push(x.text); facts.push(...x.facts); }
       return { text: parts.join(' '), facts: [...new Set(facts)], ...(more || s.mention!.why === 'closed' ? { thread: s.story.id } : {}), players: s.who ? [s.who] : [] };
     }
     if (items.length && !two && s.weight < cfg.single) return null;
     if (s.who && !alone && parts.length === 1 && !FRESH.has(lead.kind)) {
       const text = say(lead, String(lead.data['how']), 'past', false);
-      if (text !== null) { parts.push(text.text); facts.push(...text.facts); }
+      if (text !== null && !astray(parts[0]!, text.text, lead)) { parts.push(text.text); facts.push(...text.facts); }
     }
     return { text: parts.join(' '), facts: [...new Set(facts)], players: s.who ? withOthers(s.who, parts.join(' '), facts) : [] };
   };

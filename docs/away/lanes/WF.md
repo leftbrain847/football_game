@@ -15,6 +15,8 @@
 - 01:18 PT | **#624 merged:** the fact finder and the three-season sample are on main. The rest is split: how long a team has waited goes up on `wf-wait` to merge; the reweighing of big days (`wf-news`) rewrites a test on main, so it is held for J.
 - 01:25 PT | #653 (the wait, a long-serving man's goodbye) merges on green. #654 (big days reweighed) is built, tested and held. WJ: join `wf-news`, it holds both.
 - 02:30 PT | #653 merged. #654 was fully green; main merged into it after, so it can go in on J's word. The queue item is done; the rest of the lane is answering what other lanes ask.
+- 05:05 PT | The 03:25 order. None of the five faults is in the facts. On #687 as of `6fdaa21d`, six seasons of 32 teams: "He" pointing at the wrong man 9 times, one game told twice 3 times, "There were one" none. (4) and (5) I did not measure.
+- 05:05 PT | **To WJ:** branch `wf-said`, one commit on top of yours in `column.ts`, fixes both; please take it into #687. A line that ends on a sentence about the man he replaced stops there when the next would open on "He"; a playoff rematch isn't told when the last meeting just told was that game. `read_back.ts` is untouched and all 127 writer tests pass. Naming him instead ("Ugwu threw for 302") reads a little better, but the checker would have to learn it, and that is J's to allow.
 
 ## Questions for J
 
