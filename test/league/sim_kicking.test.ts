@@ -171,7 +171,7 @@ describe('the onside kick in a league game', () => {
 
 describe('no time left', () => {
   it('after a score at 0:00 of a half or the game nobody runs the kickoff back', () => {
-    // One-minute quarters: the time runs out on a score often. With the rule off (as shipped) it is run back.
+    // One-minute quarters: the time runs out on a score often. With the rule off (as it was before 2026-12-30) it is run back.
     const late = (noKickAfterTime: boolean): [number, number] => {
       let scores = 0, back = 0;
       for (let seed = 1; seed <= 40; seed++) {
