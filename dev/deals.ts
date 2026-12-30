@@ -36,6 +36,8 @@ document.getElementById('app')!.replaceChildren(el('div', { className: 'dev' }, 
   ...picks.map((i) => el('button', { className: 'ds-btn secondary', text: `${teamName(teams[i]!)}, ${wins(i)}-${9 - wins(i)}`, onClick: () => open(i) })),
 ]));
 open(q.has('team') ? Number(q.get('team')) : picks[2]!);
+// The sheet plays the summer out first.
+while (!document.querySelector('.dl-list')) await new Promise((r) => setTimeout(r, 50));
 [...document.querySelectorAll('details')].slice(0, Number(q.get('open') ?? 0)).forEach((d) => { d.open = true; });
 if (q.has('gone')) { const last = [...document.querySelectorAll('.dl-part')].at(-1)!; last.querySelectorAll('details').forEach((d, i) => { d.open = i < 3; }); last.scrollIntoView(); }
 document.body.dataset['ready'] = '1';

@@ -97,9 +97,11 @@ function played(x: SummersInput, c: ToCome, i: number): { film: Map<PlayerId, nu
   return { film, record: { won, lost: c.lost + c.games - (won - c.won) } };
 }
 
-export function maybeSummers(x: SummersInput, ids: readonly PlayerId[], S: SummersConfig = DEFAULT_SUMMERS_CONFIG): Map<PlayerId, Summers> {
+/** Plays the summers out one a step, yielding the share done: a phone takes seconds over them all. */
+export function* playSummers(x: SummersInput, ids: readonly PlayerId[], S: SummersConfig = DEFAULT_SUMMERS_CONFIG): Generator<number, Map<PlayerId, Summers>, void> {
   const mine = new Set(ids), n = new Map(ids.map((id) => [id, { signed: 0, left: 0, noRoom: 0, asked: [] as number[] }]));
   for (let i = 0; i < S.draws; i++) {
+    yield i / S.draws;
     const players: FranchiseState['players'] = {};
     for (const [id, p] of Object.entries(x.franchise.players)) {
       const k = mine.has(id) ? x.known(id) : null, score = (s: PersonalityKey): number => maybeScore(k?.[s], i, id, s);

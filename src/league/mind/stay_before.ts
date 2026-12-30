@@ -17,7 +17,7 @@ import { DEFAULT_USAGE_CONFIG } from '../usage/config';
 import { learnUsage } from '../usage/learn';
 import { useKeyOf } from '../usage/record';
 import type { Position } from '../../franchise/positions';
-import { maybeSummers, type Summers, type ToCome } from './summers';
+import { playSummers, type Summers, type ToCome } from './summers';
 import { DEFAULT_STAY_CONFIG, askedPrice, stayFacts, stayRange, type KnownMind, type Range, type StayFacts, type StayRange } from './stay';
 
 /** What your staff would do with him today: want him and have the room, want him and not, or let him go (and why). */
@@ -39,7 +39,13 @@ export interface StayPreview {
 }
 
 /** The men of `team` whose deals end after this season, the staff's best first. `season`: the season so far. */
-export function stayPreview(state: FranchiseState, team: TeamId, season: Pick<LeagueSeason, 'year' | 'records' | 'charts' | 'schedule' | 'week' | 'champion' | 'tape'>, known: (id: PlayerId) => KnownMind, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG): StayPreview[] {
+export function stayPreview(...args: Parameters<typeof previewing>): StayPreview[] {
+  const run = previewing(...args);
+  for (;;) { const r = run.next(); if (r.done) return r.value; }
+}
+
+/** The same a step at a time, yielding the share done, for a screen that stays alive while it runs. */
+export function* previewing(state: FranchiseState, team: TeamId, season: Pick<LeagueSeason, 'year' | 'records' | 'charts' | 'schedule' | 'week' | 'champion' | 'tape'>, known: (id: PlayerId) => KnownMind, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG): Generator<number, StayPreview[], void> {
   const w = worldOf(state), f = withCharts(w.franchise, season.charts), year = season.year + 1, C = cfg.contracts ?? DEFAULT_CONTRACT_CONFIG, S = cfg.stay ?? DEFAULT_STAY_CONFIG;
   const r = f.rosters[team];
   if (!r) return [];
@@ -62,7 +68,7 @@ export function stayPreview(state: FranchiseState, team: TeamId, season: Pick<Le
     const rec = season.records[team] ?? { w: 0, l: 0, t: 0 };
     toCome = { won: rec.w, lost: rec.l, tied: rec.t, games: gamesLeft, moved, playing };
   }
-  const summers = maybeSummers({ toCome, franchise: f, team, year, known, unsigned: w.unsigned, worth, worthTo, rules: { cfg: S, facts }, contracts: C, cfg }, ending.map((p) => p.id));
+  const summers = yield* playSummers({ toCome, franchise: f, team, year, known, unsigned: w.unsigned, worth, worthTo, rules: { cfg: S, facts }, contracts: C, cfg }, ending.map((p) => p.id));
   return ending
     .sort((a, b) => value(b) - value(a) || (a.id < b.id ? -1 : 1))
     .map((p) => {
