@@ -63,6 +63,7 @@ import type { SimHost } from '../league/job';
 import { openSeason } from './season';
 import { openSummer, SUMMER_WORDS } from './summer';
 import { summerOf } from '../../league/summer';
+import { withChartInForce } from '../../league/store/charts';
 import { carryYear } from '../../league/store/rewind';
 import { franchiseLook } from '../game/watch3d';
 
@@ -162,9 +163,10 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
     draw();
   };
   const depth = (focus?: { slot: ChartSlot; pkg?: PackageId; playerId?: string; sheet?: boolean }, back: () => void = home): void => void (!waitForSim() && openDepthChart({
-    state, teamId: team.id, ...(focus ? { focus } : {}),
+    // The chart your team plays now, your coach's in-season changes included, so an edit starts from it and counts.
+    state: withChartInForce(state, team.id), teamId: team.id, ...(focus ? { focus } : {}),
     // The chart screen holds its own copy of the franchise; careers (follows made from its rows) stay the hub's.
-    onChange: (next) => { chartFrom ??= state; change(withCareer(next, careerOf(state)), false); },
+    onChange: (next) => { chartFrom ??= withChartInForce(state, team.id); change(withCareer(next, careerOf(state)), false); },
     onExit: () => {
       if (chartFrom) { change(noteRoleChanges(chartFrom, state, changedTeams(chartFrom, state)), false); chartFrom = null; }
       if (dirty) void persist().then(back); else back();
@@ -183,9 +185,9 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
     // saves at once; the screen under the card is drawn again as it was, with his card open on the new listing.
     moveTo: (p, pos) => {
       if (waitForSim()) return;
-      const next = changePosition(state, p.id, pos);
-      if (next === state) return;
-      change(noteRoleChanges(state, next, changedTeams(state, next)), true);
+      const now = withChartInForce(state, team.id), next = changePosition(now, p.id, pos);
+      if (next === now) return;
+      change(noteRoleChanges(now, next, changedTeams(now, next)), true);
       const at = captureView();
       cardScreen?.(p.id);
       restoreScreen(at);
@@ -193,7 +195,11 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
     // The card greys the button while the sim runs (src/client/explore/trade_button.ts); this guard stays for a stale card.
     tradeBusy: simming,
     onTradeBusy: (f) => sim.on((e) => { if (e.type === 'start' || e.type === 'done') f(); }),
-    tradeFor: (p, host) => void (!waitForSim() && openTradeSheet({ state, playerId: p.id, host, onAccept: (next, sides) => { change(noteTrade(state, next, sides), true); if (chartFrom) chartFrom = state; const at = captureView(); roster({ openPlayerId: p.id }); restoreScreen(at); } })),
+    tradeFor: (p, host) => {
+      if (waitForSim()) return;
+      const now = withChartInForce(state, team.id);
+      openTradeSheet({ state: now, playerId: p.id, host, onAccept: (next, sides) => { change(noteTrade(now, next, sides), true); if (chartFrom) chartFrom = state; const at = captureView(); roster({ openPlayerId: p.id }); restoreScreen(at); } });
+    },
   });
 
   // The League section: seasons, plays, styles, the hall, and the sim (each finished season is saved at once).
@@ -353,8 +359,8 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
         // The pause menu's Save to team depth chart (after its confirm): your chart from the next game on.
         saveDepth: async (orders) => {
           if (simming()) throw new Error('The league is simming: stop it to change your team.');
-          const next = withSlotOrders(state, team.id, orders);
-          change(noteRoleChanges(state, next, [team.id]), false);
+          const now = withChartInForce(state, team.id), next = withSlotOrders(now, team.id, orders);
+          change(noteRoleChanges(now, next, [team.id]), false);
           await persist();
         },
         // A finished game goes into the save: snaps (moved players learn their new position), box score, moments, and
