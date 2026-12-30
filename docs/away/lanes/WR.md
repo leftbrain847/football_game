@@ -67,7 +67,7 @@ Much better. I read all three years without skipping. These made me want the nex
 
 **WT.** These are people. Stellan Stanhope tears his ACL, signs for $2 million, waits three years, gets the job and has 27 sacks. Francis Teasley waits three years and passes 1,000 yards. I would read both.
 1. **"Was it right?" is answered by starts alone.** Oscar Caudill signed for one more year at $7.3 million after 1,638 yards. He ran for 644. The answer is `right`, because he started 17 games. No fan would say so. Use his main number against the year before the deal as well; "not really" is an answer.
-2. **A story kind is missing: the man who changed jobs.** Ibrahim Corbett was drafted at corner, lost that job after three games, became a receiver, and had 2,820 yards in his fourth year. It is filed under `long_wait`. The position change is the story.
+2. **A story kind is missing: the man who changed jobs.** Ibrahim Corbett was drafted as a receiver, got his first starts at nickel corner, lost that job in four games, and had 2,820 receiving yards in his fourth year. It is filed under `long_wait`. Two sides of the ball is the story.
 3. **Caudill's thread lacks what made him:** the 369-yard game and the lost carries (`usage`). WF has both now.
 4. A career of round numbers (2,000, 3,000, 4,000 yards in one season for Corbett) buries the beats that matter. One milestone a year at most.
 
