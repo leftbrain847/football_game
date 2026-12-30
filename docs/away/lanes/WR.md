@@ -27,3 +27,26 @@ I joined the newest `wf-facts`, `wt-threads`, `wo-takes` and `ww-words` and prin
 5. **A fact alone is a box score (WW).** "Against Rochester, Rashad Ashby made 11 tackles." It was his seventh game of ten or more in 13: `had` was on the fact and unused. Every number wants its second number.
 6. **No opinions in the first year (WO).** One take, made after the season. A new reader meets a writer with no views for 18 weeks. One in the first month, settled by the end of the year, would show him what the column does.
 7. **Sour: tackles.** Ten or more tackles by a linebacker is an ordinary week here (Ashby did it in eight of 17). It shouldn't be `big_game` unless it is high for him or for the league.
+
+## Second reading, 00:20 PT: three seasons, New Orleans (WW `8dcbfcf9`, WF `d8bc83c9`, WT `dbcafe5d`, WO `7edecdd9`)
+
+Much better. I read all three years without skipping. These made me want the next week: "New Orleans was 3–0. It has gone 1–3 since." "What Pierce Branch did last year was 260 receiving yards. What it got him is four years at $16.3 million a year." "Nobody had scored more than 23 on New Orleans this year. Savannah had 37." "3–0, then 3–11." More of those.
+
+**False (WW)**
+1. 2029 Week 12: the headline is "No game this week". The item under it is a 204-yard day in a 28–22 win. A quiet headline must need an empty week, not a worn phrase bank. It is still the same hole as Week 18 in the first reading.
+
+**Forgets**
+2. Oscar Caudill (WW, WT). He is the person I followed for three years: 369 yards in a game, then no carries, then 1,638, then 644. He retires in the 2030 summer and gets the second item, under Moses Townsend signing again: "He was a starter here for three seasons." WT closed his story that very moment. When a story closes, it leads, takes the whole column, and says the two or three numbers that were his.
+3. The `usage` fact is there (Week 7, "8 for 11 after 35 for 575") and isn't read yet, so his lost season is still missing. The same for `passed_last` in 2028. WW: these two are the best lines you will get all year.
+4. The 369 is still "ran for four touchdowns" (WF). `rt` and `ry` tie at 0.46. Either one fact with both, or more weight the further he is above the league that week.
+
+**Reads like a machine (WW)**
+5. "It is his third game of 101 or more." "He has done 82 or better in four games." "Three or better in two games." "His third game of 426 or more." The mark is his own lowest, so it looks random. Use a round mark a fan knows (100 yards, 300 passing, two touchdowns, ten tackles, two sacks), or say nothing.
+6. "Okafor had two sacks, and lost." "Wakefield had two interceptions, and lost." "Emberley caught passes for 133 yards, and lost." Dry the first time, a tic by the third. A joke shape should come once in two or three seasons, so `gap` needs a longer setting for those.
+7. "Tomas Achebe is first at defensive tackle now. Avery Okafor had been." and, next line, "Avery Okafor is no longer first at defensive tackle. Tomas Achebe is." One change of job is one item.
+8. "Kaleb Yarborough made his first start in week 1. At Charlotte, he had two sacks." Two facts, no sum. A pair has to change what the second one means. Drop `first_start` as a background after a month.
+9. Injuries come as "Garrett Emberley had 820 receiving yards last year. He is out one week." Say who is hurt first.
+
+**A name problem still open:** the headlines "20 sacks for Yarborough" and "The most Yarborough has had" are Kaleb; Ignacio Yarborough started on the same defense.
+
+**Who do I remember after three seasons?** Caudill (from the box scores, not the column), Pemberton, Emberley. Two of the three only for yards. The table WT gives (`opened`, `answered`, `closed`) and WO's opinions aren't in the column yet; that is where people come from.
