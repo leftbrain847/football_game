@@ -20,10 +20,10 @@ function write(seed: number, years: number): { p: ReturnType<typeof pretend>; co
   }
   return { p, columns, used };
 }
-const books = [1, 2, 3, 4, 5, 6].map((seed) => write(seed, 12));
+const books = [1, 2, 3, 4, 5, 6, 7, 8].map((seed) => write(seed, 12));
 
 describe("the writer's words", () => {
-  it('claims nothing the facts do not say: every sentence of 72 seasons, worked out again', () => {
+  it('claims nothing the facts do not say: every sentence of 96 seasons, worked out again', () => {
     const wrong = new Set<string>();
     for (const { p, columns } of books) for (const c of columns) for (const i of [c.headline, ...c.items]) for (const x of readBack(i, i === c.headline, c.when, PRETEND_CITY, p.facts)) wrong.add(x);
     expect([...wrong].slice(0, 60)).toEqual([]);
@@ -32,7 +32,8 @@ describe("the writer's words", () => {
   it('tells every turn a story can take, and says only what the story and the facts do', () => {
     const wrong = new Set<string>(), used = new Set<string>();
     for (const { p } of books) for (const { week } of storyWeeks(p)) {
-      const { column, press } = writeColumn(week, emptyPress());
+      // A man who is simply gone is asked after only when he was in print before.
+      const { column, press } = writeColumn(week, { ...emptyPress(), stories: { 'story.x': 2 } });
       for (const id of Object.keys(press.used)) used.add(id);
       const story: Story = week.book!.stories[0]!;
       for (const i of column ? [column.headline, ...column.items] : []) for (const x of readBack(i, i === column!.headline, week.when, PRETEND_CITY, p.facts, { story })) wrong.add(x);
@@ -96,6 +97,17 @@ describe("the writer's words", () => {
       }
       expect(wrong).toEqual([]);
       expect(printed).toBeGreaterThan(100);
+    }
+  });
+
+  it('never lets a title, a lost final or the end of a season go by unsaid', () => {
+    for (const { p, columns } of books) {
+      const at = (f: Fact): Column | undefined => columns.find((c) => c.when.year === f.when.year && c.when.week === f.when.week);
+      for (const f of p.facts.values()) {
+        const last = f.kind === 'game' && f.data['final'] === true && f.data['won'] === false;
+        if (f.kind === 'champion' || last) expect(at(f)!.headline.facts, `${f.id}: ${at(f)!.headline.text}`).toContain(f.id);
+        if (f.kind === 'playoffs' || f.kind === 'season') expect([at(f)!.headline, ...at(f)!.items].flatMap((i) => i.facts), f.id).toContain(f.id);
+      }
     }
   });
 
