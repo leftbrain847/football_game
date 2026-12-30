@@ -437,7 +437,7 @@ export interface QbState {
 
 /** The carry after a catch or a handoff. */
 export interface CarryState {
-  /** The snap was thrown out wide to him (`next.pb.farSnap`): as plain to see as a pass, so nobody waits out his read of a run. */
+  /** The snap was thrown out wide to him (`next.pb.farSnap`): played as a catch out there would be, not as a run between the blockers. */
   far?: true;
   /** A carry after a catch, or a run (after the handoff). */
   kind: 'catch' | 'run';

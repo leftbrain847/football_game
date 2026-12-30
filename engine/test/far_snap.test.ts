@@ -1,8 +1,10 @@
 /** A direct snap to a man lined up wide is thrown to him (`next.pb.farSnap`): off, he has it at the snap from any distance; on, it takes the time it takes, and a back's direct snap is as it was. */
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_GAME_CONFIG, runPlay, step, type PlayState, type ReceiverSlot, type ResolvedConfig, type SimEvent } from '../src';
+import { DEFAULT_GAME_CONFIG, diskOf, runPlay, step, type PlayState, type ReceiverSlot, type ResolvedConfig, type SimEvent } from '../src';
 import { EXTRA_RUN_PLAYS } from '../src/config/run';
 import { slotsOf } from '../src/sim/playbook';
+import { lineActive } from '../src/sim/trenches';
+import { speedScale } from '../src/sim/yac';
 import { SETUP, feed, fullConfig, play } from './helpers';
 
 const direct = EXTRA_RUN_PLAYS.find((r) => r.directSnap)!;
@@ -53,9 +55,16 @@ describe('a direct snap to a man lined up wide', () => {
     expect(wide.events.some((e) => e.type === 'catch' || e.type === 'lateral')).toBe(false);
   });
 
-  it('nobody waits out his read of a run once it is thrown out there', () => {
-    const s = has(snapped(on, 'X')), rf = s.line!.rf!;
-    for (const at of Object.values(rf.readAt)) expect(at).toBeLessThanOrEqual(s.timeMs);
+  it('there it is played as a catch out there: no gaps to fit, no line, and he runs at a receiver\'s speed with it', () => {
+    const wide = has(snapped(on, 'X')), back = has(snapped(on, null));
+    expect(wide.yac!.kind).toBe('run');
+    expect(wide.line!.rf).toBeUndefined();
+    expect(lineActive(wide)).toBe(false);
+    expect(back.line!.rf).toBeDefined();
+    expect(lineActive(back)).toBe(true);
+    const share = (s: PlayState): number => speedScale(diskOf(s.disks, s.yac!.carrierId)!, s.timeMs, on, s.yac);
+    expect(share(wide)).toBeCloseTo(on.yac.carrier.speedFactor, 6);
+    expect(share(back)).toBeCloseTo(on.yac.carrier.runSpeedFactor, 6);
   });
 
   it('every one of them ends, and the same seed gives the same play', () => {
