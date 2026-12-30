@@ -1,7 +1,7 @@
 /** Shopping your men, calls, and the rules that keep both from being a money machine (src/franchise/trade/{terms,shop,calls}.ts). */
 import { describe, expect, it } from 'vitest';
 import {
-  answerCall, assetKey, DEFAULT_CALL_CONFIG, DEFAULT_DEAL_RULES, DEFAULT_TRADE_CONFIG as C, evaluateTrade, executeTrade, ledgerOf, offerFrom, overall, paidFor, pickAsset, picksOwnedBy, pinPlayer, playerAsset, playerValueTo,
+  answerCall, assetKey, DEFAULT_CALL_CONFIG, DEFAULT_DEAL_RULES, DEFAULT_SHOP_CONFIG, DEFAULT_TRADE_CONFIG as C, evaluateTrade, executeTrade, ledgerOf, offerFrom, overall, paidFor, pickAsset, picksOwnedBy, pinPlayer, playerAsset, playerValueTo,
   rememberPaid, shopHim, theirRead, tradeContext, WANTS, weekCall, type Asset, type DealTerms, type FranchiseState, type TradeContext, type TradeSides,
 } from '../../../src/franchise';
 import { DEFAULT_CONTRACT_CONFIG, payroll, withContracts } from '../../../src/franchise/contracts';
@@ -88,7 +88,15 @@ describe('what the league knows about a deal', () => {
     for (const m of mine.slice(0, 14)) for (const a of shopHim(ctx, me, m, 'player')) {
       const alone = evaluateTrade(ctx, { teamId: a.teamId, otherTeamId: me, gives: [], gets: [playerAsset(m)] }), tight = alone.blockers.some((b) => b.code === 'their_cap');
       if (a.offer && tight) swapped++;
-      if (!a.offer && alone.valueIn > 30) expect(['no_fit', 'their_cap']).toContain(a.why[0]!.code);
+      if (a.offer || alone.valueIn <= 30) continue;
+      expect(['no_fit', 'their_cap', 'too_thin', 'star_for_pile']).toContain(a.why[0]!.code);
+      // A pass is true: no man it would part with, at a price near his, makes a deal its own verdict takes.
+      const D = DEFAULT_SHOP_CONFIG, most = (alone.valueIn - C.antiExploit.minGain) / (1 + C.antiExploit.acceptMargin);
+      for (const id of S.rosters[a.teamId]!.active) {
+        const price = playerValueTo(ctx, a.teamId, id).value, toMe = playerValueTo(ctx, me, id, { without: [m] }).value;
+        if (price > most || price < most * D.minSpend || toMe < price * D.useful || toMe > price * D.volunteer) continue;
+        expect(evaluateTrade(ctx, { teamId: a.teamId, otherTeamId: me, gives: [playerAsset(id)], gets: [playerAsset(m)] }).accept, `${a.teamId} ${m} ${id}`).toBe(false);
+      }
     }
     expect(swapped).toBeGreaterThan(0);
   });

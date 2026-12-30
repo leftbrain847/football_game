@@ -183,13 +183,14 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
     return true;
   };
   /** A trade agreed on Roster (`base`: the franchise as its sheet opened): kept, and the screen drawn again with his card open. */
-  const traded = (base: FranchiseState, before: FranchiseState, next: FranchiseState, sides: TradeSides, id: PlayerId): void => {
-    if (movedOn(base)) return;
+  const traded = (base: FranchiseState, before: FranchiseState, next: FranchiseState, sides: TradeSides, id: PlayerId): boolean => {
+    if (movedOn(base)) return false;
     change(noteTrade(before, next, sides), true);
     if (chartFrom) chartFrom = state;
     const at = captureView();
     roster({ openPlayerId: id });
     restoreScreen(at);
+    return true;
   };
   registerExploreHooks({
     follow,
@@ -440,7 +441,7 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
           if (waitForSim()) return;
           const base = state, own = withChartInForce(base, team.id);
           openTradeSheet({ state: own, host: document.body, deal: { teamId: call.offer.teamId, gets: call.offer.gives, sends: [playerAsset(call.playerId)] },
-            onAccept: (next, sides) => { if (movedOn(base)) return; answer(call, noteTrade(own, next, sides)); const at = captureView(); home(); restoreScreen(at); } });
+            onAccept: (next, sides) => { if (movedOn(base)) return false; answer(call, noteTrade(own, next, sides)); const at = captureView(); home(); restoreScreen(at); return true; } });
         },
       }));
       slot.hidden = false;

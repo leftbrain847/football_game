@@ -22,8 +22,8 @@ export interface TradeSheetOptions {
   playerId?: string;
   /** Or a deal already on the table: the other team, what it sends and what you send. */
   deal?: { teamId: string; gets: readonly Asset[]; sends: readonly Asset[] };
-  /** The franchise after the trade, and the trade as agreed (for the players' memories). */
-  onAccept: (next: FranchiseState, sides: TradeSides) => void;
+  /** The franchise after the trade, and the trade as agreed (for the players' memories). False: it wasn't kept, and you were told why. */
+  onAccept: (next: FranchiseState, sides: TradeSides) => boolean;
 }
 
 /** Sheet settings: other positions shown under "If you move him" (2); how long the result stays up after a trade (ms); a ceiling
@@ -216,7 +216,7 @@ export function openTradeSheet(o: TradeSheetOptions): void {
     s.close();
     const { next, men, impact } = outcome(), moved = ratingWords(impact);
     // What you paid is remembered: nobody buys him from you for more until he has played for you (trade/terms.ts).
-    o.onAccept(rememberPaid(next, ctx.terms!, v), sides());
+    if (!o.onAccept(rememberPaid(next, ctx.terms!, v), sides())) return;
     const said = men.length ? men.map((m) => `${short(state, m.id)} ${m.spot && m.start ? `starts at ${spotName(m.spot)}${hurt(m.id) ? ' once he’s healthy' : ''}` : 'joins as a backup'}.`).join(' ') : `You get ${listed([...asked.values()].map((a) => assetLabel(state, a, them.id)))}.`;
     toast(`${said}${moved ? ` ${moved}.` : ''}`, 'plain', TRADE_SHEET.toastMs);
   });
