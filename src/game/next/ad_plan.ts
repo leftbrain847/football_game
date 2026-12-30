@@ -32,6 +32,17 @@ export function adWords(read: AdRead | null): string | null {
   return null;
 }
 
+/** What it did about you on a snap, beyond its own call: what it keyed on, where it leaned, a man on your receiver, or an answer drawn up in a break. */
+export type AdDid = AdRead['key'] & string | 'strong' | 'weak' | 'man' | 'drawn';
+/** A snap of yours as the quarter report counts it: whether your calls this game swapped its call, and what else they changed. */
+export interface AdAnswered { swapped: boolean; did: AdDid | null }
+
+/** The key or the lean it plays on the snap, when it is strong enough to have been said (`adWords`) and is really on it. */
+function didOf(read: AdRead, layer: DeepPartial<LayeredConfig>): AdDid | null {
+  if (read.key !== null && read.keyBy >= AD_WORDS.from) return read.key;
+  return Math.abs(read.side) >= AD_WORDS.from && layer.defense?.shade ? (read.side > 0 ? 'strong' : 'weak') : null;
+}
+
 export class AdMemory {
   private film: AdSnap[] = [];
   private readonly ideas: AdIdeas | null;
@@ -41,6 +52,8 @@ export class AdMemory {
   private read: AdRead | null = null;
   /** Whose man goes everywhere with him on the snap lined up now. */
   private on: ReceiverSlot | null = null;
+  /** What your calls changed on the snap lined up now (null: it read nothing, or the switch is off). */
+  private answer: AdAnswered | null = null;
   /** The spot it plays on the snap lined up now. */
   private spot: AdSpotId | null = null;
 
@@ -56,6 +69,7 @@ export class AdMemory {
     this.read = null;
     this.on = null;
     this.spot = null;
+    this.answer = null;
   }
 
   /** One of your snaps, over: it goes on film (the last `learn.window` are kept). `taken`: what the engine took from you, tick by tick. */
@@ -78,6 +92,12 @@ export class AdMemory {
   /** The words for the snap lined up now (null: nothing to say, or the switch is off). */
   words(): string | null { return this.drawn ? AD_WORDS.drawn : this.on ? AD_WORDS.on[this.on] : this.spot ? AD_WORDS.spot[this.spot] : adWords(this.read); }
 
+  /** What your calls this game changed on the snap lined up now. A spot anyone would play (the goal line, a lead) is not your doing. */
+  answered(): AdAnswered | null { return this.answer && { ...this.answer, did: this.drawn ? 'drawn' : this.on ? 'man' : this.answer.did }; }
+
+  /** A new snap is up: nothing is read on it until it is lined up. */
+  unread(): void { this.answer = null; }
+
   /**
    * Your snap, lined up against the defense that has read you. `first`: the snap as it stands; `snapOf`: its line-up
    * (null when it isn't one); `again`: the same snap with this call and these layers after every other. Your play is
@@ -92,6 +112,7 @@ export class AdMemory {
     this.spot = null;
     this.plain = null;
     this.drawn = false;
+    this.answer = null;
     if (n.offense !== 0 || !n.call || !n.config.next.ad.enabled) return first;
     const spot = adSpotCall(n.setup, board, base, n.config.next.ad.spot, n.call, n.setup.seed), own = adCall(this.film, n.setup, base, n.config.next.ad.learn, n.call, n.setup.seed);
     const { read } = own, call = spot ? spot.call : own.call;
@@ -105,6 +126,7 @@ export class AdMemory {
     if (!m) return first;
     // In a spot everyone knows, it plays the spot; else what it has learned.
     const layer = spot ? adSpotLayer(spot.spot, m.config, m.setup) : adLayer(read, m.config, m.setup), keyed = layer ? again(played, [layer]) : called;
+    this.answer = { swapped: !spot && !same, did: spot || !layer ? null : didOf(read, layer) };
     const c = snapOf(keyed);
     // What they drew up for you in a break, on the call as they'd play it; nothing else moves men on that snap.
     const answer = c && !spot ? (this.ideas?.layerFor(c) ?? null) : null;
