@@ -3,7 +3,7 @@
  * a move that says what it costs and what it does to your team before you make it. The rules, the price and the outcome
  * are the league's (src/league/my_moves.ts), worked out on a copy: this file only lays them out.
  */
-import { CHART_SLOTS, DEFAULT_ROSTER_CONFIG, fullName, overall, POSITION_SPECS, POSITIONS, ageOf, type FranchiseState, type PlayerId, type Position, type TeamId } from '../../franchise';
+import { CHART_SLOTS, DEFAULT_ROSTER_CONFIG, fullName, overall, POSITION_SPECS, POSITIONS, ageOf, type ChartSlot, type FranchiseState, type PlayerId, type Position, type TeamId } from '../../franchise';
 import { contracted } from '../../league';
 import { askingOf, checkMove, cutsThatFit, moveYear, type Asking, type MoveCheck, type RosterMove } from '../../league/my_moves';
 import { moneyWords } from '../../league/mind/stay_words';
@@ -63,6 +63,8 @@ export function whyNot(c: MoveCheck, over = false): string {
   }
 }
 
+/** "left tackle", "slot (H)". */
+const spotName = (slot: ChartSlot): string => { const l = CHART_SLOTS[slot].label; return l.charAt(0).toLowerCase() + l.slice(1); };
 const short = (state: FranchiseState, id: PlayerId): string => { const p = state.players[id]; return p ? `${p.firstName.slice(0, 1)}. ${p.lastName}` : 'He'; };
 
 /** What a free agent signs for: "$4.2M a season for 3 seasons, through 2031. $5.1M of it is guaranteed." */
@@ -86,7 +88,7 @@ export function teamWords(state: FranchiseState, c: MoveCheck, incoming: PlayerI
     const s = c.spot;
     if (!s) out.push(MOVES_WORDS.noSpot);
     else {
-      if (s.from !== incoming) out.push(s.from ? `His fit at ${CHART_SLOTS[s.slot].label.toLowerCase()} is ${s.toFit}. ${short(state, s.from)}’s is ${s.fromFit}.` : `His fit at ${CHART_SLOTS[s.slot].label.toLowerCase()} is ${s.toFit}. Nobody plays there now.`);
+      if (s.from !== incoming) out.push(s.from ? `His fit at ${spotName(s.slot)} is ${s.toFit}. ${short(state, s.from)}’s is ${s.fromFit}.` : `His fit at ${spotName(s.slot)} is ${s.toFit}. Nobody plays there now.`);
       if (!c.starts) out.push(MOVES_WORDS.bench);
     }
   }
@@ -146,7 +148,7 @@ export function openMoveSheet(h: MovesHost, move0: RosterMove, done: () => void 
       box.type = 'checkbox';
       box.checked = c.starts;
       box.addEventListener('change', () => { if (move.kind === 'sign') { move = { ...move, start: box.checked }; draw(); } });
-      if (spot.from !== move.player) kids.push(el('label', { className: 'mv-start' }, [box, el('span', { text: `Start him at ${CHART_SLOTS[spot.slot].label.toLowerCase()}` })]));
+      if (spot.from !== move.player) kids.push(el('label', { className: 'mv-start' }, [box, el('span', { text: `Start him at ${spotName(spot.slot)}` })]));
     }
     return el('section', {}, [...kids, el('ul', {}, teamWords(state, c, move.kind === 'sign' ? move.player : null).map((text) => el('li', { text })))]);
   };
@@ -157,7 +159,7 @@ export function openMoveSheet(h: MovesHost, move0: RosterMove, done: () => void 
       if (!now.next) { draw(); return; }
       if (!h.keep(now.next)) return;
       s.close();
-      const spot = now.spot && now.starts ? ` He starts at ${CHART_SLOTS[now.spot.slot].label.toLowerCase()}.` : '';
+      const spot = now.spot && now.starts ? ` He starts at ${spotName(now.spot.slot)}.` : '';
       toast(`${signing ? 'Signed' : 'Cut'} ${fullName(p)}.${spot} Cap room: ${roomWords(now.room.after)}.`, 'plain', MOVES_UI.toastMs);
       done();
     } });
