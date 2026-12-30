@@ -32,7 +32,7 @@ import { facePortrait, setFaceSource } from '../faces';
 import { saveQueue } from './save_queue';
 import { openSaves, saveFranchise } from './store';
 import { careerPage } from './career';
-import { numberNow, retiredPage } from './retired';
+import { coachWords, numberNow, retiredPage } from './retired';
 import { openTradeSheet } from './trade';
 import { openLeague } from '../league/screen';
 import { playRowOf } from '../league/play_link';
@@ -378,7 +378,7 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
   /** A retired man you followed: his page, coming back to Team. */
   const retired = (r: HallRow): void => {
     const back = returnTo(home);
-    render(retiredPage(r, { back, backLabel: 'Team', team: state.league.teams.find((t) => t.id === r.teams.at(-1)?.id) ?? null, hall: !!leagueOf(state)?.hall.some((e) => e.id === r.entry.id), number: numberNow(state, r) }));
+    render(retiredPage(r, { back, backLabel: 'Team', team: state.league.teams.find((t) => t.id === r.teams.at(-1)?.id) ?? null, hall: !!leagueOf(state)?.hall.some((e) => e.id === r.entry.id), number: numberNow(state, r), coaches: coachWords(state, r) }));
   };
 
   /** Followed players with their latest moment, newest follow first, then those who have retired; each opens his page. */

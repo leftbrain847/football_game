@@ -6,7 +6,7 @@ import { franchiseOf } from '../../../src/league/saved';
 import { IMPACTS, idleLabels, idleScores, impactsOf } from '../../../src/league/mind/impacts';
 import { characterIn } from '../../../src/league/mind/know';
 import { DEFAULT_MENTOR_CONFIG as M } from '../../../src/league/mind/mentor';
-import { coachingNow, gaveWords, passingDown, taughtBy, taughtLine, taughtSummary, worthWords } from '../../../src/league/mind/passing';
+import { coachingNow, gaveWords, passingDown, taughtBy, taughtLine, taughtMost, taughtSummary, teachersOf, passingWords, worthWords } from '../../../src/league/mind/passing';
 import { smallFranchise } from '../fixtures';
 
 const ON: LeagueSimConfig = { ...DEFAULT_LEAGUE_SIM_CONFIG, mentor: { ...M, enabled: true } };
@@ -53,12 +53,30 @@ describe('after', () => {
     expect(coachingNow(s, 'nobody')).toBeNull();
   });
 
+  it('a man\'s page says both sides: his teacher and his pupils name each other', () => {
+    expect(passingWords(s, Object.keys(w.taught!)[0]!)).toBeNull();
+    let seen = 0;
+    for (const v of passingDown(s, team, ON).filter((x) => !x.coach)) for (const p of v.pupils) if (worthWords(p.worth)) {
+      seen++;
+      const him = s.players[p.id]!, mine = passingWords(s, v.id, ON)!;
+      expect(passingWords(s, p.id, ON)!.learns).toContain(v.name);
+      expect(mine.teaches.some((t) => t.includes(him.lastName))).toBe(true);
+      expect(mine.teaches.at(-1)).toMatch(/^If he left, .* would teach /);
+    }
+    expect(seen).toBeGreaterThan(0);
+    const t = Object.keys(w.taught!).find((x) => s.players[x] && w.taught![x]!.some((r) => s.players[r[0]]))!, pupil = w.taught![t]!.find((r) => s.players[r[0]])!;
+    expect(teachersOf(s, pupil[0]).some((x) => x.times === pupil[2] && x.points === pupil[3] / 10)).toBe(true);
+  });
+
   it('says it to the nearest half point', () => {
-    expect([0.2, 0.4, 1, 1.6, 3].map(gaveWords)).toEqual(['a little', 'about half a point', 'about a point', 'about 1.5 points', 'about 3 points']);
-    expect(taughtLine(['x', 'Sam Hill', 1, 5, 2030])).toBe('Sam Hill: about half a point over one offseason');
-    expect(taughtSummary([['x', 'Sam Hill', 1, 5, 2030], ['y', 'Joe Dunn', 3, 21, 2031]])).toBe('Taught 2 men at his position: about 2.5 points in all.');
+    expect([0.2, 0.4, 1, 1.6, 3].map(gaveWords)).toEqual(['a little', 'about half an overall point', 'about one overall point', 'about 1.5 overall points', 'about 3 overall points']);
+    expect(taughtLine(['x', 'Sam Hill', 1, 5, 2030])).toBe('Sam Hill: about half an overall point over one offseason');
+    expect(taughtSummary([['x', 'Sam Hill', 1, 5, 2030], ['y', 'Joe Dunn', 3, 21, 2031]])).toBe('Taught 2 men at his position: about 2.5 overall points in all.');
+    expect(taughtSummary([['x', 'Sam Hill', 1, 5, 2030]])).toBe('Taught Sam Hill: about half an overall point over one offseason.');
+    expect(taughtMost([['x', 'Sam Hill', 1, 5, 2030]])).toEqual([]);
+    expect(taughtMost([['x', 'A', 1, 5, 2030], ['y', 'B', 1, 15, 2030], ['z', 'C', 1, 9, 2030]], 2)).toEqual(['B: about 1.5 overall points over one offseason', 'C: about one overall point over one offseason', 'and 1 more']);
     expect(taughtSummary([])).toBeNull();
-    expect([worthWords({ lo: 0.31, hi: 0.62 }), worthWords({ lo: 0, hi: 0.4 }), worthWords({ lo: 0, hi: 0.02 }), worthWords({ lo: 1, hi: 1 })]).toEqual(['0.3 to 0.6 points a year', 'up to 0.4 points a year', null, '1.0 point a year']);
+    expect([worthWords({ lo: 0.31, hi: 0.62 }), worthWords({ lo: 0, hi: 0.4 }), worthWords({ lo: 0, hi: 0.02 }), worthWords({ lo: 1, hi: 1 })]).toEqual(['0.3 to 0.6 overall points a year', 'up to 0.4 overall points a year', null, '1.0 overall point a year']);
   });
 });
 

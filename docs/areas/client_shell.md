@@ -26,6 +26,7 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - `src/client/controls_side` (used by game_screen)
 
 ## Current state
+- "Passing it down" on the card and the player page is `explore/teaching.ts`; a retired man's page says what he left. Nothing shows while `DEFAULT_MENTOR_CONFIG` is off (2026-12-30).
 - Team's Following list ends with the men you followed who retired (`retiredFollows`, league's `almanac.ts`), each opening `src/client/franchise/retired.ts` (2026-12-30).
 - **House rules, three formats on trial** (J, 2026-12-29, [decision](../decisions/house_rules_formats.md)): the tab has a switch, Sentence, Chain or Idea. `src/client/sandbox/index.ts` stays the one shared page and owns the draft, the practice snaps and saving; a format (`formats/<id>/`, listed in `formats/index.ts`, the interface in `formats/types.ts`) only draws the rules and changes them in place. **Dropping one:** delete its folder, `test/client/house_rule_<id>.test.ts` and its line in `FORMATS`, and take it out of `house_rule_formats.test.ts`. Its CSS is all under `:where(.hr-<id>)`; sheets hang outside the tab, so each carries that class. `picker.ts`'s `openPicker` is for Chain and Idea only.
 - The house rules list has "a move that caused a broken tackle" (its step picks the move, as "a move" does). "Learning the new rules" also shows "Teams are practicing your house rules: N%" (2026-12-28).

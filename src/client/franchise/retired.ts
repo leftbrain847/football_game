@@ -1,6 +1,7 @@
 /** A retired man you followed: who he was, his career in numbers, his honours and everything the league remembers of him. Pure drawing. */
-import { fullName, type FranchiseState } from '../../franchise';
+import { fullName, POSITION_SPECS, type FranchiseState } from '../../franchise';
 import type { HallRow } from '../../league';
+import { coachingNow, taughtMost, taughtSummary } from '../../league/mind/passing';
 import type { TeamSpec } from '../../teams';
 import { facePortrait } from '../faces';
 import { appBar, page, teamBandEl } from '../kit';
@@ -16,6 +17,16 @@ export interface RetiredPageOptions {
   hall: boolean;
   /** Who wears his number now (`numberNow`). */
   number?: string | null;
+  /** The coaching job he took, in words (`coachWords`). */
+  coaches?: string | null;
+}
+
+/** "Coaches Syracuse's linebackers now, through 2034", or that he did; null when he never took a job. */
+export function coachWords(state: FranchiseState, r: HallRow): string | null {
+  const team = state.league.teams.find((t) => t.id === r.entry.coach);
+  if (!team) return null;
+  const now = coachingNow(state, r.entry.id), job = `${team.city} at ${POSITION_SPECS[r.entry.pos].label.toLowerCase()}`;
+  return now ? `Stayed on as a coach: he teaches the young men in ${job} through the ${now.until + 1} offseason.` : `Stayed on as a coach for a time, in ${job}.`;
 }
 
 /** Who wears a retired man's number on his last team now; null when his number or team is not known. */
@@ -43,6 +54,10 @@ export function retiredPage(r: HallRow, o: RetiredPageOptions): HTMLElement {
     ]),
     sec('Career', ...(words.length ? words.map((x) => el('p', { text: x })) : [el('p', { className: 'muted', text: e.gp ? 'No numbers: he did his work where stats don’t reach.' : 'He never played a league game.' })])),
     ...(r.honours.length ? [sec('Honours', el('ul', { className: 'lg-notes' }, r.honours.map((x) => el('li', { text: x }))))] : []),
+    ...(e.taught?.length || e.coach ? [sec('What he left',
+      ...(o.coaches ? [el('p', { text: o.coaches })] : []),
+      ...((t) => (t ? [el('p', { text: t })] : []))(taughtSummary(e.taught ?? [])),
+      el('ul', { className: 'lg-notes' }, taughtMost(e.taught ?? []).map((t) => el('li', { text: t }))))] : []),
     sec('Memory', r.moments.length
       ? el('ol', { className: 'cr-memory' }, r.moments.map((m) => el('li', {}, [el('span', { className: 'cr-year', text: String(m.year) }), el('span', { text: m.text })])))
       : el('p', { className: 'muted', text: 'Nothing on record.' })),
