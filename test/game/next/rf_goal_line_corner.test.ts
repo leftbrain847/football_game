@@ -6,6 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import { applyPlay, createPlay, step, type DeepPartial, type LayeredConfig } from '../../../engine/src';
 import { nextPlay, type GameState } from '../../../src/game';
+import { NEXT_RF } from '../../../src/game/next/rf';
 import { base, situation } from '../difficulty_harness';
 import { featureLayers } from '../../realism/next/measure';
 import { offenseScript, READER, type Person } from '../../realism/next/person';
@@ -26,7 +27,13 @@ function scores(cornerNearGoal: boolean, ytg: number, n: number): number {
 }
 
 describe('the corner at the goal line', () => {
-  it('turns in a toss to the edge from the 2; off, as shipped, it scores most of the time', () => {
+  it('is on wherever the corner reads the run sooner (that alone opens the goal line)', () => {
+    const rf = NEXT_RF.layer.next!.rf!;
+    expect(rf.alley!.corners).toBe(true);
+    expect(rf.edge!.cornerNearGoal).toBe(true);
+  });
+
+  it('turns in a toss to the edge from the 2; off, it scores most of the time', () => {
     const off = scores(false, 2, 40), on = scores(true, 2, 40);
     expect(off).toBeGreaterThan(20);
     expect(on).toBeLessThan(off / 2);
