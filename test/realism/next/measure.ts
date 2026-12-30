@@ -82,15 +82,12 @@ export interface CellSpec {
   features?: string;
   /** What you say at the line, every snap (a feature's own pre-snap inputs; an engine without them ignores them). Costs a tick, so compare with `() => []`. */
   atLine?: (s: PlayState) => PlayerInput[];
-<<<<<<< Updated upstream
   /** A script of your own in place of `person`'s habits, fresh for each snap (`person` still says it's your ball). */
   script?: () => (s: PlayState, config: ResolvedConfig) => PlayerInput[];
   /** On a run, the man who carries it, by where he lines up (none: the play's own back). */
   carrier?: ReceiverSlot;
-=======
   /** The game as it stands before the snap (a real drive); absent: the situation of the snap's number. */
   at?: GameState;
->>>>>>> Stashed changes
   /** More layers, last (a config to try). */
   extra?: DeepPartial<LayeredConfig>;
 }
