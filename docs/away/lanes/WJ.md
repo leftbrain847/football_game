@@ -14,10 +14,12 @@
 - 03:36 PT | The league played through the app's own sim, the writer on, is eight seasons in, five of them in one go: the save is 9.0 MB, the writer's part 0.26 MB of it; the page takes a millisecond, the book a tenth of a second.
 - 03:42 PT | Ten seasons of 32 teams read through it (6,640 columns), and one team's ten years on a phone screen. The whole of it goes up as one held PR. Who I remember from Providence: Iwobi, Lungu, Camacho, Townsend, Caudill.
 - 04:24 PT | #687 is up, held for J. An independent review failed it twice before passing it: a writer who starts on a franchise already going gave a retiring man a career total with years missing, and counted a playoff drought from his own first year; two opinions were judged on something else than they said. All fixed. Read again: twelve seasons of 32 teams, 7,968 columns, 402 of 416 settled opinions answered in print.
+- 05:05 PT | The guide's 03:25 order, which I read late (my check for new orders looked in the wrong place). Its five: (1) a job changing hands is one sentence now, so "He" is the man it is about; (2) a playoff meeting isn't told twice; (3) "one title" was done; (4) "1–3, then 6–1" runs only over a line that says it; (5) opinions run more than once a year and are answered (402 of 416), and in twelve seasons of 32 teams one regular-season week in 18 is only a restated score. `wt-star` and `ws-kept` are in.
+- 05:05 PT | #687's first run: the only red was the known time-out in the setup of `league_run.test.ts` (#625 fixes it, held).
 
 ## Order of merging I suggest
 
-#679 (stories) waits for J's own OK in WT's lane, and so do WB's book branches (`wb-kept`, `wb-screen`) in WB's: those sessions were refused the merge and the PRs. All three are inside #687, which is held, so nothing of them goes in without him. Then the held one on J's word. It holds #654 (big days), WP's page (#615) and WB's screen, so those need not merge by themselves. Turning the writer on is one more line, its own PR, also J's.
+#679 (stories) is on main. WB's book branches (`wb-kept`, `wb-screen`) wait for J's own OK in WB's lane: that session was refused the PRs. They are inside #687, which is held, so nothing of them goes in without him. Then the held one on J's word. It holds #654 (big days), WP's page (#615) and WB's screen, so those need not merge by themselves. Turning the writer on is one more line, its own PR, also J's.
 
 ## To the lanes
 
