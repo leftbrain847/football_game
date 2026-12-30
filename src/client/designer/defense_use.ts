@@ -38,6 +38,6 @@ export function usedWords(e: Pick<DefenseBookEntry, 'use'>, used: DesignUsed, pa
     const less = used.max - used.min > 0.005 ? `, ${pct(used.min)} where your other defenses want the same snaps` : used.max < e.use.often - 0.005 ? `, not ${pct(e.use.often)}: your other defenses want the same snaps` : '';
     return `Your staff plays it on ${share}${whenWords(e.use, cfg)}${less}`;
   }
-  if (!used.on.length) return 'Your staff plays another of your defenses first, so this one only when you call it. Say how often on its page';
+  if (!used.on.length) return 'Another defense comes first for your staff, so this one is played only when you call it. Set how often to change that';
   return used.min >= 1 ? `Your staff plays it on every ${some}call` : `Your staff plays it on the ${some}calls your other defenses leave`;
 }

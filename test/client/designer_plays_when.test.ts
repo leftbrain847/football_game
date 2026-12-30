@@ -5,7 +5,8 @@ import { startFranchise, type FranchiseState } from '../../src/franchise';
 import { designsUsed, type DefenseBookEntry, type DefenseUse } from '../../src/league/adapt/defense_book';
 import { newDefenseDesign } from '../../src/league/adapt/defense_design';
 import { designOf, giveDesign, newDesign, saveDesign, teamsBehind, teamsWith } from '../../src/league';
-import { playbookWords } from '../../src/client/designer/host';
+import { franchiseDefenseHost, playbookWords } from '../../src/client/designer/host';
+import { fakePage } from './fake_dom';
 import { toggled, usedWords, useWith } from '../../src/client/designer/defense_use';
 
 const packs = DEFAULT_GAME_CONFIG.formation.defensePackages, ids = packs.map((p) => p.id);
@@ -59,5 +60,41 @@ describe('a play edited after it went in a playbook', () => {
     expect(playbookWords(0, 0)).toBe('In no playbook yet.');
     expect(playbookWords(1, 1)).toContain('before your last change');
     expect(playbookWords(2, 0)).toBe('In 2 playbooks. Deleting it here leaves it in those playbooks.');
+  });
+});
+
+describe('a defense\'s page keeps when it is played at once', () => {
+  const start = () => {
+    const f = startFranchise(7, 'post_draft'), me = f.league.teams[0]!.id;
+    let s: FranchiseState = { ...f, userTeamId: me }, busy = false;
+    const host = franchiseDefenseHost({ state: () => s, save: (n) => { s = n; }, busy: () => busy, storage: null });
+    const d = host.create('Mine');
+    if ('reason' in d) throw new Error(d.reason);
+    return { host, book: host.book!, d, sim: (on: boolean) => { busy = on; } };
+  };
+
+  it('a new one starts at the share it was given; the package goes on the design as the book has it, and its use stays', () => {
+    const { host, book, d } = start();
+    expect(book.put(d, { often: 0.25 })).toBeTruthy();
+    expect(book.setUse(d.id, { downs: [3], often: 0.5 })).toBe(true);
+    expect(book.setPackage(d.id, 'nickel')).toBe(true);
+    expect(book.kept(d.id)).toMatchObject({ packageId: 'nickel', men: d.men });
+    expect(host.designs()[0]!.note).toBe('Your staff plays it on 50% of its Nickel calls on 3rd down');
+    expect(book.setPackage(d.id, undefined)).toBe(true);
+    expect('packageId' in book.kept(d.id)!).toBe(false);
+    expect(book.use(d.id)).toEqual({ downs: [3], often: 0.5 });
+    expect(book.take(d.id)).toBe(true);
+    expect(book.has(d.id)).toBe(false);
+  });
+
+  it('while the league sims, nothing is changed or said to be', () => {
+    const page = fakePage(new Map());
+    try {
+      const { book, d, sim } = start();
+      book.put(d, { often: 0.25 });
+      sim(true);
+      expect([book.setUse(d.id, { often: 1 }), book.setPackage(d.id, 'dime'), book.take(d.id)]).toEqual([false, false, false]);
+      expect(book.use(d.id)).toEqual({ often: 0.25 });
+    } finally { page.restore(); }
   });
 });

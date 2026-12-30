@@ -29,6 +29,7 @@ export const DEFENSE_UI = {
     anyPackage: 'Any',
     useHead: 'When your staff plays it',
     useNote: 'When you call the defense yourself, it’s a card you pick. A standard call plays as the standard call.',
+    unsaved: 'Your book still has it as it was before your last changes.',
     useNotYet: 'Starts once it’s in your book',
     passer: 'The passer',
     legal: 'Legal ✓ It can go in your book.',

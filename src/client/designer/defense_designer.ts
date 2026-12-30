@@ -66,6 +66,7 @@ export function editDefense(host: DefenseHost, start: DefenseDesign, back: () =>
   legal.setAttribute('aria-live', 'polite');
   const bookBtn = el('button', { text: 'Put it in my book', onClick: () => give() });
   const outBtn = el('button', { className: 'ghost', text: 'Take it out', onClick: () => take() });
+  const unsaved = el('p', { className: 'ui-note dz-unsaved', text: DEFENSE_UI.text.unsaved });
   let svg: SVGSVGElement | null = null;
   let seats = seatsOf(rulesNow(), d.packageId);
 
@@ -185,7 +186,7 @@ export function editDefense(host: DefenseHost, start: DefenseDesign, back: () =>
     return el('div', { className: 'dz-panel dz-use' }, [
       el('h3', { className: 'dz-who', text: DEFENSE_UI.text.useHead }),
       el('p', { className: 'ui-note', text: DEFENSE_UI.text.useNote }),
-      chips(U.often.map((o) => chip(o.label, u.often === o.share, to(useWith(u, { often: o.share })))), 'How often'),
+      chips(U.often.map((o) => chip(o.label, !!kept && u.often === o.share, to(useWith(u, { often: o.share })))), 'How often'),
       packagePanel(),
       ...when,
       el('p', { className: 'dz-use-now', text: `${inBook ? b.words(d.id) : DEFENSE_UI.text.useNotYet}.` }),
@@ -223,8 +224,11 @@ export function editDefense(host: DefenseHost, start: DefenseDesign, back: () =>
       ]
       : [el('p', { text: book ? DEFENSE_UI.text.legal : HOST_WORDS.deviceDefenseLegal })]));
     bookBtn.disabled = broken.length > 0 || !book?.team();
-    outBtn.hidden = !book?.has(d.id);
-    bookBtn.textContent = book?.has(d.id) ? 'Update my book' : 'Put it in my book';
+    const kept = book?.kept(d.id) ?? null, changed = !!kept && JSON.stringify({ ...d, rev: 0 }) !== JSON.stringify({ ...kept, rev: 0 });
+    outBtn.hidden = !kept;
+    unsaved.hidden = !changed;
+    if (kept && !changed) bookBtn.disabled = true;
+    bookBtn.textContent = kept ? 'Update my book' : 'Put it in my book';
   }
 
   function give(): void {
@@ -236,7 +240,10 @@ export function editDefense(host: DefenseHost, start: DefenseDesign, back: () =>
   }
   function take(): void {
     if (!book?.team()) return;
-    book.take(d.id);
+    const use = book.use(d.id);
+    if (!book.take(d.id)) return;
+    // Put back in, it is played as it was.
+    if (use) draftUse = use;
     toast('Taken out of your book');
     draw();
   }
@@ -262,7 +269,7 @@ export function editDefense(host: DefenseHost, start: DefenseDesign, back: () =>
       placeBox,
       seatBox,
       legal,
-      ...(book ? [el('div', { className: 'dz-actions' }, [bookBtn, outBtn])] : [el('p', { className: 'ui-note', text: HOST_WORDS.deviceDefenseNote })]),
+      ...(book ? [unsaved, el('div', { className: 'dz-actions' }, [bookBtn, outBtn])] : [el('p', { className: 'ui-note', text: HOST_WORDS.deviceDefenseNote })]),
       ...(lib ? [el('button', { className: 'ghost dz-lib-add', text: HOST_WORDS.saveToLibrary, onClick: () => lib.keep(d) })] : []),
       book ? usePanel(book) : packagePanel(),
       ...(remove ? [el('div', { className: 'dz-actions dz-foot' }, [el('button', { className: 'ghost dz-delete', text: 'Delete this defense', onClick: () => { remove.call(host, d.id); back(); } })])] : []),

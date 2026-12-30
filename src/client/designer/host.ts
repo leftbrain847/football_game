@@ -83,7 +83,11 @@ export interface DefenseHost {
   heading: string;
   /** A franchise: your team's defense book. `put` answers the design as kept, or null (it says why itself). */
   book?: {
-    team(): boolean; has(id: string): boolean; take(id: string): void;
+    team(): boolean; has(id: string): boolean;
+    /** The design as the book has it (null: it isn't there). */
+    kept(id: string): DefenseDesign | null;
+    /** Take it out; false when it couldn't be (it says why itself). */
+    take(id: string): boolean;
     /** `use`: when your staff plays it, for one that isn't in the book yet. */
     put(d: DefenseDesign, use?: DefenseUse): DefenseDesign | null;
     /** When your staff plays one in the book (null: nobody has said), and how that comes out beside the others, in words. */
@@ -266,6 +270,7 @@ export function franchiseDefenseHost(o: FranchiseHostOptions): DefenseHost {
     book: {
       team: () => !!o.state().userTeamId,
       has: (id) => book().some((e) => e.design.id === id),
+      kept: (id) => book().find((e) => e.design.id === id)?.design ?? null,
       put: (d, use) => {
         if (locked(o)) return null;
         const s = o.state(), team = s.userTeamId;
@@ -289,7 +294,12 @@ export function franchiseDefenseHost(o: FranchiseHostOptions): DefenseHost {
         void o.save(r.state);
         return true;
       },
-      take: (id) => { if (locked(o)) return; const team = o.state().userTeamId; if (team) void o.save(takeBackDefenseDesign(o.state(), id, [team])); },
+      take: (id) => {
+        const team = o.state().userTeamId;
+        if (locked(o) || !team) return false;
+        void o.save(takeBackDefenseDesign(o.state(), id, [team]));
+        return true;
+      },
     },
     library: {
       openAdd: (added) => librarySheet(loadLibrary(storage()).defenses, (d) => d.name || 'New defense', (d) => defenseViolationsOf(d, leagueRulesOf(o.state())).map((v) => v.text), (d) => {

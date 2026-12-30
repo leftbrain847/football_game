@@ -264,3 +264,11 @@ describe('a defense you call yourself', () => {
     expect(s!.override!.ignored).toContain('design');
   });
 });
+
+describe('yards to go are read as the scoreboard says them', () => {
+  it('3.3 to go is 3rd and 3: a design set for 1 to 3 is played', () => {
+    const e: DefenseBookEntry = { design: sample(), since: 1, origin: 'user', use: { toGo: ['short'], often: 1 } };
+    expect(setDesignFor({ defenseBook: [e] }, { packageId: 'nickel' }, { down: 3, distance: 3.3 }, 5)).toBe(e);
+    expect(setDesignFor({ defenseBook: [e] }, { packageId: 'nickel' }, { down: 3, distance: 3.6 }, 5)).toBeNull();
+  });
+});

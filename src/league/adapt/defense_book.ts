@@ -9,7 +9,7 @@
  *   it up, in the offseason: it lacks it, the design is legal under next season's rules, it passes its `copycat` draw,
  *   at most `copy.max` per staff. The offense also asks for an EPA score above the book's median and a roster fit;
  *   a defense design has no score yet (learning is a later PR), so the film threshold is the whole test.
- * - which one a staff plays on a snap (`staffDesignFor`): a design whose owner has said when and how often (`DefenseUse`)
+ * - which one a staff plays on a snap (`setDesignFor`): a design whose owner has said when and how often (`DefenseUse`)
  *   gets that share of the calls it fits; the calls left go to the designs nobody has set, as before there was a choice:
  *   the first that names the called package, else the first with no package; else none (no layer, the call as it is).
  *   A defense a person calls himself never asks this: he picks the design, or a standard call (`SnapOverride.design`).
@@ -145,7 +145,10 @@ export function giveDefense(a: AdaptState, design: DefenseDesign, teams: readonl
     const st = staffs[t]!, book = defenseEntriesOf(st);
     const at = book.findIndex((e) => e.design.id === design.id);
     if (at < 0 && book.length >= cfg.max) continue;
-    const used = use ?? book[at]?.use, entry: DefenseBookEntry = { design, since: year, origin: 'user', ...(used ? { use: used } : {}) };
+    const was = book[at], used = use ?? was?.use;
+    // One that turns with the offense still does while its men are as they were (only its name or package changed).
+    const turns = was?.turns && JSON.stringify(was.design.men) === JSON.stringify(design.men);
+    const entry: DefenseBookEntry = { design, since: year, origin: 'user', ...(used ? { use: used } : {}), ...(turns ? { turns: true as const } : {}) };
     staffs[t] = { ...st, defenseBook: at < 0 ? [...book, entry] : book.map((e, i) => (i === at ? entry : e)) };
     given.push(t);
   }
@@ -205,11 +208,11 @@ export function defenseDesignFor(staff: Pick<TeamStaff, 'defenseBook'>, call: { 
   return (book.find((e) => e.design.packageId === call.packageId) ?? book.find((e) => e.design.packageId === undefined))?.design ?? null;
 }
 
-/** Whether a design set to be used is played on this call, at this down and distance. */
+/** Whether a design set to be used is played on this call, at this down and distance (in whole yards, as the scoreboard says it). */
 const fitsUse = (e: DefenseBookEntry, call: { packageId: string }, sit: Pick<Situation, 'down' | 'distance'>, cfg: DefenseUseConfig): boolean =>
   !!e.use && (e.design.packageId === undefined || e.design.packageId === call.packageId)
   && (!e.use.downs || e.use.downs.includes(sit.down))
-  && (!e.use.toGo || e.use.toGo.includes(cfg.toGo.find((g) => g.max === null || sit.distance <= g.max)?.id ?? ''));
+  && (!e.use.toGo || e.use.toGo.includes(cfg.toGo.find((g) => g.max === null || Math.round(sit.distance) <= g.max)?.id ?? ''));
 
 /**
  * The designs whose owner has set when they are played, with the share of this call each gets: its own share, or, when
