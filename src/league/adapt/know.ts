@@ -53,9 +53,9 @@ export function executionWords(x: Execution): string {
   return `Routes run ${(x.pass.slower * 100).toFixed(x.pass.slower < 0.0095 ? 1 : 0)}% slow and turn about ${x.pass.offYds.toFixed(1)} yards off. That gets better every offseason, faster the more your staff calls it.`;
 }
 
-/** The word on a play's card, where it moves their reactions by more than 17%. `edge`: the difficulty's edge on this play; any but 0 sets their reactions itself, so nothing is claimed. */
-export function pickerTag(f: number | null, edge = 0): { word: string; good: boolean } | null {
-  if (f === null || edge !== 0) return null;
+/** The word on a play's card, where it moves their reactions by more than 17%. */
+export function pickerTag(f: number | null): { word: string; good: boolean } | null {
+  if (f === null) return null;
   const word = knownWord(f);
   return word === 'Surprise' ? { word, good: true } : word === 'Solved' ? { word, good: false } : null;
 }

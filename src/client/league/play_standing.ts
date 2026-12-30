@@ -33,7 +33,7 @@ export function playStandingEl(s: PlayStanding, abbr: (team: string) => string):
       el('p', { className: 'ps-head' }, [el('span', { text: 'To their defenses' }), el('b', { text: word })]),
       bar(s.known, `${word}, on a scale from Surprise to Solved`, true),
       el('p', { className: 'ps-ends' }, [el('span', { text: 'Surprise' }), el('span', { text: 'Solved' })]),
-      el('p', { className: 'ui-note', text: `${reactionWords(s.known)} to it.${knownWord(best.known) !== word || best.known - s.known >= 0.1 ? ` ${abbr(best.team)} knows it best.` : ''} They learn it from the league’s simmed games; a season game you play or watch adds nothing. In games you play it counts in full only on All-Pro: other levels set their reactions themselves.` }),
+      el('p', { className: 'ui-note', text: `${reactionWords(s.known)} to it.${knownWord(best.known) !== word || best.known - s.known >= 0.1 ? ` ${abbr(best.team)} knows it best.` : ''} They learn it from the league’s simmed games; a season game you play or watch adds nothing.` }),
     ]),
     ...(s.mine ? [knowsLine(s.mine)] : []),
   ]);
