@@ -54,7 +54,7 @@ export function pretend(seed: number, years: number): { weeks: Week[]; facts: Ma
     week({ year, week: 0 }, (add) => {
       if (men.length > 14) for (let i = 0; i < 3; i++) {
         const m = men.splice(int(0, 6), 1)[0]!, v = int(1, 7);
-        if (rnd() < 0.4) add('retired', m, { games: int(8, 180), started: int(0, 17), titles: 0, ...(m.how === 'drafted' ? { all: true } : {}) });
+        if (rnd() < 0.4) add('retired', m, { games: int(8, 180), started: int(0, 17), titles: int(0, 2), ...(m.how === 'drafted' ? { all: true } : {}) });
         else add('left', m, { way: pick(['released', 'expired', 'traded']), ...(rnd() < 0.5 ? { to: `t${v}`, toName: CITY[v]! } : {}) });
       }
       for (const m of men) { m.age++; if (m.out > 1) m.out = 1; }

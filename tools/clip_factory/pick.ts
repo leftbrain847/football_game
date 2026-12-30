@@ -103,7 +103,7 @@ export function payoffOf(f: PayoffFacts): string {
   const y = Math.round(f.yards);
   const what = f.defScored ? `${f.outcome === 'interception' ? 'Interception' : 'Fumble'} returned for a touchdown`
     : f.outcome === 'interception' ? 'Intercepted'
-      : f.outcome === 'fumbleLost' ? 'Fumble, defense\'s ball'
+      : f.outcome === 'fumbleLost' ? 'Fumble. Recovered by the defense'
         : f.touchdown ? `${y}-yard touchdown${f.pass ? ' pass' : ' run'}` : `${y}-yard ${f.pass ? 'gain' : 'run'}`;
   const men = f.beaten >= 2 && !f.defScored ? `${f.beaten} men beaten` : '';
   const win = f.winner && f.stage === 'title' ? 'It won the title' : f.winner && (f.stage === 'playoff' || f.late) ? 'The winning score' : '';
