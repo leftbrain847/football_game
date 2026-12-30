@@ -8,6 +8,7 @@ import type { FranchiseState } from '../../franchise';
 import { hero } from '../kit';
 import { returnTo, stayPut } from '../nav/keep';
 import { el } from '../ui';
+import { trialSection } from './rule_trial';
 
 export interface RulesOptions {
   state: () => FranchiseState;
@@ -69,6 +70,7 @@ export function rulesTab(o: RulesOptions): HTMLElement {
   const review = (): void => { const back = returnTo(o.redraw); o.review([
     hero('New rules', 'From the next game on.', 'Commissioner'),
     el('section', { className: 'lg-sec ui-card' }, [el('h3', { text: 'Changes' }), el('ul', { className: 'lg-notes' }, changes.map((c) => el('li', { text: c.text })))]),
+    ...((t) => (t ? [t] : []))(o.busy() ? null : trialSection(s, rules, pending)),
     el('p', { className: 'ui-note', text: 'Every staff notices: last season\'s film counts for less, and they try more new ideas in the offseason. Games already played keep the rules they were played under.' }),
     o.busy() ? el('p', { className: 'ui-error', text: 'Wait for the sim to finish before changing the rules.' }) : el('div', { className: 'ui-actionbar' }, [
       el('button', { className: 'ghost', text: 'Not yet', onClick: back }),
