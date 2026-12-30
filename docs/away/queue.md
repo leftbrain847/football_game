@@ -1,54 +1,52 @@
-# Queue: rules and physics the league figures out (away run, night of 2026-12-28)
+# Queue: away run, 2026-12-29 22:20 PT
 
-J cut the plan to these nine lanes at 22:39 PT. Work your lane top to bottom. Read your area notes and the decision files named here first; much already exists.
+J, boarding a flight: "My incline is 5,6,1 and clip factory, but riff on 4, I could pivot into the full night going into 6 and 4 if you find great ideas to add depth".
+The first seven lanes are his picks. SC, WI and GA are the guide's riff on 4: he was told they will be built switched off unless he says otherwise.
 
-## PP. Teams practice a physics change (`pp-`)
-Read `docs/decisions/trait_practice.md` ("Not covered") and `src/league/trait_practice.ts`. House rules are practiced by valuing one finished play with and without the rule. A physics change alters the play itself, so that comparison is not there.
-- [ ] 1. A short design in `docs/decisions/physics_practice.md`: how teams learn which attributes a physics change makes worth more or less. A starting idea, not an order: the same seeded, attribute-nudged pairs run under the league's physics and under the standard physics, and the difference between the two kept. Say what it costs in snaps and what luck looks like. Name no trait and no setting in the code.
-- [ ] 2. Build it for leagues that changed physics. A league that changed nothing is identical, bit for bit.
-- [ ] 3. Check it on one change that makes jumping matter more and one that should change nothing a team can use. Report what was found with its error, misses included.
-- [ ] 4. The page stays alive while it runs and says so, as for house rules.
-- Done when: after a physics change, teams practice, the draft and depth charts read what they found, and the second check in 3 finds nothing.
+## KN: The kneel and the spike
 
-## SP. Seasons run faster (`sp-`)
-- [ ] 1. Time a 32-team season three ways: standard, a house rule's first season, a later season. In node and in headless Chrome at phone size with the CPU slowed 4x. Write the table first.
-- [ ] 2. Profile, then fix the biggest cause. Repeat. Every result stays bit for bit the same (goldens do not move).
-- Done when: before and after for all three, and no golden moved.
+Branch prefix `kn-`. The engine has neither play. Add both: a person calls them (kneel in the runs, spike in the hurry-up), computer teams use them by the clock rules they already have (`src/league/adapt/late.ts`), clock, down and stats handled as in football. Both switched off for simmed games; the switch-on moves goldens, so it is its own held PR. A person's button for them is a look J has not seen: held PR with a screenshot.
 
-## TS. The tests run faster (`ts-`)
-Read `docs/decisions/faster_checks.md`. #551 raised limits from 1 to 2 minutes on boxScore, realism and clock_presets, and set 2 on mn_adjust. J had said no longer timeouts.
-- [ ] 1. List the 20 slowest test files from recent CI logs, with what each spends its time on.
-- [ ] 2. Make those four fast enough for their old limits by removing wasted work (a world built twice, a table relearned), never by asking less.
-- [ ] 3. One PR putting the old limits back. Hold it for J.
-- [ ] 4. Go on down the list. Say for each file what it still proves.
-- Done when: the four pass under their old limits with room, and the slowest shard is shorter.
+## FC: Faster checks
 
-## HA, HB, HC. Three house rules screens (`ha-`, `hb-`, `hc-`)
-J: "we want x resulting in y = z but I still want and available"; "maybe instead of that lead to it should be that caused". Each lane builds ONE direction, working in the real app (`src/client/sandbox/`), at 390 px wide, on its own branch, never merged.
-Every version has: "and" and "that caused" between conditions, switchable by a tap and mixable; only pairs the engine can judge offered for "that caused" (today: a move that caused a broken tackle), the rest said plainly; a choice of 100, 300, 500 or 1,000 practice snaps, with what fewer costs in certainty; a plain sentence of the rule; existing saved rules still open.
-- HA: **the sentence.** The rule is one large sentence and every word of it is tapped to change.
-- HB: **the chain.** Cause, result, reward as three stacked cards joined by "and" or "that caused".
-- HC: **start from an idea.** Pick a kind of play to reward or punish, answer two or three questions, then fine-tune.
-- [ ] 1. Build it. [ ] 2. Use it at phone size, look at the pictures, fix what is awkward. [ ] 3. Publish the built app page as a PRIVATE artifact and put its link in your lane file. Never make it public. Hand-built page, not the Design type.
-- Done when: J can open the link on his phone and build "a hurdle that caused a broken tackle, 3 points" in it.
+Branch prefix `fc-`. J picked this. Start with `test/franchise/league_run.test.ts`: its setup went past its 3-minute limit four times on 2026-12-29 (#600's merge, #602, #604, #605). Measure what the setup spends its time on and remove the waste without asserting less. Then the next slowest files, and the time from push to green (docs/decisions/faster_checks.md). Never touch a time limit, never drop or weaken an assertion, never change what is tested. Every PR that edits a test file or CI is built, independently reviewed, green and HELD for J with one plain line; stack the next on it. Speeding up product code the tests call is not held if goldens stand.
 
-## SR. Kick returns in simmed games (`sr-`)
-Read `docs/decisions/switch_on_4.md` and `docs/areas/league.md`. The branch `claude/league_kicking` holds the start; take main into your own branch. Known: the explorer counts moves on returns that the box score does not, and about fifteen tests read a return's row as an ordinary play.
-- [ ] 1. The box score and the explorer agree on a return's moves. This merges on its own, switch still off.
-- [ ] 2. Return rates against sources you can cite: punt and kickoff return averages and touchdowns. Known: a played punt goes all the way about 1 in 50, real football nearer 1 in 100 (from memory: check it). Find the cause; never tune to the count.
-- [ ] 3. The switch-on as its own PR, held for J.
-- Done when: 1 is merged and 3 is green except for what J must approve, listed.
+## B1: Break the game: throwing
 
-## SD. Smarter defenders (`sd-`)
-Read `docs/decisions/defender_jump_physics.md`, `ai_defender_moves.md`, `switch_on_4.md`. `next.du.ai.enabled` is off: with it on a standard league completes about 55 to 57% of passes, against 60 to 66% intended.
-- [ ] 1. Say where the missing completions go, play by play, same seeds on and off, now that #551 is in.
-- [ ] 2. Fix the cause in how defenders or passers choose (the quarterback may simply not know what these defenders can do). No number set to reach a completion rate.
-- [ ] 3. The switch-on as its own PR, held for J, with what it does to completions, interceptions and points.
-- Done when: the cause is proven and 3 is ready, or you can say plainly why it is not.
+Branch prefix `b1-`. Extend `test/realism/next/money.tune.ts`. A scripted person on Pro, all ready features on, the learning defense AND the between-drives answers on (`new AdMemory({...DEFAULT_AD_IDEAS, enabled: true})`, see `test/realism/ad_ideas.tune.ts`). Search every pass, receiver, throw time, hot route and pocket drift over a whole game, not one snap. Confirm leaders on fresh seeds. The sideline habit of 2026-12-29 is known: do not redo it.
 
-## EB. A tired player's energy bar (`eb-`)
-Read `src/game/next/wx_stamina.ts` and `docs/areas/game_screen.md`. J: "Can we have a visual displaying their stamina/ energy once it drops below a certain point?"
-- [ ] 1. A small bar by the player, only once he is below a set level (config, documented), gone when he has recovered. Played, watched and simmed games on the screen.
-- [ ] 2. Look at pictures at phone size: readable, never over the ball or a tap target.
-- [ ] 3. PR with a private link to try it, held for J's look.
-- Done when: J can see it on his phone.
+## B2: Break the game: running and moves
+
+Branch prefix `b2-`. The same hunt for every run, carrier habit and move, including keeping it with the passer and laterals. J: a person's moves and the computer's stay identical, so no separate odds for a person. Trick plays and the sack rate are accepted: leave them.
+
+## B3: Break the game: your defense
+
+Branch prefix `b3-`. The same hunt from the other side: a scripted person controlling one defender. Which man, call and button habit stops the computer too often or too rarely, and does the computer's offense answer it over a game? #584 (smarter defenders) stays off.
+
+## B4: Break the game: clock, kicks and scoring
+
+Branch prefix `b4-`. Fourth downs, tries, field goals, punts, returns, onside kicks, timeouts, end of a half, overtime. Look for free points, clock tricks, impossible results and plays that never end. Fuzz the built page with `tools/next_play/fuzz.mjs`.
+
+## CF: Clip factory
+
+Branch prefix `cf-`. The game finds its best plays and cuts vertical clips of 6 to 15 seconds, with nobody choosing by hand. Pick with what exists: the play grade, reels, play of the week, milestones (docs/decisions/film_room.md, reels.md, play_of_the_week.md). Render the real players headless with `tools/clip/`; ffmpeg is on the machine. Fictional teams only, system fonts, no music you did not make. A tool under `tools/`, not in the app. Deliver 5 finished clips and a contact sheet to J in chat (SendUserFile). Post nothing anywhere, commit no video files.
+
+## SC: They're studying you
+
+Branch prefix `sc-`. Before a game, the report the other staff wrote on you, from your own snaps this season: a few counted habits (where you throw on third and long, what you run after a big gain), with their numbers, and what they plan for it. Built on where throws land (docs/decisions/defenses_learn.md) and your season's film. Counted, never invented; say when there is too little film. The point is play: you can show a habit and then break it, so what the report says must be what their defense really does. Off by default, held PR with screenshots for the screen.
+
+## WI: What if
+
+Branch prefix `wi-`. Pick one moment of a past season (a draft pick, a fourth down, an injury), change only that, and replay the seasons since in a copy; show the two histories side by side. Build on season snapshots, `regenerateSeason`, rewind and `src/league/insight/whatif.ts`, `compare.ts`. The real league is never touched. Start with one kind of moment end to end. Measure the time on a slowed browser. Off by default, held PR with screenshots.
+
+## GA: The ones that got away
+
+Branch prefix `ga-`. Remember every player a person cut, traded away or passed on in the draft, and say so when it matters: he scores on you, makes the top of a list, retires. Built on careers and moments (`src/franchise/career/`, docs/decisions/careers_and_following.md, milestone_captions.md). Counted facts only, quiet, never more than one line a game. Off by default, held PR with screenshots.
+
+## The four hunts (B1 to B4) share this
+
+- A find counts only when it holds up on fresh seeds, over a whole game, against the defense or offense as it learns. Say how many snaps and how sure.
+- Expected points rank finds, not yards.
+- Find the cause before fixing. A bug gets its own small PR. A football trade is not a bug: write it down and leave it.
+- Never write a rule against one play, and never tune a number to a count or a test.
+- Write finds in your lane log as you go: what the person does, what it makes, the cause, fixed or not. Zero real finds is an honest result.

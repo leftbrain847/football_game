@@ -3,57 +3,63 @@
  "quiet_min": 90,
  "lanes": [
   {
-   "lane": "PP",
+   "lane": "KN",
    "repo": "leftbrain847/football_game",
-   "prefix": "pp-",
+   "prefix": "kn-",
    "done": false
   },
   {
-   "lane": "SP",
+   "lane": "FC",
    "repo": "leftbrain847/football_game",
-   "prefix": "sp-",
+   "prefix": "fc-",
    "done": false
   },
   {
-   "lane": "TS",
+   "lane": "B1",
    "repo": "leftbrain847/football_game",
-   "prefix": "ts-",
+   "prefix": "b1-",
    "done": false
   },
   {
-   "lane": "HA",
+   "lane": "B2",
    "repo": "leftbrain847/football_game",
-   "prefix": "ha-",
+   "prefix": "b2-",
    "done": false
   },
   {
-   "lane": "HB",
+   "lane": "B3",
    "repo": "leftbrain847/football_game",
-   "prefix": "hb-",
+   "prefix": "b3-",
    "done": false
   },
   {
-   "lane": "HC",
+   "lane": "B4",
    "repo": "leftbrain847/football_game",
-   "prefix": "hc-",
+   "prefix": "b4-",
    "done": false
   },
   {
-   "lane": "SR",
+   "lane": "CF",
    "repo": "leftbrain847/football_game",
-   "prefix": "sr-",
+   "prefix": "cf-",
    "done": false
   },
   {
-   "lane": "SD",
+   "lane": "SC",
    "repo": "leftbrain847/football_game",
-   "prefix": "sd-",
+   "prefix": "sc-",
    "done": false
   },
   {
-   "lane": "EB",
+   "lane": "WI",
    "repo": "leftbrain847/football_game",
-   "prefix": "eb-",
+   "prefix": "wi-",
+   "done": false
+  },
+  {
+   "lane": "GA",
+   "repo": "leftbrain847/football_game",
+   "prefix": "ga-",
    "done": false
   }
  ]
