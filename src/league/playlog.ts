@@ -52,7 +52,7 @@ export const PLAY_LOG = {
    * .games, first 8 characters each; that test fails if they drift apart). A play replays exactly only under the
    * same value.
    */
-  engineVersion: 'de2d89b6-e2d07d5c',
+  engineVersion: '6d8ad1d6-3268bad4',
 };
 
 /**

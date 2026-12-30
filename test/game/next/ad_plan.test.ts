@@ -178,7 +178,7 @@ describe('smarter defense in a league game', () => {
     return { state: curr, events, taken };
   };
 
-  for (const name of ['standard 3', 'adaptive 3']) {
+  for (const name of ['standard 3', 'adaptive 2']) {
     it(`${name}: its call and keys are the row's, filmed as played, and the row replays bit for bit`, () => {
       const g = parityGames().find((x) => x.name === name)!, lg = new LeagueGame(startJob(g.ctx, g.job)), base = lg.view().base, m = new AdMemory();
       let yours = 0, keyed = 0, swapped = 0, looks = 0, men = 0;

@@ -102,8 +102,21 @@ describe('chained moves (next gameplay, BC)', () => {
     expect(chainOdds(was, CARRIER, 'spin', cfg)).toBeCloseTo(C.chance, 9);
   });
 
-  it('the same move again works less: longer odds, more speed lost, down to a floor; its hop is as long, a different move is fresh', () => {
-    const cfg = cfgWith(), C = cfg.next.bc.chain, keep = cfg.moves.moves.juke.speedKeep;
+  it('the same move works as well the tenth time as the first, and a chained one as well as a fresh one (J, 2026-12-29)', () => {
+    const cfg = cfgWith(), keep = cfg.moves.moves.juke.speedKeep;
+    expect(cfg.next.bc.chain.chance).toBe(1);
+    let s = open(cfg, { [TACKLER]: { dy: 40 } });
+    for (let k = 0; k < 10; k++) {
+      if (s.moves) s = { ...s, moves: { ...s.moves, cooldownUntilMs: 0, stamina: 1, staminaMs: s.timeMs } };
+      expect(chainOdds(s, CARRIER, 'juke', cfg)).toBe(1);
+      const v = disk(s, CARRIER).vel.y;
+      s = startMove(s, 'juke', 1, cfg);
+      expect(disk(s, CARRIER).vel.y / v).toBeCloseTo(keep, 9);
+    }
+  });
+
+  it('with a drop-off set, the same move again works less: longer odds, more speed lost, down to a floor; its hop is as long, a different move is fresh', () => {
+    const plain = cfgWith(), cfg = { ...plain, next: { ...plain.next, bc: { ...plain.next.bc, chain: { ...plain.next.bc.chain, repeatFactor: 0.5, repeatFloor: 0.2, repeatSlow: 0.4 } } } }, C = cfg.next.bc.chain, keep = cfg.moves.moves.juke.speedKeep;
     let s = open(cfg, { [TACKLER]: { dy: 40 } });
     const kept: number[] = [], odds: number[] = [];
     for (let k = 0; k < 6; k++) {

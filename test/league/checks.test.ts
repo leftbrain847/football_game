@@ -147,7 +147,7 @@ const playedId = (wh: Warehouse, row: number[]): string => { const p = wh.progra
 describe('a league game with the checks on', () => {
   const f = smallFranchise(11), t = f.league.teams.map((x) => x.id), w = seasonedWorld(), c = coachingOf(w)!;
   const pair = staffsOf(c, t[2]!, t[3]!)!;
-  const adaptiveWith = (config: GameSimConfig, staffs: readonly [GameStaff, GameStaff] = pair, seed = 78): GameRun => startGame(w.franchise, t[2]!, t[3]!, seed, { config, log: true, staffs, ep: c.ep });
+  const adaptiveWith = (config: GameSimConfig, staffs: readonly [GameStaff, GameStaff] = pair, seed = 77): GameRun => startGame(w.franchise, t[2]!, t[3]!, seed, { config, log: true, staffs, ep: c.ep });
   const adaptive = (check: boolean, late = false): GameRun => adaptiveWith(checksGame(check, late, 240));
   /** The home staff believes `blitzFilm`; the away defense's scheme is the run blitz and little else. */
   const loaded = (runs: number, passes: number): readonly [GameStaff, GameStaff] => [
@@ -168,7 +168,7 @@ describe('a league game with the checks on', () => {
   it('both switches are on by default (a config that does not say is the shipped one); off is the league before', () => {
     expect(DEFAULT_LINE_CHECK_CONFIG.enabled).toBe(true);
     expect(DEFAULT_LATE_CONFIG.enabled).toBe(true);
-    const plain = startGame(w.franchise, t[2]!, t[3]!, 78, { config: { ...checksGame(false, false, 240), lineCheck: undefined as never, late: undefined as never }, log: true, staffs: pair, ep: c.ep });
+    const plain = startGame(w.franchise, t[2]!, t[3]!, 77, { config: { ...checksGame(false, false, 240), lineCheck: undefined as never, late: undefined as never }, log: true, staffs: pair, ep: c.ep });
     const { run: off, result: r } = checkOff();
     expect(JSON.stringify(played(plain).result)).toBe(bothOn().json);
     expect(JSON.stringify(r)).not.toBe(JSON.stringify(played(plain).result));

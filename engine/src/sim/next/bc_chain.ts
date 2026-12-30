@@ -3,8 +3,9 @@
  *
  * - **Chain.** While a contact move is still cooling down a different one may follow it, once the first has done its
  *   work (`fromShare` of its length, a juke's hop landed, a shove delivered). It keeps more of his speed than a fresh
- *   one, costs more stamina and wins a little less often. Pressed a touch early it waits (`next`) and goes on the first tick it can.
- * - **Repeats.** Every time he goes back to the same move in one carry it wins less often: they have seen it.
+ *   one, costs more stamina and wins as often (`chance`). Pressed a touch early it waits (`next`) and goes on the first tick it can.
+ * - **Repeats.** The same move again in one carry works as well as the first (J, 2026-12-29). A league can set a drop-off
+ *   (`repeatFactor`, `repeatFloor`, `repeatSlow`).
  * - **Hesitation.** Ease to a jog (the `pace` input, the two-speed stick's inner ring) and push out again: a tackler in
  *   front who is standing flat-footed may freeze, and he bursts past. One who is running at him isn't fooled.
  *
@@ -71,7 +72,7 @@ export function holdMove(state: PlayState, kind: MoveKind, dir: -1 | 1 | undefin
 /** Whether a contact move started now would be chained onto the last. */
 const chaining = (state: PlayState, config: ResolvedConfig): boolean => linkFrom(state, state.moves, config) !== null;
 
-/** How much of a move's surprise is left for him this carry: 1 the first time, less each time he goes back to it. */
+/** How much of a move's surprise is left for him this carry: 1, or with a drop-off set less each time he goes back to it. */
 function freshShare(state: PlayState, carrierId: string, kind: MoveKind, config: ResolvedConfig): number {
   const C = config.next.bc.chain;
   let share = 1;
@@ -90,7 +91,7 @@ export function chainSpec(state: PlayState, kind: MoveKind, config: ResolvedConf
   return { ...spec, cost: spec.cost * N.chain.costFactor, speedKeep: (1 - (1 - spec.speedKeep) * N.chain.slowShare) * stale };
 }
 
-/** Hook for `startMove`: his odds' multiplier: less for a move he has used this carry, less for one chained on. */
+/** Hook for `startMove`: his odds' multiplier for a move he has used this carry or chained on: 1 unless a drop-off is set. */
 export function chainOdds(state: PlayState, carrierId: string, kind: MoveKind, config: ResolvedConfig): number {
   const N = config.next.bc;
   return N.enabled ? freshShare(state, carrierId, kind, config) * (chaining(state, config) ? N.chain.chance : 1) : 1;

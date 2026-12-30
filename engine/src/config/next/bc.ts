@@ -179,8 +179,9 @@ export const DEFAULT_NEXT_BC: NextBcConfig = {
     speedAtZero: 0.6, turnScale: 0.4, hitSpeedKeep: 0.9, lurchYps: 1.6, leanAcross: 0.6, leanPerSeverity: 2.6,
     tackleFactor: 1.15, fumbleFactor: 1.5, fallYds: 1, graceMs: 500,
   },
-  // A juke (350 ms) can flow from 260 ms: its hop has just landed. Third move on: the usual cooldown.
-  chain: { fromShare: 0.74, bufferMs: 250, maxLinks: 2, costFactor: 1.5, slowShare: 0.4, chance: 0.95, repeatFactor: 0.5, repeatFloor: 0.2, repeatSlow: 0.4 },
+  // A juke (350 ms) can flow from 260 ms: its hop has just landed. Third move on: the usual cooldown. A move works as well
+  // the tenth time in a carry as the first, chained or not (J, 2026-12-29); what tires him is `cost`.
+  chain: { fromShare: 0.74, bufferMs: 250, maxLinks: 2, costFactor: 1.5, slowShare: 0.4, chance: 1, repeatFactor: 1, repeatFloor: 1, repeatSlow: 0 },
   // 0.65: just over the two-speed stick's jog (0.6).
   pace: {
     slowShare: 0.65, minMs: 150, maxMs: 700, againMs: 1500, rangeYds: 7, minHeadOn: 0.5, chance: 0.8, fullYps: 9,
