@@ -59,8 +59,9 @@ describe('what a game you played taught him', () => {
     // A screen in the book: legal in the league's own games, not in the engine's bare settings.
     const screen = conceptProgram(PB_PLAYS.find((e) => e.screen)!, 't.screen', 'Screen'), book = [...staffs[me]!.book, { program: screen, mastery: 1, since: 1, origin: 'invented' as const }], base = simRules(state);
     expect(programLegal(screen, base)).toBe(true);
-    const st = { ...staffs[me]!, book }, seen = { ...st, beliefs: { [screen.id]: [60, 60] as [number, number] } };
-    expect(callsMoved(st, seen, base).some((x) => x.play === screen.id)).toBe(true);
+    const held = franchiseOf({ ...w, adapt: { ...w.adapt!, staffs: { ...staffs, [me]: { ...staffs[me]!, book } } } }, me);
+    const played = addLiveFilm(held, me, { games: 1, plays: { [screen.id]: [60, 60] }, defense: {} });
+    expect(coachLearned(played, me, undefined).some((x) => x.play === screen.id && x.now > x.was)).toBe(true);
   });
   it('is nothing with nothing new', () => {
     expect(callsMoved(staffs[me]!, staffs[me]!, DEFAULT_GAME_CONFIG)).toEqual([]);

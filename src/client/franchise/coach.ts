@@ -64,7 +64,7 @@ export function coachLearnedCard(list: readonly LearnedCall[], dismiss: () => vo
   const box = el('section', { className: 'co-meet' });
   box.appendChild(card([
     el('h3', { className: 'co-title', text: 'Your coach learned' }),
-    el('p', { className: 'ui-note', text: list.length ? 'The last game you played is on his film now. When he calls the plays:' : 'The last game you played is on his film now, but it hardly moved his calls.' }),
+    el('p', { className: 'ui-note', text: list.length ? 'What you’ve just played is on his film now. When he calls the plays:' : 'What you’ve just played is on his film now, but it hardly moved his calls.' }),
     ...(list.length ? [el('ul', { className: 'co-lines' }, list.map((x) => el('li', {}, [
       el('p', { className: 'co-head' }, [el('b', { text: `${x.now > x.was ? 'More' : 'Less'} ${x.name}` }), el('span', { className: 'num', text: `${p(x.was)} → ${p(x.now)}` })]),
       el('p', { className: 'ui-note', text: `Of his calls on ${x.where}.` }),
