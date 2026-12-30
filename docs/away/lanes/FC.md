@@ -6,9 +6,9 @@
 - 00:40 PT | #638: practice of a house rule skips snaps the rule can't touch: up to half as long, same answers. Merges on green (changes no test)
 - 00:48 PT | #625 also: six files that play only standard games no longer build the simmed league, 100 to 15 s for the six. Second review: pass
 - 00:48 PT | #638 and this log wait in GitHub's queue: 75 runs were queued at 00:48, and runs that finished around 00:30 had waited 15 to 25 minutes for a runner
-- 01:20 PT | looked for the same kind of waste in 16 more slow files: none. What is left is games and practice the tests need
-- 01:30 PT | built "start only the runners a change needs" (#649, and app_builder #56), had it reviewed, and **closed both: not worth it**. Over 32 open pull requests it saves about 4% of runner time, and every big change would wait in GitHub's queue twice
-- 01:31 PT | #638 merged on green; main's last finished run (8d30bc7) was green
+- 01:10 PT | looked for the same kind of waste in 16 more slow files: none. What is left is games and practice the tests need
+- 01:21 PT | built "start only the runners a change needs" (#649, and app_builder #56), had it reviewed, and **closed both: not worth it**. Over 32 open pull requests it saves about 4% of runner time, and every big change would wait in GitHub's queue twice
+- 01:22 PT | #638 merged on green; main's last finished run (8d30bc7) was green
 
 ## For the guide
 
