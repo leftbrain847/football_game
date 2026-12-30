@@ -36,6 +36,7 @@ import { noPitch, noThrow, optionTick, riding } from './next/pb_option';
 import { screenTick, setting } from './next/pb_screen';
 import { noWidePitch, wideTick } from './next/pb_wide';
 import { timeUpTick } from './timeUp';
+import { clockPlayTick } from './clockPlay';
 import { applyHumanInputs, joinRush } from './human';
 import { duCatchTick, duFeetTick, duHitTick } from './next/du_ball';
 import { duRushTick } from './next/du_rush';
@@ -74,6 +75,8 @@ function stepTick(state: PlayState, inputs: PlayerInput[], config: ResolvedConfi
 }
 
 function tickOnce(state: PlayState, inputs: PlayerInput[], config: ResolvedConfig): PlayState {
+  // The kneel and the spike (`sim/clockPlay.ts`): nobody contests them, so nothing below runs.
+  if (config.clockPlays.call) return clockPlayTick(state, inputs, config.clockPlays.call, config);
   let s = state;
   let hike = false;
   // The person's defender: who, the dial, and the action press (live).
