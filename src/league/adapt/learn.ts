@@ -185,17 +185,23 @@ const scaledMutate = (m: MutateConfig, k: number): MutateConfig => ({ ...m, maxE
 
 const between = (seed: number, [lo, hi]: [number, number], ...labels: (string | number)[]): number => lo + (hi - lo) * hashUnit(seed, ...labels);
 
+/** The style the league gives a staff when it starts (a stable seeded draw). */
+export function leagueStyle(seed: number, team: TeamId, cfg: AdaptConfig = DEFAULT_ADAPT_CONFIG): Style {
+  const style: Style = {
+    runLean: hashNormal(seed, 'style-run', team) * cfg.style.runLeanSd,
+    trust: between(seed, cfg.style.trust, 'style-trust', team),
+    curiosity: between(seed, cfg.style.curiosity, 'style-curiosity', team),
+    copycat: between(seed, cfg.style.copycat, 'style-copy', team),
+  };
+  const schemes = Object.keys(cfg.caller.schemes).sort();
+  if (schemes.length) style.scheme = schemes[Math.floor(hashUnit(seed, 'style-scheme', team) * schemes.length) % schemes.length]!;
+  return style;
+}
+
 export function newAdaptState(state: FranchiseState, cfg: AdaptConfig = DEFAULT_ADAPT_CONFIG): AdaptState {
   const year = state.clock.year, book = baseBook(), staffs: Record<TeamId, TeamStaff> = {}, lore: Record<string, PlayLore> = {};
   for (const t of state.league.teams) {
-    const style: Style = {
-      runLean: hashNormal(state.seed, 'style-run', t.id) * cfg.style.runLeanSd,
-      trust: between(state.seed, cfg.style.trust, 'style-trust', t.id),
-      curiosity: between(state.seed, cfg.style.curiosity, 'style-curiosity', t.id),
-      copycat: between(state.seed, cfg.style.copycat, 'style-copy', t.id),
-    };
-    const schemes = Object.keys(cfg.caller.schemes).sort();
-    if (schemes.length) style.scheme = schemes[Math.floor(hashUnit(state.seed, 'style-scheme', t.id) * schemes.length) % schemes.length]!;
+    const style = leagueStyle(state.seed, t.id, cfg);
     staffs[t.id] = { teamId: t.id, style, book: book.map((program) => ({ program, mastery: 1, since: year, origin: 'base' })), beliefs: {}, defense: {} };
   }
   for (const p of book) lore[p.id] = { program: p, by: null, born: year, died: null, teams: state.league.teams.length, peakTeams: state.league.teams.length, snaps: 0 };

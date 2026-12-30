@@ -47,7 +47,7 @@ export function playFacts(play: PlayState, config: ResolvedConfig, events: reado
   const f: PlayFacts = {
     lateral: false, lateralCaught: false, droppedLateral: r?.reason === 'lateralDropped', forwardPass: false, backwardPass: false,
     caughtBy: [], catchBehindLine: false, run: play.call.type === 'run', scramble: false, sack: r?.kind === 'sack' || (r?.kind === 'fumbleLost' && r.reason === 'sack'), brokenTackle: false,
-    moves: [], movesBeat: [], incomplete: false, throwaway: r?.reason === 'throwaway', fumble: false, fumbleLost: r?.kind === 'fumbleLost',
+    moves: [], movesBeat: [], incomplete: false, throwaway: r?.reason === 'throwaway' || r?.reason === 'spike', fumble: false, fumbleLost: r?.kind === 'fumbleLost',
     interception: r?.kind === 'defenderWins', touchdown: !!r && r.outcome === config.sport.outcomeMapping.receiverWinsInGoal,
     outOfBounds: r?.reason === 'outOfBounds', gained: 0, carrier: null, tackler: roleOf(r?.tacklerId),
   };
@@ -138,6 +138,22 @@ export function conditionHolds(c: RuleCondition, f: PlayFacts, drive: DriveState
     default: return false;
   }
 }
+
+/** The conditions the situation at the snap settles, whatever the play then does. */
+const SITUATION: ReadonlySet<string> = new Set(['down', 'distanceAtLeast', 'redZone', 'ownHalf', 'goalToGo']);
+
+/**
+ * Whether no rule on the list can match a snap, known before it is played: each asks for another situation, or, on a
+ * play `calledPass` (a pass with no run built into it), for a designed run. False: one might.
+ */
+export function noRuleCanMatch(drive: DriveState, calledPass: boolean, config: Pick<ResolvedConfig, 'customRules'>): boolean {
+  return config.customRules.list.every((r) => r.off || !r.when.length || r.when.some((c) => (SITUATION.has(c.id) ? !situationHolds(c, drive) : calledPass && c.id === 'run')));
+}
+const situationHolds = (c: RuleCondition, drive: DriveState): boolean => conditionHolds(c, NOTHING_YET, drive);
+const NOTHING_YET: PlayFacts = {
+  lateral: false, lateralCaught: false, droppedLateral: false, forwardPass: false, backwardPass: false, caughtBy: [], catchBehindLine: false, run: false, scramble: false, sack: false,
+  brokenTackle: false, moves: [], movesBeat: [], incomplete: false, throwaway: false, fumble: false, fumbleLost: false, interception: false, touchdown: false, outOfBounds: false, gained: 0, carrier: null, tackler: null,
+};
 
 /** The first rule (on, with every condition holding) that matches this play, or null. */
 export function matchCustomRule(drive: DriveState, play: PlayState, config: ResolvedConfig, events: readonly SimEvent[] = play.events): CustomRule | null {
