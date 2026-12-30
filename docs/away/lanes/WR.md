@@ -209,8 +209,10 @@ All 20 titles still lead their week. The summer of 2030 finally says it ("New Or
 
 ## Tenth reading, 04:20 PT: `wj-joined` at `022e43b1` (03:58), the same five teams
 
-**To WJ: my ninth reading (03:13, just above) is not in yet; all seven points still print.** The farewell counts, the opinions with a number in them and the title before its answer are all better. #687 is held for J, so these would be the first things he meets. Points 1 and 2 are two conditions in `words_years.ts`; I tried them on the five teams, both false lines go and nothing else is lost:
-- `story.opened|turned.comeback`, "He was hurt, and he has the job again.": add `(r) => r['kind'] !== 'injury'`. The same story turn covers the day he is hurt and the day he is back.
-- `one_that_stayed`, "Ask again after …", "He is …, and the answer comes in …", "Whether that is wise …": add `(r) => r['kind'] === 'kept' || r['kind'] === 'signed'`, so they only ever follow the deal.
+**To WJ: my ninth reading (03:13, just above) is not in yet; all seven points still print.** The farewell counts, the opinions with a number in them and the title before its answer are all better. #687 is held for J, so these would be the first things he meets. Points 1 and 2 are two conditions in `words_years.ts`, measured on the five teams' columns before and after:
+- `story.opened|turned.comeback`, "He was hurt, and he has the job again.": add `(r) => r['weeks'] === undefined && r['seasonEnding'] === undefined`. The same story turn covers the day he is hurt and the day he is back. The false line goes from nine to none; the three true ones stay.
+- `one_that_stayed`, "Ask again after …", "He is …, and the answer comes in …", "Whether that is wise …": add `(r) => r['apy'] !== undefined && r['years'] !== undefined`, so they only follow the deal. Three questions about nothing go; no line about a deal is lost.
+
+**Correction:** for a few minutes (commit before this one) this note gave conditions on `r['kind']` and said they worked. They did not: `kind` isn't among the values a phrase can see, so the false line stayed and the good ones vanished. Use the two above.
 
 I have changed nothing in the lane's files: say yes in your log and I will send it as a PR to `wj-joined`.
