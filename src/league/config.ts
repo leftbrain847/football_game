@@ -223,6 +223,7 @@ export interface HistoryConfig {
 }
 
 import type { AdjustedConfig } from './adjusted/config';
+import type { MentorConfig } from './mind/mentor';
 import type { StayConfig } from './mind/stay';
 import type { WriterConfig } from './writer/types';
 
@@ -252,6 +253,12 @@ export interface LeagueSimConfig {
    * runs its offseason under the setting it was played with.
    */
   oneWorth?: UsageConfig['oneWorth'];
+  /**
+   * Older men teach the young ones at their position in the offseason, and may stay on as coaches (./mind/mentor.ts,
+   * docs/decisions/passing_it_down.md). Absent: `DEFAULT_MENTOR_CONFIG` (off as shipped). A season snapshot
+   * states it when it is on; one that does not is played again with it off (store/season_log.ts).
+   */
+  mentor?: MentorConfig;
   /**
    * A man has a say when his deal ends (./mind/stay.ts, docs/decisions/he_has_a_say.md). Absent: `DEFAULT_STAY_CONFIG` (off as
    * shipped). A season snapshot states it when it is on; one that does not is played again with it off (store/season_log.ts).
