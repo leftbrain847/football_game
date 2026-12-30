@@ -31,7 +31,6 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - `src/client/controls_side` (used by game_screen)
 
 ## Current state
-- The card's Trade for him is **Shop him** on your own man (`ExploreHooks.shopHim`, `trade_button.ts` `canShop`, 2026-12-30); the draft room switches it off.
 - The design system's stat tiles (`ds/components.css`) lay out as written again: the drive strip's stylesheet had the same names and is on every page (2026-12-30, `test/client/drive_story_css.test.ts`). Its `ds-title` and `ds-kicker` still reach page headings.
 - Settings and the game's ⚙ sheet share `levelWords` (`src/client/difficulty.ts`, 2026-12-30): each level's line, then its sizes on your ball, the other way when you defend, and the guide dots.
 - A screen that saves reads the franchise through its host at the time (`o.state()`), never the copy it was drawn from. Roster's What pays (2026-12-30) measured and saved from Roster's copy, which undid anything changed since.
@@ -75,6 +74,7 @@ Files other areas import (changing these can break them; typecheck and tests cat
 
 - Reels (#241 item 6, docs/decisions/reels.md): `src/client/plays/reels.ts` (`reelShelf`: one `reel` chunk per reel, list/get/ids/create/save/remove (new ids after every stored chunk, damaged ones too), `.reels.json` export/import) and `src/client/insight/reels.ts` (Save to reel on the snap page, routes `{ k: 'reels' }` and `{ k: 'reel', id }`, linked as "Your reels ›" atop the Film Room). `InsightCtx.reels` absent: none of it shows. Dev page: `dev/insight.html?at=reels` (an IndexedDB store of its own; `&memory` for one that dies with the page). Tests: `test/league/reels.test.ts`, `test/client/reels.test.ts`.
 
+- The card's Trade for him is **Shop him** on your own man (`ExploreHooks.shopHim`, `trade_button.ts` `canShop`, 2026-12-30); the draft room switches it off.
 - A change that redraws the page it's on goes through `stayPut(redraw)` (`src/client/nav/keep.ts`): window scroll and kept parts put back, the focused control focused again (same place among the page's controls, same label), no entry animation (`#app > main.ui-still`). Used by every Sandbox/League rules redraw (presets, players' position, house rules add/delete, apply) and the rulebook's picks (league's `rules.ts`). A tab switch still goes to the top. A house rule's Delete moves focus to Add (`.sb-add`), so Enter twice can't delete two rules; Apply that finishes after you left redraws nothing. Tested in `test/client/stay_put.test.ts` (stand-in DOM).
 
 - Settings has "Camera style: TV / Classic" (J, 2026-12-11: Classic for every player; `src/client/camera_mode.ts`, stored as `football-game.camera-style.v1`, unset = TV). The game screen and the 3D replay read it as they open (`screenForPage` / `cameraFromQuery` in game_screen's `src/game/camera.ts`); `?camera=` in the URL wins. docs/decisions/camera.md.

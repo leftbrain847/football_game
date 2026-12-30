@@ -14,7 +14,7 @@ The defense that learns does not answer it: tries are kept off its film, and fil
 
 ## The runs: cause and fix
 
-The corner who turns an outside run back in waits 2.5 yards past the ball. Every other defender's depth shrinks near the goal (`defense.compress`); his did not, so from the 2 he waited past the goal line while the runner crossed it. `next.rf.edge.cornerNearGoal` gives him the same shrink. **Off** as shipped; turning it on is J's, in its own pull request.
+The corner who turns an outside run back in waits 2.5 yards past the ball. Every other defender's depth shrinks near the goal (`defense.compress`); his did not, so from the 2 he waited past the goal line while the runner crossed it. `next.rf.edge.cornerNearGoal` gives him the same shrink. **On** with #693 (J, 2026-12-30, asked whether both should go in together: "Yes to both"); off in the engine's own defaults.
 
 | From the 2 | Off | On |
 | --- | --- | --- |
