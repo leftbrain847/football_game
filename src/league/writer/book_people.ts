@@ -113,17 +113,21 @@ function gone(t: Thread, id: PlayerId, x: File, opens: number): Item {
 function answered(t: Thread, u: Turn, opens: number, year: number, id: PlayerId, x: File): Item | null {
   const now = x.seasons.find((f) => f.when.year === year), last = x.seasons.find((f) => f.when.year === year - 1), line = (text: string, facts: (Fact | undefined)[]): Item => ({ text, facts: facts.flatMap((f) => (f ? [f.id] : [])), thread: t.id, players: [id] });
   if (!now || u.answer?.how === 'overtaken' || u.answer?.how === 'never') return null;
-  switch (u.asks) {
+  const total = (f: Fact | undefined): string => { const one = STAT_WORDS.get(String(f?.data['st'])); return one && f!.data['n'] !== undefined ? counted(n(f, 'n'), one) : ''; };
+  switch (u.asks as string) {
     // Worth a line when he lost the job, or when nobody saw him coming.
-    case 'can_he_keep_it': return last && (cameAs(x) || n(now, 'starts') * 2 <= n(last, 'starts')) ? line(`${called(x)} ${n(now, 'starts') === n(now, 'of') && n(last, 'starts') === n(last, 'of') ? 'started every game for a second year' : `${starts(now)}, after ${n(last, 'starts') || 'none'} the year before`}.`, [x.any, now, last]) : null;
+    case 'can_he_keep_it': case 'will_he_get_it_back': return last && (cameAs(x) || n(now, 'starts') * 2 <= n(last, 'starts')) ? line(`${called(x)} ${n(now, 'starts') === n(now, 'of') && n(last, 'starts') === n(last, 'of') ? 'started every game for a second year' : `${starts(now)}, after ${n(last, 'starts') || 'none'} the year before`}.`, [x.any, now, last]) : null;
     case 'will_it_ever_come': return cameAs(x) && whole(x, opens) ? line(`${called(x)} ${starts(now)}. Before this year he had started ${x.seasons.filter((f) => f.when.year < year).reduce((a, f) => a + n(f, 'starts'), 0) || 'none'}.`, [x.any, ...x.seasons]) : null;
+    case 'can_he_do_it_again': return last && total(now) && total(last) && now.data['st'] === last.data['st'] ? line(`${x.name} had ${total(last)} in ${year - 1}, and ${n(now, 'n').toLocaleString('en-US')} this year.`, [last, now]) : null;
     case 'is_he_the_same': return line(`${x.name} ${starts(now)} in his first full season after the injury.`, [now]);
     case 'was_it_right': {
       const d = [...x.deals].reverse().find((f) => f.when.year < year || n(f, 'years') === 1), end = d ? d.when.year + n(d, 'years') - 1 : 0, its = d ? x.seasons.filter((f) => f.when.year >= d.when.year && f.when.year <= end) : [];
       const s = its.reduce((a, f) => a + n(f, 'starts'), 0), of = its.reduce((a, f) => a + n(f, 'of'), 0);
       if (!d || its.length !== Math.min(end, year) - d.when.year + 1 || !n(d, 'apy')) return null;
       const came = `${x.name} ${d.kind === 'kept' ? 'was kept' : 'signed'} in ${d.when.year} ${deal(d)}.`;
-      return line(`${came} ${end <= year ? (s === of ? `He started all ${of} games of it.` : s ? `He started ${s} of its ${of} games.` : 'He did not start a game of it.') : s === of ? `He has started all ${of} games since.` : s ? `He has started ${s} of ${of} games since.` : 'He has not started a game since.'}`, [d, ...its]);
+      // What he did for the money, beside what earned it.
+      const was = x.seasons.find((f) => f.when.year === d.when.year - 1), paid = total(was) && total(now) && was!.data['st'] === now.data['st'] ? ` He had ${total(was)} the year before it, and ${n(now, 'n').toLocaleString('en-US')} this year.` : '';
+      return line(`${came} ${end <= year ? (s === of ? `He started all ${of} games of it.` : s ? `He started ${s} of its ${of} games.` : 'He did not start a game of it.') : s === of ? `He has started all ${of} games since.` : s ? `He has started ${s} of ${of} games since.` : 'He has not started a game since.'}${paid}`, [d, ...its, ...(paid ? [was] : [])]);
     }
     default: return null;
   }

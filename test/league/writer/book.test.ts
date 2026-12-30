@@ -147,6 +147,10 @@ describe('the book: the columns in it', () => {
     expect(told('can_he_keep_it', 'lost_it', byId(...seasonsOf))).toContain('Mack Dunn, a sixth-round pick in 2030, started 2 of 17 games, after 12 the year before.');
     expect(told('was_it_right', 'wrong', byId(kept(2), ...seasonsOf))).toContain('Mack Dunn was kept in 2030 for two years at $12 million a year. He started 14 of its 34 games.');
     expect(told('was_it_right', 'wrong', byId(kept(4), ...seasonsOf))).toContain('He has started 14 of 34 games since.');
+    // What the money bought, beside what earned it.
+    const paid = byId(year('p1', 2030, 17, { st: 'ry', n: 1638 }), about('p1', 2031, 0, 'kept', { years: 1, apy: 7300 }), about('p2', 2031, 0, 'kept', { years: 2, apy: 9000 }, 0.9), year('p2', 2031, 17), year('p1', 2031, 17, { st: 'ry', n: 644 }));
+    expect(told('was_it_right', 'right', paid)).toContain('Mack Dunn was kept in 2031 for one year at $7.3 million. He started all 17 games of it. He had 1,638 rushing yards the year before it, and 644 this year.');
+    expect(told('can_he_do_it_again', 'one_year', paid)).toContain('Mack Dunn had 1,638 rushing yards in 2030, and 644 this year.');
     expect(told('is_he_the_same', 'same', byId(year('p1', 2031, 17)))).toContain('Mack Dunn started all 17 games in his first full season after the injury.');
     expect(told('can_he_keep_it', 'never', byId(...seasonsOf))).not.toContain('Dunn');
     expect(told('can_he_keep_it', 'lost_it', byId(...seasonsOf), 0)).not.toContain('Dunn');
