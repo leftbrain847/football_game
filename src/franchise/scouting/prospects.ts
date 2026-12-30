@@ -5,6 +5,7 @@
  */
 import type { Ratings } from '../../../engine/src';
 import { DEFAULT_FRANCHISE_CONFIG, DEV_CURVE_IDS, PERSONALITY_KEYS, type DevCurveId, type FranchiseConfig, type PersonalityKey, type TraitId } from '../config';
+import { DEFAULT_GEN } from '../genconfig';
 import { POSITIONS, POSITION_SPECS, RATING_FLOOR, type Position } from '../positions';
 import { baselineOf, DRAWN_RATING_KEYS, jumpingOf, overallOf } from '../ratings';
 import { deriveSeed } from '../seeds';
@@ -85,7 +86,7 @@ function makeProspect(seed: number, year: number, i: number, position: Position,
   const overall = overallOf(position, ratings);
   const growth = Math.max(0, gauss(rand, C.growthBase + C.growthPerYoungerYear * (C.growthPivotAge - age) + growthBonus, C.growthSd));
   const potential = Math.round(clamp(overall + growth, overall, 99));
-  const devCurve: DevCurveId = weighted(rand, DEV_CURVE_IDS.map((d) => [d, d === 'standard' ? 5 : d === 'lasting' ? 1 : 2] as const));
+  const devCurve: DevCurveId = weighted(rand, DEV_CURVE_IDS.map((d) => [d, DEFAULT_GEN.devCurves[d]] as const));
 
   const personality = {} as Record<PersonalityKey, number>;
   for (const k of PERSONALITY_KEYS) personality[k] = Math.round(clamp(gauss(rand, 50, 18), 1, 99));
