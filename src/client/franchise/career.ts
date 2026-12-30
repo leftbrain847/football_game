@@ -8,6 +8,7 @@ import {
 } from '../../franchise';
 import { habitOf, habitWords } from '../../league/mind/habits';
 import { storyOf } from '../../league/mind/story';
+import { hurtLine } from '../../league/myseason/hurt';
 import { leagueOf } from '../../league/saved';
 import { graderSection } from '../nfldata/grade';
 import { teachingSection } from '../explore/teaching';
@@ -123,6 +124,7 @@ export function careerPage(state: FranchiseState, id: PlayerId, o: CareerPageOpt
         el('h1', { text: fullName(p) }),
         ...bio.slice(1).map((t) => el('p', { text: t })),
         ...(story ? [el('p', { text: story })] : []),
+        ...((out) => (out ? [el('p', { className: 'cr-hurt', text: out })] : []))(hurtLine(state, id)),
       ]),
     ]),
     // His production as the Roster Grader grades it (the role he played), when a season's plays are on this device.
