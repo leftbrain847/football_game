@@ -7,6 +7,8 @@
 - 02:50 PT | an independent review of `ft-learn_ahead` failed it twice over (a dead worker could hang the first game; a result learned before a trade could be kept). Both fixed and tested before any PR.
 - 02:50 PT | waiting for machines to finish the open two: `ft-learn_ahead` (shorter waits, on top of #665) and `ft-play_names` (wrong names and dates).
 
+- 04:05 PT | #665 merged. #677 green and waiting for J; #688, held: the page says it is loading. This PR is `ft-learn_ahead`; `ft-play_names` follows when #681 is in.
+
 ## What a new player hits, worst first
 
 | | What happens | Now |
@@ -21,7 +23,7 @@
 | 7 | The tutorial's Play button opens the menu; "Learning the new rules" on a league with none | #670 |
 | 8 | Slow phone: about 2.5 s frozen while the players load, in the middle of the first lesson | 3D_engine (below) |
 | 9 | Slow phone: the tap on an opponent froze 3.4 s | 2.4 s on `ft-learn_ahead` (one pair of runs) |
-| 10 | Slow phone: about 3 s of blank page before anything shows | not fixed: a first picture is a new look |
+| 10 | Slow phone: 3 to 5 s of blank page before anything shows | #688 |
 | 11 | A quick game offers 15 plays with nothing to say which to try first | not fixed: J's taste |
 
 ## Finds outside this lane
@@ -33,4 +35,4 @@
 
 ## Questions for J
 
-- #670 and #677: merge? I recommend both. Default: held.
+- #670, #677 and #688: merge? I recommend all three. Default: held.
