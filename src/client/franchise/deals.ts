@@ -17,7 +17,7 @@ import { el } from '../ui';
 export const DEALS_WORDS = {
   tool: 'Deals ending',
   title: (year: number): string => `Deals ending after ${year}`,
-  wanted: 'More likely wanted back than not', gone: 'More likely gone than not',
+  wanted: 'Likely wanted back', gone: 'Likely gone',
   playing: (share: number): string => `Playing out the summer: ${Math.round(100 * share)}%`, last: (year: number): string => `What they said before ${year}`,
   none: 'No deals end this season.', failed: 'The summer could not be played out. Close this and open it again.',
 };
@@ -50,7 +50,7 @@ export function openDeals(state: FranchiseState, team: TeamId): void {
     const wanted = rows.filter((r) => r.summers.gone + r.summers.retired < 0.5), gone = rows.filter((r) => !wanted.includes(r));
     const said = answersOf(state, team).map((a) => { const w = afterWords(a); return man(a.player, w.headline, [reasons(w.lines)]); });
     const parts = [
-      rows.length ? el('p', { className: 'ui-note', text: beforeNote(season.week > 0) }) : el('p', { className: 'ui-note', text: DEALS_WORDS.none }),
+      rows.length ? el('p', { className: 'ui-note', text: beforeNote(season.week > 0, season.champion === null) }) : el('p', { className: 'ui-note', text: DEALS_WORDS.none }),
       part(DEALS_WORDS.wanted, wanted.map(before)), part(DEALS_WORDS.gone, gone.map(before)), book ? part(DEALS_WORDS.last(book.year), said) : null,
     ];
     root.replaceChildren(...parts.filter((x): x is HTMLElement => !!x));

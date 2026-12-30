@@ -48,9 +48,9 @@ export const REASON_LABELS: Record<StayReason, readonly [less: string, more: str
 const moneyFact = (r: StayReason, x: Range, fact: string | null): string | null =>
   (r !== 'money' ? fact : x.lo >= 0.5 ? REASON_LABELS.money[1] : x.hi <= -0.5 ? REASON_LABELS.money[0] : fact);
 
-/** Said once above the list. `priced`: a game has been played, so prices can be told. */
-export const beforeNote = (priced: boolean): string =>
-  `The rest of the season and the coming summer, played out ${DEFAULT_SUMMERS_CONFIG.draws} times with different luck. ${priced ? `A price is what he asked in the middle ${Math.round(10 * DEFAULT_SUMMERS_CONFIG.covers)} of every 10 summers your staff wanted him back.` : 'Prices come once the season is under way: they follow the film.'} His reasons are as things stand today.`;
+/** Said once above the list. `priced`: a game has been played, so prices can be told; `playing`: the season is still on. */
+export const beforeNote = (priced: boolean, playing: boolean): string =>
+  `${playing ? 'The rest of the season and the coming summer' : 'The coming summer'}, played out ${DEFAULT_SUMMERS_CONFIG.draws} times with different luck. ${priced ? `A price is what he asked in the middle ${Math.round(10 * DEFAULT_SUMMERS_CONFIG.covers)} of every 10 summers your staff wanted him back.` : 'Prices come once the season is under way: they follow the film.'} His reasons are as things stand today.`;
 
 /** "about 3 of 10"; null when it hardly ever happens. */
 const tenths = (x: number): string | null => { const n = Math.round(10 * x); return n ? `about ${n} of 10` : null; };
