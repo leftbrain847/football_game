@@ -39,12 +39,19 @@ describe('the clip factory: the cut', () => {
   it('is always 6 to 15 seconds, whatever the play', () => {
     for (let ms = 1000; ms <= DEFAULT_PICK.maxPlayS * 1000; ms += 250) {
       const p = planOf([ev('snap', 50), ev('catch', ms / 2), ev('tackle', ms)], ms);
-      const long = p.shots.reduce((s, x) => s + (x.to - x.from) / 1000 / x.speed, 0);
+      const long = p.shots.reduce((s, x) => s + (x.to - x.from) / 1000 / x.speed + (x.still ?? 0), 0);
       expect(long).toBeCloseTo(p.seconds, 6);
       expect(p.seconds).toBeGreaterThanOrEqual(DEFAULT_PLAN.minS);
       expect(p.seconds).toBeLessThanOrEqual(DEFAULT_PLAN.maxS + 1e-9);
       for (const s of p.shots.slice(1)) { expect(s.from).toBeGreaterThanOrEqual(0); expect(s.from).toBeLessThanOrEqual(p.momentMs); expect(s.to).toBeGreaterThanOrEqual(p.momentMs); expect(s.to).toBeLessThanOrEqual(ms + 1e-6); }
     }
+  });
+
+  it('a play that ends on the catch cuts away before the dead ball drops, and finishes on the catch', () => {
+    const p = planOf([ev('snap', 50), ev('catch', 6000), ev('touchdown', 6000)], 6000);
+    expect(p.shots[0]!.to).toBeCloseTo(6000 + DEFAULT_PLAN.caughtHoldS * 1000);
+    expect(p.shots[1]).toMatchObject({ to: 6000, still: DEFAULT_PLAN.stillS });
+    expect(planOf([ev('catch', 4000), ev('touchdown', 6000)], 6000).shots[1]!.still).toBeUndefined();
   });
 
   it('looks again at the takeaway, else the last man beaten, else the catch', () => {
@@ -93,6 +100,16 @@ describe('the clip factory: the camera', () => {
       expect(Math.abs(back.tv(0).pos.z)).toBeLessThanOrEqual(60 * 0.9144 + DEFAULT_CAMERA.behindEndM + 1e-6);
     });
   }
+  it('stands in front of the star, on the side where nobody is in the way', () => {
+    const shot = { from: 2000, to: 3000, speed: 0.4, view: 'close' as const };
+    const crowd = (side: number): RenderView[] => views.map((v) => ({ ...v, players: [...v.players, { id: 'd1', pos: { x: v.ball.pos.x + side * 2, y: v.ball.pos.y + 2.6 } }] }) as RenderView);
+    for (const side of [1, -1]) {
+      const s = trackOf({ views: crowd(side), start: 0, tickMs: 50, offense: 0, size, yardM: 0.9144, star: 'o1' }).close(2500, shot);
+      expect(s.pos.z).toBeGreaterThan(s.look.z + 4);
+      // Offense attacking +z: yards to its right run toward -x.
+      expect(Math.sign(s.pos.x - s.look.x)).toBe(side);
+    }
+  });
   it('looks ahead of a long throw, to the men under it', () => {
     const pass = Array.from({ length: 80 }, (_, k) => {
       const air = k >= 20 && k < 60, y = k < 20 ? 25 : k < 60 ? 25 + (k - 20) * 1.5 : 85;

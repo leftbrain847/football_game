@@ -24,7 +24,7 @@ export interface CameraConfig {
   smoothS: { look: number; dist: number };
   /** The camera stays this far inside the end walls: metres past the end line. */
   behindEndM: number;
-  close: { dist: number; height: number; look: number; fovDeg: number; /** Round from straight in front of his run, degrees. */ sideDeg: number; smoothS: number };
+  close: { dist: number; height: number; look: number; fovDeg: number; /** Round from straight in front of him, degrees. */ sideDeg: number; smoothS: number; /** A man this near the line from the camera to the star is in the way, metres. */ inWayM: number };
 }
 
 export const DEFAULT_CAMERA: CameraConfig = {
@@ -36,7 +36,7 @@ export const DEFAULT_CAMERA: CameraConfig = {
   pastLineYds: 1,
   smoothS: { look: 0.22, dist: 0.45 },
   behindEndM: 7,
-  close: { dist: 7, height: 1.7, look: 1.05, fovDeg: 40, sideDeg: 38, smoothS: 0.12 },
+  close: { dist: 7, height: 1.7, look: 1.05, fovDeg: 40, sideDeg: 38, smoothS: 0.12, inWayM: 0.9 },
 };
 
 export interface Track { tv(ms: number): CamShot; close(ms: number, shot: Shot): CamShot }
@@ -88,6 +88,27 @@ export function trackOf(i: TrackInput, c: CameraConfig = DEFAULT_CAMERA): Track 
   const dist = views.map((v, k) => (k === end ? D.over : flight[k] ? D.air + c.throw.perYd * flight[k]!.yds : v.carry ? D.carry : v.phase === 'presnap' || v.ball.status === 'held' ? D.set : D.over));
   const star = views.map((v) => at(v.players.find((p) => p.id === i.star)?.pos ?? v.ball.pos)), sx = star.map((p) => p.x), sz = star.map((p) => p.z);
   const wallZ = (i.size.totalYds / 2) * i.yardM + c.behindEndM, rad = Math.PI / 180;
+  /**
+   * Where the close look stands, one side for the whole shot: in front of the way he faces (a catch or a pick: back
+   * toward the throw; a run: the way he goes), round to the side with fewer men in the way.
+   */
+  const sideOf = (shot: Shot, C: CameraConfig['close']): number => {
+    const a = Math.max(0, Math.floor(shot.from / i.tickMs)), b = Math.min(end, Math.ceil(shot.to / i.tickMs));
+    let landed = -1;
+    for (let k = Math.max(1, a); k <= b; k++) if (flight[k - 1] && !flight[k]) landed = k;
+    const from = star[a]!, to = star[b]!, thrown = landed > 0 ? at(flight[landed - 1]!.p) : null, him = star[Math.max(0, landed)]!;
+    const front = thrown ? Math.atan2(thrown.x - him.x, thrown.z - him.z) : Math.hypot(to.x - from.x, to.z - from.z) > 1 ? Math.atan2(to.x - from.x, to.z - from.z) : dir > 0 ? 0 : Math.PI;
+    const inWay = (turn: number): number => {
+      let n = 0;
+      for (let k = a; k <= b; k++) for (const q of views[k]!.players) {
+        if (q.id === i.star) continue;
+        const o = at(q.pos), dx = o.x - star[k]!.x, dz = o.z - star[k]!.z, along = dx * Math.sin(turn) + dz * Math.cos(turn);
+        if (along > 0.3 && along < C.dist + 1 && Math.abs(dx * Math.cos(turn) - dz * Math.sin(turn)) < C.inWayM) n++;
+      }
+      return n;
+    };
+    return [1, -1].map((s) => { const turn = front + s * C.sideDeg * rad; return { turn, n: inWay(turn), across: Math.abs(him.x + Math.sin(turn) * C.dist) }; }).sort((m, n) => m.n - n.n || m.across - n.across)[0]!.turn;
+  };
   return {
     tv(ms) {
       const f = (xs: readonly number[], s: number): number => smoothAt(xs, ms, i.tickMs, s);
@@ -102,14 +123,8 @@ export function trackOf(i: TrackInput, c: CameraConfig = DEFAULT_CAMERA): Track 
     },
     close(ms, shot) {
       const C = c.close, p = (t: number): { x: number; z: number } => ({ x: smoothAt(sx, t, i.tickMs, C.smoothS), z: smoothAt(sz, t, i.tickMs, C.smoothS) });
-      const a = p(shot.from), b = p(shot.to), here = p(ms);
-      // One side of him for the whole look: in front of the way he goes, turned to the middle of the field.
-      const run = Math.hypot(b.x - a.x, b.z - a.z) > 1 ? Math.atan2(b.x - a.x, b.z - a.z) : dir > 0 ? 0 : Math.PI;
-      const turn = [1, -1].map((s) => run + s * C.sideDeg * rad).sort((m, n) => Math.abs(here0(a, m, C.dist)) - Math.abs(here0(a, n, C.dist)))[0]!;
+      const here = p(ms), turn = sideOf(shot, C);
       return { pos: { x: here.x + Math.sin(turn) * C.dist, y: C.height, z: here.z + Math.cos(turn) * C.dist }, look: { x: here.x, y: C.look + 0.35, z: here.z }, fov: C.fovDeg };
     },
   };
 }
-
-/** How far across the field the camera would stand. */
-const here0 = (a: { x: number }, turn: number, dist: number): number => a.x + Math.sin(turn) * dist;

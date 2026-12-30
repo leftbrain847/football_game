@@ -43,6 +43,10 @@ let track: Track, spec: ClipSpec, plan: Plan, events: PlayEvent[], shot = 0, fra
 const out = document.createElement('canvas');
 out.width = SIZE.w; out.height = SIZE.h;
 const g = out.getContext('2d')!;
+const kept = document.createElement('canvas');
+kept.width = SIZE.w; kept.height = SIZE.h;
+const keep = kept.getContext('2d')!;
+let stilled = 0;
 
 async function logo(t: ClipSpec['home']): Promise<HTMLImageElement> {
   const svg = mount(drawLogo(t, `logo-${t.id}`));
@@ -84,6 +88,7 @@ async function load(s: ClipSpec): Promise<{ plan: Plan; events: PlayEvent[] }> {
 function start(i: number): void {
   const s = plan.shots[i]!, h = hooks();
   shot = i;
+  stilled = 0;
   h.speed(1);
   h.restart();
   // Long steps far off, video steps for the last stretch, so every stride is settled when the shot opens.
@@ -95,12 +100,19 @@ function start(i: number): void {
 function next(quality = 0.94): string | null {
   if (shot >= plan.shots.length) return null;
   if (hooks().clock().at >= plan.shots[shot]!.to - 1) {
+    if (stilled < Math.round((plan.shots[shot]!.still ?? 0) * DEFAULT_PLAN.fps)) { stilled++; return picture(quality); }
     if (shot + 1 >= plan.shots.length) return null;
     start(shot + 1);
   }
   tick(1000 / DEFAULT_PLAN.fps);
+  return picture(quality);
+}
+
+function picture(quality: number): string {
   const field = document.querySelector<HTMLCanvasElement>('.r3d-canvas')!;
-  g.drawImage(field, 0, 0, SIZE.w, SIZE.h);
+  // A still keeps the last field picture (the page's canvas is only readable right after it is drawn).
+  if (!stilled) keep.drawImage(field, 0, 0, SIZE.w, SIZE.h);
+  g.drawImage(keep.canvas, 0, 0);
   drawWords(g, SIZE, spec, plan, { shot, at: hooks().clock().at, frame: frameNo }, look);
   frameNo++;
   return out.toDataURL('image/jpeg', quality).split(',')[1]!;

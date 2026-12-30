@@ -22,12 +22,15 @@ export interface PickConfig {
   /** Seconds from the snap to the end of the play a clip can hold (shorter: nothing to see; longer: over 15 s once cut). */
   minPlayS: number;
   maxPlayS: number;
+  /** A play that is over the moment the ball is caught reads worse than one with a run after it (you see hands, not what they did): its score times this, when the catch is within `caughtLastS` of the end. */
+  caughtLast: number;
+  caughtLastS: number;
   /** Clips of one kind (KINDS), and with one man as the star, in a batch. */
   perKind: number;
   perStar: number;
 }
 
-export const DEFAULT_PICK: PickConfig = { perWild: 5, perImportance: 3, shortlist: 60, takeaways: 15, minPlayS: 2.5, maxPlayS: 9.5, perKind: 1, perStar: 1 };
+export const DEFAULT_PICK: PickConfig = { perWild: 5, perImportance: 3, shortlist: 60, takeaways: 15, minPlayS: 2.5, maxPlayS: 9.5, caughtLast: 0.7, caughtLastS: 0.4, perKind: 1, perStar: 1 };
 
 /** What kind of play it was, the first that fits: a batch shows different things. */
 export const KINDS = ['pickSix', 'fumbleScore', 'takeaway', 'longPass', 'longRun', 'elusive', 'catchTd', 'runTd', 'big'] as const;
@@ -161,17 +164,19 @@ function specOf(wh: Warehouse, fr: FranchiseState, seed: number, g: PlayGrade, s
   const r = wh.plays[g.row]!, at = (c: keyof typeof COL): number => r[COL[c]]!, game = wh.games[at('game')]!;
   const home = fr.league.teams.find((t) => t.id === game.home), away = fr.league.teams.find((t) => t.id === game.away);
   if (!home || !away) return null;
-  let start = -1, count = 0, tickMs = 50, pass = false, lastCarrier: string | null = null, taker: string | null = null, scorer: string | null = null;
+  let start = -1, count = 0, caught = -1, tickMs = 50, pass = false, lastCarrier: string | null = null, taker: string | null = null, scorer: string | null = null;
   replayPlay(wh, g.row, { each: (st, c) => {
     tickMs = c.sim.tickMs;
     if (start < 0 && st.phase !== 'presnap') start = count;
     if (st.ball.status === 'inFlight') pass = true;
     if ('carrierId' in st.ball && st.ball.carrierId) lastCarrier = st.ball.carrierId;
+    for (const e of st.events) if (e.type === 'catch' || e.type === 'interception') caught = count;
     for (const e of st.events) if (e.type === 'interception') taker = e.defenderId; else if (e.type === 'fumble') taker = e.recoveredById; else if (e.type === 'touchdown') scorer = e.scorerId;
     count++;
   } });
   const playS = ((count - 1 - start) * tickMs) / 1000;
   if (start < 0 || playS < cfg.minPlayS || playS > cfg.maxPlayS) return null;
+  if (caught >= 0 && ((count - 1 - caught) * tickMs) / 1000 <= cfg.caughtLastS) score *= cfg.caughtLast;
   const off: 0 | 1 = at('offense') === 0 ? 0 : 1, sides = (o: number, d: number): [number, number] => (off === 0 ? [o, d] : [d, o]);
   const before = sides(at('scoreOff'), at('scoreDef'));
   const next = wh.plays[g.row + 1], same = next && next[COL.game] === at('game');
