@@ -31,6 +31,11 @@ describe('the writer, where its parts meet', () => {
       const { facts, columns } = columnsOf(team, city), games = new Set(facts.filter((f) => f.kind === 'game').map((f) => `${f.when.year}.${f.when.week}`));
       for (const c of columns) {
         const under = new Set(c.items.flatMap((i) => i.facts)), at = `${c.when.year}.${c.when.week}: ${c.headline.text}`;
+        // "3–0, then 3–11" is said under it as well.
+        const halves = /^([\d–]+), then [\d–]+$/.exec(c.headline.text);
+        if (halves) expect(c.items[0]!.text).toContain(halves[1]!);
+        // No game is told twice in one item: "the last time" and "in the playoffs" may be the same one.
+        for (const i of c.items) for (const [score, n] of Object.entries((i.text.match(/\d+–\d+/g) ?? []).reduce<Record<string, number>>((a, x) => ({ ...a, [x]: (a[x] ?? 0) + 1 }), {}))) if (/ playoffs/.test(i.text)) expect(n, `${score} in ${i.text}`).toBe(1);
         if (c.items.length) expect(c.headline.facts.some((f) => under.has(f)), at).toBe(true);
         else expect(games.has(`${c.when.year}.${c.when.week}`), at).toBe(false);
       }

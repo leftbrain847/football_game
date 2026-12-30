@@ -342,6 +342,8 @@ export function writeColumn(w: Week, press: Press, cfg: ColumnConfig = DEFAULT_C
     if (lead && !alone && !s.story) for (const f of open) {
       if (parts.length >= (items.length ? 2 : 3)) break;
       if (f === lead || f.kind === lead.kind) continue;
+      // The last time they met was that playoff game: it has just been told.
+      if (f.kind === 'rematch' && facts.some((id) => { const g = byId.get(id); return g?.kind === 'game' && g.when.year === f.data['year'] && g.when.week >= 100; })) continue;
       const text = say(f, f.kind, 'also', false);
       if (!text) continue;
       two = true;
@@ -371,7 +373,7 @@ export function writeColumn(w: Week, press: Press, cfg: ColumnConfig = DEFAULT_C
     if (s.story && !s.facts.length) return with_(say(factOf(s.story.beats), s.mention!.why === 'closed' ? 'story.faded' : s.mention!.why === 'back' ? `story.back.${s.story.asks}` : `story.opened.${s.story.kind}`, 'headline', false));
     for (const f of [...s.facts].sort((a, b) => b.weight - a.weight)) {
       if (!item.facts.includes(f.id)) continue;
-      const text = say(f, f.kind, 'headline', false);
+      const text = say(f, f.kind, 'headline', false, { under: item.text });
       if (text !== null) return { text: text.text, facts: text.facts, players: item.players };
     }
     return null;
