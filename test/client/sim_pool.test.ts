@@ -282,6 +282,7 @@ describe('learning started as the franchise opens', () => {
       'a rule changed': withLeague(state, { ...leagueFor(state), rules: { sport: { scoring: { touchdown: 9 } } } }),
       'a man moved': { ...state, rosters: { ...state.rosters, [a]: { ...state.rosters[a]!, active: state.rosters[a]!.active.filter((id) => id !== cut) }, [b]: { ...state.rosters[b]!, active: [...state.rosters[b]!.active, cut] } } },
       'the practice setting changed': { ...state, extra: { ...state.extra, sandbox: { practiceSnaps: 100 } } },
+      'a man pinned on the depth chart': { ...state, extra: { ...state.extra, depth: { pins: { [cut]: true } } } },
       'another save of the same league': JSON.parse(JSON.stringify(state)) as FranchiseState,
     };
     for (const [what, file] of Object.entries(files)) {
@@ -300,6 +301,13 @@ describe('learning started as the franchise opens', () => {
       learnAhead(state, LEARN, () => openPool(1, () => ({ onmessage: null, onerror: null, postMessage() {}, terminate() { closed++; } })));
       expect(JSON.stringify(await later(state, () => null))).toBe(JSON.stringify(here));
       expect(closed).toBeGreaterThan(0);
+      // A sim that keeps starting its wait over (../../src/client/league/job.ts) gives up on them as soon.
+      learnAhead(state, LEARN, () => openPool(1, () => ({ onmessage: null, onerror: null, postMessage() {}, terminate() { closed += 100; } })));
+      for (let leg = 0; leg < 6 && closed < 100; leg++) {
+        const until = Date.now() + 700;
+        await learnRulesOnce(state, LEARN, () => {}, () => Date.now() > until, () => null);
+      }
+      expect(closed).toBeGreaterThanOrEqual(100);
     } finally { AHEAD.quietMs = was; }
   }, 300_000);
 
@@ -314,6 +322,15 @@ describe('learning started as the franchise opens', () => {
     expect(leagueOf(await waiting)!.ep).toBeDefined();
     expect(own).toBe(0);
     expect(log.filter((t) => t === 'bootstrap').length).toBe(PRACTICE);
+    // Two wait, one gives way: it still isn't dropped under the other.
+    let gone = false;
+    learnAhead(state, LEARN, () => openPool(2, standIn([])));
+    const first = learnRulesOnce(state, LEARN, () => {}, () => gone, none), second = later(state, none);
+    gone = true;
+    expect(await first).toBe(state);
+    dropAhead();
+    expect(leagueOf(await second)!.ep).toBeDefined();
+    expect(own).toBe(0);
     learnAhead(state, LEARN, () => openPool(2, standIn([])));
     dropAhead();
     await later(state, none);

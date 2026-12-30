@@ -17,7 +17,7 @@ import { gameFranchise } from '../../league/season';
 import { openPool, poolSize, type SimPool } from './pool';
 import { isAsk, type PracticeAsk, type PracticeJob, type PracticeSnap } from '../../league/trait_practice';
 import { leagueFor, leagueOf, withLeague } from '../../league/saved';
-import { learningRules, learnsFirst, practiceGames, rulesToLearn } from '../../league/store/rewind';
+import { learningRules, learnsFirst, NOT_GAMES, practiceGames, rulesToLearn } from '../../league/store/rewind';
 
 /** "Learning the new rules: 24 practice games", and how far it is once a game is done. */
 export function learnWords(l: EpLearning): string {
@@ -137,11 +137,15 @@ export function withLearned(state: FranchiseState, learned: FranchiseState): Fra
 /** Practice started before anyone asked for it: one at a time, for the franchise opened last. */
 interface Ahead {
   /** The file it learns from (`madeFrom`): what it learned is only for this one. */
-  from: readonly unknown[];
-  /** What it is learning (`rulesOf`), under the config it was given. */
-  rules: string;
-  /** A game or a sim is waiting on it. */
-  wanted: boolean;
+  from: ReadonlyMap<string, unknown>;
+  /** The settings it was given. */
+  cfg: LeagueSimConfig;
+  /** How many games and sims are waiting on it. */
+  waiting: number;
+  /** How long nothing new has come while someone waited, and when that was last looked at: kept here, so a sim that starts its wait over (../league/job.ts) doesn't start the count over. */
+  quietMs: number;
+  lookedAt: number;
+  heard: EpLearning | null;
   /** How far it is, as `learnRules` says it. */
   at: EpLearning | null;
   /** The file it learned; null while it runs, and for good if it failed or was dropped. */
@@ -162,39 +166,38 @@ export const AHEAD = {
   quietMs: 30_000,
 };
 
-/** The rules the coming season would learn, as text to compare. */
-const rulesOf = (state: FranchiseState, cfg: LeagueSimConfig): string => JSON.stringify([practiceGames(state, cfg)?.game ?? null, learnsFirst(state, cfg), leagueFor(state).rules ?? null]);
-
 /**
- * Everything in a file that practice reads, by identity (a change makes a new object): players, rosters, charts, the
- * year, the league and the rule-change settings. What it doesn't read (a follow, a saved view) is left out, so the
+ * The file, part by part, by identity (a change makes a new object), without what no game reads (`NOT_GAMES`: a follow
+ * kept in the career record, the watchlist, saved views). Everything else counts, read by practice or not, so the
  * season a file gives never depends on what was open before it.
  */
-const madeFrom = (s: FranchiseState): readonly unknown[] => [
-  ...Object.entries(s).filter(([k]) => k !== 'extra').sort(([a], [b]) => (a < b ? -1 : 1)).map(([, v]) => v), s.extra?.['league'], s.extra?.['sandbox'],
-];
+const madeFrom = (s: FranchiseState): ReadonlyMap<string, unknown> => new Map([
+  ...Object.entries(s).filter(([k]) => k !== 'extra'),
+  ...Object.entries(s.extra ?? {}).filter(([k]) => k !== 'career' && !(NOT_GAMES as readonly string[]).includes(k)).map(([k, v]): [string, unknown] => [`extra.${k}`, v]),
+]);
+const same = (a: ReadonlyMap<string, unknown>, b: ReadonlyMap<string, unknown>): boolean => a.size === b.size && [...a].every(([k, v]) => b.has(k) && b.get(k) === v);
 
 /** The early run that is learning (or has learned) from just this file, if any. */
 function aheadFor(state: FranchiseState, cfg: LeagueSimConfig): Ahead | null {
-  const a = ahead, now = madeFrom(state);
-  if (!a || (a.over && !a.learned) || a.from.length !== now.length || a.from.some((v, k) => v !== now[k])) return null;
-  return a.rules === rulesOf(state, cfg) ? a : null;
+  const a = ahead;
+  return a && !(a.over && !a.learned) && same(a.from, madeFrom(state)) && (a.cfg === cfg || JSON.stringify(a.cfg) === JSON.stringify(cfg)) ? a : null;
 }
 
 /** Stop the early run (its franchise is left, or the page is put away), unless a game or a sim is waiting on it. */
 export function dropAhead(): void {
-  if (ahead && !ahead.wanted) ahead.drop();
+  if (ahead && !ahead.waiting) ahead.drop();
 }
 let watchingPage = false;
 
 /**
  * Start learning a franchise's coming season as it opens, in workers only (never on the page's own thread, where it
  * would freeze what the player is reading), and say nothing. Nothing is saved here: the game or the sim that needs it
- * takes the result over (`joinAhead`) and saves the file as it always has. It is dropped when the franchise is left, the
- * page is put away, or the file changes in a way practice reads.
+ * takes the result over (`joinAhead`) and saves the file as it always has. It is dropped when the franchise is left or the page
+ * is put away, and its result is not used for a file that has changed since. Setting it up takes the page 0.3 s here for
+ * a new league, so the caller lets its screen draw first.
  */
 export function learnAhead(state: FranchiseState, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, open: () => SimPool | null = learnPool): void {
-  if (aheadFor(state, cfg)) return;
+  if (ahead?.waiting || aheadFor(state, cfg) || (typeof document !== 'undefined' && document.hidden)) return;
   ahead?.drop();
   const pool = rulesToLearn(state, cfg) ? open() : null;
   if (!pool) return;
@@ -204,7 +207,7 @@ export function learnAhead(state: FranchiseState, cfg: LeagueSimConfig = DEFAULT
   }
   let dropped = false;
   const a: Ahead = {
-    from: madeFrom(state), rules: rulesOf(state, cfg), wanted: false, at: null, learned: null, over: false,
+    from: madeFrom(state), cfg, waiting: 0, quietMs: 0, lookedAt: Date.now(), heard: null, at: null, learned: null, over: false,
     drop: () => { dropped = true; pool.close(); a.over = true; a.learned = null; if (ahead === a) ahead = null; },
   };
   ahead = a;
@@ -216,22 +219,24 @@ export function learnAhead(state: FranchiseState, cfg: LeagueSimConfig = DEFAULT
 /** Take over the early run for this file, if there is one: its progress told from here on. Null: learn it here (none, or it failed); `state` itself: stopped. */
 async function joinAhead(state: FranchiseState, cfg: LeagueSimConfig, onStep: (l: EpLearning) => void, stopped: () => boolean): Promise<FranchiseState | null> {
   const a = aheadFor(state, cfg);
-  if (!a) { ahead?.drop(); return null; }
-  a.wanted = true;
-  let told: EpLearning | null = null, quiet = 0, last = Date.now();
-  while (!a.over) {
-    if (stopped()) { a.wanted = false; return state; }
-    const now = Date.now();
-    quiet = a.at === told ? quiet + Math.min(now - last, AHEAD.lookMs * 5) : 0;
-    last = now;
-    if (quiet >= AHEAD.quietMs) { a.drop(); return null; }
-    if (a.at && a.at !== told) onStep((told = a.at));
-    await new Promise((ok) => setTimeout(ok, AHEAD.lookMs));
-  }
-  // Not taken by a caller that has given way: the next one still finds it.
-  if (stopped()) { a.wanted = false; return state; }
-  if (!a.learned) return null;
-  const out = withLearned(state, a.learned);
-  a.drop();
-  return rulesToLearn(out, cfg) ? null : out;
+  if (!a) { dropAhead(); return null; }
+  a.waiting++;
+  try {
+    for (let told: EpLearning | null = null; !a.over; await new Promise((ok) => setTimeout(ok, AHEAD.lookMs))) {
+      if (stopped()) return state;
+      const now = Date.now();
+      // A gap longer than a few looks was the page asleep, or nobody waiting: it doesn't count.
+      a.quietMs = a.at === a.heard ? a.quietMs + Math.min(now - a.lookedAt, AHEAD.lookMs * 5) : 0;
+      a.heard = a.at;
+      a.lookedAt = now;
+      if (a.quietMs >= AHEAD.quietMs) { a.drop(); return null; }
+      if (a.at && a.at !== told) onStep((told = a.at));
+    }
+    // Not taken by a caller that has given way: the next one still finds it.
+    if (stopped()) return state;
+    if (!a.learned) return null;
+    const out = withLearned(state, a.learned);
+    a.drop();
+    return rulesToLearn(out, cfg) ? null : out;
+  } finally { a.waiting--; }
 }
