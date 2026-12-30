@@ -16,6 +16,8 @@ import { pendingJobs, startYear } from '../../src/league/runner';
 import { startJob } from '../../src/league/season';
 import { INFLUENCES, whatChanged } from '../../src/league/warehouse/influences';
 import type { SeasonRollup } from '../../src/league/warehouse';
+import type { EpModel } from '../../src/league/adapt/epa';
+import { epStarting, ruledOf, type LeagueWorld } from '../../src/league/world';
 import { smallFranchise } from './fixtures';
 import { quickLearn } from './quick_learn';
 
@@ -130,12 +132,19 @@ describe('the game-clock rule', () => {
   });
 
   it('the simmed league and the screen play one clock: the league rulebook, regular season and playoffs', () => {
-    const state0 = smallFranchise();
+    const state0 = smallFranchise(), cfg = quickLearn(DEFAULT_LEAGUE_SIM_CONFIG);
+    // The practice film a new league learns its expected points from, played once and handed to every league here: this
+    // reads each year's clock and kicking rules, which the film never touches.
+    let film: EpModel | undefined;
+    const learned = (w: LeagueWorld): LeagueWorld => {
+      const run = epStarting(w, ruledOf(w, cfg).game, film);
+      for (;;) { const r = run.next(); if (r.done) { film ??= r.value.ep!.boot; return r.value; } }
+    };
     for (const v of [...CLOCK_PRESETS.map((p) => p.id), CLOCK_STANDARD]) {
       const state = withLeague(state0, { ...leagueFor(state0), rules: withRule({}, clockRule, v) });
       // The sim: the year as the runner starts it (startYear merges the league's rules), a game as the stepper starts it.
       // States its config (./quick_learn.ts): a small bootstrap, the one expected-points table still on. It reads each year's clock.
-      const year = startYear(worldOf(state), quickLearn(DEFAULT_LEAGUE_SIM_CONFIG));
+      const year = startYear(learned(worldOf(state)), cfg);
       const job = pendingJobs(year)[0]!;
       // A playoff game: the same job with the overtime the playoffs add (season.ts playoffJob).
       const playoff = { ...job, engine: { clock: { overtime: { rule: 'bothPossess' as const, maxPeriods: DEFAULT_LEAGUE_SIM_CONFIG.playoffs.overtimePeriods } } } };

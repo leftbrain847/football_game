@@ -3,7 +3,7 @@
  * offer to open it on the trade sheet, where you can ask for something else. Also the card for the week's call, when
  * a team rings you. The offers come from src/franchise/trade/shop.ts; every one is a deal they'd really take.
  */
-import { assetKey, fullName, offerFrom, overall, paidFor, playerAsset, theirRead, tradeWindow, type FranchiseState, type ShopAnswer, type TradeCall, type Want } from '../../franchise';
+import { fullName, offerFrom, overall, paidFor, playerAsset, theirRead, tradeWindow, type FranchiseState, type Reason, type ShopAnswer, type TradeCall, type Want } from '../../franchise';
 import { dealContext } from '../../league';
 import { teamName } from '../../teams';
 import { button, card } from '../ds/components';
@@ -15,12 +15,16 @@ import { assetLabel, listed, openTradeSheet, readWords, short, type TradeSheetOp
 export const SHOP_SHEET = { batch: 3, shown: 8 };
 
 export const SHOP_WORDS = {
-  wants: { any: 'Anything', picks: 'Picks', player: 'One player', two: 'Two players' } as Record<Want, string>,
+  wants: { any: 'Anything', picks: 'Picks', player: '1 player', two: '2 players' } as Record<Want, string>,
   asking: (n: number, of: number) => `Calling around: ${n} of ${of} teams.`,
   found: (n: number) => (n === 0 ? 'Nobody has an offer for him.' : `${n === 1 ? 'One team has' : `${n} teams have`} an offer.`),
   pass: (n: number) => `${n === 1 ? 'One team passes' : `${n} teams pass`}`,
   fits: 'Nothing they have adds up to his price.',
 };
+
+/** What sets this buyer apart, most telling first; every team that offers sees a use for him, so that comes last. */
+const TELLING = ['paid', 'signed', 'hurt', 'deal_ends', 'need', 'scheme_fit', 'win_now', 'ceiling', 'age'];
+const whyHim = (reasons: readonly Reason[]): Reason | undefined => TELLING.flatMap((c) => reasons.find((r) => r.code === c) ?? [])[0] ?? reasons[0];
 
 export interface ShopSheetOptions { state: FranchiseState; playerId: string; host: HTMLElement; onAccept: TradeSheetOptions['onAccept'] }
 
@@ -42,7 +46,7 @@ export function openShopSheet(o: ShopSheetOptions): void {
 
   const nameOf = (id: string): string => teamName(state.league.teams.find((t) => t.id === id)!);
   const offerCard = (a: ShopAnswer): HTMLElement => {
-    const { gives, verdict } = a.offer!, why = verdict.incoming[0]?.valuation.reasons.find((r) => r.effect === 'up') ?? verdict.incoming[0]?.valuation.reasons[0];
+    const { gives, verdict } = a.offer!, why = whyHim(verdict.incoming[0]?.valuation.reasons ?? []);
     return el('button', { className: 'sh-offer', onClick: () => { s.close(); openTradeSheet({ state, host, deal: { teamId: a.teamId, gets: gives, sends: [him] }, onAccept: o.onAccept }); } }, [
       el('span', { className: 'sh-team', text: nameOf(a.teamId) }),
       el('b', { text: listed(gives.map((g) => assetLabel(state, g, a.teamId))) }),
@@ -90,11 +94,11 @@ export function openShopSheet(o: ShopSheetOptions): void {
 /** The week's call, on the Team page. `answer`: you've dealt with it, one way or the other. */
 export function callCard(state: FranchiseState, call: TradeCall, o: { look: () => void; answer: () => void }): HTMLElement {
   const them = state.league.teams.find((t) => t.id === call.offer.teamId)!, p = state.players[call.playerId]!;
-  const need = call.offer.verdict.incoming.find((x) => assetKey(x.asset) === assetKey(playerAsset(p.id)))?.valuation.reasons.find((r) => r.effect === 'up');
+  const need = whyHim(call.offer.verdict.incoming[0]?.valuation.reasons ?? []);
   return card([
     el('span', { className: 'ds-kicker', text: 'On the phone' }),
     el('h2', { className: 'se-what', text: `${teamName(them)} want ${short(state, p.id)}` }),
     el('p', { className: 'ui-note', text: `They’d give you ${listed(call.offer.gives.map((g) => assetLabel(state, g, them.id)))} for your ${p.position} (${overall(p)}).${need ? ` ${need.text}` : ''}` }),
-    el('div', { className: 'se-actions' }, [button('Look at it ▸', o.look, 'primary'), button('No thanks', o.answer)]),
+    el('div', { className: 'se-actions' }, [button('Look at it ▸', o.look), button('No thanks', o.answer)]),
   ], { className: 'se-week sh-call' });
 }

@@ -78,7 +78,7 @@ export const capWords = (state: FranchiseState, i: TradeImpact, id: string): str
 
 /** "They rate him 71. You know he's 76.", and his ceiling when they have it well wrong. `who`: his name when several are named. */
 export function readWords(r: TheirRead, who?: string): string {
-  const him = who ?? 'him', he = who ?? 'he', out = [r.now === r.trueNow ? `They rate ${him} ${r.now}, the same as you.` : `They rate ${him} ${r.now}. You know ${he}${who ? ' is' : '’s'} ${r.trueNow}.`];
+  const him = who ?? 'him', out = [r.now === r.trueNow ? `They rate ${him} ${r.now}, and that’s what he is.` : `They rate ${him} ${r.now}. You know he’s ${r.trueNow}.`];
   // A man past his growing has no ceiling to argue about.
   if (r.trueCeiling > r.trueNow && Math.abs(r.ceiling - r.trueCeiling) >= TRADE_SHEET.ceilingGap) out.push(`They think he can reach ${Math.max(r.now, r.ceiling)}. You know it’s ${r.trueCeiling}.`);
   return out.join(' ');
@@ -229,7 +229,7 @@ export function openTradeSheet(o: TradeSheetOptions): void {
       el('section', { className: 'tr-moves' }, [el('b', { text: 'If you move him' }), el('ul', {}, moves.map(moveRow))]));
   }
   const own = chips(me, offer), theirs = chips(them.id, asked), more = el('details', { className: 'tr-more' }, [
-    el('summary', { text: p ? `Ask ${them.city} for more` : `What ${them.city} could send` }),
+    el('summary', { text: p ? `Ask ${them.city} for more` : `Ask ${them.city} for something else` }),
     el('h3', { text: 'Their picks' }), el('div', { className: 'x-chips tr-chips' }, theirs.picks),
     el('h3', { text: 'Their players' }), el('div', { className: 'x-chips tr-chips' }, theirs.men),
   ]);

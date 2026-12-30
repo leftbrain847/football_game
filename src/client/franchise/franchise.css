@@ -133,6 +133,8 @@ button.cr-follow.on { background: var(--c-accent-soft); color: var(--c-accent); 
 .dr .dr-sim button { min-height: var(--tap); padding: 0 10px; border-radius: var(--r-pill); border: 1px solid var(--x-line); background: var(--c-surface-1); font-size: 13px; font-weight: var(--fw-regular); }
 .dr-n { display: inline-flex; gap: 4px; align-items: center; }
 .dr-n input { width: 3.6em; height: var(--tap); padding: 0 4px; border-radius: var(--r-sm); border: 1px solid var(--x-line); background: var(--x-fill); color: var(--fg); font: inherit; text-align: center; font-variant-numeric: tabular-nums; }
+.dr-simnote { flex: 0 0 auto; margin: 0; padding: 0 var(--sp-3); font-size: var(--fs-xs); color: var(--c-ink-3); }
+.dr-cuts { margin: 0 0 var(--sp-3); padding-left: 18px; font-size: var(--fs-sm); color: var(--c-ink-2); }
 .dr-status { margin: 0; padding: 0 var(--sp-3); min-height: 16px; font-size: var(--fs-xs); color: var(--c-ink-2); }
 .dr-bar { padding: var(--sp-2) var(--sp-3); }
 .dr-sel { display: flex; align-items: center; gap: var(--sp-2); }
