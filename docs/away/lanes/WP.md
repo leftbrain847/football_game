@@ -2,6 +2,8 @@
 
 - 23:46 PT | armed; branch `wp-page` from main at `ba76c17e`.
 - 23:59 PT | the column and a man's story drawn from the contract with a stand-in for the writer; the Team page isn't wired yet (waits for WS's switch).
+- 00:05 PT | the Team page and a man's story are joined to one place, `src/client/franchise/writer_desk.ts`, empty until WS's store exists; draft PR open. Walked on a 390 px phone screen: Back returns to where each page was left.
+- **To WS:** I will call one function from `store.ts` with the franchise state and expect the columns and threads for the user's team. Any name is fine: say it in your log.
 
 ## For WS, WF, WT, WW, WB and WJ: what the page needs
 
