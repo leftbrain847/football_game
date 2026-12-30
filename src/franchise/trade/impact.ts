@@ -60,23 +60,52 @@ function twice(state: FranchiseState, team: TeamId, pkg: PackageId): [ChartSlot,
   return null;
 }
 
+/** Everyone who starts in some group on the other side of the ball. */
+function otherSide(state: FranchiseState, team: TeamId, pkg: PackageId): Set<PlayerId> {
+  const out = new Set<PlayerId>(), side = PACKAGES[pkg].side === 'offense' ? 'defense' : 'offense';
+  for (const p of PACKAGE_IDS) if (PACKAGES[p].side === side) for (const slot of PACKAGES[p].slots) { const id = starter(state, team, p, slot); if (id) out.add(id); }
+  return out;
+}
+
 /**
- * The lineup with nobody starting at two spots in a group: he keeps whichever spot leaves the group better, and the
- * best man who isn't starting takes the other. A chart with no such man is handed back as it is.
+ * The next man for an open spot: one of its own position who isn't starting, best fit first; then anyone who isn't;
+ * a man who starts on the other side of the ball only when nobody else is left (as auto-fill does).
  */
-export function fillHoles(state: FranchiseState, team: TeamId): FranchiseState {
+function nextMan(state: FranchiseState, team: TeamId, pkg: PackageId, slot: ChartSlot): PlayerId | null {
+  const busy = otherSide(state, team, pkg), free = candidatesFor(state, team, pkg, slot).filter((c) => !c.startsAt && !c.injured);
+  return (free.find((c) => c.natural && !busy.has(c.id)) ?? free.find((c) => !busy.has(c.id)) ?? free[0])?.id ?? null;
+}
+
+const startNext = (state: FranchiseState, team: TeamId, pkg: PackageId, slot: ChartSlot): FranchiseState | null => {
+  const id = nextMan(state, team, pkg, slot);
+  return id ? setSlot(state, team, pkg, slot, [id, ...(teamChart(state, team).packages[pkg][slot] ?? []).filter((x) => x !== id)]) : null;
+};
+
+/**
+ * The lineup after a man left with nobody asked to do two jobs. In a group, a man at two spots keeps whichever leaves
+ * the group better and the next man takes the other. Across the ball, a spot that changed hands since `before` never
+ * goes to a man who starts on the other side while someone else can take it; a two-way player who was one already
+ * stays one. Nobody doubled: handed back as it is.
+ */
+export function fillHoles(state: FranchiseState, team: TeamId, before: FranchiseState = state): FranchiseState {
   let s = state;
   for (const pkg of PACKAGE_IDS) {
     if (PACKAGES[pkg].side === 'special') continue; // a returner or a holder starts elsewhere too
     for (let guard = 0; guard < PACKAGES[pkg].slots.length; guard++) {
       const both = twice(s, team, pkg);
       if (!both) break;
-      const tries = both.flatMap((open) => {
-        const next = candidatesFor(s, team, pkg, open).find((c) => !c.startsAt && !c.injured);
-        return next ? [setSlot(s, team, pkg, open, [next.id, ...(teamChart(s, team).packages[pkg][open] ?? []).filter((id) => id !== next.id)])] : [];
-      });
+      const tries = both.flatMap((open) => startNext(s, team, pkg, open) ?? []);
       if (!tries.length) break;
       s = tries.reduce((a, b) => (groupFit(b, team, pkg) > groupFit(a, team, pkg) ? b : a));
+    }
+  }
+  for (const pkg of PACKAGE_IDS) {
+    if (PACKAGES[pkg].side === 'special') continue;
+    for (const slot of PACKAGES[pkg].slots) {
+      const id = starter(s, team, pkg, slot);
+      if (!id || id === starter(before, team, pkg, slot) || !otherSide(s, team, pkg).has(id)) continue;
+      const next = nextMan(s, team, pkg, slot);
+      if (next && !otherSide(s, team, pkg).has(next)) s = startNext(s, team, pkg, slot)!;
     }
   }
   return s;

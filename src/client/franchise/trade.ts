@@ -101,8 +101,8 @@ export function openTradeSheet(o: TradeSheetOptions): void {
   };
   /** The franchise if the offer goes through as it stands, his spot on your depth chart, and what your team becomes. */
   const outcome = () => {
-    const traded = fillHoles(executeTrade(state, sides(), cfg, { [me]: release }), me), spot = bestSpotFor(traded, me, p.id);
-    const start = !!spot && (wantsStart ?? spot.gain > 0), next = start ? fillHoles(startHim(traded, me, p.id, spot.slot), me) : traded;
+    const traded = fillHoles(executeTrade(state, sides(), cfg, { [me]: release }), me, state), spot = bestSpotFor(traded, me, p.id);
+    const start = !!spot && (wantsStart ?? spot.gain > 0), next = start ? fillHoles(startHim(traded, me, p.id, spot.slot), me, state) : traded;
     return { next, spot, start, impact: teamImpact(state, next, me) };
   };
   const drawYours = (): void => {

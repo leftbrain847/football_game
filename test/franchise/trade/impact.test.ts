@@ -1,7 +1,7 @@
 /** What a trade does to your team (src/franchise/trade/impact.ts) and the trade sheet's words for it: all of it read back from the trade itself. */
 import { describe, expect, it } from 'vitest';
 import {
-  bestSpotFor, executeTrade, fillHoles, generateFranchise, overall, PACKAGE_IDS, PACKAGES, pinPlayer, playerAsset, slotFit, startHim, teamChart, teamImpact, toggleLock, unitRatings, type FranchiseState, type PlayerId,
+  bestSpotFor, CHART_SLOTS, executeTrade, fillHoles, generateFranchise, overall, PACKAGE_IDS, PACKAGES, pinPlayer, playerAsset, slotFit, startHim, teamChart, teamImpact, toggleLock, unitRatings, type FranchiseState, type PlayerId,
 } from '../../../src/franchise';
 import { capHit, payroll } from '../../../src/franchise/contracts';
 import { capWords, ratingWords, spotWords } from '../../../src/client/franchise/trade';
@@ -66,6 +66,32 @@ describe('a starter traded away whose backup already starts elsewhere', () => {
     expect(seen).toBeGreaterThan(0); // the fault it is for really happens
   });
 
+  /** Men who start on offense and on defense. */
+  const bothWays = (s: FranchiseState, team: string): string[] => {
+    const of = (side: 'offense' | 'defense'): Set<string> => new Set(PACKAGE_IDS.filter((p) => PACKAGES[p].side === side).flatMap((p) => PACKAGES[p].slots.map((x) => teamChart(s, team).packages[p][x]?.[0]).filter((x): x is string => !!x)));
+    const o = of('offense');
+    return [...of('defense')].filter((id) => o.has(id));
+  };
+
+  it('starts nobody on both sides of the ball who didn\'t before, and fills with a man of the position when there is one', () => {
+    let filled = 0;
+    for (const t of S.league.teams.map((x) => x.id)) for (const slot of ['CB1', 'CB2', 'FS', 'MLB', 'LE', 'X', 'RB', 'Y'] as const) {
+      const pkg = (PACKAGES.def_base.slots as readonly string[]).includes(slot) ? 'def_base' : 'off_base', gone = teamChart(S, t).packages[pkg][slot]![0]!, other = t === them ? mine : them;
+      const traded = executeTrade(S, { teamId: other, otherTeamId: t, gives: [playerAsset(best(S, other, 'QB'))], gets: [playerAsset(gone)] }), fixed = fillHoles(traded, t, S);
+      const was = new Set(bothWays(S, t)), fresh = (x: FranchiseState): string[] => bothWays(x, t).filter((id) => !was.has(id));
+      expect(fresh(fixed)).toEqual([]);
+      expect(doubles(fixed, t)).toEqual([]);
+      const starts = new Set(PACKAGE_IDS.filter((p) => PACKAGES[p].side !== 'special').flatMap((p) => PACKAGES[p].slots.map((x) => teamChart(fixed, t).packages[p][x]?.[0])));
+      // Each base spot the filler itself gave away: to a man of its position while one was sitting.
+      for (const p of ['off_base', 'def_base'] as const) for (const x of PACKAGES[p].slots) {
+        const to = teamChart(fixed, t).packages[p][x]?.[0], pos = CHART_SLOTS[x].position;
+        if (!to || to === teamChart(traded, t).packages[p][x]?.[0]) continue;
+        filled++;
+        if (fixed.rosters[t]!.active.some((id) => fixed.players[id]!.position === pos && !starts.has(id))) expect(fixed.players[to]!.position, `${t} ${slot} ${x}`).toBe(pos);
+      }
+    }
+    expect(filled).toBeGreaterThan(0);
+  });
   it('hands back a lineup with nobody doubled as it is', () => { expect(fillHoles(S, mine)).toBe(S); });
 });
 
