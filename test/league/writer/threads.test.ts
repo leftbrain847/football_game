@@ -202,6 +202,24 @@ describe('stories over years', () => {
     expect(one(b, 'k').opened.year).toBe(2033);
   });
 
+  it('a quarterback paid like one has to be in the better half of the league', () => {
+    const paid = (ranks: number[]): string => path(one(book(() => {
+      season(2030, 'q', 1, 27, { pos: 'QB', st: 'py', n: 5000, rank: 10 });
+      fact(2031, 0, 'kept', 'q', { years: 2, age: 28, apy: 38800, pos: 'QB' });
+      ranks.forEach((rank, i) => season(2031 + i, 'q', 1, 28 + i, { pos: 'QB', st: 'py', n: 4200, rank }));
+    }), 'q'))[0]!;
+    expect(paid([31, 28])).toBe('one_that_stayed:was_it_right=not_really');
+    expect(paid([31, 12])).toBe('one_that_stayed:was_it_right=right');
+  });
+
+  it('gives the great man the place, not two late picks in the same year', () => {
+    const b = book(() => {
+      [4, 5, 12, 17].forEach((rank, i) => season(2030 + i, 'y', 1, 26 + i, { pos: 'DE', st: 'sk', n: 20, rank }));
+      for (const id of ['c1', 'c2', 'c3']) { fact(2032, 0, 'drafted', id, { round: 7, pick: 220, pos: 'WR' }); season(2032, id, 1, 22, { pos: 'WR' }); }
+    });
+    expect(b.stories.filter((s) => s.opened.year === 2032).map((s) => s.player)).toContain('y');
+  });
+
   it('a title settles whether it was right to pay him', () => {
     const b = book(() => {
       fact(2044, 0, 'signed', 'o', { years: 2, apy: 20100, age: 40, pos: 'QB' });
