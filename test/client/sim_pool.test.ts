@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { FranchiseState } from '../../src/franchise';
 import { emptyTape, handleSim, newSimWorker, type SimRequest } from '../../src/league';
-import { learnAhead, learnRulesOnce } from '../../src/client/league/learn';
+import { AHEAD, dropAhead, learnAhead, learnRulesOnce } from '../../src/client/league/learn';
 import { contextPatch, openPool, poolSize } from '../../src/client/league/pool';
 import { simSeasons, type SimOptions, type SimProgress } from '../../src/client/league/sim';
 import { DEFAULT_ONE_EP } from '../../src/league/adapt/ep_table';
@@ -23,9 +23,9 @@ const LEARN = { ...TINY, game: { ...TINY.game, oneEp: { ...(TINY.game.oneEp ?? D
 const STEPS = Array.from({ length: PRACTICE + 1 }, (_, done) => ({ done, games: PRACTICE }));
 
 /** The league sim up to its learned start (stopped there): what it saved, what it said, how it ended. */
-const learnOnly = async (o: SimOptions) => {
+const learnOnly = async (o: SimOptions, state = mine()) => {
   const steps: SimProgress['learning'][] = [], saved: FranchiseState[] = [];
-  const r = simSeasons(mine(), 1, (p) => { steps.push(p.learning); }, async () => {}, { config: LEARN, onLearned: async (f) => { saved.push(f); r.stop(); }, ...o });
+  const r = simSeasons(state, 1, (p) => { steps.push(p.learning); }, async () => {}, { config: LEARN, onLearned: async (f) => { saved.push(f); r.stop(); }, ...o });
   return { steps, saved, result: await r.done };
 };
 
@@ -254,27 +254,69 @@ describe('learning started as the franchise opens', () => {
 
   it('the league sim takes it over too, saving once', async () => {
     const main = await learnOnly({ workers: 0 }), log: SimRequest['type'][] = [], sims: SimRequest['type'][] = [];
-    learnAhead(mine(), LEARN, () => openPool(2, standIn(log)));
-    const joined = await learnOnly({ workers: 2, pool: (n) => openPool(n, standIn(sims)) });
+    const state = mine();
+    learnAhead(state, LEARN, () => openPool(2, standIn(log)));
+    const joined = await learnOnly({ workers: 2, pool: (n) => openPool(n, standIn(sims)) }, state);
     expect(JSON.stringify(joined.saved)).toBe(JSON.stringify(main.saved));
     expect(sims).not.toContain('bootstrap');
   }, 300_000);
 
-  it('without workers it never starts; one that fails, or whose rules changed, is learned again when it is needed', async () => {
+  it('without workers it never starts; one that fails is learned again when it is needed', async () => {
     const warned = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const here = await later(mine(), () => null);
+    const here = await later(mine(), () => null), state = mine();
     let own = 0;
     const none = (): null => { own++; return null; };
-    learnAhead(mine(), LEARN, () => null);
-    expect(JSON.stringify(await later(mine(), none))).toBe(JSON.stringify(here));
-    learnAhead(mine(), LEARN, () => openPool(2, standIn([], 2, 'bootstrap')));
-    expect(JSON.stringify(await later(mine(), none))).toBe(JSON.stringify(here));
+    learnAhead(state, LEARN, () => null);
+    expect(JSON.stringify(await later(state, none))).toBe(JSON.stringify(here));
+    learnAhead(state, LEARN, () => openPool(2, standIn([], 2, 'bootstrap')));
+    expect(JSON.stringify(await later(state, none))).toBe(JSON.stringify(here));
     expect(warned).toHaveBeenCalledTimes(1);
-    // A touchdown worth 9 since it started: what it learned is about another game.
-    const ruled = under({ sport: { scoring: { touchdown: 9 } } });
-    learnAhead(mine(), LEARN, () => openPool(2, standIn([])));
-    expect(JSON.stringify(await later(ruled, none))).toBe(JSON.stringify(await later(ruled, () => null)));
-    expect(own).toBe(3);
+    expect(own).toBe(2);
     warned.mockRestore();
+  }, 300_000);
+
+  it('learned from another file than the one that needs it: not used', async () => {
+    const state = mine(), [a, b] = state.league.teams.map((t) => t.id) as [string, string];
+    const cut = Object.values(state.rosters[a]!.active)[0]!;
+    const files: Record<string, FranchiseState> = {
+      'a rule changed': withLeague(state, { ...leagueFor(state), rules: { sport: { scoring: { touchdown: 9 } } } }),
+      'a man moved': { ...state, rosters: { ...state.rosters, [a]: { ...state.rosters[a]!, active: state.rosters[a]!.active.filter((id) => id !== cut) }, [b]: { ...state.rosters[b]!, active: [...state.rosters[b]!.active, cut] } } },
+      'the practice setting changed': { ...state, extra: { ...state.extra, sandbox: { practiceSnaps: 100 } } },
+      'another save of the same league': JSON.parse(JSON.stringify(state)) as FranchiseState,
+    };
+    for (const [what, file] of Object.entries(files)) {
+      let own = 0;
+      learnAhead(state, LEARN, () => openPool(2, standIn([])));
+      await later(file, () => { own++; return null; });
+      expect(own, what).toBe(1);
+    }
+  }, 300_000);
+
+  it('workers gone without a word: given up on, and learned here', async () => {
+    const was = AHEAD.quietMs, state = mine(), here = await later(mine(), () => null);
+    AHEAD.quietMs = 1500;
+    try {
+      let closed = 0;
+      learnAhead(state, LEARN, () => openPool(1, () => ({ onmessage: null, onerror: null, postMessage() {}, terminate() { closed++; } })));
+      expect(JSON.stringify(await later(state, () => null))).toBe(JSON.stringify(here));
+      expect(closed).toBeGreaterThan(0);
+    } finally { AHEAD.quietMs = was; }
+  }, 300_000);
+
+  it('leaving the franchise drops it, unless a game waits on it; a wait that is stopped leaves it for the next', async () => {
+    const state = mine(), log: SimRequest['type'][] = [];
+    let own = 0;
+    const none = (): null => { own++; return null; };
+    learnAhead(state, LEARN, () => openPool(2, standIn(log)));
+    expect(await learnRulesOnce(state, LEARN, () => {}, () => true, none)).toBe(state);
+    const waiting = later(state, none);
+    dropAhead();
+    expect(leagueOf(await waiting)!.ep).toBeDefined();
+    expect(own).toBe(0);
+    expect(log.filter((t) => t === 'bootstrap').length).toBe(PRACTICE);
+    learnAhead(state, LEARN, () => openPool(2, standIn([])));
+    dropAhead();
+    await later(state, none);
+    expect(own).toBe(1);
   }, 300_000);
 });

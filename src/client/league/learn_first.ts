@@ -12,6 +12,8 @@ import { learnPool, learnRulesOnce, learnWords, withLearned } from './learn';
 export const LEARN_UI = { toastMs: 60000 };
 
 let learning = false;
+/** A game you started is learning its rules right now. */
+export const learningNow = (): boolean => learning;
 
 export interface LearnHost {
   /** The file as it is now. */
