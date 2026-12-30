@@ -51,7 +51,7 @@ export const DEFAULT_DEFENSE_IDEAS: DefenseIdeasConfig = {
   movers: ['LB', 'CB', 'S'],
   maxEdits: 2,
   near: { acrossYds: 4, depthYds: 8 },
-  practice: { screen: 12, finalists: 2, snaps: 48, minZ: 2 },
+  practice: { screen: 12, finalists: 1, snaps: 96, minZ: 2 },
 };
 
 /** A defender as he lines up: his seat (the engine's `d<i>`), his position, and how far across from the ball. */
