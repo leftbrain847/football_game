@@ -6,8 +6,9 @@ import { autoDepthChart } from '../../../src/franchise/generate';
 import { pinOf, pinPlayer } from '../../../src/franchise/pins';
 import { DEFAULT_LEAGUE_SIM_CONFIG, newSeason, newWorld, offseason, weekStep, type LeagueSeason, type LeagueWorld } from '../../../src/league';
 import { DEFAULT_STAY_CONFIG, answersOf, packAnswer, startersOf, stayAsk, stayFacts, stayPoints, unpackAnswer, type StayFacts } from '../../../src/league/mind/stay';
-import { DEFAULT_WORD_CONFIG as W, belief, countWeek, heldMen, holdSpots, namePoints, promise, settleVows, standing, takeBack, teamNames, vowsAfterSigning, vowsOf, whyNot, withVows, wordReader, wordTerms, type Vow } from '../../../src/league/mind/word';
-import { nameWords, offerOf, offerWords, vowWords } from '../../../src/league/mind/word_words';
+import { DEFAULT_WORD_CONFIG as W, asSettled, belief, countWeek, heldMen, holdSpots, namePoints, promise, settleVows, standing, takeBack, teamNames, vowsAfterSigning, vowsOf, whyNot, withVows, wordReader, wordTerms, type Vow } from '../../../src/league/mind/word';
+import { nameWords, offerOf, offerWords, vowCost, vowWords } from '../../../src/league/mind/word_words';
+import { stayPreview } from '../../../src/league/mind/stay_before';
 import { configOfSnapshot, snapshotOf } from '../../../src/league/store/season_log';
 import { startYear, stepYear } from '../../../src/league/runner';
 import { capCuts } from '../../../src/league/cap';
@@ -261,11 +262,28 @@ describe('two summers with it on', () => {
     expect(here(capCuts(f0, year, ON.trades.starters, tight, undefined, undefined, new Set([first])), team, first)).toBe(true);
   });
 
+  it('once the champion is crowned, the preview counts a promise the way the summer will', () => {
+    const y = w0.franchise.clock.year, f = withVows(w0.franchise, [vow({ player: man.id, team: me, season: y })]), none = () => ({});
+    for (const [weeks, state] of [[[0, 17], 'broken'], [[17, 17], 'kept']] as const) {
+      const over: LeagueSeason = { ...newSeason(w0.franchise, ON), week: 17, champion: me, word: { [man.id]: [...weeks] } };
+      const p = stayPreview(f, me, over, none, ON).find((x) => x.player === man.id)!, after = answersOf(offseason({ ...w0, franchise: f }, over, ON).world.franchise, me).find((x) => x.player === man.id)!;
+      expect(p.facts.word!.him, state).toBe(state === 'kept' ? -W.himKept : W.himBroken);
+      expect(after.points.word ?? 0, state).toBe(p.facts.word!.him);
+      // Still being played: not counted yet.
+      expect(stayPreview(f, me, { ...over, champion: null }, none, ON).find((x) => x.player === man.id)!.facts.word!.him).toBe(0);
+    }
+  });
+  it('traded once the season is over, a promise it kept stays kept', () => {
+    const f = withVows(f0, [vow({ kind: 'safe' })]), done = asSettled(f, { year, champion: team });
+    expect(vowsOf(settleVows(without(done, starts), { year }))).toMatchObject([{ state: 'kept' }]);
+    expect(asSettled(f, { year, champion: null })).toBe(f);
+  });
+
   it('the same summer twice is the same, and a snapshot says both switches', () => {
     const w1 = { ...w0, franchise: promise(w0.franchise, me, man.id, 'safe') };
     expect(JSON.stringify(summer(w1, ON).world)).toBe(JSON.stringify(summer(w1, ON).world));
     expect(configOfSnapshot(snapshotOf(w0, ON)).word).toEqual(ON.word);
-// One from before promises was played without them, whatever ships today.
+    // One from before promises was played without them, whatever ships today.
     const snap = snapshotOf(w0, ON), { word: _w, ...before } = snap.config;
     expect(configOfSnapshot({ ...snap, config: before }).word?.enabled ?? false).toBe(false);
   });
@@ -304,6 +322,8 @@ describe('in words', () => {
     expect(vowWords(vow({ state: 'broken', weeks: [5, 12] }))).toBe('Broken. First in a spot 5 of the 12 weeks he was healthy, and he needed 75%.');
     expect(vowWords(vow({ state: 'broken', weeks: [5, 12] }), 'open')).toBe('First in a spot 5 of the 12 weeks he was healthy. Short of the 75% he needs so far.');
     expect(vowWords(vow({ state: 'broken', gone: 'traded' }), 'open')).toBe('Broken. You traded him.');
+    expect(vowCost(vow({ state: 'broken' }), W, false)).toBe('He asks 10% more to stay, or won’t sign with you once he is gone.');
+    expect(vowCost(vow({ state: 'kept' }), W, true, false)).toBe('Every other man asks 0.5% less.');
     expect(nameWords({ kept: 1, broken: 1, cut: 5, usual: 3 }).lines).toEqual(['1 promise broken: 2% more', '1 promise kept: 0.5% less', '5 men traded, or cut with money still owed, against 3.0 on an average team: 1% more']);
   });
 });

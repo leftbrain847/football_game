@@ -190,6 +190,13 @@ export function settleVows(state: FranchiseState, season: Pick<LeagueSeason, 'ye
   return withVows(s, out.filter((v) => lately(v, season.year, cfg) || waiting(state, v)));
 }
 
+/** The franchise as its promises stand: once a champion is crowned the season has decided them, though the summer hasn't run. */
+export const asSettled = (state: FranchiseState, season: Pick<LeagueSeason, 'year' | 'word' | 'champion'>, cfg: WordConfig = DEFAULT_WORD_CONFIG): FranchiseState =>
+  (season.champion ? settleVows(state, season, cfg) : state);
+
+/** Does everyone still remember it, or only the man himself? */
+export const everyoneRemembers = (v: Vow, season: number, cfg: WordConfig = DEFAULT_WORD_CONFIG): boolean => lately(v, season, cfg);
+
 /** After the summer's re-signings: a promise to a man who signed is on; one to a man who didn't came to nothing. */
 export const vowsAfterSigning = (state: FranchiseState): FranchiseState =>
   (vowsOf(state).some((v) => v.state === 'given') ? withVows(state, vowsOf(state).flatMap((v) => (v.state !== 'given' ? [v] : onTeam(state, v.team, v.player) ? [{ ...v, state: 'open' as const }] : []))) : state);
