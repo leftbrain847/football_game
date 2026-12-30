@@ -18,11 +18,11 @@ import { isAsk, type PracticeAsk, type PracticeJob, type PracticeSnap } from '..
 import { leagueFor, leagueOf, withLeague } from '../../league/saved';
 import { learningRules, learnsFirst, practiceGames, rulesToLearn } from '../../league/store/rewind';
 
-/** "Learning the new rules: 24 practice games", and how far it is once a game is done. */
+/** "Getting the league ready: 24 practice games", and how far it is once a game is done (the rules may be the standard ones). */
 export function learnWords(l: EpLearning): string {
   if (l.traits) return `Teams are practicing your ${l.traits === 'physics' ? 'physics changes' : 'house rules'}: ${l.done}%`;
   const games = `${l.games} practice game${l.games === 1 ? '' : 's'}`;
-  return l.done > 0 ? `Learning the new rules: ${games} (${l.done} of ${l.games} played)` : `Learning the new rules: ${games}`;
+  return l.done > 0 ? `Getting the league ready: ${games} (${l.done} of ${l.games} played)` : `Getting the league ready: ${games}`;
 }
 
 /** The workers' context key for the practice games: below every key a season uses (./sim.ts), so never one of them. */
