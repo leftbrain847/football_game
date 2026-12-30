@@ -55,7 +55,7 @@ export function scoutPage(r: ScoutReport, o: { them: string; week: string; back:
   return page(appBar({ kicker: o.week, title: 'Their staff on you', back: { label: 'Team', onClick: o.back } }), [
     el('header', { className: 'sc-head' }, [
       el('h1', { text: `What the ${o.them} could learn about you` }),
-      el('p', { className: 'ui-note', text: `Counted from ${r.snaps} snaps you played in the last ${r.games === 1 ? 'game' : `${r.games} games`} you played. ${r.notes[0] ?? ''}` }),
+      el('p', { className: 'ui-note', text: `Counted from your ${r.snaps} snaps in the last ${r.games === 1 ? 'game' : `${r.games} games`} you played. ${r.notes[0] ?? ''}` }),
     ]),
     acts.length ? section({ title: 'What they act on', sub: 'If you play it the same way again' }, acts.map((i) => item(i, off))) : null,
     idle.length ? section({ title: acts.length ? 'What they leave alone' : 'Your habits' }, idle.map((i) => item(i, off))) : null,
