@@ -42,6 +42,14 @@ describe('dealTerms', () => {
     expect(mid.draftSlot![bad]).toBeLessThanOrEqual((ids.length + 1) / 2 + 1);
   });
 
+  it('a man your team drafted is remembered at his pick until he has played; a founding player isn’t', () => {
+    const w = worldOf(S), year = S.clock.year, s0 = { ...S, players: { ...S.players, [man]: { ...S.players[man]!, draft: { year: year - 1, round: 4, pick: 111, teamId: me } } } };
+    const s = franchiseOf({ ...w, franchise: s0, ledger: withMoves(w.ledger ?? emptyLedger(), year, [{ year, week: 0, kind: 'draft', player: man, team: me, from: null }], 3) }, me);
+    expect([...dealTerms(s, me).drafted]).toEqual([[man, 111]]);
+    expect(dealTerms(s0, me).drafted.size).toBe(0);
+    expect(dealTerms(at({ week: 14, players: { [man]: { team: me, gp: 12, line: {} } } }, s), me).drafted.size).toBe(0);
+  });
+
   it('a free agent signed this year is remembered as one until he has played', () => {
     const w = worldOf(S), year = S.clock.year;
     const signed = franchiseOf({ ...w, ledger: withMoves(w.ledger ?? emptyLedger(), year, [{ year, week: 0, kind: 'sign', player: man, team: me, from: null, apy: 900, years: 1 }], 3) }, me);

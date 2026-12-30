@@ -21,9 +21,14 @@ export function dealTerms(state: FranchiseState, user: TeamId, rules: DealRules 
   else for (const p of Object.values(state.players)) if (p.injury && p.injury.weeksOut > 0) hurt[p.id] = p.injury.weeksOut;
   const games = (id: string): number => season?.players[id]?.gp ?? 0, ledger = leagueOf(state)?.ledger;
   const signed = new Set((ledger ? transactionsOf(ledger, year) : []).filter((t) => t.kind === 'sign' && t.team === user && games(t.player) < rules.provenGames).map((t) => t.player));
+  // Drafted in the summers the league still has on record (a league's founding players aren't: nobody passed on them).
+  const drafted = new Map((ledger?.tx ?? []).flatMap((t) => transactionsOf(ledger!, t.year)).flatMap((t): [string, number][] => {
+    const d = t.kind === 'draft' && t.team === user ? state.players[t.player]?.draft : null;
+    return d && (careers[t.player]?.gp ?? 0) + games(t.player) < rules.provenGames ? [[t.player, d.pick]] : [];
+  }));
   const total = season ? season.schedule.games.length : 0, share = season && total ? Math.min(1, season.games.length / total) : 0;
   return {
-    user, rules, hurt, signed,
+    user, rules, hurt, signed, drafted,
     seasonLeft: season?.champion ? 0 : 1 - share,
     games: (id) => (careers[id]?.gp ?? 0) + games(id),
     draftOpen: (seasonDraftOf(state, year)?.picks.length ?? 0) > 0,

@@ -9,7 +9,7 @@ import { readWords } from '../../../src/client/franchise/trade';
 import { tradeLeague } from './league';
 
 const S = withContracts(tradeLeague(11)), me = S.league.teams[3]!.id, others = S.league.teams.map((t) => t.id).filter((t) => t !== me);
-const terms = (over: Partial<DealTerms> = {}): DealTerms => ({ user: me, rules: DEFAULT_DEAL_RULES, seasonLeft: 1, hurt: {}, games: () => 0, signed: new Set(), draftOpen: false, ...over });
+const terms = (over: Partial<DealTerms> = {}): DealTerms => ({ user: me, rules: DEFAULT_DEAL_RULES, seasonLeft: 1, hurt: {}, games: () => 0, signed: new Set(), drafted: new Map(), draftOpen: false, ...over });
 const ctxOf = (s: FranchiseState, over: Partial<DealTerms> = {}): TradeContext => tradeContext(s, C, undefined, { terms: terms(over) });
 const ctx = ctxOf(S), plain = tradeContext(S, C);
 /** Your men, most wanted first. */
@@ -74,6 +74,23 @@ describe('what the league knows about a deal', () => {
 
   it('a free agent you just signed is worth little: they could have had him', () => {
     expect(worth({ signed: new Set([id]) })).toBe(DEFAULT_DEAL_RULES.signedMost);
+  });
+
+  it('a man you drafted goes for about his pick until he has played', () => {
+    const v = (pick: number): number => worth({ drafted: new Map([[id, pick]]) });
+    expect(v(120)).toBeLessThan(v(40));
+    expect(v(120)).toBeCloseTo(ctx.models.pickValue.slotValue(120, C), 0);
+    expect(v(1)).toBe(Math.min(worth({}), v(1)));
+  });
+
+  it('a team whose cap can’t take him alone still offers when it sends money back; a pass names the real cause', () => {
+    let swapped = 0;
+    for (const m of mine.slice(0, 14)) for (const a of shopHim(ctx, me, m, 'player')) {
+      const alone = evaluateTrade(ctx, { teamId: a.teamId, otherTeamId: me, gives: [], gets: [playerAsset(m)] }), tight = alone.blockers.some((b) => b.code === 'their_cap');
+      if (a.offer && tight) swapped++;
+      if (!a.offer && alone.valueIn > 30) expect(['no_fit', 'their_cap']).toContain(a.why[0]!.code);
+    }
+    expect(swapped).toBeGreaterThan(0);
   });
 
   it('this year’s picks can’t be traded once its draft has started; next year’s can', () => {

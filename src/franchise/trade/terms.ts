@@ -14,7 +14,7 @@ import type { FranchiseState, PlayerId, TeamId } from '../types';
 import { assetKey, ledgerOf, type Asset, type Paid } from './assets';
 import type { TradeContext } from './context';
 import type { TradeSides, TradeVerdict } from './evaluate';
-import type { Reason } from './value';
+import { ordinal, type Reason } from './value';
 
 export interface DealRules {
   /**
@@ -45,6 +45,8 @@ export interface DealTerms {
   games: (id: PlayerId) => number;
   /** Men the person's team signed as free agents this year who haven't played `provenGames` since. */
   signed: ReadonlySet<PlayerId>;
+  /** Men the person's team drafted who haven't played `provenGames` yet, and the pick each was (1 = first overall). */
+  drafted: ReadonlyMap<PlayerId, number>;
   /** This year's draft has started: its picks are being used, so they can't be traded. */
   draftOpen: boolean;
   /** Where each team really picks, once games say so (over the guess from its ratings). */
@@ -85,6 +87,15 @@ export function termsFor(ctx: TradeContext, teamId: TeamId, a: Asset, value: num
   if (a.kind === 'player' && teamId !== T.user && T.signed.has(a.playerId) && T.rules.signedMost < v) {
     v = T.rules.signedMost;
     reasons.unshift({ code: 'signed', text: 'He was a free agent this year: they could have signed him themselves.', effect: 'down' });
+  }
+  // The same for a man you drafted: every team ahead of you could have had him, so he goes for about what the pick did.
+  const pick = a.kind === 'player' && teamId !== T.user ? T.drafted.get(a.playerId) : undefined;
+  if (pick !== undefined) {
+    const slot = ctx.models.pickValue.slotValue(pick, ctx.cfg);
+    if (slot < v) {
+      v = slot;
+      reasons.unshift({ code: 'drafted', text: `He went ${ordinal(pick)} in the draft, and until he has played ${T.rules.provenGames} games they price him by that.`, effect: 'down' });
+    }
   }
   return { value: Math.round(v * 10) / 10, reasons };
 }

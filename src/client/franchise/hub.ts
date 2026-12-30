@@ -173,9 +173,16 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
     face,
     follow,
   }));
-  /** A trade agreed on Roster: kept, and the screen drawn again with his card open. */
-  const traded = (before: FranchiseState, next: FranchiseState, sides: TradeSides, id: PlayerId): void => {
-    if (waitForSim()) return;
+  /** The franchise moved on under an open trade sheet (the league's practice was saved): agreeing would undo that. */
+  const movedOn = (base: FranchiseState): boolean => {
+    if (waitForSim()) return true;
+    if (state === base) return false;
+    toast('Your franchise changed while you looked. Open the trade again.', 'bad', 3600);
+    return true;
+  };
+  /** A trade agreed on Roster (`base`: the franchise as its sheet opened): kept, and the screen drawn again with his card open. */
+  const traded = (base: FranchiseState, before: FranchiseState, next: FranchiseState, sides: TradeSides, id: PlayerId): void => {
+    if (movedOn(base)) return;
     change(noteTrade(before, next, sides), true);
     if (chartFrom) chartFrom = state;
     const at = captureView();
@@ -204,13 +211,13 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
     onTradeBusy: (f) => sim.on((e) => { if (e.type === 'start' || e.type === 'done') f(); }),
     tradeFor: (p, host) => {
       if (waitForSim()) return;
-      const now = withChartInForce(state, team.id);
-      openTradeSheet({ state: now, playerId: p.id, host, onAccept: (next, sides) => traded(now, next, sides, p.id) });
+      const base = state, now = withChartInForce(base, team.id);
+      openTradeSheet({ state: now, playerId: p.id, host, onAccept: (next, sides) => traded(base, now, next, sides, p.id) });
     },
     shopHim: (p, host) => {
       if (waitForSim()) return;
-      const now = withChartInForce(state, team.id);
-      openShopSheet({ state: now, playerId: p.id, host, onAccept: (next, sides) => traded(now, next, sides, p.id) });
+      const base = state, now = withChartInForce(base, team.id);
+      openShopSheet({ state: now, playerId: p.id, host, onAccept: (next, sides) => traded(base, now, next, sides, p.id) });
     },
   });
 
@@ -418,8 +425,9 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
         answer: () => { if (waitForSim()) return; answer(call, state); slot.hidden = true; },
         look: () => {
           if (waitForSim()) return;
-          openTradeSheet({ state: now, host: document.body, deal: { teamId: call.offer.teamId, gets: call.offer.gives, sends: [playerAsset(call.playerId)] },
-            onAccept: (next, sides) => { if (waitForSim()) return; answer(call, noteTrade(now, next, sides)); const at = captureView(); home(); restoreScreen(at); } });
+          const base = state, own = withChartInForce(base, team.id);
+          openTradeSheet({ state: own, host: document.body, deal: { teamId: call.offer.teamId, gets: call.offer.gives, sends: [playerAsset(call.playerId)] },
+            onAccept: (next, sides) => { if (movedOn(base)) return; answer(call, noteTrade(own, next, sides)); const at = captureView(); home(); restoreScreen(at); } });
         },
       }));
       slot.hidden = false;

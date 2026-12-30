@@ -68,8 +68,10 @@ function spend(pieces: readonly Piece[], most: number, n: number, least: number,
 /** What one team would give for `sending`, or why it wouldn't. */
 export function offerFrom(ctx: TradeContext, me: TeamId, them: TeamId, sending: readonly Asset[], want: Want = 'any', cfg: ShopConfig = DEFAULT_SHOP_CONFIG): ShopAnswer {
   const ax = ctx.cfg.antiExploit, none = evaluateTrade(ctx, { teamId: them, otherTeamId: me, gives: [], gets: [...sending] });
-  const why = none.blockers.length ? none.blockers : none.incoming[0]?.valuation.reasons ?? [];
-  if (none.blockers.length) return { teamId: them, offer: null, why };
+  const why = none.incoming[0]?.valuation.reasons ?? [];
+  // Their cap is judged with what they'd send back in the deal, not on him alone: the final verdict does that.
+  const stop = none.blockers.filter((b) => b.code !== 'their_cap'), tight = none.blockers.find((b) => b.code === 'their_cap');
+  if (stop.length) return { teamId: them, offer: null, why: stop };
   const most = (none.valueIn - ax.minGain) / (1 + ax.acceptMargin);
   const no: ShopAnswer = { teamId: them, offer: null, why };
   if (most <= 0) return no;
@@ -95,7 +97,9 @@ export function offerFrom(ctx: TradeContext, me: TeamId, them: TeamId, sending: 
     const gives = p.map((x) => x.asset), verdict = evaluateTrade(ctx, { teamId: them, otherTeamId: me, gives, gets: [...sending] });
     if (verdict.accept) return { teamId: them, offer: { teamId: them, gives, verdict, price: sum(p) }, why };
   }
-  return no;
+  // They'd have him, so it isn't about him: nothing they hold makes a deal of this kind, or their cap won't take him.
+  const nothing: Reason = { code: 'no_fit', text: 'They’d like him, but nothing they have makes a fair deal of this kind.', effect: 'down' };
+  return { ...no, why: [ranked.length && tight ? tight : nothing] };
 }
 
 /** Every team's answer about one of your men, the biggest offers first, then the teams that pass. */

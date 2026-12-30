@@ -12,9 +12,12 @@ Teams price a man by their own depth chart, so one buried on one team is worth m
 
 - **What you paid** is remembered (`rememberPaid`), for men and picks. No team counts him for more until he has played 12 games for you. Keeping and playing him is the reward for spotting him; the flip isn't.
 - A free agent signed this year counts for little until he has played: they could have signed him.
+- A man you drafted goes for about his pick until he has played. Asking for picks opened that door: an independent review sold a dozen men for middle-round picks each summer and drafted whoever resold highest, for 21 to 34% more on paper than a control.
 - A hurt man, and one whose deal ends this season, are worth less to a buyer.
 - Picks are priced by the records once games are played, not only by ratings; this year's can't be traded once its draft has started.
 - A team can't go over the cap for your man or below its roster minimum.
 - Asking for a starter and his backup prices the backup as the starter he'd become (`evaluateTrade`; only trades with two men going out, which computer teams never make).
 
-Measured on one league (seed 11) by a script that knows every price. Buying and selling on: 70 trades and +49% without the memory, no profitable flip with it. Hoarding whatever is cheapest for 60 trades: +81% on paper under the old one-way sheet, +38% now, and its team got no better either way (strength 78.1 to 79.4 before, 75.5 now). The paper gain that is left is men it can't sell on for more than it gave.
+Measured on one league (seed 11) by a script that knows every price. Buying and selling on: 70 trades and +49% without the memory, no profitable flip with it. Hoarding whatever is cheapest for 60 trades: +81% on paper under the old one-way sheet, +38% now. What is left of the paper gain is men it can't sell on for more than it gave.
+
+What is not stopped, on purpose: buying men who would start for you. In the review a script went from 8th to 1st by strength in 5 trades (78.1 to 82.6 in 15), as it could on the old sheet. It pays for them, and its own cap bill comes in the summer. That is the trading edge.

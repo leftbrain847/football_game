@@ -23,7 +23,7 @@ export const SHOP_WORDS = {
 };
 
 /** What sets this buyer apart, most telling first; every team that offers sees a use for him, so that comes last. */
-const TELLING = ['paid', 'signed', 'hurt', 'deal_ends', 'need', 'scheme_fit', 'win_now', 'ceiling', 'age'];
+const TELLING = ['paid', 'signed', 'drafted', 'hurt', 'deal_ends', 'need', 'scheme_fit', 'win_now', 'ceiling', 'age'];
 const whyHim = (reasons: readonly Reason[]): Reason | undefined => TELLING.flatMap((c) => reasons.find((r) => r.code === c) ?? [])[0] ?? reasons[0];
 
 export interface ShopSheetOptions { state: FranchiseState; playerId: string; host: HTMLElement; onAccept: TradeSheetOptions['onAccept'] }
