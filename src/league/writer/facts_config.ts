@@ -46,7 +46,7 @@ export interface FactsConfig {
   streakFrom: number;
   /** First place is only worth a word from this week on. */
   placeFrom: number;
-  /** Games that stand out: at least `min` of the stat; past the league's `rank` best that week the fact keeps only `ordinary` of its weight (so does the season of a man no stat tells). */
+  /** Games that stand out: at least `min` of the stat; past the league's `rank` best that week the fact keeps only `ordinary` of its weight (so do the season of a man no stat tells and a return from a short absence). */
   bigGame: Partial<Record<StatKey, { min: number; rank: number }>>;
   ordinary: number;
   /** Games that went badly: at least this many of the stat (interceptions thrown). */

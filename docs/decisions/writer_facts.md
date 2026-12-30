@@ -30,7 +30,7 @@ J, 2026-12-29: "Less accounts, more depth, and stories followed over years. I ca
 | `passed_last` | week | his season so far passed all of last year's: `st` `n` `last` `games` `lastGames` |
 | `split` | last week | a season in two halves: `w1` `l1` `t1`, then `w2` `l2` `t2`; `better` (the second) |
 | `first_start` | week | first on the chart and played, never before in his career: `slot` `years` in the league, `games` before it, `vs` |
-| `stand_in` | week | starts for a hurt man: `slot` `for` `vs` |
+| `stand_in` | week | a backup starts for a hurt man: `slot` `for` `vs` |
 | `big_game` | week, playoffs | `st` (stat key) `n` `rank` (league, that week) `had` (such games before, here) `best` (only when his whole career was watched) `vs` |
 | `poor_game` | week, playoffs | `st` `n` `vs` |
 | `first_touchdown`, `milestone` | week | `st`, `n` (career mark), `vs`; only men whose whole career the league has |
@@ -42,7 +42,7 @@ J, 2026-12-29: "Less accounts, more depth, and stories followed over years. I ca
 | `retired` | week 0 | `games` and stats of his career as recorded (`all`: that is all of it), `started` last season, `titles` here |
 | `left` | week 0 or the week | a starter, or a man the person follows, who is gone: `way` (`traded` `released` `expired`) `to` `toName` |
 
-**Starting** means first on the depth chart that week with the hurt left off, at a base spot, and on the field. The second tight end, second back and returners don't count. Career numbers are the regular season's, as the league keeps them.
+**Starting** means first on the depth chart that week with the hurt left off, at a base spot, and on the field. The second tight end, second back and returners don't count. Career numbers are the regular season's, as the league keeps them. It keeps no games for kickers and punters, so theirs are left out.
 
 **Weights.** A kind's `base`, times how much a reader of this team cares about the man: he starts, he was kept or signed lately, his seasons here, a late pick who starts, the person follows him, his position. Men let go sit at the bottom.
 
