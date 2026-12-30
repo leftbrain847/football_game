@@ -12,6 +12,7 @@ Read this before working in this area; update it in every PR that changes the ar
 
 - Rare bodies in draft classes (`LeagueSimConfig.freaks`, off; `addScoutingClass`, 2026-12-30, [decision](../decisions/rare_bodies.md)): the switch-on moves `long` and the adaptive stepper pins, its own PR.
 - `nextInSeason` (`src/league/myseason/view.ts`) says what a part-played season has next: the week, the playoffs, or that it is over (screens said "week 19 next" once it was; 2026-12-30).
+- `learnMoved` (`moved_snaps.ts`) adds a finished season's simmed snaps to the men you moved, before the offseason; `movedSnaps.everyone` (off) does it for every team's moved men and moves pins (2026-12-30).
 - `src/league/myseason/hurt.ts` says who is out right now, for screens (2026-12-30): the season's ledger, or the next playoff game's list.
 - A job that throws in a sim worker rejects its own caller too (`pool.ts`, 2026-12-30): a lone one (an offseason, a digest) used to wait forever.
 - `summerOf` (`src/league/summer.ts`, 2026-12-30): one team's last offseason (stayed, came, left, cap) read from the ledger's week-0 moves; a new offseason step must go through `settle` to show up in it.

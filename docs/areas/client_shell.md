@@ -6,6 +6,7 @@ Read this before working in this area; update it in every PR that changes the ar
 - `src/client/`
 - `src/app.ts`
 
+- The player card says how far a moved man is through the `learning` hook (`explore/hooks.ts`), set by the hub (2026-12-30).
 - The player card says who is hurt through the `hurt` hook (`explore/hooks.ts`), set by the hub (2026-12-30).
 
 ## Contract with other areas
