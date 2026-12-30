@@ -1,0 +1,262 @@
+/**
+ * What the other team's staff could write down about YOU before a game (docs/decisions/scout_report.md): your habits,
+ * counted from the snaps you played, and only what their defense does about each.
+ *
+ * What it does is Smarter defense (src/game/next/ad_plan.ts), and that starts every game knowing nothing. So nothing
+ * here says they come in ready for you. Your last games are run past the defense's own reading (`adRead`,
+ * `adFavourite`: the functions a game calls), each from its first snap, and the report counts the snaps on which it
+ * would have had you. A habit it does nothing about says so.
+ *
+ * Pure: no DOM, no clock. It changes no snap. Ships off (`DEFAULT_SCOUT_CONFIG.enabled`): off, nothing is kept.
+ */
+import { AD_KINDS, type AdKind } from '../../engine/src/config/next/ad_learn';
+import { adFavourite, adRead, adSnapOf, type AdSnap, type PlayState, type ReceiverSlot, type ResolvedConfig, type SimEvent } from '../../engine/src';
+import type { FranchiseState, PlayerId } from '../franchise/types';
+import { DEFAULT_AD_IDEAS } from './next/ad_ideas';
+import { AD_WORDS } from './next/ad_plan';
+import type { NextPlay } from './session';
+
+export interface ScoutConfig {
+  /** Off as shipped: nothing is kept and no report is shown. */
+  enabled: boolean;
+  /** The franchise's `extra` key. */
+  key: string;
+  /** Your newest games kept, and read for the report. */
+  games: number;
+  /** Fewer snaps than this and there is no report yet. */
+  minSnaps: number;
+  /** Fewer throws than this and nothing is said of who you throw to or how long you hold it. */
+  minThrows: number;
+  /** Fewer snaps than this on which they'd have acted, and it isn't worth a word. */
+  minActs: number;
+}
+export const DEFAULT_SCOUT_CONFIG: ScoutConfig = { enabled: false, key: 'scoutedSnaps', games: 3, minSnaps: 15, minThrows: 6, minActs: 3 };
+
+/** One snap you played, as the other sideline saw it: Smarter defense's own note of it, and what else a scout counts. */
+export interface ScoutSnap {
+  down: number;
+  distance: number;
+  seen: Omit<AdSnap, 'landing'>;
+  /** Who you threw to (null: no throw). */
+  man: PlayerId | null;
+  /** How long after the snap the ball left your hand (null: no throw). */
+  heldMs: number | null;
+}
+
+/** One game's snaps, in order. */
+export interface ScoutGame { year: number; week: number; snaps: ScoutSnap[] }
+
+/** Your snap, once it is over (null: nothing to write down, as Smarter defense has it: a throwaway, a spike). `events`: the whole snap's. */
+export function scoutSnapOf(end: PlayState, events: readonly SimEvent[], np: Pick<NextPlay, 'setup' | 'config' | 'onField'>, playId: string): ScoutSnap | null {
+  const s = adSnapOf(end, events, np.setup, playId, np.config);
+  if (!s) return null;
+  const { landing, ...seen } = s, thrown = events.find((e) => e.type === 'throw');
+  return {
+    down: np.setup.down, distance: np.setup.distance, seen,
+    man: thrown?.type === 'throw' ? (np.onField[thrown.receiverId]?.id ?? null) : null,
+    heldMs: landing ? Math.round(landing.atMs) : null,
+  };
+}
+
+/** The save's form: names once, then a short row a snap. */
+interface KeptGame { year: number; week: number; names: string[]; rows: number[][] }
+interface Kept { v: 1; games: KeptGame[] }
+
+const BANDS = ['short', 'medium', 'long'] as const;
+const SLOTS: readonly ReceiverSlot[] = ['X', 'Z', 'H', 'Y', 'RB'];
+
+function pack(g: ScoutGame): KeptGame {
+  const names: string[] = [], key = (s: string | null): number => {
+    if (s === null) return -1;
+    const at = names.indexOf(s);
+    return at >= 0 ? at : names.push(s) - 1;
+  };
+  return {
+    year: g.year, week: g.week,
+    rows: g.snaps.map(({ down, distance, seen: s, man, heldMs }) => [down, distance, BANDS.indexOf(s.band), AD_KINDS.indexOf(s.kind), key(s.concept), s.side, s.to === null ? -1 : SLOTS.indexOf(s.to), s.yards, key(man), heldMs ?? -1]),
+    names,
+  };
+}
+
+/** A kept game back as it was (null: not one this version can read). */
+function unpack(g: KeptGame): ScoutGame | null {
+  if (!g || !Array.isArray(g.rows) || !Array.isArray(g.names)) return null;
+  const snaps: ScoutSnap[] = [];
+  for (const r of g.rows) {
+    const [down, distance, b, k, c, side, to, yards, man, held] = r as [number, number, number, number, number, number, number, number, number, number];
+    const band = BANDS[b], kind = AD_KINDS[k], concept = g.names[c];
+    if (!band || !kind || concept === undefined) return null;
+    snaps.push({ down, distance, seen: { band, kind, concept, side: side > 0 ? 1 : side < 0 ? -1 : 0, to: SLOTS[to] ?? null, yards }, man: g.names[man] ?? null, heldMs: held < 0 ? null : held });
+  }
+  return { year: g.year, week: g.week, snaps };
+}
+
+/** The games of yours they could have watched, oldest first (none: the switch is off, or you've played none since it went on). */
+export function scoutedGames(state: Pick<FranchiseState, 'extra'>, cfg: ScoutConfig = DEFAULT_SCOUT_CONFIG): ScoutGame[] {
+  const v = state.extra?.[cfg.key] as Kept | undefined;
+  if (!cfg.enabled || !v || v.v !== 1 || !Array.isArray(v.games)) return [];
+  return v.games.map(unpack).filter((g): g is ScoutGame => g !== null);
+}
+
+/** The franchise with a game's snaps kept (the newest `games`). Off, or nothing played in it: the franchise as it is. */
+export function withScouted(state: FranchiseState, g: ScoutGame, cfg: ScoutConfig = DEFAULT_SCOUT_CONFIG): FranchiseState {
+  if (!cfg.enabled || !g.snaps.length) return state;
+  const games = [...scoutedGames(state, cfg), g].slice(-cfg.games).map(pack);
+  return { ...state, extra: { ...state.extra, [cfg.key]: { v: 1, games } satisfies Kept } };
+}
+
+/** One habit: what you do, what their defense does about it, and what that costs them (null: nothing, or nothing known). */
+export interface ScoutItem {
+  id: 'call' | 'man' | 'side' | 'hold';
+  habit: string;
+  does: string;
+  price: string | null;
+  /** Whether their defense acts on it at all. */
+  acts: boolean;
+}
+
+export interface ScoutReport {
+  games: number;
+  snaps: number;
+  /** Your calls by down. */
+  downs: { label: string; run: number; pass: number }[];
+  /** What they act on first. */
+  items: ScoutItem[];
+  /** What is true of all of it. */
+  notes: string[];
+}
+
+export interface ScoutNames {
+  play: (id: string) => string;
+  /** A man's name (null: he is gone). */
+  man: (id: PlayerId) => string | null;
+}
+
+/** The report's words. What each lean does and costs is what `AdLearnConfig.keys` moves, said plainly. */
+export const SCOUT_WORDS = {
+  kind: { run: 'ran', short: 'threw short', medium: 'threw to the middle depths', deep: 'threw deep', fake: 'threw off a run fake' } satisfies Record<AdKind, string>,
+  does: {
+    run: 'Their safeties and linebackers stand closer and come up at once',
+    short: 'Everyone breaks on the ball sooner as it leaves your hand',
+    medium: 'Everyone breaks on the throw sooner and stays closer in coverage',
+    deep: 'The deep men stay farther back and break on the ball sooner',
+    fake: 'Their linebackers stand deeper and don’t step up for the fake',
+  } satisfies Record<AdKind, string>,
+  price: {
+    run: 'That leaves less help behind them: throw deep.',
+    short: 'Their linebackers stand deeper and are late to a run.',
+    medium: 'Their linebackers stand deeper and are late to a run.',
+    deep: 'Their linebackers stand deeper and are late to a run.',
+    fake: 'They are late to a real run.',
+  } satisfies Record<AdKind, string>,
+  slot: { X: 'outside receiver on the weak side', Z: 'outside receiver on the strong side', H: 'slot receiver', Y: 'tight end', RB: 'back' } satisfies Record<ReceiverSlot, string>,
+  fresh: 'They start every game knowing none of this. They learn it from your snaps as you play, so a habit counts only if you repeat it today.',
+  spots: 'At the goal line, on third and long and late in a game within two scores they often play the situation instead.',
+  practiced: 'Between drives they practice against your throws as you threw them, timing included, and may move men to where the ball lands.',
+  off: 'Smarter defense is off, so they do nothing about any of this.',
+};
+
+const clamp01 = (v: number): number => Math.max(0, Math.min(1, v));
+const mean = (a: readonly number[]): number => a.reduce((x, y) => x + y, 0) / a.length;
+const mid = (a: readonly number[], q = 0.5): number => [...a].sort((x, y) => x - y)[Math.min(a.length - 1, Math.floor(a.length * q))]!;
+const ordinal = (n: number): string => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] ?? 'th')}`;
+const times = (n: number): string => (n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times`);
+/** The thing seen most, and how often. */
+function most<T>(a: readonly T[]): { it: T; n: number } | null {
+  const by = new Map<T, number>();
+  for (const x of a) by.set(x, (by.get(x) ?? 0) + 1);
+  let out: { it: T; n: number } | null = null;
+  for (const [it, n] of by) if (!out || n > out.n) out = { it, n };
+  return out;
+}
+
+/** How often they'd send a man with your favourite on a zone call, as `adMen` works it out (a test holds the two together). */
+export function manChance(film: readonly AdSnap[], config: ResolvedConfig): { slot: ReceiverSlot; chance: number } | null {
+  const M = config.next.ad.men, f = M.enabled ? adFavourite(film, M) : null;
+  return f && f.throws >= M.minThrows ? { slot: f.slot, chance: M.maxChance * clamp01((f.share - M.from) / Math.max(1e-6, M.full - M.from)) } : null;
+}
+
+/** How far they'd slide toward the side you favour, in yards (+ your strong side), as `adLayer` works it out (outside plain man; a test holds the two together). */
+export function sideSlide(side: number, config: ResolvedConfig): number {
+  const L = config.next.ad.learn;
+  return Math.abs(side) < L.sideFrom ? 0 : Math.max(-1, Math.min(1, side / L.sideFull)) * L.shadeYds;
+}
+
+/** "from about your 9th snap": the middle game's first, of the games it happened in. */
+const fromWords = (firsts: readonly number[]): string => `from about your ${ordinal(mid(firsts) + 1)} snap`;
+
+/**
+ * The report, or null (too few snaps). `config`: the game's (its `next.ad`); `on`: whether your settings have Smarter
+ * defense on; `practiced`: whether they draw up answers between drives (./next/ad_ideas.ts).
+ */
+export function scoutReport(games: readonly ScoutGame[], config: ResolvedConfig, on: boolean, names: ScoutNames, cfg: ScoutConfig = DEFAULT_SCOUT_CONFIG, practiced = DEFAULT_AD_IDEAS.enabled): ScoutReport | null {
+  const played = games.slice(-cfg.games).filter((g) => g.snaps.length), all = played.flatMap((g) => g.snaps), n = all.length;
+  if (n < cfg.minSnaps) return null;
+  const acts = on && config.next.ad.enabled, L = config.next.ad.learn, W = SCOUT_WORDS;
+  // Each game from its first snap, as they'd read it: what was on film before each snap, never the snap itself.
+  const reads: { kind: AdKind | null; pet: string | null; swap: number; usual: Record<AdKind, number>; man: { slot: ReceiverSlot; chance: number } | null; slide: number; at: number; game: number }[] = [];
+  played.forEach((g, game) => g.snaps.forEach((s, at) => {
+    const film = g.snaps.slice(0, at).map((x) => x.seen).slice(-L.window), r = adRead(film, { distance: s.distance }, config, L);
+    reads.push({ kind: r.key !== null && r.keyBy >= AD_WORDS.from ? r.key : null, pet: r.pet, swap: r.sure * L.maxSwap, usual: r.usual, man: manChance(film, config), slide: sideSlide(r.side, config), at, game });
+  }));
+  const firsts = (hit: (r: (typeof reads)[number]) => boolean): number[] => played.flatMap((_, g) => { const r = reads.find((x) => x.game === g && hit(x)); return r ? [r.at] : []; });
+  const nothing = acts ? 'Their defense does nothing about it.' : 'With Smarter defense off, they do nothing about it.';
+  const enough = <T>(m: { it: T; n: number } | null): { it: T; n: number } | null => (m && m.n >= cfg.minActs ? m : null);
+  const items: ScoutItem[] = [];
+
+  // What you call. The kind they'd have sat on most, else the one you called most.
+  const sat = enough(acts ? most(reads.flatMap((r) => (r.kind ? [r.kind] : []))) : null);
+  const kind = sat?.it ?? most(all.map((s) => s.seen.kind))!.it, called = all.filter((s) => s.seen.kind === kind);
+  const usual = Math.round(reads.reduce((a, r) => a + r.usual[kind], 0)), fav = most(reads.flatMap((r) => (r.pet ? [r.pet] : [])))?.it;
+  const swap = sat ? Math.round(100 * mean(reads.filter((r) => r.kind === kind).map((r) => r.swap))) : 0;
+  items.push({
+    id: 'call', acts: !!sat,
+    habit: `You ${W.kind[kind]} on ${called.length} of ${n} snaps (by the book: ${usual}).${fav ? ` You called ${names.play(fav)} ${times(all.filter((s) => s.seen.concept === fav).length)}.` : ''}`,
+    does: sat ? `They’d have had this read on ${sat.n} of those ${n} snaps, ${fromWords(firsts((r) => r.kind === kind))}. ${W.does[kind]}.${swap > 0 ? ` And ${swap} times in 100 they pick their call over again, leaning to ones that hold up against it.` : ''}`
+      : acts ? 'Mixed well enough that they’d hardly ever have you read.' : nothing,
+    price: sat ? W.price[kind] : null,
+  });
+
+  // Who you throw to, by his spot (that is what they go by), named as the man who had most of those throws.
+  const throws = all.filter((s) => s.seen.to !== null);
+  if (throws.length >= cfg.minThrows) {
+    const spots = enough(acts ? most(reads.flatMap((r) => (r.man && r.man.chance > 0 ? [r.man.slot] : []))) : null);
+    const slot = spots?.it ?? most(throws.map((s) => s.seen.to!))!.it, to = throws.filter((s) => s.seen.to === slot);
+    const id = most(to.flatMap((s) => (s.man ? [s.man] : []))), name = id ? names.man(id.it) : null;
+    const on1 = reads.filter((r) => r.man?.slot === slot && r.man.chance > 0);
+    items.push({
+      id: 'man', acts: !!spots,
+      habit: `${to.length} of your ${throws.length} throws went to your ${W.slot[slot]}${name && id ? (id.n === to.length ? `, ${name}` : `, ${id.n} of them to ${name}`) : ''}.`,
+      does: spots ? `On ${on1.length} of ${n} snaps, ${fromWords(firsts((r) => r.man?.slot === slot && r.man.chance > 0))}, they’d have been ready to send a man everywhere with him. They do it ${Math.max(1, Math.round(100 * mean(on1.map((r) => r.man!.chance))))} times in 100 when they play zone.`
+        : acts ? `Not enough yet. They start once more than about ${Math.round(100 * config.next.ad.men.from)} in 100 of your recent throws go to one spot.` : nothing,
+      price: spots ? 'Their zone is a man short behind it: throw to somebody else.' : null,
+    });
+  }
+
+  // The side, by how you line up. Only said when there is one.
+  const sided = all.filter((s) => s.seen.side !== 0), strong = sided.filter((s) => s.seen.side > 0).length, way = strong * 2 >= sided.length ? 1 : -1;
+  const over = acts ? reads.filter((r) => r.slide * way > 0) : [], slid = over.length >= cfg.minActs ? over : [], toWay = way > 0 ? strong : sided.length - strong;
+  if (sided.length >= cfg.minThrows && (slid.length || toWay * 3 >= sided.length * 2)) {
+    items.push({
+      id: 'side', acts: slid.length > 0,
+      habit: `When the ball went to a side, it went to your ${way > 0 ? 'strong' : 'weak'} side ${toWay} of ${sided.length} times${way > 0 ? ' (your tight end’s, or the one with more receivers)' : ''}.`,
+      does: slid.length ? `On ${slid.length} of ${n} snaps, ${fromWords(firsts((r) => r.slide * way > 0))}, they’d have lined up about ${mean(slid.map((r) => Math.abs(r.slide))).toFixed(1)} yards over that way, except in plain man coverage.` : acts ? 'Not enough for them to slide over.' : nothing,
+      price: slid.length ? 'The other side is lighter.' : null,
+    });
+  }
+
+  // How long you hold it. Only the between-drives practice reads the time (`Landing.atMs`).
+  const held = all.flatMap((s) => (s.heldMs === null ? [] : [s.heldMs]));
+  if (held.length >= cfg.minThrows) {
+    const s1 = (ms: number): string => (ms / 1000).toFixed(1);
+    items.push({ id: 'hold', acts: acts && practiced, habit: `You get rid of the ball ${s1(mid(held))} seconds after the snap. Half your throws leave between ${s1(mid(held, 0.25))} and ${s1(mid(held, 0.75))}.`, does: acts && practiced ? W.practiced : nothing, price: null });
+  }
+
+  const downs = [['1st', 1], ['2nd', 2], ['3rd', 3], ['4th', 4]] as const;
+  return {
+    games: played.length, snaps: n,
+    downs: downs.map(([label, d]) => { const at = all.filter((s) => (d === 4 ? s.down >= 4 : s.down === d)), run = at.filter((s) => s.seen.kind === 'run').length; return { label, run, pass: at.length - run }; }).filter((d) => d.run + d.pass > 0),
+    items: [...items.filter((i) => i.acts), ...items.filter((i) => !i.acts)],
+    notes: acts ? [W.fresh, W.spots] : [W.off],
+  };
+}
