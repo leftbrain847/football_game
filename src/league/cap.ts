@@ -11,7 +11,7 @@
 import { DEFAULT_ROSTER_CONFIG, type RosterConfig } from '../franchise/config';
 import {
   DEFAULT_CONTRACT_CONFIG, addDead, apyOf, capBookOf, capHit, capSpace, contractYears, cutSavings, deadIfCut, fillContracts, lastYearOf, marketOf, marketValue,
-  minSalary, payroll, percentileOf, teamOfAll, veteranContract, withCapBook, type ContractConfig, type WorthFn,
+  minSalary, payroll, percentileOf, teamOfAll, veteranContract, withCapBook, type ContractConfig, type Market, type WorthFn,
 } from '../franchise/contracts';
 import { pinTable } from '../franchise/pins';
 import { ageOf, overall } from '../franchise/player';
@@ -85,7 +85,7 @@ export function settle(before: FranchiseState, after: FranchiseState, year: numb
  * `calls`: the person's word on his own men. One he keeps skips the staff's own test (good enough, not too old), and he
  * is signed before the staff's; his say, his price and the room are every team's. A practice squad deal always ends.
  */
-export function expireContracts(state: FranchiseState, year: number, cfg: ContractConfig = DEFAULT_CONTRACT_CONFIG, worth?: WorthFn, worthTo?: (t: TeamId, p: Player) => number, stay?: StayRules, only?: TeamId, calls?: Pick<SummerCalls, 'team' | 'deals' | 'rest'>): { state: FranchiseState; moves: Transaction[]; answers?: StayAnswer[] } {
+export function expireContracts(state: FranchiseState, year: number, cfg: ContractConfig = DEFAULT_CONTRACT_CONFIG, worth?: WorthFn, worthTo?: (t: TeamId, p: Player) => number, stay?: StayRules, only?: TeamId, calls?: Pick<SummerCalls, 'team' | 'deals' | 'rest'>): { state: FranchiseState; moves: Transaction[]; /** What it priced them by. */ market: Market; answers?: StayAnswer[] } {
   const answers: StayAnswer[] = [];
   const market = marketOf(state, worth), players = { ...state.players }, rosters: FranchiseState['rosters'] = {};
   const moves: Transaction[] = [];
@@ -122,7 +122,7 @@ export function expireContracts(state: FranchiseState, year: number, cfg: Contra
     rosters[t] = { ...r, active: r.active.filter((id) => !out.has(id)), practice: r.practice.filter((id) => !out.has(id)), reserve: r.reserve.filter((id) => !out.has(id)) };
   }
   const settled = settle(s0, { ...s0, rosters }, year, 'expire', cfg);
-  return { state: settled.state, moves: [...moves, ...settled.moves], ...(stay ? { answers } : {}) };
+  return { state: settled.state, moves: [...moves, ...settled.moves], market, ...(stay ? { answers } : {}) };
 }
 
 /** Would this trade leave both teams within the cap (or no further over than before)? */

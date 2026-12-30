@@ -264,3 +264,11 @@ details[open] > summary.dl-row::after { content: 'Close'; }
 .mv-who b, .mv-cost b { font-size: var(--fs-sm); font-weight: var(--fw-semi); color: var(--c-ink); }
 .mv-cost { text-align: right; font-variant-numeric: tabular-nums; }
 .mv-cost.over b, .mv-cost.over span { color: var(--c-ink-3); }
+.dl-why { display: grid; gap: var(--sp-2); }
+.dl-why > p { margin: 0; }
+.dl-why .mv-room b { font-size: var(--fs-md); }
+.dl > div > .mv-room { margin-top: var(--sp-3); }
+.dl-who .dl-tag { justify-self: start; margin: 2px 0; padding: 1px 8px; border-radius: var(--r-pill); background: var(--c-accent-soft); color: var(--c-accent); font-size: var(--fs-xs); font-weight: var(--fw-semi); }
+.dl-word { color: var(--c-ink-3); }
+details.dl-yours:not([open]) > summary.dl-row::after { content: 'Open'; }
+.dl > div > .mv-room + .ui-note { margin-top: var(--sp-3); }

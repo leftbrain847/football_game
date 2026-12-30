@@ -195,3 +195,8 @@ export function askingOf(state0: FranchiseState, team: TeamId, cfg: LeagueSimCon
   const gone = new Set(stayBookOf(state)?.year === state.clock.year ? answersOf(state, team).filter((a) => a.outcome === 'left').map((a) => a.player) : []);
   return new Map(freeAgents(state).map((id) => { const c = marketDeal(state, id, year, C), hit = capHit(c, year); return [id, { apy: apyOf(c), years: contractYears(c), hit, fits: hit <= room, left: gone.has(id) }]; }));
 }
+
+/** The team without a man, whose deal just ran out: who takes over his spots, and the unit ratings. */
+export function ifHeGoes(state: FranchiseState, team: TeamId, id: PlayerId): TradeImpact {
+  return teamImpact(state, fillHoles(scrubChart(releasePlayer(state, id), team), team, state), team);
+}

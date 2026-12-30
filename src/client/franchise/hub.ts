@@ -154,7 +154,7 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
   let rosterRedraw: (() => void) | null = null;
   const movesTool = (): HTMLElement[] => [el('button', { className: 'xp-tool', text: MOVES_WORDS.tool, onClick: () => { if (!waitForSim()) openMoves(moves, (changed) => { if (changed) rosterAgain(null); }); } })];
   /** Roster's way to whose deals end and what they are weighing (./deals.ts): only while men have a say. */
-  const dealsTool = (): HTMLElement[] => (DEFAULT_STAY_CONFIG.enabled ? [el('button', { className: 'xp-tool', text: DEALS_WORDS.tool, onClick: () => openDeals(state, team.id) })] : []);
+  const dealsTool = (): HTMLElement[] => (DEFAULT_STAY_CONFIG.enabled ? [el('button', { className: 'xp-tool', text: DEALS_WORDS.tool, onClick: () => openDeals(state, team.id, { state: () => state, keep: (next) => { if (waitForSim()) return false; change(next, true); return true; } }) })] : []);
   /** Roster again with this player's card open, on whatever way back it has: after his card's Move to… or a trade. */
   let cardScreen: ((id: PlayerId) => void) | null = null;
   const roster = (o2: { openPlayerId?: PlayerId; start?: RosterHomeOptions['start']; back?: () => void } = {}): void => {
