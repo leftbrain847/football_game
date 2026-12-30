@@ -36,3 +36,4 @@ Left to other lanes: the Team page, the player card, the title screen.
 ## What was fixed
 
 Added as each lands.
+- **Your own plays and defenses** (held for J): a defense in your book says which calls it plays on (all of them, unless another names that call first, and yours too), or that it never plays. A play says when a team still runs it as it was before your last change, and that deleting it leaves it in the playbooks that have it.
