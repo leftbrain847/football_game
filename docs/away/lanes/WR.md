@@ -181,6 +181,6 @@ The same league (seed 2027, standard rules, 32 teams, simmed by the app's own st
 | 2042 | 48.4 | 10% | 10.0 | 72.7% |
 | 2046 | 52.8 | 7% | 10.6 | 73.2% |
 
-One seed, one league. A run stays worth about 4 to 5 yards all the while, so passing gets better and nothing answers it. Anyone who sims a decade will see 72–66 finals and 12,000-yard passers. I recommend a lane of its own: a second seed first, then what the defenses learn against the pass each year. I have changed nothing.
+One seed, one league. A run stays worth about 4 to 5 yards all the while, so my guess, not checked, is that passing keeps getting better and the defenses do not answer it fast enough. Anyone who sims a decade will see 72–66 finals and 12,000-yard passers. I recommend a lane of its own: a second seed first (I am running seed 2031 now), then what the defenses learn against the pass each year. I have changed nothing.
 
 **A question for J, with the default I took:** none that hold anything up. The writer is as good as the league he writes about; from about the seventh season the league is the thing a football fan would stop at.
