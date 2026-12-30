@@ -1,3 +1,4 @@
 # Draft room list
 
 - **Draft room list** (J, 2026-12-06: prospects aged 27 to 29 in the draft room): the rookie class was always 19 to 24 as the room shows ages (the draft year); the older men were your own roster, which "Show mine" listed by default among the prospects, sorted by overall. Now `roomListed` (`src/franchise/draft/draft.ts`) lists the available prospects and your picks in this draft; your roster only with "Show mine" on, off when the room opens (`DRAFT_UI.showMine`). `test/franchise/draft_room_ages.test.ts`.
+- **What the end of the draft does** (2026-12-30, held for J): rosters were cut to 53 when the last pick was in and nobody was named. The My team sheet now lists who would go with the picks you have, from the same cut the draft ends with (`draftCuts`); picks of your own are only counted, so it says no more about them than the league knows. One line under the sim buttons says which of them make your picks too.
