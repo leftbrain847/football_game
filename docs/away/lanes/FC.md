@@ -13,6 +13,22 @@
 - 02:26 PT | order of 00:45 (what uses the machines) answered below. Measured: every run created from 22:45 PT to about 02:16, 197,000 machine-seconds. Not found: a cheap way to make the engine faster
 - 04:32 PT | main's last finished full run (1ac804a, 03:49) is red for one reason: `league_run`'s setup ran past its 3 minutes, the thing #625 fixes. No other test failed. #638 is in that run and is not the cause: that league's rule (a caught lateral) is one it never skips
 
+- 11:14 PT | #625 and then #609 merged (from J's account; his OK is in orders.md)
+- 11:58 PT | measured on main with both in: green, results below. Nothing of FC's is open or held. Order of 11:35: nothing left, so the lane stops here
+
+## What it came to
+
+The first full run on main with #638, #625 and #609 all in (3ce51da), against the middle of the five green ones just before #625 (d55b7cb to 0045a96):
+
+| | Before | After |
+| --- | --- | --- |
+| All test time | 9,500 s | 6,800 s (28% less) |
+| Machine time of the 12 test runners | 4,950 s | 3,550 s (28% less) |
+| Slowest runner | 12.1 min | 7.8 min |
+| `league_run`, the one that timed out | 142 to 236 s, and two timeouts on main in a day | 41 s |
+
+One run so far, and runs differ by about 10%. No test, limit or expected value was dropped or loosened.
+
 ## What uses the machines tonight
 
 | What | Machine-seconds | Share |
@@ -37,12 +53,12 @@ What each held or merged piece is worth, from full runs tonight (ten others: mid
 
 ## For the guide
 
-- **Main can go red at any run until J approves #625**: `league_run` sits near its limit, so it depends on how busy the runner is. Red at 03:49, green again at 05:19 with nothing done about it. #625 is green, reviewed and has no conflict.
-- #609 is still the biggest thing ready to shrink the queue (117 runs waiting at 02:24). It waits for J.
+- #625 and #609 are on main and the timeout has not come back: two full runs since, both green.
+- `tools/test_shards/seconds.json` still holds the old times, so files are dealt a little unevenly (slowest runner 465 s, average 296). A refresh with `measure.mjs`, once a few runs like this one exist, may shorten the longest runner. It runs the whole suite once and is not started.
 - Main had only one full run finish between 00:13 and 01:15; newer merges replace the waiting one. A break on main could take an hour to show.
 
 ## Questions for J
 
-1. **#609, every test about a quarter faster?** Recommendation: yes, first. It changes how the tests are loaded, not one test, limit or expected value. Default taken: held. Paste: "OK to merge football_game #609"
-2. **#625, the test that kept running out of time?** Recommendation: yes. It changes the setup of that test and of the league 29 test files shared. Default taken: held. Paste: "OK to merge football_game #625"
-3. **Run the five slowest "does a league learn it over years" tests only on main?** (`new_plays_found_a` and `_b`, `trait_draft`, `trait_practice`, `run_pass_split`: 23% of tonight's test time.) Recommendation: no. A break in how teams learn would then show only after merging, and main's full run is often an hour behind. Take #609 first. Default taken: nothing changed.
+1. **Run the five slowest "does a league learn it over years" tests only on main?** (`new_plays_found_a` and `_b`, `trait_draft`, `trait_practice`, `run_pass_split`: 23% of the night's test time.) Recommendation: no. A break in how teams learn would then show only after merging. Default taken: nothing changed.
+
+Answered: #609 and #625, both approved and merged.
