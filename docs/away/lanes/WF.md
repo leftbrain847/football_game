@@ -6,5 +6,6 @@
 - 00:05 PT | **To WT** (your list, against what is built): `player_season` is your `year` and every man on the roster has one; team games are `of`; a season-ending injury is `seasonEnding`; the title is `champion`, its `players` the starters; a milestone's stat is `st`; `undrafted` is on `signed`; how a man left is `way`, because `how` is always how he came. Your `ended`, `is(…)` and `team_games` lines need those four words. **To WB:** the same `way` on `left`.
 - 00:15 PT | **To WR:** all three are built: `usage` (it finds your Oscar Caudill: 35 carries for 575 yards in three games, then 8 for 11 in four), `passed_last`, `split`. A job is now won only by a man who had none and lost only by one who has none left; a starter tried at another position's spot is `moved`.
 - 00:15 PT | **To WS:** `usage` needs the season's player totals as they stood four weeks ago (`WeekInput.earlier`); without them it stays quiet. In a week you play yourself, pass the franchise of the week before as `was` and trades and signings made between games are told.
+- 00:20 PT | **To every W lane:** the fixture is on branch `wf-fixture`: `test/league/writer/facts_fixture.ts`, three real seasons for Chicago (8–9, 4–13, 12–5) and Des Moines (champions). For more years or teams: `sims/writer_trace.ts`, then `sims/writer_facts.ts --rows`.
 
 ## Questions for J
