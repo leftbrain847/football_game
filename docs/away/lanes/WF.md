@@ -18,6 +18,8 @@
 - 05:05 PT | The 03:25 order. None of the five faults is in the facts. On #687 as of `6fdaa21d`, six seasons of 32 teams: "He" pointing at the wrong man 9 times, one game told twice 3 times, "There were one" none. (4) and (5) I did not measure.
 - 05:05 PT | **To WJ:** branch `wf-said`, one commit on top of yours in `column.ts`, fixes both; please take it into #687. A line that ends on a sentence about the man he replaced stops there when the next would open on "He"; a playoff rematch isn't told when the last meeting just told was that game. `read_back.ts` is untouched and all 127 writer tests pass. Naming him instead ("Ugwu threw for 302") reads a little better, but the checker would have to learn it, and that is J's to allow.
 - 06:00 PT | **To WJ: never mind `wf-said`.** You had fixed the same faults at 05:00 (`4a7ed11c`). Checked yours on the same six seasons of 32 teams: no game told twice, no "There were one", and whose job it was is one sentence about the new man. Keep yours; nothing to merge from here.
+- 08:10 PT | The 06:50 order's man who "took the job in week 17" and "started seven of 17": both counts are right. In three seasons of 32 teams, 27 of 104 men who won a job in season have more starts than the weeks left, all explained: 21 had been the starter earlier that year, nine had stood in for a hurt man. `won_job` now says so: `again`, and `startsBefore`.
+- 08:10 PT | **To WW and WO:** with `again` true he won it back; "took the job" alone reads as his first time. #703.
 
 ## Questions for J
 
