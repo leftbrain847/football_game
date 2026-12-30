@@ -73,14 +73,14 @@ function pack(g: ScoutGame): KeptGame {
   };
   return {
     year: g.year, week: g.week,
-    rows: g.snaps.map(({ down, distance, seen: s, man, heldMs }) => [down, distance, BANDS.indexOf(s.band), AD_KINDS.indexOf(s.kind), key(s.concept), s.side, s.to === null ? -1 : SLOTS.indexOf(s.to), s.yards, key(man), heldMs ?? -1]),
+    rows: g.snaps.map(({ down, distance, seen: s, man, heldMs }) => [down, Math.round(distance * 1000) / 1000, BANDS.indexOf(s.band), AD_KINDS.indexOf(s.kind), key(s.concept), s.side, s.to === null ? -1 : SLOTS.indexOf(s.to), s.yards, key(man), heldMs ?? -1]),
     names,
   };
 }
 
 /** A kept game back as it was (null: not one this version can read). */
 function unpack(g: KeptGame): ScoutGame | null {
-  if (!g || !Array.isArray(g.rows) || !Array.isArray(g.names)) return null;
+  if (!g || !Array.isArray(g.rows) || !Array.isArray(g.names) || !g.rows.every((r) => Array.isArray(r) && r.length === 10 && r.every((x) => typeof x === 'number'))) return null;
   const snaps: ScoutSnap[] = [];
   for (const r of g.rows) {
     const [down, distance, b, k, c, side, to, yards, man, held] = r as [number, number, number, number, number, number, number, number, number, number];
@@ -134,20 +134,20 @@ export interface ScoutNames {
 
 /** The report's words. What each lean does and costs is what `AdLearnConfig.keys` moves, said plainly. */
 export const SCOUT_WORDS = {
-  kind: { run: 'ran', short: 'threw short', medium: 'threw to the middle depths', deep: 'threw deep', fake: 'threw off a run fake' } satisfies Record<AdKind, string>,
+  kind: { run: 'called a run', short: 'called a short pass', medium: 'called a pass to the middle depths', deep: 'called a deep pass', fake: 'called a pass off a run fake' } satisfies Record<AdKind, string>,
   does: {
     run: 'Their safeties and linebackers stand closer and come up at once',
     short: 'Everyone breaks on the ball sooner as it leaves your hand',
     medium: 'Everyone breaks on the throw sooner and stays closer in coverage',
     deep: 'The deep men stay farther back and break on the ball sooner',
-    fake: 'Their linebackers stand deeper and don’t step up for the fake',
+    fake: 'Their linebackers stand deeper and step up far less for the fake',
   } satisfies Record<AdKind, string>,
   price: {
     run: 'That leaves less help behind them: throw deep.',
     short: 'Their linebackers stand deeper and are late to a run.',
     medium: 'Their linebackers stand deeper and are late to a run.',
-    deep: 'Their linebackers stand deeper and are late to a run.',
-    fake: 'They are late to a real run.',
+    deep: 'They are later to a run, but little gets easier against this one: mix it up.',
+    fake: 'They are later to a real run, but little gets easier against this one: mix it up.',
   } satisfies Record<AdKind, string>,
   slot: { X: 'outside receiver on the weak side', Z: 'outside receiver on the strong side', H: 'slot receiver', Y: 'tight end', RB: 'back' } satisfies Record<ReceiverSlot, string>,
   fresh: 'They start every game knowing none of this. They learn it from your snaps as you play, so a habit counts only if you repeat it today.',
@@ -169,6 +169,9 @@ function most<T>(a: readonly T[]): { it: T; n: number } | null {
   for (const [it, n] of by) if (!out || n > out.n) out = { it, n };
   return out;
 }
+
+/** The outside receivers: in three-deep and four-deep calls the man across from them is one of the deep men, and stays (`adMen`; a test holds this to it, spot by spot and call by call). */
+const DEEP_CORNER: Record<ReceiverSlot, boolean> = { X: true, Z: true, H: false, Y: false, RB: false };
 
 /** How often they'd send a man with your favourite on a zone call, as `adMen` works it out (a test holds the two together). */
 export function manChance(film: readonly AdSnap[], config: ResolvedConfig): { slot: ReceiverSlot; chance: number } | null {
@@ -201,6 +204,8 @@ export function scoutReport(games: readonly ScoutGame[], config: ResolvedConfig,
   }));
   const firsts = (hit: (r: (typeof reads)[number]) => boolean): number[] => played.flatMap((_, g) => { const r = reads.find((x) => x.game === g && hit(x)); return r ? [r.at] : []; });
   const nothing = acts ? 'Their defense does nothing about it.' : 'With Smarter defense off, they do nothing about it.';
+  // How often they'd have picked their call over again, sure of you or only leaning.
+  const lean = acts ? Math.round(100 * mean(reads.map((r) => r.swap))) : 0;
   const enough = <T>(m: { it: T; n: number } | null): { it: T; n: number } | null => (m && m.n >= cfg.minActs ? m : null);
   const items: ScoutItem[] = [];
 
@@ -210,10 +215,11 @@ export function scoutReport(games: readonly ScoutGame[], config: ResolvedConfig,
   const usual = Math.round(reads.reduce((a, r) => a + r.usual[kind], 0)), fav = most(reads.flatMap((r) => (r.pet ? [r.pet] : [])))?.it;
   const swap = sat ? Math.round(100 * mean(reads.filter((r) => r.kind === kind).map((r) => r.swap))) : 0;
   items.push({
-    id: 'call', acts: !!sat,
-    habit: `You ${W.kind[kind]} on ${called.length} of ${n} snaps (by the book: ${usual}).${fav ? ` You called ${names.play(fav)} ${times(all.filter((s) => s.seen.concept === fav).length)}.` : ''}`,
+    id: 'call', acts: !!sat || lean > 0,
+    habit: `You ${W.kind[kind]} on ${called.length} of ${n} snaps (by the book: ${usual}).${fav ? ` ${names.play(fav)}: ${times(all.filter((s) => s.seen.concept === fav).length)}.` : ''}`,
     does: sat ? `They’d have had this read on ${sat.n} of those ${n} snaps, ${fromWords(firsts((r) => r.kind === kind))}. ${W.does[kind]}.${swap > 0 ? ` And ${swap} times in 100 they pick their call over again, leaning to ones that hold up against it.` : ''}`
-      : acts ? 'Mixed well enough that they’d hardly ever have you read.' : nothing,
+      : lean > 0 ? `Mixed well enough that they’d hardly ever be sure of it. They still lean a little to whatever you’ve called most, and ${lean} times in 100 pick their call over again for it.`
+      : acts ? 'Their defense does nothing about it.' : nothing,
     price: sat ? W.price[kind] : null,
   });
 
@@ -227,9 +233,9 @@ export function scoutReport(games: readonly ScoutGame[], config: ResolvedConfig,
     items.push({
       id: 'man', acts: !!spots,
       habit: `${to.length} of your ${throws.length} throws went to your ${W.slot[slot]}${name && id ? (id.n === to.length ? `, ${name}` : `, ${id.n} of them to ${name}`) : ''}.`,
-      does: spots ? `On ${on1.length} of ${n} snaps, ${fromWords(firsts((r) => r.man?.slot === slot && r.man.chance > 0))}, they’d have been ready to send a man everywhere with him. They do it ${Math.max(1, Math.round(100 * mean(on1.map((r) => r.man!.chance))))} times in 100 when they play zone.`
+      does: spots ? `On ${on1.length} of ${n} snaps, ${fromWords(firsts((r) => r.man?.slot === slot && r.man.chance > 0))}, they’d have been ready to send a man everywhere with him. They do it ${Math.max(1, Math.round(100 * mean(on1.map((r) => r.man!.chance))))} times in 100 when they play zone${DEEP_CORNER[slot] ? ' with two men deep, and not at all with more men deep' : ''}.`
         : acts ? `Not enough yet. They start once more than about ${Math.round(100 * config.next.ad.men.from)} in 100 of your recent throws go to one spot.` : nothing,
-      price: spots ? 'Their zone is a man short behind it: throw to somebody else.' : null,
+      price: spots ? 'He leaves the ground he would have covered.' : null,
     });
   }
 

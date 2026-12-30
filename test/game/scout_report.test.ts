@@ -58,21 +58,31 @@ describe('the scout report on you', () => {
     expect(r.items.find((i) => i.id === 'man')!.habit).toMatch(new RegExp(`of your ${throws.length} throws .*Man p-o`));
   });
 
-  it('sends the man as often as the engine does', () => {
-    const film = seen(passes.game), want = manChance(film, cfg)!;
+  it('sends the man as often as the engine does, on the calls the report says', () => {
+    const want = manChance(seen(passes.game), cfg)!;
     expect(want.chance).toBeGreaterThan(0.1);
-    let asked = 0, sent = 0;
-    for (let seed = 1; seed <= 500; seed++) {
-      const np = nextPlay(newGame(seed, base), base, { packageId: 'nickel', coverage: 'cover3', blitzers: 0 }, null, [NEXT_AD.layer]), men = adMen(film, np.config, np.setup);
-      asked++;
-      if (men) { sent++; expect(men.slot).toBe(want.slot); }
+    const M = cfg.next.ad.men, twoDeep = ['zone', 'sink', 'trap', 'tampa'] as const, moreDeep = ['cover3', 'quarters', 'poach'] as const;
+    for (const slot of ['X', 'Z', 'H', 'Y', 'RB'] as const) {
+      // Ten throws, seven of them to him.
+      const film = Array.from({ length: 10 }, (_, i): AdSnap => ({ band: 'medium', kind: 'short', concept: 'slants', side: 1, to: i % 3 === 2 ? (slot === 'H' ? 'Y' : 'H') : slot, yards: 5 })), is = manChance(film, cfg)!;
+      expect(is.slot).toBe(slot);
+      expect(is.chance).toBeGreaterThan(0.2);
+      expect(is.chance).toBeLessThanOrEqual(M.maxChance);
+      for (const coverage of [...twoDeep, ...moreDeep]) {
+        let sent = 0;
+        for (let seed = 1; seed <= 300; seed++) {
+          const np = nextPlay(newGame(seed, base), base, null, null, [NEXT_AD.layer], false, { defense: { packageId: 'nickel', coverage, blitzers: 0 } });
+          expect(np.call!.coverage).toBe(coverage);
+          if (adMen(film, np.config, np.setup)) sent++;
+        }
+        const never = (slot === 'X' || slot === 'Z') && (moreDeep as readonly string[]).includes(coverage);
+        expect(Math.abs(sent / 300 - (never ? 0 : is.chance)), `${slot} ${coverage}`).toBeLessThan(never ? 1e-9 : 0.09);
+      }
     }
-    expect(sent / asked).toBeGreaterThan(want.chance - 0.08);
-    expect(sent / asked).toBeLessThan(want.chance + 0.08);
   });
 
   it('slides as far as the engine does', () => {
-    const np = nextPlay(newGame(9, base), base, { packageId: 'nickel', coverage: 'cover3', blitzers: 0 }, null, [NEXT_AD.layer]);
+    const np = nextPlay(newGame(9, base), base, null, null, [NEXT_AD.layer], false, { defense: { packageId: 'nickel', coverage: 'cover3', blitzers: 0 } });
     const read = adRead(seen(runs.game), np.setup, base, cfg.next.ad.learn);
     for (const side of [0, 0.1, 0.3, 0.5, 0.9, -0.4]) {
       const yds = adLayer({ ...read, side }, np.config, np.setup)?.defense?.shade?.yds ?? np.config.defense.shade.yds;
@@ -90,6 +100,17 @@ describe('the scout report on you', () => {
       expect(x.items.map((i) => i.habit.length > 0)).not.toContain(false);
       expect(x.notes).toEqual([SCOUT_WORDS.off]);
     }
+  });
+
+  it('a mixed game says they still lean, not that they do nothing', () => {
+    const kinds = ['run', 'short', 'run', 'medium', 'short', 'run', 'medium', 'run', 'deep', 'short'] as const;
+    const mixed: ScoutGame = { year: 1, week: 1, snaps: Array.from({ length: 30 }, (_, i) => ({ down: 1, distance: 10, seen: { band: 'long', kind: kinds[i % 10]!, concept: `play ${i % 10}`, side: 0, to: null, yards: 4 }, man: null, heldMs: null })) };
+    const film = seen(mixed), reads = mixed.snaps.map((s, i) => adRead(film.slice(0, i), s, base, cfg.next.ad.learn));
+    expect(Math.max(...reads.map((r) => r.keyBy))).toBeLessThan(AD_WORDS.from);
+    const swap = Math.round((100 * reads.reduce((a, r) => a + r.sure * cfg.next.ad.learn.maxSwap, 0)) / reads.length), call = scoutReport([mixed], cfg, true, names, ON)!.items[0]!;
+    expect(swap).toBeGreaterThan(0);
+    expect(call).toMatchObject({ id: 'call', acts: true, price: null });
+    expect(call.does).toContain(`still lean a little to whatever you’ve called most, and ${swap} times in 100`);
   });
 
   it('each game is read from nothing, and too few snaps say nothing', () => {
@@ -113,6 +134,7 @@ describe('the scout report on you', () => {
     expect(scoutedGames(g)).toEqual([]);
     expect(scoutedGames(f, ON)).toEqual([]);
     expect(scoutedGames(state({ [ON.key]: { v: 1, games: [{ rows: 3 }, null] } }), ON)).toEqual([]);
+    for (const rows of [[null], [[1, 2]], [Array(10).fill('x')]]) expect(scoutedGames(state({ [ON.key]: { v: 1, games: [{ year: 1, week: 1, names: [], rows }] } }), ON)).toEqual([]);
     expect(withScouted(f, { year: 1, week: 1, snaps: [] }, ON)).toBe(f);
   });
 });
