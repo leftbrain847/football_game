@@ -166,7 +166,7 @@ export interface Tape {
   defSits: Record<string, TapeLine>;
   /** Next-score samples by EP situation (`epKey`): `[snaps, points]`, what the league fits expected points on. */
   ep: EpModel;
-  /** With the league's Conditions on: every snap by the sky it was played under and what was called, `<sky>|run` or `<sky>|pass`. Nothing reads it yet but reports. */
+  /** With the league's Conditions on: every snap by the sky it was played under and what was called, `<sky>|run` or `<sky>|pass`. Kept for every season (`slimFilm`). */
   skies?: Record<string, TapeLine>;
   /**
    * The same samples by the game they are about (`epRulesKey`, ./adapt/ep_table.ts), written only with one
