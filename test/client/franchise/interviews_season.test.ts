@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { availablePlayers, draftOf, simRest, type FranchiseState } from '../../src/franchise';
-import { interview, interviewsNow, wasInterviewed } from '../../src/franchise/mind/interviews';
-import { draftRoomOf, type SeasonStop } from '../../src/league/myseason';
-import { gameCheckOf } from '../../src/league/store/rewind';
-import { worldOf } from '../../src/league/saved';
-import { characterIn } from '../../src/league/mind/know';
-import { draftRoomKeep } from '../../src/client/franchise/season';
-import { simSeasons } from '../../src/client/league/sim';
-import { mine, TINY } from './sim_fixtures';
+import { availablePlayers, draftOf, simRest, type FranchiseState } from '../../../src/franchise';
+import { interview, interviewsNow, wasInterviewed } from '../../../src/franchise/mind/interviews';
+import { draftRoomOf, type SeasonStop } from '../../../src/league/myseason';
+import { gameCheckOf } from '../../../src/league/store/rewind';
+import { worldOf } from '../../../src/league/saved';
+import { characterIn } from '../../../src/league/mind/know';
+import { draftRoomKeep } from '../../../src/client/franchise/season';
+import { simSeasons } from '../../../src/client/league/sim';
+import { mine, TINY } from '../sim_fixtures';
 
 async function leg(state: FranchiseState): Promise<FranchiseState> {
   let cur = state;
