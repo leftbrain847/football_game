@@ -91,4 +91,21 @@ describe('the quarter report on the screen', () => {
     expect(q1().theirs).toBe(2);
     expect(q1().they!.checked).toBe(1);
   });
+
+  it('a snap of yours you only watched until you took over tells nothing of the read before it', async () => {
+    await start({ clocked: true });
+    key('r'); key('1');
+    await wait(100);
+    await hike();
+    const before = q1();
+    expect(before.they!.read).toBe(1);
+    h().watch();
+    const live = () => h().stage().kind === 'live' && hooks.play().tick > 5;
+    for (let i = 0; i < 400 && !live(); i++) await wait(50);
+    expect(live()).toBe(true);
+    key('t');
+    for (let i = 0; i < 400 && q1().yours === before.yours; i++) await wait(100);
+    expect(q1().yours).toBe(before.yours + 1);
+    expect(q1().they!.read).toBe(1);
+  });
 });

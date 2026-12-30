@@ -26,5 +26,7 @@
   .qr-tip { font-size: 13px; line-height: 1.25; padding: 3px 8px; }
   /* Beside the title, so the rows have the card's height. */
   .qr-title { min-height: 44px; display: flex; align-items: center; justify-content: center; }
-  .qr-go { position: absolute; top: 8px; right: 14px; min-height: 44px; box-shadow: none; }
+  .game .qr-card .qr-go { position: absolute; top: 8px; right: 14px; min-height: 44px; box-shadow: none; }
+  /* The half's top play (presentation/quick_replay.css) takes the other side of the title. */
+  .game .qr-card > .top-play { right: auto; left: 14px; }
 }
