@@ -49,6 +49,8 @@
 .dc-slot.sel .dc-disc, .dc-slot:focus-visible .dc-disc { fill: var(--accent); stroke: #fff; stroke-width: 0.9; }
 .dc-slot.sel .dc-fit { fill: var(--accent-ink); }
 .dc-slot.tgt .dc-disc { stroke: #fff; stroke-width: 1.1; stroke-dasharray: 1 0.6; }
+.dc-group { margin: 6px 4px 2px; font-size: 12px; line-height: 1.35; color: var(--c-ink-2); }
+.dc-coachline { margin: 0 2px 8px; font-size: 12px; line-height: 1.4; color: var(--c-ink-2); }
 .dc-hint { margin: 4px 0 0; font-size: 12px; color: var(--muted); text-align: center; }
 .dc-list { padding: 8px; display: flex; flex-direction: column; }
 .dc .dc-issues { min-height: var(--tap); padding: 0 4px; font-size: 13px; color: var(--dc-up); }

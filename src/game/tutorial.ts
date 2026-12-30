@@ -270,7 +270,8 @@ export const DEFAULT_TUTORIAL: TutorialConfig = {
     skipDrill: 'Skip this drill',
     skipAll: 'Skip the tutorial',
     skipStay: 'Keep going',
-    play: 'Play',
+    // Where the button goes (src/client/tutorial.ts `onDone`).
+    play: 'Main menu',
     again: 'Again',
     learn: 'Learn to play',
     qbRun: 'That was a run — this drill is a throw',

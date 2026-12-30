@@ -65,6 +65,7 @@ import { openSummer, SUMMER_WORDS } from './summer';
 import { summerOf } from '../../league/summer';
 import { withChartInForce } from '../../league/store/charts';
 import { carryYear } from '../../league/store/rewind';
+import { nextInSeason } from '../../league/myseason';
 import { franchiseLook } from '../game/watch3d';
 
 const PHASE_WORDS: Record<string, string> = { preseason: 'Preseason', regular_season: 'Regular season', postseason: 'Postseason', offseason: 'Offseason', draft: 'Draft', free_agency: 'Free agency' };
@@ -393,7 +394,7 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
   /** The season as it stands: a year part played (stopped mid-season, or a file started after week N) says its week. */
   function seasonWords(): string {
     const cp = leagueOf(state) ? usableCheckpoint(state) : null;
-    return cp ? `${cp.year} season · week ${cp.week + 1} next` : `${state.clock.year} ${phaseWord(state.clock.phase)}`;
+    return cp ? `${cp.year} season · ${nextInSeason(cp.season)}` : `${state.clock.year} ${phaseWord(state.clock.phase)}`;
   }
 
   /** The team, lit in its own colours: logo, name, league and season, the unit ratings. */
