@@ -249,7 +249,7 @@ import { openingSpeed, saveSpeed, speedPanel } from '../game_speed';
 import { loadPace, pacePanel, savePace } from '../pace';
 import { controlsSidePanel, loadControlsSide, saveControlsSide } from '../controls_side';
 import { CONTROL_PLACES, loadLayouts, resetLayouts, saveLayout } from './control_places';
-import { DEFAULT_TAP_THROW, dotUnder, tapHold, tapRelease, tapThrowInput, type TapDot } from '../../game/tap_throw';
+import { DEFAULT_TAP_THROW, dotUnder, tapHold, tapRelease, tapsAway, tapThrowInput, type TapDot } from '../../game/tap_throw';
 import { blendShare, DEFAULT_INPUT_RESPONSE, responseNow, sameHold, tickEarly, viewBetween, type InputResponseConfig } from '../../game/input_response';
 import { groundAt } from './ground_at';
 import { FeelImpact } from './feel_impact';
@@ -5601,14 +5601,23 @@ export function runGame(
     if (aim) pending.push({ type: 'pumpFake', x: aim.x, y: aim.y });
   }
 
-  /** Tap to throw: a finger down at `at` throws as `style` (src/game/tap_throw.ts): to the leading dot under it, else to the spot. */
-  /** Whether it threw. */
+  /** Whether a spot on the screen is on a control or just off its edge: a tap there is a missed press, not a throw away. */
+  const byControl = (p: Vec) => {
+    const clear = Object.fromEntries(Object.entries(PL.radiusPx).map(([id, r]) => [id, r + TAP.away.clearPx])) as typeof PL.radiusPx;
+    return !!controlAt(p, placesNow(), { ...PL, radiusPx: clear });
+  };
+  /**
+   * Tap to throw: a finger down at `at` throws as `style` (src/game/tap_throw.ts): to the leading dot under it, else to
+   * the spot; a quick tap well behind him or past a sideline throws it away. Whether it threw.
+   */
   function tapThrow(at: Vec, style: ThrowStyle): boolean {
     const qb = qbOf();
     if (!qb || !canThrow()) return false;
     const { w, h } = viewport();
     const shown: TapDot[] = dots.curr.map((d) => ({ receiverId: d.receiverId, spot: d.at, at: field.screenAt(venue.camera, d.at, w, h) }));
-    const input = tapThrowInput(at, shown, fieldAt(at), qb.pos, style, TAP);
+    const ground = fieldAt(at);
+    const away = style === 'touch' && !byControl(at) && tapsAway(at, shown, ground, qb.pos, cfg().sport.field.widthYds, TAP);
+    const input: PlayerInput | null = away ? { type: 'throwAway' } : tapThrowInput(at, shown, ground, qb.pos, style, TAP);
     if (input) pending.push(input);
     return !!input;
   }

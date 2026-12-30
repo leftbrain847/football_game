@@ -13,6 +13,7 @@ import { DEFAULT_MOVE_CONTROLS, type MoveControlsConfig } from './moves';
 import { DEFAULT_PRESNAP_CAMERA } from './presnap_camera';
 import { DEFAULT_TWO_THUMBS, sideWords, type ControlsSide } from './two_thumbs';
 import { POCKET_HELP } from './pocket_stick';
+import { TAP_AWAY_HELP } from './tap_throw';
 import { DEFAULT_THROW_CONTROL, type ThrowControl } from './flick_throw';
 import { DEFAULT_PRESNAP } from './presnap';
 import { DEFAULT_PAUSE_MENU } from './pause_menu';
@@ -85,6 +86,7 @@ export function controlsHelp(mode: HelpMode, c: ControlsConfig = DEFAULT_CONTROL
             { action: 'Throw', how: 'Tap the field, or tap a receiver\'s glowing dot to throw to it; the ball goes where you tap' },
             { action: 'Bullet', how: 'Hold your finger down: it throws a bullet after a moment, without waiting for you to let go' },
             ...(pace.placement ? [PLACEMENT_HELP] : []),
+            TAP_AWAY_HELP,
             { action: 'Move', how: sideWords('Run stick (bottom left): moves the QB in the pocket; push past its rim and hold to tuck and run', pace.side) },
             { action: 'Turn the camera', how: sideWords('Swipe the see-through camera dial (over the d-pad) with your right thumb, before and after the snap; a tap on it goes through to the field', pace.side) },
             { action: 'Move the controls', how: 'Settings › Controls layout, or press and hold one before the snap' },
