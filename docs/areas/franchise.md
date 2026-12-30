@@ -8,6 +8,7 @@ Read this before working in this area; update it in every PR that changes the ar
 - `src/client/franchise/`
 - `src/client/depth/`
 
+- A prospect's story lines (`scouting/prospects.ts`) are read again years later by the league area's `storyOf`: a change to the draws or the words there changes men already in a league.
 - `rareBodyOf` (`outliers.ts`, 2026-12-30) names a man's rare body as he is today. No screen shows it yet.
 - The saves list says the week a part-played season is at (`SlotEntry.next`, written with each save; 2026-12-30): the file's own clock stays in preseason until the season is over.
 - Snaps at a new position: games you play credit them at once (`recordGame`); simmed ones at the year's end (`src/league/moved_snaps.ts`). Say progress with `learningLine`/`progressWords` (2026-12-30, [decision](../decisions/move_to_position.md)).
