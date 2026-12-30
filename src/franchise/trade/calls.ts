@@ -11,6 +11,7 @@ import type { TradeContext } from './context';
 import { evaluateTrade } from './evaluate';
 import { hashUnit } from './noise';
 import { offerFrom, type ShopOffer } from './shop';
+import { playerValueTo } from './value';
 
 export interface CallConfig {
   /** Chance that a team tries you in a given week. */
@@ -43,10 +44,10 @@ export function weekCall(ctx: TradeContext, me: TeamId, week: number, cfg: CallC
   const teams = state.league.teams.map((t) => t.id).filter((id) => id !== me).sort(by('trade-caller')).slice(0, cfg.teams);
   const men = state.rosters[me]!.active.filter((id) => !pinned.has(id)).sort(by('trade-call-man'));
   for (const them of teams) for (const id of men) {
-    const { offer } = offerFrom(ctx, me, them, [playerAsset(id)]);
     // They want him to play, not to fill a bench, and your own staff would take it.
-    if (!offer || offer.verdict.incoming[0]?.valuation.kind !== 'player' || offer.verdict.incoming[0].valuation.role !== 'starter') continue;
-    if (evaluateTrade(ctx, { teamId: me, otherTeamId: them, gives: [playerAsset(id)], gets: offer.gives }).accept) return { key, playerId: id, offer };
+    if (playerValueTo(ctx, them, id).role !== 'starter') continue;
+    const { offer } = offerFrom(ctx, me, them, [playerAsset(id)]);
+    if (offer && evaluateTrade(ctx, { teamId: me, otherTeamId: them, gives: [playerAsset(id)], gets: offer.gives }).accept) return { key, playerId: id, offer };
   }
   return null;
 }
