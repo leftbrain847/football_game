@@ -75,8 +75,8 @@ describe('rare bodies in a draft class', () => {
     const w = newWorld(f), cfg = { ...SMALL, freaks: ON };
     expect(configOfSnapshot(snapshotOf(w, cfg)).freaks).toEqual(ON);
     expect(configOfSnapshot(snapshotOf(w, SMALL)).freaks).toEqual(ON);
+    expect(configOfSnapshot(snapshotOf(w, { ...SMALL, freaks: OFF })).freaks).toEqual(OFF);
     // One that says nothing was taken before the switch-on: off.
-    expect('freaks' in snapshotOf(w, { ...SMALL, freaks: OFF }).config).toBe(true);
     const { freaks: _f, ...config } = snapshotOf(w, SMALL).config;
     expect(configOfSnapshot({ ...snapshotOf(w, SMALL), config }).freaks).toEqual(OFF);
   });

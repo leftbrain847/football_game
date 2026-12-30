@@ -20,4 +20,4 @@ From the hidden parts list (`docs/hidden_parts.json`, `freaks`): "Give every dra
 
 The second kind are men nobody rolled for who fit one of the five anyway; the league's own classes seldom bring one. The league's average overall is the same either way (70.7 and 70.8 at the end).
 
-**Pins it moves when switched on** (checked by turning the default on): the two-season fingerprint `long` and the adaptive stepper pairs. `plays`, `inputs`, `games` and the standard stepper results stand. Off, every pin stands.
+**Pin it moved:** the two-season fingerprint `long`. `plays`, `inputs`, `games` and every stepper game stand (the stepper's practice league plays its one summer with this stated off, as it does the other offseason switches). With only this default off the pin before returns.
