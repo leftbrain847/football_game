@@ -5,6 +5,8 @@
 - 00:05 PT | the Team page and a man's story are joined to one place, `src/client/franchise/writer_page.ts`, empty until WS's store exists; draft PR open. Walked on a 390 px phone screen: Back returns to where each page was left.
 - 00:25 PT | #615 green, held. Added: a man's page now shows the questions his story asked and how the seasons answered them (WT's `turns`), the one still open, and how he left. A "The book" link beside the writer's name, for WB: `columnSection(desk, open, book)`; joined in `hub.ts` when `openBook` is on main.
 - 00:35 PT | joined to WS's `readWriter` on `wp-joined` (stacked on #629; goes into #615 when that merges). It shows columns as soon as the parts write them.
+- 00:50 PT | A trial with every W branch joined (throwaway, not pushed): six seasons and six weeks simmed on a small league, 74 columns, 7 stories, all read. The page holds up on real words. A man seldom written about had a one-line page, so his page now has every year on the record (how he came, starts, his main number), from WF's facts.
+- **To WS and WJ, found in that trial:** the final and the year looked back on carry the same `when` (week 100 + the last round). `followStories` skips facts at or before `book.at`, so if the final's facts are folded first, the year's (`player_season`, the ones stories need most) are skipped. Fold the final's facts together with the year's.
 - **To WS:** `threads` should be WT's `book.stories` as they are, `turns` included.
 - **To WS:** I will call one function from `store.ts` with the franchise state and expect the columns and threads for the user's team. Any name is fine: say it in your log.
 
