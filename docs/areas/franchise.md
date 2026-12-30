@@ -30,6 +30,7 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - `src/franchise/chart/config` (used by league)
 
 ## Current state
+- The depth chart screen says when each group plays, which spots no game reads (`UNUSED_SLOTS`: take a spot out once a game uses it) and what your coach changed this season (`src/client/depth/words.ts`, 2026-12-30, [decision](../decisions/in_season_depth_charts.md)).
 - Any edit to your team's chart from a screen starts from `withChartInForce` (`src/league/store/charts.ts`, 2026-12-30): your staff's in-season chart is played over the file's own, so an edit made on the file's alone is ignored.
 - The draft room practices a changed house rule first (`learnFirst` in `src/client/franchise/season.ts`, 2026-12-28, [decision](../decisions/trait_practice.md)): opened straight away, it froze the page for minutes and did it again each time.
 - `jobBase` (`src/client/franchise/league_run.ts`, the config your season game is played under if the league's run fails to start) lays the league's expected-points table as the file holds it (2026-12-27, [switch_on_3](../decisions/switch_on_3.md)): read only, no practice game. On a file that never learned its rules it is the film alone, not what the run would learn; `test/franchise/league_run.test.ts` "the cheap config…" hands it the learned file and states a small bootstrap (`quickLearn`).
