@@ -78,7 +78,9 @@ export function packFacts(p: PackedFacts, facts: readonly Fact[]): PackedFacts {
     let at = ids.get(key);
     if (at === undefined) {
       if (shape.some((x) => x.includes(' '))) throw new Error(`fact ${f.id}: a kind or a key has a space in it`);
-      at = shapes.push(key) - 1; ids.set(key, at); }
+      at = shapes.push(key) - 1;
+      ids.set(key, at);
+    }
     const usual = stem(f.team, f.when, f.kind, first);
     // An id that isn't built the usual way is kept whole, behind a mark no usual one starts with.
     const rest = f.id.startsWith(`${usual}.`) ? f.id.slice(usual.length + 1) : '#';
