@@ -12,6 +12,8 @@ import { learnPool, learnRulesOnce, learnWords, withLearned } from './learn';
 export const LEARN_UI = { toastMs: 60000 };
 
 let learning = false;
+/** A game you started is learning its rules right now. */
+export const learningNow = (): boolean => learning;
 
 export interface LearnHost {
   /** The file as it is now. */
@@ -31,12 +33,14 @@ export function learnFirst(host: LearnHost, then: () => void, cfg: LeagueSimConf
   if (!learning && !rulesToLearn(from, cfg)) return false;
   if (learning) { toast('Still getting the league ready: one moment.'); return true; }
   learning = true;
+  let told = false;
   void (async () => {
     try {
-      const learned = await learnRulesOnce(from, cfg, (l) => toast(learnWords(l), 'plain', LEARN_UI.toastMs), host.busy, pool);
+      const learned = await learnRulesOnce(from, cfg, (l) => { told = true; toast(learnWords(l), 'plain', LEARN_UI.toastMs); }, host.busy, pool);
       if (host.busy()) return;
       if (learned !== from) await host.save(withLearned(host.state(), learned));
-      toast('League ready.');
+      // Learned already while you looked around (`learnAhead`): nothing was said, so nothing is over.
+      if (told) toast('League ready.');
       learning = false;
       then();
     } catch (e) {

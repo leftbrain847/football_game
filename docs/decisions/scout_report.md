@@ -1,6 +1,6 @@
 # They're studying you: the staff report
 
-- **Lane SC, 2026-12-30.** J liked the idea on 2026-12-29 and has not locked it: "I like 3,4,5 and 1 but don't want them locked yet". So it is built off (`DEFAULT_SCOUT_CONFIG.enabled`, `src/game/scout_report.ts`) and nothing shows until he says so. The page is held for his look.
+- **Lane SC, 2026-12-30.** J liked the idea on 2026-12-29 and has not locked it: "I like 3,4,5 and 1 but don't want them locked yet". So it is built off (`DEFAULT_SCOUT_CONFIG.enabled`, `src/game/scout_report.ts`) and nothing shows until he says so. J, 2026-12-30, on the review page with this one on it: "I'm ready to approve ALL your changes and PRs with these updates". Taken as: the page may merge, still off; switching it on waits for his word.
 - **What it is.** Before a season game: your habits, counted from the snaps you played in your last three season games (calls by down, what you call, who you throw to, which side, how long you hold the ball), and beside each only what their defense does about it.
 
 ## What their defense really does about you (read from the code)
