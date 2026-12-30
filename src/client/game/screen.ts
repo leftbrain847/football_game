@@ -824,7 +824,7 @@ export function runGame(
       help: '? Controls', soundOn: '♪ Sound on', soundOff: '♪ Sound off', settings: '⚙ Settings', leave: '‹ Leave game',
     },
     title: 'Paused', resume: 'Resume', tabs: { plays: 'Play-by-play', box: 'Box score', depth: 'Depth chart' } as Record<PauseTab, string>,
-    note: 'Newest first. Watch ▸ plays a snap again: the latest from the frames drawn on screen, older ones from the game\'s play log, the same snap bit for bit. Kicks are in words only.',
+    note: 'Newest first. Watch ▸ plays a snap again: the same snap, exactly as it was played. Kicks are in words only.',
     none: 'No play-by-play here: lessons and play reps keep no play log.', empty: 'No snaps yet.',
     watch: 'Watch ▸', save: 'Save to reel', exact: 'as drawn', fromLog: 'from log', opening: 'Opening…', failed: 'The replay couldn\'t open',
     noBox: 'No box score: this game has no rosters.', noDepth: 'No depth charts: this game has no rosters.',
@@ -2719,7 +2719,10 @@ export function runGame(
         const sides = thumbSides(landscape(), controlsSide);
         const W = tut.config.thumbs;
         hud.showThumbs({ title: W.title, line: thumbsLine(sides, W), more: sideWords(W.more, controlsSide), go: W.go }, twoThumbsSvg(sides, W), () => snapNow());
-      } else if (l && lessonWaitsForHike(l, throwControl)) {
+        // The card snaps the play, so nothing behind it says HIKE.
+        hint('');
+      } else if (l && (lessonWaitsForHike(l, throwControl) || (l.thumbs && missed && touchFirst))) {
+        // The run again after a miss waits too: it used to snap itself over and over, thumbs down or not.
         // With the flick, a throwing lesson waits for HIKE (the real snap): the lesson teaches it.
         lessonPresnap();
       } else snapNow();
@@ -4010,7 +4013,7 @@ export function runGame(
     enter(stage);
   }
 
-  /** The tutorial's end card: Play (on to a game) or Again (the lessons from the top). */
+  /** The tutorial's end card: on to the main menu, or Again (the lessons from the top). */
   function showReady(): void {
     if (!tut) return;
     const W = tut.config.words;

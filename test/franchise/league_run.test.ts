@@ -19,7 +19,7 @@ import { isRefused, LeagueGame } from '../../src/game/league_game';
 import type { FranchiseState } from '../../src/franchise';
 import { adaptedWorld, TINY } from '../league/stepper_fixtures';
 import { CLOCK_PRESETS } from '../../src/league/clock_presets';
-import { quickLearn } from '../league/quick_learn';
+import { QUICK_PRACTICE, quickLearn } from '../league/quick_learn';
 import type { LeagueSimConfig } from '../../src/league/config';
 
 /** Run a lined-up snap as the screen's frame loop does (the call at tick 0, then one engine step per tick with `script`). */
@@ -49,6 +49,11 @@ const startJobBases = (st: FranchiseState, cfg: LeagueSimConfig): ((j: GameJob) 
  */
 const QUICK = quickLearn(TINY);
 /**
+ * The season under test with a short practice of its house rule. The full one took over half the setup and found nothing
+ * in this league (2026-12-29), as the short one does (the fixture checks it): the season and every game are the same.
+ */
+const SHORT_PRACTICE: LeagueSimConfig = { ...TINY, traits: { ...TINY.traits, ...QUICK_PRACTICE } };
+/**
  * The file as the screen has it when it opens a game: its rules learned and kept (`learnFirst`,
  * src/client/league/learn_first.ts). `jobBase` reads the league's table from the file and plays no practice game.
  */
@@ -59,7 +64,9 @@ const noLog = (r: GameResult): GameResult => { const { log: _log, ...rest } = r;
 /** An adaptive league with house rules, one season in, a week into its next season and saved there (as the sim leaves a file). */
 function weekIn(): { state: FranchiseState; year: YearJob } {
   // Its teams' practice of the house rules is done and kept in the file, as the app does before a season's first game.
-  const w = adaptedWorld(), state0 = learned(franchiseOf(w, w.franchise.league.teams[0]!.id), TINY);
+  const w = adaptedWorld(), state0 = learned(franchiseOf(w, w.franchise.league.teams[0]!.id), SHORT_PRACTICE);
+  const { year, by, whole } = leagueFor(state0).traits!;
+  expect({ year, by, whole }).toEqual({ year: w.franchise.clock.year, by: {}, whole: {} });
   let j = startYear(yearWorld(state0), TINY);
   while (j.season.week < 1) j = stepYear(j);
   const cp = pauseCheckpoint(j, checkOf(yearWorld(state0)))!;
@@ -137,12 +144,13 @@ describe('franchise games on the league stepper', () => {
     const clock = RULEBOOK.find((r) => r.id === 'clock')!;
     expect(exhibitionRun(state, me, them, 7, TINY).view().base.clock.quarterSeconds).toBe(seasonContext(state, TINY)!.game.engine.clock?.quarterSeconds ?? 300);
     const l = leagueFor(state);
+    // A new clock's expected points are learned from practice games first; how many has no say in the clock (`QUICK`).
     const short = withLeague(state, { ...l, rules: withRule(l.rules, clock, 'q7.5') });
-    expect(exhibitionRun(short, me, them, 7, TINY).view().base.clock.quarterSeconds).toBe(450);
+    expect(exhibitionRun(short, me, them, 7, QUICK).view().base.clock.quarterSeconds).toBe(450);
     // A rule change is a new world: the sim plays the year again from its start (no checkpoint to resume).
     // The job is the first of the schedule's first week; `seasonRun` below is what starts the year.
     const fresh = withCheckpoint(short, null), f = yearWorld(fresh).franchise, job = weekJobs(f, newSeason(f, TINY))[0]!;
-    expect(seasonRun(fresh, job, TINY).view().base.clock.quarterSeconds).toBe(450);
+    expect(seasonRun(fresh, job, QUICK).view().base.clock.quarterSeconds).toBe(450);
     expect(jobBase(short, job, TINY).clock.quarterSeconds).toBe(450);
   });
 
