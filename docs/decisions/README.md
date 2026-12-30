@@ -93,6 +93,7 @@ One file per topic. Read the file for the area you're changing before you change
 - [League insight](league_insight.md): the League section opens on Story.
 - [Design system and shell](design_system_and_shell.md): see `docs/design-system.md`.
 - [Contracts and the cap](contracts_and_the_cap.md): `src/franchise/contracts/` (pure;
+- [He has a say when his deal ends](he_has_a_say.md): each man weighs his years here, winning, his job, money; asks less, more, or leaves; the same for every team; built off (`LeagueSimConfig.stay`).
 - [Transactions and weekly depth](transactions_and_weekly_depth.md): `src/league/transactions.ts` (pure).
 - [NFL Data](nfl_data.md): J's NFL Data app (leftbrain847/nfl_roster_grader's `src/package`) runs in the game on the league's own record only.
 - [Sandbox](sandbox.md): `src/league/sandbox/` (pure) and `src/client/sandbox/` (`mountSandbox(root, ctx)` / `openSandbox`;
