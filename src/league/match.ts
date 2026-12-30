@@ -472,6 +472,8 @@ export interface SnapOverride {
   timeout?: boolean;
   /** On its ball, before this snap: the hurry-up (`hurrySnapSeconds`) in place of the tempo rule. `false` (the rule) and the defense's are ignored. */
   hurry?: boolean;
+  /** On its ball, before this snap: the slow snap (`slowSnapSeconds`), as after a person's kneel. A `hurry` wins over it. */
+  slow?: true;
   /**
    * The team's staff runs this step, not a person (a drive watched or simmed from its seat on the game screen): its
    * offense gets what every AI offense gets (the end of a half, ./adapt/late.ts, and the check at the line,
@@ -480,6 +482,9 @@ export interface SnapOverride {
    */
   staff?: true;
 }
+
+/** The slow snap's play clock: the AI tempo's slow end (`clock.ai.milkSeconds`), never more than is on the play clock. */
+export const slowSnapSeconds = (clock: GameClock, cfg: ResolvedConfig): number => Math.max(0, Math.min(cfg.clock.ai.milkSeconds, clock.playClock - 1));
 
 /** The hurry-up's play clock: the AI tempo's fast end (`clock.ai.hurrySeconds`), never more than is on the play clock. */
 export const hurrySnapSeconds = (clock: GameClock, cfg: ResolvedConfig): number => Math.max(0, Math.min(cfg.clock.ai.hurrySeconds, clock.playClock - 1));
@@ -1000,6 +1005,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
     if (ov.layers?.some((l) => !sameJson(l, JSON.parse(JSON.stringify(l)) as unknown))) throw new Error('layers: not plain JSON (a value the play log could not replay)');
     if (ov.timeout !== undefined && typeof ov.timeout !== 'boolean') throw new Error(`timeout: ${String(ov.timeout)}`);
     if (ov.hurry !== undefined && typeof ov.hurry !== 'boolean') throw new Error(`hurry: ${String(ov.hurry)}`);
+    if (ov.slow !== undefined && ov.slow !== true) throw new Error(`slow: ${String(ov.slow)}`);
     if (ov.staff !== undefined && ov.staff !== true) throw new Error(`staff: ${String(ov.staff)}`);
     checkInputs(ov.inputs, ov.play, 'inputs');
     checkInputs(ov.tryInputs, ov.tryPlay, 'tryInputs');
@@ -1113,7 +1119,9 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
     // The hurry-up is the offense's, and only `true` changes anything (`false` is the tempo rule).
     const hurry = !!ov && ov.team === off0 && ov.hurry === true;
     if (hurry) used.push('hurry');
-    const gap = beforeSnap(series, c, hurry ? hurrySnapSeconds(c, cfg) : lateGap && !punting ? lateSnapSeconds(series, c, mode0, inSecondHalf(c), cfg) : aiSnapSeconds(series, c, cfg), cfg);
+    const slow = !!ov && ov.team === off0 && ov.slow === true && !hurry;
+    if (slow) used.push('slow');
+    const gap = beforeSnap(series, c, hurry ? hurrySnapSeconds(c, cfg) : slow ? slowSnapSeconds(c, cfg) : lateGap && !punting ? lateSnapSeconds(series, c, mode0, inSecondHalf(c), cfg) : aiSnapSeconds(series, c, cfg), cfg);
     const head = { n: n1, s, gap, timeouts, used };
     if (gap.clock.phase === 'final') return { ...head, kind: 'over' as const };
     const sr = gap.series, ck = gap.clock;

@@ -126,11 +126,12 @@ export function lateSnapSeconds(series: Readonly<SeriesState>, clock: Readonly<G
  * How many kneels from this snap end the half (the game, in the second), or null if they can't before the downs run out,
  * would back up into the end zone, or a stop leaves time. Played out on the engine's own clock against the worst the
  * defense can do: at every stop it may call a timeout it has or keep it (kept past a two-minute warning, one is worth more).
+ * `waitSeconds`: what the offense lets run off between them (absent: a computer team's own tempo).
  */
-export function kneelsToEnd(series: Readonly<SeriesState>, clock: Readonly<GameClock>, cfg: ResolvedConfig): number | null {
+export function kneelsToEnd(series: Readonly<SeriesState>, clock: Readonly<GameClock>, cfg: ResolvedConfig, waitSeconds?: number): number | null {
   const half = Math.ceil(cfg.clock.quarters / 2), over = (c: GameClock): boolean => c.phase === 'final' || (clock.quarter <= half && c.quarter > half) || (clock.quarter <= cfg.clock.quarters && c.quarter > cfg.clock.quarters);
   const back = cfg.clockPlays.depthYds, offense = series.drive.offense, defense = offense === 0 ? 1 : 0, downs = cfg.sport.series.downsPerSeries;
-  const wait = clock.quarter > half ? cfg.clock.ai.milkSeconds : cfg.clock.ai.normalSeconds;
+  const wait = waitSeconds ?? (clock.quarter > half ? cfg.clock.ai.milkSeconds : cfg.clock.ai.normalSeconds);
   const from = (s: SeriesState, c0: GameClock, n: number): number | null => {
     const d = s.drive, last = d.down >= downs;
     if (d.yardsToGoal + back >= cfg.sport.field.lengthYds) return null;

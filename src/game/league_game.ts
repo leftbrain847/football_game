@@ -234,7 +234,7 @@ export class TakenInputs {
 export class LeagueGame {
   private records: PlayRecord[] = [];
   /** Your clock in this gap: a timeout pressed, the hurry-up asked for. Spent by the next step. */
-  private gap: { timeout?: boolean; hurry?: boolean } = {};
+  private gap: { timeout?: boolean; hurry?: boolean; /** After your kneel: the clock runs (no timeout of your coach's, the slow snap). */ slow?: true } = {};
   /** Your hurry-up: on until you turn it off or the clock stops (as the screen's own loop keeps it). */
   private hurryOn = false;
   /** Rows you called from the picker: their picker id (your staff runs `base.<id>` for an engine play). */
@@ -355,7 +355,7 @@ export class LeagueGame {
   private clockOv(yours: boolean): SnapOverride {
     const v = this.view();
     const hurry = (this.gap.hurry || (this.hurryOn && v.clock.running)) && v.series.drive.offense === this.seat;
-    return { team: this.seat, ...(yours ? {} : { staff: true as const }), ...(this.gap.timeout ? { timeout: true } : {}), ...(hurry ? { hurry: true } : {}) };
+    return { team: this.seat, ...(yours ? {} : { staff: true as const }), ...(this.gap.timeout !== undefined ? { timeout: this.gap.timeout } : {}), ...(hurry ? { hurry: true } : this.gap.slow && v.series.drive.offense === this.seat ? { slow: true as const } : {}) };
   }
 
   /**
@@ -497,6 +497,11 @@ export class LeagueGame {
     const row = r.value.rows.find((i) => PLAY_KINDS[wh.plays[i]![COL.kind]!] === 'scrimmage') ?? null;
     if (picked !== undefined && row !== null && l.snap.offense === 0) this.yourIds.set(row, picked);
     const t = this.took(r.value, before);
+    // You knelt to run the clock: it runs until your next snap, unless you press a timeout or the hurry-up.
+    if (l.ov.clockPlay === 'kneel' && this.view().series.drive.offense === before) {
+      this.hurryOn = false;
+      this.gap = { timeout: false, slow: true };
+    }
     const matched = same && row !== null && wh.plays[row]![COL.check] === stateCheck(local) && wh.plays[row]![COL.ticks] === local.tick;
     return { step: t.step, records: t.records, row, matched, pat: this.kickOf(t, true) };
   }

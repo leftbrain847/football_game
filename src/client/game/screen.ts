@@ -2175,7 +2175,7 @@ export function runGame(
     }),
   });
   /** Whether the d-pad calls plays now: your line, a game with a picker (not a lesson's or a rep's set play). */
-  const padCalls = (): boolean => canFlip() && !drillRun && !!padOffer && stage.kind === 'presnap' && curr.phase === 'presnap' && !pending.some((i) => i.type === 'snap');
+  const padCalls = (): boolean => canFlip() && !cfg().clockPlays.call && !drillRun && !!padOffer && stage.kind === 'presnap' && curr.phase === 'presnap' && !pending.some((i) => i.type === 'snap');
   /** The call a d-pad way asks for, lined up as an audible is (nothing has moved): the same path as the picker's. */
   function padCall(way: PadDirection): void {
     if (!padCalls()) return;
@@ -2238,7 +2238,7 @@ export function runGame(
   }
   /** The audibles (src/game/presnap.ts): with your play lined up, the plays a digit switches to without leaving the line. */
   function audibleList(): string[] {
-    if (stage.kind !== 'presnap' || watching || tut || repRun) return [];
+    if (stage.kind !== 'presnap' || watching || tut || repRun || cfg().clockPlays.call) return [];
     const engineIds = new Set(cfg0Of().plays.entries.map((p) => p.id)), designIds = new Set(designs.map((d) => d.program.id));
     const inPicker = new Set(pickerPlays().map((p) => p.id)), callable = (id: string): boolean => inPicker.has(id);
     const suggested = opts.coach && suggestOn && !game.try ? coachSuggestions(opts.coach, game.series.drive, base, (pid) => { const id = pickerIdOf(pid, engineIds, designIds); return id && callable(id) ? id : null; }).map((x) => x.playId) : [];
@@ -3171,7 +3171,7 @@ export function runGame(
   }
 
   /** Calls at the line are on for this snap (`next.ps`, logged with it): not in a drill, while watching, or in a lesson (but one that teaches the hot route). */
-  const lineCallsOn = (): boolean => cfg().next.ps.enabled && (!tut || !!lesson()?.hotRoute) && !drillRun && !watching && !placing && curr.phase === 'presnap' && !pending.some((i) => i.type === 'snap');
+  const lineCallsOn = (): boolean => cfg().next.ps.enabled && !cfg().clockPlays.call && (!tut || !!lesson()?.hotRoute) && !drillRun && !watching && !placing && curr.phase === 'presnap' && !pending.some((i) => i.type === 'snap');
   /** Make a call at the line and say it; on their ball the snap waits for you to see it. */
   function lineMove(m: LineMove | null): void {
     if (!m || !lineCallsOn()) return;
@@ -3261,7 +3261,7 @@ export function runGame(
       watchControls();
     } else if (yours()) {
       hud.controls();
-      hint(drillRun ? '' : pbHint(curr, cfg(), pbGuide()) ?? (curr.call.type === 'run' ? 'Dial steers · tap to pitch it' : placementOn() ? PLACEMENT_HINT : 'Throw when a dot lights up'));
+      hint(drillRun || cfg().clockPlays.call ? '' : pbHint(curr, cfg(), pbGuide()) ?? (curr.call.type === 'run' ? 'Dial steers · tap to pitch it' : placementOn() ? PLACEMENT_HINT : 'Throw when a dot lights up'));
     } else {
       defenseLiveControls();
       hint('Dial steers · tap the field to switch');
