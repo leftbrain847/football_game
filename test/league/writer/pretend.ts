@@ -100,7 +100,7 @@ export function pretend(seed: number, years: number): { weeks: Week[]; facts: Ma
         else if (r < 0.75 && m.pos === 'QB') add('poor_game', m, { ...o, st: 'pi', n: int(3, 5) });
         else if (r < 0.8) { if (!tie) add('old_team', m, { ...o, ...s }); }
         else if (r < 0.86) add('stand_in', m, { slot: pick(SLOTS[m.pos]!), for: `${pick(FIRST)} Hargrove`, ...o });
-        else if (r < 0.88 && (m.pos === 'RB' || m.pos === 'WR')) { const more = rnd() < 0.5, a = int(4, 12), b = int(24, 40); add('usage', m, { st: m.pos === 'RB' ? 'ra' : 'rc', more, n: more ? b : a, games: 4, nBefore: more ? a : b, before: 3, yst: m.pos === 'RB' ? 'ry' : 'cy', yards: int(20, 300), yardsBefore: int(20, 300) }); }
+        else if (r < 0.88 && (m.pos === 'RB' || m.pos === 'WR')) { const more = rnd() < 0.5, a = rnd() < 0.3 && !more ? 0 : int(4, 12), b = int(24, 40); add('usage', m, { st: m.pos === 'RB' ? 'ra' : 'rc', more, n: more ? b : a, games: 4, nBefore: more ? a : b, before: 3, yst: m.pos === 'RB' ? 'ry' : 'cy', yards: int(20, 300), yardsBefore: int(20, 300) }); }
         else if (r < 0.9 && st) { const past = int(...YEAR[st]!); add('passed_last', m, { st, n: past + int(1, 60), last: past, games: int(3, 14), lastGames: 17 }); }
         else if (r < 0.905) add('moved', m, { slot: 'FS', from: m.pos, trial: true, started: true });
         else if (r < 0.92) add(rnd() < 0.5 ? 'won_job' : 'lost_job', m, { slot: pick(SLOTS[m.pos]!) });
@@ -154,14 +154,14 @@ export function storyWeeks(p: ReturnType<typeof pretend>): { on: string; week: W
     ...([['can_he_keep_it', 'kept_it'], ['can_he_keep_it', 'lost_it'], ['will_it_ever_come', 'it_came'], ['was_it_right', 'right'], ['was_it_right', 'wrong'], ['will_he_be_back', 'came_back'], ['is_he_the_same', 'same'], ['is_he_the_same', 'not_quite'], ['is_he_the_same', 'lost_it']] as const)
       .map(([asks, how]): Shape => [`story.answered.${asks}.${how}`, 'answered', asks === 'will_it_ever_come' ? 'high_pick' : 'comeback', asks, how, (f) => f.kind === 'player_season' && since(f) >= 1 && (how !== 'it_came' || (started(f) && num(f, 'round') <= 2))]),
     ...['will_he_be_back', 'will_it_ever_come', 'can_he_keep_it'].map((asks): Shape => [`story.never.${asks}`, 'closed', asks === 'will_it_ever_come' ? 'high_pick' : 'comeback', asks, 'never', (f, his) => (f.kind === 'left' || f.kind === 'retired') && (asks !== 'will_it_ever_come' || !Number.isNaN(num(f, 'pick'))) && his.filter((x) => started(x) && x.data['st'] !== undefined).length >= 2]),
-    ...['will_he_be_back', 'will_it_ever_come', 'can_he_keep_it', 'was_it_right', 'is_he_the_same'].map((asks): Shape => [`story.back.${asks}`, 'back', asks === 'will_it_ever_come' ? 'high_pick' : 'comeback', asks, null, (f) => f.kind === 'player_season' && (asks !== 'will_it_ever_come' || !Number.isNaN(num(f, 'pick')))]),
+    ...['will_he_be_back', 'will_it_ever_come', 'can_he_keep_it', 'was_it_right', 'is_he_the_same'].map((asks): Shape => [`story.back.${asks}`, 'back', asks === 'will_it_ever_come' ? 'high_pick' : 'comeback', asks, null, (f, his) => f.kind === 'player_season' && (asks !== 'was_it_right' || his.some((x) => (x.kind === 'signed' || x.kind === 'kept') && x.when.year === f.when.year)) && (asks !== 'will_it_ever_come' || !Number.isNaN(num(f, 'pick')))]),
     ['story.faded', 'closed', 'late_pick', 'what_next', null, (f) => started(f)],
   ];
   const all = [...p.facts.values()];
   for (const [on, why, kind, asks, how, lead] of shapes) {
     let n = 0;
     for (const f of all) {
-      if (!f.data['name'] || n >= 6) continue;
+      if (!f.data['name'] || n >= 12) continue;
       const his = all.filter((x) => x.players[0] === f.players[0] && before(x.when, f.when));
       if (!lead(f, his)) continue;
       const later = why === 'back' || on === 'story.faded', when = later ? { year: f.when.year + 1, week: 6 } : f.when, week = p.weeks.find((w) => w.when.year === when.year && w.when.week === when.week);

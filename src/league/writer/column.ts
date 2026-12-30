@@ -185,14 +185,22 @@ export function writeColumn(w: Week, press: Press, cfg: ColumnConfig = DEFAULT_C
     const his = all.filter((f) => f.kind === 'player_season' && f.players[0] === s.player).sort((a, b) => b.when.year - a.when.year);
     let rows = 0;
     for (const f of his) { if (Number(f.data['starts']) * 2 < Number(f.data['of']) || (rows && f.when.year !== his[rows - 1]!.when.year - 1)) break; rows++; }
-    return { asked: turn?.when.year, nowYear: w.when.year, rows, lineSince: s.opened.year - 2 };
+    // The deal the question hangs on, and the days since that speak to it: counted only when no season since is missing.
+    const asked = turn?.when.year ?? w.when.year, deal = all.filter((f) => (f.kind === 'kept' || f.kind === 'signed') && f.players[0] === s.player && f.when.year === asked)[0];
+    const st = MAIN[String(his[0]?.data['pos'] ?? deal?.data['pos'])], mark = st && DEFAULT_PAIR_CONFIG.marks[st];
+    const seen = Array.from({ length: w.when.year - asked }, (_, i) => asked + i).every((y) => all.some((f) => f.kind === 'season' && f.when.year === y));
+    const days = all.filter((f) => f.kind === 'big_game' && f.players[0] === s.player && f.data['st'] === st && f.when.year >= asked && Number(f.data['n']) >= (mark ?? Infinity));
+    const terms = deal && { askYear: asked + Math.min(2, Number(deal.data['years'])) - 1, askedApy: Number(deal.data['apy']), ...(mark && seen ? { mark, markSt: st, days: days.length } : {}) };
+    const lost = all.some((f) => f.kind === 'lost_job' && f.players[0] === s.player && f.when.year >= asked);
+    return { ...terms, ...(lost && s.asks === 'can_he_keep_it' && m.why === 'back' ? {} : { asked: turn?.when.year }), nowYear: w.when.year, rows, lineSince: s.opened.year - 2 };
   };
+  const dealsOf = (s: Story, year: number): string[] => all.filter((f) => (f.kind === 'kept' || f.kind === 'signed') && f.players[0] === s.player && f.when.year === year).map((f) => f.id);
   const storyLine = (s: Story, m: Mention, lead: Fact): Said | null => {
     const turn = m.why === 'answered' ? [...s.turns].reverse().find((t) => t.answer && same(t.answer.when, m.since)) : s.turns[s.turns.length - 1];
     const on = m.why === 'answered' && turn?.answer ? `story.answered.${turn.asks}.${turn.answer.how}` : m.why === 'closed' ? (s.player ? `story.never.${turn?.asks}` : 'story.closed.the_line') : `story.${m.why}.${s.kind}`;
     if (m.why === 'closed' && s.player && turn?.answer?.how !== 'never') return null;
     const seasons = lead.data['seasons'], text = say(lead, on, 'also', false, { ...storyRaw(s, m), ...(typeof seasons === 'number' ? { seasonNth: ordinalWords(seasons + 1) } : {}) });
-    return text && { ...text, facts: [...text.facts, ...m.facts.filter((id) => byId.has(id)), ...(byId.has(s.beats[0] ?? '') ? [s.beats[0]!] : [])] };
+    return text && { ...text, facts: [...text.facts, ...m.facts.filter((id) => byId.has(id)), ...(byId.has(s.beats[0] ?? '') ? [s.beats[0]!] : []), ...(turn && !turn.answer && s.asks === 'was_it_right' ? dealsOf(s, turn.when.year) : [])] };
   };
   /** What a man did here, when his story ends: his seasons added up, and his best day. */
   const summing = (id: PlayerId, lead: Fact): Said[] => {
@@ -211,7 +219,7 @@ export function writeColumn(w: Week, press: Press, cfg: ColumnConfig = DEFAULT_C
     if (!lead || (!s.player && names.length !== s.men.length)) return null;
     const last = all.filter((f) => f.kind === 'player_season' && f.players[0] === s.player && Number(f.data['starts']) > 0).sort((a, b) => b.when.year - a.when.year)[0];
     const text = say(lead, m.why === 'closed' ? 'story.faded' : m.why === 'back' ? `story.back.${s.asks}` : `story.opened.${s.kind}`, 'item', true, { ...storyRaw(s, m), lastStart: last?.when.year, together: 3, men: `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` });
-    return text && { text: text.text, facts: [...new Set([...text.facts, ...m.facts, ...s.beats.slice(0, 1), ...(m.why === 'closed' && last ? [last.id] : [])])], thread: s.id, players: [...s.men] };
+    return text && { text: text.text, facts: [...new Set([...text.facts, ...m.facts, ...s.beats.slice(0, 1), ...(m.why === 'closed' && last ? [last.id] : []), ...(m.why === 'back' && s.asks === 'was_it_right' ? all.filter((f) => f.players[0] === s.player && ((f.kind === 'kept' || f.kind === 'signed') || f.kind === 'big_game')).map((f) => f.id) : [])])], thread: s.id, players: [...s.men] };
   };
 
   /** An opinion as it goes in the paper. Its last sentence is kept, to be quoted when it is settled. */
@@ -315,6 +323,8 @@ export function writeColumn(w: Week, press: Press, cfg: ColumnConfig = DEFAULT_C
   return { column: { when: w.when, headline: { text: text?.text ?? w.city, facts: text?.facts ?? [], players: [] }, items }, press: press2 };
 }
 
+/** The number each position is known by. */
+const MAIN: Readonly<Record<string, StatKey>> = { QB: 'py', RB: 'ry', WR: 'cy', TE: 'cy', DE: 'sk', DT: 'sk', LB: 'tk' };
 /** The opinions that doubt somebody (takes.ts `DOUBTS`). */
 const DOUBTS = new Set(['deal_too_long', 'wont_start', 'will_lose_job', 'wont_be_same', 'best_behind', 'record_flatters', 'will_slip']);
 /** Facts that already say how he came. */

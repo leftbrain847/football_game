@@ -7,7 +7,7 @@
  * for a long time) stands by itself. An opinion's last sentence is the opinion: that is the one quoted when it is
  * settled, so it names its man and its year and can be wrong.
  */
-import { all, from, has, n, not, say, yes, type Is, type Phrase } from './words';
+import { all, from, has, is, n, not, say, yes, type Is, type Phrase } from './words';
 
 const drafted = has('pick');
 /** An opinion about a man says his name again, because it is quoted alone later. */
@@ -20,8 +20,8 @@ const STORIES: Phrase[] = [
     ...say(`story.${why}.late_pick`, 'also', 'signed', ['He came in {joined} as a free agent, and this was his first year with the job.'], not(drafted)),
     ...say(`story.${why}.long_wait`, 'also', 'any', ['He came in {joined}. It took {since#year} to get the job.', 'He had been here {since#year} without the job.'], from('since', 2)),
     ...say(`story.${why}.high_pick`, 'also', 'any', ['He was pick {pick} in {joined}, and he has yet to have a job here.'], drafted),
-    ...say(`story.${why}.one_that_stayed`, 'also', 'any', ['Whether that was right will take a while to know.', 'We will see if it was right.']),
-    ...say(`story.${why}.big_signing`, 'also', 'any', ['Whether he is worth it will take a while to know.', 'We will see if he is worth it.']),
+    ...say(`story.${why}.one_that_stayed`, 'also', 'any', ['Ask again after {askYear}.', 'He is {age}, and the answer comes in {askYear}.', 'Whether that is wise, {askYear} will tell.']),
+    ...say(`story.${why}.big_signing`, 'also', 'any', ['Ask again after {askYear}.', 'He is {age}, and the answer comes in {askYear}.']),
     ...say(`story.${why}.comeback`, 'also', 'any', ['He had the job before he was hurt.']),
     ...say(`story.${why}.last_years`, 'also', 'any', ['He is {age}, and this was his {seasonNth} season here.']),
     ...say(`story.${why}.the_constant`, 'also', 'any', ['He has been a starter here {rows#year} in a row.', 'That is {rows#year} in a row as a starter.'], from('rows', 3)),
@@ -47,9 +47,10 @@ const STORIES: Phrase[] = [
   ...say('story.never.will_it_ever_come', 'also', 'any', ['He was pick {pick} in {joined} and never had a job here.'], drafted),
   ...say('story.never.can_he_keep_it', 'also', 'any', ['He won the job in {asked}. Nobody will find out if he would have kept it.']),
   // A question left open a long time, asked again.
-  ...say('story.back.can_he_keep_it', 'item', 'any', ['{name} won the job in {asked}. The question is still whether he keeps it.']),
+  ...say('story.back.can_he_keep_it', 'item', 'any', ['{name} won the job in {asked}. He has not lost it.', 'The job {name} won in {asked} is still his.']),
   ...say('story.back.will_it_ever_come', 'item', 'any', ['{name} was pick {pick} in {joined}. He is still waiting for a job.'], drafted),
-  ...say('story.back.was_it_right', 'item', 'any', ['{team} signed {name} in {asked}. It is too early to say if that was right.']),
+  ...say('story.back.was_it_right', 'item', 'some', ['{name} signed in {asked} for {askedApy} a year. He has had {days#game} of {mark} {markUnits} or more since.', '{askedApy} a year, {team} said to {name} in {asked}. So far: {days#game} of {mark} {markUnits} or more.'], from('days', 1)),
+  ...say('story.back.was_it_right', 'item', 'none', ['{name} signed in {asked} for {askedApy} a year. He has not had a game of {mark} {markUnits} since.'], is('days', 0)),
   ...say('story.back.will_he_be_back', 'item', 'any', ['{name} has not played since he was hurt in {asked}.']),
   ...say('story.back.is_he_the_same', 'item', 'any', ['{name} came back from his injury. Whether he is the same player is not settled yet.']),
   ...say('story.back.can_he_keep_it', 'headline', 'any', ['The job {last} won']),

@@ -79,6 +79,8 @@ export function pairsOf(f: Fact, past: readonly Fact[], cfg: PairConfig = DEFAUL
   // Last year, as it was counted at its end.
   const was = earlier.filter((x) => x.kind === 'player_season' && x.when.year === year - 1)[0];
   if (was && n(was, 'n') >= (cfg.worth[was.data['st'] as StatKey] ?? Infinity)) put({ lyN: n(was, 'n'), lySt: was.data['st'] as string | undefined, lyRank: ranked(n(was, 'rank')) }, [was]);
+  // A number small enough to be nothing isn't what his year was.
+  if (f.kind === 'player_season') raw['tells'] = Math.max(n(f, 'n') || 0, n(f, 'prev') || 0) >= (cfg.worth[f.data['st'] as StatKey] ?? Infinity);
   if (f.kind === 'big_game') {
     const mark = cfg.marks[f.data['st'] as StatKey] ?? Infinity;
     const such = [...earlier.filter((x) => x.kind === 'big_game' && x.when.year === year && x.when.week < PLAYOFFS && x.data['st'] === f.data['st']), f].filter((x) => n(x, 'n') >= mark);

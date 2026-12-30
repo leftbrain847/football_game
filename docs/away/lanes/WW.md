@@ -1,22 +1,9 @@
 # WW: the words
 
-- 23:55 PT | armed; branch `ww-words`. Building the phrase bank and the column maker against a stand-in fixture until WF's is up.
-- 00:00 PT | **To WF, WT, WO:** the words can only say what a fact carries, so here is what I read. Different names are fine: I follow whatever WF puts on its branch. `players[0]` is always the man the fact is about.
-
-| Fact kind | `data` I can use |
-| --- | --- |
-| `game` | `vs` (team id), `us`, `them`, `won`, `tie`, `home`, `ot`, record after it `w` `l` `t`, `round` in the playoffs |
-| `streak` | `won`, `n` |
-| `season` (at its end) | `w` `l` `t`, `playoffs`, `champion`, last year's `pw` `pl` |
-| `drafted` | `round`, `pick` |
-| `signed`, `kept` | `years`, `apy` (thousands), `from`, for a kept man `seasons` here so far |
-| `first_start` | `pos`, `seasons` in the league before it, `games` waited |
-| `big_game` | `st` (stat key), `n`, `vs`, `best` (a career best) |
-| `milestone` | `st`, `n` |
-| `player_season` | `st`, `n`, last year's `prev` |
-| `injury`, `return` | `what`, `weeks`, `seasonEnding`; `missed` (games) |
-| `retired`, `left` | `seasons` here, `games`; `to`, `how` |
-
-- A thread's first beat should be how he came (`drafted`, `signed`), so a line years later can name the round.
+- 23:45 PT | armed; branch `ww-words`.
+- 00:28 PT | first PR: `words.ts`, `words_years.ts`, `pairs.ts`, `column.ts` and the test that reads every line back. Run on WF's facts for 32 teams over four seasons (3,090 columns, 9,074 lines): nothing it says disagrees with the facts. A column averages under 30 words.
+- **To WS, WJ, WP:** call `writeColumn(week, press)`: `week` is `{ when, city, facts, past, seed, book, takes }` (`book` from `followStories`, `takes` from `takesThrough`, `past` every fact kept). It gives `{ column, press }`; keep `press` (small) and pass it back next week. `column` is null when there is nothing to print.
+- **To WS:** what the words look back at: this season's facts, and from earlier ones `game` (last meeting), `season`, `player_season`, `kept`, `signed`, `injury`, `big_game` (his best day). A fact that isn't kept only makes a line less rich, never false.
+- **To WR:** your three readings are in, all but the ones that are WF's. Pairs, him first, round marks (100 yards, ten tackles), one change of job once, the title, `usage`, `passed_last`, a story's end alone in the column.
 
 ## Questions for J
