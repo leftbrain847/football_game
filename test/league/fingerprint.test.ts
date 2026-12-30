@@ -121,7 +121,9 @@ const EXPECTED = {
   // returns ce62b84b…; plays, inputs and games did not move.
   // long: a man you gave your word to, and what teams are known for (J approved #686, 2026-12-30; docs/decisions/your_word.md): a team's name moves what
   // men ask, so other men sign in the summer. Ablation = `DEFAULT_WORD_CONFIG.enabled` off returns 01831cb4…; plays, inputs, games and the stepper did not move.
-  long: '38a5bd1ae89af9e549b7e5235fc0128f',
+  // long: older men teach the young ones at their position (J approved #699, 2026-12-30; docs/decisions/passing_it_down.md): young men come out of its
+  // summers a little better. Ablation = `DEFAULT_MENTOR_CONFIG.enabled` off returns 38a5bd1a…; plays, inputs, games and the stepper did not move.
+  long: 'eba9706bc87dc7c03f8269871d0a63cf',
 };
 
 /** A 128-bit hash (four 32-bit multiply-xorshift lanes) over strings and float bits: plain code, no node APIs. */
