@@ -202,8 +202,10 @@ function turnedTo(by: ReadonlyMap<number, ReadonlyMap<string, Sum>>, rest: (seas
     if (ma < cfg.minSnaps || mb < cfg.minSnaps) continue;
     // Each share's own error, pooled over its two seasons.
     const p = (xa + xb) / (na + nb), q = (ya + yb) / (ma + mb), rise = xb / nb - xa / na, league = yb / mb - ya / ma;
-    const z = (rise - league) / Math.sqrt(Math.max(1e-9, p * (1 - p) * (1 / na + 1 / nb) + q * (1 - q) * (1 / ma + 1 / mb)));
-    if (rise > 0 && (!best || z > best.z)) best = { call, from: xa / na, to: xb / nb, first, last, others: { kind, from: ya / ma, to: yb / mb }, z };
+    const own = p * (1 - p) * (1 / na + 1 / nb), others = q * (1 - q) * (1 / ma + 1 / mb);
+    // Both must hold: it rose against this play, and by more than it did against the others.
+    const z = Math.min(rise / Math.sqrt(Math.max(1e-9, own)), (rise - league) / Math.sqrt(Math.max(1e-9, own + others)));
+    if (z > 0 && (!best || z > best.z)) best = { call, from: xa / na, to: xb / nb, first, last, others: { kind, from: ya / ma, to: yb / mb }, z };
   }
   if (!best || best.z < cfg.sureSe) return null;
   const { z: _z, ...turned } = best;

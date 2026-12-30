@@ -177,10 +177,12 @@ describe('what it made and who stopped it', () => {
       for (let i = own.length; i < idx.rows; i++) idx.cols.program[i] = idOf(d, 'programs', 'p:other');
       return idx;
     };
-    const turned = (league: number) => spreadFilm('user.1', ['a'], [season(2030, 10, 100), season(2031, 50, league)], d)!.turnedTo;
+    const turned = (league: number, from = 100, was = 10, now = 50) => spreadFilm('user.1', ['a'], [season(2030, was, from), season(2031, now, league)], d)!.turnedTo;
     expect(turned(120)).toMatchObject({ call: 'c2', from: 0.1, to: 0.5, first: 2030, last: 2031, others: { kind: 'pass', from: 0.1, to: 0.12 } });
     // The whole league took it up: not an answer to this play.
     expect(turned(500)).toBeNull();
+    // The league gave it up while a snap or two of it came against this play: nobody turned to it.
+    expect(turned(10, 200, 0, 1)).toBeNull();
   });
 
   it('a small gap is only the best so far; too few snaps are not named; a try is not counted', () => {
