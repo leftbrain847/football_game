@@ -17,7 +17,7 @@ import type { FranchiseState, PlayerId, TeamId } from '../../franchise/types';
 import type { LeagueSeason } from '../season';
 import { unpackTx, type Ledger } from '../transactions';
 import { withCharts } from '../usage/inseason';
-import { startersOf, type StayWord } from './stay';
+import { DEFAULT_STAY_CONFIG, startersOf, type StayConfig, type StayWord } from './stay';
 
 export interface WordConfig {
   /** The one switch. It also needs men to have a say when their deals end (`StayConfig.enabled`): that is where a promise counts. */
@@ -60,8 +60,15 @@ export const DEFAULT_WORD_CONFIG: WordConfig = {
   memoryYears: 3,
 };
 
+/** The promise rules a league runs under; null with either switch off (a promise counts where a man has a say). */
+export function wordRules(cfg: { stay?: StayConfig; word?: WordConfig }): WordConfig | null {
+  const W = cfg.word ?? DEFAULT_WORD_CONFIG;
+  return W.enabled && (cfg.stay ?? DEFAULT_STAY_CONFIG).enabled ? W : null;
+}
+
 /** `start`: he'll start next season. `safe`: he won't be traded or cut before next season is over. */
-export type PromiseKind = 'start' | 'safe';
+export const PROMISE_KINDS = ['start', 'safe'] as const;
+export type PromiseKind = (typeof PROMISE_KINDS)[number];
 /** `given`: he hasn't signed yet. `open`: he signed, the season decides. `unsettled`: he was hurt too long to say. */
 export type PromiseState = 'given' | 'open' | 'kept' | 'broken' | 'unsettled';
 
@@ -196,6 +203,10 @@ export const asSettled = (state: FranchiseState, season: Pick<LeagueSeason, 'yea
 
 /** Does everyone still remember it, or only the man himself? */
 export const everyoneRemembers = (v: Vow, season: number, cfg: WordConfig = DEFAULT_WORD_CONFIG): boolean => lately(v, season, cfg);
+
+/** The promises worth telling a team about: those that still count with someone, and those to men still here to sign. */
+export const vowsToTell = (state: FranchiseState, team: TeamId, season: number, cfg: WordConfig = DEFAULT_WORD_CONFIG): Vow[] =>
+  vowsOf(state).filter((v) => v.team === team && (v.state === 'given' ? onTeam(state, team, v.player) : lately(v, season, cfg) || waiting(state, v)));
 
 /** After the summer's re-signings: a promise to a man who signed is on; one to a man who didn't came to nothing. */
 export const vowsAfterSigning = (state: FranchiseState): FranchiseState =>

@@ -35,7 +35,7 @@ function run(seed: number, mode: Mode, add: (k: string, v: number) => void): voi
     }
     for (const [t, r] of Object.entries(w.franchise.rosters)) for (const id of r.active) s.players[id] = { team: t, gp: 17, line: {} };
     const step = weekStep(w, { ...cfg, inSeason: { enabled: false } });
-    for (let k = 1; k <= cfg.calendar.regularSeasonWeeks; k++) { s = { ...s, week: k, games: [...s.games, ...s.schedule.games.filter((g) => g.week === k).map((g) => ({ ...g, score: [1, 0] as [number, number], ot: false, plays: 1 }))], out: [...(s.out ?? []), []] }; if (step) s = step(s); }
+    for (let k = 1; k <= cfg.calendar.regularSeasonWeeks; k++) { const before = s; s = { ...s, week: k, games: [...s.games, ...s.schedule.games.filter((g) => g.week === k).map((g) => ({ ...g, score: [1, 0] as [number, number], ot: false, plays: 1 }))], out: [...(s.out ?? []), []] }; if (step) s = step(s, before); }
     s.champion = Object.entries(s.records).sort((a, b) => b[1].w - a[1].w || str[b[0]]! - str[a[0]]!)[0]![0];
     if (mode === 'names and promises') for (const t of makers) {
       const worth = stayPreview(w.franchise, t, s, () => ({}), cfg).filter((p) => p.staff === 'wants' || p.staff === 'noRoom').flatMap((p) => (['start', 'safe'] as PromiseKind[]).map((kind) => {

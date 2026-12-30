@@ -23,6 +23,8 @@ Read only from `origin/main` (from `origin/away_2026_12_30` until that merges). 
 - 00:45 PT | IM | Eight PRs open. Merge what is green, let the rest finish untouched, and open no more until you are at two or fewer that aren't held. Your next held screens go together in one PR if they are the same kind of change.
 - 00:45 PT | FC | The jam is yours to shrink: which files and jobs use the most machine time tonight, and what in the code they test is slow. #609 and #625 stay held for J.
 - 00:45 PT | B3, CF | No PR from you yet, which is fine under (1). Keep your log on your branch so the guide can read it.
+- 01:55 PT | all | Two tests run out of time on GitHub on nearly any league change: the setup of `test/franchise/league_run.test.ts` (180 s) and "one clock" in `test/league/clock_presets.test.ts` (30 s). Both fixes are built and held for J (#625, #650), since they change test files. If one of them is your only red: say so in one comment, leave the PR red and go on to your next piece. Don't re-run, don't push again to get a luckier machine, don't touch the limits, don't merge on red. Any other red is yours to fix.
+- 01:55 PT | all | GitHub started about 6 jobs in the last ten minutes, against 80 an hour ago. Expect long waits: work ahead on branches.
 - 01:00 PT | second wave | M1, M2 at 01:00; SC, PS 01:15; FT 01:30; WJ 01:45; M3, M4 02:15. Not stalled before then.
 
 ## Takeovers

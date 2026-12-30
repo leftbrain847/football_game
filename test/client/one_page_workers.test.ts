@@ -6,7 +6,7 @@ const { readdirSync, readFileSync } = (await import(/* @vite-ignore */ fsName)) 
   readdirSync(p: string, o: { recursive: true }): string[]; readFileSync(p: string, enc: 'utf8'): string;
 };
 
-// The one-page build (the homepage's copy and the day snapshots) has no worker files: demo/vite.config.ts swaps each
+// The one-page build (the homepage's copy and the day snapshots) has no worker files beside it: demo/vite.config.ts swaps each
 // `./<name>_worker_url` for its stand-in by that exact path. An import by any other path slips past it and the page
 // can't be built (2026-12-22, Roster).
 describe('worker modules in the one-page build', () => {
@@ -20,5 +20,12 @@ describe('worker modules in the one-page build', () => {
       expect(path, file).toMatch(/^\.\/\w+_worker_url$/);
       expect(config, `${file}: ${path}`).toContain(path.slice(2));
     }
+  });
+
+  // Without it a new player's first franchise game waited on 24 practice games on the page's own thread (2026-12-30).
+  it("the league sim's own worker is carried inside the page, not dropped", () => {
+    const config = readFileSync('demo/vite.config.ts', 'utf8');
+    expect(config).toMatch(/sim_worker_url\$\/.*src\/client\/league\/sim_worker_url\.inline\.ts/);
+    expect(readFileSync('src/client/league/sim_worker_url.inline.ts', 'utf8')).toContain("from './sim.worker?worker&inline'");
   });
 });

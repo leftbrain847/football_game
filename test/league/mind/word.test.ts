@@ -179,7 +179,7 @@ function summer(w: LeagueWorld, cfg: typeof ON | typeof DEFAULT_LEAGUE_SIM_CONFI
   let s = newSeason(w.franchise, cfg);
   w.franchise.league.teams.forEach((t, i) => { const r = s.records[t.id]!; r.w = i % 2 ? 11 : 6; r.l = 17 - r.w; });
   const step = weekStep(w, { ...cfg, inSeason: { enabled: false } });
-  for (let k = 1; k <= weeks; k++) { s = { ...s, week: k, games: [...s.games, ...s.schedule.games.filter((g) => g.week === k).map((g) => ({ ...g, score: [1, 0] as [number, number], ot: false, plays: 1 }))], out: [...(s.out ?? []), []] }; if (step) s = step(s); }
+  for (let k = 1; k <= weeks; k++) { const before = s; s = { ...s, week: k, games: [...s.games, ...s.schedule.games.filter((g) => g.week === k).map((g) => ({ ...g, score: [1, 0] as [number, number], ot: false, plays: 1 }))], out: [...(s.out ?? []), []] }; if (step) s = step(s, before); }
   return { world: offseason(w, s, cfg).world, season: s };
 }
 
