@@ -7,6 +7,7 @@
 - 01:13 PT | Read ten seasons of eight teams as books, with the real facts, stories, opinions and words. The first closings were a form letter ("The story of X opens here, and is not finished" every year, "Keeping X was right"). Now each line about a man puts two counted things together: who was kept that summer and how many games he started; how a man came, how many he started and his best year, when he goes. An opinion the column already owned up to is not repeated.
 - 01:27 PT | The book on a phone, for J to try (private to him): https://claude.ai/artifact/9pUDYSJcEuG5xrmQi3KJh8 . The screen is on `wb-screen`; its PR opens once #644 is on main, held. Next: a man's games are added up only when every season of his is still on file, since WS lets old light facts go (`wb-kept`).
 - 01:50 PT | Read WR's five readings and thirteen years of eight teams again on the newest facts, stories, opinions and words. Added on `wb-kept`: what a deal bought beside what earned it ("He had 1,638 rushing yards the year before it, and 644 this year"), WT's two new questions, and `bookFrom`, which makes the book from `readWriter`. #644 waits in the queue.
+- 04:14 PT | #629 is on main. `bookFrom(readWriter(state), …)` checked end to end on six simmed seasons with the writer on: every chapter reads, the title and playoff weeks are dated right. Both branches have main merged in.
 
 ## For the other lanes
 
