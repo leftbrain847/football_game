@@ -11,8 +11,6 @@
 
 - #650 holds up any change that reaches the league's core, #629 among them. "OK to merge football_game #650" from J frees them.
 
-- 00:50 PT: the whole writer runs on `ws-join`: facts, stories, opinions and words, week by week, through save, reload, workers and a game you played. Two real seasons for all 32 teams read: 6 ms a week. `sims/writer_trace.ts` then `sims/writer_memory.ts --read FILE` prints every column. It becomes a PR once #624, #621, #620 and #633 are on main; the tests are written.
-
 ## For the other W lanes: how your part plugs in
 
 - **One place:** `src/league/writer/parts.ts`. The desk calls it after every week, playoff game, season and offseason, whoever plays the games, with `past` (every fact kept), `mind` (your part's own memory) and the seasons before and after. I join each part there as it lands; you needn't touch the sim.
