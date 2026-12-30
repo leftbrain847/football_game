@@ -117,7 +117,7 @@ describe('the words', () => {
   });
 
   const preview: StayPreview = {
-    player: 'p', facts: { years: 1, atLeast: false, won: 4, lost: 13, tied: 0, starts: false, wouldStart: true, age: 27, pct: 0.7 }, staff: 'wants', gamesLeft: 6, open: true,
+    player: 'p', facts: { years: 1, atLeast: false, won: 4, lost: 13, tied: 0, starts: false, wouldStart: true, age: 27, pct: 0.7 }, staff: 'wants', gamesLeft: 6, open: true, blind: false,
     odds: { retires: 0, letGo: 0.02, leaves: 0.3, noRoom: 0, asked: { lo: 8400, hi: 9200 }, share: { lo: 5, hi: 12 } },
     range: { points: { years: { lo: 4, hi: 6 }, record: { lo: 3, hi: 5 }, late: { lo: 0, hi: 0 }, job: { lo: 5, hi: 8 }, money: { lo: -2, hi: 2 }, star: { lo: 0, hi: 0 } }, total: { lo: 5, hi: 15 }, leaves: 'maybe' },
   };

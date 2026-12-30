@@ -340,7 +340,7 @@ describe('in words', () => {
     expect(offerWords(o, p, read).effect).toMatch(/^Takes up to \d+% off his price\./);
   });
   it('promised a job, he is not said to come down again by as much for starting now', () => {
-    const p = { player: sits, facts: { ...base, word: { start: 0.75, safe: 0, him: 0, name: 0 } }, range: stayRange({ ...base, word: { start: 0.75, safe: 0, him: 0, name: 0 } }, known), odds: { retires: 0, letGo: 0, leaves: 0.4, noRoom: 0, asked: null, share: null }, staff: 'wants' as const, gamesLeft: 5, open: true };
+    const p = { player: sits, facts: { ...base, word: { start: 0.75, safe: 0, him: 0, name: 0 } }, range: stayRange({ ...base, word: { start: 0.75, safe: 0, him: 0, name: 0 } }, known), odds: { retires: 0, letGo: 0, leaves: 0.4, noRoom: 0, asked: null, share: null }, staff: 'wants' as const, gamesLeft: 5, open: true, blind: false };
     expect(beforeWords(p).act ?? '').not.toContain('starter');
     expect(beforeWords({ ...p, facts: base, range: stayRange(base, known) }).act).toContain('starter');
   });

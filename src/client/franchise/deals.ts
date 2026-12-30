@@ -11,7 +11,7 @@ import { seasonView } from '../../league/myseason';
 import { characterIn } from '../../league/mind/know';
 import { answersOf, stayBookOf, type KnownMind, type Range } from '../../league/mind/stay';
 import { previewing, type StayPreview } from '../../league/mind/stay_before';
-import { BEFORE_NOTE, afterWords, beforeWords, type StayLine, type StayWords } from '../../league/mind/stay_words';
+import { BEFORE_NOTE, BLIND_NOTE, afterWords, beforeWords, type StayLine, type StayWords } from '../../league/mind/stay_words';
 import { PROMISE_KINDS, asSettled, everyoneRemembers, promise, standing, takeBack, teamNames, vowsToTell, whyNot, wordReader, wordRules } from '../../league/mind/word';
 import { PROMISE_TITLES, nameWords, offerOf, offerWords, runningWords, vowCost, vowWords, type PromiseOffer } from '../../league/mind/word_words';
 import { worldOf } from '../../league/saved';
@@ -24,7 +24,7 @@ export const DEALS_WORDS = {
   title: (year: number): string => `Deals ending after ${year}`,
   wanted: 'Your staff will likely want them back', gone: 'Your staff will likely let them go', last: (year: number): string => `What they said before ${year}`,
   none: 'No deals end this season.', wait: 'Running the summer ahead', word: 'Your word',
-  moved: 'Your season has moved on. Here is how things stand now.', failed: 'The summer could not be run. Close this and open it again.',
+  moved: 'Your season has moved on. Here is how things stand now.', failed: 'The look ahead couldn’t be worked out.',
 };
 
 /** What you know of him, as the range his score is likely in (one sd either side). */
@@ -83,22 +83,22 @@ export function openDeals(host: DealsHost, team: TeamId): void {
   /** The rows last worked out, and the franchise they are for. */
   let worked: { state: FranchiseState; rows: StayPreview[] } | null = null;
   /** Only the newest working out goes on. */
-  let turn = 0;
+  let turn = 0, closed = false;
   const note = el('p', { className: 'ui-note dl-busy-note', text: '' });
   /** Runs the summer ahead a step at a time, so a phone stays alive over the seconds it takes; what was there stays, untouchable. */
   const work = (season: LeagueSeason): void => {
     const mine = ++turn, of = state, run = previewing(of, team, season, (id) => knownMind(of, id));
     const step = (): void => {
-      if (!root.isConnected || mine !== turn) return;
+      if (closed || mine !== turn) return;
       let r: ReturnType<typeof run.next>;
-      try { r = run.next(); } catch (e) { console.error(e); note.textContent = DEALS_WORDS.failed; return; }
+      try { r = run.next(); } catch (e) { note.textContent = `${DEALS_WORDS.failed} ${e instanceof Error ? e.message : String(e)}`; return; }
       if (r.done) { worked = { state: of, rows: r.value }; draw(); } else setTimeout(step);
     };
     note.textContent = `${DEALS_WORDS.wait}…`;
     // Last summer's answers need no working out: there from the start.
     if (!root.children.length) { const last = lastSummer(); if (last) root.appendChild(last); }
     for (const c of root.children) (c as HTMLElement).inert = true;
-    root.insertBefore(note, root.firstChild);
+    root.replaceChildren(note, ...[...root.children].filter((c) => c !== note));
     setTimeout(step);
   };
   const draw = (): void => {
@@ -143,12 +143,12 @@ export function openDeals(host: DealsHost, team: TeamId): void {
     };
     const all = rows.map((r) => ({ r, w: beforeWords(r) }));
     const parts = [
-      rows.length ? el('p', { className: 'ui-note', text: BEFORE_NOTE }) : el('p', { className: 'ui-note', text: DEALS_WORDS.none }),
+      rows.length ? el('p', { className: 'ui-note', text: `${BEFORE_NOTE}${rows.some((r) => r.blind) ? ` ${BLIND_NOTE}` : ''}` }) : el('p', { className: 'ui-note', text: DEALS_WORDS.none }),
       counted(DEALS_WORDS.wanted, all.filter((x) => x.w.likely).map(before)), word(), counted(DEALS_WORDS.gone, all.filter((x) => !x.w.likely).map(before)), lastSummer(),
     ];
     root.replaceChildren(...parts.filter((x): x is HTMLElement => !!x));
   };
-  shown = sheet(DEALS_WORDS.title(year));
+  shown = sheet(DEALS_WORDS.title(year), () => { closed = true; });
   shown.body.replaceChildren(root);
   draw();
 }
