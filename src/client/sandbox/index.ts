@@ -241,7 +241,7 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
   /** Whether height does anything in play yet (the Physics › Height dials), in words. */
   function heightNote(): string {
     const on = PHYSICS.filter((p) => p.group === 'Height' && (draft.physics?.[p.id] ?? 0) > 0).map((p) => p.label.replace('Height: ', ''));
-    return on.length ? `Height counts in play: ${on.join(', ')} (Physics › Height).` : 'Height counts in play only when you turn it on under Physics › Height (catch reach, jump balls, batted passes, tackle leverage, stride).';
+    return on.length ? `Turned up in play: ${on.join(', ')} (Physics › Height).` : 'A taller man already reaches further for a contested catch. Physics › Height makes height count for more: catch reach, jump balls, batted passes, tackle leverage, stride.';
   }
 
   // ---------- House rules ----------
@@ -298,7 +298,7 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
   function physics(): HTMLElement {
     const groups = [...new Set(PHYSICS.map((p) => p.group))];
     return el('div', { className: 'sb-physics' }, [
-      el('p', { className: 'sb-lede', text: 'The physical constants the engine uses. Gravity, air and spiral shape every pass and kick; wind pushes passes in the air and carries kicks; height counts only when you turn it on. Every dial at its standard is the standard game, exactly.' }),
+      el('p', { className: 'sb-lede', text: 'The physical constants the engine uses. Gravity, air and spiral shape every pass and kick; wind pushes passes in the air and carries kicks; height already counts a little on contested catches, and more when you turn it up. Every dial at its standard is the standard game, exactly.' }),
       ...groups.map((g) => section({ title: g }, PHYSICS.filter((p) => p.group === g).map((p) => dial(p.id)))),
     ]);
   }
