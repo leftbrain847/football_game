@@ -30,6 +30,7 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - `src/franchise/chart/config` (used by league)
 
 ## Current state
+- Any edit to your team's chart from a screen starts from `withChartInForce` (`src/league/store/charts.ts`, 2026-12-30): your staff's in-season chart is played over the file's own, so an edit made on the file's alone is ignored.
 - The draft room practices a changed house rule first (`learnFirst` in `src/client/franchise/season.ts`, 2026-12-28, [decision](../decisions/trait_practice.md)): opened straight away, it froze the page for minutes and did it again each time.
 - `jobBase` (`src/client/franchise/league_run.ts`, the config your season game is played under if the league's run fails to start) lays the league's expected-points table as the file holds it (2026-12-27, [switch_on_3](../decisions/switch_on_3.md)): read only, no practice game. On a file that never learned its rules it is the film alone, not what the run would learn; `test/franchise/league_run.test.ts` "the cheap config…" hands it the learned file and states a small bootstrap (`quickLearn`).
 - Your season game (`src/client/franchise/season.ts` `play`) and an exhibition (`hub.ts`) call `learnFirst` (league area, `src/client/league/learn_first.ts`) before building the game: with one expected-points source on ([decision](../decisions/one_expected_points.md); off by default, then it does nothing) a first season under a rulebook plays its practice games first, saves the file, then opens the game.
