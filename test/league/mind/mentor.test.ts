@@ -152,7 +152,9 @@ describe('in a league', () => {
   });
 
   it('a season snapshot says so only when it is on', () => {
-    expect(snapshotOf(w0, OFF, team).config.mentor).toBeUndefined();
+    expect(snapshotOf(w0, OFF, team).config.mentor!.enabled).toBe(false);
+    // A config that doesn't say plays by the default, and the snapshot states it only when that is on.
+    expect(snapshotOf(w0, DEFAULT_LEAGUE_SIM_CONFIG, team).config.mentor?.enabled ?? false).toBe(M.enabled);
     expect(configOfSnapshot(snapshotOf(w0, ON, team)).mentor).toEqual(ON.mentor);
   });
 });
