@@ -8,6 +8,7 @@ Read this before working in this area; update it in every PR that changes the ar
 - `src/client/franchise/`
 - `src/client/depth/`
 
+- While the league sims, the Team page takes each week as it is saved: the record tiles, this week's card, the schedule and the standings are swapped in place (`seasonParts` in `src/client/franchise/season.ts`, 2026-12-30). The rest of the page is drawn only when a run starts or ends.
 - `toEngineRatings` hands over a copy on purpose (a fixed shape the engine reads faster; 2026-12-28).
 
 ## Contract with other areas
