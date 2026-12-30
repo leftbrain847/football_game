@@ -11,6 +11,7 @@ Depends on: engine, franchise, game_screen, league, teams. Used by: franchise, g
 Files other areas import (changing these can break them; typecheck and tests catch it in CI):
 - `src/client/faces` (used by franchise, game_screen, league)
 - `src/client/kit` (used by franchise, game_screen, league)
+- League rules › Players: ticking "reshape every player now" lists each shaped position's average before and after (`reshapeWords`, `src/client/sandbox/index.ts`, 2026-12-30).
 - `src/client/ui` (used by franchise, game_screen, league)
 - `src/client/ds/components` (used by franchise, league)
 - `src/client/faces/plan` (used by franchise, game_screen)
