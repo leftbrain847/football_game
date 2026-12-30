@@ -4,7 +4,7 @@
  * importance scores (keep.ts) and the row itself. The words are counted, never invented. Pure; make.mjs runs it in node.
  */
 import { generateFranchise, type FranchiseState } from '../../src/franchise';
-import { COL, DEFAULT_LEAGUE_SIM_CONFIG, MCOL, newWorld, outcomeOf, packWarehouse, pendingJobs, PLAYOFF_WEEK, startYear, stepYear, yearLog, type LeagueWorld, type PackedWarehouse, type Warehouse } from '../../src/league';
+import { COL, DEFAULT_LEAGUE_SIM_CONFIG, MCOL, newWorld, outcomeOf, packWarehouse, pendingJobs, startYear, stepYear, yearLog, type LeagueWorld, type PackedWarehouse, type Warehouse } from '../../src/league';
 import { MOVE_OUTCOMES, PLAY_KINDS, SLOTS } from '../../src/league/playlog';
 import { replayPlay } from '../../src/league/replay';
 import { pickPlays } from '../../src/league/store/digest';
@@ -17,6 +17,8 @@ export interface PickConfig {
   perImportance: number;
   /** Only this many of the best-scored snaps are replayed to see how long they run and how they end. */
   shortlist: number;
+  /** And this many of the best takeaways: late touchdowns outscore them all, and a batch wants both sides of the ball. */
+  takeaways: number;
   /** Seconds from the snap to the end of the play a clip can hold (shorter: nothing to see; longer: over 15 s once cut). */
   minPlayS: number;
   maxPlayS: number;
@@ -25,7 +27,7 @@ export interface PickConfig {
   perStar: number;
 }
 
-export const DEFAULT_PICK: PickConfig = { perWild: 5, perImportance: 3, shortlist: 60, minPlayS: 2.5, maxPlayS: 9.5, perKind: 1, perStar: 1 };
+export const DEFAULT_PICK: PickConfig = { perWild: 5, perImportance: 3, shortlist: 60, takeaways: 15, minPlayS: 2.5, maxPlayS: 9.5, perKind: 1, perStar: 1 };
 
 /** What kind of play it was, the first that fits: a batch shows different things. */
 export const KINDS = ['pickSix', 'fumbleScore', 'takeaway', 'longPass', 'longRun', 'elusive', 'catchTd', 'runTd', 'big'] as const;
@@ -70,7 +72,6 @@ const DOWN = ['', '1st', '2nd', '3rd', '4th'];
 const BEAT = MOVE_OUTCOMES.indexOf('beat');
 const ORD = ['', '1st', '2nd', '3rd', '4th'];
 export const clockWords = (tenths: number): string => { const s = Math.floor(tenths / 10); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
-export const quarterWords = (q: number): string => (q > 4 ? (q === 5 ? 'OT' : `OT${q - 4}`) : `Q${q}`);
 
 /** Down and distance as a broadcast says it. */
 export function downWords(down: number, distance: number, toGoal: number): string {
@@ -84,7 +85,7 @@ export interface HookFacts { down: number; distance: number; toGoal: number; lea
 export function hookOf(f: HookFacts): string {
   const late = f.quarter >= 4 && f.clockTenths <= 3000, close = Math.abs(f.lead) <= 8;
   const score = f.lead === 0 ? 'Tied' : `${f.lead > 0 ? 'Up' : 'Down'} ${Math.abs(f.lead)}`;
-  const when = f.quarter > 4 ? 'overtime' : `${clockWords(f.clockTenths)} left`;
+  const when = f.quarter > 4 ? 'Overtime' : `${clockWords(f.clockTenths)} left`;
   const parts = [f.stage === 'title' ? 'Title game' : f.stage === 'playoff' ? 'Playoffs' : ''];
   if (close || late) parts.push(score);
   parts.push(downWords(f.down, f.distance, f.toGoal));
@@ -102,7 +103,7 @@ export function payoffOf(f: PayoffFacts): string {
       : f.outcome === 'fumbleLost' ? 'Fumble, defense\'s ball'
         : f.touchdown ? `${y}-yard touchdown${f.pass ? ' pass' : ' run'}` : `${y}-yard ${f.pass ? 'gain' : 'run'}`;
   const men = f.beaten >= 2 && !f.defScored ? `${f.beaten} men beaten` : '';
-  const win = f.winner && f.stage === 'title' ? 'It won the title' : f.winner && f.stage === 'playoff' ? 'It won the game' : f.winner && f.late ? 'It won the game' : '';
+  const win = f.winner && f.stage === 'title' ? 'It won the title' : f.winner && (f.stage === 'playoff' || f.late) ? 'The winning score' : '';
   return [what, men, win].filter(Boolean).join('. ');
 }
 
@@ -127,16 +128,18 @@ export function chooseClips<T extends { score: number; kind: ClipKind; star: str
   return out;
 }
 
-/** A league's first season, every snap logged (about five minutes on one core for 32 teams). `tick` hears each game. */
-export function simSeason(seed: number, tick: (games: number) => void = () => {}): { franchise: FranchiseState; log: Warehouse; world: LeagueWorld } {
+export interface PlayedSeason { franchise: FranchiseState; log: Warehouse; world: Pick<LeagueWorld, 'rules'> }
+
+/** A league's first season, every snap logged (about five minutes on one core for 32 teams). `tick` hears each game; `maxGames` stops early (a quick look). */
+export function simSeason(seed: number, tick: (games: number) => void = () => {}, maxGames = Infinity): PlayedSeason {
   const world = newWorld(generateFranchise(seed), { adaptive: true });
   let j = startYear(world, DEFAULT_LEAGUE_SIM_CONFIG, { log: true }), games = 0;
-  while (pendingJobs(j).length) { j = stepYear(j); tick(++games); }
-  return { franchise: world.franchise, log: yearLog(j)!, world };
+  while (pendingJobs(j).length && games < maxGames) { j = stepYear(j); tick(++games); }
+  return { franchise: world.franchise, log: yearLog(j)!, world: { rules: world.rules } };
 }
 
 /** The season's `n` clips. */
-export function pickClips(s: { franchise: FranchiseState; log: Warehouse; world: Pick<LeagueWorld, 'rules'> }, seed: number, n: number, cfg: PickConfig = DEFAULT_PICK): ClipSpec[] {
+export function pickClips(s: PlayedSeason, seed: number, n: number, cfg: PickConfig = DEFAULT_PICK): ClipSpec[] {
   const { franchise, log: wh } = s, season = wh.games[0]?.season ?? 0;
   const dict = emptyDictionary(), flags = seasonFlags(rollupOf(buildSeasonIndex(wh, dict, { season }), dict, { rules: s.world.rules }), emptySeen());
   // A league's first season is all firsts (first snap ever of its play), which say nothing about the snap itself.
@@ -145,8 +148,10 @@ export function pickClips(s: { franchise: FranchiseState; log: Warehouse; world:
   const scored = grades.filter((g) => PLAY_KINDS[wh.plays[g.row]![COL.kind]!] === 'scrimmage').map((g) => {
     const wild = insanityOf(wh, g.row, g, tables), big = importanceOf(wh, g.row, g, { stages, flags: told, best: null });
     return { g, score: g.score + cfg.perWild * wild.score + cfg.perImportance * big.score, why: [...new Set([...big.why, ...wild.why, ...g.reasons.map((r) => r.words)])] };
-  }).sort((a, b) => b.score - a.score || a.g.row - b.g.row).slice(0, cfg.shortlist);
-  const cands = scored.flatMap((c) => { const r = specOf(wh, franchise, seed, c.g, c.score, c.why, tables.movesBy.get(c.g.row) ?? [], stages, cfg); return r ? [r] : []; });
+  }).sort((a, b) => b.score - a.score || a.g.row - b.g.row);
+  const took = (c: { g: PlayGrade }): boolean => ['interception', 'fumbleLost'].includes(outcomeOf(wh.plays[c.g.row]![COL.outcome]!));
+  const short = [...new Set([...scored.slice(0, cfg.shortlist), ...scored.filter(took).slice(0, cfg.takeaways)])];
+  const cands = short.flatMap((c) => { const r = specOf(wh, franchise, seed, c.g, c.score, c.why, tables.movesBy.get(c.g.row) ?? [], stages, cfg); return r ? [r] : []; });
   return chooseClips(cands.map((spec) => ({ ...spec, spec })), n, cfg).map((c) => c.spec);
 }
 
@@ -156,12 +161,13 @@ function specOf(wh: Warehouse, fr: FranchiseState, seed: number, g: PlayGrade, s
   const r = wh.plays[g.row]!, at = (c: keyof typeof COL): number => r[COL[c]]!, game = wh.games[at('game')]!;
   const home = fr.league.teams.find((t) => t.id === game.home), away = fr.league.teams.find((t) => t.id === game.away);
   if (!home || !away) return null;
-  let start = -1, count = 0, tickMs = 50, pass = false, lastCarrier: string | null = null;
+  let start = -1, count = 0, tickMs = 50, pass = false, lastCarrier: string | null = null, taker: string | null = null, scorer: string | null = null;
   replayPlay(wh, g.row, { each: (st, c) => {
     tickMs = c.sim.tickMs;
     if (start < 0 && st.phase !== 'presnap') start = count;
     if (st.ball.status === 'inFlight') pass = true;
     if ('carrierId' in st.ball && st.ball.carrierId) lastCarrier = st.ball.carrierId;
+    for (const e of st.events) if (e.type === 'interception') taker = e.defenderId; else if (e.type === 'fumble') taker = e.recoveredById; else if (e.type === 'touchdown') scorer = e.scorerId;
     count++;
   } });
   const playS = ((count - 1 - start) * tickMs) / 1000;
@@ -175,13 +181,15 @@ function specOf(wh: Warehouse, fr: FranchiseState, seed: number, g: PlayGrade, s
   const kind = kindOf(f), stage = stages[at('game')] ?? 'regular';
   const people: Record<string, ClipPerson> = {};
   for (const u of [wh.units[at('unitO')]!, wh.units[at('unitD')]!]) for (const k of u) { const id = wh.players[k]?.id, p = id ? fr.players[id] : undefined; if (id && p) people[id] = { name: `${p.firstName} ${p.lastName}`, position: p.position, jersey: p.jersey }; }
-  const star = slotPerson(wh, r, lastCarrier), who = star ? people[star] : undefined;
+  // The star: the man who took it away, else who scored, else the last man with the ball.
+  const starSlot = outcome === 'interception' || outcome === 'fumbleLost' ? taker ?? lastCarrier : scorer ?? lastCarrier;
+  const star = slotPerson(wh, r, starSlot), who = star ? people[star] : undefined;
   if (!who) return null;
   return {
     id: `${seed}_${season(game)}_${g.row}`, kind, score: Math.round(score * 10) / 10, why, season: season(game), week: game.week ?? 0, stage,
     hook: hookOf({ down: at('down'), distance: at('distance'), toGoal: at('yardsToGoal'), lead: at('scoreOff') - at('scoreDef'), quarter: at('quarter'), clockTenths: at('clock'), stage }),
     payoff: payoffOf({ ...f, kind, winner: g.facts.goAhead, stage, secondsLeft: g.facts.secondsLeft, late: g.facts.late }),
-    star: `${who.name}, ${who.position} #${who.jersey}`, starSlot: lastCarrier,
+    star: `${who.name}, ${who.position} #${who.jersey}`, starSlot,
     quarter: at('quarter'), clock: clockWords(at('clock')), down: downWords(at('down'), at('distance'), at('yardsToGoal')), before, after, playS,
     home, away, offense: off, people, play: packWarehouse(pickPlays(wh, [g.row])), game: at('game'),
   };
@@ -196,6 +204,3 @@ function slotPerson(wh: Warehouse, r: readonly number[], slot: string | null): s
   const key = [...wh.units[r[COL.unitO]!]!, ...wh.units[r[COL.unitD]!]!][k] ?? -1;
   return key >= 0 ? wh.players[key]?.id ?? null : null;
 }
-
-/** Playoff weeks count from here (the bug's words). */
-export const weekLine = (week: number, stage: ClipSpec['stage']): string => (stage === 'title' ? 'Title game' : week >= PLAYOFF_WEEK ? 'Playoffs' : `Week ${week}`);

@@ -5,26 +5,26 @@
  * machine, the clip comes out at full speed, and the same spec films the same way.
  */
 import { replayReel, DEFAULT_REPLAY_3D } from '../../src/game/replay_reel';
+import { DEFAULT_SCREEN } from '../../src/game/config';
 import { FIELD_LOOK } from '../../src/game/field_look';
 import { unpackWarehouse } from '../../src/league/playlog';
 import { openReplay3d } from '../../src/client/game/replay3d';
 import { drawLogo } from '../../src/client/teams/draw';
 import { mount } from '../../src/client/teams/svg';
 import { DEFAULT_PLAN, eventsOf, planOf, type Plan, type PlayEvent } from './plan';
+import { trackOf, type Track } from './camera';
 import type { ClipSpec } from './pick';
 import { drawWords, type WordsLook } from './words';
 
 interface Hooks {
   clock(): { at: number; playing: boolean };
   real(): boolean; ready(): boolean; restart(): void; play(): void; speed(s: number): void;
-  follow(id: string | null): void; standOf(id: string): { x: number; z: number; heading: number } | null;
-  free: { set(c: { yawDeg: number; pitchDeg: number; zoom: number }): void; reset(): void };
 }
 const hooks = (): Hooks => (window as unknown as { __replay: Hooks }).__replay;
 
 export const SIZE = { w: 1080, h: 1920 };
-/** The close look: round to the star's front quarter, low, near. */
-export const CLOSE = { yawDeg: 150, pitchDeg: -12, zoom: 3.4 };
+/** `?draft=1`: the field drawn at a third of the size, for a quick look (the words stay sharp). */
+const FIELD_SHARE = new URLSearchParams(location.search).has('draft') ? 1 / 3 : 1;
 
 // --- the page's clock, held in our hand once the players are in ---
 let held = false, nowMs = 0, queue: FrameRequestCallback[] = [];
@@ -39,7 +39,7 @@ function tick(ms: number): void {
 }
 const wait = (ms: number): Promise<void> => new Promise((ok) => setTimeout(ok, ms));
 
-let spec: ClipSpec, plan: Plan, events: PlayEvent[], shot = 0, frameNo = 0, look: WordsLook;
+let track: Track, spec: ClipSpec, plan: Plan, events: PlayEvent[], shot = 0, frameNo = 0, look: WordsLook;
 const out = document.createElement('canvas');
 out.width = SIZE.w; out.height = SIZE.h;
 const g = out.getContext('2d')!;
@@ -59,15 +59,17 @@ async function load(s: ClipSpec): Promise<{ plan: Plan; events: PlayEvent[] }> {
   const reel = replayReel(unpackWarehouse(s.play), 0, (id) => { const p = s.people[id]; return p ? { position: p.position as never, jersey: p.jersey } : undefined; });
   events = eventsOf(reel);
   plan = planOf(events, (reel.states.length - 1 - reel.start) * reel.config.sim.tickMs);
+  const f = reel.config.sport.field;
+  track = trackOf({ views: reel.views, start: reel.start, tickMs: reel.config.sim.tickMs, offense: reel.offense, size: { widthYds: f.widthYds, totalYds: f.lengthYds + 2 * f.endZoneYds }, yardM: DEFAULT_SCREEN.yardM, star: s.starSlot });
   look = { home: await logo(s.home), away: await logo(s.away) };
   openReplay3d(reel, {
     home: s.home, away: s.away, title: s.id,
     config: { ...DEFAULT_REPLAY_3D, leadInMs: DEFAULT_PLAN.leadS * 1000, holdEndMs: 20_000, kitWaitMs: 600_000 },
     nextContacts: true,
-    record: { shape: 'portrait', frame: () => {}, end: () => {} },
+    record: { shape: 'portrait', frame: () => {}, end: () => {}, shot: () => { const s = plan.shots[shot]!, at = hooks().clock().at; return s.view === 'close' ? track.close(at, s) : track.tv(at); } },
   });
   const css = document.createElement('style');
-  css.textContent = `.r3d.r3d-rec.portrait .r3d-canvas { width: ${SIZE.w / 2}px; height: ${SIZE.h / 2}px; }`;
+  css.textContent = `.r3d.r3d-rec.portrait .r3d-canvas { width: ${(SIZE.w / 2) * FIELD_SHARE}px; height: ${(SIZE.h / 2) * FIELD_SHARE}px; }`;
   document.head.appendChild(css);
   for (let i = 0; i < 1200 && !hooks().real(); i++) { await wait(250); if (hooks().ready()) hooks().restart(); }
   if (!hooks().real()) throw new Error('the players never came in');
@@ -84,7 +86,6 @@ function start(i: number): void {
   shot = i;
   h.speed(1);
   h.restart();
-  if (s.view === 'close') { h.follow(spec.starSlot); h.free.set(CLOSE); } else { h.follow(null); h.free.reset(); }
   // Long steps far off, video steps for the last stretch, so every stride is settled when the shot opens.
   while (h.clock().at < s.from - 1) tick(Math.min(s.from - h.clock().at > 900 ? 90 : 1000 / DEFAULT_PLAN.fps, s.from - h.clock().at));
   h.speed(s.speed);

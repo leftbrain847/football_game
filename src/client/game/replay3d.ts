@@ -24,6 +24,7 @@ import { loadRealPlayers } from './real_players';
 import { DEFAULT_STAGE, Stage, type StageConfig } from './stage';
 import { FieldPlay } from './world';
 import { FREE_CAM_WORDS, freeCamHands } from './free_cam';
+import type { CamShot } from '../../game/free_cam';
 import { looksOf } from './looks';
 import './game.css';
 import './replay3d.css';
@@ -54,7 +55,11 @@ export interface Replay3dOptions {
    * Recording: the field takes the video's shape, no controls show, `frame` gets the canvas right after each drawn
    * frame once the players are in (the drawing buffer is only readable then), and `end` is called once at the end.
    */
-  record?: { shape: 'portrait' | 'landscape'; frame: (canvas: HTMLCanvasElement) => void; end: () => void };
+  record?: {
+    shape: 'portrait' | 'landscape'; frame: (canvas: HTMLCanvasElement) => void; end: () => void;
+    /** The clip factory's own camera (tools/clip_factory/): given the TV rig's shot, the one to draw. With it the picture is plain: no landing ring. */
+    shot?: (rig: CamShot) => CamShot;
+  };
   /**
    * A small screen inside the page (the title screen's TV, src/client/office_tv.ts): the field fills `host`, with no
    * controls, no dialog, no keys and no hands on the camera; `end` is called once when the snap has played.
@@ -299,7 +304,7 @@ export function openReplay3d(reel: ReplayReel, o: Replay3dOptions): () => void {
     venue.resize(w, h);
     field.frame(prevV, currV, at.alpha, simDt, {
       routes: [], snapMs, dots: [], snappedId: null, aim: null,
-      landing: curr.ball.status === 'inFlight' && !curr.loose && curr.phase === 'live' ? curr.ball.to : null,
+      landing: !o.record?.shot && curr.ball.status === 'inFlight' && !curr.loose && curr.phase === 'live' ? curr.ball.to : null,
       tints: {}, selectedId: null, carrierId: null, showTints: false,
       camera: venue.camera.position,
       lens: { fovDeg: venue.camera.fov, device: venue.device },
@@ -334,12 +339,12 @@ export function openReplay3d(reel: ReplayReel, o: Replay3dOptions): () => void {
       const dx = on.x - base.look.x, dz = on.z - base.look.z;
       base.pos.x += dx; base.pos.z += dz; base.look.x = on.x; base.look.z = on.z;
     }
-    const drawn = free.shot(base);
+    const drawn = o.record?.shot ? o.record.shot(base) : free.shot(base);
     venue.camera.position.set(drawn.pos.x, drawn.pos.y, drawn.pos.z);
     venue.camera.fov = drawn.fov;
     venue.camera.updateProjectionMatrix();
     // The close-up keeps the face centred, and so does a view the player has turned (it orbits its look point).
-    applyLosShift(venue.camera, CAM_ADJUST_DEFAULT.losPct, free.moved ? 0 : 1 - k);
+    applyLosShift(venue.camera, CAM_ADJUST_DEFAULT.losPct, free.moved || o.record?.shot ? 0 : 1 - k);
     venue.camera.lookAt(drawn.look.x, drawn.look.y, drawn.look.z);
     // A saved video and the title screen's TV show the play as a broadcast does: no bars.
     if (!bare) field.drawEnergy(venue.camera, energy[at.curr]!, w, h, [], barOpacity(sinceSnapS(reel.states[at.curr]!)));

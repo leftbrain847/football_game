@@ -62,3 +62,5 @@ export function planOf(events: readonly PlayEvent[], endMs: number, cfg: PlanCon
   if (seconds < cfg.minS) { live.to += (cfg.minS - seconds) * 1000; seconds = cfg.minS; }
   return { shots, seconds, momentMs, endMs };
 }
+
+export const quarterWords = (q: number): string => (q > 4 ? (q === 5 ? 'OT' : `OT${q - 4}`) : `Q${q}`);

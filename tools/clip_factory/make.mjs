@@ -2,6 +2,7 @@
 // 15 s, H.264 with sound), with a contact sheet. Nobody chooses by hand, nothing is posted, nothing goes in the repo.
 //   node tools/clip_factory/make.mjs --out <dir> [--seeds 2031,77] [--n 5] [--picks <specs.json>] [--only <id,id>] [--stills 4] [--sheet]
 // `--picks`: film these specs again without playing the season. `--stills K`: K frames a clip instead of a video.
+// `--draft`: a rough, quick picture.
 // Needs Playwright (as tools/clip/shoot.mjs) and ffmpeg on the machine; neither is a dependency of the app.
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -23,7 +24,7 @@ async function picks() {
   await build({ entryPoints: [join(root, 'tools/clip_factory/sim.ts')], bundle: true, platform: 'node', format: 'esm', outfile: js, logLevel: 'warning', alias: { '3d_engine': join(root, 'vendor/3d_engine') } });
   const files = await Promise.all(val('--seeds', '2031').split(',').map((seed) => new Promise((ok, no) => {
     const file = join(out, `specs_${seed}.json`);
-    spawn('node', [js, seed, String(n * 2), file], { stdio: 'inherit' }).on('exit', (c) => (c ? no(new Error(`league ${seed} failed`)) : ok(file)));
+    spawn('node', [js, seed, String(n * 2), file, join(out, `season_${seed}.json`)], { stdio: 'inherit' }).on('exit', (c) => (c ? no(new Error(`league ${seed} failed`)) : ok(file)));
   })));
   return choose(files.flatMap((f) => JSON.parse(readFileSync(f, 'utf8'))));
 }
@@ -41,16 +42,18 @@ writeFileSync(join(out, 'specs.json'), JSON.stringify(specs));
 
 let chromium;
 try { ({ chromium } = createRequire(import.meta.url)('playwright')); } catch { ({ chromium } = createRequire(process.env.PLAYWRIGHT_FROM ?? '/opt/npm-tools/node_modules/')('playwright')); }
-const server = await createServer({ root, logLevel: 'error', server: { port: 0, host: '127.0.0.1', hmr: false, watch: null } });
+// The page's own imports are bundled before it opens: found late, vite would ask for a reload, and nobody is there to do it.
+const server = await createServer({ root, logLevel: 'error', optimizeDeps: { entries: ['tools/clip_factory/page.html'], include: ['three'] }, server: { port: 0, host: '127.0.0.1', hmr: false, watch: null } });
 await server.listen();
 const url = `${server.resolvedUrls.local[0]}tools/clip_factory/page.html`;
 const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 
 async function film(spec) {
   const page = await (await browser.newContext({ viewport: { width: 540, height: 960 }, deviceScaleFactor: 2 })).newPage();
+  page.on('console', (m) => { if (m.type() === 'error') console.error('page:', m.text()); });
   page.on('pageerror', (e) => console.error('page:', String(e)));
-  await page.goto(url);
-  await page.waitForFunction(() => document.body.dataset.ready, null, { timeout: 180000 });
+  await page.goto(has('--draft') ? `${url}?draft=1` : url);
+  await page.waitForFunction(() => document.body.dataset.ready, null, { timeout: 180000, polling: 200 });
   const { plan, events } = await page.evaluate((s) => window.__factory.load(s), spec);
   const name = `${spec.id}_${spec.kind}`, frames = Math.round(plan.seconds * FPS), t0 = Date.now();
   console.log(`${name}: ${plan.seconds.toFixed(1)} s, ${frames} frames | ${spec.hook} | ${spec.payoff}`);
