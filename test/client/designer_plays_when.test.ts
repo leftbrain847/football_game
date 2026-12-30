@@ -7,7 +7,7 @@ import { newDefenseDesign } from '../../src/league/adapt/defense_design';
 import { designOf, giveDesign, newDesign, saveDesign, teamsBehind, teamsWith } from '../../src/league';
 import { franchiseDefenseHost, playbookWords } from '../../src/client/designer/host';
 import { fakePage } from './fake_dom';
-import { toggled, usedWords, useWith } from '../../src/client/designer/defense_use';
+import { coachs, toggled, usedWords, useWith } from '../../src/client/designer/defense_use';
 
 const packs = DEFAULT_GAME_CONFIG.formation.defensePackages, ids = packs.map((p) => p.id);
 const entry = (id: string, packageId?: string): DefenseBookEntry => ({ design: { ...newDefenseDesign(id, id), ...(packageId ? { packageId } : {}) }, since: 2026, origin: 'user' }) as DefenseBookEntry;
@@ -36,6 +36,11 @@ describe('when a defense in your book plays, in words', () => {
     expect(words([set(entry('a'), { often: 0 })])['a']).toBe('Played only when you call it');
     const two = words([set(entry('a'), { often: 1 }), set(entry('b'), { often: 1 })]);
     expect(two['a']).toBe('Your staff plays it on 50% of its calls, not 100%: your other defenses want the same snaps');
+  });
+
+  it('one the staff drew up is left to it while its coach learns, until you set it', () => {
+    const own = { ...entry('own'), origin: 'invented' as const };
+    expect([coachs(own, true), coachs(own, false), coachs({ ...own, use: { often: 0.5 } }, true), coachs(entry('mine'), true)]).toEqual([true, false, false, false]);
   });
 
   it('the chips: none or all of a kind is any', () => {

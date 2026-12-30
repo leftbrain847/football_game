@@ -21,6 +21,11 @@ import { DEFAULT_CALLER_CONFIG, expish, type Belief, type CallerConfig, type Sty
 export interface SchemeConfig {
   /** Off: schemes stay where they started (the league before schemes grew). */
   enabled: boolean;
+  /**
+   * A season's summary keeps who changed defense and who copied whom (`SchemeMove`), for the season notes. No game reads
+   * it, but it is part of the league's history, which the long fingerprint covers: off until J has that pin moved.
+   */
+  keepMoves: boolean;
   /** Share of the way a scheme moves toward this offseason's target. */
   rate: number;
   /** Film: how sharply the target favours the calls that held the offenses faced (per EPA per snap). */
@@ -39,7 +44,7 @@ export interface SchemeConfig {
   round: number;
 }
 
-export const DEFAULT_SCHEME_CONFIG: SchemeConfig = { enabled: true, rate: 0.35, sharpness: 4, min: 0.3, max: 3, priorSnaps: 15, copyWeight: 0.4, peers: 4, jitterSd: 0.08, round: 2 };
+export const DEFAULT_SCHEME_CONFIG: SchemeConfig = { enabled: true, keepMoves: false, rate: 0.35, sharpness: 4, min: 0.3, max: 3, priorSnaps: 15, copyWeight: 0.4, peers: 4, jitterSd: 0.08, round: 2 };
 
 type Mix = Partial<Record<CoverageType, number>>;
 
@@ -121,8 +126,11 @@ export interface SchemeSeason {
   mix: Readonly<Record<TeamId, Record<string, number>>>;
 }
 
-/** Every staff's scheme after the offseason (film, copying, taste), labelled by the named scheme it's nearest to. */
-export function evolveSchemes(staffs: Readonly<Record<TeamId, TeamStaff>>, season: SchemeSeason, seed: number, year: number, cfg: SchemeConfig = DEFAULT_SCHEME_CONFIG, caller: CallerConfig = DEFAULT_CALLER_CONFIG): Record<TeamId, TeamStaff> {
+/** A staff whose defense is another named scheme after an offseason than before it, or that copied one: `from` and `to` the names, `of` whose it took from. */
+export interface SchemeMove { t: TeamId; from: string; to: string; of?: TeamId }
+
+/** Every staff's scheme after the offseason (film, copying, taste), labelled by the named scheme it's nearest to. `moves`: filled with who changed and who copied whom. */
+export function evolveSchemes(staffs: Readonly<Record<TeamId, TeamStaff>>, season: SchemeSeason, seed: number, year: number, cfg: SchemeConfig = DEFAULT_SCHEME_CONFIG, caller: CallerConfig = DEFAULT_CALLER_CONFIG, moves?: SchemeMove[]): Record<TeamId, TeamStaff> {
   if (!cfg.enabled) return { ...staffs };
   const ids = Object.keys(staffs).sort();
   const allowed = ids.filter((t) => season.allowed[t] !== undefined).sort((a, b) => season.allowed[a]! - season.allowed[b]! || (a < b ? -1 : 1));
@@ -132,18 +140,20 @@ export function evolveSchemes(staffs: Readonly<Record<TeamId, TeamStaff>>, seaso
     const st = staffs[t]!;
     const old = normalized(schemeOf(st.style, caller));
     const film = filmTarget(st.defense, facedMix(t, season.games, season.mix), cfg) ?? old;
-    let target = film;
+    let target = film, of: TeamId | undefined;
     // Copying a better defense's scheme.
     const peers = allowed.filter((x) => x !== t).slice(0, cfg.peers);
     if (peers.length && (season.allowed[t] ?? -Infinity) > median && hashUnit(seed, 'scheme-copy', year, t) < st.style.copycat) {
       const from = peers[Math.floor(hashUnit(seed, 'scheme-peer', year, t) * peers.length) % peers.length]!;
+      of = from;
       const theirs = normalized(schemeOf(staffs[from]!.style, caller));
       target = Object.fromEntries(COVERAGE_TYPES.map((c) => [c, (1 - cfg.copyWeight) * film[c] + cfg.copyWeight * theirs[c]])) as Record<CoverageType, number>;
     }
     const f = Math.pow(10, cfg.round);
     const next = normalized(Object.fromEntries(COVERAGE_TYPES.map((c) => [c, Math.max(cfg.min, ((1 - cfg.rate) * old[c] + cfg.rate * target[c]) * (1 + cfg.jitterSd * (st.style.drift ?? 1) * hashNormal(seed, 'scheme-taste', year, t, c)))])));
     const schemeMix = Object.fromEntries(COVERAGE_TYPES.map((c) => [c, Math.round(next[c] * f) / f])) as Mix;
-    const label = schemeLabel(schemeMix, caller);
+    const label = schemeLabel(schemeMix, caller), was = moves && schemeLabel(schemeOf(st.style, caller), caller);
+    if (moves && was !== undefined && label !== undefined && (was !== label || of)) moves.push({ t, from: was, to: label, ...(of ? { of } : {}) });
     out[t] = { ...st, style: { ...st.style, schemeMix, ...(label !== undefined ? { scheme: label } : {}) } };
   }
   return out;

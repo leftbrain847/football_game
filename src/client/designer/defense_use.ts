@@ -28,6 +28,10 @@ function whenWords(u: DefenseUse, cfg: DefenseUseConfig): string {
   return `${u.downs ? ` on ${listed(u.downs.map(ordinal))} down` : ''}${go.length ? ` with ${listed(go, 'or')}` : ''}`;
 }
 
+/** Your staff's own or copied design, left to it: its coach weighs it against the plain call each snap (`pickDesign`), so there is no share to say. */
+export const coachs = (e: Pick<DefenseBookEntry, 'use' | 'origin'>, learns: boolean): boolean => learns && e.origin !== 'user' && !e.use;
+export const COACHS_WORDS = 'Your staff’s own: it plays it when practice and film say it helps. Set how often to decide yourself';
+
 /** How often a defense in your book is played, as it comes out beside the others: one line, for the list and its page. */
 export function usedWords(e: Pick<DefenseBookEntry, 'use'>, used: DesignUsed, packs: readonly { id: string; label: string }[], cfg: DefenseUseConfig = DEFAULT_DEFENSE_USE): string {
   const some = used.on.length < packs.length ? `${listed(used.on.map((id) => packs.find((p) => p.id === id)?.label ?? id))} ` : '';

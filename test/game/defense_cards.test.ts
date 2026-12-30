@@ -56,4 +56,20 @@ describe('your defenses as cards', () => {
     }
     expect(played).toBe(3);
   });
+
+  it('one the staff drew turns with the offense: its card and the snap turn the same way', () => {
+    const g = parityGames().find((x) => x.ctx.coaching)!, lg = new LeagueGame(startJob(g.ctx, g.job)), base = lg.view().base;
+    const design = drawn('def.1', 'nickel'), turns = yourDefenses([{ design, turns: true }], base)[0]!, stands = yourDefenses([{ design }], base)[0]!;
+    const xs = new Set<string>();
+    for (let i = 0; i < 400 && xs.size < 2 && !lg.done; i++) {
+      const pre = lg.upcoming();
+      if (pre?.kind === 'snap' && lg.side(pre.snap.offense) === 1) {
+        const at = (c: typeof turns, card: boolean) => { const l = lg.lineUp({ defense: yourDefenseCall(c, pre.snap.setup, base, 1), ...(card ? { card } : {}) }); if (!l || isRefused(l) || !('ov' in l)) throw new Error('no snap'); return l.snap.config.formation.defenseSpots?.[4]; };
+        expect(at(turns, true)).toEqual(at(turns, false));
+        xs.add(JSON.stringify(at(turns, false)) === JSON.stringify(at(stands, false)) ? 'as drawn' : 'turned');
+      }
+      lg.step();
+    }
+    expect(xs.has('turned')).toBe(true);
+  });
 });

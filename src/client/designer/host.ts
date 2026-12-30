@@ -20,9 +20,10 @@ import { playName } from '../league/play_link';
 import { exhibitionLayer } from '../sandbox/store';
 import type { KeyValue } from '../teams/store';
 import { el } from '../ui';
+import { DEFAULT_DEFENSE_IDEAS } from '../../league/adapt/defense_ideas';
 import { DEFAULT_ADAPT_CONFIG } from '../../league/adapt/learn';
 import { forBook } from './defense';
-import { usedWords } from './defense_use';
+import { COACHS_WORDS, coachs, usedWords } from './defense_use';
 
 /** "In 2 playbooks. They run it as it was before your last change: add it again to update them." */
 export function playbookWords(teams: number, behind: number): string {
@@ -244,10 +245,12 @@ export function franchiseDefenseHost(o: FranchiseHostOptions): DefenseHost {
   const wordsNow = (): ((id: string) => string) => {
     const rules = leagueRulesOf(o.state()), entries = book(), packs = rules.formation.defensePackages;
     const bad = new Set(entries.filter((e) => defenseViolationsOf(e.design, rules).length).map((e) => e.design.id));
-    const used = designsUsed({ defenseBook: [...entries] }, packs.map((p) => p.id), rules.sport.series.downsPerSeries, (d) => !bad.has(d.id));
+    // With its own ideas on, the staff weighs what it drew up or copied itself, on calls none of yours took.
+    const learns = DEFAULT_DEFENSE_IDEAS.enabled;
+    const used = designsUsed({ defenseBook: entries.filter((e) => !coachs(e, learns)) }, packs.map((p) => p.id), rules.sport.series.downsPerSeries, (d) => !bad.has(d.id));
     return (id) => {
       const e = entries.find((x) => x.design.id === id);
-      return !e ? '' : bad.has(id) ? 'Not legal under today’s rules, so it isn’t played' : usedWords(e, used[id]!, packs);
+      return !e ? '' : bad.has(id) ? 'Not legal under today’s rules, so it isn’t played' : coachs(e, learns) ? COACHS_WORDS : usedWords(e, used[id]!, packs);
     };
   };
   return {
