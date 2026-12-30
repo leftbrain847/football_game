@@ -33,7 +33,7 @@ export interface FourthAskConfig {
 }
 
 export const DEFAULT_FOURTH_ASK: FourthAskConfig = {
-  enabled: false,
+  enabled: true,
   words: {
     staff: 'Your staff would {call}',
     calls: { go: 'go for it', punt: 'punt', fieldGoal: 'kick the field goal' },

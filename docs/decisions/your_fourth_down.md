@@ -6,5 +6,5 @@
 - **The staff's call shown** includes the end of a half (no punt with the game about to be lost, the last-second field goal), as when you watch. An independent review found the card saying punt there. A step in your name still never makes those calls for you.
 - **No odds** before the league has enough film (`wpReady`), in a league with no staffs, and in overtime, whose ending the odds don't know. The odds are the league's average kicker and offense; the field goal's own chance is your kicker's, under this sky, so the card says whose odds they are ("for an average team").
 - **Your calls are film.** An overruled fourth down is kept as the call you made, so your staff learns from it, as with your plays.
-- **Off as shipped** (`DEFAULT_FOURTH_ASK.enabled`): switching it on changes what a franchise game shows, so it waits for J.
+- **On** (`DEFAULT_FOURTH_ASK.enabled`, 2026-12-30). `runGame`'s `fourthAsk: false` is the game before: your staff decides.
 - Not covered: a field goal on an earlier down as a half runs out. A league game's step takes `fourth` on the last down only.
