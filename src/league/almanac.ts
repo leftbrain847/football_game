@@ -452,3 +452,9 @@ export function hallRows(src: AlmanacSource, cfg: AlmanacConfig = DEFAULT_ALMANA
     moments: hallMoments(src.franchise, e.id),
   }));
 }
+
+/** The men you followed who have retired, latest first: hall of famers and the rest (`LeagueWorld.kept`), as the hall tells them. */
+export function retiredFollows(src: AlmanacSource & { kept?: readonly HallEntry[] | undefined }, follow: readonly PlayerId[]): HallRow[] {
+  const mine = new Set(follow);
+  return hallRows({ ...src, hall: [...src.hall, ...(src.kept ?? [])].filter((e) => mine.has(e.id)) });
+}
