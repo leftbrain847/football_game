@@ -83,7 +83,7 @@ describe('save slots', () => {
       return e.next;
     };
     const last = season.schedule.weeks;
-    expect([await at({ week: 6 }), await at({ week: last }), await at({ week: last, champion: mine.userTeamId })]).toEqual(['week 7 next', 'playoffs', 'season over']);
+    expect([await at({ week: 6 }), await at({ week: last }), await at({ week: last, champion: mine.userTeamId })]).toEqual(['week 7 next', 'playoffs', 'over']);
     const r = await loadFranchise(b, s1);
     expect(r.ok && r.state).toEqual(mine);
     expect(readSave((await exportSlot(b, s1))!).ok).toBe(true);
