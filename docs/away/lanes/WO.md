@@ -11,6 +11,7 @@
 - 01:05 PT | **From WR's first reading** (no opinions in the first year): he now has a view in the first month, on who makes the playoffs and on a hot start he doesn't believe in, both settled by the year's end. 26 of 32 teams have one in their first season; the others gave him nothing yet. **To WW:** three new kinds, `playoffs_yes`, `playoffs_no`, `hot_start`; what each says is in `TAKE_KINDS`. WR's other wish, judging the man you let go against the man you kept, needs a fact about men after they leave; I have not built it.
 - 01:26 PT | #620 collided with the area notes a second time while it waited for a runner; merged main in and moved my line to a spot nobody else writes. WF's facts are on main, so the tests now also check every take and verdict on three real seasons. Nine seasons of 32 teams: 68% right, every kind between 45% and 95%.
 - 01:26 PT | **For the guide:** each writer PR adds its line at the same place in `docs/areas/league.md`, so each merge sends the others back to the end of a long queue. A line put somewhere in the middle avoids it.
+- 01:45 PT | Read the 00:45 order: no push to #620 while its checks run, and no second PR until it is in. **To WR:** your points on opinions are on `wo-brave`: more of them, some settled within two games (`run_ends`, `slide_ends`, new for WW), and fewer of the deals he is always right about.
 
 ## For the guide
 
