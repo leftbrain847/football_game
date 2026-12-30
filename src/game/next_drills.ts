@@ -78,7 +78,7 @@ export const fakedHimOut = (events: readonly SimEvent[]): boolean => {
 };
 
 /** The look-off drill: he has drifted at least this far from the ball's spot, yards, before he throws back the other way. */
-export const LOOK_OFF = { driftYds: 1 };
+export const LOOK_OFF = { driftYds: 0.5 };
 /** He drifted one way and completed a pass on the other side. (He stands where he threw from until the whistle.) */
 export const lookedThemOff = (events: readonly SimEvent[], _from: number | null, play: Partial<Pick<PlayState, 'disks' | 'spotX'>>): boolean => {
   const qb = play.disks?.find((d) => d.id === 'o0'), thrown = events.find((e) => e.type === 'throw');
@@ -184,7 +184,7 @@ export const NEXT_DRILLS: readonly NextDrill[] = [
       step: 'Fake a throw',
       hike: 'The deep man is waiting on this throw. Tap HIKE, then press ↑ on the d-pad to fake it to him',
       hint: { touch: 'Press ↑ on the d-pad to fake. He bites: now throw it over him, on the dot', keys: 'Click ↑ on the d-pad to fake. He bites: now throw it over him (A)' },
-      retry: 'Again. Fake first (↑ on the d-pad), and throw as soon as he steps up',
+      retry: 'Again. Fake (↑ on the d-pad), then a quick tap on the dot as soon as he steps up',
       carryHint: null,
       playId: 'drillFake',
       // On this snap the drill is fair on every difficulty: done right it works, done wrong it doesn't.

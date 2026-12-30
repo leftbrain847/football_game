@@ -36,6 +36,7 @@ describe('pump fake', () => {
   }; };
   it('a fake, a beat, then the throw: open every time; with no fake the deep man has it', () => each((level) => {
     for (const [f, t] of [[500, 1500], [600, 1800], [900, 2000], [1200, 2600], [1200, 3200]] as const) expect([level, f, t, play('pumpFake', hand(f, t), level).verdict]).toEqual([level, f, t, 'pass']);
+    expect([level, play('pumpFake', hand(900, 2000), level, [], []).verdict]).toEqual([level, 'pass']);
     const plain = play('pumpFake', hand(null, 2000), level);
     expect(plain.verdict).toBe('miss');
     // He takes it away.
@@ -53,6 +54,10 @@ describe('look off', () => {
   it('push right, throw left when he has gone: touch or bullet, soon or a second late, it is there', () => each((level) => {
     for (const style of ['touch', 'bullet'] as const) for (const from of [300, 700]) for (const forMs of [700, 1000]) for (const after of [0, 200, 500])
       expect([level, style, from, forMs, after, play('lookOff', hand(0.65, from, forMs, after, style), level).verdict]).toEqual([level, style, from, forMs, after, 'pass']);
+    // A full push too, short or long, with the stick let go before the throw.
+    for (const forMs of [500, 1000, 1300]) expect([level, forMs, play('lookOff', hand(1, 300, forMs, 300, 'touch'), level).verdict]).toEqual([level, forMs, 'pass']);
+    // ...and with nothing but its own feature on.
+    expect([level, play('lookOff', hand(0.65, 300, 900, 200, 'touch'), level, [], []).verdict]).toEqual([level, 'pass']);
   }));
   it('stand still, or drift to the throw, and it is no pass; standing still, a bullet is his on every level', () => each((level) => {
     const still = play('lookOff', hand(0, 300, 0, 1500, 'bullet'), level);
