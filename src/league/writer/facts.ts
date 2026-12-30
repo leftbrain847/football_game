@@ -287,7 +287,7 @@ export function weekFacts(i: WeekInput, cfg: FactsConfig = DEFAULT_FACTS_CONFIG)
   // The regular season is over: in, or out.
   if (wk >= after.schedule.weeks) {
     const seed = seedConferences(f, after, i.league ?? DEFAULT_LEAGUE_SIM_CONFIG).map((x) => x.indexOf(team) + 1).find((x) => x > 0) ?? 0;
-    out.push(teamFact(d, when, 'playoffs', { made: seed > 0, ...(seed ? { seed } : {}), place: placeOf(d, after), ...recordData(after.records[team]) }));
+    out.push(teamFact(d, when, 'playoffs', { made: seed > 0, ...(seed ? { seed } : {}), place: placeOf(d, after), ...recordData(after.records[team]), ...waitData(d, after.year) }));
   }
 
   if (i.was) out.push(...midseasonMoves(d, i.was, when, starters));
@@ -481,6 +481,12 @@ export interface SeasonInput {
 /** Where `n` of a stat puts a man in the league this season, 1 the most. */
 const rankIn = (s: LeagueSeason, st: StatKey, n: number): number => 1 + Object.values(s.players).filter((x) => (x.line[st] ?? 0) > n).length;
 
+/** How long it had been before this season, from the league's own history: the last year in the playoffs and the last title, and how many seasons the league has played. */
+function waitData(d: Desk, year: number): Data {
+  const had = d.w.history.filter((h) => h.year < year), reached = had.filter((h) => h.playoffs.some((g) => g.h === d.team || g.a === d.team)).pop(), won = had.filter((h) => h.champion === d.team).pop();
+  return { before: had.length, ...(reached ? { lastPlayoffs: reached.year } : {}), ...(won ? { lastTitle: won.year } : {}) };
+}
+
 /** The year looked back on: how the team did, and each man's season. Dated to the final, the league's last game. */
 export function seasonFacts(i: SeasonInput, cfg: FactsConfig = DEFAULT_FACTS_CONFIG): Fact[] {
   const { season: s, team } = i, d = deskOf(i.world, team, i.past ?? [], cfg, i.watch), when: When = { year: s.year, week: PLAYOFF_WEEK + s.rounds }, r = s.records[team];
@@ -489,10 +495,10 @@ export function seasonFacts(i: SeasonInput, cfg: FactsConfig = DEFAULT_FACTS_CON
   const lost = s.playoffs.find((g) => (g.home === team || g.away === team) && g.winner !== team), prev = i.world.history.find((h) => h.year === s.year - 1)?.records[team];
   const wins = i.world.history.map((h) => h.records[team]?.[0]).filter((x): x is number => x !== undefined);
   out.push(teamFact(d, when, 'season', {
-    ...recordData(r), pf: r.pf, pa: r.pa, place: placeOf(d, s), playoffs: seed > 0, champion: s.champion === team,
+    ...recordData(r), pf: r.pf, pa: r.pa, place: placeOf(d, s), playoffs: seed > 0, champion: s.champion === team, ...waitData(d, s.year),
     ...(seed ? { seed } : {}), ...(lost ? { lostRound: lost.round, rounds: s.rounds } : {}), ...(prev ? { pw: prev[0], pl: prev[1], pt: prev[2] } : {}),
     // Against every season the league has played: how many, and whether none was better or worse.
-    ...(wins.length ? { before: wins.length, best: wins.every((x) => x < r.w), worst: wins.every((x) => x > r.w) } : {}),
+    ...(wins.length ? { best: wins.every((x) => x < r.w), worst: wins.every((x) => x > r.w) } : {}),
   }));
   const depth = depthOf(i.world, s), starts = new Map<PlayerId, number>(), weeks = s.schedule.weeks;
   for (let w = 1; w <= weeks; w++) if (!byeOf(s, team, w)) for (const id of startersIn(d, depth, w).keys()) starts.set(id, (starts.get(id) ?? 0) + 1);
@@ -592,7 +598,7 @@ export function offseasonFacts(i: OffseasonInput, cfg: FactsConfig = DEFAULT_FAC
     const m = moves.filter((x) => x.player === id && x.from === team).pop();
     // Dated to the season he won't play: the seasons he gave the team are the ones up to it.
     const here = root(was, p).joined;
-    if (!gone) { if (starts.get(id) || cared(id) || (here ?? year) <= s.year - 2) out.push(playerFact(was, when, 'retired', p, started(id), { ...total, started: starts.get(id) ?? 0, ...(here !== undefined ? { titles: before.history.filter((h) => h.champion === team && here <= h.year).length + (s.champion === team ? 1 : 0) } : {}) }, { share: started(id) ? 1 : cfg.backup })); continue; }
+    if (!gone) { if (starts.get(id) || cared(id) || (here ?? year) <= s.year - 2) out.push(playerFact(was, when, 'retired', p, started(id), { ...total, started: starts.get(id) ?? 0, ...(here !== undefined ? { titles: before.history.filter((h) => h.champion === team && here <= h.year).length + (s.champion === team ? 1 : 0) } : {}) }, { share: started(id) || (here !== undefined && year - here >= cfg.longHere) ? 1 : cfg.backup })); continue; }
     if (!started(id) && !cared(id)) continue;
     const to = [...Object.values(after.franchise.rosters)].find((x) => x.active.includes(id) || x.practice.includes(id) || x.reserve.includes(id))?.teamId;
     out.push(playerFact(was, when, 'left', p, true, { way: m?.kind === 'trade' ? 'traded' : m?.kind === 'expire' ? 'expired' : 'released', ...(to ? { to, toName: d.city(to) } : {}), ...total }));

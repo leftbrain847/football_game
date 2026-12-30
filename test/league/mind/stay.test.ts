@@ -1,6 +1,6 @@
 /** A man has a say when his deal ends (src/league/mind/stay.ts): his facts, his price, what you can know of it before and read after. */
 import { describe, expect, it } from 'vitest';
-import { generateFranchise, withCareer } from '../../../src/franchise';
+import { generateFranchise, overall, withCareer } from '../../../src/franchise';
 import { DEFAULT_CONTRACT_CONFIG as C, apyOf, capHit, lastYearOf, marketOf, payroll } from '../../../src/franchise/contracts';
 import { DEFAULT_LEAGUE_SIM_CONFIG, newSeason, newWorld, offseason } from '../../../src/league';
 import { DEFAULT_STAY_CONFIG, STAY_REASONS, answersOf, stayAsk, stayBookOf, stayFacts, stayPoints, stayRange, yearsHere, type StayFacts } from '../../../src/league/mind/stay';
@@ -58,7 +58,8 @@ describe('what you can know before', () => {
     for (const loyalty of [0, 30, 77, 100]) for (const ambition of [0, 45, 100]) {
       const a = stayAsk(f, { loyalty, ambition });
       expect(a.total).toBeGreaterThanOrEqual(wide.total.lo - 1e-9);
-      expect(a.total).toBeLessThanOrEqual(wide.total.hi + 1e-9);
+      // One who would need more than any team pays leaves: no price to quote.
+      if (!a.leaves) expect(a.total).toBeLessThanOrEqual(wide.total.hi + 1e-9);
       const exact = stayRange(f, { loyalty: { lo: loyalty, hi: loyalty }, ambition: { lo: ambition, hi: ambition } });
       expect(exact.total).toEqual({ lo: a.total, hi: a.total });
       expect(exact.leaves).toBe(a.leaves ? 'yes' : 'no');
@@ -70,7 +71,7 @@ describe('what you can know before', () => {
 describe('how long he has been here', () => {
   const chart = (t: string, ids: string[]) => ({ [t]: { QB: ids } });
   const row = (kind: number, id: string, team: string, from = ''): [number, number, string, string, string, number, number, number, number] => [0, kind, id, team, from, 0, 0, 0, 0];
-  const career = (seasons: number, teams: string[]) => ({ gp: 1, seasons, first: 0, last: 0, line: {}, teams });
+  const career = (seasons: number, teams: string[], last = 2032) => ({ gp: 1, seasons, first: 0, last, line: {}, teams });
   const DRAFT = 0, SIGN = 1, EXPIRE = 4, TRADE = 5;
   const ledger = {
     tx: [
@@ -80,7 +81,7 @@ describe('how long he has been here', () => {
     ],
     depth: [{ year: 2030, charts: { ...chart('b', ['swap']) }, out: [] }, { year: 2031, charts: { ...chart('b', ['swap']) }, out: [] }, { year: 2032, charts: { ...chart('a', ['swap', 'old', 'lifer']) }, out: [] }],
   };
-  const y = yearsHere({ ledger, season: 2032, careers: { lifer: career(9, ['a']), old: career(9, ['b', 'a']) } });
+  const y = yearsHere({ ledger, season: 2032, careers: { lifer: career(9, ['a']), playing: career(9, ['a'], 2031), old: career(9, ['b', 'a']) } });
   it('from the year he joined, by whatever way', () => {
     expect(y('traded', 'a')).toEqual({ years: 3, atLeast: false });
     expect(y('rookie', 'a')).toEqual({ years: 3, atLeast: false });
@@ -96,6 +97,8 @@ describe('how long he has been here', () => {
   });
   it('past what the league keeps: his whole career if it was all here, else at least that long', () => {
     expect(y('lifer', 'a')).toEqual({ years: 9, atLeast: false });
+    // His career has not taken in the season being played yet: it counts as well.
+    expect(y('playing', 'a')).toEqual({ years: 10, atLeast: false });
     expect(y('old', 'a')).toEqual({ years: 3, atLeast: true });
   });
 });
@@ -108,7 +111,7 @@ describe('a summer with it on', () => {
   const year = season.year + 1, o = offseason(w, season, cfg), f = o.world.franchise, tx = transactionsOf(o.world.ledger!, year);
   const all = f.league.teams.flatMap((t) => answersOf(f, t.id));
 
-  it('off, the summer is the one it always was, and the save holds nothing of it', () => {
+  it('off as shipped and off when stated are one summer, and the save holds nothing of it', () => {
     const off = offseason(w, season), said = offseason(w, season, { ...DEFAULT_LEAGUE_SIM_CONFIG, stay: { ...ON, enabled: false } });
     expect(stayBookOf(off.world.franchise)).toBeNull();
     expect(off.world.franchise.extra?.['stay']).toBeUndefined();
@@ -140,6 +143,14 @@ describe('a summer with it on', () => {
     }
   });
 
+  it('reads who starts off the chart the season ended with, your staff’s changes included', () => {
+    const facts = stayFacts({ franchise: w.franchise, season: season.year, records: season.records, starters: cfg.trades.starters }, year), m = marketOf(w.franchise);
+    const a = all.find((x) => { const g = facts(w.franchise.players[x.player]!, x.team, m); return x.points.job === 0 && g.starts && g.wouldStart && w.franchise.players[x.player]!.position === 'QB'; })!;
+    const chart = w.franchise.depthCharts[a.team]!, benched = { ...chart, slots: { ...chart.slots, QB: [...chart.slots.QB.filter((id) => id !== a.player), a.player] } };
+    const after = offseason(w, { ...season, charts: { [a.team]: benched } }, cfg).world.franchise;
+    expect(answersOf(after, a.team).find((x) => x.player === a.player)!.points.job).toBeGreaterThan(0);
+  });
+
   it('every team is still under the cap with every man under contract', () => {
     for (const t of f.league.teams) expect(payroll(f, t.id, year), t.id).toBeLessThanOrEqual(C.cap);
     for (const r of Object.values(f.rosters)) for (const id of [...r.active, ...r.practice, ...r.reserve]) {
@@ -148,6 +159,19 @@ describe('a summer with it on', () => {
       expect(capHit(c, year)).toBeGreaterThan(0);
       expect(apyOf(c)).toBeGreaterThan(0);
     }
+  });
+});
+
+describe('would he start on most teams', () => {
+  const f = smallFranchise(), src = { franchise: f, season: f.clock.year, records: {}, starters: DEFAULT_LEAGUE_SIM_CONFIG.trades.starters }, facts = stayFacts(src, f.clock.year + 1), m = marketOf(f);
+  const qbs = Object.entries(f.rosters).map(([t, r]) => ({ t, best: r.active.map((id) => f.players[id]!).filter((p) => p.position === 'QB').sort((a, b) => overall(b) - overall(a))[0]! })).sort((a, b) => overall(b.best) - overall(a.best));
+  it('only a man better than the starter on more than half of them', () => {
+    expect(qbs.map((q) => facts(q.best, q.t, m).wouldStart)).toEqual(qbs.map((q) => qbs.filter((o) => overall(q.best) > overall(o.best)).length > qbs.length / 2));
+    expect(facts(qbs.at(-1)!.best, qbs.at(-1)!.t, m)).toMatchObject({ starts: true, wouldStart: false });
+  });
+  it('a part-time starter’s job counts neither way', () => {
+    const t = qbs[0]!.t, id = f.depthCharts[t]!.slots.NB[0]!, x = facts(f.players[id]!, t, m);
+    expect([x.starts, x.wouldStart]).toEqual([true, true]);
   });
 });
 

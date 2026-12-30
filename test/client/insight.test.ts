@@ -6,7 +6,7 @@ import { fit, fitWhole, shortForms, eraRibbon, barList } from '../../src/client/
 import { handleScan, newScanState } from '../../src/client/insight/scan_handler';
 import { queryOf, type ExploreState } from '../../src/client/insight/explore';
 import { bodyStream } from '../../src/client/insight/trends';
-import { delta, possessive, valueWords } from '../../src/client/insight/words';
+import { delta, possessive, valueWords, weekCell } from '../../src/client/insight/words';
 import { storeSource } from '../../src/client/insight/store_source';
 import { memoryChunks, openPlaysStore } from '../../src/client/plays/store';
 import { coachingOf, gameSeed, mergeWarehouses, newSeason, newWorld, nextWeekGames, packWarehouse, playGame, staffsOf } from '../../src/league';
@@ -46,6 +46,9 @@ describe('insight words', () => {
     expect(valueWords('down', 3, d, vocab)).toBe('3rd');
     expect(valueWords('body', 23, d, vocab)).toBe('220–229 lb');
     expect(valueWords('type', 2, d, vocab)).toBe('Pass');
+    // The log's first week is 1, and the index keeps one more than that.
+    expect([0, 2, 102].map((v) => valueWords('week', v, d, vocab))).toEqual(['–', 'Week 1', 'Playoffs, round 1']);
+    expect([-1, 1, 101].map(weekCell)).toEqual(['–', '1', 'Playoffs 1']);
   });
 
   it('chart labels are cut to fit their segment', () => {
