@@ -1,0 +1,14 @@
+/* Their staff on you (scout.ts): a habit, what they do about it, what it costs them. */
+.sc .sc-head { margin: var(--sp-4) 0 var(--sp-2); }
+.sc .sc-head h1 { margin: 0 0 var(--sp-2); font-size: var(--fs-xl); overflow-wrap: anywhere; }
+.sc .sc-item { margin-top: var(--sp-2); }
+.sc .sc-item p { margin: 0; line-height: var(--lh-snug); }
+.sc .sc-you { font-weight: var(--fw-semi); }
+.sc .sc-they { color: var(--c-ink-2); font-size: var(--fs-sm); }
+.sc .sc-price { color: var(--c-accent); font-size: var(--fs-sm); }
+.sc .sc-item.idle { background: transparent; box-shadow: none; }
+.sc .sc-downs { list-style: none; margin: var(--sp-2) 0; padding: 0; }
+.sc .sc-downs li { display: grid; grid-template-columns: 2.5rem 4rem 1fr 4.5rem; align-items: center; gap: var(--sp-2); min-height: 36px; font-size: var(--fs-sm); }
+.sc .sc-downs li > :last-child { text-align: right; }
+.sc .sc-bar { height: 8px; border-radius: var(--r-xs); background: var(--c-surface-2); overflow: hidden; }
+.sc .sc-bar i { display: block; height: 100%; background: var(--c-accent); }
