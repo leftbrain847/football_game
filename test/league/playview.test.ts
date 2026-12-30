@@ -1,11 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_GAME_CONFIG } from '../../engine/src';
 import { baseBook } from '../../src/league/adapt/program';
-import { filmSpan, frameAt, leagueBase, playConfig, playFilm, PLAY_VIEW } from '../../src/league/playview';
+import { forestersDesign } from './design_fixtures';
+import { programOf } from '../../src/league/adapt/design';
+import { filmSpan, frameAt, leagueBase, playConfig, playFilm, playReads, PLAY_VIEW } from '../../src/league/playview';
 
 const book = baseBook();
 const pass = book.find((p) => p.kind === 'pass')!;
 const run = book.find((p) => p.kind === 'run')!;
+
+describe('playReads', () => {
+  it('a hand-drawn route is named from the side its man lines up on (the Foresters: the left receivers dig and cross)', () => {
+    expect(playReads(programOf(forestersDesign())).reads.map((r) => `${r.role} ${r.route}`)).toEqual(['WR Dig', 'WR Corner', 'TE Out', 'WR Crosser', 'RB Wheel']);
+  });
+});
 
 describe('playFilm', () => {
   it('is deterministic: the same play gives the same frames', () => {

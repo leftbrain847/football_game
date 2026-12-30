@@ -28,8 +28,11 @@ export type PassHabit =
    * `take`: the first open man in the play's own reads, or the deepest one.
    */
   | { kind: 'reader'; take: 'reads' | 'deepest'; fromMs: number; lookMs: number; tuckMs: number; openYds: number }
-  /** Throws to one slot at a fixed time, whatever the defense does. */
-  | { kind: 'rote'; slot: ReceiverSlot; atMs: number; bullet?: boolean }
+  /**
+   * Throws to one slot at a fixed time, whatever the defense does. `drift`: moves the pocket that way (x across, y downfield) from the
+   * snap for `ms` first. `off`: puts the ball that many yards off where the game would lead him (`next.qb`'s drag). `pumpMs`: a pump fake his way first.
+   */
+  | { kind: 'rote'; slot: ReceiverSlot; atMs: number; bullet?: boolean; drift?: { x: number; y: number; ms: number }; off?: { x: number; y: number }; pumpMs?: number }
   /** Runs with it at `atMs`, every time. */
   | { kind: 'keep'; atMs: number }
   /** Drifts (x across, y downfield) for `driftMs`, then takes the deepest open man. */
@@ -121,7 +124,7 @@ export function lookFor(s: PlayState, config: ResolvedConfig, take: 'reads' | 'd
 
 /** One snap's offense script. Keeps the look it took last (a person throws a beat after he sees it). */
 export function offenseScript(p: Person): (s: PlayState, config: ResolvedConfig) => PlayerInput[] {
-  let seen: string | null = null, nextLook = 0, done = false, called = false;
+  let seen: string | null = null, nextLook = 0, done = false, called = false, pumped = false;
   // Who is X, Z, Y, H: read off where they line up. `slotsOf` goes by where men stand now, so mid-play it can name another man.
   let slots: Record<string, ReceiverSlot> | null = null;
   const read = (s: PlayState, config: ResolvedConfig, h: Omit<Extract<PassHabit, { kind: 'reader' }>, 'kind'>): PlayerInput[] => {
@@ -153,10 +156,20 @@ export function offenseScript(p: Person): (s: PlayState, config: ResolvedConfig)
       const out = read(s, config, { take: 'deepest', fromMs: h.driftMs, lookMs: 200, tuckMs: h.driftMs + 2500, openYds: 1 });
       return out.length ? out : [{ type: 'qbMove', x: 0, y: 0 }];
     }
-    if (s.timeMs < h.atMs) return [];
+    const at = slots, id = h.kind === 'rote' ? Object.keys(at).find((k) => at[k] === h.slot) : undefined;
+    // Where the ball would come down if he threw it to his man now.
+    const spot = (): { x: number; y: number } | undefined => computeWindows(s, config, 0).find((w) => w.receiverId === id)?.throwNow.target;
+    if (s.timeMs < h.atMs) {
+      if (h.kind !== 'rote') return [];
+      const to = h.pumpMs !== undefined && !pumped && s.timeMs >= h.pumpMs ? spot() : undefined;
+      if (to) pumped = true;
+      const d = h.drift;
+      return [...(d ? [{ type: 'qbMove' as const, x: s.timeMs < d.ms ? d.x : 0, y: s.timeMs < d.ms ? d.y : 0 }] : []), ...(to ? [{ type: 'pumpFake' as const, x: to.x, y: to.y }] : [])];
+    }
     done = true;
     if (h.kind === 'keep') return [{ type: 'scramble' }];
-    const at = slots, id = Object.keys(at).find((k) => at[k] === h.slot);
+    const to = h.off && spot();
+    if (to) return [{ type: 'throwAt', x: to.x + h.off!.x, y: to.y + h.off!.y, style: h.bullet ? 'bullet' : 'touch' }];
     return id ? [{ type: 'throw', receiverId: id, style: h.bullet ? 'bullet' : 'touch' }] : [{ type: 'throwAway' }];
   };
 }

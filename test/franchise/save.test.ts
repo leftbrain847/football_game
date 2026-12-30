@@ -3,6 +3,8 @@ import { checksumOf, DEFAULT_SAVE_CONFIG, FRANCHISE_VERSION, generateFranchise, 
 import {
   deleteSlot, exportSlot, freeSlot, listSlots, loadFranchise, localBackend, memoryBackend, saveFranchise, SAVE_KEYS, slotName, type SaveBackend,
 } from '../../src/client/franchise/store';
+import { newSeason, type LeagueSeason } from '../../src/league/season';
+import { CHECKPOINT_KEY } from '../../src/league/store/rewind';
 
 const F = generateFranchise(21, { userTeamId: null });
 const mine: FranchiseState = { ...F, userTeamId: F.league.teams[3]!.id };
@@ -70,6 +72,18 @@ describe('save slots', () => {
     const s2 = await saveFranchise(b, null, F, 'Two', AT);
     expect([s1, s2]).toEqual(['s1', 's2']);
     expect((await listSlots(b)).map((e) => e.meta.name)).toEqual(['Two', 'One']);
+    // Part of a season played: the list has the week that is next (the file's own clock still says preseason).
+    expect((await listSlots(b)).map((e) => e.next)).toEqual([undefined, undefined]);
+    const season = newSeason(mine), later = memoryBackend();
+    const at = async (s: Partial<LeagueSeason>) => {
+      const cp = { kind: 'year-checkpoint', v: 1, year: mine.clock.year, week: s.week, season: { ...season, ...s } };
+      await saveFranchise(later, 's1', { ...mine, extra: { ...mine.extra, [CHECKPOINT_KEY]: cp } }, 'Going', AT);
+      const e = (await listSlots(later))[0]!;
+      expect(e.meta.phase).toBe('preseason');
+      return e.next;
+    };
+    const last = season.schedule.weeks;
+    expect([await at({ week: 6 }), await at({ week: last }), await at({ week: last, champion: mine.userTeamId })]).toEqual(['week 7 next', 'playoffs', 'over']);
     const r = await loadFranchise(b, s1);
     expect(r.ok && r.state).toEqual(mine);
     expect(readSave((await exportSlot(b, s1))!).ok).toBe(true);

@@ -15,7 +15,7 @@ import { observedAt } from '../observe';
 import { ratingDelta } from '../ratings';
 import { compareIds, diskOf, type Engagement, type LineState, type PlayState, type Stone } from '../state';
 import type { SteerCommand } from '../steering';
-import { alleyCommand, finishCommand } from './rf2_alley';
+import { alleyCommand, cornerReadAt, finishCommand } from './rf2_alley';
 
 /** A gap: the blockers either side of it (`null` = the outside), and where it was at the snap. */
 export interface RfGap { left: string | null; right: string | null; x: number }
@@ -272,10 +272,10 @@ function orderOf(state: PlayState, d: Stone, config: ResolvedConfig): SteerComma
 function cornerForce(state: PlayState, d: Stone, key: { pos: Vec; vel: Vec }, speed: number, config: ResolvedConfig): SteerCommand | null {
   const E = config.next.rf.edge, side = d.home.x < state.spotX ? -1 : 1;
   const x = key.pos.x + key.vel.x * E.leadS + side * E.outsideYds;
-  if (state.timeMs < (state.line?.rf?.readAt[d.id] ?? 0) || state.yac?.kind !== 'run' || (key.pos.x - state.spotX) * side <= 0) return null;
+  if (state.timeMs < cornerReadAt(state, d, key, side, config) || state.yac?.kind !== 'run' || (key.pos.x - state.spotX) * side <= 0) return null;
   // Close to him he tackles; already inside him he runs the angle.
   if (distance(d.pos, key.pos) <= E.closeYds || (d.pos.x - key.pos.x) * side < 0) return null;
-  return { type: 'seek', point: { x, y: Math.max(key.pos.y, state.losY) + E.cornerYds }, speed, arrive: true };
+  return { type: 'seek', point: { x, y: Math.max(key.pos.y, state.losY) + E.cornerYds * (E.cornerNearGoal ? depthScale(state.losY, config) : 1) }, speed, arrive: true };
 }
 
 /** The safeties' and corners' orders on a run, once they have read it. */
