@@ -30,6 +30,7 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - `src/game/next/wx_weather`, `src/game/next/wx_stamina` (used by league: the league's own game loop plays the conditions with them, `GameSimConfig.conditions`)
 
 ## Current state
+- The Controls sheet lists the pump fake, looking them off, the three catches and the runner's tricks (2026-12-30, `src/game/next/next_help.ts`): only what is on in the snap, numbers from its config. A new trick gets its row there, or in `duHelp` on defense.
 - Throwing it away by touch (2026-12-30, [decision](../decisions/tap_throw.md)): a quick tap well behind the quarterback or past a sideline (`tapsAway`); `byControl` in `screen.ts` keeps taps just off a control out of it.
 - Short yardage and tries, by a scripted person's habit: `YTG=2 TOGO=2 npm run tune -- test/realism/next/goal_line` ([decision](../decisions/money_goal_line.md), 2026-12-30). Quick slants from the 2 still score about 80%; runs to the edge do too until `next.rf.edge.cornerNearGoal` goes on (`test/game/next/rf_goal_line_corner.test.ts`).
 - **The staff report on you** (2026-12-30, [decision](../decisions/scout_report.md)): `src/game/scout_report.ts` counts your habits from snaps you played and runs them past Smarter defense's own reading. Off (`DEFAULT_SCOUT_CONFIG.enabled`), nothing shows it yet. Gotcha: `manChance` and `sideSlide` repeat arithmetic that `adMen` and `adLayer` keep to themselves; change one, change both (`test/game/scout_report.test.ts` fails if they part).

@@ -25,7 +25,7 @@ export function nextHelp(sections: readonly HelpSection[], config: Pick<Resolved
   const N = config.next, passing: HelpRow[] = [], running: HelpRow[] = [], out: HelpSection[] = [];
   const catchKeys = (call: CatchCall) => Object.entries(cp.keys).filter(([, c]) => c === call).map(([k]) => keyLabel(k)).join(' / ');
   const keyOf = (move: string) => Object.entries(mv.keys).filter(([, m]) => m.move === move).map(([k]) => keyLabel(k)).join(' / ');
-  if (N.qb.enabled) passing.push({ action: 'Pump fake', how: `${o.touch ? 'Press' : 'Click'} the d-pad the way you want to fake while he has the ball. A zone defender may step to it; a man covering a receiver won’t. Each fake on a play fools fewer` });
+  if (N.qb.enabled) passing.push({ action: 'Pump fake', how: `${o.touch ? 'Press' : 'Click'} the d-pad the way you want to fake while he has the ball. Zone defenders may step to it; men covering a receiver won’t. Each fake on a play fools fewer` });
   if (N.cv.enabled && N.cv.eyes.enabled) passing.push({ action: 'Look them off', how: sideWords(`${o.touch ? 'Run stick (bottom left)' : 'Drag the run stick'}: drift one way and zone defenders lean with you, then throw back the other way`, o.side) });
   const catching: HelpSection[] = N.ct.enabled ? [{
     title: 'While your pass is in the air',
@@ -38,18 +38,20 @@ export function nextHelp(sections: readonly HelpSection[], config: Pick<Resolved
   }] : [];
   if (config.moves.enabled) {
     const M = config.moves.moves;
-    running.push({ action: 'Energy for moves', how: `A juke uses ${pct(M.juke.cost)}, a truck ${pct(M.truck.cost)}, and ${pct(config.moves.stamina.regenPerS)} comes back each second. Without enough left, a move fails more often` });
+    running.push({ action: 'Energy for moves', how: `Each juke uses ${pct(M.juke.cost)}, a truck ${pct(M.truck.cost)}, and ${pct(config.moves.stamina.regenPerS)} comes back each second. Without enough left, a move fails more often` });
   }
   if (N.bc.enabled) {
     const { chain, reach } = N.bc;
-    running.push({ action: 'Chain moves', how: `A different move as the last one ends, up to ${chain.maxLinks + 1} in a row. The ones after the first use ${chain.costFactor} times the energy` });
+    running.push({ action: 'Chain moves', how: `Go straight into another move as one ends, up to ${chain.maxLinks + 1} in a row. The ones after the first use ${chain.costFactor} times the energy` });
     if (o.touch && o.twoSpeed) running.push({ action: 'Freeze a man', how: 'Ease the stick inside its inner ring for a moment, then push out: a man standing in front of you may freeze' });
     running.push({ action: 'Save a stumble', how: `${o.touch ? 'Push the stick' : 'Steer'} the way the arrow by him points` });
     running.push({ action: 'Dive for the line', how: `${o.touch ? 'Flick ↑' : keyOf('truck')} with nobody square in front, close to the goal line${reach.sticks ? ` or, from ${ordinal(reach.sticksDown)} down on, the first down` : ''}. You are down where you land, and a hit on the way makes a fumble ${reach.fumbleFactor} times likelier` });
   }
   for (const s of sections) {
     const more = s.title === 'Passing' ? passing : s.title === 'With the ball' ? running : [];
-    out.push(more.length ? { ...s, rows: [...s.rows, ...more] } : s);
+    // The fakes go with the throws, ahead of what moves him and the camera.
+    const at = s.title === 'Passing' ? s.rows.findIndex((r) => r.action === 'Throw it away') + 1 : s.rows.length;
+    out.push(more.length ? { ...s, rows: [...s.rows.slice(0, at), ...more, ...s.rows.slice(at)] } : s);
     if (s.title === 'Passing') out.push(...catching);
   }
   return out;
