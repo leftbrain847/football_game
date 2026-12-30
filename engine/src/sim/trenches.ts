@@ -24,7 +24,7 @@ import { decisionOf, learnedOdds, pickOption, sideDraw } from './learning';
 import { anyRunOf, qbRunner } from './next/mq_runs';
 import { chipCommands, chipShed, chipSpeed, chipTick } from './next/ol_chip';
 import { pickedUpBy, pickupCommands, pickupTick } from './next/ol_pickup';
-import { climbPocket, dodgeFactor, edgesOf, edgeRushPoint, feltWithin, heldReachFactor, isEdge, kickSetPoint, pocketMove, pocketOn, slideProtection } from './next/ol_pocket';
+import { climbPocket, dodgeFactor, edgesOf, edgeRushPoint, feltWithin, heldReachFactor, isEdge, kickSetPoint, pocketMove, pocketOn, shieldPoint, slideProtection } from './next/ol_pocket';
 import { protection, shedScale } from './next/ps_line';
 import { laneBlock, laneFight } from './next/ru_lanes';
 import { climbing, climbPoint, comboTick, helpTarget, leadTarget, leadSpot, leadThrough, pullStep, stepTo, isCombo, ruStart } from './next/ru_second_level';
@@ -469,6 +469,12 @@ export function lineCommands(state: PlayState, config: ResolvedConfig): Record<s
     const target = help ?? lead ?? (line.plan ? rushHelp(b, line, line.engagements, rushers, state.timeMs, config.line.maxBlockersPerRusher) : null) ?? blockTarget(b, assigned, line.engagements, line.freeUntil, state.timeMs, rushers, config);
     if (!target) {
       out[id] = { type: 'stop' };
+      continue;
+    }
+    // An edge a person plays (`next.ol`): his blocker stays between him and the passer, and plants to change direction.
+    const shield = shieldPoint(b, target, ball.pos, state, config);
+    if (shield) {
+      out[id] = { type: 'seek', point: shield, speed: diskParams(config, b).maxSpeed, arrive: true, plant: true };
       continue;
     }
     // A pocket with a shape (`next.ol`): the man on an edge kicks out and back to meet him.

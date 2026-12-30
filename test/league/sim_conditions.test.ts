@@ -84,7 +84,9 @@ describe('a league game has a sky', () => {
     // The film by sky: every scrimmage snap, as a run or a pass.
     const filmed = Object.entries(r.tape.skies!);
     expect(filmed.map(([k]) => k).sort()).toEqual(['rain|pass', 'rain|run']);
-    expect(filmed.reduce((n, [, l]) => n + l[0], 0)).toBe(r.plays);
+    // Every snap but the kneels and the spikes: nobody plays those, so they are on no film (docs/decisions/kneel_and_spike.md).
+    const own = r.log!.plays.filter((x) => { const p = r.log!.programs[x[COL.program]!]; return p?.kind === 'engine' && (p.id === 'kneel' || p.id === 'spike'); }).length;
+    expect(filmed.reduce((n, [, l]) => n + l[0], 0)).toBe(r.plays - own);
     // A clear day is a different game.
     expect(JSON.stringify(playGame(f, A, B, 7, { config: game(true, only('clear')) }).box)).not.toBe(JSON.stringify(r.box));
   });

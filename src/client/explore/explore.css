@@ -172,3 +172,6 @@
 .xc-rt { display: flex; flex-direction: column; align-items: center; padding: 3px 2px; border-radius: var(--r-xs); border: 1px solid var(--c-line); font-variant-numeric: tabular-nums; min-height: 38px; box-sizing: border-box; }
 .xc-rt span { font-size: var(--fs-2xs); color: var(--c-ink-3); letter-spacing: 0.03em; }
 .xc-rt b { font-size: var(--fs-sm); white-space: nowrap; }
+
+/* Passing it down, on the card. */
+.xc-teach p { margin: 4px 0; font-size: 14px; }
