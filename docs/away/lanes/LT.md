@@ -8,7 +8,9 @@
 
 First load; Building your team; Getting the league ready (card, before a game); a sim on Team; a house rule's Try it; Roster › What pays while measuring.
 
-- 12:55 PT | a fresh reviewer failed the first version: the line was wrong in the middle of the playoffs, the card took taps meant for the page, the first page's tips changed too fast, some checks could not fail. All fixed.
+- 12:55 PT | a fresh reviewer failed the first version: the line was wrong in the middle of the playoffs, the card took taps meant for the page, the first page's tips changed too fast, some checks could not fail. Fixed.
+- 13:20 PT | a second fresh reviewer: the numbers in the line held over a whole simmed season with playoffs; two tips sent a new player to a list that is empty until a season is played. Fixed, with his smaller finds.
+- Found, not mine: the call-outs in a game you play in the playoffs count a career without that postseason's earlier games (`src/client/franchise/milestones.ts` never reads `checkpoint.bracket.results`; `src/client/tips/followed.ts` `countsOf` does).
 
 ## Questions for J
 

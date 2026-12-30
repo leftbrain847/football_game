@@ -49,11 +49,11 @@ export const TIPS: readonly Tip[] = [
   { id: 'true_ratings', text: 'Other teams only estimate a player’s ratings. The ones on his card are exact, so look for men they rate too low.', where: 'His card › Trade for him' },
   { id: 'coach_style', text: 'No two coaching staffs are alike. See how yours leans, and how ready it is to copy other teams’ plays.', where: 'Roster › Teams › a team › The staff' },
   { id: 'what_pays', text: 'Find out which skills win the most in your league, position by position.', where: 'Roster › What pays' },
-  { id: 'go_back', text: 'Start a new file from a season you’ve already played and see how it goes this time. This file stays as it is.', where: 'League › Go back in time' },
-  { id: 'play_rep', text: 'Practice a play as often as you like. You can run it, or line up against it.', where: 'League › Plays › a play › Play rep' },
-  { id: 'family_tree', text: 'Every play has a family tree: who drew it up, what it grew from and which teams copied it.', where: 'League › Plays › a play' },
+  { id: 'go_back', text: 'Start a new file from a season you’ve already played and see how it goes this time. This file stays as it is.', where: 'In a franchise: League › Go back in time' },
+  { id: 'play_rep', text: 'Once a season is played, you can practice any of its plays as often as you like: run it, or line up against it.', where: 'In a franchise: League › Plays › a play › Play rep' },
+  { id: 'family_tree', text: 'Once a season is played, every play has a family tree: who drew it up, what it grew from and which teams copied it.', where: 'In a franchise: League › Plays › a play' },
   { id: 'your_play', text: 'Draw a play and add it to your team’s playbook. Other teams can copy it once it’s in the league.', where: 'In a franchise: Design › Plays' },
-  { id: 'house_rule', text: 'Make up a rule of your own, like 2 extra points for a hurdle. You can play practice snaps with it first.', where: 'Design › Rules › House rules' },
+  { id: 'house_rule', text: 'Make up a rule of your own, like 2 extra points for a hurdle. Try it on practice snaps first and see what it does.', where: 'Design › Rules › House rules' },
   { id: 'anyone_catches', text: 'You can change the rules so that anyone may catch a pass, the linemen too.', where: 'In a franchise: Design › Rules › Rulebook' },
   { id: 'big_backs', text: 'Want 300-pound running backs? Change what a position looks like, and future draft classes come in that way.', where: 'In a franchise: Design › Rules › Players' },
   { id: 'office_tv', text: 'Make five reels and a TV goes up in the office on the title screen, playing your clips.', where: 'In a game: ❚❚ › Save to reel' },
@@ -64,7 +64,7 @@ export const TIPS: readonly Tip[] = [
  * The tips on the page before the game's own script has arrived, in order (index.html and demo/index.html hold the
  * words, the test keeps them the same as here). Only what nobody can switch off, and what is true on any device.
  */
-export const BOOT_TIPS: readonly string[] = ['house_rule', 'follow', 'go_back', 'your_play', 'pin', 'play_rep'];
+export const BOOT_TIPS: readonly string[] = ['house_rule', 'follow', 'go_back', 'your_play', 'pin', 'behind_defense'];
 
 /** What a person plays with, as far as a tip cares. */
 export interface TipSetup { next: NextSettings; touch: boolean; throwControl: ThrowControl }

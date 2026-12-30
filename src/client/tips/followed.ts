@@ -1,7 +1,6 @@
 /**
  * The line under a tip: something true right now about a player you follow, counted from the save ("Isom needs 41
- * rushing yards for 4,000."). Career marks are the ones the game calls out (`MilestoneConfig.marks`), so the line and the
- * call-out agree. Pure, and cheap on purpose: it is read while a league sims (never `usableCheckpoint`, which reads the
+ * rushing yards for 4,000."). Career marks are the ones the game calls out (`MilestoneConfig.marks`), so both speak of the same numbers. Pure, and cheap on purpose: it is read while a league sims (never `usableCheckpoint`, which reads the
  * whole file).
  */
 import { addLines, ageOf, careerOf, careerTotals, fullName, overallOf, playerCareer, DEFAULT_MILESTONE_CONFIG, STAT_UNITS, withCommas, type FranchiseState, type MilestoneConfig, type PlayerId, type StatKey, type StatLine, type TeamId } from '../../franchise';
