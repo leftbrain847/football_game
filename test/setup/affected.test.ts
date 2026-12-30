@@ -21,11 +21,16 @@ const FILES: Record<string, string> = {
   'test/built.test.ts': 'readFileSync(`src/${name}.ts`);',
   'test/helper.ts': "readdirSync('src');",
   'test/helped.test.ts': "import './helper';",
+  'test/cast.test.ts': "(import.meta as unknown as { glob: Glob }).glob('../src/**/*.ts');",
+  'scripts/walk.mjs': "readdirSync(root);",
+  'test/script.test.ts': "import '../scripts/walk.mjs';",
+  'live/Some Page.html': '',
+  'test/page.test.ts': "readFileSync('live/Some Page.html', 'utf8');",
   'test/alone.test.ts': 'const x = 1;',
 };
 const repo: Repo = { read: (f) => FILES[f]!, isFile: (f) => f in FILES };
 const tests = Object.keys(FILES).filter((f) => f.endsWith('.test.ts'));
-const ALWAYS = ['test/walks.test.ts', 'test/built.test.ts', 'test/helped.test.ts'];
+const ALWAYS = ['test/walks.test.ts', 'test/built.test.ts', 'test/helped.test.ts', 'test/cast.test.ts', 'test/script.test.ts'];
 const run = (...changes: Change[]) => { const r = affected(repo, tests, changes); return 'all' in r ? 'all' : r.files.sort(); };
 const m = (file: string): Change => ({ status: 'M', file });
 const plus = (...f: string[]) => [...ALWAYS, ...f].sort();
@@ -40,6 +45,7 @@ describe('the tests a pull request runs', () => {
   });
   it('follows workers and files read by path', () => {
     expect(run(m('src/worker.ts'))).toEqual(plus('test/pool.test.ts'));
+    expect(run(m('live/Some Page.html'))).toEqual(plus('test/page.test.ts'));
     expect(run(m('src/look.css'))).toEqual(plus('test/css.test.ts'));
   });
   it('a changed or new test runs', () => {
@@ -51,6 +57,6 @@ describe('the tests a pull request runs', () => {
   it('everything runs when a file is removed, or the tools, settings, vendored code or this deal change', () => {
     expect(run({ status: 'D', file: 'src/b.ts' })).toBe('all');
     for (const f of ['package.json', 'package-lock.json', 'tsconfig.json', 'vite.config.ts', 'app.config.json', '.github/workflows/app.yml',
-      'platform/host/x.ts', 'vendor/3d_engine/x.js', 'tools/test_shards/deal.ts', 'test/setup/no_outside_network.ts', 'src/x.d.ts']) expect(run(m('docs/x.md'), m(f)), f).toBe('all');
+      'platform/host/x.ts', 'vendor/3d_engine/x.js', 'tools/test_shards/deal.ts', 'tools/gz_inline.mjs', 'licences/notices.mjs', 'test/setup/no_outside_network.ts', 'src/x.d.ts']) expect(run(m('docs/x.md'), m(f)), f).toBe('all');
   });
 });

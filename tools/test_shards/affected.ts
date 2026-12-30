@@ -1,7 +1,7 @@
 /// <reference path="./node.d.ts" />
 /**
  * Which test files a pull request can affect, so its checks run those and not the whole suite (J, 2026-12-29). The
- * full suite still runs on main after every merge. Anything this can't be sure about runs everything.
+ * full suite still runs on main after every merge. What it can't follow always runs.
  */
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, statSync } from 'node:fs';
@@ -13,11 +13,11 @@ export interface Repo { read(file: string): string; isFile(path: string): boolea
 
 /** A change to one of these can alter any test: the tools, the settings every file is built with, and this deal itself. */
 export const RUN_ALL: readonly RegExp[] = [
-  /^(package(-lock)?|tsconfig|app\.config)\.json$/, /^vite\.config\.ts$/, /^\.github\//, /^platform\//, /^vendor\//, /^tools\/test_shards\//, /^test\/setup\//, /\.d\.m?ts$/,
+  /^(package(-lock)?|tsconfig|app\.config)\.json$/, /^vite\.config\.ts$/, /^\.github\//, /^platform\//, /^vendor\//, /^tools\/(test_shards\/|(gz_inline|build_stamp)\.mjs$)/, /^licences\//, /^test\/setup\//, /\.d\.m?ts$/,
 ];
 
 /** Reads folders, runs programs or builds a path as it goes: what it depends on can't be listed, so it always runs. */
-const READS_ANYTHING = /\breaddirSync\b|\breaddir\b|import\.meta\.glob|\bexecFileSync\b|\bspawnSync\b|\bexecSync\b|\bspawn\(|(?:readFileSync|readFile|existsSync)\(\s*(?!['"])/;
+const READS_ANYTHING = /\breaddirSync\b|\breaddir\b|\bglob\b|\bexecFileSync\b|\bspawnSync\b|\bexecSync\b|\bspawn\(|(?:readFileSync|readFile|existsSync)\(\s*(?!['"])/;
 
 const SOURCE = /\.(m?[jt]s|tsx)$/;
 
@@ -32,7 +32,7 @@ const resolve = (repo: Repo, path: string): string | null => {
 export function named(repo: Repo, file: string, text: string): string[] {
   const out = new Set<string>();
   const add = (s: string): void => {
-    if (!s || s.length > 300 || /\s/.test(s)) return;
+    if (!s || s.length > 300 || /[\r\n]/.test(s)) return;
     for (const p of [posix.join(dirname(file), s), s.replace(/^\/+/, ''), s.replace(/^3d_engine\//, 'vendor/3d_engine/')]) {
       const hit = resolve(repo, p);
       if (hit && hit !== file) out.add(hit);
@@ -69,8 +69,8 @@ export function affected(repo: Repo, tests: readonly string[], changes: readonly
     for (let f = todo.pop(); f !== undefined; f = todo.pop()) {
       if (changed.has(f)) return true;
       const d = look(f);
-      // A helper the test imports that reads anything counts as the test doing it.
-      if (d.anything && /(^|\/)test\//.test(f)) return true;
+      // A helper or script the test imports that reads anything counts as the test doing it; the app's own code never does.
+      if (d.anything && !/^(engine\/)?src\//.test(f)) return true;
       for (const n of d.to) if (!seen.has(n)) { seen.add(n); todo.push(n); }
     }
     return false;
@@ -84,20 +84,24 @@ const onDisk: Repo = {
 };
 
 /** What this pull request changes: GitHub checks out its merge into main, so that commit against its first parent. */
-export function prChanges(): Change[] {
+export function prChanges(): Change[] | null {
   const git = (...a: string[]): string => execFileSync('git', a, { encoding: 'utf8' });
-  git('fetch', '--quiet', '--no-tags', '--depth=2', 'origin', process.env.GITHUB_SHA!);
-  const parents = git('rev-list', '--parents', '-n', '1', 'HEAD').trim().split(' ').length - 1;
-  if (parents !== 2) throw new Error(`expected GitHub's merge commit, found one with ${parents} parents`);
+  for (let left = 3; ; left--) {
+    try { git('fetch', '--quiet', '--no-tags', '--depth=2', 'origin', process.env.GITHUB_SHA!); break; } catch (e) { if (left <= 1) throw e; }
+  }
+  if (git('rev-list', '--parents', '-n', '1', 'HEAD').trim().split(' ').length !== 3) return null;
   return git('diff', '--no-renames', '--name-status', '-z', 'HEAD^1', 'HEAD').split('\0').slice(0, -1)
     .reduce<Change[]>((out, s, i, all) => (i % 2 ? out : [...out, { status: s, file: all[i + 1]! }]), []);
 }
 
-/** The files to run now. Only a pull request's checks on GitHub run fewer than all. */
+/**
+ * The files to run now. Only a pull request's checks on GitHub run fewer than all. Every runner must reach the same
+ * list, or a file falls between two deals and runs nowhere: so a runner that can't fetch the change fails, loudly,
+ * and never decides on its own to run everything.
+ */
 export function toRun(tests: readonly string[]): readonly string[] {
   if (process.env.GITHUB_EVENT_NAME !== 'pull_request') return tests;
-  let got: ReturnType<typeof affected>;
-  try { got = affected(onDisk, tests, prChanges()); } catch (e) { got = { all: `could not work out what changed (${String(e)})` }; }
+  const changes = prChanges(), got = changes ? affected(onDisk, tests, changes) : { all: 'this is not a merge into main' };
   if ('all' in got) { console.log(`Running every test file: ${got.all}.`); return tests; }
   console.log(`This change can reach ${got.files.length} of ${tests.length} test files; only those run here. The full suite runs on main after the merge.`);
   return got.files;
