@@ -46,9 +46,10 @@ try { ({ chromium } = createRequire(import.meta.url)('playwright')); } catch { (
 const server = await createServer({ root, logLevel: 'error', optimizeDeps: { entries: ['tools/clip_factory/page.html'], include: ['three'] }, server: { port: 0, host: '127.0.0.1', hmr: false, watch: null } });
 await server.listen();
 const url = `${server.resolvedUrls.local[0]}tools/clip_factory/page.html`;
-const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+// A browser a job: one browser draws everything on one core, however many pages it has.
+const launch = () => chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 
-async function film(spec) {
+async function film(browser, spec) {
   const page = await (await browser.newContext({ viewport: { width: 540, height: 960 }, deviceScaleFactor: 2 })).newPage();
   page.on('console', (m) => { if (m.type() === 'error') console.error('page:', m.text()); });
   page.on('pageerror', (e) => console.error('page:', String(e)));
@@ -81,8 +82,7 @@ async function film(spec) {
   await page.context().close();
 }
 const todo = [...specs];
-await Promise.all(Array.from({ length: +val('--jobs', 2) }, async () => { while (todo.length) await film(todo.shift()); }));
-await browser.close();
+await Promise.all(Array.from({ length: +val('--jobs', 2) }, async () => { const b = await launch(); while (todo.length) await film(b, todo.shift()); await b.close(); }));
 await server.close();
 if (!has('--stills')) sheet();
 
