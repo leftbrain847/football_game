@@ -21,28 +21,28 @@ export const TAKE_KINDS = [
   'pick_will_start',
   /** A man drafted here, `waited` seasons and never the starter: he won't be by `by`. */
   'wont_start',
-  /** He won a job over the summer: he keeps it this year. */
+  /** A late pick who won a job over the summer: he keeps it this year. */
   'will_keep_job',
   /** An older starter whose season ended hurt won't have the job back in `by`. */
   'wont_be_same',
   /** An older man who was `peak` in the league in `peak_year` (at `st`) won't be in its top `top` again by `by`. */
   'best_behind',
-  /** A young starter on the way up is in the league's top `top` by `by`. */
+  /** A young starter on the way up: this isn't his best year. He passes its `n` (of `st`) by `by`. */
   'next_step',
   /** The record flatters the team: it loses at least half of the `left` games to come (from `w` `l` `t`). */
   'record_flatters',
   /** The team is better than its record: it wins at least half of the `left` games to come. */
   'better_than_record',
-  /** Last year's record (`w` `l` `t`) was kinder than the points: a worse one in `by`. */
+  /** Last year's record (`w` `l` `t`) was kinder than the points, which earned `earned` wins: no more than that in `by`. */
   'will_slip',
-  /** Last year's record was harsher than the points: a better one in `by`. */
+  /** Last year's record was harsher than the points: at least the `earned` wins in `by`. */
   'will_climb',
 ] as const;
 export type TakeKind = (typeof TAKE_KINDS)[number];
 
 /** The takes that doubt somebody. */
 export const DOUBTS: ReadonlySet<string> = new Set<TakeKind>(['deal_too_long', 'wont_start', 'wont_be_same', 'best_behind', 'record_flatters', 'will_slip']);
-/** The takes about his place in the league, not his job here: they can't be settled once he plays elsewhere. */
+/** The takes about what he does, not his job here: they can't be settled once he plays elsewhere. */
 const RANKED: ReadonlySet<string> = new Set<TakeKind>(['best_behind', 'next_step']);
 
 export interface TakeConfig {
@@ -58,7 +58,7 @@ export interface TakeConfig {
   gapWeeks: number;
   /** Years before he has another opinion about the same man (2). */
   sameManYears: number;
-  /** The least a man has to matter to a reader before he is worth an opinion: the weight of the fact it starts from (0.3). */
+  /** The least a man has to matter to a reader before he is worth an opinion: the weight of the fact it starts from (0.3). A man who waits matters to few by nature, so `wont_start` has no such floor. */
   leastWeight: number;
   /** Starting this share of the team's games is having the job (0.5). */
   starterShare: number;
@@ -66,6 +66,8 @@ export interface TakeConfig {
   hurtShare: number;
   /** Shortest new deal worth an opinion, years (3). */
   longDeal: number;
+  /** The first round a late pick comes from (4): the men whose job, won or waited for, nobody counted on. */
+  lateRound: number;
   /** The last round an early pick comes from (2) and the seasons he gets to win a job, his first included (2). */
   earlyRound: number;
   earlyYears: number;
@@ -74,9 +76,9 @@ export interface TakeConfig {
   /** `best_behind`: he was this high in the league (5) and gets this many years to be back in the top `topRank` (2). */
   peakRank: number;
   backIn: number;
-  /** The league's best at something, in `best_behind` and `next_step`: as far down as the facts rank anyone (10). */
+  /** The league's best at something: as far down as the facts rank anyone (10). */
   topRank: number;
-  /** `next_step`: at most this old (25), his main number up by this share on last year (0.15), and this many years to get there (2). */
+  /** `next_step`: at most this old (25), his main number up by this share on last year (0.15), and this many years to beat it (2). */
   youngAge: number;
   risingBy: number;
   /** ...and already near: about three quarters of what tenth place takes in a standard season. A stat not listed is never called. */
@@ -105,12 +107,12 @@ export interface TakeConfig {
 
 export const DEFAULT_TAKE_CONFIG: TakeConfig = {
   worth: {
-    deal_too_long: 0.9, deal_will_pay: 0.5, pick_will_start: 0.55, wont_start: 0.8, will_keep_job: 0.6, wont_be_same: 0.75,
+    deal_too_long: 0.9, deal_will_pay: 0.5, pick_will_start: 0.55, wont_start: 0.8, will_keep_job: 0.5, wont_be_same: 0.75,
     best_behind: 0.8, next_step: 0.75, record_flatters: 0.85, better_than_record: 0.85, will_slip: 0.6, will_climb: 0.6,
   },
   maxOpen: 5, maxOpenDoubts: 3, maxSame: 1, gapWeeks: 4, sameManYears: 2, leastWeight: 0.3,
   starterShare: 0.5, hurtShare: 0.5,
-  longDeal: 3, earlyRound: 2, earlyYears: 2, provesIn: 2,
+  longDeal: 3, lateRound: 4, earlyRound: 2, earlyYears: 2, provesIn: 2,
   peakRank: 5, backIn: 2, topRank: 10, youngAge: 25, risingBy: 0.15, near: { py: 2800, ry: 1200, cy: 950, sk: 9, ik: 3, tk: 120 }, risesIn: 2,
   seenShare: 0.4, leftShare: 0.3, goodRecord: 0.6, thinMargin: 1, poorRecord: 0.45, fatMargin: 1,
   luckShare: 0.1, pointsPower: 2.37,
@@ -197,11 +199,15 @@ function manVerdict(t: Take, d: Desk, season: Fact, by: number): Verdict {
     case 'wont_start': return job ? { right: false, by: his! } : lastWord(true);
     case 'pick_will_start': return job ? { right: true, by: his! } : lastWord(false);
     case 'deal_will_pay': return job ? lastWord(true) : hurt ? lastWord(false) : { right: false, by: his ?? season };
-    case 'best_behind': case 'next_step': {
+    case 'next_step': {
+      if (his && his.data['st'] === t.test['st'] && (num(his, 'n') ?? 0) > Number(t.test['n'])) return { right: true, by: his };
+      return last && !his && !hurt ? { drop: 'unknown', by: season } : lastWord(false);
+    }
+    case 'best_behind': {
       const rank = his && his.data['st'] === t.test['st'] ? num(his, 'rank') : undefined, up = rank !== undefined && rank <= Number(t.test['top']);
-      if (up) return { right: kind === 'next_step', by: his! };
+      if (up) return { right: false, by: his! };
       // Without a season to read there is no saying where he stood.
-      return last && !his && !hurt ? { drop: 'unknown', by: season } : lastWord(kind === 'best_behind');
+      return last && !his && !hurt ? { drop: 'unknown', by: season } : lastWord(true);
     }
     default: return null;
   }
@@ -209,12 +215,12 @@ function manVerdict(t: Take, d: Desk, season: Fact, by: number): Verdict {
 
 function teamVerdict(t: Take, season: Fact, by: number): Verdict {
   if (season.when.year !== by) return null;
-  const [w, l, tie] = recordIn(season), [w0, l0, t0] = [Number(t.test['w']), Number(t.test['l']), Number(t.test['t'])];
+  const [w, l, tie] = recordIn(season), [w0, l0] = [Number(t.test['w']), Number(t.test['l'])];
   switch (t.kind as TakeKind) {
     case 'record_flatters': return { right: l - l0 >= w - w0, by: season };
     case 'better_than_record': return { right: w - w0 >= l - l0, by: season };
-    case 'will_slip': return { right: winShare(w, l, tie) < winShare(w0, l0, t0), by: season };
-    case 'will_climb': return { right: winShare(w, l, tie) > winShare(w0, l0, t0), by: season };
+    case 'will_slip': return { right: w + tie / 2 <= Number(t.test['earned']), by: season };
+    case 'will_climb': return { right: w + tie / 2 >= Number(t.test['earned']), by: season };
     default: return null;
   }
 }
@@ -231,7 +237,7 @@ function ideas(d: Desk): Idea[] {
     const id = f.players[0];
     if (f.kind === 'game') out.push(...recordIdeas(d, f));
     else if (f.kind === 'season') out.push(...luckIdeas(d, f));
-    else if (id && f.weight >= d.cfg.leastWeight) out.push(...manIdeas(d, f, id));
+    else if (id) out.push(...manIdeas(d, f, id).filter((i) => i.kind === 'wont_start' || f.weight >= d.cfg.leastWeight));
   }
   const most = Math.max(1, ...out.map((i) => Number(i.test['apy'] ?? 0)));
   return out.map((i) => (i.test['apy'] === undefined ? i : { ...i, size: Number(i.test['apy']) / most }));
@@ -254,7 +260,7 @@ function manIdeas(d: Desk, f: Fact, id: PlayerId): Idea[] {
     }
     case 'won_job': {
       const waited = num(f, 'seasons') ?? 0;
-      return f.data['summer'] === true && waited > 0 && !old ? idea('will_keep_job', [f], { by: y, waited, slot: String(f.data['slot'] ?? '') }) : [];
+      return f.data['summer'] === true && waited > 0 && !old && f.data['how'] === 'drafted' && (num(f, 'round') ?? 0) >= cfg.lateRound ? idea('will_keep_job', [f], { by: y, waited, round: num(f, 'round')!, slot: String(f.data['slot'] ?? '') }) : [];
     }
     case 'injury': {
       const before = seasonsOf(d, id).find((g) => g.when.year === y - 1);
@@ -270,7 +276,7 @@ function seasonIdeas(d: Desk, f: Fact, id: PlayerId, idea: (k: TakeKind, because
   const { cfg, temper } = d, y = f.when.year, his = seasonsOf(d, id), st = f.data['st'], rank = num(f, 'rank'), n = num(f, 'n') ?? 0, prev = num(f, 'prev');
   if (wasHurt(d, id, y, num(f, 'of') ?? 0)) return [];
   const waited = (num(f, 'seasons') ?? 0) + 1;
-  if (f.data['how'] === 'drafted' && waited >= temper.patience && !his.some((g) => hadJob(d, g))) {
+  if (f.data['how'] === 'drafted' && (num(f, 'round') ?? 0) > cfg.earlyRound && waited >= temper.patience && !his.some((g) => hadJob(d, g))) {
     // Never the starter, only if every one of his seasons here was recorded.
     const seen = Array.from({ length: waited }, (_, i) => y - i).every((x) => d.all.some((g) => g.kind === 'season' && g.when.year === x));
     return seen ? idea('wont_start', his, { by: y + cfg.provesIn, waited, round: num(f, 'round') ?? 0 }) : [];
@@ -282,7 +288,7 @@ function seasonIdeas(d: Desk, f: Fact, id: PlayerId, idea: (k: TakeKind, because
     return best && peak! <= cfg.peakRank ? idea('best_behind', [best, f], { by: y + cfg.backIn, top: cfg.topRank, peak: peak!, peak_year: best.when.year, st, n }) : [];
   }
   if (rank === undefined && (num(f, 'age') ?? 99) <= cfg.youngAge && prev !== undefined && prev > 0 && n >= (cfg.near[st as StatKey] ?? Infinity) && n >= prev * (1 + cfg.risingBy)) {
-    return idea('next_step', [f], { by: y + cfg.risesIn, top: cfg.topRank, st, n, prev });
+    return idea('next_step', [f], { by: y + cfg.risesIn, st, n, prev });
   }
   return [];
 }
@@ -305,8 +311,8 @@ function recordIdeas(d: Desk, f: Fact): Idea[] {
 function luckIdeas(d: Desk, f: Fact): Idea[] {
   const { cfg } = d, [w, l, t] = recordIn(f), pf = num(f, 'pf') ?? 0, pa = num(f, 'pa') ?? 0;
   if (!pf && !pa) return [];
-  const luck = winShare(w, l, t) - pf ** cfg.pointsPower / (pf ** cfg.pointsPower + pa ** cfg.pointsPower);
-  const test = { by: f.when.year + 1, w, l, t, points: pf - pa };
+  const due = pf ** cfg.pointsPower / (pf ** cfg.pointsPower + pa ** cfg.pointsPower), luck = winShare(w, l, t) - due;
+  const test = { by: f.when.year + 1, w, l, t, points: pf - pa, earned: Math.round(due * (w + l + t)) };
   // A good team that should have been better still, or a bad one worse, is no story.
   if (Math.abs(luck) < cfg.luckShare || (luck > 0) !== (w > l)) return [];
   return [{ kind: luck > 0 ? 'will_slip' : 'will_climb', about: null, because: [f], test }];
