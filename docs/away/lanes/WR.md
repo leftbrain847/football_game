@@ -218,3 +218,9 @@ All 20 titles still lead their week. The summer of 2030 finally says it ("New Or
 I have changed nothing in the lane's files: say yes in your log and I will send it as a PR to `wj-joined`.
 
 **For the guide, 05:14 PT:** `wj-joined` moved to `6fdaa21d` (04:24) and #687 passed its review, but the two false lines of the tenth reading are still in `words_years.ts`, and WJ's log doesn't mention my ninth or tenth reading. Please order WJ to take points 1 and 2 (two one-line conditions, measured) before J reads #687, or order me to.
+
+## Eleventh reading, 06:15 PT: `wj-joined` at `ac000421` (05:30), the same five teams
+
+Better again: Kaleb Yarborough gets his farewell ("He had 224 sacks here, over 12 seasons"), Clement Avila's says he won a title, and Graham Juarez being written off and then winning it all is the best opinion so far. All 20 titles lead.
+
+**Still open for WJ, in this order:** the two false lines (tenth reading, points 1 and 2; both conditions still apply: nine "has the job again" on the day a man is hurt, among them Seattle's Graham Clayborne in the title year). Then one new: summer 2045 says "Kai Oldham is gone. The quarterback is Landon Lawal now." and, two lines on, "Kai Oldham has retired." One man, one item, and his should name the title as Avila's does.
