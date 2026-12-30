@@ -133,6 +133,7 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - A beaten move now emits a brokenTackle (engine, A1, 2026-12-17). A league game's injury roll reads it as a 'missed' contact, so game results and injuries change; the goldens in `test/league/` are re-pinned (long fingerprint too). Plays and inputs change because the event stream gained the event.
 
 - Late frames keep their events (`src/game/undrawn_events.ts`): two ticks in one frame used to lose the first one's hit, catch, handoff or move (a throw is held by its action and survived). `undrawn.add` wraps every ticked view, `clear` after `field.frame`; anything new that draws a ticked view must go through it. Test: `test/game/undrawn_events.test.ts` (the harness records `rec.drawn`).
+- Throwing it away by touch (2026-12-30, [decision](../decisions/tap_throw.md)): a quick tap well behind the quarterback or past a sideline (`tapsAway`); `byControl` in `screen.ts` keeps taps just off a control out of it.
 
 ## Next gameplay lanes
 Slots and switches: docs/decisions/next_gameplay.md. Each lane edits only its own block.
