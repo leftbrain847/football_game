@@ -3877,7 +3877,7 @@ export function runGame(
   function finishYourLeaguePlay(l: YourLineup, state: PlayState): { record: PlayRecord; pat: LeagueKick | null } {
     const g = lg!, before = game;
     lgMine = null;
-    if (np.offense === 0) adMemory.saw(state, tape, np, playId);
+    if (np.offense === 0) adMemory.saw(state, tape, np, playId, [...taken.all]);
     // The quarter report counts the scrimmage snaps you played, by the quarter they were in.
     if (game.clock) {
       const after = applyPlay(game.series, state, cfg(), tape);
@@ -3953,7 +3953,7 @@ export function runGame(
       mileSeen.push(...hits);
       mileNow = pickMilestone(hits, M.followed);
     }
-    if (np.offense === 0 && !watching && !game.try && !tut && !repRun) adMemory.saw(state, tape, np, playId);
+    if (np.offense === 0 && !watching && !game.try && !tut && !repRun) adMemory.saw(state, tape, np, playId, [...taken.all]);
     game = res.game;
     return res.record;
   }
@@ -4161,8 +4161,8 @@ export function runGame(
     lead = null;
     const pressed = pending.length > 0;
     liveLog?.inputs(curr.tick, pending);
-    // Your league snap: every input at the tick the engine took it, for the step to run the snap again from them.
-    if (lgMine && curr.phase !== 'resolved') taken.add(curr.tick, pending);
+    // Your snap: every input at the tick the engine took it, for a league's step to run it again from them, and for their film of you.
+    if ((lgMine || (yours() && !watching)) && curr.phase !== 'resolved') taken.add(curr.tick, pending);
     curr = played ?? step(curr, pending, cfg());
     frames.push(curr);
     field.fx?.hear(curr.events);

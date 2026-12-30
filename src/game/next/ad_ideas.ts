@@ -7,7 +7,7 @@
  *
  * Nothing here is told your next play. Pure and seeded but for the memory: same film, same card.
  */
-import { DEFAULT_GAME_CONFIG, createPlay, deepMerge, landingOf, resolveConfig, type DeepPartial, type LayeredConfig, type PlayState, type ResolvedConfig, type SimEvent } from '../../../engine/src';
+import { DEFAULT_GAME_CONFIG, createPlay, deepMerge, landingOf, resolveConfig, type DeepPartial, type LayeredConfig, type PlayerInput, type PlayState, type ResolvedConfig, type SimEvent } from '../../../engine/src';
 import { chooseWeights, pickIndex, rulePriors, shrink, DEFAULT_ADAPTIVE_CONFIG, type AdaptiveConfig } from '../../league/adapt/choose';
 import { DEFAULT_DEFENSE_IDEAS, blankFor, clearBy, defenseIdea, placedLayer, practiceDefenses, seatsOf, type DefenseIdeasConfig, type Practiced, type Seat } from '../../league/adapt/defense_ideas';
 import type { DefenseDesign } from '../../league/adapt/defense_design';
@@ -30,13 +30,36 @@ export interface AdIdeasConfig {
   /** Designs on the card at most (kept, or still being looked at), and how much of what one showed last break still counts. */
   card: number;
   keep: number;
+  /** The most time at the line that is run back, once a man is in motion or a line call is made, ms: a man crosses the formation in less. */
+  lineMs: number;
   practice: DefenseIdeasConfig;
   chooser: AdaptiveConfig;
 }
 export const DEFAULT_AD_IDEAS: AdIdeasConfig = {
-  enabled: false, window: 16, halfLifeSnaps: 8, minThrows: 4, ideas: 8, card: 2, keep: 0.5,
+  enabled: false, window: 16, halfLifeSnaps: 8, minThrows: 4, ideas: 8, card: 2, keep: 0.5, lineMs: 4000,
   practice: DEFAULT_DEFENSE_IDEAS, chooser: DEFAULT_ADAPTIVE_CONFIG,
 };
+
+/** What the film shows you do before the ball is gone: the calls at the line, then your feet, your fakes and your throw. */
+const AT_LINE: readonly PlayerInput['type'][] = ['callPlay', 'setRoute', 'setMotion', 'setQbSlide', 'setRun', 'lineCall'];
+const PASSER: readonly PlayerInput['type'][] = ['qbMove', 'pumpFake', 'throw', 'throwAt'];
+
+/**
+ * Your snap to run back, from the inputs the engine took (`taken`): what you called and changed at the line, and, if you threw it
+ * (`threwMs` after the snap), your feet, fakes and throw at the same moments. The time you spent choosing at the line is cut; from
+ * the first man in motion or line call it stands (up to `lineMs`), or he'd still be on his way. Null: no snap among them.
+ */
+export function runBack(taken: Rep['inputs'], threwMs: number | null, tickMs: number, lineMs: number): Rep['inputs'] | null {
+  const snap = taken.find((x) => x.input.type === 'snap');
+  if (!snap) return null;
+  const called = taken.filter((x) => x.tick <= snap.tick && AT_LINE.includes(x.input.type)), moved = called.find((x) => x.input.type === 'setMotion' || x.input.type === 'lineCall');
+  const from = moved ? Math.max(moved.tick, snap.tick - Math.round(lineMs / tickMs)) : snap.tick, shift = <T extends { tick: number }>(x: T): T => ({ ...x, tick: Math.max(0, x.tick - from) });
+  const out = [...called, snap].map(shift);
+  if (threwMs === null) return out;
+  // The clock after the snap starts with the tick after it.
+  const gone = snap.tick + 1 + Math.round(threwMs / tickMs);
+  return [...out, ...taken.filter((x) => x.tick > snap.tick && x.tick <= gone && PASSER.includes(x.input.type)).map(shift)];
+}
 
 /** One of your snaps, as their scout team runs it back. */
 interface Seen { rep: Rep; packageId: string; hit: { key: string; epa: number; yards: number } | null }
@@ -50,15 +73,15 @@ export class AdIdeas {
   clear(): void { this.snaps = []; this.card = []; this.breaks = 0; }
   get kept(): readonly Practiced[] { return this.card.filter((p) => clearBy(p) >= this.cfg.practice.practice.minZ); }
 
-  /** One of your snaps, over. `plain`: the snap as it was lined up before any design went on it. */
-  saw(end: PlayState, events: readonly SimEvent[], plain: Pick<NextPlay, 'setup' | 'config'>, playId: string): void {
+  /** One of your snaps, over. `plain`: the snap as it was lined up before any design went on it. `taken`: what the engine took from you, tick by tick (absent: the play as called and the throw). */
+  saw(end: PlayState, events: readonly SimEvent[], plain: Pick<NextPlay, 'setup' | 'config'>, playId: string, taken?: Rep['inputs']): void {
     if (!end.result || end.result.reason === 'throwaway') return;
     const thrown = events.find((e) => e.type === 'throw'), snap = plain.config.sim.tickMs, at = landingOf(end, events);
     // Your throw is run back as you threw it; anything else (a run, a sack) by the scout team's own passer and carrier.
     const layer: DeepPartial<LayeredConfig> = { yac: { carrier: { control: 'auto' } }, ...(thrown ? {} : { qb: { policy: DEFAULT_GAME_CONFIG.qb.policy } }) };
     const config = deepMerge(plain.config, layer as DeepPartial<ResolvedConfig>);
-    const inputs: Rep['inputs'] = [{ tick: 0, input: { type: 'callPlay', playId } }, { tick: 0, input: { type: 'snap' } }];
-    if (thrown?.type === 'throw' && at) inputs.push({ tick: Math.max(1, Math.round(at.atMs / snap)), input: { type: 'throw', receiverId: thrown.receiverId, style: thrown.style } });
+    const film = taken && runBack(taken, at ? at.atMs : null, snap, this.cfg.lineMs), inputs: Rep['inputs'] = film ?? [{ tick: 0, input: { type: 'callPlay', playId } }, { tick: 0, input: { type: 'snap' } }];
+    if (!film && thrown?.type === 'throw' && at) inputs.push({ tick: Math.max(1, Math.round(at.atMs / snap)), input: { type: 'throw', receiverId: thrown.receiverId, style: thrown.style } });
     const rep: Rep = { drive: plain.config, config, setup: plain.setup, inputs };
     this.snaps = [...this.snaps, { rep, packageId: plain.config.formation.defensePackageId ?? '', hit: at ? { key: landKey(at), epa: 0, yards: end.result.yards } : null }].slice(-this.cfg.window);
     const s = this.snaps[this.snaps.length - 1]!;
