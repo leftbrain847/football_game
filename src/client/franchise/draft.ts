@@ -207,6 +207,7 @@ export function openDraftRoom(initial: FranchiseState, opts: DraftRoomOptions): 
     };
     // Someone to cut, and cuts his to decide (docs/decisions/who_decides.md). Left for now, the file opens on the question again.
     const ask = firstCuts(state);
+    if (ask) void o.save(state).catch(() => undefined);
     if (ask) askCuts({ kicker: 'After the draft', onBack: o.onLeave, backLabel: 'Leave for now', staffRest: () => end(), restWords: 'Let my staff choose' }, ask, decidesOf(state).who.cut, end);
     else end();
   }
@@ -229,7 +230,6 @@ export function openDraftRoom(initial: FranchiseState, opts: DraftRoomOptions): 
       busy = false;
       if (isDraftDone(draft()) && o.complete) { status.textContent = 'Draft complete.'; o.complete(state); return; }
       if (isDraftDone(draft())) {
-        void o.save(state).catch(() => undefined);
         ended();
         return;
       }

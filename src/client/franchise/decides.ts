@@ -24,8 +24,8 @@ export const DECIDES_WORDS = {
     draft: { title: 'The draft', me: 'You make every pick. Nothing is suggested.', ask: 'Your staff names a player each time you are up. You make the pick.', staff: 'Your staff picks, unless you open the draft room yourself.' },
     depth: { title: 'Depth chart', me: 'Only you change it. When a starter leaves the team, the next man up takes his place.', ask: 'During the season your staff’s ideas wait on the Team page. When a starter leaves the team, the next man up takes his place.', staff: 'Your staff changes it during the season and sets it again each summer.' },
   } satisfies Record<Area, Record<'title' | Who, string>>,
-  many: 'When you sim several seasons',
-  sims: { stop: { label: 'Stop each summer', note: 'The sim stops after every season until you have answered, then carries on.' }, staff: { label: 'Staff answers', note: 'Your staff answers every question about the summer for you, draft included, and the sim goes straight through.' } } satisfies Record<Simming, { label: string; note: string }>,
+  many: 'When a sim reaches the summer',
+  sims: { stop: { label: 'Stop each summer', note: 'It stops there until you have answered, then plays the seasons it had left.' }, staff: { label: 'Staff answers', note: 'Your staff answers every question about the summer for you, draft included, and the sim goes straight on.' } } satisfies Record<Simming, { label: string; note: string }>,
   chart: 'Your depth chart stays yours either way.',
   busy: 'The league is simming. Stop it to change this.',
 };

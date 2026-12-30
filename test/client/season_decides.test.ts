@@ -1,5 +1,5 @@
 /** "Who decides" through a run of seasons: where it stops, what an answer does, and what a run that doesn't stop does with the questions. */
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { toggleFollow, type FranchiseState } from '../../src/franchise';
 import { decidesIn, NEW_FRANCHISE_WHO, STAFF_DECIDES, withDecides, withNewDecides, type SummerMove, type Who, type Area } from '../../src/league/decide';
 import { summerForRun, summerNext, summerOf, summerReady, withDealCall, withSummer, wordOf, withAutoDraft, withDeals, withStep, withSummerDone, type SummerNext } from '../../src/league/myseason';
@@ -7,6 +7,9 @@ import { leagueOf } from '../../src/league';
 import { transactionsOf } from '../../src/league/transactions';
 import { openPool } from '../../src/client/league/pool';
 import { simSeasons, type SimOptions, type SimResult } from '../../src/client/league/sim';
+import { openSeason } from '../../src/client/franchise/season';
+import type { SimHost, SimJob } from '../../src/client/league/job';
+import { fakePage } from './fake_dom';
 import { mine, standIn, TINY } from './sim_fixtures';
 
 async function run(state: FranchiseState, seasons: number, o: SimOptions = {}): Promise<{ state: FranchiseState; r: SimResult }> {
@@ -114,6 +117,10 @@ describe('who decides, season by season', () => {
     const team = full.userTeamId!, r = full.rosters[team]!, less = { ...full, rosters: { ...full.rosters, [team]: { ...r, active: r.active.slice(1) } } };
     expect(wordOf(less).dealt).toBeUndefined();
     expect(summerNext(less, TINY)!.step).toBe('deals');
+    // Left to his staff now, a man who joined since isn't one of "everyone else goes".
+    expect(summerForRun(full)!.rest).toBe('go');
+    expect(summerForRun(less)!.rest).toBeUndefined();
+    expect(summerForRun(set(less, {}))!.rest).toBeUndefined();
     // Nothing but a follow: it all stands. The draft on Me: what his staff drafted isn't his.
     expect(summerReady(toggleFollow(full, r.active[0]!)).done).toBe(true);
     expect(wordOf(set(full, { resign: 'ask', draft: 'me' })).autoDraft).toBeUndefined();
@@ -137,4 +144,24 @@ describe('who decides, season by season', () => {
     const r = await run(over, 3, { stop: { year: over.clock.year, team: over.userTeamId!, draft: true, summers: true, staffYear: over.clock.year } });
     expect(r.r).toMatchObject({ seasons: 1, paused: 'summer' });
   }, 300_000);
+
+  it('the Team page: finish plays the seasons the run had left; the staff’s summer skips only this one', () => {
+    const page = fakePage();
+    try {
+      const press = (state: FranchiseState, left: number, text: string): unknown[] => {
+        const start = vi.fn(() => true), F = { bar: () => document.createElement('div'), top: () => [], sim: () => document.createElement('div'), middle: () => [], bottom: () => [] };
+        const sim = { start, left: () => left, busy: () => false, on: () => () => {} } as unknown as SimJob;
+        openSeason({ state: () => state, save: async () => {}, sim, host: { world: 'w' } as SimHost, frame: F });
+        page.app.button(text).click();
+        return (start.mock.calls[0] as unknown[]).slice(1);
+      };
+      const full = answer(over).state, at = { year: over.clock.year, team: over.userTeamId! };
+      expect(press(full, 10, 'Finish the offseason')).toEqual([10, { ...at, draft: true, summers: true }]);
+      expect(press(full, 0, 'Finish the offseason')).toEqual([1, { ...at, draft: true }]);
+      expect(press(over, 10, 'Let my staff do the rest')).toEqual([10, { ...at, draft: true, summers: true, staffYear: at.year }]);
+      expect(press(over, 0, 'Let my staff do the rest')).toEqual([1, at]);
+      expect(press(set(over, {}), 10, 'Auto-draft for me')).toEqual([10]);
+      expect(press(set(over, {}), 0, 'Auto-draft for me')).toEqual([1, at]);
+    } finally { page.restore(); }
+  });
 });

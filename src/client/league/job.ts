@@ -38,8 +38,8 @@ export const SIM_JOB = {
   wakeOfferSeasons: 2,
   /** Where an unfinished run is written down (picked up when its franchise opens again). */
   pendingKey: 'football-game.leaguesim.v1',
-  /** Where the end of a run that stopped for a summer is kept, until the next run starts. */
-  owedKey: 'football-game.leaguesim.owed.v1',
+  /** Where the end of a run that stopped for a summer is kept, until its next run starts (a league's own key after this). */
+  owedKey: 'football-game.leaguesim.owed.v1.',
 };
 
 export const PAUSED_WORDS = 'Paused while the app was in the background — resumed';
@@ -237,7 +237,7 @@ export function newSimJob(env: JobEnv, cfg = SIM_JOB): SimJob {
         const r = await leg.done;
         leg = null;
         if (restarting) { const why = restarting; restarting = null; w.checkFrom = null; say(why); continue; }
-        if (r.paused && !userStop) { if (r.paused === 'summer') writePending(env.storage, { world: h.world, until }, cfg.owedKey); result = { seasons: played, stopped: false, paused: r.paused }; break; }
+        if (r.paused && !userStop) { if (r.paused === 'summer') writePending(env.storage, { world: h.world, until }, cfg.owedKey + h.world); result = { seasons: played, stopped: false, paused: r.paused }; break; }
         if (r.error || r.stopped) { result = { seasons: played, stopped: true, ...(r.error ? { error: r.error } : {}) }; break; }
       }
       if (!userStop && !result.stopped && !result.paused) result = { seasons: played, stopped: false };
@@ -258,7 +258,7 @@ export function newSimJob(env: JobEnv, cfg = SIM_JOB): SimJob {
     host = h; until = target; seasons = target - len; played = 0; progress = null; note = ''; stop = s;
     restarting = null; userStop = false; running = true;
     Object.assign(w, { running: true, hiddenAt: null, hiddenStepAt: null, checkFrom: null, lastProgressAt: env.now() });
-    writePending(env.storage, null, cfg.owedKey);
+    writePending(env.storage, null, cfg.owedKey + h.world);
     writePending(env.storage, { world: h.world, until, ...(s ? { stop: s } : {}) });
     emit({ type: 'start' });
     if (why) say(why);
@@ -276,7 +276,7 @@ export function newSimJob(env: JobEnv, cfg = SIM_JOB): SimJob {
     view: () => ({ running, world: host?.world ?? null, progress, seasons, played, note }),
     start: (h, n, s) => begin(h, historyOf(h.state()) + Math.max(1, Math.floor(n)), null, s),
     stop() { if (!running) return; userStop = true; leg?.stop(); },
-    left: (world, state) => (running ? 0 : pendingLeft(readPending(env.storage, cfg.owedKey), world, state)),
+    left: (world, state) => (running ? 0 : pendingLeft(readPending(env.storage, cfg.owedKey + world), world, state)),
     busy: (world) => running && (world === undefined || host?.world === world),
     adopt(h) { if (host && h.world === host.world) host = h; },
     resumePending(h) {

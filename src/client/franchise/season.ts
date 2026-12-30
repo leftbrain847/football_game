@@ -240,6 +240,12 @@ export function openSeason(o: SeasonScreenOptions): void {
     else run({ week: (job.week ?? 0) + 1 }, year);
   }
 
+  /** The offseason with nothing to wait for, and the seasons left of a run that stopped for it. */
+  function through(stop: Omit<SeasonStop, 'team' | 'year'>, year: number): void {
+    const left = o.sim.left(o.host.world, o.state());
+    if (left > 1 && !busy()) { if (!o.sim.start(o.host, left)) toast('Nothing to sim.', 'bad'); } else run(stop, year);
+  }
+
   /** This summer is the staff's; a run of several seasons that stopped for it goes on, and stops at the next. */
   function staffRest(year: number): void {
     const left = o.sim.left(o.host.world, o.state());
@@ -335,10 +341,10 @@ export function openSeason(o: SeasonScreenOptions): void {
         actions.push(button(done ? 'Finish the offseason ▸' : first ? 'Whose deals to renew ▸' : 'Go on with the summer ▸', () => (done ? finish(year) : goOn(year)), 'primary'), ...(done ? [] : [button(DESK_WORDS.staffRest, () => staffRest(year), 'quiet', 'se-wide')]));
       } else {
         kids.push(el('p', { className: 'ui-note', text: made ? `The draft is under way: ${made} pick${made === 1 ? '' : 's'} made. Pick up where you left off.` : 'Your picks are yours to make: the AI picks for everyone else, the same draft the league would run.' }));
-        if (v.draft?.done) actions.push(button('Finish the offseason ▸', () => run({ draft: true }, year), 'primary'));
+        if (v.draft?.done) actions.push(button('Finish the offseason ▸', () => through({ draft: true }, year), 'primary'));
         else actions.push(
           button(made ? 'Back to the draft room ▸' : 'Draft room ▸', () => draftRoom(year), 'primary'),
-          ...(asks && who.draft !== 'staff' ? [] : [button('Auto-draft for me', () => { if (!asks) { run({}, year); return; } void o.save(withAutoDraft(o.state())).then(() => goOn(year), (e: Error) => toast(e.message, 'bad')); })]),
+          ...(asks && who.draft !== 'staff' ? [] : [button('Auto-draft for me', () => { if (!asks) { through({}, year); return; } void o.save(withAutoDraft(o.state())).then(() => goOn(year), (e: Error) => toast(e.message, 'bad')); })]),
           ...(asks ? [button(DESK_WORDS.staffRest, () => staffRest(year), 'quiet', 'se-wide')] : []),
         );
       }

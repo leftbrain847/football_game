@@ -44,7 +44,9 @@ function movesIn(v: unknown): SummerMove[] {
 export function wordOf(state: FranchiseState, year = state.clock.year): SummerCalls {
   const d = decidesOf(state), had = summerOf(state, year);
   if (!had) return { year, deals: {}, team: d.team, who: d.who };
-  const { said, on, done, dealt, ...rest } = had, base: SummerCalls = { ...rest, team: d.team, who: d.who, ...(dealt !== undefined && dealt === rosterMark(state, d.team) ? { dealt } : {}) };
+  const { said, on, done, dealt, rest, ...kept } = had, fresh = dealt !== undefined && dealt === rosterMark(state, d.team);
+  // "The rest go" was said of the men on that list: one who joined since is asked about, or left to his staff.
+  const base: SummerCalls = { ...kept, team: d.team, who: d.who, ...(fresh ? { dealt } : {}), ...(rest && (fresh || dealt === undefined) ? { rest } : {}) };
   // A draft left to his staff is his to make once he says so.
   if (d.who.draft !== 'staff') delete base.autoDraft;
   if (!isObj(said) && !done) return base;
