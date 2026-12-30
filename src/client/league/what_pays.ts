@@ -41,7 +41,7 @@ export const WHAT_PAYS_WORDS = {
   history: (label: string, pos: string): string => `${label} at ${pos}, season by season`,
   /** Under the chart: what a point of it is. */
   chart: `Overall points one more point is worth, with one error shaded each side: it counts only once it stands ${DEFAULT_ADJUSTED_CONFIG.minZ} errors from zero. Each season is read with up to ${DEFAULT_ADJUSTED_CONFIG.pool - 1} before it under the same rules.`,
-  changed: 'A dashed line is the first season measured under new rules: the reading starts over there.',
+  changed: 'A dashed line is the first season measured under new rules: the reading starts over there. Each season is measured in the offseason before it.',
   once: 'Measured for one season so far. It is measured again every offseason, and the chart fills in from there.',
 };
 
