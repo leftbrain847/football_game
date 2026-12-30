@@ -74,7 +74,7 @@ export function saveDesign(state: FranchiseState, d: PlayDesign, cfg: DesignBook
   const at = b.plays.findIndex((p) => p.id === d.id);
   if (at < 0 && b.plays.length >= cfg.max) return state;
   // A play new to the save has been given to nobody: from here on its list is whole.
-  const given = at < 0 && cfg.keepGiven ? { given: { ...(b.given ?? {}), [d.id]: { whole: true, teams: {} } } } : {};
+  const given = at < 0 && cfg.keepGiven && !b.given?.[d.id] ? { given: { ...(b.given ?? {}), [d.id]: { whole: true, teams: {} } } } : {};
   const plays = at < 0 ? [...b.plays, d] : b.plays.map((p, i) => (i === at ? d : p));
   const n = Number(d.id.slice('user.'.length));
   return withDesigns(state, { ...b, ...given, plays, next: Number.isFinite(n) ? Math.max(b.next, n + 1) : b.next });
@@ -143,7 +143,8 @@ export function giveDesign(state: FranchiseState, id: string, teams: readonly Te
   lore[program.id] = prior
     ? { ...prior, teams: holding, peakTeams: Math.max(prior.peakTeams, holding), died: null }
     : { program, by: s.userTeamId ?? valid[0] ?? null, user: true, born: year, died: null, teams: holding, peakTeams: holding, snaps: 0 };
-  if (cfg.keepGiven && valid.length) {
+  // A list once begun is kept up, switch or no switch: a gap in it would make a team you gave the play to look like one that took it.
+  if ((cfg.keepGiven || designsOf(s).given?.[program.id]) && valid.length) {
     const b = designsOf(s), rec = b.given?.[program.id] ?? { whole: newRev, teams: {} };
     s = withDesigns(s, { ...b, given: { ...(b.given ?? {}), [program.id]: { ...rec, teams: { ...Object.fromEntries(valid.map((t) => [t, year])), ...rec.teams } } } });
   }

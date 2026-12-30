@@ -64,7 +64,8 @@ export function playChanges(parent: PlayProgram, child: PlayProgram): string[] {
   else if (!same(fa.receivers, fb.receivers) || !same(fa.spots, fb.spots)) say('The same men line up in different places');
   // A drawn spot for the quarterback is where he stands, whatever the depth says.
   const da = fa.qbSpot?.y ?? fa.qbDepthYds, db = fb.qbSpot?.y ?? fb.qbDepthYds;
-  if (da !== db) say(db <= 1 && !fb.qbSpot ? 'The quarterback is under center' : `The quarterback lines up ${db} yards back, not ${da}`);
+  if (da !== db) say(db <= 1 && !fb.qbSpot ? 'The quarterback is under center' : `The quarterback lines up ${db} yard${db === 1 ? '' : 's'} back, not ${da}`);
+  else if ((fa.qbSpot?.x ?? 0) !== (fb.qbSpot?.x ?? 0)) say('The quarterback lines up in a different spot');
   if (parent.run && child.run) {
     if (parent.run.runId !== child.run.runId && !(cc && cc.play !== pc?.play)) say(`Blocked as ${runLabel(child.run.runId)}, not ${runLabel(parent.run.runId)}`);
     if (parent.run.side !== child.run.side) say('Run to the other side');
