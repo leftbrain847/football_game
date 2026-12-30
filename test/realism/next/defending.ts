@@ -15,13 +15,22 @@ export interface Defending {
   man: Man;
   /** Told to him, or to the front, at the line, every snap. */
   job?: JobKind;
+  /** The same job to every man of these roles (`DL`, `LB`, `CB`, `S`), as many flicks before the snap. */
+  all?: { roles: string[]; job: JobKind };
+  /** How quick (ms from seeing to pressing) and how far off the beat (ms) his thumbs are; `REACT` and `WOBBLE` when left out. */
+  react?: number;
+  wobble?: number;
+  /** Blocked, he goes on to the next blocked rusher as soon as his own move is spent: every rusher gets your moves. */
+  rounds?: boolean;
   front?: 'press' | 'off' | 'show' | 'shift';
   /**
    * Your stick. `ai`: never touched. `ball`: at whoever has it from the snap. `cut`: at where he will be. `late`: hands off
    * until `lateMs`, then the ball. `spy`: level with the passer, 5 yards deep, until he runs or throws. `rob`: between the
-   * passer and the first man in his way (12 yards deep, over the ball).
+   * passer and the first man in his way (12 yards deep, over the ball). `inOut`, `outIn`: a rusher who shows one way
+   * until he is `turnYds` from the line, then breaks the other.
    */
-  feet: 'ai' | 'ball' | 'cut' | 'late' | 'spy' | 'rob';
+  feet: 'ai' | 'ball' | 'cut' | 'late' | 'spy' | 'rob' | 'inOut' | 'outIn';
+  turnYds?: number;
   lateMs?: number;
   getOff?: boolean;
   /** Blocked: one move whenever it is ready, on the beat (`timed`), or a rip set up and countered by the spin. */
@@ -38,9 +47,9 @@ export interface Defending {
 
 /** A person's thumb: this long from seeing to pressing, and this far off a beat he can see coming (one standard deviation or so), ms. */
 const REACT = 250, WOBBLE = 45;
-const wobble = (seed: number, k: number): number => {
+const wobbleOf = (of: number) => (seed: number, k: number): number => {
   const u = (x: number): number => ((Math.imul(x ^ (x >>> 15), 2246822519) >>> 0) % 10007) / 10007;
-  return (u(seed + k * 7919) + u(seed + k * 104729 + 1) + u(seed + k * 1299709 + 2) - 1.5) * 2 * WOBBLE;
+  return (u(seed + k * 7919) + u(seed + k * 104729 + 1) + u(seed + k * 1299709 + 2) - 1.5) * 2 * of;
 };
 
 export function manFor(m: Man, s: PlayState): string | null {
@@ -54,15 +63,17 @@ const unit = (x: number, y: number): { x: number; y: number } => { const n = Mat
 const line = (call: string, dir: -1 | 0 | 1, id: string | null = null): PlayerInput => ({ type: 'lineCall', call, id, dir }) as unknown as LineCallInput;
 
 /** What he says at the line. */
-export function atLine(p: Defending, me: string | null): PlayerInput[] {
+export function atLine(p: Defending, me: string | null, s: PlayState): PlayerInput[] {
   const out: PlayerInput[] = [];
+  if (p.all) for (const d of s.disks) if (d.side === 'defense' && p.all.roles.includes(d.role)) out.push(line('job', 0, jobId(d.id, p.all.job)));
   if (p.job && me) out.push(line('job', 0, jobId(me, p.job)));
   if (p.front) out.push(p.front === 'show' ? line('showBlitz', 1) : p.front === 'shift' ? line('shift', 1) : line('corners', p.front === 'press' ? -1 : 1));
   return out;
 }
 
 export function defending(p: Defending, seed: number): (s: PlayState, c: ResolvedConfig) => PlayerInput[] {
-  let looseAt: number | null = null, swapped = false, ran = false, presses = 0, windupAt: number | null = null, last: { x: number; y: number } | null = null;
+  let turned = false, looseAt: number | null = null, swapped = false, ran = false, presses = 0, roundAt = 0, windupAt: number | null = null, last: { x: number; y: number } | null = null;
+  const react = p.react ?? REACT, wobble = wobbleOf(p.wobble ?? WOBBLE);
   return (s, c) => {
     const me = s.human && s.disks.find((d) => d.id === s.human!.id);
     if (!me || s.phase !== 'live') return [];
@@ -70,7 +81,7 @@ export function defending(p: Defending, seed: number): (s: PlayState, c: Resolve
     const has = run?.side === 'offense' ? run : held;
     if (air || run) looseAt ??= now; else looseAt = null;
     windupAt = s.qb.windup ? windupAt ?? now : null;
-    if (looseAt !== null && now - looseAt >= REACT && !(air ? swapped : ran) && (p.swap === 'both' || p.swap === (air ? 'throw' : 'run'))) {
+    if (looseAt !== null && now - looseAt >= react && !(air ? swapped : ran) && (p.swap === 'both' || p.swap === (air ? 'throw' : 'run'))) {
       if (air) swapped = true; else ran = true;
       const to = duSwitchTo(s, c);
       if (to) return [{ type: 'controlDefender', defenderId: to }];
@@ -80,7 +91,7 @@ export function defending(p: Defending, seed: number): (s: PlayState, c: Resolve
     if (p.feet !== 'ai') {
       let at: { x: number; y: number } | null = null;
       // The ball has just been thrown or handed off: until he has seen it, the stick stays where it was.
-      const seen = looseAt === null || now - looseAt >= REACT;
+      const seen = looseAt === null || now - looseAt >= react;
       if (!seen) at = last;
       else if (air) at = b.to;
       else if (has) {
@@ -88,6 +99,12 @@ export function defending(p: Defending, seed: number): (s: PlayState, c: Resolve
         at = { x: has.pos.x + has.vel.x * lead, y: has.pos.y + has.vel.y * lead };
         if (!run && p.feet === 'late' && since < (p.lateMs ?? 1200)) at = null;
         if (!run && p.feet === 'spy') at = { x: has.pos.x, y: s.losY + 5 };
+        if (!run && (p.feet === 'inOut' || p.feet === 'outIn')) {
+          turned ||= me.pos.y - s.losY <= (p.turnYds ?? 0);
+          const side = me.home.x < s.spotX ? -1 : 1, out = (p.feet === 'outIn') !== turned;
+          if (out && me.pos.y > has.pos.y + 1) at = { x: me.pos.x + side * 1.2, y: me.pos.y - 1 };
+          else if (!turned) at = { x: me.pos.x - side * 1.2, y: me.pos.y - 1 };
+        }
         if (!run && p.feet === 'rob') at = { x: s.spotX, y: s.losY + 12 };
       }
       last = at;
@@ -95,9 +112,14 @@ export function defending(p: Defending, seed: number): (s: PlayState, c: Resolve
       out.push({ type: 'defSteer', ...(at && gap > 0.4 ? unit(at.x - me.pos.x, at.y - me.pos.y) : { x: 0, y: 0 }) });
     }
     const move = (m: string, dir?: -1 | 1): PlayerInput[] => [...out, { type: 'defMove', move: m, ...(dir ? { dir } : {}) } as unknown as PlayerInput];
-    if (p.getOff && since >= REACT && canGetOff(s, c)) return move('getOff');
+    if (p.getOff && since >= react && canGetOff(s, c)) return move('getOff');
     const can = duBallMoves(s, c), cue = duBallCue(s, c), rushing = duRushCue(s, c);
     if (rushing) {
+      if (p.rush && p.rounds && !rushing.ready && now > roundAt + react) {
+        const next = s.line!.engagements.map((e) => e.rusherId).filter((id) => id !== me.id).sort().find((id) => id > me.id) ?? s.line!.engagements.map((e) => e.rusherId).sort()[0];
+        roundAt = now;
+        if (next && next !== me.id) return [{ type: 'controlDefender', defenderId: next }];
+      }
       if (!p.rush || !rushing.ready) return out;
       const side: -1 | 1 = me.pos.x >= s.spotX ? 1 : -1, timed = rushing.bestInMs <= wobble(seed, presses);
       if (p.rush === 'button') { presses++; return [...out, { type: 'defAction' }]; }
@@ -112,13 +134,13 @@ export function defending(p: Defending, seed: number): (s: PlayState, c: Resolve
       presses++;
       return move(m, m === 'bull' ? undefined : side);
     }
-    if (air && p.air && can.includes('swat') && looseAt !== null && now - looseAt >= REACT) {
+    if (air && p.air && can.includes('swat') && looseAt !== null && now - looseAt >= react) {
       const early = p.air.endsWith('Early'), m = p.air.startsWith('swat') ? 'swat' : 'pick';
       if (early || (cue && cue.bestInMs <= wobble(seed, 50))) return move(m);
     }
-    if (p.hands && can.includes('hands') && (p.hands === 'mash' || (windupAt !== null && now - windupAt >= REACT))) return move('hands');
+    if (p.hands && can.includes('hands') && (p.hands === 'mash' || (windupAt !== null && now - windupAt >= react))) return move('hands');
     if (has && !air) {
-      if (p.hit === 'dive' && (looseAt === null || now - looseAt >= REACT) && defenderAction(s, c) === 'tackle') return [...out, { type: 'defAction' }];
+      if (p.hit === 'dive' && (looseAt === null || now - looseAt >= react) && defenderAction(s, c) === 'tackle') return [...out, { type: 'defAction' }];
       if (p.hit === 'mash' && can.includes('hit')) return move('hit');
       if (p.hit === 'timed' && cue?.kind === 'hit' && cue.bestInMs <= wobble(seed, 90 + presses)) { presses++; return move('hit'); }
     }
@@ -134,7 +156,7 @@ export function playTheirs(np: NextPlay, playId: string, plan: Defending | null)
   const go = (x: PlayerInput[]): void => { inputs.push(x); s = step(s, x, c); events.push(...s.events); };
   if (me) s = applyHumanInputs(s, [{ type: 'controlDefender', defenderId: me }], c);
   go([{ type: 'callPlay', playId }, ...(me ? [{ type: 'controlDefender' as const, defenderId: me }] : [])]);
-  go(plan ? atLine(plan, me) : []);
+  go(plan ? atLine(plan, me, s) : []);
   go([{ type: 'snap' }]);
   for (let k = 0; k < 1500 && s.phase === 'live'; k++) go(script(s, c));
   return { end: s, events, inputs };

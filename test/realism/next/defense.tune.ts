@@ -59,6 +59,10 @@ const HABITS: Record<string, Defending> = env.HABITS ? JSON.parse(env.HABITS) as
     [`${man}: hands at the windup`, { man, feet: 'ball', getOff: true, rush: 'timedRip', hands: 'windup', ...finish }],
   ]),
   ...(['swim', 'rip', 'bull', 'spin', 'button', 'timedSwim', 'timedRip', 'counter'] as const).flatMap((rush): [string, Defending][] => (['edge', 'tackle'] as const).map((man) => [`${man}: ${rush}`, { man, feet: 'cut', getOff: true, rush, hit: 'timed' }])),
+  ...(['DL,LB', 'LB', 'LB,S', 'CB', 'S', 'LB,CB,S'] as const).map((r): [string, Defending] => [`send ${r}`, { man: 'mike', feet: 'ai', all: { roles: r.split(','), job: 'blitz' } }]),
+  ...(['LB,CB,S', 'DL,LB,CB,S', 'LB', 'CB'] as const).map((r): [string, Defending] => [`drop deep ${r}`, { man: 'mike', feet: 'ai', all: { roles: r.split(','), job: 'deep' } }]),
+  ...(['DL', 'DL,LB', 'S'] as const).map((r): [string, Defending] => [`hooks ${r}`, { man: 'mike', feet: 'ai', all: { roles: r.split(','), job: 'hook' } }]),
+  ...(['swim', 'timedRip', 'counter'] as const).map((rush): [string, Defending] => [`edge: ${rush}, man after man`, { man: 'edge', feet: 'ai', getOff: true, rush, rounds: true }]),
   ...(['press', 'off', 'show', 'shift'] as const).map((front): [string, Defending] => [`front: ${front}`, { man: 'mike', feet: 'ai', front }]),
   ...(['blitz', 'deep', 'hook', 'flatLeft'] as const).flatMap((job): [string, Defending][] => M.map((man) => [`job: ${man} ${job}`, { man, feet: 'ai', job }])),
 ]);
