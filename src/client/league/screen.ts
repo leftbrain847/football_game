@@ -9,6 +9,7 @@ import { leagueOf, seasonRows, seasonPage, loreRow, loreRows, playsOfTheYear, co
 import type { FranchiseState, PlayerId } from '../../franchise';
 import { facePortrait } from '../faces';
 import { statWords } from '../franchise/career';
+import { segmented } from '../ds/components';
 import { appBar, emptyState, hero, list, page as kitPage, stat, tabs as kitTabs, teamBandEl } from '../kit';
 import { mount } from '../teams/svg';
 import { el, render } from '../ui';
@@ -21,6 +22,8 @@ import { stackGo, stackOf } from '../nav/view_state';
 import { loadPlayRecord } from './play_record';
 import { spreadFilmView, spreadStory, type SpreadNames } from './spread';
 import { playStanding, playStandingEl } from './play_standing';
+import { formationBody, formationList, readFormations, FORMATIONS_UI } from './formations';
+import { fillWeather } from './weather';
 import { startPlayRep } from './play_rep';
 import { playsStore } from '../plays/store';
 import { reelShelf } from '../plays/reels';
@@ -33,7 +36,7 @@ import { branchOf, playSpread, spreadFilm, type ChangeTarget } from '../../leagu
 import { designsOf } from '../../league/designs';
 import { DEFAULT_SPREAD_CONFIG } from '../../league/spread_config';
 import { indexesFor } from '../insight/data';
-import type { InsightSource } from '../../league/insight';
+import type { Formation, Formations, InsightSource } from '../../league/insight';
 import { franchiseLook } from '../game/watch3d';
 import './league.css';
 
@@ -75,6 +78,10 @@ export const LEAGUE_UI = {
 };
 
 let tab: Tab = LEAGUE_UI.first;
+/** What the Plays tab lists: the plays, or the formations they line up in. */
+let playsOf: 'plays' | 'formations' = 'plays';
+/** The formations of the league on screen, kept while its insight source is the same (reading them can take a few logs). */
+let formations: { src: InsightSource; found: Promise<Formations> } | null = null;
 /** The insight source for the league on screen, kept while its history is the same length. */
 let insight: { key: string; src: Promise<InsightSource> } | null = null;
 /** Where the insight section was when a player's franchise page opened from it (the way back lands there). */
@@ -312,7 +319,15 @@ export function openLeague(o: LeagueScreenOptions): void {
           stat('Runs called', `${a.runShare}%`), stat('Sacks a game', a.sacks), stat('Broken tackles', a.brokenTackles),
         ]),
         el('p', { className: 'ui-note', text: 'Points, sacks and broken tackles are per team per game.' })),
+      weather(src, year),
     );
+  }
+
+  /** What the season was like under each sky: filled in once its games are read (nothing when it had no weather). */
+  function weather(src: AlmanacSource, year: number): HTMLElement {
+    const host = el('div'), h = src.history.find((x) => x.year === year);
+    if (h) void fillWeather(host, h, insightSource(src));
+    return host;
   }
 
   // --- plays --------------------------------------------------------------------------------------------------------
@@ -337,8 +352,11 @@ export function openLeague(o: LeagueScreenOptions): void {
 
   function plays(src: AlmanacSource): HTMLElement {
     if (!src.adapt) return empty('▤', 'The standard book only', 'In this league no team learns or invents, so every play has the same story.');
+    const which = segmented([{ id: 'plays', label: FORMATIONS_UI.words.plays }, { id: 'formations', label: FORMATIONS_UI.words.formations }] as const, playsOf, (id) => { playsOf = id; home(); }, 'What to list');
+    if (playsOf === 'formations') return el('div', {}, [which, formationsTab(src)]);
     const poy = playsOfTheYear(src), cc = copycats(src), lore = loreRows(src);
     return el('div', {}, [
+      which,
       el('p', { className: 'ui-note lg-intro', text: 'Every play has a history: who drew it up, how far it spread and when the last team dropped it. Points added per play is how much a snap raised the offense\'s expected points, on average. Above zero helps.' }),
       section('Play of the year', el('ol', { className: 'cr-memory' }, poy.map((p) => el('li', {}, [
         el('span', { className: 'cr-year', text: String(p.year) }),
@@ -359,6 +377,22 @@ export function openLeague(o: LeagueScreenOptions): void {
         chev(),
       ])))),
     ]);
+  }
+
+  /** Every formation the league has played from: a row each, opening its page. */
+  function formationsTab(src: AlmanacSource): HTMLElement {
+    const host = el('div', { className: 'lg-body' }, [el('p', { className: 'ui-note', text: FORMATIONS_UI.words.reading })]);
+    void insightSource(src).then((source) => {
+      if (formations?.src !== source) formations = { src: source, found: readFormations(src, source) };
+      return formations.found.then((f) => host.replaceChildren(formationList(f, (id) => source.vocabulary.team(id).name, (x) => formation(x, f.unread.length, source, returnTo(toHome('plays'))))));
+    }).catch((e: unknown) => { formations = null; host.replaceChildren(empty('!', 'Couldn\'t read the plays', e instanceof Error ? e.message : String(e))); });
+    return host;
+  }
+
+  function formation(x: Formation, unread: number, source: InsightSource, out: () => void): void {
+    const back = (): void => formation(x, unread, source, out);
+    page(out, 'Back to the formations', 'Formation', x.name, hero(x.name, '', 'Formation'),
+      ...formationBody(x, { unread, team: (id) => source.vocabulary.team(id).name, source, section, play: (p) => named(p, back) }));
   }
 
   /**

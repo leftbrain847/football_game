@@ -100,6 +100,9 @@ export interface PlayerSeasonRow {
   height?: number;
 }
 
+/** What a season's rows name: its games (sky, score, week) and the plays run in it. */
+export type SeasonNames = Pick<Warehouse, 'games' | 'programs'>;
+
 export interface InsightSource {
   /** Stable id (a league's world key) and a name for screens ("Your league"). */
   id: string;
@@ -119,6 +122,11 @@ export interface InsightSource {
   playerSeasons?(season: number): Promise<PlayerSeasonRow[] | null>;
   /** A season's full play rows (a snap's replay and film; absent when the host keeps none). */
   rows?(season: number): Promise<Warehouse | null>;
+  /**
+   * A season's games and plays without its snaps: read from the rows' own chunk and let go, so asking for many seasons
+   * holds none of them (null: the rows are gone). Absent when the host keeps no rows.
+   */
+  names?(season: number): Promise<SeasonNames | null>;
   /**
    * Any snap again, exactly (store/recall.ts: kept plays, else rows, else a re-sim of its season from the snapshot),
    * with its grade when the store kept one. Absent when the host keeps no plays store.
@@ -170,6 +178,7 @@ export function memorySource(o: { almanac: AlmanacSource | null; logs: readonly 
     seasonLines: () => lines,
     ...(o.playerSeasons ? { playerSeasons: o.playerSeasons } : {}),
     rows: async (s) => bySeason.get(s)?.wh ?? null,
+    names: async (s) => bySeason.get(s)?.wh ?? null,
     almanac: () => o.almanac,
   };
 }
@@ -185,6 +194,7 @@ export function partsSource(o: {
   index?: (season: number) => Promise<SeasonIndex | null>;
   playerSeasons?: (season: number) => Promise<PlayerSeasonRow[] | null>;
   rows?: (season: number) => Promise<Warehouse | null>;
+  names?: (season: number) => Promise<SeasonNames | null>;
   recall?: (key: PlayKey, onProgress?: (p: RecallProgress) => void) => Promise<RecalledPlay>;
   almanac?: AlmanacSource | null;
 }): InsightSource {
@@ -199,6 +209,7 @@ export function partsSource(o: {
     seasonLines: () => lines,
     ...(o.playerSeasons ? { playerSeasons: o.playerSeasons } : {}),
     ...(o.rows ? { rows: o.rows } : {}),
+    ...(o.names ? { names: o.names } : {}),
     ...(o.recall ? { recall: o.recall } : {}),
     ...(o.almanac !== undefined ? { almanac: () => o.almanac ?? null } : {}),
   };
