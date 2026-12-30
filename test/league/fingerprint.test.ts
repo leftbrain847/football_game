@@ -113,9 +113,9 @@ const EXPECTED = {
   // long: switch on, fourth pass (J, 2026-12-28; docs/decisions/switch_on_4.md): contact physics, carriers moving by expected points,
   // real bodies, the person's tackle bonus off. Ablation = the four defaults back returns the previous pin (2076100a…).
   // long: carriers learn from their own moves and no drop-off for a repeated one (J, 2026-12-29; docs/decisions/carrier_own_moves.md): as games, and its seasons are played with records. Ablation = the same returns 9f893323….
-  // long: a man has a say when his deal ends (docs/decisions/he_has_a_say.md), held for J by PR number. Ablation = `DEFAULT_STAY_CONFIG.enabled` off
+  // long: a man has a say when his deal ends (docs/decisions/he_has_a_say.md), held for J (#678, #696). Ablation = `DEFAULT_STAY_CONFIG.enabled` off
   // returns e3d2701e…; plays, inputs and games did not move.
-  long: 'f2cf3c904485c854f210eeb545e43ef6',
+  long: '99c5503d8357245a6c261510b3bf799e',
 };
 
 /** A 128-bit hash (four 32-bit multiply-xorshift lanes) over strings and float bits: plain code, no node APIs. */
