@@ -16,6 +16,7 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - `src/client/ds/components` (used by franchise, league)
 - `src/client/faces/plan` (used by franchise, game_screen)
 - `src/client/insight` (used by franchise, league)
+- The designers say when a design is used (`playedOnWords`, `playbookWords` in `src/client/designer/host.ts`, 2026-12-30, [decision](../decisions/understanding_impacts.md)).
 - `src/client/nav/keep` (used by franchise, league)
 - `src/client/plays/source` (used by franchise, league)
 - `src/client/plays/store` (used by franchise, league)
