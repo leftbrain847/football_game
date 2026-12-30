@@ -48,12 +48,16 @@ export interface FactsConfig {
   streakFrom: number;
   /** First place is only worth a word from this week on. */
   placeFrom: number;
+  /** Days worth a fact: from these marks, the round numbers a fan knows. How much one weighs is `news`. */
+  bigGame: Partial<Record<StatKey, { min: number }>>;
   /**
-   * Days that stand out: from `min` of a stat (the round marks a fan knows) up to `great`, about one team in a hundred a
-   * week. A man's day keeps `ordinary` of its weight at the mark, all of it half way to great, and at great it leads whoever he is.
+   * How much news a day is: its place among the league's games that week (`ranks`: up to place `to`, that `share`; the
+   * lead is worth half, all of it at half again the next best), or how far past his own usual it is (all of it at `rare`
+   * times), whichever is more. When it is both, it nears 1 whoever he is. `games`: games before he has a usual; until
+   * then `unknown`. A day that is neither keeps `ordinary` of its weight.
    */
-  bigGame: Partial<Record<StatKey, { min: number; great: number }>>;
-  /** The share of its weight kept by an ordinary one: a day at the mark, a season no stat tells, a short absence, a job at a `minor` spot. */
+  news: { ranks: readonly { to: number; share: number }[]; rare: number; games: number; unknown: number };
+  /** The share of its weight kept by an ordinary one: an ordinary day, a season no stat tells, a short absence, a job at a `minor` spot. */
   ordinary: number;
   /** Games that went badly: at least this many of the stat (interceptions thrown). */
   poorGame: Partial<Record<StatKey, number>>;
@@ -62,6 +66,8 @@ export interface FactsConfig {
    * the games before. A fact when one rate is `times` the other and the higher is at least `floor` a game. `yards`: the yards that go with it.
    */
   usage: { games: number; least: number; times: number; stat: Partial<Record<Position, StatKey>>; floor: Partial<Record<StatKey, number>>; yards: Partial<Record<StatKey, StatKey>> };
+  /** Career marks (every 1,000 yards, 10 touchdowns …) that count in full: these, and every fifth. The rest keep `ordinary`. */
+  markRounds: readonly number[];
   /** A man passing all of last season's main stat is a fact up to this share of the regular season, when last season came to `passedLeast`. */
   passedBy: number;
   passedLeast: Partial<Record<StatKey, number>>;
@@ -110,10 +116,12 @@ export const DEFAULT_FACTS_CONFIG: FactsConfig = {
   close: 3, rout: 21, gameExtra: 0.1,
   streakFrom: 3,
   placeFrom: 5,
-  bigGame: { py: { min: 300, great: 650 }, pt: { min: 4, great: 7 }, ry: { min: 100, great: 300 }, cy: { min: 100, great: 320 }, rt: { min: 3, great: 5 }, ct: { min: 3, great: 5 }, sk: { min: 3, great: 6 }, ik: { min: 2, great: 4 }, tk: { min: 15, great: 26 } },
+  bigGame: { py: { min: 300 }, pt: { min: 4 }, ry: { min: 100 }, cy: { min: 100 }, rt: { min: 3 }, ct: { min: 3 }, sk: { min: 3 }, ik: { min: 2 }, tk: { min: 15 } },
+  news: { ranks: [{ to: 3, share: 0.4 }, { to: 10, share: 0.2 }], rare: 3, games: 3, unknown: 0.3 },
   ordinary: 0.5,
   poorGame: { pi: 3 },
   usage: { games: 4, least: 3, times: 2, stat: { RB: 'ra', WR: 'rc', TE: 'rc' }, floor: { ra: 10, rc: 5 }, yards: { ra: 'ry', rc: 'cy' } },
+  markRounds: [1],
   passedBy: 0.75, passedLeast: { py: 1500, ry: 400, cy: 400, sk: 4, tk: 40, ik: 3 },
   split: { least: 3, gap: 0.6 },
   injuryWeeks: 4,
