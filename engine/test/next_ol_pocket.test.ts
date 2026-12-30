@@ -141,6 +141,52 @@ describe('a pocket with a shape (next.ol)', () => {
     expect(joined).toBeGreaterThan(5);
   });
 
+  /**
+   * Ways to steer a rusher, by ms since the snap: yards outside where he lined up to run to (`null`: at the passer), or `off`,
+   * the stick let go. The first fixes each met one of these and let another run free, so they are tried together.
+   */
+  const WAYS: Record<string, { stick: (ms: number) => number | null | 'off'; getOffMs?: number }> = {
+    straight: { stick: () => null },
+    'straight, off the ball late': { stick: () => null, getOffMs: 400 },
+    'one yard wide': { stick: () => 1 },
+    'three yards wide': { stick: () => 3 },
+    'in, then wide': { stick: (ms) => (ms < 400 ? null : 2) },
+    'in for longer, then wide': { stick: (ms) => (ms < 800 ? null : 1) },
+    'wide, then in': { stick: (ms) => (ms < 700 ? 2 : null) },
+    'waits, comes in, goes wide': { stick: (ms) => (ms < 500 ? 'off' : ms < 900 ? null : 1) },
+    'stick on and off': { stick: (ms) => (Math.floor(ms / 400) % 2 ? 'off' : null) },
+  };
+  it.each((['LB', 'DL'] as const).flatMap((role) => ([-1, 1] as const).map((side) => [role, side] as const)))('a %s you steer (side %i) meets his blocker, whichever way he goes', (role, side) => {
+    const cfg = cfgOf(true, 0, { next: { ps: { enabled: true }, du: { enabled: true } } }), out: string[] = [];
+    for (const [name, way] of Object.entries(WAYS)) {
+      const at = { met: 0, sacks: 0, n: 0 };
+      for (let seed = 1; seed <= 40; seed++) {
+        let s = step(createPlay(cfg, { seed, down: 1, distance: 10, yardsToGoal: 60 }), [{ type: 'callPlay', playId: 'fourVerticals' }], cfg);
+        const off = (d: Stone): number => Math.abs(d.pos.x - s.spotX) * (role === 'LB' ? 1 : -1);
+        const me = s.disks.filter((d) => d.role === role && d.side === 'defense' && (d.pos.x - s.spotX) * side > 0).sort((a, b) => off(a) - off(b))[0]!;
+        s = step(s, [{ type: 'controlDefender', defenderId: me.id }, ...(role === 'LB' ? [{ type: 'lineCall' as const, call: 'job' as const, id: `${me.id}|blitz`, dir: 0 as const }] : [])], cfg);
+        s = step(s, [{ type: 'snap' }], cfg);
+        if (!s.line?.edges?.includes(me.id)) continue;
+        at.n++;
+        let met = false, gone = way.getOffMs === undefined;
+        while (s.phase === 'live' && s.ball.status === 'held' && !s.yac) {
+          const m = s.disks.find((d) => d.id === me.id)!, qb = s.disks.find((d) => d.role === 'QB')!, ms = s.timeMs - s.snapTimeMs!, w = way.stick(ms);
+          const round = typeof w === 'number' && m.pos.y > qb.pos.y + 1.5;
+          const dx = (round ? me.home.x + side * w : qb.pos.x) - m.pos.x, dy = (round ? qb.pos.y + 1 : qb.pos.y) - m.pos.y, d = Math.hypot(dx, dy) || 1;
+          const go: boolean = !gone && ms >= way.getOffMs!;
+          gone ||= go;
+          s = step(s, [w === 'off' ? { type: 'defSteer', x: 0, y: 0 } : { type: 'defSteer', x: dx / d, y: dy / d }, ...(go ? [{ type: 'defMove' as const, move: 'getOff' as const }] : [])], cfg);
+          met ||= !!s.line?.engagements.some((e) => e.rusherId === me.id);
+        }
+        if (met) at.met++;
+        if (s.result?.reason === 'sack' && s.result.tacklerId === me.id) at.sacks++;
+      }
+      expect(at.n, name).toBeGreaterThan(30);
+      if (at.sacks / at.n > 0.2 || at.met / at.n < 0.6) out.push(`${name}: met ${at.met}, his sacks ${at.sacks}, of ${at.n}`);
+    }
+    expect(out).toEqual([]);
+  });
+
   it("the engine's passer sets his feet to throw", () => {
     const cfg = cfgOf(true);
     let throws = 0;

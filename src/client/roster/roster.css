@@ -10,6 +10,7 @@ body.shell #app > main.rh { padding-bottom: calc(var(--nav-h) + var(--safe-b)); 
 .rh-title { display: flex; flex-direction: column; min-width: 0; flex: 1 1 auto; }
 .rh-title .muted { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rh-title h1 { margin: 0; font-size: 20px; line-height: 1.1; }
+.rh .rh-action { flex: 0 0 auto; min-height: var(--tap); padding: 0 12px; border-radius: var(--r-pill); border: 1px solid var(--c-line-2); background: var(--c-surface-1); color: var(--c-ink); font-size: 13px; font-weight: var(--fw-bold); white-space: nowrap; }
 .rh-count { font-size: var(--fs-xs); color: var(--c-ink-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .rh-seg { flex: 0 0 auto; display: flex; gap: 2px; margin: 4px var(--sp-2); padding: 2px; border-radius: var(--r-md); border: 1px solid var(--c-line-2); background: var(--c-surface-1); }
 .rh .rh-tab { flex: 1 1 auto; min-width: 0; min-height: var(--tap); padding: 0 4px; border: 0; border-radius: var(--r-sm); background: none; color: var(--c-ink-2); font-size: 12px; font-weight: var(--fw-bold); white-space: nowrap; }
