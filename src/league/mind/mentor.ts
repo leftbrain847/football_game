@@ -90,22 +90,25 @@ export function lessonsOf(state: FranchiseState, year: number, coaches: Coaches 
 
 // ---- what he has given ----
 
-/** One pupil: his id and name, offseasons taught, overall points it made (tenths), and the last season he entered on it. */
-export type TaughtRow = [id: PlayerId, name: string, times: number, tenths: number, last: number];
+/** One pupil: his id and name, offseasons taught, overall points it made (tenths), the last season he entered on it, and
+ * the same points in thousandths, each summer's rounded down: what a page may claim (`sureGiven`), since rounded tenths of many summers add up to too much. */
+export type TaughtRow = [id: PlayerId, name: string, times: number, tenths: number, last: number, sure?: number];
 /** By teacher: men in the league, coaches, and the retired the league remembers. */
 export type Taught = Readonly<Record<PlayerId, readonly TaughtRow[]>>;
 
 export const pointsGiven = (rows: readonly TaughtRow[] | undefined): number => (rows ?? []).reduce((a, r) => a + r[3], 0) / 10;
+/** At least this much, in overall points, was given: never more than the truth. */
+export const sureGiven = (rows: readonly TaughtRow[]): number => rows.reduce((a, r) => a + (r[5] ?? r[3] * 100), 0) / 1000;
 
 /** The book with an offseason's lessons in it. `gains`: overall points each pupil has because he was taught. */
 export function withLessons(taught: Taught, players: FranchiseState['players'], lessons: ReadonlyMap<PlayerId, Lesson>, gains: ReadonlyMap<PlayerId, number>, year: number): Taught {
   const out: Record<PlayerId, readonly TaughtRow[]> = { ...taught };
   for (const [id, l] of lessons) {
-    const tenths = Math.round((gains.get(id) ?? 0) * 10), p = players[id];
+    const gain = gains.get(id) ?? 0, tenths = Math.round(gain * 10), p = players[id];
     // His year's luck, or his ceiling, left nothing of the lesson to see: nothing is claimed.
     if (tenths <= 0 || !p) continue;
     const rows = out[l.teacher] ?? [], had = rows.find((r) => r[0] === id);
-    const row: TaughtRow = [id, fullName(p), (had?.[2] ?? 0) + 1, (had?.[3] ?? 0) + tenths, year];
+    const row: TaughtRow = [id, fullName(p), (had?.[2] ?? 0) + 1, (had?.[3] ?? 0) + tenths, year, (had ? had[5] ?? had[3] * 100 : 0) + Math.floor(gain * 1000 + 1e-6)];
     out[l.teacher] = had ? rows.map((r) => (r === had ? row : r)) : [...rows, row];
   }
   return out;
