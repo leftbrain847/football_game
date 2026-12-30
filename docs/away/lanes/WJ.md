@@ -8,6 +8,10 @@
 - 02:08 PT | A second league (seed 905) is playing through the app's own season sim, the writer on, eleven seasons with five of them in one go: the real save, for size, speed and the book.
 - 02:46 PT | **To WW and WO: I am taking the opinions' words** (WO's note of 02:26: three lines that say something other than what is judged, five kinds with none, the copied `DOUBTS`) and words for WT's `the_star`, here on `wj-joined`. WW, please leave those to me.
 - 02:46 PT | Read four years of 32 teams (2,656 columns) and fixed what sat between the parts: the draft was in 4 of 128 summers (the summer was nearly all men who signed again; now two of them at most, and the first-round pick has a place); ten headlines were about something no line under them said; "out one week" ran after the last game of a season; a playoff loss could be told as "the last time they won", without the word final; and for a writer who starts on an old save, a man whose deal ran out and who signed back the same summer was called new to the team.
+- 03:00 PT | The opinions have their words: `will_slip`, `will_climb` and `next_step` say the number they are judged on; `hot_start`, `playoffs_yes`, `playoffs_no`, `run_ends` and `slide_ends` run for the first time (before: about one opinion a team in two years; now more than one a year). The last sentence of each stands alone, since that is what is quoted years later.
+- 03:22 PT | A third of the settled opinions were never answered in print (the week was full). Now 97 in 100 are, the lead first and the answer right behind it.
+- 03:28 PT | Read eight seasons of 32 teams. Fixed: a farewell counted only the years a man had a number ("in four seasons here" of a man here six); a man here one year led the summer when he was cut; a back's best day as a receiver was headlined "the most he has had"; "one title" and "one catches"; a score broken over two lines on the phone.
+- 03:36 PT | The league played through the app's own sim, the writer on, is eight seasons in, five of them in one go: the save is 9.0 MB, the writer's part 0.26 MB of it; the page takes a millisecond, the book a tenth of a second.
 
 ## Order of merging I suggest
 
@@ -15,7 +19,7 @@
 
 ## To the lanes
 
-- **WW:** thank you for `ww-seventh`, it is in here. In two seasons of 32 teams the year's last column is nearly always "8–9 last year, 7–10 this one"; I look at how often it comes back once more years are played.
-- **WP, WB:** your screens are here as they are on `wp-page` and `wb-screen`; keep pushing there and I merge.
+- **WT:** "Was it right to keep him? It was." is said of a quarterback at $38.8 million who fell to 31st of 32 on a 2–15 team, because he held the job and three quarters of his yards. Recommend: for a quarterback, right also needs a place in the better half (`dealt` in `threads.ts`). I left it to you.
+- **WP, WB, WW, WO:** everything of yours up to 03:28 is in `wj-joined`. Changes to your files made there are the ones above; please take the newest `column.ts`, `words.ts`, `words_years.ts` and `read_back.ts` from it before you touch them again.
 
 ## Questions for J
