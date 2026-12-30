@@ -10,8 +10,8 @@
 import type { PlayerId, TeamId } from '../../franchise/types';
 import type { Column, Fact, Item, When } from './types';
 
-/** What is the same in every fact about a man in one year. */
-type Man = Record<string, string | number>;
+/** What is the same in every fact about a man in one year, in the order of `MAN_KEYS` (null: not said). */
+export type Man = (string | number | null)[];
 /**
  * A fact: which shape, its week, its weight, the rest of its id (0: none), who it is about, then the values the shape
  * says are stored. */
@@ -23,8 +23,8 @@ export interface PackedFacts {
   men: Record<PlayerId, Man>;
   /** City by team id, as it was called that year. */
   cities: Record<TeamId, string>;
-  /** A kind, then its data's keys in order, each behind a mark that says how its value is kept (`MARK`). */
-  shapes: string[][];
+  /** A kind, then its data's keys in order, each behind a mark that says how its value is kept (`MARK`), a space between. */
+  shapes: string[];
   rows: FactRow[];
 }
 
@@ -35,18 +35,22 @@ export const emptyFacts = (year: number, team: TeamId): PackedFacts => ({ year, 
 
 /** What a fact of `year` would say of a man with this record. */
 function said(m: Man, key: string, year: number): string | number | undefined {
-  if (key === 'age') return m['born'] === undefined ? undefined : year - Number(m['born']);
-  if (key === 'seasons') return m['joined'] === undefined ? undefined : Math.max(0, year - Number(m['joined']));
-  return key === 'born' ? undefined : m[key];
+  if (key === 'age') return m[BORN] == null ? undefined : year - Number(m[BORN]);
+  if (key === 'seasons') return m[JOINED] == null ? undefined : Math.max(0, year - Number(m[JOINED]));
+  const at = key === 'born' ? -1 : MAN_KEYS.indexOf(key);
+  return at < 0 ? undefined : m[at] ?? undefined;
 }
-const MAN_KEYS = ['name', 'pos', 'how', 'joined', 'round', 'pick'] as const;
+/** Stored by place: a new key goes on the end. */
+const MAN_KEYS: readonly string[] = ['name', 'pos', 'born', 'how', 'joined', 'round', 'pick'];
+const BORN = MAN_KEYS.indexOf('born'), JOINED = MAN_KEYS.indexOf('joined');
+/** The name a year's facts give a man. */
+export const nameIn = (p: PackedFacts, id: PlayerId): string | undefined => { const n = p.men[id]?.[0]; return typeof n === 'string' ? n : undefined; };
 
 /** A man's record from the first fact that names him. */
 function manOf(f: Fact): Man | null {
   if (typeof f.data['name'] !== 'string') return null;
-  const m: Man = {};
-  for (const k of MAN_KEYS) { const v = f.data[k]; if (typeof v === 'string' || typeof v === 'number') m[k] = v; }
-  if (typeof f.data['age'] === 'number') m['born'] = f.when.year - f.data['age'];
+  const age = f.data['age'], m = MAN_KEYS.map((k, i) => { const v = f.data[k]; return i === BORN ? (typeof age === 'number' ? f.when.year - age : null) : typeof v === 'string' || typeof v === 'number' ? v : null; });
+  while (m[m.length - 1] === null) m.pop();
   return m;
 }
 
@@ -56,7 +60,7 @@ const stem = (team: TeamId, when: When, kind: string, first: PlayerId | undefine
 export function packFacts(p: PackedFacts, facts: readonly Fact[]): PackedFacts {
   if (!facts.length) return p;
   const men = { ...p.men }, cities = { ...p.cities }, shapes = [...p.shapes], rows = [...p.rows];
-  const ids = new Map(shapes.map((s, i) => [s.join('\n'), i] as const));
+  const ids = new Map(shapes.map((s, i) => [s, i] as const));
   for (const f of facts) {
     if (f.when.year !== p.year || f.team !== p.team) throw new Error(`fact ${f.id} is not ${p.team}'s ${p.year}`);
     const first = f.players[0];
@@ -70,9 +74,13 @@ export function packFacts(p: PackedFacts, facts: readonly Fact[]): PackedFacts {
       else if (typeof v === 'boolean') { shape.push(MARK.flag + k); values.push(v ? 1 : 0); }
       else { shape.push(MARK.value + k); values.push(v); }
     }
-    const key = shape.join('\n');
+    const key = shape.join(' ');
     let at = ids.get(key);
-    if (at === undefined) { at = shapes.push(shape) - 1; ids.set(key, at); }
+    if (at === undefined) {
+      if (shape.some((x) => x.includes(' '))) throw new Error(`fact ${f.id}: a kind or a key has a space in it`);
+      at = shapes.push(key) - 1;
+      ids.set(key, at);
+    }
     const usual = stem(f.team, f.when, f.kind, first);
     // An id that isn't built the usual way is kept whole, behind a mark no usual one starts with.
     const rest = f.id.startsWith(`${usual}.`) ? f.id.slice(usual.length + 1) : '#';
@@ -83,7 +91,7 @@ export function packFacts(p: PackedFacts, facts: readonly Fact[]): PackedFacts {
 
 function unpackRow(p: PackedFacts, r: FactRow): Fact {
   const [at, week, weight, tail, who, ...values] = r as [number, number, number, string | 0, string, ...(string | number)[]];
-  const [kind, ...keys] = p.shapes[at]! as [string, ...string[]], players = who ? who.split(' ') : [], first = players[0], when = { year: p.year, week };
+  const [kind, ...keys] = p.shapes[at]!.split(' ') as [string, ...string[]], players = who ? who.split(' ') : [], first = players[0], when = { year: p.year, week };
   const m = first === undefined ? undefined : p.men[first], data: Record<string, string | number | boolean> = {};
   let n = 0;
   for (const x of keys) {
