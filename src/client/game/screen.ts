@@ -249,7 +249,7 @@ import { openingSpeed, saveSpeed, speedPanel } from '../game_speed';
 import { loadPace, pacePanel, savePace } from '../pace';
 import { controlsSidePanel, loadControlsSide, saveControlsSide } from '../controls_side';
 import { CONTROL_PLACES, loadLayouts, resetLayouts, saveLayout } from './control_places';
-import { DEFAULT_TAP_THROW, dotUnder, tapHold, tapRelease, tapThrowInput, type TapDot } from '../../game/tap_throw';
+import { DEFAULT_TAP_THROW, dotUnder, tapHold, tapRelease, tapsAway, tapThrowInput, type TapDot } from '../../game/tap_throw';
 import { blendShare, DEFAULT_INPUT_RESPONSE, responseNow, sameHold, tickEarly, viewBetween, type InputResponseConfig } from '../../game/input_response';
 import { groundAt } from './ground_at';
 import { FeelImpact } from './feel_impact';
@@ -544,6 +544,8 @@ export function runGame(
      * league game. Snaps you play yourself are yours. None: the engine's callers, as before.
      */
     yourStaff?: LiveStaff | null;
+    /** Each snap you played with the ball, once it is over, as Smarter defense sees it (tries, watched and simmed snaps are none). */
+    onYourSnap?: (end: PlayState, events: readonly SimEvent[], np: NextPlay, playId: string) => void;
     /** Your team's staff (its film, your snaps included): the Coach's suggestion in your play picker. None: no suggestion. */
     coach?: TeamStaff | null;
     /** The expected-points model your snaps' EPA is measured with in the play log (the league's). */
@@ -1361,6 +1363,11 @@ export function runGame(
       if (practicing) later(slice);
     };
     if (run) later(slice);
+  };
+  /** Your snap is over: on their film, and to whoever asked for it. */
+  const sawYours = (end: PlayState): void => {
+    adMemory.saw(end, tape, np, playId, filmed.all);
+    opts.onYourSnap?.(end, tape, np, playId);
   };
   const adBoard = () => ({ secondsLeft: game.clock ? callContext(game.clock, cfg0Of()).secondsLeft : null, lead: game.series.score[0] - game.series.score[1], try: !!game.try });
   // Field effects (lane FX) follow their switch at once.
@@ -3921,7 +3928,7 @@ export function runGame(
   function finishYourLeaguePlay(l: YourLineup, state: PlayState): { record: PlayRecord; pat: LeagueKick | null } {
     const g = lg!, before = game;
     lgMine = null;
-    if (np.offense === 0 && !np.config.clockPlays.call) adMemory.saw(state, tape, np, playId, filmed.all);
+    if (np.offense === 0 && !np.config.clockPlays.call) sawYours(state);
     // The quarter report counts the scrimmage snaps you played, by the quarter they were in.
     if (game.clock) {
       const after = applyPlay(game.series, state, cfg(), tape);
@@ -3997,7 +4004,7 @@ export function runGame(
       mileSeen.push(...hits);
       mileNow = pickMilestone(hits, M.followed);
     }
-    if (np.offense === 0 && !watching && !game.try && !tut && !repRun && !np.config.clockPlays.call) adMemory.saw(state, tape, np, playId, filmed.all);
+    if (np.offense === 0 && !watching && !game.try && !tut && !repRun && !np.config.clockPlays.call) sawYours(state);
     game = res.game;
     return res.record;
   }
@@ -5605,14 +5612,24 @@ export function runGame(
     if (aim) pending.push({ type: 'pumpFake', x: aim.x, y: aim.y });
   }
 
-  /** Tap to throw: a finger down at `at` throws as `style` (src/game/tap_throw.ts): to the leading dot under it, else to the spot. */
-  /** Whether it threw. */
+  /** Whether a spot on the screen is on a control or just off its edge: a tap there is a missed press, not a throw away. */
+  const byControl = (p: Vec) => {
+    if (within(p, dialCentre(), T.dial.grabRadiusPx + TAP.away.clearPx)) return true;
+    const clear = Object.fromEntries(Object.entries(PL.radiusPx).map(([id, r]) => [id, r + TAP.away.clearPx])) as typeof PL.radiusPx;
+    return !!controlAt(p, placesNow(), { ...PL, radiusPx: clear });
+  };
+  /**
+   * Tap to throw: a finger down at `at` throws as `style` (src/game/tap_throw.ts): to the leading dot under it, else to
+   * the spot; a quick tap well behind him or past a sideline throws it away. Whether it threw.
+   */
   function tapThrow(at: Vec, style: ThrowStyle): boolean {
     const qb = qbOf();
     if (!qb || !canThrow()) return false;
     const { w, h } = viewport();
     const shown: TapDot[] = dots.curr.map((d) => ({ receiverId: d.receiverId, spot: d.at, at: field.screenAt(venue.camera, d.at, w, h) }));
-    const input = tapThrowInput(at, shown, fieldAt(at), qb.pos, style, TAP);
+    const ground = fieldAt(at);
+    const away = style === 'touch' && !byControl(at) && !receiverAt(at) && tapsAway(at, shown, ground, qb.pos, cfg().sport.field.widthYds, TAP);
+    const input: PlayerInput | null = away ? { type: 'throwAway' } : tapThrowInput(at, shown, ground, qb.pos, style, TAP);
     if (input) pending.push(input);
     return !!input;
   }
