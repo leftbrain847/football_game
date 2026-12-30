@@ -42,6 +42,8 @@ export function openTradeSheet(o: TradeSheetOptions): void {
   // Past the roster limit you release someone on accept: shown and changeable here, never done silently.
   const room = el('div', { className: 'tr-room' }), cut = el('select', { className: 'tr-cut' });
   cut.setAttribute('aria-label', 'Release to make room');
+  // A man you gave your word to: said before you break it (docs/decisions/your_word.md).
+  const W = wordRules({}), vows = W ? vowsOf(state).filter((v) => v.team === me && v.state === 'open') : [];
   let release: string[] = [];
   const sides = (): TradeSides => ({ teamId: them.id, otherTeamId: me, gives: [playerAsset(p.id)], gets: [...offer.values()] });
 
@@ -52,7 +54,7 @@ export function openTradeSheet(o: TradeSheetOptions): void {
     room.hidden = over <= 0;
     if (over <= 0) { release = []; return; }
     const after = { ...state, rosters: { ...state.rosters, [me]: { ...state.rosters[me]!, active: [...stays, p.id] } } };
-    if (!release.length || !stays.includes(release[0]!)) release = cutsFor(after, me, [p.id]);
+    if (!release.length || !stays.includes(release[0]!)) release = cutsFor(after, me, [p.id, ...vows.map((v) => v.player)]);
     cut.replaceChildren(...[...stays].sort((a, b) => overall(state.players[a]!) - overall(state.players[b]!)).map((id) => {
       const x = state.players[id]!, op = el('option', { text: `${x.position} ${fullName(x)} (${overall(x)})` });
       op.value = id; op.selected = id === release[0];
@@ -60,8 +62,6 @@ export function openTradeSheet(o: TradeSheetOptions): void {
     }));
     room.replaceChildren(el('span', { text: `That makes ${stays.length + 1} players (the most is ${DEFAULT_ROSTER_CONFIG.activeMax}). Pick one to release:` }), cut);
   };
-  // A man you gave your word to: said before you break it (docs/decisions/your_word.md).
-  const W = wordRules({}), vows = W ? vowsOf(state).filter((v) => v.team === me && (v.state === 'open' || v.state === 'given')) : [];
   const broken = (): HTMLElement[] => {
     const going = new Set([...[...offer.values()].flatMap((a) => (a.kind === 'player' ? [a.playerId] : [])), ...release]);
     return vows.filter((v) => going.has(v.player)).map((v) => el('p', { className: 'tr-word', text: breakWords(fullName(state.players[v.player]!), v, W!) }));

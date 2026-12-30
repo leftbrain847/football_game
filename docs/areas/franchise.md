@@ -30,6 +30,7 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - `src/franchise/chart/config` (used by league)
 
 ## Current state
+- Promises (2026-12-30, [decision](../decisions/your_word.md)): `openDeals` takes an `edit` that gives back the franchise that stands (a running sim may refuse it); `trade.ts` warns before a trade or a release breaks a promise, and never picks a promised man to release.
 - Deals ending (`src/client/franchise/deals.ts`, 2026-12-30, [decision](../decisions/he_has_a_say.md)): a sheet from Roster, its button there only while `DEFAULT_STAY_CONFIG.enabled`. Look at it with `dev/deals.html` (made-up records, the game's own summers).
 - Who a man is (`mind/character.ts`, 2026-12-30, [decision](../decisions/who_he_is.md)): `characterOf` is what you know of his five scores, `wordsOf` how a screen says it. Never show or pass on `personality` itself. In a franchise ask `characterIn` (league area, `src/league/mind/know.ts`).
 - Any edit to your team's chart from a screen starts from `withChartInForce` (`src/league/store/charts.ts`, 2026-12-30): your staff's in-season chart is played over the file's own, so an edit made on the file's alone is ignored.

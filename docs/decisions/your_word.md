@@ -2,7 +2,7 @@
 
 J, 2026-12-29, on who a man is: "Agreed this impacts decisions - not on field play. And the user should be able to understand the impacts."
 
-Off as shipped: `LeagueSimConfig.word` (`DEFAULT_WORD_CONFIG.enabled`, `src/league/mind/word.ts`). It also needs [He has a say](he_has_a_say.md) on, because that is where a promise counts. Off, every summer and every save is what it was, bit for bit.
+On: `LeagueSimConfig.word` (`DEFAULT_WORD_CONFIG.enabled`, `src/league/mind/word.ts`). It also needs [He has a say](he_has_a_say.md) on, because that is where a promise counts. Off, every summer and every save is what it was, bit for bit.
 
 - **Two promises**, to a man of yours whose deal ends after this season, three a year at most:
 
@@ -19,6 +19,8 @@ Off as shipped: `LeagueSimConfig.word` (`DEFAULT_WORD_CONFIG.enabled`, `src/leag
 - **What a team is known for** is the same count for every team: those promises, and men traded, or cut with money still owed, 0.5% each over or under the average team. Never past 6% either way. It moves what men ask to stay and to sign, with that team alone.
 - **Taken back before he signs, it costs nothing,** because it bought nothing.
 - **Before and after in words:** `word_words.ts`, from the same functions that act. It reads what you know of a man, never his scores.
+
+- **Where you see it:** Roster, Deals ending. Each man your staff wants shows both promises and what they would do; "Your word" shows the ones running, the ones settled, and what your team is known for. A trade that would break one says so first.
 
 ## What it does to a league
 

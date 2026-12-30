@@ -70,6 +70,7 @@ export function openDeals(initial: FranchiseState, team: TeamId, edit?: DealsEdi
         const head = [el('b', { text: w.title }), el('p', { text: w.effect })];
         if (!moves(offer)) return el('div', { className: 'dl-offer' }, head);
         if (why === 'tooMany') return el('div', { className: 'dl-offer' }, [...head, el('p', { text: `You have made your ${W.maxPerYear} promises this year.` })]);
+        if (why === 'noSpot') return el('div', { className: 'dl-offer' }, [el('b', { text: w.title }), el('p', { text: 'You can’t: every spot at his position is promised or locked for another man.' })]);
         if (asking !== key) return el('div', { className: 'dl-offer' }, [...head, button('Promise it', () => { asking = key; draw(); }, true)]);
         return el('div', { className: 'dl-offer asking' }, [...head, el('p', { text: w.believes }), el('p', { text: w.keep }), el('p', { text: w.breaks }), el('div', { className: 'dl-two' }, [button('Give your word', () => apply(promise(state, team, r.player, kind, W))), button('Not now', () => { asking = null; draw(); }, true)])]);
       });
