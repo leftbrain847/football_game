@@ -8,6 +8,7 @@ Read this before working in this area; update it in every PR that changes the ar
 - `src/client/league/`
 - `sims/`
 
+- `GameRun.fourthDown` (`match.ts`, 2026-12-30): what the staff with the ball would do on fourth down and the odds it weighed, for a screen to ask a person; no step reads it ([decision](../decisions/your_fourth_down.md)).
 - `nextInSeason` (`src/league/myseason/view.ts`) says what a part-played season has next: the week, the playoffs, or that it is over (screens said "week 19 next" once it was; 2026-12-30).
 - A job that throws in a sim worker rejects its own caller too (`pool.ts`, 2026-12-30): a lone one (an offseason, a digest) used to wait forever.
 - Your own game opened before any sim (`learn_first.ts`) learns the rules in workers it opens for that (`learnRulesOnce`, 2026-12-29). The one-page build has workers too (`sim_worker_url.inline.ts`, a blob; 2026-12-30).
