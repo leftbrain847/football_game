@@ -151,3 +151,10 @@ Bug fixes merge. J approved these looks in advance (orders.md): they merge on gr
 - **H6** (`h6-`): bodies, pays-history, rules-lab, weather-record, settled, formations
 - **H7** (`h7-`): one-way-trades, truth-edge
 - **H8** (`h8-`): scouting as ten interviews a year, college-level
+
+## 2026-12-30, evening: safe on every device (J: "I do want to queue those up")
+
+Two small jobs before desktop. J wants one league to open on phone, PC and console and play the same. Not started; no lane is running them yet.
+
+- **DM** (`dm-`): the league's maths gives the same bits on every device. The engine already uses `engine/src/math/det.ts` and `engine/test/det.test.ts` bans the built-in versions; `src/league/` does not. At 7c3d1e8 it has 24 `Math.log/exp/pow/hypot/log2` calls in 13 files, and 22 more lines using `**`, which that test bans too. Start with what changes a result: `injury.ts`, `usage/model.ts`, `season.ts` (playoff rounds from `log2`), `livefilm.ts`, `sandbox/`, `adapt/`; then `insight/spread.ts`, `warehouse/` and the rest. `det` has no `log2`: where a whole number is wanted, count it in integers. Then a test like the engine's over `src/league`, `src/franchise` and `src/teams`. If a pinned result moves, the re-pin is its own PR under docs/decisions/goldens.md.
+- **SW** (`sw-`): keep the wall between the rules and the screens. Today nothing in `engine/`, `src/league/`, `src/franchise/`, `src/teams/` or `src/game/` imports from `src/client/` or touches the page or browser storage, and no check says so (`areas.links.json` can't: a league or franchise area holds its screens too). Add a test that fails when one does. No product code should need to change.
