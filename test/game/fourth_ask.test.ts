@@ -102,20 +102,23 @@ describe('the staff\'s say', () => {
   it('the odds are the ones the staff weighs on that spot, clock and timeouts', () => {
     // A clear day and the league's plain expected points, so the test can weigh the same spot itself.
     const game = { ...adaptive.ctx.game!, conditions: { enabled: false }, oneEp: { ...DEFAULT_ONE_EP, enabled: false } }, coaching = adaptive.ctx.coaching!;
-    const run = startJob({ ...adaptive.ctx, game } as GameContext, adaptive.job);
+    // Eight games, so one that changes with the engine can't leave too few spots to say anything.
     let seen = 0;
-    while (!run.view().done) {
-      const team = run.view().series.drive.offense, f = run.fourthDown({ team }), at = run.peek({ team });
-      if (f?.odds && at) {
-        const cfg = run.view().config, t = at.clock.timeouts;
-        const want = fourthDownView(at.series, cfg, callContext(at.clock, cfg).secondsLeft!, { model: coaching.wp!, ep: coaching.ep, timeouts: [t[f.team], t[f.team === 0 ? 1 : 0]] });
-        for (const o of want.options) expect(f.odds.wp[o.option]).toBeCloseTo(o.wp, 12);
-        expect(f.odds.tossUp).toBe(want.tossUp);
-        seen++;
+    for (let seed = 1; seed <= 8; seed++) {
+      const run = startJob({ ...adaptive.ctx, game } as GameContext, { ...adaptive.job, seed });
+      while (!run.view().done) {
+        const team = run.view().series.drive.offense, f = run.fourthDown({ team }), at = run.peek({ team });
+        if (f?.odds && at) {
+          const cfg = run.view().config, t = at.clock.timeouts;
+          const want = fourthDownView(at.series, cfg, callContext(at.clock, cfg).secondsLeft!, { model: coaching.wp!, ep: coaching.ep, timeouts: [t[f.team], t[f.team === 0 ? 1 : 0]] });
+          for (const o of want.options) expect(f.odds.wp[o.option]).toBeCloseTo(o.wp, 12);
+          expect(f.odds.tossUp).toBe(want.tossUp);
+          seen++;
+        }
+        run.step();
       }
-      run.step();
     }
-    expect(seen).toBeGreaterThan(5);
+    expect(seen).toBeGreaterThan(20);
   });
 
   it('the odds are a chance for every call; none without the film, or without staffs', () => {
