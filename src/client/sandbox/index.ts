@@ -15,8 +15,8 @@ import { RULEBOOK, ruleWords, type RuleValue } from '../../league/rulebook';
 import { franchiseOf, leagueOf, worldOf } from '../../league/saved';
 import {
   AI_LATERAL_MAX, COACH_PARAMS, MEASURES, MEASURE_LABELS, PHYSICS, SANDBOX_PRESETS, applySandbox, coachLimits, coachValue,
-  houseRuleNotes, houseRuleProblems, limitsOf, pendingConfig, measureText, physicsLimits, physicsWords, practiceSnapsOf, sandboxOf, standardCoachDist, standardDist,
-  tidySandbox, withPreset, type CoachParam, type Measure, type PhysicsId, type SandboxSettings,
+  houseRuleNotes, houseRuleProblems, limitsOf, pendingConfig, reshapeEffect, shapeIsEmpty, measureText, physicsLimits, physicsWords, practiceSnapsOf, sandboxOf, standardCoachDist, standardDist,
+  tidySandbox, withPreset, type ReshapeRow, type CoachParam, type Measure, type PhysicsId, type SandboxSettings,
 } from '../../league/sandbox';
 import { sampleClass } from '../../league/sandbox/samples';
 import '../league/league.css';
@@ -59,6 +59,16 @@ export interface SandboxContext {
 }
 
 const storage = (): Storage | null => { try { return window.localStorage; } catch { return null; } };
+/** What "reshape every player now" would do, position by position, and first that it can't be undone. */
+export function reshapeWords(rows: readonly ReshapeRow[]): string[] {
+  if (!rows.length) return ['Every shape is at standard, so no player would change. Players reshaped before stay as they are.'];
+  const say: Record<ReshapeRow['moves'][number]['measure'], (v: number) => string> = { weightLb: (v) => measureText('weightLb', v), heightIn: (v) => measureText('heightIn', v), overall: (v) => `overall ${Math.round(v)}` };
+  return [
+    'Players move from how they are today, so applying this twice moves them twice, and going back to standard won’t bring them back.',
+    ...rows.map((r) => `${r.players} ${r.position}s, on average: ${r.moves.map((m) => `${say[m.measure](m.before)} → ${say[m.measure](m.after)}`).join(', ')}.`),
+  ];
+}
+
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 
 /** Draw the Sandbox into `root`. Returns a function that redraws it. */
@@ -74,6 +84,8 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
   let book: Record<string, RuleValue> = league ? {} : loadExhibitionBook(storage());
   let savedBook = JSON.stringify(book);
   let reshapeNow = false;
+  /** Draws again what reshaping everyone now would do (the Players tab, while its box is ticked). */
+  let paintEffect = (): void => {};
   let pos: Position = 'RB';
   /** The house-rule format on show (`formats/`), and the rules open in it: the rules themselves are the draft's, whatever the format. */
   let format = FORMATS.find((f) => f.id === loadFormat(storage(), FORMATS.map((x) => x.id)))!;
@@ -116,7 +128,7 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
       }
       w = applySandbox(w, draft, { reshapeNow });
       await ctx.save?.(franchiseOf(w, st.userTeamId));
-      toast(reshapeNow ? 'Applied from the next game. Every player reshaped now.' : 'Applied from the next game.');
+      toast(reshapeNow && !shapeIsEmpty(draft.players) ? 'Applied from the next game. Every player reshaped now.' : reshapeNow ? 'Applied from the next game. No player changed: every shape is at standard.' : 'Applied from the next game.');
     } else {
       saveExhibition(storage(), draft);
       saveExhibitionBook(storage(), book);
@@ -209,13 +221,17 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
         title: L.label, help: L.help, value: shape[pos]?.[m] ?? std, standard: std, limits: lim, step,
         fmt: (v) => measureText(m, v),
         note: (d) => (m !== 'heightIn' && m !== 'weightLb' && d.max > 99 ? 'Past 99: the engine counts it (up to 3.5× a 100’s edge).' : m === 'heightIn' ? heightNote() : null),
-        onChange: (d) => edit((s) => { (s.players ??= {})[pos] = { ...(s.players![pos] ?? {}), [m]: d }; }),
+        onChange: (d) => edit((s) => { (s.players ??= {})[pos] = { ...(s.players![pos] ?? {}), [m]: d }; if (!ctx.setup && league) paintEffect(); }),
       });
     });
     const now = el('input');
     now.type = 'checkbox';
     now.checked = reshapeNow;
-    now.addEventListener('change', () => { reshapeNow = now.checked; paintBar(); });
+    const effect = el('div', { className: 'sb-reshape' });
+    effect.setAttribute('aria-live', 'polite');
+    paintEffect = () => effect.replaceChildren(...(reshapeNow ? reshapeWords(reshapeEffect(ctx.state!(), tidySandbox(draft).players ?? {})).map((text) => el('p', { className: 'sb-note', text })) : []));
+    now.addEventListener('change', () => { reshapeNow = now.checked; paintBar(); paintEffect(); if (reshapeNow) effect.firstElementChild?.scrollIntoView({ block: 'nearest' }); });
+    paintEffect();
     const preview = el('div', { className: 'sb-preview' });
     const previewBtn = button('Show sample players', () => {
       const { state, ids, testing } = sampleClass(ctx.state!(), tidySandbox(draft));
@@ -232,7 +248,7 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
       section({ title: 'Position', sub: ctx.setup ? 'Each position has its own shapes. Every player in the league, this draft’s pool included, is reshaped when you apply.' : 'Each position has its own shapes. Draft classes from the next offseason come out this way.' }, [posPick]),
       el('div', { className: 'sb-editors' }, editors),
       section({ title: 'Sample players', sub: `What ${pos}s look like in these shapes. They’re made up: none of them will be in your drafts.` }, [previewBtn, preview]),
-      ...(ctx.setup ? [] : [el('label', { className: 'sb-check' }, [now, el('span', { text: 'Also reshape every player in the league now (a brand-new league under these shapes).' })])]),
+      ...(ctx.setup ? [] : [el('label', { className: 'sb-check' }, [now, el('span', { text: 'Also reshape every player in the league now (a brand-new league under these shapes).' })]), effect]),
     ]);
   }
 
