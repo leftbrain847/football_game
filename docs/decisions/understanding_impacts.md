@@ -36,3 +36,4 @@ Left to other lanes: the Team page, the player card, the title screen.
 ## What was fixed
 
 Added as each lands.
+- **The offseason** (held for J): a sheet opens when it ends: how your team, offense and defense ratings moved, the cap room left, who stayed on a new deal, who came in and who left, with each man's deal and where he is now. Those who stayed come first. It is read from the league's own record of moves.

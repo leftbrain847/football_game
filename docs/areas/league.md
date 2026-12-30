@@ -10,6 +10,7 @@ Read this before working in this area; update it in every PR that changes the ar
 
 - Your own game opened before any sim (`learn_first.ts`) learns the rules in workers it opens for that (`learnRulesOnce`, 2026-12-29).
 - `sims/time.ts` times a 32-team season, a stage at a time, and hashes the world it ends in ([decision](../decisions/season_speed.md)). Speed work: same hash before and after.
+- `summerOf` (`src/league/summer.ts`, 2026-12-30): one team's last offseason (stayed, came, left, cap) read from the ledger's week-0 moves; a new offseason step must go through `settle` to show up in it.
 - Speed (2026-12-28): a game keeps its config laid once (`resolver`, `resolved(...)` in `match.ts`) and its staffs' film shrunk once a call and play (`cellsOf` in `adapt/ingame.ts`, `CounterMemo.cells`); a staff's film must not change during a game.
 
 ## Contract with other areas
