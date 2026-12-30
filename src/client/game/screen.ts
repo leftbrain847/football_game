@@ -182,6 +182,7 @@ import {
   drillOwn,
   type ScreenBand,
   lessonVerdict,
+  theirLessonThrow,
   nextLesson,
   afterSkip,
   type SkipChoice,
@@ -283,6 +284,7 @@ import { ENGINE_FOURTH, kickOffers, type KickOffer } from '../../game/next/ki_of
 import { runRealismLayer } from '../../game/run_realism';
 import { NEXT_NONE, nextHas, NEXT_FEATURES, nextLayers } from '../../game/next';
 import { catchCallout, catchPadWords, catchWay, DEFAULT_CATCH_PAD } from '../../game/next/ct_pad';
+import { mikeCall, mikeWords, type MikeCall } from '../../game/next/mike_note';
 import { DEFAULT_DU_PAD, duArms, duCallout, duChoices, duHelp, duInput, duSwipe, duWords } from '../../game/next/du_pad';
 import { drawDuBall, drawDuCue, drawDuTap } from './next/du_draw';
 import { CLEAR_SKY, skyFor, skyLayers, skyWords, slantOf, type GameSky } from '../../game/next/wx_weather';
@@ -1857,6 +1859,8 @@ export function runGame(
   const duOn = () => defending() && curr.phase === 'live' && cfg().next.du.enabled;
   const duTouches = new Map<number, { start: Vec; onPad: boolean; action: DefenderAction | null; fired: boolean; acted: boolean }>();
   let duBlocks = 0;
+  /** The linebacker you named on this snap, and whether he came (src/game/next/mike_note.ts). */
+  let mikeNow: MikeCall | null = null;
   // What a tap on the pad is for now; blocked, a rush move even while the next one isn't ready (it will be when the ring closes).
   const duAction = (): DefenderAction | null => (duRushCue(yourMan(), cfg()) ? 'rushMove' : defenderAction(yourMan(), cfg()));
   const dpr = () => Math.min(window.devicePixelRatio || 1, C.stage.maxPixelRatio);
@@ -3174,12 +3178,13 @@ export function runGame(
   }
 
   /** Calls at the line are on for this snap (`next.ps`, logged with it): not in a drill, while watching, or in a lesson (but one that teaches the hot route). */
-  const lineCallsOn = (): boolean => cfg().next.ps.enabled && !cfg().clockPlays.call && (!tut || !!lesson()?.hotRoute) && !drillRun && !watching && !placing && curr.phase === 'presnap' && !pending.some((i) => i.type === 'snap');
+  const lineCallsOn = (): boolean => cfg().next.ps.enabled && !cfg().clockPlays.call && (!tut || !!lesson()?.hotRoute || !!lesson()?.mike) && !drillRun && !watching && !placing && curr.phase === 'presnap' && !pending.some((i) => i.type === 'snap');
   /** Make a call at the line and say it; on their ball the snap waits for you to see it. */
   function lineMove(m: LineMove | null): void {
     if (!m || !lineCallsOn()) return;
     applyNow(m.input);
-    if (yours()) presnapControls();
+    if (tut) lessonPresnap();
+    else if (yours()) presnapControls();
     else if (theirSnapAt !== null) theirSnapAt = snapAfterCall(theirSnapAt, theirSnapDue, performance.now(), LC);
     callout(caughtJumping(curr) && m.input.call === 'hardCount' ? LC.words.jumped : m.word);
   }
@@ -3211,8 +3216,8 @@ export function runGame(
     const man = curr.disks.find((x) => x.id === t.man);
     if (!man || !(t.kind === 'defender' ? defending() : stage.kind === 'presnap') || !lineCallsOn()) return;
     const far = Math.hypot(d.x, d.y), flicked = far >= LC.flickPx;
-    // The hot-route lesson: only the flick on a receiver.
-    if (tut && (t.kind !== 'receiver' || !flicked)) return swallowClick();
+    // A lesson takes only the call it teaches: the flick on a receiver, or the tap on a linebacker.
+    if (tut && !(lesson()?.mike ? t.kind === 'backer' && !flicked : t.kind === 'receiver' && flicked)) return swallowClick();
     // Between a tap and a flick: on a receiver still a tap (his card), on anyone else nothing.
     if (!flicked && far > LC.tapPx && t.kind !== 'receiver') return;
     // The field's own ways (y up the field), whatever the camera's turn.
@@ -3244,6 +3249,7 @@ export function runGame(
   function onSnapped(): void {
     deck.clear();
     snapMs = curr.snapTimeMs ?? curr.timeMs;
+    mikeNow = null;
     skySaid = skyKey();
     selectedId = null;
     stage = advance(stage, { type: 'snapped' });
@@ -3353,6 +3359,11 @@ export function runGame(
     if (COACH.inGames && r.offense === 0 && !watching && !spiked) {
       const said = coachNote(tape, coachIn, cfg().moves, COACH), note = qbBodyNote(tape, said?.key, coachIn) ?? said;
       if (note) hud.note(note.text, note.tone, COACH.gameMs);
+    }
+    // You named a linebacker: whether he was the one, in place of the coach's line.
+    if (mikeNow && r.offense === 0 && !watching) {
+      const said = mikeWords(mikeNow, (id) => { const n = np.onField[id]?.jersey; return n === undefined ? 'he' : `#${n}`; });
+      hud.note(said.text, said.tone, COACH.gameMs);
     }
     // A milestone on the snap: its caption, a line above the coach's (src/franchise/career/milestones.ts).
     if (mileNow && opts.milestones) hud.milestone(milestoneText(mileNow, opts.milestones.name(mileNow.id), opts.milestones.seed), DEFAULT_MILESTONE_CONFIG.captionMs);
@@ -4197,6 +4208,9 @@ export function runGame(
       played = lgPlay ? lgPlay.next(shown) : null;
       if (!played) return;
     }
+    // A lesson on defense: their pass goes when it is due.
+    const thrown = tut && defending() ? theirLessonThrow(lesson(), curr) : null;
+    if (thrown && !pending.some((i) => i.type === 'throw')) pending.push(thrown);
     const wasPre = curr.phase === 'presnap';
     // A state set outside a step (a call, a presnap input) is a drawn frame too.
     frames.push(curr);
@@ -4214,6 +4228,7 @@ export function runGame(
     field.fx?.hear(curr.events);
     pending = [];
     tape.push(...curr.events);
+    if (yours() && !watching && curr.phase === 'live') mikeNow = mikeCall(curr) ?? mikeNow;
     stamina.tick(prev, curr, cfg());
     energy.tick(prev, curr, cfg());
     const pump = yours() && !watching ? curr.events.find((e) => e.type === 'pumpFake') : undefined;
@@ -5595,7 +5610,7 @@ export function runGame(
   }
 
   /** The d-pad fakes a throw now: Passing on (`next.qb`), your quarterback holding the ball on a live pass. */
-  const pumpOn = () => cfg().next.qb.enabled && !tut && !curr.yac && canThrow();
+  const pumpOn = () => cfg().next.qb.enabled && (!tut || !!lesson()?.pump) && !curr.yac && canThrow();
   function pumpFake(way: PadDirection): void {
     const qb = qbOf(), aim = qb && canPump(curr, cfg()) ? pumpAim(way, yawNow(), qb.pos, dots.curr) : null;
     if (aim) pending.push({ type: 'pumpFake', x: aim.x, y: aim.y });
