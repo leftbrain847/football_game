@@ -266,6 +266,14 @@ button.wc-line:hover .wc-line-text { color: var(--c-ink); }
 .wp-table td, .wp-table th { padding: var(--sp-1) var(--sp-2); text-align: right; white-space: nowrap; }
 .wp-table .wp-name { text-align: left; }
 .wp-table td.wp-link { color: var(--c-ink); text-decoration: underline; cursor: pointer; }
+.wp-table th { white-space: normal; vertical-align: bottom; }
+.wp-table button.wp-skill { all: unset; box-sizing: border-box; display: flex; align-items: center; min-height: 44px; width: 100%; cursor: pointer; color: var(--c-ink); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--c-line-2); }
+.wp-table button.wp-skill:focus-visible { outline: 2px solid var(--c-focus, #ffd21f); outline-offset: 2px; border-radius: 6px; }
+.wp-table button.wp-skill::after { content: '›'; margin-left: 6px; color: var(--c-ink-3); }
+.wp-table button.wp-skill[aria-expanded='true']::after { transform: rotate(90deg); }
+.wp-table tr.wp-quiet td { color: var(--c-ink-3); }
+.wp-table td.wp-under { text-align: left; white-space: normal; padding: var(--sp-2) 0 var(--sp-4); }
+.wp-hist { display: flex; flex-direction: column; gap: var(--sp-2); }
 button.ghost.wp-more { align-self: flex-start; min-height: 44px; }
 
 /* Where a play you drew went (spread.ts): the headline, and what a staff changed in a play grown from it. */

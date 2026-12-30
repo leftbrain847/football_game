@@ -257,3 +257,8 @@ button.ins-rule-line:hover, button.ins-snapline:hover { border-color: var(--c-li
 .ins-film-pkglist .ins-snapline { flex-direction: column; align-items: flex-start; gap: 2px; height: auto; min-height: 44px; flex: none; }
 .ins-film-pkglist .ins-snapline.on { border-color: var(--c-accent); }
 .ins-film-showpk { min-height: 44px; }
+
+/* Trends, Bodies: every position's starters, now over the change since the first seasons. */
+.ins-body-cell { display: inline-flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+.ins-body-cell small { color: var(--c-ink-3); font-size: var(--fs-xs); }
+.ins-body-pos .ui-chip { min-width: 44px; justify-content: center; }
