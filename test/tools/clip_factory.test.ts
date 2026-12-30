@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { chooseClips, DEFAULT_PICK, downWords, hookOf, kindOf, payoffOf, type ClipKind, type PayoffFacts } from '../../tools/clip_factory/pick';
-import { DEFAULT_PLAN, momentOf, planOf, type PlayEvent } from '../../tools/clip_factory/plan';
+import { DEFAULT_PLAN, followOf, momentOf, planOf, type PlayEvent } from '../../tools/clip_factory/plan';
 import { DEFAULT_CAMERA, smoothAt, trackOf } from '../../tools/clip_factory/camera';
 import { shownAt, wrapWords } from '../../tools/clip_factory/words';
 import { soundFor } from '../../tools/clip_factory/sound.mjs';
@@ -59,6 +59,10 @@ describe('the clip factory: the cut', () => {
     expect(momentOf([ev('catch', 1), ev('brokenTackle', 2), ev('brokenTackle', 3), ev('tackle', 4)], 9)).toBe(3);
     expect(momentOf([ev('catch', 1), ev('tackle', 4)], 9)).toBe(1);
     expect(momentOf([], 9)).toBe(9);
+    const loose = [ev('catch', 1), { type: 'looseBall', ms: 2, who: 'o4' }, ev('fumble', 5)];
+    expect(momentOf(loose, 9)).toBe(2);
+    expect(followOf(loose, 'd2')).toBe('o4');
+    expect(followOf([ev('catch', 1)], 'o3')).toBe('o3');
   });
 
   it('never gives the ending away: the result and the new score wait for the play', () => {

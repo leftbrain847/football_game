@@ -164,7 +164,7 @@ export function slotsOf(f: Fact | null, city: string, full: boolean, extra: Raw 
 
 /** A group of phrases for one kind that share a condition. New ones go on the end: a phrase's id is its place. */
 export const say = (on: string, at: Place, group: string, texts: readonly string[], when?: Phrase['when']): Phrase[] =>
-  texts.map((text, i) => ({ id: `${on}/${at}/${group}/${i}`, on, at, text, ...(when ? { when } : {}), ...(JOINS.has(group) ? { join: true } : {}), ...(POINTS[group] ? { point: POINTS[group] } : {}), ...(ALONE.has(`${on}/${group}`) ? { alone: true } : {}), ...(RESTS.has(`${on}/${at}/${group}/${i}`) ? { rest: 60 } : {}) }));
+  texts.map((text, i) => ({ id: `${on}/${at}/${group}/${i}`, on, at, text, ...(when ? { when } : {}), ...(JOINS.has(group) ? { join: true } : {}), ...(POINTS[group] ? { point: POINTS[group] } : {}), ...(ALONE.has(`${on}/${group}`) ? { alone: true } : {}), ...(LONG_RESTS.has(`${on}/${at}/${group}/${i}`) ? { rest: 120 } : RESTS.has(`${on}/${at}/${group}/${i}`) ? { rest: 60 } : {}) }));
 /** Groups whose phrases put together two things that came in one fact: where he was picked and what he became, his age and his years. */
 const JOINS = new Set(['late', 'late_starts', 'long', 'seasons', 'started', 'rookie', 'new', 'every', 'waited', 'up', 'prior', 'odd', 'unlucky', 'best', 'worst', 'win_good', 'loss_bad', 'over']);
 /** The points made about a man now and then, by group. */
@@ -175,9 +175,10 @@ const POINTS: Readonly<Record<string, string>> = {
 };
 /** Dry the first time, a tic by the third: about two seasons apart, and more. */
 const RESTS = new Set([
-  'big_game/headline/lost/0', 'big_game/headline/huge/0', 'big_game/headline/best/0', 'big_game/headline/huge/1', 'big_game/headline/far/0', 'big_game/item/top/0', 'big_game/item/top/1', 'big_game/item/top_said/0', 'big_game/item/top_said/1', 'game/headline/met/0', 'game/item/win/3', 'game/headline/loss/1', 'champion/headline/any/2', 'player_season/item/every/0', 'player_season/item/paid_little/0', 'player_season/item/up/1',
+  'big_game/headline/lost/0', 'big_game/headline/huge/0', 'big_game/headline/best/0', 'big_game/headline/huge/1', 'big_game/headline/far/0', 'big_game/item/top/0', 'big_game/item/top/1', 'big_game/item/top_said/0', 'big_game/item/top_said/1', 'game/headline/met/0', 'game/item/win/3', 'game/headline/loss/1', 'champion/headline/any/2', 'player_season/item/paid_little/0', 
   'kept/item/stat/1', 'streak/also/loss/2', 'season/item/odd/0', 'injury/item/twice/0', 'drafted/item/late/1',
 ]);
+const LONG_RESTS = new Set(['player_season/item/up/1', 'player_season/item/every/0', 'big_game/item/usual/0', 'big_game/item/usual/1']);
 const ALONE = new Set(['game/split_so_far', 'game/high', 'game/high_them', 'game/met_said', 'game/met_said_lost', 'game/met_turned', 'game/met_turned_lost']);
 
 export type Is = (r: Raw) => boolean;
@@ -220,7 +221,7 @@ const TEAM: Phrase[] = [
   ...say('game', 'headline', 'loss_close', ['{margin#point} short of {vs}', 'Lost to {vs}, by {margin#point}'], all(lost, inSeason, close)),
   ...say('game', 'headline', 'loss_wide', ['{margin#point} behind {vs}'], all(lost, inSeason, wide)),
   ...say('game', 'headline', 'loss_scored', ['{us} points were not enough'], all(lost, inSeason, from('us', 27))),
-  ...say('game', 'headline', 'loss_dry', ['{us} points against {vs}'], all(lost, inSeason, from('us', 2), upTo('us', 10))),
+  ...say('game', 'headline', 'loss_dry', ['{us#point} against {vs}'], all(lost, inSeason, from('us', 2), upTo('us', 10))),
   ...say('game', 'headline', 'loss_nil', ['No points against {vs}'], all(lost, inSeason, is('us', 0))),
   ...say('game', 'headline', 'first_loss', ['The first loss, to {vs}'], all(lost, inSeason, is('l', 1), from('w', 2))),
   ...say('game', 'headline', 'tie', ['{us} each', 'A tie with {vs}'], tied),
@@ -305,7 +306,6 @@ const TEAM: Phrase[] = [
   ...say('playoffs', 'also', 'in', ['{team} is in the playoffs, seeded {seed}.', 'The playoffs are next, as the {seed} seed.'], yes('made')),
   ...say('playoffs', 'also', 'out', ['There are no playoffs this year.', 'That is the end of the season, {place} in the division.'], no('made')),
   ...say('season', 'headline', 'any', ['{rec}, all told', 'The year was {rec}']),
-  ...say('season', 'headline', 'split', ['{splitA}, then {splitB}'], has('splitA')),
   ...say('season', 'headline', 'prior', ['{prior} last year, {rec} this one', 'From {prior} to {rec}'], all(has('pw'), changed)),
   ...say('season', 'headline', 'same', ['{rec}, again'], all(has('pw'), not(changed))),
   ...say('season', 'item', 'any', ['{team} went {rec} and finished {place} in the division.', 'Over the year {team} scored {pf} points and allowed {pa}. The record was {rec}.']),
@@ -399,8 +399,6 @@ const MEN: Phrase[] = [
   ...say('stand_in', 'headline', 'any', ['{last} in for {forLast}']),
   ...say('stand_in', 'item', 'said', ['With {for} hurt, {name} started at {slot}.']),
   ...say('stand_in', 'item', 'any', ['With {for} hurt, {name} started at {slot}, {result}.', '{for} was hurt, so the {slot} was {name}.', '{name} started at {slot} for {for}, who is hurt. It was {result}.']),
-  ...say('check_in', 'headline', 'any', ['{last}, half a season in']),
-  ...say('check_in', 'item', 'never', ['{name} signed for {apy} a year before the season. He has not started a game.'], all(is('starts', 0), from('apy', 5000))),
 
   // Games: the man first, the score as a clause.
   ...say('big_game', 'headline', 'any', ['{last}, {n} {units}', '{last} {did}', '{n} {units} for {last}', '{last} and {n} {units}', '{last}: {n} {units}']),
@@ -416,7 +414,7 @@ const MEN: Phrase[] = [
   ...say('big_game', 'item', 'next', ['{name} {day} {at}, {result}. Nobody else in the league had more than {next} this week.', '{name} {day} {at}. The next best in the league this week was {next}.'], all(is('rank', 1), (r) => n(r, 'next') < n(r, 'n'), is('st', 'py', 'ry', 'cy'))),
   ...say('big_game', 'item', 'best', ['{name} {day} {at}, the most of his career. It was {result}.', '{name} {day} {at}, {result}. He has never had more.'], yes('best')),
   ...say('big_game', 'item', 'year_high', ['{name} {day} {at}, {result}. His best this year had been {yearHigh}.', '{name} {day} {at}. He had not had more than {yearHigh} in a game this year.'], has('yearHigh')),
-  ...say('big_game', 'item', 'usual', ['{name} {day} {at}, {result}. He has been good for about {usual} a game.', '{name} {day} {at}. His usual is about {usual}.'], all((r) => n(r, 'n') >= 1.6 * n(r, 'usual'), is('st', 'py', 'ry', 'cy'))),
+  ...say('big_game', 'item', 'usual', ['{name} {day} {at}, {result}. He has been good for about {usual} a game.', '{name} {day} {at}. His usual is about {usual}.'], all((r) => n(r, 'n') >= 2 * n(r, 'usual'), is('st', 'py', 'ry', 'cy'))),
   ...say('big_game', 'item', 'times', ['{name} {day} {at}. It is his {timesNth} game of {mark} or more this year, and {team} won {timesWon} of them.'], all(from('times', 3), from('timesWon', 1), (r) => n(r, 'timesWon') < n(r, 'times'))),
   ...say('big_game', 'item', 'times_all', ['{name} {day} {at}. That is {times#game} of {mark} or more this year, and {team} won them all.'], all(from('times', 3), (r) => n(r, 'timesWon') === n(r, 'times'))),
   ...say('big_game', 'item', 'times_none', ['{name} {day} {at}. That is {times#game} of {mark} or more this year, and {team} won none of them.'], all(from('times', 3), is('timesWon', 0))),
