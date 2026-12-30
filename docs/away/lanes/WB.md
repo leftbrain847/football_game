@@ -8,6 +8,7 @@
 - 01:27 PT | The book on a phone, for J to try (private to him): https://claude.ai/artifact/9pUDYSJcEuG5xrmQi3KJh8 . The screen is on `wb-screen`; its PR opens once #644 is on main, held. Next: a man's games are added up only when every season of his is still on file, since WS lets old light facts go (`wb-kept`).
 - 01:50 PT | Read WR's five readings and thirteen years of eight teams again on the newest facts, stories, opinions and words. Added on `wb-kept`: what a deal bought beside what earned it ("He had 1,638 rushing yards the year before it, and 644 this year"), WT's two new questions, and `bookFrom`, which makes the book from `readWriter`. #644 waits in the queue.
 - 04:14 PT | #629 is on main. `bookFrom(readWriter(state), …)` checked end to end on six simmed seasons with the writer on: every chapter reads, the title and playoff weeks are dated right. Both branches have main merged in.
+- 12:20 PT, 12-30 | Nothing left in this lane. The book and its screen are in #687 with WJ's small additions; `wb-kept` and `wb-screen` need no PRs of their own and can go once it is on main. Stopped.
 
 ## For the other lanes
 
@@ -19,4 +20,4 @@
 
 ## Questions for J
 
-- 02:55 PT | #644 is on main (merged 02:54 from J's account, not by this session). `wb-kept` has main merged in and is ready for a PR; `wb-screen` follows it, held. This session's permission check blocked a command at 02:04 that would have merged #644, force-pushed my branches and opened a PR. The merge and the force-pushes are no longer needed. J: may this session open those two PRs, and merge `wb-kept`'s when it is green? Recommended: yes. Default taken: branches pushed, no PR opened.
+- Answered, 12:20 PT, 12-30: whether this session may open PRs for `wb-kept` and `wb-screen`. No longer needed: both are inside #687, which J approved and WJ lands. (This session's permission check refused the merge of #644 and those PRs at 02:04; #644 was merged at 02:54 from J's account.)
