@@ -50,11 +50,11 @@ const plain = (g: ParityGame, seat: 0 | 1): string => {
 };
 
 describe('the staff\'s say', () => {
-  it.each([['adaptive', adaptive], ['standard', standard]] as const)('%s: it is what the staff does when you watch, and asking moves nothing', (_n, g) => {
-    // Eight games a seat, so the spots a watched step can be compared on are never down to one.
+  it.each([['adaptive', adaptive, [1, 2, 3, 4, 6, 7, 8]], ['standard', standard, [1]]] as const)('%s: it is what the staff does when you watch, and asking moves nothing', (_n, g, more) => {
+    // Eight short games a seat, or two full-length ones, so the spots a watched step can be compared on are never down to one.
     for (const seat of [0, 1] as const) {
       let same = 0;
-      for (const seed of [g.job.seed, 1, 2, 3, 4, 6, 7, 8]) {
+      for (const seed of [g.job.seed, ...more]) {
         const at: ParityGame = { ...g, job: { ...g.job, seed } }, run = startJob(at.ctx, at.job);
         while (!run.view().done) {
           const f = run.fourthDown({ team: seat }), p = run.peek({ team: seat }), watched = run.peek({ team: seat, staff: true });
