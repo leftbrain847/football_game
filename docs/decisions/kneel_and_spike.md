@@ -22,3 +22,9 @@ J's queue, 2026-12-29 (lane KN): "Add both: a person calls them, computer teams 
 - **House rules:** with any rule on, the kneel (on every down it will take) or the spike is played and ruled on first; if a rule would fire, no team kneels, and it kicks at once instead of spiking.
 - **On no film:** neither is anybody's play, so no staff learns from it, and it is no sample of what a spot or a score is worth; the box score, the log and the replay have it. Its row's play id is `kneel` or `spike` (an engine play, no program).
 - **A person's own:** `SnapOverride.clockPlay` on his ball, whatever the switch.
+
+## Your own (the game screen)
+
+- **Kneel** is the last card of your Run plays when the clock makes one worth a look (`src/game/kneel.ts`): ahead in the last four minutes, or anyone in the last two before halftime. Its card says what it does, worked out on the game's own clock with the other team using every timeout: "Wins it in 3", "Half ends in 2", "Clock runs" (it settles nothing by itself), "Their ball next" on the last down. Never offered from your own goal line, where it would be a safety. Tap it, then HIKE.
+- **Spike** stays where J put it (down twice on the d-pad after the whistle, [after_whistle_pad](after_whistle_pad.md)) and is now the engine's spike: he takes it under center and throws it down, it counts as an incomplete pass, and it takes a second. Before, it was your last pass thrown away on the first tick.
+- **What he does on screen:** no kneeling motion exists in 3D_engine yet, so he bends low over the ball (the low catch). A real kneel clip belongs there first.

@@ -17,7 +17,7 @@
  * (`seated`: the snaps' and records' offense, the series, the clock, the drive counts), as the screen's own loop has it.
  * The screen's league glue lives here, so the tests drive what the screen calls. Pure: no DOM, no clock.
  */
-import { applyPlay, SERIES_OUTCOMES, type DeepPartial, type DefenseCall, type GameClock, type KickResult, type LayeredConfig, type PlayDef, type PlayerInput, type PlayState, type SeriesOutcome, type SeriesState, type SimEvent, type StruckPunt, type Team } from '../../engine/src';
+import { applyPlay, SERIES_OUTCOMES, type ClockPlayKind, type DeepPartial, type DefenseCall, type GameClock, type KickResult, type LayeredConfig, type PlayDef, type PlayerInput, type PlayState, type SeriesOutcome, type SeriesState, type SimEvent, type StruckPunt, type Team } from '../../engine/src';
 import type { GameSky } from './next/wx_weather';
 import type { LineupPlayer, TeamLineup } from '../franchise';
 import type { PlayerId } from '../franchise/types';
@@ -193,7 +193,7 @@ export const isRefused = (x: unknown): x is Refused => !!x && typeof x === 'obje
  * src/game/flip.ts, your ball only), your call on theirs. On your ball `against` is the call the defense makes once it
  * has read you, and `last` the layers it plays it with, after every other (src/game/next/ad_plan.ts; absent: its own).
  */
-export interface YourSnap { play?: string; flip?: boolean; defense?: DefenseCall; against?: DefenseCall; last?: readonly DeepPartial<LayeredConfig>[]; /** Only to draw a card, not lined up to play: they never check at the line against it (`theirChecker`). */ card?: boolean }
+export interface YourSnap { play?: string; /** A kneel or a spike on your ball, in place of a play (docs/decisions/kneel_and_spike.md). */ clockPlay?: ClockPlayKind; flip?: boolean; defense?: DefenseCall; against?: DefenseCall; last?: readonly DeepPartial<LayeredConfig>[]; /** Only to draw a card, not lined up to play: they never check at the line against it (`theirChecker`). */ card?: boolean }
 
 /**
  * The screen's own layers on a snap you play, by the kind of play the offense runs and your side of the ball: your
@@ -403,7 +403,8 @@ export class LeagueGame {
     const offense = first.snap.offense === this.seat;
     if (offense) {
       ov.fourth = 'go';
-      if (you.play !== undefined) {
+      if (you.clockPlay) ov.clockPlay = you.clockPlay;
+      else if (you.play !== undefined) {
         const id = this.bookId(you.play);
         if (isRefused(id)) return id;
         ov.play = id;

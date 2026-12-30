@@ -458,7 +458,9 @@ export function gainShown(yards: number, outcome: SeriesOutcome, toGo?: number):
 const GAVE_IT_UP: readonly SeriesOutcome[] = ['interception', 'fumbleLost', 'turnoverOnDowns', 'safety'];
 
 /** How a result reads to you (its banner's color): a ball given up is bad for the offense however far it went. */
-export function resultTone(r: Pick<PlayRecord, 'offense' | 'outcome' | 'yards'>): 'good' | 'bad' | 'plain' {
+export function resultTone(r: Pick<PlayRecord, 'offense' | 'outcome' | 'yards'> & Partial<Pick<PlayRecord, 'playId'>>): 'good' | 'bad' | 'plain' {
+  // A yard given up on purpose is nobody's stop.
+  if (r.playId === 'kneel' && r.outcome === 'continue') return 'plain';
   const gaveUp = GAVE_IT_UP.includes(r.outcome), moved = r.outcome === 'touchdown' || r.outcome === 'firstDown';
   if (r.offense === 0) return gaveUp || (!moved && r.yards < 0) ? 'bad' : moved || r.yards >= 4 ? 'good' : 'plain';
   return gaveUp || (!moved && r.yards <= 0) ? 'good' : moved ? 'bad' : 'plain';
