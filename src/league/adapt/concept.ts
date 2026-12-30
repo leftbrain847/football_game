@@ -50,7 +50,7 @@ export function conceptProgram(e: PbPlayDef, id: string, name: string, receivers
 }
 
 /** The slots the men of a program line up in (the engine's own `slotsOf` on its own formation). */
-function slotsOnField(p: PlayProgram, base: GameConfig): Set<string> {
+export function slotsOnField(p: PlayProgram, base: GameConfig): Set<string> {
   const rc = resolveConfig(base, compileProgram(p, 1, 0)), cx = rc.sport.field.widthYds / 2;
   const spots = generateFormation(rc, 30, cx).filter((s) => s.side === 'offense');
   return new Set(Object.values(slotsOf({ disks: spots.map((s) => ({ ...s, home: s.pos })) as unknown as PlayState['disks'], spotX: cx })));

@@ -87,6 +87,10 @@ describe('what a staff changed', () => {
     expect(edit(slants, (q) => { delete q.pass!.routes.RB; })).toEqual(['The back no longer has a route']);
     expect(edit(slants, (q) => { q.pass!.reads.reverse(); })).toEqual(['The quarterback looks at his receivers in a different order']);
     expect(edit(slants, (q) => { q.formation = { ...q.formation, receivers: ['WR', 'WR', 'TE', 'TE', 'RB'] }; })).toEqual(['On the field: two wide receivers, two tight ends, one back (was three wide receivers, one tight end, one back)']);
+    expect(edit(slants, (q) => { q.pass!.fakeRunId = 'iso'; })).toEqual(['Fakes a run first (iso)']);
+    // A route kept for a man who isn't on the field is nobody's route.
+    expect(edit(slants, (q) => { q.formation = { ...q.formation, receivers: ['WR', 'WR', 'RB', 'WR', 'RB'] }; q.pass!.routes.Y = go; })).toEqual(['On the field: three wide receivers, two backs (was three wide receivers, one tight end, one back)']);
+    expect(edit(run, (q) => { q.formation = { ...q.formation, unbalanced: 1 }; })).toEqual(['A change too small to name']);
     expect(edit(run, (q) => { q.run!.side = 'weak'; })).toEqual(['Run to the other side']);
     expect(edit(run, (q) => { q.run!.runId = 'draw'; })).toEqual(['Blocked as draw, not power']);
     expect(edit(run, (q) => { q.concept = { play: 'jetSweep' }; q.run!.runId = 'sweep'; })).toHaveLength(1);

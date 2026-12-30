@@ -4,7 +4,8 @@
  * A cross takes parts from a second play the lore doesn't name, so this says what is different, never where it came from.
  * Pure.
  */
-import { DEFAULT_QB_SLIDES, RECEIVER_SLOTS, type ReceiverRole } from '../../../engine/src';
+import { DEFAULT_GAME_CONFIG, DEFAULT_QB_SLIDES, RECEIVER_SLOTS, type ReceiverRole } from '../../../engine/src';
+import { slotsOnField } from '../adapt/concept';
 import { routeType, type RouteType } from '../adapt/family';
 import { RUN_LIBRARY, conceptEntry, designSlots, type PlayProgram, type RouteGene } from '../adapt/program';
 
@@ -16,7 +17,7 @@ const ROLES: readonly [ReceiverRole, string, string][] = [['WR', 'wide receiver'
 const NUMBER = ['no', 'one', 'two', 'three', 'four', 'five'];
 
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
-const runLabel = (id: string): string => (RUN_LIBRARY.find((r) => r.id === id)?.label ?? id).toLowerCase();
+const runLabel = (id: string): string => (RUN_LIBRARY.find((r) => r.id === id)?.label ?? id).replace(/ \(.*\)$/, '').toLowerCase();
 const qbLabel = (id: string): string => (id === 'bootWeak' ? 'boot away from the tight end' : id === 'bootStrong' ? 'boot to the tight end\'s side' : (DEFAULT_QB_SLIDES.entries.find((e) => e.id === id)?.label ?? id).toLowerCase());
 const depthOf = (r: RouteGene): number => Math.max(0, ...r.waypoints.map((w) => w.dy));
 
@@ -25,14 +26,15 @@ function towardSideline(r: RouteGene, x: number | undefined): RouteGene {
   return r.mirror === false && x !== undefined && x < 0 ? { waypoints: r.waypoints.map((w) => ({ ...w, dx: -w.dx })), end: r.end } : r;
 }
 
-interface ManRoute { man: string; route: RouteGene | null }
+interface ManRoute { man: string; /** Somebody lines up there: a book can hold a route for a tight end in a play with none. */ on: boolean; route: RouteGene | null }
 /** Each man's route: by receiver when both plays are drawn that way, else by where he lines up. */
 function routesOf(p: PlayProgram, byMan: boolean): ManRoute[] {
   const slots = designSlots(p.formation), spots = p.formation.spots;
-  if (byMan) return p.pass!.perPlayer!.map((r, i) => ({ man: MAN[slots?.[i] ?? 'H']!, route: r && towardSideline(r, spots?.[i]?.x) }));
+  if (byMan) return p.pass!.perPlayer!.map((r, i) => ({ man: MAN[slots?.[i] ?? 'H']!, on: true, route: r && towardSideline(r, spots?.[i]?.x) }));
+  const on: { has(s: string): boolean } = slots ? new Set<string>(slots) : slotsOnField(p, DEFAULT_GAME_CONFIG);
   return RECEIVER_SLOTS.map((s) => {
     const r = p.pass?.routes[s] ?? null, at = slots ? slots.indexOf(s) : -1;
-    return { man: MAN[s]!, route: r && towardSideline(r, at >= 0 ? spots?.[at]?.x : undefined) };
+    return { man: MAN[s]!, on: on.has(s), route: r && towardSideline(r, at >= 0 ? spots?.[at]?.x : undefined) };
   });
 }
 
@@ -49,7 +51,10 @@ function routeChange(man: string, a: RouteGene | null, b: RouteGene | null): str
 
 const men = (rs: readonly ReceiverRole[]): string => ROLES.flatMap(([r, one, many]) => { const n = rs.filter((x) => x === r).length; return n ? [`${NUMBER[n] ?? n} ${n === 1 ? one : many}`] : []; }).join(', ');
 
-/** What is different in `child` from the play it grew from, one line a change (empty: the same play). */
+/** Everything about a play but its name and whose it is. */
+const drawing = (p: PlayProgram): unknown => { const { id: _i, name: _n, origin: _o, ...rest } = p; return rest; };
+
+/** What is different in `child` from the play it grew from, one line a change (empty: the same play under a new name). */
 export function playChanges(parent: PlayProgram, child: PlayProgram): string[] {
   const out: string[] = [];
   const say = (s: string | null): void => { if (s && !out.includes(s)) out.push(s); };
@@ -69,12 +74,12 @@ export function playChanges(parent: PlayProgram, child: PlayProgram): string[] {
     const a = parent.pass, b = child.pass;
     const byMan = !!a.perPlayer && !!b.perPlayer && a.perPlayer.length === b.perPlayer.length && same(fa.receivers, fb.receivers) && same(fa.spots, fb.spots);
     const ra = routesOf(parent, byMan), rb = routesOf(child, byMan);
-    rb.forEach((x, i) => say(routeChange(x.man, ra[i]!.route, x.route)));
+    rb.forEach((x, i) => { if (x.on) say(ra[i]!.on ? routeChange(x.man, ra[i]!.route, x.route) : x.route && `${x.man} runs ${ROUTE[routeType(x.route)]}`); });
     if (a.qbSlideId !== b.qbSlideId) say(`The quarterback's move: ${qbLabel(b.qbSlideId)}, not ${qbLabel(a.qbSlideId)}`);
     if (!a.fakeRunId && b.fakeRunId) say(`Fakes a run first (${runLabel(b.fakeRunId)})`);
     else if (a.fakeRunId && !b.fakeRunId) say('No fake any more');
     else if (a.fakeRunId !== b.fakeRunId) say(`Fakes ${runLabel(b.fakeRunId!)}, not ${runLabel(a.fakeRunId!)}`);
     if (!same(a.reads, b.reads)) say('The quarterback looks at his receivers in a different order');
   }
-  return out;
+  return out.length || same(drawing(parent), drawing(child)) ? out : ['A change too small to name'];
 }
