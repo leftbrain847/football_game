@@ -27,6 +27,7 @@ import type { FranchiseState, Player, PlayerId, TeamId } from '../franchise/type
 import { seeded } from '../teams';
 import { DEFAULT_LEAGUE_SIM_CONFIG, type LeagueSimConfig } from './config';
 import { developPlayer } from './develop';
+import type { Lesson } from './mind/mentor';
 import { forgetReshaped, rememberArrivals, reshapedLimits } from './sandbox/memory';
 import { reshapeProspect, shapeBodyLimits, trimShape } from './sandbox/players';
 import type { Measurables } from '../franchise/scouting/types';
@@ -46,21 +47,19 @@ export function rosteredIds(state: FranchiseState): Set<PlayerId> {
 /** Free agents: in the league, on no roster. */
 export const freeAgents = (state: FranchiseState): PlayerId[] => { const on = rosteredIds(state); return Object.keys(state.players).filter((id) => !on.has(id)).sort(); };
 
-/** 1. Everyone one year on (the clock already shows the new season's year). */
-export function developAll(state: FranchiseState, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, fcfg: FranchiseConfig = DEFAULT_FRANCHISE_CONFIG): FranchiseState {
+/** 1. Everyone one year on (the clock already shows the new season's year). `lessons`: who was taught, and by how much (mind/mentor.ts). */
+export function developAll(state: FranchiseState, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, fcfg: FranchiseConfig = DEFAULT_FRANCHISE_CONFIG, lessons?: ReadonlyMap<PlayerId, Lesson>): FranchiseState {
   const players: FranchiseState['players'] = {}, year = state.clock.year;
   // The sandbox's player shapes (src/league/sandbox) widen what a body or a rating may grow to.
   const shape = sandboxOf(state).players, ratingMax = sandboxOf(state).ratingMax, ratingMin = sandboxOf(state).ratingMin;
   const lim = shape ? shapeBodyLimits(shape) : null;
   const f = lim ? { ...fcfg, weightLb: { min: Math.min(fcfg.weightLb.min, lim.weightLb[0]), max: Math.max(fcfg.weightLb.max, lim.weightLb[1]) } } : fcfg;
-  const league = (p: Player): Player => (ratingMax || ratingMin !== undefined ? developPlayer(p, year, state.seed, cfg.aging, f, ratingMax ?? DEFAULT_GEN.ratingCap, ratingMin ?? 0) : developPlayer(p, year, state.seed, cfg.aging, f));
+  const top = ratingMax ?? DEFAULT_GEN.ratingCap, floor = ratingMin ?? 0;
   // A man in a shape keeps its room to grow even after the league's shapes changed: only a draft class or the reshape box changes him.
   const own = reshapedLimits(state);
   for (const [id, p] of Object.entries(state.players)) {
-    const o = own(id);
-    if (!o) { players[id] = league(p); continue; }
-    const g = { ...f, weightLb: { min: Math.min(f.weightLb.min, o.weightLb[0]), max: Math.max(f.weightLb.max, o.weightLb[1]) } };
-    players[id] = developPlayer(p, year, state.seed, cfg.aging, g, Math.max(ratingMax ?? DEFAULT_GEN.ratingCap, o.ratingMax), Math.min(ratingMin ?? 0, o.ratingMin));
+    const o = own(id), g = o ? { ...f, weightLb: { min: Math.min(f.weightLb.min, o.weightLb[0]), max: Math.max(f.weightLb.max, o.weightLb[1]) } } : f;
+    players[id] = developPlayer(p, year, state.seed, cfg.aging, g, o ? Math.max(top, o.ratingMax) : top, o ? Math.min(floor, o.ratingMin) : floor, lessons?.get(id)?.share ?? 0);
   }
   return { ...state, players };
 }

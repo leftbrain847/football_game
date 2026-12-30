@@ -30,7 +30,7 @@ export function arrivalWords(a: ShapeArrivals, shape: PlayerShape, pos?: Positio
 export const stayWords = (a: ShapeArrivals): string => (a.fullDraft ? 'A full draft picks from the men already in the league, and they stay as they are.' : a.picking ? 'The men already picked in it take the new shapes too. Everyone else in the league stays as he is.' : 'Everyone already in the league stays as he is.');
 
 /** Said wherever the box is ticked in a league bent before the record was kept. */
-export const GUESSED = 'This league’s shapes were set before the game kept track of who had been reshaped. It worked that out from the players themselves, so with small changes some can be wrong.';
+export const GUESSED = 'This league’s shapes were set before the game kept track of who had been reshaped. It worked that out from the players themselves, so some can be wrong, mostly with small changes or ones that only change the spread.';
 
 /** What the box would do, position by position, and that it can be undone. `shaped`: some shape is off the standard. `setup`: League setup, where every apply starts afresh. `guessed`: nobody wrote down who had been reshaped before. */
 export function reshapeWords(rows: readonly ReshapeRow[], shaped: boolean, o: { setup?: boolean; guessed?: boolean } = {}): string[] {
