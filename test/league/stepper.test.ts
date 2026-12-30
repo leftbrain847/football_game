@@ -47,7 +47,7 @@ const EXPECTED: Record<string, [string, string]> = {
   // docs/decisions/carrier_own_moves.md). Five standard results moved by the new record in `learned` alone; `standard full
   // length` and `standard kicks run back` play the Next features, so repeats count too; the five adaptive ones are played
   // with records. Ablation = both defaults back under the previous stamp returns every previous pin.
-  // The kneel and the spike for computer teams (held for J by PR number, docs/decisions/kneel_and_spike.md): two results moved, the two
+  // The kneel and the spike for computer teams (J approved #673, 2026-12-30, docs/decisions/kneel_and_spike.md): two results moved, the two
   // fixtures on the league's default config (`standard full length`, `standard kicks run back`); every other result stands,
   // its log moved with the stamp alone (byte counts unchanged). Ablation = `clockPlays` left out of the default under the previous stamp
   // returns every previous pin (with `enabled: false` the results return too; the log's header then says the switch is off, so that one log differs).
