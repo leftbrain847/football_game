@@ -1,13 +1,13 @@
 /** How a man grows and fades, in words and as a bar of ages with him on it. The rows are pure; `ageBar` draws. */
-import { ageOf, careerAges, DEV_CURVES, type Player } from '../../franchise';
+import { ageOf, careerAges, DEV_CURVES, overall, type Player } from '../../franchise';
 import { h, mount, t, type SvgNode } from '../teams/svg';
 
-export interface Growth { text: string; age: number; peakAge: number; declineAge: number }
+export interface Growth { text: string; /** Young enough to grow, but at his ceiling already. */ capped: boolean; age: number; peakAge: number; declineAge: number }
 
 /** "Late bloomer: peaks at 28, fades from 32", with his position's own years in it. */
 export function growthOf(p: Player, year: number): Growth {
   const { peakAge, declineAge } = careerAges(p), label = p.devCurve === 'standard' ? 'Usual growth' : DEV_CURVES[p.devCurve].label;
-  return { text: `${label}: peaks at ${peakAge}, fades from ${declineAge}`, age: ageOf(p, year), peakAge, declineAge };
+  return { text: `${label}: peaks at ${peakAge}, fades from ${declineAge}`, capped: ageOf(p, year) < peakAge && overall(p) >= p.potential, age: ageOf(p, year), peakAge, declineAge };
 }
 
 const BAR = { w: 260, h: 34, y: 12, thick: 8, from: 20, past: 5, least: 36 };

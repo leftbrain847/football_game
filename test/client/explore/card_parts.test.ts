@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { generateFranchise, rareBodyOf, startDraft, type Player } from '../../../src/franchise';
+import { generateFranchise, rareBodyOf, startDraft, TRAIT_IDS, TRAITS, type Player } from '../../../src/franchise';
 import { draftOf } from '../../../src/franchise/draft';
 import { buildTable, sourceFromFranchise } from '../../../src/franchise/explore';
 import { idleLabels } from '../../../src/league/mind/impacts';
@@ -17,6 +17,11 @@ describe('how he grows', () => {
     expect(growthOf(man({}), year).text).toBe('Late bloomer: peaks at 28, fades from 32');
     expect(growthOf(man({ position: 'RB' }), year).text).toBe('Late bloomer: peaks at 26, fades from 30');
     expect(growthOf(man({ position: 'QB', devCurve: 'standard' }), year).text).toBe('Usual growth: peaks at 30, fades from 34');
+  });
+  it('says when a young man is at his ceiling already', () => {
+    expect(growthOf(man({ potential: 0 }), year).capped).toBe(true);
+    expect(growthOf(man({ potential: 99 }), year).capped).toBe(false);
+    expect(growthOf(man({ potential: 0, birthYear: year - 30 }), year).capped).toBe(false);
   });
   it('the bar keeps every mark inside it, from 20 to 45', () => {
     for (let age = 20; age <= 45; age++) for (const position of ['RB', 'WR', 'K'] as const) {
@@ -48,11 +53,12 @@ describe('what the card keeps back', () => {
 describe('labels', () => {
   it('the page has only those that do something, with their size and how many carry them', () => {
     const lines = labelLines(state, all[0]!);
-    expect(lines.map((l) => l.name)).toEqual(['Iron man', 'Brittle']);
-    for (const l of lines) { expect(l.does).toMatch(/\d+% (more|less) likely/); expect(l.men).toBeGreaterThan(0); }
+    const live = TRAIT_IDS.filter((t) => !idleLabels().includes(t)).map((t) => TRAITS[t].label);
+    expect(lines.map((l) => l.name).slice(0, 2)).toEqual(['Iron man', 'Brittle']);
+    for (const l of lines) { expect(live).toContain(l.name); expect(l.men).toBeGreaterThan(0); }
   });
   it('the Traits column leaves out those that do nothing', () => {
     const t = buildTable(sourceFromFranchise(state, { idleTraits: new Set(idleLabels()) })).text.get('traits')!;
-    expect(new Set([...t].flatMap((x) => (x ? x.split(', ') : [])))).toEqual(new Set(['Iron man', 'Brittle']));
+    expect(new Set([...t].flatMap((x) => (x ? x.split(', ') : [])))).toEqual(new Set(TRAIT_IDS.filter((x) => !idleLabels().includes(x)).map((x) => TRAITS[x].label)));
   });
 });

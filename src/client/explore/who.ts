@@ -22,6 +22,9 @@ const isScore = (k: PersonalityKey | TraitId): k is PersonalityKey => (PERSONALI
 const list = (xs: string[]): string => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]!}`);
 const feet = (inches: number): string => `${Math.floor(inches / 12)}'${inches % 12}"`;
 
+/** What a label is about, beside it. */
+const ABOUT: Partial<Record<TraitId, string>> = { iron_man: 'Durability', brittle: 'Durability', mentor: 'Teaching' };
+
 /** A rare body (src/franchise/outliers.ts) in his own numbers. */
 const RARE: Readonly<Record<string, (p: Player) => string>> = {
   freakEdge: (p) => `${p.weightLb} lb with a back’s speed (${p.ratings.speed})`,
@@ -44,7 +47,7 @@ export function whoOf(state: FranchiseState, p: Player): Who | null {
   const known = draftKnowledge(state)?.(p) ?? null, him = state.players[p.id]!;
   const does = impactsOf({ player: him, year: state.clock.year, character: k.character, known });
   const rows: WhoRow[] = PERSONALITY_KEYS.map((key) => ({ label: PERSONALITY_LABELS[key][0], ...readOf(key, k.character[key]), does: does.filter((d) => d.from === key).map((d) => d.text) }));
-  for (const d of does) if (!isScore(d.from)) rows.push({ label: 'Durability', hedge: '', words: TRAITS[d.from].label, does: [d.text], trait: d.from });
+  for (const d of does) if (!isScore(d.from)) rows.push({ label: ABOUT[d.from] ?? 'Label', hedge: '', words: TRAITS[d.from].label, does: [d.text], trait: d.from });
   // A rare body is told once he has a season behind him; a prospect's would give his true ratings away.
   const rare = !known && him.experience > 0 ? rareBodyOf(him) : null;
   const idle = idleScores().map((x) => PERSONALITY_LABELS[x][0].toLowerCase());
@@ -83,13 +86,15 @@ export function whoSection(state: FranchiseState, p: Player, host?: HTMLElement)
   const w = whoOf(state, p);
   if (!w) return null;
   const words = (r: WhoRow): Node => (r.trait && host ? el('button', { className: 'xc-label', text: `${r.words} ›`, onClick: () => openLabels(state, p, host) }) : el('b', { text: r.words }));
+  // The scores that change nothing share one paragraph; what does something gets a row.
+  const names = new Set(idleScores().map((k) => PERSONALITY_LABELS[k][0])), quiet = w.rows.filter((r) => names.has(r.label)), rows = w.rows.filter((r) => !names.has(r.label));
   return el('section', { className: 'xc-who' }, [
     el('h3', { text: 'Who he is' }),
     ...(w.from ? [el('p', { text: w.from })] : []),
     ...(w.body ? [el('p', {}, [el('b', { text: 'Rare body: ' }), el('span', { text: `${w.body}.` })])] : []),
-    ...(w.growth ? [el('p', { className: 'xc-grow', text: w.growth.text }), ageBar(w.growth)] : []),
+    ...(w.growth ? [el('p', { className: 'xc-grow', text: `${w.growth.text}${w.growth.capped ? '. At his ceiling.' : ''}` }), ageBar(w.growth)] : []),
     el('p', { className: 'muted xc-who-basis', text: w.basis }),
-    el('dl', {}, w.rows.flatMap((r) => [
+    el('dl', {}, rows.flatMap((r) => [
       el('dt', { text: r.label }),
       el('dd', {}, [
         ...(r.hedge ? [el('span', { text: r.words ? `${r.hedge} ` : r.hedge })] : []),
@@ -97,6 +102,9 @@ export function whoSection(state: FranchiseState, p: Player, host?: HTMLElement)
         ...r.does.map((t) => el('small', { className: 'muted', text: t })),
       ]),
     ])),
-    ...(w.idle ? [el('p', { className: 'muted', text: w.idle })] : []),
+    ...(quiet.length ? [el('p', { className: 'muted xc-idle' }, [
+      ...quiet.flatMap((r) => [el('span', { text: `${r.label}: ` }), el('b', { text: `${[r.hedge, r.words].filter(Boolean).join(' ').toLowerCase()}. ` })]),
+      el('span', { text: quiet.length === 1 ? 'It changes nothing in the game yet.' : 'None of these change anything in the game yet.' }),
+    ])] : []),
   ]);
 }

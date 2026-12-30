@@ -129,7 +129,8 @@
 .xc-star b { font-weight: var(--fw-bold); }
 .xc-star span { margin: 2px 0 4px; }
 .xc-star i { font-style: normal; font-size: 13px; color: var(--accent); }
-.xs .xc-star.off { border-color: var(--c-line-2); background: none; }
+.xs .xc-star.off { min-height: var(--tap); padding: 6px 12px; border-color: var(--c-line-2); background: none; font-size: 13px; }
+.xc-star.off b, .xc-star.off span { display: inline; margin: 0; }
 .xc-style { padding: 4px 0 8px; border-bottom: 1px solid var(--c-line); }
 .xc-style:last-child { border-bottom: 0; }
 .xc-style h3 { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin: 8px 0 4px; font-size: 15px; letter-spacing: 0; text-transform: none; color: var(--fg); }
@@ -143,6 +144,7 @@
 .xc-age-now { fill: var(--fg); }
 .xc-age-txt { fill: var(--muted); font: 600 9.5px var(--font); }
 .xc-age-txt.now { fill: var(--fg); }
+.xc-who .xc-idle b { font-weight: 600; color: var(--fg); }
 .xc-who .xc-grow { margin-top: 8px; font-size: 14px; }
 .xc-who p { margin: 4px 0; font-size: 13px; }
 .xc-who dl { display: grid; grid-template-columns: 84px 1fr; gap: 8px 10px; margin: 8px 0; }

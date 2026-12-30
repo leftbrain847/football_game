@@ -197,7 +197,7 @@ function cardBody(c: CardContext, row: number, s: Sheet, redraw: () => void): No
     el('div', { className: 'xc-radar' }, [mount(radarSvg(p.position, (k) => known[k]))]),
     fits(c, row),
     lookalikes(c, row),
-    // A man of the franchise has his school and growth in "Who he is"; the stand-in league's have them here.
+    // "Who he is" has his school and growth; without it (a man not in the franchise) they are here.
     ...(who ? [] : [el('p', { className: 'muted', text: [p.origin, t.text.get('dev')![row]].filter(Boolean).join(' · ') })]),
   ];
 }
