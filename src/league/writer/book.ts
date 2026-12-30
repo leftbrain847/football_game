@@ -300,7 +300,7 @@ export function writeBook(src: BookSource, cfg: BookConfig = DEFAULT_BOOK_CONFIG
     const files = filesOf(own, year), told = new Set<PlayerId>(), tell = (x: Item | null): Item | null => { for (const id of x?.players ?? []) told.add(id); return x; };
     const lead = s && !short ? tell(mostNamed(turn, year, columns, src.columns, src.names, files, cfg.namedColumns)) : null, bought = s ? tell(summer(turn, year, files, told)) : null;
     const opening = [start, bought, lead];
-    const men = s ? followed(src.threads, src.columns.filter((c) => c.when.year <= year), year, files, { gone: cfg.storiesClosed, answered: cfg.storiesAnswered }) : [], toldOf = new Set(men.flatMap((x) => x.players));
+    const men = s ? followed(src.threads, src.columns.filter((c) => c.when.year <= year), years[0]!, year, files, { gone: cfg.storiesClosed, answered: cfg.storiesAnswered }) : [], toldOf = new Set(men.flatMap((x) => x.players));
     const closing = s ? [ending(turn + Math.floor(turn / 4), team, s), measured(s, earlier, own.find((f) => f.kind === 'split' && f.when.year === year), cfg), ...men, manOfTheYear(turn, year, files, columns, cfg.leaderPlace, toldOf) ?? leaderLine(s, columns), reckoning(src, year, (w) => weekName(w, src.seasons, src.team))] : [];
     const chapter: Chapter = {
       year, title: titleOf(s, prev),

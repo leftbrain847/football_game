@@ -134,6 +134,12 @@ describe('the book: the columns in it', () => {
     expect(texts(chapter({ seasons, columns: printed, facts, threads: [story({ closed: { when: { year: 2030, week: 17 }, how: 'retired' } })] }).closing)).toContain('started 3 games here');
   });
 
+  it('adds up a man’s games only when every season of his is still on file', () => {
+    const gone = story({ closed: { when: { year: 2032, week: 0 }, how: 'retired' } }), three = [...seasons, season(2032, [9, 8, 0, 1, 1])], told = (...fs: Fact[]): string => texts(chapter({ seasons: three, columns: printed, facts: byId(...fs), threads: [gone] }, 2).closing);
+    expect(told(year('p1', 2030, 3), year('p1', 2031, 15))).toContain('He was a sixth-round pick in 2030 and started 18 games here.');
+    expect(told(year('p1', 2031, 15))).toContain('He was a sixth-round pick in 2030.');
+  });
+
   it('answers a year’s question with the two counts that settled it', () => {
     const turn = (asks: string, how: string): object => ({ turns: [{ when: { year: 2030, week: 17 }, kind: 'late_pick', asks, answer: { when: { year: 2031, week: 101 }, how, by: [] } }] });
     const told = (asks: string, how: string, facts: Record<string, Fact>, i = 1): string => texts(chapter({ seasons, columns: printed, facts, threads: [story(turn(asks, how))] }, i).closing);

@@ -92,30 +92,36 @@ const WENT: Readonly<Record<string, (name: string) => string>> = {
   retired: (x) => `${x} retired`, let_go: (x) => `The team let ${x} go`, walked: (x) => `${x} left when his contract ran out`, traded: (x) => `${x} was traded`,
 };
 
+/** Whether every season of his in the book is still on file (old facts nothing points at are let go): only then can his games be added up. */
+function whole(x: File, opens: number): boolean {
+  const years = x.seasons.map((f) => f.when.year), from = Math.max(opens, n(x.any, 'joined'));
+  return years.length > 0 && years[0] === from && years[years.length - 1]! - from === years.length - 1;
+}
+
 /** A man who is gone: how he came, what he played here, and his best year. */
-function gone(t: Thread, id: PlayerId, x: File): Item {
-  const played = x.seasons.filter((f) => n(f, 'starts') > 0), total = played.reduce((a, f) => a + n(f, 'starts'), 0), d = x.any.data, came = cameAs(x), text = [`${(WENT[t.closed!.how] ?? ((y: string) => `${y} is gone`))(withPosition(x.name, x.seasons[x.seasons.length - 1] ?? x.any))}.`];
+function gone(t: Thread, id: PlayerId, x: File, opens: number): Item {
+  const played = x.seasons.filter((f) => n(f, 'starts') > 0), total = played.reduce((a, f) => a + n(f, 'starts'), 0), d = x.any.data, came = cameAs(x), known = whole(x, opens), text = [`${(WENT[t.closed!.how] ?? ((y: string) => `${y} is gone`))(withPosition(x.name, x.seasons[x.seasons.length - 1] ?? x.any))}.`];
   // Starts are counted from the book's first season; of a man who was here before it, only those are known.
-  if (came) text.push(`He was ${came}${total ? ` and started ${total} game${total === 1 ? '' : 's'} here` : ' and never started a game here'}.`);
-  else if (total) text.push(d['how'] === 'signed' && d['joined'] ? `He signed in ${d['joined']} and started ${total} game${total === 1 ? '' : 's'} here.` : `He started ${total} game${total === 1 ? '' : 's'} in these pages.`);
+  if (came) text.push(`He was ${came}${!known ? '' : total ? ` and started ${total} game${total === 1 ? '' : 's'} here` : ' and never started a game here'}.`);
+  else if (known && total) text.push(d['how'] === 'signed' && d['joined'] ? `He signed in ${d['joined']} and started ${total} game${total === 1 ? '' : 's'} here.` : `He started ${total} game${total === 1 ? '' : 's'} in these pages.`);
   const best = x.seasons.filter((f) => STAT_WORDS.has(String(f.data['st'])) && Number(f.data['rank'] ?? Infinity) <= 10).sort((a, b) => n(a, 'rank') - n(b, 'rank') || n(b, 'n') - n(a, 'n'))[0];
   if (best) text.push(`His best year was ${best.when.year}: ${counted(n(best, 'n'), STAT_WORDS.get(String(best.data['st']))!)}, ${n(best, 'rank') === 1 ? 'and nobody in the league had more' : `${nth(n(best, 'rank'))} in the league`}.`);
-  return { text: text.join(' '), facts: [...new Set([...(came || d['how'] === 'signed' ? [x.any.id] : []), ...played.map((f) => f.id), ...(best ? [best.id] : []), ...t.beats.slice(-1)])], thread: t.id, players: [id] };
+  return { text: text.join(' '), facts: [...new Set([...(came || d['how'] === 'signed' ? [x.any.id] : []), ...(known ? played.map((f) => f.id) : []), ...(best ? [best.id] : []), ...t.beats.slice(-1)])], thread: t.id, players: [id] };
 }
 
 /** A question the year answered, told as the two counts that answered it. */
-function answered(t: Thread, u: Turn, year: number, id: PlayerId, x: File): Item | null {
+function answered(t: Thread, u: Turn, opens: number, year: number, id: PlayerId, x: File): Item | null {
   const now = x.seasons.find((f) => f.when.year === year), last = x.seasons.find((f) => f.when.year === year - 1), line = (text: string, facts: (Fact | undefined)[]): Item => ({ text, facts: facts.flatMap((f) => (f ? [f.id] : [])), thread: t.id, players: [id] });
   if (!now || u.answer?.how === 'overtaken' || u.answer?.how === 'never') return null;
   switch (u.asks) {
     // Worth a line when he lost the job, or when nobody saw him coming.
     case 'can_he_keep_it': return last && (cameAs(x) || n(now, 'starts') * 2 <= n(last, 'starts')) ? line(`${called(x)} ${n(now, 'starts') === n(now, 'of') && n(last, 'starts') === n(last, 'of') ? 'started every game for a second year' : `${starts(now)}, after ${n(last, 'starts') || 'none'} the year before`}.`, [x.any, now, last]) : null;
-    case 'will_it_ever_come': return cameAs(x) ? line(`${called(x)} ${starts(now)}. Before this year he had started ${x.seasons.filter((f) => f.when.year < year).reduce((a, f) => a + n(f, 'starts'), 0) || 'none'}.`, [x.any, ...x.seasons]) : null;
+    case 'will_it_ever_come': return cameAs(x) && whole(x, opens) ? line(`${called(x)} ${starts(now)}. Before this year he had started ${x.seasons.filter((f) => f.when.year < year).reduce((a, f) => a + n(f, 'starts'), 0) || 'none'}.`, [x.any, ...x.seasons]) : null;
     case 'is_he_the_same': return line(`${x.name} ${starts(now)} in his first full season after the injury.`, [now]);
     case 'was_it_right': {
       const d = [...x.deals].reverse().find((f) => f.when.year < year || n(f, 'years') === 1), end = d ? d.when.year + n(d, 'years') - 1 : 0, its = d ? x.seasons.filter((f) => f.when.year >= d.when.year && f.when.year <= end) : [];
       const s = its.reduce((a, f) => a + n(f, 'starts'), 0), of = its.reduce((a, f) => a + n(f, 'of'), 0);
-      if (!d || !its.length || !n(d, 'apy')) return null;
+      if (!d || its.length !== Math.min(end, year) - d.when.year + 1 || !n(d, 'apy')) return null;
       const came = `${x.name} ${d.kind === 'kept' ? 'was kept' : 'signed'} in ${d.when.year} ${deal(d)}.`;
       return line(`${came} ${end <= year ? (s === of ? `He started all ${of} games of it.` : s ? `He started ${s} of its ${of} games.` : 'He did not start a game of it.') : s === of ? `He has started all ${of} games since.` : s ? `He has started ${s} of ${of} games since.` : 'He has not started a game since.'}`, [d, ...its]);
     }
@@ -123,15 +129,15 @@ function answered(t: Thread, u: Turn, year: number, id: PlayerId, x: File): Item
   }
 }
 
-/** What became this year of the men a reader has met in print: those who went first, then the questions answered. */
-export function followed(threads: readonly (Thread & { turns?: readonly Turn[] })[], printed: readonly Column[], year: number, files: ReadonlyMap<PlayerId, File>, most: { gone: number; answered: number }): Item[] {
+/** What became this year of the men a reader has met in print: those who went first, then the questions answered. `opens`: the book's first season. */
+export function followed(threads: readonly (Thread & { turns?: readonly Turn[] })[], printed: readonly Column[], opens: number, year: number, files: ReadonlyMap<PlayerId, File>, most: { gone: number; answered: number }): Item[] {
   const met = new Set(printed.flatMap(itemsOf).flatMap((i) => (i.thread ? [i.thread] : []))), told = new Set<PlayerId>();
   const known = threads.filter((t) => t.player && met.has(t.id) && files.has(t.player)).sort((a, b) => a.opened.year - b.opened.year || a.opened.week - b.opened.week || (a.id < b.id ? -1 : 1));
   const take = (xs: (Item | null)[], cap: number): Item[] => xs.filter((i): i is Item => { const id = i?.players[0]; if (!id || told.has(id)) return false; told.add(id); return true; }).slice(0, cap);
   // A man can have more than one story: he is gone only when none of them goes on.
   const goesOn = new Set(known.filter((t) => t.opened.year <= year && (!t.closed || t.closed.when.year > year)).map((t) => t.player));
-  const left = take(known.filter((t) => t.closed?.when.year === year && !goesOn.has(t.player)).map((t) => gone(t, t.player!, files.get(t.player!)!)), most.gone);
-  return [...left, ...take(known.flatMap((t) => (t.turns ?? []).filter((u) => u.answer?.when.year === year).map((u) => answered(t, u, year, t.player!, files.get(t.player!)!))), most.answered)];
+  const left = take(known.filter((t) => t.closed?.when.year === year && !goesOn.has(t.player)).map((t) => gone(t, t.player!, files.get(t.player!)!, opens)), most.gone);
+  return [...left, ...take(known.flatMap((t) => (t.turns ?? []).filter((u) => u.answer?.when.year === year).map((u) => answered(t, u, opens, year, t.player!, files.get(t.player!)!))), most.answered)];
 }
 
 /** The year of the man the columns named most, beside his year before. Not about anyone in `not`. */
