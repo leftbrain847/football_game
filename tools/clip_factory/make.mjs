@@ -1,8 +1,8 @@
 // The clip factory: plays a league's season, picks its best snaps and films each as a vertical clip (1080x1920, 6 to
 // 15 s, H.264 with sound), with a contact sheet. Nobody chooses by hand, nothing is posted, nothing goes in the repo.
-//   node tools/clip_factory/make.mjs --out <dir> [--seeds 2031,77] [--n 5] [--picks <specs.json>] [--only <id,id>] [--stills 4] [--sheet]
+//   node tools/clip_factory/make.mjs --out <dir> [--seeds 2031,77] [--n 5] [--picks <specs.json>] [--only <id,id>] [--stills 4] [--jobs 2]
 // `--picks`: film these specs again without playing the season. `--stills K`: K frames a clip instead of a video.
-// `--draft`: a rough, quick picture.
+// `--jobs N`: clips filmed at once (2). `--draft`: a rough, quick picture.
 // Needs Playwright (as tools/clip/shoot.mjs) and ffmpeg on the machine; neither is a dependency of the app.
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -73,14 +73,15 @@ async function film(spec) {
       const b = await page.evaluate(() => window.__factory.next());
       if (!b) break;
       if (!ff.stdin.write(Buffer.from(b, 'base64'))) await new Promise((ok) => ff.stdin.once('drain', ok));
-      if (i % 60 === 59) console.log(`  ${i + 1}/${frames}, ${((Date.now() - t0) / (i + 1)).toFixed(0)} ms a frame`);
+      if (i % 60 === 59) console.log(`  ${name} ${i + 1}/${frames}, ${((Date.now() - t0) / (i + 1)).toFixed(0)} ms a frame`);
     }
     ff.stdin.end();
     await done;
   }
   await page.context().close();
 }
-for (const s of specs) await film(s);
+const todo = [...specs];
+await Promise.all(Array.from({ length: +val('--jobs', 2) }, async () => { while (todo.length) await film(todo.shift()); }));
 await browser.close();
 await server.close();
 if (!has('--stills')) sheet();
