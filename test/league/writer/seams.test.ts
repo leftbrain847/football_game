@@ -3,6 +3,7 @@ import { generateFranchise } from '../../../src/franchise';
 import { rootOf, type FactsWorld } from '../../../src/league/writer/facts';
 import { emptyPress, writeColumn } from '../../../src/league/writer/column';
 import { emptyStoryBook, followStories } from '../../../src/league/writer/threads';
+import { noTakes, takesThrough } from '../../../src/league/writer/takes';
 import type { Column, Fact } from '../../../src/league/writer/types';
 import { FACTS_FIXTURE } from './facts_fixture';
 
@@ -43,6 +44,25 @@ describe('the writer, where its parts meet', () => {
       const hurt = new Set(facts.filter((f) => f.kind === 'injury' && out.has(`${f.when.year}.${f.when.week}`) && f.data['seasonEnding'] === false).map((f) => f.id));
       for (const c of columns) for (const i of c.items) expect(i.facts.some((f) => hurt.has(f)), i.text).toBe(false);
     }
+  });
+
+  it('an opinion that ran is answered in print when it is settled, unless three are at once', () => {
+    let answered = 0;
+    for (const [team, city] of TEAMS) for (const seed of [1, 2, 3, 4]) {
+      const facts = FACTS_FIXTURE[team];
+      let press = emptyPress(), book = emptyStoryBook(), mind = noTakes(), past: Fact[] = [];
+      for (const at of new Set(facts.map((f) => `${f.when.year}.${f.when.week}`))) {
+        const now = facts.filter((f) => `${f.when.year}.${f.when.week}` === at), when = now[0]!.when, ran = press.said;
+        past = [...past, ...now];
+        book = followStories(book, now);
+        const { takes, through } = takesThrough(mind, past, when, team, seed), r = writeColumn({ when, city, facts: now, past, seed, book, takes }, press);
+        const due = takes.filter((t) => t.settled && `${t.settled.when.year}.${t.settled.when.week}` === at && ran[t.id]);
+        if (due.length < 3) for (const t of due) { answered++; expect(r.column?.items.some((i) => i.take === t.id && i.text.includes(ran[t.id]!.line)), `${team} ${at} ${t.id}`).toBe(true); }
+        press = r.press;
+        mind = { takes: takes.filter((t) => t.settled || press.said[t.id]), through };
+      }
+    }
+    expect(answered).toBeGreaterThan(8);
   });
 
   it('a man who signed back in the same summer never left: how he came is what it was', () => {

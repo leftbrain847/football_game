@@ -144,6 +144,7 @@ export function slotsOf(f: Fact | null, city: string, full: boolean, extra: Raw 
       case 'yunits': return units(raw['yst'], raw['yards']);
       case 'fromPos': return typeof raw['from'] === 'string' ? POS[raw['from']] ?? null : null;
       case 'sumUnits': return units(raw['sumSt'], raw['sumN']);
+      case 'beforeUnits': return units(raw['st'], raw['nBefore']);
       case 'prevUnits': return units(raw['st'], raw['prev']);
       case 'boughtUnits': return units(raw['boughtSt'], raw['bought']);
       case 'markUnits': return units(raw['markSt'], 2);
@@ -164,7 +165,7 @@ export function slotsOf(f: Fact | null, city: string, full: boolean, extra: Raw 
 
 /** A group of phrases for one kind that share a condition. New ones go on the end: a phrase's id is its place. */
 export const say = (on: string, at: Place, group: string, texts: readonly string[], when?: Phrase['when']): Phrase[] =>
-  texts.map((text, i) => ({ id: `${on}/${at}/${group}/${i}`, on, at, text, ...(when ? { when } : {}), ...(JOINS.has(group) ? { join: true } : {}), ...(POINTS[group] ? { point: POINTS[group] } : {}), ...(ALONE.has(`${on}/${group}`) ? { alone: true } : {}), ...(LONG_RESTS.has(`${on}/${at}/${group}/${i}`) ? { rest: 120 } : RESTS.has(`${on}/${at}/${group}/${i}`) ? { rest: 60 } : {}) }));
+  texts.map((text, i) => ({ id: `${on}/${at}/${group}/${i}`, on, at, text, ...(when ? { when } : {}), ...(JOINS.has(group) ? { join: true } : {}), ...(POINTS[group] ? { point: POINTS[group] } : {}), ...(ALONE.has(`${on}/${group}`) ? { alone: true } : {}), ...(OWNING.has(on) && at !== 'headline' ? { rest: 0 } : LONG_RESTS.has(`${on}/${at}/${group}/${i}`) ? { rest: 120 } : RESTS.has(`${on}/${at}/${group}/${i}`) ? { rest: 60 } : {}) }));
 /** Groups whose phrases put together two things that came in one fact: where he was picked and what he became, his age and his years. */
 const JOINS = new Set(['late', 'late_starts', 'long', 'seasons', 'started', 'rookie', 'new', 'every', 'waited', 'up', 'prior', 'odd', 'unlucky', 'best', 'worst', 'win_good', 'loss_bad', 'over']);
 /** The points made about a man now and then, by group. */
@@ -178,6 +179,8 @@ const RESTS = new Set([
   'big_game/headline/lost/0', 'big_game/headline/huge/0', 'big_game/headline/best/0', 'big_game/headline/huge/1', 'big_game/headline/far/0', 'big_game/item/top/0', 'big_game/item/top/1', 'big_game/item/top_said/0', 'big_game/item/top_said/1', 'game/headline/met/0', 'game/item/win/3', 'game/headline/loss/1', 'champion/headline/any/2', 'player_season/item/paid_little/0', 
   'kept/item/stat/1', 'streak/also/loss/2', 'season/item/odd/0', 'injury/item/twice/0', 'drafted/item/late/1',
 ]);
+/** Owning up to an opinion never goes unsaid because its words are worn; the least lately used go first all the same. */
+const OWNING = new Set(['take.right', 'take.wrong', 'take.came']);
 const LONG_RESTS = new Set(['player_season/item/up/1', 'player_season/item/every/0', 'big_game/item/usual/0', 'big_game/item/usual/1']);
 const ALONE = new Set(['game/split_so_far', 'game/high', 'game/high_them', 'game/met_said', 'game/met_said_lost', 'game/met_turned', 'game/met_turned_lost']);
 
@@ -193,6 +196,9 @@ export const not = (f: Is): Is => (r) => !f(r);
 export const all = (...fs: Is[]): Is => (r) => fs.every((f) => f(r));
 
 const tied: Is = yes('tie');
+/** The day was in the number his position is known by: a back's most catches aren't "the most he has had". */
+const MAIN_DAY: Readonly<Record<string, string>> = { QB: 'py', RB: 'ry', WR: 'cy', TE: 'cy' };
+const mainDay: Is = (r) => (MAIN_DAY[String(r['pos'])] ?? r['st']) === r['st'];
 const won = all(yes('won'), not(tied)), lost = all(no('won'), not(tied));
 const inSeason = not(has('round')), inPlayoffs = has('round');
 /** A field goal or less, and three touchdowns or more. */
@@ -405,7 +411,7 @@ const MEN: Phrase[] = [
   ...say('big_game', 'headline', 'where', ['{last} {did} {at}', '{n} {units} {at}', '{last} {at}: {n} {units}']),
   ...say('big_game', 'headline', 'huge', ['The {last} game', '{n} {units}, one man'], (r) => n(r, 'n') >= 2.5 * n(r, 'bar')),
   ...say('big_game', 'headline', 'far', ['{last}, and nobody close'], all(is('rank', 1), (r) => n(r, 'n') >= 1.5 * n(r, 'next'), is('st', 'py', 'ry', 'cy'))),
-  ...say('big_game', 'headline', 'best', ['The most {last} has had'], yes('best')),
+  ...say('big_game', 'headline', 'best', ['The most {last} has had'], all(yes('best'), mainDay)),
   ...say('big_game', 'headline', 'lost', ['{last} {did}, and lost'], all(no('gWon'), no('gTie'))),
   ...say('big_game', 'item', 'game', ['{name} {day} {at}, {result}.', '{at}, {name} {day}. It was {result}.', '{name}, the {pos}, {day} {at}, {result}.', '{name} {day}. The game was {result} {at}.']),
   ...say('big_game', 'item', 'plain', ['{name} {day} {at}.', '{name}, the {pos}, {day} {at}.', '{at}, {name} {day}.']),
@@ -431,10 +437,10 @@ const MEN: Phrase[] = [
   ...say('first_touchdown', 'item', 'any', ['{name} scored the first touchdown of his career, in {result} {at}.', 'The first touchdown of a career went to {name}, in game {games}.']),
   ...say('first_touchdown', 'also', 'any', ['He also scored the first touchdown of his career.', 'He scored for the first time, too.']),
   // How much he is used, and a season already past the last one.
-  ...say('usage', 'headline', 'any', ['{last}: {nBefore} {units}, then {n}', '{last}, {n} {units} in {games#game}']),
-  ...say('usage', 'item', 'less', ['{name} has {n} {units} for {yards} yards in the last {games#game}. In the {before} before that he had {nBefore} for {yardsBefore}.', '{name} had {nBefore} {units} in {before#game}, for {yardsBefore} yards. In the {games} since he has {n}, for {yards}.'], all(no('more'), from('n', 1))),
-  ...say('usage', 'item', 'none', ['{name} had {nBefore} {units} in {before#game}, for {yardsBefore} yards. In the {games} since he has none.'], all(no('more'), is('n', 0))),
-  ...say('usage', 'item', 'more', ['{name} had {nBefore} {units} in {before#game}. In the {games} since he has {n}, for {yards} yards.', '{name} has {n} {units} in the last {games#game}. In the {before} before that he had {nBefore}.'], yes('more')),
+  ...say('usage', 'headline', 'any', ['{last}: {nBefore} {beforeUnits}, then {n}', '{last}, {n} {units} in {games#game}']),
+  ...say('usage', 'item', 'less', ['{name} has {n} {units} for {yards} yards in the last {games#game}. In the {before} before that he had {nBefore} for {yardsBefore}.', '{name} had {nBefore} {beforeUnits} in {before#game}, for {yardsBefore} yards. In the {games} since he has {n}, for {yards}.'], all(no('more'), from('n', 1))),
+  ...say('usage', 'item', 'none', ['{name} had {nBefore} {beforeUnits} in {before#game}, for {yardsBefore} yards. In the {games} since he has none.'], all(no('more'), is('n', 0))),
+  ...say('usage', 'item', 'more', ['{name} had {nBefore} {beforeUnits} in {before#game}. In the {games} since he has {n}, for {yards} yards.', '{name} has {n} {units} in the last {games#game}. In the {before} before that he had {nBefore}.'], yes('more')),
   ...say('passed_last', 'headline', 'any', ['{last}, already past last year']),
   ...say('passed_last', 'item', 'any', ['{name} has {n} {units} in {games#game}. Last year he had {lastN} in {lastGames}.', 'Last year {name} had {lastN} {units}. This year he has {n}, after {games#game}.']),
   ...say('won_job', 'also', 'any', ['He is first at {slot} now.'], not(has('fromLast'))),

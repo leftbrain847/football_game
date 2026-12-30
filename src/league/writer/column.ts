@@ -178,7 +178,10 @@ function subjectsOf(w: Week, press: Press, cfg: ColumnConfig): Subject[] {
     if (t.about) by.delete(t.about);
     by.set(`take:${t.id}`, { weight: settled ? cfg.take.settled : Math.max(cfg.take.made, his?.weight ?? 0), who: t.about, facts: [], take: t });
   }
-  return [...by.values()].sort((a, b) => b.weight - a.weight || ((a.who ?? '') < (b.who ?? '') ? -1 : 1));
+  const out = [...by.values()].sort((a, b) => b.weight - a.weight || ((a.who ?? '') < (b.who ?? '') ? -1 : 1));
+  // What he put in print is answered in print: an opinion just settled comes right behind the lead, however full the week.
+  const [lead, ...rest] = out, owed = rest.filter((s) => s.take?.settled);
+  return lead && owed.length ? [lead, ...owed, ...rest.filter((s) => !owed.includes(s))] : out;
 }
 
 /** The week's column, or null when there is nothing to print: a week of the offseason or the playoffs the team had no part in. */
@@ -369,7 +372,7 @@ export function writeColumn(w: Week, press: Press, cfg: ColumnConfig = DEFAULT_C
   const busy = w.when.week > 0 && !w.facts.some((f) => f.kind === 'season' || f.kind === 'playoffs');
   for (const s of subjectsOf(w, press, cfg)) {
     // A story's end has the column to itself.
-    if (items.length >= most.items || (items.length && (s.weight < cfg.floor || ended || (busy && !s.take && s.weight < cfg.near * top_)))) break;
+    if ((items.length >= most.items && !s.take?.settled) || (items.length && (s.weight < cfg.floor || ended || (busy && !s.take && s.weight < cfg.near * top_)))) break;
     const again = w.when.week === 0 && !s.story && !s.take && s.facts[0]?.kind === 'kept';
     if (again && kept >= cfg.summer.kept) continue;
     const before = { ...used }, points = { ...told }, had: boolean = said, item: Item | null = tell(s), more = item ? wordsIn(item.text) : 0;
