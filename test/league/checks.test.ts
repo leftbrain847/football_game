@@ -443,7 +443,9 @@ describe('the end of a half: the engine\'s own clock rules, for a league offense
           const off = p.series.drive.offense, lv = lateView(p.series, p.clock, v0.config), kicker = kickersOf(run.view().lineups[off]).kicker;
           // A snap where the clock says kick, and a punt where it says never.
           const first = lateKick(lv, v0.config, kicker, AO) && latePlaysFirst(lv, p.series.drive.down >= downs, L, AO);
-          if (p.kind === 'snap' && lateKick(lv, v0.config, kicker, AO) && !first) out.missed++;
+          // A kneel or a spike (./clock_plays.test.ts) is the clock's own snap: no play was called, and a spike is for the kick on the next step.
+          const called = p.kind === 'snap' && p.snap.playId !== 'kneel' && p.snap.playId !== 'spike';
+          if (called && lateKick(lv, v0.config, kicker, AO) && !first) out.missed++;
           if (late && first) {
             // A timeout and the seconds for a play and the kick: the play first, never the last play's deep shot alone, and the timeout is still its.
             expect(p.kind).toBe('snap');
@@ -463,8 +465,8 @@ describe('the end of a half: the engine\'s own clock rules, for a league offense
             expect(JSON.stringify(p)).toBe(JSON.stringify(own));
             if (now.series.score[off] > now.series.score[off === 0 ? 1 : 0]) expect(p.timeouts).not.toContain(off);
           }
-          if (late && p.kind === 'snap' && clockForces(lateMode(lv, AO))) out.forced++;
-          if (late && p.kind === 'snap' && lateMode(lv, AO) === 'twoMinute') out.drill++;
+          if (late && called && clockForces(lateMode(lv, AO))) out.forced++;
+          if (late && called && lateMode(lv, AO) === 'twoMinute') out.drill++;
           // Fourth down's film: its staff's own decision only (the clock's kick and the clock's go are not on it).
           if (late && p.series.drive.down >= downs && own && own.kind === p.kind && (p.kind !== 'kick' || (own.kind === 'kick' && own.call === p.call))) fourthFilm++;
           if (p.kind === 'kick' && p.call === 'punt' && lateNoPunt(lv, AO)) out.punts++;
