@@ -5,7 +5,7 @@
 - 00:02 PT | #620 opened: the opinions, nothing calls them yet.
 - 00:15 PT | Read two seasons of 32 teams. Changed before merging: a kicker of 29 isn't old (worry follows the league's own ageing by position), one open take of a kind so he isn't a list of contracts, the biggest deal first, no praise for one sack becoming three, and one kind dropped (an ageing starter losing his job: wrong 26 times of 26).
 
-- 00:42 PT | #620 was green but the area notes collided with the book's; merged main in. On five seasons of 32 teams he is right 63% of the time, by kind from 50% (records against points) to about 90%; none always right or always wrong once settled in numbers.
+- 00:40 PT | #620 was green but the area notes collided with the book's; merged main in. On five seasons of 32 teams he is right 63% of the time, from 50% on records against points to about 90% on young men's deals. Two kinds have too few settled to say, and giving up on a waiting man looks worst (2 of 10) partly because the wrong ones settle first.
 
 ## For the guide
 
