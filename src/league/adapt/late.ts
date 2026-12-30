@@ -124,37 +124,41 @@ export function lateSnapSeconds(series: Readonly<SeriesState>, clock: Readonly<G
 
 /**
  * How many kneels from this snap end the half (the game, in the second), or null if they can't before the downs run out,
- * would back up into the end zone, or a stop leaves time. Played out on the engine's own clock, with the defense calling
- * every timeout it has left.
+ * would back up into the end zone, or a stop leaves time. Played out on the engine's own clock against the worst the
+ * defense can do: at every stop it may call a timeout it has or keep it (kept past a two-minute warning, one is worth more).
  */
 export function kneelsToEnd(series: Readonly<SeriesState>, clock: Readonly<GameClock>, cfg: ResolvedConfig): number | null {
   const half = Math.ceil(cfg.clock.quarters / 2), over = (c: GameClock): boolean => c.phase === 'final' || (clock.quarter <= half && c.quarter > half) || (clock.quarter <= cfg.clock.quarters && c.quarter > cfg.clock.quarters);
   const back = cfg.clockPlays.depthYds, offense = series.drive.offense, defense = offense === 0 ? 1 : 0, downs = cfg.sport.series.downsPerSeries;
-  let s = series as SeriesState, c = clock as GameClock;
-  for (let n = 1; ; n++) {
+  const wait = clock.quarter > half ? cfg.clock.ai.milkSeconds : cfg.clock.ai.normalSeconds;
+  const from = (s: SeriesState, c0: GameClock, n: number): number | null => {
     const d = s.drive, last = d.down >= downs;
     if (d.yardsToGoal + back >= cfg.sport.field.lengthYds) return null;
     const after: SeriesState = { ...s, plays: s.plays + 1, drive: { ...d, offense: last ? defense : offense, down: d.down + 1, distance: d.distance + back, yardsToGoal: d.yardsToGoal + back } };
-    c = afterPlay(s, after, c, { playSeconds: cfg.clockPlays.seconds.kneel, stop: last ? 'possession' : null }, cfg);
+    const c = afterPlay(s, after, c0, { playSeconds: cfg.clockPlays.seconds.kneel, stop: last ? 'possession' : null }, cfg);
     if (over(c)) return n;
     // On the last down only a clock already at nothing ends it.
     if (last && c.secondsLeft > 0) return null;
-    if (c.running && c.secondsLeft > 0) c = callTimeout(c, defense, cfg);
-    const g = beforeSnap(after, c, Math.min(clock.quarter > half ? cfg.clock.ai.milkSeconds : cfg.clock.ai.normalSeconds, Math.max(0, c.playClock - 1)), cfg);
-    if (over(g.clock)) return n;
-    if (last) return null;
-    s = g.series;
-    c = g.clock;
-  }
+    let worst: number | null = 0;
+    for (const at of c.running && c.secondsLeft > 0 && c.timeouts[defense] > 0 ? [callTimeout(c, defense, cfg), c] : [c]) {
+      const g = beforeSnap(after, at, Math.min(wait, Math.max(0, at.playClock - 1)), cfg);
+      const r = over(g.clock) ? n : last ? null : from(g.series, g.clock, n + 1);
+      worst = worst === null || r === null ? null : Math.max(worst, r);
+    }
+    return worst;
+  };
+  return from(series as SeriesState, clock as GameClock, 1);
 }
 
 /** The offense takes a knee: ahead in the second half with kneeling enough to win it, or backed up with the first half's last seconds to use. */
 export function lateKneel(series: Readonly<SeriesState>, clock: Readonly<GameClock>, v: AoView, mode: LateMode | null, late: LateConfig, cfg: ResolvedConfig): boolean {
   const L = late.clockPlays;
   if (!L?.enabled || !v.clock || lateHurries(mode)) return false;
-  if (v.clock.secondHalf ? v.lead <= 0 : v.clock.half > cfg.next.ao.twoMinute.withinSeconds) return false;
+  // A game of one quarter has no half to give away: its end is the game's.
+  const ending = v.clock.secondHalf || cfg.clock.quarters <= 1;
+  if (ending ? v.lead <= 0 : v.clock.half > cfg.next.ao.twoMinute.withinSeconds) return false;
   const n = kneelsToEnd(series, clock, cfg);
-  return n !== null && (v.clock.secondHalf || n <= L.halfKneels);
+  return n !== null && (ending || n <= L.halfKneels);
 }
 
 /**

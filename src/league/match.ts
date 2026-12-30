@@ -88,7 +88,7 @@ import { callCounter, callProgram, counterMemo, DEFAULT_CALLER_CONFIG, DEFAULT_F
 import { decisionKey, pickIndex } from './adapt/choose';
 import { DEFAULT_INGAME_CONFIG, SEEN_CALL, emptyFilm, emptyReads, filmMemo, mixNow, playEdges, playWeightsNow, tendencyNow, type FilmMemo, type InGameFilm, type ReadCounts } from './adapt/ingame';
 import { CHECK_DECISION, DEFAULT_LINE_CHECK_CONFIG, callsBehind, checkTo, lookValues, shownLook } from './adapt/line';
-import { clockForces, clockShape, DEFAULT_LATE_CONFIG, lateFactors, lateHurries, lateKick, lateKneel, lateMode, lateNoPunt, latePlaysFirst, lateSetUpKick, lateSnapSeconds, lateView, lateWeights, type LateMode } from './adapt/late';
+import { clockForces, clockShape, DEFAULT_LATE_CONFIG, lateFactors, lateHurries, lateKick, kneelsToEnd, lateKneel, lateMode, lateNoPunt, latePlaysFirst, lateSetUpKick, lateSnapSeconds, lateView, lateWeights, type LateMode } from './adapt/late';
 import { callFourth, callLateral, callTry, tryOptionsOf, DEFAULT_DECISIONS_CONFIG, FOURTH_DECISION, FOURTH_WP_DECISION, kickEpa, LATERAL_DECISION, TRY_DECISION } from './adapt/decisions';
 import { addWpSample, mergeWpSamples, wpKey, wpOf, type WpBin, type WpModel, type WpSpot } from './adapt/wp';
 import { familyOf } from './adapt/family';
@@ -1068,13 +1068,19 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
     return { call: f.call, staff: f };
   };
   /**
-   * Whether a kneel here only uses a down, under the league's house rules (a rule may pay for a run, or turn a loss into
-   * something else): the kneel played on the engine and ruled on. With no house rules it always does.
+   * Whether a kneel or a spike here only uses a down, under the league's house rules (a rule may pay for a run, or turn a
+   * ball on the ground over): the snap played on the engine and ruled on, for a kneel on each down it will take (`times`),
+   * since a rule can name the down. With no house rules it always does.
    */
-  const kneelIsSafe = (sr: SeriesState, s: number): boolean => {
+  const clockPlaySafe = (kind: ClockPlayKind, sr: SeriesState, s: number, times = 1): boolean => {
     if (!cfg.customRules.list.length) return true;
-    const kc = resolved(clockPlaySnap('kneel', cfg).layer), t = snap(kc, playSetupOf(sr, s), 'kneel');
-    return applyPlay(sr, t.state, kc, t.events).last?.houseRule === undefined;
+    const kc = resolved(clockPlaySnap(kind, cfg).layer), back = cfg.clockPlays.depthYds, d = sr.drive;
+    for (let i = 0; i < times; i++) {
+      const at: SeriesState = { ...sr, drive: { ...d, down: d.down + i, distance: d.distance + i * back, yardsToGoal: d.yardsToGoal + i * back } };
+      const t = snap(kc, playSetupOf(at, s), kind);
+      if (applyPlay(at, t.state, kc, t.events).last?.houseRule !== undefined) return false;
+    }
+    return true;
   };
   const plan = (ov: SnapOverride | undefined) => {
     const used: OverrideField[] = [];
@@ -1147,11 +1153,12 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
     let clockPlay: ClockPlayKind | null = null;
     if (mine?.clockPlay !== undefined) { clockPlay = mine.clockPlay; used.push('clockPlay'); }
     else if (lv && LATE.clockPlays?.enabled) {
-      if (lateKneel(sr, ck, lv, mode, LATE, cfg) && kneelIsSafe(sr, s)) clockPlay = 'kneel';
+      if (lateKneel(sr, ck, lv, mode, LATE, cfg) && clockPlaySafe('kneel', sr, s, kneelsToEnd(sr, ck, cfg) ?? 1)) clockPlay = 'kneel';
       else {
         const points = lateSetUpKick(lv, ck, sr.drive.down >= cfg.sport.series.downsPerSeries, LATE, kickCfg[offense], kick[offense].kicker);
-        if (points === 'spike') clockPlay = 'spike';
-        else if (points === 'kick' && call !== 'fieldGoal') { call = 'fieldGoal'; fourthKey = null; wpf = null; }
+        // A rule that would fire on the spike: the kick at once.
+        if (points === 'spike' && clockPlaySafe('spike', sr, s)) clockPlay = 'spike';
+        else if (points && call !== 'fieldGoal') { call = 'fieldGoal'; fourthKey = null; wpf = null; }
       }
     }
     if (clockPlay) { call = 'go'; fourthKey = null; wpf = null; }
@@ -1429,7 +1436,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
         return stepped(rows0);
       }
     }
-    if (o.staffs) { const w = wpSpot(); wpPending.push([wpKey(w.spot), w.team]); }
+    if (o.staffs && !P.clockPlay) { const w = wpSpot(); wpPending.push([wpKey(w.spot), w.team]); }
     const { raw, dcall, pc, playId, entry, pkgNote, latKey, flipK, side, designId, extra } = P;
     if (reads) {
       const ro = reads[offense].offense, rd = reads[P.defTeam].defense, r = P.read;
@@ -1471,7 +1478,8 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
       const line: TapeLine = [1, Math.round(last.yards) || 0, ok ? 1 : 0, last.outcome === 'touchdown' ? 1 : 0, to, tapeEpa(epa)];
       const sk = situationOf(d, base), dk = `${dcall.coverage}+${dcall.blitzers}`;
       snapNote = { n, offense, playId, program: entry?.program ?? null, coverage: dcall.coverage, blitzers: dcall.blitzers, outcome: last.outcome, yards: last.yards, epa, houseRule: after.last?.houseRule ?? -1, rulePoints: ruled, ...(P.clockPlay ? { clockPlay: P.clockPlay } : {}) };
-      pending.push([epKey(d, DEFAULT_EPA_CONFIG), offense]);
+      // Nor a sample of what a spot is worth: he gave the snap away on purpose.
+      if (!P.clockPlay) pending.push([epKey(d, DEFAULT_EPA_CONFIG), offense]);
       // A play the clock picked (a last-play shot, a run to burn the clock) says little about the play: it stays off the
       // film staffs learn plays from (the play, its situation, its matchup, the team's mix). The call it met is still filmed.
       // A kneel or a spike is nobody's play and met no defense: on no film at all.

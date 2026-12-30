@@ -37,7 +37,7 @@ export function forkOf(ctx: ReturnType<typeof leagueJobs>['ctx'], j: GameJob): F
     const p = on.peek(), q = off.peek();
     if (!p || p.kind === 'over' || !q || q.kind === 'over') return null;
     const cp = p.kind === 'snap' && (p.snap.playId === 'kneel' || p.snap.playId === 'spike') ? p.snap.playId : null;
-    if (cp || p.kind !== q.kind) {
+    if (cp || p.kind !== q.kind || (p.kind === 'kick' && q.kind === 'kick' && p.call !== q.call)) {
       const d = p.series.drive, team = d.offense, half = p.clock.quarter <= 2 ? 1 : 2, s = p.series.score, lead = s[team] - s[team === 0 ? 1 : 0];
       const kind: ForkKind = cp === 'kneel' ? (half === 2 ? 'kneelGame' : 'kneelHalf') : cp === 'spike' ? 'spike' : 'kick';
       const left = p.clock.secondsLeft, a = rest(on, team, half), b = rest(off, team, half);

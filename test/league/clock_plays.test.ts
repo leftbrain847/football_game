@@ -1,6 +1,7 @@
 /** The kneel and the spike in league games (docs/decisions/kneel_and_spike.md): off as shipped; on, by the clock's rules. */
+import { appendFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
-import { createPlay, DEFAULT_GAME_CONFIG, resolveConfig, startClock, startSeries, step, type GameClock, type PlayerInput, type SeriesState } from '../../engine/src';
+import { afterPlay, aiWantsTimeout, beforeSnap, callTimeout, createPlay, DEFAULT_GAME_CONFIG, resolveConfig, startClock, startSeries, step, type GameClock, type PlayerInput, type SeriesState } from '../../engine/src';
 import { COL, isKickRow, replayPlay, startJob, stateCheck, type GameSimConfig } from '../../src/league';
 import { DEFAULT_LATE_CLOCK_PLAYS, DEFAULT_LATE_CONFIG, kneelsToEnd, lateKneel, lateMode, lateSetUpKick, lateView, type LateConfig } from '../../src/league/adapt/late';
 import { clockPlaysGame, forkOf, type Fork, type ForkKind } from './clock_plays_measure';
@@ -36,6 +37,26 @@ describe('when a team kneels', () => {
     expect(kneels(at({ left: 30, ytg: 99.2 }))).toBeNull();
   });
 
+  it('once it starts it finishes, whenever the defense spends its timeouts: the computer\'s own rule, or kept to the last', () => {
+    // Six downs and a timeout: spent early it costs one wait, kept past the two-minute warning it costs a whole one more.
+    const six = resolveConfig(DEFAULT_GAME_CONFIG, {} as never);
+    const c6 = { ...six, sport: { ...six.sport, series: { ...six.sport.series, downsPerSeries: 6 } } } as typeof six, C = c6.clockPlays;
+    let started = 0;
+    for (let left = 100; left <= 200; left += 0.5) for (const spend of ['rule', 'late'] as const) {
+      let { series, clock } = at({ lead: 3, left, timeouts: [0, 1] });
+      if (kneelsToEnd(series, clock, c6) === null) continue;
+      started++;
+      for (let n = 0; clock.phase !== 'final'; n++) {
+        expect(kneelsToEnd(series, clock, c6), `${left} ${spend}: kneel ${n + 1}`).not.toBeNull();
+        const d = series.drive, after: SeriesState = { ...series, plays: series.plays + 1, drive: { ...d, down: d.down + 1, distance: d.distance + 1, yardsToGoal: d.yardsToGoal + 1 } };
+        clock = afterPlay(series, after, clock, { playSeconds: C.seconds.kneel, stop: null }, c6);
+        if (spend === 'rule' ? aiWantsTimeout(after, clock, 1, c6) : clock.running && clock.secondsLeft < 60) clock = callTimeout(clock, 1, c6);
+        ({ series, clock } = beforeSnap(after, clock, Math.min(c6.clock.ai.milkSeconds, clock.playClock - 1), c6));
+      }
+    }
+    expect(started).toBeGreaterThan(100);
+  });
+
   it('only ahead, only when it wins the game, and never with the switch off', () => {
     expect(kneel(at({ lead: 1, left: 100 }))).toBe(true);
     expect(kneel(at({ lead: 0, left: 30 }))).toBe(false);
@@ -49,6 +70,9 @@ describe('when a team kneels', () => {
     expect(kneel(at({ quarter: 2, left: 80, ytg: 85 }))).toBe(false);
     expect(kneel(at({ quarter: 2, left: 30, ytg: 85, timeouts: [0, 1] }))).toBe(false);
     expect(kneel(at({ quarter: 2, left: 30, ytg: 60 }))).toBe(false);
+    // One quarter is the whole game: level, there is still a game to win.
+    const one = resolveConfig(DEFAULT_GAME_CONFIG, { clock: { quarters: 1 } } as never), g = at({ quarter: 1, left: 30, ytg: 85 }), v = lateView(g.series, g.clock, one);
+    expect(lateKneel(g.series, g.clock, v, lateMode(v, one.next.ao), late, one)).toBe(false);
   });
 });
 
@@ -173,24 +197,36 @@ describe('in league games', () => {
     expect(Object.values(run.view().box.lines).reduce((n, l) => n + (l.pa ?? 0), 0)).toBe(1);
   });
 
-  it('a house rule that would make something of a kneel: no team kneels into it', () => {
-    const g = clockPlaysGame(true), rules = { customRules: { list: [{ name: 'Backwards is a turnover', when: [{ id: 'run' }, { id: 'lossOfYards' }], then: { id: 'turnover' } }] } };
-    const run = game({ ...g, engine: { ...g.engine, ...rules } as never }, ctx, jobs[0]!);
-    for (;;) { const p = run.peek(); if (p?.kind === 'snap') expect(p.snap.playId).not.toBe('kneel'); if (run.step().done) break; }
+  it('a house rule that would make something of either: no team kneels or spikes into it', () => {
+    const g = clockPlaysGame(true), all = leagueJobs(true, 6).jobs;
+    const count = (rule: object | null, js: typeof jobs): { kneel: number; spike: number } => {
+      const n = { kneel: 0, spike: 0 }, rules = rule ? { customRules: { list: [rule] } } : {};
+      for (const j of js) {
+        const run = game({ ...g, engine: { ...g.engine, ...rules } as never }, ctx, j);
+        for (;;) { const p = run.peek(); if (p?.kind === 'snap' && (p.snap.playId === 'kneel' || p.snap.playId === 'spike')) n[p.snap.playId]++; if (run.step().done) break; }
+      }
+      return n;
+    };
+    const plain = count(null, all);
+    expect(plain.kneel).toBeGreaterThan(0);
+    expect(plain.spike).toBeGreaterThan(0);
+    expect(count({ name: 'Backwards is a turnover', when: [{ id: 'run' }, { id: 'lossOfYards' }], then: { id: 'turnover' } }, all).kneel).toBe(0);
+    expect(count({ name: 'On the ground is a turnover', when: [{ id: 'groundBall' }], then: { id: 'turnover' } }, all).spike).toBe(0);
   });
 });
 
 describe.runIf(process.env.LONG)('measured', () => {
+  const say = (...x: unknown[]): void => appendFileSync(process.env.OUT ?? 'clock_plays.txt', `${x.join(' ')}\n`);
   it('what the fork was worth', { timeout: 7_200_000 }, () => {
     for (const adaptive of [true, false]) {
       const { ctx, jobs } = leagueJobs(adaptive, Number(process.env.ROUNDS ?? 60)), by: Partial<Record<ForkKind, Fork[]>> = {};
       let n = 0;
       for (const j of jobs) { const f = forkOf(ctx, j); n++; if (f) (by[f.kind] ??= []).push(f); }
-      console.log(adaptive ? 'adaptive' : 'standard', n, 'games');
+      say(adaptive ? 'adaptive' : 'standard', n, 'games');
       for (const [k, fs] of Object.entries(by)) {
         const d = fs.map((f) => f.on - f.off), mean = d.reduce((a, x) => a + x, 0) / d.length, sd = Math.sqrt(d.reduce((a, x) => a + (x - mean) ** 2, 0) / Math.max(1, d.length - 1));
         const avg = (g: (f: Fork) => number): string => (fs.reduce((a, f) => a + g(f), 0) / fs.length).toFixed(3);
-        console.log(k, fs.length, 'points on', avg((f) => f.on), 'off', avg((f) => f.off), 'gain', mean.toFixed(3), '+/-', (sd / Math.sqrt(d.length)).toFixed(3), 'won on', avg((f) => f.wonOn), 'off', avg((f) => f.wonOff));
+        say(k, fs.length, 'points on', avg((f) => f.on), 'off', avg((f) => f.off), 'gain', mean.toFixed(3), '+/-', (sd / Math.sqrt(d.length)).toFixed(3), 'won on', avg((f) => f.wonOn), 'off', avg((f) => f.wonOff));
       }
     }
   });
