@@ -16,6 +16,7 @@
 import {
   carryRelists, gameSnaps, matchLineups, noteRoleChanges, recordGame, unitRatings, withSlotOrders, DEFAULT_REPS_CONFIG, type FranchiseState, type PlayerId, type TeamId,
 } from '../../franchise';
+import { INTERVIEWS_KEY } from '../../franchise/mind/interviews';
 import { teamName, type TeamSpec } from '../../teams';
 import {
   draftRoomOf, gameKey, liveInjuries, outWords, playedFor, recordWords, seasonDraftFrom, seasonView, teamHurt, withPlayed, withSeasonDraft, type PlayedGame, type ScheduleRow, type SeasonStop, type SeasonView,
@@ -50,7 +51,7 @@ export const SEASON_UI = {
 };
 
 /**
- * How the offseason's draft room is kept in the file: its picks and whether the last is in, its watchlist, and a
+ * How the offseason's draft room is kept in the file: its picks and whether the last is in, its watchlist and interviews, and a
  * card's Move to… in the room (one of your players listed at another position) done again on the file
  * (`carryRelists`), which the offseason runs on from. `last` (the room as last kept) moves on as soon as the file
  * has the change (the hub's save changes it at once, before it is stored), so moving him back before that store
@@ -60,9 +61,9 @@ export function draftRoomKeep(room: FranchiseState, year: number, o: Pick<Season
   let last = room;
   return (s, done) => {
     const d = seasonDraftFrom(s, year);
-    // The watchlist lives in the file as ever (the room's ☆).
-    const now = carryRelists(last, s, o.state()), watch = s.extra?.['watch'];
-    const next = withSeasonDraft(watch === undefined ? now : { ...now, extra: { ...now.extra, watch } }, { ...d, done: done && d.done });
+    // The watchlist lives in the file as ever (the room's ☆), and so do the interviews held here.
+    const now = carryRelists(last, s, o.state()), own = Object.fromEntries(['watch', INTERVIEWS_KEY].flatMap((k) => { const v = s.extra?.[k]; return v === undefined ? [] : [[k, v]]; }));
+    const next = withSeasonDraft(Object.keys(own).length ? { ...now, extra: { ...now.extra, ...own } } : now, { ...d, done: done && d.done });
     const prev = last;
     last = s;
     return o.save(next).catch((e: unknown) => { if (last === s) last = prev; throw e; });
