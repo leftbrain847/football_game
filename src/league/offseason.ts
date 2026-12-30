@@ -221,8 +221,9 @@ export interface UsageAdvice {
  * 4. Free agency (teams in `order`, worst first, take turns). With contracts (`cfg.contracts`), a team signs a player
  * only if his market value fits its cap space (a team below a position's roster minimum may sign there at the minimum
  * over the cap, `minimumOverCap`), and every signing gets his deal; a swap's release frees what the cut saves.
+ * `leftTeam`: men who chose to leave a team this summer (mind/stay.ts), who won't sign with it again now.
  */
-export function freeAgency(state: FranchiseState, order: readonly TeamId[], cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, fcfg: FranchiseConfig = DEFAULT_FRANCHISE_CONFIG, prefs?: Prefs, prefPoints = 30, usage?: UsageAdvice): FranchiseState {
+export function freeAgency(state: FranchiseState, order: readonly TeamId[], cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, fcfg: FranchiseConfig = DEFAULT_FRANCHISE_CONFIG, prefs?: Prefs, prefPoints = 30, usage?: UsageAdvice, leftTeam?: ReadonlyMap<PlayerId, TeamId>): FranchiseState {
   const F = cfg.freeAgency, R = fcfg.roster, C = cfg.contracts;
   const target = (p: Position): number => usage?.targets?.[p] ?? DEFAULT_GEN.plan[p].count;
   const rosters: FranchiseState['rosters'] = {};
@@ -240,7 +241,7 @@ export function freeAgency(state: FranchiseState, order: readonly TeamId[], cfg:
   const worth = (t: TeamId, id: PlayerId): number => { const p = s.players[id]!; return (usage ? (usage.worthTo ? usage.worthTo(t, p) : usage.worth(p)) + (usage.posPoints?.(t, p.position) ?? 0) : overall(p)) + prefPoints * ((prefs?.[t]?.[bodyKey(p, cfg.game.weightBinLb)] ?? 0) + (usage?.heightPref?.(t, p) ?? 0)); };
   const best = (t: TeamId, pos?: Position, any = false): PlayerId | null => {
     let top: PlayerId | null = null, v = -Infinity;
-    for (const id of pool) { const p = s.players[id]!; if (pos && p.position !== pos) continue; if (!any && !fits(t, id)) continue; const o = worth(t, id); if (o > v || (o === v && top !== null && id < top)) { v = o; top = id; } }
+    for (const id of pool) { const p = s.players[id]!; if (pos && p.position !== pos) continue; if (leftTeam?.get(id) === t) continue; if (!any && !fits(t, id)) continue; const o = worth(t, id); if (o > v || (o === v && top !== null && id < top)) { v = o; top = id; } }
     return top;
   };
   const sign = (t: TeamId, id: PlayerId, list: 'active' | 'practice', minimum = false): void => {
@@ -311,7 +312,7 @@ export function freeAgency(state: FranchiseState, order: readonly TeamId[], cfg:
   for (const t of order) {
     const r = rosters[t]!, want = Math.min(F.practiceFill, R.practiceMax);
     while (r.practice.length < want && (!C || space[t]! >= C.practiceSalary)) {
-      const id = [...pool].filter((x) => s.players[x]!.experience <= 2).sort((a, b) => room(t, b) - room(t, a) || (a < b ? -1 : 1))[0];
+      const id = [...pool].filter((x) => s.players[x]!.experience <= 2 && leftTeam?.get(x) !== t).sort((a, b) => room(t, b) - room(t, a) || (a < b ? -1 : 1))[0];
       if (!id) break;
       sign(t, id, 'practice');
     }

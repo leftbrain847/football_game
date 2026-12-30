@@ -12,9 +12,9 @@ import { COL, KICK_KIND, playJob, startJob, stateCheck, type Warehouse } from '.
 import { isRefused, LeagueGame, TakenInputs, type SnapPlayback } from '../../src/game/league_game';
 import { boxScore, boxWords, DEFAULT_PAUSE_MENU, depthRows, FrameBuffer, pauseReel, playByPlay, ReplayGate, spotWords } from '../../src/game/pause_menu';
 import { replayReel } from '../../src/game/replay_reel';
-import { parityGames, type ParityGame } from '../league/stepper_fixtures';
+import { standardGames, type ParityGame } from '../league/stepper_fixtures';
 
-const games = parityGames();
+const games = standardGames();
 const byName = (n: string): ParityGame => games.find((g) => g.name === n)!;
 const ABBR = ['HOM', 'AWY'] as const;
 
