@@ -184,6 +184,11 @@ describe('one expected-points source', () => {
     expect(epRulesKey({ a: 1, b: { c: 2, d: 3 } })).toBe(epRulesKey({ b: { d: 3, c: 2 }, a: 1 }));
     expect(epRulesKey({ clock: { quarterSeconds: 60 } })).not.toBe(epRulesKey({ clock: { quarterSeconds: 900 } }));
     expect(epRulesKey(game.engine, 'x')).not.toBe(key);
+    // How overtime ends says nothing of what a spot is worth: the film stays its own.
+    const ends = { clock: { overtime: { tryDecides: false } } };
+    expect(epRulesKey(ends)).toBe(epRulesKey({}));
+    expect(epRulesKey({ clock: { quarterSeconds: 60, overtime: { tryDecides: false } } })).toBe(epRulesKey({ clock: { quarterSeconds: 60 } }));
+    expect(epRulesKey({ clock: { overtime: { tryDecides: false, timeouts: 1 } } })).toBe(epRulesKey({ clock: { overtime: { timeouts: 1 } } }));
     // The world: reading never runs the sim; `withEpStart` runs it once and keeps it; a second call is the same world.
     const w = newWorld(f, { adaptive: true });
     expect(coachingOf(w)!.ep).toBe(w.adapt!.ep);
