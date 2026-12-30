@@ -64,7 +64,10 @@ export interface BookSource {
   from?: number;
 }
 
-export interface Book { team: string; chapters: Chapter[]; /** The season facts the openings and closings stand on, beside the writer's own. */ facts: Record<string, Fact> }
+export interface Book { team: string; chapters: Chapter[]; /** The season facts the openings and closings stand on, beside the writer's own. */ facts: Record<string, Fact>; /** Each column's date line by `dateKey`: "Week 5", "The final", "After the season". */ dates: Record<string, string> }
+
+/** A column's place in `Book.dates`. */
+export const dateKey = (w: When): string => `${w.year}.${w.week}`;
 
 // --- what the league's history says of one season ------------------------------------------------------------------
 
@@ -336,14 +339,15 @@ function titleOf(s: Season | null, prev: Season | undefined): string {
   return cap(list([w, l, ...(t ? [t] : [])].map((n) => (n ? word(n) : 'none'))));
 }
 
-/** What a column's week is called: "before the season", "week 5", "the final". `rounds`: the season's playoff rounds, 0 when not known. */
-export function weekName(week: number, rounds: number): string {
-  if (week <= 0) return 'before the season';
-  return week <= 100 ? `week ${week}` : rounds ? roundName(week - 100, rounds) : `round ${word(week - 100)} of the playoffs`;
+/** What a week is called: "before the season", "week 5", "the final", and "after the season" for a playoff week the team had no game in (the year is looked back on in the final's week, whoever plays it). */
+export function weekName(w: When, seasons: readonly BookSeason[], team: TeamId): string {
+  if (w.week <= 0) return 'before the season';
+  if (w.week <= 100) return `week ${w.week}`;
+  const games = seasons.find((s) => s.year === w.year)?.playoffs, round = w.week - 100;
+  // Still being played: how many rounds there will be isn't in the history yet.
+  if (!games?.length) return `round ${word(round)} of the playoffs`;
+  return games.some((g) => g.r === round && (g.h === team || g.a === team)) ? roundName(round, Math.max(...games.map((g) => g.r))) : 'after the season';
 }
-
-/** The playoff rounds a year had, from the league's history (0: still being played). */
-export const roundsOf = (seasons: readonly BookSeason[], year: number): number => Math.max(0, ...(seasons.find((s) => s.year === year)?.playoffs ?? []).map((g) => g.r));
 
 /** The columns a short chapter keeps, in order: the ones standing on the weightiest facts. */
 function weightiest(columns: readonly Column[], facts: BookSource['facts'], n: number): Column[] {
@@ -371,7 +375,7 @@ export function writeBook(src: BookSource, cfg: BookConfig = DEFAULT_BOOK_CONFIG
     const start = prev?.year === year - 1 ? setOut(turn, team, earlier, cfg) : turn === 0 ? { text: `The book opens in ${year}.`, facts: [], players: [] } : null;
     const opening = [start, s && !short ? mostNamed(turn, src, year, columns, cfg) : null];
     const told = stories(src, year, cfg), mine = ofYear.get(year) ?? [];
-    const closing = s ? [ending(turn + Math.floor(turn / 4), team, s), measured(s, earlier, mine.find((f) => f.kind === 'split'), cfg), ...told.closed, ...told.answered, manOfTheYear(mine, columns, cfg) ?? leaderLine(s, columns), reckoning(src, year, (w) => weekName(w.week, roundsOf(src.seasons, w.year))), told.opened] : [];
+    const closing = s ? [ending(turn + Math.floor(turn / 4), team, s), measured(s, earlier, mine.find((f) => f.kind === 'split'), cfg), ...told.closed, ...told.answered, manOfTheYear(mine, columns, cfg) ?? leaderLine(s, columns), reckoning(src, year, (w) => weekName(w, src.seasons, src.team)), told.opened] : [];
     const chapter: Chapter = {
       year, title: titleOf(s, prev),
       opening: opening.filter((x): x is Item => !!x).slice(0, short ? cfg.shortOpening : cfg.opening),
@@ -381,5 +385,8 @@ export function writeBook(src: BookSource, cfg: BookConfig = DEFAULT_BOOK_CONFIG
     if (s) earlier.push(s);
     return chapter;
   });
-  return { team: src.title, chapters, facts };
+  // The champion is crowned before the year joins the history: a column on the season as a whole is after it.
+  const over = (c: Column): boolean => c.when.week > 100 && !src.seasons.some((s) => s.year === c.when.year) && all(c).some((i) => i.facts.some((id) => src.facts[id]?.kind === 'season'));
+  const dates = Object.fromEntries(chapters.flatMap((c) => c.columns).map((c) => [dateKey(c.when), cap(over(c) ? 'after the season' : weekName(c.when, src.seasons, src.team))]));
+  return { team: src.title, chapters, facts, dates };
 }

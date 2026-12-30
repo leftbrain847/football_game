@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_BOOK_CONFIG, roundsOf, seasonFacts, shortNames, weekName, writeBook, type BookSeason, type BookSource } from '../../../src/league/writer/book';
+import { DEFAULT_BOOK_CONFIG, seasonFacts, shortNames, weekName, writeBook, type BookSeason, type BookSource } from '../../../src/league/writer/book';
 import { bookFileName, bookHtml } from '../../../src/league/writer/book_file';
 import type { Chapter, Column, Fact, Item, Take, Thread } from '../../../src/league/writer/types';
 
@@ -89,6 +89,12 @@ describe('the book: the columns in it', () => {
     expect(b[2]!.closing).toEqual([]);
   });
 
+  it('dates each column, the look back at a year included, before that year is in the history', () => {
+    const whole: Fact = { id: 's', when: { year: 2032, week: 102 }, kind: 'season', team: 'me', players: [], data: {}, weight: 1 };
+    const b = writeBook(source({ seasons, facts: { s: whole }, columns: [column(2030, 101, item('x')), column(2032, 3, item('x')), column(2032, 101, item('x')), column(2032, 102, item('x', { facts: ['s'] }))] }));
+    expect(b.dates).toEqual({ '2030.101': 'After the season', '2032.3': 'Week 3', '2032.101': 'Round one of the playoffs', '2032.102': 'After the season' });
+  });
+
   it('a season simmed in one go is short: its weightiest columns, in order', () => {
     const fact = (id: string, weight: number): Fact => ({ id, when: { year: 2030, week: 1 }, kind: 'game', team: 'me', players: [], data: {}, weight });
     const columns = [1, 2, 3, 4, 5].map((w) => column(2030, w, item(`Week ${w}.`, { facts: [`f${w}`] })));
@@ -143,13 +149,13 @@ describe('the book: the columns in it', () => {
 
 describe('the book as a file', () => {
   const seasons = [season(2030, [9, 8, 0, 300, 290]), season(2031, [9, 8, 0, 300, 290])];
-  const opts = { writer: 'Al <b>', rounds: (y: number) => roundsOf(seasons, y) };
+  const opts = { writer: 'Al <b>' };
   it('stands alone: no script, nothing loaded, every name as text', () => {
     const b = writeBook(source({ title: '<script>alert(1)</script> & "Co"', seasons, columns: [column(2030, 101, item('A <img src=x> day.'))] })), page = bookHtml(b, opts);
     expect(page).not.toMatch(/<script|<img|<link|<[^>]*\bsrc=|https?:|url\(|@import/i);
     expect(page).toContain('&lt;script&gt;alert(1)&lt;/script&gt; &amp; &quot;Co&quot;');
     expect(page).toContain('By Al &lt;b&gt;');
-    expect(page).toContain('The final');
+    expect(page).toContain('After the season');
     for (const c of b.chapters) expect(page.split(`href="#y${c.year}"`).length + page.split(`id="y${c.year}"`).length).toBe(4);
   });
   it('is named for the team and its years', () => {
@@ -162,6 +168,9 @@ it('calls a team by its city, by its full name where two share one', () => {
   expect(shortNames([{ id: '1', city: 'Reno', nickname: 'Rams' }, { id: '2', city: 'Dover', nickname: 'Dogs' }, { id: '3', city: 'Dover', nickname: 'Cats' }, { id: '4', city: '', nickname: 'Owls' }])).toEqual({ 1: 'Reno', 2: 'Dover Dogs', 3: 'Dover Cats', 4: 'Owls' });
 });
 it('names weeks and rounds', () => {
-  expect([weekName(0, 0), weekName(5, 0), weekName(103, 4), weekName(104, 4), weekName(101, 4), weekName(101, 0)]).toEqual(['before the season', 'week 5', 'the semifinals', 'the final', 'round one of the playoffs', 'round one of the playoffs']);
+  const won = [season(2030, [9, 8, 0, 1, 1], 'title'), season(2031, [9, 8, 0, 1, 1], [1, 3, 6])], at = (year: number, week: number): string => weekName({ year, week }, won, 'me');
+  expect([at(2030, 0), at(2030, 5), at(2030, 102), at(2031, 101), at(2032, 101)]).toEqual(['before the season', 'week 5', 'the final', 'the semifinals', 'round one of the playoffs']);
+  // The year is looked back on in the final's week; a team that wasn't in it reads "after the season".
+  expect(at(2031, 102)).toBe('after the season');
   expect(seasonFacts(season(2030, [9, 8, 0, 1, 1]), 'nobody', TEAMS)).toEqual([]);
 });
