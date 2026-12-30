@@ -205,6 +205,8 @@ const tied: Is = yes('tie');
 /** The day was in the number his position is known by: a back's most catches aren't "the most he has had". */
 const MAIN_DAY: Readonly<Record<string, string>> = { QB: 'py', RB: 'ry', WR: 'cy', TE: 'cy' };
 const mainDay: Is = (r) => (MAIN_DAY[String(r['pos'])] ?? r['st']) === r['st'];
+/** A headline of two halves needs them under it (`under`: the item's words). */
+const splitTold: Is = (r) => typeof r['under'] !== 'string' || r['under'].includes(String(r['splitA']));
 const won = all(yes('won'), not(tied)), lost = all(no('won'), not(tied));
 const inSeason = not(has('round')), inPlayoffs = has('round');
 /** A field goal or less, and three touchdowns or more. */
@@ -221,7 +223,7 @@ const told = (k: string): Is => (r) => r['under'] === undefined || String(r['und
 
 const TEAM: Phrase[] = [
   // A game beside another one: the line worth having. (`met`: the last time these two played.)
-  ...say('game', 'headline', 'split_so_far', ['{splitA}, then {splitB}'], all(inSeason, has('splitA'), told('splitA'), told('splitB'))),
+  ...say('game', 'headline', 'split_so_far', ['{splitA}, then {splitB}'], all(inSeason, has('splitA'), splitTold)),
   ...say('game', 'headline', 'any', ['{vs} {them}, {team} {us}'], lost),
   ...say('game', 'headline', 'any_won', ['{team} {us}, {vs} {them}'], won),
   ...say('game', 'headline', 'high', ['{us} points, the most this year'], all(inSeason, has('highUs'))),
@@ -312,7 +314,7 @@ const TEAM: Phrase[] = [
   ...say('rematch', 'also', 'had_lost', ['In the {year} playoffs {vs} had won, {hi}–{lo}.', '{vs} beat them in the {year} playoffs, {hi}–{lo}.'], (r) => n(r, 'us') < n(r, 'them')),
   ...say('rematch', 'also', 'had_won', ['In the {year} playoffs it was {hi}–{lo} to {team}.', '{team} had beaten them in the {year} playoffs, {hi}–{lo}.'], (r) => n(r, 'us') > n(r, 'them')),
 
-  ...say('playoffs', 'headline', 'split', ['{splitA}, then {splitB}'], all(has('splitA'), told('splitA'), told('splitB'))),
+  ...say('playoffs', 'headline', 'split', ['{splitA}, then {splitB}'], all(has('splitA'), splitTold)),
   ...say('playoffs', 'headline', 'in', ['{team} is in, at {rec}', 'The playoffs, at {rec}'], yes('made')),
   ...say('playoffs', 'headline', 'out', ['{rec}, and home', 'The season stops at {rec}'], no('made')),
   ...say('playoffs', 'item', 'split', ['{team} was {splitA} and then went {splitB}. That is {rec}, and home.'], all(has('splitA'), no('made'))),
@@ -403,13 +405,13 @@ const MEN: Phrase[] = [
   ...say('won_job', 'headline', 'any', ['{last} gets the job', '{last} moves up']),
   ...say('won_job', 'headline', 'over', ['{last} in, {fromLast} out'], has('fromLast')),
   ...say('won_job', 'item', 'any', ['{name} is first at {slot} now.', '{team} moved {name} up to first at {slot}.'], not(has('fromLast'))),
-  ...say('won_job', 'item', 'over', ['{name} is first at {slot} now. {from} had been.', '{name} took the job at {slot} from {from}.'], not(yes('gone'))),
+  ...say('won_job', 'item', 'over', ['{name} is first at {slot} now, where {from} had been.', '{name} took the job at {slot} from {from}.'], not(yes('gone'))),
   ...say('won_job', 'item', 'after', ['{from} is gone. The {slot} is {name} now.', '{name} is first at {slot} now. {from} was, and has left.'], yes('gone')),
   ...say('won_job', 'item', 'late', ['{name}, pick {pick} in {joined}, is first at {slot} now.', 'Pick {pick} in {joined} was {name}. He has the job at {slot}.'], all(late, from('since', 1))),
   ...say('lost_job', 'headline', 'any', ['{last} loses his place']),
   ...say('lost_job', 'headline', 'over', ['{toLast} in, {last} out'], has('toLast')),
   ...say('lost_job', 'item', 'any', ['{name} is no longer first at {slot}.'], not(has('toLast'))),
-  ...say('lost_job', 'item', 'to', ['{name} lost his place at {slot} to {to}.', '{name} is no longer first at {slot}. {to} is.']),
+  ...say('lost_job', 'item', 'to', ['{name} lost his place at {slot} to {to}.', '{name} is no longer first at {slot}: {to} is.']),
   ...say('lost_job', 'item', 'stat', ['{name} had {lyN} {lyUnits} last year. He is no longer first at {slot}.'], has('lyN')),
   ...say('lost_job', 'item', 'paid', ['{name} signed for {dealApy} a year before the season. He is no longer first at {slot}.'], paid),
   ...say('first_start', 'headline', 'any', ['{last} starts', 'A first start for {last}']),

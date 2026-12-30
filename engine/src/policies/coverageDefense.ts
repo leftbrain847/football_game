@@ -391,7 +391,7 @@ function plasterTrack(d: Stone, receiverId: string, deep: boolean, seen: Observa
 
 /** On a run, still playing his pass job (`run.secondaryReadMs`): the secondary, and anyone in a deep zone. */
 export const stillReadingRun = (d: Stone, a: Assignment | undefined, state: PlayState, config: ResolvedConfig): boolean =>
-  state.yac?.kind === 'run' && state.timeMs - (state.snapTimeMs ?? state.timeMs) < config.run.secondaryReadMs && d.job?.kind !== 'pressure' && (!config.run.front.includes(d.role as never) || (a?.type === 'zone' && !!a.deep));
+  state.yac?.kind === 'run' && !state.yac.far && state.timeMs - (state.snapTimeMs ?? state.timeMs) < config.run.secondaryReadMs && d.job?.kind !== 'pressure' && (!config.run.front.includes(d.role as never) || (a?.type === 'zone' && !!a.deep));
 
 function liveCommand(d: Stone, a: Assignment, seen: Observation, state: PlayState, speed: number, config: ResolvedConfig, matchOf?: (id: string) => UnderneathMatch | undefined, lane?: DeepLane, carryOfHis?: (id: string) => DeepCarry | undefined, plan?: ZonePlan | null): SteerCommand {
   // A catch is as obvious as a throw: each defender sees it on his ball-reaction clock, not the slower read of routes.

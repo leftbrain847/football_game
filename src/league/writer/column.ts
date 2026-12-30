@@ -317,8 +317,6 @@ export function writeColumn(w: Week, press: Press, cfg: ColumnConfig = DEFAULT_C
     const at = (name: unknown): number => (typeof name === 'string' && name.includes(' ') ? text.lastIndexOf(lastOf(name)) : -1), own = at(f.data['name']);
     return !facts.some((id) => ['from', 'to', 'for'].some((k) => { const other = byId.get(id)!.data[k]; return other !== f.data['name'] && at(other) > own; }));
   };
-  /** Last year's playoff game with them, when the item has told it already as the last time they met. */
-  const sameGame = (f: Fact, facts: readonly string[]): boolean => f.kind === 'rematch' && facts.some((id) => { const g = byId.get(id)!; return g.kind === 'game' && g.when.year === f.data['year'] && g.when.week > 100 && g.data['vs'] === f.data['vs']; });
 
   /** A subject told: its first fact in full, then one more thing about him or the game, then (when due) how he came. */
   const tell = (s: Subject): Item | null => {
@@ -345,7 +343,9 @@ export function writeColumn(w: Week, press: Press, cfg: ColumnConfig = DEFAULT_C
     // Then what else there is, the heaviest first: the playoffs before a run of wins.
     if (lead && !alone && !s.story) for (const f of open) {
       if (parts.length >= (items.length ? 2 : 3)) break;
-      if (f === lead || f.kind === lead.kind || sameGame(f, facts) || (s.who && !heIsHim(lead, parts.join(' '), facts))) continue;
+      if (f === lead || f.kind === lead.kind || (s.who && !heIsHim(lead, parts.join(' '), facts))) continue;
+      // The last time they met was that playoff game: it has just been told.
+      if (f.kind === 'rematch' && facts.some((id) => { const g = byId.get(id); return g?.kind === 'game' && g.when.year === f.data['year'] && g.when.week >= 100; })) continue;
       const text = say(f, f.kind, 'also', false);
       if (!text) continue;
       two = true;

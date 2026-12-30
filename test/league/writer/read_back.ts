@@ -195,9 +195,9 @@ export const RULES: Rule[] = [
 
   // --- the job
   rule('(?:is first at|up to first at|has the job at|took the job at|^The) POS (?:now|from|is)|^He has the job at (?<p2>.+)$', (_, c) => of(c, 'won_job') !== undefined),
-  rule('^(?<a>.+) took the job at .+ from (?<b>.+)$|^(?<b2>.+) had been$|^(?<b3>.+) was, and has left$|^(?<b4>.+) is gone$', (g, c) => { const f = of(c, 'won_job'), b = g['b'] ?? g['b2'] ?? g['b3'] ?? g['b4']; return (!f && of(c, 'left') !== undefined) || (d(f, 'from') === b && (!(g['b3'] ?? g['b4']) || d(f, 'gone') === true)); }),
-  rule('no longer first|lost his place at .+ to (?<b>.+)$', (g, c) => of(c, 'lost_job') !== undefined && (!g['b'] || d(of(c, 'lost_job'), 'to') === g['b'])),
-  rule('^(?<b>[A-Z][\\w.\'-]+ .+) is$', (g, c) => d(of(c, 'lost_job'), 'to') === g['b']),
+  rule('^(?<a>.+) took the job at .+ from (?<b>.+)$|^(?:.+, where )?(?<b2>.+?) had been$|^(?<b3>.+) was, and has left$|^(?<b4>.+) is gone$', (g, c) => { const f = of(c, 'won_job'), b = g['b'] ?? g['b2'] ?? g['b3'] ?? g['b4']; return (!f && of(c, 'left') !== undefined) || (d(f, 'from') === b && (!(g['b3'] ?? g['b4']) || d(f, 'gone') === true)); }),
+  rule('no longer first at [^:]+(?:: (?<b>.+) is)?$|lost his place at .+ to (?<b>.+)$', (g, c) => of(c, 'lost_job') !== undefined && (!g['b'] || d(of(c, 'lost_job'), 'to') === g['b'])),
+  rule('^(?<b>[A-Z][\\w.\'-]+ [^:]+) is$', (g, c) => d(of(c, 'lost_job'), 'to') === g['b']),
   rule('never started before|(?:made|came) (?:the|his) first start(?! in week)|first start of his career|for the first time$|His first start came', (_, c) => of(c, 'first_start', 'first_touchdown') !== undefined),
   rule('played N games? (?:without a start|before anyone)', (g, c) => num(of(c, 'first_start'), 'games') === n(g)),
   rule('^He started this one, at|^.+ was the first$|^He started (?:at|against) ', (_, c) => of(c, 'first_start') !== undefined),

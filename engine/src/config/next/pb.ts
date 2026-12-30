@@ -115,6 +115,11 @@ export interface NextPbConfig {
   /** Added to `run.plays` while on (found by `runDefOf`). */
   runs: RunPlayDef[];
   option: PbOptionConfig;
+  /**
+   * A direct snap to a man lined up wide has to get to him: it is in the air for the distance past where a passer stands, at a toss's speed.
+   * Off, he has it the moment the ball is snapped, however far off he is.
+   */
+  farSnap: boolean;
   wide: {
     /** The exchange happens once the two are this close, yards. */
     meshYds: number;
@@ -229,6 +234,7 @@ export const DEFAULT_NEXT_PB: NextPbConfig = {
   enabled: false,
   entries: PB_PLAYS,
   runs: PB_RUNS,
+  farSnap: false,
   option: {
     rideMs: 950,
     lateBackYds: 0.5,
