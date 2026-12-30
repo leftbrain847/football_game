@@ -27,6 +27,8 @@ export interface ExploreHooks {
   /** Calls `f` when the sim starts or stops; returns the unsubscribe. */
   onTradeBusy?: (f: () => void) => () => void;
   follow?: FollowHook;
+  /** He is hurt right now, in words ("Out 3 weeks: hamstring strain"); null: he isn't. */
+  hurt?: (id: string) => string | null;
   /** The player's production as the Roster Grader reads it (by the role he played); null: none to show. */
   production?: (p: Player) => Node | null;
 }
