@@ -200,7 +200,7 @@ export interface YourSnap { play?: string; /** A kneel or a spike on your ball, 
  * for a play their film neither helps nor hurts: what the film does to this one (`now` over `usual`, `familiarityLayer`)
  * goes on top, as on a simmed snap. Without it every level but All-Pro wiped out what their film had taught them.
  */
-export function withFilm(l: DeepPartial<LayeredConfig>, now: GameConfig['defense'], usual: GameConfig['defense']): DeepPartial<LayeredConfig> {
+export function filmOnTop(l: DeepPartial<LayeredConfig>, now: GameConfig['defense'], usual: GameConfig['defense']): DeepPartial<LayeredConfig> {
   const d = l.defense, b = d?.ballBreak;
   if (!d || (d.reactionDelayMs === undefined && !b)) return l;
   const by = (v: number, a: number, u: number): number => (u > 0 && a !== u ? Math.round((v * a) / u) : v);
@@ -450,7 +450,7 @@ export class LeagueGame {
       if (to && !isRefused(to) && to.kind === 'snap') { ov.theirPlay = look.play!; called = to; checked = true; }
     }
     const playId = called.snap.playId, type = called.snap.config.plays.entries.find((p) => p.id === playId)?.type;
-    const layers = [...(offense ? [YOU_PLAY, ...flipLayers(!!you.flip)] : []), ...layersFor(type, offense ? 'offense' : 'defense').map((l) => withFilm(l, called.snap.config.defense, this.view().base.defense)), ...(this.ownConditions ? [] : this.conditions?.(offense ? 'offense' : 'defense', called) ?? []), ...(offense ? [] : this.theirLayers?.(called.snap) ?? []), ...(offense ? (you.last ?? []) : [])].filter((l) => Object.keys(l).length > 0);
+    const layers = [...(offense ? [YOU_PLAY, ...flipLayers(!!you.flip)] : []), ...layersFor(type, offense ? 'offense' : 'defense').map((l) => filmOnTop(l, called.snap.config.defense, this.view().base.defense)), ...(this.ownConditions ? [] : this.conditions?.(offense ? 'offense' : 'defense', called) ?? []), ...(offense ? [] : this.theirLayers?.(called.snap) ?? []), ...(offense ? (you.last ?? []) : [])].filter((l) => Object.keys(l).length > 0);
     if (layers.length) ov.layers = layers;
     const p = layers.length ? this.tryPeek(ov) : called;
     if (!p || isRefused(p) || p.kind !== 'snap') return p;

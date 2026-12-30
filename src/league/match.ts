@@ -654,7 +654,7 @@ export interface GameRun {
   peek(override?: SnapOverride): PeekedStep | null;
   /** The result, once `done` (the same object on every call). */
   finish(): GameResult;
-  /** How well the defense facing `offense` knows a program (0 to 1, `familiarity`): what its reactions on a snap of it are scaled by, before an override's own layers (a screen's difficulty sets them outright). Null where nothing scales them. */
+  /** How well the defense facing `offense` knows a program (0 to 1, `familiarity`): what its reactions on a snap of it are scaled by. Null where nothing scales them. */
   knows(offense: Team, programId: string): number | null;
   /**
    * From the next step on, `team` lines up with `lineup` in place of the game's own (a depth chart changed for this

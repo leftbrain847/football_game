@@ -7,15 +7,15 @@ import { DEFAULT_FAMILIARITY } from '../../src/league/adapt/staff';
 import { parityGames } from '../league/stepper_fixtures';
 
 const g = parityGames().find((x) => x.name === 'adaptive 1')!;
-/** The defense's reactions on your first snap, called `kind`, when every staff has this much film of every play. */
-function reads(film: number, level: string, seat: 0 | 1, kind: 'pass' | 'run') {
+/** The defense's reactions on your first snap, called `kind` (null: on their first, your men defending), when every staff has this much film of every play. */
+function reads(film: number, level: string, seat: 0 | 1, kind: 'pass' | 'run' | null) {
   // New ids: the standard book's plays are known to everyone.
   const id = (x: string): string => x.replace('base.', 'x.');
   const staffs = Object.fromEntries(Object.entries(g.ctx.coaching!.staffs).map(([t, s]) => [t, { ...s, book: s.book.map((e) => ({ ...e, program: { ...e.program, id: id(e.program.id) } })), beliefs: Object.fromEntries(s.book.map((e) => [id(e.program.id), [film, 0]])) }]));
   const { film: _f, ...ctx } = g.ctx, run = startJob({ ...ctx, coaching: { ...ctx.coaching!, staffs } } as typeof g.ctx, g.job), lg = new LeagueGame(run, undefined, seat);
-  for (let i = 0; i < 80; i++) { const p = run.peek(); if (p?.kind === 'snap' && p.snap.offense === seat) break; run.step(); }
+  for (let i = 0; i < 80; i++) { const p = run.peek(); if (p?.kind === 'snap' && (p.snap.offense === seat) === (kind !== null)) break; run.step(); }
   const base = run.view().base, layers: LayersFor = (type, side) => (type ? [difficultyLayer(base, { run: level, pass: level } as never, type === 'run' ? 'run' : 'pass', side)] : []);
-  const play = lg.yourStaff()!.book.find((e) => e.program.kind === kind)!.program.id, l = lg.lineUp({ play }, layers);
+  const l = lg.lineUp(kind ? { play: lg.yourStaff()!.book.find((e) => e.program.kind === kind)!.program.id } : {}, layers);
   if (!l || isRefused(l) || !('ov' in l)) throw new Error('no snap');
   const d = l.next.config.defense;
   return { base, react: d.reactionDelayMs, under: d.ballBreak.underneathReactMs, deep: d.ballBreak.deepReactMs };
@@ -31,6 +31,13 @@ describe('film at every difficulty', () => {
       expect(known.react).toBeLessThan(even);
       expect(fresh.deep / known.deep).toBeGreaterThan(1.9);
       expect(fresh.under / known.under).toBeGreaterThan(1.9);
+    }
+  });
+
+  it('counts your own staff’s film when you defend', { timeout: 60_000 }, () => {
+    for (const seat of [0, 1] as const) for (const id of ['rookie', 'pro', 'allPro', 'hallOfFame']) {
+      const fresh = reads(0, id, seat, null), known = reads(100_000, id, seat, null);
+      for (const k of ['react', 'under', 'deep'] as const) expect(fresh[k] / known[k], `${id} ${k}`).toBeGreaterThan(1.9);
     }
   });
 });
