@@ -34,9 +34,10 @@ export interface Found {
   /** The practice it comes from: the rules' key and the season. */
   key: string;
   year: number;
-  /** Snaps practiced, and replays the rules paid on. */
+  /** Snaps practiced for that season (seasons before it, under the same rules, still count beside them). */
   snaps: number;
-  paid: number;
+  /** The change almost never came up: they stopped early and kept nothing, so the next season starts afresh. */
+  gaveUp: boolean;
   /** Biggest first. */
   list: Finding[];
   /** Positions whose better men, all round, earn more under the change: how many times as much a point of overall there counts. */
@@ -50,7 +51,7 @@ const stepOf = (k: AttributeKey): number => (isBodyKey(k) ? FOUND.step[k] : FOUN
 export function findingsOf(what: Found['what'], t: TraitState, trust = 1, cfg: Pick<UsageConfig, 'traits' | 'value'> = DEFAULT_USAGE_CONFIG): Found {
   const list: Finding[] = [], positions: Found['positions'] = [], tr = clamp(trust, 0, 2);
   for (const pos of POSITIONS) {
-    const rate = cfg.traits.perEpa[pos] ?? cfg.traits.perEpa.rest, by = t.by[pos] ?? {};
+    const rate = cfg.traits.perEpa[pos] ?? cfg.traits.perEpa.rest, by = t.by?.[pos] ?? {};
     for (const key of Object.keys(by) as AttributeKey[]) {
       // Two men alike but for the step: what the staffs' own sum makes of it.
       const at = by[key]!.mean + stepOf(key), man = { heightIn: 0, weightLb: 0, ...(isBodyKey(key) ? { ratings: {}, [key]: at } : { ratings: { [key]: at } }) } as unknown as Evaluated;
@@ -58,12 +59,12 @@ export function findingsOf(what: Found['what'], t: TraitState, trust = 1, cfg: P
       if (Math.abs(size) >= FOUND.least) list.push({ pos, key, size });
     }
     // As the staffs' position value reads it (`ruleSwing`, ./model.ts).
-    const whole = t.whole[pos] ?? 0, times = whole ? clamp(Math.pow(Math.max(1e-9, 1 + (whole / 1e6) * rate), tr), 1 / cfg.value.maxRatio, cfg.value.maxRatio) : 1;
+    const whole = t.whole?.[pos] ?? 0, times = whole ? clamp(Math.pow(Math.max(1e-9, 1 + (whole / 1e6) * rate), tr), 1 / cfg.value.maxRatio, cfg.value.maxRatio) : 1;
     if (Math.abs(times - 1) >= FOUND.leastTimes) positions.push({ pos, times });
   }
   list.sort((a, b) => Math.abs(b.size) - Math.abs(a.size) || (a.pos < b.pos ? -1 : 1));
   positions.sort((a, b) => Math.abs(Math.log(b.times)) - Math.abs(Math.log(a.times)) || (a.pos < b.pos ? -1 : 1));
-  return { what, key: t.key, year: t.year, snaps: t.snaps, paid: t.paid, list, positions };
+  return { what, key: t.key, year: t.year, snaps: t.snaps, gaveUp: !t.sums, list, positions };
 }
 
 /** What this franchise's teams found under the rules now in force, as its own staff counts it; none before their first practice. */

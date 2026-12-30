@@ -27,7 +27,7 @@ function readAll(s: Store): [string, string][] {
 }
 
 /** What a practice says, sizes aside: a season that finds the same again has nothing new to tell. */
-export const foundKey = (f: Found): string => [f.what, f.key, ...f.list.map((x) => `${x.pos}.${x.key}${x.size > 0 ? '+' : '-'}`).sort()].join(' ');
+export const foundKey = (f: Found): string => [f.what, f.key, ...f.list.map((x) => `${x.pos}.${x.key}${x.size > 0 ? '+' : '-'}`).sort(), ...f.positions.map((x) => `${x.pos}${x.times > 1 ? '+' : '-'}`).sort()].join(' ');
 const allKeys = (list: readonly Found[]): string => list.map(foundKey).join(' / ');
 export const foundDismissed = (world: string, list: readonly Found[], s: Store = storage()): boolean => readAll(s).some(([w, k]) => w === world && k === allKeys(list));
 export function dismissFound(world: string, list: readonly Found[], s: Store = storage()): void {
@@ -38,16 +38,16 @@ export function dismissFound(world: string, list: readonly Found[], s: Store = s
 function foundBody(f: Found, rules: readonly string[], most: number, name = true): { title: string; nodes: HTMLElement[] } {
   const about = f.what === 'rules' ? (rules.length === 1 ? 'your house rule' : 'your house rules') : 'your physics changes';
   const lines = [...f.list.map((x) => [findingWords(x), sizeWords(x)] as const), ...f.positions.map((p) => [positionWords(p), 'when your staff weighs one position against another'] as const)];
-  const more = lines.length - most, from = `From ${f.snaps.toLocaleString('en-US')} practice snaps under ${about} before the ${f.year} season.`;
+  const more = lines.length - most, from = `From ${f.snaps.toLocaleString('en-US')} new practice snaps under ${about} for the ${f.year} season.`;
   return {
-    title: lines.length ? 'What teams found' : 'Teams found nothing yet',
+    title: lines.length ? 'What teams found' : f.gaveUp ? 'It hardly came up in practice' : 'Teams found nothing clear',
     nodes: [
       ...(name && f.what === 'rules' && rules.length ? [el('ul', { className: 'tf-rules' }, rules.map((r) => el('li', { text: r })))] : []),
       ...(lines.length ? [
         el('ul', { className: 'tf-lines' }, lines.slice(0, most).map(([a, b]) => el('li', {}, [el('b', { text: a }), el('span', { text: b })]))),
         ...(more > 0 ? [el('p', { className: 'wc-sub', text: `${more} more under Design › Rules.` })] : []),
         el('p', { className: 'wc-sub', text: `${from} Your staff counts this when it drafts, signs, trades and picks starters.` }),
-      ] : [el('p', { className: 'wc-sub', text: `${from} No size or skill clearly earned more. They practice again before every season and add it to what they know.` })]),
+      ] : [el('p', { className: 'wc-sub', text: f.gaveUp ? `Teams stopped after ${f.snaps.toLocaleString('en-US')} practice snaps for the ${f.year} season: it came up too seldom to show who it suits. They try again next season.` : `${from} No size or skill clearly earned more. They practice again every season and add it to what they know.` })]),
     ],
   };
 }

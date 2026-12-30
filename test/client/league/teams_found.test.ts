@@ -13,7 +13,7 @@ const RULES = { customRules: { list: [{ when: [{ id: 'moveBeat', n: 3 }], then: 
 /** A league whose practice found this much. */
 function league(by: TraitState['by'], whole: TraitState['whole'] = {}): { w: LeagueWorld; state: FranchiseState } {
   const w0 = setRules(newWorld(smallFranchise(11), { adaptive: true }), RULES as never), me = w0.franchise.league.teams[2]!.id;
-  const w = { ...w0, traits: { version: 1 as const, key: traitKey(w0.rules)!, year: w0.franchise.clock.year, snaps: 2000, kinds: { run: 800, pass: 1200 }, paid: 400, by, whole } };
+  const w = { ...w0, traits: { version: 1 as const, key: traitKey(w0.rules)!, year: w0.franchise.clock.year, snaps: 2000, kinds: { run: 800, pass: 1200 }, paid: 400, by, whole, sums: [{}, {}] as [object, object] } };
   return { w, state: franchiseOf(w, me) };
 }
 const JUMP = { RB: { jumping: { w: 2300, mean: 60 }, weightLb: { w: -300, mean: 215 } }, LB: { tackling: { w: 400, mean: 70 } } };
@@ -29,6 +29,14 @@ describe('what the teams found', () => {
     expect(jump.size).toBeGreaterThan(0);
     expect(lb.size).toBeLessThan(0);
     expect(f.list.map((x) => Math.abs(x.size))).toEqual([...f.list.map((x) => Math.abs(x.size))].sort((a, b) => b - a));
+  });
+
+  it('sizes a position as the staff itself values it', () => {
+    const whole = { RB: 2000, LB: -900 }, on = league({}, whole), off = league({}), me = on.state.userTeamId!;
+    const now = usageModelOf(on.w).weights(me), was = usageModelOf(off.w).weights(me), f = foundIn(on.state)[0]!;
+    expect(f.positions.map((p) => p.pos).sort()).toEqual(['LB', 'RB']);
+    for (const p of f.positions) expect(p.times).toBeCloseTo(now[p.pos] / was[p.pos], 1);
+    expect(on.w.adapt!.staffs[me]!.style.trust).not.toBeCloseTo(1, 1);
   });
 
   it('says it in words, whichever way it goes', () => {
@@ -58,6 +66,7 @@ describe('what the teams found', () => {
     const more = foundIn(league({ ...JUMP, CB: { tackling: { w: 500, mean: 71 } } }).state);
     expect(foundKey(more[0]!)).not.toBe(foundKey(a[0]!));
     expect(foundDismissed('x', more, s)).toBe(false);
+    expect(foundDismissed('x', foundIn(league(JUMP, { LB: 2000 }).state), s)).toBe(false);
   });
 
   describe('the card', () => {
@@ -76,8 +85,10 @@ describe('what the teams found', () => {
     });
     it('says so when practice found nothing', () => {
       const card = teamsFoundCard('x', league({}).state)!.textContent;
-      expect(card).toContain('found nothing yet');
-      expect(card).toContain('2,000 practice snaps');
+      expect(card).toContain('found nothing clear');
+      expect(card).toContain('2,000 new practice snaps');
+      const { w, state } = league({}), { sums: _s, ...t } = w.traits!;
+      expect(teamsFoundCard('x', franchiseOf({ ...w, traits: { ...t, snaps: 300 } }, state.userTeamId))!.textContent).toContain('stopped after 300 practice snaps');
     });
   });
 });
