@@ -40,7 +40,7 @@ export const MOVES_WORDS = {
   // The same words in every place a man is let go: what can't be taken back.
   gone: 'He becomes a free agent, and won’t sign with you again until next summer is over.',
   market: 'The market sets his price. Every team would pay the same.',
-  minimum: 'You are short at his position and nobody there fits your cap room. A team may then go over the cap for the cheapest man there, at the minimum.',
+  minimum: 'He doesn’t fit your cap room, but you are short at his position. A team may then go over the cap for a man worth about the minimum, and he signs for that.',
 };
 
 /** Why a move can't be made, in words. */

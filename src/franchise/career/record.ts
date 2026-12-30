@@ -313,7 +313,7 @@ export function addMoments(state: FranchiseState, ms: readonly (readonly [Player
   return withCareer(state, { ...c, players });
 }
 
-/** The men the person let go in season `year` (his cuts, and those released to make a trade fit): by which teams. No staff's own cut writes one. */
+/** The men the person let go in season `year` (his cuts, and those released to make a trade fit): by which teams. A trade writes one for either side; no staff's own cut does. */
 export function letGoIn(state: FranchiseState, year: number): Map<PlayerId, ReadonlySet<TeamId>> {
   const out = new Map<PlayerId, Set<TeamId>>();
   for (const [id, c] of Object.entries(careerOf(state).players)) for (const m of c.m) if (m.k === 'released' && m.y === year) out.set(id, (out.get(id) ?? new Set()).add(m.from));

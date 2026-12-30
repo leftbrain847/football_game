@@ -1,6 +1,6 @@
 /** Signing and cutting by hand (src/league/my_moves.ts): the prices, limits and dead money every team has. */
 import { describe, expect, it } from 'vitest';
-import { capSpace, DEFAULT_CONTRACT_CONFIG, deadIfCut, deadMoney, lastYearOf, makeContract, marketOf, marketValue, payroll, veteranContract } from '../../src/franchise/contracts';
+import { capSpace, DEFAULT_CONTRACT_CONFIG, deadIfCut, deadMoney, lastYearOf, makeContract, marketOf, marketValue, minSalary, payroll, veteranContract } from '../../src/franchise/contracts';
 import { changePosition, depthDataOf, PACKAGES, starterOf, teamChart, pinsOf, DEFAULT_ROSTER_CONFIG, overall, playerCareer, releasePlayer, rosterIssues, validateFranchise, whereIs, type FranchiseState, type PlayerId, type Position } from '../../src/franchise';
 import { franchiseOf, freeAgents, newSeason, newWorld, leagueOf } from '../../src/league';
 import { withStayBook } from '../../src/league/mind/stay';
@@ -91,18 +91,24 @@ describe('signing a free agent', () => {
     for (const c of cutsThatFit(broke, team, id)) expect(checkMove(broke, team, { kind: 'sign', player: id, cut: c }).ok).toBe(true);
   });
 
-  it('the minimum, over the cap, only for a team short there with nobody who fits, and then only the cheapest man', () => {
-    const [s0, star] = freed(base, 'QB'), broke = { ...s0, extra: { ...s0.extra, cap: { dead: { [team]: { [String(year)]: capSpace(s0, team, year) + 50_000 } } } } };
-    // Exactly at the minimum, one of them cut for him: his full price, so no.
-    const qbs = at(broke, 'QB'), two = qbs.slice(2).reduce<FranchiseState>((s, q) => releasePlayer(s, q), broke);
-    expect(checkMove(two, team, { kind: 'sign', player: star, cut: qbs[1]! }).why).toBe('noRoom');
-    // Short, however it came about (retired, traded, listed elsewhere): never the star, always somebody.
-    for (const s of [releasePlayer(two, qbs[1]!), changePosition(two, qbs[1]!, 'WR')]) {
-      const cheap = [...askingOf(s, team)].filter(([id]) => s.players[id]!.position === 'QB').sort((a, b) => a[1].hit - b[1].hit)[0]![0];
-      expect(cheap).not.toBe(star);
-      expect(checkMove(s, team, { kind: 'sign', player: star }).why).toBe('noRoom');
-      expect(checkMove(s, team, { kind: 'sign', player: cheap })).toMatchObject({ ok: true, deal: { minimum: true, years: 1 } });
-    }
+  it('over the cap, short at a position by whatever road, only a man worth about the minimum signs, for the minimum', () => {
+    const [s0, star] = freed(base, 'QB'), C1 = DEFAULT_CONTRACT_CONFIG;
+    // Room for the cuts below and nothing else.
+    const broke = { ...s0, extra: { ...s0.extra, cap: { dead: { [team]: { [String(year)]: capSpace(s0, team, year) + 60_000 } } } } }, qbs = at(broke, 'QB');
+    expect(checkMove(broke, team, { kind: 'sign', player: star, cut: qbs.at(-1)! }).why).toBe('noRoom');
+    // Cover the cuts with a receiver listed at QB, cut two, list him back.
+    const wr = at(broke, 'WR').at(-1)!, thin = qbs.slice(2).reduce<FranchiseState>((s, q) => releasePlayer(s, q), broke);
+    let s = changePosition(thin, wr, 'QB');
+    s = changePosition(checkMove(s, team, { kind: 'cut', player: qbs[1]! }).next!, wr, 'WR');
+    expect(at(s, 'QB')).toHaveLength(1);
+    // The others there gone too, or not: never the star.
+    const others = freeAgents(s).filter((id) => id !== star && s.players[id]!.position === 'QB'), alone = { ...s, players: Object.fromEntries(Object.entries(s.players).filter(([id]) => !others.includes(id))) };
+    for (const x of [s, alone]) expect(checkMove(x, team, { kind: 'sign', player: star }).why).toBe('noRoom');
+    // One the market has at about the minimum: he signs, over the cap.
+    const plain = { ...s, players: { ...s.players, [star]: { ...s.players[star]!, ratings: Object.fromEntries(Object.entries(s.players[star]!.ratings).map(([k, v]) => [k, v * 0.6])) as unknown as typeof s.players[string]['ratings'] } } };
+    const x = checkMove(plain, team, { kind: 'sign', player: star });
+    expect(x).toMatchObject({ ok: true, deal: { minimum: true, years: 1 } });
+    expect(askingOf(plain, team).get(star)!.hit).toBeLessThanOrEqual(1.25 * minSalary(plain.players[star]!, C1));
   });
 
   it('not a man you cut since last summer: he can’t be signed round his say', () => {

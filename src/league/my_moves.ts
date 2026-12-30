@@ -9,7 +9,7 @@
  */
 import { DEFAULT_FRANCHISE_CONFIG, type RosterConfig } from '../franchise/config';
 import { addMoments, letGoIn } from '../franchise/career/record';
-import { apyOf, capHit, capSpace, contractYears, cutSavings, deadIfCut, DEFAULT_CONTRACT_CONFIG, lastYearOf, marketOf, minimumContract, teamIds, veteranContract, type ContractConfig, type Market, type WorthFn } from '../franchise/contracts';
+import { apyOf, capHit, capSpace, contractYears, cutSavings, deadIfCut, DEFAULT_CONTRACT_CONFIG, lastYearOf, marketOf, minimumContract, minSalary, teamIds, veteranContract, type ContractConfig, type Market, type WorthFn } from '../franchise/contracts';
 import { draftOf, isDraftDone } from '../franchise/draft';
 import { pinsOf } from '../franchise/pins';
 import { overall } from '../franchise/player';
@@ -107,20 +107,20 @@ const drafting = (state: FranchiseState): boolean => { const d = draftOf(state);
 /** His deal at the market's price. */
 const marketDeal = (state: FranchiseState, id: PlayerId, year: number, C: ContractConfig): Contract => veteranContract(state.players[id]!, year, leagueMarket(state), state.seed, C);
 
+export const MY_MOVES = {
+  /** Over the cap, a team short at a position signs a man for the minimum only if the market has him at no more than this many times it. */
+  aboutMinimum: 1.25,
+};
+
 /**
- * What a free agent signs for now with `room` under the cap: the market's deal. Only when the team is under the roster
- * minimum at his position and no free agent there fits its room does one sign for the minimum, over the cap if need be:
- * the cheapest there. A staff may take the best, but it never makes itself short; a person can (trades, Move to…), and
- * would have a star for nothing.
+ * What a free agent signs for now with `room` under the cap: the market's deal. A team under the roster minimum at his
+ * position may go over the cap for a man worth about the minimum anyway. A staff may take anyone there for it, but a
+ * staff never makes itself short; a person can (a trade, Move to…, cuts), and would have a star for nothing. Room for a
+ * better man is made as ever, by letting others go.
  */
 function dealFor(state: FranchiseState, team: TeamId, id: PlayerId, year: number, room: number, C: ContractConfig, R: RosterConfig): MoveDeal {
-  const p = state.players[id]!, full = marketDeal(state, id, year, C), no = saidNo(state, team);
-  const minimum = C.minimumOverCap && capHit(full, year) > room && countAt(state, team, p.position) < (R.positionMins[p.position] ?? 0)
-    && freeAgents(state).every((x) => {
-      if (x === id || state.players[x]!.position !== p.position || no.has(x) || youCut(state, team, x)) return true;
-      const theirs = capHit(marketDeal(state, x, year, C), year);
-      return theirs > room && theirs >= capHit(full, year);
-    });
+  const p = state.players[id]!, full = marketDeal(state, id, year, C), hit = capHit(full, year);
+  const minimum = C.minimumOverCap && hit > room && countAt(state, team, p.position) < (R.positionMins[p.position] ?? 0) && hit <= MY_MOVES.aboutMinimum * minSalary(p, C);
   const contract = minimum ? minimumContract(p, year, C) : full;
   return { contract, hit: capHit(contract, year), apy: apyOf(contract), years: contractYears(contract), through: lastYearOf(contract), minimum };
 }
