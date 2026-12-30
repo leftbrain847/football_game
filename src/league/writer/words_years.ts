@@ -83,14 +83,14 @@ const TAKES: Phrase[] = [
     "{years#year} for {name}, who is {age}. I would not count on {by}.",
   ]),
   ...made('deal_will_pay', [
-    '{name} signed for {years#year} at {apy} a year. He will start in every one of them.',
-    '{name} is {age}, with a new deal through {by}. He will be a starter to the end of it.',
-    '{team} has {name} for {years#year} now. He will not lose his place in any of them.',
+    '{name} signed for {years#year} at {apy} a year. He will start here every year through {by}.',
+    '{name} is {age}, with a new deal through {by}. He will be a starter here to the end of {by}.',
+    '{team} has {name} for {years#year} now. He will not lose his place here before {by} is over.',
   ]),
   ...made('pick_will_start', [
     '{name} was pick {pick}. He will have a starting job here by the end of {by}.',
     '{name}, pick {pick}, is on the bench for now. He will have a starting job before {by} is over.',
-    'Pick {pick} was {name}, and he does not start yet. He will, by the end of {by}.',
+    'Pick {pick} was {name}, and he does not start yet. He will have a job here by the end of {by}.',
   ]),
   ...made('wont_start', [
     "{name} has been here {waited#season} and has never had the job. I don't think he will have it by {by}, either.",
@@ -117,6 +117,7 @@ const TAKES: Phrase[] = [
   ...made('hot_start', [
     '{name} had {n} {units} this week, and it is not his first big day of the year. He will not end the year in the top {top}.',
     'Week {week}, and {name} has had two big days. He will not be in the top {top} when the year ends.',
+    '{name} has had two big days in {week#week}. That will not last, and he will finish outside the top {top}.',
   ]),
   ...made('playoffs_yes', [
     '{team} is {rec}. This team will make the playoffs.',
@@ -128,12 +129,12 @@ const TAKES: Phrase[] = [
   ]),
   // A run, and the next few games.
   ...made('run_ends', [
-    'That is {n} wins in a row. {team} will lose one of the next {next}.',
-    '{team} has won {n} straight. It will lose at least one of the next {next}.',
+    'That is {n} wins in a row. {team} will lose one of the next {next#game}.',
+    '{team} has won {n} straight. It will lose at least one of the next {next#game}.',
   ]),
   ...made('slide_ends', [
-    'That is {n} losses in a row. {team} will win one of the next {next}.',
-    '{team} has lost {n} straight. It will win at least one of the next {next}.',
+    'That is {n} losses in a row. {team} will win one of the next {next#game}.',
+    '{team} has lost {n} straight. It will win at least one of the next {next#game}.',
   ]),
   ...made('record_flatters', [
     '{team} is {rec} and has been outscored by {behind}. This team will lose at least half of its last {left}.',
