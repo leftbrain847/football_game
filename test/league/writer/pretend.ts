@@ -14,7 +14,7 @@ const STAT: Record<string, string> = { QB: 'py', RB: 'ry', WR: 'cy', TE: 'cy', L
 const GAME: Record<string, [number, number]> = { py: [300, 480], ry: [100, 290], cy: [100, 220], tk: [15, 20], ik: [2, 3] };
 const YEAR: Record<string, [number, number]> = { py: [2100, 4800], ry: [300, 1700], cy: [200, 1500], tk: [40, 130], ik: [1, 8] };
 
-interface Man { id: string; name: string; pos: string; age: number; how: string; joined: number; round?: number; pick?: number; first: boolean; seen: number; out: number }
+interface Man { id: string; name: string; pos: string; age: number; how: string; joined: number; round?: number; pick?: number; first: boolean; had?: number; seen: number; out: number }
 
 /** Games started, by man and year, so jobs are won, kept and lost over the seasons. */
 const STARTS = [17, 17, 0, 17, 2, 16, 17, 5];
@@ -93,7 +93,7 @@ export function pretend(seed: number, years: number): { weeks: Week[]; facts: Ma
         if (!m.first && r < 0.5) { m.first = true; add('first_start', m, { slot: pick(SLOTS[m.pos]!), years: year - m.joined, games: (year - m.joined) * 12 + int(0, 8), ...o }); if (rnd() < 0.3) add('first_touchdown', m, { st: 'ct', games: int(1, 30), ...o }); }
         else if (r < 0.6 && st) {
           const n = int(...GAME[st]!), rank = int(1, 4), extras = (k: string): Fact['data'] => (k === 'ry' ? { ra: int(12, 30), rt: int(0, 3) } : k === 'cy' ? { rc: int(5, 14), ct: int(0, 3) } : k === 'py' ? { pt: int(0, 5) } : k === 'tk' ? { sk: int(0, 2) } : {});
-          add('big_game', m, { ...o, st, n, ...extras(st), bar: GAME[st]![0], rank, next: rank === 1 ? (rnd() < 0.3 ? Math.floor(n / 2) : n - 1 - int(0, 9)) : n + int(1, 50), had: 0, ...(m.how === 'drafted' ? { best: n > m.seen } : {}) });
+          add('big_game', m, { ...o, st, n, ...extras(st), bar: GAME[st]![0], rank, usual: Math.round(n * (rnd() < 0.3 ? 0.5 : 0.9)), next: rank === 1 ? (rnd() < 0.3 ? Math.floor(n / 2) : n - 1 - int(0, 9)) : n + int(1, 50), had: 0, ...(m.how === 'drafted' ? { best: n > m.seen } : {}) });
           m.seen = Math.max(m.seen, n);
           if (rnd() < 0.3 && st !== 'tk') add('milestone', m, { st, n: { py: 5000, ry: 1000, cy: 2000, ik: 10 }[st]!, ...o });
         } else if (r < 0.7) { const over = rnd() < 0.3; m.out = over ? 99 : int(1, 4); add('injury', m, { what: pick(['torn_ACL', 'high_ankle_sprain']), seasonEnding: over, ...(over ? {} : { weeks: int(1, 9) }), ...o }); }
@@ -116,7 +116,8 @@ export function pretend(seed: number, years: number): { weeks: Week[]; facts: Ma
     const looks = (add: Parameters<Parameters<typeof week>[1]>[0], champion: boolean): void => {
       const prev = rnd() < 0.2 ? ([rec.w, rec.l] as [number, number]) : last;
       add('season', null, { ...rec, pf: int(200, 500), pa: int(200, 500), place: int(1, 4), playoffs: rec.w >= 9, champion, ...(prev ? { pw: prev[0], pl: prev[1], pt: prev[0] === rec.w && prev[1] === rec.l ? rec.t : 0 } : {}), ...(y ? { before: y, best: rnd() < 0.3, worst: rnd() < 0.15 } : {}) }, 0.9);
-      for (const m of men) { const st = STAT[m.pos], n = st ? int(...YEAR[st]!) : 0; add('player_season', m, { games: 17, starts: STARTS[(Number(m.id.slice(1)) + (y >> 1)) % STARTS.length]!, of: 17, ...(st ? { st, n, ...(rnd() < 0.5 ? { prev: int(...YEAR[st]!) } : {}), ...(rnd() < 0.4 ? { rank: int(1, 10) } : {}) } : {}) }); }
+      for (const m of men) { const st = STAT[m.pos], n = st ? int(...YEAR[st]!) : 0; add('player_season', m, { games: 17, starts: STARTS[(Number(m.id.slice(1)) + (y >> 1)) % STARTS.length]!, of: 17, ...(st ? { st, n, ...(m.had && rnd() < 0.7 ? { prev: m.had } : {}), ...(rnd() < 0.4 ? { rank: int(1, 10) } : {}) } : {}) }); if (n) m.had = n; }
+      for (let i = 0; i < 2; i++) { const pos = pick(Object.keys(STAT)), v = int(1, 7), none = rnd() < 0.3, m: Man = { id: `p${++no}`, name: `${pick(FIRST)} ${pick(LAST)}`, pos, age: 29, how: 'here', joined: 2027, first: true, seen: 0, out: 0 }; add('elsewhere', m, none ? { none: true, games: 0, st: STAT[pos]!, n: 0 } : { with: `t${v}`, withName: CITY[v]!, games: 17, st: STAT[pos]!, n: int(...YEAR[STAT[pos]!]!), ...(rnd() < 0.4 ? { rank: int(1, 10) } : {}) }); }
       last = [rec.w, rec.l];
     };
     let alive = rec.w >= 9;
@@ -147,11 +148,12 @@ export function storyWeeks(p: ReturnType<typeof pretend>): { on: string; week: W
     ['late_pick', 'can_he_keep_it', (f) => started(f) && num(f, 'round') >= 5 && since(f) >= 1], ['late_pick', 'can_he_keep_it', (f) => started(f) && f.data['how'] === 'signed' && since(f) >= 1],
     ['long_wait', 'can_he_keep_it', (f) => started(f) && since(f) >= 2], ['high_pick', 'will_it_ever_come', (f) => f.kind === 'player_season' && num(f, 'round') === 1 && since(f) >= 1],
     ['one_that_stayed', 'was_it_right', (f) => f.kind === 'kept'], ['big_signing', 'was_it_right', (f) => f.kind === 'signed'], ['comeback', 'is_he_the_same', (f) => f.kind === 'return' || started(f)],
-    ['last_years', 'how_long', (f) => started(f) && since(f) >= 1], ['the_constant', 'how_long', (f, his) => started(f) && [1, 2].every((k) => his.some((x) => started(x) && x.when.year === f.when.year - k))], ['came_home', 'what_next', (f) => started(f)],
+    ['last_years', 'how_long', (f) => started(f) && since(f) >= 1], ['the_constant', 'how_long', (f, his) => started(f) && [1, 2].every((k) => his.some((x) => started(x) && x.when.year === f.when.year - k))], ['came_home', 'what_next', (f) => started(f)], ['lost_the_job', 'will_he_get_it_back', (f) => f.kind === 'player_season'],
+    ['broke_out', 'can_he_do_it_again', (f, his) => { const same = his.filter((x) => x.kind === 'player_season' && x.data['st'] === f.data['st']); return started(f) && same.length > 0 && same.every((x) => num(x, 'n') < num(f, 'n')); }],
   ];
   const shapes: Shape[] = [
     ...(['opened', 'turned'] as const).flatMap((why) => kinds.map(([k, asks, lead]): Shape => [`story.${why}.${k}`, why, k, asks, null, lead])),
-    ...([['can_he_keep_it', 'kept_it'], ['can_he_keep_it', 'lost_it'], ['will_it_ever_come', 'it_came'], ['was_it_right', 'right'], ['was_it_right', 'wrong'], ['was_it_right', 'not_really'], ['will_he_be_back', 'came_back'], ['is_he_the_same', 'same'], ['is_he_the_same', 'not_quite'], ['is_he_the_same', 'lost_it']] as const)
+    ...([['can_he_keep_it', 'kept_it'], ['can_he_keep_it', 'lost_it'], ['will_it_ever_come', 'it_came'], ['was_it_right', 'right'], ['was_it_right', 'wrong'], ['was_it_right', 'not_really'], ['will_he_be_back', 'came_back'], ['is_he_the_same', 'same'], ['is_he_the_same', 'not_quite'], ['is_he_the_same', 'lost_it'], ['will_he_get_it_back', 'got_it_back'], ['can_he_do_it_again', 'did_it_again'], ['can_he_do_it_again', 'one_year']] as const)
       .map(([asks, how]): Shape => [`story.answered.${asks}.${how}`, 'answered', asks === 'will_it_ever_come' ? 'high_pick' : 'comeback', asks, how, (f) => f.kind === 'player_season' && since(f) >= 1 && (how !== 'it_came' || (started(f) && num(f, 'round') <= 2))]),
     ...['will_he_be_back', 'will_it_ever_come', 'can_he_keep_it'].map((asks): Shape => [`story.never.${asks}`, 'closed', asks === 'will_it_ever_come' ? 'high_pick' : 'comeback', asks, 'never', (f, his) => (f.kind === 'left' || f.kind === 'retired') && (asks !== 'will_it_ever_come' || !Number.isNaN(num(f, 'pick'))) && his.filter((x) => started(x) && x.data['st'] !== undefined).length >= 2]),
     ...['will_he_be_back', 'will_it_ever_come', 'can_he_keep_it', 'was_it_right', 'is_he_the_same'].map((asks): Shape => [`story.back.${asks}`, 'back', asks === 'will_it_ever_come' ? 'high_pick' : 'comeback', asks, null, (f, his) => f.kind === 'player_season' && (asks !== 'was_it_right' || his.some((x) => (x.kind === 'signed' || x.kind === 'kept') && x.when.year === f.when.year)) && (asks !== 'will_it_ever_come' || !Number.isNaN(num(f, 'pick')))]),
@@ -180,11 +182,11 @@ export function storyWeeks(p: ReturnType<typeof pretend>): { on: string; week: W
   for (const w of p.weeks.filter((x) => x.when.week === 104 && x.when.year > 2030)) {
     const men = w.facts.filter(started).slice(0, 3);
     if (men.length < 3) continue;
-    const line = { id: 'story.line', kind: 'the_line', player: null, men: men.map((f) => f.players[0]!), opened: w.when, beats: men.map((f) => f.id), asks: 'how_long_together', said: null, owed: null, closed: null, turns: [{ when: w.when, kind: 'the_line', asks: 'how_long_together', answer: null }] } as unknown as Story;
+    const line = { id: 'story.line', kind: 'the_line', player: null, men: men.map((f) => f.players[0]!), opened: w.when, beats: all.filter((x) => started(x) && x.when.year > w.when.year - 3 && x.when.year <= w.when.year).map((x) => x.id), asks: 'how_long_together', said: null, owed: null, closed: null, turns: [{ when: w.when, kind: 'the_line', asks: 'how_long_together', answer: null }] } as unknown as Story;
     out.push({ on: 'story.opened.the_line', week: { ...w, facts: [], book: { stories: [line], table: [{ story: line.id, why: 'opened', facts: men.map((f) => f.id), since: w.when }] } } });
   }
   for (const w of p.weeks.filter((x) => x.when.week === 0 && x.facts.some((f) => f.kind === 'retired'))) {
-    const f = w.facts.find((x) => x.kind === 'retired')!, line = { id: 'story.line', kind: 'the_line', player: null, men: ['p1', 'p2'], opened: { year: w.when.year - 1, week: 104 }, beats: [], asks: 'how_long_together', said: null, owed: null, closed: { when: w.when, how: 'broken_up' }, turns: [{ when: { year: w.when.year - 1, week: 104 }, kind: 'the_line', asks: 'how_long_together', answer: null }] } as unknown as Story;
+    const f = w.facts.find((x) => x.kind === 'retired')!, line = { id: 'story.line', kind: 'the_line', player: null, men: ['p1', 'p2'], opened: { year: w.when.year - 1, week: 104 }, beats: all.filter((x) => started(x) && x.when.year < w.when.year).slice(-20).map((x) => x.id), asks: 'how_long_together', said: null, owed: null, closed: { when: w.when, how: 'broken_up' }, turns: [{ when: { year: w.when.year - 1, week: 104 }, kind: 'the_line', asks: 'how_long_together', answer: null }] } as unknown as Story;
     out.push({ on: 'story.closed.the_line', week: { ...w, book: { stories: [line], table: [{ story: line.id, why: 'closed', facts: [f.id], since: w.when }] } } });
   }
   return out;

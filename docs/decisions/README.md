@@ -97,6 +97,7 @@ One file per topic. Read the file for the area you're changing before you change
 - [Sandbox](sandbox.md): `src/league/sandbox/` (pure) and `src/client/sandbox/` (`mountSandbox(root, ctx)` / `openSandbox`;
 - [House rules: three formats on trial](house_rules_formats.md): J (2026-12-29) tries Sentence, Chain and Idea behind one switch over the same rules, then picks one; practice snaps (100, 300, 500 or 1,000) are one setting.
 - [House rules checked against the league's rules](house_rules_checked_against_the_league_s_rules.md): the Sandbox's house rule checks read the rules the rule will really play under (`pendingConfig` in `src/league/sandbox/index.ts`: the league
+- [The writer's words](writer_words.md): how a week becomes a headline and a few lines, and how every line is checked against the facts.
 - [One writer for the touchback spot](one_writer_for_the_touchback_spot.md): the Sandbox's field length scales the touchback spot, which is also the commissioner's Touchback rule.
 - [League setup and the rules lab](league_setup_and_the_rules_lab.md): an idea of what's working", play test Red v Blue): `pre_draft` and `full_draft` starts open League setup (`src/client/lab/setup.ts`) between
 - [No forward passes, for real](no_forward_passes_for_real.md): three fixes.
@@ -192,4 +193,4 @@ One file per topic. Read the file for the area you're changing before you change
 - [The hidden parts list](hidden_parts.md): J, 2026-12-29: the list of hidden and easy-to-miss parts J reviews, and how to update it
 - [The writer, read as a fan](the_writer_read.md): the bar his columns are read against: seven sample columns from real sim facts, what makes them work, and what bad ones look like.
 - [Understanding impacts](understanding_impacts.md): J, 2026-12-29: every choice says what it does before and what it did after, sizes from the game's own functions; the ranked table of where the screen falls short.
-- [The writer's words](writer_words.md): how a week becomes a headline and a few lines, and how every line is checked against the facts.
+- [The writer's facts](writer_facts.md): J, 2026-12-29: what the writer may stand on, kind by kind: read off what the league keeps, left out when it can't be known, weighted toward the men the team kept or signed.

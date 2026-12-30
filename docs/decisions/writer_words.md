@@ -6,6 +6,7 @@ J, 2026-12-29: "Less accounts, more depth, and stories followed over years." The
 - **Under the first item, one fact alone doesn't run** unless it is heavy (`ColumnConfig.single`): a second line has to put two things together, or it is a box score.
 - **The man leads, the score is a clause.** The page over the column has the score. A plain score line runs only when it has the column to itself.
 - **One man, one item**, however many facts he has. What weighs most leads; housekeeping (half-season notes, a job lost) weighs less; a day far past the round number for it weighs more (`ColumnConfig`).
+- **A week has one subject.** In season a second one runs only when it weighs nearly as much (`ColumnConfig.near`); the summer and the look back at a year have room for more.
 - **A story's end has the column to itself**, with his numbers here added up and his best day.
 - **An opinion is flat and can be wrong.** Its last sentence is what is quoted when it is settled, word for word as it ran, of whom, then what the facts came to. One nobody read is never owned up to.
 - **A verdict is a number.** Whether a deal was right is told by what it bought ("The deal was $7.3 million a year. So far it has bought 644 rushing yards."), never by naming the test.

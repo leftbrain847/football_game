@@ -27,7 +27,15 @@ const STORIES: Phrase[] = [
     ...say(`story.${why}.the_constant`, 'also', 'any', ['He has been a starter here {rows#year} in a row.', 'That is {rows#year} in a row as a starter.'], from('rows', 3)),
     ...say(`story.${why}.came_home`, 'also', 'any', ['He has been here before.']),
   ]),
+  ...['opened', 'turned'].flatMap((why) => [
+    ...say(`story.${why}.broke_out`, 'also', 'any', ['Before this year he had never had more than {bestBefore}.', 'His best before it was {bestBefore}.'], (r) => n(r, 'n') > n(r, 'bestBefore') && r['bestBefore'] !== r['prev']),
+    ...say(`story.${why}.broke_out`, 'also', 'age', ['He is {age}.', 'He did it at {age}.'], (r) => r['bestBefore'] === r['prev']),
+    ...say(`story.${why}.lost_the_job`, 'also', 'any', ['He had the job a year ago.']),
+  ]),
   // The answers.
+  ...say('story.answered.will_he_get_it_back.got_it_back', 'also', 'any', ['He lost the job in {asked}, and he has it back.']),
+  ...say('story.answered.can_he_do_it_again.did_it_again', 'also', 'any', ['He broke out in {asked}, and he has done it again.', 'So {asked} was no accident.']),
+  ...say('story.answered.can_he_do_it_again.one_year', 'also', 'any', ['He broke out in {asked}. It has not come again.', 'So far {asked} stands alone.']),
   ...say('story.answered.can_he_keep_it.kept_it', 'also', 'any', ['He won the job in {asked}, and the question was whether he would keep it. He has.', 'He has kept the job he won in {asked}.']),
   ...say('story.answered.can_he_keep_it.lost_it', 'also', 'any', ['He won the job in {asked} and has not kept it.']),
   ...say('story.answered.will_it_ever_come.it_came', 'also', 'any', ['He was pick {pick} in {joined}. It took {since#year}, and he has the job.'], drafted),
@@ -113,7 +121,7 @@ const TAKES: Phrase[] = [
   ], from('points', 1)),
   ...made('better_than_record', [
     '{team} is {rec} but has outscored people by {points}. This team will win at least half of its last {left}.',
-    'The record is {rec}. The points say {points} better than the people it played. This team will win at least half of the {left} to come.',
+    '{team} is {rec}, and {points#point} ahead of the people it played. This team will win at least half of the {left} to come.',
   ]),
   ...made('will_slip', [
     '{team} went {rec}, and the points say it should have been worse. I expect a worse record in {by}.',
