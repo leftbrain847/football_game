@@ -61,6 +61,8 @@ export interface ColumnConfig {
   usual: { days: number; rank: number; keeps: number };
   /** The summer has more to tell than a week. `kept`: the most men who only signed again; the draft and who left need room too. */
   summer: { items: number; words: number; kept: number };
+  /** A followed man who goes leads the column after this many seasons here; before that he is one of the summer's moves. */
+  farewell: number;
   /** What a first-round pick's weight is raised by: who the team chose is the summer's news. */
   firstRound: number;
   /** A man named in the last column counts for this much less, so the column gets round the team. */
@@ -70,7 +72,7 @@ export interface ColumnConfig {
 }
 
 export const DEFAULT_COLUMN_CONFIG: ColumnConfig = { items: 3, words: 75, headline: 9, gap: 12, floor: 0.36, single: 0.6, followed: 2, score: 0.25, story: { turn: 0.45, beat: 0.25 }, near: 0.8, take: { made: 0.45, settled: 0.75 }, worth: { lost_job: 0.6, contract_year: 0.6, moved: 0.8, won_job: 0.85, stand_in: 0.8 },
-  playoff: 0.95, final: 1.5, title: 1.6, season: 1.3, led: 0.3, quarterback: 0.98, usual: { days: 2, rank: 3, keeps: 0.5 }, summer: { items: 4, words: 110, kept: 2 }, firstRound: 1.5,
+  playoff: 0.95, final: 1.5, title: 1.6, season: 1.3, led: 0.3, quarterback: 0.98, usual: { days: 2, rank: 3, keeps: 0.5 }, summer: { items: 4, words: 110, kept: 2 }, farewell: 3, firstRound: 1.5,
   again: 0.1, told: 40 };
 
 /** What the writer remembers of what was printed: when each phrase was last used, when each point was last made about each man (`id:point`), and who the last column named. */
@@ -162,7 +164,7 @@ function subjectsOf(w: Week, press: Press, cfg: ColumnConfig): Subject[] {
     // Nobody recorded him going: the story ends all the same, and in print.
     if (m.why === 'closed' && story.player && story.closed?.how === ('faded' as string)) {
       if ((press.stories[story.id] ?? 0) < cfg.followed) continue; by.set(story.player, { weight: 1, who: story.player, facts: [], story, mention: m }); continue; }
-    if (s) Object.assign(s, { story, mention: m, weight: s.weight + (m.why === 'closed' ? 1 : extra) });
+    if (s) Object.assign(s, { story, mention: m, weight: s.weight + (m.why === 'closed' ? (Number(s.facts[0]?.data['seasons'] ?? cfg.farewell) >= cfg.farewell ? 1 : 0) : extra) });
     // A group's end is told with the man who left it; a question asked again stands alone.
     else if (!story.player && m.why === 'closed') { const f = w.facts.find((x) => m.facts.includes(x.id) && (x.kind === 'left' || x.kind === 'retired')), t = f && by.get(f.players[0] ?? ''); if (t && !t.story) Object.assign(t, { story, mention: m, weight: t.weight + extra }); }
     else if (m.why === 'back' || (!story.player && m.why === 'opened')) by.set(`story:${story.id}`, { weight: extra + cfg.floor, who: story.player, facts: [], story, mention: m });

@@ -53,7 +53,8 @@ const STORIES: Phrase[] = [
   // The end of a story: what he did here, in his own numbers.
   ...say('story.sum', 'also', 'any', ['In {sumSeasons#season} here he had {sumN} {sumUnits}.', 'He had {sumN} {sumUnits} here, over {sumSeasons#season}.'], from('sumSeasons', 2)),
   ...say('story.day', 'also', 'any', ['His best day was {dayN} {dayUnits}, against {dayVs} in {dayYear}.', 'The day to remember is {dayYear}, against {dayVs}: {dayN} {dayUnits}.']),
-  ...say('story.titles', 'also', 'any', ['He won {titles#title} here.', 'There were {titles#title} in it.'], from('titles', 1)),
+  ...say('story.titles', 'also', 'any', ['He won {titles#title} here.'], from('titles', 1)),
+  ...say('story.titles', 'also', 'more', ['There were {titles#title} in it.'], from('titles', 2)),
   ...say('story.faded', 'item', 'any', ['{name} last started a game here in {lastStart}.']),
   ...say('story.faded', 'headline', 'any', ['Whatever happened to {last}']),
   // It ends with the question open.

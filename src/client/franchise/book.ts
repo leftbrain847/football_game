@@ -4,7 +4,7 @@
  * src/league/writer/book.ts. Text goes in as text.
  */
 import { bookFileName, bookHtml } from '../../league/writer/book_file';
-import { dateKey, paragraphs, type Book } from '../../league/writer/book';
+import { dateKey, paragraphs, unbroken, type Book } from '../../league/writer/book';
 import type { Chapter, Item } from '../../league/writer/types';
 import { appBar, emptyState, page } from '../kit';
 import { download } from '../plays/seasons';
@@ -32,7 +32,7 @@ export interface BookScreen {
   back: () => void;
 }
 
-const turn = (xs: readonly Item[]): HTMLElement[] => paragraphs(xs).map((text) => el('p', { className: 'bk-turn', text }));
+const turn = (xs: readonly Item[]): HTMLElement[] => paragraphs(xs).map((text) => el('p', { className: 'bk-turn', text: unbroken(text) }));
 const show = (root: HTMLElement): void => { render(root); window.scrollTo(0, 0); };
 
 /** The cover and its chapters. */
@@ -76,7 +76,7 @@ function chapterParts(c: Chapter, dates: Book['dates']): HTMLElement[] {
     el('header', { className: 'bk-head' }, [el('span', { text: String(c.year) }), el('h1', { text: c.title })]),
     ...turn(c.opening),
     ...c.columns.map((x) => el('section', { className: 'bk-column' }, [
-      el('p', { className: 'bk-date', text: dates[dateKey(x.when)] ?? '' }), el('h2', { text: x.headline.text }), ...x.items.map((t) => el('p', { text: t.text })),
+      el('p', { className: 'bk-date', text: dates[dateKey(x.when)] ?? '' }), el('h2', { text: unbroken(x.headline.text) }), ...x.items.map((t) => el('p', { text: unbroken(t.text) })),
     ])),
     ...(closing.length ? [el('footer', { className: 'bk-column' }, closing)] : []),
   ];

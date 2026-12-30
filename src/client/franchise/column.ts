@@ -4,6 +4,7 @@
  * (./column_text.ts), and of its own only the questions his story asked and how they came out.
  */
 import { fullName, type FranchiseState, type PlayerId } from '../../franchise';
+import { unbroken } from '../../league/writer/book';
 import type { Item } from '../../league/writer/types';
 import { facePortrait } from '../faces';
 import { appBar, page } from '../kit';
@@ -15,7 +16,7 @@ import { nameParts, storyOf, whenWords, type StoryLine, type WriterPage } from '
 function words(desk: WriterPage, item: Item, open: (id: PlayerId) => void, not?: PlayerId): Node[] {
   return nameParts(item.text, item.players, desk.nameOf).map((p) => {
     const id = p.player;
-    if (id === undefined || id === not) return document.createTextNode(p.text);
+    if (id === undefined || id === not) return document.createTextNode(unbroken(p.text));
     const b = el('button', { className: 'wr-name', text: p.text, onClick: () => open(id) });
     b.type = 'button';
     return b;

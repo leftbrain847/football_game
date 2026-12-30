@@ -69,6 +69,9 @@ export interface BookSource {
 
 export interface Book { team: string; chapters: Chapter[]; /** The season facts the openings and closings stand on, beside the writer's own. */ facts: Record<string, Fact>; /** Each column's date line by `dateKey`: "Week 5", "The final", "After the season". */ dates: Record<string, string> }
 
+/** The same words with a score or a record held together, so a line on a page never ends inside "6–11". For showing only: what is kept and quoted is as printed. */
+export const unbroken = (s: string): string => s.replace(/(\d)–(?=\d)/g, '$1\u2060–\u2060');
+
 /** An opening's or a closing's paragraphs: what is said of the team runs on, and each man has his own. */
 export function paragraphs(items: readonly Item[]): string[] {
   const out: string[] = [];
