@@ -4234,9 +4234,9 @@ export function runGame(
     // Your league snap: every input at the tick the engine took it, for the step to run the snap again from them.
     if (lgMine && curr.phase !== 'resolved') taken.add(curr.tick, pending);
     curr = played ?? step(curr, pending, cfg());
+    frames.push(curr);
     if (yours() && !watching && !tut && !repRun && lookedOff(prev, curr, cfg())) hud.pop(TIPS.lookedOff, 'good', MV.calloutMs);
     if (!watching && !tut && !repRun && (yours() || defending())) tips.used(tipsUsed(pending, prev, curr, cfg(), yours() ? 'offense' : 'defense'));
-    frames.push(curr);
     field.fx?.hear(curr.events);
     pending = [];
     tape.push(...curr.events);
