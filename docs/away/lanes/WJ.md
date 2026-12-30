@@ -12,10 +12,11 @@
 - 03:22 PT | A third of the settled opinions were never answered in print (the week was full). Now 97 in 100 are, the lead first and the answer right behind it.
 - 03:28 PT | Read eight seasons of 32 teams. Fixed: a farewell counted only the years a man had a number ("in four seasons here" of a man here six); a man here one year led the summer when he was cut; a back's best day as a receiver was headlined "the most he has had"; "one title" and "one catches"; a score broken over two lines on the phone.
 - 03:36 PT | The league played through the app's own sim, the writer on, is eight seasons in, five of them in one go: the save is 9.0 MB, the writer's part 0.26 MB of it; the page takes a millisecond, the book a tenth of a second.
+- 03:42 PT | Ten seasons of 32 teams read through it (6,640 columns), and one team's ten years on a phone screen. The whole of it goes up as one held PR. Who I remember from Providence: Iwobi, Lungu, Camacho, Townsend, Caudill.
 
 ## Order of merging I suggest
 
-#629 (memory), #644 (book dates) and #653 (the wait), then #621 (stories), #620 (opinions), #633 (words): none of these imports another's new code, so any order works, but each touches `docs/areas/league.md` or the decisions index, so one at a time. Then WS's `ws-join` (it needs all of them), then the one held PR from here, which holds #654, WP's page (#615) and WB's screen. #615 need not merge by itself: J can judge the whole.
+#629 (memory and the join, off), #676 (the words) and #679 (stories), as each turns green; all three are already inside the held PR, which shrinks as they land. Then the held one on J's word. It holds #654 (big days), WP's page (#615) and WB's screen, so those need not merge by themselves. Turning the writer on is one more line, its own PR, also J's.
 
 ## To the lanes
 
