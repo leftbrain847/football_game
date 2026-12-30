@@ -36,3 +36,6 @@ Left to other lanes: the Team page, the player card, the title screen.
 ## What was fixed
 
 Added as each lands.
+
+- **The first draft's contracts** (#617): players drafted in a new league are signed, so they no longer all leave after a year.
+- **Still open**, worst first: the rulebook's effect before you confirm it; a size on each physics dial; "reshape every player now" stacking when used twice; a pinned player can still be cut in the offseason; the Moves page leaving out re-signings and expired deals.
