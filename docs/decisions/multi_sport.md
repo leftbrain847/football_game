@@ -7,12 +7,14 @@ J, 2026-12-11/13:
 
 ## One person, any sport (J, 2026-12-30)
 
+An idea stored for later: J, "we're not building the multi-sport yet".
+
 J: the goal is more sports, so "you could have a guy play basketball and football". "I think he can play whatever, whenever", with "the ability to turn off reality and, let a guy play three different sports in the same day": "I just see that being how people would enjoy the depth of the game most." On how real it is: "Like everything else, I'll want this on a slider. That the user can decide."
 
 **The rule: no limits underneath; realism is settings on top.** Nothing in the saved shapes may assume one sport, one team or one game a day for a man.
 
 **Settings, each the user's to decide** (names and steps are a proposal):
-- Fatigue carried between sports: a slider from none to real, **off by default** (J, 2026-12-30: "Let's go completely off. For default."). If it is ever on by default, it should be big enough to notice, not a token amount (same message).
+- Fatigue carried between sports: a slider from none to real, **off by default** (J, 2026-12-30: "Let's go completely off. For default."). If it is ever on by default, it should be big enough to notice, not a token amount (same message). Off, but the slider stays where people can see it.
 - Injuries carried between sports.
 - Schedule clashes: he plays everything, or has to choose.
 - Teams objecting to a man's other sport.
