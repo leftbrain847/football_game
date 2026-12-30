@@ -23,7 +23,7 @@ export interface WriterDesk {
   /** A man's name as the columns write it (he may have left the league); null: not known. */
   nameOf: (id: PlayerId) => PersonName | null;
 }
-export interface PersonName { firstName: string; lastName: string }
+export interface PersonName { first: string; last: string }
 
 /** A stretch of an item's words; `player` when it is his name. */
 export interface TextPart { text: string; player?: PlayerId }
@@ -53,9 +53,9 @@ export function nameParts(text: string, players: readonly PlayerId[], nameOf: Wr
     return false;
   };
   // Full names first, so a last name never takes a piece of another man's full name.
-  const full = (m: PersonName): string => `${m.firstName} ${m.lastName}`.trim();
+  const full = (m: PersonName): string => `${m.first} ${m.last}`.trim();
   const left = men.filter((m) => men.some((x) => x.id !== m.id && full(x) === full(m)) || !mark(m.id, full(m)));
-  for (const m of left) if (!men.some((x) => x.id !== m.id && x.lastName === m.lastName)) mark(m.id, m.lastName);
+  for (const m of left) if (!men.some((x) => x.id !== m.id && x.last === m.last)) mark(m.id, m.last);
   spots.sort((a, b) => a.at - b.at);
   const out: TextPart[] = [];
   let at = 0;

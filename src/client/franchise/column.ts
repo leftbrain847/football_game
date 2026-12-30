@@ -45,7 +45,7 @@ export interface StoryPageOptions {
 
 /** One man's story so far: every line printed about him, oldest first. */
 export function storyPage(state: FranchiseState, desk: WriterDesk, id: PlayerId, o: StoryPageOptions): HTMLElement {
-  const p = state.players[id], n = desk.nameOf(id), name = p ? fullName(p) : n ? `${n.firstName} ${n.lastName}` : 'A player who has left';
+  const p = state.players[id], n = desk.nameOf(id), name = p ? fullName(p) : n ? `${n.first} ${n.last}` : 'A player who has left';
   const years = storyOf(desk, id);
   const line = (l: StoryLine): HTMLElement => el('li', {}, [
     el('span', { className: 'wr-wk', text: whenWords(l.when) }),

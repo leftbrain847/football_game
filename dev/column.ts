@@ -35,7 +35,7 @@ function sample(f: FranchiseState): { desk: WriterDesk; back: PlayerId } {
       it(`${name(qb)} has thrown one interception in five games. Last year he had six by now.`, [qb]),
       it(`${name(lt)} has not missed a snap since he signed.`, [lt])),
   ];
-  return { back: rb, desk: { writer: 'Sample Writer', columns, threads: [{ id: 'rb', kind: 'late_pick', player: rb, opened: { year: y - 4, week: 0 }, beats: [], asks: '', closed: null }], nameOf: (id) => f.players[id] ?? null } };
+  return { back: rb, desk: { writer: 'Sample Writer', columns, threads: [{ id: 'rb', kind: 'late_pick', player: rb, opened: { year: y - 4, week: 0 }, beats: [], asks: '', closed: null }], nameOf: (id) => { const p = f.players[id]; return p ? { first: p.firstName, last: p.lastName } : null; } } };
 }
 
 const q = new URLSearchParams(location.search), f0 = generateFranchise(21, { league: { conferences: 2, divisionsPerConference: 2, teamsPerDivision: 2 } });
@@ -45,17 +45,19 @@ const desk: WriterDesk = q.get('view') === 'quiet' ? { ...s.desk, columns: [{ wh
 setFaceSource(f);
 installShell();
 setShellFranchise({ label: team.abbreviation, team: nothing, league: nothing, roster: nothing, film: nothing, design: nothing });
-const story = (id: PlayerId, back: () => void): void => {
-  render(storyPage(f, desk, id, {
-    back, backLabel: 'Back', open: (x) => story(x, returnTo(() => story(id, back))),
-    player: () => { const here = returnTo(() => story(id, back)); render(careerPage(f, id, { back: here, backLabel: 'Back', following: false, onFollow: nothing })); window.scrollTo(0, 0); },
+const story = (id: PlayerId, backTo: () => void): void => {
+  const back = returnTo(backTo);
+  const draw = (): void => render(storyPage(f, desk, id, {
+    back, backLabel: 'Back', open: (x) => story(x, draw),
+    player: () => { render(careerPage(f, id, { back: returnTo(draw), backLabel: 'Back', following: false, onFollow: nothing })); window.scrollTo(0, 0); },
   }));
+  draw();
   window.scrollTo(0, 0);
 };
 const home = (): void => openSeason({
   state: () => f, sim: leagueSim(), host: { world: worldKey(f), state: () => f, save: async () => {}, open: nothing }, save: async () => {},
   frame: {
-    bar: () => appBar({ kicker: 'Franchise', title: team.abbreviation }), top: () => [hero(teamName(team), 'Sample lines, to judge the page by')], column: () => columnSection(desk, (id) => story(id, returnTo(home))),
+    bar: () => appBar({ kicker: 'Franchise', title: team.abbreviation }), top: () => [hero(teamName(team), 'Sample lines, to judge the page by')], column: () => columnSection(desk, (id) => story(id, home)),
     middle: () => [], sim: () => document.createElement('div'), bottom: () => [],
   },
 });

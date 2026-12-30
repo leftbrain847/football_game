@@ -32,6 +32,8 @@ import { facePortrait, setFaceSource } from '../faces';
 import { saveQueue } from './save_queue';
 import { openSaves, saveFranchise } from './store';
 import { careerPage } from './career';
+import { columnSection, storyPage } from './column';
+import { writerDesk } from './writer_desk';
 import { openTradeSheet } from './trade';
 import { openLeague } from '../league/screen';
 import { playRowOf } from '../league/play_link';
@@ -156,6 +158,16 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
     const back = returnTo(backTo);
     const draw = (): void => render(careerPage(state, id, { back, backLabel, following: follow.is(id), onFollow: () => { follow.toggle(id); draw(); } }));
     draw();
+  };
+  /** What the writer has written of one man so far (./column.ts): from a name in the week's column. */
+  const story = (id: PlayerId, backTo: () => void): void => {
+    const desk = writerDesk(state);
+    if (!desk) return;
+    // The way back is made once, on leaving where he was tapped; coming back here from another page draws this one again.
+    const back = returnTo(backTo);
+    const draw = (): void => render(storyPage(state, desk, id, { back, backLabel: 'Back', open: (x) => story(x, draw), player: state.players[id] ? () => player(id, draw, 'Back') : null }));
+    draw();
+    window.scrollTo(0, 0);
   };
   const depth = (focus?: { slot: ChartSlot; pkg?: PackageId; playerId?: string; sheet?: boolean }, back: () => void = home): void => void (!waitForSim() && openDepthChart({
     state, teamId: team.id, ...(focus ? { focus } : {}),
@@ -409,6 +421,7 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
           el('button', { text: 'File', className: 'ghost fr-bar-btn', onClick: fileMenu }),
         ] }),
         top: () => [header(), challengeSection(state)],
+        column: () => columnSection(writerDesk(state), (id) => story(id, home)),
         middle: () => [el('div', { className: 'ui-grid fr-hub' }, [
           tile('Depth chart', 'Who starts where, in every package', () => depth()),
           tile('Exhibition', 'Any opponent, outside the season', play),

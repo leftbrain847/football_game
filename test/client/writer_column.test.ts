@@ -6,7 +6,7 @@ import type { Column, Item } from '../../src/league/writer/types';
 import { fakePage, type FakeNode } from './fake_dom';
 
 const people: Record<string, PersonName> = {
-  a: { firstName: 'Dane', lastName: 'Ortega' }, b: { firstName: 'Luis', lastName: 'Ortega' }, c: { firstName: 'Cal', lastName: 'West' }, d: { firstName: 'Will', lastName: 'Westbrook' }, e: { firstName: 'Ortega', lastName: 'Lee' },
+  a: { first: 'Dane', last: 'Ortega' }, b: { first: 'Luis', last: 'Ortega' }, c: { first: 'Cal', last: 'West' }, d: { first: 'Will', last: 'Westbrook' }, e: { first: 'Ortega', last: 'Lee' },
 };
 const nameOf = (id: string): PersonName | null => people[id] ?? null;
 const named = (text: string, ...ids: string[]): [string, string][] => nameParts(text, ids, nameOf).flatMap((p) => (p.player ? [[p.player, p.text] as [string, string]] : []));

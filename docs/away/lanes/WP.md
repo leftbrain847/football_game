@@ -10,7 +10,7 @@ One value, `WriterDesk` (`src/client/franchise/column_text.ts`), or null when th
 - `writer`: the name the column is signed with (WO or WW to choose).
 - `columns`: everything in print for the user's team, oldest first, as `Column[]`. A man's story is made only of lines really printed about him, so past columns must be there or be worked out again word for word.
 - `threads`: `Thread[]`, to put the lines his thread stands on first.
-- `nameOf(id)`: `{ firstName, lastName }`, also for men who have left the league (`state.players` forgets them).
+- `nameOf(id)`: `{ first, last }` (WW's shape), also for men who have left the league (`state.players` forgets them).
 
 Names in the words are found from `Item.players`: write a man's full name the first time in an item, or his last name when no other man of that item shares it, and list everyone named in `players`.
 
