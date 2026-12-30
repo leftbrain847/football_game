@@ -66,6 +66,18 @@ describe('a take is made from facts and settled by later ones', () => {
     expect(run([won(1)]).takes).toEqual([]);
   });
 
+  it('counts a job won late, as the column did, and one lost late', () => {
+    const d = { how: 'drafted', round: 1, pick: 9 }, job = (kind: string, y: number, w: number): Fact => fact(at(y, w), kind, { slot: 'CB1', trial: false }, MAN);
+    const pick = [fact(at(2027, 0), 'drafted', { round: 1, pick: 9, starts: false }, MAN), season(2027), year(2027, 1, { ...d, seasons: 0 })], won = job('won_job', 2028, 17);
+    // Started seven of 17, and the job is his: the opinion was right, and that fact settled it.
+    expect(only([...pick, won, season(2028), year(2028, 7, { ...d, seasons: 1 })])).toMatchObject({ kind: 'pick_will_start', settled: { right: true, by: [won.id] } });
+    // Won it and lost it again: seven starts are only seven starts.
+    expect(only([...pick, job('won_job', 2028, 8), job('lost_job', 2028, 14), season(2028), year(2028, 7, { ...d, seasons: 1 })]).settled).toMatchObject({ right: false });
+    // A starter to the end of the deal, but for the end.
+    const lost = job('lost_job', 2028, 12);
+    expect(only([kept(2027, 24, 3), season(2027), year(2027, 17), lost, season(2028), year(2028, 12)]).settled).toEqual({ when: at(2028, END), right: false, by: [lost.id] });
+  });
+
   it('never doubts again a man who proved him wrong', () => {
     const facts = [kept(2027, 31, 3), season(2027), year(2027, 17), season(2028), year(2028, 17), season(2029), year(2029, 17), kept(2030, 34, 3)];
     expect(run(facts).takes.filter((t) => DOUBTS.has(t.kind))).toHaveLength(1);

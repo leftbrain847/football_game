@@ -14,3 +14,4 @@ J, 2026-12-29: one writer, "stories followed over years. I care less about the p
 - **Also dropped:** "in the league's top ten within two years" for a young starter. Wrong nine times in ten; he now says the man will beat this year's number, which is about even.
 - **Braver, and more often** (2026-12-30, from the reader lane's ten seasons): a run of four ends within two games; a young starter's deal, nearly always right, comes up less. About five opinions every two seasons.
 - **Said until it runs** (2026-12-30): a season's last column is too full for a new opinion, so the long ones were never printed. What went unsaid is raised again in the summer and the first two weeks, while the man is here and nothing has answered it.
+- **A job is a job** (2026-12-30): he has it when he started half the games, or won it and still held it at the end. The answer names the fact the column printed at the time.

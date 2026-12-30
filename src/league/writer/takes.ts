@@ -217,20 +217,28 @@ function verdict(t: Take, d: Desk): Verdict {
   return d.when.year > by ? { drop: 'unknown', by: null } : null;
 }
 
-/** At a season's end. No `player_season` means he never started a game in it (facts.ts). */
+/** The last word of year `y` on his job, when it changed hands: the fact that gave it to him, or took it away. */
+const jobNews = (d: Desk, id: PlayerId, y: number): Fact | undefined =>
+  d.all.filter((f) => f.when.year === y && f.when.week < PLAYOFFS && isAbout(f, id) && (f.kind === 'won_job' || f.kind === 'lost_job')).at(-1);
+
+/**
+ * At a season's end. A man has a job here when he started half the games, or took one and still held it at the end:
+ * the column prints a job won in week 17, so an opinion about his job can't be settled as if it never was.
+ * No `player_season` means he never started a game in it (facts.ts). */
 function manVerdict(t: Take, d: Desk, season: Fact, by: number): Verdict {
   const y = season.when.year, last = y >= by, kind = t.kind as TakeKind;
-  const his = d.now.find((f) => f.kind === 'player_season' && isAbout(f, t.about)), job = hadJob(d, his);
-  const hurt = !job && wasHurt(d, t.about!, y, played(recordIn(season)));
+  const his = d.now.find((f) => f.kind === 'player_season' && isAbout(f, t.about)), starter = hadJob(d, his), news = jobNews(d, t.about!, y);
+  const took = !starter && news?.kind === 'won_job' ? news : undefined, lost = starter && news?.kind === 'lost_job' && news.when.week > 0 ? news : undefined, job = starter || took !== undefined;
+  const hurt = !starter && wasHurt(d, t.about!, y, played(recordIn(season)));
   const lastWord = (right: boolean): Verdict => (!last ? null : hurt ? { drop: 'hurt', by: his ?? season } : { right, by: his ?? season });
   switch (kind) {
     // These hang on one year alone.
-    case 'deal_too_long': case 'wont_be_same': return job ? (last ? { right: false, by: his! } : null) : lastWord(true);
-    case 'will_keep_job': return job ? (last ? { right: true, by: his! } : null) : lastWord(false);
+    case 'deal_too_long': case 'wont_be_same': return job ? (last ? { right: false, by: took ?? his! } : null) : lastWord(true);
+    case 'will_keep_job': return starter ? (last ? { right: true, by: his! } : null) : lastWord(false);
     // These can be answered early.
-    case 'wont_start': return job ? { right: false, by: his! } : lastWord(true);
-    case 'pick_will_start': return job ? { right: true, by: his! } : lastWord(false);
-    case 'deal_will_pay': return job ? lastWord(true) : hurt ? { drop: 'hurt', by: his ?? season } : { right: false, by: his ?? season };
+    case 'wont_start': return job ? { right: false, by: took ?? his! } : lastWord(true);
+    case 'pick_will_start': return job ? { right: true, by: took ?? his! } : lastWord(false);
+    case 'deal_will_pay': return lost ? { right: false, by: lost } : job ? lastWord(true) : hurt ? { drop: 'hurt', by: his ?? season } : { right: false, by: his ?? season };
     case 'next_step': {
       if (his && his.data['st'] !== t.test['st']) return last ? { drop: 'unknown', by: his } : null;
       if (his && his.data['st'] === t.test['st'] && (num(his, 'n') ?? 0) > Number(t.test['n'])) return { right: true, by: his };
@@ -352,7 +360,7 @@ function seasonIdeas(d: Desk, f: Fact, id: PlayerId, idea: (k: TakeKind, because
   const { cfg, temper } = d, y = f.when.year, his = seasonsOf(d, id), st = f.data['st'], rank = num(f, 'rank'), n = num(f, 'n') ?? 0, prev = num(f, 'prev');
   if (wasHurt(d, id, y, num(f, 'of') ?? 0)) return [];
   const waited = (num(f, 'seasons') ?? 0) + 1;
-  if (f.data['how'] === 'drafted' && (num(f, 'round') ?? 0) > cfg.earlyRound && waited >= temper.patience && !his.some((g) => hadJob(d, g))) {
+  if (f.data['how'] === 'drafted' && (num(f, 'round') ?? 0) > cfg.earlyRound && waited >= temper.patience && !his.some((g) => hadJob(d, g)) && !d.all.some((g) => g.kind === 'won_job' && isAbout(g, id))) {
     // Never the starter, only if every one of his seasons here was recorded.
     const seen = Array.from({ length: waited }, (_, i) => y - i).every((x) => d.all.some((g) => g.kind === 'season' && g.when.year === x));
     return seen ? idea('wont_start', his, { by: y + cfg.provesIn, waited, round: num(f, 'round') ?? 0 }) : [];

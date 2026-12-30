@@ -413,6 +413,8 @@ export const TAKES: Rule[] = [
   rule('[Bb]efore the season', (_, c) => c.take!.made.year === c.when.year && c.take!.made.week === 0),
   rule('[Aa]fter last season', (_, c) => c.take!.made.year === c.when.year - 1 && c.take!.made.week >= 100),
   rule('^He is gone$', (_, c) => of(c, 'left') !== undefined), rule('^He has retired$', (_, c) => of(c, 'retired') !== undefined),
+  rule('^He has had the job since week N$', (g, c) => c.cited.find((f) => f.kind === 'won_job')?.when.week === n(g)), rule('^He had the job until week N$', (g, c) => c.cited.find((f) => f.kind === 'lost_job')?.when.week === n(g)),
+  rule('^He won the job over the summer$', (_, c) => c.cited.some((f) => f.kind === 'won_job' && d(f, 'summer') === true)),
   rule('^He did not start a game this year$', (_, c) => (num(of(c, 'player_season'), 'starts') || 0) === 0),
   rule('^He started (?<x>\\w+) of (?<z>\\d+)$', (g, c) => num(of(c, 'player_season'), 'starts') === value(g['x']!) && num(of(c, 'player_season'), 'of') === value(g['z']!)),
   rule('^He had N .+, M in the league$', (g, c) => num(of(c, 'player_season'), 'n') === n(g) && num(of(c, 'player_season'), 'rank') === m(g)),

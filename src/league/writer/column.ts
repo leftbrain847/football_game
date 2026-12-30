@@ -299,7 +299,7 @@ export function writeColumn(w: Week, press: Press, cfg: ColumnConfig = DEFAULT_C
     if (!by) return null;
     const since = (k: string): number => Number(by.data[k] ?? 0) - Number(test[k] ?? 0), left = test['left'] !== undefined;
     const came = say(by, 'take.came', 'also', false, {
-      settledBy: by.kind, ranked: by.kind === 'player_season' && test['top'] !== undefined, top: test['top'], name: first?.data['name'], take: t.kind, ...(t.kind === 'next_step' && by.kind === 'player_season' && by.data['st'] === test['st'] ? { passed: true } : {}),
+      settledBy: by.kind, jobWeek: by.when.week, ranked: by.kind === 'player_season' && test['top'] !== undefined, top: test['top'], name: first?.data['name'], take: t.kind, ...(t.kind === 'next_step' && by.kind === 'player_season' && by.data['st'] === test['st'] ? { passed: true } : {}),
       ...(t.about ? {} : left ? { rest: record(since('w'), since('l'), since('t')) } : t.kind === 'will_slip' || t.kind === 'will_climb' ? { rec0: record(test['w'], test['l'], test['t']) } : {}),
     });
     const when = ran.when.year === w.when.year ? (ran.when.week ? `in week ${ran.when.week}` : 'before the season') : ran.when.year === w.when.year - 1 && ran.when.week >= 100 ? 'after last season' : `in ${ran.when.year}`;
