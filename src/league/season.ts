@@ -96,7 +96,7 @@ export function withFilm(ctx: GameContext, s: LeagueSeason): GameContext {
   if (!ctx.learnBase) return c;
   const own = addRecords(ctx.learnBase, s.learned), shared = ctx.game.sharedFilm ?? DEFAULT_SHARED_FILM;
   // Each rostered player's record starts from what the league's film says each choice earns at his position.
-  return { ...c, tendencies: shared.enabled ? withLeagueFilm(own, rosteredPositions(ctx.franchise), shared) : own };
+  return { ...c, tendencies: shared.enabled ? withLeagueFilm(own, rosteredPositions(ctx.franchise), { oddsTries: ctx.game.engine.moves?.ai?.ev?.record?.priorTries, ...shared }) : own };
 }
 
 /** Every rostered player's position, by id. */

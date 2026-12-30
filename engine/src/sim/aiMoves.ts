@@ -28,6 +28,7 @@ import { inchesOver } from './height';
 import { canMove, carrierOf, headingOf, hopShare, moveChance, staminaAt, startMove, threatOf, timingShare, type Threat } from './moves';
 import { passYds, tackleReach } from './yac';
 import { evMeasured, NO_PLAY, rulePay, type MoveOdds, type MoveOption } from './moveRules';
+import { chainOdds } from './next/bc_chain';
 import { ratingDelta } from './ratings';
 import type { AiMoveMemory, PlaySoFar, PlayState, Stone } from './state';
 import { diskOf } from './state';
@@ -328,12 +329,14 @@ export const reaches = (tackler: Stone, carrier: Stone, config: ResolvedConfig):
 
 type Plan = NonNullable<AiMoveMemory['plan']>;
 /** The move just sent written down for his record: beat the man he aimed it at (1) or not (0), less the chance he was given. */
-function noteWin(after: PlayState, before: PlayState, carrierId: string, plan: Plan): PlayState {
+function noteWin(after: PlayState, before: PlayState, carrierId: string, plan: Plan, config: ResolvedConfig): PlayState {
   const e = after.events.slice(before.events.length).find((x) => x.type === 'move');
   const option = (DECISIONS.moveWon as readonly string[]).indexOf(plan.move);
   if (e?.type !== 'move' || option < 0) return after;
   const beat = e.outcome === 'beat' && e.defenderId === plan.defenderId ? 1 : 0;
-  return noteDecision(after, [carrierId, 'moveWon', option, Math.round(100 * (beat - (plan.won ?? 0)))]);
+  // A move he has used already this carry, or chained on, was worth less from the start: that is no news about him.
+  const given = (plan.won ?? 0) * chainOdds(before, carrierId, plan.move, config);
+  return noteDecision(after, [carrierId, 'moveWon', option, Math.round(100 * (beat - given))]);
 }
 
 /** One tick of the chooser (before the players move, like a person's input). */
@@ -364,7 +367,7 @@ export function aiMoveTick(state: PlayState, config: ResolvedConfig): PlayState 
     const tackler = diskOf(s.disks, plan.defenderId);
     const dir = tackler ? aiMoveSide(plan.move, carrier, tackler, config) : undefined;
     const sent = startMove(s, plan.move, dir, config);
-    return { ...(plan.won === undefined ? sent : noteWin(sent, s, carrier.id, plan as Plan)), aiMove: { ...mem, plan: null } };
+    return { ...(plan.won === undefined ? sent : noteWin(sent, s, carrier.id, plan as Plan, config)), aiMove: { ...mem, plan: null } };
   }
   return threat.contactMs < tick ? { ...s, aiMove: { ...mem, plan: null } } : s;
 }
