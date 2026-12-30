@@ -7,19 +7,15 @@
  */
 import {
   DEFAULT_GAME_CONFIG,
-  applyPlay,
   callDefense,
   deepMerge,
   defenseLayer,
   resolveConfig,
-  runPlay,
   startSeries,
   type DeepPartial,
   type GameConfig,
   type PlaySetup,
-  type PlayState,
   type ResolvedConfig,
-  type SimEvent,
 } from '../../../engine/src';
 import { lineupFor, matchLineups, withPersonnel } from '../../franchise';
 import { overall } from '../../franchise/player';
@@ -32,13 +28,17 @@ import { type Tape, type TapeLine } from '../match';
 import { DEFAULT_PREFS_CONFIG, type PrefsConfig } from './prefs';
 import { refitWp, type WpModel } from './wp';
 import { conversionsOf } from './decisions';
-import { DEFAULT_EPA_CONFIG, refitEp, rulePoints, snapEpa, type EpaConfig, type EpModel } from './epa';
+import { DEFAULT_EPA_CONFIG, refitEp, type EpaConfig, type EpModel } from './epa';
 import { DEFAULT_ONE_EP, epRulesKey } from './ep_table';
+import { repEpa } from './practice_rep';
 import { DEFAULT_MUTATE_CONFIG, ideaFrom, type MutateConfig } from './mutate';
 import { playName } from './names';
 import { programLegal } from './legality/view';
 import { baseBook, callInputs, carrierIdOf, compileProgram, motionsOf, type PlayProgram } from './program';
-import { defenseOffseason, type DefenseBook } from './defense_book';
+import { defenseBookOf, defenseOffseason, type DefenseBook, type DefenseLore } from './defense_book';
+import { DEFAULT_DEFENSE_IDEAS } from './defense_ideas';
+import { learnDefenses } from './defense_learn';
+import { DEFAULT_LANDING_CONFIG, hitSpots } from './landing';
 import { DEFAULT_SCHEME_CONFIG, type SchemeConfig } from './scheme';
 import { DEFAULT_CALLER_CONFIG, bookMean, scoreOf, type Belief, type BookEntry, type CallerConfig, type Style, type TeamStaff } from './staff';
 
@@ -297,21 +297,12 @@ export function practiceTotal(state: FranchiseState, teamId: TeamId, program: Pl
     // Situations cycle through the downs and distances a play gets called on.
     const down = 1 + (i % 3), distance = [10, 7, 4, 2][i % 4]!, ytg = 20 + ((i * 17) % 60);
     const series0 = startSeries(rc);
-    const series = { ...series0, drive: { ...series0.drive, down, distance: Math.min(distance, ytg), yardsToGoal: ytg } };
-    const setup: PlaySetup = { seed: s, down, distance: Math.min(distance, ytg), yardsToGoal: ytg, spotX: series.drive.spotX };
+    const setup: PlaySetup = { seed: s, down, distance: Math.min(distance, ytg), yardsToGoal: ytg, spotX: series0.drive.spotX };
     const layer = compileProgram(program, mastery, s ^ 0x2545f491, cfg.caller.mastery);
     const pc = resolveConfig(base, layer, defenseLayer(callDefense(setup, base, s * 7)));
     const pkg = pc.formation.defensePackageId;
     const p = withPersonnel(pc, setup, lineupFor(lineups[0], 'offense', setup, pkg), lineupFor(lineups[1], 'defense', setup, pkg));
-    // House rules read the whole play's events (kept only when there are any).
-    const seen: SimEvent[] | undefined = pc.customRules.list.length ? [] : undefined;
-    const r = runPlay({ config: pc, setup: p.setup, inputs: callInputs(program.id, carrierIdOf(program), motionsOf(program)), ...(seen ? { inputsAt: (st: PlayState) => { seen.push(...st.events); return []; } } : {}), log: false });
-    const after = applyPlay(series, r.state, pc, seen ? [...seen, ...r.state.events] : undefined), last = after.last ?? { outcome: 'continue' as const, yards: 0 };
-    const nd = after.drive;
-    // What a house rule put on the scoreboard for the rep counts too (`rulePoints`; standard rules skip it).
-    const plain = seen && cfg.epa.rulePoints ? applyPlay(series, r.state, { ...pc, customRules: { ...pc.customRules, list: [] } }, [...seen, ...r.state.events]) : null;
-    const ruled = plain ? rulePoints(series.score, { score: after.score, outcome: last.outcome }, { score: plain.score, outcome: plain.last?.outcome ?? 'continue' }, series.drive.offense, cfg.epa) : 0;
-    total += snapEpa(ep, series.drive, last.outcome, { down: nd.down, distance: nd.distance, yardsToGoal: nd.yardsToGoal, sameOffense: nd.offense === series.drive.offense }, cfg.epa) + ruled;
+    total += repEpa({ drive: rc, config: pc, setup: p.setup, inputs: callInputs(program.id, carrierIdOf(program), motionsOf(program)) }, ep, cfg.epa);
   }
   return total;
 }
@@ -352,6 +343,8 @@ export interface OffseasonReport {
   invented: number; tried: number; copied: number; dropped: number; born: string[]; died: string[];
   /** Ideas dropped at the quick cut's screen, before full practice (only while the screen is on). */
   cut?: number;
+  /** Defenses its staffs drew up: ideas tried, and those kept (only with `GameSimConfig.defenseIdeas` on). */
+  defenses?: { tried: number; kept: number };
 }
 
 /**
@@ -414,6 +407,8 @@ export function adaptOffseason(state: FranchiseState, a: AdaptState, tape: Tape,
   };
   const full = cfg.invent.snaps, screen = screenSnaps(cfg);
   const practice = (t: TeamId, program: PlayProgram, mastery: number, pseed: number, ep: EpModel): number => practiced(t, program, mastery, pseed, ep, 0, full, 0) / full;
+  // The staffs' own defenses (./defense_learn.ts): off, no draw is made and nothing below moves.
+  const DI = game.defenseIdeas ?? DEFAULT_DEFENSE_IDEAS, bornDefenses: Record<string, DefenseLore> = {};
   const only = o.teams ? new Set(o.teams) : null;
   const teamIds = state.league.teams.map((t) => t.id).filter((t) => !only || only.has(t));
   for (const t of teamIds) {
@@ -493,6 +488,15 @@ export function adaptOffseason(state: FranchiseState, a: AdaptState, tape: Tape,
       book = book.filter((e) => e !== worst);
       report.dropped++;
     }
+    if (DI.enabled) {
+      const plays = Object.entries(tape.plays).flatMap(([pid, l]) => (a.lore[pid] && programLegal(a.lore[pid]!.program, legalBase) ? [{ program: a.lore[pid]!.program, snaps: l[0] }] : []));
+      const d = learnDefenses({ staff: st, hits: hitSpots(tape.landings?.[t], game.landing ?? DEFAULT_LANDING_CONFIG), plays, prep: prepOf(t), ideas, year, seed, ep, ecfg: cfg.epa, mastery: cfg.mastery.copied + (1 - cfg.mastery.copied) / 2, ...(memo ? { memo } : {}) }, DI, cfg.caller);
+      if (d.book.length || st.defenseBook) st = { ...st, defenseBook: d.book };
+      for (const e of d.born) bornDefenses[e.design.id] = { design: e.design, by: t, born: year, died: null, teams: 1, peakTeams: 1, snaps: 0, turns: true };
+      const r = (report.defenses ??= { tried: 0, kept: 0 });
+      r.tried += d.tried;
+      r.kept += d.born.length;
+    }
     staffs[t] = { ...st, book };
   }
   // Lore: who runs what now; a play no team keeps has died.
@@ -509,6 +513,7 @@ export function adaptOffseason(state: FranchiseState, a: AdaptState, tape: Tape,
   const mix: AdaptState['mix'] = {};
   for (const [t, m] of Object.entries(tape.teams)) mix[t] = Object.fromEntries(Object.entries(m).map(([k, l]) => [k, (l as TapeLine)[0]]));
   // The defense book: designs on film are picked up (nothing happens for a league with no defense designs).
-  const dd = a.defenses ? defenseOffseason(a, staffs, tape, year, seed, teamIds, deepMerge(deepMerge(DEFAULT_GAME_CONFIG, game.engine), rules), proof, cfg) : null;
+  const shelf = defenseBookOf(a), held: AdaptState = Object.keys(bornDefenses).length ? { ...a, defenses: { ...shelf, lore: { ...shelf.lore, ...bornDefenses } } } : a;
+  const dd = held.defenses ? defenseOffseason(held, staffs, tape, year, seed, teamIds, deepMerge(deepMerge(DEFAULT_GAME_CONFIG, game.engine), rules), proof, cfg) : null;
   return { adapt: { staffs: dd ? dd.staffs : staffs, lore, mix, ep, ...(wp ? { wp } : {}), ...(dd ? { defenses: dd.defenses } : {}), rulesKey, ...(epKey !== undefined ? { epKey } : {}) }, report };
 }

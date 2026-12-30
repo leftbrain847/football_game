@@ -22,3 +22,14 @@ One habit: Pro, throw to the outside receiver (Z) up the sideline at the same mo
 
 - The engine marks a throw (`landingOf`, `engine/src/sim/next/ad_learn.ts`): yards across from the ball toward the offense's strong side (so a flipped play is the same spot), yards past the line, who it was for, how long after the snap.
 - **In a game a person plays** it goes on the screen's film (`AdSnap.landing`). **In league games** it goes on the season's film by defending team and square of the field (`Tape.landings`, 8 by 8 yards, `src/league/adapt/landing.ts`; the game's own tape as it is played), behind `GameSimConfig.landing` (off). A record only; it changes no snap (a test plays the same game both ways). The history drops it, as it does the side record.
+
+## Drawing up a defense, and practicing it (league staffs)
+
+- **An idea** (`src/league/adapt/defense_ideas.ts`) is a small edit of a design the staff holds, or of its own calls: one or two men who aren't linemen are each sent at a spot throws have hurt (drawn by what they cost): stood near it, given it to cover, or both. Who, how near and which job are even draws. Nothing says any of them is good.
+- **Practice is paired:** the same snap with the idea and without it, scored in expected points (`practice_rep.ts`, the scoring offenses practice with). Every idea gets 12; the two best get 48 fresh ones (the first 12 don't count: the best of several looks better than it is) and must give up fewer points by two standard errors.
+- **In the offseason** (`defense_learn.ts`), where offenses invent plays: each staff's own spots hit last season, the league's plays as often as they were really run, its own calls. It tries as many ideas as it tries plays (its curiosity). What it holds is practiced again and dropped when it stops helping; designs on film are still copied. The practice can be worked out ahead in the workers, as the plays' is.
+- **In a game** the one chooser weighs each design against playing the call as it is: what practice said, then its real snaps against each play the offense is expected to run beside the call's own (`design@<play>|<id>` in the film). A design the user gave the team is played as before and never weighed.
+- **It turns over:** an idea is drawn for an offense strong to the right and mirrored, man for man by position, for one strong to the left. A user's design stands as drawn.
+- **Legal:** the same check a user's design goes through, under next season's rules.
+- **Off** (`GameSimConfig.defenseIdeas`, `enabled: false`): no draw is made; the same league. On, throws are filmed too.
+- **Seen so far:** in an 8-team league two seasons long (5-minute quarters) one idea was kept, giving up 0.37 points a snap fewer in practice. A league of mixed offenses gives a staff little to aim at, so few should be kept.
