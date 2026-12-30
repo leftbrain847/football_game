@@ -160,7 +160,12 @@ export function playReads(play: PlayProgram | string, base: GameConfig = leagueB
     return { type: 'run', reads: back ? [{ id: back.id, role: back.role, route: null }] : [] };
   }
   // A library route has its own label; a program's routes are named by id, so they're worded by their shape.
-  const named = (def: PathDef | null): string | null => (!def ? null : def.label !== def.id ? def.label : familyLabel(`pass:${routeType({ waypoints: def.waypoints, end: def.end })}`));
-  const reads = s.disks.filter(isReceiver).map((d) => ({ id: d.id, role: d.role as string, route: named(findPath(config.routes.entries, d.routeId)) }));
+  // `routeType` reads + as toward his own sideline; a route drawn in the designer (`mirror: false`) is kept + to the right.
+  const named = (def: PathDef | null, x: number): string | null => {
+    if (!def || def.label !== def.id) return def ? def.label : null;
+    const waypoints = def.mirror === false && x < 0 ? def.waypoints.map((w) => ({ ...w, dx: -w.dx })) : def.waypoints;
+    return familyLabel(`pass:${routeType({ waypoints, end: def.end })}`);
+  };
+  const reads = s.disks.filter(isReceiver).map((d) => ({ id: d.id, role: d.role as string, route: named(findPath(config.routes.entries, d.routeId), d.home.x - s.spotX) }));
   return { type: 'pass', reads: reads.sort((a, b) => slot(a.id) - slot(b.id)) };
 }

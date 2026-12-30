@@ -77,7 +77,7 @@ export function secondsLeftInGame(clock: GameClock, config: ResolvedConfig): num
 }
 
 /** The clock as the AI's fourth-down and conversion calls want it. */
-export const callContext = (clock: GameClock, config: ResolvedConfig): CallContext => ({ secondsLeft: secondsLeftInGame(clock, config) });
+export const callContext = (clock: GameClock, config: ResolvedConfig): CallContext => ({ secondsLeft: secondsLeftInGame(clock, config), ...(clock.overtime ? { overtime: true as const } : {}) });
 
 /** What a finished scrimmage play did to the clock (`before` / `after`: the series either side of `applyPlay`). */
 export function clockEventOfPlay(before: SeriesState, after: SeriesState, play: PlayState, config: ResolvedConfig): ClockEvent {
@@ -124,6 +124,26 @@ function overtimeDone(clock: GameClock, series: SeriesState, config: ResolvedCon
   return clock.overtime.possessions[trailing] >= 1;
 }
 
+/** The most points a try can add under these rules, a house rule's bonus for the offense included. */
+const mostFromTry = (config: ResolvedConfig): number => {
+  const S = config.specialTeams, tiers = S.tries.mode === 'xfl' ? config.sport.conversion.tiered : [];
+  const bonus = config.customRules.list.map((r) => (r.then.id !== 'offensePoints' ? 0 : typeof r.then.n === 'number' && Number.isFinite(r.then.n) ? Math.round(r.then.n) : 1));
+  return (tiers.length ? Math.max(...tiers.map((o) => o.points)) : Math.max(S.extraPoint.points, S.twoPoint.points)) + Math.max(0, ...bonus);
+};
+
+/**
+ * A touchdown (a play's, or a kick run back) whose try can still tie or win it: overtime waits for the try. A game that
+ * runs none ends at the next `beforeSnap`.
+ */
+const tryDecides = (before: SeriesState, after: SeriesState, config: ResolvedConfig): boolean => {
+  if (!config.clock.overtime.tryDecides) return false;
+  const k = after.lastKick;
+  const scorer = after.last !== before.last && after.last?.outcome === 'touchdown' ? before.drive.offense : k && k !== before.lastKick && k.returnTd ? k.scoredBy : null;
+  if (scorer === null) return false;
+  const behind = after.score[other(scorer)] - after.score[scorer];
+  return behind > 0 && behind <= mostFromTry(config);
+};
+
 const finish = (clock: GameClock, series: SeriesState): GameClock => {
   const [a, b] = series.score;
   return { ...clock, phase: 'final', running: false, winner: a === b ? null : a > b ? 0 : 1 };
@@ -135,7 +155,8 @@ const finish = (clock: GameClock, series: SeriesState): GameClock => {
  * a run out of bounds late in a half (`outOfBoundsStopsWithin`), a first
  * down if `firstDownStops`, or the two-minute warning if the play ran through
  * it, and keeps running otherwise. The play clock resets. In overtime, a
- * finished possession counts and the game may end. A quarter that has run out
+ * finished possession counts and the game may end (not before a try that can
+ * still tie or win it). A quarter that has run out
  * ends at the next `beforeSnap` (so a try after a touchdown at 0:00 still happens).
  */
 export function afterPlay(before: SeriesState, after: SeriesState, clock: GameClock, event: ClockEvent, config: ResolvedConfig): GameClock {
@@ -164,7 +185,7 @@ export function afterPlay(before: SeriesState, after: SeriesState, clock: GameCl
     possessions[before.drive.offense] += 1;
     next = { ...next, overtime: { possessions } };
   }
-  return overtimeDone(next, after, config) ? finish(next, after) : next;
+  return overtimeDone(next, after, config) && !tryDecides(before, after, config) ? finish(next, after) : next;
 }
 
 /**
@@ -178,6 +199,8 @@ export function afterPlay(before: SeriesState, after: SeriesState, clock: GameCl
  */
 export function beforeSnap(series: SeriesState, clock: GameClock, seconds: number, config: ResolvedConfig): { series: SeriesState; clock: GameClock } {
   if (clock.phase === 'final') return { series, clock };
+  // A touchdown overtime waited on that got no try (a game without them): it is over.
+  if (overtimeDone(clock, series, config)) return { series, clock: finish(clock, series) };
   const C = config.clock;
   const W = C.twoMinuteWarningSeconds;
   const used = Math.max(0, Math.min(seconds, clock.playClock));
@@ -190,6 +213,17 @@ export function beforeSnap(series: SeriesState, clock: GameClock, seconds: numbe
   }
   if (c.secondsLeft > 0) return { series, clock: c };
   return endPeriod(series, c, config);
+}
+
+/**
+ * A kickoff now would mean nothing: the time is gone and what comes next (a half, overtime, the final) starts with its own or
+ * not at all. A score at the end of any other period is kicked off as the next one starts.
+ */
+export function noTimeToKick(series: SeriesState, clock: GameClock, config: ResolvedConfig): boolean {
+  const C = config.clock;
+  if (!C.noKickAfterTime || clock.secondsLeft > 0) return false;
+  if (clock.quarter <= C.quarters) return clock.quarter === halfQuarters(config) || clock.quarter === C.quarters;
+  return series.score[0] !== series.score[1] || clock.quarter - C.quarters >= C.overtime.maxPeriods;
 }
 
 /** The period has run out: on to the next quarter, halftime, overtime or the final. */
