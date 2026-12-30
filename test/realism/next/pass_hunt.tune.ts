@@ -18,7 +18,7 @@ import { READER, type PassHabit, type Person } from './person';
  * `GAMES=n HABITS='[...]'`: real drives instead, scored in points a drive.
  * `FILM=off`: their practice sees only the play as called and the throw. `npm run tune -- test/realism/next/pass_hunt`.
  */
-interface Habit { play: string; pass: PassHabit; hot?: Partial<Record<ReceiverSlot, string>>; /** Not one habit but several, one drawn each snap (this one among them), so there is no one spot to sit on. */ mix?: Habit[]; }
+interface Habit { play: string; /** Said once the ball is up. */ call?: Person['catchCall']; pass: PassHabit; hot?: Partial<Record<ReceiverSlot, string>>; /** Not one habit but several, one drawn each snap (this one among them), so there is no one spot to sit on. */ mix?: Habit[]; }
 const env: Record<string, string | undefined> = process.env;
 const FEATURES = env['FEATURES'] ?? 'ready', SEED = Number(env['SEED'] ?? 6101), GAME = 40, DRIVE = 6;
 const OVER = JSON.parse(env['OVER'] ?? '{}') as DeepPartial<LayeredConfig>;
@@ -27,7 +27,7 @@ const TIMES = [400, 700, 1000, 1400, 1900, 2500, 3200], HOT_TIMES = [700, 1100, 
 const added = (resolveConfig(base, ...featureLayers(FEATURES)).next as unknown as { pb: { entries: PlayDef[] } }).pb.entries;
 const PLAYS: PlayDef[] = [...DEFAULT_PLAYS.entries, ...(FEATURES === 'ready' ? added : [])].filter((p) => p.type === 'pass');
 const ROUTES = base.routes.entries.map((r) => r.id);
-const nameOf = (h: Habit): string => (h.mix ? `mix of ${h.mix.length + 1}: ` : '') + `${h.play}${h.hot ? `[${Object.entries(h.hot).map(([s, r]) => `${s}=${r}`).join(' ')}]` : ''} ${h.pass.kind === 'rote' ? `${h.pass.slot}@${h.pass.atMs}${h.pass.bullet ? ' bullet' : ''}${h.pass.drift ? ` drift ${h.pass.drift.x},${h.pass.drift.y} ${h.pass.drift.ms}` : ''}${h.pass.off ? ` off ${h.pass.off.x},${h.pass.off.y}` : ''}${h.pass.pumpMs !== undefined ? ` pump ${h.pass.pumpMs}` : ''}` : Object.values(h.pass).join(' ')}`;
+const nameOf = (h: Habit): string => `${h.mix ? `mix of ${h.mix.length + 1}: ` : ''}${h.call ? `(${h.call}) ` : ''}` + `${h.play}${h.hot ? `[${Object.entries(h.hot).map(([s, r]) => `${s}=${r}`).join(' ')}]` : ''} ${h.pass.kind === 'rote' ? `${h.pass.slot}@${h.pass.atMs}${h.pass.bullet ? ' bullet' : ''}${h.pass.drift ? ` drift ${h.pass.drift.x},${h.pass.drift.y} ${h.pass.drift.ms}` : ''}${h.pass.off ? ` off ${h.pass.off.x},${h.pass.off.y}` : ''}${h.pass.pumpMs !== undefined ? ` pump ${h.pass.pumpMs}` : ''}` : Object.values(h.pass).join(' ')}`;
 
 const SETS: Record<string, () => Habit[]> = {
   plays: () => PLAYS.flatMap((p): Habit[] => [{ play: p.id, pass: READER }, ...RECEIVER_SLOTS.flatMap((slot) => TIMES.flatMap((atMs): Habit[] => [false, true].map((bullet) => ({ play: p.id, pass: { kind: 'rote', slot, atMs, ...(bullet ? { bullet } : {}) } }))))]),
@@ -43,7 +43,7 @@ const lineCalls = (h: Habit) => (s: PlayState): PlayerInput[] => {
 /** What the engine took from you, tick by tick, as the screen hands it to their film. */
 const taken = (inputs: PlayerInput[][]): { tick: number; input: PlayerInput }[] | undefined => (env['FILM'] === 'off' ? undefined : inputs.flatMap((x, tick) => x.map((input) => ({ tick, input }))));
 const merge = (ls: readonly DeepPartial<LayeredConfig>[]): DeepPartial<LayeredConfig> => ls.reduce<DeepPartial<LayeredConfig>>((a, l) => deepMerge(a, l), {});
-const specOf = (h: Habit): CellSpec & { person: Person } => ({ playId: h.play, type: 'pass', person: { id: nameOf(h), pass: h.pass, carry: { kind: 'thumb' } }, features: FEATURES, extra: OVER, ...(h.hot ? { atLine: lineCalls(h) } : {}) });
+const specOf = (h: Habit): CellSpec & { person: Person } => ({ playId: h.play, type: 'pass', person: { id: nameOf(h), pass: h.pass, carry: { kind: 'thumb' }, ...(h.call ? { catchCall: h.call } : {}) }, features: FEATURES, extra: OVER, ...(h.hot ? { atLine: lineCalls(h) } : {}) });
 
 /** The habit for a snap: the one, or one of the mix by the snap's own number. */
 const turn = (h: Habit, i: number): Habit => (h.mix ? [h, ...h.mix][(Math.imul(i ^ 0x5bd1e995, 2654435761) >>> 9) % (h.mix.length + 1)]! : h);
