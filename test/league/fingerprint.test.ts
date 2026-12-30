@@ -113,7 +113,8 @@ const EXPECTED = {
   // long: switch on, fourth pass (J, 2026-12-28; docs/decisions/switch_on_4.md): contact physics, carriers moving by expected points,
   // real bodies, the person's tackle bonus off. Ablation = the four defaults back returns the previous pin (2076100a…).
   // long: carriers learn from their own moves and no drop-off for a repeated one (J, 2026-12-29; docs/decisions/carrier_own_moves.md): as games, and its seasons are played with records. Ablation = the same returns 9f893323….
-  long: 'e3d2701ebebb0364ac8227d1d1de7f4d',
+  // long: the end-of-game fixes (2026-12-30, held for J by PR number; docs/decisions/end_of_game.md): its two seasons have overtime games. Ablation = the three defaults off returns e3d2701e…; plays, inputs, games and the stamp did not move.
+  long: '01b28f6e8c7d4a4ea72f848b1079f631',
 };
 
 /** A 128-bit hash (four 32-bit multiply-xorshift lanes) over strings and float bits: plain code, no node APIs. */

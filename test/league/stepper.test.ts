@@ -47,6 +47,10 @@ const EXPECTED: Record<string, [string, string]> = {
   // docs/decisions/carrier_own_moves.md). Five standard results moved by the new record in `learned` alone; `standard full
   // length` and `standard kicks run back` play the Next features, so repeats count too; the five adaptive ones are played
   // with records. Ablation = both defaults back under the previous stamp returns every previous pin.
+  // The end-of-game fixes (2026-12-30, held for J by PR number, docs/decisions/end_of_game.md). The five adaptive games moved, results
+  // and logs: the league they are played in is simmed for a year first, and a team there was behind in overtime and punted
+  // (`fourthDown.overtimeLastBall`). The other two fixes move none. The seven standard ones stand, logs too. Ablation = that
+  // default off returns every one.
   'standard 1': ['0bffff4d8b4fbc75:8635', 'e7bb50bd52123c9d:32229'],
   'standard 2': ['198fe9850d69ab52:8991', '20b16073de07f2d1:32067'],
   'standard 3': ['fbf0e24144b9fdde:9280', '7bcce2df48b8baca:31948'],
@@ -55,11 +59,11 @@ const EXPECTED: Record<string, [string, string]> = {
   // New with the `return` kind of play (2026-12-29): kicks run back, stated on.
   'standard kicks run back': ['c44061c0c24f264b:12878', 'cf8d986e95310fa9:55120'],
   'standard xfl + house rule': ['2a12566a72d9820e:12486', 'fbe7c3bb295b6e7a:41030'],
-  'adaptive 0': ['48136f205e1f942e:13974', '56c197115cfee95b:41056'],
-  'adaptive 1': ['3eb192796982f2f3:15638', '537d5d574debbc09:45906'],
-  'adaptive 2': ['ae3e37c88817c81d:13303', '0722ec0242c335c0:39840'],
-  'adaptive 3': ['d947bff216175334:13000', '99f01e5b0ca71b9c:39672'],
-  'adaptive injuries + rotation': ['187b69cd50b717e3:23044', '29c03e5818b12c1f:62081'],
+  'adaptive 0': ['126232a2c3d187c7:13670', '76ee9d75ca189402:41811'],
+  'adaptive 1': ['86e3da68a0e3e365:14204', '1d47feb50d3fe467:42897'],
+  'adaptive 2': ['b8331153c651db44:17079', 'ed5bd036febcb3f2:49410'],
+  'adaptive 3': ['cad3cf9b6487208c:13094', '66e7cce2a3f2bd56:41233'],
+  'adaptive injuries + rotation': ['c9ca077f09de9c4e:22857', '7190a8e102e91aaf:57689'],
 };
 
 const games = [...parityGames(), returnsGame()];
