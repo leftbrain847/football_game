@@ -77,7 +77,7 @@ export function secondsLeftInGame(clock: GameClock, config: ResolvedConfig): num
 }
 
 /** The clock as the AI's fourth-down and conversion calls want it. */
-export const callContext = (clock: GameClock, config: ResolvedConfig): CallContext => ({ secondsLeft: secondsLeftInGame(clock, config) });
+export const callContext = (clock: GameClock, config: ResolvedConfig): CallContext => ({ secondsLeft: secondsLeftInGame(clock, config), ...(clock.overtime ? { overtime: true as const } : {}) });
 
 /** What a finished scrimmage play did to the clock (`before` / `after`: the series either side of `applyPlay`). */
 export function clockEventOfPlay(before: SeriesState, after: SeriesState, play: PlayState, config: ResolvedConfig): ClockEvent {
