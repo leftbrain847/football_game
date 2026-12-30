@@ -14,7 +14,9 @@ import { DEFAULT_LATE_CONFIG } from '../adapt/late';
 import { DEFAULT_LINE_CHECK_CONFIG } from '../adapt/line';
 import { DEFAULT_ONE_EP } from '../adapt/ep_table';
 import { DEFAULT_USAGE_CONFIG, type UsageConfig } from '../usage/config';
+import { DEFAULT_MENTOR_CONFIG } from '../mind/mentor';
 import { DEFAULT_STAY_CONFIG } from '../mind/stay';
+import { DEFAULT_FREAK_CLASS_CONFIG } from '../../franchise/outliers';
 import { DEFAULT_CONDITIONS_CONFIG, DEFAULT_KICKING_CONFIG, type GameSimConfig, type LeagueSimConfig } from '../config';
 import { COL, isKickRow, packWarehouse, PLAY_KINDS, PLAY_LOG, PROGRAM_ORIGINS, SLOTS, unpackWarehouse, type PackedWarehouse, type Warehouse } from '../playlog';
 import { pendingJobs, startYear, stepYear, yearLog } from '../runner';
@@ -44,7 +46,7 @@ export interface SeasonSnapshot {
    * engine-run defenders playing the ball (`next.du.ai.enabled`, off as shipped; written so its own switch-on finds every
    * snapshot saying how it stood). Absent (a snapshot taken before 2026-12-27): off. See `configOfSnapshot`.
    */
-  engineDefaults?: { duAi: boolean; contact?: boolean; moveEv?: boolean; bodies?: boolean; legalBlocks?: boolean; ownMoves?: boolean };
+  engineDefaults?: { duAi: boolean; contact?: boolean; moveEv?: boolean; bodies?: boolean; legalBlocks?: boolean; ownMoves?: boolean; overtimeTry?: boolean; noLateKick?: boolean; lastBall?: boolean };
 }
 
 /** When a season's snapshot is taken. */
@@ -77,7 +79,7 @@ function saidGame(g: GameSimConfig): GameSimConfig {
     ...g,
     ingame: { ...(g.ingame ?? DEFAULT_INGAME_CONFIG) },
     lineCheck: { ...lc, from: [...lc.from], to: [...lc.to] },
-    late: { ...late, playFirst: { ...late.playFirst } },
+    late: { ...late, playFirst: { ...late.playFirst }, ...(late.clockPlays ? { clockPlays: { ...late.clockPlays } } : {}) },
     conditions: { ...(g.conditions ?? DEFAULT_CONDITIONS_CONFIG) },
     kicking: { ...(g.kicking ?? DEFAULT_KICKING_CONFIG) },
     oneEp: { ...one, bootstrap: { ...one.bootstrap }, fit: { ...one.fit } },
@@ -91,7 +93,7 @@ export function snapshotOf(world: LeagueWorld, config: LeagueSimConfig, userTeam
     kind: 'season-snapshot', v: 2, season: world.franchise.clock.year, engineVersion: PLAY_LOG.engineVersion, userTeamId,
     world: { ...world, history: keep ? world.history.slice(-keep) : [], hall: [] },
     // Every league switch is always written out (never left to the default), and the engine default a config does not carry: see `configOfSnapshot`.
-    config: { ...config, game: saidGame(config.game), oneWorth: { ...(config.oneWorth ?? DEFAULT_USAGE_CONFIG.oneWorth) }, ...((config.stay ?? DEFAULT_STAY_CONFIG).enabled ? { stay: { ...(config.stay ?? DEFAULT_STAY_CONFIG) } } : {}) },
+    config: { ...config, game: saidGame(config.game), oneWorth: { ...(config.oneWorth ?? DEFAULT_USAGE_CONFIG.oneWorth) }, ...((config.stay ?? DEFAULT_STAY_CONFIG).enabled ? { stay: { ...(config.stay ?? DEFAULT_STAY_CONFIG) } } : {}), ...((config.mentor ?? DEFAULT_MENTOR_CONFIG).enabled ? { mentor: { ...(config.mentor ?? DEFAULT_MENTOR_CONFIG) } } : {}), ...((config.freaks ?? DEFAULT_FREAK_CLASS_CONFIG).enabled ? { freaks: { ...(config.freaks ?? DEFAULT_FREAK_CLASS_CONFIG) } } : {}) },
     engineDefaults: engineDefaultsNow(),
   };
 }
@@ -104,6 +106,8 @@ const engineDefaultsNow = () => ({
   duAi: DEFAULT_GAME_CONFIG.next.du.ai.enabled, contact: DEFAULT_GAME_CONFIG.moves.contact.enabled,
   moveEv: DEFAULT_GAME_CONFIG.moves.ai.ev.enabled, bodies: DEFAULT_GAME_CONFIG.run.bodies.enabled,
   legalBlocks: DEFAULT_GAME_CONFIG.next.ki.returns.block.noneInTheBack, ownMoves: DEFAULT_GAME_CONFIG.moves.ai.ev.record.enabled,
+  overtimeTry: DEFAULT_GAME_CONFIG.clock.overtime.tryDecides, noLateKick: DEFAULT_GAME_CONFIG.clock.noKickAfterTime,
+  lastBall: DEFAULT_GAME_CONFIG.specialTeams.fourthDown.overtimeLastBall,
 });
 
 /**
@@ -118,7 +122,10 @@ const engineDefaultsNow = () => ({
  * physics, carriers moving by expected points and the real bodies (`contact`, `moveEv`, `bodies`: on by default since
  * the fourth switch-on, 2026-12-28, docs/decisions/switch_on_4.md; absent: off), and no block in the back on a kick
  * return (`legalBlocks`, on since 2026-12-29, docs/decisions/kick_returns.md; absent: off), and carriers learning from
- * their own moves (`ownMoves`, on since 2026-12-29, docs/decisions/carrier_own_moves.md; absent: off).
+ * their own moves (`ownMoves`, on since 2026-12-29, docs/decisions/carrier_own_moves.md; absent: off), and overtime
+ * waiting for a try that can still tie or win it (`overtimeTry`, since 2026-12-30; absent: off), and no kickoff run
+ * back once a half's or the game's time is gone (`noLateKick`, the same day; absent: off), and a computer team behind in
+ * overtime keeping the ball (`lastBall`, the same day; absent: off).
  *
  * The one expected-points table (`game.oneEp`, on by default since the third switch-on the same day,
  * docs/decisions/switch_on_3.md) is a league setting like those four: a snapshot that does not state it is played
@@ -135,11 +142,17 @@ const engineDefaultsNow = () => ({
 export function configOfSnapshot(snap: Pick<SeasonSnapshot, 'config' | 'engineDefaults'>): LeagueSimConfig {
   const g = snap.config.game, engine = g.engine as DeepPartial<GameConfig>;
   // A man's say when his deal ends is written only when on, so a snapshot without it was played with it off.
-  const config: LeagueSimConfig = snap.config.stay || !DEFAULT_STAY_CONFIG.enabled ? snap.config : { ...snap.config, stay: { ...DEFAULT_STAY_CONFIG, enabled: false } };
+  const stayed: LeagueSimConfig = snap.config.stay || !DEFAULT_STAY_CONFIG.enabled ? snap.config : { ...snap.config, stay: { ...DEFAULT_STAY_CONFIG, enabled: false } };
+  // Teaching (mind/mentor.ts) the same.
+  const taught: LeagueSimConfig = snap.config.mentor || !DEFAULT_MENTOR_CONFIG.enabled ? stayed : { ...stayed, mentor: { ...DEFAULT_MENTOR_CONFIG, enabled: false } };
+  // And rare bodies in a draft class.
+  const config: LeagueSimConfig = snap.config.freaks || !DEFAULT_FREAK_CLASS_CONFIG.enabled ? taught : { ...taught, freaks: { ...DEFAULT_FREAK_CLASS_CONFIG, enabled: false } };
   // Each engine switch as it stood then, laid over where today's default differs and its overrides say nothing.
   const was = snap.engineDefaults, now = engineDefaultsNow(), said = {
     duAi: engine.next?.du?.ai?.enabled, contact: engine.moves?.contact?.enabled, moveEv: engine.moves?.ai?.ev?.enabled, bodies: engine.run?.bodies?.enabled,
     legalBlocks: engine.next?.ki?.returns?.block?.noneInTheBack, ownMoves: engine.moves?.ai?.ev?.record?.enabled,
+    overtimeTry: engine.clock?.overtime?.tryDecides, noLateKick: engine.clock?.noKickAfterTime,
+    lastBall: engine.specialTeams?.fourthDown?.overtimeLastBall,
   };
   const lay = (k: keyof typeof now): boolean => said[k] === undefined && (was?.[k] ?? false) !== now[k];
   const layer: DeepPartial<GameConfig> = {
@@ -150,7 +163,11 @@ export function configOfSnapshot(snap: Pick<SeasonSnapshot, 'config' | 'engineDe
       ...(lay('contact') ? { contact: { enabled: was?.contact ?? false } } : {}),
       ...(lay('moveEv') || lay('ownMoves') ? { ai: { ev: { ...(lay('moveEv') ? { enabled: was?.moveEv ?? false } : {}), ...(lay('ownMoves') ? { record: { enabled: was?.ownMoves ?? false } } : {}) } } } : {}),
     } } : {}),
+    ...(lay('overtimeTry') || lay('noLateKick') ? { clock: {
+      ...(lay('overtimeTry') ? { overtime: { tryDecides: was?.overtimeTry ?? false } } : {}), ...(lay('noLateKick') ? { noKickAfterTime: was?.noLateKick ?? false } : {}),
+    } } : {}),
     ...(lay('bodies') ? { run: { bodies: { enabled: was?.bodies ?? false } } } : {}),
+    ...(lay('lastBall') ? { specialTeams: { fourthDown: { overtimeLastBall: was?.lastBall ?? false } } } : {}),
   };
   const sayEngine = Object.keys(layer).length > 0;
   if (g.ingame && g.lineCheck && g.late && g.conditions && g.kicking && g.oneEp && snap.config.oneWorth && !sayEngine) return config;

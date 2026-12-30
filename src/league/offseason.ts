@@ -19,14 +19,16 @@ import { dropPins, pinTable } from '../franchise/pins';
 import { DEFAULT_GEN } from '../franchise/genconfig';
 import { ageOf, careerAges, overall } from '../franchise/player';
 import { POSITIONS, type Position } from '../franchise/positions';
-import { DEFAULT_SCOUTING_CONFIG, generateClass, generateSchools } from '../franchise/scouting';
-import type { Prospect } from '../franchise/scouting/types';
+import { DEFAULT_FREAK_CLASS_CONFIG, maybeOutlier, type FreakClassConfig } from '../franchise/outliers';
+import { DEFAULT_SCOUTING_CONFIG, generateClass, generateSchools, measurablesOf } from '../franchise/scouting';
+import type { Prospect, School } from '../franchise/scouting/types';
 import { deriveSeed, playerIdOf } from '../franchise/seeds';
 import { DEFAULT_FIT_MODEL, DEFAULT_TRADE_CONFIG, DEFAULT_TRADE_MODELS, evaluateTrade, executeTrade, hashUnit, playerAsset, tradeContext, type TradeModels, type TradeSides } from '../franchise/trade';
 import type { FranchiseState, Player, PlayerId, TeamId } from '../franchise/types';
 import { seeded } from '../teams';
 import { DEFAULT_LEAGUE_SIM_CONFIG, type LeagueSimConfig } from './config';
 import { developPlayer } from './develop';
+import type { Lesson } from './mind/mentor';
 import { reshapeProspect, shapeBodyLimits, trimShape } from './sandbox/players';
 import type { Measurables } from '../franchise/scouting/types';
 import type { SandboxSettings } from './sandbox';
@@ -45,14 +47,15 @@ export function rosteredIds(state: FranchiseState): Set<PlayerId> {
 /** Free agents: in the league, on no roster. */
 export const freeAgents = (state: FranchiseState): PlayerId[] => { const on = rosteredIds(state); return Object.keys(state.players).filter((id) => !on.has(id)).sort(); };
 
-/** 1. Everyone one year on (the clock already shows the new season's year). */
-export function developAll(state: FranchiseState, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, fcfg: FranchiseConfig = DEFAULT_FRANCHISE_CONFIG): FranchiseState {
+/** 1. Everyone one year on (the clock already shows the new season's year). `lessons`: who was taught, and by how much (mind/mentor.ts). */
+export function developAll(state: FranchiseState, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, fcfg: FranchiseConfig = DEFAULT_FRANCHISE_CONFIG, lessons?: ReadonlyMap<PlayerId, Lesson>): FranchiseState {
   const players: FranchiseState['players'] = {}, year = state.clock.year;
   // The sandbox's player shapes (src/league/sandbox) widen what a body or a rating may grow to.
   const shape = sandboxOf(state).players, ratingMax = sandboxOf(state).ratingMax, ratingMin = sandboxOf(state).ratingMin;
   const lim = shape ? shapeBodyLimits(shape) : null;
   const f = lim ? { ...fcfg, weightLb: { min: Math.min(fcfg.weightLb.min, lim.weightLb[0]), max: Math.max(fcfg.weightLb.max, lim.weightLb[1]) } } : fcfg;
-  for (const [id, p] of Object.entries(state.players)) players[id] = ratingMax || ratingMin !== undefined ? developPlayer(p, year, state.seed, cfg.aging, f, ratingMax ?? DEFAULT_GEN.ratingCap, ratingMin ?? 0) : developPlayer(p, year, state.seed, cfg.aging, f);
+  const top = (ratingMax || ratingMin !== undefined ? ratingMax : undefined) ?? DEFAULT_GEN.ratingCap;
+  for (const [id, p] of Object.entries(state.players)) players[id] = developPlayer(p, year, state.seed, cfg.aging, f, top, ratingMin ?? 0, lessons?.get(id)?.share ?? 0);
   return { ...state, players };
 }
 
@@ -115,27 +118,35 @@ export function playerFromProspect(p: Prospect, id: PlayerId, schoolName: string
   };
 }
 
-/**
- * 3a. This year's scouting class, added as free agents (withdrawn prospects stay in school). With the sandbox's player
- * shapes, each prospect is moved into them first (`reshapeProspect`: body, ratings and testing numbers). `testing` has
- * each new player's testing numbers.
- */
-export function addScoutingClass(state: FranchiseState, draftYear: number, dcfg: DraftConfig = DEFAULT_DRAFT_CONFIG): { state: FranchiseState; ids: PlayerId[]; testing: Record<PlayerId, Measurables> } {
+/** The prospects a league's own draft of `draftYear` brings (none who stayed in school), and the schools they come from: the same every time it is asked. */
+export function classOf(state: Pick<FranchiseState, 'seed' | 'league'>, draftYear: number, dcfg: DraftConfig = DEFAULT_DRAFT_CONFIG): { prospects: Prospect[]; schools: School[] } {
   const schools = generateSchools(state.seed);
-  const school = new Map(schools.map((s) => [s.id, s.name] as const));
   // A class sized to the league: as many prospects per pick as the draft config's rookie classes (a 32-team league gets about the scouting default).
   const size = Math.round(dcfg.rookieRounds * state.league.teams.length * dcfg.draftClass.perPick);
   const scfg = { ...DEFAULT_SCOUTING_CONFIG, class: { ...DEFAULT_SCOUTING_CONFIG.class, size } };
+  return { schools, prospects: generateClass(deriveSeed(state.seed, 'league-class'), draftYear, schools, scfg).filter((p) => !p.withdrawn) };
+}
+
+/**
+ * 3a. This year's scouting class, added as free agents (withdrawn prospects stay in school). With the sandbox's player
+ * shapes, each prospect is moved into them first (`reshapeProspect`: body, ratings and testing numbers). `testing` has
+ * each new player's testing numbers. `freaks`: now and then a man's own seed makes him a rare body (outliers.ts), at the
+ * chance a new league's players have; his testing is measured again. A position the commissioner has shaped keeps his shape.
+ */
+export function addScoutingClass(state: FranchiseState, draftYear: number, dcfg: DraftConfig = DEFAULT_DRAFT_CONFIG, freaks: FreakClassConfig = DEFAULT_FREAK_CLASS_CONFIG): { state: FranchiseState; ids: PlayerId[]; testing: Record<PlayerId, Measurables> } {
+  const cls = classOf(state, draftYear, dcfg), school = new Map(cls.schools.map((s) => [s.id, s.name] as const));
   // The sandbox's player shapes: the new class moved into the league's distributions.
   const shape = trimShape(sandboxOf(state).players ?? {});
   const shaped = Object.keys(shape).length > 0;
-  const prospects = generateClass(deriveSeed(state.seed, 'league-class'), draftYear, schools, scfg).filter((p) => !p.withdrawn).map((p) => (shaped ? reshapeProspect(p, shape) : p));
+  const prospects = shaped ? cls.prospects.map((p) => reshapeProspect(p, shape)) : cls.prospects;
   const players = { ...state.players }, ids: PlayerId[] = [], testing: Record<PlayerId, Measurables> = {};
   let next = state.nextPlayerNo;
   for (const p of prospects) {
     const id = playerIdOf(next++);
-    players[id] = playerFromProspect(p, id, school.get(p.schoolId) ?? '');
-    testing[id] = p.truth.measurables;
+    const plain = playerFromProspect(p, id, school.get(p.schoolId) ?? '');
+    const man = freaks.enabled && !shape[p.position] ? maybeOutlier(state.seed, plain, freaks.outliers) : plain;
+    players[id] = man;
+    testing[id] = man === plain ? p.truth.measurables : measurablesOf(seeded(deriveSeed(p.year, 'freak-testing', p.id)), man.ratings, man.heightIn, man.weightLb);
     ids.push(id);
   }
   return { state: { ...state, players, nextPlayerNo: next }, ids, testing };
@@ -152,9 +163,9 @@ export type Prefs = Record<TeamId, Record<string, number>>;
  * and the most they move a price on a board (`max`).
  */
 export interface HeightPrefs { prefs: Prefs; binIn: number }
-export function runDraft(state: FranchiseState, order: readonly TeamId[], prefs?: Prefs, prefBinLb = 10, posPrefs?: Record<TeamId, Partial<Record<string, number>>>, feed: DraftFeed = {}, ratingPrefs?: DraftState['ratingPrefs'], heights?: HeightPrefs, points?: { of: (withClass: FranchiseState, pool: readonly PlayerId[]) => DraftState['usagePoints']; max?: number }): FranchiseState {
+export function runDraft(state: FranchiseState, order: readonly TeamId[], prefs?: Prefs, prefBinLb = 10, posPrefs?: Record<TeamId, Partial<Record<string, number>>>, feed: DraftFeed = {}, ratingPrefs?: DraftState['ratingPrefs'], heights?: HeightPrefs, points?: { of: (withClass: FranchiseState, pool: readonly PlayerId[]) => DraftState['usagePoints']; max?: number }, freaks: FreakClassConfig = DEFAULT_FREAK_CLASS_CONFIG): FranchiseState {
   const draftYear = state.clock.year - 1;
-  const cls = addScoutingClass(state, draftYear);
+  const cls = addScoutingClass(state, draftYear, DEFAULT_DRAFT_CONFIG, freaks);
   let s = startDraft(cls.state, 'rookie', undefined, undefined, undefined, { pool: cls.ids, teamOrder: order, ...(prefs ? { prefs, prefBinLb } : {}) });
   if (posPrefs && Object.values(posPrefs).some((p) => Object.keys(p).length)) s = withPosPrefs(s, posPrefs);
   if (ratingPrefs) s = withRatingPrefs(s, ratingPrefs);

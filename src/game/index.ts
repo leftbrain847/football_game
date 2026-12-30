@@ -11,6 +11,7 @@ export * from './controls';
 export * from './session';
 export * from './your_clock';
 export * from './after_whistle';
+export * from './kneel';
 export * from './flow';
 export * from './pose';
 export * from './motion_pick';

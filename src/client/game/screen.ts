@@ -40,6 +40,8 @@ import {
   isReceiver,
   runDefOf,
   renderView,
+  clockPlaySnap,
+  type ClockPlayKind,
   type PlayDef,
   type PlaySetup,
   type ResolvedConfig,
@@ -247,7 +249,7 @@ import { openingSpeed, saveSpeed, speedPanel } from '../game_speed';
 import { loadPace, pacePanel, savePace } from '../pace';
 import { controlsSidePanel, loadControlsSide, saveControlsSide } from '../controls_side';
 import { CONTROL_PLACES, loadLayouts, resetLayouts, saveLayout } from './control_places';
-import { DEFAULT_TAP_THROW, dotUnder, tapHold, tapRelease, tapThrowInput, type TapDot } from '../../game/tap_throw';
+import { DEFAULT_TAP_THROW, dotUnder, tapHold, tapRelease, tapsAway, tapThrowInput, type TapDot } from '../../game/tap_throw';
 import { blendShare, DEFAULT_INPUT_RESPONSE, responseNow, sameHold, tickEarly, viewBetween, type InputResponseConfig } from '../../game/input_response';
 import { groundAt } from './ground_at';
 import { FeelImpact } from './feel_impact';
@@ -281,7 +283,7 @@ import { ENGINE_FOURTH, kickOffers, type KickOffer } from '../../game/next/ki_of
 import { runRealismLayer } from '../../game/run_realism';
 import { NEXT_NONE, nextHas, NEXT_FEATURES, nextLayers } from '../../game/next';
 import { catchCallout, catchPadWords, catchWay, DEFAULT_CATCH_PAD } from '../../game/next/ct_pad';
-import { DEFAULT_DU_PAD, duArms, duCallout, duChoices, duHelp, duInput, duSwipe, duWords } from '../../game/next/du_pad';
+import { DEFAULT_DU_PAD, duArms, duCallout, duChoices, duHelp, duInput, duOnWord, duPress, duSwipe, duWords } from '../../game/next/du_pad';
 import { drawDuBall, drawDuCue, drawDuTap } from './next/du_draw';
 import { CLEAR_SKY, skyFor, skyLayers, skyWords, slantOf, type GameSky } from '../../game/next/wx_weather';
 import { drawPrecip } from './next/weather';
@@ -299,6 +301,7 @@ import { QUICK_REPLAY_WORDS, QuickReplay, type SavedReplay } from './presentatio
 import { topPlayScore, DEFAULT_TOP_PLAY } from '../../game/presentation/top_play';
 import { cardEl, CardDeck } from './presentation/deck';
 import { replayCaption } from '../../game/presentation/replay_caption';
+import { DEFAULT_KNEEL as KN, kneelOffer } from '../../game/kneel';
 import { betweenPlays, DEFAULT_BETWEEN_PLAYS, noteSnap, startBetween } from '../../game/presentation/between_plays';
 import { NO_READS, readPlay, readsOn, readsShown, type Reads } from '../../game/next/rd';
 import { FeelSound } from './feel_sound';
@@ -541,6 +544,8 @@ export function runGame(
      * league game. Snaps you play yourself are yours. None: the engine's callers, as before.
      */
     yourStaff?: LiveStaff | null;
+    /** Each snap you played with the ball, once it is over, as Smarter defense sees it (tries, watched and simmed snaps are none). */
+    onYourSnap?: (end: PlayState, events: readonly SimEvent[], np: NextPlay, playId: string) => void;
     /** Your team's staff (its film, your snaps included): the Coach's suggestion in your play picker. None: no suggestion. */
     coach?: TeamStaff | null;
     /** The expected-points model your snaps' EPA is measured with in the play log (the league's). */
@@ -1359,6 +1364,11 @@ export function runGame(
     };
     if (run) later(slice);
   };
+  /** Your snap is over: on their film, and to whoever asked for it. */
+  const sawYours = (end: PlayState): void => {
+    adMemory.saw(end, tape, np, playId, filmed.all);
+    opts.onYourSnap?.(end, tape, np, playId);
+  };
   const adBoard = () => ({ secondsLeft: game.clock ? callContext(game.clock, cfg0Of()).secondsLeft : null, lead: game.series.score[0] - game.series.score[1], try: !!game.try });
   // Field effects (lane FX) follow their switch at once.
   let fieldFxOn = false;
@@ -1852,7 +1862,7 @@ export function runGame(
   // Your defender (src/game/next/du_pad.ts): the d-pad on defense. The fingers off the stick: whether each has made its move, or acted as it landed.
   const DU = DEFAULT_DU_PAD;
   const duOn = () => defending() && curr.phase === 'live' && cfg().next.du.enabled;
-  const duTouches = new Map<number, { start: Vec; onPad: boolean; action: DefenderAction | null; fired: boolean; acted: boolean }>();
+  const duTouches = new Map<number, { start: Vec; onPad: boolean; action: DefenderAction | null; arm: { way: PadArm; move: string } | null; fired: boolean; acted: boolean }>();
   let duBlocks = 0;
   // What a tap on the pad is for now; blocked, a rush move even while the next one isn't ready (it will be when the ring closes).
   const duAction = (): DefenderAction | null => (duRushCue(yourMan(), cfg()) ? 'rushMove' : defenderAction(yourMan(), cfg()));
@@ -2125,18 +2135,26 @@ export function runGame(
   /** A play's name in the hurry-up and Coach rows: as its picker card says. */
   const playName = (id: string): string => pickerPlays().find((p) => p.id === id)?.label ?? cfg0Of().plays.entries.find((p) => p.id === id)?.label ?? id;
 
+  /** The kneel, last of your runs, when the clock makes one worth a look (src/game/kneel.ts): what it does is on its card. */
+  function kneelCard(): PickerCard | null {
+    const offer = canFlip() && !drillRun ? kneelOffer(game, cfg0Of(), !!lg, KN) : null;
+    if (!offer) return null;
+    const c = resolveConfig(cfg(), clockPlaySnap('kneel', cfg()).layer);
+    return { play: { id: 'kneel', type: 'run', label: KN.words.label } as PlayDef, diagram: playDiagram(createPlay(c, np.setup), 'kneel', c), note: offer.note };
+  }
+
   function showPicker(easeMs = 0): void {
-    const cards = pickerCards();
+    const cards = pickerCards(), kneelNow = kneelCard();
     hud.controls(
       hud.easeIn(easeMs, F.pickerRisePx, hud.picker(
         `Call a play${passerLine()}`,
-        cards,
+        kneelNow ? [...cards, kneelNow] : cards,
         tab,
         (t) => {
           tab = t;
           showPicker();
         },
-        call,
+        (id) => void (id === 'kneel' ? callClock('kneel') : call(id)),
         tut ? null : suggestRow(),
         [...kickRow(), ...flipRow(), ...hurryRow()],
       )),
@@ -2164,7 +2182,7 @@ export function runGame(
     }),
   });
   /** Whether the d-pad calls plays now: your line, a game with a picker (not a lesson's or a rep's set play). */
-  const padCalls = (): boolean => canFlip() && !drillRun && !!padOffer && stage.kind === 'presnap' && curr.phase === 'presnap' && !pending.some((i) => i.type === 'snap');
+  const padCalls = (): boolean => canFlip() && !cfg().clockPlays.call && !drillRun && !!padOffer && stage.kind === 'presnap' && curr.phase === 'presnap' && !pending.some((i) => i.type === 'snap');
   /** The call a d-pad way asks for, lined up as an audible is (nothing has moved): the same path as the picker's. */
   function padCall(way: PadDirection): void {
     if (!padCalls()) return;
@@ -2227,7 +2245,7 @@ export function runGame(
   }
   /** The audibles (src/game/presnap.ts): with your play lined up, the plays a digit switches to without leaving the line. */
   function audibleList(): string[] {
-    if (stage.kind !== 'presnap' || watching || tut || repRun) return [];
+    if (stage.kind !== 'presnap' || watching || tut || repRun || cfg().clockPlays.call) return [];
     const engineIds = new Set(cfg0Of().plays.entries.map((p) => p.id)), designIds = new Set(designs.map((d) => d.program.id));
     const inPicker = new Set(pickerPlays().map((p) => p.id)), callable = (id: string): boolean => inPicker.has(id);
     const suggested = opts.coach && suggestOn && !game.try ? coachSuggestions(opts.coach, game.series.drive, base, (pid) => { const id = pickerIdOf(pid, engineIds, designIds); return id && callable(id) ? id : null; }).map((x) => x.playId) : [];
@@ -2312,9 +2330,7 @@ export function runGame(
     }
     // Your coach's timeout in the gap stopped it already.
     if (!game.clock?.running) return callout(AW.words.stopped);
-    const passes = plays.filter((p) => p.type === 'pass').map((p) => p.id);
-    const id = quickCalls(game.log, (x) => passes.includes(x), 1)[0] ?? passes[0];
-    if (id === undefined || call(id) !== undefined) return;
+    if (callClock('spike') !== undefined) return;
     spikeOf = np;
     snapNow();
   }
@@ -2425,6 +2441,11 @@ export function runGame(
       hud.controls();
       // The first rep says how; after that the field stays clear.
       return hint(drillSession && drillSession.rep === 1 ? 'Steer · flick for moves' : '');
+    }
+    // A kneel or a spike has nothing to change at the line.
+    if (cfg().clockPlays.call) {
+      hud.controls();
+      return hud.setHint(KN.words.hike);
     }
     const sel = selectedId ? curr.disks.find((d) => d.id === selectedId) : null;
     const car = carrierRow();
@@ -3074,6 +3095,30 @@ export function runGame(
     presnapControls();
   }
 
+  /** Your kneel or spike (docs/decisions/kneel_and_spike.md) lined up in place of a play. Refused: the reason, said, and nothing lined up. */
+  function callClock(kind: ClockPlayKind): string | void {
+    if (stage.kind !== 'call' || tut || repRun) return;
+    carrier = null;
+    flip = false;
+    calling = kind;
+    if (lg) {
+      const l = lg.lineUp({ clockPlay: kind });
+      if (!l || isRefused(l) || !('ov' in l)) {
+        const why = isRefused(l) ? l.refused : 'No snap to call';
+        callout(why);
+        return why;
+      }
+      lineUpYours(l);
+      lgPick = undefined;
+    } else {
+      newSnap(null, [clockPlaySnap(kind, cfg0Of()).layer]);
+      playId = kind;
+      callNow(kind);
+    }
+    stage = advance(stage, { type: 'called' });
+    presnapControls();
+  }
+
   function recall(): void {
     if (stage.kind !== 'presnap' && !(stage.kind === 'theirs' && stage.step === 'presnap')) return;
     // A rep on defense: Change goes back to the picker (the next rep keeps whatever you pick there).
@@ -3108,7 +3153,7 @@ export function runGame(
   }
 
   function select(id: string | null): void {
-    if (stage.kind !== 'presnap') return;
+    if (stage.kind !== 'presnap' || cfg().clockPlays.call) return;
     selectedId = id === selectedId ? null : id;
     presnapControls();
   }
@@ -3136,7 +3181,7 @@ export function runGame(
   }
 
   /** Calls at the line are on for this snap (`next.ps`, logged with it): not in a drill, while watching, or in a lesson (but one that teaches the hot route). */
-  const lineCallsOn = (): boolean => cfg().next.ps.enabled && (!tut || !!lesson()?.hotRoute) && !drillRun && !watching && !placing && curr.phase === 'presnap' && !pending.some((i) => i.type === 'snap');
+  const lineCallsOn = (): boolean => cfg().next.ps.enabled && !cfg().clockPlays.call && (!tut || !!lesson()?.hotRoute) && !drillRun && !watching && !placing && curr.phase === 'presnap' && !pending.some((i) => i.type === 'snap');
   /** Make a call at the line and say it; on their ball the snap waits for you to see it. */
   function lineMove(m: LineMove | null): void {
     if (!m || !lineCallsOn()) return;
@@ -3226,7 +3271,7 @@ export function runGame(
       watchControls();
     } else if (yours()) {
       hud.controls();
-      hint(drillRun ? '' : pbHint(curr, cfg(), pbGuide()) ?? (curr.call.type === 'run' ? 'Dial steers · tap to pitch it' : placementOn() ? PLACEMENT_HINT : 'Throw when a dot lights up'));
+      hint(drillRun || cfg().clockPlays.call ? '' : pbHint(curr, cfg(), pbGuide()) ?? (curr.call.type === 'run' ? 'Dial steers · tap to pitch it' : placementOn() ? PLACEMENT_HINT : 'Throw when a dot lights up'));
     } else {
       defenseLiveControls();
       hint('Dial steers · tap the field to switch');
@@ -3278,10 +3323,10 @@ export function runGame(
         onWhistle(performance.now());
       });
     }
-    const ranBack = returning !== null, spiked = spikeOf === np && curr.result?.reason === 'throwaway', called = lg ? lgPick : playId;
-    // The hurry-up's play: your last call (a spike isn't one).
+    const ranBack = returning !== null, spiked = spikeOf === np && curr.result?.reason === 'spike', called = lg ? lgPick : playId;
+    // The hurry-up's play: your last call (a spike or a kneel isn't one).
     if (watching) lastCall = null;
-    else if (yours() && spikeOf !== np && !ranBack) lastCall = called ? { id: called, flip } : null;
+    else if (yours() && !np.config.clockPlays.call && !ranBack) lastCall = called ? { id: called, flip } : null;
     rushes = null;
     const { down, distance, yardsToGoal, plays: before } = game.series.drive, clockWas = game.clock ?? null, trying = !!game.try;
     // A watched league snap is the sim's: its step is in the log before it is drawn, so it isn't followed snap by snap.
@@ -3883,7 +3928,7 @@ export function runGame(
   function finishYourLeaguePlay(l: YourLineup, state: PlayState): { record: PlayRecord; pat: LeagueKick | null } {
     const g = lg!, before = game;
     lgMine = null;
-    if (np.offense === 0) adMemory.saw(state, tape, np, playId, filmed.all);
+    if (np.offense === 0 && !np.config.clockPlays.call) sawYours(state);
     // The quarter report counts the scrimmage snaps you played, by the quarter they were in.
     if (game.clock) {
       const after = applyPlay(game.series, state, cfg(), tape);
@@ -3959,7 +4004,7 @@ export function runGame(
       mileSeen.push(...hits);
       mileNow = pickMilestone(hits, M.followed);
     }
-    if (np.offense === 0 && !watching && !game.try && !tut && !repRun) adMemory.saw(state, tape, np, playId, filmed.all);
+    if (np.offense === 0 && !watching && !game.try && !tut && !repRun && !np.config.clockPlays.call) sawYours(state);
     game = res.game;
     return res.record;
   }
@@ -4260,7 +4305,6 @@ export function runGame(
     const next = only ? all.filter((d) => d.receiverId === only).map((d) => ({ ...d, open: 1 })) : all;
     dots = { prev: dots.curr.length > 0 ? dots.curr : next, curr: next };
     reads = readsOn({ on: nextHas(nextGame, 'rd'), yours: yours(), watching, lesson: !!tut }) ? readPlay(reads, curr, cfg(), next) : NO_READS;
-    if (spikeOf === np && canThrow()) pending.push({ type: 'throwAway' });
     if (snapThrow && curr.phase === 'live') {
       const qb = qbOf();
       if (qb) {
@@ -5094,15 +5138,17 @@ export function runGame(
         steerTouch = e.pointerId;
         thumb = defenseDial(p, c, T);
         sendSteer();
-      } else if (duOn() && camTouch?.id !== e.pointerId && (e.pointerType !== 'mouse' || within(p, padCentre(), PL.radiusPx.moves))) {
-        const onPad = within(p, padCentre(), PL.radiusPx.moves);
+      } else if (duOn() && camTouch?.id !== e.pointerId && (e.pointerType !== 'mouse' || within(p, padCentre(), PL.radiusPx.moves) || duOnWord(p, padCentre(), duChoices(yourMan(), cfg(), DU)))) {
+        const words = duChoices(yourMan(), cfg(), DU);
+        const onPad = within(p, padCentre(), PL.radiusPx.moves) || duOnWord(p, padCentre(), words);
         // Nothing to choose between: the action goes as the finger lands, as the big button's did.
         // The first moments of a rush, a tap is off the ball at once; the same finger can still swipe a move.
         const off = onPad && canGo();
         if (off) getOff();
-        const now1 = off || (onPad && !duRushCue(yourMan(), cfg()) && Object.keys(duChoices(yourMan(), cfg(), DU)).length === 0);
+        const now1 = off || (onPad && !duRushCue(yourMan(), cfg()) && Object.keys(words).length === 0);
         if (now1 && !off) defAct();
-        duTouches.set(e.pointerId, { start: { ...p }, onPad, action: duAction(), fired: false, acted: now1 });
+        const way = onPad ? duPress(p, padCentre(), words) : null;
+        duTouches.set(e.pointerId, { start: { ...p }, onPad, action: duAction(), arm: way && { way, move: words[way]!.move }, fired: false, acted: now1 });
       } else if (e.pointerType === 'mouse') mouseSteer = fieldAt(p);
       return;
     }
@@ -5362,6 +5408,8 @@ export function runGame(
       if (way) return duWay(way);
       // On the pad any lift that wasn't a swipe is the one-button play, however slow, if it is still the play it landed
       // on (a thumb waiting for the ring never dives because he came free); off it only a tap switches.
+      // A press on an arm is the word that was on it as the finger landed, if it still says that.
+      if (du.arm && !du.acted) return void (duChoices(yourMan(), cfg(), DU)[du.arm.way]?.move === du.arm.move && duWay(du.arm.way));
       if (du.onPad) return void (!du.acted && du.action !== null && duAction() === du.action && defAct());
       if (t && now - t.at <= T.tapMaxMs && t.moved <= T.tapMaxMovePx) switchNearest();
       return;
@@ -5564,14 +5612,24 @@ export function runGame(
     if (aim) pending.push({ type: 'pumpFake', x: aim.x, y: aim.y });
   }
 
-  /** Tap to throw: a finger down at `at` throws as `style` (src/game/tap_throw.ts): to the leading dot under it, else to the spot. */
-  /** Whether it threw. */
+  /** Whether a spot on the screen is on a control or just off its edge: a tap there is a missed press, not a throw away. */
+  const byControl = (p: Vec) => {
+    if (within(p, dialCentre(), T.dial.grabRadiusPx + TAP.away.clearPx)) return true;
+    const clear = Object.fromEntries(Object.entries(PL.radiusPx).map(([id, r]) => [id, r + TAP.away.clearPx])) as typeof PL.radiusPx;
+    return !!controlAt(p, placesNow(), { ...PL, radiusPx: clear });
+  };
+  /**
+   * Tap to throw: a finger down at `at` throws as `style` (src/game/tap_throw.ts): to the leading dot under it, else to
+   * the spot; a quick tap well behind him or past a sideline throws it away. Whether it threw.
+   */
   function tapThrow(at: Vec, style: ThrowStyle): boolean {
     const qb = qbOf();
     if (!qb || !canThrow()) return false;
     const { w, h } = viewport();
     const shown: TapDot[] = dots.curr.map((d) => ({ receiverId: d.receiverId, spot: d.at, at: field.screenAt(venue.camera, d.at, w, h) }));
-    const input = tapThrowInput(at, shown, fieldAt(at), qb.pos, style, TAP);
+    const ground = fieldAt(at);
+    const away = style === 'touch' && !byControl(at) && !receiverAt(at) && tapsAway(at, shown, ground, qb.pos, cfg().sport.field.widthYds, TAP);
+    const input: PlayerInput | null = away ? { type: 'throwAway' } : tapThrowInput(at, shown, ground, qb.pos, style, TAP);
     if (input) pending.push(input);
     return !!input;
   }
@@ -5728,6 +5786,7 @@ export function runGame(
     if (stage.kind === 'call') {
       const list = pickerCards().filter((c) => c.play.type === tab);
       if (digit !== null && list[digit - 1]) call(list[digit - 1]!.play.id);
+      else if (digit !== null && digit === list.length + 1 && tab === 'run' && kneelCard()) callClock('kneel');
       else if (key === 'tab') {
         e.preventDefault();
         tab = tab === 'run' ? 'pass' : 'run';
@@ -6027,6 +6086,7 @@ export function runGame(
     hooks['markers'] = () => markers;
     // The catch dots as drawn (where, how open): a scripted person throws to them as a thumb would.
     hooks['dots'] = () => dots.curr;
+    hooks['kneel'] = () => callClock('kneel');
     hooks['snap'] = () => snapNow();
     hooks['reads'] = () => reads;
     // Field effects: what the turf has done, and the share drawn.
