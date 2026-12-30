@@ -3,6 +3,7 @@ import { distance } from '../math/vec';
 import { catchPointCalls, resolveContest, type Flight } from './contest';
 import { diskParams } from './diskParams';
 import { endPlay } from './endPlay';
+import { snapArrives } from './run';
 import { startYac } from './yac';
 import { contestBoost, humanOf } from './human';
 import { catchEdge, catchPlan, drawCatch, drawnMeetYds, gather, settleReceiver } from './next/ct_catch';
@@ -27,6 +28,7 @@ export function arriveBall(state: PlayState, config: ResolvedConfig): PlayState 
   if (ball.status !== 'inFlight') return state;
   if (state.timeMs < ball.arriveMs) return drawCatch(settleReceiver(state, config), config);
   const lat = ball.lateral;
+  if (lat?.snap) return snapArrives(state, config);
   // The passer (or whoever tossed a lateral) can't catch his own ball.
   const thrower = lat ? lat.fromId : (passerOf(state)?.id ?? null);
   const boost = contestBoost(state, config);
