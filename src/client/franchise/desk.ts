@@ -35,6 +35,10 @@ export interface DeskHost {
   onBack: () => void;
   /** The rest of the summer is the staff's. */
   staffRest: () => void;
+  /** Its button's words, when it isn't about a whole summer. */
+  restWords?: string;
+  /** The back button's words, when it doesn't go to Team. */
+  backLabel?: string;
 }
 
 /** A man you can tick. */
@@ -56,23 +60,30 @@ interface PickPage {
   done: () => void;
 }
 
+/** A page is drawn again at every tick: the keyboard stays where it was. */
+const focusKey = (): string | undefined => (document.activeElement instanceof HTMLElement ? document.activeElement.dataset['key'] : undefined);
+const refocus = (root: HTMLElement, key: string | undefined): void => { if (key) for (const x of root.querySelectorAll<HTMLElement>('[data-key]')) if (x.dataset['key'] === key) x.focus({ preventScroll: true }); };
+const status = (text: string): HTMLElement => { const p = el('p', { className: 'dk-why', text }); p.setAttribute('role', 'status'); return p; };
+
 function pickPage(h: DeskHost, p: PickPage): void {
   const shown = p.groups.map(() => DESK_UI.page), at = p.groups.map((): Position | '' => ''), body = el('div', { className: 'dk' }), bar = el('div', { className: 'dk-bar' });
   const drawBar = (): void => {
-    const x = p.now(), go = button(x.go, () => { if (p.now().ok) p.done(); }, 'primary');
+    const x = p.now(), go = button(x.go, () => { if (!p.now().ok) return; go.disabled = true; p.done(); }, 'primary');
     go.disabled = !x.ok;
     bar.replaceChildren(
       el('div', { className: 'dk-facts' }, x.facts.map(([k, v, bad]) => el('div', { className: bad ? 'bad' : '' }, [el('span', { text: k }), el('b', { text: v })]))),
-      ...(x.why ? [el('p', { className: 'dk-why', text: x.why })] : []), go,
+      ...(x.why ? [status(x.why)] : []), go,
     );
   };
   const draw = (): void => {
+    const on = focusKey();
     body.replaceChildren(...p.groups.flatMap((g, i) => {
       if (!g.picks.length) return [];
       const rows = g.picks.filter((x) => !at[i] || p.state.players[x.id]!.position === at[i]), cut = g.long ? rows.slice(0, shown[i]) : rows;
       const pos = el('select', { className: 'dk-pos' }, [['', DESK_WORDS.every] as const, ...POSITIONS.map((x) => [x, POSITION_SPECS[x].label] as const)].map(([v, text]) => { const o = el('option', { text }); o.value = v; return o; }));
       pos.value = at[i]!;
       pos.setAttribute('aria-label', 'Position');
+      pos.dataset['key'] = `pos${i}`;
       pos.addEventListener('change', () => { at[i] = pos.value as Position | ''; shown[i] = DESK_UI.page; draw(); });
       return [el('section', { className: 'dk-part' }, [
         el('h2', { text: g.title }), ...(g.long ? [pos as unknown as HTMLElement] : []),
@@ -81,16 +92,15 @@ function pickPage(h: DeskHost, p: PickPage): void {
       ])];
     }));
     drawBar();
+    refocus(body, on);
   };
-  /** The rows are drawn again at a tick: the keyboard stays on the man it was on. */
-  const refocus = (id: PlayerId): void => { for (const b of body.querySelectorAll('input')) if (b.dataset['man'] === id) b.focus({ preventScroll: true }); };
   const row = (x: Pick): HTMLElement => {
     const man = p.state.players[x.id]!, box = el('input'), on = p.ticked.has(x.id), extra = on ? p.extra?.(x.id, draw) ?? null : null;
     box.type = 'checkbox';
     box.checked = on;
     box.disabled = !x.can;
-    box.addEventListener('change', () => { if (box.checked) p.ticked.add(x.id); else p.ticked.delete(x.id); p.onTick?.(x.id, box.checked); draw(); refocus(x.id); });
-    box.dataset['man'] = x.id;
+    box.addEventListener('change', () => { if (box.checked) p.ticked.add(x.id); else p.ticked.delete(x.id); p.onTick?.(x.id, box.checked); draw(); });
+    box.dataset['key'] = x.id;
     return el('li', { className: on ? 'on' : '' }, [
       el('label', { className: 'dk-row' }, [
         box, el('span', { className: 'dk-posn', text: man.position }),
@@ -100,9 +110,9 @@ function pickPage(h: DeskHost, p: PickPage): void {
       ...(extra ? [extra] : []),
     ]);
   };
-  render(page(appBar({ kicker: h.kicker, title: 'Your summer', back: { label: 'Back to Team', onClick: h.onBack } }), [
+  render(page(appBar({ kicker: h.kicker, title: h.restWords ? '' : 'Your summer', back: { label: h.backLabel ?? 'Back to Team', onClick: h.onBack } }), [
     pageHeader({ title: p.title, sub: p.sub }), body, ...(p.foot ? [el('p', { className: 'ui-note', text: p.foot })] : []),
-    button(DESK_WORDS.staffRest, h.staffRest, 'quiet', 'dk-rest'), bar,
+    button(h.restWords ?? DESK_WORDS.staffRest, h.staffRest, 'quiet', 'dk-rest'), bar,
   ], 'fr dk-page'));
   window.scrollTo(0, 0);
   draw();
@@ -126,7 +136,7 @@ export function askDeals(h: DeskHost, state: FranchiseState, room: DealsRoom, wh
     title: 'Whose deals do you renew?', state, ticked,
     sub: `${n(room.rows.length, 'deal ends', 'deals end')} this summer. Tick who stays, at the price he asks. Everyone else becomes a free agent.`,
     groups: who === 'ask' ? [{ title: `${DESK_WORDS.theirs} bring back`, picks: wants.map(pick) }, { title: DESK_WORDS.rest.deals, picks: room.rows.filter((r) => r.staff !== 'wants').map(pick) }] : [{ title: 'Deals that end', picks: room.rows.map(pick) }],
-    now: () => { const x = left(); return { facts: [[`Room to spend in ${room.year}`, money(x), x < 0], ['Staying', String(ticked.size)]], ok: x >= 0, go: ticked.size ? `Renew ${ticked.size} and go on` : 'Renew nobody and go on', ...(x < 0 ? { why: 'They cost more than you have room for. Untick someone.' } : {}) }; },
+    now: () => { const x = left(); return { facts: [[`Room to spend in ${room.year}`, money(x), x < 0], ['Staying', String(ticked.size)]], ok: x >= 0 || !ticked.size, go: ticked.size ? `Renew ${ticked.size} and go on` : 'Renew nobody and go on', ...(x < 0 ? { why: ticked.size ? 'They cost more than you have room for. Untick someone.' : 'You have no room to renew anyone this summer.' } : {}) }; },
     foot: `Every team keeps ${moneyWords(room.room.kept)} of the cap free here, for its draft class and free agents.${room.retired.length ? ` Retired: ${room.retired.join(', ')}.` : ''}`,
     done: () => done(ticked),
   });
@@ -182,9 +192,16 @@ export function askSigns(h: DeskHost, ask: SummerAsk, who: Who, done: (moves: Su
   const { state, team, year, market } = ask, r = state.rosters[team]!, ideas = ask.ideas.flatMap((m) => (m.kind === 'sign' ? [m] : []));
   const idea = new Map(ideas.map((m) => [m.player, m])), ticked = new Set(ideas.map((m) => m.player)), cuts = new Map<PlayerId, PlayerId>();
   const on = new Set(Object.values(state.rosters).flatMap((x) => [...x.active, ...x.practice, ...x.reserve]));
-  const cost = (id: PlayerId): number => (idea.get(id)?.list === 'practice' ? 0 : capHit(market?.deal(id) ?? null, year));
+  /** Signed for the minimum: his staff's idea was, or his own pick costs more than the room while the team is short there (the rule every team has). */
+  const minimum = (id: PlayerId): boolean => {
+    const m = idea.get(id);
+    if (m) return m.minimum === true;
+    const pos = state.players[id]!.position, have = r.active.filter((x) => state.players[x]!.position === pos).length;
+    return have < (R.positionMins[pos] ?? 0) && capHit(market?.deal(id) ?? null, year) > capSpace(state, team, year);
+  };
+  const cost = (id: PlayerId): number => (idea.get(id)?.list === 'practice' ? 0 : capHit(market?.deal(id, minimum(id)) ?? null, year));
   const pick = (id: PlayerId): Pick => {
-    const c = market?.deal(id) ?? null, m = idea.get(id), left = market?.left.has(id) ?? false;
+    const m = idea.get(id), c = market?.deal(id, minimum(id)) ?? null, left = market?.left.has(id) ?? false;
     return { id, can: !left, sub: line(state, id, year), cost: m?.list === 'practice' ? '' : moneyWords(cost(id)), note: left ? 'Chose to leave you this summer' : m?.list === 'practice' ? 'For the practice squad' : `${c ? price(c) : ''}${m?.cut ? `. ${fullName(state.players[m.cut]!)} is cut to make room` : ''}` };
   };
   const signs = ideas.filter((m) => m.list === 'active').map((m) => m.player), squad = ideas.filter((m) => m.list === 'practice').map((m) => m.player);
@@ -203,19 +220,24 @@ export function askSigns(h: DeskHost, ask: SummerAsk, who: Who, done: (moves: Su
       { title: `${DESK_WORDS.theirs} sign`, picks: signs.map(pick) }, { title: 'And for the practice squad', picks: squad.map(pick) },
       { title: ideas.length ? DESK_WORDS.rest.sign : 'Free agents', picks: free.map(pick), long: true },
     ],
-    onTick: (id, yes) => { if (!yes) cuts.delete(id); else if (!idea.has(id) && count() > R.activeMax) { const taken = new Set(going()), last = mine.find((x) => !taken.has(x)); if (last) cuts.set(id, last); } },
+    onTick: (id, yes) => {
+      // A man his staff would sign and then cut for another: the second falls with the first, and brings him back with it.
+      for (let again = true; again;) { again = false; for (const m of ideas) if (m.cut && idea.has(m.cut) && ticked.has(m.player) && !ticked.has(m.cut)) { if (yes) ticked.add(m.cut); else ticked.delete(m.player); again = true; } }
+      if (!yes) cuts.delete(id); else if (!idea.has(id) && count() > R.activeMax) { const taken = new Set(going()), last = mine.find((x) => !taken.has(x)); if (last) cuts.set(id, last); }
+    },
     extra: (id, redraw) => {
       if (idea.has(id) || (!cuts.has(id) && count() <= R.activeMax)) return null;
       const sel = el('select', { className: 'dk-pos' }, [['', 'Nobody goes'] as const, ...mine.map((x) => [x, `Cut ${state.players[x]!.position} ${fullName(state.players[x]!)} (${overall(state.players[x]!)})`] as const)].map(([v, text]) => { const o = el('option', { text }); o.value = v; return o; }));
       sel.value = cuts.get(id) ?? '';
-      sel.setAttribute('aria-label', 'Who goes to make room');
+      sel.setAttribute('aria-label', `Who goes to make room for ${fullName(state.players[id]!)}`);
+      sel.dataset['key'] = `cut${id}`;
       sel.addEventListener('change', () => { if (sel.value) cuts.set(id, sel.value); else cuts.delete(id); redraw(); });
       return el('div', { className: 'dk-extra' }, [sel as unknown as HTMLElement]);
     },
     now: () => {
       const left = room(), c = count(), s = short(), twice = new Set(going()).size < going().length;
-      const why = c > R.activeMax ? `That is ${n(c - R.activeMax, 'player')} too many. Say who goes, or untick someone.` : twice ? 'The same man is cut twice.' : left < 0 ? (ticked.size ? 'They cost more than you have room for.' : 'You are over the cap. Getting under it comes later this summer.') : s.length ? `You would be short at ${s.map((p) => POSITION_SPECS[p].label.toLowerCase()).join(', ')}.` : '';
-      return { facts: [['Cap room after', money(left), left < 0], ['Players', `${c} of ${R.activeMax}`, c > R.activeMax]], ok: c <= R.activeMax && !twice && (left >= 0 || [...ticked].every((id) => idea.has(id))), go: ticked.size ? `Sign ${ticked.size} and go on` : 'Sign nobody and go on', ...(why ? { why } : {}) };
+      const why = c > R.activeMax ? `That is ${n(c - R.activeMax, 'player')} too many. Say who goes, or untick someone.` : twice ? 'The same man is cut twice.' : left < 0 && ![...ticked].some(minimum) ? (ticked.size ? 'They cost more than you have room for.' : 'You are over the cap. Getting under it comes later this summer.') : s.length ? `You would be short at ${s.map((p) => POSITION_SPECS[p].label.toLowerCase()).join(', ')}.` : '';
+      return { facts: [['Cap room after', money(left), left < 0], ['Players', `${c} of ${R.activeMax}`, c > R.activeMax]], ok: c <= R.activeMax && !twice && (left >= 0 || [...ticked].every((id) => idea.has(id) || minimum(id))), go: ticked.size ? `Sign ${ticked.size} and go on` : 'Sign nobody and go on', ...(why ? { why } : {}) };
     },
     ...(who === 'staff' ? {} : { foot: DESK_WORDS.turn }),
     done: () => done(moves()),
@@ -228,6 +250,7 @@ export function askTrades(h: DeskHost, ask: SummerAsk, done: (moves: SummerMove[
   const name = (t: string): string => { const x = state.league.teams.find((y) => y.id === t); return x ? teamName(x) : t; };
   const body = el('div', { className: 'dk' }), bar = el('div', { className: 'dk-bar' });
   const draw = (): void => {
+    const on = focusKey();
     body.replaceChildren(...ideas.map((m, i) => {
       const mine = m.sides.teamId === team, other = mine ? m.sides.otherTeamId : m.sides.teamId, gives = mine ? m.sides.gives : m.sides.gets, gets = mine ? m.sides.gets : m.sides.gives;
       const men = (title: string, side: typeof gives): HTMLElement => el('div', { className: 'dk-side' }, [el('h3', { text: title }), ...side.flatMap((a) => {
@@ -235,11 +258,13 @@ export function askTrades(h: DeskHost, ask: SummerAsk, done: (moves: SummerMove[
         const p = state.players[a.playerId]!;
         return [el('p', {}, [el('b', { text: `${p.position} ${fullName(p)}` }), el('span', { text: `${line(state, p.id, year)} · ${moneyWords(capHit(p.contract, year))} in ${year}` })])];
       })]);
-      const pick = (label: string, v: boolean): HTMLButtonElement => { const b = button(label, () => { yes[i] = v; draw(); }, yes[i] === v ? 'primary' : 'secondary'); b.setAttribute('aria-pressed', String(yes[i] === v)); return b; };
+      const pick = (label: string, v: boolean): HTMLButtonElement => { const b = button(label, () => { yes[i] = v; draw(); }, yes[i] === v ? 'primary' : 'secondary'); b.setAttribute('aria-pressed', String(yes[i] === v)); b.setAttribute('aria-label', `${label} to the trade with the ${name(other)}`); b.dataset['key'] = `${i}${label}`; return b; };
       return el('section', { className: 'dk-trade' }, [el('h2', { text: mine ? `Your staff wants to trade with the ${name(other)}` : `The ${name(other)} want to trade` }), men('You get', gets), men('You send', gives), el('div', { className: 'dk-yn' }, [pick('No', false), pick('Yes', true)])]);
     }));
+    refocus(body, on);
     const k = yes.filter(Boolean).length;
-    bar.replaceChildren(button(k ? `Make ${n(k, 'trade')} and go on` : 'Make no trade and go on', () => done(ideas.filter((_, i) => yes[i])), 'primary'));
+    const go = button(k ? `Make ${n(k, 'trade')} and go on` : 'Make no trade and go on', () => { go.disabled = true; done(ideas.filter((_, i) => yes[i])); }, 'primary');
+    bar.replaceChildren(go);
   };
   render(page(appBar({ kicker: h.kicker, title: 'Your summer', back: { label: 'Back to Team', onClick: h.onBack } }), [
     pageHeader({ title: ideas.length === 1 ? 'A trade' : `${ideas.length} trades`, sub: 'The other team has said yes. It goes through only if you do.' }), body, button(DESK_WORDS.staffRest, h.staffRest, 'quiet', 'dk-rest'), bar,

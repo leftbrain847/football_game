@@ -1,8 +1,8 @@
 /** "Who decides" through a run of seasons: where it stops, what an answer does, and what a run that doesn't stop does with the questions. */
 import { beforeAll, describe, expect, it } from 'vitest';
-import type { FranchiseState } from '../../src/franchise';
+import { toggleFollow, type FranchiseState } from '../../src/franchise';
 import { decidesIn, NEW_FRANCHISE_WHO, STAFF_DECIDES, withDecides, withNewDecides, type SummerMove, type Who, type Area } from '../../src/league/decide';
-import { summerNext, summerOf, summerReady, withAutoDraft, withDeals, withStep, withSummerDone, type SummerNext } from '../../src/league/myseason';
+import { summerForRun, summerNext, summerOf, summerReady, withDealCall, withSummer, wordOf, withAutoDraft, withDeals, withStep, withSummerDone, type SummerNext } from '../../src/league/myseason';
 import { leagueOf } from '../../src/league';
 import { transactionsOf } from '../../src/league/transactions';
 import { openPool } from '../../src/client/league/pool';
@@ -67,6 +67,9 @@ describe('who decides, season by season', () => {
     for (let n = summerNext(s, TINY); n; n = summerNext(s, TINY)) s = n.step === 'deals' ? withDeals(s, n.room, new Set()) : n.step === 'draft' ? withAutoDraft(s) : withStep(s, n.ask.step, []);
     const after = (await run(withSummerDone(s), 1, stop(s))).state, team = s.userTeamId!;
     for (const id of after.rosters[team]!.active) expect(was.includes(id) || after.players[id]!.draft?.teamId === team).toBe(true);
+    // Nobody re-signed, cut, or traded either: every move of his team's is a retirement, a deal that ran out, or his own pick.
+    const kinds = new Set(transactionsOf(leagueOf(after)!.ledger!, after.clock.year).filter((m) => m.week === 0 && (m.team === team || m.from === team)).map((m) => m.kind));
+    for (const k of ['resign', 'sign', 'release', 'trade'] as const) expect(kinds.has(k), k).toBe(false);
   }, 300_000);
 
   it('several seasons in one go: stops at every summer, or his staff answers and it goes straight through', async () => {
@@ -92,5 +95,46 @@ describe('who decides, season by season', () => {
     const resigned = transactionsOf(leagueOf(after)!.ledger!, n.room.year).filter((m) => m.kind === 'resign' && m.team === team).map((m) => m.player);
     expect(resigned).toEqual([kept]);
     expect(after.rosters[team]!.active.length).toBeGreaterThan(40);
+  }, 300_000);
+
+  it('an answer is good only for what it was given on', () => {
+    const all = set(over, { resign: 'ask', sign: 'ask', cut: 'ask', trade: 'ask' }), full = answer(all).state;
+    expect(summerReady(full)).toEqual({ waits: true, done: true });
+    // Everything on Staff now: only his word on the deals is left, and nothing holds the staff back.
+    const staff = summerForRun(set(full, {}))!;
+    expect(staff.who).toBeUndefined();
+    expect(staff.said).toBeUndefined();
+    // A setting, or his word on a deal, changed: the steps after the draft are asked again; the deals stand.
+    for (const s of [set(full, { resign: 'ask', sign: 'me', cut: 'ask', trade: 'ask' }), withDealCall(full, Object.keys(wordOf(full).deals)[0]!, 'go')]) {
+      expect(summerReady(s).done).toBe(false);
+      expect(wordOf(s).said).toBeUndefined();
+      expect(wordOf(s).dealt).toBeDefined();
+    }
+    // A man gone since: the deals are asked again too.
+    const team = full.userTeamId!, r = full.rosters[team]!, less = { ...full, rosters: { ...full.rosters, [team]: { ...r, active: r.active.slice(1) } } };
+    expect(wordOf(less).dealt).toBeUndefined();
+    expect(summerNext(less, TINY)!.step).toBe('deals');
+    // Nothing but a follow: it all stands. The draft on Me: what his staff drafted isn't his.
+    expect(summerReady(toggleFollow(full, r.active[0]!)).done).toBe(true);
+    expect(wordOf(set(full, { resign: 'ask', draft: 'me' })).autoDraft).toBeUndefined();
+  });
+
+  it('an earlier step answered again asks the later ones again', () => {
+    const full = answer(set(over, { sign: 'ask', cut: 'ask', trade: 'ask' })).state;
+    const again = withStep(full, 'sign', []);
+    expect(Object.keys(wordOf(again).said!)).not.toContain('trade');
+    expect(wordOf(again).done).toBeUndefined();
+  });
+
+  it('a file with nonsense for an answer is a file with none', async () => {
+    const s = answer(set(over, { sign: 'ask', cut: 'ask', trade: 'ask' })).state, word = summerOf(s, s.clock.year)!;
+    const bad = withSummer(s, { ...word, said: { roster: { moves: 5 }, sign: { moves: [{ kind: 'sign' }, null] }, trade: { moves: [{ kind: 'trade' }] } } } as never);
+    expect(wordOf(bad).said).toEqual({ roster: { moves: [] }, sign: { moves: [] }, trade: { moves: [] } });
+    expect((await run(bad, 1)).r).toMatchObject({ seasons: 1, stopped: false });
+  }, 300_000);
+
+  it('one summer left to the staff in a run of several: that one goes by, the next one stops', async () => {
+    const r = await run(over, 3, { stop: { year: over.clock.year, team: over.userTeamId!, draft: true, summers: true, staffYear: over.clock.year } });
+    expect(r.r).toMatchObject({ seasons: 1, paused: 'summer' });
   }, 300_000);
 });

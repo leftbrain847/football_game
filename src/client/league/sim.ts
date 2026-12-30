@@ -220,7 +220,7 @@ export function simSeasons(state: FranchiseState, seasons: number, onProgress: (
         const keep: YearKeep = { ...(from !== null ? { from } : {}), ...(eras ? { eras } : {}), ...(inYear?.afterGames ? { afterGames: true as const } : {}) };
         const mark: Mark | null = o.onWeek && now !== null ? { check: now, keep } : null;
         // The person's own games this year (src/league/myseason): each replaces only its game's result.
-        const played = playedOf(cur, year), picks = seasonDraftOf(cur, year), stop = n === 0 && !o.stop?.summers ? o.stop : o.stop?.summers ? { year, team: o.stop.team, draft: true, summers: true } : undefined;
+        const played = playedOf(cur, year), picks = seasonDraftOf(cur, year), stop = !o.stop?.summers ? (n === 0 ? o.stop : undefined) : o.stop.staffYear === year ? undefined : { year, team: o.stop.team, draft: true, summers: true };
         // His summer: a run that stops for it goes on once every question is answered; one that doesn't leaves the rest to his staff.
         const summer = summerForRun(cur, year), ready = summerReady(cur, year);
         const held = (job: Parameters<typeof heldJob>[1]): boolean => heldJob(stop, job, played);

@@ -30,7 +30,7 @@ export type SummerStep = (typeof SUMMER_STEPS)[number];
  */
 export type SummerMove =
   | { kind: 'cut'; player: PlayerId; to?: 'practice' }
-  | { kind: 'sign'; player: PlayerId; list: 'active' | 'practice'; cut?: PlayerId; turn?: number }
+  | { kind: 'sign'; player: PlayerId; list: 'active' | 'practice'; cut?: PlayerId; turn?: number; /** His staff was short at the position: he signs for the minimum. */ minimum?: true }
   | { kind: 'trade'; sides: TradeSides; turn?: string };
 
 /** What he said at a step: the moves to make (none: he said no to all of it). */
@@ -45,8 +45,10 @@ export interface SummerHand {
   who?: Record<Area, Who>;
   /** What he said at each step after the draft. */
   said?: Said;
-  /** His word on whose deals end is in (it may have changed nothing). */
-  dealt?: true;
+  /** His word on whose deals end is in, for the roster it was given on (`rosterMark`); it may have changed nothing. */
+  dealt?: number;
+  /** What `said` was said about (`gameCheckOf`): the file changed since, those steps are asked again. */
+  on?: number;
   /** He left this summer's draft to his staff: the summer goes on past it. */
   autoDraft?: true;
   /** Every question answered: the run plays the offseason. */
@@ -62,4 +64,4 @@ export interface SummerHand {
 export interface SummerAsk { step: SummerStep; year: number; team: TeamId; ideas: SummerMove[]; state: FranchiseState; market?: SummerMarket }
 
 /** Free agents as his team sees them: what each would sign for, and those who left it this summer (they won't sign back). */
-export interface SummerMarket { deal: (id: PlayerId) => Contract | null; left: ReadonlySet<PlayerId> }
+export interface SummerMarket { deal: (id: PlayerId, minimum?: boolean) => Contract | null; left: ReadonlySet<PlayerId> }

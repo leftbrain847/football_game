@@ -24,6 +24,8 @@ export interface SeasonStop {
   draft?: boolean;
   /** A run of several seasons: stop at every one's summer, not only the first's. */
   summers?: boolean;
+  /** Of those, the one summer he left to his staff: not stopped at. */
+  staffYear?: number;
 }
 
 export type StopWhy = 'week' | 'game' | 'draft' | 'summer';

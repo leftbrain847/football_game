@@ -5,7 +5,6 @@
  */
 import type { FranchiseState } from '../../franchise';
 import { AREAS, decidesOf, summerWaits, withDecides, type Area, type Decides, type Simming, type Who } from '../../league/decide';
-import { reopened } from '../../league/myseason';
 import { button, segmented, setting } from '../ds/components';
 import { appBar, hero, page } from '../kit';
 import { el, render } from '../ui';
@@ -55,7 +54,7 @@ export function openDecides(o: DecidesOptions): void {
   const root = el('div', { className: 'wd' });
   const draw = (): void => {
     const d = decidesOf(o.state());
-    const put = (next: Decides): void => { if (!o.save(reopened(withDecides(o.state(), next)))) draw(); };
+    const put = (next: Decides): void => { if (!o.save(withDecides(o.state(), next))) draw(); };
     const many = el('div', {});
     const drawMany = (): void => { const now = decidesOf(o.state()); many.replaceChildren(...(summerWaits(now) ? [setting(DECIDES_WORDS.many, null, simmingChoice(now, (simming) => put({ ...decidesOf(o.state()), simming })))] : [])); };
     root.replaceChildren(

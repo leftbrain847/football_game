@@ -18,7 +18,7 @@ import {
 } from '../../franchise';
 import { teamName, type TeamSpec } from '../../teams';
 import {
-  dealsSettled, draftRoomOf, gameKey, liveInjuries, playedFor, recordWords, seasonDraftFrom, seasonView, summerNext, summerOf, withAutoDraft, withDeals, withPlayed, withSeasonDraft, withStep, withSummerDone, type PlayedGame, type ScheduleRow, type SeasonStop, type SeasonView,
+  draftRoomOf, gameKey, liveInjuries, playedFor, recordWords, seasonDraftFrom, seasonView, summerNext, withAutoDraft, withDeals, withPlayed, withSeasonDraft, withStep, withSummerDone, wordOf, type PlayedGame, type ScheduleRow, type SeasonStop, type SeasonView,
 } from '../../league/myseason';
 import { PLAYOFF_WEEK, rankTeams, type GameJob } from '../../league/season';
 import { withInjuries } from '../../league/injury';
@@ -240,6 +240,14 @@ export function openSeason(o: SeasonScreenOptions): void {
     else run({ week: (job.week ?? 0) + 1 }, year);
   }
 
+  /** This summer is the staff's; a run of several seasons that stopped for it goes on, and stops at the next. */
+  function staffRest(year: number): void {
+    const left = o.sim.left(o.host.world, o.state());
+    draw();
+    if (busy()) { toast(BUSY, 'bad'); return; }
+    o.sim.start(o.host, Math.max(1, left), left > 1 ? { year, team: me, draft: true, summers: true, staffYear: year } : { year, team: me });
+  }
+
   const waits = (): boolean => summerWaits(decidesOf(o.state()));
 
   /**
@@ -251,7 +259,7 @@ export function openSeason(o: SeasonScreenOptions): void {
     if (learnFirst({ state: o.state, save: o.save, busy }, () => goOn(year))) return;
     render(page(null, [pageHeader({ kicker: `${year} offseason`, title: DESK_WORDS.working[0]!, sub: DESK_WORDS.working[1]! }), skeleton(5, DESK_WORDS.working[1])], 'fr'));
     const put = (next: FranchiseState, then: () => void): void => void o.save(next).then(then, (e: Error) => { toast(e.message, 'bad', 4000); draw(); });
-    const h: DeskHost = { kicker: `${year} offseason`, onBack: draw, staffRest: () => { draw(); run({}, year); } };
+    const h: DeskHost = { kicker: `${year} offseason`, onBack: draw, staffRest: () => staffRest(year) };
     // Let the page paint before the offseason up to the question is worked out.
     requestAnimationFrame(() => setTimeout(() => {
       try {
@@ -259,7 +267,7 @@ export function openSeason(o: SeasonScreenOptions): void {
         if (!next) put(withSummerDone(s), () => finish(year));
         else if (next.step === 'deals') askDeals(h, s, next.room, who.resign, (keep) => put(withDeals(o.state(), next.room, keep), again));
         // Nobody's deal ends: that question is answered, and the draft is next.
-        else if (next.step === 'draft') put(who.resign === 'staff' || summerOf(s, year)?.dealt ? s : withDeals(s, { rows: [] }, new Set()), draw);
+        else if (next.step === 'draft') put(who.resign === 'staff' || wordOf(s, year).dealt !== undefined ? s : withDeals(s, { rows: [] }, new Set()), draw);
         else askStep(h, next.ask, who, (moves) => put(withStep(o.state(), next.ask.step, moves), again));
       } catch (e) { toast((e as Error).message, 'bad', 4000); draw(); }
     }, 0));
@@ -267,7 +275,7 @@ export function openSeason(o: SeasonScreenOptions): void {
 
   /** Every question answered: the offseason, then the seasons left of a run that stopped for it. */
   function finish(year: number): void {
-    const left = o.sim.left(o.host.world);
+    const left = o.sim.left(o.host.world, o.state());
     draw();
     if (!o.sim.start(o.host, Math.max(1, left), { year, team: me, draft: true, ...(left > 1 ? { summers: true } : {}) })) toast('Nothing to sim.', 'bad');
   }
@@ -319,19 +327,19 @@ export function openSeason(o: SeasonScreenOptions): void {
       const champ = v.season.champion ? teamName(teamOf(v.season.champion)) : '';
       kids.push(el('span', { className: 'ds-kicker', text: `${year} season over` }), el('h2', { className: 'se-what', text: champ ? `${champ} won it all` : 'The season is over' }));
       const made = v.draft?.picks.filter((p) => p.teamId === me && p.by === 'user').length ?? 0;
-      const who = decidesOf(o.state()).who, word = summerOf(o.state(), year), asks = waits(), drafted = v.draft?.done || word?.autoDraft;
-      if (asks && (word?.done || drafted || (who.resign !== 'staff' && !word?.dealt && !dealsSettled(o.state())))) {
+      const who = decidesOf(o.state()).who, word = waits() ? wordOf(o.state(), year) : null, asks = waits(), drafted = v.draft?.done || (word?.autoDraft && who.draft === 'staff'), deals = who.resign !== 'staff' && word?.dealt === undefined, done = word?.done === true;
+      if (asks && (drafted || deals)) {
         // A summer you decide: whose deals end, then the draft, then the rest (./desk.ts).
-        const first = !drafted && !word?.done;
-        kids.push(el('p', { className: 'ui-note', text: word?.done ? 'Every question is answered.' : first ? 'First, the players whose deals end. Then the draft, and what is left of the summer.' : 'The draft is done. What is left of the summer waits for you.' }));
-        actions.push(button(word?.done ? 'Finish the offseason ▸' : first ? 'Whose deals to renew ▸' : 'Go on with the summer ▸', () => (word?.done ? finish(year) : goOn(year)), 'primary'), ...(word?.done ? [] : [button(DESK_WORDS.staffRest, () => run({}, year), 'quiet', 'se-wide')]));
+        const first = deals;
+        kids.push(el('p', { className: 'ui-note', text: done ? 'Every question is answered.' : first ? (drafted ? 'The players whose deals end wait for you.' : 'First, the players whose deals end. Then the draft, and what is left of the summer.') : 'The draft is done. What is left of the summer waits for you.' }));
+        actions.push(button(done ? 'Finish the offseason ▸' : first ? 'Whose deals to renew ▸' : 'Go on with the summer ▸', () => (done ? finish(year) : goOn(year)), 'primary'), ...(done ? [] : [button(DESK_WORDS.staffRest, () => staffRest(year), 'quiet', 'se-wide')]));
       } else {
         kids.push(el('p', { className: 'ui-note', text: made ? `The draft is under way: ${made} pick${made === 1 ? '' : 's'} made. Pick up where you left off.` : 'Your picks are yours to make: the AI picks for everyone else, the same draft the league would run.' }));
         if (v.draft?.done) actions.push(button('Finish the offseason ▸', () => run({ draft: true }, year), 'primary'));
         else actions.push(
           button(made ? 'Back to the draft room ▸' : 'Draft room ▸', () => draftRoom(year), 'primary'),
           ...(asks && who.draft !== 'staff' ? [] : [button('Auto-draft for me', () => { if (!asks) { run({}, year); return; } void o.save(withAutoDraft(o.state())).then(() => goOn(year), (e: Error) => toast(e.message, 'bad')); })]),
-          ...(asks ? [button(DESK_WORDS.staffRest, () => run({}, year), 'quiet', 'se-wide')] : []),
+          ...(asks ? [button(DESK_WORDS.staffRest, () => staffRest(year), 'quiet', 'se-wide')] : []),
         );
       }
     } else if (v.mine) {

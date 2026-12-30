@@ -118,7 +118,7 @@ export function simPanel(o: SimPanelOptions): HTMLElement {
     simBox.replaceChildren(
       el('div', { className: 'lg-sim-top' }, [el('span', { className: 'ui-kicker', text: nextUp() })]),
       el('div', { className: 'lg-sim-btns' }, SIM_PANEL_UI.runs.map((n, i) => el('button', { className: i ? 'ghost' : '', text: n === 1 ? 'Sim a season' : `${n} seasons`, onClick: () => start(n) }))),
-      el('p', { className: `ui-note${v.note ? ' lg-sim-said' : ''}`, text: v.note || (waits() ? 'Every game is played snap by snap.' : 'Every game is played snap by snap. While the league sims, each staff runs its team, yours too: depth chart, draft, free agency and trades.') }),
+      el('p', { className: `ui-note${v.note ? ' lg-sim-said' : ''}`, text: v.note || (waits() ? 'Every game is played snap by snap.' : `Every game is played snap by snap. While the league sims, each staff runs its team, yours too: ${decidesOf(o.state()).who.depth === 'staff' ? 'depth chart, ' : ''}draft, free agency and trades.`) }),
       ...(waits() && o.decide ? [el('div', { className: 'lg-sim-many' }, [el('b', { text: DECIDES_WORDS.many }), simmingChoice(decidesOf(o.state()), (s) => o.decide!(s))])] : []),
       ...(canWake() ? [wakeToggle()] : []),
     );

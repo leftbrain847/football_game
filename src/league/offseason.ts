@@ -283,7 +283,7 @@ export function freeAgency(state: FranchiseState, order: readonly TeamId[], cfg:
     players[id] = { ...p, contract: c };
     space[t] = space[t]! - capHit(c, year);
   };
-  hand?.market?.({ deal: (id) => (C && market && players[id] ? veteranContract(players[id]!, year, market, state.seed, C) : null), left: new Set([...(leftTeam ?? [])].flatMap(([id, t]) => (t === hand.team ? [id] : []))) });
+  hand?.market?.({ deal: (id, minimum) => (C && market && players[id] ? (minimum ? minimumContract(players[id]!, year, C) : veteranContract(players[id]!, year, market, state.seed, C)) : null), left: new Set([...(leftTeam ?? [])].flatMap(([id, t]) => (t === hand.team ? [id] : []))) });
   /** What a team's staff does with its turn (null: nothing). Changes nothing. */
   const plan = (t: TeamId): Signing | null => {
     const r = rosters[t]!;
@@ -358,7 +358,7 @@ export function freeAgency(state: FranchiseState, order: readonly TeamId[], cfg:
       const agreed = yes.find((m) => m.turn === round && m.list === 'active');
       if (agreed) { makeHis(t, agreed); continue; }
       const x = plan(t);
-      if (x && mayStaff(hand, { kind: 'sign', player: x.id, list: 'active', ...(x.cut === undefined ? {} : { cut: x.cut }), turn: round }, ...(x.cut === undefined ? ['sign' as const] : ['sign' as const, 'cut' as const]))) make(t, x);
+      if (x && mayStaff(hand, { kind: 'sign', player: x.id, list: 'active', ...(x.cut === undefined ? {} : { cut: x.cut }), turn: round, ...(x.minimum ? { minimum: true as const } : {}) }, ...(x.cut === undefined ? ['sign' as const] : ['sign' as const, 'cut' as const]))) make(t, x);
       else if (wishes.length) makeHis(t, wishes.shift()!);
       continue;
     }
