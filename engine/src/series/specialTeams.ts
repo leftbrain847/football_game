@@ -54,6 +54,8 @@ export const TRY_NO_GOOD: readonly string[] = ['incomplete', 'turnover', 'touchb
 export interface CallContext {
   /** Seconds left in the game. */
   secondsLeft: number | null;
+  /** Overtime: a team that is behind and gives the ball up has lost (`lastBall`). */
+  overtime?: true;
 }
 
 /** A kicker or punter, by his ratings (missing = neutral). */
@@ -108,17 +110,26 @@ function puntInAir(still: number, config: ResolvedConfig): number {
 /** The offense's points minus the defense's. */
 const margin = (series: SeriesState, team: Team): number => series.score[team] - series.score[other(team)];
 
+/** Behind in overtime with the ball: the game is over once this possession ends without the points, whatever the clock says. */
+export const lastBall = (series: SeriesState, ctx: CallContext): boolean => !!ctx.overtime && margin(series, series.drive.offense) < 0;
+
+/** With `fourthDown.overtimeLastBall` on, whether a call can still save the game on the last ball (`lastBall`): never a punt, and a field goal only if its points tie or win. */
+export const savesGame = (call: FourthDownCall, series: SeriesState, config: ResolvedConfig, ctx: CallContext): boolean =>
+  !config.specialTeams.fourthDown.overtimeLastBall || !lastBall(series, ctx) || call === 'go' || (call === 'fieldGoal' && -margin(series, series.drive.offense) <= config.specialTeams.fieldGoal.points);
+
 /**
  * The AI's fourth down: go for it when the distance is short enough for the
  * field position (`fourthDown.goChart`), or when trailing late; otherwise a
  * field goal when it's likely enough (and enough to matter late), else a
- * punt, unless it's too close to punt (then go for it).
+ * punt, unless it's too close to punt (then go for it). Behind in overtime it
+ * never gives the ball up without a chance to tie or win, with that switch on (`savesGame`).
  */
 /** `risk`: a staff's appetite for going for it (the sandbox's coaches): the go chart's distances times this (1, the standard). */
 export function fourthDownCall(series: SeriesState, config: ResolvedConfig, ctx: CallContext = NO_CLOCK, kicker: Kicker = {}, risk = 1): FourthDownCall {
   const d = series.drive;
   const F = config.specialTeams.fourthDown;
   if (d.down < config.sport.series.downsPerSeries) return 'go';
+  const can = (call: FourthDownCall): FourthDownCall => (savesGame(call, series, config, ctx) ? call : 'go');
   const lead = margin(series, d.offense);
   const late = ctx.secondsLeft !== null && ctx.secondsLeft <= F.desperation.secondsLeft;
   if (late && -lead > F.desperation.trailingBy && d.distance <= F.desperation.maxDistance) {
@@ -129,8 +140,8 @@ export function fourthDownCall(series: SeriesState, config: ResolvedConfig, ctx:
   const zone = F.goChart.find((z) => d.yardsToGoal <= z.upToYardsToGoal);
   if (zone && d.distance <= zone.maxDistance * risk) return 'go';
   const fgOk = kickChance(fieldGoalDistance(d.yardsToGoal, config), config, kicker) >= F.fieldGoalMinChance;
-  if (fgOk && !(late && -lead > F.fieldGoalOnlyWithin)) return 'fieldGoal';
-  return d.yardsToGoal >= F.puntMinYardsToGoal ? 'punt' : 'go';
+  if (fgOk && !(late && -lead > F.fieldGoalOnlyWithin)) return can('fieldGoal');
+  return d.yardsToGoal >= F.puntMinYardsToGoal ? can('punt') : 'go';
 }
 
 /** The receiving team takes over `theirYardsToGoal` from the goal it attacks. */

@@ -3,7 +3,7 @@
 - 01:30 PT | started. Walked a new player on the built one-page game at 390x844, cleared browser: tutorial, title, a quick game, a new league, a whole season, the draft, the next season. Then again with the browser slowed 6x.
 - 02:00 PT | #664: the live page sims in the background. #665: a background job that fails no longer waits forever (found by #664's reviewer; goes first).
 - 02:24 PT | #670, held: words and the running lesson. 02:39 PT | #677, held: the Team page follows a season as it sims.
-- 03:15 PT | #664 merged. #681: on a short phone (an iPhone in Safari) the play picker ran off the top and nobody could call a run.
+- 03:08 PT | #664 merged. #681: on a short phone (an iPhone in Safari) the play picker ran off the top and nobody could call a run.
 - 02:50 PT | an independent review of `ft-learn_ahead` failed it twice over (a dead worker could hang the first game; a result learned before a trade could be kept). Both fixed and tested before any PR.
 - 02:50 PT | waiting for machines to finish the open two: `ft-learn_ahead` (shorter waits, on top of #665) and `ft-play_names` (wrong names and dates).
 

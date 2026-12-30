@@ -5,6 +5,8 @@
 import { DEFAULT_INDEX_CONFIG, PLAY_TYPES, type Dictionary, type Measure, type QueryColumn } from '../../league/warehouse';
 import { MOVE_KINDS } from '../../../engine/src/config/moves';
 import { moveLabel, type Vocabulary } from '../../league/insight';
+import { weekWords } from '../../league/playweek';
+import { PLAYOFF_WEEK } from '../../league/season';
 
 export const pct = (v: number | null | undefined, digits = 0): string => (v === null || v === undefined ? '–' : `${(v * 100).toFixed(digits)}%`);
 /** Points added, signed: "+0.12", "−0.04". */
@@ -13,6 +15,8 @@ export const lb = (v: number | null | undefined): string => (v === null || v ===
 export const one = (v: number | null | undefined): string => (v === null || v === undefined ? '–' : v.toFixed(1));
 export const int = (v: number | null | undefined): string => (v === null || v === undefined ? '–' : Math.round(v).toLocaleString('en-US'));
 export const span = (from: number, to: number): string => (from === to ? String(from) : `${from}–${to}`);
+/** A week in a table's cell, as the play log counts it (the first is 1; the playoffs are past `PLAYOFF_WEEK`): "4", "Playoffs 1". */
+export const weekCell = (week: number): string => (week < 0 ? '–' : week >= PLAYOFF_WEEK ? `Playoffs ${week - PLAYOFF_WEEK}` : String(week));
 /** A name's possessive: "Louisville Gannets' staff", "Honolulu Tempest's staff". */
 export const possessive = (name: string): string => (name.endsWith('s') ? `${name}'` : `${name}'s`);
 
@@ -86,7 +90,8 @@ export function valueWords(col: QueryColumn, v: number, dict: Dictionary, vocab:
     case 'zone': return ZONE_WORDS[v] ?? String(v);
     case 'type': { const t = PLAY_TYPES[v] ?? 'other'; return t.charAt(0).toUpperCase() + t.slice(1); }
     case 'body': return v === 0 ? 'No carrier' : `${(v - 1) * DEFAULT_INDEX_CONFIG.weightBinLb}–${v * DEFAULT_INDEX_CONFIG.weightBinLb - 1} lb`;
-    case 'week': return v === 0 ? '–' : `Week ${v}`;
+    // The index keeps the week + 1 (0: not known).
+    case 'week': return v === 0 ? '–' : weekWords(v - 1);
     case 'move': return v === 0 ? 'No move' : moveLabel(MOVE_KINDS[v - 1] ?? '');
     case 'won': return v ? 'Broke the tackle' : 'Held up';
     default: return String(v);

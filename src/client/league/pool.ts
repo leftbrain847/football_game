@@ -1,6 +1,7 @@
 /**
  * A pool of league sim workers (sim.worker.ts, made by sim_worker_url.ts): a week's games are dealt to whichever worker is free, results come
- * back in job order. A worker is a module file from the app's own origin (no blob or data URL: the CSP is 'self').
+ * back in job order. A worker is a module file from the app's own origin (no blob or data URL: the CSP is 'self'); in the
+ * one-page build, which has no files beside it, it starts from a blob of the code the page carries.
  * Any failure (no Worker, a worker that won't load or throws) rejects what's in flight and marks the pool broken; the
  * caller then carries on on the main thread (sim.ts).
  */
