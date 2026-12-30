@@ -62,7 +62,7 @@ export function atLine(p: Defending, me: string | null): PlayerInput[] {
 }
 
 export function defending(p: Defending, seed: number): (s: PlayState, c: ResolvedConfig) => PlayerInput[] {
-  let looseAt: number | null = null, swapped = false, ran = false, presses = 0, windupAt: number | null = null;
+  let looseAt: number | null = null, swapped = false, ran = false, presses = 0, windupAt: number | null = null, last: { x: number; y: number } | null = null;
   return (s, c) => {
     const me = s.human && s.disks.find((d) => d.id === s.human!.id);
     if (!me || s.phase !== 'live') return [];
@@ -79,7 +79,10 @@ export function defending(p: Defending, seed: number): (s: PlayState, c: Resolve
     // The stick.
     if (p.feet !== 'ai') {
       let at: { x: number; y: number } | null = null;
-      if (air) at = b.to;
+      // The ball has just been thrown or handed off: until he has seen it, the stick stays where it was.
+      const seen = looseAt === null || now - looseAt >= REACT;
+      if (!seen) at = last;
+      else if (air) at = b.to;
       else if (has) {
         const lead = p.feet === 'cut' || p.feet === 'late' ? Math.min(0.7, Math.hypot(has.pos.x - me.pos.x, has.pos.y - me.pos.y) / 14) : 0;
         at = { x: has.pos.x + has.vel.x * lead, y: has.pos.y + has.vel.y * lead };
@@ -87,6 +90,7 @@ export function defending(p: Defending, seed: number): (s: PlayState, c: Resolve
         if (!run && p.feet === 'spy') at = { x: has.pos.x, y: s.losY + 5 };
         if (!run && p.feet === 'rob') at = { x: s.spotX, y: s.losY + 12 };
       }
+      last = at;
       const gap = at ? Math.hypot(at.x - me.pos.x, at.y - me.pos.y) : 0;
       out.push({ type: 'defSteer', ...(at && gap > 0.4 ? unit(at.x - me.pos.x, at.y - me.pos.y) : { x: 0, y: 0 }) });
     }
@@ -114,7 +118,7 @@ export function defending(p: Defending, seed: number): (s: PlayState, c: Resolve
     }
     if (p.hands && can.includes('hands') && (p.hands === 'mash' || (windupAt !== null && now - windupAt >= REACT))) return move('hands');
     if (has && !air) {
-      if (p.hit === 'dive' && defenderAction(s, c) === 'tackle') return [...out, { type: 'defAction' }];
+      if (p.hit === 'dive' && (looseAt === null || now - looseAt >= REACT) && defenderAction(s, c) === 'tackle') return [...out, { type: 'defAction' }];
       if (p.hit === 'mash' && can.includes('hit')) return move('hit');
       if (p.hit === 'timed' && cue?.kind === 'hit' && cue.bestInMs <= wobble(seed, 90 + presses)) { presses++; return move('hit'); }
     }
