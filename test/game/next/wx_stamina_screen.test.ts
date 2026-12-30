@@ -7,11 +7,11 @@ import { deepMerge } from '../../../engine/src/math/merge';
 import { NEXT_STORE } from '../../../src/client/game/next/panel';
 import { NEXT_FEATURES } from '../../../src/game/next';
 import { startJob } from '../../../src/league';
-import { parityGames, type ParityGame } from '../../league/stepper_fixtures';
+import { standardGames, type ParityGame } from '../../league/stepper_fixtures';
 
 /** The league fixture, built once: it takes a while cold. */
 let fixture: ParityGame;
-beforeAll(() => { fixture = parityGames().find((x) => x.name === 'standard 1')!; }, 180_000);
+beforeAll(() => { fixture = standardGames().find((x) => x.name === 'standard 1')!; }, 180_000);
 
 /** Every game under one sky, and work so dear (with no rest) that one run tires the men who did it. */
 const hard = (sky: Sky): GameConfig => deepMerge(DEFAULT_GAME_CONFIG, {
