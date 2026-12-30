@@ -120,6 +120,7 @@ One file per topic. Read the file for the area you're changing before you change
 - [Play grade, recall and Worth a look](play_grade_recall_and_worth_a_look.md): ";
 - [Kept plays, curated](kept_plays_curated.md): , an importance metric (Super Bowl winning, record breaking etc) and followed team/ players tops for 15-25 total."): `keepPicks` (`src/leagu
 - [Clock on the game screen](clock_on_the_game_screen.md): franchise games and quick play are clocked games (`runGame(..., { clocked: true })`, `FlowConfig.clocked`): `GameState.clock` is the engine'
+- [Too easy from the 2-yard line](money_goal_line.md): 2026-12-30: one habit scores four tries in five; the corner who waited past the goal line (fix built, off), and why it goes with the corner who reads runs sooner; the quick slants, still open.
 - [Clock presets](clock_presets.md): the league rulebook's Game clock rule (J, 2026-12-11): presets of quarter length and pace, with late-game windows scaled to the quarter, read by the simmed league and the screen's franchise games alike; Standard keeps the sim at 15 min and the screen at 5.
 - [Your clock](your_clock.md): from the pause menu, while calling a play, in a clocked game (franchise, quick play;
 - [Pre-snap control](pre_snap_control.md): with your play lined up (after the pick, before the snap).
