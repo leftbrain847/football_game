@@ -2,13 +2,13 @@
  * Story, "Has football settled?": the long-run league test's question (src/league/longrun/verdict.ts) asked of this
  * league, once it has 20 seasons of plays. From the rollups alone. DOM only.
  */
-import { DEFAULT_VERDICT_CONFIG, judgeLeague, settledNow, type SettledNow } from '../../league/longrun/verdict';
+import { DEFAULT_GRIP, DEFAULT_VERDICT_CONFIG, judgeLeague, settledNow, type SettledNow } from '../../league/longrun/verdict';
 import type { SeasonFamilies } from '../../league/longrun/record';
 import type { Vocabulary } from '../../league/insight';
 import type { SeasonRollup } from '../../league/warehouse';
 import { el } from '../ui';
 import { link, section, table, type Nav } from './shell';
-import { span } from './words';
+import { pct, span } from './words';
 
 /** The rollups' concepts as the verdict reads them. */
 export const familiesOfRollups = (rs: readonly SeasonRollup[]): SeasonFamilies[] =>
@@ -21,10 +21,11 @@ export const SETTLED_WORDS = {
   title: 'Has football settled?',
   answer: { open: 'Not yet', settled: 'Yes', takenOver: 'One idea has taken over' } as Record<SettledNow['answer'], string>,
   rule: `Settled means ${WAIT} seasons in a row with no new number one and nothing new in the ${C.topN} concepts run most.`,
-  over: `Taken over means one concept has been far better than every other for ${C.failStreak} seasons in a row or more, and run on at least ${Math.round(C.minShare * 100)}% of snaps.`,
+  over: `Taken over means that for ${C.failStreak} seasons in a row or more, one concept has been run on over ${Math.round(DEFAULT_GRIP.share * 100)}% of snaps, or has been far better than every other.`,
   /** The answer's reasons: the last new number one, the last new idea, and how long ago. */
   why: (s: SettledNow, v: Vocabulary): string[] => [
-    ...(s.answer === 'takenOver' && s.streak ? [`${v.family(s.streak.family)} has been far better than everything else for ${plural(s.streak.length, 'season')} in a row.`] : []),
+    ...(s.answer === 'takenOver' && s.grip && s.grip.length >= C.failStreak ? [`${v.family(s.grip.family)} has been over ${Math.round(DEFAULT_GRIP.share * 100)}% of snaps for ${plural(s.grip.length, 'season')} in a row, and was ${pct(s.grip.share)} of the last one.`] : []),
+    ...(s.answer === 'takenOver' && s.streak && s.streak.length >= C.failStreak ? [`${v.family(s.streak.family)} has been far better than everything else for ${plural(s.streak.length, 'season')} in a row.`] : []),
     s.since === null ? `${s.number1 ? v.family(s.number1) : 'The same concept'} has been run most in all ${s.seasons} seasons.` : `${v.family(s.number1 ?? '')} has been run most since ${s.since}, when it passed ${v.family(s.from ?? '')}.`,
     s.lastNew ? `The last new idea to reach the top ${C.topN}: ${s.lastNew.families.map((f) => v.family(f)).join(' and ')}, in ${s.lastNew.season}.` : `Nothing new has reached the top ${C.topN} since the first season.`,
     ...(s.answer === 'open' && s.quiet > 0 ? [`That makes ${plural(s.quiet, 'season')} with nothing new. It would settle after ${WAIT}.`] : []),

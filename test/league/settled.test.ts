@@ -40,4 +40,14 @@ describe('has football settled, as of now', () => {
     expect(at(5, 23)).toMatchObject({ answer: 'open', streak: null });
     expect(DEFAULT_VERDICT_CONFIG.failStreak).toBe(10);
   });
+
+  it('so is one run on most snaps for ten seasons, however little better it is than a league that is mostly it', () => {
+    const most = (n: number, on: boolean): SeasonFamilies => { const s = season(n, n % 2 ? 'abcde' : 'abcdf'); if (on) { s.snaps += 5000; s.families['a']![0] += 5000; } return s; };
+    const at = (from: number) => settledNow(run(25, (i) => most(2030 + i, i >= from)))!;
+    expect(at(15)).toMatchObject({ answer: 'takenOver', streak: null, grip: { family: 'a', from: 2045, length: 10 } });
+    expect(at(15).grip!.share).toBeCloseTo(5400 / 6500, 9);
+    // Nine is not ten: the other question answers.
+    expect(at(16)).toMatchObject({ answer: 'settled', grip: { length: 9 } });
+    expect(settledNow(run(25, (i) => most(2030 + i, i < 24)))!.grip).toBeNull();
+  });
 });

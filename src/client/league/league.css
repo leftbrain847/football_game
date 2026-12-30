@@ -261,4 +261,4 @@ button.ghost.wp-more { align-self: flex-start; min-height: 44px; }
 .lg-table.lg-weather th, .lg-table.lg-weather td { padding-left: 6px; padding-right: 6px; }
 .lg-table.lg-weather tr > :first-child { padding-left: var(--sp-3); }
 .lg-table.lg-weather tr > :last-child { padding-right: var(--sp-3); }
-.lg-weather-note { margin-top: var(--sp-2); }
+.lg-sec p.lg-weather-note { margin-top: var(--sp-3); }
