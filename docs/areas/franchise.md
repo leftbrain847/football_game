@@ -65,6 +65,7 @@ Files other areas import (changing these can break them; typecheck and tests cat
 3. `yourStaff` with season film (#241 item 2 rest); the log doesn't mark who called a snap (`liveFilmOf(log, 0)` films watched snaps as yours).
 4. J: Standard's 15-minute quarters on a phone (see the decision).
 
+- `showHome` (`src/client/franchise/screen.ts`) starts a new league's practice games as its hub opens (`learnAhead`, league area; 2026-12-30).
 - The hub passes `tradeBusy` and `onTradeBusy` (sim `start`/`done`) to the explorer, so a card's Trade for him is greyed with "Simming: stop it to trade" while the league sims and re-enables after (A5; `src/client/explore/trade_button.ts`, `test/client/trade_button.test.ts`).
 
 ## Gotchas

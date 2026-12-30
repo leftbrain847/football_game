@@ -113,10 +113,12 @@ export interface GameState {
 
 /** Your own clock choices for one gap between snaps (`betweenSnaps`); each one given replaces your coach's rule for it. */
 export interface YourClock {
-  /** Call one of your timeouts (when you have one left). */
+  /** Call one of your timeouts (when you have one left); `false`: your coach calls none. */
   timeout?: boolean;
   /** Hurry-up for this gap (on your ball). */
   hurry?: boolean;
+  /** The slow snap for this gap, as after your kneel. Your hurry-up wins over it. */
+  slow?: true;
 }
 
 /** The game before a gap between snaps, and your choices in it. */
@@ -225,7 +227,7 @@ export function betweenSnaps(g: GameState, cfg: ResolvedConfig, managed: readonl
   const offense = g.series.drive.offense;
   for (const team of [otherTeam(offense), offense]) {
     // Your timeout, pressed: your choice in place of the rule (`callTimeout` ignores it with none left).
-    const wants = team === 0 && you.timeout ? clock.timeouts[0] > 0 : managed.includes(team) && aiWantsTimeout(g.series, clock, team, cfg);
+    const wants = team === 0 && you.timeout !== undefined ? you.timeout && clock.timeouts[0] > 0 : managed.includes(team) && aiWantsTimeout(g.series, clock, team, cfg);
     if (wants) {
       clock = callTimeout(clock, team, cfg);
       timeouts.push(team);
@@ -235,7 +237,7 @@ export function betweenSnaps(g: GameState, cfg: ResolvedConfig, managed: readonl
   // score, a change of possession) ends it, unless you pressed it in this gap.
   const hurry = you.hurry ?? (!!g.hurry && g.clock.running);
   const before = clock;
-  const r = beforeSnap(g.series, clock, offense === 0 && hurry ? hurrySnapSeconds(clock, cfg) : aiSnapSeconds(g.series, clock, cfg), cfg);
+  const r = beforeSnap(g.series, clock, offense === 0 && hurry ? hurrySnapSeconds(clock, cfg) : offense === 0 && you.slow ? slowSnapSeconds(clock, cfg) : aiSnapSeconds(g.series, clock, cfg), cfg);
   const halfQ = Math.ceil(cfg.clock.quarters / 2);
   const ended: ClockNote['ended'] = r.clock.phase === 'final' ? 'game' : r.clock.quarter === before.quarter ? null : before.quarter === halfQ ? 'half' : 'quarter';
   const drives: [number, number] = [...g.drives];
@@ -245,6 +247,9 @@ export function betweenSnaps(g: GameState, cfg: ResolvedConfig, managed: readonl
   const yours = hurry || g.hurry !== undefined ? { hurry } : {};
   return { ...g, series: r.series, clock: r.clock, drives, over: r.clock.phase === 'final', clockNote: { timeouts, ended }, ...yours, gap };
 }
+
+/** The slow snap's play clock: the AI tempo's slow end (`clock.ai.milkSeconds`), never more than is on the play clock. */
+export const slowSnapSeconds = (clock: GameClock, cfg: ResolvedConfig): number => Math.max(0, Math.min(cfg.clock.ai.milkSeconds, clock.playClock - 1));
 
 /** The hurry-up's play clock: the AI tempo's fast end (`clock.ai.hurrySeconds`), never more than is on the play clock. */
 export const hurrySnapSeconds = (clock: GameClock, cfg: ResolvedConfig): number => Math.max(0, Math.min(cfg.clock.ai.hurrySeconds, clock.playClock - 1));
@@ -458,7 +463,9 @@ export function gainShown(yards: number, outcome: SeriesOutcome, toGo?: number):
 const GAVE_IT_UP: readonly SeriesOutcome[] = ['interception', 'fumbleLost', 'turnoverOnDowns', 'safety'];
 
 /** How a result reads to you (its banner's color): a ball given up is bad for the offense however far it went. */
-export function resultTone(r: Pick<PlayRecord, 'offense' | 'outcome' | 'yards'>): 'good' | 'bad' | 'plain' {
+export function resultTone(r: Pick<PlayRecord, 'offense' | 'outcome' | 'yards'> & Partial<Pick<PlayRecord, 'playId'>>): 'good' | 'bad' | 'plain' {
+  // A yard given up on purpose is nobody's stop.
+  if (r.playId === 'kneel' && r.outcome === 'continue') return 'plain';
   const gaveUp = GAVE_IT_UP.includes(r.outcome), moved = r.outcome === 'touchdown' || r.outcome === 'firstDown';
   if (r.offense === 0) return gaveUp || (!moved && r.yards < 0) ? 'bad' : moved || r.yards >= 4 ? 'good' : 'plain';
   return gaveUp || (!moved && r.yards <= 0) ? 'good' : moved ? 'bad' : 'plain';
@@ -477,6 +484,9 @@ export function describePlay(result: PlayResult, outcome: SeriesOutcome, yards: 
     return p ? shortName(p) : null;
   };
   const yours = (id: string | null): boolean => !!names.you && id === names.you;
+  // The kneel and the spike (docs/decisions/kneel_and_spike.md) say what they are; on the last down the ball going over is the news.
+  if (outcome === 'continue' && result.reason === 'kneel') return { headline: 'Takes a knee', detail: gain };
+  if (outcome === 'continue' && result.reason === 'spike') return { headline: 'Spiked it', detail: 'The clock stops' };
   const run = result.kind === 'run';
   // The weather's part, only when the engine counted that it decided the play (src/game/next/wx_weather.ts): first in the detail.
   const sky = weatherBlurb(result.weather), skyFirst = (rest: string): string => [sky, rest].filter(Boolean).join(' · ');
@@ -548,7 +558,9 @@ export function finishPlay(g: GameState, play: PlayState, playId: string, cfg: R
   // A touchdown is followed by a try (XFL, or the standard one in a league game); the possession changes once it's run.
   const tries = cfg.specialTeams.tries.mode === 'xfl' ? tryOptions(cfg).length > 0 : !!g.kickTries;
   if (last.outcome === 'touchdown' && tries) return { game: { ...g2, series, try: { team: offense, after: series, option: null } }, record };
-  return { game: possession(g2, offense, series, flow, cfg), record };
+  // You knelt to run the clock: it runs until your next snap, unless you press a timeout or the hurry-up.
+  const knelt = result.reason === 'kneel' && offense === 0 && series.drive.offense === 0;
+  return { game: possession(knelt && g2.hurry ? { ...g2, hurry: false } : g2, offense, series, flow, cfg, knelt ? { timeout: false, slow: true } : {}), record };
 }
 
 /** A try's snap counts in the box score like any other (no yards: it isn't a drive's play). */
@@ -558,13 +570,13 @@ const tryBox = (b: GameBox, play: PlayState, tape?: PlayTape, ruling: HouseRulin
  * The game after a play by `offense` left `series`: possessions counted, and the end when a side is out of drives or
  * snaps. A clocked game ends only at the clock's final whistle, and runs the time to the next snap (`betweenSnaps`).
  */
-export function possession(g: GameState, offense: Team, series: SeriesState, flow: Pick<FlowConfig, 'drivesPerTeam' | 'theirDrives' | 'snapLimit'>, cfg: ResolvedConfig): GameState {
+export function possession(g: GameState, offense: Team, series: SeriesState, flow: Pick<FlowConfig, 'drivesPerTeam' | 'theirDrives' | 'snapLimit'>, cfg: ResolvedConfig, you: YourClock = {}): GameState {
   const changed = series.drive.offense !== offense;
   const next = series.drive.offense;
   const drives: [number, number] = [...g.drives];
   if (g.clock) {
     if (changed) drives[next] += 1;
-    return betweenSnaps({ ...g, series, drives, over: g.clock.phase === 'final' }, cfg);
+    return betweenSnaps({ ...g, series, drives, over: g.clock.phase === 'final' }, cfg, undefined, you);
   }
   let over = false;
   if (changed) {
