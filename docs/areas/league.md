@@ -8,6 +8,7 @@ Read this before working in this area; update it in every PR that changes the ar
 - `src/client/league/`
 - `sims/`
 
+- `nextInSeason` (`src/league/myseason/view.ts`) says what a part-played season has next: the week, the playoffs, or that it is over (screens said "week 19 next" once it was; 2026-12-30).
 - A job that throws in a sim worker rejects its own caller too (`pool.ts`, 2026-12-30): a lone one (an offseason, a digest) used to wait forever.
 - Your own game opened before any sim (`learn_first.ts`) learns the rules in workers it opens for that (`learnRulesOnce`, 2026-12-29). The one-page build has workers too (`sim_worker_url.inline.ts`, a blob; 2026-12-30).
 - House rules practice skips replays no rule can touch (`houseWorth` in `trait_practice.ts`, 2026-12-30): a new condition the snap alone settles goes in `SITUATION` (`engine/src/rules/custom.ts`).
@@ -41,6 +42,8 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - `src/league/playlog` (used by client_shell, game_screen)
 
 ## Current state
+- What pays keeps only its measurement: `withMeasurement` (`src/client/league/what_pays.ts`, 2026-12-30) puts it onto the franchise as it stands when the measuring ends.
+- **He has a say** (2026-12-30, [decision](../decisions/he_has_a_say.md)): `mind/stay.ts` is the rule (called by `expireContracts` when `LeagueSimConfig.stay` is on; off as shipped), `mind/stay_before.ts` the preview, `mind/stay_words.ts` the words. A new reason goes in `STAY_REASONS` (added at the end: `extra.stay` rows are stored in that order). A snapshot states it only when on (`snapshotOf`). Next: a screen, then J's switch-on.
 - **The end of a game** (2026-12-30, three switches in the engine's config, all off; engine notes): `kickOff` in `match.ts` (`noTimeToKick`), `callFourth` (`savesGame`: behind in overtime a staff never punts), and `NOT_THE_FILM` in `adapt/ep_table.ts`: settings left out of the expected-points film's key, so stating them on an old season keeps its film.
 - The writer (2026-12-29): `src/league/writer/types.ts` is the contract several lanes build to tonight (docs/away/queue.md); nothing uses it yet. Everything it does stands behind `DEFAULT_WRITER_CONFIG.enabled` there, off.
 - **The book** (2026-12-30): `writer/book.ts` (`writeBook`) binds a season's columns into a chapter: the team's lines from `SeasonSummary`, the men's (`book_people.ts`) from two of the writer's facts side by side, never looking ahead; `Book.dates` heads each column. `writer/book_file.ts` makes it one web page. Nothing calls them yet; the screen is held for J.

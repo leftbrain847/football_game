@@ -24,7 +24,7 @@ J, 2026-12-29: "Less accounts, more depth, and stories followed over years. I ca
 | `contract_year` | week 0 | a starter in the last year of his deal: `apy` |
 | `tenure` | week 0 | a round number of `seasons` here: `starts` |
 | `growth` | week 0 | overall `was` `now` `up` |
-| `won_job`, `lost_job` | week 0 (`summer`) or the week the staff changed it | he started nowhere before, or starts nowhere now: `slot` `trial`, the other man's name in `from` / `to` (second in `players`) |
+| `won_job`, `lost_job` | week 0 (`summer`) or the week the staff changed it | he started nowhere before, or starts nowhere now: `slot` `trial`, the other man's name in `from` / `to` (second in `players`). In season `won_job` also has `again` (he was the starter earlier this season and won it back) and `startsBefore` (his starts this season before it, standing in included) |
 | `moved` | week | the staff starts him at another position's spot: `slot` `from` `trial` `started` (he was a starter already) |
 | `usage` | week | a back's carries or a receiver's catches, twice or half what they were: `st` `more`, `n` in the last `games`, `nBefore` in the `before` games before them, and the yards (`yst` `yards` `yardsBefore`) |
 | `passed_last` | week | his season so far passed all of last year's: `st` `n` `last` `games` `lastGames` |

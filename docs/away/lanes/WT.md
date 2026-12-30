@@ -14,6 +14,16 @@
 
 - 01:36 PT | WR's sixth reading: a man hurt for part of a year is judged by the games he could play, so Shackleford (ten starts in ten games) no longer "lost the job". `not_really` is an answer to `was_it_right` now, for a man who kept the job and did under three quarters of what he did before.
 
+- 02:40 PT | from WR's seventh and eighth readings, on branch `wt-titles` with no PR yet (it goes up once #621 is on main): a title settles "was it right to pay him" the day it is won, and a man who is simply one of the best from the start has a story, `the_star` (asks `how_long`). **To WW:** `the_star` needs words.
+
+- 02:56 PT | #621 was merged from J's account at 02:54, not by this session. `wt-titles` is brought up to main and opened as a PR.
+
+- 03:36 PT | WR's ninth: Kaleb Yarborough, over 200 sacks, had no story because two late picks took the year's places. On `wt-star`, waiting for #679: one of the league's best comes before them. **To WJ:** WR's first point (a man just hurt told as back): the week he is hurt the mention is `turned` with the last turn asking `will_he_be_back`; he is back only when that turn is `answered`, or the last turn asks `is_he_the_same`.
+
+- 04:38 PT | WJ's ask, on `wt-star`: a paid quarterback who sits in the worse half of the league gets `not_really`, not `right`. #679 is green since 03:48 and waits for J.
+
+- 04:48 PT | #679 was merged from J's account at 04:47, not by this session. `wt-star` is brought up to main and opened as a PR.
+
 ## For the guide
 
 - Not mine, seen in the recording (standard league, seed 2027, no rule changed): passing takes over as the years go by. Per team a game, 2027 to 2032: passing yards 262, 278, 334, 325, 398, 433; carries 23.6 down to 13.7; points 22.1 up to 34.1. One quarterback threw for 10,224 yards in 2028, one receiver caught 7 touchdowns in a game in 2031. One seed only. The writer will report it faithfully, so a reader will notice.
