@@ -117,12 +117,14 @@ export function addRecords(a: Readonly<Record<PlayerId, Tendencies>>, b: Readonl
 }
 
 /**
- * The franchise as a game reads it: players, rosters, depth charts and the stored charts (`extra.depth`); careers,
- * the explorer and the rest of `extra` stay behind (smaller to send to a worker). Same games as the whole franchise.
+ * The franchise as a game reads it: players, rosters, depth charts, the stored charts (`extra.depth`) and how far the
+ * league's shapes let ratings reach (`extra.sandbox`, read by `ratingMapOf`); careers, the explorer and the rest of
+ * `extra` stay behind (smaller to send to a worker). Same games as the whole franchise.
  */
 export function gameFranchise(state: FranchiseState): FranchiseState {
-  const depth = state.extra?.['depth'];
-  return { ...state, extra: depth === undefined ? {} : { depth } };
+  const depth = state.extra?.['depth'], { ratingMax, ratingMin } = (state.extra?.['sandbox'] ?? {}) as { ratingMax?: number; ratingMin?: number };
+  const reach = { ...(ratingMax === undefined ? {} : { ratingMax }), ...(ratingMin === undefined ? {} : { ratingMin }) };
+  return { ...state, extra: { ...(depth === undefined ? {} : { depth }), ...(Object.keys(reach).length ? { sandbox: reach } : {}) } };
 }
 
 /** Play one job. The only way a league game is played, on the main thread or in a worker. */

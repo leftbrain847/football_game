@@ -27,6 +27,7 @@ import type { FranchiseState, Player, PlayerId, TeamId } from '../franchise/type
 import { seeded } from '../teams';
 import { DEFAULT_LEAGUE_SIM_CONFIG, type LeagueSimConfig } from './config';
 import { developPlayer } from './develop';
+import type { Lesson } from './mind/mentor';
 import { reshapeProspect, shapeBodyLimits, trimShape } from './sandbox/players';
 import type { Measurables } from '../franchise/scouting/types';
 import type { SandboxSettings } from './sandbox';
@@ -50,14 +51,15 @@ export function rosteredIds(state: FranchiseState): Set<PlayerId> {
 /** Free agents: in the league, on no roster. */
 export const freeAgents = (state: FranchiseState): PlayerId[] => { const on = rosteredIds(state); return Object.keys(state.players).filter((id) => !on.has(id)).sort(); };
 
-/** 1. Everyone one year on (the clock already shows the new season's year). */
-export function developAll(state: FranchiseState, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, fcfg: FranchiseConfig = DEFAULT_FRANCHISE_CONFIG): FranchiseState {
+/** 1. Everyone one year on (the clock already shows the new season's year). `lessons`: who was taught, and by how much (mind/mentor.ts). */
+export function developAll(state: FranchiseState, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, fcfg: FranchiseConfig = DEFAULT_FRANCHISE_CONFIG, lessons?: ReadonlyMap<PlayerId, Lesson>): FranchiseState {
   const players: FranchiseState['players'] = {}, year = state.clock.year;
   // The sandbox's player shapes (src/league/sandbox) widen what a body or a rating may grow to.
   const shape = sandboxOf(state).players, ratingMax = sandboxOf(state).ratingMax, ratingMin = sandboxOf(state).ratingMin;
   const lim = shape ? shapeBodyLimits(shape) : null;
   const f = lim ? { ...fcfg, weightLb: { min: Math.min(fcfg.weightLb.min, lim.weightLb[0]), max: Math.max(fcfg.weightLb.max, lim.weightLb[1]) } } : fcfg;
-  for (const [id, p] of Object.entries(state.players)) players[id] = ratingMax || ratingMin !== undefined ? developPlayer(p, year, state.seed, cfg.aging, f, ratingMax ?? DEFAULT_GEN.ratingCap, ratingMin ?? 0) : developPlayer(p, year, state.seed, cfg.aging, f);
+  const top = (ratingMax || ratingMin !== undefined ? ratingMax : undefined) ?? DEFAULT_GEN.ratingCap;
+  for (const [id, p] of Object.entries(state.players)) players[id] = developPlayer(p, year, state.seed, cfg.aging, f, top, ratingMin ?? 0, lessons?.get(id)?.share ?? 0);
   return { ...state, players };
 }
 

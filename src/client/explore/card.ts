@@ -1,6 +1,6 @@
 /**
- * The player card: face slot, the facts, every rating (ranges where only estimated, blank where unknown), a ratings
- * radar, fit at every position (tap one for the reasons), players like him, and the Move to… (list him at another
+ * The player card: face slot, the facts, every rating (ranges where only estimated, blank where unknown), who he is
+ * and what that changes (who.ts), a ratings radar, fit at every position (tap one for the reasons), players like him, and the Move to… (list him at another
  * position) / Trade for him seams.
  * Everything shown is what the user knows (estimates as ranges).
  *
@@ -19,7 +19,9 @@ import { exploreHooks, type FollowHook } from './hooks';
 import { EXPLORE_UI } from './layout';
 import { radarSvg } from './radar';
 import type { Standing } from './standing';
+import { teachingSection } from './teaching';
 import { paintTradeButton } from './trade_button';
+import { whoSection } from './who';
 
 export interface CardContext {
   table: Table;
@@ -187,11 +189,13 @@ function cardBody(c: CardContext, row: number, s: Sheet, redraw: () => void): No
     el('div', { className: 'xc-actions' }, [...(c.actions?.(row, redraw) ?? []), compare, moveBtn, tradeBtn, ...(hooks.follow ? [followChip(p.id, hooks.follow)] : [])]),
     movePanel,
     allRatings(t, row),
+    ...((): Node[] => { const n = whoSection(hooks.franchise(), p); return n ? [n] : []; })(),
     ...((): Node[] => { const n = hooks.production?.(p); return n ? [n] : []; })(),
+    ...((): Node[] => { const n = teachingSection(hooks.franchise(), p.id, 'xc-teach'); return n ? [n] : []; })(),
     el('div', { className: 'xc-radar' }, [mount(radarSvg(p.position, (k) => known[k]))]),
     fits(c, row),
     lookalikes(c, row),
-    el('p', { className: 'muted', text: [p.origin, t.text.get('dev')![row], t.text.get('traits')![row]].filter(Boolean).join(' · ') }),
+    el('p', { className: 'muted', text: [p.origin, t.text.get('dev')![row]].filter(Boolean).join(' · ') }),
   ];
 }
 
