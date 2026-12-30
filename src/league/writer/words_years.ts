@@ -24,6 +24,7 @@ const STORIES: Phrase[] = [
     ...say(`story.${why}.big_signing`, 'also', 'any', ['Ask again after {askYear}.', 'He is {age}, and the answer comes in {askYear}.']),
     ...say(`story.${why}.comeback`, 'also', 'any', ['He was hurt, and he has the job again.']),
     ...say(`story.${why}.last_years`, 'also', 'any', ['He is {age}, and this was his {seasonNth} season here.']),
+    ...say(`story.${why}.the_star`, 'also', 'any', ['It is not the first year he was among the best.', 'He has been one of the best in the league for years.']),
     ...say(`story.${why}.the_constant`, 'also', 'any', ['He has been a starter here {rows#year} in a row.', 'That is {rows#year} in a row as a starter.'], from('rows', 3)),
     ...say(`story.${why}.came_home`, 'also', 'any', ['He has been here before.']),
   ]),
@@ -88,7 +89,7 @@ const TAKES: Phrase[] = [
   ]),
   ...made('pick_will_start', [
     '{name} was pick {pick}. He will have a starting job here by the end of {by}.',
-    '{name} is on the bench for now. That ends before {by} does.',
+    '{name}, pick {pick}, is on the bench for now. He will have a starting job before {by} is over.',
     'Pick {pick} was {name}, and he does not start yet. He will, by the end of {by}.',
   ]),
   ...made('wont_start', [
@@ -109,8 +110,30 @@ const TAKES: Phrase[] = [
     'The best of {name} was {peak_year}, when he was {peak} in the league. He will not see the top {top} again by {by}.',
   ]),
   ...made('next_step', [
-    '{name} went from {prev} {units} to {n}. He will be in the top {top} in the league by {by}.',
-    '{name} had {n} {units}, at {age}. By {by} he will be in the top {top}.',
+    '{name} went from {prev} {units} to {n}. He will have a better year than that by {by}.',
+    '{name} had {n} {units}, at {age}. He will have a year of more than {n} by {by}.',
+  ]),
+  // The first month.
+  ...made('hot_start', [
+    '{name} had {n} {units} this week, and it is not his first big day of the year. He will not end the year in the top {top}.',
+    'Week {week}, and {name} has had two big days. He will not be in the top {top} when the year ends.',
+  ]),
+  ...made('playoffs_yes', [
+    '{team} is {rec}. This team will make the playoffs.',
+    'After {games#game} {team} is {rec}. This is a playoff team.',
+  ]),
+  ...made('playoffs_no', [
+    '{team} is {rec}. There will be no playoffs here this year.',
+    'After {games#game} {team} is {rec}. This team will miss the playoffs.',
+  ]),
+  // A run, and the next few games.
+  ...made('run_ends', [
+    'That is {n} wins in a row. {team} will lose one of the next {next}.',
+    '{team} has won {n} straight. It will lose at least one of the next {next}.',
+  ]),
+  ...made('slide_ends', [
+    'That is {n} losses in a row. {team} will win one of the next {next}.',
+    '{team} has lost {n} straight. It will win at least one of the next {next}.',
   ]),
   ...made('record_flatters', [
     '{team} is {rec} and has been outscored by {behind}. This team will lose at least half of its last {left}.',
@@ -125,18 +148,18 @@ const TAKES: Phrase[] = [
     '{team} is {rec}, and {points#point} ahead of the people it played. This team will win at least half of the {left} to come.',
   ]),
   ...made('will_slip', [
-    '{team} went {rec}, and the points say it should have been worse. I expect a worse record in {by}.',
-    'The points did not earn {rec}. {team} will not get it again in {by}.',
+    '{team} went {rec}, and the points earned {earned#win}. It will not win more than {earned} in {by}.',
+    'The points did not earn {rec}. {team} will win {earned} at most in {by}.',
   ]),
   ...made('will_climb', [
-    '{team} went {rec}, and the points say it should have been better. I expect a better record in {by}.',
-    'The points earned more than {rec}. {team} will have a better record in {by}.',
+    '{team} went {rec}, and the points earned {earned#win}. It will win at least {earned} in {by}.',
+    'The points earned more than {rec}. {team} will win at least {earned} in {by}.',
   ]),
   ...say('take.doubt', 'headline', 'any', ['A doubt about {last}']),
   ...say('take.doubt', 'headline', 'later', ['{last}, and {by}'], (r) => n(r, 'by') > n(r, 'nowYear')),
   ...say('take.hope', 'headline', 'any', ['A word for {last}']),
   ...say('take.hope', 'headline', 'later', ['{last}, by {by}'], (r) => n(r, 'by') > n(r, 'nowYear')),
-  ...say('take.team', 'headline', 'any', ['What {rec} is worth']),
+  ...say('take.team', 'headline', 'any', ['What {rec} is worth', 'A word on {rec}']),
 
   // Owning up. `{ran}` is when, `{quote}` the line that ran, `{came}` what the facts came to.
   ...say('take.right', 'item', 'man', ['{ran} I wrote of {name}: "{quote}" {came}', 'I wrote this of {name} {ranLow}: "{quote}" That held up. {came}', '"{quote}" That was {name}, {ranLow}. {came}'], yes('known')),
@@ -148,12 +171,17 @@ const TAKES: Phrase[] = [
   /** What it came to: the numbers that settled it. */
   ...say('take.came', 'also', 'gone', ['He is gone.'], (r) => r['settledBy'] === 'left'),
   ...say('take.came', 'also', 'retired', ['He has retired.'], (r) => r['settledBy'] === 'retired'),
-  ...say('take.came', 'also', 'starts', ['He started {starts} of {of}.'], all(from('starts', 1), (r) => r['settledBy'] === 'player_season', not((r) => r['ranked'] === true))),
+  ...say('take.came', 'also', 'starts', ['He started {starts} of {of}.'], all(from('starts', 1), (r) => r['settledBy'] === 'player_season', not(yes('ranked')), not(yes('passed')))),
   ...say('take.came', 'also', 'none', ['He did not start a game this year.'], all((r) => r['starts'] === 0 && r['settledBy'] === 'player_season', not((r) => r['ranked'] === true))),
   ...say('take.came', 'also', 'ranked', ['He had {n} {units}, {rank} in the league.'], all((r) => r['ranked'] === true, has('rank'))),
   ...say('take.came', 'also', 'unranked', ['He had {n} {units}, and that was not in the top {top}.'], all((r) => r['ranked'] === true, not(has('rank')))),
   ...say('take.came', 'also', 'nothing', ['He did not start a game this year.'], (r) => r['settledBy'] === 'season' && r['known'] === true),
   ...say('take.came', 'also', 'rest', ['The rest of it went {rest}.'], has('rest')),
+  ...say('take.came', 'also', 'passed', ['He had {n} {units} this year.'], yes('passed')),
+  ...say('take.came', 'also', 'berth', ['It finished {rec}.'], (r) => r['take'] === 'playoffs_yes' || r['take'] === 'playoffs_no'),
+  ...say('take.came', 'also', 'run_lost', ['{team} lost to {vs}, {hi}–{lo}.'], all((r) => r['settledBy'] === 'game', no('won'), not(yes('tie')), not(yes('said')))),
+  ...say('take.came', 'also', 'run_won', ['{team} beat {vs}, {hi}–{lo}.'], all((r) => r['settledBy'] === 'game', yes('won'), not(yes('said')))),
+  ...say('take.came', 'also', 'run_now', ['{team} is {rec} now.'], all((r) => r['settledBy'] === 'game', (r) => r['said'] === true || r['tie'] === true)),
   ...say('take.came', 'also', 'next', ['It went from {rec0} to {rec}.'], has('rec0')),
 ];
 
