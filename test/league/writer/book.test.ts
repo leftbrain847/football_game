@@ -116,6 +116,23 @@ describe('the book: the columns in it', () => {
     expect(texts(chapter({ seasons, columns, facts, threads: [t({ closed: null })] }).closing)).toContain('The story of Mack Dunn opens here, and is not finished.');
   });
 
+  it('tells the questions a year answered, of men a reader has met', () => {
+    const turns = [{ when: { year: 2030, week: 17 }, kind: 'late_pick' as const, asks: 'can_he_keep_it' as const, answer: { when: { year: 2031, week: 101 }, how: 'kept_it' as const, by: ['s'] } }];
+    const threads = [{ id: 't', kind: 'late_pick', player: 'p1', opened: { year: 2030, week: 17 }, beats: ['d'], asks: 'what_next', closed: null, turns }];
+    const columns = [column(2030, 17, item('x', { thread: 't' }))];
+    expect(texts(chapter({ seasons, columns, threads }, 1).closing)).toContain('Mack Dunn kept his job.');
+    expect(texts(chapter({ seasons, columns, threads }, 0).closing)).not.toContain('kept');
+    expect(texts(chapter({ seasons, threads }, 1).closing)).not.toContain('Dunn');
+  });
+
+  it('sets a man’s year beside the one before, and a season’s two halves side by side', () => {
+    const f = (id: string, kind: string, data: Fact['data'], players: string[] = []): Fact => ({ id, when: { year: 2031, week: 101 }, kind, team: 'me', players, data, weight: 0.5 });
+    const facts = { a: f('a', 'player_season', { name: 'Mack Dunn', st: 'ry', n: 1638, rank: 6, prev: 599 }, ['p1']), b: f('b', 'player_season', { name: 'Theo Ray', st: 'sk', n: 14, rank: 1 }, ['p2']), c: f('c', 'split', { w1: 3, l1: 0, t1: 0, w2: 6, l2: 8, t2: 0, better: false }) };
+    const three = [...seasons.slice(0, 1), season(2031, [9, 8, 0, 300, 290])], named = [column(2031, 1, item('x', { players: ['p1'] }))];
+    expect(texts(chapter({ seasons: three, facts, columns: named }, 1).closing)).toMatch(/ They began 3–0 and went 6–8 from there\. Mack Dunn had 1,638 rushing yards, sixth in the league\. The year before he had 599\.$/);
+    expect(texts(chapter({ seasons: three, facts }, 1).closing)).toMatch(/Theo Ray had 14 sacks, and nobody in the league had more\.$/);
+  });
+
   it('owns up to its opinions, quoting what was printed', () => {
     const take = (id: string, right: boolean): Take => ({ id, made: { year: 2030, week: 3 }, kind: 'x', because: [], about: null, test: {}, settled: { when: { year: 2030, week: 9 }, right, by: [] } });
     const columns = [column(2030, 3, item('Reno will win six at most.', { take: 'k1' }), [item('Dunn starts by November.', { take: 'k2' })]), column(2030, 9, item('I was wrong about Reno.', { take: 'k1' }))];
