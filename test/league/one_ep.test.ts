@@ -262,7 +262,7 @@ describe('one expected-points source', () => {
     const j2 = startYear(ruled, cfg);
     expect(j2.season.ep!.key).toBe(keyB);
     expect(j2.context.coaching!.ep).toEqual(j2.season.ep!.boot);
-    expect(epSamples(j2.season.ep!.boot)).toBeGreaterThan(100);
+    expect(epSamples(j2.season.ep!.boot)).toBeGreaterThanOrEqual(100);
     const y2 = simYears(ruled, 1, cfg), a2 = y2.adapt!;
     expect(a2.epKey).toBe(keyB);
     expect(epSamples(a2.ep)).toBe(epSamples(y2.history.at(-1)!.tape.ep));

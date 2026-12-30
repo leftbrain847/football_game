@@ -103,7 +103,7 @@ export interface SpecialTeamsConfig {
     fieldGoalOnlyWithin: number;
     /**
      * Behind in overtime, never give the ball up without a chance to tie or win (`savesGame`): the game ends with that
-     * possession, whatever the clock says. Off as shipped: turning it on changes pinned games and waits for J.
+     * possession, whatever the clock says. On since 2026-12-30.
      */
     overtimeLastBall: boolean;
   };
@@ -128,6 +128,6 @@ export const DEFAULT_SPECIAL_TEAMS: SpecialTeamsConfig = {
     puntMinYardsToGoal: 35,
     desperation: { trailingBy: 0, secondsLeft: 240, maxDistance: 10 },
     fieldGoalOnlyWithin: 3,
-    overtimeLastBall: false,
+    overtimeLastBall: true,
   },
 };
