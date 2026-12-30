@@ -4,6 +4,7 @@
  * The run itself is an app-level job (job.ts, job_app.ts): it goes on, saved after every week, wherever you are in the app.
  */
 import { leagueOf, usableCheckpoint } from '../../league';
+import { regularSeasonOver } from '../../league/season';
 import type { FranchiseState } from '../../franchise';
 import { worldKey } from '../../league/store/chunks';
 import { el } from '../ui';
@@ -105,7 +106,8 @@ export function simPanel(o: SimPanelOptions): HTMLElement {
     // A year part played (stopped mid-season, or a new file started after week N) picks up where it stands: say so.
     const nextUp = (): string => {
       const s = o.state(), cp = leagueOf(s) ? usableCheckpoint(s) : null;
-      return cp ? `Next up: the ${cp.year} season from week ${cp.week + 1}` : `Next up: the ${s.clock.year} season`;
+      if (!cp) return `Next up: the ${s.clock.year} season`;
+      return cp.season.champion !== null ? `Next up: the ${cp.year} offseason` : regularSeasonOver(cp.season) ? `Next up: the ${cp.year} playoffs` : `Next up: the ${cp.year} season from week ${cp.week + 1}`;
     };
     simBox.replaceChildren(
       el('div', { className: 'lg-sim-top' }, [el('span', { className: 'ui-kicker', text: nextUp() })]),

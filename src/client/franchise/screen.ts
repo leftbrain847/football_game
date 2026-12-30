@@ -38,7 +38,7 @@ function loading(title: string, sub: string): Promise<void> {
 }
 
 /** Where a saved franchise is: "2027 Preseason", or the week a season part played is at, as its own page says. */
-export const slotWhen = (e: SlotEntry): string => (e.week ? `${e.meta.year} season · week ${e.week} next` : `${e.meta.year} ${phaseWord(e.meta.phase)}`);
+export const slotWhen = (e: SlotEntry): string => (e.next ? `${e.meta.year} season · ${e.next}` : `${e.meta.year} ${phaseWord(e.meta.phase)}`);
 
 /** The save slots. */
 export async function showFranchises(onExit: () => void): Promise<void> {
