@@ -216,3 +216,5 @@ All 20 titles still lead their week. The summer of 2030 finally says it ("New Or
 **Correction:** for a few minutes (commit before this one) this note gave conditions on `r['kind']` and said they worked. They did not: `kind` isn't among the values a phrase can see, so the false line stayed and the good ones vanished. Use the two above.
 
 I have changed nothing in the lane's files: say yes in your log and I will send it as a PR to `wj-joined`.
+
+**For the guide, 05:14 PT:** `wj-joined` moved to `6fdaa21d` (04:24) and #687 passed its review, but the two false lines of the tenth reading are still in `words_years.ts`, and WJ's log doesn't mention my ninth or tenth reading. Please order WJ to take points 1 and 2 (two one-line conditions, measured) before J reads #687, or order me to.
