@@ -5,7 +5,7 @@
  * in Film, rules in Design, simming on Team. Everything here comes from src/league/almanac.ts; this file only lays it
  * out. Text goes in as text; charts are SVG trees (draw.ts) with classes for colour (league.css).
  */
-import { leagueOf, seasonRows, seasonPage, loreRows, playsOfTheYear, copycats, diversity, hallRows, num, type AlmanacSource, type LeaderTag, type LoreRow, type HallRow, type TeamTag } from '../../league';
+import { leagueOf, seasonRows, seasonPage, loreRow, loreRows, playsOfTheYear, copycats, diversity, hallRows, num, type AlmanacSource, type LeaderTag, type LoreRow, type HallRow, type TeamTag } from '../../league';
 import type { FranchiseState, PlayerId } from '../../franchise';
 import { facePortrait } from '../faces';
 import { statWords } from '../franchise/career';
@@ -31,7 +31,6 @@ import { leagueSource, mountTop, originalSource, type Nav, type NavMemo, type Ro
 import { branchOf, playSpread, spreadFilm, type ChangeTarget } from '../../league/insight';
 import { designsOf } from '../../league/designs';
 import { DEFAULT_SPREAD_CONFIG } from '../../league/spread_config';
-import { PLAYOFF_WEEK } from '../../league/season';
 import { indexesFor } from '../insight/data';
 import type { InsightSource } from '../../league/insight';
 import { franchiseLook } from '../game/watch3d';
@@ -411,13 +410,15 @@ export function openLeague(o: LeagueScreenOptions): void {
       if (!story) { names.replaceChildren(); return; }
       const n: SpreadNames = {
         team: (t) => from.vocabulary.team(t).name, call: from.vocabulary.call, you: s.userTeamId,
-        play: (pid, name) => playName(name, openPlay(pid, back)),
+        play: (pid, name) => playName(name, openPlay(pid, back)), worth: (pid) => loreRow(src, pid)?.epa ?? null,
       };
-      names.replaceChildren(...spreadStory(story, n, PLAYOFF_WEEK));
+      names.replaceChildren(...spreadStory(story, n));
       if (seasons.length) film.replaceChildren(el('p', { className: 'ui-note', text: 'Reading its film…' }));
       film.replaceChildren(...spreadFilmView(story, spreadFilm(id, story.gave, await indexesFor(from, seasons), from.dictionary()), n, seasons));
     }).catch((e: unknown) => film.replaceChildren(el('p', { className: 'ui-note', text: `Its film couldn't be read: ${e instanceof Error ? e.message : String(e)}` })));
-    return section('Where it went', names, film);
+    const box = section('Where it went', names, film);
+    box.classList.add('lg-went');
+    return box;
   }
 
   // --- hall of fame (a retired player's page; the list is in Roster) -------------------------------------------------
