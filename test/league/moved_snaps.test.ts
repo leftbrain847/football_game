@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { changePosition, DEFAULT_FIT_CONFIG, repsOf, setSlot } from '../../src/franchise';
+import { changePosition, DEFAULT_FIT_CONFIG, pinPlayer, repsOf, setSlot } from '../../src/franchise';
 import type { FranchiseState, PlayerId } from '../../src/franchise/types';
 import { newWorld, simYear } from '../../src/league';
 import { emptyTape } from '../../src/league/match';
@@ -45,6 +45,19 @@ describe('a man you moved learns in simmed games', () => {
     expect(learnMoved(base, season(f)).state).toBe(base);
     expect(movedSnaps(base, f, { everyone: true })).toEqual([{ id: te, position: 'RB', snaps: 90 }]);
     expect(movedSnaps(setSlot(base, me, 'off_base', 'RB', [te]), f)).toEqual([{ id: te, position: 'RB', snaps: 90 }]);
+  });
+
+  it('pinned at the spot he goes on learning after the offseason built the chart anew, and so does a man who has begun', () => {
+    const f = film([[te, 'RB', 100]]), anew = (s: FranchiseState): FranchiseState => ({ ...s, extra: { ...s.extra, depth: { ...(s.extra!['depth'] as object), teams: {} } } });
+    const pinned = anew(pinPlayer(setSlot(base, me, 'off_base', 'RB', [te]), me, te, 'RB', 0));
+    expect(movedSnaps(pinned, f).length).toBe(1);
+    const begun = anew(learnMoved(setSlot(base, me, 'off_base', 'RB', [te]), season(f)).state);
+    expect(repsOf(learnMoved(begun, season(f)).state, te).RB).toBe(200);
+  });
+
+  it('says nothing about a man whose snaps don’t count', () => {
+    const s = { ...base, depthCharts: { ...base.depthCharts, [me]: { ...base.depthCharts[me]!, slots: { ...base.depthCharts[me]!.slots, RB: [te] } } } };
+    expect(moveProgress(s, te, 'RB')).toBeNull();
   });
 
   it('a simmed year does it', () => {
