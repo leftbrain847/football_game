@@ -154,6 +154,28 @@ describe('quarters, halftime, the end, overtime', () => {
     // Sudden death: any lead.
     expect(afterPlay(scored([10, 10], 0), scored([13, 10], 1), ot, ev, fullConfig({ clock: { overtime: { rule: 'suddenDeath' } } }))).toMatchObject({ phase: 'final', winner: 0 });
   });
+
+  it('overtime waits for a try that can still tie or win it', () => {
+    const ot = at(5, 200, { overtime: { possessions: [1, 0] } }), ev = { playSeconds: 5, stop: 'score' as const };
+    const touchdown = (score: [number, number]): SeriesState => ({ ...scored(score, 0), last: { outcome: 'touchdown', yards: 5 } });
+    // Down seven, team 1 scores: 16-17 with the try to come.
+    const td = touchdown([17, 16]), waits = afterPlay(scored([17, 10], 1), td, ot, ev, cfg);
+    expect(waits).toMatchObject({ phase: 'play', overtime: { possessions: [1, 1] } });
+    const tried = (score: [number, number]) => afterPlay(td, { ...td, score }, waits, { playSeconds: 0, stop: 'untimed' }, cfg);
+    expect(tried([17, 17])).toMatchObject({ phase: 'play' });
+    expect(tried([17, 18])).toMatchObject({ phase: 'final', winner: 1 });
+    expect(tried([17, 16])).toMatchObject({ phase: 'final', winner: 0 });
+    // A game that runs no try is over at the next snap.
+    expect(beforeSnap(td, waits, 0, cfg).clock).toMatchObject({ phase: 'final', winner: 0 });
+    // Nothing a try can do: over at once.
+    expect(afterPlay(scored([19, 10], 1), touchdown([19, 16]), ot, ev, cfg)).toMatchObject({ phase: 'final', winner: 0 });
+    expect(afterPlay(scored([13, 10], 1), touchdown([13, 16]), ot, ev, cfg)).toMatchObject({ phase: 'final', winner: 1 });
+    // A tiered try can be worth three.
+    expect(afterPlay(scored([19, 10], 1), touchdown([19, 16]), ot, ev, fullConfig({ specialTeams: { tries: { mode: 'xfl' } } }))).toMatchObject({ phase: 'play' });
+    // A kick run back for the touchdown waits too.
+    const kick: KickResult = { kind: 'kickoff', team: 0, good: true, blocked: false, distanceYds: 63, returnYds: 98, touchback: false, returnTd: true, points: 6, scoredBy: 1 };
+    expect(afterPlay(scored([17, 10], 1), { ...scored([17, 16], 0), lastKick: kick }, ot, ev, cfg)).toMatchObject({ phase: 'play' });
+  });
 });
 
 describe('the AI and the clock', () => {
