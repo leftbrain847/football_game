@@ -11,6 +11,7 @@
 .diff-seg button.diff-opt.on { background: var(--diff-on, var(--c-surface-3)); color: var(--diff-on-ink, var(--c-ink)); box-shadow: var(--e-1), 0 0 0 1px var(--diff-on-line, var(--c-line-2)) inset; }
 @media (hover: hover) { .diff-seg button.diff-opt:not(.on):hover { color: var(--diff-ink, var(--c-ink)); filter: none; } }
 .diff-blurb { margin: 0; min-height: 1.3em; font-size: var(--fs-sm); line-height: var(--lh-snug); color: var(--diff-dim, var(--c-ink-3)); }
+.diff-sizes { margin: 0; padding-left: 18px; font-size: var(--fs-sm); line-height: var(--lh-snug); color: var(--diff-dim, var(--c-ink-3)); }
 .diff-scope { margin: var(--sp-5) 0 0; }
 
 /* Settings screen: each choice in a card under its section's title (the speed panel's own label is the section's). */

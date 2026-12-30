@@ -72,6 +72,8 @@ export function moveDisks(state: PlayState, config: ResolvedConfig, advanceMs = 
   if (spy) commands[spy.id] = spy.cmd;
   // Read once, not for each man: most plays have none of these (this is the engine's hottest loop).
   const recovers = config.next.mn.enabled, stumbles = !!state.stumble, reaches = !!state.reach, grasped = !!state.grasp, presnap = state.phase === 'presnap';
+  // Defenders on a run, or on the man with the ball, plant on a reversal as he does (`defense.plantRun`).
+  const plants = config.defense.plantRun && (state.yac !== null || state.call.type === 'run');
   const disks = state.disks.map((d): Stone => {
     // A carrier's move (sim/moves.ts) changes his speed and turn, and a juke steps him across.
     const mv = moveSteer(state, d, config);
@@ -87,7 +89,7 @@ export function moveDisks(state: PlayState, config: ResolvedConfig, advanceMs = 
     const lifted = asked?.type !== 'seek' ? asked : mv && mv.speed > 1 ? { ...asked, speed: asked.speed * mv.speed } : lift > 1 ? { ...asked, speed: asked.speed * lift } : asked;
     // The ball carrier plants and drives on a cut past 90° (`sim.turnCost.carrierPlant`), not during a move.
     const carrier = d.id === state.yac?.carrierId;
-    const cmd = !mv && lifted?.type === 'seek' && carrier && config.sim.turnCost.enabled && config.sim.turnCost.carrierPlant ? { ...lifted, plant: true } : lifted;
+    const cmd = !mv && lifted?.type === 'seek' && carrier && config.sim.turnCost.enabled && config.sim.turnCost.carrierPlant ? { ...lifted, plant: true } : plants && d.side === 'defense' && !mine && lifted?.type === 'seek' ? { ...lifted, plant: true } : lifted;
     // A person steering the carrier (or a defender) gets a quicker turn, so what the keys say is what you see.
     const steered = d.id === state.yac?.carrierId && config.yac.carrier.control === 'player';
     const turn = (steered ? config.yac.carrier.steeredTurnFactor : mine ? config.defender.turnFactor * duTurn(state, config) : 1) * (mv?.turn ?? 1) * (stumbles ? stumbleTurn(state, d.id, config) : 1);
