@@ -84,7 +84,7 @@ describe('playing them', () => {
     const rec = readLook({ getItem: (k: string) => r.mem.get(k) ?? null, setItem: () => {}, removeItem: () => {} })!;
     expect(rec).toMatchObject({ state: 'done', copies: false, done: { now: 2, after: 2 } });
     expect(rec.result!.seasons).toEqual([f.clock.year, f.clock.year + 1]);
-    expect(rec.result!.what.numbers!.a.top.length).toBeGreaterThan(0);
+    expect(rec.result!.top.now.length).toBeGreaterThan(0);
     expect(rec.result!.what.seasons[0]!.a!.star).not.toBeNull();
     expect(await r.store.list()).toEqual([]);
   }, 600_000);
@@ -174,6 +174,8 @@ describe('what is called a difference', () => {
     expect(x.seasons).toEqual([2030]);
     expect(x.what.seasons.map((s) => s.season)).toEqual([2030]);
     expect(x.rows.filter((r) => r.clear).map((r) => r.label)).toEqual(['Points a team a game']);
+    // The last season both have played speaks, not an average of the way there.
+    expect(of({ now: [season(2030, 20), season(2031, 20)], after: [season(2030, 20), season(2031, 20 + step * 1.05)] })!.rows[0]).toMatchObject({ now: 20, clear: true });
     expect(of({ now: [season(2030, 20)], after: [season(2030, 20 + step * 0.9)] })!.rows.some((r) => r.clear)).toBe(false);
     expect(of({ now: [season(2030, 20)], after: [] })).toBeNull();
     expect(of({ now: [season(2030, 20)], after: [season(2030, 20, 300)] })!.bodies).toMatchObject([{ pos: 'RB', clear: true }]);
@@ -213,7 +215,7 @@ describe('on screen', () => {
     await r.job.settled();
     expect(text()).toContain(LOOK_WORDS.copies);
     expect(text()).toContain('Nobody in your league has them');
-    expect(text()).toContain(LOOK_WORDS.clear);
+    expect(text()).toContain(LOOK_WORDS.clear(f.clock.year));
     expect(text()).toContain('Champions');
     expect(text()).toContain(LOOK_WORDS.use);
   }, 600_000);

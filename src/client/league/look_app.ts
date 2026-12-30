@@ -6,6 +6,7 @@ import { toast } from '../kit';
 import { setShellChip } from '../shell/shell';
 import { playsSink } from '../plays/seasons';
 import { openPlaysStore, playsStore, type PlaysStore } from '../plays/store';
+import { whistle } from '../game/live_play';
 import { STORE_CONFIG } from '../../league/store/chunks';
 import { holdWake, wakeWanted, type WakeHold } from '../wake_lock';
 import { SIM_JOB } from './job';
@@ -38,7 +39,7 @@ export function lookAhead(): LookJob {
   const sim = leagueSim();
   const j = newLookJob({
     now: () => performance.now(), sim: simSeasons, workers: lookWorkers(typeof navigator === 'undefined' ? undefined : navigator.hardwareConcurrency),
-    pool: openPool, storage: storage(),
+    pool: openPool, storage: storage(), quiet: whistle,
     store: () => (copies ??= openPlaysStore({ config: { ...STORE_CONFIG, db: LOOK_JOB.db }, storage: null })),
     parts: async (world, year) => playsSink(await playsStore(), world).parts(year),
     // One tab at a time plays it (where the browser has locks).

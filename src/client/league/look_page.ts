@@ -53,10 +53,10 @@ export const LOOK_WORDS = {
   held: 'Waiting for your own league to finish simming.',
   elsewhere: 'It is running in another tab, or was interrupted. Open this franchise again to carry on here.',
   paused: 'Paused. Finished weeks are kept.',
-  pause: 'Pause', resume: 'Carry on', end: 'End it here', again: 'Look ahead again', forget: 'Delete this look ahead',
+  pause: 'Pause', resume: 'Carry on', end: 'End it here', again: 'Look ahead again', forget: 'Delete it',
   soFar: 'So far',
   tried: 'What was tried', men: 'Bodies, in the copy only',
-  clear: 'What clearly changed',
+  clear: (y: number): string => `What had clearly changed by ${y}`,
   none: 'No yearly number moved more than luck alone would move it.',
   rest: 'No clear change',
   luck: 'Told as clear only when it is well past what luck alone does: the same league with no change at all, played again, drifts too.',
@@ -64,12 +64,12 @@ export const LOOK_WORDS = {
   winnersWhy: (y: number): string => `The average starter in ${y}.`,
   noBodies: 'No position’s starters ended up clearly bigger or smaller.',
   plays: 'Which plays took over',
-  playsWhy: 'Share of all snaps, as it is → with your changes.',
+  playsWhy: (y: number): string => `Share of all snaps in ${y}.`,
   noPlays: 'No kind of play took over or faded clearly.',
   history: 'Season by season',
   underlined: 'Underlined: where the two parted. Champions and best players part by luck too, so read them as two stories, not as proof.',
   done: 'The copies have been deleted. Only this page is kept.',
-  use: 'Put these changes back on the rules screen',
+  use: 'Pick these changes again',
 };
 
 const note = (text: string): HTMLElement => el('p', { className: 'ui-note', text });
@@ -167,20 +167,20 @@ const whose = (r: LookRecord): HTMLElement => said(LOOK_WORDS.copies, ...(r.word
 /** The two histories. */
 export function lookHistories(r: LookRecord, x: LookResult): HTMLElement[] {
   const clear = x.rows.filter((n) => n.clear), rest = x.rows.filter((n) => !n.clear), last = x.seasons[x.seasons.length - 1]!, bodies = x.bodies.filter((b) => b.clear);
-  const keys = [...new Set([...x.plays.map((p) => p.key), ...(x.what.numbers ? [...x.what.numbers.a.top, ...x.what.numbers.b.top].map((t) => t.key) : [])])];
+  const keys = [...new Set([...x.plays.map((p) => p.key), ...[...x.top.now, ...x.top.after].map((t) => t.key)])];
   const w: WhatIfWords = { a: LOOK_WORDS.sides.now, b: LOOK_WORDS.sides.after, team: (t) => r.teams[t] ?? { name: t, abbr: t }, family: familyLabel, slot: (k) => (keys.indexOf(k) + 1) % 9 };
   const block = (title: string, ...kids: HTMLElement[]): HTMLElement => el('section', { className: 'lg-look-part' }, [el('h3', { text: title }), ...kids]);
   const say = (m: { weightLb: number; heightIn: number }): string => `${measureText('heightIn', m.heightIn)}, ${measureText('weightLb', m.weightLb)}`;
   return [
-    block(LOOK_WORDS.clear, ...(clear.length ? [lines(clear.map(lookWords))] : [note(LOOK_WORDS.none)]), ...(rest.length ? [note(`${LOOK_WORDS.rest}: ${rest.map((n) => n.label.split(',')[0]!.replace(/ a (team|game).*$/, '').toLowerCase()).join(', ')}.`)] : []), note(LOOK_WORDS.luck)),
+    block(LOOK_WORDS.clear(last), ...(clear.length ? [lines(clear.map(lookWords))] : [note(LOOK_WORDS.none)]), ...(rest.length ? [note(`${LOOK_WORDS.rest}: ${rest.map((n) => n.label.split(',')[0]!.replace(/ a (team|game).*$/, '').toLowerCase()).join(', ')}.`)] : []), note(LOOK_WORDS.luck)),
     block(LOOK_WORDS.winners, ...(bodies.length ? [note(LOOK_WORDS.winnersWhy(last)), table([{ label: '' }, { label: w.a, num: true }, { label: w.b, num: true }], bodies.map((b) => ({ cells: [b.pos, say(b.now), say(b.after)] })))] : [note(LOOK_WORDS.noBodies)])),
-    block(LOOK_WORDS.plays, ...(x.plays.length ? [note(LOOK_WORDS.playsWhy), table([{ label: '' }, { label: w.a, num: true }, { label: w.b, num: true }], x.plays.map((p) => ({ cells: [p.label, pct(p.now, 1), pct(p.after, 1)] })))] : [note(LOOK_WORDS.noPlays)]),
-      ...(x.what.numbers ? [chartOf(x, w)] : [])),
+    block(LOOK_WORDS.plays, ...(x.plays.length ? [note(LOOK_WORDS.playsWhy(last)), table([{ label: '' }, { label: w.a, num: true }, { label: w.b, num: true }], x.plays.map((p) => ({ cells: [p.label, pct(p.now, 1), pct(p.after, 1)] })))] : [note(LOOK_WORDS.noPlays)]),
+      ...(x.top.now.length ? [chartOf(x, w, last)] : [])),
     block(LOOK_WORDS.history, note(LOOK_WORDS.underlined), el('div', { className: 'ins lg-look-ins' }, whatIfSeasons(x.what, w))),
   ];
 }
-const chartOf = (x: LookResult, w: WhatIfWords): HTMLElement => el('div', { className: 'lg-look-charts' }, (['a', 'b'] as const).map((k) =>
-  chartBox((wd) => barList(x.what.numbers![k].top.map((t) => ({ key: t.key, label: t.label, value: t.share, slot: w.slot(t.key) })), wd, { fmt: (v) => pct(v, 1), label: `${w[k]}: the plays run most` }), { caption: `${w[k]}: the plays run most, ${x.what.numbers![k].seasons}` })));
+const chartOf = (x: LookResult, w: WhatIfWords, year: number): HTMLElement => el('div', { className: 'lg-look-charts' }, (['now', 'after'] as const).map((k) =>
+  chartBox((wd) => barList(x.top[k].map((t) => ({ key: t.key, label: t.label, value: t.share, slot: w.slot(t.key) })), wd, { fmt: (v) => pct(v, 1), label: `${LOOK_WORDS.sides[k]}: the plays run most` }), { caption: `${LOOK_WORDS.sides[k]}: the plays run most, ${year}` })));
 
 export interface LookPageOptions {
   /** Back to where the look was opened from. */

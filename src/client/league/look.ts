@@ -105,6 +105,8 @@ export interface LookEnv {
   workers: number;
   storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null;
   config?: LeagueSimConfig;
+  /** Settles when the page can be held for a moment (no play on in a game you are in). */
+  quiet?(): Promise<void>;
   /** Hold the look for this tab: false when another tab has it. */
   claim?(): Promise<boolean>;
   release?(): void;
@@ -172,10 +174,10 @@ export function readLook(s: LookEnv['storage']): LookRecord | null {
 const none = async (): Promise<never> => { throw new Error('no workers'); };
 const NO_WORKERS: SimPool = { size: 1, setContext: () => {}, play: none, bootstrap: none, teamPractice: none, offseason: none, digest: none, close: () => {} };
 
-/** A pool that tells, once, when its workers fail (not when it was closed), so the season starts again in new ones. */
-function guarded(p: SimPool, broke: () => void): SimPool {
+/** A pool that tells, once, when its workers fail (not when it was closed), so the season starts again in new ones. What comes back is handed on at a `quiet` moment: the page folds it in then, not in the middle of your play. */
+function guarded(p: SimPool, broke: () => void, quiet: () => Promise<void>): SimPool {
   let told = false;
-  const w = <A extends unknown[], T>(f: (...a: A) => Promise<T>) => (...a: A): Promise<T> => f(...a).catch((e: unknown) => { if (!told) { told = true; broke(); } throw e; });
+  const w = <A extends unknown[], T>(f: (...a: A) => Promise<T>) => (...a: A): Promise<T> => f(...a).then(async (r) => { await quiet(); return r; }, (e: unknown) => { if (!told) { told = true; broke(); } throw e; });
   return { size: p.size, setContext: p.setContext, play: w(p.play), bootstrap: w(p.bootstrap), teamPractice: w(p.teamPractice), offseason: w(p.offseason), digest: w(p.digest), close: () => { told = true; p.close(); } };
 }
 
@@ -233,7 +235,7 @@ export function newLookJob(env: LookEnv): LookJob {
           if (!on() || held) return;
           // New workers, from the last finished week; too often without a game between, and it pauses.
           if (++breaks >= LOOK_JOB.breaks) stopFor(LOOK_NOTES.workers); else inner?.restart('stall');
-        }),
+        }, env.quiet ?? (async () => {})),
       });
       const job = newSimJob({ now: env.now, sim: env.sim, options, storage: null });
       let failed: string | null = null;

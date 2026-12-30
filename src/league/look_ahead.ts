@@ -9,7 +9,7 @@
 import { draftOf, POSITIONS, type Position } from '../franchise';
 import type { FranchiseState } from '../franchise/types';
 import type { LeagueAverages, SeasonSummary } from './history';
-import { familyLabel, pooled, whatIf, type InsightSource, type PlayerSeasonRow, type SeasonLine, type WhatIf } from './insight';
+import { compare, familyLabel, whatIf, type CompareSide, type InsightSource, type PlayerSeasonRow, type SeasonLine, type WhatIf } from './insight';
 import type { SeasonRollup } from './warehouse';
 import { applySetup } from './lab/setup';
 import { withRules } from './rulebook';
@@ -115,11 +115,14 @@ export interface LookPlay { key: string; label: string; now: number; after: numb
 export interface LookResult {
   /** The seasons both sides have finished, oldest first. */
   seasons: number[];
+  /** The yearly numbers in the last of them: changes come in over years (bodies with the drafts), so an average of all of them would hide where they lead. */
   rows: LookRow[];
   bodies: LookBody[];
-  /** The concepts whose share of the snaps moved most, over all those seasons, the biggest first. */
+  /** The concepts whose share of the snaps moved most by the last season, the biggest first. */
   plays: LookPlay[];
-  /** Season by season, and the concepts, from the insight section's own comparison (./insight/whatif.ts). */
+  /** Each side's top concepts in that season. */
+  top: { now: CompareSide['top']; after: CompareSide['top'] };
+  /** Season by season, from the insight section's own comparison (./insight/whatif.ts); its pooled numbers are left out. */
   what: WhatIf;
 }
 
@@ -133,12 +136,7 @@ function movedPlays(a: SeasonRollup | null, b: SeasonRollup | null, luck: number
     .sort((x, y) => Math.abs(y.after - y.now) - Math.abs(x.after - x.now) || (x.key < y.key ? -1 : 1)).slice(0, cfg.plays);
 }
 
-const mean = (xs: readonly number[]): number => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
-
-/**
- * Past luck: a difference of two averages, each of one league's few seasons. A league's seasons lean the same way (the
- * same men, the same habits), so more of them count as no steadier than one: careful, never the other way.
- */
+/** Past luck: a difference between two leagues' same season, each straying by `luck` on its own. */
 const past = (a: number, b: number, luck: number, digits: number, cfg: LookConfig): boolean => Math.abs(a - b) >= cfg.clear * luck * Math.SQRT2 && a.toFixed(digits) !== b.toFixed(digits);
 
 export interface LookSources { now: InsightSource; after: InsightSource; players?: Record<LookSide, ReadonlyMap<number, readonly PlayerSeasonRow[]>> }
@@ -150,16 +148,18 @@ export function lookResult(from: number, sides: Record<LookSide, readonly LookSe
   const now = sides.now.filter((x) => has.has(x.line.season)), after = sides.after.filter((x) => has.has(x.line.season));
   // One side may be a season ahead: nothing of that season is compared.
   const upTo = (s: InsightSource): InsightSource => ({ ...s, rollups: () => s.rollups().filter((r) => has.has(r.season)), seasons: () => s.seasons().filter((x) => has.has(x)), seasonLines: () => s.seasonLines().filter((l) => has.has(l.season)) });
-  const last = (xs: readonly LookSeason[]): LookSeason => xs[xs.length - 1]!, a = last(now).bodies, b = last(after).bodies;
+  const last = (xs: readonly LookSeason[]): LookSeason => xs[xs.length - 1]!, a = last(now).bodies, b = last(after).bodies, year = both[both.length - 1]!;
+  const rollup = (s: InsightSource): SeasonRollup | null => s.rollups().find((r) => r.season === year) ?? null, numbers = compare({ source: src.now, from: year, to: year }, { source: src.after, from: year, to: year });
   return {
     seasons: both,
     rows: LOOK_NUMBERS.map((n) => {
-      const x = mean(now.map((s) => s.averages[n.id])), y = mean(after.map((s) => s.averages[n.id]));
+      const x = last(now).averages[n.id], y = last(after).averages[n.id];
       return { label: n.label, now: x, after: y, digits: n.digits, unit: 'unit' in n ? n.unit : '', clear: past(x, y, luck.numbers[n.id], n.digits, cfg) };
     }),
     bodies: POSITIONS.flatMap((pos) => { const x = a[pos], y = b[pos]; return x && y ? [{ pos, now: x, after: y, clear: past(x.weightLb, y.weightLb, luck.weightLb, 0, cfg) || past(x.heightIn, y.heightIn, luck.heightIn, 1, cfg) }] : []; }),
-    plays: movedPlays(pooled(upTo(src.now).rollups()), pooled(upTo(src.after).rollups()), luck.play, cfg),
-    what: whatIf(upTo(src.now), upTo(src.after), from, src.players ? { a: src.players.now, b: src.players.after } : {}),
+    plays: movedPlays(rollup(src.now), rollup(src.after), luck.play, cfg),
+    top: { now: numbers?.a.top ?? [], after: numbers?.b.top ?? [] },
+    what: { ...whatIf(upTo(src.now), upTo(src.after), from, src.players ? { a: src.players.now, b: src.players.after } : {}), numbers: null },
   };
 }
 
