@@ -86,11 +86,13 @@ export interface CellSpec {
   /** A script of your own in place of `person`'s habits, fresh for each snap (`person` still says it's your ball). */
   script?: () => (s: PlayState, config: ResolvedConfig) => PlayerInput[];
   /** The spot to play from, in place of the snap's own (any of down, distance, yards to goal, where the ball is across the field). */
-  at?: Partial<Pick<SeriesState['drive'], 'down' | 'distance' | 'yardsToGoal' | 'spotX'>>;
+  spot?: Partial<Pick<SeriesState['drive'], 'down' | 'distance' | 'yardsToGoal' | 'spotX'>>;
   /** On a run, the man who carries it, by where he lines up (none: the play's own back). */
   carrier?: ReceiverSlot;
   /** The same by his id (a design's own carrier: `carrierIdOf`). */
   carrierId?: string;
+  /** The game as it stands before the snap (a real drive); absent: the situation of the snap's number. */
+  at?: GameState;
   /** More layers, last (a config to try). */
   extra?: DeepPartial<LayeredConfig>;
 }
@@ -106,12 +108,12 @@ function lineups(home: string, away: string): ReturnType<typeof matchLineups> {
 /** A snap ready to play: its game, setup and config, a pure function of the spec, `i` and `seed`. */
 export function snapOf(c: CellSpec, i: number, seed: number): { g: GameState; n: ReturnType<typeof nextPlay> } {
   const offense: 0 | 1 = c.person ? 0 : 1;
-  const own = situation(i, seed, offense), g: GameState = c.at ? { ...own, series: { ...own.series, drive: { ...own.series.drive, ...c.at } } } : own;
+  const own = c.at ?? situation(i, seed, offense), g: GameState = c.spot ? { ...own, series: { ...own.series, drive: { ...own.series.drive, ...c.spot } } } : own, who = c.at ? c.at.seed >>> 0 : i;
   const type = c.type ?? base.plays.entries.find((p) => p.id === c.playId)?.type ?? 'pass';
   const level = c.level ?? 'pro';
   const teams = leagueOf(1).league.teams.map((t) => t.id);
-  const home = teams[i % teams.length]!, pick = teams[(i * 7 + 3) % teams.length]!;
-  const men = lineups(home, pick === home ? teams[(i + 1) % teams.length]! : pick);
+  const home = teams[who % teams.length]!, pick = teams[(who * 7 + 3) % teams.length]!;
+  const men = lineups(home, pick === home ? teams[(who + 1) % teams.length]! : pick);
   const layers = [difficultyLayer(base, { run: level, pass: level }, type, offense === 0 ? 'offense' : 'defense'), runRealismLayer(DEFAULT_RUN_REALISM_SETTINGS), ...featureLayers(c.features ?? ''), ...(c.carrier && c.carrier !== 'RB' ? carrierLayers(c.carrier, undefined) : []), ...(c.extra ? [c.extra] : [])];
   let call: DefenseCall | undefined;
   if (c.coverage) call = { packageId: nextPlay(g, base).call!.packageId, coverage: c.coverage, blitzers: c.blitzers ?? 0 };

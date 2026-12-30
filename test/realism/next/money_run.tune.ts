@@ -18,7 +18,7 @@ it('money runs', { timeout: 7_200_000 }, () => {
   const run = (env.KIND ?? 'run') === 'run';
   const cells = list('PLAYS', run ? RUNS : PASSES).flatMap((playId) => list('KEEPER', run ? (playId === 'readOption' ? ['keep 0', 'keep 500', 'none'] : ['none']) : Object.keys(KEEPERS).filter((k) => k !== 'none'))
     .flatMap((keeper) => list('CARRY', run ? Object.keys(CARRIERS) : ['thumb', 'daylight', 'day+best', 'pitch 200 20', 'pitch 500 8', 'wide 1 5', 'wide -1 5']).map((carry) => ({ playId, keeper, carry }))));
-  const spec = (c: (typeof cells)[number]): CellSpec => ({ playId: c.playId, type: run ? 'run' : 'pass', person: ORDINARY, script: () => carryScript(c.keeper, c.carry), features: env.FEATURES ?? 'ready', level: (env.LEVEL ?? 'pro') as NonNullable<CellSpec['level']>, extra: JSON.parse(env.OVER ?? '{}'), ...(env.AT ? { at: JSON.parse(env.AT) } : {}), ...(env.SLOT ? { carrier: env.SLOT as NonNullable<CellSpec['carrier']> } : {}) });
+  const spec = (c: (typeof cells)[number]): CellSpec => ({ playId: c.playId, type: run ? 'run' : 'pass', person: ORDINARY, script: () => carryScript(c.keeper, c.carry), features: env.FEATURES ?? 'ready', level: (env.LEVEL ?? 'pro') as NonNullable<CellSpec['level']>, extra: JSON.parse(env.OVER ?? '{}'), ...(env.AT ? { spot: JSON.parse(env.AT) } : {}), ...(env.SLOT ? { carrier: env.SLOT as NonNullable<CellSpec['carrier']> } : {}) });
   const mean = (t: Tally): number => t.epa / t.n;
   const first = cells.filter((_, k) => k % OF === SHARD).map((c) => ({ c, t: measureCell(spec(c), SNAPS, SEED) })).sort((a, b) => mean(b.t) - mean(a.t));
   const kept = first.slice(0, KEEP).map(({ c, t }) => ({ c, was: mean(t), t: measureCell(spec(c), CONFIRM, SEED + 5000, FRESH_FROM) })).sort((a, b) => mean(b.t) - mean(a.t));
