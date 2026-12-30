@@ -4,6 +4,7 @@ import { labHeadlines, rulesKey, type LabResult } from '../../src/league/lab';
 import { withStudy } from '../../src/league/lab/setup';
 import { leagueFor, withLeague } from '../../src/league/saved';
 import { withRules } from '../../src/league/rulebook';
+import type { labPair } from '../../src/client/lab/run';
 import { keepLab, labAt, labCard, LAB_ANYTIME } from '../../src/client/lab/anytime';
 import { fakePage } from './fake_dom';
 
@@ -40,6 +41,8 @@ describe('the rules lab on Design, at any time', () => {
     expect(labHeadlines(here, standard).some((t) => /^Staffs will value/.test(t))).toBe(true);
     expect(said.length).toBe(labHeadlines(here, standard).length);
     expect(said.join(' ')).not.toMatch(/staff/i);
+    // More and less are against the other positions, and say so.
+    expect(said.find((t) => t.startsWith('Wide receivers'))).toMatch(/^Wide receivers: worth more next to the other positions\. Strong against weak/);
   });
 
   it('the card offers the run, then its findings and the report, and never touches the league', async () => {
@@ -59,6 +62,37 @@ describe('the rules lab on Design, at any time', () => {
       expect(card(fresh).textContent).toContain(LAB_ANYTIME.words.standard);
       // Charts draw a tick after they are put on the page.
       await new Promise((r) => setTimeout(r, 0));
+    } finally { page.restore(); }
+  });
+
+  it('one run at a time for the same rules: a page left and opened again picks it up, and a failure can be tried again', async () => {
+    const page = fakePage();
+    try {
+      let runs = 0, tick = (_d: number, _of: number): void => {}, end = (_ok: boolean): void => {};
+      const play: typeof labPair = (_r, _k, progress) => { runs++; tick = progress!; return new Promise((ok, no) => { end = (good) => (good ? ok({ here: lab(0.4, 0.2), standard: lab(0.1, 0.2) }) : no(new Error('broke'))); }); };
+      const rules = withLeague(fresh, { ...leagueFor(fresh), rules: withRules(leagueFor(fresh).rules, { downs: 5 }) });
+      const open = () => { const c = labCard({ from: () => ({ state: rules }), league: true, redraw: () => {}, play }) as unknown as ReturnType<typeof fakePage>['app']; page.app.replaceChildren(c); return c; };
+      const settle = () => new Promise((r) => setTimeout(r, 0)), bar = (c: ReturnType<typeof open>) => c.all().find((n) => n.tagName === 'progress')! as unknown as { value: number; max: number; hidden: boolean };
+      const first = open();
+      first.buttons()[0]!.click();
+      expect(first.buttons()[0]!.disabled).toBe(true);
+      tick(7, 38);
+      const back = open();
+      expect(runs).toBe(1);
+      expect([bar(back).value, bar(back).max, bar(back).hidden]).toEqual([7, 38, false]);
+      tick(20, 38);
+      expect(bar(back).value).toBe(20);
+      end(false);
+      await settle();
+      expect(back.buttons().map((b) => [b.textContent, b.disabled])).toEqual([[LAB_ANYTIME.words.run, false]]);
+      back.buttons()[0]!.click();
+      expect(runs).toBe(2);
+      // Left and back again: when it ends, the card shows it; the report doesn't open by itself.
+      const last = open();
+      end(true);
+      await settle();
+      expect(last.buttons().map((b) => b.textContent)).toEqual([LAB_ANYTIME.words.open]);
+      expect(labAt({ state: rules }).lab!.here.epa).toBe(0.4);
     } finally { page.restore(); }
   });
 });

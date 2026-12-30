@@ -42,14 +42,14 @@ export function labReport(rec: Pick<LabRecord, 'here' | 'standard'>, bent: boole
     heads.length ? section({ title: 'What the lab found' }, [el('ul', { className: 'lab-heads' }, heads.map((h) => el('li', { text: h })))])
       : el('p', { className: 'lab-note', text: bent ? 'Nothing moved far from the standard game.' : 'These are the standard rules: the lab shows how the standard game plays.' }),
     section({ title: 'What each position group is worth', sub: 'EPA a snap the group adds going from weak to strong, everyone else average. Defense: the offense’s EPA it takes away.' }, [legend(), paired(groups, 'Position group worth, these rules against standard')]),
-    section({ title: 'What’s working on offense', sub: 'EPA a snap by kind of play, average teams.' }, [legend(), paired(types, 'EPA a snap by kind of play, these rules against standard')]),
+    section({ title: 'What’s working on offense', sub: 'EPA a snap by kind of play, average teams. Each kind is played on only some downs (screens on third), so a rule about downs shows most in those.' }, [legend(), paired(types, 'EPA a snap by kind of play, these rules against standard')]),
     ...(staffs ? [section({ title: 'How the staffs read it', sub: 'Each staff’s draft board moves by this much (some staffs trust the lab more than others).' }, [
       el('ul', { className: 'lab-prefs' }, groups.map((g) => el('li', { className: g.pref > 0 ? 'up' : g.pref < 0 ? 'down' : '' }, [
         el('span', { text: g.label }),
         el('b', { className: 'num', text: g.pref ? `${g.pref > 0 ? '+' : '−'}${Math.round(Math.abs(g.pref) * 100)}%` : 'as usual' }),
       ]))),
     ])] : []),
-    el('p', { className: 'lab-note', text: `How it works: ${here.snaps} designed snaps (runs, short, medium and deep passes, screens, play action against ${DEFAULT_LAB_CONFIG.defenses.length} defensive calls and ${DEFAULT_LAB_CONFIG.situations.length} situations) played by two teams of average starters, then again with each group ${DEFAULT_LAB_CONFIG.ratingSwing} rating points better and worse. Every snap is the real engine under the league’s rules; a success gains 40% of the distance on first down, 60% on second, all of it on third and fourth. Kicks and tries aren’t in it, so rules for them don’t show here, and ball carriers lateral only as often as the league’s AI laterals start (in a season, coaches learn how often laterals pay).` }),
+    el('p', { className: 'lab-note', text: `How it works: ${here.snaps} designed snaps (runs, short, medium and deep passes, screens, play action against ${DEFAULT_LAB_CONFIG.defenses.length} defensive calls and ${DEFAULT_LAB_CONFIG.situations.length} situations) played by two teams of average starters, then again with each group ${DEFAULT_LAB_CONFIG.ratingSwing} rating points better and worse. Every snap is the real engine under these rules; a success gains 40% of the distance on first down, 60% on second, all of it on third and fourth. Kicks and tries aren’t in it, so rules for them don’t show here, and ball carriers lateral only as often as AI laterals are set to start (in a league’s season, coaches learn how often laterals pay).` }),
   ]);
 }
 
