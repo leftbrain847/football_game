@@ -1,6 +1,6 @@
 # The writer, read as a fan
 
-J, 2026-12-29: "Less accounts, more depth, and stories followed over years." This is the bar the writer's columns are read against (lane WR). The samples are written by hand from a real sim: seed 2027, the New Orleans Ridgebacks' first two seasons. Every number was read off the box scores and moves.
+J, 2026-12-29: "Less accounts, more depth, and stories followed over years." This is the bar the writer's columns are read against (lane WR). The samples are written by hand from a real sim: seed 2027, the New Orleans Ridgebacks. Every number was read off the box scores and moves.
 
 ## Seven columns
 
@@ -43,6 +43,45 @@ In the summer I wrote of Novak: "I would have kept the other one." I was wrong. 
 7. **No reason given unless it was counted.** The league does not record why Caudill stopped getting the ball, so the column does not say. The gap is what makes a reader want next week's.
 8. **One item is fine.** Week 4 above has one. A quiet week is a short column, never a filled one.
 
+## One story, ten years
+
+The same team, 2027 to 2037, by hand from the same sim. New Orleans went seven years without the playoffs. Kaleb Yarborough was there for all of it. These are all the lines he gets: about one and a half a year. In between, silence.
+
+**2027, after the last game.** Kaleb Yarborough, a seventh-round rookie, had 14 sacks, the most on the team. He lost his starting place in the last week.
+
+**2028, Week 12.** Kaleb Yarborough is on the bench again. He has led this team in sacks once and lost his job twice.
+
+**2029, Week 13.** Kaleb Yarborough had five sacks at Charlotte, and New Orleans lost 28–26. Three weeks ago he had four against them, and New Orleans lost 41–35.
+
+**2031, before the season.** Kaleb Yarborough's first four years cost less than $1 million each and came to 70 sacks. The next three cost $11.5 million each.
+
+**2031, after the last game.** New Orleans has played Charlotte ten times since 2027 and lost all ten. Kaleb Yarborough has 21 sacks in those games.
+He had 15 sacks in all this year, down from 22. His best year is behind him.
+
+**2032, Week 2.** New Orleans 31, Charlotte 27. It took eleven tries. Yarborough had two sacks.
+
+**2032, after the last game.** A year ago I wrote of Kaleb Yarborough: "His best year is behind him." He had 33 sacks, fourth in the league.
+
+**2034, Week 16.** New Orleans beat Charlotte 42–16. Yarborough had five sacks. He has 166 in his career, 38 of them against Charlotte.
+
+**2034, the first round.** New Orleans played its first playoff game in Yarborough's eight years here and lost it, 34–28. He did not have a sack.
+
+**2035, the final.** Portland won it, 53–38. Yarborough has now played four playoff games without a sack.
+
+**2036, Week 1.** Kaleb Yarborough is 30 and does not start. He has 186 sacks.
+
+**2036, Week 17.** Kaleb Yarborough's 200th sack came against Charlotte. So did 48 of the others.
+
+**2037, before the season.** Kaleb Yarborough signed for one more year, at $2.6 million. He is the starter again.
+
+What to take from it:
+
+- **It opens on a contradiction** (most sacks, lost his place), and every later line adds to that or turns it over.
+- **Charlotte is the thread inside the thread.** Nobody wrote a rival into the sim. He had 49 of his 202 sacks in ten years against one team, which won the first ten meetings. The writer only had to count by opponent.
+- **Totals arrive when they mean something.** 166 isn't a round number, but 38 of 166 is a sentence. 50, 100 and 150 went by unsaid.
+- **He isn't praised once.** The playoff lines are hard on him because the count is.
+- **It doesn't end when the ten years do.** The last line opens a question.
+
 ## Pairs worth looking for
 
 Each is two facts and the sum between them, so it can be checked:
@@ -55,6 +94,7 @@ Each is two facts and the sum between them, so it can be checked:
 | What he did and what he is paid | "164 catches, $2.1 million" |
 | Where he was picked and what he became | "a seventh-round rookie, 14 sacks, the most on the team" |
 | Two men, one job | "Novak led the team and was not kept. Caudill is the starter." |
+| One man, one opponent | "166 in his career, 38 of them against Charlotte" |
 | The same record, two ends | "Charlotte and Louisville finished 10–7 too, and both are in" |
 
 ## Told badly

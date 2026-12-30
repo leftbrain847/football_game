@@ -21,6 +21,11 @@ export interface ClockConfig {
   /** A first down stops the clock (college) or not (pro). */
   firstDownStops: boolean;
   /**
+   * After a score as a half or the game runs out (`noTimeToKick`) the kickoff is only a touchback. Off (as shipped): it can
+   * be run back, for a touchdown even, with 0:00 on the clock.
+   */
+  noKickAfterTime: boolean;
+  /**
    * A scrimmage play that doesn't end in an incompletion takes at least this many game seconds, snap to whistle. The
    * sim's play ends the instant the carrier is down and its runs are over in about 2 s, where a pro run takes 4–5 s
    * from the snap to the whistle (the play clock starts at the whistle). 0 = the sim's own time.
@@ -43,6 +48,11 @@ export interface ClockConfig {
     maxPeriods: number;
     /** Timeouts each team has in overtime. */
     timeouts: number;
+    /**
+     * A touchdown that leaves its team behind by no more than a try can add gets the try before overtime can end. Off
+     * (as shipped): the game ends before it.
+     */
+    tryDecides: boolean;
   };
 }
 
@@ -55,10 +65,11 @@ export const DEFAULT_CLOCK: ClockConfig = {
   twoMinuteWarningSeconds: 120,
   outOfBoundsStopsWithin: { firstHalf: 120, secondHalf: 300 },
   firstDownStops: false,
+  noKickAfterTime: false,
   minPlaySeconds: 4.5,
   kickSeconds: { punt: 8, fieldGoal: 4, kickoffReturn: 6 },
   // 38 of the 40-second play clock: a pro offense in no hurry snaps late, and the sim plays no penalties, replays or
   // injuries (realism harness: test/realism; 33 gave about 75 snaps a team in a full-length game, pros run about 63).
   ai: { normalSeconds: 38, hurrySeconds: 8, milkSeconds: 38, lateSeconds: 240, timeoutsWithinSeconds: 120 },
-  overtime: { rule: 'bothPossess', periodSeconds: 300, maxPeriods: 1, timeouts: 2 },
+  overtime: { rule: 'bothPossess', periodSeconds: 300, maxPeriods: 1, timeouts: 2, tryDecides: false },
 };

@@ -822,7 +822,7 @@ export function runGame(
       help: '? Controls', soundOn: '♪ Sound on', soundOff: '♪ Sound off', settings: '⚙ Settings', leave: '‹ Leave game',
     },
     title: 'Paused', resume: 'Resume', tabs: { plays: 'Play-by-play', box: 'Box score', depth: 'Depth chart' } as Record<PauseTab, string>,
-    note: 'Newest first. Watch ▸ plays a snap again: the latest from the frames drawn on screen, older ones from the game\'s play log, the same snap bit for bit. Kicks are in words only.',
+    note: 'Newest first. Watch ▸ plays a snap again: the same snap, exactly as it was played. Kicks are in words only.',
     none: 'No play-by-play here: lessons and play reps keep no play log.', empty: 'No snaps yet.',
     watch: 'Watch ▸', save: 'Save to reel', exact: 'as drawn', fromLog: 'from log', opening: 'Opening…', failed: 'The replay couldn\'t open',
     noBox: 'No box score: this game has no rosters.', noDepth: 'No depth charts: this game has no rosters.',
@@ -1182,6 +1182,8 @@ export function runGame(
   // the inputs the engine was given tick by tick (`TakenInputs`), your picker's id for it, and your try once you scored.
   let lgMine: YourLineup | null = null;
   const taken = new TakenInputs();
+  /** What you did on this snap, any game: their defense runs it back in practice (`AdMemory.saw`). Its own list: the league's holds only its own snaps. */
+  const filmed = new TakenInputs();
   let lgPick: string | undefined;
   // The man you named to carry a run before the snap (Carrier chips): null = the design's own, else the first back.
   let carrier: { id: string; role: string; play: string } | null = null;
@@ -2480,6 +2482,7 @@ export function runGame(
     liveLog?.begin();
     // A league snap of yours is lined up again (a new call, an audible): nothing pressed for the last one counts.
     taken.begin();
+    filmed.begin();
     lgMine = null;
     lgTry = undefined;
     lgTryOpen = false;
@@ -2709,7 +2712,10 @@ export function runGame(
         const sides = thumbSides(landscape(), controlsSide);
         const W = tut.config.thumbs;
         hud.showThumbs({ title: W.title, line: thumbsLine(sides, W), more: sideWords(W.more, controlsSide), go: W.go }, twoThumbsSvg(sides, W), () => snapNow());
-      } else if (l && lessonWaitsForHike(l, throwControl)) {
+        // The card snaps the play, so nothing behind it says HIKE.
+        hint('');
+      } else if (l && (lessonWaitsForHike(l, throwControl) || (l.thumbs && missed && touchFirst))) {
+        // The run again after a miss waits too: it used to snap itself over and over, thumbs down or not.
         // With the flick, a throwing lesson waits for HIKE (the real snap): the lesson teaches it.
         lessonPresnap();
       } else snapNow();
@@ -3877,7 +3883,7 @@ export function runGame(
   function finishYourLeaguePlay(l: YourLineup, state: PlayState): { record: PlayRecord; pat: LeagueKick | null } {
     const g = lg!, before = game;
     lgMine = null;
-    if (np.offense === 0) adMemory.saw(state, tape, np, playId);
+    if (np.offense === 0) adMemory.saw(state, tape, np, playId, filmed.all);
     // The quarter report counts the scrimmage snaps you played, by the quarter they were in.
     if (game.clock) {
       const after = applyPlay(game.series, state, cfg(), tape);
@@ -3953,7 +3959,7 @@ export function runGame(
       mileSeen.push(...hits);
       mileNow = pickMilestone(hits, M.followed);
     }
-    if (np.offense === 0 && !watching && !game.try && !tut && !repRun) adMemory.saw(state, tape, np, playId);
+    if (np.offense === 0 && !watching && !game.try && !tut && !repRun) adMemory.saw(state, tape, np, playId, filmed.all);
     game = res.game;
     return res.record;
   }
@@ -4000,7 +4006,7 @@ export function runGame(
     enter(stage);
   }
 
-  /** The tutorial's end card: Play (on to a game) or Again (the lessons from the top). */
+  /** The tutorial's end card: on to the main menu, or Again (the lessons from the top). */
   function showReady(): void {
     if (!tut) return;
     const W = tut.config.words;
@@ -4161,6 +4167,8 @@ export function runGame(
     lead = null;
     const pressed = pending.length > 0;
     liveLog?.inputs(curr.tick, pending);
+    // Their film of you: the same inputs, on every snap of yours in any game.
+    if (yours() && !watching && curr.phase !== 'resolved') filmed.add(curr.tick, pending);
     // Your league snap: every input at the tick the engine took it, for the step to run the snap again from them.
     if (lgMine && curr.phase !== 'resolved') taken.add(curr.tick, pending);
     curr = played ?? step(curr, pending, cfg());
