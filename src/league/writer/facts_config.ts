@@ -40,6 +40,8 @@ export interface FactsConfig {
   /** The share of its weight a move keeps when the man is a backup, or on the practice squad (or, at the season's end, never started). */
   backup: number;
   practice: number;
+  /** A man with this many seasons here retires with the full weight, starter or not. */
+  longHere: number;
   /** A win or loss by this many points, or fewer, was close; by `rout` or more, one-sided. Either adds `gameExtra`. */
   close: number;
   rout: number;
@@ -106,7 +108,7 @@ export const DEFAULT_FACTS_CONFIG: FactsConfig = {
     position: { QB: 0.2, RB: 0.08, WR: 0.08, TE: 0.05, K: -0.1, P: -0.15 },
   },
   leastShare: 0.35,
-  backup: 0.5, practice: 0.15,
+  backup: 0.5, practice: 0.15, longHere: 5,
   close: 3, rout: 21, gameExtra: 0.1,
   streakFrom: 3,
   placeFrom: 5,

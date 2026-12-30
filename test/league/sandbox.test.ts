@@ -148,6 +148,20 @@ describe('coach shapes', () => {
     }
     for (const p of COACH_PARAMS) expect(coachLimits(p.id)[1]).toBeGreaterThan(standardCoachDist(p.id).median);
   });
+  it('a dial set back gives every staff the value the league gave it', () => {
+    const w = newWorld(smallFranchise(), { adaptive: true }), wide: Dist = { median: 3, p25: 2, p75: 4, min: 1.9, max: 5 };
+    const bent = applySandbox(w, { coaches: { film: wide, risk: wide, copycat: wide } });
+    expect(bent.adapt!.staffs[w.franchise.league.teams[0]!.id]!.style).not.toEqual(w.adapt!.staffs[w.franchise.league.teams[0]!.id]!.style);
+    // One set back, the others kept; then all of them.
+    const some = applySandbox(bent, { coaches: { risk: wide } });
+    for (const [t, st] of Object.entries(some.adapt!.staffs)) {
+      expect(st.style.trust).toBe(w.adapt!.staffs[t]!.style.trust);
+      expect(st.style.risk).toBe(bent.adapt!.staffs[t]!.style.risk);
+    }
+    expect(applySandbox(some, {}).adapt).toEqual(w.adapt);
+    // Nothing was bent: nothing is touched.
+    expect(applySandbox(w, {}).adapt).toBe(w.adapt);
+  });
 });
 
 /** A few snaps under a config: each ends, everything stays finite. */
