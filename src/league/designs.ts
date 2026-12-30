@@ -14,6 +14,7 @@ import type { PlayProgram } from './adapt/program';
 import type { BookEntry } from './adapt/staff';
 import { leagueFor, leagueOf, withLeague } from './saved';
 import { sandboxEngine, sandboxOf } from './sandbox';
+import { DEFAULT_SPREAD_CONFIG } from './spread_config';
 
 export const DESIGNS_VERSION = 1;
 
@@ -24,16 +25,26 @@ export interface DesignBook {
   plays: PlayDesign[];
   /** Each design's revision given to the league (a design edited after it was given gets a new program id). */
   revs?: Record<string, number>;
+  /**
+   * The teams each play was given to and the season (by program id), so a team that dropped a play it copied isn't taken
+   * for one you gave it to (`insight/spread.ts`). `whole`: kept since the play (or this version of it) was new, so no team is missing.
+   * Written only with `DesignBookConfig.keepGiven` on; absent in older saves.
+   */
+  given?: Record<string, GivenRecord>;
 }
+
+export interface GivenRecord { whole: boolean; teams: Record<TeamId, number> }
 
 export interface DesignBookConfig {
   /** Most designs kept. */
   max: number;
   /** How cleanly a staff runs a play the user just gave it (0–1). */
   mastery: number;
+  /** Keep who each play was given to (`DesignBook.given`). Follows Your play spreads' switch; off, the save is as it was. */
+  keepGiven?: boolean;
 }
 
-export const DEFAULT_DESIGN_BOOK: DesignBookConfig = { max: 60, mastery: 0.5 };
+export const DEFAULT_DESIGN_BOOK: DesignBookConfig = { max: 60, mastery: 0.5, keepGiven: DEFAULT_SPREAD_CONFIG.enabled };
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
@@ -46,7 +57,7 @@ export function designsOf(state: FranchiseState): DesignBook {
   if (!isObj(raw) || raw['v'] !== DESIGNS_VERSION || !Array.isArray(raw['plays'])) return { v: DESIGNS_VERSION, next: 1, plays: [] };
   const plays = (raw['plays'] as unknown[]).filter(looksLikeDesign);
   const next = typeof raw['next'] === 'number' && raw['next'] >= 1 ? Math.floor(raw['next']) : plays.length + 1;
-  return { v: DESIGNS_VERSION, next, plays, ...(isObj(raw['revs']) ? { revs: raw['revs'] as Record<string, number> } : {}) };
+  return { v: DESIGNS_VERSION, next, plays, ...(isObj(raw['revs']) ? { revs: raw['revs'] as Record<string, number> } : {}), ...(isObj(raw['given']) ? { given: raw['given'] as Record<string, GivenRecord> } : {}) };
 }
 
 const withDesigns = (state: FranchiseState, book: DesignBook): FranchiseState => ({ ...state, extra: { ...state.extra, designs: book } });
@@ -62,9 +73,11 @@ export function saveDesign(state: FranchiseState, d: PlayDesign, cfg: DesignBook
   const b = designsOf(state);
   const at = b.plays.findIndex((p) => p.id === d.id);
   if (at < 0 && b.plays.length >= cfg.max) return state;
+  // A play new to the save has been given to nobody: from here on its list is whole.
+  const given = at < 0 && cfg.keepGiven && !b.given?.[d.id] ? { given: { ...(b.given ?? {}), [d.id]: { whole: true, teams: {} } } } : {};
   const plays = at < 0 ? [...b.plays, d] : b.plays.map((p, i) => (i === at ? d : p));
   const n = Number(d.id.slice('user.'.length));
-  return withDesigns(state, { ...b, plays, next: Number.isFinite(n) ? Math.max(b.next, n + 1) : b.next });
+  return withDesigns(state, { ...b, ...given, plays, next: Number.isFinite(n) ? Math.max(b.next, n + 1) : b.next });
 }
 
 /** Delete a design (teams that have it keep running it: it's in their books). */
@@ -119,11 +132,13 @@ export function giveDesign(state: FranchiseState, id: string, teams: readonly Te
   let s = state;
   let program = leagueProgramOf(s, d);
   const known = league.adapt.lore[program.id];
+  let newRev = false;
   if (known && JSON.stringify(known.program) !== JSON.stringify(program)) {
     // Edited since it was given: a new revision.
     const b = designsOf(s), rev = (b.revs?.[id] ?? 0) + 1;
     s = withDesigns(s, { ...b, revs: { ...(b.revs ?? {}), [id]: rev } });
     program = leagueProgramOf(s, d);
+    newRev = true;
   }
   const valid = teams.filter((t) => league.adapt!.staffs[t]);
   const year = s.clock.year;
@@ -140,6 +155,11 @@ export function giveDesign(state: FranchiseState, id: string, teams: readonly Te
   lore[program.id] = prior
     ? { ...prior, teams: holding, peakTeams: Math.max(prior.peakTeams, holding), died: null }
     : { program, by: s.userTeamId ?? valid[0] ?? null, user: true, born: year, died: null, teams: holding, peakTeams: holding, snaps: 0 };
+  // A list once begun is kept up, switch or no switch: a gap in it would make a team you gave the play to look like one that took it.
+  if ((cfg.keepGiven || designsOf(s).given?.[program.id]) && valid.length) {
+    const b = designsOf(s), rec = b.given?.[program.id] ?? { whole: newRev, teams: {} };
+    s = withDesigns(s, { ...b, given: { ...(b.given ?? {}), [program.id]: { ...rec, teams: { ...Object.fromEntries(valid.map((t) => [t, year])), ...rec.teams } } } });
+  }
   league = { ...league, adapt: { ...league.adapt, staffs, lore } };
   return { ok: true, state: withLeague(s, league), teams: valid };
 }
