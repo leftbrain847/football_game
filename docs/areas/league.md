@@ -10,8 +10,10 @@ Read this before working in this area; update it in every PR that changes the ar
 
 - `nextInSeason` (`src/league/myseason/view.ts`) says what a part-played season has next: the week, the playoffs, or that it is over (screens said "week 19 next" once it was; 2026-12-30).
 - A job that throws in a sim worker rejects its own caller too (`pool.ts`, 2026-12-30): a lone one (an offseason, a digest) used to wait forever.
+- `summerOf` (`src/league/summer.ts`, 2026-12-30): one team's last offseason (stayed, came, left, cap) read from the ledger's week-0 moves; a new offseason step must go through `settle` to show up in it.
 - Your own game opened before any sim (`learn_first.ts`) learns the rules in workers it opens for that (`learnRulesOnce`, 2026-12-29). The one-page build has workers too (`sim_worker_url.inline.ts`, a blob; 2026-12-30).
 - House rules practice skips replays no rule can touch (`houseWorth` in `trait_practice.ts`, 2026-12-30): a new condition the snap alone settles goes in `SITUATION` (`engine/src/rules/custom.ts`).
+- `packagesPlayed` (`adapt/defense_book.ts`) says which calls each defense in a book is played on, and `teamsBehind` (`designs.ts`) which teams still run a play as it was before its last edit (2026-12-30); the designers' words come from them.
 - `sims/time.ts` times a 32-team season, a stage at a time, and hashes the world it ends in ([decision](../decisions/season_speed.md)). Speed work: same hash before and after.
 - `gameFranchise` (`season.ts`) carries the sandbox's `ratingMax`/`ratingMin` (2026-12-30): without them every league game, your own season games included, capped ratings at 0 to 100, while practice and the player pages didn't. Anything a game reads from `extra` has to be named there.
 - Coach dials set back to standard give each staff its own style again (`shapeStaffs`'s `was`, from `leagueStyle`, 2026-12-30, [decision](../decisions/sandbox.md)).
