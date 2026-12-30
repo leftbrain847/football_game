@@ -8,7 +8,7 @@ Read this before working in this area; update it in every PR that changes the ar
 - `src/client/league/`
 - `sims/`
 
-- Your own game opened before any sim (`learn_first.ts`) learns the rules in workers it opens for that (`learnRulesOnce`, 2026-12-29).
+- Your own game opened before any sim (`learn_first.ts`) learns the rules in workers it opens for that (`learnRulesOnce`, 2026-12-29). The one-page build has workers too (`sim_worker_url.inline.ts`, a blob; 2026-12-30).
 - House rules practice skips replays no rule can touch (`houseWorth` in `trait_practice.ts`, 2026-12-30): a new condition the snap alone settles goes in `SITUATION` (`engine/src/rules/custom.ts`).
 - `sims/time.ts` times a 32-team season, a stage at a time, and hashes the world it ends in ([decision](../decisions/season_speed.md)). Speed work: same hash before and after.
 - Coach dials set back to standard give each staff its own style again (`shapeStaffs`'s `was`, from `leagueStyle`, 2026-12-30, [decision](../decisions/sandbox.md)).
@@ -38,8 +38,9 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - `src/league/playlog` (used by client_shell, game_screen)
 
 ## Current state
+- **The end of a game** (2026-12-30, three switches in the engine's config, all off; engine notes): `kickOff` in `match.ts` (`noTimeToKick`), `callFourth` (`savesGame`: behind in overtime a staff never punts), and `NOT_THE_FILM` in `adapt/ep_table.ts`: settings left out of the expected-points film's key, so stating them on an old season keeps its film.
 - The writer (2026-12-29): `src/league/writer/types.ts` is the contract several lanes build to tonight (docs/away/queue.md); nothing uses it yet. Everything it does stands behind `DEFAULT_WRITER_CONFIG.enabled` there, off.
-- **The book** (2026-12-29): `writer/book.ts` (`writeBook`) binds a season's columns into a chapter; its opening and closing come from `SeasonSummary`, printed threads (and their turns), settled takes and the year's `player_season` and `split` facts, and never look ahead. `writer/book_file.ts` makes it one web page. Nothing calls them yet; next is the screen.
+- **The book** (2026-12-30): `writer/book.ts` (`writeBook`) binds a season's columns into a chapter: the team's lines from `SeasonSummary`, the men's (`book_people.ts`) from two of the writer's facts side by side, never looking ahead; `Book.dates` heads each column. `writer/book_file.ts` makes it one web page. Nothing calls them yet; the screen is held for J.
 - **Where throws come down** (2026-12-29, [decision](../decisions/defenses_learn.md)): `Tape.landings` by defending team and square (`adapt/landing.ts`), behind `GameSimConfig.landing`, off. **Staffs draw up their own defenses** from it (`adapt/defense_ideas.ts` the idea and the paired practice, `adapt/defense_learn.ts` the offseason and the pick on a snap), behind `GameSimConfig.defenseIdeas`, off; one practice snap and its worth is `adapt/practice_rep.ts`, shared with the plays' practice. When it goes on, a season snapshot must say so (`saidGame`, `configOfSnapshot`). The game screen uses the same code against a person (game_screen notes). `test/realism/defense_ideas_league.tune.ts` measures a league with it on. Next: the switch-on re-pin.
 - The writer's opinions: `src/league/writer/takes.ts` makes and settles them from facts (`takesThrough`), and `ownUp` pairs a settled one with the line that was printed ([decision](../decisions/writer_takes.md)).
 - **Practice snaps are a choice** (2026-12-29, [decision](../decisions/house_rules_formats.md)): `SandboxSettings.practiceSnaps` (100, 300 or 500; absent = 1,000, the league as before) scales every count of house-rule practice together in `sandbox/practice.ts`, read by `practicingOne` (`world.ts`). Physics practice keeps its own size. `PRACTICE_SPOTS` is what the page says practice finds, in words.

@@ -28,6 +28,18 @@ function fourth(distance: number, ytg: number, lead = 0): SeriesState {
 const ready = (m: WpModel = H): WpModel => ({ ...m, samples: { '0|6|0': [DEFAULT_WP_CONFIG.minSamples, DEFAULT_WP_CONFIG.minSamples] } });
 const W = (model: WpModel = ready()) => ({ model, ep: {} });
 
+it('behind in overtime a staff never punts, nor kicks for three when it needs more, once the switch is on, with a win-probability model or without', () => {
+  const on = resolveConfig(DEFAULT_GAME_CONFIG, { specialTeams: { fourthDown: { overtimeLastBall: true } } }), ot = { secondsLeft: 500, overtime: true as const };
+  const calls = (c: typeof cfg, ytg: number, lead: number, w?: ReturnType<typeof W>): Set<string> => new Set(Array.from({ length: 200 }, (_, i) => callFourth(staff(), fourth(15, ytg, lead), c, ot, i * 7919 + 3, undefined, undefined, w).call));
+  for (const w of [undefined, W()]) {
+    expect([...calls(on, 70, -7, w)]).toEqual(['go']);
+    expect([...calls(on, 20, -7, w)]).toEqual(['go']);
+    expect(calls(on, 20, -3, w).has('fieldGoal')).toBe(true);
+    expect(calls(on, 70, 0, w).has('punt')).toBe(true);
+  }
+  expect(calls(cfg, 70, -7).has('punt')).toBe(true);
+});
+
 describe('the win-probability model', () => {
   it('is monotone: more lead, more expected points, and (ahead) less time all help', () => {
     for (const m of [-14, -7, -3, 0, 3, 7]) expect(at({ margin: m + 1 })).toBeGreaterThan(at({ margin: m }));

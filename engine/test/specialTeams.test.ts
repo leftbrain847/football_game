@@ -125,6 +125,19 @@ describe('the fourth-down call', () => {
     expect(fourthDownCall(at(4, 7, 20, [0, 2]), cfg, late)).toBe('fieldGoal');
     expect(fourthDownCall(at(4, 7, 20, [0, 10]), cfg, late)).toBe('go');
   });
+
+  it('behind in overtime it never gives the ball up without a chance to tie or win', () => {
+    const ot = { secondsLeft: 500, overtime: true as const }, on = fullConfig({ specialTeams: { fourthDown: { overtimeLastBall: true } } });
+    // Off, as shipped.
+    expect(fourthDownCall(at(4, 15, 70, [0, 7]), cfg, ot)).toBe('punt');
+    // The same downs with the clock alone: a punt, and a field goal that leaves it behind.
+    expect(fourthDownCall(at(4, 15, 70, [0, 7]), cfg, { secondsLeft: 500 })).toBe('punt');
+    expect(fourthDownCall(at(4, 15, 70, [0, 7]), on, ot)).toBe('go');
+    expect(fourthDownCall(at(4, 15, 20, [0, 7]), on, ot)).toBe('go');
+    // Three behind, the kick ties it; level, a punt loses nothing.
+    expect(fourthDownCall(at(4, 15, 20, [0, 3]), on, ot)).toBe('fieldGoal');
+    expect(fourthDownCall(at(4, 15, 70, [7, 7]), on, ot)).toBe('punt');
+  });
 });
 
 describe('after a touchdown', () => {
