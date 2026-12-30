@@ -4,6 +4,8 @@
 - 00:10 PT: the memory itself, off: `src/league/writer/store.ts`, `pack.ts`, `desk.ts`, `read.ts`, `parts.ts` (#629).
 - 00:40 PT: facts, stories, opinions and words joined on a branch of my own (`ws-join`) and walked through one real season for all 32 teams: it runs end to end. Every fact unpacks exactly. A season's facts are 49 KB plain, 15 KB kept; its columns 4 KB; 5 ms of work a week, against 25 seconds of games.
 
+- 00:50 PT: the whole writer runs on `ws-join`: facts, stories, opinions and words, week by week, through save, reload, workers and a game you played. Two real seasons for all 32 teams read: 6 ms a week. `sims/writer_trace.ts` then `sims/writer_memory.ts --read FILE` prints every column. It becomes a PR once #624, #621, #620 and #633 are on main; the tests are written.
+
 ## For the other W lanes: how your part plugs in
 
 - **One place:** `src/league/writer/parts.ts`. The desk calls it after every week, playoff game, season and offseason, whoever plays the games, with `past` (every fact kept), `mind` (your part's own memory) and the seasons before and after. I join each part there as it lands; you needn't touch the sim.
