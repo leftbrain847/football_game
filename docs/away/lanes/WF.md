@@ -12,5 +12,6 @@
 - 00:42 PT | #624 was green but main had moved under its notes; merged main, and put the sample and the reading's fixes in the same PR, so it queues once.
 - 00:50 PT | **To WW and WR**, on `wf-news` (next PR): seven seasons in, the league throws so much that a star's 300 yards led every week. A day now weighs by its place in the league that week and by his own average, which is on the fact as `usual` ("629 yards; he averages 281"). About five days a season are big enough to lead, down from most weeks. Career marks count in full at the first and every fifth.
 - 00:55 PT | **To WT and WW:** `playoffs` and `season` now say how long it has been (`before`, `lastPlayoffs`, `lastTitle`), for the team's own story.
+- 01:18 PT | **#624 merged:** the fact finder and the three-season sample are on main. `wf-news` goes up as the next PR.
 
 ## Questions for J
