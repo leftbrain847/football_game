@@ -37,6 +37,7 @@ import { el, render } from '../ui';
 import { page, toast } from '../kit';
 import { button, card, pageHeader, section, skeleton, statRow, statTile } from '../ds/components';
 import { openDraftRoom } from './draft';
+import { withChartInForce } from '../../league/store/charts';
 import type { SimHost, SimJob } from '../league/job';
 import { markRoute } from '../shell/shell';
 
@@ -198,7 +199,7 @@ export function openSeason(o: SeasonScreenOptions): void {
       milestones: miles,
       // The pause menu's Save to team depth chart (after its confirm): this game's order becomes your chart from the
       // next game (this one already plays it), with the moments a chart edit writes.
-      saveDepth: async (orders) => { const now = o.state(), next = withSlotOrders(now, me, orders); await o.save(noteRoleChanges(now, next, [me])); },
+      saveDepth: async (orders) => { const now = withChartInForce(o.state(), me), next = withSlotOrders(now, me, orders); await o.save(noteRoleChanges(now, next, [me])); },
       leaveWarning: () => (!run ? 'Leave the game? It won’t count: you can play it again or sim it.'
         : run.view().n === 0 ? null : 'Leave the game? The rest of it will be simmed and the result saved.'),
       onFinal: (score, box, log, overtime) => {
