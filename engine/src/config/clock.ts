@@ -43,6 +43,11 @@ export interface ClockConfig {
     maxPeriods: number;
     /** Timeouts each team has in overtime. */
     timeouts: number;
+    /**
+     * A touchdown that leaves its team behind by no more than a try can add gets the try before overtime can end. Off:
+     * the game ended before it (seasons played before 2026-12-30 replay so).
+     */
+    tryDecides: boolean;
   };
 }
 
@@ -60,5 +65,5 @@ export const DEFAULT_CLOCK: ClockConfig = {
   // 38 of the 40-second play clock: a pro offense in no hurry snaps late, and the sim plays no penalties, replays or
   // injuries (realism harness: test/realism; 33 gave about 75 snaps a team in a full-length game, pros run about 63).
   ai: { normalSeconds: 38, hurrySeconds: 8, milkSeconds: 38, lateSeconds: 240, timeoutsWithinSeconds: 120 },
-  overtime: { rule: 'bothPossess', periodSeconds: 300, maxPeriods: 1, timeouts: 2 },
+  overtime: { rule: 'bothPossess', periodSeconds: 300, maxPeriods: 1, timeouts: 2, tryDecides: true },
 };

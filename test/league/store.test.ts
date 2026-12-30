@@ -20,7 +20,7 @@ const MB = 1024 * 1024;
 /** Says nothing of the one table, as the shipped config: for what a snapshot writes when a config does not say. */
 const UNSAID = { ...SMALL, calendar: { ...SMALL.calendar, regularSeasonWeeks: 4 }, schedule: { ...SMALL.schedule, gamesPerSeason: 3, byeWindow: { first: 2, last: 3 } }, playoffs: { ...SMALL.playoffs, perConference: 2 } };
 const TINY = quickLearn(UNSAID);
-const start = (): LeagueWorld => newWorld(generateFranchise(21, { league: { conferences: 1, divisionsPerConference: 2, teamsPerDivision: 2 } }), { adaptive: true });
+const start = (seed = 21): LeagueWorld => newWorld(generateFranchise(seed, { league: { conferences: 1, divisionsPerConference: 2, teamsPerDivision: 2 } }), { adaptive: true });
 
 const meta = (kind: ChunkMeta['kind'], season: number, mb: number, written = season): ChunkMeta => ({ world: 'league-1', kind, season, bytes: mb * MB, raw: mb * 3 * MB, gzip: true, written });
 
@@ -165,7 +165,7 @@ describe('the plays store: a season logged, regenerated, exported', () => {
     expect(said.config.game.late).toEqual(DEFAULT_LATE_CONFIG);
     expect(said.config.game.conditions).toEqual(DEFAULT_CONDITIONS_CONFIG);
     expect(said.config.game.kicking).toEqual(DEFAULT_KICKING_CONFIG);
-    expect(said.engineDefaults).toEqual({ duAi: DEFAULT_GAME_CONFIG.next.du.ai.enabled, contact: DEFAULT_GAME_CONFIG.moves.contact.enabled, moveEv: DEFAULT_GAME_CONFIG.moves.ai.ev.enabled, bodies: DEFAULT_GAME_CONFIG.run.bodies.enabled, legalBlocks: DEFAULT_GAME_CONFIG.next.ki.returns.block.noneInTheBack, ownMoves: DEFAULT_GAME_CONFIG.moves.ai.ev.record.enabled });
+    expect(said.engineDefaults).toEqual({ duAi: DEFAULT_GAME_CONFIG.next.du.ai.enabled, contact: DEFAULT_GAME_CONFIG.moves.contact.enabled, moveEv: DEFAULT_GAME_CONFIG.moves.ai.ev.enabled, bodies: DEFAULT_GAME_CONFIG.run.bodies.enabled, legalBlocks: DEFAULT_GAME_CONFIG.next.ki.returns.block.noneInTheBack, ownMoves: DEFAULT_GAME_CONFIG.moves.ai.ev.record.enabled, overtimeTry: DEFAULT_GAME_CONFIG.clock.overtime.tryDecides });
     // The third switch-on (2026-12-27, docs/decisions/switch_on_3.md): the one expected-points table is a league switch, written out too, and on as shipped.
     expect(UNSAID.game.oneEp).toBeUndefined();
     expect(said.config.game.oneEp).toEqual(DEFAULT_ONE_EP);
@@ -174,6 +174,8 @@ describe('the plays store: a season logged, regenerated, exported', () => {
     // As shipped since 2026-12-27: the check, the end of a half and the conditions on; since 2026-12-28 (docs/decisions/switch_on_4.md) contact, moves by expected points and real bodies too; since 2026-12-29 (docs/decisions/kick_returns.md) the kicking, and no block in the back on a return; the engine-run defenders' ball play off.
     expect([DEFAULT_LINE_CHECK_CONFIG.enabled, DEFAULT_LATE_CONFIG.enabled, DEFAULT_CONDITIONS_CONFIG.enabled, DEFAULT_KICKING_CONFIG.enabled, DEFAULT_GAME_CONFIG.next.du.ai.enabled]).toEqual([true, true, true, true, false]);
     expect([DEFAULT_GAME_CONFIG.moves.contact.enabled, DEFAULT_GAME_CONFIG.moves.ai.ev.enabled, DEFAULT_GAME_CONFIG.run.bodies.enabled, DEFAULT_GAME_CONFIG.next.ki.returns.block.noneInTheBack, DEFAULT_GAME_CONFIG.moves.ai.ev.record.enabled]).toEqual([true, true, true, true, true]);
+    // Since 2026-12-30: overtime waits for a try that can still tie or win it.
+    expect(DEFAULT_GAME_CONFIG.clock.overtime.tryDecides).toBe(true);
     expect(configOfSnapshot(said)).toBe(said.config);
     // A league a season in, every Next feature on in the engine (the switches read it): each of them moves its games.
     const w1 = logged.world!, FULL = { ...TINY, game: { ...TINY.game, engine: { ...TINY.game.engine, ...NEXT_ALL_ON } } };
@@ -181,7 +183,7 @@ describe('the plays store: a season logged, regenerated, exported', () => {
     const OFF = { lineCheck: offOf(DEFAULT_LINE_CHECK_CONFIG), late: offOf(DEFAULT_LATE_CONFIG), conditions: offOf(DEFAULT_CONDITIONS_CONFIG), kicking: offOf(DEFAULT_KICKING_CONFIG) };
     // The one table was off then as well (a league switch a snapshot from then does not state): the league before states it off.
     const ONE_OFF = offOf(DEFAULT_ONE_EP);
-    const on = allOnRows(), ENGINE_OFF = { moves: { contact: { enabled: false }, ai: { ev: { enabled: false, record: { enabled: false } } } }, run: { bodies: { enabled: false } }, next: { ki: { returns: { block: { noneInTheBack: false } } } } };
+    const on = allOnRows(), ENGINE_OFF = { moves: { contact: { enabled: false }, ai: { ev: { enabled: false, record: { enabled: false } } } }, run: { bodies: { enabled: false } }, next: { ki: { returns: { block: { noneInTheBack: false } } } }, clock: { overtime: { tryDecides: false } } };
     const off = rowsOf({ ...FULL, game: { ...FULL.game, ...OFF, oneEp: ONE_OFF, engine: deepMerge(FULL.game.engine as never, ENGINE_OFF as never) } });
     expect(on).not.toBe(off);
     for (const one of [{ lineCheck: OFF.lineCheck }, { late: OFF.late }, { conditions: OFF.conditions }, { kicking: OFF.kicking }, { oneEp: ONE_OFF }]) expect(rowsOf({ ...FULL, game: { ...FULL.game, ...one } }), Object.keys(one)[0]).not.toBe(on);
@@ -227,18 +229,21 @@ describe('the plays store: a season logged, regenerated, exported', () => {
     expect(configOfSnapshot(between).oneWorth).toEqual({ enabled: true, maxDraftPoints: 7 });
     expect(configOfSnapshot(between).game).toEqual(said.config.game);
     // A year of the league (the season's film of who played where is read in its offseason): one worth moves the league it leaves.
-    const on = plainYear(), off = JSON.stringify(simYear(w0, { ...TINY, oneWorth: OFF }));
+    // In a league where it does: in about half of leagues this small it changes nothing, and since overtime waits for its
+    // try (2026-12-30) the file's own league (seed 21) is one of those.
+    const wd = start(22), saidOf = JSON.parse(JSON.stringify(snapshotOf(wd, TINY)));
+    const on = JSON.stringify(simYear(wd, TINY)), off = JSON.stringify(simYear(wd, { ...TINY, oneWorth: OFF }));
     expect(off).not.toBe(on);
-    expect(JSON.stringify(simYear(w0, { ...TINY, oneWorth: { ...DEFAULT_USAGE_CONFIG.oneWorth } }))).toBe(on);
-    expect(JSON.stringify(simYear(w0, configOfSnapshot(JSON.parse(JSON.stringify(said)))))).toBe(on);
+    expect(JSON.stringify(simYear(wd, { ...TINY, oneWorth: { ...DEFAULT_USAGE_CONFIG.oneWorth } }))).toBe(on);
+    expect(JSON.stringify(simYear(wd, configOfSnapshot(saidOf)))).toBe(on);
     // The field off is exactly the league with the default itself off (how it stood before the switch-on).
     const shipped = DEFAULT_USAGE_CONFIG.oneWorth.enabled;
     try {
       DEFAULT_USAGE_CONFIG.oneWorth.enabled = false;
-      expect(JSON.stringify(simYear(w0, TINY))).toBe(off);
+      expect(JSON.stringify(simYear(wd, TINY))).toBe(off);
     } finally { DEFAULT_USAGE_CONFIG.oneWorth.enabled = shipped; }
     // So a snapshot that states nothing plays its year on under its own settings: one worth off (its game switches stated as the league's here).
-    expect(JSON.stringify(simYear(old.world, { ...configOfSnapshot(old), game: TINY.game }))).toBe(off);
+    expect(JSON.stringify(simYear(saidOf.world, { ...configOfSnapshot(old), game: TINY.game }))).toBe(off);
   }, 480_000);
 
   it('a snapshot from another engine is refused', () => {

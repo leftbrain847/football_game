@@ -133,6 +133,7 @@ const mostFromTry = (config: ResolvedConfig): number => {
  * runs none ends at the next `beforeSnap`.
  */
 const tryDecides = (before: SeriesState, after: SeriesState, config: ResolvedConfig): boolean => {
+  if (!config.clock.overtime.tryDecides) return false;
   const k = after.lastKick;
   const scorer = after.last !== before.last && after.last?.outcome === 'touchdown' ? before.drive.offense : k && k !== before.lastKick && k.returnTd ? k.scoredBy : null;
   if (scorer === null) return false;
