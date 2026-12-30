@@ -148,6 +148,8 @@
 .xc-age-txt.now { fill: var(--fg); }
 .xc-who .xc-idle b { font-weight: 600; color: var(--fg); }
 .xc-who .xc-grow { margin-top: 8px; font-size: 14px; }
+.xc-who { scroll-margin-top: 64px; }
+.xc-school { margin: 8px 0 0; font-size: 13px; }
 .xc-who p { margin: 4px 0; font-size: 13px; }
 .xc-who dl { display: grid; grid-template-columns: 84px 1fr; gap: 8px 10px; margin: 8px 0; }
 .xc-who dt { font-size: 13px; color: var(--muted); }

@@ -4,10 +4,11 @@
  * (docs/decisions/who_he_is.md). The rows are pure; `whoSection` lays them out.
  */
 import { PERSONALITY_KEYS, rareBodyOf, TRAIT_IDS, TRAITS, type FranchiseState, type PersonalityKey, type Player, type TraitId } from '../../franchise';
-import { draftKnowledge } from '../../franchise/draft';
+import { draftKnowledge, levelOfPlay } from '../../franchise/draft';
 import { PERSONALITY_LABELS } from '../../franchise/explore/table';
 import { basisOf, readOf } from '../../franchise/mind/character';
 import { IMPACTS, idleLabels, idleScores, impactsOf } from '../../league/mind/impacts';
+import { typeRead } from '../../league/mind/growth_type';
 import { characterIn } from '../../league/mind/know';
 import { storyOf } from '../../league/mind/story';
 import { DEFAULT_LEAGUE_SIM_CONFIG } from '../../league/config';
@@ -34,10 +35,10 @@ const RARE: Readonly<Record<string, (p: Player) => string>> = {
   cannonArm: (p) => `${p.ratings.throwPower} arm strength with ${p.ratings.throwAccuracy} accuracy`,
 };
 
-/** Where he played before, and the line of his background that stayed with him. */
+/** Where he played before (a prospect's school has a line of its own, `schoolLine`), and the line of his background that stayed with him. */
 export function fromLine(state: FranchiseState, p: Player): string {
   const story = storyOf(state, p.id);
-  return [p.origin && `From ${p.origin}.`, story].filter(Boolean).join(' ');
+  return [p.origin && !levelOfPlay(state, p.id) && `From ${p.origin}.`, story].filter(Boolean).join(' ');
 }
 
 /** Everything the section says of him; null for a man who isn't in this franchise. */
@@ -47,6 +48,10 @@ export function whoOf(state: FranchiseState, p: Player): Who | null {
   const known = draftKnowledge(state)?.(p) ?? null, him = state.players[p.id]!;
   const does = impactsOf({ player: him, year: state.clock.year, character: k.character, known });
   const rows: WhoRow[] = PERSONALITY_KEYS.map((key) => ({ label: PERSONALITY_LABELS[key][0], ...readOf(key, k.character[key]), does: does.filter((d) => d.from === key).map((d) => d.text) }));
+  // His growth type, once you've interviewed him: the guess, how often one like it is right, and what it would mean. Beside his work ethic: the two say how he will grow.
+  // Once he is in the league his type is known, and has its own line and bar.
+  const type = known ? typeRead(state, p.id) : null;
+  if (type) rows.splice(PERSONALITY_KEYS.indexOf('workEthic') + 1, 0, { label: 'Growth', hedge: 'Probably', words: type.words, does: [`${type.odds} ${type.means}`] });
   for (const d of does) if (!isScore(d.from)) rows.push({ label: ABOUT[d.from] ?? 'Label', hedge: '', words: TRAITS[d.from].label, does: [d.text], trait: d.from });
   // A rare body is told once he has a season behind him; a prospect's would give his true ratings away.
   const rare = !known && him.experience > 0 ? rareBodyOf(him) : null;
@@ -80,6 +85,18 @@ function openLabels(state: FranchiseState, p: Player, host: HTMLElement): void {
   add(s.body, ...labelLines(state, p).map((l) => el('section', { className: 'xc-style' }, [
     el('h3', {}, [el('b', { text: l.name }), el('span', { className: 'muted', text: `${l.men} ${l.men === 1 ? 'man has' : 'men have'} it` })]), el('p', { text: l.does }),
   ])));
+}
+
+/**
+ * The line under a prospect's facts: his school and its level, and what that does to the numbers above it. The stats
+ * at a small school are flattered, but the shown numbers already allow for it: they are only less sure.
+ */
+export function schoolLine(state: FranchiseState, p: Player): string | null {
+  const l = levelOfPlay(state, p.id);
+  if (!l) return null;
+  const how = l.noise <= 1 ? '' : l.noise < 1.5 ? ' His numbers are a little less sure for it.'
+    : ' Stats run high there. His numbers allow for that, but they are less sure.';
+  return `${p.origin}, ${l.label.toLowerCase()}.${how}`;
 }
 
 export function whoSection(state: FranchiseState, p: Player, host?: HTMLElement): HTMLElement | null {
