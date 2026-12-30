@@ -32,8 +32,8 @@ const whenShort = (r: { season: number; week: number }): string => (r.week >= PL
 /** The first line: who took it first, or that nobody has. */
 export function firstWords(s: PlaySpread, n: Pick<SpreadNames, 'team'>): string {
   const first = s.takers[0];
-  if (!first) return s.unsure.length ? `${plural(s.unsure.length, 'other team')} ran it once. None has it now.` : 'No other team has taken it yet.';
-  return first.firstRun ? `${n.team(first.team)} took it first, and ran it ${when(first.firstRun)}.` : `${n.team(first.team)} took it first, for ${first.season}. No game with it yet.`;
+  if (!first) return s.unsure.length ? `${plural(s.unsure.length, 'other team')} ran it once. None has it now.` : 'No other team is on record with it yet.';
+  return first.firstRun ? `${n.team(first.team)} was the first to take it into a game, ${when(first.firstRun)}.` : `${n.team(first.team)} took it for ${first.season}.`;
 }
 
 /** The line under it: how many took it and still have it; with none, how a play gets taken. */
@@ -41,17 +41,17 @@ export function spreadWords(s: PlaySpread): string {
   const n = s.takers.length, still = s.takers.filter((t) => t.still).length;
   if (!n) return 'Other staffs take a play in the offseason, after enough film of it shows it beating what they already run.';
   const held = still === n ? (n === 1 ? 'It still has it.' : 'All still have it.') : still ? `${still} still ${still === 1 ? 'has' : 'have'} it.` : n === 1 ? 'It has since dropped it.' : 'None has it now.';
-  return `${plural(n, 'team')} took it in all. ${held}`;
+  return `${plural(n, 'team')} on record took it. ${held}`;
 }
 
 const takerSub = (t: Taker, n: SpreadNames): string => [
-  t.firstRun ? whenShort(t.firstRun) : `${t.season}, not run yet`,
-  ...(t.from ? [`from ${t.from === n.you ? 'you' : n.team(t.from)}`] : []),
+  t.firstRun ? whenShort(t.firstRun) : `Took it for ${t.season}`,
+  ...(t.from ? [`from ${n.team(t.from)}`] : []),
   ...(t.still ? [] : ['since dropped']),
 ].join(' · ');
 
 const grownSub = (g: Grown, n: SpreadNames): string => [
-  `${g.by === null ? 'A staff' : g.by === n.you ? 'Your staff' : n.team(g.by)}, ${g.born}`,
+  `${g.by === null ? 'A staff' : n.team(g.by)}, ${g.born}`,
   g.died !== null ? `gone since ${g.died}` : `${plural(g.teams, 'team')} now`,
   ...((w) => (w === null ? [] : [`${pts(w)} a play`]))(n.worth(g.id)),
 ].join(' · ');
@@ -65,7 +65,7 @@ export function answerWords(f: SpreadFilm, n: Pick<SpreadNames, 'team' | 'call'>
   else if (d) out.push(`Nobody has clearly stopped it. ${n.team(d.key)} has done best so far, ${beside(d)}. That could still be luck.`);
   else out.push(`Too early to say. A defense has to face it ${cfg.minSnaps} times first.`);
   if (c?.sure) out.push(c.epa <= 0 ? `The call that stops it is ${n.call(c.key)}: ${beside(c)}.` : `The call that slows it most is ${n.call(c.key)}: ${beside(c)}.`);
-  if (f.turnedTo) out.push(`Defenses turned to ${n.call(f.turnedTo.call)} against it: ${pct(f.turnedTo.from)} of snaps in ${f.turnedTo.first}, ${pct(f.turnedTo.to)} in ${f.turnedTo.last}.`);
+  if (f.turnedTo) out.push(`Defenses turned to ${n.call(f.turnedTo.call)} against it: ${pct(f.turnedTo.from)} of snaps in ${f.turnedTo.first}, ${pct(f.turnedTo.to)} in ${f.turnedTo.last}. Against other ${f.turnedTo.others.kind === 'run' ? 'runs' : 'passes'} it went from ${pct(f.turnedTo.others.from)} to ${pct(f.turnedTo.others.to)}.`);
   return out;
 }
 
@@ -101,8 +101,8 @@ const made = (m: Made): string => (m.epa !== null ? pts(m.epa) : '–');
 
 /** What it makes and who stopped it. `seasons`: every season it was run (a line says when some have no film left). */
 export function spreadFilmView(s: PlaySpread, f: SpreadFilm | null, n: SpreadNames, seasons: readonly number[], cfg: SpreadConfig = DEFAULT_SPREAD_CONFIG): HTMLElement[] {
-  if (!f) return [note(seasons.length ? 'The plays from the seasons it was run are no longer on this device, so how it did can\'t be counted.' : 'Nobody has run it in a game yet.')];
-  const yours = s.gave.length === 1 ? (s.gave[0] === n.you ? 'You' : n.team(s.gave[0]!)) : 'Your teams';
+  if (!f) return [note(seasons.length ? 'The plays from the seasons it was run are no longer on this device, so how it did can\'t be counted.' : 'No finished season with it is on this device yet.')];
+  const yours = s.gave.length === 1 ? (s.gave[0] === n.you ? 'Your team' : n.team(s.gave[0]!)) : 'Your teams';
   const th = (text: string): HTMLElement => el('th', { className: text ? 'n' : '', text });
   const line = (label: string, a: Made, b: Made): HTMLElement => el('tr', {}, [
     el('td', { className: 'lg-team', text: label }),

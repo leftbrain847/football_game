@@ -22,18 +22,18 @@ const text = (els: HTMLElement[]): string => els.map((e) => e.textContent).join(
 
 describe('where your play went', () => {
   it('who was first, by the week it was run; the playoffs are not week 101', () => {
-    expect(firstWords(story({ takers: [taker('b')] }), names)).toBe('B took it first, and ran it in week 4 of 2030.');
-    expect(firstWords(story({ takers: [taker('b', { firstRun: { season: 2030, week: 101 } })] }), names)).toBe('B took it first, and ran it in the 2030 playoffs.');
-    expect(firstWords(story({ takers: [taker('b', { firstRun: null })] }), names)).toBe('B took it first, for 2030. No game with it yet.');
-    expect(firstWords(story(), names)).toBe('No other team has taken it yet.');
+    expect(firstWords(story({ takers: [taker('b')] }), names)).toBe('B was the first to take it into a game, in week 4 of 2030.');
+    expect(firstWords(story({ takers: [taker('b', { firstRun: { season: 2030, week: 101 } })] }), names)).toBe('B was the first to take it into a game, in the 2030 playoffs.');
+    expect(firstWords(story({ takers: [taker('b', { firstRun: null })] }), names)).toBe('B took it for 2030.');
+    expect(firstWords(story(), names)).toBe('No other team is on record with it yet.');
   });
 
   it('how many took it and how many still have it', () => {
     const gone = { still: false };
-    expect(spreadWords(story({ takers: [taker('b')] }))).toBe('1 team took it in all. It still has it.');
-    expect(spreadWords(story({ takers: [taker('b', gone)] }))).toBe('1 team took it in all. It has since dropped it.');
-    expect(spreadWords(story({ takers: [taker('b'), taker('c', gone), taker('d')] }))).toBe('3 teams took it in all. 2 still have it.');
-    expect(spreadWords(story({ takers: [taker('b', gone), taker('c', gone)] }))).toBe('2 teams took it in all. None has it now.');
+    expect(spreadWords(story({ takers: [taker('b')] }))).toBe('1 team on record took it. It still has it.');
+    expect(spreadWords(story({ takers: [taker('b', gone)] }))).toBe('1 team on record took it. It has since dropped it.');
+    expect(spreadWords(story({ takers: [taker('b'), taker('c', gone), taker('d')] }))).toBe('3 teams on record took it. 2 still have it.');
+    expect(spreadWords(story({ takers: [taker('b', gone), taker('c', gone)] }))).toBe('2 teams on record took it. None has it now.');
     expect(spreadWords(story())).toMatch(/^Other staffs take a play in the offseason/);
   });
 
@@ -42,9 +42,9 @@ describe('where your play went', () => {
     const t = text(spreadStory(story({ takers: [taker('b', { from: 'me' })], grown: many }), names));
     expect(t.indexOf('Play g1')).toBeLessThan(t.indexOf('Play g2'));
     expect(t).toContain('B, 2031 · 9 teams now · +0.42 a play');
-    expect(t).toContain('Your staff, 2031 · 1 team now · grew from Play g1');
+    expect(t).toContain('ME, 2031 · 1 team now · grew from Play g1');
     expect(t).toContain('Nothing changed but the name');
-    expect(t).toContain('Week 4, 2030 · from you');
+    expect(t).toContain('Week 4, 2030 · from ME');
     expect(t).toContain(`And ${many.length - SPREAD_UI.grown} more`);
   });
 
@@ -58,14 +58,15 @@ describe('where your play went', () => {
     expect(answerWords(film({ defense: { ...held, sure: false }, call: { ...held, sure: false } }), names)).toEqual(['Nobody has clearly stopped it. Z has done best so far, −0.30 a play over 40 snaps, against +0.25 otherwise. That could still be luck.']);
     expect(answerWords(film({ defense: { ...held, epa: 0.1, sure: true } }), names)[0]).toMatch(/It still gains\.$/);
     expect(answerWords(film(), names)[0]).toMatch(/^Too early to say/);
+    expect(answerWords(film({ turnedTo: { call: 'c2', from: 0.1, to: 0.5, first: 2030, last: 2033, others: { kind: 'pass', from: 0.1, to: 0.12 } } }), names)[1]).toBe('Defenses turned to call c2 against it: 10% of snaps in 2030, 50% in 2033. Against other passes it went from 10% to 12%.');
   });
 
   it('the table: a side with too few snaps shows none of its points; seasons no longer on the device are said', () => {
     const t = text(spreadFilmView(story(), film(), names, [2029, 2030]));
-    expect(t).toContain('You');
+    expect(t).toContain('Your team');
     expect(t).toContain('+0.20 40 snaps– 3 snaps');
     expect(t).toContain('1 season it was run in is no longer on this device.');
-    expect(text(spreadFilmView(story(), null, names, []))).toBe('Nobody has run it in a game yet.');
+    expect(text(spreadFilmView(story(), null, names, []))).toBe('No finished season with it is on this device yet.');
     expect(text(spreadFilmView(story(), null, names, [2029]))).toMatch(/no longer on this device/);
   });
 });
