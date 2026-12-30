@@ -46,7 +46,7 @@ export function passingDown(state: FranchiseState, team: TeamId, cfg: LeagueSimC
   return [...by.values()].sort((a, b) => b.pupils.length - a.pupils.length || (a.id < b.id ? -1 : 1));
 }
 
-/** Who a man in the league (or coaching in it) has taught, most first. */
+/** Who a man in the league, coaching in it or remembered by it has taught, most first. */
 export const taughtBy = (state: FranchiseState, id: PlayerId): TaughtRow[] => [...(leagueOf(state)?.taught?.[id] ?? [])].sort((a, b) => b[3] - a[3] || (a[0] < b[0] ? -1 : 1));
 
 /** The coach's job of a retired man, if he has one now. */
