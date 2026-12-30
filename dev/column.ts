@@ -35,7 +35,7 @@ function sample(f: FranchiseState): { desk: WriterDesk; back: PlayerId } {
       it(`${name(qb)} has thrown one interception in five games. Last year he had six by now.`, [qb]),
       it(`${name(lt)} has not missed a snap since he signed.`, [lt])),
   ];
-  return { back: rb, desk: { writer: 'Sample Writer', columns, threads: [{ id: 'rb', kind: 'late_pick', player: rb, opened: { year: y - 4, week: 0 }, beats: [], asks: '', closed: null }], nameOf: (id) => { const p = f.players[id]; return p ? { first: p.firstName, last: p.lastName } : null; } } };
+  return { back: rb, desk: { writer: 'Sample Writer', columns, threads: [{ id: 'rb', kind: 'late_pick', player: rb, opened: { year: y - 4, week: 0 }, beats: [], asks: '', closed: null, turns: [{ when: { year: y - 1, week: 12 }, kind: 'late_pick', asks: 'can_he_keep_it', answer: { when: { year: y, week: 6 }, how: 'kept_it', by: [] } }, { when: { year: y, week: 6 }, kind: 'one_that_stayed', asks: 'was_it_right', answer: null }] }], nameOf: (id) => { const p = f.players[id]; return p ? { first: p.firstName, last: p.lastName } : null; } } };
 }
 
 const q = new URLSearchParams(location.search), f0 = generateFranchise(21, { league: { conferences: 2, divisionsPerConference: 2, teamsPerDivision: 2 } });
@@ -57,7 +57,7 @@ const story = (id: PlayerId, backTo: () => void): void => {
 const home = (): void => openSeason({
   state: () => f, sim: leagueSim(), host: { world: worldKey(f), state: () => f, save: async () => {}, open: nothing }, save: async () => {},
   frame: {
-    bar: () => appBar({ kicker: 'Franchise', title: team.abbreviation }), top: () => [hero(teamName(team), 'Sample lines, to judge the page by')], column: () => columnSection(desk, (id) => story(id, home)),
+    bar: () => appBar({ kicker: 'Franchise', title: team.abbreviation }), top: () => [hero(teamName(team), 'Sample lines, to judge the page by')], column: () => columnSection(desk, (id) => story(id, home), nothing),
     middle: () => [], sim: () => document.createElement('div'), bottom: () => [],
   },
 });
