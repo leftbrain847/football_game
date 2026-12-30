@@ -35,6 +35,14 @@ export function alleyReadAt(startMs: number, readAt: number, d: Stone, config: R
   return startMs + (readAt - startMs) * clamp(A.readFactor * (1 - A.perAwareness * ratingDelta(d, 'awareness', config.ratings)), 0, 1);
 }
 
+/** When the corner on the side of a run outside comes up to turn it in: as soon as the safety would with `corners`, else his read of any run. */
+export function cornerReadAt(state: PlayState, d: Stone, key: { pos: Vec; vel: Vec }, side: -1 | 1, config: ResolvedConfig): number {
+  const line = state.line, rf = line?.rf;
+  if (!line || !rf) return 0;
+  const readAt = rf.readAt[d.id] ?? 0;
+  return config.next.rf.alley.corners && inForce(config) && outsideRun(state, line, key, config) === side ? alleyReadAt(rf.startMs, readAt, d, config) : readAt;
+}
+
 /**
  * The finish, once the ball is outside: a linebacker, safety or corner in front of a carrier past the line and within `closeYds` plays the ball he sees, not where
  * it was a reaction ago, and runs through it. The last safety never does (he is ordered before this). `null` = a run inside, not that near, beaten, or he hasn't read run.

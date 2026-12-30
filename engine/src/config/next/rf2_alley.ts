@@ -9,6 +9,12 @@ export interface NextAlleyConfig {
   readFactor: number;
   /** … less `perAwareness` × awareness Δ of it: a sharp safety triggers sooner, a dull one is late. */
   perAwareness: number;
+  /**
+   * The corner on that side reads it as soon as the safety does (`readFactor`, `perAwareness`), so the man who turns it in is there
+   * before the ball. Off, he waits out his read of any run, about 1.3 seconds from the snap, and a toss held flat for the
+   * sideline is round him by then.
+   */
+  corners: boolean;
   /** He goes with the ball once it, or where it will be in `seeS` seconds, is this far to his side of the snap, in yards. Small on purpose: waiting for a run clearly outside (4 or 5) gave the sweep back, and inside runs that drift his way bring him too. */
   outsideYds: number;
   seeS: number;
@@ -30,6 +36,7 @@ export const DEFAULT_NEXT_ALLEY: NextAlleyConfig = {
   finishOutsideYds: 6,
   readFactor: 0.5,
   perAwareness: 0.4,
+  corners: false,
   outsideYds: 2,
   seeS: 0.8,
   acrossYps: 1.5,
