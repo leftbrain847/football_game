@@ -53,7 +53,7 @@ describe('a man’s story', () => {
     expect(y!.lines.map((l) => l.item.text)).toEqual(['week 1', 'week 4']);
     expect(y!.more.map((l) => l.item.text)).toEqual(['week 2', 'week 3']);
   });
-  const turn = (asks: Turn['asks'], how: NonNullable<Turn['answer']>['how'] | null, year = 2031, kind = 'late_pick'): Turn => ({ when: { year: 2030, week: 1 }, kind: kind as Turn['kind'], asks, answer: how && { when: { year, week: 101 }, how, by: [] } });
+  const turn = (asks: Turn['asks'], how: NonNullable<Turn['answer']>['how'] | null, year = 2031, kind: Turn['kind'] = 'late_pick'): Turn => ({ when: { year: 2030, week: 1 }, kind, asks, answer: how && { when: { year, week: 101 }, how, by: [] } });
   it('puts each question his story asked in the year that settled it, and the open one last', () => {
     const s = storyOf({ facts: [], columns: [], threads: [{ ...thread, turns: [turn('can_he_keep_it', 'kept_it'), turn('was_it_right', 'wrong', 2033, 'big_signing'), turn('will_he_be_back', null)] }] }, 'a');
     expect(s.years.map((y) => [y.year, y.turns])).toEqual([[2031, [{ asks: 'Can he keep the job?', answer: 'He kept it.' }]], [2033, [{ asks: 'Was it right to sign him?', answer: 'It wasn’t.' }]]]);

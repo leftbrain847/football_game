@@ -94,17 +94,17 @@ export interface ManStory {
 /** The questions in words; null: one nobody settles, so it isn't put to a reader. */
 const ASKS: Readonly<Record<Question, string | null>> = {
   can_he_keep_it: 'Can he keep the job?', will_it_ever_come: 'Will he ever be a starter?', was_it_right: 'Was it right to keep him?', will_he_be_back: 'Will he be back?',
-  is_he_the_same: 'Is he the same after the injury?', how_long: null, how_long_together: null, what_next: null,
+  is_he_the_same: 'Is he the same after the injury?', will_he_get_it_back: 'Will he get the job back?', can_he_do_it_again: 'Can he do it again?', when_will_it_end: null, how_long: null, how_long_together: null, what_next: null,
 };
 /** `overtaken` has no words: something bigger came first, and the next question says what. */
 const ANSWER_WORDS: Readonly<Record<Answer, string | null>> = {
   kept_it: 'He kept it.', lost_it: 'He lost the job.', it_came: 'He became one.', right: 'It was.', wrong: 'It wasn’t.', came_back: 'He came back.', same: 'He was.', not_quite: 'Not quite.',
-  never: 'The answer never came.', overtaken: null,
+  got_it_back: 'He got it back.', not_really: 'Not really.', did_it_again: 'He did.', one_year: 'It was one good year.', it_ended: null, never: 'The answer never came.', overtaken: null,
 };
 const ENDED: Readonly<Record<string, string>> = { retired: 'He retired', let_go: 'The team let him go', walked: 'His contract ran out and he left', traded: 'He was traded', left: 'He left the team' };
 
-/** A signing is asked about as one (`big_signing`, a shape lane WT is adding: compared as text until it is in the type). */
-const asksOf = (t: Turn): string | null => (t.asks === 'was_it_right' && (t.kind as string) === 'big_signing' ? 'Was it right to sign him?' : ASKS[t.asks]);
+/** A signing is asked about as one, not as a man kept. */
+const asksOf = (t: Turn): string | null => (t.asks === 'was_it_right' && t.kind === 'big_signing' ? 'Was it right to sign him?' : ASKS[t.asks]);
 
 const num = (f: Fact, k: string): number | null => (typeof f.data[k] === 'number' ? f.data[k] : null);
 const place = (n: number): string => { const s = ['th', 'st', 'nd', 'rd'], v = n % 100; return `${n}${s[(v - 20) % 10] ?? s[v] ?? s[0]}`; };
