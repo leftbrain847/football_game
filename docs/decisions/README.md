@@ -187,3 +187,4 @@ One file per topic. Read the file for the area you're changing before you change
 - [Faster checks](faster_checks.md): J (2026-12-28): the test suite is split over 12 runners and a newer PR push cancels the old run; every test still runs on every PR.
 - [How long a season takes](season_speed.md): J (2026-12-28): seasons run faster with every result the same; how a season is timed (`sims/time.ts`), the table, and what was done.
 - [Defenses see where the ball goes and draw up answers](defenses_learn.md): J, 2026-12-29: where every throw lands goes on film, and a defense moves men toward what is being hit, practices it, keeps it only if it gives up fewer points; ships off until its switch-on PR.
+- [hidden_parts.md](hidden_parts.md): the list of hidden and easy-to-miss parts J reviews, and how to update it
