@@ -10,7 +10,8 @@ import { SMALL, smallFranchise } from './fixtures';
  * nobody is told anything and every book is the standard one. J's test (2026-12-28): two small leagues, looked at after
  * 5, 7 and 10 seasons; a meaningful change in what they call by any of those is a pass, so it stops at the first look
  * that shows one. Measured (8 teams, 2-minute quarters): receiver carries 0% of snaps in season 1 → 80% and 84% in
- * season 5. A league without the rule holds none after two.
+ * season 5. A league without the rule stays under that
+ * same change (J, 2026-12-29): it tries a reverse now and then (4 of 875 calls in one league's third season).
  * Its leagues are a test file each (./new_plays_found_*.test.ts), so they run beside each other on the checks' runners.
  */
 /** What the test looks for. `change`: how much more of the calls, beside the league's own first season. */
@@ -45,9 +46,10 @@ export function findsThem(seed: number): void {
   expect(found, `receiver carries by season: ${curve.join(', ')}`).toBe(true);
 }
 
-/** The same league with no such rule calls none. */
-export function standardCallsNone(): void {
+/** The same league with no such rule never takes them up: its calls stay under the change that counts as found. */
+export function standardStaysUnder(): void {
   const curve: number[] = [];
   simYears(leagueOf(FOUND.leagues[0]!, {}), FOUND.standardSeasons, CFG, (x) => curve.push(carryShare(x)));
-  expect(curve.at(-1)).toBe(0);
+  console.log(`no rule: receiver carries by season ${curve.join(', ')}`);
+  expect(Math.max(...curve)).toBeLessThan(FOUND.change);
 }
