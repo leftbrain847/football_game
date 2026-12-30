@@ -218,6 +218,7 @@ export interface HistoryConfig {
 }
 
 import type { AdjustedConfig } from './adjusted/config';
+import type { MentorConfig } from './mind/mentor';
 
 export interface LeagueSimConfig {
   game: GameSimConfig;
@@ -245,6 +246,12 @@ export interface LeagueSimConfig {
    * runs its offseason under the setting it was played with.
    */
   oneWorth?: UsageConfig['oneWorth'];
+  /**
+   * Older men teach the young ones at their position in the offseason, and may stay on as coaches (./mind/mentor.ts,
+   * docs/decisions/passing_it_down.md). Absent: `DEFAULT_MENTOR_CONFIG` (off as shipped). A season snapshot
+   * states it when it is on; one that does not is played again with it off (store/season_log.ts).
+   */
+  mentor?: MentorConfig;
   /** Overrides on `DEFAULT_USAGE_CONFIG.traits`: how much the teams practice a league's house rules and changed physics (./trait_practice.ts). */
   traits?: Partial<UsageConfig['traits']>;
   /**

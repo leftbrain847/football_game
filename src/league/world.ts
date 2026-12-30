@@ -28,6 +28,8 @@ import { healOffseason, healedMoments, injuryMoments, withInjuries } from './inj
 import { evolveSchemes, schemeCounts } from './adapt/scheme';
 import { DEFAULT_CONTRACT_CONFIG, withContracts } from '../franchise/contracts';
 import { capCuts, expireContracts, settle, tradeFits, type Step } from './cap';
+import { taughtGain } from './develop';
+import { DEFAULT_MENTOR_CONFIG, earnedLabel, lessonsOf, withCoaches, withLessons, type Coaches, type Taught } from './mind/mentor';
 import { addToLedger, emptyLedger, injuryMoves, openingCharts, withMoves, type Ledger, type Transaction } from './transactions';
 import { DEFAULT_ADAPT_CONFIG, adaptOffseason, newAdaptState, type AdaptConfig, type AdaptState, type PracticeMemo } from './adapt/learn';
 import type { TeamId } from '../franchise/types';
@@ -68,6 +70,9 @@ export interface LeagueWorld {
   hall: HallEntry[];
   /** Men you followed who retired short of the hall: their entry, so their story can still be read. Absent until there is one. */
   kept?: HallEntry[];
+  /** Passing it down (mind/mentor.ts), written only with the switch on: who each teacher in the league, coaching, or remembered (`hall`, `kept`) has taught, and each team's coaches who used to play for it. */
+  taught?: Taught;
+  coaches?: Coaches;
   /** Free agents: seasons in a row nobody signed them. */
   unsigned: Record<PlayerId, number>;
   /** The commissioner's rulebook: overrides on the engine's game (rules, physics, bodies), from the next game played on. */
@@ -288,7 +293,16 @@ export function offseason(w: LeagueWorld, season: LeagueSeason, cfg: LeagueSimCo
   const hurt = f;
   f = healOffseason(f, cfg.game.injury);
   f = addMoments(f, healedMoments(hurt, f, cfg.game.injury));
-  f = developAll(f, cfg, fcfg);
+  // With `cfg.mentor` on, older men teach the young ones at their position (mind/mentor.ts), by the rosters the season ended with.
+  const M = cfg.mentor ?? DEFAULT_MENTOR_CONFIG, lessons = M.enabled ? lessonsOf(f, year, w.coaches, M) : undefined;
+  const raw = f.players;
+  f = developAll(f, cfg, fcfg, lessons);
+  let taught: Taught = w.taught ?? {};
+  if (lessons) {
+    taught = withLessons(taught, raw, lessons, new Map([...lessons].map(([id, l]) => [id, taughtGain(raw[id]!, year, f.seed, l.share, cfg.aging)])), year);
+    const earned = earnedLabel(taught, f.players, M);
+    if (earned.length) f = { ...f, players: { ...f.players, ...Object.fromEntries(earned.map((id) => [id, { ...f.players[id]!, traits: [...f.players[id]!.traits, 'mentor' as const] }])) } };
+  }
   // The hall of fame's retirees and the men you followed keep their career moments and the follow; everyone else's go.
   const inHall = (p: Player): boolean => { const c = w.careers[p.id]; return !!c && isNotable(c, cfg); };
   const followed = careerFollowSet(f);
@@ -301,17 +315,28 @@ export function offseason(w: LeagueWorld, season: LeagueSeason, cfg: LeagueSimCo
   };
   const r = retirements(f, w.unsigned, cfg, fcfg, (p) => inHall(p) || followed.has(p.id));
   f = step(f, r.state, 'other');
+  let coaches: Coaches = w.coaches ?? {};
+  if (lessons) {
+    const from = new Map(Object.values(w.franchise.rosters).flatMap((x) => [...x.active, ...x.reserve].map((id) => [id, x.teamId] as const)));
+    coaches = withCoaches(coaches, r.retired.map((p) => ({ player: p, team: from.get(p.id) ?? null })), taught, year, M);
+  }
+  const job = new Map(Object.entries(coaches).flatMap(([t, cs]) => cs.map((c) => [c.id, t] as const)));
+  /** The team that kept him as a coach, on his entry. */
+  const leaves = (p: Player): Pick<HallEntry, 'coach'> => (job.has(p.id) ? { coach: job.get(p.id)! } : {});
   const careers = { ...w.careers }, hall = [...w.hall], kept = [...(w.kept ?? [])];
   for (const p of r.retired) {
     const c = careers[p.id];
     delete careers[p.id];
-    if (c && isNotable(c, cfg)) hall.push(retiredEntry(p, c));
+    if (c && isNotable(c, cfg)) hall.push({ ...retiredEntry(p, c), ...leaves(p) });
     else if (followed.has(p.id)) {
       // Followed without a league game to his name: he left from wherever he was.
       const last = whereIs(w.franchise, p.id)?.teamId;
-      kept.push(retiredEntry(p, c ?? { gp: 0, seasons: 0, first: season.year, last: season.year, line: {}, teams: last ? [last] : [] }));
+      kept.push({ ...retiredEntry(p, c ?? { gp: 0, seasons: 0, first: season.year, last: season.year, line: {}, teams: last ? [last] : [] }), ...leaves(p) });
     }
   }
+  // Who taught whom is kept for men in the league, coaches (they go on adding to it) and the retired the league remembers.
+  const told = new Set([...hall, ...kept].map((e) => e.id));
+  if (lessons) taught = Object.fromEntries(Object.entries(taught).filter(([id]) => f.players[id] || job.has(id) || told.has(id)));
   // Deals that ended: re-signed if he's valued and fits, else he walks into free agency.
   // An adaptive league's staffs value players by production as well as ratings, positions by what the film says
   // they swing, and size their rosters by it (src/league/usage); with no film these are today's numbers.
@@ -349,7 +374,7 @@ export function offseason(w: LeagueWorld, season: LeagueSeason, cfg: LeagueSimCo
   const unsigned: Record<PlayerId, number> = {};
   for (const id of freeAgents(f)) unsigned[id] = (w.unsigned[id] ?? 0) + 1;
   const ledger = withMoves(w.ledger ?? emptyLedger(), year, moves, cfg.history.ledgerSeasons ?? 3);
-  return { world: { ...w, franchise: { ...f, clock: { year, phase: 'preseason', week: 0 } }, careers, hall, ...(kept.length ? { kept } : {}), unsigned, ledger }, moves: { retired: r.retired.length, drafted, trades: t.trades.length }, ...(usageMoves ? { usageMoves } : {}) };
+  return { world: { ...w, franchise: { ...f, clock: { year, phase: 'preseason', week: 0 } }, careers, hall, ...(kept.length ? { kept } : {}), unsigned, ledger, ...(lessons ? { taught, coaches } : {}) }, moves: { retired: r.retired.length, drafted, trades: t.trades.length }, ...(usageMoves ? { usageMoves } : {}) };
 }
 
 /** One year: the season, then the offseason. `onWeek` sees each week as it's played (the broadcast). */
