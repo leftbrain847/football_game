@@ -68,6 +68,7 @@ button.cr-follow.on { background: var(--c-accent-soft); color: var(--c-accent); 
 .cr-id .ui-kicker { color: var(--c-ink); opacity: 0.85; white-space: normal; }
 .cr-id h1 { margin: 2px 0 var(--sp-2); font-size: var(--fs-2xl); text-shadow: 0 2px 14px rgba(0, 0, 0, 0.6); }
 .cr-id p { margin: 2px 0; font-size: var(--fs-sm); color: var(--c-ink-2); }
+.cr-id .cr-hurt { color: var(--c-bad); font-weight: var(--fw-semi); }
 .cr-sec { margin: 0 0 var(--sp-3); }
 .cr-sec h3 { margin: 0 0 var(--sp-2); }
 .cr-sec p { margin: 3px 0; }
@@ -92,6 +93,11 @@ button.cr-follow.on { background: var(--c-accent-soft); color: var(--c-accent); 
 .tr-chips { flex-wrap: wrap; }
 .tr-room { display: grid; gap: 6px; margin: 0 0 var(--sp-3); font-size: var(--fs-sm); color: var(--c-ink-2); }
 .tr-cut { min-height: var(--tap); max-width: 100%; padding: 0 var(--sp-3); }
+.tr-yours { margin: 0 0 var(--sp-4); font-size: var(--fs-sm); color: var(--c-ink-2); }
+.tr-yours b { color: var(--c-ink); }
+.tr-yours ul { margin: 4px 0 0; padding-left: 18px; }
+.xs .tr-start { display: flex; align-items: center; gap: var(--sp-2); min-height: var(--tap); color: var(--c-ink); }
+.xs .tr-start input { width: 20px; min-width: 0; height: 20px; min-height: 0; flex: none; accent-color: var(--c-good); }
 .tr-moves { margin: 0 0 var(--sp-3); font-size: var(--fs-sm); color: var(--c-ink-2); }
 .tr-moves b { color: var(--c-ink); }
 .tr-moves ul { margin: 4px 0 0; padding-left: 18px; }
@@ -187,6 +193,15 @@ button.cr-follow.on { background: var(--c-accent-soft); color: var(--c-accent); 
 .se .se-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-3); }
 .se .se-actions .ds-btn { flex: 1 1 calc(50% - var(--sp-2)); min-height: var(--tap-lg); }
 .se .se-actions .ds-btn.primary { flex-basis: 100%; }
+/* Your men out of the next game: who, how long, who is in for him. */
+.se .se-hurt { margin: 0 0 var(--sp-4); }
+.se .se-hurt h2 { margin: 0 0 var(--sp-2); font-size: var(--fs-lg); }
+.se .se-hurt ul { list-style: none; margin: 0; padding: 0; border: 1px solid var(--c-line); border-radius: var(--r-lg); overflow: hidden; background: var(--c-surface-1); }
+.se .se-hurt li + li { border-top: 1px solid var(--c-line); }
+.se .se-out { display: grid; grid-template-columns: 1fr auto; gap: 2px var(--sp-3); width: 100%; min-height: var(--tap); padding: var(--sp-2) var(--sp-4); border: 0; border-radius: 0; background: none; color: var(--c-ink); font: inherit; text-align: left; }
+.se .se-outwk { color: var(--c-bad); font-size: var(--fs-sm); }
+.se .se-outby { grid-column: 1 / -1; color: var(--c-ink-2); font-size: var(--fs-sm); }
+.se .se-hurt .ui-note { margin: var(--sp-2) 0 0; }
 .se .se-list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--c-line); border-radius: var(--r-lg); overflow: hidden; background: var(--c-surface-1); }
 .se .se-row { display: grid; grid-template-columns: 2.5rem 1fr auto; align-items: center; gap: var(--sp-3); min-height: 44px; padding: 0 var(--sp-4); border-top: 1px solid var(--c-line); font-variant-numeric: tabular-nums; }
 .se .se-row:first-child { border-top: 0; }
@@ -214,3 +229,31 @@ button.cr-follow.on { background: var(--c-accent-soft); color: var(--c-accent); 
 .fr-worth-lists { margin: 0; color: var(--c-accent); font-size: 0.8rem; font-weight: 600; letter-spacing: 0.02em; }
 .fr-worth-why { margin: 0; padding-left: 1.2em; color: var(--c-ink-2); font-size: 0.9rem; }
 .fr-worth-film:empty { display: none; }
+
+/* Coaches (coach.ts): yours introduced, and the one across the field. */
+.co-meet { margin: var(--sp-3) 0; }
+.co-title { margin: 0 0 var(--sp-1); font-size: 1rem; }
+.co-lines { list-style: none; margin: var(--sp-2) 0; padding: 0; }
+.co-lines li { padding: var(--sp-2) 0; }
+.co-lines li + li { border-top: 1px solid var(--c-line); }
+.co-lines p { margin: 0; }
+.co-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-2); }
+.co-head b { color: var(--c-ink); }
+.co-head span { flex: 0 0 auto; color: var(--c-ink-3); font-size: 0.85rem; }
+.co-meet button { width: 100%; }
+button.co-rival { display: flex; align-items: center; gap: var(--sp-2); width: 100%; min-height: 44px; margin-top: var(--sp-2); padding: var(--sp-2) 0; background: transparent; border: 0; border-radius: 0; border-top: 1px solid var(--c-line); color: var(--c-ink-2); text-align: left; font: inherit; font-size: 0.9rem; }
+.co-rival-k { flex: 0 0 auto; color: var(--c-ink-3); }
+.co-rival-v { flex: 1; min-width: 0; color: var(--c-ink); }
+/* Your offseason (summer.ts) */
+.so-sum { margin: 0 0 var(--sp-2); font-size: var(--fs-md); font-weight: var(--fw-semi); color: var(--c-ink); }
+.so-part h3 { margin: var(--sp-5) 0 var(--sp-1); font-size: var(--fs-md); font-weight: var(--fw-semi); color: var(--c-ink); }
+.so-part ul { margin: 0; padding: 0; list-style: none; }
+.so-part li { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; align-items: center; gap: var(--sp-2); padding: var(--sp-2) 0; border-bottom: 1px solid var(--c-line); }
+.so-pos { font-size: var(--fs-xs); color: var(--c-ink-3); }
+.so-who { display: grid; font-size: var(--fs-sm); color: var(--c-ink-2); }
+.so-who b { color: var(--c-ink); font-weight: var(--fw-semi); }
+.so-ovr { font-variant-numeric: tabular-nums; font-weight: var(--fw-semi); color: var(--c-ink); }
+.so-more summary { display: flex; align-items: center; justify-content: center; gap: var(--sp-2); min-height: var(--tap); margin-top: var(--sp-2); border: 1px solid var(--c-line-2); border-radius: var(--r-pill); background: var(--c-surface-2); font-size: var(--fs-sm); font-weight: var(--fw-semi); color: var(--c-ink); cursor: pointer; list-style: none; }
+.so-more summary::-webkit-details-marker { display: none; }
+.so-more summary::after { content: '▾'; color: var(--c-ink-3); }
+.so-more[open] summary { display: none; }

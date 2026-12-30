@@ -37,7 +37,7 @@ it('behind in overtime a staff never punts, nor kicks for three when it needs mo
     expect(calls(on, 20, -3, w).has('fieldGoal')).toBe(true);
     expect(calls(on, 70, 0, w).has('punt')).toBe(true);
   }
-  expect(calls(cfg, 70, -7).has('punt')).toBe(true);
+  expect(calls(resolveConfig(DEFAULT_GAME_CONFIG, { specialTeams: { fourthDown: { overtimeLastBall: false } } }), 70, -7).has('punt')).toBe(true);
 });
 
 describe('the win-probability model', () => {

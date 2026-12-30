@@ -11,7 +11,11 @@ import type { DepthSlot } from '../depth';
 import type { FitKey } from '../fit';
 import type { Position, Side } from '../positions';
 
-/** Slots the franchise depth chart (fr-model) doesn't have: the dime back, holder, long snapper, second returner. */
+/**
+ * Slots the franchise depth chart (fr-model) doesn't have: the dime back, and three no game ever read (the holder, the
+ * long snapper, the second kick returner). Those three are in no package since 2026-12-30, so no chart shows or fills
+ * them; they stay named here only so a file with a list or a pin at one still opens.
+ */
 export const EXTRA_SLOTS = ['DB', 'HLD', 'LS', 'KR2'] as const;
 export type ExtraSlot = (typeof EXTRA_SLOTS)[number];
 export type ChartSlot = DepthSlot | ExtraSlot;
@@ -98,9 +102,9 @@ export const PACKAGES: Record<PackageId, PackageSpec> = {
   def_nickel: { label: 'Nickel', short: 'Nickel', side: 'defense', engine: 'nickel', slots: [...DL, 'MLB', 'WLB', 'CB1', 'CB2', 'FS', 'SS', 'NB'] },
   def_dime: { label: 'Dime', short: 'Dime', side: 'defense', engine: 'dime', slots: [...DL, 'MLB', 'CB1', 'CB2', 'FS', 'SS', 'NB', 'DB'] },
   def_goal: { label: 'Goal line D', short: 'Goal D', side: 'defense', engine: 'base43', slots: [...DL, 'MLB', 'WLB', 'SLB', 'SS', 'CB1', 'CB2', 'FS'] },
-  st_fg: { label: 'Field goal', short: 'FG', side: 'special', slots: ['K', 'HLD', 'LS'] },
-  st_punt: { label: 'Punt', short: 'Punt', side: 'special', slots: ['P', 'LS'] },
-  st_kr: { label: 'Kick return', short: 'KR', side: 'special', slots: ['KR', 'KR2'] },
+  st_fg: { label: 'Field goal', short: 'FG', side: 'special', slots: ['K'] },
+  st_punt: { label: 'Punt', short: 'Punt', side: 'special', slots: ['P'] },
+  st_kr: { label: 'Kick return', short: 'KR', side: 'special', slots: ['KR'] },
   st_pr: { label: 'Punt return', short: 'PR', side: 'special', slots: ['PR'] },
 };
 

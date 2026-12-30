@@ -5,7 +5,12 @@
  * insight section, and ✕ to dismiss. The hub shows it until dismissed; the League section's sim panel shows it when a
  * run ends. DOM and localStorage only.
  */
-import { extendSpan, spanWords, whatChangedCard, type ChangeCard, type ChangeTarget, type InsightSource } from '../../league/insight';
+import { extendSpan, spanWords, spreadLine, WHAT_CHANGED_CONFIG, whatChangedCard, type ChangeCard, type ChangeLine, type ChangeTarget, type InsightSource } from '../../league/insight';
+import { designsOf } from '../../league/designs';
+import { leagueOf } from '../../league/saved';
+import { DEFAULT_SPREAD_CONFIG } from '../../league/spread_config';
+import type { AlmanacSource } from '../../league/almanac';
+import type { FranchiseState } from '../../franchise';
 import { card, section, skeleton } from '../ds/components';
 import { el } from '../ui';
 import './league.css';
@@ -64,6 +69,13 @@ export function changeCardEl(c: ChangeCard, go: (t: ChangeTarget) => void, dismi
   ], { className: 'wc-card' });
 }
 
+/** A play you drew that other teams took in the span (nothing while Your play spreads is off). */
+function yourPlays(src: InsightSource, span: Span): ChangeLine[] {
+  const a: AlmanacSource | null = DEFAULT_SPREAD_CONFIG.enabled ? (src.almanac?.() ?? null) : null;
+  const l = a?.adapt ? spreadLine(leagueOf(a.franchise as FranchiseState)?.adapt ?? null, designsOf(a.franchise as FranchiseState), src.rollups(), span, src.vocabulary) : null;
+  return l ? [l] : [];
+}
+
 /**
  * The card for `world`'s span from a source (loaded once it's read), or nothing: no span on show, no plays for it.
  * `onDismiss` runs after the span is forgotten (the host removes the box).
@@ -76,7 +88,7 @@ export function whatChangedBox(world: string, source: () => Promise<InsightSourc
     : el('div', { className: 'wc-box' }, [skeleton(3, 'Reading what changed')]);
   const dismiss = (): void => { dismissSpan(world); box.remove(); o.onDismiss?.(); };
   void source().then((src) => {
-    const c = whatChangedCard(src.rollups(), src.seasonLines(), span, src.vocabulary);
+    const c = whatChangedCard(src.rollups(), src.seasonLines(), span, src.vocabulary, WHAT_CHANGED_CONFIG, yourPlays(src, span));
     if (!c) { box.remove(); return; }
     box.querySelector('.ds-skeleton')?.remove();
     box.appendChild(changeCardEl(c, go, dismiss, o.inSection ? `Seasons ${spanWords(c.from, c.to)}` : c.title));
