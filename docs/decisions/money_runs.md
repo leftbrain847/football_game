@@ -16,7 +16,7 @@ J, 2026-12-29 (away run, lane B2): break the game on the ground, find the cause 
 - **Why, two men:**
   1. **The corner** comes up outside the ball and turns it back in. He waited out his read of any run first, about 1.3 seconds from the snap, while the safety beside him reads an outside run in about half that (the pitch and the ball going his way are plain to see). By the time he believed it the ball was round him.
   2. **The safety in the alley** is meant to stay a yard inside the ball, so a cut back runs into him. He aimed a yard inside where the ball *would* cross his path, and for a ball run flat that is the sideline. He ran there, and the cut went in behind him.
-- **The fix** (`next.rf.alley.corners` and `.hip`, both **off** until their switch-on): the corner on that side reads it when the safety does, and the safety keeps his place on the ball where it is. No new number. 300 snaps, off to on:
+- **The fix** (`next.rf.alley.corners` and `.hip`, **on** in the feature's layer since their switch-on, `src/game/next/rf.ts`): the corner on that side reads it when the safety does, and the safety keeps his place on the ball where it is. No new number. 300 snaps, off to on:
 
   | run, All-Pro | off | corners | hip | both |
   | --- | --- | --- | --- | --- |
