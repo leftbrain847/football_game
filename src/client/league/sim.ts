@@ -14,7 +14,7 @@
 import {
   aheadJobs, checkOf, checkpointOf, DEFAULT_LEAGUE_SIM_CONFIG, DEFAULT_SNAPSHOT_POLICY, digestOfParts, finishYear, franchiseOf, gradePeopleOf, partsToLogs, pauseCheckpoint, pendingJobs, playJob, playoffsLog, PLAYOFF_WEEK, resumeYear, snapshotOf,
   bracketAhead, checkpointIn, startYear, usableCheckpoint, wantsSnapshot, weekLog, withAhead, withCheckpoint, withResults, yearInfo, yearProgress, yearWorld,
-  gameCheckOf, withYearRecord, type AheadGame, type LeagueDigestState, type LeagueSimConfig, type SeasonDigest, type SeasonSnapshot, type SnapshotPolicy, type WeekPart, type YearJob, type YearKeep, type YearStage,
+  gameCheckOf, withShortYear, withWriter, withYearRecord, writerOn, type AheadGame, type LeagueDigestState, type LeagueSimConfig, type SeasonDigest, type SeasonSnapshot, type SnapshotPolicy, type WeekPart, type YearJob, type YearKeep, type YearStage,
 } from '../../league';
 import type { FranchiseState } from '../../franchise';
 import { carryYear } from '../../league/store/rewind';
@@ -198,6 +198,8 @@ export function simSeasons(state: FranchiseState, seasons: number, onProgress: (
           if (stopped) return { seasons: finished, stopped: true };
           if (learned !== from) { cur = learned; if (o.onLearned) await o.onLearned(cur); }
         }
+        // The writer covers the team that is the person's now (nothing with his switch off).
+        cur = withWriter(cur, writerOn(cfg));
         if (n === 0) cur = carryYear(cur);
         const base = withCheckpoint(cur, null), w = yearWorld(cur), year = w.franchise.clock.year;
         const now = o.onWeek || sink ? checkOf(w) : null, game = now !== null ? gameCheckOf(w) : null;
@@ -286,6 +288,8 @@ export function simSeasons(state: FranchiseState, seasons: number, onProgress: (
         // The season's record keeps the rules each stretch of it was played under, when they changed during it, and
         // whether anything changed while it was played or after (above), exactly, for Make again.
         cur = franchiseOf(withYearRecord(j.world!, year, { eras, changed, afterGames: edited }), user);
+        // Years simmed in one go get shorter chapters in the writer's book (a year already under way was lived through).
+        if (seasons > 1 && !inYear) cur = withShortYear(cur, year);
         finished++;
         await onSeason(cur);
       }

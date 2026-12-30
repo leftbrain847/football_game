@@ -83,7 +83,18 @@ export function withCharts(state: FranchiseState, charts: Readonly<Record<TeamId
     for (const t of teams) delete kept[t];
     extra = { ...state.extra, depth: { ...depth, teams: kept } };
   }
-  return { ...state, depthCharts: { ...state.depthCharts, ...charts }, ...(extra ? { extra } : {}) };
+  return { ...state, depthCharts: { ...state.depthCharts, ...onRoster(state, charts) }, ...(extra ? { extra } : {}) };
+}
+
+/** The season's charts without men who left since (a trade, a release): they'd go on playing for their old team. */
+function onRoster(state: FranchiseState, charts: Readonly<Record<TeamId, DepthChart>>): Record<TeamId, DepthChart> {
+  const out: Record<TeamId, DepthChart> = { ...charts };
+  for (const [t, c] of Object.entries(charts)) {
+    const active = new Set(state.rosters[t]?.active ?? []);
+    if (Object.values(c.slots).every((ids) => ids.every((id) => active.has(id)))) continue;
+    out[t] = { ...c, slots: Object.fromEntries(Object.entries(c.slots).map(([s, ids]) => [s, ids.filter((id) => active.has(id))])) as DepthChart['slots'] };
+  }
+  return out;
 }
 
 /** The usage settings an in-season staff decides with: the offseason's, held to `inSeason`'s numbers. */

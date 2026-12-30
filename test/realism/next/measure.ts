@@ -10,6 +10,7 @@ import {
   createPlay,
   deepMerge,
   expectedPoints,
+  slotsOf,
   step,
   type CoverageType,
   type DeepPartial,
@@ -18,6 +19,7 @@ import {
   type LayeredConfig,
   type PlayerInput,
   type PlayState,
+  type ReceiverSlot,
   type ResolvedConfig,
   type SeriesState,
   type SimEvent,
@@ -80,6 +82,12 @@ export interface CellSpec {
   features?: string;
   /** What you say at the line, every snap (a feature's own pre-snap inputs; an engine without them ignores them). Costs a tick, so compare with `() => []`. */
   atLine?: (s: PlayState) => PlayerInput[];
+  /** A script of your own in place of `person`'s habits, fresh for each snap (`person` still says it's your ball). */
+  script?: () => (s: PlayState, config: ResolvedConfig) => PlayerInput[];
+  /** On a run, the man who carries it, by where he lines up (none: the play's own back). */
+  carrier?: ReceiverSlot;
+  /** The game as it stands before the snap (a real drive); absent: the situation of the snap's number. */
+  at?: GameState;
   /** More layers, last (a config to try). */
   extra?: DeepPartial<LayeredConfig>;
 }
@@ -95,12 +103,12 @@ function lineups(home: string, away: string): ReturnType<typeof matchLineups> {
 /** A snap ready to play: its game, setup and config, a pure function of the spec, `i` and `seed`. */
 export function snapOf(c: CellSpec, i: number, seed: number): { g: GameState; n: ReturnType<typeof nextPlay> } {
   const offense: 0 | 1 = c.person ? 0 : 1;
-  const g = situation(i, seed, offense);
+  const g = c.at ?? situation(i, seed, offense), who = c.at ? c.at.seed >>> 0 : i;
   const type = c.type ?? base.plays.entries.find((p) => p.id === c.playId)?.type ?? 'pass';
   const level = c.level ?? 'pro';
   const teams = leagueOf(1).league.teams.map((t) => t.id);
-  const home = teams[i % teams.length]!, pick = teams[(i * 7 + 3) % teams.length]!;
-  const men = lineups(home, pick === home ? teams[(i + 1) % teams.length]! : pick);
+  const home = teams[who % teams.length]!, pick = teams[(who * 7 + 3) % teams.length]!;
+  const men = lineups(home, pick === home ? teams[(who + 1) % teams.length]! : pick);
   const layers = [difficultyLayer(base, { run: level, pass: level }, type, offense === 0 ? 'offense' : 'defense'), runRealismLayer(DEFAULT_RUN_REALISM_SETTINGS), ...featureLayers(c.features ?? ''), ...(c.extra ? [c.extra] : [])];
   let call: DefenseCall | undefined;
   if (c.coverage) call = { packageId: nextPlay(g, base).call!.packageId, coverage: c.coverage, blitzers: c.blitzers ?? 0 };
@@ -111,7 +119,7 @@ export function snapOf(c: CellSpec, i: number, seed: number): { g: GameState; n:
 export function playSnap(c: CellSpec, i: number, seed: number): { g: GameState; config: ResolvedConfig; end: PlayState; events: SimEvent[]; inputs: PlayerInput[][] } {
   const { g, n } = snapOf(c, i, seed);
   const config = n.config, events: SimEvent[] = [], inputs: PlayerInput[][] = [];
-  const script = c.person ? offenseScript(c.person) : c.defend ? defenseScript(c.defend) : () => [];
+  const script = c.script ? c.script() : c.person ? offenseScript(c.person) : c.defend ? defenseScript(c.defend) : () => [];
   let s = createPlay(config, n.setup);
   const go = (x: PlayerInput[]): void => {
     inputs.push(x);
@@ -119,7 +127,8 @@ export function playSnap(c: CellSpec, i: number, seed: number): { g: GameState; 
     events.push(...s.events);
   };
   const me = c.defend ? defenderFor(c.defend, s, config) : null;
-  go([{ type: 'callPlay', playId: c.playId }, ...(me ? [{ type: 'controlDefender' as const, defenderId: me }] : [])]);
+  const slots = c.carrier ? slotsOf(s) : null, carrierId = slots && Object.keys(slots).find((k) => slots[k] === c.carrier);
+  go([{ type: 'callPlay', playId: c.playId, ...(carrierId ? { carrierId } : {}) }, ...(me ? [{ type: 'controlDefender' as const, defenderId: me }] : [])]);
   if (c.atLine) go(c.atLine(s));
   go([{ type: 'snap' }]);
   for (let k = 0; k < 1500 && s.phase === 'live'; k++) go(script(s, config));

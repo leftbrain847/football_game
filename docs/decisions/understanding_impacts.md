@@ -37,3 +37,6 @@ Left to other lanes: the Team page, the player card, the title screen.
 
 Added as each lands.
 - **Trades** (held for J): the trade sheet has a "For your team" part: start him or not (a checkbox, on when he beats the man there), who takes over the spots you empty, every unit rating that moves, and the cap. After you accept, one line says what happened. "Close: they want a bit more" showed from a third of the price; it now says how much of their price you're at.
+
+- **The first draft's contracts** (#617): players drafted in a new league are signed, so they no longer all leave after a year.
+- **Still open**, worst first: the rulebook's effect before you confirm it; a size on each physics dial; "reshape every player now" stacking when used twice; a pinned player can still be cut in the offseason; the Moves page leaving out re-signings and expired deals.
