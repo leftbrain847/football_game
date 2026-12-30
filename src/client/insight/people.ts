@@ -12,6 +12,8 @@ import {
 import type { SeasonRollup } from '../../league/warehouse';
 import { chartBox } from '../viz/box';
 import { lineChart, streamChart } from '../viz/charts';
+import { coachTraits } from '../../league/adapt/coach';
+import { traitLines } from '../franchise/coach';
 import { el } from '../ui';
 import { playerMovesSection } from './moves';
 import { grid, head, kpi, legend, link, section, swatch, table, later, type Nav, type Route } from './shell';
@@ -259,14 +261,8 @@ export function staffSection(nav: Nav, team: string, season?: number): HTMLEleme
   const books = bookSizes(rs, team);
   if (!p.style && !p.invented.length && !books.some((b) => b.plays)) return null;
   const st = p.style;
-  const styleKpis = st ? grid([
-    kpi('Curiosity', pct(st.curiosity), { sub: 'ideas tried each offseason' }),
-    kpi('Copycat', pct(st.copycat), { sub: 'readiness to copy' }),
-    // Trust runs 0.5 (calls spread evenly) to 2 (only the best), not a share: shown as the multiplier it is.
-    kpi('Trust in film', `×${st.trust.toFixed(2)}`, { sub: 'leans on what works (×0.5 to ×2)' }),
-    kpi('Run lean', `${st.runLean >= 0 ? '+' : '−'}${Math.abs(st.runLean * 100).toFixed(0)} pts`, { sub: 'on the run share' }),
-    ...(st.scheme ? [kpi('Scheme', schemeWords(st.scheme), { sub: st.schemeMix.slice(0, 3).map((m) => `${schemeWords(m.call)} ×${m.weight.toFixed(1)}`).join(' · ') || undefined })] : []),
-  ], 'ins-kpis') : null;
+  const style = almanac?.adapt?.staffs[team]?.style;
+  const styleKpis = style ? traitLines(coachTraits(style, true)) : null;
   const at = season !== undefined && rs.some((r) => r.season === season) ? season : rs[rs.length - 1]?.season;
   const i = rs.findIndex((r) => r.season === at);
   const book = i >= 0 ? seasonBook(rs[i]!, team, stories, src.vocabulary) : [];
@@ -276,7 +272,7 @@ export function staffSection(nav: Nav, team: string, season?: number): HTMLEleme
     section('The staff', [
       ...(styleKpis ? [styleKpis] : []),
       el('p', { className: 'ins-note', text: `${p.invented.length} play${p.invented.length === 1 ? '' : 's'} drawn up, ${copiesWords(p.copiesEarned)}; first to copy ${p.firstCopies.length} of other staffs' plays.${p.copiedFrom.length ? ` Took most from ${p.copiedFrom.slice(0, 3).map((x) => `${src.vocabulary.team(x.team).name} (${x.plays})`).join(', ')}.` : ''}` }),
-    ], { note: st ? 'Its style as it stands now (styles drift each offseason with what the film shows).' : undefined }),
+    ], { note: st ? `Its coach as he stands now.${st.schemeMix.length ? ` The calls he leans to most: ${st.schemeMix.slice(0, 3).map((m) => `${schemeWords(m.call)} (${m.weight.toFixed(1)} times the usual)`).join(', ')}.` : ''}` : undefined }),
     p.invented.length ? section('Plays it drew up', [table([{ label: 'Play' }, { label: 'Concept' }, { label: 'Life' }, { label: 'Copied by', num: true }],
       [...p.invented].sort((a, b) => b.copies.length - a.copies.length || a.born - b.born).slice(0, 12).map((x) => ({ cells: [`${x.user ? '✎ ' : ''}${x.name}`, src.vocabulary.family(x.family), lifeWords(x), String(x.copies.length)], go: playGo(nav, x.id) ?? undefined })))],
     { note: p.invented.length > 12 ? `The 12 most copied of ${p.invented.length}.` : undefined }) : null,
