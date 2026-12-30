@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { addMoments, careerOf, DEFAULT_CAREER_CONFIG, fullName, toggleFollow, type FranchiseState } from '../../src/franchise';
 import { DEFAULT_LEAGUE_SIM_CONFIG, newSeason, newWorld, offseason, retiredFollows, type LeagueWorld } from '../../src/league';
 import { faceJob } from '../../src/client/faces/plan';
+import { numberNow } from '../../src/client/franchise/retired';
 import { franchiseOf, leagueOf, worldOf } from '../../src/league/saved';
 import { smallFranchise } from './fixtures';
 
@@ -54,6 +55,11 @@ describe('a followed man retires', () => {
     const r = rows.find((x) => x.entry.id === a)!;
     expect(r.years).toBe(`${year - 2}–${year}`);
     expect(r.moments).toHaveLength(1);
+    const no = f.players[a]!.jersey, now = numberNow(s, r)!, wears = s.rosters[team]!.active.map((id) => s.players[id]!).filter((p) => p.jersey === no);
+    expect(now).toContain(`#${no}`);
+    expect(now.startsWith('Nobody')).toBe(!wears.length && !s.rosters[team]!.practice.some((id) => s.players[id]!.jersey === no));
+    const heir = s.rosters[team]!.active[0]!;
+    expect(numberNow({ ...s, players: { ...s.players, [heir]: { ...s.players[heir]!, jersey: no } } }, r)).toContain(fullName(s.players[heir]!));
     expect(faceJob(s, a)!.number).toBe(f.players[a]!.jersey);
     expect(retiredFollows({ franchise: s, history: [], hall: l.hall, kept: l.kept, adapt: null }, [])).toEqual([]);
   });

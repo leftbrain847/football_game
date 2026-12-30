@@ -1,4 +1,5 @@
 /** A retired man you followed: who he was, his career in numbers, his honours and everything the league remembers of him. Pure drawing. */
+import { fullName, type FranchiseState } from '../../franchise';
 import type { HallRow } from '../../league';
 import type { TeamSpec } from '../../teams';
 import { facePortrait } from '../faces';
@@ -13,6 +14,16 @@ export interface RetiredPageOptions {
   team: TeamSpec | null;
   /** He went into the hall of fame. */
   hall: boolean;
+  /** Who wears his number now (`numberNow`). */
+  number?: string | null;
+}
+
+/** Who wears a retired man's number on his last team now; null when his number or team is not known. */
+export function numberNow(state: FranchiseState, r: HallRow): string | null {
+  const id = r.teams.at(-1)?.id, team = state.league.teams.find((t) => t.id === id), roster = team && state.rosters[team.id], no = r.entry.jersey;
+  if (!team || !roster || no === undefined) return null;
+  const now = [...roster.active, ...roster.reserve, ...roster.practice].map((x) => state.players[x]).filter((p) => p?.jersey === no).map((p) => `${p!.position} ${fullName(p!)}`);
+  return now.length ? `${now.join(' and ')} wear${now.length === 1 ? 's' : ''} #${no} in ${team.city} now.` : `Nobody in ${team.city} wears #${no} now.`;
 }
 
 export function retiredPage(r: HallRow, o: RetiredPageOptions): HTMLElement {
@@ -27,6 +38,7 @@ export function retiredPage(r: HallRow, o: RetiredPageOptions): HTMLElement {
         el('h1', { text: e.name }),
         el('p', { text: `Played ${r.years} · ${e.gp} game${e.gp === 1 ? '' : 's'}${e.jersey === undefined ? '' : ` · #${e.jersey}`}` }),
         el('p', { text: r.teams.map((t) => t.name).join(', then ') }),
+        ...(o.number ? [el('p', { text: o.number })] : []),
       ]),
     ]),
     sec('Career', ...(words.length ? words.map((x) => el('p', { text: x })) : [el('p', { className: 'muted', text: e.gp ? 'No numbers: he did his work where stats don’t reach.' : 'He never played a league game.' })])),
