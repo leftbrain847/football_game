@@ -9,8 +9,8 @@ import { FACTS_FIXTURE } from './facts_fixture';
 
 /** Where one part of the writer meets the next, on three real seasons of two teams. */
 type Team = keyof typeof FACTS_FIXTURE;
-function columnsOf(team: Team, city: string, change: (f: Fact) => Fact = (f) => f): { facts: Fact[]; columns: Column[] } {
-  const facts = FACTS_FIXTURE[team].map(change), columns: Column[] = [];
+function columnsOf(team: Team, city: string, change: (f: Fact) => Fact = (f) => f, seen: (f: Fact) => boolean = () => true): { facts: Fact[]; columns: Column[] } {
+  const facts = FACTS_FIXTURE[team].filter(seen).map(change), columns: Column[] = [];
   let press = emptyPress(), book = emptyStoryBook(), past: Fact[] = [];
   for (const at of new Set(facts.map((f) => `${f.when.year}.${f.when.week}`))) {
     const now = facts.filter((f) => `${f.when.year}.${f.when.week}` === at), when = now[0]!.when;
@@ -34,6 +34,41 @@ describe('the writer, where its parts meet', () => {
         else expect(games.has(`${c.when.year}.${c.when.week}`), at).toBe(false);
       }
     }
+  });
+
+  it('a writer who came late sums up nobody he did not see from the start', () => {
+    let left = 0;
+    for (const [team, city] of TEAMS) {
+      const years = [...new Set(FACTS_FIXTURE[team].map((f) => f.when.year))].sort(), from = years[1]!;
+      const { columns } = columnsOf(team, city, (f) => f, (f) => f.when.year > from || (f.when.year === from && f.when.week > 0));
+      const byId = new Map(FACTS_FIXTURE[team].map((f) => [f.id, f]));
+      for (const i of columns.flatMap((c) => c.items)) {
+        const f = i.facts.map((id) => byId.get(id)!).find((x) => x.kind === 'retired' || x.kind === 'left');
+        if (!f || Number(f.data['joined'] ?? 0) >= from) continue;
+        left++;
+        expect(i.text).not.toMatch(/ here he had |here, over |[Bb]est year here|best day|day to remember|starter here for/);
+      }
+    }
+    expect(left).toBeGreaterThan(0);
+  });
+
+  it('a short absence is not news in the column about the title either', () => {
+    const [team, city] = TEAMS[1], won = FACTS_FIXTURE[team].find((f) => f.kind === 'champion')!.when, hurt = new Set<string>();
+    const { columns } = columnsOf(team, city, (f) => {
+      if (f.when.year !== won.year || f.when.week !== won.week || (f.kind !== 'big_game' && f.kind !== 'player_season')) return f;
+      hurt.add(f.id);
+      return { ...f, kind: 'injury', weight: 1, data: { ...f.data, weeks: 2, seasonEnding: false, what: 'hamstring strain' } };
+    });
+    expect(hurt.size).toBeGreaterThan(0);
+    const c = columns.find((x) => x.when.year === won.year && x.when.week === won.week)!;
+    for (const i of [c.headline, ...c.items]) expect(i.facts.some((f) => hurt.has(f)), i.text).toBe(false);
+  });
+
+  it('a hot start is only doubted in the number his year is told by', () => {
+    const at = (week: number): Fact['when'] => ({ year: 2028, week }), big = (week: number, st: string): Fact => ({ id: `b${week}`, when: at(week), kind: 'big_game', team: 't', players: ['m'], data: { name: 'Sam Reed', pos: 'RB', age: 25, st, n: 140 }, weight: 0.8 });
+    const kinds = (st: string): string[] => takesThrough(noTakes(), [big(1, st), big(3, st)], at(4), 't', 3).takes.map((t) => t.kind);
+    expect(kinds('ry')).toEqual(['hot_start']);
+    expect(kinds('cy')).toEqual([]);
   });
 
   it('a short absence is not news once the season is over', () => {

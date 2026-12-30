@@ -146,7 +146,7 @@ function subjectsOf(w: Week, press: Press, cfg: ColumnConfig): Subject[] {
   const worth = (f: Fact): number => (f.kind === 'champion' ? cfg.title : f.kind === 'season' || f.kind === 'playoffs' ? cfg.season : f.kind === 'game' && f.data['round'] !== undefined ? (f.data['final'] === true ? cfg.final : cfg.playoff) : newPasser(f) ? cfg.quarterback : (f.kind === 'player_season' && f.data['rank'] === 1 ? cfg.led : 0) + f.weight * (cfg.worth[f.kind] ?? 1) * (f.kind === 'drafted' && f.data['round'] === 1 ? cfg.firstRound : 1) * (ordinary(f) ? cfg.usual.keeps : 1));
   const newPasser = (f: Fact): boolean => (f.kind === 'won_job' && f.data['slot'] === 'QB') || ((f.kind === 'signed' || f.kind === 'traded_for') && f.data['pos'] === 'QB' && f.data['starts'] === true);
   // Once the season is over a short absence keeps nobody out of anything.
-  const over = w.facts.some((f) => (f.kind === 'playoffs' && f.data['made'] === false) || (f.kind === 'game' && f.data['round'] !== undefined && f.data['won'] === false));
+  const over = w.facts.some((f) => f.kind === 'season' || f.kind === 'champion' || (f.kind === 'playoffs' && f.data['made'] === false) || (f.kind === 'game' && f.data['round'] !== undefined && f.data['won'] === false));
   const moot = (f: Fact): boolean => over && (f.kind === 'return' || (f.kind === 'injury' && f.data['seasonEnding'] !== true));
   for (const [f, weight] of w.facts.filter((f) => !moot(f)).map((f) => [f, worth(f)] as const).sort((a, b) => b[1] - a[1] || (a[0].id < b[0].id ? -1 : 1))) {
     // A team's fact may list men (a title, its starters); a man's always carries his name.
@@ -256,11 +256,12 @@ export function writeColumn(w: Week, press: Press, cfg: ColumnConfig = DEFAULT_C
     const his = all.filter((f) => f.players[0] === id && f.data['name'] !== undefined && f.when.week > 0), years = his.filter((f) => f.kind === 'player_season' && Number(f.data['n']) > 0).sort((a, b) => a.when.year - b.when.year);
     const st = years.at(-1)?.data['st'], over = (f: Fact): number => Number(f.data['n']) / (DEFAULT_PAIR_CONFIG.marks[f.data['st'] as StatKey] ?? Infinity);
     const day = his.filter((f) => f.kind === 'big_game').sort((a, b) => over(b) - over(a) || (a.id < b.id ? -1 : 1))[0], out: Said[] = [];
-    // Every year he was here, the ones he sat or played another position included; how many are said only when none is missing.
-    const rows = his.filter((f) => f.kind === 'player_season'), since = lead.data['joined'], whole = typeof since === 'number' && rows.length === new Set(rows.map((f) => f.when.year)).size && rows.length === Math.max(...rows.map((f) => f.when.year)) - since + 1;
-    const sum = st !== undefined ? say(lead, 'story.sum', 'also', false, { ...(whole ? { sumSeasons: rows.length } : {}), sumN: rows.reduce((a, f) => a + Number(f.data['st'] === st ? f.data['n'] : f.data[String(st)] ?? 0), 0), sumSt: st }) : null;
+    // Every year he was here, the ones he sat or played another position included. With one missing (he was here before the writer was), nothing is summed up and no day is called his best.
+    const rows = his.filter((f) => f.kind === 'player_season'), since = lead.data['joined'], end = Math.max(...rows.map((f) => f.when.year));
+    const whole = typeof since === 'number' && rows.length === new Set(rows.map((f) => f.when.year)).size && rows.length === end - since + 1 && rows.every((r) => all.some((f) => f.kind === 'season' && f.when.year === r.when.year));
+    const sum = whole && st !== undefined ? say(lead, 'story.sum', 'also', false, { sumSeasons: rows.length, sumN: rows.reduce((a, f) => a + Number(f.data['st'] === st ? f.data['n'] : f.data[String(st)] ?? 0), 0), sumSt: st }) : null;
     if (sum) out.push({ ...sum, facts: rows.map((f) => f.id) });
-    const best = day && over(day) > 1 ? say(lead, 'story.day', 'also', false, { dayN: day.data['n'], daySt: day.data['st'], dayYear: day.when.year, dayVs: day.data['vsName'] }) : null;
+    const best = whole && day && over(day) > 1 ? say(lead, 'story.day', 'also', false, { dayN: day.data['n'], daySt: day.data['st'], dayYear: day.when.year, dayVs: day.data['vsName'] }) : null;
     if (best) out.push({ ...best, facts: [day!.id] });
     const titles = say(lead, 'story.titles', 'also', false);
     if (titles) out.push(titles);

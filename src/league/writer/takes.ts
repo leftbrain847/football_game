@@ -10,6 +10,7 @@ import { POSITION_AGE_SHIFT } from '../../franchise/config';
 import type { Position } from '../../franchise/positions';
 import { deriveSeed } from '../../franchise/seeds';
 import type { PlayerId, TeamId } from '../../franchise/types';
+import { DEFAULT_FACTS_CONFIG } from './facts_config';
 import type { Column, Fact, Take, When } from './types';
 
 export const TAKE_KINDS = [
@@ -224,12 +225,14 @@ function manVerdict(t: Take, d: Desk, season: Fact, by: number): Verdict {
     // These can be answered early.
     case 'wont_start': return job ? { right: false, by: his! } : lastWord(true);
     case 'pick_will_start': return job ? { right: true, by: his! } : lastWord(false);
-    case 'deal_will_pay': return job ? lastWord(true) : hurt ? lastWord(false) : { right: false, by: his ?? season };
+    case 'deal_will_pay': return job ? lastWord(true) : hurt ? { drop: 'hurt', by: his ?? season } : { right: false, by: his ?? season };
     case 'next_step': {
       if (his && his.data['st'] === t.test['st'] && (num(his, 'n') ?? 0) > Number(t.test['n'])) return { right: true, by: his };
       return last && !his && !hurt ? { drop: 'unknown', by: season } : lastWord(false);
     }
     case 'hot_start': case 'best_behind': {
+      // His year was told by another number (he changed position): nobody can say where he stood in this one.
+      if (his && his.data['st'] !== t.test['st']) return last ? { drop: 'unknown', by: his } : null;
       const rank = his && his.data['st'] === t.test['st'] ? num(his, 'rank') : undefined, up = rank !== undefined && rank <= Number(t.test['top']);
       if (up) return { right: false, by: his! };
       // Without a season to read there is no saying where he stood.
@@ -254,8 +257,8 @@ function teamVerdict(t: Take, season: Fact, by: number): Verdict {
   const [w, l, tie] = recordIn(season), [w0, l0] = [Number(t.test['w']), Number(t.test['l'])];
   switch (t.kind as TakeKind) {
     case 'playoffs_yes': case 'playoffs_no': return { right: (season.data['playoffs'] === true) === (t.kind === 'playoffs_yes'), by: season };
-    case 'record_flatters': return { right: l - l0 >= w - w0, by: season };
-    case 'better_than_record': return { right: w - w0 >= l - l0, by: season };
+    case 'record_flatters': return { right: 2 * (l - l0) >= Number(t.test['left']), by: season };
+    case 'better_than_record': return { right: 2 * (w - w0) >= Number(t.test['left']), by: season };
     case 'will_slip': return { right: w + tie / 2 <= Number(t.test['earned']), by: season };
     case 'will_climb': return { right: w + tie / 2 >= Number(t.test['earned']), by: season };
     default: return null;
@@ -307,6 +310,9 @@ function manIdeas(d: Desk, f: Fact, id: PlayerId): Idea[] {
       return f.data['seasonEnding'] === true && old && before && hadJob(d, before) ? idea('wont_be_same', [before, f], { by: y + 1 }) : [];
     }
     case 'big_game': {
+      // Only the number his season will be told by can be held against him then (a back's catches can't).
+      const main = DEFAULT_FACTS_CONFIG.statsOf[f.data['pos'] as Position]?.[0];
+      if (main !== undefined && f.data['st'] !== main) return [];
       const st = f.data['st'], early = seen(d, 'big_game', y).filter((g) => isAbout(g, id) && g.data['st'] === st), last = seasonsOf(d, id).find((g) => g.when.year === y - 1);
       if (f.when.week > cfg.hotBy || early.length !== cfg.hotGames || !(cfg.hotStats as readonly unknown[]).includes(st) || (last && last.data['rank'] !== undefined)) return [];
       return idea('hot_start', [...early], { by: y, week: f.when.week, top: cfg.topRank, st: String(st) });

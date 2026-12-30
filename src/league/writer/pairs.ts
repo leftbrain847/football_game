@@ -117,7 +117,8 @@ export function pairsOf(f: Fact, past: readonly Fact[], cfg: PairConfig = DEFAUL
     const joined = n(f, 'joined'), known = !Number.isNaN(joined) && Array.from({ length: Math.max(0, year - joined) }, (_, i) => joined + i).every((y) => past.some((x) => x.kind === 'season' && x.when.year === y));
     if (years.length && known) put({ startedYears: years.length }, years);
     const best = earlier.filter((x) => x.kind === 'player_season' && n(x, 'rank') <= cfg.rank).sort((a, b) => n(a, 'rank') - n(b, 'rank') || a.when.year - b.when.year)[0];
-    if (best) put({ bestYear: best.when.year, bestRank: n(best, 'rank'), bestN: n(best, 'n'), bestSt: best.data['st'] as string | undefined }, [best]);
+    // "His best year here" can only be said when none is missing.
+    if (best && known) put({ bestYear: best.when.year, bestRank: n(best, 'rank'), bestN: n(best, 'n'), bestSt: best.data['st'] as string | undefined }, [best]);
   }
   return { raw, from };
 }

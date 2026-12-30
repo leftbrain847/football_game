@@ -52,7 +52,6 @@ const STORIES: Phrase[] = [
   ...say('story.answered.is_he_the_same.lost_it', 'also', 'any', ['He had the job before he was hurt. He does not have it now.']),
   // The end of a story: what he did here, in his own numbers.
   ...say('story.sum', 'also', 'any', ['In {sumSeasons#season} here he had {sumN} {sumUnits}.', 'He had {sumN} {sumUnits} here, over {sumSeasons#season}.'], from('sumSeasons', 2)),
-  ...say('story.sum', 'also', 'some', ['He had {sumN} {sumUnits} here.'], not(has('sumSeasons'))),
   ...say('story.day', 'also', 'any', ['His best day was {dayN} {dayUnits}, against {dayVs} in {dayYear}.', 'The day to remember is {dayYear}, against {dayVs}: {dayN} {dayUnits}.']),
   ...say('story.titles', 'also', 'any', ['He won {titles#title} here.'], from('titles', 1)),
   ...say('story.titles', 'also', 'more', ['There were {titles#title} in it.'], from('titles', 2)),
@@ -99,9 +98,9 @@ const TAKES: Phrase[] = [
     'It has been {waited#season} for {name}, all of them as a backup. He will still be one in {by}.',
   ]),
   ...made('will_keep_job', [
-    '{name} won the job at {slot} over the summer. He will keep it this year.',
-    '{name} is the new {slot}. He will start most of the season.',
-    'The {slot} is {name} now, and at the end of the year it will still be him.',
+    '{name} won the job at {slot} over the summer. He will start at least half of the games this year.',
+    '{name} is the new {slot}. He will start more games than he sits this year.',
+    'The {slot} is {name} now. He will start most of the season.',
   ]),
   ...made('wont_be_same', [
     "{name} is {age} and done for the year. I don't think he will be a starter here in {by}.",
@@ -117,9 +116,9 @@ const TAKES: Phrase[] = [
   ]),
   // The first month.
   ...made('hot_start', [
-    '{name} had {n} {units} this week, and it is not his first big day of the year. He will not end the year in the top {top}.',
-    'Week {week}, and {name} has had two big days. He will not be in the top {top} when the year ends.',
-    '{name} has had two big days in {week#week}. That will not last, and he will finish outside the top {top}.',
+    '{name} had {n} {units} this week, and it is not his first big day of the year. He will not end the year in the top {top} in {statUnits}.',
+    'Week {week}, and {name} has had two big days. He will not be in the top {top} in {statUnits} when the year ends.',
+    '{name} has had two big days in {week#week}. That will not last, and he will finish outside the top {top} in {statUnits}.',
   ]),
   ...made('playoffs_yes', [
     '{team} is {rec}. This team will make the playoffs.',

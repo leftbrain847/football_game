@@ -145,6 +145,7 @@ export function slotsOf(f: Fact | null, city: string, full: boolean, extra: Raw 
       case 'fromPos': return typeof raw['from'] === 'string' ? POS[raw['from']] ?? null : null;
       case 'sumUnits': return units(raw['sumSt'], raw['sumN']);
       case 'beforeUnits': return units(raw['st'], raw['nBefore']);
+      case 'statUnits': return units(raw['st'], 2);
       case 'prevUnits': return units(raw['st'], raw['prev']);
       case 'boughtUnits': return units(raw['boughtSt'], raw['bought']);
       case 'markUnits': return units(raw['markSt'], 2);
