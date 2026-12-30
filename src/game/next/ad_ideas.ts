@@ -7,7 +7,7 @@
  *
  * Nothing here is told your next play. Pure and seeded but for the memory: same film, same card.
  */
-import { DEFAULT_GAME_CONFIG, createPlay, deepMerge, landingOf, resolveConfig, type DeepPartial, type LayeredConfig, type PlayState, type ResolvedConfig, type SimEvent } from '../../../engine/src';
+import { DEFAULT_GAME_CONFIG, createPlay, deepMerge, landingOf, resolveConfig, type DeepPartial, type LayeredConfig, type PlayerInput, type PlayState, type ResolvedConfig, type SimEvent } from '../../../engine/src';
 import { chooseWeights, pickIndex, rulePriors, shrink, DEFAULT_ADAPTIVE_CONFIG, type AdaptiveConfig } from '../../league/adapt/choose';
 import { DEFAULT_DEFENSE_IDEAS, blankFor, clearBy, defenseIdea, placedLayer, practiceDefenses, seatsOf, type DefenseIdeasConfig, type Practiced, type Seat } from '../../league/adapt/defense_ideas';
 import type { DefenseDesign } from '../../league/adapt/defense_design';
@@ -15,7 +15,6 @@ import type { EpModel } from '../../league/adapt/epa';
 import { DEFAULT_LANDING_CONFIG, hitSpots, landKey } from '../../league/adapt/landing';
 import { worthOf, type Rep } from '../../league/adapt/practice_rep';
 import { seeded } from '../../teams';
-import type { TimedInput } from '../../league/match';
 import type { NextPlay } from '../session';
 import { deriveSeed } from '../../franchise/seeds';
 
@@ -25,8 +24,6 @@ export interface AdIdeasConfig {
   /** Your last snaps they run back, and how many it takes for one to be run back half as often. */
   window: number;
   halfLifeSnaps: number;
-  /** The most of your wait at the line, after your last change there, that is run back. */
-  settleMs: number;
   /** Throws on film before they draw anything up. */
   minThrows: number;
   /** New ideas a break. */
@@ -34,32 +31,39 @@ export interface AdIdeasConfig {
   /** Designs on the card at most for one package (kept, or still being looked at), and how much of what one showed last break still counts. */
   card: number;
   keep: number;
+  /** The most time at the line that is run back, once a man is in motion or a line call is made, ms: a man crosses the formation in less. */
+  lineMs: number;
   practice: DefenseIdeasConfig;
   chooser: AdaptiveConfig;
 }
 export const DEFAULT_AD_IDEAS: AdIdeasConfig = {
-  enabled: true, window: 16, halfLifeSnaps: 8, settleMs: 4000, minThrows: 4, ideas: 8, card: 2, keep: 0.5,
+  enabled: true, window: 16, halfLifeSnaps: 8, minThrows: 4, ideas: 8, card: 2, keep: 0.5, lineMs: 4000,
   practice: DEFAULT_DEFENSE_IDEAS, chooser: DEFAULT_ADAPTIVE_CONFIG,
 };
 
-/** One of your snaps, as their scout team runs it back. */
-interface Seen { rep: Rep; packageId: string; hit: { key: string; epa: number; yards: number } | null }
+/** What the film shows you do before the ball is gone: the calls at the line, then your feet, your fakes and your throw. */
+const AT_LINE: readonly PlayerInput['type'][] = ['callPlay', 'setRoute', 'setMotion', 'setQbSlide', 'setRun', 'lineCall'];
+const PASSER: readonly PlayerInput['type'][] = ['qbMove', 'pumpFake', 'throw', 'throwAt'];
 
 /**
- * What you did on a snap, as it is run back: your call and everything at the line (a hot route, a man in motion, a
- * protection) with its own timing up to the snap, then your moves in the pocket and your throw. The wait at the line
- * before the first of them is cut, the wait after the last of them is held to `settleTicks` (a man in motion has got
- * where he was going; every tick waited is a tick to run each time), and nothing after the throw is kept (`throwTick`; null: no throw, so only what came
- * before the snap: the scout team plays it out). Null when no snap was pressed.
+ * Your snap to run back, from the inputs the engine took (`taken`): what you called and changed at the line, and, if you threw it
+ * (`threwMs` after the snap), your feet, fakes and throw at the same moments. The time you spent choosing at the line is cut; from
+ * the first man in motion or line call it stands (up to `lineMs`), or he'd still be on his way. Null: no snap among them.
  */
-export function asRun(pressed: readonly TimedInput[], throwTick: number | null, settleTicks = Infinity): Rep['inputs'] | null {
-  const hike = pressed.find((p) => p.input.type === 'snap');
-  if (!hike) return null;
-  const kept = pressed.filter((p) => p.tick <= (throwTick ?? hike.tick)), line = kept.filter((p) => p.tick < hike.tick && p.input.type !== 'callPlay');
-  const from = line.length ? line[0]!.tick : hike.tick;
-  const idle = line.length ? Math.max(0, hike.tick - line[line.length - 1]!.tick - settleTicks) : 0;
-  return kept.map((p) => ({ tick: Math.max(0, p.tick - from - (p.tick >= hike.tick ? idle : 0)), input: p.input }));
+export function runBack(taken: readonly Rep['inputs'][number][], threwMs: number | null, tickMs: number, lineMs: number): Rep['inputs'] | null {
+  const snap = taken.find((x) => x.input.type === 'snap');
+  if (!snap) return null;
+  const called = taken.filter((x) => x.tick <= snap.tick && AT_LINE.includes(x.input.type)), moved = called.find((x) => x.input.type === 'setMotion' || x.input.type === 'lineCall');
+  const from = moved ? Math.max(moved.tick, snap.tick - Math.round(lineMs / tickMs)) : snap.tick, shift = <T extends { tick: number }>(x: T): T => ({ ...x, tick: Math.max(0, x.tick - from) });
+  const out = [...called, snap].map(shift);
+  if (threwMs === null) return out;
+  // The clock after the snap starts with the tick after it.
+  const gone = snap.tick + 1 + Math.round(threwMs / tickMs);
+  return [...out, ...taken.filter((x) => x.tick > snap.tick && x.tick <= gone && PASSER.includes(x.input.type)).map(shift)];
 }
+
+/** One of your snaps, as their scout team runs it back. */
+interface Seen { rep: Rep; packageId: string; hit: { key: string; epa: number; yards: number } | null }
 
 export class AdIdeas {
   private snaps: Seen[] = [];
@@ -74,21 +78,18 @@ export class AdIdeas {
   get film(): readonly Rep[] { return this.snaps.map((s) => s.rep); }
 
   /**
-   * One of your snaps, over. `plain`: the snap as it was lined up before any answer went on it; `bare`: before a man was
-   * sent with your favourite or a look put on it, which an answer stands in place of (absent: the same). `pressed`:
-   * everything you did, by tick.
+   * One of your snaps, over. `plain`: the snap as it was lined up before any design went on it. `taken`: what the engine took from you, tick by
+   * tick (absent: the play as called and the throw). `bare`: the snap before a man was sent with your favourite or a look put on it, which a
+   * design stands in place of (absent: the same as `plain`).
    */
-  saw(end: PlayState, events: readonly SimEvent[], plain: Pick<NextPlay, 'setup' | 'config'>, playId: string, pressed: readonly TimedInput[] = [], bare: Pick<NextPlay, 'config'> = plain): void {
+  saw(end: PlayState, events: readonly SimEvent[], plain: Pick<NextPlay, 'setup' | 'config'>, playId: string, taken?: readonly Rep['inputs'][number][], bare: Pick<NextPlay, 'config'> = plain): void {
     if (!end.result || end.result.reason === 'throwaway') return;
     const thrown = events.find((e) => e.type === 'throw'), snap = plain.config.sim.tickMs, at = landingOf(end, events);
     // Your throw is run back as you threw it; anything else (a run, a sack) by the scout team's own passer and carrier.
     const layer: DeepPartial<LayeredConfig> = { yac: { carrier: { control: 'auto' } }, ...(thrown ? {} : { qb: { policy: DEFAULT_GAME_CONFIG.qb.policy } }) };
     const scout = (c: ResolvedConfig): ResolvedConfig => deepMerge(c, layer as DeepPartial<ResolvedConfig>);
-    let inputs = asRun(pressed, thrown?.type === 'throw' ? Math.round(thrown.timeMs / snap) : null, Math.round(this.cfg.settleMs / snap));
-    if (!inputs) {
-      inputs = [{ tick: 0, input: { type: 'callPlay', playId } }, { tick: 0, input: { type: 'snap' } }];
-      if (thrown?.type === 'throw' && at) inputs.push({ tick: Math.max(1, Math.round(at.atMs / snap)), input: { type: 'throw', receiverId: thrown.receiverId, style: thrown.style } });
-    }
+    const film = taken && runBack(taken, at ? at.atMs : null, snap, this.cfg.lineMs), inputs: Rep['inputs'] = film ?? [{ tick: 0, input: { type: 'callPlay', playId } }, { tick: 0, input: { type: 'snap' } }];
+    if (!film && thrown?.type === 'throw' && at) inputs.push({ tick: Math.max(1, Math.round(at.atMs / snap)), input: { type: 'throw', receiverId: thrown.receiverId, style: thrown.style } });
     const rep: Rep = { drive: plain.config, config: scout(plain.config), setup: plain.setup, inputs, ...(bare !== plain ? { bare: scout(bare.config) } : {}) };
     this.snaps = [...this.snaps, { rep, packageId: plain.config.formation.defensePackageId ?? '', hit: at ? { key: landKey(at), epa: 0, yards: end.result.yards } : null }].slice(-this.cfg.window);
     const s = this.snaps[this.snaps.length - 1]!;

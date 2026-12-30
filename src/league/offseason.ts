@@ -27,6 +27,7 @@ import type { FranchiseState, Player, PlayerId, TeamId } from '../franchise/type
 import { seeded } from '../teams';
 import { DEFAULT_LEAGUE_SIM_CONFIG, type LeagueSimConfig } from './config';
 import { developPlayer } from './develop';
+import type { Lesson } from './mind/mentor';
 import { reshapeProspect, shapeBodyLimits, trimShape } from './sandbox/players';
 import type { Measurables } from '../franchise/scouting/types';
 import type { SandboxSettings } from './sandbox';
@@ -45,14 +46,15 @@ export function rosteredIds(state: FranchiseState): Set<PlayerId> {
 /** Free agents: in the league, on no roster. */
 export const freeAgents = (state: FranchiseState): PlayerId[] => { const on = rosteredIds(state); return Object.keys(state.players).filter((id) => !on.has(id)).sort(); };
 
-/** 1. Everyone one year on (the clock already shows the new season's year). */
-export function developAll(state: FranchiseState, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, fcfg: FranchiseConfig = DEFAULT_FRANCHISE_CONFIG): FranchiseState {
+/** 1. Everyone one year on (the clock already shows the new season's year). `lessons`: who was taught, and by how much (mind/mentor.ts). */
+export function developAll(state: FranchiseState, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, fcfg: FranchiseConfig = DEFAULT_FRANCHISE_CONFIG, lessons?: ReadonlyMap<PlayerId, Lesson>): FranchiseState {
   const players: FranchiseState['players'] = {}, year = state.clock.year;
   // The sandbox's player shapes (src/league/sandbox) widen what a body or a rating may grow to.
   const shape = sandboxOf(state).players, ratingMax = sandboxOf(state).ratingMax, ratingMin = sandboxOf(state).ratingMin;
   const lim = shape ? shapeBodyLimits(shape) : null;
   const f = lim ? { ...fcfg, weightLb: { min: Math.min(fcfg.weightLb.min, lim.weightLb[0]), max: Math.max(fcfg.weightLb.max, lim.weightLb[1]) } } : fcfg;
-  for (const [id, p] of Object.entries(state.players)) players[id] = ratingMax || ratingMin !== undefined ? developPlayer(p, year, state.seed, cfg.aging, f, ratingMax ?? DEFAULT_GEN.ratingCap, ratingMin ?? 0) : developPlayer(p, year, state.seed, cfg.aging, f);
+  const top = (ratingMax || ratingMin !== undefined ? ratingMax : undefined) ?? DEFAULT_GEN.ratingCap;
+  for (const [id, p] of Object.entries(state.players)) players[id] = developPlayer(p, year, state.seed, cfg.aging, f, top, ratingMin ?? 0, lessons?.get(id)?.share ?? 0);
   return { ...state, players };
 }
 
@@ -221,8 +223,9 @@ export interface UsageAdvice {
  * 4. Free agency (teams in `order`, worst first, take turns). With contracts (`cfg.contracts`), a team signs a player
  * only if his market value fits its cap space (a team below a position's roster minimum may sign there at the minimum
  * over the cap, `minimumOverCap`), and every signing gets his deal; a swap's release frees what the cut saves.
+ * `leftTeam`: men who chose to leave a team this summer (mind/stay.ts), who won't sign with it again now.
  */
-export function freeAgency(state: FranchiseState, order: readonly TeamId[], cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, fcfg: FranchiseConfig = DEFAULT_FRANCHISE_CONFIG, prefs?: Prefs, prefPoints = 30, usage?: UsageAdvice): FranchiseState {
+export function freeAgency(state: FranchiseState, order: readonly TeamId[], cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, fcfg: FranchiseConfig = DEFAULT_FRANCHISE_CONFIG, prefs?: Prefs, prefPoints = 30, usage?: UsageAdvice, leftTeam?: ReadonlyMap<PlayerId, TeamId>): FranchiseState {
   const F = cfg.freeAgency, R = fcfg.roster, C = cfg.contracts;
   const target = (p: Position): number => usage?.targets?.[p] ?? DEFAULT_GEN.plan[p].count;
   const rosters: FranchiseState['rosters'] = {};
@@ -240,7 +243,7 @@ export function freeAgency(state: FranchiseState, order: readonly TeamId[], cfg:
   const worth = (t: TeamId, id: PlayerId): number => { const p = s.players[id]!; return (usage ? (usage.worthTo ? usage.worthTo(t, p) : usage.worth(p)) + (usage.posPoints?.(t, p.position) ?? 0) : overall(p)) + prefPoints * ((prefs?.[t]?.[bodyKey(p, cfg.game.weightBinLb)] ?? 0) + (usage?.heightPref?.(t, p) ?? 0)); };
   const best = (t: TeamId, pos?: Position, any = false): PlayerId | null => {
     let top: PlayerId | null = null, v = -Infinity;
-    for (const id of pool) { const p = s.players[id]!; if (pos && p.position !== pos) continue; if (!any && !fits(t, id)) continue; const o = worth(t, id); if (o > v || (o === v && top !== null && id < top)) { v = o; top = id; } }
+    for (const id of pool) { const p = s.players[id]!; if (pos && p.position !== pos) continue; if (leftTeam?.get(id) === t) continue; if (!any && !fits(t, id)) continue; const o = worth(t, id); if (o > v || (o === v && top !== null && id < top)) { v = o; top = id; } }
     return top;
   };
   const sign = (t: TeamId, id: PlayerId, list: 'active' | 'practice', minimum = false): void => {
@@ -311,7 +314,7 @@ export function freeAgency(state: FranchiseState, order: readonly TeamId[], cfg:
   for (const t of order) {
     const r = rosters[t]!, want = Math.min(F.practiceFill, R.practiceMax);
     while (r.practice.length < want && (!C || space[t]! >= C.practiceSalary)) {
-      const id = [...pool].filter((x) => s.players[x]!.experience <= 2).sort((a, b) => room(t, b) - room(t, a) || (a < b ? -1 : 1))[0];
+      const id = [...pool].filter((x) => s.players[x]!.experience <= 2 && leftTeam?.get(x) !== t).sort((a, b) => room(t, b) - room(t, a) || (a < b ? -1 : 1))[0];
       if (!id) break;
       sign(t, id, 'practice');
     }

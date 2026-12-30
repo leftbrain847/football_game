@@ -37,6 +37,8 @@ import { el, render } from '../ui';
 import { page, toast } from '../kit';
 import { button, card, pageHeader, section, skeleton, statRow, statTile } from '../ds/components';
 import { openDraftRoom } from './draft';
+import { withChartInForce } from '../../league/store/charts';
+import { checkpointIn } from '../../league/store/rewind';
 import type { SimHost, SimJob } from '../league/job';
 import { markRoute } from '../shell/shell';
 
@@ -118,6 +120,9 @@ export function seasonStaffOf(state: FranchiseState, season: LeagueSeason, me: T
   return { staff: withSeasonFilm(base.staff, season.tape), opponentMix: mixInSeason(base.opponentMix, season.tape, me) };
 }
 
+/** The last week of the season the file holds, to tell when a run has saved another; null between seasons. */
+const weekKept = (s: FranchiseState): string | null => { const c = checkpointIn(s); return c && `${c.year}.${c.week}`; };
+
 /** The page on screen's ear on the sim: only one page listens, so the ones before it can go. */
 let unlisten: (() => void) | null = null;
 
@@ -198,7 +203,7 @@ export function openSeason(o: SeasonScreenOptions): void {
       milestones: miles,
       // The pause menu's Save to team depth chart (after its confirm): this game's order becomes your chart from the
       // next game (this one already plays it), with the moments a chart edit writes.
-      saveDepth: async (orders) => { const now = o.state(), next = withSlotOrders(now, me, orders); await o.save(noteRoleChanges(now, next, [me])); },
+      saveDepth: async (orders) => { const now = withChartInForce(o.state(), me), next = withSlotOrders(now, me, orders); await o.save(noteRoleChanges(now, next, [me])); },
       leaveWarning: () => (!run ? 'Leave the game? It won’t count: you can play it again or sim it.'
         : run.view().n === 0 ? null : 'Leave the game? The rest of it will be simmed and the result saved.'),
       onFinal: (score, box, log, overtime) => {
@@ -317,6 +322,22 @@ export function openSeason(o: SeasonScreenOptions): void {
     ]);
   }
 
+  /** The parts of the page a played week changes. */
+  function seasonParts(v: SeasonView): Record<'stats' | 'week' | 'schedule' | 'standings', HTMLElement> {
+    const state = o.state(), rec = v.season.records[me], rank = rankTeams(state, v.season, [...state.league.teams.map((t) => t.id)]);
+    const u = unitRatings(state, me);
+    return {
+      stats: statRow([
+        statTile({ label: 'Record', value: recordWords(rec), note: v.stage === 'preseason' ? 'Week 1 is next' : `${ordinal(rank.indexOf(me) + 1)} in the league` }),
+        statTile({ label: 'Team', value: u.team, note: `Off ${u.offense} · Def ${u.defense}` }),
+        statTile({ label: 'Points', value: rec?.pf ?? 0, note: `${rec?.pa ?? 0} allowed` }),
+      ]),
+      week: thisWeek(v),
+      schedule: schedule(v),
+      standings: standings(v),
+    };
+  }
+
   function draw(): void {
     unlisten?.();
     unlisten = null;
@@ -328,27 +349,35 @@ export function openSeason(o: SeasonScreenOptions): void {
       F.drawn?.();
       return;
     }
-    const rec = v.season.records[me], rank = rankTeams(state, v.season, [...state.league.teams.map((t) => t.id)]);
-    const u = unitRatings(state, me);
+    let season = seasonParts(v), week = weekKept(state), top = F.top();
     const here = page(F.bar(), [
-      ...F.top(),
-      statRow([
-        statTile({ label: 'Record', value: recordWords(rec), note: v.stage === 'preseason' ? 'Week 1 is next' : `${ordinal(rank.indexOf(me) + 1)} in the league` }),
-        statTile({ label: 'Team', value: u.team, note: `Off ${u.offense} · Def ${u.defense}` }),
-        statTile({ label: 'Points', value: rec?.pf ?? 0, note: `${rec?.pa ?? 0} allowed` }),
-      ]),
-      thisWeek(v),
+      ...top,
+      season.stats,
+      season.week,
       ...F.middle(),
       F.sim(),
-      schedule(v),
-      standings(v),
+      season.schedule,
+      season.standings,
       ...F.bottom(),
     ], 'fr se');
     render(here);
-    // While a run is on, the panel shows it; the page is drawn again when it starts and when it ends.
+    // While a run is on, the panel shows it; the page is drawn again when it starts and when it ends. Each week it
+    // saves is put in place: the banner, your record, this week's card, the schedule and the standings follow it,
+    // nothing else moves.
     unlisten = o.sim.on((e) => {
       if (!here.isConnected) { unlisten?.(); unlisten = null; return; }
-      if (e.type === 'done' || e.type === 'start') { const at = window.scrollY; draw(); window.scrollTo(0, at); }
+      if (e.type === 'done' || e.type === 'start') { const at = window.scrollY; draw(); window.scrollTo(0, at); return; }
+      const now = weekKept(o.state());
+      if (e.type !== 'progress' || !now || now === week) return;
+      week = now;
+      const next = seasonParts(seasonView(o.state(), me));
+      const open = season.standings.querySelector('details')?.open, more = next.standings.querySelector('details');
+      if (open && more) more.open = true;
+      for (const k of Object.keys(next) as (keyof typeof next)[]) season[k].replaceWith(next[k]);
+      season = next;
+      for (const n of top) n?.parentNode?.removeChild(n);
+      top = F.top();
+      for (const n of top) if (n) season.stats.parentNode?.insertBefore(n, season.stats);
     });
     F.drawn?.();
   }

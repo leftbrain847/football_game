@@ -6,7 +6,7 @@
 import type { Table } from '../../franchise/explore';
 import { RATING_LABELS } from '../../franchise/explore/table';
 import type { FranchiseState } from '../../franchise/types';
-import { DEFAULT_LEAGUE_SIM_CONFIG, franchiseOf, leagueOf, measuring, ruledOf, usageModelOf, worldOf } from '../../league';
+import { DEFAULT_LEAGUE_SIM_CONFIG, franchiseOf, leagueFor, leagueOf, measuring, ruledOf, usageModelOf, withLeague, worldOf, type LeagueWorld } from '../../league';
 import { DEFAULT_ADJUSTED_CONFIG } from '../../league/adjusted/config';
 import { paysView, withAdjustedColumn, type PaysPosition, type PaysView } from '../../league/adjusted/view';
 import { isBodyKey, type AttributeKey } from '../../league/usage/attributes';
@@ -26,6 +26,7 @@ export const WHAT_PAYS_WORDS = {
   none: 'This league has not been measured yet.',
   measure: 'Measure this league',
   again: 'Measure more',
+  moved: 'The league moved on to another season, so this was not kept. Measure again.',
   stale: 'The rules have changed since this was measured.',
   running: 'Measuring',
   noise: 'within noise, not shown',
@@ -79,6 +80,16 @@ export interface WhatPaysOptions {
   openPlayer?: (id: string) => void;
 }
 
+/**
+ * The franchise to save once `measured` is in: only the measurement goes onto the franchise as it stands now (`now`),
+ * since a trade, a follow or a simmed week may have changed it while the measuring ran from `from`. Null: the league is
+ * in another season by now, so the measurement is of one that is over.
+ */
+export function withMeasurement(now: FranchiseState, from: FranchiseState, measured: LeagueWorld): FranchiseState | null {
+  if (now === from) return franchiseOf(measured, from.userTeamId);
+  return now.clock.year === from.clock.year && measured.adjusted ? withLeague(now, { ...leagueFor(now), adjusted: measured.adjusted }) : null;
+}
+
 /** The page. Measuring runs here in small slices, so the screen stays alive and shows how far it is. */
 export function whatPaysSection(o: WhatPaysOptions): HTMLElement {
   const root = el('div', { className: 'rh-scroll wp' });
@@ -96,7 +107,7 @@ export function whatPaysSection(o: WhatPaysOptions): HTMLElement {
       const until = performance.now() + WHAT_PAYS_UI.sliceMs;
       for (;;) {
         const r = run.next();
-        if (r.done) { running = false; o.save!(franchiseOf(r.value, state.userTeamId)); draw(); return; }
+        if (r.done) { running = false; const next = withMeasurement(o.state(), state, r.value); if (next) o.save!(next); draw(); if (!next) root.querySelector('.wp-status')!.textContent = WHAT_PAYS_WORDS.moved; return; }
         status.textContent = `${WHAT_PAYS_WORDS.running} ${Math.round(r.value * 100)}%`;
         if (performance.now() >= until) break;
       }

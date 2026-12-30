@@ -1,0 +1,41 @@
+# Understanding impacts
+
+J, 2026-12-29: "the user should be able to understand the impacts ... across the board - you've done a good job with this in house rules, apply it elsewhere where you think it's missing."
+
+**The rule.** Every choice says, in one plain line before you make it, what it does; and says after what it did. Sizes come from the function the game itself uses, never typed by hand. A label that isn't true is a bug.
+
+## The ranking (2026-12-30)
+
+Every choice was traced from its screen to the code that reads it. **Matters**: how much it moves games or your team (1 to 5). **Unclear**: how far the screen is from what happens (1 fine, 5 untrue or silent). Sorted by the two multiplied.
+
+| Choice | Matters | Unclear | Score | What the screen leaves out or gets wrong |
+| --- | --- | --- | --- | --- |
+| Depth chart, after your coach changed it in season | 5 | 5 | 25 | From week 3 a coach may change one job a week. After that, your own edits are ignored for the rest of the season, and the screen shows neither. |
+| First draft of a new league (start before the draft) | 5 | 5 | 25 | Drafted men can start without a contract, so most leave after one season. A bug, not a choice. |
+| Trade | 5 | 5 | 25 | Nothing about your own team. The man you get goes on the roster but not into your lineup: you must start him yourself, and the sheet doesn't say so. No word on the cap. |
+| Offseason: finish it, or auto-draft | 5 | 4 | 20 | Your staff re-signs, lets go, signs, trades and cuts. No list of what happened to your team; the Moves page leaves out re-signings and expired deals. |
+| Difficulty | 4 | 5 | 20 | One line serves runs and passes, so parts are untrue on one of them. When you defend the edge flips, at half size: unsaid. "Your league never changes with these" is untrue: a season game you play counts. |
+| Finishing a draft | 4 | 4 | 16 | The roster is cut to 53 and nobody is named. "Round", "Picks" and "To end" also make your own picks. |
+| Your own defense, given to your team | 4 | 4 | 16 | It is played on every matching call, and over the defense you call yourself. Never weighed against the others. |
+| Coach dials | 3 | 5 | 15 | Setting them back to standard doesn't undo them. "0: calls evenly" is untrue (it calls by the standard odds). |
+| Rulebook | 4 | 3 | 12 | Reviewed as "4 → 3" with no effect. Only the game clock carries measured sizes. |
+| Moving a man to a new position | 4 | 3 | 12 | He only learns in games you play; simmed games teach nothing. |
+| Physics dials | 3 | 4 | 12 | No size on any dial. Tackle force above standard does almost nothing. "Height counts only when you turn it on" is untrue. |
+| Reshape every player now | 3 | 4 | 12 | Doing it twice stacks, and standard doesn't undo it. |
+| Lock and pin on the depth chart | 3 | 3 | 9 | A lock only stops Auto and goes every offseason. A pin doesn't stop a man being cut. |
+| Editing a play your team already has | 3 | 3 | 9 | Your team keeps the old one until you add it to the playbook again. |
+| Third string, holder, long snapper, second returner, 2-minute group | 1 | 5 | 5 | Never used in a game. |
+| Giving your team a play you drew | 3 | 2 | 6 | True, but no word on how often it is called (3 to 6 in 100 at first). |
+| Coach's suggestion | 2 | 3 | 6 | Listed by how often he calls them, not by the worth shown. |
+| Game speed, pace, tries, camera, field look | 2 | 2 | 4 | Fine. |
+
+Not traced: first-down distance, touchback spot, extra point and forward-progress rules through to every reader.
+
+Left to other lanes: the Team page, the player card, the title screen.
+
+## What was fixed
+
+Added as each lands.
+
+- **The first draft's contracts** (#617): players drafted in a new league are signed, so they no longer all leave after a year.
+- **Still open**, worst first: the rulebook's effect before you confirm it; a size on each physics dial; "reshape every player now" stacking when used twice; a pinned player can still be cut in the offseason; the Moves page leaving out re-signings and expired deals.

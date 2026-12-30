@@ -19,7 +19,7 @@
  *
  * What it does not see: a change to the rulebook that is neither (the downs, the clock, the size of the field).
  */
-import { applyPlay, runPlay, type Body, type DeepPartial, type GameConfig, type PlaySetup, type Ratings, type ResolvedConfig, type SimEvent } from '../../engine/src';
+import { applyPlay, noRuleCanMatch, playDefOf, runPlay, type Body, type DeepPartial, type GameConfig, type PlaySetup, type Ratings, type ResolvedConfig, type SimEvent } from '../../engine/src';
 import { ratingMapOf } from '../franchise/bridge';
 import { POSITION_SPECS, type Position } from '../franchise/positions';
 import { deriveSeed } from '../franchise/seeds';
@@ -81,8 +81,14 @@ function playedOut(snap: PreparedSnap, series: Series, setup: PlaySetup, pc: Res
   return { ruled: () => applyPlay(series, r.state, pc, events), plain: () => applyPlay(series, r.state, { ...pc, customRules: { ...pc.customRules, list: [] } }, events) };
 }
 
-/** House rules: one finished play, valued as they ruled it, less the same play valued without them. */
+/** Called as a pass with no run in it: no read option or RPO, and no other call or run put in before the snap. */
+export const calledPass = (snap: PreparedSnap): boolean => {
+  const def = playDefOf(snap.config, snap.playId) as { type: string; option?: unknown } | undefined;
+  return def?.type === 'pass' && !def.option && !snap.inputs.some(({ input: i }) => (i.type === 'callPlay' && i.playId !== snap.playId) || (i.type === 'setRun' && i.runId !== null));
+};
+/** House rules: one finished play, valued as they ruled it, less the same play valued without them. A snap no rule can touch is worth nothing, and is not played to find that out. */
 const houseWorth = (ep: EpModel): Worth => (snap, series, setup) => {
+  if (noRuleCanMatch(series.drive, calledPass(snap), snap.config)) return 0;
   const x = playedOut(snap, series, setup, snap.config);
   if (!x) return null;
   const ruled = x.ruled(), plain = x.plain();
@@ -186,7 +192,8 @@ export function* practiceGame(ctx: GameContext, job: PracticeJob): Generator<Pra
   while (next && next.kind !== 'over' && taken < cfg.snapsPerGame) {
     const snap = next.kind === 'snap' && next.snap.kind === 'scrimmage' ? next : null, done = game.step().done;
     next = done ? null : game.peek();
-    if (!snap) continue;
+    // Nor a kneel or a spike (docs/decisions/kneel_and_spike.md): nobody plays those, so no trait can show in one.
+    if (!snap || snap.snap.config.clockPlays.call) continue;
     taken++;
     // A snap the rules ruled on (the series after it says so) is replayed more than the rest; its replays together
     // count as one snap, so what is found is worth what it is worth over all of football, not only where the rule fires.

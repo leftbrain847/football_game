@@ -52,6 +52,7 @@ export function familyKind(f: string): 'run' | 'pass' | 'kick' | 'other' {
   if (f.startsWith('run:')) return 'run';
   if (f.startsWith('pass:')) return 'pass';
   if (f.startsWith('kick:')) return 'kick';
+  if (f === 'engine:kneel') return 'run';
   if (f.startsWith('engine:')) return DEFAULT_PLAYS.entries.find((p) => p.id === f.slice(7))?.type === 'run' ? 'run' : 'pass';
   return 'other';
 }

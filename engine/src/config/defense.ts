@@ -394,6 +394,12 @@ export interface DefensePolicyConfig {
   contain: ContainRules;
   /** Defenders in coverage plant and drive on a reversal (`sim.plant`) until the ball is caught. Off = they curve round at their turn rate (the old rule). */
   plant: boolean;
+  /**
+   * The same for a defender with a job on a run (his gap, the edge, the alley), and for everyone chasing the man with the ball. Off, only the
+   * runner and men in coverage plant: a linebacker who stepped the wrong way curves round, most of a second and yards off his line. A defender
+   * a person steers keeps his own turning.
+   */
+  plantRun: boolean;
   /** What each call plays: its shell and techniques (`CallTechniques`). */
   calls: Record<CoverageType, CallTechniques>;
   trap: TrapRules;
@@ -482,6 +488,7 @@ export const DEFAULT_DEFENSE: DefensePolicyConfig = {
   compress: { roomYds: 30, minScale: 0.4 },
   match: { enabled: true, floorYds: 0, sinkS: 0.5, behindWeight: 0.5, leadS: 0.6, shallowYds: 3, shallowPenaltyYds: 4, carryYds: 6, handoffYds: 3, launchShift: 0.5, maxLaunchShiftYds: 5, deepVerticalS: 1, backfieldYds: 1 },
   plant: true,
+  plantRun: false,
   contain: { enabled: true, pocketYds: 4, edgeShedPerS: 1.5, chaseShedPerS: 0.5, leadPasser: true },
   calls: DEFAULT_CALLS,
   trap: { depthYds: 3, carryYds: 3, reactMs: 80, rangeYds: 12 },

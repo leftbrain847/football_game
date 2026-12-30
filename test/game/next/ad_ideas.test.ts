@@ -1,7 +1,7 @@
 /** Their defense draws up answers between your drives (src/game/next/ad_ideas.ts), through the screen's own memory. */
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_GAME_CONFIG, NEXT_ALL_ON, createPlay, deepMerge, landingOf, runPlay, step, type Landing, type DeepPartial, type DefenseCall, type GameConfig, type LayeredConfig, type PlayerInput, type SimEvent } from '../../../engine/src';
-import { DEFAULT_AD_IDEAS, asRun, type AdIdeasConfig } from '../../../src/game/next/ad_ideas';
+import { DEFAULT_AD_IDEAS, type AdIdeasConfig } from '../../../src/game/next/ad_ideas';
 import { DEFAULT_DEFENSE_IDEAS } from '../../../src/league/adapt/defense_ideas';
 import type { Rep } from '../../../src/league/adapt/practice_rep';
 import { AD_WORDS, AdMemory } from '../../../src/game/next/ad_plan';
@@ -30,9 +30,9 @@ const practiced = (m: AdMemory, seed = 5): number => { let n = 0; for (const it 
 
 describe('your snap, run back', () => {
   const run = (rep: Rep) => { const events: SimEvent[] = [], r = runPlay({ config: rep.config, setup: rep.setup, inputs: rep.inputs, inputsAt: (s) => (events.push(...s.events), []), log: false }); events.push(...r.state.events); return landingOf(r.state, events); };
-  /** A snap played by hand: `line` at the line (tick, input), the snap at once or 20 ticks after it, `after` it. No wait is cut, so the run back is the same snap. */
+  /** A snap played by hand: `line` at the line (tick, input), the snap at once, `after` it. There is no time at the line to cut (`runBack` cuts it), so the run back is the same snap. */
   const hand = (m: AdMemory, seed: number, line: [number, PlayerInput][], after: [number, PlayerInput][]): Landing | null => {
-    const np = lined(seed, m), hike = line.length ? 20 : 0, events: SimEvent[] = [], pressed: { tick: number; input: PlayerInput }[] = [], due: [number, PlayerInput][] = [[0, { type: 'callPlay', playId: 'slants' }], ...line, [hike, { type: 'snap' }], ...after.map(([t, i]): [number, PlayerInput] => [t + hike, i])];
+    const np = lined(seed, m), hike = 0, events: SimEvent[] = [], pressed: { tick: number; input: PlayerInput }[] = [], due: [number, PlayerInput][] = [[0, { type: 'callPlay', playId: 'slants' }], ...line, [hike, { type: 'snap' }], ...after.map(([t, i]): [number, PlayerInput] => [t + hike, i])];
     let s = createPlay(np.config, np.setup);
     for (let k = 0; k < 1500 && s.phase !== 'resolved'; k++) { const now = due.filter(([t]) => t === s.tick).map(([, i]) => i); for (const input of now) pressed.push({ tick: s.tick, input }); s = step(s, now, np.config); events.push(...s.events); }
     m.saw(s, events, np, 'slants', pressed);
@@ -52,15 +52,6 @@ describe('your snap, run back', () => {
       expect(back).toEqual(live);
     }
     expect(thrown).toBeGreaterThan(3);
-  });
-  it('the wait at the line is cut, and nothing after the throw is kept', () => {
-    const p = [{ tick: 0, input: { type: 'callPlay' as const, playId: 'slants' } }, { tick: 90, input: { type: 'setRoute' as const, diskId: 'o2', routeId: 'go' } }, { tick: 100, input: { type: 'snap' as const } }, { tick: 120, input: { type: 'throw' as const, receiverId: 'o2' } }, { tick: 150, input: { type: 'steer' as const, x: 1, y: 0 } }];
-    expect(asRun(p, 120)!.map((x) => [x.tick, x.input.type])).toEqual([[0, 'callPlay'], [0, 'setRoute'], [10, 'snap'], [30, 'throw']]);
-    // Ninety ticks of thinking after a hot route is held to what it is given.
-    const slow = p.map((x) => (x.tick >= 100 ? { ...x, tick: x.tick + 80 } : x));
-    expect(asRun(slow, 200, 30)!.map((x) => x.tick)).toEqual([0, 0, 30, 50]);
-    expect(asRun(p, null)!.map((x) => x.input.type)).toEqual(['callPlay', 'setRoute', 'snap']);
-    expect(asRun([], null)).toBeNull();
   });
 });
 

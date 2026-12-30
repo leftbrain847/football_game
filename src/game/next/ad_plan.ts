@@ -10,7 +10,6 @@ import type { NextPlay } from '../session';
 import type { EpModel } from '../../league/adapt/epa';
 import type { Practiced } from '../../league/adapt/defense_ideas';
 import type { Rep } from '../../league/adapt/practice_rep';
-import type { TimedInput } from '../../league/match';
 import { AdIdeas, DEFAULT_AD_IDEAS, type AdIdeasConfig } from './ad_ideas';
 
 /** The line at the snap when the defense has you read, so the answer is there to find. */
@@ -59,12 +58,12 @@ export class AdMemory {
     this.spot = null;
   }
 
-  /** One of your snaps, over: it goes on film (the last `learn.window` are kept). */
-  saw(end: PlayState, events: readonly SimEvent[], np: Pick<NextPlay, 'setup' | 'config'>, playId: string, pressed: readonly TimedInput[] = []): void {
+  /** One of your snaps, over: it goes on film (the last `learn.window` are kept). `taken`: what the engine took from you, tick by tick. */
+  saw(end: PlayState, events: readonly SimEvent[], np: Pick<NextPlay, 'setup' | 'config'>, playId: string, taken?: readonly Rep['inputs'][number][]): void {
     const s = adSnapOf(end, events, np.setup, playId, np.config);
     if (s) this.film = [...this.film, s].slice(-np.config.next.ad.learn.window);
     const plain = this.plain ?? np;
-    this.ideas?.saw(end, events, this.drawn ? plain : np, playId, pressed, plain);
+    this.ideas?.saw(end, events, this.drawn ? plain : np, playId, taken, plain);
   }
 
   /** A break after your ball: they practice what to do about you, a snap each step (null: they don't). What they keep is played from your next snap on. */

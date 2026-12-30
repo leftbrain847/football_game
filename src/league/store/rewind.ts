@@ -29,6 +29,7 @@ import type { PlayerWeek } from '../warehouse/lines';
 import { franchiseOf, leagueFor, withLeague, worldOf, type LeagueSave } from '../saved';
 import type { LeagueSeason } from '../season';
 import { epStartDue, epStarting, firstPractice, practiceDue, practicing, ruledOf, type LeagueWorld } from '../world';
+import { WRITER_KEY } from '../writer/store';
 import { lineageOf, type PlaysLineage } from './chunks';
 import { checkEngine, configOfSnapshot, type SeasonSnapshot } from './season_log';
 
@@ -214,12 +215,14 @@ export function withYearRecord(w: LeagueWorld, year: number, o: { eras: readonly
 
 /**
  * Keys of the franchise's `extra` no game, sim or offseason reads, so an edit to them alone leaves the year's games
- * as they were: the explorer's saved views, the draft watchlist (the person's own list; the AI never reads it).
- * Followed players (`career.follow`) too: they only pick which snaps a season keeps and whose moments are written.
+ * as they were: the explorer's saved views, the draft watchlist (the person's own list; the AI never reads it), the
+ * writer's book (../writer/store.ts: he only reports).
+ * Followed players (`career.follow`) too: they only pick which snaps a season keeps, whose moments are written and
+ * whose story is kept when he retires (`LeagueWorld.kept`).
  * Anything not listed here counts as a change to the games.
  * If any sim, AI, offseason or draft code ever reads one of these (or `career.follow`), take it out of here.
  */
-const NOT_GAMES = ['explore', 'watch'] as const;
+export const NOT_GAMES = ['explore', 'watch', WRITER_KEY] as const;
 
 /** A check of everything in the world a game, the sim or the offseason reads (`checkOf` minus `NOT_GAMES` and follows). */
 export function gameCheckOf(w: LeagueWorld): number {

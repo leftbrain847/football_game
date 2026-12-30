@@ -142,7 +142,7 @@ export type BallState =
       targetId: string;
       style: ThrowStyle;
       /** A lateral after a catch (the carry it continues), or `null` for a pass. */
-      lateral: (Omit<CarryState, 'carrierId' | 'bestY' | 'bestMs'> & { fromId: string }) | null;
+      lateral: (Omit<CarryState, 'carrierId' | 'bestY' | 'bestMs'> & { fromId: string; /** Not a toss but the snap itself, on its way to a man lined up wide (`next.pb.farSnap`): it is his when it gets there. */ snap?: true }) | null;
       /** Absolute times, in ms. */
       launchMs: number;
       arriveMs: number;
@@ -197,7 +197,7 @@ export interface Situation {
   tryPoints?: number;
 }
 
-export const END_REASONS = ['throwaway', 'pocketExpired', 'timeout', 'arrival', 'tackle', 'outOfBounds', 'touchdown', 'whistle', 'lateralDropped', 'sack'] as const;
+export const END_REASONS = ['throwaway', 'pocketExpired', 'timeout', 'arrival', 'tackle', 'outOfBounds', 'touchdown', 'whistle', 'lateralDropped', 'sack', 'kneel', 'spike'] as const;
 export type EndReason = (typeof END_REASONS)[number];
 
 export interface PlayResult {
@@ -249,6 +249,9 @@ export type SimEvent =
   | { type: 'sack'; rusherId: string; qbId: string; timeMs: number; yards: number }
   | { type: 'handoff'; fromId: string; toId: string; timeMs: number }
   | { type: 'scramble'; qbId: string; timeMs: number }
+  /** The passer took a knee (`yards` from the line) or spiked the ball (`sim/clockPlay.ts`). */
+  | { type: 'kneel'; qbId: string; timeMs: number; yards: number }
+  | { type: 'spike'; qbId: string; timeMs: number }
   /** A pump fake at `target` (`next.qb` on only): the defenders who bit. */
   | { type: 'pumpFake'; target: Vec; bit: string[]; timeMs: number }
   | { type: 'directSnap'; toId: string; timeMs: number }
@@ -434,6 +437,8 @@ export interface QbState {
 
 /** The carry after a catch or a handoff. */
 export interface CarryState {
+  /** The snap was thrown out wide to him (`next.pb.farSnap`): played as a catch out there would be, not as a run between the blockers. */
+  far?: true;
   /** A carry after a catch, or a run (after the handoff). */
   kind: 'catch' | 'run';
   /** A run's lane: the auto carrier heads for `x` until he is past `untilY`, then runs to daylight (`null` = daylight now). */

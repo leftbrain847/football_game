@@ -14,6 +14,8 @@ import { DEFAULT_LATE_CONFIG } from '../adapt/late';
 import { DEFAULT_LINE_CHECK_CONFIG } from '../adapt/line';
 import { DEFAULT_ONE_EP } from '../adapt/ep_table';
 import { DEFAULT_USAGE_CONFIG, type UsageConfig } from '../usage/config';
+import { DEFAULT_MENTOR_CONFIG } from '../mind/mentor';
+import { DEFAULT_STAY_CONFIG } from '../mind/stay';
 import { DEFAULT_CONDITIONS_CONFIG, DEFAULT_KICKING_CONFIG, type GameSimConfig, type LeagueSimConfig } from '../config';
 import { COL, isKickRow, packWarehouse, PLAY_KINDS, PLAY_LOG, PROGRAM_ORIGINS, SLOTS, unpackWarehouse, type PackedWarehouse, type Warehouse } from '../playlog';
 import { pendingJobs, startYear, stepYear, yearLog } from '../runner';
@@ -76,7 +78,7 @@ function saidGame(g: GameSimConfig): GameSimConfig {
     ...g,
     ingame: { ...(g.ingame ?? DEFAULT_INGAME_CONFIG) },
     lineCheck: { ...lc, from: [...lc.from], to: [...lc.to] },
-    late: { ...late, playFirst: { ...late.playFirst } },
+    late: { ...late, playFirst: { ...late.playFirst }, ...(late.clockPlays ? { clockPlays: { ...late.clockPlays } } : {}) },
     conditions: { ...(g.conditions ?? DEFAULT_CONDITIONS_CONFIG) },
     kicking: { ...(g.kicking ?? DEFAULT_KICKING_CONFIG) },
     oneEp: { ...one, bootstrap: { ...one.bootstrap }, fit: { ...one.fit } },
@@ -90,7 +92,7 @@ export function snapshotOf(world: LeagueWorld, config: LeagueSimConfig, userTeam
     kind: 'season-snapshot', v: 2, season: world.franchise.clock.year, engineVersion: PLAY_LOG.engineVersion, userTeamId,
     world: { ...world, history: keep ? world.history.slice(-keep) : [], hall: [] },
     // Every league switch is always written out (never left to the default), and the engine default a config does not carry: see `configOfSnapshot`.
-    config: { ...config, game: saidGame(config.game), oneWorth: { ...(config.oneWorth ?? DEFAULT_USAGE_CONFIG.oneWorth) } },
+    config: { ...config, game: saidGame(config.game), oneWorth: { ...(config.oneWorth ?? DEFAULT_USAGE_CONFIG.oneWorth) }, ...((config.stay ?? DEFAULT_STAY_CONFIG).enabled ? { stay: { ...(config.stay ?? DEFAULT_STAY_CONFIG) } } : {}), ...((config.mentor ?? DEFAULT_MENTOR_CONFIG).enabled ? { mentor: { ...(config.mentor ?? DEFAULT_MENTOR_CONFIG) } } : {}) },
     engineDefaults: engineDefaultsNow(),
   };
 }
@@ -133,6 +135,10 @@ const engineDefaultsNow = () => ({
  */
 export function configOfSnapshot(snap: Pick<SeasonSnapshot, 'config' | 'engineDefaults'>): LeagueSimConfig {
   const g = snap.config.game, engine = g.engine as DeepPartial<GameConfig>;
+  // A man's say when his deal ends is written only when on, so a snapshot without it was played with it off.
+  const stayed: LeagueSimConfig = snap.config.stay || !DEFAULT_STAY_CONFIG.enabled ? snap.config : { ...snap.config, stay: { ...DEFAULT_STAY_CONFIG, enabled: false } };
+  // Teaching (mind/mentor.ts) the same.
+  const config: LeagueSimConfig = snap.config.mentor || !DEFAULT_MENTOR_CONFIG.enabled ? stayed : { ...stayed, mentor: { ...DEFAULT_MENTOR_CONFIG, enabled: false } };
   // Each engine switch as it stood then, laid over where today's default differs and its overrides say nothing.
   const was = snap.engineDefaults, now = engineDefaultsNow(), said = {
     duAi: engine.next?.du?.ai?.enabled, contact: engine.moves?.contact?.enabled, moveEv: engine.moves?.ai?.ev?.enabled, bodies: engine.run?.bodies?.enabled,
@@ -150,10 +156,10 @@ export function configOfSnapshot(snap: Pick<SeasonSnapshot, 'config' | 'engineDe
     ...(lay('bodies') ? { run: { bodies: { enabled: was?.bodies ?? false } } } : {}),
   };
   const sayEngine = Object.keys(layer).length > 0;
-  if (g.ingame && g.lineCheck && g.late && g.conditions && g.kicking && g.oneEp && snap.config.oneWorth && !sayEngine) return snap.config;
+  if (g.ingame && g.lineCheck && g.late && g.conditions && g.kicking && g.oneEp && snap.config.oneWorth && !sayEngine) return config;
   const off = <T extends { enabled: boolean }>(d: T): T => ({ ...d, enabled: false });
   return {
-    ...snap.config,
+    ...config,
     oneWorth: snap.config.oneWorth ?? (snap.engineDefaults ? { ...WINDOW_ONE_WORTH } : off(DEFAULT_USAGE_CONFIG.oneWorth)),
     game: {
       ...g,

@@ -32,6 +32,7 @@ import { facePortrait, setFaceSource } from '../faces';
 import { saveQueue } from './save_queue';
 import { openSaves, saveFranchise } from './store';
 import { careerPage } from './career';
+import { coachWords, numberNow, playedWords, retiredPage } from './retired';
 import { openTradeSheet } from './trade';
 import { openLeague } from '../league/screen';
 import { playRowOf } from '../league/play_link';
@@ -51,7 +52,8 @@ import { openSandbox, type SandboxTab } from '../sandbox';
 import { leagueOf } from '../../league/saved';
 import { epOf, yourCoachOf } from '../../game/staff_calls';
 import { addLiveFilm, liveFilmOf } from '../../league/livefilm';
-import { usableCheckpoint } from '../../league';
+import { taughtBy } from '../../league/mind/passing';
+import { retiredFollows, usableCheckpoint, type HallRow } from '../../league';
 import { bookDesigns } from '../../league/designs';
 import { openRewind } from '../plays/rewind_screen';
 import { playOfWeekSection } from './play_of_week';
@@ -61,7 +63,9 @@ import { franchiseMilestones } from './milestones';
 import { leagueSim } from '../league/job_app';
 import type { SimHost } from '../league/job';
 import { openSeason } from './season';
+import { withChartInForce } from '../../league/store/charts';
 import { carryYear } from '../../league/store/rewind';
+import { nextInSeason } from '../../league/myseason';
 import { franchiseLook } from '../game/watch3d';
 
 const PHASE_WORDS: Record<string, string> = { preseason: 'Preseason', regular_season: 'Regular season', postseason: 'Postseason', offseason: 'Offseason', draft: 'Draft', free_agency: 'Free agency' };
@@ -158,9 +162,10 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
     draw();
   };
   const depth = (focus?: { slot: ChartSlot; pkg?: PackageId; playerId?: string; sheet?: boolean }, back: () => void = home): void => void (!waitForSim() && openDepthChart({
-    state, teamId: team.id, ...(focus ? { focus } : {}),
+    // The chart your team plays now, your coach's in-season changes included, so an edit starts from it and counts.
+    state: withChartInForce(state, team.id), teamId: team.id, ...(focus ? { focus } : {}),
     // The chart screen holds its own copy of the franchise; careers (follows made from its rows) stay the hub's.
-    onChange: (next) => { chartFrom ??= state; change(withCareer(next, careerOf(state)), false); },
+    onChange: (next) => { chartFrom ??= withChartInForce(state, team.id); change(withCareer(next, careerOf(state)), false); },
     onExit: () => {
       if (chartFrom) { change(noteRoleChanges(chartFrom, state, changedTeams(chartFrom, state)), false); chartFrom = null; }
       if (dirty) void persist().then(back); else back();
@@ -179,9 +184,9 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
     // saves at once; the screen under the card is drawn again as it was, with his card open on the new listing.
     moveTo: (p, pos) => {
       if (waitForSim()) return;
-      const next = changePosition(state, p.id, pos);
-      if (next === state) return;
-      change(noteRoleChanges(state, next, changedTeams(state, next)), true);
+      const now = withChartInForce(state, team.id), next = changePosition(now, p.id, pos);
+      if (next === now) return;
+      change(noteRoleChanges(now, next, changedTeams(now, next)), true);
       const at = captureView();
       cardScreen?.(p.id);
       restoreScreen(at);
@@ -189,7 +194,11 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
     // The card greys the button while the sim runs (src/client/explore/trade_button.ts); this guard stays for a stale card.
     tradeBusy: simming,
     onTradeBusy: (f) => sim.on((e) => { if (e.type === 'start' || e.type === 'done') f(); }),
-    tradeFor: (p, host) => void (!waitForSim() && openTradeSheet({ state, playerId: p.id, host, onAccept: (next, sides) => { change(noteTrade(state, next, sides), true); if (chartFrom) chartFrom = state; const at = captureView(); roster({ openPlayerId: p.id }); restoreScreen(at); } })),
+    tradeFor: (p, host) => {
+      if (waitForSim()) return;
+      const now = withChartInForce(state, team.id);
+      openTradeSheet({ state: now, playerId: p.id, host, onAccept: (next, sides) => { change(noteTrade(now, next, sides), true); if (chartFrom) chartFrom = state; const at = captureView(); roster({ openPlayerId: p.id }); restoreScreen(at); } });
+    },
   });
 
   // The League section: seasons, plays, styles, the hall, and the sim (each finished season is saved at once).
@@ -349,8 +358,8 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
         // The pause menu's Save to team depth chart (after its confirm): your chart from the next game on.
         saveDepth: async (orders) => {
           if (simming()) throw new Error('The league is simming: stop it to change your team.');
-          const next = withSlotOrders(state, team.id, orders);
-          change(noteRoleChanges(state, next, [team.id]), false);
+          const now = withChartInForce(state, team.id), next = withSlotOrders(now, team.id, orders);
+          change(noteRoleChanges(now, next, [team.id]), false);
           await persist();
         },
         // A finished game goes into the save: snaps (moved players learn their new position), box score, moments, and
@@ -368,22 +377,33 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
     );
   }
 
-  /** Followed players with their latest moment, newest follow first; each opens his page. */
+  /** A retired man you followed: his page, coming back to Team. */
+  const retired = (r: HallRow): void => {
+    const back = returnTo(home);
+    render(retiredPage(r, { back, backLabel: 'Team', team: state.league.teams.find((t) => t.id === r.teams.at(-1)?.id) ?? null, hall: !!leagueOf(state)?.hall.some((e) => e.id === r.entry.id), number: numberNow(state, r), coaches: coachWords(state, r), taught: taughtBy(state, r.entry.id) }));
+  };
+
+  /** Followed players with their latest moment, newest follow first, then those who have retired; each opens his page. */
   function followed(): HTMLElement {
     const ids = [...careerOf(state).follow].reverse().filter((id) => state.players[id]);
+    const l = leagueOf(state), gone = l ? retiredFollows({ franchise: state, history: l.history, hall: l.hall, kept: l.kept, adapt: l.adapt }, careerOf(state).follow) : [];
+    const past = gone.length ? [
+      el('h3', { className: 'fr-retired-h', text: `Retired · ${gone.length}` }),
+      list(gone.map((r) => row({ lead: facePortrait(r.entry.id, 'thumb'), title: `${r.entry.pos} ${r.entry.name}`, sub: r.moments[0] ? `${r.entry.gp ? `${r.years}. ` : ''}${r.moments[0].text}` : playedWords(r), trail: [el('span', { className: 'fr-chev', text: '›' })], onClick: () => retired(r) }))),
+    ] : [];
     const body = ids.length
       ? list(ids.map((id) => {
         const p = state.players[id]!, last = latestMoment(state, id);
         return row({ lead: facePortrait(id, 'thumb'), title: `${p.position} ${fullName(p)}`, sub: last ? last.text : 'No story yet. It builds as he plays.', trail: [el('span', { className: 'fr-chev', text: '›' })], onClick: () => player(id, home, 'Team') });
       }))
       : emptyState('☆', 'Find your player', 'Follow anyone in the league (☆ on his card, the depth chart or the roster) and his story shows up here.');
-    return el('section', { className: 'fr-followed' }, [el('h2', { text: ids.length ? `Following · ${ids.length}` : 'Following' }), body]);
+    return el('section', { className: 'fr-followed' }, [el('h2', { text: ids.length ? `Following · ${ids.length}` : 'Following' }), body, ...past]);
   }
 
   /** The season as it stands: a year part played (stopped mid-season, or a file started after week N) says its week. */
   function seasonWords(): string {
     const cp = leagueOf(state) ? usableCheckpoint(state) : null;
-    return cp ? `${cp.year} season · week ${cp.week + 1} next` : `${state.clock.year} ${phaseWord(state.clock.phase)}`;
+    return cp ? `${cp.year} season · ${nextInSeason(cp.season)}` : `${state.clock.year} ${phaseWord(state.clock.phase)}`;
   }
 
   /** The team, lit in its own colours: logo, name, league and season, the unit ratings. */

@@ -4,11 +4,11 @@ import { applyPresnapInputs, createPlay, lineCall, step, type PlayerInput } from
 import { COL, INPUT_TYPES, replayPlay, startJob, stateCheck } from '../../../src/league';
 import { isRefused, LeagueGame, TakenInputs } from '../../../src/game/league_game';
 import { NEXT_PS } from '../../../src/game/next/ps';
-import { parityGames } from '../../league/stepper_fixtures';
+import { standardGames } from '../../league/stepper_fixtures';
 
 describe('calls at the line in a league game', () => {
   it('each snap is the row the step logs, calls included, and replays bit for bit', () => {
-    const g = parityGames().find((x) => x.name === 'standard 2')!, lg = new LeagueGame(startJob(g.ctx, g.job));
+    const g = standardGames().find((x) => x.name === 'standard 2')!, lg = new LeagueGame(startJob(g.ctx, g.job));
     const ids = lg.view().base.plays.entries.map((p) => p.id), yours: number[] = [];
     for (let i = 0; i < 3000 && !lg.done; i++) {
       const pre = lg.upcoming();

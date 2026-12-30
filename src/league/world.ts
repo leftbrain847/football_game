@@ -5,7 +5,6 @@
  */
 import { deepMerge, type DeepPartial, type GameConfig } from '../../engine/src';
 import { DEFAULT_FRANCHISE_CONFIG, type FranchiseConfig } from '../franchise/config';
-import { fullName } from '../franchise/player';
 import type { FranchiseState, Player, PlayerId } from '../franchise/types';
 import { DEFAULT_LEAGUE_SIM_CONFIG, type GameSimConfig, type LeagueSimConfig } from './config';
 import { physicsKey, standardPhysics } from './physics_change';
@@ -15,19 +14,23 @@ import type { TraitState } from './usage/traits';
 import type { EpModel } from './adapt/epa';
 import { bootDue, seasonBooting, seasonEp, type EpLearning, type SeasonBoot } from './ep_bootstrap';
 import { DEFAULT_ONE_EP, epRulesKey } from './adapt/ep_table';
-import { addCareers, isNotable, summarize, type CareerTotals, type HallEntry, type SeasonSummary } from './history';
+import { addCareers, isNotable, retiredEntry, summarize, type CareerTotals, type HallEntry, type SeasonSummary } from './history';
 import { aiTrades, developAll, freeAgency, freeAgents, rebuildDepthCharts, retirements, runDraft, tradeModelsOf } from './offseason';
 import { addRecords, playSeason, rankTeams, type Coaching, type LeagueSeason, type WeekStep } from './season';
-import { inSeasonDepth } from './usage/inseason';
+import { inSeasonDepth, withCharts } from './usage/inseason';
 import { depthMoments, depthMoves } from './usage/notes';
 import type { Tendencies } from '../../engine/src';
 import { leaguePrefs, withFieldPrefs } from './adapt/prefs';
-import { addMoments } from '../franchise/career/record';
+import { addMoments, careerFollowSet } from '../franchise/career/record';
+import { whereIs } from '../franchise/roster';
 import { trimFilm } from './film';
 import { healOffseason, healedMoments, injuryMoments, withInjuries } from './injury';
 import { evolveSchemes, schemeCounts } from './adapt/scheme';
 import { DEFAULT_CONTRACT_CONFIG, withContracts } from '../franchise/contracts';
 import { capCuts, expireContracts, settle, tradeFits, type Step } from './cap';
+import { taughtGain } from './develop';
+import { DEFAULT_MENTOR_CONFIG, earnedLabel, lessonsOf, withCoaches, withLessons, type Coaches, type Taught } from './mind/mentor';
+import { DEFAULT_STAY_CONFIG, stayFacts, withStayBook, type StayRules } from './mind/stay';
 import { addToLedger, emptyLedger, injuryMoves, openingCharts, withMoves, type Ledger, type Transaction } from './transactions';
 import { DEFAULT_ADAPT_CONFIG, adaptOffseason, newAdaptState, type AdaptConfig, type AdaptState, type PracticeMemo } from './adapt/learn';
 import type { TeamId } from '../franchise/types';
@@ -43,6 +46,9 @@ import { liveFilmsOf, staffsWithLiveFilm } from './livefilm';
 import { DEFAULT_ADJUSTED_CONFIG, type AdjustedConfig } from './adjusted/config';
 import { measureRun, rulesKey } from './adjusted/measure';
 import { seasonOfSums, withSeason, type AdjustedState } from './adjusted/model';
+import { deskWeek, deskYear } from './writer/desk';
+import { WRITER_PARTS } from './writer/parts';
+import { writerOn } from './writer/store';
 
 /** How varied the books are: distinct plays in use, the mean book, and how alike two books are on average (0–1). */
 export function bookStats(a: AdaptState): { distinct: number; meanBook: number; overlap: number; invented: number; base: number } {
@@ -66,6 +72,11 @@ export interface LeagueWorld {
   careers: Record<PlayerId, CareerTotals>;
   /** Notable players who retired. */
   hall: HallEntry[];
+  /** Men you followed who retired short of the hall: their entry, so their story can still be read. Absent until there is one. */
+  kept?: HallEntry[];
+  /** Passing it down (mind/mentor.ts), written only with the switch on: who each teacher in the league, coaching, or remembered (`hall`, `kept`) has taught, and each team's coaches who used to play for it. */
+  taught?: Taught;
+  coaches?: Coaches;
   /** Free agents: seasons in a row nobody signed them. */
   unsigned: Record<PlayerId, number>;
   /** The commissioner's rulebook: overrides on the engine's game (rules, physics, bodies), from the next game played on. */
@@ -230,9 +241,16 @@ export const usageModelOf = (w: LeagueWorld, ucfg: UsageConfig = DEFAULT_USAGE_C
 
 /**
  * What runs after each regular-season week (`playSeason`'s and the runner's step): an adaptive league's staffs change
- * their depth charts from the film (src/league/usage/inseason.ts). None for a standard league or with usage off.
+ * their depth charts from the film (src/league/usage/inseason.ts), none for a standard league or with usage off; and
+ * the writer who covers the person's team writes his week up (./writer/desk.ts), with his switch on.
  */
-export function weekStep(w: LeagueWorld, cfg: Pick<LeagueSimConfig, 'inSeason' | 'oneWorth'> = DEFAULT_LEAGUE_SIM_CONFIG, base0: UsageConfig = DEFAULT_USAGE_CONFIG): WeekStep | undefined {
+export function weekStep(w: LeagueWorld, cfg: Pick<LeagueSimConfig, 'inSeason' | 'oneWorth' | 'writer'> = DEFAULT_LEAGUE_SIM_CONFIG, base0: UsageConfig = DEFAULT_USAGE_CONFIG): WeekStep | undefined {
+  const charts = depthStep(w, cfg, base0);
+  // The writer's week goes last: he reads the charts the staffs have just changed, and nothing reads him.
+  return writerOn(cfg) ? (s, before) => deskWeek(w, before, charts ? charts(s, before) : s, WRITER_PARTS) : charts;
+}
+
+function depthStep(w: LeagueWorld, cfg: Pick<LeagueSimConfig, 'inSeason' | 'oneWorth'>, base0: UsageConfig): WeekStep | undefined {
   const base = usageConfigOf(cfg, base0);
   const ucfg: UsageConfig = cfg.inSeason ? { ...base, inSeason: { ...base.inSeason, ...cfg.inSeason } } : base;
   if (!w.adapt || !ucfg.enabled || !ucfg.inSeason.enabled) return undefined;
@@ -286,9 +304,19 @@ export function offseason(w: LeagueWorld, season: LeagueSeason, cfg: LeagueSimCo
   const hurt = f;
   f = healOffseason(f, cfg.game.injury);
   f = addMoments(f, healedMoments(hurt, f, cfg.game.injury));
-  f = developAll(f, cfg, fcfg);
-  // The hall of fame's retirees keep their career moments (and a follow); everyone else's go.
+  // With `cfg.mentor` on, older men teach the young ones at their position (mind/mentor.ts), by the rosters the season ended with.
+  const M = cfg.mentor ?? DEFAULT_MENTOR_CONFIG, lessons = M.enabled ? lessonsOf(f, year, w.coaches, M) : undefined;
+  const raw = f.players;
+  f = developAll(f, cfg, fcfg, lessons);
+  let taught: Taught = w.taught ?? {};
+  if (lessons) {
+    taught = withLessons(taught, raw, lessons, new Map([...lessons].map(([id, l]) => [id, taughtGain(raw[id]!, year, f.seed, l.share, cfg.aging)])), year);
+    const earned = earnedLabel(taught, f.players, M);
+    if (earned.length) f = { ...f, players: { ...f.players, ...Object.fromEntries(earned.map((id) => [id, { ...f.players[id]!, traits: [...f.players[id]!.traits, 'mentor' as const] }])) } };
+  }
+  // The hall of fame's retirees and the men you followed keep their career moments and the follow; everyone else's go.
   const inHall = (p: Player): boolean => { const c = w.careers[p.id]; return !!c && isNotable(c, cfg); };
+  const followed = careerFollowSet(f);
   // Each step's roster moves are settled against the cap and logged (cap.ts); without contracts, just logged.
   const C = cfg.contracts, moves: Transaction[] = [];
   const step = (before: FranchiseState, after: FranchiseState, kind: Step): FranchiseState => {
@@ -296,14 +324,30 @@ export function offseason(w: LeagueWorld, season: LeagueSeason, cfg: LeagueSimCo
     moves.push(...x.moves);
     return C ? x.state : after;
   };
-  const r = retirements(f, w.unsigned, cfg, fcfg, inHall);
+  const r = retirements(f, w.unsigned, cfg, fcfg, (p) => inHall(p) || followed.has(p.id));
   f = step(f, r.state, 'other');
-  const careers = { ...w.careers }, hall = [...w.hall];
+  let coaches: Coaches = w.coaches ?? {};
+  if (lessons) {
+    const from = new Map(Object.values(w.franchise.rosters).flatMap((x) => [...x.active, ...x.reserve].map((id) => [id, x.teamId] as const)));
+    coaches = withCoaches(coaches, r.retired.map((p) => ({ player: p, team: from.get(p.id) ?? null })), taught, year, M);
+  }
+  const job = new Map(Object.entries(coaches).flatMap(([t, cs]) => cs.map((c) => [c.id, t] as const)));
+  /** The team that kept him as a coach, on his entry. */
+  const leaves = (p: Player): Pick<HallEntry, 'coach'> => (job.has(p.id) ? { coach: job.get(p.id)! } : {});
+  const careers = { ...w.careers }, hall = [...w.hall], kept = [...(w.kept ?? [])];
   for (const p of r.retired) {
     const c = careers[p.id];
     delete careers[p.id];
-    if (c && isNotable(c, cfg)) hall.push({ id: p.id, name: fullName(p), pos: p.position, born: p.birthYear, jersey: p.jersey, first: c.first, last: c.last, gp: c.gp, line: c.line, teams: c.teams });
+    if (c && isNotable(c, cfg)) hall.push({ ...retiredEntry(p, c), ...leaves(p) });
+    else if (followed.has(p.id)) {
+      // Followed without a league game to his name: he left from wherever he was.
+      const last = whereIs(w.franchise, p.id)?.teamId;
+      kept.push({ ...retiredEntry(p, c ?? { gp: 0, seasons: 0, first: season.year, last: season.year, line: {}, teams: last ? [last] : [] }), ...leaves(p) });
+    }
   }
+  // Who taught whom is kept for men in the league, coaches (they go on adding to it) and the retired the league remembers.
+  const told = new Set([...hall, ...kept].map((e) => e.id));
+  if (lessons) taught = Object.fromEntries(Object.entries(taught).filter(([id]) => f.players[id] || job.has(id) || told.has(id)));
   // Deals that ended: re-signed if he's valued and fits, else he walks into free agency.
   // An adaptive league's staffs value players by production as well as ratings, positions by what the film says
   // they swing, and size their rosters by it (src/league/usage); with no film these are today's numbers.
@@ -318,7 +362,15 @@ export function offseason(w: LeagueWorld, season: LeagueSeason, cfg: LeagueSimCo
     ...(one ? { worthTo: (t: TeamId, p: Player) => model.worthTo(t, p), points: (t: TeamId, p: Player, pos: Position) => model.attrPoints(t, pos, p) } : {}),
     ...(heights ? { heightPref: (t, p) => heights.prefs[t]?.[heightKeyAt(p.position, p.heightIn, heights.binIn)] ?? 0 } : {}),
   } : undefined;
-  if (C) { const e = expireContracts(f, year, C, advice?.worth, advice?.worthTo); f = e.state; moves.push(...e.moves); }
+  // With `cfg.stay` on, each man they want has a say: what he asks, or that he leaves (mind/stay.ts).
+  const S = cfg.stay ?? DEFAULT_STAY_CONFIG;
+  const stay: StayRules | undefined = S.enabled ? { cfg: S, facts: stayFacts({ franchise: withCharts(w.franchise, season.charts), careers: w.careers, ledger: w.ledger, season: season.year, records: season.records, starters: cfg.trades.starters }, year) } : undefined;
+  let leftTeam: ReadonlyMap<PlayerId, TeamId> | undefined;
+  if (C) {
+    const e = expireContracts(f, year, C, advice?.worth, advice?.worthTo, stay);
+    f = e.state; moves.push(...e.moves);
+    if (e.answers) { f = withStayBook(f, year, e.answers); leftTeam = new Map(e.answers.filter((a) => a.outcome === 'left').map((a) => [a.player, a.team])); }
+  }
   // Worst record first (ties by the season's tiebreakers, reversed); the champion picks last.
   const ranked = rankTeams(f, season, f.league.teams.map((t) => t.id));
   const order = [...ranked].reverse();
@@ -330,7 +382,7 @@ export function offseason(w: LeagueWorld, season: LeagueSeason, cfg: LeagueSimCo
   f = step(f, runDraft(f, order, prefs, cfg.game.weightBinLb, posPrefs, draft, ratingPrefs, heights, points), 'draft');
   // Everyone else aged a year already: a player with no experience drafted this year is a rookie from this class.
   const drafted = Object.values(f.players).filter((p) => p.experience === 0 && p.draft?.year === season.year).length;
-  f = step(f, freeAgency(f, order, cfg, fcfg, prefs, acfg.prefs.faPoints, advice), 'freeAgency');
+  f = step(f, freeAgency(f, order, cfg, fcfg, prefs, acfg.prefs.faPoints, advice, leftTeam), 'freeAgency');
   const t = aiTrades(f, order, cfg, fcfg, C ? (s, sides) => tradeFits(s, sides, year, C) : undefined, advice);
   f = step(f, t.state, 'trade');
   // Still over the cap: cut down to it.
@@ -341,7 +393,7 @@ export function offseason(w: LeagueWorld, season: LeagueSeason, cfg: LeagueSimCo
   const unsigned: Record<PlayerId, number> = {};
   for (const id of freeAgents(f)) unsigned[id] = (w.unsigned[id] ?? 0) + 1;
   const ledger = withMoves(w.ledger ?? emptyLedger(), year, moves, cfg.history.ledgerSeasons ?? 3);
-  return { world: { ...w, franchise: { ...f, clock: { year, phase: 'preseason', week: 0 } }, careers, hall, unsigned, ledger }, moves: { retired: r.retired.length, drafted, trades: t.trades.length }, ...(usageMoves ? { usageMoves } : {}) };
+  return { world: { ...w, franchise: { ...f, clock: { year, phase: 'preseason', week: 0 } }, careers, hall, ...(kept.length ? { kept } : {}), unsigned, ledger, ...(lessons ? { taught, coaches } : {}) }, moves: { retired: r.retired.length, drafted, trades: t.trades.length }, ...(usageMoves ? { usageMoves } : {}) };
 }
 
 /** One year: the season, then the offseason. `onWeek` sees each week as it's played (the broadcast). */
@@ -372,8 +424,8 @@ export function afterSeason(w: LeagueWorld, season: LeagueSeason, ruled: LeagueS
   // A league that has been measured is measured again every offseason, as it now stands (rosters, staffs, rules).
   const mcfg = cfg.adjusted ?? (w.adjusted ? DEFAULT_ADJUSTED_CONFIG : undefined);
   // One expected-points source: the coming season's start is worked out now and kept, so the saved world carries it.
-  const booted = withEpStart(next, ruled.game);
-  return mcfg ? measured(booted, cfg, mcfg) : booted;
+  const booted = withEpStart(next, ruled.game), done = mcfg ? measured(booted, cfg, mcfg) : booted;
+  return writerOn(cfg) ? deskYear(w, season, done, WRITER_PARTS) : done;
 }
 
 /** The league's sim settings with its rulebook merged in: what its next games are played with. */
