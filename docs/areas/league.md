@@ -10,6 +10,7 @@ Read this before working in this area; update it in every PR that changes the ar
 - A rule change can be tried on its review (`src/league/rule_trial.ts` pure, `src/client/league/rule_trial.ts`, 2026-12-30, [decision](../decisions/understanding_impacts.md)): 24 games under each rulebook, same teams and seeds, engine callers; a count is told only past 3 of its own standard errors. Kicks aren't counted: a league box keeps none.
 - `reshapeEffect` (`sandbox/players.ts`, 2026-12-30) says what "reshape every player now" would do. Reshaping always starts from the players as they are, so it stacks: that is told, not fixed.
 
+- Rare bodies in draft classes (`LeagueSimConfig.freaks`, off; `addScoutingClass`, 2026-12-30, [decision](../decisions/rare_bodies.md)): the switch-on moves `long` and the adaptive stepper pins, its own PR.
 - `nextInSeason` (`src/league/myseason/view.ts`) says what a part-played season has next: the week, the playoffs, or that it is over (screens said "week 19 next" once it was; 2026-12-30).
 - `sampleClass` (`sandbox/samples.ts`, 2026-12-30): a draft class from a seed of its own, for showing shapes.
 - `src/league/myseason/hurt.ts` says who is out right now, for screens (2026-12-30): the season's ledger, or the next playoff game's list.

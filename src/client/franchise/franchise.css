@@ -93,6 +93,11 @@ button.cr-follow.on { background: var(--c-accent-soft); color: var(--c-accent); 
 .tr-chips { flex-wrap: wrap; }
 .tr-room { display: grid; gap: 6px; margin: 0 0 var(--sp-3); font-size: var(--fs-sm); color: var(--c-ink-2); }
 .tr-cut { min-height: var(--tap); max-width: 100%; padding: 0 var(--sp-3); }
+.tr-yours { margin: 0 0 var(--sp-4); font-size: var(--fs-sm); color: var(--c-ink-2); }
+.tr-yours b { color: var(--c-ink); }
+.tr-yours ul { margin: 4px 0 0; padding-left: 18px; }
+.xs .tr-start { display: flex; align-items: center; gap: var(--sp-2); min-height: var(--tap); color: var(--c-ink); }
+.xs .tr-start input { width: 20px; min-width: 0; height: 20px; min-height: 0; flex: none; accent-color: var(--c-good); }
 .tr-moves { margin: 0 0 var(--sp-3); font-size: var(--fs-sm); color: var(--c-ink-2); }
 .tr-moves b { color: var(--c-ink); }
 .tr-moves ul { margin: 4px 0 0; padding-left: 18px; }
