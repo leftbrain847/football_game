@@ -26,7 +26,7 @@ const made = (w: LeagueWorld, y: number, games: number): LeagueSeason => {
   // Every week counted for the men who were promised a job, as a season does.
   const step = weekStep(w, { ...cfg, inSeason: { enabled: false } });
   let x: LeagueSeason = s;
-  for (let k = 1; k <= games; k++) { x = { ...x, week: k, games: [...x.games, ...x.schedule.games.filter((g) => g.week === k).map((g) => ({ ...g, score: [1, 0] as [number, number], ot: false, plays: 1 }))], out: [...(x.out ?? []), []] }; if (step) x = step(x); }
+  for (let k = 1; k <= games; k++) { const before = x; x = { ...x, week: k, games: [...x.games, ...x.schedule.games.filter((g) => g.week === k).map((g) => ({ ...g, score: [1, 0] as [number, number], ot: false, plays: 1 }))], out: [...(x.out ?? []), []] }; if (step) x = step(x, before); }
   return { ...x, games: [] };
 };
 /** Two promises a team, to men its staff wants: one a job, one that he is safe. */

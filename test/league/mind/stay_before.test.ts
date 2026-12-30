@@ -60,7 +60,12 @@ describe('a league some summers old', () => {
   };
   let w = world;
   const lived = new Map<string, { team: string; years: number }>();
-  const live = (): void => { for (const [t, r] of Object.entries(w.franchise.rosters)) for (const id of [...r.active, ...r.practice, ...r.reserve]) { const l = lived.get(id); lived.set(id, { team: t, years: l?.team === t ? l.years + 1 : 1 }); } };
+  // A season on nobody's roster ends a run: a man let go who signs back a year later is new here again.
+  const live = (): void => {
+    const was = new Map(lived);
+    lived.clear();
+    for (const [t, r] of Object.entries(w.franchise.rosters)) for (const id of [...r.active, ...r.practice, ...r.reserve]) { const l = was.get(id); lived.set(id, { team: t, years: l?.team === t ? l.years + 1 : 1 }); }
+  };
   const vets = new Set(Object.values(world.franchise.players).filter((p) => p.experience > 0).map((p) => p.id));
   const said: { player: string; years: number; real: number; year: number; vet: boolean }[] = [], rows: { before: StayPreview; real: number }[] = [];
   for (let y = 0; y < 7; y++) {
