@@ -193,3 +193,4 @@ One file per topic. Read the file for the area you're changing before you change
 - [The writer, read as a fan](the_writer_read.md): the bar his columns are read against: seven sample columns from real sim facts, what makes them work, and what bad ones look like.
 - [Understanding impacts](understanding_impacts.md): J, 2026-12-29: every choice says what it does before and what it did after, sizes from the game's own functions; the ranked table of where the screen falls short.
 - [The writer's facts](writer_facts.md): J, 2026-12-29: what the writer may stand on, kind by kind: read off what the league keeps, left out when it can't be known, weighted toward the men the team kept or signed.
+- [Too easy from the 2-yard line](money_goal_line.md): 2026-12-30: one habit scores four tries in five; the corner who waited past the goal line (fix built, off), and why it goes with the corner who reads runs sooner; the quick slants, still open.
