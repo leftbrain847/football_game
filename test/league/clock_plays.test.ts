@@ -110,13 +110,17 @@ describe('in league games', () => {
 
   it('a team that starts kneeling with the lead keeps the ball and wins; the plays are in the box and the log, on no film, and every row replays', () => {
     const n = { kneel: 0, spike: 0, logged: 0 };
+    let kicked = 0;
     for (const [w, js] of [[ctx, jobs], [std.ctx, std.jobs]] as const) for (const j of js) {
       const run = game(clockPlaysGame(true), w, j);
-      let winner: 0 | 1 | null = null;
+      let winner: 0 | 1 | null = null, spiker: 0 | 1 | null = null;
       for (;;) {
         const p = run.peek();
         const cp = p?.kind === 'snap' && (p.snap.playId === 'kneel' || p.snap.playId === 'spike') ? p.snap.playId : null;
         const off = p && p.kind !== 'over' ? p.series.drive.offense : null;
+        // The step after a spike is the kick it was for, by the same team.
+        if (spiker !== null) { expect(p).toMatchObject({ kind: 'kick', call: 'fieldGoal', team: spiker }); kicked++; }
+        spiker = cp === 'spike' ? off : null;
         if (winner !== null && off !== null) { expect(off).toBe(winner); expect(cp).toBe('kneel'); }
         if (cp === 'kneel' && p!.clock.quarter > 2) winner = off;
         if (cp) n[cp]++;
@@ -140,6 +144,8 @@ describe('in league games', () => {
     }
     expect(n.kneel).toBeGreaterThan(0);
     expect(n.logged).toBe(n.kneel + n.spike);
+    expect(n.spike).toBeGreaterThan(0);
+    expect(kicked).toBe(n.spike);
   });
 
   it('a person\'s own kneel and spike: his snap, whatever the switch, used up as his call', () => {
