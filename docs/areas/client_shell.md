@@ -6,6 +6,7 @@ Read this before working in this area; update it in every PR that changes the ar
 - `src/client/`
 - `src/app.ts`
 
+- The player card says how far a moved man is through the `learning` hook (`explore/hooks.ts`), set by the hub (2026-12-30).
 - The player card says who is hurt through the `hurt` hook (`explore/hooks.ts`), set by the hub (2026-12-30).
 
 ## Contract with other areas
@@ -32,6 +33,7 @@ Files other areas import (changing these can break them; typecheck and tests cat
 ## Current state
 - Trends, Bodies opens on what a starter looks like (`insight/bodies.ts`, 2026-12-30, [decision](../decisions/league_insight.md)): a position picker (`pos` on the trends route), four charts, every position's first seasons against its last. `lineChart` takes `error`: a shaded band round its first series.
 - Story asks "Has football settled?" once there are 20 seasons (`insight/settled.ts`, 2026-12-30, [decision](../decisions/league_insight.md)).
+- The design system's stat tiles (`ds/components.css`) lay out as written again: the drive strip's stylesheet had the same names and is on every page (2026-12-30, `test/client/drive_story_css.test.ts`). Its `ds-title` and `ds-kicker` still reach page headings.
 - Settings and the game's ⚙ sheet share `levelWords` (`src/client/difficulty.ts`, 2026-12-30): each level's line, then its sizes on your ball, the other way when you defend, and the guide dots.
 - A screen that saves reads the franchise through its host at the time (`o.state()`), never the copy it was drawn from. Roster's What pays (2026-12-30) measured and saved from Roster's copy, which undid anything changed since.
 - `test/client/sim_pool.test.ts` has a pool whose worker answers with an error (its stand-in, `standIn`, breaks through `onerror` instead): use it for what a thrown job does (2026-12-30).

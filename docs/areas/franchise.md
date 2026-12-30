@@ -8,8 +8,10 @@ Read this before working in this area; update it in every PR that changes the ar
 - `src/client/franchise/`
 - `src/client/depth/`
 
+- A prospect's story lines (`scouting/prospects.ts`) are read again years later by the league area's `storyOf`: a change to the draws or the words there changes men already in a league.
 - `rareBodyOf` (`outliers.ts`, 2026-12-30) names a man's rare body as he is today. No screen shows it yet.
 - The saves list says the week a part-played season is at (`SlotEntry.next`, written with each save; 2026-12-30): the file's own clock stays in preseason until the season is over.
+- Snaps at a new position: games you play credit them at once (`recordGame`); simmed ones at the year's end (`src/league/moved_snaps.ts`). Say progress with `learningLine`/`progressWords` (2026-12-30, [decision](../decisions/move_to_position.md)).
 - Who is hurt this week comes from `hurtNow`/`teamHurt` (`src/league/myseason/hurt.ts`), never from `Player.injury` (last year's leftovers in season); the depth chart shows it and must not store it (2026-12-30, [decision](../decisions/injuries_and_rotation.md)).
 - `toEngineRatings` hands over a copy on purpose (a fixed shape the engine reads faster; 2026-12-28).
 - "Before the N season" (`src/client/franchise/summer.ts`, 2026-12-30, [decision](../decisions/understanding_impacts.md)): what the offseason did to your team, from the league's ledger (`src/league/summer.ts`). It opens when a one-season run ends past an offseason with the Team page showing, and from "Last offseason" at the top of Roster (`RosterHomeOptions.actions`: the row of tools under the table is full at 390 px). Several seasons at once: only the button, for the last one.

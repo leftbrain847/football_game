@@ -70,6 +70,7 @@ import { openSummer, SUMMER_WORDS } from './summer';
 import { summerOf } from '../../league/summer';
 import { withChartInForce } from '../../league/store/charts';
 import { carryYear } from '../../league/store/rewind';
+import { learningLine } from '../../league/moved_snaps';
 import { hurtLine, nextInSeason } from '../../league/myseason';
 import { franchiseLook } from '../game/watch3d';
 
@@ -183,6 +184,7 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
   }));
   registerExploreHooks({
     follow,
+    learning: (id) => learningLine(state, id),
     hurt: (id) => hurtLine(state, id),
     franchise: () => state,
     face: (p, size) => facePortrait(p.id, size),

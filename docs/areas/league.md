@@ -10,8 +10,10 @@ Read this before working in this area; update it in every PR that changes the ar
 - A rule change can be tried on its review (`src/league/rule_trial.ts` pure, `src/client/league/rule_trial.ts`, 2026-12-30, [decision](../decisions/understanding_impacts.md)): 24 games under each rulebook, same teams and seeds, engine callers; a count is told only past 3 of its own standard errors. Kicks aren't counted: a league box keeps none.
 - `reshapeEffect` (`sandbox/players.ts`, 2026-12-30) says what "reshape every player now" would do. Reshaping always starts from the players as they are, so it stacks: that is told, not fixed.
 
+- Player card parts (2026-12-30, [decision](../decisions/player_card_parts.md)), used by no screen yet: `mind/story.ts` (`storyOf`: his background line, worked out again from the seed through `classOf`, never saved), `mind/habits.ts` (`habitOf`: what he leans on against his position, from `tendencies`).
 - Rare bodies in draft classes (`LeagueSimConfig.freaks`, off; `addScoutingClass`, 2026-12-30, [decision](../decisions/rare_bodies.md)): the switch-on moves `long` and the adaptive stepper pins, its own PR.
 - `nextInSeason` (`src/league/myseason/view.ts`) says what a part-played season has next: the week, the playoffs, or that it is over (screens said "week 19 next" once it was; 2026-12-30).
+- `learnMoved` (`moved_snaps.ts`) adds a finished season's simmed snaps to the men you moved, before the offseason; `movedSnaps.everyone` (off) does it for every team's moved men and moves pins (2026-12-30).
 - `src/league/myseason/hurt.ts` says who is out right now, for screens (2026-12-30): the season's ledger, or the next playoff game's list.
 - A job that throws in a sim worker rejects its own caller too (`pool.ts`, 2026-12-30): a lone one (an offseason, a digest) used to wait forever.
 - `summerOf` (`src/league/summer.ts`, 2026-12-30): one team's last offseason (stayed, came, left, cap) read from the ledger's week-0 moves; a new offseason step must go through `settle` to show up in it.
@@ -24,6 +26,7 @@ Read this before working in this area; update it in every PR that changes the ar
 - `withCharts` (`usage/inseason.ts`) leaves out men no longer on the team; `store/charts.ts` puts the season's chart into the file before an edit (2026-12-30, [decision](../decisions/in_season_depth_charts.md)).
 - A file can hold its league before its first draft ends (rules, practice games): `worldOf` (`src/league/saved.ts`) signs any rostered man with no deal (`contracted`, 2026-12-30), as `newWorld` does. Before, the class drafted then had none and most walked after a year.
 - Speed (2026-12-28): a game keeps its config laid once (`resolver`, `resolved(...)` in `match.ts`) and its staffs' film shrunk once a call and play (`cellsOf` in `adapt/ingame.ts`, `CounterMemo.cells`); a staff's film must not change during a game.
+- `GameRun.fourthDown` (`match.ts`, 2026-12-30): what the staff with the ball would do on fourth down and the odds it weighed, for a screen to ask a person; no step reads it ([decision](../decisions/your_fourth_down.md)).
 
 - Your play spreads (`insight/spread.ts`, `insight/play_changes.ts`, off in `spread_config.ts`): the story of a play the user drew ([decision](../decisions/your_play_spreads.md)). `giveDesign` keeps who it was given to only with the switch on. Its screen is "Where it went" at the top of a drawn play's page (`src/client/league/spread.ts`, behind the same switch).
 
