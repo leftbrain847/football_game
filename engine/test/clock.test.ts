@@ -156,7 +156,8 @@ describe('quarters, halftime, the end, overtime', () => {
     expect(afterPlay(scored([10, 10], 0), scored([13, 10], 1), ot, ev, fullConfig({ clock: { overtime: { rule: 'suddenDeath' } } }))).toMatchObject({ phase: 'final', winner: 0 });
   });
 
-  it('overtime waits for a try that can still tie or win it', () => {
+  it('overtime waits for a try that can still tie or win it, once the switch is on', () => {
+    const TRY = { clock: { overtime: { tryDecides: true } } }, cfg = fullConfig(TRY);
     const ot = at(5, 200, { overtime: { possessions: [1, 0] } }), ev = { playSeconds: 5, stop: 'score' as const };
     const touchdown = (score: [number, number]): SeriesState => ({ ...scored(score, 0), last: { outcome: 'touchdown', yards: 5 } });
     // Down seven, team 1 scores: 16-17 with the try to come.
@@ -172,12 +173,12 @@ describe('quarters, halftime, the end, overtime', () => {
     expect(afterPlay(scored([19, 10], 1), touchdown([19, 16]), ot, ev, cfg)).toMatchObject({ phase: 'final', winner: 0 });
     expect(afterPlay(scored([13, 10], 1), touchdown([13, 16]), ot, ev, cfg)).toMatchObject({ phase: 'final', winner: 1 });
     // A tiered try can be worth three.
-    expect(afterPlay(scored([19, 10], 1), touchdown([19, 16]), ot, ev, fullConfig({ specialTeams: { tries: { mode: 'xfl' } } }))).toMatchObject({ phase: 'play' });
+    expect(afterPlay(scored([19, 10], 1), touchdown([19, 16]), ot, ev, fullConfig({ ...TRY, specialTeams: { tries: { mode: 'xfl' } } }))).toMatchObject({ phase: 'play' });
     // Three more from a house rule that pays the offense.
-    const pays = fullConfig({ customRules: { list: [{ name: 'Pays', when: [{ id: 'touchdown' }], then: { id: 'offensePoints', n: 3 } }] } });
+    const pays = fullConfig({ ...TRY, customRules: { list: [{ name: 'Pays', when: [{ id: 'touchdown' }], then: { id: 'offensePoints', n: 3 } }] } });
     expect(afterPlay(scored([19, 10], 1), touchdown([19, 16]), ot, ev, pays)).toMatchObject({ phase: 'play' });
-    // The switch off (seasons played before it): over before the try.
-    expect(afterPlay(scored([17, 10], 1), td, ot, ev, fullConfig({ clock: { overtime: { tryDecides: false } } }))).toMatchObject({ phase: 'final', winner: 0 });
+    // The switch off, as shipped: over before the try.
+    expect(afterPlay(scored([17, 10], 1), td, ot, ev, fullConfig())).toMatchObject({ phase: 'final', winner: 0 });
     // A kick run back for the touchdown waits too.
     const kick: KickResult = { kind: 'kickoff', team: 0, good: true, blocked: false, distanceYds: 63, returnYds: 98, touchback: false, returnTd: true, points: 6, scoredBy: 1 };
     expect(afterPlay(scored([17, 10], 1), { ...scored([17, 16], 0), lastKick: kick }, ot, ev, cfg)).toMatchObject({ phase: 'play' });
@@ -186,13 +187,13 @@ describe('quarters, halftime, the end, overtime', () => {
 
 describe('a kickoff with no time left', () => {
   it('means nothing at the end of a half or the game; between other periods it is kicked as the next one starts', () => {
-    const s = scored([7, 3], 1), level = scored([7, 7], 1), ot = (left: number) => at(5, left, { overtime: { possessions: [1, 0] } });
+    const cfg = fullConfig({ clock: { noKickAfterTime: true } }), s = scored([7, 3], 1), level = scored([7, 7], 1), ot = (left: number) => at(5, left, { overtime: { possessions: [1, 0] } });
     expect([noTimeToKick(s, at(2, 0), cfg), noTimeToKick(s, at(4, 0), cfg), noTimeToKick(level, at(4, 0), cfg)]).toEqual([true, true, true]);
     expect([noTimeToKick(s, at(1, 0), cfg), noTimeToKick(s, at(3, 0), cfg), noTimeToKick(s, at(4, 1), cfg)]).toEqual([false, false, false]);
     // Overtime: over when somebody leads or it was the last period; level with a period to come, it is kicked.
-    const more = fullConfig({ clock: { overtime: { maxPeriods: 3 } } });
+    const more = fullConfig({ clock: { noKickAfterTime: true, overtime: { maxPeriods: 3 } } });
     expect([noTimeToKick(s, ot(0), more), noTimeToKick(level, ot(0), more), noTimeToKick(level, ot(0), cfg)]).toEqual([true, false, true]);
-    expect(noTimeToKick(s, at(4, 0), fullConfig({ clock: { noKickAfterTime: false } }))).toBe(false);
+    expect(noTimeToKick(s, at(4, 0), fullConfig())).toBe(false);
   });
 });
 
