@@ -49,6 +49,8 @@ const moneyFact = (r: StayReason, x: Range, fact: string | null): string | null 
 
 /** Said once above the list: what the prices are, and what they are not. */
 export const BEFORE_NOTE = 'A look ahead: the rest of your season and the summer, run many times over from what you know today. A price range is where four in five of them land.';
+/** Added in a league whose staffs learn, before they have any film to learn from. */
+export const BLIND_NOTE = 'Your coaches have no film to judge players by yet, so more prices than that may land outside.';
 
 export interface StayLine { reason: StayReason; text: string }
 

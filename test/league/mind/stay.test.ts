@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { generateFranchise, overall, withCareer } from '../../../src/franchise';
 import { DEFAULT_CONTRACT_CONFIG as C, apyOf, capHit, lastYearOf, marketOf, payroll } from '../../../src/franchise/contracts';
-import { DEFAULT_LEAGUE_SIM_CONFIG, newSeason, newWorld, offseason } from '../../../src/league';
+import { DEFAULT_LEAGUE_SIM_CONFIG, newSeason, freeAgency, newWorld, offseason } from '../../../src/league';
 import { DEFAULT_STAY_CONFIG, STAY_REASONS, answersOf, stayAsk, stayBookOf, stayFacts, stayPoints, stayRange, yearsHere, type StayFacts } from '../../../src/league/mind/stay';
 import { configOfSnapshot, snapshotOf } from '../../../src/league/store/season_log';
 import { transactionsOf } from '../../../src/league/transactions';
@@ -158,6 +158,20 @@ describe('a summer with it on', () => {
     expect(left).toBeGreaterThan(5);
     expect(size(f)).toBeGreaterThan(size(off) - left / 2);
     for (const r of Object.values(f.rosters)) expect(r.active.length).toBeLessThanOrEqual(53);
+  });
+
+  it('the extra turn is that team’s alone, and only fills a place', () => {
+    // Every roster one man short, plenty of men free, no turns but the extra ones: [a] lost two men, [b] none, [c] one but is full.
+    const s0 = smallFranchise(), [a, b, c] = s0.league.teams.map((t) => t.id) as [string, string, string], none = { ...SMALL, freeAgency: { ...SMALL.freeAgency, rounds: 0, practiceFill: 0 } };
+    const cut = (t: string, n: number): string[] => s0.rosters[t]!.active.slice(-n), gone = [...cut(a, 3), ...cut(b, 3)];
+    const s = { ...s0, rosters: Object.fromEntries(Object.entries(s0.rosters).map(([t, r]) => [t, { ...r, active: r.active.filter((id) => !gone.includes(id)) }])) };
+    const left = new Map([[cut(a, 3)[0]!, a], [cut(a, 3)[1]!, a], [cut(b, 3)[0]!, c]]);
+    const after = freeAgency(s, [a, b, c], none, undefined, undefined, undefined, undefined, left), n = (x: typeof s, t: string): number => x.rosters[t]!.active.length;
+    expect([n(after, a) - n(s, a), n(after, b) - n(s, b)]).toEqual([2, 0]);
+    expect(after.rosters[a]!.active).not.toContain(cut(a, 3)[0]);
+    expect(n(s, c)).toBe(53);
+    expect(after.rosters[c]).toEqual(s.rosters[c]);
+    expect(freeAgency(s, [a, b, c], none).rosters[a]!.active).toEqual(s.rosters[a]!.active);
   });
 
   it('every team is still under the cap with every man under contract', () => {
