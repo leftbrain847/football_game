@@ -654,6 +654,8 @@ export interface GameRun {
   peek(override?: SnapOverride): PeekedStep | null;
   /** The result, once `done` (the same object on every call). */
   finish(): GameResult;
+  /** How well the defense facing `offense` knows a program (0 to 1, `familiarity`): what its reactions on a snap of it are scaled by. Null where nothing scales them. */
+  knows(offense: Team, programId: string): number | null;
   /**
    * From the next step on, `team` lines up with `lineup` in place of the game's own (a depth chart changed for this
    * game only, J 2026-12-12): the men hurt in the game stay out, and kicks keep the game's opening kicker and punter.
@@ -1716,6 +1718,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
     live,
     peek,
     finish,
+    knows: (offense: Team, programId: string): number | null => { const f = famOf(o.staffs?.[offense === 0 ? 1 : 0].staff, programId); return f < 0 ? null : f; },
     relineup: (team: Team, lineup: TeamLineup): void => {
       if (broken) throw new Error(`this game run is broken (${broken.message}): start it again with startGame`);
       if (open) throw new Error('a live step is still open: finish it, or start the game again with startGame');
