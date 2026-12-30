@@ -8,6 +8,8 @@
  */
 import { DEFAULT_SAVE_CONFIG, readSave, writeSave, type ReadResult, type SaveConfig, type SaveMeta } from '../../franchise';
 import type { FranchiseState } from '../../franchise';
+import { nextInSeason } from '../../league/myseason';
+import { checkpointIn } from '../../league/store/rewind';
 
 /** Where saves go. Async, so IndexedDB, localStorage and a test stand-in share one shape. */
 export interface SaveBackend {
@@ -77,7 +79,12 @@ export async function openSaves(): Promise<SaveBackend> {
   return memoryBackend();
 }
 
-export interface SlotEntry { slot: string; meta: SaveMeta }
+export interface SlotEntry {
+  slot: string;
+  meta: SaveMeta;
+  /** What a season part played has next (`nextInSeason`; the file's own clock stays in preseason through it); absent: none is. */
+  next?: string;
+}
 
 /** The save list (newest first). A damaged list reads as empty; the saves themselves are untouched. */
 export async function listSlots(b: SaveBackend): Promise<SlotEntry[]> {
@@ -121,7 +128,8 @@ export async function saveFranchise(b: SaveBackend, slot: string | null, state: 
     if (old !== null) await b.set(keyOf(id, 'backup'), old);
     await b.set(keyOf(id, 'save'), text);
     await b.remove(keyOf(id, 'next'));
-    await writeIndex(b, [{ slot: id, meta: check.meta }, ...list.filter((e) => e.slot !== id)]);
+    const year = checkpointIn(state);
+    await writeIndex(b, [{ slot: id, meta: check.meta, ...(year ? { next: nextInSeason(year.season) } : {}) }, ...list.filter((e) => e.slot !== id)]);
   } catch (e) {
     await b.remove(keyOf(id, 'next')).catch(() => undefined);
     const quota = e instanceof Error && /quota/i.test(`${e.name} ${e.message}`);
