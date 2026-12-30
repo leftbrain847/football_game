@@ -275,7 +275,7 @@ function cornerForce(state: PlayState, d: Stone, key: { pos: Vec; vel: Vec }, sp
   if (state.timeMs < cornerReadAt(state, d, key, side, config) || state.yac?.kind !== 'run' || (key.pos.x - state.spotX) * side <= 0) return null;
   // Close to him he tackles; already inside him he runs the angle.
   if (distance(d.pos, key.pos) <= E.closeYds || (d.pos.x - key.pos.x) * side < 0) return null;
-  return { type: 'seek', point: { x, y: Math.max(key.pos.y, state.losY) + E.cornerYds }, speed, arrive: true };
+  return { type: 'seek', point: { x, y: Math.max(key.pos.y, state.losY) + E.cornerYds * (E.cornerNearGoal ? depthScale(state.losY, config) : 1) }, speed, arrive: true };
 }
 
 /** The safeties' and corners' orders on a run, once they have read it. */
