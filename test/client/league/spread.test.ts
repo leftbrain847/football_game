@@ -14,7 +14,7 @@ const names: SpreadNames = {
 };
 const taker = (team: string, o: Partial<Taker> = {}): Taker => ({ team, season: 2030, firstRun: { season: 2030, week: 4 }, from: null, still: true, ...o });
 const grown = (id: string, o: Partial<Grown> = {}): Grown => ({ id, name: `Play ${id}`, parent: 'user.1', steps: 1, by: 'b', born: 2031, died: null, teams: 1, peakTeams: 1, changes: ['Run to the other side'], ...o });
-const story = (o: Partial<PlaySpread> = {}): PlaySpread => ({ id: 'user.1', gave: ['me'], takers: [], unsure: [], grown: [], ...o });
+const story = (o: Partial<PlaySpread> = {}): PlaySpread => ({ id: 'user.1', firstSure: true, gave: ['me'], takers: [], unsure: [], grown: [], ...o });
 const film = (o: Partial<SpreadFilm> = {}): SpreadFilm => ({
   seasons: [2030], yours: { snaps: 40, epa: 0.2 }, theirs: { snaps: 3, epa: null }, bySeason: [{ season: 2030, yours: { snaps: 40, epa: 0.2 }, theirs: { snaps: 3, epa: null } }], defense: null, call: null, turnedTo: null, ...o,
 });
@@ -24,6 +24,7 @@ describe('where your play went', () => {
   it('who was first, by the week it was run; the playoffs are not week 101', () => {
     expect(firstWords(story({ takers: [taker('b')] }), names)).toBe('B was the first to take it into a game, in week 4 of 2030.');
     expect(firstWords(story({ takers: [taker('b', { firstRun: { season: 2030, week: 101 } })] }), names)).toBe('B was the first to take it into a game, in the 2030 playoffs.');
+    expect(firstWords(story({ takers: [taker('b')], unsure: ['x'], firstSure: false }), names)).toBe('B took it, and first ran it in week 4 of 2030.');
     expect(firstWords(story({ takers: [taker('b', { firstRun: null })] }), names)).toBe('B took it for 2030.');
     expect(firstWords(story(), names)).toBe('No other team is on record with it yet.');
   });

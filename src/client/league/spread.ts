@@ -33,6 +33,8 @@ const whenShort = (r: { season: number; week: number }): string => (r.week >= PL
 export function firstWords(s: PlaySpread, n: Pick<SpreadNames, 'team'>): string {
   const first = s.takers[0];
   if (!first) return s.unsure.length ? `${plural(s.unsure.length, 'other team')} ran it once. None has it now.` : 'No other team is on record with it yet.';
+  // A team the record is unsure of ran it earlier: this one took it, but may not have been the first.
+  if (first.firstRun && !s.firstSure) return `${n.team(first.team)} took it, and first ran it ${when(first.firstRun)}.`;
   return first.firstRun ? `${n.team(first.team)} was the first to take it into a game, ${when(first.firstRun)}.` : `${n.team(first.team)} took it for ${first.season}.`;
 }
 
