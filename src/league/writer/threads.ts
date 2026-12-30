@@ -39,7 +39,7 @@ export const ANSWERS = {
   can_he_keep_it: ['kept_it', 'lost_it'],
   will_it_ever_come: ['it_came'],
   will_he_get_it_back: ['got_it_back'],
-  was_it_right: ['right', 'wrong'],
+  was_it_right: ['right', 'not_really', 'wrong'],
   will_he_be_back: ['came_back'],
   is_he_the_same: ['same', 'not_quite', 'lost_it'],
   can_he_do_it_again: ['did_it_again', 'one_year'],
@@ -81,8 +81,8 @@ export type Why = (typeof WHYS)[number];
  */
 export interface Mention { story: string; why: Why; facts: string[]; since: When }
 
-/** A season of his here. `mine`: the share of the games he played that he started. `per`: his main number a game. */
-interface SeasonNote { year: number; fact: string; share: number; mine: number; games: number; rank: number | null; per: number | null; hurt: boolean }
+/** A season of his here. `share`: the share of the team's games he started, or, in a year he was hurt, of the games he could play. `played`: the share of its games he played in. `per`: his main number a game. */
+interface SeasonNote { year: number; fact: string; share: number; played: number; games: number; rank: number | null; per: number | null; hurt: boolean }
 
 /** What is noted of a man on the team whether or not he ever becomes a story. */
 export interface Man {
@@ -98,6 +98,8 @@ export interface Man {
   deal: { year: number; years: number; apy: number; per: number | null } | null;
   /** His last long injury, until it is settled. */
   hurt: { fact: string; when: When; before: SeasonNote | null } | null;
+  /** The last season he missed time hurt. */
+  out: number;
   /** The seasons a job won, a job lost and a career mark were last told: once a season each. */
   told: { job: number; benched: number; mark: number };
   /** By stat: his best day and his last career mark told. Only a better day, or twice the mark, is told again. */
@@ -123,6 +125,8 @@ export interface StoryConfig {
   /** Share of the team's games started that makes a season a starter's, and the share below which he didn't play. */
   starter: number;
   bench: number;
+  /** Games enough to judge a year he was hurt by the ones he played. */
+  fairGames: number;
   /** A pick from this round on is a late one. */
   lateRound: number;
   /** Seasons without the job that make a wait a long one. */
@@ -187,6 +191,7 @@ export const DEFAULT_STORY_CONFIG: StoryConfig = {
   },
   starter: 0.6,
   bench: 0.25,
+  fairGames: 4,
   lateRound: 5,
   waitSeasons: 2,
   highPickSeasons: 3,
@@ -300,7 +305,7 @@ function moment(b: StoryBook, when: When, facts: readonly Fact[], cfg: StoryConf
       seen.set(f.players[0], s);
     }
   }
-  for (const id of seen.keys()) b.men[id] ??= { id, came: null, pos: null, born: null, notes: [], seasons: [], deal: null, hurt: null, told: { job: 0, benched: 0, mark: 0 }, best: {}, marks: {} };
+  for (const id of seen.keys()) b.men[id] ??= { id, came: null, pos: null, born: null, notes: [], seasons: [], deal: null, hurt: null, out: 0, told: { job: 0, benched: 0, mark: 0 }, best: {}, marks: {} };
   // The year is over: a man with no season to look back on spent it without a start, and that is part of his story too.
   const touched = (over ? Object.keys(b.men) : [...seen.keys()]).sort();
   for (const id of touched) {
@@ -350,6 +355,7 @@ function note(m: Man, x: Seen, when: When, over: boolean, titles: readonly Fact[
     const f = x[part]?.[0];
     if (f && !x.start && m.told[part] !== when.year) { m.told[part] = when.year; add(f); }
   }
+  if (x.hurt || x.back) m.out = when.year;
   for (const f of x.hurt ?? []) if (is(f, 'seasonEnding') || (num(f, 'weeks') ?? 0) >= cfg.longInjury) {
     m.hurt = { fact: f.id, when: { ...when }, before: [...m.seasons].reverse().find((n) => !n.hurt) ?? null };
     add(f);
@@ -358,7 +364,7 @@ function note(m: Man, x: Seen, when: When, over: boolean, titles: readonly Fact[
     const f = x.season?.[0], hurt = m.hurt?.when.year === when.year;
     if (f) {
       const games = num(f, 'games') ?? 0, of = num(f, 'of') ?? 0, starts = num(f, 'starts') ?? 0, n = num(f, 'n');
-      m.seasons.push({ year: when.year, fact: f.id, share: of > 0 ? starts / of : 0, mine: games > 0 ? starts / games : 0, games, rank: num(f, 'rank'), per: n !== null && games > 0 && cfg.measures.includes(String(f.data['st'])) ? n / games : null, hurt });
+      m.seasons.push({ year: when.year, fact: f.id, share: m.out === when.year && games >= cfg.fairGames ? starts / games : of > 0 ? starts / of : 0, played: of > 0 ? games / of : 0, games, rank: num(f, 'rank'), per: n !== null && games > 0 && cfg.measures.includes(String(f.data['st'])) ? n / games : null, hurt });
       add(f);
       if (m.seasons[m.seasons.length - 1]!.share > 0) for (const t of titles) add(t);
     }
@@ -397,7 +403,7 @@ function shapeOf(m: Man, x: Seen, when: When, over: boolean, followed: boolean, 
   if (started(s, cfg)) {
     const before = m.seasons[n - 2], first = m.seasons.filter((q) => started(q, cfg)).length === 1;
     // Back from a lost year: a story once he has the job again.
-    if (m.hurt && m.hurt.when.year < when.year && before?.hurt && !started(before, cfg) && (started(m.hurt.before ?? undefined, cfg) || before.mine >= cfg.starter)) return { kind: 'comeback', asks: 'is_he_the_same' };
+    if (m.hurt && m.hurt.when.year < when.year && before?.hurt && before.played < cfg.starter && (started(m.hurt.before ?? undefined, cfg) || started(before, cfg))) return { kind: 'comeback', asks: 'is_he_the_same' };
     if (here >= cfg.lastSeasons && ageIn(m, when.year) >= byPos(cfg.lastAge, m.pos)) return { kind: 'last_years', asks: 'how_long' };
     // Only a man seen since he came, or since the league began: anyone else may have had the job before.
     if (first && m.came && m.seasons[0]!.year === m.came.year) {
@@ -421,12 +427,12 @@ function strength(m: Man, kind: Shape, cfg: StoryConfig): number {
 
 const ids = (notes: readonly (SeasonNote | null | undefined)[]): string[] => notes.flatMap((n) => (n ? [n.fact] : []));
 
-/** Was the deal right, once `need` seasons of it are in: he had the job for at least half of them, and did in it most of what he did before. */
+/** Was the deal right, once `need` seasons of it are in: he had the job for at least half of them, and did in it most of what he did before. `not_really`: he had the job and did much less with it. */
 function dealt(t: Turn, m: Man, need: number, cfg: StoryConfig): { how: Answer; by: string[] } | null {
   const since = m.seasons.filter((n) => n.year >= t.when.year), good = since.filter((n) => started(n, cfg));
   if (!since.length || since.length < need) return null;
   const per = good.reduce((a, n) => a + (n.per ?? 0), 0) / Math.max(1, good.length);
-  return { how: good.length * 2 >= since.length && (!m.deal?.per || per >= m.deal.per * cfg.sameShare) ? 'right' : 'wrong', by: ids(since) };
+  return { how: good.length * 2 < since.length ? 'wrong' : m.deal?.per && per < m.deal.per * cfg.sameShare ? 'not_really' : 'right', by: ids(since) };
 }
 
 /** What the facts say to the question he is under, or null: nothing yet. `over`: his season is in. */

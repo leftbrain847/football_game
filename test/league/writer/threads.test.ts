@@ -113,7 +113,7 @@ describe('stories over years', () => {
       fact(2031, 0, 'kept', 'v', { years: 3, age: 29, apy: 21000 });
       for (const y of [2031, 2032]) season(y, 'v', 1, y - 2002, { st: 'ry', n: 800, pos: 'RB' });
     });
-    expect(path(one(faded, 'v'))[0]).toBe('one_that_stayed:was_it_right=wrong');
+    expect(path(one(faded, 'v'))[0]).toBe('one_that_stayed:was_it_right=not_really');
     // Let go before it had run: judged on the season there was.
     const short = book(() => {
       season(2030, 'v', 1, 30, { rank: 3 });
@@ -134,6 +134,19 @@ describe('stories over years', () => {
     expect(b.stories).toHaveLength(1);
     expect(one(b, 'a').closed).toBeNull();
     expect(one(b, 'a').kind).toBe('came_home');
+  });
+
+  it('does not say a man lost the job because he was hurt', () => {
+    const b = book(() => {
+      fact(2030, 0, 'drafted', 'c', { round: 7, pick: 220, pos: 'WR' });
+      season(2030, 'c', 1, 22, { pos: 'WR' });
+      fact(2031, 5, 'injury', 'c', { seasonEnding: true });
+      season(2031, 'c', 0.3, 23, { pos: 'WR', games: 5, starts: 5 });
+      // Back, and out again for a while: ten games, all of them started.
+      fact(2032, 6, 'injury', 'c', { weeks: 4 });
+      season(2032, 'c', 0.6, 24, { pos: 'WR', games: 10, starts: 10 });
+    });
+    expect(path(one(b, 'c')).slice(1, 3)).toEqual(['comeback:will_he_be_back=came_back', 'comeback:is_he_the_same=same']);
   });
 
   it('follows him down when he loses the job, and up again', () => {

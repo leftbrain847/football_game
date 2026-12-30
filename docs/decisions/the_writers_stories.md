@@ -15,5 +15,7 @@ J, 2026-12-29: "Less accounts, more depth, and stories followed over years. I ca
 - **Down as well as up.** A followed man who loses the job isn't dropped: the question becomes whether he gets it back. Losing a job never starts a story.
 - **Better days, not every day.** A story keeps a game only when it is his best so far, and a career mark only at twice the last one, one a season.
 - **What the numbers can carry.** "Is he the same" and "was the deal right" look at yards a game against before (three quarters or more), and otherwise only at whether he held the job. Sacks and interceptions swing too much on luck.
+- **Hurt is not benched.** In a year a man missed time hurt, he had the job if he started the games he could play.
+- **"Not really" is an answer.** A man kept on a new deal who holds the job and does well short of what earned it: neither right nor wrong.
 - **Never a feeling.** Men on a line "started side by side for four years". Nothing says they are friends.
 - **The same book either way.** A week at a time, ten seasons at once, or facts in another order: the same stories (tested). `factsNeeded` names every fact the book still stands on, so storage can drop the rest.
