@@ -283,6 +283,7 @@ import { ENGINE_FOURTH, kickOffers, type KickOffer } from '../../game/next/ki_of
 import { runRealismLayer } from '../../game/run_realism';
 import { NEXT_NONE, nextHas, NEXT_FEATURES, nextLayers } from '../../game/next';
 import { catchCallout, catchPadWords, catchWay, DEFAULT_CATCH_PAD } from '../../game/next/ct_pad';
+import { moveEnergy } from '../../game/next/move_energy';
 import { DEFAULT_DU_PAD, duArms, duCallout, duChoices, duHelp, duInput, duSwipe, duWords } from '../../game/next/du_pad';
 import { drawDuBall, drawDuCue, drawDuTap } from './next/du_draw';
 import { CLEAR_SKY, skyFor, skyLayers, skyWords, slantOf, type GameSky } from '../../game/next/wx_weather';
@@ -4482,6 +4483,7 @@ export function runGame(
       move: moveShown(curr, prevV.timeMs + (currV.timeMs - prevV.timeMs) * alpha),
       cue: cueNow(),
       pump: pumpShown(curr, prevV.timeMs + (currV.timeMs - prevV.timeMs) * alpha),
+      moveEnergy: yours() && !watching && !tut ? moveEnergy(curr, cfg()) : null,
       reads: reads === NO_READS ? null : readsShown(reads, curr.yac?.carrierId ?? null, guideOpacity(axisOfPlay(curr.call.type), difficulty[axisOfPlay(curr.call.type)]), cueNow()?.defenderId ?? null),
       marks: marksNow(),
     });
