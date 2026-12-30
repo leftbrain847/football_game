@@ -281,6 +281,7 @@ export function weekFacts(i: WeekInput, cfg: FactsConfig = DEFAULT_FACTS_CONFIG)
     out.push(...gameDeeds(d, when, vs, mine, line, Object.keys(after.players), starters));
     const before1 = new Map<PlayerId, number>();
     for (let w = 1; w < wk; w++) for (const id of startersIn(d, depth, w).keys()) before1.set(id, (before1.get(id) ?? 0) + 1);
+    const whole = chartInWeek({ ...depth, out: [] }, team, wk), usual = startersIn(d, { ...depth, out: [] }, wk);
     for (const [id, slot] of starters) {
       const p = f.players[id];
       if (!p || !played(id, before, after)) continue;
@@ -290,9 +291,9 @@ export function weekFacts(i: WeekInput, cfg: FactsConfig = DEFAULT_FACTS_CONFIG)
         out.push(playerFact(d, when, 'first_start', p, true, { slot, years: p.experience, games: gp, vs, vsName: d.city(vs) }));
       }
       // In for a man who is hurt: the one the healthy chart has there.
-      const healthy = chartInWeek({ ...depth, out: [] }, team, wk)[slot]?.[0], hurt = healthy ? f.players[healthy] : undefined;
+      const healthy = whole[slot]?.[0], hurt = healthy ? f.players[healthy] : undefined;
       const lastWeek = wk > 1 ? startersIn(d, depth, wk - 1).get(id) : undefined;
-      if (hurt && healthy !== id && lastWeek !== slot) out.push(playerFact(d, when, 'stand_in', p, true, { slot, for: fullName(hurt), vs, vsName: d.city(vs) }, { with: [hurt.id] }));
+      if (hurt && healthy !== id && lastWeek !== slot && !usual.has(id)) out.push(playerFact(d, when, 'stand_in', p, true, { slot, for: fullName(hurt), vs, vsName: d.city(vs) }, { with: [hurt.id] }));
     }
     // Career marks and first touchdowns, for men whose whole career the league has.
     for (const id of mine) {
@@ -334,7 +335,7 @@ export function weekFacts(i: WeekInput, cfg: FactsConfig = DEFAULT_FACTS_CONFIG)
     const p = f.players[id], inj = [...after.injuries].reverse().find((x) => x.id === id);
     if (!p || !inj || !playing || !outWas.has(id) || outNow.has(id)) continue;
     const next = startersIn(d, { ...depth, out: [...depth.out.slice(0, wk), [...outNow]] }, wk + 1).has(id), missed = inj.missed - (inj.prior ?? 0);
-    if (next || missed >= cfg.injuryWeeks) out.push(playerFact(d, when, 'return', p, next, { what: inj.kind, missed, ...(next ? { starts: true } : {}) }));
+    if (next || missed >= cfg.injuryWeeks) out.push(playerFact(d, when, 'return', p, next, { what: inj.kind, missed, ...(next ? { starts: true } : {}) }, { share: missed >= cfg.injuryWeeks ? 1 : cfg.ordinary }));
   }
 
   out.push(...soFarFacts(d, i, when, starters, mine));
@@ -402,6 +403,9 @@ function midseasonMoves(d: Desk, was: FranchiseState, when: When, starters: Read
 
 /** The week itself when the team has it off, else 0. */
 const byeOf = (s: LeagueSeason, team: TeamId, w: number): number => (s.schedule.byes[team]?.includes(w) ? w : 0);
+
+/** The league counts games by snaps from scrimmage, so it keeps none for a kicker or a punter: his games are left out. */
+const kicks = (p: Player): boolean => p.position === 'K' || p.position === 'P';
 
 /** The stats his position is told by, only the ones he has. */
 function statData(cfg: FactsConfig, p: Player, l: StatLine): Data {
@@ -479,10 +483,10 @@ export function seasonFacts(i: SeasonInput, cfg: FactsConfig = DEFAULT_FACTS_CON
     const last = [...d.past].reverse().find((x) => x.kind === 'player_season' && x.players[0] === id && x.when.year === s.year - 1);
     const c = i.world.careers[id], known = careerKnown(i.world, p);
     out.push(playerFact(d, when, 'player_season', p, n * 2 > games, {
-      games: gp, starts: Math.min(n, gp), of: games, ...(main ? { st: main, n: v } : {}), ...(rank && rank <= cfg.seasonRank ? { rank } : {}),
+      ...(kicks(p) ? { starts: n } : { games: gp, starts: Math.min(n, gp) }), of: games, ...(main ? { st: main, n: v } : {}), ...(rank && rank <= cfg.seasonRank ? { rank } : {}),
       ...(main && last && typeof last.data['n'] === 'number' ? { prev: last.data['n'] } : {}), ...statData(cfg, p, line),
-      ...(known ? { careerGames: (c?.gp ?? 0) + gp } : {}), deal: p.contract ? p.contract.startYear : 0,
-    }, { share: !gp || !n ? cfg.practice : main ? 1 : cfg.ordinary }));
+      ...(known && !kicks(p) ? { careerGames: (c?.gp ?? 0) + gp } : {}), deal: p.contract ? p.contract.startYear : 0,
+    }, { share: !n || (!gp && !kicks(p)) ? cfg.practice : main ? 1 : cfg.ordinary }));
   }
   return inOrder(out);
 }
@@ -548,7 +552,7 @@ export function offseasonFacts(i: OffseasonInput, cfg: FactsConfig = DEFAULT_FAC
     const p = before.franchise.players[id];
     if (!p) continue;
     const career = addLines(before.careers[id]?.line ?? {}, lineOf(s.players[id])), gone = after.franchise.players[id];
-    const total = { games: (before.careers[id]?.gp ?? 0) + (s.players[id]?.gp ?? 0), all: careerKnown(before, p), ...statData(cfg, p, career) };
+    const total = { ...(kicks(p) ? {} : { games: (before.careers[id]?.gp ?? 0) + (s.players[id]?.gp ?? 0) }), all: careerKnown(before, p), ...statData(cfg, p, career) };
     const m = moves.filter((x) => x.player === id && x.from === team).pop();
     // Dated to the season he won't play: the seasons he gave the team are the ones up to it.
     const here = root(was, p).joined;
