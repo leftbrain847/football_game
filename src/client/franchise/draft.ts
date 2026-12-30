@@ -62,10 +62,11 @@ export const DRAFT_WORDS = {
   picks: (n: number): string => `${n} of your picks`,
   released: 'Released',
   practice: 'To the practice squad',
-  interviews: (left: number): string => `Interviews ${left}`,
+  interviews: (left: number): string => `${left} interview${left === 1 ? '' : 's'} left`,
   interview: (left: number): string => `Interview (${left} left)`,
   interviewed: 'Interviewed ✓',
-  interviewsLeft: (left: number): string => `${left} left this year. What you don’t use is gone when the draft ends.`,
+  interviewsGone: 'No interviews left',
+  interviewsLeft: (left: number): string => (left ? `${left} left this year. What you don’t use is gone when the draft ends.` : 'None left this year. You get new ones for the next draft.'),
   interviewsAbout: 'Sit down with a man before someone takes him. You get a better idea of who he is and how he will grow. It can be wrong, and it can’t be taken back.',
   interviewsNone: 'Nobody yet. Open a prospect’s card and tap Interview.',
 };
@@ -128,8 +129,10 @@ export function openDraftRoom(initial: FranchiseState, opts: DraftRoomOptions): 
   let view: View = { ...PRESETS[0]!.view, name: 'Available', columns: attributeColumns(table), filters: [], sort: { by: 'col', col: 'ovr', dir: 'desc' } };
   /** The rows as shown (sort, filters, chips): what a card opened from the table swipes through. */
   let shown = new Uint32Array(0);
-  /** Draws the open card again (after a pick, a sim or a watch); null while no card is open. */
-  let cardRedraw: (() => void) | null = null;
+  /** How to draw each open card again, the top one last (a card opens over another from Players like him). */
+  const openCards: { redraw: (() => void) | null }[] = [];
+  /** Draws the open cards again (after a pick, a sim, a watch or an interview). */
+  const cardRedraw = (): void => { for (const c of [...openCards]) c.redraw?.(); };
   /** What the open card steps through (to open it again after Move to…). */
   let cardList: () => ArrayLike<number> = () => shown;
   setFaceSource(state);
@@ -237,11 +240,13 @@ export function openDraftRoom(initial: FranchiseState, opts: DraftRoomOptions): 
   /** One tap: select him and open his card, which steps through `list` (the table as shown, or the My team sheet). */
   function openPlayer(row: number, list: () => ArrayLike<number>): void {
     cardList = list;
+    const here: (typeof openCards)[number] = { redraw: null };
+    openCards.push(here);
     openCard({
       table, host: root, open: (r) => openPlayer(r, list), inCompare: () => false, toggleCompare: () => undefined, list,
       onShow: (r) => { selected = table.players[r]?.id ?? null; drawSelection(); },
-      actions: (r, redraw) => { cardRedraw = redraw; return cardActions(r); },
-      onClose: () => { cardRedraw = null; },
+      actions: (r, redraw) => { here.redraw = redraw; return cardActions(r); },
+      onClose: () => { openCards.splice(openCards.indexOf(here), 1); },
     }, row);
   }
 
@@ -265,27 +270,28 @@ export function openDraftRoom(initial: FranchiseState, opts: DraftRoomOptions): 
     const now = interviewsNow(state);
     if (!now) return [];
     const seen = now.held.includes(id);
-    if (!seen && !now.left) return [];
-    const c = chip(seen ? DRAFT_WORDS.interviewed : DRAFT_WORDS.interview(now.left), seen, () => talkTo(id), 'talk');
+    const c = chip(seen ? DRAFT_WORDS.interviewed : now.left ? DRAFT_WORDS.interview(now.left) : DRAFT_WORDS.interviewsGone, seen, () => talkTo(id), 'talk');
     c.disabled = seen || !canInterview(state, id);
     return [c];
   }
 
   /** Spend an interview; saved at once. */
   function talkTo(id: PlayerId): void {
+    // A finished draft is being saved: nothing more goes on the room's own copy.
+    if (busy || isDraftDone(draft())) return;
     const next = interview(state, id);
-    if (busy || next === state) return;
+    if (next === state) return;
     state = next;
     note = '';
     void o.save(state).catch((e: Error) => { note = e.message; drawStatus(); });
     drawInterviews();
     drawStatus();
-    cardRedraw?.();
+    cardRedraw();
     // What he told you is further down his card: go there.
-    root.querySelector('.xs:last-of-type .xc-who')?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    root.querySelector('.xs:last-of-type .xc-who')?.scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   }
 
-  const talkBtn = el('button', { className: 'dr-ghost', onClick: () => interviewSheet() });
+  const talkBtn = el('button', { className: 'dr-ghost dr-talkbtn', onClick: () => interviewSheet() });
   function drawInterviews(): void {
     const now = interviewsNow(state);
     talkBtn.hidden = !now;
@@ -379,6 +385,7 @@ export function openDraftRoom(initial: FranchiseState, opts: DraftRoomOptions): 
 
   /** Watch or unwatch a prospect; saved at once. */
   function watch(id: PlayerId): void {
+    if (isDraftDone(draft())) return;
     const next = toggleWatch(state, id);
     if (next === state) { note = `Your watchlist is full (${DEFAULT_DRAFT_CONFIG.watchMax}).`; drawStatus(); return; }
     state = next;
@@ -389,7 +396,7 @@ export function openDraftRoom(initial: FranchiseState, opts: DraftRoomOptions): 
     drawRows();
     drawSelection();
     drawStatus();
-    cardRedraw?.();
+    cardRedraw();
   }
 
   /** Every watched player: still available, or the pick that took him. */
@@ -469,7 +476,7 @@ export function openDraftRoom(initial: FranchiseState, opts: DraftRoomOptions): 
     drawRows();
     drawSelection();
     drawStatus();
-    cardRedraw?.();
+    cardRedraw();
   }
 
   const simN = (): number => Math.max(1, Math.min(DRAFT_UI.simNMax, Math.floor(Number(nInput.value) || 1)));
@@ -480,12 +487,12 @@ export function openDraftRoom(initial: FranchiseState, opts: DraftRoomOptions): 
     el('header', { className: 'xp-top' }, [
       el('button', { className: 'x-ib', text: '‹', onClick: () => { if (!busy) o.onLeave(); } }),
       el('div', { className: 'xp-title' }, [el('span', { className: 'muted', text: 'Draft room' }), title]),
+      talkBtn,
     ]),
-    // Your side of the room: the roster with its needs, your picks, your watchlist (each a sheet), and the interviews you have left; the row scrolls sideways.
+    // Your side of the room: the roster with its needs, your picks, your watchlist (each a sheet).
     el('div', { className: 'dr-mybar' }, [
       el('button', { className: 'dr-ghost', text: 'My team', onClick: myTeam }),
       el('button', { className: 'dr-ghost', text: 'My picks', onClick: myPicks }),
-      talkBtn,
       el('button', { className: 'dr-ghost dr-watch', text: '★ Watchlist', onClick: watchSheet }),
       ...(o.report ? [el('button', { className: 'dr-ghost', text: 'What’s working', onClick: () => { if (!busy) o.report!(state); } })] : []),
     ]),

@@ -12,6 +12,7 @@ import {
   type ChartSlot, type FranchiseState, type PlayerId, type Position,
 } from '../../src/franchise';
 import { borrowExploreHooks, openDraftRoom } from '../../src/client/franchise/draft';
+import { interviewsNow, wasInterviewed } from '../../src/franchise/mind/interviews';
 import { draftRoomKeep } from '../../src/client/franchise/season';
 import { exploreHooks, registerExploreHooks } from '../../src/client/explore/hooks';
 
@@ -308,5 +309,58 @@ describe('carryRelists: the offseason room’s listings onto the file', () => {
     for (const p of PACKAGE_IDS) for (const sl of PACKAGES[p].slots) {
       if (teamChart(PRE, ME).packages[p][sl]?.[0]) expect(teamChart(moved, ME).packages[p][sl]?.[0]).toBeDefined();
     }
+  });
+});
+
+describe('interviews in the room (docs/decisions/who_he_is.md)', () => {
+  const button = (within: FakeNode, text: RegExp): FakeNode | undefined => within.all().find((n) => n.tagName === 'button' && text.test(n.textContent));
+  const sheets = (): FakeNode[] => app.all().filter((n) => n.has('xs'));
+  const top = (): FakeNode => sheets().at(-1)!;
+  const head = (): string => app.all().find((n) => n.has('dr-talkbtn'))!.textContent;
+  let saved: FranchiseState;
+  const enter = (s: FranchiseState): void => { saved = s; timers = []; openDraftRoom(s, { save: async (x) => { saved = x; }, onLeave: () => {}, onDone: () => {} }); };
+  const openMan = (): void => app.all().find((n) => n.has('dr-sel-txt'))!.click();
+
+  it('one tap on his card spends one, saves it, and his card says what he told you; the sheet lists him', () => {
+    enter(simToUserPick(PRE));
+    expect(head()).toBe('10 interviews left');
+    openMan();
+    expect(top().textContent).toMatch(/top conference|mid conference|small conference|lower division/);
+    expect(top().textContent).toContain('Only a first look, from before the draft.');
+    button(top(), /^Interview \(10 left\)$/)!.click();
+    expect(head()).toBe('9 interviews left');
+    const [id] = interviewsNow(saved)!.held;
+    expect(wasInterviewed(saved, id!)).toBe(true);
+    expect(top().textContent).toContain('A first look and your interview before the draft.');
+    expect(top().textContent).toMatch(/GrowthProbably /);
+    expect(button(top(), /^Interviewed ✓$/)!.disabled).toBe(true);
+    button(top(), /^✕$/)!.click();
+    button(app, /^9 interviews left$/)!.click();
+    expect(top().textContent).toContain(saved.players[id!]!.lastName);
+    expect(top().textContent).toContain('Probably ');
+  });
+
+  it('a card left under another one still says what its own interview told you', () => {
+    enter(simToUserPick(PRE));
+    openMan();
+    top().all().find((n) => n.has('xc-like-row'))!.click();
+    expect(sheets()).toHaveLength(2);
+    button(top(), /^✕$/)!.click();
+    expect(sheets()).toHaveLength(1);
+    button(top(), /^Interview \(10 left\)$/)!.click();
+    expect(top().textContent).toContain('A first look and your interview before the draft.');
+    expect(button(top(), /^Interviewed ✓$/)).toBeDefined();
+  });
+
+  it('says so when none are left, and a full draft has none', () => {
+    const at = simToUserPick(PRE), d = draftOf(at)!, taken = new Set(d.picks.map((p) => p.playerId));
+    enter({ ...at, extra: { ...at.extra, interviews: { [d.year]: d.pool.filter((id) => !taken.has(id)).slice(-10) } } });
+    expect(head()).toBe('0 interviews left');
+    openMan();
+    expect(button(top(), /^No interviews left$/)!.disabled).toBe(true);
+    enter(simToUserPick(startFranchise(41, 'full_draft', { year: 2026, userTeamId: ME })));
+    expect(app.all().find((n) => n.has('dr-talkbtn'))!.hidden).toBe(true);
+    openMan();
+    expect(button(top(), /interview/i)).toBeUndefined();
   });
 });
