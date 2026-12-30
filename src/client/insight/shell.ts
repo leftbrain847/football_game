@@ -3,6 +3,7 @@
  * host's root, and the small building blocks every insight page shares (sections, KPI tiles, fact rows, links).
  * DOM only; every number comes from src/league/insight (pure, tested). Text goes in as text.
  */
+import type { Position } from '../../franchise/positions';
 import type { Fact } from '../../league/warehouse';
 import { colourSlots, factTarget, factWords, type InsightSource } from '../../league/insight';
 import { captureView, keepScroll, restoreView, type ViewState } from '../nav/keep';
@@ -16,7 +17,8 @@ import './insight.css';
 /** Every page of the section. */
 export type Route =
   | { k: 'story' }
-  | { k: 'trends'; view?: TrendView }
+  /** `pos`: the position the Bodies view is on. */
+  | { k: 'trends'; view?: TrendView; pos?: Position }
   | { k: 'explore' }
   /** `filter`: a deep link's filters (film_links.ts), set when the page opens. */
   | { k: 'film'; filter?: FilmFilter }

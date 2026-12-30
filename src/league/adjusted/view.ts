@@ -33,6 +33,8 @@ export interface PaysPosition {
   pos: Position;
   /** Weights clear of noise, largest first; `hidden` counts the rest (within noise: worth nothing here). */
   weights: PaysWeight[]; hidden: number;
+  /** The rest, in the attributes' own order (nothing ranks them): measured, not clear of noise. */
+  noise: PaysWeight[];
   /** Its rostered players, best adjusted overall first. */
   players: PaysPlayer[];
   /** How overall and adjusted overall go together over them (Pearson's r); null under three players or no spread. */
@@ -72,17 +74,33 @@ function chartedAt(f: FranchiseState, team: TeamId, p: Player): { slot: ChartSlo
 }
 
 /** One position's weights as shown. */
-export function paysWeights(pos: Position, weights: Weights, cfg: AdjustedConfig = DEFAULT_ADJUSTED_CONFIG): { weights: PaysWeight[]; hidden: number } {
-  const W = weights.by[pos] ?? {}, own = overallWeights(pos), out: PaysWeight[] = [];
-  let hidden = 0;
+export function paysWeights(pos: Position, weights: Weights, cfg: AdjustedConfig = DEFAULT_ADJUSTED_CONFIG): { weights: PaysWeight[]; hidden: number; noise: PaysWeight[] } {
+  const W = weights.by[pos] ?? {}, own = overallWeights(pos), out: PaysWeight[] = [], noise: PaysWeight[] = [];
   for (const key of ATTRIBUTE_KEYS) {
     const m = W[key];
     if (!m) continue;
-    if (m.clear <= 0) { hidden++; continue; }
-    out.push({ key, points: cfg.pointsPerEpa * m.w, error: cfg.pointsPerEpa * m.se, z: m.z, clear: m.clear, overall: own[key] ?? 0 });
+    (m.clear > 0 ? out : noise).push({ key, points: cfg.pointsPerEpa * m.w, error: cfg.pointsPerEpa * m.se, z: m.z, clear: m.clear, overall: own[key] ?? 0 });
   }
   out.sort((a, b) => Math.abs(b.z) - Math.abs(a.z) || (a.key < b.key ? -1 : 1));
-  return { weights: out, hidden };
+  return { weights: out, hidden: noise.length, noise };
+}
+
+/** One season of an attribute's worth: as the page read it that season, in overall points a point. `clear`: it stood clear of noise. */
+export interface PayYear { year: number; points: number; error: number; clear: boolean; /** The rules changed since the season before it here: the reading starts over. */ fresh: boolean }
+
+/**
+ * An attribute's worth at a position, season by season, each as `weightsOf` reads it as of that season (that season and
+ * up to `pool` − 1 before it under the same rules), so the last one is the number the page shows now.
+ */
+export function payHistory(state: AdjustedState | null | undefined, pos: Position, key: AttributeKey, cfg: AdjustedConfig = DEFAULT_ADJUSTED_CONFIG): PayYear[] {
+  const out: PayYear[] = [];
+  let before: string | null = null;
+  for (const s of state?.seasons ?? []) {
+    const m = weightsOf(state, s.year, cfg)?.by[pos]?.[key];
+    if (m) out.push({ year: s.year, points: cfg.pointsPerEpa * m.w, error: cfg.pointsPerEpa * m.se, clear: m.clear > 0, fresh: before !== null && before !== s.key });
+    before = s.key;
+  }
+  return out;
 }
 
 /**
