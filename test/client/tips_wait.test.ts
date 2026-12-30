@@ -4,6 +4,9 @@ import { fakePage, type FakeNode } from './fake_dom';
 import { beforeGame, holdMs, TIP_BOX, tipBox, waitCard } from '../../src/client/tips/wait';
 import { TIPS } from '../../src/client/tips/list';
 
+/** Long enough for any tip to give way to the next. */
+const LONGEST = Math.max(...TIPS.map((t) => holdMs(t))) + 2 * TIP_BOX.lookMs;
+
 let page: ReturnType<typeof fakePage>;
 const text = (n: FakeNode, c: string): string => n.byClass(c)[0]!.textContent;
 const at = (n: HTMLElement): FakeNode => n as unknown as FakeNode;
@@ -27,7 +30,7 @@ describe('a wait', () => {
     expect(text(box, 'tip-text')).not.toBe(first);
     expect(text(box, 'tip-follow')).not.toBe(line);
     lines.length = 0;
-    vi.advanceTimersByTime(20_000);
+    vi.advanceTimersByTime(LONGEST);
     expect(box.byClass('tip-follow')[0]!.hidden).toBe(true);
     expect(at(tipBox()).byClass('tip-follow')[0]!.hidden).toBe(true);
   });
@@ -48,7 +51,7 @@ describe('a wait', () => {
     page.app.appendChild(a); page.app.appendChild(b);
     const first = text(a, 'tip-text');
     expect(text(b, 'tip-text')).toBe(first);
-    vi.advanceTimersByTime(15_500);
+    vi.advanceTimersByTime(LONGEST);
     expect(text(a, 'tip-text')).not.toBe(first);
     expect(text(b, 'tip-text')).toBe(text(a, 'tip-text'));
   });
@@ -69,7 +72,7 @@ describe('a wait', () => {
       const box = at(tipBox()), fades: unknown[] = [];
       page.app.appendChild(box);
       for (const n of box.all()) (n as unknown as { animate: (...a: unknown[]) => void }).animate = (...a) => void fades.push(a);
-      vi.advanceTimersByTime(15_000);
+      vi.advanceTimersByTime(LONGEST);
       expect(fades.length > 0).toBe(!still);
       box.remove();
       vi.advanceTimersByTime(3000);

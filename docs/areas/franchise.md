@@ -32,6 +32,7 @@ Files other areas import (changing these can break them; typecheck and tests cat
 
 ## Current state
 - **Every wait shows the same piece** (J, 2026-12-30, [loading tips](../decisions/loading_tips.md)): `src/client/tips/wait.ts`. Season games and exhibitions start through `beforeGame`: the card is drawn, then the game is built (one frame later than the tap).
+- The draft room says who goes when the draft ends (`draftCuts`, the draft's own cut on a copy; My team sheet) and that Round, Picks and To end pick for you too (2026-12-30, [decision](../decisions/draft_room_list.md)). Your own picks in it are counted, never named: naming them would leak what `known.ts` hides.
 - The depth chart screen says when each group plays, which spots no game reads (`UNUSED_SLOTS`: take a spot out once a game uses it) and what your coach changed this season (`src/client/depth/words.ts`, 2026-12-30, [decision](../decisions/in_season_depth_charts.md)).
 - Any edit to your team's chart from a screen starts from `withChartInForce` (`src/league/store/charts.ts`, 2026-12-30): your staff's in-season chart is played over the file's own, so an edit made on the file's alone is ignored.
 - The first draft's men are signed as the room closes (`contracted`, league's `saved.ts`, 2026-12-30; [decision](../decisions/contracts_and_the_cap.md)): `finishDraft` itself gives no contracts.

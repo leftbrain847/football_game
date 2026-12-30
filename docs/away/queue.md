@@ -126,3 +126,28 @@ Branch prefix `ft-`. Script a new player from a cleared browser: title, tutorial
 ## WJ: The writer, joined up
 
 Branch prefix `wj-`. When the W lanes have landed or stalled: join facts, stories, opinions, words, page and book end to end behind the one switch, play and sim ten seasons and more, read all of it, fix the seams. One held PR with the whole thing on a phone. Don't redo a lane's work while it is still moving; order of merging is yours to suggest in your log.
+
+## 2026-12-30: J's updates
+
+- **LD** (`ld-`): land the approved PRs that move pins or turn switches on, one at a time (orders.md has the list).
+- **RS** (`rs-`): reshaping in-league players is off unless ticked, new franchises too; original bodies remembered, so it can be undone; the screen says when shapes arrive.
+- **TF** (`tf-`): one "Try it first" for rules, physics and bodies on a copy of the league; 12, 24 or 100 games, and Play more; always plain that nobody in the league has changed.
+- **LA** (`la-`): the same, 3 to 10 seasons ahead, two histories side by side. After TF.
+- **WD** (`wd-`): Who decides: Me, Ask me or Staff for re-signing, free agents, cuts, trades, the draft and the depth chart.
+- **SG** (`sg-`): the screens to sign, re-sign and cut by hand. Shares data shapes with WD.
+- **DC** (`dc-`): your defenses are cards you call; for the staff, when and how often each is used.
+- **LT** (`lt-`): loading screens with tips, and a line about a followed player in that game.
+- **QA** (`qa-`): play all of it on a phone-sized screen; fix what is broken, picture what is new.
+
+## 2026-12-30: from the hidden parts list (`docs/hidden_parts.json`, by id)
+
+Bug fixes merge. J approved these looks in advance (orders.md): they merge on green after a fresh reviewer has judged the code and the pictures.
+
+- **H1** (`h1-`): fourth-down, fourth-odds, in-game
+- **H2** (`h2-`): move-learning, injuries-hidden, cap-trades, scheme-label, preview-class, deadline, follow-perks, kick-roles
+- **H3** (`h3-`): stars, traits, growth-types, habits, freaks, backstories, faces
+- **H4** (`h4-`): throwaway, hints that last, move-energy, the Controls sheet, drills
+- **H5** (`h5-`): rule-answer, surprise, execution, coach-personality, coach-dials, exhibition-teaches, rule-reset, scheme-drift
+- **H6** (`h6-`): bodies, pays-history, rules-lab, weather-record, settled, formations
+- **H7** (`h7-`): one-way-trades, truth-edge
+- **H8** (`h8-`): scouting as ten interviews a year, college-level
