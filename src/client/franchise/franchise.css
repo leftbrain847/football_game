@@ -109,6 +109,8 @@ button.cr-follow.on { background: var(--c-accent-soft); color: var(--c-accent); 
 
 /* Shop him, and the week's call. */
 .sh-note { margin: 0 0 var(--sp-3); padding: var(--sp-2) var(--sp-3); border-radius: var(--r-md); background: var(--c-surface-2); font-size: var(--fs-sm); color: var(--c-ink-2); }
+.sh-note p { margin: 0; }
+.sh-note p + p { margin-top: 4px; }
 .sh-status { margin: var(--sp-3) 0 var(--sp-2); }
 .sh-list { display: grid; gap: var(--sp-2); }
 .xs .sh-offer { display: grid; gap: 3px; width: 100%; min-height: var(--tap); padding: var(--sp-3) var(--sp-4); text-align: left; border-radius: var(--r-md); border: 1px solid var(--c-line-2); background: var(--c-surface-2); color: var(--c-ink); }

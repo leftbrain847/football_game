@@ -3,7 +3,7 @@
  * offer to open it on the trade sheet, where you can ask for something else. Also the card for the week's call, when
  * a team rings you. The offers come from src/franchise/trade/shop.ts; every one is a deal they'd really take.
  */
-import { fullName, offerFrom, overall, paidFor, playerAsset, theirRead, tradeWindow, type FranchiseState, type Reason, type ShopAnswer, type TradeCall, type Want } from '../../franchise';
+import { fullName, offerFrom, overall, playerAsset, termsFor, theirRead, tradeWindow, type FranchiseState, type Reason, type ShopAnswer, type TradeCall, type Want } from '../../franchise';
 import { dealContext } from '../../league';
 import { teamName } from '../../teams';
 import { button, card } from '../ds/components';
@@ -22,9 +22,11 @@ export const SHOP_WORDS = {
   fits: 'Nothing they have adds up to his price.',
 };
 
-/** What sets this buyer apart, most telling first; every team that offers sees a use for him, so that comes last. What you paid is in the note above them all. */
-const TELLING = ['signed', 'drafted', 'hurt', 'deal_ends', 'need', 'scheme_fit', 'win_now', 'ceiling', 'age'];
-const whyHim = (reasons: readonly Reason[]): Reason | undefined => TELLING.flatMap((c) => reasons.find((r) => r.code === c) ?? [])[0] ?? reasons.find((r) => r.code !== 'paid');
+/** What sets this buyer apart, most telling first; every team that offers sees a use for him, so that comes last. */
+const TELLING = ['need', 'scheme_fit', 'win_now', 'ceiling', 'age'];
+/** What every team knows about him alike (trade/terms.ts): said once, above them all. */
+const SHARED = ['paid', 'signed', 'drafted', 'hurt', 'deal_ends'];
+const whyHim = (reasons: readonly Reason[]): Reason | undefined => TELLING.flatMap((c) => reasons.find((r) => r.code === c) ?? [])[0] ?? reasons.find((r) => !SHARED.includes(r.code));
 
 export interface ShopSheetOptions { state: FranchiseState; playerId: string; host: HTMLElement; onAccept: TradeSheetOptions['onAccept'] }
 
@@ -37,10 +39,11 @@ export function openShopSheet(o: ShopSheetOptions): void {
   const status = el('p', { className: 'muted sh-status' }), offers = el('div', { className: 'sh-list' }), passed = el('div', {});
   status.setAttribute('aria-live', 'polite');
   const open = tradeWindow(state, ctx.cfg);
-  const paid = paidFor(state, ctx.terms!, him);
+  // Asked with a price nothing holds back, a team names everything it knows about him.
+  const known = termsFor(ctx, teams[0]!.id, him, Number.MAX_SAFE_INTEGER).reasons;
   const intro = [
     el('p', { className: 'muted', text: `${p.position} · OVR ${overall(p)}. Tap an offer to look at it or ask for something else.` }),
-    ...(paid !== null ? [el('p', { className: 'sh-note', text: `Teams know what you gave for him, and won’t go above it until he has played ${ctx.terms!.rules.provenGames} games for you.` })] : []),
+    ...(known.length ? [el('div', { className: 'sh-note' }, known.map((r) => el('p', { text: r.text })))] : []),
   ];
   if (!open.open) { add(s.body, el('p', { text: open.reason })); return; }
 
