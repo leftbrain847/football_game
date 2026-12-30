@@ -17,6 +17,9 @@ import { phaseWord, showHub } from './hub';
 import { deleteSlot, exportSlot, freeSlot, listSlots, loadFranchise, openSaves, saveFranchise, type SaveBackend, type SlotEntry } from './store';
 import { markRoute, setShellFranchise } from '../shell/shell';
 import { pageHeader, section, skeleton } from '../ds/components';
+import { dropAhead, learnAhead } from '../league/learn';
+import { learningNow } from '../league/learn_first';
+import { leagueSim } from '../league/job_app';
 import './franchise.css';
 
 const randomSeed = (): number => crypto.getRandomValues(new Uint32Array(1))[0] ?? 1;
@@ -44,6 +47,8 @@ export const slotWhen = (e: SlotEntry): string => (e.next ? `${e.meta.year} seas
 export async function showFranchises(onExit: () => void): Promise<void> {
   // No franchise open: the first bar (shell/routes.ts), where League is this list.
   setShellFranchise(null);
+  clearTimeout(aheadTimer);
+  dropAhead();
   markRoute('league');
   const b = await saves(), list = await listSlots(b);
   const where = b.kind === 'memory' ? 'This browser can’t keep saves. Export your franchise to keep it.' : b.kind === 'localstorage' ? 'Saved in this browser, which has room for a slot or two.' : 'Saved on this device.';
@@ -159,6 +164,10 @@ export async function openBuiltFranchise(state: FranchiseState, name: string, on
   showHome(state, slot, onExit, [note]);
 }
 
+/** The hub has drawn and settled by then, ms. */
+const AHEAD_AFTER_MS = 600;
+let aheadTimer: ReturnType<typeof setTimeout> | undefined;
+
 /** Your team's hub (./hub.ts), or the draft room while a draft is on (it opens the hub when the draft ends). */
 function showHome(state: FranchiseState, slot: string | null, onExit: () => void, notes: string[]): void {
   const team = state.league.teams.find((t) => t.id === state.userTeamId) ?? state.league.teams[0]!;
@@ -181,6 +190,10 @@ function showHome(state: FranchiseState, slot: string | null, onExit: () => void
       if (r.ok) showHome(r.state, to, onExit, r.notes); else { await showFranchises(onExit); toast(r.error, 'bad', 5000); }
     })(),
   });
+  // A new league's practice games start while you look around, so your first game doesn't wait for them: once the page
+  // has drawn, and never beside a sim or a game already learning.
+  clearTimeout(aheadTimer);
+  aheadTimer = setTimeout(() => { if (!learningNow() && !leagueSim().busy()) learnAhead(state); }, AHEAD_AFTER_MS);
 }
 
 /** The franchise as save text: exactly what a slot would hold. */
