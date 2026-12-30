@@ -53,7 +53,7 @@ describe('the writer’s facts', () => {
     for (const fs of facts.values()) {
       expect(new Set(fs.map((f) => f.id)).size).toBe(fs.length);
       expect(JSON.parse(JSON.stringify(fs))).toEqual(fs);
-      expect(inOrder(fs).map((f) => f.when)).toEqual(fs.map((f) => f.when));
+      expect(inOrder(fs)).toEqual(fs);
       for (const f of fs) { expect(f.weight).toBeGreaterThan(0); expect(f.weight).toBeLessThanOrEqual(1); expect(Object.keys(CFG.base)).toContain(f.kind); }
     }
   });

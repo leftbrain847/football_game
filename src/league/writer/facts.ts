@@ -584,5 +584,5 @@ export function yearFacts(y: PlayedYearFacts, team: TeamId, past: readonly Fact[
   }
   out.push(...seasonFacts({ world: y.start, team, season, past: all() }, cfg));
   out.push(...offseasonFacts({ before: y.start, season, after: y.end, team, past: all() }, cfg));
-  return out;
+  return inOrder(out);
 }
