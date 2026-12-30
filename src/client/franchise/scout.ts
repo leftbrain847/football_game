@@ -3,6 +3,7 @@
  * played, and beside each only what their defense does about it. A way in from this week's game on the Team page
  * (./season.ts), while `DEFAULT_SCOUT_CONFIG.enabled` is on. The counting is src/game/scout_report.ts; this is the page.
  */
+import './scout.css';
 import { resolveConfig } from '../../../engine/src';
 import { fullName, type FranchiseState, type TeamId } from '../../franchise';
 import { nextHas, nextLayers } from '../../game/next';
