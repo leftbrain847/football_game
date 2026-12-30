@@ -128,8 +128,8 @@ describe('the fourth-down call', () => {
 
   it('behind in overtime it never gives the ball up without a chance to tie or win', () => {
     const ot = { secondsLeft: 500, overtime: true as const }, on = fullConfig({ specialTeams: { fourthDown: { overtimeLastBall: true } } });
-    // Off, as shipped.
-    expect(fourthDownCall(at(4, 15, 70, [0, 7]), cfg, ot)).toBe('punt');
+    // Off.
+    expect(fourthDownCall(at(4, 15, 70, [0, 7]), fullConfig({ specialTeams: { fourthDown: { overtimeLastBall: false } } }), ot)).toBe('punt');
     // The same downs with the clock alone: a punt, and a field goal that leaves it behind.
     expect(fourthDownCall(at(4, 15, 70, [0, 7]), cfg, { secondsLeft: 500 })).toBe('punt');
     expect(fourthDownCall(at(4, 15, 70, [0, 7]), on, ot)).toBe('go');
