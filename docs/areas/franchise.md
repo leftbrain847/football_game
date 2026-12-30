@@ -30,6 +30,7 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - `src/franchise/chart/config` (used by league)
 
 ## Current state
+- `DraftState.hold` (2026-12-30, [decision](../decisions/your_word.md)): men no team cuts to get back to the limit when a draft ends (`cutDown`), because a team gave them its word. Absent, the cut is as before.
 - Any edit to your team's chart from a screen starts from `withChartInForce` (`src/league/store/charts.ts`, 2026-12-30): your staff's in-season chart is played over the file's own, so an edit made on the file's alone is ignored.
 - The first draft's men are signed as the room closes (`contracted`, league's `saved.ts`, 2026-12-30; [decision](../decisions/contracts_and_the_cap.md)): `finishDraft` itself gives no contracts.
 - The draft room practices a changed house rule first (`learnFirst` in `src/client/franchise/season.ts`, 2026-12-28, [decision](../decisions/trait_practice.md)): opened straight away, it froze the page for minutes and did it again each time.
