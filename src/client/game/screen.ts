@@ -544,6 +544,8 @@ export function runGame(
      * league game. Snaps you play yourself are yours. None: the engine's callers, as before.
      */
     yourStaff?: LiveStaff | null;
+    /** Each snap you played with the ball, once it is over, as Smarter defense sees it (tries, watched and simmed snaps are none). */
+    onYourSnap?: (end: PlayState, events: readonly SimEvent[], np: NextPlay, playId: string) => void;
     /** Your team's staff (its film, your snaps included): the Coach's suggestion in your play picker. None: no suggestion. */
     coach?: TeamStaff | null;
     /** The expected-points model your snaps' EPA is measured with in the play log (the league's). */
@@ -1348,10 +1350,6 @@ export function runGame(
   let practicing: Generator<void, void> | null = null;
   /** A drive of yours has gone on film since they last practiced. */
   let practiceOwed = false;
-  const sawYours = (state: PlayState): void => {
-    adMemory.saw(state, tape, np, playId, filmed.all);
-    practiceOwed = true;
-  };
   /** At every new snap's first stage: is the ball theirs, or yours again on a new drive? */
   const practiceForYou = (): void => {
     if (!practiceOwed || practicing || (game.series.drive.offense === 0 && game.series.drive.plays > 0) || !nextHas(nextGame, 'ad')) return;
@@ -1369,6 +1367,12 @@ export function runGame(
       if (practicing) later(slice);
     };
     if (run) later(slice);
+  };
+  /** Your snap is over: on their film, and to whoever asked for it. */
+  const sawYours = (end: PlayState): void => {
+    adMemory.saw(end, tape, np, playId, filmed.all);
+    practiceOwed = true;
+    opts.onYourSnap?.(end, tape, np, playId);
   };
   const adBoard = () => ({ secondsLeft: game.clock ? callContext(game.clock, cfg0Of()).secondsLeft : null, lead: game.series.score[0] - game.series.score[1], try: !!game.try });
   // Field effects (lane FX) follow their switch at once.
