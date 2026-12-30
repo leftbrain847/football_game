@@ -51,6 +51,10 @@ const EXPECTED: Record<string, [string, string]> = {
   // fixtures on the league's default config (`standard full length`, `standard kicks run back`); every other result stands,
   // its log moved with the stamp alone (byte counts unchanged). Ablation = `clockPlays` left out of the default under the previous stamp
   // returns every previous pin (with `enabled: false` the results return too; the log's header then says the switch is off, so that one log differs).
+  // The end-of-game fixes (J approved #666, 2026-12-30, docs/decisions/end_of_game.md). The five adaptive games moved, results
+  // and logs: the league they are played in is simmed for a year first, and a team there was behind in overtime and punted
+  // (`fourthDown.overtimeLastBall`). The other two fixes move none. The seven standard ones stand, logs too. Ablation = that
+  // default off returns every one.
   'standard 1': ['0bffff4d8b4fbc75:8635', '1439542e7171996c:32229'],
   'standard 2': ['198fe9850d69ab52:8991', '23040c10c822590c:32067'],
   'standard 3': ['fbf0e24144b9fdde:9280', 'a4f7535245e66cff:31948'],
@@ -59,11 +63,11 @@ const EXPECTED: Record<string, [string, string]> = {
   // New with the `return` kind of play (2026-12-29): kicks run back, stated on.
   'standard kicks run back': ['1d2fef0060215cea:13034', 'f47afc5e4c79c771:55313'],
   'standard xfl + house rule': ['2a12566a72d9820e:12486', 'e49511de75796a30:41030'],
-  'adaptive 0': ['48136f205e1f942e:13974', 'b21c3ce2e50644ae:41056'],
-  'adaptive 1': ['3eb192796982f2f3:15638', 'd04aecfee161969d:45906'],
-  'adaptive 2': ['ae3e37c88817c81d:13303', '16065861df2b5127:39840'],
-  'adaptive 3': ['d947bff216175334:13000', 'f43f773ad772f294:39672'],
-  'adaptive injuries + rotation': ['187b69cd50b717e3:23044', '77df0d29623380fc:62081'],
+  'adaptive 0': ['126232a2c3d187c7:13670', '2b17ab861c3071a5:41811'],
+  'adaptive 1': ['86e3da68a0e3e365:14204', 'c4a12fa4669758a8:42897'],
+  'adaptive 2': ['b8331153c651db44:17079', 'fe98174fc221097a:49410'],
+  'adaptive 3': ['cad3cf9b6487208c:13094', 'd3a55343a65365e2:41233'],
+  'adaptive injuries + rotation': ['c9ca077f09de9c4e:22857', '063544ca92896eae:57689'],
 };
 
 const games = [...parityGames(), returnsGame()];

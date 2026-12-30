@@ -8,6 +8,7 @@ import {
 } from '../../franchise';
 import { habitOf, habitWords } from '../../league/mind/habits';
 import { storyOf } from '../../league/mind/story';
+import { moveProgress, progressWords } from '../../league/moved_snaps';
 import { hurtLine } from '../../league/myseason/hurt';
 import { leagueOf } from '../../league/saved';
 import { graderSection } from '../nfldata/grade';
@@ -129,7 +130,7 @@ export function careerPage(state: FranchiseState, id: PlayerId, o: CareerPageOpt
     ]),
     // His production as the Roster Grader grades it (the role he played), when a season's plays are on this device.
     ...(league ? [graderSection(state, id)] : []),
-    ...(move ? [section(`At ${move.position}`, el('p', { text: outlookLine(move) }), ...(move.repsLeft > 0 && move.gaps.length ? [el('p', { className: 'muted', text: gapsLine(move) })] : []))] : []),
+    ...(move ? [section(`At ${move.position}`, el('p', { text: outlookLine(move) }), ...((m) => (m ? [el('p', { text: `${progressWords(m)}.` })] : []))(moveProgress(state, id, move.position)), ...(move.repsLeft > 0 && move.gaps.length ? [el('p', { className: 'muted', text: gapsLine(move) })] : []))] : []),
     // Games played from the hub (a player with only simmed seasons shows those instead).
     ...(totals.games || !league ? [section('Career',
       el('p', { text: totals.games ? `${totals.games} game${totals.games === 1 ? '' : 's'}${snaps ? ` · snaps ${snaps}` : ''}` : 'No games yet. Play one from Team.' }),

@@ -46,7 +46,7 @@ export interface SeasonSnapshot {
    * engine-run defenders playing the ball (`next.du.ai.enabled`, off as shipped; written so its own switch-on finds every
    * snapshot saying how it stood). Absent (a snapshot taken before 2026-12-27): off. See `configOfSnapshot`.
    */
-  engineDefaults?: { duAi: boolean; contact?: boolean; moveEv?: boolean; bodies?: boolean; legalBlocks?: boolean; ownMoves?: boolean };
+  engineDefaults?: { duAi: boolean; contact?: boolean; moveEv?: boolean; bodies?: boolean; legalBlocks?: boolean; ownMoves?: boolean; overtimeTry?: boolean; noLateKick?: boolean; lastBall?: boolean };
 }
 
 /** When a season's snapshot is taken. */
@@ -106,6 +106,8 @@ const engineDefaultsNow = () => ({
   duAi: DEFAULT_GAME_CONFIG.next.du.ai.enabled, contact: DEFAULT_GAME_CONFIG.moves.contact.enabled,
   moveEv: DEFAULT_GAME_CONFIG.moves.ai.ev.enabled, bodies: DEFAULT_GAME_CONFIG.run.bodies.enabled,
   legalBlocks: DEFAULT_GAME_CONFIG.next.ki.returns.block.noneInTheBack, ownMoves: DEFAULT_GAME_CONFIG.moves.ai.ev.record.enabled,
+  overtimeTry: DEFAULT_GAME_CONFIG.clock.overtime.tryDecides, noLateKick: DEFAULT_GAME_CONFIG.clock.noKickAfterTime,
+  lastBall: DEFAULT_GAME_CONFIG.specialTeams.fourthDown.overtimeLastBall,
 });
 
 /**
@@ -120,7 +122,10 @@ const engineDefaultsNow = () => ({
  * physics, carriers moving by expected points and the real bodies (`contact`, `moveEv`, `bodies`: on by default since
  * the fourth switch-on, 2026-12-28, docs/decisions/switch_on_4.md; absent: off), and no block in the back on a kick
  * return (`legalBlocks`, on since 2026-12-29, docs/decisions/kick_returns.md; absent: off), and carriers learning from
- * their own moves (`ownMoves`, on since 2026-12-29, docs/decisions/carrier_own_moves.md; absent: off).
+ * their own moves (`ownMoves`, on since 2026-12-29, docs/decisions/carrier_own_moves.md; absent: off), and overtime
+ * waiting for a try that can still tie or win it (`overtimeTry`, since 2026-12-30; absent: off), and no kickoff run
+ * back once a half's or the game's time is gone (`noLateKick`, the same day; absent: off), and a computer team behind in
+ * overtime keeping the ball (`lastBall`, the same day; absent: off).
  *
  * The one expected-points table (`game.oneEp`, on by default since the third switch-on the same day,
  * docs/decisions/switch_on_3.md) is a league setting like those four: a snapshot that does not state it is played
@@ -146,6 +151,8 @@ export function configOfSnapshot(snap: Pick<SeasonSnapshot, 'config' | 'engineDe
   const was = snap.engineDefaults, now = engineDefaultsNow(), said = {
     duAi: engine.next?.du?.ai?.enabled, contact: engine.moves?.contact?.enabled, moveEv: engine.moves?.ai?.ev?.enabled, bodies: engine.run?.bodies?.enabled,
     legalBlocks: engine.next?.ki?.returns?.block?.noneInTheBack, ownMoves: engine.moves?.ai?.ev?.record?.enabled,
+    overtimeTry: engine.clock?.overtime?.tryDecides, noLateKick: engine.clock?.noKickAfterTime,
+    lastBall: engine.specialTeams?.fourthDown?.overtimeLastBall,
   };
   const lay = (k: keyof typeof now): boolean => said[k] === undefined && (was?.[k] ?? false) !== now[k];
   const layer: DeepPartial<GameConfig> = {
@@ -156,7 +163,11 @@ export function configOfSnapshot(snap: Pick<SeasonSnapshot, 'config' | 'engineDe
       ...(lay('contact') ? { contact: { enabled: was?.contact ?? false } } : {}),
       ...(lay('moveEv') || lay('ownMoves') ? { ai: { ev: { ...(lay('moveEv') ? { enabled: was?.moveEv ?? false } : {}), ...(lay('ownMoves') ? { record: { enabled: was?.ownMoves ?? false } } : {}) } } } : {}),
     } } : {}),
+    ...(lay('overtimeTry') || lay('noLateKick') ? { clock: {
+      ...(lay('overtimeTry') ? { overtime: { tryDecides: was?.overtimeTry ?? false } } : {}), ...(lay('noLateKick') ? { noKickAfterTime: was?.noLateKick ?? false } : {}),
+    } } : {}),
     ...(lay('bodies') ? { run: { bodies: { enabled: was?.bodies ?? false } } } : {}),
+    ...(lay('lastBall') ? { specialTeams: { fourthDown: { overtimeLastBall: was?.lastBall ?? false } } } : {}),
   };
   const sayEngine = Object.keys(layer).length > 0;
   if (g.ingame && g.lineCheck && g.late && g.conditions && g.kicking && g.oneEp && snap.config.oneWorth && !sayEngine) return config;

@@ -54,8 +54,6 @@ body.shell #app > main.rh { padding-bottom: calc(var(--nav-h) + var(--safe-b)); 
 .rh-teamhead h2 { margin: var(--sp-2) 0 0; }
 .rh .rh-see { min-height: var(--tap); padding: 0 var(--sp-5); border-radius: var(--r-pill); border: 1px solid var(--c-accent); background: none; color: var(--c-accent); font-weight: var(--fw-bold); }
 .rh-staff { margin: var(--sp-3) 0; }
-.rh-words { display: flex; flex-wrap: wrap; gap: 6px; }
-.rh-word { padding: 4px 10px; border-radius: var(--r-pill); background: var(--c-accent-soft); font-size: 12px; }
 
 .rh-list, .rh-board { display: flex; flex-direction: column; gap: 4px; }
 .rh-board { margin-bottom: var(--sp-3); }
