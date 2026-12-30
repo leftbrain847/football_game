@@ -8,7 +8,7 @@ import { DEFAULT_CONTRACT_CONFIG, minSalary, type ContractConfig } from '../../f
 import type { Player } from '../../franchise/types';
 import { DEFAULT_STAY_CONFIG, askedPrice, stayRange, type KnownMind, type Range, type StayConfig, type StayRange } from './stay';
 import type { StayPreview } from './stay_before';
-import { moneyWords, shareWords } from './stay_words';
+import { shareWords } from './stay_words';
 import { DEFAULT_WORD_CONFIG, namePoints, type PromiseKind, type TeamName, type Vow, type WordConfig, type WordRead } from './word';
 
 const pct = (x: number): string => `${Math.round(100 * x)}%`;
@@ -39,11 +39,12 @@ export const PROMISE_TITLES: Record<PromiseKind, string> = { start: 'You’ll st
 
 /** Before: what it does, what keeps it, and what breaking it costs. */
 export function offerWords(o: PromiseOffer, was: Pick<StayPreview, 'facts' | 'range' | 'asked'>, read: WordRead, cfg: WordConfig = DEFAULT_WORD_CONFIG): { title: string; effect: string; believes: string; keep: string; breaks: string } {
-  const share = shareWords(o.share), price = o.asked.lo === o.asked.hi ? moneyWords(o.asked.lo) : `${moneyWords(o.asked.lo)} to ${moneyWords(o.asked.hi)}`;
-  const ask = o.leaves === 'yes' ? 'He would still leave.' : `He would ask ${price} a season${o.leaves === 'maybe' ? ', and might still leave' : was.range.leaves !== 'no' ? ', and stay' : ''}.`;
+  const share = shareWords(o.share);
+  // No price here: today's hardly ever holds over a summer (./summers.ts). Given, the promise is in the summers played out.
+  const ask = was.range.leaves === 'no' ? '' : ' That makes him less likely to leave.';
   // At the least he will ask, a promise can only take off what is left.
   const least = o.least && o.asked.lo === was.asked.lo && o.asked.hi === was.asked.hi, size = share?.replace(' less', '').replace('up to ', '');
-  const effect = share && least ? 'Changes nothing: he already asks the least he will.' : share ? `Takes ${o.floor || share.startsWith('up to') ? 'up to ' : ''}${size} off his price. ${ask}` : o.kind === 'start' && was.facts.starts ? 'Changes nothing: he starts for you already.' : 'Changes nothing for him.';
+  const effect = share && least ? 'Changes nothing: he already asks the least he will.' : share ? `Takes ${o.floor || share.startsWith('up to') ? 'up to ' : ''}${size} off his price.${ask}` : o.kind === 'start' && was.facts.starts ? 'Changes nothing: he starts for you already.' : 'Changes nothing for him.';
   return {
     title: PROMISE_TITLES[o.kind], effect,
     believes: `He believes ${pct(read.belief)} of what you promise. ${record(read.lately)}`,
@@ -78,7 +79,7 @@ export function vowCost(v: Vow, cfg: WordConfig = DEFAULT_WORD_CONFIG, heard = t
 
 /** For a man whose deal ends while a promise to him is still running: what the end of the season will add to his price. */
 export const runningWords = (cfg: WordConfig = DEFAULT_WORD_CONFIG): string =>
-  `What you promised him for this season isn’t settled yet, so it is not in his price. For each promise he asks ${points(cfg.himKept)} less if you keep it, ${points(cfg.himBroken)} more if you break it.`;
+  `What you promised him for this season isn’t settled yet, so it is not counted here. For each promise he asks ${points(cfg.himKept)} less if you keep it, ${points(cfg.himBroken)} more if you break it.`;
 
 /** What a team is known for: what it comes to, then each count behind it. */
 export function nameWords(n: TeamName, cfg: WordConfig = DEFAULT_WORD_CONFIG): { headline: string; lines: string[] } {

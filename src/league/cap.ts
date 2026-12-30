@@ -67,14 +67,15 @@ export function settle(before: FranchiseState, after: FranchiseState, year: numb
  * `resignMaxAge`) at their market value while it stays `resignRoom` under the cap; the rest walk into free agency.
  * `worth`: what the market prices a man by; `worthTo`: each team's own worth for its men (`UsageConfig.oneWorth`).
  * `stay` (`LeagueSimConfig.stay`, mind/stay.ts): the man has a say, so a team pays what he asks, or he leaves; `answers`
- * are what each wanted man said. Without it a man always takes his market value.
+ * are what each wanted man said. Without it a man always takes his market value. `only`: just this team's (mind/summers.ts).
  */
-export function expireContracts(state: FranchiseState, year: number, cfg: ContractConfig = DEFAULT_CONTRACT_CONFIG, worth?: WorthFn, worthTo?: (t: TeamId, p: Player) => number, stay?: StayRules): { state: FranchiseState; moves: Transaction[]; answers?: StayAnswer[] } {
+export function expireContracts(state: FranchiseState, year: number, cfg: ContractConfig = DEFAULT_CONTRACT_CONFIG, worth?: WorthFn, worthTo?: (t: TeamId, p: Player) => number, stay?: StayRules, only?: TeamId): { state: FranchiseState; moves: Transaction[]; answers?: StayAnswer[] } {
   const answers: StayAnswer[] = [];
   const market = marketOf(state, worth), players = { ...state.players }, rosters: FranchiseState['rosters'] = {};
   const moves: Transaction[] = [];
   const s0: FranchiseState = { ...state, players };
   for (const [t, r] of Object.entries(state.rosters)) {
+    if (only !== undefined && t !== only) { rosters[t] = r; continue; }
     const all = [...r.active, ...r.practice, ...r.reserve];
     const ending = all.filter((id) => { const c = players[id]!.contract; return !c || lastYearOf(c) < year; });
     const out = new Set<PlayerId>();
