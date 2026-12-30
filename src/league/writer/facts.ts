@@ -221,32 +221,45 @@ function runOf(rs: readonly string[]): { r: string; n: number } {
   return { r, n };
 }
 
+/** What he usually does in a game: this season's games before this one, with last season's while there are few; null when he has too few to say. */
+function usualOf(d: Desk, id: PlayerId, k: StatKey, season: Pick<LeagueSeason, 'players'>): number | null {
+  const now = season.players[id], last = d.past.find((x) => x.kind === 'player_season' && x.when.year === d.year - 1 && x.players[0] === id), least = d.cfg.news.games;
+  let gp = now?.gp ?? 0, sum = now?.line[k] ?? 0;
+  if (gp < least && last && d.cfg.statsOf[d.w.franchise.players[id]!.position].includes(k)) { gp += Number(last.data['games'] ?? 0); sum += Number(last.data[k] ?? 0); }
+  return gp >= least ? sum / gp : null;
+}
+
 /** Every number a day is told by, for a man who had one worth telling. */
 const DAY: readonly StatKey[] = ['pa', 'pc', 'py', 'pt', 'pi', 'ra', 'ry', 'rt', 'rc', 'cy', 'ct', 'tk', 'sk', 'ik'];
 
 /**
  * What men on the team did in a game that stood out, one fact a man: the number furthest over its bar leads (`st`, `n`),
- * the rest of his day goes with it. `league`: everyone's lines in the same round of games, for his rank and the next best.
+ * the rest of his day goes with it. It weighs by how it stands against the league's other games that week (`league`: everyone's
+ * lines in the same round) and against his own usual game (`usual`), so a star's ordinary Sunday isn't news.
+ * `alone`: a playoff game, whose own two teams are no measure of the league, so only his usual game is.
  */
-function gameDeeds(d: Desk, when: When, vs: TeamId, mine: readonly PlayerId[], line: (id: PlayerId) => StatLine, league: readonly PlayerId[], starters: ReadonlyMap<PlayerId, unknown>): Fact[] {
+function gameDeeds(d: Desk, when: When, vs: TeamId, mine: readonly PlayerId[], line: (id: PlayerId) => StatLine, league: readonly PlayerId[], starters: ReadonlyMap<PlayerId, unknown>, season: Pick<LeagueSeason, 'players'>, alone = false): Fact[] {
   const out: Fact[] = [], { bigGame, poorGame, ordinary } = d.cfg, at = { vs, vsName: d.city(vs) };
   const bars = Object.entries(bigGame) as [StatKey, { min: number; great: number }][];
   for (const id of mine) {
     const p = d.w.franchise.players[id], l = line(id);
     if (!p) continue;
-    // How far over the bar, 0 at it and 1 at a great day.
-    let top: { k: StatKey; min: number; level: number } | null = null;
-    for (const [k, c] of bars) { const n = l[k] ?? 0, level = (n - c.min) / (c.great - c.min); if (n >= c.min && (!top || level > top.level)) top = { k, min: c.min, level }; }
+    let top: { k: StatKey; min: number; over: number } | null = null;
+    for (const [k, { min }] of bars) { const over = (l[k] ?? 0) / min; if (over >= 1 && (!top || over > top.over)) top = { k, min, over }; }
     if (!top) continue;
-    const { k, min, level } = top, n = l[k]!, rest = league.filter((x) => x !== id).map((x) => line(x)[k] ?? 0);
+    const { k, min } = top, n = l[k]!, rest = league.filter((x) => x !== id).map((x) => line(x)[k] ?? 0);
     // Every day over a bar is a fact with all its numbers, so the ones before it can be counted, and for a man watched since his first season the best is known.
     const had = d.past.filter((f) => f.kind === 'big_game' && f.players[0] === id && Number(f.data[k] ?? 0) >= min);
+    const next = Math.max(0, ...rest), rank = 1 + rest.filter((x) => x > n).length, usual = usualOf(d, id, k, season);
+    // Against the league: 1 when nobody was near him, half when he only just led it, less down the list. Against himself: 0 at his usual, 1 at `rare` times it.
+    const { rare, ranks } = d.cfg.news, league1 = alone ? 0 : rank === 1 ? Math.min(1, 0.5 + (n / Math.max(1, next) - 1)) : ranks.find((x) => rank <= x.to)?.share ?? 0;
+    const own = usual === null ? d.cfg.news.unknown : usual <= 0 ? 1 : Math.max(0, Math.min(1, (n / usual - 1) / (rare - 1)));
     const f = playerFact(d, when, 'big_game', p, starters.has(id), {
-      ...at, st: k, n, bar: min, rank: 1 + rest.filter((x) => x > n).length, next: Math.max(0, ...rest), had: had.length, ...(watchedAll(d, p) ? { best: had.every((g) => Number(g.data[k]) < n) } : {}),
+      ...at, st: k, n, bar: min, ...(alone ? {} : { rank, next }), had: had.length, ...(usual !== null ? { usual: Math.round(usual * 10) / 10 } : {}), ...(watchedAll(d, p) ? { best: had.every((g) => Number(g.data[k]) < n) } : {}),
       ...Object.fromEntries(DAY.filter((x) => l[x]).map((x) => [x, l[x]!])),
-    }, { share: ordinary + (1 - ordinary) * Math.min(1, 2 * level) });
+    }, { share: ordinary + (1 - ordinary) * Math.max(league1, own) });
     // A day few men ever have is news whoever he is.
-    out.push({ ...f, weight: round2(f.weight + (1 - f.weight) * Math.min(1, Math.max(0, 2 * level - 1))) });
+    out.push({ ...f, weight: round2(f.weight + (1 - f.weight) * Math.max(0, league1 + own - 1 + (alone ? 0.5 : 0))) });
   }
   for (const [k, min] of Object.entries(poorGame) as [StatKey, number][]) for (const id of mine) {
     const n = line(id)[k] ?? 0, p = d.w.franchise.players[id];
@@ -296,7 +309,7 @@ export function weekFacts(i: WeekInput, cfg: FactsConfig = DEFAULT_FACTS_CONFIG)
   if (g) {
     const vs = g.home === team ? g.away : g.home, lines = new Map<PlayerId, StatLine>();
     const line = (id: PlayerId): StatLine => { let l = lines.get(id); if (!l) { l = played(id, before, after) ? gameLine(id, before, after) : {}; lines.set(id, l); } return l; };
-    out.push(...gameDeeds(d, when, vs, mine, line, Object.keys(after.players), starters));
+    out.push(...gameDeeds(d, when, vs, mine, line, Object.keys(after.players), starters, before));
     const before1 = new Map<PlayerId, number>();
     for (let w = 1; w < wk; w++) for (const id of startersIn(d, depth, w).keys()) before1.set(id, (before1.get(id) ?? 0) + 1);
     const whole = chartInWeek({ ...depth, out: [] }, team, wk), usual = startersIn(d, { ...depth, out: [] }, wk);
@@ -322,7 +335,7 @@ export function weekFacts(i: WeekInput, cfg: FactsConfig = DEFAULT_FACTS_CONFIG)
       if (!tds(t0) && tds(t1)) out.push(playerFact(d, when, 'first_touchdown', p, starters.has(id), { st: (l.rt ?? 0) ? 'rt' : 'ct', vs, vsName: d.city(vs), games: (i.world.careers[id]?.gp ?? 0) + (after.players[id]?.gp ?? 0) }));
       for (const [k, step] of Object.entries(DEFAULT_MILESTONE_CONFIG.marks) as [StatKey, number][]) {
         const n = markCrossed(step, t0[k] ?? 0, t1[k] ?? 0);
-        if (n) out.push(playerFact(d, when, 'milestone', p, starters.has(id), { st: k, n, vs, vsName: d.city(vs) }, { tail: k }));
+        if (n) out.push(playerFact(d, when, 'milestone', p, starters.has(id), { st: k, n, vs, vsName: d.city(vs) }, { tail: k, share: cfg.markRounds.includes(n / step) || (n / step) % 5 === 0 ? 1 : cfg.ordinary }));
       }
     }
     // A man against a team he used to play for.
@@ -342,7 +355,12 @@ export function weekFacts(i: WeekInput, cfg: FactsConfig = DEFAULT_FACTS_CONFIG)
       if (p && has.has(p.id) && !told.has(p.id)) {
         told.add(p.id);
         if (c.kind === 'move') out.push(playerFact(d, when, 'moved', p, true, { ...common, ...(lost ? { from: fullName(lost) } : {}), started: had.has(p.id) }, other));
-        else if (!had.has(p.id)) out.push(playerFact(d, when, 'won_job', p, true, { ...common, ...(lost ? { from: fullName(lost) } : {}) }, other));
+        else if (!had.has(p.id)) {
+          // A job can be won back: he was the starter earlier this season, not only in for a man who was hurt.
+          const weeks = Array.from({ length: wk }, (_, n) => n + 1).filter((n) => n !== byeOf(after, team, n));
+          const again = weeks.some((n) => startersIn(d, full, n).has(p.id)), startsBefore = Math.min(weeks.filter((n) => startersIn(d, depth, n).has(p.id)).length, after.players[p.id]?.gp ?? 0);
+          out.push(playerFact(d, when, 'won_job', p, true, { ...common, ...(lost ? { from: fullName(lost) } : {}), again, ...(kicks(p) ? {} : { startsBefore }) }, other));
+        }
       }
       if (lost && had.has(lost.id) && !has.has(lost.id) && !told.has(lost.id)) { told.add(lost.id); out.push(playerFact(d, when, 'lost_job', lost, true, { ...common, ...(p ? { to: fullName(p) } : {}) }, { ...(p ? { with: [p.id] } : {}), tail: c.slot })); }
     }
@@ -464,7 +482,7 @@ export function playoffFacts(i: PlayoffInput, cfg: FactsConfig = DEFAULT_FACTS_C
   const out = [teamFact(d, when, 'game', { vs, vsName: d.city(vs), us, them, won: g.winner === team, tie: false, home, ot: g.ot, ...recordData(s.records[team]), vw: s.records[vs]?.w ?? 0, vl: s.records[vs]?.l ?? 0, vt: s.records[vs]?.t ?? 0, division: false, round: g.round, rounds: s.rounds, final }, 0.3)];
   if (final && g.winner === team) out.push({ ...teamFact(d, when, 'champion', { vs, vsName: d.city(vs), us, them, titles: 1 + i.world.history.filter((h) => h.champion === team).length }), players: [...starters.keys()] });
   const lines = i.box.lines;
-  out.push(...gameDeeds(d, when, vs, teamIds(i.world.franchise, team), (id) => lines[id] ?? {}, Object.keys(lines), starters));
+  out.push(...gameDeeds(d, when, vs, teamIds(i.world.franchise, team), (id) => lines[id] ?? {}, Object.keys(lines), starters, s, true));
   out.push(...hurtFacts(d, s.injuries.filter((x) => x.y === s.year && x.wk === s.schedule.weeks + g.round), when, starters));
   return inOrder(out);
 }

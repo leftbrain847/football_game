@@ -18,6 +18,7 @@ import { buildTable, sourceFromFranchise, type Table } from '../../franchise/exp
 import { openCard } from '../explore/card';
 import { exploreHooks, registerExploreHooks } from '../explore/hooks';
 import type { Position, Side } from '../../franchise';
+import { coachLines, groupLine, UNUSED_SLOTS } from './words';
 import { teamName } from '../../teams';
 import { mount } from '../teams/svg';
 import { el, render } from '../ui';
@@ -55,6 +56,8 @@ export interface DepthScreenConfig {
   /** The one-line first-visit tip, and where its "got it" is remembered. */
   coach: string;
   coachKey: string;
+  /** Your coach's in-season changes shown above the lists, newest first (3). */
+  coachChanges: number;
 }
 
 export const DEPTH_SCREEN: DepthScreenConfig = {
@@ -73,6 +76,7 @@ export const DEPTH_SCREEN: DepthScreenConfig = {
   buzzMs: 8,
   coach: 'Hold ≡ and drag to change the order, or onto another position to move him there. Tap a player for ▲ ▼ and Move to…',
   coachKey: 'football-game.depth-coach.v2',
+  coachChanges: 3,
 };
 
 const UNIT_LABEL = (u: UnitId): string => DEFAULT_CHART_CONFIG.units[u].label;
@@ -167,7 +171,7 @@ export function openDepthChart(o: DepthScreenOptions): void {
       el('button', { className: `dc-seg${s === side ? ' on' : ''}`, text: s === 'special' ? 'Special' : s === 'offense' ? 'Offense' : 'Defense', onClick: () => { pkg = PACKAGE_IDS.find((p) => PACKAGES[p].side === s)!; select(null); } }));
     const chips = PACKAGE_IDS.filter((p) => PACKAGES[p].side === side).map((p) =>
       el('button', { className: `dc-chip${p === pkg ? ' on' : ''}`, onClick: () => { pkg = p; select(null); } }, kids([el('span', { text: PACKAGES[p].short }), el('b', { text: String(packageRating(state, teamId, p)) }), badge(last[p])])));
-    return el('nav', { className: 'dc-tabs' }, [el('div', { className: 'dc-segs' }, sides), el('div', { className: 'dc-chips' }, chips)]);
+    return el('nav', { className: 'dc-tabs' }, [el('div', { className: 'dc-segs' }, sides), el('div', { className: 'dc-chips' }, chips), el('p', { className: 'dc-group', text: groupLine(pkg) })]);
   }
 
   function strip(): HTMLElement {
@@ -227,6 +231,7 @@ export function openDepthChart(o: DepthScreenOptions): void {
     const live = el('p', { className: 'dc-live', text: said });
     live.setAttribute('aria-live', 'polite');
     return el('section', { className: 'dc-list' }, kids([
+      ...(coachLines(state, teamId, C.coachChanges) ?? []).map((text) => el('p', { className: 'dc-coachline', text })),
       head, ...(showIssues ? issues.map((i) => el('p', { className: `dc-issue ${i.level}`, text: i.message })) : []), tip, live,
       ...PACKAGES[pkg].slots.map((slot) => slotList(slot, pc[slot] ?? [], isLocked(chart, pkg, slot))),
     ]));
@@ -246,7 +251,7 @@ export function openDepthChart(o: DepthScreenOptions): void {
     rows.setAttribute('aria-label', `${spec.label} depth`);
     const grp = el('section', { className: `dc-grp${selected === slot ? ' on' : ''}` }, [
       el('header', { className: 'dc-gh' }, [el('b', { text: spec.short }), el('span', { text: spec.label }), lock, add]),
-      el('p', { className: 'dc-key', text: `Fit at ${spec.short} · ${keys.map((k) => `${shortOf(k)}: ${fitLabel(k).toLowerCase()}`).join(' · ')}` }),
+      UNUSED_SLOTS.includes(slot) ? el('p', { className: 'dc-key', text: 'No game uses this spot yet.' }) : el('p', { className: 'dc-key', text: `Fit at ${spec.short} · ${keys.map((k) => `${shortOf(k)}: ${fitLabel(k).toLowerCase()}`).join(' · ')}` }),
       rows,
     ]);
     grp.dataset['grp'] = slot;

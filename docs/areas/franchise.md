@@ -31,6 +31,7 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - `src/franchise/chart/config` (used by league)
 
 ## Current state
+- The depth chart screen says when each group plays, which spots no game reads (`UNUSED_SLOTS`: take a spot out once a game uses it) and what your coach changed this season (`src/client/depth/words.ts`, 2026-12-30, [decision](../decisions/in_season_depth_charts.md)).
 - Any edit to your team's chart from a screen starts from `withChartInForce` (`src/league/store/charts.ts`, 2026-12-30): your staff's in-season chart is played over the file's own, so an edit made on the file's alone is ignored.
 - The first draft's men are signed as the room closes (`contracted`, league's `saved.ts`, 2026-12-30; [decision](../decisions/contracts_and_the_cap.md)): `finishDraft` itself gives no contracts.
 - The draft room practices a changed house rule first (`learnFirst` in `src/client/franchise/season.ts`, 2026-12-28, [decision](../decisions/trait_practice.md)): opened straight away, it froze the page for minutes and did it again each time.
@@ -53,6 +54,7 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - Hidden truth (B3-b, J 2026-12-18: option (a)): a draft-pool prospect's development curve and traits are blank in the explorer unless his `Known` carries them (`Known.devCurve` / `Known.traits`, set only by a knowledge provider). Personality is hidden the same way for pool prospects, but also for rostered players with no provider; curve and traits are not (no provider = the truth). Test: `test/franchise/explore/hidden_truth.test.ts` (real path through `draftKnowledge`).
 - Who a man is (`mind/character.ts`, 2026-12-30, [decision](../decisions/who_he_is.md)): `characterOf` is what you know of his five scores, `wordsOf` how a screen says it. Never show or pass on `personality` itself. In a franchise ask `characterIn` (league area, `src/league/mind/know.ts`).
 - `Player.trainedAt` (optional) + `homePosition` in `fit.ts`: the fit model's natural position. Use `homePosition`, not `p.position`, wherever "natural / learned" is meant.
+- While the league sims, the Team page takes each week as it is saved: the banner, the record tiles, this week's card, the schedule and the standings are swapped in place (`seasonParts` in `src/client/franchise/season.ts`, 2026-12-30). The rest of the page is drawn only when a run starts or ends.
 - `DraftState.usagePoints` + `usagePointsMax` (set with `withUsagePoints(state, points, max)`): per team and player id, overall points its film gives the man at his own position (the pool's prospects and its own active, practice and reserve men; zeros left out). `buildBoards` multiplies his talent value by 2^(points / `doublingPoints`) with the points held to ±`usagePointsMax`; `choose` reads his role on perceived current + points and `cutDown` (the cut in `finishDraft`) keeps by overall + points + room to grow, both uncapped. Checked by identity in the board cache (not stringified: up to 208 KB for 32 teams). Not saved in a league: the draft room is rebuilt from the checkpoint and the file keeps the picks. The league sets it when `UsageConfig.oneWorth` is on ([Every attribute evaluated](../decisions/every_attribute_evaluated.md), "Drafted for"); absent, boards and cuts are as before. `expireContracts` and `capCuts` (src/league/cap.ts) take a team's own worth (`worthTo`) the same way, and the trade sheet (`src/client/franchise/trade.ts`) weighs an offer with `leagueTradeModels(worldOf(state))`: the trade model's fit plus the other team's film points, the plain model when one worth is off. `finishDraft`'s depth charts are plain (no film); the league replaces them at the end of its offseason. Gotcha: `boardsFor`'s key still stringifies `prefs`/`ratingPrefs`/`heightPrefs` on every call (once a pick); with one worth on those are not set.
 
 ## Next
@@ -62,6 +64,7 @@ Files other areas import (changing these can break them; typecheck and tests cat
 3. `yourStaff` with season film (#241 item 2 rest); the log doesn't mark who called a snap (`liveFilmOf(log, 0)` films watched snaps as yours).
 4. J: Standard's 15-minute quarters on a phone (see the decision).
 
+- `showHome` (`src/client/franchise/screen.ts`) starts a new league's practice games as its hub opens (`learnAhead`, league area; 2026-12-30).
 - The hub passes `tradeBusy` and `onTradeBusy` (sim `start`/`done`) to the explorer, so a card's Trade for him is greyed with "Simming: stop it to trade" while the league sims and re-enables after (A5; `src/client/explore/trade_button.ts`, `test/client/trade_button.test.ts`).
 
 ## Gotchas
