@@ -11,7 +11,7 @@ import { unpackWarehouse } from '../../src/league/playlog';
 import { openReplay3d } from '../../src/client/game/replay3d';
 import { drawLogo } from '../../src/client/teams/draw';
 import { mount } from '../../src/client/teams/svg';
-import { DEFAULT_PLAN, eventsOf, planOf, type Plan, type PlayEvent } from './plan';
+import { DEFAULT_PLAN, eventsOf, followOf, planOf, type Plan, type PlayEvent } from './plan';
 import { trackOf, type Track } from './camera';
 import type { ClipSpec } from './pick';
 import { drawWords, type WordsLook } from './words';
@@ -64,7 +64,7 @@ async function load(s: ClipSpec): Promise<{ plan: Plan; events: PlayEvent[] }> {
   events = eventsOf(reel);
   plan = planOf(events, (reel.states.length - 1 - reel.start) * reel.config.sim.tickMs);
   const f = reel.config.sport.field;
-  track = trackOf({ views: reel.views, start: reel.start, tickMs: reel.config.sim.tickMs, offense: reel.offense, size: { widthYds: f.widthYds, totalYds: f.lengthYds + 2 * f.endZoneYds }, yardM: DEFAULT_SCREEN.yardM, star: s.starSlot });
+  track = trackOf({ views: reel.views, start: reel.start, tickMs: reel.config.sim.tickMs, offense: reel.offense, size: { widthYds: f.widthYds, totalYds: f.lengthYds + 2 * f.endZoneYds }, yardM: DEFAULT_SCREEN.yardM, star: followOf(events, s.starSlot) });
   look = { home: await logo(s.home), away: await logo(s.away) };
   openReplay3d(reel, {
     home: s.home, away: s.away, title: s.id,

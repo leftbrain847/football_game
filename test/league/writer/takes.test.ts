@@ -110,6 +110,15 @@ describe('the team', () => {
     expect(run([season(2026, 12), ...three]).takes).toEqual([]);
   });
 
+  it('says a run ends within two games, and answers within two games', () => {
+    const W: [number, number] = [30, 10], L: [number, number] = [10, 30], late = [W, L, L, W, W, W, W];
+    const streak = fact(at(2028, 7), 'streak', { won: true, n: 4, over: false }), start = [season(2027, 12), ...games(2028, late), streak];
+    const next = (results: [number, number][]): Take => run([...start, ...games(2028, [...late, ...results]).slice(late.length)]).takes.at(-1)!;
+    expect(next([])).toMatchObject({ kind: 'run_ends', made: at(2028, 7), test: { n: 4, next: 2, w: 5, l: 2 }, settled: null });
+    expect(next([W, L]).settled).toMatchObject({ when: at(2028, 9), right: true });
+    expect(next([W, W]).settled).toMatchObject({ when: at(2028, 9), right: false });
+  });
+
   it('says nothing about points when a game is missing from the facts', () => {
     expect(run([season(2027), ...games(2028, lucky).slice(1)]).takes).toEqual([]);
   });
@@ -132,6 +141,12 @@ describe('how he goes about it', () => {
     expect(takes.length).toBeLessThanOrEqual(CFG.maxOpen);
     expect(takes.filter((t) => DOUBTS.has(t.kind)).length).toBeLessThanOrEqual(CFG.maxOpenDoubts);
     for (let i = 1; i < takes.length; i++) expect(takes[i]!.made.week - takes[i - 1]!.made.week).toBeGreaterThanOrEqual(CFG.gapWeeks);
+  });
+
+  it('has room for what the season will settle when his long questions are full', () => {
+    const deals = [season(2026, 6), ...Array.from({ length: 2 }, (_, i) => fact(at(2027, i * 4), 'kept', { years: 5, age: i ? 24 : 33, apy: 9000, starts: true }, `p3${i}`))];
+    const start = [0, 1, 2, 3].map((i) => fact(at(2027, 5 + i), 'game', { us: 20, them: 10, w: i + 1, l: 0, t: 0 })), full = { ...CFG, maxOpen: 2 };
+    expect(takesThrough(noTakes(), [...deals, ...start], at(2027, 10), ME, SEED, full).takes.map((t) => t.kind)).toEqual(['deal_too_long', 'deal_will_pay', 'playoffs_yes']);
   });
 
   it('keeps to one of a kind at a time, the biggest deal first', () => {

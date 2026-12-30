@@ -35,6 +35,10 @@ export const TAKE_KINDS = [
   'playoffs_yes',
   /** After `games` games, a team that was in the playoffs last year (or a first year's) won't be. */
   'playoffs_no',
+  /** `n` wins in a row: they lose one of the next `next`. */
+  'run_ends',
+  /** `n` losses in a row: they win one of the next `next`. */
+  'slide_ends',
   /** The record flatters the team: it loses at least half of the `left` games to come (from `w` `l` `t`). */
   'record_flatters',
   /** The team is better than its record: it wins at least half of the `left` games to come. */
@@ -47,14 +51,14 @@ export const TAKE_KINDS = [
 export type TakeKind = (typeof TAKE_KINDS)[number];
 
 /** The takes that doubt somebody. */
-export const DOUBTS: ReadonlySet<string> = new Set<TakeKind>(['deal_too_long', 'wont_start', 'wont_be_same', 'hot_start', 'best_behind', 'playoffs_no', 'record_flatters', 'will_slip']);
+export const DOUBTS: ReadonlySet<string> = new Set<TakeKind>(['deal_too_long', 'wont_start', 'wont_be_same', 'hot_start', 'best_behind', 'playoffs_no', 'run_ends', 'record_flatters', 'will_slip']);
 /** The takes about what he does, not his job here: they can't be settled once he plays elsewhere. */
 const RANKED: ReadonlySet<string> = new Set<TakeKind>(['best_behind', 'next_step', 'hot_start']);
 
 export interface TakeConfig {
   /** How much each kind is worth saying, 0 to 1: rarer and braver first. 0 turns a kind off. */
   worth: Readonly<Record<TakeKind, number>>;
-  /** Unsettled takes at once; past this he holds his tongue (5), so each can be followed. */
+  /** Unsettled takes at once that reach past this season; beyond it he holds his tongue (5), so each can be followed. One the season itself will settle doesn't count. */
   maxOpen: number;
   /** Of those, doubts at most (3): fair is not only finding fault. */
   maxOpenDoubts: number;
@@ -98,6 +102,9 @@ export interface TakeConfig {
   hotGames: number;
   hotBy: number;
   hotStats: readonly StatKey[];
+  /** `run_ends`, `slide_ends`: called at exactly this many in a row (4), over this many games (2: over three it is nearly sure). */
+  runOf: number;
+  runNext: number;
   /** In season: the share of the schedule played before he judges a record (0.4), and the least still to play (0.3). */
   seenShare: number;
   leftShare: number;
@@ -121,14 +128,14 @@ export interface TakeConfig {
 
 export const DEFAULT_TAKE_CONFIG: TakeConfig = {
   worth: {
-    deal_too_long: 0.9, deal_will_pay: 0.5, pick_will_start: 0.55, wont_start: 0.8, will_keep_job: 0.5, wont_be_same: 0.75,
-    best_behind: 0.8, next_step: 0.75, hot_start: 0.6, playoffs_yes: 0.65, playoffs_no: 0.65, record_flatters: 0.85, better_than_record: 0.85, will_slip: 0.6, will_climb: 0.6,
+    deal_too_long: 0.9, deal_will_pay: 0.3, pick_will_start: 0.55, wont_start: 0.8, will_keep_job: 0.4, wont_be_same: 0.75,
+    best_behind: 0.8, next_step: 0.75, hot_start: 0.6, playoffs_yes: 0.65, playoffs_no: 0.65, run_ends: 0.6, slide_ends: 0.6, record_flatters: 0.85, better_than_record: 0.85, will_slip: 0.6, will_climb: 0.6,
   },
   maxOpen: 5, maxOpenDoubts: 3, maxSame: 1, gapWeeks: 4, sameManYears: 2, leastWeight: 0.3,
   starterShare: 0.5, hurtShare: 0.5,
   longDeal: 3, lateRound: 4, earlyRound: 2, earlyYears: 2, provesIn: 2,
   peakRank: 5, backIn: 2, topRank: 10, youngAge: 25, risingBy: 0.15, near: { py: 2800, ry: 1200, cy: 950, sk: 9, ik: 3, tk: 120 }, risesIn: 2,
-  firstLook: 4, goodStart: 3, badStart: 1, hotGames: 2, hotBy: 4, hotStats: ['ry', 'cy'],
+  firstLook: 4, goodStart: 3, badStart: 1, hotGames: 2, hotBy: 4, hotStats: ['ry', 'cy'], runOf: 4, runNext: 2,
   seenShare: 0.4, leftShare: 0.3, goodRecord: 0.6, thinMargin: 1, poorRecord: 0.45, fatMargin: 1,
   luckShare: 0.1, pointsPower: 2.37,
   worryAges: [29, 30, 31], patience: [2, 3], lean: 0.3,
@@ -195,6 +202,7 @@ function verdict(t: Take, d: Desk): Verdict {
   // In or out is known when the regular season ends.
   const berth = t.kind === 'playoffs_yes' || t.kind === 'playoffs_no' ? d.now.find((f) => f.kind === 'playoffs' && f.when.year === by) : undefined;
   if (berth) return { right: (berth.data['made'] === true) === (t.kind === 'playoffs_yes'), by: berth };
+  if (t.kind === 'run_ends' || t.kind === 'slide_ends') return runVerdict(t, d, by);
   const gone = d.now.find((f) => (f.kind === 'left' || f.kind === 'retired') && isAbout(f, t.about));
   if (gone) {
     if (gone.data['way'] === 'traded' || (RANKED.has(t.kind) && gone.kind === 'left')) return { drop: 'gone', by: gone };
@@ -231,6 +239,16 @@ function manVerdict(t: Take, d: Desk, season: Fact, by: number): Verdict {
   }
 }
 
+/** The next few games, one at a time: the first that breaks the run settles it, or the last that doesn't. */
+function runVerdict(t: Take, d: Desk, by: number): Verdict {
+  if (d.when.year > by || d.when.week >= PLAYOFFS) return { drop: 'unknown', by: null };
+  const g = d.now.find((f) => f.kind === 'game');
+  if (!g) return null;
+  const [w, l, tie] = recordIn(g), since = played([w, l, tie]) - Number(t.test['w']) - Number(t.test['l']) - Number(t.test['t']);
+  if (t.kind === 'run_ends' ? l > Number(t.test['l']) : w > Number(t.test['w'])) return { right: true, by: g };
+  return since >= Number(t.test['next']) ? { right: false, by: g } : null;
+}
+
 function teamVerdict(t: Take, season: Fact, by: number): Verdict {
   if (season.when.year !== by) return null;
   const [w, l, tie] = recordIn(season), [w0, l0] = [Number(t.test['w']), Number(t.test['l'])];
@@ -254,7 +272,7 @@ function ideas(d: Desk): Idea[] {
   const out: Idea[] = [];
   for (const f of d.now) {
     const id = f.players[0];
-    if (f.kind === 'game') out.push(...recordIdeas(d, f), ...startIdeas(d, f));
+    if (f.kind === 'game') out.push(...recordIdeas(d, f), ...startIdeas(d, f), ...runIdeas(d, f));
     else if (f.kind === 'season') out.push(...luckIdeas(d, f));
     else if (id) out.push(...manIdeas(d, f, id).filter((i) => i.kind === 'wont_start' || f.weight >= d.cfg.leastWeight));
   }
@@ -330,6 +348,14 @@ function startIdeas(d: Desk, f: Fact): Idea[] {
   return [];
 }
 
+/** A run just grown long enough to doubt, with enough of the season left to see. */
+function runIdeas(d: Desk, f: Fact): Idea[] {
+  const { cfg } = d, year = f.when.year, streak = d.now.find((g) => g.kind === 'streak' && g.data['over'] !== true), last = d.all.filter((g) => g.kind === 'season').at(-1);
+  const [w, l, t] = recordIn(f);
+  if (!streak || !last || num(streak, 'n') !== cfg.runOf || f.when.week >= PLAYOFFS || played(recordIn(last)) - (w + l + t) < cfg.runNext) return [];
+  return [{ kind: streak.data['won'] === true ? 'run_ends' : 'slide_ends', about: null, because: [streak, f], test: { by: year, n: cfg.runOf, next: cfg.runNext, w, l, t } }];
+}
+
 /** In season: does the record say more, or less, than the points do? Only when every game so far is in the facts. */
 function recordIdeas(d: Desk, f: Fact): Idea[] {
   const { cfg } = d, last = d.all.filter((g) => g.kind === 'season').at(-1);
@@ -359,12 +385,13 @@ function luckIdeas(d: Desk, f: Fact): Idea[] {
 function sayOne(d: Desk): Take | null {
   const { cfg, temper, when, takes } = d;
   const open = takes.filter((t) => !t.settled), latest = takes.at(-1);
-  if (open.length >= cfg.maxOpen) return null;
   if (latest && latest.made.year === when.year && when.week - latest.made.week < cfg.gapWeeks && latest.made.week < 100) return null;
-  const doubtsFull = open.filter((t) => DOUBTS.has(t.kind)).length >= cfg.maxOpenDoubts;
+  const long = open.filter((t) => Number(t.test['by']) > when.year);
+  const full = long.length >= cfg.maxOpen, doubtsFull = long.filter((t) => DOUBTS.has(t.kind)).length >= cfg.maxOpenDoubts;
   const allowed = (i: Idea): boolean => {
     const doubt = DOUBTS.has(i.kind);
-    if (cfg.worth[i.kind] <= 0 || (doubt && doubtsFull) || open.filter((t) => t.kind === i.kind).length >= cfg.maxSame) return false;
+    const lasts = Number(i.test['by']) > when.year;
+    if (cfg.worth[i.kind] <= 0 || (lasts && (full || (doubt && doubtsFull))) || open.filter((t) => t.kind === i.kind).length >= cfg.maxSame) return false;
     const before = takes.filter((t) => t.about === i.about);
     if (i.about === null) return !before.some((t) => !t.settled);
     // One opinion a man at a time, not too often, and nobody who has proved a doubt wrong is doubted again.
