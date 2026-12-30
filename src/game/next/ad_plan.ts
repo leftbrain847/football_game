@@ -9,6 +9,8 @@ import type { AdSpotId } from '../../../engine/src/config/next/ad_spot';
 import type { NextPlay } from '../session';
 import type { EpModel } from '../../league/adapt/epa';
 import type { Practiced } from '../../league/adapt/defense_ideas';
+import type { Rep } from '../../league/adapt/practice_rep';
+import type { TimedInput } from '../../league/match';
 import { AdIdeas, DEFAULT_AD_IDEAS, type AdIdeasConfig } from './ad_ideas';
 
 /** The line at the snap when the defense has you read, so the answer is there to find. */
@@ -34,7 +36,7 @@ export function adWords(read: AdRead | null): string | null {
 export class AdMemory {
   private film: AdSnap[] = [];
   private readonly ideas: AdIdeas | null;
-  /** The snap lined up now as it was before anything they drew up went on it (null: nothing did), and whether something is on it. */
+  /** The snap lined up now before an answer, a man sent with your favourite or a look went on it (null: not read), and whether an answer is on it. */
   private plain: NextPlay | null = null;
   private drawn = false;
   private read: AdRead | null = null;
@@ -58,16 +60,19 @@ export class AdMemory {
   }
 
   /** One of your snaps, over: it goes on film (the last `learn.window` are kept). */
-  saw(end: PlayState, events: readonly SimEvent[], np: Pick<NextPlay, 'setup' | 'config'>, playId: string): void {
+  saw(end: PlayState, events: readonly SimEvent[], np: Pick<NextPlay, 'setup' | 'config'>, playId: string, pressed: readonly TimedInput[] = []): void {
     const s = adSnapOf(end, events, np.setup, playId, np.config);
     if (s) this.film = [...this.film, s].slice(-np.config.next.ad.learn.window);
-    this.ideas?.saw(end, events, this.plain ?? np, playId);
+    const plain = this.plain ?? np;
+    this.ideas?.saw(end, events, this.drawn ? plain : np, playId, pressed, plain);
   }
 
   /** A break after your ball: they practice what to do about you, a snap each step (null: they don't). What they keep is played from your next snap on. */
   practice(seed: number): Generator<void, void> | null { return this.ideas ? this.ideas.practice(seed) : null; }
 
   get seen(): readonly AdSnap[] { return this.film; }
+  /** Your snaps as they run them back. */
+  get scouted(): readonly Rep[] { return this.ideas?.film ?? []; }
   /** What practice has kept for you. */
   get answers(): readonly Practiced[] { return this.ideas?.kept ?? []; }
 
@@ -104,8 +109,8 @@ export class AdMemory {
     const c = snapOf(keyed);
     // What they drew up for you in a break, on the call as they'd play it; nothing else moves men on that snap.
     const answer = c && !spot ? (this.ideas?.layerFor(c) ?? null) : null;
+    this.plain = c;
     if (answer) {
-      this.plain = c;
       this.drawn = true;
       return again(played, [...(layer ? [layer] : []), answer]);
     }

@@ -15,6 +15,7 @@ import type { EpModel } from '../../league/adapt/epa';
 import { DEFAULT_LANDING_CONFIG, hitSpots, landKey } from '../../league/adapt/landing';
 import { worthOf, type Rep } from '../../league/adapt/practice_rep';
 import { seeded } from '../../teams';
+import type { TimedInput } from '../../league/match';
 import type { NextPlay } from '../session';
 import { deriveSeed } from '../../franchise/seeds';
 
@@ -28,7 +29,7 @@ export interface AdIdeasConfig {
   minThrows: number;
   /** New ideas a break. */
   ideas: number;
-  /** Designs on the card at most (kept, or still being looked at), and how much of what one showed last break still counts. */
+  /** Designs on the card at most for one package (kept, or still being looked at), and how much of what one showed last break still counts. */
   card: number;
   keep: number;
   practice: DefenseIdeasConfig;
@@ -42,6 +43,20 @@ export const DEFAULT_AD_IDEAS: AdIdeasConfig = {
 /** One of your snaps, as their scout team runs it back. */
 interface Seen { rep: Rep; packageId: string; hit: { key: string; epa: number; yards: number } | null }
 
+/**
+ * What you did on a snap, as it is run back: your call and everything at the line (a hot route, a man in motion, a
+ * protection) with its own timing up to the snap, then your moves in the pocket and your throw. The wait at the line
+ * before the first of them is cut, and nothing after the throw is kept (`throwTick`; null: no throw, so only what came
+ * before the snap: the scout team plays it out). Null when no snap was pressed.
+ */
+export function asRun(pressed: readonly TimedInput[], throwTick: number | null): Rep['inputs'] | null {
+  const hike = pressed.find((p) => p.input.type === 'snap');
+  if (!hike) return null;
+  const kept = pressed.filter((p) => p.tick <= (throwTick ?? hike.tick)), line = kept.filter((p) => p.tick < hike.tick && p.input.type !== 'callPlay');
+  const from = line.length ? line[0]!.tick : hike.tick;
+  return kept.map((p) => ({ tick: Math.max(0, p.tick - from), input: p.input }));
+}
+
 export class AdIdeas {
   private snaps: Seen[] = [];
   private card: Practiced[] = [];
@@ -51,16 +66,26 @@ export class AdIdeas {
   clear(): void { this.snaps = []; this.card = []; this.breaks = 0; }
   get kept(): readonly Practiced[] { return this.card.filter((p) => clearBy(p) >= this.cfg.practice.practice.minZ); }
 
-  /** One of your snaps, over. `plain`: the snap as it was lined up before any design went on it. */
-  saw(end: PlayState, events: readonly SimEvent[], plain: Pick<NextPlay, 'setup' | 'config'>, playId: string): void {
+  /** Your snaps as they run them back, oldest first. */
+  get film(): readonly Rep[] { return this.snaps.map((s) => s.rep); }
+
+  /**
+   * One of your snaps, over. `plain`: the snap as it was lined up before any answer went on it; `bare`: before a man was
+   * sent with your favourite or a look put on it, which an answer stands in place of (absent: the same). `pressed`:
+   * everything you did, by tick.
+   */
+  saw(end: PlayState, events: readonly SimEvent[], plain: Pick<NextPlay, 'setup' | 'config'>, playId: string, pressed: readonly TimedInput[] = [], bare: Pick<NextPlay, 'config'> = plain): void {
     if (!end.result || end.result.reason === 'throwaway') return;
     const thrown = events.find((e) => e.type === 'throw'), snap = plain.config.sim.tickMs, at = landingOf(end, events);
     // Your throw is run back as you threw it; anything else (a run, a sack) by the scout team's own passer and carrier.
     const layer: DeepPartial<LayeredConfig> = { yac: { carrier: { control: 'auto' } }, ...(thrown ? {} : { qb: { policy: DEFAULT_GAME_CONFIG.qb.policy } }) };
-    const config = deepMerge(plain.config, layer as DeepPartial<ResolvedConfig>);
-    const inputs: Rep['inputs'] = [{ tick: 0, input: { type: 'callPlay', playId } }, { tick: 0, input: { type: 'snap' } }];
-    if (thrown?.type === 'throw' && at) inputs.push({ tick: Math.max(1, Math.round(at.atMs / snap)), input: { type: 'throw', receiverId: thrown.receiverId, style: thrown.style } });
-    const rep: Rep = { drive: plain.config, config, setup: plain.setup, inputs };
+    const scout = (c: ResolvedConfig): ResolvedConfig => deepMerge(c, layer as DeepPartial<ResolvedConfig>);
+    let inputs = asRun(pressed, thrown?.type === 'throw' ? Math.round(thrown.timeMs / snap) : null);
+    if (!inputs) {
+      inputs = [{ tick: 0, input: { type: 'callPlay', playId } }, { tick: 0, input: { type: 'snap' } }];
+      if (thrown?.type === 'throw' && at) inputs.push({ tick: Math.max(1, Math.round(at.atMs / snap)), input: { type: 'throw', receiverId: thrown.receiverId, style: thrown.style } });
+    }
+    const rep: Rep = { drive: plain.config, config: scout(plain.config), setup: plain.setup, inputs, ...(bare !== plain ? { bare: scout(bare.config) } : {}) };
     this.snaps = [...this.snaps, { rep, packageId: plain.config.formation.defensePackageId ?? '', hit: at ? { key: landKey(at), epa: 0, yards: end.result.yards } : null }].slice(-this.cfg.window);
     const s = this.snaps[this.snaps.length - 1]!;
     if (s.hit) s.hit.epa = worthOf(rep, end, events, this.ep);
@@ -93,7 +118,8 @@ export class AdIdeas {
     const known = mine.map((p): Practiced => ({ design: p.design, snaps: p.snaps * C.keep, diff: p.diff * C.keep, sq: p.sq * C.keep }));
     const seen = yield* practiceDefenses(repOf, ideas, ref, this.ep, C.practice.practice, known);
     this.refs.set(packageId, ref);
-    this.card = seen.filter((p) => p.diff < 0).sort((a, b) => a.diff / a.snaps - b.diff / b.snaps).slice(0, C.card);
+    // What they hold for another package wasn't practiced in this break, so it stands.
+    this.card = [...this.card.filter((p) => p.design.packageId !== packageId), ...seen.filter((p) => p.diff < 0).sort((a, b) => a.diff / a.snaps - b.diff / b.snaps).slice(0, C.card)];
   }
   private readonly refs = new Map<string, readonly Seat[]>();
 

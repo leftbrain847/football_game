@@ -1,8 +1,9 @@
 /** Their defense draws up answers between your drives (src/game/next/ad_ideas.ts), through the screen's own memory. */
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_GAME_CONFIG, NEXT_ALL_ON, createPlay, deepMerge, step, type DeepPartial, type DefenseCall, type GameConfig, type LayeredConfig, type PlayerInput, type SimEvent } from '../../../engine/src';
-import { DEFAULT_AD_IDEAS, type AdIdeasConfig } from '../../../src/game/next/ad_ideas';
+import { DEFAULT_GAME_CONFIG, NEXT_ALL_ON, createPlay, deepMerge, landingOf, runPlay, step, type Landing, type DeepPartial, type DefenseCall, type GameConfig, type LayeredConfig, type PlayerInput, type SimEvent } from '../../../engine/src';
+import { DEFAULT_AD_IDEAS, asRun, type AdIdeasConfig } from '../../../src/game/next/ad_ideas';
 import { DEFAULT_DEFENSE_IDEAS } from '../../../src/league/adapt/defense_ideas';
+import type { Rep } from '../../../src/league/adapt/practice_rep';
 import { AD_WORDS, AdMemory } from '../../../src/game/next/ad_plan';
 import { newGame, nextPlay, type NextPlay } from '../../../src/game/session';
 
@@ -26,6 +27,39 @@ const throwIt = (m: AdMemory, seed: number): void => {
 };
 const drive = (m: AdMemory, from: number, n = 8): AdMemory => { for (let i = 0; i < n; i++) throwIt(m, from + i); return m; };
 const practiced = (m: AdMemory, seed = 5): number => { let n = 0; for (const it = m.practice(seed)!; !it.next().done;) n++; return n; };
+
+describe('your snap, run back', () => {
+  const run = (rep: Rep) => { const events: SimEvent[] = [], r = runPlay({ config: rep.config, setup: rep.setup, inputs: rep.inputs, inputsAt: (s) => (events.push(...s.events), []), log: false }); events.push(...r.state.events); return landingOf(r.state, events); };
+  /** A snap played by hand: `line` at the line (tick, input), the snap at once or 20 ticks after it, `after` it. No wait is cut, so the run back is the same snap. */
+  const hand = (m: AdMemory, seed: number, line: [number, PlayerInput][], after: [number, PlayerInput][]): Landing | null => {
+    const np = lined(seed, m), hike = line.length ? 20 : 0, events: SimEvent[] = [], pressed: { tick: number; input: PlayerInput }[] = [], due: [number, PlayerInput][] = [[0, { type: 'callPlay', playId: 'slants' }], ...line, [hike, { type: 'snap' }], ...after.map(([t, i]): [number, PlayerInput] => [t + hike, i])];
+    let s = createPlay(np.config, np.setup);
+    for (let k = 0; k < 1500 && s.phase !== 'resolved'; k++) { const now = due.filter(([t]) => t === s.tick).map(([, i]) => i); for (const input of now) pressed.push({ tick: s.tick, input }); s = step(s, now, np.config); events.push(...s.events); }
+    m.saw(s, events, np, 'slants', pressed);
+    return landingOf(s, events);
+  };
+  it.each<[string, [number, PlayerInput][], [number, PlayerInput][]]>([
+    ['as called', [], [[24, { type: 'throw', receiverId: 'o2', style: 'touch' }]]],
+    ['a hot route at the line', [[0, { type: 'setRoute', diskId: 'o2', routeId: 'go' }]], [[28, { type: 'throw', receiverId: 'o2', style: 'touch' }]]],
+    ['to a spot, off a drift', [], [[4, { type: 'qbMove', x: 1, y: 0 }], [12, { type: 'qbMove', x: 0, y: 0 }], [24, { type: 'throwAt', x: 44, y: 60, style: 'touch' }]]],
+  ])('comes down where it did: %s', (_, line, after) => {
+    const m = new AdMemory(QUICK);
+    let thrown = 0;
+    for (let i = 0; i < 6; i++) {
+      const live = hand(m, 40 + i, line, after), back = run(m.scouted.at(-1)!);
+      if (!live) continue;
+      thrown++;
+      expect(back).toEqual(live);
+    }
+    expect(thrown).toBeGreaterThan(3);
+  });
+  it('the wait at the line is cut, and nothing after the throw is kept', () => {
+    const p = [{ tick: 0, input: { type: 'callPlay' as const, playId: 'slants' } }, { tick: 90, input: { type: 'setRoute' as const, diskId: 'o2', routeId: 'go' } }, { tick: 100, input: { type: 'snap' as const } }, { tick: 120, input: { type: 'throw' as const, receiverId: 'o2' } }, { tick: 150, input: { type: 'steer' as const, x: 1, y: 0 } }];
+    expect(asRun(p, 120)!.map((x) => [x.tick, x.input.type])).toEqual([[0, 'callPlay'], [0, 'setRoute'], [10, 'snap'], [30, 'throw']]);
+    expect(asRun(p, null)!.map((x) => x.input.type)).toEqual(['callPlay', 'setRoute', 'snap']);
+    expect(asRun([], null)).toBeNull();
+  });
+});
 
 describe('answers drawn up between drives', () => {
   it('on as shipped; switched off nobody practices, and the league staffs\' own stay off', () => {
