@@ -1,7 +1,9 @@
 /** A man you follow retires: his story stays readable, hall of fame or not, and he never takes a follow from a new man. */
 import { describe, expect, it } from 'vitest';
 import { addMoments, careerOf, DEFAULT_CAREER_CONFIG, fullName, toggleFollow, type FranchiseState } from '../../src/franchise';
-import { DEFAULT_LEAGUE_SIM_CONFIG, newSeason, newWorld, offseason, type LeagueWorld } from '../../src/league';
+import { DEFAULT_LEAGUE_SIM_CONFIG, newSeason, newWorld, offseason, retiredFollows, type LeagueWorld } from '../../src/league';
+import { faceJob } from '../../src/client/faces/plan';
+import { numberNow } from '../../src/client/franchise/retired';
 import { franchiseOf, leagueOf, worldOf } from '../../src/league/saved';
 import { smallFranchise } from './fixtures';
 
@@ -45,6 +47,21 @@ describe('a followed man retires', () => {
     const next = worldOf(saved), later = offseason(next, { ...newSeason(next.franchise), champion: null }).world;
     expect(later.kept).toEqual(w.kept);
     expect(careerOf(later.franchise).players[a]!.m).toHaveLength(1);
+  });
+
+  it('is listed among the men you followed, with his moments and his face as he left', () => {
+    const s = franchiseOf(w, team), l = leagueOf(s)!, rows = retiredFollows({ franchise: s, history: [], hall: l.hall, kept: l.kept, adapt: null }, careerOf(s).follow);
+    expect(rows.map((r) => r.entry.id).sort()).toEqual([a, c].sort());
+    const r = rows.find((x) => x.entry.id === a)!;
+    expect(r.years).toBe(`${year - 2}–${year}`);
+    expect(r.moments).toHaveLength(1);
+    const no = f.players[a]!.jersey, now = numberNow(s, r)!, wears = s.rosters[team]!.active.map((id) => s.players[id]!).filter((p) => p.jersey === no);
+    expect(now).toContain(`#${no}`);
+    expect(now.startsWith('Nobody')).toBe(!wears.length && !s.rosters[team]!.practice.some((id) => s.players[id]!.jersey === no));
+    const heir = s.rosters[team]!.active[0]!;
+    expect(numberNow({ ...s, players: { ...s.players, [heir]: { ...s.players[heir]!, jersey: no } } }, r)).toContain(fullName(s.players[heir]!));
+    expect(faceJob(s, a)!.number).toBe(f.players[a]!.jersey);
+    expect(retiredFollows({ franchise: s, history: [], hall: l.hall, kept: l.kept, adapt: null }, [])).toEqual([]);
   });
 
   it('nobody followed: the world has nothing new in it', () => {
