@@ -32,12 +32,13 @@ describe('your defenses as cards', () => {
     for (let i = 0; i < 400 && played < 3 && !lg.done; i++) {
       const pre = lg.upcoming();
       if (!pre || pre.kind !== 'snap' || lg.side(pre.snap.offense) === 0) { lg.step(); continue; }
-      const defense = yourDefenseCall(card, pre.snap.setup, base, 1), shown = lg.lineUp({ defense, design: card.entry, card: true }), l = lg.lineUp({ defense, design: card.entry });
+      const defense = yourDefenseCall(card, pre.snap.setup, base, 1), shown = lg.lineUp({ defense, card: true }), l = lg.lineUp({ defense });
       if (!shown || isRefused(shown) || !('ov' in shown) || !l || isRefused(l) || !('ov' in l)) { lg.step(); continue; }
       expect(l.snap.config.formation.defenseSpots?.[4]).toEqual({ x: -3, y: 4 });
       expect(shown.snap.config.formation.defenseSpots).toEqual(l.snap.config.formation.defenseSpots);
       expect(shown.snap.config.defense.duties).toEqual(l.snap.config.defense.duties);
-      const plain = lg.lineUp({ defense });
+      const { design, ...standard } = defense, plain = lg.lineUp({ defense: standard });
+      expect(design).toBe(card.entry);
       if (plain && !isRefused(plain) && 'ov' in plain) expect(plain.snap.config.formation.defenseSpots?.[4]).not.toEqual({ x: -3, y: 4 });
       const taken = new TakenInputs(), cfg = l.snap.config;
       let curr = createPlay(cfg, l.snap.setup);

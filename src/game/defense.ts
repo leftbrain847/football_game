@@ -69,10 +69,13 @@ export const DEFAULT_DEFENSE_CALLS: DefenseCallsConfig = {
   marks: { zoneRadiusYds: 3.2, deepRadiusYds: 4.5, segments: 20, rushYds: 3, colors: { zone: '#7fd3ff', deep: '#a7b8ff', man: '#ff9f6b', rush: '#ff6b6b' } },
 };
 
-/** Your call as the engine's `DefenseCall`: its coverage and pressure, in its package or the one the personnel calls for. */
-export function yourDefenseCall(play: DefensivePlay, situation: Situation, base: Pick<GameConfig, 'defenseCaller' | 'formation'>, seed: number): DefenseCall {
+/** A call of yours: the engine's, and the design that goes on it (none on a standard call). */
+export interface YourCall extends DefenseCall { design?: Pick<DefenseBookEntry, 'design' | 'turns'> }
+
+/** Your call as the engine's `DefenseCall`: its coverage and pressure, in its package or the one the personnel calls for, with the design of one of your own cards. */
+export function yourDefenseCall(play: DefensivePlay | YourDefense, situation: Situation, base: Pick<GameConfig, 'defenseCaller' | 'formation'>, seed: number): YourCall {
   const packageId = play.packageId ?? callDefense(situation, base, seed).packageId;
-  return { packageId, coverage: play.coverage, blitzers: play.blitzers };
+  return { packageId, coverage: play.coverage, blitzers: play.blitzers, ...('entry' in play ? { design: play.entry } : {}) };
 }
 
 /** A design of yours as a card: the call it goes on, and the design that goes on it. */

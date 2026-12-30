@@ -76,6 +76,7 @@ import {
   yourDefenseLayers,
   yourDefenses,
   type DefensivePlay,
+  type YourCall,
   type YourDefense,
   type CoverageLine,
   type DefenseCallsConfig,
@@ -2874,7 +2875,7 @@ export function runGame(
     const d = game.series.drive;
     const cards = defenseCards.map((p) => {
       const call = yourDefenseCall(p, np.setup, base, defSeed());
-      const n = repRun ? repSnap(base, repSpec(call), repN) : lg ? leagueCard(call, p) : nextPlay(game, base, call, null, yourDefenseLayers(p), false, aiPlay ? { offense: aiPlay } : {});
+      const n = repRun ? repSnap(base, repSpec(call), repN) : lg ? leagueCard(call) : nextPlay(game, base, call, null, yourDefenseLayers(p), false, aiPlay ? { offense: aiPlay } : {});
       return { id: p.id, label: p.label, blurb: p.blurb, diagram: defenseDiagram(createPlay(n.config, n.setup), n.config, undefined, C.defense.marks) };
     });
     if (repRun) {
@@ -2888,8 +2889,8 @@ export function runGame(
   }
 
   /** A defense card in a league game: their snap as the stepper would line it up against this call. */
-  function leagueCard(call: DefenseCall, p: DefensivePlay | YourDefense): NextPlay {
-    const l = lg!.lineUp({ defense: call, ...('entry' in p ? { design: p.entry } : {}), card: true });
+  function leagueCard(call: YourCall): NextPlay {
+    const l = lg!.lineUp({ defense: call, card: true });
     return l && !isRefused(l) && 'ov' in l ? l.next : np;
   }
 
@@ -2900,7 +2901,7 @@ export function runGame(
     if (!p) return;
     if (lg) {
       // A league game: their play is their staff's (or the engine caller's), your call and layers go on the step's snap.
-      const l = lg.lineUp({ defense: yourDefenseCall(p, np.setup, base, defSeed()), ...('entry' in p ? { design: p.entry } : {}) }, leagueLayers);
+      const l = lg.lineUp({ defense: yourDefenseCall(p, np.setup, base, defSeed()) }, leagueLayers);
       // They kick after all (Smarter offense turned on while you picked): no snap of yours, the step is taken.
       if (l && !isRefused(l) && !('ov' in l) && l.kind === 'kick') return leagueNext(l);
       if (!l || isRefused(l) || !('ov' in l)) return callout(isRefused(l) ? l.refused : 'No snap to defend');
