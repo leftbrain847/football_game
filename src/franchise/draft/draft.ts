@@ -241,6 +241,19 @@ export function cutDown(state: FranchiseState, r: Roster, cfg: DraftConfig, fcfg
 }
 
 /**
+ * Who a team would let go if the draft ended with the picks it has now (`finishDraft`'s own cut, on a copy): moved to
+ * the practice squad, and released. A rookie draft only (a full draft fills empty rosters).
+ */
+export function draftCuts(state: FranchiseState, teamId: TeamId, cfg: DraftConfig = DEFAULT_DRAFT_CONFIG, fcfg: FranchiseConfig = DEFAULT_FRANCHISE_CONFIG): { practice: PlayerId[]; released: PlayerId[] } {
+  const d = draftOf(state), was = state.rosters[teamId];
+  if (!d || !was || d.kind !== 'rookie') return { practice: [], released: [] };
+  const r: Roster = { ...was, active: [...was.active, ...picksOf(d, teamId).map((p) => p.playerId)], practice: [...was.practice], reserve: [...was.reserve] };
+  const all = [...r.active, ...r.practice];
+  cutDown(state, r, cfg, fcfg, d.usagePoints?.[teamId]);
+  return { practice: r.practice.filter((id) => !was.practice.includes(id)), released: all.filter((id) => !r.active.includes(id) && !r.practice.includes(id)) };
+}
+
+/**
  * End the draft (every pick made): drafted players join their teams (active roster, then the practice squad), a
  * rookie gets his draft record and a free jersey number, teams over the limits cut down, every team gets an auto
  * depth chart, and the clock moves to the preseason. The draft is cleared from the save. `trim`: sees each team's roster (a fresh

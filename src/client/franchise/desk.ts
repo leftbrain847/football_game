@@ -115,7 +115,8 @@ const byOverall = (s: FranchiseState) => (a: PlayerId, b: PlayerId): number => o
 /** Whose deals to renew. `done`: the men he keeps. */
 export function askDeals(h: DeskHost, state: FranchiseState, room: DealsRoom, who: Who, done: (keep: ReadonlySet<PlayerId>) => void): void {
   const rows = new Map(room.rows.map((r) => [r.player, r])), wants = room.rows.filter((r) => r.staff === 'wants');
-  const ticked = new Set(who === 'ask' ? wants.filter((r) => r.ends === 'signed').map((r) => r.player) : []);
+  // What he has said about a man already (Deals ending, during the season) stands.
+  const ticked = new Set(room.rows.filter((r) => r.contract && (r.call === 'keep' || (who === 'ask' && r.ends === 'signed'))).map((r) => r.player));
   const pick = (r: DealsRoom['rows'][number]): Pick => ({
     id: r.player, can: !!r.contract, sub: line(state, r.player, room.year), cost: r.contract ? moneyWords(r.hit) : '',
     note: r.contract ? price(r.contract) : DESK_WORDS.leaves,

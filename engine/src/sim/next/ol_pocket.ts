@@ -6,7 +6,9 @@
 import type { ResolvedConfig } from '../../config/game';
 import type { Vec } from '../../math/vec';
 import * as det from '../../math/det';
+import { contactYds } from '../collide';
 import type { Engagement, LineState, PlayState, Stone } from '../state';
+import { isSteering } from '../human';
 import { compareIds, diskOf, passerOf } from '../state';
 
 const clamp = (x: number, lo: number, hi: number): number => (x < lo ? lo : x > hi ? hi : x);
@@ -98,6 +100,20 @@ export function kickSetPoint(b: Stone, target: Stone, state: PlayState, config: 
   const dx = passer.pos.x - lx, dy = passer.pos.y - ly, d = det.hypot(dx, dy);
   const back = Math.min(d, S.cushionYds) / (d || 1);
   return { x: lx + dx * back, y: ly + dy * back };
+}
+
+/**
+ * Where the blocker on an edge a person plays goes: between him and the passer, `personYds` out from the passer. Every engine-run
+ * edge goes round the same corner (`edgeRushPoint`), so one set meets them all (`kickSetPoint`); a person's man goes where the
+ * stick says, and from here the blocker has less ground to cover than he does, whichever way he turns. `null`: not such a man.
+ */
+export function shieldPoint(b: Stone, target: Stone, passer: Vec, state: PlayState, config: ResolvedConfig): Vec | null {
+  const P = config.next.ol.pocket;
+  if (target.id !== state.human?.id || !isSteering(state, config) || !pocketOn(state, config) || !isEdge(target, state)) return null;
+  const dx = target.pos.x + target.vel.x * P.set.leadS - passer.x, dy = target.pos.y + target.vel.y * P.set.leadS - passer.y, d = det.hypot(dx, dy) || 1;
+  const room = det.hypot(target.pos.x - passer.x, target.pos.y - passer.y) - contactYds(b, target, config);
+  const out = Math.max(0, Math.min(P.personYds, room));
+  return { x: passer.x + (dx / d) * out, y: passer.y + (dy / d) * out };
 }
 
 /** How one engaged pair moves this tick: the contact's step, and what the passer's depth does to the rusher's chance to get off. */

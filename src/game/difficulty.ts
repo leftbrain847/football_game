@@ -15,7 +15,7 @@
  * deliberately not re-exported from `src/game/index.ts`, and a test fails if anything under `engine/src`,
  * `src/league` or `src/franchise` can reach it.
  */
-import { resolveConfig, type DeepPartial, type GameConfig, type LayeredConfig, type PlayDef } from '../../engine/src';
+import { DEFAULT_GAME_CONFIG, resolveConfig, type DeepPartial, type GameConfig, type LayeredConfig, type PlayDef } from '../../engine/src';
 
 /** The two settings. */
 export type DifficultyAxis = 'run' | 'pass';
@@ -101,11 +101,11 @@ export interface DifficultyConfig {
 
 export const DEFAULT_DIFFICULTY: DifficultyConfig = {
   levels: [
-    { id: 'rookie', label: 'Rookie', blurb: 'Slow reads, short arms, big holes. Learn to run.' },
-    { id: 'pro', label: 'Pro', blurb: 'The defense is a step slow. Room to learn.' },
-    { id: 'allPro', label: 'All-Pro', blurb: 'The game as built. Even on both sides.' },
-    { id: 'legend', label: 'Legend', blurb: 'Sharper reads and surer tackles. Earn your yards.' },
-    { id: 'hallOfFame', label: 'Hall of Fame', blurb: 'Every window closes fast. Nothing comes free.' },
+    { id: 'rookie', label: 'Rookie', blurb: 'Their defense is at its slowest. Learn the game.' },
+    { id: 'pro', label: 'Pro', blurb: 'Their defense is a little slow. Room to learn.' },
+    { id: 'allPro', label: 'All-Pro', blurb: 'The game as built. No edge either way.' },
+    { id: 'legend', label: 'Legend', blurb: 'Their defense is quicker. Earn your yards.' },
+    { id: 'hallOfFame', label: 'Hall of Fame', blurb: 'Their defense is at its quickest. Nothing comes free.' },
   ],
   defaults: { run: 'pro', pass: 'pro' },
   steps: {
@@ -190,6 +190,30 @@ export function difficultyLayer(base: GameConfig, settings: DifficultySettings, 
   if (Object.keys(defense).length) layer.defense = defense;
   if (Object.keys(run).length) layer.run = run;
   return layer;
+}
+
+/** The parts of a level a person can feel, as a share of the game as built: 0.15 is 15% more or sooner, −0.2 is 20% less or later. */
+export interface LevelFeel {
+  /** How much sooner defenders react. */
+  react: number;
+  /** How much faster defenders get off blocks: run blocks on the running setting, the pass rush on the passing one. */
+  shed: number;
+  /** How much further throws miss (0 on the running setting). */
+  scatter: number;
+  /** Yards off a tackler's reach. */
+  arm: number;
+}
+
+/** What a level does on one side of the ball, read back from the layer a snap is played with (never written down twice). */
+export function levelFeel(axis: DifficultyAxis, level: DifficultyId, side: DifficultySide, d: DifficultyConfig = DEFAULT_DIFFICULTY, base: GameConfig = DEFAULT_GAME_CONFIG): LevelFeel {
+  const b = resolveConfig(base), l = difficultyLayer(base, { ...d.defaults, [axis]: level }, axis, side, d);
+  const over = (now: number | undefined, was: number): number => (now === undefined || was === 0 ? 0 : now / was - 1);
+  const shed = axis === 'run' ? over(l.run?.shed?.basePerS, b.run.shed.basePerS) : over(l.line?.shed?.basePerS, b.line.shed.basePerS);
+  const reach = b.body.collision.enabled ? b.body.collision.armYds - (l.body?.collision?.armYds ?? b.body.collision.armYds) : 0;
+  return {
+    react: -over(l.defense?.reactionDelayMs, b.defense.reactionDelayMs), shed,
+    scatter: over(l.qb?.accuracy?.baseErrorYds, b.qb.accuracy.baseErrorYds), arm: Math.round(reach * 100) / 100,
+  };
 }
 
 /** A stored or typed value read back as settings: anything unknown falls back to the default for that setting. */

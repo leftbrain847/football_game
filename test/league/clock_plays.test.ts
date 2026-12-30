@@ -1,4 +1,4 @@
-/** The kneel and the spike in league games (docs/decisions/kneel_and_spike.md): off as shipped; on, by the clock's rules. */
+/** The kneel and the spike in league games (docs/decisions/kneel_and_spike.md): by the clock's rules, on as shipped. */
 import { appendFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { afterPlay, aiWantsTimeout, beforeSnap, callTimeout, createPlay, DEFAULT_GAME_CONFIG, resolveConfig, startClock, startSeries, step, type GameClock, type PlayerInput, type SeriesState } from '../../engine/src';
@@ -11,7 +11,7 @@ import { leagueJobs, played } from './ingame_measure';
 
 vi.setConfig({ testTimeout: 600_000 });
 
-const cfg = resolveConfig(DEFAULT_GAME_CONFIG), late: LateConfig = { ...DEFAULT_LATE_CONFIG, clockPlays: { ...DEFAULT_LATE_CLOCK_PLAYS, enabled: true } };
+const cfg = resolveConfig(DEFAULT_GAME_CONFIG), late: LateConfig = DEFAULT_LATE_CONFIG, off: LateConfig = { ...DEFAULT_LATE_CONFIG, clockPlays: { ...DEFAULT_LATE_CLOCK_PLAYS, enabled: false } };
 function at(o: { lead?: number; down?: number; ytg?: number; quarter?: number; left: number; running?: boolean; timeouts?: [number, number] }): { series: SeriesState; clock: GameClock } {
   const s0 = startSeries(cfg), series: SeriesState = { ...s0, score: (o.lead ?? 0) >= 0 ? [o.lead ?? 0, 0] : [0, -o.lead!], drive: { ...s0.drive, down: o.down ?? 1, yardsToGoal: o.ytg ?? 60 } };
   return { series, clock: { ...startClock(series, cfg), quarter: o.quarter ?? 4, secondsLeft: o.left, running: o.running ?? true, twoMinuteWarned: o.left <= 120, timeouts: o.timeouts ?? [0, 0] } };
@@ -62,7 +62,7 @@ describe('when a team kneels', () => {
     expect(kneel(at({ lead: 0, left: 30 }))).toBe(false);
     expect(kneel(at({ lead: -3, left: 30 }))).toBe(false);
     expect(kneel(at({ lead: 21, left: 200 }))).toBe(false);
-    expect(kneel(at({ lead: 1, left: 100 }), DEFAULT_LATE_CONFIG)).toBe(false);
+    expect(kneel(at({ lead: 1, left: 100 }), off)).toBe(false);
   });
 
   it('before halftime: backed up, when one kneel ends the half; never in a drill', () => {
@@ -93,7 +93,7 @@ describe('when a team spikes it', () => {
     expect(setUp(at({ lead: -7, left: 14, ytg: 20 }))).toBeNull();
     expect(setUp(at({ lead: 3, left: 14, ytg: 20 }))).toBeNull();
     expect(setUp(at({ lead: -7, left: 14, ytg: 20, quarter: 2 }))).toBe('spike');
-    expect(setUp(at({ lead: -3, left: 14, ytg: 20 }), false, DEFAULT_LATE_CONFIG)).toBeNull();
+    expect(setUp(at({ lead: -3, left: 14, ytg: 20 }), false, off)).toBeNull();
   });
 });
 
@@ -101,8 +101,8 @@ describe('in league games', () => {
   const { ctx, jobs } = leagueJobs(true, 3), std = leagueJobs(false, 2);
   const game = (g: GameSimConfig, w: typeof ctx, j: (typeof jobs)[number]) => startJob({ ...w, game: g, log: true }, j);
 
-  it('off as shipped, and off is the game before, bit for bit', () => {
-    expect(DEFAULT_LATE_CONFIG.clockPlays?.enabled ?? false).toBe(false);
+  it('on as shipped; off is the game before, bit for bit (as is a game logged before it, which says neither)', () => {
+    expect(DEFAULT_LATE_CONFIG.clockPlays?.enabled).toBe(true);
     const g = clockPlaysGame(false), { clockPlays: _, ...before } = g.late!;
     const text = (x: GameSimConfig): string => { const r = played(game(x, ctx, jobs[0]!)).result; r.log!.games[0]!.late = before; return JSON.stringify(r); };
     expect(text(g)).toBe(text({ ...g, late: before }));
