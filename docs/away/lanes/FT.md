@@ -3,12 +3,15 @@
 - 01:30 PT | started. Walked a new player on the built one-page game at 390x844, cleared browser: tutorial, title, a quick game, a new league, a whole season, the draft, the next season. Then again with the browser slowed 6x.
 - 02:00 PT | #664: the live page sims in the background. #665: a background job that fails no longer waits forever (found by #664's reviewer; goes first).
 - 02:24 PT | #670, held: words and the running lesson. 02:39 PT | #677, held: the Team page follows a season as it sims.
+- 03:15 PT | #664 merged. #681: on a short phone (an iPhone in Safari) the play picker ran off the top and nobody could call a run.
+- 02:50 PT | an independent review of `ft-learn_ahead` failed it twice over (a dead worker could hang the first game; a result learned before a trade could be kept). Both fixed and tested before any PR.
 - 02:50 PT | waiting for machines to finish the open two: `ft-learn_ahead` (shorter waits, on top of #665) and `ft-play_names` (wrong names and dates).
 
 ## What a new player hits, worst first
 
 | | What happens | Now |
 | --- | --- | --- |
+| 0 | Upright on a phone under about 760 px tall, PASS and RUN are off the screen: no run can be called | #681 |
 | 1 | His first franchise game waits 35 to 41 s here, 1 to 2 minutes on a slow phone, and the page freezes 1 to 3 s at a time | #664 ends the freezes, `ft-learn_ahead` starts the work while he reads the Team page (37 s became 15 after 20 s of looking round, with one worker) |
 | 2 | The running lesson snaps itself again and again after a miss | #670 |
 | 3 | "Leave game" throws a quick game away in one tap | #670 |
