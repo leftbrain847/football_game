@@ -9,13 +9,38 @@
 - 01:10 PT | looked for the same kind of waste in 16 more slow files: none. What is left is games and practice the tests need
 - 01:21 PT | built "start only the runners a change needs" (#649, and app_builder #56), had it reviewed, and **closed both: not worth it**. Over 32 open pull requests it saves about 4% of runner time, and every big change would wait in GitHub's queue twice
 - 01:22 PT | #638 merged on green; main's last finished run (8d30bc7) was green
+- 02:15 PT | this log (#639) merged on green; #625's checks finished green at 01:36
+- 02:26 PT | order of 00:45 (what uses the machines) answered below. Measured: every run created from 22:45 PT to about 02:16, 197,000 machine-seconds. Not found: a cheap way to make the engine faster
+
+## What uses the machines tonight
+
+| What | Machine-seconds | Share |
+| --- | --- | --- |
+| The 12 test runners | 179,000 | 91% |
+| The long fingerprint check (87 runs) | 8,500 | 4% |
+| Type check and builds | 5,900 | 3% |
+| Everything else | 3,700 | 2% |
+
+- 36,500 of it (18%) went to runs a newer push cancelled. The 00:45 orders fix that.
+- Pull requests used 163,000 and main 31,000 of the test workflow's time.
+- **Ten test files are 39% of all test time**, about 30 runs each: `new_plays_found_a` and `_b`, `trait_draft`, `trait_practice`, `difficulty`, `adapt`, `player_learning`, `run_pass_split`, `league_game_late`, `physics_practice`. They play thousands of snaps, or leagues for up to ten seasons, because that is what they prove.
+- **What in the code is slow:** the engine playing snaps, spread thin. In a small league's season, playing snaps is 77% of the time, no single line of code is over 2.3%, and memory clean-up is 7%. Seven Node settings gained nothing, or too little to tell from noise. SP found the same last night: the next big step is an engine that changes its state in place, a rewrite.
+
+What each held or merged piece is worth, from full runs tonight (ten others: middle one 4,850 machine-seconds of test runners):
+
+| | Saves |
+| --- | --- |
+| #609 (held) | about 850 a full run, 17% |
+| #625 (held) | about 320 test seconds of 9,300 a full run, 3% |
+| #638 (merged) | one full run so far, 7% under the middle one, inside the usual spread: too soon to say |
 
 ## For the guide
 
-- What slows the night is GitHub's queue: 101 runs waiting at 01:06, and full runs take 4,000 to 4,800 runner-seconds each. #609 takes 19% off the test time in every one, more than anything else here. It waits for J.
+- #609 is still the biggest thing ready to shrink the queue (117 runs waiting at 02:24). It waits for J.
 - Main had only one full run finish between 00:13 and 01:15; newer merges replace the waiting one. A break on main could take an hour to show.
 
 ## Questions for J
 
 1. **#609, every test about a quarter faster?** Recommendation: yes, first. It changes how the tests are loaded, not one test, limit or expected value. Default taken: held. Paste: "OK to merge football_game #609"
 2. **#625, the test that kept running out of time?** Recommendation: yes. It changes the setup of that test and of the league 29 test files shared. Default taken: held. Paste: "OK to merge football_game #625"
+3. **Run the five slowest "does a league learn it over years" tests only on main?** (`new_plays_found_a` and `_b`, `trait_draft`, `trait_practice`, `run_pass_split`: 23% of tonight's test time.) Recommendation: no. A break in how teams learn would then show only after merging, and main's full run is often an hour behind. Take #609 first. Default taken: nothing changed.
