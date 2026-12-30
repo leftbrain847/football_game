@@ -3,162 +3,174 @@
  * the same facts and the same press memory give the same column.
  *
  * It says little on purpose: a headline and two or three items, about twenty seconds of reading. Whatever leads is what
- * a reader of this team would care about most (`Fact.weight`), told with the years behind it. A phrase used lately is
- * not used again (`Press.used`); when every way of saying a thing is worn, the thing goes unsaid.
+ * a reader of this team would care about most (`Fact.weight`). What happened to one man is one item, however many facts
+ * it is, and so is the game with all that hangs on it. A phrase used lately is not used again (`Press.used`); when
+ * every way of saying a thing is worn, the thing goes unsaid.
  */
 import { deriveSeed } from '../../franchise/seeds';
-import type { PlayerId, TeamId } from '../../franchise/types';
-import type { Column, Fact, Item, Take, Thread, When } from './types';
-import { BACKGROUND, PHRASES, QUIET, slotsOf, TAKE_PHRASES, THREAD_PHRASES, type Phrase, type SlotSource } from './words';
+import type { PlayerId } from '../../franchise/types';
+import type { Column, Fact, Item, When } from './types';
+import { pairsOf } from './pairs';
+import { nameOf, PHRASES, slotsOf, type Phrase, type Place, type Raw } from './words';
 
 /** Tuning. */
 export interface ColumnConfig {
   /** The most items under a headline. */
   items: number;
-  /** The most words in the whole column; an item that would pass it is left out (the first item always stays). About 230 are read a minute. */
+  /** The most words in the whole column; an item that would pass it is left out (the first always stays). About 230 are read a minute. */
   words: number;
   /** A phrase can't come back until this many columns have passed. */
   gap: number;
-  /** A fact lighter than this isn't worth a line of its own. */
+  /** A subject lighter than this isn't worth a line of its own, unless there is nothing else. */
   floor: number;
-  /** Added to a fact's weight when it is the newest beat of a story still open: the long stories are the point. */
+  /** Taken off a plain game's weight, so what a man did in it leads. */
+  score: number;
+  /** Added to a man's weight in a week his story is to be spoken of. */
   story: number;
-  /** An opinion made or settled this week, as a weight among the facts. */
-  take: { made: number; settled: number };
   /** A man named in the last column counts for this much less, so the column gets round the team. */
   again: number;
+  /** The same point about the same man (how he came, what he is paid) is made again only after this many columns, about a season. */
+  told: number;
 }
 
-export const DEFAULT_COLUMN_CONFIG: ColumnConfig = {
-  items: 3, words: 85, gap: 12, floor: 0.2, story: 0.15, take: { made: 0.45, settled: 0.65 }, again: 0.1,
-};
+export const DEFAULT_COLUMN_CONFIG: ColumnConfig = { items: 3, words: 75, gap: 12, floor: 0.25, score: 0.25, story: 0.25, again: 0.1, told: 20 };
 
-/** How people and teams are called in print. */
-export interface Names {
-  /** Null: nobody by that id is known, and nothing is written about him. */
-  player(id: PlayerId): { first: string; last: string } | null;
-  /** The city. */
-  team(id: TeamId): string;
-}
-
-/**
- * What the writer remembers of what was printed: when each phrase was last used, who the last column named, and the
- * line each open opinion was printed as, so owning up quotes the paper and not a paraphrase.
- */
-export interface Press { n: number; used: Record<string, number>; named: PlayerId[]; said: Record<string, { when: When; text: string }> }
-export const emptyPress = (): Press => ({ n: 0, used: {}, named: [], said: {} });
+/** What the writer remembers of what was printed: when each phrase was last used, when each point was last made about each man (`id:point`), and who the last column named. */
+export interface Press { n: number; used: Record<string, number>; told: Record<string, number>; named: PlayerId[] }
+export const emptyPress = (): Press => ({ n: 0, used: {}, told: {}, named: [] });
 
 /** A week to write about. */
 export interface Week {
   when: When;
-  team: TeamId;
+  /** Our team's city. */
+  city: string;
   /** This week's facts, any order. */
   facts: readonly Fact[];
-  /** Any earlier fact a story or an opinion points at. */
-  fact(id: string): Fact | undefined;
-  threads: readonly Thread[];
-  takes: readonly Take[];
-  names: Names;
+  /** The team's facts so far, any order: what the week is held up against. This season's and each man's own matter most. */
+  past?: readonly Fact[];
   /** The franchise's seed. */
   seed: number;
 }
 
-const sameWeek = (a: When, b: When): boolean => a.year === b.year && a.week === b.week;
 const wordsIn = (s: string): number => s.split(/\s+/).filter(Boolean).length;
-/** Sentence starts get their capital here, so a phrase may open with any slot. "St. Louis" is not a new sentence. */
-const capitals = (s: string): string => s.replace(/(^|(?<!\bSt)[.?:] )([a-z])/g, (_, a: string, b: string) => a + b.toUpperCase());
+/** The small repairs a filled-in phrase needs: "a 8–2" and the capital that starts a sentence ("St. Louis" starts none). */
+const tidy = (s: string): string => s.replace(/\b([Aa]) (?=(?:8|11|18)(?!\d)|8\d|[aeiou])/g, '$1n ').replace(/(^|(?<!\bSt)[.?] )([a-z])/g, (_, a: string, b: string) => a + b.toUpperCase());
+interface Said { text: string; facts: string[]; alone: boolean }
+/** Phrases that give the week's score away. */
+const SCORES = /\{(?:result|hi|gHi|us)\}/;
+/** The values a phrase stands on: its slots, and what its condition looks at. */
+function readsOf(p: Phrase, raw: Raw): string[] {
+  const seen = [...p.text.matchAll(HOLE)].flatMap((m) => { const k = m[1]!.split('#')[0]!; return PARTS[k] ?? [k]; });
+  p.when?.(new Proxy(raw, { get: (o, k: string) => { seen.push(k); return o[k]; } }));
+  return seen;
+}
+/** Slots made of others. */
+const PARTS: Readonly<Record<string, readonly string[]>> = { result: ['gHi'], at: ['home'], lyUnits: ['lyN'], bestUnits: ['bestN'], timesNth: ['times'] };
+/** `{slot}`, or `{slot#noun}`. */
+const HOLE = /\{([^}]+)\}/g;
 
-/** Something that could be printed: a fact, with the story it belongs to, or an opinion. */
-interface Subject { weight: number; key: string; fact: Fact | null; thread: Thread | null; take: Take | null }
+/** Everything about one man this week, or about the team; the first fact leads. */
+interface Subject { weight: number; who: PlayerId | null; facts: Fact[] }
 
-export function writeColumn(w: Week, press: Press, cfg: ColumnConfig = DEFAULT_COLUMN_CONFIG): { column: Column; press: Press } {
-  const next: Press = { n: press.n + 1, used: { ...press.used }, named: [], said: { ...press.said } };
-  const threadOf = (f: Fact): Thread | null => w.threads.find((t) => t.beats.includes(f.id)) ?? null;
-  const subjects: Subject[] = [];
-  for (const f of w.facts) {
-    const thread = threadOf(f), told = f.players[0] !== undefined && press.named.includes(f.players[0]);
-    subjects.push({ weight: f.weight + (thread ? cfg.story : 0) - (told ? cfg.again : 0), key: f.id, fact: f, thread, take: null });
+/** The team's facts that can only follow the game, never lead an item when there was one. */
+const RIDES = new Set(['streak', 'first_place', 'rematch', 'playoffs']);
+
+function subjectsOf(w: Week, press: Press, cfg: ColumnConfig): Subject[] {
+  const by = new Map<string, Subject>();
+  for (const f of [...w.facts].sort((a, b) => b.weight - a.weight || (a.id < b.id ? -1 : 1))) {
+    const who = f.players[0] ?? null, key = who ?? '', s = by.get(key);
+    if (who && !nameOf(f)) continue;
+    if (s) s.facts.push(f);
+    else by.set(key, { weight: f.weight - (who && press.named.includes(who) ? cfg.again : 0), who, facts: [f] });
   }
-  for (const t of w.takes) {
-    const made = sameWeek(t.made, w.when), settled = t.settled !== null && sameWeek(t.settled.when, w.when);
-    // An opinion never printed can't be owned up to: there is nothing to quote.
-    if (settled ? press.said[t.id] : made) subjects.push({ weight: settled ? cfg.take.settled : cfg.take.made, key: t.id, fact: null, thread: null, take: t });
-  }
-  subjects.sort((a, b) => b.weight - a.weight || (a.key < b.key ? -1 : 1));
-
-  /** Men named in full so far: the first time a man is named he gets both names, after that the last. */
-  const full = new Set<PlayerId>();
-  const source = (s: Subject): SlotSource => ({
-    when: w.when, team: w.team, fact: s.fact ?? w.fact(s.take?.because[0] ?? '') ?? null, thread: s.thread, take: s.take,
-    first: s.thread ? w.fact(s.thread.beats[0]!) ?? null : null, by: (s.take?.settled?.by ?? []).map((id) => w.fact(id)).filter((f): f is Fact => !!f),
-    printed: s.take ? press.said[s.take.id] ?? null : null, names: w.names,
-  });
-
-  /** The words for a subject from one list of phrases, or null when none fits or every one that does is worn. */
-  const say = (list: readonly Phrase[], src: SlotSource, headline: boolean): string | null => {
-    const slots = slotsOf(src, headline ? 'last' : (id) => (full.has(id) ? 'last' : 'full'));
-    const fits = list.filter((p) => (!p.when || p.when(slots.raw)) && holes(p.text).every((k) => slots.text(k) !== null)
-      && (next.used[p.id] === undefined || next.n - next.used[p.id]! > cfg.gap));
-    if (!fits.length) return null;
-    // The least lately used; among equals the seed and the subject decide.
-    const last = (p: Phrase): number => next.used[p.id] ?? 0;
-    const draw = (p: Phrase): number => deriveSeed(w.seed, 'writer', w.when.year, w.when.week, p.id);
-    const p = [...fits].sort((a, b) => last(a) - last(b) || draw(a) - draw(b))[0]!;
-    next.used[p.id] = next.n;
-    return capitals(p.text.replace(HOLE, (_, k: string) => slots.text(k)!));
-  };
-
-  const item = (s: Subject, text: string, extra: readonly Fact[] = []): Item => {
-    const src = source(s), facts = [...new Set([...(src.fact ? [src.fact.id] : []), ...extra.map((f) => f.id), ...src.by.map((f) => f.id)])];
-    const players = [...new Set([...(src.fact?.players.slice(0, 1) ?? []), ...(s.take?.about ? [s.take.about] : [])])];
-    return { text, facts, ...(s.thread ? { thread: s.thread.id } : {}), ...(s.take ? { take: s.take.id } : {}), players };
-  };
-  const headlines = (s: Subject): readonly Phrase[] => (s.take ? TAKE_PHRASES : [...(s.thread ? THREAD_PHRASES : []), ...PHRASES]).filter((p) => p.at === 'headline' && onIt(p, s));
-  const lines = (s: Subject): readonly Phrase[] => (s.take ? TAKE_PHRASES : PHRASES).filter((p) => p.at === 'item' && onIt(p, s));
-
-  /** A subject told in full: what happened, then (for a story) the years behind it. */
-  const tell = (s: Subject): Item | null => {
-    const src = source(s), main = say(lines(s), src, false);
-    if (main === null) return null;
-    const extra: Fact[] = [], parts = [main];
-    for (const id of src.fact?.players.slice(0, 1) ?? []) full.add(id);
-    if (s.take?.about) full.add(s.take.about);
-    if (s.thread && src.first && s.fact && src.first.id !== s.fact.id) {
-      const told = say(THREAD_PHRASES.filter((p) => p.at === 'item' && onIt(p, s)), src, false) ?? say(BACKGROUND.filter((p) => p.on === src.first!.kind), src, false);
-      if (told) { parts.push(told); extra.push(src.first); }
-    }
-    return item(s, parts.join(' '), extra);
-  };
-
-  let headline: Item | null = null;
-  const items: Item[] = [], told = new Set<PlayerId>();
-  let count = 0;
-  for (const s of subjects) {
-    if (items.length >= cfg.items) break;
-    if (s.fact && s.fact.weight < cfg.floor && items.length) continue;
-    const who = s.take ? s.take.about : s.fact?.players[0];
-    if (who && (told.has(who) || !w.names.player(who))) continue;
-    const top = headline === null ? say(headlines(s), source(s), true) : null;
-    const it = tell(s);
-    if (!it) continue;
-    const size = wordsIn(it.text) + (top ? wordsIn(top) : 0);
-    if (items.length && count + size > cfg.words) continue;
-    if (top) headline = item(s, top);
-    items.push(it);
-    count += size;
-    if (who) told.add(who);
-    if (s.take && !s.take.settled) next.said[s.take.id] = { when: w.when, text: it.text };
-    if (s.take?.settled) delete next.said[s.take.id];
-  }
-  if (!headline) {
-    const s: Subject = { weight: 0, key: '', fact: null, thread: null, take: null };
-    headline = { text: say(QUIET, source(s), true) ?? 'Nothing to add this week', facts: [], players: [] };
-  }
-  next.named = [...told];
-  return { column: { when: w.when, headline, items }, press: next };
+  // The page over the column has the score: a man leads when one did anything, unless the season hung on the game.
+  const team = by.get('');
+  if (team && team.facts.every((f) => f.kind === 'game' && f.data['round'] === undefined)) team.weight -= cfg.score;
+  return [...by.values()].sort((a, b) => b.weight - a.weight || ((a.who ?? '') < (b.who ?? '') ? -1 : 1));
 }
 
-/** `{slot}`, or `{slot#noun}` for a count with its noun ("three games"). */
-export const HOLE = /\{([^}]+)\}/g;
-const holes = (text: string): string[] => [...text.matchAll(HOLE)].map((m) => m[1]!);
-const onIt = (p: Phrase, s: Subject): boolean => p.on === (s.take ? s.take.kind : p.at === 'headline' && s.thread && THREAD_PHRASES.includes(p) ? s.thread.kind : THREAD_PHRASES.includes(p) ? s.thread?.kind : s.fact?.kind);
+/** The week's column, or null when there is nothing to print: a week of the offseason or the playoffs the team had no part in. */
+export function writeColumn(w: Week, press: Press, cfg: ColumnConfig = DEFAULT_COLUMN_CONFIG): { column: Column | null; press: Press } {
+  const now = press.n + 1, used = { ...press.used }, told = { ...press.told }, all = [...new Map([...(w.past ?? []), ...w.facts].map((f) => [f.id, f])).values()];
+  /** The score is in the column already. */
+  let said = false;
+
+  /** One phrase for a fact, the least lately used that fits; null when none does or all that do are worn. */
+  const say = (f: Fact | null, on: string, at: Place, full: boolean): Said | null => {
+    const pairs = f ? pairsOf(f, all) : { raw: {}, from: {} }, slots = slotsOf(f, w.city, full, { ...pairs.raw, said });
+    const point = (p: Phrase): string | null => (p.point ? `${f?.players[0] ?? 'team'}:${p.point}` : null);
+    const fresh = (p: Phrase): boolean => { const k = point(p); return k === null || told[k] === undefined || now - told[k]! > cfg.told; };
+    const fits = PHRASES.filter((p) => p.on === on && p.at === at && (used[p.id] === undefined || now - used[p.id]! > cfg.gap)
+      && fresh(p) && (!p.when || p.when(slots.raw)) && [...p.text.matchAll(HOLE)].every((m) => slots.text(m[1]!) !== null));
+    if (!fits.length) return null;
+    // Two facts together say more than one, so a phrase that joins goes first; then the least lately used.
+    const joined = (p: Phrase): string[] => { const seen = new Set<string>(); for (const k of readsOf(p, slots.raw)) for (const id of pairs.from[k] ?? []) seen.add(id); return [...seen]; };
+    const rich = (p: Phrase): number => (joined(p).length || p.join ? 1 : 0);
+    const order = (p: Phrase): number => deriveSeed(w.seed, 'writer', w.when.year, w.when.week, p.id);
+    const p = fits.sort((a, b) => rich(b) - rich(a) || (used[a.id] ?? 0) - (used[b.id] ?? 0) || order(a) - order(b))[0]!;
+    used[p.id] = now;
+    const k = point(p);
+    if (k) told[k] = now;
+    if (SCORES.test(p.text)) said = true;
+    return { text: tidy(p.text.replace(HOLE, (_, k: string) => slots.text(k)!)), facts: [...(f ? [f.id] : []), ...joined(p).filter((id) => id !== f?.id)], alone: p.alone === true };
+  };
+
+  /** A subject told: its first fact in full, then one more thing about him or the game, then (when due) how he came. */
+  const tell = (s: Subject): Item | null => {
+    const parts: string[] = [], facts: string[] = [];
+    let lead: Fact | undefined, alone = false;
+    for (const f of s.facts) {
+      if (lead && f.kind === lead.kind) continue;
+      if (!lead && RIDES.has(f.kind) && s.facts.some((x) => x.kind === 'game')) continue;
+      const text = say(f, f.kind, lead ? 'also' : 'item', !lead);
+      if (text === null) continue;
+      parts.push(text.text);
+      facts.push(...text.facts);
+      if (lead || text.alone) { lead ??= f; alone = text.alone; break; }
+      lead = f;
+    }
+    // What was heavier than the game but rides on it still gets its turn.
+    if (lead && !alone && parts.length === 1) for (const f of s.facts) {
+      if (f === lead || f.kind === lead.kind || !RIDES.has(f.kind)) continue;
+      const text = say(f, f.kind, 'also', false);
+      if (text !== null) { parts.push(text.text); facts.push(...text.facts); break; }
+    }
+    if (!lead) return null;
+    if (s.who && !alone && parts.length === 1 && !FRESH.has(lead.kind)) {
+      const text = say(lead, String(lead.data['how']), 'past', false);
+      if (text !== null) { parts.push(text.text); facts.push(...text.facts); }
+    }
+    return { text: parts.join(' '), facts: [...new Set(facts)], players: s.who ? [s.who] : [] };
+  };
+  const headlineOf = (s: Subject, item: Item): Item | null => {
+    for (const f of s.facts) {
+      if (!item.facts.includes(f.id)) continue;
+      const text = say(f, f.kind, 'headline', false);
+      if (text !== null) return { text: text.text, facts: text.facts, players: item.players };
+    }
+    return null;
+  };
+
+  let headline: Item | null = null, size = 0;
+  const items: Item[] = [], named: PlayerId[] = [];
+  for (const s of subjectsOf(w, press, cfg)) {
+    if (items.length >= cfg.items || (items.length && s.weight < cfg.floor)) break;
+    const before = { ...used }, points = { ...told }, had: boolean = said, item: Item | null = tell(s), more = item ? wordsIn(item.text) : 0;
+    if (!item || (items.length && size + more > cfg.words)) { restore(used, before); restore(told, points); said = had; continue; }
+    headline ??= headlineOf(s, item);
+    if (headline && !items.length) size += wordsIn(headline.text);
+    size += more;
+    items.push(item);
+    if (s.who) named.push(s.who);
+  }
+  if (!headline && !(w.when.week > 0 && w.when.week < 100)) return { column: null, press };
+  headline ??= { text: say(null, 'quiet', 'headline', false)?.text ?? 'No news', facts: [], players: [] };
+  return { column: { when: w.when, headline, items }, press: { n: now, used, told, named } };
+}
+
+/** Facts that already say how he came. */
+const FRESH = new Set(['drafted', 'signed', 'traded_for', 'tenure', 'left']);
+
+function restore(to: Record<string, number>, was: Record<string, number>): void {
+  for (const k of Object.keys(to)) if (!(k in was)) delete to[k]; else to[k] = was[k]!;
+}
