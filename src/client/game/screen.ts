@@ -1182,6 +1182,8 @@ export function runGame(
   // the inputs the engine was given tick by tick (`TakenInputs`), your picker's id for it, and your try once you scored.
   let lgMine: YourLineup | null = null;
   const taken = new TakenInputs();
+  /** What you did on this snap, in any game, for their defense's film (`sawYours`); the step never reads it. */
+  const yourInputs = new TakenInputs();
   let lgPick: string | undefined;
   // The man you named to carry a run before the snap (Carrier chips): null = the design's own, else the first back.
   let carrier: { id: string; role: string; play: string } | null = null;
@@ -1344,7 +1346,7 @@ export function runGame(
   /** A drive of yours has gone on film since they last practiced. */
   let practiceOwed = false;
   const sawYours = (state: PlayState): void => {
-    adMemory.saw(state, tape, np, playId, taken.all);
+    adMemory.saw(state, tape, np, playId, yourInputs.all);
     practiceOwed = true;
   };
   /** At every new snap's first stage: is the ball theirs, or yours again on a new drive? */
@@ -2488,6 +2490,7 @@ export function runGame(
     liveLog?.begin();
     // A league snap of yours is lined up again (a new call, an audible): nothing pressed for the last one counts.
     taken.begin();
+    yourInputs.begin();
     lgMine = null;
     lgTry = undefined;
     lgTryOpen = false;
@@ -4164,9 +4167,10 @@ export function runGame(
     lead = null;
     const pressed = pending.length > 0;
     liveLog?.inputs(curr.tick, pending);
+    // Any game's: what you did, for their defense to run your snap back (`sawYours`).
+    yourInputs.add(curr.tick, pending);
     // Your league snap: every input at the tick the engine took it, for the step to run the snap again from them.
-    // Your own games' too: their defense runs your snaps back from them (`adMemory`).
-    if ((lgMine || !lg) && curr.phase !== 'resolved') taken.add(curr.tick, pending);
+    if (lgMine && curr.phase !== 'resolved') taken.add(curr.tick, pending);
     curr = played ?? step(curr, pending, cfg());
     frames.push(curr);
     field.fx?.hear(curr.events);
