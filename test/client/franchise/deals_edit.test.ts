@@ -1,7 +1,7 @@
 /** The Deals ending sheet changes the franchise as it stands, never the copy it drew (src/client/franchise/deals.ts). */
 import { describe, expect, it } from 'vitest';
-import type { FranchiseState } from '../../src/franchise';
-import { editNow } from '../../src/client/franchise/deals';
+import type { FranchiseState } from '../../../src/franchise';
+import { editNow } from '../../../src/client/franchise/deals';
 
 const at = (week: number): FranchiseState => ({ extra: { week } }) as unknown as FranchiseState;
 const mark = (s: FranchiseState): FranchiseState => ({ ...s, extra: { ...s.extra, promised: true } });
