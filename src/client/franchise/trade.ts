@@ -6,7 +6,7 @@
  */
 import {
   ageOf, assetKey, CHART_SLOTS, cutsFor, DEFAULT_CHART_CONFIG, DEFAULT_ROSTER_CONFIG, DEFAULT_TRADE_CONFIG, evaluateTrade, executeTrade, fillHoles, fullName, gapsLine, moveOutlook, outlookLine, lineupAfter, ordinal, overall, pickAsset,
-  picksOwnedBy, playerAsset, playerValueTo, POSITIONS, rememberPaid, repsOf, teamImpact, theirRead, UNIT_IDS, type MoveOutlook, type Asset, type FranchiseState, type SpotChange, type TheirRead, type TradeImpact, type TradeSides,
+  picksOwnedBy, playerAsset, playerValueTo, POSITIONS, rememberPaid, repsOf, startsIn, teamImpact, theirRead, UNIT_IDS, type MoveOutlook, type Asset, type FranchiseState, type PackageId, type SpotChange, type TheirRead, type TradeImpact, type TradeSides,
 } from '../../franchise';
 import { lastYearOf } from '../../franchise/contracts';
 import { teamName } from '../../teams';
@@ -33,6 +33,15 @@ export const TRADE_SHEET = { moves: 2, toastMs: 5000, ceilingGap: 3 };
 const ROLE: Record<string, string> = { starter: 'a starter', backup: 'a backup', depth: 'buried on the depth chart' };
 const DECISION: Record<string, string> = { accept: 'They accept', counter: 'They want more', decline: 'They decline' };
 
+/** Pieces in a line: "a, b and c". */
+export const listed = (xs: readonly string[]): string => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`);
+
+/** The groups a backup can start in, in a sentence. The 2-minute group is left out: no game uses it. */
+export const GROUP_WORDS: Partial<Record<PackageId, string>> = {
+  off_base: 'the base offense', off_short: 'short yardage', off_goal: 'the goal line offense',
+  def_base: 'the base defense', def_nickel: 'nickel', def_dime: 'dime', def_goal: 'the goal line defense',
+};
+
 /** The sheet's words for your own team. */
 export const TRADE_WORDS = {
   youGet: 'You get',
@@ -40,11 +49,12 @@ export const TRADE_WORDS = {
   nothing: 'nothing yet',
   yours: 'For your team',
   start: (spot: string, who = 'him') => `Start ${who} at ${spot}`,
-  bench: (who: string) => `${who} joins as a backup.`,
+  /** `groups`: the groups the chart starts him in all the same (nickel, goal line). */
+  bench: (groups: string[], who = 'He') => (groups.length ? `${who} joins as a backup, but starts in ${listed(groups)}.` : `${who} joins as a backup.`),
   /** The chart puts him in by itself (he was next in line, or the spot was open). */
   already: (who: string, spot: string, fit: number) => `${who} goes straight in at ${spot}. His fit there is ${fit}.`,
-  hurt: (starter: string) => `He’s hurt: ${starter} plays there until he’s back.`,
-  noSpot: (who: string) => `Every spot ${who} plays is pinned or locked, so he joins as a backup.`,
+  hurt: (starter: string) => `He’s hurt: ${starter} plays there in your base lineup until he’s back.`,
+  noSpot: (who: string) => `Every spot ${who} plays in your base lineup is pinned or locked.`,
   same: 'None of your unit ratings move.',
   over: 'Nothing happens until the season ends. Then your staff releases players until next season fits, backups first.',
 };
@@ -93,9 +103,6 @@ export function assetLabel(state: FranchiseState, a: Asset, holder: string): str
   const from = a.originalTeamId === holder ? '' : ` (from ${state.league.teams.find((t) => t.id === a.originalTeamId)?.abbreviation ?? a.originalTeamId})`;
   return `${a.year} ${ordinal(a.round)}-round pick${from}`;
 }
-
-/** Pieces in a line: "a, b and c". */
-export const listed = (xs: readonly string[]): string => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`);
 
 const playersIn = (as: Iterable<Asset>): string[] => [...as].flatMap((a) => (a.kind === 'player' ? [a.playerId] : []));
 
@@ -151,10 +158,11 @@ export function openTradeSheet(o: TradeSheetOptions): void {
     if (!men.length) next = fillHoles(next, me, state);
     return { next, men, impact: teamImpact(state, next, me) };
   };
+  const groups = (next: FranchiseState, id: string): string[] => startsIn(next, me, id).flatMap((pkg) => GROUP_WORDS[pkg] ?? []);
   const drawYours = (): void => {
     yours.hidden = asked.size === 0 && offer.size === 0;
     if (yours.hidden) return;
-    const { men, impact } = outcome(), one = men.length === 1, kids: HTMLElement[] = [el('b', { text: TRADE_WORDS.yours })];
+    const { next, men, impact } = outcome(), one = men.length === 1, kids: HTMLElement[] = [el('b', { text: TRADE_WORDS.yours })];
     const lines = (xs: string[]): HTMLElement => el('ul', {}, xs.map((text) => el('li', { text })));
     for (const { id, spot, start } of men) {
       const who = one ? 'He' : short(state, id), says: string[] = [];
@@ -167,9 +175,9 @@ export function openTradeSheet(o: TradeSheetOptions): void {
         box.addEventListener('change', () => { wantsStart.set(id, box.checked); drawYours(); [...yours.querySelectorAll('input')].find((x) => x.dataset['man'] === id)?.focus({ preventScroll: true }); });
         kids.push(el('label', { className: 'tr-start' }, [box, el('span', { text: TRADE_WORDS.start(spotName(spot), one ? undefined : who) })]));
         says.push(spot.from ? `His fit there is ${spot.toFit}. ${short(state, spot.from)}’s is ${spot.fromFit}.` : `His fit there is ${spot.toFit}. Nobody plays there now.`);
-        if (!start) says.push(TRADE_WORDS.bench(who));
+        if (!start) says.push(TRADE_WORDS.bench(groups(next, id), who));
         else if (hurt(id)) says.push(TRADE_WORDS.hurt(short(state, spot.from)));
-      } else says.push(TRADE_WORDS.noSpot(one ? 'he' : who));
+      } else says.push(TRADE_WORDS.noSpot(one ? 'he' : who), TRADE_WORDS.bench(groups(next, id), who));
       kids.push(lines([...says, ...(one ? [] : [costWords(state, impact, id, who)])]));
     }
     const cap = one ? capWords(state, impact, men[0]!.id) : impact.cap.after >= 0 ? `You’d have ${money(impact.cap.after)} of cap room this season.` : `You’d be ${money(impact.cap.after)} over the cap. ${TRADE_WORDS.over}`;
@@ -217,7 +225,7 @@ export function openTradeSheet(o: TradeSheetOptions): void {
     const { next, men, impact } = outcome(), moved = ratingWords(impact);
     // What you paid is remembered: nobody buys him from you for more until he has played for you (trade/terms.ts).
     if (!o.onAccept(rememberPaid(next, ctx.terms!, v), sides())) return;
-    const said = men.length ? men.map((m) => `${short(state, m.id)} ${m.spot && m.start ? `starts at ${spotName(m.spot)}${hurt(m.id) ? ' once he’s healthy' : ''}` : 'joins as a backup'}.`).join(' ') : `You get ${listed([...asked.values()].map((a) => assetLabel(state, a, them.id)))}.`;
+    const said = men.length ? men.map((m) => (m.spot && m.start ? `${short(state, m.id)} starts at ${spotName(m.spot)}${hurt(m.id) ? ' once he’s healthy' : ''}.` : TRADE_WORDS.bench(groups(next, m.id), short(state, m.id)))).join(' ') : `You get ${listed([...asked.values()].map((a) => assetLabel(state, a, them.id)))}.`;
     toast(`${said}${moved ? ` ${moved}.` : ''}`, 'plain', TRADE_SHEET.toastMs);
   });
 
