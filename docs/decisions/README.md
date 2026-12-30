@@ -192,3 +192,4 @@ One file per topic. Read the file for the area you're changing before you change
 - [The hidden parts list](hidden_parts.md): J, 2026-12-29: the list of hidden and easy-to-miss parts J reviews, and how to update it
 - [The writer, read as a fan](the_writer_read.md): the bar his columns are read against: seven sample columns from real sim facts, what makes them work, and what bad ones look like.
 - [Understanding impacts](understanding_impacts.md): J, 2026-12-29: every choice says what it does before and what it did after, sizes from the game's own functions; the ranked table of where the screen falls short.
+- [Your play spreads](your_play_spreads.md): J, 2026-12-29 (liked, not locked): who took a play you drew, what they changed, how it does and who found the answer; ships off.
