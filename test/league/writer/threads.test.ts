@@ -8,9 +8,9 @@ const fact = (year: number, week: number, kind: string, players: string | string
   const ids = typeof players === 'string' ? [players] : players;
   made.push({ id: `${year}.${week}.${kind}.${ids[0]}`, when: { year, week }, kind, team: 'us', players: ids, data, weight });
 };
-/** A man's season: `share` of a 17-game season started. A man who never started has no fact, as in the real thing. */
+/** A man's season: `share` of a 17-game season started. Everyone on the roster has one, played or not. */
 const season = (year: number, id: string, share: number, age: number, x: Fact['data'] = {}): void => {
-  if (share) fact(year, END, 'player_season', id, { starts: Math.round(17 * share), games: 17, of: 17, age, pos: 'LB', ...x });
+  fact(year, END, 'player_season', id, { starts: Math.round(17 * share), games: share ? 17 : 0, of: 17, age, pos: 'LB', ...x });
   if (!made.some((f) => f.kind === 'season' && f.when.year === year)) made.push({ id: `${year}.season`, when: { year, week: END }, kind: 'season', team: 'us', players: [], data: { w: 9, l: 8, t: 0 }, weight: 0.9 });
 };
 const facts = (write: () => void): Fact[] => { made = []; write(); return made; };
@@ -40,8 +40,7 @@ describe('stories over years', () => {
     expect(before.stories).toEqual([]);
     const s = one(followStories(before, all), 'a');
     expect(s.opened).toEqual({ year: 2033, week: END });
-    // Two years without a start leave no facts of their own; the third has a couple.
-    expect(s.beats.slice(0, 4)).toEqual(['2030.0.drafted.a', '2032.101.player_season.a', '2033.3.first_start.a', '2033.101.player_season.a']);
+    expect(s.beats.slice(0, 6)).toEqual(['2030.0.drafted.a', '2030.101.player_season.a', '2031.101.player_season.a', '2032.101.player_season.a', '2033.3.first_start.a', '2033.101.player_season.a']);
   });
 
   it('follows one man through every question his career asks, to the end', () => {
@@ -150,21 +149,54 @@ describe('stories over years', () => {
       fact(2030, 0, 'drafted', 'a', { round: 7, pick: 220 });
       season(2030, 'a', 1, 22);
       [200, 180, 210, 205].forEach((n, i) => fact(2031, i + 1, 'big_game', 'a', { st: 'ry', n }));
-      [1000, 1500, 2000].forEach((n, i) => fact(2031, i + 6, 'milestone', 'a', { st: 'ry', n }));
+      [[2031, 1000], [2031, 2000], [2032, 1500], [2032, 2500]].forEach(([y, n], i) => { if (y === 2032 && n === 1500) season(2031, 'a', 1, 23); fact(y!, i + 6, 'milestone', 'a', { st: 'ry', n: n! }); });
     });
-    expect(one(b, 'a').beats.filter((id) => id.startsWith('2031'))).toEqual(['2031.1.big_game.a', '2031.3.big_game.a', '2031.6.milestone.a', '2031.8.milestone.a']);
+    expect(one(b, 'a').beats.filter((id) => /big_game|milestone/.test(id))).toEqual(['2031.1.big_game.a', '2031.3.big_game.a', '2031.6.milestone.a', '2032.9.milestone.a']);
   });
 
-  it('closes a story when the spring roster comes out without him, and forgets the others', () => {
+  it('closes a story in a year he is not on the team, and forgets the others', () => {
     const b = book(() => {
       fact(2030, 0, 'drafted', 'a', { round: 7, pick: 220 });
       fact(2030, 0, 'signed', 'z', { age: 27 });
-      season(2030, 'a', 1, 22);
-      fact(2031, 0, 'roster', ['someone', 'else'], {}, 0);
+      season(2030, 'a', 1, 22); season(2030, 'z', 0, 27);
+      season(2031, 'someone', 1, 25);
     });
-    expect(one(b, 'a').closed).toEqual({ when: { year: 2031, week: 0 }, how: 'left' });
+    expect(one(b, 'a').closed).toEqual({ when: { year: 2031, week: END }, how: 'faded' });
     expect(path(one(b, 'a'))).toEqual(['late_pick:can_he_keep_it=never']);
-    expect(Object.keys(b.men)).toEqual([]);
+    expect(Object.keys(b.men)).toEqual(['someone']);
+    // His ending is spoken of, on the last there is of him.
+    expect(b.table).toEqual([expect.objectContaining({ story: 'story.a', why: 'closed', facts: ['2030.101.player_season.a'] })]);
+  });
+
+  it('finds the man who sat here since the league began', () => {
+    const b = book(() => { for (let y = 2027; y < 2034; y++) season(y, 'h', 0, y - 2003, { pos: 'QB', how: 'here', joined: 2027 }); season(2034, 'h', 1, 31, { pos: 'QB', how: 'here', joined: 2027 }); });
+    expect(path(one(b, 'h'))).toEqual(['long_wait:can_he_keep_it=?']);
+    expect(one(b, 'h').beats[0]).toBe('2027.101.player_season.h');
+  });
+
+  it('finds the man who broke out late, and asks whether he can do it again', () => {
+    const years = (last: number): string[] => path(one(book(() => {
+      fact(2030, 0, 'drafted', 'f', { round: 1, pick: 5, pos: 'WR', age: 21 });
+      [375, 1184, 306, 487, 2330, last].forEach((n, i) => season(2030 + i, 'f', 1, 21 + i, { pos: 'WR', st: 'cy', n, ...(n > 2000 ? { rank: 9 } : {}) }));
+    }), 'f'));
+    expect(years(2400)[0]).toBe('broke_out:can_he_do_it_again=did_it_again');
+    expect(years(700)[0]).toBe('broke_out:can_he_do_it_again=one_year');
+  });
+
+  it('follows the team through the years without the playoffs, to the year they are back', () => {
+    const b = book(() => { for (let y = 2030; y < 2037; y++) fact(y, 18, 'playoffs', [], { made: y === 2036 }); });
+    expect(b.stories.map((s) => [s.kind, s.opened.year, s.beats.length, s.closed])).toEqual([['drought', 2032, 7, { when: { year: 2036, week: 18 }, how: 'ended' }]]);
+    expect(b.table[0]).toMatchObject({ why: 'closed', facts: ['2036.18.playoffs.undefined'] });
+  });
+
+  it('tells once how he did after he left', () => {
+    const b = book(() => {
+      fact(2030, 0, 'drafted', 'a', { round: 7, pick: 220 });
+      season(2030, 'a', 1, 22);
+      fact(2031, 0, 'left', 'a', { way: 'expired' });
+      for (const y of [2031, 2032]) { fact(y, END, 'elsewhere', 'a', { with: 'them', games: 17 }); season(y, 'b', 0, 25); }
+    });
+    expect(one(b, 'a').beats.filter((x) => x.includes('elsewhere'))).toEqual(['2031.101.elsewhere.a']);
   });
 
   it('follows a line that stays together, and says when it breaks up', () => {
@@ -194,7 +226,7 @@ describe('stories over years', () => {
     const all = facts(() => {
       fact(2030, 0, 'drafted', 'a', { round: 7, pick: 220 });
       season(2030, 'a', 1, 22);
-      for (let w = 1; w < 18; w++) fact(2031, w, 'game', 'nobody', { won: true });
+      for (let w = 1; w < 18; w++) { fact(2031, w, 'game', 'nobody', { won: true }); if (w > 3) fact(2031, w, 'big_game', 'a', { st: 'tk', n: 10 }, 0.2); }
     });
     let b = emptyStoryBook();
     const said: [number, number, string][] = [];

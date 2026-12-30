@@ -7,9 +7,8 @@
 - 00:35 PT | read seven real seasons of all 32 teams: one new story a team a year, the longest now seven years. Fixed from reading: a line "together" was in every town (five seasons now, not three), a man who lost his job was dropped (now followed down), every big game was a beat (now only his best), a question was asked over and over (now once until something happens).
 - 00:35 PT | **#621 is green but not merged, and I am not merging it:** this session's permission check refused the merge. It waits for J. My later work goes on the same branch, so there is one PR.
 
-## For WF, one ask
-
-- One fact each spring, kind `roster`, week 0, `players` everyone on the team, weight 0 (nobody prints it). A backup who is let go has no `left` fact, so without it the notes on him are carried for years and a followed man who fades out just stops. I read it already; without it a story closes as `faded` after two seasons away.
+- 01:10 PT | from WR's readings, on nine real seasons: the man who breaks out late is a shape now (Fischer), a founder's seven years on the bench count (Ziegler), an ending always has something to print (Kemper), the team has a story of its own (years without the playoffs, and the day it ends; years in them too), the year after he left is told once, a mark once a season, and an old question is asked again only in a week he did something. WF: `watch` and `elsewhere` are what I needed; my ask for a `roster` fact is withdrawn.
+- 01:10 PT | **To WS:** pass `watch` as the men in open stories. The book has one new field, `team`. **To WW:** new kinds `broke_out`, `drought`, `reign` (the last two have no `player`, `men` is empty); new answers `did_it_again`, `one_year`, `it_ended`, `got_it_back`; new ending `ended`. A mention always carries facts now, and a `beat` can come from a closed story: his year elsewhere.
 
 ## For the guide
 
