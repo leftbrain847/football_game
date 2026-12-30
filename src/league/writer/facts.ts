@@ -70,15 +70,17 @@ export function rootOf(w: FactsWorld, team: TeamId, p: Player, past: readonly Fa
 interface Desk {
   w: FactsWorld; team: TeamId; year: number; cfg: FactsConfig; past: readonly Fact[];
   followed: ReadonlySet<PlayerId>;
+  /** Men the writer has a story open on (`watch`). */
+  watch: ReadonlySet<PlayerId>;
   roots: Map<PlayerId, Root>;
   /** Regular-season games the team had played before the ones being read. */
   gamesBefore: number;
   city: (t: TeamId) => string;
 }
 
-function deskOf(w: FactsWorld, team: TeamId, past: readonly Fact[], cfg: FactsConfig, gamesBefore = 0): Desk {
+function deskOf(w: FactsWorld, team: TeamId, past: readonly Fact[], cfg: FactsConfig, watch: readonly PlayerId[] = [], gamesBefore = 0): Desk {
   const names = new Map(w.franchise.league.teams.map((t) => [t.id, t.city] as const));
-  return { w, team, year: w.franchise.clock.year, cfg, past, followed: careerFollowSet(w.franchise), roots: new Map(), gamesBefore, city: (t) => names.get(t) ?? t };
+  return { w, team, year: w.franchise.clock.year, cfg, past, followed: careerFollowSet(w.franchise), watch: new Set(watch), roots: new Map(), gamesBefore, city: (t) => names.get(t) ?? t };
 }
 
 /** Was the team's whole season `y` watched, week by week: its games are all in the facts. */
@@ -104,7 +106,7 @@ function interestOf(d: Desk, p: Player, starts: boolean): number {
   const stayed = fresh && r.joined !== undefined && deal > r.joined, came = fresh && !stayed && (r.how === 'signed' || r.how === 'traded');
   const late = starts && (p.draft ? p.draft.round >= c.lateRound : true) && r.how !== 'here';
   const early = r.how === 'drafted' && seasons <= c.fresh ? c.pick[(r.round ?? 99) - 1] ?? 0 : 0;
-  return Math.min(1, c.floor + (starts ? c.starter : 0) + (stayed ? c.kept : 0) + (came ? c.signed : 0) + c.tenure * Math.min(c.tenureMax, seasons) + (late ? c.late : 0) + early + (d.followed.has(p.id) ? c.followed : 0) + (c.position[p.position] ?? 0));
+  return Math.min(1, c.floor + (starts ? c.starter : 0) + (stayed ? c.kept : 0) + (came ? c.signed : 0) + c.tenure * Math.min(c.tenureMax, seasons) + (late ? c.late : 0) + early + (d.followed.has(p.id) ? c.followed : d.watch.has(p.id) ? c.watched : 0) + (c.position[p.position] ?? 0));
 }
 
 const round2 = (x: number): number => Math.round(Math.max(0, Math.min(1, x)) * 100) / 100;
@@ -125,7 +127,7 @@ function playerFact(d: Desk, when: When, kind: string, p: Player, starts: boolea
   };
   return {
     id: idOf(d, when, kind, [p.id, ...(o.tail ? [o.tail] : [])].join('.')), when, kind, team: d.team, players: [p.id, ...(o.with ?? [])],
-    data: { ...who, ...data }, weight: round2((o.share ?? 1) * (d.cfg.base[kind] ?? 0) * (leastShare + (1 - leastShare) * interestOf(d, p, starts))),
+    data: { ...who, ...data }, weight: round2((o.share ?? 1) * (typeof data['slot'] === 'string' && (d.cfg.minor as readonly string[]).includes(data['slot']) ? d.cfg.ordinary : 1) * (d.cfg.base[kind] ?? 0) * (leastShare + (1 - leastShare) * interestOf(d, p, starts))),
   };
 }
 
@@ -181,6 +183,8 @@ export interface WeekInput {
   after: LeagueSeason;
   /** The team's facts so far. */
   past?: readonly Fact[];
+  /** Men the writer has a story or an opinion open on: told of when they go, and followed after. */
+  watch?: readonly PlayerId[];
   /** The franchise the week before was played with, when the person has changed the roster since: who came and went is told. */
   was?: FranchiseState;
   /** The season `usage.games` weeks before `after`, for who is getting the ball more or less than he was; without it, nobody says. */
@@ -217,18 +221,32 @@ function runOf(rs: readonly string[]): { r: string; n: number } {
   return { r, n };
 }
 
-/** What men on the team did in a game that stood out; `league`: everyone's lines in the same round of games, for the ranks. */
+/** Every number a day is told by, for a man who had one worth telling. */
+const DAY: readonly StatKey[] = ['pa', 'pc', 'py', 'pt', 'pi', 'ra', 'ry', 'rt', 'rc', 'cy', 'ct', 'tk', 'sk', 'ik'];
+
+/**
+ * What men on the team did in a game that stood out, one fact a man: the number furthest over its bar leads (`st`, `n`),
+ * the rest of his day goes with it. `league`: everyone's lines in the same round of games, for his rank and the next best.
+ */
 function gameDeeds(d: Desk, when: When, vs: TeamId, mine: readonly PlayerId[], line: (id: PlayerId) => StatLine, league: readonly PlayerId[], starters: ReadonlyMap<PlayerId, unknown>): Fact[] {
-  const out: Fact[] = [], { bigGame, poorGame } = d.cfg, at = { vs, vsName: d.city(vs) };
-  for (const [k, c] of Object.entries(bigGame) as [StatKey, { min: number; rank: number }][]) {
-    for (const id of mine) {
-      const n = line(id)[k] ?? 0, p = d.w.franchise.players[id];
-      if (n < c.min || !p) continue;
-      const rank = 1 + league.reduce((a, x) => a + ((line(x)[k] ?? 0) > n ? 1 : 0), 0);
-      const had = d.past.filter((f) => f.kind === 'big_game' && f.players[0] === id && f.data['st'] === k);
-      // Every game over the bar is a fact, so for a man watched since his first season the best so far is known.
-      out.push(playerFact(d, when, 'big_game', p, starters.has(id), { ...at, st: k, n, rank, had: had.length, ...(watchedAll(d, p) ? { best: had.every((f) => Number(f.data['n']) < n) } : {}) }, { tail: k, share: rank <= c.rank ? 1 : d.cfg.ordinary }));
-    }
+  const out: Fact[] = [], { bigGame, poorGame, ordinary } = d.cfg, at = { vs, vsName: d.city(vs) };
+  const bars = Object.entries(bigGame) as [StatKey, { min: number; great: number }][];
+  for (const id of mine) {
+    const p = d.w.franchise.players[id], l = line(id);
+    if (!p) continue;
+    // How far over the bar, 0 at it and 1 at a great day.
+    let top: { k: StatKey; min: number; level: number } | null = null;
+    for (const [k, c] of bars) { const n = l[k] ?? 0, level = (n - c.min) / (c.great - c.min); if (n >= c.min && (!top || level > top.level)) top = { k, min: c.min, level }; }
+    if (!top) continue;
+    const { k, min, level } = top, n = l[k]!, rest = league.filter((x) => x !== id).map((x) => line(x)[k] ?? 0);
+    // Every day over a bar is a fact with all its numbers, so the ones before it can be counted, and for a man watched since his first season the best is known.
+    const had = d.past.filter((f) => f.kind === 'big_game' && f.players[0] === id && Number(f.data[k] ?? 0) >= min);
+    const f = playerFact(d, when, 'big_game', p, starters.has(id), {
+      ...at, st: k, n, bar: min, rank: 1 + rest.filter((x) => x > n).length, next: Math.max(0, ...rest), had: had.length, ...(watchedAll(d, p) ? { best: had.every((g) => Number(g.data[k]) < n) } : {}),
+      ...Object.fromEntries(DAY.filter((x) => l[x]).map((x) => [x, l[x]!])),
+    }, { share: ordinary + (1 - ordinary) * Math.min(1, 2 * level) });
+    // A day few men ever have is news whoever he is.
+    out.push({ ...f, weight: round2(f.weight + (1 - f.weight) * Math.min(1, Math.max(0, 2 * level - 1))) });
   }
   for (const [k, min] of Object.entries(poorGame) as [StatKey, number][]) for (const id of mine) {
     const n = line(id)[k] ?? 0, p = d.w.franchise.players[id];
@@ -247,7 +265,7 @@ function watchedAll(d: Desk, p: Player): boolean {
 }
 
 export function weekFacts(i: WeekInput, cfg: FactsConfig = DEFAULT_FACTS_CONFIG): Fact[] {
-  const { before, after, team } = i, d = deskOf(i.world, team, i.past ?? [], cfg, resultsOf(before, team).length), f = i.world.franchise, wk = after.week, when: When = { year: after.year, week: wk };
+  const { before, after, team } = i, d = deskOf(i.world, team, i.past ?? [], cfg, i.watch, resultsOf(before, team).length), f = i.world.franchise, wk = after.week, when: When = { year: after.year, week: wk };
   const out: Fact[] = [], mine = teamIds(f, team), depth = depthOf(i.world, after), starters = startersIn(d, depth, wk);
   const g = after.games.find((x) => x.week === wk && (x.home === team || x.away === team));
 
@@ -394,7 +412,7 @@ function midseasonMoves(d: Desk, was: FranchiseState, when: When, starters: Read
   }
   for (const id of a) {
     const p = f.players[id] ?? was.players[id];
-    if (!p || b.has(id) || !d.cfg.starts.some((x) => was.depthCharts[d.team]?.slots[x]?.[0] === id)) continue;
+    if (!p || b.has(id) || !(d.watch.has(id) || d.followed.has(id) || d.cfg.starts.some((x) => was.depthCharts[d.team]?.slots[x]?.[0] === id))) continue;
     const to = teamOf(f, id);
     out.push(playerFact(d, when, 'left', p, true, { way: to ? 'traded' : 'released', ...(to ? { to, toName: d.city(to) } : {}) }));
   }
@@ -434,13 +452,14 @@ export interface PlayoffInput {
   /** The game's box score (`GameResult.box`): the season doesn't keep one. */
   box: GameBox;
   past?: readonly Fact[];
+  watch?: readonly PlayerId[];
 }
 
 /** One playoff game of the team's; nothing for a game it wasn't in. */
 export function playoffFacts(i: PlayoffInput, cfg: FactsConfig = DEFAULT_FACTS_CONFIG): Fact[] {
   const { game: g, team, season: s } = i;
   if (g.home !== team && g.away !== team) return [];
-  const d = deskOf(i.world, team, i.past ?? [], cfg, resultsOf(s, team).length), when: When = { year: s.year, week: PLAYOFF_WEEK + g.round }, home = g.home === team, vs = home ? g.away : g.home;
+  const d = deskOf(i.world, team, i.past ?? [], cfg, i.watch, resultsOf(s, team).length), when: When = { year: s.year, week: PLAYOFF_WEEK + g.round }, home = g.home === team, vs = home ? g.away : g.home;
   const us = g.score[home ? 0 : 1], them = g.score[home ? 1 : 0], final = g.round === s.rounds, starters = startersIn(d, depthOf(i.world, s), s.schedule.weeks);
   const out = [teamFact(d, when, 'game', { vs, vsName: d.city(vs), us, them, won: g.winner === team, tie: false, home, ot: g.ot, ...recordData(s.records[team]), vw: s.records[vs]?.w ?? 0, vl: s.records[vs]?.l ?? 0, vt: s.records[vs]?.t ?? 0, division: false, round: g.round, rounds: s.rounds, final }, 0.3)];
   if (final && g.winner === team) out.push({ ...teamFact(d, when, 'champion', { vs, vsName: d.city(vs), us, them, titles: 1 + i.world.history.filter((h) => h.champion === team).length }), players: [...starters.keys()] });
@@ -456,11 +475,15 @@ export interface SeasonInput {
   /** The finished season (its champion crowned). */
   season: LeagueSeason;
   past?: readonly Fact[];
+  watch?: readonly PlayerId[];
 }
+
+/** Where `n` of a stat puts a man in the league this season, 1 the most. */
+const rankIn = (s: LeagueSeason, st: StatKey, n: number): number => 1 + Object.values(s.players).filter((x) => (x.line[st] ?? 0) > n).length;
 
 /** The year looked back on: how the team did, and each man's season. Dated to the final, the league's last game. */
 export function seasonFacts(i: SeasonInput, cfg: FactsConfig = DEFAULT_FACTS_CONFIG): Fact[] {
-  const { season: s, team } = i, d = deskOf(i.world, team, i.past ?? [], cfg), when: When = { year: s.year, week: PLAYOFF_WEEK + s.rounds }, r = s.records[team];
+  const { season: s, team } = i, d = deskOf(i.world, team, i.past ?? [], cfg, i.watch), when: When = { year: s.year, week: PLAYOFF_WEEK + s.rounds }, r = s.records[team];
   if (!r) return [];
   const out: Fact[] = [], f = i.world.franchise, seed = (s.seeds ?? []).map((x) => x.indexOf(team) + 1).find((x) => x > 0) ?? 0;
   const lost = s.playoffs.find((g) => (g.home === team || g.away === team) && g.winner !== team), prev = i.world.history.find((h) => h.year === s.year - 1)?.records[team];
@@ -479,7 +502,7 @@ export function seasonFacts(i: SeasonInput, cfg: FactsConfig = DEFAULT_FACTS_CON
     // Every man on the roster gets his line, played or not: a story over years needs the years he waited too.
     if (!p || (ps && ps.team !== team)) continue;
     const line = lineOf(ps), gp = ps?.gp ?? 0, main = cfg.statsOf[p.position][0], v = main ? line[main] ?? 0 : 0;
-    const rank = main && v ? 1 + Object.values(s.players).filter((x) => (x.line[main] ?? 0) > v).length : 0;
+    const rank = main && v ? rankIn(s, main, v) : 0;
     const last = [...d.past].reverse().find((x) => x.kind === 'player_season' && x.players[0] === id && x.when.year === s.year - 1);
     const c = i.world.careers[id], known = careerKnown(i.world, p);
     out.push(playerFact(d, when, 'player_season', p, n * 2 > games, {
@@ -487,6 +510,18 @@ export function seasonFacts(i: SeasonInput, cfg: FactsConfig = DEFAULT_FACTS_CON
       ...(main && last && typeof last.data['n'] === 'number' ? { prev: last.data['n'] } : {}), ...statData(cfg, p, line),
       ...(known && !kicks(p) ? { careerGames: (c?.gp ?? 0) + gp } : {}), deal: p.contract ? p.contract.startYear : 0,
     }, { share: !n || (!gp && !kicks(p)) ? cfg.practice : main ? 1 : cfg.ordinary }));
+  }
+  // The men who left last spring, and any the writer still has something open on: one line on the year they had elsewhere.
+  const leftUs = d.past.filter((x) => x.kind === 'left' && x.when.year === s.year).map((x) => x.players[0]!), here = new Set(teamIds(f, team));
+  for (const id of new Set([...leftUs, ...d.watch])) {
+    if (here.has(id)) continue;
+    const p = f.players[id], ps = s.players[id], known = [...d.past].reverse().find((x) => x.players[0] === id);
+    if (!p && !known) continue;
+    const who: Data = p ? { name: fullName(p), pos: p.position as string, age: ageOf(p, s.year) } : { name: String(known!.data['name']), pos: String(known!.data['pos']) };
+    const on = p ? Object.keys(f.rosters).find((t) => teamIds(f, t).includes(id)) : undefined, line = lineOf(ps), main = p ? cfg.statsOf[p.position][0] : undefined;
+    const n = main ? line[main] ?? 0 : 0, rank = main && n ? rankIn(s, main, n) : 0;
+    out.push({ id: idOf(d, when, 'elsewhere', id), when, kind: 'elsewhere', team, players: [id], weight: round2((cfg.base['elsewhere'] ?? 0) + (rank && rank <= cfg.regretRank ? cfg.regret : 0)),
+      data: { ...who, ...(on ? { with: on, withName: d.city(on) } : { none: true }), ...(p && kicks(p) ? {} : { games: ps?.gp ?? 0 }), ...(main ? { st: main, n } : {}), ...(rank && rank <= cfg.seasonRank ? { rank } : {}), ...(p ? statData(cfg, p, line) : {}) } });
   }
   return inOrder(out);
 }
@@ -500,12 +535,13 @@ export interface OffseasonInput {
   after: FactsWorld;
   team: TeamId;
   past?: readonly Fact[];
+  watch?: readonly PlayerId[];
 }
 
 /** Between seasons: dated week 0 of the year to come. */
 export function offseasonFacts(i: OffseasonInput, cfg: FactsConfig = DEFAULT_FACTS_CONFIG): Fact[] {
   const { team, after, before, season: s } = i, year = after.franchise.clock.year, when: When = { year, week: 0 }, past = i.past ?? [];
-  const d = deskOf(after, team, past, cfg), was = deskOf(before, team, past, cfg), out: Fact[] = [];
+  const d = deskOf(after, team, past, cfg, i.watch), was = deskOf(before, team, past, cfg, i.watch), cared = (id: PlayerId): boolean => was.followed.has(id) || was.watch.has(id), out: Fact[] = [];
   const moves = after.ledger ? transactionsOf(after.ledger, year).filter((m) => m.week === 0) : [];
   const rosterWas = teamIds(before.franchise, team), rosterNow = new Set(teamIds(after.franchise, team));
   const open = startersIn(d, { year, charts: openingCharts(after.franchise), out: [] }, 1);
@@ -556,8 +592,8 @@ export function offseasonFacts(i: OffseasonInput, cfg: FactsConfig = DEFAULT_FAC
     const m = moves.filter((x) => x.player === id && x.from === team).pop();
     // Dated to the season he won't play: the seasons he gave the team are the ones up to it.
     const here = root(was, p).joined;
-    if (!gone) { if (starts.get(id) || was.followed.has(id) || (here ?? year) <= s.year - 2) out.push(playerFact(was, when, 'retired', p, started(id), { ...total, started: starts.get(id) ?? 0, ...(here !== undefined ? { titles: before.history.filter((h) => h.champion === team && here <= h.year).length + (s.champion === team ? 1 : 0) } : {}) }, { share: started(id) ? 1 : cfg.backup })); continue; }
-    if (!started(id) && !was.followed.has(id)) continue;
+    if (!gone) { if (starts.get(id) || cared(id) || (here ?? year) <= s.year - 2) out.push(playerFact(was, when, 'retired', p, started(id), { ...total, started: starts.get(id) ?? 0, ...(here !== undefined ? { titles: before.history.filter((h) => h.champion === team && here <= h.year).length + (s.champion === team ? 1 : 0) } : {}) }, { share: started(id) ? 1 : cfg.backup })); continue; }
+    if (!started(id) && !cared(id)) continue;
     const to = [...Object.values(after.franchise.rosters)].find((x) => x.active.includes(id) || x.practice.includes(id) || x.reserve.includes(id))?.teamId;
     out.push(playerFact(was, when, 'left', p, true, { way: m?.kind === 'trade' ? 'traded' : m?.kind === 'expire' ? 'expired' : 'released', ...(to ? { to, toName: d.city(to) } : {}), ...total }));
   }
@@ -579,14 +615,14 @@ export interface PlayedYearFacts {
 const earlierIn = (weeks: readonly LeagueSeason[], i: number, back: number): Pick<WeekInput, 'earlier'> => { const e = weeks[i - back]; return e && e.week > 0 ? { earlier: e } : {}; };
 
 /** A whole year's facts for one team, in the order they happened: each call above, handed what came before. */
-export function yearFacts(y: PlayedYearFacts, team: TeamId, past: readonly Fact[] = [], cfg: FactsConfig = DEFAULT_FACTS_CONFIG): Fact[] {
+export function yearFacts(y: PlayedYearFacts, team: TeamId, past: readonly Fact[] = [], cfg: FactsConfig = DEFAULT_FACTS_CONFIG, watch: readonly PlayerId[] = []): Fact[] {
   const season = y.weeks[y.weeks.length - 1]!, out: Fact[] = [], all = (): Fact[] => [...past, ...out];
-  for (let i = 1; i < y.weeks.length; i++) if (y.weeks[i]!.week > y.weeks[i - 1]!.week) out.push(...weekFacts({ world: y.start, team, before: y.weeks[i - 1]!, after: y.weeks[i]!, past: all(), ...(earlierIn(y.weeks, i, cfg.usage.games)), ...(y.league ? { league: y.league } : {}) }, cfg));
+  for (let i = 1; i < y.weeks.length; i++) if (y.weeks[i]!.week > y.weeks[i - 1]!.week) out.push(...weekFacts({ world: y.start, team, before: y.weeks[i - 1]!, after: y.weeks[i]!, past: all(), watch, ...(earlierIn(y.weeks, i, cfg.usage.games)), ...(y.league ? { league: y.league } : {}) }, cfg));
   for (const game of season.playoffs) {
     const g = y.playoffs.find((x) => x.round === game.round && x.home === game.home && x.away === game.away);
-    if (g) out.push(...playoffFacts({ world: y.start, team, season, game, box: g.box, past: all() }, cfg));
+    if (g) out.push(...playoffFacts({ world: y.start, team, season, game, box: g.box, past: all(), watch }, cfg));
   }
-  out.push(...seasonFacts({ world: y.start, team, season, past: all() }, cfg));
-  out.push(...offseasonFacts({ before: y.start, season, after: y.end, team, past: all() }, cfg));
+  out.push(...seasonFacts({ world: y.start, team, season, past: all(), watch }, cfg));
+  out.push(...offseasonFacts({ before: y.start, season, after: y.end, team, past: all(), watch }, cfg));
   return inOrder(out);
 }

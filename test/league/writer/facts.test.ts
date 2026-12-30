@@ -14,7 +14,7 @@ import type { Fact } from '../../../src/league/writer/types';
 import { SMALL, smallFranchise } from '../fixtures';
 
 // One-minute quarters: the bars for a big game come down with them.
-const CFG: FactsConfig = { ...DEFAULT_FACTS_CONFIG, placeFrom: 2, streakFrom: 2, bigGame: { py: { min: 60, rank: 3 }, ry: { min: 20, rank: 5 }, cy: { min: 30, rank: 5 }, tk: { min: 4, rank: 3 } }, poorGame: { pi: 1 }, usage: { ...DEFAULT_FACTS_CONFIG.usage, games: 2, least: 2, times: 1.5, floor: { ra: 1, rc: 1 } }, split: { least: 2, gap: 0.5 }, passedLeast: { py: 40, ry: 20, cy: 20, tk: 3 } };
+const CFG: FactsConfig = { ...DEFAULT_FACTS_CONFIG, placeFrom: 2, streakFrom: 2, bigGame: { py: { min: 60, great: 150 }, ry: { min: 20, great: 60 }, cy: { min: 30, great: 90 }, tk: { min: 4, great: 9 } }, poorGame: { pi: 1 }, usage: { ...DEFAULT_FACTS_CONFIG.usage, games: 2, least: 2, times: 1.5, floor: { ra: 1, rc: 1 } }, split: { least: 2, gap: 0.5 }, passedLeast: { py: 40, ry: 20, cy: 20, tk: 3 } };
 interface Year extends PlayedYearFacts { season: LeagueSeason; results: { week: number; r: GameResult }[] }
 const years: Year[] = [];
 const facts = new Map<string, Fact[]>();
@@ -69,6 +69,7 @@ describe('the writer’s facts', () => {
       // A title belongs to every starter; the rest are about one man.
       if (!f.players.length || f.kind === 'champion') continue;
       const y = f.when.week === 0 ? years.find((x) => x.season.year === f.when.year - 1)! : yearOf(f);
+      if (f.kind === 'elsewhere') { expect(teamIds(y.start.franchise, f.team)).not.toContain(f.players[0]); continue; }
       const w = f.when.week === 0 && f.kind !== 'retired' && f.kind !== 'left' ? y.end : y.start, p = w.franchise.players[f.players[0]!]!;
       expect(f.data['name']).toBe(fullName(p));
       expect(teamIds(w.franchise, f.team)).toContain(p.id);
@@ -93,6 +94,7 @@ describe('the writer’s facts', () => {
       if (f.data['best'] !== undefined) expect(f.data['best']).toBe(linesBefore(f, id).every((l) => (l[st] ?? 0) < Number(f.data['n'])));
       if (f.data['rank'] !== undefined) {
         const week = yearOf(f).results.filter((x) => (f.when.week < PLAYOFF_WEEK ? x.week === f.when.week : x.r === gameOf(f))).flatMap((x) => Object.values(x.r.box.lines));
+        expect(f.data['next']).toBe(Math.max(0, ...yearOf(f).results.filter((x) => (f.when.week < PLAYOFF_WEEK ? x.week === f.when.week : x.r === gameOf(f))).flatMap((x) => Object.entries(x.r.box.lines)).filter(([x]) => x !== id).map(([, l]) => l[st] ?? 0)));
         expect(f.data['rank']).toBe(1 + week.filter((l) => (l[st] ?? 0) > Number(f.data['n'])).length);
       }
     }
@@ -202,6 +204,26 @@ describe('the writer’s facts', () => {
     const got = weekFacts({ world: { ...y.start, franchise: after }, team: a, before: y.weeks[1]!, after: y.weeks[2]!, was: f }, CFG);
     expect(got.find((x) => x.kind === 'traded_for')).toMatchObject({ players: [his], data: { from: b, how: 'traded', joined: y.season.year } });
     expect(got.find((x) => x.kind === 'left')).toMatchObject({ players: [mine], data: { way: 'traded', to: b } });
+  });
+
+  it('tell a man’s day once, and the rarer it is the more it weighs', () => {
+    const big = every('big_game');
+    expect(new Set(big.map((f) => `${f.when.year}.${f.when.week}.${f.players[0]}`)).size).toBe(big.length);
+    const at = (n: number): number => {
+      const y = years[0]!, id = y.start.franchise.depthCharts[teams[0]!]!.slots.RB[0]!, a = y.weeks[1]!, w = a.players[id]!;
+      const after = { ...a, players: { ...a.players, [id]: { ...w, line: { ...w.line, ry: n } } } };
+      return weekFacts({ world: y.start, team: teams[0]!, before: y.weeks[0]!, after }, CFG).find((f) => f.kind === 'big_game' && f.players[0] === id)?.weight ?? 0;
+    };
+    expect([at(19), at(20) < at(40), at(40) < at(55), at(60)]).toEqual([0, true, true, 1]);
+  });
+
+  it('keep a line on a man the writer was following after he goes', () => {
+    const t = teams[4]!, y = years[1]!, gone = teamIds(y.start.franchise, t).filter((id) => y.end.franchise.players[id] && !teamIds(y.end.franchise, t).includes(id));
+    const got = yearFacts(y, t, [], CFG, gone);
+    expect(got.filter((f) => f.kind === 'left').map((f) => f.players[0]).sort()).toEqual([...gone].sort());
+    const next = years[2]!, after = yearFacts(next, t, got, CFG, gone).filter((f) => f.kind === 'elsewhere');
+    expect(after.length).toBeGreaterThan(0);
+    for (const f of after) expect(f.data['games'] ?? 0).toBe(next.season.players[f.players[0]!]?.gp ?? 0);
   });
 
   it('weigh a starter who was kept above a man let go', () => {

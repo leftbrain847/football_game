@@ -30,6 +30,8 @@ export interface FactsConfig {
     lateRound: number;
     /** The person follows him. */
     followed: number;
+    /** The writer has a story open on him. */
+    watched: number;
     /** By position: more for the men fans watch, less for the kickers. */
     position: Partial<Record<Position, number>>;
   };
@@ -46,8 +48,12 @@ export interface FactsConfig {
   streakFrom: number;
   /** First place is only worth a word from this week on. */
   placeFrom: number;
-  /** Games that stand out: at least `min` of the stat; past the league's `rank` best that week the fact keeps only `ordinary` of its weight (so do the season of a man no stat tells and a return from a short absence). */
-  bigGame: Partial<Record<StatKey, { min: number; rank: number }>>;
+  /**
+   * Days that stand out: from `min` of a stat (the round marks a fan knows) up to `great`, about one team in a hundred a
+   * week. A man's day keeps `ordinary` of its weight at the mark, all of it half way to great, and at great it leads whoever he is.
+   */
+  bigGame: Partial<Record<StatKey, { min: number; great: number }>>;
+  /** The share of its weight kept by an ordinary one: a day at the mark, a season no stat tells, a short absence, a job at a `minor` spot. */
   ordinary: number;
   /** Games that went badly: at least this many of the stat (interceptions thrown). */
   poorGame: Partial<Record<StatKey, number>>;
@@ -71,8 +77,13 @@ export interface FactsConfig {
   tenureMarks: readonly number[];
   /** A man's rank in the league in his main stat is given at the season's end down to this place. */
   seasonRank: number;
+  /** A man who left and finished this high somewhere else adds `regret` to that fact's weight. */
+  regretRank: number;
+  regret: number;
   /** Chart slots that count as starting: the base eleven each way, the slot man, the nickel, the kickers. Not the second tight end, second back or returners. */
   starts: readonly DepthSlot[];
+  /** Of those, the spots a reader hardly notices changing hands. */
+  minor: readonly DepthSlot[];
   /** The stats a season or a game at each position is told by, the first the main one. */
   statsOf: Readonly<Record<Position, readonly StatKey[]>>;
 }
@@ -84,14 +95,14 @@ export const DEFAULT_FACTS_CONFIG: FactsConfig = {
     // How a man came, and whether he stayed.
     drafted: 0.6, signed: 0.7, kept: 0.85, traded_for: 0.8, contract_year: 0.45, tenure: 0.6,
     // How it is turning out.
-    first_start: 0.9, won_job: 0.75, lost_job: 0.6, moved: 0.7, usage: 0.75, passed_last: 0.75, stand_in: 0.5, check_in: 0.65, big_game: 0.7, poor_game: 0.5,
+    first_start: 0.9, won_job: 0.75, lost_job: 0.6, moved: 0.7, usage: 0.75, passed_last: 0.75, stand_in: 0.5, check_in: 0.45, big_game: 0.7, poor_game: 0.5,
     first_touchdown: 0.6, milestone: 0.8, old_team: 0.5, growth: 0.45, player_season: 0.7,
     injury: 0.7, return: 0.65,
     // How it ends.
-    retired: 0.95, left: 0.35,
+    retired: 0.95, left: 0.35, elsewhere: 0.25,
   },
   interest: {
-    floor: 0.1, starter: 0.3, kept: 0.25, signed: 0.2, fresh: 1, pick: [0.35, 0.2, 0.1], tenure: 0.04, tenureMax: 6, late: 0.15, lateRound: 5, followed: 0.35,
+    floor: 0.1, starter: 0.3, kept: 0.25, signed: 0.2, fresh: 1, pick: [0.35, 0.2, 0.1], tenure: 0.04, tenureMax: 6, late: 0.15, lateRound: 5, followed: 0.35, watched: 0.2,
     position: { QB: 0.2, RB: 0.08, WR: 0.08, TE: 0.05, K: -0.1, P: -0.15 },
   },
   leastShare: 0.35,
@@ -99,7 +110,7 @@ export const DEFAULT_FACTS_CONFIG: FactsConfig = {
   close: 3, rout: 21, gameExtra: 0.1,
   streakFrom: 3,
   placeFrom: 5,
-  bigGame: { py: { min: 300, rank: 3 }, ry: { min: 80, rank: 5 }, cy: { min: 100, rank: 5 }, rt: { min: 3, rank: 5 }, ct: { min: 3, rank: 5 }, sk: { min: 2, rank: 5 }, ik: { min: 2, rank: 5 }, tk: { min: 10, rank: 3 } },
+  bigGame: { py: { min: 300, great: 650 }, pt: { min: 4, great: 7 }, ry: { min: 100, great: 300 }, cy: { min: 100, great: 320 }, rt: { min: 3, great: 5 }, ct: { min: 3, great: 5 }, sk: { min: 3, great: 6 }, ik: { min: 2, great: 4 }, tk: { min: 15, great: 26 } },
   ordinary: 0.5,
   poorGame: { pi: 3 },
   usage: { games: 4, least: 3, times: 2, stat: { RB: 'ra', WR: 'rc', TE: 'rc' }, floor: { ra: 10, rc: 5 }, yards: { ra: 'ry', rc: 'cy' } },
@@ -109,8 +120,9 @@ export const DEFAULT_FACTS_CONFIG: FactsConfig = {
   checkIns: [0.5],
   growth: 4,
   tenureMarks: [5, 8, 10, 11, 12, 13, 14, 15],
-  seasonRank: 32,
+  seasonRank: 32, regretRank: 10, regret: 0.35,
   starts: ['QB', 'RB', 'X', 'Z', 'H', 'Y', 'LT', 'LG', 'C', 'RG', 'RT', 'LE', 'LDT', 'RDT', 'RE', 'WLB', 'MLB', 'SLB', 'CB1', 'CB2', 'NB', 'FS', 'SS', 'K', 'P'],
+  minor: ['H', 'NB', 'K', 'P'],
   statsOf: {
     QB: ['py', 'pt', 'pi', 'ry'], RB: ['ry', 'rt', 'cy', 'bt'], WR: ['cy', 'rc', 'ct'], TE: ['cy', 'rc', 'ct'],
     OT: [], OG: [], C: [], DE: ['sk', 'tk'], DT: ['sk', 'tk'], LB: ['tk', 'sk', 'ik'], CB: ['ik', 'tk'], S: ['tk', 'ik'], K: [], P: [],
