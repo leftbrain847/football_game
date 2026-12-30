@@ -29,6 +29,8 @@ export interface ColumnConfig {
   headline: number;
   /** A phrase can't come back until this many columns have passed. */
   gap: number;
+  /** A story printed this often is one a reader followed: when its man is simply gone, that is told. */
+  followed: number;
   /** Under the first item, one fact by itself is a box score: it needs this much weight to run (docs/decisions/the_writer_read.md). */
   single: number;
   /** A subject lighter than this isn't worth a line of its own, unless there is nothing else. */
@@ -46,6 +48,12 @@ export interface ColumnConfig {
   /** What a playoff game weighs: the season hangs on it, so it comes before what any man did in it. */
   playoff: number;
   final: number;
+  /** A title leads whatever else the day held. */
+  title: number;
+  /** The year's verdicts (in the playoffs or not, and the look back at its end): before any man, behind only the final itself. */
+  season: number;
+  /** Added to the season of a man who led the league. */
+  led: number;
   /** What a new quarterback weighs: behind only a title and a farewell. */
   quarterback: number;
   /** After `days` of the kind in a season, one that isn't his best nor in the league's top `rank` that week `keeps` this share of its weight. */
@@ -58,13 +66,13 @@ export interface ColumnConfig {
   told: number;
 }
 
-export const DEFAULT_COLUMN_CONFIG: ColumnConfig = { items: 3, words: 75, headline: 9, gap: 12, floor: 0.36, single: 0.6, score: 0.25, story: { turn: 0.45, beat: 0.25 }, near: 0.8, take: { made: 0.45, settled: 0.75 }, worth: { check_in: 0.45, lost_job: 0.6, contract_year: 0.6, moved: 0.8, won_job: 0.85, stand_in: 0.8 },
-  playoff: 0.95, final: 1.5, quarterback: 0.98, usual: { days: 2, rank: 3, keeps: 0.5 }, summer: { items: 4, words: 110 },
+export const DEFAULT_COLUMN_CONFIG: ColumnConfig = { items: 3, words: 75, headline: 9, gap: 12, floor: 0.36, single: 0.6, followed: 2, score: 0.25, story: { turn: 0.45, beat: 0.25 }, near: 0.8, take: { made: 0.45, settled: 0.75 }, worth: { check_in: 0.45, lost_job: 0.6, contract_year: 0.6, moved: 0.8, won_job: 0.85, stand_in: 0.8 },
+  playoff: 0.95, final: 1.5, title: 1.6, season: 1.3, led: 0.3, quarterback: 0.98, usual: { days: 2, rank: 3, keeps: 0.5 }, summer: { items: 4, words: 110 },
   again: 0.1, told: 40 };
 
 /** What the writer remembers of what was printed: when each phrase was last used, when each point was last made about each man (`id:point`), and who the last column named. */
-export interface Press { n: number; used: Record<string, number>; told: Record<string, number>; named: PlayerId[]; /** The opinion as it ran, by take id, until it is settled: owning up quotes the paper. */ said: Record<string, { when: When; line: string }> }
-export const emptyPress = (): Press => ({ n: 0, used: {}, told: {}, named: [], said: {} });
+export interface Press { n: number; used: Record<string, number>; told: Record<string, number>; named: PlayerId[]; /** The opinion as it ran, by take id, until it is settled: owning up quotes the paper. */ said: Record<string, { when: When; line: string }>; /** How often each story has been in print: only a man the reader followed is asked after. */ stories: Record<string, number> }
+export const emptyPress = (): Press => ({ n: 0, used: {}, told: {}, named: [], said: {}, stories: {} });
 
 /** A week to write about. */
 export interface Week {
@@ -120,7 +128,7 @@ interface Subject { weight: number; who: PlayerId | null; facts: Fact[]; story?:
 const same = (a: When, b: When): boolean => a.year === b.year && a.week === b.week;
 
 /** The team's facts that can only follow the game, never lead an item when there was one. */
-const RIDES = new Set(['streak', 'first_place', 'rematch', 'playoffs']);
+const RIDES = new Set(['streak', 'first_place', 'rematch']);
 
 function subjectsOf(w: Week, press: Press, cfg: ColumnConfig): Subject[] {
   const by = new Map<string, Subject>();
@@ -130,7 +138,7 @@ function subjectsOf(w: Week, press: Press, cfg: ColumnConfig): Subject[] {
     const his = (w.past ?? []).filter((x) => x.kind === 'big_game' && x.players[0] === f.players[0] && x.when.year === f.when.year && x.when.week < f.when.week && x.data['st'] === f.data['st']);
     return his.length >= cfg.usual.days && his.some((x) => Number(x.data['n']) >= Number(f.data['n']));
   };
-  const worth = (f: Fact): number => (f.kind === 'game' && f.data['round'] !== undefined ? (f.data['final'] === true ? cfg.final : cfg.playoff) : newPasser(f) ? cfg.quarterback : f.weight * (cfg.worth[f.kind] ?? 1) * (ordinary(f) ? cfg.usual.keeps : 1));
+  const worth = (f: Fact): number => (f.kind === 'champion' ? cfg.title : f.kind === 'season' || f.kind === 'playoffs' ? cfg.season : f.kind === 'game' && f.data['round'] !== undefined ? (f.data['final'] === true ? cfg.final : cfg.playoff) : newPasser(f) ? cfg.quarterback : (f.kind === 'player_season' && f.data['rank'] === 1 ? cfg.led : 0) + f.weight * (cfg.worth[f.kind] ?? 1) * (ordinary(f) ? cfg.usual.keeps : 1));
   const newPasser = (f: Fact): boolean => (f.kind === 'won_job' && f.data['slot'] === 'QB') || ((f.kind === 'signed' || f.kind === 'traded_for') && f.data['pos'] === 'QB' && f.data['starts'] === true);
   for (const [f, weight] of w.facts.map((f) => [f, worth(f)] as const).sort((a, b) => b[1] - a[1] || (a[0].id < b[0].id ? -1 : 1))) {
     // A team's fact may list men (a title, its starters); a man's always carries his name.
@@ -146,7 +154,8 @@ function subjectsOf(w: Week, press: Press, cfg: ColumnConfig): Subject[] {
     if (!story) continue;
     const extra = m.why === 'back' || m.why === 'beat' ? cfg.story.beat : cfg.story.turn;
     // Nobody recorded him going: the story ends all the same, and in print.
-    if (m.why === 'closed' && story.player && story.closed?.how === ('faded' as string)) { by.set(story.player, { weight: 1, who: story.player, facts: [], story, mention: m }); continue; }
+    if (m.why === 'closed' && story.player && story.closed?.how === ('faded' as string)) {
+      if ((press.stories[story.id] ?? 0) < cfg.followed) continue; by.set(story.player, { weight: 1, who: story.player, facts: [], story, mention: m }); continue; }
     if (s) Object.assign(s, { story, mention: m, weight: s.weight + (m.why === 'closed' ? 1 : extra) });
     // A group's end is told with the man who left it; a question asked again stands alone.
     else if (!story.player && m.why === 'closed') { const f = w.facts.find((x) => m.facts.includes(x.id) && (x.kind === 'left' || x.kind === 'retired')), t = f && by.get(f.players[0] ?? ''); if (t && !t.story) Object.assign(t, { story, mention: m, weight: t.weight + extra }); }
@@ -240,6 +249,8 @@ export function writeColumn(w: Week, press: Press, cfg: ColumnConfig = DEFAULT_C
     if (sum) out.push({ ...sum, facts: same_.map((f) => f.id) });
     const best = day && over(day) > 1 ? say(lead, 'story.day', 'also', false, { dayN: day.data['n'], daySt: day.data['st'], dayYear: day.when.year, dayVs: day.data['vsName'] }) : null;
     if (best) out.push({ ...best, facts: [day!.id] });
+    const titles = say(lead, 'story.titles', 'also', false);
+    if (titles) out.push(titles);
     return out;
   };
   /** A story with no news: a question left open a long time, or men found to have lined up together for years. */
@@ -289,26 +300,29 @@ export function writeColumn(w: Week, press: Press, cfg: ColumnConfig = DEFAULT_C
     // The story says how he came; the news before it needn't.
     if (s.story && s.who) told[`${s.who}:came`] = now;
     let lead: Fact | undefined, alone = false, two = false;
-    for (const f of s.facts) {
-      if (lead && f.kind === lead.kind) continue;
-      // Two men and one job: told once, by whoever came first.
-      if ((f.kind === 'won_job' || f.kind === 'lost_job') && f.players.slice(1).some((id) => named.includes(id))) continue;
-      if (!lead && RIDES.has(f.kind) && s.facts.some((x) => x.kind === 'game')) continue;
-      if (lead && s.story) break;
-      const text = say(f, f.kind, lead ? 'also' : 'item', !lead);
-      if (text === null) continue;
+    const rides = (f: Fact): boolean => RIDES.has(f.kind) && s.facts.some((x) => x.kind === 'game');
+    // Two men and one job: told once, by whoever came first.
+    const open = s.facts.filter((f) => !((f.kind === 'won_job' || f.kind === 'lost_job') && f.players.slice(1).some((id) => named.includes(id))));
+    for (const f of open) {
+      const text = rides(f) ? null : say(f, f.kind, 'item', true);
+      if (!text) continue;
+      lead = f;
+      // After a year summed up, "make it six straight" would count the years.
+      alone = text.alone || f.kind === 'playoffs' || f.kind === 'season';
+      two = text.pairs === 2;
       parts.push(text.text);
       facts.push(...text.facts);
-      two ||= text.pairs === 2 || lead !== undefined;
-      if (text.alone || (lead && parts.length >= (items.length ? 2 : 3))) { lead ??= f; alone = text.alone; break; }
-      if (lead) continue;
-      lead = f;
+      break;
     }
-    // What was heavier than the game but rides on it still gets its turn.
-    if (lead && !alone && parts.length === 1) for (const f of s.facts) {
-      if (f === lead || f.kind === lead.kind || !RIDES.has(f.kind)) continue;
+    // Then what else there is, the heaviest first: the playoffs before a run of wins.
+    if (lead && !alone && !s.story) for (const f of open) {
+      if (parts.length >= (items.length ? 2 : 3)) break;
+      if (f === lead || f.kind === lead.kind) continue;
       const text = say(f, f.kind, 'also', false);
-      if (text !== null) { parts.push(text.text); facts.push(...text.facts); two = true; break; }
+      if (!text) continue;
+      two = true;
+      parts.push(text.text);
+      facts.push(...text.facts);
     }
     if (!lead) return null;
     if (s.story) {
@@ -344,7 +358,7 @@ export function writeColumn(w: Week, press: Press, cfg: ColumnConfig = DEFAULT_C
   const most = w.when.week === 0 ? cfg.summer : cfg;
   // The summer and the look back at a year have many people in them; a week has one subject.
   let top_ = 0;
-  const busy = w.when.week > 0 && !w.facts.some((f) => f.kind === 'season');
+  const busy = w.when.week > 0 && !w.facts.some((f) => f.kind === 'season' || f.kind === 'playoffs');
   for (const s of subjectsOf(w, press, cfg)) {
     // A story's end has the column to itself.
     if (items.length >= most.items || (items.length && (s.weight < cfg.floor || ended || (busy && !s.take && s.weight < cfg.near * top_)))) break;
@@ -359,7 +373,8 @@ export function writeColumn(w: Week, press: Press, cfg: ColumnConfig = DEFAULT_C
     if (s.who) named.push(s.who);
     ended ||= w.when.week > 0 && s.mention?.why === 'closed' && !!s.who;
   }
-  const top = lines.findIndex((l) => l.headline), press2 = { n: now, used, told, named, said: printed };
+  const top = lines.findIndex((l) => l.headline), press2 = { n: now, used, told, named, said: printed, stories: { ...press.stories } };
+  for (const { item } of lines) if (item.thread) press2.stories[item.thread] = (press2.stories[item.thread] ?? 0) + 1;
   if (top > 0) items.unshift(...items.splice(top, 1));
   if (top >= 0) return { column: { when: w.when, headline: lines[top]!.headline!, items }, press: press2 };
   if (!w.facts.length && !(w.when.week > 0 && w.when.week < 100)) return { column: null, press };
