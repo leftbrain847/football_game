@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { generateFranchise } from '../../../src/franchise';
+import { pairsOf } from '../../../src/league/writer/pairs';
 import { rootOf, type FactsWorld } from '../../../src/league/writer/facts';
 import { emptyPress, writeColumn } from '../../../src/league/writer/column';
 import { emptyStoryBook, followStories, type Story } from '../../../src/league/writer/threads';
@@ -63,6 +64,19 @@ describe('the writer, where its parts meet', () => {
     expect(goes(2042, 0)).toContain('2,400 rushing yards');
     expect(goes(2042, 9)).toContain('Reed');
     expect(goes(2042, 9)).not.toMatch(/2,400|day to remember|best day/);
+  });
+
+  it('says how long the playoffs were missed only when he saw all of it, and a best of the year only of a man who was here all year', () => {
+    const f = (when: Fact['when'], kind: string, data: Fact['data'], who: string[] = []): Fact => ({ id: `${when.year}.${when.week}.${kind}.${who}`, when, kind, team: 't', players: who, data, weight: 0.7 });
+    const missed = (year: number, more: Fact['data']): Fact => f({ year, week: 18 }, 'playoffs', { made: false, w: 5, l: 12, t: 0, ...more });
+    const run = [missed(2040, {}), missed(2041, {})], now = (more: Fact['data']): Fact => missed(2042, more);
+    expect(pairsOf(now({ before: 9, lastPlayoffs: 2039 }), run).raw['dryNow']).toBe(3);
+    expect(pairsOf(now({ before: 9, lastPlayoffs: 2033 }), run).raw['dryNow']).toBeUndefined();
+    expect(pairsOf(now({ before: 2 }), run).raw['dryNow']).toBe(3);
+    const games = Array.from({ length: 9 }, (_, i) => f({ year: 2042, week: i + 1 }, 'game', { us: 20, them: 10, won: true, w: i + 1, l: 0, t: 0 })), day = (week: number, yards: number): Fact => f({ year: 2042, week }, 'big_game', { name: 'Sam Reed', pos: 'RB', how: 'traded', joined: 2042, st: 'ry', n: yards }, ['m']);
+    const past = [...games, day(7, 105), day(9, 130)], came = (week: number): Fact => f({ year: 2042, week }, 'traded_for', { name: 'Sam Reed', joined: 2042 }, ['m']);
+    expect(pairsOf(day(9, 130), [came(0), ...past]).raw).toMatchObject({ yearHigh: 105, times: 2 });
+    for (const k of ['yearHigh', 'times']) expect(pairsOf(day(9, 130), [came(6), ...past]).raw[k]).toBeUndefined();
   });
 
   it('a short absence is not news in the column about the title either', () => {

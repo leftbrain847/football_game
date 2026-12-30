@@ -263,7 +263,7 @@ export function writeColumn(w: Week, press: Press, cfg: ColumnConfig = DEFAULT_C
     const day = his.filter((f) => f.kind === 'big_game').sort((a, b) => over(b) - over(a) || (a.id < b.id ? -1 : 1))[0], out: Said[] = [];
     // Every year he was here, the ones he sat or played another position included. With one missing (he was here before the writer was), nothing is summed up and no day is called his best.
     const rows = his.filter((f) => f.kind === 'player_season'), since = lead.data['joined'], end = Math.max(...rows.map((f) => f.when.year));
-// Only in the summer: a man who goes in the middle of a season has games in it that no year's line has counted yet.
+    // Only in the summer: a man who goes in the middle of a season has games in it that no year's line has counted yet.
     const whole = w.when.week === 0 && end === w.when.year - 1 && typeof since === 'number' && sawSince(since, end) && rows.length === end - since + 1 && rows.length === new Set(rows.map((f) => f.when.year)).size;
     const sum = whole && st !== undefined ? say(lead, 'story.sum', 'also', false, { sumSeasons: rows.length, sumN: rows.reduce((a, f) => a + Number(f.data['st'] === st ? f.data['n'] : f.data[String(st)] ?? 0), 0), sumSt: st }) : null;
     if (sum) out.push({ ...sum, facts: rows.map((f) => f.id) });

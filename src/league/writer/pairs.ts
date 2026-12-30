@@ -57,7 +57,9 @@ export function pairsOf(f: Fact, past: readonly Fact[], cfg: PairConfig = DEFAUL
     if (f.kind === 'playoffs') {
       const years = new Map(past.filter((x) => x.kind === 'playoffs' && x.when.year < year).map((x) => [x.when.year, x])), dry: Fact[] = [];
       for (let y = year - 1; years.get(y)?.data['made'] === false; y--) dry.push(years.get(y)!);
-      if (dry.length >= 2) put({ dry: dry.length, dryNow: dry.length + 1, dryLast: years.has(year - dry.length - 1) ? year - dry.length - 1 : undefined }, [...dry, ...(years.get(year - dry.length - 1) ? [years.get(year - dry.length - 1)!] : [])]);
+      // The league's own record says how long it has really been: a writer who came later has not seen all of it, and then says nothing.
+      const since = n(f, 'lastPlayoffs'), really = Number.isNaN(since) ? n(f, 'before') : year - 1 - since;
+      if (dry.length >= 2 && (Number.isNaN(really) || really === dry.length)) put({ dry: dry.length, dryNow: dry.length + 1, dryLast: years.has(year - dry.length - 1) ? year - dry.length - 1 : undefined }, [...dry, ...(years.get(year - dry.length - 1) ? [years.get(year - dry.length - 1)!] : [])]);
     }
     if (f.kind === 'game') {
       const met = past.filter((x) => x.kind === 'game' && before(x.when, f.when) && x.data['vs'] === f.data['vs']).sort((a, b) => (before(a.when, b.when) ? 1 : -1))[0];
@@ -96,8 +98,10 @@ export function pairsOf(f: Fact, past: readonly Fact[], cfg: PairConfig = DEFAUL
     const of = (x: Fact): number => (x.data['st'] === f.data['st'] ? n(x, 'n') : n(x, String(f.data['st'])));
     const such = [...earlier.filter((x) => x.kind === 'big_game' && x.when.year === year && x.when.week < PLAYOFFS), f].filter((x) => of(x) >= mark);
     const high = such.filter((x) => x !== f).sort((a, b) => of(b) - of(a))[0];
-    if (whole && games.length > cfg.highAfter && high && of(high) < of(f)) put({ yearHigh: of(high) }, [high]);
-    if (whole && week < PLAYOFFS && such.length >= 2 && such.includes(f)) {
+    // A man who came during the season had games elsewhere that nobody here counted.
+    const allYear = n(f, 'joined') !== year || f.data['how'] === 'here' || his.some((x) => x.when.year === year && x.when.week === 0 && ['drafted', 'signed', 'traded_for'].includes(x.kind));
+    if (whole && allYear && week < PLAYOFFS && games.length > cfg.highAfter && high && of(high) < of(f)) put({ yearHigh: of(high) }, [high]);
+    if (whole && allYear && week < PLAYOFFS && such.length >= 2 && such.includes(f)) {
       const theirs = such.map((x) => games.find((g) => g.when.week === x.when.week)).filter((g): g is Fact => !!g);
       if (theirs.length === such.length) put({ times: such.length, mark, timesWon: theirs.filter((g) => g.data['won'] === true).length }, [...such, ...theirs]);
     }
