@@ -18,6 +18,7 @@ import { buildTable, sourceFromFranchise, type Table } from '../../franchise/exp
 import { openCard } from '../explore/card';
 import { exploreHooks, registerExploreHooks } from '../explore/hooks';
 import type { Position, Side } from '../../franchise';
+import { moveProgress, progressWords } from '../../league/moved_snaps';
 import { coachLines, groupLine } from './words';
 import { hurtNow, outWords, wellAgain } from '../../league/myseason/hurt';
 import { teamName } from '../../teams';
@@ -538,6 +539,7 @@ export function openDepthChart(o: DepthScreenOptions): void {
     if (i >= list.length - 1) down.textContent = '▼ Down';
     const sheet = el('div', { className: 'dc-menu' }, kids([
       el('div', { className: 'dc-mh' }, kids([o.face ? o.face(m.id) : null, el('div', {}, [el('b', { text: `${p.firstName} ${p.lastName}` }), el('span', { text: `${depthPlace(i)} at ${CHART_SLOTS[m.slot].label}` })])])),
+      ...learnNow(m.id, m.slot),
       el('div', { className: 'dc-updown' }, [up, down]),
       mv,
       ...targets,
@@ -610,6 +612,12 @@ export function openDepthChart(o: DepthScreenOptions): void {
     const ol = p && !isRoleSlot(slot) ? moveOutlook(p, CHART_SLOTS[slot].position, repsOf(state, id)) : null;
     if (!ol || ol.repsLeft <= 0) return null;
     return el('span', { className: 'dc-learn' }, [el('b', { text: outlookLine(ol) }), el('span', { text: gapsLine(ol) })]);
+  }
+
+  /** How far he is at a spot away from his own position, in his row's sheet: the bet, and the snaps so far. */
+  function learnNow(id: PlayerId, slot: ChartSlot): HTMLElement[] {
+    const m = isRoleSlot(slot) ? null : moveProgress(state, id, CHART_SLOTS[slot].position), l = m && learnLine(id, slot);
+    return m && l ? [el('div', { className: 'dc-learnbox' }, [l, el('p', { className: 'dc-why', text: `${progressWords(m)}.` })])] : [];
   }
 
   /** 📌 Pin him to this spot: rebuilds, auto-fill and the coach keep him here (pins.ts). */
