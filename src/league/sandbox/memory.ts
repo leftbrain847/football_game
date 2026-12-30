@@ -6,19 +6,24 @@
  * from his own body, and at the standard he is himself again. Draft classes are remembered as they arrive.
  *
  * A league bent before this was kept has no record. Its men were moved a class at a time (or everyone there at once), so
- * each class is sorted once by which fits it better, the standard or the saved shape, and the men of a class
+ * each class is sorted once by which explains it better, the standard or the saved shape, and the men of a class
  * already in it get the difference worked back (`adopted`). Pure.
  */
 import { RATING_KEYS, type RatingKey, type Ratings } from '../../../engine/src';
-import { POSITIONS, POSITION_SPECS, overallOf, playerBounds, type Position } from '../../franchise';
+import { POSITIONS, POSITION_SPECS, generateFranchise, overallOf, playerBounds, type Position } from '../../franchise';
+import { deriveSeed } from '../../franchise/seeds';
 import type { FranchiseState, Player, PlayerId } from '../../franchise/types';
-import type { Dist } from './dist';
 import { MEASURES, RATING_GROUP_IDS, RATING_GROUPS, ratingScore, reshapePlayer, shapeBodyLimits, shapeRatingMax, shapeRatingMin, trimShape, type PlayerShape } from './players';
 
 /** What a shape added to one man: the shape (an index into `ReshapeBook.shapes`), then each change it made. */
 export interface ReshapeMark { s: number; h?: number; w?: number; p?: number; r?: Partial<Record<RatingKey, number>> }
 /** Every man who isn't in his own body, and the shapes they were moved into (one position each). */
-export interface ReshapeBook { shapes: PlayerShape[]; men: Record<PlayerId, ReshapeMark> }
+export interface ReshapeBook {
+  shapes: PlayerShape[];
+  men: Record<PlayerId, ReshapeMark>;
+  /** Worked out from the men themselves, not written down as it happened (a league bent before this was kept). */
+  guessed?: true;
+}
 
 const KEY = 'reshaped';
 const OWN = playerBounds(false);
@@ -63,7 +68,7 @@ function withBook(state: FranchiseState, b: ReshapeBook): FranchiseState {
     if (s === undefined) { s = shapes.push(b.shapes[m.s]!) - 1; at.set(m.s, s); }
     men[id] = s === m.s ? m : { ...m, s };
   }
-  return { ...state, extra: { ...state.extra, [KEY]: { shapes, men } } };
+  return { ...state, extra: { ...state.extra, [KEY]: { shapes, men, ...(b.guessed ? { guessed: true } : {}) } } };
 }
 
 /** The franchise with its record written down before its shapes change; nobody bent and none kept: as it is. */
@@ -90,7 +95,7 @@ export function rememberArrivals(state: FranchiseState, own: Readonly<Record<Pla
 
 const writer = (b: ReshapeBook): ReshapeBook & { index: (t: PlayerShape, pos: Position) => number } => {
   const shapes = [...b.shapes], at = new Map(shapes.map((s, i) => [bookKey(s), i] as const));
-  return { shapes, men: { ...b.men }, index: (t, pos) => { const k = keyOf(t, pos); let i = at.get(k); if (i === undefined) { i = shapes.push({ [pos]: t[pos]! }) - 1; at.set(k, i); } return i; } };
+  return { shapes, men: { ...b.men }, ...(b.guessed ? { guessed: true } : {}), index: (t, pos) => { const k = keyOf(t, pos); let i = at.get(k); if (i === undefined) { i = shapes.push({ [pos]: t[pos]! }) - 1; at.set(k, i); } return i; } };
 };
 
 /** Every player (or those in `ids`) in the shape, each from his own body: the same shape again moves nobody, the standard brings everyone back. */
@@ -116,50 +121,97 @@ export function reshapedLimits(state: FranchiseState): (id: PlayerId) => { weigh
   return (id) => { const m = b.men[id]; return m ? lim[m.s]! : null; };
 }
 
-/** Which own value a shape turned into `now` (the nearest to the position's usual one when several did). */
-type Back = (now: number) => number;
+/**
+ * How a league bent before the record was kept is read (`adopted`). `smooth`: how far a body or a rating drifts from
+ * where the shape put it before it stops looking like the shape's work (standard deviations: inches, pounds, points).
+ * `unusual`: the share of men nothing explains (freaks), so one of them never settles a class by himself. `near`: men
+ * within this many seasons of experience are the measure of what a class's ratings usually are.
+ */
+export const ADOPT = { smooth: { heightIn: 0.5, weightLb: 3, rating: 2 }, unusual: 1e-4, near: 2 } as const;
 
-/** A league bent before the record was kept: its men already in the saved shape found, and what it did to each worked back. */
+interface Usual { mean: number; sd: number }
+/** One value of a man: the own value a shape makes it from, and how much likelier it is with the shape on than off (log odds). */
+interface Reading { back: (now: number) => number; odds: (now: number, usual: Usual) => number }
+
+/** Read a shape backwards for one measure: `image` is what it makes of each own value in `range`. */
+function reading(range: readonly [number, number], smooth: number, image: (v: number) => number): Reading {
+  const all = Array.from({ length: range[1] - range[0] + 1 }, (_, i) => ({ v: range[0] + i, to: image(range[0] + i) }));
+  const bell = (d: number, sd: number): number => Math.exp(-((d / sd) ** 2) / 2) / sd;
+  const known = new Map<string, number>();
+  const memo = (k: string, f: () => number): number => { let v = known.get(k); if (v === undefined) known.set(k, v = f()); return v; };
+  return {
+    // The middle one, when the shape ran several own values together.
+    back: (now) => memo(`${now}`, () => { const off = Math.min(...all.map((x) => Math.abs(x.to - now))), hits = all.filter((x) => Math.abs(x.to - now) === off); return hits[Math.floor((hits.length - 1) / 2)]!.v; }),
+    odds: (now, u) => memo(`${now}|${u.mean}|${u.sd}`, () => {
+      let on = 0, off = 0, sum = 0;
+      for (const x of all) { const w = bell(x.v - u.mean, u.sd); sum += w; on += w * bell(x.to - now, smooth); off += w * bell(x.v - now, smooth); }
+      return Math.log(on / sum + ADOPT.unusual) - Math.log(off / sum + ADOPT.unusual);
+    }),
+  };
+}
+
+/** What a rating usually is at a position by experience: a rookie as the draft makes him, anyone else as a new league's men are. */
+function usualRatings(state: FranchiseState): (pos: Position, k: RatingKey, experience: number) => Usual {
+  let men: Player[] | null = null;
+  const known = new Map<string, Usual>();
+  return (pos, k, experience) => {
+    const id = `${pos}|${k}|${experience}`, had = known.get(id);
+    if (had) return had;
+    let u: Usual;
+    if (experience === 0) { const a = ratingScore(pos, k, 0), b = ratingScore(pos, k, 1); u = { mean: -a / (b - a), sd: 1 / (b - a) }; } else {
+      men ??= Object.values(generateFranchise(deriveSeed(state.seed, 'reshape-usual')).players);
+      const old = Math.max(...men.map((p) => p.experience)), at = men.filter((p) => p.position === pos && p.experience > 0 && Math.abs(p.experience - Math.min(old, experience)) <= ADOPT.near), like = at.length > 1 ? at : men.filter((p) => p.position === pos);
+      const mean = like.reduce((a, p) => a + p.ratings[k], 0) / like.length;
+      u = { mean, sd: Math.max(1, Math.sqrt(like.reduce((a, p) => a + (p.ratings[k] - mean) ** 2, 0) / like.length)) };
+    }
+    known.set(id, u);
+    return u;
+  };
+}
+
+/** The last league read, so a page that asks at every touch reads it once. */
+const readBefore = new WeakMap<FranchiseState['players'], { shape: string; book: ReshapeBook }>();
+
+/**
+ * A league bent before the record was kept: its men already in the saved shape found, and what it did to each worked
+ * back. A guess (`guessed`), good where the shape is far from the standard and weaker the closer it is.
+ */
 function adopted(state: FranchiseState, shape: PlayerShape): ReshapeBook {
-  const w = writer({ shapes: [], men: {} });
-  /** Men by the season they came in; `fits`: how much less unusual they would be with the shape taken off. */
-  const classes = new Map<number, { fits: number; men: { p: Player; own: Player }[] }>();
+  if (!Object.keys(shape).length) return { shapes: [], men: {} };
+  const text = POSITIONS.map((p) => keyOf(shape, p)).join('|'), had = readBefore.get(state.players);
+  if (had?.shape === text) return had.book;
+  const w = writer({ shapes: [], men: {} }), usual = usualRatings(state);
+  /** Men by the season they came in, moved together or not at all; `odds`: how much likelier they are with the shape on. */
+  const classes = new Map<number, { odds: number; men: { p: Player; own: Player }[] }>();
   for (const pos of POSITIONS) {
     if (!shape[pos]) continue;
     const men = Object.values(state.players).filter((p) => p.position === pos);
     if (!men.length) continue;
-    const spec = POSITION_SPECS[pos], bent = shape[pos]!, any = men[0]!;
-    const back = (range: readonly [number, number], usual: number, image: (v: number) => number): Back => {
-      const all = Array.from({ length: range[1] - range[0] + 1 }, (_, i) => ({ v: range[0] + i, to: image(range[0] + i) })).sort((a, b) => Math.abs(a.v - usual) - Math.abs(b.v - usual));
-      const known = new Map<number, number>();
-      return (now) => { let v = known.get(now); if (v === undefined) { let best = all[0]!; for (const x of all) if (Math.abs(x.to - now) < Math.abs(best.to - now)) best = x; known.set(now, v = best.v); } return v; };
-    };
-    const height = bent.heightIn && back(OWN.heightIn, spec.heightIn.mean, (v) => reshapePlayer({ ...any, heightIn: v }, shape).heightIn);
-    const weight = bent.weightLb && back(OWN.weightLb, spec.weightLb.mean, (v) => reshapePlayer({ ...any, weightLb: v }, shape).weightLb);
-    const groups = RATING_GROUP_IDS.filter((g) => bent[g] as Dist | undefined).map((g) => RATING_GROUPS[g] as readonly RatingKey[]);
-    const keys = new Map(groups.flat().map((k) => [k, back(OWN.rating, usualRating(pos, k), (v) => reshapePlayer({ ...any, ratings: { ...any.ratings, [k]: v } }, shape).ratings[k])] as const));
-    /** How unusual a man is for his position in today's league: 0 is the middle. */
-    const odd = (p: Player): number => (height ? ((p.heightIn - spec.heightIn.mean) / spec.heightIn.sd) ** 2 : 0) + (weight ? ((p.weightLb - spec.weightLb.mean) / spec.weightLb.sd) ** 2 : 0)
-      + groups.reduce((a, g) => a + g.reduce((x, k) => x + ratingScore(pos, k, p.ratings[k]) ** 2, 0) / g.length, 0);
+    const spec = POSITION_SPECS[pos], bent = shape[pos]!, any = men[0]!, S = ADOPT.smooth;
+    const height = bent.heightIn && reading(OWN.heightIn, S.heightIn, (v) => reshapePlayer({ ...any, heightIn: v }, shape).heightIn);
+    const weight = bent.weightLb && reading(OWN.weightLb, S.weightLb, (v) => reshapePlayer({ ...any, weightLb: v }, shape).weightLb);
+    const groups = RATING_GROUP_IDS.filter((g) => bent[g]).map((g) => (RATING_GROUPS[g] as readonly RatingKey[]).map((k) => ({ k, read: reading(OWN.rating, S.rating, (v) => reshapePlayer({ ...any, ratings: { ...any.ratings, [k]: v } }, shape).ratings[k]) })));
     for (const p of men) {
       const ratings: Ratings = { ...p.ratings };
-      for (const [k, f] of keys) ratings[k] = f(ratings[k]);
-      const own = { ...p, heightIn: height ? height(p.heightIn) : p.heightIn, weightLb: weight ? weight(p.weightLb) : p.weightLb, ratings };
+      let odds = (height?.odds(p.heightIn, spec.heightIn) ?? 0) + (weight?.odds(p.weightLb, spec.weightLb) ?? 0);
+      for (const g of groups) for (const { k, read } of g) {
+        ratings[k] = read.back(p.ratings[k]);
+        // A group's ratings rise and fall together: they count as one.
+        odds += read.odds(p.ratings[k], usual(pos, k, p.experience)) / g.length;
+      }
+      const own = { ...p, heightIn: height?.back(p.heightIn) ?? p.heightIn, weightLb: weight?.back(p.weightLb) ?? p.weightLb, ratings };
       own.potential = clamp(p.potential - (overallOf(pos, p.ratings) - overallOf(pos, ratings)), OWN.rating);
-      const c = classes.get(p.experience) ?? { fits: 0, men: [] };
-      c.fits += odd(p) - odd(own);
+      const c = classes.get(p.experience) ?? { odds: 0, men: [] };
+      c.odds += odds;
       c.men.push({ p, own });
       classes.set(p.experience, c);
     }
   }
-  for (const c of classes.values()) {
-    if (c.fits > 0) for (const { p, own } of c.men) w.men[p.id] = markOf(own, p, w.index(shape, p.position));
-  }
-  return { shapes: w.shapes, men: w.men };
+  for (const c of classes.values()) if (c.odds > 0) for (const { p, own } of c.men) w.men[p.id] = markOf(own, p, w.index(shape, p.position));
+  const book: ReshapeBook = { shapes: w.shapes, men: w.men, guessed: true };
+  readBefore.set(state.players, { shape: text, book });
+  return book;
 }
-
-/** The rating of middling men at a position, by `ratingScore`. */
-const usualRating = (pos: Position, k: RatingKey): number => { const a = ratingScore(pos, k, 0), b = ratingScore(pos, k, 1); return -a / (b - a); };
 
 /** How many men of each position are in exactly this shape. */
 export function menInShape(state: FranchiseState, shape: PlayerShape): Partial<Record<Position, number>> {

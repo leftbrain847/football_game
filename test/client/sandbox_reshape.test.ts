@@ -2,7 +2,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { draftOf, startFranchise, type FranchiseState } from '../../src/franchise';
 import { mountSandbox, type SandboxContext } from '../../src/client/sandbox';
-import { arrivalWords, reshapeWords, shapedMen } from '../../src/client/sandbox/shapes';
+import { GUESSED, arrivalWords, reshapeWords, shapedMen, stayWords } from '../../src/client/sandbox/shapes';
 import { openLeagueSetup } from '../../src/client/lab/setup';
 import { SANDBOX_PRESETS, limitsOf, reshapeEffect, reshapePlayers, shapeArrivals, standardDist } from '../../src/league/sandbox';
 import { smallFranchise } from '../league/fixtures';
@@ -22,6 +22,13 @@ describe('what reshaping everyone does, in words', () => {
     expect(weight(reshapePlayers(once, heavy))).toBe(weight(once));
     expect(reshapeWords(rows, true)[1]).toBe(`${rows[0]!.players} RBs, on average: ${Math.round(w.before)} lb → ${Math.round(w.after)} lb.`);
     expect(reshapeWords(rows, true)[0]).toContain('undo');
+  });
+  it('says when who had been reshaped is a guess, and when picks already made take the shapes too', () => {
+    expect(reshapeWords(reshapeEffect(f, heavy), true, { guessed: true })).toContain(GUESSED);
+    expect(reshapeWords(reshapeEffect(f, heavy), true)).not.toContain(GUESSED);
+    const picking = { ...f, extra: { ...f.extra, seasonDraft: { year: f.clock.year, picks: [{}], done: false } } };
+    expect(stayWords(shapeArrivals(picking, heavy))).toContain('already picked');
+    expect(stayWords(shapeArrivals(f, heavy))).toBe('Everyone already in the league stays as he is.');
   });
   it('says so when nobody would change', () => {
     expect(reshapeEffect(f, { RB: { weightLb: standardDist('RB', 'weightLb') } })).toEqual([]);

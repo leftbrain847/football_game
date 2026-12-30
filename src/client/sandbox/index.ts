@@ -262,7 +262,7 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
       if (box.hidden) reshapeNow = now.checked = false;
       when.textContent = !first ? 'Every shape is at the standard, so new draft classes are too.' : reshapeNow ? `Everyone in the league gets these shapes when you apply, and so does every draft class from ${a.draft} on.` : `${first} ${stayWords(a)}`;
       label.textContent = first ? 'Also reshape every player in the league now' : 'Bring every reshaped player back to his own body now';
-      effect.replaceChildren(...(reshapeNow ? reshapeWords(reshapeEffect(shapesInto(), shapes), !!first, !!ctx.setup).map((text) => el('p', { className: 'sb-note', text })) : []));
+      effect.replaceChildren(...(reshapeNow ? reshapeWords(reshapeEffect(shapesInto(), shapes), !!first, { setup: !!ctx.setup, guessed: a.guessed }).map((text) => el('p', { className: 'sb-note', text })) : []));
     };
     now.addEventListener('change', () => { reshapeNow = now.checked; paintBar(); paintEffect(); if (reshapeNow) effect.firstElementChild?.scrollIntoView({ block: 'nearest' }); });
     paintEffect();

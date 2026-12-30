@@ -6,7 +6,7 @@ import { startChallenge, monthlyChallenge } from '../../src/league/challenge';
 import { applySetup } from '../../src/league/lab/setup';
 import { addScoutingClass, developAll, removePlayers } from '../../src/league/offseason';
 import { franchiseOf, worldOf } from '../../src/league/saved';
-import { SANDBOX_PRESETS, applySandbox, limitsOf, menInShape, reshapeBook, reshapeEffect, reshapePlayer, reshapePlayers, shapeArrivals, withSandbox, type PlayerShape, type SandboxSettings } from '../../src/league/sandbox';
+import { SANDBOX_PRESETS, applySandbox, limitsOf, menInShape, reshapeBook, reshapeEffect, reshapePlayer, reshapePlayers, shapeArrivals, standardDist, withSandbox, type PlayerShape, type SandboxSettings } from '../../src/league/sandbox';
 import { smallFranchise } from './fixtures';
 
 const giants = SANDBOX_PRESETS.find((p) => p.id === 'giants')!.settings, shape = giants.players!;
@@ -117,6 +117,16 @@ describe('a league bent before this was kept', () => {
     expect(validateFranchise(all).errors).toEqual([]);
     for (const id of cls.ids) expect(body(all.players[id]!)).toEqual(body(s.players[id]!));
     expect(bodies(all)).toEqual(bodies(reshapePlayers(next, shape)));
+  });
+  it('tells who is in a shape that only spreads bodies out, or draws them in: nearly everyone right, and marked as a guess', () => {
+    for (const k of [2, 0.3]) {
+      const players: PlayerShape = Object.fromEntries((['RB', 'WR', 'LB', 'OT', 'DE'] as const).map((pos) => { const d = standardDist(pos, 'weightLb'); return [pos, { weightLb: { median: d.median, p25: d.median - (d.median - d.p25) * k, p75: d.median + (d.p75 - d.median) * k, min: 100, max: 600 } }]; }));
+      const men = everyone.filter((id) => players[f.players[id]!.position]).length, none = reshapeBook(old(f, players, [])), all = reshapeBook(old(f, players, everyone));
+      expect(Object.keys(none.men).length).toBeLessThan(men * 0.1);
+      expect(Object.keys(all.men).length).toBeGreaterThan(men * 0.9);
+      expect(shapeArrivals(old(f, players, everyone), players).guessed).toBe(true);
+    }
+    expect(shapeArrivals(apply(f, giants, true), shape).guessed).toBe(false);
   });
   it('and works back what the shape did: a body to 2 lb, and always one the shape turns into the man he was', () => {
     for (const players of [shape, fast]) {
