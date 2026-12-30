@@ -80,6 +80,8 @@ export interface SeasonScreenOptions {
 export interface SeasonFrame {
   bar: () => HTMLElement;
   top: () => (Node | null)[];
+  /** The writer's column (./column.ts), under this week's game; null: nothing written, or the writer is off. */
+  column?: () => Node | null;
   /** Sim whole seasons, and a run's progress and Stop (../league/sim_panel.ts). */
   sim: () => HTMLElement;
   /** Between this week and the schedule. */
@@ -338,6 +340,7 @@ export function openSeason(o: SeasonScreenOptions): void {
         statTile({ label: 'Points', value: rec?.pf ?? 0, note: `${rec?.pa ?? 0} allowed` }),
       ]),
       thisWeek(v),
+      F.column?.() ?? null,
       ...F.middle(),
       F.sim(),
       schedule(v),

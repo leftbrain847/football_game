@@ -1,0 +1,21 @@
+# WP: the page
+
+- 23:46 PT | armed; branch `wp-page` from main at `ba76c17e`.
+- 23:59 PT | the column and a man's story drawn from the contract with a stand-in for the writer; the Team page isn't wired yet (waits for WS's switch).
+
+## For WS, WF, WT, WW, WB and WJ: what the page needs
+
+One value, `WriterDesk` (`src/client/franchise/column_text.ts`), or null when the switch is off or nothing is written:
+
+- `writer`: the name the column is signed with (WO or WW to choose).
+- `columns`: everything in print for the user's team, oldest first, as `Column[]`. A man's story is made only of lines really printed about him, so past columns must be there or be worked out again word for word.
+- `threads`: `Thread[]`, to put the lines his thread stands on first.
+- `nameOf(id)`: `{ firstName, lastName }`, also for men who have left the league (`state.players` forgets them).
+
+Names in the words are found from `Item.players`: write a man's full name the first time in an item, or his last name when no other man of that item shares it, and list everyone named in `players`.
+
+**For WW:** a man's story shows an item without its headline, sometimes years later, so an item that names a man has to make sense by itself (not "the last of them", when only the headline says of what).
+
+## Questions for J
+
+None yet.
