@@ -8,7 +8,7 @@ Read this before working in this area; update it in every PR that changes the ar
 - `src/client/league/`
 - `sims/`
 
-- Your own game opened before any sim (`learn_first.ts`) learns the rules in workers it opens for that (`learnRulesOnce`, 2026-12-29).
+- Your own game opened before any sim (`learn_first.ts`) learns the rules in workers it opens for that (`learnRulesOnce`, 2026-12-29). The one-page build has workers too (`sim_worker_url.inline.ts`, a blob; 2026-12-30).
 - House rules practice skips replays no rule can touch (`houseWorth` in `trait_practice.ts`, 2026-12-30): a new condition the snap alone settles goes in `SITUATION` (`engine/src/rules/custom.ts`).
 - `sims/time.ts` times a 32-team season, a stage at a time, and hashes the world it ends in ([decision](../decisions/season_speed.md)). Speed work: same hash before and after.
 - Coach dials set back to standard give each staff its own style again (`shapeStaffs`'s `was`, from `leagueStyle`, 2026-12-30, [decision](../decisions/sandbox.md)).
