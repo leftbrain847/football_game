@@ -4,8 +4,8 @@
  * the AI never proposes trades itself.
  */
 import {
-  assetKey, bestSpotFor, CHART_SLOTS, cutsFor, DEFAULT_CHART_CONFIG, DEFAULT_ROSTER_CONFIG, DEFAULT_TRADE_CONFIG, evaluateTrade, executeTrade, fillHoles, fullName, gapsLine, moveOutlook, outlookLine, overall, pickAsset,
-  picksOwnedBy, playerAsset, playerValueTo, POSITIONS, repsOf, startHim, teamImpact, tradeContext, UNIT_IDS, type MoveOutlook, type Asset, type FranchiseState, type SpotChange, type TradeImpact, type TradeSides,
+  assetKey, CHART_SLOTS, cutsFor, DEFAULT_CHART_CONFIG, DEFAULT_ROSTER_CONFIG, DEFAULT_TRADE_CONFIG, evaluateTrade, executeTrade, fullName, gapsLine, moveOutlook, outlookLine, lineupAfter, overall, pickAsset,
+  picksOwnedBy, playerAsset, playerValueTo, POSITIONS, repsOf, teamImpact, tradeContext, UNIT_IDS, type MoveOutlook, type Asset, type FranchiseState, type SpotChange, type TradeImpact, type TradeSides,
 } from '../../franchise';
 import { lastYearOf } from '../../franchise/contracts';
 import { teamName } from '../../teams';
@@ -34,6 +34,9 @@ export const TRADE_WORDS = {
   yours: 'For your team',
   start: (spot: string) => `Start him at ${spot}`,
   bench: 'He joins as a backup.',
+  /** The chart puts him in by itself (he was next in line, or the spot was open). */
+  already: (spot: string, fit: number) => `He goes straight in at ${spot}. His fit there is ${fit}.`,
+  hurt: (starter: string) => `He’s hurt: ${starter} plays there until he’s back.`,
   noSpot: 'Every spot he plays is pinned or locked, so he joins as a backup.',
   same: 'None of your unit ratings move.',
   over: 'Nothing happens until the season ends. Then your staff releases players until next season fits, backups first.',
@@ -77,6 +80,7 @@ export function openTradeSheet(o: TradeSheetOptions): void {
   yours.setAttribute('aria-live', 'polite');
   /** Start him on accept: on when he beats the man there, until you say otherwise. */
   let wantsStart: boolean | null = null;
+  const hurt = (p.injury?.weeksOut ?? 0) > 0;
   const accept = el('button', { className: 'x-btn tr-accept', text: 'Accept trade' });
   // Past the roster limit you release someone on accept: shown and changeable here, never done silently.
   const room = el('div', { className: 'tr-room' }), cut = el('select', { className: 'tr-cut' });
@@ -101,14 +105,14 @@ export function openTradeSheet(o: TradeSheetOptions): void {
   };
   /** The franchise if the offer goes through as it stands, his spot on your depth chart, and what your team becomes. */
   const outcome = () => {
-    const traded = fillHoles(executeTrade(state, sides(), cfg, { [me]: release }), me, state), spot = bestSpotFor(traded, me, p.id);
-    const start = !!spot && (wantsStart ?? spot.gain > 0), next = start ? fillHoles(startHim(traded, me, p.id, spot.slot), me, state) : traded;
+    const { next, spot, start } = lineupAfter(state, executeTrade(state, sides(), cfg, { [me]: release }), me, p.id, wantsStart);
     return { next, spot, start, impact: teamImpact(state, next, me) };
   };
   const drawYours = (): void => {
     const { spot, start, impact } = outcome(), lines: string[] = [];
     const kids: HTMLElement[] = [el('b', { text: TRADE_WORDS.yours })];
-    if (spot) {
+    if (spot?.from === p.id) lines.push(TRADE_WORDS.already(spotName(spot), spot.toFit!));
+    else if (spot) {
       const box = el('input');
       box.type = 'checkbox';
       box.checked = start;
@@ -116,6 +120,7 @@ export function openTradeSheet(o: TradeSheetOptions): void {
       kids.push(el('label', { className: 'tr-start' }, [box, el('span', { text: TRADE_WORDS.start(spotName(spot)) })]));
       lines.push(spot.from ? `His fit there is ${spot.toFit}. ${short(state, spot.from)}’s is ${spot.fromFit}.` : `His fit there is ${spot.toFit}. Nobody plays there now.`);
       if (!start) lines.push(TRADE_WORDS.bench);
+      else if (hurt) lines.push(TRADE_WORDS.hurt(short(state, spot.from)));
     } else lines.push(TRADE_WORDS.noSpot);
     lines.push(...spotWords(state, impact, p.id), ratingWords(impact) ?? TRADE_WORDS.same, capWords(state, impact, p.id));
     yours.replaceChildren(...kids, el('ul', {}, lines.map((text) => el('li', { text }))));
@@ -150,7 +155,7 @@ export function openTradeSheet(o: TradeSheetOptions): void {
     s.close();
     const { next, spot, start, impact } = outcome(), moved = ratingWords(impact);
     o.onAccept(next, sides());
-    toast(`${short(state, p.id)} ${spot && start ? `starts at ${spotName(spot)}` : 'joins as a backup'}.${moved ? ` ${moved}.` : ''}`, 'plain', TRADE_SHEET.toastMs);
+    toast(`${short(state, p.id)} ${spot && start ? `starts at ${spotName(spot)}${hurt ? ' once he’s healthy' : ''}` : 'joins as a backup'}.${moved ? ` ${moved}.` : ''}`, 'plain', TRADE_SHEET.toastMs);
   });
 
   // The move you might be trading him for: his best other positions once learned, and what the bet costs.
