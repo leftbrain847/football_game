@@ -17,7 +17,9 @@ describe('league setup on a preseason start', () => {
     expect(s.depthCharts).toEqual(f.depthCharts);
   });
   it('reshaped players are lined up again by who they are now', () => {
-    const s = applySetup(f, giants.settings);
+    // Everyone reshaped only when asked (J, 2026-12-30: "default unticked for ALL scenarios - including new franchises").
+    expect(applySetup(f, giants.settings).players).toEqual(f.players);
+    const s = applySetup(f, giants.settings, {}, { reshapeNow: true });
     expect(s.players).not.toEqual(f.players);
     for (const t of s.league.teams.slice(0, 4)) expect(s.depthCharts[t.id]).toEqual(autoDepthChart(s, t.id));
   });

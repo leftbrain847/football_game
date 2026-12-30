@@ -15,19 +15,21 @@ import { RULEBOOK, ruleWords, type RuleValue } from '../../league/rulebook';
 import { franchiseOf, leagueOf, worldOf } from '../../league/saved';
 import {
   AI_LATERAL_MAX, COACH_PARAMS, MEASURES, MEASURE_LABELS, PHYSICS, SANDBOX_PRESETS, applySandbox, coachLimits, coachValue,
-  houseRuleNotes, houseRuleProblems, limitsOf, pendingConfig, reshapeEffect, shapeIsEmpty, measureText, physicsLimits, physicsWords, practiceSnapsOf, sandboxOf, standardCoachDist, standardDist,
-  tidySandbox, withPreset, type ReshapeRow, type CoachParam, type Measure, type PhysicsId, type SandboxSettings,
+  houseRuleNotes, houseRuleProblems, limitsOf, pendingConfig, reshapeBook, reshapeEffect, shapeArrivals, shapeIsEmpty, measureText, physicsLimits, physicsWords, practiceSnapsOf, sandboxOf, standardCoachDist, standardDist,
+  tidySandbox, withPreset, type CoachParam, type Measure, type PhysicsId, type SandboxSettings,
 } from '../../league/sandbox';
 import { addScoutingClass } from '../../league/offseason';
 import '../league/league.css';
 import { overallOf } from '../../franchise';
-import { rulesTab } from '../league/rules';
+import { pendingRules, rulesTab } from '../league/rules';
+import { canTry, trialSection, TRIAL_WORDS } from '../league/rule_trial';
 import { button, pageHeader, section, segmented } from '../ds/components';
 import { appBar, page, tabs, toast } from '../kit';
 import { el } from '../ui';
-import { stayPut } from '../nav/keep';
+import { returnTo, stayPut } from '../nav/keep';
 import { distEditor } from './boxplot';
 import { loadExhibition, loadExhibitionBook, loadFormat, saveExhibition, saveExhibitionBook, saveFormat } from './store';
+import { arrivalWords, reshapeWords, stayWords } from './shapes';
 import { sandboxTabs, type SandboxTab } from './tabs';
 import './sandbox.css';
 // After the shared styles: a format's own, at the same weight, win by coming later.
@@ -49,26 +51,19 @@ export interface SandboxContext {
   route?: 'league' | 'design';
   /**
    * League setup before the first draft (src/client/lab/setup.ts): applying hands the settings and any rulebook picks
-   * here instead (they apply from season 1, every player reshaped now), and the words say so. The Rulebook tab reads
-   * `rulebook.state` (the season it changes is season 1) and confirms through `rulebook.onConfirm`.
+   * here instead (they apply from season 1), and the words say so. The Rulebook tab reads `rulebook.state` (the season it
+   * changes is season 1) and confirms through `rulebook.onConfirm`. Every apply starts again from `before`, the league as
+   * it was made, so the reshape box stays as it was last applied (`reshaped`) until it is changed.
    */
   setup?: {
-    apply: (settings: SandboxSettings, rulebook: Record<string, RuleValue>) => Promise<void>;
+    apply: (settings: SandboxSettings, rulebook: Record<string, RuleValue>, reshapeNow: boolean) => Promise<void>;
+    before?: FranchiseState;
+    reshaped?: () => boolean;
     rulebook: { state: () => FranchiseState; onConfirm: (next: FranchiseState) => Promise<void> };
   };
 }
 
 const storage = (): Storage | null => { try { return window.localStorage; } catch { return null; } };
-/** What "reshape every player now" would do, position by position, and first that it can't be undone. */
-export function reshapeWords(rows: readonly ReshapeRow[]): string[] {
-  if (!rows.length) return ['Every shape is at standard, so no player would change. Players reshaped before stay as they are.'];
-  const say: Record<ReshapeRow['moves'][number]['measure'], (v: number) => string> = { weightLb: (v) => measureText('weightLb', v), heightIn: (v) => measureText('heightIn', v), overall: (v) => `overall ${Math.round(v)}` };
-  return [
-    'Players move from how they are today, so applying this twice moves them twice, and going back to standard won’t bring them back.',
-    ...rows.map((r) => `${r.players} ${r.position}s, on average: ${r.moves.map((m) => `${say[m.measure](m.before)} → ${say[m.measure](m.after)}`).join(', ')}.`),
-  ];
-}
-
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 
 /** Draw the Sandbox into `root`. Returns a function that redraws it. */
@@ -83,8 +78,9 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
    */
   let book: Record<string, RuleValue> = league ? {} : loadExhibitionBook(storage());
   let savedBook = JSON.stringify(book);
-  let reshapeNow = false;
-  /** Draws again what reshaping everyone now would do (the Players tab, while its box is ticked). */
+  /** Everyone already in the league too: never unless ticked (J, 2026-12-30), a new franchise included. */
+  let reshapeNow = ctx.setup?.reshaped?.() ?? false;
+  /** Draws again when the shapes show and what the box would do (the Players and Presets tabs). */
   let paintEffect = (): void => {};
   let pos: Position = 'RB';
   /** The house-rule format on show (`formats/`), and the rules open in it: the rules themselves are the draft's, whatever the format. */
@@ -96,7 +92,7 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
 
   /** The rules house rules will play under once applied: the league's rulebook, pending picks, then this draft. */
   const pending = () => pendingConfig((league ? leagueOf(ctx.state!())?.rules : undefined) ?? {}, book, draft);
-  const dirty = (): boolean => JSON.stringify(tidySandbox(draft)) !== saved || JSON.stringify(book) !== savedBook || reshapeNow;
+  const dirty = (): boolean => JSON.stringify(tidySandbox(draft)) !== saved || JSON.stringify(book) !== savedBook || reshapeNow !== (ctx.setup?.reshaped?.() ?? false);
   const edit = (f: (d: SandboxSettings) => void, redraw = false): void => { f(draft); paintBar(); if (redraw) stay(); };
   /** A change that redraws the tab: the page stays where it is (nav/keep.ts). A tab switch goes to the top instead. */
   const stay = (): void => stayPut(draw);
@@ -107,7 +103,19 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
     const apply = button(ctx.setup ? 'Apply from season 1' : league ? 'Apply from the next game' : 'Save for quick games', () => void applyNow(), 'primary');
     apply.disabled = !dirty();
     bar.classList.toggle('idle', tab === 'rules' && !!format.quietBar && !dirty() && !n);
-    bar.replaceChildren(el('span', { className: 'sb-applybar-txt', text: dirty() ? `${n} change${n === 1 ? '' : 's'} not applied yet` : n ? `${n} change${n === 1 ? '' : 's'} in effect` : 'Nothing bent: the standard game' }), apply);
+    // Tried on a throwaway copy before it is applied: rules, physics and bodies together (league/rule_trial.ts).
+    const tryFirst = league && dirty() && !ctx.busy?.() && canTry(ctx.state!()) ? [button(TRIAL_WORDS.go, tryPage, 'secondary')] : [];
+    bar.classList.toggle('two', tryFirst.length > 0);
+    bar.replaceChildren(el('span', { className: 'sb-applybar-txt', text: dirty() ? `${n} change${n === 1 ? '' : 's'} not applied yet` : n ? `${n} change${n === 1 ? '' : 's'} in effect` : 'Nothing bent: the standard game' }), ...tryFirst, apply);
+  }
+  /** Everything picked on every tab, tried: `picks` are the rulebook's own, not confirmed yet. */
+  const trial = (picks: Readonly<Record<string, RuleValue>>, listed = 0): HTMLElement | null =>
+    trialSection({ state: ctx.state!(), picks: { sandbox: tidySandbox(draft), book: { ...book, ...picks } }, everyone: reshapeNow, setup: !!ctx.setup, listed, waiting: Object.keys(picks).length > 0 && dirty() });
+  /** The trial as its own page; Back lands where the changes were left. */
+  function tryPage(): void {
+    const back = returnTo(draw), body = trial(pendingRules());
+    root.replaceChildren(shown = page(appBar({ kicker: ctx.setup ? 'League setup' : 'League rules', title: TRIAL_WORDS.title, back: { label: 'Back to the rules', onClick: back } }), [body ?? el('p', { className: 'ui-note', text: 'Nothing has changed, so there is nothing to try.' })], 'sb'));
+    window.scrollTo(0, 0);
   }
   function changeCount(): number {
     const t = tidySandbox(draft);
@@ -116,9 +124,11 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
 
   async function applyNow(): Promise<void> {
     const problems = houseRuleProblems(draft.houseRules ?? [], pending());
+    // Said once it is applied: the draft that brings the new shapes, unless everyone gets them now.
+    const shapes = tidySandbox(draft).players ?? {}, arrives = league && !reshapeNow && JSON.stringify(shapes) !== JSON.stringify((JSON.parse(saved) as SandboxSettings).players ?? {}) ? arrivalWords(arrivals(), shapes, pos, true) : null;
     if (ctx.setup) {
-      await ctx.setup.apply(tidySandbox(draft), book);
-      toast('Applied: the league plays season 1 this way.');
+      await ctx.setup.apply(tidySandbox(draft), book, reshapeNow);
+      toast(arrives ? `Applied. ${arrives}` : 'Applied: the league plays season 1 this way.');
     } else if (league) {
       const st = ctx.state!();
       let w = worldOf(st);
@@ -128,7 +138,7 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
       }
       w = applySandbox(w, draft, { reshapeNow });
       await ctx.save?.(franchiseOf(w, st.userTeamId));
-      toast(reshapeNow && !shapeIsEmpty(draft.players) ? 'Applied from the next game. Every player reshaped now.' : reshapeNow ? 'Applied from the next game. No player changed: every shape is at standard.' : 'Applied from the next game.');
+      toast(arrives ? `Applied. ${arrives}` : !reshapeNow ? 'Applied from the next game.' : shapeIsEmpty(draft.players) ? 'Applied from the next game. Everyone is back in his own body.' : 'Applied from the next game. Every player has the new shapes now.');
     } else {
       saveExhibition(storage(), draft);
       saveExhibitionBook(storage(), book);
@@ -138,7 +148,7 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
     saved = JSON.stringify(tidySandbox(draft));
     if (league) book = {};
     savedBook = JSON.stringify(book);
-    reshapeNow = false;
+    reshapeNow = ctx.setup?.reshaped?.() ?? false;
     // Left while it saved (Back, another tab of the app): nothing to redraw.
     if (shown?.isConnected) stay();
   }
@@ -171,6 +181,7 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
       state: ctx.setup?.rulebook.state ?? ctx.state!, busy: ctx.busy ?? (() => false),
       onConfirm: async (next) => { await (ctx.setup ? ctx.setup.rulebook.onConfirm(next) : ctx.save?.(next)); },
       redraw: () => { tab = 'rulebook'; draw(); },
+      trial,
       review: (kids, back) => {
         root.replaceChildren(shown = page(appBar({ kicker: 'Commissioner', title: 'Review', back: { label: 'Back to the rules', onClick: back } }), kids, 'sb'));
         window.scrollTo(0, 0);
@@ -185,7 +196,8 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
       el('p', { className: 'sb-lede', text: `Rules for your quick games: ${picks.join(' · ')}.` }),
       button('Standard rules', () => { book = {}; stay(); }, 'secondary'),
     ])] : [];
-    return el('div', { className: 'sb-presets' }, [...own, ...SANDBOX_PRESETS.map((p) => {
+    const bodies = league && !shapeIsEmpty(draft.players) ? [whenShown()] : [];
+    return el('div', { className: 'sb-presets' }, [...own, ...bodies, ...SANDBOX_PRESETS.map((p) => {
       const sets: string[] = [];
       for (const [id, v] of Object.entries(p.rulebook ?? {})) { const r = RULEBOOK.find((x) => x.id === id); if (r) sets.push(`${r.label}: ${ruleWords(r, v)}`); }
       for (const [id, v] of Object.entries(p.settings.physics ?? {})) { const s = PHYSICS.find((x) => x.id === id)!; sets.push(`${s.label}: ${physicsWords(s, v!)}`); }
@@ -221,17 +233,9 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
         title: L.label, help: L.help, value: shape[pos]?.[m] ?? std, standard: std, limits: lim, step,
         fmt: (v) => measureText(m, v),
         note: (d) => (m !== 'heightIn' && m !== 'weightLb' && d.max > 99 ? 'Past 99: the engine counts it (up to 3.5× a 100’s edge).' : m === 'heightIn' ? heightNote() : null),
-        onChange: (d) => edit((s) => { (s.players ??= {})[pos] = { ...(s.players![pos] ?? {}), [m]: d }; if (!ctx.setup && league) paintEffect(); }),
+        onChange: (d) => edit((s) => { (s.players ??= {})[pos] = { ...(s.players![pos] ?? {}), [m]: d }; paintEffect(); }),
       });
     });
-    const now = el('input');
-    now.type = 'checkbox';
-    now.checked = reshapeNow;
-    const effect = el('div', { className: 'sb-reshape' });
-    effect.setAttribute('aria-live', 'polite');
-    paintEffect = () => effect.replaceChildren(...(reshapeNow ? reshapeWords(reshapeEffect(ctx.state!(), tidySandbox(draft).players ?? {})).map((text) => el('p', { className: 'sb-note', text })) : []));
-    now.addEventListener('change', () => { reshapeNow = now.checked; paintBar(); paintEffect(); if (reshapeNow) effect.firstElementChild?.scrollIntoView({ block: 'nearest' }); });
-    paintEffect();
     const preview = el('div', { className: 'sb-preview' });
     const previewBtn = button('Preview next draft class', () => {
       const st = ctx.state!();
@@ -247,11 +251,36 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
       ]));
     }, 'secondary');
     return el('div', { className: 'sb-players' }, [
-      section({ title: 'Position', sub: ctx.setup ? 'Each position has its own shapes. Every player in the league, this draft’s pool included, is reshaped when you apply.' : 'Each position has its own shapes. Draft classes from the next offseason come out this way.' }, [posPick]),
+      section({ title: 'Position', sub: 'Each position has its own shapes. Draft classes come out this way, and coaches learn what the new bodies are worth from the games they play.' }, [posPick]),
+      whenShown(),
       el('div', { className: 'sb-editors' }, editors),
       section({ title: 'Sample players', sub: `What ${pos}s in next year’s class would look like (seeded: the same class every time).` }, [previewBtn, preview]),
-      ...(ctx.setup ? [] : [el('label', { className: 'sb-check' }, [now, el('span', { text: 'Also reshape every player in the league now (a brand-new league under these shapes).' })]), effect]),
     ]);
+  }
+
+  /** The league the shapes go into: in League setup as it was made, before anything here was applied. */
+  const shapesInto = (): FranchiseState => ctx.setup?.before ?? ctx.state!();
+  const arrivals = () => shapeArrivals(shapesInto(), tidySandbox(draft).players ?? {}, !!ctx.setup);
+
+  /** When the shapes show up, and the box that puts everyone in them now (back in his own body, with the shapes at standard). */
+  function whenShown(): HTMLElement {
+    const now = el('input');
+    now.type = 'checkbox';
+    now.checked = reshapeNow;
+    const label = el('span'), box = el('label', { className: 'sb-check' }, [now, label]), when = el('p', { className: 'sb-when' }), effect = el('div', { className: 'sb-reshape' });
+    effect.setAttribute('aria-live', 'polite');
+    paintEffect = () => {
+      const shapes = tidySandbox(draft).players ?? {}, a = arrivals(), first = arrivalWords(a, shapes, pos);
+      // Nothing shaped and nobody reshaped: nothing for the box to do.
+      box.hidden = !first && !Object.keys(reshapeBook(shapesInto()).men).length;
+      if (box.hidden) reshapeNow = now.checked = false;
+      when.textContent = !first ? 'Every shape is at the standard, so new draft classes are too.' : reshapeNow ? `Everyone in the league gets these shapes when you apply, and so does every draft class from ${a.draft} on.` : `${first} ${stayWords(a)}`;
+      label.textContent = first ? 'Also reshape every player in the league now' : 'Bring every reshaped player back to his own body now';
+      effect.replaceChildren(...(reshapeNow ? reshapeWords(reshapeEffect(shapesInto(), shapes), !!first, { setup: !!ctx.setup, guessed: a.guessed }).map((text) => el('p', { className: 'sb-note', text })) : []));
+    };
+    now.addEventListener('change', () => { reshapeNow = now.checked; paintBar(); paintEffect(); if (reshapeNow) effect.firstElementChild?.scrollIntoView({ block: 'nearest' }); });
+    paintEffect();
+    return section({ title: 'When new shapes show up' }, [when, box, effect]);
   }
 
   /** Whether height does anything in play yet (the Physics › Height dials), in words. */

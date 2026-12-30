@@ -27,6 +27,8 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - `src/client/controls_side` (used by game_screen)
 
 ## Current state
+- League rules' Apply bar has "Try it first" while something is picked (`tryPage`, `src/client/sandbox/index.ts`, 2026-12-30): one trial of every tab's picks, the rulebook's unconfirmed ones too (`pendingRules`).
+- League rules › Players and Presets, "When new shapes show up" (`whenShown` in `src/client/sandbox/index.ts`, words in `shapes.ts`, 2026-12-30): the draft that brings the first of them, and the "reshape every player now" box, unticked everywhere (J). In League setup the box stays as last applied, because every apply starts again from the league as it was made.
 - Settings and the game's ⚙ sheet share `levelWords` (`src/client/difficulty.ts`, 2026-12-30): each level's line, then its sizes on your ball, the other way when you defend, and the guide dots.
 - A screen that saves reads the franchise through its host at the time (`o.state()`), never the copy it was drawn from. Roster's What pays (2026-12-30) measured and saved from Roster's copy, which undid anything changed since.
 - `test/client/sim_pool.test.ts` has a pool whose worker answers with an error (its stand-in, `standIn`, breaks through `onerror` instead): use it for what a thrown job does (2026-12-30).

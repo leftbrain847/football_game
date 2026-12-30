@@ -1,4 +1,4 @@
-/** A league whose shapes let ratings past 100 (or below 0) plays its simmed games with them, as the game you play does. */
+/** A league whose shapes let ratings past 100 (or below 0) plays its games with them. */
 import { describe, expect, it } from 'vitest';
 import { matchLineups } from '../../src/franchise/bridge';
 import { applySandbox, limitsOf, type PlayerShape } from '../../src/league/sandbox';
@@ -10,8 +10,8 @@ const f = smallFranchise(31), [home, away] = f.league.teams.map((t) => t.id) as 
 const shaped = (median: number): PlayerShape => { const [min, max] = limitsOf('RB', 'athletic'); return { RB: { athletic: { median, p25: median - 5, p75: median + 5, min, max } } }; };
 const speeds = (s: typeof f): number[] => Object.values(matchLineups(s, home, away)![0].slots).flat().filter((p) => p.position === 'RB').map((p) => p.ratings.speed);
 
-describe('ratings past the usual range in simmed games', () => {
-  it('a simmed game reads the very men your own game reads, above 100 and below 0', () => {
+describe('ratings past the usual range in league games', () => {
+  it('a league game reads the men the whole franchise gives, above 100 and below 0', () => {
     for (const median of [140, -20]) {
       const s = applySandbox(worldOf(f), { players: shaped(median) }, { reshapeNow: true }).franchise;
       expect(speeds(gameFranchise(s))).toEqual(speeds(s));

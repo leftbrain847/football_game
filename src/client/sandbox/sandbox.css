@@ -42,7 +42,9 @@
 
 /* House rules */
 .sb-toggle, .sb-check { display: flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-sm); color: var(--c-ink-2); }
-.sb-check { margin: var(--sp-4) 0; }
+.sb-check { margin: var(--sp-3) 0; min-height: 44px; }
+.sb-check[hidden] { display: none; }
+.sb-when { margin: 0; color: var(--c-ink); font-size: var(--fs-sm); line-height: 1.45; }
 .sb-problems { margin: 0; padding-left: var(--sp-4); color: var(--c-warn); font-size: var(--fs-xs); }
 .sb-problems:empty { display: none; }
 .sb-problems .sb-note { color: var(--c-ink-3); }
@@ -74,6 +76,8 @@
   -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
 }
 .sb-applybar.idle { display: none; }
+/* Two buttons on a phone: the count goes on its own line above them. */
+@media (max-width: 519px) { .sb-applybar.two { flex-wrap: wrap; } .sb-applybar.two .sb-applybar-txt { flex: 1 0 100%; } .sb-applybar.two button { flex: 1 1 auto; padding: 0 var(--sp-3); font-size: var(--fs-sm); white-space: nowrap; } }
 .sb-applybar-txt { color: var(--c-ink-2); font-size: var(--fs-sm); }
 
 /* The house-rule formats' picker sheet (picker.ts); each format's own look is formats/<name>/<name>.css */
@@ -133,5 +137,6 @@
 .sb-try-chart { margin-top: var(--sp-3); }
 .sb-try-chart-title { margin: 0 0 var(--sp-1); font-size: var(--fs-sm); font-weight: var(--fw-semi); color: var(--c-ink); }
 
-/* The reshape warning comes into view above the Apply bar, not behind it. */
+/* What reshaping everyone would do comes into view above the Apply bar, not behind it. */
+.sb-reshape { margin-bottom: var(--sp-4); }
 .sb-reshape .sb-note { scroll-margin-bottom: calc(170px + var(--nav-h, 0px) + var(--safe-b, 0px)); }
