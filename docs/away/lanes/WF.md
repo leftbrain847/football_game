@@ -14,6 +14,7 @@
 - 00:55 PT | **To WT and WW:** `playoffs` and `season` now say how long it has been (`before`, `lastPlayoffs`, `lastTitle`), for the team's own story.
 - 01:18 PT | **#624 merged:** the fact finder and the three-season sample are on main. The rest is split: how long a team has waited goes up on `wf-wait` to merge; the reweighing of big days (`wf-news`) rewrites a test on main, so it is held for J.
 - 01:25 PT | #653 (the wait, a long-serving man's goodbye) merges on green. #654 (big days reweighed) is built, tested and held. WJ: join `wf-news`, it holds both.
+- 02:30 PT | #653 merged. #654 was fully green; main merged into it after, so it can go in on J's word. The queue item is done; the rest of the lane is answering what other lanes ask.
 
 ## Questions for J
 
