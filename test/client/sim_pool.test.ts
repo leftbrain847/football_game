@@ -29,6 +29,21 @@ const learnOnly = async (o: SimOptions) => {
   return { steps, saved, result: await r.done };
 };
 
+describe('a job that throws in its worker', () => {
+  it('is told so when it is the only one waiting, and the pool takes no more', async () => {
+    const throwing = () => {
+      const w: ReturnType<ReturnType<typeof standIn>> = {
+        onmessage: null, onerror: null, terminate() {},
+        postMessage(m) { if ('id' in m) setTimeout(() => w.onmessage?.({ data: { type: 'error', id: m.id, message: 'no such game' } } as MessageEvent), 0); },
+      };
+      return w;
+    };
+    const pool = openPool(1, throwing)!;
+    await expect(pool.play(1, [{} as Parameters<typeof pool.play>[1][number]])).rejects.toThrow('no such game');
+    await expect(pool.play(1, [{} as Parameters<typeof pool.play>[1][number]])).rejects.toThrow('no such game');
+  }, 5_000);
+});
+
 describe('the practice games in workers', () => {
   it('the same saved file as the main thread, bit for bit, the games dealt to the workers', async () => {
     const log: SimRequest['type'][] = [];
