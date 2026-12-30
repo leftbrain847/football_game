@@ -105,10 +105,18 @@ describe('the writer at his desk', () => {
       const told = fact(y, 1, 'told'), cited = { ...fact(y, 2, 'small') }, loose = fact(y, 3, 'small'), needed = fact(y, 4, 'small');
       book = putYear(book, addToYear(emptyYear(y, team), [told, cited, loose, needed], say(cited, y)));
     }
-    const now = 2030 + DEFAULT_MEMORY_CONFIG.wholeYears, trimmed = trimBook(book, now, new Set([`${team}.2030.4.small`]));
+    const now = 2030 + DEFAULT_MEMORY_CONFIG.trimAt[0]!, trimmed = trimBook(book, now, new Set([`${team}.2030.4.small`]), new Set());
     expect(factsOf(trimmed).filter((f) => f.when.year === 2030).map((f) => f.when.week)).toEqual([1, 2, 4]);
     expect(trimmed.years.slice(1)).toEqual(book.years.slice(1));
     expect(columnsOf(trimmed)).toEqual(columnsOf(book));
+  });
+
+  it('keeps a man\'s years while he is on the team, and his first start for good', () => {
+    const about = (id: string, kind: string): Fact => ({ ...fact(2030, 1, kind), id: `${team}.2030.1.${kind}.${id}`, players: [id], weight: 0.1 });
+    const book = putYear({ kind: 'writer', v: 1, team, years: [], mind: {} }, addToYear(emptyYear(2030, team), ['p1', 'p2'].flatMap((id) => [about(id, 'big_game'), about(id, 'first_start')])));
+    const left = trimBook(book, 2030 + DEFAULT_MEMORY_CONFIG.trimAt[0]!, new Set(), new Set(['p1']));
+    expect(factsOf(left).map((f) => `${f.players[0]} ${f.kind}`)).toEqual(['p1 big_game', 'p1 first_start', 'p2 first_start']);
+    expect(trimBook(left, 2031 + DEFAULT_MEMORY_CONFIG.trimAt[0]!, new Set(), new Set())).toBe(left);
   });
 
   it('starts afresh with a new team and keeps what was printed about the old one', () => {

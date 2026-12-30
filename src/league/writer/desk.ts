@@ -129,6 +129,7 @@ export function deskYear(before: LeagueWorld, season: LeagueSeason, after: Leagu
   if (!book || !d0 || book.team !== d0.team) return after;
   const d = deskSeason(before, book, d0, season, parts), closed = putYear(book, d.year), summer = parts.offseason({ world: after, before, season, team: d.team, past: factsOf(closed), mind: d.mind });
   const mind = summer.mind ?? d.mind, open: WriterYear = addToYear(emptyYear(after.franchise.clock.year, d.team), summer.facts, summer.column ?? null);
-  const next = trimBook({ ...putYear(closed, open), mind, seen: seenNow(after.franchise, d.team) }, after.franchise.clock.year, parts.needs(mind));
+  const seen = seenNow(after.franchise, d.team);
+  const next = trimBook({ ...putYear(closed, open), mind, seen }, after.franchise.clock.year, parts.needs(mind), new Set(seen.men));
   return { ...after, franchise: withBook(after.franchise, next) };
 }

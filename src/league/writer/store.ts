@@ -20,12 +20,14 @@ import { DEFAULT_WRITER_CONFIG, type Column, type Fact, type WriterConfig } from
 export const WRITER_KEY = 'writer';
 
 export interface MemoryConfig {
-  /** The newest years kept whole. Older ones are trimmed once, to what is still pointed at or weighs enough (3, as the league's own ledger). */
-  wholeYears: number;
+  /** How many years old a year is when it is trimmed to what is still pointed at or weighs enough: first as the league's own ledger forgets it, then once most of its men have gone (3, 8). */
+  trimAt: readonly number[];
   /** In a trimmed year a fact this heavy stays though nothing points at it (0.6). */
   keepWeight: number;
-  /** In a trimmed year these stay whatever they weigh: how a man came, each game's score, each year's line. What later facts are worked out from. */
+  /** In a trimmed year these stay whatever they weigh: later facts are worked out from them, and without them would say "never before" of something that was. */
   keepKinds: readonly string[];
+  /** These stay as long as the man they are about is on the team. */
+  keepWhileHere: readonly string[];
   /** Weeks of the season's totals kept on the desk while it is played (4: as far back as a fact looks). */
   marks: number;
   /** The most a trimmed year may take in the save, in characters of JSON (the size test holds it) (30,000). */
@@ -33,9 +35,10 @@ export interface MemoryConfig {
 }
 
 export const DEFAULT_MEMORY_CONFIG: MemoryConfig = {
-  wholeYears: 3,
+  trimAt: [3, 8],
   keepWeight: 0.6,
-  keepKinds: ['game', 'season', 'drafted', 'signed', 'traded_for', 'kept', 'first_start', 'big_game', 'player_season', 'old_team', 'champion', 'retired'],
+  keepKinds: ['game', 'season', 'champion', 'drafted', 'first_start', 'old_team', 'retired'],
+  keepWhileHere: ['signed', 'traded_for', 'kept', 'big_game', 'player_season'],
   marks: 4,
   bytesPerYear: 30_000,
 };
@@ -137,15 +140,16 @@ export const columnsOfYear = (y: WriterYear): Column[] => y.columns.map((c) => u
 
 /**
  * The book with its older years trimmed: a fact stays when `needed` has it (a story's beat, what an opinion stands on),
- * when something printed points at it, when its kind is one later facts are worked out from, or when it weighs enough.
- * Printed words are never touched. A year is trimmed once, as it turns old, and stands from then on.
+ * when something printed points at it, when it weighs enough, or when later facts are worked out from its kind (for
+ * some kinds only while the man is `here`). Printed words are never touched. A year is trimmed only at the ages in
+ * `trimAt`, so it stands still in between and a snapshot needn't store it again.
  */
-export function trimBook(book: WriterBook, now: number, needed: ReadonlySet<string>, cfg: MemoryConfig = DEFAULT_MEMORY_CONFIG): WriterBook {
+export function trimBook(book: WriterBook, now: number, needed: ReadonlySet<string>, here: ReadonlySet<PlayerId>, cfg: MemoryConfig = DEFAULT_MEMORY_CONFIG): WriterBook {
   let any = false;
   const years = book.years.map((y) => {
-    if (y.facts.year !== now - cfg.wholeYears) return y;
+    if (!cfg.trimAt.includes(now - y.facts.year)) return y;
     const printed = columnsOfYear(y), cited = new Set(printed.flatMap((c) => [c.headline, ...c.items].flatMap((i) => i.facts)));
-    const facts = trimFacts(y.facts, (f) => f.weight >= cfg.keepWeight || cfg.keepKinds.includes(f.kind) || needed.has(f.id) || cited.has(f.id));
+    const facts = trimFacts(y.facts, (f) => f.weight >= cfg.keepWeight || cfg.keepKinds.includes(f.kind) || (cfg.keepWhileHere.includes(f.kind) && here.has(f.players[0] ?? '')) || needed.has(f.id) || cited.has(f.id));
     if (facts === y.facts) return y;
     any = true;
     return { ...y, facts, columns: printed.map((c) => packColumn(c, facts)) };
