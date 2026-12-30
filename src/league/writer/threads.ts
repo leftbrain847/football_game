@@ -32,7 +32,7 @@ export type Part =
   | 'title' | 'playoffs' | 'over';
 
 /** The shapes a story takes. */
-export type Shape = 'late_pick' | 'long_wait' | 'high_pick' | 'one_that_stayed' | 'big_signing' | 'comeback' | 'the_constant' | 'last_years' | 'lost_the_job' | 'broke_out' | 'came_home' | 'the_line' | 'drought' | 'reign';
+export type Shape = 'late_pick' | 'long_wait' | 'high_pick' | 'one_that_stayed' | 'big_signing' | 'comeback' | 'the_star' | 'the_constant' | 'last_years' | 'lost_the_job' | 'broke_out' | 'came_home' | 'the_line' | 'drought' | 'reign';
 
 /** The questions a story leaves a reader with, and what each can turn out to be. */
 export const ANSWERS = {
@@ -81,8 +81,8 @@ export type Why = (typeof WHYS)[number];
  */
 export interface Mention { story: string; why: Why; facts: string[]; since: When }
 
-/** A season of his here. `share`: the share of the team's games he started, or, in a year he was hurt, of the games he could play. `played`: the share of its games he played in. `per`: his main number a game. */
-interface SeasonNote { year: number; fact: string; share: number; played: number; games: number; rank: number | null; per: number | null; hurt: boolean }
+/** A season of his here. `share`: the share of the team's games he started, or, in a year he was hurt, of the games he could play. `won`: the title he started for. `played`: the share of its games he played in. `per`: his main number a game. */
+interface SeasonNote { year: number; fact: string; share: number; played: number; games: number; rank: number | null; per: number | null; hurt: boolean; won: string | null }
 
 /** What is noted of a man on the team whether or not he ever becomes a story. */
 export interface Man {
@@ -137,6 +137,8 @@ export interface StoryConfig {
   keptAge: Readonly<Record<string, number>>;
   /** Thousands a season that make a deal a question at any age. */
   bigDeal: number;
+  /** Where the league's starters at a position can be ranked: the place a paid man must reach in half his seasons for the deal to be right (the better half of 32). */
+  paidRank: Readonly<Record<string, number>>;
   /** Seasons of a deal that settle whether it was right (sooner when the deal is shorter). */
   dealSeasons: number;
   /** Weeks out that make an injury a long one. */
@@ -150,6 +152,8 @@ export interface StoryConfig {
   /** Years in a row that make a story of the team itself: out of the playoffs, and in them. */
   drought: number;
   reign: number;
+  /** One of the league's best at what he does: this rank or better in `times` of his last `of` seasons. */
+  star: { rank: number; times: number; of: number };
   /** Starting seasons in a row that make a man a constant. */
   constantSeasons: number;
   /** His last years: this old, by position, and this many seasons here. */
@@ -197,6 +201,7 @@ export const DEFAULT_STORY_CONFIG: StoryConfig = {
   highPickSeasons: 3,
   keptAge: { default: 30, RB: 28, QB: 33, K: 38, P: 38 },
   bigDeal: 20000,
+  paidRank: { QB: 16 },
   dealSeasons: 2,
   longInjury: 8,
   sameShare: 0.75,
@@ -204,12 +209,13 @@ export const DEFAULT_STORY_CONFIG: StoryConfig = {
   breakout: { times: 1.6, rank: 24, season: 3 },
   drought: 3,
   reign: 4,
+  star: { rank: 12, times: 3, of: 4 },
   constantSeasons: 6,
   lastAge: { default: 33, RB: 30, QB: 36, K: 40, P: 40 },
   lastSeasons: 5,
   groups: [{ kind: 'the_line', positions: ['OT', 'OG', 'C'], men: 3, seasons: 5, apart: 6 }],
   bar: 0.6,
-  base: { late_pick: 0.45, long_wait: 0.35, high_pick: 0.6, one_that_stayed: 0.45, big_signing: 0.6, comeback: 0.5, the_constant: 0.45, last_years: 0.4, lost_the_job: 0, broke_out: 0.5, came_home: 0.6, the_line: 0.6, drought: 0.6, reign: 0.6 },
+  base: { late_pick: 0.45, long_wait: 0.35, high_pick: 0.6, one_that_stayed: 0.45, big_signing: 0.6, comeback: 0.5, the_star: 0.75, the_constant: 0.45, last_years: 0.4, lost_the_job: 0, broke_out: 0.5, came_home: 0.6, the_line: 0.6, drought: 0.6, reign: 0.6 },
   perRound: 0.08,
   perWait: 0.07,
   hoped: 0.1,
@@ -364,7 +370,7 @@ function note(m: Man, x: Seen, when: When, over: boolean, titles: readonly Fact[
     const f = x.season?.[0], hurt = m.hurt?.when.year === when.year;
     if (f) {
       const games = num(f, 'games') ?? 0, of = num(f, 'of') ?? 0, starts = num(f, 'starts') ?? 0, n = num(f, 'n');
-      m.seasons.push({ year: when.year, fact: f.id, share: m.out === when.year && games >= cfg.fairGames ? starts / games : of > 0 ? starts / of : 0, played: of > 0 ? games / of : 0, games, rank: num(f, 'rank'), per: n !== null && games > 0 && cfg.measures.includes(String(f.data['st'])) ? n / games : null, hurt });
+      m.seasons.push({ year: when.year, fact: f.id, share: m.out === when.year && games >= cfg.fairGames ? starts / games : of > 0 ? starts / of : 0, played: of > 0 ? games / of : 0, games, rank: num(f, 'rank'), per: n !== null && games > 0 && cfg.measures.includes(String(f.data['st'])) ? n / games : null, hurt, won: starts > 0 ? titles[0]?.id ?? null : null });
       add(f);
       if (m.seasons[m.seasons.length - 1]!.share > 0) for (const t of titles) add(t);
     }
@@ -411,6 +417,7 @@ function shapeOf(m: Man, x: Seen, when: When, over: boolean, followed: boolean, 
       if (waited(m, cfg) >= cfg.waitSeasons) return { kind: 'long_wait', asks: 'can_he_keep_it' };
     }
     if (brokeOut(m, cfg)) return { kind: 'broke_out', asks: 'can_he_do_it_again' };
+    if (m.seasons.slice(-cfg.star.of).filter((n) => started(n, cfg) && (n.rank ?? Infinity) <= cfg.star.rank).length >= cfg.star.times) return { kind: 'the_star', asks: 'how_long' };
     if (run(m, cfg) >= cfg.constantSeasons) return { kind: 'the_constant', asks: 'how_long' };
   } else if (m.came?.how === 'drafted' && m.came.round === 1 && n >= cfg.highPickSeasons && waited(m, cfg) === n && m.seasons[0]!.year === m.came.year) return { kind: 'high_pick', asks: 'will_it_ever_come' };
   return null;
@@ -427,12 +434,16 @@ function strength(m: Man, kind: Shape, cfg: StoryConfig): number {
 
 const ids = (notes: readonly (SeasonNote | null | undefined)[]): string[] => notes.flatMap((n) => (n ? [n.fact] : []));
 
-/** Was the deal right, once `need` seasons of it are in: he had the job for at least half of them, and did in it most of what he did before. `not_really`: he had the job and did much less with it. */
+/** Was the deal right, once `need` seasons of it are in: he had the job for at least half of them, and did in it most of what he did before. `not_really`: he had the job and did much less with it, or, for a quarterback, sat in the worse half of the league. */
 function dealt(t: Turn, m: Man, need: number, cfg: StoryConfig): { how: Answer; by: string[] } | null {
+  // A title is what the money was for: it settles the question the day it is won.
+  const s = last(m.seasons);
+  if (s?.won && s.year >= t.when.year && started(s, cfg)) return { how: 'right', by: [s.won, s.fact] };
   const since = m.seasons.filter((n) => n.year >= t.when.year), good = since.filter((n) => started(n, cfg));
   if (!since.length || since.length < need) return null;
   const per = good.reduce((a, n) => a + (n.per ?? 0), 0) / Math.max(1, good.length);
-  return { how: good.length * 2 < since.length ? 'wrong' : m.deal?.per && per < m.deal.per * cfg.sameShare ? 'not_really' : 'right', by: ids(since) };
+  const place = m.pos !== null ? cfg.paidRank[m.pos] : undefined, short = place !== undefined && good.filter((n) => (n.rank ?? Infinity) <= place).length * 2 < good.length;
+  return { how: good.length * 2 < since.length ? 'wrong' : short || (m.deal?.per && per < m.deal.per * cfg.sameShare) ? 'not_really' : 'right', by: ids(since) };
 }
 
 /** What the facts say to the question he is under, or null: nothing yet. `over`: his season is in. */
