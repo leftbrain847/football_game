@@ -70,6 +70,39 @@ describe('smarter defense on the game screen', () => {
     }
   });
 
+  it('tells what your calls changed: nothing off or with no film, its call when it is not the one given, and the key it said', () => {
+    const none = new AdMemory();
+    own(game(1), [], watched('power', 14));
+    own(game(1), [], none);
+    expect(none.answered()).toBeNull();
+    for (let s = 1; s <= 20; s++) { own(game(s), [LEARN], none); expect(none.answered()).toEqual({ swapped: false, did: null }); }
+    const m = watched('power', 14);
+    let swapped = 0;
+    for (let s = 1; s <= 40; s++) {
+      const given = nextPlay(game(s), base, null, null, [LEARN]).call!, np = own(game(s), [LEARN], m), a = m.answered()!;
+      const differs = np.call!.coverage !== given.coverage || np.call!.blitzers !== given.blitzers;
+      expect(a.swapped).toBe(differs);
+      expect(a.did).toBe('run');
+      if (differs) swapped++;
+    }
+    expect(swapped).toBeGreaterThan(0);
+    m.unread();
+    expect(m.answered()).toBeNull();
+  });
+
+  it('a spot anyone would play is not your doing', () => {
+    const m = watched('power', 14), g = game(3), goal: GameState = { ...g, series: { ...g.series, drive: { ...g.series.drive, down: 1, distance: 2, yardsToGoal: 2 } } };
+    const SPOT: DeepPartial<LayeredConfig> = { next: { ad: { enabled: true, look: { enabled: false }, men: { enabled: false } } } };
+    let spots = 0;
+    for (let s = 1; s <= 20; s++) {
+      own({ ...goal, seed: s }, [SPOT], m);
+      if (m.words() !== AD_WORDS.spot.goal) continue;
+      spots++;
+      expect(m.answered()).toEqual({ swapped: false, did: null });
+    }
+    expect(spots).toBeGreaterThan(0);
+  });
+
   it('a call that is refused leaves the words of the snap that stands', () => {
     const m = watched('power', 14);
     own(game(3), [LEARN], m);
