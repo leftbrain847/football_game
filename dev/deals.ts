@@ -5,7 +5,7 @@
  * `?word` has every team make two promises in each of the last two summers (`?to` scrolls there).
  */
 import '../src/client/franchise/franchise.css';
-import { generateFranchise } from '../src/franchise';
+import { generateFranchise, type FranchiseState } from '../src/franchise';
 import { franchiseOf, newSeason, newWorld, offseason, weekStep, DEFAULT_LEAGUE_SIM_CONFIG, type LeagueSeason, type LeagueWorld } from '../src/league';
 import { DEFAULT_STAY_CONFIG } from '../src/league/mind/stay';
 import { stayPreview } from '../src/league/mind/stay_before';
@@ -44,7 +44,8 @@ for (let y = 0; y < 4; y++) { const s = made(w, y, 17); w = offseason(q.has('wor
 const season = made(w, 4, 9), teams = w.franchise.league.teams, wins = (i: number): number => season.records[teams[i]!.id]!.w;
 const open = (i: number): void => {
   const team = teams[i]!.id, f = franchiseOf(w, team);
-  openDeals({ ...f, extra: { ...f.extra, [CHECKPOINT_KEY]: { kind: 'year-checkpoint', v: 1, year: season.year, week: season.week, season } } }, team, (next) => next);
+  let now: FranchiseState = { ...f, extra: { ...f.extra, [CHECKPOINT_KEY]: { kind: 'year-checkpoint', v: 1, year: season.year, week: season.week, season } } };
+  openDeals({ state: () => now, edit: (next) => { now = next; } }, team);
 };
 // The best record, one in the middle and the worst, to see what winning does.
 const ranked = teams.map((_, i) => i).sort((a, b) => wins(b) - wins(a) || a - b), picks = [ranked[0]!, ranked[16]!, ranked[31]!];

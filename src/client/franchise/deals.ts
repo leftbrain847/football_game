@@ -12,10 +12,10 @@ import { characterIn } from '../../league/mind/know';
 import { answersOf, stayBookOf, type KnownMind, type Range } from '../../league/mind/stay';
 import { stayPreview, type StayPreview } from '../../league/mind/stay_before';
 import { BEFORE_NOTE, afterWords, beforeWords, type StayLine } from '../../league/mind/stay_words';
-import { PROMISE_KINDS, promise, standing, takeBack, teamNames, vowsOf, whyNot, wordReader, wordRules } from '../../league/mind/word';
-import { PROMISE_TITLES, nameWords, offerOf, offerWords, vowCost, vowWords, type PromiseOffer } from '../../league/mind/word_words';
+import { PROMISE_KINDS, asSettled, everyoneRemembers, promise, standing, takeBack, teamNames, vowsOf, whyNot, wordReader, wordRules } from '../../league/mind/word';
+import { PROMISE_TITLES, nameWords, offerOf, offerWords, runningWords, vowCost, vowWords, type PromiseOffer } from '../../league/mind/word_words';
 import { worldOf } from '../../league/saved';
-import { sheet } from '../kit';
+import { sheet, toast } from '../kit';
 import { el } from '../ui';
 
 export const DEALS_WORDS = {
@@ -23,6 +23,7 @@ export const DEALS_WORDS = {
   title: (year: number): string => `Deals ending after ${year}`,
   wanted: 'Your staff wants them back', gone: 'Will be let go', last: (year: number): string => `What they said before ${year}`,
   none: 'No deals end this season.', word: 'Your word',
+  moved: 'Your season has moved on. Here is how things stand now.',
 };
 
 /** What you know of him, as the range his score is likely in (one sd either side). */
@@ -32,15 +33,29 @@ export function knownMind(state: FranchiseState, id: PlayerId): KnownMind {
   return c ? { loyalty: likely(c.loyalty), ambition: likely(c.ambition) } : {};
 }
 
-/** What the sheet may do to the franchise: takes the next one, gives back the one that stands (a running sim may refuse it). */
-export type DealsEdit = (next: FranchiseState) => FranchiseState;
+/** Where the sheet reads the franchise, and hands back a changed one (a running sim may refuse it). */
+export interface DealsHost { state: () => FranchiseState; edit: (next: FranchiseState) => void }
 
-export function openDeals(initial: FranchiseState, team: TeamId, edit?: DealsEdit): void {
-  let state = initial;
+/**
+ * Makes a change on the franchise as it stands now, never on the copy the sheet drew: a sim in the background may have
+ * finished weeks or seasons since, and saving the copy would lose them. False, and nothing changed, when it has moved on.
+ */
+export function editNow(host: DealsHost, drawn: FranchiseState, make: (now: FranchiseState) => FranchiseState): boolean {
+  if (host.state() !== drawn) return false;
+  host.edit(make(drawn));
+  return true;
+}
+
+export function openDeals(host: DealsHost, team: TeamId): void {
+  let state = host.state();
   const root = el('div', { className: 'dl' }), open = new Set<PlayerId>(), W = wordRules({});
   /** The promise being read before it is given. */
   let asking: string | null = null;
-  const apply = (next: FranchiseState): void => { asking = null; state = edit!(next); draw(); };
+  const apply = (make: (now: FranchiseState) => FranchiseState): void => {
+    asking = null;
+    if (!editNow(host, state, make)) toast(DEALS_WORDS.moved);
+    draw();
+  };
   const button = (text: string, onClick: () => void, quiet = false): HTMLElement => el('button', { className: `ds-btn ${quiet ? 'secondary' : 'primary'} dl-btn`, text, onClick });
   const nameOf = (id: PlayerId): string => { const p = state.players[id]; return p ? fullName(p) : 'A player no longer in the league'; };
   const man = (id: PlayerId, headline: string, inside: (HTMLElement | null)[]): HTMLElement => {
@@ -57,35 +72,36 @@ export function openDeals(initial: FranchiseState, team: TeamId, edit?: DealsEdi
   const counted = (title: string, items: HTMLElement[]): HTMLElement | null => part(`${title} (${items.length})`, items);
 
   const draw = (): void => {
+    state = host.state();
     const { season } = seasonView(state, team), known = (id: PlayerId): KnownMind => knownMind(state, id), rows = stayPreview(state, team, season, known);
-    const src = { franchise: state, ledger: worldOf(state).ledger, season: season.year }, read = W ? wordReader(src, W) : null, vows = vowsOf(state).filter((v) => v.team === team);
+    const stands = W ? asSettled(state, season, W) : state, src = { franchise: stands, ledger: worldOf(state).ledger, season: season.year }, read = W ? wordReader(src, W) : null, vows = vowsOf(stands).filter((v) => v.team === team);
     /** What you can promise him, each with what it does first; asked again before it is given. */
     const promises = (r: StayPreview): HTMLElement | null => {
       const p = state.players[r.player];
-      if (!W || !read || !edit || !p) return null;
+      if (!W || !read || !p) return null;
       const each = PROMISE_KINDS.map((kind) => {
         const key = `${r.player}|${kind}`, why = whyNot(state, team, r.player, kind, W);
-        if (why === 'already') return el('div', { className: 'dl-offer' }, [el('b', { text: `Promised: ${PROMISE_TITLES[kind]}` }), el('p', { text: 'It is in his price above. He hasn’t signed yet, so you can take it back.' }), button('Take it back', () => apply(takeBack(state, team, r.player, kind)), true)]);
+        if (why === 'already') return el('div', { className: 'dl-offer' }, [el('b', { text: `Promised: ${PROMISE_TITLES[kind]}` }), el('p', { text: 'It is in his price above. He hasn’t signed yet, so you can take it back.' }), button('Take it back', () => apply((now) => takeBack(now, team, r.player, kind)), true)]);
         const x = read(r.player, team, [kind]), offer = offerOf(r, kind, x, p, known(r.player)), w = offerWords(offer, r, x, W);
         const head = [el('b', { text: w.title }), el('p', { text: w.effect })];
         if (!moves(offer)) return el('div', { className: 'dl-offer' }, head);
         if (why === 'tooMany') return el('div', { className: 'dl-offer' }, [...head, el('p', { text: `You have made your ${W.maxPerYear} promises this year.` })]);
         if (why === 'noSpot') return el('div', { className: 'dl-offer' }, [el('b', { text: w.title }), el('p', { text: 'You can’t: every spot at his position is promised or locked for another man.' })]);
         if (asking !== key) return el('div', { className: 'dl-offer' }, [...head, button('Promise it', () => { asking = key; draw(); }, true)]);
-        return el('div', { className: 'dl-offer asking' }, [...head, el('p', { text: w.believes }), el('p', { text: w.keep }), el('p', { text: w.breaks }), el('div', { className: 'dl-two' }, [button('Give your word', () => apply(promise(state, team, r.player, kind, W))), button('Not now', () => { asking = null; draw(); }, true)])]);
+        return el('div', { className: 'dl-offer asking' }, [...head, el('p', { text: w.believes }), el('p', { text: w.keep }), el('p', { text: w.breaks }), el('div', { className: 'dl-two' }, [button('Give your word', () => apply((now) => promise(now, team, r.player, kind, W))), button('Not now', () => { asking = null; draw(); }, true)])]);
       });
       return el('div', { className: 'dl-offers' }, [el('h4', { text: 'Your word' }), ...each]);
     };
     const before = (r: StayPreview): HTMLElement => {
       const w = beforeWords(r), wanted = r.staff === 'wants' || r.staff === 'noRoom';
-      return man(r.player, w.headline, [reasons(w.lines), w.act ? el('p', { className: 'dl-act', text: w.act }) : null, el('p', { text: w.staff }), wanted ? promises(r) : null]);
+      return man(r.player, w.headline, [reasons(w.lines), w.act ? el('p', { className: 'dl-act', text: w.act }) : null, el('p', { text: w.staff }), W && vows.some((v) => v.player === r.player && v.state === 'open') ? el('p', { text: runningWords(W) }) : null, wanted ? promises(r) : null]);
     };
     /** Promises that are running or settled, and what your team is known for. */
     const word = (): HTMLElement | null => {
       if (!W) return null;
-      const n = nameWords(teamNames(src, W)[team]!, W), said = vows.filter((v) => v.state !== 'given').reverse().map((v) => {
-        const now = standing(state, v, season.word, W), cost = v.state === 'open' && !now.gone ? null : vowCost(now, W);
-        return el('li', { className: 'dl-vow' }, [el('b', { text: nameOf(v.player) }), el('span', { text: `“${PROMISE_TITLES[v.kind].replace('next season', `in ${v.season}`)}”` }), el('span', { text: vowWords(now, v.state, W) }), cost ? el('span', { className: 'dl-cost', text: cost }) : null].filter((x): x is HTMLElement => !!x));
+      const n = nameWords(teamNames(src, W)[team]!, W), said = [...vows].reverse().map((v) => {
+        const now = standing(state, v, season.word, W), cost = v.state === 'open' && !now.gone ? null : vowCost(now, W, everyoneRemembers(v, season.year, W), !!state.players[v.player]);
+        return el('li', { className: 'dl-vow' }, [el('b', { text: nameOf(v.player) }), el('span', { text: `“${PROMISE_TITLES[v.kind].replace('next season', `in ${v.season}`)}”` }), el('span', { text: vowWords(now, v.state, W) }), cost ? el('span', { className: 'dl-cost', text: cost }) : null, v.state === 'given' ? button('Take it back', () => apply((now) => takeBack(now, team, v.player, v.kind)), true) : null].filter((x): x is HTMLElement => !!x));
       });
       return el('section', { className: 'dl-part' }, [
         el('h3', { text: DEALS_WORDS.word }), el('p', { className: 'dl-name', text: n.headline }), el('ul', { className: 'dl-why0' }, n.lines.map((t) => el('li', { text: t }))),

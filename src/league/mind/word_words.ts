@@ -68,12 +68,18 @@ export function vowWords(v: Vow, was: Vow['state'] = v.state, cfg: WordConfig = 
   return v.kind === 'safe' ? 'Kept. He was yours all season.' : `Kept. ${weeks}.`;
 }
 
-/** What a settled promise does from now on; null when it does nothing. */
-export function vowCost(v: Vow, cfg: WordConfig = DEFAULT_WORD_CONFIG): string | null {
-  if (v.state === 'kept') return `He asks ${points(cfg.himKept)} less of you. Every other man asks ${points(cfg.nameKept)} less.`;
-  if (v.state === 'broken') return `He asks ${points(cfg.himBroken)} more to stay, or won’t sign with you once he is gone. Every other man asks ${points(cfg.nameBroken)} more.`;
-  return null;
+/** What a settled promise does from now on; null when it does nothing. `heard`: everyone still remembers it; `him`: he is still in the league. */
+export function vowCost(v: Vow, cfg: WordConfig = DEFAULT_WORD_CONFIG, heard = true, him = true): string | null {
+  if (v.state !== 'kept' && v.state !== 'broken') return null;
+  const kept = v.state === 'kept', out: string[] = [];
+  if (him) out.push(kept ? `He asks ${points(cfg.himKept)} less of you.` : `He asks ${points(cfg.himBroken)} more to stay, or won’t sign with you once he is gone.`);
+  if (heard) out.push(`Every other man asks ${points(kept ? cfg.nameKept : cfg.nameBroken)} ${kept ? 'less' : 'more'}.`);
+  return out.join(' ') || null;
 }
+
+/** For a man whose deal ends while a promise to him is still running: what the end of the season will add to his price. */
+export const runningWords = (cfg: WordConfig = DEFAULT_WORD_CONFIG): string =>
+  `Your promise to him isn’t settled yet, so it is not in his price. Kept, he asks ${points(cfg.himKept)} less. Broken, ${points(cfg.himBroken)} more.`;
 
 /** What a team is known for: what it comes to, then each count behind it. */
 export function nameWords(n: TeamName, cfg: WordConfig = DEFAULT_WORD_CONFIG): { headline: string; lines: string[] } {
