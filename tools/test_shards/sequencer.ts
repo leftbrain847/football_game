@@ -1,9 +1,11 @@
 /**
  * Vitest's own deal splits the files by a hash of their names, so one runner can get several of the slowest. This one
- * deals them by the seconds they were measured at (seconds.json), and starts each runner's longest file first. Which
- * tests run does not change: every file is on exactly one runner (test/setup/test_shards.test.ts).
+ * deals them by the seconds they were measured at (seconds.json), and starts each runner's longest file first. A
+ * pull request deals only the files it can affect (affected.ts); every file dealt is on exactly one runner
+ * (test/setup/test_shards.test.ts).
  */
 import { BaseSequencer, type TestSpecification } from 'vitest/node';
+import { toRun } from './affected';
 import { deal, longestFirst } from './deal';
 import measured from './seconds.json';
 
@@ -20,7 +22,8 @@ export default class EvenRunners extends BaseSequencer {
 
   override async shard(specs: TestSpecification[]): Promise<TestSpecification[]> {
     const { index, count } = this.ctx.config.shard!;
-    return this.pick(specs, deal(specs.map(this.name), count, measured.seconds)[index - 1]!);
+    const names = specs.map(this.name), run = this.ctx.config.root === process.cwd() ? toRun(names) : names;
+    return this.pick(specs, deal(run, count, measured.seconds)[index - 1]!);
   }
 
   /** On a sharded run only; a run by hand keeps vitest's own order (failed first, from its cache). */
