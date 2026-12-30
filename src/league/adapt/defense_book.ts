@@ -161,6 +161,14 @@ export function defenseDesignFor(staff: Pick<TeamStaff, 'defenseBook'>, call: { 
   return (book.find((e) => e.design.packageId === call.packageId) ?? book.find((e) => e.design.packageId === undefined))?.design ?? null;
 }
 
+/** The packages each design in a book is played on (`defenseDesignFor` asked for every one): empty, and it never plays. */
+export function packagesPlayed(staff: Pick<TeamStaff, 'defenseBook'>, packages: readonly string[]): Record<string, string[]> {
+  const out: Record<string, string[]> = {};
+  for (const e of staff.defenseBook ?? []) out[e.design.id] = [];
+  for (const packageId of packages) { const d = defenseDesignFor(staff, { packageId }); if (d) out[d.id]!.push(packageId); }
+  return out;
+}
+
 /** The snaps a design was played this season, league-wide, from the tape (`Tape.defDesigns`). */
 export function defenseFilmOf(tape: Tape, id: string): number {
   let n = 0;
