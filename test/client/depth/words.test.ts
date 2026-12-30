@@ -1,11 +1,11 @@
 /** The depth chart screen's words about itself match what games do with the chart. */
 import { describe, expect, it } from 'vitest';
-import { CHART_SLOTS, packageFor, PACKAGE_IDS } from '../../src/franchise';
-import { newSeason } from '../../src/league';
-import { withCheckpoint, type YearCheckpoint } from '../../src/league/store/rewind';
-import { DEFAULT_USAGE_CONFIG } from '../../src/league/usage/config';
-import { coachLines, packageWords } from '../../src/client/depth/words';
-import { SMALL, smallFranchise } from '../league/fixtures';
+import { CHART_SLOTS, packageFor, PACKAGE_IDS } from '../../../src/franchise';
+import { newSeason } from '../../../src/league';
+import { withCheckpoint, type YearCheckpoint } from '../../../src/league/store/rewind';
+import { DEFAULT_USAGE_CONFIG } from '../../../src/league/usage/config';
+import { coachLines, packageWords } from '../../../src/client/depth/words';
+import { SMALL, smallFranchise } from '../../league/fixtures';
 
 const f = { ...smallFranchise(31) }, me = f.league.teams[0]!.id, mine = { ...f, userTeamId: me };
 const [a, b] = f.depthCharts[me]!.slots.RB as [string, string];
