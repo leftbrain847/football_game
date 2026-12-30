@@ -511,6 +511,8 @@ export interface FourthAdvice {
   team: Team;
   /** What its staff would call with the ball and clock as they stand after the gap, the end of a half included: what it does when you watch. */
   call: FourthDownCall;
+  /** It would go by taking a knee (`LateConfig.clockPlays`): the game or the half is over with it. */
+  kneel?: true;
   /** The calls on the staff's menu: a punt needs room, a field goal a chance. */
   allowed: readonly FourthDownCall[];
   /** The field goal: how far, and its chance with this kicker under this sky. */
@@ -1436,12 +1438,14 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
     // `plan` leaves the end of a half to a person; his staff would not (the same rules, on the same spot).
     const lv = lateOn ? lateView(sr, ck, cfg) : null, kicker = kick[team].kicker;
     let call = f.call;
-    if (lv && call === 'go' && lateKick(lv, kickCfg[team], kicker, AO) && !latePlaysFirst(lv, true, LATE, AO)) call = 'fieldGoal';
+    if (lv && call === 'go' && lateKick(lv, kickCfg[team], kicker, AO)) call = 'fieldGoal';
     else if (lv && call === 'punt' && lateNoPunt(lv, AO)) call = 'go';
-    if (lv && LATE.clockPlays?.enabled && lateSetUpKick(lv, ck, true, LATE, kickCfg[team], kicker)) call = 'fieldGoal';
+    const kneel = !!lv && lateKneel(sr, ck, lv, lateMode(lv, AO), LATE, cfg) && clockPlaySafe('kneel', sr, p.s, kneelsToEnd(sr, ck, cfg) ?? 1);
+    if (kneel) call = 'go';
+    else if (lv && lateSetUpKick(lv, ck, true, LATE, kickCfg[team], kicker)) call = 'fieldGoal';
     const may = fourthAllowed(sr, kickCfg[team], callContext(ck, cfg));
     return {
-      n: p.n, team, call, allowed: may.includes(call) ? may : [...may, call], kick: { yards, chance: kickChance(yards, kickCfg[team], kicker) },
+      n: p.n, team, call, ...(kneel ? { kneel: true as const } : {}), allowed: may.includes(call) ? may : [...may, call], kick: { yards, chance: kickChance(yards, kickCfg[team], kicker) },
       odds: view ? { wp: Object.fromEntries(view.options.map((o) => [o.option, o.wp])) as Record<FourthDownCall, number>, tossUp: view.tossUp } : null,
     };
   };

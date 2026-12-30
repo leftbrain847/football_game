@@ -72,23 +72,31 @@ describe('the staff\'s say', () => {
     }
   });
 
-  it('about to lose, it says what the staff does then, not a punt it would never kick', () => {
-    let late = 0;
-    for (let seed = 1; seed <= 40 && !late; seed++) {
+  it('at the end of a half it says what the staff does then: no punt when beaten, the last-second field goal, the knee', () => {
+    // The clock's calls, by kind: the staff's own say in your name, and what it does on the same spot and clock when you watch.
+    const seen = { noPunt: 0, kick: 0, knee: 0 };
+    // Rare spots: seeds that had each come first (2026-12-30), and any others only while a kind is still missing.
+    const known = [9, 12, 74, 131, 103];
+    for (const seed of [...known, ...Array.from({ length: 60 }, (_, i) => 200 + i)]) {
+      if (Object.values(seen).every((k) => k > 0)) break;
       const run = startJob(standard.ctx, { ...standard.job, seed });
       while (!run.view().done) {
-        for (const team of [0, 1] as const) {
-          const f = run.fourthDown({ team });
-          if (f?.team !== team) continue;
-          const mine = run.peek({ team }), theirs = run.peek({ team, staff: true });
-          if (mine?.kind !== 'kick' || mine.call !== 'punt' || theirs?.kind !== 'snap' || JSON.stringify(mine.clock) !== JSON.stringify(theirs.clock)) continue;
-          late++;
-          expect(f.call).toBe('go');
+        const team = run.view().series.drive.offense, f = run.fourthDown({ team });
+        if (f?.team === team) {
+          const mine = run.peek({ team })!, theirs = run.peek({ team, staff: true })!, did = (p: typeof mine) => (p.kind === 'kick' ? p.call : p.kind === 'snap' && p.snap.playId === 'kneel' ? 'knee' : 'go');
+          if (JSON.stringify([mine.clock, mine.series]) === JSON.stringify([theirs.clock, theirs.series]) && theirs.kind !== 'over') {
+            expect(f.kneel ? 'knee' : f.call, `seed ${seed}`).toBe(did(theirs));
+            if (did(theirs) === 'knee') seen.knee++;
+            else if (did(mine) === 'punt' && did(theirs) === 'go') seen.noPunt++;
+            else if (did(mine) === 'go' && did(theirs) === 'fieldGoal') seen.kick++;
+          }
         }
         run.step();
       }
     }
-    expect(late).toBeGreaterThan(0);
+    expect(seen.noPunt).toBeGreaterThan(0);
+    expect(seen.kick).toBeGreaterThan(0);
+    expect(seen.knee).toBeGreaterThan(0);
   });
 
   it('the odds are the ones the staff weighs on that spot, clock and timeouts', () => {
@@ -196,6 +204,7 @@ describe('the words', () => {
     expect(a.buttons.map((b) => b.call)).toEqual(['go', 'punt']);
     expect(fourthAsk(at({ odds: null }), false)!.odds).toBe(DEFAULT_FOURTH_ASK.words.noFilm);
     expect(fourthAsk(at({ odds: null }), true)!.odds).toBe(DEFAULT_FOURTH_ASK.words.overtime);
+    expect(fourthAsk(at({ call: 'go', kneel: true }), false)!.staff).toBe('Your staff would take a knee');
     expect(fourthAsk(at({ allowed: ['go'], call: 'go' }), false)).toBeNull();
   });
 });
