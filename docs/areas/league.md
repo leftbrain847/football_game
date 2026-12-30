@@ -25,7 +25,7 @@ Read this before working in this area; update it in every PR that changes the ar
 - A file can hold its league before its first draft ends (rules, practice games): `worldOf` (`src/league/saved.ts`) signs any rostered man with no deal (`contracted`, 2026-12-30), as `newWorld` does. Before, the class drafted then had none and most walked after a year.
 - Speed (2026-12-28): a game keeps its config laid once (`resolver`, `resolved(...)` in `match.ts`) and its staffs' film shrunk once a call and play (`cellsOf` in `adapt/ingame.ts`, `CounterMemo.cells`); a staff's film must not change during a game.
 
-- Your play spreads (`insight/spread.ts`, `insight/play_changes.ts`, off in `spread_config.ts`): the story of a play the user drew ([decision](../decisions/your_play_spreads.md)). `giveDesign` keeps who it was given to only with the switch on. Next: the screen.
+- Your play spreads (`insight/spread.ts`, `insight/play_changes.ts`, off in `spread_config.ts`): the story of a play the user drew ([decision](../decisions/your_play_spreads.md)). `giveDesign` keeps who it was given to only with the switch on. Its screen is "Where it went" at the top of a drawn play's page (`src/client/league/spread.ts`, behind the same switch).
 
 - An old season's film keeps its weather lines (`Tape.skies`, `slimFilm`, 2026-12-30): seasons slimmed before then have none; their games' skies are still in the season's rows where the device keeps them.
 
