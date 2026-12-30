@@ -64,12 +64,18 @@ export function movesSection(l: StatLine): HTMLElement[] | null {
 
 const feet = (inches: number): string => `${Math.floor(inches / 12)}'${inches % 12}"`;
 
+/** His ages in his first season and now, once enough years show in his face to set the two side by side; else null. */
+export function thenAndNow(state: FranchiseState, id: PlayerId): { rookie: number; now: number } | null {
+  const p = state.players[id]!, at = CAREER_UI.thenAndNow, now = ageOf(p, state.clock.year);
+  return p.experience < at.seasons || now < at.age ? null : { rookie: now - p.experience, now };
+}
+
 /** His portrait; once the years show, his rookie one beside it. */
 function faces(state: FranchiseState, id: PlayerId): HTMLElement[] {
-  const p = state.players[id]!, now = facePortrait(id, 'card'), at = CAREER_UI.thenAndNow;
-  if (p.experience < at.seasons || ageOf(p, state.clock.year) < at.age) return [now];
+  const now = facePortrait(id, 'card'), ages = thenAndNow(state, id);
+  if (!ages) return [now];
   const said = (pic: HTMLElement, text: string): HTMLElement => el('figure', {}, [pic, el('figcaption', { text })]);
-  return [el('div', { className: 'cr-faces' }, [said(facePortrait(id, 'card', { rookie: true }), `Rookie, ${ageOf(p, state.clock.year - p.experience)}`), said(now, `Now, ${ageOf(p, state.clock.year)}`)])];
+  return [el('div', { className: 'cr-faces' }, [said(facePortrait(id, 'card', { rookie: true }), `Rookie, ${ages.rookie}`), said(now, `Now, ${ages.now}`)])];
 }
 
 export interface CareerPageOptions {

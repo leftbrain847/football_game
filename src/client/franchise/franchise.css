@@ -66,6 +66,7 @@ button.cr-follow.on { background: var(--c-accent-soft); color: var(--c-accent); 
 .cr-head .face-card { width: 132px; height: 165px; box-shadow: var(--e-2); }
 .cr-faces { display: flex; align-items: flex-end; gap: var(--sp-3); }
 .cr-faces figure { margin: 0; }
+.cr-faces .face-card { width: 112px; height: 140px; }
 .cr-faces figcaption { margin-top: 4px; text-align: center; font-size: var(--fs-sm); color: var(--c-ink-2); }
 .cr-id { flex: 1 1 160px; min-width: 0; }
 .cr-id .ui-kicker { color: var(--c-ink); opacity: 0.85; white-space: normal; }
