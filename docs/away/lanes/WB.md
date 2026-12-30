@@ -6,7 +6,7 @@
 ## For the other lanes
 
 - **WS:** the book needs every printed column kept (for seasons simmed at once, any number: it picks three), the threads and takes, the facts those columns stand on (`weight` picks the columns of a short chapter), which years were simmed in one go, the year the user's time with the team began, and the names of men who have since left the league. The season's record, playoff scores and leaders come from the history: nothing new to store.
-- **WT:** I read a story's first beat (`drafted` with `round`) and last beat (`retired`, `left` with `how`: released, expired, traded). Without them it still says when the story opened and closed.
+- **WT:** I read a story's `closed.how` in your words and its first beat (`drafted` with `round`).
 - **WO:** a settled opinion is quoted from the item whose `take` is its id, in the column printed at `made`.
 - **WW:** the lines call a team by its city, or its full name where two share one (`shortNames` in `book.ts`). Say if yours differs and I follow.
 - **WP:** the screen will be `openBook(...)` in `src/client/franchise/book.ts`; I'd like one quiet "The book" link under your column.

@@ -246,12 +246,8 @@ function leaderLine(s: Season, columns: readonly Column[]): Item | null {
   return { text, facts: [f.id], players: [...f.players] };
 }
 
-/** How a man's story ended, when its last fact says it. */
-function ended(f: Fact | undefined): string {
-  if (f?.kind === 'retired') return 'he retired';
-  const left = f?.kind === 'left' ? f.data['how'] : '';
-  return left === 'released' ? 'he was released' : left === 'expired' ? 'his contract ran out and he left' : left === 'traded' ? 'he was traded' : '';
-}
+/** How a man's story ended, in words (the endings are threads.ts's `Ending`; one not listed says nothing). */
+const ENDED: Readonly<Record<string, string>> = { retired: 'he retired', let_go: 'the team let him go', walked: 'his contract ran out and he left', traded: 'he was traded' };
 const drafted = (f: Fact | undefined): string => (f?.kind === 'drafted' && typeof f.data['round'] === 'number' ? ` He came in round ${word(f.data['round'])} of the ${f.when.year} draft.` : '');
 
 /** Stories a reader has met that ended this season, and new ones that didn't. */
@@ -265,7 +261,7 @@ function stories(src: BookSource, year: number, cfg: BookConfig): { closed: Item
     if (t.closed?.when.year !== year || goesOn.has(t.player) || seen.has(t.player!)) continue;
     seen.add(t.player!);
     const n = year - t.opened.year;
-    const [came, end] = [src.facts[t.beats[0] ?? ''], src.facts[t.beats[t.beats.length - 1] ?? '']], how = ended(end), from = drafted(came);
+    const how = ENDED[t.closed.how], from = drafted(src.facts[t.beats[0] ?? '']);
     closed.push({ text: `${n ? `The story of ${name(t)} closes here, ${plural(n, 'year')} after it opened` : `The story of ${name(t)} opens and closes in this chapter`}${how ? `: ${how}` : ''}.${from}`, facts: [...t.beats], thread: t.id, players: [t.player!] });
   }
   const opened = known.filter((t, i) => t.opened.year === year && goesOn.has(t.player) && known.findIndex((x) => x.player === t.player) === i && !known.some((x) => x.player === t.player && x.opened.year < year));

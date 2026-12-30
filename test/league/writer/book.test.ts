@@ -105,13 +105,12 @@ describe('the book: the columns in it', () => {
   });
 
   it('closes a story once a reader has met it, and only when none of his goes on', () => {
-    const t = (o: Partial<Thread>): Thread => ({ id: 't', kind: 'late_pick', player: 'p1', opened: { year: 2030, week: 0 }, beats: ['d', 'r'], asks: '', closed: { when: { year: 2031, week: 9 }, how: '' }, ...o });
+    const t = (o: Partial<Thread>): Thread => ({ id: 't', kind: 'late_pick', player: 'p1', opened: { year: 2030, week: 0 }, beats: ['d', 'r'], asks: '', closed: { when: { year: 2031, week: 9 }, how: 'let_go' }, ...o });
     const facts: Record<string, Fact> = {
       d: { id: 'd', when: { year: 2030, week: 0 }, kind: 'drafted', team: 'me', players: ['p1'], data: { round: 6, pick: 180 }, weight: 1 },
-      r: { id: 'r', when: { year: 2031, week: 9 }, kind: 'left', team: 'me', players: ['p1'], data: { how: 'released' }, weight: 1 },
     };
     const columns = [column(2030, 1, item('x', { thread: 't' }))];
-    expect(texts(chapter({ seasons, columns, facts, threads: [t({})] }, 1).closing)).toContain('The story of Mack Dunn closes here, one year after it opened: he was released. He came in round six of the 2030 draft.');
+    expect(texts(chapter({ seasons, columns, facts, threads: [t({})] }, 1).closing)).toContain('The story of Mack Dunn closes here, one year after it opened: the team let him go. He came in round six of the 2030 draft.');
     expect(texts(chapter({ seasons, facts, threads: [t({})] }, 1).closing)).not.toContain('Mack Dunn');
     expect(texts(chapter({ seasons, columns: [...columns, column(2030, 2, item('y', { thread: 'u' }))], facts, threads: [t({}), t({ id: 'u', closed: null })] }, 1).closing)).not.toContain('closes');
     expect(texts(chapter({ seasons, columns, facts, threads: [t({ closed: null })] }).closing)).toContain('The story of Mack Dunn opens here, and is not finished.');

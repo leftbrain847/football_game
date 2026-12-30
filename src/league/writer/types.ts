@@ -6,6 +6,17 @@
  */
 import type { PlayerId, TeamId } from '../../franchise/types';
 
+/** The writer's own settings. Each part keeps its tuning in its own file; this is only what they all share. */
+export interface WriterConfig {
+  /**
+   * The one switch. Off (as shipped): nothing is worked out, nothing is added to a save, no screen shows a column, and
+   * every game, save and pinned number is what it was before the writer existed. J turns it on.
+   */
+  enabled: boolean;
+}
+
+export const DEFAULT_WRITER_CONFIG: WriterConfig = { enabled: false };
+
 /** A point in the league's time. `week`: 0 the offseason before the season, then the regular season's weeks, then 100 + the playoff round. */
 export interface When { year: number; week: number }
 
