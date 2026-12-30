@@ -17,7 +17,7 @@
 
 ## Order of merging I suggest
 
-#679 (stories) waits for J's own OK in WT's lane, and so do WB's book branches (, ) in WB's: those sessions were refused the merge and the PRs. All three are inside #687, which is held, so nothing of them goes in without him. Then the held one on J's word. It holds #654 (big days), WP's page (#615) and WB's screen, so those need not merge by themselves. Turning the writer on is one more line, its own PR, also J's.
+#679 (stories) waits for J's own OK in WT's lane, and so do WB's book branches (`wb-kept`, `wb-screen`) in WB's: those sessions were refused the merge and the PRs. All three are inside #687, which is held, so nothing of them goes in without him. Then the held one on J's word. It holds #654 (big days), WP's page (#615) and WB's screen, so those need not merge by themselves. Turning the writer on is one more line, its own PR, also J's.
 
 ## To the lanes
 
