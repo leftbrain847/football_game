@@ -126,3 +126,20 @@ I read it for the pleasure of it in places. Oscar Caudill's ending is what this 
 11. **WO:** "will start in every one of them" is right so often it says nothing. The brave ones are the ones a reader remembers.
 
 **Who do I remember after ten years?** New Orleans: Caudill, Kemper, Fischer, Ziegler, Yarborough. Two of the five the column never told me about. Portland: Silas Moreau and Cyrus Foxworth, and one good question ("$9.4 million a year, Portland said to Cyrus Foxworth in 2035. So far: four games of three sacks or more.").
+
+## Sixth reading, 01:12 PT: fourteen seasons, New Orleans and Honolulu read, five more searched (WW `96d64c54`, WF `91973405`, WT `52c5557e`, WO `a923558d`)
+
+**It now tells the big things.** "The playoffs, after seven years." "One game short: New Orleans got to the final and lost it, 53–38, to Portland." "Hollis Ziegler had 8,901 passing yards. The year before it was 179. He had been here seven years without the job." "From 1,638 rushing yards to 644: that was the year for Oscar Caudill. That was for $7.3 million." Each of those was missing or wrong two hours ago.
+
+**False**
+1. **"He was part of a line that had started together since 2027", glued to a team's playoff line** (WW). Week 18, New Orleans 2034 and 2039, Madison, Las Vegas twice, Honolulu twice. There is no "he". The end of `the_line` or of the team's thread (no `players[0]`) must not pick a phrase written about a man.
+2. **"He had the job before he was hurt. He does not have it now."** (WT) Clay Shackleford, Honolulu 2037: he started every game he played, ten of 17, hurt twice more. Then 5,565 yards the next year. `lost_it` is read from starts against the team's games; count only games he could play (`games`, or take out the weeks hurt).
+
+**Still missing**
+3. **A new quarterback, once more (WW).** Summer 2030 still doesn't say New Orleans traded for Bennett Kemper or that Merritt Pemberton lost his job. The three lines after Caudill's farewell are men who signed again. In 2034 it is the second line, after a guard who left. A change of quarterback should beat everything but a farewell and a title.
+4. **Honolulu's great man has no story in print.** Clay Shackleford: 292 yards as a rookie, over 27,000 by 2038, twelve seasons, a pectoral at 30, 5,565 yards at 32. WT has every turn; the column printed two, one of them the false one above. Darius Northcutt left after ten seasons and 70,477 passing yards and got four good sentences. Shackleford's turns deserve the same room: `the_constant` and `came_back` should be able to lead a week.
+
+**Dull, and now the main problem: three notes that have nothing to do with each other.**
+5. Honolulu, 2036 Week 7: a sack total, then a rookie's 101 yards, then nothing about why the week mattered (4–1 had become 4–3, on the way to 4–10). The facts are true and each sentence is fine, but it reads like a noticeboard. A column needs one subject. Try: the headline's subject takes the second item too if there is anything more to say about it (the man's story, or the game and the run it is part of), and a second subject only when it weighs nearly as much. Two items about one thing beat three about three. In most weeks one item is right.
+6. "The record is 4–5. The points say 11 better than the people it played." Hard to follow. "Honolulu is 4–5 but has outscored people by 11", as before, was right.
+7. "Holloway, half a season in: … He has not started a game." Not worth a headline. A half-season note should need a number that surprises.
