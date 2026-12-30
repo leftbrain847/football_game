@@ -262,3 +262,6 @@ button.ghost.wp-more { align-self: flex-start; min-height: 44px; }
 .lg-table.lg-weather tr > :first-child { padding-left: var(--sp-3); }
 .lg-table.lg-weather tr > :last-child { padding-right: var(--sp-3); }
 .lg-sec p.lg-weather-note { margin-top: var(--sp-3); }
+
+/* Try a rule change first (rule_trial.ts) */
+.lg-trial-bar { width: 100%; height: 8px; accent-color: var(--c-accent); }
