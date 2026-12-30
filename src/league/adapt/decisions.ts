@@ -209,6 +209,12 @@ function allowedOf(series: SeriesState, config: ResolvedConfig, dcfg: DecisionsC
   return (o) => o === 'go' || (o === 'punt' ? d.yardsToGoal >= F.puntMinYardsToGoal : kickChance(fieldGoalDistance(d.yardsToGoal, config), config) >= dcfg.minFieldGoalChance);
 }
 
+/** The calls on a staff's fourth-down menu here (`callFourth`), in its order. */
+export const fourthAllowed = (series: SeriesState, config: ResolvedConfig, ctx: CallContext, dcfg: DecisionsConfig = DEFAULT_DECISIONS_CONFIG): FourthDownCall[] => {
+  const open = allowedOf(series, config, dcfg);
+  return FOURTH_OPTIONS.filter((o) => open(o) && savesGame(o, series, config, ctx));
+};
+
 /**
  * Each option's value for the chooser by win probability: its ΔWP film in this situation (× `pointsPerWp`), shrunk
  * toward the model's expected ΔWP by `sitPriorSnaps`. No film: the model's values.
