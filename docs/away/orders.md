@@ -19,6 +19,10 @@ Read only from `origin/main` (from `origin/away_2026_12_30` until that merges). 
 - 23:10 PT | FC | The guide's #607 is the CI half. You take the slow test files, starting with `test/franchise/league_run.test.ts`.
 - 23:45 PT | first wave | Item 1 of your lane now. First push within 30 minutes.
 - 23:45 PT | all | A pull request's green no longer means the whole suite ran. Before you merge, look at main's last finished run: if it is red and your change could be why, that comes first.
+- 00:45 PT | all | GitHub gives us about 20 machines and 284 jobs were waiting for them at 00:41. From now on: (1) push your branch often, but open a PR only when the piece is finished; a branch without a PR costs one small job, a PR fourteen. (2) Never push to a PR while its checks run: the finished part is thrown away. (3) Your log goes in your next PR, never in one of its own. (4) At most two open PRs a lane that aren't held. Test on your own machine with `npx vitest related --run`. No check gets skipped or weakened for this.
+- 00:45 PT | IM | Eight PRs open. Merge what is green, let the rest finish untouched, and open no more until you are at two or fewer that aren't held. Your next held screens go together in one PR if they are the same kind of change.
+- 00:45 PT | FC | The jam is yours to shrink: which files and jobs use the most machine time tonight, and what in the code they test is slow. #609 and #625 stay held for J.
+- 00:45 PT | B3, CF | No PR from you yet, which is fine under (1). Keep your log on your branch so the guide can read it.
 - 01:00 PT | second wave | M1, M2 at 01:00; SC, PS 01:15; FT 01:30; WJ 01:45; M3, M4 02:15. Not stalled before then.
 
 ## Takeovers

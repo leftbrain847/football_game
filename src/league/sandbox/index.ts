@@ -111,7 +111,7 @@ export const rulebookPart = (rules: DeepPartial<GameConfig>, sandboxWrites: Deep
 
 /**
  * A league with the sandbox applied: saved in the franchise; engine settings into the rules (from the next game on,
- * with the commissioner's rulebook kept); coaches drawn onto the staffs now. Players change as draft classes arrive
+ * with the commissioner's rulebook kept); coaches drawn onto the staffs now (a dial set back gives each staff its own value again). Players change as draft classes arrive
  * (`addScoutingClass` reads the saved shape); `reshapeNow` moves every current player too (a brand-new league).
  */
 export function applySandbox(w: LeagueWorld, s: SandboxSettings, opts: { reshapeNow?: boolean } = {}): LeagueWorld {
@@ -123,7 +123,7 @@ export function applySandbox(w: LeagueWorld, s: SandboxSettings, opts: { reshape
   // both write a path (a touchback spot the field length scales), the commissioner's own pick wins.
   const book = rulebookPart(w.rules, sandboxEngine(sandboxOf(w.franchise)));
   const rules = (Object.keys(engine).length ? deepMerge(engine as GameConfig, book) : book) as DeepPartial<GameConfig>;
-  const adapt = w.adapt && t.coaches ? shapeStaffs(w.adapt, w.franchise.seed, t.coaches) : w.adapt;
+  const adapt = w.adapt ? shapeStaffs(w.adapt, w.franchise.seed, t.coaches ?? {}, sandboxOf(w.franchise).coaches) : w.adapt;
   return { ...w, franchise, rules, adapt };
 }
 
