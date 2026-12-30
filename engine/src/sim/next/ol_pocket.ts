@@ -6,6 +6,7 @@
 import type { ResolvedConfig } from '../../config/game';
 import type { Vec } from '../../math/vec';
 import * as det from '../../math/det';
+import { contactYds } from '../collide';
 import type { Engagement, LineState, PlayState, Stone } from '../state';
 import { compareIds, diskOf, passerOf } from '../state';
 
@@ -92,12 +93,26 @@ export function kickSetPoint(b: Stone, target: Stone, state: PlayState, config: 
   if (!pocketOn(state, config) || !isEdge(target, state)) return null;
   if (det.hypot(target.pos.x - b.pos.x, target.pos.y - b.pos.y) <= S.punchYds) return null;
   const passer = passerOf(state);
+  const across = insideHim(b, target, state, config);
+  if (passer && across) return across;
   // His man where he's heading; still short of the line, the blocker is only getting to his set.
   const lx = target.pos.x + target.vel.x * S.leadS, ly = target.pos.y + target.vel.y * S.leadS;
   if (!passer || ly > state.losY - S.depthYds) return { x: b.home.x + sideOf(target, state.spotX) * S.outYds, y: state.losY - S.depthYds };
   const dx = passer.pos.x - lx, dy = passer.pos.y - ly, d = det.hypot(dx, dy);
   const back = Math.min(d, S.cushionYds) / (d || 1);
   return { x: lx + dx * back, y: ly + dy * back };
+}
+
+/**
+ * A person's man on the edge isn't going round: he is coming inside his blocker, by more than the two bodies reach. Where
+ * his way crosses the blocker's depth (the blocker steps in and shuts it, instead of finishing his set outside); `null`
+ * while he is on his way round. An engine-run edge always goes round (`edgeRushPoint`), so only a steered man asks this.
+ */
+function insideHim(b: Stone, target: Stone, state: PlayState, config: ResolvedConfig): Vec | null {
+  const ahead = target.pos.y - b.pos.y;
+  if (target.id !== state.human?.id || ahead <= 0 || target.vel.y >= 0) return null;
+  const x = target.pos.x + (target.vel.x * ahead) / -target.vel.y;
+  return (b.pos.x - x) * sideOf(target, state.spotX) > contactYds(b, target, config) ? { x, y: b.pos.y } : null;
 }
 
 /** How one engaged pair moves this tick: the contact's step, and what the passer's depth does to the rusher's chance to get off. */

@@ -141,6 +141,30 @@ describe('a pocket with a shape (next.ol)', () => {
     expect(joined).toBeGreaterThan(5);
   });
 
+  it('a blitzer you steer inside his tackle is met, as one who goes round is (he ran in untouched on the tackle\'s inside)', () => {
+    const cfg = cfgOf(true, 0, { next: { ps: { enabled: true } } });
+    const at = { met: 0, sacks: 0, n: 0 };
+    for (let seed = 1; seed <= 60; seed++) {
+      let s = step(createPlay(cfg, { seed, down: 1, distance: 10, yardsToGoal: 60 }), [{ type: 'callPlay', playId: 'fourVerticals' }], cfg);
+      const lb = s.disks.filter((d) => d.role === 'LB').sort((a, b) => Math.abs(a.pos.x - s.spotX) - Math.abs(b.pos.x - s.spotX))[0]!.id;
+      s = step(s, [{ type: 'controlDefender', defenderId: lb }, { type: 'lineCall', call: 'job', id: `${lb}|blitz`, dir: 0 }], cfg);
+      s = step(s, [{ type: 'snap' }], cfg);
+      if (!s.line?.edges?.includes(lb)) continue;
+      at.n++;
+      let met = false;
+      while (s.phase === 'live' && s.ball.status === 'held' && !s.yac) {
+        const me = s.disks.find((d) => d.id === lb)!, qb = s.disks.find((d) => d.role === 'QB')!, dx = qb.pos.x - me.pos.x, dy = qb.pos.y - me.pos.y, d = Math.hypot(dx, dy) || 1;
+        s = step(s, [{ type: 'defSteer', x: dx / d, y: dy / d }], cfg);
+        met ||= !!s.line?.engagements.some((e) => e.rusherId === lb);
+      }
+      if (met) at.met++;
+      if (s.result?.reason === 'sack' && s.result.tacklerId === lb) at.sacks++;
+    }
+    expect(at.n).toBeGreaterThan(30);
+    expect(at.met / at.n).toBeGreaterThan(0.8);
+    expect(at.sacks / at.n).toBeLessThan(0.15);
+  });
+
   it("the engine's passer sets his feet to throw", () => {
     const cfg = cfgOf(true);
     let throws = 0;
