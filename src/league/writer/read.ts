@@ -6,7 +6,8 @@
 import type { FranchiseState, PlayerId } from '../../franchise/types';
 import { checkpointIn } from '../store/rewind';
 import { worldOf } from '../saved';
-import { deskGame, deskPlayoffs, type WriterParts } from './desk';
+import { deskGame, deskSeason, type WriterParts } from './desk';
+import { nameIn } from './pack';
 import { WRITER_PARTS } from './parts';
 import { bookOf, columnsOf, factsOf, type WriterDesk, type WriterMind } from './store';
 import type { Column, Fact } from './types';
@@ -36,7 +37,8 @@ export function readWriter(state: FranchiseState, parts: WriterParts = WRITER_PA
     // Stopped part-way through the playoffs: the games so far are beside the season, in the order they were played.
     if (b?.results) b.results.forEach((r, i) => { const g = b.games[i]; if (g) s = deskGame(s, g, r.box); });
     const played = b ? { ...s, playoffs: b.games } : s;
-    if (s.writer?.boxes?.length) desk = deskPlayoffs(worldOf(state), book, s.writer, played, parts);
+    // The year's end is written up once the champion is crowned, before the offseason has been simmed too.
+    if (s.writer?.boxes?.length || played.champion !== null) desk = deskSeason(worldOf(state), book, s.writer!, played, parts);
   }
   const years = [...book.years, ...(desk ? [desk.year] : [])];
   return {
@@ -45,10 +47,10 @@ export function readWriter(state: FranchiseState, parts: WriterParts = WRITER_PA
     nameOf: (id) => {
       const p = state.players[id];
       if (p) return { first: p.firstName, last: p.lastName };
-      const full = [...years].reverse().map((y) => y.facts.men[id]?.['name']).find((n) => n !== undefined);
+      const full = [...years].reverse().map((y) => nameIn(y.facts, id)).find((n) => n !== undefined);
       if (full === undefined) return null;
-      const s = String(full), at = s.indexOf(' ');
-      return at < 0 ? { first: '', last: s } : { first: s.slice(0, at), last: s.slice(at + 1) };
+      const at = full.indexOf(' ');
+      return at < 0 ? { first: '', last: full } : { first: full.slice(0, at), last: full.slice(at + 1) };
     },
   };
 }

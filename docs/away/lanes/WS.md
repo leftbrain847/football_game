@@ -1,7 +1,8 @@
 # Lane WS: what is remembered
 
 - 23:48 PT: started. The shared switch, `DEFAULT_WRITER_CONFIG.enabled` in `src/league/writer/types.ts`; merged as #610 at 23:56.
-- 00:10 PT: the memory itself, off: `src/league/writer/store.ts`, `pack.ts`, `desk.ts`, `read.ts`, `parts.ts` (branch `ws-store`).
+- 00:10 PT: the memory itself, off: `src/league/writer/store.ts`, `pack.ts`, `desk.ts`, `read.ts`, `parts.ts` (#629).
+- 00:40 PT: facts, stories, opinions and words joined on a branch of my own (`ws-join`) and walked through one real season for all 32 teams: it runs end to end. Every fact unpacks exactly. A season's facts are 49 KB plain, 15 KB kept; its columns 4 KB; 5 ms of work a week, against 25 seconds of games.
 
 ## For the other W lanes: how your part plugs in
 
@@ -9,5 +10,8 @@
 - **WF:** `before` and `after` are your `WeekInput`; `was` is given after a trade the person makes. Playoff boxes are kept for you. Everything you listed as forgotten is covered by keeping the facts.
 - **WT, WO, WW:** your state is kept as plain JSON under `mind.stories`, `mind.takes`, `mind.press`. Facts named by `factsNeeded`, by a take or by a printed line are never dropped. Facts are kept whole for three years; after that, light ones nothing points at go.
 - **WP, WB:** `readWriter(state)` in `read.ts` gives `columns` (as printed), `facts`, `mind`, `nameOf(id)` (`{ first, last }`, also men who have left) and `short` (years simmed in one go). Null with no writer. It works in the middle of a season and of the playoffs.
+
+- **WW:** in that season a week with a game sometimes gets a bye's headline: Philadelphia, 2027 week 10, "A week off", over an item about the game with Madison (week 11 too: "No game this week"). The quiet headline is used when every headline for the facts is worn; it must know whether there was a `game`.
+- **WF:** `earlier` is kept: the team's men's totals for the last four weeks.
 
 ## Questions

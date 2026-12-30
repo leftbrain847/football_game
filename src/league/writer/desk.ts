@@ -15,18 +15,20 @@ import type { Moment } from '../../franchise/career/record';
 import type { FranchiseState, TeamId } from '../../franchise/types';
 import type { LeagueSeason, PlayoffGame } from '../season';
 import type { LeagueWorld } from '../world';
-import { addToYear, bookOf, emptyYear, factsOf, openYear, putYear, trimBook, withBook, type LastSeen, type WriterBook, type WriterDesk, type WriterMind, type WriterYear } from './store';
+import { addToYear, bookOf, DEFAULT_MEMORY_CONFIG, emptyYear, factsOf, openYear, putYear, trimBook, withBook, type LastSeen, type WriterBook, type WriterDesk, type WriterMind, type WriterYear } from './store';
 import type { Column, Fact } from './types';
 
 /** What every moment comes with: the league, the team, everything kept so far, and the parts' own memory. */
 export interface Setting { world: LeagueWorld; team: TeamId; past: readonly Fact[]; mind: WriterMind }
+/** The team's men's season totals after an earlier week. */
+export type Mark = NonNullable<WriterDesk['marks']>[number];
 /** What the parts made of it. `mind` absent: as it was. */
 export interface Written { facts: readonly Fact[]; mind?: WriterMind; column?: Column | null }
 
 /** The parts of the writer, joined. */
 export interface WriterParts {
-  /** A regular-season week. `was`: the franchise the week before was played with, when the person has changed the roster since. */
-  week(x: Setting & { before: LeagueSeason; after: LeagueSeason; was?: FranchiseState }): Written;
+  /** A regular-season week. `was`: the franchise the week before was played with, when the person has changed the roster since. `marks`: earlier weeks' totals, newest last. */
+  week(x: Setting & { before: LeagueSeason; after: LeagueSeason; marks: readonly Mark[]; was?: FranchiseState }): Written;
   /** One playoff game of the team's. */
   playoff(x: Setting & { season: LeagueSeason; game: PlayoffGame; box: GameBox }): Written;
   /** The year looked back on, once a champion is crowned. */
@@ -93,8 +95,10 @@ export function deskWeek(world: LeagueWorld, before: LeagueSeason, after: League
   const book = bookOf(world.franchise), d = deskOf(world, book, before);
   if (!book || !d) return after;
   const was = franchiseWas(world.franchise, d.team, d.seen);
-  const next = put(d, parts.week({ ...settingOf(world, book, d), before, after, ...(was ? { was } : {}) }));
-  return { ...after, writer: { ...next, seen: seenNow(world.franchise, d.team) } };
+  const seen = seenNow(world.franchise, d.team), marks = d.marks ?? [];
+  const next = put(d, parts.week({ ...settingOf(world, book, d), before, after, marks, ...(was ? { was } : {}) }));
+  const mark: Mark = { week: after.week, players: Object.fromEntries(seen.men.flatMap((id) => { const p = after.players[id]; return p ? [[id, p]] : []; })) };
+  return { ...after, writer: { ...next, seen, marks: [...marks, mark].slice(-DEFAULT_MEMORY_CONFIG.marks) } };
 }
 
 /** The season with a playoff game's box score kept, when it was the team's. */
@@ -113,13 +117,17 @@ export function deskPlayoffs(world: LeagueWorld, book: WriterBook, d: WriterDesk
   return cur;
 }
 
+/** The desk with the whole year on it: the playoffs, then the year looked back on, once a champion is crowned. */
+export function deskSeason(world: LeagueWorld, book: WriterBook, d: WriterDesk, season: LeagueSeason, parts: WriterParts): WriterDesk {
+  const end = deskPlayoffs(world, book, d, season, parts);
+  return season.champion === null ? end : put(end, parts.season({ ...settingOf(world, book, end), season }));
+}
+
 /** The world after a year (`after`, its offseason done) with the year in the writer's book and the next one open. */
 export function deskYear(before: LeagueWorld, season: LeagueSeason, after: LeagueWorld, parts: WriterParts): LeagueWorld {
   const book = bookOf(after.franchise), d0 = deskOf(before, bookOf(before.franchise), season);
   if (!book || !d0 || book.team !== d0.team) return after;
-  let d = deskPlayoffs(before, book, d0, season, parts);
-  d = put(d, parts.season({ ...settingOf(before, book, d), season }));
-  const closed = putYear(book, d.year), summer = parts.offseason({ world: after, before, season, team: d.team, past: factsOf(closed), mind: d.mind });
+  const d = deskSeason(before, book, d0, season, parts), closed = putYear(book, d.year), summer = parts.offseason({ world: after, before, season, team: d.team, past: factsOf(closed), mind: d.mind });
   const mind = summer.mind ?? d.mind, open: WriterYear = addToYear(emptyYear(after.franchise.clock.year, d.team), summer.facts, summer.column ?? null);
   const next = trimBook({ ...putYear(closed, open), mind, seen: seenNow(after.franchise, d.team) }, after.franchise.clock.year, parts.needs(mind));
   return { ...after, franchise: withBook(after.franchise, next) };
