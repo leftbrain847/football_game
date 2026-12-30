@@ -32,11 +32,11 @@ Four leagues of 32 teams, 12 years each (2026-12-30, `npm run tune -- test/reali
 | Spread between the best and worst teams | 0.91 ± 0.02 | 0.93 ± 0.02 | 0.91 ± 0.02 |
 
 - Names differ by about 1% of a price between teams (one sd); the furthest from the average is about 2.4%.
-- Three promises a year, all kept, save a team about $1.1M a year of a $255M cap. The best 24 men on those teams are no better or worse than chance would give (79.4 ± 0.1 against 79.3 ± 0.1).
+- Three promises a year, all kept, save a team about $1.2M a year of a $255M cap. The best 24 men on those teams are no better or worse than chance would give (79.4 ± 0.1 against 79.3 ± 0.1).
 - The sizes are a choice, not a measurement.
 
 ## Not done
 
 - If you save a new depth chart in the middle of your own game, that week counts on the chart you saved.
 - A man you release to make room in your own trade isn't counted in your team's name (a promise to him is). The file doesn't keep what he was owed.
-- Computer teams are known for what they do but make no promises, so only you have that $1.1M.
+- Computer teams are known for what they do but make no promises, so only you have that $1.2M.

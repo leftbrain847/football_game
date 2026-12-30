@@ -44,6 +44,11 @@ describe('making a promise', () => {
     expect(whyNot(one, team, qbs[1]!, 'start')).toBe('noSpot');
     expect(whyNot(one, team, qbs[1]!, 'safe')).toBeNull();
     expect(whyNot(pinPlayer(q, team, qbs[0]!, 'QB', 0), team, qbs[1]!, 'start')).toBe('noSpot');
+    // A spot held for a promise that ends this season is free next year, unless you have locked someone else there since.
+    const held = holdSpots(withVows(q, [vow({ player: qbs[0]! })]));
+    expect(pinOf(held, team, qbs[0]!)?.slot).toBe('QB');
+    expect(whyNot(held, team, qbs[1]!, 'start')).toBeNull();
+    expect(whyNot(pinPlayer(pinPlayer(held, team, qbs[0]!, 'QB', 1), team, qbs[1]!, 'QB', 0), team, qbs[0]!, 'start')).toBe('noSpot');
     // A man you locked first keeps his spot, whoever was promised one.
     const mine = holdSpots(withVows(pinPlayer(q, team, qbs[0]!, 'QB', 0), [vow({ player: qbs[1]! })]));
     expect(pinOf(mine, team, qbs[0]!)).toMatchObject({ slot: 'QB', index: 0 });
@@ -83,9 +88,14 @@ describe('what settles it', () => {
   it('the man himself remembers until his next deal, everyone else for their three summers', () => {
     const old = vow({ state: 'broken', season: year - W.memoryYears }), signed = (startYear: number) => withVows({ ...f0, players: { ...f0.players, [starts]: { ...f0.players[starts]!, contract: { startYear, salaries: [1000, 1000, 1000, 1000, 1000], guaranteed: 0, signingBonus: 0 } } } }, [old]);
     const f = settleVows(signed(old.season), { year }), read = wordReader({ franchise: f, season: year });
-    expect(read(starts, team).stay.him).toBe(W.himBroken);
+    // His own old promise is not taken out of a name it is no longer part of.
+    expect(read(starts, team).stay).toMatchObject({ him: W.himBroken, name: 0 });
     expect(read(sits, team).stay.name).toBe(0);
+    // Signed again since: forgotten by the summer, and already in the preview before it.
+    expect(wordReader({ franchise: signed(old.season + 1), season: year })(starts, team).stay).toMatchObject({ him: 0, name: 0 });
     expect(vowsOf(settleVows(signed(old.season + 1), { year }))).toEqual([]);
+    // Traded on the same deal, he still remembers.
+    expect(wordTerms({ franchise: without(signed(old.season), starts), season: year }).refuses(team, starts)).toBe(true);
   });
   it('the spot it held is let go, but not one the person has moved him to since', () => {
     const held = holdSpots(withVows(f0, [vow({ player: sits })])), at = pinOf(held, team, sits)!;

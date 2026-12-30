@@ -104,6 +104,8 @@ const settled = (v: Vow): boolean => v.state === 'kept' || v.state === 'broken' 
 
 /** The spots that are a position's own. */
 const ownSlots = (pos: string): DepthSlot[] => DEPTH_SLOTS.filter((d) => eligibility(d, pos) === 0 && d !== 'KR' && d !== 'PR');
+/** The spot a promise pinned him in is still his by that pin. */
+const holdsPin = (state: FranchiseState, v: Vow): boolean => { const at = pinOf(state, v.team, v.player); return !!v.pin && at?.slot === v.pin && at.index === 0; };
 /** Spots where a man is locked first. */
 const lockedFirst = (state: FranchiseState, team: TeamId, but?: PlayerId): Set<string> => new Set(pinsOf(state, team).filter((p) => p.index === 0 && p.id !== but).map((p) => p.slot));
 
@@ -113,7 +115,7 @@ const lockedFirst = (state: FranchiseState, team: TeamId, but?: PlayerId): Set<s
  */
 export type NoPromise = 'notHere' | 'dealGoesOn' | 'already' | 'tooMany' | 'noSpot';
 export function whyNot(state: FranchiseState, team: TeamId, id: PlayerId, kind: PromiseKind, cfg: WordConfig = DEFAULT_WORD_CONFIG): NoPromise | null {
-  const year = state.clock.year, c = state.players[id]?.contract, mine = vowsOf(state).filter((v) => v.team === team && v.season === year + 1);
+  const year = state.clock.year, c = state.players[id]?.contract, mine = vowsOf(state).filter((v) => v.team === team && v.season === year + 1 && onTeam(state, team, v.player));
   if (!onTeam(state, team, id)) return 'notHere';
   if (c && lastYearOf(c) > year) return 'dealGoesOn';
   if (mine.some((v) => v.player === id && v.kind === kind)) return 'already';
@@ -121,7 +123,7 @@ export function whyNot(state: FranchiseState, team: TeamId, id: PlayerId, kind: 
   if (kind === 'safe') return null;
   const pos = state.players[id]!.position, locked = lockedFirst(state, team, id);
   // A spot held for a promise that ends with this season will be free again.
-  for (const v of vowsOf(state)) if (v.team === team && v.pin && v.season <= year) locked.delete(v.pin);
+  for (const v of vowsOf(state)) if (v.team === team && v.pin && v.season <= year && holdsPin(state, v)) locked.delete(v.pin);
   const free = ownSlots(pos).filter((d) => !locked.has(d)).length, promised = mine.filter((v) => v.kind === 'start' && state.players[v.player]?.position === pos).length;
   return promised >= free ? 'noSpot' : null;
 }
@@ -169,6 +171,11 @@ export function standing(state: FranchiseState, v: Vow, weeks: StartWeeks = {}, 
   return { ...v, weeks: [...w], state: w[1] < cfg.minWeeks ? 'unsettled' : w[0] / w[1] >= cfg.startShare ? 'kept' : 'broken' };
 }
 
+/** Everyone still remembers it. */
+const lately = (v: Vow, season: number, cfg: WordConfig): boolean => v.season > season - cfg.memoryYears;
+/** He is still on the deal he had then, wherever he plays: he has not had his say since, so he remembers. */
+const waiting = (state: FranchiseState, v: Vow): boolean => (state.players[v.player]?.contract?.startYear ?? Infinity) <= v.season;
+
 /** The season is over: what was promised for it is settled, spots held for it are let go, and what is too old is forgotten. */
 export function settleVows(state: FranchiseState, season: Pick<LeagueSeason, 'year' | 'word'>, cfg: WordConfig = DEFAULT_WORD_CONFIG): FranchiseState {
   const vows = vowsOf(state);
@@ -177,13 +184,10 @@ export function settleVows(state: FranchiseState, season: Pick<LeagueSeason, 'ye
   const out = vows.map((v) => {
     if (v.season > season.year) return v;
     const { pin, ...now } = standing(state, v, season.word, cfg);
-    const at = pin && pinOf(s, v.team, v.player);
-    if (at && at.slot === pin && at.index === 0) s = unpinPlayer(s, v.team, v.player);
+    if (pin && holdsPin(s, v)) s = unpinPlayer(s, v.team, v.player);
     return now;
   });
-  // His own deal is the one he signed on the promise, or an older one: he has not had his say since.
-  const waiting = (v: Vow): boolean => onTeam(state, v.team, v.player) && (state.players[v.player]?.contract?.startYear ?? Infinity) <= v.season;
-  return withVows(s, out.filter((v) => v.season > season.year - cfg.memoryYears || waiting(v)));
+  return withVows(s, out.filter((v) => lately(v, season.year, cfg) || waiting(state, v)));
 }
 
 /** After the summer's re-signings: a promise to a man who signed is on; one to a man who didn't came to nothing. */
@@ -248,13 +252,13 @@ export function teamNames(src: WordSource, cfg: WordConfig = DEFAULT_WORD_CONFIG
   for (const id of Object.keys(src.franchise.players)) for (const m of playerCareer(src.franchise, id).m) if (m.k === 'traded' && m.y >= from && m.y <= src.season) moved(m.from);
   const usual = teams.reduce((a, t) => a + out[t]!.cut, 0) / Math.max(1, teams.length);
   for (const t of teams) out[t]!.usual = usual;
-  for (const v of remembered(src, cfg)) if (out[v.team] && v.season >= from) { if (v.state === 'kept') out[v.team]!.kept++; else out[v.team]!.broken++; }
+  for (const v of remembered(src, cfg)) if (out[v.team] && lately(v, src.season, cfg)) { if (v.state === 'kept') out[v.team]!.kept++; else out[v.team]!.broken++; }
   return out;
 }
 
-/** Promises on file that were kept or broken, one broken today by a trade or a cut included. */
+/** Promises kept or broken that he, or everyone, still remembers, one broken today by a trade or a cut included. */
 const remembered = (src: WordSource, cfg: WordConfig): Vow[] =>
-  vowsOf(src.franchise).map((v) => (onTeam(src.franchise, v.team, v.player) ? v : standing(src.franchise, v, {}, cfg))).filter((v) => v.state === 'kept' || v.state === 'broken');
+  vowsOf(src.franchise).filter((v) => lately(v, src.season, cfg) || waiting(src.franchise, v)).map((v) => (onTeam(src.franchise, v.team, v.player) ? v : standing(src.franchise, v, {}, cfg))).filter((v) => v.state === 'kept' || v.state === 'broken');
 
 /** The share of a promise from this team a man believes. */
 export const belief = (n: Pick<TeamName, 'kept' | 'broken'>, cfg: WordConfig = DEFAULT_WORD_CONFIG): number => (cfg.priorKept + n.kept) / (cfg.priorKept + cfg.priorBroken + n.kept + n.broken);
@@ -282,7 +286,7 @@ export function wordReader(src: WordSource, cfg: WordConfig = DEFAULT_WORD_CONFI
   const none: TeamName = { kept: 0, broken: 0, cut: 0, usual: 0 };
   return (id, team, also = []) => {
     const own = past.filter((v) => v.player === id && v.team === team), kept = own.filter((v) => v.state === 'kept').length, broken = own.length - kept;
-    const all = names[team] ?? none, name = { ...all, kept: all.kept - kept, broken: all.broken - broken }, b = belief(all, cfg);
+    const all = names[team] ?? none, heard = own.filter((v) => lately(v, src.season, cfg)), name = { ...all, kept: all.kept - heard.filter((v) => v.state === 'kept').length, broken: all.broken - heard.filter((v) => v.state === 'broken').length }, b = belief(all, cfg);
     const promised = [...new Set([...given.filter((v) => v.player === id && v.team === team).map((v) => v.kind), ...also])];
     return {
       him: { kept, broken }, name, belief: b, promised,
