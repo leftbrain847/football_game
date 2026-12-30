@@ -51,20 +51,40 @@ jobs:
           LONG: '1'
         run: npx vitest run test/league/fingerprint.test.ts
 
-  test-shards:
-    # The app's whole test suite, split over 12 runners (app.config.json "ci.testShards"); every test file runs in
-    # exactly one of them. The test job keeps the type check and the builds; deploys wait for both.
+  plan-shards:
+    # Says how many runners this change's tests need, up to 12 (app.config.json "ci.testShards"): a small change
+    # starts one, not all of them. If it fails, no shard starts and the run is red.
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+    outputs:
+      count: ${{ steps.plan.outputs.count }}
+      shards: ${{ steps.plan.outputs.shards }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with: { node-version: 22, cache: npm }
       - run: npm ci
-      - run: npm test -- --shard=${{ matrix.shard }}/12
+      - id: plan
+        run: |
+          count=$(node tools/test_shards/plan.mjs 12)
+          if ! [[ "$count" =~ ^[1-9][0-9]*$ ]] || (( count > 12 )); then echo "::error::tools/test_shards/plan.mjs must print a whole number from 1 to 12"; exit 1; fi
+          echo "count=$count" >> "$GITHUB_OUTPUT"
+          echo "shards=[$(seq -s, 1 "$count")]" >> "$GITHUB_OUTPUT"
+
+  test-shards:
+    # The app's tests, split over the runners plan-shards asked for. The test job keeps the type check and the builds;
+    # deploys wait for both.
+    needs: plan-shards
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.plan-shards.outputs.shards) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm test -- --shard=${{ matrix.shard }}/${{ needs.plan-shards.outputs.count }}
 
   deploy-friends:
     needs: [test, test-shards]
