@@ -8,13 +8,15 @@ Read this before working in this area; update it in every PR that changes the ar
 - `src/client/league/`
 - `sims/`
 
-- Your own game opened before any sim (`learn_first.ts`) learns the rules in workers it opens for that (`learnRulesOnce`, 2026-12-29).
+- Your own game opened before any sim (`learn_first.ts`) learns the rules in workers it opens for that (`learnRulesOnce`, 2026-12-29). The one-page build has workers too (`sim_worker_url.inline.ts`, a blob; 2026-12-30).
 - House rules practice skips replays no rule can touch (`houseWorth` in `trait_practice.ts`, 2026-12-30): a new condition the snap alone settles goes in `SITUATION` (`engine/src/rules/custom.ts`).
 - `sims/time.ts` times a 32-team season, a stage at a time, and hashes the world it ends in ([decision](../decisions/season_speed.md)). Speed work: same hash before and after.
 - Coach dials set back to standard give each staff its own style again (`shapeStaffs`'s `was`, from `leagueStyle`, 2026-12-30, [decision](../decisions/sandbox.md)).
 - `withCharts` (`usage/inseason.ts`) leaves out men no longer on the team; `store/charts.ts` puts the season's chart into the file before an edit (2026-12-30, [decision](../decisions/in_season_depth_charts.md)).
 - A file can hold its league before its first draft ends (rules, practice games): `worldOf` (`src/league/saved.ts`) signs any rostered man with no deal (`contracted`, 2026-12-30), as `newWorld` does. Before, the class drafted then had none and most walked after a year.
 - Speed (2026-12-28): a game keeps its config laid once (`resolver`, `resolved(...)` in `match.ts`) and its staffs' film shrunk once a call and play (`cellsOf` in `adapt/ingame.ts`, `CounterMemo.cells`); a staff's film must not change during a game.
+
+- Your play spreads (`insight/spread.ts`, `insight/play_changes.ts`, off in `spread_config.ts`): the story of a play the user drew ([decision](../decisions/your_play_spreads.md)). `giveDesign` keeps who it was given to only with the switch on. Next: the screen.
 
 ## Contract with other areas
 Depends on: client_shell, engine, franchise, game_screen, teams. Used by: client_shell, franchise, game_screen.
