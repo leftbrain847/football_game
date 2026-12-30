@@ -13,6 +13,12 @@ export interface SpreadConfig {
    * best of about 30 defenses looks good by luck alone; at 3, luck puts any of them there about once in 25 tries.
    */
   sureSe: number;
+  /**
+   * A call defenses turned to: the fewest times it was called against the play in its last season, and the chance that
+   * luck alone gives such a rise (exact tests, as a season can hold few snaps). About 30 calls are looked at each time.
+   */
+  minCalls: number;
+  luck: number;
 }
 
-export const DEFAULT_SPREAD_CONFIG: SpreadConfig = { enabled: false, minSnaps: 20, sureSe: 3 };
+export const DEFAULT_SPREAD_CONFIG: SpreadConfig = { enabled: false, minSnaps: 20, sureSe: 3, minCalls: 5, luck: 0.001 };

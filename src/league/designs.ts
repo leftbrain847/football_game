@@ -74,7 +74,7 @@ export function saveDesign(state: FranchiseState, d: PlayDesign, cfg: DesignBook
   const at = b.plays.findIndex((p) => p.id === d.id);
   if (at < 0 && b.plays.length >= cfg.max) return state;
   // A play new to the save has been given to nobody: from here on its list is whole.
-  const given = at < 0 && cfg.keepGiven ? { given: { ...(b.given ?? {}), [d.id]: { whole: true, teams: {} } } } : {};
+  const given = at < 0 && cfg.keepGiven && !b.given?.[d.id] ? { given: { ...(b.given ?? {}), [d.id]: { whole: true, teams: {} } } } : {};
   const plays = at < 0 ? [...b.plays, d] : b.plays.map((p, i) => (i === at ? d : p));
   const n = Number(d.id.slice('user.'.length));
   return withDesigns(state, { ...b, ...given, plays, next: Number.isFinite(n) ? Math.max(b.next, n + 1) : b.next });
@@ -102,6 +102,13 @@ export function teamsWith(state: FranchiseState, id: string): TeamId[] {
   const mine = (pid: string): boolean => pid === id || pid.startsWith(`${id}-`);
   return Object.values(a.staffs).filter((s) => s.book.some((e) => mine(e.program.id))).map((s) => s.teamId).sort();
 }
+
+/**
+ * A book without the user's giving of these programs. A play the team had copied before it was given (`from`) is the
+ * team's own again, never lost: copies other staffs made stay theirs.
+ */
+const withoutMine = (book: readonly BookEntry[], mine: (pid: string) => boolean): BookEntry[] =>
+  book.flatMap((e) => (e.origin !== 'user' || !mine(e.program.id) ? [e] : e.from ? [{ ...e, origin: 'copied' as const }] : []));
 
 export type GiveResult = { ok: true; state: FranchiseState; teams: TeamId[] } | { ok: false; reasons: string[] };
 
@@ -137,9 +144,10 @@ export function giveDesign(state: FranchiseState, id: string, teams: readonly Te
     // A team that already runs this very play (given before, or copied) keeps its one entry, now yours to it: how well
     // it runs it, since when and from whom stay. "Add to playbook" starts with every team that has the play ticked, so
     // a second entry had a copier's staff call it about twice as often, and a second giving undid the practice.
-    const has = st.book.find((e) => e.program.id === program.id && e.origin === 'user') ?? st.book.find((e) => e.program.id === program.id);
-    const entry: BookEntry = has ? { ...has, program, mastery: Math.max(has.mastery, cfg.mastery), origin: 'user' } : { program, mastery: cfg.mastery, since: year, origin: 'user' };
-    staffs[t] = { ...st, book: [...st.book.filter((e) => e.program.id !== program.id && !(e.origin === 'user' && mine(e.program.id))), entry] };
+    // (A save from before may hold two: the earliest season, the best practice and the team it came from are kept.)
+    const has = st.book.filter((e) => e.program.id === program.id), from = has.find((e) => e.from)?.from;
+    const entry: BookEntry = { program, mastery: Math.max(cfg.mastery, ...has.map((e) => e.mastery)), since: Math.min(year, ...has.map((e) => e.since)), origin: 'user', ...(from ? { from } : {}) };
+    staffs[t] = { ...st, book: [...withoutMine(st.book.filter((e) => e.program.id !== program.id), mine), entry] };
   }
   const lore = { ...league.adapt.lore };
   const prior = lore[program.id];
@@ -147,7 +155,8 @@ export function giveDesign(state: FranchiseState, id: string, teams: readonly Te
   lore[program.id] = prior
     ? { ...prior, teams: holding, peakTeams: Math.max(prior.peakTeams, holding), died: null }
     : { program, by: s.userTeamId ?? valid[0] ?? null, user: true, born: year, died: null, teams: holding, peakTeams: holding, snaps: 0 };
-  if (cfg.keepGiven && valid.length) {
+  // A list once begun is kept up, switch or no switch: a gap in it would make a team you gave the play to look like one that took it.
+  if ((cfg.keepGiven || designsOf(s).given?.[program.id]) && valid.length) {
     const b = designsOf(s), rec = b.given?.[program.id] ?? { whole: newRev, teams: {} };
     s = withDesigns(s, { ...b, given: { ...(b.given ?? {}), [program.id]: { ...rec, teams: { ...Object.fromEntries(valid.map((t) => [t, year])), ...rec.teams } } } });
   }
@@ -163,7 +172,7 @@ export function takeBack(state: FranchiseState, id: string, teams: readonly Team
   const staffs = { ...league.adapt.staffs };
   for (const t of teams) {
     const st = staffs[t];
-    if (st) staffs[t] = { ...st, book: st.book.filter((e) => !(e.origin === 'user' && mine(e.program.id))) };
+    if (st) staffs[t] = { ...st, book: withoutMine(st.book, mine) };
   }
   return withLeague(state, { ...league, adapt: { ...league.adapt, staffs } });
 }

@@ -91,8 +91,21 @@ describe('giving a play to a team that already runs it', () => {
     const at = (t: string) => leagueOf(again.state)!.adapt!.staffs[t]!.book.filter((e) => e.program.id === 'user.1').map(({ program: _p, ...e }) => e);
     expect(at(copier)).toEqual([{ mastery: 0.8, since: 2020, origin: 'user', from: me }]);
     expect(at(me)).toEqual([{ mastery: 0.9, since: 2019, origin: 'user' }]);
-    // Taken back, it is gone from both.
-    expect(teamsWith(takeBack(again.state, 'user.1', [me, copier]), 'user.1')).toEqual([]);
+    // Taken back, it is gone from yours; the copier's copy is its own again.
+    const back = takeBack(again.state, 'user.1', [me, copier]);
+    expect(teamsWith(back, 'user.1')).toEqual([copier]);
+    expect(leagueOf(back)!.adapt!.staffs[copier]!.book.find((e) => e.program.id === 'user.1')).toMatchObject({ origin: 'copied', from: me, since: 2020, mastery: 0.8 });
+    // A save from before, with both entries: one is left, with the best of the two.
+    const old = leagueOf(again.state)!, two = { ...old.adapt!.staffs[copier]!, book: [...old.adapt!.staffs[copier]!.book.filter((e) => e.program.id !== 'user.1'), { program, mastery: 0.8, since: 2020, origin: 'copied' as const, from: me }, { program, mastery: 0.5, since: 2022, origin: 'user' as const }] };
+    const healed = giveDesign({ ...again.state, extra: { ...again.state.extra, league: { ...old, adapt: { ...old.adapt!, staffs: { ...old.adapt!.staffs, [copier]: two } } } } }, 'user.1', [copier]);
+    if (!healed.ok) throw new Error(healed.reasons.join());
+    expect(leagueOf(healed.state)!.adapt!.staffs[copier]!.book.filter((e) => e.program.id === 'user.1').map(({ program: _p, ...e }) => e)).toEqual([{ mastery: 0.8, since: 2020, origin: 'user', from: me }]);
+    // A new version of the play goes in beside a copier's own copy of the old one.
+    const d = designOf(again.state, 'user.1')!, edited = giveDesign(saveDesign(again.state, { ...d, pass: { ...d.pass, action: 'bootRight' } }), 'user.1', [me, copier]);
+    if (!edited.ok) throw new Error(edited.reasons.join());
+    const ids = (t: string) => leagueOf(edited.state)!.adapt!.staffs[t]!.book.filter((e) => e.program.id.startsWith('user.1')).map((e) => `${e.program.id} ${e.origin}`);
+    expect(ids(me)).toEqual(['user.1-1 user']);
+    expect(ids(copier)).toEqual(['user.1 copied', 'user.1-1 user']);
   });
 });
 
