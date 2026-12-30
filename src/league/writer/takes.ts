@@ -29,6 +29,12 @@ export const TAKE_KINDS = [
   'best_behind',
   /** A young starter on the way up: this isn't his best year. He passes its `n` (of `st`) by `by`. */
   'next_step',
+  /** Two big games (over the bar in `st`) by week `week`, from a man who wasn't among the best last year: it won't last, he doesn't end the year in the league's top `top`. */
+  'hot_start',
+  /** After `games` games (`w` `l` `t`), a team that wasn't in the playoffs last year will be this year. */
+  'playoffs_yes',
+  /** After `games` games, a team that was in the playoffs last year (or a first year's) won't be. */
+  'playoffs_no',
   /** The record flatters the team: it loses at least half of the `left` games to come (from `w` `l` `t`). */
   'record_flatters',
   /** The team is better than its record: it wins at least half of the `left` games to come. */
@@ -41,9 +47,9 @@ export const TAKE_KINDS = [
 export type TakeKind = (typeof TAKE_KINDS)[number];
 
 /** The takes that doubt somebody. */
-export const DOUBTS: ReadonlySet<string> = new Set<TakeKind>(['deal_too_long', 'wont_start', 'wont_be_same', 'best_behind', 'record_flatters', 'will_slip']);
+export const DOUBTS: ReadonlySet<string> = new Set<TakeKind>(['deal_too_long', 'wont_start', 'wont_be_same', 'hot_start', 'best_behind', 'playoffs_no', 'record_flatters', 'will_slip']);
 /** The takes about what he does, not his job here: they can't be settled once he plays elsewhere. */
-const RANKED: ReadonlySet<string> = new Set<TakeKind>(['best_behind', 'next_step']);
+const RANKED: ReadonlySet<string> = new Set<TakeKind>(['best_behind', 'next_step', 'hot_start']);
 
 export interface TakeConfig {
   /** How much each kind is worth saying, 0 to 1: rarer and braver first. 0 turns a kind off. */
@@ -84,6 +90,14 @@ export interface TakeConfig {
   /** ...and already near: about three quarters of what tenth place takes in a standard season. A stat not listed is never called. */
   near: Partial<Record<StatKey, number>>;
   risesIn: number;
+  /** The first month: the games played when he says who makes the playoffs (4), the wins it takes to say yes (3) and the wins that make him say no (1). */
+  firstLook: number;
+  goodStart: number;
+  badStart: number;
+  /** `hot_start`: big games it takes (2), by this week (4), in these stats. Passing yards aren't one: most starters would qualify. */
+  hotGames: number;
+  hotBy: number;
+  hotStats: readonly StatKey[];
   /** In season: the share of the schedule played before he judges a record (0.4), and the least still to play (0.3). */
   seenShare: number;
   leftShare: number;
@@ -108,12 +122,13 @@ export interface TakeConfig {
 export const DEFAULT_TAKE_CONFIG: TakeConfig = {
   worth: {
     deal_too_long: 0.9, deal_will_pay: 0.5, pick_will_start: 0.55, wont_start: 0.8, will_keep_job: 0.5, wont_be_same: 0.75,
-    best_behind: 0.8, next_step: 0.75, record_flatters: 0.85, better_than_record: 0.85, will_slip: 0.6, will_climb: 0.6,
+    best_behind: 0.8, next_step: 0.75, hot_start: 0.6, playoffs_yes: 0.65, playoffs_no: 0.65, record_flatters: 0.85, better_than_record: 0.85, will_slip: 0.6, will_climb: 0.6,
   },
   maxOpen: 5, maxOpenDoubts: 3, maxSame: 1, gapWeeks: 4, sameManYears: 2, leastWeight: 0.3,
   starterShare: 0.5, hurtShare: 0.5,
   longDeal: 3, lateRound: 4, earlyRound: 2, earlyYears: 2, provesIn: 2,
   peakRank: 5, backIn: 2, topRank: 10, youngAge: 25, risingBy: 0.15, near: { py: 2800, ry: 1200, cy: 950, sk: 9, ik: 3, tk: 120 }, risesIn: 2,
+  firstLook: 4, goodStart: 3, badStart: 1, hotGames: 2, hotBy: 4, hotStats: ['ry', 'cy'],
   seenShare: 0.4, leftShare: 0.3, goodRecord: 0.6, thinMargin: 1, poorRecord: 0.45, fatMargin: 1,
   luckShare: 0.1, pointsPower: 2.37,
   worryAges: [29, 30, 31], patience: [2, 3], lean: 0.3,
@@ -177,6 +192,9 @@ function verdict(t: Take, d: Desk): Verdict {
     }
     if (v) return v;
   }
+  // In or out is known when the regular season ends.
+  const berth = t.kind === 'playoffs_yes' || t.kind === 'playoffs_no' ? d.now.find((f) => f.kind === 'playoffs' && f.when.year === by) : undefined;
+  if (berth) return { right: (berth.data['made'] === true) === (t.kind === 'playoffs_yes'), by: berth };
   const gone = d.now.find((f) => (f.kind === 'left' || f.kind === 'retired') && isAbout(f, t.about));
   if (gone) {
     if (gone.data['way'] === 'traded' || (RANKED.has(t.kind) && gone.kind === 'left')) return { drop: 'gone', by: gone };
@@ -203,7 +221,7 @@ function manVerdict(t: Take, d: Desk, season: Fact, by: number): Verdict {
       if (his && his.data['st'] === t.test['st'] && (num(his, 'n') ?? 0) > Number(t.test['n'])) return { right: true, by: his };
       return last && !his && !hurt ? { drop: 'unknown', by: season } : lastWord(false);
     }
-    case 'best_behind': {
+    case 'hot_start': case 'best_behind': {
       const rank = his && his.data['st'] === t.test['st'] ? num(his, 'rank') : undefined, up = rank !== undefined && rank <= Number(t.test['top']);
       if (up) return { right: false, by: his! };
       // Without a season to read there is no saying where he stood.
@@ -217,6 +235,7 @@ function teamVerdict(t: Take, season: Fact, by: number): Verdict {
   if (season.when.year !== by) return null;
   const [w, l, tie] = recordIn(season), [w0, l0] = [Number(t.test['w']), Number(t.test['l'])];
   switch (t.kind as TakeKind) {
+    case 'playoffs_yes': case 'playoffs_no': return { right: (season.data['playoffs'] === true) === (t.kind === 'playoffs_yes'), by: season };
     case 'record_flatters': return { right: l - l0 >= w - w0, by: season };
     case 'better_than_record': return { right: w - w0 >= l - l0, by: season };
     case 'will_slip': return { right: w + tie / 2 <= Number(t.test['earned']), by: season };
@@ -235,13 +254,16 @@ function ideas(d: Desk): Idea[] {
   const out: Idea[] = [];
   for (const f of d.now) {
     const id = f.players[0];
-    if (f.kind === 'game') out.push(...recordIdeas(d, f));
+    if (f.kind === 'game') out.push(...recordIdeas(d, f), ...startIdeas(d, f));
     else if (f.kind === 'season') out.push(...luckIdeas(d, f));
     else if (id) out.push(...manIdeas(d, f, id).filter((i) => i.kind === 'wont_start' || f.weight >= d.cfg.leastWeight));
   }
   const most = Math.max(1, ...out.map((i) => Number(i.test['apy'] ?? 0)));
   return out.map((i) => (i.test['apy'] === undefined ? i : { ...i, size: Number(i.test['apy']) / most }));
 }
+
+/** A year's regular-season facts of one kind so far. */
+const seen = (d: Desk, kind: string, y: number): Fact[] => d.all.filter((g) => g.kind === kind && g.when.year === y && g.when.week > 0 && g.when.week < PLAYOFFS);
 
 function manIdeas(d: Desk, f: Fact, id: PlayerId): Idea[] {
   const { cfg, temper } = d, y = f.when.year, age = num(f, 'age') ?? 0, worry = temper.worryAge + (POSITION_AGE_SHIFT[f.data['pos'] as Position] ?? 0), old = age >= worry;
@@ -265,6 +287,11 @@ function manIdeas(d: Desk, f: Fact, id: PlayerId): Idea[] {
     case 'injury': {
       const before = seasonsOf(d, id).find((g) => g.when.year === y - 1);
       return f.data['seasonEnding'] === true && old && before && hadJob(d, before) ? idea('wont_be_same', [before, f], { by: y + 1 }) : [];
+    }
+    case 'big_game': {
+      const st = f.data['st'], early = seen(d, 'big_game', y).filter((g) => isAbout(g, id) && g.data['st'] === st), last = seasonsOf(d, id).find((g) => g.when.year === y - 1);
+      if (f.when.week > cfg.hotBy || early.length !== cfg.hotGames || !(cfg.hotStats as readonly unknown[]).includes(st) || (last && last.data['rank'] !== undefined)) return [];
+      return idea('hot_start', [...early], { by: y, week: f.when.week, top: cfg.topRank, st: String(st) });
     }
     case 'player_season': return seasonIdeas(d, f, id, idea, old);
     default: return [];
@@ -293,12 +320,22 @@ function seasonIdeas(d: Desk, f: Fact, id: PlayerId, idea: (k: TakeKind, because
   return [];
 }
 
+/** The first month: who makes the playoffs, when that would be news. */
+function startIdeas(d: Desk, f: Fact): Idea[] {
+  const { cfg } = d, [w, l, t] = recordIn(f), games = seen(d, 'game', f.when.year), last = d.all.filter((g) => g.kind === 'season').at(-1);
+  if (f.when.week >= PLAYOFFS || w + l + t !== cfg.firstLook || games.length !== cfg.firstLook) return [];
+  const test = { by: f.when.year, games: cfg.firstLook, w, l, t }, was = last?.data['playoffs'];
+  if (w >= cfg.goodStart && was !== true) return [{ kind: 'playoffs_yes', about: null, because: games, test }];
+  if (w <= cfg.badStart && was !== false) return [{ kind: 'playoffs_no', about: null, because: games, test }];
+  return [];
+}
+
 /** In season: does the record say more, or less, than the points do? Only when every game so far is in the facts. */
 function recordIdeas(d: Desk, f: Fact): Idea[] {
   const { cfg } = d, last = d.all.filter((g) => g.kind === 'season').at(-1);
   if (!last || f.when.week >= PLAYOFFS) return [];
   const [w, l, t] = recordIn(f), n = w + l + t, whole = played(recordIn(last)), left = whole - n;
-  const games = d.all.filter((g) => g.kind === 'game' && g.when.year === f.when.year && g.when.week < PLAYOFFS);
+  const games = seen(d, 'game', f.when.year);
   if (games.length !== n || n < cfg.seenShare * whole || left < cfg.leftShare * whole) return [];
   const points = games.reduce((a, g) => a + (num(g, 'us') ?? 0) - (num(g, 'them') ?? 0), 0), wins = winShare(w, l, t);
   const test = { by: f.when.year, w, l, t, points, left };

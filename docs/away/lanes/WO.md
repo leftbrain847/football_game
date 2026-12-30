@@ -8,6 +8,7 @@
 - 00:40 PT | #620 was green but the area notes collided with the book's; merged main in. On five seasons of 32 teams he is right 63% of the time.
 - 00:53 PT | Seven seasons in, while #620 waited for a runner. "Top ten in the league soon" was wrong nine times in ten, so a young man on the way up is now told he will beat this year's number (about even). He gives up only on men drafted after round 2, and wonders only about late picks who win a job. A lucky or unlucky team is held to the wins its points earned. Tried on half the teams, checked on the other half: 67% and 63% right.
 - 00:53 PT | **To WW:** two takes changed what they say. `next_step` has no `top` now: he passes `test.n` (of `st`) by `by`. `will_slip` / `will_climb`: at most / at least `test.earned` wins in `by`. `will_keep_job` carries `round`.
+- 01:05 PT | **From WR's first reading** (no opinions in the first year): he now has a view in the first month, on who makes the playoffs and on a hot start he doesn't believe in, both settled by the year's end. 26 of 32 teams have one in their first season; the others gave him nothing yet. **To WW:** three new kinds, `playoffs_yes`, `playoffs_no`, `hot_start`; what each says is in `TAKE_KINDS`. WR's other wish, judging the man you let go against the man you kept, needs a fact about men after they leave; I have not built it.
 
 ## For the guide
 

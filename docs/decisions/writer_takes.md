@@ -3,6 +3,7 @@
 J, 2026-12-29: one writer, "stories followed over years. I care less about the players you cut and more about the ones you kept/ signed." The opinions half of it is `src/league/writer/takes.ts`.
 
 - **A take can be wrong.** It is said when the facts lean one way and the end isn't known: a long deal for an older man, a sixth-rounder still waiting, a record the points don't back. Every kind, what it claims and the numbers it carries are listed in `TAKE_KINDS`.
+- **From the first month.** After four games he says who makes the playoffs, when that would be news, and which hot start won't last.
 - **Settled by facts, both ways.** A take names its last year (`by`). It is settled at a season's end, or when the man retires or is let go. Hurt for half the deciding year, traded away, or a season nobody recorded: it is dropped, and he claims nothing.
 - **Owned up to in his own words.** `ownUp` pairs a settled take with the line as it was printed. A take that never ran is never mentioned.
 - **Few.** At most one new take at a time, four weeks apart, five open at once, three of them doubts, one of a kind. The biggest deal of the spring before the smallest. One about a man at a time, and nobody who proved him wrong is doubted again.
