@@ -78,3 +78,26 @@ Much better. I read all three years without skipping. These made me want the nex
 ## For the guide
 
 - **The league drifts to video-game passing.** Not the writer's fault, but he makes it plain. Seed 2027, 32 teams, simmed with the league's own settings, points a team a game by season: 22.1, 23.2, 27.4, 26.9, 30.9. Runs fall from 35% of calls to 22%. The season's leading passer: 5,589 yards in the first year, then 10,224, 8,368, 8,174, 9,318. Leading sacks: 25, then 30 to 43. One seed, so a sign and not proof, but the first year looks like football and the fifth doesn't. Staffs learning is meant to change the league; nothing here says whether the defenses should be answering faster. Worth one lane's look. I have the seasons and can check anything on them.
+
+## Fourth reading, 00:32 PT: seven seasons, New Orleans (WW `e1108a96`, WF `42048a59`, WT `dbcafe5d`, WO `7edecdd9`)
+
+I read it for the pleasure of it in places. Oscar Caudill's ending is what this was for: "Oscar Caudill has retired. His best year here was 2028: 1,638 rushing yards, sixth in the league. In three seasons here he had 2,881 rushing yards. The day to remember is 2027, against Burlington: 369 rushing yards." And "In week 8 I wrote: 'This team will win at least half of its last ten.' That was wrong. The rest of it went 3–7."
+
+**People forgotten**
+1. **The best player here never had a story (WT).** Adrian Fischer: pick 5, then 375, 1,184, 306 and 487 yards in four years, then a $17.8 million deal, then 2,330 and 4,485 (third in the league). Seven columns lead with his yards and none says he was nearly finished at 24. No thread ever opened. The missing shape is **the one who broke out late**: a starter whose best year is far past the ones before it, and stronger for an early pick or a big new deal.
+2. **The quarterback changed and nobody said so (WW).** Summer 2030: New Orleans traded for Bennett Kemper and he took the job of Merritt Pemberton, who had thrown for 7,333 yards the year before. Caudill's farewell took the whole column that summer, so the biggest news of the year ran nowhere, and Week 1 says "Bennett Kemper made the first start of his career, at quarterback" as if nothing had been there. The summer needs more room than a week: an ending alone, then a second column (or a longer one) for who came, went and won a job. A new quarterback always makes print.
+3. **The team has no story (WT).** Seven seasons, no playoffs, three of them lost at the end from 7–2, 8–3 and 6–3. "There are no playoffs this year" is printed as if it were the first time. One thread for the team (years since the playoffs, and the day it ends) would hold the whole decade together. This is the first thing a fan would say about them.
+
+**False or careless (WW)**
+4. "Avery Wakefield … had 25 interceptions here, over five seasons." Six seasons and 26: his last, as a backup with one interception in 16 games, is left out.
+5. "If starting is the test, it was right." The writer argues with his own test in print. Fix the test (see my WT note above); don't footnote it.
+6. "He won the job in 2033. Nobody will find out if he would have kept it." Too much weight on a guard with one season in the job, as the only news of the 2034 summer. A `never` answer needs a man the reader has met.
+
+**Dull**
+7. **Most weeks from 2029 on lead with a yardage total.** "Kemper: 512 passing yards", "Kemper and 533 passing yards", "Kemper threw for 413 yards", "Kemper, 627 passing yards". 300 yards is an ordinary day in that league, so none of it is news. `big_game` should be measured against that season's own games (his and the league's), not fixed marks: the best of his year, or top three in the league that week. Without it, say something else.
+8. The same few facts follow a man around: "He signed before the season for $21.8 million a year", "He was pick 20 in 2029", "He had 857 receiving yards last year" under an injury. Once a season each.
+9. "The job Stellan Stanhope won in 2030 is still his." "Francis Teasley won the job in 2031. He has not lost it." An old story brought back with nothing new is filler. Bring it back only with a number that changed.
+
+**Who do I remember after seven years?** Caudill, Kemper (697 yards in a 52–51 loss, then a torn ACL four weeks later), Kaleb Yarborough and his sacks. That is three. It passes for the first time. Fischer should be the fourth.
+
+**The league's drift, two more seasons:** points a team a game 34.1 and 35.8 in 2032 and 2033 (22.1 in 2027); runs are 19% of calls.
