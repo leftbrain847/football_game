@@ -8,6 +8,7 @@ import { DEFAULT_FRANCHISE_CONFIG, type FranchiseConfig } from '../franchise/con
 import { fullName } from '../franchise/player';
 import type { FranchiseState, Player, PlayerId } from '../franchise/types';
 import { DEFAULT_LEAGUE_SIM_CONFIG, type GameSimConfig, type LeagueSimConfig } from './config';
+import { calledSchemes } from './called_scheme';
 import { physicsKey, standardPhysics } from './physics_change';
 import { practiceChosen, practiceConfig } from './sandbox/practice';
 import { isAsk, practicingTraits, traitKey, type Dealt, type Practiced } from './trait_practice';
@@ -338,6 +339,8 @@ export function offseason(w: LeagueWorld, season: LeagueSeason, cfg: LeagueSimCo
     f = e.state; moves.push(...e.moves);
     if (e.answers) { f = withStayBook(f, year, e.answers); leftTeam = new Map(e.answers.filter((a) => a.outcome === 'left').map((a) => [a.player, a.team])); }
   }
+  // What each team's style is, as it called this season (off: the trade model's own seeded one).
+  const called = cfg.trades.calledSchemes ? calledSchemes(season.records, w.history.at(-1) ?? null) : undefined;
   // Worst record first (ties by the season's tiebreakers, reversed); the champion picks last.
   const ranked = rankTeams(f, season, f.league.teams.map((t) => t.id));
   const order = [...ranked].reverse();
@@ -346,11 +349,11 @@ export function offseason(w: LeagueWorld, season: LeagueSeason, cfg: LeagueSimCo
   // Which ratings the film says produce at each position, past overall (src/league/usage, `ratings`): none when off.
   const ratingPrefs = advice && model && model.seasons > 0 && model.cfg.ratings.enabled && !one ? Object.fromEntries(f.league.teams.map((t) => [t.id, model.ratingPrefs(t.id)])) : undefined;
   const points = one && model ? { of: (s: FranchiseState, pool: readonly PlayerId[]) => draftPoints(model, s, pool), max: model.cfg.oneWorth.maxDraftPoints } : undefined;
-  f = step(f, runDraft(f, order, prefs, cfg.game.weightBinLb, posPrefs, draft, ratingPrefs, heights, points), 'draft');
+  f = step(f, runDraft(f, order, prefs, cfg.game.weightBinLb, posPrefs, draft, ratingPrefs, heights, points, called), 'draft');
   // Everyone else aged a year already: a player with no experience drafted this year is a rookie from this class.
   const drafted = Object.values(f.players).filter((p) => p.experience === 0 && p.draft?.year === season.year).length;
   f = step(f, freeAgency(f, order, cfg, fcfg, prefs, acfg.prefs.faPoints, advice, leftTeam), 'freeAgency');
-  const t = aiTrades(f, order, cfg, fcfg, C ? (s, sides) => tradeFits(s, sides, year, C) : undefined, advice);
+  const t = aiTrades(f, order, cfg, fcfg, C ? (s, sides) => tradeFits(s, sides, year, C) : undefined, advice, called);
   f = step(f, t.state, 'trade');
   // Still over the cap: cut down to it.
   if (C) f = step(f, capCuts(f, year, cfg.trades.starters, C, fcfg.roster, advice?.worthTo), 'cuts');

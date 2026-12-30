@@ -8,7 +8,7 @@ import {
   picksOwnedBy, playerAsset, playerValueTo, POSITIONS, repsOf, tradeContext, type MoveOutlook, type Asset, type FranchiseState, type TradeSides,
 } from '../../franchise';
 import { teamName } from '../../teams';
-import { leagueTradeModels, worldOf } from '../../league';
+import { atSeasonClock, sheetTradeModels, tradeDeadline } from '../../league/trade_rules';
 import { add, chip, openSheet } from '../explore/dom';
 import { el } from '../ui';
 
@@ -31,8 +31,8 @@ export function openTradeSheet(o: TradeSheetOptions): void {
   const { state } = o, me = state.userTeamId, p = state.players[o.playerId];
   const them = state.league.teams.find((t) => state.rosters[t.id]?.active.includes(o.playerId) || state.rosters[t.id]?.practice.includes(o.playerId));
   if (!me || !p || !them) return;
-  // The other team weighs the offer as its staff weighs its own trades: with its film's points for each man (one worth).
-  const cfg = DEFAULT_TRADE_CONFIG, ctx = tradeContext(state, cfg, leagueTradeModels(worldOf(state))), offer = new Map<string, Asset>();
+  // The other team weighs the offer as its staff weighs its own trades: with its film's points for each man (one worth), and its style as it calls plays.
+  const cfg = DEFAULT_TRADE_CONFIG, ctx = tradeContext(atSeasonClock(state), cfg, sheetTradeModels(state)), offer = new Map<string, Asset>(), deadline = tradeDeadline(state, cfg);
   const s = openSheet(o.host, `Trade for ${fullName(p)}`);
   const worth = playerValueTo(ctx, them.id, p.id);
   const verdict = el('section', { className: 'tr-verdict' });
@@ -60,9 +60,9 @@ export function openTradeSheet(o: TradeSheetOptions): void {
   };
   const judge = (): void => {
     const v = evaluateTrade(ctx, sides());
-    const head = offer.size === 0 ? 'Add picks or players to make an offer.' : `${DECISION[v.decision] ?? v.decision} · interest ${Math.round(v.interest * 100)}%`;
+    const head = !deadline.open ? deadline.text : offer.size === 0 ? 'Add picks or players to make an offer.' : `${DECISION[v.decision] ?? v.decision} · interest ${Math.round(v.interest * 100)}%`;
     verdict.className = `tr-verdict ${offer.size === 0 ? '' : v.decision}`;
-    verdict.replaceChildren(el('b', { text: head }), ...(offer.size ? [el('ul', {}, v.reasons.map((r) => el('li', { text: r.text })))] : []));
+    verdict.replaceChildren(el('b', { text: head }), ...(offer.size && deadline.open ? [el('ul', {}, v.reasons.map((r) => el('li', { text: r.text })))] : []));
     accept.disabled = offer.size === 0 || !v.accept;
     drawRoom();
   };
@@ -97,6 +97,7 @@ export function openTradeSheet(o: TradeSheetOptions): void {
   add(s.body,
     el('p', { className: 'muted', text: `${p.position} · ${teamName(them)} · OVR ${overall(p)}. To them he is ${ROLE[worth.role] ?? worth.role}.` }),
     el('section', { className: 'tr-moves' }, [el('b', { text: 'If you move him' }), el('ul', {}, moves.map(moveRow))]),
+    ...(deadline.open ? [el('p', { className: 'muted tr-deadline', text: deadline.text })] : []),
     verdict,
     room,
     el('div', { className: 'tr-row' }, [accept]),

@@ -64,4 +64,6 @@ export interface DraftState {
    * `doublingPoints`). His role on the roster and the cut after the draft read the points as they are. Absent: no limit.
    */
   usagePointsMax?: number;
+  /** Each team's style, a key of `TradeConfig.schemes`, as its board weighs positions by it. Absent: the trade model's own. */
+  schemes?: Record<TeamId, string>;
 }
