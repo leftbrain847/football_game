@@ -20,6 +20,7 @@ import { playName, playRowOf, type OpenPlay } from './play_link';
 import { stackGo, stackOf } from '../nav/view_state';
 import { loadPlayRecord } from './play_record';
 import { spreadFilmView, spreadStory, type SpreadNames } from './spread';
+import { playStanding, playStandingEl } from './play_standing';
 import { startPlayRep } from './play_rep';
 import { playsStore } from '../plays/store';
 import { reelShelf } from '../plays/reels';
@@ -368,6 +369,8 @@ export function openLeague(o: LeagueScreenOptions): void {
     const l = leagueOf(o.state()), program = l?.adapt?.lore[r.id]?.program;
     const record = program ? loadPlayRecord(o.state(), program).catch(() => null) : null;
     const views = program && record ? playViews(program, l?.rules ?? {}, record) : null;
+    // A play nobody runs any more stands nowhere.
+    const standing = program && r.died === null ? playStanding(o.state(), r.id) : null;
     const here = (): void => play(r, out, backLabel, from);
     // Its lineage and copies in the Story tab: on from the insight pages it came from, or fresh from Story.
     const tree = (): void => {
@@ -390,6 +393,7 @@ export function openLeague(o: LeagueScreenOptions): void {
         stat('Snaps', num(r.snaps)), stat('Per play', r.epa !== null ? pts(r.epa) : '–'), stat('Teams now', r.died !== null ? '0' : num(r.teams)),
       ]),
       ...(DEFAULT_SPREAD_CONFIG.enabled && r.user ? [whereItWent(r.id, returnTo(here))] : []),
+      ...(standing ? [section('Where it stands', playStandingEl(standing, (t) => teamOf({ id: t } as TeamTag)?.abbreviation ?? t))] : []),
       ...(views ? [
         section('The play', views.still, el('p', { className: 'ui-note', text: r.kind === 'run' ? 'The back\'s path from the formation it lines up in.' : 'Every route from the formation it lines up in.' })),
         section('One snap of it', views.film),

@@ -3,6 +3,9 @@
  * (designer.ts, defense_designer.ts) read and write only through these, so a play is drawn and tested the same way in
  * both. Copies between the two are by value (src/client/design/copy.ts).
  */
+import { executionOf } from '../../league/adapt/know';
+import type { BookEntry } from '../../league/adapt/staff';
+import { knowsLine } from '../league/play_standing';
 import { DEFAULT_GAME_CONFIG, deepMerge, type GameConfig } from '../../../engine/src';
 import type { FranchiseState } from '../../franchise';
 import {
@@ -150,6 +153,8 @@ export function franchisePlayHost(o: FranchiseHostOptions): PlayHost {
     body();
   }
 
+  /** Your team's own hold on this design (the version in its book), when it has it. */
+  const mine = (s: FranchiseState, id: string): BookEntry | undefined => leagueOf(s)?.adapt?.staffs[s.userTeamId ?? '']?.book.find((e) => e.origin === 'user' && (e.program.id === id || e.program.id.startsWith(`${id}-`)));
   return {
     get owner() { return o.state().league.name; },
     hero: HOST_WORDS.franchiseHero,
@@ -158,7 +163,7 @@ export function franchisePlayHost(o: FranchiseHostOptions): PlayHost {
       const s = o.state(), benched = benchedDesigns(s).map((x) => x.id);
       const n = teamsWith(s, d.id).length, bad = legalityOf(d, leagueRulesOf(s)).length;
       const off = benched.some((id) => id === d.id || id.startsWith(`${d.id}-`));
-      return `${off ? 'Benched: the league\'s rules changed' : toFix(bad)} · ${n ? `in ${n} playbook${n === 1 ? '' : 's'}` : 'in no playbook yet'}`;
+      return `${off ? 'Benched: the league\'s rules changed' : toFix(bad)} · ${n ? `in ${n} playbook${n === 1 ? '' : 's'}` : 'in no playbook yet'}${mine(s, d.id) ? ` · your team knows it ${Math.round(executionOf(mine(s, d.id)!).known * 100)}%` : ''}`;
     },
     create: (kind) => {
       if (locked(o)) return null;
@@ -191,7 +196,8 @@ export function franchisePlayHost(o: FranchiseHostOptions): PlayHost {
         const go = o.openPlay?.(id, back);
         return go ? [playName(ids.length > 1 ? `${lore[id]!.program.name} (version ${i + 1})` : lore[id]!.program.name, go)] : [];
       });
-      return links.length ? [el('p', { className: 'ui-note dz-league' }, [document.createTextNode('In the league: '), ...links.flatMap((b, i) => (i ? [document.createTextNode(' · '), b] : [b]))])] : [];
+      const held = mine(o.state(), d.id);
+      return links.length ? [...(held ? [knowsLine(executionOf(held))] : []), el('p', { className: 'ui-note dz-league' }, [document.createTextNode('In the league: '), ...links.flatMap((b, i) => (i ? [document.createTextNode(' · '), b] : [b]))])] : [];
     },
   };
 }

@@ -242,6 +242,18 @@ button.wc-line:hover .wc-line-text { color: var(--c-ink); }
 .tf-lines b { color: var(--c-ink); font-size: 0.95rem; }
 .tf-lines span { color: var(--c-ink-2); font-size: 0.85rem; }
 .tf-all { margin: 0 0 var(--sp-3); }
+/* Where a play stands (play_standing.ts): Surprise to Solved, and how well your team knows it. */
+.ps { display: flex; flex-direction: column; gap: var(--sp-4); }
+.ps-row { display: flex; flex-direction: column; gap: var(--sp-2); }
+.ps-row p { margin: 0; }
+.ps-head, .ps-ends { display: flex; justify-content: space-between; gap: var(--sp-2); }
+.ps-head span { color: var(--c-ink-2); }
+.ps-head b { color: var(--c-ink); }
+.ps-ends { color: var(--c-ink-3); font-size: 0.8rem; }
+.ps-bar { display: block; width: 100%; height: 8px; }
+.ps-track { fill: var(--c-line); }
+.ps-mid { fill: var(--c-ink-3); }
+.ps-mark, .ps-fill { fill: var(--c-accent); }
 
 /* What pays (Roster): the commissioner's measured weights and adjusted overall (what_pays.ts). */
 .wp { display: flex; flex-direction: column; gap: var(--sp-2); }
