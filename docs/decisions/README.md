@@ -30,6 +30,7 @@ One file per topic. Read the file for the area you're changing before you change
 - [Momentum on a turn](momentum_on_a_turn.md): engine `sim.turnCost` (`engine/src/config/sim.ts`, applied in `integrate`, `sim/steering.ts`).
 - [Run realism (test)](run_realism_test.md): ;
 - [Double teams hold their side](double_teams_hold_their_side.md): the second man in a block (most often a puller who doubles) was placed beside the first on the side opposite the one he stood on (`trenchTic
+- [The writer's opinions](writer_takes.md): `src/league/writer/takes.ts` makes takes from facts, settles them by later facts, and owns up in the words that were printed.
 - [XFL try](xfl_try.md): `specialTeams.tries.mode` = `kick` (extra point or two, standard) or `xfl` (no kick: 1 from the 2, 2 from the 5, 3 from the 10, the engine's
 - [House rules on the try](house_rules_on_the_try.md): house rules now rule on a two-point (or XFL) try's snap as on any other (`applyTwoPoint(..., { drive, events })` in engine `series/specialTe
 - [Watch](watch.md): Watch ▸ (pause menu, from a picker) turns the game screen to AI v AI: the AI calls both sides (`theirCall`), `nextPlay(..., wat
@@ -42,6 +43,7 @@ One file per topic. Read the file for the area you're changing before you change
 - [The writer's stories over years](the_writers_stories.md): J, 2026-12-29: one thread a man for as long as he's here; it opens only when the facts make a story, asks a question and answers it from the seasons that follow
 - [Milestone captions](milestone_captions.md): in a franchise game (Exhibition or a season game;
 - [Scouting and the draft](scouting_and_the_draft.md): `src/franchise/scouting/` and `src/franchise/draft/` are pure;
+- [Who he is](who_he_is.md): J, 2026-12-29: what you know of a man's five scores, surer every season and faster on your team, in words; the one list of what they change, sizes from the code.
 - [A league that runs itself](a_league_that_runs_itself.md): `src/league/` is pure.
 - [The adaptive league](the_adaptive_league.md): `src/league/adapt/` (pure), on with `newWorld(franchise, { adaptive: true })`;
 - [Injuries and rotation](injuries_and_rotation.md): `src/league/injury.ts` (pure).
@@ -92,16 +94,20 @@ One file per topic. Read the file for the area you're changing before you change
 - [League insight](league_insight.md): the League section opens on Story.
 - [Design system and shell](design_system_and_shell.md): see `docs/design-system.md`.
 - [Contracts and the cap](contracts_and_the_cap.md): `src/franchise/contracts/` (pure;
+- [He has a say when his deal ends](he_has_a_say.md): each man weighs his years here, winning, his job, money; asks less, more, or leaves; the same for every team; built off (`LeagueSimConfig.stay`).
 - [Transactions and weekly depth](transactions_and_weekly_depth.md): `src/league/transactions.ts` (pure).
 - [NFL Data](nfl_data.md): J's NFL Data app (leftbrain847/nfl_roster_grader's `src/package`) runs in the game on the league's own record only.
 - [Sandbox](sandbox.md): `src/league/sandbox/` (pure) and `src/client/sandbox/` (`mountSandbox(root, ctx)` / `openSandbox`;
 - [House rules: three formats on trial](house_rules_formats.md): J (2026-12-29) tries Sentence, Chain and Idea behind one switch over the same rules, then picks one; practice snaps (100, 300, 500 or 1,000) are one setting.
 - [House rules checked against the league's rules](house_rules_checked_against_the_league_s_rules.md): the Sandbox's house rule checks read the rules the rule will really play under (`pendingConfig` in `src/league/sandbox/index.ts`: the league
+- [The writer's memory](the_writers_memory.md): what the writer keeps in a save and why, how a year is packed, and how it stays out of every game (2026-12-30).
+- [The writer's words](writer_words.md): how a week becomes a headline and a few lines, and how every line is checked against the facts.
 - [One writer for the touchback spot](one_writer_for_the_touchback_spot.md): the Sandbox's field length scales the touchback spot, which is also the commissioner's Touchback rule.
 - [League setup and the rules lab](league_setup_and_the_rules_lab.md): an idea of what's working", play test Red v Blue): `pre_draft` and `full_draft` starts open League setup (`src/client/lab/setup.ts`) between
 - [No forward passes, for real](no_forward_passes_for_real.md): three fixes.
 - [One adaptive chooser](one_adaptive_chooser.md): every adaptive staff decision goes through `src/league/adapt/choose.ts` (pure;
 - [Laterals, learned](laterals_learned.md): in an adaptive league each offense's staff decides how often its carriers lateral, every snap, through the one chooser (`callLateral` in `sr
+- [A direct snap to a man lined up wide](far_snap.md): J, 2026-12-29: a designed direct snap to a split receiver put the ball in his hands at once, 23 yards away, for 19 yards a snap; `next.pb.farSnap` throws it there; off until its switch-on.
 - [Fourth down by win probability](fourth_down_by_win_probability.md): `src/league/adapt/wp.ts` (pure, numbers in `DEFAULT_WP_CONFIG`) is the league's own WP model, fitted only from simulated snaps (never real d
 - [Team makeup and usage learned](team_makeup_and_usage_learned.md): `src/league/usage/` (pure, adaptive leagues only, all numbers in `DEFAULT_USAGE_CONFIG`;
 - [Every attribute evaluated](every_attribute_evaluated.md): one list of a player's evaluated attributes (`src/league/usage/attributes.ts`: every rating and body measure, typed so a new field cannot be left out) feeds the film's regression (a body measure in a rating's units by the film's own spread); height bins next to the weight bins, believed by men and only when clear of their own noise; each size counted once; one rule (men, clear of its own noise) for the height bins, the weight bins and the regression, each behind a switch, all on since 2026-12-27 at bar 2.5; one row per man (a man's seasons are one man's word; sizes read against their position; a longer memory for kinds of men); what was measured on whole leagues, before and after. One worth (`usage.oneWorth`, on since 2026-12-27, [switch-on](switch_on_2.md)): every roster decision (depth chart, draft, the cut after it, re-signing, free agency, trades, the market price) reads the same number for a man, his overall plus the film's points for him, worked out once per team and man per offseason; a draft board's price moves by at most 7 points of it.
@@ -115,6 +121,7 @@ One file per topic. Read the file for the area you're changing before you change
 - [Play grade, recall and Worth a look](play_grade_recall_and_worth_a_look.md): ";
 - [Kept plays, curated](kept_plays_curated.md): , an importance metric (Super Bowl winning, record breaking etc) and followed team/ players tops for 15-25 total."): `keepPicks` (`src/leagu
 - [Clock on the game screen](clock_on_the_game_screen.md): franchise games and quick play are clocked games (`runGame(..., { clocked: true })`, `FlowConfig.clocked`): `GameState.clock` is the engine'
+- [Too easy from the 2-yard line](money_goal_line.md): 2026-12-30: one habit scores four tries in five; the corner who waited past the goal line (fix built, off), and why it goes with the corner who reads runs sooner; the quick slants, still open.
 - [Clock presets](clock_presets.md): the league rulebook's Game clock rule (J, 2026-12-11): presets of quarter length and pace, with late-game windows scaled to the quarter, read by the simmed league and the screen's franchise games alike; Standard keeps the sim at 15 min and the screen at 5.
 - [Your clock](your_clock.md): from the pause menu, while calling a play, in a clocked game (franchise, quick play;
 - [Pre-snap control](pre_snap_control.md): with your play lined up (after the pick, before the snap).
@@ -157,6 +164,7 @@ One file per topic. Read the file for the area you're changing before you change
 - [The d-pad's play map](pad_play_map.md): which play each d-pad direction picks (read from the routes run and the run's hole), left/right flip, the fallbacks (`src/game/pad_plays.ts`), and the pre-snap gesture that calls them (`src/game/pad_swipe.ts`): only a tap in the middle hikes.
 - [Next gameplay](next_gameplay.md): J (2026-12-23): on-field features behind switches, each in its own slot (`engine/src/config/next/`, `src/game/next/`), on in every mode since 2026-12-25 (league games through `NEXT_ALL_ON`, the screen by default), one master switch in the gear sheet; league games play them too (re-pinned 2026-12-25). 2026-12-26: Conditions and Kicking run in the league's own game loop behind one league switch each (`GameSimConfig.conditions`, `kicking`): the conditions on since 2026-12-27 ([switch-on](switch_on_2.md)), the kicking still off (unfinished). 2026-12-26 (J): weather tuned up on paired games (footing down, grip, flight and wind up; rain and snow now lower scoring), and league kicks are kicked under the sky.
 - [New plays in the league](new_plays_in_the_league.md): J (2026-12-26): a staff's program can be one of the engine's new plays (`PlayProgram.concept`, the engine's own entry compiled as it is); ideas reach them by mutation where the league has New plays on, practice and film decide; one switch (`mutate.newPlays.enabled`); no golden moved.
+- [Your play spreads](your_play_spreads.md): J, 2026-12-29 (liked, not locked): who took a play you drew, what they changed, how it does and who found the answer; ships off.
 - [A tired player's energy bar](next_gameplay.md): J (2026-12-28): a bar over a man who lines up under 75% energy, gone when he has recovered; see-through after the snap (`src/game/next/energy_bar.ts`).
 - The run arrow (`runArrow`, `src/client/game/diagram.ts`): J (2026-12-29): "run plays should show the arrow from the ball carrier through the hole presnap"; at every level, in place of the hole dots.
 - [Input to response](input_response.md): a fresh press runs the next engine tick at once and owes the time (on only with Next gameplay), what still waits and why, the latency table.
@@ -193,3 +201,4 @@ One file per topic. Read the file for the area you're changing before you change
 - [The writer, read as a fan](the_writer_read.md): the bar his columns are read against: seven sample columns from real sim facts, what makes them work, and what bad ones look like.
 - [Understanding impacts](understanding_impacts.md): J, 2026-12-29: every choice says what it does before and what it did after, sizes from the game's own functions; the ranked table of where the screen falls short.
 - [The writer's facts](writer_facts.md): J, 2026-12-29: what the writer may stand on, kind by kind: read off what the league keeps, left out when it can't be known, weighted toward the men the team kept or signed.
+- [They're studying you: the staff report](scout_report.md): your habits before a game, counted from snaps you played, beside only what their defense does about each; off, for J to look at. What each part of the defense really goes by.

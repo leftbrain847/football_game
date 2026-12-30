@@ -14,9 +14,9 @@ J, 2026-12-29: "Less accounts, more depth, and stories followed over years. I ca
 | `streak` | week | `won` `n` `over` (true: it just ended) |
 | `first_place` | week | `place` `was` `took` (in the division) |
 | `rematch` | week | the playoff game against them last year: `vs` `year` `round` `us` `them` |
-| `playoffs` | last week | `made` `seed` `place` `w` `l` `t` |
+| `playoffs` | last week | `made` `seed` `place` `w` `l` `t`; `before` (seasons the league had played), `lastPlayoffs` and `lastTitle` (the years before this one; absent: never) |
 | `champion` | the final | `vs` `us` `them` `titles`; `players` are the starters |
-| `season` | the final's week | `w` `l` `t` `pf` `pa` `place` `playoffs` `seed` `champion` `lostRound` `rounds`, last year's `pw` `pl` `pt`; `before` = seasons the league has played, `best` / `worst` = more or fewer wins than all of them |
+| `season` | the final's week | `w` `l` `t` `pf` `pa` `place` `playoffs` `seed` `champion` `lostRound` `rounds`, last year's `pw` `pl` `pt`; `before` `lastPlayoffs` `lastTitle` as above; `best` / `worst` = more or fewer wins than every season before |
 | `drafted` | week 0 | `origin` `starts` (first on the opening chart) `active` |
 | `signed` | week 0, or the week the person did it | `apy` (thousands) `years` `starts` `rookie` `undrafted` `from` `fromName` `back` (he was here last) |
 | `kept` | week 0 | signed again when his deal was up: `apy` `years` `starts`, last season's `started` of `of` games |
@@ -24,7 +24,7 @@ J, 2026-12-29: "Less accounts, more depth, and stories followed over years. I ca
 | `contract_year` | week 0 | a starter in the last year of his deal: `apy` |
 | `tenure` | week 0 | a round number of `seasons` here: `starts` |
 | `growth` | week 0 | overall `was` `now` `up` |
-| `won_job`, `lost_job` | week 0 (`summer`) or the week the staff changed it | he started nowhere before, or starts nowhere now: `slot` `trial`, the other man's name in `from` / `to` (second in `players`) |
+| `won_job`, `lost_job` | week 0 (`summer`) or the week the staff changed it | he started nowhere before, or starts nowhere now: `slot` `trial`, the other man's name in `from` / `to` (second in `players`). In season `won_job` also has `again` (he was the starter earlier this season and won it back) and `startsBefore` (his starts this season before it, standing in included) |
 | `moved` | week | the staff starts him at another position's spot: `slot` `from` `trial` `started` (he was a starter already) |
 | `usage` | week | a back's carries or a receiver's catches, twice or half what they were: `st` `more`, `n` in the last `games`, `nBefore` in the `before` games before them, and the yards (`yst` `yards` `yardsBefore`) |
 | `passed_last` | week | his season so far passed all of last year's: `st` `n` `last` `games` `lastGames` |
