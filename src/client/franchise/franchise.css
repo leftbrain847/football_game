@@ -230,6 +230,20 @@ button.cr-follow.on { background: var(--c-accent-soft); color: var(--c-accent); 
 .fr-worth-why { margin: 0; padding-left: 1.2em; color: var(--c-ink-2); font-size: 0.9rem; }
 .fr-worth-film:empty { display: none; }
 
+/* Coaches (coach.ts): yours introduced, and the one across the field. */
+.co-meet { margin: var(--sp-3) 0; }
+.co-title { margin: 0 0 var(--sp-1); font-size: 1rem; }
+.co-lines { list-style: none; margin: var(--sp-2) 0; padding: 0; }
+.co-lines li { padding: var(--sp-2) 0; }
+.co-lines li + li { border-top: 1px solid var(--c-line); }
+.co-lines p { margin: 0; }
+.co-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-2); }
+.co-head b { color: var(--c-ink); }
+.co-head span { flex: 0 0 auto; color: var(--c-ink-3); font-size: 0.85rem; }
+.co-meet button { width: 100%; }
+button.co-rival { display: flex; align-items: center; gap: var(--sp-2); width: 100%; min-height: 44px; margin-top: var(--sp-2); padding: var(--sp-2) 0; background: transparent; border: 0; border-radius: 0; border-top: 1px solid var(--c-line); color: var(--c-ink-2); text-align: left; font: inherit; font-size: 0.9rem; }
+.co-rival-k { flex: 0 0 auto; color: var(--c-ink-3); }
+.co-rival-v { flex: 1; min-width: 0; color: var(--c-ink); }
 /* Your offseason (summer.ts) */
 .so-sum { margin: 0 0 var(--sp-2); font-size: var(--fs-md); font-weight: var(--fw-semi); color: var(--c-ink); }
 .so-part h3 { margin: var(--sp-5) 0 var(--sp-1); font-size: var(--fs-md); font-weight: var(--fw-semi); color: var(--c-ink); }
