@@ -25,6 +25,11 @@ describe('a clock-only rule change', () => {
     expect(sameFootball('{}', key({ customRules: { list: [{ when: [{ id: 'run' }], then: { id: 'offensePoints', n: 1 } }] } }))).toBe(false);
   });
 
+  it('reads the same settings in any order, and nothing at all as a change', () => {
+    expect(sameFootball('{"a":1,"b":{"c":2,"d":3}}', '{"b":{"d":3,"c":2},"a":1}')).toBe(true);
+    expect(sameFootball('', '{}')).toBe(false);
+  });
+
   it('fades film as an ordinary offseason does', () => {
     const w = newWorld(smallFranchise(11), { adaptive: true }), me = Object.keys(w.adapt!.staffs)[0]!, cfg = { ...DEFAULT_ADAPT_CONFIG, invent: { ...DEFAULT_ADAPT_CONFIG.invent, maxIdeas: 0 } };
     const a = { ...w.adapt!, staffs: Object.fromEntries(Object.entries(w.adapt!.staffs).map(([t, s]) => [t, { ...s, beliefs: { 'base.slants': [100, 10] as [number, number] } }])) };
@@ -32,5 +37,15 @@ describe('a clock-only rule change', () => {
     expect(kept({})).toBe(100 * cfg.keep);
     expect(kept(withRule({}, clock, CLOCK_PRESETS[0]!.id))).toBe(100 * cfg.keep);
     expect(kept(withRule({}, downs, 3))).toBe(100 * cfg.keepOnRuleChange);
+  });
+
+  it('tries as many new plays as any offseason, and still fades what the clock itself decides', { timeout: 60_000 }, () => {
+    const w = newWorld(smallFranchise(11), { adaptive: true }), me = Object.keys(w.adapt!.staffs)[0]!, a = { ...w.adapt!, wp: { sigma: 13.86, epWeight: 1, samples: {}, convert: { d1: [100, 60] as [number, number] } } };
+    const run = (rules: object) => adaptOffseason(w.franchise, a, emptyTape(), 2028, rules, DEFAULT_LEAGUE_SIM_CONFIG.game, { ...DEFAULT_ADAPT_CONFIG, invent: { ...DEFAULT_ADAPT_CONFIG.invent, snaps: 1, screen: { snaps: 0, margin: 0 } } }, { teams: [me] });
+    const plain = run({}), timed = run(withRule({}, clock, CLOCK_PRESETS[0]!.id)), ruled = run(withRule({}, downs, 3));
+    expect(timed.report.tried).toBe(plain.report.tried);
+    expect(ruled.report.tried).toBeGreaterThan(plain.report.tried);
+    expect(timed.adapt.wp!.convert['d1']![0]).toBe(100 * DEFAULT_ADAPT_CONFIG.keepOnRuleChange);
+    expect(plain.adapt.wp!.convert['d1']![0]).toBe(100 * DEFAULT_ADAPT_CONFIG.keep);
   });
 });

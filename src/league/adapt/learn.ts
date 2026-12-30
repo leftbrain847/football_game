@@ -376,6 +376,9 @@ export interface AdaptOffseasonOptions {
   teams?: readonly TeamId[];
 }
 
+/** The same settings in one key order: a rulebook put together again holds them in another, and nothing changed. */
+const inOrder = (v: unknown): unknown => (Array.isArray(v) ? v.map(inOrder) : typeof v === 'object' && v !== null ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, x]) => [k, inOrder(x)])) : v);
+
 /** A rulebook without its game clock (every path the clock rule writes, and what that leaves empty). */
 function withoutClock(rules: DeepPartial<GameConfig>): unknown {
   const drop = (o: unknown, [k, ...rest]: readonly string[]): unknown => {
@@ -391,7 +394,12 @@ function withoutClock(rules: DeepPartial<GameConfig>): unknown {
  * Do two rulebooks (as `AdaptState.rulesKey` keeps them) play the same football? A change to the clock alone is not a
  * new game: what beats what on a snap is what it was, so the staffs keep what they know (J's hidden parts list, 2026-12-30).
  */
-export const sameFootball = (a: string, b: string): boolean => a === b || JSON.stringify(withoutClock(JSON.parse(a) as DeepPartial<GameConfig>)) === JSON.stringify(withoutClock(JSON.parse(b) as DeepPartial<GameConfig>));
+export function sameFootball(a: string, b: string): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  const [x, y] = [a, b].map((k) => JSON.stringify(inOrder(withoutClock(JSON.parse(k) as DeepPartial<GameConfig>))));
+  return x === y;
+}
 
 /**
  * The adaptive offseason for every staff, after `tape` (the season's film) and before next season's games.
@@ -401,13 +409,15 @@ export const sameFootball = (a: string, b: string): boolean => a === b || JSON.s
 export function adaptOffseason(state: FranchiseState, a: AdaptState, tape: Tape, year: number, rules: DeepPartial<GameConfig>, game: GameSimConfig = DEFAULT_LEAGUE_SIM_CONFIG.game, cfg: AdaptConfig = DEFAULT_ADAPT_CONFIG, o: AdaptOffseasonOptions = {}): { adapt: AdaptState; report: OffseasonReport } {
   const rulesKey = JSON.stringify(rules), changed = !sameFootball(rulesKey, a.rulesKey);
   const keep = changed ? cfg.keepOnRuleChange : cfg.keep, seed = state.seed;
+  // How much of the game is left, and what points are worth by then, are the clock's own: those fade on any change.
+  const keepTimed = rulesKey !== a.rulesKey ? cfg.keepOnRuleChange : cfg.keep;
   // What situations are worth, refit from this season's snaps (old film fades like the beliefs do).
   // One expected-points source (./ep_table.ts): only film of this game counts (`epRulesKey` of `game.engine`: rules,
   // physics, clock, engine version). Older film under another key is dropped, not faded, and of the season just played
   // only the games played under this key are added (`Tape.epBy`: a rulebook changed part-way leaves the rest out).
   const oneEp = (game.oneEp ?? DEFAULT_ONE_EP).enabled, epKey = oneEp ? epRulesKey(game.engine) : undefined;
-  const ep = epKey !== undefined ? refitEp(a.epKey === epKey ? a.ep : {}, tape.epBy?.[epKey] ?? {}, cfg.keep) : refitEp(a.ep, tape.ep ?? {}, keep);
-  const wp = tape.wp || a.wp ? refitWp(a.wp, tape.wp, conversionsOf(tape.decisions), keep) : undefined;
+  const ep = epKey !== undefined ? refitEp(a.epKey === epKey ? a.ep : {}, tape.epBy?.[epKey] ?? {}, cfg.keep) : refitEp(a.ep, tape.ep ?? {}, keepTimed);
+  const wp = tape.wp || a.wp ? refitWp(a.wp, tape.wp, conversionsOf(tape.decisions), keepTimed) : undefined;
   const lore: Record<string, PlayLore> = {};
   for (const [k, v] of Object.entries(a.lore)) lore[k] = { ...v, snaps: v.snaps + (tape.plays[k]?.[0] ?? 0) };
   const names = new Set(Object.values(lore).map((l) => l.program.name));
