@@ -1552,6 +1552,8 @@ export function runGame(
   // game by quarter, and the last quarter already reported (or passed over while watching).
   let qrOn = loadQuarterReport(diffStore);
   let qrTally: QuarterTally = {};
+  // On the snap they are lined up on: they saw your loaded box and changed the play.
+  let theySwitched = false;
   let qrShown = 0;
   /** The quarter card's Continue while it shows (keys go to it and nothing else). */
   let qrGo: (() => void) | null = null;
@@ -2688,6 +2690,8 @@ export function runGame(
     onsideOpen = false;
     kick.drop();
     stage = s;
+    // The last snap's answer is not this one's (a kneel, or a snap you only watch, is lined up without a read).
+    adMemory.unread();
     // Every new snap starts centered, the dial back at its default (Change play is the same snap).
     if (!sameSnap && (s.kind === 'call' || (s.kind === 'theirs' && s.step === 'call'))) {
       holdS = PRE.holdS;
@@ -2887,6 +2891,7 @@ export function runGame(
     if (stage.kind !== 'theirs' || stage.step !== 'call') return;
     const p = C.defense.plays.find((x) => x.id === id);
     if (!p) return;
+    theySwitched = false;
     if (lg) {
       // A league game: their play is their staff's (or the engine caller's), your call and layers go on the step's snap.
       const l = lg.lineUp({ defense: yourDefenseCall(p, np.setup, base, defSeed()) }, leagueLayers);
@@ -3011,6 +3016,7 @@ export function runGame(
 
   /** They changed the play at the line: the words stay until their snap puts up its own, however long a pause holds it. */
   function theyChecked(): void {
+    theySwitched = true;
     window.clearTimeout(calloutTimer);
     hud.setHint(CHECK_WORDS);
   }
@@ -3926,7 +3932,7 @@ export function runGame(
     if (game.clock) {
       const after = applyPlay(game.series, state, cfg(), tape);
       const note = np.offense === 0 ? coachNote(tape, coachIn, cfg().moves, COACH) : null;
-      qrTally = addSnap(qrTally, { quarter: game.clock.quarter, side: np.offense === 0 ? 'offense' : 'defense', play: state, events: tape, outcome: after.last?.outcome ?? 'continue', yards: after.last?.yards ?? 0, note, ruling: houseRuling(after.last, cfg()) });
+      qrTally = addSnap(qrTally, { quarter: game.clock.quarter, side: np.offense === 0 ? 'offense' : 'defense', play: state, events: tape, outcome: after.last?.outcome ?? 'continue', yards: after.last?.yards ?? 0, note, answered: np.offense === 0 ? adMemory.answered() : null, checked: np.offense === 1 && theySwitched, ruling: houseRuling(after.last, cfg()) });
     }
     const r = g.playYours(l, taken.all, state, lgTry, lgPick);
     let records: PlayRecord[];
@@ -3985,7 +3991,7 @@ export function runGame(
     if (game.clock && !watching && !game.try && !tut && !repRun) {
       const last = res.record;
       const note = np.offense === 0 ? coachNote(tape, coachIn, cfg().moves, COACH) : null;
-      qrTally = addSnap(qrTally, { quarter: game.clock.quarter, side: np.offense === 0 ? 'offense' : 'defense', play: state, events: tape, outcome: last.outcome, yards: last.yards, note, ruling: houseRuling(applyPlay(game.series, state, cfg(), tape).last, cfg()) });
+      qrTally = addSnap(qrTally, { quarter: game.clock.quarter, side: np.offense === 0 ? 'offense' : 'defense', play: state, events: tape, outcome: last.outcome, yards: last.yards, note, answered: np.offense === 0 ? adMemory.answered() : null, checked: np.offense === 1 && theySwitched, ruling: houseRuling(applyPlay(game.series, state, cfg(), tape).last, cfg()) });
     }
     const row = liveLog?.snap(game, np, playId, state, tape, res.game, game.try ? 'twoPoint' : 'scrimmage');
     frames.push(state);
