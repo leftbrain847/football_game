@@ -96,7 +96,7 @@ const EXPECTED = {
   // (docs/decisions/kick_returns.md). Ablation = that one default off returns 5d516c89… and b5b04c10…; plays and inputs did not move.
   // games: carriers learn from their own moves and no drop-off for a repeated one (J, 2026-12-29; docs/decisions/carrier_own_moves.md): those two, and the stamp's first half moved, so the one expected-points table draws its bootstrap afresh (`epRulesKey`). Ablation = both defaults back under the previous stamp returns e2d07d5c….
   // games, long (and PLAY_LOG.engineVersion's second half): computer teams kneel and spike by the clock (`DEFAULT_LATE_CLOCK_PLAYS`), held
-  // for J by PR number (docs/decisions/kneel_and_spike.md). Ablation = that one default off returns 3268bad4… and e3d2701e…; plays and inputs did not move.
+  // for J by PR number (docs/decisions/kneel_and_spike.md). Ablation = `clockPlays` left out of the default returns 3268bad4… and e3d2701e…; plays and inputs did not move.
   games: 'ecf3a75c4dfb87a3e4661f6d40337ff4',
   // long: fourth down by win probability (above), on top of body collisions on top of run precision and the offseason's quick cut. Before: bodies in space (above, 2026-12-06). Before: adaptive staffs change depth charts in season (src/league/usage/inseason.ts: after each week, from the film,
   // promotions and moves across positions held stricter than the offseason's, the season carries the charts, the

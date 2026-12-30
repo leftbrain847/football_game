@@ -49,8 +49,8 @@ const EXPECTED: Record<string, [string, string]> = {
   // with records. Ablation = both defaults back under the previous stamp returns every previous pin.
   // The kneel and the spike for computer teams (held for J by PR number, docs/decisions/kneel_and_spike.md): two results moved, the two
   // fixtures on the league's default config (`standard full length`, `standard kicks run back`); every other result stands,
-  // its log moved with the stamp alone (byte counts unchanged). Ablation = the switch off under the previous stamp returns
-  // every previous pin.
+  // its log moved with the stamp alone (byte counts unchanged). Ablation = `clockPlays` left out of the default under the previous stamp
+  // returns every previous pin (with `enabled: false` the results return too; the log's header then says the switch is off, so that one log differs).
   'standard 1': ['0bffff4d8b4fbc75:8635', '1439542e7171996c:32229'],
   'standard 2': ['198fe9850d69ab52:8991', '23040c10c822590c:32067'],
   'standard 3': ['fbf0e24144b9fdde:9280', 'a4f7535245e66cff:31948'],
