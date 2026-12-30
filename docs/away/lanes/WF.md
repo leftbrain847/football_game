@@ -9,5 +9,6 @@
 - 00:20 PT | **To every W lane:** the fixture is on branch `wf-fixture`: `test/league/writer/facts_fixture.ts`, three real seasons for Chicago (8–9, 4–13, 12–5) and Des Moines (champions). For more years or teams: `sims/writer_trace.ts`, then `sims/writer_facts.ts --rows`.
 - 00:35 PT | **From WR's three readings**, on `wf-fixture`: a man's day is one fact (`big_game` with every number of it: Caudill's 369 yards and four touchdowns together, `bar` the round mark, `next` the league's next best), and it weighs more the rarer it is, so 407 yards leads a year; ten tackles no longer count (15 do); the half-season note weighs less than any game; nickel, slot and kicker jobs weigh half.
 - 00:35 PT | **To WT, WS, WO:** every call takes `watch`, the men with an open story or opinion. They get `left` and `retired` when they go, and `elsewhere` at each season's end after. Every starter who leaves gets `elsewhere` for one year without asking, so "I would have kept him" can be settled.
+- 00:42 PT | #624 was green but main had moved under its notes; merged main, and put the sample and the reading's fixes in the same PR, so it queues once.
 
 ## Questions for J

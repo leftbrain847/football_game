@@ -91,6 +91,8 @@ export function clockEventOfPlay(before: SeriesState, after: SeriesState, play: 
   else if (r.kind === 'noContest' || r.kind === 'tipped') stop = 'incomplete';
   else if (r.reason === 'outOfBounds') stop = 'outOfBounds';
   else if (out === 'firstDown' && config.clock.firstDownStops) stop = 'firstDown';
+  // A kneel or a spike has a length of its own (`config/clockPlays.ts`).
+  if (r.reason === 'kneel' || r.reason === 'spike') return { playSeconds: config.clockPlays.seconds[r.reason], stop };
   // A pass that falls incomplete stops the clock when it lands; any other play runs to the whistle.
   const playSeconds = stop === 'incomplete' ? ran : Math.max(ran, config.clock.minPlaySeconds);
   return { playSeconds, stop };
