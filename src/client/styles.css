@@ -242,9 +242,11 @@ button.ui-chip::after, button.ui-tab::after { content: ''; position: absolute; i
   left: 50%;
   bottom: calc(var(--sp-6) + var(--safe-b));
   z-index: 60;
+  /* Its words' own width: placed from the middle of the screen, it would wrap at half of it. */
+  width: max-content;
   max-width: min(92vw, 420px);
   padding: var(--sp-3) var(--sp-5);
-  border-radius: var(--r-pill);
+  border-radius: var(--r-lg);
   background: var(--c-select);
   color: var(--c-select-ink);
   font-size: var(--fs-sm);
