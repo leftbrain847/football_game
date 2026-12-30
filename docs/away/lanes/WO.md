@@ -20,10 +20,11 @@
   - `next_step` has no `top` any more. "{name} had {n} {units}, at {age}. He will have a better year than this by {by}." It is settled by a number, not a rank.
   - No words yet for `hot_start`, `playoffs_yes`, `playoffs_no` (on main) and `run_ends`, `slide_ends` (#671), so they are never printed. The first-month opinions WR asked for are the first three. `run_ends`: "That is {n} in a row. {team} will lose one of the next {next}."
   - `DOUBTS` is exported from `takes.ts`; the copy in `column.ts` lacks `hot_start`, `playoffs_no` and `run_ends`.
+- 03:22 PT | #671 merged. WJ has taken the words for my opinions, on `wj-joined` (its log, 02:46), so the order asked for below is no longer needed. My queue is done; on hourly wake-ups for orders or a red main.
 
 ## For the guide
 
-- **Needs an order to WW (or WJ), before the writer is ever switched on.** #633 merged with words for three opinions that say something other than what is judged, and none for five others. The exact lines are under "To WW" above (02:26). Checked at 02:44: neither `ww-verdicts` nor `wj-joined` has them. I have not touched the file: it is WW's, and its reader test has to change with it. If WW is done, order me to.
+- **Settled 02:46, WJ took it.** ~~Needs an order to WW (or WJ), before the writer is ever switched on.~~ #633 merged with words for three opinions that say something other than what is judged, and none for five others. The exact lines are under "To WW" above (02:26). Checked at 02:44: neither `ww-verdicts` nor `wj-joined` has them. I have not touched the file: it is WW's, and its reader test has to change with it. If WW is done, order me to.
 
 - **A back who breaks the game.** In my standard league (seed 4242, `sims/writer_trace.ts` on `wf-facts`) Wilmington's back, `p001177`, ran for 8,353 yards and 114 touchdowns in his second season: 524 carries, 404 broken tackles, 16 yards a carry. Counted from the season's own totals. He is 230 lb and rated 98 to 99 in speed, acceleration, agility, elusiveness, jumping and ball security. The next man had 4,280. The team scored 899. Looks like B2's hunt, not mine; I have not looked for the cause.
 
