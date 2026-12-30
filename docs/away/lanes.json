@@ -43,24 +43,6 @@
    "repo": "leftbrain847/football_game",
    "prefix": "cf-",
    "done": false
-  },
-  {
-   "lane": "SC",
-   "repo": "leftbrain847/football_game",
-   "prefix": "sc-",
-   "done": false
-  },
-  {
-   "lane": "WI",
-   "repo": "leftbrain847/football_game",
-   "prefix": "wi-",
-   "done": false
-  },
-  {
-   "lane": "GA",
-   "repo": "leftbrain847/football_game",
-   "prefix": "ga-",
-   "done": false
   }
  ]
 }

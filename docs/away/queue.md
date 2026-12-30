@@ -1,7 +1,7 @@
 # Queue: away run, 2026-12-29 22:20 PT
 
 J, boarding a flight: "My incline is 5,6,1 and clip factory, but riff on 4, I could pivot into the full night going into 6 and 4 if you find great ideas to add depth".
-The first seven lanes are his picks. SC, WI and GA are the guide's riff on 4: he was told they will be built switched off unless he says otherwise.
+The first seven lanes are his picks. Item 4 has no lane: he likes some of the ideas and said "don't want them locked yet". Nobody builds any of it until he picks.
 
 ## KN: The kneel and the spike
 
@@ -30,18 +30,6 @@ Branch prefix `b4-`. Fourth downs, tries, field goals, punts, returns, onside ki
 ## CF: Clip factory
 
 Branch prefix `cf-`. The game finds its best plays and cuts vertical clips of 6 to 15 seconds, with nobody choosing by hand. Pick with what exists: the play grade, reels, play of the week, milestones (docs/decisions/film_room.md, reels.md, play_of_the_week.md). Render the real players headless with `tools/clip/`; ffmpeg is on the machine. Fictional teams only, system fonts, no music you did not make. A tool under `tools/`, not in the app. Deliver 5 finished clips and a contact sheet to J in chat (SendUserFile). Post nothing anywhere, commit no video files.
-
-## SC: They're studying you
-
-Branch prefix `sc-`. Before a game, the report the other staff wrote on you, from your own snaps this season: a few counted habits (where you throw on third and long, what you run after a big gain), with their numbers, and what they plan for it. Built on where throws land (docs/decisions/defenses_learn.md) and your season's film. Counted, never invented; say when there is too little film. The point is play: you can show a habit and then break it, so what the report says must be what their defense really does. Off by default, held PR with screenshots for the screen.
-
-## WI: What if
-
-Branch prefix `wi-`. Pick one moment of a past season (a draft pick, a fourth down, an injury), change only that, and replay the seasons since in a copy; show the two histories side by side. Build on season snapshots, `regenerateSeason`, rewind and `src/league/insight/whatif.ts`, `compare.ts`. The real league is never touched. Start with one kind of moment end to end. Measure the time on a slowed browser. Off by default, held PR with screenshots.
-
-## GA: The ones that got away
-
-Branch prefix `ga-`. Remember every player a person cut, traded away or passed on in the draft, and say so when it matters: he scores on you, makes the top of a list, retires. Built on careers and moments (`src/franchise/career/`, docs/decisions/careers_and_following.md, milestone_captions.md). Counted facts only, quiet, never more than one line a game. Off by default, held PR with screenshots.
 
 ## The four hunts (B1 to B4) share this
 
