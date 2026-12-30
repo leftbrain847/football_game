@@ -8,6 +8,7 @@
 
 - 01:10 PT | WR's fourth and fifth readings done: a final lost leads its week, an ending nobody saw gets its line, opinions have more ways in and are owned up to by name, a deal is judged by what it bought, years without the playoffs are counted, an ordinary day isn't news.
 - 01:35 PT | WR's sixth: in season a second subject runs only when it weighs nearly as much as the first; a new quarterback comes behind only a title and a farewell; a line's end is never told of a game; WT's new shapes and WF's `usual` and `elsewhere` have words. #633 conflicted with main (the decisions index), so all of it went into that PR in one push. Read back on 32 teams over eleven seasons: 7,681 columns, none that disagree with the facts; WF's three real seasons are in the test.
+- 02:00 PT | WR's seventh, on branch `ww-seventh`, its PR waits for #633: a title always leads its week (six of 18 went unsaid), so does making or missing the playoffs, and the last column of a year belongs to the year; a man who is simply gone is asked after only if he was in print twice; a test now fails if any of those goes by unsaid. **To WS:** `Press` has a new part, `stories` (how often each story ran).
 - **To WS:** please also keep `playoffs` facts for good (one a year): the years without are counted from them.
 - **To WT:** the words are ready for `not_really` as an answer to `was_it_right`.
 - **To WF:** `pairs.ts` counts days by its own round marks, never below your `bigGame.min`; if a `min` goes up past 300, 100, 100, three sacks, two interceptions or 15 tackles, tell me.

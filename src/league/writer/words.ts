@@ -164,7 +164,7 @@ export function slotsOf(f: Fact | null, city: string, full: boolean, extra: Raw 
 
 /** A group of phrases for one kind that share a condition. New ones go on the end: a phrase's id is its place. */
 export const say = (on: string, at: Place, group: string, texts: readonly string[], when?: Phrase['when']): Phrase[] =>
-  texts.map((text, i) => ({ id: `${on}/${at}/${group}/${i}`, on, at, text, ...(when ? { when } : {}), ...(JOINS.has(group) ? { join: true } : {}), ...(POINTS[group] ? { point: POINTS[group] } : {}), ...(ALONE.has(`${on}/${group}`) ? { alone: true } : {}), ...(RESTS.has(`${on}/${at}/${group}/${i}`) ? { rest: 60 } : {}) }));
+  texts.map((text, i) => ({ id: `${on}/${at}/${group}/${i}`, on, at, text, ...(when ? { when } : {}), ...(JOINS.has(group) ? { join: true } : {}), ...(POINTS[group] ? { point: POINTS[group] } : {}), ...(ALONE.has(`${on}/${group}`) ? { alone: true } : {}), ...(LONG_RESTS.has(`${on}/${at}/${group}/${i}`) ? { rest: 120 } : RESTS.has(`${on}/${at}/${group}/${i}`) ? { rest: 60 } : {}) }));
 /** Groups whose phrases put together two things that came in one fact: where he was picked and what he became, his age and his years. */
 const JOINS = new Set(['late', 'late_starts', 'long', 'seasons', 'started', 'rookie', 'new', 'every', 'waited', 'up', 'prior', 'odd', 'unlucky', 'best', 'worst', 'win_good', 'loss_bad', 'over']);
 /** The points made about a man now and then, by group. */
@@ -175,9 +175,10 @@ const POINTS: Readonly<Record<string, string>> = {
 };
 /** Dry the first time, a tic by the third: about two seasons apart, and more. */
 const RESTS = new Set([
-  'big_game/headline/lost/0', 'big_game/headline/huge/0', 'big_game/headline/best/0', 'big_game/headline/huge/1', 'big_game/headline/far/0', 'big_game/item/top/0', 'big_game/item/top/1', 'big_game/item/top_said/0', 'big_game/item/top_said/1', 'game/headline/met/0', 'game/item/win/3', 'game/headline/loss/1', 'champion/headline/any/2', 'player_season/item/every/0', 'player_season/item/paid_little/0', 'player_season/item/up/1',
+  'big_game/headline/lost/0', 'big_game/headline/huge/0', 'big_game/headline/best/0', 'big_game/headline/huge/1', 'big_game/headline/far/0', 'big_game/item/top/0', 'big_game/item/top/1', 'big_game/item/top_said/0', 'big_game/item/top_said/1', 'game/headline/met/0', 'game/item/win/3', 'game/headline/loss/1', 'champion/headline/any/2', 'player_season/item/paid_little/0', 
   'kept/item/stat/1', 'streak/also/loss/2', 'season/item/odd/0', 'injury/item/twice/0', 'drafted/item/late/1',
 ]);
+const LONG_RESTS = new Set(['player_season/item/up/1', 'player_season/item/every/0']);
 const ALONE = new Set(['game/split_so_far', 'game/high', 'game/high_them', 'game/met_said', 'game/met_said_lost', 'game/met_turned', 'game/met_turned_lost']);
 
 export type Is = (r: Raw) => boolean;
@@ -305,7 +306,6 @@ const TEAM: Phrase[] = [
   ...say('playoffs', 'also', 'in', ['{team} is in the playoffs, seeded {seed}.', 'The playoffs are next, as the {seed} seed.'], yes('made')),
   ...say('playoffs', 'also', 'out', ['There are no playoffs this year.', 'That is the end of the season, {place} in the division.'], no('made')),
   ...say('season', 'headline', 'any', ['{rec}, all told', 'The year was {rec}']),
-  ...say('season', 'headline', 'split', ['{splitA}, then {splitB}'], has('splitA')),
   ...say('season', 'headline', 'prior', ['{prior} last year, {rec} this one', 'From {prior} to {rec}'], all(has('pw'), changed)),
   ...say('season', 'headline', 'same', ['{rec}, again'], all(has('pw'), not(changed))),
   ...say('season', 'item', 'any', ['{team} went {rec} and finished {place} in the division.', 'Over the year {team} scored {pf} points and allowed {pa}. The record was {rec}.']),
