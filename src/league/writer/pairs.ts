@@ -4,6 +4,7 @@
  * met. Counted from the team's own facts, and each value remembers the facts it was counted from, so a printed line
  * points at all of them. A value that can't be known for sure is left out, and no phrase that needs it is used. Pure.
  */
+import type { StatKey } from '../../franchise/career/stats';
 import type { PlayerId } from '../../franchise/types';
 import type { Fact, When } from './types';
 
@@ -15,8 +16,17 @@ export interface PairConfig {
   split: { games: number; since: number; apart: number };
   /** The most (or fewest) points of a season is only news after this many games. */
   highAfter: number;
+  /** Last year's number is worth bringing up from here on; below it there is nothing to remember. */
+  worth: Partial<Record<StatKey, number>>;
+  /**
+   * The round number a fan counts games by: 100 yards, three sacks. Never below what makes a day a fact at all
+   * (facts_config.ts `bigGame.min`): "he has not had one since" is only known of games that would have been told.
+   */
+  marks: Partial<Record<StatKey, number>>;
+  /** A place in the league is worth saying down to here. */
+  rank: number;
 }
-export const DEFAULT_PAIR_CONFIG: PairConfig = { split: { games: 3, since: 4, apart: 0.5 }, highAfter: 5 };
+export const DEFAULT_PAIR_CONFIG: PairConfig = { split: { games: 3, since: 4, apart: 0.5 }, highAfter: 5, worth: { py: 2000, ry: 500, cy: 400, rc: 40, sk: 4, ik: 3, tk: 60 }, marks: { py: 300, ry: 100, cy: 100, rt: 3, ct: 3, pt: 4, sk: 3, ik: 2, tk: 15 }, rank: 10 };
 
 const PLAYOFFS = 100;
 const before = (a: When, b: When): boolean => a.year < b.year || (a.year === b.year && a.week < b.week);
@@ -35,6 +45,7 @@ export function pairsOf(f: Fact, past: readonly Fact[], cfg: PairConfig = DEFAUL
   const put = (vals: Record<string, string | number | boolean | undefined>, facts: readonly Fact[]): void => {
     for (const [k, v] of Object.entries(vals)) if (v !== undefined && !(typeof v === 'number' && Number.isNaN(v))) { raw[k] = v; from[k] = facts.map((x) => x.id); }
   };
+  const ranked = (x: number): number | undefined => (x <= cfg.rank ? x : undefined);
   const { year, week } = f.when, id: PlayerId | undefined = f.players[0];
   const games = past.filter((x) => x.kind === 'game' && x.when.year === year && x.when.week < PLAYOFFS && !before(f.when, x.when)).sort((a, b) => a.when.week - b.when.week);
   const latest = games[games.length - 1], now = past.find((x) => x.kind === 'game' && x.when.year === year && x.when.week === week);
@@ -70,15 +81,18 @@ export function pairsOf(f: Fact, past: readonly Fact[], cfg: PairConfig = DEFAUL
   if (deal) put({ dealKept: deal.kind === 'kept', dealApy: n(deal, 'apy'), dealYears: n(deal, 'years') }, [deal]);
   // Last year, as it was counted at its end.
   const was = earlier.filter((x) => x.kind === 'player_season' && x.when.year === year - 1)[0];
-  if (was) put({ lyN: n(was, 'n'), lySt: was.data['st'] as string | undefined, lyRank: n(was, 'rank'), lyStarts: n(was, 'starts'), lyOf: n(was, 'of') }, [was]);
+  if (was && n(was, 'n') >= (cfg.worth[was.data['st'] as StatKey] ?? Infinity)) put({ lyN: n(was, 'n'), lySt: was.data['st'] as string | undefined, lyRank: ranked(n(was, 'rank')) }, [was]);
+  // A number small enough to be nothing isn't what his year was.
+  if (f.kind === 'player_season') raw['tells'] = Math.max(n(f, 'n') || 0, n(f, 'prev') || 0) >= (cfg.worth[f.data['st'] as StatKey] ?? Infinity);
   if (f.kind === 'big_game') {
-    const such = [...earlier.filter((x) => x.kind === 'big_game' && x.when.year === year && x.when.week < PLAYOFFS && x.data['st'] === f.data['st']), f];
-    if (whole && week < PLAYOFFS && such.length >= 2) {
-      const wins = such.map((x) => games.find((g) => g.when.week === x.when.week)).filter((g): g is Fact => !!g);
-      put({ times: such.length, least: Math.min(...such.map((x) => n(x, 'n'))), timesWon: wins.filter((g) => g.data['won'] === true).length }, [...such, ...wins]);
+    const mark = cfg.marks[f.data['st'] as StatKey] ?? Infinity;
+    // A day is one fact with every number of his in it, whichever leads.
+    const of = (x: Fact): number => (x.data['st'] === f.data['st'] ? n(x, 'n') : n(x, String(f.data['st'])));
+    const such = [...earlier.filter((x) => x.kind === 'big_game' && x.when.year === year && x.when.week < PLAYOFFS), f].filter((x) => of(x) >= mark);
+    if (whole && week < PLAYOFFS && such.length >= 2 && such.includes(f)) {
+      const theirs = such.map((x) => games.find((g) => g.when.week === x.when.week)).filter((g): g is Fact => !!g);
+      if (theirs.length === such.length) put({ times: such.length, mark, timesWon: theirs.filter((g) => g.data['won'] === true).length }, [...such, ...theirs]);
     }
-    const first = earlier.find((x) => x.kind === 'first_start' && x.when.year === year);
-    if (first) put({ firstWeek: first.when.week, sinceFirst: week - first.when.week }, [first]);
   }
   if (f.kind === 'injury') {
     const old = earlier.filter((x) => x.kind === 'injury');
@@ -91,8 +105,10 @@ export function pairsOf(f: Fact, past: readonly Fact[], cfg: PairConfig = DEFAUL
   }
   if (f.kind === 'retired' || f.kind === 'left') {
     const years = earlier.filter((x) => x.kind === 'player_season' && started(x));
-    if (years.length) put({ startedYears: years.length }, years);
-    const best = years.filter((x) => !Number.isNaN(n(x, 'rank'))).sort((a, b) => n(a, 'rank') - n(b, 'rank') || a.when.year - b.when.year)[0];
+    // Counted only when every season he has been here is in the facts.
+    const joined = n(f, 'joined'), known = !Number.isNaN(joined) && Array.from({ length: Math.max(0, year - joined) }, (_, i) => joined + i).every((y) => past.some((x) => x.kind === 'season' && x.when.year === y));
+    if (years.length && known) put({ startedYears: years.length }, years);
+    const best = earlier.filter((x) => x.kind === 'player_season' && n(x, 'rank') <= cfg.rank).sort((a, b) => n(a, 'rank') - n(b, 'rank') || a.when.year - b.when.year)[0];
     if (best) put({ bestYear: best.when.year, bestRank: n(best, 'rank'), bestN: n(best, 'n'), bestSt: best.data['st'] as string | undefined }, [best]);
   }
   return { raw, from };
