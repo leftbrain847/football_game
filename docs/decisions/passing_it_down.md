@@ -10,7 +10,7 @@ J, 2026-12-29, on who a man is: "impacts decisions - not on field play. And the 
 - **The same for every team.** No team seeks teachers out: they don't change what a man is worth in a trade, the draft or free agency.
 - **On the field, nothing.** No snap reads any of it; young men simply arrive sooner.
 
-- **What you see.** Before: who would teach whom if the summer came today, what it is worth, and who would step in if he left (`src/league/mind/passing.ts`), by what you know of his leadership, never the true score. After: who he taught, to the nearest half point (exact numbers would give the score away). `IMPACTS` says it on the player card once the switch is on.
+- **What you see.** Before: who would teach whom if the summer came today, what it is worth, and who would step in if he left (`src/league/mind/passing.ts`), by what you know of his leadership, never the true score. After: who he taught, as the half point it has reached ("at least half an overall point"; exact numbers would give the score away, and rounding up made two pupils add to more than the whole). `IMPACTS` says it on the player card once the switch is on.
 
 ## The league with it on
 
