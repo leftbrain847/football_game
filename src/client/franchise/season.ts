@@ -294,23 +294,22 @@ export function openSeason(o: SeasonScreenOptions): void {
     return card([...kids, el('div', { className: 'se-actions' }, actions)], { className: 'se-week' });
   }
 
-  /** Your men out of the next game: starters with who has the spot, then the backups in a line. Nothing with nobody hurt. */
+  /** Your men out of the next game: starters with who comes in for them, then the backups in a line. Nothing with nobody hurt. */
   function outThisWeek(): HTMLElement {
     const state = o.state(), all = teamHurt(state, me), box = el('section', { className: 'se-hurt' });
     box.hidden = !all.length;
     if (!all.length) return box;
     const short = (id: PlayerId): string => { const p = state.players[id]!; return `${p.position} ${p.firstName.slice(0, 1)}. ${p.lastName}`; };
-    const rows = all.filter((h) => h.spot).map((h) => {
-      const by = h.spot!.by, fill = by === undefined ? '' : by ? `${short(by).replace(/^\S+ /, '')} is in at ${h.spot!.label}` : `nobody is listed behind him at ${h.spot!.label}`;
+    const rows = all.filter((h) => h.starter).map((h) => {
       const b = el('button', { className: 'se-out', onClick: () => o.openPlayer?.(h.id) }, [
-        el('b', { text: short(h.id) }), el('span', { className: 'se-outwk', text: outWords(h) }), el('span', { className: 'se-outby', text: [h.what, fill].filter(Boolean).join(' · ') }),
+        el('b', { text: short(h.id) }), el('span', { className: 'se-outwk', text: outWords(h) }), el('span', { className: 'se-outby', text: `${h.what}${h.by ? ` · ${short(h.by)} comes in` : ''}` }),
       ]);
       b.disabled = !o.openPlayer;
       return el('li', {}, [b]);
     });
-    const rest = all.filter((h) => !h.spot);
+    const rest = all.filter((h) => !h.starter);
     box.replaceChildren(el('h2', { text: 'Out this week' }), ...(rows.length ? [el('ul', {}, rows)] : []),
-      ...(rest.length ? [el('p', { className: 'ui-note', text: `${rows.length ? 'Backups' : 'Only backups'}: ${rest.map((h) => `${short(h.id)} (${h.season ? 'season' : `${h.weeks} week${h.weeks === 1 ? '' : 's'}`})`).join(', ')}.` })] : []));
+      ...(rest.length ? [el('p', { className: 'ui-note', text: `${rows.length ? 'Backups: ' : ''}${rest.map((h) => `${short(h.id)} (${h.season ? 'season' : `${h.weeks} week${h.weeks === 1 ? '' : 's'}`})`).join(', ')}.` })] : []));
     return box;
   }
 

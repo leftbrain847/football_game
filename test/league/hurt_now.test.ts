@@ -3,7 +3,7 @@ import { PACKAGES } from '../../src/franchise';
 import type { FranchiseState, PlayerId } from '../../src/franchise/types';
 import { newSeason, type LeagueSeason } from '../../src/league/season';
 import type { SeasonInjury } from '../../src/league/injury';
-import { hurtLine, hurtNow, outShort, outWords, teamHurt } from '../../src/league/myseason/hurt';
+import { hurtLine, hurtNow, outWords, teamHurt } from '../../src/league/myseason/hurt';
 import { withCheckpoint, type Bracket } from '../../src/league/store/rewind';
 import { smallFranchise } from './fixtures';
 
@@ -29,7 +29,7 @@ describe('who is hurt this week', () => {
     expect(hurtNow(at([inj(rb, left - 1)])).get(rb)!.season).toBe(false);
     const gone = hurtNow(at([inj(rb, left)])).get(rb)!;
     expect(gone.season).toBe(true);
-    expect(outShort(gone)).toBe('out: season');
+    expect(outWords(gone)).toBe('out for the season');
   });
 
   it('in the playoffs it is the next game’s list; once the season is over nobody is listed', () => {
@@ -38,19 +38,21 @@ describe('who is hurt this week', () => {
     expect(hurtNow(at([inj(rb, 9)], { champion: me })).size).toBe(0);
   });
 
-  it('names who has a starter’s spot, and never writes anything into the franchise', () => {
-    const s = at([inj(rb, 3), inj(slots.RB[2] ?? rb2, 4)]), t = teamHurt(s, me);
-    expect(t[0]!.id).toBe(rb);
-    expect(t[0]!.spot).toMatchObject({ slot: 'RB', by: rb2 });
-    expect(s.players[rb]!.injury).toBe(base.players[rb]!.injury);
+  /** One team's receivers, as a chart lists them: starters are each other's first backups. */
+  const [x, z, h, w4] = [slots.X[0]!, slots.Z[0]!, slots.H[0]!, base.rosters[me]!.active.find((id) => base.players[id]!.position === 'WR' && ![slots.X[0], slots.Z[0], slots.H[0]].includes(id))!];
+  const charted = (s: FranchiseState, wide: Record<'X' | 'Z' | 'H', PlayerId[]>): FranchiseState =>
+    ({ ...s, depthCharts: { ...s.depthCharts, [me]: { ...s.depthCharts[me]!, slots: { ...slots, ...wide } } } });
+
+  it('names the man who joins the eleven, however the others shift, and writes nothing into the franchise', () => {
+    const s = charted(at([inj(h, 3), inj(rb2, 1)]), { X: [x, z, h, w4], Z: [z, x, h, w4], H: [h, x, z, w4] }), t = teamHurt(s, me);
+    expect(t.map((q) => [q.id, q.starter])).toEqual([[h, true], [rb2, false]]);
+    expect(t[0]!.by).toBe(w4);
+    expect(s.players[h]!.injury).toBe(base.players[h]!.injury);
   });
 
-  it('claims nobody when the next man already starts elsewhere', () => {
-    const chart = { ...base.depthCharts[me]!, slots: { ...slots, X: [slots.X[0]!, slots.Z[0]!] } };
-    const s = { ...at([inj(slots.X[0]!, 2)]), depthCharts: { ...base.depthCharts, [me]: chart } };
-    const x = teamHurt(s, me)[0]!;
-    expect(x.spot!.slot).toBe('X');
-    expect('by' in x.spot!).toBe(false);
+  it('claims nobody when it depends on which spot is filled first', () => {
+    const s = charted(at([inj(x, 2)]), { X: [x, z], Z: [z, h, w4], H: [h, rb] });
+    expect('by' in teamHurt(s, me)[0]!).toBe(false);
   });
 });
 

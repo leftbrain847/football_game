@@ -19,7 +19,7 @@ import { openCard } from '../explore/card';
 import { exploreHooks, registerExploreHooks } from '../explore/hooks';
 import type { Position, Side } from '../../franchise';
 import { coachLines, groupLine } from './words';
-import { hurtNow, outShort } from '../../league/myseason/hurt';
+import { hurtNow, outWords } from '../../league/myseason/hurt';
 import { teamName } from '../../teams';
 import { mount } from '../teams/svg';
 import { el, render } from '../ui';
@@ -269,11 +269,10 @@ export function openDepthChart(o: DepthScreenOptions): void {
       el('span', { className: 'dc-l1' }, kids([
         el('span', { className: 'dc-ln', text: `${p.firstName.slice(0, 1)}. ${p.lastName}` }),
         !fv.natural && !isRoleSlot(slot) ? el('span', { className: 'dc-pos', text: p.position }) : null,
-        hurt ? el('span', { className: 'dc-hurt', text: outShort(hurt) }) : null,
       ])),
-      el('span', { className: 'dc-l2', text: keys.map((k) => `${shortOf(k)} ${part(k)}`).join(' · ') }),
+      hurt ? el('span', { className: 'dc-l2 dc-hurt', text: outWords(hurt) }) : el('span', { className: 'dc-l2', text: keys.map((k) => `${shortOf(k)} ${part(k)}`).join(' · ') }),
     ]);
-    open.setAttribute('aria-label', `${p.firstName} ${p.lastName}, ${place} at ${CHART_SLOTS[slot].label}, fit ${fv.overall}. Options`);
+    open.setAttribute('aria-label', `${p.firstName} ${p.lastName}, ${place} at ${CHART_SLOTS[slot].label}, fit ${fv.overall}${hurt ? `, ${outWords(hurt)}` : ''}. Options`);
     const fit = el('span', { className: 'dc-fitv' }, [el('b', { text: String(fv.overall) }), el('span', { text: 'fit' })]);
     fit.setAttribute('aria-hidden', 'true');
     const grab = el('button', { className: 'dc-grab', text: '≡', onClick: () => openMenu(slot, id) });
@@ -567,7 +566,7 @@ export function openDepthChart(o: DepthScreenOptions): void {
       const pv = r.depth === 0 ? null : previewMove(state, teamId, pkg, slot, r.id);
       const tag = r.natural ? null : el('span', { className: 'dc-pos', text: `${r.position} · ${Math.round(r.familiarity * 100)}%` });
       const gone = out.get(r.id), spot = r.depth === 0 ? 'starting here' : r.startsAt ? `starts at ${CHART_SLOTS[r.startsAt].short}` : r.depth > 0 ? `${depthPlace(r.depth)} here` : '';
-      const where = [spot, gone ? outShort(gone) : ''].filter(Boolean).join(' · ');
+      const where = [spot, gone ? outWords(gone) : ''].filter(Boolean).join(' · ');
       const main = el('button', { className: 'dc-cmain', onClick: () => { if (pv) commit(pv.after); } }, kids([
         el('b', { className: 'dc-cf', text: String(r.fit) }),
         el('span', { className: 'dc-cn' }, kids([el('span', { text: `#${r.jersey} ${r.name}` }), tag, where ? el('em', { text: where }) : null])),
