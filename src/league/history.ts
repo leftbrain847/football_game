@@ -34,7 +34,7 @@ export interface SeasonSummary {
   archetypes: Partial<Record<Position, Archetype>>;
   /**
    * What worked this season: by play, defensive call and ball carrier's body. Only the newest seasons keep all of it
-   * (`history.tapeSeasons`, film.ts); older ones keep `plays` and `runBy`.
+   * (`history.tapeSeasons`, film.ts); older ones keep `plays`, `runBy` and `skies`.
    */
   tape: Tape;
   /** A slimmed season's teams that ran each play (film.ts `slimFilm`); absent while the full film is kept. */
@@ -89,8 +89,12 @@ export function depthNotes(state: FranchiseState, s: LeagueSeason): DepthNote[] 
 /** A player's league career so far: games, seasons, totals, teams in order. */
 export interface CareerTotals { gp: number; seasons: number; first: number; last: number; line: StatLine; teams: TeamId[] }
 
-/** A notable retired player. `born` and `jersey` keep his face (entries written before them have none). */
-export interface HallEntry { id: PlayerId; name: string; pos: Position; born?: number; jersey?: number; first: number; last: number; gp: number; line: StatLine; teams: TeamId[] }
+/** A notable retired player. `born` and `jersey` keep his face (entries written before them have none). `coach`: the team that kept him on its staff (mind/mentor.ts, only with its switch on). */
+export interface HallEntry { id: PlayerId; name: string; pos: Position; born?: number; jersey?: number; first: number; last: number; gp: number; line: StatLine; teams: TeamId[]; coach?: TeamId }
+
+/** A man as he is remembered once he has retired: who he was and his league career. */
+export const retiredEntry = (p: Player, c: CareerTotals): HallEntry =>
+  ({ id: p.id, name: fullName(p), pos: p.position, born: p.birthYear, jersey: p.jersey, first: c.first, last: c.last, gp: c.gp, line: c.line, teams: c.teams });
 
 const r1 = (v: number): number => Math.round(v * 10) / 10;
 

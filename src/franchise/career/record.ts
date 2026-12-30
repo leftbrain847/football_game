@@ -191,11 +191,14 @@ export const isFollowed = (state: FranchiseState, id: PlayerId): boolean => care
 /** The followed players as a set. */
 export const careerFollowSet = (state: FranchiseState): ReadonlySet<PlayerId> => new Set(careerOf(state).follow);
 
-/** Follow or unfollow a player (any player in the league). Past `maxFollowed` a follow is refused (same state back). */
+/**
+ * Follow or unfollow a player (any player in the league). Past `maxFollowed` a follow is refused (same state back);
+ * only men still in the league count towards it, so a retired man you followed never takes a place from a new one.
+ */
 export function toggleFollow(state: FranchiseState, id: PlayerId, cfg: CareerConfig = DEFAULT_CAREER_CONFIG): FranchiseState {
   const c = careerOf(state);
   if (c.follow.includes(id)) return withCareer(state, { ...c, follow: c.follow.filter((x) => x !== id) });
-  if (!state.players[id] || c.follow.length >= cfg.maxFollowed) return state;
+  if (!state.players[id] || c.follow.filter((x) => state.players[x]).length >= cfg.maxFollowed) return state;
   return withCareer(state, { ...c, follow: [...c.follow, id] });
 }
 
