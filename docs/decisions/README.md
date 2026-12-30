@@ -94,17 +94,20 @@ One file per topic. Read the file for the area you're changing before you change
 - [League insight](league_insight.md): the League section opens on Story.
 - [Design system and shell](design_system_and_shell.md): see `docs/design-system.md`.
 - [Contracts and the cap](contracts_and_the_cap.md): `src/franchise/contracts/` (pure;
+- [He has a say when his deal ends](he_has_a_say.md): each man weighs his years here, winning, his job, money; asks less, more, or leaves; the same for every team; built off (`LeagueSimConfig.stay`).
 - [Transactions and weekly depth](transactions_and_weekly_depth.md): `src/league/transactions.ts` (pure).
 - [NFL Data](nfl_data.md): J's NFL Data app (leftbrain847/nfl_roster_grader's `src/package`) runs in the game on the league's own record only.
 - [Sandbox](sandbox.md): `src/league/sandbox/` (pure) and `src/client/sandbox/` (`mountSandbox(root, ctx)` / `openSandbox`;
 - [House rules: three formats on trial](house_rules_formats.md): J (2026-12-29) tries Sentence, Chain and Idea behind one switch over the same rules, then picks one; practice snaps (100, 300, 500 or 1,000) are one setting.
 - [House rules checked against the league's rules](house_rules_checked_against_the_league_s_rules.md): the Sandbox's house rule checks read the rules the rule will really play under (`pendingConfig` in `src/league/sandbox/index.ts`: the league
+- [The writer's memory](the_writers_memory.md): what the writer keeps in a save and why, how a year is packed, and how it stays out of every game (2026-12-30).
 - [The writer's words](writer_words.md): how a week becomes a headline and a few lines, and how every line is checked against the facts.
 - [One writer for the touchback spot](one_writer_for_the_touchback_spot.md): the Sandbox's field length scales the touchback spot, which is also the commissioner's Touchback rule.
 - [League setup and the rules lab](league_setup_and_the_rules_lab.md): an idea of what's working", play test Red v Blue): `pre_draft` and `full_draft` starts open League setup (`src/client/lab/setup.ts`) between
 - [No forward passes, for real](no_forward_passes_for_real.md): three fixes.
 - [One adaptive chooser](one_adaptive_chooser.md): every adaptive staff decision goes through `src/league/adapt/choose.ts` (pure;
 - [Laterals, learned](laterals_learned.md): in an adaptive league each offense's staff decides how often its carriers lateral, every snap, through the one chooser (`callLateral` in `sr
+- [A direct snap to a man lined up wide](far_snap.md): J, 2026-12-29: a designed direct snap to a split receiver put the ball in his hands at once, 23 yards away, for 19 yards a snap; `next.pb.farSnap` throws it there; off until its switch-on.
 - [Fourth down by win probability](fourth_down_by_win_probability.md): `src/league/adapt/wp.ts` (pure, numbers in `DEFAULT_WP_CONFIG`) is the league's own WP model, fitted only from simulated snaps (never real d
 - [Team makeup and usage learned](team_makeup_and_usage_learned.md): `src/league/usage/` (pure, adaptive leagues only, all numbers in `DEFAULT_USAGE_CONFIG`;
 - [Every attribute evaluated](every_attribute_evaluated.md): one list of a player's evaluated attributes (`src/league/usage/attributes.ts`: every rating and body measure, typed so a new field cannot be left out) feeds the film's regression (a body measure in a rating's units by the film's own spread); height bins next to the weight bins, believed by men and only when clear of their own noise; each size counted once; one rule (men, clear of its own noise) for the height bins, the weight bins and the regression, each behind a switch, all on since 2026-12-27 at bar 2.5; one row per man (a man's seasons are one man's word; sizes read against their position; a longer memory for kinds of men); what was measured on whole leagues, before and after. One worth (`usage.oneWorth`, on since 2026-12-27, [switch-on](switch_on_2.md)): every roster decision (depth chart, draft, the cut after it, re-signing, free agency, trades, the market price) reads the same number for a man, his overall plus the film's points for him, worked out once per team and man per offseason; a draft board's price moves by at most 7 points of it.
@@ -118,6 +121,7 @@ One file per topic. Read the file for the area you're changing before you change
 - [Play grade, recall and Worth a look](play_grade_recall_and_worth_a_look.md): ";
 - [Kept plays, curated](kept_plays_curated.md): , an importance metric (Super Bowl winning, record breaking etc) and followed team/ players tops for 15-25 total."): `keepPicks` (`src/leagu
 - [Clock on the game screen](clock_on_the_game_screen.md): franchise games and quick play are clocked games (`runGame(..., { clocked: true })`, `FlowConfig.clocked`): `GameState.clock` is the engine'
+- [Too easy from the 2-yard line](money_goal_line.md): 2026-12-30: one habit scores four tries in five; the corner who waited past the goal line (fix built, off), and why it goes with the corner who reads runs sooner; the quick slants, still open.
 - [Clock presets](clock_presets.md): the league rulebook's Game clock rule (J, 2026-12-11): presets of quarter length and pace, with late-game windows scaled to the quarter, read by the simmed league and the screen's franchise games alike; Standard keeps the sim at 15 min and the screen at 5.
 - [Your clock](your_clock.md): from the pause menu, while calling a play, in a clocked game (franchise, quick play;
 - [Pre-snap control](pre_snap_control.md): with your play lined up (after the pick, before the snap).
