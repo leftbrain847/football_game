@@ -97,8 +97,10 @@ export type TaughtRow = [id: PlayerId, name: string, times: number, tenths: numb
 export type Taught = Readonly<Record<PlayerId, readonly TaughtRow[]>>;
 
 export const pointsGiven = (rows: readonly TaughtRow[] | undefined): number => (rows ?? []).reduce((a, r) => a + r[3], 0) / 10;
-/** At least this much, in overall points, was given: never more than the truth. */
-export const sureGiven = (rows: readonly TaughtRow[]): number => rows.reduce((a, r) => a + (r[5] ?? r[3] * 100), 0) / 1000;
+/** What a row may claim, in thousandths of a point; one kept before the finer count (teaching was off as shipped then) has only its tenths. */
+export const sureOf = (r: TaughtRow): number => r[5] ?? r[3] * 100;
+/** At least this much, in overall points, was given: each summer rounded down, so many together never claim too much. */
+export const sureGiven = (rows: readonly TaughtRow[]): number => rows.reduce((a, r) => a + sureOf(r), 0) / 1000;
 
 /** The book with an offseason's lessons in it. `gains`: overall points each pupil has because he was taught. */
 export function withLessons(taught: Taught, players: FranchiseState['players'], lessons: ReadonlyMap<PlayerId, Lesson>, gains: ReadonlyMap<PlayerId, number>, year: number): Taught {

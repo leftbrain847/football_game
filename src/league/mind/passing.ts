@@ -11,7 +11,7 @@ import { DEFAULT_LEAGUE_SIM_CONFIG, type LeagueSimConfig } from '../config';
 import { growthRate, growthShown } from '../develop';
 import { leagueOf } from '../saved';
 import { characterIn } from './know';
-import { DEFAULT_MENTOR_CONFIG, lessonsOf, sureGiven, teachingShare, type Lesson, type PositionCoach, type TaughtRow } from './mentor';
+import { DEFAULT_MENTOR_CONFIG, lessonsOf, sureGiven, sureOf, teachingShare, type Lesson, type PositionCoach, type TaughtRow } from './mentor';
 
 /** Overall points a year, from the least to the most it can be by what you know. */
 export interface Worth { lo: number; hi: number }
@@ -50,7 +50,7 @@ export function passingDown(state: FranchiseState, team: TeamId, cfg: LeagueSimC
 }
 
 /** Who a man in the league, coaching in it or remembered by it has taught, most first. */
-export const taughtBy = (state: FranchiseState, id: PlayerId): TaughtRow[] => [...(leagueOf(state)?.taught?.[id] ?? [])].sort((a, b) => b[3] - a[3] || (a[0] < b[0] ? -1 : 1));
+export const taughtBy = (state: FranchiseState, id: PlayerId): TaughtRow[] => [...(leagueOf(state)?.taught?.[id] ?? [])].sort((a, b) => sureOf(b) - sureOf(a) || (a[0] < b[0] ? -1 : 1));
 
 /** The coach's job of a retired man, if he has one now. */
 export function coachingNow(state: FranchiseState, id: PlayerId): (PositionCoach & { team: TeamId }) | null {
@@ -86,7 +86,7 @@ export const taughtLine = (r: TaughtRow): string => `${r[1]}: ${gaveWords(sureGi
 /** His pupils in lines, the ones he gave most first, the rest counted; none for a single one, whom `taughtSummary` names. */
 export function taughtMost(rows: readonly TaughtRow[], shown = TAUGHT_SHOWN): string[] {
   if (rows.length < 2) return [];
-  const all = [...rows].sort((a, b) => b[3] - a[3] || (a[0] < b[0] ? -1 : 1));
+  const all = [...rows].sort((a, b) => sureOf(b) - sureOf(a) || (a[0] < b[0] ? -1 : 1));
   return [...all.slice(0, shown).map(taughtLine), ...(all.length > shown ? [`and ${all.length - shown} more`] : [])];
 }
 
@@ -102,7 +102,7 @@ export function teachersOf(state: FranchiseState, id: PlayerId): { name: string;
   return Object.entries(l?.taught ?? {}).flatMap(([t, rows]) => {
     const r = rows.find((x) => x[0] === id), p = state.players[t], name = p ? fullName(p) : coach.get(t);
     return r && name ? [{ name, times: r[2], points: r[3] / 10, sure: sureGiven([r]) }] : [];
-  }).sort((a, b) => b.points - a.points || (a.name < b.name ? -1 : 1));
+  }).sort((a, b) => b.sure - a.sure || (a.name < b.name ? -1 : 1));
 }
 
 export interface PassingWords { teaches: string[]; learns: string | null; gave: string | null; pupils: string[]; had: string[] }
