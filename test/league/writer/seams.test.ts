@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { generateFranchise } from '../../../src/franchise';
 import { rootOf, type FactsWorld } from '../../../src/league/writer/facts';
 import { emptyPress, writeColumn } from '../../../src/league/writer/column';
-import { emptyStoryBook, followStories } from '../../../src/league/writer/threads';
+import { emptyStoryBook, followStories, type Story } from '../../../src/league/writer/threads';
 import { noTakes, takesThrough } from '../../../src/league/writer/takes';
 import type { Column, Fact } from '../../../src/league/writer/types';
 import { FACTS_FIXTURE } from './facts_fixture';
@@ -50,6 +50,19 @@ describe('the writer, where its parts meet', () => {
       }
     }
     expect(left).toBeGreaterThan(0);
+  });
+
+  it('a man who goes in the middle of a season gets no total: this year\'s games are in no line yet', () => {
+    const f = (year: number, week: number, kind: string, data: Fact['data'], who = ['m']): Fact => ({ id: `${year}.${week}.${kind}`, when: { year, week }, kind, team: 't', players: who, data: who.length ? { name: 'Sam Reed', pos: 'RB', age: 27, how: 'signed', joined: 2039, seasons: year - 2039, ...data } : data, weight: 0.8 });
+    const past = [2039, 2040, 2041].flatMap((y) => [f(y, 1, 'game', { us: 20, them: 10, won: true, w: 1, l: 0, t: 0, vsName: 'Reno' }, []), f(y, 104, 'season', { w: 1, l: 0, t: 0 }, []), f(y, 104, 'player_season', { st: 'ry', n: 800, starts: 1, games: 1, of: 1 })]);
+    const goes = (year: number, week: number): string => {
+      const left = f(year, week, 'left', { way: 'traded', toName: 'Reno' }), when = left.when;
+      const story = { id: 's', kind: 'the_star', player: 'm', men: ['m'], opened: { year: 2041, week: 104 }, beats: past.map((x) => x.id), asks: 'how_long', said: null, owed: null, asked: false, closed: { when, how: 'traded' }, turns: [{ when: { year: 2041, week: 104 }, kind: 'the_star', asks: 'how_long', answer: null }] } as unknown as Story;
+      return writeColumn({ when, city: 'Boise', facts: [left], past: [...past, left], seed: 1, book: { stories: [story], table: [{ story: 's', why: 'closed', facts: [left.id], since: when }] } }, emptyPress()).column!.items.map((i) => i.text).join(' ');
+    };
+    expect(goes(2042, 0)).toContain('2,400 rushing yards');
+    expect(goes(2042, 9)).toContain('Reed');
+    expect(goes(2042, 9)).not.toMatch(/2,400|day to remember|best day/);
   });
 
   it('a short absence is not news in the column about the title either', () => {

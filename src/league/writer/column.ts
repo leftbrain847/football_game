@@ -222,6 +222,11 @@ export function writeColumn(w: Week, press: Press, cfg: ColumnConfig = DEFAULT_C
   /** The lines opinions ran as; those of opinions no longer held are let go. */
   const printed = Object.fromEntries(Object.entries(press.said).filter(([id]) => w.takes?.some((t) => t.id === id)));
 
+  /** Was the writer here for every game of these seasons? */
+  const sawSince = (from: number, to: number): boolean => Array.from({ length: Math.max(0, to - from + 1) }, (_, i) => from + i).every((y) => {
+    const end = all.find((f) => f.kind === 'season' && f.when.year === y);
+    return end !== undefined && all.filter((f) => f.kind === 'game' && f.when.year === y && f.when.week < 100).length === Number(end.data['w']) + Number(end.data['l']) + Number(end.data['t']);
+  });
   /** What a story's sentence may say besides his news. */
   const storyRaw = (s: Story, m: Mention): Raw => {
     const turn = m.why === 'answered' ? [...s.turns].reverse().find((t) => t.answer && same(t.answer.when, m.since)) : s.turns[s.turns.length - 1];
@@ -240,8 +245,8 @@ export function writeColumn(w: Week, press: Press, cfg: ColumnConfig = DEFAULT_C
     const since = his.filter((f) => f.when.year >= asked), counted_ = since.filter((f) => f.data['st'] === his[0]?.data['st'] && Number(f.data['n']) > 0);
     const bought = m.why === 'answered' && since.length === w.when.year - asked + 1 ? { bought: counted_.reduce((a, f) => a + Number(f.data['n']), 0), boughtSt: his[0]?.data['st'], boughtYears: since.length, startsSince: since.reduce((a, f) => a + Number(f.data['starts']), 0) } : {};
     const lost = w.when.year - asked > 2 || all.some((f) => f.kind === 'lost_job' && f.players[0] === s.player && f.when.year >= asked);
-    const best = Math.max(0, ...his.slice(1).filter((f) => f.data['st'] === his[0]?.data['st']).map((f) => Number(f.data['n']) || 0));
-    return { ...terms, ...bought, bestBefore: his[0]?.when.year === w.when.year && best > 0 ? best : undefined, ...(lost && s.asks === 'can_he_keep_it' && m.why === 'back' ? {} : { asked: turn?.when.year }), nowYear: w.when.year, rows, lineSince: together.length ? Math.min(...together) : undefined, together: together.length };
+    const best = Math.max(0, ...his.slice(1).map((f) => Number(f.data['st'] === his[0]?.data['st'] ? f.data['n'] : f.data[String(his[0]?.data['st'])]) || 0));
+    return { ...terms, ...bought, bestBefore: his[0]?.when.year === w.when.year && best > 0 && typeof his[0].data['joined'] === 'number' && his.length === w.when.year - his[0].data['joined'] + 1 && sawSince(his[0].data['joined'], w.when.year) ? best : undefined, ...(lost && s.asks === 'can_he_keep_it' && m.why === 'back' ? {} : { asked: turn?.when.year }), nowYear: w.when.year, rows, lineSince: together.length ? Math.min(...together) : undefined, together: together.length };
   };
   const dealsOf = (s: Story, year: number): string[] => all.filter((f) => (f.kind === 'kept' || f.kind === 'signed') && f.players[0] === s.player && f.when.year === year).map((f) => f.id);
   const storyLine = (s: Story, m: Mention, lead: Fact): Said | null => {
@@ -258,7 +263,8 @@ export function writeColumn(w: Week, press: Press, cfg: ColumnConfig = DEFAULT_C
     const day = his.filter((f) => f.kind === 'big_game').sort((a, b) => over(b) - over(a) || (a.id < b.id ? -1 : 1))[0], out: Said[] = [];
     // Every year he was here, the ones he sat or played another position included. With one missing (he was here before the writer was), nothing is summed up and no day is called his best.
     const rows = his.filter((f) => f.kind === 'player_season'), since = lead.data['joined'], end = Math.max(...rows.map((f) => f.when.year));
-    const whole = typeof since === 'number' && rows.length === new Set(rows.map((f) => f.when.year)).size && rows.length === end - since + 1 && rows.every((r) => all.some((f) => f.kind === 'season' && f.when.year === r.when.year));
+// Only in the summer: a man who goes in the middle of a season has games in it that no year's line has counted yet.
+    const whole = w.when.week === 0 && end === w.when.year - 1 && typeof since === 'number' && sawSince(since, end) && rows.length === end - since + 1 && rows.length === new Set(rows.map((f) => f.when.year)).size;
     const sum = whole && st !== undefined ? say(lead, 'story.sum', 'also', false, { sumSeasons: rows.length, sumN: rows.reduce((a, f) => a + Number(f.data['st'] === st ? f.data['n'] : f.data[String(st)] ?? 0), 0), sumSt: st }) : null;
     if (sum) out.push({ ...sum, facts: rows.map((f) => f.id) });
     const best = whole && day && over(day) > 1 ? say(lead, 'story.day', 'also', false, { dayN: day.data['n'], daySt: day.data['st'], dayYear: day.when.year, dayVs: day.data['vsName'] }) : null;

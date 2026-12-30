@@ -29,7 +29,7 @@ const STORIES: Phrase[] = [
     ...say(`story.${why}.came_home`, 'also', 'any', ['He has been here before.']),
   ]),
   ...['opened', 'turned'].flatMap((why) => [
-    ...say(`story.${why}.broke_out`, 'also', 'any', ['Before this year he had never had more than {bestBefore}.', 'His best before it was {bestBefore}.'], (r) => n(r, 'n') > n(r, 'bestBefore') && r['bestBefore'] !== r['prev']),
+    ...say(`story.${why}.broke_out`, 'also', 'any', ['Before this year he had never had more than {bestBefore} here.', 'His best here before it was {bestBefore}.'], (r) => n(r, 'n') > n(r, 'bestBefore') && r['bestBefore'] !== r['prev']),
     ...say(`story.${why}.broke_out`, 'also', 'age', ['He is {age}.', 'He did it at {age}.'], (r) => r['bestBefore'] === r['prev']),
     ...say(`story.${why}.lost_the_job`, 'also', 'any', ['He had the job a year ago.']),
   ]),
@@ -99,8 +99,8 @@ const TAKES: Phrase[] = [
   ]),
   ...made('will_keep_job', [
     '{name} won the job at {slot} over the summer. He will start at least half of the games this year.',
-    '{name} is the new {slot}. He will start more games than he sits this year.',
-    'The {slot} is {name} now. He will start most of the season.',
+    '{name} is the new {slot}. He will start half of the games or more this year.',
+    'The {slot} is {name} now. He will start at least half of the season.',
   ]),
   ...made('wont_be_same', [
     "{name} is {age} and done for the year. I don't think he will be a starter here in {by}.",

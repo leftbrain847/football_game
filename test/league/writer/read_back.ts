@@ -310,7 +310,11 @@ export const STORIES: Rule[] = [
   rule('did not play here again', (_, c) => answer(c, 'never')),
   rule('has not played since', (_, c) => open(c, 'will_he_be_back')),
   rule('came back from his injury$|same player is not settled yet$', (_, c) => open(c, 'is_he_the_same')),
-  rule('^Before this year he had never had more than (?<x>[\\w,]+)$|^His best before it was (?<x>[\\w,]+)$', (g, c) => { const st = d(of(c, 'player_season'), 'st'); return value(g['x']!) === Math.max(...c.cited.filter((f) => f.kind === 'player_season' && d(f, 'st') === st && f.when.year < c.when.year).map((f) => num(f, 'n'))) && value(g['x']!) < num(of(c, 'player_season'), 'n'); }),
+  rule('^Before this year he had never had more than (?<x>[\\w,]+) here$|^His best here before it was (?<x>[\\w,]+)$', (g, c) => {
+    const now = of(c, 'player_season'), st = String(d(now, 'st')), old_ = c.cited.filter((f) => f.kind === 'player_season' && f.players[0] === now!.players[0] && f.when.year < c.when.year);
+    // Every season since he came is there to be looked at.
+    return new Set(old_.map((f) => f.when.year)).size === c.when.year - num(now, 'joined') && value(g['x']!) === Math.max(...old_.map((f) => (d(f, 'st') === st ? num(f, 'n') : Number(d(f, st)) || 0))) && value(g['x']!) < num(now, 'n');
+  }),
   rule('^He is (?<x>\\d+)$|^He did it at (?<x>\\d+)$', (g, c) => shape(c, 'broke_out') && num(man(c), 'age') === value(g['x']!)),
   rule('^He had the job a year ago$', (_, c) => shape(c, 'lost_the_job')),
   rule('lost the job in (?<y>\\d{4}), and he has it back$', (g, c) => asked(g, c) && answer(c, 'got_it_back')),
@@ -322,7 +326,7 @@ export const STORIES: Rule[] = [
     const his = c.cited.filter((x) => x.kind === 'player_season' && x.players[0] === man(c)!.players[0]).sort((a, b) => a.when.year - b.when.year), st = String(d(his.filter((x) => num(x, 'n') > 0).at(-1), 'st'));
     const last = Math.max(...his.map((x) => x.when.year));
     // Every year since he came, or the total isn't one.
-    return his.length === n(g) && last - num(man(c), 'joined') + 1 === n(g) && his.reduce((a, x) => a + (d(x, 'st') === st ? num(x, 'n') : Number(d(x, st)) || 0), 0) === m(g);
+    return c.when.week === 0 && last === c.when.year - 1 && his.length === n(g) && last - num(man(c), 'joined') + 1 === n(g) && his.reduce((a, x) => a + (d(x, 'st') === st ? num(x, 'n') : Number(d(x, st)) || 0), 0) === m(g);
   }),
   rule('^(?:His best day was N .+, against (?<v>.+) in (?<y>\\d{4})|The day to remember is (?<y>\\d{4}), against (?<v>.+): N .+)$', (g, c) => c.cited.some((f) => f.kind === 'big_game' && num(f, 'n') === n(g) && f.when.year === value(g['y']!) && d(f, 'vsName') === g['v'])),
   rule('^He won N titles? here$|^There were N titles? in it$', (g, c) => num(of(c, 'retired'), 'titles') === n(g)),
@@ -345,7 +349,7 @@ export const TAKES: Rule[] = [
   rule('CASH', (g, c) => Math.abs(dollars(g['cash']!) - test(c, 'apy')) <= 50),
   rule('(?:starting here in|by the end of|has before|job before|than that by|than [\\d,]+ by|win more than \\w+ in|at most in|win at least \\w+ in|have it by|be one in|starter here in|place back in|again by|league by|^By|record in|again in|count on|deal through|year through|to the end of|place here before) (?<y>\\d{4})', (g, c) => test(c, 'by') === value(g['y']!)),
   rule('will start here every year through|will be a starter here to the end of|will not lose his place here before', (_, c) => c.take!.kind === 'deal_will_pay'),
-  rule('^He will start (?:at least half of the games this year|more games than he sits this year|most of the season)$', (_, c) => c.take!.kind === 'will_keep_job'),
+  rule('^He will start (?:at least half of the games this year|half of the games or more this year|at least half of the season)$', (_, c) => c.take!.kind === 'will_keep_job'),
   rule('will not be a starter by then$|will not be starting here that long$|I would not count on', (_, c) => c.take!.kind === 'deal_too_long'),
   rule('takes .+ to (?<x>\\d+)$|will be (?<x>\\d+) in the last year of his new deal$', (g, c) => test(c, 'age') + test(c, 'years') - 1 === value(g['x']!)),
   rule('^N years? for .+, who is (?<x>\\d+)$', (g, c) => test(c, 'years') === n(g) && test(c, 'age') === value(g['x']!)),

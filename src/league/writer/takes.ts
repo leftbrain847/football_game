@@ -227,6 +227,7 @@ function manVerdict(t: Take, d: Desk, season: Fact, by: number): Verdict {
     case 'pick_will_start': return job ? { right: true, by: his! } : lastWord(false);
     case 'deal_will_pay': return job ? lastWord(true) : hurt ? { drop: 'hurt', by: his ?? season } : { right: false, by: his ?? season };
     case 'next_step': {
+      if (his && his.data['st'] !== t.test['st']) return last ? { drop: 'unknown', by: his } : null;
       if (his && his.data['st'] === t.test['st'] && (num(his, 'n') ?? 0) > Number(t.test['n'])) return { right: true, by: his };
       return last && !his && !hurt ? { drop: 'unknown', by: season } : lastWord(false);
     }
