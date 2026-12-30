@@ -9,7 +9,6 @@ import { POSITIONS, type Position } from '../franchise/positions';
 import type { FranchiseState, Player, PlayerId, TeamId } from '../franchise/types';
 import { DEFAULT_LEAGUE_SIM_CONFIG, type LeagueSimConfig } from './config';
 import type { Tape } from './match';
-import type { TaughtRow } from './mind/mentor';
 import { tallyInjuries, type InjuryTally } from './injury';
 import type { LeagueSeason } from './season';
 import type { DeepPartial, GameConfig } from '../../engine/src';
@@ -90,8 +89,8 @@ export function depthNotes(state: FranchiseState, s: LeagueSeason): DepthNote[] 
 /** A player's league career so far: games, seasons, totals, teams in order. */
 export interface CareerTotals { gp: number; seasons: number; first: number; last: number; line: StatLine; teams: TeamId[] }
 
-/** A notable retired player. `born` and `jersey` keep his face (entries written before them have none). `taught`: who he taught; `coach`: the team that kept him on its staff (mind/mentor.ts, only with its switch on). */
-export interface HallEntry { id: PlayerId; name: string; pos: Position; born?: number; jersey?: number; first: number; last: number; gp: number; line: StatLine; teams: TeamId[]; taught?: readonly TaughtRow[]; coach?: TeamId }
+/** A notable retired player. `born` and `jersey` keep his face (entries written before them have none). `coach`: the team that kept him on its staff (mind/mentor.ts, only with its switch on). */
+export interface HallEntry { id: PlayerId; name: string; pos: Position; born?: number; jersey?: number; first: number; last: number; gp: number; line: StatLine; teams: TeamId[]; coach?: TeamId }
 
 /** A man as he is remembered once he has retired: who he was and his league career. */
 export const retiredEntry = (p: Player, c: CareerTotals): HallEntry =>

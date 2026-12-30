@@ -54,7 +54,7 @@ export function overallChange(p: Player, year: number, rand: () => number, cfg: 
 /** A year's change held to his ceiling. */
 const capped = (p: Player, delta: number, before = overallOf(p.position, p.ratings)): number => (delta > 0 ? Math.min(delta, Math.max(0, p.potential - before)) : delta);
 
-/** Overall points a pupil has this year because he was taught: the same year, luck and ceiling, with the lesson and without. */
+/** Overall points a pupil has this year because he was taught: the same year, luck and ceiling, with the lesson and without (ratings are whole numbers, so any one year's overall can show more or less of it). */
 export function taughtGain(p: Player, year: number, seed: number, taught: number, cfg: AgingConfig = DEFAULT_LEAGUE_SIM_CONFIG.aging): number {
   const at = (x: number): number => capped(p, overallChange(p, year, seeded(deriveSeed(seed, 'develop', year, p.id)), cfg, x));
   return (at(taught) - at(0)) * growthShown(p, cfg);

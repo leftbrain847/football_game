@@ -71,7 +71,7 @@ export interface LeagueWorld {
   hall: HallEntry[];
   /** Men you followed who retired short of the hall: their entry, so their story can still be read. Absent until there is one. */
   kept?: HallEntry[];
-  /** Passing it down (mind/mentor.ts), written only with the switch on: who each teacher still in the league (or coaching) has taught, and each team's coaches who used to play for it. */
+  /** Passing it down (mind/mentor.ts), written only with the switch on: who each teacher in the league, coaching, or remembered (`hall`, `kept`) has taught, and each team's coaches who used to play for it. */
   taught?: Taught;
   coaches?: Coaches;
   /** Free agents: seasons in a row nobody signed them. */
@@ -322,8 +322,8 @@ export function offseason(w: LeagueWorld, season: LeagueSeason, cfg: LeagueSimCo
     coaches = withCoaches(coaches, r.retired.map((p) => ({ player: p, team: from.get(p.id) ?? null })), taught, year, M);
   }
   const job = new Map(Object.entries(coaches).flatMap(([t, cs]) => cs.map((c) => [c.id, t] as const)));
-  /** What he leaves behind, on his entry: who he taught, and the team that kept him as a coach. */
-  const leaves = (p: Player): Pick<HallEntry, 'taught' | 'coach'> => ({ ...(taught[p.id]?.length ? { taught: taught[p.id]! } : {}), ...(job.has(p.id) ? { coach: job.get(p.id)! } : {}) });
+  /** The team that kept him as a coach, on his entry. */
+  const leaves = (p: Player): Pick<HallEntry, 'coach'> => (job.has(p.id) ? { coach: job.get(p.id)! } : {});
   const careers = { ...w.careers }, hall = [...w.hall], kept = [...(w.kept ?? [])];
   for (const p of r.retired) {
     const c = careers[p.id];
@@ -335,8 +335,9 @@ export function offseason(w: LeagueWorld, season: LeagueSeason, cfg: LeagueSimCo
       kept.push({ ...retiredEntry(p, c ?? { gp: 0, seasons: 0, first: season.year, last: season.year, line: {}, teams: last ? [last] : [] }), ...leaves(p) });
     }
   }
-  // Teachers still in the league, and coaches: everyone else's pupils went onto his entry, or with him.
-  if (lessons) taught = Object.fromEntries(Object.entries(taught).filter(([id]) => f.players[id] || job.has(id)));
+  // Who taught whom is kept for men in the league, coaches (they go on adding to it) and the retired the league remembers.
+  const told = new Set([...hall, ...kept].map((e) => e.id));
+  if (lessons) taught = Object.fromEntries(Object.entries(taught).filter(([id]) => f.players[id] || job.has(id) || told.has(id)));
   // Deals that ended: re-signed if he's valued and fits, else he walks into free agency.
   // An adaptive league's staffs value players by production as well as ratings, positions by what the film says
   // they swing, and size their rosters by it (src/league/usage); with no film these are today's numbers.
