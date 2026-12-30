@@ -7,7 +7,7 @@ import { DEFAULT_CATCH_PAD } from '../../../src/game/next/ct_pad';
 import { nextHelp, type NextHelpOptions } from '../../../src/game/next/next_help';
 
 const cfg = (...ids: string[]) => resolveConfig(DEFAULT_GAME_CONFIG, ...NEXT_FEATURES.filter((f) => ids.includes(f.id)).map((f) => f.layer));
-const T: NextHelpOptions = { touch: true, twoSpeed: true, side: 'stickLeft' }, K: NextHelpOptions = { ...T, touch: false };
+const T: NextHelpOptions = { touch: true, twoSpeed: true, side: 'stickLeft', fakes: true }, K: NextHelpOptions = { ...T, touch: false };
 const help = (o: NextHelpOptions, ...ids: string[]) => nextHelp(controlsHelp(o.touch ? 'touch' : 'keys'), cfg(...ids), o);
 const rows = (o: NextHelpOptions, ...ids: string[]) => Object.fromEntries(help(o, ...ids).flatMap((s) => s.rows).map((r) => [r.action, r.how]));
 
@@ -22,6 +22,10 @@ describe('what Next gameplay adds to the Controls sheet', () => {
       expect(none[n], n).toBeUndefined();
       expect(rows(T, id)[n], n).toBeTruthy();
     }
+  });
+
+  it('no pump fake in a lesson, where the d-pad does not fake', () => {
+    expect(rows({ ...T, fakes: false }, 'qb')['Pump fake']).toBeUndefined();
   });
 
   it('keeps every row the sheet had, in its section and order', () => {
