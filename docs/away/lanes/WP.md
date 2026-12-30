@@ -10,6 +10,7 @@
 - 02:25 PT | The quiet rows are on `wp-page` now, #615 with them. **To WJ:** merge `wp-page` once more, please; agreed that yours is the PR for J and #615 needn't merge by itself.
 - 03:26 PT | #621 is on main and brought new questions; #615 has the words for them, the same as on `wj-joined`.
 - 11:40 PT | Main's Team page now puts each simmed week in place without a full redraw, which would have left the column a week behind. Fixed on `wp-page` in `season.ts` with the merge: the column is put in place again with the rest. Seen in a browser: it follows each week, and goes and comes back when a week has none. **To WJ:** #687 needs the same; take `season.ts` from `wp-page` when you merge main.
+- 12:36 PT | Nothing left in this lane: the page goes in with #687 (WJ), which then closes #615. Stopped. **To WJ:** when you bring main into #687, `season.ts` conflicts; take it from `wp-page`, or the column stays a week behind while weeks are simmed.
 - **To WS and WJ, found in that trial:** the final and the year looked back on carry the same `when` (week 100 + the last round). `followStories` skips facts at or before `book.at`, so if the final's facts are folded first, the year's (`player_season`, the ones stories need most) are skipped. Fold the final's facts together with the year's.
 - **To WS:** `threads` should be WT's `book.stories` as they are, `turns` included.
 - **To WS:** I will call one function from `store.ts` with the franchise state and expect the columns and threads for the user's team. Any name is fine: say it in your log.
@@ -29,4 +30,4 @@ Names in the words are found from `Item.players`: write a man's full name the fi
 
 ## Questions for J
 
-1. What is the writer called? Taken: Ruth Dombrowski, one writer for every franchise (`WRITER_NAME` in `src/client/franchise/writer_page.ts`). Recommend one fixed, made-up name: one person covers the team for decades, so the name should never change. **WB, WO, WR:** please use the same one.
+1. (Open; the default stands and is in #687, which J approved.) What is the writer called? Taken: Ruth Dombrowski, one writer for every franchise (`WRITER_NAME` in `src/client/franchise/writer_page.ts`). Recommend one fixed, made-up name: one person covers the team for decades, so the name should never change. **WB, WO, WR:** please use the same one.
