@@ -3,6 +3,7 @@
 J, 2026-12-29: "Less accounts, more depth, and stories followed over years." The queue: a headline and two or three short items, 20 seconds to read, "dry, warm, exact", every claim counted. The code is `src/league/writer/`: `column.ts` chooses, `words.ts` and `words_years.ts` say, `pairs.ts` joins.
 
 - **Two facts beat one.** `pairs.ts` holds a fact up against the ones before it: the score he did it in, what he is paid, last year's number, how the team went without him, the last time these two met, a season's two halves. A phrase that joins goes before one that doesn't.
+- **Under the first item, one fact alone doesn't run** unless it is heavy (`ColumnConfig.single`): a second line has to put two things together, or it is a box score.
 - **The man leads, the score is a clause.** The page over the column has the score. A plain score line runs only when it has the column to itself.
 - **One man, one item**, however many facts he has. What weighs most leads; housekeeping (half-season notes, a job lost) weighs less; a day far past the round number for it weighs more (`ColumnConfig`).
 - **A story's end has the column to itself**, with his numbers here added up and his best day.

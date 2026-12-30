@@ -11,7 +11,7 @@ const LAST = ['Okafor', 'Lindqvist', 'Barrow', 'Tully', 'Reyes', 'Mbeki', 'Crane
 const CITY = ['Harbor', 'Boise', 'St. Louis', 'Kansas City', 'Tampa', 'Omaha', 'Fargo', 'Spokane'];
 const SLOTS: Record<string, string[]> = { QB: ['QB'], RB: ['RB'], WR: ['X', 'Z', 'H'], TE: ['Y'], OT: ['LT', 'RT'], C: ['C'], LB: ['MLB', 'WLB'], CB: ['CB1', 'NB'], S: ['FS', 'SS'] };
 const STAT: Record<string, string> = { QB: 'py', RB: 'ry', WR: 'cy', TE: 'cy', LB: 'tk', CB: 'ik', S: 'tk' };
-const GAME: Record<string, [number, number]> = { py: [250, 440], ry: [80, 210], cy: [100, 220], tk: [15, 20], ik: [2, 3] };
+const GAME: Record<string, [number, number]> = { py: [300, 480], ry: [100, 290], cy: [100, 220], tk: [15, 20], ik: [2, 3] };
 const YEAR: Record<string, [number, number]> = { py: [2100, 4800], ry: [300, 1700], cy: [200, 1500], tk: [40, 130], ik: [1, 8] };
 
 interface Man { id: string; name: string; pos: string; age: number; how: string; joined: number; round?: number; pick?: number; first: boolean; seen: number; out: number }
@@ -93,7 +93,7 @@ export function pretend(seed: number, years: number): { weeks: Week[]; facts: Ma
         if (!m.first && r < 0.5) { m.first = true; add('first_start', m, { slot: pick(SLOTS[m.pos]!), years: year - m.joined, games: (year - m.joined) * 12 + int(0, 8), ...o }); if (rnd() < 0.3) add('first_touchdown', m, { st: 'ct', games: int(1, 30), ...o }); }
         else if (r < 0.6 && st) {
           const n = int(...GAME[st]!), rank = int(1, 4), extras = (k: string): Fact['data'] => (k === 'ry' ? { ra: int(12, 30), rt: int(0, 3) } : k === 'cy' ? { rc: int(5, 14), ct: int(0, 3) } : k === 'py' ? { pt: int(0, 5) } : k === 'tk' ? { sk: int(0, 2) } : {});
-          add('big_game', m, { ...o, st, n, ...extras(st), rank, next: rank === 1 ? n - 1 - int(0, 9) : n + int(1, 50), had: 0, ...(m.how === 'drafted' ? { best: n > m.seen } : {}) });
+          add('big_game', m, { ...o, st, n, ...extras(st), bar: GAME[st]![0], rank, next: rank === 1 ? (rnd() < 0.3 ? Math.floor(n / 2) : n - 1 - int(0, 9)) : n + int(1, 50), had: 0, ...(m.how === 'drafted' ? { best: n > m.seen } : {}) });
           m.seen = Math.max(m.seen, n);
           if (rnd() < 0.3 && st !== 'tk') add('milestone', m, { st, n: { py: 5000, ry: 1000, cy: 2000, ik: 10 }[st]!, ...o });
         } else if (r < 0.7) { const over = rnd() < 0.3; m.out = over ? 99 : int(1, 4); add('injury', m, { what: pick(['torn_ACL', 'high_ankle_sprain']), seasonEnding: over, ...(over ? {} : { weeks: int(1, 9) }), ...o }); }
@@ -114,8 +114,8 @@ export function pretend(seed: number, years: number): { weeks: Week[]; facts: Ma
       if (k === 18) add('playoffs', null, { made: rec.w >= 9, ...(rec.w >= 9 ? { seed: int(1, 7) } : {}), place: int(1, 4), ...rec }, 0.7);
     }); else week({ year, week: k }, () => undefined);
     const looks = (add: Parameters<Parameters<typeof week>[1]>[0], champion: boolean): void => {
-      const prev = last;
-      add('season', null, { ...rec, pf: int(200, 500), pa: int(200, 500), place: int(1, 4), playoffs: rec.w >= 9, champion, ...(prev ? { pw: prev[0], pl: prev[1], pt: 0 } : {}), ...(y ? { before: y, best: rnd() < 0.3, worst: rnd() < 0.15 } : {}) }, 0.9);
+      const prev = rnd() < 0.2 ? ([rec.w, rec.l] as [number, number]) : last;
+      add('season', null, { ...rec, pf: int(200, 500), pa: int(200, 500), place: int(1, 4), playoffs: rec.w >= 9, champion, ...(prev ? { pw: prev[0], pl: prev[1], pt: prev[0] === rec.w && prev[1] === rec.l ? rec.t : 0 } : {}), ...(y ? { before: y, best: rnd() < 0.3, worst: rnd() < 0.15 } : {}) }, 0.9);
       for (const m of men) { const st = STAT[m.pos], n = st ? int(...YEAR[st]!) : 0; add('player_season', m, { games: 17, starts: STARTS[(Number(m.id.slice(1)) + (y >> 1)) % STARTS.length]!, of: 17, ...(st ? { st, n, ...(rnd() < 0.5 ? { prev: int(...YEAR[st]!) } : {}), ...(rnd() < 0.4 ? { rank: int(1, 10) } : {}) } : {}) }); }
       last = [rec.w, rec.l];
     };
