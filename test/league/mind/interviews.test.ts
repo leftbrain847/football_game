@@ -1,10 +1,12 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { availablePlayers, draftOf, makePick, PERSONALITY_KEYS, simRest, startFranchise, type FranchiseState, type PlayerId } from '../../../src/franchise';
-import { DEV_CURVE_IDS, DEV_CURVES } from '../../../src/franchise/config';
+import { DEV_CURVE_IDS } from '../../../src/franchise/config';
 import { DEFAULT_GEN } from '../../../src/franchise/genconfig';
 import { basisOf, characterOf, surenessOf } from '../../../src/franchise/mind/character';
 import { canInterview, DEFAULT_INTERVIEW_CONFIG as C, guessType, interview, interviewsNow, interviewsOf, wasInterviewed } from '../../../src/franchise/mind/interviews';
-import { ageOf, careerAges } from '../../../src/franchise/player';
+import { careerAges } from '../../../src/franchise/player';
+import { DEFAULT_LEAGUE_SIM_CONFIG } from '../../../src/league/config';
+import { growthRate, growthShown, overallChange } from '../../../src/league/develop';
 import { characterIn, looksAt } from '../../../src/league/mind/know';
 import { summersLeft, typeRead } from '../../../src/league/mind/growth_type';
 
@@ -96,17 +98,33 @@ describe('what an interview tells you', () => {
     expect(said.size).toBe(DEV_CURVE_IDS.length);
   });
   it('and what it would mean, only for a prospect you have seen', () => {
-    const id = pool[0]!, s = interview(pre, id), r = typeRead(s, id)!, p = s.players[id]!;
+    // A man who comes across as the wrong type: every word must follow the guess, none the truth.
+    const id = pool.find((x) => { const p = pre.players[x]!, g = guessType(pre.seed, p); return g.type !== p.devCurve && summersLeft(p, g.type, 2026) > 1; })!;
+    const s = interview(pre, id), r = typeRead(s, id)!, p = s.players[id]!, as = { devCurve: guessType(s.seed, p).type, position: p.position };
     expect(typeRead(pre, id)).toBeNull();
-    expect(typeRead(s, pool[1]!)).toBeNull();
-    expect(r.type).toBe(guessType(s.seed, p).type);
+    expect(typeRead(s, pool.find((x) => x !== id)!)).toBeNull();
+    expect(r.type).toBe(as.devCurve);
     expect(r.odds).toMatch(/^right about [5-9] times in 10$/);
-    expect(r.means).toContain(`fades from ${careerAges({ devCurve: r.type, position: p.position }).declineAge}`);
-    for (const x of DEV_CURVE_IDS) expect(summersLeft(p, x, 2026)).toBe(Math.max(0, careerAges({ devCurve: x, position: p.position }).peakAge - ageOf(p, 2027)));
-    expect(Object.values(DEV_CURVES).map((c) => c.label)).toContain('Late bloomer');
+    const aging = DEFAULT_LEAGUE_SIM_CONFIG.aging, each = growthRate(as, characterIn(s, id)!.character.workEthic.mean, aging) * growthShown(p, aging);
+    expect(r.means).toBe(`If so, he grows for ${summersLeft(p, as.devCurve, 2026)} more summers, about ${each.toFixed(1)} overall points each and never past his ceiling, and fades from ${careerAges(as).declineAge}.`);
+    // With his true type and work ethic the number would be another one.
+    expect(each).not.toBeCloseTo(growthRate(p, p.personality.workEthic, aging) * growthShown(p, aging), 2);
     // Once he is in the league his type is known, so there is nothing left to guess.
     const { draft: _over, ...extra } = s.extra as Record<string, unknown>;
     expect(typeRead({ ...s, extra }, id)).toBeNull();
+  });
+});
+
+describe('the summers he has left', () => {
+  it('are the ones the league really grows him in, on every type', () => {
+    // No luck in it: he moves by his growth alone, which is a rise while he grows, nothing at his peak and a fall after.
+    const aging = { ...DEFAULT_LEAGUE_SIM_CONFIG.aging, peakSd: 0, growth: { ...DEFAULT_LEAGUE_SIM_CONFIG.aging.growth, sd: 0 }, decline: { ...DEFAULT_LEAGUE_SIM_CONFIG.aging.decline, sd: 0 } };
+    for (const id of pool.slice(0, 40)) for (const devCurve of DEV_CURVE_IDS) {
+      const p = { ...pre.players[id]!, devCurve };
+      let n = 0;
+      for (let y = 2027; y < 2050; y++) n += Number(overallChange(p, y, () => 0.5, aging) > 0.01);
+      expect(summersLeft(p, devCurve, 2026)).toBe(n);
+    }
   });
 });
 
