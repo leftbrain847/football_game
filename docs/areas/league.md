@@ -13,6 +13,7 @@ Read this before working in this area; update it in every PR that changes the ar
 - Player card parts (2026-12-30, [decision](../decisions/player_card_parts.md)), used by no screen yet: `mind/story.ts` (`storyOf`: his background line, worked out again from the seed through `classOf`, never saved), `mind/habits.ts` (`habitOf`: what he leans on against his position, from `tendencies`).
 - Rare bodies in draft classes (`LeagueSimConfig.freaks`, off; `addScoutingClass`, 2026-12-30, [decision](../decisions/rare_bodies.md)): the switch-on moves `long` and the adaptive stepper pins, its own PR.
 - `nextInSeason` (`src/league/myseason/view.ts`) says what a part-played season has next: the week, the playoffs, or that it is over (screens said "week 19 next" once it was; 2026-12-30).
+- `sampleClass` (`sandbox/samples.ts`, 2026-12-30): a draft class from a seed of its own, for showing shapes.
 - `learnMoved` (`moved_snaps.ts`) adds a finished season's simmed snaps to the men you moved, before the offseason; `movedSnaps.everyone` (off) does it for every team's moved men and moves pins (2026-12-30).
 - `src/league/myseason/hurt.ts` says who is out right now, for screens (2026-12-30): the season's ledger, or the next playoff game's list.
 - A job that throws in a sim worker rejects its own caller too (`pool.ts`, 2026-12-30): a lone one (an offseason, a digest) used to wait forever.
@@ -21,6 +22,7 @@ Read this before working in this area; update it in every PR that changes the ar
 - House rules practice skips replays no rule can touch (`houseWorth` in `trait_practice.ts`, 2026-12-30): a new condition the snap alone settles goes in `SITUATION` (`engine/src/rules/custom.ts`).
 - `packagesPlayed` (`adapt/defense_book.ts`) says which calls each defense in a book is played on, and `teamsBehind` (`designs.ts`) which teams still run a play as it was before its last edit (2026-12-30); the designers' words come from them.
 - `sims/time.ts` times a 32-team season, a stage at a time, and hashes the world it ends in ([decision](../decisions/season_speed.md)). Speed work: same hash before and after.
+- A team's trade style is what it calls (`called_scheme.ts`) on the person's trade sheet; `trades.calledSchemes` (off) would give it to the other teams' trades and boards too, and moves pins (2026-12-30, [decision](../decisions/trade_truths.md)).
 - `gameFranchise` (`season.ts`) carries the sandbox's `ratingMax`/`ratingMin` (2026-12-30): without them every simmed game capped ratings at 0 to 100, while the game you play yourself didn't. Anything a game reads from `extra` has to be named there.
 - Coach dials set back to standard give each staff its own style again (`shapeStaffs`'s `was`, from `leagueStyle`, 2026-12-30, [decision](../decisions/sandbox.md)).
 - `withCharts` (`usage/inseason.ts`) leaves out men no longer on the team; `store/charts.ts` puts the season's chart into the file before an edit (2026-12-30, [decision](../decisions/in_season_depth_charts.md)).
