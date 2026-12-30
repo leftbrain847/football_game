@@ -11,7 +11,8 @@ First load; Building your team; Getting the league ready (card, before a game); 
 - 12:55 PT | a fresh reviewer failed the first version: the line was wrong in the middle of the playoffs, the card took taps meant for the page, the first page's tips changed too fast, some checks could not fail. Fixed.
 - 13:20 PT | a second fresh reviewer: the numbers in the line held over a whole simmed season with playoffs; two tips sent a new player to a list that is empty until a season is played. Fixed, with his smaller finds.
 - 13:55 PT | #725 open. A third fresh reviewer: the coaches' tip was early for a new league, and the tip in League setup sat half under its buttons. Fixed.
-- 14:40 PT | a fourth found that a tap on the card could press the button hidden under it and sim the season. The card now keeps those taps, and the page scrolls clear of it.
+- 14:40 PT | a fourth found that a tap on the card could press the button hidden under it and sim the season. The card now keeps those taps, and the page scrolls clear of it. A fifth: pass.
+- 15:00 PT | the league rule trial (#668) came in with no tip: added.
 - Found, not mine: the call-outs in a game you play in the playoffs count a career without that postseason's earlier games (`src/client/franchise/milestones.ts` never reads `checkpoint.bracket.results`; `src/client/tips/followed.ts` `countsOf` does).
 
 ## Questions for J
