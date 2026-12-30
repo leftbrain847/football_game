@@ -526,6 +526,10 @@ const PAST: Phrase[] = [
 const NAME: Phrase[] = say('name', 'headline', 'any', ['{last}', '{name}']);
 const QUIET: Phrase[] = say('quiet', 'headline', 'any', ['No game this week', 'A week off', '{team} did not play']);
 /** When every other headline is worn. */
-const SCORE: Phrase[] = say('score', 'headline', 'any', ['{us} to {them}', '{hi}–{lo}, {vs}', '{vs}, {hi}–{lo}', '{team} and {vs}, {hi}–{lo}']);
+const SCORE: Phrase[] = [
+  ...say('score', 'headline', 'any', ['{us} to {them}', '{hi}–{lo}, {vs}', '{vs}, {hi}–{lo}', '{team} and {vs}, {hi}–{lo}']),
+  ...say('score', 'item', 'won', ['{team} beat {vs} {hi}–{lo}.', '{team} beat {vs}, {hi}–{lo}.'], won),
+  ...say('score', 'item', 'lost', ['{team} lost to {vs} {hi}–{lo}.', '{team} lost to {vs}, {hi}–{lo}.'], lost),
+];
 
 export const PHRASES: readonly Phrase[] = [...TEAM, ...MEN, ...PAST, ...QUIET, ...SCORE, ...NAME];

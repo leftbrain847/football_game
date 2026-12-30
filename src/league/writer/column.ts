@@ -140,7 +140,10 @@ function subjectsOf(w: Week, press: Press, cfg: ColumnConfig): Subject[] {
   };
   const worth = (f: Fact): number => (f.kind === 'champion' ? cfg.title : f.kind === 'season' || f.kind === 'playoffs' ? cfg.season : f.kind === 'game' && f.data['round'] !== undefined ? (f.data['final'] === true ? cfg.final : cfg.playoff) : newPasser(f) ? cfg.quarterback : (f.kind === 'player_season' && f.data['rank'] === 1 ? cfg.led : 0) + f.weight * (cfg.worth[f.kind] ?? 1) * (ordinary(f) ? cfg.usual.keeps : 1));
   const newPasser = (f: Fact): boolean => (f.kind === 'won_job' && f.data['slot'] === 'QB') || ((f.kind === 'signed' || f.kind === 'traded_for') && f.data['pos'] === 'QB' && f.data['starts'] === true);
-  for (const [f, weight] of w.facts.map((f) => [f, worth(f)] as const).sort((a, b) => b[1] - a[1] || (a[0].id < b[0].id ? -1 : 1))) {
+  // Once the season is over a short absence keeps nobody out of anything.
+  const over = w.facts.some((f) => (f.kind === 'playoffs' && f.data['made'] === false) || (f.kind === 'game' && f.data['round'] !== undefined && f.data['won'] === false));
+  const moot = (f: Fact): boolean => over && (f.kind === 'return' || (f.kind === 'injury' && f.data['seasonEnding'] !== true));
+  for (const [f, weight] of w.facts.filter((f) => !moot(f)).map((f) => [f, worth(f)] as const).sort((a, b) => b[1] - a[1] || (a[0].id < b[0].id ? -1 : 1))) {
     // A team's fact may list men (a title, its starters); a man's always carries his name.
     const who = nameOf(f.data) ? f.players[0] ?? null : null, key = who ?? (f.kind === 'season' ? 'season' : ''), s = by.get(key);
     if (s) s.facts.push(f);
@@ -378,9 +381,11 @@ export function writeColumn(w: Week, press: Press, cfg: ColumnConfig = DEFAULT_C
   if (top > 0) items.unshift(...items.splice(top, 1));
   if (top >= 0) return { column: { when: w.when, headline: lines[top]!.headline!, items }, press: press2 };
   if (!w.facts.length && !(w.when.week > 0 && w.when.week < 100)) return { column: null, press };
-  // Every headline is worn: the plainest one there is, the score or his name.
-  const game = w.facts.find((f) => f.kind === 'game'), man = factOf(items[0]?.facts.slice(0, 1) ?? []), text = game ? say(game, 'score', 'headline', false) : items.length ? man && say(man, 'name', 'headline', false) : say(null, 'quiet', 'headline', false);
-  return { column: { when: w.when, headline: { text: text?.text ?? w.city, facts: text?.facts ?? [], players: [] }, items }, press: press2 };
+  // Every headline is worn: the plainest one there is, about what the first item is about. The score, when that is the game; else his name.
+  const game = w.facts.find((f) => f.kind === 'game');
+  if (!items.length && game) { const line = say(game, 'score', 'item', false); if (line) items.push({ text: line.text, facts: line.facts, players: [] }); }
+  const man = factOf(items[0]?.facts.slice(0, 1) ?? []), his = man && nameOf(man.data) ? say(man, 'name', 'headline', false) : null, text = his ?? (game ? say(game, 'score', 'headline', false) : items.length ? null : say(null, 'quiet', 'headline', false));
+  return { column: { when: w.when, headline: { text: text?.text ?? w.city, facts: text?.facts ?? [], players: his ? items[0]!.players : [] }, items }, press: press2 };
 }
 
 /** The number each position is known by. */

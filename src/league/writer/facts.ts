@@ -57,7 +57,9 @@ export function rootOf(w: FactsWorld, team: TeamId, p: Player, past: readonly Fa
     if (f.data['how'] === 'here' && typeof f.data['joined'] === 'number') return { how: 'here', joined: f.data['joined'] };
   }
   for (const { year } of [...(w.ledger?.tx ?? [])].reverse()) {
-    const m = transactionsOf(w.ledger!, year).filter((x) => x.player === p.id && x.team === team && (x.kind === 'draft' || x.kind === 'sign' || x.kind === 'trade')).pop();
+    const his = transactionsOf(w.ledger!, year).filter((x) => x.player === p.id), m = his.filter((x) => x.team === team && (x.kind === 'draft' || x.kind === 'sign' || x.kind === 'trade')).pop();
+    // His deal ran out or he was let go, and he signed back before the summer was over: he never left, and how he first came is older.
+    if (m?.kind === 'sign' && m.week === 0 && his.find((x) => x.week === 0 && x.from === team && (x.kind === 'expire' || x.kind === 'release'))) continue;
     if (m) return m.kind === 'draft' ? drafted(year) : { how: m.kind === 'trade' ? 'traded' : 'signed', joined: year };
   }
   const c = w.careers[p.id], year = w.franchise.clock.year, first = firstYearOf(w);
