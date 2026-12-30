@@ -11,6 +11,8 @@ import type { Shot } from './plan';
 export interface CameraConfig {
   /** Metres from the ball by what is going on: before the throw or handoff, the ball in the air, a man running with it, over. */
   dist: { set: number; air: number; carry: number; over: number };
+  /** A throw: this much farther off for each yard it flies, and how early the look point gets to where it comes down (1: with the ball; higher: ahead of it, so the men waiting are in the picture). */
+  throw: { perYd: number; lead: number };
   /** Degrees above the look point, far and near. */
   elevDeg: { far: number; near: number };
   fovDeg: number;
@@ -27,6 +29,7 @@ export interface CameraConfig {
 
 export const DEFAULT_CAMERA: CameraConfig = {
   dist: { set: 34, air: 25, carry: 15, over: 12 },
+  throw: { perYd: 0.12, lead: 2 },
   elevDeg: { far: 19, near: 13 },
   fovDeg: 44,
   ahead: 0.14,
@@ -66,12 +69,23 @@ export function smoothAt(xs: readonly number[], ms: number, tickMs: number, sigm
 export function trackOf(i: TrackInput, c: CameraConfig = DEFAULT_CAMERA): Track {
   const views = i.views.slice(i.start), dir = attackSign(i.offense), D = c.dist, end = views.length - 1;
   const at = (p: { x: number; y: number }): { x: number; z: number } => toWorld(p, 0, i.offense, i.size, i.yardM);
-  const look = views.map((v) => {
+  // Each throw's first and last tick, by tick.
+  const flight = views.map((v, k) => {
+    if (v.ball.status !== 'inFlight') return null;
+    let a = k, b = k;
+    while (a > 0 && views[a - 1]!.ball.status === 'inFlight') a--;
+    while (b < end && views[b]!.ball.status === 'inFlight') b++;
+    const p = views[a]!.ball.pos, q = views[b]!.ball.pos;
+    return { p, q, u: b > a ? (k - a) / (b - a) : 1, yds: Math.hypot(q.x - p.x, q.y - p.y) };
+  });
+  const look = views.map((v, k) => {
+    const f = flight[k];
+    if (f) { const u = 1 - (1 - f.u) ** c.throw.lead; return at({ x: lerp(f.p.x, f.q.x, u), y: lerp(f.p.y, f.q.y, u) }); }
     if (v.ball.status === 'held' && !v.carry) return at({ x: lerp(v.spotX, v.ball.pos.x, 0.6), y: v.losY + c.pastLineYds });
     return at(v.ball.pos);
   });
   const lx = look.map((p) => p.x), lz = look.map((p) => p.z);
-  const dist = views.map((v, k) => (k === end ? D.over : v.ball.status === 'inFlight' ? D.air : v.carry ? D.carry : v.phase === 'presnap' || v.ball.status === 'held' ? D.set : D.over));
+  const dist = views.map((v, k) => (k === end ? D.over : flight[k] ? D.air + c.throw.perYd * flight[k]!.yds : v.carry ? D.carry : v.phase === 'presnap' || v.ball.status === 'held' ? D.set : D.over));
   const star = views.map((v) => at(v.players.find((p) => p.id === i.star)?.pos ?? v.ball.pos)), sx = star.map((p) => p.x), sz = star.map((p) => p.z);
   const wallZ = (i.size.totalYds / 2) * i.yardM + c.behindEndM, rad = Math.PI / 180;
   return {

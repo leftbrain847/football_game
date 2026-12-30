@@ -43,7 +43,7 @@ describe('the clip factory: the cut', () => {
       expect(long).toBeCloseTo(p.seconds, 6);
       expect(p.seconds).toBeGreaterThanOrEqual(DEFAULT_PLAN.minS);
       expect(p.seconds).toBeLessThanOrEqual(DEFAULT_PLAN.maxS + 1e-9);
-      for (const s of p.shots.slice(1)) { expect(s.from).toBeGreaterThanOrEqual(0); expect(s.from).toBeLessThanOrEqual(p.momentMs); expect(s.to).toBeGreaterThanOrEqual(p.momentMs); }
+      for (const s of p.shots.slice(1)) { expect(s.from).toBeGreaterThanOrEqual(0); expect(s.from).toBeLessThanOrEqual(p.momentMs); expect(s.to).toBeGreaterThanOrEqual(p.momentMs); expect(s.to).toBeLessThanOrEqual(ms + 1e-6); }
     }
   });
 
@@ -93,5 +93,15 @@ describe('the clip factory: the camera', () => {
       expect(Math.abs(back.tv(0).pos.z)).toBeLessThanOrEqual(60 * 0.9144 + DEFAULT_CAMERA.behindEndM + 1e-6);
     });
   }
+  it('looks ahead of a long throw, to the men under it', () => {
+    const pass = Array.from({ length: 80 }, (_, k) => {
+      const air = k >= 20 && k < 60, y = k < 20 ? 25 : k < 60 ? 25 + (k - 20) * 1.5 : 85;
+      return { phase: 'live', carry: k >= 60, losY: 30, firstDownY: 40, spotX: 26, events: [], players: [], ball: { status: air ? 'inFlight' : 'held', pos: { x: 26, y }, height: 1, carrierId: null } };
+    }) as unknown as RenderView[];
+    const t = trackOf({ views: pass, start: 0, tickMs: 50, offense: 0, size, yardM: 0.9144, star: null });
+    const yds = (ms: number): number => t.tv(ms).look.z / 0.9144 + 60;
+    expect(yds(2000)).toBeGreaterThan(25 + 20 * 1.5 + 8);
+    for (let ms = 0; ms < 3900; ms += 33) expect(Math.abs(yds(ms + 33) - yds(ms))).toBeLessThan(3.2);
+  });
   it('smooths without moving a steady path', () => { expect(smoothAt(Array.from({ length: 100 }, (_, k) => k), 2500, 50, 0.3)).toBeCloseTo(50, 6); });
 });

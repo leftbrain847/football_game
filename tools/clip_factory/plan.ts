@@ -52,11 +52,13 @@ export function planOf(events: readonly PlayEvent[], endMs: number, cfg: PlanCon
   const momentMs = momentOf(events, endMs);
   const live: Shot = { from: -cfg.leadS * 1000, to: endMs + cfg.holdS * 1000, speed: 1, view: 'tv' };
   const liveS = (live.to - live.from) / 1000, room = cfg.maxS - liveS, shots = [live];
-  const wantS = (cfg.beforeS + cfg.afterS) / cfg.slow, slowS = Math.min(wantS, room);
+  const wantS = (cfg.beforeS + cfg.afterS) / cfg.slow, slowS = Math.min(wantS, room, endMs / 1000 / cfg.slow);
   let seconds = liveS;
   if (slowS >= cfg.minSlowS) {
-    const k = slowS / wantS, from = Math.max(0, momentMs - cfg.beforeS * 1000 * k);
-    shots.push({ from, to: from + slowS * cfg.slow * 1000, speed: cfg.slow, view: 'close' });
+    // Never past the end of the play: a touchdown catch ends it, and the ball he drops after would look like a drop.
+    const k = slowS / wantS, playMs = slowS * cfg.slow * 1000;
+    const from = Math.max(0, Math.min(momentMs - cfg.beforeS * 1000 * k, endMs - playMs));
+    shots.push({ from, to: from + playMs, speed: cfg.slow, view: 'close' });
     seconds += slowS;
   }
   if (seconds < cfg.minS) { live.to += (cfg.minS - seconds) * 1000; seconds = cfg.minS; }
