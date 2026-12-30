@@ -181,6 +181,11 @@ describe('the writer’s facts', () => {
         continue;
       }
       expect([first(f.when.week), first(f.when.week + 1)]).toEqual(f.kind === 'won_job' ? [false, true] : [true, false]);
+      if (f.kind === 'won_job') {
+        const weeks = Array.from({ length: f.when.week }, (_, i) => i + 1).filter((w) => !y.season.schedule.byes[f.team]!.includes(w));
+        expect(f.data['again']).toBe(weeks.some(first));
+        if (f.data['startsBefore'] !== undefined) expect(f.data['startsBefore']).toBeLessThanOrEqual(y.results.filter((x) => x.week <= f.when.week && x.r.snaps[f.players[0]!] !== undefined).length);
+      }
     }
   });
 
@@ -194,6 +199,15 @@ describe('the writer’s facts', () => {
       else expect([sum(f, f.when.year, 0, wk, st), sum(f, f.when.year - 1, 0, PLAYOFF_WEEK - 1, st)]).toEqual([f.data['n'], f.data['last']]);
     }
     for (const f of every('split')) expect(['w1', 'l1', 't1', 'w2', 'l2', 't2'].reduce((a, k) => a + Number(f.data[k]), 0)).toBe(SMALL.schedule.gamesPerSeason);
+  });
+
+  it('know how long the team has waited', () => {
+    for (const f of [...every('season'), ...every('playoffs')]) {
+      const past = years.filter((y) => y.season.year < f.when.year);
+      expect(f.data['before']).toBe(past.length);
+      expect(f.data['lastPlayoffs']).toBe(past.filter((y) => (y.season.seeds ?? []).flat().includes(f.team)).pop()?.season.year);
+      expect(f.data['lastTitle']).toBe(past.filter((y) => y.season.champion === f.team).pop()?.season.year);
+    }
   });
 
   it('tell a trade or a signing made between two weeks', () => {

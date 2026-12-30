@@ -29,18 +29,18 @@ export interface LearnHost {
 export function learnFirst(host: LearnHost, then: () => void, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, pool: typeof learnPool = learnPool): boolean {
   const from = host.state();
   if (!learning && !rulesToLearn(from, cfg)) return false;
-  if (learning) { toast('Still learning the new rules: one moment.'); return true; }
+  if (learning) { toast('Still getting the league ready: one moment.'); return true; }
   learning = true;
   void (async () => {
     try {
       const learned = await learnRulesOnce(from, cfg, (l) => toast(learnWords(l), 'plain', LEARN_UI.toastMs), host.busy, pool);
       if (host.busy()) return;
       if (learned !== from) await host.save(withLearned(host.state(), learned));
-      toast('Rules learned.');
+      toast('League ready.');
       learning = false;
       then();
     } catch (e) {
-      toast(`The new rules couldn’t be learned: ${(e as Error).message}`, 'bad', 4000);
+      toast(`The league couldn’t get ready: ${(e as Error).message}`, 'bad', 4000);
     } finally {
       learning = false;
     }

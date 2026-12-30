@@ -58,10 +58,10 @@ export function ballHolder(state: Pick<PlayState, 'disks' | 'ball'>): Stone | nu
   return ball.status === 'held' ? (diskOf(state.disks, ball.carrierId) ?? null) : null;
 }
 
-/** The trenches matter while the QB holds the ball or a designed run is being carried; a pass in the air ends them. */
+/** The trenches matter while the QB holds the ball or a designed run is being carried; a pass in the air ends them, and so does a snap thrown to a man out wide. */
 export function lineActive(state: PlayState): boolean {
   if (!state.line || state.phase !== 'live') return false;
-  return holder(state) !== null || (state.yac?.kind === 'run' && ballHolder(state) !== null);
+  return holder(state) !== null || (state.yac?.kind === 'run' && !state.yac.far && ballHolder(state) !== null);
 }
 
 /**

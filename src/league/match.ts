@@ -16,6 +16,7 @@ import {
   beforeSnap,
   callContext,
   secondsLeftInGame,
+  noTimeToKick,
   callDefense,
   callOffense,
   callTimeout,
@@ -472,6 +473,8 @@ export interface SnapOverride {
   timeout?: boolean;
   /** On its ball, before this snap: the hurry-up (`hurrySnapSeconds`) in place of the tempo rule. `false` (the rule) and the defense's are ignored. */
   hurry?: boolean;
+  /** On its ball, before this snap: the slow snap (`slowSnapSeconds`), as after a person's kneel. A `hurry` wins over it. */
+  slow?: true;
   /**
    * The team's staff runs this step, not a person (a drive watched or simmed from its seat on the game screen): its
    * offense gets what every AI offense gets (the end of a half, ./adapt/late.ts, and the check at the line,
@@ -480,6 +483,9 @@ export interface SnapOverride {
    */
   staff?: true;
 }
+
+/** The slow snap's play clock: the AI tempo's slow end (`clock.ai.milkSeconds`), never more than is on the play clock. */
+export const slowSnapSeconds = (clock: GameClock, cfg: ResolvedConfig): number => Math.max(0, Math.min(cfg.clock.ai.milkSeconds, clock.playClock - 1));
 
 /** The hurry-up's play clock: the AI tempo's fast end (`clock.ai.hurrySeconds`), never more than is on the play clock. */
 export const hurrySnapSeconds = (clock: GameClock, cfg: ResolvedConfig): number => Math.max(0, Math.min(cfg.clock.ai.hurrySeconds, clock.playClock - 1));
@@ -1000,6 +1006,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
     if (ov.layers?.some((l) => !sameJson(l, JSON.parse(JSON.stringify(l)) as unknown))) throw new Error('layers: not plain JSON (a value the play log could not replay)');
     if (ov.timeout !== undefined && typeof ov.timeout !== 'boolean') throw new Error(`timeout: ${String(ov.timeout)}`);
     if (ov.hurry !== undefined && typeof ov.hurry !== 'boolean') throw new Error(`hurry: ${String(ov.hurry)}`);
+    if (ov.slow !== undefined && ov.slow !== true) throw new Error(`slow: ${String(ov.slow)}`);
     if (ov.staff !== undefined && ov.staff !== true) throw new Error(`staff: ${String(ov.staff)}`);
     checkInputs(ov.inputs, ov.play, 'inputs');
     checkInputs(ov.tryInputs, ov.tryPlay, 'tryInputs');
@@ -1113,7 +1120,9 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
     // The hurry-up is the offense's, and only `true` changes anything (`false` is the tempo rule).
     const hurry = !!ov && ov.team === off0 && ov.hurry === true;
     if (hurry) used.push('hurry');
-    const gap = beforeSnap(series, c, hurry ? hurrySnapSeconds(c, cfg) : lateGap && !punting ? lateSnapSeconds(series, c, mode0, inSecondHalf(c), cfg) : aiSnapSeconds(series, c, cfg), cfg);
+    const slow = !!ov && ov.team === off0 && ov.slow === true && !hurry;
+    if (slow) used.push('slow');
+    const gap = beforeSnap(series, c, hurry ? hurrySnapSeconds(c, cfg) : slow ? slowSnapSeconds(c, cfg) : lateGap && !punting ? lateSnapSeconds(series, c, mode0, inSecondHalf(c), cfg) : aiSnapSeconds(series, c, cfg), cfg);
     const head = { n: n1, s, gap, timeouts, used };
     if (gap.clock.phase === 'final') return { ...head, kind: 'over' as const };
     const sr = gap.series, ck = gap.clock;
@@ -1642,11 +1651,13 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
   /**
    * The kickoff after a score. With the league's Kicking on: a team trailing late goes onside by the engine's rule
    * (`next.ki.onsideKick`), and `kickoffs.returnChance` of the rest are run back as a snap (none under a rule that makes every kickoff a touchback); the others, and every kickoff
-   * with it off, are the engine's own (`kickoff`).
+   * with it off, are the engine's own (`kickoff`). Once the half or the game is out of time (`noTimeToKick`) nobody plays or scores on it.
    */
   const kickOff = (ks: number): void => {
+    // With the half or the game out of time nothing is run back or recovered.
+    const late = noTimeToKick(series, clock, cfg);
     const receiver = series.drive.offense, kicker: Team = receiver === 0 ? 1 : 0;
-    if (kiOn) {
+    if (kiOn && !late) {
       const O = cfg.next.ki.onsideKick, behind = series.score[receiver] - series.score[kicker];
       if (behind > 0 && behind <= O.aiTrailingBy && clock.quarter === cfg.clock.quarters && clock.secondsLeft <= O.aiSeconds) {
         const under: DeepPartial<LayeredConfig>[] = [{ next: { ki: { onside: true } } }];
@@ -1665,8 +1676,10 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
         return;
       }
     }
-    const ko = kickoff(series, cfg, ks);
-    logKick(n, 'kickoff', series, ks, undefined, ko);
+    // A drawn return (`mode: 'return'`) means nothing either then, unless it scores: that one is a touchback instead.
+    const drawn = kickoff(series, cfg, ks), under: DeepPartial<LayeredConfig>[] = late && drawn.kick.returnTd ? [{ specialTeams: { kickoff: { mode: 'touchback' } } }] : [];
+    const ko = under.length ? kickoff(series, resolved(...under), ks) : drawn;
+    logKick(n, 'kickoff', series, ks, undefined, ko, under);
     step(ko.series, clockEventOfKick(ko.kick, cfg));
   };
 

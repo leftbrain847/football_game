@@ -126,14 +126,16 @@ export function lateSnapSeconds(series: Readonly<SeriesState>, clock: Readonly<G
  * How many kneels from this snap end the half (the game, in the second), or null if they can't before the downs run out,
  * would back up into the end zone, or a stop leaves time. Played out on the engine's own clock against the worst the
  * defense can do: at every stop it may call a timeout it has or keep it (kept past a two-minute warning, one is worth more).
+ * `by.waitSeconds`: what the offense lets run off between them (absent: a computer team's own tempo). `by.staffKicks`: a
+ * later kneel can't be on the last down, because his staff may kick then (a person's league game).
  */
-export function kneelsToEnd(series: Readonly<SeriesState>, clock: Readonly<GameClock>, cfg: ResolvedConfig): number | null {
+export function kneelsToEnd(series: Readonly<SeriesState>, clock: Readonly<GameClock>, cfg: ResolvedConfig, by: { waitSeconds?: number; staffKicks?: boolean } = {}): number | null {
   const half = Math.ceil(cfg.clock.quarters / 2), over = (c: GameClock): boolean => c.phase === 'final' || (clock.quarter <= half && c.quarter > half) || (clock.quarter <= cfg.clock.quarters && c.quarter > cfg.clock.quarters);
   const back = cfg.clockPlays.depthYds, offense = series.drive.offense, defense = offense === 0 ? 1 : 0, downs = cfg.sport.series.downsPerSeries;
-  const wait = clock.quarter > half ? cfg.clock.ai.milkSeconds : cfg.clock.ai.normalSeconds;
+  const wait = by.waitSeconds ?? (clock.quarter > half ? cfg.clock.ai.milkSeconds : cfg.clock.ai.normalSeconds);
   const from = (s: SeriesState, c0: GameClock, n: number): number | null => {
     const d = s.drive, last = d.down >= downs;
-    if (d.yardsToGoal + back >= cfg.sport.field.lengthYds) return null;
+    if (d.yardsToGoal + back >= cfg.sport.field.lengthYds || (last && n > 1 && by.staffKicks)) return null;
     const after: SeriesState = { ...s, plays: s.plays + 1, drive: { ...d, offense: last ? defense : offense, down: d.down + 1, distance: d.distance + back, yardsToGoal: d.yardsToGoal + back } };
     const c = afterPlay(s, after, c0, { playSeconds: cfg.clockPlays.seconds.kneel, stop: last ? 'possession' : null }, cfg);
     if (over(c)) return n;

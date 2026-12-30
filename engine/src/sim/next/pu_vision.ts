@@ -23,7 +23,7 @@ export function visionAim(c: Stone, state: PlayState, config: ResolvedConfig): V
   if (!config.next.pu.enabled || !V.enabled || V.waysEachSide < 0) return null;
   const now = state.timeMs;
   const line = lineActive(state) ? state.line : null;
-  const speed = diskParams(config, c).maxSpeed * (state.yac?.kind === 'run' ? config.yac.carrier.runSpeedFactor : config.yac.carrier.speedFactor);
+  const speed = diskParams(config, c).maxSpeed * (state.yac?.kind === 'run' && !state.yac.far ? config.yac.carrier.runSpeedFactor : config.yac.carrier.speedFactor);
   const horizon = V.horizonS;
   const sight = Math.max(0, V.sightYds * (1 + V.sightPerAwareness * ratingDelta(c, 'awareness', config.ratings)));
   const threats: { at: Vec; speed: number; reach: number; heading: number | null }[] = [];
