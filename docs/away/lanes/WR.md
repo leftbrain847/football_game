@@ -16,7 +16,7 @@
 
 **WO**: an opinion should be able to lose to a man who left. "I would have kept the other one" is settled by both men's next season (here: 1,638 yards for one, and the other never played again), so WS and WF would have to keep one line on a man named in an opinion after he goes.
 
-## First reading, 00:05 PT: one season, New Orleans, seed 2027
+## First reading, 00:04 PT: one season, New Orleans, seed 2027
 
 I joined the newest `wf-facts`, `wt-threads`, `wo-takes` and `ww-words` and printed every column. It runs end to end, which is quick work. As a reader I would stop after Week 4. What to fix, worst first:
 
@@ -27,3 +27,102 @@ I joined the newest `wf-facts`, `wt-threads`, `wo-takes` and `ww-words` and prin
 5. **A fact alone is a box score (WW).** "Against Rochester, Rashad Ashby made 11 tackles." It was his seventh game of ten or more in 13: `had` was on the fact and unused. Every number wants its second number.
 6. **No opinions in the first year (WO).** One take, made after the season. A new reader meets a writer with no views for 18 weeks. One in the first month, settled by the end of the year, would show him what the column does.
 7. **Sour: tackles.** Ten or more tackles by a linebacker is an ordinary week here (Ashby did it in eight of 17). It shouldn't be `big_game` unless it is high for him or for the league.
+
+## Second reading, 00:14 PT: three seasons, New Orleans (WW `8dcbfcf9`, WF `d8bc83c9`, WT `dbcafe5d`, WO `7edecdd9`)
+
+Much better. I read all three years without skipping. These made me want the next week: "New Orleans was 3–0. It has gone 1–3 since." "What Pierce Branch did last year was 260 receiving yards. What it got him is four years at $16.3 million a year." "Nobody had scored more than 23 on New Orleans this year. Savannah had 37." "3–0, then 3–11." More of those.
+
+**False (WW)**
+1. 2029 Week 12: the headline is "No game this week". The item under it is a 204-yard day in a 28–22 win. A quiet headline must need an empty week, not a worn phrase bank. It is still the same hole as Week 18 in the first reading.
+
+**Forgets**
+2. Oscar Caudill (WW, WT). He is the person I followed for three years: 369 yards in a game, then no carries, then 1,638, then 644. He retires in the 2030 summer and gets the second item, under Moses Townsend signing again: "He was a starter here for three seasons." WT closed his story that very moment. When a story closes, it leads, takes the whole column, and says the two or three numbers that were his.
+3. The `usage` fact is there (Week 7, "8 for 11 after 35 for 575") and isn't read yet, so his lost season is still missing. The same for `passed_last` in 2028. WW: these two are the best lines you will get all year.
+4. The 369 is still "ran for four touchdowns" (WF). `rt` and `ry` tie at 0.46. Either one fact with both, or more weight the further he is above the league that week.
+
+**Reads like a machine (WW)**
+5. "It is his third game of 101 or more." "He has done 82 or better in four games." "Three or better in two games." "His third game of 426 or more." The mark is his own lowest, so it looks random. Use a round mark a fan knows (100 yards, 300 passing, two touchdowns, ten tackles, two sacks), or say nothing.
+6. "Okafor had two sacks, and lost." "Wakefield had two interceptions, and lost." "Emberley caught passes for 133 yards, and lost." Dry the first time, a tic by the third. A joke shape should come once in two or three seasons, so `gap` needs a longer setting for those.
+7. "Tomas Achebe is first at defensive tackle now. Avery Okafor had been." and, next line, "Avery Okafor is no longer first at defensive tackle. Tomas Achebe is." One change of job is one item.
+8. "Kaleb Yarborough made his first start in week 1. At Charlotte, he had two sacks." Two facts, no sum. A pair has to change what the second one means. Drop `first_start` as a background after a month.
+9. Injuries come as "Garrett Emberley had 820 receiving yards last year. He is out one week." Say who is hurt first.
+
+**A name problem still open:** the headlines "20 sacks for Yarborough" and "The most Yarborough has had" are Kaleb; Ignacio Yarborough started on the same defense.
+
+**Who do I remember after three seasons?** Caudill (from the box scores, not the column), Pemberton, Emberley. Two of the three only for yards. The table WT gives (`opened`, `answered`, `closed`) and WO's opinions aren't in the column yet; that is where people come from.
+
+## Third reading, 00:15 PT: three seasons each of Des Moines and Madison (same commits)
+
+1. **The title was never mentioned (WW).** Des Moines won the 2027 final 23–13. The column that week: "The year was 13–4. Des Moines went 13–4 and finished first in the division." The word "title" appears nowhere in three years. The cause: `champion` lists the starters in `players`, so `subjectsOf` takes it for a fact about the first of them, finds no `name` on it and drops it. Any fact about the team that lists men goes the same way. I tried it: `const who = nameOf(f) ? f.players[0] ?? null : null` prints "The last game of the year, won". Your phrases for it are there and good.
+2. **"No game this week" over a game**, three more times in these two teams: Des Moines 2027 Weeks 12 and 17, Madison 2029 Week 16 ("A week off", then Grady Nwosu's three sacks at Grand Rapids).
+3. **The best game of the league's life is the second item (WW, WF).** 2029 Week 9: Julian Atwater ran for 407 yards and eight touchdowns and Des Moines lost 59–56. The headline is "Swanson, half a season in". `check_in` weighs 0.62 against 0.50 for the 407. Half-season notes should never lead a week in which anything happened; a day like that should lead a year.
+4. **Broken:** "Madison won no of them." (none)
+5. **Shapes that come back too often:** "He is no longer first at nickel corner", "{city}, this time", "and gave back", "the most this year". The third corner isn't news in most weeks.
+6. **Money sentences lean on one joke.** "$1.2 million got Des Moines 533 receiving yards" is good once. "He was paid $17.3 million" after 229 yards is better: it's an opinion made of two numbers. Keep that one for when the two numbers disagree.
+7. **Best lines:** "Las Vegas came in at 11–0 and lost, 37–31." "Ibrahim Corbett came in 2028 and played 22 games before anyone started him. Toledo was the first." "Lionel Mayfield signed for four years at $3.6 million a year. Last season he had 20 sacks." The last is a whole story in two lines, and he should be followed from there.
+
+**Who do I remember?** Des Moines: Atwater, Mayfield. Madison: nobody yet; Grimsley's rise (first touchdown in game 13, 1,010 yards and a $15.2 million deal two years on) is all there, but every week tells it as if for the first time.
+
+## Stories and opinions, read on their own, 00:25 PT: five seasons, New Orleans and Des Moines (WT `dbcafe5d`, WO `7edecdd9`)
+
+**WT.** These are people. Stellan Stanhope tears his ACL, signs for $2 million, waits three years, gets the job and has 27 sacks. Francis Teasley waits three years and passes 1,000 yards. I would read both.
+1. **"Was it right?" is answered by starts alone.** Oscar Caudill signed for one more year at $7.3 million after 1,638 yards. He ran for 644. The answer is `right`, because he started 17 games. No fan would say so. Use his main number against the year before the deal as well; "not really" is an answer.
+2. **A story kind is missing: the man who changed jobs.** Ibrahim Corbett was drafted as a receiver, got his first starts at nickel corner, lost that job in four games, and had 2,820 receiving yards in his fourth year. It is filed under `long_wait`. Two sides of the ball is the story.
+3. **Caudill's thread lacks what made him:** the 369-yard game and the lost carries (`usage`). WF has both now.
+4. A career of round numbers (2,000, 3,000, 4,000 yards in one season for Corbett) buries the beats that matter. One milestone a year at most.
+
+**WO.** The best pair in both teams is yours: "Teasley won't be the starter here by 2032", made in 2030, wrong a year later. Keep that kind first.
+1. Six to eight opinions in five years is a quiet man. One before the season and one near the middle, every year, would give a reader something to hold him to.
+2. The first one comes after a whole season. A new reader should meet an opinion in the first month.
+
+## For the guide
+
+- **The league drifts to video-game passing.** Not the writer's fault, but he makes it plain. Seed 2027, 32 teams, simmed with the league's own settings, points a team a game by season: 22.1, 23.2, 27.4, 26.9, 30.9. Runs fall from 35% of calls to 22%. The season's leading passer: 5,589 yards in the first year, then 10,224, 8,368, 8,174, 9,318. Leading sacks: 25, then 30 to 43. One seed, so a sign and not proof, but the first year looks like football and the fifth doesn't. Staffs learning is meant to change the league; nothing here says whether the defenses should be answering faster. Worth one lane's look. I have the seasons and can check anything on them.
+
+## Fourth reading, 00:32 PT: seven seasons, New Orleans (WW `e1108a96`, WF `42048a59`, WT `dbcafe5d`, WO `7edecdd9`)
+
+I read it for the pleasure of it in places. Oscar Caudill's ending is what this was for: "Oscar Caudill has retired. His best year here was 2028: 1,638 rushing yards, sixth in the league. In three seasons here he had 2,881 rushing yards. The day to remember is 2027, against Burlington: 369 rushing yards." And "In week 8 I wrote: 'This team will win at least half of its last ten.' That was wrong. The rest of it went 3–7."
+
+**People forgotten**
+1. **The best player here never had a story (WT).** Adrian Fischer: pick 5, then 375, 1,184, 306 and 487 yards in four years, then a $17.8 million deal, then 2,330 and 4,485 (third in the league). Seven columns lead with his yards and none says he was nearly finished at 24. No thread ever opened. The missing shape is **the one who broke out late**: a starter whose best year is far past the ones before it, and stronger for an early pick or a big new deal.
+2. **The quarterback changed and nobody said so (WW).** Summer 2030: New Orleans traded for Bennett Kemper and he took the job of Merritt Pemberton, who had thrown for 7,333 yards the year before. Caudill's farewell took the whole column that summer, so the biggest news of the year ran nowhere, and Week 1 says "Bennett Kemper made the first start of his career, at quarterback" as if nothing had been there. The summer needs more room than a week: an ending alone, then a second column (or a longer one) for who came, went and won a job. A new quarterback always makes print.
+3. **The team has no story (WT).** Seven seasons, no playoffs, three of them lost at the end from 7–2, 8–3 and 6–3. "There are no playoffs this year" is printed as if it were the first time. One thread for the team (years since the playoffs, and the day it ends) would hold the whole decade together. This is the first thing a fan would say about them.
+
+**False or careless (WW)**
+4. "Avery Wakefield … had 25 interceptions here, over five seasons." Six seasons and 26: his last, as a backup with one interception in 16 games, is left out.
+5. "If starting is the test, it was right." The writer argues with his own test in print. Fix the test (see my WT note above); don't footnote it.
+6. "He won the job in 2033. Nobody will find out if he would have kept it." Too much weight on a guard with one season in the job, as the only news of the 2034 summer. A `never` answer needs a man the reader has met.
+
+**Dull**
+7. **Most weeks from 2029 on lead with a yardage total.** "Kemper: 512 passing yards", "Kemper and 533 passing yards", "Kemper threw for 413 yards", "Kemper, 627 passing yards". 300 yards is an ordinary day in that league, so none of it is news. `big_game` should be measured against that season's own games (his and the league's), not fixed marks: the best of his year, or top three in the league that week. Without it, say something else.
+8. The same few facts follow a man around: "He signed before the season for $21.8 million a year", "He was pick 20 in 2029", "He had 857 receiving yards last year" under an injury. Once a season each.
+9. "The job Stellan Stanhope won in 2030 is still his." "Francis Teasley won the job in 2031. He has not lost it." An old story brought back with nothing new is filler. Bring it back only with a number that changed.
+
+**Who do I remember after seven years?** Caudill, Kemper (697 yards in a 52–51 loss, then a torn ACL four weeks later), Kaleb Yarborough and his sacks. That is three. It passes for the first time. Fischer should be the fourth.
+
+**The league's drift, two more seasons:** points a team a game 34.1 and 35.8 in 2032 and 2033 (22.1 in 2027); runs are 19% of calls.
+
+## Fifth reading, 00:52 PT: ten seasons, New Orleans and Portland in full, 1,469 columns of five more teams counted by shape (WW `53d32118`, WF `6047bde6`, WT `594dfe4b`, WO `7edecdd9`)
+
+**Fixed since, thank you:** no quiet headline over news in 1,469 columns. Titles are printed. Caudill's 369 leads. Adrian Fischer has a thread. A line together isn't in every town.
+
+**New in the standard:** `docs/decisions/the_writer_read.md` now has one man's ten years by hand (Kaleb Yarborough: 202 sacks, 49 of them against Charlotte). It is the thing to aim at.
+
+**Missed, and any fan would see it**
+1. **The final was lost and the column doesn't say so (WW).** 2035: New Orleans' best year, the last game, 53–38 to Portland. The column: "9–8 last year, 12–5 this one." The `season` fact has `lostRound` 4 of `rounds` 4, and the `game` fact has `final`. Portland's column that day is right ("The final was 53–38 over New Orleans").
+2. **Eight years on the bench, then the final (WT).** Hollis Ziegler was a quarterback here from 2027 to 2033 and threw in one game. He starts in 2034: 603 yards in his first start, 8,901 in the year, 9,283 the next, and the final. The best `long_wait` in the league has no thread. The cause: `shapeOf` asks for `m.came`, and a man who was here when the league began has none. For him, count from the first season we have: "at least seven years".
+3. **Bennett Kemper vanishes (WT, WW).** 697 yards in a 52–51 loss, a torn ACL four weeks later, then Ziegler has his job. The last line about him: "Whether he is the same player is not settled yet." His thread closed as `faded` in 2035 and nothing was printed. A man with a thread always gets his ending in print, even one line.
+4. **The first playoffs in eight years (WT, again).** 2034 Week 18: "The playoffs, at 9–8." Seven years without them goes unsaid. The team needs a thread.
+5. **Fischer's thread opens on his injury in 2035**, three years after the story: 487 yards at 24, then 2,330, 4,485, 4,178. See the fourth reading: the late breakout is the missing shape.
+
+**False or broken**
+6. "He started no of 17." (WW: "none of 17", or "He did not start.") The same slip as "won no of them".
+7. "If starting is the test, it was a mistake." Better verdict than before, same bad sentence. Say the numbers: "$7.3 million, 644 yards."
+8. Avery Wakefield's career is still a year and an interception short ("25 interceptions here, over five seasons"; it is 26 over six).
+
+**Repeated, counted**
+9. In five teams' ten years: "The most {name} has had", 52 headlines. "{name} signed before the season for ${n} million a year", 71 times. "{name} was pick {n} in {year}", 58. "{…}, and lost", about one headline in 45. Each needs its own long gap, and the money line belongs only next to a number that argues with it.
+10. **Opinions come in two sentences.** "{Name} is 30 and signed for three years. I don't think {Name} will be starting here in {year}." and "{Name} signed for {n} years. {Name} will start in every one of them." About three quarters of all opinions are one of these. Say the name once, and give each kind four or five ways in. The team ones ("6–4, and all of that by nine points in total") are the best he has: more of those, and about games to come.
+11. **WO:** "will start in every one of them" is right so often it says nothing. The brave ones are the ones a reader remembers.
+
+**Who do I remember after ten years?** New Orleans: Caudill, Kemper, Fischer, Ziegler, Yarborough. Two of the five the column never told me about. Portland: Silas Moreau and Cyrus Foxworth, and one good question ("$9.4 million a year, Portland said to Cyrus Foxworth in 2035. So far: four games of three sacks or more.").
