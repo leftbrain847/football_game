@@ -175,7 +175,7 @@ export function withResults(j: YearJob, results: readonly GameResult[]): YearJob
       if (week.length < nextWeekGames(cur.season).length) { cur = { ...cur, week }; continue; }
       // The week's film goes to the staffs before the next week is played (a new context: workers get it again);
       // an adaptive league's staffs change their depth charts from it (`weekStep`, as `simYear` does).
-      const step = weekStep(cur.start, cur.cfg), played = applyWeek(cur.start.franchise, cur.season, week), season = step ? step(played) : played;
+      const step = weekStep(cur.start, cur.cfg), played = applyWeek(cur.start.franchise, cur.season, week), season = step ? step(played, cur.season) : played;
       cur = afterWeek({ ...cur, season, week: [], context: withFilm(cur.context, season) });
     } else if (cur.stage === 'playoffs' && cur.playoffs) {
       const { jobs, played, fed } = cur.playoffs;
