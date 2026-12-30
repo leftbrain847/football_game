@@ -97,6 +97,54 @@
    "repo": "leftbrain847/football_game",
    "prefix": "cf-",
    "done": false
+  },
+  {
+   "lane": "M1",
+   "repo": "leftbrain847/football_game",
+   "prefix": "m1-",
+   "done": false
+  },
+  {
+   "lane": "M2",
+   "repo": "leftbrain847/football_game",
+   "prefix": "m2-",
+   "done": false
+  },
+  {
+   "lane": "M3",
+   "repo": "leftbrain847/football_game",
+   "prefix": "m3-",
+   "done": false
+  },
+  {
+   "lane": "M4",
+   "repo": "leftbrain847/football_game",
+   "prefix": "m4-",
+   "done": false
+  },
+  {
+   "lane": "SC",
+   "repo": "leftbrain847/football_game",
+   "prefix": "sc-",
+   "done": false
+  },
+  {
+   "lane": "PS",
+   "repo": "leftbrain847/football_game",
+   "prefix": "ps2-",
+   "done": false
+  },
+  {
+   "lane": "FT",
+   "repo": "leftbrain847/football_game",
+   "prefix": "ft-",
+   "done": false
+  },
+  {
+   "lane": "WJ",
+   "repo": "leftbrain847/football_game",
+   "prefix": "wj-",
+   "done": false
   }
  ]
 }
