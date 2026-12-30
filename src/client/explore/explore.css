@@ -124,6 +124,8 @@
 .xr-avg { fill: rgba(127, 127, 127, 0.14); stroke: rgba(127, 127, 127, 0.6); stroke-dasharray: 3 3; }
 .xr-him { fill: color-mix(in srgb, var(--accent) 30%, transparent); stroke: var(--accent); stroke-width: 2; }
 .xr-lbl { fill: var(--fg); font: 600 9.5px var(--font); }
+.xc-who { scroll-margin-top: 64px; }
+.xc-school { margin: 8px 0 0; font-size: 13px; }
 .xc-who p { margin: 4px 0; font-size: 13px; }
 .xc-who dl { display: grid; grid-template-columns: 84px 1fr; gap: 8px 10px; margin: 8px 0; }
 .xc-who dt { font-size: 13px; color: var(--muted); }

@@ -10,6 +10,9 @@
  * (src/franchise/draft/needs.ts). ☆ puts a prospect on your watchlist (src/franchise/draft/watch.ts, kept in the
  * save); the Watchlist chip shows only them, and the Watchlist sheet lists every watched player with where he went.
  *
+ * Interview on a prospect's card spends one of the year's ten (src/franchise/mind/interviews.ts): his card then says more of
+ * who he is and guesses his growth type, and the Interviews sheet lists the men you saw side by side.
+ *
  * Every pick and sim is saved at once (the draft lives in the franchise save), so leaving and coming back resumes at
  * the same pick. When the last pick is in, the draft is finished (rosters, cuts, depth charts) and the hub opens.
  * Logic lives in src/franchise/draft; this screen only calls it.
@@ -19,6 +22,10 @@ import {
   simPicks, simRest, simRound, simToUserPick, suggestPick, teamNeeds, toggleWatch, watchlistOf, type FranchiseState, type PlayerId, type Position,
 } from '../../franchise';
 import { attributeColumns, buildTable, display, PRESETS, runView, sourceFromFranchise, type View, type ViewResult } from '../../franchise/explore';
+import { canInterview, interview, interviewsNow } from '../../franchise/mind/interviews';
+import { wordsOf } from '../../franchise/mind/character';
+import { typeRead } from '../../league/mind/growth_type';
+import { characterIn } from '../../league/mind/know';
 import { contracted } from '../../league/saved';
 import { teamName } from '../../teams';
 import { openCard } from '../explore/card';
@@ -55,6 +62,12 @@ export const DRAFT_WORDS = {
   picks: (n: number): string => `${n} of your picks`,
   released: 'Released',
   practice: 'To the practice squad',
+  interviews: (left: number): string => `Interviews ${left}`,
+  interview: (left: number): string => `Interview (${left} left)`,
+  interviewed: 'Interviewed ✓',
+  interviewsLeft: (left: number): string => `${left} left this year. What you don’t use is gone when the draft ends.`,
+  interviewsAbout: 'Sit down with a man before someone takes him. You get a better idea of who he is and how he will grow. It can be wrong, and it can’t be taken back.',
+  interviewsNone: 'Nobody yet. Open a prospect’s card and tap Interview.',
 };
 
 export interface DraftRoomOptions {
@@ -244,7 +257,58 @@ export function openDraftRoom(initial: FranchiseState, opts: DraftRoomOptions): 
     const on = watching.has(p.id);
     const w = chip(on ? '★ Watching' : '☆ Watch', on, () => watch(p.id), 'watch');
     w.setAttribute('aria-label', on ? 'Remove from watchlist' : 'Add to watchlist');
-    return [b, w];
+    return [b, w, ...interviewChip(p.id)];
+  }
+
+  /** Interview on a prospect's card: one tap spends it, and "Who he is" below says what he told you. */
+  function interviewChip(id: PlayerId): Node[] {
+    const now = interviewsNow(state);
+    if (!now) return [];
+    const seen = now.held.includes(id);
+    if (!seen && !now.left) return [];
+    const c = chip(seen ? DRAFT_WORDS.interviewed : DRAFT_WORDS.interview(now.left), seen, () => talkTo(id), 'talk');
+    c.disabled = seen || !canInterview(state, id);
+    return [c];
+  }
+
+  /** Spend an interview; saved at once. */
+  function talkTo(id: PlayerId): void {
+    const next = interview(state, id);
+    if (busy || next === state) return;
+    state = next;
+    note = '';
+    void o.save(state).catch((e: Error) => { note = e.message; drawStatus(); });
+    drawInterviews();
+    drawStatus();
+    cardRedraw?.();
+    // What he told you is further down his card: go there.
+    root.querySelector('.xs:last-of-type .xc-who')?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  }
+
+  const talkBtn = el('button', { className: 'dr-ghost', onClick: () => interviewSheet() });
+  function drawInterviews(): void {
+    const now = interviewsNow(state);
+    talkBtn.hidden = !now;
+    if (now) talkBtn.textContent = DRAFT_WORDS.interviews(now.left);
+  }
+
+  /** The men you interviewed in this draft, side by side; tap one for his card. */
+  function interviewSheet(): void {
+    const now = interviewsNow(state);
+    if (!now) return;
+    const s = openSheet(root, 'Interviews'), byPlayer = new Map(draft().picks.map((p) => [p.playerId, p] as const));
+    const rows = now.held.flatMap((id) => rowOf.get(id) ?? []);
+    add(s.body,
+      el('p', { className: 'dr-tm-sum', text: DRAFT_WORDS.interviewsLeft(now.left) }),
+      el('p', { className: 'dr-tm-sum', text: DRAFT_WORDS.interviewsAbout }),
+      now.held.length ? el('div', { className: 'dr-talks' }, now.held.map((id) => {
+        const p = state.players[id]!, row = rowOf.get(id), pick = byPlayer.get(id), type = typeRead(state, id), who = characterIn(state, id);
+        return el('button', { className: 'dr-talk', onClick: () => { if (row !== undefined) openPlayer(row, () => rows); } }, [
+          el('b', { text: `${p.position} ${fullName(p)}` }),
+          el('span', { text: [row !== undefined ? `Ovr ${display(table, 'ovr', row)} · Pot ${display(table, 'pot', row)}` : '', pick ? `#${pick.no} ${pick.teamId === me ? 'you' : abbr.get(pick.teamId) ?? pick.teamId}` : ''].filter(Boolean).join(' · ') }),
+          el('span', { text: [who ? wordsOf('workEthic', who.character.workEthic) : '', type ? `Probably ${type.words}` : ''].filter(Boolean).map((x) => `${x}.`).join(' ') }),
+        ]);
+      })) : el('p', { className: 'muted', text: DRAFT_WORDS.interviewsNone }));
   }
 
   function drawClock(): void {
@@ -417,10 +481,11 @@ export function openDraftRoom(initial: FranchiseState, opts: DraftRoomOptions): 
       el('button', { className: 'x-ib', text: '‹', onClick: () => { if (!busy) o.onLeave(); } }),
       el('div', { className: 'xp-title' }, [el('span', { className: 'muted', text: 'Draft room' }), title]),
     ]),
-    // Your side of the room: the roster with its needs, your picks, your watchlist (each a sheet).
+    // Your side of the room: the roster with its needs, your picks, your watchlist (each a sheet), and the interviews you have left; the row scrolls sideways.
     el('div', { className: 'dr-mybar' }, [
       el('button', { className: 'dr-ghost', text: 'My team', onClick: myTeam }),
       el('button', { className: 'dr-ghost', text: 'My picks', onClick: myPicks }),
+      talkBtn,
       el('button', { className: 'dr-ghost dr-watch', text: '★ Watchlist', onClick: watchSheet }),
       ...(o.report ? [el('button', { className: 'dr-ghost', text: 'What’s working', onClick: () => { if (!busy) o.report!(state); } })] : []),
     ]),
@@ -441,6 +506,7 @@ export function openDraftRoom(initial: FranchiseState, opts: DraftRoomOptions): 
     el('footer', { className: 'xp-bar dr-bar' }, [selBox]),
   );
   render(root);
+  drawInterviews();
   apply(view);
   draw();
 }
