@@ -136,7 +136,7 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
   let chartFrom: FranchiseState | null = null;
 
   /** Roster's way back to what the last offseason did to your team (./summer.ts); none yet: no button. */
-  const summerTool = (): HTMLElement[] => (summerOf(state, team.id) ? [el('button', { className: 'xp-tool', text: SUMMER_WORDS.tool, onClick: () => void openSummer(state, team.id) })] : []);
+  const summerAction = (): HTMLElement[] => (summerOf(state, team.id) ? [el('button', { className: 'rh-action', text: SUMMER_WORDS.tool, onClick: () => void openSummer(state, team.id) })] : []);
   /** Roster again with this player's card open, on whatever way back it has: after his card's Move to… or a trade. */
   let cardScreen: ((id: PlayerId) => void) | null = null;
   const roster = (o2: { openPlayerId?: PlayerId; start?: RosterHomeOptions['start']; back?: () => void } = {}): void => {
@@ -144,7 +144,7 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
     markRoute('roster');
     cardScreen = (id) => roster({ ...o2, openPlayerId: id });
     openRosterHome({
-      state: () => state, teamId: team.id, onBack: back === home ? home : returnTo(back), backLabel: back === home ? 'Team' : 'Back', tools: (c) => [...chartsTool(c), ...summerTool()],
+      state: () => state, teamId: team.id, onBack: back === home ? home : returnTo(back), backLabel: back === home ? 'Team' : 'Back', tools: chartsTool, actions: summerAction,
       ...(o2.openPlayerId ? { openPlayerId: o2.openPlayerId } : {}), ...(o2.start ? { start: o2.start } : {}),
       openPlayer: (id, ret) => player(id, ret, 'Roster'),
       edit: (next) => edit(next, true),

@@ -41,6 +41,8 @@ export interface RosterHomeOptions {
   views?: ViewStore;
   /** Extra buttons for the players bar (charts). */
   tools?: (ctx: ExplorerContext) => HTMLElement[];
+  /** Buttons at the top right, beside the count, in every section. */
+  actions?: () => HTMLElement[];
   /** A current player's career page, coming back with `back`. */
   openPlayer?: (id: string, back: () => void) => void;
   /** The plays store (tests: a memory one). */
@@ -329,7 +331,7 @@ export function openRosterHome(o: RosterHomeOptions): void {
     },
   });
   back.setAttribute('aria-label', o.backLabel);
-  root.appendChild(el('header', { className: 'rh-top' }, [back, el('div', { className: 'rh-title' }, [el('span', { className: 'muted', text: state.league.name }), el('h1', { text: ROSTER_WORDS.title })]), count]));
+  root.appendChild(el('header', { className: 'rh-top' }, [back, el('div', { className: 'rh-title' }, [el('span', { className: 'muted', text: state.league.name }), el('h1', { text: ROSTER_WORDS.title })]), ...(o.actions?.() ?? []), count]));
   root.appendChild(tabs);
   root.appendChild(body);
 

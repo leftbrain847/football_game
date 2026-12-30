@@ -30,7 +30,7 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - `src/franchise/chart/config` (used by league)
 
 ## Current state
-- "Before the N season" (`src/client/franchise/summer.ts`, 2026-12-30, [decision](../decisions/understanding_impacts.md)): what the offseason did to your team, from the league's ledger (`src/league/summer.ts`). It opens when a one-season run ends past an offseason with the Team page showing, and from Roster's "Last offseason" button. Several seasons at once: only the button, for the last one.
+- "Before the N season" (`src/client/franchise/summer.ts`, 2026-12-30, [decision](../decisions/understanding_impacts.md)): what the offseason did to your team, from the league's ledger (`src/league/summer.ts`). It opens when a one-season run ends past an offseason with the Team page showing, and from "Last offseason" at the top of Roster (`RosterHomeOptions.actions`: the row of tools under the table is full at 390 px). Several seasons at once: only the button, for the last one.
 - Any edit to your team's chart from a screen starts from `withChartInForce` (`src/league/store/charts.ts`, 2026-12-30): your staff's in-season chart is played over the file's own, so an edit made on the file's alone is ignored.
 - The first draft's men are signed as the room closes (`contracted`, league's `saved.ts`, 2026-12-30; [decision](../decisions/contracts_and_the_cap.md)): `finishDraft` itself gives no contracts.
 - The draft room practices a changed house rule first (`learnFirst` in `src/client/franchise/season.ts`, 2026-12-28, [decision](../decisions/trait_practice.md)): opened straight away, it froze the page for minutes and did it again each time.

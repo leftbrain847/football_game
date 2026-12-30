@@ -1,6 +1,6 @@
 /**
  * "Your offseason": who stayed, came and left, and what it did to your team. Your staff runs the offseason, so this
- * sheet is how you find out: it opens when one ends with the Team page showing, and from Roster after that. The facts
+ * sheet is how you find out: it opens when one ends with the Team page showing, and from the top of Roster after that. The facts
  * are the league's own ledger (src/league/summer.ts); this file only words them.
  */
 import { fullName, overall, unitRatings, type FranchiseState, type Player, type PlayerId, type TeamId } from '../../franchise';
@@ -18,6 +18,7 @@ export const SUMMER_WORDS = {
   why: (c = DEFAULT_CONTRACT_CONFIG): string => `Apart from picks you made yourself, these are your staff’s moves. When a contract ends, it re-signs a player who is in the top ${Math.round((1 - c.resignPct) * 100)}% at his position, ${c.resignMaxAge} or younger, and fits the cap.`,
   kept: 'Stayed on a new deal', came: 'Came in', left: 'Left', nobody: 'Nobody',
   tool: 'Last offseason',
+  more: (n: number): string => `Show ${n} more`,
 };
 
 /** "$12.4M" from thousands ("$850K" under a million). */
@@ -62,7 +63,7 @@ export function openSummer(state: FranchiseState, team: TeamId, before?: Franchi
     return el('section', { className: 'so-part' }, [
       el('h3', { text: `${title} (${items.length})` }),
       ...(top.length ? [el('ul', {}, top)] : [el('p', { className: 'ui-note', text: SUMMER_WORDS.nobody })]),
-      ...(rest.length ? [el('details', { className: 'so-more' }, [el('summary', { text: `${rest.length} more` }), el('ul', {}, rest)])] : []),
+      ...(rest.length ? [el('details', { className: 'so-more' }, [el('summary', { text: SUMMER_WORDS.more(rest.length) }), el('ul', {}, rest)])] : []),
     ]);
   };
   const cap = `Cap room: ${s.cap.room >= 0 ? money(s.cap.room) : `none, ${money(-s.cap.room)} over`}.${s.cap.dead ? ` ${money(s.cap.dead)} of the cap goes to players you no longer have.` : ''}`;

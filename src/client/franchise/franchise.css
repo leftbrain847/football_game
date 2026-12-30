@@ -221,4 +221,7 @@ button.cr-follow.on { background: var(--c-accent-soft); color: var(--c-accent); 
 .so-who { display: grid; font-size: var(--fs-sm); color: var(--c-ink-2); }
 .so-who b { color: var(--c-ink); font-weight: var(--fw-semi); }
 .so-ovr { font-variant-numeric: tabular-nums; font-weight: var(--fw-semi); color: var(--c-ink); }
-.so-more summary { display: flex; align-items: center; min-height: var(--tap); font-size: var(--fs-sm); color: var(--c-ink-2); cursor: pointer; }
+.so-more summary { display: flex; align-items: center; justify-content: center; gap: var(--sp-2); min-height: var(--tap); margin-top: var(--sp-2); border: 1px solid var(--c-line-2); border-radius: var(--r-pill); background: var(--c-surface-2); font-size: var(--fs-sm); font-weight: var(--fw-semi); color: var(--c-ink); cursor: pointer; list-style: none; }
+.so-more summary::-webkit-details-marker { display: none; }
+.so-more summary::after { content: '▾'; color: var(--c-ink-3); }
+.so-more[open] summary { display: none; }
