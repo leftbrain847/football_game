@@ -1,7 +1,7 @@
 # Defenses see where the ball goes and draw up answers
 
 - **J, 2026-12-29:** "fix the defense holes you highlighted"; "Are they not able to build plays that assign players to zones that are currently getting hammered? Are they not able to see where on the field the ball is being thrown to?" No, neither. The plan: put where every throw lands on film, let a defense move men toward the spots being hit, practice it, keep it only if it gives up fewer points. Found, not told: nothing here says "cover the sideline".
-- **Everything ships off** until one switch-on PR.
+- **What is on:** the between-drives half, against a person (the switch-on PR). **What stays off:** the league staffs' half, because it finds nothing to fix (below).
 
 ## What was wrong (measured before building)
 
@@ -32,7 +32,7 @@ One habit: Pro, throw to the outside receiver (Z) up the sideline at the same mo
 - **It turns over:** an idea is drawn for an offense strong to the right and mirrored, man for man by position, for one strong to the left. A user's design stands as drawn.
 - **Legal:** the same check a user's design goes through, under next season's rules.
 - **Off** (`GameSimConfig.defenseIdeas`, `enabled: false`): no draw is made; the same league. On, throws are filmed too.
-- **Seen so far:** in an 8-team league two seasons long (5-minute quarters) one idea was kept, giving up 0.37 points a snap fewer in practice. A league of mixed offenses gives a staff little to aim at, so few should be kept.
+- **It stays off, because simmed football has no such hole.** Three 8-team leagues, 20 seasons in all (`ON=1 npm run tune -- test/realism/defense_ideas_league`): 336 ideas tried, none kept, so every score, completion, interception and sack was the same to the digit (seed 11, full games, points / complete / intercepted / sacks a game over four seasons: 47.6 / 63.0% / 2.6% / 4.8 with it and without). Then every offense in the league cut to one play (`test/realism/defense_ideas_habit.tune.ts`): the offense already loses by it (four verticals -0.47 EPA a snap, the boot -0.18, power -0.18, mesh -0.13, slants -0.11), 80 ideas, none kept. The computer's passer won't force the same throw at the same moment; a person will. On, it would add 7 to 32 s of computing (two leagues simming side by side) to an 8-team offseason for nothing. (With practice at 48 snaps, before it was sized, one idea was kept in a two-season league; at 96 none has been.) If a rule change ever gives the league a hole, the switch is there.
 
 ## The same, between drives, against a person
 

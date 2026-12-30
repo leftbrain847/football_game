@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_GAME_CONFIG, NEXT_ALL_ON, createPlay, deepMerge, step, type DeepPartial, type DefenseCall, type GameConfig, type LayeredConfig, type PlayerInput, type SimEvent } from '../../../engine/src';
 import { DEFAULT_AD_IDEAS, type AdIdeasConfig } from '../../../src/game/next/ad_ideas';
+import { DEFAULT_DEFENSE_IDEAS } from '../../../src/league/adapt/defense_ideas';
 import { AD_WORDS, AdMemory } from '../../../src/game/next/ad_plan';
 import { newGame, nextPlay, type NextPlay } from '../../../src/game/session';
 
@@ -27,9 +28,11 @@ const drive = (m: AdMemory, from: number, n = 8): AdMemory => { for (let i = 0; 
 const practiced = (m: AdMemory, seed = 5): number => { let n = 0; for (const it = m.practice(seed)!; !it.next().done;) n++; return n; };
 
 describe('answers drawn up between drives', () => {
-  it('as shipped they are off: nobody practices, and the snap is the one it was', () => {
-    expect(DEFAULT_AD_IDEAS.enabled).toBe(false);
-    expect(new AdMemory().practice(1)).toBeNull();
+  it('on as shipped; switched off nobody practices, and the league staffs\' own stay off', () => {
+    expect(DEFAULT_AD_IDEAS.enabled).toBe(true);
+    expect(new AdMemory().practice(1)).not.toBeNull();
+    expect(new AdMemory({ ...DEFAULT_AD_IDEAS, enabled: false }).practice(1)).toBeNull();
+    expect(DEFAULT_DEFENSE_IDEAS.enabled).toBe(false);
   });
 
   it('too few throws and they draw nothing up; with a habit on film they do, and it goes on your next snaps', () => {

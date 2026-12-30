@@ -19,6 +19,7 @@ import type { NextPlay } from '../session';
 import { deriveSeed } from '../../franchise/seeds';
 
 export interface AdIdeasConfig {
+  /** On since docs/decisions/defenses_learn.md's switch-on (only your own snaps, and only with Smarter defense on; no simmed game reads it). */
   enabled: boolean;
   /** Your last snaps they run back, and how many it takes for one to be run back half as often. */
   window: number;
@@ -34,7 +35,7 @@ export interface AdIdeasConfig {
   chooser: AdaptiveConfig;
 }
 export const DEFAULT_AD_IDEAS: AdIdeasConfig = {
-  enabled: false, window: 16, halfLifeSnaps: 8, minThrows: 4, ideas: 8, card: 2, keep: 0.5,
+  enabled: true, window: 16, halfLifeSnaps: 8, minThrows: 4, ideas: 8, card: 2, keep: 0.5,
   practice: DEFAULT_DEFENSE_IDEAS, chooser: DEFAULT_ADAPTIVE_CONFIG,
 };
 

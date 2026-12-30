@@ -43,7 +43,7 @@ export class AdMemory {
   /** The spot it plays on the snap lined up now. */
   private spot: AdSpotId | null = null;
 
-  /** `ideas`: drawing up answers between drives (off as shipped); `ep`: what situations are worth in this league. */
+  /** `ideas`: drawing up answers between drives (on as shipped); `ep`: what situations are worth in this league. */
   constructor(ideas: AdIdeasConfig = DEFAULT_AD_IDEAS, ep: EpModel = {}) { this.ideas = ideas.enabled ? new AdIdeas(ideas, ep) : null; }
 
   /** A new game: it knows nothing about you. */
