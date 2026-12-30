@@ -49,7 +49,7 @@ export const TIPS: readonly Tip[] = [
   { id: 'true_ratings', text: 'Other teams only estimate a player’s ratings. The ones on his card are exact, so look for men they rate too low.', where: 'His card › Trade for him' },
   { id: 'coach_style', text: 'No two coaching staffs are alike. See how yours leans, and how ready it is to copy other teams’ plays.', where: 'Roster › Teams › a team › The staff' },
   { id: 'what_pays', text: 'Find out which skills win the most in your league, position by position.', where: 'Roster › What pays' },
-  { id: 'go_back', text: 'Start a new file from a season you’ve already played and see how it goes this time. This file stays as it is.', where: 'In a franchise: League › Go back in time' },
+  { id: 'go_back', text: 'Start a new file from a season you’ve played and see how it goes this time. This file stays as it is.', where: 'In a franchise: League › Go back in time' },
   { id: 'play_rep', text: 'Once a season is played, you can practice any of its plays as often as you like: run it, or line up against it.', where: 'In a franchise: League › Plays › a play › Play rep' },
   { id: 'family_tree', text: 'Once a season is played, every play has a family tree: who drew it up, what it grew from and which teams copied it.', where: 'In a franchise: League › Plays › a play' },
   { id: 'your_play', text: 'Draw a play and add it to your team’s playbook. Other teams can copy it once it’s in the league.', where: 'In a franchise: Design › Plays' },
