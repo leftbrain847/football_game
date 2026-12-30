@@ -18,7 +18,7 @@ import { DEFAULT_ONE_EP, epRulesKey } from './adapt/ep_table';
 import { addCareers, isNotable, summarize, type CareerTotals, type HallEntry, type SeasonSummary } from './history';
 import { aiTrades, developAll, freeAgency, freeAgents, rebuildDepthCharts, retirements, runDraft, tradeModelsOf } from './offseason';
 import { addRecords, playSeason, rankTeams, type Coaching, type LeagueSeason, type WeekStep } from './season';
-import { inSeasonDepth } from './usage/inseason';
+import { inSeasonDepth, withCharts } from './usage/inseason';
 import { depthMoments, depthMoves } from './usage/notes';
 import type { Tendencies } from '../../engine/src';
 import { leaguePrefs, withFieldPrefs } from './adapt/prefs';
@@ -28,6 +28,7 @@ import { healOffseason, healedMoments, injuryMoments, withInjuries } from './inj
 import { evolveSchemes, schemeCounts } from './adapt/scheme';
 import { DEFAULT_CONTRACT_CONFIG, withContracts } from '../franchise/contracts';
 import { capCuts, expireContracts, settle, tradeFits, type Step } from './cap';
+import { DEFAULT_STAY_CONFIG, stayFacts, withStayBook, type StayRules } from './mind/stay';
 import { addToLedger, emptyLedger, injuryMoves, openingCharts, withMoves, type Ledger, type Transaction } from './transactions';
 import { DEFAULT_ADAPT_CONFIG, adaptOffseason, newAdaptState, type AdaptConfig, type AdaptState, type PracticeMemo } from './adapt/learn';
 import type { TeamId } from '../franchise/types';
@@ -318,7 +319,15 @@ export function offseason(w: LeagueWorld, season: LeagueSeason, cfg: LeagueSimCo
     ...(one ? { worthTo: (t: TeamId, p: Player) => model.worthTo(t, p), points: (t: TeamId, p: Player, pos: Position) => model.attrPoints(t, pos, p) } : {}),
     ...(heights ? { heightPref: (t, p) => heights.prefs[t]?.[heightKeyAt(p.position, p.heightIn, heights.binIn)] ?? 0 } : {}),
   } : undefined;
-  if (C) { const e = expireContracts(f, year, C, advice?.worth, advice?.worthTo); f = e.state; moves.push(...e.moves); }
+  // With `cfg.stay` on, each man they want has a say: what he asks, or that he leaves (mind/stay.ts).
+  const S = cfg.stay ?? DEFAULT_STAY_CONFIG;
+  const stay: StayRules | undefined = S.enabled ? { cfg: S, facts: stayFacts({ franchise: withCharts(w.franchise, season.charts), careers: w.careers, ledger: w.ledger, season: season.year, records: season.records, starters: cfg.trades.starters }, year) } : undefined;
+  let leftTeam: ReadonlyMap<PlayerId, TeamId> | undefined;
+  if (C) {
+    const e = expireContracts(f, year, C, advice?.worth, advice?.worthTo, stay);
+    f = e.state; moves.push(...e.moves);
+    if (e.answers) { f = withStayBook(f, year, e.answers); leftTeam = new Map(e.answers.filter((a) => a.outcome === 'left').map((a) => [a.player, a.team])); }
+  }
   // Worst record first (ties by the season's tiebreakers, reversed); the champion picks last.
   const ranked = rankTeams(f, season, f.league.teams.map((t) => t.id));
   const order = [...ranked].reverse();
@@ -330,7 +339,7 @@ export function offseason(w: LeagueWorld, season: LeagueSeason, cfg: LeagueSimCo
   f = step(f, runDraft(f, order, prefs, cfg.game.weightBinLb, posPrefs, draft, ratingPrefs, heights, points), 'draft');
   // Everyone else aged a year already: a player with no experience drafted this year is a rookie from this class.
   const drafted = Object.values(f.players).filter((p) => p.experience === 0 && p.draft?.year === season.year).length;
-  f = step(f, freeAgency(f, order, cfg, fcfg, prefs, acfg.prefs.faPoints, advice), 'freeAgency');
+  f = step(f, freeAgency(f, order, cfg, fcfg, prefs, acfg.prefs.faPoints, advice, leftTeam), 'freeAgency');
   const t = aiTrades(f, order, cfg, fcfg, C ? (s, sides) => tradeFits(s, sides, year, C) : undefined, advice);
   f = step(f, t.state, 'trade');
   // Still over the cap: cut down to it.

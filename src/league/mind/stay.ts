@@ -1,0 +1,247 @@
+/**
+ * A man has a say when his contract ends (J, 2026-12-29: who a man is "impacts decisions - not on field play. And the
+ * user should be able to understand the impacts."). When a team wants him back he weighs true facts: how long he has
+ * been here, how much this team won, whether he starts, how late it is in his career, how good he is. Loyalty says how
+ * much his years here count; ambition how much the winning, the job and the money count. Each reason is a share of his
+ * price in percent; the shares add up to what he asks over or under the market, and a man who would need more than any
+ * team pays over the market (`leaveAt`) leaves for free agency instead. The same rules for every team.
+ *
+ * Pure. Nothing here touches a snap or a rating. Off (as shipped) nothing calls it: every re-signing is as it was.
+ */
+import type { PersonalityKey } from '../../franchise/config';
+import { marketValue, percentileOf, type ContractConfig, type Market } from '../../franchise/contracts';
+import { DEPTH_SLOT_SPECS, type DepthSlot } from '../../franchise/depth';
+import { ageOf } from '../../franchise/player';
+import type { FranchiseState, Player, PlayerId, TeamId } from '../../franchise/types';
+import type { CareerTotals } from '../history';
+import { unpackTx, type Ledger } from '../transactions';
+
+export interface StayConfig {
+  /** The one switch. Off: re-signing, free agency and the save are what they were before this existed. */
+  enabled: boolean;
+  /**
+   * All points are percent of his market price. The market is what a man with the usual ties takes, `usualYears` with a
+   * team (a rookie deal's length); one here `fullYears` takes this much off for a loyalty of 100, and one who has just
+   * come asks more, in proportion. Where the league's memory runs out short of the usual, he counts as the usual man.
+   */
+  yearsPoints: number;
+  usualYears: number;
+  fullYears: number;
+  /** A winless season adds this for a man of ambition 100, an unbeaten one takes it off; an even record is nothing. */
+  recordPoints: number;
+  /** From this age the record counts this many points more, either way (few seasons left to win one). */
+  lateAge: number;
+  latePoints: number;
+  /** Good enough to start on most teams and he sits here: this is added (ambition 100). */
+  benchPoints: number;
+  /** He starts here and would not on most teams: this comes off (ambition 100). */
+  jobPoints: number;
+  /** An ambition of 100 adds this for its own sake; `middle` (the usual man) adds nothing; less than that takes some off. */
+  moneyPoints: number;
+  middle: number;
+  /** Every team wants the best at a position: the very best adds this, falling to nothing at percentile `starFrom`. */
+  starPoints: number;
+  starFrom: number;
+  /** The most he ever takes off. */
+  mostOff: number;
+  /** The most any team pays over the market to keep a man: one who would need more leaves. */
+  leaveAt: number;
+}
+
+export const DEFAULT_STAY_CONFIG: StayConfig = {
+  enabled: false,
+  yearsPoints: 20, usualYears: 4, fullYears: 8,
+  recordPoints: 16, lateAge: 31, latePoints: 8,
+  benchPoints: 14, jobPoints: 6,
+  moneyPoints: 12, middle: 55,
+  starPoints: 6, starFrom: 0.8,
+  mostOff: 25, leaveAt: 15,
+};
+
+/** What he weighs, in the order it is told. */
+export const STAY_REASONS = ['years', 'record', 'late', 'job', 'money', 'star'] as const;
+export type StayReason = (typeof STAY_REASONS)[number];
+export type StayPoints = Record<StayReason, number>;
+
+/** The two scores of his that count here, 0 to 100. */
+export type StayMind = Pick<Record<PersonalityKey, number>, 'loyalty' | 'ambition'>;
+
+/** The true facts he weighs. */
+export interface StayFacts {
+  /** Seasons in a row with this team; `atLeast` when the league's memory goes no further back. */
+  years: number;
+  atLeast: boolean;
+  /** The season just played (or so far). */
+  won: number; lost: number; tied: number;
+  /** First in a spot on offense or defense, or the kicker or punter. */
+  starts: boolean;
+  /** Among the best at his position league-wide by enough that most teams would start him. */
+  wouldStart: boolean;
+  age: number;
+  /** His place at his position, 0 to 1. */
+  pct: number;
+}
+
+/** What he asks: each reason's points, their sum (held to `mostOff`), and whether he would rather leave. */
+export interface StayAsk { points: StayPoints; total: number; leaves: boolean }
+
+const clamp = (x: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, x));
+
+/** Every reason's points, for a man of this mind. Each is linear in one score, so a range of a score gives the range of the ask at its ends. */
+export function stayPoints(f: StayFacts, mind: StayMind, cfg: StayConfig = DEFAULT_STAY_CONFIG): StayPoints {
+  const loyal = mind.loyalty / 100, driven = mind.ambition / 100, games = f.won + f.lost + f.tied;
+  const years = f.atLeast ? Math.max(f.years, cfg.usualYears) : f.years;
+  // -1 unbeaten, 0 even (or nothing played), 1 winless.
+  const losing = games ? (f.lost - f.won) / games : 0;
+  return {
+    years: -cfg.yearsPoints * clamp((years - cfg.usualYears) / (cfg.fullYears - cfg.usualYears), -1, 1) * loyal,
+    record: cfg.recordPoints * losing * driven,
+    late: f.age >= cfg.lateAge ? cfg.latePoints * losing * driven : 0,
+    job: f.wouldStart === f.starts ? 0 : (f.wouldStart ? cfg.benchPoints : -cfg.jobPoints) * driven,
+    money: (cfg.moneyPoints * (mind.ambition - cfg.middle)) / (100 - cfg.middle),
+    star: cfg.starPoints * clamp((f.pct - cfg.starFrom) / (1 - cfg.starFrom), 0, 1),
+  };
+}
+
+const sum = (p: StayPoints): number => STAY_REASONS.reduce((a, r) => a + p[r], 0);
+
+export function stayAsk(f: StayFacts, mind: StayMind, cfg: StayConfig = DEFAULT_STAY_CONFIG): StayAsk {
+  const points = stayPoints(f, mind, cfg), raw = sum(points);
+  return { points, total: Math.max(-cfg.mostOff, raw), leaves: raw > cfg.leaveAt };
+}
+
+/** His price a season with his ask on it (thousands), never under the minimum. */
+export const askedPrice = (market: number, total: number, min: number): number => Math.max(min, Math.round((market * (1 + total / 100)) / 5) * 5);
+
+// ---- before: what you can know of it ----
+
+/** What you know of a score: a range. Not known at all: 0 to 100. */
+export interface Range { lo: number; hi: number }
+export type KnownMind = Partial<Record<PersonalityKey, Range>>;
+
+export interface StayRange {
+  /** Each reason's points from the least to the most it can be, by what you know of him. */
+  points: Record<StayReason, Range>;
+  total: Range;
+  leaves: 'no' | 'maybe' | 'yes';
+}
+
+/** What he would ask by what you know of him: never the true scores, so a preview gives nothing away. */
+export function stayRange(f: StayFacts, known: KnownMind = {}, cfg: StayConfig = DEFAULT_STAY_CONFIG): StayRange {
+  const all: Range = { lo: 0, hi: 100 }, l = known.loyalty ?? all, a = known.ambition ?? all;
+  const ends = [l.lo, l.hi].flatMap((loyalty) => [a.lo, a.hi].map((ambition) => stayAsk(f, { loyalty, ambition }, cfg)));
+  const over = (xs: number[]): Range => ({ lo: Math.min(...xs), hi: Math.max(...xs) });
+  const points = Object.fromEntries(STAY_REASONS.map((r) => [r, over(ends.map((e) => e.points[r]))])) as StayRange['points'];
+  const n = ends.filter((e) => e.leaves).length;
+  return { points, total: over(ends.map((e) => e.total)), leaves: n === 0 ? 'no' : n === ends.length ? 'yes' : 'maybe' };
+}
+
+// ---- the facts ----
+
+/** What the facts are read from: the world as the season ended (or stands), and that season's records. */
+export interface StaySource {
+  franchise: FranchiseState;
+  careers?: Readonly<Record<PlayerId, CareerTotals>>;
+  ledger?: Ledger;
+  /** The season just played, or being played. */
+  season: number;
+  records: Readonly<Record<TeamId, { w: number; l: number; t: number }>>;
+  /** Starters a team has at each position (`AiTradeConfig.starters`). */
+  starters: Readonly<Record<string, number>>;
+}
+
+const special = (slot: DepthSlot): boolean => slot === 'KR' || slot === 'PR';
+
+/** Everyone first in a spot on his team's depth chart (returners aside). */
+export function startersOf(state: FranchiseState): Set<PlayerId> {
+  const out = new Set<PlayerId>();
+  for (const c of Object.values(state.depthCharts)) for (const slot of Object.keys(DEPTH_SLOT_SPECS) as DepthSlot[]) { const id = c.slots[slot]?.[0]; if (id && !special(slot)) out.add(id); }
+  return out;
+}
+
+/**
+ * Seasons in a row with his team, read off what the league keeps (transactions.ts, the newest few seasons): the last
+ * year he joined it, or the last opening depth chart that had him elsewhere (a trade the person made leaves no row).
+ * Nothing says otherwise in all of it: at least that long, and as long as his whole career if it was all here.
+ */
+export function yearsHere(src: Pick<StaySource, 'ledger' | 'careers' | 'season'>): (id: PlayerId, team: TeamId) => { years: number; atLeast: boolean } {
+  const joined = new Map<PlayerId, { year: number; team: TeamId }>(), elsewhere = new Map<PlayerId, [number, TeamId][]>(), kept = new Set<number>([src.season]);
+  for (const s of src.ledger?.tx ?? []) {
+    if (s.year > src.season) continue;
+    kept.add(s.year);
+    const left = new Map<PlayerId, TeamId>();
+    for (const row of s.rows) {
+      const t = unpackTx(s.year, row);
+      if ((t.kind === 'expire' || t.kind === 'release') && t.from) left.set(t.player, t.from);
+      // Let go and signed again the same summer: he never left.
+      else if (t.team && (t.kind === 'draft' || t.kind === 'trade' || (t.kind === 'sign' && left.get(t.player) !== t.team))) joined.set(t.player, { year: s.year, team: t.team });
+    }
+  }
+  for (const d of src.ledger?.depth ?? []) {
+    if (d.year > src.season) continue;
+    kept.add(d.year);
+    for (const [t, slots] of Object.entries(d.charts)) for (const id of new Set(Object.values(slots).flat())) elsewhere.set(id, [...(elsewhere.get(id) ?? []), [d.year, t]]);
+  }
+  return (id, team) => {
+    // The first season he can have been here in, by each record.
+    let from = -Infinity;
+    const j = joined.get(id);
+    if (j) from = j.team === team ? j.year : j.year + 1;
+    for (const [y, t] of elsewhere.get(id) ?? []) if (t !== team) from = Math.max(from, y + 1);
+    if (from > -Infinity) return { years: Math.max(1, src.season - from + 1), atLeast: false };
+    const c = src.careers?.[id], one = !!c && c.teams.every((t) => t === team);
+    return one ? { years: Math.max(kept.size, c.seasons), atLeast: false } : { years: kept.size, atLeast: true };
+  };
+}
+
+/** The facts for any man of a team; `year` is the season his new deal would start. */
+export function stayFacts(src: StaySource, year: number): (p: Player, team: TeamId, market: Market) => StayFacts {
+  const years = yearsHere(src), starting = startersOf(src.franchise), teams = src.franchise.league.teams.length;
+  return (p, team, market) => {
+    const r = src.records[team] ?? { w: 0, l: 0, t: 0 }, pct = percentileOf(market, p);
+    return {
+      ...years(p.id, team), won: r.w, lost: r.l, tied: r.t, age: ageOf(p, year), pct, starts: starting.has(p.id),
+      // Fewer men above him than there are starting jobs.
+      wouldStart: (1 - pct) * market[p.position].length < (src.starters[p.position] ?? 1) * teams,
+    };
+  };
+}
+
+// ---- after: what he did, and why ----
+
+/** `signed`: he stayed at his price; `left`: he would not stay; `noRoom`: he would have, but there was no room for his price. */
+export const STAY_OUTCOMES = ['signed', 'left', 'noRoom'] as const;
+export type StayOutcome = (typeof STAY_OUTCOMES)[number];
+
+export interface StayAnswer { player: PlayerId; team: TeamId; outcome: StayOutcome; market: number; asked: number; points: StayPoints }
+/** Stored: player, team, outcome, market and asked price (thousands), then each reason's points in tenths (`STAY_REASONS`' order). */
+export type StayRow = [string, string, number, number, number, ...number[]];
+/** The newest summer's answers (`extra.stay`): written only with the switch on. */
+export interface StayBook { year: number; rows: StayRow[] }
+
+export const packAnswer = (a: StayAnswer): StayRow => [a.player, a.team, STAY_OUTCOMES.indexOf(a.outcome), a.market, a.asked, ...STAY_REASONS.map((r) => Math.round(a.points[r] * 10) + 0)];
+
+export const unpackAnswer = (r: StayRow): StayAnswer => ({
+  player: r[0], team: r[1], outcome: STAY_OUTCOMES[r[2]] ?? 'signed', market: r[3], asked: r[4],
+  points: Object.fromEntries(STAY_REASONS.map((k, i) => [k, Number(r[5 + i] ?? 0) / 10])) as StayPoints,
+});
+
+export function stayBookOf(state: FranchiseState): StayBook | null {
+  const b = state.extra?.['stay'] as StayBook | undefined;
+  return b && typeof b === 'object' && typeof b.year === 'number' && Array.isArray(b.rows) ? b : null;
+}
+
+export const withStayBook = (state: FranchiseState, year: number, answers: readonly StayAnswer[]): FranchiseState =>
+  ({ ...state, extra: { ...state.extra, stay: { year, rows: answers.map(packAnswer) } satisfies StayBook } });
+
+/** What the last summer's answers were for a team, in the order its staff made them (its best man first). */
+export const answersOf = (state: FranchiseState, team: TeamId): StayAnswer[] => (stayBookOf(state)?.rows ?? []).filter((r) => r[1] === team).map(unpackAnswer);
+
+/** Handed to `expireContracts` when the switch is on. */
+export interface StayRules { cfg: StayConfig; facts: (p: Player, team: TeamId, market: Market) => StayFacts }
+
+/** His price on the open market and what he would ask to stay. */
+export function answerFor(p: Player, team: TeamId, year: number, market: Market, rules: StayRules, contracts: ContractConfig, min: number): { ask: StayAsk; market: number; asked: number } {
+  const ask = stayAsk(rules.facts(p, team, market), p.personality, rules.cfg), open = marketValue(p, year, market, contracts);
+  return { ask, market: open, asked: askedPrice(open, ask.total, min) };
+}

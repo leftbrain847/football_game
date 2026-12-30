@@ -218,6 +218,7 @@ export interface HistoryConfig {
 }
 
 import type { AdjustedConfig } from './adjusted/config';
+import type { StayConfig } from './mind/stay';
 
 export interface LeagueSimConfig {
   game: GameSimConfig;
@@ -245,6 +246,11 @@ export interface LeagueSimConfig {
    * runs its offseason under the setting it was played with.
    */
   oneWorth?: UsageConfig['oneWorth'];
+  /**
+   * A man has a say when his deal ends (./mind/stay.ts, docs/decisions/he_has_a_say.md). Absent: `DEFAULT_STAY_CONFIG` (off as
+   * shipped). A season snapshot states it when it is on; one that does not is played again with it off (store/season_log.ts).
+   */
+  stay?: StayConfig;
   /** Overrides on `DEFAULT_USAGE_CONFIG.traits`: how much the teams practice a league's house rules and changed physics (./trait_practice.ts). */
   traits?: Partial<UsageConfig['traits']>;
   /**
