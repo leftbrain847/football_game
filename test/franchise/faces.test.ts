@@ -52,6 +52,18 @@ describe('faces', () => {
     expect(faceJob(fa, id)!.team).toEqual(FACE_UI.neutral);
   });
 
+  it('his rookie face: his first season, in the colours of the team that drafted him, and a picture of its own', () => {
+    const id = ids.find((x) => F.players[x]!.experience >= 6 && F.players[x]!.draft)!, p = F.players[id]!, other = F.league.teams.find((t) => t.id !== teamOfPlayer(F, id))!;
+    const s = { ...F, players: { ...F.players, [id]: { ...p, draft: { ...p.draft!, teamId: other.id } } } };
+    const then = faceJob(s, id, true)!, now = faceJob(s, id)!;
+    expect(then.face.age).toBe(now.face.age - p.experience);
+    expect(then.team.primary).toBe(other.palette.primary);
+    expect(faceCacheKey(then, 'card', false, 2)).not.toBe(faceCacheKey(now, 'card', false, 2));
+    // Undrafted: today's team stands in, since nothing says who he came in with.
+    const un = { ...s, players: { ...s.players, [id]: { ...p, draft: null } } };
+    expect(faceJob(un, id, true)!.team).toEqual(faceJob(un, id)!.team);
+  });
+
   it('cache keys change with the face, size, helmet and uniform; eviction drops the least recently used', async () => {
     const job = faceJob(F, ids[7]!)!;
     const k = faceCacheKey(job, 'thumb', false, 2);
