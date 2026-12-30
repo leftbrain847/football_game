@@ -357,7 +357,12 @@ export function weekFacts(i: WeekInput, cfg: FactsConfig = DEFAULT_FACTS_CONFIG)
       if (p && has.has(p.id) && !told.has(p.id)) {
         told.add(p.id);
         if (c.kind === 'move') out.push(playerFact(d, when, 'moved', p, true, { ...common, ...(lost ? { from: fullName(lost) } : {}), started: had.has(p.id) }, other));
-        else if (!had.has(p.id)) out.push(playerFact(d, when, 'won_job', p, true, { ...common, ...(lost ? { from: fullName(lost) } : {}) }, other));
+        else if (!had.has(p.id)) {
+          // A job can be won back: he was the starter earlier this season, not only in for a man who was hurt.
+          const weeks = Array.from({ length: wk }, (_, n) => n + 1).filter((n) => n !== byeOf(after, team, n));
+          const again = weeks.some((n) => startersIn(d, full, n).has(p.id)), startsBefore = Math.min(weeks.filter((n) => startersIn(d, depth, n).has(p.id)).length, after.players[p.id]?.gp ?? 0);
+          out.push(playerFact(d, when, 'won_job', p, true, { ...common, ...(lost ? { from: fullName(lost) } : {}), again, ...(kicks(p) ? {} : { startsBefore }) }, other));
+        }
       }
       if (lost && had.has(lost.id) && !has.has(lost.id) && !told.has(lost.id)) { told.add(lost.id); out.push(playerFact(d, when, 'lost_job', lost, true, { ...common, ...(p ? { to: fullName(p) } : {}) }, { ...(p ? { with: [p.id] } : {}), tail: c.slot })); }
     }

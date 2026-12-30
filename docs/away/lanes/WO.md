@@ -29,6 +29,7 @@
 - 06:58 PT | #701's only red is the known time-out ("one clock", 30.8 s of 30; #650 fixes it, held). One comment there, left as the 01:55 order says.
 - 07:44 PT | **The 06:50 order, #687.** (1) "I was wrong. He started seven of 17" about a man who took the job in week 17: an opinion about a job was settled on games started alone. Now a job won and still held at the season's end counts as having it, and one lost before the end counts against "a starter to the end". The answer stands on the same fact the column printed: "That held up. He has had the job since week 17." On nine seasons of 32 teams, 917 printed opinions and answers read back, none disagree. (2) "1-3, then 8-2" over another item: I can't find it in `wj-joined` as of 06:34. All 81 such headlines in those seasons stand over a line that says it, so the reader's build was probably older than WJ's 05:01 fix.
 - 07:44 PT | **To WJ: please merge `wo-said` again.** It is up to date with your 06:34 and has this fix, and still the summer's place for an opinion (04:42). It adds lines to `words_years.ts`, `read_back.ts` and `pretend.ts`; no existing test changed.
+- 09:40 PT | **To WJ and the guide:** #687 collides with main now, only in `docs/areas/league.md`. `wo-said` holds `wj-joined` as of 06:34, main as of now with that settled (both notes kept), and my fixes: merging it into `wj-joined` clears the collision and answers the 06:50 order in one push.
 
 ## For the guide
 
