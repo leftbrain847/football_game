@@ -102,7 +102,7 @@ export function formationList(f: Formations, team: (id: string) => string, open:
 }
 
 /** A formation's page: how it lines up, who had it and when, its share and its plays. */
-export function formationBody(x: Formation, o: { team: (id: string) => string; source: InsightSource; section: (title: string, ...kids: Node[]) => HTMLElement; play: (p: { id: string; name: string }) => HTMLElement }): HTMLElement[] {
+export function formationBody(x: Formation, o: { unread: number; team: (id: string) => string; source: InsightSource; section: (title: string, ...kids: Node[]) => HTMLElement; play: (p: { id: string; name: string }) => HTMLElement }): HTMLElement[] {
   const firsts = x.users.length ? firstsOf(x) : [], first = firsts[0], marks = ruleMarkers(ruleChanges(o.source.seasonLines()));
   // The teams that took it up, by the season they did.
   const years = new Map<number, string[]>();
@@ -114,6 +114,7 @@ export function formationBody(x: Formation, o: { team: (id: string) => string; s
       el('p', { className: 'ui-note', text: `${plural(x.snaps, 'snap')}, ${pts(x.epa)} points a snap. Seen from behind the quarterback (the ring). Squares are the line, orange a back, green a tight end, white a receiver. The same thing mirrored counts as one formation.` })),
     o.section(W.story, x.standard ? el('p', { text: `${W.standard}: nobody had to invent it.` }) : !first ? el('p', { text: `${W.lost}.` })
       : el('ol', { className: 'cr-memory' }, [line(String(first.season), `${and(firsts.map((u) => o.team(u.team)))} ran it first, in ${when(first)}${firsts.length > 1 ? ', the same week' : ''}.`), ...[...years.entries()].map(([y, teams]) => line(String(y), `${teams.join(', ')}`))])),
+    ...(o.unread && first ? [el('p', { className: 'ui-note', text: W.unread(o.unread) })] : []),
     o.section(W.share, chartBox((w) => lineChart({ seasons, series: [{ label: 'Share of snaps', slot: 1, values: x.seasons.map((s) => s.share) }], fmt: pct, label: `${x.name}: share of the league’s snaps by season`, min: 0, markers: marks }, w, FORMATIONS_UI.chart)),
       ...(marks.length ? [el('p', { className: 'ui-note', text: 'Dashed lines are rule changes.' })] : [])),
     ...(x.standard || !first ? [] : [o.section(W.teams, chartBox((w) => lineChart({ seasons, series: [{ label: 'Teams', slot: 1, values: x.seasons.map((s) => s.teams) }], fmt: (v) => String(Math.round(v)), label: `${x.name}: teams running it by season`, min: 0, markers: marks }, w, FORMATIONS_UI.chart)))]),

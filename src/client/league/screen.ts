@@ -374,15 +374,15 @@ export function openLeague(o: LeagueScreenOptions): void {
     const host = el('div', { className: 'lg-body' }, [el('p', { className: 'ui-note', text: FORMATIONS_UI.words.reading })]);
     void insightSource(src).then((source) => {
       if (formations?.src !== source) formations = { src: source, found: readFormations(src, source) };
-      return formations.found.then((f) => host.replaceChildren(formationList(f, (id) => source.vocabulary.team(id).name, (x) => formation(x, source, returnTo(toHome('plays'))))));
+      return formations.found.then((f) => host.replaceChildren(formationList(f, (id) => source.vocabulary.team(id).name, (x) => formation(x, f.unread.length, source, returnTo(toHome('plays'))))));
     }).catch((e: unknown) => { formations = null; host.replaceChildren(empty('!', 'Couldn\'t read the plays', e instanceof Error ? e.message : String(e))); });
     return host;
   }
 
-  function formation(x: Formation, source: InsightSource, out: () => void): void {
-    const back = (): void => formation(x, source, out);
+  function formation(x: Formation, unread: number, source: InsightSource, out: () => void): void {
+    const back = (): void => formation(x, unread, source, out);
     page(out, 'Back to the formations', 'Formation', x.name, hero(x.name, '', 'Formation'),
-      ...formationBody(x, { team: (id) => source.vocabulary.team(id).name, source, section, play: (p) => named(p, back) }));
+      ...formationBody(x, { unread, team: (id) => source.vocabulary.team(id).name, source, section, play: (p) => named(p, back) }));
   }
 
   /**

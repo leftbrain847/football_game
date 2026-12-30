@@ -25,7 +25,7 @@ export const SETTLED_WORDS = {
   /** The answer's reasons: the last new number one, the last new idea, and how long ago. */
   why: (s: SettledNow, v: Vocabulary): string[] => [
     ...(s.answer === 'takenOver' && s.grip && s.grip.length >= C.failStreak ? [`${v.family(s.grip.family)} has been ${Math.round(DEFAULT_GRIP.share * 100)}% of snaps or more for ${plural(s.grip.length, 'season')} in a row, and was ${pct(s.grip.share)} of the last one.`] : []),
-    ...(s.answer === 'takenOver' && s.streak && s.streak.length >= C.failStreak ? [`${v.family(s.streak.family)} has been far better than everything else for ${plural(s.streak.length, 'season')} in a row.`] : []),
+    ...(s.answer === 'takenOver' && s.streak && s.streak.length >= C.failStreak && !(s.grip && s.grip.length >= C.failStreak && s.grip.family !== s.streak.family) ? [`${v.family(s.streak.family)} has been far better than everything else for ${plural(s.streak.length, 'season')} in a row.`] : []),
     s.since === null ? `${s.number1 ? v.family(s.number1) : 'The same concept'} has been run most in all ${s.seasons} seasons.` : `${v.family(s.number1 ?? '')} has been run most since ${s.since}, when it passed ${v.family(s.from ?? '')}.`,
     s.lastNew ? `The last new idea to reach the top ${C.topN}: ${s.lastNew.families.map((f) => v.family(f)).join(' and ')}, in ${s.lastNew.season}.` : `Nothing new has reached the top ${C.topN} since the first season.`,
     ...(s.answer === 'open' && s.quiet > 0 ? [`That makes ${plural(s.quiet, 'season')} with nothing new. It would settle after ${WAIT}.`] : []),

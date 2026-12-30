@@ -38,7 +38,7 @@ export interface Formation {
 }
 
 /** The teams it came from: the first to run it, and any that first ran it the same week (nobody can say who was first of those). */
-export const firstsOf = (f: Pick<Formation, 'users'>): FormationUse[] => f.users.filter((u) => u.season === f.users[0]!.season && u.week === f.users[0]!.week);
+export const firstsOf = (f: Pick<Formation, 'users'>): FormationUse[] => f.users.filter((u, i) => i === 0 || (u.week >= 0 && u.season === f.users[0]!.season && u.week === f.users[0]!.week));
 
 export interface FormationInput {
   history: readonly Pick<SeasonSummary, 'year' | 'tape'>[];
