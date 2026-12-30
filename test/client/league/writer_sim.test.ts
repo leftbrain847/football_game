@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { simSeasons } from '../../src/client/league/sim';
-import { openPool } from '../../src/client/league/pool';
-import { bookOf, checkpointIn, readWriter, WRITER_KEY } from '../../src/league';
-import type { FranchiseState } from '../../src/franchise';
-import { mine, standIn, TINY } from './sim_fixtures';
+import { simSeasons } from '../../../src/client/league/sim';
+import { openPool } from '../../../src/client/league/pool';
+import { bookOf, checkpointIn, readWriter, WRITER_KEY } from '../../../src/league';
+import type { FranchiseState } from '../../../src/franchise';
+import { mine, standIn, TINY } from '../sim_fixtures';
 
 const ON = { ...TINY, writer: { enabled: true } };
 const bookJson = (s: FranchiseState): string => JSON.stringify(s.extra?.[WRITER_KEY]);
