@@ -1,0 +1,53 @@
+/**
+ * The person's trades, as the league stands today: every team's prices (its film included, as its own trades use),
+ * with what this season says about them: who is hurt, how much of the year is left, where each team will really pick,
+ * and how many games a man has played. Pure; the rules are src/franchise/trade/terms.ts.
+ */
+import { DEFAULT_DEAL_RULES, DEFAULT_TRADE_CONFIG, tradeContext, weekCall, type DealRules, type DealTerms, type TradeCall, type TradeContext } from '../franchise/trade';
+import type { FranchiseState, TeamId } from '../franchise/types';
+import { isOut } from './injury';
+import { seasonDraftOf } from './myseason';
+import { leagueOf, worldOf } from './saved';
+import { rankTeams } from './season';
+import { checkpointIn } from './store/rewind';
+import { transactionsOf } from './transactions';
+import { leagueTradeModels } from './world';
+
+/** Everything known about a deal `user` might make now. */
+export function dealTerms(state: FranchiseState, user: TeamId, rules: DealRules = DEFAULT_DEAL_RULES): DealTerms {
+  const year = state.clock.year, cp = checkpointIn(state), season = cp && cp.year === year ? cp.season : null, careers = leagueOf(state)?.careers ?? {};
+  const hurt: Record<string, number> = {};
+  if (season) for (const i of season.injuries) { if (isOut(i)) hurt[i.id] = i.left; else delete hurt[i.id]; }
+  else for (const p of Object.values(state.players)) if (p.injury && p.injury.weeksOut > 0) hurt[p.id] = p.injury.weeksOut;
+  const games = (id: string): number => season?.players[id]?.gp ?? 0, ledger = leagueOf(state)?.ledger;
+  const signed = new Set((ledger ? transactionsOf(ledger, year) : []).filter((t) => t.kind === 'sign' && t.team === user && games(t.player) < rules.provenGames).map((t) => t.player));
+  const total = season ? season.schedule.games.length : 0, share = season && total ? Math.min(1, season.games.length / total) : 0;
+  return {
+    user, rules, hurt, signed,
+    seasonLeft: season?.champion ? 0 : 1 - share,
+    games: (id) => (careers[id]?.gp ?? 0) + games(id),
+    draftOpen: (seasonDraftOf(state, year)?.picks.length ?? 0) > 0,
+    ...(season && share > 0 ? { draftSlot: slotsSoFar(state, season, share) } : {}),
+  };
+}
+
+/** Where each team picks next (1 = first): the guess from its ratings, giving way to its record as games are played. */
+function slotsSoFar(state: FranchiseState, season: NonNullable<ReturnType<typeof checkpointIn>>['season'], share: number): Record<TeamId, number> {
+  const guess = tradeContext(state).draftSlot, worst = [...rankTeams(state, season, state.league.teams.map((t) => t.id))].reverse();
+  if (season.champion) { worst.splice(worst.indexOf(season.champion), 1); worst.push(season.champion); }
+  return Object.fromEntries(worst.map((id, i) => [id, guess[id]! * (1 - share) + (i + 1) * share]));
+}
+
+/** The trade context for the person's deals: the league's own prices, with `dealTerms`. */
+export const dealContext = (state: FranchiseState, user: TeamId): TradeContext =>
+  tradeContext(state, DEFAULT_TRADE_CONFIG, leagueTradeModels(worldOf(state)), { terms: dealTerms(state, user) });
+
+/** Games of this season already played, as the phone counts weeks. */
+export function weekNow(state: FranchiseState): number {
+  const cp = checkpointIn(state);
+  if (!cp || cp.year !== state.clock.year) return 0;
+  return cp.season.champion ? 99 : cp.season.week;
+}
+
+/** This week's call for the person's team (src/franchise/trade/calls.ts), or null. */
+export const callNow = (state: FranchiseState, user: TeamId, ctx: TradeContext = dealContext(state, user)): TradeCall | null => weekCall(ctx, user, weekNow(state));

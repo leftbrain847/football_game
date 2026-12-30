@@ -8,8 +8,8 @@
  * trade writes the moments those changes made. Followed players' latest moments show on Team.
  */
 import {
-  careerOf, changedTeams, changePosition, fullName, isFollowed, latestMoment, noteRoleChanges, noteTrade, recordGame,
-  toggleFollow, withCareer, withSlotOrders, type ChartSlot, type FranchiseState, type PackageId, type PlayerId,
+  answerCall, careerOf, changedTeams, changePosition, fullName, isFollowed, latestMoment, noteRoleChanges, noteTrade, playerAsset, recordGame,
+  toggleFollow, withCareer, withSlotOrders, type ChartSlot, type FranchiseState, type PackageId, type PlayerId, type TradeCall, type TradeSides,
 } from '../../franchise';
 import { deleteSavedView, savedViewsOf, setSavedViews, storeSavedView } from '../../franchise/explore';
 import { teamName, type TeamSpec } from '../../teams';
@@ -33,6 +33,7 @@ import { saveQueue } from './save_queue';
 import { openSaves, saveFranchise } from './store';
 import { careerPage } from './career';
 import { openTradeSheet } from './trade';
+import { callCard, openShopSheet } from './shop';
 import { openLeague } from '../league/screen';
 import { playRowOf } from '../league/play_link';
 import { leagueSource, type Route as InsightRoute } from '../insight';
@@ -51,7 +52,7 @@ import { openSandbox, type SandboxTab } from '../sandbox';
 import { leagueOf } from '../../league/saved';
 import { epOf, yourCoachOf } from '../../game/staff_calls';
 import { addLiveFilm, liveFilmOf } from '../../league/livefilm';
-import { usableCheckpoint } from '../../league';
+import { callNow, usableCheckpoint } from '../../league';
 import { bookDesigns } from '../../league/designs';
 import { openRewind } from '../plays/rewind_screen';
 import { playOfWeekSection } from './play_of_week';
@@ -172,6 +173,15 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
     face,
     follow,
   }));
+  /** A trade agreed on Roster: kept, and the screen drawn again with his card open. */
+  const traded = (before: FranchiseState, next: FranchiseState, sides: TradeSides, id: PlayerId): void => {
+    if (waitForSim()) return;
+    change(noteTrade(before, next, sides), true);
+    if (chartFrom) chartFrom = state;
+    const at = captureView();
+    roster({ openPlayerId: id });
+    restoreScreen(at);
+  };
   registerExploreHooks({
     follow,
     franchise: () => state,
@@ -195,7 +205,12 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
     tradeFor: (p, host) => {
       if (waitForSim()) return;
       const now = withChartInForce(state, team.id);
-      openTradeSheet({ state: now, playerId: p.id, host, onAccept: (next, sides) => { change(noteTrade(now, next, sides), true); if (chartFrom) chartFrom = state; const at = captureView(); roster({ openPlayerId: p.id }); restoreScreen(at); } });
+      openTradeSheet({ state: now, playerId: p.id, host, onAccept: (next, sides) => traded(now, next, sides, p.id) });
+    },
+    shopHim: (p, host) => {
+      if (waitForSim()) return;
+      const now = withChartInForce(state, team.id);
+      openShopSheet({ state: now, playerId: p.id, host, onAccept: (next, sides) => traded(now, next, sides, p.id) });
     },
   });
 
@@ -387,6 +402,31 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
     return el('section', { className: 'fr-followed' }, [el('h2', { text: ids.length ? `Following · ${ids.length}` : 'Following' }), body]);
   }
 
+  /**
+   * The week's call, if a team rings (src/franchise/trade/calls.ts): worked out once the page is up, so Team never
+   * waits for it, and gone while the league sims.
+   */
+  function phone(): HTMLElement {
+    const slot = el('div', { className: 'fr-phone' }), asked = state;
+    slot.hidden = true;
+    const answer = (call: TradeCall, next: FranchiseState): void => change(answerCall(next, call.key), true);
+    setTimeout(() => {
+      if (!slot.isConnected || simming() || state !== asked) return;
+      const now = withChartInForce(state, team.id), call = callNow(now, team.id);
+      if (!call) return;
+      slot.replaceChildren(callCard(now, call, {
+        answer: () => { if (waitForSim()) return; answer(call, state); slot.hidden = true; },
+        look: () => {
+          if (waitForSim()) return;
+          openTradeSheet({ state: now, host: document.body, deal: { teamId: call.offer.teamId, gets: call.offer.gives, sends: [playerAsset(call.playerId)] },
+            onAccept: (next, sides) => { if (waitForSim()) return; answer(call, noteTrade(now, next, sides)); const at = captureView(); home(); restoreScreen(at); } });
+        },
+      }));
+      slot.hidden = false;
+    }, 0);
+    return slot;
+  }
+
   /** The season as it stands: a year part played (stopped mid-season, or a file started after week N) says its week. */
   function seasonWords(): string {
     const cp = leagueOf(state) ? usableCheckpoint(state) : null;
@@ -416,7 +456,7 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
           el('button', { text: 'File', className: 'ghost fr-bar-btn', onClick: fileMenu }),
         ] }),
         top: () => [header(), challengeSection(state)],
-        middle: () => [el('div', { className: 'ui-grid fr-hub' }, [
+        middle: () => [phone(), el('div', { className: 'ui-grid fr-hub' }, [
           tile('Depth chart', 'Who starts where, in every package', () => depth()),
           tile('Exhibition', 'Any opponent, outside the season', play),
         ])],

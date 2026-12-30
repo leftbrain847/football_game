@@ -99,6 +99,22 @@ button.cr-follow.on { background: var(--c-accent-soft); color: var(--c-accent); 
 .tr-moves { margin: 0 0 var(--sp-3); font-size: var(--fs-sm); color: var(--c-ink-2); }
 .tr-moves b { color: var(--c-ink); }
 .tr-moves ul { margin: 4px 0 0; padding-left: 18px; }
+.tr-sides { margin: var(--sp-3) 0; font-size: var(--fs-sm); color: var(--c-ink); }
+.tr-sides p { display: grid; grid-template-columns: 5.2em 1fr; gap: var(--sp-2); margin: 0 0 4px; }
+.tr-sides p b { color: var(--c-ink-2); font-weight: var(--fw-regular); }
+.tr-reads { margin: 6px 0 0; padding-left: 18px; color: var(--c-ink-2); }
+.tr-more { margin: var(--sp-3) 0; }
+.tr-more summary, .sh-pass summary { display: list-item; min-height: var(--tap); line-height: var(--tap); color: var(--c-accent); font-weight: var(--fw-bold); cursor: pointer; }
+
+/* Shop him, and the week's call. */
+.sh-note { margin: 0 0 var(--sp-3); padding: var(--sp-2) var(--sp-3); border-radius: var(--r-md); background: var(--c-surface-2); font-size: var(--fs-sm); color: var(--c-ink-2); }
+.sh-status { margin: var(--sp-3) 0 var(--sp-2); }
+.sh-list { display: grid; gap: var(--sp-2); }
+.xs .sh-offer { display: grid; gap: 3px; width: 100%; min-height: var(--tap); padding: var(--sp-3) var(--sp-4); text-align: left; border-radius: var(--r-md); border: 1px solid var(--c-line-2); background: var(--c-surface-2); color: var(--c-ink); }
+.sh-offer .sh-team { font-size: var(--fs-sm); color: var(--c-ink-2); }
+.sh-offer b { font-size: var(--fs-md); overflow-wrap: anywhere; }
+.sh-offer .sh-why { font-size: var(--fs-sm); color: var(--c-ink-2); white-space: normal; }
+.sh-pass ul { margin: 0; padding-left: 18px; font-size: var(--fs-sm); color: var(--c-ink-2); display: grid; gap: 4px; }
 
 /* The draft room (draft.ts), inside the explorer's full-screen layout (.xp). */
 .dr .dr-title { font-size: var(--fs-lg); font-weight: var(--fw-heavy); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
