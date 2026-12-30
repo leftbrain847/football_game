@@ -8,6 +8,7 @@ Read this before working in this area; update it in every PR that changes the ar
 - `src/client/franchise/`
 - `src/client/depth/`
 
+- `showHome` (`src/client/franchise/screen.ts`) starts a new league's practice games as its hub opens (`learnAhead`, league area; 2026-12-30).
 - `toEngineRatings` hands over a copy on purpose (a fixed shape the engine reads faster; 2026-12-28).
 
 ## Contract with other areas
