@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { simSeasons } from '../../../src/client/league/sim';
 import { openPool } from '../../../src/client/league/pool';
-import { bookOf, checkpointIn, readWriter, WRITER_KEY } from '../../../src/league';
+import { bookOf, checkpointIn, pendingJobs, playJob, readWriter, startYear, WRITER_KEY, yearWorld } from '../../../src/league';
+import { gameKey, withPlayed, type PlayedGame } from '../../../src/league/myseason';
 import type { FranchiseState } from '../../../src/franchise';
 import { mine, standIn, TINY } from '../sim_fixtures';
 
@@ -36,5 +37,14 @@ describe('the writer in the league sim', () => {
     expect(bookOf(end)!.years[0]!.short).toBeUndefined();
     const plain = await run(from, 1, { workers: 0, config: TINY });
     expect(end.extra?.['league']).toEqual(plain.extra?.['league']);
+  }, 120_000);
+
+  it('a game the person played himself is told like any other: its score, and what his men did in it', async () => {
+    const state = mine(), team = state.userTeamId!, j = startYear(yearWorld(state), TINY), job = pendingJobs(j).find((x) => x.home === team || x.away === team)!;
+    const r = playJob(j.context, job), home = job.home === team, man = state.depthCharts[team]!.slots.RB[0]!;
+    const g: PlayedGame = { key: gameKey(job), year: job.season!, week: job.week!, home: job.home, away: job.away, score: home ? [41, 3] : [3, 41], box: { ...r.box, lines: { ...r.box.lines, [man]: { ra: 20, ry: 211 } } }, snaps: { ...r.snaps, [man]: 40 }, plays: r.plays };
+    const facts = readWriter(await run(withPlayed(state, g), 1, { workers: 0, config: ON }))!.facts.filter((f) => f.when.week === job.week);
+    expect(facts.find((f) => f.kind === 'game')!.data).toMatchObject({ us: 41, them: 3, won: true });
+    expect(facts.find((f) => f.kind === 'big_game' && f.players[0] === man)!.data).toMatchObject({ st: 'ry', n: 211 });
   }, 120_000);
 });
