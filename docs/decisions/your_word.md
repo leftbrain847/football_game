@@ -28,13 +28,13 @@ Four leagues of 32 teams, 12 years each (2026-12-30, `npm run tune -- test/reali
 
 | A year | A man's say only | With names | And four teams promising all they can |
 | --- | --- | --- | --- |
-| Average price of a re-signing | $6.97M ± 0.06 | $6.96M ± 0.07 | $6.93M ± 0.06 |
-| Payroll, share of the cap | 83.4% | 83.5% | 83.0% |
-| Men who leave, whole league | 6.5 ± 0.5 | 6.8 ± 0.5 | 6.2 ± 0.5 |
-| Spread between the best and worst teams | 0.97 ± 0.02 | 0.97 ± 0.02 | 0.99 ± 0.02 |
+| Average price of a re-signing | $6.96M ± 0.06 | $6.99M ± 0.06 | $6.96M ± 0.07 |
+| Payroll, share of the cap | 83.5% | 83.5% | 83.1% |
+| Men who leave, whole league | 7.8 ± 0.5 | 7.4 ± 0.5 | 6.7 ± 0.5 |
+| Spread between the best and worst teams | 0.96 ± 0.02 | 0.95 ± 0.02 | 0.95 ± 0.02 |
 
 - Names differ by about 1% of a price between teams (one sd); the furthest from the average is about 2.4%.
-- Three promises a year, all kept, save a team about $1.1M a year of a $255M cap. The best 24 men on those teams are no better or worse than chance would give (79.4 ± 0.1 against 79.3 ± 0.1).
+- Three promises a year, all kept, save a team about $1.1M a year of a $255M cap. The best 24 men on those teams are not clearly better (79.4 ± 0.1 against 79.3 ± 0.1).
 - The sizes are a choice, not a measurement.
 
 ## Not done

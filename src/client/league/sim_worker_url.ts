@@ -1,8 +1,7 @@
 /**
  * How the League sim makes a worker: a module file Vite builds next to the app (src/client/league/sim.worker.ts),
- * loaded from the app's own origin (the CSP is 'self': no blob or data workers). The sprint demo is one
- * self-contained page with no files beside it, so its build swaps this module for sim_worker_url.none.ts (no workers;
- * the sim runs on the main thread).
+ * loaded from the app's own origin (the CSP is 'self': no blob or data workers). The one-page build has no files beside
+ * it, so it swaps this module for sim_worker_url.inline.ts, which carries the worker's code in the page.
  */
 import type { WorkerLike } from './pool';
 

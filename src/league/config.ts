@@ -220,6 +220,7 @@ export interface HistoryConfig {
 import type { AdjustedConfig } from './adjusted/config';
 import type { StayConfig } from './mind/stay';
 import type { WordConfig } from './mind/word';
+import type { WriterConfig } from './writer/types';
 
 export interface LeagueSimConfig {
   game: GameSimConfig;
@@ -262,6 +263,8 @@ export interface LeagueSimConfig {
    * world.ts), with `DEFAULT_ADJUSTED_CONFIG`.
    */
   adjusted?: AdjustedConfig;
+  /** The writer who covers the person's team (./writer): absent, as shipped (`DEFAULT_WRITER_CONFIG`). He only reports: no game or move reads this. */
+  writer?: WriterConfig;
 }
 
 export const DEFAULT_LEAGUE_SIM_CONFIG: LeagueSimConfig = {

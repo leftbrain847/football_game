@@ -12,7 +12,7 @@ On as shipped once J merges the switch-on: `LeagueSimConfig.stay` (`DEFAULT_STAY
 | His years here | seasons in a row, against the usual 4 (a rookie deal) | 20% less at 8 seasons, 15% more after 1 | × loyalty |
 | Winning | this season's record | 16% either way | × ambition |
 | Late in his career | 31 or older: the record counts more | 8% either way | × ambition |
-| His job | sits here, but is better than the starter on more than half the teams; or the reverse. A part-time spot (second back, second tight end, nickel) counts neither way | 14% more; 6% less | × ambition |
+| His job | sits here, but is as good as the starter on more than half the teams; or the reverse. A part-time spot (second back, second tight end, nickel) counts neither way | 14% more; 6% less | × ambition |
 | Money | nothing but who he is | 12% more, 15% less | ambition over or under the usual man's 55 |
 | A star | above 80% of his position | 6% more | everyone |
 
@@ -24,19 +24,19 @@ On as shipped once J merges the switch-on: `LeagueSimConfig.stay` (`DEFAULT_STAY
 
 ## What it does to a league
 
-Six leagues of 32 teams, 15 years each, the same leagues with it off and on (2026-12-30):
+Twelve leagues of 32 teams, 15 years each, the same leagues with it off and on (2026-12-30; seeds 500 to 505 and 700 to 705):
 
 | A year, whole league | Off | On (12%, as built) | On, with 15% |
 | --- | --- | --- | --- |
-| Men who left a team that wanted them | none | 6.2 of 249 asked | 2.2 |
-| Average price of a re-signing | $7.2M | $6.9M | $7.0M |
-| Payroll, share of the cap | 83.8% | 82.6% | 82.9% |
-| Players signed from free agency | 398 | 398 | 400 |
-| Spread between the best and worst teams (24 best men, one sd) | 0.88 ± 0.01 | 0.95 ± 0.01 | 0.90 ± 0.01 |
-| How much of a team's record carries to the next year | 0.11 ± 0.02 | 0.16 ± 0.02 | 0.10 ± 0.02 |
+| Men who left a team that wanted them | none | 7.1 of 249 asked | 2.8 |
+| Average price of a re-signing | $7.21M ± 0.03 | $6.95M ± 0.03 | $7.04M ± 0.04 |
+| Payroll, share of the cap | 83.8% | 82.7% | 83.0% |
+| Players signed from free agency | 398 | 398 | 399 |
+| Spread between the best and worst teams (24 best men, one sd) | 0.88 ± 0.01 | 0.95 ± 0.01 | 0.91 ± 0.01 |
+| How much of a team's record carries to the next year | 0.12 ± 0.01 | 0.15 ± 0.02 | 0.15 ± 0.01 |
 
-- About one man every five years for your own team; 4% of the men a losing team wants leave, 1% of a winner's. Asks average 3% under the market, one sd 7%.
-- **It has a cost: good teams stay good a little longer**, because winners pay less and lose fewer. Money and turnover hardly move. At 15% that goes away, and so, nearly, does leaving. `leaveAt` is the dial, and J's call.
+- About one man every four or five years for your own team; 5% of the men a losing team wants leave, 1% of a winner's. Asks average 3% under the market, one sd 7%.
+- **It has a cost: teams end up further apart**, because winners pay less and lose fewer: 8% further at 12%, 4% at 15%. Whether a good record then lasts longer is within the noise here. A re-signing costs 4% less. `leaveAt` is the dial, and J's call.
 - The sizes are a choice, not a measurement. Tried and dropped: half of these (too small to notice); counting any years here as a discount (every price fell 6%); calling a man new when it was the league's records that were new (it doubled the men who left); and "would start on most teams" for anyone good enough to start on one.
 
 - `npm run tune -- test/realism/stay_league.tune.ts` makes the table. Results are drawn from each team's strength, because only the records reach the summer.
