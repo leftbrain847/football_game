@@ -1,7 +1,7 @@
 /* Loading tips (wait.ts): quiet type on the page's own colours; only the words change. */
 .tip-box { display: grid; gap: var(--sp-3); margin: 0; text-align: left; }
 .tip-box[hidden], .tip-box [hidden] { display: none; }
-.ds-skeleton + .tip-box, .wp-bar + div > .tip-box, .rw-tips > .tip-box, .setup-progress + .tip-box, .sb-note + .tip-box { margin-top: var(--sp-5); }
+.ds-skeleton + .tip-box, .wp-bar + div > .tip-box, .rw-tips > .tip-box, .setup-tips > .tip-box, .setup-progress + .tip-box, .sb-note + .tip-box { margin-top: var(--sp-5); }
 .tip-words { display: grid; align-content: start; gap: var(--sp-1); min-height: 7.4em; padding-left: var(--sp-3); border-left: 2px solid var(--c-accent); }
 .tip-label { font-size: var(--fs-2xs); font-weight: var(--fw-bold); letter-spacing: var(--tracking-label); text-transform: uppercase; color: var(--c-accent); }
 .tip-box p { margin: 0; overflow-wrap: anywhere; }

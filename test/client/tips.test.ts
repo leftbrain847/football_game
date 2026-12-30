@@ -97,7 +97,7 @@ describe('loading tips', () => {
       // Each held to its own button by the checks above.
       'The staff', 'Depth chart', 'Go back in time', 'Play rep', 'Follow', 'Trade for him', 'Save to reel', 'Save video of the reel', '❚❚', 'Settings',
       // Things on the way, not names.
-      'His card', 'tap him', 'a team', 'a play', 'a reel',
+      'His card', 'his card', 'tap him', 'a team', 'a play', 'a reel',
     ]);
     for (const t of TIPS) if (t.where.includes('›')) for (const step of t.where.replace(/^In a (game|franchise): /, '').split(' › ')) expect([...labels], `${t.id}: ${step}`).toContain(step);
   });
@@ -105,6 +105,10 @@ describe('loading tips', () => {
   it('the docked card has nothing to press: taps go to the page, and it stays off a screen that fills the phone', () => {
     const css = readFileSync('src/client/tips/tips.css', 'utf8');
     expect(/\.wait-card \{[^}]*\}/.exec(css)![0]).toContain('pointer-events: none');
+    // Over the tab bar (25), under a player's card (30) and any sheet (40).
+    const z = Number(/\.wait-card \{[^}]*z-index: (\d+)/.exec(css)![1]);
+    expect(z).toBeGreaterThan(25);
+    expect(z).toBeLessThan(30);
     expect(css).toMatch(/body:has\(#app > :is\(\.game,[^)]*\)\) \.wait-card \{ display: none; \}/);
   });
 
@@ -141,6 +145,9 @@ describe('loading tips', () => {
     expect(css.match(/\.boot-tip:nth-child\(\d\)/g)?.length).toBe(BOOT_TIPS.length);
     const starts = [...css.matchAll(/\.boot-tip:nth-child\(\d\) \{[^}]*animation-delay: (-?\d+)s/g)].map((m) => Number(m[1]));
     expect(starts).toEqual(BOOT_TIPS.map((_, i) => i * Number(/boot-tip (\d+)s linear/.exec(css)![1]) / BOOT_TIPS.length - 1));
+    // Gone before the next one's turn begins.
+    const gone = Number(/@keyframes boot-tip .*? ([\d.]+)%, 100% \{ opacity: 0; \}/.exec(css)![1]);
+    expect(gone).toBeLessThanOrEqual(100 / BOOT_TIPS.length);
     // Each is up as long as the box would hold it.
     const turn = Number(/boot-tip (\d+)s linear/.exec(css)![1]) * 1000 / BOOT_TIPS.length;
     for (const id of BOOT_TIPS) expect(turn, id).toBeGreaterThanOrEqual(holdMs(TIPS.find((t) => t.id === id)!));
