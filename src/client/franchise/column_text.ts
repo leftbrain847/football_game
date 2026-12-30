@@ -16,7 +16,7 @@ export const STORY_CONFIG = {
 };
 
 /** What the page needs to know of the writer. Whoever keeps the columns hands this over; null: nothing written yet. */
-export interface WriterDesk {
+export interface WriterPage {
   /** The writer's name, as it is signed. */
   writer: string;
   /** Everything in print for this team, oldest first. The last is the one on the Team page. */
@@ -46,7 +46,7 @@ function wordAt(text: string, find: string, from = 0): number {
  * The words of an item with each man's name marked, once: his full name where it stands, else his last name. A last
  * name two of the item's men share marks neither, since it can't say which is meant.
  */
-export function nameParts(text: string, players: readonly PlayerId[], nameOf: WriterDesk['nameOf']): TextPart[] {
+export function nameParts(text: string, players: readonly PlayerId[], nameOf: WriterPage['nameOf']): TextPart[] {
   const men = [...new Set(players)].flatMap((id) => { const n = nameOf(id); return n ? [{ id, ...n }] : []; });
   const spots: { at: number; end: number; id: PlayerId }[] = [];
   const free = (at: number, end: number): boolean => spots.every((s) => end <= s.at || at >= s.end);
@@ -104,7 +104,7 @@ const ENDED: Readonly<Record<string, string>> = { retired: 'He retired', let_go:
 const asksOf = (t: Turn): string | null => (t.asks === 'was_it_right' && (t.kind as string) === 'big_signing' ? 'Was it right to sign him?' : ASKS[t.asks]);
 
 /** What was printed about him, year by year, oldest first. A headline counts only where no item of its column has him. */
-export function storyOf(desk: Pick<WriterDesk, 'columns' | 'threads'>, id: PlayerId, config = STORY_CONFIG): ManStory {
+export function storyOf(desk: Pick<WriterPage, 'columns' | 'threads'>, id: PlayerId, config = STORY_CONFIG): ManStory {
   const threads = desk.threads.filter((t) => t.player === id);
   const own = new Set(threads.map((t) => t.id)), beats = new Set(threads.flatMap((t) => t.beats));
   const his = (i: Item): boolean => i.players.includes(id) || (i.thread !== undefined && own.has(i.thread));

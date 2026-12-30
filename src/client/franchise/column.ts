@@ -9,10 +9,10 @@ import { facePortrait } from '../faces';
 import { appBar, page } from '../kit';
 import { button } from '../ds/components';
 import { el } from '../ui';
-import { nameParts, storyOf, whenWords, type StoryLine, type WriterDesk } from './column_text';
+import { nameParts, storyOf, whenWords, type StoryLine, type WriterPage } from './column_text';
 
 /** An item's words, each man's name a way to his story. `not`: the man whose page this is. */
-function words(desk: WriterDesk, item: Item, open: (id: PlayerId) => void, not?: PlayerId): Node[] {
+function words(desk: WriterPage, item: Item, open: (id: PlayerId) => void, not?: PlayerId): Node[] {
   return nameParts(item.text, item.players, desk.nameOf).map((p) => {
     const id = p.player;
     if (id === undefined || id === not) return document.createTextNode(p.text);
@@ -23,7 +23,7 @@ function words(desk: WriterDesk, item: Item, open: (id: PlayerId) => void, not?:
 }
 
 /** This week's column. Null: nothing written yet. `book`: the way to every column so far, bound as a book. */
-export function columnSection(desk: WriterDesk | null, open: (id: PlayerId) => void, book: (() => void) | null = null): HTMLElement | null {
+export function columnSection(desk: WriterPage | null, open: (id: PlayerId) => void, book: (() => void) | null = null): HTMLElement | null {
   const c = desk?.columns.at(-1);
   if (!desk || !c) return null;
   return el('article', { className: 'wr-col' }, [
@@ -47,7 +47,7 @@ export interface StoryPageOptions {
 }
 
 /** One man's story so far: every line printed about him, oldest first, and the questions each year settled. */
-export function storyPage(state: FranchiseState, desk: WriterDesk, id: PlayerId, o: StoryPageOptions): HTMLElement {
+export function storyPage(state: FranchiseState, desk: WriterPage, id: PlayerId, o: StoryPageOptions): HTMLElement {
   const p = state.players[id], n = desk.nameOf(id), name = p ? fullName(p) : n ? `${n.first} ${n.last}` : 'A player who has left';
   const { years, open, ended } = storyOf(desk, id);
   const line = (l: StoryLine): HTMLElement => el('li', {}, [

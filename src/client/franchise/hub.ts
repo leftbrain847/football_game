@@ -33,7 +33,7 @@ import { saveQueue } from './save_queue';
 import { openSaves, saveFranchise } from './store';
 import { careerPage } from './career';
 import { columnSection, storyPage } from './column';
-import { writerDesk } from './writer_desk';
+import { writerPage } from './writer_page';
 import { openTradeSheet } from './trade';
 import { openLeague } from '../league/screen';
 import { playRowOf } from '../league/play_link';
@@ -161,7 +161,7 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
   };
   /** What the writer has written of one man so far (./column.ts): from a name in the week's column. */
   const story = (id: PlayerId, backTo: () => void): void => {
-    const desk = writerDesk(state);
+    const desk = writerPage(state);
     if (!desk) return;
     // The way back is made once, on leaving where he was tapped; coming back here from another page draws this one again.
     const back = returnTo(backTo);
@@ -421,7 +421,7 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
           el('button', { text: 'File', className: 'ghost fr-bar-btn', onClick: fileMenu }),
         ] }),
         top: () => [header(), challengeSection(state)],
-        column: () => columnSection(writerDesk(state), (id) => story(id, home)),
+        column: () => columnSection(writerPage(state), (id) => story(id, home)),
         middle: () => [el('div', { className: 'ui-grid fr-hub' }, [
           tile('Depth chart', 'Who starts where, in every package', () => depth()),
           tile('Exhibition', 'Any opponent, outside the season', play),

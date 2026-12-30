@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { generateFranchise, type FranchiseState } from '../../../src/franchise';
 import { columnSection, storyPage } from '../../../src/client/franchise/column';
-import { nameParts, storyOf, whenWords, type PersonName, type WriterDesk } from '../../../src/client/franchise/column_text';
+import { nameParts, storyOf, whenWords, type PersonName, type WriterPage } from '../../../src/client/franchise/column_text';
 import type { Turn } from '../../../src/league/writer/threads';
 import type { Column, Item } from '../../../src/league/writer/types';
 import { fakePage, type FakeNode } from '../fake_dom';
@@ -71,7 +71,7 @@ describe('a man’s story', () => {
 describe('the page', () => {
   let undo = (): void => {};
   afterEach(() => undo());
-  const desk: WriterDesk = { writer: 'A Writer', nameOf, threads: [], columns: [col(2029, 3, item('Old news', ['c'])), col(2030, 6, item('Ortega starts', ['a']), item('Dane Ortega and Cal West played.', ['a', 'c']))] };
+  const desk: WriterPage = { writer: 'A Writer', nameOf, threads: [], columns: [col(2029, 3, item('Old news', ['c'])), col(2030, 6, item('Ortega starts', ['a']), item('Dane Ortega and Cal West played.', ['a', 'c']))] };
   it('shows only the newest column, signed, and a name opens that man', () => {
     undo = fakePage().restore;
     const opened: string[] = [], root = columnSection(desk, (id) => opened.push(id)) as unknown as FakeNode;
