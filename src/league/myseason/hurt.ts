@@ -9,7 +9,7 @@ import { injuryWords } from '../../franchise/career/memory';
 import { overall } from '../../franchise/player';
 import type { FranchiseState, PlayerId, TeamId } from '../../franchise/types';
 import { isOut, type SeasonInjury } from '../injury';
-import { PLAYOFF_WEEK } from '../season';
+import { weekGames } from '../../franchise/season';
 import { checkpointIn } from '../store/rewind';
 import { withCharts } from '../usage/inseason';
 
@@ -29,11 +29,12 @@ export function hurtNow(state: FranchiseState): ReadonlyMap<PlayerId, HurtNow> {
   if (cp && cp.year === state.clock.year) {
     const s = cp.season, next = cp.bracket?.next;
     if (s.champion !== null) return out;
-    // Weeks of football left, the next one included.
-    const left = next ? s.rounds - ((next.week ?? PLAYOFF_WEEK + 1) - PLAYOFF_WEEK) + 1 : s.schedule.weeks - s.week + s.rounds;
+    // Weeks of football left for his team, the next one included (in the playoffs, the rounds after its last).
+    const played = (team: TeamId): number => Math.max(0, ...(cp.bracket?.games ?? []).filter((g) => g.home === team || g.away === team).map((g) => g.round));
+    const left = (team: TeamId): number => (next ? s.rounds - played(team) : s.schedule.weeks - s.week + s.rounds);
     const latest = new Map<PlayerId, SeasonInjury>();
     for (const i of next?.injuries ?? s.injuries) latest.set(i.id, i);
-    for (const [id, i] of latest) if (isOut(i) && state.players[id]) out.set(id, { id, what: injuryWords(i.kind), weeks: i.left, season: i.left >= left });
+    for (const [id, i] of latest) if (isOut(i) && state.players[id]) out.set(id, { id, what: injuryWords(i.kind), weeks: i.left, season: i.left >= left(i.team) });
     return out;
   }
   for (const [id, p] of Object.entries(state.players)) if (p.injury && p.injury.weeksOut > 0) out.set(id, { id, what: injuryWords(p.injury.kind), weeks: p.injury.weeksOut, season: false });
@@ -56,17 +57,39 @@ export interface TeamHurt extends HurtNow {
   /** He starts (`STARTS_IN`). */
   starter: boolean;
   /**
-   * The man on the field in his place, in the first group he starts in: whoever joins the eleven once he is out of it,
-   * wherever the others shift. Absent when that depends on who is lined up first (then the game settles it).
+   * The man on the field in his place, in the first group he starts in: whoever joins the eleven with every hurt man out
+   * of it, wherever the others shift, each named once. Absent when that depends on who is lined up first (then the game
+   * settles it), and in a week with no game.
    */
   by?: PlayerId;
 }
 
 /** Who a group sends out: each spot in turn takes its first listed man who isn't out or taken, as a game fills them (`personnelFor`). */
-function onField(lists: readonly (readonly PlayerId[])[], out: (id: PlayerId) => boolean): Set<PlayerId> {
+function onField(lists: readonly (readonly PlayerId[])[], out: ReadonlySet<PlayerId>): PlayerId[] {
   const used = new Set<PlayerId>();
-  for (const l of lists) { const id = l.find((x) => !out(x) && !used.has(x)); if (id) used.add(id); }
-  return used;
+  for (const l of lists) { const id = l.find((x) => !out.has(x) && !used.has(x)); if (id) used.add(id); }
+  return [...used].sort();
+}
+
+/** Who joins a group's eleven with these men out of it; null when it isn't the same whichever spot is filled first. */
+function joining(lists: readonly (readonly PlayerId[])[], out: ReadonlySet<PlayerId>): PlayerId[] | null {
+  const heads = new Set(onField(lists, new Set())), back = [...lists].reverse();
+  let first: PlayerId[] | null = null;
+  for (let k = 0; k < lists.length; k++) for (const l of [lists, back]) {
+    const got = onField([...l.slice(k), ...l.slice(0, k)], out).filter((id) => !heads.has(id));
+    if (first && first.join() !== got.join()) return null;
+    first = got;
+  }
+  return first;
+}
+
+/** Does the team play in the season's next week? True with no season under way. In the playoffs: whether the next game is its own. */
+export function playsNext(state: FranchiseState, team: TeamId): boolean {
+  const cp = checkpointIn(state);
+  if (!cp || cp.year !== state.clock.year) return true;
+  const s = cp.season, next = cp.bracket?.next;
+  if (next) return next.home === team || next.away === team;
+  return s.week >= s.schedule.weeks || weekGames(s.schedule, s.week + 1).some((g) => g.home === team || g.away === team);
 }
 
 /** A team's hurt men, starters first, then the better man. The chart is the one the team plays now. */
@@ -75,17 +98,33 @@ export function teamHurt(state: FranchiseState, team: TeamId): TeamHurt[] {
   const mine = roster && hurt.size ? roster.active.filter((id) => hurt.has(id)) : [];
   if (!mine.length) return [];
   const cp = checkpointIn(state), season = cp && cp.year === state.clock.year ? cp.season.charts?.[team] : undefined;
-  const chart = teamChart(season ? withCharts(state, { [team]: season }) : state, team);
+  const chart = teamChart(season ? withCharts(state, { [team]: season }) : state, team), out = new Set(hurt.keys());
   const listsOf = (pkg: PackageId): readonly PlayerId[][] => PACKAGES[pkg].slots.map((s) => [...(chart.packages[pkg][s] ?? [])]);
-  const joins = (id: PlayerId, lists: readonly PlayerId[][]): PlayerId | null => {
-    const before = onField(lists, (x) => x !== id && hurt.has(x)), after = [...onField(lists, (x) => hurt.has(x))].filter((x) => !before.has(x));
-    return after.length === 1 ? after[0]! : null;
-  };
-  const worth = (id: PlayerId): number => overall(state.players[id]!);
-  return mine.map((id): TeamHurt => {
+  const worth = (id: PlayerId): number => overall(state.players[id]!), pos = (id: PlayerId): string => state.players[id]?.position ?? '';
+  const rows = mine.map((id): TeamHurt & { pkg?: PackageId } => {
     const pkg = STARTS_IN.find((p) => listsOf(p).some((l) => l[0] === id));
-    if (!pkg) return { ...hurt.get(id)!, starter: false };
-    const lists = listsOf(pkg), by = joins(id, lists), other = joins(id, [...lists].reverse());
-    return { ...hurt.get(id)!, starter: true, ...(by && by === other ? { by } : {}) };
+    return { ...hurt.get(id)!, starter: !!pkg, ...(pkg ? { pkg } : {}) };
   }).sort((a, b) => Number(b.starter) - Number(a.starter) || worth(b.id) - worth(a.id) || (a.id < b.id ? -1 : 1));
+  if (playsNext(state, team)) for (const pkg of STARTS_IN) {
+    const here = rows.filter((r) => r.pkg === pkg);
+    if (!here.length) continue;
+    const lists = listsOf(pkg), free = joining(lists, out);
+    // Each man who comes in goes to one hurt man whose spot lists him, his own position first.
+    for (const same of [true, false]) for (const r of here) {
+      const by = r.by ? undefined : free?.find((id) => (pos(id) === pos(r.id)) === same && lists.some((l) => l[0] === r.id && l.includes(id)));
+      if (by) { r.by = by; free!.splice(free!.indexOf(by), 1); }
+    }
+  }
+  return rows.map(({ pkg: _pkg, ...r }) => r);
+}
+
+/** The franchise with this week's hurt on its players, to look at only (what a chart check says): never save it. */
+export function seenHurt(state: FranchiseState, hurt: ReadonlyMap<PlayerId, HurtNow>): FranchiseState {
+  const players = { ...state.players };
+  for (const [id, p] of Object.entries(state.players)) {
+    const h = hurt.get(id);
+    if (h) players[id] = { ...p, injury: { kind: h.what, weeksOut: h.weeks, year: state.clock.year, week: 0 } };
+    else if (p.injury) players[id] = { ...p, injury: null };
+  }
+  return { ...state, players };
 }

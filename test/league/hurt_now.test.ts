@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { PACKAGES } from '../../src/franchise';
+import { chartIssues, PACKAGES } from '../../src/franchise';
+import { weekGames } from '../../src/franchise/season';
 import type { FranchiseState, PlayerId } from '../../src/franchise/types';
 import { newSeason, type LeagueSeason } from '../../src/league/season';
 import type { SeasonInjury } from '../../src/league/injury';
-import { hurtLine, hurtNow, outWords, teamHurt } from '../../src/league/myseason/hurt';
+import { hurtLine, hurtNow, outWords, playsNext, seenHurt, teamHurt } from '../../src/league/myseason/hurt';
 import { withCheckpoint, type Bracket } from '../../src/league/store/rewind';
 import { smallFranchise } from './fixtures';
 
@@ -48,6 +49,30 @@ describe('who is hurt this week', () => {
     expect(t.map((q) => [q.id, q.starter])).toEqual([[h, true], [rb2, false]]);
     expect(t[0]!.by).toBe(w4);
     expect(s.players[h]!.injury).toBe(base.players[h]!.injury);
+    const said = (f: FranchiseState): boolean => chartIssues(f, me).some((i) => i.message.includes(base.players[h]!.lastName) && /hurt/.test(i.message));
+    expect([said(s), said(seenHurt(s, hurtNow(s)))]).toEqual([false, true]);
+  });
+
+  it('two starters out: each man who comes in is named once', () => {
+    const w5 = base.rosters[me]!.active.find((id) => base.players[id]!.position === 'WR' && ![x, z, h, w4].includes(id)) ?? rb2;
+    const s = charted(at([inj(x, 3), inj(h, 3)]), { X: [x, z, h, w4, w5], Z: [z, x, h, w4, w5], H: [h, x, z, w4, w5] });
+    expect(teamHurt(s, me).map((q) => q.by).sort()).toEqual([w4, w5].sort());
+  });
+
+  it('names nobody for a week with no game', () => {
+    const s0 = newSeason(base), bye = Array.from({ length: s0.schedule.weeks }, (_, i) => i + 1).find((w) => !weekGames(s0.schedule, w).some((g) => g.home === me || g.away === me))!;
+    const wide = { X: [x, z, h, w4], Z: [z, x, h, w4], H: [h, x, z, w4] };
+    const before = (week: number): FranchiseState => charted(at([inj(h, 1)], { week }), wide);
+    expect(playsNext(before(bye - 1), me)).toBe(false);
+    expect(teamHurt(before(bye - 1), me)[0]!.by).toBeUndefined();
+    expect(teamHurt(before(bye), me)[0]!.by).toBe(w4);
+  });
+
+  it('in the playoffs, a man is out for the season once his team has no round left he could play', () => {
+    const s = newSeason(base), them = base.league.teams[1]!.id, [a, b] = [base.league.teams[2]!.id, base.league.teams[3]!.id];
+    const games = Array.from({ length: s.rounds - 1 }, (_, i) => ({ round: i + 1, home: me, away: them, score: [7, 0] as [number, number], ot: false, winner: me }));
+    const waiting = at([], { week: s.schedule.weeks }, { games, next: { home: a, away: b, seed: 1, injuries: [inj(rb, 1)], week: 101 } });
+    expect(hurtNow(waiting).get(rb)!.season).toBe(true);
   });
 
   it('claims nobody when it depends on which spot is filled first', () => {

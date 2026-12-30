@@ -19,7 +19,7 @@ import { openCard } from '../explore/card';
 import { exploreHooks, registerExploreHooks } from '../explore/hooks';
 import type { Position, Side } from '../../franchise';
 import { coachLines, groupLine } from './words';
-import { hurtNow, outWords } from '../../league/myseason/hurt';
+import { hurtNow, outWords, seenHurt } from '../../league/myseason/hurt';
 import { teamName } from '../../teams';
 import { mount } from '../teams/svg';
 import { el, render } from '../ui';
@@ -219,7 +219,7 @@ export function openDepthChart(o: DepthScreenOptions): void {
   /** The issues line, the first-visit tip, then each spot's list. */
   function lineup(): HTMLElement {
     const chart = teamChart(state, teamId), pc = chart.packages[pkg];
-    const issues = chartIssues(state, teamId).filter((i) => i.path.includes(`.${pkg}`));
+    const issues = chartIssues(seenHurt(state, out), teamId).filter((i) => i.path.includes(`.${pkg}`));
     const errs = issues.filter((i) => i.level === 'error').length, warns = issues.length - errs;
     const words = [errs ? `${errs} ${errs === 1 ? 'problem' : 'problems'} to fix` : '', warns ? `${warns} to check` : ''].filter(Boolean).join(' · ');
     const head = el('button', { className: `dc-issues${errs ? ' bad' : warns ? ' warn' : ''}`, text: issues.length ? `${errs ? '⚠ ' : ''}${words} ${showIssues ? '▴' : '▾'}` : '✓ Every position filled', onClick: () => { showIssues = !showIssues; draw(); } });

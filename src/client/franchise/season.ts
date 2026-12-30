@@ -295,21 +295,24 @@ export function openSeason(o: SeasonScreenOptions): void {
   }
 
   /** Your men out of the next game: starters with who comes in for them, then the backups in a line. Nothing with nobody hurt. */
-  function outThisWeek(): HTMLElement {
-    const state = o.state(), all = teamHurt(state, me), box = el('section', { className: 'se-hurt' });
+  function outThisWeek(v: SeasonView): HTMLElement {
+    // Out of the playoffs, nobody is waiting on them.
+    const over = v.stage === 'playoffs' && !v.alive, state = o.state(), all = over ? [] : teamHurt(state, me), bye = v.stage === 'season' && !v.mine, box = el('section', { className: 'se-hurt' });
     box.hidden = !all.length;
     if (!all.length) return box;
     const short = (id: PlayerId): string => { const p = state.players[id]!; return `${p.position} ${p.firstName.slice(0, 1)}. ${p.lastName}`; };
+    // A bye heals a week like any other: a man a week away is back for the next game.
+    const when = (h: { weeks: number; season: boolean }): string => (bye && h.weeks === 1 ? 'back after the bye' : outWords(h));
     const rows = all.filter((h) => h.starter).map((h) => {
       const b = el('button', { className: 'se-out', onClick: () => o.openPlayer?.(h.id) }, [
-        el('b', { text: short(h.id) }), el('span', { className: 'se-outwk', text: outWords(h) }), el('span', { className: 'se-outby', text: `${h.what}${h.by ? ` · ${short(h.by)} comes in` : ''}` }),
+        el('b', { text: short(h.id) }), el('span', { className: 'se-outwk', text: when(h) }), el('span', { className: 'se-outby', text: `${h.what}${h.by ? ` · ${short(h.by)} comes in` : ''}` }),
       ]);
       b.disabled = !o.openPlayer;
       return el('li', {}, [b]);
     });
     const rest = all.filter((h) => !h.starter);
-    box.replaceChildren(el('h2', { text: 'Out this week' }), ...(rows.length ? [el('ul', {}, rows)] : []),
-      ...(rest.length ? [el('p', { className: 'ui-note', text: `${rows.length ? 'Backups: ' : ''}${rest.map((h) => `${short(h.id)} (${h.season ? 'season' : `${h.weeks} week${h.weeks === 1 ? '' : 's'}`})`).join(', ')}.` })] : []));
+    box.replaceChildren(el('h2', { text: bye ? 'Hurt' : 'Out this week' }), ...(rows.length ? [el('ul', {}, rows)] : []),
+      ...(rest.length ? [el('p', { className: 'ui-note', text: `${rows.length ? 'Backups: ' : ''}${rest.map((h) => `${short(h.id)} (${when(h).replace(/^out (for )?/, '')})`).join(', ')}.` })] : []));
     return box;
   }
 
@@ -354,7 +357,7 @@ export function openSeason(o: SeasonScreenOptions): void {
         statTile({ label: 'Points', value: rec?.pf ?? 0, note: `${rec?.pa ?? 0} allowed` }),
       ]),
       week: thisWeek(v),
-      hurt: outThisWeek(),
+      hurt: outThisWeek(v),
       schedule: schedule(v),
       standings: standings(v),
     };
