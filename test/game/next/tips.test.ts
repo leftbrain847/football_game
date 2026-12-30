@@ -102,10 +102,12 @@ describe('what counts as used', () => {
   });
   it('looking them off counts when a zone defender near the ball was fooled by it', () => {
     const f = ON.next.cv.eyes.fooledFactor, base = state({}), him = base.disks.find((d) => d.side === 'defense')!;
-    const thrown = (by: Record<string, number>, off = 0) => state({ defense: { ...base.defense, cv: { late: { launchMs: 900, by } } }, ball: { status: 'inFlight', to: { x: him.pos.x + off, y: him.pos.y } } });
+    const thrown = (by: Record<string, number>, off = 0, long = 5) => state({ defense: { ...base.defense, cv: { late: { launchMs: 900, by } } }, ball: { status: 'inFlight', from: { x: him.pos.x + off, y: him.pos.y - long }, to: { x: him.pos.x + off, y: him.pos.y } } });
     expect(lookedOff(base, thrown({ [him.id]: f }), ON)).toBe(true);
     expect(lookedOff(base, thrown({ [him.id]: f }, TIPS.fooledYds + 1), ON)).toBe(false);
     expect(lookedOff(base, thrown({ [him.id]: ON.next.cv.eyes.jumpFactor }), ON)).toBe(false);
+    // A long throw gives him further to run, so further off still counts.
+    expect(lookedOff(base, thrown({ [him.id]: f }, TIPS.fooledYds + 1, 40), ON)).toBe(true);
     // Once a throw, not on every tick of it.
     expect(lookedOff(thrown({ [him.id]: f }), thrown({ [him.id]: f }), ON)).toBe(false);
   });

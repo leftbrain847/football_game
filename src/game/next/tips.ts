@@ -43,8 +43,9 @@ export const TIPS = {
   /** The dive is only offered with the line this close at the snap, yards. */
   diveYds: 4,
   key: 'football-game.tips.v1',
-  /** A fooled defender counts only this close to where the ball is going, yards: the throw he would have been in. */
+  /** A fooled defender counts only this close to where the ball is going, yards, or this share of the throw on a long one (he has that much longer to run): the throw he would have been in. */
   fooledYds: 10,
+  fooledShare: 0.6,
   /** Popped as you throw, when your drift had pulled a zone defender the wrong way. */
   lookedOff: 'Looked him off!',
   /** What the first plays' help teaches. Done in an earlier game, that help is not said again at the start of every game. */
@@ -157,8 +158,9 @@ export function tipsUsed(inputs: readonly PlayerInput[], prev: PlayState, curr: 
 export function lookedOff(prev: PlayState, curr: PlayState, config: Pick<ResolvedConfig, 'next'>): boolean {
   const late = curr.defense.cv?.late;
   if (!config.next.cv.enabled || !late || prev.defense.cv?.late?.launchMs === late.launchMs) return false;
-  const to = curr.ball.status === 'inFlight' ? curr.ball.to : null;
-  return !!to && curr.disks.some((d) => late.by[d.id] === config.next.cv.eyes.fooledFactor && Math.hypot(d.pos.x - to.x, d.pos.y - to.y) <= TIPS.fooledYds);
+  if (curr.ball.status !== 'inFlight') return false;
+  const { from, to } = curr.ball, near = Math.max(TIPS.fooledYds, TIPS.fooledShare * Math.hypot(to.x - from.x, to.y - from.y));
+  return curr.disks.some((d) => late.by[d.id] === config.next.cv.eyes.fooledFactor && Math.hypot(d.pos.x - to.x, d.pos.y - to.y) <= near);
 }
 
 export interface TipStore { getItem(k: string): string | null; setItem(k: string, v: string): void }
