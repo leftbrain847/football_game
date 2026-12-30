@@ -26,9 +26,9 @@ export default defineConfig({
   },
   // The player body and motion binaries are assets (as in vite.config.ts), inlined into the page like everything else.
   assetsInclude: ['**/*.bin'],
-  // Which commit this page was built from (src/client/build_stamp.ts shows it).
   // The League sim's worker, as in vite.config.ts.
   worker: { format: 'es' },
+  // Which commit this page was built from (src/client/build_stamp.ts shows it).
   define: { __BUILD_STAMP__: JSON.stringify(buildStamp()), ...(config.mode === 'solo' ? { 'import.meta.env.VITE_TARGET': JSON.stringify('play') } : {}) },
   build: {
     outDir: '../dist/demo',
