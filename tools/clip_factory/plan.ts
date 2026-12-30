@@ -46,10 +46,10 @@ export function eventsOf(reel: Pick<ReplayReel, 'views' | 'start' | 'config'>): 
   return out;
 }
 
-/** The moment to look at again: the takeaway, else the last man beaten, else the catch, else the end. */
+/** The moment to look at again: the ball knocked loose or picked off, else the last man beaten, else the catch, else the end. */
 export function momentOf(events: readonly PlayEvent[], endMs: number): number {
   const last = (...types: string[]): number | undefined => events.filter((e) => types.includes(e.type)).at(-1)?.ms;
-  return last('interception', 'fumble') ?? last('brokenTackle') ?? last('catch') ?? last('touchdown', 'tackle') ?? endMs;
+  return last('looseBall') ?? last('interception', 'fumble') ?? last('brokenTackle') ?? last('catch') ?? last('touchdown', 'tackle') ?? endMs;
 }
 
 export function planOf(events: readonly PlayEvent[], endMs: number, cfg: PlanConfig = DEFAULT_PLAN): Plan {
@@ -72,3 +72,6 @@ export function planOf(events: readonly PlayEvent[], endMs: number, cfg: PlanCon
 }
 
 export const quarterWords = (q: number): string => (q > 4 ? (q === 5 ? 'OT' : `OT${q - 4}`) : `Q${q}`);
+
+/** Whom the close look follows: the man it was knocked loose from (the hit is the story, not the man who fell on it), else the star. */
+export const followOf = (events: readonly PlayEvent[], star: string | null): string | null => events.filter((e) => e.type === 'looseBall').at(-1)?.who ?? star;
