@@ -5,7 +5,7 @@
 - 00:40 PT: facts, stories, opinions and words joined on a branch of my own (`ws-join`) and walked through one real season for all 32 teams: it runs end to end. Every fact unpacks exactly. A season's facts are 49 KB plain, 15 KB kept; its columns 4 KB; 5 ms of work a week, against 25 seconds of games.
 - 01:50 PT: #629 red on one test that isn't about it: the clock test past its 30 s limit, as on #618 and #622 (#650 fixes it, held for J). Not re-run.
 - 02:50 PT: #629 had to be pushed again (it clashed with #633's notes), so the whole writer goes in it: facts, stories, opinions and words, joined in `parts.ts`, off. One set of checks instead of two. If the clock test times out again, #629 waits for #650.
-- 02:50 PT: measured. A book is 194 KB after five real seasons, 431 KB after 17 (15 of them trimmed; games a third shorter), and grows about 20 KB a season by then. 5 to 7 ms of work a week.
+- 02:55 PT: measured, a book in the save, mean of 32 teams: 420 KB after ten real seasons; 646 KB after 18 seasons with quarter-length games. Over a third of the second is notes on men long gone, which #621 drops: 431 KB with it, over 17 or 18 of the same seasons. 7 to 9 ms of work a week.
 
 ## For the guide
 
