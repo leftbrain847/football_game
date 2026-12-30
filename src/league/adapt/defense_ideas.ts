@@ -27,7 +27,7 @@ import type { HitSpot } from './landing';
 import { repEpa, type Rep } from './practice_rep';
 
 export interface DefenseIdeasConfig {
-  /** Off: no staff draws up a defense, and a book design is played as before. */
+  /** On since 2026-12-30 (docs/decisions/defenses_learn.md). Off: no staff draws up a defense, and a book design is played as before. */
   enabled: boolean;
   /** Who may be moved: the men not on the line. */
   movers: DefenseRole[];
@@ -47,7 +47,7 @@ export interface DefenseIdeasConfig {
 }
 
 export const DEFAULT_DEFENSE_IDEAS: DefenseIdeasConfig = {
-  enabled: false,
+  enabled: true,
   movers: ['LB', 'CB', 'S'],
   maxEdits: 2,
   near: { acrossYds: 4, depthYds: 8 },

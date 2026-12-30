@@ -840,8 +840,8 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
   // the defense reads; `next.ao`: the offense reads). It is a staff's film that values a read, so a league with no
   // staffs reads nothing. Off: never written, never read.
   const IG = cfgSim.ingame ?? DEFAULT_INGAME_CONFIG;
-  // Where throws come down goes on film (./adapt/landing.ts); it changes no snap.
-  const DI = cfgSim.defenseIdeas ?? DEFAULT_DEFENSE_IDEAS, land = cfgSim.landing ?? DEFAULT_LANDING_CONFIG, LAND = { ...land, enabled: land.enabled || DI.enabled };
+  // Where throws come down goes on film (./adapt/landing.ts); it changes no snap. For the staffs' own ideas only where there are staffs to have them.
+  const DI = cfgSim.defenseIdeas ?? DEFAULT_DEFENSE_IDEAS, land = cfgSim.landing ?? DEFAULT_LANDING_CONFIG, LAND = { ...land, enabled: land.enabled || (DI.enabled && !!o.staffs) };
   const adOn = IG.enabled && !!o.staffs && cfg.next.ad.enabled, aoOn = IG.enabled && !!o.staffs && cfg.next.ao.enabled;
   const film = emptyFilm(), reads = adOn || aoOn ? emptyReads() : null;
   // The last scrimmage snap, for `GameView.snap` (written, never read here).

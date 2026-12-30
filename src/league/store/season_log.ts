@@ -11,6 +11,7 @@
 import { deepMerge, DEFAULT_GAME_CONFIG, SERIES_OUTCOMES, type DeepPartial, type GameConfig } from '../../../engine/src';
 import { DEFAULT_INGAME_CONFIG } from '../adapt/ingame';
 import { DEFAULT_LATE_CONFIG } from '../adapt/late';
+import { DEFAULT_DEFENSE_IDEAS } from '../adapt/defense_ideas';
 import { DEFAULT_LINE_CHECK_CONFIG } from '../adapt/line';
 import { DEFAULT_ONE_EP } from '../adapt/ep_table';
 import { DEFAULT_USAGE_CONFIG, type UsageConfig } from '../usage/config';
@@ -75,7 +76,7 @@ export const wantsSnapshot = (season: number, firstOfRun: boolean, lastSnapshot:
  * read, the check at the line, the end of a half, the conditions, the kicking and the one expected-points table (one worth beside it, in `snapshotOf`). See `configOfSnapshot`.
  */
 function saidGame(g: GameSimConfig): GameSimConfig {
-  const lc = g.lineCheck ?? DEFAULT_LINE_CHECK_CONFIG, late = g.late ?? DEFAULT_LATE_CONFIG, one = g.oneEp ?? DEFAULT_ONE_EP;
+  const lc = g.lineCheck ?? DEFAULT_LINE_CHECK_CONFIG, late = g.late ?? DEFAULT_LATE_CONFIG, one = g.oneEp ?? DEFAULT_ONE_EP, ideas = g.defenseIdeas ?? DEFAULT_DEFENSE_IDEAS;
   return {
     ...g,
     ingame: { ...(g.ingame ?? DEFAULT_INGAME_CONFIG) },
@@ -84,6 +85,7 @@ function saidGame(g: GameSimConfig): GameSimConfig {
     conditions: { ...(g.conditions ?? DEFAULT_CONDITIONS_CONFIG) },
     kicking: { ...(g.kicking ?? DEFAULT_KICKING_CONFIG) },
     oneEp: { ...one, bootstrap: { ...one.bootstrap }, fit: { ...one.fit } },
+    defenseIdeas: { ...ideas, movers: [...ideas.movers], near: { ...ideas.near }, practice: { ...ideas.practice } },
   };
 }
 
@@ -173,7 +175,7 @@ export function configOfSnapshot(snap: Pick<SeasonSnapshot, 'config' | 'engineDe
     ...(lay('lastBall') ? { specialTeams: { fourthDown: { overtimeLastBall: was?.lastBall ?? false } } } : {}),
   };
   const sayEngine = Object.keys(layer).length > 0;
-  if (g.ingame && g.lineCheck && g.late && g.conditions && g.kicking && g.oneEp && snap.config.oneWorth && !sayEngine) return config;
+  if (g.ingame && g.lineCheck && g.late && g.conditions && g.kicking && g.oneEp && g.defenseIdeas && snap.config.oneWorth && !sayEngine) return config;
   const off = <T extends { enabled: boolean }>(d: T): T => ({ ...d, enabled: false });
   return {
     ...config,
@@ -186,6 +188,7 @@ export function configOfSnapshot(snap: Pick<SeasonSnapshot, 'config' | 'engineDe
       conditions: g.conditions ?? off(DEFAULT_CONDITIONS_CONFIG),
       kicking: g.kicking ?? off(DEFAULT_KICKING_CONFIG),
       oneEp: g.oneEp ?? off(DEFAULT_ONE_EP),
+      defenseIdeas: g.defenseIdeas ?? off(DEFAULT_DEFENSE_IDEAS),
       ...(sayEngine ? { engine: deepMerge(engine as GameConfig, layer) as DeepPartial<GameConfig> } : {}),
     },
   };

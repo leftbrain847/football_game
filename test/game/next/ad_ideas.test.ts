@@ -56,11 +56,11 @@ describe('your snap, run back', () => {
 });
 
 describe('answers drawn up between drives', () => {
-  it('on as shipped; switched off nobody practices, and the league staffs\' own stay off', () => {
+  it('on as shipped; switched off nobody practices; the league staffs\' own are on too', () => {
     expect(DEFAULT_AD_IDEAS.enabled).toBe(true);
     expect(new AdMemory().practice(1)).not.toBeNull();
     expect(new AdMemory({ ...DEFAULT_AD_IDEAS, enabled: false }).practice(1)).toBeNull();
-    expect(DEFAULT_DEFENSE_IDEAS.enabled).toBe(false);
+    expect(DEFAULT_DEFENSE_IDEAS.enabled).toBe(true);
   });
 
   it('too few throws and they draw nothing up; with a habit on film they do, and it goes on your next snaps', () => {

@@ -37,7 +37,7 @@ export interface GameSimConfig {
   ingame?: InGameConfig;
   /** Where each throw comes down goes on film (./adapt/landing.ts, docs/decisions/defenses_learn.md). Absent: `DEFAULT_LANDING_CONFIG` (off). */
   landing?: LandingConfig;
-  /** Staffs draw up their own defenses where their film says they're hit, practice them and keep what gives up fewer points (./adapt/defense_learn.ts). On, throws are filmed too. Absent: `DEFAULT_DEFENSE_IDEAS` (off). */
+  /** Staffs draw up their own defenses where their film says they're hit, practice them and keep what gives up fewer points (./adapt/defense_learn.ts). On, a league with staffs films its throws too. Absent: `DEFAULT_DEFENSE_IDEAS` (on as shipped since 2026-12-30; a season snapshot always writes it, store/season_log.ts). */
   defenseIdeas?: DefenseIdeasConfig;
   /** The check at the line (./adapt/line.ts, docs/decisions/league_checks.md). Absent: `DEFAULT_LINE_CHECK_CONFIG` (on as shipped since 2026-12-27). */
   lineCheck?: LineCheckConfig;
