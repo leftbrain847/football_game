@@ -58,8 +58,10 @@ export interface ColumnConfig {
   quarterback: number;
   /** After `days` of the kind in a season, one that isn't his best nor in the league's top `rank` that week `keeps` this share of its weight. */
   usual: { days: number; rank: number; keeps: number };
-  /** The summer has more to tell than a week. */
-  summer: { items: number; words: number };
+  /** The summer has more to tell than a week. `kept`: the most men who only signed again; the draft and who left need room too. */
+  summer: { items: number; words: number; kept: number };
+  /** What a first-round pick's weight is raised by: who the team chose is the summer's news. */
+  firstRound: number;
   /** A man named in the last column counts for this much less, so the column gets round the team. */
   again: number;
   /** The same point about the same man (how he came, what he is paid) is made again only after this many columns, about two seasons. */
@@ -67,7 +69,7 @@ export interface ColumnConfig {
 }
 
 export const DEFAULT_COLUMN_CONFIG: ColumnConfig = { items: 3, words: 75, headline: 9, gap: 12, floor: 0.36, single: 0.6, followed: 2, score: 0.25, story: { turn: 0.45, beat: 0.25 }, near: 0.8, take: { made: 0.45, settled: 0.75 }, worth: { check_in: 0.45, lost_job: 0.6, contract_year: 0.6, moved: 0.8, won_job: 0.85, stand_in: 0.8 },
-  playoff: 0.95, final: 1.5, title: 1.6, season: 1.3, led: 0.3, quarterback: 0.98, usual: { days: 2, rank: 3, keeps: 0.5 }, summer: { items: 4, words: 110 },
+  playoff: 0.95, final: 1.5, title: 1.6, season: 1.3, led: 0.3, quarterback: 0.98, usual: { days: 2, rank: 3, keeps: 0.5 }, summer: { items: 4, words: 110, kept: 2 }, firstRound: 1.5,
   again: 0.1, told: 40 };
 
 /** What the writer remembers of what was printed: when each phrase was last used, when each point was last made about each man (`id:point`), and who the last column named. */
@@ -138,7 +140,7 @@ function subjectsOf(w: Week, press: Press, cfg: ColumnConfig): Subject[] {
     const his = (w.past ?? []).filter((x) => x.kind === 'big_game' && x.players[0] === f.players[0] && x.when.year === f.when.year && x.when.week < f.when.week && x.data['st'] === f.data['st']);
     return his.length >= cfg.usual.days && his.some((x) => Number(x.data['n']) >= Number(f.data['n']));
   };
-  const worth = (f: Fact): number => (f.kind === 'champion' ? cfg.title : f.kind === 'season' || f.kind === 'playoffs' ? cfg.season : f.kind === 'game' && f.data['round'] !== undefined ? (f.data['final'] === true ? cfg.final : cfg.playoff) : newPasser(f) ? cfg.quarterback : (f.kind === 'player_season' && f.data['rank'] === 1 ? cfg.led : 0) + f.weight * (cfg.worth[f.kind] ?? 1) * (ordinary(f) ? cfg.usual.keeps : 1));
+  const worth = (f: Fact): number => (f.kind === 'champion' ? cfg.title : f.kind === 'season' || f.kind === 'playoffs' ? cfg.season : f.kind === 'game' && f.data['round'] !== undefined ? (f.data['final'] === true ? cfg.final : cfg.playoff) : newPasser(f) ? cfg.quarterback : (f.kind === 'player_season' && f.data['rank'] === 1 ? cfg.led : 0) + f.weight * (cfg.worth[f.kind] ?? 1) * (f.kind === 'drafted' && f.data['round'] === 1 ? cfg.firstRound : 1) * (ordinary(f) ? cfg.usual.keeps : 1));
   const newPasser = (f: Fact): boolean => (f.kind === 'won_job' && f.data['slot'] === 'QB') || ((f.kind === 'signed' || f.kind === 'traded_for') && f.data['pos'] === 'QB' && f.data['starts'] === true);
   // Once the season is over a short absence keeps nobody out of anything.
   const over = w.facts.some((f) => (f.kind === 'playoffs' && f.data['made'] === false) || (f.kind === 'game' && f.data['round'] !== undefined && f.data['won'] === false));
@@ -360,16 +362,19 @@ export function writeColumn(w: Week, press: Press, cfg: ColumnConfig = DEFAULT_C
   let size = 0, ended = false;
   const most = w.when.week === 0 ? cfg.summer : cfg;
   // The summer and the look back at a year have many people in them; a week has one subject.
-  let top_ = 0;
+  let top_ = 0, kept = 0;
   const busy = w.when.week > 0 && !w.facts.some((f) => f.kind === 'season' || f.kind === 'playoffs');
   for (const s of subjectsOf(w, press, cfg)) {
     // A story's end has the column to itself.
     if (items.length >= most.items || (items.length && (s.weight < cfg.floor || ended || (busy && !s.take && s.weight < cfg.near * top_)))) break;
+    const again = w.when.week === 0 && !s.story && !s.take && s.facts[0]?.kind === 'kept';
+    if (again && kept >= cfg.summer.kept) continue;
     const before = { ...used }, points = { ...told }, had: boolean = said, item: Item | null = tell(s), more = item ? wordsIn(item.text) : 0;
     if (!item || (items.length && size + more > most.words)) { restore(used, before); restore(told, points); said = had; if (s.take) { delete printed[s.take.id]; if (press.said[s.take.id]) printed[s.take.id] = press.said[s.take.id]!; } continue; }
     // The first item that has a headline goes under it.
     const headline = lines.some((l) => l.headline) ? null : headlineOf(s, item);
     if (!items.length) top_ = s.weight;
+    if (again) kept++;
     size += more + (headline ? wordsIn(headline.text) : 0);
     items.push(item);
     lines.push({ headline, item });

@@ -22,7 +22,7 @@ const STORIES: Phrase[] = [
     ...say(`story.${why}.high_pick`, 'also', 'any', ['He was pick {pick} in {joined}, and he has yet to have a job here.'], drafted),
     ...say(`story.${why}.one_that_stayed`, 'also', 'any', ['Ask again after {askYear}.', 'He is {age}, and the answer comes in {askYear}.', 'Whether that is wise, {askYear} will tell.']),
     ...say(`story.${why}.big_signing`, 'also', 'any', ['Ask again after {askYear}.', 'He is {age}, and the answer comes in {askYear}.']),
-    ...say(`story.${why}.comeback`, 'also', 'any', ['He had the job before he was hurt.']),
+    ...say(`story.${why}.comeback`, 'also', 'any', ['He was hurt, and he has the job again.']),
     ...say(`story.${why}.last_years`, 'also', 'any', ['He is {age}, and this was his {seasonNth} season here.']),
     ...say(`story.${why}.the_constant`, 'also', 'any', ['He has been a starter here {rows#year} in a row.', 'That is {rows#year} in a row as a starter.'], from('rows', 3)),
     ...say(`story.${why}.came_home`, 'also', 'any', ['He has been here before.']),

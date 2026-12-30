@@ -7,8 +7,9 @@ import type { Column, Fact } from '../../../src/league/writer/types';
 import { FACTS_FIXTURE } from './facts_fixture';
 
 /** Where one part of the writer meets the next, on three real seasons of two teams. */
-function columnsOf(team: string, city: string, change: (f: Fact) => Fact = (f) => f): { facts: Fact[]; columns: Column[] } {
-  const facts = FACTS_FIXTURE[team]!.map(change), columns: Column[] = [];
+type Team = keyof typeof FACTS_FIXTURE;
+function columnsOf(team: Team, city: string, change: (f: Fact) => Fact = (f) => f): { facts: Fact[]; columns: Column[] } {
+  const facts = FACTS_FIXTURE[team].map(change), columns: Column[] = [];
   let press = emptyPress(), book = emptyStoryBook(), past: Fact[] = [];
   for (const at of new Set(facts.map((f) => `${f.when.year}.${f.when.week}`))) {
     const now = facts.filter((f) => `${f.when.year}.${f.when.week}` === at), when = now[0]!.when;
@@ -37,7 +38,7 @@ describe('the writer, where its parts meet', () => {
   it('a short absence is not news once the season is over', () => {
     for (const [team, city] of TEAMS) {
       // Every last week of a season that ends there, with a man hurt for a week.
-      const out = new Set(FACTS_FIXTURE[team]!.filter((f) => f.kind === 'playoffs' && f.data['made'] === false).map((f) => `${f.when.year}.${f.when.week}`));
+      const out = new Set(FACTS_FIXTURE[team].filter((f) => f.kind === 'playoffs' && f.data['made'] === false).map((f) => `${f.when.year}.${f.when.week}`));
       const { facts, columns } = columnsOf(team, city, (f) => (f.kind === 'big_game' && out.has(`${f.when.year}.${f.when.week}`) ? { ...f, kind: 'injury', weight: 1, data: { ...f.data, weeks: 1, seasonEnding: false, what: 'hamstring strain' } } : f));
       const hurt = new Set(facts.filter((f) => f.kind === 'injury' && out.has(`${f.when.year}.${f.when.week}`) && f.data['seasonEnding'] === false).map((f) => f.id));
       for (const c of columns) for (const i of c.items) expect(i.facts.some((f) => hurt.has(f)), i.text).toBe(false);

@@ -230,8 +230,8 @@ const TEAM: Phrase[] = [
   ...say('game', 'headline', 'final_lost', ['One game short', 'Second, by {margin#point}'], all(lost, yes('final'))),
 
   ...say('game', 'item', 'split_so_far', ['{team} was {splitA}. It has gone {splitB} since.', 'The first part of the season was {splitA}. The rest of it is {splitB}.'], all(inSeason, has('splitA'))),
-  ...say('game', 'item', 'turned_won', ['{vs} won {metHi}–{metLo} the last time, in {metYear}. This time it was {hi}–{lo} to {team}.', 'In {metYear} {team} lost to {vs}, {metHi}–{metLo}. This was {hi}–{lo}, the other way.'], all(won, unsaid, no('metSame'), no('metWon'))),
-  ...say('game', 'item', 'turned_lost', ['{team} beat {vs} {metHi}–{metLo} the last time, in {metYear}. This time it lost, {hi}–{lo}.', '{vs} lost to {team} in {metYear}, {metHi}–{metLo}, and won this one {hi}–{lo}.'], all(lost, unsaid, no('metSame'), yes('metWon'))),
+  ...say('game', 'item', 'turned_won', ['{vs} won {metHi}–{metLo} the last time, in {metYear}. This time it was {hi}–{lo} to {team}.', 'In {metYear} {team} lost to {vs}, {metHi}–{metLo}. This was {hi}–{lo}, the other way.'], all(won, unsaid, inSeason, no('metSame'), no('metWon'))),
+  ...say('game', 'item', 'turned_lost', ['{team} beat {vs} {metHi}–{metLo} the last time, in {metYear}. This time it lost, {hi}–{lo}.', '{vs} lost to {team} in {metYear}, {metHi}–{metLo}, and won this one {hi}–{lo}.'], all(lost, unsaid, inSeason, no('metSame'), yes('metWon'))),
   ...say('game', 'item', 'again_won', ['{team} beat {vs} in week {metWeek}, {metHi}–{metLo}, and again now, {hi}–{lo}.', 'Two games with {vs} this year, two wins: {metHi}–{metLo} and {hi}–{lo}.'], all(won, unsaid, inSeason, yes('metSame'), yes('metWon'))),
   ...say('game', 'item', 'again_lost', ['{vs} won in week {metWeek}, {metHi}–{metLo}, and again now, {hi}–{lo}.', 'Two games with {vs} this year, two losses: {metHi}–{metLo} and {hi}–{lo}.'], all(lost, unsaid, inSeason, yes('metSame'), no('metWon'))),
   ...say('game', 'item', 'even', ['{vs} won in week {metWeek}, {metHi}–{metLo}. {team} won this one, {hi}–{lo}.'], all(won, unsaid, inSeason, yes('metSame'), no('metWon'))),
