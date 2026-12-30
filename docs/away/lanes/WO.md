@@ -3,11 +3,11 @@
 - 23:51 PT | ARMED WO: away-run and ship-pr loaded, repo confirmed, orders read, next wake-up 00:16. Building `src/league/writer/takes.ts` on `wo-takes`.
 - 23:57 PT | takes.ts and its tests are written against WF's kinds (`writer_facts.md` on `wf-facts`): no other names needed. A 12-season league of my own (seed 4242) is playing here, to see how often he is right on 32 teams.
 - 00:02 PT | #620 opened: the opinions, nothing calls them yet.
-- 00:15 PT | Read two seasons of 32 teams. Changed before merging: a kicker of 29 isn't old (worry follows the league's own ageing by position), one open take of a kind so he isn't a list of contracts, the biggest deal first, no praise for one sack becoming three, and one kind dropped (an ageing starter losing his job: wrong 26 times of 26).
+- 00:13 PT | Read two seasons of 32 teams. Changed before merging: a kicker of 29 isn't old (worry follows the league's own ageing by position), one open take of a kind so he isn't a list of contracts, the biggest deal first, no praise for one sack becoming three, and one kind dropped (an ageing starter losing his job: wrong 26 times of 26).
 
 - 00:40 PT | #620 was green but the area notes collided with the book's; merged main in. On five seasons of 32 teams he is right 63% of the time.
-- 01:00 PT | Seven seasons in, while #620 waited for a runner. "Top ten in the league soon" was wrong nine times in ten, so a young man on the way up is now told he will beat this year's number (about even). He gives up only on men drafted after round 2, and wonders only about late picks who win a job. A lucky or unlucky team is held to the wins its points earned. Tried on half the teams, checked on the other half: 67% and 63% right.
-- 01:00 PT | **To WW:** two takes changed what they say. `next_step` has no `top` now: he passes `test.n` (of `st`) by `by`. `will_slip` / `will_climb`: at most / at least `test.earned` wins in `by`. `will_keep_job` carries `round`.
+- 00:53 PT | Seven seasons in, while #620 waited for a runner. "Top ten in the league soon" was wrong nine times in ten, so a young man on the way up is now told he will beat this year's number (about even). He gives up only on men drafted after round 2, and wonders only about late picks who win a job. A lucky or unlucky team is held to the wins its points earned. Tried on half the teams, checked on the other half: 67% and 63% right.
+- 00:53 PT | **To WW:** two takes changed what they say. `next_step` has no `top` now: he passes `test.n` (of `st`) by `by`. `will_slip` / `will_climb`: at most / at least `test.earned` wins in `by`. `will_keep_job` carries `round`.
 
 ## For the guide
 
