@@ -64,6 +64,8 @@ import { franchiseMilestones } from './milestones';
 import { leagueSim } from '../league/job_app';
 import type { SimHost } from '../league/job';
 import { openSeason } from './season';
+import { openSummer, SUMMER_WORDS } from './summer';
+import { summerOf } from '../../league/summer';
 import { withChartInForce } from '../../league/store/charts';
 import { carryYear } from '../../league/store/rewind';
 import { nextInSeason } from '../../league/myseason';
@@ -137,6 +139,8 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
   // The franchise as the depth chart opened (moments are written once, on leaving it, so undone tweaks leave no trace).
   let chartFrom: FranchiseState | null = null;
 
+  /** Roster's way back to what the last offseason did to your team (./summer.ts); none yet: no button. */
+  const summerAction = (): HTMLElement[] => (summerOf(state, team.id) ? [el('button', { className: 'rh-action', text: SUMMER_WORDS.tool, onClick: () => void openSummer(state, team.id) })] : []);
   /** Roster again with this player's card open, on whatever way back it has: after his card's Move to… or a trade. */
   let cardScreen: ((id: PlayerId) => void) | null = null;
   const roster = (o2: { openPlayerId?: PlayerId; start?: RosterHomeOptions['start']; back?: () => void } = {}): void => {
@@ -144,7 +148,7 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
     markRoute('roster');
     cardScreen = (id) => roster({ ...o2, openPlayerId: id });
     openRosterHome({
-      state: () => state, teamId: team.id, onBack: back === home ? home : returnTo(back), backLabel: back === home ? 'Team' : 'Back', tools: chartsTool,
+      state: () => state, teamId: team.id, onBack: back === home ? home : returnTo(back), backLabel: back === home ? 'Team' : 'Back', tools: chartsTool, actions: summerAction,
       ...(o2.openPlayerId ? { openPlayerId: o2.openPlayerId } : {}), ...(o2.start ? { start: o2.start } : {}),
       openPlayer: (id, ret) => player(id, ret, 'Roster'),
       edit: (next) => edit(next, true),
