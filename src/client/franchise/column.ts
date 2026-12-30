@@ -46,7 +46,7 @@ export interface StoryPageOptions {
   player: (() => void) | null;
 }
 
-/** One man's story so far: every line printed about him, oldest first, and the questions each year settled. */
+/** One man's story so far: each year on the record, every line printed about him, oldest first, and the questions each year settled. */
 export function storyPage(state: FranchiseState, desk: WriterPage, id: PlayerId, o: StoryPageOptions): HTMLElement {
   const p = state.players[id], n = desk.nameOf(id), name = p ? fullName(p) : n ? `${n.first} ${n.last}` : 'A player who has left';
   const { years, open, ended } = storyOf(desk, id);
@@ -61,6 +61,7 @@ export function storyPage(state: FranchiseState, desk: WriterPage, id: PlayerId,
     ]),
     ...years.map((y) => el('section', { className: 'wr-year' }, [
       el('h2', { text: String(y.year) }),
+      ...y.record.map((r) => el('p', { className: 'wr-rec', text: r })),
       ...(y.lines.length ? [el('ol', { className: 'wr-lines' }, y.lines.map(line))] : []),
       ...(y.more.length ? [el('details', { className: 'wr-more' }, [
         el('summary', { text: `${y.more.length} more from ${y.year}` }), el('ol', { className: 'wr-lines' }, y.more.map(line)),

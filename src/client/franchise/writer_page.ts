@@ -19,5 +19,5 @@ function storiesIn(mind: Readonly<Record<string, unknown>>): readonly PageThread
 
 export function writerPage(state: FranchiseState, config: WriterConfig = DEFAULT_WRITER_CONFIG): WriterPage | null {
   const r = config.enabled ? readWriter(state) : null;
-  return r && { writer: WRITER_NAME, columns: r.columns, threads: storiesIn(r.mind), nameOf: r.nameOf };
+  return r && { writer: WRITER_NAME, columns: r.columns, facts: r.facts, threads: storiesIn(r.mind), nameOf: r.nameOf };
 }

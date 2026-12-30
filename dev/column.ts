@@ -35,7 +35,7 @@ function sample(f: FranchiseState): { desk: WriterPage; back: PlayerId } {
       it(`${name(qb)} has thrown one interception in five games. Last year he had six by now.`, [qb]),
       it(`${name(lt)} has not missed a snap since he signed.`, [lt])),
   ];
-  return { back: rb, desk: { writer: 'Sample Writer', columns, threads: [{ id: 'rb', kind: 'late_pick', player: rb, opened: { year: y - 4, week: 0 }, beats: [], asks: '', closed: null, turns: [{ when: { year: y - 1, week: 12 }, kind: 'late_pick', asks: 'can_he_keep_it', answer: { when: { year: y, week: 6 }, how: 'kept_it', by: [] } }, { when: { year: y, week: 6 }, kind: 'one_that_stayed', asks: 'was_it_right', answer: null }] }], nameOf: (id) => { const p = f.players[id]; return p ? { first: p.firstName, last: p.lastName } : null; } } };
+  return { back: rb, desk: { writer: 'Sample Writer', columns, facts: [], threads: [{ id: 'rb', kind: 'late_pick', player: rb, opened: { year: y - 4, week: 0 }, beats: [], asks: '', closed: null, turns: [{ when: { year: y - 1, week: 12 }, kind: 'late_pick', asks: 'can_he_keep_it', answer: { when: { year: y, week: 6 }, how: 'kept_it', by: [] } }, { when: { year: y, week: 6 }, kind: 'one_that_stayed', asks: 'was_it_right', answer: null }] }], nameOf: (id) => { const p = f.players[id]; return p ? { first: p.firstName, last: p.lastName } : null; } } };
 }
 
 const q = new URLSearchParams(location.search), f0 = generateFranchise(21, { league: { conferences: 2, divisionsPerConference: 2, teamsPerDivision: 2 } });
