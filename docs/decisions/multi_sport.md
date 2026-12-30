@@ -12,7 +12,7 @@ J: the goal is more sports, so "you could have a guy play basketball and footbal
 **The rule: no limits underneath; realism is settings on top.** Nothing in the saved shapes may assume one sport, one team or one game a day for a man.
 
 **Settings, each the user's to decide** (names and steps are a proposal):
-- Fatigue carried between sports: a slider from none to real. Proposed start: light, so playing three sports costs something and choosing stays interesting.
+- Fatigue carried between sports: a slider from none to real, **off by default** (J, 2026-12-30: "Let's go completely off. For default."). If it is ever on by default, it should be big enough to notice, not a token amount (same message).
 - Injuries carried between sports.
 - Schedule clashes: he plays everything, or has to choose.
 - Teams objecting to a man's other sport.
@@ -22,7 +22,7 @@ J: the goal is more sports, so "you could have a guy play basketball and footbal
    - To rethink: hands, awareness, ballSecurity, elusiveness (reading a defense is not reading a fast break).
    - Football only: passBlock, runBlock, passRush, blockShedding, tackling, routeRunning, coverage, throwPower, throwAccuracy, kickPower, kickAccuracy.
    - Missing for basketball: reach (wingspan) and endurance.
-2. **One calendar that counts days**, shared by every sport. Today `SeasonClock` is a year, a football phase and a week, so three games in a day can't be written down.
+2. **One calendar that counts days**, shared by every sport. Today `SeasonClock` is a year, a football phase and a week, so three games in a day can't be written down. J's way in: a date table, with week as a column on it, so what reads a week needn't change. A search on 2026-12-30: week is a bare number, read 357 times in 72 files; most only read it, about 65 spots do maths on it or compare it to a number. Those are the ones to check, with two hidden meanings: week 0 is before or after the season, and playoff rounds are 100 and up (`PLAYOFF_WEEK`, typed as a plain 100 in places).
 3. **A roster place and a contract for each sport.** Today a man is on at most one roster, with one contract.
 4. **One body.** Fatigue, injuries and aging belong to the person, whichever sport caused them.
 
