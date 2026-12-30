@@ -31,6 +31,7 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - `src/game/next/wx_weather`, `src/game/next/wx_stamina` (used by league: the league's own game loop plays the conditions with them, `GameSimConfig.conditions`)
 
 ## Current state
+- `drive_story.css` shares names with the design system (`ds-stats`, `ds-stat`, `ds-kicker`, `ds-title`) and is on every page: its stat tiles are held to `.ds-strip` (2026-12-30, `test/client/drive_story_css.test.ts`). `ds-title` and `ds-kicker` still reach page headings (capitals): changing that is a new look, J's call.
 - On defense a press on an arm of the d-pad does what a swipe that way does, the word beside it too (2026-12-30, `duPress`, `duOnWord` in `src/game/next/du_pad.ts`), as it always has before the snap and on a pump fake; the middle is still the one-button play.
 - The difficulty rows say what a level does in sizes read back from the snap's own layer (`levelFeel` in `src/game/difficulty.ts`, 2026-12-30, [decision](../decisions/difficulty.md)): change a knob and the words follow.
 - Short yardage and tries, by a scripted person's habit: `YTG=2 TOGO=2 npm run tune -- test/realism/next/goal_line` ([decision](../decisions/money_goal_line.md), 2026-12-30). Quick slants from the 2 still score about 80%; runs to the edge do too until `next.rf.edge.cornerNearGoal` goes on (`test/game/next/rf_goal_line_corner.test.ts`).
