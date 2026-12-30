@@ -212,7 +212,7 @@ export const DEFAULT_STORY_CONFIG: StoryConfig = {
   lastSeasons: 5,
   groups: [{ kind: 'the_line', positions: ['OT', 'OG', 'C'], men: 3, seasons: 5, apart: 6 }],
   bar: 0.6,
-  base: { late_pick: 0.45, long_wait: 0.35, high_pick: 0.6, one_that_stayed: 0.45, big_signing: 0.6, comeback: 0.5, the_star: 0.5, the_constant: 0.45, last_years: 0.4, lost_the_job: 0, broke_out: 0.5, came_home: 0.6, the_line: 0.6, drought: 0.6, reign: 0.6 },
+  base: { late_pick: 0.45, long_wait: 0.35, high_pick: 0.6, one_that_stayed: 0.45, big_signing: 0.6, comeback: 0.5, the_star: 0.75, the_constant: 0.45, last_years: 0.4, lost_the_job: 0, broke_out: 0.5, came_home: 0.6, the_line: 0.6, drought: 0.6, reign: 0.6 },
   perRound: 0.08,
   perWait: 0.07,
   hoped: 0.1,
