@@ -183,6 +183,7 @@ function cardBody(c: CardContext, row: number, s: Sheet, redraw: () => void): No
   return [
     el('div', { className: 'xc-head' }, [face, el('div', { className: 'xc-id' }, [
       el('div', { className: 'xc-sub', text: `${POSITION_SPECS[p.position].label}${p.trainedAt ? ` (learned at ${p.trainedAt})` : ''} · ${display(t, 'team', row)} · #${p.jersey}` }),
+      ...((l) => (l ? [el('div', { className: 'xc-learning', text: `${l}.` })] : []))(hooks.learning?.(p.id)),
       el('div', { className: 'xc-facts' }, [fact('ovr', 'OVR'), ...(Number.isFinite(t.num.get('adj')?.[row]) ? [fact('adj', 'ADJ')] : []), fact('pot', 'POT'), fact('age', 'Age'), fact('height', 'Ht'), fact('weight', 'Wt'), fact('draftRound', 'Rd')]),
     ])]),
     ...(hooks.face ? [el('div', { className: 'xc-stand' })] : []),

@@ -68,6 +68,7 @@ import { summerOf } from '../../league/summer';
 import { withChartInForce } from '../../league/store/charts';
 import { carryYear } from '../../league/store/rewind';
 import { nextInSeason } from '../../league/myseason';
+import { learningLine } from '../../league/moved_snaps';
 import { franchiseLook } from '../game/watch3d';
 
 const PHASE_WORDS: Record<string, string> = { preseason: 'Preseason', regular_season: 'Regular season', postseason: 'Postseason', offseason: 'Offseason', draft: 'Draft', free_agency: 'Free agency' };
@@ -180,6 +181,7 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
   }));
   registerExploreHooks({
     follow,
+    learning: (id) => learningLine(state, id),
     franchise: () => state,
     face: (p, size) => facePortrait(p.id, size),
     // The card's Production section: the Roster Grader's own numbers, by the position he played (once the league has simmed).

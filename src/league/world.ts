@@ -24,6 +24,7 @@ import { leaguePrefs, withFieldPrefs } from './adapt/prefs';
 import { addMoments, careerFollowSet } from '../franchise/career/record';
 import { whereIs } from '../franchise/roster';
 import { trimFilm } from './film';
+import { learnMoved } from './moved_snaps';
 import { healOffseason, healedMoments, injuryMoments, withInjuries } from './injury';
 import { evolveSchemes, schemeCounts } from './adapt/scheme';
 import { DEFAULT_CONTRACT_CONFIG, withContracts } from '../franchise/contracts';
@@ -467,7 +468,9 @@ function beforeStaffs(w: LeagueWorld, season: LeagueSeason, ruled: LeagueSimConf
   const summary = summarize(w.franchise, season, ruled, w.rules);
   // Who is still hurt goes onto the players (the save keeps it); the season's injuries go into their careers.
   // So do the in-season depth chart changes (promoted, benched, moved: src/league/usage/inseason.ts).
-  const franchise = addMoments(withInjuries(w.franchise, season.injuries), [...injuryMoments(season.injuries, season.year, cfg.game.injury), ...depthMoments(season.depth, season.year)]);
+  // And the men you moved have learned their new position by the snaps they played there in simmed games.
+  const learned = learnMoved(w.franchise, season, cfg.movedSnaps);
+  const franchise = addMoments(withInjuries(learned.state, season.injuries), [...learned.moments, ...injuryMoments(season.injuries, season.year, cfg.game.injury), ...depthMoments(season.depth, season.year)]);
   // The season's weekly depth charts (the opening chart, the staffs' changes, who was out) and its moves go into the ledger.
   const keep = cfg.history.ledgerSeasons ?? 3, out = season.out ?? [], changes = season.depth ?? [];
   const depthSeason = { year: season.year, charts: openingCharts(w.franchise), out, ...(changes.length ? { changes: changes.map((c) => ({ week: c.week, team: c.team, lists: c.lists })) } : {}) };
