@@ -3,6 +3,13 @@
 - 23:48 PT: started. The shared switch, `DEFAULT_WRITER_CONFIG.enabled` in `src/league/writer/types.ts`; merged as #610 at 23:56.
 - 00:10 PT: the memory itself, off: `src/league/writer/store.ts`, `pack.ts`, `desk.ts`, `read.ts`, `parts.ts` (#629).
 - 00:40 PT: facts, stories, opinions and words joined on a branch of my own (`ws-join`) and walked through one real season for all 32 teams: it runs end to end. Every fact unpacks exactly. A season's facts are 49 KB plain, 15 KB kept; its columns 4 KB; 5 ms of work a week, against 25 seconds of games.
+- 01:50 PT: #629 red on one test that isn't about it: the clock test past its 30 s limit, as on #618 and #622 (#650 fixes it, held for J). Not re-run.
+- 02:05 PT: #624 being on main, the facts are joined into #629 with `playoffs` kept for good (WW asked). That push has real work in it and so runs the checks afresh; if the clock test times out again, #629 waits for #650.
+- 02:05 PT: a book after five real seasons is 194 KB with every part joined, about 25 KB a season.
+
+## For the guide
+
+- #650 holds up any change that reaches the league's core, #629 among them. "OK to merge football_game #650" from J frees them.
 
 - 00:50 PT: the whole writer runs on `ws-join`: facts, stories, opinions and words, week by week, through save, reload, workers and a game you played. Two real seasons for all 32 teams read: 6 ms a week. `sims/writer_trace.ts` then `sims/writer_memory.ts --read FILE` prints every column. It becomes a PR once #624, #621, #620 and #633 are on main; the tests are written.
 
