@@ -28,7 +28,7 @@ const UNIT: Record<string, string> = {
   'passing yard': 'py', 'rushing yard': 'ry', 'receiving yard': 'cy', 'touchdown pass': 'pt', 'rushing touchdown': 'rt', 'receiving touchdown': 'ct', sack: 'sk', tackle: 'tk', 'interceptions? thrown': 'pi', interception: 'ik',
 };
 const DEED: [string, string][] = [
-  ['threw for N yards', 'py'], ['ran for N yards', 'ry'], ['caught passes for N yards', 'cy'], ['made N tackles?', 'tk'], ['had N sacks?', 'sk'], ['had N interceptions?', 'ik'],
+  ['threw for N yards', 'py'], ['ran for N yards', 'ry'], ['caught passes for N yards', 'cy'], ['made N tackles?', 'tk'], ['(?<!and )had N sacks?', 'sk'], ['had N interceptions?', 'ik'],
   ['ran for N touchdowns?', 'rt'], ['caught N touchdowns?', 'ct'], ['threw N touchdown pass(?:es)?', 'pt'], ['threw N interceptions?', 'pi'],
 ];
 
@@ -164,7 +164,7 @@ export const RULES: Rule[] = [
   rule('^He will be (?<x>\\d+) in the last of them$', (g, c) => { const f = of(c, 'kept', 'signed'); return num(f, 'age') + num(f, 'years') - 1 === value(g['x']!); }),
   rule('CASH', (g, c) => money(g['cash']!, of(c, 'contract_year') ?? deal(c))),
   rule('signed before the season|before the season(?:,|$)', (_, c) => deal(c)?.when.year === c.when.year || of(c, 'check_in') !== undefined),
-  rule('(?<!before it )(?<!it )(?:is|was) (?<x>\\d+)(?: and|$)|at (?<y>\\d+)(?:$|, after)|, (?<z>\\d+)$|(?<w>\\d+) years old', (g, c, s) => { const x = value((g['x'] ?? g['y'] ?? g['z'] ?? g['w'])!); return /rated|points|scored|\d–/.test(s) || c.cited.some((f) => num(f, 'age') === x || num(f, 'now') === x || num(f, 'was') === x) || !man(c); }),
+  rule('(?<!before it )(?<!it )(?<!this week )(?:is|was) (?<x>\\d+)(?: and|$)|at (?<y>\\d+)(?:$|, after)|, (?<z>\\d+)$|(?<w>\\d+) years old', (g, c, s) => { const x = value((g['x'] ?? g['y'] ?? g['z'] ?? g['w'])!); return /rated|points|scored|\d–/.test(s) || c.cited.some((f) => num(f, 'age') === x || num(f, 'now') === x || num(f, 'was') === x) || !man(c); }),
   rule('^.+ (?:was here before|had let .+ go|used to be here)', (_, c) => d(of(c, 'signed'), 'back') === true),
   rule('traded with|came in a trade from', (_, c) => of(c, 'traded_for') !== undefined),
   rule('^There is a new one|^The deal was up for|could have left|kept him for|kept (?!him).+, at|signed to stay|signed for N more|a new deal|^He signed for|^He took', (_, c) => of(c, 'kept', 'contract_year', 'signed') !== undefined || deal(c) !== undefined),
@@ -176,6 +176,7 @@ export const RULES: Rule[] = [
   rule('last year of his deal|last season .+ is signed for|^He is signed for one more', (_, c) => of(c, 'contract_year') !== undefined),
   rule('(?<a>rated|is) (?<x>\\d+)(?: now)?$|^A year ago it was (?<y>\\d+)$|^Last year it was (?<z>\\d+)$|(?:was rated|rated) (?<w>\\d+)', (g, c) => { const f = of(c, 'growth'); return !f || [num(f, 'was'), num(f, 'now'), num(f, 'age')].includes(value((g['x'] ?? g['y'] ?? g['z'] ?? g['w'])!)); }),
   rule('(?:Last year|A year ago) it was (?<x>\\d+)$|was rated (?<y>\\d+) last year|^Last year .+ was rated (?<z>\\d+)$', (g, c) => num(of(c, 'growth'), 'was') === value((g['x'] ?? g['y'] ?? g['z'])!)),
+  rule('^He is (?<x>\\d+) now, and rated (?<y>\\d+)$', (g, c) => num(of(c, 'growth'), 'age') === value(g['x']!) && num(of(c, 'growth'), 'now') === value(g['y']!)),
   rule('^This year it is (?<x>\\d+)$|^.+ is rated (?<y>\\d+)$', (g, c) => num(of(c, 'growth'), 'now') === value((g['x'] ?? g['y'])!)),
 
   // --- the job
@@ -202,10 +203,16 @@ export const RULES: Rule[] = [
   rule('^Last year (?!he|it|was).+ had N ', (g, c) => num(of(c, 'passed_last'), 'last') === n(g)),
   // --- games
   ...DEED.map(([re, st]): Rule => rule(`${re}(?! last (?:year|season)| this year\\.)`, (g, c, s) => /ast (?:year|season)/.test(s) || c.now.some((f) => ['big_game', 'poor_game', 'player_season'].includes(f.kind) && d(f, 'st') === st && num(f, 'n') === n(g)))),
+  // The rest of his day.
+  rule('caught N pass(?:es)? for (?<x>[\\d,]+) yards', (g, c) => c.now.some((f) => f.kind === 'big_game' && num(f, 'rc') === n(g) && num(f, 'n') === value(g['x']!) && d(f, 'st') === 'cy')),
+  rule('yards(?: \\w+)? and N touchdowns?', (g, c) => c.now.some((f) => f.kind === 'big_game' && num(f, ({ ry: 'rt', cy: 'ct', py: 'pt' } as Record<string, string>)[String(d(f, 'st'))]!) === n(g))),
+  rule('touchdowns? (?:and|and had) N yards|touchdown pass(?:es)? and M yards', (g, c) => c.now.some((f) => f.kind === 'big_game' && num(f, ({ rt: 'ry', ct: 'cy', pt: 'py' } as Record<string, string>)[String(d(f, 'st'))]!) === value((g['n'] ?? g['m'])!))),
+  rule('tackles? and had N sacks?', (g, c) => c.now.some((f) => f.kind === 'big_game' && num(f, 'sk') === n(g))),
+  rule('Nobody else in the league had more than N this week$|The next best in the league this week was M$', (g, c) => { const f = of(c, 'big_game'); return num(f, 'rank') === 1 && num(f, 'next') === value((g['n'] ?? g['m'])!) && num(f, 'next') < num(f, 'n'); }),
   rule('Nobody in the league had more|more than anyone in the league', (_, c) => c.now.some((f) => ['big_game', 'player_season'].includes(f.kind) && num(f, 'rank') === 1)),
   rule('the most of his career|He has never had more', (_, c) => d(of(c, 'big_game'), 'best') === true),
   rule('(?:^It is his N game of M or more this year|^That is N games of M or more this year)(?:, and .+ won (?<w>.+))?$', (g, c) => {
-    const f = of(c, 'big_game')!, his = [100, 300, 10, 3, 2].includes(m(g)) ? c.cited.filter((x) => x.kind === 'big_game' && d(x, 'st') === d(f, 'st') && x.players[0] === f.players[0] && x.when.year === c.when.year && num(x, 'n') >= m(g)) : [];
+    const f = of(c, 'big_game')!, his = [100, 300, 15, 4, 3, 2].includes(m(g)) ? c.cited.filter((x) => x.kind === 'big_game' && x.players[0] === f.players[0] && x.when.year === c.when.year && (d(x, 'st') === d(f, 'st') ? num(x, 'n') : num(x, String(d(f, 'st')))) >= m(g)) : [];
     const wins = his.filter((x) => won(season(c).find((s) => s.when.week === x.when.week))).length;
     return his.length === n(g) && (!g['w'] || (g['w'] === 'them all' ? wins === his.length : wins === (g['w'].startsWith('none') ? 0 : value(g['w'].split(' ')[0]!))));
   }),
@@ -215,6 +222,7 @@ export const RULES: Rule[] = [
   rule('in game N$', (g, c) => num(of(c, 'first_touchdown'), 'games') === n(g)),
   ...Object.entries(UNIT).flatMap(([u, st]): Rule[] => [
     rule(`(?<!\\w)N (?<c>career )?${u}(?:e?s)?(?! this week)(?<rest>.*)$`, (g, c, s) => {
+      if ((st === 'sk' && /tackles? and had/.test(s)) || (st === 'ik' && / thrown/.test(g['rest']!))) return true;
       if (st === 'ik' && (/ thrown/.test(g['rest']!) || /threw/.test(s))) return true;
       if (/^From /.test(s) || (st === 'tk' && /POS/.test(s))) return true;
       const past = /^(?:What .+ did last year|His best year)|[Ll]ast (?:year|season)|^In \d{4} he|The most before/.test(s);
@@ -246,7 +254,7 @@ export const RULES: Rule[] = [
   rule('in N starts?$', (g, c) => num(of(c, 'player_season'), 'starts') === n(g)),
   rule('^The year before it was (?<x>[\\d,]+|[a-z]+)$', (g, c) => num(of(c, 'player_season'), 'prev') === value(g['x']!)),
   rule('has retired|retired at|and has retired', (_, c) => of(c, 'retired') !== undefined),
-  rule('starter here for N seasons?$|started here for M seasons?', (g, c) => c.cited.filter((f) => f.kind === 'player_season' && num(f, 'starts') * 2 >= num(f, 'of')).length === value((g['n'] ?? g['m'])!)),
+  rule('starter here for N seasons?$|started here for M seasons?', (g, c) => c.cited.filter((f) => f.kind === 'player_season' && f.players[0] === man(c)!.players[0] && num(f, 'starts') * 2 >= num(f, 'of')).length === value((g['n'] ?? g['m'])!)),
   rule('(?:^His best year here was|^In) (?<y>\\d{4})(?:: | he was )', (g, c) => { const ys = c.cited.filter((f) => f.kind === 'player_season'); return ys.some((f) => f.when.year === value(g['y']!) && num(f, 'rank') === Math.min(...ys.map((x) => num(x, 'rank') || Infinity))); }),
   rule('is with (?<b>.+) now$', (g, c) => d(of(c, 'left'), 'toName') === g['b']),
   rule('^.+ released |was not kept$|^.+ traded (?!with)', (_, c, s) => d(of(c, 'left'), 'way') === (/released/.test(s) ? 'released' : /kept/.test(s) ? 'expired' : 'traded')),
@@ -271,7 +279,7 @@ export const STORIES: Rule[] = [
   rule('(?:^Ask again after|the answer comes in|^Whether that is wise,) (?<y>\\d{4})', (g, c) => { const f = c.cited.find((x) => x.kind === 'kept' || x.kind === 'signed'); return open(c, 'was_it_right') && !!f && value(g['y']!) === f.when.year + Math.min(2, num(f, 'years')) - 1; }),
   rule('^He is (?<x>\\d+), and the answer', (g, c) => num(man(c), 'age') === value(g['x']!)),
   rule('signed in (?<y>\\d{4}) for CASH a year$|^CASH a year, .+ said to .+ in (?<y>\\d{4})$', (g, c) => c.cited.some((f) => (f.kind === 'kept' || f.kind === 'signed') && f.when.year === value(g['y']!) && money(g['cash']!, f))),
-  rule('N games? of M .+ or more(?: since)?$|^He has not had a game of M ', (g, c) => { const y = c.story!.turns.at(-1)!.when.year; return c.cited.filter((f) => f.kind === 'big_game' && f.when.year >= y && num(f, 'n') >= m(g)).length === (g['n'] ? n(g) : 0) && [100, 300, 10, 2].includes(m(g)); }),
+  rule('N games? of M .+ or more(?: since)?$|^He has not had a game of M ', (g, c, s) => { const y = c.story!.turns.at(-1)!.when.year, st = UNIT[Object.keys(UNIT).find((u) => s.includes(u))!]!; return c.cited.filter((f) => f.kind === 'big_game' && f.when.year >= y && (d(f, 'st') === st ? num(f, 'n') : num(f, st)) >= m(g)).length === (g['n'] ? n(g) : 0) && [100, 300, 15, 3].includes(m(g)); }),
   rule('^He had the job before he was hurt$', (_, c) => shape(c, 'comeback')),
   rule('^He is (?<x>\\d+), and this was his N season here$', (g, c) => num(man(c), 'age') === value(g['x']!) && num(man(c), 'seasons') + 1 === n(g)),
   rule('N years in a row', (g, c) => shape(c, 'the_constant') && n(g) >= 3),

@@ -67,6 +67,22 @@ const DID: Partial<Record<StatKey, (n: number) => string>> = {
   tk: (n) => `made ${counted(n, 'tackle')}`, sk: (n) => `had ${counted(n, 'sack')}`, ik: (n) => `had ${counted(n, 'interception')}`,
   rc: (n) => `caught ${counted(n, 'pass')}`, pi: (n) => `threw ${counted(n, 'interception')}`, bt: (n) => `broke ${counted(n, 'tackle')}`,
 };
+/** The rest of his day beside its main number: "ran for 369 yards and four touchdowns". Only what a fan would add. */
+function dayOf(st: StatKey, r: Raw): string | null {
+  const n = r['n'], did = num(n) ? DID[st]?.(n) : undefined, k = (key: StatKey): number => (num(r[key]) ? r[key] : 0);
+  if (!did) return null;
+  const tds = (key: StatKey): string => (k(key) > 0 ? ` and ${counted(k(key), 'touchdown')}` : '');
+  switch (st) {
+    case 'ry': return did + tds('rt');
+    case 'cy': return (k('rc') > 0 ? `caught ${counted(k('rc'), 'pass')} for ${withCommas(n as number)} yards` : did) + tds('ct');
+    case 'py': return did + tds('pt');
+    case 'rt': return did + (k('ry') >= 50 ? ` and ${withCommas(k('ry'))} yards` : '');
+    case 'ct': return did + (k('cy') >= 50 ? ` and had ${withCommas(k('cy'))} yards` : '');
+    case 'pt': return did + (k('py') >= 100 ? ` and ${withCommas(k('py'))} yards` : '');
+    case 'tk': return did + (k('sk') > 0 ? ` and had ${counted(k('sk'), 'sack')}` : '');
+    default: return did;
+  }
+}
 const UNITS: Partial<Record<StatKey, readonly [string, string]>> = { ...STAT_UNITS, pi: ['interception thrown', 'interceptions thrown'], bt: ['broken tackle', 'broken tackles'] };
 
 export const units = (st: unknown, n: unknown): string | null => UNITS[st as StatKey]?.[n === 1 ? 0 : 1] ?? null;
@@ -115,11 +131,13 @@ export function slotsOf(f: Fact | null, city: string, full: boolean, extra: Raw 
       case 'name': return who ? (full ? who.full : short) : null;
       case 'pos': case 'slot': return typeof v === 'string' ? POS[v] ?? null : null;
       case 'did': return num(raw['n']) ? DID[raw['st'] as StatKey]?.(raw['n']) ?? null : null;
+      // A man's whole day, for a sentence; a headline keeps to the number (`did`).
+      case 'day': return dayOf(raw['st'] as StatKey, raw);
       case 'units': return units(raw['st'], raw['n']);
       case 'what': return typeof v === 'string' ? injuryWords(v) : null;
       case 'apy': case 'dealApy': case 'askedApy': return num(v) ? money(v) : null;
       case 'round': case 'rank': case 'place': case 'seed': return num(v) ? ordinalWords(v) : null;
-      case 'us': case 'them': case 'hi': case 'lo': case 'pf': case 'pa': case 'pick': case 'metHi': case 'metLo': case 'highUs': case 'highThem': case 'gHi': case 'gLo': return num(v) ? withCommas(v) : null;
+      case 'next': case 'us': case 'them': case 'hi': case 'lo': case 'pf': case 'pa': case 'pick': case 'metHi': case 'metLo': case 'highUs': case 'highThem': case 'gHi': case 'gLo': return num(v) ? withCommas(v) : null;
       case 'joined': case 'year': case 'age': case 'endAge': case 'age_then': case 'by': case 'asked': case 'peak_year': case 'lineSince': case 'started': case 'of': case 'now': case 'metYear': case 'metWeek': case 'firstWeek': case 'hurtLast': case 'askYear': case 'bestYear': case 'dayYear': case 'lastStart': return num(v) ? String(v) : null;
       case 'was': return num(v) ? (f?.kind === 'first_place' ? ordinalWords(v) : String(v)) : null;
       case 'lyRank': case 'bestRank': case 'peak': return num(v) ? ordinalWords(v) : null;
@@ -286,6 +304,8 @@ const TEAM: Phrase[] = [
   ...say('season', 'item', 'worst', ['{team} went {rec}. All {before} seasons before it had more wins.'], all(yes('worst'), from('before', 3))),
 ];
 
+/** Somebody recorded how he came; a man who was here before the first season just is here. */
+const cameHere: Is = is('how', 'drafted', 'signed', 'traded');
 /** Late in the draft. */
 const late = from('round', 5);
 /** His season so far or the one just over, beside the money. */
@@ -334,7 +354,8 @@ const MEN: Phrase[] = [
   ...say('contract_year', 'item', 'any', ['{name} is in the last year of his deal, at {apy}.', 'This is the last season {name} is signed for.']),
   ...say('contract_year', 'item', 'stat', ['{name} had {lyN} {lyUnits} last year. He is signed for one more, at {apy}.'], has('lyN')),
   ...say('tenure', 'headline', 'any', ['{seasons} years of {last}']),
-  ...say('tenure', 'item', 'any', ['{name} came in {joined}. That is {seasons#season} ago.', 'It has been {seasons#season} here for {name}, who is {age}.']),
+  ...say('tenure', 'item', 'any', ['{name} came in {joined}. That is {seasons#season} ago.'], cameHere),
+  ...say('tenure', 'item', 'here', ['It has been {seasons#season} here for {name}, who is {age}.']),
   ...say('tenure', 'item', 'late', ['{name} was pick {pick} in {joined}, and he is still here {seasons#season} later.'], late),
   ...say('growth', 'headline', 'any', ['{last}, {was} to {now}'], yes('up')),
   ...say('growth', 'item', 'any', ['{name} is rated {now}. Last year it was {was}.', 'Last year {name} was rated {was}. This year it is {now}.'], yes('up')),
@@ -374,19 +395,20 @@ const MEN: Phrase[] = [
   ...say('big_game', 'headline', 'any', ['{last}, {n} {units}', '{last} {did}', '{n} {units} for {last}', '{last} and {n} {units}', '{last}: {n} {units}']),
   ...say('big_game', 'headline', 'best', ['The most {last} has had'], yes('best')),
   ...say('big_game', 'headline', 'lost', ['{last} {did}, and lost'], all(no('gWon'), no('gTie'))),
-  ...say('big_game', 'item', 'game', ['{name} {did} {at}, {result}.', '{at}, {name} {did}. It was {result}.', '{name}, the {pos}, {did} {at}, {result}.', '{name} {did}. The game was {result} {at}.']),
-  ...say('big_game', 'item', 'plain', ['{name} {did} {at}.', '{name}, the {pos}, {did} {at}.', '{at}, {name} {did}.']),
-  ...say('big_game', 'item', 'top_said', ['{name} {did}. Nobody in the league had more this week.', '{name} {did}, more than anyone in the league this week.'], is('rank', 1)),
-  ...say('big_game', 'item', 'top', ['{name} {did} {at}, {result}. Nobody in the league had more this week.', 'Nobody in the league had more {units} this week than {name}, with {n} in {result}.'], is('rank', 1)),
-  ...say('big_game', 'item', 'best', ['{name} {did} {at}, the most of his career. It was {result}.', '{name} {did} {at}, {result}. He has never had more.'], yes('best')),
-  ...say('big_game', 'item', 'times', ['{name} {did} {at}. It is his {timesNth} game of {mark} or more this year, and {team} won {timesWon} of them.'], all(from('times', 3), from('timesWon', 1), (r) => n(r, 'timesWon') < n(r, 'times'))),
-  ...say('big_game', 'item', 'times_all', ['{name} {did} {at}. That is {times#game} of {mark} or more this year, and {team} won them all.'], all(from('times', 3), (r) => n(r, 'timesWon') === n(r, 'times'))),
-  ...say('big_game', 'item', 'times_none', ['{name} {did} {at}. That is {times#game} of {mark} or more this year, and {team} won none of them.'], all(from('times', 3), is('timesWon', 0))),
-  ...say('big_game', 'item', 'times_nth', ['{name} {did} {at}, {result}. It is his {timesNth} game of {mark} or more this year.'], from('times', 3)),
-  ...say('big_game', 'item', 'paid', ['{name} {did} {at}. He signed before the season for {dealApy} a year.', '{name}, who signed for {dealApy} a year before the season, {did} {at}, {result}.'], paid),
-  ...say('big_game', 'item', 'late', ['{name} {did} {at}, {result}. In {joined}, {others} players were picked before him.', '{name}, pick {pick} in {joined}, {did} {at}, {result}.'], all(late, from('since', 1))),
-  ...say('big_game', 'item', 'rookie', ['{name}, picked in the {round} round this year, {did} {at}, {result}.'], all(is('since', 0), has('round'))),
-  ...say('big_game', 'also', 'any', ['He {did}.', 'He also {did}.']),
+  ...say('big_game', 'item', 'game', ['{name} {day} {at}, {result}.', '{at}, {name} {day}. It was {result}.', '{name}, the {pos}, {day} {at}, {result}.', '{name} {day}. The game was {result} {at}.']),
+  ...say('big_game', 'item', 'plain', ['{name} {day} {at}.', '{name}, the {pos}, {day} {at}.', '{at}, {name} {day}.']),
+  ...say('big_game', 'item', 'top_said', ['{name} {day}. Nobody in the league had more this week.', '{name} {day}, more than anyone in the league this week.'], is('rank', 1)),
+  ...say('big_game', 'item', 'top', ['{name} {day} {at}, {result}. Nobody in the league had more this week.', 'Nobody in the league had more {units} this week than {name}, with {n} in {result}.'], is('rank', 1)),
+  ...say('big_game', 'item', 'next', ['{name} {day} {at}, {result}. Nobody else in the league had more than {next} this week.', '{name} {day} {at}. The next best in the league this week was {next}.'], all(is('rank', 1), (r) => n(r, 'next') < n(r, 'n'), is('st', 'py', 'ry', 'cy'))),
+  ...say('big_game', 'item', 'best', ['{name} {day} {at}, the most of his career. It was {result}.', '{name} {day} {at}, {result}. He has never had more.'], yes('best')),
+  ...say('big_game', 'item', 'times', ['{name} {day} {at}. It is his {timesNth} game of {mark} or more this year, and {team} won {timesWon} of them.'], all(from('times', 3), from('timesWon', 1), (r) => n(r, 'timesWon') < n(r, 'times'))),
+  ...say('big_game', 'item', 'times_all', ['{name} {day} {at}. That is {times#game} of {mark} or more this year, and {team} won them all.'], all(from('times', 3), (r) => n(r, 'timesWon') === n(r, 'times'))),
+  ...say('big_game', 'item', 'times_none', ['{name} {day} {at}. That is {times#game} of {mark} or more this year, and {team} won none of them.'], all(from('times', 3), is('timesWon', 0))),
+  ...say('big_game', 'item', 'times_nth', ['{name} {day} {at}, {result}. It is his {timesNth} game of {mark} or more this year.'], from('times', 3)),
+  ...say('big_game', 'item', 'paid', ['{name} {day} {at}. He signed before the season for {dealApy} a year.', '{name}, who signed for {dealApy} a year before the season, {day} {at}, {result}.'], paid),
+  ...say('big_game', 'item', 'late', ['{name} {day} {at}, {result}. In {joined}, {others} players were picked before him.', '{name}, pick {pick} in {joined}, {day} {at}, {result}.'], all(late, from('since', 1))),
+  ...say('big_game', 'item', 'rookie', ['{name}, picked in the {round} round this year, {day} {at}, {result}.'], all(is('since', 0), has('round'))),
+  ...say('big_game', 'also', 'any', ['He {day}.', 'He also {day}.']),
   ...say('poor_game', 'headline', 'any', ['{n} {units} for {last}', '{last} {did}']),
   ...say('poor_game', 'item', 'any', ['{name} {did} {at}, {result}.', '{vs} caught {n} of the passes {name} threw. It was {result}.']),
   ...say('poor_game', 'item', 'won', ['{name} {did}, and {team} won anyway, {gHi}–{gLo}.'], yes('gWon')),
@@ -452,7 +474,7 @@ const MEN: Phrase[] = [
   // How it ends.
   ...say('retired', 'headline', 'any', ['{last} retires', 'The last of {last}']),
   ...say('retired', 'item', 'any', ['{name} retired at {age}.']),
-  ...say('retired', 'item', 'seasons', ['{name} came in {joined} and retired at {age}.', '{seasons#season} after he came, {name} has retired.'], from('seasons', 2)),
+  ...say('retired', 'item', 'seasons', ['{name} came in {joined} and retired at {age}.', '{seasons#season} after he came, {name} has retired.'], all(cameHere, from('seasons', 2))),
   ...say('retired', 'item', 'started', ['{name} retired at {age}. He was a starter here for {startedYears#season}.'], has('startedYears')),
   ...say('retired', 'item', 'late', ['{others} players were picked before {name} in {joined}. He started here for {startedYears#season} and has retired.'], all(late, from('startedYears', 2))),
   ...say('retired', 'item', 'best', ['{name} has retired. His best year here was {bestYear}: {bestN} {bestUnits}, {bestRank} in the league.'], has('bestYear')),

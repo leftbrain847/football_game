@@ -18,12 +18,15 @@ export interface PairConfig {
   highAfter: number;
   /** Last year's number is worth bringing up from here on; below it there is nothing to remember. */
   worth: Partial<Record<StatKey, number>>;
-  /** The round number a fan counts games by: 100 yards, ten tackles. */
+  /**
+   * The round number a fan counts games by: 100 yards, three sacks. Never below what makes a day a fact at all
+   * (facts_config.ts `bigGame.min`): "he has not had one since" is only known of games that would have been told.
+   */
   marks: Partial<Record<StatKey, number>>;
   /** A place in the league is worth saying down to here. */
   rank: number;
 }
-export const DEFAULT_PAIR_CONFIG: PairConfig = { split: { games: 3, since: 4, apart: 0.5 }, highAfter: 5, worth: { py: 2000, ry: 500, cy: 400, rc: 40, sk: 4, ik: 3, tk: 60 }, marks: { py: 300, ry: 100, cy: 100, rt: 3, ct: 3, sk: 2, ik: 2, tk: 10 }, rank: 10 };
+export const DEFAULT_PAIR_CONFIG: PairConfig = { split: { games: 3, since: 4, apart: 0.5 }, highAfter: 5, worth: { py: 2000, ry: 500, cy: 400, rc: 40, sk: 4, ik: 3, tk: 60 }, marks: { py: 300, ry: 100, cy: 100, rt: 3, ct: 3, pt: 4, sk: 3, ik: 2, tk: 15 }, rank: 10 };
 
 const PLAYOFFS = 100;
 const before = (a: When, b: When): boolean => a.year < b.year || (a.year === b.year && a.week < b.week);
@@ -83,7 +86,9 @@ export function pairsOf(f: Fact, past: readonly Fact[], cfg: PairConfig = DEFAUL
   if (f.kind === 'player_season') raw['tells'] = Math.max(n(f, 'n') || 0, n(f, 'prev') || 0) >= (cfg.worth[f.data['st'] as StatKey] ?? Infinity);
   if (f.kind === 'big_game') {
     const mark = cfg.marks[f.data['st'] as StatKey] ?? Infinity;
-    const such = [...earlier.filter((x) => x.kind === 'big_game' && x.when.year === year && x.when.week < PLAYOFFS && x.data['st'] === f.data['st']), f].filter((x) => n(x, 'n') >= mark);
+    // A day is one fact with every number of his in it, whichever leads.
+    const of = (x: Fact): number => (x.data['st'] === f.data['st'] ? n(x, 'n') : n(x, String(f.data['st'])));
+    const such = [...earlier.filter((x) => x.kind === 'big_game' && x.when.year === year && x.when.week < PLAYOFFS), f].filter((x) => of(x) >= mark);
     if (whole && week < PLAYOFFS && such.length >= 2 && such.includes(f)) {
       const theirs = such.map((x) => games.find((g) => g.when.week === x.when.week)).filter((g): g is Fact => !!g);
       if (theirs.length === such.length) put({ times: such.length, mark, timesWon: theirs.filter((g) => g.data['won'] === true).length }, [...such, ...theirs]);

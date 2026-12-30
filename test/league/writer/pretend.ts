@@ -11,7 +11,7 @@ const LAST = ['Okafor', 'Lindqvist', 'Barrow', 'Tully', 'Reyes', 'Mbeki', 'Crane
 const CITY = ['Harbor', 'Boise', 'St. Louis', 'Kansas City', 'Tampa', 'Omaha', 'Fargo', 'Spokane'];
 const SLOTS: Record<string, string[]> = { QB: ['QB'], RB: ['RB'], WR: ['X', 'Z', 'H'], TE: ['Y'], OT: ['LT', 'RT'], C: ['C'], LB: ['MLB', 'WLB'], CB: ['CB1', 'NB'], S: ['FS', 'SS'] };
 const STAT: Record<string, string> = { QB: 'py', RB: 'ry', WR: 'cy', TE: 'cy', LB: 'tk', CB: 'ik', S: 'tk' };
-const GAME: Record<string, [number, number]> = { py: [250, 440], ry: [80, 210], cy: [100, 220], tk: [10, 15], ik: [2, 3] };
+const GAME: Record<string, [number, number]> = { py: [250, 440], ry: [80, 210], cy: [100, 220], tk: [15, 20], ik: [2, 3] };
 const YEAR: Record<string, [number, number]> = { py: [2100, 4800], ry: [300, 1700], cy: [200, 1500], tk: [40, 130], ik: [1, 8] };
 
 interface Man { id: string; name: string; pos: string; age: number; how: string; joined: number; round?: number; pick?: number; first: boolean; seen: number; out: number }
@@ -92,8 +92,8 @@ export function pretend(seed: number, years: number): { weeks: Week[]; facts: Ma
         if (m.out) { if (m.out-- === 1) add('return', m, { what: 'high_ankle_sprain', missed: int(1, 6), starts: true }); continue; }
         if (!m.first && r < 0.5) { m.first = true; add('first_start', m, { slot: pick(SLOTS[m.pos]!), years: year - m.joined, games: (year - m.joined) * 12 + int(0, 8), ...o }); if (rnd() < 0.3) add('first_touchdown', m, { st: 'ct', games: int(1, 30), ...o }); }
         else if (r < 0.6 && st) {
-          const n = int(...GAME[st]!);
-          add('big_game', m, { ...o, st, n, rank: int(1, 6), had: 0, ...(m.how === 'drafted' ? { best: n > m.seen } : {}) });
+          const n = int(...GAME[st]!), rank = int(1, 4), extras = (k: string): Fact['data'] => (k === 'ry' ? { ra: int(12, 30), rt: int(0, 3) } : k === 'cy' ? { rc: int(5, 14), ct: int(0, 3) } : k === 'py' ? { pt: int(0, 5) } : k === 'tk' ? { sk: int(0, 2) } : {});
+          add('big_game', m, { ...o, st, n, ...extras(st), rank, next: rank === 1 ? n - 1 - int(0, 9) : n + int(1, 50), had: 0, ...(m.how === 'drafted' ? { best: n > m.seen } : {}) });
           m.seen = Math.max(m.seen, n);
           if (rnd() < 0.3 && st !== 'tk') add('milestone', m, { st, n: { py: 5000, ry: 1000, cy: 2000, ik: 10 }[st]!, ...o });
         } else if (r < 0.7) { const over = rnd() < 0.3; m.out = over ? 99 : int(1, 4); add('injury', m, { what: pick(['torn_ACL', 'high_ankle_sprain']), seasonEnding: over, ...(over ? {} : { weeks: int(1, 9) }), ...o }); }

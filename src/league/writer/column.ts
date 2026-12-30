@@ -37,15 +37,13 @@ export interface ColumnConfig {
   take: { made: number; settled: number };
   /** What a fact's kind takes off or leaves of its weight: housekeeping never leads a week in which something happened. */
   worth: Readonly<Record<string, number>>;
-  /** A game far above the round number for it (pairs.ts `marks`) gains this for each time over, up to `most`: 369 yards leads any week. */
-  rare: { each: number; most: number };
   /** A man named in the last column counts for this much less, so the column gets round the team. */
   again: number;
   /** The same point about the same man (how he came, what he is paid) is made again only after this many columns, about a season. */
   told: number;
 }
 
-export const DEFAULT_COLUMN_CONFIG: ColumnConfig = { items: 3, words: 75, gap: 12, floor: 0.36, score: 0.25, story: 0.25, take: { made: 0.45, settled: 0.75 }, worth: { check_in: 0.55, lost_job: 0.6, contract_year: 0.6, moved: 0.8, won_job: 0.85, stand_in: 0.8 }, rare: { each: 0.25, most: 0.5 },
+export const DEFAULT_COLUMN_CONFIG: ColumnConfig = { items: 3, words: 75, gap: 12, floor: 0.36, score: 0.25, story: 0.25, take: { made: 0.45, settled: 0.75 }, worth: { check_in: 0.55, lost_job: 0.6, contract_year: 0.6, moved: 0.8, won_job: 0.85, stand_in: 0.8 },
   again: 0.1, told: 20 };
 
 /** What the writer remembers of what was printed: when each phrase was last used, when each point was last made about each man (`id:point`), and who the last column named. */
@@ -108,10 +106,7 @@ const RIDES = new Set(['streak', 'first_place', 'rematch', 'playoffs']);
 
 function subjectsOf(w: Week, press: Press, cfg: ColumnConfig): Subject[] {
   const by = new Map<string, Subject>();
-  const worth = (f: Fact): number => {
-    const mark = f.kind === 'big_game' ? DEFAULT_PAIR_CONFIG.marks[f.data['st'] as StatKey] : undefined;
-    return f.weight * (cfg.worth[f.kind] ?? 1) + (mark ? Math.min(cfg.rare.most, Math.max(0, Number(f.data['n']) / mark - 1) * cfg.rare.each) : 0);
-  };
+  const worth = (f: Fact): number => f.weight * (cfg.worth[f.kind] ?? 1);
   for (const [f, weight] of w.facts.map((f) => [f, worth(f)] as const).sort((a, b) => b[1] - a[1] || (a[0].id < b[0].id ? -1 : 1))) {
     // A team's fact may list men (a title, its starters); a man's always carries his name.
     const who = nameOf(f.data) ? f.players[0] ?? null : null, key = who ?? '', s = by.get(key);
@@ -189,9 +184,10 @@ export function writeColumn(w: Week, press: Press, cfg: ColumnConfig = DEFAULT_C
     const asked = turn?.when.year ?? w.when.year, deal = all.filter((f) => (f.kind === 'kept' || f.kind === 'signed') && f.players[0] === s.player && f.when.year === asked)[0];
     const st = MAIN[String(his[0]?.data['pos'] ?? deal?.data['pos'])], mark = st && DEFAULT_PAIR_CONFIG.marks[st];
     const seen = Array.from({ length: w.when.year - asked }, (_, i) => asked + i).every((y) => all.some((f) => f.kind === 'season' && f.when.year === y));
-    const days = all.filter((f) => f.kind === 'big_game' && f.players[0] === s.player && f.data['st'] === st && f.when.year >= asked && Number(f.data['n']) >= (mark ?? Infinity));
+    const days = all.filter((f) => f.kind === 'big_game' && f.players[0] === s.player && f.when.year >= asked && Number(f.data['st'] === st ? f.data['n'] : f.data[st ?? '']) >= (mark ?? Infinity));
     const terms = deal && { askYear: asked + Math.min(2, Number(deal.data['years'])) - 1, askedApy: Number(deal.data['apy']), ...(mark && seen ? { mark, markSt: st, days: days.length } : {}) };
-    const lost = all.some((f) => f.kind === 'lost_job' && f.players[0] === s.player && f.when.year >= asked);
+    // Light facts are let go after three years, a job lost among them: only a recent job can be said to be still his.
+    const lost = w.when.year - asked > 2 || all.some((f) => f.kind === 'lost_job' && f.players[0] === s.player && f.when.year >= asked);
     return { ...terms, ...(lost && s.asks === 'can_he_keep_it' && m.why === 'back' ? {} : { asked: turn?.when.year }), nowYear: w.when.year, rows, lineSince: s.opened.year - 2 };
   };
   const dealsOf = (s: Story, year: number): string[] => all.filter((f) => (f.kind === 'kept' || f.kind === 'signed') && f.players[0] === s.player && f.when.year === year).map((f) => f.id);
@@ -244,6 +240,13 @@ export function writeColumn(w: Week, press: Press, cfg: ColumnConfig = DEFAULT_C
     return { text: text.text, facts: [...new Set([...t.settled!.by, ...t.because])], take: t.id, players: t.about ? [t.about] : [] };
   };
 
+  /** Him, and any other man the item names (the one he replaced, the one he plays for), so a page can find them. */
+  const withOthers = (who: PlayerId, text: string, facts: readonly string[]): PlayerId[] => {
+    const out = [who];
+    for (const f of facts.map((id) => byId.get(id)!)) for (const k of ['from', 'to', 'for']) { const name = f.data[k], id = f.players[1]; if (id && !out.includes(id) && typeof name === 'string' && text.includes(name)) out.push(id); }
+    return out;
+  };
+
   /** A subject told: its first fact in full, then one more thing about him or the game, then (when due) how he came. */
   const tell = (s: Subject): Item | null => {
     if (s.take) return s.take.settled ? ownUp(s.take) : opinion(s.take);
@@ -282,7 +285,7 @@ export function writeColumn(w: Week, press: Press, cfg: ColumnConfig = DEFAULT_C
       const text = say(lead, String(lead.data['how']), 'past', false);
       if (text !== null) { parts.push(text.text); facts.push(...text.facts); }
     }
-    return { text: parts.join(' '), facts: [...new Set(facts)], players: s.who ? [s.who] : [] };
+    return { text: parts.join(' '), facts: [...new Set(facts)], players: s.who ? withOthers(s.who, parts.join(' '), facts) : [] };
   };
   const headlineOf = (s: Subject, item: Item): Item | null => {
     const with_ = (text: Said | null): Item | null => (text ? { text: text.text, facts: item.facts, ...(item.thread ? { thread: item.thread } : {}), ...(item.take ? { take: item.take } : {}), players: item.players } : null);
