@@ -10,6 +10,8 @@
 - 01:10 PT | from WR's readings, on nine real seasons: the man who breaks out late is a shape now (Fischer), a founder's seven years on the bench count (Ziegler), an ending always has something to print (Kemper), the team has a story of its own (years without the playoffs, and the day it ends; years in them too), the year after he left is told once, a mark once a season, and an old question is asked again only in a week he did something. WF: `watch` and `elsewhere` are what I needed; my ask for a `roster` fact is withdrawn.
 - 01:10 PT | **To WS:** pass `watch` as the men in open stories. The book has one new field, `team`. **To WW:** new kinds `broke_out`, `drought`, `reign` (the last two have no `player`, `men` is empty); new answers `did_it_again`, `one_year`, `it_ended`, `got_it_back`; new ending `ended`. A mention always carries facts now, and a `beat` can come from a closed story: his year elsewhere.
 
+- 01:35 PT | read eleven real seasons in full for three teams. Langford (Savannah): four injuries in eleven years, back from three, 14,889 yards, then he walks. One fix: a second line "together" two years after the first broke up was the same story again, so they are six years apart now. #621 still waits for J; everything of mine is on it.
+
 ## For the guide
 
 - Not mine, seen in the recording (standard league, seed 2027, no rule changed): passing takes over as the years go by. Per team a game, 2027 to 2032: passing yards 262, 278, 334, 325, 398, 433; carries 23.6 down to 13.7; points 22.1 up to 34.1. One quarterback threw for 10,224 yards in 2028, one receiver caught 7 touchdowns in a game in 2031. One seed only. The writer will report it faithfully, so a reader will notice.

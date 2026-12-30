@@ -151,8 +151,8 @@ export interface StoryConfig {
   /** His last years: this old, by position, and this many seasons here. */
   lastAge: Readonly<Record<string, number>>;
   lastSeasons: number;
-  /** Groups followed as one: this many of the same men starting together this many seasons in a row. */
-  groups: readonly { kind: 'the_line'; positions: readonly string[]; men: number; seasons: number }[];
+  /** Groups followed as one: this many of the same men starting together this many seasons in a row, and not within `apart` years of the last one opened. */
+  groups: readonly { kind: 'the_line'; positions: readonly string[]; men: number; seasons: number; apart: number }[];
   /** How strong a story is, 0 to about 1: `base` by shape, plus what is earned below. It opens at `bar` or over. */
   bar: number;
   base: Readonly<Record<Shape, number>>;
@@ -202,7 +202,7 @@ export const DEFAULT_STORY_CONFIG: StoryConfig = {
   constantSeasons: 6,
   lastAge: { default: 33, RB: 30, QB: 36, K: 40, P: 40 },
   lastSeasons: 5,
-  groups: [{ kind: 'the_line', positions: ['OT', 'OG', 'C'], men: 3, seasons: 5 }],
+  groups: [{ kind: 'the_line', positions: ['OT', 'OG', 'C'], men: 3, seasons: 5, apart: 6 }],
   bar: 0.6,
   base: { late_pick: 0.45, long_wait: 0.35, high_pick: 0.6, one_that_stayed: 0.45, big_signing: 0.6, comeback: 0.5, the_constant: 0.45, last_years: 0.4, lost_the_job: 0, broke_out: 0.5, came_home: 0.6, the_line: 0.6, drought: 0.6, reign: 0.6 },
   perRound: 0.08,
@@ -603,7 +603,7 @@ function groups(b: StoryBook, seen: ReadonlyMap<PlayerId, Seen>, when: When, ove
     }
     if (!over) continue;
     const men = Object.values(b.men).filter((m) => m.pos !== null && g.positions.includes(m.pos) && run(m, cfg) >= g.seasons).sort((p, q) => (p.id < q.id ? -1 : 1));
-    if (men.length < g.men || cfg.base[g.kind] < cfg.bar || b.stories.some((t) => t.kind === g.kind && t.opened.year === when.year)) continue;
+    if (men.length < g.men || cfg.base[g.kind] < cfg.bar || b.stories.some((t) => t.kind === g.kind && when.year - t.opened.year < g.apart)) continue;
     const n: Story = { id: `story.${g.kind}.${when.year}`, kind: g.kind, player: null, men: men.map((m) => m.id), opened: { ...when }, asks: 'how_long_together', closed: null, turns: [], said: null, asked: false, owed: null, beats: men.flatMap((m) => m.seasons.slice(-g.seasons)).sort((p, q) => p.year - q.year).map((x) => x.fact) };
     turn(n, when, g.kind, 'how_long_together');
     b.stories.push(n);
