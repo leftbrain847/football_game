@@ -5,6 +5,7 @@ import { TIPS_CHOICE } from '../../../src/client/tips_choice';
 import { parseTips, TIPS } from '../../../src/game/next/tips';
 
 const kept = (used: string[], more: Record<string, string> = {}) => {
+  rec.hints.length = 0;
   for (const [k, v] of Object.entries({ [TIPS.key]: JSON.stringify({ used, seen: {} }), ...more })) localStorage.setItem(k, v);
   Object.assign(window, { localStorage });
 };
