@@ -15,7 +15,8 @@ const dir = 'dist/demo';
 const html = readFileSync(join(dir, 'index.html'), 'utf8');
 const css = /<link rel="stylesheet"[^>]*href="\.\/([^"]+)"/.exec(html)?.[1];
 const js = /<script type="module"[^>]*src="\.\/([^"]+)"/.exec(html)?.[1];
-if (!css || !js) throw new Error('inline: the demo build is missing its script or stylesheet');
+const body = /<div id="app">.*?<\/div>/s.exec(html)?.[0];
+if (!css || !js || !body) throw new Error('inline: the demo build is missing its script, stylesheet or #app');
 const extra = readdirSync(join(dir, 'assets')).filter((f) => `assets/${f}` !== css && `assets/${f}` !== js);
 if (extra.length) throw new Error(`inline: the page must stand alone, but the build also wrote ${extra.join(', ')}`);
 const style = readFileSync(join(dir, css), 'utf8');
@@ -37,7 +38,8 @@ const page = [
   // The index repo publishes a discovered day on the public sprint site only if the page carries this opt-in.
   ...(sprint.public ? ['<meta name="sprint-public" content="yes">'] : []),
   `<style>\n${style}</style>`,
-  '<div id="app"></div>',
+  // With what the build's own page shows while the script below, by far most of the file, is still coming.
+  body,
   `<script type="module">\n${script.replace(/<\/script/gi, '<\\/script').replace(/<!--/g, '<\\!--')}</script>`,
   '',
 ].join('\n');
