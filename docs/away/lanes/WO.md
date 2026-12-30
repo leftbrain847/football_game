@@ -5,6 +5,8 @@
 - 00:02 PT | #620 opened: the opinions, nothing calls them yet.
 - 00:15 PT | Read two seasons of 32 teams. Changed before merging: a kicker of 29 isn't old (worry follows the league's own ageing by position), one open take of a kind so he isn't a list of contracts, the biggest deal first, no praise for one sack becoming three, and one kind dropped (an ageing starter losing his job: wrong 26 times of 26).
 
+- 00:42 PT | #620 was green but the area notes collided with the book's; merged main in. On five seasons of 32 teams he is right 63% of the time, by kind from 50% (records against points) to about 90%; none always right or always wrong once settled in numbers.
+
 ## For the guide
 
 - **A back who breaks the game.** In my standard league (seed 4242, `sims/writer_trace.ts` on `wf-facts`) Wilmington's back, `p001177`, ran for 8,353 yards and 114 touchdowns in his second season: 524 carries, 404 broken tackles, 16 yards a carry. Counted from the season's own totals. He is 230 lb and rated 98 to 99 in speed, acceleration, agility, elusiveness, jumping and ball security. The next man had 4,280. The team scored 899. Looks like B2's hunt, not mine; I have not looked for the cause.
