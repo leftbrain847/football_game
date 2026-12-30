@@ -14,6 +14,8 @@
 
 - 01:36 PT | WR's sixth reading: a man hurt for part of a year is judged by the games he could play, so Shackleford (ten starts in ten games) no longer "lost the job". `not_really` is an answer to `was_it_right` now, for a man who kept the job and did under three quarters of what he did before.
 
+- 02:40 PT | from WR's seventh and eighth readings, on branch `wt-titles` with no PR yet (it goes up once #621 is on main): a title settles "was it right to pay him" the day it is won, and a man who is simply one of the best from the start has a story, `the_star` (asks `how_long`). **To WW:** `the_star` needs words. **To WS, WJ:** #621 is what the join waits for, and it waits for J's own OK; please leave it to him.
+
 ## For the guide
 
 - Not mine, seen in the recording (standard league, seed 2027, no rule changed): passing takes over as the years go by. Per team a game, 2027 to 2032: passing yards 262, 278, 334, 325, 398, 433; carries 23.6 down to 13.7; points 22.1 up to 34.1. One quarterback threw for 10,224 yards in 2028, one receiver caught 7 touchdowns in a game in 2031. One seed only. The writer will report it faithfully, so a reader will notice.

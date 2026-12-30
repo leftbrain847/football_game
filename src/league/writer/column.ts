@@ -11,6 +11,7 @@ import { deriveSeed } from '../../franchise/seeds';
 import { ordinalWords } from '../../franchise/career/milestones';
 import type { StatKey } from '../../franchise/career/stats';
 import type { PlayerId } from '../../franchise/types';
+import { DOUBTS } from './takes';
 import type { Mention, Story } from './threads';
 import type { Column, Fact, Item, Take, When } from './types';
 import { DEFAULT_PAIR_CONFIG, pairsOf, type Pairs } from './pairs';
@@ -395,8 +396,6 @@ export function writeColumn(w: Week, press: Press, cfg: ColumnConfig = DEFAULT_C
 
 /** The number each position is known by. */
 const MAIN: Readonly<Record<string, StatKey>> = { QB: 'py', RB: 'ry', WR: 'cy', TE: 'cy', DE: 'sk', DT: 'sk', LB: 'tk' };
-/** The opinions that doubt somebody (takes.ts `DOUBTS`). */
-const DOUBTS = new Set(['deal_too_long', 'wont_start', 'will_lose_job', 'wont_be_same', 'best_behind', 'record_flatters', 'will_slip']);
 /** Facts that already say how he came. */
 const FRESH = new Set(['drafted', 'signed', 'traded_for', 'tenure', 'left']);
 
