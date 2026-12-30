@@ -31,6 +31,7 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - `src/franchise/chart/config` (used by league)
 
 ## Current state
+- Sign or cut (`src/client/franchise/moves.ts`) and your word on Deals ending (`deals.ts`, `openDeals(state, team, edit)`; no `edit`: it only tells), 2026-12-30, [decision](../decisions/you_run_the_roster.md). The rules are the league's (`src/league/my_moves.ts`): a sheet shows a `checkMove` and keeps its `next`, worked out again at the tap. A move from a card over the depth chart opens Roster, as a trade does: the chart holds its own copy.
 - The trade sheet says what a trade does to your team (`src/franchise/trade/impact.ts`, 2026-12-30, [decision](../decisions/understanding_impacts.md)): made on a copy, read with the depth chart's and the cap's own functions. `executeTrade` never starts the man you get; the sheet's checkbox does (`startHim`).
 - Deals ending (`src/client/franchise/deals.ts`, 2026-12-30, [decision](../decisions/he_has_a_say.md)): a sheet from Roster, its button (`teamTools`, beside whose players are shown: the bottom row cuts a fifth button off on a phone) there only while `DEFAULT_STAY_CONFIG.enabled`. Look at it with `dev/deals.html` (made-up records, the game's own summers).
 - Who a man is (`mind/character.ts`, 2026-12-30, [decision](../decisions/who_he_is.md)): `characterOf` is what you know of his five scores, `wordsOf` how a screen says it. Never show or pass on `personality` itself. In a franchise ask `characterIn` (league area, `src/league/mind/know.ts`).

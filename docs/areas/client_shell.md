@@ -26,6 +26,7 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - `src/client/controls_side` (used by game_screen)
 
 ## Current state
+- The player card's `signOrCut` hook (`src/client/explore/hooks.ts`, the franchise's, 2026-12-30) puts Sign him or Cut him where Trade for him was. A screen with its own copy of the franchise sets it to undefined, as the draft room does.
 - Roster's `teamTools` (`src/client/roster/index.ts`, 2026-12-30): buttons about your own team go at the top of Players, beside "My team"; that row wraps. `tools` is the bottom row, which is full at 390 px: a fifth button there is cut off.
 - A screen that saves reads the franchise through its host at the time (`o.state()`), never the copy it was drawn from. Roster's What pays (2026-12-30) measured and saved from Roster's copy, which undid anything changed since.
 - `test/client/sim_pool.test.ts` has a pool whose worker answers with an error (its stand-in, `standIn`, breaks through `onerror` instead): use it for what a thrown job does (2026-12-30).

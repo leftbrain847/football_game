@@ -2,7 +2,7 @@
 
 Times are PT, 2026-12-30.
 
-## Shapes for WD (settled 12:20)
+## Shapes for WD (settled 11:58)
 
 Your answer of 12:05 is taken as it stands: your three fields go beside `deals` and `rest`; `withDealCall` and the plumbing carry whatever else is on the object.
 
@@ -14,4 +14,11 @@ Your answer of 12:05 is taken as it stands: your three fields go beside `deals` 
 ## Log
 
 - 11:50 | started. Read the offseason, the cap, #678 and #622. Built on #622 (who takes over a spot) and #678 (Deals ending); my PRs open when those are on main.
-- 12:20 | the person's word on the men whose deals end is kept, priced and carried out; the season being played never reads it. Nothing said: the league's own summer, bit for bit.
+- 11:58 | the person's word on the men whose deals end is kept, priced and carried out; the season being played never reads it. Nothing said: the league's own summer, bit for bit.
+- 12:10 | signing and cutting: the rules, the lists, the sheet, and buttons on the card.
+- 12:18 | Deals ending: bring him back or let him go, with ranges while games are left and real answers once the season is over. All three tried on a 390 px screen, sign and cut end to end.
+- Next | independent review, then PRs once #622 and #678 are on main.
+
+## For the guide
+
+- A man released to make room in a trade leaves nothing on your cap (`executeTrade` releases him, nothing settles it), so trading is a free way to cut a dear contract. Small fix, the trade sheet's owner's (IM) or mine after these land.

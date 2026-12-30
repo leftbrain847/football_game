@@ -272,3 +272,4 @@ details[open] > summary.dl-row::after { content: 'Close'; }
 .dl-word { color: var(--c-ink-3); }
 details.dl-yours:not([open]) > summary.dl-row::after { content: 'Open'; }
 .dl > div > .mv-room + .ui-note { margin-top: var(--sp-3); }
+.mv-room > div { align-content: start; }
