@@ -165,7 +165,7 @@ describe('the plays store: a season logged, regenerated, exported', () => {
     expect(said.config.game.late).toEqual(DEFAULT_LATE_CONFIG);
     expect(said.config.game.conditions).toEqual(DEFAULT_CONDITIONS_CONFIG);
     expect(said.config.game.kicking).toEqual(DEFAULT_KICKING_CONFIG);
-    expect(said.engineDefaults).toEqual({ duAi: DEFAULT_GAME_CONFIG.next.du.ai.enabled, contact: DEFAULT_GAME_CONFIG.moves.contact.enabled, moveEv: DEFAULT_GAME_CONFIG.moves.ai.ev.enabled, bodies: DEFAULT_GAME_CONFIG.run.bodies.enabled, legalBlocks: DEFAULT_GAME_CONFIG.next.ki.returns.block.noneInTheBack });
+    expect(said.engineDefaults).toEqual({ duAi: DEFAULT_GAME_CONFIG.next.du.ai.enabled, contact: DEFAULT_GAME_CONFIG.moves.contact.enabled, moveEv: DEFAULT_GAME_CONFIG.moves.ai.ev.enabled, bodies: DEFAULT_GAME_CONFIG.run.bodies.enabled, legalBlocks: DEFAULT_GAME_CONFIG.next.ki.returns.block.noneInTheBack, ownMoves: DEFAULT_GAME_CONFIG.moves.ai.ev.record.enabled });
     // The third switch-on (2026-12-27, docs/decisions/switch_on_3.md): the one expected-points table is a league switch, written out too, and on as shipped.
     expect(UNSAID.game.oneEp).toBeUndefined();
     expect(said.config.game.oneEp).toEqual(DEFAULT_ONE_EP);
@@ -173,7 +173,7 @@ describe('the plays store: a season logged, regenerated, exported', () => {
     expect(DEFAULT_ONE_EP.enabled).toBe(true);
     // As shipped since 2026-12-27: the check, the end of a half and the conditions on; since 2026-12-28 (docs/decisions/switch_on_4.md) contact, moves by expected points and real bodies too; since 2026-12-29 (docs/decisions/kick_returns.md) the kicking, and no block in the back on a return; the engine-run defenders' ball play off.
     expect([DEFAULT_LINE_CHECK_CONFIG.enabled, DEFAULT_LATE_CONFIG.enabled, DEFAULT_CONDITIONS_CONFIG.enabled, DEFAULT_KICKING_CONFIG.enabled, DEFAULT_GAME_CONFIG.next.du.ai.enabled]).toEqual([true, true, true, true, false]);
-    expect([DEFAULT_GAME_CONFIG.moves.contact.enabled, DEFAULT_GAME_CONFIG.moves.ai.ev.enabled, DEFAULT_GAME_CONFIG.run.bodies.enabled, DEFAULT_GAME_CONFIG.next.ki.returns.block.noneInTheBack]).toEqual([true, true, true, true]);
+    expect([DEFAULT_GAME_CONFIG.moves.contact.enabled, DEFAULT_GAME_CONFIG.moves.ai.ev.enabled, DEFAULT_GAME_CONFIG.run.bodies.enabled, DEFAULT_GAME_CONFIG.next.ki.returns.block.noneInTheBack, DEFAULT_GAME_CONFIG.moves.ai.ev.record.enabled]).toEqual([true, true, true, true, true]);
     expect(configOfSnapshot(said)).toBe(said.config);
     // A league a season in, every Next feature on in the engine (the switches read it): each of them moves its games.
     const w1 = logged.world!, FULL = { ...TINY, game: { ...TINY.game, engine: { ...TINY.game.engine, ...NEXT_ALL_ON } } };
@@ -181,7 +181,7 @@ describe('the plays store: a season logged, regenerated, exported', () => {
     const OFF = { lineCheck: offOf(DEFAULT_LINE_CHECK_CONFIG), late: offOf(DEFAULT_LATE_CONFIG), conditions: offOf(DEFAULT_CONDITIONS_CONFIG), kicking: offOf(DEFAULT_KICKING_CONFIG) };
     // The one table was off then as well (a league switch a snapshot from then does not state): the league before states it off.
     const ONE_OFF = offOf(DEFAULT_ONE_EP);
-    const on = allOnRows(), ENGINE_OFF = { moves: { contact: { enabled: false }, ai: { ev: { enabled: false } } }, run: { bodies: { enabled: false } }, next: { ki: { returns: { block: { noneInTheBack: false } } } } };
+    const on = allOnRows(), ENGINE_OFF = { moves: { contact: { enabled: false }, ai: { ev: { enabled: false, record: { enabled: false } } } }, run: { bodies: { enabled: false } }, next: { ki: { returns: { block: { noneInTheBack: false } } } } };
     const off = rowsOf({ ...FULL, game: { ...FULL.game, ...OFF, oneEp: ONE_OFF, engine: deepMerge(FULL.game.engine as never, ENGINE_OFF as never) } });
     expect(on).not.toBe(off);
     for (const one of [{ lineCheck: OFF.lineCheck }, { late: OFF.late }, { conditions: OFF.conditions }, { kicking: OFF.kicking }, { oneEp: ONE_OFF }]) expect(rowsOf({ ...FULL, game: { ...FULL.game, ...one } }), Object.keys(one)[0]).not.toBe(on);

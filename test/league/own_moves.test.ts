@@ -50,8 +50,8 @@ describe('a back learns from his own moves', () => {
     expect(ownWins(film.wr, 'stiffArm', 250)).toBe(0);
   });
 
-  it('a second juke in one carry, which is worth less from the start, is marked against the lower odds', () => {
-    const again = resolveConfig(DEFAULT_GAME_CONFIG, { moves: { ai: { ev: { record: { enabled: true } } } }, next: { bc: { enabled: true } } } as never);
+  it('with a drop-off set, a second juke in one carry is marked against the lower odds', () => {
+    const again = resolveConfig(DEFAULT_GAME_CONFIG, { moves: { ai: { ev: { record: { enabled: true } } } }, next: { bc: { enabled: true, chain: { repeatFactor: 0.5, repeatFloor: 0.2 } } } } as never);
     const score = (uses: number): readonly [won: boolean, score: number] => {
       const { s, c } = contact(), threat = threatOf(s, again)!;
       const end = aiMoveTick({ ...s, bc: { carrierId: c.id, uses: uses ? { juke: uses } : {}, links: 0 }, aiMove: { carrierId: c.id, seen: ['d8'], plan: { defenderId: 'd8', move: 'juke', fireAtMs: threat.contactMs, won: 0.6 } } } as PlayState, again);

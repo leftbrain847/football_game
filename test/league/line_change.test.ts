@@ -210,8 +210,9 @@ describe('in a league snap', () => {
         if (q.kind !== 'snap') { stepSnap(rn); continue; }
         const it = rn.live(ov);
         it.next();
-        const res = it.next([{ tick: 0, input: { type: 'callPlay', playId: prog.id, carrierId: wr } }, { tick: 1, input: { type: 'snap' } }]);
-        if (!res.done) throw new Error('step not done');
+        let res = it.next([{ tick: 0, input: { type: 'callPlay', playId: prog.id, carrierId: wr } }, { tick: 1, input: { type: 'snap' } }]);
+        // He may score on it: then the step asks for the try too, played as the sim would.
+        while (!res.done) res = it.next([...res.value.inputs]);
         return { rn, res: res.value };
       }
       throw new Error('no snap');

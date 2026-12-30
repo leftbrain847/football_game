@@ -404,7 +404,7 @@ export const DEFAULT_AI_MOVES: AiMovesConfig = {
   // measured (half the men come from 0.77 or straighter).
   ev: {
     enabled: true,
-    record: { enabled: false, priorTries: 250 },
+    record: { enabled: true, priorTries: 250 },
     openYds: 10,
     behindYds: 1,
     weightCutsLb: [205, 230],
