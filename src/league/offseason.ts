@@ -33,7 +33,9 @@ import type { SandboxSettings } from './sandbox';
 
 const sandboxOf = (state: FranchiseState): SandboxSettings => (state.extra?.sandbox as SandboxSettings | undefined) ?? {};
 import { careerOf, withCareer } from '../franchise/career/record';
-import { capHit, capSpace, cutSavings, marketOf, minimumContract, veteranContract, type WorthFn } from '../franchise/contracts';
+import { capHit, capSpace, cutSavings, marketOf, minimumContract, veteranContract, type ContractConfig, type WorthFn } from '../franchise/contracts';
+import type { SummerCalls } from './cap';
+import type { StayRules } from './mind/stay';
 
 /** Everyone on a roster. */
 export function rosteredIds(state: FranchiseState): Set<PlayerId> {
@@ -175,6 +177,15 @@ export interface DraftFeed {
   picks?: readonly DraftPick[];
   open?: (started: FranchiseState) => void;
 }
+
+/** What the person brings to a whole offseason: his draft, his word on the rest (`SummerCalls`), and a look at its deals before they are settled (`deals` may throw to stop there). */
+export interface SummerFeed extends DraftFeed {
+  summer?: SummerCalls;
+  deals?: (at: DealsAt) => void;
+}
+
+/** The offseason as its deals are settled: everyone aged, the retired gone, and what `expireContracts` is given. */
+export interface DealsAt { state: FranchiseState; year: number; contracts: ContractConfig; worth?: WorthFn; worthTo?: (t: TeamId, p: Player) => number; stay?: StayRules; retired: readonly Player[] }
 
 /**
  * The draft with fed picks made, in order, as long as each still fits it (the same pick number, team on the clock,

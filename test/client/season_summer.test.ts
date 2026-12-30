@@ -1,0 +1,66 @@
+/** The person's word on the men whose deals end: kept in the file, priced as the summer will, and carried out by it. */
+import { beforeAll, describe, expect, it } from 'vitest';
+import { teamIds } from '../../src/franchise/contracts';
+import type { FranchiseState } from '../../src/franchise';
+import { checkpointIn } from '../../src/league';
+import { dealsRoomOf, dealsSettled, summerOf, withDealCall, withSummer } from '../../src/league/myseason';
+import { carryYear, usableCheckpoint } from '../../src/league/store/rewind';
+import { openPool } from '../../src/client/league/pool';
+import { simSeasons, type SimOptions } from '../../src/client/league/sim';
+import { mine, standIn, TINY } from './sim_fixtures';
+
+async function leg(state: FranchiseState, stop: boolean, o: SimOptions = {}): Promise<FranchiseState> {
+  let cur = state;
+  await simSeasons(state, 1, () => {}, async (f) => { cur = f; }, { config: TINY, workers: 0, onWeek: async (f) => { cur = f; }, ...(stop ? { stop: { year: state.clock.year, team: state.userTeamId!, draft: true } } : {}), ...o }).done;
+  return cur;
+}
+const ours = (s: FranchiseState): Set<string> => new Set(teamIds(s, s.userTeamId!));
+
+describe('your word on the summer', () => {
+  let over: FranchiseState;
+  beforeAll(async () => { over = await leg(mine(), true); }, 300_000);
+
+  it('says what each man answers, and with nothing said that is what the summer does', async () => {
+    const room = dealsRoomOf(over, TINY), after = await leg(over, false), left = ours(after);
+    expect(room.rows.length).toBeGreaterThan(3);
+    expect(new Set(room.rows.map((r) => r.ends)).size).toBeGreaterThan(1);
+    for (const r of room.rows) {
+      expect(r.call).toBeNull();
+      // Signed men can still be cut later in the summer; nobody let go comes back with the deal he was refused.
+      if (r.ends === 'signed' && left.has(r.player)) expect(after.players[r.player]!.contract).toEqual(r.contract);
+      if (r.ends !== 'signed' && left.has(r.player)) expect(after.players[r.player]!.contract!.startYear).toBe(room.year);
+    }
+    expect(room.room.after).toBe(room.room.before - room.rows.reduce((a, r) => a + (r.ends === 'signed' ? r.hit : 0), 0));
+    expect(summerOf(after, over.clock.year)).toBeNull();
+  }, 300_000);
+
+  it('keeps a man the staff would let go, lets go one it wants, and the summer is the same with workers', async () => {
+    const room = dealsRoomOf(over, TINY);
+    const go = room.rows.find((r) => r.ends === 'signed')!, keep = room.rows.find((r) => r.ends === 'letGo' && r.contract)!;
+    const said = withDealCall(withDealCall(over, go.player, 'go'), keep.player, 'keep'), next = dealsRoomOf(said, TINY);
+    expect(next.rows.find((r) => r.player === go.player)).toMatchObject({ call: 'go', ends: 'letGo' });
+    expect(next.rows.find((r) => r.player === keep.player)).toMatchObject({ call: 'keep', ends: 'signed', contract: keep.contract });
+    const a = await leg(said, false), b = await leg(said, false, { workers: 2, pool: (n) => openPool(n, standIn([])) });
+    expect(JSON.stringify(b)).toBe(JSON.stringify(a));
+    const moves = a.extra!['league'] as { ledger: { tx: { year: number; rows: [number, number, string][] }[] } };
+    const rows = moves.ledger.tx.find((t) => t.year === room.year)!.rows;
+    // 2: re-signed, 4: his deal ran out (transactions.ts TX_KINDS).
+    expect(rows.some((r) => r[1] === 2 && r[2] === keep.player)).toBe(true);
+    expect(rows.some((r) => r[1] === 4 && r[2] === go.player)).toBe(true);
+    expect(rows.some((r) => r[1] === 2 && r[2] === go.player)).toBe(false);
+  }, 300_000);
+
+  it('Me: whoever he says nothing about goes', () => {
+    const room = dealsRoomOf(withSummer(over, { year: over.clock.year, team: over.userTeamId!, deals: {}, rest: 'go' }), TINY);
+    expect(room.rows.every((r) => r.ends === 'letGo')).toBe(true);
+    expect(room.room.after).toBe(room.room.before);
+  });
+
+  it('is no change to the season: the year goes on as it was, and a word taken back leaves the file as it was', () => {
+    const id = dealsRoomOf(over, TINY).rows[0]!.player, said = withDealCall(over, id, 'keep');
+    expect(usableCheckpoint(said)).not.toBeNull();
+    expect(checkpointIn(carryYear(said))).toEqual(checkpointIn(over));
+    expect(JSON.stringify(withDealCall(said, id, null))).toBe(JSON.stringify(over));
+    expect(dealsSettled(said)).toBe(false);
+  });
+});

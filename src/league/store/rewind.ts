@@ -47,8 +47,10 @@ export const CHECKPOINT_KEY = 'leagueYear';
 export const PLAYED_KEY = 'seasonPlayed';
 /** Where it keeps the picks made so far in this offseason's draft room (src/league/myseason/draft.ts). */
 export const SEASON_DRAFT_KEY = 'seasonDraft';
+/** Where it keeps his word on the coming summer (src/league/myseason/summer.ts). */
+export const SEASON_SUMMER_KEY = 'seasonSummer';
 /** What a franchise keeps about its year in progress: never part of the world the year is simmed from. */
-export const YEAR_KEYS = [CHECKPOINT_KEY, PLAYED_KEY, SEASON_DRAFT_KEY] as const;
+export const YEAR_KEYS = [CHECKPOINT_KEY, PLAYED_KEY, SEASON_DRAFT_KEY, SEASON_SUMMER_KEY] as const;
 
 /**
  * A league year stopped after a finished week: the regular season as it stood (`runner.ts` `resumeYear` picks it up),
@@ -221,7 +223,7 @@ export function withYearRecord(w: LeagueWorld, year: number, o: { eras: readonly
  * Anything not listed here counts as a change to the games.
  * If any sim, AI, offseason or draft code ever reads one of these (or `career.follow`), take it out of here.
  */
-const NOT_GAMES = ['explore', 'watch', WRITER_KEY] as const;
+export const NOT_GAMES = ['explore', 'watch', WRITER_KEY] as const;
 
 /** A check of everything in the world a game, the sim or the offseason reads (`checkOf` minus `NOT_GAMES` and follows). */
 export function gameCheckOf(w: LeagueWorld): number {

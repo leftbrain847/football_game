@@ -210,7 +210,7 @@ export function snapCounts(snap: Pick<QuarterSnap, 'play' | 'events' | 'outcome'
   s.snaps = 1;
   for (const e of events) {
     switch (e.type) {
-      case 'throw': s.attempts += 1; break;
+      case 'throw': case 'spike': s.attempts += 1; break;
       case 'catch': s.completions += 1; carrier = e.receiverId; start = 'catch'; break;
       case 'handoff': case 'directSnap': carrier = e.toId; start = 'run'; break;
       case 'scramble': carrier = e.qbId; start = 'run'; break;
