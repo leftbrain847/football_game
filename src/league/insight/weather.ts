@@ -1,12 +1,14 @@
 /**
  * What the weather did to a season: its snaps by the sky they were played under, and its games' scores. The snaps come
  * from the league's own film (`Tape.skies`), or are counted again from the season's play log when an old season's film
- * no longer has them; games and points come from the log alone. The regular season throughout, as the film is. Pure.
+ * no longer has them (the same but for the odd option play, which the log files by its call and the film by what it
+ * became); games and points come from the log alone. The regular season throughout, as the film is. Pure.
  */
 import type { Tape, TapeLine } from '../match';
 import type { Warehouse } from '../playlog';
 import { PLAYOFF_WEEK } from '../season';
-import { PLAY_TYPES, type SeasonIndex } from '../warehouse';
+import { CLOCK_PLAYS } from '../../../engine/src';
+import { PLAY_TYPES, type Dictionary, type SeasonIndex } from '../warehouse';
 
 /** The skies in the order shown (clear, the one to compare with, first). */
 export const SKIES = ['clear', 'heat', 'wind', 'rain', 'snow'] as const;
@@ -42,20 +44,22 @@ export function skyGames(wh: Pick<Warehouse, 'games'>): Partial<Record<Sky, { ga
 }
 
 /** The snaps by sky counted from a season's log (its index and its games): what `Tape.skies` holds. Undefined when no game says its sky. */
-export function skiesOf(idx: Pick<SeasonIndex, 'rows' | 'cols'>, wh: Pick<Warehouse, 'games'>): Tape['skies'] {
+export function skiesOf(idx: Pick<SeasonIndex, 'rows' | 'cols'>, wh: Pick<Warehouse, 'games'>, dict: Pick<Dictionary, 'programs'>): Tape['skies'] {
   const out: NonNullable<Tape['skies']> = {}, c = idx.cols;
+  // A kneel or a spike is nobody's run or pass: the film leaves them out.
+  const clock = new Set(CLOCK_PLAYS.map((k) => dict.programs.indexOf(`e:${k}`)));
   for (let i = 0; i < idx.rows; i++) {
     const g = wh.games[c.game[i]!], kind = PLAY_TYPES[c.type[i]!];
-    if (!g?.sky || c.down[i] === 0 || (g.week ?? 0) >= PLAYOFF_WEEK || (kind !== 'run' && kind !== 'pass')) continue;
+    if (!g?.sky || c.down[i] === 0 || (g.week ?? 0) >= PLAYOFF_WEEK || (kind !== 'run' && kind !== 'pass') || clock.has(c.program[i]!)) continue;
     const l: TapeLine = (out[`${g.sky.sky}|${kind}`] ??= [0, 0, 0, 0, 0, 0]);
     l[SNAPS]++; l[1] += c.yards[i]!; l[2] += c.success[i]!; l[EPA] += c.epa[i]!;
   }
   return Object.keys(out).length ? out : undefined;
 }
 
-/** The season's weather, a row a sky it had; null when it recorded none. `log`: the season's play log, when the device has it. */
-export function weatherRows(film: Tape['skies'], log: { wh: Pick<Warehouse, 'games'>; idx: Pick<SeasonIndex, 'rows' | 'cols'> } | null): SkyRow[] | null {
-  const skies = film ?? (log ? skiesOf(log.idx, log.wh) : undefined), games = log ? skyGames(log.wh) : null;
+/** The season's weather, a row a sky it had; null when it recorded none. `log`: the season's games, when the device has them, and its index to count it `again` when the film is gone. */
+export function weatherRows(film: Tape['skies'], log: { games: Warehouse['games']; again?: { idx: Pick<SeasonIndex, 'rows' | 'cols'>; dict: Pick<Dictionary, 'programs'> } } | null): SkyRow[] | null {
+  const skies = film ?? (log?.again ? skiesOf(log.again.idx, log, log.again.dict) : undefined), games = log ? skyGames(log) : null;
   if (!skies) return null;
   const rows = SKIES.flatMap((sky): SkyRow[] => {
     const run = plays(skies[`${sky}|run`]), pass = plays(skies[`${sky}|pass`]), n = run.snaps + pass.snaps;

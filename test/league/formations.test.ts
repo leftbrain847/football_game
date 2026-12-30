@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { baseBook, type PlayProgram } from '../../src/league/adapt/program';
-import { formationOfPlay, formationsOf, unnamedPlays, type FormationInput } from '../../src/league/insight';
+import { firstsOf, formationOfPlay, formationsOf, unnamedPlays, type FormationInput } from '../../src/league/insight';
 import type { AlmanacSource } from '../../src/league/almanac';
 import type { InsightSource } from '../../src/league/insight';
 import { emptyTape, type TapeLine } from '../../src/league/match';
 import { leagueBase } from '../../src/league/playview';
-import { readFormations } from '../../src/client/league/formations';
+import { FORMATIONS_UI, originWords, readFormations } from '../../src/client/league/formations';
 
 const book = baseBook(), [std] = book;
 const play = (id: string, receivers: PlayProgram['formation']['receivers']): PlayProgram => ({ ...std!, id, name: `Play ${id}`, formation: { ...std!.formation, receivers } });
@@ -55,10 +55,25 @@ describe('formations: who ran one first, and who took it up', () => {
     expect(f.rows.find((r) => !r.standard)!.users.map((u) => u.team)).toEqual(['kudus', 'aces']);
   });
 
+  it('two teams that first ran it the same week share it, and the words say so', () => {
+    const o = input({ rollups: [{ season: 2031, programTeams: { 'p:a.1': [['aces', 4, 9, 700], ['rams', 4, 11, 900], ['kudus', 5, 20, 1500]] } }] }), f = formationsOf(o).rows[1]!;
+    expect(firstsOf(f).map((u) => u.team)).toEqual(['aces', 'rams']);
+    expect(originWords(f, (t) => t)).toBe('aces and rams first, 2031 · 1 team after');
+    expect(originWords(second!, (t) => t)).toBe('aces first, 2031 · 2 teams after');
+    expect(originWords(first!, (t) => t)).toBe(FORMATIONS_UI.words.standard);
+  });
+
+  it('seasons whose plays are not on the device are said, and an invented formation is never called standard', () => {
+    const f = formationsOf(input({ rollups: [] }));
+    expect(f.unread).toEqual([2030, 2031, 2032]);
+    expect(originWords(f.rows[1]!, (t) => t)).toBe(FORMATIONS_UI.words.lost);
+    expect(formationsOf(input()).unread).toEqual([]);
+  });
+
   it('a forgotten play is read back from one season that ran it, no more seasons than it takes', async () => {
     const asked: number[] = [], o = input();
     const src = { franchise: {}, hall: [], history: o.history, adapt: { lore: { 'b.1': { program: alsoTwoBacks } } } } as unknown as AlmanacSource;
-    const source = (has: number[]): InsightSource => ({ rollups: () => o.rollups, rows: async (s: number) => { asked.push(s); return has.includes(s) ? { programs: [{ kind: 'program', program: twoBacks, inventor: 'aces' }] } : null; } }) as unknown as InsightSource;
+    const source = (has: number[]): InsightSource => ({ rollups: () => o.rollups, names: async (s: number) => { asked.push(s); return has.includes(s) ? { games: [], programs: [{ kind: 'program', program: twoBacks, inventor: 'aces' }] } : null; } }) as unknown as InsightSource;
     expect((await readFormations(src, source([2031, 2032]))).rows).toEqual(rows);
     expect(asked).toEqual([2031]);
     // The first season's rows are gone: the next one is tried, then it is a note.

@@ -37,6 +37,9 @@ export interface Formation {
   spots: Spot[];
 }
 
+/** The teams it came from: the first to run it, and any that first ran it the same week (nobody can say who was first of those). */
+export const firstsOf = (f: Pick<Formation, 'users'>): FormationUse[] => f.users.filter((u) => u.season === f.users[0]!.season && u.week === f.users[0]!.week);
+
 export interface FormationInput {
   history: readonly Pick<SeasonSummary, 'year' | 'tape'>[];
   rollups: readonly Pick<SeasonRollup, 'season' | 'programTeams'>[];
@@ -49,6 +52,8 @@ export interface Formations {
   rows: Formation[];
   /** Plays run that nobody can name any more: not counted. */
   unknown: number;
+  /** Seasons whose first snaps by team aren't there to read, so an earlier team may be missing. */
+  unread: number[];
 }
 
 const NO_VARIANTS = { ...DEFAULT_PACKAGE_CONFIG, names: { ...DEFAULT_PACKAGE_CONFIG.names, variants: [] } };
@@ -115,5 +120,6 @@ export function formationsOf(o: FormationInput): Formations {
     const seasons = history.map((h): FormationSeason => { const y = a.bySeason.get(h.year), all = totals.get(h.year) ?? 0; return { season: h.year, snaps: y?.snaps ?? 0, share: all ? (y?.snaps ?? 0) / all : 0, teams: a.standard ? null : y?.teams.size ?? 0 }; });
     return { name, standard: a.standard, users: a.standard ? [] : a.users, seasons, snaps: a.snaps, epa: a.epa / 100 / a.snaps, plays, spots: at(plays[0]!.id)!.spots };
   }).sort((x, y) => y.snaps - x.snaps || (x.name < y.name ? -1 : 1));
-  return { rows, unknown: unnamedPlays(o).size };
+  const read = new Set(o.rollups.map((r) => r.season));
+  return { rows, unknown: unnamedPlays(o).size, unread: history.map((h) => h.year).filter((y) => !read.has(y)) };
 }

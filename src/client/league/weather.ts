@@ -31,8 +31,10 @@ export function weatherTable(rows: readonly SkyRow[]): HTMLElement {
 /** Fills `host` with the season's table, or leaves it empty when the season recorded no weather. */
 export async function fillWeather(host: HTMLElement, h: Pick<SeasonSummary, 'year' | 'tape'>, source: Promise<InsightSource> | null): Promise<void> {
   const src = await source?.catch(() => null) ?? null;
-  const [wh, idx] = src?.rows ? await Promise.all([src.rows(h.year), src.index(h.year)]).catch(() => [null, null] as const) : [null, null];
-  const rows = weatherRows(h.tape.skies, wh && idx ? { wh, idx } : null);
+  const film = h.tape.skies, names = await src?.names?.(h.year).catch(() => null) ?? null;
+  // The film says it all but the games; the index is only read to count a season whose film is gone.
+  const idx = src && names && !film ? await src.index(h.year).catch(() => null) : null;
+  const rows = weatherRows(film, names ? { games: names.games, ...(src && idx ? { again: { idx, dict: src.dictionary() } } : {}) } : null);
   if (!rows) return;
   host.replaceChildren(el('section', { className: 'lg-sec lg-bare' }, [
     el('h2', { text: WEATHER_TABLE.title }), weatherTable(rows),
