@@ -28,6 +28,8 @@ export interface MemoryConfig {
   keepKinds: readonly string[];
   /** These stay as long as the man they are about is on the team. */
   keepWhileHere: readonly string[];
+  /** These stay for good about a man who was ever named in print: the book adds his years up whenever it is opened. */
+  keepInPrint: readonly string[];
   /** Weeks of the season's totals kept on the desk while it is played (4: as far back as a fact looks). */
   marks: number;
   /** The most a trimmed year may take in the save, in characters of JSON (the size test holds it) (30,000). */
@@ -39,6 +41,7 @@ export const DEFAULT_MEMORY_CONFIG: MemoryConfig = {
   keepWeight: 0.6,
   keepKinds: ['game', 'season', 'playoffs', 'champion', 'drafted', 'first_start', 'old_team', 'retired'],
   keepWhileHere: ['signed', 'traded_for', 'kept', 'big_game', 'player_season'],
+  keepInPrint: ['signed', 'traded_for', 'kept', 'player_season'],
   marks: 4,
   bytesPerYear: 30_000,
 };
@@ -141,19 +144,19 @@ export const columnsOfYear = (y: WriterYear): Column[] => y.columns.map((c) => u
 /**
  * The book with its older years trimmed: a fact stays when `needed` has it (a story's beat, what an opinion stands on),
  * when something printed points at it, when it weighs enough, or when later facts are worked out from its kind (for
- * some kinds only while the man is `here`). Printed words are never touched. A year is trimmed only at the ages in
+ * some kinds only while the man is `here`, or because he was once named in print). Printed words are never touched. A year is trimmed only at the ages in
  * `trimAt`, so it stands still in between and a snapshot needn't store it again.
  */
 export function trimBook(book: WriterBook, now: number, needed: ReadonlySet<string>, here: ReadonlySet<PlayerId>, cfg: MemoryConfig = DEFAULT_MEMORY_CONFIG): WriterBook {
   const old = (y: WriterYear): boolean => cfg.trimAt.includes(now - y.facts.year);
   if (!book.years.some(old)) return book;
   // A line may look back at any year, not only its own.
-  const cited = new Set(columnsOf(book).flatMap((c) => [c.headline, ...c.items].flatMap((i) => i.facts)));
+  const items = columnsOf(book).flatMap((c) => [c.headline, ...c.items]), cited = new Set(items.flatMap((i) => i.facts)), named = new Set(items.flatMap((i) => i.players));
   let any = false;
   const years = book.years.map((y) => {
     if (!old(y)) return y;
     const printed = columnsOfYear(y);
-    const facts = trimFacts(y.facts, (f) => f.weight >= cfg.keepWeight || cfg.keepKinds.includes(f.kind) || (cfg.keepWhileHere.includes(f.kind) && here.has(f.players[0] ?? '')) || needed.has(f.id) || cited.has(f.id));
+    const facts = trimFacts(y.facts, (f) => f.weight >= cfg.keepWeight || cfg.keepKinds.includes(f.kind) || (cfg.keepWhileHere.includes(f.kind) && here.has(f.players[0] ?? '')) || (cfg.keepInPrint.includes(f.kind) && named.has(f.players[0] ?? '')) || needed.has(f.id) || cited.has(f.id));
     if (facts === y.facts) return y;
     any = true;
     return { ...y, facts, columns: printed.map((c) => packColumn(c, facts)) };
