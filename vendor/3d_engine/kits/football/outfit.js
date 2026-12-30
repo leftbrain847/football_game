@@ -60,9 +60,12 @@ export const OUTFIT = {
 };
 
 const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-const ARM = (s) => [`${s}Arm`, `${s}ForeArm`, `${s}Hand`, `${s === 'Left' ? 'L' : 'R'}Thumb`, `${s}FingerBase`, `${s}HandFinger1`];
-const HAND = (s) => [`${s}Hand`, `${s === 'Left' ? 'L' : 'R'}Thumb`, `${s}FingerBase`, `${s}HandFinger1`];
-const LEG = (s) => [`${s}UpLeg`, `${s}Leg`, `${s}Foot`, `${s}ToeBase`];
+// One frozen list per side, made once: the garments ask for these per vertex, and gear.js keeps a list's bones by the
+// list itself (`withWeights`), so a new array each time had it join and look the names up again every call.
+const perSide = (names) => { const L = Object.freeze(names('Left', 'L')), R = Object.freeze(names('Right', 'R')); return (s) => (s === 'Left' ? L : R); };
+const ARM = perSide((s, c) => [`${s}Arm`, `${s}ForeArm`, `${s}Hand`, `${c}Thumb`, `${s}FingerBase`, `${s}HandFinger1`]);
+const HAND = perSide((s, c) => [`${s}Hand`, `${c}Thumb`, `${s}FingerBase`, `${s}HandFinger1`]);
+const LEG = perSide((s) => [`${s}UpLeg`, `${s}Leg`, `${s}Foot`, `${s}ToeBase`]);
 const side = (p) => (p.x >= 0 ? 'Left' : 'Right');
 
 /** The garments a uniform asks for (the geometry depends only on these choices, not on colours: `key`). */
