@@ -9,6 +9,8 @@ Read this before working in this area; update it in every PR that changes the ar
 
 - Speed (2026-12-29): in the coverage policy, underneath matching and the deep carries are worked out for the first man who asks (`matchOf`, `carryOfHis`), not every tick, and the chase (`pursuitPlan`) is worked out first so its men are not steered twice. Profiled flat after that: no function has more than 6% of a game's time. Tried without gain (under 1%): one shape for `PlayState`, fewer object copies in `trenchTick`, typed arrays in `separate`, unrolled `det` series.
 
+- `noRuleCanMatch` (`rules/custom.ts`, 2026-12-30): whether any house rule could match a snap, before it is played. A new condition the snap alone settles goes in `SITUATION`.
+
 ## Contract with other areas
 Depends on: nothing (keep it that way). Used by: client_shell, franchise, game_screen, league.
 Files other areas import (changing these can break them; typecheck and tests catch it in CI):
