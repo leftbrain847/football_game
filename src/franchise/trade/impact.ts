@@ -75,7 +75,8 @@ function otherSide(state: FranchiseState, team: TeamId, pkg: PackageId): Set<Pla
  * a man who starts on the other side of the ball only when nobody else is left (as auto-fill does).
  */
 function nextMan(state: FranchiseState, team: TeamId, pkg: PackageId, slot: ChartSlot): PlayerId | null {
-  const busy = otherSide(state, team, pkg), free = candidatesFor(state, team, pkg, slot).filter((c) => !c.startsAt && !c.injured);
+  const busy = otherSide(state, team, pkg), here = new Set(PACKAGES[pkg].slots.map((x) => starter(state, team, pkg, x)));
+  const free = candidatesFor(state, team, pkg, slot).filter((c) => !here.has(c.id) && !c.injured);
   return (free.find((c) => c.natural && !busy.has(c.id)) ?? free.find((c) => !busy.has(c.id)) ?? free[0])?.id ?? null;
 }
 
@@ -131,6 +132,9 @@ export function lineupAfter(before: FranchiseState, traded: FranchiseState, team
   const start = !!spot && (spot.from === id || (wants ?? spot.gain > 0));
   return { next: start ? fillHoles(startHim(filled, team, id, spot.slot), team, before, { id, slot: spot.slot }) : filled, spot, start };
 }
+
+/** The groups he starts in (healthy men only; kicking groups left out). */
+export const startsIn = (state: FranchiseState, team: TeamId, id: PlayerId): PackageId[] => PACKAGE_IDS.filter((pkg) => PACKAGES[pkg].side !== 'special' && PACKAGES[pkg].slots.some((slot) => starter(state, team, pkg, slot) === id));
 
 /** A group's starters' fit, added up. */
 const groupFit = (state: FranchiseState, team: TeamId, pkg: PackageId): number => PACKAGES[pkg].slots.reduce((a, slot) => a + (fitOf(state, starter(state, team, pkg, slot), slot) ?? 0), 0);

@@ -5,7 +5,7 @@
  */
 import {
   assetKey, CHART_SLOTS, cutsFor, DEFAULT_CHART_CONFIG, DEFAULT_ROSTER_CONFIG, DEFAULT_TRADE_CONFIG, evaluateTrade, executeTrade, fullName, gapsLine, moveOutlook, outlookLine, lineupAfter, overall, pickAsset,
-  picksOwnedBy, playerAsset, playerValueTo, POSITIONS, repsOf, teamImpact, tradeContext, UNIT_IDS, type MoveOutlook, type Asset, type FranchiseState, type SpotChange, type TradeImpact, type TradeSides,
+  picksOwnedBy, playerAsset, playerValueTo, POSITIONS, repsOf, startsIn, teamImpact, tradeContext, UNIT_IDS, type MoveOutlook, type Asset, type FranchiseState, type PackageId, type SpotChange, type TradeImpact, type TradeSides,
 } from '../../franchise';
 import { lastYearOf } from '../../franchise/contracts';
 import { teamName } from '../../teams';
@@ -29,15 +29,25 @@ export const TRADE_SHEET = { moves: 2, toastMs: 5000 };
 const ROLE: Record<string, string> = { starter: 'a starter', backup: 'a backup', depth: 'buried on the depth chart' };
 const DECISION: Record<string, string> = { accept: 'They accept', counter: 'They want more', decline: 'They decline' };
 
+/** "nickel", "nickel and dime", "short yardage, goal line and dime". */
+const listed = (xs: string[]): string => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`);
+
+/** The groups a backup can start in, in a sentence. The 2-minute group is left out: no game uses it. */
+export const GROUP_WORDS: Partial<Record<PackageId, string>> = {
+  off_base: 'the base offense', off_short: 'short yardage', off_goal: 'the goal line offense',
+  def_base: 'the base defense', def_nickel: 'nickel', def_dime: 'dime', def_goal: 'the goal line defense',
+};
+
 /** The sheet's words for your own team. */
 export const TRADE_WORDS = {
   yours: 'For your team',
   start: (spot: string) => `Start him at ${spot}`,
-  bench: 'He joins as a backup.',
+  /** `groups`: the groups the chart starts him in all the same (nickel, goal line). */
+  bench: (groups: string[]) => (groups.length ? `He joins as a backup, but starts in ${listed(groups)}.` : 'He joins as a backup.'),
   /** The chart puts him in by itself (he was next in line, or the spot was open). */
   already: (spot: string, fit: number) => `He goes straight in at ${spot}. His fit there is ${fit}.`,
-  hurt: (starter: string) => `He’s hurt: ${starter} plays there until he’s back.`,
-  noSpot: 'Every spot he plays is pinned or locked, so he joins as a backup.',
+  hurt: (starter: string) => `He’s hurt: ${starter} plays there in your base lineup until he’s back.`,
+  noSpot: 'Every spot he plays in your base lineup is pinned or locked.',
   same: 'None of your unit ratings move.',
   over: 'Nothing happens until the season ends. Then your staff releases players until next season fits, backups first.',
 };
@@ -108,8 +118,9 @@ export function openTradeSheet(o: TradeSheetOptions): void {
     const { next, spot, start } = lineupAfter(state, executeTrade(state, sides(), cfg, { [me]: release }), me, p.id, wantsStart);
     return { next, spot, start, impact: teamImpact(state, next, me) };
   };
+  const groups = (next: FranchiseState): string[] => startsIn(next, me, p.id).flatMap((pkg) => GROUP_WORDS[pkg] ?? []);
   const drawYours = (): void => {
-    const { spot, start, impact } = outcome(), lines: string[] = [];
+    const { next, spot, start, impact } = outcome(), lines: string[] = [];
     const kids: HTMLElement[] = [el('b', { text: TRADE_WORDS.yours })];
     if (spot?.from === p.id) lines.push(TRADE_WORDS.already(spotName(spot), spot.toFit!));
     else if (spot) {
@@ -119,9 +130,9 @@ export function openTradeSheet(o: TradeSheetOptions): void {
       box.addEventListener('change', () => { wantsStart = box.checked; drawYours(); yours.querySelector('input')?.focus({ preventScroll: true }); });
       kids.push(el('label', { className: 'tr-start' }, [box, el('span', { text: TRADE_WORDS.start(spotName(spot)) })]));
       lines.push(spot.from ? `His fit there is ${spot.toFit}. ${short(state, spot.from)}’s is ${spot.fromFit}.` : `His fit there is ${spot.toFit}. Nobody plays there now.`);
-      if (!start) lines.push(TRADE_WORDS.bench);
+      if (!start) lines.push(TRADE_WORDS.bench(groups(next)));
       else if (hurt) lines.push(TRADE_WORDS.hurt(short(state, spot.from)));
-    } else lines.push(TRADE_WORDS.noSpot);
+    } else lines.push(TRADE_WORDS.noSpot, TRADE_WORDS.bench(groups(next)));
     lines.push(...spotWords(state, impact, p.id), ratingWords(impact) ?? TRADE_WORDS.same, capWords(state, impact, p.id));
     yours.replaceChildren(...kids, el('ul', {}, lines.map((text) => el('li', { text }))));
   };
@@ -155,7 +166,8 @@ export function openTradeSheet(o: TradeSheetOptions): void {
     s.close();
     const { next, spot, start, impact } = outcome(), moved = ratingWords(impact);
     o.onAccept(next, sides());
-    toast(`${short(state, p.id)} ${spot && start ? `starts at ${spotName(spot)}${hurt ? ' once he’s healthy' : ''}` : 'joins as a backup'}.${moved ? ` ${moved}.` : ''}`, 'plain', TRADE_SHEET.toastMs);
+    const bench = TRADE_WORDS.bench(groups(next)).replace(/^He |\.$/g, '');
+    toast(`${short(state, p.id)} ${spot && start ? `starts at ${spotName(spot)}${hurt ? ' once he’s healthy' : ''}` : bench}.${moved ? ` ${moved}.` : ''}`, 'plain', TRADE_SHEET.toastMs);
   });
 
   // The move you might be trading him for: his best other positions once learned, and what the bet costs.
