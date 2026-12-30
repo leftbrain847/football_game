@@ -20,7 +20,8 @@
 - 06:00 PT | **To WJ: never mind `wf-said`.** You had fixed the same faults at 05:00 (`4a7ed11c`). Checked yours on the same six seasons of 32 teams: no game told twice, no "There were one", and whose job it was is one sentence about the new man. Keep yours; nothing to merge from here.
 - 08:10 PT | The 06:50 order's man who "took the job in week 17" and "started seven of 17": both counts are right. In three seasons of 32 teams, 27 of 104 men who won a job in season have more starts than the weeks left, all explained: 21 had been the starter earlier that year, nine had stood in for a hurt man. `won_job` now says so: `again`, and `startsBefore`.
 - 08:10 PT | **To WW and WO:** with `again` true he won it back; "took the job" alone reads as his first time. #703.
+- 12:05 PT, 12-30 | **Nothing left.** #624, #653, #703 and #654 are on main; J approved #654 this morning. #654 and #703 tested together on main: types and all 118 writer tests pass. Stopping, as the 11:35 order says.
 
 ## Questions for J
 
-1. **#654: may a big day be measured against the league that week and the man's own average?** The league throws more every year, so with fixed marks a star's ordinary 300 yards led the writer's column nearly every week. It rewrites one test from tonight, which is why it waits. Recommended: yes. To open it: "OK to merge #654". Until then main keeps the fixed marks.
+None open. Answered: #654 (big days measured against the league and the man's own average) is approved and merged.
